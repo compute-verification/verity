@@ -13,30 +13,44 @@ definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Complexi
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,PoUW,PoUB,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
-properties=(security/Properties/{Computation,Period,Policy,SPOT,Argument,PoUW})
+properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute,Interaction,PoUW})
 shared=("${basis[@]}" verity/circuits/{Evaluation,Query} verity/protocols/policy/Inference
-  verity/protocols/{Spec,Composition,proof/SPOT,accounting/compute/PoUWSpot} verity/runtime/{Local,Runtime})
+  verity/protocols/{Round,Composition,accounting/compute/Compute,accounting/compute/PoUW} verity/runtime/Runtime
+  legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Composition,Computation,Period,Causality,Models/Hardware}
-  security/Proofs/Protocols/{Registration,Policy,SPOT,Period,PoUW,PoUB,Memory,Network})
+  security/Proofs/Protocols/{Registration,Policy,SPOT,Sharing,Period,PoUW,Exhaustion,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
-# Review the abstract protocols without importing any concrete proof
-# format, accounting implementation or workload example.
-implementation=("${shared[@]}" verity/circuits/{Growth,Composition,Repeat} verity/protocols/Encoding
-  verity/commitments/Commitment verity/protocols/{Declaration,Verity,Sharing,proof/Recursion}
-  verity/protocols/accounting/{Attestation,compute/PoUW,memory/PoUS,memory/PoUB,network/Network})
-review=("${implementation[@]}" verity/runtime/Laws verity/circuits/Codec)
-executable=("${implementation[@]}" evidence/Constructions/{Opening,Traffic,Flock/Frames,Subset,Rows,Link}
-  evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run,Period} evidence/Examples/Integrated)
-core=("${executable[@]}" verity/runtime/Laws evidence/Examples/{Exchange,SPOT} verity/circuits/Codec
-  "${claims[@]}" evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
-  security/Proofs/Accounting/Compute security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace}
+# Core builds on its own. Exchange survives only for its existing callers.
+rounds=(verity/protocols/{Round,Composition,Verity,proof/SPOT,proof/Recursion}
+  verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/Runtime)
+implementation=("${basis[@]}" verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Codec}
+  verity/protocols/{Encoding,policy/Inference} verity/commitments/Commitment "${rounds[@]}"
+  verity/protocols/accounting/compute/{PoUW,Compute})
+legacy=(legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime,Laws,Recursion,Attestation,PoUS,PoUB})
+review=("${implementation[@]}" "${legacy[@]}")
+matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
+  evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})
+roundExamples=(evidence/Examples/Rounds/{Composition,Matrix,Period})
+executable=("${review[@]}" "${matrix[@]}" evidence/Constructions/{Recursion,Subset}
+  evidence/Examples/Matrix/Period evidence/Examples/Integrated)
+core=("${executable[@]}" "${roundExamples[@]}" evidence/Examples/{Exchange,SPOT}
+  "${claims[@]}" evidence/Examples/Deviation evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
+  security/Proofs/Accounting/Compute security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
   security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Tradeoff,Consequences,Memory,Fixed,Enforced,Payload,Receiver})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Recovery,Frontier,Enwik8,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
-examples=(evidence/Examples/{RoPE,Projection,Rotation,Shared,Composition,Argument}
+examples=(evidence/Examples/{RoPE,Projection,Rotation,Shared,Composition}
   security/Proofs/Examples/{Boolean,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program}
   security/Proofs/Examples/{Reuse,Blocks,Local,Pebbling,Tradeoff,Port,Controls,Separation,Realized}
   security/Proofs/Examples/{Cache,Price,Choice,Exclusion,WeightCircuit,Recovery,WorkInputs})
 case "${1:-}" in
+  --core|--rounds)
+    modules=("${implementation[@]}")
+    files=(verity/**/*.lean)
+    if [[ "$1" == --rounds ]]; then
+      modules+=("${matrix[@]}" "${roundExamples[@]}")
+      files+=("${matrix[@]/%/.lean}" evidence/Examples/Rounds/*.lean)
+    fi
+    ;;
   --definitions)
     modules=("${basis[@]}" "${definitions[@]}" "${models[@]}")
     files=("${basis[@]/%/.lean}" security/Definitions/*.lean security/Definitions/*/*.lean)
@@ -45,27 +59,27 @@ case "${1:-}" in
     if [[ "$1" == --review ]]; then
       modules=("${review[@]}")
     else
-      modules=("${shared[@]}" verity/runtime/Laws)
+      modules=("${shared[@]}" legacy/Laws)
     fi
     modules+=("${claims[@]}" "${workloads[@]}")
     files=(security/Definitions/*.lean security/Definitions/*/*.lean security/Properties/*.lean
       security/Proofs/*.lean security/Proofs/{Models,Protocols}/*.lean)
     if [[ "$1" == --review ]]; then
-      files+=(verity/**/*.lean)
+      files+=(verity/**/*.lean legacy/*.lean)
     else
-      files+=("${shared[@]/%/.lean}" verity/runtime/Laws.lean)
+      files+=("${shared[@]/%/.lean}" legacy/Laws.lean)
     fi
     ;;
   --accounting|--proofs|"")
     modules=("${core[@]}")
-    files=(verity/**/*.lean evidence/Constructions/*.lean
+    files=(verity/**/*.lean legacy/*.lean evidence/Examples/Rounds/*.lean evidence/Constructions/*.lean
       evidence/Constructions/Flock/{Frames,Protocol,Properties,Proofs}.lean
       evidence/Examples/Matrix/*.lean security/Definitions/*.lean security/Definitions/Protocols/*.lean
       security/Definitions/Models/Hardware.lean security/Properties/*.lean security/Proofs/*.lean
       security/Proofs/Models/Hardware.lean security/Proofs/Protocols/*.lean
       security/Proofs/Accounting/{,Compute/}*.lean)
     if [[ "${1:-}" == --accounting ]]; then
-      files+=(evidence/Examples/{Integrated,Exchange,SPOT}.lean)
+      files+=(evidence/Examples/{Integrated,Exchange,SPOT,Deviation}.lean)
     else
       modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}")
       files+=(security/Definitions/Models/{Inference,Training,Enwik8}.lean security/Proofs/Models/Training.lean
@@ -120,6 +134,11 @@ run_elab do
 END
 } | lean -j1 -DwarningAsError=true --stdin
 
+if [[ "${1:-}" == --core || "${1:-}" == --rounds ]]; then
+  LEAN_NUM_THREADS=1 leanchecker -v verity
+  if [[ "$1" == --rounds ]]; then LEAN_NUM_THREADS=1 leanchecker -v evidence.Examples.Rounds; fi
+  exit 0
+fi
 if [[ "${1:-}" == --definitions || "${1:-}" == --review || "${1:-}" == --accounting || "${1:-}" == --security ]]; then exit 0; fi
 for f in evidence/{adaptive,scaling}.lean; do
   lean -j1 -DwarningAsError=true --stdin < "$f"

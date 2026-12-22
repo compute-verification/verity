@@ -1,75 +1,63 @@
-import verity.protocols.Spec
+import verity.protocols.Round
 
-namespace Exchange
-open Verity (Bits Message)
+namespace Rounds
+variable {I : Inputs}
 
-variable {I : Inputs} {v : Party}
+/-- One turn per child, skipping finished children. -/
+private def weave {α} (children : List (List α)) : List α := Id.run do
+  let lists := children.map List.toArray
+  let mut result := []
+  for i in [:lists.foldl (fun m g => max m g.size) 0] do
+    for g in lists do
+      if let some x := g[i]? then result := x :: result
+  return result.reverse
 
-/-- Both children start at the same round. Close periods outside parallel. -/
-def parallel (a b : Build I v Unit) : Build I v Unit := do
-  let start ← get
-  a
-  let stop := (← get).rounds
-  modify fun s => {s with rounds := start.rounds}
-  b
-  modify fun s => {s with
-    rounds := max stop s.rounds
-    buildError := if s.decisions.length == start.decisions.length then s.buildError
-                  else some "close the period outside parallel"}
+/-- Each child keeps its order. Only the first n messages are shared.
+    Validate references before assigning new indices. -/
+def interleave (children : List (Protocol I)) (n := 0) : Except String (Protocol I) := do
+  unless children.all (fun g => g.valid n) do throw "invalid child inputs"
+  let mut ids := (children.map fun _ => (List.range n).toArray).toArray
+  let mut result := []
+  let indexed := children.zipIdx.map fun (g,j) => g.map (fun r => (j,r))
+  for ((j,r),next) in (weave indexed).zipIdx n do
+    let localIds := ids[j]!
+    result := r.reindex (fun k => localIds[k]!) :: result
+    ids := ids.set! j (localIds.push next)
+  return result.reverse
 
-/-- Close this period. The next one can still refer to earlier messages. -/
-def checkpoint : Build I v Unit := modify fun s =>
-  {s with decisions := s.decisions ++ [⟨s.rounds,s.pending⟩], pending := pure fun _ => true}
+namespace Protocol
 
-def buildWith (body : Build I v α) : α × Protocol I v :=
-  let (x,s) := (body <* checkpoint).run {}
-  (x,s.toProtocol)
+private def unmark (g : Protocol I) : Protocol I :=
+  g.map fun r => {r with output := false}
 
-def build (body : Build I v Unit) : Protocol I v := (buildWith body).2
+/-- Plug the labelled outputs of a into the first n inputs of b, in order. -/
+def connect (a : Protocol I) (n : Nat) (b : Protocol I) : Except String (Protocol I) := do
+  let ids := a.outputs.toArray
+  unless a.valid && b.valid n && ids.size == n do throw "incompatible inputs"
+  let offset := a.length - n
+  let place := fun i => if h : i < ids.size then ids[i] else i + offset
+  return a.unmark ++ b.map (·.reindex place)
 
-/-- Move challenge generation to a different party. The previous issuer
-    now receives the challenge. This operation alone does not give recursion. -/
-def Protocol.issueFrom (s : Protocol I v) (old new : Party) : Protocol I v :=
-  {s with messages := s.messages.map fun m =>
-    match m.source with
-    | .challenge =>
-      if m.sender == old && old != new then
-        ⟨{m.toRoute with sender := new, recipients := old :: m.recipients.erase new},.challenge⟩
-      else m
-    | .compute _ => m}
+/-- Leave n parent inputs unused. -/
+def under (g : Protocol I) (n : Nat) : Protocol I :=
+  g.map (·.reindex (· + n))
 
-/- The four parties used by Verity. The schedule itself permits any party names. -/
-abbrev prover := "prover"
-abbrev verifier := "verifier"
-abbrev memoryAttester := "memory"
-abbrev networkAttester := "network"
-def parties := [prover,verifier,memoryAttester,networkAttester]
-/-- A convenience for the four roles in the examples. Other protocols
-    supply their own string-indexed input types. -/
-def roles (P V M N : Type) (p : Party) : Type :=
-  if p = prover then P else if p = verifier then V else if p = memoryAttester then M
-  else if p = networkAttester then N else Unit
+/-- Two periods, each retaining its own outputs. -/
+def followedBy (a b : Protocol I) : Except String (Protocol I) := do
+  unless a.valid && b.valid do throw "invalid period"
+  return a ++ b.under a.length
 
-def assign {P V M N : Type} (proverInput : P) (verifierInput : V)
-    (memoryInput : M) (networkInput : N) (p : Party) : roles P V M N p := by
-  unfold roles
-  split
-  · exact proverInput
-  split
-  · exact verifierInput
-  split
-  · exact memoryInput
-  split
-  · exact networkInput
-  exact ()
+private def andBits (xs : List Message) : Option Message := do
+  let bits ← xs.mapM fun | [b] => some b | _ => none
+  return [bits.all id]
 
-abbrev Script (I : Inputs) := Build I verifier
-variable {n : Nat}
+/-- Combining another party's outputs would release them. Such a
+    disclosure must be explicit in the parent. In an open protocol,
+    the first n indices belong to the parent. -/
+def conjunction (g : Protocol I) (v : Party) (n := 0) : Except String (Protocol I) := do
+  unless g.valid n && !g.outputs.isEmpty do throw "expected verdicts"
+  unless g.all (fun r => !r.output || r.party == v) do throw "private output"
+  return g.unmark ++ [⟨v, g.outputs.map (n + ·), .none, fun _ => andBits, true⟩]
 
-/-- A message from the prover to the verifier. -/
-def publish (f : Expr (I prover → Message n)) : Script I (Expr (Bits n)) :=
-  message prover [verifier] f
-
-def random (n : Nat) : Script I (Expr (Bits n)) := challenge verifier [prover] n
-
-end Exchange
+end Protocol
+end Rounds

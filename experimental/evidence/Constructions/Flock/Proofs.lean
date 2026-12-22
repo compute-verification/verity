@@ -1,18 +1,18 @@
-import verity.runtime.Laws
+import legacy.Laws
 import evidence.Constructions.Flock.Properties
 
 namespace Verity.Properties
 open Exchange
-variable {I : Exchange.Inputs} {S : Type} {n : Nat}
-    (frame : Fin 2 → I prover → Option (Bits n))
+variable {I : Exchange.Inputs} {S : Type} {n : Nat} {v : Party} (sender : Party)
+    (frame : Fin 2 → I sender → Option (Bits n))
     (verify : S → Bits n → Bits n → Bool) (request : Expr (Option S))
-    (prior : Exchange.Builder I verifier)
+    (prior : Exchange.Builder I v)
 
-theorem flock : Flock frame verify request prior := by
+theorem flock : Flock sender frame verify request prior := by
   intro h x yes
-  let one := (message? prover [verifier] (pure (frame 0))).run prior
-  let two := (message? prover [verifier] (pure (frame 1))).run one.2
-  let test := ((fun s u v (_ : I verifier) => verifyFlock verify s u v) <$> request <*> one.1 <*> two.1)
+  let one := (message? sender [v] (pure (frame 0))).run prior
+  let two := (message? sender [v] (pure (frame 1))).run one.2
+  let test := ((fun s a b (_ : I v) => verifyFlock verify s a b) <$> request <*> one.1 <*> two.1)
   obtain ⟨before,ok⟩ := (check_iff two.2 test h x).mp yes
   refine ⟨before,?_⟩
   dsimp only [test] at ok
@@ -29,11 +29,11 @@ theorem flock : Flock frame verify request prior := by
       cases b : lookup h ⟨prior.messages.size + 1,n⟩ <;> simp_all [verifyFlock]
 
 theorem flock_at_checkpoint (claim : S → Prop) :
-    FlockAtCheckpoint frame verify request prior claim := by
+    FlockAtCheckpoint sender frame verify request prior claim := by
   intro state x sound yes
   have ok := at_checkpoint _ _ _ yes
   obtain ⟨_,s,a,b,chosen,left,right,checked⟩ :=
-    flock frame verify request prior state.history x ok
+    flock sender frame verify request prior state.history x ok
   exact ⟨s, by rw [chosen]; rfl, sound s a b left right checked⟩
 
 end Verity.Properties

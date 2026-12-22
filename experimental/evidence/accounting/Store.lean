@@ -1,4 +1,4 @@
-import verity.runtime.Runtime
+import legacy.Runtime
 import evidence.Constructions.Accounting.Memory
 import PousVerifier.Challenge
 

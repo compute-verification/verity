@@ -1,6 +1,8 @@
 # Experimental Verity
 
-Work inside `experimental/` on `research/experimental`. This directory has its own [implementation](verity/README.md), [security argument](security/README.md) and Lean toolchain. Paths below are relative to this directory. The repository also contains separate top-level `verity/` and `security/` trees.
+[Verity Core](verity/README.md) is the implementation on `research/experimental`. Start with [one period](verity/protocols/Verity.lean), then read [Round](verity/protocols/Round.lean) and the [runtime](verity/runtime/Runtime.lean). Run `bash check.sh --core` here with Lean 4.34.0. All paths below are relative to `experimental/`.
+
+[The four-party example](evidence/Examples/Rounds/Period.lean) composes two-stage SPOT with registration, [compute accounting](security/README.md#compute-accounting-with-spot), proofs of useful space and bandwidth, and network accounting. Run `bash check.sh --rounds` to exercise both direct and recursive SPOT. The proof frames are transparent and the measurements recorded.
 
 For [proof of useful space (PoUS)](security/README.md#5-pous) and [proof of useful bandwidth (PoUB)](security/README.md#6-poub), start with the security argument. Compare it with the [timed challenges](verity/protocols/accounting/memory/PoUS.lean) and [bandwidth protocol](verity/protocols/accounting/memory/PoUB.lean). Run `bash check.sh --accounting` here with Lean 4.34.0. Keep `evidence/` in the checkout. The accounting proofs import the reference examples.
 
@@ -9,10 +11,10 @@ For [proof of useful space (PoUS)](security/README.md#5-pous) and [proof of usef
 ## Architecture
 
 1. [Security goals](security/Definitions/Goals.lean) and [computation](security/Definitions/Computation.lean). What must hold for every feasible prover? Which program inputs, messages and prior decisions can affect the circuit?
-2. [Circuit composition](verity/circuits/Composition.lean). Which checks can we express as one circuit with known outputs? In [two-stage SPOT](evidence/Examples/SPOT.lean), the outputs are commitments to the inputs and outputs of a sampled block.
-3. [Protocol composition](verity/protocols/Verity.lean) and [the relations each protocol contributes](security/Definitions/README.md). The [runtime](verity/runtime/Runtime.lean) executes one schedule. [Security at a period boundary](security/Properties/Period.lean) pairs the verifier’s decision with the circuit reconstructed up to that same point.
+2. [Circuit composition](verity/circuits/Composition.lean). Which checks can we express as one circuit with known outputs? A commitment circuit can expose commitments to the inputs and outputs of a sampled block.
+3. [Protocol composition](verity/protocols/Verity.lean) and [the relations each protocol contributes](security/Definitions/README.md). Composition rewrites references to earlier messages. Each round keeps its own private input request.
 
-The [concrete constructions and workloads](evidence/README.md) exercise these interfaces. The definitions and architecture checks run independently of them.
+**Proof coverage.** [Security at a period boundary](security/Properties/Period.lean) currently describes [Exchange](legacy/README.md). Its prover replay and decision timing still need to be established for Core. The [evidence guide](evidence/README.md) distinguishes the two sets of checks.
 
 ## The argument
 
@@ -44,10 +46,12 @@ Use Bash and Lean 4.34.0 from `experimental/`. Each command treats warnings as e
 
 | Command | Scope |
 |---|---|
+| `bash check.sh --core` | Core in isolation, including kernel replay |
+| `bash check.sh --rounds` | Core plus its composition and period examples |
 | `bash check.sh --definitions` | Mathematical definitions and models |
-| `bash check.sh --review` | Architecture and core lemmas. Works without `evidence/`. Skips the main memory derivations and training exclusion proof. |
+| `bash check.sh --review` | Core, Exchange and security lemmas. Works without `evidence/`. Skips the main memory derivations and training exclusion proof. |
 | `bash check.sh --accounting` | Resource accounting including space and bandwidth, with reference examples |
 | `bash check.sh --proofs` | Full proof audit including accounting, training exclusion and counterexamples |
-| `bash check.sh` | Also compiles and runs reference periods using `leanc` |
+| `bash check.sh` | Also compiles and runs Exchange reference periods using `leanc` |
 
 [Integration checks](evidence/README.md) use the surrounding repository. The optional `TRAINING_PAGE=1 bash check.sh` checks the [finite prediction calculator](security/Proofs/Training/Training.html) using Node.js and Python 3.10+. The [enwik8 calculator](evidence/enwik8.html) is a separate parameter explorer.

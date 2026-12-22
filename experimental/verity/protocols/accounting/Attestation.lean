@@ -1,20 +1,16 @@
-import verity.protocols.Composition
+import verity.protocols.Round
 
-namespace Exchange
-open Verity (Bits Message)
+namespace Rounds
+variable {I : Inputs} {X : Type}
 
-variable {I : Inputs} {n : Nat}
+def network (attester v : Party) (input : I attester X) (observe : X → Message)
+    (check : Message → Message → Bool) : Protocol I :=
+  [⟨attester, [], .ask input, fun x _ => some (observe x), false⟩,
+   verdict v [0,1] fun xs => match xs with
+      | [d,r] => check d r
+      | _ => false]
 
-/-- The attester sends a report. The verifier checks it at the period boundary. -/
-def attestation (attester : Party) (makeReport : Expr (I attester → Message n))
-    (verifyReport : Expr (Bits n → I verifier → Bool)) : Script I Unit := do
-  let report ← message attester [verifier] makeReport
-  check (verifyReport <*> report)
+def report (v : Party) (i : Nat) : Round I :=
+  verdict v [i] fun xs => xs == [[true]]
 
-/-- For each memory protocol the attester reports one bit to the verifier. -/
-def memoryReport (passed : Expr (I memoryAttester → Bool)) : Script I Unit :=
-  attestation memoryAttester
-    ((fun f x => Thunk.pure (fun _ => f x)) <$> passed : Expr (I memoryAttester → Message 1))
-    (pure fun report _ => report 0)
-
-end Exchange
+end Rounds

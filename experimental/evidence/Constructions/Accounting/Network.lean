@@ -1,4 +1,4 @@
-import verity.protocols.accounting.network.Network
+import legacy.Verity
 import evidence.Constructions.Link
 import verity.protocols.Encoding
 import NetworkVerifier.Certificate
@@ -21,7 +21,7 @@ def message (key session salt : ByteArray) (h : RecordHead) : Except String Byte
     observes the message for this window. Delivery is assumed authentic. -/
 def certificate {I : Exchange.Inputs} (target : I Exchange.verifier → ByteArray)
     (report : I Exchange.networkAttester → Bits 512) : Exchange.Script I Unit :=
-  Exchange.networkReport (pure fun x => .pure (report x))
+  discard <| Exchange.checkedMessage Exchange.networkAttester (pure fun x => .pure (report x))
     (pure fun b expected => bytesOfBits b == target expected)
 
 end Verity.Link

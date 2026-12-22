@@ -12,7 +12,7 @@ here=$PWD
 # Policy applies to this exact RoPE operator, ordering and partition.
 (cd "$stage"; sha512sum -c "$here/evidence/joint/layout.sha512")
 . evidence/native.sh
-for m in "${core[@]}" "${accounting[@]}" verity/protocols/proof/SPOT \
+for m in "${core[@]}" "${accounting[@]}" legacy/SPOT \
     verity/circuits/{Evaluation,Growth,Repeat} verity/protocols/policy/Inference \
     evidence/Constructions/Flock/{Protocol,Frames} evidence/Examples/RoPE \
     evidence/Constructions/{Subset,Opening,Rows,Flock/{Row,Plain},Traffic} evidence/Examples/Projection \
