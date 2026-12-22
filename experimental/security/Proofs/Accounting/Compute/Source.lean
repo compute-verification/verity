@@ -1,7 +1,7 @@
-import security.Proofs.Protocols.Commitment
+import security.Proofs.Correspondence
 
-/-! From a located source to a computed one, and from an opening to the
-    bits an actual block read. Each needs a premise the verdict cannot give. -/
+/-! From a located source to a computed one, when the data and the
+    challenge both vary across the family. -/
 set_option autoImplicit false
 namespace Verity
 variable {Op : Nat → Type}
@@ -29,18 +29,5 @@ theorem Matches.computed_of_sides {C : CircuitDescription Op} {W I : Type} {E : 
   by_cases eq : τ a g = v a i
   · exact ⟨b,hb,fun at_b => ne (eq.symm.trans (same.trans at_b))⟩
   · exact ⟨a,ha,eq⟩
-
-/-- The verifier's opening names the bits that entered the actual block.
-    Binding compares two openings. That the produced input is itself an
-    opening is a property of the commitment function. -/
-theorem Commitment.Produced.opened {I O : Type} {C : CircuitDescription Op}
-    {S : C.Gate → Prop} {src : I → Option C.Gate} {out : O → C.Gate}
-    {commit : (I → Bool) → O → Bool} {τ : C.Trace} {x u : I → Bool} {receipt : O → Bool}
-    {opens : (O → Bool) → (I → Bool) → Prop} (binding : Binding opens)
-    (correct : ∀ x, opens (commit x) x)
-    (made : Produced C S src out commit τ x receipt) (seen : opens receipt u) :
-    Produced C S src out commit τ u receipt := by
-  have eq : x = u := binding receipt x u (made.2.2.2 ▸ correct x) seen
-  exact eq ▸ made
 
 end Verity

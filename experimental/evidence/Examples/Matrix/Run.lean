@@ -26,4 +26,19 @@ def declare (salt : Bits 8) (w : Private) := Rows.publish Rows.encode (w salt).g
 
 def valid (_ : Request) := validTiles (List.finRange 4) && policy 4 2
 
+namespace Example
+
+def bits (x : UInt8) : Bits 8 := fun i => x.toBitVec.getLsbD i.val
+
+/-- The 256-bit port example sends eight operands, four salted products
+    and four results. Each tile computes its product and result together. -/
+def compute (input : Store.Data) : Private := fun salt =>
+  let ys := Vector.ofFn (Pearl.honest salt (byte ∘ input))
+  Vector.ofFn fun g =>
+    let value := if h : g.val < 8 then input ⟨g.val,h⟩ else
+      let y := ys[g.val%4]'(by omega)
+      bits (if g.val < 12 then y.1 else y.2)
+    ⟨value,fun _ => false⟩
+
+end Example
 end Verity.Matrix

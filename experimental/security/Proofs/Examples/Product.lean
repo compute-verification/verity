@@ -1,6 +1,6 @@
 import security.Proofs.Accounting.Compute.Source
-import security.Proofs.Replies
 import security.Proofs.Accounting.Compute.Trace
+import security.Proofs.Straight
 import security.Proofs.Period
 import security.Proofs.Examples.Boolean
 import verity.protocols.accounting.compute.PoUW
@@ -121,6 +121,11 @@ private theorem replayed {n k : Nat} (P : Program Op n) (t : RunInputs Input n)
   simp only [replay,Option.getD_some,fits,↓reduceIte,Option.isNone_some,arrive,ran,
     Option.filter_some,sent,beq_self_eq_true]
 
+private theorem played (w : Run) :
+    Program.play audit "P" (inputs false w).input (inputs false w).reply = .ok (history w) := by
+  obtain ⟨a,b,s⟩ := w
+  cases a <;> cases b <;> cases s <;> rfl
+
 /-- Both programs realize the same accepted transcript. -/
 theorem accepted (w : Run) :
     (observe eval audit "P" "V" 0 honest (inputs false w)).verdict = some true ∧
@@ -129,10 +134,7 @@ theorem accepted (w : Run) :
       (inputs false w).input (history w) 6 ⟨16,path w⟩ ∧
     Realizes eval helped (inputs true w).initial (inputs true w).fresh audit "P"
       (inputs true w).input (history w) 6 ⟨17,helpedPath w⟩ := by
-  have played : Program.play audit "P" (inputs false w).input (inputs false w).reply =
-      .ok (history w) := by
-    obtain ⟨a,b,s⟩ := w
-    cases a <;> cases b <;> cases s <;> rfl
+  have played := played w
   let frames := [true,true,product w.1 w.2.1 w.2.2,false,true,true,w.1,true,w.2.1,false]
   have sent : (path w).sent = frames ∧ (helpedPath w).sent = frames := by
     obtain ⟨a,b,s⟩ := w
@@ -162,20 +164,42 @@ private theorem aligned (u w : Run) :
   ⟨((accepted u).2.2.1.unrolled (show honest.straight from trivial) (accepted w).2.2.1 rfl).2,
     ((accepted u).2.2.2.unrolled (show helped.straight from trivial) (accepted w).2.2.2 rfl).2⟩
 
+private theorem valid (w : Run) :
+    (∀ g, circuit.correctAt eval (trace w) g) ∧
+    ∀ g, helpedCircuit.correctAt eval (helpedTrace w) g := by
+  have same {x y : Σ k, History Op k} (eq : x = y) (ok : x.2.Valid eval) : y.2.Valid eval := eq ▸ ok
+  obtain ⟨⟨q,_,eq⟩,_⟩ := (accepted w).2.2.1.path
+  obtain ⟨⟨q',_,eq'⟩,_⟩ := (accepted w).2.2.2.path
+  exact ⟨same eq q.valid,same eq' q'.valid⟩
+
 /-- **The verdict locates the formed product.** In both unrollings one
     output gate carries it on every run, by the position of a reply bit. -/
 theorem located :
     Matches all trace formed (fun _ => True) (fun _ => True) ∧
     Matches all helpedTrace formed (fun _ => True) (fun _ => True) := by
-  have sent (w : Run) : ((turns audit "P" (history w))[2]?).map Turn.outgoing =
-      some (frame (some (List.ofFn (formed w)))) :=
-    turn_outgoing audit "P" (history w) rfl rfl (by simp [history])
-  exact ⟨replies_match ⟨(false,false,false),trivial⟩ (fun w _ => (accepted w).2.2.1) (by decide)
-      formed (fun w _ => sent w)
-      (fun u w _ _ => ⟨(aligned u w).1,rfl⟩),
-    replies_match ⟨(false,false,false),trivial⟩ (fun w _ => (accepted w).2.2.2) (by decide)
-      formed (fun w _ => sent w)
-      (fun u w _ _ => ⟨(aligned u w).2,rfl⟩)⟩
+  have sent (w : Run) := transmitted (inputs false w) (played w) (i := 2) rfl rfl
+    (msg := List.ofFn (formed w)) rfl
+  have source {k : Nat} {h base : History Op k} (same : h.outputs = base.outputs) :
+      replySource h.circuit 0 (width := 1) = replySource base.circuit 0 := by
+    have list (h : History Op k) : List.ofFn h.circuit.output = h.outputs :=
+      show List.ofFn h.outputs.get = h.outputs from List.ofFn_getElem
+    funext i
+    unfold replySource
+    rw [list h,list base,same]
+    rfl
+  constructor
+  · refine match_inputs (source := replySource circuit 0) (fun _ _ _ => trivial)
+      ⟨(false,false,false),trivial⟩ fun w _ => ?_
+    have bit : Materialized _ (formed w) (replySource (path w).circuit 0) :=
+      (accepted w).2.2.1.materialized (j := 2) (by decide) (sent w)
+    rw [(path w).evaluates eval (valid w).1,source (aligned w (false,false,false)).1] at bit
+    exact bit
+  · refine match_inputs (source := replySource helpedCircuit 0) (fun _ _ _ => trivial)
+      ⟨(false,false,false),trivial⟩ fun w _ => ?_
+    have bit : Materialized _ (formed w) (replySource (helpedPath w).circuit 0) :=
+      (accepted w).2.2.2.materialized (j := 2) (by decide) (sent w)
+    rw [(helpedPath w).evaluates eval (valid w).2,source (aligned w (false,false,false)).2] at bit
+    exact bit
 
 /-- **Positive.** Hold the data fixed and the product still changes with
     the salt. Hold everything delivered from the salt on fixed and it still
@@ -199,14 +223,6 @@ theorem helped_not_computed :
   refine ⟨rfl,?_,fun a b same => funext fun _ => same (8 : Fin 17) rfl (by decide)⟩
   simp only [Matches,all,formed,forall_const,Prod.forall]
   decide +kernel
-
-private theorem valid (w : Run) :
-    (∀ g, circuit.correctAt eval (trace w) g) ∧
-    ∀ g, helpedCircuit.correctAt eval (helpedTrace w) g := by
-  have same {x y : Σ k, History Op k} (eq : x = y) (ok : x.2.Valid eval) : y.2.Valid eval := eq ▸ ok
-  obtain ⟨⟨q,_,eq⟩,_⟩ := (accepted w).2.2.1.path
-  obtain ⟨⟨q',_,eq'⟩,_⟩ := (accepted w).2.2.2.path
-  exact ⟨same eq q.valid,same eq' q'.valid⟩
 
 /-- **Credit.** Price the whole trace of each unrolling with one circuit
     for all eight runs, from its raw inputs and then with the declared
