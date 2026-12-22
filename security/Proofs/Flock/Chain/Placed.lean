@@ -96,7 +96,7 @@ structure Reads (t : Table) (st : Stmt) (source : ℕ → ℕ → Option ℕ) : 
   input : ∀ u < st.c.upv, ∀ r < st.c.unit.inWords * WORD,
     t.wiring.row u r = ((source u r).toList, (source u r).toList)
   /-- a source is an input position -/
-  port : ∀ u r p, source u r = some p → 0 < p ∧ p ≤ t.wiring.inputs
+  port : ∀ u < st.c.upv, ∀ r < st.c.unit.inWords * WORD, ∀ p, source u r = some p → 0 < p ∧ p ≤ t.wiring.inputs
   computed : ∀ u < st.c.upv, ∀ r, st.c.unit.inWords * WORD ≤ r → r < st.c.unit.constPos →
     t.wiring.row u r =
       ((st.c.unit.a.row r).toList.map (unitPosition t st.c.unit.constPos u),
@@ -206,7 +206,7 @@ noncomputable def placed (ht : st.c.tmpl = none) {source : ℕ → ℕ → Optio
       cases hs : source u r with
       | none => rfl
       | some p =>
-        obtain ⟨hp0, hp1⟩ := hr.port u r p hs
+        obtain ⟨hp0, hp1⟩ := hr.port u hu r hin' p hs
         show _ = (Boolean.xorSum [p] _ && Boolean.xorSum [p] _)
         simp only [Boolean.xorSum, List.map_cons, List.map_nil, List.foldr_cons, List.foldr_nil, Bool.xor_false,
           Bool.and_self, Option.map_some, Option.getD_some]
