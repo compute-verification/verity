@@ -56,49 +56,40 @@ variable {K : Type} [Field K] [Fintype K] [DecidableEq K] {D : Type} [Inhabited 
 open Classical in
 /-- **Soundness at the code.** Against any live prover `Pr`, the code's verdict `pL` holds on a table
 statement no witness satisfies with probability at most `ε_sound` of the simulated prover. -/
-theorem live_sound (A : Arith 𝔽 K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List 𝔽) D)
-    (S : Statement) (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
-    (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
-    (hlay : S.LinkLayout ptLocal mPts) (pL : LiveOut mPts → Prop) (opn : Array ByteArray → Opens 𝔽 D)
+theorem live_sound {A : Arith 𝔽 K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List 𝔽) D)
+    (I : PlainTable A) (pL : LiveOut I.mPts → Prop) (opn : Array ByteArray → Opens 𝔽 D)
     (dg : ByteArray → ByteArray) (dec : ℕ → ByteArray → List FlockSoundness.Game.Msg) (one : ℕ → Bool)
     (fin : Fin 2 → Array ByteArray → List FlockSoundness.Game.Msg) (capOf : ByteArray → Cap D) (N : ℕ)
     (hdec : Decodes (tableOut H E) pL (·.accepted = true) opn dec one fin capOf
-      (fun pts (r : Fin 2) => repC (D := D) A r.val S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm (extraClaims S ptLocal mPts pts)))
-    (Pr : Strategy (liveTable dg mPts N)) (hno : ∀ z : Witness S.m, ¬ S.Satisfies z) :
-    (prob pL (liveTable dg mPts N) Pr).toReal ≤
-      soundError A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts
-        ((simTable (tableOut H E) pL (·.accepted = true) opn dg dec one fin capOf N _
-          (fun _ _ => allInh_repC A _ S _ hm _) hdec).strategy Pr) := by
-  have hle := live_le_tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts pL opn dg dec one fin capOf N hdec Pr
+      (fun pts (r : Fin 2) => repC (D := D) A r.val I.S I.sch I.hm (extraClaims I.S I.ptLocal I.mPts pts)))
+    (Pr : Strategy (liveTable dg I.mPts N)) (hno : ∀ z : Witness I.S.m, ¬ I.S.Satisfies z) :
+    (prob pL (liveTable dg I.mPts N) Pr).toReal ≤
+      I.soundError H E ((simTable (tableOut H E) pL (·.accepted = true) opn dg dec one fin capOf N _
+        (fun _ _ => allInh_repC A _ I.S _ I.hm _) hdec).strategy Pr) := by
+  have hle := live_le_tableC A H E I.S I.sch I.hm I.ptLocal I.mPts pL opn dg dec one fin capOf N hdec Pr
   generalize hσ : ((simTable (tableOut H E) pL (·.accepted = true) opn dg dec one fin capOf N _
-    (fun _ _ => allInh_repC A _ S _ hm _) hdec).strategy Pr :
-      Strategy (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts)) = σ at hle ⊢
-  have hfin : prob (fun o : OutC 𝔽 D => o.accepted = true)
-      (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ ≠ ⊤ :=
+    (fun _ _ => allInh_repC A _ I.S _ I.hm _) hdec).strategy Pr : Strategy (I.game H E)) = σ at hle ⊢
+  have hfin : prob (fun o : OutC 𝔽 D => o.accepted = true) (I.game H E) σ ≠ ⊤ :=
     ne_top_of_le_ne_top ENNReal.one_ne_top (prob_le_one _ _ _)
   refine (ENNReal.toReal_mono hfin hle).trans ?_
   refine le_of_eq_of_le (Verity.Game.prob_toReal _ _ σ) ?_
-  exact sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay σ hno
+  exact sound hA H E I σ hno
 
 open Classical in
 /-- **Soundness at the code for the executable's statement**: the code accepts while `t.statement l` has no
 witness with probability at most `ε_sound` of the simulated prover. -/
-theorem live_sound_table (A : Arith 𝔽 K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List 𝔽) D)
-    (S : Statement) (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
-    (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
-    (hlay : S.LinkLayout ptLocal mPts) (pL : LiveOut mPts → Prop) (opn : Array ByteArray → Opens 𝔽 D)
+theorem live_sound_table {A : Arith 𝔽 K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List 𝔽) D)
+    (I : PlainTable A) (pL : LiveOut I.mPts → Prop) (opn : Array ByteArray → Opens 𝔽 D)
     (dg : ByteArray → ByteArray) (dec : ℕ → ByteArray → List FlockSoundness.Game.Msg) (one : ℕ → Bool)
     (fin : Fin 2 → Array ByteArray → List FlockSoundness.Game.Msg) (capOf : ByteArray → Cap D) (N : ℕ)
     (hdec : Decodes (tableOut H E) pL (·.accepted = true) opn dec one fin capOf
-      (fun pts (r : Fin 2) => repC (D := D) A r.val S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm (extraClaims S ptLocal mPts pts)))
-    (Pr : Strategy (liveTable dg mPts N)) {t : Table} (p : Placed t S) (l : Security.Ports t.circuit.Gate 1024)
-    (salt : Fin l.length → Fin 1536 → Fin (2 ^ S.m)) (hopen : RowsOpen p l salt)
-    (hno : ¬∃ w, (t.statement l).Holds Op.eval w) :
-    (prob pL (liveTable dg mPts N) Pr).toReal ≤
-      soundError A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts
-        ((simTable (tableOut H E) pL (·.accepted = true) opn dg dec one fin capOf N _
-          (fun _ _ => allInh_repC A _ S _ hm _) hdec).strategy Pr) :=
-  live_sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay pL opn dg dec one fin capOf N hdec Pr
-    fun _ hz => hno ⟨_, p.holds l salt hopen hz⟩
+      (fun pts (r : Fin 2) => repC (D := D) A r.val I.S I.sch I.hm (extraClaims I.S I.ptLocal I.mPts pts)))
+    (Pr : Strategy (liveTable dg I.mPts N)) {t : Table} (p : Placed t I.S)
+    (l : Security.Ports t.circuit.Gate 1024) (salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m))
+    (hopen : RowsOpen p l salt) (hno : ¬∃ w, (t.statement l).Holds Op.eval w) :
+    (prob pL (liveTable dg I.mPts N) Pr).toReal ≤
+      I.soundError H E ((simTable (tableOut H E) pL (·.accepted = true) opn dg dec one fin capOf N _
+        (fun _ _ => allInh_repC A _ I.S _ I.hm _) hdec).strategy Pr) :=
+  live_sound hA H E I pL opn dg dec one fin capOf N hdec Pr fun _ hz => hno ⟨_, p.holds l salt hopen hz⟩
 
 end FlockChain

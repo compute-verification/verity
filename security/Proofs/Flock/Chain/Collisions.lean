@@ -15,7 +15,7 @@ outputs a collision of the Merkle hash `H`. The finders are the deployed ones (`
 * `found H Fd`: the probability that the finder `Fd` outputs a collision of `H`.
 * `adv₀_le_found`, `advR_le_found`, `selfClash_le_found`: the three reductions. None assumes that `H` has
   no collisions.
-* `knowledgeError_le_found`: the error of `knowledge_sound` with every prover term replaced by its finder's.
+* `knowledgeError_le_found`: `PlainTable.knowledgeError` with every prover term replaced by its finder's.
 * `hashCommitment` and `collision`: a collision of `H` as a `Security.Collision`, the form Core's statements
   about commitments take. The two byte strings are framed to one length (`frame`), since a `Collision`'s
   two values have one size.
@@ -63,27 +63,25 @@ theorem selfClash_le_found (A : Arith F K) (H : List UInt8 → D) (E : Merkle.En
   expect_one_le H _ σ (SelfClash H E sch) (selfCands H E sch) (fun _ h => h.cand)
     fun _ _ hc h => selfCands_spec hc h
 
-/-- **The error of `knowledge_sound` over the finders**: the oracle term, a rewinding term for each rep and
-level at `advR`'s finder, the self-clash finder, `K` times `adv₀`'s finder, and the list term. -/
-theorem knowledgeError_le_found [Inhabited D] (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (S : Statement) (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ) (hk0 : l₀.lanes = k0)
-    (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
-    (σ : Strategy (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts)) (Kr : ℕ) :
-    epsCminus A H E S m k0 l₀ l₁ rest ext hk0 hm ptLocal mPts σ +
-        (Kr * adv₀ A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ + 2 ^ l₀.logLen / (Real.exp 1 * Kr)) ≤
-      tableError ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ (S.shape mPts) +
-          ∑ r ∈ Finset.range 2, ∑ ℓ ∈ Finset.Icc 1 (l₀ :: l₁ :: rest).length,
-            Real.sqrt (2 ^ (lvOf ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ ℓ).logLen *
-              (lvOf ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ ℓ).queries *
-              found H (advRFinder A H E S m k0 l₀ l₁ rest ext hk0 hm ptLocal mPts r ℓ σ)) +
-          found H (selfFinder A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ) +
-        (Kr * found H (adv₀Finder A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ) +
-          2 ^ l₀.logLen / (Real.exp 1 * Kr)) := by
-  unfold epsCminus
-  refine add_le_add (add_le_add (add_le_add le_rfl ?_) (selfClash_le_found A H E S _ hm ptLocal mPts σ))
-    (add_le_add (mul_le_mul_of_nonneg_left (adv₀_le_found A H E S _ hm ptLocal mPts σ) (Nat.cast_nonneg _)) le_rfl)
+/-- **The knowledge error over the finders**: the oracle term, a rewinding term for each rep and level at
+`advR`'s finder, the self-clash finder, `reruns` times `adv₀`'s finder, and the list term. -/
+theorem knowledgeError_le_found [Inhabited D] {A : Arith F K} (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (I : PlainTable A) (σ : Strategy (I.game H E)) (reruns : ℕ) :
+    I.knowledgeError H E σ reruns ≤
+      tableError I.sch (I.S.shape I.mPts) +
+          ∑ r ∈ Finset.range 2, ∑ ℓ ∈ Finset.Icc 1 (I.l₀ :: I.l₁ :: I.rest).length,
+            Real.sqrt (2 ^ (lvOf I.sch ℓ).logLen * (lvOf I.sch ℓ).queries *
+              found H (advRFinder A H E I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hk0 I.hm I.ptLocal I.mPts r ℓ σ)) +
+          found H (selfFinder A H E I.S I.sch I.hm I.ptLocal I.mPts σ) +
+        (reruns * found H (adv₀Finder A H E I.S I.sch I.hm I.ptLocal I.mPts σ) +
+          2 ^ I.l₀.logLen / (Real.exp 1 * reruns)) := by
+  unfold PlainTable.knowledgeError epsCminus
+  refine add_le_add (add_le_add (add_le_add le_rfl ?_) (selfClash_le_found A H E I.S _ I.hm I.ptLocal I.mPts σ))
+    (add_le_add (mul_le_mul_of_nonneg_left (adv₀_le_found A H E I.S _ I.hm I.ptLocal I.mPts σ) (Nat.cast_nonneg _))
+      le_rfl)
   exact Finset.sum_le_sum fun r _ => Finset.sum_le_sum fun ℓ _ => Real.sqrt_le_sqrt
-    (mul_le_mul_of_nonneg_left (advR_le_found A H E S m k0 l₀ l₁ rest ext hk0 hm ptLocal mPts r ℓ σ) (by positivity))
+    (mul_le_mul_of_nonneg_left
+      (advR_le_found A H E I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hk0 I.hm I.ptLocal I.mPts r ℓ σ) (by positivity))
 
 /-! ## A collision of the hash as a collision of a commitment -/
 

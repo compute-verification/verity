@@ -1,5 +1,5 @@
 import Proofs.Flock.Soundness.Knowledge
-import Proofs.Flock.Chain.Coins
+import Proofs.Flock.Chain.Table
 import security.Definitions.Argument
 
 /-!
@@ -134,42 +134,31 @@ theorem tableCmp_cap (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (Lis
   rfl
 
 open Classical in
-/-- **Knowledge soundness of one plain Flock table.** For every prover `σ` of the compiled table game, over
-uniform fresh coins and a uniform seed of `K ≥ 1` coin vectors, the event that the honest verifier accepts and
-the extractor returns no witness in `R` has probability at most `ε_c⁻(σ) + K·adv₀(σ) + N₀/(e·K)`, for any
-relation `R` that a map `f` carries every witness satisfying the table's statement into; the extractor makes
-exactly `K` reruns and returns `f` of a satisfying witness. The statement is fixed (`Statement := Unit`):
-`knowledge_sound_uniform` (`Uniform.lean`) quantifies over statements, and `knowledge_sound_table`
-(`Executable.lean`) is the executable's statement. -/
-theorem knowledge_sound (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (S : Statement) (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
-    (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
-    (hlay : S.LinkLayout ptLocal mPts)
-    (dec : Oracle F → List (Message F k0 l₀.logCols))
-    (hdec : DecodesWithin A ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ dec) {W : Type} (R : W → Prop)
-    (f : Witness S.m → W) (hf : ∀ z, S.Satisfies z → R (f z))
-    (Kr : ℕ) (hK : 1 ≤ Kr) :
-    Security.KnowledgeSound (Statement := Unit)
-      (Prover := Strategy (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts))
-      (Seed := Fin Kr → Coins (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts))
-      (fun _ w => R w) id
-      (fun σ c _ => play (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ c)
-      (fun _ out => out.accepted = true)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = Kr)
-      (fun σ _ ev => mean (fun r : Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ ×
-          (Fin Kr → Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ) =>
-            ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤
-        epsCminus A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ +
-          (Kr * adv₀ A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ +
-            2 ^ l₀.logLen / (Real.exp 1 * Kr))) := by
+/-- **Knowledge soundness of one plain Flock table**, at a fixed statement (`Statement := Unit`). For every
+prover `σ` of the table's game, over uniform fresh coins and a uniform seed of `reruns ≥ 1` coin vectors, the
+event that the honest verifier accepts and the extractor returns no witness in `R` has probability at most
+`ε_know(σ, reruns)` (`PlainTable.knowledgeError`), for any relation `R` that a map `f` carries every witness
+satisfying the table's statement into. The extractor makes exactly `reruns` reruns and returns `f` of a
+satisfying witness. `knowledge_sound_uniform` (`Uniform.lean`) quantifies over statements, and
+`knowledge_sound_table` (`Executable.lean`) is the executable's statement. -/
+theorem knowledge_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (I : PlainTable A) {W : Type} (R : W → Prop) (f : Witness I.S.m → W) (hf : ∀ z, I.S.Satisfies z → R (f z))
+    (reruns : ℕ) (hK : 1 ≤ reruns) :
+    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E))
+      (Seed := Fin reruns → Coins (I.game H E))
+      (fun _ w => R w) id (fun σ c _ => play (I.game H E) σ c) (fun _ out => out.accepted = true)
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+      (fun σ _ ev => mean (fun r : Tape (I.game H E) σ × (Fin reruns → Tape (I.game H E) σ) =>
+          ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ I.knowledgeError H E σ reruns) := by
+  obtain ⟨S, m, k0, l₀, l₁, rest, ext, hsch, hm, ptLocal, mPts, hlay⟩ := I
   set sch : Schedule := ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ with hsch_def
   set g := tableC A H E S sch hm ptLocal mPts with hg
-  refine ⟨extractor A H E sch dec f Kr, fun x seed oracle => reruns_rerunAll _ _ _ _, fun σ x => ?_⟩
+  refine ⟨extractor A H E sch (listAll A sch) f reruns, fun x seed oracle => reruns_rerunAll _ _ _ _, fun σ x => ?_⟩
   -- the event is inside the deployed theorem's event, run by run
-  have hpt : ∀ r : Tape g σ × (Fin Kr → Tape g σ),
-      ind (fun r : Coins g × (Fin Kr → Coins g) =>
+  have hpt : ∀ r : Tape g σ × (Fin reruns → Tape g σ),
+      ind (fun r : Coins g × (Fin reruns → Coins g) =>
           (play g σ (id r.1)).accepted = true ∧
-            ¬∃ w', (extractor A H E sch dec f Kr x r.2).extract (fun c => play g σ (id c)) = some w' ∧
+            ¬∃ w', (extractor A H E sch (listAll A sch) f reruns x r.2).extract (fun c => play g σ (id c)) = some w' ∧
               R w')
         (embed g σ r.1, fun i => embed g σ (r.2 i)) ≤
       ind (fun out : OutC F D => out.accepted = true ∧
@@ -179,20 +168,20 @@ theorem knowledge_sound (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) 
     refine ind_le_ind fun ⟨hacc, hnot⟩ => ?_
     simp only [id, play_embed] at hacc hnot
     refine ⟨hacc, fun hcom => hnot ?_⟩
-    show ∃ w', (rerunAll Kr _ _).extract _ = some w' ∧ _
+    show ∃ w', (rerunAll reruns _ _).extract _ = some w' ∧ _
     rw [extract_rerunAll]
     simp only [play_embed]
-    obtain ⟨Kr', rfl⟩ : ∃ Kr', Kr = Kr' + 1 := ⟨Kr - 1, by omega⟩
+    obtain ⟨Kr', rfl⟩ : ∃ Kr', reruns = Kr' + 1 := ⟨reruns - 1, by omega⟩
     rw [List.ofFn_succ] at hcom ⊢
     have hcap : (Tape.out g σ (r.2 0)).cap₀ = σ.1 := by
       rw [← play_embed]
       exact Game.All.play (tableCmp_cap A H E S sch hm ptLocal mPts σ.1) σ.2 _
     rw [← hcap] at hcom
-    obtain ⟨z, hz, hw⟩ := answer_holds A H E sch dec hdec f _ _ hcom
+    obtain ⟨z, hz, hw⟩ := answer_holds A H E sch (listAll A sch) (listAll_decodes A sch) f _ _ hcom
     exact ⟨f z, hw, hf z hz⟩
   refine (mean_le hpt).trans ?_
-  have hdep := table_knowledge_sound_joint_tight A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay σ Kr hK
-  have e1 := expectN_eq_mean (tableCmp A H E S sch hm ptLocal mPts σ.1) σ.2 Kr fun bs =>
+  have hdep := table_knowledge_sound_joint_tight A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay σ reruns hK
+  have e1 := expectN_eq_mean (tableCmp A H E S sch hm ptLocal mPts σ.1) σ.2 reruns fun bs =>
     expect (ind fun out : OutC F D => out.accepted = true ∧ ¬ Committed A S sch (extractTable H E sch σ.1 bs)) g σ
   refine le_of_eq_of_le (Eq.trans ?_ e1.symm) hdep
   rw [mean_prod_right]

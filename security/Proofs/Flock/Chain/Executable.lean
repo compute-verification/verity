@@ -174,31 +174,20 @@ variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K
 variable {D : Type} [Inhabited D]
 
 open Classical in
-/-- **Knowledge soundness of one plain Flock table for the executable's statement.** For every prover `σ` of
-the compiled table game, over uniform fresh coins and a uniform seed of `K ≥ 1` coin vectors, the event that
-the verifier accepts and the extractor returns no witness of `t.statement l` has probability at most
-`ε_c⁻(σ) + K·adv₀(σ) + N₀/(e·K)`. -/
-theorem knowledge_sound_table (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
-    (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
-    (hlay : S.LinkLayout ptLocal mPts)
-    (p : Placed t S) (l : Security.Ports t.circuit.Gate 1024)
-    (salt : Fin l.length → Fin 1536 → Fin (2 ^ S.m)) (hopen : RowsOpen p l salt)
-    (Kr : ℕ) (hK : 1 ≤ Kr) :
-    Security.KnowledgeSound (Statement := Unit)
-      (Prover := Strategy (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts))
-      (Seed := Fin Kr → Coins (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts))
-      (fun _ w => (t.statement l).Holds Op.eval w) id
-      (fun σ c _ => play (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ c)
+/-- **Knowledge soundness of one plain Flock table for the executable's statement**, at a fixed table. For
+every prover `σ` of the table's game, the verifier accepts while the extractor returns no witness of
+`t.statement l` with probability at most `ε_know(σ, reruns)`. -/
+theorem knowledge_sound_table {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (I : PlainTable A) (p : Placed t I.S) (l : Security.Ports t.circuit.Gate 1024)
+    (salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m)) (hopen : RowsOpen p l salt) (reruns : ℕ) (hK : 1 ≤ reruns) :
+    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E))
+      (Seed := Fin reruns → Coins (I.game H E))
+      (fun _ w => (t.statement l).Holds Op.eval w) id (fun σ c _ => play (I.game H E) σ c)
       (fun _ out => out.accepted = true)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = Kr)
-      (fun σ _ ev => mean (fun r : Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ ×
-          (Fin Kr → Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ) =>
-            ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤
-        epsCminus A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ +
-          (Kr * adv₀ A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ +
-            2 ^ l₀.logLen / (Real.exp 1 * Kr))) :=
-  knowledge_sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay _ (listAll_decodes A _)
-    (fun w => (t.statement l).Holds Op.eval w) (p.witness l salt) (fun _ hz => p.holds l salt hopen hz) Kr hK
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+      (fun σ _ ev => mean (fun r : Tape (I.game H E) σ × (Fin reruns → Tape (I.game H E) σ) =>
+          ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ I.knowledgeError H E σ reruns) :=
+  knowledge_sound hA H E I (fun w => (t.statement l).Holds Op.eval w) (p.witness l salt)
+    (fun _ hz => p.holds l salt hopen hz) reruns hK
 
 end FlockChain

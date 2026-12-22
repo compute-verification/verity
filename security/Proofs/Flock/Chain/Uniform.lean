@@ -14,7 +14,7 @@ strategies and coins depend on its statement, so `knowledge_sound` is stated at 
   `within x`, one extractor serves them all. At `x` it runs `x`'s extractor on the seed's part for `x`,
   and reruns on coins that are the chosen ones at `x` and arbitrary elsewhere (`Extractor.mapCoins`).
   The bound at `x` is `within x` at the prover's strategy for `x`, whatever the coins and seed elsewhere.
-* `TableStatement` and `knowledge_sound_uniform`: the instance for plain Flock tables.
+* `knowledge_sound_uniform`: the instance for plain Flock tables (`PlainTable`).
 
 `Security.KnowledgeSound` itself needs no change.
 -/
@@ -76,63 +76,31 @@ open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting Verity Verity
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
 variable {D : Type} [Inhabited D]
 
-/-- **One table's statement with what `knowledge_sound` takes of it**: its schedule, its link layout and a
-decoder meeting the list-decoding spec. -/
-structure TableStatement (A : Arith F K) where
-  S : Statement
-  m : ℕ
-  k0 : ℕ
-  l₀ : Level
-  l₁ : Level
-  rest : List Level
-  ext : ℕ
-  hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩
-  hm : 13 ≤ S.m
-  ptLocal : ℕ
-  mPts : ℕ
-  hlay : S.LinkLayout ptLocal mPts
-  dec : Oracle F → List (Message F k0 l₀.logCols)
-  hdec : DecodesWithin A ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ dec
-
-/-- The statement's compiled table game. -/
-noncomputable abbrev TableStatement.game {A : Arith F K} (I : TableStatement A) (H : List UInt8 → D)
-    (E : Merkle.Enc (List F) D) : Game (OutC F D) :=
-  tableC A H E I.S ⟨I.m, I.k0, I.l₀ :: I.l₁ :: I.rest, I.ext⟩ I.hm I.ptLocal I.mPts
-
 noncomputable instance (g : Game (OutC F D)) : Nonempty (Coins g) := ⟨Coins.arb g⟩
 
 open Classical in
 /-- **Knowledge soundness of plain Flock tables, one extractor for every statement.** Statements are indexed
 by `X`; the prover holds a strategy for each and the coins and seed a part for each. For every prover `P` and
 statement `x`, whatever the coins and seed at the other statements, the verifier accepts at `x` while the
-extractor returns no witness in `R x` with probability at most `ε_c⁻ + K·adv₀ + N₀/(e·K)` at `P x`. -/
-theorem knowledge_sound_uniform (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    {X W : Type} (I : X → TableStatement A) (R : X → W → Prop) (f : (x : X) → Witness (I x).S.m → W)
-    (hf : ∀ x z, (I x).S.Satisfies z → R x (f x z)) (Kr : ℕ) (hK : 1 ≤ Kr) :
+extractor returns no witness in `R x` with probability at most `ε_know(P x, reruns)`. -/
+theorem knowledge_sound_uniform {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    {X W : Type} (I : X → PlainTable A) (R : X → W → Prop) (f : (x : X) → Witness (I x).S.m → W)
+    (hf : ∀ x z, (I x).S.Satisfies z → R x (f x z)) (reruns : ℕ) (hK : 1 ≤ reruns) :
     Security.KnowledgeSound (Statement := X) (Prover := (x : X) → Strategy ((I x).game H E))
-      (Seed := (x : X) → Fin Kr → Coins ((I x).game H E)) R id
+      (Seed := (x : X) → Fin reruns → Coins ((I x).game H E)) R id
       (fun P (c : (x : X) → Coins ((I x).game H E)) x => play ((I x).game H E) (P x) (c x))
       (fun _ out => out.accepted = true)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = Kr)
-      (fun P x ev => ∀ (c₀ : (x : X) → Coins ((I x).game H E)) (s₀ : (x : X) → Fin Kr → Coins ((I x).game H E)),
-        mean (fun r : Tape ((I x).game H E) (P x) × (Fin Kr → Tape ((I x).game H E) (P x)) =>
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+      (fun P x ev => ∀ (c₀ : (x : X) → Coins ((I x).game H E))
+          (s₀ : (x : X) → Fin reruns → Coins ((I x).game H E)),
+        mean (fun r : Tape ((I x).game H E) (P x) × (Fin reruns → Tape ((I x).game H E) (P x)) =>
             ind ev (Function.update c₀ x (embed _ (P x) r.1), Function.update s₀ x fun i => embed _ (P x) (r.2 i))) ≤
-          epsCminus A H E (I x).S (I x).m (I x).k0 (I x).l₀ (I x).l₁ (I x).rest (I x).ext
-              (fast100_shape (I x).S.m _ (I x).hsch).2.1 (I x).hm (I x).ptLocal (I x).mPts (P x) +
-            (Kr * adv₀ A H E (I x).S ⟨(I x).m, (I x).k0, (I x).l₀ :: (I x).l₁ :: (I x).rest, (I x).ext⟩ (I x).hm
-                (I x).ptLocal (I x).mPts (P x) +
-              2 ^ (I x).l₀.logLen / (Real.exp 1 * Kr))) :=
+          (I x).knowledgeError H E (P x) reruns) :=
   Security.KnowledgeSound.family (Pv := fun x => Strategy ((I x).game H E)) (Co := fun x => Coins ((I x).game H E))
-    (Sd := fun x => Fin Kr → Coins ((I x).game H E)) R
-    (fun x σ c => play ((I x).game H E) σ c) (fun _ out => out.accepted = true) Kr
-    (fun x σ ev => mean (fun r : Tape ((I x).game H E) σ × (Fin Kr → Tape ((I x).game H E) σ) =>
-        ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤
-      epsCminus A H E (I x).S (I x).m (I x).k0 (I x).l₀ (I x).l₁ (I x).rest (I x).ext
-          (fast100_shape (I x).S.m _ (I x).hsch).2.1 (I x).hm (I x).ptLocal (I x).mPts σ +
-        (Kr * adv₀ A H E (I x).S ⟨(I x).m, (I x).k0, (I x).l₀ :: (I x).l₁ :: (I x).rest, (I x).ext⟩ (I x).hm
-            (I x).ptLocal (I x).mPts σ +
-          2 ^ (I x).l₀.logLen / (Real.exp 1 * Kr)))
-    fun x => knowledge_sound A hA H E (I x).S (I x).m (I x).k0 (I x).l₀ (I x).l₁ (I x).rest (I x).ext (I x).hsch
-      (I x).hm (I x).ptLocal (I x).mPts (I x).hlay (I x).dec (I x).hdec (R x) (f x) (hf x) Kr hK
+    (Sd := fun x => Fin reruns → Coins ((I x).game H E)) R
+    (fun x σ c => play ((I x).game H E) σ c) (fun _ out => out.accepted = true) reruns
+    (fun x σ ev => mean (fun r : Tape ((I x).game H E) σ × (Fin reruns → Tape ((I x).game H E) σ) =>
+        ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ (I x).knowledgeError H E σ reruns)
+    fun x => knowledge_sound hA H E (I x) (R x) (f x) (hf x) reruns hK
 
 end FlockChain
