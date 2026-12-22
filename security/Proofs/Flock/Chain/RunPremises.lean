@@ -1,7 +1,9 @@
 import Proofs.Flock.Chain.RefineSound
 import Proofs.Flock.Chain.RefineDecode
+import Proofs.Flock.Chain.RefineRecord
 import Proofs.Flock.Chain.PlacedOutput
 import Proofs.Flock.Chain.PlacedPlain
+import Proofs.Flock.Claims.JsonNorm
 
 /-!
 # What Core's run of one plain table takes, from the executable's accepts
@@ -14,7 +16,9 @@ rounds, the executable's table placed in the scope's statement (`Premises.placed
 
 `rerun_sound_ports` is the table game's knowledge soundness for the executable's statement at any leaf
 scheme, from `TableAccepted` and `Table.ports`' accept alone. `Premises.sound` and `Premises.knowledge_sound` are the two headlines at Core's run from these: soundness
-takes `RecordReads` beside the premises, knowledge soundness a `Simulates`.
+takes a printable sample beside the premises, knowledge soundness a `Simulates`. `sound_of_setting` is
+soundness for a setting `Session.setting` builds, with every hypothesis an accept, the tag class or the
+sample's form.
 -/
 
 set_option autoImplicit false
@@ -148,17 +152,29 @@ noncomputable def placed : Placed tb P.scope.table.S := P.accepted.placed
 /-- **The rows open**, at some salt addresses. -/
 theorem opens : ∃ salt, RowsOpen P.placed l salt := P.accepted.opens P.ports
 
+/-- **The session names its one table.** -/
+theorem tables : s.spec.tables = #[s.profile.files.tags.table] := by
+  obtain ⟨hst, hspec⟩ := setupHidden_of_plain P.tags.hidden P.tags.hm96 P.count P.setup
+  rw [hspec]
+  show #[t.tags.table] = _
+  rw [HiddenExec.setupHidden_tags hst]
+
+/-- **The table game's strategy a prover of Core's run gives**, at the record's own wire and digest. -/
+noncomputable def strategy (prover : Rounds.Reply Ask) (first : Message) :
+    Game.Strategy (P.scope.table.game H512 enc512 leaf512) :=
+  P.scope.strategy s.spec.dg (wire s.spec.mPts) P.hm96 (tapesDecode P.scope P.hm96 P.retain) prover first
+
 /-- **Soundness at Core's run, from the executable's accepts.** For every prover and every first message, over
 the uniform live coins, Core's run is accepted while the executable's statement `tb.statement l` has no
-witness with probability at most `ε_sound(σ)`, where the record reads back (`RecordReads`). -/
-theorem sound (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) (prover : Rounds.Reply Ask) (first : Message)
-    (hread : RecordReads dg s w) (hno : ¬∃ wit, (tb.statement l).Holds Op.eval wit) :
+witness with probability at most `ε_sound(σ)`, for a sample that is a printable value (`Good`), which the
+record's round trip reads (`recordReads`). -/
+theorem sound (hgood : Claims.Json.Good s.sample) (prover : Rounds.Reply Ask) (first : Message)
+    (hno : ¬∃ wit, (tb.statement l).Holds Op.eval wit) :
     Claims.Pr (accepts s prover first) ≤
-      P.scope.table.soundError H512 enc512 leaf512
-        (P.scope.strategy dg w P.hm96 (tapesDecode P.scope P.hm96 P.retain) prover first) := by
+      P.scope.table.soundError H512 enc512 leaf512 (P.strategy prover first) := by
   obtain ⟨salt, hopen⟩ := P.opens
-  exact session_sound_table dg w P.scope P.hm96 (tapesDecode P.scope P.hm96 P.retain) prover first hread
-    P.placed l salt hopen hno
+  exact session_sound_table s.spec.dg (wire s.spec.mPts) P.scope P.hm96 (tapesDecode P.scope P.hm96 P.retain)
+    prover first (recordReads hgood P.tables) P.placed l salt hopen hno
 
 open Classical in
 /-- **Knowledge soundness at Core's run, from the executable's accepts.** Where Core's runs are plays of the
@@ -186,11 +202,94 @@ schedule and levels exist, and every table and ports the executable accepts of t
 theorem premises_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) :
-    ∃ t sch l₀ l₁ rest, ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb →
-      tb.ports = .ok l → Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext := by
+    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+        Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext := by
   obtain ⟨t, sch, hs, hf, hp, hw⟩ := setting_schedule h
   obtain ⟨l₀, l₁, rest, hl⟩ := fast100_levels hf
-  exact ⟨t, sch, l₀, l₁, rest, fun tb l htab hl' =>
+  exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl' =>
     ⟨hT, hc, hs, hp.trans (plain_linkLayout hT.hidden hT.hm96 hc hs).2.1, hw, hf, hl, htab, hl'⟩⟩
+
+/-- **A subset sample the executable writes is a printable value.** -/
+theorem good_subset (n : ℕ) (ids : Array ℕ) : Claims.Json.Good (Verity.Flock.Plain.subset n ids) := by
+  refine FlockComplete.JsonRT.good_mkObj (by simp) ?_
+  intro p hp
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl
+  · exact FlockComplete.JsonRT.good_toJson _
+  · exact .str _
+  · exact FlockComplete.JsonRT.good_toJson _
+  · refine FlockComplete.JsonRT.good_arr_of fun x hx => ?_
+    obtain ⟨k, -, rfl⟩ := Array.mem_map.1 hx
+    exact FlockComplete.JsonRT.good_toJson k
+
+/-- **Soundness of the executable verifier at Core's run.** Hypotheses, all of them: `Session.setting` built
+the setting `s` from a profile and a sample (`h`); the profile's tags are the plain circuit profile's class
+(`hT`: hidden outputs, `hm96` rows under `hm96-sha512/v1` leaves, untyped, flat, retained rounds; `Tags.circuit`
+is one) and it has one table (`hc`); the sample is a printable JSON value (`hgood`): a sample `Plain.subset` writes is
+one (`good_subset`), and for any other it is the caller's obligation, since `Session.setting` takes any sample
+and refuses none for its form; `Statement.table` returned `tb` on the statement `t` the setup returned,
+and `Table.ports` returned `l` on it. Then for every prover and every first message of the verifier, if no
+witness satisfies the executable's statement `tb.statement l`, Core's run of the rounds is accepted with
+probability at most the table game's `soundError` at the strategy the prover gives (`Premises.strategy`),
+over the uniform live coins. `Numbers.lean` bounds that error's terms at the schedule's parameters. No
+hypothesis is about the circuit, a hash or a codec. -/
+theorem sound_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+        ∃ P : Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
+          ∀ (prover : Rounds.Reply Ask) (first : Message), (¬∃ wit, (tb.statement l).Holds Op.eval wit) →
+            Claims.Pr (accepts s prover first) ≤
+              P.scope.table.soundError H512 enc512 leaf512 (P.strategy prover first) := by
+  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
+  exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun prover first hno =>
+    (hP tb l htab hl).sound hgood prover first hno⟩⟩
+
+/-- Setup reads a sample only rebuilt, so the rebuilt sample sets up the same statement. -/
+theorem setup_norm (p : Verity.Flock.Plain.Profile) (sample : Lean.Json) :
+    Verity.Flock.Plain.setup p (_root_.Flock.norm sample) = Verity.Flock.Plain.setup p sample := by
+  unfold Verity.Flock.Plain.setup
+  rw [FlockDeploy.norm_norm]
+
+/-- **The setting of the rebuilt sample** is the setting of the sample, holding the rebuilt sample. -/
+theorem setting_norm {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+    (h : setting p sample bound = .ok s) :
+    setting p (_root_.Flock.norm sample) bound = .ok { s with sample := _root_.Flock.norm sample } := by
+  have key : setting p (_root_.Flock.norm sample) bound =
+      (setting p sample bound).map fun s => { s with sample := _root_.Flock.norm sample } := by
+    unfold setting
+    rw [setup_norm]
+    rcases Verity.Flock.Plain.setup p sample with e | ⟨spec, t⟩
+    · rfl
+    · simp only [bind, Except.bind, Except.map]
+      rcases hp : _root_.Flock.JsonParse.parse spec.hello with e | hello
+      · rfl
+      · simp only
+        rcases hr : _root_.Flock.RecVStar.repRounds t.m t.c.kLog (2 + spec.points * t.regions.size) with
+          _ | r <;> rfl
+  rw [key, h]
+  rfl
+
+/-- **Soundness at the rebuilt sample, for a sample that decodes as a subset.** Where `Session.setting` accepts
+a sample whose rebuilt value decodes as a subset sample, the setting it builds of the rebuilt sample is `s`
+holding that value, and `sound_of_setting` holds of it with no hypothesis on the sample's form: a rebuilt
+value is well formed, and a well-formed value that decodes as a subset sample is printable. -/
+theorem sound_of_subset_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) {D : _root_.Flock.Draw.UnitSample} {k : ℕ}
+    (hD : _root_.Flock.Draw.UnitSample.ofJson (_root_.Flock.norm sample) = .ok D)
+    (hk : D.samplingDesign = .subset k) :
+    let s' : Setting := { s with sample := _root_.Flock.norm sample }
+    setting p (_root_.Flock.norm sample) bound = .ok s' ∧
+    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s'.profile s'.sample = .ok (s'.spec, t) ∧
+      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+        ∃ P : Premises s' t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
+          ∀ (prover : Rounds.Reply Ask) (first : Message), (¬∃ wit, (tb.statement l).Holds Op.eval wit) →
+            Claims.Pr (accepts s' prover first) ≤
+              P.scope.table.soundError H512 enc512 leaf512 (P.strategy prover first) :=
+  ⟨setting_norm h, sound_of_setting (setting_norm h) hT hc
+    (FlockComplete.JsonRT.good_subset (FlockDeploy.wf_norm sample) hD hk)⟩
 
 end FlockChain

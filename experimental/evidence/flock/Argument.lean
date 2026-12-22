@@ -360,7 +360,7 @@ def chainOf (f : Files) : IO Table := do
   get (tableOf (← get (settingOf f #[0])))
 
 /-- The chain of the whole population. -/
-abbrev chained (t : Table) : CircuitDescription Op := t.chain.circuit t.population
+abbrev chained (t : Table) : CircuitDescription Op := t.chain.circuit (2*(t.population/2))
 
 /-- A committed row as the prover holds it. -/
 structure Opening where
@@ -390,8 +390,9 @@ def Openings.stageOne (c : Openings) : ByteArray :=
 def evaluateBlock (t : Table) (x cs cs' : ByteArray) : Array Bool :=
   let w := t.chain
   Reference.evaluate (w.circuit 2) fun g =>
-    let (h,i) := w.locate g
-    if h == 0 then (if i ≤ w.first then bitAt x (i-1) else bitAt cs (i-1-w.first)) else bitAt cs' (i-1-w.first)
+    let (h,i) := (g / w.wiring.stride,g % w.wiring.stride)
+    if w.borrowed h i then false
+    else if h == 0 then (if i ≤ w.first then bitAt x (i-1) else bitAt cs (i-1-w.first)) else bitAt cs' (i-1-w.first)
 
 /-- The honest prover's stage one: fresh inputs and salts for every block,
     and the two instances of each evaluated in a chain. -/
@@ -448,7 +449,7 @@ def spotSent (one coins two : ByteArray) (second : Bool) (flock : Sent) : Sent :
 def layout (f : Files) : IO Unit := do
   let t ← chainOf f
   let L ← get t.layout
-  need ((chained t).size == L.blocks*(2*t.wiring.stride - t.chain.first)) "the size of the chain"
+  need ((chained t).size == L.blocks*2*t.wiring.stride) "the size of the chain"
   need (← timed "sized" fun _ => return L.sized) "a block with another number of ports"
   need (← timed "ported" fun _ => return L.ported) "a boundary gate in no port"
   need (← timed "closed" fun _ => return L.closed) "a block reads another"
@@ -498,7 +499,8 @@ def sameStatement (r : Registered) (t : Table) (L : Security.Sampled.PortLayout 
   let flock ← get (tableOf s)
   need (flock.ids == [h]) "Flock claims another instance"
   need ((List.finRange (chained t).size).all fun g =>
-    ((t.chain.locate g.val).1 == h) == decide (L.owner g = some (i,k))) "the child owns other gates"
+    (g.val / t.wiring.stride == h && !t.chain.borrowed h (g.val % t.wiring.stride)) == decide (L.owner g = some (i,k)))
+    "the child owns other gates"
   let theirs ← get flock.ports
   let mine := (selected L one two i k).ports
   need (theirs.map (fun e => (bytesOfBits e.2).data) == mine.map fun e => (bytesOfBits e.2).data) "the commitments"
@@ -549,7 +551,7 @@ def twoStage (dir out : System.FilePath) (i j : Nat) : IO Unit := do
   -- The honest prover's openings satisfy both statements in one trace.
   if lt : i < L.blocks then
     let values := evaluateBlock t (c.opening i 0).value (c.opening i 1).value (c.opening i 2).value
-    let start := t.chain.base (2*i)
+    let start := 2*i*t.wiring.stride
     let trace : (chained t).Trace := fun g => values.getD (g.val - start) false
     for k in [0,1] do
       if lk : k < L.children then

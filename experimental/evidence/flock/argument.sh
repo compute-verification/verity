@@ -47,7 +47,8 @@ check() {
   lean -j1 -DwarningAsError=true -o "$work/${1//.//}.olean" "${1//.//}.lean"
 }
 check evidence.Constructions.Flock.Binding
-bash audit.sh "${lane[@]//\//.}" evidence.Constructions.Flock.Binding Reference Argument
+check evidence.Constructions.Flock.Reading
+bash audit.sh "${lane[@]//\//.}" evidence.Constructions.Flock.{Binding,Reading} Reference Argument
 link_run Argument
 # Independent parts in separate processes, at most four at a time.
 parts=(honest replies frames coins unbound commitments circuits spot)
