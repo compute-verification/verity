@@ -9,9 +9,8 @@ statement `st`.
 
 `table` fills each unit's input rows by a loop over the unit's input ports and its leaves: a leaf on row
 word `x` writes position `1 + 16 x + t` at bit `t` of its port (`sourceStep`), and every leaf is on one.
-`fold_sources` is the loop's
-invariant, and `source_get` reads the finished array as `leafSource`. The unit has one input group, so the
-loop's ports are all of them.
+`fold_sources` is the loop's invariant, and `source_get` reads the finished array as `leafSource`. The unit
+has one input group, so the loop's ports are all of them.
 
 `placed_of_table` is `Placed` from the two accepts, `Stmt.setupHidden`'s and `table`'s, and
 `knowledge_sound_parsed` the knowledge theorem at it. What they still take of the circuit: word rows of
