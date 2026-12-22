@@ -82,7 +82,7 @@ theorem row_commitment (ht : tags.typed = false) (hi : tags.isTmpl = false)
       (Typed.msgCol st.c (k % st.c.g) q (j.val / 8) (j.val % 8)))
     (hsalt : ∀ j, salt j = Hm.chunkBit (L.model (Refine.regionsOf st)) z ⟨k / st.c.g, ho⟩
       (Hm.saltCol st.c (k % st.c.g) q (j.val / 8) (j.val % 8))) :
-    rowCommitment slot value salt = bitsOf 1024 (st.pub.digest k q st.c.ports.size) := by
+    rowCommitment slot value salt = rowBits 1024 (st.pub.digest k q st.c.ports.size) := by
   subst hn
   have hrf := rowsFitS ht hi h hv1
   have P := parse_facts (HiddenExec.parse_untyped ht (HiddenExec.setupHidden_parseC hi h)).1
@@ -92,7 +92,7 @@ theorem row_commitment (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (f := Hm.chunkBit (L.model (Refine.regionsOf st)) z ⟨k / st.c.g, ho⟩) (fun _ _ _ => rfl)
   rw [bytesOf_bits _ (by omega) _ value hval, bytesOf_bits _ (N := 192) rfl _ salt hsalt,
     InnerRows.commitString_data] at uc
-  refine congrArg (bitsOf 1024) ?_
+  refine congrArg (rowBits 1024) ?_
   rw [← InnerRows.eq_of_data uc]
   show Hm96.Default512.commitString
     (Sha512.hash (HmRow.rowPrefix (16 * st.c.ports[q]!.words / 16) ++ bytesOfBits value)) (bytesOfBits salt) = _
@@ -115,7 +115,7 @@ def PortsRead (L : FlockSoundness.Layout st) {t : Table} (p : Placed t (L.model 
     (salt : Fin l.length → Fin 1536 → Fin (2 ^ (L.model (Refine.regionsOf st)).m)) : Prop :=
   ∀ i : Fin l.length, ∃ k q, k < st.pub.n ∧ q < st.c.ports.size ∧
     ∃ ho : k / st.c.g < 2 ^ (L.model (Refine.regionsOf st)).nbl,
-      (l.get i).2 = bitsOf 1024 (st.pub.digest k q st.c.ports.size) ∧
+      (l.get i).2 = rowBits 1024 (st.pub.digest k q st.c.ports.size) ∧
         (l.get i).1.gates.length = 16 * st.c.ports[q]!.words ∧
         ∀ z : Witness (L.model (Refine.regionsOf st)).m, (L.model (Refine.regionsOf st)).Satisfies z →
           (∀ j, (l.get i).1.read (p.trace z) j = Hm.chunkBit (L.model (Refine.regionsOf st)) z ⟨k / st.c.g, ho⟩
@@ -219,7 +219,7 @@ theorem mapM_map {α β γ ε : Type} {f : α → Except ε β} {g : β → γ} 
 /-- **A port of the statement is a row of an instance, with the commitment at its place.** -/
 theorem ports_mem {t : Table} {l : Security.Ports t.circuit.Gate 1024} (h : t.ports = .ok l) :
     ∀ e ∈ l, ∃ k p port, ∃ hk : k < t.ids.length, p < t.rows.length ∧ t.port t.ids[k] p = .ok port ∧
-      e = (port, bitsOf 1024 (t.commitments.getD (k * t.rows.length + p) .empty)) := by
+      e = (port, rowBits 1024 (t.commitments.getD (k * t.rows.length + p) .empty)) := by
   unfold Table.ports at h
   dsimp only at h
   obtain ⟨-, h⟩ := ite_else_throw h
@@ -230,12 +230,12 @@ theorem ports_mem {t : Table} {l : Security.Ports t.circuit.Gate 1024} (h : t.po
   have key : ∀ (b : Bool) (ys : Security.Ports t.circuit.Gate 1024),
       List.mapM (fun x : ℕ × ℕ × ℕ => do
         let port ← t.port x.2.1 x.2.2
-        pure (port, bitsOf 1024 (t.commitments.getD (x.1 * t.rows.length + x.2.2) ByteArray.empty)))
+        pure (port, rowBits 1024 (t.commitments.getD (x.1 * t.rows.length + x.2.2) ByteArray.empty)))
       (List.flatMap (fun x : ℕ × ℕ =>
           List.filterMap (fun p => if ((p + 1 == t.rows.length) == b) = true then some (x.2, x.1, p) else none)
             (List.range t.rows.length)) t.ids.zipIdx) = Except.ok ys → e ∈ ys →
       ∃ k p port, ∃ hk : k < t.ids.length, p < t.rows.length ∧ t.port t.ids[k] p = .ok port ∧
-        e = (port, bitsOf 1024 (t.commitments.getD (k * t.rows.length + p) .empty)) := by
+        e = (port, rowBits 1024 (t.commitments.getD (k * t.rows.length + p) .empty)) := by
     intro b ys hy hey
     obtain ⟨x, hx, hf⟩ := mapM_mem hy e hey
     obtain ⟨port, hport, hf⟩ := except_bind_ok hf
@@ -295,7 +295,7 @@ theorem portsRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
   have hparse := (HiddenExec.parse_untyped ht (HiddenExec.setupHidden_parseC hi h)).1
   have H : ∀ e ∈ l, ∃ k q, k < st.pub.n ∧ q < st.c.ports.size ∧
       ∃ ho : k / st.c.g < 2 ^ (L.model (Refine.regionsOf st)).nbl,
-        e.2 = bitsOf 1024 (st.pub.digest k q st.c.ports.size) ∧
+        e.2 = rowBits 1024 (st.pub.digest k q st.c.ports.size) ∧
           e.1.gates.length = 16 * st.c.ports[q]!.words ∧
           ∀ z : Witness (L.model (Refine.regionsOf st)).m, (L.model (Refine.regionsOf st)).Satisfies z →
             ∀ j, e.1.read ((placed_of_table ht hi h hv1 L (Refine.regionsOf st) htab).trace z) j =
@@ -316,7 +316,7 @@ theorem portsRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
       Nat.div_lt_of_lt_mul (lt_of_lt_of_le hk hp.reads.count)
     rw [hp.rows.1] at hq
     refine ⟨k, q, (HiddenExec.setupHidden_n h).1 ▸ hp.sampled ▸ hk, hq, ho, ?_, ?_, fun z hz j => ?_⟩
-    · show bitsOf 1024 _ = _
+    · show rowBits 1024 _ = _
       unfold Public.digest
       rw [hp.commitments.2.1, hp.commitments.1, hp.rows.1]
       simp
