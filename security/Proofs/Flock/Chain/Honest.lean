@@ -1,6 +1,6 @@
 import Proofs.Flock.Soundness.Refine.LiveCompiled
 import Proofs.Flock.Chain.Path
-import Proofs.Flock.Chain.SaltedCode
+import Proofs.Flock.Chain.Code
 import Proofs.Flock.Chain.RefineSound
 import security.Proofs.Argument
 import evidence.Constructions.Flock.Statement
@@ -9,7 +9,7 @@ import evidence.Constructions.Flock.Statement
 # The honest prover of a game, through the simulation of the live session
 
 The tree's honest prover is a program that writes a live session: framed bytes each round, answered by the
-round's coins, then the proof files. The games of this chain (`tableC`, `maskedTable`) hold no bytes, and the
+round's coins, then the proof files. The games of this chain (`PlainTable.game`, `maskedTable`) hold no bytes, and the
 deployed simulation `Sim pL pg L g` (`Refine/Live.lean`) plays a game `g` against any prover of a live session
 `L`: `d.strategy s`. The honest prover of a game is that strategy at the honest live prover. Soundness reads
 the same simulation in the other direction (`Sim.prob_le` bounds every live prover by a game prover).
@@ -30,7 +30,7 @@ the same simulation in the other direction (`Sim.prob_le` bounds every live prov
   probability `δ` over the live coins, at a first message of the verifier. It is the one gap. From it the
   table game rejects the strategy the code refinement gives that reply function (`Scope.strategy`, the one
   `code_refines` bounds) with probability at most `δ`: `RunComplete.liveProver` is the `LiveProver`.
-* `tableSim`, `complete_table`: the table game under any leaf scheme (`PlainTable.gameL`, salted `hm96` leaves
+* `tableSim`, `complete_table`: the table game under any leaf scheme (`PlainTable.game`, salted `hm96` leaves
   or `Leaf.plain`) at the deployed simulation, for the table's own relation, its block R1CS.
 * `Filled`, `complete_table_statement`: the same for the statement the running verifier checks,
   `Table.statement` (`evidence/Constructions/Flock/Statement.lean`), pulled back along a fill
@@ -216,13 +216,13 @@ noncomputable def RunComplete.liveProver (h : RunComplete s valid honest first �
 /-- **Completeness of the table game from completeness at Core's run.** The game rejects the strategy the
 code refinement gives the honest reply function with probability at most `δ`, at every tape. -/
 theorem complete_run (h : RunComplete s valid honest first δ) (dg : ByteArray → ByteArray)
-    (w : Wire s.spec.mPts) (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hleaf : Unsalted t)
+    (w : Wire s.spec.mPts) (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hleaf : Hm96 t)
     (htape : TapesDecode sc dec one fin)
     (hread : RecordReads dg s w) :
     Security.Complete (fun (_ : Unit) z => valid z)
-      (fun _ z x => sc.strategy dg w hleaf htape (honest z x) first) id (fun σ c _ => play (sc.table.game H512 enc512) σ c)
+      (fun _ z x => sc.strategy dg w hleaf htape (honest z x) first) id (fun σ c _ => play (sc.table.game H512 enc512 leaf512) σ c)
       (fun _ out => out.accepted = true)
-      (fun _ z ev => ∀ x, mean (fun τ : Tape (sc.table.game H512 enc512) (sc.strategy dg w hleaf htape (honest z x) first) =>
+      (fun _ z ev => ∀ x, mean (fun τ : Tape (sc.table.game H512 enc512 leaf512) (sc.strategy dg w hleaf htape (honest z x) first) =>
         ind ev (x, embed _ _ τ)) ≤ δ) :=
   (h.liveProver dg w sc hread).complete _
 
@@ -245,9 +245,9 @@ variable {A : Arith 𝔽 K} (I : PlainTable A) (H : List UInt8 → D) (E : Merkl
     (fun pts (r : Fin 2) => repC (D := D) A r.val I.S I.sch I.hm (extraClaims I.S I.ptLocal I.mPts pts)))
 
 /-- **The simulation of one table's live session by its compiled game** under the leaf scheme `Lf`
-(`simTable` at `PlainTable.gameL`). -/
+(`simTable` at `PlainTable.game`). -/
 noncomputable def tableSim :
-    Sim pL (fun o : OutCL 𝔽 D Sl => o.accepted = true) (liveTable dg I.mPts N) (I.gameL H E Lf) :=
+    Sim pL (fun o : OutCL 𝔽 D Sl => o.accepted = true) (liveTable dg I.mPts N) (I.game H E Lf) :=
   simTable (tableOutL H E Lf) pL (·.accepted = true) opn dg dec one fin capOf N
     (fun pts (r : Fin 2) => repC (D := D) A r.val I.S I.sch I.hm (extraClaims I.S I.ptLocal I.mPts pts))
     (fun _ _ => allInh_repC A _ I.S _ I.hm _) hdec
@@ -260,8 +260,8 @@ every tape `x`. The salts of the leaves are bytes of the live prover's proof fil
 theorem complete_table :
     Security.Complete (fun (_ : Unit) z => I.S.Satisfies z)
       (fun _ z x => (tableSim I H E Lf pL opn dg dec one fin capOf N hdec).strategy (P.prover z x))
-      id (fun σ c _ => play (I.gameL H E Lf) σ c) (fun _ out => out.accepted = true)
-      (fun _ z ev => ∀ x, mean (fun t : Tape (I.gameL H E Lf)
+      id (fun σ c _ => play (I.game H E Lf) σ c) (fun _ out => out.accepted = true)
+      (fun _ z ev => ∀ x, mean (fun t : Tape (I.game H E Lf)
           ((tableSim I H E Lf pL opn dg dec one fin capOf N hdec).strategy (P.prover z x)) =>
         ind ev (x, embed _ _ t)) ≤ δ) :=
   P.complete _
@@ -278,8 +278,8 @@ tape. -/
 theorem complete_table_statement {t : Table} {l : Security.Ports t.circuit.Gate 1024} (F : Filled I.S t l) :
     Security.Complete (fun (_ : Unit) w => (t.statement l).Holds Op.eval w)
       (fun _ w x => (tableSim I H E Lf pL opn dg dec one fin capOf N hdec).strategy (P.prover (F.fill w) x))
-      id (fun σ c _ => play (I.gameL H E Lf) σ c) (fun _ out => out.accepted = true)
-      (fun _ w ev => ∀ x, mean (fun t : Tape (I.gameL H E Lf)
+      id (fun σ c _ => play (I.game H E Lf) σ c) (fun _ out => out.accepted = true)
+      (fun _ w ev => ∀ x, mean (fun t : Tape (I.game H E Lf)
           ((tableSim I H E Lf pL opn dg dec one fin capOf N hdec).strategy (P.prover (F.fill w) x)) =>
         ind ev (x, embed _ _ t)) ≤ δ) :=
   (complete_table I H E Lf pL opn dg dec one fin capOf N hdec P).pullback (fun _ => F.fill) fun _ => F.satisfies
