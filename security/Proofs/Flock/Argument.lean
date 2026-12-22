@@ -18,7 +18,7 @@ import Proofs.Flock.Argument.Run.Simulate
 import Proofs.Flock.Argument.Run.Decode
 import Proofs.Flock.Argument.Run.Record
 import Proofs.Flock.Argument.Run.AtSetting
-import Proofs.Flock.Argument.Statement.Bytes
+import Proofs.Flock.Argument.Bytes
 import Proofs.Flock.Argument.Statement.Executable
 import Proofs.Flock.Argument.Statement.Placement
 import Proofs.Flock.Argument.Statement.Setup

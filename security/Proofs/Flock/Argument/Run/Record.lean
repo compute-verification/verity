@@ -1,4 +1,4 @@
-import Proofs.Flock.Argument.Statement.Bytes
+import Proofs.Flock.Argument.Bytes
 import Proofs.Flock.Argument.Run.Sound
 import Proofs.Flock.Claims.Complete.Json.Decode
 import Proofs.Flock.Claims.Complete.Json.Stmt
