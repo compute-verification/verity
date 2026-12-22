@@ -13,7 +13,6 @@ import Proofs.Flock.Chain.RefineSound
 import Proofs.Flock.Chain.RefineKnowledge
 import Proofs.Flock.Chain.Complete
 import Proofs.Flock.Chain.Honest
-import Proofs.Flock.Chain.MaskedHonest
 import Proofs.Flock.Chain.Path
 import Proofs.Flock.Chain.Executable
 import Proofs.Flock.Chain.Placement

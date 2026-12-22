@@ -1,10 +1,11 @@
 import Proofs.Flock.Chain.Honest
 import Proofs.Flock.Masked.Properties
+import Proofs.Core.Game.StatCloseness
 import Proofs.Flock.Soundness.Discharge.ZkLink.One
 import Proofs.Flock.Soundness.Discharge.ZkLink.Inh
 
 /-!
-# The honest prover of the masked table game
+# The honest prover of the masked table game, and the table's three properties
 
 The masked table `maskedTable A Hs T` is the deployed `modelTable` at the masked reps (`sessionZC_one`), so the
 deployed simulation of one table's live session plays it: `maskedSim`. Its honest prover is the simulated
@@ -20,6 +21,8 @@ strategy at the honest live prover, `(maskedSim …).strategy (live z x)`.
   prover sends against the coins `d.coins (coins c)` is the model's reading of its real output.
 * `MaskedLiveProver`: a `LiveProver` with that refinement as a field, what remains to be proved of the honest
   masked prover of the live session; `MaskedLiveProver.realizes_game` is the game's `Realizes`.
+* `Premises`, `zkFlock_properties`: the masked table is knowledge sound, and, conditional on `Premises`, complete and
+  SHVZK for the simulated honest prover.
 * `complete_maskedTable`: `Verity.Security.Complete` of `maskedTable` for the simulated honest prover.
 -/
 
@@ -116,6 +119,56 @@ theorem complete_maskedTable {Tp : Type} {δ : ℝ}
       (fun _ z ev => ∀ x, prPlay (maskedTable A Hs T)
           ((maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (P.prover z x)) (fun c => ev (x, c)) ≤ δ) :=
   P.complete _
+
+/-- **The premises of `zkFlock_properties`**, for a view model `Mo` of the live session and the game's coins of each
+coin vector. None is discharged in this tree for a concrete table. -/
+structure Premises {Cv Salt B Dg Hi VL Cc : Type} [AddCommGroup B] [AddCommGroup Salt] [AddCommGroup Hi]
+    [Fintype Salt] [DecidableEq Salt] [Fintype B] [DecidableEq B] [Fintype Hi] [DecidableEq Hi] [CharP 𝔽 2]
+    (Mo : ViewModel (liveTable dg mPts N) Cv 𝔽 K (Witness T.S.m) Salt B Dg Hi VL Cc)
+    (coins : Cv → Coins (maskedTable A Hs T)) (Tp : Type) [Fintype Tp] [Nonempty Tp] (δ : ℝ) (δ₁ : ENNReal)
+    (nPre : ℕ) where
+  /-- The arithmetic's code facts. `execArith_correct` proves them of the executable's arithmetic. -/
+  arith : A.Correct
+  /-- The view model's conditions at every coin vector. The deployed `CoinedOK` proves each of the executable's tables
+  at its own coin vectors (`Composed.coinedOf`); no view model over `Cv` is built from it here. -/
+  valid : Mo.Valid T.S.Satisfies δ₁ nPre
+  /-- The honest live prover: the code's verdict holds of it with probability at least `1 − δ`
+  (`RunComplete.liveProver` gives this part from completeness at the run), and it realizes `Mo` at the live coins,
+  which nothing proves. -/
+  prover : MaskedLiveProver (Tp := Tp) Mo (maskedSim A Hs T pL opn dg dec one fin capOf N hdec) coins T.S.Satisfies δ
+
+set_option synthInstance.maxSize 100000 in
+set_option synthInstance.maxHeartbeats 1000000 in
+open Classical in
+open scoped ENNReal in
+/-- **CONDITIONAL on `Premises`: `zk_flock` for one Flock table is knowledge sound, complete and SHVZK**, for the
+table's statement `T.S`, one game and one prover type. Knowledge soundness is for the named extractor, within
+`knowledgeError`, and uses `Premises.arith` alone. Completeness (within `δ`) and SHVZK (within `2·nPre·δ₁` in total
+variation, for the named simulator of the model read through the simulation) are for the simulated honest prover and
+use `Premises.prover` and `Premises.valid`. At `δ₁ = 2^-193` and at most `2^64` pre-final leaves the SHVZK bound is at
+most `2^-128` (`two_mul_leaves_le`). -/
+theorem zkFlock_properties {Cv Salt B Dg Hi VL Cc : Type} [AddCommGroup B] [AddCommGroup Salt] [AddCommGroup Hi]
+    [Fintype Salt] [DecidableEq Salt] [Fintype B] [DecidableEq B] [Fintype Hi] [DecidableEq Hi] [CharP 𝔽 2]
+    {Mo : ViewModel (liveTable dg mPts N) Cv 𝔽 K (Witness T.S.m) Salt B Dg Hi VL Cc}
+    {coins : Cv → Coins (maskedTable A Hs T)} {Tp : Type} [Fintype Tp] [Nonempty Tp] {δ : ℝ} {δ₁ : ℝ≥0∞} {nPre : ℕ}
+    (h : Premises A Hs T pL opn dg dec one fin capOf N hdec Mo coins Tp δ δ₁ nPre) (runs : ℕ) (hK : 1 ≤ runs)
+    (z₀ : Witness T.S.m) :
+    RerunSound (maskedTable A Hs T) (fun outs => (outs.getD 0 dfltOutZC).accepted = true) T.S.Satisfies
+        (answer A Hs T id) runs (knowledgeError A Hs T runs) ∧
+      Security.Complete (fun (_ : Unit) z => T.S.Satisfies z)
+        (fun _ z x => (maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (h.prover.prover z x)) id
+        (fun σ c _ => play (maskedTable A Hs T) σ c) (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
+        (fun _ z ev => ∀ x, prPlay (maskedTable A Hs T)
+          ((maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (h.prover.prover z x))
+          (fun c => ev (x, c)) ≤ δ) ∧
+      Security.SHVZK (Dist := PMF) (fun (_ : Unit) z => T.S.Satisfies z)
+        (fun _ z x => (maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (h.prover.prover z x)) coins
+        (fun σ c _ => path (maskedTable A Hs T) σ c) (PMF.uniformOfFintype Tp)
+        (· = (Mo.through (maskedSim A Hs T pL opn dg dec one fin capOf N hdec) coins).simulator z₀)
+        (StatClose (2 * nPre * δ₁)) :=
+  ⟨rerun_sound A h.arith Hs T _ id (fun _ hz => hz) runs hK,
+    complete_maskedTable A Hs T pL opn dg dec one fin capOf N hdec h.prover.toLiveProver,
+    shvzk _ (ViewModel.valid_through h.valid _ coins) coins _ h.prover.realizes_game z₀⟩
 
 end Table
 
