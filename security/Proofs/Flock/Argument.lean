@@ -133,7 +133,8 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
 * `Masked/Complete.lean`: completeness of the masked (`--zk`) run, `Masked.protocol s`, against the honest masked
   replies (`honestReplyZk`, `honestReplyWith` at the deployed pure masked session). The coins the honest prover is
   refused on (`RefusedZk`, the deployed `BadZk` read at Core's coins) have probability at most `δZk t`
-  (`pr_refusedZk_le`, proved: Core's live coins are the deployed coin vectors truncated, `pr_toLive`), and
+  (`pr_refusedZk_le`, proved: Core's live coins are the deployed coin vectors truncated, `pr_toLive`; what it takes of
+  the setting holds at every one `Masked.fitted` builds, `refusedZk_guards`), and
   `complete_of_masked_fitted` is completeness within `δZk t` from the open `MaskedAcceptsOff`.
 * `Masked/Zk.lean`: SHVZK of the masked run. The tape window (`windowZk`, one executable cell), the reading of the
   table model at Core's coins (`CoreReading`), the simulator (`simZk`: the table simulator's output at Core's coins, run
