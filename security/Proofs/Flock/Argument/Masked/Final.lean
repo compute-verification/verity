@@ -13,8 +13,9 @@ import Proofs.Flock.Claims.ZK.FinTau
 * the model admits Core's coins (`admitsZ_of`), so the source is the view's (`srcZk_view`), which keeps level 0's
   opened rows and salts, `τ`, its salt and the pads' opened columns and salts;
 * the two runs' returns are the same where each repetition read from the source returns the honest repetition's proof
-  (`WalkZ`, the deployed `simFin_of`), at commitments the honest ones with the source's rows, salts and columns
-  (`fill0Z`, `fillPZ`: what the source's commitments are, by `SrcCommitZ` and `commit0Cut_leaf0`);
+  (`walkZ`, the deployed `simFin_of`, from the walk `sessionBothZ`), at commitments the honest ones with the source's
+  rows, salts and columns (`fill0Z`, `fillPZ`: what the source's commitments are, by `SrcCommitZ` and
+  `commit0Cut_leaf0`);
 * a repetition read from the source is the honest one (`repEqZ_of`) where it is up to `eraseZ` (`RepErasedZ`, the
   hybrids) and agrees on what `eraseZ` forgets (`RepFinalZ`): `τ`'s salt (`tauSaltZ`), `τ` (`RepTauZ`), level 0's
   opened rows and salts (`RepL0Z`), and the pads' opened columns and salts (`RepPadsZ`) (`repFinalZ_of`).
@@ -121,25 +122,6 @@ theorem finZ_of_sim {z : ZkHidden.ZkTab t} (h : SimFinZ s t z) : FinZ s t z := b
 
 /-! ## A repetition read from the source -/
 
-/-- The honest level-0 commitment with the source's rows and salts by tree position: what the source's commitment is
-(`SrcCommitZ`, `commit0Cut_leaf0`). -/
-noncomputable def fill0Z (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
-    (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (cm : FlockComplete.Commit) : FlockComplete.Commit :=
-  { cm with rows := (Array.range (2 ^ (z.sch.levels.getD 0 default).d)).map (srcZk s t z c w cell 0).row0,
-            salts := (Array.range (2 ^ (z.sch.levels.getD 0 default).d)).map (srcZk s t z c w cell 0).salt0 }
-
-/-- The width of a repetition's pads tree. -/
-abbrev padsNZ (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : ℕ :=
-  ((layZ t z).len + _root_.Flock.Zk.K_PAD).nextPowerOfTwo * 2 ^ _root_.Flock.Zk.INNER_LOG_INV_RATE
-
-/-- The honest pads commitment of repetition `r` with the source's columns and salts. -/
-noncomputable def fillPZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
-    (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : ℕ) (ic : FlockComplete.InnerCommit) :
-    FlockComplete.InnerCommit :=
-  { ic with ch := (Array.range (padsNZ t z)).map ((srcZk s t z c w cell 0).rep r).ch,
-            cm := (Array.range (padsNZ t z)).map ((srcZk s t z c w cell 0).rep r).cm,
-            salts := (Array.range (padsNZ t z)).map ((srcZk s t z c w cell 0).rep r).padSalt }
-
 /-- **Repetition `r` read from the source**, answered by Core's coins to the last round, at level 0's commitment `cm`,
 the extra claims and the pads commitment `ic`, from a fresh transcript. -/
 noncomputable def repCZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
@@ -202,41 +184,17 @@ def WalkZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
 
 /-! ## The walk -/
 
-/-- **Level 0's commitment from the source** is the honest one with the source's rows and salts: `commit0Cut` reads the
-source's leaves for the tree and its rows and salts for the rest (`commit0Cut_leaf0`), and the tree is the honest one's
-(`SrcCommitZ`, erased; `eraseC` forgets only the rows and salts). -/
-theorem commit0Cut_fillZ {z : ZkHidden.ZkTab t} (hC : SrcCommitZ s t z) (hc : CtxZ s t) {w : Claims.Flock.Wit}
-    (hw : Traced t w) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) :
-    FlockComplete.commit0Cut Claims.ZKMal.Masked.hsE (stZ t).merkle (z.sch.levels.getD 0 default)
-        (srcZk s t z c w cell 0) =
-      fill0Z s t z c w cell <$> FlockComplete.commitPZk Claims.ZKMal.Masked.hsE (stZ t).merkle
-        (z.sch.levels.getD 0 default) z.tPad (FlockComplete.packed (trZ t w cell) (stZ t).m) ((maskTape cell).extra 0)
-        ((maskTape cell).lanePad 0) ((maskTape cell).salt 0 0 0) := by
-  have e := FlockComplete.ext_go fun l => (hC hc w hw c cell l).1
-  rw [FlockComplete.commit0Cut_leaf0 Claims.ZKMal.Masked.hsE _ _ (src := srcZk s t z c w cell 0) rfl]
-  have hf : (fun cm : FlockComplete.Commit => { cm with
-      rows := (Array.range (2 ^ (z.sch.levels.getD 0 default).d)).map (srcZk s t z c w cell 0).row0
-      salts := (Array.range (2 ^ (z.sch.levels.getD 0 default).d)).map (srcZk s t z c w cell 0).salt0 }) =
-      fill0Z s t z c w cell ∘ FlockComplete.eraseC := rfl
-  rw [hf, comp_map, e, ← comp_map]
-  rfl
-
-/-- **Repetition `r`'s pads commitment from the source** is the honest one with the source's columns and salts
-(`padsTreeCut_leaf`, `SrcCommitZ`). -/
-theorem padsTreeCut_fillZ {z : ZkHidden.ZkTab t} (hC : SrcCommitZ s t z) (hc : CtxZ s t) {w : Claims.Flock.Wit}
-    (hw : Traced t w) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
-    FlockComplete.padsTreeCut Claims.ZKMal.Masked.hsE (padsNZ t z) ((srcZk s t z c w cell 0).rep r.val) =
-      fillPZ s t z c w cell r.val <$> FlockComplete.innerCommitP Claims.ZKMal.Masked.hsE (padsZ t z cell r.val)
-        ((maskTape cell).innerSalt 0 r.val) := by
-  have e := FlockComplete.ext_go fun l => (hC hc w hw c cell l).2 r
-  rw [FlockComplete.padsTreeCut_leaf Claims.ZKMal.Masked.hsE _ (src := (srcZk s t z c w cell 0).rep r.val) rfl]
-  have hf : (fun ic : FlockComplete.InnerCommit => { ic with
-      ch := (Array.range (padsNZ t z)).map ((srcZk s t z c w cell 0).rep r.val).ch
-      cm := (Array.range (padsNZ t z)).map ((srcZk s t z c w cell 0).rep r.val).cm
-      salts := (Array.range (padsNZ t z)).map ((srcZk s t z c w cell 0).rep r.val).padSalt }) =
-      fillPZ s t z c w cell r.val ∘ FlockComplete.eraseIC := rfl
-  rw [hf, comp_map, e, ← comp_map]
-  rfl
+/-- **`WalkZ`**: the walk (`sessionBothZ`) at Core's last round, each repetition read from the source the honest one
+(`RepEqZ`). -/
+theorem walkZ (z : ZkHidden.ZkTab t) : WalkZ s t z := by
+  intro hC hE hc w hw c cell hn
+  refine (sessionBothZ hC hc hw c cell (answerCounts s).length True
+    fun k hk dom cm ic extras l hcm hic hex hl => ?_).2 trivial
+  have e := hE w c cell k dom cm extras ic l ⟨hc, hw, hn, hk, hcm, hic, hex, hl⟩
+  unfold repCZ repHZ at e
+  rw [e]
+  exact both_mono (Claims.ZKMal.Masked.both_rfl _ _) fun _ _ _ h =>
+    ⟨congrArg Prod.snd h.1, fun _ => congrArg Prod.fst h.1⟩
 
 /-- A run's erasure is the erased program's run. -/
 theorem eraseRunZ_run (prog : _root_.Flock.TMW FlockComplete.PS _root_.Flock.Zk.ZkProof) (tr : _root_.Flock.Transcript)
@@ -246,28 +204,12 @@ theorem eraseRunZ_run (prog : _root_.Flock.TMW FlockComplete.PS _root_.Flock.Zk.
   rcases (prog.run tr).go l with ⟨r, l'⟩
   cases r <;> rfl
 
-/-- **The source's commitments erase to the honest ones** (`SrcCommitZ` at `commit0Cut_fillZ`, `padsTreeCut_fillZ`). -/
-theorem erase_fillZ {z : ZkHidden.ZkTab t} {w : Claims.Flock.Wit} {c : Message × Live s}
-    {cell : Claims.ZKMal.Masked.ExeCell} {r : ℕ} {cm0 : FlockComplete.Commit} {extras : Array _root_.Flock.Claim}
-    {ic : FlockComplete.InnerCommit} {l : Array Hash.Msg} (hC : RepCtxZ s t z w c cell r cm0 extras ic l) :
-    FlockComplete.eraseC (fill0Z s t z c w cell cm0) = FlockComplete.eraseC cm0 ∧
-      FlockComplete.eraseIC (fillPZ s t z c w cell r ic) = FlockComplete.eraseIC ic := by
-  obtain ⟨hc, hw, -, hr, hcm, hic, -⟩ := hC
-  have h1 := (srcCommitZ z hc w hw c cell #[]).1
-  rw [commit0Cut_fillZ (srcCommitZ z) hc hw c cell, Functor.map_map, Claims.ZKMal.Masked.go_map,
-    Claims.ZKMal.Masked.go_map, Claims.ZKMal.Masked.commitPZk_quiet _ _ _ _ _ _ _ #[], hcm] at h1
-  have h2 := (srcCommitZ z hc w hw c cell #[]).2 ⟨r, hr⟩
-  rw [padsTreeCut_fillZ (srcCommitZ z) hc hw c cell ⟨r, hr⟩, Functor.map_map, Claims.ZKMal.Masked.go_map,
-    Claims.ZKMal.Masked.go_map, FlockComplete.innerCommitP_quiet _ _ _ #[], hic] at h2
-  simp only [Except.map, Prod.mk.injEq, Except.ok.injEq] at h1 h2
-  exact ⟨h1.1, h2.1⟩
-
 /-- **`RepErasedZ`** at Ligerito's source values (`SrcLigZ`): `repZ_erased` at the source's commitments, which erase to
 the honest ones (`erase_fillZ`), the PIOP's and the inner proof's sources proved (`srcPiopZ`, `srcInnerZ`). -/
 theorem repErasedZ_of {z : ZkHidden.ZkTab t} (hL : SrcLigZ s t z) : RepErasedZ s t z := by
   intro w c cell r dom cm0 extras ic l hC
-  obtain ⟨hcm, hic⟩ := erase_fillZ hC
-  obtain ⟨hc, hw, hn, hr, -, -, hex, hl⟩ := hC
+  obtain ⟨hc, hw, hn, hr, hcm, hic, hex, hl⟩ := hC
+  obtain ⟨hcm, hic⟩ := erase_fillZ hc hw c cell hr hcm hic
   unfold repCZ repHZ
   rw [eraseRunZ_run, eraseRunZ_run]
   exact repZ_erased (srcPiopZ z) hL (srcInnerZ z) hc hw c cell hn ⟨r, hr⟩ dom hcm hic hex l hl
@@ -384,11 +326,11 @@ theorem repEqZ_of {z : ZkHidden.ZkTab t} (hN : RepErasedZ s t z) (hF : RepFinalZ
   fun w c cell r dom cm0 extras ic l hC => Claims.ZKMal.Masked.eq_of_go_eraseZ (hN w c cell r dom cm0 extras ic l hC)
     fun p q tr l' hp hq hz => hF w c cell r dom cm0 extras ic l hC p q tr l' hp hq hz
 
-/-- **`FinZ` from its parts**: the walk (`WalkZ`) at the commitments (`srcCommitZ`), the hybrids up to `eraseZ`
+/-- **`FinZ` from its parts**: the walk (`walkZ`) at the commitments (`srcCommitZ`), the hybrids up to `eraseZ`
 (`repErasedZ_of`, at Ligerito's source values `SrcLigZ`), `τ` (`repTauZ`) and its salt, and the opened positions' data
 (`RepL0Z`, `RepPadsZ`). -/
-theorem finZ_of {z : ZkHidden.ZkTab t} (hW : WalkZ s t z) (hLig : SrcLigZ s t z) (hL : RepL0Z s t z)
-    (hP : RepPadsZ s t z) : FinZ s t z :=
-  finZ_of_sim (hW (srcCommitZ z) (repEqZ_of (repErasedZ_of hLig) (repFinalZ_of (repTauZ z) hL hP)))
+theorem finZ_of {z : ZkHidden.ZkTab t} (hLig : SrcLigZ s t z) (hL : RepL0Z s t z) (hP : RepPadsZ s t z) :
+    FinZ s t z :=
+  finZ_of_sim (walkZ z (srcCommitZ z) (repEqZ_of (repErasedZ_of hLig) (repFinalZ_of (repTauZ z) hL hP)))
 
 end FlockArgument.Masked
