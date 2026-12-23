@@ -3,6 +3,7 @@ import evidence.Constructions.Subset
 import verity.protocols.proof.SPOT
 import verity.protocols.proof.Normalize
 import verity.runtime.Dataflow
+import verity.runtime.Fixed
 
 /-! CPU replay of the plain Flock fixture. Each stage-one block groups two
 independent instances. Omit one pair, then sample sixteen of the thirty
@@ -171,13 +172,13 @@ def main (args : List String) : IO Unit := do
   let out ← IO.ofExcept (runFlow graph Move.action (Playback.provider sent) (fun _ _ => pure ()) Fin.elim0)
   Playback.need (out () == some [true]) "direct Flock verdict"
   IO.eprintln s!"Direct SPOT over Flock passed, {n} Flock messages"
-  let h ← IO.ofExcept (wire.run (Playback.provider sent))
+  let h ← IO.ofExcept (runFixed graph (Playback.provider sent) Fin.elim0)
   let actual := (h.extract 4 (4+n)).toList.mapM id
   Playback.need (h.extract 0 4 == sent.extract 0 4 && h.back? == some (some [true]) &&
     actual.bind (decode setting.schedule.turns.toArray) == answers.toList.mapM id)
     "normalized run changed messages or verdict"
   IO.eprintln s!"Normalized replay matched all messages and {challengeWidths.length} challenges"
-  let check := fun m => (wire.results (Playback.provider m)).toOption == some [some [false]]
+  let check := fun m => (runFixed graph (Playback.provider m) Fin.elim0).toOption.bind (·.back?.join) == some [false]
   Playback.need (check (sent.modify 2 (·.map fun m => m.modify 0 (!·)))) "changed stage-two commitment"
   IO.eprintln "Refused a changed stage-two commitment"
   -- Both tapes have the required width. Every all-ones word is

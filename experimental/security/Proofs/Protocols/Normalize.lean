@@ -126,15 +126,28 @@ private theorem emit (xs : List Message) (start k : Nat) (slot : (List Message �
   · refine ⟨[],true,by simp,?_,by simp [on]⟩
     simp [project,List.zipIdx_append,← size,enabled,fixed l.next (Nat.le_refl _),on]
 
+-- Truncate once at the position where a local binding becomes available.
+-- Stable inputs give the same value as replay on the complete transcript.
+private theorem binding (args : X → Wire) (fixed : Stable xs n (atInput args))
+    (value : α → List Message → β) (make : Nat → α) (eval : (X → Message) → β)
+    (eq : ∀ limit ys, value (make limit) ys = eval (atInput args (ys.take limit))) :
+    Related (I := I) (p := p) (v := v) xs start n value
+      (fun _ l => (make l.next,l)) (pure (eval (atInput args xs))) := by
+  intro active l size le on
+  have known : Stable xs l.next (value (make l.next)) := by
+    intro i hi
+    simp only [eq,List.take_take,Nat.min_eq_left hi]
+  have same := (eq l.next xs).trans (congrArg eval (fixed l.next le))
+  exact unit (value := value) (x := make l.next) known same active l size (Nat.le_refl _) on
+
 private theorem move
     (op : Move I p v k) (args : Fin k → Wire)
     (fixed : Stable xs n (atInput args)) :
-    Related xs start n id (perform op args)
+    Related xs start n id (perform none op args)
       (nextMove op fun i => args i xs) := by
   cases op with
   | compute f =>
-    apply unit (value := id) (x := fun ys => f (atInput args ys)) _ rfl
-    exact fun i hi => congrArg f (fixed i hi)
+    exact binding args fixed id (fun k ys => f (atInput args (ys.take k))) f (fun _ _ => rfl)
   | reply w req f =>
     apply emit xs start n (fun active => .reply w req active (fun x ys => f x fun i => args i ys))
       none w (fun _ => rfl) (fun _ => rfl)
@@ -264,7 +277,7 @@ private theorem iterations {f : Fin n → (S ⊕ X → Wire) → Build I p v (S 
 private theorem source (xs : List Message) (start : Nat)
     (g : Interaction I p v X Y) (x : X → Wire) (k : Nat) (fixed : Stable xs k (atInput x)) :
     Related xs start k atInput
-      (g.foldM (m := Build I p v) perform (compute none) (fun _ => choose) x)
+      (g.foldM (m := Build I p v) (perform none) (compute none) (fun _ => choose) x)
       (replay g (atInput x xs)) := by
   induction g generalizing k with
   | ret refs =>
@@ -278,13 +291,15 @@ private theorem source (xs : List Message) (start : Nat)
       ((fixed.mono le).sum (fun i hi => funext fun _ => known i hi))
     rw [sum] at next
     exact next
-  | letMany f args rest ih =>
-    simp only [replay,Dataflow.foldM,compute,pure_bind] at ih ⊢
+  | @letMany _ _ _ K f args rest ih =>
+    simp only [replay,Dataflow.foldM] at ih ⊢
     have before : Stable xs k (atInput (x ∘ args)) :=
       fun i hi => funext fun j => congrFun (fixed i hi) (args j)
-    have known : Stable xs k (fun ys => (f (atInput (x ∘ args) ys)).get) :=
-      fun i hi => congrArg (fun u => (f u).get) (before i hi)
-    have next := ih (Sum.elim x fun j ys => (f (atInput (x ∘ args) ys)).get j) k (fixed.sum known)
+    let value := fun (w : Thunk (K → Wire)) ys => Thunk.pure (atInput w.get ys)
+    refine bind (binding (x ∘ args) before value (fun j => share j none f (x ∘ args))
+      f (fun _ _ => rfl)) fun a j le known => ?_
+    have right : Stable xs j (atInput a.get) := fun i hi => congrArg Thunk.get (known i hi)
+    have next := ih (Sum.elim x a.get) j ((fixed.mono le).sum right)
     rw [sum] at next
     exact next
   | cond b t e rest ht he ih =>
@@ -319,9 +334,9 @@ theorem replay_iff (g : Interaction I p v (Fin n) Unit) (xs : List Message)
   simp only [ite_true] at ok
   have eq := ok []
   rw [List.append_nil] at eq
-  let build := g.foldM (m := Build I p v) perform (compute none) (fun _ => choose) input (fun _ => true) {next := n}
+  let build := g.foldM (m := Build I p v) (perform none) (compute none) (fun _ => choose) input (fun _ => true) {next := n}
   unfold normalize
-  simp only [compute_eq]
+  simp only [perform_eq,compute_eq]
   change (((normalize g).canonical xs && (build.2.valid xs && (build.1 () xs == [true]))) = true ↔
     (replay g (atInput input xs)).run ((normalize g).project xs) = _)
   rw [canonical,Bool.true_and,sub,eq,eqV]

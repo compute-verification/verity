@@ -4,6 +4,7 @@ import verity.circuits.Repeat
 import verity.protocols.accounting.compute.Compute
 import verity.protocols.proof.Normalize
 import verity.runtime.Dataflow
+import verity.runtime.Fixed
 import verity.protocols.accounting.Attestation
 
 /-! Control-flow test. A second sample selects one or two statements.
@@ -94,7 +95,9 @@ private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Uni
   let .ok prepared := Graph.ofRounds 1 (normalize proof).protocol | throw "fixed argument"
   let .ok scheduled := (withReport prepared).bind lower | throw "fixed period"
   let (periodResult,requests) ← (scheduled.results provide).run ([],[])
-  let (hist, (replies,issued)) ← (fixed.protocol.run provide).run ([],[])
+  let (hist, (replies,issued)) ← (runFixed graph provide Fin.elim0).run ([],[])
+  let reference ← (fixed.protocol.run provide).run ([],[])
+  unless reference == (hist,replies,issued) do throw "incremental history or request changed"
   let ys := fixed.protocol.outputs.map fun i => hist[i]?.join
   unless periodResult == ys && requests == (replies,issued) do throw "fixed period disagreed"
   let .ok a := conceal "P" "V" fixed.protocol (fixed.verifierRounds (by decide)) .blind (fun _ m _ => m) | throw "concealment"
@@ -197,6 +200,14 @@ def exercise : IO Unit := do
     throw (IO.userError "variable schedule")
   -- The first item stops after one step. Replace its second (padding)
   -- reply, even though neither verifier uses that value in its arithmetic.
+  -- The same prefix can precede distinct replies. The function supplied
+  -- by the caller can also abort, leaving all later positions absent.
+  for answer in [none, some [true]] do
+    let reply := fun (i : Nat) (r : Round Input) xs =>
+      if i == 6 then pure answer else r.respond (provider 1 none false) xs
+    let actual ← IO.ofExcept ((interactFixed graph Fin.elim0 reply).run ([],[]))
+    let expected ← IO.ofExcept ((wire.interact reply).run ([],[]))
+    unless actual == expected do throw (IO.userError "overridden reply changed")
   let forged : Protocol Input := wire.modify 6 (fun r => {r with function := fun _ _ => some [true]})
   unless ((forged.results (provider 1 none false)).run ([],[])).toOption.map Prod.fst == some [some [false]] do
     throw (IO.userError "forged padding")
