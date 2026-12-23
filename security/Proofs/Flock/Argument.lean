@@ -153,9 +153,10 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   `εZk t = 2·nPreZk t·δ₁` for the one simulator `simZk (readingZk s t Tz) w0` from the law `LawZk`;
   `shvzk_masked_fitted_key` within `2^-128` under the deployed premise `hash-derived-key`, the leaf count proved
   (`nPreZk_le_of_fitted`).
-* `Masked/Law.lean`: `LawZk` from the deterministic refinement `PointZk` (`lawZk_of_point`, proved: a map with fibers
-  of one size keeps a uniform draw, `uniform_map_fibers`, and the window's cell is read as the model's randomness by
-  `cellRandZk`, `fibersEq_cellRandZk`); `PointZk` is open.
+* `Masked/Law.lean`: `LawZk` from `PointAns`, a causal statement over the answers, in three proved steps: the window
+  (`lawZk_of_point`: a map with fibers of one size keeps a uniform draw, `uniform_map_fibers`, the window's cell read
+  as the model's randomness by `cellRandZk`), the run (`pointAt_of_run`, `fold_congr`) and the answers
+  (`pointRunAt_of_ans`: on the reading's run every answer before a reply is Core's, `entry_coins`). `PointAns` is open.
 
 The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
 
@@ -195,11 +196,12 @@ The headlines, each for a setting `s` with `Session.setting p sample bound = .ok
 * `complete_of_masked_fitted` (`Masked/Complete.lean`): masked completeness at Core's run within
   `δZk t = (2 (m − 13) + 2 + 4 + 4m)/2^128`, for a setting `Masked.fitted` builds, **conditional on `MaskedAcceptsOff`**
   (open: the honest masked run is accepted off `RefusedZk`). The bound on `RefusedZk` is proved.
-* `shvzk_masked_fitted_point` (`Masked/Law.lean`): masked SHVZK at Core's run within `εZk t`, for the honest prover
+* `shvzk_masked_fitted_ans` (`Masked/Law.lean`): masked SHVZK at Core's run within `εZk t`, for the honest prover
   that refuses an outer coin `1` (`honestReplyZkR`) and the one simulator `simZk (readingZk s t Tz) w0`, **conditional on
-  `PointZk`** (open: at every witness, coin vector and window point, the honest run's view is the reading's view of the
-  model's honest output at the cell's reading). `PublicRegions`, the model witness's validity and the window's law are
-  proved. `shvzk_masked_fitted_point_key`: within `2^-128` under `hash-derived-key`.
+  `PointAns`** (open: at every witness, coin vector, window point and reply position, on answers that are Core's before
+  it, the honest session's message is the reading's of the model's honest output at the cell's reading). `PublicRegions`,
+  the model witness's validity, the window's law and the run's reduction to the answers are proved.
+  `shvzk_masked_fitted_ans_key`: within `2^-128` under `hash-derived-key`.
 
 No headline takes a hypothesis on the circuit, a hash or a codec: collisions enter through the errors' terms.
 -/
