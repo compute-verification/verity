@@ -13,7 +13,7 @@ The masked (`--zk`) Flock argument as Core's rounds run it (`Rounds.Protocol.int
 `Masked.fitted` builds.
 
 * `honestReplyZk`: the honest masked reply function, `honestReplyWith` at the deployed pure masked session
-  `FlockComplete.sessionSZk` on the masked tape `FlockComplete.TapeZk`.
+  `FlockComplete.sessionSZk` on the masked tape `FlockComplete.TapeZk`; `causal_masked`: that session is causal.
 * `RefusedZk`: the live coins the honest masked prover is refused on, read off Core's coins (`liveCoin`, the element
   of an answer the session reads): a zerocheck outer coin one, an inner-proof `β` zero, level 0's pair `ρ` dependent, or
   the mask slot's rank checks refusing; the deployed `FlockComplete.BadZk` at Core's coins.
@@ -45,6 +45,19 @@ is not accepted there. -/
 def honestReplyZk (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (ρ : ByteArray × FlockComplete.TapeZk) : Rounds.Reply Ask :=
   honestReplyWith (fun A => FlockComplete.sessionSZk H A s.spec #[t] w ρ.2) s ρ.1
+
+/-- **The pure masked session is causal**: its whole run reads only the answers to its sends, and its `k`-th send only the
+`k` answers before it. -/
+theorem causal_masked (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
+    (ω : FlockComplete.TapeZk) : Causal fun A => FlockComplete.sessionSZk H A s.spec #[t] w ω :=
+  causal_of_sim (x := (FlockComplete.sessionPZk FlockComplete.asks FlockComplete.Hashes.pi s.spec (tabsOf #[t])
+      (FlockComplete.MaskRank.masksOf #[t]) (FlockComplete.tracesOf #[t] w) ω).run)
+    H (g := id) fun A => by
+      obtain ⟨bs, h1, h2⟩ := FlockComplete.sessionPZk_sim H A s.spec (tabsOf #[t]) (FlockComplete.MaskRank.masksOf #[t])
+        (FlockComplete.tracesOf #[t] w) ω #[]
+      unfold FlockComplete.sessionSZk
+      rw [h2]
+      simpa using h1.symm
 
 /-- **What `Masked.verify` checks of a setting that `Masked.setup` does not**: `Served`'s fields at the masked tags and
 `zk := true`, and the two checks the masked verifier adds: the port roots' (`PortRoots.checkOf`) and the files' form
