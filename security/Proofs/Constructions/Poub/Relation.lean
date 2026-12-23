@@ -1,4 +1,5 @@
 import Poub.P2Protocol
+import Proofs.Constructions.Poub.Tree
 
 /-!
 # PoUB (P2): what an accepted run establishes
@@ -82,10 +83,19 @@ def storeUnit (blocks : Nat → ByteArray) (g : Nat) : ByteArray :=
 
 /-- **A break of the store's root in the log's own data**: an opening the log presents holds, with a path the check
 accepts on the registered root at index `j`, another block than the store's block `j`, which has an accepted path there
-too: two blocks of 2,056 bytes under one SHA-512 root at one index. -/
+too; and two of the strings the two checks hash, distinct, have one SHA-512 digest. The collision follows from the rest
+(`StoreBreak.of_ne`), so this is the same event as two blocks at one index under one root. -/
 def StoreBreak (reg : P2.Registration) (blocks : Nat → ByteArray) (e : P2Protocol.Evidence) : Prop :=
   ∃ t os, Presented e t os ∧ ∃ o ∈ os, ∃ j, ∃ b < UNIT_BLOCKS,
     reg.checkPath j o.blocks[b]! o.paths[b]! = true ∧ o.blocks[b]! ≠ blocks j ∧
-      ∃ path, reg.checkPath j (blocks j) path = true
+      ∃ path, reg.checkPath j (blocks j) path = true ∧
+        Collides (pathHashed reg j o.blocks[b]! o.paths[b]!) (pathHashed reg j (blocks j) path)
+
+/-- Two blocks at one index under one root are a `StoreBreak`: their checks' strings collide (`store_bind`). -/
+theorem StoreBreak.of_ne {reg : P2.Registration} {blocks : Nat → ByteArray} {e : P2Protocol.Evidence} {t : Nat}
+    {os : Array P2.Opening} (hp : Presented e t os) {o : P2.Opening} (ho : o ∈ os) {j b : Nat} (hb : b < UNIT_BLOCKS)
+    {path : Array ByteArray} (h : reg.checkPath j o.blocks[b]! o.paths[b]! = true) (hne : o.blocks[b]! ≠ blocks j)
+    (h' : reg.checkPath j (blocks j) path = true) : StoreBreak reg blocks e :=
+  ⟨t, os, hp, o, ho, j, b, hb, h, hne, path, h', (store_bind h h').resolve_left hne⟩
 
 end Verity.Constructions.Poub

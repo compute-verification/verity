@@ -20,18 +20,15 @@ open Rounds (Message)
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-- **The honest record's sample compares equal to the setting's.** -/
-theorem sample_reads (B : Built s t) :
-    ∀ (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (first : Message) (ω : Live s) (text : String),
-      honestRecord s t w ρ ω first = .ok text →
-        Plain.sameSample (_root_.Flock.Witness.recordDraw text) (some (_root_.Flock.norm s.sample)) = true := by
-  intro w ρ first ω text h
+/-- **A record's sample compares equal to the setting's**, for any record Core's verifier writes. -/
+theorem record_sample {tg : _root_.Flock.Tags} (B : Stated tg s t) {m files : Array ByteArray} {text : String}
+    (h : record s m files = .ok text) :
+    Plain.sameSample (_root_.Flock.Witness.recordDraw text) (some (_root_.Flock.norm s.sample)) = true := by
   obtain ⟨hU, hsample⟩ := B.sample_ok
   have hne : _root_.Flock.norm s.sample ≠ .null := by
     unfold FlockComplete.JsonRT.SampleOk at hsample
     rw [hU] at hsample
     exact hsample.1
-  unfold honestRecord at h
   rw [record_eq] at h
   generalize canon _ = c at h
   rcases c with e | hello
@@ -53,5 +50,12 @@ theorem sample_reads (B : Built s t) :
   obtain ⟨x, hx, -⟩ := canon_ok _ (good_norm B.good)
   refine (Plain.sameSample_iff _ _).2 (.inr ⟨_, _, x, hr, rfl, ?_, hx⟩)
   rw [← canon_same _ _ (same_norm hgd), ← canon_same _ _ hds, canon_same _ _ (same_norm B.good), hx]
+
+/-- **The honest record's sample compares equal to the setting's.** -/
+theorem sample_reads (B : Built s t) :
+    ∀ (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (first : Message) (ω : Live s) (text : String),
+      honestRecord s t w ρ ω first = .ok text →
+        Plain.sameSample (_root_.Flock.Witness.recordDraw text) (some (_root_.Flock.norm s.sample)) = true :=
+  fun _ _ _ _ _ h => record_sample B.stated h
 
 end FlockArgument
