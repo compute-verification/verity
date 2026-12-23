@@ -1,6 +1,6 @@
 import Proofs.Constructions.Pous.Verdict
 import Proofs.Constructions.Pous.Timed
-import Proofs.Constructions.Binding
+import Proofs.Constructions.Merkle
 import PousVerifier.SignedRun
 
 /-!
@@ -22,9 +22,8 @@ configuration runs it.
   signed run reads.
 * `setup_record_not_session`: the session's key also signs the setup record, under the role's one pre-image, and no
   setup record's message is a session's, or SHA-512 has a collision, so the forgery disjunct keeps its meaning.
-* `PathBinds`: a leaf on an accepted path to a tree's root is the tree's leaf there, or two strings the tree and the
-  path hash collide (proved, `pathBinds`). `signed_leaves` is its caller, and `signed_leaves_bound` its instance: each
-  round's row names `C*`'s leaf.
+* `signed_leaves`: each round's row names `C*`'s leaf at its index, or two strings `C*`'s tree and the path hash
+  collide (`Merkle.pathBinds`).
 * Its adapter to Core, `Core.signed_sound_of_run`, is `Adapter.lean`'s.
 -/
 
@@ -187,24 +186,10 @@ theorem signed_sessionAudits {pt : Run.Point} {trusted : List ByteArray} {pub : 
 
 /-! ## To `C*`'s leaves -/
 
-/-- A string an inner node hashes: `0x01` and two digests of 64 bytes. -/
-def NodeShaped (y : ByteArray) : Prop := ∃ l r : ByteArray, l.size = 64 ∧ r.size = 64 ∧ y = ByteArray.mk #[1] ++ l ++ r
-
-/-- **A Merkle path binds its leaf**: a 64-byte leaf on an accepted path to the root of a tree over 64-byte
-`leaves` is the tree's leaf at its index, or one of the tree's node strings (`nodeInputs`) and another node-shaped
-string have one SHA-512 digest. Open: it reads RFC 9162's inclusion check (`verifyPath`, with its `strip` steps)
-against RFC 6962's split (`mth`), which no lemma does in general; Poub's `climb_bind` binds two climbs to one root, so
-it needs the tree's own path to be accepted, which is the same lemma. -/
-def PathBinds : Prop :=
-  ∀ (leaves : Array ByteArray) (i : Nat) (leaf : ByteArray) (path : Array ByteArray),
-    (∀ k (hk : k < leaves.size), leaves[k].size = 64) → leaf.size = 64 →
-    Merkle.verifyPath (Merkle.mth leaves 0 leaves.size) leaves.size i leaf path = true →
-      leaf = leaves[i]! ∨ Collides (· ∈ nodeInputs leaves 0 leaves.size) NodeShaped
-
-/-- **Under `PathBinds`, each round's row names `C*`'s leaf at its index**: for every `C*` whose leaves are `blocks`
+/-- **Each round's row names `C*`'s leaf at its index**: for every `C*` whose leaves are `blocks`
 digests of 64 bytes with the published root, the leaf of round `j`'s opened row is `C*`'s leaf at the round's index,
 or one of `C*`'s tree's node strings collides with another node-shaped string. -/
-theorem signed_leaves (binds : PathBinds) {pt : Run.Point} {trusted : List ByteArray} {pub : SetupProtocol.Public}
+theorem signed_leaves {pt : Run.Point} {trusted : List ByteArray} {pub : SetupProtocol.Public}
     {e : SignedRun.Evidence} {sid : ByteArray} {dev : Challengers} (h : SignedRelation pt trusted pub e sid dev)
     (C : Array (Array ByteArray)) (hsize : (leaves pub.salt C).size = pt.params.blocks)
     (hwide : ∀ k (hk : k < (leaves pub.salt C).size), (leaves pub.salt C)[k].size = 64)
@@ -213,7 +198,7 @@ theorem signed_leaves (binds : PathBinds) {pt : Run.Point} {trusted : List ByteA
       Run.rowLeaf pub.salt (e.session.signed.rounds[j].index / pt.params.blocksPerSegment)
           (e.session.signed.rounds[j].index % pt.params.blocksPerSegment) e.paths[j].row =
           (leaves pub.salt C)[e.session.signed.rounds[j].index]! ∨
-        Collides (· ∈ nodeInputs (leaves pub.salt C) 0 (leaves pub.salt C).size) NodeShaped := by
+        Collides (· ∈ nodeInputs (leaves pub.salt C) 0 (leaves pub.salt C).size) Merkle.NodeShaped := by
   intro j hj hp
   have hmth : Merkle.mth (leaves pub.salt C) 0 (leaves pub.salt C).size = pub.root := by
     unfold Merkle.root at hroot
@@ -222,6 +207,6 @@ theorem signed_leaves (binds : PathBinds) {pt : Run.Point} {trusted : List ByteA
     · exact Option.some.inj hroot
   have hv := h.2.2.1.2 j hj hp
   rw [← hmth, ← hsize] at hv
-  exact binds _ _ _ _ hwide (Properties.Certifier.Bytes.hash_size _) hv
+  exact Merkle.pathBinds _ _ _ _ hwide (Properties.Certifier.Bytes.hash_size _) hv
 
 end Verity.Constructions.Pous
