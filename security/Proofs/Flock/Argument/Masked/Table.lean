@@ -13,8 +13,8 @@ Masked setup is `Stmt.setupHidden` at the `--zk` inputs (`zkInputs`: the `--zk` 
 and the `--zk` coin tree), followed by `Zk.shapeOk`. From those two accepts, `maskedTable_of_setupHidden` gives the
 deployed masked table of the statement (`SampleSetupZKH.table`, with the pads code `Zk.verify` reads), over the statement
 the plain chain reads (`stmtOf t wf (regionsOf t)`), with a mask slot Δ and the regions avoid (`MaskSlot`) and at Flock
-ZK's parameters (`TabZK.M1`, so its bound is at most `2^-203` by `TabZK.bound_le_m1`). `maskedTable_of_setup` is the same at
-the executable's `Masked.setup` (`Plan.MaskedTableOfSetup`).
+ZK's parameters (`TabZK.M1`, so its bound is at most `2^-203` by `TabZK.bound_le_m1`). `Masked/Setup.lean` reads it at
+the executable's `Masked.setup` (`maskedTable_of_setup`).
 
 `MaskRankOk`, the rank of the mask slot's weights at the claim points, is a property of the coins: the honest prover
 refuses the coins where it fails (`Admits`), and soundness does not read it.
@@ -108,65 +108,5 @@ theorem shapeOk_of_setup {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins}
     cases hr
     exact hu
   next => cases h
-
-/-- The model's inputs of a profile's files under `--zk`'s setup: its tags, files, count, tables, partition and
-program, and no work, stratification or closure. -/
-def inputsOf (i : _root_.Flock.Witness.Inputs) : Exec.Inputs :=
-  ⟨i.tags, i.circuitFile, i.publicFile, .tree (Zk.coinSpec #[i.tags.table]), i.count, i.tables, i.partition,
-    i.program, none, none, none⟩
-
-/-- **Masked setup gives the masked table** (`Plan.MaskedTableOfSetup` at `Masked.setup`): where the executable's
-masked setup accepts a profile of the plain tag class and one table, its statement `t` has a masked table over
-`stmtOf t wf (regionsOf t)` (`SampleSetupZKH.table`), a mask slot Δ and the regions avoid, Flock ZK's parameters, and
-the bound `2^-203`; the table's schedule and `t_pad` are `Zk.schedule`'s at `t`. -/
-theorem maskedTable_of_setup_sch {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : SessionSpec}
-    {t : Stmt} (hT : FlockArgument.PlainTags p.files.tags) (hc : p.files.count ≤ 1)
-    (h : Verity.Flock.Masked.setup p sample = .ok (spec, t)) :
-    ∃ (hwf : StmtWF t) (Tz : TabZK 𝔽 spec.mPts), Tz.S = stmtOf t hwf (regionsOf t) ∧ MaskSlot t ∧ Tz.M1 ∧
-      Tz.bound ≤ ENNReal.ofReal ((2 : ℝ) ^ (-(203 : ℝ))) ∧
-      ∃ sch tPad, Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧ Tz.sch = schedOf sch ∧ Tz.t = tPad := by
-  unfold Verity.Flock.Masked.setup Verity.Flock.Plain.setupWith at h
-  obtain ⟨⟨spec', sts⟩, hs, h⟩ := except_bind_ok h
-  have hz := shapeOk_of_setup hs
-  have hh : (Verity.Flock.Masked.tags p.files).hiddenOutputs = true := by
-    unfold Verity.Flock.Masked.tags Zk.tags; exact hT.hidden
-  have hm : (Verity.Flock.Masked.tags p.files).hm96Rows = true := by
-    unfold Verity.Flock.Masked.tags Zk.tags; exact hT.hm96
-  obtain ⟨st, hst, rfl, rfl⟩ := FlockArgument.setupHidden_of_setup hh hm hc hs
-  have key : ∀ b : Bool, (if b = true then (pure (st.spec, st) : V (SessionSpec × Stmt))
-      else (throw "different proof dimensions" : V PUnit) >>= fun _ => pure (st.spec, st)) = .ok (spec, t) →
-      (st.spec, st) = (spec, t) := fun b hb => by
-    cases b
-    · cases hb
-    · exact Except.ok.inj hb
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (key _ h)
-  have hzk : Zk.shapeOk st = .ok () := by
-    have e : (#[st].forM Zk.shapeOk : V PUnit) = (Zk.shapeOk st >>= fun _ => pure PUnit.unit) := rfl
-    rw [e] at hz
-    cases h1 : Zk.shapeOk st with
-    | error e => rw [h1] at hz; cases hz
-    | ok u => rfl
-  have hcoin : zkCoins (inputsOf p.files) = .tree (Zk.coinSpec #[p.files.tags.table]) := by
-    simp [zkCoins, inputsOf, Tags.tableNames, hc]
-  have hst' : Stmt.setupHidden (zkTags (inputsOf p.files)) (inputsOf p.files).circuitFile
-      (inputsOf p.files).publicFile (zkCoins (inputsOf p.files)) (inputsOf p.files).tables (some (_root_.Flock.norm sample))
-      (inputsOf p.files).partition (inputsOf p.files).program = .ok st := by
-    rw [hcoin]; exact hst
-  obtain ⟨y, hy, hM, hM1, hS⟩ := maskedTable_of_setupHidden (n := 0) (mPts := st.spec.mPts) (by unfold inputsOf; exact hT.untyped) hst' hzk rfl
-  have hz := y.hz
-  rw [hy] at hz
-  exact ⟨_, y.table, hS, hM, hM1, y.table.bound_le_m1 FlockLevel3.card_F hM1, y.sch, y.tPad, hz, rfl, rfl⟩
-
-/-- **Masked setup gives the masked table** (`Plan.MaskedTableOfSetup` at `Masked.setup`): where the executable's
-masked setup accepts a profile of the plain tag class and one table, its statement `t` has a masked table over
-`stmtOf t wf (regionsOf t)` (`SampleSetupZKH.table`), a mask slot Δ and the regions avoid, Flock ZK's parameters, and
-the bound `2^-203`. -/
-theorem maskedTable_of_setup {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : SessionSpec} {t : Stmt}
-    (hT : FlockArgument.PlainTags p.files.tags) (hc : p.files.count ≤ 1)
-    (h : Verity.Flock.Masked.setup p sample = .ok (spec, t)) :
-    ∃ (hwf : StmtWF t) (Tz : TabZK 𝔽 spec.mPts), Tz.S = stmtOf t hwf (regionsOf t) ∧ MaskSlot t ∧ Tz.M1 ∧
-      Tz.bound ≤ ENNReal.ofReal ((2 : ℝ) ^ (-(203 : ℝ))) := by
-  obtain ⟨hwf, Tz, hS, hM, hM1, hb, -⟩ := maskedTable_of_setup_sch hT hc h
-  exact ⟨hwf, Tz, hS, hM, hM1, hb⟩
 
 end FlockArgument.Masked

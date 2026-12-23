@@ -39,7 +39,7 @@ trap 'rm -rf "$work"' EXIT
 lane=(evidence/Constructions/Flock/{Rounds,Session,Statement,Spot,Zk})
 for m in verity/protocols/{Message,Encoding,Round} verity/Dataflow verity/protocols/Dataflow verity/circuits/Description \
     verity/runtime/Runtime security/Proofs/Interact security/Definitions/Protocols/{Circuit,Layout} \
-    verity/protocols/proof/SPOT evidence/Constructions/{Subset,Flock/Frames,Flock/Plain} "${lane[@]}"; do
+    verity/protocols/proof/SPOT evidence/Constructions/{Subset,Flock/Frames,Flock/Inlined,Flock/Plain} "${lane[@]}"; do
   compile "$m"
 done
 (cd evidence/flock && compile Reference && compile Argument)
@@ -96,7 +96,7 @@ case "${1:-}" in
       if [[ "$s" == plain ]]; then mode=(); else mode=(--zk); fi
       (cd "$work/$s" && bash "$session" "$flock" "$stage" "${mode[@]}")
     done
-    for p in masked:{0,1,2,3}:4 honest "replies frames" coins unbound "commitments circuits" \
+    for p in masked:{0,1,2,3}:4 spot honest "replies frames" coins unbound "commitments circuits" \
         "replayed:$work/again/session crossed:$work/plain/session"; do
       jobs+=("--zk $stage $work/masked/session $p")
     done

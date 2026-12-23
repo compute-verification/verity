@@ -31,7 +31,11 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
   which `check` doesn't hold), and pins only the requested tiles: every other position of the extracted trace is zero, so
   it says nothing of unopened work.
 * `committed_or_unbound`: `Committed` holds for one accepted opening of every tile, or two of those collide. They are
-  chosen, not sent, so this isn't a run's event: it is what `Committed` adds, binding.
+  chosen, not sent, so the second case is evidence of nothing: it is what `Committed` adds, binding.
+
+The published-credit theorems (`published_good`, `published_cost` and their `_coins` forms) are about a τ fixed before
+the sample, `Committed`'s; what an accepted run gives with no such premise is the per-run `opened_good`. What would close
+the gap is `RootsBind`, open: a τ fixed by the roots alone, the trees binding before the coins.
 * `ran_of_accept`: an accepted run's sample is the tickets its key's SHA-512 streams number.
 * `published_good`: over a uniform sample, the number exceeds `1 − 1/400` of the good tiles' MACs with probability at
   most the code's `DELTA` (1/100). **No assumption on cost.** The constants are the code's: `DELTA` and `share`
@@ -55,6 +59,7 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 | No collision (`¬ Break`) | hypothesis on SHA-512 | `Ran`, `accept_good` |
 | `Committed`: the values behind the roots | hypothesis; its reference openings are built (`committed_of`); not needed for one run's requested tiles (`opened_good`) | `accept_good`, `published_*` |
 | `OneOperand`: one root and one `n` per fixed operand | hypothesis on the public manifests | `opened_good`, `committed_or_unbound` |
+| `RootsBind`: a τ fixed by the roots alone | open | would give `published_*` without `Committed` |
 | `HonestRunAccepted`: an honest run of any workload is accepted, its openings honest | open | `honest_committed` |
 | No call in two records (`RunLayout.index_inj`) | proved for a planned run | `indicesPlaced`, `Committed.layout` |
 | The run's SHA-512 streams are uniform bytes (`coinStreams`) | model | `published_good_coins` |
@@ -98,6 +103,8 @@ bounds a cost model's total and names no circuit.
 * The challenger's signatures are checked in the command line, after `check`, not by it.
 * `tools/verity/configurations/remote_list.toml` sets `samples = 3`: at δ = 1/100 the published ε is about 78.5%.
 * The bridge's theorems (`acceptGivesTheAudit`) are in neither guarantee lock.
-* `check` doesn't hold a fixed operand to one root across passes or to one `n` across calls; the W tie, which registers
-  each pass's B root, is optional. `OneOperand` is that check.
+* `check` doesn't imply `OneOperand`. `load` reads each pass's fixed-operand roots from its own manifest's `weights`, and
+  `plan` holds the passes to one salt (`passes.any (·.salt != passes[0]!.salt)`) but compares no `weightRoots`;
+  `checkRecords` holds a fixed operand's calls to one split, one excluded and one voluntary set, and not to one `n`. The W
+  tie, which registers each pass's B root, is optional.
 -/

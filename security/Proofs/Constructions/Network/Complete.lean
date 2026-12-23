@@ -8,6 +8,9 @@ For the records check an honest certified unit is accepted (`complete`), and `wi
 the kernel's reading of its two parameters digests. For the period check `period_accepts_iff` is exact, and the accepted
 periods shown in Lean have no execution phase (`period_witness`); one with a phase is the deployed tree's open
 `RowsExecutionPhaseAccepted`.
+
+These are statements of the checks on parsed values. That an honest run's bytes decode to them is not stated. It is not
+out of reach: `Core.Protocol.answer` reads JSON with `Flock.JsonParse.parse`, which is total, and not `Lean.Json.parse`.
 -/
 
 set_option autoImplicit false
@@ -67,6 +70,15 @@ theorem witness {eg ig : ByteArray} (digests : ParamsDigests Properties.NetworkR
     ∃ pub prof, recordsCheck Properties.NetworkRecords.Instance.p₀ Properties.NetworkRecords.Instance.c₀
       Properties.NetworkRecords.Instance.e₀ = .accept pub prof :=
   Properties.NetworkRecords.Instance.accepted₀ digests
+
+/-- **The records check accepts a unit in which nothing is signed**, given that the parameters digests form: `witness`'s
+unit holds raw records alone, and its key is empty. -/
+theorem unsigned_accepted {eg ig : ByteArray} (digests : ParamsDigests Properties.NetworkRecords.Instance.p₀ eg ig) :
+    (∃ pub prof, recordsCheck Properties.NetworkRecords.Instance.p₀ Properties.NetworkRecords.Instance.c₀
+      Properties.NetworkRecords.Instance.e₀ = .accept pub prof) ∧
+      Properties.NetworkRecords.Instance.p₀.key = .empty ∧
+      ∀ r ∈ Properties.NetworkRecords.Instance.c₀.records, ∀ r', r ≠ .certified r' :=
+  ⟨witness digests, rfl, by simp [Properties.NetworkRecords.Instance.c₀]⟩
 
 /-- A period the period check accepts: the deployed schedule form of two ticks, with no execution phase and no audit. -/
 theorem period_witness : ∃ pub prof, periodCheck (Properties.NetworkPeriod.pairParams 0) ⟨#[], #[], .empty⟩ ⟨#[], #[], #[]⟩ =

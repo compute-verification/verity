@@ -17,7 +17,7 @@ git -C .. archive "$revision" experimental/{security/Proofs/Interact,evidence/Co
   tar -x -C "$work/src" --strip-components=1
 cp evidence/flock/Normalize.lean "$work/src/Run.lean"
 for m in verity/{Dataflow,protocols/{Message,Encoding,Round,Dataflow,proof/{Recursion,Normalize,SPOT}},runtime/{Runtime,Dataflow}} \
-  evidence/Constructions/{Subset,Flock/{Frames,Plain}}; do compile "$m"; done
+  evidence/Constructions/{Subset,Flock/{Frames,Inlined,Plain}}; do compile "$m"; done
 (
   cd "$work/src"
   for m in security/Proofs/Interact evidence/Constructions/Flock/{Rounds,Session} Run; do compile "$m"; done

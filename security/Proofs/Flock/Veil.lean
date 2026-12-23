@@ -70,8 +70,9 @@ masked repetition's simulation, at every masked table over the setting's table s
 * The inner proof's error and a `--zk` table's bound at Flock ZK's parameters: `ZkSession.εInner_le_m1`,
   `TabZK.bound_le_m1`.
 
-No masked executable runs at Core's rounds: these are properties of the game and of the table model, not yet of a
-verifier that runs. General zero knowledge is not stated.
+These are properties of the game and of the table model. The masked executable that runs at Core's rounds
+(`Masked.ops`) is `Argument/Masked/`'s: its setup's masked table and its decision are proved there, and its
+soundness and knowledge soundness from `Plan.SimulatesZk`, which is open. General zero knowledge is not stated.
 -/
 
 set_option autoImplicit false
@@ -126,8 +127,8 @@ there; this reading of the definitions is not stated as a lemma. Whether a plain
 is the circuit file's; nothing in a setting says it does. "Masked Flock at the executable's table" therefore means: at
 the executable's statement where its circuit carries a mask range the R1CS, the deltas and the regions avoid.
 
-No masked executable exists: both are properties of the table model and of the masked table game, at a statement the
-plain executable sets up. Nothing here says a verifier that runs has them. -/
+Both are properties of the table model and of the masked table game, at a statement the plain executable sets up.
+Nothing here says a verifier that runs has them; the masked executable's own chain is `Argument/Masked/`. -/
 theorem masked_at_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
@@ -151,8 +152,10 @@ theorem masked_at_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} 
 
 /-
 OPEN. What a masked run at Core's rounds would have to satisfy for `masked_at_setting`'s two clauses, and
-`zkFlock_properties`, to be properties of a verifier that runs. Items 1 and 2 are the masked soundness chain's
-(`Argument/Masked/Plan.lean`); items 3 and 4 are stated and reduced at Core's run, each to a named open premise.
+`zkFlock_properties`, to be properties of a verifier that runs. The masked setting is `Masked.setting` and item 1 is
+`Argument/Masked/Setup.lean`'s `maskedTable_of_setup`; item 2 is `Plan.SimulatesZk` with its consequences
+(`Argument/Masked/Headline.lean`); items 3 and 4 are stated and reduced at Core's run,
+each to a named open premise.
 
 1. A masked setting. A function `settingZk p sample bound` returning a setting whose setup yields a statement `t`
    with `MaskSlot t`, a table `Tz : TabZK 𝔽 mPts` with `Tz.S = stmtOf t wf (regionsOf t)`, and Core rounds for the

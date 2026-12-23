@@ -1,5 +1,5 @@
 import Proofs.Flock.Argument.Masked.Complete
-import Proofs.Flock.Argument.Masked.Table
+import Proofs.Flock.Argument.Masked.Setup
 import Proofs.Flock.Soundness.Discharge.ZkEveryCoin.Headline
 import Proofs.Flock.Soundness.Discharge.Composed.Setup
 import Proofs.Flock.Soundness.CROnly.Hiding
@@ -234,7 +234,7 @@ theorem card_leafPos_eq (P : LigProver) {mPts : ℕ} (Tz : TabZK 𝔽 mPts) (t :
 
 /-- **SHVZK of the masked argument at Core's run, for a fitted masked session.** For a setting `Masked.fitted` builds,
 at the plain profile's tag class and one table, with `t` the statement `Masked.setup` returns: there is the masked table
-`Tz` of `t` (`maskedTable_of_setup_sch`) such that, for every Ligerito prover `P` of the model and every reading `R` of
+`Tz` of `t` (the deployed `y.table` of `maskedTable_of_setup`) such that, for every Ligerito prover `P` of the model and every reading `R` of
 `coinedOf P Tz t` at Core's coins that realizes the honest run on the window `windowZk` (`Realizes`, open), with the
 model's region values public (`PublicRegions`, open at this statement), Core's run of `Masked.protocol s` against
 `honestReplyZk sha512 s t` is `Verity.Security.SHVZK` within `εZk t` for the simulator `simZk R w0`, at every dummy
@@ -251,10 +251,12 @@ theorem shvzk_of_masked_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Set
             (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
             (· = simZk R w0) (StatClose (εZk t)) := by
   obtain ⟨t, hs⟩ := setup_of_fitted h
-  obtain ⟨hwf, Tz, hS, hM, -, -, sch, tPad, hz, hsch, -⟩ := maskedTable_of_setup_sch hT hc hs
-  refine ⟨t, hs, Tz, fun P R wit hR hreg w0 => ?_⟩
-  obtain ⟨-, -, -, -, ⟨c⟩, hC⟩ := coinedOf_setup_of P Tz t hwf hS hM.1 hM.2
-  have hcard := card_leafPos_eq P Tz t hz hsch (CoinsZK.mk (fun _ => default) (fun _ => default) c)
+  obtain ⟨-, -, y, hy, hM, -, hwf, hS⟩ := maskedTable_of_setup (n := 0) hT hc hs
+  refine ⟨t, hs, y.table, fun P R wit hR hreg w0 => ?_⟩
+  obtain ⟨-, -, -, -, ⟨c⟩, hC⟩ := coinedOf_setup_of P y.table t hwf hS hM.1 hM.2
+  have hz := y.hz
+  rw [hy] at hz
+  have hcard := card_leafPos_eq P y.table t hz rfl (CoinsZK.mk (fun _ => default) (fun _ => default) c)
   have := shvzk_of_reading hC R t windowZk wit hR hreg w0
   rw [hcard] at this
   exact this
