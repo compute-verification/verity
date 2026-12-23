@@ -398,28 +398,11 @@ def msgsBefore (sess : (ℕ → Hash.Msg) → Session) (s : Setting) (nonce : By
     (ω : Live s) (k : ℕ) : List Message :=
   (List.range k).map fun i => (honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) i).getD []
 
-/-- **A prover sends the messages of a session's run**: it never throws, and at a reply's position, on the run's own
-earlier messages, it answers the run's message there. What it does on any other history is not asked. -/
-structure Sends (s : Setting) (first : Message) (ω : Live s) (n : ByteArray) (run : Session)
-    (prover : Rounds.Reply Ask) : Prop where
-  total : ∀ i r xs, ∃ o, prover i r xs = .ok o
-  at_ : ∀ {p : ℕ} {xs : List Message} (r : Rounds.Round Ask), s.schedule.turns[p]? = some .reply → xs.length = p →
-    (∀ j, j < p → xs[j]? = honestAt s first ω n run j) → prover p r xs = .ok (honestAt s first ω n run p)
-
-/-- A causal session's replies send its run's messages. -/
-theorem sends_honest (hcausal : Causal sess) (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
-    (hran : Ran s (sess (liveAnswers s ω))) :
-    Sends s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) (honestReplyWith sess s nonce) where
-  total _ _ _ := ⟨_, rfl⟩
-  at_ r ht hlen hxs := honestReplyWith_at hcausal hp hw hran r ht hlen hxs
-
-variable {prover : Rounds.Reply Ask}
-
-/-- **Core's run against a prover that sends the honest messages holds the honest messages**, where the session ran and `first` has
+/-- **Core's run against the honest replies holds the honest messages**, where the session ran and `first` has
 the length of its turn. -/
-theorem run_entries (o : Ops) (hP : Sends s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) prover) (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
+theorem run_entries (o : Ops) (hcausal : Causal sess) (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
     (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (sess (liveAnswers s ω))) {h : History}
-    (ran : runAtWith o s first prover ω = .ok h) :
+    (ran : runAtWith o s first (honestReplyWith sess s nonce) ω = .ok h) :
     ∀ k, k ≤ s.schedule.turns.length → ∀ i, i < k → h[i]?.join = honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) i := by
   intro k
   induction k with
@@ -455,10 +438,10 @@ theorem run_entries (o : Ops) (hP : Sends s first ω (FlockComplete.fitBytes 32 
           have hj' := List.mem_range.1 hj
           rw [ite_eq_left hj', ih' j hj', ← hsome j hj']
       rw [hread] at sent
-      have hl : live s prover first ω i (Turn.reply.round [] 0 i) (msgsBefore sess s nonce first ω i) =
-          prover i (Turn.reply.round [] 0 i) (msgsBefore sess s nonce first ω i) :=
+      have hl : live s (honestReplyWith sess s nonce) first ω i (Turn.reply.round [] 0 i) (msgsBefore sess s nonce first ω i) =
+          honestReplyWith sess s nonce i (Turn.reply.round [] 0 i) (msgsBefore sess s nonce first ω i) :=
         ite_eq_right (by show ¬ ("prover" = "verifier"); decide)
-      have := hP.at_ (Turn.reply.round [] 0 i) hturn
+      have := honestReplyWith_at hcausal (first := first) hp hw hran (Turn.reply.round [] 0 i) hturn
         (by simp [msgsBefore]) hbefore
       exact (Except.ok.inj ((hl.symm.trans sent).symm.trans this))
     | coins b =>
@@ -474,7 +457,7 @@ theorem run_entries (o : Ops) (hP : Sends s first ω (FlockComplete.fitBytes 32 
         rw [hsome (i - 1) (by omega)]
         rfl
       rw [hread] at sent
-      have hl : live s prover first ω i ((Turn.coins b).round [] 0 i)
+      have hl : live s (honestReplyWith sess s nonce) first ω i ((Turn.coins b).round [] 0 i)
           [(honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) (i - 1)).getD []] =
           .ok ((coinAt s first ω (0 + i)).bind fun c => if c.length = b then some c else none) := rfl
       have hx := Except.ok.inj (hl.symm.trans sent)
@@ -494,14 +477,14 @@ def msgsOf (sess : (ℕ → Hash.Msg) → Session) (s : Setting) (nonce : ByteAr
     (ω : Live s) : List Message :=
   msgsBefore sess s nonce first ω s.schedule.turns.length
 
-/-- **Core's run against a prover that sends a session's messages is accepted exactly when the profile's decision accepts its
+/-- **Core's run against a session's replies is accepted exactly when the profile's decision accepts its
 messages**,
 where the session ran and `first` has the length of its turn. -/
-theorem acceptsWith_sends_iff (o : Ops) (hP : Sends s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) prover) (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
+theorem acceptsWith_honest_iff (o : Ops) (hcausal : Causal sess) (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
     (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (sess (liveAnswers s ω))) :
-    acceptsWith o s prover first ω ↔ (decisionWith o s (msgsOf sess s nonce first ω)).isOk = true := by
-  obtain ⟨h, ran⟩ := runAtWith_ok o prover hP.total first ω
-  have hent := run_entries o hP hp hw hfirst hran ran s.schedule.turns.length (Nat.le_refl _)
+    acceptsWith o s (honestReplyWith sess s nonce) first ω ↔ (decisionWith o s (msgsOf sess s nonce first ω)).isOk = true := by
+  obtain ⟨h, ran⟩ := runAtWith_ok o (honestReplyWith sess s nonce) (fun _ _ _ => ⟨_, rfl⟩) first ω
+  have hent := run_entries o hcausal hp hw hfirst hran ran s.schedule.turns.length (Nat.le_refl _)
   have harr : (List.range s.schedule.turns.length).mapM (fun i => h[i]?.join) =
       some (msgsOf sess s nonce first ω) :=
     mapM_some _ fun j hj => by
@@ -513,7 +496,7 @@ theorem acceptsWith_sends_iff (o : Ops) (hP : Sends s first ω (FlockComplete.fi
   unfold runAtWith protocolWith argument at ran'
   have len : (interaction s.schedule.turns).length = s.schedule.turns.length := by
     simp [interaction, interactionFrom]
-  have hone := Rounds.verdict_one_of (live_follows s prover first ω) ran'
+  have hone := Rounds.verdict_one_of (live_follows s (honestReplyWith sess s nonce) first ω) ran'
   rw [len, harr] at hone
   constructor
   · rintro ⟨h', ran'', one⟩
@@ -523,15 +506,6 @@ theorem acceptsWith_sends_iff (o : Ops) (hP : Sends s first ω (FlockComplete.fi
     exact hok
   · intro hok
     exact ⟨h, ran, hone.2 ⟨_, rfl, hok⟩⟩
-
-/-- **Core's run against a causal session's replies is accepted exactly when the profile's decision accepts its
-messages** (`acceptsWith_sends_iff`). -/
-theorem acceptsWith_honest_iff (o : Ops) (hcausal : Causal sess) (hp : s.schedule.points = 2)
-    (hw : s.schedule.mPts = s.spec.mPts) (hfirst : first.length = 8 * 320 - 1)
-    (hran : Ran s (sess (liveAnswers s ω))) :
-    acceptsWith o s (honestReplyWith sess s nonce) first ω ↔
-      (decisionWith o s (msgsOf sess s nonce first ω)).isOk = true :=
-  acceptsWith_sends_iff o (sends_honest hcausal hp hw hran) hp hw hfirst hran
 
 end Run
 

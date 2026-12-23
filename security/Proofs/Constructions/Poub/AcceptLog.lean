@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace Verity.Constructions.Poub.Accept
 
-open _root_.Poub _root_.Poub.Session Properties.Poub Properties.Certifier.Bytes Properties.Challenger
+open _root_.Poub _root_.Poub.Session Properties.Poub Properties.Certifier.Bytes Merkle Properties.Challenger
 open Lean (Json)
 open Spot (sortedKeys)
 open private hexOf? from Poub.P2Protocol
@@ -304,12 +304,13 @@ theorem accepted_of_done {held : P2Session.Held} {s : State} (hb : Base held.reg
   rfl
 
 /-- **An accept, proved** on `Presentable`: over any registration of two units at node `n` whose first unit's blocks have
-accepted paths, some key, close and log are accepted, its lines decoded and `Fine`. -/
+accepted paths, some key, close and log are accepted, its lines decoded and `Fine`, with four passes a window. -/
 theorem accept_ok {blocks : ℕ → ByteArray} {held : P2Session.Held} {C b : ByteArray} (hr : Presentable)
     (hpl : held.plan = plan) (hu : held.reg.units = 2) (hn : held.reg.node = "n".toUTF8)
     (hb : ∀ j < 4, ∃ path, held.reg.checkPath j (blocks j) path = true) (hC : C.size = sampleBytes 1024 1)
     (hds : receiptSample 1024 C #[1, 1, 1, 1] = some four) :
-    ∃ p e, (∃ out prof, verify p ⟨held, b⟩ e = .accept out prof) ∧ Decoded e.log ∧ ∀ l ∈ e.log, Fine blocks C l.op := by
+    ∃ p e, (∃ out prof, verify p ⟨held, b⟩ e = .accept out prof) ∧ Decoded e.log ∧
+      (∀ l ∈ e.log, Fine blocks C l.op) ∧ ∀ s, P2Protocol.replay p ⟨held, b⟩ e = .ok s → ∀ t < 6, (lengths s t).size = 4 := by
   choose! paths hpaths using hb
   have hc : (zeros 64).size = 64 := zeros_size 64
   obtain ⟨s0, h0, o0⟩ := start_ok (held := held) (blocks := blocks) hu hc
@@ -334,8 +335,13 @@ theorem accept_ok {blocks : ℕ → ByteArray} {held : P2Session.Held} {C b : By
   obtain ⟨pk, σ, -, hσ⟩ := signed (zeros 16) (zeros 64) (P2Close.closeRecord log.toArray.size chain) (zeros_size 16)
   have hf : ∀ l ∈ log.toArray, Fine blocks C l.op := fun l hl => hall _ (hlog ▸ List.mem_map.2 ⟨l, by simpa using hl, rfl⟩)
   obtain ⟨sm, hsm, hdr⟩ := accepted_of_done (by simpa using hbase) fun j hj => hdone j (by omega)
+  have hrep : P2Protocol.replay { p0 with trusted := #[pk] } ⟨held, b⟩ ⟨log.toArray, ⟨pk, log.toArray.size, chain, σ⟩⟩ = .ok s := by
+    refine replay_ok (request_ok _ hn) rfl ?_
+    show List.foldlM _ _ (log.toArray.toList.map (·.op)) = _
+    rw [hlog, List.foldlM_cons, h0]
+    exact hops
   refine ⟨{ p0 with trusted := #[pk] }, ⟨log.toArray, ⟨pk, log.toArray.size, chain, σ⟩⟩, ⟨_, _, (verify_iff _ _ _ _ _).2
-    ⟨rfl, ?_, coins_ok ?_ hf, s, sm, replay_ok (request_ok _ hn) rfl ?_, hbase.failed, hsm, hdr, rfl⟩⟩, ?_, hf⟩
+    ⟨rfl, ?_, coins_ok ?_ hf, s, sm, hrep, hbase.failed, hsm, hdr, rfl⟩⟩, ?_, hf, fun s' hs' t ht => ?_⟩
   · unfold P2Protocol.closeRefusal
     have hch : P2Close.chainOf (#[P2Protocol.headOf { p0 with trusted := #[pk] } ⟨held, b⟩] ++ log.toArray.map (·.bytes)) =
       chain := rfl
@@ -348,10 +354,9 @@ theorem accept_ok {blocks : ℕ → ByteArray} {held : P2Session.Held} {C b : By
     rw [List.size_toArray] at this
     simp [this]
   · rw [hC]; decide +kernel
-  · show List.foldlM _ _ (log.toArray.toList.map (·.op)) = _
-    rw [hlog, List.foldlM_cons, h0]
-    exact hops
   · intro l hl
     exact hdec l (by simpa using hl)
+  · cases hrep.symm.trans hs'
+    rw [lengths, (hdone t (by omega)).2.1]; simp
 
 end Verity.Constructions.Poub.Accept

@@ -22,7 +22,7 @@ set_option autoImplicit false
 
 namespace Verity.Constructions.Poub
 
-open _root_.Poub _root_.Poub.P2Protocol Properties.Certifier.Bytes
+open _root_.Poub _root_.Poub.P2Protocol Properties.Certifier.Bytes Merkle
 
 /-- The closes the memory challenger signed: under each key, each close's case head and log. -/
 abbrev Closes := ByteArray → List (ByteArray × Array Line)
@@ -122,10 +122,6 @@ theorem chain_bind : ∀ (n : Nat) (l l' : List ByteArray), l.length + l'.length
         · exact .inr (b.mono (fun _ => steps_snoc) fun _ => steps_snoc)
       · exact .inr b
 
-theorem chainOf_eq (head : ByteArray) (log : Array Line) :
-    P2Close.chainOf (#[head] ++ log.map (·.bytes)) = chainL (head :: log.toList.map (·.bytes)) := by
-  rw [P2Close.chainOf, ← Array.foldl_toList]; simp [chainL]
-
 /-- What `closeRefusal`'s acceptance gives: a trusted key, the log's count and chain, and a signature that verifies. -/
 theorem close_ok {p : Params} {head : ByteArray} {e : Evidence} (h : closeRefusal Lms.deployed p head e = none) :
     p.trusted.contains e.close.publicKey ∧ e.close.lines = e.log.size ∧
@@ -143,7 +139,7 @@ theorem close_ok {p : Params} {head : ByteArray} {e : Evidence} (h : closeRefusa
   have h3 : e.close.chain = P2Close.chainOf (#[head] ++ e.log.map (·.bytes)) :=
     have h3 : (e.close.chain == P2Close.chainOf (#[head] ++ e.log.map (·.bytes))) = true := by simpa [bne] using h3
     ByteArray.ext (beq_iff_eq.1 (show (e.close.chain.data == _) = true from h3))
-  refine ⟨h1, h2, h3.trans (chainOf_eq _ _), ?_⟩
+  refine ⟨h1, h2, h3.trans (by rw [P2Close.chainOf, ← Array.foldl_toList]; simp [chainL]), ?_⟩
   split at h
   rotate_left; · cases h
   rename_i hv

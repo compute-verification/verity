@@ -65,12 +65,10 @@ theorem accepted_iff {a : Core.Answer} {x : Json} : Core.Protocol.accepted a x =
     · simp [e, throw, throwThe, MonadExceptOf.throw] at h
   all_goals exact ⟨fun h => (nomatch h), fun h => (nomatch h.1)⟩
 
-/-- An accepted check publishes `uncounted`, whatever count the evidence gives. -/
-theorem check_out {p : WipeProtocol.Params} {c : StreamedWipe.Commitment} {e : WipeProtocol.Evidence}
-    {out : WipeProtocol.Public} {prof : StreamedWipe.Params × Int}
-    (h : WipeProtocol.protocol.check p c e = .accept out prof) :
+/-- An accepted check publishes `uncounted`, whatever count the evidence gives, under any signature schemes. -/
+theorem check_out_any {schemes : Schemes} {p : WipeProtocol.Params} {c : StreamedWipe.Commitment} {e : WipeProtocol.Evidence}
+    {out : WipeProtocol.Public} {prof : StreamedWipe.Params × Int} (h : WipeProtocol.check schemes p c e = .accept out prof) :
     out = WipeProtocol.uncounted c.params ∧ prof = (c.params, e.egress) := by
-  change WipeProtocol.check SCHEMES p c e = _ at h
   unfold WipeProtocol.check at h
   repeat' split at h
   all_goals first | cases h | skip
@@ -79,6 +77,12 @@ theorem check_out {p : WipeProtocol.Params} {c : StreamedWipe.Commitment} {e : W
   · injection h with a b
     exact ⟨a.symm, b.symm⟩
   · cases h
+
+theorem check_out {p : WipeProtocol.Params} {c : StreamedWipe.Commitment} {e : WipeProtocol.Evidence}
+    {out : WipeProtocol.Public} {prof : StreamedWipe.Params × Int}
+    (h : WipeProtocol.protocol.check p c e = .accept out prof) :
+    out = WipeProtocol.uncounted c.params ∧ prof = (c.params, e.egress) :=
+  check_out_any (schemes := SCHEMES) h
 
 /-- The check's case of a view: the verifier's own server, session id and keys. -/
 abbrev caseParams (pp : WipeSpec.Params) (v : View) : WipeProtocol.Params := ⟨pp.server, v.session, pp.trusted⟩

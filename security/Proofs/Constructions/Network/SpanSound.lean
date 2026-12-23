@@ -1,4 +1,4 @@
-import Proofs.Constructions.Network.RowsComplete
+import Proofs.Constructions.Network.SpanRows
 import Proofs.Constructions.Network.Span
 
 /-!
@@ -50,13 +50,13 @@ def SpanDevice.Hashed (D : SpanDevice p W) (e : NetworkVerifier.Span.Evidence) (
       messageInput y.keyId y.session y.link y.direction y.window (certificateDigest y.salt dg) = .ok x
 
 /-- One strand at one execution phase: its certificate says the attester saw it complete. -/
-theorem strand_complete {k : Bool} {D : Device (strand p W k)} {X : ByteArray → Prop} (cf : CF X) (honest : D.Honest)
+theorem strand_complete {k : Bool} {D : Device (strand p W k)} {Q : ByteArray → Prop} (cf : CF Q) (honest : D.Honest)
     (complete : ∀ x ∈ D.log, x.head.status = none) {w : ℕ} (hw : w < W) {l : String}
     (name : (if k then failsLink p.link else p.link) = l) {x : Certificate} (cert : CertAt p l w x) (own : D.Owns x)
     (short : l.toUTF8.size < 2 ^ 16)
-    (here : ∀ y, messageInput x.keyId p.session x.link x.direction x.window x.digest = .ok y → X y)
+    (here : ∀ y, messageInput x.keyId p.session x.link x.direction x.window x.digest = .ok y → Q y)
     (there : ∀ y ∈ D.log, ∀ dg z, y.head.digest = .ok dg →
-      messageInput y.keyId y.session y.link y.direction y.window (certificateDigest y.salt dg) = .ok z → X z) :
+      messageInput y.keyId y.session y.link y.direction y.window (certificateDigest y.salt dg) = .ok z → Q z) :
     ∀ i < p.schedule.window, ∃ h : w * p.schedule.window + i < D.seen.length,
       ∀ κ, D.seen[w * p.schedule.window + i].status κ = NetTiming.Status.complete := by
   obtain ⟨hd, hl, hw', auth⟩ := cert
@@ -230,10 +230,8 @@ theorem headDigest_size {l : String} {d : Direction} {w : ℕ} {sd wiring dom ro
     cases h
 
 open Runs in
-/-- **The span check accepts a span of an attester that meets `span_sound`'s premises**, given that the rows' domains and heads
-form: an idle link, both marks in execution phase 0, and one execution phase of tail. -/
-theorem span_witness (rows : ∀ w < 2, ∃ dom dg, NetworkVerifier.Period.rowsDomain sched dig ⟨Array.replicate 32 0⟩ "warden" .egress w = .ok dom ∧
-      NetworkVerifier.Period.headDigest "warden" .egress w dig sched dig dom dig = .ok dg) :
+/-- **The span check accepts a span of an attester that meets `span_sound`'s premises**: an idle link, both marks in execution phase 0, and one execution phase of tail. -/
+theorem span_witness :
     ∃ key c e, ∃ D : SpanDevice (spanParams key) 2, (∃ n prof, spanCheck (spanParams key) c e = .accept n prof ∧ n.endPhase + n.tail < 2) ∧
       Sized c ∧ D.Honest ∧ D.Unforged e ∧
       ∀ x ∈ [c.startMark, c.endMark], x.certificate.window = 0 ∧ x.salt = dig ∧ x.mark = dig := by
@@ -251,7 +249,7 @@ theorem span_witness (rows : ∀ w < 2, ∃ dom dg, NetworkVerifier.Period.rowsD
   have heads : ∀ w : Fin 2, ∃ dom dg sig, NetworkVerifier.Period.rowsDomain sched dig ⟨Array.replicate 32 0⟩ "warden" .egress w = .ok dom ∧
       NetworkVerifier.Period.headDigest "warden" .egress w dig sched dig dom dig = .ok dg ∧
       Authentic (wire (params K.publicKey)) ⟨K.I, "warden", .egress, w, dg, sig⟩ := fun w => by
-    obtain ⟨dom, dg, h1, h2⟩ := rows w w.2
+    obtain ⟨dom, dg, h1, h2⟩ := rows_form w w.2
     obtain ⟨sig, h3⟩ := authentic_exists (p := params K.publicKey) (q := 5 + w) hK (by omega) rfl rfl rfl (w := w) (by omega)
       .egress "warden" (headDigest_size h2)
     exact ⟨dom, dg, sig, h1, h2, h3⟩
@@ -364,14 +362,13 @@ open Runs in
 /-- **The published count is a capacity, not a measure of traffic, and `SentWithinCapacity` can't be dropped.** One accepted span,
 with an honest attester's certificates, stands beside three devices that meet the wipe theorem's other premises on the count:
 within the capacity, one that sent nothing and one that sent the whole count; and one past it, that sent more. -/
-theorem count_is_capacity (rows : ∀ w < 2, ∃ dom dg, NetworkVerifier.Period.rowsDomain sched dig ⟨Array.replicate 32 0⟩ "warden" .egress w = .ok dom ∧
-      NetworkVerifier.Period.headDigest "warden" .egress w dig sched dig dom dig = .ok dg) :
+theorem count_is_capacity :
     ∃ key, ∃ c : {c // Sized c}, ∃ e n prof, spanCount (spanParams key) c e = .accept n prof ∧
       (∃ D : SpanDevice (spanParams key) 2, D.Honest ∧ D.Unforged e) ∧
       (∃ d : MarkDevice Unit, Meets (spanParams key) d c.1 ∧ SentWithinCapacity d ∧ n.sentBits d = 0) ∧
       (∃ d : MarkDevice Unit, Meets (spanParams key) d c.1 ∧ SentWithinCapacity d ∧ n.sentBits d = n.egressBits ∧ 0 < n.egressBits) ∧
       ∃ d : MarkDevice Unit, Meets (spanParams key) d c.1 ∧ n.egressBits < n.sentBits d := by
-  obtain ⟨key, c, e, D, ⟨n, prof, ok, -⟩, sized, honest, unforged, marks⟩ := span_witness rows
+  obtain ⟨key, c, e, D, ⟨n, prof, ok, -⟩, sized, honest, unforged, marks⟩ := span_witness
   obtain ⟨held, rfl⟩ := span_accepts_iff.mp ⟨prof, ok⟩
   have sound : ∀ sent, Meets (spanParams key) (markDevice key sent) c := fun sent => by
     refine ⟨⟨⟨rfl, rfl, rfl, rfl⟩, rfl, fun a ha => ?_⟩, ?_, fun a ha b hb _ => ?_, fun _ => rfl⟩

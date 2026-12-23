@@ -113,7 +113,10 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   the first (`Complete/Conditions.lean`).
 * `Headline.lean`: the theorems a reader starts from, below.
 * `TwoStage.lean`: two-stage SPOT over Flock at Core's run, with the instances and their selection as
-  hypotheses. `Composed.lean` discharges both from the executable's accepts.
+  hypotheses. An instance is any profile's (`Argued`: its setting, table, ports, knowledge error and knowledge
+  soundness at `runAtWith`), so `Selects`, `BoundOn`, `Bound` and `two_stage_table` are stated once; the plain one is
+  `Instance.argued`. `Composed.lean` discharges both from the executable's accepts, and gives the masked instance
+  (`Masked.Child.argued`, from `simulatesZk` and `planAgreesZ`, with no plan premise).
 * `TwoStage/Registered.lean`: Core's run of the registered two-stage protocol against one reply function, what
   an accepted run of it holds (`accepted_inner`), and what is taken of the registration (`Fits`).
 * `TwoStage/Fibre.lean`: the two-stage prover a reply is at each value of the first challenge's unread bits,
@@ -148,17 +151,18 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   bounds the masked knowledge error with every prover term its deployed finder's collision probability
   (`Masked.knowledgeError_le_found`), as `Table/Collisions.lean` does the plain one's.
 * `Masked/Complete.lean`: completeness of the masked (`--zk`) run, `Masked.protocol s`, against the honest masked
-  replies (`honestReplyZk`, `honestReplyWith` at the deployed pure masked session). The coins the honest prover is
+  replies (`honestReplyZk`, `honestReplyWith` at the deployed pure masked session on the witness with its mask slot set
+  from the tape, which satisfies the statement where the witness does: `traced_maskW`). The coins the honest prover is
   refused on (`RefusedZk`, the deployed `BadZk` read at Core's coins) have probability at most `δZk t`
   (`pr_refusedZk_le`, proved: Core's live coins are the deployed coin vectors truncated, `pr_toLive`; what it takes of
   the setting holds at every one `Masked.fitted` builds, `refusedZk_guards`). Outside them the run is accepted
-  (`Masked/Accepts.lean`, `accepts_off`, for the honest prover that refuses an outer coin `1`, `honestReplyZkR`, which
-  sends the pure session's messages along its run there: `sends_refusing`), so `complete_of_masked_fitted` is completeness within `δZk t`. The chain:
-  Core's coins as the deployed proof's good coins (`Masked/LiveCoins.lean`), the verifier's accept of a returned repetition
+  (`Masked/Accepts.lean`, `accepts_off`, for the honest prover that refuses an outer coin `1`, `honestReplyZkR`, whose
+  run there is `honestReplyZk`'s, `accepts_off_pure`), so `complete_of_masked_fitted` is completeness within `δZk t`.
+  The chain: Core's coins as the deployed proof's good coins (`Masked/LiveCoins.lean`), the verifier's accept of a returned repetition
   from the deployed table-level theorems and its file within the executable's frame (`Masked/Rep.lean`), the plan's
   coin counts from that accept (`Masked/Counts.lean`), and the session as its two repetitions (`Masked/Session.lean`).
   The plain chain's lemmas on the run, the record and the decision are stated once over a session and a mode
-  (`Causal`, `Sends`, `acceptsWith_sends_verify`, `Stated`, `record_decodes_run`, `recorded_of`, `verifyWith_of`), the plain
+  (`Causal`, `acceptsWith_honest_verify`, `Stated`, `record_decodes_run`, `recorded_of`, `verifyWith_of`), the plain
   theorems their instances.
 * `Masked/Zk.lean`: SHVZK of the masked run. The tape window (`windowZk`: the nonce and one executable cell), a reading
   of the table model at Core's coins (`CoreReading`: the coins, and the messages from a nonce and the model's output),
@@ -245,5 +249,5 @@ gives, `K ≥ 1` the reruns.
 | Knowledge soundness | `knowledge_sound_of_setting`; error `knowledgeError … σ K` = `epsMinus σ + (K·adv₀L σ + 2^logLen₀/(e·K))`; premise `PlanAgrees` (decidable; `planAgrees_25_22_8`) | `Masked.knowledge_sound_of_masked_setting`; error `Masked.knowledgeError … K σ` = `epsSZ σ + K·adv₀SZ σ + 2^logLen₀/(e·K)`, `Tz.bound ≤ 2^-203`; no premise (`planAgreesZ`) |
 | Completeness | `complete_of_fitted`; error `2·(m − 13)/2^128`; premises `PlanAgrees`, `Served` (decidable) | `complete_of_masked_fitted`, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`); error `δZk t`; premise `ServedZk` (the checks `Masked.verify` makes and `Masked.setup` does not) |
 | SHVZK | none: the plain run is not zero knowledge | `shvzk_masked_fitted_full`, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`); error `εZk t = 2·nPreZk t·δ₁`; premise `PointFull` (open) |
-| Two-stage SPOT | `two_stage_run`; bound `31/32 + avg_{ρ,φ} slack`; premises `Fits` (`Total`, `Unshared` open; `Registers`; `PlanAgrees`), `accepted`, `ok` | not stated: the two-stage chain reads the plain profile (`Child`, `Instance`, `Registered.protocol`) |
+| Two-stage SPOT | `two_stage_run`; bound `31/32 + avg_{ρ,φ} slack`; premises `Fits` (`Total`, `Unshared` open; `Registers`; `PlanAgrees`), `accepted`, `ok` | not stated at the registered run: the masked instance (`Masked.Child.argued`) and the chain to `two_stage_table` are profile-generic (`Argued`); the registered run (`TwoStage/*`: `Child`, `Fits`, `Registered.protocol`) and `Selects` from the registration (`selects_registered`) read the plain profile |
 -/

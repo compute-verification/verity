@@ -321,8 +321,8 @@ theorem premises_hold (q κ : ℕ) (key : Bits κ → ByteArray) : ∃ (pp : Wip
       (by rw [at_ (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left rfl])
       (by rw [at_ (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)])
     have hrec := honest_recorded key o
-    refine ⟨h, h₀, ok, _, s, reads, rfl, by simp [pp, honestParams, s, measuredWipe], rfl, opened, run o, by simp, rfl, rfl,
-      rfl, rfl, congrArg WipeRecorded.batches hrec, ?_⟩
+    refine ⟨h, h₀, ok, _, s, reads, ⟨rfl, by simp [pp, honestParams, s, measuredWipe], rfl, run o, by simp, rfl, rfl,
+      rfl, rfl, congrArg WipeRecorded.batches hrec, ?_⟩, opened⟩
     obtain ⟨_, _, check⟩ := check
     obtain ⟨_, hs, -, -, hb, -, hn, hg⟩ := SecurityProofs.Wipe.accepted_of check
     cases hs

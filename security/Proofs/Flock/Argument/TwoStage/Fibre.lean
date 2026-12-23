@@ -220,7 +220,7 @@ theorem fibre_accepted (J : Type) (j : J) (size : r.blocks = blocks) {a : Fin bl
   have bit : (runCoins r h16 ρ size a k flock).2.1 = decide (k.val = 1) := rfl
   rw [bit] at sampled run
   obtain rfl : first = bytesOfBits (Challenge.join (Fin.cast h16 a, ρ)) :=
-    Option.some.inj (hc.symm.trans (toBytes_ofFn _))
+    Option.some.inj (hc.symm.trans (Verity.Flock.Argument.toBytes_ofFn _))
   rw [Registered.sample_sixteen r (size.trans h16)] at sampled
   obtain ⟨hi, hk⟩ := Prod.mk.inj (Except.ok.inj sampled)
   have block : Challenge.block (Challenge.join (Fin.cast h16 a, ρ)) = Fin.cast h16 a := by
@@ -250,7 +250,7 @@ theorem fibre_accepted (J : Type) (j : J) (size : r.blocks = blocks) {a : Fin bl
 
 section BoundOn
 
-variable {c : Chain} {blocks : ℕ} {r₁ : List ℕ} {Q : Type} {F : Q → Instance}
+variable {c : Chain} {blocks : ℕ} {r₁ : List ℕ} {Q : Type} {F : Q → Argued}
   {key : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Q}
 
 open Classical in
@@ -258,13 +258,13 @@ open Classical in
 theorem Bound.on {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child
       (Rounds.Reply Ask)}
     {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
-      (fun st => Instance.Related F (key st))
+      (fun st => Argued.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
     [Fintype Q] {reruns : ℕ} (h : Bound p read reruns)
-    {accepted : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop}
+    {accepted : (Fin blocks × Fin 2) × (Argued.Coins F × Argued.Seed F reruns) → Prop}
     (sub : ∀ u, accepted u →
       Accepted (F (key (selected (layout c blocks r₁) p.first (p.second u.1.1) u.1.1 u.1.2))).setting
-        (Instance.run F (p.base u.1.1 u.1.2 ⟨u.1.1, u.1.2⟩) u.2.1
+        (Argued.run F (p.base u.1.1 u.1.2 ⟨u.1.1, u.1.2⟩) u.2.1
           (key (selected (layout c blocks r₁) p.first (p.second u.1.1) u.1.1 u.1.2)))) :
     BoundOn p read reruns accepted := by
   obtain ⟨E, exact, bounded⟩ := h
@@ -373,7 +373,7 @@ one change: the accepting event is the verdict one of the registered protocol's 
 trial's block, child and the selected instance's live coins. The trials are those of `Bound`: both samples, and
 every instance's live coins and extractor seed, each point once. -/
 def RunBound (accepted : R.table.layout = .ok L) (reruns : ℕ) : Prop :=
-  BoundOn (F := fun q => (fibreChild H reply ρ φ q).instance) (key := fibreKey H reply ρ) (fibreOf H reply ρ)
+  BoundOn (F := fun q => (fibreChild H reply ρ φ q).instance.argued) (key := fibreKey H reply ρ) (fibreOf H reply ρ)
     (fibreReading H reply ρ φ accepted) reruns fun u =>
       RunAccepted r reply (runCoins r H.sixteen ρ H.size u.1.1 u.1.2
         (glue r.schedule (fibreChild H reply ρ φ (fibreKey H reply ρ (selected (layoutOf R) (fibreOf H reply ρ).first

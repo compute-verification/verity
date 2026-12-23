@@ -13,7 +13,10 @@ The masked (`--zk`) Flock argument as Core's rounds run it (`Rounds.Protocol.int
 `Masked.fitted` builds.
 
 * `honestReplyZk`: the honest masked reply function, `honestReplyWith` at the deployed pure masked session
-  `FlockComplete.sessionSZk` on the masked tape `FlockComplete.TapeZk`.
+  `FlockComplete.sessionSZk` on the masked tape `FlockComplete.TapeZk`, run at the witness with its mask slot set from
+  the tape (`FlockComplete.ZkTables.maskW`), as the deployed `honestPR` does; `causal_masked`: that session is causal.
+* `traced_maskW`: **the masked witness satisfies the statement where the witness does**: no constraint, pin or region of
+  what `Masked.setup` returns reads the mask slot.
 * `RefusedZk`: the live coins the honest masked prover is refused on, read off Core's coins (`liveCoin`, the element
   of an answer the session reads): a zerocheck outer coin one, an inner-proof `β` zero, level 0's pair `ρ` dependent, or
   the mask slot's rank checks refusing; the deployed `FlockComplete.BadZk` at Core's coins.
@@ -39,12 +42,44 @@ open _root_.Flock (F128)
 
 /-- **The honest masked reply function** for the setting `s` and its statement `t`, on the witness `w`, the nonce `ρ.1`
 and the masked tape `ρ.2`: `honestReplyWith` at the deployed pure masked session `FlockComplete.sessionSZk` (the program
-`sessionPZk` of `flock-circuit --zk`, answered by `answers xs`). Its sends are the link message, then each round's body,
+`sessionPZk` of `flock-circuit --zk`, answered by `answers xs`), on `w` with the table's mask slot set to the tape's mask
+words `ρ.2.mask` (`maskW`; the session itself never reads them, and `w`'s own slot is not sent). Its sends are the link message, then each round's body,
 the pads root inside the first round's; it stops (sends nothing) at coins its rank check or inner proof refuses, so the run
 is not accepted there. -/
 def honestReplyZk (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (ρ : ByteArray × FlockComplete.TapeZk) : Rounds.Reply Ask :=
-  honestReplyWith (fun A => FlockComplete.sessionSZk H A s.spec #[t] w ρ.2) s ρ.1
+  honestReplyWith (fun A => FlockComplete.sessionSZk H A s.spec #[t]
+    (FlockComplete.ZkTables.maskW #[t] w ρ.2.mask) ρ.2) s ρ.1
+
+/-- **Setting the mask slot keeps the statement**: at what `Masked.setup` returns for the plain tag class and one table, a
+witness satisfying `t` (`Traced`) satisfies it with the mask slot set to any words. The table has an isolated mask slot
+(`maskedTable_of_setup`, `Composed.maskIsolated_of_layout`), the deployed `maskFree_relation` at one table. -/
+theorem traced_maskW {p : Plain.Profile} {sample : Lean.Json} {spec : _root_.Flock.SessionSpec} {t : _root_.Flock.Stmt}
+    (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1) (ht : Verity.Flock.Masked.setup p sample = .ok (spec, t))
+    {w : Claims.Flock.Wit} (hw : Traced t w) (μ : ℕ → ℕ → _root_.Flock.F128) :
+    Traced t (FlockComplete.ZkTables.maskW #[t] w μ) := by
+  obtain ⟨wf, h⟩ := hw
+  obtain ⟨-, -, y, -, hM, -⟩ := maskedTable_of_setup (n := 0) hT hc ht
+  refine ⟨wf, ?_⟩
+  have e := FlockComplete.ZkTables.zOf_maskW #[t] w μ (c := 0) (Nat.zero_lt_one)
+  change _root_.Flock.Readable.zOf 1 _ 0 t.m = _ at e
+  rw [e]
+  exact FlockSoundness.Discharge.Composed.satisfies_zWith t wf _ hM.1.m hM.1.mask
+    (FlockSoundness.Discharge.Composed.maskIsolated_of_layout t wf
+      (FlockSoundness.Discharge.Composed.maskLayout_of hM.1 hM.2)) _ h _ rfl
+
+/-- **The pure masked session is causal**: its whole run reads only the answers to its sends, and its `k`-th send only the
+`k` answers before it. -/
+theorem causal_masked (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
+    (ω : FlockComplete.TapeZk) : Causal fun A => FlockComplete.sessionSZk H A s.spec #[t] w ω :=
+  causal_of_sim (x := (FlockComplete.sessionPZk FlockComplete.asks FlockComplete.Hashes.pi s.spec (tabsOf #[t])
+      (FlockComplete.MaskRank.masksOf #[t]) (FlockComplete.tracesOf #[t] w) ω).run)
+    H (g := id) fun A => by
+      obtain ⟨bs, h1, h2⟩ := FlockComplete.sessionPZk_sim H A s.spec (tabsOf #[t]) (FlockComplete.MaskRank.masksOf #[t])
+        (FlockComplete.tracesOf #[t] w) ω #[]
+      unfold FlockComplete.sessionSZk
+      rw [h2]
+      simpa using h1.symm
 
 /-- **What `Masked.verify` checks of a setting that `Masked.setup` does not**: `Served`'s fields at the masked tags and
 `zk := true`, and the two checks the masked verifier adds: the port roots' (`PortRoots.checkOf`) and the files' form

@@ -363,6 +363,16 @@ theorem planAgreesZ {n : ℕ} (h : Verity.Flock.Masked.setting p sample bound = 
   congr 1
   omega
 
+/-- **The completeness chain's masked plan is the masked game's coins** at every `--zk` schedule, every statement and
+every claim count: `planZk` is `repCoinsZ` (by `ligAgreesZ_of`). -/
+theorem planZk_eq {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {tPad claims : ℕ}
+    (hz : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad)) :
+    planZk t sch claims = repCoinsZ t.m t.c.kLog (schedOf sch) claims 2 _root_.Flock.Zk.Q := by
+  obtain ⟨hlig, -⟩ := ligAgreesZ_of hz
+  simp only [planZk, tailCoins, repCoinsZ, ← hlig, zerocheckCoins, lincheckCoins, openingCoins, innerCoins,
+    _root_.Flock.ZkServer.Session.replayCoins, _root_.Flock.ZkServer.Session.INNER_CONS, Array.toList_append,
+    Array.toList_replicate, List.append_assoc, List.nil_append, List.append_nil, List.cons_append]
+
 /-- **The game's coins are the executable's masked plan in closed form** (`planZk`, `Masked/Complete.lean`) at every
 setting `Masked.setting` builds. -/
 theorem repCoinsZ_eq_planZk (h : Verity.Flock.Masked.setting p sample bound = .ok s) {t : _root_.Flock.Stmt}
@@ -370,8 +380,8 @@ theorem repCoinsZ_eq_planZk (h : Verity.Flock.Masked.setting p sample bound = .o
     ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧
       repCoinsZ t.m t.c.kLog (schedOf sch) (2 + s.spec.points * t.regions.size) 2 _root_.Flock.Zk.Q =
         planZk t sch (2 + s.spec.points * t.regions.size) := by
-  obtain ⟨sch, tPad, hz, -, -, hp, -⟩ := plan_of_setting h hsu
-  exact ⟨sch, tPad, hz, (plan_eq h hsu hz).symm.trans hp⟩
+  obtain ⟨sch, tPad, hz, -⟩ := plan_of_setting h hsu
+  exact ⟨sch, tPad, hz, (planZk_eq hz).symm⟩
 
 /-- **The schedules agree at the fixture's size**: `m = 25`, `k_log = 22`, eight claims (three regions, two points),
 the narrow leaf. -/

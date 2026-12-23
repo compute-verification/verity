@@ -36,15 +36,18 @@ def Ran (dev : SignedWipeParty) (c : StreamedWipe.Commitment) (s : StreamedWipe.
   ∃ r ∈ dev.wipes s.publicKey, r.commitment = c ∧ r.startMark = s.startMark ∧ r.fillStartNs = s.fillStartNs ∧
     r.fillEndNs = s.fillEndNs ∧ r.recorded.batches = s.batches ∧ r.Accepted
 
-/-- **The relation**: the evidence is a session `s` of the verifier's own wipe and session id, under a key it trusts, the
-coins open, and the attester ran it. -/
+/-- **The session**: the evidence is a session `s` of the wipe `c`, under a key of `trusted`, and the attester ran it. -/
+def Session (dev : SignedWipeParty) (trusted : Array ByteArray) (c : StreamedWipe.Commitment) (e : WipeProtocol.Evidence)
+    (s : StreamedWipe.Signed) : Prop :=
+  e.signed = some s ∧ s.publicKey ∈ trusted ∧ s.commitment = c ∧ Ran dev c s
+
+/-- **The relation** of the wipe's last round: a session of the verifier's own wipe and session id, whose coins open. -/
 def Relation (dev : SignedWipeParty) (pp : WipeSpec.Params) (v : View) (s : StreamedWipe.Signed) : Prop :=
-  v.evidence.signed = some s ∧ s.publicKey ∈ pp.trusted ∧ s.commitment = WipeSpec.commitment pp v.session ∧
-    Opened pp.wipe v s.batches.size ∧ Ran dev (WipeSpec.commitment pp v.session) s
+  Session dev pp.trusted (WipeSpec.commitment pp v.session) v.evidence s ∧ Opened pp.wipe v s.batches.size
 
 /-- **A break of the run's own data**, one of two explicit witnesses: two different strings the run hashes with one SHA-512
 digest, or a signature under a trusted key on a message `dev` never signed. -/
-def Break (dev : SignedWipeParty) (pp : WipeSpec.Params) (s : StreamedWipe.Signed) : Prop :=
-  WipeBreak SCHEMES pp.trusted.toList s dev
+def Break (dev : SignedWipeParty) (trusted : Array ByteArray) (s : StreamedWipe.Signed) : Prop :=
+  WipeBreak SCHEMES trusted.toList s dev
 
 end Verity.Constructions.Wipe

@@ -706,11 +706,6 @@ theorem root_ok {held : P2Session.Held} {t i : ℕ} {s : State} (hr : Presentabl
   simp only [hl, hx, hruns, hs]
   rfl
 
-theorem foldlM_append_ok {held : P2Session.Held} {a b : List P2Protocol.Op} {s s' s'' : State}
-    (h : a.foldlM (P2Protocol.step held) s = .ok s') (h' : b.foldlM (P2Protocol.step held) s' = .ok s'') :
-    (a ++ b).foldlM (P2Protocol.step held) s = .ok s'' := by
-  rw [List.foldlM_append, h]; exact h'
-
 /-- A run of fine requests from `s` to `s'`. -/
 def Leads (held : P2Session.Held) (blocks : ℕ → ByteArray) (C : ByteArray) (s s' : State) : Prop :=
   ∃ ops : List P2Protocol.Op, ops.foldlM (P2Protocol.step held) s = .ok s' ∧ ∀ op ∈ ops, Fine blocks C op
@@ -719,7 +714,7 @@ theorem Leads.trans {held : P2Session.Held} {C : ByteArray} {s s' s'' : State} (
     (h' : Leads held blocks C s' s'') : Leads held blocks C s s'' := by
   obtain ⟨a, ha, fa⟩ := h
   obtain ⟨b, hb, fb⟩ := h'
-  exact ⟨a ++ b, foldlM_append_ok ha hb, fun op hop => (List.mem_append.1 hop).elim (fa op) (fb op)⟩
+  exact ⟨a ++ b, by rw [List.foldlM_append, ha]; exact hb, fun op hop => (List.mem_append.1 hop).elim (fa op) (fb op)⟩
 
 theorem Leads.one {held : P2Session.Held} {C : ByteArray} {s s' : State} {op : P2Protocol.Op}
     (h : P2Protocol.step held s op = .ok s') (hf : Fine blocks C op) : Leads held blocks C s s' :=

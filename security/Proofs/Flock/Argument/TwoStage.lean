@@ -125,9 +125,63 @@ structure Instance where
   simulates : Simulates (runAt setting first) (Accepted setting) (scope.table.game H512 enc512 leaf512)
     (·.accepted = true) (scope.table.openings H512 enc512 leaf512)
 
-namespace Instance
+open FlockSoundness.Accounting FlockSoundness.Discharge.Exec Verity.Game in
+/-- The plain table game's knowledge error is no negative number. -/
+theorem PlainTable.knowledgeError_nonneg {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K]
+    [DecidableEq K] {D Sl : Type} [Inhabited D] [Inhabited Sl] {A : Arith F K} (H : List UInt8 → D)
+    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (σ : Strategy (I.game H E Lf))
+    (reruns : ℕ) : 0 ≤ I.knowledgeError H E Lf σ reruns := by
+  have h0 : 0 ≤ adv₀L A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ := by
+    unfold adv₀L expect₂
+    exact expect_nonneg (fun _ => expect_nonneg (fun _ => ind_nonneg _ _) _ _) _ _
+  unfold PlainTable.knowledgeError
+  have := I.epsMinus_nonneg H E Lf σ
+  positivity
 
-variable {Q S : Type} (F : Q → Instance)
+/-- **Knowledge soundness of one statement at Core's run of a profile `o`**, with the error `error` at a number of
+reruns and a prover: for every relation `R` a map `f` carries the table statement's holding witnesses into, over the
+live coins and a seed of `reruns ≥ 1` of them, the run accepts while the extractor returns no witness in `R` with
+probability at most `error reruns prover`. -/
+def KnowsAt (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (tb : Table)
+    (l : Ports tb.circuit.Gate 1024) (error : ℕ → Rounds.Reply Ask → ℝ) : Prop :=
+  ∀ {W : Type} (R : W → Prop) (f : (tb.statement l).Witness → W),
+    (∀ w, (tb.statement l).Holds Op.eval w → R (f w)) → ∀ reruns, 1 ≤ reruns →
+      KnowledgeSound (Statement := Unit) (Prover := Rounds.Reply Ask) (Seed := Fin reruns → Live s)
+        (fun _ wit => R wit) id (fun prover ω _ => runAtWith o s first prover ω) (fun _ run => Accepted s run)
+        (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+        (fun prover _ ev => Claims.Pr ev ≤ error reruns prover)
+
+/-- **One selected statement at a profile, as two-stage SPOT reads it**: the profile, its setting and the verifier's
+first message, the executable's table and ports, and Flock's knowledge error there (`bound`) with its knowledge soundness at
+Core's run. `Instance.argued` is the plain one; `Masked.Child.argued` the masked one. -/
+structure Argued where
+  ops : Verity.Flock.Argument.Ops
+  setting : Setting
+  first : Message
+  table : Table
+  ports : Ports table.circuit.Gate 1024
+  bound : ℕ → Rounds.Reply Ask → ℝ
+  nonneg : ∀ reruns prover, 0 ≤ bound reruns prover
+  sound : KnowsAt ops setting first table ports bound
+
+/-- **The plain instance as two-stage SPOT reads it**: Core's run of `Plain.ops`, the table game's knowledge error at
+the strategy the simulation gives (`session_knowledge_sound`). -/
+noncomputable def Instance.argued (I : Instance) : Argued where
+  ops := Verity.Flock.Plain.ops
+  setting := I.setting
+  first := I.first
+  table := I.table
+  ports := I.ports
+  bound reruns prover := I.scope.table.knowledgeError H512 enc512 leaf512 (I.simulates.strategy prover) reruns
+  nonneg _ _ := PlainTable.knowledgeError_nonneg _ _ _ _ _ _
+  sound R f hf reruns positive := by
+    rw [← runAt_eq]
+    exact session_knowledge_sound I.scope I.first R (fun z => f (I.placed.witness I.ports I.salt z))
+      (fun _ sat => hf _ (I.placed.holds I.ports I.salt I.opens sat)) I.simulates reruns positive
+
+namespace Argued
+
+variable {Q S : Type} (F : Q → Argued)
 
 /-- A witness of one of the statements, with the statement it is for. -/
 abbrev Witness : Type := (q : Q) × ((F q).table.statement (F q).ports).Witness
@@ -141,13 +195,15 @@ abbrev Coins : Type := (q : Q) → Live (F q).setting
 /-- The extractor's seed for every statement. -/
 abbrev Seed (reruns : ℕ) : Type := (q : Q) → Fin reruns → Live (F q).setting
 
-/-- Core's run of a prover on a statement, at that statement's coins. -/
+/-- Core's run of a prover on a statement, at that statement's coins, under its profile. -/
 def run (prover : Rounds.Reply Ask) (ω : Coins F) (q : Q) : Except String History :=
-  runAt (F q).setting (F q).first prover (ω q)
+  runAtWith (F q).ops (F q).setting (F q).first prover (ω q)
 
 /-- Flock's knowledge error at a statement and a prover. -/
-noncomputable def error (reruns : ℕ) (q : Q) (prover : Rounds.Reply Ask) : ℝ :=
-  (F q).scope.table.knowledgeError H512 enc512 leaf512 ((F q).simulates.strategy prover) reruns
+noncomputable def error (reruns : ℕ) (q : Q) (prover : Rounds.Reply Ask) : ℝ := (F q).bound reruns prover
+
+theorem error_nonneg (reruns : ℕ) (q : Q) (prover : Rounds.Reply Ask) : 0 ≤ error F reruns q prover :=
+  (F q).nonneg reruns prover
 
 open Classical in
 /-- **Flock at Core's run is knowledge sound over the selected statements.** A statement is proved by the
@@ -157,15 +213,13 @@ theorem knowledge_sound [Fintype Q] (key : S → Q) (reruns : ℕ) (positive : 1
       (fun prover ω st => run F prover ω (key st)) (fun st out => Accepted (F (key st)).setting out)
       (fun Ex => ∀ st seed oracle, (Ex st seed).reruns oracle = reruns)
       (fun prover st event => Claims.Pr event ≤ error F reruns (key st) prover) := by
-  obtain ⟨E, exact, sound⟩ := KnowledgeSound.apart (Related F) (fun q prover ω => runAt (F q).setting (F q).first prover ω)
+  obtain ⟨E, exact, sound⟩ := KnowledgeSound.apart (Related F)
+    (fun q prover ω => runAtWith (F q).ops (F q).setting (F q).first prover ω)
     (fun q out => Accepted (F q).setting out) reruns (error F reruns) fun q =>
-    session_knowledge_sound (F q).scope (F q).first (fun a => Related F q a)
-      (fun z => ⟨q, (F q).placed.witness (F q).ports (F q).salt z⟩)
-      (fun _ satisfied => ⟨_, rfl, (F q).placed.holds (F q).ports (F q).salt (F q).opens satisfied⟩)
-      (F q).simulates reruns positive
+    (F q).sound (fun a => Related F q a) (fun w => ⟨q, w⟩) (fun _ hw => ⟨_, rfl, hw⟩) reruns positive
   exact ⟨fun st => E (key st), fun st => exact (key st), fun prover st => sound prover (key st)⟩
 
-end Instance
+end Argued
 
 variable {A R B X C₁ C₂ Blind S : Type} {Op' : ℕ → Type} {width : ℕ}
 
@@ -178,26 +232,26 @@ charged to the argument is, for each pair of samples and selected child, `⌊ε_
 statement and prover, `Ω` the coins and seeds. `read` says how a statement of a Flock table is a statement
 about one child of the circuit `D`. -/
 theorem two_stage_sound {s : SPOT.SamplingDesign A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
-    (coverage : Coverage s harmful δ) {Q : Type} [Fintype Q] (F : Q → Instance) (reruns : ℕ)
+    (coverage : Coverage s harmful δ) {Q : Type} [Fintype Q] (F : Q → Argued) (reruns : ℕ)
     (positive : 1 ≤ reruns) (key : S → Q) {D : CircuitDescription Op'} {eval : ∀ {n}, Op' n → Bits n → Bool}
     {commit : Commitment Blind width} (d : Design X C₁ A C₂ R s.Child S) (x : X)
     (needs : ∀ a r, d.selected x a r = s.selected (a, r)) (p : Prover C₁ A C₂ R s.Child (Rounds.Reply Ask))
-    (read : Reading s D commit eval (fun st => Instance.Related F (key st)) fun w j =>
+    (read : Reading s D commit eval (fun st => Argued.Related F (key st)) fun w j =>
       d.statement x p.first w.1 (p.second w.1) w.2 j)
     {parent : B → D.Gate → Prop} (ρ : Refinement s D parent read.child read.ports)
     (tables : Tables s D parent read.ports) :
-    ∃ E : S → Instance.Seed F reruns → Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
+    ∃ E : S → Argued.Seed F reruns → Extractor (Argued.Coins F) (Except String History) (Argued.Witness F),
       (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
       let y := read.extracted E fun w j ω =>
-        Instance.run F (p.base w.1 w.2 j) ω (key (d.statement x p.first w.1 (p.second w.1) w.2 j))
-      let accepted := fun u : (A × R) × (Instance.Coins F × Instance.Seed F reruns) =>
+        Argued.run F (p.base w.1 w.2 j) ω (key (d.statement x p.first w.1 (p.second w.1) w.2 j))
+      let accepted := fun u : (A × R) × (Argued.Coins F × Argued.Seed F reruns) =>
         Sampled.accepts d (fun st out => Accepted (F (key st)).setting out) x
-          (Sampled.run d (fun prover ω st => Instance.run F prover ω (key st)) p (verifier id (u.1.1, u.1.2, u.2.1)) x)
+          (Sampled.run d (fun prover ω st => Argued.run F prover ω (key st)) p (verifier id (u.1.1, u.1.2, u.2.1)) x)
       y.Bounded parent harmful δ (trials id) tables.one tables.two accepted
         (s.pairs.map fun w => ((s.selected w).map fun j =>
-          ⌊Instance.error F reruns (key (d.statement x p.first w.1 (p.second w.1) w.2 j)) (p.base w.1 w.2 j) *
-            Fintype.card (Instance.Coins F × Instance.Seed F reruns)⌋₊).sum).sum :=
-  Sampled.two_stage_sound coverage (Instance.knowledge_sound F key reruns positive) d x needs p
+          ⌊Argued.error F reruns (key (d.statement x p.first w.1 (p.second w.1) w.2 j)) (p.base w.1 w.2 j) *
+            Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum :=
+  Sampled.two_stage_sound coverage (Argued.knowledge_sound F key reruns positive) d x needs p
     (fun _ _ _ _ event bound => hits_le_of_pr id event bound)
     read ρ tables
 
@@ -273,7 +327,7 @@ theorem table_gates (i : Fin blocks) (k : Fin 2) (one : Fin blocks → ℕ → B
   unfold Chain.table
   split <;> rfl
 
-variable {Q : Type} (F : Q → Instance)
+variable {Q : Type} (F : Q → Argued)
   (key : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Q)
 
 /-- **The instances are Flock's tables for the selected children.** For the two commitment messages of a
@@ -315,7 +369,7 @@ into the chain, with the same salts. -/
 def reading (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < c.wiring.stride) {stageOne : ByteArray}
     {stageTwo : Fin blocks → ByteArray} (sel : Selects F key r₁ stageOne stageTwo) :
     Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
-      (fun st => Instance.Related F (key st))
+      (fun st => Argued.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () stageOne w.1 (stageTwo w.1) w.2 j) where
   child j := (layout c blocks r₁).child j.1 j.2
   ports w j := (layout c blocks r₁).ports (Verity.Flock.Argument.first (layout c blocks r₁) stageOne)
@@ -339,57 +393,57 @@ is 31 of 32, and `⌊ε_know · |Ω|⌋` is charged to the argument for each pai
 the child's instance and the prover's reply function for it. -/
 def BoundOn (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask))
     (read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
-      (fun st => Instance.Related F (key st))
+      (fun st => Argued.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
     [Fintype Q] (reruns : ℕ)
-    (accepted : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop) : Prop :=
-  ∃ E : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
-      Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
+    (accepted : (Fin blocks × Fin 2) × (Argued.Coins F × Argued.Seed F reruns) → Prop) : Prop :=
+  ∃ E : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Argued.Seed F reruns →
+      Extractor (Argued.Coins F) (Except String History) (Argued.Witness F),
     (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
     let L := layout c blocks r₁
     let y := read.extracted E fun w j ω =>
-      Instance.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+      Argued.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
     y.Bounded L.parent (fun M => 1 ≤ L.bad M) ⟨31, 32⟩ (trials id)
       (L.first (Verity.Flock.Argument.first L p.first)) (fun i => L.second (second L p.second i) i) accepted
       (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
-        ⌊Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+        ⌊Argued.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
             (p.base w.1 w.2 j) *
-          Fintype.card (Instance.Coins F × Instance.Seed F reruns)⌋₊).sum).sum
+          Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum
 
 /-- **What two-stage SPOT over Flock concludes at a chain's layout**, for a prover and `reruns` reruns:
 `BoundOn` of the abstract run's acceptance, that every selected child's run of Core's rounds is accepted. -/
 def Bound (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask))
     (read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
-      (fun st => Instance.Related F (key st))
+      (fun st => Argued.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
     [Fintype Q] (reruns : ℕ) : Prop :=
   BoundOn p read reruns fun u =>
     Sampled.accepts (design (layout c blocks r₁)) (fun st out => Accepted (F (key st)).setting out) ()
-      (Sampled.run (design (layout c blocks r₁)) (fun prover ω st => Instance.run F prover ω (key st)) p
+      (Sampled.run (design (layout c blocks r₁)) (fun prover ω st => Argued.run F prover ω (key st)) p
         (verifier id (u.1.1, u.1.2, u.2.1)) ())
 
 section Accessors
 
 variable {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
   {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
-      (fun st => Instance.Related F (key st))
+      (fun st => Argued.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
   [Fintype Q] {reruns : ℕ}
-  {acc : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop}
+  {acc : (Fin blocks × Fin 2) × (Argued.Coins F × Argued.Seed F reruns) → Prop}
 
 open Classical
 
 /-- **The extractor `BoundOn` gives**: one function of the statement and the seed, of exactly `reruns` reruns. -/
 noncomputable def BoundOn.extractor (h : BoundOn p read reruns acc) :
-    CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
-      Extractor (Instance.Coins F) (Except String History) (Instance.Witness F) :=
+    CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Argued.Seed F reruns →
+      Extractor (Argued.Coins F) (Except String History) (Argued.Witness F) :=
   Classical.choose h
 
 /-- What the extractor returns on each trial, for each selected child. -/
 noncomputable def BoundOn.extracted (h : BoundOn p read reruns acc) :
-    Extracted (layout c blocks r₁).design (Instance.Coins F × Instance.Seed F reruns) (c.circuit (2 * blocks))
+    Extracted (layout c blocks r₁).design (Argued.Coins F × Argued.Seed F reruns) (c.circuit (2 * blocks))
       rowCommitment Op.eval :=
-  read.extracted h.extractor fun w j ω => Instance.run F (p.base w.1 w.2 j) ω
+  read.extracted h.extractor fun w j ω => Argued.run F (p.base w.1 w.2 j) ω
     (key ((design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
 
 /-- **The harm**: one incorrect block or more at the stage-one trace extracted over all the trials. It is fixed

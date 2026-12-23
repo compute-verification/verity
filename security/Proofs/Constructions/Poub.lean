@@ -9,6 +9,7 @@ import Proofs.Constructions.Poub.Compose
 import Proofs.Constructions.Poub.Complete
 import Proofs.Constructions.Poub.AcceptSession
 import Proofs.Constructions.Poub.AcceptLog
+import Proofs.Constructions.Poub.Rank
 import Proofs.Constructions.Poub.Witness
 import Proofs.Constructions.Poub.Adapter
 
@@ -21,10 +22,20 @@ Memory-bandwidth accounting by sketch receipts over sampled units: scheme P2 (`v
 onsite Verity lists. In each of six windows the prover reads its plan of PoUS's store `C*` at least four times, a pass at
 a time, and sends each pass's receipt root; after the roots, fresh coins draw 1,024 of the window's receipts (all, if
 fewer), and each drawn receipt opens against its pass's root and `C*`'s. The memory challenger signs the log; the
-verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`) is on no list and is **not covered**.
+verifier replays it. The older v0 (`Poub.Protocol.check`, over its own codec), which no list runs and P2 superseded, has
+no package here: one line of the table in `Constructions.lean`.
 
-* `Tree.lean`: `verifyPath_eq` (PoUS's path check is a recursion, `climb`), `store_bind`: two blocks with accepted paths
-  at one index under one root are one, or the two checks' strings hold a SHA-512 collision (`pathHashed`).
+**No bound here is shown small for the deployed run.** The premises of `present_bound` are consistent: `premises_hold` meets
+them all at once, with an accept, under `Presentable`. There the rank tail is `2^-95` (proved, `sketchRank_p2`) and the binding
+term 0, so `error` is under `2^-14` at P2's `Q = 2^80` (`error_at_witness`), but by idealization: the keys are the outcome's own
+coins, not SHA-512's, and the prover is accepted on one value of the coins. For the deployed run:
+
+* `SketchRank` is proved, at `2^-95`: that premise is discharged for any run (`sketchRank_p2`);
+* `SketchHashRandom` is no theorem and can't be one: SHA-512 is a fixed function, for which it is false at a small error;
+* `BindingBelow` has no small bound: the deployed theorem leaves `split_t` free.
+
+* `Tree.lean`: `store_bind`, over the shared `Merkle.lean`: two blocks with accepted paths at one index under one root
+  are one, or the two checks' strings hold a SHA-512 collision (`pathHashed`).
 * `Relation.lean`: what an accept establishes. `Opens` (one receipt), `Audited` (one window), `Relation` (the run), and
   `Stored`, `StoreBreak` (a store under the root, and a break of it in the log's own data: two blocks at one index,
   with the SHA-512 collision of their checks' strings that `store_bind` gives, `StoreBreak.of_ne`).
@@ -40,9 +51,11 @@ verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`
   `published`, `published_lt_sketch`.
 * `Compose.lean`: `present_bound`, the sampling and sketch bounds on one space.
 * `Complete.lean`: `complete`, an honest run that `verify` accepts, evaluated, and `HonestAccepted`.
-* `AcceptSession.lean`, `AcceptLog.lean`: `accept_ok`, an accept proved with no SHA-512 evaluated, on `Presentable` alone.
-* `Witness.lean`: `premises_hold`, every premise of `present_bound` together with an accept, on the same.
-* `Adapter.lean`: the only file that reads Core: `requires`, `answers_cap`, `credit_gap`, `sound_of_run`.
+* `Rank.lean`: `sketchRank_p2`, the sketch's rank tail at `2^-95`, by a count over `F2`.
+* `AcceptSession.lean`, `AcceptLog.lean`, `Witness.lean`: **the satisfiability witness**, which no headline but `premises_hold`
+  rests on. `accept_ok`, an accept proved with no SHA-512 evaluated, on `Presentable` alone; `premises_hold`, every premise of
+  `present_bound` together with an accept, on the same; `error_at_witness`.
+* `Adapter.lean`: the only file here that reads Core. `requires`, `answers_cap`, `credit_gap`, `sound_of_run`.
 
 Headlines:
 
@@ -62,8 +75,7 @@ Headlines:
   (`Trace.reads`: planned, its receipt correct, and in node memory or on a chip during the pass). It adds no independence
   assumption: the closing coins are among the sketch model's prover's coins, and `SketchHashRandom` is taken there.
   Present is not yet read from memory: nothing is charged for what stayed on a chip, was rebuilt, or came over a link. Its
-  premises hold together with an accepted outcome, on `Presentable` (`premises_hold`), at `ε = 1` and at keys that are the
-  outcome's own; not at the evaluated `ε`, nor at a small `bind`.
+  premises hold together with an accepted outcome, on `Presentable` (`premises_hold`), as said above.
 * `Core.sound_of_run`: `Relation` for an accepted run of Core's period with this check as an accounting child.
 
 Imported from the deployed tree: `P2Protocol.check` and what it runs; `Proofs/Properties/Poub/Remote/{Run,Window}.lean`
@@ -83,13 +95,13 @@ and leaves as the hash area's); `subset_spec` (a draw's units are of its populat
 | `Faithful`: each close the challenger signs is over decoded lines whose closing coins are its uniform coins | `sampling`, `credited_bound`, `present_bound` | conditional, model: an honest challenger meets it with its own log; the coins' uniformity is the trusted device's coin stream |
 | `Decoded`: every line of the evidence is one `lineOf` decodes from a sorted value | same | conditional on the strategy's own log; proved of every log `decodeEvidence` returns (`decoded_of_evidence`) |
 | two decoded lines with one byte string are one request | nothing | proved (`op_of_bytes`); false of arbitrary `Lean.Json` values (`same_bytes_two_ops`) |
-| `BindingBelow`: the binding term is at most `bind` | `present_bound` | conditional: `ReceiptsBindingOfCR` bounds it at the keyed sampler, by collision resistance and `split_t`, which nothing bounds |
+| `BindingBelow`: the binding term is at most `bind` | `present_bound` | conditional; 0 at `premises_hold`'s run. The deployed `ReceiptsBindingOfCR` is proved: at most `Σ_t √(\|L_t\|·s_t·(q_t²/2^513 + split_t))` under `Claims.StrictBirthday` for each window's finder, at the keyed sampler, not the draw the check makes (`RawBindingBound`), and nothing bounds `split_t` |
 | at most `K` passes a window; the store has `N` units | `present_bound` | conditional: the model's sizes, named |
 | a uniform store (the ideal model of PoUS's encoding) | `sketch`, `present_bound` | conditional, model: in the space (`Outcome`) |
-| `SketchRank 16 257 12 ε` | `sketch`, `present_bound` | conditional: evaluated outside Lean at `ε = 2^-95.2491` |
-| `SketchHashRandom` | same | conditional, model (random oracle) |
+| `SketchRank 16 257 12 ε` | `sketch`, `present_bound` | **proved at `ε = 2^-95`** (`sketchRank_p2`); no deployed theorem gives a small one, and `timing.sign_rank_at_most` evaluates `2^-95.2491` in Python |
+| `SketchHashRandom` | same | conditional, model (random oracle), assumed in the deployed tree too, whose docstring says it is false of a fixed function at a small error; met by keys that are the outcome's own coins (`honestRun`) |
 | `KeyBudget`, `Receipted`, `Present`, the seed and query counts | same | conditional, model: the device |
-| `Presentable`: some line reads, by the check's JSON reader, as each root and as each list of openings | `accept_ok`, `premises_hold` | open, and **not provable** while that reader is `Lean.Json.parse`, whose functions are `partial` |
+| `Presentable`: some line reads, by the check's JSON reader, as each root and as each list of openings | `accept_ok`, `premises_hold` | open, and **not provable** while that reader is `Lean.Json.parse`, whose functions are `partial`. What is missing is its round trip on two shapes, `{"root": hex}` and `{"openings": [...]}`: for each such value some text it reads back with the same members. `Flock.JsonParse.parse` has it (`JsonRT.parse_canon`), so this would follow from the two readers' agreement on those texts, which only a difftest checks. The statement can't name that reader instead: `P2Session.jsonOf` is private to the deployed check, and a check with another reader is another check |
 | `HonestAccepted` | nothing | open: `accept_ok` is it at one store, one plan and one draw, on `Presentable` |
 | `RawBindingBound`: the binding term at the raw draw | nothing | open: a fork bound over the receipt trees, not a single-run collision finder (its docstring) |
 | `ReadsCharged`: the units read less chips, rebuilds, disks and links are moved from memory | nothing | open |
