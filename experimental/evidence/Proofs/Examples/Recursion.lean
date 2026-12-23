@@ -1,7 +1,7 @@
 import evidence.Constructions.Subset
 import evidence.Examples.Rounds.Period
 import security.Proofs.Protocols.Recursion
-import verity.protocols.proof.Normalize
+import security.Proofs.Protocols.Padding
 import verity.runtime.Dataflow
 
 /-! The matrix SPOT prefix. Fix all prover inputs and randomness. The
@@ -194,6 +194,26 @@ theorem uniform (b : Bool) : PublicCoins runs 1 (a.selected 1 0 (msgs b) side)
       | zero => with_unfolding_all rfl
       | succ k => simp [Normalized.before, msgs,show ¬ k.succ + 3 ≤ 3 by omega]
     simp [no]
+
+-- On the false arm the first challenge is padding. A prover can
+-- still see it and abort when it is zero. Always substituting zero
+-- for unused challenges would lose every accepting transcript.
+private def withReply := normalize (src.plug <|
+  .apply (n := 0) (.reply 1 .bit fun x _ => some x) Fin.elim0 (.ret fun _ => .inr ()))
+
+private def respond (xs : List Message) : Option Message :=
+  if xs[1]? == some [true] then some [true] else none
+
+private def accepts (rs ds : Normalized.Tape) : Bool :=
+  (Normalized.fill respond withReply.slots [[false]] rs ds).any fun xs =>
+    withReply.canonical xs && withReply.decide xs
+
+theorem padding_matters :
+    let ts := Normalized.tapes (fun _ => [[false],[true]]) withReply.slots
+    ts.countP (fun rs => accepts rs rs) = 2 ∧
+    ts.countP (fun rs => accepts rs [[false],[false]]) = 0 ∧
+    ts.countP (fun rs => accepts rs [[true],[false]]) = 4 := by
+  with_unfolding_all exact ⟨rfl,rfl,rfl⟩
 
 end Selection
 
