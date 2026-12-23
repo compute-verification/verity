@@ -100,41 +100,68 @@ instance : Monad (Build I p v) where
   pure x _ a := (x,a)
   bind f g active a := let (x,b) := f active a; g x active b
 
-def perform (op : Move I p v n) (args : Fin n → Wire) : Build I p v Wire := fun active a =>
+/-- A pure binding reads only the messages fixed when it was defined.
+    Keep this definition transparent for proofs on symbolic messages. -/
+def share {k : Type} (limit : Nat) (_snapshot : Option (List Message)) (f : WireFn n k)
+    (args : Fin n → Wire) : Thunk (k → Wire) :=
+  .pure fun i ys =>
+    let past := ys.take limit
+    (f fun j => args j past).get i
+
+-- Comparing the prefix directly avoids walking the graph of parent
+-- computations just to check whether a cached result applies.
+private def reuse {k : Type} (limit : Nat) (snapshot : Option (List Message)) (f : WireFn n k)
+    (args : Fin n → Wire) : Thunk (k → Wire) :=
+  match snapshot with
+  | none => share limit none f args
+  | some xs =>
+    let past := Thunk.mk fun _ => xs.take limit
+    let values := Thunk.mk fun _ => f fun j => args j past.get
+    .pure fun i ys =>
+      letI : DecidableEq Message := fun a b => withPtrEqDecEq a b (fun _ => inferInstance)
+      let current := ys.take limit
+      if current = past.get then values.get.get i else (f fun j => args j current).get i
+
+/-- The compiler may substitute the lazy implementation on every input,
+    even when a caller supplies a different transcript. -/
+@[csimp] theorem share_eq : @share = @reuse := by
+  funext n k limit snapshot f args
+  cases snapshot with
+  | none => rfl
+  | some xs =>
+    simp only [share,reuse]
+    congr 1
+    funext i ys
+    split
+    · rename_i agree
+      rw [agree]
+      rfl
+    · rfl
+
+def single (f : (Fin n → Message) → Message) : WireFn n Unit := fun x =>
+  let y := f x
+  .pure fun _ => y
+
+def perform (input : Option (List Message)) (op : Move I p v n) (args : Fin n → Wire) : Build I p v Wire := fun active a =>
   let emit := fun slot =>
     ((fun xs : List Message => xs[a.next]?.getD []),
       {a with slots := slot :: a.slots, next := a.next + 1})
   match op with
   | .challenge slot => emit (.challenge slot active)
   | .reply w req f => emit (.reply w req active fun x xs => f x fun i => args i xs)
-  | .compute f => (fun xs => f fun i => args i xs, a)
+  | .compute f => ((share a.next input (single f) args).get (),a)
 
-/-- Within one decision, reuse a local result wherever its inputs
-    agree. Padding checks still read only their own transcript prefix.
-    A different input always runs the original function. -/
+theorem perform_eq (xs : List Message) :
+    @perform I p v n (some xs) = @perform I p v n none := by
+  funext op args active a
+  cases op <;> rfl
+
 def compute {k : Type} (transcript : Option (List Message)) (f : WireFn n k)
     (args : Fin n → Wire) : Build I p v (Thunk (k → Wire)) :=
-  let read := fun xs j => args j xs
-  match transcript with
-  | none => pure <| .pure fun i xs => (f (read xs)).get i
-  | some xs =>
-    let values := Thunk.mk fun _ => f (read xs)
-    pure <| .pure fun i ys =>
-      letI : DecidableEq Message := fun a b => withPtrEqDecEq a b (fun _ => inferInstance)
-      if ∀ j, args j ys = args j xs then values.get.get i else (f (read ys)).get i
+  fun _ a => (share a.next transcript f args,a)
 
-/-- Sharing is observationally identical on every prefix. -/
 theorem compute_eq {K : Type} (xs : List Message) :
-    @compute I p v n K (some xs) = @compute I p v n K none := by
-  funext f args
-  simp only [compute]
-  congr 2
-  funext i ys
-  split
-  · rename_i agree
-    rw [show (fun j => args j ys) = (fun j => args j xs) from funext agree]
-    rfl
-  · rfl
+    @compute I p v n K (some xs) = @compute I p v n K none := rfl
 
 def choose (b : Wire) (yes no : Unit → Build I p v (Fin n → Wire)) :
     Build I p v (Fin n → Wire) := fun active a =>
@@ -151,13 +178,13 @@ open Normalize in
     wires. Only the selected outputs enter the shared continuation. -/
 def normalize (graph : Interaction I p v (Fin n) Unit) : Normalized I p v n :=
   let build := fun input =>
-    graph.foldM (m := Build I p v) perform (compute input) (fun _ => choose)
+    graph.foldM (m := Build I p v) (perform input) (compute input) (fun _ => choose)
       (fun i xs => xs[i.val]?.getD []) (fun _ => true) {next := n}
   ⟨(build none).2.slots.reverse, (fun xs =>
     let (out,a) := build (some xs)
     Normalized.canonicalSlots n a.slots.reverse xs && (a.valid xs && out () xs == [true])), by
       intro xs h
-      simp only [build,compute_eq,Bool.and_eq_true] at h
+      simp only [build,perform_eq,compute_eq,Bool.and_eq_true] at h
       exact h.1⟩
 
 end Rounds

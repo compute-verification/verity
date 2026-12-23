@@ -45,7 +45,7 @@ theorem padded_iff (d : Message) (t u : Option Message) (a c : Bits 2) (b e : Bi
       let last := if extra then [verify false second] else [verify false first]
       have actual : replay padded d (some t) (some u) a c b e =
           some [widths && ([policy d && [verify false first] == [true] && last == [true]] == [true])] :=
-        rfl
+        by with_unfolding_all rfl
       rw [actual]
       have decl : policy d → d.length = 12 := by simp [policy]; grind
       have one : verify false first → t.length = 7 := by simp [verify,first]; grind

@@ -15,11 +15,11 @@ definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causalit
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute,Recursion})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Correspondence,Complexity,Finite,Composition,Computation,Conjunction,Protocols/Dataflow,Protocols/Composition,Period,Causality,Models/Hardware}
-  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
+  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,Fixed,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Round,Dataflow,Composition,Verity,proof/SPOT,proof/Recursion,proof/Normalize}
-  verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/{Runtime,Dataflow})
+  verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/{Runtime,Dataflow,Fixed})
 implementation=("${basis[@]}" verity/Dataflow verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Dataflow,Codec}
   verity/protocols/{Encoding,policy/Inference} "${rounds[@]}"
   verity/protocols/accounting/compute/{PoUW,Compute})
