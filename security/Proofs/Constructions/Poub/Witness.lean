@@ -1,5 +1,6 @@
 import Proofs.Constructions.Poub.AcceptLog
 import Proofs.Constructions.Poub.Complete
+import Proofs.Constructions.Poub.Rank
 
 /-!
 # PoUB (P2): the premises hold together
@@ -11,7 +12,11 @@ outcome, on `Accept.Presentable` alone. It is a witness that the premises don't 
 * the device: chips that hold the store and tag both units, and a key that is the outcome's own, so `SketchHashRandom` holds
   at any error. The deployed key is a fixed function's, for which that premise is false at a small error: it is the
   random-oracle model's;
-* the rank tail: `ε = 1`, so the bound there is over 1. `SketchRank` at `2^-95.2491` is evaluated outside Lean.
+* the rank tail: `2^-84`, proved (`sketchRank_p2`);
+* the binding term: 0, since the prover leaves one log on one value of the coins and an empty one on every other, and an empty
+  log shows no row. A prover accepted on many values is not covered.
+
+`error_at_witness`: `error` at those values, and at P2's `Q = 2^80`, is under 1/15.
 
 `Presentable` is open: the check reads a root's and a window's openings line by `Lean.Json.parse`, whose functions are
 `partial`, so the kernel holds them opaque and no proof can say what any line parses to. Every other step of the accept is
@@ -89,12 +94,12 @@ def commitment (plan : Plan) (b : ByteArray) (D : Data 2 257 0 Sector) : P2Proto
   ⟨⟨registration (storeOf (fun _ => .empty) D), plan⟩, b⟩
 
 /-- **One accepted honest case, over a store of two units**: the check accepts it, its closing coins are whole and one a
-window, its lines are decoded, and it holds no break of the store's root. -/
+window of four passes, its lines are decoded, and it holds no break of the store's root. -/
 def AcceptedCase : Prop :=
   ∃ (D : Data 2 257 0 Sector) (p : P2Protocol.Params) (plan : Plan) (b : ByteArray) (e : P2Protocol.Evidence)
     (coins : Fin 6 → ByteArray), Accepted p (commitment plan b D) (storeOf (fun _ => .empty) D) e ∧
       (∀ t, (coins t).size = Session.sampleBytes 1024 1) ∧ (∀ (t : Fin 6) coin, Released e t coin → coin = coins t) ∧
-      Decoded e.log
+      Decoded e.log ∧ ∀ s, P2Protocol.replay p (commitment plan b D) e = .ok s → ∀ t < 6, (lengths s t).size = 4
 
 /-- **There is one**, if the check's JSON reader can present its lines. The store is zero, so its blocks are one and no
 opening of it can break its root. -/
@@ -114,11 +119,11 @@ theorem accepted_case (h : Accept.Presentable) : AcceptedCase := by
     simp only [Array.getElem_map]
     split <;> split <;> rfl
   have hst := stored_eight hsz
-  obtain ⟨p, e, hv, hd, hf⟩ := Accept.accept_ok (blocks := blocks) (held := (commitment Accept.plan .empty D).held)
+  obtain ⟨p, e, hv, hd, hf, h4⟩ := Accept.accept_ok (blocks := blocks) (held := (commitment Accept.plan .empty D).held)
     (b := .empty) h rfl
     (by simp [commitment, registration, P2.Registration.units, P2.Registration.blocks, P2.UNIT_BLOCKS]) rfl (fun j hj => hst j (by show j < 8; omega)) (Properties.Poub.zeros_size _) Accept.sample_four
   refine ⟨D, p, Accept.plan, .empty, e, fun _ => zeros (Session.sampleBytes 1024 1), ⟨hv, ?_⟩, fun _ => Properties.Poub.zeros_size _,
-    fun t coin ⟨now, l, hl, hop⟩ => ?_, hd⟩
+    fun t coin ⟨now, l, hl, hop⟩ => ?_, hd, h4⟩
   · rintro ⟨t, os, ⟨line, v, ⟨l, hl, hop⟩, hm, rfl⟩, o, ho, j, b, hb, hc, hne, -⟩
     have := hf l hl
     rw [hop] at this
@@ -156,61 +161,98 @@ def honestRun (κ K : ℕ) : ResourceAccounting.Remote.Sketch.Run (Unit × (Fin 
   keys _ _ x := x
   kept _ _ := 0
 
-theorem pr_le {α : Type} [Fintype α] (P : α → Prop) : Pous.pr P ≤ 1 := by
+open ResourceAccounting.Remote.Sample in
+/-- Where no receipt shows two rows, over all outcomes, none moved. -/
+theorem binding_zero {n κ : ℕ} {α : Type} [Fintype α] {R : Receipts n κ α} {O : Fin n → SampleCoins n κ α → Finset ℕ}
+    (h : ∀ t u ω ω' v v', R.Shows O t u ω v → R.Shows O t u ω' v' → v = v') : R.binding O = 0 := by
   classical
-  rw [Pous.pr_def]
-  exact ENNReal.div_le_of_le_mul (by rw [one_mul]; exact_mod_cast Finset.card_le_univ _)
+  unfold Receipts.binding
+  rw [Pous.pr_def, Finset.filter_eq_empty_iff.2, Finset.card_empty]
+  · simp
+  rintro ω - ⟨t, u, hu, ha, hne⟩
+  have hs : R.Shows O t u ω (R.opened t ω u).row := ⟨hu, ha, rfl⟩
+  have hω : cont t ω ω = ω := Prod.ext rfl (funext fun j => by simp [cont])
+  have h0 : 0 < ResourceAccounting.TS.tally (cont t) (R.Shows O t u) ω (R.opened t ω u).row :=
+    Finset.card_pos.2 ⟨ω, Finset.mem_filter.2 ⟨Finset.mem_univ _, by rw [hω]; exact ⟨hs, fun v' hv => h _ _ _ _ _ _ hv hs⟩⟩⟩
+  have shown : ∀ v, 0 < ResourceAccounting.TS.tally (cont t) (R.Shows O t u) ω v → v = (R.opened t ω u).row := fun v hv => by
+    obtain ⟨ζ, hζ⟩ := Finset.card_pos.1 hv
+    exact h _ _ _ _ _ _ (Finset.mem_filter.1 hζ).2.1 hs
+  have h1 := Classical.epsilon_spec (p := fun v => ∀ u', ResourceAccounting.TS.tally (cont t) (R.Shows O t u) ω u' ≤
+    ResourceAccounting.TS.tally (cont t) (R.Shows O t u) ω v) ⟨_, fun v => by
+      rcases Nat.eq_zero_or_pos (ResourceAccounting.TS.tally (cont t) (R.Shows O t u) ω v) with e | e
+      · rw [e]; exact Nat.zero_le _
+      · rw [shown v e]⟩
+  exact hne (shown _ (h0.trans_le (h1 _))).symm
+
+open ResourceAccounting.Remote.Sample in
+theorem opened_congr {κ : ℕ} {α : Type} {p : P2Protocol.Params} {c : P2Protocol.Commitment} {A : Strategy κ α} {t : Fin 6}
+    {u : ℕ} {ω ω' : SampleCoins 6 κ α} (h : A ω = A ω') : (receipts p c A).opened t ω u = (receipts p c A).opened t ω' u := by
+  simp only [receipts]
+  revert h
+  generalize A ω = a, A ω' = a'
+  rintro rfl
+  rfl
+
+open ResourceAccounting.Remote.Sample in
+/-- An outcome that shows a row has a line in its log: a leaf is accepted under a salt, and only a line presents one. -/
+theorem shows_log {κ : ℕ} {α : Type} {p : P2Protocol.Params} {c : P2Protocol.Commitment} {A : Strategy κ α}
+    {O : Fin 6 → SampleCoins 6 κ α → Finset ℕ} {t : Fin 6} {u : ℕ} {ω : SampleCoins 6 κ α} {v : Hash.Row}
+    (h : (receipts p c A).Shows O t u ω v) : (A ω).log ≠ #[] := by
+  intro h0
+  obtain ⟨-, ⟨-, hs, -⟩, -⟩ := h
+  have : ((receipts p c A).opened t ω u).salt = [] := by
+    simp only [receipts]
+    split
+    · rw [dite_eq_right]
+      rintro ⟨o, ⟨os, ⟨line, v, ⟨l, hl, -⟩, -⟩, -⟩, -⟩
+      rw [h0] at hl; simp at hl
+    · rfl
+  rw [this] at hs
+  exact absurd hs (by decide)
 
 /-- **Every premise of `present_bound` holds at once, with an accepted outcome**, if the check's JSON reader can present its
 lines. In `present_bound`'s order: of the store, the run, the challenger, the binding term, the passes, and the sketch model. -/
-theorem premises_hold (h : Accept.Presentable) : ∃ (κ K : ℕ) (p : Data 2 257 0 Sector → P2Protocol.Params)
+theorem premises_hold (h : Accept.Presentable) : ∃ (κ : ℕ) (p : Data 2 257 0 Sector → P2Protocol.Params)
     (c : Data 2 257 0 Sector → P2Protocol.Commitment) (tail : Data 2 257 0 Sector → ℕ → ByteArray)
-    (A : Joint Unit (KeysOf K) κ 2 → P2Protocol.Evidence) (Ch : Joint Unit (KeysOf K) κ 2 → Closes)
-    (M : Memory (Joint Unit (KeysOf K) κ 2) 2) (bind : ℝ) (Q : ℕ),
+    (A : Joint Unit (KeysOf 4) κ 2 → P2Protocol.Evidence) (Ch : Joint Unit (KeysOf 4) κ 2 → Closes)
+    (M : Memory (Joint Unit (KeysOf 4) κ 2) 2), ∀ Q : ℕ, 48 ≤ Q →
     (∀ D, Stored (c D).held.reg (storeOf (tail D) D)) ∧ (∀ D, (c D).held.reg.units = 2) ∧
     (∀ D, LiveRun (p D) (c D) (storeOf (tail D) D) (atStore A D)) ∧ (∀ ω, Decoded (A ω).log) ∧
-    (∀ D, Faithful (atStore Ch D) coinsAt) ∧ BindingBelow p c tail A bind ∧
-    (∀ ω, (trace p c tail A K M).accepts ω → ∀ s, P2Protocol.replay (p ω.2.1) (c ω.2.1) (A ω) = .ok s →
-      ∀ t < 6, (lengths s t).size ≤ K) ∧
-    SketchRank 16 257 12 (ENNReal.ofReal 1) ∧ ∑ _j : Fin (6 * K), 1 ≤ Q + 6 * K ∧ ∑ _j : Fin (6 * K), 2 ≤ Q ∧
-    SketchHashRandom (honestRun κ K) (((Q : ℝ) + (6 * K : ℕ)) ^ 2 / 2 ^ 257) ∧ KeyBudget (honestRun κ K) (fun _ => 2) ∧
-    Receipted (honestRun κ K) (trace p c tail A K M) ∧ Present (honestRun κ K) (trace p c tail A K M) ∧
-    ∃ ω, (trace p c tail A K M).accepts ω := by
+    (∀ D, Faithful (atStore Ch D) coinsAt) ∧ BindingBelow p c tail A 0 ∧
+    (∀ ω, (trace p c tail A 4 M).accepts ω → ∀ s, P2Protocol.replay (p ω.2.1) (c ω.2.1) (A ω) = .ok s →
+      ∀ t < 6, (lengths s t).size ≤ 4) ∧
+    SketchRank 16 257 12 (ENNReal.ofReal (1 / 2 ^ 84)) ∧ ∑ _j : Fin (6 * 4), 1 ≤ Q + 6 * 4 ∧ ∑ _j : Fin (6 * 4), 2 ≤ Q ∧
+    SketchHashRandom (honestRun κ 4) (((Q : ℝ) + (6 * 4 : ℕ)) ^ 2 / 2 ^ 257) ∧ KeyBudget (honestRun κ 4) (fun _ => 2) ∧
+    Receipted (honestRun κ 4) (trace p c tail A 4 M) ∧ Present (honestRun κ 4) (trace p c tail A 4 M) ∧
+    ∃ ω, (trace p c tail A 4 M).accepts ω := by
   classical
-  obtain ⟨D₀, p, plan, b, e, coins, hacc, hsz, hrel, hdec⟩ := accepted_case h
+  obtain ⟨D₀, p, plan, b, e, coins, hacc, hsz, hrel, hdec, h4⟩ := accepted_case h
   have hx := fun t => coin_onto (κ := 8 * Session.sampleBytes 1024 1) (b := coins t) (by rw [hsz t]; omega)
   choose w hw using hx
-  obtain ⟨⟨out, prof, hv⟩, -⟩ := id hacc
-  obtain ⟨s₀, -, -, hs₀, -⟩ := relation_of_accept hv
-  obtain ⟨K, hK⟩ : ∃ K, K = ∑ t ∈ Finset.range 6, (lengths s₀ t).size := ⟨_, rfl⟩
-  let A : Joint Unit (KeysOf K) (8 * Session.sampleBytes 1024 1) 2 → P2Protocol.Evidence :=
+  let A : Joint Unit (KeysOf 4) (8 * Session.sampleBytes 1024 1) 2 → P2Protocol.Evidence :=
     fun ω => if ω.1.2 = w ∧ ω.2.1 = D₀ then e else ⟨#[], e.close⟩
   let c := commitment plan b
-  let Ch : Joint Unit (KeysOf K) (8 * Session.sampleBytes 1024 1) 2 → Closes :=
+  let Ch : Joint Unit (KeysOf 4) (8 * Session.sampleBytes 1024 1) 2 → Closes :=
     fun ω _ => if ω.1.2 = w ∧ ω.2.1 = D₀ then [(P2Protocol.headOf p (c D₀), e.log)] else []
-  let M : Memory (Joint Unit (KeysOf K) (8 * Session.sampleBytes 1024 1) 2) 2 := ⟨fun _ j => j, fun _ _ => Finset.univ, fun _ _ => ∅⟩
+  let M : Memory (Joint Unit (KeysOf 4) (8 * Session.sampleBytes 1024 1) 2) 2 := ⟨fun _ j => j, fun _ _ => Finset.univ, fun _ _ => ∅⟩
   have key : ∀ {q : P2Protocol.Params} {c' : P2Protocol.Commitment} {bl : ℕ → ByteArray}
-      {ω : Joint Unit (KeysOf K) (8 * Session.sampleBytes 1024 1) 2}, Accepted q c' bl (A ω) →
+      {ω : Joint Unit (KeysOf 4) (8 * Session.sampleBytes 1024 1) 2}, Accepted q c' bl (A ω) →
       A ω = e ∧ ω.1.2 = w ∧ ω.2.1 = D₀ := by
     intro q c' bl ω ha
     by_cases hc : ω.1.2 = w ∧ ω.2.1 = D₀
     · exact ⟨ite_eq_left hc, hc⟩
     · have : A ω = ⟨#[], e.close⟩ := ite_eq_right hc
       rw [this] at ha; exact (not_accepted_empty ha).elim
-  let bindAt := fun D => ((receipts p (c D) (atStore A D)).binding
-    (ResourceAccounting.SecurityProofs.Remote.RawSample.openings (runAt (fun _ => p) c (fun _ _ => .empty) A D))).toReal
-  obtain ⟨bind, hb⟩ := (Set.finite_range bindAt).bddAbove
-  have hbind a : bindAt a ≤ bind := hb ⟨a, rfl⟩
-  have every : ∀ ω j (d : Fin 1) (t : Fin 2), t ∈ (honestRun (8 * Session.sampleBytes 1024 1) K).correctAt ω j d := by
+  have every : ∀ ω j (d : Fin 1) (t : Fin 2), t ∈ (honestRun (8 * Session.sampleBytes 1024 1) 4).correctAt ω j d := by
     intro ω j d t
     simp only [Run.correctAt, Run.devAt, Run.coins, Prover.correct, Prover.tags, Prover.prog, honestRun, device, Chip.run,
       Finset.mem_filter, Finset.mem_univ, true_and]
     fin_cases t <;> simp <;> exact congrArg _ (Prod.ext (Subsingleton.elim _ _) rfl)
-  refine ⟨_, K, fun _ => p, c, fun _ _ => .empty, A, Ch, M, bind, 12 * K, fun D => ?_,
+  refine ⟨_, fun _ => p, c, fun _ _ => .empty, A, Ch, M, fun Q hQ => ⟨fun D => ?_,
     fun D => ?_, fun D t ω ω' _ _ ha ha' s s' hs hs' => ?_, fun ω => ?_, fun D ω pk x hx => ?_, fun D => ?_,
-    fun ω ha s hs t ht => ?_, ?_, by simp, by simp; omega, fun _ _ _ => le_self_add, fun _ _ _ _ _ => ?_,
+    fun ω ha s hs t ht => ?_, sketchRank_p2, by simp, by simp; omega, fun _ _ _ => le_self_add, fun _ _ _ _ _ => ?_,
     fun ω _ j b _ => ⟨b, every ω j _ b, rfl⟩, fun ω _ j _ _ b _ => ⟨j, le_rfl, Nat.lt_succ_self _, ?_⟩,
-    (((), w), D₀, fun _ _ => (0, fun _ => 0)), ?_⟩
+    (((), w), D₀, fun _ _ => (0, fun _ => 0)), ?_⟩⟩
   · refine stored_eight fun j hj => ?_
     have : j / 4 < 2 := by omega
     unfold storeOf
@@ -229,17 +271,29 @@ theorem premises_hold (h : Accept.Presentable) : ∃ (κ K : ℕ) (p : Data 2 25
       refine ⟨hdec, fun t now coin hl => ?_⟩
       rw [hrel t coin ⟨now, hl⟩, ← hw t, coinsAt, hc.1]
     · simp [Ch, atStore, hc] at hx
-  · exact hbind D
+  · refine (congrArg ENNReal.toReal (binding_zero fun t u ω ω' v v' hs hs' => ?_)).le
+    have one : ∀ {ω v}, (receipts p (c D) (atStore A D)).Shows (ResourceAccounting.SecurityProofs.Remote.RawSample.openings
+        (runAt (fun _ => p) c (fun _ _ => .empty) A D)) t u ω v → atStore A D ω = e := fun {ω v} hs => by
+      by_cases hc : ω.2 = w ∧ D = D₀
+      · show (if ω.2 = w ∧ D = D₀ then e else _) = e
+        rw [ite_eq_left hc]
+      · refine absurd ?_ (shows_log hs)
+        show (if ω.2 = w ∧ D = D₀ then e else _).log = _
+        rw [ite_eq_right hc]
+    rw [← hs.2.2, ← hs'.2.2, opened_congr ((one hs).trans (one hs').symm)]
   · obtain ⟨he, -, hD⟩ := key ha
     rw [he, hD] at hs
-    cases hs.symm.trans hs₀
-    rw [hK]
-    exact Finset.single_le_sum (f := fun t => (lengths s₀ t).size) (fun _ _ => Nat.zero_le _) (Finset.mem_range.2 ht)
-  · rw [ENNReal.ofReal_one]; exact pr_le _
+    exact (h4 s hs t ht).le
   · simp [honestRun, device, Prover.prog, Chip.queries]
   · exact Finset.mem_union_left _ (Finset.mem_univ _)
   · show Accepted p (c D₀) _ (A (((), w), D₀, _))
     rw [show A (((), w), D₀, _) = e from ite_eq_left ⟨rfl, rfl⟩]
     exact hacc
+
+set_option exponentiation.threshold 600 in
+/-- **The error at `premises_hold`'s values and P2's own `Q = 2^80`**: at most 1/15, nearly all of it the rank tail's `2^80·2^-84`. -/
+theorem error_at_witness : error 0 (1 / 2 ^ 84) (2 ^ 80) (6 * 4) 2 ≤ 1 / 15 := by
+  unfold error ResourceAccounting.Guarantees.Remote.δSketch
+  norm_num
 
 end Verity.Constructions.Poub

@@ -1,3 +1,4 @@
+import Proofs.Constructions.Core
 import Proofs.Constructions.Poub.Sound
 import Proofs.Poub.RemoteHeld.Subprotocol
 import Proofs.Properties.Poub.Remote.RecordAccepts
@@ -28,6 +29,9 @@ payload root and codec key, and the verifier's log with its coins. What it publi
   parameters, commitment or log, since P2 has six windows. It is about the machine, not an accept of `verify` on a log, and
   no such accept is shown here. The converse is not stated: the two stores differ in type, and no function maps one's log to
   the other's.
+* `older_of_run`: `Relation` for an accepted run of Core's period with this check as an accounting child.
+
+A root of its own, which `Poub.lean` doesn't import: `line_held` brings in Flock's proofs.
 -/
 
 set_option autoImplicit false
@@ -215,6 +219,22 @@ theorem accepted_not_p2 : ∃ (g : ℕ) (P : _root_.Poub.Session.Params) (reg : 
   have h1 := congrArg Array.size hw
   rw [Array.size_map, (summary_windows hsm').2.1, h.2.2.2.2.1] at h1
   cases h1
+
+open Verity.Security Verity.Constructions.Core in
+/-- **An accepted run of Core's period holds a log v0's check accepts**: its report is a registration and a log, and v0's relation
+holds of it. No configuration places it. -/
+theorem older_of_run {I : Rounds.Inputs} {D : Type} {p v challenger : Rounds.Party} {policy : Rounds.Message → Bool}
+    {accounting : List (Rounds.Graph I 1)} {input : I challenger D} {observe : D → Rounds.Message}
+    {select : Rounds.Message → Option _root_.Poub.Protocol.Params}
+    {read : Rounds.Message → Option (_root_.Poub.Registration × _root_.Poub.Protocol.Evidence)}
+    (run : AcceptedRun I p v policy accounting)
+    (mem : Rounds.network challenger v input observe select
+      (fun s r => (read r).any fun x => accepted (verify s x.1 x.2)) ∈ accounting) :
+    ∃ m d q i r c e, run.Declared m d ∧ select d = some q ∧ run.SentBy challenger m i r ∧ read r = some (c, e) ∧
+      ∃ (out : _root_.Poub.Protocol.Public) (S : Session q c e), Relation S out := by
+  obtain ⟨m, d, q, i, r, ⟨c, e⟩, hd, hq, hr, he, ok⟩ := run.report mem
+  obtain ⟨out, _, ok⟩ := accepted_iff.1 ok
+  exact ⟨m, d, q, i, r, c, e, hd, hq, hr, he, out, relation_of_accept ok⟩
 
 end Older
 
