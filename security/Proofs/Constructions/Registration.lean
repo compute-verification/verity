@@ -14,7 +14,8 @@ The deployed check of a registration log (`Core.Registration.check`) against the
 * `Relation.lean`: `Holds`, the relation, and `Facts`, what theorems read of a valid log (`facts`). `holds_iff_facts` is
   how `Facts` differs from the deployed `View.Holds`: only on onsite boundary links that state they are unmediated.
 * `Verifier.lean`: `accepted`, the deployed check, and `denote`, the model's log of a deployed one.
-* `Sound.lean`, `Complete.lean`, `Adapter.lean`: the theorems below.
+* `Sound.lean`, `Complete.lean`: the theorems below.
+* `Adapter.lean`: the only file that mentions Core: both `registeredAtSetup`.
 * `Encode.lean`: the format. An entry's canonical JSON determines the entry (`encodes`), and so a head names one log.
 
 **Headlines**
@@ -39,8 +40,8 @@ The deployed check of a registration log (`Core.Registration.check`) against the
 
 **For Core: the check `DocketLogged` needs.** Policy's docket is its own parameter `log` followed by its commitment, the
 run's record. The deployed list fills that parameter from its statement (`Core.Remote.policyTakes`), and no list runs
-the registration check, so nothing ties it to a log `accepted` took. In Core's period the place is the policy's verdict,
-the first child of `Rounds.components`, which reads the declaration alone. That verdict would also have to depend on the
+the registration check, so nothing ties it to a log `accepted` took. In Core's period the place is the policy's verdict
+(`Rounds.policyCheck`), which reads the declaration alone. That verdict would also have to depend on the
 round that carries the accepted log, sent before the first challenge, and check, for each entry of the docket's first
 record, that the log's view holds a θ entry with its value and root. `DocketLogged` is what that comparison decides, and
 `roots_logged` what it buys.

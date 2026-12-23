@@ -11,7 +11,8 @@ import Proofs.Constructions.Policy.Witness
 The deployed inference-only check (`verity/inference-only/v0`) against Core's policy (`Security.policy`). The check
 flips no coin, and every error is 0.
 
-* `Relation.lean`: `Statement.Holds`, which is Core's `Security.Within`, and its executable form (`holds_iff`).
+* `Relation.lean`: `Statement.Holds`, and its executable form (`holds_iff`). The relation is Core's own definition,
+  `Security.Within`, so this file imports Core's policy; only `Adapter.lean` mentions Core's rounds.
 * `Verifier.lean`: `accepts`, the deployed check; `describe`, a one-bit circuit in Core's gate language, which computes
   what the circuit does (`evaluate_describe`); and `statement`, the statement of a registered circuit, bit by bit.
 * `Sound.lean`, `Complete.lean`, `Adapter.lean`: the theorems below.

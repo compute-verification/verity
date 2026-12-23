@@ -2,7 +2,6 @@ import Proofs.Constructions.Policy.Sound
 import Proofs.Constructions.Registration.Relation
 import Proofs.Constructions.Registration.Verifier
 import Proofs.Properties.Core.Site
-import security.Proofs.Protocols.Registration
 
 /-!
 # An accepted log satisfies the relation, with error 0
@@ -284,7 +283,7 @@ theorem sound {log : Log} {s : State} (ok : accepted A c log = some s) :
 
 end Check
 
-/-! ## Core's `RegisteredAtSetup` -/
+/-! ## A head names one log -/
 
 /-- What an entry's digest hashes. -/
 def message (e : Core.Registration.Entry) : ByteArray :=
@@ -384,20 +383,6 @@ theorem headBinds (enc : Encodes) : HeadBinds := by
       rcases ih _ _ _ ((previous_of_pass pass).symm.trans (previous_of_pass pass')) ht ht' with rfl | h
       · exact .inl rfl
       · exact .inr (h.mono (List.subset_append_left _ _) (List.subset_append_left _ _))
-
-/-- **Core's `RegisteredAtSetup`** for a family of runs, each with an accepted log, where setup is the log's head: the
-registered values are fixed by the head, and each run's references read them. It takes `HeadBinds`, that no two of the
-runs' logs collide, and that each run's registered gates hold their entries (`reads`: Policy's `roots` and openings). -/
-theorem registeredAtSetup (binds : HeadBinds) {W : Type} {Gate : W → Type}
-    {log : W → Log} {s : W → State} {one : W → Prop}
-    (ok : ∀ w, accepted A c (log w) = some (s w)) (clean : ∀ u v, ¬ Collides c (log u) (log v))
-    {ref : ∀ w, Gate w → Option String} {values : ∀ w, Gate w → Option Core.Registration.Theta}
-    (reads : ∀ w, one w → Security.Registered (s w).view.value? (ref w) (values w)) :
-    Security.RegisteredAtSetup (fun w => (s w).head) (fun w => (s w).view.value?) one ref values := by
-  refine ⟨fun u v same => ?_, reads⟩
-  have one := (binds _ _ _ _ _ _ _ (ok u) (ok v) same).resolve_right (clean u v)
-  have : s u = s v := Option.some.inj ((ok u).symm.trans (one ▸ ok v))
-  simp only [this]
 
 /-! ## Policy's docket and the log -/
 

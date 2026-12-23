@@ -1,12 +1,10 @@
 import Definitions.Registration.Guarantees
 import Proofs.Core.Site
-import security.Definitions.Protocols.Registration
 
 /-!
 # What an accepted registration log establishes
 
-The model's relation is `Registration.Valid` with `Registration.Complete`; Core's is `Security.RegisteredAtSetup`. Both
-are imported. `Facts` is what theorems read of a valid log: the deployed `View.Holds` with one conjunct weakened to
+The relation is the model's, `Registration.Valid` with `Registration.Complete`. `Facts` is what theorems read of a valid log: the deployed `View.Holds` with one conjunct weakened to
 what the Site's coverage rule gives, that an onsite boundary link is certified *or states why no certifier splits it*.
 The deployed `RegistrationSound` drops the second case, and is false (`not_registrationSound`).
 -/
