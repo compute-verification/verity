@@ -1,4 +1,6 @@
 import Proofs.Flock.Argument.Masked.Law
+import Proofs.Flock.Claims.ZK.SimLig
+import Proofs.Flock.Claims.ZK.SimInner
 
 /-!
 # The refinement at Core's answers, in parts
@@ -16,7 +18,9 @@ Those two are from the runs stopped right after round `n`'s send (`runZ`, `cutZ`
 our table):
 
 * `SessionZ`: at a round `n` before which Core's coins show no refusal (`RefBeforeZ`), the two stopped runs send the
-  same bodies. The deployed `SimSession` at our table: `SimCommit`, the hybrids `HybridStep 0, 1, 2` and their assembly.
+  same bodies. The deployed `SimSession` at our table: the source's values (`SrcCommitZ`, `SrcPiopZ`, `SrcLigZ`,
+  `SrcInnerZ`: the deployed `SimCommit`, `PiopSrcE`, `LigSrcE`, `InnerSrcE`) and their assembly (`AssembleZ`, the
+  deployed `simSession_of` through the x-free hybrid cores).
 * `PrefixZ`: a run's body `i ≤ n` is the run stopped after `n`'s. Executable code only (the deployed `PrefixLive`).
 * `StopZ`: where Core's coins before round `i` show a throw (`ThrownZ`: a rank check, a dependent `ρ` pair, a zero
   `β`), neither run sends body `i` and neither returns (the deployed `sessionPZk_rank_stop`, `_rho_stop`, `_beta_stop`).
@@ -184,6 +188,110 @@ def BodiesZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop 
 def FinalZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell),
     ¬ OuterOneZk s t c.2 → (cutRun s t z c w cell).1.toOption = (honRun s t c w cell).1.toOption
+
+/-! ## `SessionZ`'s parts: the source's values, repetition by repetition -/
+
+/-- The one table's setup (`tabsOf #[t]`'s first). -/
+abbrev stZ (t : _root_.Flock.Stmt) : _root_.Flock.Setup := (FlockDeploy.tabsOf #[t])[0]!
+
+/-- The one table's pad layout at the `ZkTab`'s schedule. -/
+abbrev layZ (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : _root_.Flock.Zk.PadLayout :=
+  _root_.Flock.Zk.PadLayout.new (stZ t).m (stZ t).kLog z.sch.k0
+
+/-- Repetition `r`'s pads on the cell's tape. -/
+noncomputable abbrev padsZ (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell)
+    (r : ℕ) : FlockComplete.PadsZk :=
+  FlockComplete.padsOf (maskTape cell) 0 r (layZ t z)
+
+/-- The one table's trace of the witness masked from the cell. -/
+noncomputable abbrev trZ (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) :
+    FlockComplete.Trace :=
+  (FlockComplete.tracesOf #[t] (maskWZ t w cell))[0]!
+
+/-- The link's points at Core's coins (`sessionPZk`'s `points` at answer `0`, the deployed `ptsE`). -/
+def ptsLZ (s : Setting) (ω : Live s) : Array (Array _root_.Flock.F128) :=
+  (Array.range s.spec.points).map fun p => (Array.range s.spec.mPts).map fun i => liveCoin s ω 0 (p * s.spec.mPts + i)
+
+/-- Repetition `r`'s earlier claim points at Core's coins: repetition `0`'s at `r = 1` (`priorOf`, the deployed
+`priorE`). -/
+def priorZ (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) (r : ℕ) : Array (List _root_.Flock.F128) :=
+  if r = 1 then ptsZ s t ω 0 else #[]
+
+/-- **The commitments from the source's leaves** (the deployed `SimCommit` at our table): level 0's commitment built
+from the source's leaves by tree position is the honest prover's (`commitPZk`) but its rows and salts, and repetition
+`r`'s pads commitment from the source's pads leaves is the honest prover's (`innerCommitP`) but its columns and salts,
+from any bodies. -/
+def SrcCommitZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
+  CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (l : Array Hash.Msg),
+    (FlockComplete.commit0Cut Claims.ZKMal.Masked.hsE (stZ t).merkle (z.sch.levels.getD 0 default)
+        (srcZk s t z c w cell 0)).go l =
+      (FlockComplete.eraseC <$> FlockComplete.commitPZk Claims.ZKMal.Masked.hsE (stZ t).merkle
+        (z.sch.levels.getD 0 default) z.tPad (FlockComplete.packed (trZ t w cell) (stZ t).m) ((maskTape cell).extra 0)
+        ((maskTape cell).lanePad 0) ((maskTape cell).salt 0 0 0)).go l ∧
+    ∀ r : Fin 2,
+      (FlockComplete.padsTreeCut Claims.ZKMal.Masked.hsE
+          (((layZ t z).len + _root_.Flock.Zk.K_PAD).nextPowerOfTwo * 2 ^ _root_.Flock.Zk.INNER_LOG_INV_RATE)
+          ((srcZk s t z c w cell 0).rep r.val)).go l =
+        (FlockComplete.eraseIC <$> FlockComplete.innerCommitP Claims.ZKMal.Masked.hsE (padsZ t z cell r.val)
+          ((maskTape cell).innerSalt 0 r.val)).go l
+
+/-- **The PIOP's values in the source** (the deployed `PiopSrcE` at our table, `HybridStep 0` through
+`repMix_zero_one` and `piopCut_alike`): before a round `n` with no refusal seen, the table has at least `14` variables,
+and repetition `r`'s source is at Core's coins from the repetition's first round on (`PiopSrc`), at the honest pads and
+trace and the statement's extra claims. -/
+def SrcPiopZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
+  CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ),
+    ¬ RefBeforeZ s t c.2 n → ∀ (r : Fin 2) (extras : Array _root_.Flock.Claim),
+      (stZ t).extra (ptsLZ s c.2) = .ok extras →
+      14 ≤ (stZ t).m ∧
+      FlockComplete.PiopSrc (liveCoin s c.2) n (stZ t) (layZ t z) (padsZ t z cell r.val).h (trZ t w cell)
+        ((srcZk s t z c w cell 0).rep r.val) extras (repAt s r.val)
+
+/-- **Level 0's opening's values in the source** (the deployed `LigSrcE` at our table, `HybridStep 1` through
+`repMix_one_two` and `ligeritoCut_alike`): before a round `n` with no refusal seen, wherever repetition `r`'s honest
+PIOP returns from its first round, the source holds what the honest opening computes at Core's coins from the PIOP's
+last send on (`LigHyp`). -/
+def SrcLigZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
+  CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ),
+    ¬ RefBeforeZ s t c.2 n → ∀ (r : Fin 2) (dom : ByteArray) (cm0 : FlockComplete.Commit)
+      (ic : FlockComplete.InnerCommit) (extras : Array _root_.Flock.Claim),
+      (stZ t).extra (ptsLZ s c.2) = .ok extras →
+    ∀ l : Array Hash.Msg, l.size = repAt s r.val →
+    ∀ zp lp ss T sws t' l',
+      ((FlockComplete.piopPZk (FlockComplete.asksCut (liveCoin s c.2) n) (stZ t) (layZ t z) (padsZ t z cell r.val).h
+          (trZ t w cell) (FlockComplete.flat cm0.cap) ic.root extras (priorZ s t c.2 r.val)
+          (FlockComplete.MaskRank.masksOf #[t])[0]!).run (_root_.Flock.Transcript.init #[] dom)).go l =
+        (.ok ((zp, lp, ss, T, sws), t'), l') →
+      FlockComplete.LigLock.LigHyp (liveCoin s c.2) n l'.size (stZ t).merkle z.sch
+        (FlockComplete.packed (trZ t w cell) (stZ t).m) (FlockComplete.basisVals sws ((stZ t).m - 7)) (layZ t z)
+        (padsZ t z cell r.val).h r.val z.tPad ((maskTape cell).extra 0) ((maskTape cell).lanePad 0)
+        ((maskTape cell).salt 0 r.val) ((srcZk s t z c w cell 0).rep r.val)
+
+/-- **The inner proof's values in the source** (the deployed `InnerSrcE` at our table, `HybridStep 2` through
+`repMix_eq` and `innerCut_alike`): before a round `n` with no refusal seen, wherever the phases hybrids 2 and 3 share
+(`innerPre`) reach repetition `r`'s inner proof after `L` bodies with the constraints `cons`, the source carries the
+honest inner values at the honest pads (`InnerSrc`): `ρ`, `σ` at round `L`, the batched constraint and `τ`'s commitment
+at round `L + 1`, and `Y` at round `L + 2`, each where its round is answered. -/
+def SrcInnerZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
+  CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ),
+    ¬ RefBeforeZ s t c.2 n → ∀ (r : Fin 2) (dom : ByteArray) (cm0 : FlockComplete.Commit)
+      (ic : FlockComplete.InnerCommit) (extras : Array _root_.Flock.Claim),
+      (stZ t).extra (ptsLZ s c.2) = .ok extras →
+    ∀ l : Array Hash.Msg, l.size = repAt s r.val →
+    ∀ o t' l', ((FlockComplete.SimInner.innerPre (FlockComplete.asksCut (liveCoin s c.2) n) Claims.ZKMal.Masked.hsE
+        (stZ t) z.sch z.tPad r.val dom (trZ t w cell) (FlockComplete.packed (trZ t w cell) (stZ t).m) cm0 extras
+        (padsZ t z cell r.val) ic ((maskTape cell).extra 0) ((maskTape cell).lanePad 0) ((maskTape cell).salt 0 r.val)
+        ((maskTape cell).nonce 0 r.val) (priorZ s t c.2 r.val) (FlockComplete.MaskRank.masksOf #[t])[0]!).run
+        (_root_.Flock.Transcript.init #[] dom)).go l = (Except.ok (o, t'), l') →
+      FlockComplete.SimInner.InnerSrc (liveCoin s c.2) n _root_.Flock.Sha512.hash (layZ t z) (padsZ t z cell r.val)
+        o.2.2.2 ((srcZk s t z c w cell 0).rep r.val) l'.size
+
+/-- **`SessionZ` from the source parts** (the deployed `simSession_of` at our table): the schedules, the commitments
+from the source's leaves (`SrcCommitZ`), the link, and each repetition from its first round (`repAt`), from the cut's
+rep (`repCut_mix0`) through the hybrids (`SrcPiopZ`, `SrcLigZ`, `SrcInnerZ`) to the honest rep (`repMix3_eq`), with
+repetition `1`'s prior points repetition `0`'s (`priorZ`). Its content is the assembly. -/
+def AssembleZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
+  SrcCommitZ s t z → SrcPiopZ s t z → SrcLigZ s t z → SrcInnerZ s t z → SessionZ s t z
 
 /-! ## The bodies and the frames from the parts -/
 
