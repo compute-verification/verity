@@ -262,23 +262,22 @@ theorem colPAtZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Model.Witnes
         (Composed.padLenOf z.table t) b r p.val :=
   Composed.coinedOf_colPAt _ z.table t _ (padN_boundsZ z).1 (padN_boundsZ z).2 w b r p
 
-/-- **The model's pads leaf at tree position `p` is the honest prover's** (the deployed `exeOf_pads`, at one table):
-`verifyInner`'s leaf of the codes of `h ‖ pad_h` and `μ ‖ pad_μ` of the cell's pads at `X = p + 1`, under
-`maskTape cell`'s pads salt `p`, at every coin. -/
-theorem padExeZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
+/-- **Rep `r`'s pads column and salt at tree position `p` at the cell's reading**: the codes of `h ‖ pad_h` and
+`μ ‖ pad_μ` of the cell's pads at `X = p + 1`, and `maskTape cell`'s pads salt `p` fitted to 192 bytes. -/
+theorem colPAt_readZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (p : Fin ((tabZk z.table t).z.nQ + (tabZk z.table t).z.nPU)) :
-    ((tabZk z.table t).T (czZk s t z.table c)).exeLeaf (witZk z.table t w) (readZ z cell).1 (.inr (.inl (r, p)))
-        ((readZ z cell).2.1 (.inr (.inl (r, p)))) =
-      _root_.Flock.Hm96.Default512.leaf (_root_.Flock.Sha512.hash
-        ((_root_.Flock.Zk.codeAt ((FlockComplete.padsOf (maskTape cell) 0 r.val
+    (((tabZk z.table t).T (czZk s t z.table c)).colPAt (witZk z.table t w) (readZ z cell).1 r p).1 =
+        fOf (_root_.Flock.Zk.codeAt ((FlockComplete.padsOf (maskTape cell) 0 r.val
             (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0)).h ++
           (FlockComplete.padsOf (maskTape cell) 0 r.val (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0)).padH)
-            p.val).toBytes ++
-        (_root_.Flock.Zk.codeAt ((FlockComplete.padsOf (maskTape cell) 0 r.val
+            p.val) ∧
+      (((tabZk z.table t).T (czZk s t z.table c)).colPAt (witZk z.table t w) (readZ z cell).1 r p).2 =
+        fOf (_root_.Flock.Zk.codeAt ((FlockComplete.padsOf (maskTape cell) 0 r.val
             (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0)).mu ++
           (FlockComplete.padsOf (maskTape cell) 0 r.val (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0)).padMu)
-            p.val).toBytes))
-        (FlockComplete.fitBytes 192 ((maskTape cell).innerSalt 0 r.val p.val)) := by
+            p.val) ∧
+      ZkView.saltBytes ((readZ z cell).2.1 (.inr (.inl (r, p)))) =
+        FlockComplete.fitBytes 192 ((maskTape cell).innerSalt 0 r.val p.val) := by
   set T := maskTape cell with hT
   set L := _root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0 with hLy
   set B : ZkView.Base (tabZk z.table t).z (tabZk z.table t).Hi := (readZ z cell).1 with hB
@@ -401,9 +400,30 @@ theorem padExeZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock
     rw [Claims.ZKMal.Masked.cellAt_lt (fun _ => cell) hc, Claims.ZKMal.Masked.fAt_lt _ _ r.isLt, Claims.ZKMal.Masked.fitBytes_of_size (by rw [Claims.ZKMal.Masked.fAt_lt _ _ hp]; exact Claims.ZKMal.Masked.saltBytes_size _),
       Claims.ZKMal.Masked.fAt_lt _ _ hp]
     rfl
+  exact ⟨h1, h2, hs⟩
+
+/-- **The model's pads leaf at tree position `p` is the honest prover's** (the deployed `exeOf_pads`, at one table):
+`verifyInner`'s leaf of the codes of `h ‖ pad_h` and `μ ‖ pad_μ` of the cell's pads at `X = p + 1`, under
+`maskTape cell`'s pads salt `p`, at every coin. -/
+theorem padExeZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
+    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (p : Fin ((tabZk z.table t).z.nQ + (tabZk z.table t).z.nPU)) :
+    ((tabZk z.table t).T (czZk s t z.table c)).exeLeaf (witZk z.table t w) (readZ z cell).1 (.inr (.inl (r, p)))
+        ((readZ z cell).2.1 (.inr (.inl (r, p)))) =
+      _root_.Flock.Hm96.Default512.leaf (_root_.Flock.Sha512.hash
+        ((_root_.Flock.Zk.codeAt ((FlockComplete.padsOf (maskTape cell) 0 r.val
+            (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0)).h ++
+          (FlockComplete.padsOf (maskTape cell) 0 r.val (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0)).padH)
+            p.val).toBytes ++
+        (_root_.Flock.Zk.codeAt ((FlockComplete.padsOf (maskTape cell) 0 r.val
+            (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0)).mu ++
+          (FlockComplete.padsOf (maskTape cell) 0 r.val (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0)).padMu)
+            p.val).toBytes))
+        (FlockComplete.fitBytes 192 ((maskTape cell).innerSalt 0 r.val p.val)) := by
+  obtain ⟨h1, h2, hs⟩ := colPAt_readZ z c w cell r p
   show _root_.Flock.Hm96.Default512.leaf (_root_.Flock.Sha512.hash
-      (_root_.Flock.F128.toBytes (((tabZk z.table t).T (czZk s t z.table c)).colPAt (witZk z.table t w) B r p).1 ++
-        _root_.Flock.F128.toBytes (((tabZk z.table t).T (czZk s t z.table c)).colPAt (witZk z.table t w) B r p).2))
+      (_root_.Flock.F128.toBytes (((tabZk z.table t).T (czZk s t z.table c)).colPAt (witZk z.table t w) (readZ z cell).1 r p).1 ++
+        _root_.Flock.F128.toBytes (((tabZk z.table t).T (czZk s t z.table c)).colPAt (witZk z.table t w) (readZ z cell).1
+          r p).2))
       (ZkView.saltBytes ((readZ z cell).2.1 (.inr (.inl (r, p))))) = _
   rw [h1, h2, hs]
   rfl

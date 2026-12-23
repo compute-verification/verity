@@ -1,4 +1,4 @@
-import Proofs.Flock.Argument.Masked.Final
+import Proofs.Flock.Argument.Masked.Final.L0
 import Proofs.Flock.Claims.ZK.FinPads
 
 /-!
@@ -67,151 +67,6 @@ theorem padQZk_opened (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2)
   refine ⟨a, ?_⟩
   rw [hv]
   exact ha
-
-/-! ## A copy of a lane step
-
-`colPAt_readZ` is `Sources/Model.lean`'s `padExeZ` but its last step (the pads column and salt before hashing); delete
-it when `Sources/Model.lean` states it and proves `padExeZ` from it. -/
-
-/-- **Rep `r`'s pads column and salt at tree position `p` at the cell's reading**: the codes of `h ‖ pad_h` and
-`μ ‖ pad_μ` of the cell's pads at `X = p + 1`, and `maskTape cell`'s pads salt `p` fitted to 192 bytes. -/
-theorem colPAt_readZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (p : Fin ((tabZk z.table t).z.nQ + (tabZk z.table t).z.nPU)) :
-    (((tabZk z.table t).T (czZk s t z.table c)).colPAt (witZk z.table t w) (readZ z cell).1 r p).1 =
-        fOf (_root_.Flock.Zk.codeAt ((FlockComplete.padsOf (maskTape cell) 0 r.val
-            (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0)).h ++
-          (FlockComplete.padsOf (maskTape cell) 0 r.val (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0)).padH)
-            p.val) ∧
-      (((tabZk z.table t).T (czZk s t z.table c)).colPAt (witZk z.table t w) (readZ z cell).1 r p).2 =
-        fOf (_root_.Flock.Zk.codeAt ((FlockComplete.padsOf (maskTape cell) 0 r.val
-            (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0)).mu ++
-          (FlockComplete.padsOf (maskTape cell) 0 r.val (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0)).padMu)
-            p.val) ∧
-      ZkView.saltBytes ((readZ z cell).2.1 (.inr (.inl (r, p)))) =
-        FlockComplete.fitBytes 192 ((maskTape cell).innerSalt 0 r.val p.val) := by
-  set T := maskTape cell with hT
-  set L := _root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0 with hLy
-  set B : ZkView.Base (tabZk z.table t).z (tabZk z.table t).Hi := (readZ z cell).1 with hB
-  have hz := Claims.ZKMal.Masked.fits_zkTab Claims.ZKMal.Masked.PE z
-  have hc : 0 < Claims.Flock.zkTableCap := by decide
-  have hE : (tabZk z.table t).z.nE = L.hab := by
-    show L.len - 4 = L.hab
-    simp only [_root_.Flock.Zk.PadLayout.len, _root_.Flock.Zk.PadLayout.tw]
-    omega
-  have hlen : L.len = (tabZk z.table t).z.nE + 4 := by
-    rw [hE]
-    simp only [_root_.Flock.Zk.PadLayout.len, _root_.Flock.Zk.PadLayout.tw]
-  have hE64 : (tabZk z.table t).z.nE ≤ 2 ^ 64 := hz.nE
-  have hfa : L.fa < L.fb := by simp only [_root_.Flock.Zk.PadLayout.fb]; omega
-  have hfb : L.fb < L.hab := Composed.ZerocheckMasked.fb_lt_hab L
-  have htx : L.tx = L.hab + 1 := rfl
-  have hty : L.ty = L.hab + 2 := rfl
-  have htw : L.tw = L.hab + 3 := rfl
-  have hhs := FlockComplete.padsOf_size T 0 r.val L
-  have hpH : (FlockComplete.padsOf T 0 r.val L).padH.size = _root_.Flock.Zk.K_PAD := by
-    simp [FlockComplete.padsOf]
-  have hms : (FlockComplete.padsOf T 0 r.val L).mu.size = L.len := by simp [FlockComplete.padsOf]
-  have hpM : (FlockComplete.padsOf T 0 r.val L).padMu.size = _root_.Flock.Zk.K_PAD := by
-    simp [FlockComplete.padsOf]
-  have tH : ∀ k : Fin (2 ^ 64 + 4), fOf (T.h 0 r.val k.val) = cell.1.2.2.1 r k := fun k => by
-    show fOf (Claims.ZKMal.Masked.fAt 0 (fun r => Claims.ZKMal.Masked.fAt 0 ((Claims.ZKMal.Masked.cellAt (fun _ => cell) 0).1.2.2.1 r) k.val) r.val) = _
-    rw [Claims.ZKMal.Masked.cellAt_lt (fun _ => cell) hc, Claims.ZKMal.Masked.fAt_lt _ _ r.isLt]; exact Claims.ZKMal.Masked.fAt_lt _ _ k.isLt
-  have tM : ∀ k : Fin (2 ^ 64 + 4), fOf (T.mu 0 r.val k.val) = cell.1.2.2.2.2.2.1 r k := fun k => by
-    show fOf (Claims.ZKMal.Masked.fAt 0 (fun r => Claims.ZKMal.Masked.fAt 0 ((Claims.ZKMal.Masked.cellAt (fun _ => cell) 0).1.2.2.2.2.2.1 r) k.val) r.val) = _
-    rw [Claims.ZKMal.Masked.cellAt_lt (fun _ => cell) hc, Claims.ZKMal.Masked.fAt_lt _ _ r.isLt]; exact Claims.ZKMal.Masked.fAt_lt _ _ k.isLt
-  have tPH : ∀ k : Fin _root_.Flock.Zk.K_PAD, fOf (T.padH 0 r.val k.val) = cell.1.2.2.2.1 r k :=
-    fun k => by
-      show fOf (Claims.ZKMal.Masked.fAt 0 (fun r => Claims.ZKMal.Masked.fAt 0 ((Claims.ZKMal.Masked.cellAt (fun _ => cell) 0).1.2.2.2.1 r) k.val) r.val) = _
-      rw [Claims.ZKMal.Masked.cellAt_lt (fun _ => cell) hc, Claims.ZKMal.Masked.fAt_lt _ _ r.isLt]; exact Claims.ZKMal.Masked.fAt_lt _ _ k.isLt
-  have tPM : ∀ k : Fin _root_.Flock.Zk.K_PAD, fOf (T.padMu 0 r.val k.val) = cell.1.2.2.2.2.1 r k :=
-    fun k => by
-      show fOf (Claims.ZKMal.Masked.fAt 0 (fun r => Claims.ZKMal.Masked.fAt 0 ((Claims.ZKMal.Masked.cellAt (fun _ => cell) 0).1.2.2.2.2.1 r) k.val) r.val) = _
-      rw [Claims.ZKMal.Masked.cellAt_lt (fun _ => cell) hc, Claims.ZKMal.Masked.fAt_lt _ _ r.isLt]; exact Claims.ZKMal.Masked.fAt_lt _ _ k.isLt
-  have hpl : Composed.padLenOf z.table t = (tabZk z.table t).z.nE + 4 := hlen
-  set pd := FlockComplete.padsOf T 0 r.val L with hpd
-  have hsz : (pd.h ++ pd.padH).size = (tabZk z.table t).z.nE + 4 + (tabZk z.table t).z.nPad := by
-    rw [Array.size_append, hhs, hpH, hlen]; rfl
-  have hszm : (pd.mu ++ pd.padMu).size = (tabZk z.table t).z.nE + 4 + (tabZk z.table t).z.nPad := by
-    rw [Array.size_append, hms, hpM, hlen]; rfl
-  have hget0 : ∀ k, k < L.len → k ≠ L.hab → k ≠ L.tw → pd.h[k]! = T.h 0 r.val k :=
-    fun k hk h1 h2 => FlockComplete.padsOf_get T _ _ L k hk h1 h2
-  have hget : ∀ k, k < L.len → k ≠ L.hab → k ≠ L.tw → (pd.h ++ pd.padH)[k]! = T.h 0 r.val k :=
-    fun k hk h1 h2 => by rw [FlockComplete.get_append_left _ _ (by rw [hhs]; exact hk), hget0 k hk h1 h2]
-  have hfaE : L.fa < (tabZk z.table t).z.nE := by omega
-  have hfbE : L.fb < (tabZk z.table t).z.nE := by omega
-  have hEv : ∀ b : Fin 2, (Claims.ZKMal.Masked.hEmb hz (.inr b)).val = L.hab + 1 + b.val := fun b => by
-    show (tabZk z.table t).z.nE + 1 + b.val = _
-    rw [hE]
-  have hf : ∀ i : ZK.PadIdx (tabZk z.table t).z.nE, fOf (pd.h ++ pd.padH)[Composed.padIdx i]! =
-      Composed.padH (nE := (tabZk z.table t).z.nE) ⟨L.fa, hfaE⟩ ⟨L.fb, hfbE⟩ (B.2.2.1 r) i := by
-    rintro (k | i)
-    · have hk := k.isLt
-      show fOf (pd.h ++ pd.padH)[k.val]! = cell.1.2.2.1 r (Claims.ZKMal.Masked.hEmb hz (.inl k))
-      rw [hget k.val (by omega) (by omega) (by omega)]
-      exact tH (Claims.ZKMal.Masked.hEmb hz (.inl k))
-    · fin_cases i
-      · show fOf (pd.h ++ pd.padH)[(tabZk z.table t).z.nE + 1]! = cell.1.2.2.1 r (Claims.ZKMal.Masked.hEmb hz (.inr 0))
-        rw [hget ((tabZk z.table t).z.nE + 1) (by omega) (by omega) (by omega), ← tH, hEv, hE]
-        rfl
-      · show fOf (pd.h ++ pd.padH)[(tabZk z.table t).z.nE + 2]! = cell.1.2.2.1 r (Claims.ZKMal.Masked.hEmb hz (.inr 1))
-        rw [hget ((tabZk z.table t).z.nE + 2) (by omega) (by omega) (by omega), ← tH, hEv, hE]
-        rfl
-      · show fOf (pd.h ++ pd.padH)[(tabZk z.table t).z.nE + 0]! =
-          cell.1.2.2.1 r (Claims.ZKMal.Masked.hEmb hz (.inl ⟨L.fa, hfaE⟩)) *
-            cell.1.2.2.1 r (Claims.ZKMal.Masked.hEmb hz (.inl ⟨L.fb, hfbE⟩))
-        rw [FlockComplete.get_append_left _ _ (by rw [hhs]; omega), show (tabZk z.table t).z.nE + 0 = L.hab by omega,
-          FlockComplete.padsOf_hab, hget0 L.fa (by omega) (by omega) (by omega),
-          hget0 L.fb (by omega) (by omega) (by omega), FlockSoundness.Refine.fOf_mul, tH ⟨L.fa, by omega⟩, tH ⟨L.fb, by omega⟩]
-        rfl
-      · show fOf (pd.h ++ pd.padH)[(tabZk z.table t).z.nE + 3]! =
-          cell.1.2.2.1 r (Claims.ZKMal.Masked.hEmb hz (.inr 0)) * cell.1.2.2.1 r (Claims.ZKMal.Masked.hEmb hz (.inr 1))
-        rw [FlockComplete.get_append_left _ _ (by rw [hhs]; omega), show (tabZk z.table t).z.nE + 3 = L.tw by omega,
-          FlockComplete.padsOf_tw, hget0 L.tx (by omega) (by omega) (by omega),
-          hget0 L.ty (by omega) (by omega) (by omega), FlockSoundness.Refine.fOf_mul, ← tH, ← tH, hEv, hEv]
-        rfl
-  have hfm : ∀ i : ZK.PadIdx (tabZk z.table t).z.nE, fOf (pd.mu ++ pd.padMu)[Composed.padIdx i]! = B.2.2.2.2.2.1 r i := by
-    intro i
-    have hi := Composed.padIdx_lt i
-    rw [FlockComplete.get_append_left _ _ (by rw [hms]; omega),
-      show pd.mu[Composed.padIdx i]! = T.mu 0 r.val (Composed.padIdx i) from Composed.Zerocheck.get_map_range _ (by omega)]
-    exact tM (Claims.ZKMal.Masked.padEmb' hz i)
-  have hg : ∀ k : Fin (tabZk z.table t).z.nPad, fOf (pd.h ++ pd.padH)[(tabZk z.table t).z.nE + 4 + k.val]! = B.2.2.2.1 r k := by
-    intro k
-    have hk := k.isLt
-    rw [show (tabZk z.table t).z.nE + 4 + k.val = pd.h.size + k.val by rw [hhs, hlen],
-      FlockComplete.get_append_right _ _ (by rw [hpH]; exact hk),
-      show pd.padH[k.val]! = T.padH 0 r.val k.val from Composed.Zerocheck.get_map_range _ hk]
-    exact tPH ⟨k.val, hk⟩
-  have hgm : ∀ k : Fin (tabZk z.table t).z.nPad,
-      fOf (pd.mu ++ pd.padMu)[(tabZk z.table t).z.nE + 4 + k.val]! = B.2.2.2.2.1 r k := by
-    intro k
-    have hk := k.isLt
-    rw [show (tabZk z.table t).z.nE + 4 + k.val = pd.mu.size + k.val by rw [hms, hlen],
-      FlockComplete.get_append_right _ _ (by rw [hpM]; exact hk),
-      show pd.padMu[k.val]! = T.padMu 0 r.val k.val from Composed.Zerocheck.get_map_range _ hk]
-    exact tPM ⟨k.val, hk⟩
-  have h1 : (((tabZk z.table t).T (czZk s t z.table c)).colPAt (witZk z.table t w) B r p).1 =
-      fOf (_root_.Flock.Zk.codeAt (pd.h ++ pd.padH) p.val) := by
-    rw [colPAtZ z c, ZkExec.fOf_codeAt _ p.val _ hsz]
-    exact Composed.sum_padCode hpl (pd.h ++ pd.padH) (ZkLink.innerPt p.val) _ _ hf hg
-  have h2 : (((tabZk z.table t).T (czZk s t z.table c)).colPAt (witZk z.table t w) B r p).2 =
-      fOf (_root_.Flock.Zk.codeAt (pd.mu ++ pd.padMu) p.val) := by
-    rw [colPAtZ z c, ZkExec.fOf_codeAt _ p.val _ hszm]
-    exact Composed.sum_padCode hpl (pd.mu ++ pd.padMu) (ZkLink.innerPt p.val) _ _ hfm hgm
-  have hp : p.val < _root_.Flock.Zk.Q + 2 ^ 64 := by
-    have h1 := p.isLt
-    have h2 : (tabZk z.table t).z.nQ ≤ _root_.Flock.Zk.Q := hz.nQ
-    have h3 : (tabZk z.table t).z.nPU ≤ 2 ^ 64 := hz.nPU
-    omega
-  have hs : ZkView.saltBytes ((readZ z cell).2.1 (.inr (.inl (r, p)))) =
-      FlockComplete.fitBytes 192 (T.innerSalt 0 r.val p.val) := by
-    show ZkView.saltBytes (cell.2.1.2.1 r (Fin.castLE (Nat.add_le_add hz.nQ hz.nPU) p)) =
-      FlockComplete.fitBytes 192 (Claims.ZKMal.Masked.fAt ByteArray.empty (fun r => Claims.ZKMal.Masked.fAt ByteArray.empty
-        (fun p => ZkView.saltBytes ((Claims.ZKMal.Masked.cellAt (fun _ => cell) 0).2.1.2.1 r p)) p.val) r.val)
-    rw [Claims.ZKMal.Masked.cellAt_lt (fun _ => cell) hc, Claims.ZKMal.Masked.fAt_lt _ _ r.isLt, Claims.ZKMal.Masked.fitBytes_of_size (by rw [Claims.ZKMal.Masked.fAt_lt _ _ hp]; exact Claims.ZKMal.Masked.saltBytes_size _),
-      Claims.ZKMal.Masked.fAt_lt _ _ hp]
-    rfl
-  exact ⟨h1, h2, hs⟩
 
 /-! ## The source's pads columns and salts -/
 
@@ -327,20 +182,6 @@ theorem openedPadsZ (z : ZkHidden.ZkTab t) : OpenedPadsZ s t z := fun _ c r _ he
   have h := padQZk_opened z c r he
   rwa [padNOf_layZ] at h
 
-/- A copy of `Masked/Final/L0.lean`'s `piopZk_roundsZ`, which this file may not import; delete when it moves to
-`Masked/Final.lean`. -/
-
-/-- **A repetition's PIOP takes `piopRoundsZk` rounds** at the statement's extra claims. -/
-theorem piopZk_rounds_padsZ (z : ZkHidden.ZkTab t) {ω : Live s} {extras : Array _root_.Flock.Claim}
-    (he : (stZ t).extra (ptsLZ s ω) = .ok extras) :
-    FlockComplete.piopZk (stZ t) extras = FlockComplete.piopRoundsZk s.spec t := by
-  obtain ⟨h25, -, -, -, -, -, -, -, -⟩ := ZkExec.zk_schedule_seams _ _ _ _ z.hz
-  have hk6 := z.wf.1.hk6
-  rw [stZ_setup] at he ⊢
-  have hx : extras.size = t.regions.size * (ptsLZ s ω).size := FlockDeploy.extraClaims_size he
-  have hp : (ptsLZ s ω).size = s.spec.points := by simp [ptsLZ]
-  exact FlockComplete.ZkTables.piopZk_ofCircuit (by omega) (by omega) (by rw [hx, hp, Nat.mul_comm])
-
 set_option maxHeartbeats 1000000 in
 /-- **`RepPadsZ`** (the deployed `repOpenRest_pads`, at our table): with no refusal seen the model admits Core's coins
 (`admitsZ_of`); both repetitions open their pads commitment at the queried positions of their last history
@@ -365,7 +206,7 @@ theorem repPadsZ (z : ZkHidden.ZkTab t) : RepPadsZ s t z := by
     (h := Claims.ZKMal.Masked.FinRep.repPZk_cut (coin := liveCoin s c.2) (n := (answerCounts s).length)
       (fun _ => rfl) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (_root_.Flock.Transcript.init #[] dom) l _ l' hq)
   have hslot : l'.size - 1 = repAt s r + ligOff s t (Claims.ZKMal.Masked.innerOff 3) := by
-    rw [hl3, hl, piopZk_rounds_padsZ z hex]
+    rw [hl3, hl, piopZk_roundsZ z hex]
     unfold ligOff Claims.ZKMal.Masked.innerOff
     rw [z.hz]
     dsimp only
