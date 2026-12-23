@@ -153,7 +153,7 @@ theorem masked_at_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} 
 /-
 OPEN. What a masked run at Core's rounds would have to satisfy for `masked_at_setting`'s two clauses, and
 `zkFlock_properties`, to be properties of a verifier that runs. The masked setting is `Masked.setting` and item 1 is
-`Argument/Masked/Setup.lean`'s `maskedTable_of_setup`; item 2 is `Plan.SimulatesZk` with its consequences
+`Argument/Masked/Setup.lean`'s `deployedTable_of_setup`; item 2 is `Plan.SimulatesZk` with its consequences
 (`Argument/Masked/Headline.lean`).
 
 1. A masked setting. A function `settingZk p sample bound` returning a setting whose setup yields a statement `t`

@@ -66,20 +66,6 @@ def honestReplyZk (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.St
 
 /-! ## The run, once for both modes -/
 
-/-- Core's run of the profile `o`'s protocol `protocolWith o s` against `prover` at the coins `first` and `ω`. -/
-def runAtWith (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (prover : Rounds.Reply Ask)
-    (ω : Live s) : Except String History :=
-  Rounds.Protocol.interact (protocolWith o s) (live s prover first ω)
-
-/-- The run of `protocolWith o s` ends with the verdict one, as an event over the live coins. -/
-abbrev acceptsWith (o : Verity.Flock.Argument.Ops) (s : Setting) (prover : Rounds.Reply Ask) (first : Message)
-    (ω : Live s) : Prop :=
-  Accepted s (runAtWith o s first prover ω)
-
-/-- The plain event is `acceptsWith` at the plain protocol. -/
-theorem accepts_eq_with (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) :
-    accepts s prover first ω = acceptsWith Plain.ops s prover first ω := rfl
-
 /-- **Completeness at Core's run of the profile `o`**: `RunComplete` with the profile a parameter. -/
 def RunCompleteWith {Wit Tp : Type} (o : Verity.Flock.Argument.Ops) (s : Setting) (valid : Wit → Prop)
     (honest : Wit → Tp → Rounds.Reply Ask) (first : Message) (δ : ℝ) : Prop :=
