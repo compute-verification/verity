@@ -66,6 +66,7 @@ import Proofs.Flock.Argument.Masked.Collisions
 import Proofs.Flock.Argument.Masked.Complete
 import Proofs.Flock.Argument.Masked.Zk
 import Proofs.Flock.Argument.Masked.Reading
+import Proofs.Flock.Argument.Masked.Law
 
 /-!
 # Flock at Core's run: the reader's map
@@ -140,13 +141,21 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
 * `Masked/Zk.lean`: SHVZK of the masked run. The tape window (`windowZk`: the nonce and one executable cell), a reading
   of the table model at Core's coins (`CoreReading`: the coins, and the messages from a nonce and the model's output),
   the simulator (`simZk`: a uniform nonce and the table simulator's output at Core's coins, run as Core's messages), and
-  `shvzk_of_reading` within `2·|LeafPos|·δ₁` from `Realizes`; `εZk_le` gives `2^-128` under `PinnedGapSmall`.
-* `Masked/Reading.lean`: the concrete reading `readingZk s t Tz`: the coins `czZk` (every field the element of Core's
-  answer the masked session reads it at, `β` and `ρ` at `RefusedZk`'s rounds) and the messages `msgsZk` (the honest
-  reply's layout, `msgsOfRun`, of `sessionCut` answered by Core's coins on the model's view or cut). The model's witness
-  is valid (`valid_witZk`) and its region values public (`publicRegions_of_setup`), and `shvzk_masked_fitted` is SHVZK
-  within `εZk t = 2·nPreZk t·δ₁` for the one simulator `simZk (readingZk s t Tz) w0` from the open law `LawZk`;
-  `shvzk_masked_fitted_key` within `2^-128` under the deployed premise `hash-derived-key`.
+  `shvzk_of_reading` within `2·|LeafPos|·δ₁` from `Realizes`, at any honest prover; `εZk_le` gives `2^-128` under
+  `PinnedGapSmall`, and `nPreZk_le` the table's at most `2^64` pre-final leaves at `25 ≤ m ≤ 35`, `k_log ≤ m`.
+* `Masked/Reading.lean`: the honest prover that refuses an outer coin `1` (`honestReplyZkR`: `honestReplyZk`,
+  sending nothing once a repetition's outer coins hold a `1`, `StopsAt`, as the deployed frame's `refuse_outer` does;
+  the pure session does not refuse there, and at such a coin its view is not the model's), and the concrete reading
+  `readingZk s t Tz`: the coins `czZk` (every field the element of Core's answer the masked session reads it at, `β`
+  and `ρ` at `RefusedZk`'s rounds) and the messages `msgsZkR` (the honest reply's layout, `msgsOfRun`, of `sessionCut`
+  answered by Core's coins on the model's view or cut, refusing as `honestReplyZkR` does). The model's witness is valid
+  (`valid_witZk`) and its region values public (`publicRegions_of_setup`), and `shvzk_masked_fitted` is SHVZK within
+  `εZk t = 2·nPreZk t·δ₁` for the one simulator `simZk (readingZk s t Tz) w0` from the law `LawZk`;
+  `shvzk_masked_fitted_key` within `2^-128` under the deployed premise `hash-derived-key`, the leaf count proved
+  (`nPreZk_le_of_fitted`).
+* `Masked/Law.lean`: `LawZk` from the deterministic refinement `PointZk` (`lawZk_of_point`, proved: a map with fibers
+  of one size keeps a uniform draw, `uniform_map_fibers`, and the window's cell is read as the model's randomness by
+  `cellRandZk`, `fibersEq_cellRandZk`); `PointZk` is open.
 
 The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
 
@@ -186,9 +195,11 @@ The headlines, each for a setting `s` with `Session.setting p sample bound = .ok
 * `complete_of_masked_fitted` (`Masked/Complete.lean`): masked completeness at Core's run within
   `δZk t = (2 (m − 13) + 2 + 4 + 4m)/2^128`, for a setting `Masked.fitted` builds, **conditional on `MaskedAcceptsOff`**
   (open: the honest masked run is accepted off `RefusedZk`). The bound on `RefusedZk` is proved.
-* `shvzk_masked_fitted` (`Masked/Reading.lean`): masked SHVZK at Core's run within `εZk t`, for the one simulator
-  `simZk (readingZk s t Tz) w0`, **conditional on `LawZk`** (open: the honest run's law is the model's output read by
-  `readingZk`). `PublicRegions` and the model witness's validity are proved.
+* `shvzk_masked_fitted_point` (`Masked/Law.lean`): masked SHVZK at Core's run within `εZk t`, for the honest prover
+  that refuses an outer coin `1` (`honestReplyZkR`) and the one simulator `simZk (readingZk s t Tz) w0`, **conditional on
+  `PointZk`** (open: at every witness, coin vector and window point, the honest run's view is the reading's view of the
+  model's honest output at the cell's reading). `PublicRegions`, the model witness's validity and the window's law are
+  proved. `shvzk_masked_fitted_point_key`: within `2^-128` under `hash-derived-key`.
 
 No headline takes a hypothesis on the circuit, a hash or a codec: collisions enter through the errors' terms.
 -/

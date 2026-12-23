@@ -173,24 +173,33 @@ reduced at Core's run, each to a named open premise (`Argument/Masked/Complete.l
    stand for in `maskedSim`.
 3. The honest masked prover, at Core's run (`Argument/Masked/Complete.lean`, `Argument/Masked/Zk.lean`). It is
    `honestReplyZk`, the deployed pure masked session `FlockComplete.sessionSZk` as Core's replies, on the tape window
-   `windowZk` (the nonce and one executable cell).
+   `windowZk` (the nonce and one executable cell); for zero knowledge, `honestReplyZkR`, the same refusing an outer
+   coin `1`.
    (a) Completeness: the coins it is refused on (`RefusedZk`) have probability at most `δZk t` over Core's live coins
        (`pr_refusedZk_le`, proved); that the run is accepted off them is `MaskedAcceptsOff`, open, and
        `complete_of_masked_fitted` is the completeness at `δZk t` from it.
-   (b) The refinement: at every Core coin vector, the honest run's law over the window is Core's run against a uniform
-       nonce and the table model's honest output (`ZkEveryCoin.outExe`, refused coins through the cut view), read by the
-       concrete reading `readingZk s t Tz` (`Argument/Masked/Reading.lean`: the coins `czZk`, at the rounds `RefusedZk`
-       reads, and the messages `msgsZk`, the honest reply's layout of `sessionCut` answered by Core's coins on the
-       model's view or cut) at the model witness `witZk`: `LawZk`, open. Its validity half is proved (`valid_witZk`).
-   (c) At a refused coin vector the model's output is the cut view (`outExe`), so (c) is part of `LawZk`.
+   (b) The refinement, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`, as the deployed
+       frame's `refuse_outer` does: the pure session goes on to the inner proof there, whose batched constraint the
+       honest pads miss by a witness-dependent amount, so its view at such a coin is not the model's): at every Core
+       coin vector, the honest run's law over the window is Core's run against a uniform nonce and the table model's
+       honest output (`ZkEveryCoin.outExe`, refused coins through the cut view), read by the concrete reading
+       `readingZk s t Tz` (`Argument/Masked/Reading.lean`: the coins `czZk`, at the rounds `RefusedZk` reads, and the
+       messages `msgsZkR`, the honest reply's layout of `sessionCut` answered by Core's coins on the model's view or
+       cut, refusing as `honestReplyZkR` does) at the model witness `witZk`: `LawZk`. Its validity half is proved
+       (`valid_witZk`), and so is its law from the pointwise refinement (`Argument/Masked/Law.lean`,
+       `lawZk_of_point`: the window's cell read as the model's randomness with fibers of one size, `cellRandZk`);
+       the pointwise refinement `PointZk` is open.
+   (c) At a refused coin vector the model's output is the cut view (`outExe`), so (c) is part of `PointZk`.
 4. The view model at Core's coins: the deployed table model is simulated at every one of its coin vectors
    (`ZkEveryCoin.coin_close_le`, from `CoinedOK`, which `Composed.coinedOf_setup_of` proves at a statement with a mask
    slot), read at Core's coins through `CoreReading`; `shvzk_masked_fitted` is SHVZK at Core's run within
    `εZk t = 2·nPreZk t·δ₁` for the one simulator `simZk (readingZk s t Tz) w0` (a uniform nonce and the table
    simulator's output run as Core's messages), from `LawZk` alone: `PublicRegions` at the deployed prover is proved
    (`publicRegions_of_setup`, `coinedOf_reg` with `WholeWords t`). `|LeafPos| = nPreZk t` is proved
-   (`card_leafPos_eq`, with level 0's length the executable's `d`, `logLen_eq_d`). Within `2^-128` at most `2^64`
-   pre-final leaves under the deployed premise `hash-derived-key` (`shvzk_masked_fitted_key`): hm96 hiding at `2^-193`
+   (`card_leafPos_eq`, with level 0's length the executable's `d`, `logLen_eq_d`), and at most `2^64` at every fitted
+   setting (`nPreZk_le_of_fitted`). Within `2^-128` under the deployed premise `hash-derived-key`
+   (`shvzk_masked_fitted_key`; from `PointZk`, `Argument/Masked/Law.lean`'s `shvzk_masked_fitted_point_key`): hm96
+   hiding at `2^-193`
    at the one pinned key, which the leftover hash lemma proves only on average over the family's keys
    (`CROnly.hm96_sha512_bad_keys`: all but `2^-64` of them).
 With 2 the soundness clause bounds the run's acceptance; with 3 and 4, `zkFlock_properties` gives completeness and
