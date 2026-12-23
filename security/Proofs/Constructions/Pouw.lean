@@ -3,6 +3,7 @@ import Proofs.Constructions.Pouw.Verifier
 import Proofs.Constructions.Pouw.Sound
 import Proofs.Constructions.Pouw.Complete
 import Proofs.Constructions.Pouw.Adapter
+import Proofs.Constructions.Pouw.Extract
 
 /-!
 # PoUW, the served scheme Pearl+: the reader's map
@@ -19,11 +20,18 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
   `Properties.Pouw.PearlPlus.acceptMeans_drawn` (`Witnesses.lean`), not re-proved here. It also builds `Committed`'s
   reference openings from the values (`committed_of`, `committed_honest`).
 * `Adapter.lean`: the only file that mentions Core.
+* `Extract.lean`: the values behind a run's own openings (`workloadOf`, `traceOf`), and `accept_good` without `Committed`.
 
 ## Headlines
 
 * `accept_checks`: accept gives every requested tile opened, and passed or found over its inert-work bound.
 * `accept_good`: each of them that carries a ticket is good, or over the bound, or `Break` names a collision.
+* `opened_good`: the same with no `Committed`, at the values the prover's own openings show: good, or over the bound, or
+  two of the prover's openings collide (`SelfBreak`). It takes `OneOperand` (one root and one `n` per fixed operand,
+  which `check` doesn't hold), and pins only the requested tiles: every other position of the extracted trace is zero, so
+  it says nothing of unopened work.
+* `committed_or_unbound`: `Committed` holds for one accepted opening of every tile, or two of those collide. They are
+  chosen, not sent, so this isn't a run's event: it is what `Committed` adds, binding.
 * `ran_of_accept`: an accepted run's sample is the tickets its key's SHA-512 streams number.
 * `published_good`: over a uniform sample, the number exceeds `1 − 1/400` of the good tiles' MACs with probability at
   most the code's `DELTA` (1/100). **No assumption on cost.** The constants are the code's: `DELTA` and `share`
@@ -43,17 +51,20 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 | `epsilon` is a miss bound; the fill takes off the worst case | proved | `epsilon_missBound`, `credited_le` |
 | An opening is the committed values, or a collision | proved | `opening_binds` |
 | Every fixed-operand row of a ticketed tile passes the rules | proved | `fixed_ok` |
-| 64 × 64 tiles (`RunLayout.tile64`) | proved for a served instance | `served_tiles` |
+| 64 × 64 tiles (`RunLayout.tile64`) | proved for a served instance | `served_tiles`, `Committed.layout` |
 | No collision (`¬ Break`) | hypothesis on SHA-512 | `Ran`, `accept_good` |
-| `Committed`: the values behind the roots | hypothesis; its reference openings are built (`committed_of`) | `accept_good`, `published_*` |
+| `Committed`: the values behind the roots | hypothesis; its reference openings are built (`committed_of`); not needed for one run's requested tiles (`opened_good`) | `accept_good`, `published_*` |
+| `OneOperand`: one root and one `n` per fixed operand | hypothesis on the public manifests | `opened_good`, `committed_or_unbound` |
 | `HonestRunAccepted`: an honest run of any workload is accepted, its openings honest | open | `honest_committed` |
-| No call in two records (`RunLayout.index_inj`) | proved for a planned run | `indicesPlaced` |
+| No call in two records (`RunLayout.index_inj`) | proved for a planned run | `indicesPlaced`, `Committed.layout` |
 | The run's SHA-512 streams are uniform bytes (`coinStreams`) | model | `published_good_coins` |
 | `CostAssumption`: TT_OUT(1/400) per tile, rev1 | assumption, **reported refuted** | `published_cost` |
 | `AdmissibleForms`: admissible words never overflow | open | an honest prover, for `accept_of_tiles` |
 | `CorePouw`, `CoreFull` | open research | `core_accounting` |
 
-What is shown of `Committed`: given a run's layout, salt and roots, it holds as soon as every tile the check accepts at
+Why `published_good` keeps `Committed`: its trace is fixed before the sample, and every tile a sample may ask for
+needs a value behind it. An extraction from one run's openings depends on its sample, so it serves `opened_good`, one run,
+and not the probability. What is shown of `Committed`: given a run's calls (`Laid`), salt and roots, it holds as soon as every tile the check accepts at
 all has an accepted opening of `τ`'s values (`Behind`), the reference openings chosen from those; an honest prover's
 openings give that, with themselves as the reference (`committed_honest`). What is not: that an accepted run with
 `Committed` exists. `honest_committed` gives one from `HonestRunAccepted`, which is open: it needs `AdmissibleForms`,
@@ -87,4 +98,6 @@ bounds a cost model's total and names no circuit.
 * The challenger's signatures are checked in the command line, after `check`, not by it.
 * `tools/verity/configurations/remote_list.toml` sets `samples = 3`: at δ = 1/100 the published ε is about 78.5%.
 * The bridge's theorems (`acceptGivesTheAudit`) are in neither guarantee lock.
+* `check` doesn't hold a fixed operand to one root across passes or to one `n` across calls; the W tie, which registers
+  each pass's B root, is optional. `OneOperand` is that check.
 -/

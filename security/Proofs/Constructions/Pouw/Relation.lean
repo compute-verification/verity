@@ -25,13 +25,21 @@ hold tiles of the second kind only under `over_cap` `uncredited`, and credits th
 def Accepted (p : Pass) (tid : ℕ) (o : TileOpening) : Prop :=
   checkTile p (noiseOf p tid) tid o = .pass ∨ ∃ why, checkTile p (noiseOf p tid) tid o = .overInertBound why
 
+/-- Each record of the passes is a call of `U` that `τ` commits, with the record's shape and fixed operand: `RunLayout`'s
+`unit`. Its other two fields, the 64 × 64 tiles and one record a call, a planned served run has (`Committed.layout`). -/
+def Laid (passes : List Pass) (U : Workload) (τ : Trace) : Prop :=
+  ∀ p ∈ passes, ∀ r ∈ p.records, r.matmul.index < U.layout.N ∧
+    (U.layout.shape r.matmul.index).m = r.matmul.m ∧ (U.layout.shape r.matmul.index).k = r.matmul.k ∧
+    (U.layout.shape r.matmul.index).n = r.matmul.n ∧ U.layout.fixedId r.matmul.index = r.matmul.weight ∧
+    (τ r.matmul.index).isSome
+
 /-- **What the commitments stand for.** The workload `U` (shapes and fixed operands `B`) and the trace `τ` (each call's
-`A`, tickets and products) are the values behind the run's roots: the passes lie over `U` and `τ`, the game's salt and
-roots are the passes', and every tile that can be opened at all has a reference opening `ref` to `τ`'s values. A second
-opening to other values is a collision (`Break`), not an exception to this structure. -/
+`A`, tickets and products) are the values behind the run's roots: the passes' records are `U`'s calls that `τ` commits,
+the game's salt and roots are the passes', and every tile that can be opened at all has a reference opening `ref` to
+`τ`'s values. A second opening to other values is a collision (`Break`), not an exception to this structure. -/
 structure Committed (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (s : S) (passes : List Pass) (U : Workload)
     (τ : Trace) (ref : ℕ → ℕ → TileOpening) : Prop where
-  layout : RunLayout passes U τ
+  unit : Laid passes U τ
   salt : ∀ p ∈ passes, bytesNat p.salt = saltOf s
   root : ∀ p ∈ passes, ∀ r ∈ p.records,
     bytesNat ((p.weightRoots.lookup r.matmul.weight).getD ByteArray.empty) = rootOf r.matmul.weight
