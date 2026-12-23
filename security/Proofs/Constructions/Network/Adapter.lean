@@ -1,11 +1,12 @@
 import Proofs.Constructions.Core
-import Proofs.Constructions.Network.Sound
+import Proofs.Constructions.Network.Rows
 import security.Proofs.Protocols.Network
 
 /-!
 # Network accounting and Core: the check in the period, and what crossed a monitored link
 
-The only file that reads Core. `sound_of_run` puts the records check in Core's period, as the check of `Rounds.network`.
+The only file that reads Core. `sound_of_run` puts the records check in Core's period, as the check of `Rounds.network`, and
+`rows_sound_of_run` the rows check.
 
 Core's `Pebbling.ingress` takes three premises: the run fits the hardware (`Fits`), one
 route enters the chosen devices (`Mediated`), and an authentic report of that route's values. The deployed check gives
@@ -45,6 +46,20 @@ theorem sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.Party
   obtain ⟨m, d, s, i, r, c, hd, hs, hr, hc, ok⟩ := run.report mem
   obtain ⟨_, _, ok⟩ := accepted_iff.1 ok
   exact ⟨m, d, s, i, r, c, hd, hs, hr, hc, fun D signed honest unforged => sound ok signed honest unforged⟩
+
+/-- **The same for the rows check**, whose declaration `d` states only the parameters: the message `r` reads as the run's
+records, and at every honest and unforged attester what crossed the link is a lane schedule's, or a named collision. -/
+theorem rows_sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.Party} {policy : Rounds.Message → Bool}
+    {accounting : List (Rounds.Graph I 1)} {input : I attester X} {observe : X → Rounds.Message}
+    {select : Rounds.Message → Option NetworkVerifier.RowsAudit.Params}
+    {read : Rounds.Message → Option NetworkVerifier.Records.Commitment} (run : AcceptedRun I p v policy accounting)
+    (mem : Rounds.network attester v input observe select (fun s r => (read r).any fun c => accepted (rowsCheck s c ())) ∈ accounting) :
+    ∃ m d s i r c, run.Declared m d ∧ select d = some s ∧ run.SentBy attester m i r ∧ read r = some c ∧
+      ∀ D : RowsDevice s, D.Honest → D.Unforged (certifiedOf c) →
+        RowsRelation s D ∨ Collides (D.Hashed c) (D.Hashed c) := by
+  obtain ⟨m, d, s, i, r, c, hd, hs, hr, hc, ok⟩ := run.report mem
+  obtain ⟨_, _, ok⟩ := accepted_iff.1 ok
+  exact ⟨m, d, s, i, r, c, hd, hs, hr, hc, fun D honest unforged => rows_sound ok honest unforged⟩
 
 /-! ## The link's values -/
 

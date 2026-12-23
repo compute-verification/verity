@@ -1,6 +1,21 @@
 import Proofs.Constructions.Network.Sound
 import Proofs.Properties.Hash.Lms
 
+/-!
+# Network accounting: the rows check, which the relay runs
+
+`rowsCheck` (`network-rows`, `verity/network-rows/v1`) reads each window's requests, responses and fails records, raw and then
+certified, and audits their grids. It takes no declaration: the schedule it compares the egress with is the one that egress
+shows. So what it establishes is `RowsRelation`, that some lane schedule within the registered limits explains the traffic,
+and not `Relation` at a given opening.
+
+* `rows_accepts_iff`: the accept, exactly. Its certificate clause, `Certifies`, is the records check's.
+* `rows_sound`: an accept, at an honest attester whose signatures are unforged, gives `RowsRelation`, or a named collision.
+* `rows_explained`: `Relation` then holds at some opening, read off the traffic. `explained` says that of any left-packed traffic.
+
+`RowsComplete.lean` has the converse, and `rows_not_relation`, which separates the two relations.
+-/
+
 set_option autoImplicit false
 
 namespace Verity.Constructions.Network
@@ -36,6 +51,8 @@ def wire (p : NetworkVerifier.RowsAudit.Params) : NetworkVerifier.Check.Params w
 
 variable {p : NetworkVerifier.RowsAudit.Params} {c : NetworkVerifier.Records.Commitment}
 
+/-- **A window's raw record `g` in one role, held to its certified record**: the pair names the role, its link, direction
+and window, and the certified one certifies `g`'s grid and status under the schedule's grid and digest. -/
 def Bound (p : NetworkVerifier.RowsAudit.Params) (w : ℕ) (role : String × String × Direction)
     (raw cert : Option Published) (g : BlockGrid) : Prop :=
   raw = some (.raw role.1 w g.status g.grid) ∧ ∃ r, cert = some (.certified r) ∧
@@ -125,7 +142,8 @@ theorem mapM_range {β : Type} {f : ℕ → Except String β} {n : ℕ} {l : Arr
     Array.getElem_toList]
   exact ⟨fun ⟨h, k⟩ => ⟨h.symm, fun i hi => k i hi (h ▸ hi)⟩, fun ⟨h, k⟩ => ⟨h.symm, fun i hi _ => k i hi⟩⟩
 
-/-- What an accepted commitment holds. -/
+/-- **The commitment holds the run's records**: for each window its requests, responses and fails, in that order, each raw
+and then certified. -/
 structure RunRecords (p : NetworkVerifier.RowsAudit.Params) (c : NetworkVerifier.Records.Commitment)
     (ing eg fa : Array BlockGrid) : Prop where
   records : c.records.size = 6 * p.windows
@@ -156,7 +174,8 @@ theorem recordsOf_iff {rs : Array (Array BlockGrid)} :
     rintro ⟨_, _, _, -, h⟩
     exact hsz h.records
 
-/-- **The rows check accepts exactly the runs whose records are certified and pass the rows audit.** -/
+/-- **The rows check accepts exactly the commitments whose every record is certified and whose grids pass the rows audit**,
+the deployed `NetworkAttester.Rows.audit`. What passing means of the grids is `audit_facts`. -/
 theorem rows_accepts_iff : (∃ pub prof, rowsCheck p c () = .accept pub prof) ↔
     ∃ ing eg fa, RunRecords p c ing eg fa ∧ ∃ sm, NetworkAttester.Rows.audit (rowsParams p.schedule) ing eg fa = .ok sm := by
   have key : (∃ pub prof, rowsCheck p c () = .accept pub prof) ↔ ∃ sm, auditOf p c = .ok sm := by
@@ -179,7 +198,8 @@ theorem rows_accepts_iff : (∃ pub prof, rowsCheck p c () = .accept pub prof) �
 
 /-! ## What the rows audit establishes -/
 
-/-- A lane schedule within the registered limits, over `H` buckets. -/
+/-- **A lane schedule within the registered limits**, over `H` buckets: connections admitted in order, each with at most
+`egress_cells` cells of data, and one with none admitted so late that the run ended in its delay. -/
 structure LaneSchedule (q : NetworkAttester.Rows.Params) (H : ℕ) (s : Schedule) (data : Array (Array ByteArray)) : Prop where
   lanes : s.adm.size = data.size
   cells : s.cells = data.map fun d => NetworkAttester.Rows.laneCells q.slots d.size
@@ -187,7 +207,8 @@ structure LaneSchedule (q : NetworkAttester.Rows.Params) (H : ℕ) (s : Schedule
   limit : ∀ i < data.size, (data.getD i #[]).size ≤ q.egressCells
   cut : ∀ i < data.size, (data.getD i #[]).size = 0 → H ≤ s.adm.getD i 0 + q.delay
 
-/-- The ingress records `ing` are the schedule's. -/
+/-- **The ingress grids are the schedule's**, by the deployed reading: complete left-packed rows of cells, whole groups of
+`r` a connection, each connection's in consecutive buckets from its admission to its `END`'s (`ingressHolds`). -/
 def IngressHeld (q : NetworkAttester.Rows.Params) (adm : Array ℕ) (ing : Array BlockGrid) : Prop :=
   ∃ frames cells conns, NetworkAttester.Rows.framesOf q (q.lanes * q.slots) "ingress" ing = .ok frames ∧
     NetworkAttester.Rows.cellsOf q "ingress" frames = .ok cells ∧
@@ -226,6 +247,8 @@ theorem egressOf_size (N : ℕ) (rows : Array (Array Cell)) :
   dsimp only
   split <;> simpa using hx
 
+/-- **What a passed rows audit says of the grids**: some lane schedule and data within the limits render the egress rows
+cell for cell, and the ingress is that schedule's. -/
 theorem audit_facts {q : NetworkAttester.Rows.Params} {ing eg fa : Array BlockGrid} {sm : NetworkAttester.Rows.Summary}
     (h : NetworkAttester.Rows.audit q ing eg fa = .ok sm) :
     ∃ data frames cells, NetworkAttester.Rows.framesOf q (q.lanes * q.slots) "egress" eg = .ok frames ∧
@@ -388,20 +411,29 @@ structure RowsDevice.Honest (D : RowsDevice p) : Prop where
 /-- The ingress records of what arrived, each complete. -/
 def RowsDevice.ingress (D : RowsDevice p) : Array BlockGrid := (Array.range p.windows).map fun w => ⟨none, D.arrived w⟩
 
+/-- The cells the link carries out in bucket `t` when schedule `s` serves `data`. -/
+def bucketCells (p : NetworkVerifier.RowsAudit.Params) (s : Schedule) (data : Array (Array ByteArray)) (t : ℕ) : Array Cell :=
+  (NetworkAttester.Rows.expectedRows (rowsParams p.schedule) s data (buckets (wire p))).getD t #[]
+
+/-- A cell's bits on the wire. -/
+def cellBits (p : NetworkVerifier.RowsAudit.Params) (c : Cell) : List Bool :=
+  NetworkVerifier.Check.bitsOfBytes (c.encode p.schedule.cellBytes)
+
 /-- Bucket `t`'s row on the link when schedule `s` serves `data`: its cells' bits in the first slots. -/
 def renderedRow (p : NetworkVerifier.RowsAudit.Params) (s : Schedule) (data : Array (Array ByteArray)) (t : ℕ) :
-    NetTiming.Row (wire p).grid.allocation (List Bool) := fun σ =>
-  ((NetworkAttester.Rows.expectedRows (rowsParams p.schedule) s data (buckets (wire p))).getD t #[])[σ.1]?.map fun c =>
-    NetworkVerifier.Check.bitsOfBytes (c.encode p.schedule.cellBytes)
+    NetTiming.Row (wire p).grid.allocation (List Bool) := fun σ => (bucketCells p s data t)[σ.1]?.map (cellBits p)
 
-/-- **The rows relation.** -/
+/-- **The rows relation**: some lane schedule within the registered limits, with some data, is what crossed the link. In
+every bucket the egress row is that schedule's rendering, with no cell past the row's slots, and both directions' statuses
+are complete; and what arrived is that schedule's ingress. It fixes no data and no admission beforehand. -/
 def RowsRelation (p : NetworkVerifier.RowsAudit.Params) (D : RowsDevice p) : Prop :=
   ∃ s data, LaneSchedule (rowsParams p.schedule) (buckets (wire p)) s data ∧
-    (∀ t < buckets (wire p), ∃ h : t < D.seen.length,
+    (∀ t < buckets (wire p), (bucketCells p s data t).size ≤ (wire p).grid.allocation ∧ ∃ h : t < D.seen.length,
       (∀ ℓ, D.seen[t].rows ℓ = renderedRow p s data t) ∧ ∀ κ, D.seen[t].status κ = NetTiming.Status.complete) ∧
     IngressHeld (rowsParams p.schedule) s.adm D.ingress
 
-/-- The strings hashed in a run of the rows check. -/
+/-- The strings hashed in a run of the rows check: the certified records' and the attester's (`Device.Hashed`, at no
+declared link), the trees of what arrived, and the tree and head the check recomputes of each raw record. -/
 def RowsDevice.Hashed (D : RowsDevice p) (c : NetworkVerifier.Records.Commitment) (x : ByteArray) : Prop :=
   D.toDevice.Hashed (certifiedOf c) ⟨#[]⟩ .empty x ∨ (∃ w < p.windows, TreeString (wire p).grid (D.arrived w) x) ∨
     ∃ role ∈ roles p.link, ∃ w < p.windows, ∃ st grid, Published.raw role.1 w st grid ∈ c.records ∧
@@ -409,7 +441,9 @@ def RowsDevice.Hashed (D : RowsDevice p) (c : NetworkVerifier.Records.Commitment
         ∃ H, recordHead role.2.1 role.2.2 w grid st (gridOf p.schedule (role.1 == "fails")) p.digest true = .ok H ∧
           HeadString H x)
 
-/-- **The rows check is sound.** -/
+/-- **The rows check is sound.** If it accepts, the attester is honest on both directions of the link and its signatures are
+unforged, then what crossed the link is a lane schedule's within the registered limits (`RowsRelation`), or two distinct
+strings of the run have one SHA-512 digest. Error 0. `AllCertified` is no premise: the check asks for every certificate. -/
 theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok : rowsCheck p c () = .accept pub prof)
     {D : RowsDevice p} (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) :
     RowsRelation p D ∨ Collides (D.Hashed c) (D.Hashed c) := by
@@ -467,16 +501,21 @@ theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok :
     fun he hs hb hw' hst => (honest.device.truthful _ he hs _ hb _ hw hw').1 hst _ hi _ (by
       change D.seen[t / p.schedule.window * p.schedule.window + t % p.schedule.window]? = _
       rw [hti]; exact hseen)
-  refine ⟨hlen, fun ℓ => ?_, fun κ => ?_⟩
+  have hq : t / p.schedule.window * (rowsParams p.schedule).window + t % p.schedule.window = t := hti
+  obtain ⟨row, hr, hS, hF, hslot⟩ := hrow _ hi
+  obtain ⟨cs, hcs, henc⟩ := cellsOf_ok hce hF
+  rw [hq] at hcs
+  have hcs' : cs = bucketCells p sm.schedule data t := by
+    unfold bucketCells
+    rw [← hrows t ht, Array.getD_eq_getD_getElem?, hcs]; rfl
+  refine ⟨?_, hlen, fun ℓ => ?_, fun κ => ?_⟩
+  · have := congrArg Array.size henc
+    rw [Array.size_map] at this
+    rw [← hcs', this]
+    exact Array.size_filterMap_le.trans hS.le
   · obtain ⟨-, hgrid⟩ := honest.device.truthful e he hs (Fin.castAdd _ ℓ) (by rw [boundary_wire.1, hd, hl]) _ hw hwin
     obtain ⟨par, dl, hrec⟩ := hgrid ℓ rfl
     obtain ⟨hgg, -⟩ := GridProofs.recordHead_grid_inj cf hrec hhead (fun x hx => .inl (.inr (.inr ⟨ℓ, _, hw, hx⟩))) tree
-    obtain ⟨row, hr, -, hF, hslot⟩ := hrow _ hi
-    obtain ⟨cs, hcs, henc⟩ := cellsOf_ok hce hF
-    have hq : t / p.schedule.window * (rowsParams p.schedule).window + t % p.schedule.window = t := hti
-    rw [hq] at hcs
-    have hcs' : cs = (NetworkAttester.Rows.expectedRows (rowsParams p.schedule) sm.schedule data (buckets (wire p))).getD t #[] := by
-      rw [← hrows t ht, Array.getD_eq_getD_getElem?, hcs]; rfl
     rw [← hgg] at hr
     simp only [Device.grid, bytesGrid] at hr
     rw [Array.getElem?_map, List.getElem?_toArray, List.getElem?_range (by exact hi), Option.map_some, Option.some.injEq] at hr
@@ -502,12 +541,133 @@ theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok :
       | some c =>
         rw [hc] at hσ
         have hσ : NetworkVerifier.Check.bytesOfBits f = c.encode p.schedule.cellBytes := Option.some.inj hσ
-        rw [Option.map_some, ← hσ, Bytes.bitsOfBytes_bytesOfBits (by have := honest.device.row_length hf; omega)]
+        rw [Option.map_some, cellBits, ← hσ, Bytes.bitsOfBytes_bytesOfBits (by have := honest.device.row_length hf; omega)]
   · induction κ using Fin.addCases with
     | left ℓ =>
       exact complete he hs (by rw [boundary_wire.1, hd, hl]) hwin ((GridProofs.recordHead_head hhead).2.2.2.1.trans hst)
     | right ℓ =>
       exact complete he' hs' (by rw [boundary_wire.2, hd', hl']) hwin'
         ((GridProofs.recordHead_head hhead').2.2.2.1.trans hst')
+
+/-! ## What the relation bounds, and what it leaves to `Relation` -/
+
+theorem getElem?_flatMap_range {α : Type} (g : ℕ → List α) {H t s : ℕ} (ht : t < H) (hs : s < (g t).length) :
+    ((List.range H).flatMap g)[((List.range t).map fun u => (g u).length).sum + s]? = (g t)[s]? := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_lt ht
+  rw [show t + m + 1 = t + (m + 1) by omega, List.range_add, List.flatMap_append,
+    ← List.length_flatMap, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left, List.range_succ_eq_map]
+  simp only [List.map_cons, List.flatMap_cons, Nat.add_zero]
+  rw [List.getElem?_append_left hs]
+
+theorem handing_eq {T W : ℕ} {syncs : Fin W → NetworkAttester.ClockSync} (zero : ∀ v, (syncs v).delta = 0) :
+    ∀ {fs : List NetworkAttester.LogicalFrame} {last : ℕ}, (∀ f ∈ fs, f.index = 0 ∧ f.anchor / T < W ∧ last ≤ f.anchor) →
+      fs.Pairwise (·.anchor ≤ ·.anchor) → NetworkAttester.handingFrom T W syncs last fs = fs.map (·.anchor)
+  | [], _, _, _ => rfl
+  | f :: fs, last, h, hp => by
+    obtain ⟨hi, hw, hl⟩ := h f List.mem_cons_self
+    have hh : max (NetworkAttester.eligible f (syncs ⟨f.anchor / T, hw⟩)) last = f.anchor := by
+      simp only [NetworkAttester.eligible, zero, hi, Nat.zero_mul, Nat.zero_div]; omega
+    simp only [NetworkAttester.handingFrom, hw, ↓reduceDIte, hh, List.map_cons]
+    rw [handing_eq zero (fun g hg => ⟨(h g (.tail _ hg)).1, (h g (.tail _ hg)).2.1, List.rel_of_pairwise_cons hp hg⟩) hp.of_cons]
+
+/-- **Any left-packed traffic is some opening's**: the opening of its own frames, each declared for the bucket it left in.
+So `Relation` bounds something only at an opening fixed before the traffic. -/
+theorem explained {q : NetworkVerifier.Check.Params} {seen : List (Seen q)} (row : Fin q.egress.size → ℕ → List (List Bool))
+    (short : ∀ ℓ, ∀ t < buckets q, (row ℓ t).length ≤ q.grid.allocation)
+    (bytes : ∀ ℓ, ∀ t < buckets q, ∀ f ∈ row ℓ t, f.length = 8 * q.grid.frameBytes)
+    (h : ∀ t < buckets q, ∃ h : t < seen.length, (∀ ℓ, seen[t].rows ℓ = fun σ => (row ℓ t)[σ.1]?) ∧
+      ∀ κ, seen[t].status κ = NetTiming.Status.complete) :
+    ∃ a, EvidenceFits q a ∧ Relation q a seen := by
+  let F : Fin q.egress.size → List NetworkAttester.LogicalFrame := fun ℓ =>
+    (List.range (buckets q)).flatMap fun t => (row ℓ t).map fun f => ⟨f, t, 0⟩
+  let σ₀ : NetworkAttester.ClockSync := ⟨0, 1, by decide⟩
+  let a : NetworkVerifier.Check.Evidence := ⟨Array.ofFn fun ℓ => ⟨F ℓ, Array.replicate q.windows σ₀⟩⟩
+  have link : ∀ ℓ, declaredLink q a ℓ = ⟨F ℓ, Array.replicate q.windows σ₀⟩ := fun ℓ => by
+    simp [declaredLink, a, Array.getD_eq_getD_getElem?]
+  have fit : EvidenceFits q a := by
+    refine ⟨by simp [a], fun l hl => ?_, fun l hl f hf => ?_⟩ <;>
+      obtain ⟨ℓ, rfl⟩ := (Array.mem_ofFn).mp (Array.mem_toList_iff.mp hl)
+    · simp
+    · simp only [F, List.mem_flatMap, List.mem_range, List.mem_map] at hf
+      obtain ⟨t, ht, f, hf, rfl⟩ := hf
+      exact bytes ℓ t ht f hf
+  refine ⟨a, fit, fun t ht => ?_⟩
+  obtain ⟨hl, hr, hs⟩ := h t ht
+  refine ⟨hl, fun ℓ => (hr ℓ).trans ?_, hs⟩
+  have hT : 0 < q.grid.buckets := Nat.pos_of_ne_zero fun h => by simp [buckets, h] at ht
+  have hand : NetworkAttester.handingBuckets q.grid.buckets q.windows (Properties.Certifier.declared q.windows
+      (declaredLink q a ℓ)) (F ℓ) = (F ℓ).map (·.anchor) := by
+    refine handing_eq (fun v => ?_) (fun f hf => ?_) ?_
+    · rw [link]; simp [Properties.Certifier.declared, Array.getD_eq_getD_getElem?, σ₀]
+    · simp only [F, List.mem_flatMap, List.mem_range, List.mem_map] at hf
+      obtain ⟨t, ht, f, -, rfl⟩ := hf
+      exact ⟨rfl, Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact ht), Nat.zero_le _⟩
+    · refine List.pairwise_flatMap.mpr ⟨fun t _ => ?_, List.pairwise_lt_range.imp fun {t u} htu f hf g hg => ?_⟩
+      · exact List.pairwise_map.mpr (List.pairwise_of_forall fun _ _ => le_rfl)
+      · obtain ⟨_, -, rfl⟩ := List.mem_map.mp hf
+        obtain ⟨_, -, rfl⟩ := List.mem_map.mp hg
+        exact htu.le
+  have enq : ∀ u < buckets q, NetworkAttester.enqueued q.grid.buckets q.windows (Properties.Certifier.declared q.windows
+      (declaredLink q a ℓ)) (declaredLink q a ℓ).frames u = (row ℓ u).length := by
+    intro u hu
+    have hf : (declaredLink q a ℓ).frames = F ℓ := by rw [link]
+    unfold NetworkAttester.enqueued
+    rw [ite_eq_left (by exact hu), hf, hand]
+    simp only [F, List.map_flatMap, List.map_map, Function.comp_def, List.map_const', List.count_flatMap, List.count_replicate]
+    obtain ⟨m, hm⟩ := Nat.exists_eq_add_of_lt hu
+    rw [show buckets q = u + 1 + m by omega, List.range_add, List.range_succ]
+    simp only [List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.map_map]
+    rw [List.sum_eq_zero, List.sum_eq_zero]
+    · simp
+    · intro x hx
+      obtain ⟨v, -, rfl⟩ := List.mem_map.mp hx
+      simp; omega
+    · intro x hx
+      obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hx
+      have := List.mem_range.mp hv
+      simp; omega
+  have queue : ∀ u ≤ buckets q, NetworkAttester.queue q.grid.allocation (NetworkAttester.enqueued q.grid.buckets q.windows
+      (Properties.Certifier.declared q.windows (declaredLink q a ℓ)) (declaredLink q a ℓ).frames) u = 0 := by
+    intro u hu
+    induction u with
+    | zero => rfl
+    | succ u ih =>
+      have := short ℓ u (by omega)
+      rw [NetworkAttester.queue, ih (by omega), enq u (by omega)]
+      omega
+  have rel : ∀ u < buckets q, releases q a ℓ u = (row ℓ u).length := fun u hu => by
+    have := short ℓ u hu
+    simp only [releases, NetworkAttester.released, queue u hu.le, enq u hu]
+    omega
+  have sums : (List.range t).map (releases q a ℓ) = (List.range t).map fun u => (row ℓ u).length :=
+    List.map_congr_left fun u hu => rel u ((List.mem_range.mp hu).trans ht)
+  rw [declaredRow_eq, rel t ht, sums]
+  funext σ
+  split
+  · rename_i hσ
+    have := getElem?_flatMap_range (fun t => (row ℓ t).map fun f => (⟨f, t, 0⟩ : NetworkAttester.LogicalFrame)) (s := σ.1) ht
+      (by simpa using hσ)
+    simp only [List.length_map] at this
+    rw [link, NetworkAttester.payloads, this, List.getElem?_map, List.getElem?_eq_getElem hσ]
+    rfl
+  · exact List.getElem?_eq_none (by omega)
+
+/-- **An accepted rows run satisfies `Relation` for some opening, read off its own traffic**, so `traffic` and `bits_out`
+hold of it at that opening. For no opening named beforehand does it follow (`rows_not_relation`). -/
+theorem rows_explained {D : RowsDevice p} (honest : D.Honest) (h : RowsRelation p D) :
+    ∃ a, EvidenceFits (wire p) a ∧ Relation (wire p) a D.seen := by
+  obtain ⟨s, data, -, hrow, -⟩ := h
+  have rows : ∀ t < buckets (wire p), ∃ h : t < D.seen.length,
+      (∀ ℓ, D.seen[t].rows ℓ = fun σ => ((bucketCells p s data t).toList.map (cellBits p))[σ.1]?) ∧
+      ∀ κ, D.seen[t].status κ = NetTiming.Status.complete := fun t ht => by
+    obtain ⟨-, hl, hr, hs⟩ := hrow t ht
+    exact ⟨hl, fun ℓ => (hr ℓ).trans (by funext σ; simp [renderedRow]), hs⟩
+  refine explained (fun _ t => (bucketCells p s data t).toList.map (cellBits p)) (fun _ t ht => by simpa using (hrow t ht).1)
+    (fun ℓ t ht f hf => ?_) rows
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hf
+  obtain ⟨hl, hr, -⟩ := rows t ht
+  refine honest.device.padded _ (List.getElem_mem hl) ℓ ⟨i, lt_of_lt_of_le (by simpa using hi) (hrow t ht).1⟩ _ ?_
+  rw [hr]
+  exact List.getElem?_eq_getElem hi
 
 end Verity.Constructions.Network

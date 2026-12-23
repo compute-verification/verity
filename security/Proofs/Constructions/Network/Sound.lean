@@ -205,6 +205,16 @@ theorem sum_releases_le (ℓ : Fin p.egress.size) (u : ℕ) :
   unfold releases
   omega
 
+/-- The declared row at bucket `u`, slot by slot. -/
+theorem declaredRow_eq (ℓ : Fin p.egress.size) (u : ℕ) : declaredRow p a ℓ u = fun s : Fin p.grid.allocation =>
+    if s.1 < releases p a ℓ u then
+      some (NetworkAttester.payloads (declaredLink p a ℓ).frames (((List.range u).map (releases p a ℓ)).sum + s.1))
+    else none := by
+  funext s
+  simp only [declaredRow, NetworkAttester.expectedRow, NetworkAttester.fifoGrid, NetworkAttester.fill]
+  rw [Properties.NetworkRecords.Program.offset_last (NetworkAttester.released p.grid.allocation _)]
+  rfl
+
 /-- The declared row at bucket `u`: the next frames in the declared order, after those released before it. -/
 theorem rowFrames_declared (ℓ : Fin p.egress.size) (u : ℕ) : NetTiming.rowFrames (declaredRow p a ℓ u) =
     (((declaredLink p a ℓ).frames.map (·.payload)).drop ((List.range u).map (releases p a ℓ)).sum).take
@@ -212,14 +222,7 @@ theorem rowFrames_declared (ℓ : Fin p.egress.size) (u : ℕ) : NetTiming.rowFr
   have hs := sum_releases_le (a := a) ℓ (u + 1)
   rw [List.range_succ, List.map_append, List.sum_append] at hs
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero] at hs
-  have h : declaredRow p a ℓ u = fun s : Fin p.grid.allocation => if s.1 < releases p a ℓ u then
-      some (NetworkAttester.payloads (declaredLink p a ℓ).frames (((List.range u).map (releases p a ℓ)).sum + s.1))
-        else none := by
-    funext s
-    simp only [declaredRow, NetworkAttester.expectedRow, NetworkAttester.fifoGrid, NetworkAttester.fill]
-    rw [Properties.NetworkRecords.Program.offset_last (NetworkAttester.released p.grid.allocation _)]
-    rfl
-  rw [NetTiming.rowFrames, h, ofFn_prefix (releases_le ℓ u) fun s =>
+  rw [NetTiming.rowFrames, declaredRow_eq, ofFn_prefix (releases_le ℓ u) fun s =>
     NetworkAttester.payloads (declaredLink p a ℓ).frames (((List.range u).map (releases p a ℓ)).sum + s)]
   refine List.ext_getElem (by simp; omega) fun j h1 h2 => ?_
   simp only [List.length_map, List.length_range] at h1

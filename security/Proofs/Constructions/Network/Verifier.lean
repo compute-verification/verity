@@ -5,10 +5,12 @@ import Proofs.Properties.NetworkPeriod
 /-!
 # Network accounting: the deployed checks
 
-Two executables, over different inputs. No composition of their verdicts is in Lean.
+Three executables. No composition of their verdicts is in Lean.
 
 * `recordsCheck` (`network-records`, `verity/network-records/v3`) compares every egress record with the declared
   schedule. Its launcher is `lean_audit.Audit`, which only tests call; no configuration's list has it.
+* the rows check (`network-rows`, `verity/network-rows/v1`), which the relay's check launches, is in `Rows.lean`. The clause
+  it shares with the records check, `Certifies`, is here.
 * `periodCheck` (`network-period`, `verity/certifier/v0`) is the communication entry of onsite's list
   (`Core.Onsite.communication`). It compares registrations, certificates and one-stage answers, and publishes `K`.
 -/
