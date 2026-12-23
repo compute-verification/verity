@@ -47,8 +47,13 @@ list to its last round (`entryHolds`, `onsiteHolds`); it is cited, not imported,
 | `Faithful`: the attester uses the coins' key and reads; the answers are a function of `M` bits held, `E` bits sent and the reads so far | `erasure` | conditional: the device model. `premises_hold` is an instance at an honest device, and shows it of no deployed attester. It carries every tier counted (`M`), all egress counted (`E`), no side channel and the key's secrecy |
 | the key and the reads are uniform and independent | `erasure` | conditional, in its space. The code derives both from fresh bytes by SHA-512 (`WipeSpec.key`, `coinIndex`); that step is priced nowhere |
 | the labels' PRF advantage is small | nothing: it is a term of `erasure`'s bound | open: a computational assumption (`prf/sha-512`). `erasure_needs_prf` shows the term cannot be dropped |
-| `E`, the server's egress during the wipe | `erasure` | conditional: a parameter **nothing in the list measures** for the wipe, so the list's accept alone gives no erasure bound. `checkCounted` (`verity/wipe/counted/v0`), tied to the network attester's count over the wipe's span, would supply it; only the older `CoreOnsiteComposition` has it, run by `onsite-counted` |
+| `E`, the server's egress during the wipe | `erasure` | conditional: a parameter **nothing in the list measures** for the wipe, so the list's accept alone gives no erasure bound. The deployed route to it is `wipeCountTied` (`Proofs/Properties/Pous/WipeCount.lean`) with `CountRan` and `SentWithinCapacity`, for the counted wipe (`checkCounted`, `verity/wipe/counted/v0`), which only `onsite-counted` runs |
 | `foreignBits + E ≤ q` | `erasure` | arithmetic |
+
+How `erasure`'s egress relates to the deployed counted theorem's: `wipeCountTied` bounds the bits a link sent between two
+marks, where `erasure` takes what the outside holds as a string of `E` bits. Going from the first to the second needs that
+link to be the only way out, which `Faithful` carries. `WipeSurvivorBound` instead allows any set of `2^E` egress strings
+and pays `δ_net` for the rest. `checkCounted` accepts only what `check` accepts, so its accept gives the same `Relation`.
 
 ## For Core
 

@@ -74,7 +74,7 @@ the coins: the probability that the last round accepts, with no break of the run
 all `q` bits of its uniform prior content, is at most `2^-128` plus the labels' PRF advantage, once `q` is at least the
 check's own formula at the session's `k` (`foreignBits`: the labels it can miss unseen, and the memory past the fill)
 plus the egress `E`. The bound is one wipe's. Two inputs are unpriced: nothing in the list measures `E`, so its accept alone
-gives no erasure bound (the counted check would supply it), and the key and reads are taken uniform where the code derives
+gives no erasure bound (the deployed route to it is `wipeCountTied`, for the counted wipe, which is not in the list), and the key and reads are taken uniform where the code derives
 them by SHA-512. -/
 theorem erasure {pp : WipeSpec.Params} {session : ByteArray} {q κ M E : ℕ} {key : Bits κ → ByteArray}
     {dev : Coins pp q κ → SignedWipeParty} {P : Prover pp.wipe.labels pp.wipe.k 512 q M E}
