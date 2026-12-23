@@ -156,8 +156,8 @@ OPEN. What a masked run at Core's rounds would have to satisfy for `masked_at_se
 `zkFlock_properties`, to be properties of a verifier that runs. The masked setting is `Masked.setting` and item 1 is
 `Argument/Masked/Setup.lean`'s `maskedTable_of_setup`; item 2 is proved, as `Argument/Masked/Simulate.lean`'s
 `simulatesZk` (Core's masked runs are plays of `maskedTable`) with its consequences `knowledge_sound_of_masked_setting`
-and `sound_of_masked_setting` (`Argument/Masked/Headline.lean`), under `Plan.PlanAgreesZ`. Items 3 and 4 are stated and
-reduced at Core's run, each to a named open premise (`Argument/Masked/Complete.lean`, `Argument/Masked/Zk.lean`).
+and `sound_of_masked_setting` (`Argument/Masked/Headline.lean`), under `Plan.PlanAgreesZ`. Item 3(a) is
+proved; the rest of items 3 and 4 is stated and reduced at Core's run, to named open premises (`Argument/Masked/Complete.lean`, `Argument/Masked/Zk.lean`).
 
 1. A masked setting. A function `settingZk p sample bound` returning a setting whose setup yields a statement `t`
    with `MaskSlot t`, a table `Tz : TabZK 𝔽 mPts` with `Tz.S = stmtOf t wf (regionsOf t)`, and Core rounds for the
@@ -175,8 +175,8 @@ reduced at Core's run, each to a named open premise (`Argument/Masked/Complete.l
    `honestReplyZk`, the deployed pure masked session `FlockComplete.sessionSZk` as Core's replies, on the tape window
    `windowZk` (the nonce and one executable cell).
    (a) Completeness: the coins it is refused on (`RefusedZk`) have probability at most `δZk t` over Core's live coins
-       (`pr_refusedZk_le`, proved); that the run is accepted off them is `MaskedAcceptsOff`, open, and
-       `complete_of_masked_fitted` is the completeness at `δZk t` from it.
+       (`pr_refusedZk_le`) and off them the run is accepted (`Argument/Masked/Accepts.lean`, `accepts_off`): completeness
+       at `δZk t` is proved, `complete_of_masked_fitted`, for a setting `ServedZk` holds of.
    (b) The refinement: at every Core coin vector, the honest run's law over the window is Core's run against a uniform
        nonce and the table model's honest output (`ZkEveryCoin.outExe`, refused coins through the cut view), read by the
        concrete reading `readingZk s t Tz` (`Argument/Masked/Reading.lean`: the coins `czZk`, at the rounds `RefusedZk`

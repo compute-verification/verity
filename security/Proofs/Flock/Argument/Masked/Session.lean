@@ -7,7 +7,6 @@ import Proofs.Flock.Argument.Masked.Rep
 
 * `session_run`: the pure masked session returns, with the link message and its two repetitions' sends, and its files
   are their proofs encoded, wherever each repetition returns (the second's rank check at the first's claim points).
-* `Honest`: what the honest masked session is at Core's live coins; `honest_live`: outside `RefusedZk` it is that.
 -/
 
 set_option autoImplicit false

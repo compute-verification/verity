@@ -22,9 +22,8 @@ The masked (`--zk`) Flock argument as Core's rounds run it (`Rounds.Protocol.int
   one (`pr_slot_le`, `pr_slot_eq_le`, `pr_rho_le`, the mask-rank bound `MaskRank.maskRankBound`).
 * `refusedZk_guards`: what that bound takes of the setting (`CountsFit`, `RankReads`) holds at every one `Masked.fitted`
   builds, from the plan's form (`plan_of_setting`) and the setup's layout.
-* `MaskedAcceptsOff`: **open**. At every live coin vector outside `RefusedZk`, Core's run against the honest masked
-  replies is accepted.
-* `complete_of_masked_fitted`: `CompleteOfMaskedFitted` from `MaskedAcceptsOff`.
+* `CompleteOfMaskedFitted`: the statement of masked completeness at Core's run, which `complete_of_masked_fitted`
+  (`Masked/Accepts.lean`) proves: outside `RefusedZk` the run is accepted (`accepts_off`).
 -/
 
 set_option autoImplicit false
@@ -477,8 +476,9 @@ theorem repCoins_ok {t : _root_.Flock.Stmt} {claims : ℕ} {plan : Array ℕ} (h
 theorem plan_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
     (h : Verity.Flock.Masked.setting p sample bound = .ok s)
     (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
-    ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧
-      s.schedule.plan = planZk t sch (2 + s.spec.points * t.regions.size) := by
+    ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧ 25 ≤ t.m ∧ t.m ≤ 35 ∧
+      s.schedule.plan = planZk t sch (2 + s.spec.points * t.regions.size) ∧
+      (∀ c ∈ tailCoins sch, 1 ≤ c ∧ c ≤ 65536) ∧ 6 ≤ (tailCoins sch).size := by
   obtain ⟨t', rounds, hs, -, -, hr, hp, -⟩ := settingWith_ok Verity.Flock.Masked.ops h
   obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs.symm.trans ht))).2
   change Verity.Flock.Masked.repRounds t' _ = _ at hr
@@ -489,7 +489,8 @@ theorem plan_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {b
     rw [hc] at hr
     obtain rfl := Option.some.inj hr
     obtain ⟨sch, tPad, h1, h4⟩ := repCoins_ok (by omega) hc
-    refine ⟨sch, tPad, h1, ?_⟩
+    obtain ⟨h2, h3⟩ := ZkHidden.schedule_range h1
+    refine ⟨sch, tPad, h1, h2, h3, ?_, tail_ok h1⟩
     rw [hp, Array.map_map, Array.toList_filter, Array.toList_map]
     show List.filter _ (plan.toList.map id) = _
     rw [List.map_id, h4, List.filter_eq_self]
@@ -523,9 +524,7 @@ theorem refusedZk_guards {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
     case isFalse => cases h
     exact ⟨_, h⟩
   obtain ⟨b, hset⟩ := hset
-  obtain ⟨sch, tPad, hs, hp⟩ := plan_of_setting hset ht
-  obtain ⟨h1, h2⟩ := ZkHidden.schedule_range hs
-  obtain ⟨h5, h6⟩ := tail_ok hs
+  obtain ⟨sch, tPad, -, h1, h2, hp, h5, h6⟩ := plan_of_setting hset ht
   obtain ⟨hst, hspec, hz⟩ := masked_setupHidden hT hc ht
   have S := Hidden.setupHidden_spec' hst
   obtain ⟨hk, hR, hm⟩ := (_root_.Flock.checkInRange_ok _ _ _).1 S.inRange

@@ -313,8 +313,7 @@ theorem accepts_off {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
   obtain ⟨-, -, -, -, -, -, -, hp, hmw, -⟩ := settingWith_ok Verity.Flock.Masked.ops hset
   have B := stated_of_masked hset hT hc hV.sample.good ht
   have W : Written (Verity.Flock.Masked.tags s.profile.files) s := ⟨hV.table, hV.domain, hV.sample⟩
-  obtain ⟨sch, tPad, hs, hplan⟩ := plan_of_setting hset ht
-  obtain ⟨h1, h2⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range hs
+  obtain ⟨sch, tPad, hs, h1, h2, hplan, -⟩ := plan_of_setting hset ht
   obtain ⟨rb, R, b, HA⟩ := honest_masked B (masked_pinned hT hc ht) hG hs hplan hw ρ.2 hω
   have hcausal := causal_masked sha512 s t' w ρ.2
   unfold honestReplyZk
