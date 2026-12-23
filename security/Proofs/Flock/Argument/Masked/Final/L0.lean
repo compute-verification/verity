@@ -175,7 +175,7 @@ theorem piopZk_roundsZ (z : ZkHidden.ZkTab t) {ω : Live s} {extras : Array _roo
   rw [stZ_setup] at he ⊢
   have hx : extras.size = t.regions.size * (ptsLZ s ω).size := FlockDeploy.extraClaims_size he
   have hp : (ptsLZ s ω).size = s.spec.points := by simp [ptsLZ]
-  exact FlockComplete.piopZk_ofCircuit (by omega) (by omega) (by rw [hx, hp, Nat.mul_comm])
+  exact FlockComplete.ZkTables.piopZk_ofCircuit (by omega) (by omega) (by rw [hx, hp, Nat.mul_comm])
 
 /-- **Repetition `r`'s level-0 query positions are Ligerito's round `k₀ + 8` after its PIOP rounds**, counted from the
 repetition's first round (`piopZk_roundsZ`). -/
@@ -187,9 +187,6 @@ theorem q0Zk_eq (z : ZkHidden.ZkTab t) (ω : Live s) (r : ℕ) {extras : Array _
   rw [lv0Zk_eq z, z.hz, piopZk_roundsZ z he]
   dsimp only
   congr 2
-  funext e
-  congr 1
-  omega
 
 set_option maxHeartbeats 1000000 in
 /-- **Repetition `r` read from the source opens level 0 as the honest repetition does** (the deployed
@@ -223,7 +220,7 @@ theorem repZ_l0_of {z : ZkHidden.ZkTab t} (hPi : SrcPiopZ s t z) (hc : CtxZ s t)
       pC.proof.ligerito.initialProof.salts = pP.proof.ligerito.initialProof.salts := by
   obtain ⟨-, -, hsm, hk0, -, ⟨hn7, hL2, -⟩, hlv, -, -⟩ := ZkExec.zk_schedule_seams _ _ _ _ z.hz
   obtain ⟨hm, hv⟩ := hPi hc w hw c cell n hn r extras he
-  have hnz : z.sch.n ≠ 0 := by rw [hn7, hsm]; omega
+  have hnz : z.sch.n ≠ 0 := by have := stZ_m t; rw [hn7, hsm]; omega
   have hQC := Claims.ZKMal.Masked.FinRep.repCut_open0 (coin := liveCoin s c.2) (n := n) (resp := liveAnswers s c.2)
     (fun _ => rfl) _root_.Flock.Sha512.hash (stZ t) z.sch r.val dom cmC extras icC _ _ _ _ _ hm hnz hk0
     ((hlv 0 (by omega)).q_ne_zero) rfl (by rw [hl]; exact hv) hcut
