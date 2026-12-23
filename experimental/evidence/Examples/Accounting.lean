@@ -183,7 +183,7 @@ theorem bothSteps (same : through (u false) (l false) (spotAt 2) = through (u tr
     exact ⟨mid,r,eq⟩
   obtain ⟨x,one,left⟩ := step false
   obtain ⟨y,two,right⟩ := step true
-  have eq := (ok false).fixed (ok true) (replay false) (replay true) (by decide)
+  have eq := (ok false).fixed (ok true) (replay false) (replay true) (by decide +kernel)
     (by with_unfolding_all rfl) same one two
   subst y
   let t := tile (operands d) i
@@ -207,7 +207,7 @@ theorem bothPositions (same : through (u false) (l false) (passAt 2) = through (
     exact ⟨r,_,v,send,h⟩
   obtain ⟨x,tx,vx,one,left⟩ := opened false
   obtain ⟨y,ty,vy,two,right⟩ := opened true
-  have eq := (ok false).fixed (ok true) (replay false) (replay true) (by decide)
+  have eq := (ok false).fixed (ok true) (replay false) (replay true) (by decide +kernel)
     (by with_unfolding_all rfl) same one two
   subst y
   have exactTable : x = (Store.receipts (operands d) s).get := Store.receipts_fixed (Store.audit (operands d)) s x
@@ -255,7 +255,7 @@ theorem Checks.formed (ok : Checks t m d) (known : (observe eval direct "P" "V" 
   have : j = i := Option.some.inj (hj.symm.trans pick)
   subst j
   have actual := published eval P t decisionIndex ok.played known (r := workAt 2)
-    (by decide) (by with_unfolding_all rfl) hx
+    (by decide +kernel) (by with_unfolding_all rfl) hx
   change Materialized c.2 x (Program.replySource c.1 (offset m (workAt 2))) at actual
   rw [ok.formedOffset] at actual
   have raw : bits (Pearl.honest salt (byte ∘ operands d) i).1 = x ∘ formedBit i := by

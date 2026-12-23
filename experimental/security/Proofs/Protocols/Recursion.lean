@@ -76,38 +76,39 @@ theorem PublicCoins.product {A B H : Type} (past : List A) (fresh : List B)
     · simp [List.countP_map, Function.comp_def, ready, size, each]
     · simp [List.countP_map, Function.comp_def, ready]
 
+/-- An active challenge can occupy different slots on different runs.
+    Decide whether to keep each slot from its own pre-release history.
+    Retain the index and the full history, including unused earlier coins.
+    The equivalence rules out selecting a slot after seeing its bits. -/
+theorem PublicCoins.select {Run J H : Type} {runs : List Run} {width : Nat}
+    {before : J → Run → Option H} {coin : J → Run → Option Message}
+    (fresh : ∀ j, PublicCoins runs width (before j) (coin j))
+    (keep : J → H → Bool) (active : Run → Option (J × H))
+    (whenActive : ∀ w j h, active w = some (j,h) ↔ before j w = some h ∧ keep j h = true) :
+    PublicCoins runs width active (fun w => (active w).bind fun (j,_) => coin j w) := by
+  rintro ⟨j,h⟩ bits
+  by_cases use : keep j h = true
+  · have prior : (fun w => active w = some (j,h)) = (fun w => before j w = some h) := by
+      funext w
+      simp [whenActive,use]
+    have event : (fun w => active w = some (j,h) ∧
+        (active w).bind (fun (i,_) => coin i w) = some (List.ofFn bits)) =
+        (fun w => before j w = some h ∧ coin j w = some (List.ofFn bits)) := by
+      funext w
+      by_cases e : active w = some (j,h)
+      · simp [e,((whenActive w j h).mp e).1]
+      · have absent : before j w ≠ some h := fun a => e ((whenActive w j h).mpr ⟨a,use⟩)
+        simp [e,absent]
+    rw [event,prior]
+    exact fresh j h bits
+  · have skipped (w : Run) : active w ≠ some (j,h) :=
+      fun e => use ((whenActive w j h).mp e).2
+    simp [hits,skipped]
+
 end Verity.Security
 
 namespace Rounds
 variable {I : Inputs} {p v : Party} {X : Type}
-
-/-- Selecting a check from earlier messages preserves every scheduled
-    challenge of the body, including challenges beyond the selected end. -/
-theorem continueWith_schedule (next : Nat) (inputs : List Nat) (body : Protocol I)
-    (choose : List Message → Option (Nat × (List Message → Bool))) (filler : Message)
-    {schedule : List (I v Message × Nat)} {args : List Nat} {check : List Message → Bool}
-    (before : VerifierRounds (body ++ [verdict v args check]) v schedule) :
-    VerifierRounds (continueWith v next inputs body choose filler) v schedule := by
-  obtain ⟨len,agree,_⟩ := before
-  refine ⟨?_,?_,?_⟩
-  · simpa [continueWith] using len
-  · simpa [continueWith] using agree
-  · simp [continueWith]
-    exact ⟨_,_,rfl⟩
-
-/-- On any reached verdict, the verifier uses the check selected by the
-    earlier messages and exactly the requested prefix. This ranges over
-    arbitrary replies, independently of the prover that supplied them. -/
-theorem continueWith_iff (v : Party) (next : Nat) (inputs : List Nat) (body : Protocol I)
-    (choose : List Message → Option (Nat × (List Message → Bool))) (filler : Message)
-    (prior messages : List Message) (h : inputs.length = prior.length)
-    (len : messages.length = body.length) (provide : Provider I Id) :
-    ((continueWith v next inputs body choose filler).getLast?.bind
-      (fun r => r.respond (m := Id) provide (prior ++ messages))) = some [true] ↔
-    (∀ i ∈ inputs, i < next) ∧ ∃ n check, choose prior = some (n,check) ∧ n ≤ body.length ∧
-      (∀ (r : Round I) m, (r,m) ∈ (body.drop n).zip (messages.drop n) →
-        r.party = v ∨ m = filler) ∧ check (messages.take n) = true := by
-  simp [continueWith,verdict,Round.respond,List.splitAt_eq,h,len,pure,Option.any_eq_true,and_assoc]
 
 /-- SPOT prepends two challenges to the entire base argument schedule.
     The witness and the choice of intermediate commitments do not enter it. -/
@@ -117,21 +118,29 @@ theorem spot_schedule (separate : p ≠ v) (witness : I p X)
     {schedule : List (I v Message × Nat)}
     (rest : VerifierRounds (base 4 [1,3] [0,1,2,3]) v schedule) :
     VerifierRounds (spot p v witness first second commit base) v (first :: second :: schedule) := by
+  change VerifierRounds ([challenge v [0] first, reply p witness 1 commit, challenge v [2] second] ++
+    base 4 [1,3] [0,1,2,3]) v (first :: second :: schedule)
   have ne : base 4 [1,3] [0,1,2,3] ≠ [] := by
     intro empty
     obtain ⟨args,f,h⟩ := rest.2.2
     simp [empty] at h
   obtain ⟨len,agree,args,f,last⟩ := rest
   refine ⟨?_,?_,args,f,?_⟩
-  · simp [spot,List.dropLast_cons_of_ne_nil ne,challenge,reply,Action.wire,separate,len]
-  · simp [spot,List.dropLast_cons_of_ne_nil ne,challenge,reply,Action.wire,separate]
+  · simp [List.dropLast_cons_of_ne_nil ne,challenge,reply,Action.reply,Action.ofFn,Action.wire,separate,len]
+  · simp [List.dropLast_cons_of_ne_nil ne,challenge,reply,Action.reply,Action.ofFn,Action.wire,separate]
     exact agree
-  · simp [spot,List.getLast?_cons,last]
+  · simp [List.getLast?_cons,last]
 
 theorem pouw_schedule (separate : p ≠ v) (witness : I p X)
     (salt sample : I v Message × Nat) (form : X → Message → Option Message)
-    (opening : X → Message → Message → Option Message) (check : List Message → Bool) :
-    VerifierRounds (pouw p v witness salt sample form opening check) v [salt,sample] := by
-  refine ⟨?_,?_,_,check,rfl⟩ <;> simp [pouw,reply,reply₂,Action.wire,challenge,separate,List.dropLast]
+    (opening : X → Message → Message → Option Message) (check : List Message → Bool)
+    {g : Protocol I} (built : lower (pouw p v witness salt sample form opening check) = .ok g) :
+    VerifierRounds g v [salt,sample] := by
+  change (Except.ok [challenge v [0] salt, reply p witness 1 form,
+    challenge v [2] sample, (Action.reply₂ p witness opening).wire (fun i => if i.val == 0 then 1 else 3),
+    verdict v [0,1,2,3,4] check] : Except String _) = Except.ok g at built
+  cases built
+  refine ⟨?_,?_,_,check,rfl⟩ <;>
+    simp [reply,Action.reply,Action.reply₂,Action.ofFn,Action.wire,challenge,separate,List.dropLast]
 
 end Rounds

@@ -15,7 +15,7 @@ here=$PWD
 for m in "${core[@]}" "${accounting[@]}" evidence/legacy/SPOT \
     verity/circuits/{Evaluation,Growth,Repeat} verity/protocols/policy/Inference \
     evidence/legacy/Constructions/Flock/Protocol evidence/Constructions/Flock/Frames evidence/Examples/RoPE \
-    evidence/Constructions/{Subset,Opening,Rows,Flock/{Row,Plain},Traffic} evidence/Examples/Projection \
+    evidence/Constructions/{Subset,Opening,Rows,Flock/{Row,Inlined,Plain},Traffic} evidence/Examples/Projection \
     evidence/Constructions/{Link,Accounting/{Compute,Memory,Network}}; do
   compile "$m"
 done
