@@ -1,5 +1,5 @@
 import Proofs.Constructions.Pous.Signed
-import Proofs.Constructions.Poub.Tree
+import Proofs.Constructions.Merkle
 
 /-!
 # A Merkle path binds its leaf
@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace Verity.Constructions.Pous
 
-open PousVerifier PousVerifier.Merkle PousVerifier.Properties Verity.Constructions.Poub
+open PousVerifier PousVerifier.Merkle PousVerifier.Properties Verity.Constructions.Merkle
 open PousVerifier.Properties.SecurityProofs (mth_node nodeInputs_eq)
 
 local instance : LawfulBEq ByteArray where

@@ -42,7 +42,8 @@ itself calls, on values already decoded. Every protocol's decoders read bytes th
 `Flock.JsonParse.parse`, but for PoUS's, over `Core.Canonical`, a total reader that hands a string with an escape to
 `Lean.Json.parse`. `Lean.Json.parse` is opaque to the kernel, so no accept that goes through it can be proved.
 
-What they share: `Core.lean`, a deployed check inside Core's period, of which each `sound_of_run` is an instance, and
-`Binding.lean`, an explicit SHA-512 collision (`Collides`). Probabilities are the deployed tree's `Pouw.pr` (in `ℝ`) and
+What they share: `Core.lean`, a deployed check inside Core's period, of which each `sound_of_run` is an instance;
+`Binding.lean`, an explicit SHA-512 collision (`Collides`); and `Merkle.lean`, the loop of `Merkle.verifyPath` (`climb`)
+and its binding (`climb_bind`), which PoUB's store and PoUS's signed run read. Probabilities are the deployed tree's `Pouw.pr` (in `ℝ`) and
 `Pous.pr` (in `ℝ≥0∞`), one uniform measure, joined by its `ResourceAccounting.pr_eq_toReal`.
 -/
