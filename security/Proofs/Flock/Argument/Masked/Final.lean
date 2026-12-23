@@ -288,15 +288,6 @@ def RepAgreeZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t)
 abbrev RepFinalZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   RepAgreeZ s t z Claims.ZKMal.Masked.FinalEq
 
-/-- **Level 0's queried positions are opened in the model** (the deployed `q0At_opened` at our table): each repetition's
-level-0 query positions at Core's coins (`q0Zk`, Ligerito's round `k₀ + 8`, which `czZk`'s `q0s` reads) are below `2^d`
-and are the tree positions of opened positions of the model's table at `czZk` (`s0`: `padPos` lists the at most
-`t_pad = 2·q` queried positions first). Where it failed, `at0C` would give the source `#[]` at a queried position. -/
-def OpenedL0Z (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
-  CtxZ s t → ∀ (c : Message × Live s) (r : Fin 2) (p : ℕ), p ∈ q0Zk s t c.2 r.val →
-    p < 2 ^ (z.sch.levels.getD 0 default).d ∧
-      ∃ a : Fin (tabZk z.table t).z.nS, (((tabZk z.table t).T (czZk s t z.table c)).s0 (.inl a)).val = p
-
 /-- **The pads' queried positions are opened in the model** (the step of the deployed `repOpenRest_pads` through
 `padPos_of_mem` and `coinedOf_sP_val`, at our table): each of repetition `r`'s `Q` pads queries at Core's coins (the
 inner proof's last round, `ligOff` at `innerOff 3`, which `czZk`'s `qP` reads), mod the pads tree's width, is the tree
@@ -311,7 +302,8 @@ def OpenedPadsZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : P
 repetition's context, where the repetition read from the source and the honest one both return at one transcript and
 history, their level-0 openings' rows and salts agree. Both open level 0 at `q0Zk`'s positions (the x-free
 `FinRep.repCut_open0`, `FinRep.repPZk_open0`, after `piopZk` rounds from `repAt`); there `fill0Z`'s row and salt are the
-view's (`srcZk_view`, `at0C` at an opened position: `OpenedL0Z`), which are the honest commitment's (`commitRowsP_rows`,
+view's (`srcZk_view`, `at0C` at an opened position: the queried positions are opened, `q0Zk_opened` in
+`Masked/Final/L0.lean`), which are the honest commitment's (`commitRowsP_rows`,
 `FinRep.commitRowsP_salts`): the row by `readMaskZ`/`lanes_readZ` (the deployed `row0_exe`), the salt by
 `salt0_readZ`. -/
 abbrev RepL0Z (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
