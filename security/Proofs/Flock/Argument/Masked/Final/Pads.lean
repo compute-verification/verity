@@ -4,9 +4,9 @@ import Proofs.Flock.Claims.ZK.FinPads
 /-!
 # The final return's pads at our table
 
-`OpenedPadsZ` and `RepPadsZ` (`Masked/Final.lean`), the deployed `repOpenRest_pads` at our table:
+`RepPadsZ` (`Masked/Final.lean`), the deployed `repOpenRest_pads` at our table:
 
-* `padQZk_opened` (`openedPadsZ`): the pads positions Core's coins query, the inner proof's last round's coins mod the
+* `padQZk_opened`: the pads positions Core's coins query, the inner proof's last round's coins mod the
   pads code's length, are among the model's opened pads positions (`padPos_mem`, `coinedOf_sP_val`).
 * `srcZk_pads`: where the model admits Core's coins, the source's pads columns and salt at an opened position are the
   codes of the honest pads and the tape's salt (the deployed `srcV_pads`, by `colPAt_readZ`).
@@ -175,12 +175,7 @@ theorem padsAt_eqZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Fl
   obtain ⟨h1, h2, -⟩ := key j hj
   rw [h1, h2]
 
-/-! ## `OpenedPadsZ` and `RepPadsZ` -/
-
-/-- **`OpenedPadsZ`** (`padQZk_opened`; the pads tree's width `padsNZ` is the pads code's length, `padNOf_layZ`). -/
-theorem openedPadsZ (z : ZkHidden.ZkTab t) : OpenedPadsZ s t z := fun _ c r _ he => by
-  have h := padQZk_opened z c r he
-  rwa [padNOf_layZ] at h
+/-! ## `RepPadsZ` -/
 
 set_option maxHeartbeats 1000000 in
 /-- **`RepPadsZ`** (the deployed `repOpenRest_pads`, at our table): with no refusal seen the model admits Core's coins

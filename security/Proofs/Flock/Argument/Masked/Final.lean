@@ -230,16 +230,6 @@ def RepAgreeZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t)
 abbrev RepFinalZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   RepAgreeZ s t z Claims.ZKMal.Masked.FinalEq
 
-/-- **The pads' queried positions are opened in the model** (the step of the deployed `repOpenRest_pads` through
-`padPos_of_mem` and `coinedOf_sP_val`, at our table): each of repetition `r`'s `Q` pads queries at Core's coins (the
-inner proof's last round, `ligOff` at `innerOff 3`, which `czZk`'s `qP` reads), mod the pads tree's width, is the tree
-position of an opened pads position of the model's table at `czZk` (`sP r`). Where it failed, `atPC` would give the
-source `0` and the empty salt at a queried position. -/
-def OpenedPadsZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
-  CtxZ s t → ∀ (c : Message × Live s) (r : Fin 2) (e : ℕ), e < _root_.Flock.Zk.Q →
-    ∃ a : Fin (tabZk z.table t).z.nQ, ((((tabZk z.table t).T (czZk s t z.table c)).sP r) (.inl a)).val =
-      (liveCoin s c.2 (repAt s r.val + ligOff s t (Claims.ZKMal.Masked.innerOff 3)) e).lo.toNat % padsNZ t z
-
 /-- **Level 0's opened rows and salts** (the deployed `repOpenRest_l0`, `Claims/ZK/FinExe.lean`, at our table): in a
 repetition's context, where the repetition read from the source and the honest one both return at one transcript and
 history, their level-0 openings' rows and salts agree. Both open level 0 at `q0Zk`'s positions (the x-free
@@ -256,7 +246,8 @@ abbrev RepL0Z (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Pro
 in a repetition's context, where the repetition read from the source and the honest one both return at one transcript
 and history, their inner proofs' opened columns and salts agree. Both open their pads commitment at `padQs` of their
 last round (the x-free `repCut_padsAt`, `repPZk_padsAt`; the round from `repPZk_exact`); there `fillPZ`'s columns and
-salt are the view's (`srcZk_view`, `atPC` at an opened position: `OpenedPadsZ`), which are the honest pads' codes and
+salt are the view's (`srcZk_view`, `atPC` at an opened position: the queried positions are opened, `padQZk_opened` in
+`Masked/Final/Pads.lean`), which are the honest pads' codes and
 salt (`innerCommitP_rows`, `innerCommitP_salts`): by `colPAtZ`/`padExeZ` and `readPadsZ` (the deployed `srcV_pads`,
 `colPAt_exe`). -/
 abbrev RepPadsZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
