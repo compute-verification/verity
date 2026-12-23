@@ -42,6 +42,16 @@ private def branch (p : Party) : Graph Data 0 :=
     g.map (·.dependencies) == [[],[],[0],[1],[2],[3,4]] && g.outputs == [5] &&
     results g [[true],[false]] == some [some [false]]
 
+-- The first child designates its first answer, then performs another
+-- check. The earlier answer belongs to the child that finishes last.
+#guard
+  let early : Graph Data 0 :=
+    .step (n := 0) (.test "V" fun _ => false) #v[] <|
+    .step (n := 0) (.test "V" fun _ => true) #v[] (.ret fun _ => 0)
+  let short : Graph Data 0 := .step (n := 0) (.test "V" fun _ => true) #v[] (.ret fun _ => 0)
+  ((allChecks "V" [early,short]).bind lower).toOption.any fun g =>
+    g.map (·.dependencies) == [[],[],[],[1,0]] && results g [] == some [some [false]]
+
 -- A missing input aborts that branch only. Its descendants do not
 -- consult the provider, and another party can finish.
 private def available : Provider Data (Except String) :=

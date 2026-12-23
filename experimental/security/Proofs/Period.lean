@@ -1,4 +1,4 @@
-import security.Proofs.Routing
+import security.Proofs.Protocols.Composition
 import security.Proofs.Complexity
 import security.Properties.Period
 import security.Proofs.Computation
@@ -61,57 +61,46 @@ theorem recorded (a : Rounds.Protocol I) (p v : Party) (i : Nat)
     Each child pays for its own positive verdict with a false claim, even
     when a sibling aborts. Policy must suffice for every d it permits. -/
 theorem period_sound {Seed : Type} (p v : Party)
-    (declaration : Rounds.Protocol I) (policy : Rounds.Message → Bool)
-    (proof : Rounds.Protocol I) (accounting : List (Rounds.Protocol I))
+    (declaration : Rounds.Graph I 0) (policy : Rounds.Message → Bool)
+    (proof : Rounds.Graph I 1) (accounting : List (Rounds.Graph I 1))
     {a : Rounds.Protocol I}
-    (built : ∃ body, Rounds.checks v declaration policy proof accounting = .ok body ∧
-      body.conjunction v = .ok a)
+    (built : (Rounds.period v declaration policy proof accounting).bind Rounds.lower = .ok a)
     (P : Program Op n) (runs : List Seed) (inputs : Seed → RunInputs I n)
     (claim : Nat → Computation Op → Rounds.Message → Prop)
     (error : Nat → Nat) (feasible target : Computation Op → Prop) (missing : Nat) :
     let run := fun r => observe eval a p v 0 P (inputs r)
-    let parts := Rounds.components v policy proof accounting
+    let parts := Rounds.policyCheck v policy :: proof :: accounting
     let ids := (List.range (proof :: accounting).length).map Nat.succ
-    let child := fun (i : Nat) (m : Rounds.History) => ∃ g, parts[i]? = some g ∧
-      ∀ j ∈ g.outputs, m[Rounds.route declaration parts i (1+j)]?.join = some [true]
-    let one := fun i r c d => ∃ m,
+    let one := fun (l : Rounds.Layout a v declaration parts) i r c d => ∃ m,
       Program.play a p (inputs r).input (inputs r).reply = .ok m ∧
-      (run r).actual = some c ∧ m[declaration.plug 1 0]?.join = some d ∧
-      child i m
+      (run r).actual = some c ∧ m[l.d]?.join = some d ∧
+      ∃ child, l.projections[i]? = some child ∧ m[child.result]?.join = some [true]
     (∀ r, consistent feasible (run r).actual) →
     hits runs (fun r => (run r).verdict = some true ∧ (run r).actual = none) ≤ missing →
-    (∀ i ∈ ids, hits runs (fun r => ∃ c d, one i r c d ∧ ¬claim i c d) ≤ error i) →
+    (∀ l, ∀ i ∈ ids, hits runs (fun r => ∃ c d, one l i r c d ∧ ¬claim i c d) ≤ error i) →
     (∀ d, policy d = true → SufficientFor feasible target
       (fun c msg => ∀ i ∈ ids, claim i c msg) d) →
     Sound (fun r => (run r).verdict = some true) (fun r => (run r).actual)
       (fun o => ¬witnessed target o)
       (fun event => hits runs event ≤ missing + (ids.map error).sum) := by
-  intro run parts ids child one fits unmatched fail sufficient
-  obtain ⟨g,children,joined⟩ := built
-  have bound := composition runs ids one claim error (fun d => policy d = true)
-    feasible target sufficient fail
+  intro run parts ids one fits unmatched fail sufficient
+  obtain ⟨l⟩ := Rounds.period_layout built
+  have bound := composition runs ids (one l) claim error (fun d => policy d = true)
+    feasible target sufficient (fail l)
   refine Nat.le_trans (hits.split runs ?_) (Nat.add_le_add unmatched bound)
   intro r bad
   cases actual : (run r).actual with
   | none => exact .inl ⟨bad.1,rfl⟩
   | some c =>
     apply Or.inr
-    obtain ⟨m,ran,agree⟩ := children_true children joined eval P (inputs r) bad.1
-    have other : v ≠ p := by
-      obtain ⟨_,_,which,_⟩ := positive eval P (inputs r) bad.1
-      intro eq
-      simp [decision,eq,guard] at which
-      contradiction
-    have atPolicy := agree (k := 0) (g := [Rounds.verdict v [0] (fun xs => xs.head?.any policy)])
-      rfl 0 (by simp [Rounds.Protocol.outputs,Rounds.verdict])
-    obtain ⟨d,read,ok⟩ := policy_true children joined (inputs r) ran other atPolicy
+    obtain ⟨m,d,ran,read,ok,agree⟩ := l.accepted eval P (inputs r) bad.1
     refine ⟨c,d,fits r c actual,ok,?_,fun meets => bad.2 ⟨c,actual,meets⟩⟩
     intro i mem
-    have lt : i < parts.length := by
+    have lt : i < l.projections.length := by
       obtain ⟨j,hj,rfl⟩ := List.mem_map.mp mem
-      simpa [parts,Rounds.components] using List.mem_range.mp hj
-    exact ⟨m,ran,actual,read,parts[i],List.getElem?_eq_getElem lt,
-      agree (List.getElem?_eq_getElem lt)⟩
+      rw [l.projected.length,List.length_cons]
+      exact Nat.succ_lt_succ (List.mem_range.mp hj)
+    exact ⟨m,ran,actual,read,_,List.getElem?_eq_getElem lt,agree _ (List.getElem_mem lt)⟩
 
 /-- Fix one prover and one schedule. W indexes the comparison family.
     Runs carry the verifier weights and may repeat indices. Even a

@@ -172,14 +172,14 @@ end Rounds
 namespace Rounds
 variable {I : Inputs} {m : Type → Type} [Monad m]
 
-private def mark (g : Protocol I) (i : Nat) : Protocol I :=
+def mark (g : Protocol I) (i : Nat) : Protocol I :=
   g.zipIdx.map fun (r,j) => {r with output := 0+j == i}
 
 private theorem zipIdx_twice (g : Protocol I) :
     g.zipIdx.zipIdx = g.zipIdx.map (fun x => (x,x.2)) := by
   apply List.ext_getElem <;> simp
 
-private theorem marked_output (g : Protocol I) (i : Nat) (lt : i < g.length) :
+theorem marked_output (g : Protocol I) (i : Nat) (lt : i < g.length) :
     (mark g i).outputs = [i] := by
   simp only [Protocol.outputs,mark,List.zipIdx_map,List.filterMap_map,
     Function.comp_def,Prod.map, Nat.zero_add]

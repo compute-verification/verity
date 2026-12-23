@@ -43,7 +43,7 @@ def lower (g : Graph I n) : Except String (Protocol I) := do
   return rounds.zipIdx.map fun (r,j) => {r with output := n+j == i}
 
 -- The only place a previously scheduled proof supplies numeric addresses.
-private def readRounds {k : Nat} (out : Nat) : Protocol I → Option (Graph I k)
+def readRounds {k : Nat} (out : Nat) : Protocol I → Option (Graph I k)
   | [] => if h : out < k then some (.ret fun _ => ⟨out,h⟩) else none
   | r :: rs => do
     let some args := r.dependencies.mapM (fun i =>
@@ -59,7 +59,7 @@ def Graph.ofRounds (inputs : Nat) (g : Protocol I) : Except String (Graph I inpu
 
 /-- Each sibling retains its own scope. A selected arm is one turn.
     Only the party making the final decision can supply a result to it. -/
-private def weaveChecks (v : Party) (count : Nat) {X : Type} (owner : X → Option Party)
+def weaveChecks (v : Party) (count : Nat) {X : Type} (owner : X → Option Party)
     (todo : List (Dataflow (Action I) X Unit)) (done : List X) :
     Nat → Except String (Dataflow (Action I) X (Fin count))
   | 0 => throw "incomplete interleaving"
