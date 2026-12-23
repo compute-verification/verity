@@ -1,0 +1,65 @@
+import Properties.Pous.EndToEnd
+import security.Proofs.Accounting.Space
+
+/-!
+# PoUS and Core: the gap to `Verity.Storage.fresh`
+
+The only file that reads Core. Core's `Storage.fresh` counts information: over a list of worlds (stores), if a prover's
+pre-challenge view `seen` takes at most `N` values (`limit`) and predicts every passing address's word (`sound`), few
+(world, address) pairs pass. The deployed guarantee is computational: at a fixed payload and salt the SHA-512 keys
+fix one store, so Core's list has one world and its bound is empty; and the deployed prover may compute within the
+deadline, so its answer is not a function of its state alone. Two named idealisations close both gaps, and under them
+Core's theorem applies to PoUS's store as it stands (`fresh`):
+
+* `IdealKeys`: the worlds are the codes `p2ring` writes for the payload as the primitive (labeling and keys) ranges
+  over the whole ring model, in place of `φ = id` and SHA-512 keys;
+* `QueryFree`: a passing answer is a function of the prover's `S`-bit state, which depends on the store alone, and the
+  address: no query to the primitive and no outside help within the deadline.
+
+`QueryFree` is where P2's content is lost. The deployed bound allows `(16,446, 2^20, 2^64)` multiplication rounds, key
+queries and ring operations per answer; read as help, `2^64` answers of 16,448 bits exceed the store, so Core's `limit`
+holds only at an `N` that makes its bound empty. P2's hardness is sequential depth, which an information count does
+not see. `Rounds.pous` is not related here: the deployed verifier reads the memory challenger's signed record after the
+session, and the challenger that runs the rounds is served Python, so there is no Lean function on the runtime's side
+to relate yet.
+-/
+
+set_option autoImplicit false
+set_option exponentiation.threshold 20000
+
+namespace Verity.Constructions.Pous.Core
+
+open _root_.Pous _root_.Pous.EndToEnd
+
+/-- Core's world for PoUS: the store, one word below `2^16448` per block, and no second target. -/
+abbrev World : Type := (Fin (2 ^ 19) → Fin (2 ^ 16448)) × Unit
+
+/-- The store `p2ring` writes for the payload `W` under the ring primitive `ω`, a block as its number. -/
+noncomputable def store (W : Bits sch.n) (ω : (ringRO (2 ^ 19) 16448 (2 ^ 16448 - 21065)).Ω) :
+    Fin (2 ^ 19) → Fin (2 ^ 16448) :=
+  fun j => bitsEquiv 16448 ((sch.enc W ω ()).2 j)
+
+/-- **Idealised keys (a named idealisation).** `worlds` lists, once each, exactly the stores `p2ring` writes for `W`
+as the primitive ranges over the ring model. The deployed keys are SHA-512 of the salt at `φ = id`, which fix one
+store. -/
+def IdealKeys (W : Bits sch.n) (worlds : List World) : Prop :=
+  worlds.Nodup ∧ ∀ c : Fin (2 ^ 19) → Fin (2 ^ 16448), (c, ()) ∈ worlds ↔ ∃ ω, store W ω = c
+
+/-- **Query-free answers (a named idealisation, Core's `sound`).** Wherever `pass` holds at a world and an address,
+`answer` of the prover's `S`-bit state at that world, and the address, is the store's word there. -/
+def QueryFree {S : ℕ} (state : World → Bits S) (answer : Bits S → Fin (2 ^ 19) → Fin (2 ^ 16448))
+    (pass : World → Fin (2 ^ 19) → Bool) : Prop :=
+  ∀ w i, pass w i = true → answer (state w) i = w.1 i
+
+/-- **Core's bound at PoUS's store, under the two idealisations.** Over the ideal family, the (world, address) pairs
+that pass number at most `(2^19 − (e+1)) · #worlds + (e+1) · 2^S · (2^19 · 2^16448 + 1)^e`, for every `e`: `limit` holds
+at `N = 2^S` because the state has `S` bits, `target` because the world has no second target. -/
+theorem fresh {W : Bits sch.n} {worlds : List World} {S : ℕ} {state : World → Bits S}
+    {answer : Bits S → Fin (2 ^ 19) → Fin (2 ^ 16448)} {pass : World → Fin (2 ^ 19) → Bool} (e : ℕ)
+    (keys : IdealKeys W worlds) (free : QueryFree state answer pass) :
+    (worlds.flatMap fun w => (List.finRange (2 ^ 19)).map (Prod.mk w)).countP (fun t => pass t.1 t.2) ≤
+      (2 ^ 19 - (e + 1)) * worlds.length + (e + 1) * (2 ^ S * (2 ^ 19 * 2 ^ 16448 + 1) ^ e) :=
+  Verity.Storage.fresh worlds keys.1 state answer pass e free
+    ⟨(Finset.univ : Finset (Bits S)).toList, by simp, fun _ _ => by simp⟩ (fun _ _ _ _ _ _ => rfl)
+
+end Verity.Constructions.Pous.Core

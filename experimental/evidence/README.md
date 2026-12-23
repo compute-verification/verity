@@ -1,6 +1,6 @@
 # Concrete constructions and CPU checks
 
-Run `bash check.sh --rounds` from `experimental/` to exercise [Verity Core](../verity/README.md). Start with the [input declarations and proof frames](Examples/Rounds/Matrix.lean) and [one period](Examples/Rounds/Period.lean). The same [recorded input provider](Examples/Rounds/Run.lean) serves both direct and recursive SPOT. The [composition checks](Examples/Rounds/Composition.lean) cover interleaving, disclosure, aborts, missing inputs and distinct responses to repeated requests.
+Run `bash check.sh --rounds` from `experimental/` to exercise [Verity Core](../verity/README.md). Start with the [input declarations and proof frames](Examples/Rounds/Matrix.lean) and [one period](Examples/Rounds/Period.lean). The period graph runs directly and as a 37-round schedule. The same [recorded input provider](Examples/Rounds/Run.lean) serves both direct and recursive SPOT. The [composition checks](Examples/Rounds/Composition.lean) cover interleaving, disclosure, aborts, missing inputs and distinct responses to repeated requests.
 
 In [the Core matrix example](Examples/Rounds/Matrix.lean), SPOT and [compute accounting](../verity/protocols/accounting/compute/Compute.lean) read the same commitments to the operands and results. Each of four tiles contributes one candidate bit. SPOT selects a tile and one of its two multiply-adds. PoUW selects a tile separately, after the salt and the commitment to the formed products. The [period checks](Examples/Rounds/Run.lean) include a changed dependency map and a pair of incorrect outputs that attains the [sampling bound](../security/README.md#compute-accounting-with-spot).
 
@@ -9,6 +9,24 @@ The [recursion checks](Proofs/Examples/Recursion.lean) cover both challenge dist
 The [agreement proof](Examples/Agreement.lean) follows a positive decision through the direct four-party period for arbitrary prover replies. Registration, sampled arithmetic, memory reads, the bandwidth receipt and the link report refer to one table of commitments. The verifier compares all operand commitments even when both memory samples succeed.
 
 [What follows for the actual circuit?](Examples/Accounting.lean) If one program reproduces the replies, `accounting` locates their bits at outputs of its unrolled circuit. Given two successful continuations with the same earlier inputs and send schedule, `bothSteps` recovers a whole tile and `bothPositions` recovers the sketch table. Each theorem needs both choices of its own challenge. The [four-salt example](../security/Proofs/WORK.md#one-tile-across-four-salts) shows when output bits imply a gate count. Commitments here expose their values. Clock and link observations are supplied by the experiment. Run `bash check.sh --accounting` to check these proofs.
+
+## One graph for a variable number of arguments
+
+[The batch test](Examples/Rounds/Batch.lean) uses the second SPOT sample to choose one or two statements. One needs one step and the other needs two. The fixed schedule reserves two steps for each. Across 20 cases the test also places the argument beside a network attester. It checks that the attester receives no sampling decisions, the live graph makes the same requests as the isolated argument, and the normalized argument retains its fixed challenges. Run `bash check.sh --rounds` to compare direct execution, normalization and transparent recursion. The test includes empty and excessive selections, changed responses and a forged padding bit. The argument is deliberately trivial.
+
+[The Flock test](flock/Normalize.lean) uses a different shape. It groups 32 instances into 16 stage-one blocks. The first challenge omits one pair. The second selects 16 of the remaining 30 instances for **one batched argument**. The plain Flock verifier derives its statement from those selected indices. The test compares every decoded message with the recording, then changes the sample and a proof frame separately.
+
+```sh
+bash evidence/flock/normalize.sh "$VERITY_CHECKOUT"
+```
+
+Run from `experimental/` with Lean 4.34.0. The argument points to a checkout with the built plain Flock verifier and the fetched `tests/verity/protocols/proof/flock/prover/fixtures/plain-tree` fixture. The [script](flock/normalize.sh) reads three Lean sources from the local Git object for [the pinned Flock revision](https://github.com/compute-verification/verity/commit/21cdbf427e33f213bd51204155dafa60f1e5f151). Fetch that revision first if needed.
+
+The public parameters fix the number of turns, challenge widths and proof frame bounds. This example caps other Flock replies at 12 KiB and appends a one bit followed by zeros. An oversized reply fails. The recording supplies the prover replies and challenge bits. The two SPOT commitments are test digests of public rows.
+
+On this recording the 191 intermediate prover replies total 118,112 bytes. With one common ceiling their encoded length is $191(12\cdot 1024\cdot 8 + 1)$ bits. Including the two existing 655,360-byte proof frames, the encoded Flock replies contain **2.56 times** as many bits as the originals. This ratio excludes challenges, SPOT messages and the outer proof. It measures the choice of padding in this example.
+
+This checks one recorded batch. It leaves open whether all honest replies fit the ceiling, how tight a public bound each turn admits and how to prove that both stages use the same committed inputs and outputs.
 
 ## One schedule for different declarations
 
@@ -191,6 +209,23 @@ and proves over loopback. Lean derives the sample again from its saved inputs
 and checks the resulting session and both proof frames. The Rust verifier
 generates Flock's internal challenges locally. This tests a plain proof on one
 machine without an independent challenger or a zero-knowledge guarantee.
+
+## The masked profile at Core's rounds
+
+[Zk.lean](Constructions/Flock/Zk.lean) runs the deployed `--zk` verifier through
+the rounds, record and frames of the plain profile. The circuit file is the
+plain one, which already has a mask range. With the same private stage and
+prover:
+
+```sh
+bash evidence/flock/argument.sh --zk "$STAGE" "$FLOCK_CIRCUIT"
+```
+
+The script makes two masked sessions and a plain one for one sample, runs the
+honest session, and checks that each changed message, other coins, another
+sample and a proof of the other profile give a verdict of zero with the
+verifier's reason. It tests the verifier. It does not show that a run hides
+its witness.
 
 ## Accounting protocols on CPU
 

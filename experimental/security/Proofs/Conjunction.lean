@@ -5,6 +5,7 @@ import verity.protocols.Verity
 /-! The component error events can refer to their own verdicts in the
     combined run. No assumptions about independent challenges or aborts. -/
 set_option autoImplicit false
+
 namespace Verity.Properties
 open Rounds (Party Inputs Protocol Round)
 variable {I : Inputs} {n : Nat} {Op : Nat → Type}
@@ -213,22 +214,6 @@ theorem conjuncts {p v : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds
   obtain ⟨xs,args,result⟩ := answered t ran wire other yes
   exact read_true args result
 
-theorem conjunction_shape {g a : Protocol I} {v : Party} (ok : g.conjunction v = .ok a) :
-    a = g.unmark ++ [Protocol.allOf v g.outputs] := by
-  dsimp only [Protocol.conjunction] at ok
-  split at ok <;> try contradiction
-  split at ok <;> try contradiction
-  simpa [Protocol.allOf] using (Option.some.inj (congrArg Except.toOption ok)).symm
-
-private theorem unique_output (g : Protocol I) (v : Party) :
-    (g.unmark ++ [Protocol.allOf v g.outputs]).outputs = [g.unmark.length] := by
-  have none : g.unmark.outputs = [] := by
-    simp [Protocol.outputs,Protocol.unmark,List.zipIdx_map,List.filterMap_map,
-      List.filterMap_eq_nil_iff]
-  unfold Protocol.outputs at *
-  rw [List.zipIdx_append,List.filterMap_append,none]
-  simp [List.zipIdx,Protocol.allOf]
-
 theorem positive {a : Protocol I} {p v : Party} {i : Nat}
     (eval : ∀ {k}, Op k → Bits k → Bool) (P : Program Op n) (t : RunInputs I n)
     (yes : (observe eval a p v i P t).verdict = some true) :
@@ -243,34 +228,5 @@ theorem positive {a : Protocol I} {p v : Party} {i : Nat}
   change bit (m[j]?.join) = some true at yes
   unfold bit at yes
   split at yes <;> simp_all
-
-/-- A positive decision in the actual composition entails one true bit
-    at every selected child output in this very transcript. -/
-theorem all_true {g a : Protocol I} {p v : Party}
-    (ok : g.conjunction v = .ok a) (eval : ∀ {k}, Op k → Bits k → Bool)
-    (P : Program Op n) (t : RunInputs I n)
-    (yes : (observe eval a p v 0 P t).verdict = some true) :
-    ∃ m, Program.play a p t.input t.reply = .ok m ∧
-      ∀ i ∈ g.outputs, m[i]? = some (some [true]) := by
-  rw [conjunction_shape ok] at yes ⊢
-  obtain ⟨j,m,selected,ran,pos⟩ := positive eval P t yes
-  refine ⟨m,ran,?_⟩
-  have diff : p ≠ v := by
-    intro eq
-    simp [decision,eq,guard] at selected
-    contradiction
-  have index : j = g.unmark.length := by
-    unfold decision at selected
-    rw [unique_output] at selected
-    simp [diff,guard,Protocol.allOf] at selected
-    exact selected.symm
-  subst j
-  have every := conjuncts t ran (Ne.symm diff) (ids := g.outputs) (label := true)
-    (show (g.unmark ++ [Protocol.allOf v g.outputs])[g.unmark.length]? =
-      some (Protocol.allOf v g.outputs) by simp) pos
-  intro i hi
-  specialize every i hi
-  cases e : m[i]? <;> simp [e] at every ⊢
-  exact every
 
 end Verity.Properties

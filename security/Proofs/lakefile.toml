@@ -65,12 +65,13 @@ srcDir = "../experimental"
 globs = ["evidence.Constructions.Flock.Statement", "evidence.Constructions.Flock.Frames", "evidence.Constructions.Flock.Plain",
   "evidence.Constructions.Flock.Rounds", "evidence.Constructions.Flock.Session", "evidence.Constructions.Subset",
   "evidence.Constructions.Flock.Spot", "evidence.Constructions.Flock.Reading", "evidence.Constructions.Flock.Binding",
-  "evidence.Constructions.Flock.Challenge"]
+  "evidence.Constructions.Flock.Challenge", "evidence.Constructions.Flock.Zk"]
 
 [[lean_lib]]
 name = "Proofs"
 roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowdown", "Proofs.Pous", "Proofs.Pouw",
-  "Proofs.Certifier", "Proofs.Flock", "Proofs.Flock.Argument", "Proofs.Constructions.Policy", "Proofs.Constructions.Registration",
+  "Proofs.Certifier", "Proofs.Flock", "Proofs.Flock.Argument",
+  "Proofs.Constructions.Policy", "Proofs.Constructions.Registration", "Proofs.Constructions.Pous", "Proofs.Constructions.Pouw", "Proofs.Constructions.Poub",
   "Proofs.ResourceAccounting", "Proofs.Poub", "Proofs.Compose", "Proofs.Registration",
   "Proofs.Hash", "Proofs.Spot", "Proofs.WeightSecurity", "Proofs.Model", "Proofs.System",
   "Proofs.Flock.SpotFlock.AddressFacts.Row", "Proofs.Flock.SpotFlock.AddressFacts.RowRead",
