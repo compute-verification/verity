@@ -5,7 +5,7 @@ import security.Proofs.Accounting.Memory
 /-!
 # PoUB and Core: the gap to `Verity.PoUB.Requires`
 
-The only file that reads Core. Core credits `b` bits of incoming traffic to a block when a target `z` its values
+The only file that reads Core for P2. Core credits `b` bits of incoming traffic to a block when a target `z` its values
 determine cannot be had from its memory and local inputs with fewer than `b` more bits (`PoUB.Requires`,
 `Accounting.required_incoming`). `requires` states it with each hypothesis named; none is a theorem about the deployed
 run.
@@ -110,9 +110,8 @@ end
 
 open Verity.Constructions.Core
 
-/-- **An accepted run of Core's period holds a log the deployed check accepts** (`Core.AcceptedRun.report`): the declaration
-states the auditor's parameters, the challenger's report is the case, its commitment and signed log, and the relation holds of
-it. The session's own rounds came before the report. -/
+/-- **An accepted run of Core's period holds a log the deployed check accepts**, and its relation holds of it. The session's
+own rounds came before the report. -/
 theorem sound_of_run {I : Rounds.Inputs} {X : Type} {p v challenger : Rounds.Party} {policy : Rounds.Message → Bool}
     {accounting : List (Rounds.Graph I 1)} {input : I challenger X} {observe : X → Rounds.Message}
     {select : Rounds.Message → Option _root_.Poub.P2Protocol.Params}

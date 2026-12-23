@@ -11,6 +11,8 @@ import Proofs.Constructions.Poub.AcceptSession
 import Proofs.Constructions.Poub.AcceptLog
 import Proofs.Constructions.Poub.Witness
 import Proofs.Constructions.Poub.Adapter
+import Proofs.Constructions.Poub.Older
+import Proofs.Constructions.Poub.OlderAdapter
 
 /-!
 # PoUB, proof of useful bandwidth
@@ -21,7 +23,8 @@ Memory-bandwidth accounting by sketch receipts over sampled units: scheme P2 (`v
 onsite Verity lists. In each of six windows the prover reads its plan of PoUS's store `C*` at least four times, a pass at
 a time, and sends each pass's receipt root; after the roots, fresh coins draw 1,024 of the window's receipts (all, if
 fewer), and each drawn receipt opens against its pass's root and `C*`'s. The memory challenger signs the log; the
-verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`) is on no list and is **not covered**.
+verifier replays it. The older v0 (`Poub.Protocol.check`, over its own codec), which no list runs and P2 superseded, is the
+family's second verifier (`Older.lean`).
 
 * `Tree.lean`: `store_bind`, over the shared `Merkle.lean`: two blocks with accepted paths at one index under one root
   are one, or the two checks' strings hold a SHA-512 collision (`pathHashed`).
@@ -42,7 +45,10 @@ verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`
 * `Complete.lean`: `complete`, an honest run that `verify` accepts, evaluated, and `HonestAccepted`.
 * `AcceptSession.lean`, `AcceptLog.lean`: `accept_ok`, an accept proved with no SHA-512 evaluated, on `Presentable` alone.
 * `Witness.lean`: `premises_hold`, every premise of `present_bound` together with an accept, on the same.
-* `Adapter.lean`: the only file that reads Core: `requires`, `answers_cap`, `credit_gap`, `sound_of_run`.
+* `Older.lean`: v0. `DrawOpens`, what an accepted sample says in either protocol; `Older.accepts_iff`,
+  `Older.relation_of_accept`; `Older.line_held`, the deployed theorem; `Older.accepted_not_p2`.
+* `Adapter.lean`, P2's, and `OlderAdapter.lean`, v0's: the only files that read Core. `requires`, `answers_cap`,
+  `credit_gap`, `sound_of_run`; `older_of_run`.
 
 Headlines:
 

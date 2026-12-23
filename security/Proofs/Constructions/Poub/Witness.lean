@@ -156,10 +156,6 @@ def honestRun (κ K : ℕ) : ResourceAccounting.Remote.Sketch.Run (Unit × (Fin 
   keys _ _ x := x
   kept _ _ := 0
 
-/-- Finitely many reals have a bound. -/
-theorem exists_bound {α : Type} [Finite α] (f : α → ℝ) : ∃ b, ∀ a, f a ≤ b :=
-  ((Set.finite_range f).bddAbove).imp fun _ h a => h ⟨a, rfl⟩
-
 theorem pr_le {α : Type} [Fintype α] (P : α → Prop) : Pous.pr P ≤ 1 := by
   classical
   rw [Pous.pr_def]
@@ -203,7 +199,8 @@ theorem premises_hold (h : Accept.Presentable) : ∃ (κ K : ℕ) (p : Data 2 25
       rw [this] at ha; exact (not_accepted_empty ha).elim
   let bindAt := fun D => ((receipts p (c D) (atStore A D)).binding
     (ResourceAccounting.SecurityProofs.Remote.RawSample.openings (runAt (fun _ => p) c (fun _ _ => .empty) A D))).toReal
-  obtain ⟨bind, hbind⟩ := exists_bound bindAt
+  obtain ⟨bind, hb⟩ := (Set.finite_range bindAt).bddAbove
+  have hbind a : bindAt a ≤ bind := hb ⟨a, rfl⟩
   have every : ∀ ω j (d : Fin 1) (t : Fin 2), t ∈ (honestRun (8 * Session.sampleBytes 1024 1) K).correctAt ω j d := by
     intro ω j d t
     simp only [Run.correctAt, Run.devAt, Run.coins, Prover.correct, Prover.tags, Prover.prog, honestRun, device, Chip.run,
