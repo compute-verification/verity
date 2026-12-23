@@ -90,11 +90,12 @@ def commitment (plan : Plan) (b : ByteArray) (D : Data 2 257 0 Sector) : P2Proto
   ⟨⟨registration (storeOf (fun _ => .empty) D), plan⟩, b⟩
 
 /-- **One accepted honest case, over a store of two units** (evaluated, not provable: module docstring): the check accepts
-it, its closing coins are whole and one a window, and it holds no break of the store's root. -/
+it, its closing coins are whole and one a window, its lines are decoded, and it holds no break of the store's root. -/
 def AcceptedCase : Prop :=
   ∃ (D : Data 2 257 0 Sector) (p : P2Protocol.Params) (plan : Plan) (b : ByteArray) (e : P2Protocol.Evidence)
     (coins : Fin 6 → ByteArray), Accepted p (commitment plan b D) (storeOf (fun _ => .empty) D) e ∧
-      (∀ t, (coins t).size = Session.sampleBytes 1024 1) ∧ ∀ (t : Fin 6) coin, Released e t coin → coin = coins t
+      (∀ t, (coins t).size = Session.sampleBytes 1024 1) ∧ (∀ (t : Fin 6) coin, Released e t coin → coin = coins t) ∧
+      Decoded e.log
 
 /-- The log of no request is accepted. -/
 theorem not_accepted_empty {p : P2Protocol.Params} {c : P2Protocol.Commitment} {blocks : Nat → ByteArray}
@@ -106,24 +107,26 @@ theorem not_accepted_empty {p : P2Protocol.Params} {c : P2Protocol.Commitment} {
 
 /-- **The run premises hold together**, with an accepted outcome, from one accepted case: the prover that leaves that
 case's log at the coins it was released, and an empty one at every other. It is no efficient or useful prover, only a
-witness that the premises don't exclude each other: `Stored`, the store's count, `LiveRun`, `CoinsReleased` and the passes'
-bound, each at every store. -/
+witness that the premises don't exclude each other: `Stored`, the store's count, `LiveRun`, the passes' bound, and a
+challenger that signed that case's close alone and is `Faithful`, each at every store, and `Decoded`. -/
 theorem premises_hold (h : AcceptedCase) : ∃ (κ K : ℕ) (p : Data 2 257 0 Sector → P2Protocol.Params)
     (c : Data 2 257 0 Sector → P2Protocol.Commitment) (tail : Data 2 257 0 Sector → ℕ → ByteArray)
-    (A : Joint Unit Unit κ 2 → P2Protocol.Evidence),
+    (A : Joint Unit Unit κ 2 → P2Protocol.Evidence) (Ch : Joint Unit Unit κ 2 → Closes),
     (∀ D, Stored (c D).held.reg (storeOf (tail D) D)) ∧ (∀ D, (c D).held.reg.units = 2) ∧
     (∀ D, LiveRun (p D) (c D) (storeOf (tail D) D) (atStore A D)) ∧
-    (∀ D, CoinsReleased (p D) (c D) (storeOf (tail D) D) (atStore A D)) ∧
+    (∀ D, Faithful (atStore Ch D) coinsAt) ∧ (∀ ω, Decoded (A ω).log) ∧
     (∀ ω, Accepted (p ω.2.1) (c ω.2.1) (storeOf (tail ω.2.1) ω.2.1) (A ω) → ∀ s,
       P2Protocol.replay (p ω.2.1) (c ω.2.1) (A ω) = .ok s → ∀ t < 6, (lengths s t).size ≤ K) ∧
     ∃ ω, Accepted (p ω.2.1) (c ω.2.1) (storeOf (tail ω.2.1) ω.2.1) (A ω) := by
   classical
-  obtain ⟨D₀, p, plan, b, e, coins, hacc, hsz, hrel⟩ := h
+  obtain ⟨D₀, p, plan, b, e, coins, hacc, hsz, hrel, hdec⟩ := h
   have hx := fun t => coin_onto (κ := 8 * Session.sampleBytes 1024 1) (b := coins t) (by rw [hsz t]; omega)
   choose w hw using hx
   let A : Joint Unit Unit (8 * Session.sampleBytes 1024 1) 2 → P2Protocol.Evidence :=
     fun ω => if ω.1.2 = w ∧ ω.2.1 = D₀ then e else ⟨#[], e.close⟩
   let c := commitment plan b
+  let Ch : Joint Unit Unit (8 * Session.sampleBytes 1024 1) 2 → Closes :=
+    fun ω _ => if ω.1.2 = w ∧ ω.2.1 = D₀ then [(P2Protocol.headOf p (c D₀), e.log)] else []
   have key : ∀ {q : P2Protocol.Params} {c' : P2Protocol.Commitment} {bl : ℕ → ByteArray}
       {ω : Joint Unit Unit (8 * Session.sampleBytes 1024 1) 2}, Accepted q c' bl (A ω) →
       A ω = e ∧ ω.1.2 = w ∧ ω.2.1 = D₀ := by
@@ -134,9 +137,9 @@ theorem premises_hold (h : AcceptedCase) : ∃ (κ K : ℕ) (p : Data 2 257 0 Se
       rw [this] at ha; exact (not_accepted_empty ha).elim
   obtain ⟨⟨out, prof, hv⟩, -⟩ := id hacc
   obtain ⟨s₀, -, -, hs₀, -⟩ := relation_of_accept hv
-  refine ⟨_, ∑ t ∈ Finset.range 6, (lengths s₀ t).size, fun _ => p, c, fun _ _ => .empty, A, fun D => ?_, fun D => ?_,
-    fun D t ω ω' _ _ ha ha' s s' hs hs' => ?_, fun D ω ha t coin hc => ?_, fun ω ha s hs t ht => ?_,
-    (((), w), D₀, ()), ?_⟩
+  refine ⟨_, ∑ t ∈ Finset.range 6, (lengths s₀ t).size, fun _ => p, c, fun _ _ => .empty, A, Ch, fun D => ?_,
+    fun D => ?_, fun D t ω ω' _ _ ha ha' s s' hs hs' => ?_, fun D ω pk x hx => ?_, fun ω => ?_,
+    fun ω ha s hs t ht => ?_, (((), w), D₀, ()), ?_⟩
   · refine stored_eight fun j hj => ?_
     have : j / 4 < 2 := by omega
     unfold storeOf
@@ -147,11 +150,14 @@ theorem premises_hold (h : AcceptedCase) : ∃ (κ K : ℕ) (p : Data 2 257 0 Se
     rw [show atStore A D ω' = e from (key ha').1] at hs'
     cases hs.symm.trans hs'
     exact ⟨rfl, rfl⟩
-  · obtain ⟨he, hω, -⟩ := key ha
-    rw [show atStore A D ω = e from he] at hc
-    rw [hrel t coin hc, ← hw t]
-    exact congrArg (fun x : Fin 6 → Pous.Bits _ => Properties.Spot.bytesOf
-      (ResourceAccounting.SecurityProofs.Remote.RawSample.coinBytes (x t))) hω.symm
+  · by_cases hc : ω.2 = w ∧ D = D₀
+    · obtain rfl : x = _ := List.mem_singleton.1 (by simpa [Ch, atStore, hc] using hx)
+      refine ⟨hdec, fun t now coin hl => ?_⟩
+      rw [hrel t coin ⟨now, hl⟩, ← hw t, coinsAt, hc.1]
+    · simp [Ch, atStore, hc] at hx
+  · by_cases hc : ω.1.2 = w ∧ ω.2.1 = D₀
+    · rw [show A ω = e from ite_eq_left hc]; exact hdec
+    · rw [show A ω = ⟨#[], e.close⟩ from ite_eq_right hc]; intro l hl; simp at hl
   · obtain ⟨he, -, hD⟩ := key ha
     rw [he, hD] at hs
     cases hs.symm.trans hs₀

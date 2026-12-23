@@ -1,5 +1,6 @@
 import Proofs.Constructions.Poub.Relation
 import Proofs.Constructions.Poub.Replay
+import Proofs.Constructions.Poub.Close
 import Proofs.Constructions.Poub.Verifier
 import Proofs.Constructions.Poub.Sound
 import Proofs.Constructions.Poub.Compose
@@ -22,6 +23,8 @@ verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`
   `Stored`, `StoreBreak` (a store under the root, and a break of it in the log's own data).
 * `Replay.lean`: the invariant of the log's replay (`Good`, `Good.step`, `replay_good`), from one fact: nothing a sampled
   window's record reads ever changes (`Later`, `Good.record_eq`).
+* `Close.lean`: `coin_of_close`: a coin the log releases is the challenger's, or the close is broken (`CloseBreak`: an LMS
+  forgery or a SHA-512 collision); `Faithful`, `Decoded`, `OpOfBytes`.
 * `Verifier.lean`: `verify`, the deployed check (`P2Protocol.check`); `verify_iff`, `relation_of_accept`,
   `accept_of_relation`.
 * `Sound.lean`: (a) `store_receipt`, `leaf_accepts`; (b) `sampling`, `credited_bound`; (c) `sketch`; (d) `error`,
@@ -37,9 +40,10 @@ Headlines:
   `Relation p c e out s`: the registered root is PoUS's, a trusted key signed the case, the log replays to six windows,
   and in each the samples are the verifier's draw from the coins released at its close and every one opens. With
   `accept_of_relation`, `complete` is an equivalence.
-* `sampling` (**conditional**): under `Stored`, `LiveRun` and `CoinsReleased`, for every strategy, the probability over the
-  challenger's coins that its log is accepted, holds no `StoreBreak`, and has more wrong receipts than the pooled bound at `δ`, is at
-  most `δ` plus the receipts' binding term. For one session.
+* `sampling` (**conditional**): under `Stored`, `LiveRun`, `Decoded`, a `Faithful` challenger and `OpOfBytes`, for every
+  strategy, the probability over the challenger's coins that its log is accepted, holds no `StoreBreak` and no
+  `CloseBreak`, and has more wrong receipts than the pooled bound at `δ`, is at most `δ` plus the receipts' binding term.
+  For one session.
 * `credited_bound` (**conditional**, the same premises): but for `2^-40` plus the binding term, the bytes published are
   at most 8,224 for each correct receipt.
 * `sketch` (**conditional**, drafted in the deployed tree): a correct receipt's unit was in memory or on a chip during
@@ -64,7 +68,11 @@ and leaves as the hash area's); `subset_spec` (a draw's units are of its populat
 | `Live`, `RefusedRaw` of the sampling model | `sampling` | proved (`run_live`, `refused`): the model is `run`, defined from the strategy; `Counted` isn't needed |
 | `Stored`: every block of the store has a path to the registered root | `sampling`, `credited_bound`, `present_bound` | conditional: PoUS's setup's to give, not derived here |
 | `LiveRun`: accepted runs with the same coins up to window `t`'s closing coins have the same window `t` | same | conditional, model: the prover sends its roots first |
-| `CoinsReleased`: the logged closing coins are the challenger's, uniform | same | conditional, model: the trusted device, its coin stream, and that nobody forged its signature, which `sampling` prices nowhere |
+| no LMS forgery of the challenger's close, no SHA-512 collision of its chain | nothing | proved: a break is an explicit witness the event excludes (`CloseBreak`: a signature verifying by `MemoryAttester.lmsVerify Lms.deployed`, LMS-SHA512 n64 w1 h20, under a trusted key on a message the challenger signed under no close; or a collision of the two closes' strings) |
+| `CoinsReleased`: off a `CloseBreak`, the logged closing coins are the challenger's | `refused` | proved (`coinsReleased`) from the three below |
+| `Faithful`: each close the challenger signs is over decoded lines whose closing coins are its uniform coins | `sampling`, `credited_bound`, `present_bound` | conditional, model: an honest challenger meets it with its own log; the coins' uniformity is the trusted device's coin stream |
+| `Decoded`: every line of the evidence is one `lineOf` decodes | same | conditional: `decodeEvidence` makes every line so; not derived here |
+| `OpOfBytes`: two decoded lines with one byte string are one request | same | open: the close signs bytes, the replay reads requests; it holds if `canon` is injective where `opOf` succeeds |
 | `BindingBelow`: the binding term is at most `bind` | `present_bound` | conditional: `ReceiptsBindingOfCR` bounds it at the keyed sampler, by collision resistance and `split_t`, which nothing bounds |
 | at most `K` passes a window; the store has `N` units | `present_bound` | conditional: the model's sizes, named |
 | a uniform store (the ideal model of PoUS's encoding) | `sketch`, `present_bound` | conditional, model: in the space (`Outcome`) |
@@ -92,7 +100,10 @@ What looks wrong (recorded, not fixed):
   accept, and the plan's length is only in the profile (`plan_units`).
 * **`account` declares `q_bytes` verified reads, before every charge** (checked: `credit_uncharged`). What is proved
   bounds correct receipts (`credited_bound`), with nothing taken off for chips, rebuilds, the host or the links.
-* **P2's coins come from one secret's SHA-512 stream**; `CoinsReleased` takes them uniform, and the stream's
+* **The close signs bytes the replay doesn't read** (`OpOfBytes`): the check is given each line's bytes and its request
+  (`Line`) and ties them nowhere; only `decodeEvidence` makes them agree. Parsing the requests from the signed bytes inside
+  the check would remove the premise.
+* **P2's coins come from one secret's SHA-512 stream**; `Faithful` takes them uniform, and the stream's
   advantage is priced nowhere.
 * **The answers' width caps Core's credit** (checked: `answers_cap`, `credit_gap`): with the 64-byte sketches as the
   target, `Requires` gives under 1/128 of what `certify` credits. Full credit needs the units' bytes located in the block.
