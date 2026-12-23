@@ -6,8 +6,8 @@ import Proofs.Constructions.Poub.Compose
 * `complete`: the check accepts exactly the logs that meet the relation, their coins whole.
 * `Honest`: an honest prover's whole session over a store of eight blocks, accepted by `verify` itself in the `#guard`
   below. A `#guard` evaluates; it is no theorem.
-* `HonestAccepted`: general completeness, **open, and not provable of the check as it is written**: see `AcceptedCase`
-  (`Witness.lean`).
+* `HonestAccepted`: general completeness, **open, and not provable of the check as it is written**: see
+  `Accept.Presentable` (`AcceptSession.lean`), on which `Accept.accept_ok` is one case of it.
 -/
 
 set_option autoImplicit false
@@ -139,10 +139,8 @@ coverage. -/
 
 end Honest
 
-/-- **General completeness, open.** Against any store under the registered root, on a request that restates the auditor's
-session, any canonical plan of the store's units with fewer than `2^64` receipts a window, and any coins of the right
-sizes whose draws end, some log whose closing coins are those replays to an accepted session. Not provable as the check
-stands: it reads each line by Lean's JSON parser, whose functions are `partial`, so opaque to every proof. -/
+/-- **General completeness, open**: against any store under the registered root, on any request that restates the session, any
+plan and any whole coins whose draws end, some log with those closing coins is accepted. Not provable: `Presentable`. -/
 def HonestAccepted : Prop :=
   ∀ (held : P2Session.Held) (blocks : Nat → ByteArray) (request : Json) (x : Session.Params) (runs : Array (Int × Int))
     (coins : Fin 6 → ByteArray), Stored held.reg blocks → Plan.make? runs held.reg.units = some held.plan →

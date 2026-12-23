@@ -13,7 +13,7 @@ The masked (`--zk`) Flock argument as Core's rounds run it (`Rounds.Protocol.int
 `Masked.fitted` builds.
 
 * `honestReplyZk`: the honest masked reply function, `honestReplyWith` at the deployed pure masked session
-  `FlockComplete.sessionSZk` on the masked tape `FlockComplete.TapeZk`.
+  `FlockComplete.sessionSZk` on the masked tape `FlockComplete.TapeZk`; `causal_masked`: that session is causal.
 * `RefusedZk`: the live coins the honest masked prover is refused on, read off Core's coins (`liveCoin`, the element
   of an answer the session reads): a zerocheck outer coin one, an inner-proof `β` zero, level 0's pair `ρ` dependent, or
   the mask slot's rank checks refusing; the deployed `FlockComplete.BadZk` at Core's coins.
@@ -22,8 +22,9 @@ The masked (`--zk`) Flock argument as Core's rounds run it (`Rounds.Protocol.int
   one (`pr_slot_le`, `pr_slot_eq_le`, `pr_rho_le`, the mask-rank bound `MaskRank.maskRankBound`).
 * `refusedZk_guards`: what that bound takes of the setting (`CountsFit`, `RankReads`) holds at every one `Masked.fitted`
   builds, from the plan's form (`plan_of_setting`) and the setup's layout.
-* `CompleteOfMaskedFitted`: the statement of masked completeness at Core's run, which `complete_of_masked_fitted`
-  (`Masked/Accepts.lean`) proves: outside `RefusedZk` the run is accepted (`accepts_off`).
+
+Masked completeness itself, for the honest prover that refuses an outer coin `1`, is `Masked/Accepts.lean`'s
+`complete_of_masked_fitted`.
 -/
 
 set_option autoImplicit false
@@ -44,6 +45,19 @@ is not accepted there. -/
 def honestReplyZk (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (ρ : ByteArray × FlockComplete.TapeZk) : Rounds.Reply Ask :=
   honestReplyWith (fun A => FlockComplete.sessionSZk H A s.spec #[t] w ρ.2) s ρ.1
+
+/-- **The pure masked session is causal**: its whole run reads only the answers to its sends, and its `k`-th send only the
+`k` answers before it. -/
+theorem causal_masked (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
+    (ω : FlockComplete.TapeZk) : Causal fun A => FlockComplete.sessionSZk H A s.spec #[t] w ω :=
+  causal_of_sim (x := (FlockComplete.sessionPZk FlockComplete.asks FlockComplete.Hashes.pi s.spec (tabsOf #[t])
+      (FlockComplete.MaskRank.masksOf #[t]) (FlockComplete.tracesOf #[t] w) ω).run)
+    H (g := id) fun A => by
+      obtain ⟨bs, h1, h2⟩ := FlockComplete.sessionPZk_sim H A s.spec (tabsOf #[t]) (FlockComplete.MaskRank.masksOf #[t])
+        (FlockComplete.tracesOf #[t] w) ω #[]
+      unfold FlockComplete.sessionSZk
+      rw [h2]
+      simpa using h1.symm
 
 /-- **What `Masked.verify` checks of a setting that `Masked.setup` does not**: `Served`'s fields at the masked tags and
 `zk := true`, and the two checks the masked verifier adds: the port roots' (`PortRoots.checkOf`) and the files' form
@@ -574,19 +588,6 @@ theorem refusedZk_guards {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
 end Plan
 
 /-! ## Completeness -/
-
-/-- **Completeness of the masked argument at Core's run, for a fitted masked session.** For a setting `Masked.fitted`
-builds, at the plain profile's tag class and one table, served: on every witness that satisfies the statement `t`
-`Masked.setup` returns (`Traced t`), at every nonce and masked tape and every first message of its turn's length, Core's
-run of `Masked.protocol s` against `honestReplyZk sha512 s t` ends with the verdict one with probability at least
-`1 − δZk t` over the live coins. Every refused coin vector is counted in `δZk`: a run where the prover stops is a run
-that is not accepted. -/
-def CompleteOfMaskedFitted : Prop :=
-  ∀ {p : Plain.Profile} {sample : Lean.Json} {s : Setting}, Verity.Flock.Masked.fitted p sample = .ok s →
-    PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 → ServedZk s →
-    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∀ first : Message, first.length = 8 * 320 - 1 →
-        RunCompleteWith Verity.Flock.Masked.ops s (Traced t) (honestReplyZk sha512 s t) first (δZk t)
 
 /-- **A fitted masked session sets up its statement**: `Masked.fitted` runs `Masked.setup` first, on its own profile and
 sample. -/

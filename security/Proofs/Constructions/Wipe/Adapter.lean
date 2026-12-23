@@ -35,7 +35,7 @@ theorem sound_of_run {I : Rounds.Inputs} {W : Type} {p v attester : Rounds.Party
       (fun s r => (read r).any fun h => (verify s.1 s.2 h).isOk) ∈ accounting) :
     ∃ m d s i r h, run.Declared m d ∧ select d = some s ∧ run.SentBy attester m i r ∧ read r = some h ∧
       ∀ dev : MemoryAttester.Properties.SignedWipeParty, ∃ w signed, Reads s.1 h w ∧ w.evidence.signed = some signed ∧
-        Published s.1 w.evidence s.2 ∧ (Relation dev s.1 w signed ∨ Break dev s.1 signed) := by
+        Published s.1 w.evidence s.2 ∧ (Relation dev s.1 w signed ∨ Break dev s.1.trusted signed) := by
   obtain ⟨m, d, s, i, r, h, hd, hs, hr, he, ok⟩ := run.report mem
   refine ⟨m, d, s, i, r, h, hd, hs, hr, he, relation_or_break ?_⟩
   cases hv : verify s.1 s.2 h with

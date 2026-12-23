@@ -1,26 +1,35 @@
 import Proofs.Flock.Argument.Masked.Reading
 
 /-!
-# The refinement's law at the concrete reading, from one pointwise equation
+# The refinement's law at the concrete reading, from the honest session's messages at Core's answers
 
-`LawZk s t Tz` (`Masked/Reading.lean`) is an equation of two laws: the honest masked run's over the tape window
-`windowZk` (the nonce and one executable cell), and Core's run against the reading of the table model's honest output
-over the nonce and the model's randomness and hidden salts. This module splits off the probability.
+`LawZk s t Tz` (`Masked/Reading.lean`) is an equation of two laws: the run of the refusing honest masked prover over the
+tape window `windowZk` (the nonce and one executable cell), and Core's run against the reading of the table model's
+honest output over the nonce and the model's randomness and hidden salts. This module reduces it, in proved steps, to
+`PointFull`, a statement about the honest session's message at each reply position on Core's answers.
 
-* `uniform_map_fibers`: a map with fibers of one size sends a uniform draw to a uniform draw.
-* `cellRandZk y c`: **the window's cell read as the model's randomness and hidden salts** at the coins `czZk s t y.table c`:
-  the executable's layout's reading of a cell (`Masked.exeRead`, the deployed `TapeLayout.exe`'s at a table of `t`), then
-  the table's randomness with its revealed salts the leaves' (`Masked.tabRand`, the deployed `RefSession.randAt`'s). Its
-  fibers have one size (`fibersEq_cellRandZk`).
-* `PointAt s t Tz g`: the deterministic refinement at a reading `g` of the cell: at every witness satisfying `t`, Core
-  coin vector and window point `(n, cell)`, the honest run's view is the reading's view of the model's honest output at
-  `g c cell`, with the nonce `n`. `PointZk s t Tz`: **open**, `PointAt` at a reading with fibers of one size;
-  `cellRandZk` at a `ZkTab`'s table (`pointZk_of_at`).
-* `PointRunAt`: `PointAt` position by position: on every history Core's run against the reading reaches, the refusing
-  honest prover's reply at a prover's round is the reading's message (`pointAt_of_run`, by `fold_congr`: two reply
-  functions whose steps agree on the histories one's run reaches give one run; `pointZk_of_run`).
-* `lawZk_of_point`: `LawZk` from `PointZk`, proved; `shvzk_masked_fitted_point` (within `εZk t`) and
-  `shvzk_masked_fitted_point_key` (within `2^-128` under `hash-derived-key`) are the headlines at `PointZk`.
+* **The window** (`lawZk_of_point`): a map with fibers of one size sends a uniform draw to a uniform draw
+  (`uniform_map_fibers`, `uniform_map_snd`), so `LawZk` follows from `PointZk`, the pointwise equation of the two views
+  at a reading `g` of the cell with fibers of one size (`PointAt`). `cellRandZk y c` is that reading at a `ZkTab`'s
+  table: the executable layout's reading of a cell (`Masked.exeRead`, the deployed `TapeLayout.exe`'s), then the
+  table's randomness with its revealed salts the leaves' (`Masked.tabRand`, the deployed `RefSession.randAt`'s); its
+  fibers have one size (`fibersEq_cellRandZk`, `pointZk_of_at`).
+* **The run** (`pointAt_of_run`): two reply functions whose steps agree on every history one's run reaches give one run
+  (`fold_congr`), so `PointAt` follows from `PointRunAt`: on those histories, at a prover's round, the honest reply is
+  the reading's message.
+* **The answers** (`pointRunAt_of_ans`): on such a history every answer before the round is Core's (`entry_coins` on
+  the reading's whole run, which never throws), and the honest reply is `honestMsgA` at the answers its history holds
+  (`honestReplyZkR_eq`), so `PointRunAt` follows from `PointAnsAt`: at every reply position, on any answers that are
+  Core's before it, `honestMsgA` is the reading's message (`PointAns`, `pointZk_of_ans`).
+* **Causality** (`pointAnsAt_of_full`): the pure masked session's `n`-th send and its result read only the answers
+  before them (`sessionSZk_getElem?`, `sessionSZk_congr`, by `PI.sim`), so at a session sending at most one body per
+  round (`SendsFitZk`) `honestMsgA` at a reply position reads only the answers before it (`honestMsgA_congr`), and
+  `PointAnsAt` follows from `PointFullAt`, the same at Core's answers (`PointFull`, `pointAns_of_full`).
+* **The sends** (`sendsFitZk_of_fitted`): at a fitted setting the session sends at most one body per Core round, the
+  deployed send count (`afterLinkPZk_sends`) being the plan's (`ligCoinsSeam_all`).
+* `PointFull s t Tz`: **open**, `PointFullAt` at a reading of the cell with fibers of one size: the refusing honest
+  prover's message at each reply position on Core's answers is the reading's. `shvzk_masked_fitted_full` (within
+  `εZk t`) and `shvzk_masked_fitted_full_key` (within `2^-128` under `hash-derived-key`) are the headlines at it.
 -/
 
 set_option autoImplicit false
@@ -98,16 +107,8 @@ def PointAt (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts)
       viewZk s (replyOf (msgsZkR s t Tz c x.1
         (outExe (tabZk Tz t) (czZk s t Tz c) (witZk Tz t w) (g c x.2).1 (g c x.2).2))) c.1 c.2
 
-/-- **The deterministic refinement, open**: `PointAt` at a reading of the cell whose fibers have one size at every
-coin vector. At a table that is a `ZkTab`'s, the reading is `cellRandZk` (`pointZk_of_at`).
-
-Why it is open: it is the deployed masked session's refinement to the table model, at Core's coins. The deployed tree
-proves its parts over a deployed statement `x : Msg` and a deployed coin vector (`Claims.ZKMal.Masked.prefixLive`,
-`simCommit`, `simPiop`, `simLig`, the `SimInner` of `Flock.zk_deployZk_masked_exe_split`, `simSession_of`, `causalExe`,
-`finExe_of_inner`): what remains is to read them at Core's answers, through the honest reply's layout (`msgsOfRun`,
-the honest reply reading only the answers its history holds), at the refused coins through the cut (`RefusedZk`: both
-sessions stop at the rank check, at `ρ`'s and at `β`'s; both provers at an outer coin `1`, `StopsAt`), and at a deployed
-statement whose setup is `(s.spec, #[t])`, with the setup's table the `ZkTab`'s. -/
+/-- **The deterministic refinement**: `PointAt` at a reading of the cell whose fibers have one size at every coin
+vector; at a `ZkTab`'s table, `cellRandZk` (`pointZk_of_at`). It follows from `PointAns` (`pointZk_of_ans`). -/
 def PointZk (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) : Prop :=
   ∃ g : ∀ c : Message × Live s, Claims.ZKMal.Masked.ExeCell →
       ((tabZk Tz t).T (czZk s t Tz c)).tab.Rand × (((tabZk Tz t).T (czZk s t Tz c)).tab.Hid → ZkView.Salt),
@@ -128,24 +129,6 @@ theorem lawZk_of_point {Tz : TabZK 𝔽 mPts} (h : PointZk s t Tz) : LawZk s t T
     (fun x => viewZk s (honestReplyZkR sha512 s t w (windowZk.tape x)) c.1 c.2) (hP w hw c)
 
 /-! ## The pointwise refinement, position by position -/
-
-/-- **Two reply functions whose steps agree on every history the second's run reaches give one fold.** -/
-theorem fold_congr (P Q : Rounds.Reply Ask) : ∀ (g : Rounds.Protocol Ask) (h : History),
-    (∀ k (hk : k < g.length) (h' : History), (g.take k).foldlM (Rounds.Protocol.step Q) h = .ok h' →
-      Rounds.Protocol.step P h' g[k] = Rounds.Protocol.step Q h' g[k]) →
-    g.foldlM (Rounds.Protocol.step P) h = g.foldlM (Rounds.Protocol.step Q) h
-  | [], _, _ => rfl
-  | r :: g, h, hyp => by
-    have h0 : Rounds.Protocol.step P h r = Rounds.Protocol.step Q h r := hyp 0 (by simp) h rfl
-    rw [List.foldlM_cons, List.foldlM_cons, h0]
-    cases hq : Rounds.Protocol.step Q h r with
-    | error e => rfl
-    | ok h1 =>
-      refine fold_congr P Q g h1 fun k hk h' hf => ?_
-      have := hyp (k + 1) (by simp; omega) h' (by
-        rw [List.take_succ_cons, List.foldlM_cons, hq]
-        exact hf)
-      simpa using this
 
 /-- **The pointwise refinement at each prover position**: on every history Core's run against the reading's messages
 reaches before round `k`, wherever the round reads all of its dependencies, the refusing honest prover's reply at a
@@ -193,35 +176,278 @@ theorem pointZk_of_run {Tz : TabZK 𝔽 mPts}
   let ⟨g, hg, hr⟩ := h
   ⟨g, hg, pointAt_of_run hr⟩
 
+/-! ## The pointwise refinement, from the answers -/
+
+/-- **The refusing honest prover's message at position `k` on the answers `A`**: nothing where `StopsAt`, else the
+honest reply's layout (`msgsOfRun`) of the pure masked session on `A` and the window's tape. -/
+noncomputable def honestMsgA (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
+    (x : Nonce × Claims.ZKMal.Masked.ExeCell) (A : ℕ → Hash.Msg) (k : ℕ) : Option Message :=
+  open Classical in
+  if StopsAt s t A k then none
+  else msgsOfRun s ⟨Array.ofFn x.1⟩ (FlockComplete.sessionSZk sha512 A s.spec #[t] w (maskTape x.2)) k
+
+/-- The refusing honest prover's reply is `honestMsgA` at the answers its history holds. -/
+theorem honestReplyZkR_eq (w : Claims.Flock.Wit) (x : Nonce × Claims.ZKMal.Masked.ExeCell) (k : ℕ)
+    (r : Rounds.Round Ask) (xs : List Message) :
+    honestReplyZkR sha512 s t w (windowZk.tape x) k r xs = .ok (honestMsgA s t w x (answers xs) k) := by
+  unfold honestReplyZkR honestMsgA
+  split <;> rfl
+
+/-- **The pointwise refinement from the answers**: at every witness `w` satisfying `t`, Core coin vector `c`, window
+point `x` and reply position `k`, on any answers `A` that are Core's at every answer before `k`, the refusing honest
+prover's message at `k` is the reading's. It holds the honest prover's causality (its message reads only the answers
+before it) and the refinement at Core's full answers at once. -/
+def PointAnsAt (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts)
+    (g : ∀ c : Message × Live s, Claims.ZKMal.Masked.ExeCell →
+      ((tabZk Tz t).T (czZk s t Tz c)).tab.Rand × (((tabZk Tz t).T (czZk s t Tz c)).tab.Hid → ZkView.Salt)) : Prop :=
+  ∀ w, Traced t w → ∀ (c : Message × Live s) (x : Nonce × Claims.ZKMal.Masked.ExeCell) (k : ℕ),
+    s.schedule.turns[k]? = some .reply → ∀ A : ℕ → Hash.Msg, (∀ j, ansPos j < k → A j = liveAnswers s c.2 j) →
+      honestMsgA s t w x A k = msgsZkR s t Tz c x.1
+        (outExe (tabZk Tz t) (czZk s t Tz c) (witZk Tz t w) (g c x.2).1 (g c x.2).2) k
+
+/-- **`PointRunAt` from the refinement at the answers**: on a history the reading's run reaches before a prover's round,
+every answer before it is Core's (`entry_coins` on the reading's whole run, which never throws, `fold_ok`), so the
+honest prover's reply there is `honestMsgA` at answers that are Core's before it. -/
+theorem pointRunAt_of_ans (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {Tz : TabZK 𝔽 mPts}
+    {g : ∀ c : Message × Live s, Claims.ZKMal.Masked.ExeCell →
+      ((tabZk Tz t).T (czZk s t Tz c)).tab.Rand × (((tabZk Tz t).T (czZk s t Tz c)).tab.Hid → ZkView.Salt)}
+    (h : PointAnsAt s t Tz g) : PointRunAt s t Tz g := by
+  intro w hwt c x M G k hk h' hf xs hd hv
+  have hr : ∀ i r xs, ∃ o, replyOf M i r xs = .ok o := fun _ _ _ => ⟨_, rfl⟩
+  obtain ⟨htk, -, hsize, hA⟩ := reached_reply hp hw hr hk hf hd hv
+  rw [hsize, honestReplyZkR_eq, h w hwt c x k htk (answers xs) hA]
+
+/-- `PointZk` from the refinement at the answers, at a reading of the cell with fibers of one size. -/
+theorem pointZk_of_ans (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {Tz : TabZK 𝔽 mPts}
+    (h : ∃ g : ∀ c : Message × Live s, Claims.ZKMal.Masked.ExeCell →
+        ((tabZk Tz t).T (czZk s t Tz c)).tab.Rand × (((tabZk Tz t).T (czZk s t Tz c)).tab.Hid → ZkView.Salt),
+      (∀ c, Claims.ZKMal.FibersEq (g c)) ∧ PointAnsAt s t Tz g) : PointZk s t Tz :=
+  let ⟨g, hg, ha⟩ := h
+  pointZk_of_run ⟨g, hg, pointRunAt_of_ans hp hw ha⟩
+
+/-! ## The honest session's causality -/
+
+/-- The pure masked session is the run of the honest program: its sends, each of tag `0`, and its result. -/
+theorem sessionSZk_sim (H : Hash.Msg → Hash.Msg) (resp : ℕ → Hash.Msg) (spec : _root_.Flock.SessionSpec)
+    (sts : Array _root_.Flock.Stmt) (w : Claims.Flock.Wit) (ω : FlockComplete.TapeZk) :
+    (FlockComplete.sessionPZk FlockComplete.asks FlockComplete.Hashes.pi spec (FlockDeploy.tabsOf sts)
+        (FlockComplete.MaskRank.masksOf sts) (FlockComplete.tracesOf sts w) ω).run.sim H resp 0 =
+      ((FlockComplete.sessionSZk H resp spec sts w ω).2.toList.map (List.cons 0),
+        (FlockComplete.sessionSZk H resp spec sts w ω).1) := by
+  obtain ⟨bs, h1, h2⟩ := FlockComplete.sessionPZk_sim H resp spec (FlockDeploy.tabsOf sts)
+    (FlockComplete.MaskRank.masksOf sts) (FlockComplete.tracesOf sts w) ω #[]
+  unfold FlockComplete.sessionSZk
+  rw [h2]
+  simpa using h1
+
+/-- **The pure masked session reads only the answers to its sends.** -/
+theorem sessionSZk_congr (H : Hash.Msg → Hash.Msg) {A A' : ℕ → Hash.Msg} (spec : _root_.Flock.SessionSpec)
+    (sts : Array _root_.Flock.Stmt) (w : Claims.Flock.Wit) (ω : FlockComplete.TapeZk)
+    (h : ∀ k, k < (FlockComplete.sessionSZk H A spec sts w ω).2.size → A k = A' k) :
+    FlockComplete.sessionSZk H A spec sts w ω = FlockComplete.sessionSZk H A' spec sts w ω := by
+  have e := FlockComplete.PI.sim_congr H (FlockComplete.sessionPZk FlockComplete.asks FlockComplete.Hashes.pi spec
+    (FlockDeploy.tabsOf sts) (FlockComplete.MaskRank.masksOf sts) (FlockComplete.tracesOf sts w) ω).run 0 A A'
+    fun k _ hk => h k (by rw [sessionSZk_sim] at hk; simpa using hk)
+  rw [sessionSZk_sim, sessionSZk_sim] at e
+  obtain ⟨e1, e2⟩ := Prod.mk.inj e
+  have e3 := List.map_injective_iff.2 (List.cons_injective (a := (0 : UInt8))) e1
+  exact Prod.ext e2 (Array.ext' e3)
+
+/-- **The pure masked session's `n`-th send reads only the `n` answers before it.** -/
+theorem sessionSZk_getElem? (H : Hash.Msg → Hash.Msg) {A A' : ℕ → Hash.Msg} (spec : _root_.Flock.SessionSpec)
+    (sts : Array _root_.Flock.Stmt) (w : Claims.Flock.Wit) (ω : FlockComplete.TapeZk) (n : ℕ)
+    (h : ∀ k, k < n → A k = A' k) :
+    (FlockComplete.sessionSZk H A spec sts w ω).2[n]? = (FlockComplete.sessionSZk H A' spec sts w ω).2[n]? := by
+  have e := FlockComplete.PI.sim_getElem? H (FlockComplete.sessionPZk FlockComplete.asks FlockComplete.Hashes.pi spec
+    (FlockDeploy.tabsOf sts) (FlockComplete.MaskRank.masksOf sts) (FlockComplete.tracesOf sts w) ω).run 0 n A A'
+    fun k _ hk => h k (by omega)
+  rw [sessionSZk_sim, sessionSZk_sim] at e
+  simp only [List.getElem?_map, Array.getElem?_toList] at e
+  exact Option.map_injective (List.cons_injective (a := (0 : UInt8))) e
+
+/-- **The masked session sends at most one body per Core round**, the link's and each round's, at any answers. -/
+def SendsFitZk (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
+  ∀ (A : ℕ → Hash.Msg) (w : Claims.Flock.Wit) (ω : FlockComplete.TapeZk),
+    (FlockComplete.sessionSZk sha512 A s.spec #[t] w ω).2.size ≤ 1 + (rounds s).length
+
+/-- **The honest prover's message at a reply position reads only the answers before it**, where the session sends at
+most one body per round (`SendsFitZk`): `StopsAt` (`stopsAt_congr`), each body `n` (`sessionSZk_getElem?`), and at the
+two frames the whole session (`sessionSZk_congr`). -/
+theorem honestMsgA_congr (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) (hfit : SendsFitZk s t)
+    (w : Claims.Flock.Wit) (x : Nonce × Claims.ZKMal.Masked.ExeCell) {k : ℕ}
+    (hk : s.schedule.turns[k]? = some .reply) {A A' : ℕ → Hash.Msg} (h : ∀ j, ansPos j < k → A j = A' j) :
+    honestMsgA s t w x A k = honestMsgA s t w x A' k := by
+  have hN := rounds_length (s := s)
+  unfold honestMsgA
+  have hS := stopsAt_congr (s := s) (t := t) h
+  by_cases hs : StopsAt s t A k
+  · rw [ite_eq_left hs, ite_eq_left (hS.1 hs)]
+  rw [ite_eq_right hs, ite_eq_right fun h' => hs (hS.2 h')]
+  unfold msgsOfRun
+  rcases reply_position hp hw hk with rfl | rfl | rfl | ⟨j, hj, rfl⟩ | rfl | rfl
+  · simp only [↓reduceIte]
+  · simp only [show ¬ ((2 : ℕ) = 0) by decide, ↓reduceIte]
+    rw [sessionSZk_getElem? sha512 _ _ _ _ 0 fun k hk => absurd hk (Nat.not_lt_zero k)]
+  · simp only [show ¬ ((4 : ℕ) = 0) by decide, show ¬ ((4 : ℕ) = 2) by decide, ↓reduceIte]
+  · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
+      ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
+      sessionSZk_getElem? sha512 _ _ _ _ (1 + (5 + 2 * j - 5) / 2) fun i hi => h i (by
+        cases i with
+        | zero => simp only [ansPos]; omega
+        | succ i => simp only [ansPos]; omega)]
+  all_goals
+    rw [sessionSZk_congr sha512 _ _ _ _ fun i hi => h i (by
+      have := hfit A w (maskTape x.2)
+      cases i with
+      | zero => simp only [ansPos]; omega
+      | succ i => simp only [ansPos]; omega)]
+
+/-- **The refinement at Core's answers, open**: at every witness `w` satisfying `t`, Core coin vector `c`, window point
+`x` and reply position `k`, the refusing honest prover's message at `k` on Core's answers is the reading's.
+
+Why it is open: it is the deployed masked session's refinement to the table model at Core's answers. The deployed tree
+proves its parts over a deployed statement `x : Msg` and a deployed coin vector (`Claims.ZKMal.Masked.prefixLive`,
+`simCommit`, `simPiop`, `simLig`, the `SimInner` of `Flock.zk_deployZk_masked_exe_split`, `simSession_of`,
+`finExe_of_inner`). Read at Core's answers they need a deployed statement whose setup is `(s.spec, #[t])` and whose
+table is the setup's (the deployed `Ins.setup` checks what `Masked.setup` does not: registered ports, identifiers,
+`RecSetup.checks`), or the same statements over the session programs (`sessionPZk`, `sessionCut`) at any coin
+function; and at the refused coins, that both sessions stop at the rank check, at `ρ`'s and at `β`'s with the same
+bodies before (`RefusedZk`), both provers at an outer coin `1` (`StopsAt`). -/
+def PointFullAt (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts)
+    (g : ∀ c : Message × Live s, Claims.ZKMal.Masked.ExeCell →
+      ((tabZk Tz t).T (czZk s t Tz c)).tab.Rand × (((tabZk Tz t).T (czZk s t Tz c)).tab.Hid → ZkView.Salt)) : Prop :=
+  ∀ w, Traced t w → ∀ (c : Message × Live s) (x : Nonce × Claims.ZKMal.Masked.ExeCell) (k : ℕ),
+    s.schedule.turns[k]? = some .reply →
+      honestMsgA s t w x (liveAnswers s c.2) k = msgsZkR s t Tz c x.1
+        (outExe (tabZk Tz t) (czZk s t Tz c) (witZk Tz t w) (g c x.2).1 (g c x.2).2) k
+
+/-- `PointAnsAt` from causality (`honestMsgA_congr`, at `SendsFitZk`) and the refinement at Core's answers. -/
+theorem pointAnsAt_of_full (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) (hfit : SendsFitZk s t)
+    {Tz : TabZK 𝔽 mPts}
+    {g : ∀ c : Message × Live s, Claims.ZKMal.Masked.ExeCell →
+      ((tabZk Tz t).T (czZk s t Tz c)).tab.Rand × (((tabZk Tz t).T (czZk s t Tz c)).tab.Hid → ZkView.Salt)}
+    (h : PointFullAt s t Tz g) : PointAnsAt s t Tz g := fun w hwt c x k hk A hA => by
+  rw [honestMsgA_congr hp hw hfit w x hk hA]
+  exact h w hwt c x k hk
+
+/-- **The refinement from the answers**: `PointAnsAt` at a reading of the cell with fibers of one size. It gives
+`PointZk` at a fitted setting (`pointZk_of_ans`), and follows there from `PointFull` (`pointAns_of_full`). -/
+def PointAns (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) : Prop :=
+  ∃ g : ∀ c : Message × Live s, Claims.ZKMal.Masked.ExeCell →
+      ((tabZk Tz t).T (czZk s t Tz c)).tab.Rand × (((tabZk Tz t).T (czZk s t Tz c)).tab.Hid → ZkView.Salt),
+    (∀ c, Claims.ZKMal.FibersEq (g c)) ∧ PointAnsAt s t Tz g
+
+/-- **The refinement at Core's answers, at a reading of the cell with fibers of one size**: with the honest session's
+causality (`honestMsgA_congr`, at `SendsFitZk`) it gives `PointAns` (`pointAns_of_full`). -/
+def PointFull (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) : Prop :=
+  ∃ g : ∀ c : Message × Live s, Claims.ZKMal.Masked.ExeCell →
+      ((tabZk Tz t).T (czZk s t Tz c)).tab.Rand × (((tabZk Tz t).T (czZk s t Tz c)).tab.Hid → ZkView.Salt),
+    (∀ c, Claims.ZKMal.FibersEq (g c)) ∧ PointFullAt s t Tz g
+
+/-- `PointAns` from the refinement at Core's answers, where the session sends at most one body per round. -/
+theorem pointAns_of_full (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) (hfit : SendsFitZk s t)
+    {Tz : TabZK 𝔽 mPts} (h : PointFull s t Tz) : PointAns s t Tz :=
+  let ⟨g, hg, hf⟩ := h
+  ⟨g, hg, pointAnsAt_of_full hp hw hfit hf⟩
+
+/-! ## The session's sends at a fitted setting -/
+
+/-- The masked schedule's Ligerito coins are the deployed verifier's `k₀ + 7 + 11R` rounds. -/
+def ligCoinsSeam (wide : Bool) (m : ℕ) : Bool :=
+  match _root_.Flock.Zk.schedule wide m with
+  | .ok (sch, _) => (_root_.Flock.ZkServer.Session.ligeritoCoins sch).size == sch.k0 + 7 + 11 * (sch.levels.size - 1)
+  | .error _ => true
+
+/-- **Every `m` the masked setup takes meets `ligCoinsSeam`**, by the kernel's evaluation. -/
+theorem ligCoinsSeam_all (wide : Bool) : ∀ m, 25 ≤ m → m ≤ 35 → ligCoinsSeam wide m = true := by
+  intro m h1 h2; cases wide <;> interval_cases m <;> decide +kernel
+
+/-- **At a fitted masked setting the session sends at most one body per Core round** (`SendsFitZk`): the deployed send
+count `1 + rounds true spec #[t]` (`afterLinkPZk_sends`, as `sendCountZk_goal` counts it) is the plan's, whose
+Ligerito coins are the deployed `k₀ + 7 + 11R` (`ligCoinsSeam_all`). -/
+theorem sendsFitZk_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
+    SendsFitZk s t := by
+  have hset : ∃ b, Verity.Flock.Masked.setting p sample b = .ok s := by
+    unfold Verity.Flock.Masked.fitted fittedWith at h
+    obtain ⟨⟨spec, t⟩, -, h⟩ := FlockSoundness.except_bind_ok h
+    dsimp only at h
+    split at h
+    case isFalse => cases h
+    exact ⟨_, h⟩
+  obtain ⟨b, hset⟩ := hset
+  obtain ⟨sch, tPad, hz, h1, h2, hplan, -, -⟩ := plan_of_setting hset hs
+  obtain ⟨hst, hspec, -⟩ := masked_setupHidden hT hc hs
+  obtain ⟨-, -, -, -, -, -, hwf, -⟩ := maskedTable_of_setup (n := 0) hT hc hs
+  have hk6 := hwf.hk6
+  have hsz : s.spec.tables.size = 1 := by rw [hspec]; rfl
+  have hL := ligCoinsSeam_all t.wideLeaf t.m h1 h2
+  unfold ligCoinsSeam at hL
+  rw [hz] at hL
+  simp only [beq_iff_eq] at hL
+  intro A w ω
+  have hP : FlockComplete.sendsC.P (FlockComplete.sessionPZk (FlockComplete.asksS A)
+      (_root_.Flock.Hashes.ofSha512 (Claims.hOf sha512)) s.spec (FlockDeploy.tabsOf #[t])
+      (FlockComplete.MaskRank.masksOf #[t]) (FlockComplete.tracesOf #[t] w) ω)
+      (1 + FlockDeploy.rounds true s.spec #[t]) := by
+    have htabs : FlockDeploy.tabsOf #[t] = #[_root_.Flock.Setup.ofCircuit t] := by simp [FlockDeploy.tabsOf]
+    rw [FlockComplete.sessionPZk_eq, htabs]
+    refine FlockComplete.sendsC_quiet_bind (FlockComplete.schedsPZk_quiet _) fun schs hs => ?_
+    obtain ⟨⟨sch', tp⟩, hv, rfl⟩ := FlockComplete.schedsPZk_one hs
+    refine FlockComplete.sendsC_quiet_bind (FlockComplete.commitsPZk_quiet _ _ _ _ _) fun cms _ => ?_
+    refine FlockComplete.sendsC.mono (FlockComplete.sendsC.bind (FlockComplete.sendsC_link _ _ _) fun c1 =>
+      FlockComplete.afterLinkPZk_sends _ _ s.spec t (sch', tp) _ _ _ _ cms c1 hsz) ?_
+    obtain ⟨hk0, hL'⟩ := FlockComplete.zkSchedule_shape hv
+    simp only [FlockDeploy.rounds, FlockDeploy.repRounds, hv, List.foldl_toArray', List.foldl_cons, List.foldl_nil,
+      ↓reduceIte]
+    simp only at hk0 hL' ⊢
+    omega
+  have hle := FlockComplete.sendsC_ran hP (r := (FlockComplete.sessionSZk sha512 A s.spec #[t] w ω).1)
+    (l := (FlockComplete.sessionSZk sha512 A s.spec #[t] w ω).2) rfl
+  have hR : FlockDeploy.rounds true s.spec #[t] = (rounds s).length := by
+    rw [rounds_length, hplan]
+    simp only [FlockDeploy.rounds, FlockDeploy.repRounds, hz, List.foldl_toArray', List.foldl_cons, List.foldl_nil,
+      ↓reduceIte, planZk, replayCoins_toList, tailCoins, List.length_append, List.length_cons, List.length_nil,
+      List.length_replicate, Array.toList_append, Array.length_toList, hL]
+    simp
+    omega
+  omega
+
 /-! ## The headlines at the pointwise refinement -/
 
 /-- **SHVZK of the masked argument at Core's run, for a fitted masked session, within `εZk t = 2·nPreZk t·δ₁`**, for the
-refusing honest prover `honestReplyZkR` and the one simulator `simZk (readingZk s t Tz) w0`, where the deterministic
-refinement `PointZk s t Tz` holds (open): `shvzk_masked_fitted` at `lawZk_of_point`. -/
-theorem shvzk_masked_fitted_point {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
+refusing honest prover `honestReplyZkR` and the one simulator `simZk (readingZk s t Tz) w0`, where the refinement at
+Core's answers `PointFull s t Tz` holds (open): `shvzk_masked_fitted` at `lawZk_of_point`, `pointZk_of_ans` and
+`pointAns_of_full`, the session's sends counted (`sendsFitZk_of_fitted`). -/
+theorem shvzk_masked_fitted_full {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∃ Tz : TabZK 𝔽 s.spec.mPts, PointZk s t Tz → ∀ w0 : Witness (tabZk Tz t).S.m,
+      ∃ Tz : TabZK 𝔽 s.spec.mPts, PointFull s t Tz → ∀ w0 : Witness (tabZk Tz t).S.m,
         Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
           (fun _ w x => honestReplyZkR sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
           (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
           (· = simZk (readingZk s t Tz) w0) (StatClose (εZk t)) := by
   obtain ⟨t, hs, Tz, hK⟩ := shvzk_masked_fitted h hT hc
-  exact ⟨t, hs, Tz, fun hP => hK (lawZk_of_point hP)⟩
+  obtain ⟨hp, hw⟩ := points_of_fitted h hT hc hs
+  exact ⟨t, hs, Tz, fun hP =>
+    hK (lawZk_of_point (pointZk_of_ans hp hw (pointAns_of_full hp hw (sendsFitZk_of_fitted h hT hc hs) hP)))⟩
 
-/-- **Within `2^-128` under `hash-derived-key`**, where `PointZk s t Tz` holds (open): `shvzk_masked_fitted_key` at
-`lawZk_of_point`; the table's at most `2^64` pre-final leaves are proved. -/
-theorem shvzk_masked_fitted_point_key (hKey : FlockSoundness.Assumptions.Zk.HashDerivedKeyHm96) {p : Plain.Profile}
+/-- **Within `2^-128` under `hash-derived-key`**, where `PointFull s t Tz` holds (open): `shvzk_masked_fitted_key` at
+`lawZk_of_point`, `pointZk_of_ans` and `pointAns_of_full`; the table's at most `2^64` pre-final leaves are proved. -/
+theorem shvzk_masked_fitted_full_key (hKey : FlockSoundness.Assumptions.Zk.HashDerivedKeyHm96) {p : Plain.Profile}
     {sample : Lean.Json} {s : Setting} (h : Verity.Flock.Masked.fitted p sample = .ok s)
     (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∃ Tz : TabZK 𝔽 s.spec.mPts, PointZk s t Tz → ∀ w0 : Witness (tabZk Tz t).S.m,
+      ∃ Tz : TabZK 𝔽 s.spec.mPts, PointFull s t Tz → ∀ w0 : Witness (tabZk Tz t).S.m,
         Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
           (fun _ w x => honestReplyZkR sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
           (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
           (· = simZk (readingZk s t Tz) w0) (StatClose ((2 : ℝ≥0∞) ^ (-128 : ℤ))) := by
   obtain ⟨t, hs, Tz, hK⟩ := shvzk_masked_fitted_key hKey h hT hc
-  exact ⟨t, hs, Tz, fun hP => hK (lawZk_of_point hP)⟩
+  obtain ⟨hp, hw⟩ := points_of_fitted h hT hc hs
+  exact ⟨t, hs, Tz, fun hP =>
+    hK (lawZk_of_point (pointZk_of_ans hp hw (pointAns_of_full hp hw (sendsFitZk_of_fitted h hT hc hs) hP)))⟩
 
 end FlockArgument.Masked

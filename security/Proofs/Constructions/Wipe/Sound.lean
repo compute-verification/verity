@@ -21,16 +21,23 @@ open _root_.Pous (Bits pr)
 open _root_.Pous.StreamedWipe (Prover Keeps prfAdvantage wipeDistinguisher winReal)
 open scoped ENNReal
 
+/-- **What an accept of `check` alone establishes**, whoever runs it: the session, or a break. -/
+theorem session_or_break {p : WipeProtocol.Params} {c : StreamedWipe.Commitment} {e : WipeProtocol.Evidence}
+    {out : WipeProtocol.Public} {prof : StreamedWipe.Params × Int} (ok : WipeProtocol.protocol.check p c e = .accept out prof)
+    (dev : SignedWipeParty) : ∃ s, e.signed = some s ∧ (Session dev p.trusted c e s ∨ Break dev p.trusted s) := by
+  obtain ⟨s, signed, -, hc, -⟩ := SecurityProofs.Wipe.accepted_of ok
+  obtain ⟨s', hs', trusted, ran⟩ := SecurityProofs.wipeSigned _ _ _ _ _ dev ok
+  obtain rfl : s = s' := Option.some.inj (signed.symm.trans hs')
+  exact ⟨s, signed, ran.imp_left fun ran => ⟨signed, by simpa using trusted, hc, ran⟩⟩
+
 /-- **An accept establishes the relation, or a break.** For every model `dev` of the memory attesters, no assumption. -/
 theorem relation_or_break {pp : WipeSpec.Params} {x : Json} {h : Core.Held} (ok : verify pp x h = .ok ())
     (dev : SignedWipeParty) : ∃ v s, Reads pp h v ∧ v.evidence.signed = some s ∧ Published pp v.evidence x ∧
-      (Relation dev pp v s ∨ Break dev pp s) := by
+      (Relation dev pp v s ∨ Break dev pp.trusted s) := by
   obtain ⟨v, s, reads, signed, opened, check, published, -⟩ := (verify_iff pp x h).1 ok
-  obtain ⟨s', hs', -, hc, -⟩ := SecurityProofs.Wipe.accepted_of check
-  obtain ⟨s'', hs'', trusted, ran⟩ := SecurityProofs.wipeSigned _ _ _ _ _ dev check
+  obtain ⟨s', hs', holds⟩ := session_or_break check dev
   obtain rfl : s = s' := Option.some.inj (signed.symm.trans hs')
-  obtain rfl : s = s'' := Option.some.inj (signed.symm.trans hs'')
-  exact ⟨v, s, reads, signed, published, ran.imp_left fun ran => ⟨signed, by simpa using trusted, hc, opened, ran⟩⟩
+  exact ⟨v, s, reads, signed, published, holds.imp_left fun session => ⟨session, opened⟩⟩
 
 /-! ## The resource claim -/
 
@@ -69,6 +76,22 @@ theorem labels_pos {w : StreamedWipe.Params} (valid : w.check = .ok ()) : 0 < w.
   refine Nat.pos_of_ne_zero fun none => ?_
   simp [StreamedWipe.Params.check, none, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at valid
 
+/-- **The game's bound, for any event `A`** on whose coins the attester's run is accepted and the server's answers in it
+are `P`'s. -/
+theorem keeps_le {pp : WipeSpec.Params} {session : ByteArray} {q κ M E : ℕ} {key : Bits κ → ByteArray}
+    {P : Prover pp.wipe.labels pp.wipe.k 512 q M E} (valid : pp.wipe.check = .ok ())
+    (tiers : M = pp.wipe.labels * 512 + WipeProtocol.outsideBits pp.wipe)
+    (kept : WipeProtocol.foreignBits pp.wipe (WipeProtocol.ratio pp.wipe.k) + E ≤ q) {A : Coins pp q κ → Prop}
+    (ran : ∀ o, A o → ∃ t, (runOf pp session key o t).Accepted ∧ (runOf pp session key o t).Plays P o.1.1) :
+    pr (fun o => A o ∧ Keeps P o.1.1 (labels pp key o.2) o.1.2) ≤
+      (2⁻¹ : ℝ≥0∞) ^ 128 + prfAdvantage (labels pp key) (wipeDistinguisher P) := by
+  obtain ⟨hr, hs⟩ := SecurityProofs.ratio_samples (SecurityProofs.params_check_k valid)
+  refine le_trans (_root_.Pous.pr_mono fun o ⟨holds, keeps⟩ => ?_)
+    (PousStreamedWipe.streamed_wipe_le_of_reads hr hs (labels_pos valid) tiers
+      (by simpa [WipeProtocol.foreignBits, StreamedWipe.LABEL_BYTES] using kept) (labels pp key) P)
+  obtain ⟨t, accepted, plays⟩ := ran o holds
+  exact ⟨accepted.2.2.2.2.2 P o.1.1 plays, keeps⟩
+
 /-- **A wiped server keeps little.** Under the device model, for every prover and every held messages as a function of
 the coins: the probability that the last round accepts, with no break of the run's data, while the server still recovers
 all `q` bits of its uniform prior content, is at most `2^-128` plus the labels' PRF advantage, once `q` is at least the
@@ -84,17 +107,14 @@ theorem erasure {pp : WipeSpec.Params} {session : ByteArray} {q κ M E : ℕ} {k
     (x : Coins pp q κ → Json) (h : Coins pp q κ → Core.Held)
     (derived : ∀ o, (h o).bytes WipeSpec.SESSION_AT = session) :
     pr (fun o => (verify pp (x o) (h o) = .ok () ∧ ∀ v s, Reads pp (h o) v → v.evidence.signed = some s →
-        ¬ Break (dev o) pp s) ∧ Keeps P o.1.1 (labels pp key o.2) o.1.2) ≤
+        ¬ Break (dev o) pp.trusted s) ∧ Keeps P o.1.1 (labels pp key o.2) o.1.2) ≤
       (2⁻¹ : ℝ≥0∞) ^ 128 + prfAdvantage (labels pp key) (wipeDistinguisher P) := by
-  obtain ⟨hr, hs⟩ := SecurityProofs.ratio_samples (SecurityProofs.params_check_k valid)
-  refine le_trans (_root_.Pous.pr_mono fun o ⟨⟨ok, unbroken⟩, keeps⟩ => ?_)
-    (PousStreamedWipe.streamed_wipe_le_of_reads hr hs (labels_pos valid) tiers
-      (by simpa [WipeProtocol.foreignBits, StreamedWipe.LABEL_BYTES] using kept) (labels pp key) P)
+  refine keeps_le (session := session) valid tiers kept fun o ⟨ok, unbroken⟩ => ?_
   obtain ⟨v, s, reads, signed, -, holds⟩ := relation_or_break ok (dev o)
-  obtain ⟨-, trusted, -, -, r, hr, hc, -, -, -, -, accepted⟩ := holds.resolve_right (unbroken v s reads signed)
+  obtain ⟨⟨-, trusted, -, r, hr, hc, -, -, -, -, accepted⟩, -⟩ := holds.resolve_right (unbroken v s reads signed)
   rw [reads.1, derived o] at hc
   obtain ⟨t, rfl, plays⟩ := faithful o _ trusted r hr hc
-  exact ⟨accepted.2.2.2.2.2 P o.1.1 plays, keeps⟩
+  exact ⟨t, accepted, plays⟩
 
 /-- **The PRF term cannot be dropped**: a server that finds the `κ`-bit key from the labels keeps all `q` bits of its
 prior content in `q + κ` bits and always passes. So `erasure` is security only against servers for which the labels'

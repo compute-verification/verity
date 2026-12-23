@@ -1,4 +1,5 @@
 import Proofs.Flock.Argument.Masked.Zk
+import Proofs.Flock.Argument.Masked.Prover
 
 /-!
 # The concrete reading of the masked table model at Core's coins
@@ -17,12 +18,10 @@ the one reading the executable's messages are read by, at the deployed Ligerito 
   `2`, the round bodies at `5 + 2j`, the two proof frames last (`msgsOfRun`, which is `honestReplyWith` at a fixed
   session, `replyOf_msgsOfRun`), of `sessionCut` answered by Core's coins (`sessZk`) on the source a view or a cut gives
   (`tabSrcViewC`, `tabSrcCutC`: `Claims.ZKMal.Masked.tabSrcView`, `tabSrcCut` at one table, `repSrcCut_eq`).
-* `honestReplyZkR`: **the honest masked prover refusing an outer coin `1`**, as the deployed frame does
-  (`refuse_outer`): `honestReplyZk`, sending nothing once a repetition's second round is answered with a zerocheck outer
-  coin `1` (`StopsAt`). The pure session goes on there to the inner proof, whose batched constraint the honest pads miss
-  by a witness-dependent amount, while the model's cut sends every guarded message (`sentAt` reads no outer coin) and
-  `sessionCut` checks no batched constraint; so at such a coin `honestReplyZk`'s view is not the model's, and it is
-  `honestReplyZkR` whose run is simulated. `msgsZkR`: `msgsZk` refusing at the same positions, read off Core's coins.
+* `msgsZkR`: `msgsZk` refusing where the honest masked prover does (`honestReplyZkR`, `Masked/Prover.lean`: nothing
+  once a repetition's second round is answered with an outer coin `1`), read off Core's coins. The model's cut sends
+  every guarded message there (`sentAt` reads no outer coin) and `sessionCut` checks no batched constraint, so it is
+  `honestReplyZkR`, not the pure session's `honestReplyZk`, whose run is the model's.
 * `readingZk s t Tz` (`czZk`, `msgsZkR`), and `shvzk_masked_fitted`: SHVZK at a fitted masked session for
   `honestReplyZkR` and the one simulator `simZk (readingZk s t y.table) w0`, from `Realizes` at that reading and
   `PublicRegions` at `PE`. `shvzk_masked_fitted_key`: within `2^-128` under `hash-derived-key`, the table's at most
@@ -280,35 +279,6 @@ layout (`msgsOfRun`) of the masked session answered by Core's coins on the sourc
 noncomputable def msgsZk (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) (c : Message × Live s) (n : Nonce)
     (o : ((tabZk Tz t).T (czZk s t Tz c)).tab.View ⊕ ((tabZk Tz t).T (czZk s t Tz c)).tab.Cut) : ℕ → Option Message :=
   msgsOfRun s ⟨Array.ofFn n⟩ (sessZk s t c.2 (srcOf Tz t (czZk s t Tz c) o))
-
-/-! ## The refusal of an outer coin `1` -/
-
-/-- **Repetition `q`'s zerocheck outer coins hold a `1`** in the answers `A`: element `i < m − 13` of its second round's
-answer, `OuterOneZk`'s disjunct at `q` read off any answers. -/
-def OuterIn (s : Setting) (t : _root_.Flock.Stmt) (A : ℕ → Hash.Msg) (q : ℕ) : Prop :=
-  ∃ i < t.m - 13, i < countAt s (repAt s q + 1) ∧ FlockComplete.coinOf (A (repAt s q + 1)) i = 1
-
-/-- The position of repetition `q`'s second round's answer in Core's run (answer `j ≥ 1` at `4 + 2j`). -/
-def outerPos (s : Setting) (q : ℕ) : ℕ := 4 + 2 * (repAt s q + 1)
-
-/-- **The prover has stopped by position `p`**: a repetition's outer coins, answered before `p`, hold a `1`. -/
-def StopsAt (s : Setting) (t : _root_.Flock.Stmt) (A : ℕ → Hash.Msg) (p : ℕ) : Prop :=
-  ∃ q < 2, outerPos s q < p ∧ OuterIn s t A q
-
-/-- `OuterOneZk` is `OuterIn` at Core's answers, at a repetition. -/
-theorem outerOneZk_iff (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) :
-    OuterOneZk s t ω ↔ ∃ q < 2, OuterIn s t (liveAnswers s ω) q := Iff.rfl
-
-open Classical in
-/-- **The honest masked prover that refuses an outer coin `1`**: `honestReplyZk`, sending nothing from the first
-position after a repetition's second round answered with an outer coin `1` (`StopsAt`, read off the history). This is the
-deployed prover's refusal (`zk_veil::Masking::refuse_outer`, the frame's `Masker.answer`): the pure session
-`sessionSZk` does not refuse there, and goes on to the inner proof, whose batched constraint the honest pads miss by a
-witness-dependent amount at such a coin. It differs from `honestReplyZk` only at coins in `OuterOneZk`, inside
-`RefusedZk`. -/
-noncomputable def honestReplyZkR (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
-    (ρ : ByteArray × FlockComplete.TapeZk) : Rounds.Reply Ask := fun p a xs =>
-  if StopsAt s t (answers xs) p then .ok none else honestReplyZk H s t w ρ p a xs
 
 open Classical in
 /-- **The concrete message reading, refusing as the honest prover does**: `msgsZk`, nothing from the first position after

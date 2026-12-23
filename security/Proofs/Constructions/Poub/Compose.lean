@@ -89,9 +89,8 @@ variable [Fintype B] [Fintype Hs] (p : Data N 257 0 Sector → P2Protocol.Params
 noncomputable abbrev runAt (D : Data N 257 0 Sector) : Run 6 MOST (fun _ => 1024) κ (B × Hs) :=
   run (p D) (c D) (storeOf (tail D) D) (atStore A D)
 
-/-- **The run's trace.** Pass `j` is pass `j mod K` of window `⌊j/K⌋`, `K` the most passes a window holds; the units it
-planned are its receipts', and those correct are the receipts the sampling model counts correct (`run`). What memory and
-chips held is `M`'s. -/
+/-- **The run's trace.** Pass `j` is pass `j mod K` of window `⌊j/K⌋`; the units planned are its receipts', and those correct are
+the receipts the sampling model counts correct (`run`). What memory and chips held is `M`'s. -/
 noncomputable def trace (K : ℕ) (M : Memory (Joint B Hs κ N) N) : Trace (Joint B Hs κ N) where
   blocks := N
   passes := 6 * K
@@ -225,7 +224,7 @@ theorem credited_joint [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2P
     {c : Data N 257 0 Sector → P2Protocol.Commitment} {tail : Data N 257 0 Sector → ℕ → ByteArray}
     {Ch : Joint B Hs κ N → Closes} {A : Joint B Hs κ N → P2Protocol.Evidence} {bind : ℝ}
     (stored : ∀ D, Stored (c D).held.reg (storeOf (tail D) D))
-    (live : ∀ D, LiveRun (p D) (c D) (storeOf (tail D) D) (atStore A D)) (ops : OpOfBytes)
+    (live : ∀ D, LiveRun (p D) (c D) (storeOf (tail D) D) (atStore A D))
     (decoded : ∀ ω, Decoded (A ω).log) (faithful : ∀ D, Faithful (atStore Ch D) coinsAt)
     (binding : BindingBelow p c tail A bind) :
     Pouw.pr (fun ω : Joint B Hs κ N => ¬ StoreBreak (c ω.2.1).held.reg (storeOf (tail ω.2.1) ω.2.1) (A ω) ∧
@@ -240,7 +239,7 @@ theorem credited_joint [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2P
       ¬ CloseBreak (p x.1) (c x.1) (atStore Ch x.1 x.2) (atStore A x.1 x.2) ∧ ∃ out prof, verify (p x.1) (c x.1) (atStore A x.1 x.2) = .accept out prof ∧
         P2.UNIT_BYTES * ∑ t, (runAt p c tail A x.1).good t x.2 < out.qBytes).le.trans ?_
   exact Pouw.pr_prod_le _ _ hnn fun D =>
-    (credited_bound (stored D) (live D) ops (fun x => decoded _) (faithful D)).trans (add_le_add le_rfl (binding D))
+    (credited_bound (stored D) (live D) (fun x => decoded _) (faithful D)).trans (add_le_add le_rfl (binding D))
 
 /-- An event that, where every correct receipt's unit was present, is in `E₁`, costs `E₁` and the sketch bound. -/
 theorem union_sketch {Ω : Type} [Fintype Ω] {T : Trace Ω} {E E₁ : Ω → Prop} {δ₁ δ₂ : ℝ} (h1 : Pouw.pr E₁ ≤ δ₁)
@@ -270,19 +269,8 @@ theorem good_le_reads [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
   obtain ⟨τ, h1, h2, h3⟩ := hall j (Finset.mem_range.1 hj) g (Finset.mem_inter.1 hg).2
   exact Finset.mem_inter.2 ⟨hg, Finset.mem_biUnion.2 ⟨τ, Finset.mem_Ico.2 ⟨h1, h2⟩, h3⟩⟩
 
-/-- **The credited bytes' units were present, for the run.** Over the joint space, the probability that the check
-accepts a log with no break of the store's root or of the close in it, and publishes more bytes than 8,224 for each unit a pass of the
-run read (`Trace.reads`: a unit of the pass's plan with a correct receipt, in node memory or on a chip at a tick of the
-pass), is at most `error`: `2^-40`, plus a bound `bind` on the receipts' binding term, plus the sketch term. A unit is
-counted once for each pass that read it. Premises, each once:
-
-* of the store, at every `D`: `stored`, and `units`, its count;
-* of the run, at every store: `live` (`LiveRun`), `binding`, and `passes`: at most `K` a window; and `decoded`;
-* of the challenger `Ch`, at every store: `faithful`; of the code: `ops` (`OpOfBytes`, open);
-* of the device and SHA-512 (`sketch`): `rank`, `seeds`, `queries`, `oracle`, `budget`, `receipted`, `present`, the last
-  two of this run's trace. They are at 16 sign rows, so a registration of 64 meets `receipted` only vacuously.
-
-Present is less than read from memory: no charge is taken for what stayed on a chip, was rebuilt, or came over a link. -/
+/-- **The credited bytes' units were present, for the run**, but for `error`. Each premise once, in the umbrella's table. They are
+at 16 sign rows, so a registration of 64 meets `receipted` only vacuously. -/
 theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Protocol.Params}
     {c : Data N 257 0 Sector → P2Protocol.Commitment} {tail : Data N 257 0 Sector → ℕ → ByteArray}
     {A : Joint B Hs κ N → P2Protocol.Evidence} {M : Memory (Joint B Hs κ N) N} {bind ε : ℝ} {S L q Q : ℕ}
@@ -290,7 +278,7 @@ theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
     {V : ResourceAccounting.Remote.Sketch.Run (B × (Fin 6 → Pous.Bits κ)) Hs (6 * K) N 257 512 S L q 16 G}
     (stored : ∀ D, Stored (c D).held.reg (storeOf (tail D) D)) (units : ∀ D, (c D).held.reg.units = N)
     (live : ∀ D, LiveRun (p D) (c D) (storeOf (tail D) D) (atStore A D)) {Ch : Joint B Hs κ N → Closes}
-    (ops : OpOfBytes) (decoded : ∀ ω, Decoded (A ω).log) (faithful : ∀ D, Faithful (atStore Ch D) coinsAt)
+    (decoded : ∀ ω, Decoded (A ω).log) (faithful : ∀ D, Faithful (atStore Ch D) coinsAt)
     (binding : BindingBelow p c tail A bind)
     (passes : ∀ ω, (trace p c tail A K M).accepts ω → ∀ s, P2Protocol.replay (p ω.2.1) (c ω.2.1) (A ω) = .ok s →
       ∀ t < 6, (lengths s t).size ≤ K)
@@ -301,7 +289,7 @@ theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
     Pouw.pr (fun ω : Joint B Hs κ N => ¬ StoreBreak (c ω.2.1).held.reg (storeOf (tail ω.2.1) ω.2.1) (A ω) ∧
         ¬ CloseBreak (p ω.2.1) (c ω.2.1) (Ch ω) (A ω) ∧ ∃ out prof, verify (p ω.2.1) (c ω.2.1) (A ω) = .accept out prof ∧
           P2.UNIT_BYTES * (trace p c tail A K M).reads ω (6 * K) < out.qBytes) ≤ error bind ε Q (6 * K) N := by
-  have h1 := credited_joint stored live ops decoded faithful binding
+  have h1 := credited_joint stored live decoded faithful binding
   have h2 := sketch hε (le_refl (6 * K)) rank seeds queries oracle budget receipted present
   refine (union_sketch h1 h2 fun ω h => ?_).trans_eq rfl
   obtain ⟨hnb, hcb, out, prof, hv, hq⟩ := h
@@ -310,14 +298,8 @@ theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
 
 /-! ## Open: what stands between `present_bound` and a bound on bandwidth -/
 
-/-- **The binding bound at the draw the check makes, open.** `ReceiptsBindingOfCR` with its keyed sample replaced by the
-raw one (`RawSample.openings`): under SHA-512's collision resistance at each window's fork finder, the binding term is at
-most `Σ_t √(|L_t|·s_t·(q_t²/2^513 + split_t))`. Its fork argument reads only which receipts a window opens, so it should
-carry over; it is proved in the deployed tree for the keyed sample alone. It would still leave `split_t`, the chance that
-two continuations have different roots, to be bounded from `LiveRun`. It quantifies over every run model `D`, receipts
-`R`, superset `L` of the openings and budget `q`. It does not reduce to one run's collision finder, as Flock's `found`
-does: the binding term compares a presented row with the row the root holds over continuations (`Receipts.held`), so a
-collision needs two continuations, hence the square root. `store_bind` is about PoUS's tree, not the receipts'. -/
+/-- **The binding bound at the draw the check makes, open**: `ReceiptsBindingOfCR` at the raw draw. Its fork argument should carry
+over. It would leave `split_t` free, and it is no one run's collision finder: `held` compares rows over continuations. -/
 def RawBindingBound : Prop :=
   ∀ {n m : ℕ} {s : Fin n → ℕ} {κ : ℕ} {X : Type} [Fintype X] [Nonempty X] (D : Run n m s κ X) (R : Receipts n κ X)
     (L : Fin n → Finset ℕ) (q : Fin n → ℕ),
@@ -328,10 +310,8 @@ def RawBindingBound : Prop :=
       ∑ t, √((L t).card * s t * ((q t : ℝ) ^ 2 / 2 ^ (513 : ℝ) +
         (R.split (ResourceAccounting.SecurityProofs.Remote.RawSample.openings D) t).toReal))
 
-/-- **The charges, open.** On an accepted outcome, the units a pass read (`Trace.read`) are at most those it moved from
-memory onto a chip (`moved`), those on a chip when it opened, and those rebuilt, read from disk or brought in over a link
-during it. With it `present_bound` would bound the bytes moved. `Present` doesn't give it: that counts a unit which lay in
-memory through the pass and was never moved. -/
+/-- **The charges, open**: the units a pass read are at most those it moved from memory onto a chip, those on a chip when it
+opened, and those rebuilt, read from disk or brought over a link during it. `Present` doesn't give it. -/
 def ReadsCharged {Ω : Type} (T : Trace Ω) (moved : Ω → ℕ → Finset (Fin T.blocks)) : Prop :=
   ∀ ω, T.accepts ω → ∀ j < T.passes, (T.read ω j).card ≤ (moved ω j).card + (T.chip ω (T.tick ω j)).card +
     «over» T.rebuilt ω (T.tick ω j) (T.tick ω (j + 1)) + «over» T.disk ω (T.tick ω j) (T.tick ω (j + 1)) +
