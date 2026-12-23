@@ -99,4 +99,27 @@ def Shape.skip {C : Type} [Fintype C] [Nonempty C] {k : C → Game α} {n : ℕ}
     (hno : ∀ e, ¬ std n C e) (P : Play (Game.coin C k) (CoinBits L)) : Shape std (n :: L) (Game.coin C k) :=
   .inr ⟨⟨hno⟩, P⟩
 
+/-- **A shape that never leaves `L`**: every coin node on every path reads its entry the standard way. Such a shape
+holds exactly the data of a prefix shape with no skip. -/
+def Shape.NoSkip : (g : Game α) → {L : List ℕ} → Shape std L g → Prop
+  | .ret _, _, _ => True
+  | .send _ k, _, x => ∀ m, Shape.NoSkip (k m) (x m)
+  | @Game.coin _ _ _ _ _, [], _ => True
+  | @Game.coin _ _ _ _ k, _ :: _, .inl x => ∀ c, Shape.NoSkip (k c) (x.2 c)
+  | @Game.coin _ _ _ _ _, _ :: _, .inr _ => False
+
+theorem Exact.shape_noSkip (L' : List ℕ) : ∀ (g : Game α) {L : List ℕ} (h : Exact std L g),
+    Shape.NoSkip g (Exact.shape L' h)
+  | .ret _, _, _ => trivial
+  | .send _ k, _, h => fun m => Exact.shape_noSkip L' (k m) (h m)
+  | @Game.coin _ _ _ _ _, [], h => nomatch h
+  | @Game.coin _ _ _ _ k, _ :: _, h => fun c => Exact.shape_noSkip L' (k c) (h.2 c)
+
+theorem Shape.bind_noSkip {L₂ : List ℕ} {f : α → Game β} : ∀ (g : Game α) {L₁ : List ℕ} (h : Exact std L₁ g)
+    (hf : ∀ a, Shape std L₂ (f a)), (∀ a, Shape.NoSkip (f a) (hf a)) → Shape.NoSkip (g >>= f) (Shape.bind h hf)
+  | .ret a, _, h, _, hn => by cases h.down; exact hn a
+  | .send _ k, _, h, hf, hn => fun m => Shape.bind_noSkip (k m) (h m) hf hn
+  | @Game.coin _ _ _ _ _, [], h, _, _ => nomatch h
+  | @Game.coin _ _ _ _ k, _ :: _, h, hf, hn => fun c => Shape.bind_noSkip (k c) (h.2 c) hf hn
+
 end FlockArgument

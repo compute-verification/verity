@@ -256,6 +256,13 @@ theorem fit_ok {M : Type} [Nonempty M] {cur : List Msg} (h : (fit M cur).2.2 = t
     · simp [fit, hM] at h
 
 open Classical in
+/-- **A walk that takes a skip ends unfitted.** -/
+theorem walk_skip (sc : Script St) {C : Type} [Fintype C] [Nonempty C] {k : C → Game α} {n : ℕ} {L : List ℕ}
+    (hno : ∀ e, ¬ std n C e) (P : Play (Game.coin C k) (CoinBits L)) (hinh : AllInh (Game.coin C k)) (st : St)
+    (cur : List Msg) (ok : Bool) (b : CoinBits (n :: L)) :
+    (walk sc (Game.coin C k) (Shape.skip hno P) hinh st cur ok b).2.2 = false := rfl
+
+open Classical in
 /-- Once a message or a coin did not fit, the play is marked so to its end. -/
 theorem walk_false (sc : Script St) : ∀ (g : Game α) {L : List ℕ} (x : Shape std L g) (hinh : AllInh g) (st : St)
     (cur : List Msg) (b : CoinBits L), (walk sc g x hinh st cur false b).2.2 = false

@@ -157,7 +157,7 @@ OPEN. What a masked run at Core's rounds would have to satisfy for `masked_at_se
 `Argument/Masked/Setup.lean`'s `maskedTable_of_setup`; item 2 is proved, as `Argument/Masked/Simulate.lean`'s
 `simulatesZk` (Core's masked runs are plays of `maskedTable`) with its consequences `knowledge_sound_of_masked_setting`
 and `sound_of_masked_setting` (`Argument/Masked/Headline.lean`), whose plan premise `Plan.PlanAgreesZ` is proved at
-every masked setting (`Masked.planAgreesZ`, `Argument/Masked/Coins.lean`), so they take none. Item 3(a) is proved; item
+every masked setting (`Masked.planAgreesZ`, `Argument/Masked/TableCoins.lean`), so they take none. Item 3(a) is proved; item
 3(b) and item 4 are stated and reduced at Core's run to one named open premise, `PointFull` (`Argument/Masked/Law.lean`).
 
 1. A masked setting. A function `settingZk p sample bound` returning a setting whose setup yields a statement `t`

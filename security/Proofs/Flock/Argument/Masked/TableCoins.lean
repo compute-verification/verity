@@ -3,6 +3,7 @@ import Proofs.Flock.Argument.Run.TableCoins
 import Proofs.Flock.Argument.Run.Ops
 import Proofs.Flock.Argument.Masked.Plan
 import Proofs.Flock.Argument.Masked.Setup
+import Proofs.Flock.Argument.Masked.Complete
 import Proofs.Flock.Soundness.Discharge.ZkLink.Inh
 import Proofs.Flock.Soundness.Discharge.ZkLink.Sched
 
@@ -361,6 +362,30 @@ theorem planAgreesZ {n : ℕ} (h : Verity.Flock.Masked.setting p sample bound = 
   simp only [stmtOf, regionsOf, List.length_map, Array.length_toList]
   congr 1
   omega
+
+/-- **The game's coins are the executable's masked plan in closed form** (`planZk`, `Masked/Complete.lean`) at every
+setting `Masked.setting` builds. -/
+theorem repCoinsZ_eq_planZk (h : Verity.Flock.Masked.setting p sample bound = .ok s) {t : _root_.Flock.Stmt}
+    (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
+    ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧
+      repCoinsZ t.m t.c.kLog (schedOf sch) (2 + s.spec.points * t.regions.size) 2 _root_.Flock.Zk.Q =
+        planZk t sch (2 + s.spec.points * t.regions.size) := by
+  obtain ⟨sch, tPad, hz, -, -, hp, -⟩ := plan_of_setting h hsu
+  exact ⟨sch, tPad, hz, (plan_eq h hsu hz).symm.trans hp⟩
+
+/-- **The schedules agree at the fixture's size**: `m = 25`, `k_log = 22`, eight claims (three regions, two points),
+the narrow leaf. -/
+theorem planAgreesZ'_25_22_8 : PlanAgreesZ' false 25 22 8 := by decide +kernel
+
+/-- **The game's coins at the fixture's size**, the executable's 100 rounds: the replay's 41, eight openings and their
+batching coin, masked Ligerito's four levels, the inner proof's four. -/
+theorem repCoinsZ_25_22_8 :
+    ((_root_.Flock.Zk.schedule false 25).toOption.any fun r =>
+      repCoinsZ 25 22 (schedOf r.1) 8 2 _root_.Flock.Zk.Q ==
+        [6, 12] ++ List.replicate 39 1 ++ List.replicate 8 7 ++ [8, 18, 1] ++ List.replicate 8 2 ++
+          [13, 1, 13, 1, 277, 9, 1] ++ List.replicate 4 2 ++ [10, 1, 10, 1, 106, 7, 1] ++ List.replicate 4 2 ++
+          [7, 1, 7, 1, 71, 7, 1] ++ List.replicate 4 2 ++ [53, 6, 1, 1, 10, 1, 168]) = true := by
+  decide +kernel
 
 end Masked
 
