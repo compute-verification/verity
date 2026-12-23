@@ -62,10 +62,11 @@ import Proofs.Flock.Argument.TwoStage.Fibre
 import Proofs.Flock.Argument.TwoStage.Run
 import Proofs.Flock.Argument.Masked.Table
 import Proofs.Flock.Argument.Masked.Headline
+import Proofs.Flock.Argument.Masked.Coins
 import Proofs.Flock.Argument.Masked.Collisions
 import Proofs.Flock.Argument.Masked.Complete
 import Proofs.Flock.Argument.Masked.Counts
-import Proofs.Flock.Argument.Masked.Coins
+import Proofs.Flock.Argument.Masked.LiveCoins
 import Proofs.Flock.Argument.Masked.Rep
 import Proofs.Flock.Argument.Masked.Session
 import Proofs.Flock.Argument.Masked.Accepts
@@ -132,8 +133,11 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   `Zk.verify` on the record written from the messages (`decisionIsZkVerify`). `Masked/Simulate.lean` proves that Core's
   masked runs are plays of the masked table game (`simulatesZk`), from the decoder at the masked table (`decodesZ`)
   and an accepted masked run's `Zk.verify` (`accepted_verifiedZ`), where the masked repetitions draw the plan's coins
-  (`Plan.PlanAgreesZ`). `Masked/Headline.lean` proves the masked headlines, `knowledge_sound_of_masked_setting` and
-  `sound_of_masked_setting`, from it. `Masked/Collisions.lean`
+  (`Plan.PlanAgreesZ`). `Masked/Coins.lean` proves that at every setting `Masked.setting` builds (`planAgreesZ`): a
+  masked repetition's coins (`repCoinsZ`, `shapeRepZC`, which leaves the list after a refused opening by `Shape.skip`)
+  are the executable's round plan (`PlanAgreesZ'`, decidable, `planAgreesZ'_of_schedule` wherever `Zk.schedule`
+  accepts). `Masked/Headline.lean` proves the masked headlines, `knowledge_sound_of_masked_setting` and
+  `sound_of_masked_setting`, from them, with no premise beyond the setting's. `Masked/Collisions.lean`
   bounds the masked knowledge error with every prover term its deployed finder's collision probability
   (`Masked.knowledgeError_le_found`), as `Table/Collisions.lean` does the plain one's.
 * `Masked/Complete.lean`: completeness of the masked (`--zk`) run, `Masked.protocol s`, against the honest masked
@@ -142,7 +146,7 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   (`pr_refusedZk_le`, proved: Core's live coins are the deployed coin vectors truncated, `pr_toLive`; what it takes of
   the setting holds at every one `Masked.fitted` builds, `refusedZk_guards`). Outside them the run is accepted
   (`Masked/Accepts.lean`, `accepts_off`), so `complete_of_masked_fitted` is completeness within `δZk t`. The chain:
-  Core's coins as the deployed proof's good coins (`Masked/Coins.lean`), the verifier's accept of a returned repetition
+  Core's coins as the deployed proof's good coins (`Masked/LiveCoins.lean`), the verifier's accept of a returned repetition
   from the deployed table-level theorems and its file within the executable's frame (`Masked/Rep.lean`), the plan's
   coin counts from that accept (`Masked/Counts.lean`), and the session as its two repetitions (`Masked/Session.lean`).
   The plain chain's lemmas on the run, the record and the decision are stated once over a session and a mode

@@ -1,210 +1,367 @@
-import Proofs.Flock.Argument.Masked.Complete
-import Proofs.Flock.Claims.Complete.ZkTables.Table
+import Proofs.Flock.Argument.Run.Follow
+import Proofs.Flock.Argument.Run.TableCoins
+import Proofs.Flock.Argument.Run.Ops
+import Proofs.Flock.Argument.Masked.Plan
+import Proofs.Flock.Argument.Masked.Setup
+import Proofs.Flock.Soundness.Discharge.ZkLink.Inh
+import Proofs.Flock.Soundness.Discharge.ZkLink.Sched
 
 /-!
-# Core's live coins as the deployed proof's good coins
+# The coins the masked table game draws
 
-The deployed masked completeness proves its repetitions over a vector of deployed coins (`FlockComplete.ZkTables`:
-`CoinsT`, `MaskRankT`). `coinsR s ω` is Core's live coins as one: coin `j` holds answer `j`'s elements (`coinsR_at`), so
-the honest session reads the same coins at either (`asks_live`).
+Each component of a masked repetition (`ZkLink.repZC`) draws the same coins whatever it is sent (`Exact`), each read
+the standard way (`Coding.Std`): the masked zerocheck and lincheck draw the plain ones' coins, the masked opening the
+plain opening's, masked Ligerito level 0's lane rounds and its two `𝕂` coins (`ligeritoCoinsZ`), and the inner proof
+`ε`, `γ`, `β` and its queries (`innerCoins`). Every coin is over `𝔽` (a `𝕂` coin is two of them, `drawK`). After an
+opening that rejects, the repetition draws no Ligerito coin and still runs the inner proof, so it leaves the list
+(`Shape.skip`) at Ligerito's first coin, whose `m − 7` elements are no reading of the inner proof's one. So one
+repetition's shape is `shapeRepZC`, over `repCoinsZ`.
 
-* `coinsT_live`: outside `RefusedZk` each repetition's coins are good (`CoinsT`).
-* `maskRankT_live`: and both rank checks pass (`MaskRankT`).
+`PlanAgreesZ'` says the executable's round plan (`ZkServer.Session.repCoins`) is `repCoinsZ` at a statement's size; it is
+decidable, and `planAgreesZ'_of_schedule` proves it wherever `Zk.schedule` accepts (`m ∈ [25, 35]`, Ligerito's part by
+the kernel at each `m`). `planAgreesZ` gives `Plan.PlanAgreesZ` at every setting `Masked.setting` builds.
 -/
 
 set_option autoImplicit false
 
-namespace FlockArgument.Masked
+namespace FlockArgument
 
-open Verity Verity.Flock.Argument FlockArgument FlockDeploy FlockComplete FlockComplete.ZkTables
-open Rounds (Message)
-open _root_.Flock (F128)
+open Verity Verity.Game FlockSoundness FlockSoundness.Model FlockSoundness.Accounting
+open FlockSoundness.Discharge.ZkSession FlockSoundness.Discharge.ZkLink
 
-variable {s : Setting} {t : _root_.Flock.Stmt}
+variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
 
-/-! ## The coins -/
+omit [DecidableEq F] in
+/-- **A coin of one element is no reading of an entry of two or more**: the vector type is larger. -/
+theorem Coding.not_std_one (vec : Coding F) {n : ℕ} (hn : 2 ≤ n) : ∀ e, ¬ vec.Std n F e := by
+  rintro e (⟨h1, -, -⟩ | ⟨hC, -⟩)
+  · omega
+  · have h := Fintype.card_congr (Equiv.cast hC)
+    rw [Fintype.card_fun, Fintype.card_fin] at h
+    have h2 : Fintype.card F < Fintype.card F ^ n :=
+      calc Fintype.card F = Fintype.card F ^ 1 := (pow_one _).symm
+        _ < Fintype.card F ^ n := Nat.pow_lt_pow_right Fintype.one_lt_card (by omega)
+    exact (ne_of_lt h2) h
 
-/-- **Core's live coins as a vector of deployed coins**: coin `j` is answer `j`'s elements, and one coin more than the
-answers, of zeros, for the deployed run's last message. -/
-def coinsR (s : Setting) (ω : Live s) : Fin ((answerCounts s).length + 1) → Coin := fun j i => liveCoin s ω j i
+/-- Masked Ligerito's coins after its first: `β₀`, the lane rounds, level 0's two `𝕂` coins, then the plain Ligerito's
+from the code switch on (at a schedule of two levels or more). -/
+def ligTailZ (sch : Schedule) (e : ℕ) : List ℕ :=
+  [1] ++ (List.replicate sch.k0 2 ++ (List.replicate e 2 ++
+    match sch.levels with
+    | lv₀ :: lv₁ :: rest => oodCoins (sch.m - 7 - sch.k0 + 1) ++ (queryCoins lv₀ ++ recursiveCoins (lv₁ :: rest))
+    | _ => []))
 
-/-- An element past a message's bytes reads zero. -/
-theorem coinOf_past {b : ByteArray} {e : ℕ} (h : b.size ≤ 16 * e) : coinOf (Claims.toMsg b) e = 0 := by
-  unfold coinOf
-  rw [Claims.ofMsg_toMsg, JsonRT.u64OfLE_past _ _ h, JsonRT.u64OfLE_past _ _ (by omega)]
-  rfl
+/-- **Masked Ligerito's coins**: the OOD point, then `ligTailZ`. -/
+def ligeritoCoinsZ (sch : Schedule) (e : ℕ) : List ℕ := (sch.m - 7) :: ligTailZ sch e
 
-theorem msg_size : ∀ (L : List ℕ) (ω : CoinBits L) (j : ℕ), (bytesOf (CoinBits.msg L ω j)).size = 16 * L.getD j 0
-  | [], _, _ => rfl
-  | n :: _, ω, 0 => by
-    show (bytesOf (some (List.ofFn ω.1))).size = 16 * n
-    exact bytesOf_size (by rw [List.length_ofFn]; ring)
-  | _ :: L, ω, j + 1 => msg_size L ω.2 j
+/-- **The inner proof's coins**: `ε`, the `nA + 3` batching coins, `β`, and the `q` queries. -/
+def innerCoins (nA q : ℕ) : List ℕ := [1, nA + 3, 1, q]
 
-/-- An element past an answer's coins reads zero. -/
-theorem liveCoin_past {ω : Live s} {j e : ℕ} (h : countAt s j ≤ e) : liveCoin s ω j e = 0 := by
-  unfold liveCoin
-  rw [liveAnswers_eq]
-  exact coinOf_past ((msg_size (answerCounts s) ω j).trans_le (Nat.mul_le_mul_left 16 h))
+/-- **The coins of one masked repetition**, in order: the zerocheck's, the lincheck's, the opening's, masked
+Ligerito's, the inner proof's over a rep's seven rows. -/
+def repCoinsZ (m kLog : ℕ) (sch : Schedule) (claims e q : ℕ) : List ℕ :=
+  zerocheckCoins m ++ (lincheckCoins kLog ++ (openingCoins claims ++ (ligeritoCoinsZ sch e ++ innerCoins 7 q)))
 
-/-- **Element `e` of coin `j` is element `e` of answer `j`**, where every answer fits a deployed coin. -/
-theorem coinsR_at (hfit : CountsFit s) (ω : Live s) (j e : ℕ) :
-    (Claims.coinSeq (coinsR s ω) j).at e = liveCoin s ω j e := by
-  by_cases hj : j < (answerCounts s).length
-  · by_cases he : e < 65536
-    · simp [Claims.coinSeq, Nat.lt_succ_of_lt hj, Coin.at, he, coinsR]
-    · rw [liveCoin_past]
-      · simp [Coin.at, he]
-      · have : countAt s j ≤ 65536 := by
-          unfold countAt
-          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]
-          exact hfit _ (List.getElem_mem hj)
-        omega
-  · have h0 : countAt s j ≤ e := by
-      unfold countAt
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
-      exact Nat.zero_le _
-    rw [liveCoin_past h0]
-    by_cases hj' : j < (answerCounts s).length + 1
-    · by_cases he : e < 65536
-      · simp only [Claims.coinSeq, hj', ↓reduceDIte, Coin.at, he, coinsR]
-        exact liveCoin_past h0
-      · simp [Coin.at, he]
-    · simp only [Claims.coinSeq, hj', ↓reduceDIte, Coin.at]
-      split <;> rfl
+noncomputable section
 
-theorem asksS_congr {A A' : ℕ → Hash.Msg} (h : ∀ j, coinOf (A j) = coinOf (A' j)) : asksS A = asksS A' := by
-  unfold asksS
-  simp only [h]
+variable (vec : Coding F) {D Sl : Type}
 
-/-- **The honest session reads the same coins at Core's answers and at the deployed coins.** -/
-theorem asks_live (hfit : CountsFit s) (ω : Live s) :
-    asksS (liveAnswers s ω) = asksS fun j => (Claims.coinSeq (coinsR s ω) j).bytes :=
-  asksS_congr fun j => funext fun e => by
-    rw [FlockComplete.JsonRT.coinOf_bytes, coinsR_at hfit]
-    rfl
+def exactResidualRoundsZK {np : ℕ} (P : PadsA np) : ∀ (n j : ℕ) (req : Fin n → F) (claim : LinF F np),
+    Exact vec.Std (List.replicate n 1) (residualRoundsZK P n j req claim)
+  | 0, _, _, _ => Exact.pure _
+  | n + 1, j, req, claim => by
+      simp only [residualRoundsZK]
+      refine Exact.cast (L := [] ++ ([1] ++ (List.replicate n 1 ++ []))) (by simp [List.replicate_succ]) ?_
+      refine Exact.bind (Exact.recv _) fun g => Exact.bind (Exact.draw vec.one vec.std_one) fun ρ =>
+        Exact.bind (exactResidualRoundsZK P n _ _ _) fun x => ?_
+      exact Exact.pure _
 
-/-! ## The plan's positions -/
+def exactLincheckRoundsZK {np : ℕ} (P : PadsA np) : ∀ (n j : ℕ) (claim : LinF F np),
+    Exact vec.Std (List.replicate n 1) (lincheckRoundsZK P n j claim)
+  | 0, _, _ => Exact.pure _
+  | n + 1, j, claim => by
+      simp only [lincheckRoundsZK]
+      refine Exact.cast (L := [] ++ ([1] ++ (List.replicate n 1 ++ []))) (by simp [List.replicate_succ]) ?_
+      refine Exact.bind (Exact.recv _) fun q => Exact.bind (Exact.draw vec.one vec.std_one) fun t =>
+        Exact.bind (exactLincheckRoundsZK P n _ _) fun x => ?_
+      exact Exact.pure _
 
-/-- The tail's length, and level 0's pair at its rounds `k₀ + 2` and `k₀ + 3`. -/
-def tailAt (wide : Bool) (m : ℕ) : Bool :=
+def exactZerocheckZK (A : Arith F K) (m : ℕ) {np : ℕ} (P : PadsA np) (tr : Triple np) :
+    Exact vec.Std (zerocheckCoins m) (zerocheckZK A m P tr) := by
+  unfold zerocheckZK zerocheckCoins
+  refine Exact.bind (Exact.draw (vec.at 6) (vec.std_at 6)) fun _ =>
+    Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun rs =>
+    Exact.bind (Exact.recv _) fun msg => Exact.bind (Exact.draw vec.one vec.std_one) fun z =>
+      Exact.bind (exactResidualRoundsZK vec P _ _ _ _) fun x => Exact.bind (Exact.recv _) fun v => ?_
+  exact Exact.pure _
+
+def exactLincheckZK (A : Arith F K) (S : Statement) {np : ℕ} (P : PadsA np) (zc : ZcZK F np S.m) :
+    Exact vec.Std (lincheckCoins S.kLog) (lincheckZK A S P zc) := by
+  unfold lincheckZK lincheckCoins
+  refine Exact.bind (Exact.draw vec.one vec.std_one) fun α => Exact.bind (Exact.draw vec.one vec.std_one) fun β =>
+    Exact.bind (exactLincheckRoundsZK vec P _ _ _) fun x => Exact.bind (Exact.recv _) fun zPartial =>
+      Exact.bind (Exact.draw vec.one vec.std_one) fun r' => ?_
+  exact Exact.pure _
+
+def exactOpStep {m : ℕ} (c : Claim F m) : Exact vec.Std [7] (opStep c) :=
+  Exact.bind (L₁ := []) (Exact.recv _) fun _ =>
+    Exact.bind (L₁ := [7]) (Exact.draw (vec.at 7) (vec.std_at 7)) fun _ => Exact.pure _
+
+def exactOpeningZK (A : Arith F K) {m : ℕ} (hm : 7 ≤ m) (a c : Claim F m) (extra : List (Claim F m)) :
+    Exact vec.Std (openingCoins (extra.length + 2)) (openingZK A hm a c extra) := by
+  unfold openingZK openingCoins
+  exact Exact.cast (by simp [List.replicate_succ])
+    (Exact.bind (exactOpStep vec a) fun _ => Exact.bind (exactOpStep vec c) fun _ =>
+      Exact.bind (exactMapMLoop vec _ (exactOpStep vec) extra []) fun _ =>
+        Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun _ => Exact.pure _)
+
+def exactSampleKs (A : Arith F K) : ∀ e : ℕ, Exact vec.Std (List.replicate e 2) (sampleKs A e)
+  | 0 => Exact.pure _
+  | e + 1 => by
+      simp only [sampleKs, drawK]
+      exact Exact.cast (by simp [List.replicate_succ])
+        (Exact.bind (Exact.bind (Exact.draw (vec.at 2) (vec.std_at 2)) fun _ => Exact.pure _) fun _ =>
+          Exact.bind (exactSampleKs A e) fun _ => Exact.pure _)
+
+def exactFoldRoundsZK (A : Arith F K) {np e : ℕ} (P : Pads0 np e) :
+    ∀ (k j : ℕ) (s : LinK K np) (q : QuadL K np), Exact vec.Std (List.replicate k 2) (foldRoundsZK A P k j s q)
+  | 0, _, _, _ => Exact.pure _
+  | 1, _, _, _ => by
+      simp only [foldRoundsZK, drawK]
+      exact Exact.cast (by simp)
+        (Exact.bind (Exact.bind (Exact.draw (vec.at 2) (vec.std_at 2)) fun _ => Exact.pure _) fun _ => Exact.pure _)
+  | k + 2, j, _, q => by
+      simp only [foldRoundsZK, drawK]
+      exact Exact.cast (by simp [List.replicate_succ])
+        (Exact.bind (Exact.bind (Exact.draw (vec.at 2) (vec.std_at 2)) fun _ => Exact.pure _) fun _ =>
+          Exact.bind (Exact.recv _) fun _ => Exact.bind (exactFoldRoundsZK A P (k + 1) (j + 1) _ _) fun _ =>
+            Exact.pure _)
+
+def exactQueryAndBatchPadC (A : Arith F K) (r : ℕ) (lv : Level) (col : List F → ℕ → K) (start : ℕ)
+    (st : LigStateC F K D) : Exact vec.Std (queryCoins lv) (queryAndBatchPadC A r lv col start st) := by
+  unfold queryAndBatchPadC queryCoins
+  exact Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun _ =>
+    Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun _ =>
+      Exact.cast (L := [] ++ ([1] ++ [])) rfl
+        (Exact.bind (Exact.recv _) fun _ => Exact.bind (Exact.draw vec.one vec.std_one) fun _ => Exact.pure _)
+
+/-- **Masked Ligerito draws `ligeritoCoinsZ`** at a schedule of two levels or more. -/
+def exactLigeritoPadZC (A : Arith F K) {np e : ℕ} (P : Pads0 np e) (sch : Schedule) (t : ℕ) (c₀ : F) (r : ℕ)
+    (T : F) (b : ℕ → F) (h2 : 2 ≤ sch.levels.length) :
+    Exact vec.Std (ligeritoCoinsZ sch e) (ligeritoPadZC (D := D) A P sch t c₀ r T b) := by
+  unfold ligeritoPadZC ligeritoCoinsZ ligTailZ
+  cases hl : sch.levels with
+  | nil => simp [hl] at h2
+  | cons lv₀ rest =>
+    cases rest with
+    | nil => simp [hl] at h2
+    | cons lv₁ rest' =>
+      simp only [ligTailC]
+      exact Exact.cast (by simp)
+        (Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun _ => Exact.bind (Exact.recv _) fun _ =>
+          Exact.bind (Exact.draw vec.one vec.std_one) fun _ => Exact.bind (Exact.recv _) fun _ =>
+          Exact.bind (exactFoldRoundsZK vec A P _ _ _ _) fun _ => Exact.bind (Exact.recv _) fun _ =>
+          Exact.bind (exactSampleKs vec A _) fun _ => Exact.bind (Exact.recv _) fun _ =>
+          Exact.bind (Exact.recv _) fun _ =>
+          Exact.bind (Exact.bind (Exact.recv _) fun _ => Exact.bind (Exact.recv _) fun _ =>
+            Exact.bind (exactTwoOodC vec A _ _ _ _) fun _ =>
+            Exact.bind (exactQueryAndBatchPadC vec A _ _ _ _ _) fun _ =>
+              exactRecursiveRoundsC vec A _ _ _ _ _ _ _) fun _ => Exact.pure _)
+
+def exactInnerGameC (H : List UInt8 → D) (Ep : Merkle.Enc (F × F) D) (Lp : Merkle.Leaf (F × F) Sl D H)
+    (Lτ : Merkle.Leaf F Sl D H) {N : ℕ} (dom : Fin N ↪ F) (s nP q : ℕ) (pos : F → Fin N) {nA : ℕ}
+    (rows : Fin nA → Lin F s) (tr : Triple s) (root : D) :
+    Exact vec.Std (innerCoins nA q) (innerGameC H Ep Lp Lτ dom s nP q pos rows tr root) := by
+  unfold innerGameC innerCoins
+  exact Exact.cast (by simp)
+    (Exact.bind (Exact.draw vec.one vec.std_one) fun _ => Exact.bind (Exact.recv _) fun _ =>
+      Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun _ => Exact.bind (Exact.recv _) fun _ =>
+      Exact.bind (Exact.draw vec.one vec.std_one) fun _ => Exact.bind (Exact.recv _) fun _ =>
+      Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun _ => Exact.pure _)
+
+variable [Nonempty D] {mPts : ℕ}
+
+/-- **One masked repetition draws a prefix of `repCoinsZ`, or leaves it after a refused opening**, whatever it is
+sent: after the opening it draws masked Ligerito's coins and the inner proof's, or, where the opening refuses, the
+inner proof's alone, leaving the list at Ligerito's first coin (`Shape.skip`). -/
+def shapeRepZC (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) (r : ℕ) (extra : List (Claim F T.S.m)) :
+    Shape vec.Std (repCoinsZ T.S.m T.S.kLog T.sch (extra.length + 2) T.e T.q) (repZC A Hs T r extra) := by
+  have h2 : 2 ≤ T.sch.levels.length := T.hshape.1
+  have hm2 : 2 ≤ T.sch.m - 7 := by have := T.hm; have := T.hmsch; omega
+  unfold repZC repMaskedZC restZC repCoinsZ
+  simp only [Verity.Game.map, bind_eq, pure_eq, Verity.Game.bind_assoc, Verity.Game.bind_ret]
+  refine Shape.bind (L₁ := []) (Exact.recv _) fun root => ?_
+  refine Shape.bind (exactZerocheckZK vec A T.S.m T.padsA T.tr) fun o => ?_
+  refine Shape.bind (exactLincheckZK vec A T.S T.padsA o.1) fun o' => ?_
+  refine Shape.bind (exactOpeningZK vec A _ _ _ extra) fun op => ?_
+  obtain ⟨_ | op, ca, cc⟩ := op
+  · simp only [Verity.Game.bind_ret]
+    refine Shape.skip (Coding.not_std_one vec hm2) ?_
+    exact Play.lefts (ligTailZ T.sch T.e)
+      (Exact.play _ (Exact.cast (List.append_nil _) (Exact.bind (exactInnerGameC vec _ _ _ _ _ _ _ _ _ _ _ _)
+        fun _ => Exact.pure _)) (FlockSoundness.Game.AllInh.bind (fun _ => .ret _) (allInh_innerGameC _ _ _ _ _ _ _ _ _ _ _ _)))
+  · simp only [Verity.Game.bind_assoc, Verity.Game.bind_ret]
+    refine Shape.bind (exactLigeritoPadZC vec A T.pads T.sch T.t T.c₀ r op.T op.b h2) fun lv => ?_
+    refine Shape.bind (L₁ := []) (Exact.recv _) fun fc => ?_
+    exact Shape.cast (List.append_nil _) (Exact.shape []
+      (Exact.cast (List.append_nil _) (Exact.bind (exactInnerGameC vec _ _ _ _ _ _ _ _ _ _ _ _) fun _ => Exact.pure _)))
+
+end
+
+/-! ## The executable's plan -/
+
+namespace Masked
+
+open Verity.Flock.Argument FlockSoundness.Refine FlockSoundness.Discharge.ZkHidden
+
+local notation "𝔽" => FlockLevel3.GF128
+
+/-- **The masked plan agrees with the masked game**: the game's `repCoinsZ` at a `--zk` schedule is the executable's
+round plan of one repetition (`ZkServer.Session.repCoins`) at the same size. The masked analogue of `PlanAgrees`. -/
+def PlanAgreesZ' (wide : Bool) (m kLog claims : ℕ) : Prop :=
+  ∃ sch tPad coins, _root_.Flock.Zk.schedule wide m = .ok (sch, tPad) ∧
+    _root_.Flock.ZkServer.Session.repCoins wide m kLog claims = .ok coins ∧
+    repCoinsZ m kLog (schedOf sch) claims 2 _root_.Flock.Zk.Q = coins.toList
+
+instance (wide : Bool) (m kLog claims : ℕ) : Decidable (PlanAgreesZ' wide m kLog claims) :=
+  decidable_of_iff ((_root_.Flock.Zk.schedule wide m).toOption.any fun r =>
+      (_root_.Flock.ZkServer.Session.repCoins wide m kLog claims).toOption.any fun coins =>
+        decide (repCoinsZ m kLog (schedOf r.1) claims 2 _root_.Flock.Zk.Q = coins.toList)) (by
+    unfold PlanAgreesZ'
+    rcases _root_.Flock.Zk.schedule wide m with _ | ⟨sch, tPad⟩ <;>
+      cases _root_.Flock.ZkServer.Session.repCoins wide m kLog claims <;> simp [Except.toOption])
+
+/-- Masked Ligerito's coins and the inner proof's, the game's and the executable's, at the schedule `Zk.schedule`
+returns for `m`, with no round of no coin. -/
+def ligAgreesZ (wide : Bool) (m : ℕ) : Bool :=
   match _root_.Flock.Zk.schedule wide m with
-  | .ok (sch, _) => decide ((tailCoins sch).size = sch.k0 + 7 + 11 * (sch.levels.size - 1) + 4 ∧
-      (tailCoins sch).getD (sch.k0 + 2) 0 = 2 ∧ (tailCoins sch).getD (sch.k0 + 3) 0 = 2)
+  | .ok (sch, _) => decide (ligeritoCoinsZ (schedOf sch) 2 = (_root_.Flock.ZkServer.Session.ligeritoCoins sch).toList ∧
+      ∀ x ∈ (_root_.Flock.ZkServer.Session.ligeritoCoins sch).toList, x ≠ 0)
   | .error _ => true
 
-set_option maxRecDepth 100000 in
-theorem tailAt_all (wide : Bool) : ∀ m, 25 ≤ m → m ≤ 35 → tailAt wide m = true := by
-  intro m h1 h2
-  cases wide <;> interval_cases m <;> decide +kernel
+/-- **Masked Ligerito's coins agree at every `m` `Zk.schedule` accepts**, by the kernel's evaluation. -/
+theorem ligAgreesZ_all (wide : Bool) : ∀ m, 25 ≤ m → m ≤ 35 → ligAgreesZ wide m = true := by
+  intro m h1 h2; cases wide <;> interval_cases m <;> decide +kernel
 
-theorem tail_at {wide : Bool} {m : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
-    (hs : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) :
-    (tailCoins sch).size = sch.k0 + 7 + 11 * (sch.levels.size - 1) + 4 ∧
-      (tailCoins sch).getD (sch.k0 + 2) 0 = 2 ∧ (tailCoins sch).getD (sch.k0 + 3) 0 = 2 := by
-  obtain ⟨h1, h2⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range hs
-  simpa only [tailAt, hs, decide_eq_true_eq] using tailAt_all wide m h1 h2
+theorem ligAgreesZ_of {wide : Bool} {m : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
+    (h : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) :
+    ligeritoCoinsZ (schedOf sch) 2 = (_root_.Flock.ZkServer.Session.ligeritoCoins sch).toList ∧
+      ∀ x ∈ (_root_.Flock.ZkServer.Session.ligeritoCoins sch).toList, x ≠ 0 := by
+  obtain ⟨h1, h2, -⟩ := schedule_spec h
+  have hs := ligAgreesZ_all wide m h1 h2
+  unfold ligAgreesZ at hs
+  rw [h] at hs
+  simpa using hs
 
-section Good
+/-- **The game's coins of one masked repetition have no coin of no element** at a `--zk` schedule. -/
+theorem repCoinsZ_ne_zero {wide : Bool} {m kLog claims : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
+    (h : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) (hc : 1 ≤ claims) :
+    ∀ x ∈ repCoinsZ m kLog (schedOf sch) claims 2 _root_.Flock.Zk.Q, x ≠ 0 := by
+  obtain ⟨h1, -, -⟩ := schedule_spec h
+  obtain ⟨hlig, hnz⟩ := ligAgreesZ_of h
+  intro x hx
+  simp only [repCoinsZ, List.mem_append] at hx
+  rcases hx with hx | hx | hx | hx | hx
+  · simp only [zerocheckCoins, List.mem_append, List.mem_cons, List.mem_replicate, List.not_mem_nil, or_false,
+      List.nil_append, List.append_nil] at hx
+    omega
+  · simp only [lincheckCoins, List.mem_append, List.mem_cons, List.mem_replicate, List.not_mem_nil, or_false,
+      List.nil_append, List.append_nil] at hx
+    omega
+  · simp only [openingCoins, List.mem_append, List.mem_cons, List.mem_replicate, List.not_mem_nil, or_false,
+      List.append_nil] at hx
+    omega
+  · rw [hlig] at hx
+    exact hnz x hx
+  · simp only [innerCoins, List.mem_cons, List.not_mem_nil, or_false] at hx
+    have hQ : _root_.Flock.Zk.Q ≠ 0 := by decide
+    omega
 
-variable {sch : _root_.Flock.Schedule} {tPad : ℕ} (hs : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad))
-  (hk6 : 6 ≤ t.c.kLog) {e : Array _root_.Flock.Claim}
-  (hplan : s.schedule.plan = planZk t sch (2 + e.size)) (he : e.size = s.spec.points * t.regions.size)
-include hs hk6 hplan
+/-- **The executable's masked rounds are the game's coins** at a `--zk` schedule: `ZkServer.Session.repCoins` returns
+`repCoinsZ`, every one of whose entries draws a coin. -/
+theorem repCoins_eq {wide : Bool} {m kLog claims : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
+    (h : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) (hc : 1 ≤ claims) :
+    _root_.Flock.ZkServer.Session.repCoins wide m kLog claims =
+      .ok (repCoinsZ m kLog (schedOf sch) claims 2 _root_.Flock.Zk.Q).toArray := by
+  have hnz := repCoinsZ_ne_zero (kLog := kLog) h hc
+  obtain ⟨hlig, -⟩ := ligAgreesZ_of h
+  have hl : (_root_.Flock.ZkServer.Session.replayCoins m kLog ++ Array.replicate claims 7 ++ #[claims] ++
+      _root_.Flock.ZkServer.Session.ligeritoCoins sch ++
+      #[1, _root_.Flock.ZkServer.Session.INNER_CONS, 1, _root_.Flock.Zk.Q]).toList =
+      repCoinsZ m kLog (schedOf sch) claims 2 _root_.Flock.Zk.Q := by
+    simp only [repCoinsZ, ← hlig, zerocheckCoins, lincheckCoins, openingCoins, innerCoins,
+      _root_.Flock.ZkServer.Session.replayCoins, _root_.Flock.ZkServer.Session.INNER_CONS, Array.toList_append,
+      Array.toList_replicate, List.append_assoc, List.nil_append, List.append_nil, List.cons_append]
+  have hr : _root_.Flock.ZkServer.Session.repCoins wide m kLog claims =
+      .ok ((_root_.Flock.ZkServer.Session.replayCoins m kLog ++ Array.replicate claims 7 ++ #[claims] ++
+        _root_.Flock.ZkServer.Session.ligeritoCoins sch ++
+        #[1, _root_.Flock.ZkServer.Session.INNER_CONS, 1, _root_.Flock.Zk.Q]).filter (· != 0)) := by
+    unfold _root_.Flock.ZkServer.Session.repCoins
+    rw [h]
+    rfl
+  rw [hr]
+  refine congrArg Except.ok (Array.toList_inj.mp ?_)
+  rw [Array.toList_filter, hl, List.toList_toArray]
+  exact List.filter_eq_self.2 fun x hx => by simpa using hnz x hx
 
-/-- The plan's length is a masked repetition's rounds. -/
-theorem plan_length : s.schedule.plan.length = repRoundsT t (sch, tPad) e := by
-  obtain ⟨h1, h2⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range hs
-  rw [hplan]
-  simp only [planZk, replayCoins_toList, List.length_append, List.length_cons, List.length_replicate, List.length_nil,
-    Array.length_toList, (tail_at hs).1, repRoundsT]
+/-- **The schedules agree wherever `Zk.schedule` accepts**: `PlanAgreesZ'` holds at every `--zk` schedule, every
+`kLog` and every claim count. -/
+theorem planAgreesZ'_of_schedule {wide : Bool} {m kLog claims : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
+    (h : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) (hc : 1 ≤ claims) : PlanAgreesZ' wide m kLog claims :=
+  ⟨sch, tPad, _, h, repCoins_eq h hc, List.toList_toArray.symm⟩
+
+/-- Where the schedules agree, the game's coins are the plan's coins of the executable's masked rounds. -/
+theorem PlanAgreesZ'.plan {wide : Bool} {m kLog claims : ℕ} (ha : PlanAgreesZ' wide m kLog claims)
+    {sch : _root_.Flock.Schedule} {tPad : ℕ} (h : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad))
+    {coins : Array ℕ} (hr : _root_.Flock.ZkServer.Session.repCoins wide m kLog claims = .ok coins) :
+    repCoinsZ m kLog (schedOf sch) claims 2 _root_.Flock.Zk.Q = coins.toList := by
+  obtain ⟨sch', tPad', coins', h', hr', e⟩ := ha
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj (h.symm.trans h'))
+  obtain rfl := Except.ok.inj (hr.symm.trans hr')
+  exact e
+
+variable {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+
+/-- **The plan of a setting `Masked.setting` builds** is the masked game's coins at its statement's size. -/
+theorem plan_eq (h : Verity.Flock.Masked.setting p sample bound = .ok s) {t : _root_.Flock.Stmt}
+    (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) {sch : _root_.Flock.Schedule} {tPad : ℕ}
+    (hz : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad)) :
+    s.schedule.plan = repCoinsZ t.m t.c.kLog (schedOf sch) (2 + s.spec.points * t.regions.size) 2 _root_.Flock.Zk.Q := by
+  obtain ⟨t', rounds, hs, -, -, hr, hp, -⟩ := settingWith_ok Verity.Flock.Masked.ops h
+  obtain rfl := (Prod.mk.inj (Except.ok.inj (hs.symm.trans hsu))).2.symm
+  have hnz := repCoinsZ_ne_zero (kLog := t.c.kLog) (claims := 2 + s.spec.points * t.regions.size) hz (by omega)
+  change (Verity.Flock.Masked.repRounds t _ = some rounds) at hr
+  unfold Verity.Flock.Masked.repRounds at hr
+  rw [repCoins_eq hz (by omega)] at hr
+  simp only [Except.toOption, Option.map_some, Option.some.injEq] at hr
+  subst hr
+  rw [hp, Array.map_map, Array.toList_filter, Array.toList_map, List.toList_toArray]
+  simp only [Function.comp_def, List.map_id']
+  exact List.filter_eq_self.2 fun x hx => by simpa using hnz x hx
+
+open FlockSoundness.Discharge.ZkLink FlockSoundness.Discharge.ZkExec in
+/-- **Every masked repetition draws the plan's coins** at a setting `Masked.setting` builds (`Plan.PlanAgreesZ`):
+the repetition's shape (`shapeRepZC`) is over `repCoinsZ` at the statement's size, which is the setting's plan. -/
+theorem planAgreesZ {n : ℕ} (h : Verity.Flock.Masked.setting p sample bound = .ok s)
+    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) {t : _root_.Flock.Stmt}
+    (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t))
+    (y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample))
+    (hy : y.x.st = t) (hS : ∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)) :
+    Plan.PlanAgreesZ s y.table := by
+  intro pts r
+  have hz := y.hz
+  rw [hy] at hz
+  have hplan := plan_eq h hsu hz
+  have hspec := (masked_setupHidden hT hc hsu).2.1
+  obtain ⟨hwf, hS⟩ := hS
+  refine ⟨Shape.cast ?_ (shapeRepZC (recordWire s.spec.mPts).coins execArith hs512 y.table r.val
+    (extraClaims y.table.S y.table.ptLocal s.spec.mPts pts))⟩
+  have hpt : s.spec.points = 2 := by rw [hspec]; rfl
+  rw [hplan, hpt, extraClaims_length, hS]
+  simp only [stmtOf, regionsOf, List.length_map, Array.length_toList]
+  congr 1
   omega
 
-/-- Round `piopT + x` of a repetition draws the tail's `x`-th count. -/
-theorem countAt_tail {q : ℕ} (hq : q < 2) {x : ℕ} (hx : x < (tailCoins sch).size) :
-    countAt s (repAt s q + (piopT t e + x)) = (tailCoins sch).getD x 0 := by
-  obtain ⟨h1, h2⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range hs
-  have hl : ((_root_.Flock.ZkServer.Session.replayCoins t.m t.c.kLog).toList ++
-      (List.replicate (2 + e.size) 7 ++ [2 + e.size])).length = piopT t e := by
-    simp only [replayCoins_toList, List.length_append, List.length_cons, List.length_replicate, List.length_nil, piopT]
-    omega
-  have hp : planZk t sch (2 + e.size) = ((_root_.Flock.ZkServer.Session.replayCoins t.m t.c.kLog).toList ++
-      (List.replicate (2 + e.size) 7 ++ [2 + e.size])) ++ (tailCoins sch).toList := by
-    simp [planZk]
-  rw [countAt_rep hq, hplan, hp, List.getD_append_right _ _ _ _ (by omega), hl, Nat.add_sub_cancel_left]
-  · simp [List.getD_eq_getElem?_getD, Array.getD_eq_getD_getElem?]
-  · rw [hplan, hp, List.length_append, hl, Array.length_toList]
-    omega
+end Masked
 
-include he in
-/-- **Outside `RefusedZk` a repetition's coins are good.** -/
-theorem coinsT_live (hG : CountsFit s ∧ RankReads s t) {ω : Live s} (hω : ¬ RefusedZk s t ω) {q : ℕ} (hq : q < 2) :
-    CoinsT t (sch, tPad) e (coinsR s ω) (repAt s q) := by
-  obtain ⟨hfit, -, -, -, hR⟩ := hG
-  obtain ⟨h1, h2⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range hs
-  obtain ⟨hsz, ha, hb⟩ := tail_at hs
-  have hlen : (answerCounts s).length = 1 + 2 * s.schedule.plan.length := by
-    rw [answerCounts_eq]
-    simp only [List.length_cons, List.length_append]
-    omega
-  have hpl := plan_length hs hk6 hplan
-  have hpi : piopT t e = piopRoundsZk s.spec t := by simp only [piopT, piopRoundsZk, he]
-  have hc : ∀ x, x < (tailCoins sch).size → countAt s (repAt s q + (piopT t e + x)) = (tailCoins sch).getD x 0 :=
-    fun x hx => countAt_tail hs hk6 hplan hq hx
-  refine ⟨?_, fun j hj h => hω (.inl ⟨q, hq, j, hj, ?_, ?_⟩), fun h => hω (.inr (.inr (.inl ?_))), fun _ h =>
-    hω (.inr (.inl ?_))⟩
-  · rw [← hpl, hlen]
-    unfold repAt
-    interval_cases q <;> omega
-  · exact lt_of_lt_of_le hj (hR q hq).1
-  · rwa [coinsR_at hfit] at h
-  · obtain ⟨-, hd⟩ := h
-    have c0 := hc (sch.k0 + 2) (by omega)
-    have c1 := hc (sch.k0 + 3) (by omega)
-    rw [ha] at c0
-    rw [hb] at c1
-    dsimp only at hd
-    simp only [coinsR_at hfit] at hd
-    have e0 : repAt s q + piopT t e + (sch.k0 + 2) = repAt s q + (piopT t e + (sch.k0 + 2)) := by omega
-    have e1 : repAt s q + (piopT t e + (sch.k0 + 2)) + 1 = repAt s q + (piopT t e + (sch.k0 + 3)) := by omega
-    rw [e0, e1] at hd
-    refine ⟨q, hq, piopT t e + (sch.k0 + 2), ?_, ?_, ?_, ?_, ?_⟩
-    · unfold rhoOff; rw [hs, hpi]
-    · rw [e1]; exact countAt_pos (by omega)
-    · omega
-    · rw [e1]; omega
-    · rw [e1]; exact hd
-  · rw [coinsR_at hfit] at h
-    dsimp only at h
-    have e0 : repAt s q + piopT t e + (sch.k0 + 7 + 11 * (sch.levels.size - 1)) + 2 =
-        repAt s q + (piopT t e + (sch.k0 + 7 + 11 * (sch.levels.size - 1) + 2)) := by omega
-    rw [e0] at h
-    have hx : sch.k0 + 7 + 11 * (sch.levels.size - 1) + 2 < (tailCoins sch).size := by omega
-    have c0 := hc _ hx
-    have hpos : 0 < countAt s (repAt s q + (piopT t e + (sch.k0 + 7 + 11 * (sch.levels.size - 1) + 2))) := by
-      rw [c0, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hx]
-      exact ((tail_ok hs).1 _ (Array.getElem_mem hx)).1
-    refine ⟨q, hq, piopT t e + (sch.k0 + 7 + 11 * (sch.levels.size - 1) + 2), ?_, countAt_pos hpos, hpos, h⟩
-    unfold betaOff
-    rw [hs, hpi]
-    simp only [Nat.add_assoc]
-
-end Good
-
-/-- **Outside `RefusedZk` both repetitions' rank checks pass**: repetition `1`'s after repetition `0`'s claim points, and
-repetition `0`'s alone. -/
-theorem maskRankT_live (hfit : CountsFit s) {ω : Live s} (hω : ¬ RefusedZk s t ω) :
-    MaskRankT t (coinsR s ω) (repAt s 1) (MaskRank.claimsAt t (coinsR s ω) (repAt s 0)) ∧
-      MaskRankT t (coinsR s ω) (repAt s 0) #[] := by
-  have h : MaskRankT t (coinsR s ω) (repAt s 1) (MaskRank.claimsAt t (coinsR s ω) (repAt s 0)) := by
-    by_contra hb
-    refine hω (.inr (.inr (.inr ?_)))
-    unfold MaskRankT MaskRank.claimsAt at hb
-    simp only [coinsR_at hfit, Bool.not_eq_true] at hb
-    exact hb
-  refine ⟨h, ?_⟩
-  unfold MaskRankT at h ⊢
-  rw [Array.empty_append]
-  exact MaskRank.maskRankOk_append_left h
-
-end FlockArgument.Masked
+end FlockArgument
