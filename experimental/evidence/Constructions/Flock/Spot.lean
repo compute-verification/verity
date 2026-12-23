@@ -270,6 +270,13 @@ def protocol : Rounds.Protocol Ask :=
 
 section Laws
 
+/-- Core's SPOT, as the three rounds it schedules before the argument. -/
+theorem spot_eq {I : Rounds.Inputs} {X : Type} {p v : Rounds.Party} (witness : I p X) (first second : I v Rounds.Message × Nat)
+    (commit : X → Rounds.Message → Option Rounds.Message) (base : Nat → List Nat → List Nat → Rounds.Protocol I) :
+    Rounds.spot p v witness first second commit base =
+      [Rounds.challenge v [0] first, Rounds.reply p witness 1 commit, Rounds.challenge v [2] second] ++
+        base 4 [1,3] [0,1,2,3] := rfl
+
 /-- The position of the verdict: after the parent's four messages and Flock's. -/
 def last : Nat := 4 + r.schedule.turns.length
 
@@ -280,8 +287,8 @@ def reads : List Nat := [0,1,2,3] ++ List.range' 4 r.schedule.turns.length
 theorem protocol_eq : ∃ g : Rounds.Protocol Ask, g.length = r.last ∧
     r.protocol = g ++ [Rounds.verdict "verifier" r.reads fun ms => (r.decision ms).isOk] := by
   refine ⟨r.protocol.dropLast,?_,?_⟩
-  · simp [protocol, base, Rounds.spot, last, interaction_length]; omega
-  · simp [protocol, base, reads, Rounds.spot, List.dropLast_cons_of_ne_nil]
+  · simp [protocol, base, spot_eq, last, interaction_length]; omega
+  · simp [protocol, base, reads, spot_eq, List.dropLast_cons_of_ne_nil]
 
 theorem valid : r.protocol.valid = true := by
   have turns := interaction_valid (turns := r.schedule.turns) [0,1,2,3] 4 (by simp)

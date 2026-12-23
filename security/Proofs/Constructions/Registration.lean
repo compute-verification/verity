@@ -3,6 +3,7 @@ import Proofs.Constructions.Registration.Verifier
 import Proofs.Constructions.Registration.Sound
 import Proofs.Constructions.Registration.Complete
 import Proofs.Constructions.Registration.Adapter
+import Proofs.Constructions.Registration.Encode
 
 /-!
 # Registration: the reader's map
@@ -14,6 +15,7 @@ The deployed check of a registration log (`Core.Registration.check`) against the
   `Facts` differs from the deployed `View.Holds`: only on onsite boundary links that state they are unmediated.
 * `Verifier.lean`: `accepted`, the deployed check, and `denote`, the model's log of a deployed one.
 * `Sound.lean`, `Complete.lean`, `Adapter.lean`: the theorems below.
+* `Encode.lean`: an entry's canonical JSON determines the entry (`encodes`), and so a head names one log.
 
 **Headlines**
 * `sound`: an accepted log's denotation satisfies `Holds`, and the view a protocol reads is the model's.
@@ -29,8 +31,7 @@ The deployed check of a registration log (`Core.Registration.check`) against the
 
 | Name | Taken by | Status |
 |---|---|---|
-| `HeadBinds`: one head names one log, or two entries collide | `registeredAtSetup` | conditional: `headBinds` proves it from `Encodes` |
-| `Encodes`: an entry's canonical text determines it | `headBinds` | open |
+| `HeadBinds`: one head names one log, or two entries collide | `registeredAtSetup` | proved (`head_binds`) |
 | `clean`: no two of the runs' logs collide under SHA-512 | `registeredAtSetup` | assumption (`Collides`, tied to the logs) |
 | `reads`: a run's registered gates hold their entries | both `registeredAtSetup` | conditional: Policy's `registered_of_opened` for the values |
 | `DocketLogged`: Policy's docket registers what the log does | `roots_logged` | open: no deployed check compares them |
