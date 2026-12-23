@@ -4,7 +4,6 @@ import Proofs.Constructions.Pous
 import Proofs.Constructions.Pouw
 import Proofs.Constructions.Poub
 import Proofs.Constructions.Network
-import Proofs.Constructions.Wipe
 
 /-!
 # The constructions: seven deployed checks, each against what its accept means
@@ -26,6 +25,9 @@ returns), **conditional** (a hypothesis a theorem takes), or **open** (a stated 
 | `Network`, rows | `NetworkVerifier.RowsAudit.protocol.check` | **none**: only `relay_check` calls it, and the relay accepts with it `absent` or `not-covered`, so `rows_sound` covers a relay run only where its result says `lean: accepted` | none | `RowsRelation`; neither it nor `Relation` gives the other (`rows_not_relation`, `relation_not_rows`) | `rows_sound`: 0, or a collision | `rows_complete`, `two_runs` | none |
 | `Network`, period | `NetworkVerifier.Period.protocol.check` | **this check**, on the run's case: `communication`, in onsite's list | none | `PeriodFacts`, `Attested` | `period_accepts_iff`: 0. `secrets_le`: at most `2^K` secrets; `window_error` a window | `period_accepts_iff` | `Run.Registers`, `Compiled.KS`, `Run.Counted`, `Run.AcceptedHeld` |
 | `Wipe` | `MemoryAttester.WipeSpec.check` on `WipeProtocol.protocol` | **this check**, the last of the wipe's own rounds: `wiped`, in onsite's list. Its accept certifies nothing (`certifies_nothing`) | `Flock.JsonParse` | `Relation` | `relation_or_break`: 0, or a break. `erasure`: `2^-128` + the labels' PRF advantage a wipe, on `Faithful` and an egress bound the list doesn't measure | `complete`, `premises_hold` | the PRF advantage's bound (`prf/sha-512`) |
+
+`Wipe` is built as a target of its own, `Proofs.Constructions.Wipe`, and not imported here: with it, this file's imports
+need more memory maps than Linux allows a process by default (`vm.max_map_count`, 65,530).
 
 The lists are `Core.Remote.V1.list` and `Core.Onsite.list`, which `remote_list.toml` and `onsite_list.toml`
 (`tools/verity/configurations/`) run; `remote.toml` and `onsite_full.toml` are refused. "JSON the check reads" is what `check`

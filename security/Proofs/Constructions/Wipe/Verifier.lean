@@ -1,5 +1,4 @@
 import CoreProtocol.ProtocolSpec
-import Properties.Pous.Component
 import Proofs.Constructions.Wipe.Codec
 import Proofs.Constructions.Wipe.Relation
 import Proofs.Properties.Composition
