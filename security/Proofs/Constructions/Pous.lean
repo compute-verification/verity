@@ -8,7 +8,6 @@ import Proofs.Constructions.Pous.Setup
 import Proofs.Constructions.Pous.Verdict
 import Proofs.Constructions.Pous.Timed
 import Proofs.Constructions.Pous.Signed
-import Proofs.Constructions.Pous.PathBinds
 import Proofs.Constructions.Pous.Ideal
 import Proofs.Constructions.Pous.Adapter
 
@@ -39,7 +38,7 @@ Section 5 of `experimental/security/README.md` states the question this answers.
 * The family's other checks, each with its relation, soundness, completeness and Core adapter: `Setup.lean`, the
   setup check (`SetupProtocol.check`, the run check's tie); `Verdict.lean`, the memory challenger's verdict
   (`Judge.judge`, the run check's last step); `Timed.lean`, the timed audit's verdict (`TimedAudit.verdict`);
-  `Signed.lean`, the signed run (`SignedRun.check`); `PathBinds.lean`, that a Merkle path binds its leaf.
+  `Signed.lean`, the signed run (`SignedRun.check`).
 
 Headlines:
 
@@ -93,7 +92,7 @@ single-threaded, so `verify_iff` reads the executable's own `accepts_iff` instea
 | `PrimeP16448` | `honest_storage` | open in Lean (an ECPP certificate outside Lean) |
 | `AcceptsComplete` | `setup_complete` | open (see above) |
 | `TimedConverse`: every document meeting the timed audit's relation is accepted | `timed_complete` | open: neither proved nor refuted |
-| `PathBinds`: a leaf on an accepted Merkle path is the tree's leaf, or a node collision | `signed_leaves` | proved (`pathBinds`, `PathBinds.lean`), at every leaf count |
+| a leaf on an accepted Merkle path is the tree's leaf, or a node collision | `signed_leaves` | proved (`Merkle.pathBinds`, `Constructions/Merkle.lean`), at every leaf count |
 | `IdealKeys`, `QueryFree`: idealisations; `QueryFree` drops P2's computational content | `Core.fresh` | conditional. `IdealKeys` holds (`idealKeys_exists`); `QueryFree` with every world passing holds exactly at a state of the whole store (`queryFree_all_iff`), so not within `S₀` (`not_queryFree_deployed`) |
 
 ## For Core

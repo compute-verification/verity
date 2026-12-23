@@ -290,9 +290,9 @@ theorem after_masked (hT : PlainTags s.profile.files.tags) (h25 : 25 ≤ t.m) (h
   rw [hV.scope, hsize, hV.held, hV.bound, hc, hV.ports, hV.form, hform]
   rfl
 
-/-- **Outside `RefusedZk` Core's run against the pure masked session's replies** (`honestReplyZk`) **is accepted**, at a
-setting `Masked.fitted` builds of the plain tag class and one table, served, on every witness satisfying the statement,
-at every nonce, masked tape and first message of its turn's length. -/
+/-- **Outside `RefusedZk` Core's run against the pure masked session's replies** (`honestReplyZk`, which masks the witness
+from its tape: `traced_maskW`) **is accepted**, at a setting `Masked.fitted` builds of the plain tag class and one table,
+served, on every witness satisfying the statement, at every nonce, masked tape and first message of its turn's length. -/
 theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hV : ServedZk s) {t : _root_.Flock.Stmt}
@@ -300,6 +300,9 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (ρ : ByteArray × TapeZk) {first : Message} (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
     (hω : ¬ RefusedZk s t ω) :
     acceptsWith Verity.Flock.Masked.ops s (honestReplyZk sha512 s t w ρ) first ω := by
+  have hw' := traced_maskW hT hc ht hw ρ.2.mask
+  unfold honestReplyZk
+  generalize FlockComplete.ZkTables.maskW #[t] w ρ.2.mask = w' at hw' ⊢
   have hG := refusedZk_guards h hT hc ht
   obtain ⟨bound, hset, hbound, hlt, t', ht', hfr⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
   obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (ht'.symm.trans ht))).2
@@ -307,11 +310,10 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
   have B := stated_of_masked hset hT hc hV.sample.good ht
   have W : Written (Verity.Flock.Masked.tags s.profile.files) s := ⟨hV.table, hV.domain, hV.sample⟩
   obtain ⟨sch, tPad, hs, h1, h2, hplan, -⟩ := plan_of_setting hset ht
-  obtain ⟨rb, R, b, HA⟩ := honest_masked B (masked_pinned hT hc ht) hG hs hplan hw ρ.2 hω
-  have hcausal := causal_masked sha512 s t' w ρ.2
-  unfold honestReplyZk
-  obtain ⟨sess, hsess⟩ : ∃ sess, (fun A => sessionSZk sha512 A s.spec #[t'] w ρ.2) = sess := ⟨_, rfl⟩
-  have hlive : sessionSZk sha512 (liveAnswers s ω) s.spec #[t'] w ρ.2 = sess (liveAnswers s ω) := congrFun hsess _
+  obtain ⟨rb, R, b, HA⟩ := honest_masked B (masked_pinned hT hc ht) hG hs hplan hw' ρ.2 hω
+  have hcausal := causal_masked sha512 s t' w' ρ.2
+  obtain ⟨sess, hsess⟩ : ∃ sess, (fun A => sessionSZk sha512 A s.spec #[t'] w' ρ.2) = sess := ⟨_, rfl⟩
+  have hlive : sessionSZk sha512 (liveAnswers s ω) s.spec #[t'] w' ρ.2 = sess (liveAnswers s ω) := congrFun hsess _
   rw [hsess] at hcausal ⊢
   rw [hlive] at HA
   obtain ⟨rec, hret⟩ := HA.returns
