@@ -20,7 +20,7 @@ returns), **conditional** (a hypothesis a theorem takes), or **open** (a stated 
 | `Registration` | `Core.Registration.check` | `Holds` | `sound`: 0 | `complete` | `DocketLogged` |
 | `Pous` | `PousVerifier.RunProtocol.check` | `Relation` | `relation_or_break`: 0, or a break. `storage`: `1% + 2^-128` an audit, on `P2RingAuditSecure` | `complete`, `complete_of_setup` | `P2RingAuditSecure`, `IndexCoin`, `AnswersAreCode`, `AcceptsComplete`, `PrimeP16448` |
 | `Pouw` | `PouwVerifier.PearlPlus.check` | `GoodCell`, `CreditClaim` | `opened_good`: 0, or a collision. `published_good`: `DELTA` = 1/100 | `accept_of_tiles` | `RootsBind`, `AdmissibleForms`, `HonestRunAccepted`, `CorePouw`, `CoreFull` |
-| `Poub` | `Poub.P2Protocol.check` | `Relation` | `relation_of_accept`: 0. `present_bound`: `error`, that is `2^-40` + binding + sketch, or a forged or colliding close | `complete` | `OpOfBytes`, `AcceptedCase`, `HonestAccepted`, `RawBindingBound`, `ReadsCharged`, `Fresh`, `Many`, `Produced`, `Located`, `Hard` |
+| `Poub` | `Poub.P2Protocol.check` | `Relation` | `relation_of_accept`: 0. `present_bound`: `error`, that is `2^-40` + binding + sketch, or an LMS forgery or a SHA-512 collision | `complete` | `OpOfBytes`, `AcceptedCase`, `HonestAccepted`, `RawBindingBound`, `ReadsCharged`, `Fresh`, `Many`, `Produced`, `Located`, `Hard` |
 | `Network`, records | `NetworkVerifier.Records.protocol.check` | `Relation` | `sound`: 0, or a collision | `complete` | `Core.Observes` |
 | `Network`, period | `NetworkVerifier.Period.protocol.check` | `PeriodFacts`, `Attested` | `period_accepts_iff`: 0. `secrets_le`: at most `2^K` secrets; `window_error` a window | `period_accepts_iff` | `Run.Registers`, `Compiled.KS`, `Run.Counted`, `Run.AcceptedHeld` |
 

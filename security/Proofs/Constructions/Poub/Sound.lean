@@ -13,7 +13,7 @@ import Properties.Verity.Sha512
 # PoUB (P2): soundness
 
 * (a) **unconditional**: `relation_of_accept` (`Verifier.lean`), and here `store_receipt`: against a store under the
-  registered root every opened receipt is the store's unit's, or the log holds a `StoreBreak`; `leaf_accepts`: the
+  registered root every opened receipt is the store's unit's, or the log holds a `StoreBreak`, a SHA-512 collision; `leaf_accepts`: the
   code's receipt-leaf check is the hash area's `RowLeaf.accepts` at SHA-512.
 * (b) **conditional** on `Stored`, `LiveRun`, `Decoded`, a `Faithful` challenger and `OpOfBytes`, off a `CloseBreak`:
   `sampling`, `pooledSampleRaw` at the model `run` defined from the strategy, its premises `Live` (`run_live`) and `RefusedRaw` (`refused`) proved and
@@ -50,8 +50,8 @@ theorem store_receipt {reg : P2.Registration} {blocks : Nat → ByteArray} {e : 
     leafReceipt o.leaf q pass.plan.length =
       some (receiptOf reg seed (pass.plan.block q) (storeUnit blocks (pass.plan.block q))) := by
   have he : ∀ b < P2.UNIT_BLOCKS, o.blocks[b]! = blocks (P2.UNIT_BLOCKS * pass.plan.block q + b) := fun b hlt => by
-    refine Classical.byContradiction fun hne => hb ⟨t, os, hp, o, ho, _, b, hlt, h.stored b hlt, hne, ?_⟩
-    exact hs _ (lt_blocks (h.stored b hlt))
+    obtain ⟨path, hpath⟩ := hs _ (lt_blocks (h.stored b hlt))
+    exact Classical.byContradiction fun hne => hb (.of_ne hp ho hlt (h.stored b hlt) hne hpath)
   have : o.blocks = (Array.range P2.UNIT_BLOCKS).map fun b => blocks (P2.UNIT_BLOCKS * pass.plan.block q + b) := by
     refine Array.ext (by simpa using h.blocks) fun b h1 h2 => ?_
     rw [← getElem!_pos o.blocks b h1, he b (h.blocks ▸ h1)]

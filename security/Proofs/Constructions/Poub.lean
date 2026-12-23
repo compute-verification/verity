@@ -1,3 +1,4 @@
+import Proofs.Constructions.Poub.Tree
 import Proofs.Constructions.Poub.Relation
 import Proofs.Constructions.Poub.Replay
 import Proofs.Constructions.Poub.Close
@@ -19,8 +20,11 @@ a time, and sends each pass's receipt root; after the roots, fresh coins draw 1,
 fewer), and each drawn receipt opens against its pass's root and `C*`'s. The memory challenger signs the log; the
 verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`) is on no list and is **not covered**.
 
+* `Tree.lean`: `verifyPath_eq` (PoUS's path check is a recursion, `climb`), `store_bind`: two blocks with accepted paths
+  at one index under one root are one, or the two checks' strings hold a SHA-512 collision (`pathHashed`).
 * `Relation.lean`: what an accept establishes. `Opens` (one receipt), `Audited` (one window), `Relation` (the run), and
-  `Stored`, `StoreBreak` (a store under the root, and a break of it in the log's own data).
+  `Stored`, `StoreBreak` (a store under the root, and a break of it in the log's own data: two blocks at one index,
+  with the SHA-512 collision of their checks' strings that `store_bind` gives, `StoreBreak.of_ne`).
 * `Replay.lean`: the invariant of the log's replay (`Good`, `Good.step`, `replay_good`), from one fact: nothing a sampled
   window's record reads ever changes (`Later`, `Good.record_eq`).
 * `Close.lean`: `coin_of_close`: a coin the log releases is the challenger's, or the close is broken (`CloseBreak`: an LMS
@@ -64,7 +68,7 @@ and leaves as the hash area's); `subset_spec` (a draw's units are of its populat
 
 | Name | Taken by | Status |
 |---|---|---|
-| `C*`'s root binds | nothing | proved: a break, two blocks at one index under it, is an explicit witness in the log (`StoreBreak`) |
+| `C*`'s root binds | nothing | proved: a break, two blocks at one index under it, is an explicit SHA-512 collision of the strings the two path checks hash (`StoreBreak`, `store_bind`); leaves and nodes are separated by their first byte and every child is 64 bytes |
 | `Live`, `RefusedRaw` of the sampling model | `sampling` | proved (`run_live`, `refused`): the model is `run`, defined from the strategy; `Counted` isn't needed |
 | `Stored`: every block of the store has a path to the registered root | `sampling`, `credited_bound`, `present_bound` | conditional: PoUS's setup's to give, not derived here |
 | `LiveRun`: accepted runs with the same coins up to window `t`'s closing coins have the same window `t` | same | conditional, model: the prover sends its roots first |
@@ -81,7 +85,7 @@ and leaves as the hash area's); `subset_spec` (a draw's units are of its populat
 | `KeyBudget`, `Receipted`, `Present`, the seed and query counts | same | conditional, model: the device |
 | `AcceptedCase`: the check accepts one honest case | `premises_hold` | open: evaluated by a `#guard`, and **not provable** while the check's JSON parser is `partial` |
 | `HonestAccepted` | nothing | open, and not provable for the same reason |
-| `RawBindingBound`: the binding term at the raw draw | nothing | open |
+| `RawBindingBound`: the binding term at the raw draw | nothing | open: a fork bound over the receipt trees, not a single-run collision finder (its docstring) |
 | `ReadsCharged`: the units read less chips, rebuilds, disks and links are moved from memory | nothing | open |
 | `Fresh`, `Many`, `Produced`, `Located`, `Hard` | `requires` (the first three) | open of the deployed run |
 

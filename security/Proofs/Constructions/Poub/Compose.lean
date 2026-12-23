@@ -314,7 +314,10 @@ theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
 raw one (`RawSample.openings`): under SHA-512's collision resistance at each window's fork finder, the binding term is at
 most `Σ_t √(|L_t|·s_t·(q_t²/2^513 + split_t))`. Its fork argument reads only which receipts a window opens, so it should
 carry over; it is proved in the deployed tree for the keyed sample alone. It would still leave `split_t`, the chance that
-two continuations have different roots, to be bounded from `LiveRun`. -/
+two continuations have different roots, to be bounded from `LiveRun`. It quantifies over every run model `D`, receipts
+`R`, superset `L` of the openings and budget `q`. It does not reduce to one run's collision finder, as Flock's `found`
+does: the binding term compares a presented row with the row the root holds over continuations (`Receipts.held`), so a
+collision needs two continuations, hence the square root. `store_bind` is about PoUS's tree, not the receipts'. -/
 def RawBindingBound : Prop :=
   ∀ {n m : ℕ} {s : Fin n → ℕ} {κ : ℕ} {X : Type} [Fintype X] [Nonempty X] (D : Run n m s κ X) (R : Receipts n κ X)
     (L : Fin n → Finset ℕ) (q : Fin n → ℕ),
