@@ -1,4 +1,5 @@
 import Proofs.Constructions.Poub.Sound
+import Definitions.Poub.Guarantees.RemoteBinding
 
 /-!
 # PoUB (P2): the credited bytes' units were present
@@ -306,5 +307,31 @@ theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
   obtain ⟨hnb, out, prof, hv, hq⟩ := h
   refine ⟨⟨⟨out, prof, hv⟩, hnb⟩, fun hall => ⟨hnb, out, prof, hv, lt_of_le_of_lt ?_ hq⟩⟩
   exact Nat.mul_le_mul_left _ (good_le_reads units live passes ⟨⟨out, prof, hv⟩, hnb⟩ hall)
+
+/-! ## Open: what stands between `present_bound` and a bound on bandwidth -/
+
+/-- **The binding bound at the draw the check makes, open.** `ReceiptsBindingOfCR` with its keyed sample replaced by the
+raw one (`RawSample.openings`): under SHA-512's collision resistance at each window's fork finder, the binding term is at
+most `Σ_t √(|L_t|·s_t·(q_t²/2^513 + split_t))`. Its fork argument reads only which receipts a window opens, so it should
+carry over; it is proved in the deployed tree for the keyed sample alone. It would still leave `split_t`, the chance that
+two continuations have different roots, to be bounded from `LiveRun`. -/
+def RawBindingBound : Prop :=
+  ∀ {n m : ℕ} {s : Fin n → ℕ} {κ : ℕ} {X : Type} [Fintype X] [Nonempty X] (D : Run n m s κ X) (R : Receipts n κ X)
+    (L : Fin n → Finset ℕ) (q : Fin n → ℕ),
+    (∀ t ω, ResourceAccounting.SecurityProofs.Remote.RawSample.openings D t ω ⊆ L t) →
+    (∀ t, Claims.StrictBirthday (fun u => (R.hash u).bytes)
+      (R.finder (ResourceAccounting.SecurityProofs.Remote.RawSample.openings D) t (q t))) →
+    (R.binding (ResourceAccounting.SecurityProofs.Remote.RawSample.openings D)).toReal ≤
+      ∑ t, √((L t).card * s t * ((q t : ℝ) ^ 2 / 2 ^ (513 : ℝ) +
+        (R.split (ResourceAccounting.SecurityProofs.Remote.RawSample.openings D) t).toReal))
+
+/-- **The charges, open.** On an accepted outcome, the units a pass read (`Trace.read`) are at most those it moved from
+memory onto a chip (`moved`), those on a chip when it opened, and those rebuilt, read from disk or brought in over a link
+during it. With it `present_bound` would bound the bytes moved. `Present` doesn't give it: that counts a unit which lay in
+memory through the pass and was never moved. -/
+def ReadsCharged {Ω : Type} (T : Trace Ω) (moved : Ω → ℕ → Finset (Fin T.blocks)) : Prop :=
+  ∀ ω, T.accepts ω → ∀ j < T.passes, (T.read ω j).card ≤ (moved ω j).card + (T.chip ω (T.tick ω j)).card +
+    «over» T.rebuilt ω (T.tick ω j) (T.tick ω (j + 1)) + «over» T.disk ω (T.tick ω j) (T.tick ω (j + 1)) +
+    «over» T.link ω (T.tick ω j) (T.tick ω (j + 1))
 
 end Verity.Constructions.Poub
