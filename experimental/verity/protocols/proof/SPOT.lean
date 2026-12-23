@@ -26,10 +26,23 @@ def spotPrefix (p v : Party) (witness : I p X) (first second : I v Message × Na
 
 /-- Prepare the exact requests for the base argument. Batching never
     changes the selection. Failure and a successful empty list differ. -/
-def requests (batchWidth : Option Nat) (ms : List Message) : Option (List Message) :=
+def packStatements (batchWidth : Option Nat) (ms : List Message) : Option (List Message) :=
   match batchWidth with
   | none => some ms
   | some bits => (SPOT.batch bits ms).map (fun m => [m])
+
+/-- The declaration and three messages determine the exact list of
+    requests. Execution, replay and the base error premise use this function. -/
+def spotRequests
+    (design : Message → Option ((n : B → Nat) × SPOT.SamplingDesign A R n))
+    (readFirst : Message → Option A) (readSecond : Message → Option R)
+    (encode : Message → Message → A → B → Nat → Option Message)
+    (batchWidth : Option Nat) (d first reply second : Message) : Option (List Message) := do
+  let ⟨_,s⟩ ← design d
+  let a ← readFirst first
+  let r ← readSecond second
+  let ms ← s.statements a r fun b k => encode d reply a b k.val
+  packStatements batchWidth ms
 
 /-- Apply the argument independently to every request and require all
     verdicts. Capacity bounds the number of invocations, including batches. -/
@@ -63,12 +76,8 @@ def spot {p v : Party} (witness : I p X) (first second : I v Message × Nat)
     commit x a (s.stageOne a)
   let stages : Interaction I p v (Fin 1) (Fin 4) :=
     spotStages (.challenge first) (.reply width witness prepare) (.challenge second)
-  let select := fun xs : Fin 4 → Message => do
-    let ⟨_,s⟩ ← design (xs 0)
-    let a ← readFirst (xs 1)
-    let r ← readSecond (xs 3)
-    let ms ← s.statements a r fun b k => encode (xs 0) (xs 2) a b k.val
-    requests batchWidth ms
+  let select := fun xs : Fin 4 → Message =>
+    spotRequests design readFirst readSecond encode batchWidth (xs 0) (xs 1) (xs 2) (xs 3)
   stages.plug ((checkStatements select capacity argument).rewire Sum.inr)
 
 end Rounds

@@ -93,15 +93,6 @@ def lookup {X : Type} (table : List X) (bits : Rounds.Message) : Option X :=
 def decode (s : Table A R B) (first second : Rounds.Message) : Option (A × R) := do
   return (← lookup s.first first, ← lookup s.second second)
 
-/-- One local statement per child. Only the challenge tables determine
-    which children to visit. A missing statement refuses the whole sample.
-    An empty group produces a successful empty list. -/
-def statements (s : Table A R B) (raw : Rounds.Message × Rounds.Message)
-    (encode : A → (b : B) → Fin (s.children b) → Option Rounds.Message) :
-    Option (List Rounds.Message) := do
-  let w ← s.decode raw.1 raw.2
-  s.design.statements w.1 w.2 (encode w.1)
-
 /-- Number of second challenges detecting each possible incorrect child.
     Counting membership once handles duplicate selections. -/
 def detectionCounts (s : Table A R B) (a : A) :=

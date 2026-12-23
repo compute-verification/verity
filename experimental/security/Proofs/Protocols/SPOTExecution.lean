@@ -205,28 +205,22 @@ private theorem stages {A : Type} (first second : I v Message × Nat)
 
 /-- From one accepting SPOT replay to the exact calls of its abstract
     argument. No assumption on the computation of the prover reply. -/
-theorem spot_calls {A R B : Type} {children : B → Nat} (s : SPOT.SamplingDesign A R children)
+theorem spot_calls {A R B : Type}
     {witness : I p X} {first second : I v Message × Nat} {width : Nat}
     {commit : X → A → List B → Option Message}
     {design : Message → Option ((m : B → Nat) × SPOT.SamplingDesign A R m)}
     {decode₁ : Message → Option A} {decode₂ : Message → Option R}
     {encode : Message → Message → A → B → Nat → Option Message}
     {argument : Fin n → Interaction I p v (Fin 1) (Fin 1)} {pack : Option Nat}
-    {d x t y : Message} {a : A} {r : R} {ts : Transcript I v}
-    (fixed : design d = some ⟨children,s⟩)
-    (one : decode₁ x = some a) (two : decode₂ y = some r)
+    {d x t y : Message} {ts : Transcript I v}
     (yes : (replay (spot witness first second width commit design decode₁ decode₂
       encode n argument pack) (fun _ => d)).run
         ((some first,x) :: (none,t) :: (some second,y) :: ts) = some (fun _ => [true],[])) :
-    ∃ ms qs, s.statements a r (fun b k => encode d t a b k.val) = some ms ∧
-      requests pack ms = some qs ∧ Calls argument qs ts := by
+    ∃ qs, spotRequests design decode₁ decode₂ encode pack d x t y = some qs ∧
+      Calls argument qs ts := by
   simp only [spot,plugged,wired,StateT.run_bind,Option.bind_eq_bind,Option.bind_eq_some_iff] at yes
   obtain ⟨⟨out,rest⟩,init,run⟩ := yes
   obtain ⟨rfl,rfl⟩ := stages first second width witness _ d x t y ts init
-  obtain ⟨qs,eq,calls⟩ := invoked _ _ _ _ run
-  simp only [Function.comp_apply,Sum.elim_inr,show #v[d,x,t,y].get 0 = d from rfl,
-    show #v[d,x,t,y].get 1 = x from rfl,show #v[d,x,t,y].get 2 = t from rfl,
-    show #v[d,x,t,y].get 3 = y from rfl, fixed,one,two,Option.bind_some,Option.bind_eq_some_iff] at eq
-  obtain ⟨ms,hm,req⟩ := eq
-  exact ⟨ms,qs,hm,req,calls⟩
+  exact invoked _ _ _ _ run
+
 end Rounds.Normalize

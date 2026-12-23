@@ -9,7 +9,7 @@ open Rounds
 
 /-- One batch means the conjunction of exactly the requested claims. -/
 theorem claims_iff {pack : Option Nat} {ms qs : List Message}
-    (made : requests pack ms = some qs) (claim : Message → Prop) :
+    (made : packStatements pack ms = some qs) (claim : Message → Prop) :
     (∀ q ∈ qs, Claims pack claim q) ↔ ∀ m ∈ ms, claim m := by
   cases pack with
   | none =>
@@ -181,11 +181,8 @@ theorem Coverage.sound
       (replay proof (fun _ => d)).run
         ((some first,x.1) :: (none,reply x.1) :: (some second,x.2) :: tail x z.2) =
         some (fun _ => [true],[])
-    let asked := fun x : Message × Message => do
-      let a ← decode₁ x.1
-      let r ← decode₂ x.2
-      let ms ← s.statements a r (fun b k => encode d (reply x.1) a b k.val)
-      requests pack ms
+    let asked := fun x : Message × Message =>
+      spotRequests design decode₁ decode₂ encode pack d x.1 (reply x.1) x.2
     ∃ read : K → Option Bool, (∀ key z, read key = some z ↔ opens key z) ∧
       ∀ M, (∀ b, M b = true ↔ incorrect D eval (read ∘ initial) part.parent b) →
         harmful M → ∀ δ, (∀ x ∈ raw, ∀ qs, asked x = some qs →
@@ -216,14 +213,14 @@ theorem Coverage.sound
     obtain ⟨a',one,r',two,ha',hr'⟩ := decoded
     subst a' r'
     obtain ⟨u,yes⟩ := exists_hit many
-    have calls (t) (ok : accepts (x,t)) := spot_calls s fixed one two ok
-    obtain ⟨ms,qs,made,packed,_⟩ := calls u yes
-    have same : asked x = some qs := by simp [asked,one,two,made,packed]
+    obtain ⟨qs,same,calls⟩ := spot_calls yes
     have all := true_requests (base x hx qs same) many (by
       intro t ok
-      obtain ⟨us,vs,e,req,active⟩ := calls t ok
-      have q : asked x = some vs := by simp [asked,one,two,e,req]
-      exact Option.some.inj (q.symm.trans same) ▸ active)
+      obtain ⟨vs,e,active⟩ := spot_calls ok
+      exact Option.some.inj (e.symm.trans same) ▸ active)
+    simp only [spotRequests,fixed,one,two] at same
+    change (s.statements a r (fun b k => encode d (reply x.1) a b k.val)).bind (packStatements pack) = some qs at same
+    obtain ⟨ms,made,packed⟩ := Option.bind_eq_some_iff.mp same
     exact s.selected_of_statements (a,r) _ _ _ made ((claims_iff packed _).mp all)
       (fun b hb k m h valid => (names x hx a ha one b hb k m h).correct bound valid)
   · have zero (l : List (A × R)) : hits l (fun _ => False) = 0 := by simp [hits]

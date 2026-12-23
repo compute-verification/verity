@@ -156,10 +156,12 @@ private def weighted (weights : List Nat) (expected : Nat) : Except String Unit 
   let s : SPOT.Table Unit Unit Bool :=
     ⟨[()],[()],fun _ => [true,false],fun _ => 2,
       fun _ _ b => if b then [1,1] else [0]⟩
-  let encode := fun (_ : Unit) b (k : Fin 2) => some [b,k.val == 1]
-  !s.fits 2 && s.fits 3 && s.statements ([],[]) encode == some [[true,true],[true,true],[false,false]] &&
-    (s.statements ([],[]) fun _ b _ => if b then some [] else none).isNone &&
-    (s.statements ([false],[]) encode).isNone && (s.statements ([],[true]) encode).isNone
+  let ask := fun x y encode => spotRequests (fun _ => some s.sampler)
+    (SPOT.Table.lookup s.first) (SPOT.Table.lookup s.second) encode none [] x [] y
+  let encode := fun _ _ _ b k => some [b,k == 1]
+  !s.fits 2 && s.fits 3 && ask [] [] encode == some [[true,true],[true,true],[false,false]] &&
+    (ask [] [] fun _ _ _ b _ => if b then some [] else none).isNone &&
+    (ask [false] [] encode).isNone && (ask [] [true] encode).isNone
 
 -- The last child of a million groups reads the preceding scan result.
 -- Both the partition and the query use arithmetic on the selected indices.
