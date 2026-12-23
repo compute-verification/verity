@@ -330,8 +330,8 @@ theorem sends_refusing {H : Hash.Msg → Hash.Msg} {w : Claims.Flock.Wit} {ρ : 
     exact hS.at_ r ht hlen hxs
 
 /-- **Outside `RefusedZk` Core's run against a prover that sends the honest masked session's messages is accepted**, at a
-setting `Masked.fitted` builds of the plain tag class and one table, served, on every witness satisfying the statement, at every nonce, masked
-tape and first message of its turn's length. -/
+setting `Masked.fitted` builds of the plain tag class and one table, served, on every witness satisfying the statement,
+at every nonce, masked tape and first message of its turn's length. -/
 theorem accepts_of_sends {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hV : ServedZk s) {t : _root_.Flock.Stmt}

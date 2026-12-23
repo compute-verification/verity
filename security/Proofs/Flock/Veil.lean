@@ -158,7 +158,7 @@ OPEN. What a masked run at Core's rounds would have to satisfy for `masked_at_se
 `simulatesZk` (Core's masked runs are plays of `maskedTable`) with its consequences `knowledge_sound_of_masked_setting`
 and `sound_of_masked_setting` (`Argument/Masked/Headline.lean`), whose plan premise `Plan.PlanAgreesZ` is proved at
 every masked setting (`Masked.planAgreesZ`, `Argument/Masked/Coins.lean`), so they take none. Item 3(a) is proved; item
-3(b) and item 4 are stated and reduced at Core's run to one named open premise, `PointZk` (`Argument/Masked/Law.lean`).
+3(b) and item 4 are stated and reduced at Core's run to one named open premise, `PointFull` (`Argument/Masked/Law.lean`).
 
 1. A masked setting. A function `settingZk p sample bound` returning a setting whose setup yields a statement `t`
    with `MaskSlot t`, a table `Tz : TabZK 𝔽 mPts` with `Tz.S = stmtOf t wf (regionsOf t)`, and Core rounds for the
@@ -188,10 +188,13 @@ every masked setting (`Masked.planAgreesZ`, `Argument/Masked/Coins.lean`), so th
        `readingZk s t Tz` (`Argument/Masked/Reading.lean`: the coins `czZk`, at the rounds `RefusedZk` reads, and the
        messages `msgsZkR`, the honest reply's layout of `sessionCut` answered by Core's coins on the model's view or
        cut, refusing as `honestReplyZkR` does) at the model witness `witZk`: `LawZk`. Its validity half is proved
-       (`valid_witZk`), and so is its law from the pointwise refinement (`Argument/Masked/Law.lean`,
-       `lawZk_of_point`: the window's cell read as the model's randomness with fibers of one size, `cellRandZk`);
-       the pointwise refinement `PointZk` is open.
-   (c) At a refused coin vector the model's output is the cut view (`outExe`), so (c) is part of `PointZk`.
+       (`valid_witZk`), and so is its reduction to `PointFull` (`Argument/Masked/Law.lean`: the window's cell read as
+       the model's randomness with fibers of one size, `cellRandZk`, `lawZk_of_point`; two replies agreeing on the
+       reached histories give one run, `pointAt_of_run`; every answer before a reply is Core's, `pointRunAt_of_ans`;
+       the session reads only the answers before each send, `honestMsgA_congr`, and sends at most one body a round,
+       `sendsFitZk_of_fitted`). `PointFull` is open: at every reply position, the honest session's message on Core's
+       answers is the reading's.
+   (c) At a refused coin vector the model's output is the cut view (`outExe`), so (c) is part of `PointFull`.
 4. The view model at Core's coins: the deployed table model is simulated at every one of its coin vectors
    (`ZkEveryCoin.coin_close_le`, from `CoinedOK`, which `Composed.coinedOf_setup_of` proves at a statement with a mask
    slot), read at Core's coins through `CoreReading`; `shvzk_masked_fitted` is SHVZK at Core's run within
@@ -200,7 +203,7 @@ every masked setting (`Masked.planAgreesZ`, `Argument/Masked/Coins.lean`), so th
    (`publicRegions_of_setup`, `coinedOf_reg` with `WholeWords t`). `|LeafPos| = nPreZk t` is proved
    (`card_leafPos_eq`, with level 0's length the executable's `d`, `logLen_eq_d`), and at most `2^64` at every fitted
    setting (`nPreZk_le_of_fitted`). Within `2^-128` under the deployed premise `hash-derived-key`
-   (`shvzk_masked_fitted_key`; from `PointZk`, `Argument/Masked/Law.lean`'s `shvzk_masked_fitted_point_key`): hm96
+   (`shvzk_masked_fitted_key`; from `PointFull`, `Argument/Masked/Law.lean`'s `shvzk_masked_fitted_full_key`): hm96
    hiding at `2^-193`
    at the one pinned key, which the leftover hash lemma proves only on average over the family's keys
    (`CROnly.hm96_sha512_bad_keys`: all but `2^-64` of them).
