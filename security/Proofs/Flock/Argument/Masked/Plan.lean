@@ -20,8 +20,8 @@ the verdict (`Accepted s`) are the plain chain's: the two profiles differ in `Op
 * `DecisionIsZkVerify` (item 2, pure): the masked decision on a run's messages accepts only where `Zk.verify` accepts
   the record written from them, with the proof files their frames decode to, at masked setup's statement.
 * `PlanAgreesZ`: the masked game's coins of one repetition are a prefix of the setting's plan, at the record's wire.
-* `SimulatesZk` (item 3, at the run): Core's masked runs are plays of the masked table game, as far as its level-0
-  openings; the masked analogue of `Premises.simulates`.
+* Item 3, at the run, that Core's masked runs are plays of the masked table game as far as its level-0 openings, is
+  proved in `Masked/Simulate.lean` (`simulatesZk`), the masked analogue of `Premises.simulates`.
 * `SoundOfMaskedSetting`, `KnowledgeSoundOfMaskedSetting`: the headlines, the analogues of `sound_of_setting` and
   `knowledge_sound_of_setting`.
 
@@ -81,20 +81,6 @@ needs the masked game's coin list, which no definition names yet. -/
 def PlanAgreesZ (s : Setting) (Tz : TabZK 𝔽 s.spec.mPts) : Prop :=
   ∀ (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r : Fin 2),
     Nonempty (Shape (Coding.Std (recordWire s.spec.mPts).coins) s.schedule.plan (repZCAt execArith hs512 Tz pts r))
-
-/-- **Item 3, at the run: Core's masked runs are plays of the masked table game**, as far as its level-0 openings
-under the strategy's cap (`Masked.openings`, the read `knowledge_sound_masked_code` takes), at every first message:
-the masked analogue of `Premises.simulates`. It is asked at every deployed masked table of masked setup's statement
-(every `SampleSetupZKH` whose statement it is) where the masked plan agrees with that table. -/
-def SimulatesZk : Prop :=
-  ∀ {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting},
-    Verity.Flock.Masked.setting p sample bound = .ok s → PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 →
-    Claims.Json.Good s.sample → ∀ {t : Stmt}, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) →
-    ∀ y : SampleSetupZKH (zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample), y.x.st = t →
-      PlanAgreesZ s y.table → ∀ first : Message,
-        Nonempty (Simulates (runAtWith Verity.Flock.Masked.ops s first) (Accepted s)
-          (maskedTable execArith hs512 y.table) (fun outs => (outs.getD 0 dfltOutZC).accepted = true)
-          (openings hs512 y.table))
 
 /-- **Soundness of the masked executable verifier at Core's run.** For a setting `Masked.setting` builds, at the
 plain tag class, one table and a printable sample: masked setup's statement `t`, its deployed masked table (item 1),
