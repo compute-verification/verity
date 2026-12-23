@@ -9,7 +9,7 @@ import evidence.Constructions.Flock.Zk
 `Masked.setup` is `Plain.setupWith true Masked.tags`: `Refusals.setup` at `zk = true` under the `--zk` identity's tags.
 Where it accepts a profile of the plain tag class with one table, its statement is `Stmt.setupHidden`'s at the `--zk`
 inputs of the profile's files (`Recursion.Witness.toExec`, read by `zkTags`, `zkCoins`) and passes `Zk.shapeOk`
-(`masked_setupHidden`), so `maskedTable_of_setupHidden` gives its deployed masked table (`deployedTable_of_setup`, item 1
+(`masked_setupHidden`), so `maskedTable_of_setupHidden` gives its deployed masked table (`maskedTable_of_setup`, item 1
 of `Masked/Plan.lean`). `masked_verify`: the masked verifier accepts only where `Zk.verify` accepts at masked setup's
 statement, and with `decisionWith_verify` the masked decision is `verify --zk` (`decisionIsZkVerify`, item 2).
 -/
@@ -23,6 +23,50 @@ open FlockSoundness.Discharge.ZkExec FlockSoundness.Discharge.ZkHidden FlockSoun
 open FlockSoundness.Discharge.Composed
 open _root_.Flock (SessionSpec Stmt V Setup Tags)
 open Rounds (Message)
+
+set_option maxHeartbeats 2000000 in
+/-- **`Refusals.setup` at `zk = true` passes `Zk.shapeOk` on every table it returns.** -/
+theorem shapeOk_of_setup {tags : Tags} {cf pf compB : ByteArray} {coins : _root_.Flock.Coins}
+    {tables : List (String × ByteArray)} {count : ℕ} {sample partition : Option Lean.Json} {program : Option ByteArray}
+    {work : Option (ℕ × Array (String × ℕ × ℕ))} {stratified : Option ℕ}
+    {closure : Option (Std.HashMap ℕ (Array ℕ))} {registered : Option (Array _root_.Flock.Registered.Port)}
+    {publicInputs : Option ByteArray} {identifier : Option String}
+    {known : Array (String × Array (Array ℕ × ByteArray))} {params : Array String}
+    {bound : Array _root_.Flock.RegBound.Bound} {declared : Option (Array (String × String))} {inner : V Unit}
+    {recursive links : Array Stmt → V Unit} {plainTables : Bool} {parsed : V _root_.Flock.Circuit}
+    {spec : SessionSpec} {sts : Array Stmt}
+    (h : _root_.Flock.Refusals.setup _root_.Flock.TemplateQuery.Desc.parse _root_.Flock.Program.decode true plainTables
+      parsed tags cf pf compB coins tables count sample partition program work stratified closure registered
+      publicInputs identifier known params bound declared inner recursive links = .ok (spec, sts)) :
+    sts.forM _root_.Flock.Zk.shapeOk = .ok () := by
+  unfold _root_.Flock.Refusals.setup at h
+  split at h
+  swap
+  · cases h
+  rename_i r hr
+  have hrs : r = (spec, sts) := by
+    cases hs : (if sample.isSome = true then _root_.Flock.ProvedScope.sampleDesign true tags plainTables sample
+      else Except.ok ()) with
+    | error e => rw [hs] at h; cases h
+    | ok u => rw [hs] at h; exact Except.ok.inj h
+  subst hrs
+  obtain ⟨_, -, hr⟩ := ebind_ok hr
+  obtain ⟨_, -, hr⟩ := ebind_ok hr
+  obtain ⟨r', -, hr⟩ := ebind_ok hr
+  have key : ∀ {β : Type} {x : V β} {g : β → V (SessionSpec × Array Stmt)}, (x >>= g) = .ok (spec, sts) →
+      ∃ b, x = .ok b ∧ g b = .ok (spec, sts) := fun h => ebind_ok h
+  dsimp only at hr
+  split at hr
+  on_goal 1 => obtain ⟨_, -, hr⟩ := key hr
+  all_goals
+    obtain ⟨_, -, hr⟩ := key hr
+    obtain ⟨_, -, hr⟩ := key hr
+    obtain ⟨_, -, hr⟩ := key hr
+    rw [ite_eq_left rfl] at hr
+    obtain ⟨_, hz, hr⟩ := key hr
+    obtain ⟨_, -, hr⟩ := key hr
+    obtain rfl := Except.ok.inj hr
+    exact hz
 
 variable {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : SessionSpec} {t : Stmt}
 
@@ -57,7 +101,7 @@ theorem masked_setupHidden (hT : PlainTags p.files.tags) (hc : p.files.count ≤
   exact hst
 
 /-- **Item 1: masked setup gives the deployed masked table** (`Plan.MaskedTableOfSetup`). -/
-theorem deployedTable_of_setup : Plan.MaskedTableOfSetup := by
+theorem maskedTable_of_setup : Plan.MaskedTableOfSetup := by
   intro n p sample spec t hT hc h
   obtain ⟨hst, rfl, hz⟩ := masked_setupHidden hT hc h
   obtain ⟨y, hy, hM, hM1, hS⟩ := maskedTable_of_setupHidden (I := Recursion.Witness.toExec p.files) (n := n)
