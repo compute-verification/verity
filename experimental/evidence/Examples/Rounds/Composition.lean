@@ -28,16 +28,29 @@ private def results (g : BitProtocol) (bits : List Message) :=
 private def copy (p : Party) (i : Nat) : Round Data :=
   ⟨p,[i],.none,fun _ xs => xs.head?,true⟩
 
-private def branch (p : Party) : BitProtocol :=
-  [challenge p [] (.bit,1), copy "V" 0]
+private def branch (p : Party) : Graph Data 0 :=
+  .step (.source p .bit id) #v[] <|
+  .step ⟨"V",.none,fun _ xs => xs.head?⟩ #v[0] (.ret fun _ => 1)
 
--- Interleaving renumbers messages, including those of unequal length children.
+-- The short child finishes first even when listed second.
 #guard
-  let other : BitProtocol := [challenge "B" [] (.bit,1), {copy "B" 0 with output := false}, copy "V" 1]
-  (interleave [branch "A",other]).toOption.any fun g =>
-    g.map (·.dependencies) == [[],[],[0],[1],[3]] && g.outputs == [2,4] &&
-    (g.conjunction "V").toOption.any fun q =>
-      q.outputs == [5] && results q [[true],[false]] == some [some [false]]
+  let other : Graph Data 0 :=
+    .step (.source "B" .bit id) #v[] <|
+    .step ⟨"B",.none,fun _ xs => xs.head?⟩ #v[0] <|
+    .step ⟨"V",.none,fun _ xs => xs.head?⟩ #v[1] (.ret fun _ => 2)
+  ((allChecks "V" [other,branch "A"]).bind lower).toOption.any fun g =>
+    g.map (·.dependencies) == [[],[],[0],[1],[2],[3,4]] && g.outputs == [5] &&
+    results g [[true],[false]] == some [some [false]]
+
+-- The first child designates its first answer, then performs another
+-- check. The earlier answer belongs to the child that finishes last.
+#guard
+  let early : Graph Data 0 :=
+    .step (n := 0) (.test "V" fun _ => false) #v[] <|
+    .step (n := 0) (.test "V" fun _ => true) #v[] (.ret fun _ => 0)
+  let short : Graph Data 0 := .step (n := 0) (.test "V" fun _ => true) #v[] (.ret fun _ => 0)
+  ((allChecks "V" [early,short]).bind lower).toOption.any fun g =>
+    g.map (·.dependencies) == [[],[],[],[1,0]] && results g [] == some [some [false]]
 
 -- A missing input aborts that branch only. Its descendants do not
 -- consult the provider, and another party can finish.
@@ -46,34 +59,38 @@ private def available : Provider Data (Except String) :=
     | .bit => pure (if p == "A" then none else some [true])
 
 #guard
-  (interleave [branch "A",branch "B"]).toOption.any fun g =>
-    (g.results available).toOption == some [none,some [true]]
+  ((allChecks "V" [branch "A",branch "B"]).bind lower).toOption.any fun g =>
+    (g.run available).toOption == some #[none,some [true],none,some [true],none]
 
 private def prior : BitProtocol :=
   [⟨"P",[],.ask .bit,fun x _ => some x,false⟩,challenge "V" [0] (.bit,1),copy "V" 1]
 #guard (prior.project "V").map (fun (r,i) => (i,r.dependencies)) == [(1,[0]),(2,[1])]
-#guard !(interleave [prior, [copy "P" 0]]).toOption.isSome
+#guard !(Graph.ofRounds 0 [copy "P" 0]).toOption.isSome
 #guard !Protocol.valid [copy "P" 1,challenge "V" [] (.bit,1)]
-#guard !(prior.connect 2 [copy "P" 0]).toOption.isSome
-#guard !(prior.conjunction "A").toOption.isSome
-#guard !(period "V" (source "P" .bit id) (fun _ => true) [copy "V" 0] [[]]).toOption.isSome
+#guard !(Graph.ofRounds 1 [copy "P" 0,copy "V" 1]).toOption.isSome
+#guard !(allChecks "A" [branch "P"]).toOption.isSome
+#guard !(Graph.ofRounds (I := Data) 1 []).toOption.isSome
+#guard !(Graph.ofRounds 1 [copy "V" 1]).toOption.isSome
+#guard !(period "V" (Graph.source (I := Data) "P" .bit id) (fun _ => true)
+  (.step (.test "V" fun _ => true) #v[0] (.ret fun _ => 1))
+  [.step (.test "A" fun _ => true) #v[0] (.ret fun _ => 1)]).toOption.isSome
 #guard !(run prior []).isSome
 #guard !(run prior [[],[],[]]).isSome
 
 -- The same code accepts distinct inputs or a repeated value.
 #guard
-  (interleave [branch "P",branch "P"]).toOption.any fun g =>
+  ((allChecks "V" [branch "P",branch "P"]).bind lower).toOption.any fun g =>
     [false,true].all fun a => [false,true].all fun b =>
-      results g [[a],[b]] == some [some [a],some [b]]
+      run g [[a],[b]] == some #[some [a],some [b],some [a],some [b],some [a && b]]
 
 -- Supply the same private bit again for opening. An inconsistent opening
 -- changes the verdict even though both rounds ran normally.
-private def work : BitProtocol :=
+private def work : Graph Data 1 :=
   pouw "P" "V" .bit (.bit,1) (.bit,1) (fun x _ => some x) (fun x _ _ => some x)
     (fun xs => xs[2]? == xs[4]?)
 
 #guard
-  ((source "P" .bit id).connect 1 work).toOption.any fun g =>
+  (lower ((Graph.source "P" .bit id).plug (work.rewire fun _ => .inr ()))).toOption.any fun g =>
     [false,true].all fun c => [false,true].all fun d =>
       run g [[],[true],[c],[false],[d]] == some #[some [],some [true],some [c],some [false],some [d],some [c == d]]
 
@@ -82,16 +99,11 @@ private def work : BitProtocol :=
 #guard
   let g : BitProtocol := [⟨"P",[],.none,fun _ _ => none,false⟩,challenge "V" [0] (.bit,1),
     challenge "V" [] (.bit,1),copy "V" 1,copy "V" 2]
-  results g [[true]] == some [none,some [true]] &&
-    (g.conjunction "V").toOption.any fun q =>
-      results q [[true]] == some [none]
+  results g [[true]] == some [none,some [true]]
 
 #guard
-  let next : BitProtocol := [copy "P" 0,copy "V" 1]
-  (prior.connect 1 next).toOption.any fun q =>
-    q.outputs == [3,4] && q.map (·.dependencies) == [[],[0],[1],[2],[3]] &&
-    (prior.followedBy prior).toOption.any fun g =>
-      g.outputs == [2,5] && results g [[],[false],[],[true]] == some [some [false],some [true]]
+  (prior.followedBy prior).toOption.any fun g =>
+    g.outputs == [2,5] && results g [[],[false],[],[true]] == some [some [false],some [true]]
 
 private def predict : BitProtocol :=
   [⟨"P",[],.ask .bit,fun x _ => some x,false⟩,verdict "V" [0,1] fun xs => xs[0]? == xs[1]?]
@@ -100,10 +112,13 @@ private def guess : BitProtocol := challenge "V" [] (.bit,1) :: predict
 -- A second child can give P the answer before its guess.
 #guard
   let compare := fun (early : Bool) =>
-    let reveal : BitProtocol := [copy "P" 0]
-    let children := if early then [reveal,predict] else [predict,reveal]
-    (interleave children 1).toOption.any fun g =>
-      ((source "V" .bit id).connect 1 g).toOption.any fun q =>
+    let reveal : Graph Data 1 :=
+      .step ⟨"P",.none,fun _ xs => xs.head?⟩ #v[0] <|
+      .step (.test "V" fun _ => true) #v[1] (.ret fun _ => 2)
+    let test := (Graph.ofRounds 1 predict).toOption.get (by rfl)
+    let children := if early then [reveal,test] else [test,reveal]
+    (allChecks "V" children).toOption.any fun g =>
+      (lower ((Graph.source "V" .bit id).plug (g.rewire fun _ => .inr ()))).toOption.any fun q =>
         let i := if early then 2 else 1
         q[i]?.any (fun r => r.dependencies.isEmpty) && (q.known "P" i).contains 0 == early
   compare true && compare false
@@ -147,43 +162,6 @@ private def commit (i : Nat) (m : Message) := (i == 0) :: m
 
 #guard !(hide "P" "V" guess issued commit (fun _ raw _ finish =>
     [finish raw fun xs check => check xs])).toOption.isSome
-
--- The second SPOT challenge selects the statement. In the variable
--- case child 1 also requires a challenge and a reply after the first reply.
-private def sampled (extra : Bool) : BitProtocol :=
-  let reply := fun ids => (⟨"P",ids,.ask .bit,fun x _ => some x,false⟩ : Round Data)
-  reply [] :: spot "P" "V" .bit (.bit,1) (.bit,1) (fun x _ => some x) fun n samples prior =>
-    let body := [reply samples] ++
-      if extra then [challenge "V" [n] (.bit,1),reply (samples ++ [n+1])] else []
-    continueWith "V" n prior body fun
-      | [d,_,m,[b]] =>
-        if extra && b then some (3,fun xs => xs[0]? == some m && xs[1]? == xs[2]?)
-        else some (1,fun xs => xs == [if b then m else d])
-      | _ => none
-
-#guard
-  let first := [[false],[true],[true],[false],[false]]
-  let second := [[false],[true],[true],[true],[true]]
-  let g := sampled true
-  have issued : VerifierRounds g "V" [(.bit,1),(.bit,1),(.bit,1)] := ⟨rfl,rfl,_,_,rfl⟩
-  (hide "P" "V" g issued commit (disclose "P")).toOption.any fun wrapped =>
-    let yes := some [some [true]]
-    let no := some [some [false]]
-    results (sampled false) first == yes && results (sampled false) second == yes &&
-      [g,wrapped].all fun p =>
-        results p (first ++ [[true],[]]) == yes && results p (second ++ [[true],[true]]) == yes &&
-        results p (first ++ [[true],[true]]) == no && results p (second ++ [[true],[]]) == no &&
-        results p (second ++ [[false],[true]]) == no
-
--- Selecting more rounds than the public body supplies fails even when
--- the requested check would return one on the truncated transcript.
-#guard results (continueWith "V" 0 [] [] (fun _ => some (1,fun _ => true))) [] == some [some [false]]
-
--- A body message precedes the verdict, but cannot select its own check.
-#guard
-  let body := (source "P" Data.bit id).unmark
-  let g := continueWith "V" 0 [0] body (fun _ => some (1,fun _ => true))
-  g.valid && results g [[true]] == some [some [false]]
 
 -- An outer verdict cannot omit the original transcript.
 #guard !(hide "P" "V" guess issued commit (fun _ _ _ _ =>

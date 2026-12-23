@@ -8,7 +8,7 @@ public import Proofs.Constructions.Pouw.Sound
 * `accept_of_tiles`: a planned run whose every requested tile passes is accepted. With `accept_checks` this makes the
   verdict exactly the tiles' verdicts, up to tiles over their inert-work bound.
 * `AdmissibleForms`: **open**, the one fact about the check's arithmetic that an honest prover needs and no theorem gives.
-* `committed_of`: `Committed` needs no reference opening as data. Over a layout, salt and roots, it holds with `refOf`,
+* `committed_of`: `Committed` needs no reference opening as data. Over its calls (`Laid`), salt and roots, it holds with `refOf`,
   an accepted opening of `τ`'s values chosen where one exists, as soon as one exists wherever any accepted opening does
   (`Behind`). An honest prover's own openings (`HonestOpens`) give that (`committed_honest`).
 * `HonestRunAccepted`: **open**, an honest run of any in-domain workload is planned and accepted with openings of its
@@ -87,7 +87,7 @@ theorem tileOf_unit {p : Pass} {tid g g' : ℕ} {U : Workload} (h : TileOf p tid
 
 /-- **`Committed` with the reference openings built from `τ`.** -/
 theorem committed_of {saltOf : S → List ℕ} {rootOf : ℕ → List ℕ} {s : S} {passes : List Pass} {U : Workload}
-    {τ : Trace} (hL : RunLayout passes U τ) (hs : ∀ p ∈ passes, bytesNat p.salt = saltOf s)
+    {τ : Trace} (hL : Laid passes U τ) (hs : ∀ p ∈ passes, bytesNat p.salt = saltOf s)
     (hr : ∀ p ∈ passes, ∀ r ∈ p.records,
       bytesNat ((p.weightRoots.lookup r.matmul.weight).getD ByteArray.empty) = rootOf r.matmul.weight)
     (hB : Behind passes U τ) : Committed saltOf rootOf s passes U τ (refOf passes U τ) := by
@@ -112,7 +112,7 @@ def HonestOpens (passes : List Pass) (U : Workload) (τ : Trace) (hon : ℕ → 
 
 /-- **An honest prover's openings make `Committed` hold**, with them as the reference. -/
 theorem committed_honest {saltOf : S → List ℕ} {rootOf : ℕ → List ℕ} {s : S} {passes : List Pass} {U : Workload}
-    {τ : Trace} {hon : ℕ → ℕ → TileOpening} (hL : RunLayout passes U τ) (hs : ∀ p ∈ passes, bytesNat p.salt = saltOf s)
+    {τ : Trace} {hon : ℕ → ℕ → TileOpening} (hL : Laid passes U τ) (hs : ∀ p ∈ passes, bytesNat p.salt = saltOf s)
     (hr : ∀ p ∈ passes, ∀ r ∈ p.records,
       bytesNat ((p.weightRoots.lookup r.matmul.weight).getD ByteArray.empty) = rootOf r.matmul.weight)
     (hh : HonestOpens passes U τ hon) : Committed saltOf rootOf s passes U τ hon :=
@@ -132,7 +132,7 @@ def HonestRunAccepted : Prop :=
       (∀ u < U.layout.N, ∃ c, τ u = some c ∧ c.act = act u ∧ ∀ a b, c.ticket a b < 2 ^ 32 ∧ c.useful a b < 2 ^ 32 ∧
         wordQ (c.ticket a b) = (protocolH3 (fun _ : S => sl) rt (1 / 400)).ticket H s U u (act u) a b ∧
         wordQ (c.useful a b) = (protocolH3 (fun _ : S => sl) rt (1 / 400)).useful H s U u (act u) a b) ∧
-      RunLayout pl.passes U τ ∧ (∀ p ∈ pl.passes, bytesNat p.salt = sl) ∧
+      Laid pl.passes U τ ∧ (∀ p ∈ pl.passes, bytesNat p.salt = sl) ∧
       (∀ p ∈ pl.passes, ∀ r ∈ p.records,
         bytesNat ((p.weightRoots.lookup r.matmul.weight).getD ByteArray.empty) = rt r.matmul.weight) ∧
       HonestOpens pl.passes U τ hon

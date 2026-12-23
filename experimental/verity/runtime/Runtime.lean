@@ -27,6 +27,9 @@ def Round.respond (r : Round I) (provide : Provider I m) (xs : List Message) :
   match r with
   | ⟨_,_,.none,f,_⟩ => return f () xs
   | ⟨_,_,.ask request,f,_⟩ => return (← provide request).bind (fun x => f x xs)
+  | ⟨_,_,.whenActive request active,f,_⟩ =>
+    if active xs then return (← provide request).bind (fun x => f (some x) xs)
+    else return f none xs
 
 def Round.dispatch (r : Round I) (reply : List Message → m (Option Message))
     (read : Nat → Option Message) : m (Option Message) := do

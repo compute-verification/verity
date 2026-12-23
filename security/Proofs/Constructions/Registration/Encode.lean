@@ -105,6 +105,14 @@ theorem not_null_nat (n : ℕ) : ¬ JsonEquiv .null (Lean.toJson n) := by
 /-- The keys of a literal object are distinct, or in order. -/
 macro "keys" : tactic => `(tactic| (simp only [List.map_cons, List.map_nil]; decide))
 
+/-- `x = y` from `h`, that their objects are equivalent, given for each key how its field's encoding is injective. -/
+macro "fields" h:ident x:ident y:ident "[" fs:(str " ↦ " term),* "]" : tactic => do
+  let ks := fs.getElems.map fun f => f.raw[0]
+  let is := fs.getElems.map fun f => f.raw[2]
+  let steps ← (ks.zip is).mapM fun (k, i) =>
+    `(tactic| have := $(⟨i⟩) _ _ (field $h (by keys) (by keys) $(⟨k⟩) rfl rfl))
+  `(tactic| ($[$steps];*; cases $x:ident; cases $y:ident; simp_all))
+
 theorem repr_no_slash (n : ℕ) : '/' ∉ n.repr.toList := fun h => by
   rw [Nat.toList_repr] at h
   exact absurd (Nat.isDigit_of_mem_toDigits (by decide) (by decide) h) (by decide)
@@ -157,47 +165,25 @@ theorem inj_figures : Inj Core.Site.DeviceFigures.toJson := fun a b h => by
   simp_all
 
 theorem inj_sheet : Inj Core.Site.Sheet.toJson := fun a b h => by
-  have f := @field _ _ h (by keys) (by keys)
-  have h1 := inj_nat _ _ (f "bw" rfl rfl)
-  have h2 := inj_nat _ _ (f "chip" rfl rfl)
-  have h3 := inj_figures _ _ (f "figures" rfl rfl)
-  have h4 := inj_nat _ _ (f "mem" rfl rfl)
-  cases a; cases b
-  simp_all
+  fields h a b ["bw" ↦ inj_nat, "chip" ↦ inj_nat, "figures" ↦ inj_figures, "mem" ↦ inj_nat]
 
 theorem inj_shared : Inj sharedJson := fun a b h => by
-  have f := @field _ _ h (by keys) (by keys)
-  exact Prod.ext (inj_name tier_name _ _ (f "tier" rfl rfl)) (inj_nat _ _ (f "bw" rfl rfl))
+  fields h a b ["bw" ↦ inj_nat, "tier" ↦ inj_name tier_name]
+
+theorem inj_ends : Inj fun p : String × String => .arr #[.str p.1, .str p.2] := fun p q h => by
+  simpa [Prod.ext_iff] using inj_arr inj_str [p.1, p.2] [q.1, q.2] h
 
 theorem inj_link : Inj Core.Site.Link.toJson := fun a b h => by
-  have f := @field _ _ h (by keys) (by keys)
-  have h1 := inj_opt inj_nat not_null_nat _ _ (f "beta" rfl rfl)
-  have h2 := inj_arr inj_str [a.ends.1, a.ends.2] [b.ends.1, b.ends.2] (f "ends" rfl rfl)
-  have h3 := inj_str _ _ (f "id" rfl rfl)
-  have h4 := inj_nat _ _ (f "latency" rfl rfl)
-  have h5 := inj_opt inj_str not_null_str _ _ (f "unmediated" rfl rfl)
-  cases a; cases b
-  simp_all [Prod.ext_iff]
+  fields h a b ["beta" ↦ inj_opt inj_nat not_null_nat, "ends" ↦ inj_ends, "id" ↦ inj_str, "latency" ↦ inj_nat,
+    "unmediated" ↦ inj_opt inj_str not_null_str]
 
 theorem inj_loc : Inj Core.Site.Loc.toJson := fun a b h => by
-  have f := @field _ _ h (by keys) (by keys)
-  have h1 := inj_opt inj_nat not_null_nat _ _ (f "bw" rfl rfl)
-  have h2 := inj_nat _ _ (f "bytes" rfl rfl)
-  have h3 := inj_opt inj_nat not_null_nat _ _ (f "chip" rfl rfl)
-  have h4 := inj_opt inj_figure not_null_figure _ _ (f "drift" rfl rfl)
-  have h5 := inj_str _ _ (f "id" rfl rfl)
-  have h6 := inj_str _ _ (f "key" rfl rfl)
-  have h7 := inj_name kind_name _ _ (f "kind" rfl rfl)
-  have h8 := inj_name owner_name _ _ (f "owner" rfl rfl)
-  have h9 := inj_opt inj_str not_null_str _ _ (f "parent" rfl rfl)
-  have h10 := inj_str _ _ (f "scheme" rfl rfl)
-  have h11 := inj_arr inj_shared _ _ (f "shared" rfl rfl)
-  have h12 := inj_str _ _ (f "sheet" rfl rfl)
-  have h13 := inj_opt (inj_name tier_name) (fun _ => not_null_str _) _ _ (f "tier" rfl rfl)
-  have h14 := inj_opt inj_figure not_null_figure _ _ (f "time_unit" rfl rfl)
-  have h15 := inj_opt inj_str not_null_str _ _ (f "timebase" rfl rfl)
-  cases a; cases b
-  simp_all
+  fields h a b ["bw" ↦ inj_opt inj_nat not_null_nat, "bytes" ↦ inj_nat, "chip" ↦ inj_opt inj_nat not_null_nat,
+    "drift" ↦ inj_opt inj_figure not_null_figure, "id" ↦ inj_str, "key" ↦ inj_str, "kind" ↦ inj_name kind_name,
+    "owner" ↦ inj_name owner_name, "parent" ↦ inj_opt inj_str not_null_str, "scheme" ↦ inj_str,
+    "shared" ↦ inj_arr inj_shared, "sheet" ↦ inj_str,
+    "tier" ↦ inj_opt (inj_name tier_name) fun _ => not_null_str _,
+    "time_unit" ↦ inj_opt inj_figure not_null_figure, "timebase" ↦ inj_opt inj_str not_null_str]
 
 theorem printed_figures (d : Core.Site.DeviceFigures) : Printed d.toJson :=
   printed_obj (by
@@ -292,12 +278,7 @@ theorem inj_item : Inj Item.toJson := by
   · exact (ne (field (theta t ▸ h) (once t) (by keys) "kind" (kind t) rfl) (by decide)).elim
   · exact (ne (field (theta t ▸ h) (once t) (by keys) "kind" (kind t) rfl) (by decide)).elim
   · exact (ne (field (theta u ▸ h) (by keys) (once u) "kind" rfl (kind u)) (by decide)).elim
-  · have f := @field _ _ h (by keys) (by keys)
-    have h1 := inj_str _ _ (f "advice" rfl rfl)
-    have h2 := inj_nat _ _ (f "cap" rfl rfl)
-    have h3 := inj_str _ _ (f "digest" rfl rfl)
-    cases b; cases b'
-    simp_all
+  · fields h b b' ["advice" ↦ inj_str, "cap" ↦ inj_nat, "digest" ↦ inj_str]
   · exact (ne (field h (by keys) (by keys) "kind" rfl rfl) (by decide)).elim
   · exact (ne (field (theta u ▸ h) (by keys) (once u) "kind" rfl (kind u)) (by decide)).elim
   · exact (ne (field h (by keys) (by keys) "kind" rfl rfl) (by decide)).elim
@@ -339,22 +320,12 @@ theorem inj_entry (e e' : Entry) (kind : e.format = e'.format) (h : JsonEquiv e.
     first
     | exact (si kind).elim | exact (si kind.symm).elim | exact (sd kind).elim | exact (sd kind.symm).elim
     | exact (di kind).elim | exact (di kind.symm).elim | skip
-  · have f := @field _ _ h (by keys) (by keys)
-    have h1 := inj_arr inj_link _ _ (f "links" rfl rfl)
-    have h2 := inj_arr inj_loc _ _ (f "locs" rfl rfl)
-    have h3 := inj_str _ _ (f "previous" rfl rfl)
-    have h4 := inj_arr inj_sheet _ _ (f "sheets" rfl rfl)
-    cases s; cases s'
-    simp_all
+  · have := inj_str _ _ (field h (by keys) (by keys) "previous" rfl rfl)
+    fields h s s' ["links" ↦ inj_arr inj_link, "locs" ↦ inj_arr inj_loc, "sheets" ↦ inj_arr inj_sheet]
   · have f := @field _ _ h (by keys) (by keys)
     rw [inj_str _ _ (f "previous" rfl rfl), inj_arr inj_item _ _ (f "items" rfl rfl)]
-  · have f := @field _ _ h (by keys) (by keys)
-    have h1 := inj_arr inj_str _ _ (f "blocks" rfl rfl)
-    have h2 := inj_nat _ _ (f "day" rfl rfl)
-    have h3 := inj_str _ _ (f "previous" rfl rfl)
-    have h4 := inj_str _ _ (f "program" rfl rfl)
-    cases d; cases d'
-    simp_all
+  · have := inj_str _ _ (field h (by keys) (by keys) "previous" rfl rfl)
+    fields h d d' ["blocks" ↦ inj_arr inj_str, "day" ↦ inj_nat, "program" ↦ inj_str]
 
 /-! ## The messages -/
 

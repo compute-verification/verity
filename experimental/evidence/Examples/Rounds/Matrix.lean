@@ -109,9 +109,10 @@ private def lastChild (i : Fin 4) (b : Bool) : Bool :=
 def right (reg : Registration) : Message :=
   List.ofFn (pack fun i => Vector.ofFn (reg i)).get
 
-def registration : Protocol Input :=
-  [⟨"V",[],.ask .registration,fun reg _ => some (right reg),false⟩,
-   verdict "V" [0,1] (onStatement readCommitments fun d xs => xs == [registered d])]
+def registration : Graph Input 1 :=
+  .step (.source "V" .registration right) #v[] <|
+  .step (.test "V" (onStatement readCommitments fun d xs => xs == [registered d]))
+    #v[0,1] (.ret fun _ => 2)
 
 private def middle (x : Store.Data) (i : Fin 4) := tile x i 0 * tile x i 2
 
@@ -140,13 +141,17 @@ def checkFrames (root : Commitments) (args : List Message) : Bool := Id.run do
     expected[0]! * expected[1]! + expected[2]! == expected[3]!
 
 -- This two-frame encoding belongs to the transparent example alone.
-def frames (next : Nat) (samples statement : List Nat) : Protocol Input :=
-  [⟨"P", samples, .ask .witness, frame 0, false⟩,
-   ⟨"P", samples, .ask .witness, frame 1, false⟩,
-   verdict "V" (statement ++ [next,next+1]) (onStatement readCommitments checkFrames)]
+def proofGraph : Graph Input 1 :=
+  let stages := spotStages (Op := Action Input) (.challenge "V" (.stageOne,2))
+    (.reply "P" .witness intermediate) (.challenge "V" (.stageTwo,1))
+  let frames : Graph Input 4 :=
+    .step ⟨"P",.ask .witness,frame 0⟩ #v[1,3] <|
+    .step ⟨"P",.ask .witness,frame 1⟩ #v[1,3] <|
+    .step (.test "V" (onStatement readCommitments checkFrames))
+      #v[0,1,2,3,4,5] (.ret fun _ => 6)
+  stages.plug (frames.rewire Sum.inr)
 
-def proof : Protocol Input :=
-  spot "P" "V" .witness (.stageOne,2) (.stageTwo,1) intermediate frames
+def proof : Protocol Input := (lower proofGraph).toOption.get (by rfl)
 
 private def form (x : Store.Data) (s : Message) : Option Message := do
   let salt ← unpack 8 s
@@ -170,7 +175,7 @@ def checkWork (tiles : List (Fin 4)) (root : Commitments) (args : List Message) 
   return (List.finRange 6).all (fun j => List.ofFn (expected j) == List.ofFn (read j)) &&
     Pearl.checkTile salt i (value ∘ read)
 
-def work (tiles : List (Fin 4)) : Protocol Input :=
+def work (tiles : List (Fin 4)) : Graph Input 1 :=
   pouw "P" "V" .witness (.salt,8) (.tile,2) form (opening tiles) (onStatement readCommitments (checkWork tiles))
 
 def recognise (d : Message) (s : SPOT.SamplingDesign (Fin 4) (Fin 2) (Fin 4)) : Bool :=
@@ -197,6 +202,6 @@ def compute := computeAccounting "V" work recognise design target
     !(build {design with first := [0,0,2,3]} target).toOption.isSome &&
     !(build {design with stageOne := fun _ => []} target).toOption.isSome &&
     !(build {design with children := fun _ => 2, stageTwo := fun _ _ _ => [0,0]} target).toOption.isSome &&
-    !(computeAccounting (I := Input) "V" (fun _ => []) recognise design target).toOption.isSome
+    !(computeAccounting (I := Input) "V" (fun _ => .ret fun _ => 0) recognise design target).toOption.isSome
 
 end Rounds.Examples.Matrix
