@@ -94,6 +94,7 @@ private def decode (turns : Array Turn) (messages : List Message) : Option (List
 private def verify (profile : Plain.Profile) (schedule : Schedule) (statement : Message)
     (replies : List Message) : Bool := Id.run do
   let some chosen := toBytes statement | return false
+  unless chosen.size == 16 do return false
   let some ms := decode schedule.turns.toArray replies | return false
   let .ok s := setting profile (Plain.subset profile.population (chosen.data.map UInt8.toNat))
     | return false
@@ -128,14 +129,19 @@ private def ids (xs : Array Nat) := ofBytes ⟨xs.map Nat.toUInt8⟩
 
 private def exampleGraph (s : Setting) (root : Message)
     (roots : Array Message) : Graph (Fin 0) Unit :=
-  let select := fun x : Fin 4 → Message => do
+  -- This fixture uses one Flock statement for the whole subset.
+  -- Its 352-byte second challenge has no enumerated coverage table.
+  let statement := fun x : Fin 4 → Message => do
     let omitted := number (x 1)
     guard (x 0 == root && roots[omitted]? == some (x 2))
     let positions ← SPOT.subset 30 16 (← toBytes (x 3))
-    return [ids (positions.map fun i => (children omitted).getD i 32)]
-  let proof := spotMap (I := Ask) (p := "prover") (v := "verifier") (.reply 2)
-    (.coins 1,4) (.coins 3,8 * SPOT.challengeBytes 30 16) 512
-    (fun x _ => some x) 1 select (fun _ => flock s.profile s.schedule)
+    return ids (positions.map fun i => (children omitted).getD i 32)
+  let stages : Graph (Fin 1) (Fin 4) := spotStages (.challenge (.coins 1,4))
+    (.reply 512 (.reply 2) fun x _ => some x)
+    (.challenge (.coins 3,8 * SPOT.challengeBytes 30 16))
+  let proof : Graph (Fin 1) Unit := stages.plug <|
+    .apply (n := 4) (.compute fun xs => (statement xs).getD []) Sum.inr <|
+    ((flock s.profile s.schedule).rewire fun _ => .inr ()).plug (.ret fun _ => .inr 0)
   .step (n := 0) (.reply 512 (.reply 0) fun x _ => some x) #v[] proof
 
 -- These two public challenges reproduce the fixture's sample. The first

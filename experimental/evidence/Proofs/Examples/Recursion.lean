@@ -14,9 +14,13 @@ open Verity Verity.Matrix Verity.Security
 private abbrev Coins := Fin 4 × Fin 2
 
 private def supplyCoins (w : Coins) : Provider Input Id
-  | _, _, .stageOne => some (List.ofFn (sampleBits w.1))
+  | _, _, .stageOne => some (firstBits w.1)
   | _, _, .stageTwo => some [w.2 == 1]
   | _, _, _ => none
+
+theorem sampleIdentity : ∀ i : Fin 4, ∀ j : Fin 2,
+    design.decode (firstBits i) [j == 1] = some (i,j) ∧ selected (firstBits i) = some i := by
+  decide
 
 theorem firstCoins (d : Message) :
     PublicCoins design.pairs 2 (fun _ => some ())
@@ -25,9 +29,9 @@ theorem firstCoins (d : Message) :
     (fun _ _ => some d) supplyCoins (by intros; rfl)).mpr
   intro _ r
   change hits design.pairs (fun w => some () = some () ∧
-      some (List.ofFn (sampleBits w.1)) = some (List.ofFn r)) * 2^2 =
+      some (firstBits w.1) = some (List.ofFn r)) * 2^2 =
     hits design.pairs (fun _ => some () = some ())
-  rw [hits.count _ (fun w => List.ofFn (sampleBits w.1) == List.ofFn r) (by simp),
+  rw [hits.count _ (fun w => firstBits w.1 == List.ofFn r) (by simp),
     hits.count _ (fun _ => true) (by simp)]
   have repr : List.ofFn r = [r 0,r 1] := rfl
   rw [repr]
@@ -93,25 +97,27 @@ theorem frameWidths {xs : List Message}
     | some z =>
       simp only [root,Option.any_some] at ok
       unfold checkFrames at ok
-      simp only [Id.run,selected,bind,Option.bind,pure] at ok
       split at ok <;> try contradiction
       rename_i a t b u w
-      cases ea : unpack 2 a with
-      | none => simp [ea] at ok
-      | some a' =>
-        cases et : unpack 16 t with
-        | none => simp [et,ea] at ok; split at ok <;> contradiction
-        | some t' =>
-          have full : ∀ y ∈ [u,w], (unpack 256 y).isSome := by
-            intro y mem
-            apply Classical.byContradiction; intro missing
-            have e : unpack 256 y = none := by simpa using missing
-            simp only [List.mem_cons,List.not_mem_nil,or_false] at mem
-            rcases mem with rfl | rfl <;>
-              simp [ea,et,e] at ok <;> split at ok <;> contradiction
-          obtain ⟨_,eu⟩ := Option.isSome_iff_exists.mp (full u (by simp))
-          obtain ⟨_,ew⟩ := Option.isSome_iff_exists.mp (full w (by simp))
-          simp [width root,width ea,width et,width eu,width ew]
+      split at ok <;> try contradiction
+      rename_i i mid picked
+      simp only [bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at picked
+      obtain ⟨i,hi,mid,et,rfl,rfl⟩ := picked
+      have ea : (unpack 2 a).isSome := by
+        cases e : unpack 2 a with
+        | none => simp [selected,e] at hi
+        | some => rfl
+      obtain ⟨_,ea⟩ := Option.isSome_iff_exists.mp ea
+      have full : ∀ y ∈ [u,w], (unpack 256 y).isSome := by
+        intro y mem
+        apply Classical.byContradiction; intro missing
+        have e : unpack 256 y = none := by simpa using missing
+        simp only [List.mem_cons,List.not_mem_nil,or_false] at mem
+        rcases mem with rfl | rfl <;>
+          simp [e] at ok
+      obtain ⟨_,eu⟩ := Option.isSome_iff_exists.mp (full u (by simp))
+      obtain ⟨_,ew⟩ := Option.isSome_iff_exists.mp (full w (by simp))
+      simp [width root,width ea,width et,width eu,width ew]
 
 end Rounds.Examples.Matrix
 

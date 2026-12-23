@@ -116,9 +116,8 @@ private theorem checked (s : SPOT.SamplingDesign Nat Nat Nat) (d : Message)
     rw [mark]
     exact change _ (positive i) _
   refine Nat.le_trans (hits.mono _ ?_) (undetected_bound s (output d) bad forced)
-  intro w yes i hi k hk
-  have eq := (Bool.and_eq_true_iff.mp (List.all_eq_true.mp yes i hi)).2
-  exact fun ne => ne (eq_of_beq (List.all_eq_true.mp eq k hk))
+  intro w yes i hi ne
+  exact ne (eq_of_beq (Bool.and_eq_true_iff.mp (List.all_eq_true.mp yes i hi)).2)
 
 /-- Fresh challenges, the same declared outputs. The second reply may
     depend on the entire first sample and the new first-stage challenge. -/

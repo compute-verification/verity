@@ -1,5 +1,5 @@
 import verity.protocols.Composition
-import verity.protocols.proof.Sampling
+import verity.protocols.proof.SPOT
 
 /-! Nominate positions for PoUW. Each position needs a set of stage-one
     blocks. A sampling design can check several children of each block. -/
@@ -76,5 +76,23 @@ def computeAccounting {I : Inputs} {Pos R Block : Type} [DecidableEq Pos]
   return work.append <|
     .step (.test v fun xs => xs.head?.any fun d => recognise d s) #v[0] <|
     .step (.all v) #v[1,2] (.ret fun _ => 3)
+
+/-- For a fixed design, build the two children of the period together.
+    Only the SPOT child needs normalization. The eligibility check and
+    the proof see the same design, including both challenge tables. -/
+def computeWithSpot {I : Inputs} {p v : Party} {X Pos R Block : Type} [DecidableEq Pos]
+    (s : SPOT.SamplingDesign Pos R Block) (target : Target)
+    (pouw : List Pos → Graph I 1)
+    (recognise : Message → SPOT.SamplingDesign Pos R Block → Bool)
+    (witness : I p X) (first second : I v Message × Nat)
+    (width : Nat) (commit : X → Pos → List Block → Option Message)
+    (encode : Message → Message → Pos → Block → Nat → Option Message)
+    (capacity : Nat) (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1)) :
+    Except String (Interaction I p v (Fin 1) Unit × Graph I 1) := do
+  unless s.first.length == 2^first.2 && s.second.length == 2^second.2 do
+    throw "SPOT challenge widths disagree with the sampling design"
+  let accounting ← computeAccounting v pouw recognise s target
+  let proof := spot witness first second width commit (fun _ => some s) encode capacity argument
+  return (proof,accounting)
 
 end Rounds

@@ -123,6 +123,34 @@ theorem coverage_of_build {I : Inputs} [DecidableEq Pos]
     cases ok
   · rfl
 
+open Rounds in
+/-- The proof returned with a compute check uses precisely the design
+    certified for this target. Its table widths give the two premises
+    of Coverage.statements. -/
+theorem coverage_with_spot {I : Inputs} {p v : Party} {X : Type} [DecidableEq Pos]
+    {s : SPOT.SamplingDesign Pos R Block} {t : Target}
+    {pouw : List Pos → Graph I 1} {recognise : Rounds.Message → SPOT.SamplingDesign Pos R Block → Bool}
+    {witness : I p X} {first second : I v Rounds.Message × Nat}
+    {width capacity : Nat} {commit : X → Pos → List Block → Option Rounds.Message}
+    {encode : Rounds.Message → Rounds.Message → Pos → Block → Nat → Option Rounds.Message}
+    {argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1)}
+    {proof : Interaction I p v (Fin 1) Unit} {work : Graph I 1}
+    (built : computeWithSpot s t pouw recognise witness first second width commit encode capacity argument =
+      .ok (proof,work)) :
+    proof = spot witness first second width commit (fun _ => some s) encode capacity argument ∧
+    s.first.length = 2^first.2 ∧ s.second.length = 2^second.2 ∧
+    Coverage s ((nominations s).harmful t) t.error := by
+  by_cases sizes : (s.first.length == 2^first.2 && s.second.length == 2^second.2) = true
+  · obtain ⟨one,two⟩ := Bool.and_eq_true_iff.mp sizes
+    cases account : computeAccounting v pouw recognise s t with
+    | error err => simp [computeWithSpot,sizes,account] at built; contradiction
+    | ok graph =>
+      simp [computeWithSpot,sizes,account] at built
+      cases built
+      exact ⟨rfl,eq_of_beq one,eq_of_beq two,coverage_of_build _ _ _ _ _ _ account⟩
+  · simp [computeWithSpot,sizes] at built
+    contradiction
+
 variable {Op : Nat → Type}
 
 /-- Supply only the surviving positions, even if the full tuple and the

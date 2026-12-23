@@ -65,19 +65,20 @@ def atIndex (n : Nat) (t : Message) (y : Bool) (j : Nat) : Option Bool :=
   if j = 0 then some false else if j = n then some y else t[j-1]?
 
 def checkChildren (s : SPOT.SamplingDesign Nat Nat Nat) (d t : Message) (w : Nat × Nat) : Bool :=
-  (s.stageOne w.1).all fun i =>
+  (s.selected w).all fun ⟨i,j⟩ =>
     let f := atIndex (s.children i) t (output d i)
-    d[8+i]?.isSome && (s.stageTwo w.1 w.2 i).all fun j => f j.val == f (j.val+1)
+    d[8+i]?.isSome && f j.val == f (j.val+1)
 
 def verify (adjacent : Bool) (xs : List Message) : Bool := Id.run do
   let [d,a,t,b] := xs | return false
   unless a.length == 2 && t.length == 7 && b.length == 3 do return false
-  return checkChildren (design adjacent d) d t (number a,number b)
+  let s := design adjacent d
+  return (s.decode a b).any (checkChildren s d t)
 
 -- Delay both local checks until the final verdict. Each repetition
 -- shares only the declaration at position zero with the other.
 private def sample (extra : Bool) (reply := commit) : Protocol Input :=
-  spot "P" "V" .witness (.first extra,2) (.second extra,3) reply fun _ _ _ => []
+  spotPrefix "P" "V" .witness (.first extra,2) (.second extra,3) reply
 
 private def declaration := (source "P" Input.witness Witness.declaration).unmark
 private def start := declaration ++ sample false
@@ -104,7 +105,7 @@ private abbrev Graph := Verity.Dataflow (Move Input "P" "V")
 
 private def proof (extra : Bool) : Graph (Fin 1) (Fin 1) :=
   let stages : Graph (Fin 1) (Fin 4) := spotStages (.challenge (.first extra,2))
-    (.reply 7 .witness fun x r => commit x (r 0)) (.challenge (.second extra,3))
+    (.reply 7 .witness fun x r => commit x (r 1)) (.challenge (.second extra,3))
   stages.plug <| .apply (n := 4) (.compute fun xs => [verify false (List.ofFn xs)])
     Sum.inr (.ret fun _ => .inr ())
 

@@ -1,5 +1,6 @@
 import evidence.Examples.Rounds.Composition
 import verity.protocols.proof.SPOT
+import verity.protocols.accounting.compute.Compute
 import verity.protocols.proof.Normalize
 import verity.runtime.Dataflow
 import verity.protocols.accounting.Attestation
@@ -36,13 +37,21 @@ private def argument (i : Fin 2) : Argument (Fin 1) (Fin 1) :=
   steps.plug <| .apply (n := 1) (.compute fun xs => [xs 0 == [true]])
     (fun _ => .inr 0) (.ret fun _ => .inr ())
 
-private def select (xs : Fin 4 → Message) : Option (List Message) := do
-  guard (xs 0 == [true] && xs 1 == xs 2)
-  let [a,b] := xs 3 | none
-  return [[false],[true],[true]].take (a.toNat + 2*b.toNat)
+-- The four raw second challenges request 0, 1, 2 or 3 children.
+-- The empty group is legitimate. Three children exceed capacity two.
+private def design : SPOT.SamplingDesign Bool Nat Unit :=
+  ⟨[false,true],List.range 4,fun _ => [()],fun _ => 3,
+    fun _ n _ => (List.finRange 3).take n⟩
+
+private def commit (_ : Unit) (a : Bool) (parents : List Unit) : Option Message :=
+  if parents == [()] then some [a] else none
+
+private def encode (_ t : Message) (a : Bool) (_ : Unit) (k : Nat) : Option Message :=
+  if t == [a] then some [k != 0] else none
 
 private def proof : Argument (Fin 1) Unit :=
-  spotMap .middle (.first,1) (.second,2) 1 (fun _ x => some x) 2 select argument
+  spot .middle (.first,1) (.second,2) 1 commit
+    (fun d => if d == [true] then some design else none) encode 2 argument
 
 private def graph : Argument (Fin 0) Unit :=
   .step (n := 0) (.reply 1 .start fun x _ => some x) #v[] proof
@@ -55,10 +64,10 @@ private def fixed := normalize graph
 private abbrev Log := List (Nat × Nat)
 private abbrev Test := StateT (Log × Log) (Except String)
 
-private def provider (size : Nat) (changed : Option (Nat × Nat)) : Provider Input Test :=
+private def provider (size : Nat) (changed : Option (Nat × Nat)) (first := false) : Provider Input Test :=
   fun {_ _} request => match request with
     | .report | .start => pure (some [true])
-    | .first => pure (some [false])
+    | .first => pure (some [first])
     | .blind _ => pure (some [])
     | .middle => pure (some ())
     | .second => pure (some [size.testBit 0, size.testBit 1])
@@ -70,7 +79,7 @@ private def provider (size : Nat) (changed : Option (Nat × Nat)) : Provider Inp
       return some [i == j]
 
 private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Unit := do
-  let provide : Provider Input Test := provider size changed
+  let provide : Provider Input Test := provider size changed false
   let (out, (direct,coins)) ← (runFlow graph Move.action provide (fun _ _ => pure ()) Fin.elim0).run ([],[])
   -- Embed the live argument in a multi-party graph. The attester
   -- never learns which arm ran. Only the argument needs normalization.
@@ -103,11 +112,53 @@ private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Uni
     | _ => none
   unless projected.length == 4 + 2*used.length && selected == coins do
     throw "projection disagreed with live argument"
-  let expected := !used.isEmpty && !(changed.any used.contains)
+  let expected := size ≤ 2 && !(changed.any used.contains)
   unless (out () == some [true]) == expected && (ys == [some [true]]) == expected do
     throw "different batch verdict"
 
+-- Both positions need the same parent. Its second child is incorrect.
+-- The table reverses the first bit, so echoing raw coins fails the check.
+-- Change just the second weights and enumerate both raw challenges.
+private def weighted (weights : List Nat) (expected : Nat) : Except String Unit := do
+  let s : SPOT.SamplingDesign Bool Nat Unit :=
+    ⟨[true,false],weights,fun _ => [()],fun _ => 2,fun _ n _ => (List.finRange 2).take n⟩
+  -- Isolate sampling. The work check here tests only the nomination list.
+  let build := fun error width => computeWithSpot (I := Input) (p := "P") (v := "V") s ⟨1,⟨error,8⟩⟩
+    (fun ps => policyCheck "V" (fun _ => ps == [true,false]))
+    (fun d chosen => d == [true] && chosen.second == weights)
+    Input.middle (.first,1) (.second,width) 1 commit encode 2 argument
+  let .ok (proof,work) := build expected 2 | throw "weighted pair"
+  if (build (expected-1) 2).toOption.isSome || (build expected 1).toOption.isSome then
+    throw "accepted an unattainable target or mismatched challenge width"
+  let .ok scheduled := Graph.ofRounds 1 (normalize proof).protocol | throw "weighted proof"
+  let .ok fixed := period (I := Input) "V" (Graph.source "P" .start id) (· == [true]) scheduled [work]
+    | throw "weighted period"
+  let mut accepted := 0
+  for a in [false,true] do
+    for r in [:4] do
+      let provide : Provider Input Test := provider r (some (1,0)) a
+      let (out,_) ← (runFlow proof Move.action provide (fun _ _ => pure ())
+        (fun _ => some [true])).run ([],[])
+      let (result,_) ← (runFlow fixed (fun op => op) provide (fun _ _ => pure ())
+        Fin.elim0).run ([],[])
+      unless result () == out () do throw "weighted replay"
+      if result () == some [true] then accepted := accepted + 1
+  unless accepted == expected && accepted == Compute.maxPositive s 1 do throw "weighted coverage"
+
+-- Distinct parents, a repeated child, and a missing encoding.
+#guard
+  let s : SPOT.SamplingDesign Unit Unit Bool :=
+    ⟨[()],[()],fun _ => [true,false],fun _ => 2,
+      fun _ _ b => if b then [1,1] else [0]⟩
+  let encode := fun (_ : Unit) b (k : Fin 2) => some [b,k.val == 1]
+  s.statements ([],[]) encode == some [[true,true],[true,true],[false,false]] &&
+    (s.statements ([],[]) fun _ b _ => if b then some [] else none).isNone &&
+    (s.statements ([false],[]) encode).isNone && (s.statements ([],[true]) encode).isNone
+
 def exercise : IO Unit := do
+  IO.ofExcept (weighted [1,1,1,2] 6)
+  IO.ofExcept (weighted [1,2,2,2] 2)
+  IO.println "SPOT weighted groups: 6/8 and 2/8 positive, matching both coverage bounds"
   for size in [:4] do
     for changed in [none, some (0,0), some (0,1), some (1,0), some (1,1)] do
       IO.ofExcept (run size changed)
@@ -117,7 +168,7 @@ def exercise : IO Unit := do
   -- The first item stops after one step. Replace its second (padding)
   -- reply, even though neither verifier uses that value in its arithmetic.
   let forged : Protocol Input := wire.modify 6 (fun r => {r with function := fun _ _ => some [true]})
-  unless ((forged.results (provider 1 none)).run ([],[])).toOption.map Prod.fst == some [some [false]] do
+  unless ((forged.results (provider 1 none false)).run ([],[])).toOption.map Prod.fst == some [some [false]] do
     throw (IO.userError "forged padding")
   IO.println "SPOT map and scan passed 20 cases inside live and fixed periods plus a forged inactive reply"
 

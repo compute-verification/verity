@@ -42,10 +42,12 @@ private theorem decision (x : Message) (reply : Message → Option Message) (w :
     change some [check x (bits 2 w.1) t (bits 2 w.2)] = some [true] ↔ _
     simp
 
-private theorem decode (w : Nat × Nat) (mem : w ∈ pairs) :
-    (number (bits 2 w.1),number (bits 2 w.2)) = w := by
+private theorem decode (x : Message) (w : Nat × Nat) (mem : w ∈ pairs) :
+    (sampler x).decode (bits 2 w.1) (bits 2 w.2) = some w := by
   have all : ∀ i : Fin 4, ∀ r : Fin 4,
-      (number (bits 2 i.val),number (bits 2 r.val)) = (i.val,r.val) := by decide
+      (sampler x).decode (bits 2 i.val) (bits 2 r.val) = some (i.val,r.val) := by
+    change ∀ i r : Fin 4, (sampler []).decode (bits 2 i.val) (bits 2 r.val) = some (i.val,r.val)
+    decide
   obtain ⟨i,hi,rest⟩ := List.mem_flatMap.mp mem
   obtain ⟨r,hr,rfl⟩ := List.mem_map.mp rest
   exact all ⟨i,List.mem_range.mp hi⟩ ⟨r,List.mem_range.mp hr⟩
@@ -80,13 +82,12 @@ theorem sound (x : Message) (reply : Message → Option Message) :
     (positive x reply) (fun _ => False) (by
       intro w mem yes _
       obtain ⟨t,ht,h⟩ := (decision x reply w).mp yes
-      unfold check at h
-      rw [decode w mem] at h
+      simp only [check] at h
+      rw [decode x w mem,Option.any_some] at h
       obtain ⟨h₁,h₂⟩ := Bool.and_eq_true_iff.mp h
       refine ⟨x,rfl,(Bool.and_eq_true_iff.mp h₁).1,t,ht,?_⟩
-      intro i hi k hk
-      have eq := (Bool.and_eq_true_iff.mp (List.all_eq_true.mp h₂ i hi)).2
-      exact eq_of_beq (List.all_eq_true.mp eq k hk))
+      intro i hi
+      exact eq_of_beq (Bool.and_eq_true_iff.mp (List.all_eq_true.mp h₂ i hi)).2)
   have size : target.error.allowance pairs.length = 14 := by decide
   have noError : hits pairs (fun _ => False) = 0 := by simp [hits]
   rw [size,noError,Nat.add_zero] at bound
@@ -121,12 +122,13 @@ private theorem honest_check (x : Request) (w : Nat × Nat) (mem : w ∈ pairs) 
   have passed : checkChildren (sampler x.val) x.val.tail (List.replicate 7 false) w := by
     apply List.all_eq_true.mpr
     intro i h
-    obtain rfl : i = w.1 := List.mem_singleton.mp h
-    refine Bool.and_eq_true_iff.mpr ⟨by simp [ok],List.all_eq_true.mpr ?_⟩
-    intro k _
-    exact beq_iff_eq.mpr ((zero k.val (Nat.le_of_lt k.isLt)).trans (zero (k.val+1) k.isLt).symm)
-  unfold check
-  rw [decode w mem,passed]
+    obtain ⟨j,hj,mem⟩ := List.mem_flatMap.mp h
+    obtain ⟨k,_,rfl⟩ := List.mem_map.mp mem
+    obtain rfl : j = w.1 := List.mem_singleton.mp hj
+    exact Bool.and_eq_true_iff.mpr ⟨by simp [ok],
+      beq_iff_eq.mpr ((zero k.val (Nat.le_of_lt k.isLt)).trans (zero (k.val+1) k.isLt).symm)⟩
+  simp only [check]
+  rw [decode x.val w mem,Option.any_some,passed]
   simp
 
 theorem complete (x : Request) (ok : eligible x.val = true) (w : Nat × Nat) (mem : w ∈ pairs) :

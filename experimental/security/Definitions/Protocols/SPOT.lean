@@ -42,7 +42,7 @@ variable {A R B : Type}
 def Selected {Y : Type} (s : SPOT.SamplingDesign A R B)
     (correct : A → Y → (b : B) → Fin (s.children b) → Prop)
     (w : A × R) (y : Y) : Prop :=
-  ∀ b ∈ s.stageOne w.1, ∀ k ∈ s.stageTwo w.1 w.2 b, correct w.1 y b k
+  ∀ i ∈ s.selected w, correct w.1 y i.1 i.2
 
 /-- The consumer specifies which sets M of incorrect parents are harmful.
     A refinement can depend on the first challenge a. Every selected
@@ -53,7 +53,6 @@ def Coverage (s : SPOT.SamplingDesign A R B) (harmful : (B → Bool) → Prop)
   ∀ M, harmful M →
   ∀ bad : A → (b : B) → Fin (s.children b) → Prop,
     (∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k) →
-    hits s.pairs (fun w => ∀ b ∈ s.stageOne w.1,
-      ∀ k ∈ s.stageTwo w.1 w.2 b, ¬bad w.1 b k) ≤ ε.allowance s.pairs.length
+    hits s.pairs (fun w => ∀ i ∈ s.selected w, ¬bad w.1 i.1 i.2) ≤ ε.allowance s.pairs.length
 
 end Verity.Security

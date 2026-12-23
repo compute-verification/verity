@@ -18,7 +18,7 @@ theorem Coverage.permute_second {s : SPOT.SamplingDesign Pos R Block}
   apply congrArg List.sum
   apply List.map_congr_left
   intro a ha
-  let p := fun r => ∀ b ∈ s.stageOne a, ∀ k ∈ s.stageTwo a r b, ¬bad a b k
+  let p := fun r => ∀ i ∈ s.selected (a,r), ¬bad a i.1 i.2
   have eq := (law a ha).countP_eq (fun r => @decide (p r) (Classical.propDecidable _))
   rw [List.countP_map] at eq
   simp only [Function.comp_apply,List.countP_map]
@@ -68,13 +68,12 @@ private theorem count_detections (s : SPOT.SamplingDesign Pos R Block) (M : Bloc
       q a ≤ s.second.countP fun r => (s.stageTwo a r b).contains k)
     (bad : Pos → (b : Block) → Fin (s.children b) → Prop)
     (forced : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k) :
-    hits s.pairs (fun w => ∀ b ∈ s.stageOne w.1,
-      ∀ k ∈ s.stageTwo w.1 w.2 b, ¬bad w.1 b k) ≤
+    hits s.pairs (fun w => ∀ i ∈ s.selected w, ¬bad w.1 i.1 i.2) ≤
       s.first.length * s.second.length -
         ((s.first.filter (fun a => !(s.stageOne a).all fun b => !M b)).map q).sum := by
   classical
   let keep := fun i => (s.stageOne i).all fun b => !M b
-  let ok := fun w : Pos × R => ∀ b ∈ s.stageOne w.1, ∀ k ∈ s.stageTwo w.1 w.2 b, ¬bad w.1 b k
+  let ok := fun w : Pos × R => ∀ i ∈ s.selected w, ¬bad w.1 i.1 i.2
   have charge (a) (ha : a ∈ s.first) (outside : keep a ≠ true) :
       hits s.second (fun r => ok (a,r)) + q a ≤ s.second.length := by
     simp [keep] at outside
@@ -85,7 +84,8 @@ private theorem count_detections (s : SPOT.SamplingDesign Pos R Block) (M : Bloc
       apply List.countP_mono_left
       intro r _ yes
       have h := @of_decide_eq_true (ok (a,r)) (Classical.propDecidable _) yes
-      exact decide_eq_true fun sel => h b hb k (by simpa [seen] using sel) hk
+      exact decide_eq_true fun sel => (s.selected_iff (a,r) (fun b k => ¬bad a b k)).mp h
+        b hb k (by simpa [seen] using sel) hk
     exact Nat.le_trans (Nat.add_le_add le (detect a b hb k))
       (Nat.le_of_eq (by rw [Nat.add_comm]; exact (List.length_eq_countP_add_countP seen).symm))
   have count := count_rows s.first s.second q keep ok charge
@@ -94,8 +94,7 @@ private theorem count_detections (s : SPOT.SamplingDesign Pos R Block) (M : Bloc
 theorem undetected_bound (s : SPOT.SamplingDesign Pos R Block) (M : Block → Bool)
     (bad : Pos → (b : Block) → Fin (s.children b) → Prop)
     (forced : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k) :
-    hits s.pairs (fun w => ∀ b ∈ s.stageOne w.1,
-      ∀ k ∈ s.stageTwo w.1 w.2 b, ¬bad w.1 b k) ≤ s.undetected M :=
+    hits s.pairs (fun w => ∀ i ∈ s.selected w, ¬bad w.1 i.1 i.2) ≤ s.undetected M :=
   count_detections s M s.minDetections (fun _ _ hb => minimum s hb) bad forced
 
 /-- The lower bound q can be proved for a whole family without

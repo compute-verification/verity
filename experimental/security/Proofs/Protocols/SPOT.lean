@@ -5,6 +5,82 @@ import security.Proofs.Protocols.Commitment
 import security.Properties.SPOT
 
 set_option autoImplicit false
+namespace Verity.SPOT.SamplingDesign
+open Rounds
+
+/-- All little-endian bit strings, in table order. -/
+def word : Nat → Nat → Message
+  | 0, _ => []
+  | n+1, i => decide (i % 2 = 1) :: word n (i / 2)
+
+def words (n : Nat) := (List.range (2^n)).map (word n)
+
+def rawPairs (m n : Nat) := (words m).flatMap fun a => (words n).map (Prod.mk a)
+
+private theorem word_index (n i : Nat) (h : i < 2^n) :
+    (word n i).length = n ∧
+    (word n i).foldr (fun b x => 2*x + b.toNat) 0 = i := by
+  induction n generalizing i with
+  | zero => simp [word]; omega
+  | succ n ih =>
+    rw [Nat.pow_succ] at h
+    have step := ih (i / 2) (by omega)
+    simp only [word,List.length_cons,step.1,List.foldr_cons,step.2,true_and]
+    rcases Nat.mod_two_eq_zero_or_one i with e|e <;> simp [e] <;> omega
+
+theorem lookup_words {X : Type} (xs : List X) {n : Nat} (size : xs.length = 2^n) :
+    (words n).map (lookup xs) = xs.map some := by
+  apply List.ext_getElem (by simp [words,size])
+  intro i h h'
+  have lt : i < 2^n := by simpa [words] using h
+  obtain ⟨len,index⟩ := word_index n i lt
+  simp only [words,List.getElem_map,List.getElem_range,lookup,len,size,ite_true,index]
+  exact List.getElem?_eq_getElem _
+
+/-- Count every raw pair, including repeated table entries. No assumption
+    that decoded challenges are distinct or even uniformly distributed. -/
+theorem decode_pairs {A R B : Type} (s : SamplingDesign A R B) {m n : Nat}
+    (first : s.first.length = 2^m) (second : s.second.length = 2^n) :
+    (rawPairs m n).map (fun x => s.decode x.1 x.2) = s.pairs.map some := by
+  simp only [rawPairs,List.map_flatMap,List.map_map,Function.comp_def]
+  let combine := fun (a : Option A) (r : Option R) => do return (← a, ← r)
+  change (words m).flatMap (fun a =>
+    (words n).map (fun r => combine (lookup s.first a) (lookup s.second r))) = _
+  have e : ((words m).map (lookup s.first)).flatMap (fun a =>
+      ((words n).map (lookup s.second)).map (combine a)) = s.pairs.map some := by
+    rw [lookup_words _ first,lookup_words _ second]
+    simp only [List.flatMap_map,List.map_map,pairs,List.map_flatMap]
+    rfl
+  simpa only [List.flatMap_map,List.map_map,Function.comp_def] using e
+
+variable {A R B : Type} (s : SamplingDesign A R B) (w : A × R)
+
+/-- The executable list and the two quantifiers used in coverage agree. -/
+theorem selected_iff (P : (b : B) → Fin (s.children b) → Prop) :
+    (∀ i ∈ s.selected w, P i.1 i.2) ↔
+    ∀ b ∈ s.stageOne w.1, ∀ k ∈ s.stageTwo w.1 w.2 b, P b k := by
+  simp only [selected,List.mem_flatMap,List.mem_map]
+  constructor
+  · exact fun h b hb k hk => h ⟨b,k⟩ ⟨b,hb,k,hk,rfl⟩
+  · rintro h _ ⟨b,hb,k,hk,rfl⟩
+    exact h b hb k hk
+
+private theorem encode_iff {X : Type} (f : X → Option Message) (xs : List X) (ys : List Message) :
+    xs.mapM f = some ys ↔ xs.map f = ys.map some := by
+  induction xs generalizing ys with
+  | nil => cases ys <;> simp
+  | cons x xs ih =>
+    cases ys <;> cases h : f x <;>
+      simp [List.mapM_cons,h,Option.bind_eq_some_iff,ih] <;> exact and_comm
+
+theorem statements_iff (raw : Message × Message)
+    (encode : A → (b : B) → Fin (s.children b) → Option Message) (ms : List Message) :
+    s.statements raw encode = some ms ↔
+      ∃ w, s.decode raw.1 raw.2 = some w ∧ Verity.Properties.Encodes s w encode ms := by
+  simp only [statements,Option.bind_eq_bind,Option.bind_eq_some_iff,encode_iff,Verity.Properties.Encodes]
+
+end Verity.SPOT.SamplingDesign
+
 namespace Verity.Security
 
 section
@@ -203,19 +279,56 @@ theorem sampling {R B I : Type} (histories : List H) (coins : List R)
 
 end Verity.Security
 
-namespace Verity.Properties
-open Rounds
-
-theorem spot_order {I : Inputs} {X : Type} (p v : Party) (witness : I p X)
-    (first second : I v Rounds.Message × Nat) (commit : X → Rounds.Message → Option Rounds.Message)
-    (base : Nat → List Nat → List Nat → Rounds.Protocol I) :
-    SPOT p v (spot p v witness first second commit base) base := ⟨rfl,rfl⟩
-
-end Verity.Properties
-
 namespace Verity.Security
 variable {A R B : Type} {s : SPOT.SamplingDesign A R B}
     {harmful : (B → Bool) → Prop} {ε : ErrorRate}
+
+open Rounds (Message)
+open SPOT.SamplingDesign (rawPairs)
+
+/-- Lift coverage to checks of encoded statements on raw bit strings.
+    A base proof concerns one message. Its interpretation must establish
+    correctness for the child that emitted it. No injectivity is assumed.
+    The incorrect children here are fixed per decoded first challenge. -/
+theorem Coverage.statements (coverage : Coverage s harmful ε) {m n : Nat}
+    (first : s.first.length = 2^m) (second : s.second.length = 2^n)
+    (M : B → Bool) (lost : harmful M)
+    (bad : A → (b : B) → Fin (s.children b) → Prop)
+    (forced : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k)
+    (encode : Message → A → (b : B) → Fin (s.children b) → Option Message)
+    (one exception : Message × Message → Prop) (proved : Message × Message → Message → Prop)
+    (checked : ∀ x, one x → ¬exception x → ∃ ms,
+      s.statements x (encode x.1) = some ms ∧ ∀ msg ∈ ms, proved x msg)
+    (sound : ∀ x w, s.decode x.1 x.2 = some w → ∀ b k msg,
+      encode x.1 w.1 b k = some msg → proved x msg → ¬bad w.1 b k) :
+    hits (rawPairs m n) one ≤ ε.allowance (rawPairs m n).length + hits (rawPairs m n) exception := by
+  let ok := fun w : A × R => ∀ i ∈ s.selected w, ¬bad w.1 i.1 i.2
+  let good := fun x : Option (A × R) => ∃ w, x = some w ∧ ok w
+  let read := fun x : Message × Message => s.decode x.1 x.2
+  have same : (rawPairs m n).map read = s.pairs.map some := s.decode_pairs first second
+  have size := congrArg List.length same
+  simp only [List.length_map] at size
+  have count : hits (rawPairs m n) (fun x => good (read x)) = hits s.pairs ok := by
+    have h := congrArg (fun l => hits l good) same
+    simp only [hits,List.countP_map] at h
+    refine h.trans ?_
+    apply List.countP_congr
+    intro w _
+    simp [good]
+  rw [size]
+  refine Nat.le_trans (hits.split _ ?_) (Nat.add_le_add
+    (Nat.le_trans (Nat.le_of_eq count) (coverage.2.2 M lost bad forced)) (Nat.le_refl _))
+  intro x yes
+  by_cases err : exception x
+  · exact .inr err
+  obtain ⟨ms,prep,all⟩ := checked x yes err
+  obtain ⟨w,hw,enc⟩ := (s.statements_iff _ _ _).mp prep
+  refine .inl ⟨w,hw,?_⟩
+  intro i hi
+  have mem := List.mem_map_of_mem (f := fun i : s.Child => encode x.1 w.1 i.1 i.2) hi
+  rw [show _ = ms.map some from enc] at mem
+  obtain ⟨msg,hm,he⟩ := List.mem_map.mp mem
+  exact sound x w hw i.1 i.2 msg he.symm (all msg hm)
 
 /-- The inventory of incorrect children can depend on a, never on r.
     Charge failures of the local argument separately, on the same pairs. -/
@@ -223,8 +336,7 @@ theorem Coverage.bound (coverage : Coverage s harmful ε) (M : B → Bool)
     (bad : A → (b : B) → Fin (s.children b) → Prop)
     (forced : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k)
     (one exception : A × R → Prop)
-    (checked : ∀ w, one w → ¬exception w → ∀ b ∈ s.stageOne w.1,
-      ∀ k ∈ s.stageTwo w.1 w.2 b, ¬bad w.1 b k) :
+    (checked : ∀ w, one w → ¬exception w → ∀ i ∈ s.selected w, ¬bad w.1 i.1 i.2) :
     ¬harmful M ∨ hits s.pairs one ≤ ε.allowance s.pairs.length + hits s.pairs exception := by
   by_cases h : harmful M
   · refine Or.inr (Nat.le_trans (hits.split s.pairs ?_)
@@ -249,7 +361,7 @@ theorem Coverage.openings {Y : Type} (coverage : Coverage s harmful ε)
   intro read
   refine Nat.le_trans (hits.mono _ ?_) (coverage.2.2 M lost
     (fun a b k => ¬correct a (read a) b k) (fun a ha b hb h => forced a ha b hb h (read a)))
-  exact fun _ checks b hb k hk ne => ne (checks b hb k hk)
+  exact fun _ checks i hi ne => ne (checks i hi)
 
 /-- Fix the public challenge distribution and the error limit. The
     circuit, block indices, sampling design and intermediate reply type
@@ -300,7 +412,9 @@ theorem Coverage.two_stage {Op : Nat → Type} (coverage : Coverage s harmful ε
       ∀ k ∈ s.stageTwo w.1 w.2 b, LocallyCorrect D eval (next w.1 b) (child b k)) :
     ¬harmful M ∨ hits s.pairs one ≤ ε.allowance s.pairs.length + hits s.pairs exception := by
   apply coverage.bound M (fun a b k => incorrect D eval (next a b) (child b) k) _ one exception
-  · exact fun w yes clean b hb k hk bad => bad (checked w yes clean b hb k hk)
+  · intro w yes clean
+    exact (s.selected_iff w (fun b k => ¬incorrect D eval (next w.1 b) (child b) k)).mpr
+      fun b hb k hk bad => bad (checked w yes clean b hb k hk)
   intro a ha b hb lost
   apply Classical.byContradiction
   intro none

@@ -1,3 +1,4 @@
+import verity.protocols.proof.Sampling
 import verity.protocols.Dataflow
 
 set_option autoImplicit false
@@ -7,35 +8,41 @@ universe u
 /-- One graph for both scheduled and variable-size arguments. The caller
     already fixed the stage-one commitments. Each challenge waits for
     the commitments it samples. -/
-def spotStages {Op : Nat → Type u} (first commit second : Op 1) :
+def spotStages {Op : Nat → Type u} (first : Op 1) (commit : Op 2) (second : Op 1) :
     Dataflow Op (Fin 1) (Fin 4) :=
-  .step first #v[0] <| .step commit #v[1] <| .step second #v[2] <| .ret id
+  .step first #v[0] <| .step commit #v[0,1] <| .step second #v[2] <| .ret id
 
-variable {I : Inputs} {X : Type}
+variable {I : Inputs} {X A R B : Type}
 
-/-- The argument gets the next index, the prover's two samples and
-    the verifier's four statement inputs. -/
-def spot (p v : Party) (witness : I p X) (first second : I v Message × Nat)
-    (commit : X → Message → Option Message)
-    (base : Nat → List Nat → List Nat → Protocol I) : Protocol I :=
+/-- The three rounds before any base proofs in a fixed schedule.
+    The declaration already occupies position zero. -/
+def spotPrefix (p v : Party) (witness : I p X) (first second : I v Message × Nat)
+    (commit : X → Message → Option Message) : Protocol I :=
   let stages := spotStages (Op := fun n => (Fin n → Nat) → Round I)
     (fun ids => challenge v (List.ofFn ids) first)
-    (fun ids => reply p witness (ids 0) commit)
+    (fun ids => reply p witness (ids 1) commit)
     (fun ids => challenge v (List.ofFn ids) second)
-  let (prefixRounds,_) := (scheduleFlat stages (fun op => op) 1 id).get (by rfl)
-  prefixRounds ++ base 4 [1,3] [0,1,2,3]
+  (scheduleFlat stages (fun op => op) 1 id).get (by rfl) |>.1
 
-/-- The selection is a deterministic function of the two commitments
-    and two challenges. Each invocation gets exactly one statement.
-    The checker rejects an absent, empty or oversized selection. -/
-def spotMap {p v : Party} (witness : I p X) (first second : I v Message × Nat)
-    (width : Nat) (commit : X → Message → Option Message)
-    (capacity : Nat) (select : (Fin 4 → Message) → Option (List Message))
-    (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1)) :
+/-- Only the declaration can choose a design. Both challenges index
+    its tables. The prover receives the selected parents when preparing
+    the second commitments. Each selected child gets one argument. -/
+def spot {p v : Party} (witness : I p X) (first second : I v Message × Nat)
+    (width : Nat) (commit : X → A → List B → Option Message)
+    (design : Message → Option (SPOT.SamplingDesign A R B))
+    (encode : Message → Message → A → B → Nat → Option Message)
+    (capacity : Nat) (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1)) :
     Interaction I p v (Fin 1) Unit :=
-  let stages : Interaction I p v (Fin 1) (Fin 4) := spotStages (.challenge first)
-    (.reply width witness fun x r => commit x (r 0)) (.challenge second)
-  let count := fun xs => (select xs).bind fun ss => if ss.isEmpty then none else some ss.length
+  let select := fun xs : Fin 4 → Message => do
+    let s ← design (xs 0)
+    s.statements (xs 1, xs 3) (fun a b k => encode (xs 0) (xs 2) a b k.val)
+  let prepare := fun x (r : Fin 2 → Message) => do
+    let s ← design (r 0)
+    let a ← SPOT.SamplingDesign.lookup s.first (r 1)
+    commit x a (s.stageOne a)
+  let stages : Interaction I p v (Fin 1) (Fin 4) :=
+    spotStages (.challenge first) (.reply width witness prepare) (.challenge second)
+  let count := fun xs => (select xs).map List.length
   let child := fun i : Fin capacity =>
     let statement : Interaction I p v (Fin 4) (Fin 1) :=
       .apply (.compute fun xs => ((select xs).bind (·[i.val]?)).getD []) id (.ret fun _ => .inr ())

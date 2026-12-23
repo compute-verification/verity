@@ -22,7 +22,8 @@ def sampler (x : Message) :=
 def eligible (x : Message) := x.length == 13
 
 def check (x a t r : Message) :=
-  eligible x && t.length == 7 && checkChildren (sampler x) x.tail t (number a,number r)
+  let s := sampler x
+  eligible x && t.length == 7 && (s.decode a r).any (checkChildren s x.tail t)
 
 inductive Input : Inputs where
   | declaration : Input "P" Message

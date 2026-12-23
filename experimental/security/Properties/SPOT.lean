@@ -4,12 +4,10 @@ set_option autoImplicit false
 namespace Verity.Properties
 open Rounds
 
-/-- In the open protocol, the parent supplies the first commitments at 0.
-    The second challenge depends on the second commitments. The base
-    argument gets both challenges and both commitments in transcript order. -/
-def SPOT {I : Inputs} (p v : Party) (g : Rounds.Protocol I)
-    (base : Nat → List Nat → List Nat → Rounds.Protocol I) :=
-  (g.take 3).map (fun r => (r.party,r.dependencies)) =
-    [(v,[0]), (p,[1]), (v,[2])] ∧ g.drop 3 = base 4 [1,3] [0,1,2,3]
+/-- Every base statement is an encoding of the indicated child. The
+    base argument must still establish its correctness. -/
+def Encodes {A R B : Type} (s : Verity.SPOT.SamplingDesign A R B) (w : A × R)
+    (encode : A → (b : B) → Fin (s.children b) → Option Message) (statements : List Message) :=
+  (s.selected w).map (fun i => encode w.1 i.1 i.2) = statements.map some
 
 end Verity.Properties

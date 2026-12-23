@@ -114,13 +114,13 @@ variable {I : Inputs} {p v : Party} {X : Type}
     The witness and the choice of intermediate commitments do not enter it. -/
 theorem spot_schedule (separate : p ≠ v) (witness : I p X)
     (first second : I v Message × Nat) (commit : X → Message → Option Message)
-    (base : Nat → List Nat → List Nat → Protocol I)
+    (base : Protocol I)
     {schedule : List (I v Message × Nat)}
-    (rest : VerifierRounds (base 4 [1,3] [0,1,2,3]) v schedule) :
-    VerifierRounds (spot p v witness first second commit base) v (first :: second :: schedule) := by
+    (rest : VerifierRounds base v schedule) :
+    VerifierRounds (spotPrefix p v witness first second commit ++ base) v (first :: second :: schedule) := by
   change VerifierRounds ([challenge v [0] first, reply p witness 1 commit, challenge v [2] second] ++
-    base 4 [1,3] [0,1,2,3]) v (first :: second :: schedule)
-  have ne : base 4 [1,3] [0,1,2,3] ≠ [] := by
+    base) v (first :: second :: schedule)
+  have ne : base ≠ [] := by
     intro empty
     obtain ⟨args,f,h⟩ := rest.2.2
     simp [empty] at h
