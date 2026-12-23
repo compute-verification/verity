@@ -1,3 +1,4 @@
+import Proofs.Flock.Argument.Masked.Sources.Reads
 import Proofs.Flock.Argument.Masked.Sources.Piop
 import Proofs.Flock.Claims.ZK.InnerBatched
 import Proofs.Flock.Claims.ZK.InnerTauLig
@@ -12,12 +13,11 @@ and the window's cell. The deployed proof (`innerSrcE_of` of `InnerSlot`, `Inner
 * `innerPreZ_slot`: the shared phases end at the round `czZk` reads `ζ` at (`innerPre_size`).
 * `srcZk_inner`, `srcZk_y`: the source's `ρ_in`, `σ_in` and `τ`'s commitment are the model's view's at every coin (a cut
   keeps them), and its `Y` is where the cut sent it (`passesZ_of`: before a round with no refusal seen past `β`'s).
-* `maskTape_h`, `maskTape_mu`, `readPadsZ`, `pads_cell`: the cell's pads, read by `exeRead` and by `maskTape`, are the
-  same; `readPadsZ` is `Sources/Piop.lean`'s premise `ReadPadsZ`.
+* `maskTape_h`, `maskTape_mu`, `pads_cell`: the cell's pads, read by `exeRead` and by `maskTape`, are the same.
 * `srcZk_triple`, `srcZk_Y`, `srcZk_tauLeaf`, `srcZ_batched`: four of `InnerSrc`'s fields at the honest pads.
-* `srcTauValZ`: `τ`'s value, from its ten rows (`tauRepZ`, `tauLigZ`, `tripleZ`), under `ReadMaskZ`, the reading's
-  mask words (`Sources/Piop.lean`).
-* **`srcInnerZ`**: `SrcInnerZ` under `ReadMaskZ` (`srcInnerZ_of`).
+* `srcTauValZ_of`: `τ`'s value, from its ten rows (`tauRepZ`, `tauLigZ`, `tripleZ`), under the reading premises
+  `ReadMaskZ`, `ReadPadsZ` (`Sources/Reads.lean`), which the PIOP field lemmas it reads take.
+* **`srcInnerZ_of`**: `SrcInnerZ` under `ReadMaskZ`, `ReadPadsZ` (`srcInnerZ_of_tau`).
 -/
 
 set_option autoImplicit false
@@ -88,17 +88,6 @@ theorem maskTape_h (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (k : Fin (2 
     ((Claims.ZKMal.Masked.cellAt (fun _ => cell) 0).1.2.2.1 r) k.val) r.val) = _
   rw [Claims.ZKMal.Masked.cellAt_lt _ (by decide), Claims.ZKMal.Masked.fAt_lt _ _ r.isLt]
   exact Claims.ZKMal.Masked.fAt_lt _ _ k.isLt
-
-/-- **`ReadPadsZ` holds**: the reading's free pads are the cell's (`exeRead` places pad `k` at `hEmb`'s index `k`), which
-are `maskTape`'s (`maskTape_h`). -/
-theorem readPadsZ (z : ZkHidden.ZkTab t) : ReadPadsZ s t z := by
-  intro c cell r k
-  have hz := Claims.ZKMal.Masked.fits_zkTab Claims.ZKMal.Masked.PE z
-  have hE64 : (tabZk z.table t).z.nE ≤ 2 ^ 64 := hz.nE
-  have hk' : k.val < (tabZk z.table t).z.nE := k.isLt
-  have hk : k.val < 2 ^ 64 + 4 := by omega
-  show cell.1.2.2.1 r (Claims.ZKMal.Masked.hEmb hz (.inl k)) = _
-  rw [show Claims.ZKMal.Masked.hEmb hz (.inl k) = ⟨k.val, hk⟩ from rfl, ← maskTape_h cell r ⟨k.val, hk⟩]
 
 /-- Rep `r`'s `μ` entry `k` on `maskTape`'s tape is the cell's (`exeTape`). -/
 theorem maskTape_mu (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (k : Fin (2 ^ 64 + 4)) :
@@ -663,17 +652,17 @@ theorem viewMaskedZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.F
 
 section Rows
 
-variable (hc : CtxZ s t) {z : ZkHidden.ZkTab t} (hR : ReadMaskZ s t z) (c : Message × Live s)
-  (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
+variable (hc : CtxZ s t) {z : ZkHidden.ZkTab t} (hR : ReadMaskZ s t z) (hP : ReadPadsZ s t z)
+  (c : Message × Live s) (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
 
 include hc hR
 
+include hP in
 /-- **The masked zerocheck proof** the prover sends is `zcOf` on the view's masked values (Piop's `srcZ_r1ab` …
 `srcZ_fc`; the deployed `zc_eq`). -/
 theorem zcZ_eq :
     FlockComplete.Replay.ZcZ.proof (layZ t z) (padsZ t z cell r.val).h t.m (zcZ s c r) (trZ t w cell) =
       Composed.zcOf z.table t ((vZk s t z c w cell).pre.2.1 r) := by
-  have hP := readPadsZ (s := s) z
   unfold FlockComplete.Replay.ZcZ.proof Composed.zcOf
   congr 1
   · refine Array.ext (by simp [FlockComplete.Replay.ZcZ.r1ab]) fun i h1 h2 => ?_
@@ -702,6 +691,7 @@ theorem zcZ_eq :
     rw [layZ_eq] at e ⊢
     exact e.symm
 
+include hP in
 /-- **The masked lincheck rounds** are `lcRoundsOf` on the view, where the circuit's fold returns (Piop's `srcZ_lc`;
 the deployed `lcRounds_eq`). -/
 theorem lcRoundsZ_eq {full : Array _root_.Flock.F128}
@@ -713,7 +703,6 @@ theorem lcRoundsZ_eq {full : Array _root_.Flock.F128}
         (trZ t w cell) (FlockComplete.Replay.Zc.out t.m (zcZ s c r) (trZ t w cell)) full (lcZ s t z c r))
       (t.circuitFold.kLog - 6) =
     Composed.lcRoundsOf z.table t ((vZk s t z c w cell).pre.2.1 r) := by
-  have hP := readPadsZ (s := s) z
   refine (Claims.ZKMal.Masked.arr_eq_pushes (by simp [Composed.lcRoundsOf]; rfl) fun k hk => ?_).symm
   have hk' : k < t.c.kLog - 6 := hk
   rw [Composed.lcRoundsOf, getElem!_pos _ k (by simpa using hk'), Array.getElem_map, Array.getElem_range, viewMaskedZ,
@@ -724,12 +713,12 @@ theorem lcRoundsZ_eq {full : Array _root_.Flock.F128}
   rw [layZ_eq] at e0 e1 ⊢
   exact Prod.ext e0 e1
 
+include hP in
 /-- **The masked `z_partial`** is `zPartialOf` on the view (Piop's `srcZ_zp`; the deployed `zp_eq`). -/
 theorem zpZ_eq :
     FlockComplete.Replay.LcZ.zp (layZ t z) (padsZ t z cell r.val).h t.circuitFold t.m (trZ t w cell)
         (FlockComplete.Replay.Zc.out t.m (zcZ s c r) (trZ t w cell)) (lcZ s t z c r) =
       Composed.zPartialOf z.table t ((vZk s t z c w cell).pre.2.1 r) := by
-  have hP := readPadsZ (s := s) z
   refine Array.ext (by simp [FlockComplete.Replay.LcZ.zp, Composed.zPartialOf]) fun i h1 h2 => ?_
   have hi : i < 64 := by simpa [FlockComplete.Replay.LcZ.zp] using h1
   simp only [FlockComplete.Replay.LcZ.zp, Composed.zPartialOf, Array.getElem_map, Array.getElem_range]
@@ -738,7 +727,7 @@ theorem zpZ_eq :
   rw [layZ_eq] at e ⊢
   exact e.symm
 
-omit hR in
+omit hR hP in
 /-- The masked table's Merkle scheme is `hm96-sha512`. -/
 theorem hm96Z : t.merkle = _root_.Flock.MerkleScheme.hm96Sha512 := by
   obtain ⟨p, sample, -, hT, hcount, hset⟩ := hc
@@ -746,6 +735,7 @@ theorem hm96Z : t.merkle = _root_.Flock.MerkleScheme.hm96Sha512 := by
   rw [zkCoins_toExec hcount] at hst
   exact FlockSoundness.Discharge.Hidden.setupHidden_hm96 (masked_tags hT).leaf hst
 
+include hP in
 /-- **The replay's rows** (rows `0`–`4`): where the shared phases reach repetition `r`'s inner proof, the constraints
 they hand it begin with the replay's three and the two ring-switch rows, which are `rowsOf`'s first five on the view by
 coefficient, each of the layout's length. The run is the session's (`innerPre_cutE`), `innerPre_split` splits it, and
@@ -852,24 +842,24 @@ theorem tauRepZ {n : ℕ} {dom : ByteArray} {cm0 : FlockComplete.Commit} {ic : F
     z.sch.k0 with hLy
   have hLyZ : Ly = layZ t z := by rw [layZ_eq]; rfl
   set P := FlockComplete.ZkTables.proofR (liveAnswers s c.2) (_root_.Flock.Setup.ofCircuit t) (trZ t w cell) l.size
-    z.sch Ly (padsZ t z cell r.val).h cm0 full extras (FlockComplete.eraseL lg) with hP
+    z.sch Ly (padsZ t z cell r.val).h cm0 full extras (FlockComplete.eraseL lg) with hPr
   have hpz : P.zerocheck = Composed.zcOf z.table t ((vZk s t z c w cell).pre.2.1 r) := by
-    rw [hP]
+    rw [hPr]
     simp only [FlockComplete.ZkTables.proofR]
     rw [coinsAt_live, hl, hLyZ]
-    exact zcZ_eq hc hR c w cell r
+    exact zcZ_eq hc hR hP c w cell r
   have hrd : P.lincheck.rounds = Composed.lcRoundsOf z.table t ((vZk s t z c w cell).pre.2.1 r) := by
-    rw [hP]
+    rw [hPr]
     simp only [FlockComplete.ZkTables.proofR, FlockComplete.Replay.LcZ.proof, FlockComplete.ZkTables.zcR,
       FlockComplete.ZkTables.lcCoinsR]
     rw [coinsAt_live, lcCoinsAt_live, hl, hLyZ]
-    exact lcRoundsZ_eq hc hR c w cell r hfold
+    exact lcRoundsZ_eq hc hR hP c w cell r hfold
   have hzp : P.lincheck.zPartial = Composed.zPartialOf z.table t ((vZk s t z c w cell).pre.2.1 r) := by
-    rw [hP]
+    rw [hPr]
     simp only [FlockComplete.ZkTables.proofR, FlockComplete.Replay.LcZ.proof, FlockComplete.ZkTables.zcR,
       FlockComplete.ZkTables.lcCoinsR]
     rw [coinsAt_live, lcCoinsAt_live, hl, hLyZ]
-    exact zpZ_eq hc hR c w cell r
+    exact zpZ_eq hc hR hP c w cell r
   rw [hpz, ez] at h0
   rw [hpz, ez, er, eρ] at h1
   rw [hpz, hrd, hzp, eα, eβ, eτ, hcv'] at h2
@@ -901,7 +891,7 @@ theorem tauRepZ {n : ℕ} {dom : ByteArray} {cm0 : FlockComplete.Commit} {ic : F
 
 /-! ### Rows `5`–`6`: level 0's lane rows -/
 
-omit hR in
+omit hR hP in
 /-- **Level 0's lane rows** (rows `5`, `6`): where the shared phases reach repetition `r`'s inner proof, the constraints
 they hand it are seven, and the last two (`ligeritoConstraints`' limbs) are `rowsOf`'s `limbRows` of the model's
 `laneRow` by coefficient, each of the layout's length: level 0's record holds Core's coins at the repetition's rounds
@@ -999,10 +989,11 @@ end Rows
 /-- **`τ`'s value from its ten rows**: the batch `dot (combo γ all).a μ` is `Σ_i λ_i μ_i` term by term (`tau_of_rows`),
 the replay's five rows by `tauRepZ`, level 0's two by `tauLigZ`, the triple's three by `tripleZ`, `γ` by `gammaZ` and
 `μ` by `muZ_eq` (the deployed `innerTauVal_of`, at Core's coins and the cell). -/
-theorem srcTauValZ {z : ZkHidden.ZkTab t} (hR : ReadMaskZ s t z) : SrcTauValZ s t z := by
+theorem srcTauValZ_of {z : ZkHidden.ZkTab t} (hR : ReadMaskZ s t z) (hP : ReadPadsZ s t z) :
+    SrcTauValZ s t z := by
   intro hc w _ c cell n _ r dom cm0 ic extras he l hl o t' l' ho _
   have hslot := innerPreZ_slot z he hl ho
-  obtain ⟨-, hR5⟩ := tauRepZ hc hR c w cell r hl ho
+  obtain ⟨-, hR5⟩ := tauRepZ hc hR hP c w cell r hl ho
   obtain ⟨hsz, hL7⟩ := tauLigZ hc c w cell r he hl ho
   have hrow : ∀ k (hk : k < 7), (o.2.2.2[k]!).2.a.size = (layZ t z).len ∧ ∀ i : Fin ((tabZk z.table t).z.nE + 4),
       fOf (o.2.2.2[k]!).2.a[i.val]! = (rowsZ s t z c w cell r ⟨k, by omega⟩).coef i :=
@@ -1040,7 +1031,7 @@ end TauVal
 /-- **`SrcInnerZ` from `τ`'s value**: the shared phases end at the round `czZk` reads `ζ` at (`innerPreZ_slot`), where
 the source's triple openings (`srcZk_triple`), `τ`'s commitment (`srcZk_tauLeaf`) and `Y` (`srcZk_Y`) are the session's
 at the honest pads, and the batched constraint holds there (`srcZ_batched`). -/
-theorem srcInnerZ_of {z : ZkHidden.ZkTab t} (hT : SrcTauValZ s t z) : SrcInnerZ s t z := by
+theorem srcInnerZ_of_tau {z : ZkHidden.ZkTab t} (hT : SrcTauValZ s t z) : SrcInnerZ s t z := by
   intro hc w hw c cell n hn r dom cm0 ic extras he l hl o t' l' ho
   have hslot := innerPreZ_slot z he hl ho
   refine ⟨fun _ => ?_, fun hlt => srcZ_batched hc z hw c cell hn r he hl ho hlt, fun hlt => ?_, fun hlt _ => ?_⟩
@@ -1050,8 +1041,8 @@ theorem srcInnerZ_of {z : ZkHidden.ZkTab t} (hT : SrcTauValZ s t z) : SrcInnerZ 
   · rw [hslot]
     exact srcZk_Y hc z c w cell r hn (by rw [← hslot]; omega)
 
-/-- **`SrcInnerZ`** where the reading's mask words are the cell's (`ReadMaskZ`). -/
-theorem srcInnerZ {z : ZkHidden.ZkTab t} (hR : ReadMaskZ s t z) : SrcInnerZ s t z :=
-  srcInnerZ_of (srcTauValZ hR)
+/-- **`SrcInnerZ`** where the reading's mask words and pads are the cell's (`ReadMaskZ`, `ReadPadsZ`). -/
+theorem srcInnerZ_of {z : ZkHidden.ZkTab t} (hR : ReadMaskZ s t z) (hP : ReadPadsZ s t z) : SrcInnerZ s t z :=
+  srcInnerZ_of_tau (srcTauValZ_of hR hP)
 
 end FlockArgument.Masked
