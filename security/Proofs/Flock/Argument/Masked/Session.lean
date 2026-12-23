@@ -1,4 +1,4 @@
-import Proofs.Flock.Argument.Masked.Coins
+import Proofs.Flock.Argument.Masked.LiveCoins
 import Proofs.Flock.Argument.Masked.Counts
 import Proofs.Flock.Argument.Masked.Rep
 

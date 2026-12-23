@@ -447,10 +447,8 @@ theorem root_of {passes : List Pass} (hone : OneOperand passes) : ∀ p ∈ pass
 
 /-! ## The headlines -/
 
-/-- **`accept_good` with no `Committed`.** Each tile an accepted, served run requested that carries a ticket is good at the
-values the prover's own openings show (`workloadOf`, `traceOf` on the requested tiles), under the run's salt and roots,
-or was found over its inert-work bound, or two of the prover's openings collide. Only the requested tiles' values are
-pinned: every other position is zero. -/
+/-- **`accept_good` with no `Committed`**: at the values the prover's own openings show, each requested tile with a ticket is good, or
+over its bound, or two of those openings collide. Only requested tiles are pinned: every other position is zero. -/
 theorem opened_good (H : Q → R) (s : S) {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan}
     (h : (check i opener).accept = true) (hpl : plan i = .ok pl) (ht : i.testInstance = false)
     (hone : OneOperand pl.passes) {c : _root_.Pouw.PearlPlus.Sample.Cell} (hc : c ∈ cells pl.passes) (hdo : c.weight.1 ∈ pl.todo)
@@ -482,10 +480,8 @@ open Classical in
 noncomputable def opChoice (passes : List Pass) (pi tid : ℕ) : Except String TileOpening :=
   if h : ∃ o, Accepted passes[pi]! tid o then .ok h.choose else .error "no accepted opening"
 
-/-- **Its second case is evidence of nothing**: it is about openings chosen, not sent, and SHA-512 has collisions, so it
-can't be excluded. Over a planned, served run whose fixed operands are one each, `Committed` holds of the run's salt and
-roots, the workload and trace one accepted opening of every tile shows, and those openings, unless two of them collide.
-What it shows is what `Committed` adds to an accepted run: one agreeing opening for every tile that has any. -/
+/-- `Committed` holds of one accepted opening of every tile that has any, or two of those collide. **The second case is evidence of
+nothing**: the openings are chosen, not sent, and SHA-512 has collisions. -/
 theorem committed_or_unbound (s : S) {i : Input} {pl : Plan} (hpl : plan i = .ok pl) (ht : i.testInstance = false)
     (hone : OneOperand pl.passes) :
     (∃ U τ ref, Committed (fun _ : S => runSalt pl.passes) (runRoot pl.passes) s pl.passes U τ ref) ∨

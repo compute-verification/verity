@@ -62,15 +62,17 @@ import Proofs.Flock.Argument.TwoStage.Fibre
 import Proofs.Flock.Argument.TwoStage.Run
 import Proofs.Flock.Argument.Masked.Table
 import Proofs.Flock.Argument.Masked.Headline
+import Proofs.Flock.Argument.Masked.Coins
 import Proofs.Flock.Argument.Masked.Collisions
 import Proofs.Flock.Argument.Masked.Complete
 import Proofs.Flock.Argument.Masked.Counts
-import Proofs.Flock.Argument.Masked.Coins
+import Proofs.Flock.Argument.Masked.LiveCoins
 import Proofs.Flock.Argument.Masked.Rep
 import Proofs.Flock.Argument.Masked.Session
 import Proofs.Flock.Argument.Masked.Accepts
 import Proofs.Flock.Argument.Masked.Zk
 import Proofs.Flock.Argument.Masked.Reading
+import Proofs.Flock.Argument.Masked.Law
 
 /-!
 # Flock at Core's run: the reader's map
@@ -132,8 +134,11 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   `Zk.verify` on the record written from the messages (`decisionIsZkVerify`). `Masked/Simulate.lean` proves that Core's
   masked runs are plays of the masked table game (`simulatesZk`), from the decoder at the masked table (`decodesZ`)
   and an accepted masked run's `Zk.verify` (`accepted_verifiedZ`), where the masked repetitions draw the plan's coins
-  (`Plan.PlanAgreesZ`). `Masked/Headline.lean` proves the masked headlines, `knowledge_sound_of_masked_setting` and
-  `sound_of_masked_setting`, from it. `Masked/Collisions.lean`
+  (`Plan.PlanAgreesZ`). `Masked/Coins.lean` proves that at every setting `Masked.setting` builds (`planAgreesZ`): a
+  masked repetition's coins (`repCoinsZ`, `shapeRepZC`, which leaves the list after a refused opening by `Shape.skip`)
+  are the executable's round plan (`PlanAgreesZ'`, decidable, `planAgreesZ'_of_schedule` wherever `Zk.schedule`
+  accepts). `Masked/Headline.lean` proves the masked headlines, `knowledge_sound_of_masked_setting` and
+  `sound_of_masked_setting`, from them, with no premise beyond the setting's. `Masked/Collisions.lean`
   bounds the masked knowledge error with every prover term its deployed finder's collision probability
   (`Masked.knowledgeError_le_found`), as `Table/Collisions.lean` does the plain one's.
 * `Masked/Complete.lean`: completeness of the masked (`--zk`) run, `Masked.protocol s`, against the honest masked
@@ -142,7 +147,7 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   (`pr_refusedZk_le`, proved: Core's live coins are the deployed coin vectors truncated, `pr_toLive`; what it takes of
   the setting holds at every one `Masked.fitted` builds, `refusedZk_guards`). Outside them the run is accepted
   (`Masked/Accepts.lean`, `accepts_off`), so `complete_of_masked_fitted` is completeness within `δZk t`. The chain:
-  Core's coins as the deployed proof's good coins (`Masked/Coins.lean`), the verifier's accept of a returned repetition
+  Core's coins as the deployed proof's good coins (`Masked/LiveCoins.lean`), the verifier's accept of a returned repetition
   from the deployed table-level theorems and its file within the executable's frame (`Masked/Rep.lean`), the plan's
   coin counts from that accept (`Masked/Counts.lean`), and the session as its two repetitions (`Masked/Session.lean`).
   The plain chain's lemmas on the run, the record and the decision are stated once over a session and a mode
@@ -151,13 +156,23 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
 * `Masked/Zk.lean`: SHVZK of the masked run. The tape window (`windowZk`: the nonce and one executable cell), a reading
   of the table model at Core's coins (`CoreReading`: the coins, and the messages from a nonce and the model's output),
   the simulator (`simZk`: a uniform nonce and the table simulator's output at Core's coins, run as Core's messages), and
-  `shvzk_of_reading` within `2·|LeafPos|·δ₁` from `Realizes`; `εZk_le` gives `2^-128` under `PinnedGapSmall`.
-* `Masked/Reading.lean`: the concrete reading `readingZk s t Tz`: the coins `czZk` (every field the element of Core's
-  answer the masked session reads it at, `β` and `ρ` at `RefusedZk`'s rounds) and the messages `msgsZk` (the honest
-  reply's layout, `msgsOfRun`, of `sessionCut` answered by Core's coins on the model's view or cut). The model's witness
-  is valid (`valid_witZk`) and its region values public (`publicRegions_of_setup`), and `shvzk_masked_fitted` is SHVZK
-  within `εZk t = 2·nPreZk t·δ₁` for the one simulator `simZk (readingZk s t Tz) w0` from the open law `LawZk`;
-  `shvzk_masked_fitted_key` within `2^-128` under the deployed premise `hash-derived-key`.
+  `shvzk_of_reading` within `2·|LeafPos|·δ₁` from `Realizes`, at any honest prover; `εZk_le` gives `2^-128` under
+  `PinnedGapSmall`, and `nPreZk_le` the table's at most `2^64` pre-final leaves at `25 ≤ m ≤ 35`, `k_log ≤ m`.
+* `Masked/Reading.lean`: the honest prover that refuses an outer coin `1` (`honestReplyZkR`: `honestReplyZk`,
+  sending nothing once a repetition's outer coins hold a `1`, `StopsAt`, as the deployed frame's `refuse_outer` does;
+  the pure session does not refuse there, and at such a coin its view is not the model's), and the concrete reading
+  `readingZk s t Tz`: the coins `czZk` (every field the element of Core's answer the masked session reads it at, `β`
+  and `ρ` at `RefusedZk`'s rounds) and the messages `msgsZkR` (the honest reply's layout, `msgsOfRun`, of `sessionCut`
+  answered by Core's coins on the model's view or cut, refusing as `honestReplyZkR` does). The model's witness is valid
+  (`valid_witZk`) and its region values public (`publicRegions_of_setup`), and `shvzk_masked_fitted` is SHVZK within
+  `εZk t = 2·nPreZk t·δ₁` for the one simulator `simZk (readingZk s t Tz) w0` from the law `LawZk`;
+  `shvzk_masked_fitted_key` within `2^-128` under the deployed premise `hash-derived-key`, the leaf count proved
+  (`nPreZk_le_of_fitted`).
+* `Masked/Law.lean`: `LawZk` from `PointFull`, the honest session's messages at Core's answers, in proved steps: the
+  window (`lawZk_of_point`: a map with fibers of one size keeps a uniform draw, `uniform_map_fibers`, the window's cell
+  read as the model's randomness by `cellRandZk`), the run (`pointAt_of_run`, `fold_congr`), the answers
+  (`pointRunAt_of_ans`: on the reading's run every answer before a reply is Core's, `entry_coins`), the session's
+  causality (`honestMsgA_congr`, by `PI.sim`) and its sends (`sendsFitZk_of_fitted`). `PointFull` is open.
 
 The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
 
@@ -197,9 +212,24 @@ The headlines, each for a setting `s` with `Session.setting p sample bound = .ok
 * `complete_of_masked_fitted` (`Masked/Accepts.lean`): masked completeness at Core's run within
   `δZk t = (2 (m − 13) + 2 + 4 + 4m)/2^128`, for a setting `Masked.fitted` builds at the plain profile's tag class and
   one table that passes the checks `Masked.verify` makes and `Masked.setup` does not (`ServedZk`).
-* `shvzk_masked_fitted` (`Masked/Reading.lean`): masked SHVZK at Core's run within `εZk t`, for the one simulator
-  `simZk (readingZk s t Tz) w0`, **conditional on `LawZk`** (open: the honest run's law is the model's output read by
-  `readingZk`). `PublicRegions` and the model witness's validity are proved.
+* `shvzk_masked_fitted_full` (`Masked/Law.lean`): masked SHVZK at Core's run within `εZk t`, for the honest prover
+  that refuses an outer coin `1` (`honestReplyZkR`) and the one simulator `simZk (readingZk s t Tz) w0`, **conditional on
+  `PointFull`** (open: at every witness, coin vector, window point and reply position, the honest session's message on
+  Core's answers is the reading's of the model's honest output at the cell's reading). `PublicRegions`, the model
+  witness's validity, the window's law, the run's reduction to the answers, the session's causality and its send count
+  are proved. `shvzk_masked_fitted_full_key`: within `2^-128` under `hash-derived-key`.
 
 No headline takes a hypothesis on the circuit, a hash or a codec: collisions enter through the errors' terms.
+
+**The headlines, plain and masked.** Each at a setting the profile builds (`setting`, `Masked.setting`; `fitted`,
+`Masked.fitted` for completeness and SHVZK), the plain tag class, one table; σ is the strategy the run's prover
+gives, `K ≥ 1` the reruns.
+
+| Headline | Plain (`Plain.ops`) | Masked (`Masked.ops`, `--zk`) |
+|---|---|---|
+| Soundness | `sound_of_setting`; error `soundError H512 enc512 leaf512 σ` = `epsMinus σ + √(2^logLen₀·2q₀·adv₀L σ)`; no premise | `Masked.sound_of_masked_setting`; error `Masked.knowledgeError execArith hs512 y.table K σ` at every `K`; no premise |
+| Knowledge soundness | `knowledge_sound_of_setting`; error `knowledgeError … σ K` = `epsMinus σ + (K·adv₀L σ + 2^logLen₀/(e·K))`; premise `PlanAgrees` (decidable; `planAgrees_25_22_8`) | `Masked.knowledge_sound_of_masked_setting`; error `Masked.knowledgeError … K σ` = `epsSZ σ + K·adv₀SZ σ + 2^logLen₀/(e·K)`, `Tz.bound ≤ 2^-203`; no premise (`planAgreesZ`) |
+| Completeness | `complete_of_fitted`; error `2·(m − 13)/2^128`; premises `PlanAgrees`, `Served` (decidable) | `complete_of_masked_fitted`, for the honest prover that never refuses (`honestReplyZk`); error `δZk t`; premise `ServedZk` (the checks `Masked.verify` makes and `Masked.setup` does not) |
+| SHVZK | none: the plain run is not zero knowledge | `shvzk_masked_fitted_full`, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`); error `εZk t = 2·nPreZk t·δ₁`; premise `PointFull` (open) |
+| Two-stage SPOT | `two_stage_run`; bound `31/32 + avg_{ρ,φ} slack`; premises `Fits` (`Total`, `Unshared` open; `Registers`; `PlanAgrees`), `accepted`, `ok` | not stated: the two-stage chain reads the plain profile (`Child`, `Instance`, `Registered.protocol`) |
 -/
