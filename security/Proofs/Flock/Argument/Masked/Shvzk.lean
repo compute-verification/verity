@@ -1,16 +1,17 @@
 import Proofs.Flock.Argument.Masked.Assemble
 import Proofs.Flock.Argument.Masked.Sources.Inner
-import Proofs.Flock.Argument.Masked.Sources.Lig
+import Proofs.Flock.Argument.Masked.Sources.Lig.Lane
 
 /-!
 # SHVZK of the masked argument at Core's run, from what is still open
 
 `Masked/Point.lean`'s headlines take four statements about the honest session and the reading's session at every
-`ZkTab` of `t`. Proved: `PrefixZ` (`prefixZ`), the honest half of `StopZ` (`hon_stop`), and of `SessionZ`'s sources the
-commitments (`srcCommitZ`), the PIOP's values (`srcPiopZ`) and the inner proof's (`srcInnerZ`), assembled by
-`sessionZ_of_sources`. Open, collected in `OpenZ`: the opening's values `SrcLigZ` (six fields, `Sources/Lig.lean`),
-the reading's session's throws `CutStopZ` (`Masked/Stops.lean`) and the final return `FinZ`.
+`ZkTab` of `t`. Proved: `SessionZ` (`sessionZ`: the commitments `srcCommitZ`, the PIOP's values `srcPiopZ`, the
+opening's `srcLigZ` and the inner proof's `srcInnerZ`, assembled by `sessionZ_of_sources`), `PrefixZ` (`prefixZ`) and
+the honest half of `StopZ` (`hon_stop`). Open, collected in `OpenZ`: the reading's session's throws `CutStopZ`
+(`Masked/Stops.lean`) and the final return `FinZ`.
 
+* `sessionZ`: the two sessions send the same bodies.
 * `partsZ_of_open`: the four parts from `OpenZ`.
 * **`shvzk_masked_fitted_open`**, **`shvzk_masked_fitted_open_key`**: the headlines at `OpenZ`.
 -/
@@ -32,15 +33,19 @@ set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view'
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-- **What is still open** of the masked argument's zero knowledge at one `ZkTab`: the opening's values in the source,
-the reading's session's throws, and the final return. -/
+/-- **The two sessions send the same bodies**: `SessionZ` from its four sources. -/
+theorem sessionZ (z : ZkHidden.ZkTab t) : SessionZ s t z :=
+  sessionZ_of_sources z (srcPiopZ z) (srcLigZ z) (srcInnerZ z)
+
+/-- **What is still open** of the masked argument's zero knowledge at one `ZkTab`: the reading's session's throws and
+the final return. -/
 def OpenZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
-  SrcLigZ s t z ∧ CutStopZ s t z ∧ FinZ s t z
+  CutStopZ s t z ∧ FinZ s t z
 
 /-- **The four parts from what is open.** -/
 theorem partsZ_of_open {z : ZkHidden.ZkTab t} (h : OpenZ s t z) :
     SessionZ s t z ∧ PrefixZ s t z ∧ StopZ s t z ∧ FinZ s t z :=
-  ⟨sessionZ_of_sources z (srcPiopZ z) h.1 (srcInnerZ z), prefixZ z, stopZ_of_cut h.2.1, h.2.2⟩
+  ⟨sessionZ z, prefixZ z, stopZ_of_cut h.1, h.2⟩
 
 /-- **SHVZK of the masked argument at Core's run, for a fitted masked session, within `εZk t`, at `OpenZ`**
 (`shvzk_masked_fitted_parts`). -/

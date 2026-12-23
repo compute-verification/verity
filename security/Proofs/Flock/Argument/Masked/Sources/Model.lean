@@ -189,6 +189,40 @@ theorem salt0_readZ (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell)
     Claims.ZKMal.Masked.fitBytes_of_size (Claims.ZKMal.Masked.saltBytes_size _)]
   rfl
 
+open Claims.ZKMal.Masked in
+/-- **The cell's levels ≥ 1 salts are `maskTape cell`'s** (the deployed `hiSalt_exe`, at one table): rep `r`'s salt
+that `hiSalt` reads, in the model's randomness at the cell, at a level `l ≥ 1` and position `p` of the schedule is
+`salt 0 r l p`. -/
+theorem saltHi_readZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : ExeCell) (r : Fin 2) {l p : ℕ}
+    (h : HiAt z.table.sch.levels l p) :
+    hiSalt z.table.sch.levels ((cellRandZk z c cell).1.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r) l p =
+      (maskTape cell).salt 0 r.val l p := by
+  have hc : 0 < Claims.Flock.zkTableCap := by decide
+  have hn : Composed.hiCount z.table ≤ schMax := hi_le z
+  have hk : hiOff z.table.sch.levels l + p < Composed.hiCount z.table := by
+    have := hiOff_add_lt h
+    unfold Composed.hiCount
+    omega
+  have hl' : l < schMax + 1 := by
+    have := le_sum_tail h
+    unfold Composed.hiCount at hn
+    omega
+  have hp' : p < schMax := by omega
+  have hq : HiV z.table.sch.levels (⟨l, hl'⟩, ⟨p, hp'⟩) := h
+  have hl0 : l ≠ 0 := by have := h.1; omega
+  have he : hiEmbOf z.table.sch.levels hn ⟨hiIdx z.table.sch.levels (⟨l, hl'⟩, ⟨p, hp'⟩), hk⟩ =
+      .inl (⟨l, hl'⟩, ⟨p, hp'⟩) := hiEmbOf_hiIdx _ hn hq hk
+  have hR : saltAt (cellAt (fun _ => cell) 0) r.val l p =
+      ZkView.saltBytes ((cell.1.2.2.2.2.2.2.2.2.2 r).1 (⟨l, hl'⟩, ⟨p, hp'⟩)) := by
+    rw [cellAt_lt (fun _ => cell) hc]
+    simp only [saltAt, fAt, hl0, r.isLt, hl', hp', ↓reduceIte, ↓reduceDIte]
+  unfold hiSalt
+  rw [ite_eq_left h, fAt_lt _ _ hk]
+  show ZkView.saltBytes ((Sum.elim (cell.1.2.2.2.2.2.2.2.2.2 r).1 (cell.1.2.2.2.2.2.2.2.2.2 r).2 ∘
+    hiEmbOf z.table.sch.levels hn) ⟨hiIdx z.table.sch.levels (⟨l, hl'⟩, ⟨p, hp'⟩), hk⟩) = _
+  rw [Function.comp_apply, he, Sum.elim_inl]
+  exact hR.symm
+
 /-! ## Level 0's leaves -/
 
 /-- `cellRandZk` is the table's randomness at the cell's reading (`tabRand`). -/

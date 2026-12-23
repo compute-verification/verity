@@ -212,6 +212,73 @@ theorem tsF_lcZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
   exact congrArg (fun q => liveCoin s c.2 q 0) (by show _ = repAt s r.val + 3 + (t.m - 6) + 2 + k; omega)
 
 
+/-! ## The table's extra claims -/
+
+/-- **The table's extra claims at the link's points**: two per region, claim `i` with `m − 6` coordinates and, past its
+first, region `i / 2`'s point at link point `i % 2` of Core's coins (the deployed `extras_pt`). -/
+theorem extras_ptZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
+    {extras : Array _root_.Flock.Claim} (he : t.extraClaims (ptsLZ s c.2) = .ok extras) :
+    extras.size = t.regions.size * 2 ∧ ∀ (i : ℕ) (hi : i < 2 * t.regions.size),
+      (extras[i]!).x.size = t.m - 6 ∧ ((extras[i]!).x.extract 1).toList =
+        Composed.regionPtOf t ((czZk s t z.table c).rest : Composed.RestOf z.table t).link ⟨i, hi⟩ := by
+  obtain ⟨h25, -⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range z.hz
+  obtain ⟨p, sample, hfit, hT, hcnt, hs⟩ := hc
+  have hspec : s.spec = t.spec := (masked_setupHidden hT hcnt hs).2.1
+  have hpsz : (ptsLZ s c.2).size = 2 := by unfold ptsLZ; simp [hspec]; rfl
+  have hesz : extras.size = t.regions.size * 2 := by rw [FlockDeploy.extraClaims_size he, hpsz]
+  refine ⟨hesz, fun i hi => ?_⟩
+  set ρ := ((czZk s t z.table c).rest : Composed.RestOf z.table t) with hρdef
+  obtain ⟨ess, hess, heq⟩ := FlockSoundness.Refine.extraClaims_ok t (ptsLZ s c.2) extras he
+  have hlink : (ptsLZ s c.2).toList = [Array.ofFn (ρ.link 0), Array.ofFn (ρ.link 1)] := by
+    have hp : ∀ p : Fin 2, (Array.range s.spec.mPts).map (fun i => liveCoin s c.2 0 (p.val * s.spec.mPts + i)) =
+        Array.ofFn (ρ.link p) := by
+      intro p
+      apply Array.ext
+      · simp [hspec]
+        rfl
+      · intro i h1 h2
+        rw [Array.getElem_map, Array.getElem_range, Array.getElem_ofFn]
+        rfl
+    apply List.ext_getElem
+    · simp [ptsLZ, hspec]
+      rfl
+    · intro i h1 h2
+      have hi2 : i < 2 := by
+        have h := h1
+        simp only [ptsLZ, Array.length_toList, Array.size_map, Array.size_range, hspec] at h
+        exact h
+      rw [Array.getElem_toList]
+      simp only [ptsLZ, Array.getElem_map, Array.getElem_range]
+      interval_cases i
+      · exact hp 0
+      · exact hp 1
+  rw [hlink] at hess
+  have hxe := Claims.ZKMal.Masked.extras_x t _ _ _ ess hess i (by rw [Array.length_toList]; exact hi)
+  have hget : extras[i]! = ess.flatten[i]! := by
+    rw [← heq, getElem!_def, getElem!_def, Array.getElem?_toList]
+  rw [← hget] at hxe
+  have hreg : t.regions.toList[i / 2]! = t.regions[i / 2]! := by
+    rw [getElem!_def, getElem!_def, Array.getElem?_toList]
+  have hif : (if i % 2 = 0 then Array.ofFn (ρ.link 0) else Array.ofFn (ρ.link 1)) =
+      Array.ofFn (ρ.link (if i % 2 = 0 then 0 else 1)) := by
+    split <;> rfl
+  rw [hreg, hif] at hxe
+  refine ⟨?_, ?_⟩
+  · rw [hxe, Array.size_extract, FlockSoundness.Refine.regionPoint_size]; omega
+  · rw [hxe, Claims.ZKMal.Masked.extract_six_one]
+    rfl
+
+/-! ## The view's table -/
+
+/-- **The view's table is the honest trace's `z`**: at address `a`, the table `zwZ` the view masks is the bit the trace
+of the witness masked from the cell holds there (`readMaskZ`, `zOf_tracesOf`; the deployed `zwL_trace`). -/
+theorem zwZ_trace (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
+    (cell : Claims.ZKMal.Masked.ExeCell) : ∀ a : Fin (2 ^ z.table.S.m),
+    zwZ s t z c w cell a = _root_.Flock.Readable.toZ (trZ t w cell).z[a.val]! := fun a => by
+  show Composed.zWith t (witZk z.table t w) (cellRandZk z c cell).1.1 a = _
+  rw [readMaskZ z c cell w]
+  exact zOf_tracesOf (maskWZ t w cell) a
+
 /-! ## The honest zerocheck and the witness bits -/
 
 section Bits
