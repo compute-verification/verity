@@ -20,7 +20,7 @@ the verdict (`Accepted s`) are the plain chain's: the two profiles differ in `Op
 * `DecisionIsZkVerify` (item 2, pure): the masked decision on a run's messages accepts only where `Zk.verify` accepts
   the record written from them, with the proof files their frames decode to, at masked setup's statement.
 * `PlanAgreesZ`: every path of one masked repetition draws a prefix of the setting's plan, or leaves it after a refused
-  opening (`Shape.skip`), at the record's wire. `Masked/Coins.lean` proves it at every setting `Masked.setting` builds
+  opening (`Shape.skip`), at the record's wire. `Masked/TableCoins.lean` proves it at every setting `Masked.setting` builds
   (`planAgreesZ`), from the decidable `PlanAgreesZ'`, which holds wherever `Zk.schedule` accepts.
 * Item 3, at the run, that Core's masked runs are plays of the masked table game as far as its level-0 openings, is
   proved in `Masked/Simulate.lean` (`simulatesZk`), the masked analogue of `Premises.simulates`.
@@ -79,7 +79,7 @@ def DecisionIsZkVerify : Prop :=
 /-- **The masked plan agrees with the masked game**: every repetition of the masked table at every pair of link
 points draws a prefix of the setting's plan, or leaves it after a refused opening, each coin read from its bits by the
 record's wire (`recordWire`). Proved at every setting `Masked.setting` builds (`Masked.planAgreesZ`,
-`Masked/Coins.lean`). -/
+`Masked/TableCoins.lean`). -/
 def PlanAgreesZ (s : Setting) (Tz : TabZK 𝔽 s.spec.mPts) : Prop :=
   ∀ (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r : Fin 2),
     Nonempty (Shape (Coding.Std (recordWire s.spec.mPts).coins) s.schedule.plan (repZCAt execArith hs512 Tz pts r))
