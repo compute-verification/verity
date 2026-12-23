@@ -26,11 +26,11 @@ verifier replays it. The older v0 (`Poub.Protocol.check`, over its own codec), w
 no package here: one line of the table in `Constructions.lean`.
 
 **No bound here is shown small for the deployed run.** The premises of `present_bound` are consistent: `premises_hold` meets
-them all at once, with an accept, under `Presentable`. There the rank tail is `2^-84` (proved, `sketchRank_p2`) and the binding
-term 0, so `error` is under 1/15 at P2's `Q = 2^80` (`error_at_witness`), but by idealization: the keys are the outcome's own
+them all at once, with an accept, under `Presentable`. There the rank tail is `2^-95` (proved, `sketchRank_p2`) and the binding
+term 0, so `error` is under `2^-14` at P2's `Q = 2^80` (`error_at_witness`), but by idealization: the keys are the outcome's own
 coins, not SHA-512's, and the prover is accepted on one value of the coins. For the deployed run:
 
-* `SketchRank` is proved, at `2^-84`, not at the `2^-95.2491` a docstring claims;
+* `SketchRank` is proved, at `2^-95`: that premise is discharged for any run (`sketchRank_p2`);
 * `SketchHashRandom` is no theorem and can't be one: SHA-512 is a fixed function, for which it is false at a small error;
 * `BindingBelow` has no small bound: the deployed theorem leaves `split_t` free.
 
@@ -51,7 +51,7 @@ coins, not SHA-512's, and the prover is accepted on one value of the coins. For 
   `published`, `published_lt_sketch`.
 * `Compose.lean`: `present_bound`, the sampling and sketch bounds on one space.
 * `Complete.lean`: `complete`, an honest run that `verify` accepts, evaluated, and `HonestAccepted`.
-* `Rank.lean`: `sketchRank_p2`, the sketch's rank tail at `2^-84`.
+* `Rank.lean`: `sketchRank_p2`, the sketch's rank tail at `2^-95`, by a count over `F2`.
 * `AcceptSession.lean`, `AcceptLog.lean`, `Witness.lean`: **the satisfiability witness**, which no headline but `premises_hold`
   rests on. `accept_ok`, an accept proved with no SHA-512 evaluated, on `Presentable` alone; `premises_hold`, every premise of
   `present_bound` together with an accept, on the same; `error_at_witness`.
@@ -98,7 +98,7 @@ and leaves as the hash area's); `subset_spec` (a draw's units are of its populat
 | `BindingBelow`: the binding term is at most `bind` | `present_bound` | conditional; 0 at `premises_hold`'s run. The deployed `ReceiptsBindingOfCR` is proved: at most `Σ_t √(\|L_t\|·s_t·(q_t²/2^513 + split_t))` under `Claims.StrictBirthday` for each window's finder, at the keyed sampler, not the draw the check makes (`RawBindingBound`), and nothing bounds `split_t` |
 | at most `K` passes a window; the store has `N` units | `present_bound` | conditional: the model's sizes, named |
 | a uniform store (the ideal model of PoUS's encoding) | `sketch`, `present_bound` | conditional, model: in the space (`Outcome`) |
-| `SketchRank 16 257 12 ε` | `sketch`, `present_bound` | **proved at `ε = 2^-84`** (`sketchRank_p2`). Open: `SketchRank 16 257 12 (ENNReal.ofReal (1 / 2 ^ 95))`. No deployed theorem gives it; `timing.sign_rank_at_most` evaluates `2^-95.2491` in Python |
+| `SketchRank 16 257 12 ε` | `sketch`, `present_bound` | **proved at `ε = 2^-95`** (`sketchRank_p2`); no deployed theorem gives a small one, and `timing.sign_rank_at_most` evaluates `2^-95.2491` in Python |
 | `SketchHashRandom` | same | conditional, model (random oracle), assumed in the deployed tree too, whose docstring says it is false of a fixed function at a small error; met by keys that are the outcome's own coins (`honestRun`) |
 | `KeyBudget`, `Receipted`, `Present`, the seed and query counts | same | conditional, model: the device |
 | `Presentable`: some line reads, by the check's JSON reader, as each root and as each list of openings | `accept_ok`, `premises_hold` | open, and **not provable** while that reader is `Lean.Json.parse`, whose functions are `partial`. What is missing is its round trip on two shapes, `{"root": hex}` and `{"openings": [...]}`: for each such value some text it reads back with the same members. `Flock.JsonParse.parse` has it (`JsonRT.parse_canon`), so this would follow from the two readers' agreement on those texts, which only a difftest checks. The statement can't name that reader instead: `P2Session.jsonOf` is private to the deployed check, and a check with another reader is another check |

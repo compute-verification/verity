@@ -220,7 +220,7 @@ theorem fibre_accepted (J : Type) (j : J) (size : r.blocks = blocks) {a : Fin bl
   have bit : (runCoins r h16 ρ size a k flock).2.1 = decide (k.val = 1) := rfl
   rw [bit] at sampled run
   obtain rfl : first = bytesOfBits (Challenge.join (Fin.cast h16 a, ρ)) :=
-    Option.some.inj (hc.symm.trans (toBytes_ofFn _))
+    Option.some.inj (hc.symm.trans (Verity.Flock.Argument.toBytes_ofFn _))
   rw [Registered.sample_sixteen r (size.trans h16)] at sampled
   obtain ⟨hi, hk⟩ := Prod.mk.inj (Except.ok.inj sampled)
   have block : Challenge.block (Challenge.join (Fin.cast h16 a, ρ)) = Fin.cast h16 a := by
