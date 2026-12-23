@@ -234,8 +234,8 @@ theorem card_leafPos_eq (P : LigProver) {mPts : ℕ} (Tz : TabZK 𝔽 mPts) (t :
 
 /-- **SHVZK of the masked argument at Core's run, for a fitted masked session.** For a setting `Masked.fitted` builds,
 at the plain profile's tag class and one table, with `t` the statement `Masked.setup` returns: there is the masked table
-`Tz` of `t` (the deployed `y.table` of `maskedTable_of_setup`) such that, for every Ligerito prover `P` of the model and every reading `R` of
-`coinedOf P Tz t` at Core's coins that realizes the honest run on the window `windowZk` (`Realizes`, open), with the
+`Tz` of `t` (the deployed `y.table` of `maskedTable_of_setup`) such that, for every Ligerito prover `P` of the model and
+every reading `R` of `coinedOf P Tz t` at Core's coins that realizes the honest run on the window `windowZk` (`Realizes`, open), with the
 model's region values public (`PublicRegions`, open at this statement), Core's run of `Masked.protocol s` against
 `honestReplyZk sha512 s t` is `Verity.Security.SHVZK` within `εZk t` for the simulator `simZk R w0`, at every dummy
 witness `w0`. The simulator reads the statement, Core's coins and `w0`, and no witness. -/

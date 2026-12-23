@@ -61,10 +61,10 @@ import Proofs.Flock.Argument.TwoStage.Registered
 import Proofs.Flock.Argument.TwoStage.Fibre
 import Proofs.Flock.Argument.TwoStage.Run
 import Proofs.Flock.Argument.Masked.Table
-import Proofs.Flock.Argument.Masked.Complete
-import Proofs.Flock.Argument.Masked.Zk
 import Proofs.Flock.Argument.Masked.Headline
 import Proofs.Flock.Argument.Masked.Collisions
+import Proofs.Flock.Argument.Masked.Complete
+import Proofs.Flock.Argument.Masked.Zk
 
 /-!
 # Flock at Core's run: the reader's map
