@@ -708,7 +708,7 @@ def sameStatement (r : Registered) (t : Table) (L : Security.Sampled.PortLayout 
   let flock ← get (tableOf s)
   need (flock.ids == [h]) "Flock claims another instance"
   need ((List.finRange (chained t).size).all fun g =>
-    (g.val / t.wiring.stride == h && !t.chain.borrowed h (g.val % t.wiring.stride)) == decide (L.owner g = some (i,k)))
+    (g.val / t.wiring.stride == h && !t.chain.borrowed h (g.val % t.wiring.stride)) == decide (L.owner g = some ⟨i,k⟩))
     "the child owns other gates"
   let theirs ← get flock.ports
   let mine := (selected L one two i k).ports
@@ -777,7 +777,7 @@ def twoStage (mode : Mode) (dir out : System.FilePath) (i j : Nat) : IO Unit := 
         let st := selected L one (two i) ⟨i,lt⟩ ⟨k,lk⟩
         let salts := (c.child i ⟨k % 2,Nat.mod_lt _ (by decide)⟩).map (·.salt)
         let w : st.Witness := ⟨trace,fun q => rowBits 1536 (salts.getD q.val .empty)⟩
-        need (Reference.gates (chained t) (fun g => decide (L.owner g = some (⟨i,lt⟩,⟨k,lk⟩))) trace) "a gate of the child"
+        need (Reference.gates (chained t) (fun g => decide (L.owner g = some ⟨⟨i,lt⟩,⟨k,lk⟩⟩)) trace) "a gate of the child"
         need (Reference.ports st w) "an opening of the child"
     IO.println s!"Holds   both children of block {i} in one trace: every gate, and the three openings of each"
   let swap := fun (q : Nat) (b : ByteArray) => one.extract 0 (128*q) ++ b ++ one.extract (128*(q+1)) one.size

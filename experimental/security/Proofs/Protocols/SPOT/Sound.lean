@@ -18,9 +18,9 @@ variable {A R B : Type} {Op : Nat → Type} {Blind : Type} {width : Nat}
 structure Reading (s : SPOT.Table A R B) (D : CircuitDescription Op) (commit : Commitment Blind width)
     (eval : ∀ {n}, Op n → Bits n → Bool) (relation : Statement → Witness → Prop)
     (select : A × R → s.Child → Statement) where
-  child : s.Child → D.Gate → Prop
+  assign : D.Gate → Option s.Child
   ports : A × R → s.Child → Ports D.Gate width
-  witness : ∀ w j, Witness → (⟨child j, ports w j⟩ : CircuitStatement D commit).Witness
+  witness : ∀ w j, Witness → (⟨(s.partition assign).child j.1 j.2, ports w j⟩ : CircuitStatement D commit).Witness
   holds : ∀ w j a, relation (select w j) a → CircuitStatement.Holds _ eval (witness w j a)
 
 namespace Reading
@@ -34,7 +34,7 @@ open Classical in
     acceptance only: the extractor reruns the base prover on coins of its
     own, so the witness depends on the samples and the seed. -/
 noncomputable def extracted : Extracted s (Coins × Seed) D commit eval where
-  child := read.child
+  assign := read.assign
   ports := read.ports
   witness w r j := ((E (select w j) r.2).extract (oracle w j)).bind fun a =>
     if relation (select w j) a then some (read.witness w j a) else none
@@ -97,8 +97,8 @@ end Reading
     same list of trials, so it holds whether their coins are shared or
     drawn apart and no independence is modelled.
 
-    For a `PortLayout` whose `check` passes, `coverage`, `ρ` and `tables`
-    are `PortLayout.coverage`, `PortLayout.refinement` and
+    For a `PortLayout` whose `check` passes, `coverage`, `ported` and `tables`
+    are `PortLayout.coverage`, `PortLayout.ported_ports` and
     `PortLayout.tables`. The base argument's side supplies `base`,
     `counted` and `read`. -/
 theorem two_stage_sound {s : SPOT.Table A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
@@ -115,19 +115,18 @@ theorem two_stage_sound {s : SPOT.Table A R B} {harmful : (B → Bool) → Prop}
     (counted : ∀ w ∈ s.pairs, ∀ j ∈ s.selected w, ∀ event,
       within (p.base w.1 w.2 j) (d.statement x p.first w.1 (p.second w.1) w.2 j) event → hits trials event ≤ ε w j)
     (read : Reading s D commit eval relation fun w j => d.statement x p.first w.1 (p.second w.1) w.2 j)
-    {parent : B → D.Gate → Prop} (ρ : Refinement s D parent read.child read.ports)
-    (tables : Tables s D parent read.ports) :
+    (ported : Ported s D read.assign read.ports) (tables : Tables s D read.assign read.ports) :
     ∃ E, efficient E ∧
       let y := read.extracted E fun w j c =>
         baseRun (p.base w.1 w.2 j) (baseVerifier c) (d.statement x p.first w.1 (p.second w.1) w.2 j)
       let accepted := fun u : (A × R) × (Coins × Seed) =>
         accepts d ok x (run d baseRun p (verifier baseVerifier (u.1.1, u.1.2, u.2.1)) x)
-      y.Bounded parent harmful δ trials tables.one tables.two accepted
+      y.Bounded harmful δ trials tables.one tables.two accepted
         (s.pairs.map fun w => ((s.selected w).map fun j => ε w j).sum).sum := by
   obtain ⟨E, fast, sound⟩ := base
   refine ⟨E, fast, ?_⟩
   intro y accepted
-  refine (two_stage_extracted y tables trials accepted coverage ρ).mono ?_
+  refine (two_stage_extracted y tables trials accepted coverage ported).mono ?_
   unfold Extracted.lost SPOT.Table.joint
   rw [hits.rows]
   refine sum_le _ fun w hw => Nat.le_trans (hits.mono trials fun r h => ?_)

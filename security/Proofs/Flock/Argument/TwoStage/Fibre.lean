@@ -22,11 +22,11 @@ variable {A R B Q : Type} {Op : Nat → Type} {Blind : Type} {width : Nat} {s : 
 
 /-- **`Bounded` holds of every event inside the accepting one.** Both of its counts are of runs the event
 holds on. Candidate for Core's `Extracted.lean`. -/
-theorem Bounded.of_accepted {parent : B → D.Gate → Prop} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
+theorem Bounded.of_accepted {harmful : (B → Bool) → Prop} {ε : ErrorRate}
     {trials : List Q} {one : List (Entry D.Gate width)} {two : A → List (Entry D.Gate width)}
     {accepted accepted' : (A × R) × Q → Prop} {K : Nat}
-    (h : x.Bounded parent harmful ε trials one two accepted K) (sub : ∀ u, accepted' u → accepted u) :
-    x.Bounded parent harmful ε trials one two accepted' K := by
+    (h : x.Bounded harmful ε trials one two accepted K) (sub : ∀ u, accepted' u → accepted u) :
+    x.Bounded harmful ε trials one two accepted' K := by
   obtain ⟨β, small, explained, survive⟩ := h
   exact ⟨β, small, Nat.le_trans (hits.mono _ fun u hu => ⟨sub u hu.1, hu.2⟩) explained,
     survive.imp id fun le => Nat.le_trans (hits.mono _ sub) le⟩

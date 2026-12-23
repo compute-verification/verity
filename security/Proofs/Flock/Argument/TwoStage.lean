@@ -238,8 +238,7 @@ theorem two_stage_sound {s : SPOT.Table A R B} {harmful : (B → Bool) → Prop}
     (needs : ∀ a r, d.selected x a r = s.selected (a, r)) (p : Prover C₁ A C₂ R s.Child (Rounds.Reply Ask))
     (read : Reading s D commit eval (fun st => Argued.Related F (key st)) fun w j =>
       d.statement x p.first w.1 (p.second w.1) w.2 j)
-    {parent : B → D.Gate → Prop} (ρ : Refinement s D parent read.child read.ports)
-    (tables : Tables s D parent read.ports) :
+    (ported : Ported s D read.assign read.ports) (tables : Tables s D read.assign read.ports) :
     ∃ E : S → Argued.Seed F reruns → Extractor (Argued.Coins F) (Except String History) (Argued.Witness F),
       (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
       let y := read.extracted E fun w j ω =>
@@ -247,13 +246,13 @@ theorem two_stage_sound {s : SPOT.Table A R B} {harmful : (B → Bool) → Prop}
       let accepted := fun u : (A × R) × (Argued.Coins F × Argued.Seed F reruns) =>
         Sampled.accepts d (fun st out => Accepted (F (key st)).setting out) x
           (Sampled.run d (fun prover ω st => Argued.run F prover ω (key st)) p (verifier id (u.1.1, u.1.2, u.2.1)) x)
-      y.Bounded parent harmful δ (trials id) tables.one tables.two accepted
+      y.Bounded harmful δ (trials id) tables.one tables.two accepted
         (s.pairs.map fun w => ((s.selected w).map fun j =>
           ⌊Argued.error F reruns (key (d.statement x p.first w.1 (p.second w.1) w.2 j)) (p.base w.1 w.2 j) *
             Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum :=
   Sampled.two_stage_sound coverage (Argued.knowledge_sound F key reruns positive) d x needs p
     (fun _ _ _ _ event bound => hits_le_of_pr id event bound)
-    read ρ tables
+    read ported tables
 
 /-! ## At a chain's layout -/
 
@@ -371,7 +370,7 @@ def reading (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < c.wiring.str
     Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
       (fun st => Argued.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () stageOne w.1 (stageTwo w.1) w.2 j) where
-  child j := (layout c blocks r₁).child j.1 j.2
+  assign := (layout c blocks r₁).owner
   ports w j := (layout c blocks r₁).ports (Verity.Flock.Argument.first (layout c blocks r₁) stageOne)
     (second (layout c blocks r₁) stageTwo w.1) j.1 j.2
   witness _ j a := ⟨c.lift (retrace a.2.trace) (2 * j.1.val + j.2.val),
@@ -403,7 +402,7 @@ def BoundOn (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c block
     let L := layout c blocks r₁
     let y := read.extracted E fun w j ω =>
       Argued.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-    y.Bounded L.parent (fun M => 1 ≤ L.bad M) ⟨31, 32⟩ (trials id)
+    y.Bounded (fun M => 1 ≤ L.bad M) ⟨31, 32⟩ (trials id)
       (L.first (Verity.Flock.Argument.first L p.first)) (fun i => L.second (second L p.second i) i) accepted
       (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
         ⌊Argued.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
@@ -472,7 +471,7 @@ theorem two_stage_chain (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < 
     (sel : Selects F key r₁ p.first p.second) : Bound p (reading wf small sel) reruns :=
   two_stage_sound ((layout c blocks r₁).coverage_pairs sixteen rfl) F reruns positive key
     (design (layout c blocks r₁)) () (fun _ _ => rfl) p (reading wf small sel)
-    ((layout c blocks r₁).refinement (Verity.Flock.Argument.first _ p.first) (second _ p.second) ok)
+    ((layout c blocks r₁).ported_ports (Verity.Flock.Argument.first _ p.first) (second _ p.second) ok)
     ((layout c blocks r₁).tables (Verity.Flock.Argument.first _ p.first) (second _ p.second) ok)
 
 /-! ## At a registered table -/

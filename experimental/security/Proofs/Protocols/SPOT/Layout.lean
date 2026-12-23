@@ -3,7 +3,7 @@ import security.Proofs.Protocols.SPOT.Extracted
 
 /-! A checked two-stage layout meets the structural hypotheses of
     two-stage SPOT under the uniform design: its executable checks give
-    the `Refinement` and the `Tables` that `two_stage_extracted` and
+    the `Ported` and the `Tables` that `two_stage_extracted` and
     `two_stage_sound` read. The first challenge selects one block and the
     second one child of it. The
     prover's strategy fixes the stage-one commitments, and the stage-two
@@ -19,12 +19,6 @@ namespace PortLayout
 def design : SPOT.Table (Fin L.blocks) (Fin L.children) (Fin L.blocks) :=
   ⟨List.finRange L.blocks, List.finRange L.children, fun i => [i], fun _ => L.children, fun _ r _ => [r]⟩
 
-theorem cover (j : Fin L.blocks) (g : D.Gate) : L.parent j g ↔ ∃ k, L.child j k g := Iff.rfl
-
-theorem apart (j : Fin L.blocks) (k l : Fin L.children) (g : D.Gate) (a : L.child j k g) (b : L.child j l g) :
-    k = l :=
-  congrArg Prod.snd (Option.some.inj (a.symm.trans b))
-
 theorem ports_fst (one : Fin L.blocks → Nat → Bits width) (two : Nat → Bits width)
     (j : Fin L.blocks) (k : Fin L.children) : (L.ports one two j k).map (·.1) = L.listed j k := by
   unfold ports listed
@@ -32,7 +26,7 @@ theorem ports_fst (one : Fin L.blocks → Nat → Bits width) (two : Nat → Bit
   congr 1 <;> (funext q; rw [Option.map_map]; cases (L.one j)[q]? <;> cases (L.two j)[q]? <;> rfl)
 
 private theorem covers_some {j : Fin L.blocks} {k : Fin L.children} {g : D.Gate}
-    (h : L.covers (some (j,k)) g = true) : ∃ p ∈ L.listed j k, g ∈ p.gates := by
+    (h : L.covers (some ⟨j,k⟩) g = true) : ∃ p ∈ L.listed j k, g ∈ p.gates := by
   obtain ⟨p,mem,inside⟩ := List.any_eq_true.mp h
   exact ⟨p,mem,List.contains_iff_mem.mp inside⟩
 
@@ -56,16 +50,16 @@ theorem ported_of (ok : L.ported = true) (one : Fin L.blocks → Nat → Bits wi
     exact this.resolve_left differ
   rcases edge with (⟨inside,input⟩ | ⟨outside,h,inside,mem⟩) | ⟨inside,⟨i,rfl⟩ | ⟨h,outside,mem⟩⟩
   · have := (gates g).1
-    rw [input, Bool.false_or, show L.owner g = some (j,k) from inside] at this
+    rw [input, Bool.false_or, show L.owner g = some ⟨j,k⟩ from inside] at this
     exact L.covers_some this
   · have := (across h mem fun same => outside (same.trans inside)).1
-    rw [show L.owner h = some (j,k) from inside] at this
+    rw [show L.owner h = some ⟨j,k⟩ from inside] at this
     exact L.covers_some this
   · have := List.all_eq_true.mp ok.2 i (List.mem_finRange i)
-    rw [show L.owner (D.output i) = some (j,k) from inside] at this
+    rw [show L.owner (D.output i) = some ⟨j,k⟩ from inside] at this
     exact L.covers_some this
   · have := (across h mem fun same => outside (same.symm.trans inside)).2
-    rw [show L.owner g = some (j,k) from inside] at this
+    rw [show L.owner g = some ⟨j,k⟩ from inside] at this
     exact L.covers_some this
 
 private theorem eq_of_nodup_map {α β : Type} {f : α → β} {l : List α} (distinct : (l.map f).Nodup) {a b : α}
@@ -139,7 +133,7 @@ theorem shared_of (closed : L.closed = true) (interior : L.interior = true)
     have inside : ∀ h, L.parent j h ↔ (L.owner h).map (·.1) = some j := fun h => by
       constructor
       · rintro ⟨k,own⟩
-        rw [show L.owner h = some (j,k) from own]
+        rw [show L.owner h = some ⟨j,k⟩ from own]
         rfl
       · intro own
         obtain ⟨⟨j',k⟩,owned,same⟩ := Option.map_eq_some_iff.mp own
@@ -159,16 +153,15 @@ theorem shared_of (closed : L.closed = true) (interior : L.interior = true)
 
 variable (one : Fin L.blocks → Nat → Bits width) (two : Fin L.blocks → Nat → Bits width)
 
-/-- The children partition each block and every statement ports its
-    child's boundary. -/
-theorem refinement (ok : L.check = true) :
-    Refinement L.design D L.parent (fun j => L.child j.1 j.2) fun w j => L.ports one (two w.1) j.1 j.2 := by
+/-- Every statement ports its child's boundary. -/
+theorem ported_ports (ok : L.check = true) :
+    Ported L.design D L.owner fun w j => L.ports one (two w.1) j.1 j.2 := by
   simp only [check, Bool.and_eq_true] at ok
-  exact ⟨L.cover, L.apart, fun w j g edge => L.ported_of ok.1.1.1 one (two w.1) j.1 j.2 g edge⟩
+  exact fun w j g edge => L.ported_of ok.1.1.1 one (two w.1) j.1 j.2 g edge
 
 /-- The entries of both stages under the commitments of a strategy. -/
 def tables (ok : L.check = true) :
-    Tables L.design D L.parent fun w j => L.ports one (two w.1) j.1 j.2 where
+    Tables L.design D L.owner fun w j => L.ports one (two w.1) j.1 j.2 where
   one := L.first one
   two i := L.second (two i) i
   separate i := by

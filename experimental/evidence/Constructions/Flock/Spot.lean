@@ -75,10 +75,10 @@ def gates (n h : Nat) (r : List Nat) : List (c.circuit n).Gate :=
 
 /-- The child that owns a gate: its instance, but for a position the
     instance borrows. -/
-def owner (blocks : Nat) (g : Nat) : Option (Fin blocks × Fin 2) :=
+def owner (blocks : Nat) (g : Nat) : Option (Partition.Child fun _ : Fin blocks => 2) :=
   let h := g / c.wiring.stride
   if c.borrowed h (g % c.wiring.stride) then none
-  else if lt : h/2 < blocks then some (⟨h/2,lt⟩,⟨h%2,Nat.mod_lt _ (by decide)⟩) else none
+  else if lt : h/2 < blocks then some ⟨⟨h/2,lt⟩,⟨h%2,Nat.mod_lt _ (by decide)⟩⟩ else none
 
 end Chain
 

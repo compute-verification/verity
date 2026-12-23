@@ -7,8 +7,7 @@ import evidence.Examples.Circuit
     either the block is correct at the extracted stage-one trace or at
     most one of the two sample pairs is accepted. Then examples where,
     without one hypothesis of `two_stage_sound`, the conclusion is false:
-    coverage, each field of the refinement, the tables and knowledge
-    soundness. The tables' two fields are refuted together,
+    coverage, the listed ports, the tables and knowledge soundness. The tables' two fields are refuted together,
     since each alone can be met by changing the table. That the design
     selects exactly the plan's children has no example: it only says which
     protocol the theorem is about. -/
@@ -196,9 +195,26 @@ theorem coverage : Coverage plan.design plan.first plan.second harm ⟨1, 2⟩ :
     rw [lost]
     decide
 
-def parent (g : two.Gate) : Prop := g.val ≠ 0
+/-- Each negation is a child, and the input gate is in none. -/
+def assign (g : two.Gate) : Option plan.Child :=
+  match g with
+  | ⟨0, _⟩ => none
+  | ⟨1, _⟩ => some ⟨(), 0⟩
+  | ⟨2, _⟩ => some ⟨(), 1⟩
 
-def child (k : Fin 2) (g : two.Gate) : Prop := g.val = k.val + 1
+abbrev parent : two.Gate → Prop := (plan.partition assign).parent ()
+
+abbrev child : Fin 2 → two.Gate → Prop := (plan.partition assign).child ()
+
+theorem claims (k : Fin 2) (g : two.Gate) : child k g ↔ g.val = k.val + 1 := by
+  revert k g
+  unfold child Partition.child
+  decide
+
+theorem inside (g : two.Gate) : parent g ↔ g.val ≠ 0 := by
+  revert g
+  unfold parent Partition.parent Partition.child
+  decide
 
 /-- Stage one commits to the input and the output, stage two to the
     middle gate. Each child's statement lists its input and its output. -/
@@ -216,7 +232,7 @@ abbrev SpotProver := Sampled.Prover (Bits 2 × Bits 2) Unit (Bits 2) (Fin 2) pla
 /-- The selected statements are statements about the children already. -/
 def reading (c₁ : Bits 2 × Bits 2) (c₂ : Unit → Bits 2) : Reading plan two padded eval relation
     (fun w j => design.statement () c₁ w.1 (c₂ w.1) w.2 j) where
-  child j := child j.2
+  assign := assign
   ports w j := ports c₁ (c₂ w.1) j.2
   witness _ _ a := ⟨a.1, fun i => a.2 i⟩
   holds _ _ _ h := h
@@ -227,19 +243,10 @@ def one (c₁ : Bits 2 × Bits 2) : List (Entry two.Gate 2) := [(port g0, c₁.1
 /-- The stage-two entries under a first sample. -/
 def later (c₂ : Unit → Bits 2) (i : Unit) : List (Entry two.Gate 2) := [(port g1, c₂ i)]
 
-theorem cover (g : two.Gate) : parent g ↔ ∃ k : Fin 2, child k g := by
-  match g with
-  | ⟨0, _⟩ => exact ⟨fun h => absurd rfl h, fun ⟨k, h⟩ => (nomatch h)⟩
-  | ⟨1, _⟩ => exact ⟨fun _ => ⟨0, rfl⟩, fun _ => Nat.succ_ne_zero _⟩
-  | ⟨2, _⟩ => exact ⟨fun _ => ⟨1, rfl⟩, fun _ => Nat.succ_ne_zero _⟩
-
-theorem apart (k l : Fin 2) (g : two.Gate) (h : child k g) (h' : child l g) : k = l :=
-  Fin.ext (by unfold child at h h'; omega)
-
 theorem ported (c₁ : Bits 2 × Bits 2) (c₂ : Bits 2) (k : Fin 2) (g : two.Gate)
     (h : two.boundary (child k) g) : ∃ p ∈ ports c₁ c₂ k, g ∈ p.1.gates := by
   rw [edge] at h
-  simp only [child] at h
+  simp only [claims] at h
   have hg : g = g0 ∨ g = g1 ∨ g = g2 := by
     simp only [g0, g1, g2, Fin.ext_iff]
     have := g.isLt
@@ -270,9 +277,9 @@ theorem interior : ¬two.boundary parent g1 := by
   rw [edge]
   rintro (⟨-, h⟩ | ⟨h, -⟩ | ⟨-, h | ⟨x, hx, hr⟩⟩)
   · exact absurd h (by decide)
-  · exact h (Nat.succ_ne_zero 0)
+  · exact h ((inside _).mpr (Nat.succ_ne_zero 0))
   · exact absurd h (by decide)
-  · exact hx (by unfold parent; change 1 + 1 = x.val at hr; omega)
+  · exact hx ((inside _).mpr (by change 1 + 1 = x.val at hr; omega))
 
 theorem shared (c₁ : Bits 2 × Bits 2) (c₂ : Unit → Bits 2) (w : Unit × Fin 2) (j : plan.Child) :
     ∀ p ∈ (reading c₁ c₂).ports w j,
@@ -299,12 +306,11 @@ theorem single (c₁ : Bits 2 × Bits 2) (c₂ : Unit → Bits 2) (w : Unit × F
 
 /-- The protocol's entries: input and output at stage one, the middle
     gate at stage two. -/
-def tables (c₁ : Bits 2 × Bits 2) (c₂ : Unit → Bits 2) : Tables plan two (fun _ => parent) (reading c₁ c₂).ports :=
+def tables (c₁ : Bits 2 × Bits 2) (c₂ : Unit → Bits 2) : Tables plan two assign (reading c₁ c₂).ports :=
   ⟨one c₁, later c₂, separate c₁ c₂, fun w j _ => shared c₁ c₂ w j⟩
 
-theorem refinement (c₁ : Bits 2 × Bits 2) (c₂ : Unit → Bits 2) :
-    Refinement plan two (fun _ => parent) (reading c₁ c₂).child (reading c₁ c₂).ports :=
-  ⟨fun _ => cover, fun _ => apart, fun _ j => ported _ _ j.2⟩
+theorem listed (c₁ : Bits 2 × Bits 2) (c₂ : Unit → Bits 2) : Ported plan two assign (reading c₁ c₂).ports :=
+  fun _ j => ported _ _ j.2
 
 /-- Both sample pairs under the one trial. -/
 abbrev runs : List ((Unit × Fin 2) × (Unit × Unit)) := plan.joint [((), ())]
@@ -328,13 +334,13 @@ open Classical in
 theorem sound (P : SpotProver) :
     ∃ E : CircuitStatement two padded → Unit → Extractor Unit (Option Opening) Opening,
       (∀ s σ (o : Unit → Option Opening), (E s σ).reruns o ≤ 1) ∧
-      (extracted P E).unexplained (fun _ => parent) [((), ())] (one P.first) (later P.second) (accepted P) = 0 ∧
-      (¬incorrect two eval (fun g => some ((extracted P E).first [((), ())] (one P.first) g)) (fun _ : Unit => parent) () ∨
+      (extracted P E).unexplained [((), ())] (one P.first) (later P.second) (accepted P) = 0 ∧
+      (¬incorrect two eval (fun g => some ((extracted P E).first [((), ())] (one P.first) g)) (plan.partition assign).parent () ∨
         hits runs (accepted P) ≤ 1) := by
   obtain ⟨E, fast, bounded⟩ := two_stage_sound coverage (Reveal.sound relation) design ()
     (fun _ _ => rfl) P (trials := [((), ())]) (ε := fun _ _ => 0) (fun _ _ _ _ _ h => h)
-    (reading P.first P.second) (refinement P.first P.second) (tables P.first P.second)
-  have bounded : (extracted P E).Bounded (fun _ => parent) harm ⟨1, 2⟩ [((), ())] (one P.first) (later P.second)
+    (reading P.first P.second) (listed P.first P.second) (tables P.first P.second)
+  have bounded : (extracted P E).Bounded harm ⟨1, 2⟩ [((), ())] (one P.first) (later P.second)
       (accepted P) 0 := bounded
   obtain ⟨explained, survive⟩ := bounded.of_binding (binding (extracted P E) (single _ _) _)
   exact ⟨E, fast, Nat.le_zero.mp explained, survive.imp (fun safe bad => safe (decide_eq_true bad)) id⟩
@@ -355,7 +361,7 @@ theorem honest_accepted (u : (Unit × Fin 2) × (Unit × Unit)) : accepted hones
   match k with
   | ⟨0, _⟩ =>
     refine ⟨fun g hg => (follows _ g).mpr fun h hh => ?_, fun i => ?_⟩
-    · have hg : g.val = 1 := hg
+    · have hg : g.val = 1 := (claims _ _).mp hg
       have : h.val = 0 := by omega
       simp [opening, hg, this]
     · match i with
@@ -363,7 +369,7 @@ theorem honest_accepted (u : (Unit × Fin 2) × (Unit × Unit)) : accepted hones
       | ⟨1, _⟩ => funext b; match b with | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl
   | ⟨1, _⟩ =>
     refine ⟨fun g hg => (follows _ g).mpr fun h hh => ?_, fun i => ?_⟩
-    · have hg : g.val = 2 := hg
+    · have hg : g.val = 2 := (claims _ _).mp hg
       have : h.val = 1 := by omega
       simp [opening, hg, this]
     · match i with
@@ -375,7 +381,7 @@ theorem honest_accepted (u : (Unit × Fin 2) × (Unit × Unit)) : accepted hones
 theorem honest_survives :
     ∃ E : CircuitStatement two padded → Unit → Extractor Unit (Option Opening) Opening,
       ¬incorrect two eval (fun g => some ((extracted honest E).first [((), ())] (one honest.first) g))
-        (fun _ : Unit => parent) () := by
+        (plan.partition assign).parent () := by
   obtain ⟨E, -, -, survive⟩ := sound honest
   refine ⟨E, survive.resolve_right fun few => ?_⟩
   rw [hits.all runs fun u _ => honest_accepted u] at few
@@ -396,26 +402,26 @@ def wrong : Bits 2 × Bits 2 := (bit true, bit false)
     verdict, under one trial. -/
 abbrev Conclusion (ε : ErrorRate) (late : Unit → List (Entry two.Gate 2)) (x : Extracted plan Unit two padded eval)
     (accepted : (Unit × Fin 2) × Unit → Prop) : Prop :=
-  x.Bounded (fun _ => parent) harm ε [()] (one wrong) late accepted (x.lost [()] accepted)
+  x.Bounded harm ε [()] (one wrong) late accepted (x.lost [()] accepted)
 
-/-- `two_stage_extracted` proves it from coverage, a refinement and
+/-- `two_stage_extracted` proves it from coverage, listed ports and
     tables over the wrong commitments. -/
-theorem conclusion {ε : ErrorRate} (covered : Coverage plan.design plan.first plan.second harm ε) (x : Extracted plan Unit two padded eval)
-    (ρ : Refinement plan two (fun _ => parent) x.child x.ports)
-    (T : Tables plan two (fun _ => parent) x.ports) (stageOne : T.one = one wrong)
+theorem conclusion {ε : ErrorRate} (covered : Coverage plan.design plan.first plan.second harm ε) 
+    (x : Extracted plan Unit two padded eval) (ported : Ported plan two x.assign x.ports)
+    (T : Tables plan two x.assign x.ports) (stageOne : T.one = one wrong)
     (accepted : (Unit × Fin 2) × Unit → Prop) : Conclusion ε T.two x accepted := by
-  have := two_stage_extracted x T [()] accepted covered ρ
+  have := two_stage_extracted x T [()] accepted covered ported
   rwa [stageOne] at this
 
 /-- The block is incorrect at every trace with input true and output
     false. -/
 theorem incorrect_parent (first : two.Trace) (input : first g0 = true) (output : first g2 = false) :
-    incorrect two eval (fun g => some (first g)) (fun _ : Unit => parent) () := by
+    incorrect two eval (fun g => some (first g)) (plan.partition assign).parent () := by
   rintro ⟨τ, agree, ok⟩
-  have e0 := agree g0 ((edge _ _).mpr (.inr (.inl ⟨fun h => h rfl, g1, Nat.succ_ne_zero 0, rfl⟩)))
-  have e2 := agree g2 ((edge _ _).mpr (.inr (.inr ⟨Nat.succ_ne_zero 1, .inl rfl⟩)))
-  have c1 := (follows τ g1).mp (ok g1 (Nat.succ_ne_zero 0)) g0 rfl
-  have c2 := (follows τ g2).mp (ok g2 (Nat.succ_ne_zero 1)) g1 rfl
+  have e0 := agree g0 ((edge _ _).mpr (.inr (.inl ⟨fun h => (inside _).mp h rfl, g1, (inside _).mpr (Nat.succ_ne_zero 0), rfl⟩)))
+  have e2 := agree g2 ((edge _ _).mpr (.inr (.inr ⟨(inside _).mpr (Nat.succ_ne_zero 1), .inl rfl⟩)))
+  have c1 := (follows τ g1).mp (ok g1 ((inside _).mpr (Nat.succ_ne_zero 0))) g0 rfl
+  have c2 := (follows τ g2).mp (ok g2 ((inside _).mpr (Nat.succ_ne_zero 1))) g1 rfl
   simp only [input, output, Option.some.injEq] at e0 e2
   rw [← e2, c1, ← e0] at c2
   exact absurd c2 (by decide)
@@ -425,7 +431,7 @@ open Classical in
     accepted run lost a witness and more runs are accepted than the
     error rate allows of the two. -/
 theorem refute (ε : ErrorRate) (late : Unit → List (Entry two.Gate 2)) (x : Extracted plan Unit two padded eval)
-    (accepted : (Unit × Fin 2) × Unit → Prop)
+    (accepted : (Unit × Fin 2) × Unit → Prop) (same : x.assign = assign)
     (single : ∀ w j, ∀ e ∈ x.ports w j, ∃ g, e.1.gates = [g])
     (input : ∃ u ∈ plan.joint [()], (x.value (port g0, bit true) u).isSome)
     (kept : ∀ u, accepted u → ∀ j ∈ plan.selected u.1, x.witness u.1 u.2 j ≠ none)
@@ -443,7 +449,7 @@ theorem refute (ε : ErrorRate) (late : Unit → List (Entry two.Gate 2)) (x : E
     first_false x single (List.mem_cons_of_mem _ List.mem_cons_self) rfl
       (unique g2 _ (List.mem_cons_of_mem _ List.mem_cons_self) rfl) rfl
   rcases survive with safe | rare
-  · exact safe (decide_eq_true (incorrect_parent _ first0 first2))
+  · exact safe (by rw [same]; exact decide_eq_true (incorrect_parent _ first0 first2))
   · rw [lost] at rare
     exact absurd (Nat.lt_of_lt_of_le many rare) (Nat.lt_irrefl _)
 
@@ -459,20 +465,20 @@ theorem commits {n : Nat} (g : (chain n).Gate) (τ : (chain n).Trace) :
 theorem negates (a b c : Bool) (k : Fin 2) (ok : k.val = 0 ∧ b = !a ∨ k.val = 1 ∧ c = !b) (g : two.Gate)
     (hg : child k g) : two.correctAt eval (opening a b c).1 g := by
   refine (follows _ g).mpr fun h hh => ?_
-  have hg : g.val = k.val + 1 := hg
+  have hg : g.val = k.val + 1 := (claims _ _).mp hg
   rcases ok with ⟨hk, rfl⟩ | ⟨hk, rfl⟩
   · have : h.val = 0 := by omega
     simp [opening, hg, hk, this]
   · have : h.val = 1 := by omega
     simp [opening, hg, hk, this]
 
-/-- Children, their ports and the trace each child's witness shows, if
+/-- The ports of each child and the trace each child's witness shows, if
     it has one, as what an extractor returned. -/
-def layout (child : Fin 2 → two.Gate → Prop) (ports : Fin 2 → Ports two.Gate 2)
+def layout (ports : Fin 2 → Ports two.Gate 2)
     (shows : Fin 2 → Option (Bool × Bool × Bool))
     (holds : ∀ k v, shows k = some v → CircuitStatement.Holds (⟨child k, ports k⟩ : CircuitStatement two padded) eval
       ⟨(opening v.1 v.2.1 v.2.2).1, fun _ => false⟩) : Extracted plan Unit two padded eval where
-  child j := child j.2
+  assign := assign
   ports _ j := ports j.2
   witness _ _ j := (shows j.2).map fun v => ⟨(opening v.1 v.2.1 v.2.2).1, fun _ => false⟩
   holds w r j a h := by
@@ -480,18 +486,18 @@ def layout (child : Fin 2 → two.Gate → Prop) (ports : Fin 2 → Ports two.Ga
     exact holds _ v hv
 
 section Layout
-variable {child : Fin 2 → two.Gate → Prop} {ports : Fin 2 → Ports two.Gate 2}
+variable {ports : Fin 2 → Ports two.Gate 2}
   {shows : Fin 2 → Option (Bool × Bool × Bool)}
   {holds : ∀ k v, shows k = some v → CircuitStatement.Holds (⟨child k, ports k⟩ : CircuitStatement two padded) eval
     ⟨(opening v.1 v.2.1 v.2.2).1, fun _ => false⟩}
 
 theorem layout_input (v : Bool × Bool × Bool) (first : shows 0 = some v) (listed : (port g0, bit true) ∈ ports 0) :
-    ∃ u ∈ plan.joint [()], ((layout child ports shows holds).value (port g0, bit true) u).isSome :=
+    ∃ u ∈ plan.joint [()], ((layout ports shows holds).value (port g0, bit true) u).isSome :=
   ⟨(((), (⟨0, by decide⟩ : Fin 2)), ()), by decide, value_isSome _ (j := ⟨(), 0⟩) ((selected _ _).mpr rfl)
     (show (shows 0).map _ = _ by rw [first]; rfl) listed⟩
 
 theorem layout_kept (accepted : (Unit × Fin 2) × Unit → Prop) (shown : ∀ u, accepted u → shows u.1.2 ≠ none) :
-    ∀ u, accepted u → ∀ j ∈ plan.selected u.1, (layout child ports shows holds).witness u.1 u.2 j ≠ none :=
+    ∀ u, accepted u → ∀ j ∈ plan.selected u.1, (layout ports shows holds).witness u.1 u.2 j ≠ none :=
   fun u ok j hj gone => by
     obtain rfl := (selected _ j).mp hj
     exact shown u ok (Option.map_eq_none_iff.mp gone)
@@ -506,7 +512,7 @@ theorem both_accepted : hits (plan.joint [()]) (fun _ => True) = 2 :=
 /-- The honest layout of the wrong commitments. The second child has no
     witness, and the prover is accepted only on the first. -/
 def stopped : Extracted plan Unit two padded eval :=
-  layout child (ports wrong (bit false)) (fun k => if k.val = 0 then some (true, false, false) else none)
+  layout (ports wrong (bit false)) (fun k => if k.val = 0 then some (true, false, false) else none)
     fun k v hv => by
       match k with
       | ⟨0, _⟩ =>
@@ -522,7 +528,7 @@ def stopped : Extracted plan Unit two padded eval :=
     the conclusion. Every other hypothesis holds as for `sound`. -/
 theorem without_coverage : ¬Coverage plan.design plan.first plan.second harm ⟨0, 1⟩ ∧
     ¬Conclusion ⟨0, 1⟩ (later fun _ => bit false) stopped (fun u => u.1.2.val = 0) := by
-  refine ⟨fun ⟨_, _, covered⟩ => ?_, refute _ _ _ _ (fun w j => single wrong (fun _ => bit false) w j)
+  refine ⟨fun ⟨_, _, covered⟩ => ?_, refute _ _ _ _ rfl (fun w j => single wrong (fun _ => bit false) w j)
     (layout_input (true, false, false) rfl List.mem_cons_self)
     (layout_kept _ fun u ok => by simp [ok]) ?_⟩
   · have none := covered (fun _ => true) rfl (fun _ _ k => k.val = 1) fun _ _ _ _ _ => ⟨1, rfl⟩
@@ -539,7 +545,7 @@ theorem without_coverage : ¬Coverage plan.design plan.first plan.second harm �
     gate is in no port. Each child has a witness, with different middle
     bits. -/
 def unported : Extracted plan Unit two padded eval :=
-  layout child (fun k => if k.val = 0 then [(port g0, bit true)] else [(port g2, bit false)])
+  layout (fun k => if k.val = 0 then [(port g0, bit true)] else [(port g2, bit false)])
     (fun k => if k.val = 0 then some (true, false, false) else some (true, true, false))
     fun k v hv => by
       match k with
@@ -557,55 +563,25 @@ def unported : Extracted plan Unit two padded eval :=
 /-- The middle gate is on the first child's boundary and in none of its
     ports, and both runs are accepted with the block incorrect. -/
 theorem without_ported :
-    ¬(∀ w j g, two.boundary (unported.child j) g → ∃ p ∈ unported.ports w j, g ∈ p.1.gates) ∧
+    ¬Ported plan two assign unported.ports ∧
     ¬Conclusion ⟨1, 2⟩ (fun _ => []) unported (fun _ => True) := by
-  refine ⟨fun ported => ?_, refute _ _ _ _ (fun w j e he => ?_)
+  refine ⟨fun ported => ?_, refute _ _ _ _ rfl (fun w j e he => ?_)
     (layout_input (true, false, false) rfl List.mem_cons_self)
     (layout_kept _ fun u _ h => by split at h <;> cases h)
     (Nat.lt_of_lt_of_eq (Nat.lt_succ_self 1) both_accepted.symm)⟩
   · obtain ⟨p, hp, hg⟩ := ported ((), ⟨0, by decide⟩) ⟨(), 0⟩ g1
-      ((edge _ _).mpr (.inr (.inr ⟨rfl, (.inr ⟨g2, fun h => (nomatch h), rfl⟩)⟩)))
+      ((edge _ _).mpr (.inr (.inr ⟨rfl, (.inr ⟨g2, fun h => absurd ((claims _ _).mp h) (by decide), rfl⟩)⟩)))
     cases List.mem_singleton.mp hp
     exact absurd (List.mem_singleton.mp hg) (by decide)
   · simp only [unported, layout] at he
     split at he <;> rw [List.mem_singleton.mp he] <;> exact ⟨_, rfl⟩
-
-/-! ### Children that cover the block -/
-
-/-- The second child claims no gate. Its statement lists the middle and
-    output entries and holds at the committed values. -/
-def uncovered : Extracted plan Unit two padded eval :=
-  layout (fun k g => k.val = 0 ∧ g.val = 1) (ports wrong (bit false)) (fun _ => some (true, false, false))
-    fun k v hv => by
-      cases hv
-      match k with
-      | ⟨0, _⟩ =>
-        refine ⟨fun g hg => negates true false false 0 (.inl ⟨rfl, rfl⟩) g hg.2, fun i => ?_⟩
-        match i with
-        | ⟨0, _⟩ => exact commits g0 _
-        | ⟨1, _⟩ => exact commits g1 _
-      | ⟨1, _⟩ =>
-        refine ⟨fun g hg => absurd hg.1 (Nat.succ_ne_zero 0), fun i => ?_⟩
-        match i with
-        | ⟨0, _⟩ => exact commits g1 _
-        | ⟨1, _⟩ => exact commits g2 _
-
-/-- The output gate is in the block and in no child, and both runs are
-    accepted with the block incorrect. -/
-theorem without_cover : ¬(∀ b g, parent g ↔ ∃ k, uncovered.child ⟨b, k⟩ g) ∧
-    ¬Conclusion ⟨1, 2⟩ (later fun _ => bit false) uncovered (fun _ => True) := by
-  refine ⟨fun cover => ?_, refute _ _ _ _ (fun w j => single wrong (fun _ => bit false) w j)
-    (layout_input (true, false, false) rfl List.mem_cons_self)
-    (layout_kept _ fun u _ => by simp) (Nat.lt_of_lt_of_eq (Nat.lt_succ_self 1) both_accepted.symm)⟩
-  obtain ⟨k, -, h⟩ := (cover () g2).mp (Nat.succ_ne_zero 1)
-  exact absurd h (by decide)
 
 /-! ### One entry for each gate, listed by every statement that reads it -/
 
 /-- The second child commits to the middle gate again, as true. Each
     child has a witness and no entry is ever read two ways. -/
 def split : Extracted plan Unit two padded eval :=
-  layout child (fun k => if k.val = 0 then [(port g0, bit true), (port g1, bit false)]
+  layout (fun k => if k.val = 0 then [(port g0, bit true), (port g1, bit false)]
       else [(port g1, bit true), (port g2, bit false)])
     (fun k => if k.val = 0 then some (true, false, false) else some (true, true, false))
     fun k v hv => by
@@ -627,9 +603,9 @@ def split : Extracted plan Unit two padded eval :=
     to the middle gate puts it in two entries, and listing one leaves a
     statement's port in no entry. Whatever the stage-two entries, both
     runs are accepted with the block incorrect. -/
-theorem without_tables : (Tables plan two (fun _ => parent) split.ports → False) ∧
+theorem without_tables : (Tables plan two assign split.ports → False) ∧
     ∀ late, ¬Conclusion ⟨1, 2⟩ late split (fun _ => True) := by
-  refine ⟨fun T => ?_, fun late => refute _ _ _ _ (fun w j e he => ?_)
+  refine ⟨fun T => ?_, fun late => refute _ _ _ _ rfl (fun w j e he => ?_)
     (layout_input (true, false, false) rfl List.mem_cons_self)
     (layout_kept _ fun u _ h => by split at h <;> cases h)
     (Nat.lt_of_lt_of_eq (Nat.lt_succ_self 1) both_accepted.symm)⟩
@@ -645,112 +621,6 @@ theorem without_tables : (Tables plan two (fun _ => parent) split.ports → Fals
   · simp only [split, layout] at he
     split at he <;> rcases List.mem_cons.mp he with rfl | he <;>
       first | exact ⟨_, rfl⟩ | (rw [List.mem_singleton.mp he]; exact ⟨_, rfl⟩)
-
-/-! ### Children that are apart -/
-
-abbrev three := chain 3
-def h0 : three.Gate := ⟨0, by decide⟩
-def h1 : three.Gate := ⟨1, by decide⟩
-def h2 : three.Gate := ⟨2, by decide⟩
-def h3 : three.Gate := ⟨3, by decide⟩
-
-/-- Three negations refined into the first two and the last two, which
-    share the middle negation. Stage one claims input true and output
-    true. The first child lists the input and its output, the second its
-    input and the output, and each computes the shared gate inside, to a
-    different bit. -/
-def overlap : Extracted plan Unit three padded eval where
-  child j g := if j.2.val = 0 then g.val = 1 ∨ g.val = 2 else g.val = 2 ∨ g.val = 3
-  ports _ j := if j.2.val = 0 then [(port h0, bit true), (port h2, bit true)]
-    else [(port h1, bit true), (port h3, bit true)]
-  witness _ _ j := some ⟨fun g => if j.2.val = 0 then decide (g.val ≠ 1) else decide (g.val ≠ 2), fun _ => false⟩
-  holds := by
-    rintro w r ⟨_, k⟩ a h
-    cases h
-    match k with
-    | ⟨0, _⟩ =>
-      refine ⟨fun g hg => (follows _ g).mpr fun h hh => ?_, fun i => ?_⟩
-      · rcases (show g.val = 1 ∨ g.val = 2 from hg) with hg | hg
-        · have : h.val = 0 := by omega
-          simp [hg, this]
-        · have : h.val = 1 := by omega
-          simp [hg, this]
-      · match i with
-        | ⟨0, _⟩ => exact commits h0 _
-        | ⟨1, _⟩ => exact commits h2 _
-    | ⟨1, _⟩ =>
-      refine ⟨fun g hg => (follows _ g).mpr fun h hh => ?_, fun i => ?_⟩
-      · rcases (show g.val = 2 ∨ g.val = 3 from hg) with hg | hg
-        · have : h.val = 1 := by omega
-          simp [hg, this]
-        · have : h.val = 2 := by omega
-          simp [hg, this]
-      · match i with
-        | ⟨0, _⟩ => exact commits h1 _
-        | ⟨1, _⟩ => exact commits h3 _
-
-open Classical in
-/-- The children cover the block and share a gate. Every other
-    hypothesis holds, both runs are accepted with no witness lost, and the
-    block is incorrect at the extracted stage-one trace: the conclusion of
-    `two_stage_extracted` fails. -/
-theorem without_apart :
-    (∀ b g, g.val ≠ 0 ↔ ∃ k, overlap.child ⟨b, k⟩ g) ∧
-    ¬(∀ b k l g, overlap.child ⟨b, k⟩ g → overlap.child ⟨b, l⟩ g → k = l) ∧
-    ¬overlap.Bounded (fun _ g => g.val ≠ 0) harm ⟨1, 2⟩ [()] [(port h0, bit true), (port h3, bit true)]
-      (fun _ => [(port h1, bit true), (port h2, bit true)]) (fun _ => True) (overlap.lost [()] fun _ => True) := by
-  have single : ∀ w j, ∀ e ∈ overlap.ports w j, ∃ g, e.1.gates = [g] := by
-    intro w j e he
-    simp only [overlap] at he
-    split at he <;> rcases List.mem_cons.mp he with rfl | he <;>
-      first | exact ⟨_, rfl⟩ | (rw [List.mem_singleton.mp he]; exact ⟨_, rfl⟩)
-  refine ⟨fun _ g => ?_, fun apart => ?_, ?_⟩
-  · constructor
-    · intro hg
-      have := g.isLt
-      change g.val < 4 at this
-      by_cases g.val = 3
-      · exact ⟨1, .inr ‹_›⟩
-      · exact ⟨0, show g.val = 1 ∨ g.val = 2 by omega⟩
-    · rintro ⟨k, hk⟩
-      simp only [overlap] at hk
-      split at hk <;> omega
-  · exact absurd (apart () 0 1 h2 (.inr rfl) (.inl rfl)) (by decide)
-  intro bounded
-  obtain ⟨-, survive⟩ := bounded.of_binding (binding overlap single _)
-  have lost : overlap.lost [()] (fun _ => True) = 0 := hits.zero _ fun u _ ⟨_, j, _, gone⟩ => (nomatch gone)
-  have first0 : overlap.first [()] [(port h0, bit true), (port h3, bit true)] h0 = true :=
-    first_shown overlap single List.mem_cons_self rfl
-      (fun e' he' hg' => by
-        rcases List.mem_cons.mp he' with rfl | he'
-        · rfl
-        · rw [List.mem_singleton.mp he'] at hg'
-          exact absurd (List.mem_singleton.mp hg') (by decide))
-      ⟨(((), (⟨0, by decide⟩ : Fin 2)), ()), by decide,
-        value_isSome overlap (j := ⟨(), 0⟩) ((selected _ _).mpr rfl) rfl List.mem_cons_self⟩
-  have first3 : overlap.first [()] [(port h0, bit true), (port h3, bit true)] h3 = true :=
-    first_shown overlap single (List.mem_cons_of_mem _ List.mem_cons_self) rfl
-      (fun e' he' hg' => by
-        rcases List.mem_cons.mp he' with rfl | he'
-        · exact absurd (List.mem_singleton.mp hg') (by decide)
-        · exact List.mem_singleton.mp he')
-      ⟨(((), (⟨1, by decide⟩ : Fin 2)), ()), by decide,
-        value_isSome overlap (j := ⟨(), 1⟩) ((selected _ _).mpr rfl) rfl (List.mem_cons_of_mem _ List.mem_cons_self)⟩
-  have bad : incorrect three eval (fun g => some (overlap.first [()] [(port h0, bit true), (port h3, bit true)] g))
-      (fun _ : Unit => fun g : three.Gate => g.val ≠ 0) () := by
-    rintro ⟨τ, agree, ok⟩
-    have e0 := agree h0 ((edge _ _).mpr (.inr (.inl ⟨fun h => h rfl, h1, Nat.succ_ne_zero 0, rfl⟩)))
-    have e3 := agree h3 ((edge _ _).mpr (.inr (.inr ⟨Nat.succ_ne_zero 2, .inl rfl⟩)))
-    have c1 := (follows τ h1).mp (ok h1 (Nat.succ_ne_zero 0)) h0 rfl
-    have c2 := (follows τ h2).mp (ok h2 (Nat.succ_ne_zero 1)) h1 rfl
-    have c3 := (follows τ h3).mp (ok h3 (Nat.succ_ne_zero 2)) h2 rfl
-    simp only [first0, first3, Option.some.injEq] at e0 e3
-    rw [← e3, c2, c1, ← e0] at c3
-    exact absurd c3 (by decide)
-  rcases survive with safe | rare
-  · exact safe (decide_eq_true bad)
-  · rw [lost, both_accepted] at rare
-    exact absurd rare (by decide)
 
 /-! ### A knowledge-sound base argument -/
 
@@ -775,7 +645,7 @@ theorem without_knowledge (E : CircuitStatement two padded → Unit → Extracto
     let accepted := fun u : (Unit × Fin 2) × (Unit × Unit) => Sampled.accepts design (fun _ (_ : Unit) => True) ()
       (Sampled.run design (fun (_ _ : Unit) _ => ()) ⟨wrong, fun _ => bit false, fun _ _ _ => ()⟩
         (Sampled.verifier (fun _ : Unit => ()) (u.1.1, u.1.2, u.2.1)) ())
-    ¬y.Bounded (fun _ => parent) harm ⟨1, 2⟩ [((), ())] (one wrong) (later fun _ => bit false) accepted 0 := by
+    ¬y.Bounded harm ⟨1, 2⟩ [((), ())] (one wrong) (later fun _ => bit false) accepted 0 := by
   intro y accepted bounded
   obtain ⟨explained, -⟩ := bounded.of_binding (binding y (single wrong fun _ => bit false) _)
   refine absurd (List.countP_eq_zero.mp (Nat.le_zero.mp explained) (((), 1), ((), ())) (by decide)) ?_
