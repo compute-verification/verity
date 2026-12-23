@@ -9,6 +9,7 @@ import Proofs.Flock.Argument.Masked.Complete
 * `reached_reply`: on a history Core's run reaches before a prover's round, against any prover that never throws, the
   round is a reply turn, the history has its position's length, and every answer before it is Core's.
 * `stopsAt_reached`: there the refusal is a function of Core's coins alone (`StopsAt` at `liveAnswers`).
+* `points_of_fitted`: a fitted setting's two link points and `mPts`, which the two above take.
 * `runAt_honestReplyZkR`: **outside `OuterOneZk`** (no repetition's outer coins hold a `1`) Core's run against
   `honestReplyZkR` is its run against `honestReplyZk`, history and verdict, by `fold_congr`: two reply functions whose
   steps agree on every history one's run reaches give one run.
@@ -227,5 +228,25 @@ theorem runAt_honestReplyZkR (hp : s.schedule.points = 2) (hw : s.schedule.mPts 
       have hsz := (reached_reply hp hw hP hk hf hd hv).2.2.1
       unfold honestReplyZkR
       rw [hsz, ite_eq_right hs]
+
+/-- A fitted masked setting has two link points and the spec's `mPts` (`settingWith_ok`, `masked_setupHidden`): the
+`hp` and `hw` of `reached_reply` and `runAt_honestReplyZkR`. -/
+theorem points_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
+    s.schedule.points = 2 ∧ s.schedule.mPts = s.spec.mPts := by
+  have hset : ∃ b, Verity.Flock.Masked.setting p sample b = .ok s := by
+    unfold Verity.Flock.Masked.fitted fittedWith at h
+    obtain ⟨⟨spec, t⟩, -, h⟩ := FlockSoundness.except_bind_ok h
+    dsimp only at h
+    split at h
+    case isFalse => cases h
+    exact ⟨_, h⟩
+  obtain ⟨b, hset⟩ := hset
+  obtain ⟨-, -, -, -, -, -, -, hpts, hmw, -⟩ := settingWith_ok Verity.Flock.Masked.ops hset
+  have hspec := (masked_setupHidden hT hc hs).2.1
+  refine ⟨?_, hmw⟩
+  rw [hpts, hspec]
+  rfl
 
 end FlockArgument.Masked

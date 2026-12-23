@@ -130,24 +130,6 @@ theorem lawZk_of_point {Tz : TabZK 𝔽 mPts} (h : PointZk s t Tz) : LawZk s t T
 
 /-! ## The pointwise refinement, position by position -/
 
-/-- **Two reply functions whose steps agree on every history the second's run reaches give one fold.** -/
-theorem fold_congr (P Q : Rounds.Reply Ask) : ∀ (g : Rounds.Protocol Ask) (h : History),
-    (∀ k (hk : k < g.length) (h' : History), (g.take k).foldlM (Rounds.Protocol.step Q) h = .ok h' →
-      Rounds.Protocol.step P h' g[k] = Rounds.Protocol.step Q h' g[k]) →
-    g.foldlM (Rounds.Protocol.step P) h = g.foldlM (Rounds.Protocol.step Q) h
-  | [], _, _ => rfl
-  | r :: g, h, hyp => by
-    have h0 : Rounds.Protocol.step P h r = Rounds.Protocol.step Q h r := hyp 0 (by simp) h rfl
-    rw [List.foldlM_cons, List.foldlM_cons, h0]
-    cases hq : Rounds.Protocol.step Q h r with
-    | error e => rfl
-    | ok h1 =>
-      refine fold_congr P Q g h1 fun k hk h' hf => ?_
-      have := hyp (k + 1) (by simp; omega) h' (by
-        rw [List.take_succ_cons, List.foldlM_cons, hq]
-        exact hf)
-      simpa using this
-
 /-- **The pointwise refinement at each prover position**: on every history Core's run against the reading's messages
 reaches before round `k`, wherever the round reads all of its dependencies, the refusing honest prover's reply at a
 prover's round is the reading's message there. -/
@@ -196,11 +178,6 @@ theorem pointZk_of_run {Tz : TabZK 𝔽 mPts}
 
 /-! ## The pointwise refinement, from the answers -/
 
-/-- The position of Core's answer `j`: the link points at `3`, round `j`'s coins at `6 + 2j`. -/
-def ansPos : ℕ → ℕ
-  | 0 => 3
-  | j + 1 => 6 + 2 * j
-
 /-- **The refusing honest prover's message at position `k` on the answers `A`**: nothing where `StopsAt`, else the
 honest reply's layout (`msgsOfRun`) of the pure masked session on `A` and the window's tape. -/
 noncomputable def honestMsgA (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
@@ -236,81 +213,8 @@ theorem pointRunAt_of_ans (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s
       ((tabZk Tz t).T (czZk s t Tz c)).tab.Rand × (((tabZk Tz t).T (czZk s t Tz c)).tab.Hid → ZkView.Salt)}
     (h : PointAnsAt s t Tz g) : PointRunAt s t Tz g := by
   intro w hwt c x M G k hk h' hf xs hd hv
-  have hG : G = argument s.schedule.turns fun ms => (Verity.Flock.Masked.decision s ms).isOk := rfl
-  have hlenG : G.length = s.schedule.turns.length + 1 := by
-    rw [hG]; simp [argument, interaction, interactionFrom]
-  -- the round is a reply turn
-  have hkt : k < s.schedule.turns.length := by
-    by_contra hkt
-    have hk' : k = s.schedule.turns.length := by omega
-    apply hv
-    subst hk'
-    simp only [hG, argument]
-    rw [List.getElem_append_right (by simp [interaction, interactionFrom])]
-    simp [interaction, interactionFrom, Rounds.verdict]
-  obtain ⟨tk, htk⟩ : ∃ tk, s.schedule.turns[k]? = some tk := ⟨_, List.getElem?_eq_getElem hkt⟩
-  have hGk : G[k] = tk.round [] 0 k := by
-    have := argument_getElem? (dec := fun ms => (Verity.Flock.Masked.decision s ms).isOk) htk
-    rw [← hG, List.getElem?_eq_getElem hk] at this
-    exact Option.some.inj this
-  cases tk with
-  | coins b => exact absurd (by rw [hGk]; rfl) hv
-  | reply =>
-  -- the history's size
-  have hsize : h'.size = k := by
-    have := (Rounds.steps_extend hf).1
-    simp only [List.length_take, hlenG, Array.size_empty, Nat.zero_add] at this
-    rw [this]
-    omega
-  -- the reading's whole run
-  have hr : ∀ i r xs, ∃ o, live s (replyOf M) c.1 c.2 i r xs = .ok o := fun i r xs => by
-    unfold live
-    split
-    · exact respond_ok c.1 c.2 r xs
-    · exact ⟨_, rfl⟩
-  obtain ⟨m, hm⟩ := fold_ok hr G #[]
-  have hran : Rounds.Protocol.interact (argument s.schedule.turns fun ms => (Verity.Flock.Masked.decision s ms).isOk)
-      (live s (replyOf M) c.1 c.2) = .ok m := by
-    unfold Rounds.Protocol.interact
-    simp only [argument_valid, ↓reduceIte]
-    exact hm
-  have hpre : ∀ i, i < k → m[i]? = h'[i]? := by
-    have e : G = G.take k ++ G.drop k := (List.take_append_drop k G).symm
-    rw [e, List.foldlM_append, hf] at hm
-    intro i hi
-    exact (Rounds.steps_extend hm).2 i (by omega)
-  -- the earlier messages
-  have hdeps : G[k].dependencies = List.range k := by
-    rw [hGk]; simp [Turn.round, List.range_eq_range']
-  rw [hdeps] at hd
-  have hxs : ∀ i, i < k → ∃ y, m[i]?.join = some y ∧ xs[i]? = some y := fun i hi => by
-    obtain ⟨y, hy, hx⟩ := Rounds.mapM_get hd i (by simpa using hi)
-    refine ⟨y, ?_, hx⟩
-    rw [hpre i hi]
-    simpa using hy
-  have hA : ∀ j, ansPos j < k → answers xs j = liveAnswers s c.2 j := by
-    intro j hj
-    cases j with
-    | zero =>
-      obtain ⟨y, hy, hx⟩ := hxs 3 hj
-      have h3 : s.schedule.turns[3]? = some (.coins (128 * (2 * s.spec.mPts))) := by
-        rw [turns_eq hp hw]; rfl
-      have hc := entry_coins hran h3 hy
-      simp only [coinAt, show ¬ ((3 : ℕ) = 1) by decide, ↓reduceIte] at hc
-      show Claims.toMsg (bytesAt xs 3) = Claims.toMsg (bytesOf (some (List.ofFn c.2.1)))
-      unfold bytesAt bytesOf
-      rw [hx, ← hc]
-    | succ j =>
-      have hj' : j < (rounds s).length := by
-        have := turns_length (s := s)
-        change 6 + 2 * j < k at hj
-        omega
-      obtain ⟨y, hy, hx⟩ := hxs (6 + 2 * j) hj
-      have hc := entry_coins hran (turns_round hp hw hj').2 hy
-      rw [coinAt_round] at hc
-      show Claims.toMsg (bytesAt xs (6 + 2 * j)) = Claims.toMsg (bytesOf (RoundCoins.message (rounds s) c.2.2 j))
-      unfold bytesAt bytesOf
-      rw [hx, hc]
+  have hr : ∀ i r xs, ∃ o, replyOf M i r xs = .ok o := fun _ _ _ => ⟨_, rfl⟩
+  obtain ⟨htk, -, hsize, hA⟩ := reached_reply hp hw hr hk hf hd hv
   rw [hsize, honestReplyZkR_eq, h w hwt c x k htk (answers xs) hA]
 
 /-- `PointZk` from the refinement at the answers, at a reading of the cell with fibers of one size. -/
@@ -365,17 +269,6 @@ theorem sessionSZk_getElem? (H : Hash.Msg → Hash.Msg) {A A' : ℕ → Hash.Msg
 def SendsFitZk (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
   ∀ (A : ℕ → Hash.Msg) (w : Claims.Flock.Wit) (ω : FlockComplete.TapeZk),
     (FlockComplete.sessionSZk sha512 A s.spec #[t] w ω).2.size ≤ 1 + (rounds s).length
-
-/-- `StopsAt` reads only the answers before its position. -/
-theorem stopsAt_congr {A A' : ℕ → Hash.Msg} {k : ℕ} (h : ∀ j, ansPos j < k → A j = A' j) :
-    StopsAt s t A k ↔ StopsAt s t A' k := by
-  have e : ∀ q, outerPos s q < k → A (repAt s q + 1) = A' (repAt s q + 1) := fun q hq =>
-    h _ (by simp only [ansPos, outerPos] at hq ⊢; omega)
-  constructor
-  · rintro ⟨q, hq, hpos, i, hi, hc, h1⟩
-    exact ⟨q, hq, hpos, i, hi, hc, by rw [← e q hpos]; exact h1⟩
-  · rintro ⟨q, hq, hpos, i, hi, hc, h1⟩
-    exact ⟨q, hq, hpos, i, hi, hc, by rw [e q hpos]; exact h1⟩
 
 /-- **The honest prover's message at a reply position reads only the answers before it**, where the session sends at
 most one body per round (`SendsFitZk`): `StopsAt` (`stopsAt_congr`), each body `n` (`sessionSZk_getElem?`), and at the
@@ -456,25 +349,6 @@ theorem pointAns_of_full (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.
     {Tz : TabZK 𝔽 mPts} (h : PointFull s t Tz) : PointAns s t Tz :=
   let ⟨g, hg, hf⟩ := h
   ⟨g, hg, pointAnsAt_of_full hp hw hfit hf⟩
-
-/-- A fitted masked setting has two link points and the spec's `mPts` (`settingWith_ok`, `masked_setupHidden`). -/
-theorem points_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
-    (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
-    s.schedule.points = 2 ∧ s.schedule.mPts = s.spec.mPts := by
-  have hset : ∃ b, Verity.Flock.Masked.setting p sample b = .ok s := by
-    unfold Verity.Flock.Masked.fitted fittedWith at h
-    obtain ⟨⟨spec, t⟩, -, h⟩ := FlockSoundness.except_bind_ok h
-    dsimp only at h
-    split at h
-    case isFalse => cases h
-    exact ⟨_, h⟩
-  obtain ⟨b, hset⟩ := hset
-  obtain ⟨-, -, -, -, -, -, -, hpts, hmw, -⟩ := settingWith_ok Verity.Flock.Masked.ops hset
-  have hspec := (masked_setupHidden hT hc hs).2.1
-  refine ⟨?_, hmw⟩
-  rw [hpts, hspec]
-  rfl
 
 /-! ## The session's sends at a fitted setting -/
 

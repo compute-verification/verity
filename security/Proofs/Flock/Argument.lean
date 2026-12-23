@@ -71,6 +71,7 @@ import Proofs.Flock.Argument.Masked.Rep
 import Proofs.Flock.Argument.Masked.Session
 import Proofs.Flock.Argument.Masked.Accepts
 import Proofs.Flock.Argument.Masked.Zk
+import Proofs.Flock.Argument.Masked.Prover
 import Proofs.Flock.Argument.Masked.Reading
 import Proofs.Flock.Argument.Masked.Law
 
@@ -158,9 +159,11 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   the simulator (`simZk`: a uniform nonce and the table simulator's output at Core's coins, run as Core's messages), and
   `shvzk_of_reading` within `2·|LeafPos|·δ₁` from `Realizes`, at any honest prover; `εZk_le` gives `2^-128` under
   `PinnedGapSmall`, and `nPreZk_le` the table's at most `2^64` pre-final leaves at `25 ≤ m ≤ 35`, `k_log ≤ m`.
-* `Masked/Reading.lean`: the honest prover that refuses an outer coin `1` (`honestReplyZkR`: `honestReplyZk`,
-  sending nothing once a repetition's outer coins hold a `1`, `StopsAt`, as the deployed frame's `refuse_outer` does;
-  the pure session does not refuse there, and at such a coin its view is not the model's), and the concrete reading
+* `Masked/Prover.lean`: the honest masked prover (`honestReplyZkR`: `honestReplyZk`, sending nothing once a
+  repetition's outer coins hold a `1`, `StopsAt`, as the deployed frame's `refuse_outer` does; the pure session does
+  not refuse there, and its stop there is witness-dependent). Outside `OuterOneZk` its run is `honestReplyZk`'s
+  (`runAt_honestReplyZkR`, by `fold_congr` and `reached_reply`: on a reached history every answer is Core's).
+* `Masked/Reading.lean`: the concrete reading
   `readingZk s t Tz`: the coins `czZk` (every field the element of Core's answer the masked session reads it at, `β`
   and `ρ` at `RefusedZk`'s rounds) and the messages `msgsZkR` (the honest reply's layout, `msgsOfRun`, of `sessionCut`
   answered by Core's coins on the model's view or cut, refusing as `honestReplyZkR` does). The model's witness is valid
