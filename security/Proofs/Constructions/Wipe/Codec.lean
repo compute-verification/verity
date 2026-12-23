@@ -1,6 +1,7 @@
 import Batteries.Tactic.OpenPrivate
 import MemoryAttester.WipeSpec
 import Proofs.Core.CanonicalJson
+import Proofs.Constructions.Json
 import Proofs.Flock.Claims.Complete.Json.Decode
 import Proofs.Properties.Pous.Wipe
 
@@ -92,13 +93,6 @@ end
 
 theorem good_arr {enc : α → Json} {as : Array α} (h : ∀ a ∈ as, Good (enc a)) : Good (.arr (as.map enc)) :=
   .arr fun x hx => by obtain ⟨a, ha, rfl⟩ := Array.mem_map.1 hx; exact h a ha
-
-theorem distinct_of {l : List (String × Json)} (h : (l.map (·.1)).Nodup) : Distinct l :=
-  (List.pairwise_map.1 h).imp fun ne eq => ne (Std.LawfulEqCmp.compare_eq_iff_eq.1 eq)
-
-/-- The keys of a literal object are distinct. -/
-macro "distinct" : tactic =>
-  `(tactic| (refine distinct_of ?_; simp only [List.map_cons, List.map_nil]; decide))
 
 /-! ## The case's parts -/
 

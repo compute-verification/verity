@@ -1,6 +1,6 @@
 import Proofs.Constructions.Wipe.Complete
 import Proofs.Constructions.Wipe.Counted
-import Proofs.Constructions.Wipe.SpanRows
+import Proofs.Constructions.Network.SpanSound
 
 /-!
 # The counted wipe: its bound's premises hold together with both accepts
@@ -105,7 +105,7 @@ theorem span_over : ∃ key, ∀ m₁ m₂ : ByteArray, m₁.size = 64 → m₂.
   obtain ⟨σ₂, a₂⟩ := sign "warden-marks" 0 (markDigest dig m₂) (SecurityProofs.Tree.hash_size _)
   let mark (m σ : ByteArray) : NetworkVerifier.Span.Mark := ⟨⟨K.I, "warden-marks", .egress, 0, markDigest dig m, σ⟩, .empty, dig, m⟩
   have phase : ∀ w : Fin 2, ∃ x : Phase, x.phase = w ∧ PhaseHeld (spanParams K.publicKey) w x := fun w => by
-    obtain ⟨dom, dg, hd, hg⟩ := rows_form w w.2
+    obtain ⟨dom, dg, hd, hg⟩ := Network.rows_form w w.2
     obtain ⟨σa, a⟩ := sign "warden" w dig rfl
     obtain ⟨σb, b⟩ := sign "warden-fails" w dig rfl
     obtain ⟨σh, h⟩ := sign "warden" w dg (headDigest_size hg)

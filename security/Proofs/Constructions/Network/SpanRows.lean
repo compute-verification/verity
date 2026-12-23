@@ -1,5 +1,5 @@
-import Proofs.Constructions.Network.SpanSound
-import Proofs.Constructions.Wipe.Codec
+import Proofs.Constructions.Json
+import Proofs.Constructions.Network.RowsComplete
 import Proofs.Flock.Claims.CanonLine
 import Proofs.Flock.Claims.Complete.Json.CanonSize
 import Proofs.Properties.Hash.Identity
@@ -7,18 +7,17 @@ import Proofs.Properties.Hash.Identity
 /-!
 # The rows of a span's phases form
 
-`rows_form` proves what `Network.span_witness` and `Network.count_is_capacity` take as given of their two phases. The kernel does not
-evaluate the sort in a row domain's canonical JSON, so it goes by `canon`'s totality and size instead.
+`rows_form`: the row domains and heads of the two phases `span_witness` and `count_is_capacity` (`SpanSound.lean`) run
+over. The kernel does not evaluate the sort in a row domain's canonical JSON, so it goes by `canon`'s totality and size instead.
 -/
 
 set_option autoImplicit false
 
-namespace Verity.Constructions.Wipe
+namespace Verity.Constructions.Network
 
 open Lean (Json)
-open MemoryAttester.Properties
 open _root_.Properties.Challenger.CanonLine FlockComplete.JsonRT
-open Verity.Constructions.Network.Runs (sched dig)
+open Runs (sched dig)
 
 theorem esc_len (c : Char) : (_root_.Properties.Pouw.LiveSalt.Canon.esc c).length ≤ 12 := by
   unfold _root_.Properties.Pouw.LiveSalt.Canon.esc
@@ -153,4 +152,4 @@ theorem rows_form : ∀ w < 2, ∃ dom dg,
   obtain ⟨dg, h⟩ := head_forms hw size
   exact ⟨dom, dg, hd, h⟩
 
-end Verity.Constructions.Wipe
+end Verity.Constructions.Network

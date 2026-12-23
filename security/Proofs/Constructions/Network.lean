@@ -37,6 +37,7 @@ bucket by bucket, and signs each window's record.
 * `RowsComplete.lean`: `rows_complete`, `two_runs`, `rows_not_relation`, `relation_not_rows`.
 * `Span.lean`: the span check: `span_accepts_iff`, `count_marks_only`, `sized_of_commitmentOf`, `long_link_refused`,
   `span_countRan`, `spanCovers`, `wipe_of_span`.
+* `SpanRows.lean`: `rows_form`, the row domains and heads of the witness span's two phases.
 * `SpanSound.lean`: `span_sound`, `span_bits`, `complete_weaker`, `span_witness`, `count_is_capacity`.
 * `Leak.lean`: `secrets_le`, `accepted_secrets_le`, `window_error`, `default_floor`.
 * `Complete.lean`: `complete`, `witness`, `unsigned_accepted`, `period_witness`.
@@ -102,8 +103,6 @@ Not shown:
   in full.
 * That `sent` counts what leaves outside the attester's frames, or before the start mark reached it: `Carries` and the
   marks' own handling are the device's.
-* That the rows' domains and heads form, which `span_witness` takes as given: the kernel does not evaluate the sort in
-  their canonical JSON.
 * That an accepted period is one whose windows are good, or that `K` covers the run: `AcceptedHeld` and `Counted`.
 * That a rows run's cells are what the engine served, or are in the id form: the check's own docstring leaves the form
   out.

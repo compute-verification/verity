@@ -27,7 +27,7 @@ network's span check it passes the limit on mappings; `Proofs.Constructions.Wipe
 `Proofs.Constructions.Wipe.Composite` build by name:
 
 * `Counted.lean`: its accept, its certified bound, and what the published number says.
-* `CountedComplete.lean`: the bound's premises hold together with both accepts. `SpanRows.lean`: the rows its span needs.
+* `CountedComplete.lean`: the bound's premises hold together with both accepts.
 * `Composite.lean`: what an accept of `onsite-counted` gives it, from the bytes, and its place in Core's period.
 
 Headlines:
