@@ -194,31 +194,38 @@ theorem message_ok {I s g : ByteArray} {l : String} {d : Direction} {w : Int} {b
     · rename_i h; exact h hI
     · cases hx
 
-/-- **The key can sign any grid that has a head**, at any leaf: what `rows_complete` asks of a record exists. -/
+/-- **The key signs any 64-byte digest** for any link and window, at any leaf. -/
+theorem authentic_exists {k : Lms.PrivateKey} {seed : ByteArray} {q : ℕ} (hk : Lms.key Lms.deployed k.I seed = .ok k)
+    (hq : q < 2 ^ 20) (lms : p.lms = Lms.deployed) (key : p.key = k.publicKey) (session : p.session.size = 32) {w : ℕ}
+    (hw : w < 2 ^ 64) (d : Direction) (l : String) {g : ByteArray} (hg : g.size = 64) :
+    ∃ sig, Authentic (wire p) ⟨k.I, l, d, w, g, sig⟩ := by
+  obtain ⟨-, -, -, hI, -⟩ := Properties.CertifierDevice.Proofs.Lms.key_spec hk
+  have hid : p.key.extract 0 16 = k.I := by
+    rw [key, Lms.PrivateKey.publicKey]; exact ByteArray.extract_append_eq_left hI.symm
+  obtain ⟨_, hb⟩ := uBE_window hw
+  obtain ⟨m, hm⟩ := message_ok (l := l) (d := d) hI session hg hb
+  obtain ⟨sig, hs⟩ := Properties.CertifierDevice.Proofs.Lms.lmsSigns 64 1 20 false Lms.deployed k.I seed k q m rfl hk hq
+  obtain ⟨hv, hdec⟩ := Properties.CertifierDevice.Proofs.Lms.lmsCorrect 64 1 20 false Lms.deployed k.I seed k q m sig rfl
+    hk hs
+  exact ⟨sig.encode, hid.symm, m, hm, sig, by rw [show (wire p).lms = Lms.deployed from lms]; exact hdec,
+    by rw [show (wire p).lms = Lms.deployed from lms, show (wire p).key = k.publicKey from key]; exact hv⟩
+
+/-- **The key can sign any grid that has a head**: what `rows_complete` asks of a record exists. -/
 theorem signed_exists {k : Lms.PrivateKey} {seed : ByteArray} {q : ℕ} (hk : Lms.key Lms.deployed k.I seed = .ok k)
     (hq : q < 2 ^ 20) (lms : p.lms = Lms.deployed) (key : p.key = k.publicKey) (session : p.session.size = 32) {w : ℕ}
     (hw : w < 2 ^ 64) {d : Direction} {l : String} {g : NetworkVerifier.Check.Grid} {grid : RawGrid}
     (head : (recordHead l d w grid none g p.digest true >>= RecordHead.digest).toOption.isSome = true) (salt : ByteArray) :
     ∃ r, Signed p w d l g grid r := by
-  obtain ⟨-, -, -, hI, -⟩ := Properties.CertifierDevice.Proofs.Lms.key_spec hk
-  have hid : p.key.extract 0 16 = k.I := by
-    rw [key, Lms.PrivateKey.publicKey]; exact ByteArray.extract_append_eq_left hI.symm
   cases hH : recordHead l d w grid none g p.digest true with
   | error _ => rw [hH] at head; cases head
   | ok H =>
     cases hd : H.digest with
     | error _ => rw [hH] at head; simp only [bind, Except.bind, hd] at head; cases head
     | ok dg =>
-      obtain ⟨_, hb⟩ := uBE_window hw
-      obtain ⟨m, hm⟩ := message_ok (l := l) (d := d) hI session
-        (show (certificateDigest salt dg).size = 64 from Bytes.hash_size _) hb
-      obtain ⟨sig, hs⟩ := Properties.CertifierDevice.Proofs.Lms.lmsSigns 64 1 20 false Lms.deployed k.I seed k q m rfl hk hq
-      obtain ⟨hv, hdec⟩ := Properties.CertifierDevice.Proofs.Lms.lmsCorrect 64 1 20 false Lms.deployed k.I seed k q m sig rfl
-        hk hs
-      exact ⟨⟨H, salt, ⟨k.I, l, d, w, certificateDigest salt dg, sig.encode⟩⟩, hH, dg, hd, rfl, hid.symm, rfl, rfl, rfl, m,
-        by rw [show (wire p).key.extract 0 16 = k.I from hid]; exact hm, sig,
-        by rw [show (wire p).lms = Lms.deployed from lms]; exact hdec,
-        by rw [show (wire p).lms = Lms.deployed from lms, show (wire p).key = k.publicKey from key]; exact hv⟩
+      obtain ⟨sig, hk', m, hm, hs⟩ := authentic_exists hk hq lms key session hw d l
+        (show (certificateDigest salt dg).size = 64 from Bytes.hash_size _)
+      exact ⟨⟨H, salt, ⟨k.I, l, d, w, certificateDigest salt dg, sig⟩⟩, hH, dg, hd, rfl, hk', rfl, rfl, rfl, m,
+        by rw [← hk']; exact hm, hs⟩
 
 /-! ## Two runs -/
 
@@ -392,6 +399,23 @@ theorem noCell_fits : EvidenceFits (wire (params .empty)) ⟨#[noCellLink]⟩ :=
   · obtain rfl := List.mem_singleton.mp hf
     exact List.length_replicate
 
+/-- That unit's traffic is no lane schedule's: its frame is no cell. -/
+theorem noCell_unscheduled : ¬ RowsRelation (params .empty) noCellDevice := by
+  rintro ⟨s, data, -, hrow, -⟩
+  obtain ⟨-, hl, hr, -⟩ := hrow 0 (show 0 < 2 by decide)
+  have h := congrFun (hr (out _)) ⟨0, show 0 < 1 by decide⟩
+  have e : declaredRow (wire (params .empty)) ⟨#[noCellLink]⟩ (out _) 0 ⟨0, show 0 < 1 by decide⟩ =
+      some (List.replicate 80 true) := by decide +kernel
+  replace h := e.symm.trans h
+  unfold renderedRow at h
+  cases hc : (bucketCells (params .empty) s data 0)[0]? with
+  | none => rw [hc] at h; cases h
+  | some c =>
+    rw [hc] at h
+    have := cellBits_head (p := params .empty) c
+    rw [← Option.some.inj h] at this
+    cases this
+
 /-- **`Relation` does not give `RowsRelation`**: the records check accepts a unit whose frame is no cell. Its record is raw. -/
 theorem relation_not_rows {eg ig : ByteArray} (digests : ParamsDigests (wire (params .empty)) eg ig) :
     (∃ pub prof, recordsCheck (wire (params .empty)) noCellRecords noCell = .accept pub prof) ∧ noCellDevice.Honest ∧
@@ -421,19 +445,6 @@ theorem relation_not_rows {eg ig : ByteArray} (digests : ParamsDigests (wire (pa
     rw [NetworkAttester.payloads, List.getElem?_eq_getElem hk]
     exact declared_length noCell_fits ℓ _ (List.getElem_mem hk)
   · exact absurd hr (by simp [certifiedOf, noCellRecords])
-  · rintro ⟨s, data, -, hrow, -⟩
-    obtain ⟨-, hl, hr, -⟩ := hrow 0 (show 0 < 2 by decide)
-    have h := congrFun (hr (out _)) ⟨0, show 0 < 1 by decide⟩
-    have e : declaredRow (wire (params .empty)) ⟨#[noCellLink]⟩ (out _) 0 ⟨0, show 0 < 1 by decide⟩ =
-        some (List.replicate 80 true) := by decide +kernel
-    replace h := e.symm.trans h
-    unfold renderedRow at h
-    cases hc : (bucketCells (params .empty) s data 0)[0]? with
-    | none => rw [hc] at h; cases h
-    | some c =>
-      rw [hc] at h
-      have := cellBits_head (p := params .empty) c
-      rw [← Option.some.inj h] at this
-      cases this
+  · exact noCell_unscheduled
 
 end Verity.Constructions.Network
