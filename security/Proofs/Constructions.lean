@@ -1,9 +1,5 @@
-import Proofs.Constructions.Policy
-import Proofs.Constructions.Registration
-import Proofs.Constructions.Pous
-import Proofs.Constructions.Pouw
-import Proofs.Constructions.Poub
-import Proofs.Constructions.Network
+import Proofs.Constructions.Core
+import Proofs.Constructions.Binding
 
 /-!
 # The constructions: six deployed checks, each against what its accept means
@@ -13,6 +9,11 @@ adapter to Core. Its files are `Relation`, `Verifier`, `Sound`, `Complete` and `
 runtime. Policy is the one exception, since its relation is Core's own (`Security.Within`). Its umbrella holds a reader's map,
 its assumptions and what it found for Core. An assumption is **proved** (or a break of it is an explicit witness the theorem
 returns), **conditional** (a hypothesis a theorem takes), or **open** (a stated `Prop` still to be proved).
+
+This file imports only what the packages share. Each package is a root of the library and builds by name
+(`lake build Proofs.Constructions.Policy`, and so on); no file imports them all. Lean maps every imported file, and one
+that imports all the packages sits within one percent of Linux's default limit on mappings (`vm.max_map_count`, 65,530),
+because the deployed definitions import all of Mathlib (`Definitions/Core/Interaction.lean` and four others).
 
 | Construction | Executable verifier | Run by which configuration | JSON the check reads | Relation | Soundness, and its error | Completeness | Open |
 |---|---|---|---|---|---|---|---|
