@@ -63,6 +63,23 @@ theorem logged {D : Device p} {c : NetworkVerifier.Records.Commitment} {eg : Byt
   exact ⟨e, he, h2.symm, h4.symm, h3.symm, h5.symm, (head_inj cf (fun x hx => .inl (.inl ⟨r, hmem, .inl hx⟩))
     (fun x hx => .inr (.inl ⟨e, he, .inl hx⟩)) hdg hdg').symm⟩
 
+/-- **What a certified grid means at an honest attester**: the attester signed a record for that link and window whose head
+is that grid's. Both checks' soundness goes through this. -/
+theorem Certifies.logged {D : Device p} {c : NetworkVerifier.Records.Commitment} {eg : ByteArray} {X : ByteArray → Prop}
+    (cf : CF X) (sub : ∀ x, D.Hashed (certifiedOf c) a eg x → X x) (honest : D.Honest)
+    (unforged : D.Unforged (certifiedOf c)) {d : Direction} {l : String} {w : ℕ} {g : NetworkVerifier.Check.Grid}
+    {par : ByteArray} {grid : NetworkVerifier.Records.RawGrid} {st : Option String} {r : Certified}
+    (hr : NetworkVerifier.Records.Published.certified r ∈ c.records) (hl : r.head.link = l)
+    (h : Certifies p d l w g par grid st r)
+    (heads : ∀ H, recordHead l d w grid st g par true = .ok H → ∀ x, HeadString H x → X x) :
+    ∃ e ∈ D.log, e.session = p.session ∧ e.direction = d ∧ e.link = l ∧ e.window = (w : Int) ∧
+      recordHead l d w grid st g par true = .ok e.head := by
+  obtain ⟨dg, H, hcv, hH, hHd⟩ := h
+  obtain ⟨e, he, hs, hd, hlk, hw, hhead⟩ :=
+    Network.logged (fun x y hx hy => cf x y (sub x hx) (sub y hy)) honest unforged hr hl hcv
+  have : H = r.head := head_inj cf (heads H hH) (fun x hx => sub x (.inl (.inl ⟨r, mem_certifiedOf hr, .inl hx⟩))) hHd hcv.1
+  exact ⟨e, he, hs, hd, hlk, hw, by rw [hhead, ← this]; exact hH⟩
+
 theorem Device.row_seen (D : Device p) {t : ℕ} {x : Seen p} (h : D.seen[t]? = some x) (ℓ : Fin p.egress.size) :
     D.row ℓ t = x.rows ℓ := by simp [Device.row, h]
 
@@ -120,15 +137,11 @@ theorem sound {c : NetworkVerifier.Records.Commitment} {e : NetworkVerifier.Reco
     obtain ⟨r, rfl, hm, hl, hst⟩ := one hR hC
     have hdecl := CheckProofs.declares_declared (fit.2.1 _ (Array.mem_toList_iff.mpr
       (Array.mem_of_getElem? (declaredLink_getElem? fit ℓ))))
-    obtain ⟨dg, H, hcv, hH, hHd, -⟩ := hP _ hdecl
-    obtain ⟨en, hen, hs, hdir, hlk, hwin, hhead⟩ := logged cf honest unforged hm hl hcv
     have hzip := zip_index fit ℓ (declaredLink_getElem? fit ℓ)
+    obtain ⟨en, hen, hs, hdir, hlk, hwin, hH⟩ := (certifiesProgram_iff.mp (hP _ hdecl)).logged cf (fun _ h => h) honest
+      unforged hm hl fun H hH x hx => .inl (.inr ⟨_, _, hzip, _, hw, _, hdecl, .inr ⟨H, hH, hx⟩⟩)
     obtain ⟨-, hgrid⟩ := honest.truthful en hen hs (Fin.castAdd _ ℓ) (by simp [boundary, hdir, hlk]) _ hw hwin
     obtain ⟨par, dl, hrec⟩ := hgrid ℓ rfl
-    have hHr : H = r.head := head_inj cf
-      (fun x hx => .inl (.inr ⟨_, _, hzip, _, hw, _, hdecl, .inr ⟨H, hH, hx⟩⟩))
-      (fun x hx => .inl (.inl ⟨r, mem_certifiedOf hm, .inl hx⟩)) hHd hcv.1
-    rw [hhead, ← hHr] at hrec
     obtain ⟨hgg, -⟩ := GridProofs.recordHead_grid_inj cf hrec hH
       (fun x hx => .inr (.inr ⟨ℓ, _, hw, hx⟩))
       (fun x hx => .inl (.inr ⟨_, _, hzip, _, hw, _, hdecl, .inl hx⟩))

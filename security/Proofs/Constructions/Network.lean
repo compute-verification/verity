@@ -1,6 +1,7 @@
 import Proofs.Constructions.Network.Relation
 import Proofs.Constructions.Network.Verifier
 import Proofs.Constructions.Network.Sound
+import Proofs.Constructions.Network.Rows
 import Proofs.Constructions.Network.Leak
 import Proofs.Constructions.Network.Complete
 import Proofs.Constructions.Network.Adapter

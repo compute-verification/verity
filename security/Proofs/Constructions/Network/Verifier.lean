@@ -1,3 +1,4 @@
+import NetworkVerifier.RowsAudit
 import Proofs.Properties.Certifier.Records.Accept
 import Proofs.Properties.NetworkPeriod
 
@@ -27,6 +28,21 @@ theorem records_accepts_iff {p : NetworkVerifier.Check.Params} {c : NetworkVerif
     {e : NetworkVerifier.Records.ByteEvidence} :
     (∃ pub prof, recordsCheck p c e = .accept pub prof) ↔ Properties.NetworkRecords.ProgramRecords p c e.toEvidence :=
   Properties.NetworkRecords.acceptMeans_iff
+
+/-- **The clause the records check and the rows check share: record `r` certifies a grid.** Its certificate is the key's for
+`(d, l, w)`, over the digest of the head `record_head` makes of that grid and status under `g` and `par`. -/
+def Certifies (q : NetworkVerifier.Check.Params) (d : NetworkVerifier.Direction) (l : String) (w : ℕ)
+    (g : NetworkVerifier.Check.Grid) (par : ByteArray) (grid : NetworkVerifier.Records.RawGrid) (st : Option String)
+    (r : NetworkVerifier.Check.Certified) : Prop :=
+  ∃ dg H, Properties.NetworkRecords.CertificateVerifies q d l w r dg ∧
+    NetworkVerifier.recordHead l d w grid st g par true = .ok H ∧ H.digest = .ok dg
+
+/-- What `records_accepts_iff` asks of a certified egress record is that it certifies the declared program's grid. -/
+theorem certifiesProgram_iff {q : NetworkVerifier.Check.Params} {eg : ByteArray} {l : String} {w : ℕ}
+    {r : NetworkVerifier.Check.Certified} {P : NetworkVerifier.Records.RawGrid} :
+    Properties.NetworkRecords.CertifiesProgram q eg l w r P ↔ Certifies q .egress l w q.grid eg P none r :=
+  ⟨fun ⟨dg, H, hc, hh, hd, _⟩ => ⟨dg, H, hc, hh, hd⟩,
+    fun ⟨dg, H, hc, hh, hd⟩ => ⟨dg, H, hc, hh, hd, Properties.NetworkRecords.CheckProofs.head_or hc.1 hd⟩⟩
 
 section Period
 
