@@ -22,7 +22,7 @@ For [proof of useful space](security/README.md#5-pous) and [proof of useful band
 
 **What the verifier result means.** Whenever Core can lower the [period graph](verity/protocols/Verity.lean) to rounds, [Lean proves](security/Proofs/Protocols/Composition.lean) that a positive decision requires policy, the proof and every accounting check to approve the same declaration in that run. For a [normalized argument](security/Proofs/Protocols/Normalize.lean), removing unused messages gives an accepting transcript for the original argument. The [period theorem](security/Proofs/Period.lean) combines the [component error bounds](security/README.md#composition) once each is justified in the combined run.
 
-For two-stage SPOT, [start with the conditional bound](security/README.md#what-follows-from-acceptance). [The Lean theorem](security/Proofs/Protocols/SPOTSoundness.lean) leaves the base argument abstract. [The example](security/Proofs/Examples/SPOT.lean) proves the bound is tight on a small circuit.
+For two-stage SPOT, [start with the conditional bound](security/README.md#what-follows-from-acceptance). [The Lean theorem](security/Proofs/Protocols/SPOTSoundness.lean) takes an abstract base argument and counts the challenge bits the verifier actually sends. [The worked example](security/Proofs/Examples/SPOT.lean) follows one weighted design from the compute check to a tight bound of three acceptances in four runs. It states exactly what the runtime must supply to use this bound in a period.
 
 ## The argument
 

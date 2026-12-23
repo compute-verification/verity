@@ -122,7 +122,7 @@ statements = [encode(declaration, reply, a, b, k) for b, k in selected]
 
 Each selected parent gets commitments to **all** its children's inputs and outputs before the second challenge. Shared values must agree with the earlier commitments. Every selected child must belong to a selected parent. A refused selection, failed decoding, missing statement or insufficient capacity prevents acceptance. A successful empty sample checks nothing and counts at full probability in coverage.
 
-By default the protocol runs the argument once per statement. For one batched argument, give `batchWidth` in bits. SPOT checks each width and concatenates the entire list in order. The batched argument must establish the conjunction of all the statements. [Lean traces the verifier](../security/Proofs/Protocols/SPOTExecution.lean) through the exact requests in either mode.
+[`spotRequests`](protocols/proof/SPOT.lean) maps these four messages to the ordered list of calls. By default the protocol runs the argument once per statement. For one batched argument, give `batchWidth` in bits. SPOT checks each width and concatenates the entire list in order. The batched argument must establish the conjunction of all the statements. [Lean traces the verifier](../security/Proofs/Protocols/SPOTExecution.lean) through this same function in either mode.
 
 For a new base argument, show that its decoder identifies the [selected child and the commitments to its inputs and outputs](../security/Properties/SPOT.lean). Show that any fixed false request passes with probability at most $\beta$ in its actual position. [The SPOT theorem](../security/README.md#what-follows-from-acceptance) charges that error once for the entire sample.
 
@@ -192,7 +192,7 @@ The compute check uses the finite construction `SPOT.Table`. It gives each possi
 
 [Compute accounting](protocols/accounting/compute/Compute.lean) fixes two public parameters. `minSurvivors` sets how many positions must retain all their prerequisites. `error` bounds the probability of overlooking a deficit. The built-in check uses one distinct position per first challenge and counts how often each child is selected. It rejects duplicate positions, empty prerequisites and empty refinements. The verifier must also recognize the design and its prerequisites from the declaration.
 
-For a fixed design, call `computeWithSpot` once. It returns the SPOT argument and the compute check for the same period. [Lean proves](../security/Proofs/Accounting/Compute/Sampling.lean) that a successful build uses exactly the design certified for the target and that both tables match the challenge widths. Only the SPOT argument needs normalization for recursion.
+For a fixed design, [`computeWithSpot`](protocols/accounting/compute/Compute.lean) builds the SPOT argument and compute check together. [Lean proves](../security/Proofs/Accounting/Compute/Sampling.lean) that the certified design controls the actual proof, both challenge widths match and every possible sample fits. Reserve at least one proof slot and enough for the largest sample, counting repeated children. Only the SPOT argument needs normalization for recursion.
 
 If the declaration determines the design, prove coverage for every eligible declaration and prove that the verifier checks that choice. Combining two arbitrary graphs in a period cannot establish that agreement. The [security argument](../security/README.md#compute-accounting-with-spot) explains the count and the separate cost of recovering the remaining computation.
 
