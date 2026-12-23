@@ -278,7 +278,8 @@ theorem hits_joint {Op' : ℕ → Type} {D : CircuitDescription Op'} (Lr : PortL
 variable {c : Chain} {blocks : ℕ} {r₁ : List ℕ} {Q : Type} {F : Q → Argued}
   {key : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Q}
   {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
-  {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+  {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) (layout c blocks r₁).owner
+      rowCommitment Op.eval
       (fun st => Argued.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
   [Fintype Q] {reruns : ℕ}

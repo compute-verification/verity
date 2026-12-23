@@ -15,26 +15,26 @@ variable {A R B : Type} {Op : Nat → Type} {Blind : Type} {width : Nat}
     read as a statement about one child, and a related base witness as a
     witness of it. A base argument for the circuit relation reads as
     itself, and one for a lowered circuit reads through its embedding. -/
-structure Reading (s : SPOT.Table A R B) (D : CircuitDescription Op) (commit : Commitment Blind width)
+structure Reading (s : SPOT.Table A R B) (D : CircuitDescription Op) (assign : D.Gate → Option s.Child)
+    (commit : Commitment Blind width)
     (eval : ∀ {n}, Op n → Bits n → Bool) (relation : Statement → Witness → Prop)
     (select : A × R → s.Child → Statement) where
-  assign : D.Gate → Option s.Child
   ports : A × R → s.Child → Ports D.Gate width
   witness : ∀ w j, Witness → (⟨(s.partition assign).child j.1 j.2, ports w j⟩ : CircuitStatement D commit).Witness
   holds : ∀ w j a, relation (select w j) a → CircuitStatement.Holds _ eval (witness w j a)
 
 namespace Reading
-variable {s : SPOT.Table A R B} {D : CircuitDescription Op} {commit : Commitment Blind width}
+variable {s : SPOT.Table A R B} {D : CircuitDescription Op} {assign : D.Gate → Option s.Child}
+  {commit : Commitment Blind width}
   {eval : ∀ {n}, Op n → Bits n → Bool} {relation : Statement → Witness → Prop}
-  {select : A × R → s.Child → Statement} (read : Reading s D commit eval relation select)
+  {select : A × R → s.Child → Statement} (read : Reading s D assign commit eval relation select)
   (E : Statement → Seed → Extractor Coins T Witness) (oracle : A × R → s.Child → Coins → T)
 
 open Classical in
 /-- What the base extractor returns on each run. The run's coins decide
     acceptance only: the extractor reruns the base prover on coins of its
     own, so the witness depends on the samples and the seed. -/
-noncomputable def extracted : Extracted s (Coins × Seed) D commit eval where
-  assign := read.assign
+noncomputable def extracted : Extracted s (Coins × Seed) D assign commit eval where
   ports := read.ports
   witness w r j := ((E (select w j) r.2).extract (oracle w j)).bind fun a =>
     if relation (select w j) a then some (read.witness w j a) else none
@@ -53,7 +53,7 @@ theorem extracted_none {w : A × R} {r : Coins × Seed} {j : s.Child}
 /-- Reruns of the base prover that extracting one run's witnesses takes:
     one extraction for each selected child. Finding a collision extracts
     from two runs. -/
-def reruns (_ : Reading s D commit eval relation select) (u : (A × R) × (Coins × Seed)) : Nat :=
+def reruns (_ : Reading s D assign commit eval relation select) (u : (A × R) × (Coins × Seed)) : Nat :=
   ((s.selected u.1).map fun j => (E (select u.1 j) u.2.2).reruns (oracle u.1 j)).sum
 
 theorem reruns_le {K : Nat} (each : ∀ s σ (o : Coins → T), (E s σ).reruns o ≤ K)
@@ -102,7 +102,7 @@ end Reading
     `PortLayout.tables`. The base argument's side supplies `base`,
     `counted` and `read`. -/
 theorem two_stage_sound {s : SPOT.Table A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
-    (coverage : Coverage s.design s.first s.second harmful δ) {D : CircuitDescription Op}
+    (coverage : Coverage s.design s.first s.second harmful δ) {D : CircuitDescription Op} {assign : D.Gate → Option s.Child}
     {eval : ∀ {n}, Op n → Bits n → Bool} {commit : Commitment Blind width}
     {relation : Statement → Witness → Prop} {baseVerifier : Coins → V} {baseRun : P → V → Statement → T}
     {ok : Statement → T → Prop} {efficient : (Statement → Seed → Extractor Coins T Witness) → Prop}
@@ -114,8 +114,8 @@ theorem two_stage_sound {s : SPOT.Table A R B} {harmful : (B → Bool) → Prop}
     {trials : List (Coins × Seed)} {ε : A × R → s.Child → Nat}
     (counted : ∀ w ∈ s.pairs, ∀ j ∈ s.selected w, ∀ event,
       within (p.base w.1 w.2 j) (d.statement x p.first w.1 (p.second w.1) w.2 j) event → hits trials event ≤ ε w j)
-    (read : Reading s D commit eval relation fun w j => d.statement x p.first w.1 (p.second w.1) w.2 j)
-    (ported : Ported s D read.assign read.ports) (tables : Tables s D read.assign read.ports) :
+    (read : Reading s D assign commit eval relation fun w j => d.statement x p.first w.1 (p.second w.1) w.2 j)
+    (ported : Ported s D assign read.ports) (tables : Tables s D assign read.ports) :
     ∃ E, efficient E ∧
       let y := read.extracted E fun w j c =>
         baseRun (p.base w.1 w.2 j) (baseVerifier c) (d.statement x p.first w.1 (p.second w.1) w.2 j)

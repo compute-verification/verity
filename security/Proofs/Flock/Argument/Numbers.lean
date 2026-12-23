@@ -310,11 +310,12 @@ section TwoStage
 open Verity.Security Verity.Security.Sampled Verity.SPOT Verity.Flock.Argument
 
 variable {A' R' B' Q' Blind : Type} {Op' : ℕ → Type} {width : ℕ} {s : SPOT.Table A' R' B'}
-  {D' : CircuitDescription Op'} {commit : Commitment Blind width} {eval : ∀ {n}, Op' n → Bits n → Bool}
+  {D' : CircuitDescription Op'} {assign : D'.Gate → Option s.Child}
+  {commit : Commitment Blind width} {eval : ∀ {n}, Op' n → Bits n → Bool}
 
 /-- **No run is unbound alone at a design that selects one child or none**: a run then has one reading of
 an entry at most. -/
-theorem alone_eq_zero (x : Extracted s Q' D' commit eval) (single : ∀ w, (s.selected w).length ≤ 1)
+theorem alone_eq_zero (x : Extracted s Q' D' assign commit eval) (single : ∀ w, (s.selected w).length ≤ 1)
     (trials : List Q') (one : List (Entry D'.Gate width)) (two : A' → List (Entry D'.Gate width)) :
     x.alone trials one two = 0 := by
   refine hits.zero _ fun u _ ⟨e, _, v, v', ⟨u₁, h₁, hv⟩, ⟨u₂, h₂, hv'⟩, ne⟩ => ne ?_
@@ -373,12 +374,12 @@ open Classical in
 /-- **The accepted runs of two-stage SPOT at rate 31 of 32 and one selected child**, when the incorrect
 blocks are harmful: at most `31/32` of the runs, the runs charged to the argument, and the square root of
 the entries times `pairs`. -/
-theorem accepted_le {x : Extracted s Q' D' commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
+theorem accepted_le {x : Extracted s Q' D' assign commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
     {harmful : (B' → Bool) → Prop} {trials : List Q'}
     {one : List (Entry D'.Gate width)} {two : A' → List (Entry D'.Gate width)}
     {accepted : (A' × R') × Q' → Prop} {K : ℕ}
     (h : x.Bounded harmful ⟨31, 32⟩ trials one two accepted K)
-    (harm : harmful (fun b => decide (incorrect D' eval (fun g => some (x.first trials one g)) (s.partition x.assign).parent b))) :
+    (harm : harmful (fun b => decide (incorrect D' eval (fun g => some (x.first trials one g)) (s.partition assign).parent b))) :
     (hits (s.joint trials) accepted : ℝ) ≤
       31 / 32 * (s.joint trials).length + K +
         Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) := by
@@ -400,7 +401,7 @@ theorem accepted_le {x : Extracted s Q' D' commit eval} (single : ∀ w, (s.sele
 
 /-- **The accepted runs with a needed block the extracted traces do not explain** are at most the runs charged
 to the argument and `√(entries·pairs)`, where every pair of challenges selects at most one child. -/
-theorem unexplained_le {x : Extracted s Q' D' commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
+theorem unexplained_le {x : Extracted s Q' D' assign commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
     {harmful : (B' → Bool) → Prop} {trials : List Q'}
     {one : List (Entry D'.Gate width)} {two : A' → List (Entry D'.Gate width)}
     {accepted : (A' × R') × Q' → Prop} {K : ℕ}
@@ -422,12 +423,12 @@ open Classical in
 `31/32 + K/n + √(entries·pairs)/n` over its `n` runs. At sixteen pairs `n = 32·|Ω|`, the entries are 80
 and `K` is `⌊ε_know·|Ω|⌋` summed over the 32 pairs of samples, so `K/n` is at most the children's average
 knowledge error. -/
-theorem accepted_rate {x : Extracted s Q' D' commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
+theorem accepted_rate {x : Extracted s Q' D' assign commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
     {harmful : (B' → Bool) → Prop} {trials : List Q'}
     {one : List (Entry D'.Gate width)} {two : A' → List (Entry D'.Gate width)}
     {accepted : (A' × R') × Q' → Prop} {K : ℕ}
     (h : x.Bounded harmful ⟨31, 32⟩ trials one two accepted K)
-    (harm : harmful (fun b => decide (incorrect D' eval (fun g => some (x.first trials one g)) (s.partition x.assign).parent b)))
+    (harm : harmful (fun b => decide (incorrect D' eval (fun g => some (x.first trials one g)) (s.partition assign).parent b)))
     (runs : 0 < (s.joint trials).length) :
     (hits (s.joint trials) accepted : ℝ) / (s.joint trials).length ≤
       31 / 32 + K / (s.joint trials).length +
@@ -519,7 +520,8 @@ section Accessed
 
 variable [Fintype Q] {reruns : ℕ}
   {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
-  {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+  {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) (layout c blocks r₁).owner
+      rowCommitment Op.eval
     (fun st => Argued.Related F (key st))
     (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
   {acc : (Fin blocks × Fin 2) × (Argued.Coins F × Argued.Seed F reruns) → Prop}
@@ -617,7 +619,7 @@ witness of its statement holds and reads as the stage-one trace extracted over a
 trace extracted under the pair's block. It reads no trial. -/
 def BoundOn.unexplainedAt (h : BoundOn p read reruns acc) (w : Fin blocks × Fin 2) : Prop :=
   ∃ j ∈ (layout c blocks r₁).design.selected w, ¬Explained (c.circuit (2 * blocks)) Op.eval rowCommitment
-    h.extracted.assign h.extracted.ports
+    (layout c blocks r₁).owner h.extracted.ports
     (h.extracted.first (trials id)
       ((layout c blocks r₁).first (Verity.Flock.Argument.first (layout c blocks r₁) p.first)))
     (h.extracted.second (trials id)

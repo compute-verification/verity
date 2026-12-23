@@ -107,7 +107,8 @@ theorem padded_bit (p : Port (chain n).Gate) (g : (chain n).Gate) (single : p.ga
 def opened (e : Entry (chain n).Gate 2) : Bool := e.2 ⟨1, by decide⟩ ^^ e.2 ⟨0, by decide⟩
 
 section Layout
-variable {A R B Q : Type} {s : SPOT.Table A R B} (x : Extracted s Q (chain n) padded eval)
+variable {A R B Q : Type} {s : SPOT.Table A R B} {assign : (chain n).Gate → Option s.Child}
+    (x : Extracted s Q (chain n) assign padded eval)
   (single : ∀ w j, ∀ e ∈ x.ports w j, ∃ g, e.1.gates = [g])
 include single
 
@@ -149,7 +150,8 @@ theorem first_false {trials : List Q} {one : List (Entry (chain n).Gate 2)} {e :
 end Layout
 
 /-- A run whose witness of a selected child lists the entry exhibits it. -/
-theorem value_isSome {A R B Q : Type} {s : SPOT.Table A R B} (x : Extracted s Q (chain n) padded eval)
+theorem value_isSome {A R B Q : Type} {s : SPOT.Table A R B} {assign : (chain n).Gate → Option s.Child}
+    (x : Extracted s Q (chain n) assign padded eval)
     {u : (A × R) × Q} {e : Entry (chain n).Gate 2} {j : s.Child} {a} (hj : j ∈ s.selected u.1)
     (ha : x.witness u.1 u.2 j = some a) (he : e ∈ x.ports u.1 j) : (x.value e u).isSome := by
   have mem := x.mem_readings.mpr ⟨j, hj, a, ha, he, rfl⟩
@@ -230,9 +232,8 @@ abbrev Base := CircuitStatement two padded → Option Opening
 abbrev SpotProver := Sampled.Prover (Bits 2 × Bits 2) Unit (Bits 2) (Fin 2) plan.Child Base
 
 /-- The selected statements are statements about the children already. -/
-def reading (c₁ : Bits 2 × Bits 2) (c₂ : Unit → Bits 2) : Reading plan two padded eval relation
+def reading (c₁ : Bits 2 × Bits 2) (c₂ : Unit → Bits 2) : Reading plan two assign padded eval relation
     (fun w j => design.statement () c₁ w.1 (c₂ w.1) w.2 j) where
-  assign := assign
   ports w j := ports c₁ (c₂ w.1) j.2
   witness _ _ a := ⟨a.1, fun i => a.2 i⟩
   holds _ _ _ h := h
@@ -318,7 +319,7 @@ abbrev runs : List ((Unit × Fin 2) × (Unit × Unit)) := plan.joint [((), ())]
 /-- What the extractor returns from prover P. -/
 noncomputable abbrev extracted (P : SpotProver)
     (E : CircuitStatement two padded → Unit → Extractor Unit (Option Opening) Opening) :
-    Extracted plan (Unit × Unit) two padded eval :=
+    Extracted plan (Unit × Unit) two assign padded eval :=
   (reading P.first P.second).extracted E fun w j _ => Reveal.run (P.base w.1 w.2 j) ()
     (design.statement () P.first w.1 (P.second w.1) w.2 j)
 
@@ -400,15 +401,15 @@ def wrong : Bits 2 × Bits 2 := (bit true, bit false)
 /-- The conclusion of `two_stage_extracted` on the wrong commitments, for
     an error rate, a table of stage-two entries, extracted witnesses and a
     verdict, under one trial. -/
-abbrev Conclusion (ε : ErrorRate) (late : Unit → List (Entry two.Gate 2)) (x : Extracted plan Unit two padded eval)
+abbrev Conclusion (ε : ErrorRate) (late : Unit → List (Entry two.Gate 2)) (x : Extracted plan Unit two assign padded eval)
     (accepted : (Unit × Fin 2) × Unit → Prop) : Prop :=
   x.Bounded harm ε [()] (one wrong) late accepted (x.lost [()] accepted)
 
 /-- `two_stage_extracted` proves it from coverage, listed ports and
     tables over the wrong commitments. -/
 theorem conclusion {ε : ErrorRate} (covered : Coverage plan.design plan.first plan.second harm ε) 
-    (x : Extracted plan Unit two padded eval) (ported : Ported plan two x.assign x.ports)
-    (T : Tables plan two x.assign x.ports) (stageOne : T.one = one wrong)
+    (x : Extracted plan Unit two assign padded eval) (ported : Ported plan two assign x.ports)
+    (T : Tables plan two assign x.ports) (stageOne : T.one = one wrong)
     (accepted : (Unit × Fin 2) × Unit → Prop) : Conclusion ε T.two x accepted := by
   have := two_stage_extracted x T [()] accepted covered ported
   rwa [stageOne] at this
@@ -430,8 +431,8 @@ open Classical in
 /-- The conclusion is false once some run exhibits the input entry, no
     accepted run lost a witness and more runs are accepted than the
     error rate allows of the two. -/
-theorem refute (ε : ErrorRate) (late : Unit → List (Entry two.Gate 2)) (x : Extracted plan Unit two padded eval)
-    (accepted : (Unit × Fin 2) × Unit → Prop) (same : x.assign = assign)
+theorem refute (ε : ErrorRate) (late : Unit → List (Entry two.Gate 2)) (x : Extracted plan Unit two assign padded eval)
+    (accepted : (Unit × Fin 2) × Unit → Prop)
     (single : ∀ w j, ∀ e ∈ x.ports w j, ∃ g, e.1.gates = [g])
     (input : ∃ u ∈ plan.joint [()], (x.value (port g0, bit true) u).isSome)
     (kept : ∀ u, accepted u → ∀ j ∈ plan.selected u.1, x.witness u.1 u.2 j ≠ none)
@@ -449,7 +450,7 @@ theorem refute (ε : ErrorRate) (late : Unit → List (Entry two.Gate 2)) (x : E
     first_false x single (List.mem_cons_of_mem _ List.mem_cons_self) rfl
       (unique g2 _ (List.mem_cons_of_mem _ List.mem_cons_self) rfl) rfl
   rcases survive with safe | rare
-  · exact safe (by rw [same]; exact decide_eq_true (incorrect_parent _ first0 first2))
+  · exact safe (decide_eq_true (incorrect_parent _ first0 first2))
   · rw [lost] at rare
     exact absurd (Nat.lt_of_lt_of_le many rare) (Nat.lt_irrefl _)
 
@@ -477,8 +478,7 @@ theorem negates (a b c : Bool) (k : Fin 2) (ok : k.val = 0 ∧ b = !a ∨ k.val 
 def layout (ports : Fin 2 → Ports two.Gate 2)
     (shows : Fin 2 → Option (Bool × Bool × Bool))
     (holds : ∀ k v, shows k = some v → CircuitStatement.Holds (⟨child k, ports k⟩ : CircuitStatement two padded) eval
-      ⟨(opening v.1 v.2.1 v.2.2).1, fun _ => false⟩) : Extracted plan Unit two padded eval where
-  assign := assign
+      ⟨(opening v.1 v.2.1 v.2.2).1, fun _ => false⟩) : Extracted plan Unit two assign padded eval where
   ports _ j := ports j.2
   witness _ _ j := (shows j.2).map fun v => ⟨(opening v.1 v.2.1 v.2.2).1, fun _ => false⟩
   holds w r j a h := by
@@ -511,7 +511,7 @@ theorem both_accepted : hits (plan.joint [()]) (fun _ => True) = 2 :=
 
 /-- The honest layout of the wrong commitments. The second child has no
     witness, and the prover is accepted only on the first. -/
-def stopped : Extracted plan Unit two padded eval :=
+def stopped : Extracted plan Unit two assign padded eval :=
   layout (ports wrong (bit false)) (fun k => if k.val = 0 then some (true, false, false) else none)
     fun k v hv => by
       match k with
@@ -528,7 +528,7 @@ def stopped : Extracted plan Unit two padded eval :=
     the conclusion. Every other hypothesis holds as for `sound`. -/
 theorem without_coverage : ¬Coverage plan.design plan.first plan.second harm ⟨0, 1⟩ ∧
     ¬Conclusion ⟨0, 1⟩ (later fun _ => bit false) stopped (fun u => u.1.2.val = 0) := by
-  refine ⟨fun ⟨_, _, covered⟩ => ?_, refute _ _ _ _ rfl (fun w j => single wrong (fun _ => bit false) w j)
+  refine ⟨fun ⟨_, _, covered⟩ => ?_, refute _ _ _ _ (fun w j => single wrong (fun _ => bit false) w j)
     (layout_input (true, false, false) rfl List.mem_cons_self)
     (layout_kept _ fun u ok => by simp [ok]) ?_⟩
   · have none := covered (fun _ => true) rfl (fun _ _ k => k.val = 1) fun _ _ _ _ _ => ⟨1, rfl⟩
@@ -544,7 +544,7 @@ theorem without_coverage : ¬Coverage plan.design plan.first plan.second harm �
 /-- Each child lists only the stage-one entry it touches, and the middle
     gate is in no port. Each child has a witness, with different middle
     bits. -/
-def unported : Extracted plan Unit two padded eval :=
+def unported : Extracted plan Unit two assign padded eval :=
   layout (fun k => if k.val = 0 then [(port g0, bit true)] else [(port g2, bit false)])
     (fun k => if k.val = 0 then some (true, false, false) else some (true, true, false))
     fun k v hv => by
@@ -565,7 +565,7 @@ def unported : Extracted plan Unit two padded eval :=
 theorem without_ported :
     ¬Ported plan two assign unported.ports ∧
     ¬Conclusion ⟨1, 2⟩ (fun _ => []) unported (fun _ => True) := by
-  refine ⟨fun ported => ?_, refute _ _ _ _ rfl (fun w j e he => ?_)
+  refine ⟨fun ported => ?_, refute _ _ _ _ (fun w j e he => ?_)
     (layout_input (true, false, false) rfl List.mem_cons_self)
     (layout_kept _ fun u _ h => by split at h <;> cases h)
     (Nat.lt_of_lt_of_eq (Nat.lt_succ_self 1) both_accepted.symm)⟩
@@ -580,7 +580,7 @@ theorem without_ported :
 
 /-- The second child commits to the middle gate again, as true. Each
     child has a witness and no entry is ever read two ways. -/
-def split : Extracted plan Unit two padded eval :=
+def split : Extracted plan Unit two assign padded eval :=
   layout (fun k => if k.val = 0 then [(port g0, bit true), (port g1, bit false)]
       else [(port g1, bit true), (port g2, bit false)])
     (fun k => if k.val = 0 then some (true, false, false) else some (true, true, false))
@@ -605,7 +605,7 @@ def split : Extracted plan Unit two padded eval :=
     runs are accepted with the block incorrect. -/
 theorem without_tables : (Tables plan two assign split.ports → False) ∧
     ∀ late, ¬Conclusion ⟨1, 2⟩ late split (fun _ => True) := by
-  refine ⟨fun T => ?_, fun late => refute _ _ _ _ rfl (fun w j e he => ?_)
+  refine ⟨fun T => ?_, fun late => refute _ _ _ _ (fun w j e he => ?_)
     (layout_input (true, false, false) rfl List.mem_cons_self)
     (layout_kept _ fun u _ h => by split at h <;> cases h)
     (Nat.lt_of_lt_of_eq (Nat.lt_succ_self 1) both_accepted.symm)⟩

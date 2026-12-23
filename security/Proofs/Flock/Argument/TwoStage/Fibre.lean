@@ -17,8 +17,8 @@ set_option autoImplicit false
 namespace Verity.Security.Sampled.Extracted
 
 variable {A R B Q : Type} {Op : Nat → Type} {Blind : Type} {width : Nat} {s : SPOT.Table A R B}
-  {D : CircuitDescription Op} {commit : Commitment Blind width} {eval : ∀ {n}, Op n → Bits n → Bool}
-  {x : Extracted s Q D commit eval}
+  {D : CircuitDescription Op} {assign : D.Gate → Option s.Child} {commit : Commitment Blind width} {eval : ∀ {n}, Op n → Bits n → Bool}
+  {x : Extracted s Q D assign commit eval}
 
 /-- **`Bounded` holds of every event inside the accepting one.** Both of its counts are of runs the event
 holds on. Candidate for Core's `Extracted.lean`. -/
@@ -257,7 +257,8 @@ open Classical in
 /-- `Bound` holds of every event inside the abstract run's acceptance of the selected child. -/
 theorem Bound.on {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child
       (Rounds.Reply Ask)}
-    {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+    {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) (layout c blocks r₁).owner
+      rowCommitment Op.eval
       (fun st => Argued.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
     [Fintype Q] {reruns : ℕ} (h : Bound p read reruns)
