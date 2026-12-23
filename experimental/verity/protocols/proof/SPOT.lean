@@ -24,6 +24,28 @@ def spotPrefix (p v : Party) (witness : I p X) (first second : I v Message × Na
     (fun ids => challenge v (List.ofFn ids) second)
   (scheduleFlat stages (fun op => op) 1 id).get (by rfl) |>.1
 
+/-- Prepare the exact requests for the base argument. Batching never
+    changes the selection. Failure and a successful empty list differ. -/
+def requests (batchWidth : Option Nat) (ms : List Message) : Option (List Message) :=
+  match batchWidth with
+  | none => some ms
+  | some bits => (SPOT.batch bits ms).map (fun m => [m])
+
+/-- Apply the argument independently to every request and require all
+    verdicts. Capacity bounds the number of invocations, including batches. -/
+def checkStatements {p v : Party} (select : (Fin 4 → Message) → Option (List Message))
+    (capacity : Nat) (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1)) :
+    Interaction I p v (Fin 4) Unit :=
+  let count := fun xs => (select xs).map List.length
+  let child := fun i : Fin capacity =>
+    let statement : Interaction I p v (Fin 4) (Fin 1) :=
+      .apply (.compute fun xs => ((select xs).bind (·[i.val]?)).getD []) id (.ret fun _ => .inr ())
+    statement.plug ((argument i).rewire Sum.inr)
+  let batch := Move.map capacity id count (fun _ => id) child [true]
+  batch.plug <|
+    .apply (.compute fun results => [decide (0 < capacity) && (List.ofFn results).all (· == [true])])
+      (fun i : Fin capacity => .inr i) (.ret fun _ => .inr ())
+
 /-- The two decoders interpret the public challenges. Only the declaration
     chooses the partition and sampling design. Encoding never changes the
     list of selected children. A batched argument gets the entire list. -/
@@ -46,17 +68,7 @@ def spot {p v : Party} (witness : I p X) (first second : I v Message × Nat)
     let a ← readFirst (xs 1)
     let r ← readSecond (xs 3)
     let ms ← s.statements a r fun b k => encode (xs 0) (xs 2) a b k.val
-    match batchWidth with
-    | none => some ms
-    | some bits => return [← SPOT.batch bits ms]
-  let count := fun xs => (select xs).map List.length
-  let child := fun i : Fin capacity =>
-    let statement : Interaction I p v (Fin 4) (Fin 1) :=
-      .apply (.compute fun xs => ((select xs).bind (·[i.val]?)).getD []) id (.ret fun _ => .inr ())
-    statement.plug ((argument i).rewire Sum.inr)
-  let batch := Move.map capacity id count (fun _ => id) child [true]
-  stages.plug <| (batch.rewire Sum.inr).plug <|
-    .apply (.compute fun results => [decide (0 < capacity) && (List.ofFn results).all (· == [true])])
-      (fun i : Fin capacity => .inr i) (.ret fun _ => .inr ())
+    requests batchWidth ms
+  stages.plug ((checkStatements select capacity argument).rewire Sum.inr)
 
 end Rounds

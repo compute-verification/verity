@@ -122,7 +122,7 @@ theorem selected_of_statements {A R B : Type} {n : B → Nat} (s : SamplingDesig
     (correct : (b : B) → Fin (n b) → Prop) (proved : Message → Prop)
     {ms : List Message} (prep : s.statements w.1 w.2 encode = some ms)
     (all : ∀ msg ∈ ms, proved msg)
-    (sound : ∀ b k msg, encode b k = some msg → proved msg → correct b k) :
+    (sound : ∀ b ∈ s.stageOne w.1, ∀ k msg, encode b k = some msg → proved msg → correct b k) :
     Security.Selected s w correct := by
   obtain ⟨xs,hx,enc⟩ := (s.statements_iff w encode ms).mp prep
   unfold Security.Selected
@@ -131,7 +131,7 @@ theorem selected_of_statements {A R B : Type} {n : B → Nat} (s : SamplingDesig
   have mem := List.mem_map_of_mem (f := fun i : Partition.Child n => encode i.1 i.2) hi
   rw [enc] at mem
   obtain ⟨msg,hm,he⟩ := List.mem_map.mp mem
-  exact sound i.1 i.2 msg he.symm (all msg hm)
+  exact sound i.1 (s.selected_parent _ _ _ hx i hi) i.2 msg he.symm (all msg hm)
 
 end SamplingDesign
 end Verity.SPOT
@@ -379,7 +379,7 @@ theorem Coverage.statements (coverage : Coverage s.design s.first s.second harmf
   obtain ⟨ms,prep,all⟩ := checked x yes err
   obtain ⟨w,hw,ready⟩ := Option.bind_eq_some_iff.mp prep
   exact .inl ⟨w,hw,s.design.selected_of_statements w (encode x.1 w.1)
-    (fun b k => ¬bad w.1 b k) (proved x) ready all (sound x w hw)⟩
+    (fun b k => ¬bad w.1 b k) (proved x) ready all (fun b _ => sound x w hw b)⟩
 
 section
 variable {n : B → Nat} {sampler : SPOT.SamplingDesign A R n}
