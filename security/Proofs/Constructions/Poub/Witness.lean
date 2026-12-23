@@ -12,11 +12,11 @@ outcome, on `Accept.Presentable` alone. It is a witness that the premises don't 
 * the device: chips that hold the store and tag both units, and a key that is the outcome's own, so `SketchHashRandom` holds
   at any error. The deployed key is a fixed function's, for which that premise is false at a small error: it is the
   random-oracle model's;
-* the rank tail: `2^-84`, proved (`sketchRank_p2`);
+* the rank tail: `2^-95`, proved (`sketchRank_p2`);
 * the binding term: 0, since the prover leaves one log on one value of the coins and an empty one on every other, and an empty
   log shows no row. A prover accepted on many values is not covered.
 
-`error_at_witness`: `error` at those values, and at P2's `Q = 2^80`, is under 1/15.
+`error_at_witness`: `error` at those values, and at P2's `Q = 2^80`, is under `2^-14`.
 
 `Presentable` is open: the check reads a root's and a window's openings line by `Lean.Json.parse`, whose functions are
 `partial`, so the kernel holds them opaque and no proof can say what any line parses to. Every other step of the accept is
@@ -221,7 +221,7 @@ theorem premises_hold (h : Accept.Presentable) : ∃ (κ : ℕ) (p : Data 2 257 
     (∀ D, Faithful (atStore Ch D) coinsAt) ∧ BindingBelow p c tail A 0 ∧
     (∀ ω, (trace p c tail A 4 M).accepts ω → ∀ s, P2Protocol.replay (p ω.2.1) (c ω.2.1) (A ω) = .ok s →
       ∀ t < 6, (lengths s t).size ≤ 4) ∧
-    SketchRank 16 257 12 (ENNReal.ofReal (1 / 2 ^ 84)) ∧ ∑ _j : Fin (6 * 4), 1 ≤ Q + 6 * 4 ∧ ∑ _j : Fin (6 * 4), 2 ≤ Q ∧
+    SketchRank 16 257 12 (ENNReal.ofReal (1 / 2 ^ 95)) ∧ ∑ _j : Fin (6 * 4), 1 ≤ Q + 6 * 4 ∧ ∑ _j : Fin (6 * 4), 2 ≤ Q ∧
     SketchHashRandom (honestRun κ 4) (((Q : ℝ) + (6 * 4 : ℕ)) ^ 2 / 2 ^ 257) ∧ KeyBudget (honestRun κ 4) (fun _ => 2) ∧
     Receipted (honestRun κ 4) (trace p c tail A 4 M) ∧ Present (honestRun κ 4) (trace p c tail A 4 M) ∧
     ∃ ω, (trace p c tail A 4 M).accepts ω := by
@@ -291,8 +291,8 @@ theorem premises_hold (h : Accept.Presentable) : ∃ (κ : ℕ) (p : Data 2 257 
     exact hacc
 
 set_option exponentiation.threshold 600 in
-/-- **The error at `premises_hold`'s values and P2's own `Q = 2^80`**: at most 1/15, nearly all of it the rank tail's `2^80·2^-84`. -/
-theorem error_at_witness : error 0 (1 / 2 ^ 84) (2 ^ 80) (6 * 4) 2 ≤ 1 / 15 := by
+/-- **The error at `premises_hold`'s values and P2's own `Q = 2^80`**: at most `2^-14`, nearly all of it the sketch's `2^80·(2^-96 + 2^-95)`. -/
+theorem error_at_witness : error 0 (1 / 2 ^ 95) (2 ^ 80) (6 * 4) 2 ≤ 1 / 2 ^ 14 := by
   unfold error ResourceAccounting.Guarantees.Remote.δSketch
   norm_num
 
