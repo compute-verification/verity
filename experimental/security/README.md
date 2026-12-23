@@ -111,12 +111,26 @@ A [bounded interaction](../verity/protocols/Dataflow.lean) can choose branches a
 
 * **Acceptance.** [`Normalize.erase`](Proofs/Protocols/Normalize.lean) proves that the original argument accepts this projection of every accepted padded transcript. Replay checks the widths and challenge requests and recomputes the public functions. Prover replies are arbitrary. [`Normalize.period_replay`](Proofs/Protocols/Normalize.lean) starts from the actual period verdict and uses the exact declaration approved by policy.
 * **Randomness.** [`Normalized.publicCoins`](Proofs/Protocols/Recursion.lean) assumes that each reserved challenge is uniform given the full history before release. Include earlier unused bits and any other information the prover has. Then each projected challenge of that width is uniform given its position and that same history. Count all runs, including refusals. A run that reaches a challenge must receive its bits, even if the prover later aborts. [`projected_iff`](Proofs/Protocols/Recursion.lean) connects each projected challenge to the slot that supplied it.
-* **Soundness.** To transfer an error bound, still show how a prover in the original experiment can produce the projected replies within its resource budget. In particular, the padded prover may use earlier unused bits. The reduction must reproduce their distribution and account for the work it does.
+* **Soundness.** For independent samples at the reserved positions, [`Normalized.transfer`](Proofs/Protocols/Padding.lean) reduces a successful attack on the padded argument to one on the original argument. The reduction needs room in the prover budget for [the simulation below](#the-cost-of-padding).
 * **Completeness.** Honest replies must fit and every required input must be available. In [one example](../evidence/Proofs/Examples/Recursion.lean) a first reply aborts and an independent second reply accepts. The padded verifier waits for the first reply and never decides.
 
 [Two examples](../evidence/Proofs/Examples/Recursion.lean) illustrate why the choice must precede release. A public bit can select either of two independent fair bits, even when both requests have the same name. Choosing the first bit if it is one and the second otherwise gives one with probability $3/4$.
 
 The [declaration example](../evidence/Proofs/Examples/Declaration.lean) checks a family with one or two repetitions. Each allowed choice must still meet the same [policy implication](#composition). Resource accounting concerns the actual prover circuit $C_P$, including any work introduced by the transformation.
+
+### The cost of padding
+
+An unused challenge is visible to the padded prover. It can affect a later reply. In [one example](../evidence/Proofs/Examples/Recursion.lean) the prover aborts when an unused bit is zero. The padded verifier accepts in two of four cases. Replacing the unused bit with zero loses both.
+
+Fix a statement, a prover whose replies depend only on the preceding messages and fixed private inputs, and a failure condition on the projected transcript. The source prover runs the padded prover once. It forwards active challenges from the verifier, supplies independent private samples at inactive positions and sends only active replies. The original verifier checks the transcript it receives.
+
+[Lean proves three facts](Proofs/Protocols/Padding.lean).
+
+1. `runtime` identifies the complete padded transcript and verdict with the result of Core’s round loop for distinct parties and a provider that supplies the scheduled bits. `first_difference` shows that with fixed private samples, two completed runs can first differ only at a visible verifier challenge.
+2. `distribution` proves equality of the full transcript distributions, with abort recorded as a separate outcome. Both sources must sample independently from the same distribution at each width.
+3. By averaging, one fixed private tape works across **all verifier choices** for this statement and failure condition. `transfer` shows that the probability of accepting with that failure in the source experiment is at least the padded probability. Thus an upper bound for every such source prover applies unchanged to the padded prover.
+
+With correctly sized samples, `tape_width` charges a full private tape of $\sum_i \ell_i$ bits. The tape can depend on the fixed statement. If the source proof requires a uniform prover, use fresh private samples or justify the advice separately. The simulation calls the padded prover once per reached reply. Evaluating the branch conditions, storing the prefix and forwarding messages still cost work. A gate bound for $C_P$ needs an implementation of those operations.
 
 ### Challenges and execution
 
@@ -519,7 +533,7 @@ The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward proj
 |---|---|---|
 | What did $P$ compute? | [Unrolling and replay](Proofs/Computation.lean) for a realized program | Faithful initial information, input releases and replay coverage |
 | How do claims combine? | [Joint error bound](Proofs/Composition.lean) and [period theorem](Proofs/Period.lean) | Concrete component errors and exclusion for the chosen sets |
-| What does padding preserve? | [Online replay on the same declaration](Proofs/Protocols/Normalize.lean) and [conditional uniformity of the projected challenges](Proofs/Protocols/Recursion.lean) | Transferring the prover's error bound and preserving honest completion |
+| What does padding preserve? | [Online replay on the same declaration](Proofs/Protocols/Normalize.lean) and [soundness with independent coins](Proofs/Protocols/Padding.lean) | [Simulation cost](#the-cost-of-padding) in the chosen prover model and honest completion |
 | Can the sampling design stay private? | [Coverage for every group assignment](Proofs/Accounting/Compute/Sampling.lean) and [an ideal checker for four chains](../evidence/README.md#private-declarations) | Binding, proving the private selection and simulating the resulting verifier view for the real construction |
 | What do memory checks imply? | [Space and traffic bounds](Proofs/Accounting/Memory.lean) and a [timed receipt example](../evidence/Proofs/Accounting/Consequences.lean) under explicit observation and hardware assumptions | Evidence that the attester establishes [timely reads](Definitions/Protocols/PoUS.lean), receipt timing and the limits on outside help |
 | Does the training example exclude efficient learners? | [Conditional exclusion and soundness](Proofs/Training/Enwik8.lean) | Operand hardness, faithful task model, packing and transfer from joint evidence. Extending a tensor-only gate bound also requires universality |
