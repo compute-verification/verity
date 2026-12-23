@@ -5,6 +5,7 @@ import Proofs.Constructions.Network.Rows
 import Proofs.Constructions.Network.Leak
 import Proofs.Constructions.Network.Complete
 import Proofs.Constructions.Network.RowsComplete
+import Proofs.Constructions.Network.Span
 import Proofs.Constructions.Network.Adapter
 
 /-!
