@@ -1,4 +1,4 @@
-import Proofs.Flock.Argument.Masked.Point
+import Proofs.Flock.Argument.Masked.Sources.Model
 import Proofs.Flock.Argument.Masked.Accepts
 
 /-!
@@ -13,7 +13,8 @@ coins and the window's cell, the deployed `PiopSrcVals`', `PiopSrcLc`'s and `Sim
   Core's coins from the repetition's first round (the deployed `rF_czExe`, `rhoF_czExe`, `rhoF_out`, `tsF_lc`).
 * `trZ_bits`, `bitsZ_z`, `zcH_zk`: the model's tables are the honest trace's bits, so its honest zerocheck is the
   executable's (the deployed `trsE_bits`, `bits_z`, `zcH_exe`).
-* `ReadPadsZ`, `ReadMaskZ`: the two facts about the cell's reading these read, premises until `Model.lean` proves them.
+
+The cell's reading is `Sources/Model.lean`'s (`readPadsZ`, `readMaskZ`).
 -/
 
 set_option autoImplicit false
@@ -55,25 +56,7 @@ theorem srcZk_masked (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.
     rfl
 
 
-/-! ## The reading of the cell
-
-What `SrcPiopZ` reads of `cellRandZk`: its pads are the honest prover's (`maskTape`'s `h`, `padsZ`), and the table it
-masks is the honest trace's witness. Both are facts about the cell's reading (`exeRead`), the `SrcCommitZ` owner's (risk
-R2); stated here as the exact premises this file reads. -/
-
-/-- **The reading's pads are the cell's**: rep `r`'s free pad `k < n_E` of `cellRandZk` is `maskTape`'s pad `h 0 r k`
-(the deployed `srcE_masked`'s `tH`: `exeTape`'s `h` at table `0` is the cell's pads, `hEmb` places `k` at `k`). -/
-def ReadPadsZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
-  ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
-    (k : Fin ((tabZk z.table t).T (czZk s t z.table c)).tab.nE),
-    (((cellRandZk z c cell).1.2.2.1 r).1 k : 𝔽) = FlockLevel3.GF128.of ((maskTape cell).h 0 r k.val)
-
-/-- **The reading's mask words are the cell's**: the table `z = (w, u)` the model's view reads, at the reading's mask
-slot `u`, is the model witness of the witness masked from the cell (`maskWZ`; the deployed `zOf_ofLayout`, through the
-x-free `ZkTables.zOf_maskW`). -/
-def ReadMaskZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
-  ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (w : Claims.Flock.Wit),
-    Composed.zWith t (witZk z.table t w) (cellRandZk z c cell).1.1 = witZk z.table t (maskWZ t w cell)
+/-! ## The table the view masks -/
 
 /-- The table the model's view masks: `w`'s share with the reading's mask words. -/
 noncomputable abbrev zwZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
@@ -141,9 +124,9 @@ theorem matrices_ctx (hc : CtxZ s t) :
     FlockSoundness.Discharge.Integrate.placedB_eqW hW hK L S.leaf a b⟩
 
 /-- **The model's tables are the honest trace's bits**: at the table the view masks (`zwZ`, the witness masked from
-the cell under `ReadMaskZ`), the `A·z`, `B·z` and `z` tables are the bits of the trace of `maskWZ` (`trace_bits`), each
+the cell, `readMaskZ`), the `A·z`, `B·z` and `z` tables are the bits of the trace of `maskWZ` (`trace_bits`), each
 `0` past `2^m` (the deployed `trsE_bits`). -/
-theorem trZ_bits (hc : CtxZ s t) {z : ZkHidden.ZkTab t} (hR : ReadMaskZ s t z) (c : Message × Live s)
+theorem trZ_bits (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) :
     FlockComplete.Replay.Zc.bitF (trZ t w cell).az = Composed.aT z.table (zwZ s t z c w cell) ∧
       FlockComplete.Replay.Zc.bitF (trZ t w cell).bz = Composed.bT z.table (zwZ s t z c w cell) ∧
@@ -151,7 +134,7 @@ theorem trZ_bits (hc : CtxZ s t) {z : ZkHidden.ZkTab t} (hR : ReadMaskZ s t z) (
   obtain ⟨bz, ba, bb⟩ := FlockComplete.ZkTables.trace_bits t z.wf.1 (matrices_ctx hc) (maskWZ t w cell)
   have htr : trZ t w cell = FlockComplete.traceOf t (maskWZ t w cell).hid.toArray 0 := by
     simp [trZ, FlockComplete.tracesOf]
-  have hzw : _root_.Flock.Readable.zOf 1 (maskWZ t w cell) 0 t.m = zwZ s t z c w cell := (hR c cell w).symm
+  have hzw : _root_.Flock.Readable.zOf 1 (maskWZ t w cell) 0 t.m = zwZ s t z c w cell := (readMaskZ z c cell w).symm
   have hsz : (trZ t w cell).z.size = 2 ^ z.table.S.m ∧ (trZ t w cell).az.size = 2 ^ z.table.S.m ∧
       (trZ t w cell).bz.size = 2 ^ z.table.S.m := by
     rw [htr]
@@ -184,23 +167,19 @@ theorem trZ_bits (hc : CtxZ s t) {z : ZkHidden.ZkTab t} (hR : ReadMaskZ s t z) (
 
 /-! ## The masked values below `h_ab` -/
 
-/-- The one table's setup is its statement's. -/
-theorem stZ_eq (t : _root_.Flock.Stmt) : stZ t = _root_.Flock.Setup.ofCircuit t := by
-  simp [stZ, FlockDeploy.tabsOf]
-
 /-- The one table's pad layout is the model's. -/
 theorem layZ_eq (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : layZ t z = Composed.layOf z.table t := by
-  rw [layZ, stZ_eq]
+  rw [layZ, stZ_setup]
   rfl
 
-/-- **The source's masked value below `h_ab`** is the clear value plus the honest pad (`padsZ`), under `ReadPadsZ`
+/-- **The source's masked value below `h_ab`** is the clear value plus the honest pad (`padsZ`, `readPadsZ`)
 (the deployed `srcE_masked_pad`). -/
-theorem srcZk_masked_pad {z : ZkHidden.ZkTab t} (hP : ReadPadsZ s t z) (c : Message × Live s)
+theorem srcZk_masked_pad (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) {k : ℕ} (hk : k < (layZ t z).hab) :
     ((srcZk s t z c w cell 0).rep r.val).masked k =
       FlockLevel3.GF128.val (Composed.honestAt z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
         ((cellRandZk z c cell).1.2.1.2.1 r) k) + (padsZ t z cell r.val).h[k]! := by
-  have hlay : layZ t z = _root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0 := by rw [layZ, stZ_eq]; rfl
+  have hlay : layZ t z = _root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0 := by rw [layZ, stZ_setup]; rfl
   have hE : ((tabZk z.table t).T (czZk s t z.table c)).tab.nE = (layZ t z).hab := by
     rw [hlay]
     show (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0).len - 4 = _
@@ -209,7 +188,7 @@ theorem srcZk_masked_pad {z : ZkHidden.ZkTab t} (hP : ReadPadsZ s t z) (c : Mess
   have hk' : k < ((tabZk z.table t).T (czZk s t z.table c)).tab.nE := by rw [hE]; exact hk
   have hlen : (layZ t z).len = (layZ t z).tw + 1 := rfl
   have htw : (layZ t z).tw = (layZ t z).hab + 3 := rfl
-  rw [srcZk_masked_honest z c w cell r hk', FlockLevel3.val_add, hP c cell r ⟨k, hk'⟩,
+  rw [srcZk_masked_honest z c w cell r hk', FlockLevel3.val_add, readPadsZ z c cell r ⟨k, hk'⟩,
     FlockComplete.padsOf_get (maskTape cell) 0 r.val (layZ t z) k (by omega) (by omega) (by omega)]
   rfl
 
@@ -237,10 +216,10 @@ theorem tsF_lcZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
 
 section Bits
 
-variable (hc : CtxZ s t) {z : ZkHidden.ZkTab t} (hR : ReadMaskZ s t z) (c : Message × Live s)
+variable (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
   (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
 
-include hc hR in
+include hc in
 /-- **The model's honest zerocheck is the executable's**: `Zerocheck.honest` on the honest trace's bits, at Core's
 zerocheck vector (`trZ_bits`, `rF_czZk`; the deployed `zcH_exe`). -/
 theorem zcH_zk :
@@ -249,16 +228,16 @@ theorem zcH_zk :
         (FlockComplete.Replay.Zc.bitF (trZ t w cell).az) (FlockComplete.Replay.Zc.bitF (trZ t w cell).bz)
         (FlockComplete.Replay.Zc.bitF (trZ t w cell).z) ((zcZ s c r).r z.table.S.m)
         (Composed.rhoF z.table t (czZk s t z.table c) r) (Composed.zcF z.table t (czZk s t z.table c) r) := by
-  obtain ⟨ha, hb, hz⟩ := trZ_bits hc hR c w cell
+  obtain ⟨ha, hb, hz⟩ := trZ_bits hc z c w cell
   unfold Composed.zcH
   rw [← ha, ← hb, ← hz, rF_czZk z c r]
 
 
-include hc hR in
+include hc in
 /-- The honest trace's `z` bits are the view's table's (`trZ_bits`; the deployed `bits_z`). -/
 theorem bitsZ_z : ∀ a : Fin (2 ^ z.table.S.m),
     FlockComplete.Replay.Zc.bitF (trZ t w cell).z a.val = ((zwZ s t z c w cell a).val : 𝔽) := fun a => by
-  rw [(trZ_bits hc hR c w cell).2.2]
+  rw [(trZ_bits hc z c w cell).2.2]
   unfold Composed.cT
   exact dite_eq_left a.isLt
 

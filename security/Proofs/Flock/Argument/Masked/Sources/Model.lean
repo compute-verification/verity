@@ -376,7 +376,7 @@ theorem padExeZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock
 
 /-! ## What the source sessions read of the cell's reading -/
 
-/-- **The reading's mask words are the cell's** (`ReadMaskZ` of `Masked/Sources/Piop.lean`): the table the model's view
+/-- **The reading's mask words are the cell's** (the deployed `zOf_ofLayout`): the table the model's view
 masks is the model witness of the witness masked from the cell. -/
 theorem readMaskZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell)
     (w : Claims.Flock.Wit) :
@@ -384,7 +384,7 @@ theorem readMaskZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Claims.
   rw [cellRandZk_eq]
   exact zWith_readZ z w cell
 
-/-- **The reading's pads are the cell's** (`ReadPadsZ` of `Masked/Sources/Piop.lean`): rep `r`'s free pad `k < n_E` is
+/-- **The reading's pads are the cell's** (read by `srcZk_masked_pad`): rep `r`'s free pad `k < n_E` is
 `maskTape`'s pad `h 0 r k` (the deployed `srcE_masked`'s `tH`). -/
 theorem readPadsZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
     (k : Fin ((tabZk z.table t).T (czZk s t z.table c)).tab.nE) :

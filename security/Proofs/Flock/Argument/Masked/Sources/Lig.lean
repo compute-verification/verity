@@ -89,16 +89,16 @@ theorem srcLigZ_of {z : ZkHidden.ZkTab t} (h : LigHypZ s t z) : SrcLigZ s t z :=
   have hp' := FlockComplete.LigLock.piopPZk_cut_ok _ n (liveAnswers s c.2) hr _ _ _ _ _ _ _ _ _ hp
   obtain ⟨h25, -⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range z.hz
   have hk6 : 6 ≤ t.c.kLog := z.wf.1.hk6
-  have hm : 14 ≤ (stZ t).m := by rw [stZ_eq]; show 14 ≤ t.m; omega
+  have hm : 14 ≤ (stZ t).m := by rw [stZ_setup]; show 14 ≤ t.m; omega
   obtain ⟨hsize, hsws⟩ := FlockComplete.LigLock.piopPZk_exact _ _ hm _ _ _ _ _ _ _ _ hp'
   obtain ⟨p, sample, hfit, hT, hcnt, hs⟩ := hc
   have hspec : s.spec = t.spec := (masked_setupHidden hT hcnt hs).2.1
   have hex : extras.size = t.regions.size * s.spec.points := by
-    rw [stZ_eq] at he
+    rw [stZ_setup] at he
     rw [FlockComplete.JsonRT.extraClaims_size he]
     simp [ptsLZ]
   have hslot : l'.size = p0Z s t r.val := by
-    rw [hsize, hl, p0Z, stZ_eq]
+    rw [hsize, hl, p0Z, stZ_setup]
     unfold FlockComplete.piopZk FlockComplete.piopRoundsZk
     rw [hex]
     show _ + (3 + (t.m - 6) + (3 + (t.c.kLog - 6)) + (3 + t.regions.size * s.spec.points)) =
@@ -114,9 +114,8 @@ theorem srcLigZ_of {z : ZkHidden.ZkTab t} (h : LigHypZ s t z) : SrcLigZ s t z :=
 Each is the deployed field statement (`LigOodE` … `LigSaltE`, `Claims/ZK/SimLig.lean`) at our table, Core's coins
 (`liveCoin`, from `p0Z`) and the cell (`maskTape`). Open: each is to be proved as the deployed `ligOodE`, `ligMsgE`,
 `ligSumsE`, `ligY1E`, `ligYbarE`, `ligSaltE` are, at our objects: the source's masked values below `h_ab` are
-`Composed.honestAt` plus the honest pads (`srcZk_masked_pad`, under `ReadPadsZ`), the view's table is the honest
-trace's (`trZ_bits`, under `ReadMaskZ`), its extra lanes, lane pads and levels ≥ 1's salts are the cell's (a fact about
-the cell's reading, risk R2, still to be stated), and the guarded `y₁'` and salts are sent where the restart's check is
+`Composed.honestAt` plus the honest pads (`srcZk_masked_pad`), the view's table is the honest trace's (`trZ_bits`),
+its extra lanes and lane pads are the cell's (`lanePads_readZ`), as are levels ≥ 1's salts (still to be stated), and the guarded `y₁'` and salts are sent where the restart's check is
 seen (`passesZ_of`). -/
 
 section Fields
