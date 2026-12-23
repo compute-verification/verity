@@ -1,4 +1,4 @@
-import evidence.Examples.Rounds.Composition
+import evidence.Examples.Rounds.Disclosure
 import verity.protocols.accounting.compute.Compute
 import verity.protocols.proof.SPOT
 import verity.runtime.Dataflow
@@ -122,9 +122,9 @@ private def fixed := normalize argument
 def padded : Protocol Input := fixed.protocol
 
 -- Transparent openings exercise the recursion interface only.
-private def wrapped : Except String (Protocol Input) := do
-  let a ← conceal "P" "V" padded (fixed.verifierRounds (by decide)) .blind (fun _ m _ => m)
-  recurse a (disclose "P" "V")
+private def wrapped : Except String (Rounds.Graph Input 0) := do
+  let a ← fixed.conceal .blind (fun _ m _ => m)
+  a.recurse (discloseGraph "P" "V")
 
 private def paired := finish start fun xs =>
   xs.head?.any (fun d => d.length == 12 && Compute.sufficient (design true d) target) &&
@@ -137,8 +137,8 @@ private def supply (x : Witness) (r s : Nat) : Provider Input (Except String) :=
   | .first extra => pure (some (bits 2 (if extra then s else r)))
   | .second extra => pure (some (bits 3 ((if extra then s else r) / 4)))
 
-private def selected (x : Witness) (r s : Nat) : Bool :=
-  let out := runFlow argument Move.action (supply x r s) (fun _ _ => pure ()) Fin.elim0
+private def runGraph (g : Rounds.Graph Input 0) (x : Witness) (r s : Nat) : Bool :=
+  let out := runFlow g (fun op => op) (supply x r s) (fun _ _ => pure ()) Fin.elim0
   out.toOption.any fun f => f () == some [true]
 
 private def run (g : Protocol Input) (x : Witness) (r s : Nat) : Bool :=
@@ -238,6 +238,7 @@ def exercise : IO Unit := do
   checkDesigns true
   checkWeights
   let .ok recursive := wrapped | throw (IO.userError "padded SPOT through recursion")
+  let live := argument.mapOps Move.action
   let g := padded
   let short := finish start checkOnce
   let seeds := List.range 32
@@ -263,7 +264,8 @@ def exercise : IO Unit := do
     for r in seeds do
       for s in seeds do
         let yes := run g changed r s
-        unless yes == selected changed r s && yes == run raw changed r s && yes == run recursive changed r s do
+        unless yes == runGraph live changed r s && yes == run raw changed r s &&
+            yes == runGraph recursive changed r s do
           throw (IO.userError "different verdict after padding or recursion")
         positive := positive + yes.toNat
         unless run g honest r s == (expected != 0) do throw (IO.userError "honest declaration")

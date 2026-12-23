@@ -43,6 +43,12 @@ theorem foldM_rewire (p : Dataflow Op W I O) (f : I → J) (x : J → V) :
     funext i
     cases i <;> rfl
 
+/-- Composition through just the result wires preserves all effects. -/
+theorem foldM_pipe (p : Dataflow Op W I J) (q : Dataflow Op W J O) (x : I → V) :
+    (p.pipe q).foldM perform compute choose x =
+      (p.foldM perform compute choose x >>= q.foldM perform compute choose) := by
+  induction p <;> simp_all only [pipe, foldM, foldM_rewire, pure_bind, bind_assoc]
+
 /-- Connecting a child evaluates the parent once, including its effects. -/
 theorem foldM_plug (p : Dataflow Op W I J) (q : Dataflow Op W (I ⊕ J) O) (x : I → V) :
     (p.plug q).foldM perform compute choose x =

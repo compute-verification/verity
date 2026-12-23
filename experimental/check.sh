@@ -18,14 +18,14 @@ claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,Fixed,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
-rounds=(verity/protocols/{Round,Dataflow,Composition,Verity,proof/SPOT,proof/Recursion,proof/Normalize}
+rounds=(verity/protocols/{Round,Dataflow,Composition,Verity,proof/SPOT,proof/Recursion,proof/Normalize,proof/Graph}
   verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/{Runtime,Dataflow,Fixed})
 implementation=("${basis[@]}" verity/Dataflow verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Dataflow,Codec}
   verity/protocols/{Encoding,policy/Inference} "${rounds[@]}"
   verity/protocols/accounting/compute/{PoUW,Compute})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})
-roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Dataflow,Composition,Batch,Matrix,Period,Declaration,Private,Run})
+roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Dataflow,Composition,Disclosure,Batch,Matrix,Period,Declaration,Private,Run})
 accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
   security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8})

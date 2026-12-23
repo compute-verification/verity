@@ -76,10 +76,11 @@ def weaveChecks (v : Party) (count : Nat) {X : Type} (owner : X → Option Party
       let others := gs.map (fun g => g.rewire Sum.inl)
       return .apply op args (← weaveChecks v count (Sum.elim owner (fun _ => some op.party))
         (others ++ [rest]) (done.map Sum.inl) fuel)
+    -- Local work precedes the same party turn and consumes no slot.
     | .letMany f args rest :: gs =>
       let others := gs.map (fun g => g.rewire Sum.inl)
       return .letMany f args (← weaveChecks v count (Sum.elim owner (fun _ => none))
-        (others ++ [rest]) (done.map Sum.inl) fuel)
+        (rest :: others) (done.map Sum.inl) fuel)
     | .cond b yes no rest :: gs =>
       let others := gs.map (fun g => g.rewire Sum.inl)
       return .cond b yes no (← weaveChecks v count (Sum.elim owner (fun _ => none))

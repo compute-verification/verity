@@ -56,7 +56,7 @@ A dependency releases a message even when the function ignores its contents. In 
 There are two ways to run a [period graph](protocols/Verity.lean).
 
 * [Run it directly](runtime/Dataflow.lean) with `runFlow`. Earlier messages can select the work. For a two-party argument, `proof.mapOps Move.action` keeps those choices when the parent embeds it.
-* [Lower it](protocols/Composition.lean) to [rounds](protocols/Round.lean) for party projection and replay. `lower` rejects unresolved choices and local bindings. When a fixed schedule is needed, [normalize](#recursion) the two-party argument first. `Graph.ofRounds` imports a scheduled child with one result after checking every dependency. The memory and network attesters keep their own inputs.
+* [Lower it](protocols/Composition.lean) to [rounds](protocols/Round.lean) for party projection and replay. `lower` rejects unresolved choices and local bindings. For a fixed two-party child, [normalize](#recursion) it and compose its graph directly. `Graph.ofRounds` imports a child that already comes as a list of rounds. The memory and network attesters keep their own inputs.
 
 [Lowering](../security/Proofs/Protocols/Dataflow.lean) preserves the result and provider effects of a closed graph whenever it succeeds. For a period, [Lean also proves](../security/Proofs/Protocols/Composition.lean) that the interleaving preserves each child's rounds in order, with its own private requests and dependencies. The final AND reads each designated result once. A child can designate an early answer and keep working, so the order of those answers can differ from the order in which the children finish.
 
@@ -140,9 +140,9 @@ An [`Interaction`](protocols/Dataflow.lean) is the same graph specialized to thr
 * **Direct execution** uses `Move.map` for independent statements and `Move.scan` for steps that depend on a carry. Both take a public capacity. A map prepares an ordered list from earlier messages and runs one body per item. A scan computes its active count once before the first iteration. Only active iterations request answers. An inactive iteration keeps the carry and supplies the specified neutral output.
 * **[Normalization](protocols/proof/Normalize.lean)** reserves every possible reply and challenge. The prover fills an inactive reply with zeros up to its declared width without requesting a private input. The verifier checks the padding and issues every scheduled challenge on a complete run. Before each message arrives, `Normalized.project` uses the preceding messages to decide whether to keep it. The final decision checks both the padding and the active computation.
 
-To execute a fixed schedule, keep the graph and call [`runFixed graph provide inputs`](runtime/Fixed.lean). For example, when sixteen prover replies use the same list of statements, the prover prepares the list once. The verifier reconstructs it independently from the received messages. Each active reply still requests its own private input. Each challenge still requests fresh coins.
+To compose a fixed schedule, take `(normalize proof).graph` and run the whole period with `runFlow`. Local computations stay in the graph. For example, when sixteen prover replies use the same list of statements, the prover prepares the list once. The verifier reconstructs it independently from the received messages. Each active reply still requests its own private input. Each challenge still requests fresh coins.
 
-The runtime retains a pure binding for this run and reuses it when the earlier messages agree through the point where the binding was defined. A changed prefix forces evaluation on the supplied messages. The [equivalence proofs](../security/Proofs/Protocols/Fixed.lean) cover the full history and effects, including supplied replies and aborts. Use `interactFixed` to supply a custom reply function. The flat `(normalize graph).protocol` remains available for composition and replay. Running that list on its own loses sharing across replies.
+For a standalone run with a recorded history, [`runFixed graph provide inputs`](runtime/Fixed.lean) retains each pure binding and reuses it when the earlier messages agree through the point where the binding was defined. A changed prefix forces evaluation on the supplied messages. The [equivalence proofs](../security/Proofs/Protocols/Fixed.lean) cover the full history and effects, including supplied replies and aborts. Use `interactFixed` to supply a custom reply function. The flat `(normalize graph).protocol` remains available as a reference for replay. Running that list on its own loses sharing across replies.
 
 The [batch example](../evidence/Examples/Rounds/Batch.lean) compares the projected challenge requests with the live requests and tests a transparent recursion wrapper. The normalizer assumes that both inner parties may see the entire earlier transcript. A missing message can block the rest of the fixed schedule. [`Normalized.reference_iff`](../security/Proofs/Protocols/Padding.lean) characterizes acceptance at the last verifier round. Live execution and the fixed schedule can differ on whether a failure yields zero or no decision. Keep independent attesters outside the normalized argument.
 
@@ -164,22 +164,21 @@ The [normal protocol conditions](../security/README.md#normal-protocols) apply t
 
 ### What does the outer proof certify?
 
-Use a single public graph for every supported private input. These are the two entry points to [recursion](protocols/proof/Recursion.lean).
-
-* **Message-dependent graph.** `normalize` takes a bounded two-party `Interaction` with one verdict. Both parties must be able to reproduce its branches from earlier messages. A private choice can enter through a prover reply. A verifier action that needs a private decision or an independent attester needs a separate treatment.
-* **Fixed rounds.** A list with `VerifierRounds` can go straight to `conceal`. It must be well scoped, use distinct parties, end in one verifier verdict and use every public input. Its author is responsible for public bounds on verification and message lengths.
-
-For a graph with $n$ public inputs the composition reads as follows in pseudocode.
+Choose a single public graph and bounds for all supported private inputs. The [graph transformations](protocols/proof/Graph.lean) take a two-party argument with one verdict. Its branches must be reproducible from earlier messages. A private choice can enter through a prover reply. Independent attesters stay outside the argument.
 
 ```python
-inner = normalize(graph)
-a = conceal(p, v, inner.protocol, inner.verifierRounds, private_coins, commit, n)
-protocol = recurse(a, outer)
+fixed = normalize(inner)
+hidden = fixed.conceal(private_coins, commit)
+proof = hidden.recurse(outer)
+whole = period(verifier, declaration, policy, proof, accounting)
+runFlow(whole, ...)
 ```
+
+Use `fixed.graph` in place of `proof` to test the padded argument on its own. Normalization reserves a position for each possible message and expands bounded loops. Local expressions stay shared across replies. No step here constructs a list of rounds.
 
 `conceal` replaces each prover reply the inner verifier would read with a commitment. Before releasing the next challenge the verifier waits for all preceding commitments. For reply number $i$, the prover privately requests coins $r_i$ and computes $d_i = \mathrm{commit}(i,m_i,r_i)$. Inactive replies also get coins. The construction supplies the commitment function and must justify its randomness, hiding and binding.
 
-The result contains the rounds so far and three inputs to the outer argument.
+The resulting graph exposes two groups of outputs and a check for the outer argument.
 
 | Input | Contents | Who gets it |
 |---|---|---|
@@ -187,7 +186,11 @@ The result contains the rounds so far and three inputs to the outer argument.
 | `witness` | Each reply followed by its commitment coins | Prover |
 | `check` | Recompute commitments, reconstruct the transcript and run the inner verifier | Both parties |
 
-`recurse` calls `outer(next, statement, witness, check)`. The first three arguments are the next free position and two lists of positions in the shared history. The last is a function of the messages at those positions. Each proof step waits for the complete statement, directly or through an earlier proof step. Only the prover can read opening positions. The final verifier round must take the statement as its first arguments. These rules govern routing. A prover can still disclose an opening in a proof message. The [privacy theorem](../security/README.md#privacy-through-recursion) specifies what a proof system must establish.
+`recurse` calls `outer(statementSize, witnessSize, check)`. The outer argument returns a graph with separate statement and witness inputs. Each action waits for the full statement, directly or through an earlier action. [`pipe`](Dataflow.lean) passes just the result wires into the outer graph. [`foldM_pipe`](../security/Proofs/Dataflow.lean) proves that this has the same effects as running the graphs in sequence. Only the prover can read the witness, even through local bindings. The final verifier action reads the statement first and returns the verdict. The outer graph may have fixed loops. It must resolve any choices before composition.
+
+These rules govern routing. A prover can still disclose an opening in a proof message, as the [transparent test argument](../evidence/Examples/Rounds/Disclosure.lean) does. The [privacy theorem](../security/README.md#privacy-through-recursion) specifies what a proof system must establish.
+
+For an existing list of rounds, the [round interface](protocols/proof/Recursion.lean) accepts a `VerifierRounds` certificate. [`check_graph`](../security/Proofs/Protocols/Conceal.lean) proves equality of the two opening checks on every statement and witness. Equivalence of the complete executions remains open.
 
 [Two lists with identical challenges](../evidence/Examples/Rounds/Composition.lean) can expose different numbers of commitments. Choose the graph and public bounds before reading private inputs. The [four-party period](../evidence/Examples/Rounds/Period.lean) keeps independent attesters outside this transformation.
 

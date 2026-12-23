@@ -59,6 +59,7 @@ def Normalized.canonicalSlots (n : Nat) (slots : List (Normalized.Slot I p v)) (
 
 /-- Public statement inputs occupy the first n positions. -/
 structure Normalized (I : Inputs) (p v : Party) (n : Nat) where
+  source : Interaction I p v (Fin n) Unit
   slots : List (Normalized.Slot I p v)
   decide : List Message → Bool
   canonical_of_decide : ∀ xs, decide xs → Normalized.canonicalSlots n slots xs
@@ -180,7 +181,7 @@ def normalize (graph : Interaction I p v (Fin n) Unit) : Normalized I p v n :=
   let build := fun input =>
     graph.foldM (m := Build I p v) (perform input) (compute input) (fun _ => choose)
       (fun i xs => xs[i.val]?.getD []) (fun _ => true) {next := n}
-  ⟨(build none).2.slots.reverse, (fun xs =>
+  ⟨graph,(build none).2.slots.reverse, (fun xs =>
     let (out,a) := build (some xs)
     Normalized.canonicalSlots n a.slots.reverse xs && (a.valid xs && out () xs == [true])), by
       intro xs h

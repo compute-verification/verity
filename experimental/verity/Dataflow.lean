@@ -49,6 +49,16 @@ def rewire {I J O : Type} (p : Dataflow Op W I O) (f : I → J) : Dataflow Op W 
   | .cond b t e rest => .cond (f b) (t.rewire f) (e.rewire f) (rest.rewire (Sum.map f id))
   | .loop body args rest => .loop body (f ∘ args) (rest.rewire (Sum.map f id))
 
+/-- When only the outputs are passed on, the second graph can be wired
+    once, at the return of the first. No earlier scope is in reach. -/
+def pipe {I J O : Type} (p : Dataflow Op W I J) (q : Dataflow Op W J O) : Dataflow Op W I O :=
+  match p with
+  | .ret refs => q.rewire refs
+  | .apply op args rest => .apply op args (rest.pipe q)
+  | .letMany g args rest => .letMany g args (rest.pipe q)
+  | .cond b t e rest => .cond b t e (rest.pipe q)
+  | .loop body args rest => .loop body args (rest.pipe q)
+
 /-- Connect the outputs of p to q. q can also refer to the original inputs.
     This copies references, even when the same output is used twice. -/
 def plug {I J O : Type} (p : Dataflow Op W I J) (q : Dataflow Op W (I ⊕ J) O) : Dataflow Op W I O :=

@@ -1,3 +1,4 @@
+import evidence.Examples.Rounds.Disclosure
 import evidence.Examples.Rounds.Composition
 import verity.protocols.proof.SPOT
 import verity.circuits.Repeat
@@ -92,14 +93,19 @@ private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Uni
     if parties.contains "A" then throw "attester learned a sampling decision" : Test Unit)
   let (answer,inputs) ← (runFlow live (fun op => op) provide deliver Fin.elim0).run ([],[])
   unless answer () == out () && inputs == (direct,coins) do throw "live period disagreed"
-  let .ok prepared := Graph.ofRounds 1 (normalize proof).protocol | throw "fixed argument"
-  let .ok scheduled := (withReport prepared).bind lower | throw "fixed period"
-  let (periodResult,requests) ← (scheduled.results provide).run ([],[])
+  let inner := normalize proof
+  let .ok prepared := inner.graph | throw "fixed argument"
+  let .ok hidden := inner.conceal .blind (fun i m _ => (i == 0) :: m) | throw "graph concealment"
+  let .ok outer := hidden.recurse (discloseGraph "P" "V") | throw "graph recursion"
   let (hist, (replies,issued)) ← (runFixed graph provide Fin.elim0).run ([],[])
   let reference ← (fixed.protocol.run provide).run ([],[])
   unless reference == (hist,replies,issued) do throw "incremental history or request changed"
   let ys := fixed.protocol.outputs.map fun i => hist[i]?.join
-  unless periodResult == ys && requests == (replies,issued) do throw "fixed period disagreed"
+  for child in [prepared,outer] do
+    let .ok combined := withReport child | throw "fixed period"
+    let (actual,requests) ← (runFlow combined (fun op => op) provide
+      (fun _ _ => throw "unresolved branch") Fin.elim0).run ([],[])
+    unless [actual ()] == ys && requests == (replies,issued) do throw "fixed period disagreed"
   let .ok a := conceal "P" "V" fixed.protocol (fixed.verifierRounds (by decide)) .blind (fun _ m _ => m) | throw "concealment"
   let .ok wrapped := recurse a (disclose "P" "V") | throw "recursion"
   let (recursive,log) ← (wrapped.results provide).run ([],[])
@@ -139,7 +145,7 @@ private def weighted (weights : List Nat) (expected : Nat) : Except String Unit 
   if (build expected 2 0 Fin.elim0).toOption.isSome ||
       (build expected 2 1 (fun _ => argument 0)).toOption.isSome then
     throw "accepted a schedule too short for a possible sample"
-  let .ok scheduled := Graph.ofRounds 1 (normalize proof).protocol | throw "weighted proof"
+  let .ok scheduled := (normalize proof).graph | throw "weighted proof"
   let .ok fixed := period (I := Input) "V" (Graph.source "P" .start id) (· == [true]) scheduled [work]
     | throw "weighted period"
   let mut accepted := 0
@@ -188,7 +194,48 @@ private def weighted (weights : List Nat) (expected : Nat) : Except String Unit 
     SPOT.batch 2 [[true,false],[false,true]] == some [true,false,false,true] &&
     (SPOT.batch 2 [[true],[false,true]]).isNone && (SPOT.batch 0 [[]]).isNone
 
+-- An outer verifier must not read an opening, even via a local expression.
+private def readOpening (indirect : Bool) : Graph.Outer Input := fun s w _ =>
+  if indirect then
+    .letMany (n := w) (k := Fin w) (fun xs => .pure xs) Sum.inr <|
+      .apply (n := s+w) (.test "V" fun _ => true)
+        (Fin.addCases (fun i => .inl (.inl i)) Sum.inr) (.ret Sum.inr)
+  else
+    .apply (n := s+w) (.test "V" fun _ => true) (Fin.addCases Sum.inl Sum.inr) (.ret Sum.inr)
+
+private def openings : Except String Unit := do
+  let .ok a := fixed.conceal .blind (fun i m coins => (i == 0) :: (m ++ coins))
+    | throw "concealing fixed argument"
+  let detached : Graph.Outer Input := fun _ _ _ =>
+    .apply (n := 0) (.test "V" fun _ => true) Fin.elim0 (.ret Sum.inr)
+  for bad in [readOpening false, readOpening true, detached] do
+    if (a.recurse bad).toOption.isSome then throw "unscoped outer verifier"
+  let (out,_) ← (runFlow a.body (fun op => op) (provider 2 none false)
+    (fun _ _ => throw "unresolved branch") Fin.elim0).run ([],[])
+  let some s := (List.ofFn fun i => out (.inl i)).mapM id | throw "missing statement"
+  let some w := (List.ofFn fun i => out (.inr i)).mapM id | throw "missing opening"
+  unless a.check s w && !a.check s.dropLast w && !a.check s w.dropLast &&
+      !a.check (s.set 0 []) w && !a.check s (w.set 0 [false]) && !a.check s (w.set 1 [true]) do
+    throw "outer statement, reply or blinding changed"
+
+  -- The first active child aborts. Its commitment and the next challenge
+  -- are unavailable, but a later independent report must still be requested.
+  let .ok wrapped := a.recurse (discloseGraph "P" "V") | throw "outer argument"
+  let observed := wrapped.plug <| .apply (.source "A" .report id) Fin.elim0
+    (.ret (O := Bool) fun b => if b then .inr () else .inl (.inr ()))
+  let abort : Provider Input Test := fun {_ _} req => match req with
+    | .value 0 0 => pure none
+    | .blind i => do
+      if i ≥ 2 then throw "blinding after abort"
+      return some []
+    | other => provider 2 none false other
+  let (answers,(_,coins)) ← (runFlow observed (fun op => op) abort
+    (fun _ _ => throw "unresolved branch") Fin.elim0).run ([],[])
+  unless (answers false).isNone && answers true == some [true] && coins.isEmpty do
+    throw "abort crossed graph scopes"
+
 def exercise : IO Unit := do
+  IO.ofExcept openings
   IO.ofExcept (weighted [1,1,1,2] 6)
   IO.ofExcept (weighted [1,2,2,2] 2)
   IO.println "SPOT weighted groups: 6/8 and 2/8 positive, matching both coverage bounds"

@@ -31,27 +31,28 @@ def reads (v : Party) (g : Protocol I) :=
 
 /-- Recover the inputs to the inner verdict. An unobserved local step
     has no opening and its placeholder is never read by the verifier. -/
-def restore (v : Party) (seen : List Nat) (commit : Commit) :
-    Protocol I → Nat → Nat → List Message → List Message → Option (List Message)
+def restore {S : Type 1} (isChallenge : S → Bool) (seen : Nat → Bool) (commit : Commit) :
+    List S → Nat → Nat → List Message → List Message → Option (List Message)
   | [] => fun _ _ s w => if s.isEmpty && w.isEmpty then some [] else none
   | r :: rs => fun i k s w =>
-    if r.party != v && !seen.contains i then
-      (restore v seen commit rs (i+1) k s w).map ([] :: ·)
+    if !isChallenge r && !seen i then
+      (restore isChallenge seen commit rs (i+1) k s w).map ([] :: ·)
     else match s with
       | [] => none
       | d :: rest =>
-        if r.party == v then (restore v seen commit rs (i+1) k rest w).map (d :: ·)
+        if isChallenge r then (restore isChallenge seen commit rs (i+1) k rest w).map (d :: ·)
         else match w with
           | m :: coins :: openings =>
             if commit k m coins == d then
-              (restore v seen commit rs (i+1) (k+1) rest openings).map (m :: ·)
+              (restore isChallenge seen commit rs (i+1) (k+1) rest openings).map (m :: ·)
             else none
           | _ => none
 
 def openTranscript (v : Party) (g : Protocol I) (n : Nat) (commit : Commit)
     (publicData witness : List Message) : Option (List Message) := do
   guard (n ≤ publicData.length)
-  let body ← restore v (reads v g) commit g.dropLast n 0 (publicData.drop n) witness
+  let body ← restore (fun r : Round I => r.party == v) (reads v g).contains commit
+    g.dropLast n 0 (publicData.drop n) witness
   return publicData.take n ++ body
 
 def accepts (g : Protocol I) (xs : List Message) : Bool :=

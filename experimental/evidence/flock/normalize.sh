@@ -16,8 +16,8 @@ mkdir -p "$work/src"
 git -C .. archive "$revision" experimental/{security/Proofs/Interact,evidence/Constructions/Flock/{Rounds,Session}}.lean |
   tar -x -C "$work/src" --strip-components=1
 cp evidence/flock/Normalize.lean "$work/src/Run.lean"
-for m in verity/{Dataflow,circuits/Partition,protocols/{Message,Encoding,Round,Dataflow,proof/{Recursion,Normalize,Sampling,SPOT}},runtime/{Runtime,Dataflow,Fixed}} \
-  evidence/Constructions/{Subset,Flock/{Frames,Plain}}; do compile "$m"; done
+for m in verity/{Dataflow,circuits/Partition,protocols/{Message,Encoding,Round,Dataflow,Composition,proof/{Recursion,Normalize,Graph,Sampling,SPOT}},runtime/{Runtime,Dataflow,Fixed}} \
+  evidence/Examples/Rounds/Disclosure evidence/Constructions/{Subset,Flock/{Frames,Plain}}; do compile "$m"; done
 (
   cd "$work/src"
   for m in security/Proofs/Interact evidence/Constructions/Flock/{Rounds,Session} Run; do compile "$m"; done
