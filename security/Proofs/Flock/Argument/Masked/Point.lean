@@ -21,7 +21,8 @@ our table):
   same bodies. The deployed `SimSession` at our table: the source's values (`SrcCommitZ`, `SrcPiopZ`, `SrcLigZ`,
   `SrcInnerZ`: the deployed `SimCommit`, `PiopSrcE`, `LigSrcE`, `InnerSrcE`) and their assembly (`AssembleZ`, the
   deployed `simSession_of` through the x-free hybrid cores).
-* `PrefixZ`: a run's body `i ≤ n` is the run stopped after `n`'s. Executable code only (the deployed `PrefixLive`).
+* `PrefixZ`: a run's body `i ≤ n` is the run stopped after `n`'s, the reading's for `n` at most Core's rounds.
+  Executable code only (the deployed `PrefixLive`). Proved: `prefixZ` (`Masked/Stops.lean`).
 * `StopZ`: where Core's coins before round `i` show a throw (`ThrownZ`: a rank check, a dependent `ρ` pair, a zero
   `β`), neither run sends body `i` and neither returns (the deployed `sessionPZk_rank_stop`, `_rho_stop`, `_beta_stop`).
 * `FinZ`: where no refusal is seen in the whole run, the two return the same (the deployed `SimFin`, `LiveEnd`).
@@ -29,7 +30,8 @@ our table):
 `BodiesZ` is from `SessionZ`, `PrefixZ` and `StopZ` (`bodiesZ_of`), `FinalZ` from `FinZ` and `StopZ` (`finalZ_of`),
 and `pointFull_of_tableId` gives `PointFull` at any table a `ZkTab`'s is (`TableIdZ`), which the headline's is
 (`tableIdZ_of_sample`). `shvzk_masked_fitted_parts` (within `εZk t`) and `shvzk_masked_fitted_parts_key` (within
-`2^-128` under `hash-derived-key`) are the headlines at `SessionZ`, `PrefixZ`, `StopZ` and `FinZ`, which are open.
+`2^-128` under `hash-derived-key`) are the headlines at `SessionZ`, `PrefixZ`, `StopZ` and `FinZ`; `SessionZ`, `FinZ`
+and the reading's half of `StopZ` are open.
 -/
 
 set_option autoImplicit false
@@ -155,12 +157,14 @@ def SessionZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop
     ¬ RefBeforeZ s t c.2 n → (cutZ s t z c w cell n).2 = (runZ s t c w cell n).2
 
 /-- **A run's early bodies are the stopped run's** (executable code only, the deployed `PrefixLive`): body `i ≤ n` of
-the reading's session is its run stopped after round `n`'s; and of the honest session (answered by `asksS` at Core's
-answers, SHA-512 through `Claims.hOf`, `hOf_sha512`), the honest run stopped there. -/
+the reading's session is its run stopped after round `n`'s, for `n` at most Core's rounds `N` (where `cutRun` itself
+stops: the reading's session has no send count, so nothing is said of its unstopped run past `N`); and of the honest
+session (answered by `asksS` at Core's answers, SHA-512 through `Claims.hOf`, `hOf_sha512`), the honest run stopped
+there, and past `N` at every body (it sends at most `N`, `SendsFitZk`). -/
 def PrefixZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
-  CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (n i : ℕ), i ≤ n →
-    (cutRun s t z c w cell).2[i]? = (cutZ s t z c w cell n).2[i]? ∧
-      (honRun s t c w cell).2[i]? = (runZ s t c w cell n).2[i]?
+  CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (n i : ℕ),
+    (i ≤ n → n ≤ (answerCounts s).length → (cutRun s t z c w cell).2[i]? = (cutZ s t z c w cell n).2[i]?) ∧
+      (i ≤ n ∨ (answerCounts s).length ≤ n → (honRun s t c w cell).2[i]? = (runZ s t c w cell n).2[i]?)
 
 /-- **Neither session goes on past a seen throw** (the deployed `sessionPZk_rank_stop`, `sessionPZk_rho_stop`,
 `sessionPZk_beta_stop`, and the cut's `piopCut`, `ligeritoCut`, `innerCut` making the same checks): where Core's coins
@@ -304,9 +308,20 @@ theorem thrownZ_mono {ω : Live s} {n n' : ℕ} (h : n ≤ n') (hT : ThrownZ s t
   · obtain ⟨b, hb, h2, h3⟩ := h1
     exact ⟨q, hq, .inr (.inr ⟨b, hb, by omega, h3⟩)⟩
 
+/-- A refusal seen before round `n` is seen before every later round. -/
+theorem refBeforeZ_mono {ω : Live s} {n n' : ℕ} (h : n ≤ n') (hR : RefBeforeZ s t ω n) : RefBeforeZ s t ω n' := by
+  rcases hR with ⟨q, hq, hpos, hO⟩ | hT
+  · exact .inl ⟨q, hq, by omega, hO⟩
+  · exact .inr (thrownZ_mono h hT)
+
+/-- The reading's session is its run stopped at Core's last round. -/
+theorem cutRun_eq (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
+    (cell : Claims.ZKMal.Masked.ExeCell) : cutRun s t z c w cell = cutZ s t z c w cell (answerCounts s).length := rfl
+
 /-- **`BodiesZ` from the stopped runs**: at a body read before every seen outer coin `1`, a refusal seen before it is
 a throw (`StopZ`: neither sends it), and otherwise the stopped runs at it agree (`SessionZ`), each the full run's there
-(`PrefixZ`). -/
+(`PrefixZ`); past Core's rounds the reading's session is its run stopped at `N` (`cutRun_eq`), which sends the honest
+session's bodies stopped there, the honest session's own. -/
 theorem bodiesZ_of {z : ZkHidden.ZkTab t} (hS : SessionZ s t z) (hP : PrefixZ s t z) (hT : StopZ s t z) :
     BodiesZ s t z := by
   intro hc w hw c cell i hi
@@ -315,8 +330,10 @@ theorem bodiesZ_of {z : ZkHidden.ZkTab t} (hS : SessionZ s t z) (hP : PrefixZ s 
     · exact absurd hO (hi q hq (by omega))
     · obtain ⟨h1, h2, -, -⟩ := hT hc w hw c cell i hR
       rw [h1, h2]
-  · obtain ⟨e1, e2⟩ := hP hc w hw c cell i i le_rfl
-    rw [e1, e2, hS hc w hw c cell i hR]
+  · by_cases hiN : i ≤ (answerCounts s).length
+    · rw [(hP hc w hw c cell i i).1 le_rfl hiN, (hP hc w hw c cell i i).2 (.inl le_rfl), hS hc w hw c cell i hR]
+    · have hR' : ¬ RefBeforeZ s t c.2 (answerCounts s).length := fun h => hR (refBeforeZ_mono (by omega) h)
+      rw [(hP hc w hw c cell _ i).2 (.inr le_rfl), cutRun_eq, hS hc w hw c cell _ hR']
 
 /-- **`FinalZ` from the runs' ends**: with no outer coin `1`, a refusal seen in the run is a throw (`StopZ`: neither
 returns), and otherwise the two return the same (`FinZ`). -/
