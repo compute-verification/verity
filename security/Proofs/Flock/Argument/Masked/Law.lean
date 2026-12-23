@@ -27,9 +27,9 @@ honest output over the nonce and the model's randomness and hidden salts. This m
   the same at Core's answers (`PointFull`, `pointAns_of_full`).
 * **The sends** (`sendsFitZk_of_fitted`): at a fitted setting the session sends at most one body per Core round, the
   deployed send count (`afterLinkPZk_sends`) being the plan's (`ligCoinsSeam_all`).
-* `PointFull s t Tz`: **open**, `PointFullAt` at a reading of the cell with fibers of one size: the refusing honest
-  prover's message at each reply position on Core's answers is the reading's. `shvzk_masked_fitted_full` (within
-  `εZk t`) and `shvzk_masked_fitted_full_key` (within `2^-128` under `hash-derived-key`) are the headlines at it.
+* `PointFull s t Tz`: `PointFullAt` at a reading of the cell with fibers of one size: the refusing honest
+  prover's message at each reply position on Core's answers is the reading's. `Masked/Point.lean` proves it from parts
+  at the headline's table.
 -/
 
 set_option autoImplicit false
@@ -381,41 +381,4 @@ theorem sendsFitZk_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setti
     simp
     omega
   omega
-
-/-! ## The headlines at the pointwise refinement -/
-
-/-- **SHVZK of the masked argument at Core's run, for a fitted masked session, within `εZk t = 2·nPreZk t·δ₁`**, for the
-refusing honest prover `honestReplyZkR` and the one simulator `simZk (readingZk s t Tz) w0`, where the refinement at
-Core's answers `PointFull s t Tz` holds: `shvzk_masked_fitted` at `lawZk_of_point`, `pointZk_of_ans` and
-`pointAns_of_full`, the session's sends counted (`sendsFitZk_of_fitted`). -/
-theorem shvzk_masked_fitted_full {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
-    (hc : s.profile.files.count ≤ 1) :
-    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∃ Tz : TabZK 𝔽 s.spec.mPts, PointFull s t Tz → ∀ w0 : Witness (tabZk Tz t).S.m,
-        Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
-          (fun _ w x => honestReplyZkR sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
-          (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
-          (· = simZk (readingZk s t Tz) w0) (StatClose (εZk t)) := by
-  obtain ⟨t, hs, Tz, hK⟩ := shvzk_masked_fitted h hT hc
-  obtain ⟨hp, hw⟩ := points_of_fitted h hT hc hs
-  exact ⟨t, hs, Tz, fun hP =>
-    hK (lawZk_of_point (pointZk_of_ans hp hw (pointAns_of_full hp hw (sendsFitZk_of_fitted h hT hc hs) hP)))⟩
-
-/-- **Within `2^-128` under `hash-derived-key`**, where `PointFull s t Tz` holds: `shvzk_masked_fitted_key` at
-`lawZk_of_point`, `pointZk_of_ans` and `pointAns_of_full`; the table's at most `2^64` pre-final leaves are proved. -/
-theorem shvzk_masked_fitted_full_key (hKey : FlockSoundness.Assumptions.Zk.HashDerivedKeyHm96) {p : Plain.Profile}
-    {sample : Lean.Json} {s : Setting} (h : Verity.Flock.Masked.fitted p sample = .ok s)
-    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
-    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∃ Tz : TabZK 𝔽 s.spec.mPts, PointFull s t Tz → ∀ w0 : Witness (tabZk Tz t).S.m,
-        Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
-          (fun _ w x => honestReplyZkR sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
-          (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
-          (· = simZk (readingZk s t Tz) w0) (StatClose ((2 : ℝ≥0∞) ^ (-128 : ℤ))) := by
-  obtain ⟨t, hs, Tz, hK⟩ := shvzk_masked_fitted_key hKey h hT hc
-  obtain ⟨hp, hw⟩ := points_of_fitted h hT hc hs
-  exact ⟨t, hs, Tz, fun hP =>
-    hK (lawZk_of_point (pointZk_of_ans hp hw (pointAns_of_full hp hw (sendsFitZk_of_fitted h hT hc hs) hP)))⟩
-
 end FlockArgument.Masked

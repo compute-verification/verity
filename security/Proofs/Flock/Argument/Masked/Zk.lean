@@ -32,7 +32,7 @@ that at Core's run.
   `CoinedOK` and the region values' publicity; `δ₁` the hm96 gap at the pinned key (`δ₁`, `hm96Hiding_gap`: no
   hypothesis). At a fitted masked session `|LeafPos| = nPreZk t` (`card_leafPos_eq`, the plan's second caveat
   `logLen_eq_d` among its steps), so the error is `εZk t`; `Masked/Reading.lean` states it there for the concrete
-  reading (`shvzk_masked_fitted`).
+  reading (`shvzk_masked_fitted_at`).
 * `εZk_le`: `εZk t ≤ 2^-128` at `nPreZk t ≤ 2^64` under `PinnedGapSmall`; `nPreZk_le`: `nPreZk t ≤ 2^64` at
   `25 ≤ m ≤ 35` and `k_log ≤ m`.
 
@@ -311,7 +311,7 @@ of the universal family (`sum_hidingGap_le`), with Markov bounding the share of 
 one pinned key `κ₀` is a good key is a statement about one fixed number, open: it is a statement about one pinned key of
 a universal family, proved only on average over the family. It is the deployed premise `hash-derived-key`
 (`Assumptions.Zk.HashDerivedKeyHm96`: hm96 hiding at `2^-193` at the pinned key) read through the gap;
-`shvzk_masked_fitted_key` (`Masked/Reading.lean`) takes that premise itself. It is read only for the numbers
+`shvzk_of_masked_fitted_key` (`Masked/Shvzk.lean`) takes that premise itself. It is read only for the numbers
 (`εZk_le`). -/
 def PinnedGapSmall : Prop := δ₁ ≤ (2 : ℝ≥0∞) ^ (-193 : ℤ)
 

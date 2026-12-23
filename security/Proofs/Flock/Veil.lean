@@ -197,13 +197,13 @@ every masked setting (`Masked.planAgreesZ`, `Argument/Masked/TableCoins.lean`), 
    (c) At a refused coin vector the model's output is the cut view (`outExe`), so (c) is part of `PointFull`.
 4. The view model at Core's coins: the deployed table model is simulated at every one of its coin vectors
    (`ZkEveryCoin.coin_close_le`, from `CoinedOK`, which `Composed.coinedOf_setup_of` proves at a statement with a mask
-   slot), read at Core's coins through `CoreReading`; `shvzk_masked_fitted` is SHVZK at Core's run within
-   `εZk t = 2·nPreZk t·δ₁` for the one simulator `simZk (readingZk s t Tz) w0` (a uniform nonce and the table
-   simulator's output run as Core's messages), from `LawZk` alone: `PublicRegions` at the deployed prover is proved
+   slot), read at Core's coins through `CoreReading`; `shvzk_masked_fitted_at` is SHVZK at Core's run within
+   `2·nPreZk t·δ`, where hm96 hides at `δ`, for the one simulator `simZk (readingZk s t y.table) w0` (a uniform nonce
+   and the table simulator's output run as Core's messages), from `LawZk` alone: `PublicRegions` at the deployed prover is proved
    (`publicRegions_of_setup`, `coinedOf_reg` with `WholeWords t`). `|LeafPos| = nPreZk t` is proved
    (`card_leafPos_eq`, with level 0's length the executable's `d`, `logLen_eq_d`), and at most `2^64` at every fitted
    setting (`nPreZk_le_of_fitted`). Within `2^-128` under the deployed premise `hash-derived-key`
-   (`shvzk_masked_fitted_key`; from `PointFull`, `Argument/Masked/Law.lean`'s `shvzk_masked_fitted_full_key`): hm96
+   (`Argument/Masked/Shvzk.lean`'s `shvzk_of_masked_fitted_key`, with `LawZk` proved): hm96
    hiding at `2^-193`
    at the one pinned key, which the leftover hash lemma proves only on average over the family's keys
    (`CROnly.hm96_sha512_bad_keys`: all but `2^-64` of them).
