@@ -101,24 +101,36 @@ An absent dependency skips the round, including its private request. A missing a
 | [PoUB](protocols/accounting/memory/PoUB.lean) | Obtain a pass receipt before challenging a position, then check the opening and timing |
 | [Network accounting](protocols/accounting/Attestation.lean) | Compare the attester's traffic report with the declaration |
 
+## Two-stage SPOT
+
+1. The [partition](circuits/Partition.lean) assigns each gate in scope to a parent and one of its children. The declared circuit supplies the wiring. The protocol needs only the block indices and the number of children per parent.
+2. The [sampling design](protocols/proof/Sampling.lean) selects parents, then selects one list of children across those parents. It can use a table or compute the list directly from the challenges.
+3. [SPOT](protocols/proof/SPOT.lean) orders the commitments and challenges. It encodes each selected child as one statement and passes the statements to the supplied argument.
+4. [Coverage](../security/Definitions/Protocols/SPOT.lean) bounds the probability that selection succeeds and checks no incorrect child when the set of incorrect parents is harmful. The application defines harm. The proof specifies the distribution of the challenges.
+
+The caller commits to the stage-one inputs and outputs before entering `spot`. For a successful sample the order is
+
+```python
+s = design(declaration)
+a = read_first(first_challenge())
+parents = s.stageOne(a)
+reply = commit_stage_two(witness, a, parents)
+r = read_second(second_challenge())
+selected = s.stageTwo(a, r)
+statements = [encode(declaration, reply, a, b, k) for b, k in selected]
+```
+
+Each selected parent gets commitments to **all** its children's inputs and outputs before the second challenge. Shared values must agree with the earlier commitments. Every selected child must belong to a selected parent. A refused selection, failed decoding, missing statement or insufficient capacity prevents acceptance. A successful empty sample checks nothing and counts at full probability in coverage.
+
+By default the protocol runs the argument once per statement. For one batched argument, give `batchWidth` in bits. SPOT checks each width and concatenates the entire list in order. [Lean proves](../security/Proofs/Protocols/SPOT.lean) that packing is injective. The batched argument must still establish all of the statements.
+
 ## Recursion
 
 ### What can vary?
 
 An [`Interaction`](protocols/Dataflow.lean) is the same graph specialized to three operations. The prover replies, the verifier issues a challenge, or either party computes a function of earlier messages. Only the first two put messages on the shared inner transcript. Private inputs enter through the prover’s replies and the verifier’s coins.
 
-In [two-stage SPOT](protocols/proof/SPOT.lean), the first challenge follows the stage-one commitments. The prover commits to the inputs and outputs of the selected stage-two blocks before the second challenge. For finite sampling designs, `spot` derives the design from the declaration alone. SPOT passes the selected parents to the prover when it requests the second commitments. The caller supplies an encoder for one child and an argument for one statement.
-
-```python
-s = design(declaration)
-a = lookup(s.first, first_challenge)
-reply = commit(witness, a, s.stageOne(a))
-r = lookup(s.second, second_challenge)
-statements = [encode(declaration, reply, a, parent, child)
-              for parent, child in s.selected((a, r))]
-```
-
-Both [coverage](../security/Definitions/Protocols/SPOT.lean) and execution use `s.selected`. Each table has one entry per possible bit string, with the least significant bit first. A missing entry, an incorrect table length, an unavailable encoding or a sample above capacity prevents acceptance. With positive capacity, a legitimate empty group requires zero proofs. It still counts in the coverage bound.
+### Execution and normalization
 
 * **Direct execution** uses `Move.map` for independent statements and `Move.scan` for steps that depend on a carry. Each takes a public capacity and a function of earlier messages giving the active count. Only active iterations request answers. An inactive iteration keeps the carry and supplies the specified neutral output.
 * **[Normalization](protocols/proof/Normalize.lean)** reserves every possible reply and challenge. The prover fills an inactive reply with zeros up to its declared width without requesting a private input. The verifier checks the padding and issues every scheduled challenge on a complete run. Before each message arrives, `Normalized.project` uses the preceding messages to decide whether to keep it. The final decision recomputes those choices. The circuit being checked stays the same.
@@ -174,7 +186,7 @@ The result contains the rounds so far and three inputs to the outer argument.
 
 The parent fixes a batch before sampling. Each entry identifies a candidate bit and the stage-one blocks needed to justify it. PoUW receives the positions and can issue its own salt. SPOT checks the prerequisites. Both read the same declaration at input zero.
 
-The [sampling design](protocols/proof/Sampling.lean) maps the first challenge to stage-one blocks and the two challenges together to stage-two blocks. Each parent can have a different number of children. One challenge can select several children. Repeating a challenge in a list increases its probability. Selecting a child twice on one challenge yields two arguments and counts once for detection.
+The compute check uses the finite construction `SPOT.Table`. It gives each possible challenge bit string one entry, indexed least significant bit first. Repeating an entry increases its probability. All selected parents see the same second challenge. Selecting a child twice produces two statements and counts once for detection.
 
 [Compute accounting](protocols/accounting/compute/Compute.lean) fixes two public parameters. `minSurvivors` sets how many positions must retain all their prerequisites. `error` bounds the probability of overlooking a deficit. The built-in check uses one distinct position per first challenge and counts how often each child is selected. It rejects duplicate positions, empty prerequisites and empty refinements. The verifier must also recognize the design and its prerequisites from the declaration.
 

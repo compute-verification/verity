@@ -16,6 +16,12 @@ A circuit description gives each gate its operation and ordered sources. Its opt
 
 [Map and scan](Repeat.lean) give iteration `i` the path `[i]`. [Appending](Growth.lean) puts the earlier circuit under `[0]` and the later one under `[1]`. For instance, in [Projection](../../evidence/Examples/Projection.lean), `[1,0]` and `[1,1]` are distinct products whose right inputs refer to the same gates. Changing a sampling partition leaves those references alone.
 
+## How SPOT selects a block
+
+A [partition](Partition.lean) assigns a gate to a stage-one block and a stage-two block within it. A gate outside the assessed portion has no assignment. The union of a parent's children gives the parent. Each gate has at most one assignment, so the children are disjoint. Coverage of the intended work is a separate claim.
+
+For repeated operations grouped in consecutive blocks of width $w$, `Partition.index` gives the iteration $bw+k$ for child $k$ of parent $b$. [`Repeat.grouped_query`](Repeat.lean) proves that this gate belongs to the requested child and that querying the iteration returns exactly its sources and output. [The converse](../../security/Proofs/Examples/SPOT.lean) shows that every gate of this child belongs to that leaf. The [test](../../evidence/Examples/Rounds/Batch.lean) requests the final operation of a two-million-operation scan. This construction computes its address directly. A general partition may require its own index to support efficient lookup.
+
 ## Moving a declaration between languages
 
 [CircuitCodec](Codec.lean) writes a description directly as compact UTF-8 JSON with no whitespace. Version 1 is the array `[1,gates,outputs,parts]`. Positions start at zero. An input gate is `null`. An operation is `[code,sources]`, with each source strictly earlier than the gate. The construction fixes the numeric codes and valid arities. Renaming Lean declarations leaves the encoding unchanged.

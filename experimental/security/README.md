@@ -301,25 +301,31 @@ The base argument proves circuit satisfiability. To use the result across blocks
 
 **Two stages.** The prover commits to the inputs and outputs of the stage-one blocks. The first challenge selects some of those blocks. The prover commits to the additional inputs and outputs needed by their stage-two blocks, reusing the earlier commitments on shared wires. The second challenge selects stage-two blocks for proof.
 
-If the stage-two blocks partition a stage-one block, [Lean proves](Proofs/Protocols/SPOT.lean) that the parent is locally correct exactly when the additional values can be chosen to make every child locally correct. An incorrect parent forces at least one incorrect child even if the prover chooses the new values after the first challenge. A missing parent value must stay missing or cause rejection.
+The [partition](../verity/circuits/Partition.lean) assigns each gate in scope to one parent and one child within it. The children are disjoint and their union is the parent. [Lean proves](Proofs/Protocols/SPOT.lean) that the parent is locally correct exactly when the additional values can be chosen to make every child locally correct. An incorrect parent forces at least one incorrect child even if the prover chooses the new values after the first challenge. A missing parent value must stay missing or cause rejection.
 
 **What does the verifier need from sampling?** Fix the declaration, partition, sampling design and stage-one inputs and outputs before issuing the first challenge. Let $M$ be the set of incorrect stage-one blocks. The protocol using SPOT specifies which sets $M$ are **harmful**. For instance, compute accounting asks whether too few candidate bits still have locally correct prerequisites.
 
-A [sampling design](../verity/protocols/proof/Sampling.lean) $s$ specifies two finite lists of challenge values. Choose an entry from each list independently and uniformly. Repeating an entry gives it more probability. The first challenge $a$ selects parents. The second challenge $r$ selects children $S_b(a,r)$ for each selected parent $b$. The same $r$ can correlate these selections.
+A [sampling design](../verity/protocols/proof/Sampling.lean) first selects a list of parents $s_1(a)$, then a single ordered list $s_2(a,r)$ of pairs $(b,k)$ with $b\in s_1(a)$ and $k$ a child of $b$. It may also refuse. The second choice can allocate a fixed number of checks across all the chosen parents.
 
-The executable list `s.selected (a,r)` contains every selected **(parent, child)** pair in order. The [SPOT relation and coverage condition](Definitions/Protocols/SPOT.lean) quantify over exactly this list. Visiting a child twice requires two invocations in the generic protocol and provides just one opportunity to detect an incorrect value on that challenge. An empty list checks nothing and contributes its full probability to the chance of overlooking errors.
+The [coverage condition](Definitions/Protocols/SPOT.lean) uses the **same** $s_2$ as the protocol. In the finite experiment $a$ and $r$ are independent uniform entries of two lists. Repeated entries give weight. These lists specify the probabilities in the theorem. A sampler can compute its selections directly from bits.
 
-For each selected parent let $K_b(a)$ be its incorrect children. Their identities can depend on $a$. They must be fixed before $r$, and $K_b(a)$ must be nonempty whenever $b\in M$. The design has [coverage](Definitions/Protocols/SPOT.lean) at error $\epsilon$ if for every harmful $M$ and **every** such choice of incorrect children,
+For each selected parent $b$, let $K_b(a)$ be the set of its incorrect children. These sets can depend on $a$ and must be fixed before $r$. Each selected $b\in M$ must have $K_b(a)\ne\varnothing$. Coverage at error $\epsilon$ requires that for every harmful $M$ and **every** such choice of $K$,
 
 $$
-\Pr_{a,r}\!\left[\forall b\text{ selected by }a,\quad S_b(a,r)\cap K_b(a)=\varnothing\right]\le\epsilon.
+\Pr_{a,r}\!\left[s_2(a,r)\text{ succeeds and }\forall (b,k)\in s_2(a,r),\ k\notin K_b(a)\right]\le\epsilon.
 $$
+
+A successful empty sample contributes its entire probability to this event. A refusal contributes zero and still counts in the denominator. Repeating a child gives two statements and one opportunity to detect its error.
+
+**Why use the joint sample?** Suppose both parents are incorrect, each with two children. Choose a parent uniformly and check both its children. One must be incorrect. Now choose a child index uniformly and check that index in both parents. If only child zero is incorrect in both, choosing index one overlooks both errors. [Lean proves](Proofs/Examples/SPOT.lean) that every child has probability $1/2$ under both rules, yet only the first gives zero error for this harm condition.
 
 [The two-stage theorem](Proofs/Protocols/SPOT.lean) bounds the probability of $\langle P,V\rangle=1$ with harmful $M$ by $\epsilon$ plus the probability of exceptional events. It uses the partition, consistent reuse of inputs and outputs, and the implication from a positive verdict to local correctness of every sampled child outside those events. All challenge pairs count, including aborts.
 
 #### From challenges to statements
 
-For tables of lengths $2^m$ and $2^n$, [`decode_pairs`](Proofs/Protocols/SPOT.lean) proves that decoding the $m+n$ raw bits over all possible draws gives exactly the pairs counted by coverage, including multiplicities. [`statements_iff`](Proofs/Protocols/SPOT.lean) proves that successful encoding produces one statement for each occurrence, in order. A missing encoding fails the entire sample.
+[`statements_iff`](Proofs/Protocols/SPOT.lean) proves that successful encoding produces one statement per selected child in order, preserving repetitions. A missing encoding fails the sample. For any joint design, `selected_of_statements` derives the selected claims when every emitted statement is proved and establishes the claim for its child. If the argument takes one batch, `batch_injective` proves that fixed-width packing preserves the entire list. Establishing all of its claims remains an obligation of the batched argument.
+
+For [finite tables](../verity/protocols/proof/Sampling.lean) of lengths $2^m$ and $2^n$, [`decode_pairs`](Proofs/Protocols/SPOT.lean) proves that decoding the $m+n$ raw bits over all possible choices gives exactly the pairs counted by coverage, including multiplicities.
 
 [`Coverage.statements`](Proofs/Protocols/SPOT.lean) applies the resulting error bound to acceptance over raw challenges. It requires that a positive verdict outside the exceptional event establishes every emitted statement, and that each statement establishes local correctness of its intended child. Two children can have identical encodings only if that implication holds for each. The theorem fixes the incorrect children for each decoded first challenge. If two raw first challenges map to the same $a$ but allow different incorrect children, retain their distinct indices in the design or justify that reduction separately.
 
