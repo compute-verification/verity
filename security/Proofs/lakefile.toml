@@ -73,7 +73,7 @@ name = "Proofs"
 roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowdown", "Proofs.Pous", "Proofs.Pouw",
   "Proofs.Certifier", "Proofs.Flock", "Proofs.Flock.Argument", "Proofs.Flock.Argument.Masked.Stops",
   "Proofs.Flock.Argument.Masked.Sources.Guards", "Proofs.Flock.Argument.Masked.Sources.Piop",
-  "Proofs.Flock.Argument.Masked.Sources.Lig",
+  "Proofs.Flock.Argument.Masked.Sources.Lig", "Proofs.Flock.Argument.Masked.Sources.Inner",
   "Proofs.Constructions", "Proofs.Constructions.Merkle", "Proofs.Constructions.Policy", "Proofs.Constructions.Registration", "Proofs.Constructions.Pous", "Proofs.Constructions.Pouw", "Proofs.Constructions.Poub", "Proofs.Constructions.Network", "Proofs.Constructions.Wipe",
   "Proofs.ResourceAccounting", "Proofs.Poub", "Proofs.Compose", "Proofs.Registration",
   "Proofs.Hash", "Proofs.Spot", "Proofs.WeightSecurity", "Proofs.Model", "Proofs.System",
