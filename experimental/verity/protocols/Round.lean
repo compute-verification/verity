@@ -11,6 +11,10 @@ abbrev History := Array (Option Message)
 inductive PrivateInput (I : Inputs) (p : Party) : Type → Type 1 where
   | none : PrivateInput I p Unit
   | ask {α} (request : I p α) : PrivateInput I p α
+  /-- Inactive rounds can supply padding without querying the provider.
+      An unavailable answer to an active request still aborts. -/
+  | whenActive {α} (request : I p α) (active : List Message → Bool) :
+      PrivateInput I p (Option α)
 
 /-- Each invocation gets one private input and the listed earlier messages.
     Reading a message also releases it, even if the function ignores it. -/

@@ -20,7 +20,7 @@ For [proof of useful space](security/README.md#5-pous) and [proof of useful band
 2. [Circuit composition](verity/circuits/Composition.lean). Which checks can we express as one circuit with known outputs? A commitment circuit can expose commitments to the inputs and outputs of a sampled block.
 3. [Protocol composition](verity/protocols/Verity.lean) and [the relations each protocol contributes](security/Definitions/README.md). Composition rewrites references to earlier messages. Each round keeps its own private input request.
 
-**What the verifier result means.** The [period proof](security/Proofs/Period.lean) follows Core's [runtime](verity/runtime/Runtime.lean). A positive decision requires every labelled check to return one in the same run. The [routing proof](security/Proofs/Routing.lean) identifies those results by child and local round. [Replay](security/Proofs/PROGRAM.md) relates the prover's replies to one program through that decision. The [component guarantees](security/Definitions/README.md) enter as explicit assumptions.
+**What the verifier result means.** Whenever Core can lower the [period graph](verity/protocols/Verity.lean) to rounds, [Lean proves](security/Proofs/Protocols/Composition.lean) that a positive decision requires policy, the proof and every accounting check to approve the same declaration in that run. For a [normalized argument](security/Proofs/Protocols/Normalize.lean), removing unused messages gives an accepting transcript for the original argument. The [period theorem](security/Proofs/Period.lean) combines the [component error bounds](security/README.md#composition) once each is justified in the combined run.
 
 ## The argument
 
