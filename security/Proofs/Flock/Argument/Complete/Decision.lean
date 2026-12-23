@@ -258,18 +258,19 @@ theorem decisionWith_run (o : Ops) (hfirst : first.length = 8 * 320 - 1) (hran :
     exact key _ _ (by rw [Array.toArray_toList, ha]) (by rw [Array.toArray_toList, hb]) hsz)
   rw [h, Array.toArray_toList]
 
-/-- **Core's run against a session's replies is accepted exactly when the record is written and the profile's verifier
-accepts it**, on the run's bytes and the session's two proof files: where the session is causal and ran (`Ran`), and
+/-- **Core's run against a prover that sends a session's messages is accepted exactly when the record is written and the profile's verifier
+accepts it**, on the run's bytes and the session's two proof files: where the session ran (`Ran`), and
 `first` has the length of its turn. -/
-theorem acceptsWith_honest_verify (o : Ops) {sess : (ℕ → Hash.Msg) → Session} {nonce : ByteArray}
-    (hcausal : Causal sess) (hp : s.schedule.points = 2)
+theorem acceptsWith_sends_verify (o : Ops) {sess : (ℕ → Hash.Msg) → Session} {nonce : ByteArray}
+    {prover : Rounds.Reply Ask} (hP : Sends s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) prover)
+    (hp : s.schedule.points = 2)
     (hw : s.schedule.mPts = s.spec.mPts) (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (sess (liveAnswers s ω))) :
-    acceptsWith o s (honestReplyWith sess s nonce) first ω ↔
+    acceptsWith o s prover first ω ↔
       ∃ text, record s (runBytes s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)))
           (sess (liveAnswers s ω)).files = .ok text ∧
         o.verify s.profile s.sample text (sess (liveAnswers s ω)).files = .ok () := by
   have hd := decisionWith_run (first := first) (ω := ω) (n := FlockComplete.fitBytes 32 nonce) o hfirst hran
-  rw [acceptsWith_honest_iff o hcausal hp hw hfirst hran]
+  rw [acceptsWith_sends_iff o hP hp hw hfirst hran]
   change (decisionWith o s (runMsgs s first ω _ _)).isOk = true ↔ _
   rw [hd]
   generalize sess (liveAnswers s ω) = run
@@ -280,6 +281,16 @@ theorem acceptsWith_honest_verify (o : Ops) {sess : (ℕ → Hash.Msg) → Sessi
     cases hv : o.verify s.profile s.sample text run.files with
     | error e => simp [Except.isOk, Except.toBool, hv]
     | ok u => simp [Except.isOk, Except.toBool, hv]
+
+/-- **Core's run against a causal session's replies**, `acceptsWith_sends_verify` at them. -/
+theorem acceptsWith_honest_verify (o : Ops) {sess : (ℕ → Hash.Msg) → Session} {nonce : ByteArray}
+    (hcausal : Causal sess) (hp : s.schedule.points = 2)
+    (hw : s.schedule.mPts = s.spec.mPts) (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (sess (liveAnswers s ω))) :
+    acceptsWith o s (honestReplyWith sess s nonce) first ω ↔
+      ∃ text, record s (runBytes s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)))
+          (sess (liveAnswers s ω)).files = .ok text ∧
+        o.verify s.profile s.sample text (sess (liveAnswers s ω)).files = .ok () :=
+  acceptsWith_sends_verify o (sends_honest hcausal hp hw hran) hp hw hfirst hran
 
 /-! ## The plain session's run -/
 

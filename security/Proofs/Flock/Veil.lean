@@ -178,7 +178,8 @@ every masked setting (`Masked.planAgreesZ`, `Argument/Masked/TableCoins.lean`), 
    coin `1`.
    (a) Completeness: the coins it is refused on (`RefusedZk`) have probability at most `δZk t` over Core's live coins
        (`pr_refusedZk_le`) and off them the run is accepted (`Argument/Masked/Accepts.lean`, `accepts_off`): completeness
-       at `δZk t` is proved, `complete_of_masked_fitted`, for a setting `ServedZk` holds of.
+       at `δZk t` is proved, `complete_of_masked_fitted`, for the prover that refuses an outer coin `1`
+       (`honestReplyZkR`), for a setting `ServedZk` holds of.
    (b) The refinement, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`, as the deployed
        frame's `refuse_outer` does: the pure session goes on to the inner proof there, whose batched constraint the
        honest pads miss by a witness-dependent amount, so its view at such a coin is not the model's): at every Core
