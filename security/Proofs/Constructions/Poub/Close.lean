@@ -71,12 +71,6 @@ def Faithful {Ω : Type} (Ch : Ω → Closes) (coins : Ω → Fin 6 → ByteArra
   ∀ ω pk x, x ∈ Ch ω pk → Decoded x.2 ∧
     ∀ (t : Fin 6) now coin, (∃ l ∈ x.2, l.op = .event (.close t now) (some coin)) → coin = coins ω t
 
-theorem append_inj {a b a' b' : ByteArray} (h : a ++ b = a' ++ b') (hs : a.size = a'.size) : a = a' ∧ b = b' := by
-  have h' := congrArg bs h
-  rw [bs_append, bs_append] at h'
-  obtain ⟨h1, h2⟩ := split_bytes h' hs
-  exact ⟨h1, bs_inj h2⟩
-
 theorem field_size (b : ByteArray) : (MemoryAttester.field b).size = 8 + b.size := by
   rw [MemoryAttester.field, ByteArray.size_append, be64_size]
 
