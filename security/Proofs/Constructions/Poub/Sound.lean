@@ -1,9 +1,11 @@
 import Proofs.Constructions.Poub.Verifier
 import Proofs.Poub.RemoteHeld.RawSample
 import Proofs.Poub.RemoteHeld.SketchP2
+import Proofs.Properties.Poub.Remote.Bisect
 import Proofs.Properties.Poub.Remote.Pooled
 import Proofs.Flock.Bridge.Spec.Hm96
 import Proofs.Flock.Bridge.Spec.Row
+import Proofs.Flock.Soundness.Discharge.Exec.SamplingDesignSample
 import Properties.Verity.Sha512
 
 /-!
@@ -12,8 +14,9 @@ import Properties.Verity.Sha512
 * (a) **unconditional**: `relation_of_accept` (`Verifier.lean`), and here `store_receipt`: against a store under the
   registered root every opened receipt is the store's unit's, or the log holds a `StoreBreak`; `leaf_accepts`: the
   code's receipt-leaf check is the hash area's `RowLeaf.accepts` at SHA-512.
-* (b) **conditional** on `Plays`: `sampling`, `pooledSampleRaw` at the run, its premise `RefusedRaw` proved (`refused`)
-  and `Counted` not needed; `credited_bound`, the same for the bytes `certify` publishes.
+* (b) **conditional** on `Stored`, `LiveRun` and `CoinsReleased`, all of the run: `sampling`, `pooledSampleRaw` at the
+  model `run` defined from the strategy, its premises `Live` (`run_live`) and `RefusedRaw` (`refused`) proved and
+  `Counted` not needed; `credited_bound`, the same for the bytes `certify` publishes.
 * (c) **conditional**, the deployed tree's drafted result with its premises named: `sketch`.
 * (d) `error`, the sum of the two; `published`, what `certify` states; `published_lt_sketch`, what it leaves out.
 -/
@@ -23,7 +26,7 @@ set_option exponentiation.threshold 600
 
 namespace Verity.Constructions.Poub
 
-open _root_.Poub ResourceAccounting.Remote.Sample ResourceAccounting.Remote.Sample.Assumptions
+open _root_.Poub Properties.Poub ResourceAccounting.Remote.Sample ResourceAccounting.Remote.Sample.Assumptions
   ResourceAccounting.SecurityProofs.Remote.RawSample Flock.Bridge.Spec Properties.Certifier.Bytes
 open scoped ENNReal
 
@@ -241,45 +244,114 @@ noncomputable def receipts (p : P2Protocol.Params) (c : P2Protocol.Commitment) (
     opened := fun t ω u => at_ ⟨[], [], []⟩ (fun s => open Classical in
       if h : ∃ o, Shown c.held.reg (A ω) s t u o then rowOpening h.choose else ⟨[], [], []⟩) ω }
 
-/-- **What ties the sampling model `D` to the run of a strategy `A`**, on accepted outcomes; all four are premises.
-
-* `live`: a window's size and correct receipts are fixed before its own coin (`Live`): the prover sends its roots first.
-* `released`: the coins the signed log holds at window `t`'s close are the challenger's uniform coins (the trusted
-  device and its signature).
-* `size`: `D`'s sizes are the replayed session's.
-* `correct`: `D` counts receipt `u` correct when the row its root holds carries, at `u`'s place, the receipt of the
-  store's unit there. -/
-structure Plays (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray) [Fintype X]
-    (A : Strategy κ X) (D : Run 6 m (fun _ => 1024) κ X) : Prop where
-  live : Live D
-  released : ∀ ω, Accepted p c blocks (A ω) → ∀ (t : Fin 6) coin, Released (A ω) t coin →
+/-- **The coins are the challenger's (model assumption).** In an accepted log the coins at window `t`'s close are the
+uniform coins `ω.2 t`: the memory challenger is trusted, its signature is its own, and it releases fresh coins. -/
+def CoinsReleased (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
+    (A : Strategy κ X) : Prop :=
+  ∀ ω, Accepted p c blocks (A ω) → ∀ (t : Fin 6) coin, Released (A ω) t coin →
     coin = Properties.Spot.bytesOf (coinBytes (ω.2 t))
-  size : ∀ ω, Accepted p c blocks (A ω) → ∀ s, P2Protocol.replay p c (A ω) = .ok s → ∀ t : Fin 6,
-    (D.size t ω : Nat) = (lengths s t).toList.sum
-  correct : ∀ ω, Accepted p c blocks (A ω) → ∀ s, P2Protocol.replay p c (A ω) = .ok s → ∀ (t : Fin 6) u leaf,
-    rowOf leaf = (receipts p c A).held (openings D) t ω u →
-    (let i := (place (lengths s t) u).1
-     let pass := (s.record t).passes[i]!
-     leafReceipt leaf (place (lengths s t) u).2 pass.plan.length =
-       some (receiptOf c.held.reg ((s.record t).seedOf i) (pass.plan.block (place (lengths s t) u).2)
-         (storeUnit blocks (pass.plan.block (place (lengths s t) u).2)))) → u ∈ D.correct t ω
 
-theorem ends_total (ls : Array Nat) :
-    (ls.foldl (fun (acc : Array Nat × Nat) n => (acc.1.push (acc.2 + n), acc.2 + n)) (#[], 0)).1.back?.getD 0 =
-      ls.toList.sum := by
-  rw [← Array.foldl_toList]
-  have key : ∀ (l : List Nat) (acc : Array Nat × Nat), acc.1.back?.getD 0 = acc.2 →
-      (l.foldl (fun (acc : Array Nat × Nat) n => (acc.1.push (acc.2 + n), acc.2 + n)) acc).1.back?.getD 0 =
-        acc.2 + l.sum := by
-    intro l
-    induction l with
-    | nil => intro acc h; simpa using h
-    | cons a l ih =>
-      intro acc h
-      rw [List.foldl_cons, ih _ (by simp), List.sum_cons]
-      dsimp only
-      omega
-  simpa using key ls.toList (#[], 0) rfl
+/-- **Live coins (model assumption)**, of the run: two accepted outcomes that agree on the other coins and on the closing
+coins of the windows before `t` have the same window `t` (its challenge, plans, roots and lengths). The prover sends
+window `t`'s roots before its closing coins are released. -/
+def LiveRun (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray) (A : Strategy κ X) : Prop :=
+  ∀ (t : Fin 6) (ω ω' : SampleCoins 6 κ X), ω.1 = ω'.1 → (∀ j < t, ω.2 j = ω'.2 j) →
+    Accepted p c blocks (A ω) → Accepted p c blocks (A ω') → ∀ s s', P2Protocol.replay p c (A ω) = .ok s →
+      P2Protocol.replay p c (A ω') = .ok s' → s.record t = s'.record t ∧ lengths s t = lengths s' t
+
+/-- What `leaf` carries as receipt `u` of window `t` is the receipt of the store's unit there. -/
+def Carries (reg : P2.Registration) (blocks : Nat → ByteArray) (w : WindowRecord) (ls : Array Nat) (u : Nat)
+    (leaf : ByteArray) : Prop :=
+  let i := (place ls u).1
+  let plan := w.passes[i]!.plan
+  leafReceipt leaf (place ls u).2 plan.length = some (receiptOf reg (w.seedOf i) (plan.block (place ls u).2)
+    (storeUnit blocks (plan.block (place ls u).2)))
+
+open Classical in
+/-- Window `t` as every accepted continuation of `ω` from its closing coins on has it (`LiveRun`): one such
+continuation's record and lengths, none when none is accepted. It reads `ω` only up to window `t`'s closing coins. -/
+noncomputable def windowAt (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
+    (A : Strategy κ X) (t : Fin 6) (ω : SampleCoins 6 κ X) : Option (WindowRecord × Array Nat) :=
+  if h : ∃ x : SampleCoins 6 κ X × Session.State, Accepted p c blocks (A (cont t ω x.1)) ∧
+      P2Protocol.replay p c (A (cont t ω x.1)) = .ok x.2 then
+    some (h.choose.2.record t, lengths h.choose.2 t)
+  else none
+
+/-- The most receipts a window can hold: the check refuses `RECEIPT_LIMIT = 2^64`. -/
+abbrev MOST : Nat := 2 ^ 64 - 1
+
+/-- Window `t`'s receipts, counted. -/
+noncomputable def sizes (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
+    (A : Strategy κ X) (t : Fin 6) (ω : SampleCoins 6 κ X) : Fin (MOST + 1) :=
+  ⟨min (((windowAt p c blocks A t ω).map (·.2.toList.sum)).getD 0) MOST, by omega⟩
+
+open Classical in
+/-- **The run as the sampling model reads it**, defined from the strategy alone. Window `t`'s size is its receipts'
+count, and its correct receipts are those `u` whose row, as the pass's root holds it (`Receipts.held`), carries the
+receipt of the store's unit at `u`'s place. Both count receipts, not bytes. -/
+noncomputable def run [Fintype X] (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
+    (A : Strategy κ X) : Run 6 MOST (fun _ => 1024) κ X where
+  size := sizes p c blocks A
+  correct t ω := match windowAt p c blocks A t ω with
+    | none => ∅
+    | some (w, ls) => (Finset.range ls.toList.sum).filter fun u => ∃ leaf, rowOf leaf =
+        (receipts p c A).held (openings (s := fun _ => 1024) ⟨sizes p c blocks A, fun _ _ => ∅⟩) t ω u ∧ Carries c.held.reg blocks w ls u leaf
+
+theorem cont_congr {t : Fin 6} {ω ω' : SampleCoins 6 κ X} (h : ω.1 = ω'.1) (hj : ∀ j < t, ω.2 j = ω'.2 j) :
+    cont t ω = cont t ω' := by
+  funext ζ
+  refine Prod.ext h (funext fun j => ?_)
+  by_cases hlt : j < t
+  · simp only [cont, hlt, ite_true]; exact hj j hlt
+  · simp only [cont, hlt, ite_false]
+
+/-- `Live`, of the model: by definition it reads a window off the coins before its own. -/
+theorem run_live [Fintype X] (A : Strategy κ X) : Live (run p c blocks A) := by
+  intro t ω ω' h hj
+  have hc := cont_congr h hj
+  have hw : windowAt p c blocks A t ω = windowAt p c blocks A t ω' := by unfold windowAt; rw [hc]
+  have hh : ∀ O u, (receipts p c A).held O t ω u = (receipts p c A).held O t ω' u := fun O u => by
+    unfold Receipts.held ResourceAccounting.TS.plural ResourceAccounting.TS.tally; rw [hc]
+  exact ⟨by simp only [run, sizes, hw], by
+    simp only [run, hw]
+    split
+    · rfl
+    · ext u; simp only [Finset.mem_filter, hh]⟩
+
+/-- On an accepted outcome the model's window is the replayed session's. -/
+theorem windowAt_run {A : Strategy κ X} (hl : LiveRun p c blocks A) {ω : SampleCoins 6 κ X}
+    (ha : Accepted p c blocks (A ω)) {s : Session.State} (hs : P2Protocol.replay p c (A ω) = .ok s) (t : Fin 6) :
+    windowAt p c blocks A t ω = some (s.record t, lengths s t) := by
+  have hself : cont t ω ω = ω := by unfold cont; simp
+  have h : ∃ x : SampleCoins 6 κ X × Session.State, Accepted p c blocks (A (cont t ω x.1)) ∧
+      P2Protocol.replay p c (A (cont t ω x.1)) = .ok x.2 := ⟨(ω, s), by rw [hself]; exact ⟨ha, hs⟩⟩
+  obtain ⟨ha', hs'⟩ := h.choose_spec
+  obtain ⟨e1, e2⟩ := hl t (cont t ω h.choose.1) ω rfl (fun j hj => by simp [cont, hj]) ha' ha _ s hs' hs
+  unfold windowAt
+  rw [dite_eq_left h, e1, e2]
+
+/-- On an accepted outcome the model's sizes are the replayed session's. -/
+theorem run_size [Fintype X] {A : Strategy κ X} (hl : LiveRun p c blocks A) {ω : SampleCoins 6 κ X}
+    (ha : Accepted p c blocks (A ω)) {s : Session.State} (hs : P2Protocol.replay p c (A ω) = .ok s) (t : Fin 6) :
+    ((run p c blocks A).size t ω : Nat) = (lengths s t).toList.sum := by
+  have hlt : (lengths s t).toList.sum ≤ MOST := by
+    obtain ⟨⟨out, prof, hv⟩, -⟩ := ha
+    obtain ⟨s', -, -, hs', -, h6, -⟩ := relation_of_accept hv
+    cases hs.symm.trans hs'
+    have ht : t.val < s.windows.size := by omega
+    have hr := (replay_good hs).inv.receipts t ht
+    rw [← getElem!_pos s.windows t.val ht] at hr
+    exact Nat.le_sub_one_of_lt hr
+  show min _ MOST = _
+  rw [windowAt_run hl ha hs]
+  exact min_eq_left hlt
+
+/-- The running ends `receiptSample` places its units by. -/
+theorem ends_prefix (ls : Array Nat) : PrefixSums
+    (ls.foldl (fun (acc : Array Nat × Nat) n => (acc.1.push (acc.2 + n), acc.2 + n)) (#[], 0)).1 ls.toList := by
+  have h := prefixSums_fold id ls
+  rw [List.map_id] at h
+  exact h
 
 /-- The verifier's sample is the proof layer's draw, placed. -/
 theorem sample_draw {n : Nat} {src : ByteArray} {ls : Array Nat} {ds : Array (Nat × Nat)}
@@ -288,7 +360,7 @@ theorem sample_draw {n : Nat} {src : ByteArray} {ls : Array Nat} {ds : Array (Na
       ds = us.map (place ls) := by
   unfold receiptSample receiptSampleRead at h
   dsimp only at h
-  rw [ends_total] at h
+  rw [back_getD_of_prefix (ends_prefix ls)] at h
   split at h
   · cases h; exact absurd rfl h0
   cases hu : Spot.Draw.sampleUnits (.subset (min n ls.toList.sum)) ls.toList.sum src with
@@ -307,6 +379,29 @@ theorem leaf_small {leaf y : ByteArray} {q n : Nat} (h : leafReceipt leaf q n = 
   rename_i hs
   simp only [PER_LEAF, DIGEST_BYTES] at hs
   omega
+
+/-- The draw's units are of its population. -/
+theorem sample_lt {k n : Nat} {src : ByteArray} {us : Array Nat} {read u : Nat}
+    (h : Spot.Draw.sampleUnits (.subset k) n src = .ok (us, read)) (hu : u ∈ us) : u < n := by
+  unfold Spot.Draw.sampleUnits at h
+  cases hw : (Flock.Draw.drawWith (fun _ need => Spot.Draw.take src need) (.subset k) n).run 0 with
+  | error w => rw [hw] at h; cases h
+  | ok x =>
+    obtain ⟨_ | d, r⟩ := x <;> rw [hw] at h <;> cases h
+    unfold Flock.Draw.drawWith at hw
+    dsimp only at hw
+    rw [StateT.run_bind] at hw
+    cases ho : (Flock.Draw.onWith (fun need => Spot.Draw.take src need) (2 * k * Flock.Draw.width n + 64)
+        (Flock.Draw.subset k n)).run 0 with
+    | error w => rw [ho] at hw; cases hw
+    | ok y =>
+      obtain ⟨v, r'⟩ := y
+      obtain ⟨_, D, rfl, -, -, -, hD, -⟩ := Properties.Spot.SecurityProofs.onWith_take src _ (by omega) _ 0 _ _ ho
+      rw [ho] at hw
+      cases hw
+      obtain ⟨π, hk, hπ, hm⟩ := FlockSoundness.Discharge.Exec.subset_spec hD
+      obtain ⟨i, hi, rfl⟩ := (hm u).1 hu
+      exact hπ i (by omega)
 
 open ResourceAccounting.Remote.Held in
 /-- The trace whose wrong receipts are the model's own, accepting as the run does: what `pooledSampleRaw` bounds. -/
@@ -333,53 +428,63 @@ theorem wrongTrace_incorrect (D : Run 6 m (fun _ => 1024) κ X) (acc : SampleCoi
 
 /-- **`RefusedRaw`, proved of the run**: on an accepted outcome with no break, every window's draw ended, and each
 receipt it opened is the store's unit's, or was presented with a row other than the one its root holds. -/
-theorem refused [Fintype X] {A : Strategy κ X} {D : Run 6 m (fun _ => 1024) κ X}
-    (hs : Stored c.held.reg blocks) (M : Plays p c blocks A D) :
-    RefusedRaw D (wrongTrace D fun ω => Accepted p c blocks (A ω)) (receipts p c A) := by
+theorem refused [Fintype X] {A : Strategy κ X} (hs : Stored c.held.reg blocks) (hl : LiveRun p c blocks A)
+    (hc : CoinsReleased p c blocks A) :
+    RefusedRaw (run p c blocks A) (wrongTrace (run p c blocks A) fun ω => Accepted p c blocks (A ω))
+      (receipts p c A) := by
   intro ω hacc t
   have hacc : Accepted p c blocks (A ω) := hacc
-  obtain ⟨⟨out, prof, hv⟩, hnb⟩ := hacc
+  obtain ⟨⟨out, prof, hv⟩, hnb⟩ := id hacc
   obtain ⟨s, -, -, hrep, hpar, -, haud, -⟩ := relation_of_accept hv
   obtain ⟨-, coin, ds, os, hrel, hdraw, -, -, h0, hpres, hopen⟩ := haud t t.isLt
-  have hcoin := M.released ω hacc t coin hrel
-  have hsz := M.size ω hacc s hrep t
+  have hcoin := hc ω hacc t coin hrel
+  have hsz := run_size hl hacc hrep t
   rw [hpar] at hdraw
   obtain ⟨us, read, hus, rfl⟩ := sample_draw hdraw h0
-  refine ⟨us.toList.toFinset, ?_, fun u hu => ?_⟩
-  · have hk : D.samples t ω = min 1024 (lengths s t).toList.sum := by rw [← hsz]; rfl
-    have hus' : Spot.Draw.sampleUnits (.subset (D.samples t ω)) (D.size t ω)
-        (Properties.Spot.bytesOf (coinBytes (ω.2 t))) = .ok (us, read) := by
-      rw [hk, hsz, ← hcoin]; exact hus
+  have hk : (run p c blocks A).samples t ω = min 1024 (lengths s t).toList.sum := by rw [← hsz]; rfl
+  have hO : openedRaw (run p c blocks A) t ω = some us.toList.toFinset := by
     unfold openedRaw
-    rw [hus']
-  · obtain ⟨k, hk, rfl⟩ := Array.mem_iff_getElem.1 (show u ∈ us by simpa using hu)
-    have hkd : k < (us.map (place (lengths s t))).size := by simpa using hk
-    have hsh : ∃ o, Shown c.held.reg (A ω) s t us[k] o := by
-      have ho := hopen.2 k hkd
-      rw [Array.getElem_map] at ho
-      refine ⟨_, ⟨os, hpres, ?_⟩, ho⟩
-      rw [getElem!_pos os k (by rw [hopen.1]; exact hkd)]
-      exact Array.getElem_mem _
-    obtain ⟨⟨os', hp', ho'⟩, hO⟩ := hsh.choose_spec
-    have hrec := store_receipt hs hp' ho' hO hnb
-    have hR : (receipts p c A).opened t ω us[k] = rowOpening hsh.choose := by
-      simp only [receipts, hrep, dite_eq_left hsh]
-    by_cases hrow : rowOf hsh.choose.leaf = (receipts p c A).held (openings D) t ω us[k]
-    · exact Or.inl (M.correct ω hacc s hrep t _ _ hrow hrec)
-    · refine Or.inr ⟨?_, by rw [hR]; exact hrow⟩
-      have := leaf_accepts (leaf_small hrec) hO.salt hO.leaf
-      rw [hR]
-      simpa only [receipts, hrep] using this
+    rw [hk, hsz, ← hcoin]
+    have hus : Spot.Draw.sampleUnits (.subset (min 1024 (lengths s t).toList.sum)) (lengths s t).toList.sum coin =
+      .ok (us, read) := hus
+    rw [hus]
+  refine ⟨us.toList.toFinset, hO, fun u hu => ?_⟩
+  have hu : u ∈ us := by simpa using hu
+  have hlt : u < (lengths s t).toList.sum := sample_lt hus hu
+  obtain ⟨k, hk, rfl⟩ := Array.mem_iff_getElem.1 hu
+  have hkd : k < (us.map (place (lengths s t))).size := by simpa using hk
+  have hsh : ∃ o, Shown c.held.reg (A ω) s t us[k] o := by
+    have ho := hopen.2 k hkd
+    rw [Array.getElem_map] at ho
+    refine ⟨_, ⟨os, hpres, ?_⟩, ho⟩
+    rw [getElem!_pos os k (by rw [hopen.1]; exact hkd)]
+    exact Array.getElem_mem _
+  obtain ⟨⟨os', hp', ho'⟩, hOp⟩ := hsh.choose_spec
+  have hrec := store_receipt hs hp' ho' hOp hnb
+  have hR : (receipts p c A).opened t ω us[k] = rowOpening hsh.choose := by
+    simp only [receipts, hrep, dite_eq_left hsh]
+  by_cases hrow : rowOf hsh.choose.leaf = (receipts p c A).held (openings (run p c blocks A)) t ω us[k]
+  · refine Or.inl ?_
+    simp only [run, windowAt_run hl hacc hrep]
+    simp only [Finset.mem_filter]
+    exact ⟨Finset.mem_range.2 hlt, _, hrow, hrec⟩
+  · refine Or.inr ⟨?_, by rw [hR]; exact hrow⟩
+    have := leaf_accepts (leaf_small hrec) hOp.salt hOp.leaf
+    rw [hR]
+    simpa only [receipts, hrep] using this
 
-/-- **The sampling bound for the run.** Against a store under the registered root, a strategy the model `D` plays
-(`Plays`, the four premises) has its log accepted, with no break of the store's root in it and more wrong receipts than
-the pooled bound at `δ`, with probability at most `δ` plus the receipts' binding term, over the challenger's coins. -/
-theorem sampling [Fintype X] {A : Strategy κ X} {D : Run 6 m (fun _ => 1024) κ X}
-    (hs : Stored c.held.reg blocks) (M : Plays p c blocks A D) {δ : ℝ} (hδ : 0 ≤ δ) :
-    Pouw.pr (fun ω => Accepted p c blocks (A ω) ∧ D.pooled δ ω < D.incorrect ω) ≤
-      δ + ((receipts p c A).binding (openings D)).toReal := by
-  have h := pooledSampleRaw 6 m (fun _ => 1024) κ X D (wrongTrace D fun ω => Accepted p c blocks (A ω))
-    (receipts p c A) δ hδ M.live (refused hs M) fun ω _ => (wrongTrace_incorrect D _ ω).le
+/-- **The sampling bound for the run.** Against a store under the registered root (`Stored`), a strategy whose windows
+are fixed before their closing coins (`LiveRun`), those the challenger's (`CoinsReleased`), has its log accepted, with no
+break of the store's root in it and more wrong receipts than the pooled bound at `δ`, with probability at most `δ` plus
+the receipts' binding term, over the challenger's coins. -/
+theorem sampling [Fintype X] {A : Strategy κ X} (hs : Stored c.held.reg blocks) (hl : LiveRun p c blocks A)
+    (hc : CoinsReleased p c blocks A) {δ : ℝ} (hδ : 0 ≤ δ) :
+    Pouw.pr (fun ω => Accepted p c blocks (A ω) ∧
+        (run p c blocks A).pooled δ ω < (run p c blocks A).incorrect ω) ≤
+      δ + ((receipts p c A).binding (openings (run p c blocks A))).toReal := by
+  have h := pooledSampleRaw 6 MOST (fun _ => 1024) κ X (run p c blocks A)
+    (wrongTrace (run p c blocks A) fun ω => Accepted p c blocks (A ω)) (receipts p c A) δ hδ (run_live A)
+    (refused hs hl hc) fun ω _ => (wrongTrace_incorrect _ _ ω).le
   unfold ResourceAccounting.Remote.Held.Trace.Holds at h
   simp only [wrongTrace_incorrect, not_le] at h
   exact h
@@ -401,8 +506,8 @@ theorem windows_of_accept {e : P2Protocol.Evidence} {out : P2Protocol.Public} {p
   rw [hp] at hds
   exact congrArg (Prod.mk _) hds
 
-/-- **What `certify` credits is sound where the pooled bound holds**: the bytes published are at most 8,224 for each
-correct receipt of the model, whenever its wrong ones are within its pooled bound at `DELTA` (`pooledCoversRun`: the
+/-- **What `certify` credits is sound where the pooled bound holds**: `out.qBytes`, in bytes, is at most `UNIT_BYTES`
+(8,224 bytes) for each correct receipt of the model (`D.good t ω` counts window `t`'s), whenever its wrong ones are within its pooled bound at `DELTA` (`pooledCoversRun`: the
 code's rational bound is at least the model's). -/
 theorem credited {e : P2Protocol.Evidence} {out : P2Protocol.Public} {prof : Lean.Json}
     {D : Run 6 m (fun _ => 1024) κ X} {ω : SampleCoins 6 κ X} (h : verify p c e = .accept out prof)
@@ -445,18 +550,28 @@ theorem credited {e : P2Protocol.Evidence} {out : P2Protocol.Public} {prof : Lea
     exact Nat.mul_le_mul_right _ (by omega)
 
 /-- **The credited bytes, for the run**: with probability at most `2^-40` plus the binding term, the check accepts a log
-with no break of the store's root in it and publishes more bytes than 8,224 for each correct receipt. -/
-theorem credited_bound [Fintype X] {A : Strategy κ X} {D : Run 6 m (fun _ => 1024) κ X}
-    (hs : Stored c.held.reg blocks) (M : Plays p c blocks A D) :
+with no break of the store's root in it and publishes more bytes than 8,224 for each correct receipt. The credit is
+before any charge for what the chips held, a rebuild, the host or the links (`credit_uncharged`). -/
+theorem credited_bound [Fintype X] {A : Strategy κ X} (hs : Stored c.held.reg blocks) (hl : LiveRun p c blocks A)
+    (hc : CoinsReleased p c blocks A) :
     Pouw.pr (fun ω => ¬ StoreBreak c.held.reg blocks (A ω) ∧ ∃ out prof, verify p c (A ω) = .accept out prof ∧
-        P2.UNIT_BYTES * ∑ t, D.good t ω < out.qBytes) ≤
-      1 / 2 ^ 40 + ((receipts p c A).binding (openings D)).toReal := by
+        P2.UNIT_BYTES * ∑ t, (run p c blocks A).good t ω < out.qBytes) ≤
+      1 / 2 ^ 40 + ((receipts p c A).binding (openings (run p c blocks A))).toReal := by
   have hδ : ((P2Session.DELTA : ℚ) : ℝ) = 1 / 2 ^ 40 := by unfold P2Session.DELTA; push_cast; norm_num
-  have hb := sampling (δ := ((P2Session.DELTA : ℚ) : ℝ)) hs M (by rw [hδ]; positivity)
+  have hb := sampling (δ := ((P2Session.DELTA : ℚ) : ℝ)) hs hl hc (by rw [hδ]; positivity)
   refine le_trans (Pouw.pr_mono fun ω h => ?_) (hb.trans (by rw [hδ]))
   obtain ⟨hnb, out, prof, hv, hq⟩ := h
   have ha : Accepted p c blocks (A ω) := ⟨⟨out, prof, hv⟩, hnb⟩
-  exact ⟨ha, not_le.1 fun hw => absurd (credited hv (M.size ω ha) hw) (not_le.2 hq)⟩
+  exact ⟨ha, not_le.1 fun hw => absurd (credited hv (fun s hs => run_size hl ha hs) hw) (not_le.2 hq)⟩
+
+/-- **The credit is before every charge** (checked of the code): the bytes `certify` publishes are its receipts less
+those charged wrong, at `UNIT_BYTES` = 8,224 bytes each, and `account` declares that number verified reads from HBM. -/
+theorem credit_uncharged (held : P2Session.Held) (sm : Session.Summary) :
+    (P2Protocol.certify held sm).1.qBytes =
+        ((P2Session.credit sm).receipts - (P2Session.credit sm).wrong) * P2.UNIT_BYTES ∧
+      P2.UNIT_BYTES = 8224 ∧ P2Protocol.account.amounts.map (fun a => (a.part, a.key, a.side)) =
+        [(.read [.hbm], .published "q_bytes", .verified)] :=
+  ⟨rfl, rfl, rfl⟩
 
 /-! ## (c) The sketch bound, conditional, as the deployed tree drafts it -/
 
@@ -483,12 +598,6 @@ theorem sketch {β Hs : Type} [Fintype β] [Fintype Hs] {P N S L q Q : ℕ} {G q
     oracle budget receipted present
 
 /-! ## (d) The error, and what `certify` publishes -/
-
-/-- **The error**: the sampling bound's `2^-40`, the binding term `bind`, and the sketch term at `Q` compressions, `P`
-passes, `N` units and rank tail `ε`. A sum of two bounds over two models (`sampling`'s coins, `sketch`'s outcomes): no
-theorem here puts both on one probability space. -/
-noncomputable def error (bind ε : ℝ) (Q P N : ℕ) : ℝ :=
-  1 / 2 ^ 40 + bind + ResourceAccounting.Guarantees.Remote.δSketch 96 257 Q P N ε
 
 /-- **What `certify` publishes** as an accept's error: `2^-40 + S/2^64`, `S ≤ 6,144` its samples. -/
 theorem published {e : P2Protocol.Evidence} {out : P2Protocol.Public} {prof : Lean.Json}
@@ -520,5 +629,10 @@ theorem published_lt_sketch {S P N : ℕ} {ε : ℝ} (hε : 0 ≤ ε) (hS : S �
   rw [h4]
   have h5 : (2 : ℝ) ^ 23 * (1 / 2 ^ 40 + S / 2 ^ 64) < 1 / 2 ^ 16 := by norm_num; linarith
   linarith
+
+/-- **The error the theorems support**: the sampling bound's `2^-40`, the binding term `bind`, and the sketch term at `Q` compressions, `P`
+passes, `N` units and rank tail `ε`. `present_bound` (`Compose.lean`) proves it of one event. -/
+noncomputable def error (bind ε : ℝ) (Q P N : ℕ) : ℝ :=
+  1 / 2 ^ 40 + bind + ResourceAccounting.Guarantees.Remote.δSketch 96 257 Q P N ε
 
 end Verity.Constructions.Poub
