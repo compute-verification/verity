@@ -18,7 +18,6 @@ open NetworkVerifier.Check (Certificate)
 open NetworkVerifier.Period (Rows rowsDomain headDigest rowsFormat rowSchema outBits)
 open NetworkVerifier.Span (Mark Phase Count marksLink failsLink markDigest tail capacityBits phaseCheck phasesCheck)
 open Properties.Certifier hiding Decodes recordsOf
-open Properties.Certifier.CheckProofs (ba_beq toOption_true)
 
 /-- The span check, as deployed. -/
 def spanCheck := NetworkVerifier.Span.protocol.check
@@ -37,31 +36,6 @@ def strand (p : NetworkVerifier.Span.Params) (W : ℕ) (fails : Bool) : NetworkV
   session := p.session
 
 variable {p : NetworkVerifier.Span.Params} {c : NetworkVerifier.Span.Commitment} {e : NetworkVerifier.Span.Evidence}
-
-/-- **The signature clause every check here shares**: the certificate is the key's, and its signature verifies over its own
-fields' message in the session. -/
-def Authentic (q : NetworkVerifier.Check.Params) (c : Certificate) : Prop :=
-  c.keyId = q.key.extract 0 16 ∧ ∃ m, certificateMessage c.keyId q.session c.link c.direction c.window c.digest = .ok m ∧
-    LmsVerifies q m c.signature
-
-theorem signs_iff {q : NetworkVerifier.Check.Params} {c : Certificate} :
-    c.signs q.lms q.key q.session = true ↔ Authentic q c := by
-  unfold NetworkVerifier.Check.Certificate.signs Authentic LmsVerifies
-  rw [Bool.and_eq_true, ba_beq]
-  refine and_congr_right fun _ => ?_
-  cases certificateMessage c.keyId q.session c.link c.direction c.window c.digest with
-  | error _ => simp
-  | ok m =>
-    cases Lms.Signature.decode q.lms c.signature with
-    | error _ => simp
-    | ok s => simp only [Except.ok.injEq, exists_eq_left']; exact toOption_true
-
-/-- `Certifies`' certificate is authentic: the clause is its last part. -/
-theorem authentic_of_verifies {q : NetworkVerifier.Check.Params} {d : Direction} {l : String} {w : ℕ}
-    {r : NetworkVerifier.Check.Certified} {dg : ByteArray} (h : Properties.NetworkRecords.CertificateVerifies q d l w r dg) :
-    Authentic q r.certificate := by
-  obtain ⟨-, hd, hk, hl, hdir, hw, m, hm, hs⟩ := h
-  exact ⟨hk, m, by rw [hk, hl, hdir, hw, hd]; exact hm, hs⟩
 
 /-- An authentic egress certificate of link name `l` at execution phase `w`. -/
 def CertAt (p : NetworkVerifier.Span.Params) (l : String) (w : ℕ) (c : Certificate) : Prop :=
