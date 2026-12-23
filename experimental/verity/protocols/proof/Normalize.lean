@@ -60,24 +60,24 @@ namespace Normalize
 open Normalized
 -- The runtime requires every prefix position before dispatch. The
 -- final check also requires exactly the public transcript length.
-private abbrev Wire := List Message → Message
+abbrev Wire := List Message → Message
 
 -- The same fold as the direct interpreter. Instead of running either
 -- party, record the slots and build a checker over their transcript.
-private structure Layout (I : Inputs) (p v : Party) where
+structure Layout (I : Inputs) (p v : Party) where
   next : Nat
   slots : List (Slot I p v) := []
   valid : List Message → Bool := fun _ => true
 
 -- Layout contains typed private requests, one universe above messages.
-private def Build (I : Inputs) (p v : Party) (α : Type) :=
+def Build (I : Inputs) (p v : Party) (α : Type) :=
   (List Message → Bool) → Layout I p v → α × Layout I p v
 
-private instance : Monad (Build I p v) where
+instance : Monad (Build I p v) where
   pure x _ a := (x,a)
   bind f g active a := let (x,b) := f active a; g x active b
 
-private def perform (op : Move I p v n) (args : Fin n → Wire) : Build I p v Wire := fun active a =>
+def perform (op : Move I p v n) (args : Fin n → Wire) : Build I p v Wire := fun active a =>
   let emit := fun slot =>
     ((fun xs : List Message => xs[a.next]?.getD []),
       {a with slots := slot :: a.slots, next := a.next + 1})
@@ -86,7 +86,7 @@ private def perform (op : Move I p v n) (args : Fin n → Wire) : Build I p v Wi
   | .reply w req f => emit (.reply w req active fun x xs => f x fun i => args i xs)
   | .compute f => (fun xs => f fun i => args i xs, a)
 
-private def choose (b : Wire) (yes no : Unit → Build I p v (Fin n → Wire)) :
+def choose (b : Wire) (yes no : Unit → Build I p v (Fin n → Wire)) :
     Build I p v (Fin n → Wire) := fun active a =>
   let valid := fun xs => a.valid xs && (!active xs || (b xs).length == 1)
   let arm := fun bit => fun xs => active xs && b xs == [bit]

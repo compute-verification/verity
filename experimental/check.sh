@@ -15,7 +15,7 @@ definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causalit
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Correspondence,Complexity,Finite,Composition,Computation,Conjunction,Protocols/Dataflow,Protocols/Composition,Period,Causality,Models/Hardware}
-  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Sampling,PoUW,PoUB,Memory,Network})
+  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,Sampling,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Round,Dataflow,Composition,Verity,proof/SPOT,proof/Recursion,proof/Normalize}

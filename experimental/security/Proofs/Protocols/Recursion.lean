@@ -76,6 +76,35 @@ theorem PublicCoins.product {A B H : Type} (past : List A) (fresh : List B)
     · simp [List.countP_map, Function.comp_def, ready, size, each]
     · simp [List.countP_map, Function.comp_def, ready]
 
+/-- An active challenge can occupy different slots on different runs.
+    Decide whether to keep each slot from its own pre-release history.
+    Retain the index and the full history, including unused earlier coins.
+    The equivalence rules out selecting a slot after seeing its bits. -/
+theorem PublicCoins.select {Run J H : Type} {runs : List Run} {width : Nat}
+    {before : J → Run → Option H} {coin : J → Run → Option Message}
+    (fresh : ∀ j, PublicCoins runs width (before j) (coin j))
+    (keep : J → H → Bool) (active : Run → Option (J × H))
+    (whenActive : ∀ w j h, active w = some (j,h) ↔ before j w = some h ∧ keep j h = true) :
+    PublicCoins runs width active (fun w => (active w).bind fun (j,_) => coin j w) := by
+  rintro ⟨j,h⟩ bits
+  by_cases use : keep j h = true
+  · have prior : (fun w => active w = some (j,h)) = (fun w => before j w = some h) := by
+      funext w
+      simp [whenActive,use]
+    have event : (fun w => active w = some (j,h) ∧
+        (active w).bind (fun (i,_) => coin i w) = some (List.ofFn bits)) =
+        (fun w => before j w = some h ∧ coin j w = some (List.ofFn bits)) := by
+      funext w
+      by_cases e : active w = some (j,h)
+      · simp [e,((whenActive w j h).mp e).1]
+      · have absent : before j w ≠ some h := fun a => e ((whenActive w j h).mpr ⟨a,use⟩)
+        simp [e,absent]
+    rw [event,prior]
+    exact fresh j h bits
+  · have skipped (w : Run) : active w ≠ some (j,h) :=
+      fun e => use ((whenActive w j h).mp e).2
+    simp [hits,skipped]
+
 end Verity.Security
 
 namespace Rounds

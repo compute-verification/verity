@@ -141,4 +141,35 @@ theorem independent_abort :
     (normalize independent).protocol.results answer = .ok [none] :=
   ⟨rfl,rfl⟩
 
+open Verity Verity.Security in
+/-- If two independent bits are available and we keep the first when
+    it is true and the second otherwise, the result is true on three
+    of four runs. This choice is too late for PublicCoins.select. -/
+theorem late_selection :
+    let runs := [(false,false),(false,true),(true,false),(true,true)]
+    let chosen := fun w : Bool × Bool => if w.1 then w.1 else w.2
+    PublicCoins runs 1 (fun _ => some ()) (fun w => some [w.1]) ∧
+    PublicCoins runs 1 (fun w => some w.1) (fun w => some [w.2]) ∧
+    hits runs (fun w => chosen w = true) = 3 ∧
+    ¬PublicCoins runs 1 (fun _ => some ()) (fun w => some [chosen w]) := by
+  intro runs chosen
+  refine ⟨?_,?_,?_,?_⟩
+  · intro _ r
+    rw [hits.count _ (fun w => [w.1] == List.ofFn r) (by simp),
+        hits.count _ (fun _ => true) (by simp),show List.ofFn r = [r 0] by rfl]
+    cases r 0 <;> decide
+  · intro h r
+    rw [hits.count _ (fun w => w.1 == h && [w.2] == List.ofFn r) (by simp),
+        hits.count _ (fun w => w.1 == h) (by simp),show List.ofFn r = [r 0] by rfl]
+    cases h <;> cases r 0 <;> decide
+  · rw [hits.count _ chosen (by simp)]
+    rfl
+  · intro fair
+    have h := fair () (fun _ => true)
+    rw [hits.count _ (fun w => chosen w) (by
+      intro w
+      change some () = some () ∧ some [chosen w] = some [true] ↔ chosen w = true
+      simp), hits.count _ (fun _ => true) (by simp)] at h
+    exact (by decide : ¬ 3 * 2^1 = 4) h
+
 end Rounds.Examples
