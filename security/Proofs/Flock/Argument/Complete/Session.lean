@@ -54,7 +54,7 @@ theorem packs_eq (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) :
 include B
 
 theorem honestExtras_ok : (_root_.Flock.Setup.ofCircuit t).extra (linkPoints s ω) = .ok (honestExtras s t ω) := by
-  obtain ⟨e, h⟩ := extraClaims_ok t B.regions_fit (linkPoints s ω)
+  obtain ⟨e, h⟩ := extraClaims_ok t B.stated.regions_fit (linkPoints s ω)
   have h' : (_root_.Flock.Setup.ofCircuit t).extra (linkPoints s ω) = .ok e := h
   unfold honestExtras
   rw [h']
@@ -63,7 +63,7 @@ theorem honestExtras_ok : (_root_.Flock.Setup.ofCircuit t).extra (linkPoints s �
 /-- **A repetition returns**, from any sends. -/
 theorem runRep_ok (r : ℕ) (l : Array Hash.Msg) :
     ∃ p t' l', runRep s t w ρ ω r l = (.ok (p, t'), l') := by
-  obtain ⟨⟨p, t'⟩, l', e, -⟩ := repP_tot (liveAnswers s ω) _root_.Flock.Sha512.hash t B.wf.1.hk6 B.wf.1.hk B.slots
+  obtain ⟨⟨p, t'⟩, l', e, -⟩ := repP_tot (liveAnswers s ω) _root_.Flock.Sha512.hash t B.wf.1.hk6 B.wf.1.hk B.stated.slots
     (levelsOf t) (honestTrace t w) (packed (honestTrace t w) t.m) (honestCommit t w ρ) (honestExtras s t ω)
     (ρ.2.salt 0 r) (ρ.2.nonce 0 r)
     (_root_.Flock.Transcript.init #[] (s.spec.domain s.spec.tables[0]! r).toUTF8) l
@@ -110,7 +110,7 @@ theorem session_returns : ∃ record proofs, (honestSession sha512 s t w ρ ω).
   refine Runs.bind (Q := fun _ _ => True) (Runs.forIn_array _ _ (fun _ _ => True) ?_ trivial) fun b l _ => ?_
   · rintro ⟨i, r, name⟩ hmem ⟨ss, ps⟩ l -
     have hi : i = 0 := by
-      rw [repStreams_one B.tables] at hmem
+      rw [repStreams_one B.stated.tables] at hmem
       simp at hmem
       omega
     subst hi
@@ -129,7 +129,7 @@ theorem session_returns : ∃ record proofs, (honestSession sha512 s t w ρ ω).
     exact Runs.pure ⟨_, rfl, trivial⟩
   obtain ⟨ss, ps⟩ := b
   dsimp only
-  obtain ⟨hc, hh⟩ := B.helloOf_ok
+  obtain ⟨hc, hh⟩ := B.stated.helloOf_ok
   refine Runs.bind (Q := fun _ _ => True) ?_ fun rec l _ => Runs.pure trivial
   obtain ⟨record, e⟩ := recordJson_returns _root_.Flock.Sha512.hash s.spec
     (Array.map (fun c => flat c.cap) #[honestCommit t w ρ]) (linkPoints s ω) ss ps hh l
@@ -148,7 +148,7 @@ theorem honest_reps : (honestSession sha512 s t w ρ ω).2 = sendsBefore s t w �
   rw [hrun] at hgo ⊢
   rw [← FlockDeploy.hOf_sha512] at hgo
   obtain ⟨sch, cm, e, hsch, hcm, he, p₀, t₀, l₁, p₁, t₁, h₀, h₁, hfiles⟩ :=
-    sessionP_reps_keyed sha512 (liveAnswers s ω) B.tables (_root_.Flock.Setup.ofCircuit t) _ _ hgo.symm
+    sessionP_reps_keyed sha512 (liveAnswers s ω) B.stated.tables (_root_.Flock.Setup.ofCircuit t) _ _ hgo.symm
   rw [FlockDeploy.hOf_sha512] at hcm h₀ h₁
   obtain rfl : sch = levelsOf t := Option.some.inj (hsch.symm.trans B.levels)
   obtain rfl : cm = honestCommit t w ρ := Except.ok.inj (hcm.symm.trans (honestCommit_ok w ρ))
@@ -241,7 +241,7 @@ theorem root_size : 0 < (honestRoot t w ρ).size ∧ (honestRoot t w ρ).size < 
   have h := honestCommit_ok (t := t) w ρ
   unfold _root_.Flock.With.std at h
   rw [← FlockDeploy.hOf_sha512] at h
-  exact FlockComplete.Replay.commitP_cap FlockDeploy.out64_sha512 B.registered B.levels h
+  exact FlockComplete.Replay.commitP_cap FlockDeploy.out64_sha512 B.stated.registered B.levels h
 
 theorem session_root_eq : (honestSession sha512 s t w ρ ω).root = some (honestRoot t w ρ) := by
   unfold Session.root

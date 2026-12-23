@@ -233,27 +233,16 @@ theorem coins_position (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.sp
 
 section Run
 
-variable {H : Hash.Msg → Hash.Msg} {t : _root_.Flock.Stmt} {w : Claims.Flock.Wit} {ρ : ByteArray × FlockComplete.Tape}
-  {first : Message} {ω : Live s}
-
-/-- **The honest session at the run's coins.** -/
-def honestSession (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
-    (ρ : ByteArray × FlockComplete.Tape) (ω : Live s) : Session :=
-  FlockComplete.sessionS H (liveAnswers s ω) s.spec #[t] w ρ.2
-
-/-- The honest run's message at a position. -/
-abbrev honestMsg (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
-    (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) (i : ℕ) : Option Message :=
-  honestAt s first ω (FlockComplete.fitBytes 32 ρ.1) (honestSession H s t w ρ ω) i
+variable {n : ByteArray} {run : Session} {first : Message} {ω : Live s}
 
 /-- **Every position of the honest run holds a message**, where the session ran and `first` has its length. -/
-theorem honestMsg_isSome (hran : Ran s (honestSession H s t w ρ ω)) {i : ℕ} (hi : i < s.schedule.turns.length) :
-    ∃ x, honestMsg H s t w ρ first ω i = some x := by
+theorem honestMsg_isSome (hran : Ran s run) {i : ℕ} (hi : i < s.schedule.turns.length) :
+    ∃ x, honestAt s first ω n run i = some x := by
   rw [turns_length] at hi
   have hroot := hran.root
   have hf0 := hran.frames 0 (by omega)
   have hf1 := hran.frames 1 (by omega)
-  unfold honestMsg honestAt
+  unfold honestAt
   by_cases hev : i % 2 = 0
   · rw [ite_eq_left hev]
     by_cases h0 : i = 0
@@ -284,80 +273,83 @@ theorem honestMsg_isSome (hran : Ran s (honestSession H s t w ρ ω)) {i : ℕ} 
     · rw [ite_eq_left hN]
       exact Option.isSome_iff_exists.1 hf0
     rw [ite_eq_right hN]
-    have hlt : 1 + (i - 5) / 2 < (honestSession H s t w ρ ω).2.size := by rw [hran.sends]; omega
+    have hlt : 1 + (i - 5) / 2 < run.2.size := by rw [hran.sends]; omega
     exact ⟨_, by rw [Array.getElem?_eq_getElem hlt]; rfl⟩
+
+/-- **A session program reads an answer only after its send**: its whole run reads only the answers to its sends, and
+its `k`-th send only the `k` answers before it. -/
+structure Causal (sess : (ℕ → Hash.Msg) → Session) : Prop where
+  whole : ∀ A A', (∀ k, k < (sess A).2.size → A k = A' k) → sess A = sess A'
+  sends : ∀ A A' (k : ℕ), (∀ j, j < k → A j = A' j) → (sess A).2[k]? = (sess A').2[k]?
+
+variable {sess : (ℕ → Hash.Msg) → Session} {nonce : ByteArray}
 
 /-- **The earlier messages hold the answers the session has had**: the answers `honestReply` reads off the
 messages before position `p` are the live coins' answers, at every answer whose position is before `p`. -/
 theorem answers_eq {xs : List Message} {p : ℕ}
-    (hxs : ∀ j, j < p → xs[j]? = honestMsg H s t w ρ first ω j) (hp : p ≤ 6 + 2 * (rounds s).length) :
+    (hxs : ∀ j, j < p → xs[j]? = honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) j) (hp : p ≤ 6 + 2 * (rounds s).length) :
     ∀ k, (k = 0 → 3 < p) → (∀ j, k = j + 1 → 6 + 2 * j < p) → answers xs k = liveAnswers s ω k
   | 0, h0, _ => by
       show Claims.toMsg (bytesOf xs[3]?) = _
       rw [hxs 3 (h0 rfl)]
-      simp [honestMsg, honestAt, coinAt, liveAnswers]
+      simp [honestAt, coinAt, liveAnswers]
   | j + 1, _, h1 => by
       have hj := h1 j rfl
       show Claims.toMsg (bytesOf xs[6 + 2 * j]?) = _
       rw [hxs _ hj]
-      unfold honestMsg honestAt
+      unfold honestAt
       rw [ite_eq_left (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), coinAt_round]
       rfl
 
 /-- **The honest reply at a reply's position is the honest run's message there**, to the honest run's earlier
 messages. -/
-theorem honestReply_at (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
-    (hran : Ran s (honestSession H s t w ρ ω)) {xs : List Message} {p : ℕ} (r : Rounds.Round Ask)
+theorem honestReplyWith_at (hcausal : Causal sess) (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
+    (hran : Ran s (sess (liveAnswers s ω))) {xs : List Message} {p : ℕ} (r : Rounds.Round Ask)
     (ht : s.schedule.turns[p]? = some .reply) (hlen : xs.length = p)
-    (hxs : ∀ j, j < p → xs[j]? = honestMsg H s t w ρ first ω j) :
-    honestReply H s t w ρ p r xs = .ok (honestMsg H s t w ρ first ω p) := by
+    (hxs : ∀ j, j < p → xs[j]? = honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) j) :
+    honestReplyWith sess s nonce p r xs = .ok (honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) p) := by
   have hN := rounds_length (s := s)
-  have hans := answers_eq (H := H) (t := t) (w := w) (first := first) hxs
-  unfold honestReply
+  have hans := answers_eq (first := first) hxs
+  unfold honestReplyWith
   dsimp only
   congr 1
   rcases reply_position hp hw ht with rfl | rfl | rfl | ⟨j, hj, rfl⟩ | rfl | rfl
-  · simp [honestMsg, honestAt]
-  · have e := FlockComplete.sessionS_getElem? H (A := answers xs) (A' := liveAnswers s ω) s.spec #[t] w ρ.2 0
+  · simp [honestAt]
+  · have e := hcausal.sends (answers xs) (liveAnswers s ω) 0
       (fun k hk => absurd hk (Nat.not_lt_zero k))
     simp only [show ¬ (2 = 0) by omega, ↓reduceIte, e]
-    simp [honestMsg, honestAt, Session.root, honestSession]
-  · simp [honestMsg, honestAt]
-  · have e := FlockComplete.sessionS_getElem? H (A := answers xs) (A' := liveAnswers s ω) s.spec #[t] w ρ.2 (1 + j)
+    simp [honestAt, Session.root]
+  · simp [honestAt]
+  · have e := hcausal.sends (answers xs) (liveAnswers s ω) (1 + j)
       (fun k hk => hans (by omega) k (fun _ => by omega) (fun j' hj' => by omega))
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
       show (5 + 2 * j - 5) / 2 = j by omega, e]
-    unfold honestMsg honestAt
+    unfold honestAt
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), show (5 + 2 * j - 5) / 2 = j by omega]
-    rfl
-  · have e := FlockComplete.sessionS_congr H (A := liveAnswers s ω) (A' := answers xs) s.spec #[t] w ρ.2
+  · have e := hcausal.whole (liveAnswers s ω) (answers xs)
       (fun k hk => by
         have hk' : k < 1 + (rounds s).length := by
           have := hran.sends
-          unfold honestSession at this
           omega
         exact (hans (by omega) k (fun _ => by omega) (fun j' hj' => by omega)).symm)
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ← e,
       show 5 + 2 * (rounds s).length - (5 + 2 * (2 * s.schedule.plan.length)) = 0 by omega]
-    unfold honestMsg honestAt
+    unfold honestAt
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left rfl]
     obtain ⟨record, proofs, hok⟩ := hran.ok
-    unfold honestSession at hok
-    simp only [Session.frame, Session.proofs, honestSession, hok]
-  · have e := FlockComplete.sessionS_congr H (A := liveAnswers s ω) (A' := answers xs) s.spec #[t] w ρ.2
+    simp only [Session.frame, Session.proofs, hok]
+  · have e := hcausal.whole (liveAnswers s ω) (answers xs)
       (fun k hk => by
         have hk' : k < 1 + (rounds s).length := by
           have := hran.sends
-          unfold honestSession at this
           omega
         exact (hans (by omega) k (fun _ => by omega) (fun j' hj' => by omega)).symm)
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ← e,
       show 6 + 2 * (rounds s).length - (5 + 2 * (2 * s.schedule.plan.length)) = 1 by omega]
-    unfold honestMsg honestAt
+    unfold honestAt
     rw [ite_eq_left (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left rfl]
     obtain ⟨record, proofs, hok⟩ := hran.ok
-    unfold honestSession at hok
-    simp only [Session.frame, Session.proofs, honestSession, hok]
+    simp only [Session.frame, Session.proofs, hok]
 
 /-! ## The run -/
 
@@ -388,30 +380,30 @@ theorem fold_ok {reply : Rounds.Reply Ask} (hr : ∀ i r xs, ∃ o, reply i r xs
       exact fold_ok hr g x
 
 /-- **Core's run against a prover that never throws ends.** -/
-theorem runAt_ok (prover : Rounds.Reply Ask) (hprover : ∀ i r xs, ∃ o, prover i r xs = .ok o) (first : Message)
-    (ω : Live s) : ∃ h, runAt s first prover ω = .ok h := by
-  have hv : (protocol s).valid = true := argument_valid
+theorem runAtWith_ok (o : Ops) (prover : Rounds.Reply Ask) (hprover : ∀ i r xs, ∃ o, prover i r xs = .ok o) (first : Message)
+    (ω : Live s) : ∃ h, runAtWith o s first prover ω = .ok h := by
+  have hv : (protocolWith o s).valid = true := argument_valid
   have hr : ∀ i r xs, ∃ o, live s prover first ω i r xs = .ok o := fun i r xs => by
     unfold live
     split
     · exact respond_ok first ω r xs
     · exact hprover i r xs
-  obtain ⟨m, hm⟩ := fold_ok hr (protocol s) #[]
+  obtain ⟨m, hm⟩ := fold_ok hr (protocolWith o s) #[]
   refine ⟨m, ?_⟩
-  unfold runAt Protocol.interact
+  unfold runAtWith Protocol.interact
   simp only [hv, ↓reduceIte, hm]
 
 /-- The honest run's earlier messages, as the list a reply reads. -/
-def honestBefore (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
-    (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) (k : ℕ) : List Message :=
-  (List.range k).map fun i => (honestMsg H s t w ρ first ω i).getD []
+def msgsBefore (sess : (ℕ → Hash.Msg) → Session) (s : Setting) (nonce : ByteArray) (first : Message)
+    (ω : Live s) (k : ℕ) : List Message :=
+  (List.range k).map fun i => (honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) i).getD []
 
 /-- **Core's run against the honest replies holds the honest messages**, where the session ran and `first` has
 the length of its turn. -/
-theorem run_entries (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
-    (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (honestSession H s t w ρ ω)) {h : History}
-    (ran : runAt s first (honestReply H s t w ρ) ω = .ok h) :
-    ∀ k, k ≤ s.schedule.turns.length → ∀ i, i < k → h[i]?.join = honestMsg H s t w ρ first ω i := by
+theorem run_entries (o : Ops) (hcausal : Causal sess) (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
+    (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (sess (liveAnswers s ω))) {h : History}
+    (ran : runAtWith o s first (honestReplyWith sess s nonce) ω = .ok h) :
+    ∀ k, k ≤ s.schedule.turns.length → ∀ i, i < k → h[i]?.join = honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) i := by
   intro k
   induction k with
   | zero => intro _ i hi; omega
@@ -421,18 +413,18 @@ theorem run_entries (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.
     by_cases hik : i < k
     · exact ih' i hik
     obtain rfl : i = k := by omega
-    have hsome : ∀ j, j < i → honestMsg H s t w ρ first ω j = some ((honestMsg H s t w ρ first ω j).getD []) :=
+    have hsome : ∀ j, j < i → honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) j = some ((honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) j).getD []) :=
       fun j hj => by
         obtain ⟨x, hx⟩ := honestMsg_isSome (first := first) hran (show j < s.schedule.turns.length by omega)
         rw [hx]
         rfl
-    have hbefore : ∀ j, j < i → (honestBefore H s t w ρ first ω i)[j]? = honestMsg H s t w ρ first ω j :=
+    have hbefore : ∀ j, j < i → (msgsBefore sess s nonce first ω i)[j]? = honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) j :=
       fun j hj => by
-        unfold honestBefore
+        unfold msgsBefore
         rw [List.getElem?_map, List.getElem?_range hj, Option.map_some, ← hsome j hj]
     obtain ⟨turn, hturn⟩ : ∃ turn, s.schedule.turns[i]? = some turn :=
       ⟨_, List.getElem?_eq_getElem (show i < s.schedule.turns.length by omega)⟩
-    obtain ⟨x, sent, at_⟩ := interact_entry ran (protocol_getElem? hturn)
+    obtain ⟨x, sent, at_⟩ := interact_entry ran (argument_getElem? hturn)
     rw [at_, Option.join_some]
     unfold Rounds.Round.dispatch at sent
     cases turn with
@@ -440,23 +432,23 @@ theorem run_entries (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.
       have hd : (Turn.reply.round [] 0 i : Rounds.Round Ask).dependencies = List.range i := by
         simp [Turn.round, List.range_eq_range']
       have hread : (Turn.reply.round [] 0 i : Rounds.Round Ask).dependencies.mapM
-          (fun j => if j < i then h[j]?.join else none) = some (honestBefore H s t w ρ first ω i) := by
+          (fun j => if j < i then h[j]?.join else none) = some (msgsBefore sess s nonce first ω i) := by
         rw [hd]
         exact mapM_some _ fun j hj => by
           have hj' := List.mem_range.1 hj
           rw [ite_eq_left hj', ih' j hj', ← hsome j hj']
       rw [hread] at sent
-      have hl : live s (honestReply H s t w ρ) first ω i (Turn.reply.round [] 0 i) (honestBefore H s t w ρ first ω i) =
-          honestReply H s t w ρ i (Turn.reply.round [] 0 i) (honestBefore H s t w ρ first ω i) :=
+      have hl : live s (honestReplyWith sess s nonce) first ω i (Turn.reply.round [] 0 i) (msgsBefore sess s nonce first ω i) =
+          honestReplyWith sess s nonce i (Turn.reply.round [] 0 i) (msgsBefore sess s nonce first ω i) :=
         ite_eq_right (by show ¬ ("prover" = "verifier"); decide)
-      have := honestReply_at (first := first) hp hw hran (Turn.reply.round [] 0 i) hturn
-        (by simp [honestBefore]) hbefore
+      have := honestReplyWith_at hcausal (first := first) hp hw hran (Turn.reply.round [] 0 i) hturn
+        (by simp [msgsBefore]) hbefore
       exact (Except.ok.inj ((hl.symm.trans sent).symm.trans this))
     | coins b =>
       have hpos : 0 < i := by
         rcases coins_position hp hw hturn with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨j, -, rfl, -⟩ <;> omega
       have hread : ((Turn.coins b).round [] 0 i : Rounds.Round Ask).dependencies.mapM
-          (fun j => if j < i then h[j]?.join else none) = some [(honestMsg H s t w ρ first ω (i - 1)).getD []] := by
+          (fun j => if j < i then h[j]?.join else none) = some [(honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) (i - 1)).getD []] := by
         have hd : ((Turn.coins b).round [] 0 i : Rounds.Round Ask).dependencies = [i - 1] := by
           obtain ⟨i', rfl⟩ : ∃ i', i = i' + 1 := ⟨i - 1, by omega⟩
           simp [Turn.round, before]
@@ -465,45 +457,46 @@ theorem run_entries (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.
         rw [hsome (i - 1) (by omega)]
         rfl
       rw [hread] at sent
-      have hl : live s (honestReply H s t w ρ) first ω i ((Turn.coins b).round [] 0 i)
-          [(honestMsg H s t w ρ first ω (i - 1)).getD []] =
+      have hl : live s (honestReplyWith sess s nonce) first ω i ((Turn.coins b).round [] 0 i)
+          [(honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) (i - 1)).getD []] =
           .ok ((coinAt s first ω (0 + i)).bind fun c => if c.length = b then some c else none) := rfl
       have hx := Except.ok.inj (hl.symm.trans sent)
       rw [Nat.zero_add] at hx
       rw [← hx]
       rcases coins_position hp hw hturn with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨j, hj, rfl, rfl⟩
-      · simp [honestMsg, honestAt, coinAt, hfirst]
-      · simp [honestMsg, honestAt, coinAt]
+      · simp [honestAt, coinAt, hfirst]
+      · simp [honestAt, coinAt]
       · obtain ⟨c, hc⟩ := message_ofFn (rounds s) ω.2 j hj
-        unfold honestMsg honestAt
+        unfold honestAt
         rw [ite_eq_left (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
           coinAt_round, hc]
         simp
 
 /-- **The honest run's messages**, in order. -/
-def honestMessages (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
-    (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) : List Message :=
-  honestBefore H s t w ρ first ω s.schedule.turns.length
+def msgsOf (sess : (ℕ → Hash.Msg) → Session) (s : Setting) (nonce : ByteArray) (first : Message)
+    (ω : Live s) : List Message :=
+  msgsBefore sess s nonce first ω s.schedule.turns.length
 
-/-- **Core's run against the honest replies is accepted exactly when `decision` accepts the honest messages**,
+/-- **Core's run against a session's replies is accepted exactly when the profile's decision accepts its
+messages**,
 where the session ran and `first` has the length of its turn. -/
-theorem accepts_honest_iff (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
-    (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (honestSession H s t w ρ ω)) :
-    accepts s (honestReply H s t w ρ) first ω ↔ (decision s (honestMessages H s t w ρ first ω)).isOk = true := by
-  obtain ⟨h, ran⟩ := runAt_ok (honestReply H s t w ρ) (fun _ _ _ => ⟨_, rfl⟩) first ω
-  have hent := run_entries hp hw hfirst hran ran s.schedule.turns.length (Nat.le_refl _)
+theorem acceptsWith_honest_iff (o : Ops) (hcausal : Causal sess) (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
+    (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (sess (liveAnswers s ω))) :
+    acceptsWith o s (honestReplyWith sess s nonce) first ω ↔ (decisionWith o s (msgsOf sess s nonce first ω)).isOk = true := by
+  obtain ⟨h, ran⟩ := runAtWith_ok o (honestReplyWith sess s nonce) (fun _ _ _ => ⟨_, rfl⟩) first ω
+  have hent := run_entries o hcausal hp hw hfirst hran ran s.schedule.turns.length (Nat.le_refl _)
   have harr : (List.range s.schedule.turns.length).mapM (fun i => h[i]?.join) =
-      some (honestMessages H s t w ρ first ω) :=
+      some (msgsOf sess s nonce first ω) :=
     mapM_some _ fun j hj => by
       have hj' := List.mem_range.1 hj
       obtain ⟨x, hx⟩ := honestMsg_isSome (first := first) hran hj'
       rw [hent j hj', hx]
       rfl
   have ran' := ran
-  unfold runAt protocol argument at ran'
+  unfold runAtWith protocolWith argument at ran'
   have len : (interaction s.schedule.turns).length = s.schedule.turns.length := by
     simp [interaction, interactionFrom]
-  have hone := Rounds.verdict_one_of (live_follows s (honestReply H s t w ρ) first ω) ran'
+  have hone := Rounds.verdict_one_of (live_follows s (honestReplyWith sess s nonce) first ω) ran'
   rw [len, harr] at hone
   constructor
   · rintro ⟨h', ran'', one⟩
@@ -515,5 +508,45 @@ theorem accepts_honest_iff (hp : s.schedule.points = 2) (hw : s.schedule.mPts = 
     exact ⟨h, ran, hone.2 ⟨_, rfl, hok⟩⟩
 
 end Run
+
+/-! ## The plain session's run -/
+
+section Plain
+
+variable {H : Hash.Msg → Hash.Msg} {t : _root_.Flock.Stmt} {w : Claims.Flock.Wit} {ρ : ByteArray × FlockComplete.Tape}
+  {first : Message} {ω : Live s}
+
+/-- **The honest session at the run's coins.** -/
+def honestSession (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
+    (ρ : ByteArray × FlockComplete.Tape) (ω : Live s) : Session :=
+  FlockComplete.sessionS H (liveAnswers s ω) s.spec #[t] w ρ.2
+
+/-- The honest run's message at a position. -/
+abbrev honestMsg (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
+    (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) (i : ℕ) : Option Message :=
+  honestAt s first ω (FlockComplete.fitBytes 32 ρ.1) (honestSession H s t w ρ ω) i
+
+/-- The plain session is causal. -/
+theorem causal_plain (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
+    (ω : FlockComplete.Tape) : Causal fun A => FlockComplete.sessionS H A s.spec #[t] w ω where
+  whole _ _ h := FlockComplete.sessionS_congr H s.spec #[t] w ω h
+  sends _ _ k h := FlockComplete.sessionS_getElem? H s.spec #[t] w ω k h
+
+/-- **The honest run's messages**, in order. -/
+def honestMessages (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
+    (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) : List Message :=
+  msgsOf (fun A => FlockComplete.sessionS H A s.spec #[t] w ρ.2) s ρ.1 first ω
+
+/-- **Core's run against the honest replies is accepted exactly when `decision` accepts the honest messages**,
+where the session ran and `first` has the length of its turn. -/
+theorem accepts_honest_iff (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
+    (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (honestSession H s t w ρ ω)) :
+    accepts s (honestReply H s t w ρ) first ω ↔ (decision s (honestMessages H s t w ρ first ω)).isOk = true := by
+  have h := acceptsWith_honest_iff (first := first) (ω := ω) (nonce := ρ.1) Verity.Flock.Plain.ops
+    (causal_plain H s t w ρ.2) hp hw hfirst hran
+  rw [accepts_eq_with, honestReply_eq_with, Verity.Flock.Argument.decision_eq]
+  exact h
+
+end Plain
 
 end FlockArgument

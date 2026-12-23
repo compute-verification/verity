@@ -286,7 +286,7 @@ theorem checkRecord_at (s : Setting) {root key nonce : ByteArray} (hr : root.siz
 
 section Record
 
-variable {s : Setting} {t : _root_.Flock.Stmt} (B : Built s t)
+variable {s : Setting} {t : _root_.Flock.Stmt} {tg : _root_.Flock.Tags} (B : Stated tg s t)
 
 /-- The session's shape once the `Hello` and the coin tree passed: the `Hello` as the record holds it, no coin tree. -/
 abbrev plainSpec (s : Setting) (hello : String) : _root_.Flock.SessionSpec := specZ s.spec hello
@@ -515,7 +515,7 @@ end Record
 
 section Honest
 
-variable {s : Setting} {t : _root_.Flock.Stmt} (B : Built s t) (w : Claims.Flock.Wit) (ρ : ByteArray × Tape)
+variable {s : Setting} {t : _root_.Flock.Stmt} {tg : _root_.Flock.Tags} (B : Stated tg s t) {n : ByteArray} {run : Session}
   {first : Message} (hfirst : first.length = 8 * 320 - 1) (ω : Live s)
 
 theorem bytesOf_size {msg : Message} {n : ℕ} (h : msg.length = 8 * n) : (bytesOf (some msg)).size = n := by
@@ -524,13 +524,13 @@ theorem bytesOf_size {msg : Message} {n : ℕ} (h : msg.length = 8 * n) : (bytes
   rw [bytesOf_some hb, bytesOfBits_size]
   omega
 
-theorem honest_nonce : (honestBytes sha512 s t w ρ first ω).getD 0 .empty = FlockComplete.fitBytes 32 ρ.1 := by
-  rw [honestBytes_getD (by rw [turns_length]; omega)]
-  unfold honestByte honestMsg honestAt
+theorem run_nonce : (runBytes s first ω n run).getD 0 .empty = n := by
+  rw [runBytes_getD (by rw [turns_length]; omega)]
+  unfold runByte honestAt
   exact bytesOf_some (toBytes_ofBytes _)
 
-theorem honest_first : (honestBytes sha512 s t w ρ first ω).getD 1 .empty = bytesOf (some (first ++ [false])) := by
-  rw [honestBytes_getD (by rw [turns_length]; omega)]
+theorem run_first : (runBytes s first ω n run).getD 1 .empty = bytesOf (some (first ++ [false])) := by
+  rw [runBytes_getD (by rw [turns_length]; omega)]
   rfl
 
 include hfirst in
@@ -553,14 +553,14 @@ theorem first_key : (bytesOf (some (first ++ [false]))).size = 320 ∧
   exact key _ this
 
 include B in
-/-- **The honest messages are whole**, of their turns' sizes. -/
-theorem honest_whole : Whole s (honestBytes sha512 s t w ρ first ω) := by
+/-- **A run's messages are whole**, of their turns' sizes. -/
+theorem run_whole : Whole s (runBytes s first ω n run) := by
   have hturn := turns_length (s := s)
   refine ⟨?_, ?_, fun r hr k hk => ?_⟩
-  · rw [honestBytes_getD (by omega)]
+  · rw [runBytes_getD (by omega)]
     show (bytesOf (some (List.ofFn ω.1))).size = _
     exact bytesOf_size (by rw [List.length_ofFn]; ring)
-  · rw [honestBytes_getD (by omega)]
+  · rw [runBytes_getD (by omega)]
     show bytesOf (some (ofBytes ⟨Array.replicate (16 * s.spec.points) 0⟩)) = _
     rw [bytesOf_some (toBytes_ofBytes _), B.points]
   · have hj : r * s.schedule.plan.length + k < (rounds s).length := by
@@ -571,69 +571,49 @@ theorem honest_whole : Whole s (honestBytes sha512 s t w ρ first ω) := by
         simp [rounds, hk]
     obtain ⟨c, hc⟩ := message_ofFn (rounds s) ω.2 _ hj
     simp only [Schedule.place]
-    rw [honestBytes_getD (by omega),
+    rw [runBytes_getD (by omega),
       show 5 + 2 * (r * s.schedule.plan.length + k) + 1 = 6 + 2 * (r * s.schedule.plan.length + k) by omega,
-      (honestByte_round w ρ ω hj).2, hc, bytesOf_size (n := 16 * ((rounds s)[r * s.schedule.plan.length + k]).2)
+      (runByte_round ω hj).2, hc, bytesOf_size (n := 16 * ((rounds s)[r * s.schedule.plan.length + k]).2)
         (by rw [List.length_ofFn]; ring), hget]
 
-include B in
-/-- **Each recorded repetition has a round, each of 1 to 65,536 coins.** -/
-theorem recorded_ok (r : ℕ) : 0 < (recordRounds s (honestBytes sha512 s t w ρ first ω) r).size ∧
-    ∀ x ∈ recordRounds s (honestBytes sha512 s t w ρ first ω) r, 1 ≤ x.n ∧ x.n ≤ 65536 ∧ x.coins.size = x.n := by
-  obtain ⟨t', h, hrr⟩ := honestRep_ok B w ρ ω r
-  have hx : (honestExtras s t ω).size + 2 ≤ 65536 := by
-    rw [extraClaims_size (honestExtras_ok B ω)]
-    have := B.regions_le
-    simp [linkPoints, ptsOf, B.points]
-    omega
-  have hok := (repP_rounds (liveAnswers s ω) _root_.Flock.Sha512.hash _ _ _ _ _ _ _ _ _ _
-    (FlockComplete.Replay.repP_repOk (liveAnswers s ω) _ _ _ _ _ _ _ _ _
-      (by have := B.size.1; show 14 ≤ t.m; omega) B.levels hx _) h).1
-  rw [hrr] at hok
-  have hc := rep_counts B w ρ ω r
+/-- **A recorded repetition has a round, each of 1 to 65,536 coins**, where the plan has one and its counts are. -/
+theorem recorded_ok {m : Array ByteArray} (h0 : 0 < s.schedule.plan.length)
+    (hn : ∀ c ∈ s.schedule.plan, 1 ≤ c ∧ c ≤ 65536) (r : ℕ) :
+    0 < (recordRounds s m r).size ∧ ∀ x ∈ recordRounds s m r, 1 ≤ x.n ∧ x.n ≤ 65536 ∧ x.coins.size = x.n := by
   constructor
-  · have := congrArg List.length hc
-    simp only [List.length_map, Array.length_toList] at this
-    simp only [recordRounds, Array.size_mapIdx, List.size_toArray]
-    omega
+  · simpa [recordRounds] using h0
   · intro x hx
     obtain ⟨k, hk, rfl⟩ := Array.mem_iff_getElem.1 hx
     have hk' : k < s.schedule.plan.length := by simpa [recordRounds] using hk
-    have hmem : s.schedule.plan[k] ∈ (honestRounds s t w ρ ω r).toList.map (·.n) := by
-      rw [hc]; exact List.getElem_mem hk'
-    obtain ⟨y, hy, hyn⟩ := List.mem_map.1 hmem
-    have := hok.2 y (Array.mem_toList_iff.1 hy)
+    have := hn _ (List.getElem_mem hk')
     simp only [recordRounds, Array.getElem_mapIdx, List.getElem_toArray, Array.size_map, Array.size_range, and_true]
     omega
 
-/-- **The honest record decodes** as the session its messages hold, for a setting whose
-names and sample are printable ASCII. -/
-theorem record_decodes (B : Built s t) (V : Served s) :
-    ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ ω : Live s,
-      (honestRecord s t w ρ ω first >>= _root_.Flock.Record.decode s.spec) = .ok (honestSess s t w ρ ω first) := by
-  intro w _ ρ first hfirst ω
-  unfold honestRecord honestSess recordSess Session.files
-  generalize (honestSession sha512 s t w ρ ω).proofs.getD 0 .empty = p0
-  generalize (honestSession sha512 s t w ρ ω).proofs.getD 1 .empty = p1
-  have W := honest_whole B w ρ ω (first := first)
-  have h0 := honest_nonce (t := t) w ρ ω (first := first)
-  have h1 := honest_first (t := t) w ρ ω (first := first)
-  have hroot : 0 < ((honestBytes sha512 s t w ρ first ω).getD 2 .empty).size := by
-    rw [honestBytes_root (session_root_eq B w ρ ω)]
-    exact (root_size B w ρ).1
-  have hrec := recorded_ok B w ρ ω (first := first)
-  generalize honestBytes sha512 s t w ρ first ω = m at *
+include B hfirst in
+/-- **The record of a session's run decodes** as the session its messages hold (`recordSess`), in either mode: for a
+setting whose names and sample are printable ASCII, a 32-byte nonce, a non-empty root in the session's link message and
+a plan of rounds of 1 to 65,536 coins. -/
+theorem record_decodes_run (V : Written tg s) (hsize : n.size = 32) {b : ByteArray} (hb : run.root = some b)
+    (hpos : 0 < b.size) (hp0 : 0 < s.schedule.plan.length) (hpn : ∀ c ∈ s.schedule.plan, 1 ≤ c ∧ c ≤ 65536)
+    (p0 p1 : ByteArray) :
+    (record s (runBytes s first ω n run) #[p0, p1] >>= _root_.Flock.Record.decode s.spec) =
+      .ok (recordSess s (runBytes s first ω n run) #[p0, p1]) := by
+  unfold recordSess
+  have W := run_whole B ω (first := first) (n := n) (run := run)
+  have h0 := run_nonce ω (first := first) (n := n) (run := run)
+  have h1 := run_first ω (first := first) (n := n) (run := run)
+  have hroot : 0 < ((runBytes s first ω n run).getD 2 .empty).size := by
+    rw [runBytes_root hb]
+    exact hpos
+  have hrec := recorded_ok (m := runBytes s first ω n run) hp0 hpn
+  generalize runBytes s first ω n run = m at *
   obtain ⟨own, kvs, hown, hm, hkv, hco, hg⟩ := B.hello_obj
   obtain ⟨hU, hsample⟩ := B.sample_ok
   -- the `Hello`
   have hg' := good_helloAt hm hkv hco (hexOf (m.getD 0 .empty)) hg
   obtain ⟨hello, hc, -⟩ := canon_ok _ hg'
   have hnonce : _root_.Flock.CoinTree.isHex 64 (hexOf (m.getD 0 .empty)) = true := isHex_hexOf (by
-    rw [h0]
-    unfold FlockComplete.fitBytes
-    rw [ByteArray.size_append, ByteArray.size_extract]
-    simp only [ByteArray.size, Array.size_replicate]
-    omega)
+    rw [h0, hsize])
   -- the text
   have hp := printable_recordL B V m #[p0, p1] (canon_printable hc)
   have hs := record_same B W hello hU p0 p1
@@ -681,6 +661,45 @@ theorem record_decodes (B : Built s t) (V : Served s) :
     rcases hrs with rfl | rfl
     · exact hrec 0
     · exact hrec 1
+
+/-- A nonce is 32 bytes. -/
+theorem fitBytes_size (b : ByteArray) : (FlockComplete.fitBytes 32 b).size = 32 := by
+  unfold FlockComplete.fitBytes
+  rw [ByteArray.size_append, ByteArray.size_extract]
+  simp only [ByteArray.size, Array.size_replicate]
+  omega
+
+/-- **The plain plan has a round, each of 1 to 65,536 coins.** -/
+theorem plan_ok (B : Built s t) (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (ω : Live s) :
+    0 < s.schedule.plan.length ∧ ∀ c ∈ s.schedule.plan, 1 ≤ c ∧ c ≤ 65536 := by
+  obtain ⟨t', h, hrr⟩ := honestRep_ok B w ρ ω 0
+  have hx : (honestExtras s t ω).size + 2 ≤ 65536 := by
+    rw [extraClaims_size (honestExtras_ok B ω)]
+    have := B.stated.regions_le
+    simp [linkPoints, ptsOf, B.stated.points]
+    omega
+  have hok := (repP_rounds (liveAnswers s ω) _root_.Flock.Sha512.hash _ _ _ _ _ _ _ _ _ _
+    (FlockComplete.Replay.repP_repOk (liveAnswers s ω) _ _ _ _ _ _ _ _ _
+      (by have := B.size.1; show 14 ≤ t.m; omega) B.levels hx _) h).1
+  rw [hrr] at hok
+  have hc := rep_counts B w ρ ω 0
+  constructor
+  · have := congrArg List.length hc
+    simp only [List.length_map, Array.length_toList] at this
+    omega
+  · intro c hmem
+    rw [← hc] at hmem
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hmem
+    have := hok.2 y (Array.mem_toList_iff.1 hy)
+    omega
+
+/-- **The honest record decodes** as the session its messages hold, for a setting whose
+names and sample are printable ASCII. -/
+theorem record_decodes (B : Built s t) (V : Served s) :
+    ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ ω : Live s,
+      (honestRecord s t w ρ ω first >>= _root_.Flock.Record.decode s.spec) = .ok (honestSess s t w ρ ω first) :=
+  fun w _ ρ _ hfirst ω => record_decodes_run B.stated hfirst ω V.written (fitBytes_size ρ.1) (session_root_eq B w ρ ω)
+    (root_size B w ρ).1 (plan_ok B w ρ ω).1 (plan_ok B w ρ ω).2 _ _
 
 end Honest
 

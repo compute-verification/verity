@@ -233,34 +233,37 @@ theorem round_send {r : ℕ} (hr : r < 2) {k : ℕ} (hk : k < (honestRounds s t 
   · exact hat
 
 omit B in
-theorem honestByte_round {first : Message} {j : ℕ} (hj : j < (rounds s).length) :
-    honestByte sha512 s t w ρ first ω (5 + 2 * j) =
-        bytesOf ((honestSession sha512 s t w ρ ω).2[1 + j]?.map fun body => ofBytes (Claims.ofMsg body)) ∧
-      honestByte sha512 s t w ρ first ω (6 + 2 * j) = bytesOf (RoundCoins.message (rounds s) ω.2 j) := by
-  unfold honestByte honestMsg honestAt
+/-- **The bytes of a run's round**: the session's send, then the coins its answer holds. -/
+theorem runByte_round {first : Message} {n : ByteArray} {run : Session} {j : ℕ} (hj : j < (rounds s).length) :
+    runByte s first ω n run (5 + 2 * j) =
+        bytesOf (run.2[1 + j]?.map fun body => ofBytes (Claims.ofMsg body)) ∧
+      runByte s first ω n run (6 + 2 * j) = bytesOf (RoundCoins.message (rounds s) ω.2 j) := by
+  unfold runByte honestAt
   constructor
   · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
       show (5 + 2 * j - 5) / 2 = j by omega]
   · rw [ite_eq_right (by omega), ite_eq_left (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
       ite_eq_right (by omega), ite_eq_right (by omega), coinAt_round]
 
-/-- **The recorded rounds are the prover's**. -/
-theorem rounds_recorded :
-    ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ (ω : Live s), ∀ r < 2,
-      (recordRounds s (honestBytes sha512 s t w ρ first ω) r).map
-          (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash) =
-        (honestRounds s t w ρ ω r).map (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash) := by
-  intro w _ ρ first _ ω r hr
-  have hc := rep_counts B w ρ ω r
-  have hsz : (honestRounds s t w ρ ω r).size = s.schedule.plan.length := by
+omit B in
+/-- **The recorded rounds are the prover's**, for any session's run: where the prover's rounds `R` of repetition `r` draw
+the plan's counts and round `k` is the session's send `1 + (r |plan| + k)` with the coins its answer holds. -/
+theorem recorded_of {first : Message} {n : ByteArray} {run : Session} {r : ℕ} (hr : r < 2)
+    {R : Array _root_.Flock.Round} (hc : R.toList.map (·.n) = s.schedule.plan)
+    (hsend : ∀ (k : ℕ) (hk : k < R.size), ∃ b, run.2[1 + (r * s.schedule.plan.length + k)]? = some b ∧
+      RoundIs (liveAnswers s ω) (1 + (r * s.schedule.plan.length + k)) b R[k]) :
+    (recordRounds s (runBytes s first ω n run) r).map
+        (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash) =
+      R.map (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash) := by
+  have hsz : R.size = s.schedule.plan.length := by
     rw [← hc, List.length_map, Array.length_toList]
   apply Array.ext (by simp [recordRounds, hsz])
   intro k h1 h2
-  have hk : k < (honestRounds s t w ρ ω r).size := by simpa using h2
+  have hk : k < R.size := by simpa using h2
   have hkp : k < s.schedule.plan.length := by omega
-  obtain ⟨b, hb, c, hbytes, rfl, -, hcoins⟩ := round_send B w ρ ω hr hk
-  have hn : s.schedule.plan[k] = ((honestRounds s t w ρ ω r)[k]).n := by
-    have : s.schedule.plan[k]? = some ((honestRounds s t w ρ ω r)[k]).n := by
+  obtain ⟨b, hb, c, hbytes, rfl, -, hcoins⟩ := hsend k hk
+  have hn : s.schedule.plan[k] = (R[k]).n := by
+    have : s.schedule.plan[k]? = some (R[k]).n := by
       rw [← hc, List.getElem?_map, Array.getElem?_toList, Array.getElem?_eq_getElem hk]
       rfl
     rw [List.getElem?_eq_getElem hkp] at this
@@ -268,13 +271,21 @@ theorem rounds_recorded :
   have hj : r * s.schedule.plan.length + k < (rounds s).length := by
     rw [rounds_length]
     rcases (show r = 0 ∨ r = 1 by omega) with rfl | rfl <;> omega
-  obtain ⟨hmsg, hcoin⟩ := honestByte_round (t := t) w ρ ω (first := first) hj
+  obtain ⟨hmsg, hcoin⟩ := runByte_round ω (first := first) (n := n) (run := run) hj
   have hturn := turns_length (s := s)
   simp only [recordRounds, Array.getElem_map, Array.getElem_mapIdx, List.getElem_toArray, Schedule.place]
-  rw [honestBytes_getD (by omega), honestBytes_getD (by omega), hmsg,
+  rw [runBytes_getD (by omega), runBytes_getD (by omega), hmsg,
     show 5 + 2 * (r * s.schedule.plan.length + k) + 1 = 6 + 2 * (r * s.schedule.plan.length + k) by omega, hcoin, hb]
   simp only [Option.map_some, bytesOf_some (toBytes_ofBytes _), roundRec, hbytes, hcoins, hn, Option.getD_some]
   rw [show 1 + (r * s.schedule.plan.length + k) = r * s.schedule.plan.length + k + 1 by omega]
   rfl
+
+/-- **The recorded rounds are the prover's**. -/
+theorem rounds_recorded :
+    ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ (ω : Live s), ∀ r < 2,
+      (recordRounds s (honestBytes sha512 s t w ρ first ω) r).map
+          (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash) =
+        (honestRounds s t w ρ ω r).map (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash) :=
+  fun w _ ρ _ _ ω r hr => recorded_of ω hr (rep_counts B w ρ ω r) fun _ hk => round_send B w ρ ω hr hk
 
 end FlockArgument
