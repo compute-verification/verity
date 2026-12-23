@@ -1,13 +1,16 @@
+import NetworkVerifier.RowsAudit
 import Proofs.Properties.Certifier.Records.Accept
 import Proofs.Properties.NetworkPeriod
 
 /-!
 # Network accounting: the deployed checks
 
-Two executables, over different inputs. No composition of their verdicts is in Lean.
+Three executables. No composition of their verdicts is in Lean.
 
 * `recordsCheck` (`network-records`, `verity/network-records/v3`) compares every egress record with the declared
   schedule. Its launcher is `lean_audit.Audit`, which only tests call; no configuration's list has it.
+* the rows check (`network-rows`, `verity/network-rows/v1`), which the relay's check launches, is in `Rows.lean`. The clause
+  it shares with the records check, `Certifies`, is here.
 * `periodCheck` (`network-period`, `verity/certifier/v0`) is the communication entry of onsite's list
   (`Core.Onsite.communication`). It compares registrations, certificates and one-stage answers, and publishes `K`.
 -/
@@ -27,6 +30,31 @@ theorem records_accepts_iff {p : NetworkVerifier.Check.Params} {c : NetworkVerif
     {e : NetworkVerifier.Records.ByteEvidence} :
     (∃ pub prof, recordsCheck p c e = .accept pub prof) ↔ Properties.NetworkRecords.ProgramRecords p c e.toEvidence :=
   Properties.NetworkRecords.acceptMeans_iff
+
+/-- A loop that only throws ends exactly when no step threw. -/
+theorem forIn_iff {α : Type} {f : α → Except String (ForInStep PUnit)} (yields : ∀ a x, f a = .ok x → x = .yield ⟨⟩) :
+    ∀ {l : List α} {u : PUnit}, (forIn l PUnit.unit fun a _ => f a) = .ok u ↔ ∀ a ∈ l, f a = .ok (.yield ⟨⟩)
+  | [], _ => by simp [pure, Except.pure]
+  | b :: l, u => by
+    rw [List.forIn_cons, List.forall_mem_cons, ← forIn_iff yields (u := u)]
+    cases hb : f b with
+    | error _ => simp [bind, Except.bind]
+    | ok x => obtain rfl := yields b x hb; simp [bind, Except.bind]
+
+/-- **The clause the records and rows checks share: `r` certifies a grid.** Its certificate is the key's over the digest of
+the head `record_head` makes of that grid and status. -/
+def Certifies (q : NetworkVerifier.Check.Params) (d : NetworkVerifier.Direction) (l : String) (w : ℕ)
+    (g : NetworkVerifier.Check.Grid) (par : ByteArray) (grid : NetworkVerifier.Records.RawGrid) (st : Option String)
+    (r : NetworkVerifier.Check.Certified) : Prop :=
+  ∃ dg H, Properties.NetworkRecords.CertificateVerifies q d l w r dg ∧
+    NetworkVerifier.recordHead l d w grid st g par true = .ok H ∧ H.digest = .ok dg
+
+/-- What `records_accepts_iff` asks of a certified egress record is that it certifies the declared program's grid. -/
+theorem certifiesProgram_iff {q : NetworkVerifier.Check.Params} {eg : ByteArray} {l : String} {w : ℕ}
+    {r : NetworkVerifier.Check.Certified} {P : NetworkVerifier.Records.RawGrid} :
+    Properties.NetworkRecords.CertifiesProgram q eg l w r P ↔ Certifies q .egress l w q.grid eg P none r :=
+  ⟨fun ⟨dg, H, hc, hh, hd, _⟩ => ⟨dg, H, hc, hh, hd⟩,
+    fun ⟨dg, H, hc, hh, hd⟩ => ⟨dg, H, hc, hh, hd, Properties.NetworkRecords.CheckProofs.head_or hc.1 hd⟩⟩
 
 section Period
 
@@ -58,9 +86,7 @@ structure PeriodFacts (p : Params) (c : Commitment) (e : Evidence) (pub : Public
   partly : RowsTiedChargedAt p c e pub
   cap : CapPublished p pub
 
-/-- The three signed records of execution phase `i` and its two rows registrations are of listed keys, under the
-period's schedule, and the scan's registration holds both; its answer is an accepting one-stage answer whose digest is
-its registration's, over `2T + 1` units. -/
+/-- What the period check holds of execution phase `i`'s signed records, its registrations and its answer. -/
 def Attested (p : Params) (c : Commitment) (e : Evidence) : Prop :=
   ∀ (s : Schedule) (sd : ByteArray) (scan : Scan), p.form = .rows s sd scan →
     ∀ (i : ℕ) (reg : Lean.Json) (x : ExecutionPhase), c.windows[i]? = some reg → e.windows[i]? = some x →
@@ -130,9 +156,7 @@ theorem period_facts {pub : Public} {prof : Profile} (h : periodCheck p c e = .a
 
 /-! ### The exact characterisation, and what the verdict does not read -/
 
-/-- Every finding the check looks for, in its order: the entries' signed starts, the execution phases, one δ over the
-scans, the frame format, the connection rows, the audits, the wiring, the state, the tied inputs, the first start, the ok
-bits and the class circuit. -/
+/-- Every finding the check looks for, in its order. -/
 def findings (p : Params) (c : Commitment) (e : Evidence) : List (Option (Core.Verdict × String)) :=
   match p.form with
   | .rows s sd _ =>
@@ -245,9 +269,7 @@ theorem answered_accept {what : String} {reg : Lean.Json} {x : Core.Answer} {y :
   · cases h
   · cases h
 
-/-- **The check does not verify the answers it reads.** The deployed `AnswersVerified`, that each is one the one-stage
-verifier gives, holds only if no accepted period has an answer: a period accepted with some is accepted with answers no
-run of that verifier gives. Whoever hosts the check must run that verifier. -/
+/-- **The check does not verify the answers it reads**: the deployed `AnswersVerified` holds only if no accepted period has one. -/
 theorem answersVerified_vacuous (verified : AnswersVerified) {pub : Public} {prof : Profile}
     (h : periodCheck p c e = .accept pub prof) : answersRead e = #[] := by
   obtain ⟨pub', prof', h'⟩ : ∃ pub prof, periodCheck p c (markedEvidence e) = .accept pub prof := by

@@ -340,7 +340,6 @@ theorem quiet_receive {t i : Int} {root : ByteArray} {runs : Option (Array (Int 
     intro s₂ k₂ d₂ f₂ c₂ hu hj
     dsimp only [jp] at hj
     repeat' split at hj
-    all_goals (try dsimp only at hj)
     all_goals cases hj
     all_goals refine ⟨calm_trans k₂ ?_, d₂, (by first | exact fun h => f₂ ▸ h | exact fun h => (by cases h)), c₂⟩
     all_goals first
