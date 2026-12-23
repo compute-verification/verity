@@ -26,7 +26,7 @@ deployed checks read those records, over different inputs, and no Lean composes 
 * `Sound.lean`: `sound`, `traffic`, `bits_out`, `patterns_le`, and the two limits `content_free`, `unsigned_any_key`.
 * `Leak.lean`: `secrets_le`, `accepted_secrets_le`, `window_error`, `default_floor`.
 * `Complete.lean`: `complete`, `witness`, `period_witness`.
-* `Adapter.lean`: the only file that reads Core: `check_true`, `carries`, `arrivals`, `arrivals_length`.
+* `Adapter.lean`: the only file that reads Core: `sound_of_run`, `carries`, `arrivals`, `arrivals_length`.
 
 ## Headlines
 
@@ -41,6 +41,8 @@ deployed checks read those records, over different inputs, and no Lean composes 
 * `secrets_le` (**conditional**): under an accepted period, the secrets whose every window is good number at most `2^K`.
   `accepted_secrets_le` says it of accepted runs under the gap `Run.AcceptedHeld`. `window_error` is the probability, one
   window at a time, that the leak relation fails on an accept: `δ`, the proof system's error and two collision terms.
+* `Core.sound_of_run`: the same as `sound` for an accepted run of Core's period with this check as an accounting child, on
+  the declaration and the attester's message in that run's own history.
 * `complete`: an honest signed unit is accepted by the records check.
 
 ## Every remaining assumption
