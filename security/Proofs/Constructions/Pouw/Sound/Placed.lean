@@ -7,7 +7,7 @@ public import Proofs.Properties.Pouw.PearlPlus.Verdict
 # PoUW, no call is in two records
 
 `plan` holds every manifest call to its place (`passesPlaced`): a call's index is `round * 2^16 + position`, one round a
-pass, no round twice. `load` keeps each call's index in its record (`load_index`). So an index names its pass and its
+pass, no round twice. `load` keeps each call's index in its record (`load_shaped`). So an index names its pass and its
 record (`indicesPlaced`).
 -/
 
@@ -74,10 +74,25 @@ theorem matmulOf_index (u : Json) :
     exact .ite (.pure ⟨j, key_ok hj, hi⟩) .error
   · exact .error
 
-theorem indexed_of {man : Json} {us : Array Json} {mms : List Matmul} {p : Pass} {F : Json × Matmul → Except Refusal UnitRecord}
+/-- `load`'s records are of the manifest's calls (`Indexed`), and one fixed operand's calls have one shape
+(`workloadReason`). -/
+def Shaped (man : Json) (p : Pass) : Prop :=
+  Indexed man p ∧ workloadReason (p.records.map (·.matmul)) = none
+
+theorem shaped_of {man : Json} {us : Array Json} {mms : List Matmul} {p : Pass} {F : Json × Matmul → Except Refusal UnitRecord}
     (hm : key man "matmuls" = .ok (.arr us)) (hmms : us.toList.mapM matmulOf = .ok mms)
-    (hr : (us.toList.zip mms).mapM F = .ok p.records) (hF : ∀ q, Ret (fun r => r.matmul = q.2) (F q)) : Indexed man p := by
-  intro us' hus' pos r hpos
+    (hr : (us.toList.zip mms).mapM F = .ok p.records) (hw : workloadReason mms = none)
+    (hF : ∀ q, Ret (fun r => r.matmul = q.2) (F q)) : Shaped man p := by
+  refine ⟨fun us' hus' pos r hpos => ?_, ?_⟩
+  swap
+  · obtain ⟨hl, hg⟩ := mapM_ok_get hr
+    have hl' := (mapM_ok_get hmms).1
+    rw [← hw]
+    congr 1
+    refine List.ext_getElem (by simp [hl, hl']) fun j h1 h2 => ?_
+    obtain ⟨q, hq, hFq⟩ := hg j _ (List.getElem?_eq_getElem (by simpa using h1))
+    rw [List.getElem_map, hF q _ hFq]
+    exact Option.some.inj ((List.getElem?_zip_eq_some.1 hq).2.symm.trans (List.getElem?_eq_getElem h2))
   cases (key_ok hm).symm.trans hus'
   obtain ⟨⟨u, mm⟩, hq, hFq⟩ := (mapM_ok_get hr).2 pos r hpos
   obtain ⟨hu, hmm⟩ := List.getElem?_zip_eq_some.1 hq
@@ -86,8 +101,11 @@ theorem indexed_of {man : Json} {us : Array Json} {mms : List Matmul} {p : Pass}
   obtain ⟨j, hj, hj'⟩ := matmulOf_index u mm hmm'
   exact ⟨u, j, hu, hj, by rw [hj', hF _ r hFq]⟩
 
+theorem none_of {α : Type} {o : Option α} (h : ∀ a, o = some a → False) : o = none :=
+  Option.eq_none_iff_forall_not_mem.2 h
+
 set_option maxHeartbeats 800000 in
-theorem load_index (coins : EpochCoins) (man : Json) : Ret (Indexed man) (load coins man) := by
+theorem load_shaped (coins : EpochCoins) (man : Json) : Ret (Shaped man) (load coins man) := by
   unfold load throwRefusal
   refine .bind fun _ _ => ?_
   split
@@ -104,7 +122,7 @@ theorem load_index (coins : EpochCoins) (man : Json) : Ret (Indexed man) (load c
     | (refine .bind fun _ _ => ?_)
     | (refine .ite .refuse ?_)
     | exact .pure rfl
-    | refine .pure (indexed_of hm hmms (by assumption) fun q => ?_)
+    | refine .pure (shaped_of hm hmms (by assumption) (none_of (by assumption)) fun q => ?_)
     | (refine .ite ?_ ?_)
     | split
 
@@ -212,7 +230,7 @@ theorem indicesPlaced {i : Input} {pl : Plan} (h : plan i = .ok pl) {a a' pos po
     have hlt : a < ss.length := hlen ▸ (List.getElem?_eq_some_iff.1 hman).1
     refine ⟨ss[a], List.getElem?_eq_getElem hlt, ?_⟩
     obtain ⟨us, hus, hc⟩ := hall a _ man (List.getElem?_eq_getElem hlt) hman
-    obtain ⟨u, j, hu, hj, hn⟩ := load_index _ man p hl us hus pos r hr
+    obtain ⟨u, j, hu, hj, hn⟩ := (load_shaped _ man p hl).1 us hus pos r hr
     obtain ⟨want, hw, hidx⟩ := hc pos u hu
     unfold callPlace at hw
     split at hw

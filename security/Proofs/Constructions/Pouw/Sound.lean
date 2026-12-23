@@ -149,20 +149,43 @@ theorem picks_todo {i : Input} {pl : Plan} (h : plan i = .ok pl) {c : Cell} (hc 
   exact List.mem_flatMap.2 ⟨(c.p, c.i), List.mem_zipIdx_iff_getElem?.2 hpi,
     List.mem_append_left _ (List.mem_filter.2 ⟨hp, by simp [Cell.weight]⟩)⟩
 
-/-- The verifier counts as over the bound each sampled tile whose own verdict is that. -/
-theorem overDraws_ge {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} (h : plan i = .ok pl)
-    (hsub : ∀ x ∈ pl.picks, x ∈ pl.todo) :
-    pl.picks.countP (IsOver pl opener) ≤ overInertBoundDraws pl (replay pl opener) := by
-  refine List.countP_mono_left fun x hx hov => ?_
+theorem check_verdicts {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} (h : plan i = .ok pl) :
+    (check i opener).verdicts = replay pl opener := by
+  unfold check
+  rw [h]
+  dsimp only
+  split <;> rfl
+
+/-- The verdict on an accepted tile is the tile check's. -/
+theorem verdictOf_at {pl : Plan} {opener : ℕ → ℕ → Except String TileOpening} {pi tid : ℕ} {p : Pass} {o : TileOpening}
+    (hp : pl.passes[pi]? = some p) (ho : opener pi tid = .ok o) (h : Accepted p tid o) :
+    verdictOf pl opener (pi, tid) = ⟨pi, tid, checkTile p (noiseOf p tid) tid o⟩ := by
+  have hp! : pl.passes[pi]! = p := by rw [List.getElem!_eq_getElem?_getD, hp]; rfl
+  obtain ⟨y, ht⟩ : ∃ y, p.tile? tid = some y := by
+    cases ht : p.tile? tid with
+    | some y => exact ⟨y, rfl⟩
+    | none => rcases h with h | ⟨_, h⟩ <;> (unfold checkTile at h; rw [ht] at h; cases h)
+  simp only [verdictOf, hp!, ht, ho]
+
+/-- The verifier counts as over the bound each sampled tile it opens whose own verdict is that. -/
+theorem overDraws_eq {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} (h : plan i = .ok pl) :
+    overInertBoundDraws pl (replay pl opener) = pl.picks.countP fun x => pl.todo.contains x && IsOver pl opener x := by
+  refine List.countP_congr fun x _ => Bool.eq_iff_iff.1 ?_
   have hkey : (fun v : TileVerdict => v.pass == x.1 && v.tile == x.2) ∘ verdictOf pl opener = fun y => y == x := by
     funext y
     exact congrArg (· == x) (verdictOf_key pl opener y)
-  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 ((List.find?_isSome (p := (· == x))).2 ⟨x, hsub x hx, beq_self_eq_true x⟩)
-  obtain rfl : y = x := by simpa using List.find?_some hy
-  obtain ⟨x1, x2⟩ := y
-  dsimp only
-  rw [replay_eq pl opener (passes_kconsistent h), List.find?_map, hkey, hy]
-  exact hov
+  obtain ⟨x1, x2⟩ := x
+  dsimp only at hkey ⊢
+  rw [replay_eq pl opener (passes_kconsistent h), List.find?_map, hkey]
+  by_cases hx : (x1, x2) ∈ pl.todo
+  · obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1
+      ((List.find?_isSome (p := (· == (x1, x2)))).2 ⟨_, hx, beq_self_eq_true _⟩)
+    obtain rfl : y = (x1, x2) := by simpa using List.find?_some hy
+    rw [hy, List.contains_iff_mem.2 hx, Bool.true_and]
+    rfl
+  · have hn : pl.todo.find? (· == (x1, x2)) = none :=
+      List.find?_eq_none.2 fun y hy he => hx (beq_iff_eq.1 he ▸ hy)
+    simp [hn, hx]
 
 /-- A tile's tickets are its weight times one positive factor. -/
 theorem weightsOf_cell {passes : List Pass} {u : ℕ} {c : Cell} (hc : (cells passes)[u]? = some c) :
@@ -298,7 +321,7 @@ theorem ran_credit (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q 
       exact absurd (c j).2.2 (by omega)
   -- each sample on a bad tile is one the verdict found over the bound
   have hover : drawsIn (badTiles saltOf rootOf H s pl.passes U τ) c ≤ overInertBoundDraws pl (replay pl opener) := by
-    refine le_trans ?_ (overDraws_ge hpl fun x hx => ?_)
+    rw [overDraws_eq hpl, List.countP_congr (q := IsOver pl opener) fun x hx => ?_]
     · rw [hpicks, List.ofFn_eq_map, List.countP_map, List.countP_eq_length_filter,
         ← List.toFinset_card_of_nodup ((List.nodup_finRange _).filter _)]
       refine card_le_card fun j hj => ?_
@@ -317,16 +340,11 @@ theorem ran_credit (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q 
     · rw [hpicks] at hx
       obtain ⟨j, rfl⟩ := List.mem_ofFn.1 hx
       obtain ⟨c', -, -, he, hdo, -⟩ := hid j
-      rwa [he]
+      simp [he, hdo]
   obtain ⟨pl', hpl', hwork⟩ := workIsTheCredit.1 i opener hacc
   rw [hpl, Except.ok.injEq] at hpl'
   subst hpl'
-  have hver : (check i opener).verdicts = replay pl opener := by
-    unfold check
-    rw [hpl]
-    dsimp only
-    split <;> rfl
-  rw [hw, Option.some.injEq, hver] at hwork
+  rw [hw, Option.some.injEq, check_verdicts hpl] at hwork
   have hcred := credited_le pl.passes i.draws (overInertBoundDraws pl (replay pl opener)) DELTA
     (fun c => ¬ GoodCell saltOf rootOf H s pl.passes U τ c) (by
       simp only [decide_true, List.filter_true] at hle
