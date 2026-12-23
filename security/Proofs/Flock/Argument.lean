@@ -186,11 +186,10 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   read as the model's randomness by `cellRandZk`), the run (`pointAt_of_run`, `fold_congr`), the answers
   (`pointRunAt_of_ans`: on the reading's run every answer before a reply is Core's, `entry_coins`), the session's
   causality (`honestMsgA_congr`, by `PI.sim`) and its sends (`sendsFitZk_of_fitted`). `PointFull` is open.
-* `Masked/Point.lean`: `PointFull` reads the honest session on `w`'s own mask slot, the model the cell's, so it is not
-  expected to hold; `PointFullM`, the same for the prover that masks from its tape (`maskWZ`, as the deployed `trsE`),
-  from parts (`pointFullM_of_tableId`): the table a `ZkTab`'s (`TableIdZ`), the stopped runs' bodies before a seen
-  refusal (`SessionZ`), the runs' prefixes (`PrefixZ`), the stop at a seen throw (`StopZ`) and the runs' ends (`FinZ`),
-  all open.
+* `Masked/Point.lean`: `PointFull` from parts (`pointFull_of_tableId`), each about the one table, Core's answers and
+  the cell: the table a `ZkTab`'s (`TableIdZ`), the stopped runs' bodies before a seen refusal (`SessionZ`), the runs'
+  prefixes (`PrefixZ`), the stop at a seen throw (`StopZ`) and the runs' ends (`FinZ`), all open;
+  `shvzk_masked_fitted_parts` is the headline at them.
 
 The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
 
