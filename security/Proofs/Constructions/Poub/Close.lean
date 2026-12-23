@@ -22,7 +22,7 @@ set_option autoImplicit false
 
 namespace Verity.Constructions.Poub
 
-open _root_.Poub _root_.Poub.P2Protocol Properties.Certifier.Bytes
+open _root_.Poub _root_.Poub.P2Protocol Properties.Certifier.Bytes Merkle
 
 /-- The closes the memory challenger signed: under each key, each close's case head and log. -/
 abbrev Closes := ByteArray → List (ByteArray × Array Line)

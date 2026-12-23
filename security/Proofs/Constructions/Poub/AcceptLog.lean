@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace Verity.Constructions.Poub.Accept
 
-open _root_.Poub _root_.Poub.Session Properties.Poub Properties.Certifier.Bytes Properties.Challenger
+open _root_.Poub _root_.Poub.Session Properties.Poub Properties.Certifier.Bytes Merkle Properties.Challenger
 open Lean (Json)
 open Spot (sortedKeys)
 open private hexOf? from Poub.P2Protocol
