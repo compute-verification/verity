@@ -54,36 +54,6 @@ theorem overlap :
     change some true = some (t (1 : Fin 3)) at b
     cases e : t (0 : Fin 3) <;> simp [e] at a <;> simp [a] at b
 
-/-- Checking the leaf returned by the circuit query checks exactly
-    the child's gates, including at the ends of a scan. -/
-theorem query_child {O : Nat → Type} {u groups width a : Nat}
-    (ops : Fin (groups * width) → O a)
-    (src : (j : Fin (groups * width)) → Fin a → Fin (u + j.val))
-    (b : Fin groups) (k : Fin width) :
-    ∃ leaf, (Repeat.scan ops src).query [(Partition.index b k).val] = some leaf ∧
-      ∀ g, leaf.contains g = true ↔ (Repeat.grouped u groups width).child b k g := by
-  obtain ⟨member,found⟩ := Repeat.grouped_query ops src b k
-  refine ⟨_,found,?_⟩
-  intro (g : Fin (u + groups * width))
-  change (g == Repeat.result u (Partition.index b k)) = true ↔ _
-  rw [beq_iff_eq]
-  constructor
-  · rintro rfl
-    exact member
-  · intro h
-    change (if h : g.val < u then none else
-      (Partition.uniform groups width).assign ⟨g.val-u, by omega⟩) = some ⟨b,k⟩ at h
-    split at h
-    · contradiction
-    next outside =>
-      have eq := congrArg (fun i : Partition.Child (fun _ : Fin groups => width) =>
-        i.fst.val * width + i.snd.val) (Option.some.inj h)
-      change (g.val-u) / width * width + (g.val-u) % width = b.val * width + k.val at eq
-      rw [Nat.mul_comm, Nat.div_add_mod] at eq
-      apply Fin.ext
-      change g.val = u + (b.val * width + k.val)
-      omega
-
 -- Each parent has two children. Both designs sample every child with
 -- probability 1/2. They differ when both parents are incorrect.
 private def together : Verity.SPOT.SamplingDesign Unit Bool (fun _ : Bool => 2) :=
@@ -194,38 +164,6 @@ theorem omitted_output :
     change t 1 = (t 0 ^^ t 0) at eq
     simp [eq] at bit
 
-/-- For a scan a selected gate exposes exactly its operands and result.
-    The input and output obligation holds even for repeated operands. -/
-theorem scan_names {O : Nat → Type} {K : Type} {u groups width a : Nat}
-    (ops : Fin (groups * width) → O a)
-    (src : (j : Fin (groups * width)) → Fin a → Fin (u + j.val))
-    (b : Fin groups) (k : Fin width)
-    (key : Fin (u + groups * width) → K)
-    (decode : Rounds.Message → Option (Statement (Repeat.scan ops src) K))
-    (m : Rounds.Message) (h : decode m = some ([(Partition.index b k).val],key)) :
-    Names (Repeat.scan ops src) decode m ((Repeat.grouped u groups width).child b k) key := by
-  obtain ⟨leaf,found,exactly⟩ := query_child ops src b k
-  obtain ⟨_,query⟩ := Repeat.grouped_query ops src b k
-  cases Option.some.inj (found.symm.trans query)
-  refine ⟨_,_,_,h,query,exactly,?_⟩
-  let j := Partition.index b k
-  have eq (g) (inside : (Repeat.grouped u groups width).child b k g) :
-      g = Repeat.result u j := by
-    have hg := (exactly g).mpr inside
-    change (g == Repeat.result u j) = true at hg
-    exact beq_iff_eq.mp hg
-  have gate := (Repeat.addresses ops src j).2
-  intro g edge
-  refine ⟨?_,rfl⟩
-  rcases edge with (⟨inside,input⟩ | ⟨_,x,inside,uses⟩) | ⟨inside,_⟩
-  · unfold CircuitDescription.computed at input
-    rw [eq g inside,gate] at input
-    contradiction
-  · unfold CircuitDescription.sources at uses
-    rw [eq x inside,gate] at uses
-    exact List.mem_append_left _ uses
-  · exact List.mem_append_right _ (List.mem_singleton.mpr (eq g inside))
-
 namespace Tight
 open Rounds Rounds.Normalize
 
@@ -275,7 +213,7 @@ theorem half (arg : Arg)
     (fun _ => []) (by intros; rfl) (by intros; rfl) (by
       intro a _ b _ k m h
       cases h
-      apply Verity.Example.SPOT.scan_names ops src b k keys decode
+      apply Names.operation (arity := fun _ => 2) ops src (Repeat.result 1) b k keys decode
       have : b = 0 := by omega
       subst b
       have : k = (0 : Fin 2) ∨ k = (1 : Fin 2) := (by decide : ∀ x : Fin 2, x = 0 ∨ x = 1) k

@@ -1,5 +1,5 @@
 import verity.Dataflow
-import verity.circuits.Description
+import verity.circuits.Repeat
 
 set_option autoImplicit false
 namespace Verity.Dataflow
@@ -26,19 +26,14 @@ private def select (n : Nat) (mux : Option (Op 3)) {k : Nat} (b : Nat)
   return fun i => start + i.val
 
 /-- Reify a fixed graph. Check the final wire numbering when converting
-    to bounded indices. No grouping or resource claims are implicit. -/
+    to bounded indices. Every emitted operation has a path, including both arms of a choice. -/
 def circuit (p : Dataflow Op (Fin n) (Fin m)) (mux : Option (Op 3) := none) : Option (CircuitDescription Op) := do
   let (outs, gates) ← (p.foldM (emit n) (fun _ => select n mux) Fin.val).run #[]
-  let size := n + gates.size
-  let read := fun i : Fin size =>
-    if h : i.val < n then some (Gate.input (Op := Op) (index := i.val))
-    else
-      let ⟨_, op, args⟩ : Σ k, Op k × (Fin k → Nat) := gates[i.val - n]'(by unfold size at i; omega)
-      if f : ∀ j, args j < i.val then
-        some (Gate.apply op (fun j => ⟨args j, f j⟩))
-      else none
-  if ok : (∀ i, (read i).isSome = true) ∧ (∀ j, outs j < size) then
-    return ⟨size, fun i => (read i).get (ok.1 i), m, fun j => ⟨outs j, ok.2 j⟩, .empty⟩
+  let row := fun i : Fin gates.size => gates[i]
+  if ok : (∀ (i : Fin gates.size) (j : Fin (row i).1), (row i).2.2 j < n + i.val) ∧
+      (∀ j, outs j < n + gates.size) then
+    return Repeat.ofOperations (u := n) (arity := fun i => (row i).1)
+      (fun i => (row i).2.1) (fun i j => ⟨(row i).2.2 j, ok.1 i j⟩) (fun j => ⟨outs j, ok.2 j⟩)
   else none
 
 end Verity.Dataflow

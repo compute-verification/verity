@@ -20,7 +20,7 @@ workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Round,Dataflow,Composition,Verity,proof/SPOT,proof/Recursion,proof/Normalize}
   verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/{Runtime,Dataflow})
-implementation=("${basis[@]}" verity/Dataflow verity/circuits/{Dataflow,Evaluation,Query,Growth,Composition,Repeat,Codec}
+implementation=("${basis[@]}" verity/Dataflow verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Dataflow,Codec}
   verity/protocols/{Encoding,policy/Inference} "${rounds[@]}"
   verity/protocols/accounting/compute/{PoUW,Compute})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}

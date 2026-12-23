@@ -1,3 +1,4 @@
+import verity.circuits.Repeat
 import security.Proofs.Protocols.SPOTExecution
 
 /-! Two-stage SPOT. The only cryptographic obligations are binding
@@ -24,6 +25,29 @@ theorem claims_iff {pack : Option Nat} {ms qs : List Message}
 
 variable {Op : Nat → Type} {D : CircuitDescription Op} {K : Type}
     {eval : ∀ {n}, Op n → Bits n → Bool} {opens : K → Bool → Prop}
+
+/-- For either circuit builder, a query at the operation index exposes
+    every required port, even when operands repeat or results are internal. -/
+theorem Names.operation {u groups width m : Nat} {arity : Fin (groups * width) → Nat}
+    (op : (j : Fin (groups * width)) → Op (arity j))
+    (src : (j : Fin (groups * width)) → Fin (arity j) → Fin (u + j.val))
+    (out : Fin m → Fin (u + groups * width))
+    (b : Fin groups) (k : Fin width) (key : Fin (u + groups * width) → K)
+    (decode : Message → Option (Statement (Repeat.ofOperations op src out) K))
+    {msg : Message} (h : decode msg = some ([(Partition.index b k).val],key)) :
+    Names (Repeat.ofOperations op src out) decode msg ((Repeat.grouped u groups width).child b k) key := by
+  obtain ⟨query,gate⟩ := Repeat.addresses op src out (Partition.index b k)
+  refine ⟨_,_,_,h,query,fun g => beq_iff_eq.trans (Repeat.grouped_child b k g).symm,?_⟩
+  intro g edge
+  refine ⟨?_,rfl⟩
+  rcases edge with (⟨inside,input⟩ | ⟨_,x,inside,uses⟩) | ⟨inside,_⟩
+  · unfold CircuitDescription.computed at input
+    rw [(Repeat.grouped_child b k g).mp inside,gate] at input
+    contradiction
+  · unfold CircuitDescription.sources at uses
+    rw [(Repeat.grouped_child b k x).mp inside,gate] at uses
+    exact List.mem_append_left _ uses
+  · exact List.mem_append_right _ (List.mem_singleton.mpr ((Repeat.grouped_child b k g).mp inside))
 
 /-- Only the inputs and outputs of this child have to open. -/
 theorem Names.correct {read : K → Option Bool}

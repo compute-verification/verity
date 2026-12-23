@@ -106,6 +106,9 @@ private def agrees : Bool := Id.run do
   if empty.size != 5 || empty.outputCount != 0 then return false
   let some d := pick.circuit (some .mux) | return false
   if d.size != 6 || d.outputCount != 1 then return false
+  let wires := fun j => (d.query [j]).map fun q => (q.inputs.map Fin.val, q.outputs.map Fin.val)
+  if wires 0 != some ([1],[3]) || wires 1 != some ([2],[4]) ||
+      wires 2 != some ([0,3,4],[5]) || (wires 3).isSome then return false
   let some i := (List.finRange d.outputCount).head? | return false
   for b in [true,false] do
     for x in [true,false] do
