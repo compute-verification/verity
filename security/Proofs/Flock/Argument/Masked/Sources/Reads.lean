@@ -212,14 +212,6 @@ theorem tsF_lcZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
   exact congrArg (fun q => liveCoin s c.2 q 0) (by show _ = repAt s r.val + 3 + (t.m - 6) + 2 + k; omega)
 
 
-/-! ## Levels ≥ 1's salts -/
-
-/-- Rep `r`'s levels ≥ 1 salts in the reading of the cell: the last field of the randomness's `Seeds`, what the view
-hands `lig` (`saltHi_readZ`). -/
-noncomputable abbrev hiZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell)
-    (r : Fin 2) :=
-  (cellRandZk z c cell).1.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r
-
 /-! ## The table's extra claims -/
 
 /-- **The table's extra claims at the link's points**: two per region, claim `i` with `m − 6` coordinates and, past its
