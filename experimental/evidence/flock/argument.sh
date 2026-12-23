@@ -39,7 +39,7 @@ trap 'rm -rf "$work"' EXIT
 lane=(evidence/Constructions/Flock/{Rounds,Session,Statement,Spot,Zk})
 for m in verity/protocols/{Message,Encoding,Round} verity/Dataflow verity/protocols/Dataflow verity/circuits/Description \
     verity/runtime/Runtime security/Proofs/Interact security/Definitions/Protocols/{Circuit,Layout} \
-    verity/protocols/proof/SPOT evidence/Constructions/{Subset,Flock/Frames,Flock/Plain} "${lane[@]}"; do
+    verity/protocols/proof/SPOT evidence/Constructions/{Subset,Flock/Frames,Flock/Inlined,Flock/Plain} "${lane[@]}"; do
   compile "$m"
 done
 (cd evidence/flock && compile Reference && compile Argument)
