@@ -135,6 +135,16 @@ theorem roundScript_coin (st : RoundState) (n : ℕ) (bits : Fin (128 * n) → B
       unfold Coding.at
       rw [dite_eq_right fun h => h1 h.1]
 
+/-- **Each tape coin is read the standard way through the wire**: a coin of one element as that element, any other
+as its vector. -/
+theorem roundScript_std (st : RoundState) (n : ℕ) (bits : Fin (128 * n) → Bool) :
+    ∃ (C : Type) (e : (Fin (128 * n) → Bool) ≃ C), Coding.Std w.coins n C e ∧
+      ∃ y : C, ((roundScript dg w prover dec N).after st n bits).2.2 = ⟨C, y⟩ := by
+  by_cases h1 : n = 1
+  · subst h1
+    exact ⟨𝔽, Coding.one w.coins, Coding.std_one w.coins, _, coinMsg_one dg _ _⟩
+  · exact ⟨Fin n → 𝔽, Coding.at w.coins n, Coding.std_at w.coins n, _, coinMsg_vec dg _ n _ true (by simp [h1])⟩
+
 /-- **The script's tape is the deployed tape of the rounds the prover plays**, for a repetition with as many
 rounds left as `L` has coins. -/
 theorem roundScript_tape : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L), st.j + L.length = N →
@@ -483,7 +493,7 @@ theorem walk0_of_playsT (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : CoinBits
     G.walk0 dg dec prover first pts c = (a, repEnd prover s.schedule.plan (firstState w prover first pts) c, true) := by
   rw [← planScript_tape dg w dec prover _ rfl] at h
   rw [← roundScript_final dg w prover dec s.schedule.plan.length]
-  exact playsT_walk _ (roundScript_coin dg w prover dec _) _ _ _ _ _ _ _ _ h
+  exact playsT_walk _ (roundScript_coin dg w prover dec _) (roundScript_std dg w prover dec _) _ _ _ _ _ _ _ _ h
 
 theorem walk1_of_playsT (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (st : RoundState) (ok : Bool)
     (c : CoinBits s.schedule.plan) (a : G.P)
@@ -492,7 +502,7 @@ theorem walk1_of_playsT (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (st : RoundSt
   rw [(repRds_congr dg w prover st st.restart rfl rfl s.schedule.plan c).1,
     ← planScript_tape dg w dec prover _ rfl] at h
   rw [← roundScript_final dg w prover dec s.schedule.plan.length]
-  exact playsT_walk _ (roundScript_coin dg w prover dec _) _ _ _ _ _ _ _ _ h
+  exact playsT_walk _ (roundScript_coin dg w prover dec _) (roundScript_std dg w prover dec _) _ _ _ _ _ _ _ _ h
 
 /-- A play that fitted through repetition 0 ran it on the prover's rounds. -/
 theorem playsT_of_walk0 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : CoinBits s.schedule.plan)
@@ -663,6 +673,26 @@ theorem play_accepted (ω : Live s) (hacc : Accepted s (runAtWith o s first prov
     G.lastOpens_complete o prover first ω (accepted_complete o prover first hacc)]
   exact hok
 
+include hV hdec in
+/-- **An accepted run's play fits throughout, so it takes no skip** (`Shape.skip`): both repetitions run on the
+prover's rounds, and the walk through them ends with every message and coin fitted. A walk that takes a skip ends
+unfitted (`walk_skip`, `walk_false`), so the accepted runs are plays of the repetitions along their unskipped paths. -/
+theorem accepted_fits (ω : Live s) (hacc : Accepted s (runAtWith o s first prover ω)) :
+    (G.walk1 dg dec prover (w.point ω.1) (G.walk0 dg dec prover first (w.point ω.1) (planCoins s ω.2).1).2.1
+      (G.walk0 dg dec prover first (w.point ω.1) (planCoins s ω.2).1).2.2 (planCoins s ω.2).2.1).2.2 = true := by
+  obtain ⟨pend, hp0, hp1, -⟩ := hdec _ (hV prover ω hacc)
+  rw [liveOut_eq dg w prover first ω] at hp0 hp1
+  have hp0' : PlaysT (G.rep (w.point ω.1) 0) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan
+      (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1)) pend.1 := by
+    simpa [repTape, pick] using hp0
+  have hp1' : PlaysT (G.rep (w.point ω.1) 1) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan
+      (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1) (planCoins s
+      ω.2).2.1)) pend.2 := by
+    simpa [repTape, pick] using hp1
+  rw [G.walk0_of_playsT dg dec prover first _ _ _ hp0']
+  dsimp only
+  rw [G.walk1_of_playsT dg dec prover _ _ true _ _ hp1']
+
 include hp hw hnone hV hdec in
 /-- **Core's runs of `o`'s protocol are the plays of the table game** (`Simulates`), as far as `rd` of the output at
 the strategy's cap reads them: the strategy follows the prover round by round, the live coins are its play's coins, an
@@ -739,6 +769,11 @@ noncomputable def Scope.repShape (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r :
   Shape.cast (by rw [extraClaims_length]; exact hplan)
     (shapeRepC w.coins execArith r.val sc.table.S sc.table.sch sc.table.hm
       (extraClaims sc.table.S PT_LOCAL s.spec.mPts pts))
+
+/-- **The plain repetitions take no skip.** -/
+theorem Scope.repShape_noSkip (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r : Fin 2) :
+    Shape.NoSkip _ (sc.repShape w hplan pts r) :=
+  Shape.cast_noSkip _ _ (shapeRepC_noSkip _ _ _ _ _ _ _)
 
 /-- **The setting's table as a table game of two repetitions** on the run: the compiled repetitions, the cap the
 root concatenates and the openings the proof files hold. -/

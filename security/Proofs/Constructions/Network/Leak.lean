@@ -83,9 +83,7 @@ trace holds the registered values at the registered inputs, and the records are 
 def Good (z : R.Z) (i : Fin R.n) : Prop :=
   ExecutionPhaseGood R.H R.D R.L R.K R.S R.lay R.k R.δ R.reg R.J (R.sw i) (R.ρ i) R.tops (R.x z i) (R.wit z i) (R.seen z i)
 
-/-- **The gap: the check's numbers are at least the run's.** The period check takes its parameters' caps, jitter bound and
-unregistered-input counts from its caller, and its counts of incorrect blocks from answers it does not verify. Each
-clause bounds one factor of the leak theorem's count by the number the check read for it. -/
+/-- **Gap: the check's numbers are at least the run's**, each clause for one factor of the leak theorem's count. -/
 structure Counted (p : Params) (pub : Public) : Prop where
   windows : R.n = pub.units.size
   conns : p.cells = Array.ofFn R.cap
@@ -119,9 +117,8 @@ theorem prod_bits (us : Array AuditTerms) :
   have h : us.map (·.bits) = Array.ofFn fun i : Fin us.size => us[i].bits := by ext <;> simp
   rw [h, Properties.NetworkPeriod.foldl_ofFn, Finset.prod_pow_eq_pow_sum]
 
-/-- **The leak theorem at the period check's `K`.** If the check accepts and publishes `pub`, and the run's quantities are
-covered by the check's numbers, a covert sender's secrets whose every window is good number at most `2^K`. It counts only
-good windows, and nothing here shows that an accepted window is good: that is the open `Run.AcceptedHeld`. -/
+/-- **The leak theorem at the period check's `K`**: the secrets whose every window is good number at most `2^K`. That an accepted
+window is good is the open `Run.AcceptedHeld`. -/
 theorem secrets_le {p : Params} {c : Commitment} {e : Evidence} {pub : Public} {prof : Profile}
     (h : periodCheck p c e = .accept pub prof) (R : Run) (shaped : R.Shaped) (trusted : R.Trusted)
     (registers : R.Registers) (sampled : R.D.KS R.H) (binds : R.D.commit.Binds R.H) (counted : R.Counted p pub) :
@@ -169,11 +166,8 @@ def Run.LeakRelation (R : Run) (z : R.Z) (i : Fin R.n) : Prop :=
   RLeakCertifier R.H R.D.commit R.D.parse R.D.partition R.L R.K R.S R.lay R.k R.δ
     (fun s => AsReg s.prog (R.lay s) (R.k s) (R.reg s)) R.J R.tops (R.x z i) (R.wit z i)
 
-/-- **Gap: what an accepted window lacks to be good, past the leak relation.** For every secret whose run is accepted
-(`acc`) and every window, the statement is in the audit's scope and registered as `sw i`, the trace holds the registered
-values at the registered inputs, and the attester's records are complete, of the horizon's length, with jitter below `J`.
-Open: the period check does not open the registered inputs, does not compare the records' jitter with its bound
-(`jitter_unread`), and does not verify the one-stage answers it reads (`answersVerified_vacuous`). -/
+/-- **Gap: what an accepted window lacks to be good, past the leak relation**: registered values, complete records, bounded jitter.
+Open: the period check tests none of them (`jitter_unread`, `answersVerified_vacuous`). -/
 def Run.AcceptedHeld (R : Run) (acc : R.Z → Prop) : Prop :=
   ∀ z ∈ R.Zs, acc z → ∀ i, ScopeAcc R.D R.lay R.k (R.x z i) ∧ ∃ s, R.D.parse (R.x z i) = some s ∧
     SameRegistration R.D R.lay R.k R.reg (R.sw i) s ∧
@@ -190,9 +184,8 @@ theorem accepted_secrets_le {p : Params} {c : Commitment} {e : Evidence} {pub : 
   (Set.encard_le_encard (by rintro z ⟨hz, ok, rel⟩; exact ⟨hz, fun i => ⟨rel i, held z hz ok i⟩⟩)).trans
     (secrets_le h R shaped trusted registers sampled binds counted)
 
-/-- **The error of one window**: a prover makes the sampled audit accept a statement in its scope without the leak
-relation with probability at most `δ` and the proof system's error (`κ` holds both), the extraction's collisions and the
-collisions with the attester's openings. -/
+/-- **The error of one window**: `δ` and the proof system's error (both in `κ`), the extraction's collisions and those with the
+attester's openings. -/
 theorem window_error (R : Run) (shaped : R.Shaped) (trusted : R.Trusted) (sampled : R.D.KS R.H)
     (binds : R.D.commit.Binds R.H) {m : Msg} (scope : ScopeAcc R.D R.lay R.k m) {Ω : Type} [Fintype Ω] [Nonempty Ω]
     (P : Prover Ω) :
@@ -204,9 +197,7 @@ theorem window_error (R : Run) (shaped : R.Shaped) (trusted : R.Trusted) (sample
     R.ρ R.op R.β shaped.bits R.arr R.f R.tap R.run trusted R.cap R.Ss shaped.caps shaped.fits R.Zs R.schedOf R.srvOf
     shaped.scheds R.dec shaped.decodes R.x R.wit R.tops binds).1 m scope Ω P
 
-/-- **`K` at the deployed default schedule** (16 lanes, 600 buckets of 100 ms, 4,096 egress cells): the schedules' and
-the cells' terms alone are 249,600 bits for one execution phase of a minute, before any free input, incorrect block or
-jitter. -/
+/-- **`K` at the deployed default schedule**: 249,600 bits an execution phase of a minute, from the schedules' and cells' terms. -/
 theorem default_floor {p : Params} {c : Commitment} {e : Evidence} {pub : Public} {prof : Profile}
     (h : periodCheck p c e = .accept pub prof) (cells : p.cells = defaultSchedule.rowsCells 1) : 249600 ≤ pub.K := by
   obtain ⟨hs, hc, -⟩ := public_terms h

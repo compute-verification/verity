@@ -63,18 +63,17 @@ theorem mapM_of_getElem? {α β : Type} (f : α → Option β) : ∀ (l : List �
       rw [List.mapM_cons, hfa, ih]
       rfl
 
-variable {s : Setting} {H : Hash.Msg → Hash.Msg} {t : _root_.Flock.Stmt} {w : Claims.Flock.Wit}
-  {ρ : ByteArray × FlockComplete.Tape} {first : Message} {ω : Live s}
+variable {s : Setting} {n : ByteArray} {run : Session} {first : Message} {ω : Live s}
 
 /-- **Every honest message but `first` is whole bytes.** -/
 theorem honestMsg_whole {i : ℕ} (hi : i < s.schedule.turns.length) (h1 : i ≠ 1) {x : Message}
-    (hx : honestMsg H s t w ρ first ω i = some x) : x.length % 8 = 0 := by
+    (hx : honestAt s first ω n run i = some x) : x.length % 8 = 0 := by
   rw [turns_length] at hi
-  have hframe : ∀ r, Session.frame s (honestSession H s t w ρ ω) r = some x → x.length % 8 = 0 := fun r hr => by
+  have hframe : ∀ r, Session.frame s run r = some x → x.length % 8 = 0 := fun r hr => by
     obtain ⟨f, -, rfl⟩ := Option.map_eq_some_iff.1 hr
     rw [List.length_ofFn]
     omega
-  unfold honestMsg honestAt at hx
+  unfold honestAt at hx
   by_cases hev : i % 2 = 0
   · rw [ite_eq_left hev] at hx
     by_cases h0 : i = 0
@@ -118,49 +117,52 @@ theorem honestMsg_whole {i : ℕ} (hi : i < s.schedule.turns.length) (h1 : i ≠
 
 /-! ## The bytes of the honest run -/
 
-/-- **The bytes of the honest run's message at a position**; position 1 is `first` with the key's last bit. -/
-def honestByte (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
-    (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) (i : ℕ) : ByteArray :=
-  bytesOf (if i = 1 then some (first ++ [false]) else honestMsg H s t w ρ first ω i)
+/-- **The bytes of the message at a position** of the run of a session `run`, at the nonce `n`; position 1 is `first`
+with the key's last bit. -/
+def runByte (s : Setting) (first : Message) (ω : Live s) (n : ByteArray) (run : Session) (i : ℕ) : ByteArray :=
+  bytesOf (if i = 1 then some (first ++ [false]) else honestAt s first ω n run i)
 
-/-- **The bytes of the honest run's messages**, in order. -/
-def honestBytes (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
-    (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) : Array ByteArray :=
-  ((List.range s.schedule.turns.length).map (honestByte H s t w ρ first ω)).toArray
+/-- **The bytes of the run's messages**, in order. -/
+def runBytes (s : Setting) (first : Message) (ω : Live s) (n : ByteArray) (run : Session) : Array ByteArray :=
+  ((List.range s.schedule.turns.length).map (runByte s first ω n run)).toArray
 
-theorem honestBytes_getD {i : ℕ} (hi : i < s.schedule.turns.length) :
-    (honestBytes H s t w ρ first ω).getD i .empty = honestByte H s t w ρ first ω i := by
-  simp [honestBytes, Array.getD, hi]
+/-- The run's messages, in order. -/
+def runMsgs (s : Setting) (first : Message) (ω : Live s) (n : ByteArray) (run : Session) : List Message :=
+  (List.range s.schedule.turns.length).map fun i => (honestAt s first ω n run i).getD []
+
+theorem runBytes_getD {i : ℕ} (hi : i < s.schedule.turns.length) :
+    (runBytes s first ω n run).getD i .empty = runByte s first ω n run i := by
+  simp [runBytes, Array.getD, hi]
 
 /-- The two proof files the session returned. -/
 def Session.files (run : Session) : Array ByteArray := #[run.proofs.getD 0 .empty, run.proofs.getD 1 .empty]
 
 /-- **The honest messages are whole bytes**: `bytes` reads them as `honestBytes`. -/
-theorem bytes_honest (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (honestSession H s t w ρ ω)) :
-    bytes (honestMessages H s t w ρ first ω) = some (honestBytes H s t w ρ first ω).toList := by
-  unfold bytes honestBytes
-  refine mapM_of_getElem? _ _ _ (by simp [honestMessages, honestBefore]) fun i a ha => ?_
+theorem bytes_run (hfirst : first.length = 8 * 320 - 1) (hran : Ran s run) :
+    bytes (runMsgs s first ω n run) = some (runBytes s first ω n run).toList := by
+  unfold bytes runBytes
+  refine mapM_of_getElem? _ _ _ (by simp [runMsgs]) fun i a ha => ?_
   rw [List.getElem?_modify] at ha
   have hi : i < s.schedule.turns.length := by
     by_contra hge
-    have : (honestMessages H s t w ρ first ω)[i]? = none :=
-      List.getElem?_eq_none (by simp [honestMessages, honestBefore]; omega)
+    have : (runMsgs s first ω n run)[i]? = none :=
+      List.getElem?_eq_none (by simp [runMsgs]; omega)
     rw [this] at ha
     simp at ha
   obtain ⟨x, hx⟩ := honestMsg_isSome (first := first) hran hi
-  have hL : (honestMessages H s t w ρ first ω)[i]? = some x := by
-    unfold honestMessages honestBefore
+  have hL : (runMsgs s first ω n run)[i]? = some x := by
+    unfold runMsgs
     rw [List.getElem?_map, List.getElem?_range hi, Option.map_some, hx]
     rfl
   rw [hL] at ha
-  refine ⟨honestByte H s t w ρ first ω i, by simp [hi], ?_⟩
-  unfold honestByte
+  refine ⟨runByte s first ω n run i, by simp [hi], ?_⟩
+  unfold runByte
   by_cases h1 : i = 1
   · subst h1
     rw [ite_eq_left rfl]
     obtain rfl : x ++ [false] = a := by simpa using ha
     have hx1 : x = first := by
-      have : honestMsg H s t w ρ first ω 1 = some first := by simp [honestMsg, honestAt, coinAt]
+      have : honestAt s first ω n run 1 = some first := by simp [honestAt, coinAt]
       exact (Option.some.inj (hx.symm.trans this))
     subst hx1
     obtain ⟨B, hB⟩ := toBytes_some (m := x ++ [false]) (by rw [List.length_append, hfirst]; rfl)
@@ -177,39 +179,39 @@ theorem decodeProof_congr (bound : ℕ) (table : String) (rep : ℕ) (m m' : Bit
   unfold decodeProof
   rw [h]
 
-/-- **`decision` after its frames decode**: `record`, then `Plain.verify`, on the decoded files. -/
-theorem decision_eq {messages : List Message} {m : List ByteArray} (hm : bytes messages = some m)
+/-- **`decision` after its frames decode**: `record`, then the profile's verifier, on the decoded files. -/
+theorem decisionWith_eq (o : Ops) {messages : List Message} {m : List ByteArray} (hm : bytes messages = some m)
     {proofs : Array ByteArray}
     (hsz : 8 * (m.toArray.getD (s.schedule.place 2 0) .empty).size = 8 * s.schedule.bound ∧
       8 * (m.toArray.getD (s.schedule.place 2 0 + 1) .empty).size = 8 * s.schedule.bound)
     (hdec : Plain.decode s.profile (bitsOfBytes (m.toArray.getD (s.schedule.place 2 0) .empty) ∘ Fin.cast hsz.1.symm,
       bitsOfBytes (m.toArray.getD (s.schedule.place 2 0 + 1) .empty) ∘ Fin.cast hsz.2.symm) = .ok proofs) :
-    decision s messages =
-      (record s m.toArray proofs >>= fun text => Plain.verify s.profile s.sample text proofs) := by
-  unfold decision
+    decisionWith o s messages =
+      (record s m.toArray proofs >>= fun text => o.verify s.profile s.sample text proofs) := by
+  unfold decisionWith
   simp only [hm]
   rw [dite_eq_left hsz, hdec]
   rfl
 
 /-- A frame's bytes: the session's file in its frame, of the schedule's length, which decodes to the file. -/
-theorem frame_decodes (hran : Ran s (honestSession H s t w ρ ω)) {r : ℕ} (hr : r < 2)
-    (h : 8 * (bytesOf (Session.frame s (honestSession H s t w ρ ω) r)).size = 8 * s.schedule.bound) :
+theorem frame_decodes (hran : Ran s run) {r : ℕ} (hr : r < 2)
+    (h : 8 * (bytesOf (Session.frame s run r)).size = 8 * s.schedule.bound) :
     decodeProof s.schedule.bound s.profile.files.tags.table r
-      (bitsOfBytes (bytesOf (Session.frame s (honestSession H s t w ρ ω) r)) ∘ Fin.cast h.symm) =
-        .ok ((honestSession H s t w ρ ω).proofs.getD r .empty) := by
+      (bitsOfBytes (bytesOf (Session.frame s run r)) ∘ Fin.cast h.symm) =
+        .ok (run.proofs.getD r .empty) := by
   obtain ⟨f, hf⟩ := Option.isSome_iff_exists.1 (hran.frames r hr)
   obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.1 hf
-  have hb : bytesOf (Session.frame s (honestSession H s t w ρ ω) r) = bytesOfBits g := by
+  have hb : bytesOf (Session.frame s run r) = bytesOfBits g := by
     rw [hf]
     exact bytesOf_some (toBytes_ofFn g (by omega))
   rw [decodeProof_congr _ _ _ _ g ?_]
   · exact decodeProof_frame _ _ _ _ g hg
-  · show bytesOfBits (fun i => bitsOfBytes (bytesOf (Session.frame s (honestSession H s t w ρ ω) r))
+  · show bytesOfBits (fun i => bitsOfBytes (bytesOf (Session.frame s run r))
       (Fin.cast h.symm i)) = _
     rw [bytesOfBits_cast, bytesOfBits_bitsOfBytes, hb]
 
-theorem frame_size (hran : Ran s (honestSession H s t w ρ ω)) {r : ℕ} (hr : r < 2) :
-    8 * (bytesOf (Session.frame s (honestSession H s t w ρ ω) r)).size = 8 * s.schedule.bound := by
+theorem frame_size (hran : Ran s run) {r : ℕ} (hr : r < 2) :
+    8 * (bytesOf (Session.frame s run r)).size = 8 * s.schedule.bound := by
   obtain ⟨f, hf⟩ := Option.isSome_iff_exists.1 (hran.frames r hr)
   obtain ⟨g, -, rfl⟩ := Option.map_eq_some_iff.1 hf
   rw [hf, bytesOf_some (toBytes_ofFn g (by omega)), bytesOfBits_size]
@@ -219,42 +221,87 @@ theorem place_frames : s.schedule.place 2 0 = 5 + 2 * (rounds s).length := by
   rw [rounds_length]
   simp [Schedule.place]
 
-/-- **`decision` on the honest messages** is the record written from their bytes, then `Plain.verify`, on the two
+/-- **`decision` on the honest messages** is the record written from their bytes, then the profile's verifier, on the two
 proof files the session returned. -/
-theorem decision_honest (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (honestSession H s t w ρ ω)) :
-    decision s (honestMessages H s t w ρ first ω) =
-      (record s (honestBytes H s t w ρ first ω) (honestSession H s t w ρ ω).files >>= fun text =>
-        Plain.verify s.profile s.sample text (honestSession H s t w ρ ω).files) := by
+theorem decisionWith_run (o : Ops) (hfirst : first.length = 8 * 320 - 1) (hran : Ran s run) :
+    decisionWith o s (runMsgs s first ω n run) =
+      (record s (runBytes s first ω n run) run.files >>= fun text =>
+        o.verify s.profile s.sample text run.files) := by
   have hlen := turns_length (s := s)
-  have ha : (honestBytes H s t w ρ first ω).getD (s.schedule.place 2 0) .empty =
-      bytesOf (Session.frame s (honestSession H s t w ρ ω) 0) := by
-    rw [honestBytes_getD (by rw [place_frames]; omega), place_frames]
-    unfold honestByte honestMsg honestAt
+  have ha : (runBytes s first ω n run).getD (s.schedule.place 2 0) .empty =
+      bytesOf (Session.frame s run 0) := by
+    rw [runBytes_getD (by rw [place_frames]; omega), place_frames]
+    unfold runByte honestAt
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left rfl]
-  have hb : (honestBytes H s t w ρ first ω).getD (s.schedule.place 2 0 + 1) .empty =
-      bytesOf (Session.frame s (honestSession H s t w ρ ω) 1) := by
-    rw [honestBytes_getD (by rw [place_frames]; omega), place_frames]
-    unfold honestByte honestMsg honestAt
+  have hb : (runBytes s first ω n run).getD (s.schedule.place 2 0 + 1) .empty =
+      bytesOf (Session.frame s run 1) := by
+    rw [runBytes_getD (by rw [place_frames]; omega), place_frames]
+    unfold runByte honestAt
     rw [ite_eq_right (by omega), ite_eq_left (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
       ite_eq_left (by omega)]
-  have hsz : 8 * ((honestBytes H s t w ρ first ω).toList.toArray.getD (s.schedule.place 2 0) .empty).size =
+  have hsz : 8 * ((runBytes s first ω n run).toList.toArray.getD (s.schedule.place 2 0) .empty).size =
         8 * s.schedule.bound ∧
-      8 * ((honestBytes H s t w ρ first ω).toList.toArray.getD (s.schedule.place 2 0 + 1) .empty).size =
+      8 * ((runBytes s first ω n run).toList.toArray.getD (s.schedule.place 2 0 + 1) .empty).size =
         8 * s.schedule.bound := by
     rw [Array.toArray_toList, ha, hb]
     exact ⟨frame_size hran (by omega), frame_size hran (by omega)⟩
-  have h := decision_eq (bytes_honest hfirst hran) hsz (proofs := (honestSession H s t w ρ ω).files) (by
-    have key : ∀ (a b : ByteArray) (ea : a = bytesOf (Session.frame s (honestSession H s t w ρ ω) 0))
-        (eb : b = bytesOf (Session.frame s (honestSession H s t w ρ ω) 1))
+  have h := decisionWith_eq o (bytes_run hfirst hran) hsz (proofs := run.files) (by
+    have key : ∀ (a b : ByteArray) (ea : a = bytesOf (Session.frame s run 0))
+        (eb : b = bytesOf (Session.frame s run 1))
         (hs : 8 * a.size = 8 * s.schedule.bound ∧ 8 * b.size = 8 * s.schedule.bound),
         Plain.decode s.profile (bitsOfBytes a ∘ Fin.cast hs.1.symm, bitsOfBytes b ∘ Fin.cast hs.2.symm) =
-          .ok (honestSession H s t w ρ ω).files := by
+          .ok run.files := by
       rintro a b rfl rfl hs
       unfold Plain.decode
       simp only [frame_decodes hran (show 0 < 2 by omega) hs.1, frame_decodes hran (show 1 < 2 by omega) hs.2]
       rfl
     exact key _ _ (by rw [Array.toArray_toList, ha]) (by rw [Array.toArray_toList, hb]) hsz)
   rw [h, Array.toArray_toList]
+
+/-- **Core's run against a prover that sends a session's messages is accepted exactly when the record is written and the profile's verifier
+accepts it**, on the run's bytes and the session's two proof files: where the session ran (`Ran`), and
+`first` has the length of its turn. -/
+theorem acceptsWith_sends_verify (o : Ops) {sess : (ℕ → Hash.Msg) → Session} {nonce : ByteArray}
+    {prover : Rounds.Reply Ask} (hP : Sends s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) prover)
+    (hp : s.schedule.points = 2)
+    (hw : s.schedule.mPts = s.spec.mPts) (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (sess (liveAnswers s ω))) :
+    acceptsWith o s prover first ω ↔
+      ∃ text, record s (runBytes s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)))
+          (sess (liveAnswers s ω)).files = .ok text ∧
+        o.verify s.profile s.sample text (sess (liveAnswers s ω)).files = .ok () := by
+  have hd := decisionWith_run (first := first) (ω := ω) (n := FlockComplete.fitBytes 32 nonce) o hfirst hran
+  rw [acceptsWith_sends_iff o hP hp hw hfirst hran]
+  change (decisionWith o s (runMsgs s first ω _ _)).isOk = true ↔ _
+  rw [hd]
+  generalize sess (liveAnswers s ω) = run
+  cases hrec : record s (runBytes s first ω (FlockComplete.fitBytes 32 nonce) run) run.files with
+  | error e => simp [bind, Except.bind, Except.isOk, Except.toBool]
+  | ok text =>
+    show (o.verify s.profile s.sample text run.files).isOk = true ↔ _
+    cases hv : o.verify s.profile s.sample text run.files with
+    | error e => simp [Except.isOk, Except.toBool, hv]
+    | ok u => simp [Except.isOk, Except.toBool, hv]
+
+/-- **Core's run against a causal session's replies**, `acceptsWith_sends_verify` at them. -/
+theorem acceptsWith_honest_verify (o : Ops) {sess : (ℕ → Hash.Msg) → Session} {nonce : ByteArray}
+    (hcausal : Causal sess) (hp : s.schedule.points = 2)
+    (hw : s.schedule.mPts = s.spec.mPts) (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (sess (liveAnswers s ω))) :
+    acceptsWith o s (honestReplyWith sess s nonce) first ω ↔
+      ∃ text, record s (runBytes s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)))
+          (sess (liveAnswers s ω)).files = .ok text ∧
+        o.verify s.profile s.sample text (sess (liveAnswers s ω)).files = .ok () :=
+  acceptsWith_sends_verify o (sends_honest hcausal hp hw hran) hp hw hfirst hran
+
+/-! ## The plain session's run -/
+
+section Plain
+
+variable {H : Hash.Msg → Hash.Msg} {t : _root_.Flock.Stmt} {w : Claims.Flock.Wit} {ρ : ByteArray × FlockComplete.Tape}
+
+/-- **The bytes of the honest run's messages**, in order. -/
+abbrev honestBytes (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
+    (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) : Array ByteArray :=
+  runBytes s first ω (FlockComplete.fitBytes 32 ρ.1) (honestSession H s t w ρ ω)
 
 /-- **Core's run against the honest replies is accepted exactly when the record is written and `Plain.verify`
 accepts it**, on the honest run's bytes and the session's two proof files: where the session ran (`Ran`) and
@@ -264,13 +311,9 @@ theorem accepts_honest_verify (hp : s.schedule.points = 2) (hw : s.schedule.mPts
     accepts s (honestReply H s t w ρ) first ω ↔
       ∃ text, record s (honestBytes H s t w ρ first ω) (honestSession H s t w ρ ω).files = .ok text ∧
         Plain.verify s.profile s.sample text (honestSession H s t w ρ ω).files = .ok () := by
-  rw [accepts_honest_iff hp hw hfirst hran, decision_honest hfirst hran]
-  cases hrec : record s (honestBytes H s t w ρ first ω) (honestSession H s t w ρ ω).files with
-  | error e => simp [bind, Except.bind, Except.isOk, Except.toBool]
-  | ok text =>
-    show (Plain.verify s.profile s.sample text (honestSession H s t w ρ ω).files).isOk = true ↔ _
-    cases hv : Plain.verify s.profile s.sample text (honestSession H s t w ρ ω).files with
-    | error e => simp [Except.isOk, Except.toBool, hv]
-    | ok u => simp [Except.isOk, Except.toBool, hv]
+  rw [accepts_eq_with, honestReply_eq_with]
+  exact acceptsWith_honest_verify Verity.Flock.Plain.ops (causal_plain H s t w ρ.2) hp hw hfirst hran
+
+end Plain
 
 end FlockArgument

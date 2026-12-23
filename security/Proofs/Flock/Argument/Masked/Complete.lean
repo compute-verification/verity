@@ -22,9 +22,9 @@ The masked (`--zk`) Flock argument as Core's rounds run it (`Rounds.Protocol.int
   one (`pr_slot_le`, `pr_slot_eq_le`, `pr_rho_le`, the mask-rank bound `MaskRank.maskRankBound`).
 * `refusedZk_guards`: what that bound takes of the setting (`CountsFit`, `RankReads`) holds at every one `Masked.fitted`
   builds, from the plan's form (`plan_of_setting`) and the setup's layout.
-* `MaskedAcceptsOff`: **open**. At every live coin vector outside `RefusedZk`, Core's run against the honest masked
-  replies is accepted.
-* `complete_of_masked_fitted`: `CompleteOfMaskedFitted` from `MaskedAcceptsOff`.
+
+Masked completeness itself, for the honest prover that refuses an outer coin `1`, is `Masked/Accepts.lean`'s
+`complete_of_masked_fitted`.
 -/
 
 set_option autoImplicit false
@@ -47,7 +47,8 @@ def honestReplyZk (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.St
   honestReplyWith (fun A => FlockComplete.sessionSZk H A s.spec #[t] w ρ.2) s ρ.1
 
 /-- **What `Masked.verify` checks of a setting that `Masked.setup` does not**: `Served`'s fields at the masked tags and
-`zk := true`, and the port roots' check the masked verifier adds (`PortRoots.checkOf`). -/
+`zk := true`, and the two checks the masked verifier adds: the port roots' (`PortRoots.checkOf`) and the files' form
+(`KsScope.checkOf`). -/
 structure ServedZk (s : Setting) : Prop where
   scope : _root_.Flock.ProvedScope.checkOf
     (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
@@ -62,6 +63,11 @@ structure ServedZk (s : Setting) : Prop where
   ports : _root_.Flock.PortRoots.checkOf
     (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
       s.profile.files.tables) (Verity.Flock.Masked.tags s.profile.files) s.profile.files.publicFile = .ok ()
+  /-- The files are in the form the sampled audit covers: `KsScope.checkOf`, which `verify --zk` runs after its kernel. -/
+  form : _root_.Flock.KsScope.checkOf
+    (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
+      s.profile.files.tables) (Verity.Flock.Masked.tags s.profile.files) s.profile.files.publicFile
+    s.profile.files.count (some (_root_.Flock.norm s.sample)) = .ok ()
   table : Printable s.profile.files.tags.table
   domain : Printable (Verity.Flock.Masked.tags s.profile.files).domainPrefix
   sample : PrintableJson s.sample
@@ -431,33 +437,41 @@ theorem replayCoins_toList (m kLog : ℕ) : (_root_.Flock.ZkServer.Session.repla
     [6, m - 13, 1] ++ (List.replicate (m - 6) 1 ++ ([1, 1] ++ (List.replicate (kLog - 6) 1 ++ [1]))) := by
   simp [_root_.Flock.ZkServer.Session.replayCoins]
 
+/-- **The tail's facts at a `--zk` schedule** (`tailOk`). -/
+theorem tail_ok {wide : Bool} {m : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
+    (hs : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) :
+    (∀ c ∈ tailCoins sch, 1 ≤ c ∧ c ≤ 65536) ∧ 6 ≤ (tailCoins sch).size := by
+  obtain ⟨h1, h2⟩ := ZkHidden.schedule_range hs
+  have hT := tailOk_all wide m h1 h2
+  simpa only [tailOk, hs, Bool.and_eq_true, decide_eq_true_eq, Array.all_eq_true_iff_forall_mem] using hT
+
+/-- No round of the masked plan draws no coins. -/
+theorem planZk_ne_zero {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {tPad claims : ℕ}
+    (hs : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad)) (hc : 0 < claims) :
+    ∀ c ∈ planZk t sch claims, c ≠ 0 := by
+  obtain ⟨h1, h2⟩ := ZkHidden.schedule_range hs
+  intro c hc'
+  simp only [planZk, replayCoins_toList, List.mem_append, List.mem_cons, List.mem_replicate, List.not_mem_nil,
+    or_false, Array.mem_toList_iff] at hc'
+  rcases hc' with ((h | h | h) | h | (h | h) | h | h) | h | h | h
+  all_goals first
+    | omega
+    | exact Nat.one_le_iff_ne_zero.1 ((tail_ok hs).1 c h).1
+
 theorem repCoins_ok {t : _root_.Flock.Stmt} {claims : ℕ} {plan : Array ℕ} (hc : 0 < claims)
     (h : _root_.Flock.ZkServer.Session.repCoins t.wideLeaf t.m t.c.kLog claims = .ok plan) :
-    ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧ 25 ≤ t.m ∧ t.m ≤ 35 ∧
-      plan.toList = planZk t sch claims ∧ (∀ c ∈ planZk t sch claims, c ≠ 0) ∧
-      (∀ c ∈ tailCoins sch, 1 ≤ c ∧ c ≤ 65536) ∧ 6 ≤ (tailCoins sch).size := by
+    ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧ plan.toList = planZk t sch claims := by
   unfold _root_.Flock.ZkServer.Session.repCoins at h
   obtain ⟨⟨sch, tPad⟩, hs, h⟩ := ebind_ok h
-  obtain ⟨h1, h2⟩ := ZkHidden.schedule_range hs
-  have hT := tailOk_all t.wideLeaf t.m h1 h2
-  simp only [tailOk, hs, Bool.and_eq_true, decide_eq_true_eq, Array.all_eq_true_iff_forall_mem] at hT
-  obtain ⟨hT, h6⟩ := hT
-  have h0 : ∀ c ∈ planZk t sch claims, c ≠ 0 := by
-    intro c hc'
-    simp only [planZk, replayCoins_toList, List.mem_append, List.mem_cons, List.mem_replicate, List.not_mem_nil,
-      or_false, Array.mem_toList_iff] at hc'
-    rcases hc' with ((h | h | h) | h | (h | h) | h | h) | h | h | h
-    all_goals first
-      | omega
-      | exact Nat.one_le_iff_ne_zero.1 (hT c h).1
-  refine ⟨sch, tPad, hs, h1, h2, ?_, h0, hT, h6⟩
+  refine ⟨sch, tPad, hs, ?_⟩
   obtain rfl := Except.ok.inj h
-  have e : (_root_.Flock.ZkServer.Session.replayCoins t.m t.c.kLog ++ Array.replicate claims 7 ++ #[claims] ++ _root_.Flock.ZkServer.Session.ligeritoCoins sch ++
+  have e : (_root_.Flock.ZkServer.Session.replayCoins t.m t.c.kLog ++ Array.replicate claims 7 ++ #[claims] ++
+      _root_.Flock.ZkServer.Session.ligeritoCoins sch ++
       #[1, _root_.Flock.ZkServer.Session.INNER_CONS, 1, _root_.Flock.Zk.Q]).toList = planZk t sch claims := by
     simp [planZk, tailCoins]
   rw [Array.toList_filter, e, List.filter_eq_self]
   intro c hc'
-  simpa using h0 c hc'
+  simpa using planZk_ne_zero hs hc c hc'
 
 /-- **What a built masked setting gives of its plan.** -/
 theorem plan_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
@@ -475,13 +489,14 @@ theorem plan_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {b
   | ok plan =>
     rw [hc] at hr
     obtain rfl := Option.some.inj hr
-    obtain ⟨sch, tPad, h1, h2, h3, h4, h0, h5, h6⟩ := repCoins_ok (by omega) hc
-    refine ⟨sch, tPad, h1, h2, h3, ?_, h5, h6⟩
+    obtain ⟨sch, tPad, h1, h4⟩ := repCoins_ok (by omega) hc
+    obtain ⟨h2, h3⟩ := ZkHidden.schedule_range h1
+    refine ⟨sch, tPad, h1, h2, h3, ?_, tail_ok h1⟩
     rw [hp, Array.map_map, Array.toList_filter, Array.toList_map]
     show List.filter _ (plan.toList.map id) = _
     rw [List.map_id, h4, List.filter_eq_self]
     intro c hc'
-    simpa using h0 c hc'
+    simpa using planZk_ne_zero h1 (by omega) c hc'
 
 theorem answerCounts_eq (s : Setting) :
     answerCounts s = 2 * s.spec.mPts :: (s.schedule.plan ++ s.schedule.plan) := by
@@ -561,40 +576,6 @@ end Plan
 
 /-! ## Completeness -/
 
-/-- **Completeness of the masked argument at Core's run, for a fitted masked session.** For a setting `Masked.fitted`
-builds, at the plain profile's tag class and one table, served: on every witness that satisfies the statement `t`
-`Masked.setup` returns (`Traced t`), at every nonce and masked tape and every first message of its turn's length, Core's
-run of `Masked.protocol s` against `honestReplyZk sha512 s t` ends with the verdict one with probability at least
-`1 − δZk t` over the live coins. Every refused coin vector is counted in `δZk`: a run where the prover stops is a run
-that is not accepted. -/
-def CompleteOfMaskedFitted : Prop :=
-  ∀ {p : Plain.Profile} {sample : Lean.Json} {s : Setting}, Verity.Flock.Masked.fitted p sample = .ok s →
-    PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 → ServedZk s →
-    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∀ first : Message, first.length = 8 * 320 - 1 →
-        RunCompleteWith Verity.Flock.Masked.ops s (Traced t) (honestReplyZk sha512 s t) first (δZk t)
-
-/-- **Open: the honest masked prover is accepted at every coin vector outside `RefusedZk`.** At a setting
-`Masked.fitted` builds, under `CompleteOfMaskedFitted`'s hypotheses, at the statement `t` `Masked.setup` returns, on every
-witness satisfying it, every nonce and masked tape, every first message of its turn's length and every live coin vector
-the honest prover is not refused on, Core's run of `Masked.protocol s` against `honestReplyZk sha512 s t` ends with the
-verdict one.
-
-Why it is open: it is the masked analogue of what `complete_of_setting` proves of the plain run from `Complete/Honest`
-to `Complete/Assembly`: that the session at Core's answers returns and sends one body a round, that the record the
-verifier writes from Core's messages decodes to the honest session's, and that `Masked.verify` accepts it. The deployed
-masked verifier's completeness (`FlockComplete.complete_zk_of`, at the deployed record of `sessionPZk` and the deployed
-coin vectors) reduces to the same pointwise acceptance outside `FlockComplete.BadZk`, of which `RefusedZk` is the
-reading at Core's coins (`liveCoin_toLive`); the step to Core's run crosses the three differences `Complete/Reply.lean`
-names (the link values, the nonce and the coin tree's root and key taken from Core's turns, the proof frames), for the
-masked verifier and its tags. -/
-def MaskedAcceptsOff : Prop :=
-  ∀ {p : Plain.Profile} {sample : Lean.Json} {s : Setting}, Verity.Flock.Masked.fitted p sample = .ok s →
-    PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 → ServedZk s →
-    ∀ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) →
-      ∀ w, Traced t w → ∀ (ρ : ByteArray × FlockComplete.TapeZk) (first : Message), first.length = 8 * 320 - 1 →
-        ∀ ω : Live s, ¬ RefusedZk s t ω → acceptsWith Verity.Flock.Masked.ops s (honestReplyZk sha512 s t w ρ) first ω
-
 /-- **A fitted masked session sets up its statement**: `Masked.fitted` runs `Masked.setup` first, on its own profile and
 sample. -/
 theorem setup_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
@@ -612,14 +593,5 @@ theorem setup_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
   · obtain rfl := Except.ok.inj h
     exact ⟨t', hs'⟩
   · cases h
-
-/-- **Completeness of the masked argument at Core's run, for a fitted masked session**, from `MaskedAcceptsOff`: the
-coins the honest prover is refused on have probability at most `δZk t` (`pr_refusedZk_le`, proved), and off them the run
-is accepted (`MaskedAcceptsOff`, open). -/
-theorem complete_of_masked_fitted (hacc : MaskedAcceptsOff) : CompleteOfMaskedFitted := by
-  intro p sample s h hT hc hV
-  obtain ⟨t, hs⟩ := setup_of_fitted h
-  exact ⟨t, hs, fun first hfirst => RunCompleteWith.of_refused (RefusedZk s t) (pr_refusedZk_le (refusedZk_guards h hT hc hs))
-    fun w hw ρ ω hω => hacc h hT hc hV t hs w hw ρ first hfirst ω hω⟩
 
 end FlockArgument.Masked

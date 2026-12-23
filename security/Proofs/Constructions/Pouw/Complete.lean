@@ -21,24 +21,23 @@ namespace Verity.Constructions.Pouw
 open PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
 open _root_.Pouw.PearlC _root_.Pouw.PearlPlus _root_.Pouw.PearlPlus.Bridge _root_.Pouw.PearlPlus.Sample _root_.Pouw.Fp8Atom
 
-/-- **A planned run whose every requested tile passes is accepted.** -/
+/-- **A planned run is accepted when each requested tile passes**, or is over its inert-work bound where the run's rule
+leaves such a tile uncredited. -/
 theorem accept_of_tiles {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} (hpl : plan i = .ok pl)
     (h : ∀ pi tid, (pi, tid) ∈ pl.todo → ∃ p o, pl.passes[pi]? = some p ∧ opener pi tid = .ok o ∧
-      checkTile p (noiseOf p tid) tid o = .pass) : (check i opener).accept = true := by
+      (checkTile p (noiseOf p tid) tid o = .pass ∨
+        i.overInertBound = .uncredited ∧ ∃ why, checkTile p (noiseOf p tid) tid o = .overInertBound why)) :
+    (check i opener).accept = true := by
   have hv : ∀ v ∈ replay pl opener, v.ok i.overInertBound = true := by
     intro v hv
     rw [replay_eq pl opener (passes_kconsistent hpl)] at hv
     obtain ⟨⟨pi, tid⟩, hm, rfl⟩ := List.mem_map.1 hv
     obtain ⟨p, o, hp, ho, hpass⟩ := h pi tid hm
-    have hp! : pl.passes[pi]! = p := by
-      obtain ⟨hl, he⟩ := List.getElem?_eq_some_iff.1 hp
-      rw [getElem!_pos pl.passes pi hl, he]
-    have ht : ∃ y, p.tile? tid = some y := by
-      cases ht : p.tile? tid with
-      | some y => exact ⟨y, rfl⟩
-      | none => unfold checkTile at hpass; rw [ht] at hpass; cases hpass
-    obtain ⟨y, ht⟩ := ht
-    simp only [verdictOf, hp!, ht, ho, TileVerdict.ok, hpass]
+    rw [verdictOf_at hp ho (hpass.imp_right And.right)]
+    rcases hpass with h | ⟨hr, why, h⟩
+    · simp only [TileVerdict.ok, h]
+    · simp only [TileVerdict.ok, h, hr]
+      rfl
   unfold check
   rw [hpl]
   dsimp only
@@ -50,10 +49,8 @@ theorem accept_of_tiles {i : Input} {opener : ℕ → ℕ → Except String Tile
 def AdmissibleRow (k : ℕ) (b : ByteArray) : Prop :=
   ∃ x s ρw αw βw, Words.parseRow b k = .ok x ∧ Words.s5Stats x = .ok (s, ρw, αw, βw) ∧ Rule.rowPasses ρw αw x = true
 
-/-- **Open: admissible operands always form.** On admissible rows, the check's noise, encoding and FP32 chain return values
-and no word is rejected as non-finite, whatever the salt and root. It is open because the overflow bound of the chain and the
-peel at the rules' scale α has no proof. `accept_of_tiles` needs it: `checkTile` fails a tile whose words don't form
-(`inadmissible inputs`), however honest its prover. -/
+/-- **Open: admissible operands always form**: noise, encoding and FP32 chain return values, none non-finite, at every salt and root.
+The chain's overflow bound and the peel's, at the rules' scale α, have no proof; without it `checkTile` fails an honest tile. -/
 def AdmissibleForms : Prop :=
   ∀ (salt rootB : ByteArray) (index k : ℕ) (rows cols : List ℕ) (aRows bRows : List ByteArray),
     0 < k → k ≤ 2 ^ 16 → 128 ∣ k → aRows.length = rows.length → bRows.length = cols.length →
@@ -93,11 +90,8 @@ structure Servable (U : Workload) (act : ℕ → Codes) : Prop where
     ∀ j < (U.layout.shape u).n,
       AdmissibleRow (U.layout.shape u).k (rowBytesOf (U.fixed (U.layout.fixedId u)) (U.layout.shape u).k j)
 
-/-- **Open: an honest run is accepted.** For every servable workload there is a planned, served run, accepted on its prover's
-openings, with a record of every call, laid out on the workload, whose salt and fixed operands' roots are some `sl` and `rt`,
-over a trace `τ` of the honest values at that salt and those roots (each committed word one of the value's 32-bit words), on
-which the openings are honest. It is open because it needs `AdmissibleForms`, that frame-v3 openings of an honest tree verify,
-that `load` reads an honest manifest, and that the check forms `semH3`'s words. -/
+/-- **Open: an honest run of every servable workload is accepted**, a record of every call, over a trace `τ` of its honest values.
+It needs `AdmissibleForms`, that an honest tree's openings verify, that `load` reads its manifest, and `semH3`'s words. -/
 def HonestRunAccepted : Prop :=
   ∀ (H : Q → R) (s : S) (U : Workload) (act : ℕ → Codes), Servable U act →
     ∃ (i : Input) (pl : Plan) (hon : ℕ → ℕ → TileOpening) (sl : List ℕ) (rt : ℕ → List ℕ) (τ : Trace),

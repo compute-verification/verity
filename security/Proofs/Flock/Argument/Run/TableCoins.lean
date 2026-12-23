@@ -26,6 +26,11 @@ def Exact.cast {L L' : List ℕ} (h : L = L') {g : Game α} (e : Exact std L g) 
 
 def Shape.cast {L L' : List ℕ} (h : L = L') {g : Game α} (e : Shape std L g) : Shape std L' g := h ▸ e
 
+theorem Shape.cast_noSkip {L L' : List ℕ} (h : L = L') {g : Game α} (e : Shape std L g) (he : Shape.NoSkip g e) :
+    Shape.NoSkip g (Shape.cast h e) := by
+  subst h
+  exact he
+
 end Cast
 
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
@@ -242,6 +247,24 @@ def shapeRepC (A : Arith F K) (r : ℕ) (S : Statement) (sch : Schedule) (hm : 1
       cases op with
       | none => exact PUnit.unit
       | some op => exact Shape.cast (List.append_nil _) (Exact.shape [] (exactLigeritoC vec A r sch op.T op.b))
+
+omit [Fintype K] in
+/-- **The plain repetition never leaves its coins**: its shape takes no skip. -/
+theorem shapeRepC_noSkip (A : Arith F K) (r : ℕ) (S : Statement) (sch : Schedule) (hm : 13 ≤ S.m)
+    (extra : List (Claim F S.m)) : Shape.NoSkip _ (shapeRepC (D := D) vec A r S sch hm extra) := by
+  unfold shapeRepC
+  refine Shape.bind_noSkip _ _ _ fun zc => ?_
+  cases zc with
+  | none => exact trivial
+  | some zc =>
+    refine Shape.bind_noSkip _ _ _ fun ab => ?_
+    cases ab with
+    | none => exact trivial
+    | some ab =>
+      refine Shape.bind_noSkip _ _ _ fun op => ?_
+      cases op with
+      | none => exact trivial
+      | some op => exact Shape.cast_noSkip _ _ (Exact.shape_noSkip [] _ _)
 
 end
 

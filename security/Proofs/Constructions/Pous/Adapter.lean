@@ -64,6 +64,48 @@ theorem fresh {W : Bits sch.n} {worlds : List World} {S : ℕ} {state : World �
   Verity.Storage.fresh worlds keys.1 state answer pass e free
     ⟨(Finset.univ : Finset (Bits S)).toList, by simp, fun _ _ => by simp⟩ (fun _ _ _ _ _ _ => rfl)
 
+/-- **`IdealKeys` is met**, at every payload: the stores `p2ring` writes, listed once each. -/
+theorem idealKeys_exists (W : Bits sch.n) : ∃ worlds, IdealKeys W worlds := by
+  classical
+  exact ⟨(Finset.univ.image fun ω => ((store W ω, ()) : World)).toList, Finset.nodup_toList _, fun c => by simp⟩
+
+/-- `n` words of `w` bits fit `S` bits exactly when `n · w ≤ S`; stated over variables, so no power is evaluated. -/
+theorem card_le_bits (n w S : ℕ) : Fintype.card (Fin n → Fin (2 ^ w)) ≤ Fintype.card (Bits S) ↔ n * w ≤ S := by
+  rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+    ← pow_mul, mul_comm w n]
+  exact Nat.pow_le_pow_iff_right (by norm_num)
+
+/-- **A query-free prover that passes every world and address holds the whole store**, and one that does exists:
+`QueryFree` at `pass` always true holds of some state and answer exactly when the state has `2^19 · 16,448` bits. -/
+theorem queryFree_all_iff {S : ℕ} :
+    (∃ (state : World → Bits S) (answer : Bits S → Fin (2 ^ 19) → Fin (2 ^ 16448)),
+      QueryFree state answer fun _ _ => true) ↔ 2 ^ 19 * 16448 ≤ S := by
+  constructor
+  · rintro ⟨state, answer, h⟩
+    have hinj : Function.Injective fun c : Fin (2 ^ 19) → Fin (2 ^ 16448) => state (c, ()) := by
+      intro c c' he
+      funext i
+      have h1 : answer (state (c, ())) i = c i := h (c, ()) i rfl
+      have h2 : answer (state (c', ())) i = c' i := h (c', ()) i rfl
+      rw [← h1, ← h2]
+      exact congrArg (answer · i) he
+    exact (card_le_bits _ _ S).1 (Fintype.card_le_of_injective _ hinj)
+  · intro hS
+    obtain ⟨f⟩ := Function.Embedding.nonempty_of_card_le ((card_le_bits _ _ S).2 hS)
+    refine ⟨fun w => f w.1, fun σ => Function.invFun f σ, fun w i _ => ?_⟩
+    show Function.invFun f (f w.1) i = w.1 i
+    rw [Function.leftInverse_invFun f.injective w.1]
+
+/-- **`QueryFree` is false of a prover within the deployed state bound that passes everywhere**: `S₀ = 8,169,621,180`
+bits is below the store's `2^19 · 16,448 = 8,623,489,024`, so a prover that passes every world by computing within the
+deadline, as P2's argument allows, is no query-free one. -/
+theorem not_queryFree_deployed (state : World → Bits _root_.Pous.EndToEnd.S)
+    (answer : Bits _root_.Pous.EndToEnd.S → Fin (2 ^ 19) → Fin (2 ^ 16448)) :
+    ¬ QueryFree state answer fun _ _ => true := fun h => by
+  have := queryFree_all_iff.1 ⟨state, answer, h⟩
+  rw [stateBound_eq] at this
+  norm_num at this
+
 /-! ## The check in Core's period -/
 
 open PousVerifier Verity.Constructions.Core

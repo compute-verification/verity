@@ -7,14 +7,16 @@ import Proofs.Flock.Soundness.Refine.LiveSim
 The code's prover answers round by round: its bytes, then the round's coins. A game's strategy that follows it
 sends the messages decoded from each round's bytes while they fit the game, then draws the round's coin, and so on.
 
-* **`Play g Ω`**: a strategy of `g` with `Ω` read as the coins of its play (`Draws`), and `Play.out`.
+* **`Play.out`**: a play's output; **`Play.bind`**, a play followed by one at its output; **`Exact.play`**, a play of a
+  game of exact coins over them.
 * **`Script`**: after each coin, the next state, the messages before the next coin, and the coin as a tape has it.
 * **`follow`**: the strategy of `g >>= f` that follows a script through `g`, then continues with a play of `f`'s
   game. It sends a default message where the script's does not fit, and tells the continuation whether every
   message and every coin fitted.
 * **`walk`** and **`out_follow`**: where the play of `follow` leaves `g` at given coins.
 * **`walk_playsT`**, **`playsT_walk`**: the play fitted throughout exactly when `g` runs on the script's tape
-  (`PlaysT`), and then it ends where that run ends.
+  (`PlaysT`), and then it ends where that run ends. A path that left the coins (`Shape.skip`) never fits, and no run
+  on the tape reaches it where each tape coin is read the standard way (`playsT_walk`'s `hstd`).
 -/
 
 set_option autoImplicit false
@@ -27,11 +29,6 @@ open FlockSoundness.Game (Msg Step PlaysT AllInh)
 variable {α β : Type}
 
 /-! ## A strategy with its coins -/
-
-/-- **A strategy of `g` with `Ω` as the coins of its play.** -/
-structure Play (g : Game α) (Ω : Type) where
-  strategy : Strategy g
-  draws : Draws g strategy Ω
 
 /-- The play's output at a point of `Ω`. -/
 def Play.out {g : Game α} {Ω : Type} (P : Play g Ω) (ω : Ω) : α := Draws.out g P.strategy P.draws ω
@@ -80,6 +77,59 @@ def Play.left (X : Type) [Fintype X] {g : Game α} {Ω : Type} (P : Play g Ω) :
 @[simp] theorem Play.out_left (X : Type) [Fintype X] {g : Game α} {Ω : Type} (P : Play g Ω) (x : X) (ω : Ω) :
     (P.left X).out (x, ω) = P.out ω := Draws.out_left X g P.strategy P.draws x ω
 
+/-- **A play, then a play at its output**: the first's coins, then the second's. -/
+noncomputable def Play.bindD {f : α → Game β} {Ω₂ : Type} [Fintype Ω₂] (cont : (a : α) → Play (f a) Ω₂) :
+    ∀ (g : Game α) (s : Strategy g) (Ω₁ : Type) [Fintype Ω₁], Draws g s Ω₁ → Play (g.bind f) (Ω₁ × Ω₂)
+  | .ret a, _, Ω₁, _, _ => (cont a).left Ω₁
+  | .send _ k, s, Ω₁, _, d => Play.send (k := fun m => (k m).bind f) s.1 (Play.bindD cont (k s.1) s.2 Ω₁ d)
+  | @Game.coin _ C _ _ k, s, Ω₁, _, d =>
+    let d' : (Ω' : Type) × Fintype Ω' × (Ω₁ ≃ C × Ω') × ((c : C) → Draws (k c) (s c) Ω') := d
+    haveI := d'.2.1
+    Play.coin (k := fun c => (k c).bind f)
+      ((Equiv.prodCongr d'.2.2.1 (Equiv.refl Ω₂)).trans (Equiv.prodAssoc C d'.1 Ω₂))
+      fun c => Play.bindD cont (k c) (s c) d'.1 (d'.2.2.2 c)
+
+theorem Play.out_bindD {f : α → Game β} {Ω₂ : Type} [Fintype Ω₂] (cont : (a : α) → Play (f a) Ω₂) :
+    ∀ (g : Game α) (s : Strategy g) (Ω₁ : Type) [Fintype Ω₁] (d : Draws g s Ω₁) (ω₁ : Ω₁) (ω₂ : Ω₂),
+      (Play.bindD cont g s Ω₁ d).out (ω₁, ω₂) = (cont (Draws.out g s d ω₁)).out ω₂
+  | .ret a, _, Ω₁, _, _, ω₁, ω₂ => Play.out_left Ω₁ (cont a) ω₁ ω₂
+  | .send _ k, s, Ω₁, _, d, ω₁, ω₂ => Play.out_bindD cont (k s.1) s.2 Ω₁ d ω₁ ω₂
+  | @Game.coin _ C _ _ k, s, Ω₁, _, d, ω₁, ω₂ => by
+    obtain ⟨Ω', iF, e, rest⟩ := d
+    exact Play.out_bindD cont (k (e ω₁).1) (s (e ω₁).1) Ω' (rest (e ω₁).1) (e ω₁).2 ω₂
+
+/-- **A play of `g`, then a play of `f` at its output.** -/
+noncomputable def Play.bind {f : α → Game β} {g : Game α} {Ω₁ Ω₂ : Type} [Fintype Ω₁] [Fintype Ω₂] (P : Play g Ω₁)
+    (cont : (a : α) → Play (f a) Ω₂) : Play (g.bind f) (Ω₁ × Ω₂) :=
+  Play.bindD cont g P.strategy Ω₁ P.draws
+
+@[simp] theorem Play.out_bind {f : α → Game β} {g : Game α} {Ω₁ Ω₂ : Type} [Fintype Ω₁] [Fintype Ω₂]
+    (P : Play g Ω₁) (cont : (a : α) → Play (f a) Ω₂) (ω₁ : Ω₁) (ω₂ : Ω₂) :
+    (P.bind cont).out (ω₁, ω₂) = (cont (P.out ω₁)).out ω₂ :=
+  Play.out_bindD cont g P.strategy Ω₁ P.draws ω₁ ω₂
+
+/-- The coins of `L'` beside those a play reads are left over. -/
+def Play.lefts {g : Game α} : (L' : List ℕ) → {L : List ℕ} → Play g (CoinBits L) → Play g (CoinBits (L' ++ L))
+  | [], _, P => P
+  | n :: L', _, P => (Play.lefts L' P).left (Fin (128 * n) → Bool)
+
+theorem allInh_nonempty {M : Type} {k : M → Game α} (h : AllInh (.send M k)) : Nonempty M := by
+  cases h
+  assumption
+
+open Classical in
+/-- **A play of a game of exact coins over them**: any message at each node, each coin read by the shape's
+bijection. -/
+noncomputable def Exact.play {std : (n : ℕ) → (C : Type) → ((Fin (128 * n) → Bool) ≃ C) → Prop} :
+    ∀ (g : Game α) {L : List ℕ}, Exact std L g → AllInh g → Play g (CoinBits L)
+  | .ret a, L, _, _ => Play.ret a (CoinBits L)
+  | .send M k, _, h, hinh =>
+    haveI := allInh_nonempty hinh
+    Play.send (Classical.arbitrary M) (Exact.play (k _) (h _) (hinh.send_k _))
+  | @Game.coin _ _ _ _ _, [], h, _ => nomatch h
+  | @Game.coin _ _ _ _ k, _ :: L, h, hinh =>
+    Play.coin (Equiv.prodCongr h.1.1 (Equiv.refl (CoinBits L))) fun c => Exact.play (k c) (h.2 c) (hinh.coin_k c)
+
 /-! ## Following a script -/
 
 /-- **What the prover gives after a coin**: from the state before the coin, the coin's size and its bits, the
@@ -106,10 +156,6 @@ noncomputable def fit (M : Type) [Nonempty M] : List Msg → M × List Msg × Bo
   | ⟨M', m⟩ :: q => if h : M' = M then (h ▸ m, q, true) else (Classical.arbitrary M, [], false)
   | [] => (Classical.arbitrary M, [], false)
 
-theorem allInh_nonempty {M : Type} {k : M → Game α} (h : AllInh (.send M k)) : Nonempty M := by
-  cases h
-  assumption
-
 variable {std : (n : ℕ) → (C : Type) → ((Fin (128 * n) → Bool) ≃ C) → Prop}
 
 open Classical in
@@ -122,9 +168,10 @@ noncomputable def walk (sc : Script St) : ∀ (g : Game α) {L : List ℕ}, Shap
     haveI := allInh_nonempty hinh
     walk sc (k (fit M cur).1) (x _) (hinh.send_k _) st (fit M cur).2.1 (ok && (fit M cur).2.2) b
   | @Game.coin _ _ _ _ _, [], x, _, _, _, _, _ => nomatch x
-  | @Game.coin _ C _ _ k, n :: _, x, hinh, st, cur, ok, b =>
+  | @Game.coin _ C _ _ k, n :: _, .inl x, hinh, st, cur, ok, b =>
     walk sc (k (x.1.1 b.1)) (x.2 _) (hinh.coin_k _) (sc.after st n b.1).1 (sc.after st n b.1).2.1
       (ok && cur.isEmpty && decide ((sc.after st n b.1).2.2 = ⟨C, x.1.1 b.1⟩)) b.2
+  | @Game.coin _ _ _ _ _, _ :: _, .inr x, _, st, _, _, b => (x.2.out b.2, st, false)
 
 open Classical in
 /-- **The strategy that follows the script through `g`**, then plays `cont` in what follows `g`: at a message node
@@ -139,7 +186,9 @@ noncomputable def follow (sc : Script St) {f : α → Game β} {Ω₂ : Type} [F
     Play.send (k := fun m => (k m).bind f) (fit M cur).1
       (follow sc (k (fit M cur).1) (x _) (hinh.send_k _) st (fit M cur).2.1 (ok && (fit M cur).2.2) cont)
   | @Game.coin _ _ _ _ _, [], x, _, _, _, _, _ => nomatch x
-  | @Game.coin _ C _ _ k, n :: L, x, hinh, st, cur, ok, cont =>
+  | @Game.coin _ _ _ _ _, n :: _, .inr x, _, st, _, _, cont =>
+    (x.2.left (Fin (128 * n) → Bool)).bind fun a => cont a st false
+  | @Game.coin _ C _ _ k, n :: L, .inl x, hinh, st, cur, ok, cont =>
     Play.coin (k := fun c => (k c).bind f)
       ((Equiv.prodCongr (Equiv.prodCongr x.1.1 (Equiv.refl (CoinBits L))) (Equiv.refl Ω₂)).trans
         (Equiv.prodAssoc C (CoinBits L) Ω₂))
@@ -163,7 +212,11 @@ theorem out_follow (sc : Script St) {f : α → Game β} {Ω₂ : Type} [Fintype
     simp only [follow, walk]
     exact out_follow sc (k (fit M cur).1) (x _) (hinh.send_k _) st (fit M cur).2.1 (ok && (fit M cur).2.2) cont b ω
   | @Game.coin _ _ _ _ _, [], x, _, _, _, _, _, _, _ => nomatch x
-  | @Game.coin _ C _ _ k, n :: L, x, hinh, st, cur, ok, cont, b, ω => by
+  | @Game.coin _ _ _ _ _, n :: _, .inr x, _, st, _, _, cont, b, ω => by
+    simp only [follow, walk]
+    exact (Play.out_bind (x.2.left (Fin (128 * n) → Bool)) (fun a => cont a st false) b ω).trans
+      (congrArg (fun a => (cont a st false).out ω) (Play.out_left _ x.2 b.1 b.2))
+  | @Game.coin _ C _ _ k, n :: L, .inl x, hinh, st, cur, ok, cont, b, ω => by
     simp only [follow, walk]
     show (follow sc (k (x.1.1 b.1)) (x.2 _) (hinh.coin_k _) (sc.after st n (x.1.1.symm (x.1.1 b.1))).1
       (sc.after st n (x.1.1.symm (x.1.1 b.1))).2.1
@@ -203,6 +256,13 @@ theorem fit_ok {M : Type} [Nonempty M] {cur : List Msg} (h : (fit M cur).2.2 = t
     · simp [fit, hM] at h
 
 open Classical in
+/-- **A walk that takes a skip ends unfitted.** -/
+theorem walk_skip (sc : Script St) {C : Type} [Fintype C] [Nonempty C] {k : C → Game α} {n : ℕ} {L : List ℕ}
+    (hno : ∀ e, ¬ std n C e) (P : Play (Game.coin C k) (CoinBits L)) (hinh : AllInh (Game.coin C k)) (st : St)
+    (cur : List Msg) (ok : Bool) (b : CoinBits (n :: L)) :
+    (walk sc (Game.coin C k) (Shape.skip hno P) hinh st cur ok b).2.2 = false := rfl
+
+open Classical in
 /-- Once a message or a coin did not fit, the play is marked so to its end. -/
 theorem walk_false (sc : Script St) : ∀ (g : Game α) {L : List ℕ} (x : Shape std L g) (hinh : AllInh g) (st : St)
     (cur : List Msg) (b : CoinBits L), (walk sc g x hinh st cur false b).2.2 = false
@@ -212,7 +272,8 @@ theorem walk_false (sc : Script St) : ∀ (g : Game α) {L : List ℕ} (x : Shap
     simp only [walk, Bool.false_and]
     exact walk_false sc _ _ _ _ _ b
   | @Game.coin _ _ _ _ _, [], x, _, _, _, _ => nomatch x
-  | @Game.coin _ C _ _ k, n :: L, x, hinh, st, cur, b => by
+  | @Game.coin _ _ _ _ _, _ :: _, .inr x, _, _, _, _ => rfl
+  | @Game.coin _ C _ _ k, n :: L, .inl x, hinh, st, cur, b => by
     simp only [walk, Bool.false_and]
     exact walk_false sc _ _ _ _ _ b.2
 
@@ -237,7 +298,8 @@ theorem walk_playsT (sc : Script St) : ∀ (g : Game α) {L : List ℕ} (x : Sha
     rw [ht]
     exact ⟨hok.1, PlaysT.send _ hp⟩
   | @Game.coin _ _ _ _ _, [], x, _, _, _, _, _, _ => nomatch x
-  | @Game.coin _ C _ _ k, n :: L, x, hinh, st, cur, ok, b, h => by
+  | @Game.coin _ _ _ _ _, _ :: _, .inr x, _, _, _, _, _, h => by simp [walk] at h
+  | @Game.coin _ C _ _ k, n :: L, .inl x, hinh, st, cur, ok, b, h => by
     simp only [walk] at h ⊢
     obtain ⟨hok, hp⟩ := walk_playsT sc (k (x.1.1 b.1)) (x.2 _) (hinh.coin_k _) _ _ _ b.2 h
     simp only [Bool.and_eq_true, List.isEmpty_iff, decide_eq_true_eq] at hok
@@ -250,7 +312,9 @@ open Classical in
 reads from the bits: the play ends where the run ends, with the script in its final state. -/
 theorem playsT_walk (sc : Script St)
     (hcm : ∀ (st : St) (n : ℕ) (bits : Fin (128 * n) → Bool) (C : Type) (e : (Fin (128 * n) → Bool) ≃ C), std n C e →
-      ∀ y : C, (sc.after st n bits).2.2 = ⟨C, y⟩ → y = e bits) :
+      ∀ y : C, (sc.after st n bits).2.2 = ⟨C, y⟩ → y = e bits)
+    (hstd : ∀ (st : St) (n : ℕ) (bits : Fin (128 * n) → Bool), ∃ (C : Type) (e : (Fin (128 * n) → Bool) ≃ C),
+      std n C e ∧ ∃ y : C, (sc.after st n bits).2.2 = ⟨C, y⟩) :
     ∀ (g : Game α) {L : List ℕ} (x : Shape std L g) (hinh : AllInh g) (st : St) (cur : List Msg) (ok : Bool)
       (b : CoinBits L) (a : α), PlaysT g (sc.tape L st cur b) a →
         walk sc g x hinh st cur ok b = (a, sc.final L st b, ok)
@@ -276,9 +340,19 @@ theorem playsT_walk (sc : Script St)
         congrArg (fun r : M × List Msg × Bool => walk sc (k r.1) ((show ∀ m, Shape std L (k m) from x) r.1)
           (hinh.send_k r.1) st r.2.1 (ok && r.2.2) b) (fit_same M m q)
       rw [e, Bool.and_true]
-      exact playsT_walk sc hcm (k m) (x _) (hinh.send_k _) st q ok b a hp
+      exact playsT_walk sc hcm hstd (k m) (x _) (hinh.send_k _) st q ok b a hp
   | @Game.coin _ _ _ _ _, [], x, _, _, _, _, _, _, _ => nomatch x
-  | @Game.coin _ C _ _ k, n :: L, x, hinh, st, cur, ok, b, a, h => by
+  | @Game.coin _ C _ _ k, n :: L, .inr x, hinh, st, cur, ok, b, a, h => by
+    cases cur with
+    | cons hd q =>
+      obtain ⟨y, hy, -⟩ := PlaysT.coin_inv (show PlaysT (Game.coin C k) (.inl hd :: _) a from h)
+      cases hy
+    | nil =>
+      obtain ⟨y, hy, -⟩ := PlaysT.coin_inv (show PlaysT (Game.coin C k) (.inr _ :: _) a from h)
+      obtain ⟨C', e', hs, y', hy'⟩ := hstd st n b.1
+      obtain ⟨rfl, -⟩ := Sigma.mk.inj ((Sum.inr.inj hy).symm.trans hy')
+      exact absurd hs (x.1.down e')
+  | @Game.coin _ C _ _ k, n :: L, .inl x, hinh, st, cur, ok, b, a, h => by
     cases cur with
     | cons hd q =>
       obtain ⟨y, hy, -⟩ := PlaysT.coin_inv (show PlaysT (Game.coin C k) (.inl hd :: _) a from h)
@@ -288,7 +362,7 @@ theorem playsT_walk (sc : Script St)
       have hcy := Sum.inr.inj hy
       obtain rfl := hcm st n b.1 C x.1.1 x.1.2 y hcy
       simp only [walk, List.isEmpty_nil, Bool.and_true, hcy, decide_true, Script.final]
-      exact playsT_walk sc hcm (k _) (x.2 _) (hinh.coin_k _) _ _ ok b.2 a hp
+      exact playsT_walk sc hcm hstd (k _) (x.2 _) (hinh.coin_k _) _ _ ok b.2 a hp
 
 /-- A game runs on a tape to one output. -/
 theorem PlaysT.unique : ∀ {g : Game α} {ts : List Step} {a a' : α}, PlaysT g ts a → PlaysT g ts a' → a = a'

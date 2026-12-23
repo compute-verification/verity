@@ -19,7 +19,9 @@ the verdict (`Accepted s`) are the plain chain's: the two profiles differ in `Op
   (`TabZK.M1`, so `Tz.bound ≤ 2^-203` by `TabZK.bound_le_m1`).
 * `DecisionIsZkVerify` (item 2, pure): the masked decision on a run's messages accepts only where `Zk.verify` accepts
   the record written from them, with the proof files their frames decode to, at masked setup's statement.
-* `PlanAgreesZ`: the masked game's coins of one repetition are a prefix of the setting's plan, at the record's wire.
+* `PlanAgreesZ`: every path of one masked repetition draws a prefix of the setting's plan, or leaves it after a refused
+  opening (`Shape.skip`), at the record's wire. `Masked/TableCoins.lean` proves it at every setting `Masked.setting` builds
+  (`planAgreesZ`), from the decidable `PlanAgreesZ'`, which holds wherever `Zk.schedule` accepts.
 * Item 3, at the run, that Core's masked runs are plays of the masked table game as far as its level-0 openings, is
   proved in `Masked/Simulate.lean` (`simulatesZk`), the masked analogue of `Premises.simulates`.
 * `SoundOfMaskedSetting`, `KnowledgeSoundOfMaskedSetting`: the headlines, the analogues of `sound_of_setting` and
@@ -75,18 +77,19 @@ def DecisionIsZkVerify : Prop :=
           (m.toArray.getD (s.schedule.place 2 0 + 1) .empty)) = .ok ()
 
 /-- **The masked plan agrees with the masked game**: every repetition of the masked table at every pair of link
-points draws a prefix of the setting's plan, each coin read from its bits by the record's wire (`recordWire`). The
-masked analogue of `PlanAgrees`, which the plain chain turns into this `Shape` (`Run/Simulate.lean`); a decidable form
-needs the masked game's coin list, which no definition names yet. -/
+points draws a prefix of the setting's plan, or leaves it after a refused opening, each coin read from its bits by the
+record's wire (`recordWire`). Proved at every setting `Masked.setting` builds (`Masked.planAgreesZ`,
+`Masked/TableCoins.lean`). -/
 def PlanAgreesZ (s : Setting) (Tz : TabZK 𝔽 s.spec.mPts) : Prop :=
   ∀ (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r : Fin 2),
     Nonempty (Shape (Coding.Std (recordWire s.spec.mPts).coins) s.schedule.plan (repZCAt execArith hs512 Tz pts r))
 
 /-- **Soundness of the masked executable verifier at Core's run.** For a setting `Masked.setting` builds, at the
 plain tag class, one table and a printable sample: masked setup's statement `t`, its deployed masked table (item 1),
-and where the masked plan agrees with it, a strategy of the masked table for each prover and first message such that,
+and a strategy of the masked table for each prover and first message such that,
 for every table and ports the executable accepts of `t`, if no witness satisfies `tb.statement l`, Core's masked run
-is accepted with probability at most `Masked.knowledgeError execArith hs512 y.table K σ` at every `K ≥ 1`. -/
+is accepted with probability at most `Masked.knowledgeError execArith hs512 y.table K σ` at every `K ≥ 1`. The masked
+plan agrees with the masked game at every such setting (`Masked.planAgreesZ`), so nothing is assumed of it. -/
 def SoundOfMaskedSetting : Prop :=
   ∀ {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting},
     Verity.Flock.Masked.setting p sample bound = .ok s → PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 →
@@ -94,18 +97,17 @@ def SoundOfMaskedSetting : Prop :=
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∃ y : SampleSetupZKH (zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample), y.x.st = t ∧
         MaskSlot t ∧ y.table.M1 ∧
-        (PlanAgreesZ s y.table →
-          ∃ strategy : Rounds.Reply Ask → Message → Strategy (maskedTable execArith hs512 y.table),
+        ∃ strategy : Rounds.Reply Ask → Message → Strategy (maskedTable execArith hs512 y.table),
           ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
             ∀ (prover : Rounds.Reply Ask) (first : Message), (¬∃ wit, (tb.statement l).Holds Op.eval wit) →
               ∀ K : ℕ, 1 ≤ K →
                 Claims.Pr (fun ω : Live s => Accepted s (runAtWith Verity.Flock.Masked.ops s first prover ω)) ≤
-                  knowledgeError execArith hs512 y.table K (strategy prover first))
+                  knowledgeError execArith hs512 y.table K (strategy prover first)
 
 open Classical in
 /-- **Knowledge soundness of the masked executable verifier at Core's run**, as Core's `Security.KnowledgeSound` with
 the verifier's first message as the statement, in the plain headline's form, with the masked table's knowledge error
-at the strategy that follows the prover. It takes `PlanAgreesZ`, the masked `PlanAgrees`. -/
+at the strategy that follows the prover. -/
 def KnowledgeSoundOfMaskedSetting : Prop :=
   ∀ {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting},
     Verity.Flock.Masked.setting p sample bound = .ok s → PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 →
@@ -114,7 +116,6 @@ def KnowledgeSoundOfMaskedSetting : Prop :=
       ∃ y : SampleSetupZKH (zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample), y.x.st = t ∧
         MaskSlot t ∧ y.table.M1 ∧
         ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
-          PlanAgreesZ s y.table →
           ∃ strategy : Rounds.Reply Ask → Message → Strategy (maskedTable execArith hs512 y.table),
           ∀ reruns : ℕ, 1 ≤ reruns →
             Security.KnowledgeSound (Statement := Message) (Prover := Message → Rounds.Reply Ask)
