@@ -62,6 +62,7 @@ import Proofs.Flock.Argument.TwoStage.Fibre
 import Proofs.Flock.Argument.TwoStage.Run
 import Proofs.Flock.Argument.Masked.Table
 import Proofs.Flock.Argument.Masked.Headline
+import Proofs.Flock.Argument.Masked.Collisions
 
 /-!
 # Flock at Core's run: the reader's map
@@ -118,7 +119,9 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   first two: masked setup gives the deployed masked table (`maskedTable_of_setup`) and the masked decision is
   `Zk.verify` on the record written from the messages (`decisionIsZkVerify`). `Masked/Headline.lean` proves the
   masked headlines, `knowledge_sound_of_masked_setting` and `sound_of_masked_setting`, from `Plan.SimulatesZk`,
-  which is **not proved**: that Core's masked runs are plays of the masked table game.
+  which is **not proved**: that Core's masked runs are plays of the masked table game. `Masked/Collisions.lean`
+  bounds the masked knowledge error with every prover term its deployed finder's collision probability
+  (`Masked.knowledgeError_le_found`), as `Table/Collisions.lean` does the plain one's.
 
 The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
 
