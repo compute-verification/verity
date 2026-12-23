@@ -1,0 +1,179 @@
+import evidence.Constructions.Flock.Session
+import evidence.Constructions.Subset
+import verity.protocols.proof.SPOT
+import verity.protocols.proof.Normalize
+import verity.runtime.Dataflow
+
+/-! CPU replay of the plain Flock fixture. Each stage-one block groups two
+independent instances. Omit one pair, then sample sixteen of the thirty
+remaining children. The fixture has one batched argument for those sixteen.
+The public profile fixes the schedule before sampling. Only the prover
+and the coin provider use the recorded answers. -/
+set_option autoImplicit false
+open Verity Verity.Flock Verity.Flock.Argument Rounds
+
+namespace Playback
+open Lean (Json)
+open _root_.Flock (V unhex)
+
+def need (b : Bool) (why : String) : IO Unit := unless b do throw (IO.userError why)
+
+def provider (sent : Array (Option Message)) {p : Party} {α : Type} : Ask p α → Except String (Option α)
+  | .reply i | .coins i => pure sent[i]?.join
+
+def field (j : Json) (path : List String) : V Json := path.foldlM (fun j k => j.getObjVal? k) j
+def bytes (j : Json) (path : List String) : V ByteArray := do unhex (← (← field j path).getStr?)
+/-- Field elements in the byte order of a message. -/
+def join (j : Json) : V ByteArray := do
+  (← j.getArr?).foldlM (fun b x => return b ++ ⟨(← unhex (← x.getStr?)).data.reverse⟩) .empty
+
+/-- One message per turn, with the number of coins the record lists per round. -/
+def recorded (table : String) (bound : Nat) (j : Json) (proofs : Array ByteArray) :
+    V (Array ByteArray × List Nat) := do
+  let mut m := #[← bytes j ["coin_tree","nonce"],
+    (← bytes j ["coin_tree","root"]) ++ (← bytes j ["coin_tree","key"]),
+    ← bytes j ["link","root_b",table]]
+  let points ← (← (← field j ["link","points"]).getArr?).mapM join
+  m := m.push (points.foldl (· ++ ·) .empty) |>.push (← join (← field j ["link","y"]))
+  let mut plan := []
+  for s in ← (← field j ["streams"]).getArr? do
+    let rounds ← (← field s ["rounds"]).getArr?
+    plan ← rounds.toList.mapM fun r => do (← field r ["n"]).getNat?
+    for r in rounds do
+      m := m.push (← bytes r ["msg"]) |>.push (← join (← field r ["coins"]))
+  for (proof,r) in proofs.zipIdx do
+    let some frame := encodeProof bound table r proof | throw "proof too large"
+    m := m.push (bytesOfBits frame)
+  return (m,plan)
+
+-- The public inputs and the verifier schedule come from the stage files.
+-- Only the playback provider reads recorded answers.
+def load (path : System.FilePath) : IO (Setting × Array (Option Message) × ByteArray × ByteArray) := do
+  let stage := path / "stage"
+  let session := path / "session"
+  let pub ← IO.FS.readBinFile (stage / "pub-32.bin")
+  let some stop := pub.data.toList.findIdx? (· == 10) | throw (IO.userError "public header")
+  let rows := pub.extract (stop + 1) pub.size
+  let files ← IO.ofExcept (Verity.Flock.Plain.inputs (← IO.FS.readBinFile (stage / "circuit.txt")) pub
+    (← IO.FS.readBinFile (stage / "partition.json")) (← IO.FS.readBinFile (stage / "program.json")))
+  let profile ← IO.ofExcept (Verity.Flock.Plain.prepare files 16)
+  -- Derive the dimensions on the public representative used by Plain.prepare.
+  let s ← IO.ofExcept (setting profile (Verity.Flock.Plain.subset 32 (Array.range 16)))
+  let table := files.tags.table
+  let json ← IO.ofExcept (Json.parse (← IO.FS.readFile (session / "session.json")))
+  let proofs ← #["rep0","rep1"].mapM fun r => IO.FS.readBinFile (session / s!"{table}.{r}.bin")
+  let (m,plan) ← IO.ofExcept (recorded table s.schedule.bound json proofs)
+  need (plan == s.schedule.plan && m.size == s.schedule.turns.length &&
+    profile.population == 32 && rows.size == 32*3*128) "different fixture profile"
+  return (s,(m.map (some ∘ ofBytes)).modify 1 (·.map (·.dropLast)),pub,rows)
+
+end Playback
+
+private abbrev Graph := Interaction Ask "prover" "verifier"
+
+-- This test sets a public ceiling of 12 KiB for an intermediate reply.
+-- A single one bit followed by zeros makes the length unambiguous.
+-- The two final proofs already have Flock's fixed-width frame.
+private def limit := 12 * 1024 * 8
+private def pack (m : Message) : Option Message := do
+  guard (m.length ≤ limit)
+  return m ++ true :: List.replicate (limit - m.length) false
+
+private def unpack (m : Message) : Option Message := do
+  let true :: rev := m.reverse.dropWhile (!·) | none
+  return rev.reverse
+
+private def decode (turns : Array Turn) (messages : List Message) : Option (List Message) :=
+  messages.zipIdx.mapM fun (m,i) => do
+    match ← turns[i]? with
+    | .reply => if i+2 < turns.size then unpack m else some m
+    | .coins _ => some m
+
+-- Rebuild the statement for the selected instances. A different schedule
+-- or an invalid encoding is a refusal, even for an otherwise valid proof.
+private def verify (profile : Plain.Profile) (schedule : Schedule) (statement : Message)
+    (replies : List Message) : Bool := Id.run do
+  let some chosen := toBytes statement | return false
+  let some ms := decode schedule.turns.toArray replies | return false
+  let .ok s := setting profile (Plain.subset profile.population (chosen.data.map UInt8.toNat))
+    | return false
+  return s.schedule == schedule && (decision s ms).isOk
+
+private def flock (profile : Plain.Profile) (schedule : Schedule) : Graph (Fin 1) (Fin 1) :=
+  let turns := schedule.turns.toArray
+  let body := fun i : Fin turns.size =>
+    let op : Move Ask "prover" "verifier" 1 := match turns[i] with
+      | .reply =>
+        if i.val+2 < turns.size then .reply (limit+1) (.reply (4+i)) fun x _ => pack x
+        else .reply (8*schedule.bound) (.reply (4+i)) fun x _ => some x
+      | .coins w => .challenge (.coins (4+i),w)
+    -- Keep the preceding message as the carry and each turn as an output.
+    (Dataflow.apply op (fun _ => Sum.inl ())
+      (.ret fun _ => .inr ()) : Graph (Unit ⊕ Empty) (Unit ⊕ Unit))
+  let run := (Dataflow.scanIndexed body).rewire (J := Fin 1)
+    (Sum.elim (fun _ => 0) fun x => Empty.elim x.2)
+  run.plug <| .apply (n := turns.size+1)
+    (.compute fun xs => [verify profile schedule (xs 0) (List.ofFn fun i => xs i.succ)])
+    (Fin.cases (.inl 0) fun i => .inr (.inr (i,()))) (.ret fun _ => .inr ())
+
+private def children (omitted : Nat) := (Array.range 32).filter (· / 2 != omitted)
+
+private def childRoots (rows : ByteArray) (omitted : Nat) : Message :=
+  let bytes := (children omitted).foldl (fun acc i =>
+    acc ++ rows.extract (384*i) (384*(i+1))) ByteArray.empty
+  ofBytes (_root_.Flock.Sha512.hash bytes)
+
+private def number (x : Message) := x.foldr (fun b n => b.toNat + 2*n) 0
+private def ids (xs : Array Nat) := ofBytes ⟨xs.map Nat.toUInt8⟩
+
+private def exampleGraph (s : Setting) (root : Message)
+    (roots : Array Message) : Graph (Fin 0) Unit :=
+  let select := fun x : Fin 4 → Message => do
+    let omitted := number (x 1)
+    guard (x 0 == root && roots[omitted]? == some (x 2))
+    let positions ← SPOT.subset 30 16 (← toBytes (x 3))
+    return [ids (positions.map fun i => (children omitted).getD i 32)]
+  let proof := spotMap (I := Ask) (p := "prover") (v := "verifier") (.reply 2)
+    (.coins 1,4) (.coins 3,8 * SPOT.challengeBytes 30 16) 512
+    (fun x _ => some x) 1 select (fun _ => flock s.profile s.schedule)
+  .step (n := 0) (.reply 512 (.reply 0) fun x _ => some x) #v[] proof
+
+-- These two public challenges reproduce the fixture's sample. The first
+-- omits instances 22 and 23. The second indexes the remaining children.
+private def second (sample : Array Nat) : Message :=
+  ofBytes ⟨Array.ofFn (n := SPOT.challengeBytes 30 16) fun i =>
+    let j := i.val / 9
+    let a := sample.getD j 0
+    if i.val % 9 == 8 then (a - (if a > 23 then 2 else 0) - j).toUInt8 else 0⟩
+
+def main (args : List String) : IO Unit := do
+  let [path] := args.map System.FilePath.mk | throw (IO.userError "expected plain-tree fixture")
+  let sample := #[0,3,5,6,9,10,11,12,13,14,16,18,20,21,27,31]
+  let (setting,answers,pub,rows) ← Playback.load path
+  IO.eprintln "Loaded the recorded statement and replies"
+  let roots := (Array.range 16).map (childRoots rows)
+  let root := ofBytes (_root_.Flock.Sha512.hash pub)
+  let n := answers.size
+  let graph := exampleGraph setting root roots
+  let fixed := normalize graph
+  let wire := fixed.protocol
+  let sent := #[some root,some [true,true,false,true],roots[11]?,some (second sample)] ++ answers
+  let challengeWidths := fixed.challenges.map Prod.snd
+  Playback.need (challengeWidths == [4,8 * SPOT.challengeBytes 30 16] ++
+    setting.schedule.coinTurns.map Prod.snd && wire.length == 4+n+1) "changed Flock schedule"
+  IO.eprintln s!"Checked the normalized schedule of {wire.length} rounds"
+  let out ← IO.ofExcept (runFlow graph Move.action (Playback.provider sent) (fun _ _ => pure ()) Fin.elim0)
+  Playback.need (out () == some [true]) "direct Flock verdict"
+  IO.eprintln s!"Direct SPOT over Flock passed, {n} Flock messages"
+  let h ← IO.ofExcept (wire.run (Playback.provider sent))
+  let actual := (h.extract 4 (4+n)).toList.mapM id
+  Playback.need (h.extract 0 4 == sent.extract 0 4 && h.back? == some (some [true]) &&
+    actual.bind (decode setting.schedule.turns.toArray) == answers.toList.mapM id)
+    "normalized run changed messages or verdict"
+  IO.eprintln s!"Normalized replay matched all messages and {challengeWidths.length} challenges"
+  let check := fun m => (wire.results (Playback.provider m)).toOption == some [some [false]]
+  Playback.need (check (sent.set! 3 (some (List.replicate (8 * SPOT.challengeBytes 30 16) false))))
+    "different stage-two sample"
+  IO.eprintln "Refused a different stage-two sample"
+  Playback.need (check (sent.modify (3+n) (·.map fun m => m.modify 256 (!·)))) "altered Flock proof frame"
+  IO.println "Refused a changed proof frame"

@@ -68,13 +68,13 @@ open Verity Verity.Compute
 /-- Recognition ties the nominations and their prerequisites to the
     declaration. SPOT must run the same design with the stated challenges. -/
 def computeAccounting {I : Inputs} {Pos R Block : Type} [DecidableEq Pos]
-    (v : Party) (pouw : List Pos → Protocol I)
+    (v : Party) (pouw : List Pos → Graph I 1)
     (recognise : Message → SPOT.SamplingDesign Pos R Block → Bool)
-    (s : SPOT.SamplingDesign Pos R Block) (t : Target) : Except String (Protocol I) := do
+    (s : SPOT.SamplingDesign Pos R Block) (t : Target) : Except String (Graph I 1) := do
   unless sufficient s t do throw "insufficient compute coverage"
-  let work := pouw s.first
-  unless work.outputs.length == 1 do throw "expected one PoUW verdict"
-  let check := verdict (I := I) v [0] fun xs => xs.head?.any fun d => recognise d s
-  (work ++ [check]).conjunction v 1
+  let work ← parallelChecks v [pouw s.first]
+  return work.append <|
+    .step (.test v fun xs => xs.head?.any fun d => recognise d s) #v[0] <|
+    .step (.all v) #v[1,2] (.ret fun _ => 3)
 
 end Rounds
