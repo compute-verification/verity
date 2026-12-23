@@ -4,6 +4,14 @@ import Proofs.Constructions.Network.Relation
 import Proofs.Constructions.Network.Verifier
 import Proofs.Properties.Certifier.Records.Program
 
+/-!
+# Network accounting: what an accepted records check establishes
+
+`sound` is the link to the leak theorems' `NetTiming.Accepted` (through `relation_iff_accepted`), with error 0 and an
+explicit SHA-512 collision as its alternative. `traffic` and `bits_out` read the relation as bits per link and unit.
+`patterns_le`, `content_free` and `unsigned_any_key` say what it leaves open.
+-/
+
 set_option autoImplicit false
 
 namespace Verity.Constructions.Network
@@ -34,12 +42,12 @@ theorem mem_certifiedOf {c : NetworkVerifier.Records.Commitment} {r : Certified}
 
 /-- A verified certificate's head is the head of a record in the attester's log, for the same link and window. -/
 theorem logged {D : Device p} {c : NetworkVerifier.Records.Commitment} {eg : ByteArray}
-    (cf : CF (D.Hashed (certifiedOf c) a eg)) (honest : D.Honest) (unforged : D.Unforged) {d : Direction} {l : String}
+    (cf : CF (D.Hashed (certifiedOf c) a eg)) (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) {d : Direction} {l : String}
     {w : ℕ} {r : Certified} {dg : ByteArray} (hr : NetworkVerifier.Records.Published.certified r ∈ c.records)
     (hl : r.head.link = l) (hv : Properties.NetworkRecords.CertificateVerifies p d l w r dg) :
     ∃ e ∈ D.log, e.session = p.session ∧ e.direction = d ∧ e.link = l ∧ e.window = (w : Int) ∧ e.head = r.head := by
   obtain ⟨hdg, hcd, hk, hcl, hcdir, hcw, m, hm, hs⟩ := hv
-  obtain ⟨e, he, dg', hdg', hm'⟩ := unforged m _ hs
+  obtain ⟨e, he, dg', hdg', hm'⟩ := unforged r (Array.mem_toList_iff.mp (mem_certifiedOf hr)) m hs
   obtain ⟨x, hx, rfl⟩ := certificateMessage_ok hm
   obtain ⟨x', hx', hxx⟩ := certificateMessage_ok hm'
   have hmem := mem_certifiedOf hr
@@ -81,7 +89,7 @@ crossed each egress link is the declared schedule's row and every boundary link 
 the check and the attester hash have one SHA-512 digest. Error 0. -/
 theorem sound {c : NetworkVerifier.Records.Commitment} {e : NetworkVerifier.Records.ByteEvidence}
     {pub : Unit} {prof : NetworkVerifier.Check.Profile} (ok : recordsCheck p c e = .accept pub prof)
-    (signed : AllCertified c) {D : Device p} (honest : D.Honest) (unforged : D.Unforged) :
+    (signed : AllCertified c) {D : Device p} (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) :
     Relation p e.toEvidence D.seen ∨ ∃ eg ig, ParamsDigests p eg ig ∧ Collides (D.Hashed (certifiedOf c) e.toEvidence eg) := by
   obtain ⟨fit, eg, ig, hpd, hE, hI⟩ := records_accepts_iff.mp ⟨pub, prof, ok⟩
   by_cases hc : Collides (D.Hashed (certifiedOf c) e.toEvidence eg)
@@ -248,5 +256,83 @@ theorem patterns_le (A : Finset Evidence) (J : ℕ) :
     (by simp))
   rintro seen ⟨hl, hj, a, ha, h⟩
   exact ⟨hl, hj, ⟨a, ha⟩, relation_iff_accepted.mp h⟩
+
+/-! ## What the relation does not bound -/
+
+/-- An opening whose every link declares the one frame `y`, due at the sync `s`'s offset. -/
+def oneFrame (p : Params) (s : NetworkAttester.ClockSync) (y : Fin (8 * p.grid.frameBytes) → Bool) : Evidence :=
+  ⟨Array.replicate p.egress.size ⟨[⟨List.ofFn y, 0, 0⟩], Array.replicate p.windows s⟩⟩
+
+theorem oneFrame_link (s : NetworkAttester.ClockSync) (y : Fin (8 * p.grid.frameBytes) → Bool) (ℓ : Fin p.egress.size) :
+    declaredLink p (oneFrame p s y) ℓ = ⟨[⟨List.ofFn y, 0, 0⟩], Array.replicate p.windows s⟩ := by
+  simp [declaredLink, oneFrame, Array.getD_eq_getD_getElem?]
+
+/-- **Acceptance alone bounds no content.** Any `8B` bits can cross a link in a unit whose relation holds, under an opening
+that fits: the records check asks that the traffic match the opening, and nothing of where the opening came from. -/
+theorem content_free (ℓ : Fin p.egress.size) (s : NetworkAttester.ClockSync) (due : s.delta < buckets p)
+    (slot : 0 < p.grid.allocation) :
+    ∃ g : (Fin (8 * p.grid.frameBytes) → Bool) → List (Seen p), Function.Injective g ∧
+      ∀ y, EvidenceFits p (oneFrame p s y) ∧ Relation p (oneFrame p s y) (g y) := by
+  let g : (Fin (8 * p.grid.frameBytes) → Bool) → List (Seen p) := fun y =>
+    (List.range (buckets p)).map fun t => ⟨fun ℓ => declaredRow p (oneFrame p s y) ℓ t, 0, fun _ => .complete⟩
+  have rel : ∀ y, Relation p (oneFrame p s y) (g y) := fun y t ht => ⟨by simpa [g] using ht, by simp [g], by simp [g]⟩
+  have one : ∀ y, ((List.range (buckets p)).map (releases p (oneFrame p s y) ℓ)).sum = 1 := by
+    intro y
+    have hle := sum_releases_le (a := oneFrame p s y) ℓ (buckets p)
+    rw [oneFrame_link] at hle
+    have hge : 1 ≤ releases p (oneFrame p s y) ℓ s.delta := by
+      have hW : 0 < p.windows := Nat.pos_of_ne_zero fun h => by simp [buckets, h] at due
+      have hd : Properties.Certifier.declared p.windows ⟨[⟨List.ofFn y, 0, 0⟩], Array.replicate p.windows s⟩ ⟨0, hW⟩ = s := by
+        simp [Properties.Certifier.declared, Array.getD_eq_getD_getElem?, hW]
+      have henq : NetworkAttester.enqueued p.grid.buckets p.windows (Properties.Certifier.declared p.windows
+          ⟨[⟨List.ofFn y, 0, 0⟩], Array.replicate p.windows s⟩) [⟨List.ofFn y, 0, 0⟩] s.delta = 1 := by
+        have : s.delta < p.windows * p.grid.buckets := due
+        simp [NetworkAttester.enqueued, this, NetworkAttester.handingBuckets, NetworkAttester.handingFrom, hW,
+          NetworkAttester.eligible, hd]
+      unfold releases
+      rw [oneFrame_link]
+      simp only [NetworkAttester.released, henq]
+      omega
+    have := List.single_le_sum (l := (List.range (buckets p)).map (releases p (oneFrame p s y) ℓ)) (by simp) _
+      (List.mem_map_of_mem (List.mem_range.mpr due))
+    simp only [List.length_singleton] at hle
+    omega
+  refine ⟨g, fun y y' h => ?_, fun y => ⟨⟨by simp [oneFrame], ?_, ?_⟩, rel y⟩⟩
+  · have e := traffic (rel y) ℓ _ le_rfl
+    rw [h, traffic (rel y') ℓ _ le_rfl, one, one, oneFrame_link, oneFrame_link] at e
+    exact (List.ofFn_injective (by simpa using e)).symm
+  · intro link hl
+    simp only [oneFrame, Array.toList_replicate, List.mem_replicate] at hl
+    simp [hl.2]
+  · intro link hl f hf
+    simp only [oneFrame, Array.toList_replicate, List.mem_replicate] at hl
+    rw [hl.2] at hf
+    simp only [List.mem_singleton] at hf
+    simp [hf]
+
+/-- **An unsigned unit is accepted under any key**: where no published record is certified, the check reads no signature,
+so nothing ties the records to the attester. `sound` therefore asks `AllCertified`. -/
+theorem unsigned_any_key {c : NetworkVerifier.Records.Commitment} {e : NetworkVerifier.Records.ByteEvidence}
+    (unsigned : ∀ r ∈ c.records, ∀ r', r ≠ .certified r') (key : ByteArray)
+    (ok : ∃ pub prof, recordsCheck p c e = .accept pub prof) :
+    ∃ pub prof, recordsCheck { p with key := key } c e = .accept pub prof := by
+  rw [records_accepts_iff] at ok ⊢
+  obtain ⟨fit, eg, ig, hpd, hE, hI⟩ := ok
+  have mem : ∀ {d l w r}, Properties.NetworkRecords.recordsAt c d l w = [r] → r ∈ c.records := fun {d l w r} hR =>
+    Array.mem_toList_iff.mp (List.mem_filter.mp (hR ▸ List.mem_singleton_self r :
+      r ∈ Properties.NetworkRecords.recordsAt c d l w)).1
+  refine ⟨fit, eg, ig, hpd, fun l link hm w hw => ?_, fun l hl w hw => ?_⟩
+  · obtain ⟨r, hR, hC, hS, hP⟩ := hE l link hm w hw
+    refine ⟨r, hR, hC, hS, fun syncs hs => ?_⟩
+    cases r with
+    | certified r' => exact absurd rfl (unsigned _ (mem hR) r')
+    | raw => exact hP syncs hs
+    | committed => exact hP syncs hs
+  · obtain ⟨r, hR, hC, -⟩ := hI l hl w hw
+    refine ⟨r, hR, hC, ?_⟩
+    cases r with
+    | certified r' => exact absurd rfl (unsigned _ (mem hR) r')
+    | raw => trivial
+    | committed => trivial
 
 end Verity.Constructions.Network

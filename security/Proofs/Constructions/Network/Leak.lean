@@ -161,4 +161,59 @@ theorem secrets_le {p : Params} {c : Commitment} {e : Evidence} {pub : Public} {
         refine Nat.pow_le_pow_right two_pos ?_
         rw [Public.K, hs, hc]; omega
 
+/-! ## From an accepted run to good windows -/
+
+/-- Window `i`'s leak relation when the secret is `z`: what the sampled audit gives, but for `window_error`. -/
+def Run.LeakRelation (R : Run) (z : R.Z) (i : Fin R.n) : Prop :=
+  RLeakCertifier R.H R.D.commit R.D.parse R.D.partition R.L R.K R.S R.lay R.k R.δ
+    (fun s => AsReg s.prog (R.lay s) (R.k s) (R.reg s)) R.J R.tops (R.x z i) (R.wit z i)
+
+/-- **Gap: what an accepted window lacks to be good, past the leak relation.** For every secret whose run is accepted
+(`acc`) and every window, the statement is in the audit's scope and registered as `sw i`, the trace holds the registered
+values at the registered inputs, and the attester's records are complete, of the horizon's length, with jitter below `J`.
+Open: the period check opens no registered input, compares no jitter, and verifies no answer (`answersVerified_vacuous`). -/
+def Run.AcceptedHeld (R : Run) (acc : R.Z → Prop) : Prop :=
+  ∀ z ∈ R.Zs, acc z → ∀ i, ScopeAcc R.D R.lay R.k (R.x z i) ∧ ∃ s, R.D.parse (R.x z i) = some s ∧
+    SameRegistration R.D R.lay R.k R.reg (R.sw i) s ∧
+    (∀ g ∈ R.reg s, traceVal s.prog ((R.wit z i).val R.H R.D.commit s) g = R.ρ i g) ∧
+    Covered (R.k s) (R.seen z i) ∧ (R.seen z i).length = R.k s ∧ ∀ y ∈ R.seen z i, y.jitter < R.J
+
+/-- **The caller**: under `AcceptedHeld`, the secrets whose runs are accepted and whose every window has its leak relation
+number at most `2^K`. -/
+theorem accepted_secrets_le {p : Params} {c : Commitment} {e : Evidence} {pub : Public} {prof : Profile}
+    (h : periodCheck p c e = .accept pub prof) (R : Run) (shaped : R.Shaped) (trusted : R.Trusted)
+    (registers : R.Registers) (sampled : R.D.KS R.H) (binds : R.D.commit.Binds R.H) (counted : R.Counted p pub)
+    {acc : R.Z → Prop} (held : R.AcceptedHeld acc) :
+    {z | z ∈ R.Zs ∧ acc z ∧ ∀ i, R.LeakRelation z i}.encard ≤ ((2 ^ pub.K : ℕ) : ℕ∞) :=
+  (Set.encard_le_encard (by rintro z ⟨hz, ok, rel⟩; exact ⟨hz, fun i => ⟨rel i, held z hz ok i⟩⟩)).trans
+    (secrets_le h R shaped trusted registers sampled binds counted)
+
+/-- **The error of one window**: a prover makes the sampled audit accept a statement in its scope without the leak
+relation with probability at most `δ` and the proof system's error (`κ` holds both), the extraction's collisions and the
+collisions with the attester's openings. -/
+theorem window_error (R : Run) (shaped : R.Shaped) (trusted : R.Trusted) (sampled : R.D.KS R.H)
+    (binds : R.D.commit.Binds R.H) {m : Msg} (scope : ScopeAcc R.D R.lay R.k m) {Ω : Type} [Fintype Ω] [Nonempty Ω]
+    (P : Prover Ω) :
+    PrBad R.H R.D.V (RLeakCertifier R.H R.D.commit R.D.parse R.D.partition R.L R.K R.S R.lay R.k R.δ
+        (fun s => AsReg s.prog (R.lay s) (R.k s) (R.reg s)) R.J R.tops) R.D.E m P ≤
+      R.D.κ R.δ m + Real.sqrt (R.D.γ m * PrB R.H R.D.V P m) + (Bext R.H R.D.V R.D.E Ω P m).Pr R.H +
+        (Btap R.H R.D.V R.D.E R.D.commit R.D.parse R.tops Ω P m).Pr R.H :=
+  (monitoringPeriodLeak R.H R.D sampled R.L R.K R.S R.lay R.k R.δ shaped.δ_nonneg R.reg R.J R.sw R.Pw shaped.parts
+    R.ρ R.op R.β shaped.bits R.arr R.f R.tap R.run trusted R.cap R.Ss shaped.caps shaped.fits R.Zs R.schedOf R.srvOf
+    shaped.scheds R.dec shaped.decodes R.x R.wit R.tops binds).1 m scope Ω P
+
+/-- **`K` at the deployed default schedule** (16 lanes, 600 buckets of 100 ms, 4,096 egress cells): the schedules' and
+the cells' terms alone are 249,600 bits for one execution phase of a minute, before any free input, incorrect block or
+jitter. -/
+theorem default_floor {p : Params} {c : Commitment} {e : Evidence} {pub : Public} {prof : Profile}
+    (h : periodCheck p c e = .accept pub prof) (cells : p.cells = defaultSchedule.rowsCells 1) : 249600 ≤ pub.K := by
+  obtain ⟨hs, hc, -⟩ := public_terms h
+  have hr : defaultSchedule.rowsCells 1 = Array.ofFn fun _ : Fin 9600 => 4096 := by
+    ext <;> simp [Schedule.rowsCells, defaultSchedule]
+  have hv : clog2 (4096 + 1) = 13 := by decide +kernel
+  have : capsTerm p.cells = 124800 := by
+    rw [cells, hr, Properties.NetworkPeriod.capsTerm_ofFn, hv]; simp
+  rw [Public.K, hs, hc]
+  omega
+
 end Verity.Constructions.Network

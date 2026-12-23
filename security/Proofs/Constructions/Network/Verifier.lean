@@ -128,6 +128,165 @@ theorem period_facts {pub : Public} {prof : Profile} (h : periodCheck p c e = .a
            partly := rowsTiedCharged _ _ _ _ _ h
            cap := rowsCapPublished _ _ _ _ _ h }, attested_of_accept h⟩
 
+/-! ### The exact characterisation, and what the verdict does not read -/
+
+/-- Every finding the check looks for, in its order: the entries' signed starts, the execution phases, one δ over the
+scans, the frame format, the connection rows, the audits, the wiring, the state, the tied inputs, the first start, the ok
+bits and the class circuit. -/
+def findings (p : Params) (c : Commitment) (e : Evidence) : List (Option (Core.Verdict × String)) :=
+  match p.form with
+  | .rows s sd _ =>
+    let ws := rowsExecutionPhases p c e s sd
+    let scans := ws.filterMap (·.toOption.join)
+    (startChecks p e).toList ++ ws.toList.map findingOf ++
+      [scans[0]?.bind fun (f0, _) => (scans.find? (·.1.delta != f0.delta)).map fun (f, _) =>
+          (.reject, s!"a scan's δ {f.delta.toString} is not the period's, {f0.delta.toString}"),
+        rowsWfCheck p, connectionRowsCheck p] ++ (auditChecks p c e).toList.map findingOf ++ (wiredChecks p c).toList ++
+      ((stateChecks p c).toList ++ (tiedInputChecks p e).toList) ++ (scanStartChecks p c).toList ++
+      (okChecks p c).toList ++ (heldChecks p c).toList
+
+theorem firstFinding_eq_none {fs : List (Option (Core.Verdict × String))} (h : ∀ f ∈ fs, f = none) :
+    firstFinding fs = none := by
+  have h1 : (fs.findSome? fun f => f.filter (·.1 == .reject)) = none :=
+    List.findSome?_eq_none_iff.mpr fun f hf => by rw [h f hf]; rfl
+  simp only [firstFinding, h1]
+  exact List.findSome?_eq_none_iff.mpr fun f hf => h f hf
+
+/-- **The period check accepts exactly when the sizes match and it has no finding.** -/
+theorem period_accepts_iff : (∃ pub prof, periodCheck p c e = .accept pub prof) ↔
+    (c.windows.size = p.windows ∧ c.audits.size = p.audits.size ∧ e.windows.size = c.windows.size ∧
+      e.audits.size = c.audits.size) ∧ ∀ f ∈ findings p c e, f = none := by
+  obtain ⟨s, sd, scan, hform⟩ : ∃ s sd scan, p.form = .rows s sd scan := by
+    cases hf : p.form with | rows s sd scan => exact ⟨s, sd, scan, rfl⟩
+  constructor
+  · rintro ⟨pub, prof, h⟩
+    refine ⟨(period_facts h).1.sizes, ?_⟩
+    replace h : check p c e = .accept pub prof := h
+    unfold check at h
+    split at h
+    · cases h
+    split at h
+    · cases h
+    split at h
+    · cases h
+    split at h
+    · cases h
+    simp only [hform] at h
+    split at h
+    · cases h
+    · cases h
+    · rename_i hF
+      simp only [findings, hform]
+      exact firstFinding_none hF
+  · rintro ⟨⟨h1, h2, h3, h4⟩, hf⟩
+    have hF := firstFinding_eq_none hf
+    simp only [findings, hform] at hF
+    change ∃ pub prof, check p c e = .accept pub prof
+    unfold check
+    simp only [h1, h2, h3, h4, ne_eq, not_true_eq_false, ↓reduceIte, hform]
+    split
+    · rename_i hG; exact absurd (hF.symm.trans hG) (by simp)
+    · rename_i hG; exact absurd (hF.symm.trans hG) (by simp)
+    · exact ⟨_, _, rfl⟩
+
+/-- **The verdict does not read the jitter bound**, from which `K` takes its jitter term: whatever bound the caller names,
+the same runs are accepted. -/
+theorem jitter_unread (J : ℕ) (h : ∃ pub prof, periodCheck p c e = .accept pub prof) :
+    ∃ pub prof, periodCheck { p with jitter := J } c e = .accept pub prof := by
+  rw [period_accepts_iff] at h ⊢
+  exact h
+
+/-- An answer with a reason, which one-stage's verifier gives with no accept. -/
+def marked (x : Core.Answer) : Core.Answer := if x.verdict = .accept then { x with reason := some (x.reason.getD "") } else x
+
+theorem answered_marked (what : String) (reg : Lean.Json) (x : Core.Answer) :
+    answered what reg (marked x) = answered what reg x := by
+  unfold marked
+  split
+  · simp only [answered, Option.getD_some]
+  · rfl
+
+/-- The evidence with every accepting answer marked. -/
+def markedEvidence (e : Evidence) : Evidence :=
+  { e with audits := e.audits.map marked, windows := e.windows.map fun x => { x with answer := marked x.answer } }
+
+theorem findings_marked : findings p c (markedEvidence e) = findings p c e := by
+  have h1 : ∀ s sd, rowsExecutionPhases p c (markedEvidence e) s sd = rowsExecutionPhases p c e s sd := by
+    intro s sd
+    simp only [rowsExecutionPhases, markedEvidence, Array.zip_map_right, Array.zipIdx_map, Array.map_map]
+    congr 1
+    funext ⟨⟨reg, x⟩, i⟩
+    simp [rowsExecutionPhaseCheck, answered_marked]
+  have h2 : auditChecks p c (markedEvidence e) = auditChecks p c e := by
+    simp only [auditChecks, markedEvidence, Array.zip_map_right, Array.zipIdx_map, Array.map_map]
+    congr 1
+    funext ⟨⟨⟨a, reg⟩, x⟩, i⟩
+    simp [auditCheck, answered_marked]
+  have h3 : tiedInputChecks p (markedEvidence e) = tiedInputChecks p e := by
+    unfold tiedInputChecks
+    split
+    simp only [markedEvidence, Array.zipIdx_map, Array.map_map]
+    congr 1
+    funext ⟨x, i⟩
+    simp only [Function.comp_def, Prod.map, id, tiedInputCheck, tiedInputWired, tiedUnheld, marked]
+    split <;> rfl
+  simp only [findings, h1, h2, h3]
+  rfl
+
+theorem answered_accept {what : String} {reg : Lean.Json} {x : Core.Answer} {y : Core.Integrity × Lean.Json}
+    (h : answered what reg x = .ok y) : x.verdict = .accept := by
+  unfold answered at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · assumption
+  · cases h
+  · cases h
+
+/-- **The check does not verify the answers it reads.** The deployed `AnswersVerified`, that each is one the one-stage
+verifier gives, holds only if no accepted period has an answer: a period accepted with some is accepted with answers no
+run of that verifier gives. Whoever hosts the check must run that verifier. -/
+theorem answersVerified_vacuous (verified : AnswersVerified) {pub : Public} {prof : Profile}
+    (h : periodCheck p c e = .accept pub prof) : answersRead e = #[] := by
+  obtain ⟨pub', prof', h'⟩ : ∃ pub prof, periodCheck p c (markedEvidence e) = .accept pub prof := by
+    have := period_accepts_iff.mp ⟨pub, prof, h⟩
+    rw [period_accepts_iff, findings_marked]
+    simpa [markedEvidence] using this
+  have never : ∀ x ∈ answersRead e, x.verdict ≠ .accept := by
+    intro x hx hv
+    have hm : marked x ∈ answersRead (markedEvidence e) := by
+      have : answersRead (markedEvidence e) = (answersRead e).map marked := by
+        simp [answersRead, markedEvidence, Function.comp_def]
+      rw [this]; exact Array.mem_map_of_mem hx
+    obtain ⟨a, b, d, hans⟩ := verified _ _ _ _ _ h' _ hm
+    have hr : (marked x).reason.isSome = true ∧ (marked x).verdict = .accept := by simp [marked, hv]
+    rw [← hans] at hr
+    unfold Core.Protocol.answer at hr
+    repeat' split at hr
+    all_goals simp at hr
+  obtain ⟨⟨-, h2, h3, h4⟩, -⟩ := period_accepts_iff.mp ⟨pub, prof, h⟩
+  obtain ⟨s, sd, scan, hform⟩ : ∃ s sd scan, p.form = .rows s sd scan := by
+    cases hf : p.form with | rows s sd scan => exact ⟨s, sd, scan, rfl⟩
+  have hw : e.windows = #[] := by
+    by_contra hn
+    have h0 : 0 < e.windows.size := Array.size_pos_iff.mpr hn
+    have hx := Array.getElem?_eq_getElem h0
+    obtain ⟨-, -, -, -, _, _, _, ha, -⟩ := (period_facts h).2 s sd scan hform 0 _ _
+      (Array.getElem?_eq_getElem (h3 ▸ h0)) hx
+    exact never _ (Array.mem_append_right _ (Array.mem_map_of_mem (Array.getElem_mem h0))) (answered_accept ha)
+  have ha : e.audits = #[] := by
+    by_contra hn
+    have h0 : 0 < e.audits.size := Array.size_pos_iff.mpr hn
+    obtain ⟨-, -, -, -, has, -⟩ := check_rows hform h
+    obtain ⟨f, hf⟩ := findingOf_none (has _ (Array.mem_of_getElem? (auditChecks_getElem?
+      (Array.getElem?_eq_getElem (show 0 < p.audits.size by omega)) (Array.getElem?_eq_getElem (show 0 < c.audits.size by omega))
+      (Array.getElem?_eq_getElem h0))))
+    obtain ⟨_, _, hans, -⟩ := auditCheck_facts hf
+    exact never _ (Array.mem_append_left _ (Array.getElem_mem h0)) (answered_accept hans)
+  simp [answersRead, hw, ha]
+
 end Period
 
 end Verity.Constructions.Network

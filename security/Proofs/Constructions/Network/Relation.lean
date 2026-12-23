@@ -102,10 +102,11 @@ structure Device.Honest {p : Params} (D : Device p) : Prop where
   truthful : ∀ e ∈ D.log, e.session = p.session → ∀ κ, (e.direction, e.link) = boundary p κ →
     ∀ w < p.windows, e.window = (w : Int) → D.Records κ w e.head
 
-/-- **Assumption: the attester's signatures are not forged.** What verifies under the registered key is a message of a
-record in its log. -/
-def Device.Unforged {p : Params} (D : Device p) : Prop :=
-  ∀ m sig, LmsVerifies p m sig → ∃ e ∈ D.log, e.Message m
+/-- **Assumption: no signature the run published is a forgery.** A message that a published certificate's signature
+verifies on, under the registered key, is that of a record in the attester's log. It is about the run's own signatures:
+some signature verifies on every message, so no log would satisfy it of all. -/
+def Device.Unforged {p : Params} (D : Device p) (c : NetworkVerifier.Check.Commitment) : Prop :=
+  ∀ r ∈ c.records, ∀ m, LmsVerifies p m r.certificate.signature → ∃ e ∈ D.log, e.Message m
 
 /-- The strings hashed in a run: the check's over the certified records `c`, and the attester's over its log and the
 grids it saw. -/
