@@ -4,7 +4,6 @@ import verity.protocols.proof.SPOT
 import evidence.Examples.Rounds.Disclosure
 import evidence.Examples.Rounds.Parties
 import verity.runtime.Runtime
-import security.Properties.Reference.Fixed
 
 /-! CPU replay of the plain Flock fixture. Each stage-one block groups two
 independent instances. Omit one pair, then sample sixteen of the thirty
@@ -164,12 +163,12 @@ def main (args : List String) : IO Unit := do
   let n := answers.size
   let graph := exampleGraph setting root rows
   let fixed := normalize graph
-  let wire := fixed.protocol
+  let rounds := fixed.slots.length + 1
   let sent := #[some root,some [true,true,false,true],some (childRoot rows (design.stageOne 11)),some (second sample)] ++ answers
   let challengeWidths := fixed.challenges.map Prod.snd
   Playback.need (challengeWidths == [4,8 * SPOT.challengeBytes 30 16] ++
-    setting.schedule.coinTurns.map Prod.snd && wire.length == 4+n+1) "changed Flock schedule"
-  IO.eprintln s!"Checked the normalized schedule of {wire.length} rounds"
+    setting.schedule.coinTurns.map Prod.snd && rounds == 4+n+1) "changed Flock schedule"
+  IO.eprintln s!"Checked the normalized schedule of {rounds} rounds"
   let out ← IO.ofExcept (runFlow graph Move.action (Playback.provider sent) (fun _ _ => pure ()) Fin.elim0)
   Playback.need (out () == some [true]) "direct Flock verdict"
   IO.eprintln s!"Direct SPOT over Flock passed, {n} Flock messages"
@@ -193,11 +192,14 @@ def main (args : List String) : IO Unit := do
     (fun request => IO.ofExcept (Playback.provider provided request)) Fin.elim0
   Playback.need (separate () == result ()) "separate recursive parties"
   IO.eprintln "Separate prover and verifier agreed with transparent recursion"
-  let h ← IO.ofExcept (runFixed graph (Playback.provider sent) Fin.elim0)
+  let .ok transcript := fixed.transcript | throw (IO.userError "normalized transcript")
+  let messages ← IO.ofExcept (runFlow transcript id (Playback.provider sent)
+    (fun _ _ => throw "unresolved branch") Fin.elim0)
+  let h := Array.ofFn messages
   let actual := (h.extract 4 (4+n)).toList.mapM id
-  Playback.need (h.extract 0 4 == sent.extract 0 4 && h.back? == some (some [true]) &&
+  Playback.need (h.extract 0 4 == sent.extract 0 4 &&
     actual.bind (decode setting.schedule.turns.toArray) == answers.toList.mapM id)
-    "normalized run changed messages or verdict"
+    "normalized run changed messages"
   IO.eprintln s!"Normalized replay matched all messages and {challengeWidths.length} challenges"
   let check := fun m => (runFlow wrapped (fun op => op) (Playback.provider m)
     (fun _ _ => throw "unresolved branch") Fin.elim0).toOption.bind (· ()) == some [false]

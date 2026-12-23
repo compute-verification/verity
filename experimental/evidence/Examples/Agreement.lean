@@ -1,4 +1,4 @@
-import security.Proofs.Conjunction
+import evidence.Proofs.Reference.Matrix
 import security.Proofs.Protocols.Policy
 import evidence.Examples.Rounds.Period
 
@@ -152,16 +152,16 @@ structure Checks {n : Nat} (t : RunInputs Input n) (m : History) (d : Commitment
 def decisionRound := direct.length - 1
 private def joined := (direct[decisionRound]?.map Round.dependencies).getD []
 
-theorem decisionIndex : decision direct "P" "V" 0 = some decisionRound := by with_unfolding_all rfl
+theorem decisionIndex : fixtureDecision direct "P" "V" 0 = some decisionRound := by with_unfolding_all rfl
 
 set_option maxRecDepth 2048 in
 /-- Follow the verdict to each child in the same play. An interleaving
     changes the physical positions without changing the local claims. -/
 theorem agreement {n : Nat} {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k → Bool)
     (P : Program Op n) (t : RunInputs Input n)
-    (yes : (observe eval direct "P" "V" 0 P t).verdict = some true) :
+    (yes : (fixtureObserve eval direct "P" "V" 0 P t).verdict = some true) :
     ∃ m d, Checks t m d := by
-  obtain ⟨j,m,which,ran,pos⟩ := positive eval P t yes
+  obtain ⟨j,m,which,ran,pos⟩ := fixturePositive eval P t yes
   rw [decisionIndex] at which
   cases which
   have v : ("V" : Party) ≠ "P" := by decide

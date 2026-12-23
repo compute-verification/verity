@@ -1,4 +1,3 @@
-import security.Properties.Reference.Recursion
 import evidence.Constructions.Subset
 import evidence.Examples.Rounds.Period
 import security.Proofs.Protocols.Recursion
@@ -23,11 +22,14 @@ theorem sampleIdentity : ∀ i : Fin 4, ∀ j : Fin 2,
     design.decode (firstBits i) [j == 1] = some (i,j) ∧ selected (firstBits i) = some i := by
   decide
 
+private def answers (w : Coins) : Execution.Answers Input :=
+  ⟨"P",fun _ => supplyCoins w,fun _ => none⟩
+
 theorem firstCoins (d : Message) :
     PublicCoins design.pairs 2 (fun _ => some ())
-      (fun w => proof[0].run (supplyCoins w) (fun _ => some d)) := by
-  apply (publicCoins_iff design.pairs (fun _ => some ()) [0] Input.stageOne 2
-    (fun _ _ => some d) supplyCoins (by intros; rfl)).mpr
+      (fun w => Execution.answer (answers w) 0 (.challenge "V" (.stageOne,2)) (some [d])) := by
+  apply (publicCoins_iff design.pairs (fun _ => some ()) Input.stageOne 2
+    (fun _ => some [d]) answers (fun _ => 0) (by intro; exact (by decide : ("V" : String) ≠ "P")) (by intros; rfl)).mpr
   intro _ r
   change hits design.pairs (fun w => some () = some () ∧
       some (firstBits w.1) = some (List.ofFn r)) * 2^2 =
@@ -40,9 +42,9 @@ theorem firstCoins (d : Message) :
 
 theorem secondCoins (reply : Fin 4 → Option Message) :
     PublicCoins design.pairs 1 (fun w => (reply w.1).map (Prod.mk w.1))
-      (fun w => proof[2].run (supplyCoins w) (fun _ => reply w.1)) := by
+      (fun w => Execution.answer (answers w) 2 (.challenge "V" (.stageTwo,1)) ((reply w.1).map (fun m => [m]))) := by
   apply (publicCoins_iff design.pairs (fun w => (reply w.1).map (Prod.mk w.1))
-    [2] Input.stageTwo 1 (fun w _ => reply w.1) supplyCoins ?_).mpr
+    Input.stageTwo 1 (fun w => (reply w.1).map (fun m => [m])) answers (fun _ => 2) (by intro; exact (by decide : ("V" : String) ≠ "P")) ?_).mpr
   · refine PublicCoins.product (n := 1) design.first design.second
       (fun a => (reply a).map (Prod.mk a)) (fun b => [b == 1]) rfl ?_
     intro r
@@ -145,8 +147,9 @@ private def answer : Provider Data (Except String) :=
 theorem independent_abort :
     ((runFlow independent Move.action answer (fun _ _ => pure ()) Fin.elim0).map
       (fun out => out ())) = .ok (some [true]) ∧
-    (normalize independent).protocol.results answer = .ok [none] :=
-  ⟨rfl,rfl⟩
+    (let g := (normalize independent).graph.toOption.get (by rfl)
+     (runFlow g id answer (fun _ _ => pure ()) Fin.elim0).map (fun out => out ())) = .ok none :=
+  by with_unfolding_all exact ⟨rfl,rfl⟩
 
 -- Both arms request the same bit key. The statement chooses the arm
 -- before either bit arrives. The reserved slots get independent bits.
@@ -166,8 +169,9 @@ theorem malformed_selector :
     let give : Provider Data Id := fun {_ _} req => match req with
       | .bit => some [true]
     let live := runFlow src Move.action give (fun _ _ => pure ()) (fun _ => some [])
-    let padded := a.protocol.foldlM (Protocol.step (fun _ r => r.respond give)) #[some []]
-    live.run () = none ∧ padded.run.back? = some (some [false]) := by
+    let padded := a.graph.toOption.map fun g =>
+      (runFlow g id give (fun _ _ => pure ()) (fun _ => some [])).run ()
+    live.run () = none ∧ padded = some (some [false]) := by
   with_unfolding_all exact ⟨rfl,rfl⟩
 
 private abbrev W := Bool × Bool

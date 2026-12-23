@@ -13,10 +13,11 @@ definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causalit
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,Recursion,Commitment,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
-reference=(security/Properties/Reference/{Round,Schedule,Recursion,Fixed})
-properties=("${reference[@]}" security/Properties/{Computation,Period,Policy,SPOT,Compute,Recursion})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Correspondence,Complexity,Finite,Composition,Computation,Conjunction,Protocols/Dataflow,Protocols/Composition,Period,Causality,Models/Hardware}
-  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,Fixed,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
+reference=(evidence/Reference/{Round,Schedule,Recursion,Fixed})
+comparisons=(evidence/Proofs/Reference/{Schedule,Fixed,Challenges,Padding,Conceal,Matrix})
+properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Compute,Recursion})
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Correspondence,Complexity,Finite,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
+  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Dataflow,Composition,Verity,proof/SPOT,proof/Normalize,proof/Recursion}
@@ -62,17 +63,17 @@ case "${1:-}" in
     fi
     ;;
   --accounting|--proofs|"")
-    modules=("${implementation[@]}" "${claims[@]}" "${accounting[@]}" "${roundExamples[@]}"
+    modules=("${implementation[@]}" "${claims[@]}" "${accounting[@]}" "${reference[@]}" "${comparisons[@]}" "${roundExamples[@]}"
       evidence/Constructions/Subset "${measurements[@]}")
     files=(verity/**/*.lean security/Definitions/*.lean security/Definitions/Protocols/*.lean
       security/Definitions/Models/Hardware.lean security/Properties/**/*.lean security/Proofs/*.lean
       security/Proofs/Models/Hardware.lean security/Proofs/Protocols/*.lean security/Proofs/Accounting/**/*.lean
       evidence/Constructions/*.lean evidence/Constructions/Flock/Frames.lean
-      evidence/Examples/{Agreement,Accounting}.lean evidence/Examples/{Matrix,Rounds}/*.lean evidence/Proofs/Accounting/*.lean)
+      evidence/Reference/*.lean evidence/Proofs/Reference/*.lean evidence/Examples/{Agreement,Accounting}.lean evidence/Examples/{Matrix,Rounds}/*.lean evidence/Proofs/Accounting/*.lean)
     if [[ "${1:-}" != --accounting ]]; then
       modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}" "${studies[@]}")
       files=(verity/**/*.lean security/**/*.lean evidence/Constructions/*.lean evidence/Constructions/Flock/Frames.lean
-        evidence/Examples/**/*.lean evidence/Proofs/**/*.lean)
+        evidence/Reference/*.lean evidence/Examples/**/*.lean evidence/Proofs/**/*.lean)
     fi
     if [[ $# == 0 ]]; then executable=("${implementation[@]}" "${reference[@]}" "${roundExamples[@]}"); fi
     ;;

@@ -1,14 +1,63 @@
-import security.Properties.Period
-import security.Definitions.Composition
+import evidence.Reference.Schedule
+import security.Proofs.Period
 import verity.protocols.Verity
 
-/-! The component error events can refer to their own verdicts in the
-    combined run. No assumptions about independent challenges or aborts. -/
+/-! The old fixed matrix fixture addresses its 37 turns by number.
+    Keep its comparison local to evidence. Replay and materialization
+    use the same prover semantics as graph execution. -/
 set_option autoImplicit false
+namespace Verity.Program
+open Rounds (Party Inputs)
+variable {I : Inputs}
+/-- Other parties use their actual requests and functions. The experiment
+    supplies a request handler per round, including clocks and coins. -/
+def answer (p : Party) (input : Nat → Rounds.Provider I Id)
+    (reply : Nat → Option Rounds.Message) (i : Nat) (r : Rounds.Round I)
+    (xs : List Rounds.Message) : Except String (Option Rounds.Message) :=
+  .ok (if r.party == p then reply i else r.respond (input i) xs)
+
+def play (a : Rounds.Protocol I) (p : Party) (input : Nat → Rounds.Provider I Id)
+    (reply : Nat → Option Rounds.Message) : Except String Rounds.History :=
+  a.interact (answer p input reply)
+
+/-- Reusing P's own reply adds no external input. -/
+def delivery (a : Rounds.Protocol I) (p : Party) (m : Rounds.History)
+    (i : Nat) : Nat → Option (List Event) := fun j => do
+  let sender ← a[j]?.map Rounds.Round.party
+  let xs ← (m.toList.take i)[j]?.join
+  if sender == p then return []
+  return (frame (some xs)).map (Event.deliver (.message sender))
+
+def numberedTurns (a : Rounds.Protocol I) (p : Party) (m : Rounds.History) : List Turn :=
+  (List.range a.length).map fun i => Id.run do
+    let some r := a[i]? | return ⟨[],[]⟩
+    unless r.party == p do return ⟨[],[]⟩
+    let some inputs := r.dependencies.mapM (delivery a p m i)
+      | return ⟨[],[]⟩
+    return ⟨inputs.flatten,frame (m[i]?.join)⟩
+
+end Verity.Program
 
 namespace Verity.Properties
 open Rounds (Party Inputs Protocol Round andBits)
 variable {I : Inputs} {n : Nat} {Op : Nat → Type}
+
+/-- Only a labelled verifier result can be a decision. -/
+def fixtureDecision (a : Rounds.Protocol I) (p v : Party) (i : Nat) : Option Nat := do
+  guard (p != v)
+  let j ← a.outputs[i]?
+  guard (a[j]?.map Rounds.Round.party == some v)
+  return j
+
+/-- Interpret the designated output of the actual run. Even a positive
+    verdict without a matching program remains in the experiment. -/
+def fixtureObserve (eval : ∀ {k}, Op k → Bits k → Bool) (a : Rounds.Protocol I) (p v : Party) (i : Nat)
+    (P : Program Op n) (t : RunInputs I n) : Observation Op := Id.run do
+  let some j := fixtureDecision a p v i | return {}
+  let .ok m := Program.play a p t.input t.reply | return {}
+  let h := Program.replay eval P t.initial t.fresh (Program.numberedTurns a p m) (some (j+1))
+  return ⟨bit (m[j]?.join), h.map fun h =>
+    ⟨h.2.circuit, h.2.circuit.evaluate eval h.2.inputs⟩⟩
 
 private theorem read_true {ids : List Nat} {read : Nat → Option Rounds.Message}
     {xs : List Rounds.Message} (ok : ids.mapM read = some xs)
@@ -135,7 +184,7 @@ theorem transmitted {p : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds
     {i : Nat} {r : Round I} {msg : Rounds.Message}
     (ran : Program.play a p t.input t.reply = .ok m)
     (atRound : a[i]? = some r) (owner : r.party = p) (sent : m[i]?.join = some msg) :
-    ((Program.turns a p m)[i]?).map Program.Turn.outgoing = some (Program.frame (some msg)) := by
+    ((Program.numberedTurns a p m)[i]?).map Program.Turn.outgoing = some (Program.frame (some msg)) := by
   unfold Program.play Protocol.interact at ran
   split at ran <;> try contradiction
   have available : ∀ j ∈ r.dependencies, j < i ∧ (m[j]?.join).isSome :=
@@ -154,7 +203,7 @@ theorem transmitted {p : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds
         hv,List.getElem?_eq_getElem (Nat.lt_trans ok.1.1 lt),Option.map_some,bind,Option.bind_some]
       split <;> simp
   obtain ⟨xs,args⟩ := ready r.dependencies available
-  simp only [Program.turns,List.getElem?_map,List.getElem?_range lt,Option.map_some,
+  simp only [Program.numberedTurns,List.getElem?_map,List.getElem?_range lt,Option.map_some,
     atRound,owner,beq_self_eq_true,sent]
   simp only [args]
   rfl
@@ -197,14 +246,6 @@ theorem checked {p v : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds.H
   obtain ⟨s,h,good⟩ := (Option.any_eq_true ..).mp ok
   exact ⟨s,h,_,rfl,good⟩
 
-/-- A shared input has one meaning, regardless of how many children use it. -/
-theorem _root_.Verity.Security.Proves.at_input {S : Type}
-    {req : Option S} {R : S → Prop} {one : Prop} {s : S}
-    (h : Security.Proves req R one) (read : req = some s) (yes : one) : R s := by
-  obtain ⟨_,eq,ok⟩ := h yes
-  cases Option.some.inj (eq.symm.trans read)
-  exact ok
-
 /-- An AND can itself be a child of another protocol. -/
 theorem conjuncts {p v : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds.History}
     {i : Nat} {ids : List Nat} {label : Bool}
@@ -214,12 +255,12 @@ theorem conjuncts {p v : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds
   obtain ⟨xs,args,result⟩ := answered t ran wire other yes
   exact read_true args result
 
-theorem positive {a : Protocol I} {p v : Party} {i : Nat}
+theorem fixturePositive {a : Protocol I} {p v : Party} {i : Nat}
     (eval : ∀ {k}, Op k → Bits k → Bool) (P : Program Op n) (t : RunInputs I n)
-    (yes : (observe eval a p v i P t).verdict = some true) :
-    ∃ j m, decision a p v i = some j ∧ Program.play a p t.input t.reply = .ok m ∧
+    (yes : (fixtureObserve eval a p v i P t).verdict = some true) :
+    ∃ j m, fixtureDecision a p v i = some j ∧ Program.play a p t.input t.reply = .ok m ∧
       m[j]?.join = some [true] := by
-  unfold observe at yes
+  unfold fixtureObserve at yes
   split at yes <;> try contradiction
   rename_i j selected
   split at yes <;> try contradiction
@@ -228,5 +269,35 @@ theorem positive {a : Protocol I} {p v : Party} {i : Nat}
   change bit (m[j]?.join) = some true at yes
   unfold bit at yes
   split at yes <;> simp_all
+
+variable (eval : ∀ {k}, Op k → Bits k → Bool)
+/-- Reuse the history that supplied the checks. An arbitrary witness
+    for a successful play could describe a different set of replies. -/
+theorem replayed {a : Rounds.Protocol I} {p v : Party} {i j : Nat}
+    (P : Program Op n) (t : RunInputs I n) {m : Rounds.History} {c : Computation Op}
+    (which : fixtureDecision a p v i = some j)
+    (played : Program.play a p t.input t.reply = .ok m)
+    (known : (fixtureObserve eval a p v i P t).actual = some c) :
+    ∃ h, Program.Realizes eval P t.initial t.fresh (Program.numberedTurns a p m) (j+1) h ∧
+      c = ⟨h.2.circuit,h.2.circuit.evaluate eval h.2.inputs⟩ := by
+  simp only [fixtureObserve,which,played,Id.run] at known
+  obtain ⟨h,path,rfl⟩ := Option.map_eq_some_iff.mp known
+  exact ⟨h,path,rfl⟩
+
+/-- Each published bit has a designated source in the observed circuit.
+    The rule for finding it only inspects earlier frame lengths. -/
+theorem fixturePublished {a : Rounds.Protocol I} {p v : Party} {i j : Nat}
+    (P : Program Op n) (t : RunInputs I n) {m : Rounds.History} {c : Computation Op}
+    (which : fixtureDecision a p v i = some j)
+    (played : Program.play a p t.input t.reply = .ok m)
+    (known : (fixtureObserve eval a p v i P t).actual = some c)
+    {r width : Nat} {x : Bits width} (lt : r ≤ j)
+    (owner : a[r]?.map Rounds.Round.party = some p)
+    (msg : m[r]?.join = some (List.ofFn x)) :
+    Materialized c.2 x (Program.replySource c.1
+      (((Program.numberedTurns a p m).take r).flatMap Program.Turn.outgoing).length) := by
+  obtain ⟨h,ok,rfl⟩ := replayed eval P t which played known
+  obtain ⟨_,atRound,party⟩ := Option.map_eq_some_iff.mp owner
+  exact ok.materialized (Nat.lt_succ_of_le lt) (transmitted t played atRound party msg)
 
 end Verity.Properties

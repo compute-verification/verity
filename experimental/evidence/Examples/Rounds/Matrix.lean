@@ -1,4 +1,4 @@
-import security.Properties.Reference.Schedule
+import evidence.Reference.Schedule
 import verity.protocols.proof.SPOT
 import verity.protocols.accounting.compute.PoUW
 import verity.protocols.accounting.compute.Compute

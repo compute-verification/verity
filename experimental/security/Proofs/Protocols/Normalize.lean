@@ -1,4 +1,5 @@
-import security.Properties.Reference.Recursion
+import verity.protocols.proof.Recursion
+import security.Proofs.Period
 import security.Proofs.Finite
 import verity.protocols.proof.Normalize
 import security.Proofs.Protocols.Composition
@@ -351,173 +352,129 @@ theorem erase (g : Interaction I p v (Fin n) Unit) (xs : List Message)
       some ((fun _ => [true]),[]) :=
   (replay_iff g xs canonical).mp accepted
 
-private def extend (env : Fin k → Nat) (j : Nat) (i : Fin (k+1)) : Nat :=
-  Sum.elim env (fun _ : Unit => j) (if h : i.val < k then .inl ⟨i.val,h⟩ else .inr ())
-
-private theorem extend_eq (env : Fin k → Nat) (j : Nat) :
-    List.ofFn (extend env j) = List.ofFn env ++ [j] := by
-  rw [List.ofFn_add]
-  simp [extend,List.ofFn_succ]
-
-private theorem range_args {args : List (Fin k)}
-    (eq : (List.range k).mapM (fun i => if h : i < k then some (⟨i,h⟩ : Fin k) else none)
-      = some args) (env : Fin k → Nat) :
-    List.ofFn (env ∘ args.toArray.toVector.get) = List.ofFn env := by
-  have back : ∀ (is : List Nat) (as : List (Fin k)),
-      is.mapM (fun i => if h : i < k then some (⟨i,h⟩ : Fin k) else none) = some as →
-      as.map Fin.val = is := by
-    intro is
-    induction is with
-    | nil => simp
-    | cons i is ih =>
-      intro as h
-      simp only [List.mapM_cons,Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq] at h
-      obtain ⟨j,hj,js,hjs,rfl⟩ := h
-      split at hj <;> try contradiction
-      cases hj
-      simp [ih _ hjs]
-  have map := back _ _ eq
-  have len := congrArg List.length map
-  simp at len
-  apply List.ext_getElem
-  · simp [len]
-  · intro i h₁ h₂
-    have hi : i < k := by simpa using h₂
-    have ha : i < args.length := len.symm ▸ hi
-    have pos := congrArg (fun ns => ns[i]?) map
-    simp [ha,hi] at pos
-    simp
-    apply congrArg env
-    exact Fin.ext pos
-
-private theorem imported {g : Protocol I} {a : Graph I k} {env : Fin k → Nat}
-    {ids : List Nat} {out : Nat} (rs : Protocol I) (v : Party) (f : List Message → Bool)
-    (built : readRounds (k := k) (k + rs.length)
-      (rs ++ [verdict v (List.range (k + rs.length)) f]) = some a)
-    (placed : Placed g a env ids (fun _ => out) []) :
-    ∃ js, ids = js ++ [out] ∧
-      g.unmark[out]? = some {verdict v (List.ofFn env ++ js) f with output := false} := by
-  induction rs generalizing k ids with
-  | nil =>
-    simp only [List.length_nil,Nat.add_zero,List.nil_append,readRounds] at built
-    split at built <;> try contradiction
-    rename_i deps args
-    simp only [Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq] at built
-    obtain ⟨_,rest,rfl⟩ := built
-    simp at rest
-    subst_vars
-    obtain ⟨j,more,rfl,wire,fin⟩ := Placed.step.mp placed
-    obtain ⟨same,rfl⟩ := Placed.ret.mp (Placed.rewire.mp fin)
-    have eq : j = out := by simpa using congrFun same ()
-    subst j
-    refine ⟨[],rfl,?_⟩
-    simp only [Action.wire,range_args args,List.append_nil] at wire ⊢
-    exact wire
-  | cons r rs ih =>
-    rw [List.cons_append,List.length_cons,show k + (rs.length+1) = k+1 + rs.length by omega,
-      readRounds] at built
-    split at built <;> try contradiction
-    rename_i deps args
-    simp only [Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq] at built
-    obtain ⟨_,rest,rfl⟩ := built
-    obtain ⟨j,more,rfl,_,fin⟩ := Placed.step.mp placed
-    obtain ⟨js,rfl,wire⟩ := ih (env := extend env j) rest (Placed.rewire.mp fin)
-    rw [extend_eq,List.append_assoc] at wire
-    exact ⟨j :: js,rfl,wire⟩
-
-private theorem finalWire {g : Protocol I} {a : Graph I k} {env : Fin k → Nat}
-    {ids : List Nat} {out : Nat} (b : Normalized I p v k)
-    (built : Graph.ofRounds k b.protocol = .ok a)
-    (placed : Placed g a env ids (fun _ => out) []) :
-    ∃ js, ids = js ++ [out] ∧
-      g.unmark[out]? = some {verdict v (List.ofFn env ++ js)
-        b.decide with output := false} := by
-  let pre : Protocol I := (b.slots.zipIdx k).map (fun (s,i) => s.round i)
-  have none : pre.outputs = [] := by
-    simp only [Protocol.outputs,List.filterMap_eq_nil_iff]
-    rintro ⟨r,i⟩ h
-    obtain ⟨s,h⟩ := List.mem_iff_getElem?.mp h
-    simp only [pre,List.getElem?_zipIdx,List.getElem?_map] at h
-    cases eq : b.slots[s]? with
-    | none => simp [eq] at h
-    | some slot =>
-      simp [eq] at h
-      obtain ⟨rfl,rfl⟩ := h
-      cases slot <;> rfl
-  have len : pre.length = b.slots.length := by simp [pre]
-  have shape : b.protocol.outputs = [pre.length] := by
-    unfold Protocol.outputs at none ⊢
-    rw [Normalized.protocol,List.zipIdx_append,List.filterMap_append,none]
-    simp [pre,List.zipIdx,verdict]
-  unfold Graph.ofRounds at built
-  rw [shape] at built
-  simp only [Normalized.protocol,← len] at built
-  split at built <;> try contradiction
-  rename_i body ok
-  cases built
-  exact imported pre v _ ok placed
-
 open Verity.Properties
-variable {g : Protocol I} {decl : Graph I 0} {policy : Message → Bool}
-    {proof : Graph I 1} {accounts : List (Graph I 1)}
 
-/-- Read the declaration and the active transcript from one period.
-    The argument follows policy. Its last position is the verdict. -/
-def projected (a : Normalized I p v 1)
-    (l : Rounds.Layout g v decl (policyCheck v policy :: proof :: accounts))
-    (m : History) : Option (Message × Transcript I v) := do
-  let d ← m[l.d]?.join
-  let r ← l.projections[1]?
-  let xs ← r.positions.dropLast.mapM (fun i => m[i]?.join)
-  guard (policy d && a.canonical (d :: xs))
+/-- Recover the statement and the selected transcript from the arguments
+    the verifier actually read, including in an interleaved child run. -/
+def projected (a : Normalized I p v 1) (log : Log) : Option (Message × Transcript I v) := do
+  let some (.turn _ q (some (d :: xs)) _) := log.getLast? | none
+  guard (q = v ∧ a.canonical (d :: xs) = true)
   return (d,a.project (d :: xs))
 
-variable (src : Interaction I p v (Fin 1) Unit)
-    (prepared : Graph.ofRounds 1 (normalize src).protocol = .ok proof)
-    (l : Rounds.Layout g v decl (policyCheck v policy :: proof :: accounts))
+/-- The last action of a normalized graph consumes the original inputs
+    followed by the scheduled messages. Missing inputs suppress the verdict. -/
+theorem finalCheck {a : Normalized I p v n} {proof : Graph I n} {answers : Execution.Answers I}
+    {log : Log} {x : Fin n → Option Message} {out : Unit → Option Message}
+    (prepared : a.graph = .ok proof) (diff : v ≠ answers.prover)
+    (played : Execution.Played answers proof x log out) :
+    ∃ (i : Nat) (values : Fin a.slots.length → Option Message),
+      let args := (List.ofFn x ++ List.ofFn values).mapM id
+      log.getLast? = some (.turn i v args (out ())) ∧
+      out () = args.map fun xs => [a.decide xs] := by
+  simp only [Normalized.graph,Bind.bind,Except.bind,pure,Except.pure] at prepared
+  split at prepared <;> try contradiction
+  cases prepared
+  obtain ⟨pre,last,vals,rfl,_,join⟩ := played.plug
+  obtain ⟨i,_,rfl,done⟩ := Execution.Played.step.mp join
+  obtain ⟨result,rfl⟩ := Execution.Played.ret.mp done
+  have args : List.ofFn (Sum.elim x vals ∘
+      (Fin.addCases Sum.inl Sum.inr : Fin (n+a.slots.length) → _)) =
+      List.ofFn x ++ List.ofFn vals := by
+    rw [List.ofFn_add]
+    simp
+    apply congrArg List.ofFn
+    funext j
+    change Sum.elim x vals (Fin.addCases (motive := fun _ => Fin n ⊕ Fin a.slots.length)
+      Sum.inl Sum.inr (Fin.castAdd a.slots.length j)) = x j
+    rw [Fin.addCases_left]; rfl
+  refine ⟨i,vals,?_⟩
+  rw [← result]
+  simp only [List.getLast?_concat,Function.comp_apply,Sum.elim_inr,args]
+  refine ⟨rfl,?_⟩
+  cases (List.ofFn x ++ List.ofFn vals).mapM id with
+  | none => rfl
+  | some xs =>
+    simp only [Execution.answer,Action.test,Option.bind_eq_bind,Option.bind_some,
+      beq_eq_false_iff_ne.mpr diff]
+    rfl
+
+/-- On an actual run, a positive graph verdict is equivalent to a complete,
+    canonical transcript whose active projection the source argument accepts. -/
+theorem graph_iff (g : Interaction I p v (Fin n) Unit)
+    {proof : Graph I n} {answers : Execution.Answers I} {log : Log}
+    {x : Fin n → Option Message} {out : Unit → Option Message}
+    (prepared : (normalize g).graph = .ok proof) (diff : v ≠ answers.prover)
+    (played : Execution.Played answers proof x log out) :
+    out () = some [true] ↔
+      ∃ i xs, log.getLast? = some (.turn i v (some xs) (out ())) ∧
+        (normalize g).canonical xs = true ∧
+        (replay g (fun j => xs[j.val]?.getD [])).run ((normalize g).project xs) =
+          some ((fun _ => [true]),[]) := by
+  obtain ⟨i,vs,last,eq⟩ := finalCheck prepared diff played
+  constructor
+  · intro yes
+    obtain ⟨xs,seen,ok⟩ := Option.map_eq_some_iff.mp (eq.symm.trans yes)
+    have good := (List.cons.inj ok).1
+    have canonical := (normalize g).canonical_of_decide _ good
+    exact ⟨i,xs,by rw [last,seen],canonical,erase g _ canonical good⟩
+  · rintro ⟨j,xs,hit,canonical,ok⟩
+    have seen := (Delivery.turn.inj (Option.some.inj (last.symm.trans hit))).2.2.1
+    rw [eq,seen,Option.map_some,(replay_iff g xs canonical).mpr ok]
+
+theorem checked {a : Normalized I p v 1} {proof : Graph I 1} {answers : Execution.Answers I}
+    {log : Log} {d : Message} (prepared : a.graph = .ok proof)
+    (diff : v ≠ answers.prover)
+    (played : Execution.Played answers proof (fun _ => some d) log (fun _ => some [true])) :
+    ∃ xs, projected a log = some (d,a.project (d :: xs)) ∧ a.decide (d :: xs) = true := by
+  obtain ⟨i,vs,last,yes⟩ := finalCheck prepared diff played
+  simp only [List.ofFn_succ,List.ofFn_zero,List.singleton_append,List.mapM_cons] at last yes
+  cases tail : (List.ofFn vs).mapM id with
+  | none => rw [tail] at yes; contradiction
+  | some xs =>
+    rw [tail] at yes last
+    have accepted : a.decide (d :: xs) = true := (List.cons.inj (Option.some.inj yes.symm)).1
+    refine ⟨xs,?_,accepted⟩
+    simp [projected,last,guard,Normalized.canonical,a.canonical_of_decide _ accepted]
+
+variable {g : Graph I 0} {decl : Graph I 0} {policy : Message → Bool}
+    {proof : Graph I 1} {accounts : List (Graph I 1)}
+    (src : Interaction I p v (Fin 1) Unit)
+    (prepared : (normalize src).graph = .ok proof)
+    (built : period v decl policy proof accounts = .ok g)
     {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k → Bool) (P : Program Op n)
 
-include prepared in
-/-- Use the layout from period_layout. The argument replays at exactly
-    the declaration approved by policy, whatever its siblings do. -/
+/-- Select the proof child from this run, even when siblings have
+    different control flow. No addresses or reruns enter the claim. -/
+def Selected (t : RunInputs I n) (p v : Party) (g decl : Graph I 0)
+    (policy : Message → Bool) (proof : Graph I 1) (accounts : List (Graph I 1))
+    (d : Message) (log : Log) : Prop :=
+  ∃ first rest, Execution.Checked (t.answers p) decl (policyCheck v policy :: proof :: accounts)
+    (t.run p g).2 d (first :: ⟨log,some [true]⟩ :: rest)
+
+include prepared built in
 theorem period_replay (t : RunInputs I n)
-    (yes : (observe eval g p v 0 P t).verdict = some true) :
-    ∃ m d ts, Program.play g p t.input t.reply = .ok m ∧ policy d = true ∧
-      projected (normalize src) l m = some (d,ts) ∧
+    (yes : (observe eval g p v P t).verdict = some true) :
+    ∃ log d ts, Selected t p v g decl policy proof accounts d log ∧ policy d = true ∧
+      projected (normalize src) log = some (d,ts) ∧
       (replay src (fun _ => d)).run ts = some ((fun _ => [true]),[]) := by
-  obtain ⟨m,d,ran,declared,ok,all⟩ := l.accepted eval P t yes
-  have diff : v ≠ p := by
-    obtain ⟨_,_,selected,_⟩ := positive eval P t yes
-    intro eq
-    simp [Verity.Properties.decision,eq,guard] at selected
-    contradiction
-  have h := l.projected
-  obtain ⟨first,r,rs,eq⟩ : ∃ a b rest, l.projections = a :: b :: rest := by
-    cases hh : l.projections with
-    | nil => rw [hh] at h; contradiction
-    | cons a rs =>
-      cases rs with
-      | nil => rw [hh] at h; exact False.elim h.2.2
-      | cons b rest => exact ⟨a,b,rest,rfl⟩
-  rw [eq] at h
-  obtain ⟨js,loc,wire⟩ := finalWire _ prepared h.2.2.2.1
-  obtain ⟨_,atR⟩ := Protocol.at_unmark wire
-  obtain ⟨msgs,read,approved⟩ := answered t ran atR diff (all r (by simp [eq]))
-  change (l.d :: js).mapM (fun i => m[i]?.join) = some msgs at read
-  change some [(normalize src).decide msgs] = some [true] at approved
-  rw [List.mapM_cons,declared] at read
-  cases seen : js.mapM (fun i => m[i]?.join) <;> simp [seen] at read
-  rename_i xs
-  subst msgs
-  have accepted := (List.cons.inj (Option.some.inj approved)).1
-  have canonical : (normalize src).canonical (d :: xs) = true := (normalize src).canonical_of_decide _ accepted
-  have done := erase src _ canonical accepted
-  refine ⟨m,d,(normalize src).project (d :: xs),ran,ok,?_,?_⟩
-  · simp [projected,declared,eq,loc,seen,ok,canonical,guard]
-  · simpa [show (fun i : Fin 1 => (d :: xs)[i.val]?.getD []) = fun _ => d by
+  obtain ⟨diff,pos⟩ := positive eval P t yes
+  obtain ⟨d,rs,ok,checkedRun,all⟩ := Execution.accepted built (a := t.answers p) diff
+    (Execution.played (t.answers p) g Fin.elim0) pos
+  have h := checkedRun
+  obtain ⟨_,_,_,_,_,children,_⟩ := h
+  match rs with
+  | [] => contradiction
+  | [_] => exact False.elim children.2.2
+  | first :: ⟨log,result⟩ :: rest =>
+    have eq : result = some [true] := all ⟨log,result⟩ (by simp)
+    subst result
+    obtain ⟨xs,found,approved⟩ := checked prepared (answers := t.answers p) diff children.2.2.2.1
+    have done := erase src _ ((normalize src).canonical_of_decide _ approved) approved
+    refine ⟨log,d,_,⟨first,rest,checkedRun⟩,ok,found,?_⟩
+    simpa [show (fun i : Fin 1 => (d :: xs)[i.val]?.getD []) = fun _ => d by
       funext i; rw [Subsingleton.elim i 0]; rfl] using done
 
-include prepared in
+include prepared built in
 /-- A uniform bound for each approved, harmful declaration lifts to
     the whole period. Fix the prefix h before releasing the fresh tape.
     The caller has to identify the declaration and projected messages
@@ -525,24 +482,24 @@ include prepared in
 theorem period_bound
     {H W : Type} (prefixes : List H) (fresh : List W) (input : H × W → RunInputs I n)
     (d : H → Message) (bad : H → Prop) (messages : H → W → Transcript I v)
-    (aligned : ∀ h ∈ prefixes, ∀ w ∈ fresh, ∀ m,
-      Program.play g p (input (h,w)).input (input (h,w)).reply = .ok m →
-      consistent (· = (d h,messages h w)) (projected (normalize src) l m))
+    (aligned : ∀ h ∈ prefixes, ∀ w ∈ fresh, ∀ x log,
+      Selected (input (h,w)) p v g decl policy proof accounts x log →
+      consistent (· = (d h,messages h w)) (projected (normalize src) log))
     {limit : Nat} (bound : ∀ h ∈ prefixes, bad h → policy (d h) = true →
       hits fresh (fun w => (replay src (fun _ => d h)).run (messages h w) =
         some (fun _ => [true],[])) ≤ limit) :
     hits (prefixes.flatMap fun h => fresh.map (Prod.mk h))
-      (fun z => (observe eval g p v 0 P (input z)).verdict = some true ∧ bad z.1) ≤
+      (fun z => (observe eval g p v P (input z)).verdict = some true ∧ bad z.1) ≤
       prefixes.length * limit := by
-  let event := fun z : H × W => (observe eval g p v 0 P (input z)).verdict = some true ∧ bad z.1
+  let event := fun z : H × W => (observe eval g p v P (input z)).verdict = some true ∧ bad z.1
   have project (z : H × W) (mem : z ∈ prefixes.flatMap fun h => fresh.map (Prod.mk h))
       (yes : event z) : z.1 ∈ prefixes ∧ bad z.1 ∧ policy (d z.1) = true ∧
       (replay src (fun _ => d z.1)).run (messages z.1 z.2) = some (fun _ => [true],[]) := by
     obtain ⟨h,hh,mem⟩ := List.mem_flatMap.mp mem
     obtain ⟨w,hw,rfl⟩ := List.mem_map.mp mem
     obtain ⟨m,x,ts,ran,ok,found,accepted⟩ :=
-      period_replay src prepared l eval P (input (h,w)) yes.1
-    obtain ⟨rfl,rfl⟩ := Prod.mk.inj (aligned h hh w hw m ran (x,ts) found)
+      period_replay src prepared built eval P (input (h,w)) yes.1
+    obtain ⟨rfl,rfl⟩ := Prod.mk.inj (aligned h hh w hw x m ran (x,ts) found)
     exact ⟨hh,yes.2,ok,accepted⟩
   rw [hits.restrict]
   refine hits.sequential prefixes fresh (fun h => h ∈ prefixes ∧ bad h ∧ policy (d h) = true)

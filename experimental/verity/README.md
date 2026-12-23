@@ -77,13 +77,13 @@ For a timed memory read, the prover requests its store. Its function uses the ad
 
 An absent dependency sends a skip. The party makes no private request and sends no reply. A missing answer or an aborted computation leaves that message absent. Independent rounds continue. A one-bit verdict of zero is a completed message. An empty message is also present, but cannot be a verdict.
 
-`Message` is a list of bits. The [encoding helpers](protocols/Encoding.lean) pack fixed-width words for concrete examples. A verifier [combines the labelled results](protocols/Composition.lean) only if each belongs to it. [Lean proves](../security/Proofs/Conjunction.lean) that every selected result must be exactly `[true]` for the conjunction to return one.
+`Message` is a list of bits. The [encoding helpers](protocols/Encoding.lean) pack fixed-width words for concrete examples. A verifier [combines the labelled results](protocols/Composition.lean) only if each belongs to it. [Lean proves](../security/Proofs/Protocols/Composition.lean) that every selected result must be exactly `[true]` for the conjunction to return one.
 
 ### What Lean checks
 
 [Projection laws](../security/Proofs/Protocols/Dataflow.lean) show that composing graphs with `pipe` or `plug` sequences the party programs. Rewiring preserves a party program given the same deliveries. Expanding a loop preserves its effects. The separate-task tests compare execution against `runFlow`. A general equivalence proof for connected channels remains open.
 
-The [numbered reference model](../security/Properties/Reference/Schedule.lean) is for security proofs and comparison tests. It covers fixed loops and actions. It cannot represent a live `cond` or a local `letMany`. Whenever numbering succeeds, [the scheduling theorems](../security/Proofs/Protocols/Dataflow.lean) establish agreement with direct execution. [Period layout](../security/Proofs/Protocols/Composition.lean) then identifies each child's inputs and its contribution to the final AND.
+The [security experiment](../security/Properties/Execution.lean) runs `interactFlow` with arbitrary prover replies. [Lean proves](../security/Proofs/Protocols/Execution.lean) that the resulting deliveries reproduce the graph result. [Composition](../security/Proofs/Protocols/Composition.lean) recovers the log for each child even when the number of turns depends on the declaration.
 
 ## What each component supplies
 
@@ -139,9 +139,9 @@ An [`Interaction`](protocols/Dataflow.lean) is the same graph specialized to thr
 
 To compose a fixed schedule, take `(normalize proof).graph` and run the whole period with `runFlow`. Local computations stay in the graph. For example, when sixteen prover replies use the same list of statements, the graph prepares the list once. The verifier reconstructs it independently from the received messages. Each active reply still requests its own private input. Each challenge still requests fresh coins.
 
-For comparisons with a numbered history, the [reference interpreter](../security/Properties/Reference/Fixed.lean) retains each pure binding while the earlier messages agree. The [equivalence proofs](../security/Proofs/Protocols/Fixed.lean) cover the history and effects of that interpreter, including supplied replies and aborts.
+The [numbered interpreter](../evidence/Reference/Fixed.lean) and its [equivalence proofs](../evidence/Proofs/Reference/Fixed.lean) remain in evidence for comparison with earlier fixed transcripts.
 
-The [batch example](../evidence/Examples/Rounds/Batch.lean) compares the projected challenge requests with the live requests and tests a transparent recursion wrapper. The normalizer assumes that both inner parties may see the entire earlier transcript. A missing message can block the rest of the fixed schedule. [`Normalized.reference_iff`](../security/Proofs/Protocols/Padding.lean) characterizes acceptance at the last verifier round. Live execution and the fixed schedule can differ on whether a failure yields zero or no decision. Keep independent attesters outside the normalized argument.
+The [batch example](../evidence/Examples/Rounds/Batch.lean) compares the projected challenge requests with the live requests and tests a transparent recursion wrapper. The normalizer assumes that both inner parties may see the entire earlier transcript. A missing message can block the rest of the fixed schedule. [`Normalize.graph_iff`](../security/Proofs/Protocols/Normalize.lean) characterizes acceptance at the last verifier round. Live execution and the fixed schedule can differ on whether a failure yields zero or no decision. Keep independent attesters outside the normalized argument.
 
 [Two-stage SPOT](../evidence/Examples/Rounds/Declaration.lean) illustrates three uses of the same round functions.
 
@@ -155,9 +155,9 @@ The prover supplies the declaration in the first message. The public verificatio
 
 ### What does Core require?
 
-The [normal protocol conditions](../security/README.md#normal-protocols) apply to the two-party input to recursion. With distinct parties, `Normalized.verifierRounds` proves the fixed challenge schedule for the numbered reference model. [`Normalize.period_replay`](../security/Proofs/Protocols/Normalize.lean) starts with a positive period verdict and proves that the original argument accepts the projected messages on the policy-approved declaration, even with arbitrary prover replies. [`Normalized.publicCoins`](../security/Proofs/Protocols/Recursion.lean) transfers conditional uniformity to the challenges in this projection. The [soundness reduction](../security/README.md#the-cost-of-padding) supplies private samples for unused challenges. Charge those samples and the work of the simulation to the source prover.
+The [normal protocol conditions](../security/README.md#normal-protocols) apply to the two-party input to recursion. [`Normalize.period_replay`](../security/Proofs/Protocols/Normalize.lean) starts with a positive period verdict and proves that the original argument accepts the projected messages on the policy-approved declaration, even with arbitrary prover replies. [`Normalized.publicCoins`](../security/Proofs/Protocols/Recursion.lean) transfers conditional uniformity to the challenges in this projection. The [soundness reduction](../security/README.md#the-cost-of-padding) supplies private samples for unused challenges. Charge those samples and the work of the simulation to the source prover.
 
-[VerifierRounds](../security/Properties/Reference/Recursion.lean) is a Lean proposition about a single list. It identifies the verifier's intermediate rounds as challenge requests of specified widths and the last round as a decision with no private request. [SPOT](../security/Proofs/Protocols/Recursion.lean) prepends two requests to the base argument's schedule. The caller still needs one public decision procedure across private choices, fresh randomness and a bound on verification work.
+[`challenge_issued`](../security/Proofs/Protocols/Recursion.lean) identifies the bits returned at a reached verifier request. `spot_schedule` and `pouw_schedule` expose the actions in the two constructions. The caller must still justify uniformity given the entire history before release.
 
 ### What does the outer proof certify?
 
@@ -187,7 +187,7 @@ The resulting graph exposes two groups of outputs and a check for the outer argu
 
 These rules govern routing. A prover can still disclose an opening in a proof message, as the [transparent test argument](../evidence/Examples/Rounds/Disclosure.lean) does. The [privacy theorem](../security/README.md#privacy-through-recursion) specifies what a proof system must establish.
 
-The [numbered reference model](../security/Properties/Reference/Recursion.lean) takes a `VerifierRounds` certificate. [`check_graph`](../security/Proofs/Protocols/Conceal.lean) proves equality of the two opening checks on every statement and witness. Equivalence of the complete executions remains open.
+[`relation_iff`](../security/Proofs/Protocols/Conceal.lean) specifies what a successful opening check means. The committed replies and challenges reconstruct a canonical transcript, and its active projection passes the source verifier.
 
 [Two lists with identical challenges](../evidence/Examples/Rounds/Composition.lean) can expose different numbers of commitments. Choose the graph and public bounds before reading private inputs. The [four-party period](../evidence/Examples/Rounds/Period.lean) keeps independent attesters outside this transformation.
 
@@ -212,4 +212,4 @@ Run these commands from `experimental/` with Lean 4.34.0.
 * `bash check.sh --core` builds this directory alone and replays its declarations.
 * `bash check.sh --rounds` adds [composition checks](../evidence/Examples/Rounds/Composition.lean) and a [four-party period](../evidence/Examples/Rounds/Period.lean). The [input declarations](../evidence/Examples/Rounds/Matrix.lean) and [recorded provider](../evidence/Examples/Rounds/Run.lean) serve both direct and recursive SPOT.
 
-The [period theorem](../security/Proofs/Period.lean) uses a numbered reference transcript. The [matrix proof](../evidence/Examples/Agreement.lean) follows the direct period from its final decision to each check's actual inputs. The examples disclose openings and use recorded measurements. Freshness, authentic timing, transport and the security of the supplied proof system need separate justification.
+The [period theorem](../security/Proofs/Period.lean) applies directly to the graph. The [matrix proof](../evidence/Examples/Agreement.lean) follows the fixed comparison fixture from its final decision to each check's actual inputs. The examples disclose openings and use recorded measurements. Freshness, authentic timing, transport and the security of the supplied proof system need separate justification.

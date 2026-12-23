@@ -4,28 +4,29 @@ import verity.protocols.Composition
 import verity.protocols.proof.Normalize
 import verity.protocols.proof.SPOT
 import verity.protocols.accounting.compute.PoUW
-import security.Properties.Reference.Recursion
+import security.Properties.Execution
 
 set_option autoImplicit false
 namespace Verity.Security
-open Rounds (Party Inputs Message Provider challenge)
+open Rounds (Party Inputs Message Provider)
 
 variable {I : Inputs} {v : Party} {n : Nat}
 
 /-- Dispatch waits for every dependency and checks the width. For every
     possible challenge, the event of sending it is exactly the event of
     reaching the request and receiving those bits from the provider. -/
-theorem challenge_issued (ids : List Nat) (key : I v Message)
-    (read : Nat → Option Message) (provide : Provider I Id) (r : Bits n) :
-    (challenge v ids (key,n)).run provide read = some (List.ofFn r) ↔
-      (ids.mapM read).isSome ∧ provide key = some (List.ofFn r) := by
-  simp only [Rounds.Round.run, Rounds.Round.dispatch, Rounds.Round.respond, Rounds.PrivateInput.respond, challenge]
-  cases ids.mapM read with
-  | none => simp
+theorem challenge_issued (key : I v Message) (args : Option (List Message))
+    (a : Rounds.Execution.Answers I) (diff : v ≠ a.prover) (i : Nat) (r : Bits n) :
+    Rounds.Execution.answer a i (.challenge v (key,n)) args = some (List.ofFn r) ↔
+      args.isSome ∧ a.input i key = some (List.ofFn r) := by
+  cases args with
+  | none => simp [Rounds.Execution.answer]
   | some xs =>
-    change (provide key : Option Message).bind (fun bits => if bits.length = n then some bits else none) =
-      some (List.ofFn r) ↔ true = true ∧ (provide key : Option Message) = some (List.ofFn r)
-    cases (provide key : Option Message) with
+    simp only [Rounds.Execution.answer,Rounds.Action.challenge,Option.bind_eq_bind,
+      Option.bind_some,beq_eq_false_iff_ne.mpr diff]
+    change (a.input i key : Option Message).bind (fun bits => if bits.length = n then some bits else none) =
+      some (List.ofFn r) ↔ true = true ∧ (a.input i key : Option Message) = some (List.ofFn r)
+    cases (a.input i key : Option Message) with
     | none => simp
     | some bits =>
       by_cases length : bits.length = n
@@ -37,20 +38,20 @@ theorem challenge_issued (ids : List Nat) (key : I v Message)
     when the source does. No independence assumption about the prover's
     replies after the challenge is needed. -/
 theorem publicCoins_iff {Run H : Type} (runs : List Run) (before : Run → Option H)
-    (ids : List Nat) (key : I v Message) (width : Nat)
-    (read : Run → Nat → Option Message) (provide : Run → Provider I Id)
-    (reached : ∀ w, (before w).isSome = (ids.mapM (read w)).isSome) :
-    PublicCoins runs width before (fun w => (challenge v ids (key,width)).run (provide w) (read w)) ↔
-    PublicCoins runs width before (fun w => provide w key) := by
+    (key : I v Message) (width : Nat) (args : Run → Option (List Message))
+    (a : Run → Rounds.Execution.Answers I) (time : Run → Nat)
+    (diff : ∀ w, v ≠ (a w).prover) (reached : ∀ w, (before w).isSome = (args w).isSome) :
+    PublicCoins runs width before (fun w => Rounds.Execution.answer (a w) (time w) (.challenge v (key,width)) (args w)) ↔
+    PublicCoins runs width before (fun w => (a w).input (time w) key) := by
   unfold PublicCoins
   apply forall_congr'; intro h
   apply forall_congr'; intro r
   have same : (fun w => before w = some h ∧
-      (challenge v ids (key,width)).run (provide w) (read w) = some (List.ofFn r)) =
-      (fun w => before w = some h ∧ provide w key = some (List.ofFn r)) := by
+      Rounds.Execution.answer (a w) (time w) (.challenge v (key,width)) (args w) = some (List.ofFn r)) =
+      (fun w => before w = some h ∧ (a w).input (time w) key = some (List.ofFn r)) := by
     funext w
     apply propext
-    rw [challenge_issued]
+    rw [challenge_issued _ _ _ (diff w)]
     rw [← reached]
     exact ⟨fun x => ⟨x.1,x.2.2⟩, fun x => ⟨x.1,by rw [x.1]; rfl,x.2⟩⟩
   rw [same]
@@ -110,38 +111,19 @@ end Verity.Security
 namespace Rounds
 variable {I : Inputs} {p v : Party} {X : Type}
 
-/-- SPOT prepends two challenges to the entire base argument schedule.
-    The witness and the choice of intermediate commitments do not enter it. -/
-theorem spot_schedule (separate : p ≠ v) (witness : I p X)
-    (first second : I v Message × Nat) (commit : X → Message → Option Message)
-    (base : Protocol I)
-    {schedule : List (I v Message × Nat)}
-    (rest : VerifierRounds base v schedule) :
-    VerifierRounds (spotPrefix p v witness first second commit ++ base) v (first :: second :: schedule) := by
-  change VerifierRounds ([challenge v [0] first, reply p witness 1 commit, challenge v [2] second] ++
-    base) v (first :: second :: schedule)
-  have ne : base ≠ [] := by
-    intro empty
-    obtain ⟨args,f,h⟩ := rest.2.2
-    simp [empty] at h
-  obtain ⟨len,agree,args,f,last⟩ := rest
-  refine ⟨?_,?_,args,f,?_⟩
-  · simp [List.dropLast_cons_of_ne_nil ne,challenge,reply,Action.reply,Action.ofFn,Action.wire,separate,len]
-  · simp [List.dropLast_cons_of_ne_nil ne,challenge,reply,Action.reply,Action.ofFn,Action.wire,separate]
-    exact agree
-  · simp [List.getLast?_cons,last]
+/-- Inspect the actual actions, including the prover function between
+    challenges. Local wiring introduces no further requests here. -/
+theorem spot_schedule (witness : I p X) (first second : I v Message × Nat)
+    (commit : X → Message → Message → Option Message) :
+    (spotStages (.challenge v first) (Action.reply₂ p witness commit) (.challenge v second)).operations =
+      [⟨1,.challenge v first⟩,⟨2,.reply₂ p witness commit⟩,⟨1,.challenge v second⟩] := rfl
 
-theorem pouw_schedule (separate : p ≠ v) (witness : I p X)
-    (salt sample : I v Message × Nat) (form : X → Message → Option Message)
-    (opening : X → Message → Message → Option Message) (check : List Message → Bool)
-    {g : Protocol I} (built : lower (pouw p v witness salt sample form opening check) = .ok g) :
-    VerifierRounds g v [salt,sample] := by
-  change (Except.ok [challenge v [0] salt, reply p witness 1 form,
-    challenge v [2] sample, (Action.reply₂ p witness opening).wire (fun i => if i.val == 0 then 1 else 3),
-    verdict v [0,1,2,3,4] check] : Except String _) = Except.ok g at built
-  cases built
-  refine ⟨?_,?_,_,check,rfl⟩ <;>
-    simp [reply,Action.reply,Action.reply₂,Action.ofFn,Action.wire,challenge,separate,List.dropLast]
+theorem pouw_schedule (witness : I p X) (salt sample : I v Message × Nat)
+    (form : X → Message → Option Message)
+    (opening : X → Message → Message → Option Message) (check : List Message → Bool) :
+    (pouw p v witness salt sample form opening check).operations =
+      [⟨1,.challenge v salt⟩,⟨1,.reply p witness form⟩,⟨1,.challenge v sample⟩,
+       ⟨2,.reply₂ p witness opening⟩,⟨5,.test v check⟩] := rfl
 
 end Rounds
 

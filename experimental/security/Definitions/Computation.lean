@@ -15,10 +15,10 @@ inductive Initial where
   | publicInput | registered | prior | privateInput | randomness
   deriving DecidableEq, Repr
 
-/-- Additional bits enter one at a time. A normal message records its
-    sender. A challenge supplies public randomness. -/
+/-- Additional bits enter one at a time. Graph execution distinguishes
+    control signals from the contents of routed messages. -/
 inductive Source where
-  | external | randomness | message (fromParty : String) | challenge
+  | external | randomness | control | routed | message (fromParty : String) | challenge
   deriving DecidableEq
 
 inductive Event where

@@ -1,4 +1,4 @@
-import security.Properties.Reference.Schedule
+import evidence.Reference.Schedule
 import evidence.Examples.Rounds.Parties
 import verity.circuits.Dataflow
 import verity.runtime.Runtime

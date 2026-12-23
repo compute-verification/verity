@@ -2,7 +2,7 @@ import security.Definitions.Goals
 import security.Definitions.Finite
 import security.Properties.Computation
 
-/-! Fix the final schedule and the zero-based index of a verifier decision.
+/-! Run one graph through its final verifier decision.
     Count every run. In particular, never infer what P did from a verdict. -/
 set_option autoImplicit false
 namespace Verity.Properties
@@ -25,25 +25,30 @@ structure Observation (Op : Nat → Type) where
 variable {I : Inputs} {n : Nat} {Op : Nat → Type}
     (eval : ∀ {k}, Op k → Bits k → Bool)
 
-/-- Only a labelled verifier result can be a decision. -/
-def decision (a : Rounds.Protocol I) (p v : Party) (i : Nat) : Option Nat := do
-  guard (p != v)
-  let j ← a.outputs[i]?
-  guard (a[j]?.map Rounds.Round.party == some v)
-  return j
+def RunInputs.answers (t : RunInputs I n) (p : Party) : Rounds.Execution.Answers I :=
+  ⟨p,t.input,t.reply⟩
+
+def RunInputs.run (t : RunInputs I n) (p : Party) (g : Rounds.Graph I 0) :=
+  (Rounds.Execution.play (t.answers p) g Fin.elim0).run []
 
 def bit : Option Rounds.Message → Option Bool
   | some [b] => some b
   | _ => none
 
-/-- Interpret the designated output of the actual run. Even a positive
-    verdict without a matching program remains in the experiment. -/
-def observe (a : Rounds.Protocol I) (p v : Party) (i : Nat)
-    (P : Program Op n) (t : RunInputs I n) : Observation Op := Id.run do
-  let some j := decision a p v i | return {}
-  let .ok m := Program.play a p t.input t.reply | return {}
-  let h := Program.replay eval P t.initial t.fresh a p m (some (j+1))
-  return ⟨bit (m[j]?.join), h.map fun h =>
+/-- A decision requires the verifier's last action to agree with the
+    single graph output. A missing dependency or malformed bit cannot pass. -/
+def decision (p v : Party) (out : Unit → Option Rounds.Message) (log : Rounds.Log) :
+    Option Bool := do
+  let some (.turn _ q (some _) y) := log.getLast? | none
+  guard (p ≠ v ∧ q = v ∧ y = out ())
+  bit y
+
+/-- Count every run. Program replay cannot change the verdict. -/
+def observe (a : Rounds.Graph I 0) (p v : Party)
+    (P : Program Op n) (t : RunInputs I n) : Observation Op :=
+  let (out,log) := t.run p a
+  let h := Program.replay eval P t.initial t.fresh (Program.turns p log) (some log.length)
+  ⟨decision p v out log, h.map fun h =>
     ⟨h.2.circuit, h.2.circuit.evaluate eval h.2.inputs⟩⟩
 
 /-- Require a witness for permission. For soundness, charge even an
@@ -57,7 +62,7 @@ def consistent {A : Type} (p : A → Prop) (value : Option A) :=
 /-- Missing replay supplies no witness for membership in 𝓔. A positive
     verdict in that case consumes soundness error even when 𝓔 is universal. -/
 def AtPeriod {Workload Public Input Seed Auditor View : Type} {Dist : Type → Type}
-    (a : Rounds.Protocol I) (p v : Party) (i : Nat)
+    (a : Rounds.Graph I 0) (p v : Party)
     (runs : List Seed) (inputs : Program Op n → Public × Input → Seed → RunInputs I n)
     (feasible : Computation Op → Prop) (permitted : Workload → Computation Op → Prop)
     (target prohibited : Computation Op → Prop) (efficientTest : (Computation Op → Bool) → Prop)
@@ -65,7 +70,7 @@ def AtPeriod {Workload Public Input Seed Auditor View : Type} {Dist : Type → T
     (implements : Workload → Program Op n → Prop) (δ η : Nat)
     (real : Auditor → Program Op n → Public × Input → Dist View)
     (efficient : (Public → Dist View) → Prop) (close : Dist View → Dist View → Prop) : Prop :=
-  let run := fun P x r => observe eval a p v i P (inputs P x r)
+  let run := fun P x r => observe eval a p v P (inputs P x r)
   Security.Secure (consistent feasible) (fun w => witnessed (permitted w))
     (witnessed target) (witnessed prohibited) (fun test => efficientTest (test ∘ some))
     supported (fun P x r => (run P x r).verdict = some true) (fun P x r => (run P x r).actual)

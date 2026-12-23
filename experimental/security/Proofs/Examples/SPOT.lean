@@ -317,22 +317,20 @@ theorem exact_bound : accepted testArg = 3 := by
 /-- When the period supplies the same declaration and the four possible
     challenge pairs after each prefix, other checks can only reduce the
     number of positive verdicts. The alignment premise is explicit. -/
-theorem period_upper {g : Protocol Input} {decl : Graph Input 0} {policy : Message → Bool}
+theorem period_upper {g : Graph Input 0} {decl : Graph Input 0} {policy : Message → Bool}
     {child : Graph Input 1} {accounts : List (Graph Input 1)} {n : Nat}
-    (ready : Graph.ofRounds 1 (normalize (proof testArg)).protocol = .ok child)
-    (built : (period "V" decl policy child accounts).bind lower = .ok g)
+    (ready : (normalize (proof testArg)).graph = .ok child)
+    (built : (period "V" decl policy child accounts)= .ok g)
     {H : Type} (prefixes : List H) (prover : Program Op n)
     (input : H × ((Message × Message) × Unit) → RunInputs Input n)
-    (aligned : ∀ l : Rounds.Layout g "V" decl (policyCheck "V" policy :: child :: accounts),
-      ∀ h ∈ prefixes, ∀ w ∈ runs, ∀ m,
-        Program.play g "P" (input (h,w)).input (input (h,w)).reply = .ok m →
-        consistent (· = ([],messages w)) (projected (normalize (proof testArg)) l m)) :
+    (aligned : ∀ h ∈ prefixes, ∀ w ∈ runs, ∀ x log,
+      Selected (input (h,w)) "P" "V" g decl policy child accounts x log →
+      consistent (· = ([],messages w)) (projected (normalize (proof testArg)) log)) :
     hits (prefixes.flatMap fun h => runs.map (Prod.mk h))
-      (fun z => (observe eval g "P" "V" 0 prover (input z)).verdict = some true) ≤
+      (fun z => (observe eval g "P" "V" prover (input z)).verdict = some true) ≤
       prefixes.length * 3 := by
-  obtain ⟨l⟩ := period_layout built
-  have h := period_bound (proof testArg) ready l eval prover prefixes runs input
-    (fun _ => []) (fun _ => True) (fun _ => messages) (aligned l)
+  have h := period_bound (proof testArg) ready built eval prover prefixes runs input
+    (fun _ => []) (fun _ => True) (fun _ => messages) aligned
     (limit := 3) (fun _ _ _ _ => upper testArg checked)
   simpa using h
 

@@ -1,4 +1,4 @@
-import security.Properties.Reference.Recursion
+import evidence.Reference.Recursion
 import evidence.Examples.Rounds.Disclosure
 import verity.protocols.accounting.compute.Compute
 import verity.protocols.proof.SPOT

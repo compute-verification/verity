@@ -6,7 +6,7 @@ import verity.circuits.Repeat
 import verity.protocols.accounting.compute.Compute
 import verity.protocols.proof.Normalize
 import verity.runtime.Runtime
-import security.Properties.Reference.Fixed
+import evidence.Reference.Fixed
 import verity.protocols.accounting.Attestation
 
 /-! Control-flow test. A second sample selects one or two statements.

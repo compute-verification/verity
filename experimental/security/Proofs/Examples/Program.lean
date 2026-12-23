@@ -19,73 +19,76 @@ private def experiment (b : Bool) (reply : Nat → Option Rounds.Message) :
 
 -- The reference function always sends zero. The arbitrary program
 -- can send its own input or echo a bit it has received.
-private def guessing (visible coin : Bool) : Rounds.Protocol Requests :=
-  [Rounds.challenge "V" [] (some [coin],1),
-   ⟨"P", if visible then [0] else [], .none, fun _ _ => some [false], false⟩,
-   Rounds.verdict "V" [0,1] fun xs => xs[0]? == xs[1]?]
+private def guessing (visible coin : Bool) : Rounds.Graph Requests 0 :=
+  let finish : Rounds.Graph Requests 2 := .step
+    (.test "V" fun xs => xs[0]? == xs[1]?) #v[0,1] (.ret fun _ => 2)
+  .step (.source "V" (some coin) (fun b => [b])) #v[] <|
+    if visible then .step ⟨"P",.none,fun _ _ => some [false]⟩ #v[0] finish
+    else .step ⟨"P",.none,fun _ _ => some [false]⟩ #v[] finish
 
-private def guess : Program Op 3 := .send 1 (.send 1 (.send 2 (.send 0 .halt)))
+private def guess : Program Op 3 := .receive .control (.send 1 (.send 1 (.send 2 (.send 0 .halt))))
+private def receiveBit {n : Nat} (rest : Program Op (n+4)) : Program Op n :=
+  .receive .routed (.receive .routed (.receive .routed (.receive .routed rest)))
 private def echo : Program Op 3 :=
-  .receive (.message "V") (.receive (.message "V") (.receive (.message "V")
-    (.receive (.message "V") (.send 1 (.send 1 (.send 5 (.send 0 .halt)))))))
+  .receive .control (receiveBit (.send 1 (.send 1 (.send 6 (.send 0 .halt)))))
 
-private def inspect (g : Rounds.Protocol Requests) (i : Nat) (P : Program Op 3)
+private def inspect (g : Rounds.Graph Requests 0) (P : Program Op 3)
     (t : Properties.RunInputs Requests 3) :=
-  let o := Properties.observe eval g "P" "V" i P t
+  let o := Properties.observe eval g "P" "V" P t
   (o.verdict,o.actual.map fun c => c.1.outputCount)
 
 /-- The coin is always earlier in the schedule. Only a dependency makes
     it available. Accurate timing alone cannot exclude correlated setup. -/
 theorem timing (b : Bool) :
     let t := experiment false (fun _ => some [b])
-    inspect (guessing true b) 0 echo t = (some true,some 4) ∧
-    inspect (guessing false b) 0 echo t = (some true,none) ∧
-    inspect (guessing false b) 0 guess (experiment b t.reply) = (some true,some 4) := by
+    inspect (guessing true b) echo t = (some true,some 4) ∧
+    inspect (guessing false b) echo t = (some true,none) ∧
+    inspect (guessing false b) guess (experiment b t.reply) = (some true,some 4) := by
   cases b <;> exact ⟨rfl,rfl,rfl⟩
 
-#guard inspect (guessing false false) 0 guess (experiment true (fun _ => some [true])) ==
+#guard inspect (guessing false false) guess (experiment true (fun _ => some [true])) ==
   (some false,some 4)
-#guard inspect (guessing false true) 0 guess (experiment false (fun _ => some [true])) ==
+#guard inspect (guessing false true) guess (experiment false (fun _ => some [true])) ==
   (some true,none)
 
--- A malformed decision, a private output, or an absent period cannot
--- become a positive verdict. Coinciding parties cannot replace V.
+-- Only a final verifier bit can certify a period.
 #guard
-  let verdict : Rounds.Protocol Requests := [⟨"V",[],.none,fun _ _ => some [true,true],true⟩]
+  let verdict := fun q xs => Rounds.Graph.source (I := Requests) q (some xs) id
   let t := experiment true (fun _ => some [true])
-  (inspect verdict 0 .halt t).1 == none &&
-    (inspect verdict 1 .halt t).1 == none &&
-    Properties.decision verdict "V" "V" 0 == none &&
-    Properties.decision verdict "P" "B" 0 == none
+  (inspect (verdict "V" [true,true]) .halt t).1 == none &&
+    (inspect (verdict "P" [true]) .halt t).1 == none &&
+    (Properties.observe eval (verdict "V" [true]) "V" "V" .halt t).verdict == none
 
 /-- The two environment bits precede the first attempted reply. -/
 theorem fresh (a b : Bool) :
     let g := guessing false (xor a b)
     let out := fun _ : Nat => some [xor a b]
-    let P : Program Op 3 := .receive .external (.receive .randomness
-      (.compute .add (fun i => if i == 0 then 3 else 4)
-        (.send 1 (.send 1 (.send 5 (.send 0 .halt))))))
+    let P : Program Op 3 := .receive .control (.receive .external (.receive .randomness
+      (.compute .add (fun i => if i == 0 then 4 else 5)
+        (.send 1 (.send 1 (.send 6 (.send 0 .halt)))))))
     let t := experiment false out
-    inspect g 0 P {t with fresh := fun _ => [.external a,.coin b]} = (some true,some 4) ∧
-    inspect g 0 P {t with fresh := fun _ => [.external a,.external b]} = (some true,none) := by
+    inspect g P {t with fresh := fun _ => [.external a,.coin b]} = (some true,some 4) ∧
+    inspect g P {t with fresh := fun _ => [.external a,.external b]} = (some true,none) := by
   cases a <;> cases b <;> exact ⟨rfl,rfl⟩
 
 -- A skipped dependent round cannot reconsume an input. An independent
 -- branch still runs. An empty reply has two bits, an abort has one.
 #guard
-  let g : Rounds.Protocol Requests :=
-    [⟨"P",[],.none,fun _ _ => none,false⟩,
-     ⟨"P",[0],.none,fun _ _ => none,false⟩, Rounds.verdict "V" [] (fun _ => true)]
-  let stop : Program Op 3 := .send 0 .halt
-  let empty : Program Op 3 := .send 1 (.send 0 stop)
-  inspect g 0 stop (experiment false (fun _ => none)) == (some true,some 1) &&
-    inspect g 0 empty (experiment false (fun i => if i == 0 then some [] else none)) ==
+  let g : Rounds.Graph Requests 0 :=
+    .step ⟨"P",.none,fun _ _ => none⟩ #v[] <|
+    .step ⟨"P",.none,fun _ _ => none⟩ #v[0] <|
+    .step (.test "V" fun _ => true) #v[] (.ret fun _ => 2)
+  let stop : Program Op 3 := .receive .control (.send 0 (.receive .control .halt))
+  let empty : Program Op 3 := .receive .control (.send 1 (.send 0
+    (.receive .control (.receive .routed (.receive .routed (.send 0 .halt))))))
+  inspect g stop (experiment false (fun _ => none)) == (some true,some 1) &&
+    inspect g empty (experiment false (fun i => if i == 0 then some [] else none)) ==
       (some true,some 3) &&
-    inspect g 0 stop (experiment false (fun _ => some [])) == (some true,none)
+    inspect g stop (experiment false (fun _ => some [])) == (some true,none)
 
 /-- Exercise both SPOT challenges and an independent attester inside the
     actual period builder. The base check here only compares four bits. -/
-private def combined (report : Option Bool) : Except String (Rounds.Protocol Requests) :=
+private def combined (report : Option Bool) : Except String (Rounds.Graph Requests 0) :=
   let proof : Rounds.Graph Requests 1 :=
     let stages := Rounds.spotStages (Op := Rounds.Action Requests)
       (.challenge "V" (some [true],1)) (.reply₂ "P" (some ()) fun _ _ xs => some xs)
@@ -96,26 +99,41 @@ private def combined (report : Option Bool) : Except String (Rounds.Protocol Req
     .step ⟨"A",.ask report,fun b _ => some [b]⟩ #v[0] <|
     .step (.test "V" fun xs => xs == [[true]]) #v[1] (.ret fun _ => 2)
   (Rounds.period "V" (Rounds.Graph.source "P" (some true) (fun b => [b]))
-    (· == [true]) proof [memory]).bind Rounds.lower
+    (· == [true]) proof [memory])
 
--- Send the declaration, echo the first challenge, abort the next declaration.
+-- The prover receives both the routed declaration and the fresh challenge.
 private def two : Program Op 3 :=
-  .send 1 (.send 1 (.send 2 (.send 0 (.receive (.message "V")
-    (.receive (.message "V") (.receive (.message "V") (.receive (.message "V")
-      (.send 1 (.send 1 (.send 5 (.send 0 (.send 0 .halt))))))))))))
+  .receive .control (.send 1 (.send 1 (.send 2 (.send 0 <|
+    .receive .control (receiveBit (receiveBit <|
+      .send 1 (.send 1 (.send 11 (.send 0 <| .receive .control (.send 0 (.receive .control .halt)))))))))))
 
 #guard Id.run do
   let .ok a := combined (some true) | return false
   let .ok no := combined (some false) | return false
   let .ok absent := combined none | return false
-  let .ok both := a.followedBy a | return false
-  let t := experiment true (fun i => if i < a.length then some [true] else none)
-  return inspect a 0 two t == (some true,some 8) &&
-    inspect no 0 two t == (some false,some 8) &&
-    inspect absent 0 two t == (none,some 8) &&
-    inspect both 0 two t == (some true,some 8) &&
-    inspect both 1 two t == (none,some 9) &&
-    inspect both 0 two {t with initial := inputs false} == (some true,none)
+  let both := a.plug (no.rewire fun i => Fin.elim0 i)
+  let size := ((experiment true (fun _ => some [true])).run "P" a).2.length
+  let t := experiment true (fun i => if i < size then some [true] else none)
+  return inspect a two t == (some true,some 8) &&
+    inspect no two t == (some false,some 8) &&
+    inspect absent two t == (none,some 8) &&
+    inspect both two t == (none,some 9) &&
+    inspect both two {t with initial := inputs false} == (none,none)
+
+/-- The two branches occupy different numbers of actual turns. Both can
+    appear as checks in a period. No schedule is supplied by the caller. -/
+private def branchCheck : Rounds.Graph Requests 1 :=
+  .cond (k := 1) 0 (.ret id)
+    (.step (.test "A" fun _ => true) #v[] (.ret fun _ => 1))
+    (.apply (n := 1) (.test "V" fun xs => xs == [[true]]) Sum.inr (.ret Sum.inr))
+
+#guard Id.run do
+  let .ok g := Rounds.period "V" (.source "P" (some true) fun b => [b]) (fun _ => true)
+    branchCheck [branchCheck] | return false
+  let t := fun b => experiment b (fun _ => some [b])
+  return inspect g guess (t true) == (some true,some 4) &&
+    inspect g guess (t false) == (some true,some 4) &&
+    ((t false).run "P" g).2.length == ((t true).run "P" g).2.length + 2
 
 /-- One program, one constant operand used twice. The private selector
     chooses the operation. Neither instruction has the selector as a wire. -/

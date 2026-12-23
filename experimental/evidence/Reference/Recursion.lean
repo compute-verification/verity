@@ -1,4 +1,4 @@
-import security.Properties.Reference.Schedule
+import evidence.Reference.Schedule
 import verity.protocols.proof.Recursion
 
 /-! Reference statement and opening positions on numbered transcripts. -/

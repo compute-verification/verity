@@ -32,12 +32,12 @@ def restore {S : Type 1} (isChallenge : S → Bool) (seen : Nat → Bool) (commi
 end Recursion
 
 namespace Normalized
-private abbrev Body (I : Inputs) (X : Type) := Dataflow (Action I) WireFn X Unit
+private abbrev Body (I : Inputs) (X R : Type) := Dataflow (Action I) WireFn X R
 
 -- The continuation receives the enlarged scope, the result wires and
 -- the transcript. Local bindings never occupy a transcript position.
-private abbrev Next (I : Inputs) (X B : Type) :=
-  ∀ {Z : Type}, (X → Z) → (B → Z) → List Z → Except String (Body I Z)
+private abbrev Next (I : Inputs) (X B R : Type) :=
+  ∀ {Z : Type}, (X → Z) → (B → Z) → List Z → Except String (Body I Z R)
 
 private def localWork {K : Type} (f : WireFn n K) : WireFn (n+1) K := fun xs =>
   if xs 0 == [true] then f (xs ∘ Fin.succ)
@@ -53,11 +53,11 @@ private def padded {α : Type} (width : Nat) (req : I p α)
 
 -- Emit each copy directly into the growing scope. Repeatedly rewiring an
 -- already expanded scan makes large fixed schedules expensive to construct.
-private abbrev Emit (I : Inputs) (A B : Type) :=
-  ∀ {X : Type}, (A → X) → X → List X → Next I X B → Except String (Body I X)
+private abbrev Emit (I : Inputs) (A B R : Type) :=
+  ∀ {X : Type}, (A → X) → X → List X → Next I X B R → Except String (Body I X R)
 
-private def copies {S A B : Type} : {m : Nat} →
-    (Fin m → Emit I (S ⊕ A) (S ⊕ B)) → Emit I (Dataflow.Batch S m A) (Dataflow.Batch S m B)
+private def copies {S A B R : Type} : {m : Nat} →
+    (Fin m → Emit I (S ⊕ A) (S ⊕ B) R) → Emit I (Dataflow.Batch S m A) (Dataflow.Batch S m B) R
   | 0, _, _, input, _, past, done =>
     done id (Sum.elim (input ∘ Sum.inl) fun z => Fin.elim0 z.1) past
   | _+1, body, _, input, active, past, done =>
@@ -70,8 +70,8 @@ private def copies {S A B : Type} : {m : Nat} →
             | ⟨0,_⟩ => right (first (.inr b))
             | ⟨j+1,hj⟩ => tail (.inr (⟨j,Nat.lt_of_succ_lt_succ hj⟩,b))) h'
 
-private def compile {A B X : Type} (g : Interaction I p v A B) (env : A → X)
-    (active : X) (history : List X) (done : Next I X B) : Except String (Body I X) := do
+private def compile {A B X R : Type} (g : Interaction I p v A B) (env : A → X)
+    (active : X) (history : List X) (done : Next I X B R) : Except String (Body I X R) := do
   match g with
   | .ret refs => done id (env ∘ refs) history
   | .apply op args rest =>
@@ -108,12 +108,22 @@ private def compile {A B X : Type} (g : Interaction I p v A B) (env : A → X)
     copies (fun i => compile (body i)) (env ∘ args) active history fun lift refs h =>
       compile rest (Sum.elim (lift ∘ env) refs) (lift active) h (fun f => done (f ∘ lift))
 
-/-- Both arms reserve messages. The prover retains shared local work and the
-    verifier independently checks the received transcript, including padding. -/
-def graph (a : Normalized I p v n) : Except String (Graph I n) := do
+/-- Return the messages for the final check. The original statement
+    is wired separately. Local expressions are not transcript entries. -/
+def transcript (a : Normalized I p v n) :
+    Except String (Dataflow (Action I) WireFn (Fin n) (Fin a.slots.length)) := do
   let body ← compile a.source Sum.inl (.inr ()) ((List.finRange n).map Sum.inl)
-    fun _ _ messages => .ok (.apply (.test v a.decide) messages.get (.ret Sum.inr))
+    fun _ _ messages =>
+      if h : a.slots.length = (messages.drop n).length then
+        .ok (.ret ((messages.drop n).get ∘ Fin.cast h))
+      else .error "inconsistent normalized transcript width"
   return .letMany (n := 0) (fun _ => .pure fun _ => [true]) Fin.elim0 body
+
+/-- Both arms reserve messages. The verifier checks the full transcript,
+    including padding. -/
+def graph (a : Normalized I p v n) : Except String (Graph I n) := do
+  return (← a.transcript).plug (.apply (n := n + a.slots.length) (.test v a.decide)
+    (Fin.addCases Sum.inl Sum.inr) (.ret Sum.inr))
 
 end Normalized
 

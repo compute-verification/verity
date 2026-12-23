@@ -114,31 +114,31 @@ theorem Checks.network (ok : Checks t m d)
   exact reassemble d
 
 def offset (m : History) (j : Nat) :=
-  (((Program.turns direct "P" m).take j).flatMap Program.Turn.outgoing).length
+  (((Program.numberedTurns direct "P" m).take j).flatMap Program.Turn.outgoing).length
 
 /-- Every prover output, including the two SPOT frames, belongs to this
     same circuit. The checks above identify the words at each position. -/
-theorem accounting (yes : (observe eval direct "P" "V" 0 P t).verdict = some true)
-    (known : (observe eval direct "P" "V" 0 P t).actual = some c) :
+theorem accounting (yes : (fixtureObserve eval direct "P" "V" 0 P t).verdict = some true)
+    (known : (fixtureObserve eval direct "P" "V" 0 P t).actual = some c) :
     ∃ m d, Checks t m d ∧ Materialized c.2 d (Program.replySource c.1 0) ∧
       ∀ j, j ≤ decisionRound → direct[j]?.map Round.party = some "P" → ∀ w (x : Bits w),
         m[j]?.join = some (List.ofFn x) →
         Materialized c.2 x (Program.replySource c.1 (offset m j)) := by
   obtain ⟨m,d,ok⟩ := agreement eval P t yes
-  refine ⟨m,d,ok,published eval P t decisionIndex ok.played known (r := 0)
+  refine ⟨m,d,ok,fixturePublished eval P t decisionIndex ok.played known (r := 0)
     (by decide) (by with_unfolding_all rfl) ok.initial,?_⟩
   intro j le owner w x msg
-  exact published eval P t decisionIndex ok.played known le owner msg
+  exact fixturePublished eval P t decisionIndex ok.played known le owner msg
 
 /-- Compare two continuations through the send at j. The event stream
     contains local deliveries, fresh inputs and transmit markers. -/
 def through (t : RunInputs Input n) (m : History) (j : Nat) :=
-  (t.initial, offset m j, Program.events ((Program.turns direct "P" m).take (j+1)) t.fresh)
+  (t.initial, offset m j, Program.events ((Program.numberedTurns direct "P" m).take (j+1)) t.fresh)
 
 theorem Checks.fixed {u : RunInputs Input n} {l : History} {e : Commitments}
     {c' : Computation Op} (left : Checks t m d) (right : Checks u l e)
-    (a : (observe eval direct "P" "V" 0 P t).actual = some c)
-    (b : (observe eval direct "P" "V" 0 P u).actual = some c')
+    (a : (fixtureObserve eval direct "P" "V" 0 P t).actual = some c)
+    (b : (fixtureObserve eval direct "P" "V" 0 P u).actual = some c')
     {j w : Nat} {x y : Bits w} (le : j ≤ decisionRound) (owner : direct[j]?.map Round.party = some "P")
     (same : through t m j = through u l j)
     (msg : m[j]?.join = some (List.ofFn x)) (other : l[j]?.join = some (List.ofFn y)) : x = y := by
@@ -160,7 +160,7 @@ private theorem sameBits {w : Nat} {x y : Bits w} {msg : Option Message}
 section
 variable {u : Bool → RunInputs Input n} {l : Bool → History} {actual : Bool → Computation Op}
     (ok : ∀ b, Checks (u b) (l b) d)
-    (replay : ∀ b, (observe eval direct "P" "V" 0 P (u b)).actual = some (actual b))
+    (replay : ∀ b, (fixtureObserve eval direct "P" "V" 0 P (u b)).actual = some (actual b))
 
 include ok replay
 
@@ -224,7 +224,7 @@ end
 /-- The declaration and SPOT intermediate precede the salted table.
     The offsets include replay framing, independent of hardware traffic. -/
 theorem Checks.formedOffset (ok : Checks t m d) : offset m (workAt 2) = (2*192 + 2 + (2*16 + 2)) := by
-  let rs := Program.turns direct "P" m
+  let rs := Program.numberedTurns direct "P" m
   have form : (rs.take (workAt 2)).flatMap Program.Turn.outgoing =
       ((rs[0]?).map Program.Turn.outgoing).getD [] ++
       (((rs[spotAt 2]?).map Program.Turn.outgoing).getD [] ++ []) := by
@@ -243,7 +243,7 @@ def formedBit (i : Fin 4) (b : Fin 8) : Fin 64 := ⟨i.val*16+b.val,by omega⟩
 
 /-- The salt, the selected tile and the recorded computation may vary.
     Each bit of the selected formed product has a specified source. -/
-theorem Checks.formed (ok : Checks t m d) (known : (observe eval direct "P" "V" 0 P t).actual = some c)
+theorem Checks.formed (ok : Checks t m d) (known : (fixtureObserve eval direct "P" "V" 0 P t).actual = some c)
     {salt : Bits 8} {q : Bits 2} {i : Fin 4} (s : m[workAt 1]?.join = some (List.ofFn salt))
     (choice : m[workAt 3]?.join = some (List.ofFn q)) (pick : batch.positions[(first q).val]? = some i) :
     Materialized c.2 (bits (Pearl.honest salt (byte ∘ operands d) i).1)
@@ -254,7 +254,7 @@ theorem Checks.formed (ok : Checks t m d) (known : (observe eval direct "P" "V" 
   subst seed a
   have : j = i := Option.some.inj (hj.symm.trans pick)
   subst j
-  have actual := published eval P t decisionIndex ok.played known (r := workAt 2)
+  have actual := fixturePublished eval P t decisionIndex ok.played known (r := workAt 2)
     (by decide +kernel) (by with_unfolding_all rfl) hx
   change Materialized c.2 x (Program.replySource c.1 (offset m (workAt 2))) at actual
   rw [ok.formedOffset] at actual
@@ -271,7 +271,7 @@ theorem acrossInputs {W : Type} (E : W → Prop) (populated : ∃ w, E w)
     (C : CircuitDescription Op) (τ : W → C.Trace) (inputs : W → RunInputs Input n)
     (history : W → History) (declared : W → Commitments) (salt : W → Bits 8) (i : Fin 4)
     (ok : ∀ w, E w → Checks (inputs w) (history w) (declared w))
-    (known : ∀ w, E w → (observe eval direct "P" "V" 0 P (inputs w)).actual = some ⟨C,τ w⟩)
+    (known : ∀ w, E w → (fixtureObserve eval direct "P" "V" 0 P (inputs w)).actual = some ⟨C,τ w⟩)
     (sampled : ∀ w, E w → (history w)[workAt 1]?.join = some (List.ofFn (salt w)) ∧
       ∃ q : Bits 2, (history w)[workAt 3]?.join = some (List.ofFn q) ∧ batch.positions[(first q).val]? = some i) :
     Matches E τ (fun w => bits (Pearl.honest (salt w) (byte ∘ operands (declared w)) i).1)
@@ -302,7 +302,7 @@ private theorem newBits : ∀ j ∈ ([0,1,2,3,4] : List (Fin 8)),
 theorem fiveGates (C : CircuitDescription Op) (τ : Fin 4 → C.Trace)
     (inputs : Fin 4 → RunInputs Input n) (history : Fin 4 → History) (declared : Fin 4 → Commitments)
     (ok : ∀ w, Checks (inputs w) (history w) (declared w))
-    (known : ∀ w, (observe eval direct "P" "V" 0 P (inputs w)).actual = some ⟨C,τ w⟩)
+    (known : ∀ w, (fixtureObserve eval direct "P" "V" 0 P (inputs w)).actual = some ⟨C,τ w⟩)
     (operandsFixed : ∀ w, operands (declared w) = data)
     (sampled : ∀ w, (history w)[workAt 1]?.join = some (List.ofFn (tileSalts w)) ∧
       ∃ q : Bits 2, (history w)[workAt 3]?.join = some (List.ofFn q) ∧ batch.positions[(first q).val]? = some 0)

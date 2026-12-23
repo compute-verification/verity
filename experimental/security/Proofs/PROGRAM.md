@@ -9,11 +9,11 @@ Fix a prover program $P$ before the experiment. Unroll its executed instructions
 | When | Bits available to P |
 |---|---|
 | Before the first round | The public inputs, registered values available here, prior state, private inputs and local random bits supplied to this implementation. |
-| Before a reached reply | The messages listed as dependencies, in order. P can reuse its own previous replies. |
+| When the router contacts P | A choice if P participates in either arm, or a signal that its action ran or was skipped. A reached action receives the routed arguments in order. |
 | At that invocation | Any new external inputs and private coins that the experiment supplies at this position. |
 | During a send | P selects every outgoing bit from the gates already available. |
 
-[Replay](../Properties/Computation.lean) works over [numbered transcripts](../Properties/Reference/Round.lean). Its honest actions share the [private input handler](../../verity/runtime/Runtime.lean) with graph execution. A candidate reply replaces the reference prover function. All other parties use their actual functions. The program must reproduce every reached reply using the information available at the time. It can remember earlier inputs across children. If a dependency is absent the invocation is skipped. Other branches continue.
+[Replay](../Properties/Computation.lean) projects [one execution](../Properties/Execution.lean) onto P. Each candidate reply replaces a prover action. The other parties run their own functions. A single program must reproduce every reached reply, in order, and can remember inputs across children. The experiment uses the length of the executed prefix to look up fresh inputs and replies. It never gives that index to the program. A local calculation consumes no input from this tape. A skipped action delivers a control bit and makes no private request.
 
 For the bit program, an abort is `0`. A message begins with `1`, carries each bit $b$ as `1b`, and ends with `0`. A skipped round emits nothing. The [uniqueness proof](Computation.lean) prevents reassigning bits between adjacent replies. This convention governs replay only. Physical traffic requires separate evidence.
 
