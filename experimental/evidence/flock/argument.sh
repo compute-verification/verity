@@ -12,7 +12,8 @@
 #   argument.sh --zk STAGE FLOCK   the masked profile, with no fixture: fresh sessions over STAGE,
 #     a private stage of plain_hidden.py, from FLOCK, the CPU build of flock-circuit. The honest
 #     run, every kind of masked message changed, other coins, samples and statements, and a plain
-#     proof of the same sample for the masked verifier and the reverse
+#     proof of the same sample for the masked verifier and the reverse.
+#     Then two-stage SPOT with four masked proofs of children
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ref=$(realpath ..)
@@ -56,6 +57,26 @@ check evidence.Constructions.Flock.Reading
 check evidence.Constructions.Flock.Challenge
 bash audit.sh "${lane[@]//\//.}" evidence.Constructions.Flock.{Binding,Reading,Challenge} Reference Argument
 link_run Argument
+# Four proofs of children for two-stage SPOT over a stage, and its job. A
+# third argument --zk makes them masked.
+children() {
+  local stage=$1 flock=$2 session chain="$work/chain"
+  local -a zk=("${@:3}")
+  session=$(realpath evidence/flock/session.sh)
+  mkdir "$chain"
+  "$work/run" stage "$stage" "$chain"
+  # One proof of a child: the prover's files from Lean, then one CPU session.
+  prove() {
+    "$work/run" "$2" "$stage" "$chain" "$3" "$4" "$chain/$1"
+    ln -s "$stage/circuit.txt" "$chain/$1/stage/circuit.txt"
+    (cd "$chain/$1" && bash "$session" "$flock" stage "${zk[@]}")
+  }
+  prove a child 5 0
+  prove b child 5 1
+  prove c child 11 0
+  prove d again 5 0
+  jobs+=("${zk[*]} two-stage $stage $chain 5 11")
+}
 # Independent parts in separate processes, at most four at a time.
 parts=(honest replies frames coins unbound commitments circuits spot)
 jobs=()
@@ -78,24 +99,9 @@ case "${1:-}" in
     for p in masked:{0,1,2,3}:4 honest "replies frames" coins unbound "commitments circuits" \
         "replayed:$work/again/session crossed:$work/plain/session"; do
       jobs+=("--zk $stage $work/masked/session $p")
-    done ;;
-  --two-stage)
-    flock=$(realpath "$2")
-    session=$(realpath evidence/flock/session.sh)
-    chain="$work/chain"
-    mkdir "$chain"
-    "$work/run" stage "$fixture/stage" "$chain"
-    # One proof of a child: the prover's files from Lean, then one CPU session.
-    prove() {
-      "$work/run" "$2" "$fixture/stage" "$chain" "$3" "$4" "$chain/$1"
-      ln -s "$fixture/stage/circuit.txt" "$chain/$1/stage/circuit.txt"
-      (cd "$chain/$1" && bash "$session" "$flock" stage)
-    }
-    prove a child 5 0
-    prove b child 5 1
-    prove c child 11 0
-    prove d again 5 0
-    jobs+=("two-stage $fixture/stage $chain 5 11") ;;
+    done
+    children "$stage" "$flock" --zk ;;
+  --two-stage) children "$fixture/stage" "$(realpath "$2")" ;;
 esac
 part() {
   local start=$SECONDS

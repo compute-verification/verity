@@ -221,17 +221,25 @@ def file (h : Nat) (rows : List ByteArray) : V ByteArray := do
   return (← Rows.change ⟨r.header,.empty⟩ r.rows body).file
 
 /-- Flock's statement for the selected child. It depends on the two
-    commitments and the two challenges alone. -/
-def setting (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.shape.children) : V Setting := do
+    commitments and the two challenges alone. The registration fixes no
+    profile: `o` is the one whose verifier decides the child. -/
+def settingWith (o : Ops) (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.shape.children)
+    (child : Plain.Profile → Json → Nat → V Setting := Argument.settingWith o) : V Setting := do
   unless stageOne.size == 128*(r.shape.ones*r.shape.blocks) do throw "SPOT: the stage-one commitment has another size"
   unless stageTwo.size == 128*r.shape.twos do throw "SPOT: the stage-two commitment has another size"
   let h := 2*i.val + k.val
   let pub ← r.file h (r.commitments stageOne stageTwo i k)
   let p ← Plain.prepare (← Plain.inputs r.circuit pub r.partition r.program) 1
   unless p.population == 2*r.blocks do throw "SPOT: the circuit has another population"
-  let s ← Argument.setting p (Plain.subset p.population #[h]) r.schedule.bound
+  let s ← child p (Plain.subset p.population #[h]) r.schedule.bound
   unless s.schedule == r.schedule do throw "SPOT: the statement's interaction is not the registered one"
   return s
+
+def setting (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.shape.children) : V Setting :=
+  inlined% r.settingWith Plain.ops stageOne stageTwo i k Argument.setting
+
+theorem setting_with (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.shape.children) :
+    r.setting stageOne stageTwo i k = r.settingWith Plain.ops stageOne stageTwo i k := rfl
 
 /-- The coins of one run: the first challenge, the second, then Flock's. -/
 abbrev Coins := Bits (8*SPOT.challengeBytes r.blocks 1) × Bool × _root_.Verity.Flock.Argument.Coins r.schedule
@@ -243,30 +251,52 @@ def provide (c : r.Coins) {p : Rounds.Party} {α : Type} : Ask p α → Option �
   | request => c.2.2.provide 4 request
 
 /-- Positions 0 to 3 of the parent, then Flock's messages in order. -/
-def decision (messages : List Rounds.Message) : V Unit := do
+def decisionWith (o : Ops) (messages : List Rounds.Message)
+    (setting : ByteArray → ByteArray → Fin r.shape.blocks → Fin r.shape.children → V Setting :=
+      fun one two i k => r.settingWith o one two i k)
+    (child : Setting → List Rounds.Message → V Unit := Argument.decisionWith o) : V Unit := do
   let d :: c :: m :: e :: rest := messages | throw "SPOT: missing statement"
   let some stageOne := toBytes d | throw "SPOT: stage-one commitment"
   let some first := toBytes c | throw "SPOT: first challenge"
   let some stageTwo := toBytes m | throw "SPOT: stage-two commitment"
   let (i,k) ← r.sample first e
-  Argument.decision (← r.setting stageOne stageTwo i k) rest
+  child (← setting stageOne stageTwo i k) rest
+
+def decision (messages : List Rounds.Message) : V Unit :=
+  inlined% r.decisionWith Plain.ops messages r.setting Argument.decision
+
+theorem decision_with (messages : List Rounds.Message) :
+    r.decision messages = r.decisionWith Plain.ops messages := rfl
 
 /-- Flock's rounds at `next` onward, then the verdict over the parent's
     statement and every one of those rounds. The prover's replies read the
     parent's statement, which it sent or was sent, and Flock's own earlier
     rounds. -/
-def base (next : Nat) (_samples statement : List Nat) : Rounds.Protocol Ask :=
+def baseWith (o : Ops) (next : Nat) (_samples statement : List Nat)
+    (decision : List Rounds.Message → V Unit := fun ms => r.decisionWith o ms) : Rounds.Protocol Ask :=
   let turns := r.schedule.turns
   interactionFrom statement next turns ++
-    [Rounds.verdict "verifier" (statement ++ List.range' next turns.length) fun ms => (r.decision ms).isOk]
+    [Rounds.verdict "verifier" (statement ++ List.range' next turns.length) fun ms => (decision ms).isOk]
+
+def base (next : Nat) (samples statement : List Nat) : Rounds.Protocol Ask :=
+  inlined% r.baseWith Plain.ops next samples statement r.decision
+
+theorem base_with (next : Nat) (samples statement : List Nat) :
+    r.base next samples statement = r.baseWith Plain.ops next samples statement := rfl
 
 /-- The prover's stage-one commitment, then Core's SPOT. The prover's
     stage-two commitment is its reply at position 2. The first challenge
     has the bytes that select one block; the second is one bit. -/
-def protocol : Rounds.Protocol Ask :=
+def protocolWith (o : Ops)
+    (base : Nat → List Nat → List Nat → Rounds.Protocol Ask := fun next samples statement =>
+      r.baseWith o next samples statement) : Rounds.Protocol Ask :=
   ⟨"prover",[],.ask (.reply 0),fun m _ => some m,false⟩ ::
     Rounds.spot "prover" "verifier" (.reply 2) (.coins 1, 8 * SPOT.challengeBytes r.blocks 1) (.coins 3, 1)
-      (fun x _ => some x) r.base
+      (fun x _ => some x) base
+
+def protocol : Rounds.Protocol Ask := inlined% r.protocolWith Plain.ops r.base
+
+theorem protocol_with : r.protocol = r.protocolWith Plain.ops := rfl
 
 section Laws
 

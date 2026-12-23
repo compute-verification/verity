@@ -224,8 +224,11 @@ bash evidence/flock/argument.sh --zk "$STAGE" "$FLOCK_CIRCUIT"
 The script makes two masked sessions and a plain one for one sample, runs the
 honest session, and checks that each changed message, other coins, another
 sample and a proof of the other profile give a verdict of zero with the
-verifier's reason. It tests the verifier. It does not show that a run hides
-its witness.
+verifier's reason. It then runs two-stage SPOT with four masked proofs of
+children. It tests the verifier. It does not show that a run hides its witness.
+
+The coins of a run are independent draws. Core's rounds check no opening of
+the coin tree, so the root and key at position 1 bind no later coin.
 
 ## Accounting protocols on CPU
 
