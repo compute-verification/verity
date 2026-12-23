@@ -10,7 +10,7 @@ model's own: its coins, its store and what SHA-512 is read over are uniform and 
 taken at these coins, says that the sign keys at the prover's seeds are uniform given the closing coins too.
 
 The store is random in the sketch model and fixed in `sampling`, so `sampling` is applied at each store `D` and the bound
-averaged; that is why `Stored`, `LiveRun`, `CoinsReleased` and the binding bound are asked at every store. A uniform store
+averaged; that is why `Stored`, `LiveRun`, `Faithful` and the binding bound are asked at every store. A uniform store
 is the ideal model of PoUS's encoding, as `SketchBoundP2` has it.
 -/
 
@@ -61,8 +61,8 @@ abbrev Joint (B Hs : Type) (κ N : ℕ) : Type := Outcome (B × (Fin 6 → Pous.
 abbrev coinsOf (ω : Joint B Hs κ N) : SampleCoins 6 κ (B × Hs) := ((ω.1.1, ω.2.2), ω.1.2)
 
 /-- A strategy at the store `D`. -/
-abbrev atStore (A : Joint B Hs κ N → P2Protocol.Evidence) (D : ResourceAccounting.RateSketch.Data N 257 0 Sector) :
-    Strategy κ (B × Hs) :=
+abbrev atStore {β : Type} (A : Joint B Hs κ N → β) (D : ResourceAccounting.RateSketch.Data N 257 0 Sector) :
+    SampleCoins 6 κ (B × Hs) → β :=
   fun x => A ((x.1.1, x.2), D, x.1.2)
 
 /-- The store's block `j`: bytes `2,056·(j mod 4)` on of unit `⌊j/4⌋`'s 257 sectors; past the last whole unit, `tail`. -/
@@ -223,13 +223,13 @@ def splitStore : Joint B Hs κ N ≃ Data N 257 0 Sector × SampleCoins 6 κ (B 
 /-- `credited_bound` on the joint space: at each store, and so on average over them. -/
 theorem credited_joint [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Protocol.Params}
     {c : Data N 257 0 Sector → P2Protocol.Commitment} {tail : Data N 257 0 Sector → ℕ → ByteArray}
-    {A : Joint B Hs κ N → P2Protocol.Evidence} {bind : ℝ}
+    {Ch : Joint B Hs κ N → Closes} {A : Joint B Hs κ N → P2Protocol.Evidence} {bind : ℝ}
     (stored : ∀ D, Stored (c D).held.reg (storeOf (tail D) D))
-    (live : ∀ D, LiveRun (p D) (c D) (storeOf (tail D) D) (atStore A D))
-    (released : ∀ D, CoinsReleased (p D) (c D) (storeOf (tail D) D) (atStore A D))
+    (live : ∀ D, LiveRun (p D) (c D) (storeOf (tail D) D) (atStore A D)) (ops : OpOfBytes)
+    (decoded : ∀ ω, Decoded (A ω).log) (faithful : ∀ D, Faithful (atStore Ch D) coinsAt)
     (binding : BindingBelow p c tail A bind) :
     Pouw.pr (fun ω : Joint B Hs κ N => ¬ StoreBreak (c ω.2.1).held.reg (storeOf (tail ω.2.1) ω.2.1) (A ω) ∧
-      ∃ out prof, verify (p ω.2.1) (c ω.2.1) (A ω) = .accept out prof ∧
+      ¬ CloseBreak (p ω.2.1) (c ω.2.1) (Ch ω) (A ω) ∧ ∃ out prof, verify (p ω.2.1) (c ω.2.1) (A ω) = .accept out prof ∧
         P2.UNIT_BYTES * ∑ t, (runAt p c tail A ω.2.1).good t (coinsOf ω) < out.qBytes) ≤ 1 / 2 ^ 40 + bind := by
   have hnn : (0 : ℝ) ≤ 1 / 2 ^ 40 + bind := by
     have h0 : Nonempty (Data N 257 0 Sector) := ⟨fun _ _ => 0⟩
@@ -237,10 +237,10 @@ theorem credited_joint [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2P
     positivity
   refine (Pouw.pr_equiv splitStore fun x : Data N 257 0 Sector × SampleCoins 6 κ (B × Hs) =>
     ¬ StoreBreak (c x.1).held.reg (storeOf (tail x.1) x.1) (atStore A x.1 x.2) ∧
-      ∃ out prof, verify (p x.1) (c x.1) (atStore A x.1 x.2) = .accept out prof ∧
+      ¬ CloseBreak (p x.1) (c x.1) (atStore Ch x.1 x.2) (atStore A x.1 x.2) ∧ ∃ out prof, verify (p x.1) (c x.1) (atStore A x.1 x.2) = .accept out prof ∧
         P2.UNIT_BYTES * ∑ t, (runAt p c tail A x.1).good t x.2 < out.qBytes).le.trans ?_
   exact Pouw.pr_prod_le _ _ hnn fun D =>
-    (credited_bound (stored D) (live D) (released D)).trans (add_le_add le_rfl (binding D))
+    (credited_bound (stored D) (live D) ops (fun x => decoded _) (faithful D)).trans (add_le_add le_rfl (binding D))
 
 /-- An event that, where every correct receipt's unit was present, is in `E₁`, costs `E₁` and the sketch bound. -/
 theorem union_sketch {Ω : Type} [Fintype Ω] {T : Trace Ω} {E E₁ : Ω → Prop} {δ₁ δ₂ : ℝ} (h1 : Pouw.pr E₁ ≤ δ₁)
@@ -271,14 +271,14 @@ theorem good_le_reads [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
   exact Finset.mem_inter.2 ⟨hg, Finset.mem_biUnion.2 ⟨τ, Finset.mem_Ico.2 ⟨h1, h2⟩, h3⟩⟩
 
 /-- **The credited bytes' units were present, for the run.** Over the joint space, the probability that the check
-accepts a log with no break of the store's root in it, and publishes more bytes than 8,224 for each unit a pass of the
+accepts a log with no break of the store's root or of the close in it, and publishes more bytes than 8,224 for each unit a pass of the
 run read (`Trace.reads`: a unit of the pass's plan with a correct receipt, in node memory or on a chip at a tick of the
 pass), is at most `error`: `2^-40`, plus a bound `bind` on the receipts' binding term, plus the sketch term. A unit is
 counted once for each pass that read it. Premises, each once:
 
 * of the store, at every `D`: `stored`, and `units`, its count;
-* of the run, at every store: `live` (`LiveRun`), `released` (`CoinsReleased`), `binding`, and `passes`: at most `K` a
-  window;
+* of the run, at every store: `live` (`LiveRun`), `binding`, and `passes`: at most `K` a window; and `decoded`;
+* of the challenger `Ch`, at every store: `faithful`; of the code: `ops` (`OpOfBytes`, open);
 * of the device and SHA-512 (`sketch`): `rank`, `seeds`, `queries`, `oracle`, `budget`, `receipted`, `present`, the last
   two of this run's trace. They are at 16 sign rows, so a registration of 64 meets `receipted` only vacuously.
 
@@ -289,8 +289,8 @@ theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
     {G qtot : Fin (6 * K) → ℕ}
     {V : ResourceAccounting.Remote.Sketch.Run (B × (Fin 6 → Pous.Bits κ)) Hs (6 * K) N 257 512 S L q 16 G}
     (stored : ∀ D, Stored (c D).held.reg (storeOf (tail D) D)) (units : ∀ D, (c D).held.reg.units = N)
-    (live : ∀ D, LiveRun (p D) (c D) (storeOf (tail D) D) (atStore A D))
-    (released : ∀ D, CoinsReleased (p D) (c D) (storeOf (tail D) D) (atStore A D))
+    (live : ∀ D, LiveRun (p D) (c D) (storeOf (tail D) D) (atStore A D)) {Ch : Joint B Hs κ N → Closes}
+    (ops : OpOfBytes) (decoded : ∀ ω, Decoded (A ω).log) (faithful : ∀ D, Faithful (atStore Ch D) coinsAt)
     (binding : BindingBelow p c tail A bind)
     (passes : ∀ ω, (trace p c tail A K M).accepts ω → ∀ s, P2Protocol.replay (p ω.2.1) (c ω.2.1) (A ω) = .ok s →
       ∀ t < 6, (lengths s t).size ≤ K)
@@ -299,13 +299,13 @@ theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
     (budget : KeyBudget V qtot) (receipted : Receipted V (trace p c tail A K M))
     (present : Present V (trace p c tail A K M)) :
     Pouw.pr (fun ω : Joint B Hs κ N => ¬ StoreBreak (c ω.2.1).held.reg (storeOf (tail ω.2.1) ω.2.1) (A ω) ∧
-        ∃ out prof, verify (p ω.2.1) (c ω.2.1) (A ω) = .accept out prof ∧
+        ¬ CloseBreak (p ω.2.1) (c ω.2.1) (Ch ω) (A ω) ∧ ∃ out prof, verify (p ω.2.1) (c ω.2.1) (A ω) = .accept out prof ∧
           P2.UNIT_BYTES * (trace p c tail A K M).reads ω (6 * K) < out.qBytes) ≤ error bind ε Q (6 * K) N := by
-  have h1 := credited_joint stored live released binding
+  have h1 := credited_joint stored live ops decoded faithful binding
   have h2 := sketch hε (le_refl (6 * K)) rank seeds queries oracle budget receipted present
   refine (union_sketch h1 h2 fun ω h => ?_).trans_eq rfl
-  obtain ⟨hnb, out, prof, hv, hq⟩ := h
-  refine ⟨⟨⟨out, prof, hv⟩, hnb⟩, fun hall => ⟨hnb, out, prof, hv, lt_of_le_of_lt ?_ hq⟩⟩
+  obtain ⟨hnb, hcb, out, prof, hv, hq⟩ := h
+  refine ⟨⟨⟨out, prof, hv⟩, hnb⟩, fun hall => ⟨hnb, hcb, out, prof, hv, lt_of_le_of_lt ?_ hq⟩⟩
   exact Nat.mul_le_mul_left _ (good_le_reads units live passes ⟨⟨out, prof, hv⟩, hnb⟩ hall)
 
 /-! ## Open: what stands between `present_bound` and a bound on bandwidth -/
@@ -314,7 +314,10 @@ theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
 raw one (`RawSample.openings`): under SHA-512's collision resistance at each window's fork finder, the binding term is at
 most `Σ_t √(|L_t|·s_t·(q_t²/2^513 + split_t))`. Its fork argument reads only which receipts a window opens, so it should
 carry over; it is proved in the deployed tree for the keyed sample alone. It would still leave `split_t`, the chance that
-two continuations have different roots, to be bounded from `LiveRun`. -/
+two continuations have different roots, to be bounded from `LiveRun`. It quantifies over every run model `D`, receipts
+`R`, superset `L` of the openings and budget `q`. It does not reduce to one run's collision finder, as Flock's `found`
+does: the binding term compares a presented row with the row the root holds over continuations (`Receipts.held`), so a
+collision needs two continuations, hence the square root. `store_bind` is about PoUS's tree, not the receipts'. -/
 def RawBindingBound : Prop :=
   ∀ {n m : ℕ} {s : Fin n → ℕ} {κ : ℕ} {X : Type} [Fintype X] [Nonempty X] (D : Run n m s κ X) (R : Receipts n κ X)
     (L : Fin n → Finset ℕ) (q : Fin n → ℕ),
