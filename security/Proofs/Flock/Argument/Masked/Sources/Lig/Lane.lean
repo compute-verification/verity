@@ -6,7 +6,7 @@ import Proofs.Flock.Argument.Masked.Sources.Lig
 The two of `SrcLigZ`'s six values that read the opening's basis, `LigMsgZ` and `LigSumsZ`, as the deployed `ligMsgE`,
 `ligSumsE` are proved: the model's batched basis is the basis of the PIOP's switched vectors (`openB_basisZ`), so its
 lane tables are `tabS` and `wS` on their entries (`laneF_tabSZ`, `laneB_wSZ`) and each lane message is their round
-polynomial (`laneMsg_roundPolyZ`). `srcLigZ_of_hi`: `SrcLigZ` from the six, open only at `ReadHiZ`.
+polynomial (`laneMsg_roundPolyZ`). `srcLigZ`: `SrcLigZ` from the six.
 -/
 
 set_option autoImplicit false
@@ -377,9 +377,8 @@ theorem ligSumsZ (z : ZkHidden.ZkTab t) : LigSumsZ s t z := by
 
 /-! ## `SrcLigZ` -/
 
-/-- **`SrcLigZ` at the reading's levels ≥ 1 salts** (`ReadHiZ`): the six values of level 0's opening at Core's
-coins. -/
-theorem srcLigZ_of_hi {z : ZkHidden.ZkTab t} (hH : ReadHiZ s t z) : SrcLigZ s t z :=
-  srcLigZ_of_fields (ligOodZ z) (ligMsgZ z) (ligSumsZ z) (ligY1Z z) (ligYbarZ z) (ligSaltZ hH)
+/-- **`SrcLigZ`**: the six values of level 0's opening at Core's coins. -/
+theorem srcLigZ (z : ZkHidden.ZkTab t) : SrcLigZ s t z :=
+  srcLigZ_of_fields (ligOodZ z) (ligMsgZ z) (ligSumsZ z) (ligY1Z z) (ligYbarZ z) (ligSaltZ z)
 
 end FlockArgument.Masked

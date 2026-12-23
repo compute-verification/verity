@@ -215,19 +215,10 @@ theorem tsF_lcZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
 /-! ## Levels ≥ 1's salts -/
 
 /-- Rep `r`'s levels ≥ 1 salts in the reading of the cell: the last field of the randomness's `Seeds`, what the view
-hands `lig`. -/
+hands `lig` (`saltHi_readZ`). -/
 noncomputable abbrev hiZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell)
     (r : Fin 2) :=
   (cellRandZk z c cell).1.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r
-
-/-- **The reading's levels ≥ 1 salts are the cell's**: rep `r`'s salt of `cellRandZk` that `hiSalt` reads at a level
-`l ≥ 1` and position `p` of the schedule is `maskTape`'s `salt 0 r l p` (the deployed `hiSalt_exe`, through
-`hiEmbOf`). -/
-def ReadHiZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
-  ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (l p : ℕ),
-    Claims.ZKMal.Masked.HiAt z.table.sch.levels l p →
-      Claims.ZKMal.Masked.hiSalt z.table.sch.levels (hiZ z c cell r) l p =
-        (maskTape cell).salt 0 r.val l p
 
 /-! ## The table's extra claims -/
 

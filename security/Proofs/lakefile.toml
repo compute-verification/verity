@@ -78,7 +78,6 @@ roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "
   "Proofs.Flock.Argument.Masked.Sources.Reads",
   "Proofs.Flock.Argument.Masked.Sources.Piop",
   "Proofs.Flock.Argument.Masked.Sources.Lig",
-  "Proofs.Flock.Argument.Masked.Sources.Lig.Lane",
   "Proofs.Flock.Argument.Masked.Sources.Inner",
   "Proofs.Flock.Argument.Masked.Assemble",
   "Proofs.Flock.Argument.Masked.Shvzk",

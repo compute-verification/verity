@@ -10,8 +10,8 @@ returned the closed form's switched vectors (`swsZ`); what is left is `LigHyp` t
 facts and six value statements at our table (`ligHypZ_of`; the deployed `ligHypE_of`): `LigOodZ`, `LigMsgZ`,
 `LigSumsZ`, `LigY1Z`, `LigYbarZ`, `LigSaltZ`, the deployed `LigOodE` … `LigSaltE` at our table, whose deployed proofs
 (`ligOodE` … `ligSaltE`) read the same x-free model facts as `srcPiopZ`'s (`srcZk_masked_pad`, `trZ_bits`,
-`passesZ_of` for the guarded `y₁'` and salts). Proved here: `ligOodZ`, `ligYbarZ`, `ligY1Z`, and `ligSaltZ` under
-`ReadHiZ`; `ligMsgZ`, `ligSumsZ` and `srcLigZ_of_hi` are `Sources/Lig/Lane.lean`'s.
+`passesZ_of` for the guarded `y₁'` and salts). Proved here: `ligOodZ`, `ligYbarZ`, `ligY1Z`, `ligSaltZ`; `ligMsgZ`,
+`ligSumsZ` and `srcLigZ` are `Sources/Lig/Lane.lean`'s.
 -/
 
 set_option autoImplicit false
@@ -116,8 +116,8 @@ Each is the deployed field statement (`LigOodE` … `LigSaltE`, `Claims/ZK/SimLi
 (`liveCoin`, from `p0Z`) and the cell (`maskTape`), proved below as the deployed `ligOodE` … `ligSaltE` are: the
 source's masked values below `h_ab` are `Composed.honestAt` plus the honest pads (`srcZk_masked_pad`), the view's table
 is the honest trace's (`zwZ_trace`), its extra lanes and lane paddings are the cell's (`lanes_cellZ`), the guarded
-`y₁'` and salts are sent where the restart's check is seen (`restartZ_of`), and levels ≥ 1's salts are the cell's under
-`ReadHiZ`. `LigMsgZ` and `LigSumsZ`, which read the opening's basis, are `Sources/Lig/Lane.lean`'s. -/
+`y₁'` and salts are sent where the restart's check is seen (`restartZ_of`), and levels ≥ 1's salts are the cell's
+(`saltHi_readZ`). `LigMsgZ` and `LigSumsZ`, which read the opening's basis, are `Sources/Lig/Lane.lean`'s. -/
 
 section Fields
 
@@ -640,9 +640,9 @@ theorem srcZk_hiSalt (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.
     rw [hs]
     rfl
 
-/-- **Levels ≥ 1's salts at Core's coins**, at the reading's levels ≥ 1 salts (`ReadHiZ`): where the pair's coins are
-answered, the source's, fitted, are the cell's (the deployed `ligSaltE`). -/
-theorem ligSaltZ {z : ZkHidden.ZkTab t} (hH : ReadHiZ s t z) : LigSaltZ s t z := by
+/-- **Levels ≥ 1's salts at Core's coins**: where the pair's coins are answered, the source's, fitted, are the cell's
+(`saltHi_readZ`; the deployed `ligSaltE`). -/
+theorem ligSaltZ (z : ZkHidden.ZkTab t) : LigSaltZ s t z := by
   intro hc w hw c cell n hn r extras he hlt _ i hi1 hi2 q hq
   have hS := restartZ_of hc z c hn r hlt
   obtain ⟨-, -, -, -, -, -, hseam, -, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ _ _ _ z.hz
@@ -665,7 +665,7 @@ theorem ligSaltZ {z : ZkHidden.ZkTab t} (hH : ReadHiZ s t z) : LigSaltZ s t z :=
     rw [hm]
     rfl
   unfold srcLZ
-  rw [srcZk_hiSalt z c w cell r hS, Claims.ZKMal.Masked.LigPf.blobSalt_saltBlob hat, hH c cell r i q hat, hms]
+  rw [srcZk_hiSalt z c w cell r hS, Claims.ZKMal.Masked.LigPf.blobSalt_saltBlob hat, saltHi_readZ z c cell r hat, hms]
   exact fitBytes_fit192Z _
 
 end FlockArgument.Masked
