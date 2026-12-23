@@ -5,12 +5,13 @@ import Proofs.Properties.NetworkPeriod
 /-!
 # Network accounting: the deployed checks
 
-Three executables. No composition of their verdicts is in Lean.
+Four executables. No composition of their verdicts is in Lean.
 
 * `recordsCheck` (`network-records`, `verity/network-records/v3`) compares every egress record with the declared
   schedule. Its launcher is `lean_audit.Audit`, which only tests call; no configuration's list has it.
 * the rows check (`network-rows`, `verity/network-rows/v1`), which the relay's check launches, is in `Rows.lean`. The clause
-  it shares with the records check, `Certifies`, is here.
+  it shares with the records check, `Certifies`, is here, with the signature clause under it, `Authentic`.
+* the span check (`network-span`, `verity/certifier/span/v0`), which `onsite-counted` composes, is in `Span.lean`.
 * `periodCheck` (`network-period`, `verity/certifier/v0`) is the communication entry of onsite's list
   (`Core.Onsite.communication`). It compares registrations, certificates and one-stage answers, and publishes `K`.
 -/
@@ -48,6 +49,31 @@ def Certifies (q : NetworkVerifier.Check.Params) (d : NetworkVerifier.Direction)
     (r : NetworkVerifier.Check.Certified) : Prop :=
   ∃ dg H, Properties.NetworkRecords.CertificateVerifies q d l w r dg ∧
     NetworkVerifier.recordHead l d w grid st g par true = .ok H ∧ H.digest = .ok dg
+
+/-- **The signature clause every check here shares**: the certificate is the key's, and its signature verifies over its own
+fields' message in the session. -/
+def Authentic (q : NetworkVerifier.Check.Params) (c : NetworkVerifier.Check.Certificate) : Prop :=
+  c.keyId = q.key.extract 0 16 ∧ ∃ m, NetworkVerifier.certificateMessage c.keyId q.session c.link c.direction c.window c.digest = .ok m ∧
+    Properties.Certifier.LmsVerifies q m c.signature
+
+theorem signs_iff {q : NetworkVerifier.Check.Params} {c : NetworkVerifier.Check.Certificate} :
+    c.signs q.lms q.key q.session = true ↔ Authentic q c := by
+  unfold NetworkVerifier.Check.Certificate.signs Authentic Properties.Certifier.LmsVerifies
+  rw [Bool.and_eq_true, Properties.Certifier.CheckProofs.ba_beq]
+  refine and_congr_right fun _ => ?_
+  cases NetworkVerifier.certificateMessage c.keyId q.session c.link c.direction c.window c.digest with
+  | error _ => simp
+  | ok m =>
+    cases Lms.Signature.decode q.lms c.signature with
+    | error _ => simp
+    | ok s => simp only [Except.ok.injEq, exists_eq_left']; exact Properties.Certifier.CheckProofs.toOption_true
+
+/-- `Certifies`' certificate is authentic: the clause is its last part. -/
+theorem authentic_of_verifies {q : NetworkVerifier.Check.Params} {d : NetworkVerifier.Direction} {l : String} {w : ℕ}
+    {r : NetworkVerifier.Check.Certified} {dg : ByteArray} (h : Properties.NetworkRecords.CertificateVerifies q d l w r dg) :
+    Authentic q r.certificate := by
+  obtain ⟨-, hd, hk, hl, hdir, hw, m, hm, hs⟩ := h
+  exact ⟨hk, m, by rw [hk, hl, hdir, hw, hd]; exact hm, hs⟩
 
 /-- What `records_accepts_iff` asks of a certified egress record is that it certifies the declared program's grid. -/
 theorem certifiesProgram_iff {q : NetworkVerifier.Check.Params} {eg : ByteArray} {l : String} {w : ℕ}

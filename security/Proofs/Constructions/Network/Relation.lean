@@ -102,11 +102,15 @@ structure Device.Honest {p : Params} (D : Device p) : Prop where
   truthful : ∀ e ∈ D.log, e.session = p.session → ∀ κ, (e.direction, e.link) = boundary p κ →
     ∀ w < p.windows, e.window = (w : Int) → D.Records κ w e.head
 
+/-- Where the certificate verifies under the registered key on its own fields' message, that is a message the attester signed. -/
+def Device.Owns {p : Params} (D : Device p) (c : NetworkVerifier.Check.Certificate) : Prop :=
+  ∀ m, certificateMessage c.keyId p.session c.link c.direction c.window c.digest = .ok m → LmsVerifies p m c.signature →
+    ∃ e ∈ D.log, e.Message m
+
 /-- **Assumption: no signature the run published is a forgery.** It speaks of the published certificates' own messages alone:
 infinitely many messages share a digest, so some signature verifies on one nobody signed. -/
 def Device.Unforged {p : Params} (D : Device p) (c : NetworkVerifier.Check.Commitment) : Prop :=
-  ∀ r ∈ c.records, ∀ m, certificateMessage r.certificate.keyId p.session r.certificate.link r.certificate.direction
-    r.certificate.window r.certificate.digest = .ok m → LmsVerifies p m r.certificate.signature → ∃ e ∈ D.log, e.Message m
+  ∀ r ∈ c.records, D.Owns r.certificate
 
 /-- The strings hashed in a run: the check's over the certified records `c`, and the attester's over its log and the
 grids it saw. -/

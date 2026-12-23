@@ -34,10 +34,8 @@ def Laid (passes : List Pass) (U : Workload) (τ : Trace) : Prop :=
     (U.layout.shape r.matmul.index).n = r.matmul.n ∧ U.layout.fixedId r.matmul.index = r.matmul.weight ∧
     (τ r.matmul.index).isSome
 
-/-- **What the commitments stand for.** The workload `U` (shapes and fixed operands `B`) and the trace `τ` (each call's
-`A`, tickets and products) are the values behind the run's roots: the passes' records are `U`'s calls that `τ` commits,
-the game's salt and roots are the passes', and every tile that can be opened at all has a reference opening `ref` to
-`τ`'s values. A second opening to other values is a collision (`Break`), not an exception to this structure. -/
+/-- **What the commitments stand for**: the workload `U` and trace `τ` behind the run's records, salt and roots, and an opening `ref` to
+their values of every tile that has an accepted one. A second opening to other values is a collision (`Break`). -/
 structure Committed (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (s : S) (passes : List Pass) (U : Workload)
     (τ : Trace) (ref : ℕ → ℕ → TileOpening) : Prop where
   unit : Laid passes U τ
@@ -88,9 +86,8 @@ def Break (passes : List Pass) (opener : ℕ → ℕ → Except String TileOpeni
     τ ((auditTiling 64 64 U.layout).unit g) = some c ∧
     Collides (· ∈ tileHashed p tid o) (· ∈ tileHashed p tid (ref pi tid) ++ commitHashed p tid c)
 
-/-- **A good tile** of the run, at the served semantics (`semH3`) and the inert-work share 1/400: every fixed-operand row
-passes the rules, every ticket and product word on a credited row is the salted product's, the replayed inert work is
-within its bound (`TileGood`), and the record's declaration is consistent with it (`declOK`). -/
+/-- **A good tile**, at `semH3` and the inert-work share 1/400: its fixed rows pass the rules, its credited words are the salted
+product's, its replayed inert work is within its bound (`TileGood`), and its declaration is consistent (`declOK`). -/
 def GoodCell (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) (passes : List Pass) (U : Workload)
     (τ : Trace) (c : Cell) : Prop :=
   gOf U.layout c ∈ goodDeclTiles (protocolH3 saltOf rootOf (1 / 400)) (tilesH3 saltOf rootOf (1 / 400)) U H s τ
@@ -113,12 +110,8 @@ def CreditClaim (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q →
   (credited : ℚ) ≤ (1 - share) *
     (((cells passes).filter fun c => GoodCell saltOf rootOf H s passes U τ c).map fun c => (cellMacs c : ℚ)).sum
 
-/-- **The cost assumption**, TT_OUT(1/400) per audit tile at the H100 record under rev1 and the served semantics: except
-with probability `(q + N)/2^128`, a prover that spends `T` (one unit is one dense FP8 multiply-accumulate) and asks the
-oracle at most `q` times commits good tiles whose credit is at most `T/(1 − 1/400)`.
-
-**Reported refuted.** `security/lean-audit.json` holds it open and records beside it: "TT_OUT rev1 is refuted by the
-proofs red team's rating". Whatever takes it as a hypothesis is conditional on a statement believed false as it stands. -/
+/-- **The cost assumption**, TT_OUT(1/400) rev1 per tile at the H100 record: but for `(q + N)/2^128`, a prover spending `T` with `q`
+queries commits good tiles of credit at most `T/(1 − 1/400)`. **Reported refuted** (`security/lean-audit.json`). -/
 def CostAssumption [Fintype Q] [DecidableEq Q] [Fintype R] [Fintype S] (CM : CostModel Q R S) (saltOf : S → List ℕ)
     (rootOf : ℕ → List ℕ) : Prop :=
   Assumptions.TTOutTilePearlCH100Rev1 CM (semH3 saltOf rootOf) (1 / 400)

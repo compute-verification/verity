@@ -1,12 +1,12 @@
 import Proofs.Constructions.Core
-import Proofs.Constructions.Network.Rows
+import Proofs.Constructions.Network.SpanSound
 import security.Proofs.Protocols.Network
 
 /-!
 # Network accounting and Core: the check in the period, and what crossed a monitored link
 
 The only file that reads Core. `sound_of_run` puts the records check in Core's period, as the check of `Rounds.network`, and
-`rows_sound_of_run` the rows check.
+`rows_sound_of_run` and `span_sound_of_run` the rows and span checks.
 
 Core's `Pebbling.ingress` takes three premises: the run fits the hardware (`Fits`), one
 route enters the chosen devices (`Mediated`), and an authentic report of that route's values. The deployed check gives
@@ -57,6 +57,25 @@ theorem rows_sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.
   obtain ⟨m, d, s, i, r, c, hd, hs, hr, hc, ok⟩ := run.report mem
   obtain ⟨_, _, ok⟩ := accepted_iff.1 ok
   exact ⟨m, d, s, i, r, c, hd, hs, hr, hc, fun D honest unforged => rows_sound ok honest unforged⟩
+
+/-- The same for the span check, whose report is the marks and the execution phases' certificates. -/
+theorem span_sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.Party} {policy : Rounds.Message → Bool}
+    {accounting : List (Rounds.Graph I 1)} {input : I attester X} {observe : X → Rounds.Message}
+    {select : Rounds.Message → Option NetworkVerifier.Span.Params}
+    {read : Rounds.Message → Option (NetworkVerifier.Span.Commitment × NetworkVerifier.Span.Evidence)}
+    (run : AcceptedRun I p v policy accounting)
+    (mem : Rounds.network attester v input observe select (fun s r => (read r).any fun c => accepted (spanCheck s c.1 c.2)) ∈
+      accounting) :
+    ∃ m d s i r c, run.Declared m d ∧ select d = some s ∧ run.SentBy attester m i r ∧ read r = some c ∧
+      ∀ {W : ℕ} (D : SpanDevice s W), let n := countOf s c.1
+        n.endPhase + n.tail < W → D.Honest → D.Unforged c.2 →
+        Sized c.1 →
+        (Complete D.out.seen n.startPhase (n.endPhase + n.tail) ∧ Complete D.fails.seen n.startPhase (n.endPhase + n.tail)) ∨
+          Collides (D.Hashed c.2) (D.Hashed c.2) := by
+  obtain ⟨m, d, s, i, r, c, hd, hs, hr, hc, ok⟩ := run.report mem
+  obtain ⟨n, prof, ok⟩ := accepted_iff.1 ok
+  obtain ⟨-, rfl⟩ := span_accepts_iff.mp ⟨prof, ok⟩
+  exact ⟨m, d, s, i, r, c, hd, hs, hr, hc, fun D inside honest unforged sized => span_sound ok inside honest unforged sized⟩
 
 /-! ## The link's values -/
 
