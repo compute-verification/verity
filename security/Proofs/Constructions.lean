@@ -2,7 +2,7 @@ import Proofs.Constructions.Core
 import Proofs.Constructions.Binding
 
 /-!
-# The constructions: six deployed checks, each against what its accept means
+# The constructions: seven deployed checks, each against what its accept means
 
 A construction is one deployed verifier, unchanged, with a relation, a soundness theorem, a completeness theorem and an
 adapter to Core. Its files are `Relation`, `Verifier`, `Sound`, `Complete` and `Adapter`; only `Adapter` reads Core's
@@ -26,6 +26,7 @@ because the deployed definitions import all of Mathlib (`Definitions/Core/Intera
 | `Network`, rows | `NetworkVerifier.RowsAudit.protocol.check` | **none**: only `relay_check` calls it, and the relay accepts with it `absent` or `not-covered`, so `rows_sound` covers a relay run only where its result says `lean: accepted` | none | `RowsRelation`; neither it nor `Relation` gives the other (`rows_not_relation`, `relation_not_rows`) | `rows_sound`: 0, or a collision | `rows_complete`, `two_runs` | none |
 | `Network`, span | `NetworkVerifier.Span.protocol.check` | **none that is deployed**: `hostSpan`, in the development composite `onsite-counted`, where `verity/wipe/counted/v0` reads its count | none | `SpanHeld`; `Complete`, which `Relation` and `RowsRelation` each give (`complete_weaker`) | `span_accepts_iff`: 0. The count is of capacity, fixed by the marks (`count_marks_only`, `count_is_capacity`): the wipe's bound (`wipe_of_span`) rests on `SentWithinCapacity`, and the phase certificates add `Complete` (`span_sound`: 0, or a collision), which bounds bits only under `Carries` (`span_bits`) and which no deployed theorem takes | `span_accepts_iff`, `span_witness` | none |
 | `Network`, period | `NetworkVerifier.Period.protocol.check` | **this check**, on the run's case: `communication`, in onsite's list | none | `PeriodFacts`, `Attested` | `period_accepts_iff`: 0. `secrets_le`: at most `2^K` secrets; `window_error` a window | `period_accepts_iff` | `Run.Registers`, `Compiled.KS`, `Run.Counted`, `Run.AcceptedHeld` |
+| `Wipe` | `MemoryAttester.WipeSpec.check` on `WipeProtocol.protocol` | **this check**, the last of the wipe's own rounds: `wiped`, in onsite's list. Its accept certifies nothing (`certifies_nothing`) | `Flock.JsonParse` | `Relation` | `relation_or_break`: 0, or a break. `erasure`: `2^-128` + the labels' PRF advantage a wipe, on `Faithful` and an egress bound the list doesn't measure | `complete`, `premises_hold` | the PRF advantage's bound (`prf/sha-512`) |
 
 The lists are `Core.Remote.V1.list` and `Core.Onsite.list`, which `remote_list.toml` and `onsite_list.toml`
 (`tools/verity/configurations/`) run; `remote.toml` and `onsite_full.toml` are refused. "JSON the check reads" is what `check`
