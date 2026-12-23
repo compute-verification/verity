@@ -12,7 +12,7 @@ private def replay (g : Protocol Input) (d : Message) (t u : Option Message)
   let history := g.interact (m := Except String) fun i r xs =>
     if r.party == "P" then pure (if i == 0 then some d else if i == 2 then t else u)
     else r.respond (fun {_ _} req => match req with
-      | .witness => pure none
+      | .witness | .blind _ => pure none
       | .first extra => pure (some (List.ofFn (if extra then c else a)))
       | .second extra => pure (some (List.ofFn (if extra then e else b)))) xs
   history.toOption.bind fun h => h.back?.join
@@ -104,7 +104,7 @@ theorem change (n : Nat) (positive : 0 < n) (t : Message) :
   have impossible := same n (Nat.le_refl n)
   simp [atIndex, Nat.ne_of_gt positive] at impossible
 
-private theorem checked (s : SPOT.SamplingDesign Nat Nat Nat) (d : Message)
+private theorem checked (s : SPOT.Table Nat Nat Nat) (d : Message)
     (positive : ∀ i, 0 < s.children i) (reply : Nat → Message) :
     hits s.pairs (fun w => checkChildren s d (reply w.1) w = true) ≤ s.undetected (output d) := by
   let bad := fun a i (k : Fin (s.children i)) =>
@@ -116,13 +116,12 @@ private theorem checked (s : SPOT.SamplingDesign Nat Nat Nat) (d : Message)
     rw [mark]
     exact change _ (positive i) _
   refine Nat.le_trans (hits.mono _ ?_) (undetected_bound s (output d) bad forced)
-  intro w yes i hi k hk
-  have eq := (Bool.and_eq_true_iff.mp (List.all_eq_true.mp yes i hi)).2
-  exact fun ne => ne (eq_of_beq (List.all_eq_true.mp eq k hk))
+  intro w yes i hi ne
+  exact ne (eq_of_beq (Bool.and_eq_true_iff.mp (List.all_eq_true.mp yes i hi)).2)
 
 /-- Fresh challenges, the same declared outputs. The second reply may
     depend on the entire first sample and the new first-stage challenge. -/
-theorem joint (s u : SPOT.SamplingDesign Nat Nat Nat) (d : Message)
+theorem joint (s u : SPOT.Table Nat Nat Nat) (d : Message)
     (hs : ∀ i, 0 < s.children i) (hu : ∀ i, 0 < u.children i)
     (first : Nat → Message) (second : Nat × Nat → Nat → Message) :
     hits (s.pairs.flatMap fun w => u.pairs.map (Prod.mk w)) (fun p =>
@@ -136,19 +135,19 @@ theorem joint (s u : SPOT.SamplingDesign Nat Nat Nat) (d : Message)
 -- Once an incorrect output is fixed, an incorrect gate must occur
 -- somewhere. Check the coverage of each possible position.
 private theorem cost (d : Message) (a : Nat) (adjacent : Bool) :
-    (if adjacent then 2 else 1) ≤ SPOT.SamplingDesign.minDetections (design adjacent d) a := by
+    (if adjacent then 2 else 1) ≤ SPOT.Table.minDetections (design adjacent d) a := by
   let count := fun (e : Fin 4) =>
     (((List.finRange (2^e.val)).map fun k =>
       (List.range 8).countP fun r => (select adjacent e r).contains k).min?).getD 0
   have all : ∀ e : Fin 4, (if adjacent then 2 else 1) ≤ count e := by
     unfold count
     cases adjacent <;> decide
-  simpa only [count,SPOT.SamplingDesign.minDetections,SPOT.SamplingDesign.detectionCounts,design,
+  simpa only [count,SPOT.Table.minDetections,SPOT.Table.detectionCounts,design,
     List.flatMap_cons,List.flatMap_nil,List.append_nil] using! all (power d a)
 
 private theorem upper (d : Message) (adjacent : Bool) :
     Compute.maxPositive (design adjacent d) 3 ≤ (if adjacent then 28 else 30) := by
-  let counts := ((List.range 4).map (SPOT.SamplingDesign.minDetections (design adjacent d)))
+  let counts := ((List.range 4).map (SPOT.Table.minDetections (design adjacent d)))
   have perm := List.mergeSort_perm counts (fun a b => decide (a ≤ b))
   have size : counts.mergeSort.length = 4 := perm.length_eq.trans (by simp [counts])
   have low (x) (hx : x ∈ counts.mergeSort) : (if adjacent then 2 else 1) ≤ x := by
@@ -166,7 +165,8 @@ private theorem upper (d : Message) (adjacent : Bool) :
     cases adjacent <;> simp_all <;> omega
 
 theorem adjacentCoverage (d : Message) :
-    Coverage (design true d) ((Compute.nominations (design true d)).harmful target) target.error := by
+    Coverage (design true d).design (design true d).first (design true d).second
+      ((Compute.nominations (design true d)).harmful target) target.error := by
   apply Compute.sufficient_sound (design true d) target
   unfold Compute.sufficient
   rw [Bool.and_eq_true_iff,decide_eq_true_eq]
@@ -178,7 +178,8 @@ theorem adjacentCoverage (d : Message) :
   · simpa [design,target,ErrorRate.allowance] using upper d true
 
 theorem singleCoverage (d : Message) :
-    Coverage (design false d) ((Compute.nominations (design false d)).harmful target)
+    Coverage (design false d).design (design false d).first (design false d).second
+      ((Compute.nominations (design false d)).harmful target)
       ⟨maxPositive d,32⟩ := by
   apply Compute.sufficient_sound (design false d) {target with error := ⟨maxPositive d,32⟩}
   refine Bool.and_eq_true_iff.mpr ⟨?_,decide_eq_true ⟨?_,?_,?_,?_⟩⟩

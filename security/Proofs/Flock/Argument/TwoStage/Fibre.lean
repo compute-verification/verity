@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace Verity.Security.Sampled.Extracted
 
-variable {A R B Q : Type} {Op : Nat → Type} {Blind : Type} {width : Nat} {s : SPOT.SamplingDesign A R B}
+variable {A R B Q : Type} {Op : Nat → Type} {Blind : Type} {width : Nat} {s : SPOT.Table A R B}
   {D : CircuitDescription Op} {commit : Commitment Blind width} {eval : ∀ {n}, Op n → Bits n → Bool}
   {x : Extracted s Q D commit eval}
 
@@ -271,7 +271,7 @@ theorem Bound.on {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c 
   refine ⟨E, exact, Extracted.Bounded.of_accepted bounded fun u hu => ?_⟩
   refine (accepts_run _ _ _ _ _ _).mpr fun j hj => ?_
   have hj' : j ∈ [(⟨u.1.1, u.1.2⟩ : (layout c blocks r₁).design.Child)] := by
-    simpa [design, PortLayout.design, SPOT.SamplingDesign.selected, verifier] using hj
+    simpa [design, PortLayout.design, SPOT.Table.selected, verifier] using hj
   obtain rfl := List.mem_singleton.mp hj'
   exact sub u hu
 

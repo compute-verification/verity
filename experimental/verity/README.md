@@ -12,16 +12,19 @@ Each check takes one message and returns one result. It can contain many parties
 
 ## What circuits and protocols share
 
-[Dataflow](Dataflow.lean) describes how a finite computation uses earlier results. An operation has a fixed number of arguments and produces one result. A reference can name an input or a result already in scope. The graph has four forms.
+[Dataflow](Dataflow.lean) describes how a finite computation uses earlier results. A reference names an input or a result already in scope. A node can supply several consumers. The graph has five forms.
 
 | Form | Meaning |
 | --- | --- |
-| `apply(op, args)` | Compute once and bind the result for the rest of the graph. |
+| `apply(op, args)` | Run one operation and bind its result. |
+| `letMany(f, args)` | Bind several outputs of one pure function of earlier inputs. |
 | `cond(bit, yes, no)` | Select between two fragments with the same number of outputs. Continue with the selected outputs. |
 | `loop(body, args)` | Run one indexed body per item. Each body receives its own item and the previous carry. |
 | `ret(refs)` | Return references in order. A repeated reference shares a result. |
 
 `rewire` changes which inputs a graph reads. `plug` passes results to another graph. A `scan` returns the last carry and the outputs in item order. A `map` is a scan with zero carry wires. Each item is independent, even when the interpreter visits them in order. Two copies of a request can draw fresh bits independently. Returning one request's result twice makes only one request.
+
+A protocol can use `letMany` when several consumers need different parts of one result. For example, SPOT prepares a list once. The capacity check reads its length and each proof reads its own statement. Putting the same function inside several callbacks would run it separately in each callback. A [wire function](protocols/Dataflow.lean) can read only the supplied inputs. It cannot request randomness, obtain private input or send a message. Circuit graphs use `GatesOnly` so every computation has to be expressed as gates.
 
 Consider [choosing between two computations](../evidence/Examples/Rounds/Dataflow.lean) when one private input is unavailable. The interpretation of `cond` matters.
 
@@ -53,7 +56,7 @@ A dependency releases a message even when the function ignores its contents. In 
 There are two ways to run a [period graph](protocols/Verity.lean).
 
 * [Run it directly](runtime/Dataflow.lean) with `runFlow`. Earlier messages can select the work. For a two-party argument, `proof.mapOps Move.action` keeps those choices when the parent embeds it.
-* [Lower it](protocols/Composition.lean) to [rounds](protocols/Round.lean) for party projection and replay. `lower` rejects unresolved choices. When a fixed schedule is needed, [normalize](#recursion) the two-party argument first. `Graph.ofRounds` imports a scheduled child with one result after checking every dependency. The memory and network attesters keep their own inputs.
+* [Lower it](protocols/Composition.lean) to [rounds](protocols/Round.lean) for party projection and replay. `lower` rejects unresolved choices and local bindings. When a fixed schedule is needed, [normalize](#recursion) the two-party argument first. `Graph.ofRounds` imports a scheduled child with one result after checking every dependency. The memory and network attesters keep their own inputs.
 
 [Lowering](../security/Proofs/Protocols/Dataflow.lean) preserves the result and provider effects of a closed graph whenever it succeeds. For a period, [Lean also proves](../security/Proofs/Protocols/Composition.lean) that the interleaving preserves each child's rounds in order, with its own private requests and dependencies. The final AND reads each designated result once. A child can designate an early answer and keep working, so the order of those answers can differ from the order in which the children finish.
 
@@ -92,7 +95,7 @@ An absent dependency skips the round, including its private request. A missing a
 | [Circuit description](circuits/README.md) | Name subcircuits and their inputs and outputs in a growing declaration |
 | [Commitment functions](protocols/proof/SPOT.lean) | A construction supplies the function. A parent can pass one result to several checks. |
 | [Policy](protocols/policy/Inference.lean) | Check the proposed inference blocks against the policy parameters |
-| [SPOT](protocols/proof/SPOT.lean) | Issue two challenges around the stage-two commitments and pass the samples and statement to the base argument |
+| [SPOT](protocols/proof/SPOT.lean) | Select parents, obtain the stage-two commitments, then select children and prove one statement per child |
 | [Recursion](protocols/proof/Recursion.lean) | Commit to prover replies visible to the verifier and check openings against the issued challenges |
 | [Compute accounting](protocols/accounting/compute/Compute.lean) | Check the sampling bound, verify the nominated bits and their prerequisites, and combine that check with the PoUW verdict |
 | [PoUW](protocols/accounting/compute/PoUW.lean) | Issue a salt, receive the commitment, sample and check an opening |
@@ -101,18 +104,43 @@ An absent dependency skips the round, including its private request. A missing a
 | [PoUB](protocols/accounting/memory/PoUB.lean) | Obtain a pass receipt before challenging a position, then check the opening and timing |
 | [Network accounting](protocols/accounting/Attestation.lean) | Compare the attester's traffic report with the declaration |
 
+## Two-stage SPOT
+
+1. The [partition](circuits/Partition.lean) assigns each gate in scope to a parent and one of its children. The declared circuit supplies the wiring. The protocol needs only the block indices and the number of children per parent.
+2. The [sampling design](protocols/proof/Sampling.lean) selects parents, then selects one list of children across those parents. It can use a table or compute the list directly from the challenges.
+3. [SPOT](protocols/proof/SPOT.lean) orders the commitments and challenges. It encodes each selected child as one statement and passes the statements to the supplied argument.
+4. [Coverage](../security/Definitions/Protocols/SPOT.lean) bounds the probability that selection succeeds and checks no incorrect child when the set of incorrect parents is harmful. The application defines harm. The proof specifies the distribution of the challenges.
+
+The caller commits to the stage-one inputs and outputs before entering `spot`. For a successful sample the order is
+
+```python
+s = design(declaration)
+a = read_first(first_challenge())
+parents = s.stageOne(a)
+reply = commit_stage_two(witness, a, parents)
+r = read_second(second_challenge())
+selected = s.stageTwo(a, r)
+statements = [encode(declaration, reply, a, b, k) for b, k in selected]
+```
+
+Each selected parent gets commitments to **all** its children's inputs and outputs before the second challenge. Shared values must agree with the earlier commitments. Every selected child must belong to a selected parent. A refused selection, failed decoding, missing statement or insufficient capacity prevents acceptance. A successful empty sample checks nothing and counts at full probability in coverage.
+
+[`spotRequests`](protocols/proof/SPOT.lean) maps these four messages to the ordered list of calls. By default the protocol runs the argument once per statement. For one batched argument, give `batchWidth` in bits. SPOT checks each width and concatenates the entire list in order. The batched argument must establish the conjunction of all the statements. [Lean traces the verifier](../security/Proofs/Protocols/SPOTExecution.lean) through this same function in either mode.
+
+For a new base argument, show that its decoder identifies the [selected child and the commitments to its inputs and outputs](../security/Properties/SPOT.lean). Show that any fixed false request passes with probability at most $\beta$ in its actual position. [The SPOT theorem](../security/README.md#what-follows-from-acceptance) charges that error once for the entire sample.
+
 ## Recursion
 
 ### What can vary?
 
 An [`Interaction`](protocols/Dataflow.lean) is the same graph specialized to three operations. The prover replies, the verifier issues a challenge, or either party computes a function of earlier messages. Only the first two put messages on the shared inner transcript. Private inputs enter through the prover’s replies and the verifier’s coins.
 
-In [two-stage SPOT](protocols/proof/SPOT.lean), the first challenge follows the stage-one commitments. The prover commits to the inputs and outputs of the selected stage-two blocks before the second challenge. From those four messages `spotMap` derives the statements for the base argument. Each invocation receives one statement. The selection must be nonempty and fit the public capacity. A single statement may cover a batch when the base argument supports it.
+### Execution and normalization
 
-* **Direct execution** uses `Move.map` for independent statements and `Move.scan` for steps that depend on a carry. Each takes a public capacity and a function of earlier messages giving the active count. Only active iterations request answers. An inactive iteration keeps the carry and supplies the specified neutral output.
-* **[Normalization](protocols/proof/Normalize.lean)** reserves every possible reply and challenge. The prover fills an inactive reply with zeros up to its declared width without requesting a private input. The verifier checks the padding and issues every scheduled challenge on a complete run. The final decision recomputes the choices from the transcript. This changes the message schedule and leaves the circuit being checked alone.
+* **Direct execution** uses `Move.map` for independent statements and `Move.scan` for steps that depend on a carry. Both take a public capacity. A map prepares an ordered list from earlier messages and runs one body per item. A scan computes its active count once before the first iteration. Only active iterations request answers. An inactive iteration keeps the carry and supplies the specified neutral output.
+* **[Normalization](protocols/proof/Normalize.lean)** reserves every possible reply and challenge. The prover fills an inactive reply with zeros up to its declared width without requesting a private input. The verifier checks the padding and issues every scheduled challenge on a complete run. Before each message arrives, `Normalized.project` uses the preceding messages to decide whether to keep it. The final decision checks both the padding and the active computation. Within that decision, [`compute_eq`](protocols/proof/Normalize.lean) proves that sharing a local result preserves evaluation on every prefix. Reuse requires agreement on every input wire. Each online prover reply still evaluates its own prefix independently.
 
-The [batch example](../evidence/Examples/Rounds/Batch.lean) tests both paths and a transparent recursion wrapper. The normalizer assumes that both inner parties may see the entire earlier transcript. A missing message can block the rest of the fixed schedule. Keep independent attesters outside it.
+The [batch example](../evidence/Examples/Rounds/Batch.lean) compares the projected challenge requests with the live requests and tests a transparent recursion wrapper. The normalizer assumes that both inner parties may see the entire earlier transcript. A missing message can block the rest of the fixed schedule. [`Normalized.reference_iff`](../security/Proofs/Protocols/Padding.lean) characterizes acceptance at the last verifier round. Live execution and the fixed schedule can differ on whether a failure yields zero or no decision. Keep independent attesters outside the normalized argument.
 
 [Two-stage SPOT](../evidence/Examples/Rounds/Declaration.lean) illustrates three uses of the same round functions.
 
@@ -120,25 +148,56 @@ The [batch example](../evidence/Examples/Rounds/Batch.lean) tests both paths and
 |---|---|---|
 | `inner d` | The declared chain lengths determine one or two repetitions. | The policy and each required sample. |
 | `padded` | Public bounds reserve two repetitions for every declaration. | The same checks. If only one is required, the second reply must be seven zero bits. |
-| `wrapped` | `hide` acts once on `padded`. | The outer argument checks openings against the commitments and replays the padded decision using the issued challenges. |
+| `wrapped` | `conceal` prepares the statement and `recurse` applies the outer argument. | The outer argument checks openings against the commitments and replays the padded decision using the issued challenges. |
 
-The prover supplies the declaration in the first message. The public verification procedure derives the number of required repetitions from that message. In the wrapped example the first commitment covers the declaration itself. Passing it as a public input to `hide` would reveal it. The test argument deliberately discloses all openings at the end.
+The prover supplies the declaration in the first message. The public verification procedure derives the number of required repetitions from that message. In the wrapped example the first commitment covers the declaration itself. Passing it as a public input to `conceal` would reveal it. The test argument deliberately discloses all openings at the end.
 
 ### What does Core require?
 
-The [normal protocol conditions](../security/README.md#normal-protocols) apply to the two-party input to recursion. With distinct parties, `Normalized.verifierRounds` proves the fixed challenge schedule. [`Normalize.period_replay`](../security/Proofs/Protocols/Normalize.lean) starts with a positive period verdict and recovers an accepting transcript for the original argument on the policy-approved declaration. It covers arbitrary prover replies. The [conditions for transferring an error bound](../security/README.md#families-of-inner-protocols) concern the distribution of these transcripts.
+The [normal protocol conditions](../security/README.md#normal-protocols) apply to the two-party input to recursion. With distinct parties, `Normalized.verifierRounds` proves the fixed challenge schedule. [`Normalize.period_replay`](../security/Proofs/Protocols/Normalize.lean) starts with a positive period verdict and proves that the original argument accepts the projected messages on the policy-approved declaration, even with arbitrary prover replies. [`Normalized.publicCoins`](../security/Proofs/Protocols/Recursion.lean) transfers conditional uniformity to the challenges in this projection. The [soundness reduction](../security/README.md#the-cost-of-padding) supplies private samples for unused challenges. Charge those samples and the work of the simulation to the source prover.
 
 [VerifierRounds](protocols/proof/Recursion.lean) is a Lean proposition about a single list. It identifies the verifier's intermediate rounds as challenge requests of specified widths and the last round as a decision with no private request. [SPOT](../security/Proofs/Protocols/Recursion.lean) prepends two requests to the base argument's schedule. The caller still needs one public decision procedure across private choices, fresh randomness and a bound on verification work.
 
-`hide` commits to each prover message read by the verifier. It waits for the preceding commitments before releasing the next challenge. Its outer argument receives a check that replays the inner verdict from openings and actual challenges. [Two lists with identical challenges](../evidence/Examples/Rounds/Composition.lean) can expose different numbers of commitments. Privacy therefore concerns the whole outer interaction. The [four-party period](../evidence/Examples/Rounds/Period.lean) also has attesters and local checks outside this two-party transformation.
+### What does the outer proof certify?
+
+Use a single public graph for every supported private input. These are the two entry points to [recursion](protocols/proof/Recursion.lean).
+
+* **Message-dependent graph.** `normalize` takes a bounded two-party `Interaction` with one verdict. Both parties must be able to reproduce its branches from earlier messages. A private choice can enter through a prover reply. A verifier action that needs a private decision or an independent attester needs a separate treatment.
+* **Fixed rounds.** A list with `VerifierRounds` can go straight to `conceal`. It must be well scoped, use distinct parties, end in one verifier verdict and use every public input. Its author is responsible for public bounds on verification and message lengths.
+
+For a graph with $n$ public inputs the composition reads as follows in pseudocode.
+
+```python
+inner = normalize(graph)
+a = conceal(p, v, inner.protocol, inner.verifierRounds, private_coins, commit, n)
+protocol = recurse(a, outer)
+```
+
+`conceal` replaces each prover reply the inner verifier would read with a commitment. Before releasing the next challenge the verifier waits for all preceding commitments. For reply number $i$, the prover privately requests coins $r_i$ and computes $d_i = \mathrm{commit}(i,m_i,r_i)$. Inactive replies also get coins. The construction supplies the commitment function and must justify its randomness, hiding and binding.
+
+The result contains the rounds so far and three inputs to the outer argument.
+
+| Input | Contents | Who gets it |
+|---|---|---|
+| `statement` | Public inputs, then commitments and actual challenges in order | Both parties |
+| `witness` | Each reply followed by its commitment coins | Prover |
+| `check` | Recompute commitments, reconstruct the transcript and run the inner verifier | Both parties |
+
+`recurse` calls `outer(next, statement, witness, check)`. The first three arguments are the next free position and two lists of positions in the shared history. The last is a function of the messages at those positions. Each proof step waits for the complete statement, directly or through an earlier proof step. Only the prover can read opening positions. The final verifier round must take the statement as its first arguments. These rules govern routing. A prover can still disclose an opening in a proof message. The [privacy theorem](../security/README.md#privacy-through-recursion) specifies what a proof system must establish.
+
+[Two lists with identical challenges](../evidence/Examples/Rounds/Composition.lean) can expose different numbers of commitments. Choose the graph and public bounds before reading private inputs. The [four-party period](../evidence/Examples/Rounds/Period.lean) keeps independent attesters outside this transformation.
 
 ## Compute accounting and SPOT
 
 The parent fixes a batch before sampling. Each entry identifies a candidate bit and the stage-one blocks needed to justify it. PoUW receives the positions and can issue its own salt. SPOT checks the prerequisites. Both read the same declaration at input zero.
 
-The [sampling design](protocols/proof/Sampling.lean) maps the first challenge to stage-one blocks and the two challenges together to stage-two blocks. Each parent can have a different number of children. One challenge can select several children. Repeating a challenge in a list increases its probability. Selecting the same child twice on that challenge buys nothing.
+The compute check uses the finite construction `SPOT.Table`. It gives each possible challenge bit string one entry, indexed least significant bit first. Repeating an entry increases its probability. All selected parents see the same second challenge. Selecting a child twice produces two statements and counts once for detection.
 
-[Compute accounting](protocols/accounting/compute/Compute.lean) fixes two public parameters. `minSurvivors` sets how many positions must retain all their prerequisites. `error` bounds the probability of overlooking a deficit. The built-in check uses one distinct position per first challenge and counts how often each child is selected. It rejects duplicate positions, empty prerequisites and empty refinements. The verifier must also recognize the design and its prerequisites from the declaration, and SPOT must sample accordingly. The [security argument](../security/README.md#compute-accounting-with-spot) explains the count and the separate cost of recovering the remaining computation.
+[Compute accounting](protocols/accounting/compute/Compute.lean) fixes two public parameters. `minSurvivors` sets how many positions must retain all their prerequisites. `error` bounds the probability of overlooking a deficit. The built-in check uses one distinct position per first challenge and counts how often each child is selected. It rejects duplicate positions, empty prerequisites and empty refinements. The verifier must also recognize the design and its prerequisites from the declaration.
+
+For a fixed design, [`computeWithSpot`](protocols/accounting/compute/Compute.lean) builds the SPOT argument and compute check together. [Lean proves](../security/Proofs/Accounting/Compute/Sampling.lean) that the certified design controls the actual proof, both challenge widths match and every possible sample fits. Reserve at least one proof slot and enough for the largest sample, counting repeated children. Only the SPOT argument needs normalization for recursion.
+
+If the declaration determines the design, prove coverage for every eligible declaration and prove that the verifier checks that choice. Combining two arbitrary graphs in a period cannot establish that agreement. The [security argument](../security/README.md#compute-accounting-with-spot) explains the count and the separate cost of recovering the remaining computation.
 
 In the [matrix example](../evidence/Examples/Rounds/Matrix.lean), each of four candidate bits depends on one tile with two multiply-adds. The target is three survivors. [Changing two outputs](../evidence/Examples/Rounds/Run.lean) while PoUW samples an unaffected tile gives six positive verdicts in eight SPOT sample pairs. An error limit of $3/4$ allows this design. A limit of $5/8$ rules it out. These numbers test the sampling rule. They give no estimate of the computation required for a multiplication.
 

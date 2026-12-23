@@ -60,8 +60,8 @@ def Graph.ofRounds (inputs : Nat) (g : Protocol I) : Except String (Graph I inpu
 /-- Each sibling retains its own scope. A selected arm is one turn.
     Only the party making the final decision can supply a result to it. -/
 def weaveChecks (v : Party) (count : Nat) {X : Type} (owner : X → Option Party)
-    (todo : List (Dataflow (Action I) X Unit)) (done : List X) :
-    Nat → Except String (Dataflow (Action I) X (Fin count))
+    (todo : List (Dataflow (Action I) WireFn X Unit)) (done : List X) :
+    Nat → Except String (Dataflow (Action I) WireFn X (Fin count))
   | 0 => throw "incomplete interleaving"
   | fuel+1 => do
     match todo with
@@ -76,21 +76,25 @@ def weaveChecks (v : Party) (count : Nat) {X : Type} (owner : X → Option Party
       let others := gs.map (fun g => g.rewire Sum.inl)
       return .apply op args (← weaveChecks v count (Sum.elim owner (fun _ => some op.party))
         (others ++ [rest]) (done.map Sum.inl) fuel)
+    | .letMany f args rest :: gs =>
+      let others := gs.map (fun g => g.rewire Sum.inl)
+      return .letMany f args (← weaveChecks v count (Sum.elim owner (fun _ => none))
+        (others ++ [rest]) (done.map Sum.inl) fuel)
     | .cond b yes no rest :: gs =>
       let others := gs.map (fun g => g.rewire Sum.inl)
       return .cond b yes no (← weaveChecks v count (Sum.elim owner (fun _ => none))
         (others ++ [rest]) (done.map Sum.inl) fuel)
     | .loop .. :: _ => throw "unexpanded loop"
 
-private def turns {X : Type} : Dataflow (Action I) X Unit → Nat
+private def turns {X : Type} : Dataflow (Action I) WireFn X Unit → Nat
   | .ret _ => 1
-  | .apply _ _ rest | .cond _ _ _ rest => 1 + turns rest
+  | .apply _ _ rest | .letMany _ _ rest | .cond _ _ _ rest => 1 + turns rest
   | .loop .. => 0
 
 /-- Results are in completion order, for conjunction only. Each child
     has access to the same parent inputs and its own previous rounds. -/
 def parallelChecks (v : Party) (checks : List (Graph I n)) :
-    Except String (Dataflow (Action I) (Fin n) (Fin checks.length)) := do
+    Except String (Dataflow (Action I) WireFn (Fin n) (Fin checks.length)) := do
   let queue := checks.map Dataflow.unrollLoops
   weaveChecks v checks.length (fun _ => none) queue [] ((queue.map turns).sum + 1)
 

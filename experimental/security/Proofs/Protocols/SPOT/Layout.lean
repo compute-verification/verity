@@ -16,7 +16,7 @@ namespace PortLayout
 
 /-- The first challenge selects one block and the second one child of
     it, each uniformly. -/
-def design : SPOT.SamplingDesign (Fin L.blocks) (Fin L.children) (Fin L.blocks) :=
+def design : SPOT.Table (Fin L.blocks) (Fin L.children) (Fin L.blocks) :=
   ⟨List.finRange L.blocks, List.finRange L.children, fun i => [i], fun _ => L.children, fun _ r _ => [r]⟩
 
 theorem cover (j : Fin L.blocks) (g : D.Gate) : L.parent j g ↔ ∃ k, L.child j k g := Iff.rfl
@@ -178,7 +178,7 @@ def tables (ok : L.check = true) :
     simp only [check, Bool.and_eq_true] at ok
     obtain rfl : j = ⟨w.1, w.2⟩ := by
       have : j ∈ [(⟨w.1, w.2⟩ : L.design.Child)] := by
-        simpa [SPOT.SamplingDesign.selected, design] using selected
+        simpa [SPOT.Table.selected, design] using selected
       exact List.mem_singleton.mp this
     exact L.shared_of ok.1.1.2 ok.2 one (two w.1) w.1 w.2 p mem
 
@@ -186,57 +186,27 @@ def tables (ok : L.check = true) :
 
 One block and one child of it, each uniform. -/
 
-private theorem once {d : Nat} (k : Fin d) : (List.finRange d).countP (fun r => [r].contains k) = 1 := by
-  have same : (fun r : Fin d => [r].contains k) = fun r => r == k := by
-    funext r
-    rw [List.contains_cons, List.contains_nil, Bool.or_false]
-    exact Bool.eq_iff_iff.mpr ⟨fun h => (beq_iff_eq.mp h).symm ▸ beq_self_eq_true _, fun h => (beq_iff_eq.mp h).symm ▸ beq_self_eq_true _⟩
-  rw [same]
-  have le : List.count k (List.finRange d) ≤ 1 := List.nodup_iff_count.mp (List.nodup_finRange d) k
-  have pos : 0 < List.count k (List.finRange d) := List.count_pos_iff.mpr (List.mem_finRange k)
-  exact Nat.le_antisymm le pos
-
 /-- The blocks a set of incorrect blocks holds. -/
 def bad (M : Fin L.blocks → Bool) : Nat := ((List.finRange L.blocks).filter (M ·)).length
 
-private theorem min_ones {α : Type} (l : List α) (ne : l ≠ []) : ((l.map fun _ => 1).min?).getD 0 = 1 := by
-  cases l with
-  | nil => contradiction
-  | cons x xs =>
-    have all : ∀ ys : List α, (ys.map fun _ => 1).foldl min 1 = 1 := by
-      intro ys
-      induction ys <;> simp_all
-    rw [List.map_cons, List.min?_cons', all]
-    rfl
-
-theorem undetected (kids : 0 < L.children) (M : Fin L.blocks → Bool) :
-    L.design.undetected M = L.blocks*L.children - L.bad M := by
-  have min : L.design.minDetections = fun _ => 1 := by
-    funext a
-    show (([a].flatMap fun _ => (List.finRange L.children).map fun k =>
-      (List.finRange L.children).countP fun r => [r].contains k).min?).getD 0 = 1
-    simp only [List.flatMap_singleton, once]
-    exact min_ones _ fun empty => by have := congrArg List.length empty; simp at this; omega
-  show (List.finRange L.blocks).length * (List.finRange L.children).length -
-    (((List.finRange L.blocks).filter fun a => !([a].all fun b => !M b)).map L.design.minDetections).sum = _
-  rw [min, sum_const, Nat.mul_one]
-  simp [bad]
-
 /-- With m incorrect blocks or more, all but m of the pairs of challenges can miss. -/
-theorem coverage (kids : 0 < L.children) {m : Nat} (some : 0 < m) (few : m ≤ L.blocks*L.children) :
-    Coverage L.design (fun M => m ≤ L.bad M) ⟨L.blocks*L.children - m,L.blocks*L.children⟩ := by
+theorem coverage {m : Nat} (some : 0 < m) (few : m ≤ L.blocks*L.children) :
+    Coverage L.design.design L.design.first L.design.second (fun M => m ≤ L.bad M)
+      ⟨L.blocks*L.children - m,L.blocks*L.children⟩ := by
   have size : L.design.first.length * L.design.second.length = L.blocks*L.children := by simp [design]
-  refine Coverage.of_counts _ _ _ (by simp [ErrorRate.valid]; omega) (by rw [size]; omega) fun M harm => ?_
-  rw [L.undetected kids, size]
-  show _ ≤ L.blocks*L.children * (L.blocks*L.children - m) / (L.blocks*L.children)
-  rw [Nat.mul_div_cancel_left _ (by omega)]
+  refine Coverage.of_lower_bound _ _ _ (by simp [ErrorRate.valid]; omega) (by rw [size]; omega) (fun _ => 1)
+    (fun _ _ _ k => List.countP_pos_iff.mpr ⟨k, List.mem_finRange k,
+      List.elem_eq_true_of_mem (List.mem_singleton_self (a := (k : Fin L.children)))⟩) fun M harm => ?_
+  rw [size, sum_const, Nat.mul_one, ErrorRate.allowance, Nat.mul_div_cancel_left _ (by omega)]
+  simp only [bad] at harm
+  simp only [design, List.all_cons, List.all_nil, Bool.and_true, Bool.not_not]
   omega
 
 /-- Sixteen blocks of two children with one incorrect block or more: at
     most 31 of the 32 pairs of challenges miss it. -/
 theorem coverage_pairs (blocks : L.blocks = 16) (children : L.children = 2) :
-    Coverage L.design (fun M => 1 ≤ L.bad M) ⟨31,32⟩ := by
-  have general := L.coverage (m := 1) (by omega) (by omega) (by rw [blocks, children]; omega)
+    Coverage L.design.design L.design.first L.design.second (fun M => 1 ≤ L.bad M) ⟨31,32⟩ := by
+  have general := L.coverage (m := 1) (by omega) (by rw [blocks, children]; omega)
   have rate : (⟨L.blocks*L.children - 1,L.blocks*L.children⟩ : ErrorRate) = ⟨31,32⟩ := by rw [blocks, children]
   exact rate ▸ general
 

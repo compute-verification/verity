@@ -291,8 +291,8 @@ def protocolWith (o : Ops)
     (base : Nat → List Nat → List Nat → Rounds.Protocol Ask := fun next samples statement =>
       r.baseWith o next samples statement) : Rounds.Protocol Ask :=
   ⟨"prover",[],.ask (.reply 0),fun m _ => some m,false⟩ ::
-    Rounds.spot "prover" "verifier" (.reply 2) (.coins 1, 8 * SPOT.challengeBytes r.blocks 1) (.coins 3, 1)
-      (fun x _ => some x) base
+    Rounds.spotPrefix "prover" "verifier" (.reply 2) (.coins 1, 8 * SPOT.challengeBytes r.blocks 1) (.coins 3, 1)
+      (fun x _ => some x) ++ base 4 [1,3] [0,1,2,3]
 
 def protocol : Rounds.Protocol Ask := inlined% r.protocolWith Plain.ops r.base
 
@@ -302,10 +302,9 @@ section Laws
 
 /-- Core's SPOT, as the three rounds it schedules before the argument. -/
 theorem spot_eq {I : Rounds.Inputs} {X : Type} {p v : Rounds.Party} (witness : I p X) (first second : I v Rounds.Message × Nat)
-    (commit : X → Rounds.Message → Option Rounds.Message) (base : Nat → List Nat → List Nat → Rounds.Protocol I) :
-    Rounds.spot p v witness first second commit base =
-      [Rounds.challenge v [0] first, Rounds.reply p witness 1 commit, Rounds.challenge v [2] second] ++
-        base 4 [1,3] [0,1,2,3] := rfl
+    (commit : X → Rounds.Message → Option Rounds.Message) :
+    Rounds.spotPrefix p v witness first second commit =
+      [Rounds.challenge v [0] first, Rounds.reply p witness 1 commit, Rounds.challenge v [2] second] := rfl
 
 /-- The position of the verdict: after the parent's four messages and Flock's. -/
 def last : Nat := 4 + r.schedule.turns.length

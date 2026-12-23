@@ -15,7 +15,7 @@ variable {A R B : Type} {Op : Nat → Type} {Blind : Type} {width : Nat}
     read as a statement about one child, and a related base witness as a
     witness of it. A base argument for the circuit relation reads as
     itself, and one for a lowered circuit reads through its embedding. -/
-structure Reading (s : SPOT.SamplingDesign A R B) (D : CircuitDescription Op) (commit : Commitment Blind width)
+structure Reading (s : SPOT.Table A R B) (D : CircuitDescription Op) (commit : Commitment Blind width)
     (eval : ∀ {n}, Op n → Bits n → Bool) (relation : Statement → Witness → Prop)
     (select : A × R → s.Child → Statement) where
   child : s.Child → D.Gate → Prop
@@ -24,7 +24,7 @@ structure Reading (s : SPOT.SamplingDesign A R B) (D : CircuitDescription Op) (c
   holds : ∀ w j a, relation (select w j) a → CircuitStatement.Holds _ eval (witness w j a)
 
 namespace Reading
-variable {s : SPOT.SamplingDesign A R B} {D : CircuitDescription Op} {commit : Commitment Blind width}
+variable {s : SPOT.Table A R B} {D : CircuitDescription Op} {commit : Commitment Blind width}
   {eval : ∀ {n}, Op n → Bits n → Bool} {relation : Statement → Witness → Prop}
   {select : A × R → s.Child → Statement} (read : Reading s D commit eval relation select)
   (E : Statement → Seed → Extractor Coins T Witness) (oracle : A × R → s.Child → Coins → T)
@@ -101,8 +101,8 @@ end Reading
     are `PortLayout.coverage`, `PortLayout.refinement` and
     `PortLayout.tables`. The base argument's side supplies `base`,
     `counted` and `read`. -/
-theorem two_stage_sound {s : SPOT.SamplingDesign A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
-    (coverage : Coverage s harmful δ) {D : CircuitDescription Op}
+theorem two_stage_sound {s : SPOT.Table A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
+    (coverage : Coverage s.design s.first s.second harmful δ) {D : CircuitDescription Op}
     {eval : ∀ {n}, Op n → Bits n → Bool} {commit : Commitment Blind width}
     {relation : Statement → Witness → Prop} {baseVerifier : Coins → V} {baseRun : P → V → Statement → T}
     {ok : Statement → T → Prop} {efficient : (Statement → Seed → Extractor Coins T Witness) → Prop}
@@ -128,7 +128,7 @@ theorem two_stage_sound {s : SPOT.SamplingDesign A R B} {harmful : (B → Bool) 
   refine ⟨E, fast, ?_⟩
   intro y accepted
   refine (two_stage_extracted y tables trials accepted coverage ρ).mono ?_
-  unfold Extracted.lost SPOT.SamplingDesign.joint
+  unfold Extracted.lost SPOT.Table.joint
   rw [hits.rows]
   refine sum_le _ fun w hw => Nat.le_trans (hits.mono trials fun r h => ?_)
     (hits.union trials (s.selected w) _ _ fun j hj => counted w hw j hj _ (sound (p.base w.1 w.2 j) _))

@@ -8,19 +8,19 @@ export LEAN_PATH="$work"
 lean --version
 # The only shared inputs to the mathematical statements are data types, sampling designs
 # and circuit evaluation. No scheduler, executable verifier or proof file.
-basis=(verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/Description)
+basis=(verity/circuits/Partition verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/Description)
 definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity}
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,Recursion,Commitment,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
-properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute})
+properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute,Recursion})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Correspondence,Complexity,Finite,Composition,Computation,Conjunction,Protocols/Dataflow,Protocols/Composition,Period,Causality,Models/Hardware}
-  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,Sampling,PoUW,PoUB,Memory,Network})
+  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Round,Dataflow,Composition,Verity,proof/SPOT,proof/Recursion,proof/Normalize}
   verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/{Runtime,Dataflow})
-implementation=("${basis[@]}" verity/Dataflow verity/circuits/{Dataflow,Evaluation,Query,Growth,Composition,Repeat,Codec}
+implementation=("${basis[@]}" verity/Dataflow verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Dataflow,Codec}
   verity/protocols/{Encoding,policy/Inference} "${rounds[@]}"
   verity/protocols/accounting/compute/{PoUW,Compute})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
@@ -35,7 +35,7 @@ measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Examples/Accounting)
 studies=(evidence/Examples/{RoPE,Projection,Rotation}
   evidence/Proofs/Training/{Shared,Fresh,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive}
-  evidence/Proofs/Examples/{Declaration,Private,Recursion,Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs})
+  evidence/Proofs/Examples/{Declaration,Private,Recursion,Privacy,Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs})
 executable=()
 case "${1:-}" in
   --definitions)

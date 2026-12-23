@@ -94,6 +94,7 @@ private def decode (turns : Array Turn) (messages : List Message) : Option (List
 private def verify (profile : Plain.Profile) (schedule : Schedule) (statement : Message)
     (replies : List Message) : Bool := Id.run do
   let some chosen := toBytes statement | return false
+  unless chosen.size == 16 do return false
   let some ms := decode schedule.turns.toArray replies | return false
   let .ok s := setting profile (Plain.subset profile.population (chosen.data.map UInt8.toNat))
     | return false
@@ -116,26 +117,32 @@ private def flock (profile : Plain.Profile) (schedule : Schedule) : Graph (Fin 1
     (.compute fun xs => [verify profile schedule (xs 0) (List.ofFn fun i => xs i.succ)])
     (Fin.cases (.inl 0) fun i => .inr (.inr (i,()))) (.ret fun _ => .inr ())
 
-private def children (omitted : Nat) := (Array.range 32).filter (· / 2 != omitted)
+private def partition := Partition.uniform 16 2
+private def design := SPOT.omitOne 16 2 16
 
-private def childRoots (rows : ByteArray) (omitted : Nat) : Message :=
-  let bytes := (children omitted).foldl (fun acc i =>
-    acc ++ rows.extract (384*i) (384*(i+1))) ByteArray.empty
+private def childRoot (rows : ByteArray) (parents : List (Fin 16)) : Message :=
+  let bytes := parents.foldl (fun acc b =>
+    let i := (Partition.index b (0 : Fin 2)).val
+    acc ++ rows.extract (384*i) (384*(i+partition.children b))) ByteArray.empty
   ofBytes (_root_.Flock.Sha512.hash bytes)
 
-private def number (x : Message) := x.foldr (fun b n => b.toNat + 2*n) 0
-private def ids (xs : Array Nat) := ofBytes ⟨xs.map Nat.toUInt8⟩
-
 private def exampleGraph (s : Setting) (root : Message)
-    (roots : Array Message) : Graph (Fin 0) Unit :=
-  let select := fun x : Fin 4 → Message => do
-    let omitted := number (x 1)
-    guard (x 0 == root && roots[omitted]? == some (x 2))
-    let positions ← SPOT.subset 30 16 (← toBytes (x 3))
-    return [ids (positions.map fun i => (children omitted).getD i 32)]
-  let proof := spotMap (I := Ask) (p := "prover") (v := "verifier") (.reply 2)
-    (.coins 1,4) (.coins 3,8 * SPOT.challengeBytes 30 16) 512
-    (fun x _ => some x) 1 select (fun _ => flock s.profile s.schedule)
+    (rows : ByteArray) : Graph (Fin 0) Unit :=
+  -- Each local statement names one instance. The fixture packs the
+  -- complete list of byte-sized indices into one proof statement.
+  let encode := fun (_ t : Message) (a : Fin 16) =>
+    let expected := childRoot rows (design.stageOne a)
+    fun (b : Fin 16) (k : Nat) => do
+      guard (expected == t)
+      if h : k < partition.children b then
+        let i := Partition.index b (⟨k,h⟩ : Fin 2)
+        return ofBytes ⟨#[i.val.toUInt8]⟩
+      else none
+  let proof : Graph (Fin 1) Unit :=
+    spot (.reply 2) (.coins 1,4) (.coins 3,8 * SPOT.challengeBytes 30 16)
+      512 (fun x _ _ => some x) (fun d => if d == root then some ⟨partition.children, design⟩ else none)
+      (SPOT.Table.lookup (List.finRange 16)) toBytes encode 1
+      (fun _ => flock s.profile s.schedule) (some 8)
   .step (n := 0) (.reply 512 (.reply 0) fun x _ => some x) #v[] proof
 
 -- These two public challenges reproduce the fixture's sample. The first
@@ -151,13 +158,12 @@ def main (args : List String) : IO Unit := do
   let sample := #[0,3,5,6,9,10,11,12,13,14,16,18,20,21,27,31]
   let (setting,answers,pub,rows) ← Playback.load path
   IO.eprintln "Loaded the recorded statement and replies"
-  let roots := (Array.range 16).map (childRoots rows)
   let root := ofBytes (_root_.Flock.Sha512.hash pub)
   let n := answers.size
-  let graph := exampleGraph setting root roots
+  let graph := exampleGraph setting root rows
   let fixed := normalize graph
   let wire := fixed.protocol
-  let sent := #[some root,some [true,true,false,true],roots[11]?,some (second sample)] ++ answers
+  let sent := #[some root,some [true,true,false,true],some (childRoot rows (design.stageOne 11)),some (second sample)] ++ answers
   let challengeWidths := fixed.challenges.map Prod.snd
   Playback.need (challengeWidths == [4,8 * SPOT.challengeBytes 30 16] ++
     setting.schedule.coinTurns.map Prod.snd && wire.length == 4+n+1) "changed Flock schedule"
@@ -172,7 +178,16 @@ def main (args : List String) : IO Unit := do
     "normalized run changed messages or verdict"
   IO.eprintln s!"Normalized replay matched all messages and {challengeWidths.length} challenges"
   let check := fun m => (wire.results (Playback.provider m)).toOption == some [some [false]]
-  Playback.need (check (sent.set! 3 (some (List.replicate (8 * SPOT.challengeBytes 30 16) false))))
+  Playback.need (check (sent.modify 2 (·.map fun m => m.modify 0 (!·)))) "changed stage-two commitment"
+  IO.eprintln "Refused a changed stage-two commitment"
+  -- Both tapes have the required width. Every all-ones word is
+  -- rejected for a population of 30. The all-zeros tape selects 0..15.
+  let tape := fun bit => List.replicate (8 * SPOT.challengeBytes 30 16) bit
+  let sampleFrom := fun bit => (toBytes (tape bit)).bind (design.stageTwo 11)
+  Playback.need ((sampleFrom true).isNone && check (sent.set! 3 (some (tape true))))
+    "exhausted stage-two sample"
+  IO.eprintln "Refused an exhausted stage-two sample"
+  Playback.need ((sampleFrom false).isSome && check (sent.set! 3 (some (tape false))))
     "different stage-two sample"
   IO.eprintln "Refused a different stage-two sample"
   Playback.need (check (sent.modify (3+n) (·.map fun m => m.modify 256 (!·)))) "altered Flock proof frame"

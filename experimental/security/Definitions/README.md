@@ -21,7 +21,7 @@ In Lean, `one i w c d` means that child $i$ returned one in run $w$ with actual 
 
 For the declared circuit $\hat C$, the [SPOT argument](../README.md#3-spot) uses a partial assignment $\hat\tau$ of values fixed at a given stage. The verifier may see only commitments to these values.
 
-[Coverage](Protocols/SPOT.lean) asks whether a sampling design detects every harmful set of incorrect stage-one blocks with probability at least $1-\epsilon$. The consumer defines harm. In [compute accounting](../Properties/Compute.lean), too few positions retain all their prerequisites. [Selected](Protocols/SPOT.lean) requires local correctness at the indices chosen by that design on the actual challenge pair. A [private declaration](../README.md#private-sampling-designs) must connect these two claims to the same design.
+[Coverage](Protocols/SPOT.lean) bounds the probability that sampling succeeds and checks no incorrect child by $\epsilon$ whenever the set of incorrect stage-one blocks is harmful. This includes every possible choice of incorrect children made before the second challenge. The consumer defines harm. In [compute accounting](../Properties/Compute.lean), too few positions retain all their prerequisites. [Selected](Protocols/SPOT.lean) requires a successful selection and the stated property at every selected index. A [private declaration](../README.md#private-sampling-designs) must connect these two claims to the same design.
 
 ## One notation for recovery
 

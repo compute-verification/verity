@@ -24,7 +24,7 @@ def select (adjacent : Bool) (e : Fin 4) (r : Nat) : List (Fin (2^e.val)) :=
   let index := fun j => (⟨j % (2^e.val),Nat.mod_lt _ (Nat.two_pow_pos _)⟩ : Fin (2^e.val))
   if adjacent && e != 0 then [index r,index (r+1)] else [index r]
 
-def design (adjacent : Bool) (d : Message) : SPOT.SamplingDesign Nat Nat Nat :=
+def design (adjacent : Bool) (d : Message) : SPOT.Table Nat Nat Nat :=
   ⟨List.range 4,List.range 8,fun i => [i],fun i => 2^(power d i).val,
     fun _ r i => select adjacent (power d i) r⟩
 
@@ -43,6 +43,7 @@ structure Witness where
   change : Nat := 0
 
 inductive Input : Inputs where
+  | blind (i : Nat) : Input "P" Message
   | witness : Input "P" Witness
   | first (extra : Bool) : Input "V" Message
   | second (extra : Bool) : Input "V" Message
@@ -63,20 +64,21 @@ def output (d : Message) (i : Nat) := d[8+i]?.getD false
 def atIndex (n : Nat) (t : Message) (y : Bool) (j : Nat) : Option Bool :=
   if j = 0 then some false else if j = n then some y else t[j-1]?
 
-def checkChildren (s : SPOT.SamplingDesign Nat Nat Nat) (d t : Message) (w : Nat × Nat) : Bool :=
-  (s.stageOne w.1).all fun i =>
+def checkChildren (s : SPOT.Table Nat Nat Nat) (d t : Message) (w : Nat × Nat) : Bool :=
+  (s.selected w).all fun ⟨i,j⟩ =>
     let f := atIndex (s.children i) t (output d i)
-    d[8+i]?.isSome && (s.stageTwo w.1 w.2 i).all fun j => f j.val == f (j.val+1)
+    d[8+i]?.isSome && f j.val == f (j.val+1)
 
 def verify (adjacent : Bool) (xs : List Message) : Bool := Id.run do
   let [d,a,t,b] := xs | return false
   unless a.length == 2 && t.length == 7 && b.length == 3 do return false
-  return checkChildren (design adjacent d) d t (number a,number b)
+  let s := design adjacent d
+  return (s.decode a b).any (checkChildren s d t)
 
 -- Delay both local checks until the final verdict. Each repetition
 -- shares only the declaration at position zero with the other.
 private def sample (extra : Bool) (reply := commit) : Protocol Input :=
-  spot "P" "V" .witness (.first extra,2) (.second extra,3) reply fun _ _ _ => []
+  spotPrefix "P" "V" .witness (.first extra,2) (.second extra,3) reply
 
 private def declaration := (source "P" Input.witness Witness.declaration).unmark
 private def start := declaration ++ sample false
@@ -99,11 +101,11 @@ def inner (d : Message) : Protocol Input :=
   if again d then finish (declaration ++ twice commit) checkTwice else finish start checkOnce
 
 -- One declared message drives both the choice of repetition and the check.
-private abbrev Graph := Verity.Dataflow (Move Input "P" "V")
+private abbrev Graph := Interaction Input "P" "V"
 
 private def proof (extra : Bool) : Graph (Fin 1) (Fin 1) :=
   let stages : Graph (Fin 1) (Fin 4) := spotStages (.challenge (.first extra,2))
-    (.reply 7 .witness fun x r => commit x (r 0)) (.challenge (.second extra,3))
+    (.reply 7 .witness fun x r => commit x (r 1)) (.challenge (.second extra,3))
   stages.plug <| .apply (n := 4) (.compute fun xs => [verify false (List.ofFn xs)])
     Sum.inr (.ret fun _ => .inr ())
 
@@ -120,8 +122,9 @@ private def fixed := normalize argument
 def padded : Protocol Input := fixed.protocol
 
 -- Transparent openings exercise the recursion interface only.
-private def wrapped := hide "P" "V" padded (fixed.verifierRounds (by decide))
-  (fun _ m => m) (disclose "P")
+private def wrapped : Except String (Protocol Input) := do
+  let a ← conceal "P" "V" padded (fixed.verifierRounds (by decide)) .blind (fun _ m _ => m)
+  recurse a (disclose "P" "V")
 
 private def paired := finish start fun xs =>
   xs.head?.any (fun d => d.length == 12 && Compute.sufficient (design true d) target) &&
@@ -129,6 +132,7 @@ private def paired := finish start fun xs =>
 
 private def supply (x : Witness) (r s : Nat) : Provider Input (Except String) :=
   fun {_ _} req => match req with
+  | .blind _ => pure (some [])
   | .witness => pure (some x)
   | .first extra => pure (some (bits 2 (if extra then s else r)))
   | .second extra => pure (some (bits 3 ((if extra then s else r) / 4)))
@@ -161,7 +165,7 @@ private def checkDesigns (adjacent : Bool) : IO Unit := do
     let d := bits 8 exponent ++ bits 4 1
     let best := (List.range 128).foldl (fun k t => max k ((List.range 8).countP fun b =>
       verify adjacent [d,bits 2 0,bits 7 t,bits 3 b])) 0
-    unless best + SPOT.SamplingDesign.minDetections (design adjacent d) 0 == 8 do
+    unless best + SPOT.Table.minDetections (design adjacent d) 0 == 8 do
       throw (IO.userError "incorrect chain bound")
   let mut supported := 0
   let mut repeated := 0
@@ -212,7 +216,7 @@ private def checkWeights : IO Unit := do
   for layout in List.range 256 do
     let s := design false (bits 12 layout)
     let row := fun (xs : List Nat) => masks.map fun mask =>
-      ({s with first := xs} : SPOT.SamplingDesign Nat Nat Nat).undetected mask.testBit
+      ({s with first := xs} : SPOT.Table Nat Nat Nat).undetected mask.testBit
     let rows := allocations.map row
     let uniform := row s.first
     if rows.any (fun x => x.foldl max 0 ≤ target.error.allowance 32) then one := one + 1

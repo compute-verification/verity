@@ -22,7 +22,8 @@ def sampler (x : Message) :=
 def eligible (x : Message) := x.length == 13
 
 def check (x a t r : Message) :=
-  eligible x && t.length == 7 && checkChildren (sampler x) x.tail t (number a,number r)
+  let s := sampler x
+  eligible x && t.length == 7 && (s.decode a r).any (checkChildren s x.tail t)
 
 inductive Input : Inputs where
   | declaration : Input "P" Message
@@ -96,7 +97,7 @@ def exercise : IO Unit := do
   -- Checking only the first member of each group skips both errors.
   let x := chains 3
   let s := sampler x
-  let firstOnly := {s with stageTwo := fun a r j => (s.stageTwo a r j).take 1}
+  let firstOnly := {s with perParent := fun a r j => (s.perParent a r j).take 1}
   unless pairs.countP (checkChildren firstOnly x.tail (List.replicate 7 false)) == 16 do
     throw (IO.userError "partial group control")
 

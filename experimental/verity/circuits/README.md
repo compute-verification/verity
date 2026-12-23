@@ -2,7 +2,7 @@
 
 A [circuit description](Description.lean) lists gates in dependency order. A gate either receives an input or applies an operation to earlier gate outputs. The operation family fixes the available operations and their arities. Verity uses Boolean values. The trace assigns a bit to each gate. [Evaluation](Evaluation.lean) proves that the input bits fix the correct trace for a given gate evaluator.
 
-[Dataflow](../README.md#what-circuits-and-protocols-share) builds finite graphs from scoped references. Its [circuit conversion](Dataflow.lean) puts primary inputs first, emits operations in dependency order and checks every address. Each output of a conditional costs one selector gate. The caller supplies the ternary operation that selects its second input when its first input is true and its third input otherwise. The conversion checks arity and wiring. The operation’s semantics are the caller’s responsibility. This produces an ungrouped description. Use the constructors below when a stable path must identify a group of gates.
+[Dataflow](../README.md#what-circuits-and-protocols-share) builds finite graphs from scoped references. Its [circuit conversion](Dataflow.lean) emits operations in dependency order and checks every address. A conditional emits both arms and one selector gate per output. The caller supplies the ternary selector and its semantics.
 
 ## What a proof exposes
 
@@ -14,13 +14,23 @@ For a circuit and a requested output vector, `Satisfiable` asks whether any inpu
 
 A circuit description gives each gate its operation and ordered sources. Its optional `parts` tree groups selected operations and outputs. A [query](Query.lean) chooses a child at each level and must end at a leaf. Core checks the selection and derives its external inputs from the wires, retaining every repeated read. The author supplies no input list or custom lookup procedure.
 
-[Map and scan](Repeat.lean) give iteration `i` the path `[i]`. [Appending](Growth.lean) puts the earlier circuit under `[0]` and the later one under `[1]`. For instance, in [Projection](../../evidence/Examples/Projection.lean), `[1,0]` and `[1,1]` are distinct products whose right inputs refer to the same gates. Changing a sampling partition leaves those references alone.
+The compiler, map and scan use [one layout](Repeat.lean). With $u$ primary inputs, operation $j$ has path `[j]` and result gate $u+j$. A query returns its operands in port order and that result, even if the enclosing circuit never returns it. For example, in a [conditional with three inputs](../../evidence/Examples/Rounds/Dataflow.lean), the two arms produce gates 3 and 4. The selector at path `[2]` reads gates 0, 3 and 4 and produces gate 5.
+
+[Appending](Growth.lean) puts the earlier circuit under `[0]` and the later one under `[1]`. For instance, in [Projection](../../evidence/Examples/Projection.lean), `[1,0]` and `[1,1]` are distinct products whose right inputs refer to the same gates. Changing a sampling partition leaves those references alone.
+
+## How SPOT selects a block
+
+A [partition](Partition.lean) assigns a gate to a stage-one block and a stage-two block within it. A gate outside the assessed portion has no assignment. The union of a parent's children gives the parent. Each gate has at most one assignment, so the children are disjoint. Coverage of the intended work is a separate claim.
+
+For consecutive groups of $w$ operations, child $k$ of parent $b$ is exactly operation $bw+k$ by [`Repeat.grouped_child`](Repeat.lean). [`Names.operation`](../../security/Proofs/Protocols/SPOTSoundness.lean) proves that a statement naming this path and the intended commitments exposes every required input and output. The [test](../../evidence/Examples/Rounds/Batch.lean) queries the last operation of a two-million-operation scan directly. A general partition may need a separate index for efficient lookup.
 
 ## Moving a declaration between languages
 
 [CircuitCodec](Codec.lean) writes a description directly as compact UTF-8 JSON with no whitespace. Version 1 is the array `[1,gates,outputs,parts]`. Positions start at zero. An input gate is `null`. An operation is `[code,sources]`, with each source strictly earlier than the gate. The construction fixes the numeric codes and valid arities. Renaming Lean declarations leaves the encoding unchanged.
 
-The parts tree uses `null` for an empty position, `[operations,outputs]` for a leaf and `[children]` for a group. Each list of operations or outputs contains gate IDs. The decoder checks addresses and re-encodes the result to check canonical bytes. Query checks the requested leaf against its gates. The protocol still has to check that the operations and wires at those addresses are the ones its claim requires.
+The parts tree uses `null` for an empty position, `[operations,outputs]` for a leaf and `[children]` for a group. Each list contains gate IDs. The decoder checks addresses and canonical bytes. The protocol must still check which operations and wires those addresses name.
+
+Version 1 expands every gate and leaf. A compiled graph now includes its operation paths, so its bytes and digest can differ from a previously compiled description with empty parts. Old descriptions keep the paths recorded in their bytes. Regenerate dependent commitments when changing a declaration.
 
 The [simulated vLLM example](../../evidence/vllm/epoch.py) exports four steps of the toy attention computation. The operation codes are 1 for a rotation table read, 2 for a cache copy and 3 for the toy attention sum. The latter takes a query and one or two cache words and adds the query to the first cache word modulo 65536. Each root call retains its node position. Lean [derives the replay requests](../../evidence/vllm/Run.lean) from this declaration before reading values. The example covers the declared slice only. It supplies no evidence about unrelated kernels or the origin of the input table.
 

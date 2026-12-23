@@ -1,5 +1,7 @@
 import evidence.Examples.Rounds.Composition
 import verity.protocols.proof.SPOT
+import verity.circuits.Repeat
+import verity.protocols.accounting.compute.Compute
 import verity.protocols.proof.Normalize
 import verity.runtime.Dataflow
 import verity.protocols.accounting.Attestation
@@ -12,6 +14,7 @@ namespace Rounds.Examples.Batch
 open Verity
 
 inductive Input : Inputs where
+  | blind (i : Nat) : Input "P" Message
   | report : Input "A" Message
   | start : Input "P" Message
   | middle : Input "P" Unit
@@ -35,13 +38,22 @@ private def argument (i : Fin 2) : Argument (Fin 1) (Fin 1) :=
   steps.plug <| .apply (n := 1) (.compute fun xs => [xs 0 == [true]])
     (fun _ => .inr 0) (.ret fun _ => .inr ())
 
-private def select (xs : Fin 4 → Message) : Option (List Message) := do
-  guard (xs 0 == [true] && xs 1 == xs 2)
-  let [a,b] := xs 3 | none
-  return [[false],[true],[true]].take (a.toNat + 2*b.toNat)
+-- The four raw second challenges request 0, 1, 2 or 3 children.
+-- The empty group is legitimate. Three children exceed capacity two.
+private def design : SPOT.Table Bool Nat Unit :=
+  ⟨[false,true],List.range 4,fun _ => [()],fun _ => 3,
+    fun _ n _ => (List.finRange 3).take n⟩
+
+private def commit (_ : Unit) (a : Bool) (parents : List Unit) : Option Message :=
+  if parents == [()] then some [a] else none
+
+private def encode (_ t : Message) (a : Bool) (_ : Unit) (k : Nat) : Option Message :=
+  if t == [a] then some [k != 0] else none
 
 private def proof : Argument (Fin 1) Unit :=
-  spotMap .middle (.first,1) (.second,2) 1 (fun _ x => some x) 2 select argument
+  spot .middle (.first,1) (.second,2) 1 commit
+    (fun d => if d == [true] then some design.sampler else none)
+    (SPOT.Table.lookup design.first) (SPOT.Table.lookup design.second) encode 2 argument
 
 private def graph : Argument (Fin 0) Unit :=
   .step (n := 0) (.reply 1 .start fun x _ => some x) #v[] proof
@@ -54,10 +66,11 @@ private def fixed := normalize graph
 private abbrev Log := List (Nat × Nat)
 private abbrev Test := StateT (Log × Log) (Except String)
 
-private def provider (size : Nat) (changed : Option (Nat × Nat)) : Provider Input Test :=
+private def provider (size : Nat) (changed : Option (Nat × Nat)) (first := false) : Provider Input Test :=
   fun {_ _} request => match request with
     | .report | .start => pure (some [true])
-    | .first => pure (some [false])
+    | .first => pure (some [first])
+    | .blind _ => pure (some [])
     | .middle => pure (some ())
     | .second => pure (some [size.testBit 0, size.testBit 1])
     | .value i j => do
@@ -68,7 +81,7 @@ private def provider (size : Nat) (changed : Option (Nat × Nat)) : Provider Inp
       return some [i == j]
 
 private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Unit := do
-  let provide : Provider Input Test := provider size changed
+  let provide : Provider Input Test := provider size changed false
   let (out, (direct,coins)) ← (runFlow graph Move.action provide (fun _ _ => pure ()) Fin.elim0).run ([],[])
   -- Embed the live argument in a multi-party graph. The attester
   -- never learns which arm ran. Only the argument needs normalization.
@@ -81,10 +94,11 @@ private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Uni
   let .ok prepared := Graph.ofRounds 1 (normalize proof).protocol | throw "fixed argument"
   let .ok scheduled := (withReport prepared).bind lower | throw "fixed period"
   let (periodResult,requests) ← (scheduled.results provide).run ([],[])
-  let (ys, (replies,issued)) ← (fixed.protocol.results provide).run ([],[])
+  let (hist, (replies,issued)) ← (fixed.protocol.run provide).run ([],[])
+  let ys := fixed.protocol.outputs.map fun i => hist[i]?.join
   unless periodResult == ys && requests == (replies,issued) do throw "fixed period disagreed"
-  let .ok wrapped := hide "P" "V" fixed.protocol (fixed.verifierRounds (by decide))
-    (fun _ m => m) (disclose "P") | throw "recursion rejected batch"
+  let .ok a := conceal "P" "V" fixed.protocol (fixed.verifierRounds (by decide)) .blind (fun _ m _ => m) | throw "concealment"
+  let .ok wrapped := recurse a (disclose "P" "V") | throw "recursion"
   let (recursive,log) ← (wrapped.results provide).run ([],[])
   unless recursive == ys && log == (replies,issued) do throw "recursive batch disagreed"
   let used := match size with
@@ -93,11 +107,88 @@ private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Uni
     | _ => []
   unless direct == used && replies == used && coins == used &&
       issued == [(0,0),(0,1),(1,0),(1,1)] do throw "incorrect requests"
-  let expected := !used.isEmpty && !(changed.any used.contains)
+  let some msgs := hist.toList.dropLast.mapM id | throw "incomplete transcript"
+  let projected := fixed.project msgs
+  let selected := projected.filterMap fun (tag,_) => match tag with
+    | some (.coin i j,_) => some (i,j)
+    | _ => none
+  unless projected.length == 4 + 2*used.length && selected == coins do
+    throw "projection disagreed with live argument"
+  let expected := size ≤ 2 && !(changed.any used.contains)
   unless (out () == some [true]) == expected && (ys == [some [true]]) == expected do
     throw "different batch verdict"
 
+-- Both positions need the same parent. Its second child is incorrect.
+-- The table reverses the first bit, so echoing raw coins fails the check.
+-- Change just the second weights and enumerate both raw challenges.
+private def weighted (weights : List Nat) (expected : Nat) : Except String Unit := do
+  let s : SPOT.Table Bool Nat Unit :=
+    ⟨[true,false],weights,fun _ => [()],fun _ => 2,fun _ n _ => (List.finRange 2).take n⟩
+  -- Isolate sampling. The work check here tests only the nomination list.
+  let build := fun error width (n : Nat) (arg : Fin n → Argument (Fin 1) (Fin 1)) =>
+    computeWithSpot (I := Input) (p := "P") (v := "V") s ⟨1,⟨error,8⟩⟩
+      (fun ps => policyCheck "V" (fun _ => ps == [true,false]))
+      (fun d chosen => d == [true] && chosen.second == weights)
+      Input.middle (.first,1) (.second,width) 1 commit encode n arg
+  let .ok (proof,work) := build expected 2 2 argument | throw "weighted pair"
+  if (build (expected-1) 2 2 argument).toOption.isSome || (build expected 1 2 argument).toOption.isSome then
+    throw "accepted an unattainable target or mismatched challenge width"
+  if (build expected 2 0 Fin.elim0).toOption.isSome ||
+      (build expected 2 1 (fun _ => argument 0)).toOption.isSome then
+    throw "accepted a schedule too short for a possible sample"
+  let .ok scheduled := Graph.ofRounds 1 (normalize proof).protocol | throw "weighted proof"
+  let .ok fixed := period (I := Input) "V" (Graph.source "P" .start id) (· == [true]) scheduled [work]
+    | throw "weighted period"
+  let mut accepted := 0
+  for a in [false,true] do
+    for r in [:4] do
+      let provide : Provider Input Test := provider r (some (1,0)) a
+      let (out,_) ← (runFlow proof Move.action provide (fun _ _ => pure ())
+        (fun _ => some [true])).run ([],[])
+      let (result,_) ← (runFlow fixed (fun op => op) provide (fun _ _ => pure ())
+        Fin.elim0).run ([],[])
+      unless result () == out () do throw "weighted replay"
+      if result () == some [true] then accepted := accepted + 1
+  unless accepted == expected && accepted == Compute.maxPositive s 1 do throw "weighted coverage"
+
+-- Distinct parents, a repeated child, and a missing encoding.
+#guard
+  let s : SPOT.Table Unit Unit Bool :=
+    ⟨[()],[()],fun _ => [true,false],fun _ => 2,
+      fun _ _ b => if b then [1,1] else [0]⟩
+  let ask := fun x y encode => spotRequests (fun _ => some s.sampler)
+    (SPOT.Table.lookup s.first) (SPOT.Table.lookup s.second) encode none [] x [] y
+  let encode := fun _ _ _ b k => some [b,k == 1]
+  !s.fits 2 && s.fits 3 && ask [] [] encode == some [[true,true],[true,true],[false,false]] &&
+    (ask [] [] fun _ _ _ b _ => if b then some [] else none).isNone &&
+    (ask [false] [] encode).isNone && (ask [] [true] encode).isNone
+
+-- The last child of a million groups reads the preceding scan result.
+-- Both the partition and the query use arithmetic on the selected indices.
+#guard
+  let p := Repeat.grouped 1 1000000 2
+  let d := Repeat.scan (Op := fun _ => Unit) (a := 1) (u := 1) (count := 1000000 * 2)
+    (fun _ => ()) (fun j _ => ⟨j.val,by omega⟩)
+  let s : SPOT.SamplingDesign (Fin 1000000) (Fin 2) p.children :=
+    .joint (fun b => [b]) (fun b k => some [⟨b,k⟩])
+  let ms := s.statements 999999 1 fun b k => do
+    let leaf ← d.query [(Partition.index b (width := 2) k).val]
+    return [leaf.inputs.map Fin.val == [1999999],leaf.outputs.map Fin.val == [2000000]]
+  ms == some [[true,true]]
+
+-- A child of an unselected parent must refuse. In particular, a bad
+-- selection must never become a successful empty sample.
+#guard
+  let s : SPOT.SamplingDesign Bool Bool (fun _ : Bool => 1) :=
+    .joint (fun b => [b]) (fun _ r => some [⟨r,0⟩])
+  (s.stageTwo false true).isNone && (s.stageTwo true true).isSome &&
+    SPOT.batch 2 [[true,false],[false,true]] == some [true,false,false,true] &&
+    (SPOT.batch 2 [[true],[false,true]]).isNone && (SPOT.batch 0 [[]]).isNone
+
 def exercise : IO Unit := do
+  IO.ofExcept (weighted [1,1,1,2] 6)
+  IO.ofExcept (weighted [1,2,2,2] 2)
+  IO.println "SPOT weighted groups: 6/8 and 2/8 positive, matching both coverage bounds"
   for size in [:4] do
     for changed in [none, some (0,0), some (0,1), some (1,0), some (1,1)] do
       IO.ofExcept (run size changed)
@@ -107,7 +198,7 @@ def exercise : IO Unit := do
   -- The first item stops after one step. Replace its second (padding)
   -- reply, even though neither verifier uses that value in its arithmetic.
   let forged : Protocol Input := wire.modify 6 (fun r => {r with function := fun _ _ => some [true]})
-  unless ((forged.results (provider 1 none)).run ([],[])).toOption.map Prod.fst == some [some [false]] do
+  unless ((forged.results (provider 1 none false)).run ([],[])).toOption.map Prod.fst == some [some [false]] do
     throw (IO.userError "forged padding")
   IO.println "SPOT map and scan passed 20 cases inside live and fixed periods plus a forged inactive reply"
 

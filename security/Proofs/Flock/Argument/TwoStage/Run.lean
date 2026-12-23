@@ -254,11 +254,11 @@ theorem hits_joint {Op' : ℕ → Type} {D : CircuitDescription Op'} (Lr : PortL
     field_simp
     rfl
   have len : (Lr.design.joint (trials (id : T → T))).length = Lr.blocks * Lr.children * Fintype.card T := by
-    rw [SPOT.SamplingDesign.joint_length, trials_length]
-    simp [SPOT.SamplingDesign.pairs, PortLayout.design, List.length_flatMap]
+    rw [SPOT.Table.joint_length, trials_length]
+    simp [SPOT.Table.pairs, PortLayout.design, List.length_flatMap]
   have count : (hits (Lr.design.joint (trials (id : T → T))) acc : ℝ) =
       Fintype.card T * ∑ a, ∑ k, Claims.Pr fun t : T => acc ((a, k), t) := by
-    unfold SPOT.SamplingDesign.joint
+    unfold SPOT.Table.joint
     rw [hits.rows]
     have flat : ∀ (l : List (Fin Lr.blocks)) (m : Fin Lr.blocks → List ℝ),
         (l.flatMap m).sum = (l.map fun a => (m a).sum).sum := by
@@ -266,7 +266,7 @@ theorem hits_joint {Op' : ℕ → Type} {D : CircuitDescription Op'} (Lr : PortL
       induction l with
       | nil => rfl
       | cons a l ih => simp [List.flatMap_cons, ih]
-    simp only [SPOT.SamplingDesign.pairs, PortLayout.design, List.map_flatMap, List.map_map,
+    simp only [SPOT.Table.pairs, PortLayout.design, List.map_flatMap, List.map_map,
       Function.comp_def, Nat.cast_list_sum, each, Fin.sum_univ_def]
     rw [flat]
     simp only [List.sum_map_mul_left]
@@ -297,9 +297,9 @@ theorem BoundOn.rate_coord (h : BoundOn p read reruns acc) (harm : h.harm) (sixt
   have len : (((layout c blocks r₁).design.joint
       (trials (id : Argued.Coins F × Argued.Seed F reruns → _))).length : ℝ) =
       32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns) := by
-    rw [SPOT.SamplingDesign.joint_length, trials_length]
+    rw [SPOT.Table.joint_length, trials_length]
     have pairs : (layout c blocks r₁).design.pairs.length = blocks * 2 := by
-      simp [SPOT.SamplingDesign.pairs, PortLayout.design, List.length_flatMap]
+      simp [SPOT.Table.pairs, PortLayout.design, List.length_flatMap]
       rfl
     rw [pairs, sixteen]
     push_cast
@@ -327,9 +327,9 @@ theorem BoundOn.unexplained_coord (h : BoundOn p read reruns acc) (sixteen : blo
   have len : (((layout c blocks r₁).design.joint
       (trials (id : Argued.Coins F × Argued.Seed F reruns → _))).length : ℝ) =
       32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns) := by
-    rw [SPOT.SamplingDesign.joint_length, trials_length]
+    rw [SPOT.Table.joint_length, trials_length]
     have pairs : (layout c blocks r₁).design.pairs.length = blocks * 2 := by
-      simp [SPOT.SamplingDesign.pairs, PortLayout.design, List.length_flatMap]
+      simp [SPOT.Table.pairs, PortLayout.design, List.length_flatMap]
       rfl
     rw [pairs, sixteen]
     push_cast

@@ -76,7 +76,7 @@ $$
 
 Use the same $P_w$ as in usefulness. The view includes everything the auditor observes, including the verdict, observable timing and aborts. The simulator must generate those observations from $u$ alone. It must work across workloads, even on inputs for which a run can fail. There is no privacy guarantee for prohibited workloads.
 
-The experiment specifies the distributions, the efficiency bounds and whether indistinguishability is computational or statistical. The [four-chain example](../evidence/README.md#private-declarations) proves exact simulation for a fixed verifier with an ideal checker. Privacy against arbitrary efficient auditors remains open.
+The experiment specifies the distributions, the efficiency bounds and whether indistinguishability is computational or statistical. The [four-chain example](../evidence/README.md#private-declarations) uses a fixed verifier and an ideal checker. The [recursion theorem](#privacy-through-recursion) covers adaptive auditors in a two-party message model. Privacy of a deployed period remains open.
 
 ## Normal protocols
 
@@ -107,15 +107,38 @@ For each public input $u$, choose **one verifier** and **one enforced set** $\ma
 
 A [bounded interaction](../verity/protocols/Dataflow.lean) can choose branches and iteration counts from earlier messages. Public parameters bound both arms and every loop. Private choices can affect the next step through a prover reply. Both inner parties may see the full preceding transcript. Keep an independent attester outside this transformation.
 
-[Normalization](../verity/protocols/proof/Normalize.lean) reserves every possible reply and challenge. An unused reply must contain zeros. An unused challenge still consumes fresh randomness. There are three separate questions.
+[Normalization](../verity/protocols/proof/Normalize.lean) reserves a slot for every possible reply and challenge. An unused reply must contain zeros. The verifier still sends fresh bits in every reached challenge slot. **Before each message arrives**, both parties can tell from the preceding messages whether the original argument uses it. [`Normalized.project`](../verity/protocols/proof/Normalize.lean) keeps exactly those messages, in order.
 
-* **What does acceptance establish?** [`Normalize.erase`](Proofs/Protocols/Normalize.lean) proves that every accepted padded transcript has an ordered subsequence that the original argument accepts. Replay follows the selected arms, checks the widths and challenge requests, and recomputes the public functions. Prover replies are arbitrary. [`period_replay`](Proofs/Protocols/Normalize.lean) proves this for the actual verifier decision when the normalized argument is the proof child of a lowered period. Replay starts with the exact declaration approved by policy.
-* **When does the error bound transfer?** Establish that a prover in the original experiment can produce the projected messages with the same information and challenge distribution. [`PublicCoins.select`](Proofs/Protocols/Recursion.lean) proves that a challenge of a given width remains uniform when its slot is selected from that slot’s pre-release history, provided each candidate is uniform conditional on its full history. Keep earlier unused coins in that history. The replay theorem gives an accepting subsequence. It remains to show that one can choose the subsequence online, with the information available at each step. [Choosing too late](../evidence/Proofs/Examples/Recursion.lean) can bias the result. Keeping the first of two fair independent bits if it is one, and the second otherwise, gives one with probability $3/4$.
-* **Can honest runs finish?** The honest replies must fit and every required input must be available. A [counterexample](../evidence/Proofs/Examples/Recursion.lean) has a first reply that aborts and an independent second reply that accepts. The padded verifier waits for the first reply and never decides. Perfect completeness therefore needs its own argument.
+* **Acceptance.** [`Normalize.replay_iff`](Proofs/Protocols/Normalize.lean) proves that on every complete transcript with the required widths and zero padding, the padded verifier accepts exactly when the original argument accepts the projection. Both reject malformed branch selectors. Replay checks the widths and challenge requests and recomputes the public functions. Prover replies are arbitrary. [`Normalize.period_replay`](Proofs/Protocols/Normalize.lean) starts from the actual period verdict and uses the exact declaration approved by policy.
+* **Randomness.** [`Normalized.publicCoins`](Proofs/Protocols/Recursion.lean) assumes that each reserved challenge is uniform given the full history before release. Include earlier unused bits and any other information the prover has. Then each projected challenge of that width is uniform given its position and that same history. Count all runs, including refusals. A run that reaches a challenge must receive its bits, even if the prover later aborts. [`projected_iff`](Proofs/Protocols/Recursion.lean) connects each projected challenge to the slot that supplied it.
+* **Soundness.** For independent samples at the reserved positions, [`Normalized.transfer`](Proofs/Protocols/Padding.lean) reduces a successful attack on the padded argument to one on the original argument. The reduction needs room in the prover budget for [the simulation below](#the-cost-of-padding).
+* **Completeness.** [`Normalized.reference_iff`](Proofs/Protocols/Padding.lean) starts from the reference verifier’s final bit. It is one exactly when every scheduled message was produced and the original argument accepts the projection. The reference rounds enforce the widths and zero padding. For perfect completeness, prove that honest runs always supply the required inputs and that the resulting projection always passes.
+
+**Abort and rejection are distinct.** [Two Lean examples](../evidence/Proofs/Examples/Recursion.lean) show why. A malformed branch selector can leave the live argument without a result while the padded verifier returns zero. Conversely, if a reply aborts, an independent live reply can still produce a positive verdict. The padded verifier needs the missing reply and cannot decide. Account for observable failure behavior when proving privacy.
 
 The [declaration example](../evidence/Proofs/Examples/Declaration.lean) checks a family with one or two repetitions. Each allowed choice must still meet the same [policy implication](#composition). Resource accounting concerns the actual prover circuit $C_P$, including any work introduced by the transformation.
 
+### The cost of padding
+
+An unused challenge is visible to the padded prover. It can affect a later reply. In [one example](../evidence/Proofs/Examples/Recursion.lean) the prover aborts when an unused bit is zero. The padded verifier accepts in two of four cases. Replacing the unused bit with zero loses both.
+
+Fix a statement, a prover whose replies depend only on the preceding messages and fixed private inputs, and a failure condition on the projected transcript. The prover in the original argument runs the padded prover once. It forwards active challenges from the verifier, supplies independent private samples at inactive positions and sends only active replies. The original verifier checks the transcript it receives.
+
+Let $q$ be the probability that the padded verifier accepts and the failure condition holds. Let $q(s)$ be the probability of that event in the original argument when the prover uses a fixed private tape $s$ for unused challenges. Both probabilities count aborts in the denominator. The [reduction](Proofs/Protocols/Padding.lean) gives
+
+$$
+q \leq \mathbb{E}_s[q(s)] \leq \max_s q(s).
+$$
+
+1. **Order.** `runtime` connects the padded transcript to Core’s round loop for distinct parties and a provider that supplies the scheduled bits. With $s$ fixed, `first_difference` proves that two completed runs can first differ only at a visible verifier challenge.
+2. **Independent samples.** Sample $s$ independently of the verifier, using the same distribution at each width. Then `distribution` gives identical laws for the padded messages, with abort recorded as a separate outcome. Every padded acceptance projects to an acceptance in the original argument, giving the first inequality.
+3. **One fixed tape.** By averaging, `transfer` supplies one $s$ for which $q \leq q(s)$. The same tape works across all verifier choices for this statement and failure condition. An upper bound for every such source prover therefore applies unchanged to the padded prover.
+
+With correctly sized samples, `tape_width` charges a full private tape of $\sum_i \ell_i$ bits. The tape can depend on the fixed statement. If the source proof requires a uniform prover, use fresh private samples or justify the advice separately. The simulation calls the padded prover once per reached reply. Evaluating the branch conditions, storing the prefix and forwarding messages still cost work. A gate bound for $C_P$ needs an implementation of those operations.
+
 ### Challenges and execution
+
+The choice of which challenge to keep must precede its release. In [one example](../evidence/Proofs/Examples/Recursion.lean), a public bit selects either of two independent fair bits, even though both requests have the same name. Choosing the first bit if it is one and the second otherwise gives one with probability $3/4$.
 
 The [matrix SPOT example](../evidence/Examples/Rounds/Period.lean) has schedule $(2,1)$. The first two bits choose a stage-one block. After the prover commits to its stage-two inputs and outputs, one bit chooses a child. [Lean proves](../evidence/Proofs/Examples/Recursion.lean) the public-coin condition for both requests in the finite experiment, for any intermediate reply depending on the first sample, including an abort. Copying the first bit as the second challenge gives the same schedule and the same individual frequencies. Given the first sample, however, the copied bit is certain.
 
@@ -123,9 +146,29 @@ The [matrix SPOT example](../evidence/Examples/Rounds/Period.lean) has schedule 
 
 **What execution must preserve.** The [definition of public coins](Definitions/Protocols/Recursion.lean) uses only a distribution of runs, a history and a message. The history is taken before the challenge, with all subsequent outcomes counted, including failures. The verifier can sample a private random tape in advance if each unused segment remains independent of that history. [Lean proves](Proofs/Protocols/Recursion.lean) that a reached challenge in the reference runtime has the required distribution exactly when its source does. A deployment must justify the source, the release order and the information included in the history. The prover can run arbitrary software.
 
-**Privacy.** The inner protocol has no privacy requirement. The outer protocol must make the auditor's full view simulatable, including lengths, commitment counts and aborts. The public challenge schedule alone leaves those observations unconstrained. Privacy must hold even when a malicious auditor chooses its challenges deliberately.
+### Privacy through recursion
 
-**Perfect completeness.** For recursion we assume that on every supported input the honest inner prover finishes with $\langle P_{\mathrm{in}},V_{\mathrm{in}}\rangle=1$ for every well-formed challenge sequence and every choice of honest prover randomness. For malformed challenges, the outer protocol must handle failures in a way the simulator can reproduce from public inputs alone.
+The inner prover can reveal its entire declaration to the inner verifier. The auditor sees a different interaction. First it receives commitments and sends challenges. Then it verifies an outer proof that the commitments open to an accepting inner transcript.
+
+The [relation checked inside the proof](Proofs/Protocols/Conceal.lean) has two inputs. The public statement contains the public inputs, the commitments and the challenges actually issued. The private witness contains the corresponding replies and commitment randomness. For a normalized graph, `relation_iff` says exactly when this check returns one. The openings must reconstruct a transcript with the required widths and padding, and the original argument must accept its active messages. Establishing this relation from the outer verifier’s verdict requires a sound proof system.
+
+**What can the auditor learn?** The [experiment](Properties/Recursion.lean) uses Core’s round loop. With its auxiliary input and random tape fixed, the auditor may choose each reply from its earlier observations and newly delivered messages. Its record includes the round positions, messages received and replies, including its verdict and any abort. This covers message content, length and which steps ran. A deployment must also cover any observable timing, attester traffic or other side information.
+
+**How to obtain one simulator.** The [composition theorem](Proofs/Protocols/Privacy.lean) builds a simulator that needs only the public input. It samples the visible commitments, runs the auditor to obtain its challenges, then simulates the proof if the statement is complete. To compare the result with a real run, the argument proceeds in reverse order.
+
+1. **Simulate the proof.** Keep the actual commitments and challenges. Give the outer simulator the public statement and the auditor’s state at that point. On a true statement, require zero knowledge for this continuation, including the auditor’s earlier information. If the statement is incomplete, `silent` shows that no proof step runs. If it is complete but the honest openings fail the check, justify the simulation separately. A malformed challenge can cause this case.
+2. **Simulate the commitments.** Replace the first phase by its public simulation, then continue with the same outer simulator. Hiding must cover the whole first phase against adaptive challenges, including the number and lengths of commitments and whether the statement was completed. Tests of that phase must include running the simulated continuation and testing its result.
+
+One simulator per auditor must work across all supported private inputs. Its efficiency is a premise. For nonempty finite experiments with $R$ equally weighted first-phase choices and $T$ independent proof choices, suppose the two distinguishing advantages are bounded by $\delta/R$ for the commitments and $\varepsilon/T$ for the proof. Then `private_recurse` gives
+
+$$
+\frac{T\delta + R\varepsilon}{RT}
+= \frac{\delta}{R} + \frac{\varepsilon}{T}.
+$$
+
+[Lean counts outcomes](Definitions/Protocols/Recursion.lean) for each permitted test. Include failures in both denominators. The proof bound must hold after each reached first-phase history. No independence between a commitment and the challenge chosen in response to it is required.
+
+**Where perfect completeness helps.** For every supported secret and every well-formed challenge sequence, require that the honest prover can supply the necessary inputs and produce valid openings for an accepting transcript. This leaves only malformed interactions needing separate failure analysis. [One private bit](../evidence/README.md#a-verifier-that-chooses-its-challenges) illustrates why this matters. A missing private input can reveal which branch ran solely through whether the proof starts.
 
 ## Composition
 
@@ -254,23 +297,80 @@ $$
 (c_x,c_y) = (\mathrm{Commit}(x_B,r_x),\mathrm{Commit}(B(x_B),r_y)).
 $$
 
-The base argument proves circuit satisfiability. To use the result across blocks, the verifier must select the intended circuit and commitments. The security argument must justify extracting witnesses and using commitment binding to identify shared values across blocks. The circuit composition theorem establishes neither cryptographic property.
+[The base relation](Properties/SPOT.lean) asks whether such values exist. A construction can implement it by compiling commitment checks into the circuit or by verifying openings separately. The SPOT soundness proof needs existence and binding. Extracting the values would require a separate knowledge argument.
 
 **Two stages.** The prover commits to the inputs and outputs of the stage-one blocks. The first challenge selects some of those blocks. The prover commits to the additional inputs and outputs needed by their stage-two blocks, reusing the earlier commitments on shared wires. The second challenge selects stage-two blocks for proof.
 
-If the stage-two blocks partition a stage-one block, [Lean proves](Proofs/Protocols/SPOT.lean) that the parent is locally correct exactly when the additional values can be chosen to make every child locally correct. An incorrect parent forces at least one incorrect child even if the prover chooses the new values after the first challenge. A missing parent value must stay missing or cause rejection.
+The [partition](../verity/circuits/Partition.lean) assigns each gate in scope to one parent and one child within it. The children are disjoint and their union is the parent. [Lean proves](Proofs/Protocols/SPOT.lean) that the parent is locally correct exactly when the additional values can be chosen to make every child locally correct. An incorrect parent forces at least one incorrect child even if the prover chooses the new values after the first challenge. A missing parent value must stay missing or cause rejection.
 
 **What does the verifier need from sampling?** Fix the declaration, partition, sampling design and stage-one inputs and outputs before issuing the first challenge. Let $M$ be the set of incorrect stage-one blocks. The protocol using SPOT specifies which sets $M$ are **harmful**. For instance, compute accounting asks whether too few candidate bits still have locally correct prerequisites.
 
-A [sampling design](../verity/protocols/proof/Sampling.lean) (`SPOT.SamplingDesign` in Lean) specifies two finite lists of challenge values. Choose an entry from each list independently and uniformly. Repeating an entry gives it more probability. The first challenge $a$ selects a set of parents. The second challenge $r$ selects a set $S_b(a,r)$ of children of each selected parent $b$. The same $r$ can correlate these selections.
+A [sampling design](../verity/protocols/proof/Sampling.lean) first selects a list of parents $s_1(a)$, then a single ordered list $s_2(a,r)$ of pairs $(b,k)$ with $b\in s_1(a)$ and $k$ a child of $b$. It may also refuse. The second choice can allocate a fixed number of checks across all the chosen parents.
 
-For each selected parent let $K_b(a)$ be its incorrect children. Their identities can depend on $a$. They must be fixed before $r$, and $K_b(a)$ must be nonempty whenever $b\in M$. The design has [coverage](Definitions/Protocols/SPOT.lean) at error $\epsilon$ if for every harmful $M$ and **every** such choice of incorrect children,
+The [coverage condition](Definitions/Protocols/SPOT.lean) uses the **same** $s_2$ as the protocol. In the finite experiment $a$ and $r$ are independent uniform entries of two lists. Repeated entries give weight. These lists specify the probabilities in the theorem. A sampler can compute its selections directly from bits.
+
+For each selected parent $b$, let $K_b(a)$ be the set of its incorrect children. These sets can depend on $a$ and must be fixed before $r$. Each selected $b\in M$ must have $K_b(a)\ne\varnothing$. Coverage at error $\epsilon$ requires that for every harmful $M$ and **every** such choice of $K$,
 
 $$
-\Pr_{a,r}\!\left[\forall b\text{ selected by }a,\quad S_b(a,r)\cap K_b(a)=\varnothing\right]\le\epsilon.
+\Pr_{a,r}\!\left[s_2(a,r)\text{ succeeds and }\forall (b,k)\in s_2(a,r),\ k\notin K_b(a)\right]\le\epsilon.
 $$
 
-[The two-stage theorem](Proofs/Protocols/SPOT.lean) bounds the probability of $\langle P,V\rangle=1$ with harmful $M$ by $\epsilon$ plus the probability of exceptional events. It uses the partition, consistent reuse of inputs and outputs, and the implication from a positive verdict to local correctness of every sampled child outside those events. All challenge pairs count, including aborts.
+A successful empty sample contributes its entire probability to this event. A refusal contributes zero and still counts in the denominator. Repeating a child gives two statements and one opportunity to detect its error.
+
+**Why use the joint sample?** Suppose both parents are incorrect, each with two children. Choose a parent uniformly and check both its children. One must be incorrect. Now choose a child index uniformly and check that index in both parents. If only child zero is incorrect in both, choosing index one overlooks both errors. [Lean proves](Proofs/Examples/SPOT.lean) that every child has probability $1/2$ under both rules, yet only the first gives zero error for this harm condition.
+
+#### What follows from acceptance?
+
+Fix a declaration with harmful $M$ and fix the prover's tape. Suppose the design has coverage error $\epsilon$. For each sample, assume [`BaseSound`](Proofs/Protocols/SPOTSoundness.lean). For every fixed false request, the probability of reaching and accepting it is at most $\beta$ over the base verifier's fresh coins. This includes any effects of earlier requests. Then [`Coverage.sound`](Proofs/Protocols/SPOTSoundness.lean) proves, in finite counts,
+
+$$
+\Pr[\text{SPOT accepts}] \le \epsilon + (1-\epsilon)\beta.
+$$
+
+**Why only one base error?** After the second challenge, all requests are fixed. On any sample containing a false request, pick one before the base verifier draws its coins. Acceptance requires that request to pass. A failed selection or encoding cannot pass. Coverage bounds the probability of a successful sample containing only true requests by $\epsilon$. We allow the prover to pass every such sample. This argument needs no independence between the individual proofs.
+
+Three facts connect the formula to the verifier.
+
+1. [`spot_calls`](Proofs/Protocols/SPOTExecution.lean) follows the verifier through the transcript. Each active request consumes its own consecutive messages and must return one. Unused slots consume nothing. The prover can send arbitrary replies.
+2. [`claims_iff`](Proofs/Protocols/SPOTSoundness.lean) gives one meaning to both modes. Separate proofs must establish every statement. A single batched proof must establish their conjunction. Fixed-width packing preserves the complete ordered list, including repeated entries.
+3. [`Names.correct`](Proofs/Protocols/SPOTSoundness.lean) ties each statement to the selected child and the commitments to its inputs and outputs. Binding gives at most one value per commitment. The commitments on the parent's inputs and outputs must be reused. [An example](Proofs/Examples/SPOT.lean) shows why gate membership alone is insufficient. A query can name the right XOR gate yet omit the result consumed by the next gate.
+
+[The tight example](Proofs/Examples/SPOT.lean) puts two XORs in one parent. One result is incorrect. Of the four possible second challenges, one checks that result and three check the other. The compute builder certifies $\epsilon=3/4$. The test argument has $\beta=0$. Lean proves that at most three of the four runs can accept, then checks that the normalized verifier accepts exactly three.
+
+**From one declaration to a period.** Fix everything available before the first challenge, including the declaration and prover tape. The intermediate reply may depend on the first challenge. The base proofs may depend on both. Count all fresh choices, including aborts and refusals.
+
+Now let the prefix vary. [`Normalize.period_bound`](Proofs/Protocols/Normalize.lean) lifts a uniform bound for every policy-approved harmful prefix to the probability that the period accepts a harmful declaration. If at most $L$ of $N$ fresh choices accept for each such prefix, at most $HL$ of the $HN$ runs accept a harmful declaration across $H$ prefixes. No independence between sibling checks is required.
+
+The construction must identify the declaration and active messages in the real run with those of the experiment, including the timing of the prover's choices. [`Tight.period_upper`](Proofs/Examples/SPOT.lean) applies the result at $L=3$ and $N=4$ under that explicit premise. Connecting local correctness to work in $C_P$ requires a separate resource argument.
+
+#### Sampling without replacement
+
+Suppose the selected parents have $N$ children between them. If $m$ of these parents are incorrect, at least $m$ children are incorrect. For a uniform sample of $k$ children without replacement, the probability of checking only correct children is at most
+
+$$
+\frac{\binom{N-m}{k}}{\binom{N}{k}}.
+$$
+
+[`Coverage.withoutReplacement`](Proofs/Protocols/Subset.lean) averages this bound over the first challenge. For each first challenge, every $k$-subset must have the same number of second challenges that select it. Refusals remain in the denominator. The prover may choose different incorrect children after each first challenge.
+For the [Flock example](../evidence/README.md), omit one of 16 parents uniformly, then check 16 of the remaining 30 children. With four incorrect parents, the omitted parent is incorrect with probability $4/16$. This leaves at least three incorrect children. Otherwise at least four remain. [Lean proves](Proofs/Examples/SPOT.lean) the same upper bound for every larger number of incorrect parents.
+
+$$
+\epsilon =
+\frac{4\binom{27}{16}+12\binom{26}{16}}{16\binom{30}{16}}
+= \frac{13}{261}.
+$$
+
+The [byte sampler](../evidence/Constructions/Subset.lean) still needs a proof of equal weight.
+
+#### From challenges to statements
+
+For [finite tables](../verity/protocols/proof/Sampling.lean) of lengths $2^m$ and $2^n$, [`decode_pairs`](Proofs/Protocols/SPOT.lean) proves that decoding the $m+n$ raw bits over all possible choices gives exactly the pairs counted by coverage, including multiplicities.
+
+[`Coverage.sound`](Proofs/Protocols/SPOTSoundness.lean) counts those raw pairs directly. Two bit strings can select the same child while producing different prover messages. The theorem allows different base transcripts and counts both strings. If different first challenges can fix different child commitments, keep those challenges distinct in the design. Each decoded first choice must fix the commitments used for all its second choices.
+
+[`computeWithSpot`](../verity/protocols/accounting/compute/Compute.lean) builds both checks from one table. [`coverage_with_spot`](Proofs/Accounting/Compute/Sampling.lean) gives coverage, the two challenge widths and the capacity guarantee. [`Table.fits_statements`](Proofs/Protocols/SPOT.lean) proves that every successfully encoded sample fits, including repeated children. The verifier and the base soundness premise use the same [`spotRequests`](../verity/protocols/proof/SPOT.lean). The construction still owes a valid statement decoder, binding and the base error bound.
+
+The [weighted example](../evidence/Examples/Rounds/Batch.lean) fixes one incorrect child. Selecting it on one of four second challenges leaves six of eight positive pairs. Selecting it on three leaves two. Both counts equal the bound derived from the same table.
 
 #### Private sampling designs
 
@@ -506,7 +606,7 @@ For a [policy](#2-policy) allowing $n$ blocks with at most $k$ imports each, tak
 
 ### A concrete learning target
 
-The [enwik8 study](Definitions/Models/Enwik8.lean) asks a learner to match the held-out perplexity attainable with 10% more equivalent pretraining compute. The baseline is the least unconstrained compute needed to match the starting checkpoint's perplexity. The [experiment](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-v1) specifies how to estimate that baseline and score the learner.
+The [enwik8 study](Definitions/Models/Enwik8.lean) asks a learner to match the held-out perplexity attainable with 10% more equivalent pretraining compute. The baseline is the least unconstrained compute needed to match the starting checkpoint's perplexity. The [experiment](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-jax-v2) specifies how to estimate that baseline and score the learner.
 
 The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward projection MACs. A learner that improves by changing normalization parameters could challenge this choice. The study sets $c=5.367\times10^{14}$ gates, $G$ to one percent of reference projection work and $\beta=1/2$. The [Lean theorem `Study.sound`](Proofs/Training/Enwik8.lean) therefore uses $L+2rQ<G$. It takes the soundness bound for the verifier’s target set as a premise. Under the transfer assumption, the same error bound applies to prohibited learners. The [calculator](../evidence/enwik8.html) explores this inequality. Its output is conditional on the assumptions above. It gives no estimate of elapsed training time.
 
@@ -516,7 +616,7 @@ The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward proj
 |---|---|---|
 | What did $P$ compute? | [Unrolling and replay](Proofs/Computation.lean) for a realized program | Faithful initial information, input releases and replay coverage |
 | How do claims combine? | [Joint error bound](Proofs/Composition.lean) and [period theorem](Proofs/Period.lean) | Concrete component errors and exclusion for the chosen sets |
-| What does padding preserve? | [An accepting source transcript for the same declaration](Proofs/Protocols/Normalize.lean) and [uniformity under selection before release](Proofs/Protocols/Recursion.lean) | Selecting the transcript online, transferring the prover's error bound and preserving honest completion |
+| What does padding preserve? | [Online replay on the same declaration](Proofs/Protocols/Normalize.lean) and [soundness with independent coins](Proofs/Protocols/Padding.lean) | [Simulation cost](#the-cost-of-padding) in the chosen prover model, honest input availability and observable aborts |
 | Can the sampling design stay private? | [Coverage for every group assignment](Proofs/Accounting/Compute/Sampling.lean) and [an ideal checker for four chains](../evidence/README.md#private-declarations) | Binding, proving the private selection and simulating the resulting verifier view for the real construction |
 | What do memory checks imply? | [Space and traffic bounds](Proofs/Accounting/Memory.lean) and a [timed receipt example](../evidence/Proofs/Accounting/Consequences.lean) under explicit observation and hardware assumptions | Evidence that the attester establishes [timely reads](Definitions/Protocols/PoUS.lean), receipt timing and the limits on outside help |
 | Does the training example exclude efficient learners? | [Conditional exclusion and soundness](Proofs/Training/Enwik8.lean) | Operand hardness, faithful task model, packing and transfer from joint evidence. Extending a tensor-only gate bound also requires universality |

@@ -309,7 +309,7 @@ section TwoStage
 
 open Verity.Security Verity.Security.Sampled Verity.SPOT Verity.Flock.Argument
 
-variable {A' R' B' Q' Blind : Type} {Op' : ℕ → Type} {width : ℕ} {s : SPOT.SamplingDesign A' R' B'}
+variable {A' R' B' Q' Blind : Type} {Op' : ℕ → Type} {width : ℕ} {s : SPOT.Table A' R' B'}
   {D' : CircuitDescription Op'} {commit : Commitment Blind width} {eval : ∀ {n}, Op' n → Bits n → Bool}
 
 /-- **No run is unbound alone at a design that selects one child or none**: a run then has one reading of
@@ -340,7 +340,7 @@ theorem alone_eq_zero (x : Extracted s Q' D' commit eval) (single : ∀ w, (s.se
 /-- A layout's design selects one child. -/
 theorem design_single (L : PortLayout D') (w : Fin L.blocks × Fin L.children) :
     (L.design.selected w).length ≤ 1 := by
-  simp [SPOT.SamplingDesign.selected, PortLayout.design]
+  simp [SPOT.Table.selected, PortLayout.design]
 
 /-- **The chain's layout of `blocks` pairs has `5·blocks` entries**: four stage-one and one stage-two a
 block, the factor of `pairs` under `β²` in `Bounded`. -/
@@ -585,10 +585,10 @@ theorem BoundOn.rate (sixteen : blocks = 16) (h : BoundOn p read reruns acc) (ha
   subst sixteen
   have hN : 0 < Fintype.card (Argued.Coins F × Argued.Seed F reruns) := Fintype.card_pos
   have hpairs : L.design.pairs.length = 32 := by
-    simp [SPOT.SamplingDesign.pairs, PortLayout.design, L, Chain.layout]
+    simp [SPOT.Table.pairs, PortLayout.design, L, Chain.layout]
     rfl
   have hn : (L.design.joint (trials (Ω := Argued.Coins F × Argued.Seed F reruns) id)).length = 32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns) := by
-    rw [SPOT.SamplingDesign.joint_length, hpairs,
+    rw [SPOT.Table.joint_length, hpairs,
       trials_length (Ω := Argued.Coins F × Argued.Seed F reruns) id]
   have hent := chain_entries c [(List.range c.first).map (· + 1), r₁, c.out.toList] 16
     (Verity.Flock.Argument.first L p.first) (fun i => second L p.second i)
@@ -680,11 +680,11 @@ theorem BoundOn.knowledge_25 {b : ℕ} (hre : reruns = 2 ^ (13 + b)) (sixteen : 
   unfold BoundOn.knowledge
   subst sixteen
   have hpairs : (layout c 16 r₁).design.pairs.length = 32 := by
-    simp [SPOT.SamplingDesign.pairs, PortLayout.design, Chain.layout]
+    simp [SPOT.Table.pairs, PortLayout.design, Chain.layout]
     rfl
   have := sums_le (layout c 16 r₁).design.pairs (layout c 16 r₁).design.selected
     (fun w j => Argued.error (fun q => (G q).argued) reruns (key ((design (layout c 16 r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
-      (p.base w.1 w.2 j)) _ (fun w => by simp [SPOT.SamplingDesign.selected, PortLayout.design])
+      (p.base w.1 w.2 j)) _ (fun w => by simp [SPOT.Table.selected, PortLayout.design])
     (fun w j => Instance.error_le_25 _ _ (h25 _) (hκ _ _) b hre)
   rw [hpairs] at this
   push_cast at this
