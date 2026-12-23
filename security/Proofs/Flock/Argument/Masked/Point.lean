@@ -5,7 +5,7 @@ import Proofs.Flock.Claims.ZK.SimInner
 /-!
 # The refinement at Core's answers, in parts
 
-`PointFull s t Tz` (`Masked/Law.lean`) is the last open premise of masked SHVZK. This module states it as parts, each
+`PointFull s t Tz` (`Masked/Law.lean`) is the premise of masked SHVZK. This module states it as parts, each
 deterministic and about the one table, Core's answers and the window's cell, and proves it from them. At a `ZkTab z`
 whose table is `Tz` (`TableIdZ`), the reading of the cell is `cellRandZk z`, and two sessions are compared at Core's
 coins `c` and the cell: the honest prover's pure session on the witness masked from the cell (`honRun`, at `maskWZ`)
@@ -30,8 +30,8 @@ our table):
 `BodiesZ` is from `SessionZ`, `PrefixZ` and `StopZ` (`bodiesZ_of`), `FinalZ` from `FinZ` and `StopZ` (`finalZ_of`),
 and `pointFull_of_tableId` gives `PointFull` at any table a `ZkTab`'s is (`TableIdZ`), which the headline's is
 (`tableIdZ_of_sample`). `shvzk_masked_fitted_parts` (within `εZk t`) and `shvzk_masked_fitted_parts_key` (within
-`2^-128` under `hash-derived-key`) are the headlines at `SessionZ`, `PrefixZ`, `StopZ` and `FinZ`; `FinZ` is open
-(`Masked/Shvzk.lean`).
+`2^-128` under `hash-derived-key`) are the headlines at `SessionZ`, `PrefixZ`, `StopZ` and `FinZ`, which
+`Masked/Shvzk.lean` proves.
 -/
 
 set_option autoImplicit false
