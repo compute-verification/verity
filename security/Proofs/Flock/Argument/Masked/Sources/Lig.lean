@@ -622,14 +622,15 @@ theorem ligY1Z (z : ZkHidden.ZkTab t) : LigY1Z s t z := by
 /-! ## `LigSaltZ` -/
 
 /-- **The source's levels ≥ 1 salts** where repetition `r`'s restart passes: read back from the string of the reading's
-levels ≥ 1 salts the model hands `lig` (`hiZ`). -/
+levels ≥ 1 salts the model hands `lig`, the last field of the randomness's `Seeds`. -/
 theorem srcZk_hiSalt (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
     (hpass : FlockSoundness.ZK.Session.passes (fun _ : Fin 1 => (tabCZ s t z c).tab) (fun _ => (tabCZ s t z c).rep) 0
       r .restart) :
     ((srcZk s t z c w cell 0).rep r.val).hiSalt = Claims.ZKMal.Masked.blobSalt z.table.sch.levels
       (Claims.ZKMal.Masked.saltBlob z.table.sch.levels
-        (Claims.ZKMal.Masked.hiSalt z.table.sch.levels (hiZ z c cell r))) := by
+        (Claims.ZKMal.Masked.hiSalt z.table.sch.levels
+          ((cellRandZk z c cell).1.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r))) := by
   unfold srcZk oZk outExe
   split
   · simp only [srcOf, tabSrcViewC, ↓reduceIte, r.isLt, ↓reduceDIte, tabSrcCutC, repSrcC]
