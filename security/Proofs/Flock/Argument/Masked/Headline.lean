@@ -1,5 +1,5 @@
 import Proofs.Flock.Argument.Masked.Simulate
-import Proofs.Flock.Argument.Masked.Coins
+import Proofs.Flock.Argument.Masked.PlanCoins
 import Proofs.Flock.Claims.ZK.Rewind
 
 /-!
@@ -8,7 +8,7 @@ import Proofs.Flock.Claims.ZK.Rewind
 `knowledge_sound_of_masked_setting` and `sound_of_masked_setting` prove `Plan.KnowledgeSoundOfMaskedSetting` and
 `Plan.SoundOfMaskedSetting` from: Core's masked runs as plays of the masked table game (`simulatesZk`,
 `Masked/Simulate.lean`), whose repetitions draw the plan's coins at every masked setting (`planAgreesZ`,
-`Masked/Coins.lean`), masked setup's deployed masked table (`maskedTable_of_setup`),
+`Masked/PlanCoins.lean`), masked setup's deployed masked table (`maskedTable_of_setup`),
 the masked table game's extractor (`Masked.rerun_sound`'s joint bound, through `knowledge_sound_masked_code`), the
 executable's table placed in the masked table's statement (`maskedAccepted`, `TableAccepted.placed` at the `--zk` tags)
 and the family over first messages (`KnowledgeSound.family`). Soundness is the knowledge bound at a statement no
