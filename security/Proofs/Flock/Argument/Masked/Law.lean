@@ -16,6 +16,9 @@ over the nonce and the model's randomness and hidden salts. This module splits o
   coin vector and window point `(n, cell)`, the honest run's view is the reading's view of the model's honest output at
   `g c cell`, with the nonce `n`. `PointZk s t Tz`: **open**, `PointAt` at a reading with fibers of one size;
   `cellRandZk` at a `ZkTab`'s table (`pointZk_of_at`).
+* `PointRunAt`: `PointAt` position by position: on every history Core's run against the reading reaches, the refusing
+  honest prover's reply at a prover's round is the reading's message (`pointAt_of_run`, by `fold_congr`: two reply
+  functions whose steps agree on the histories one's run reaches give one run; `pointZk_of_run`).
 * `lawZk_of_point`: `LawZk` from `PointZk`, proved; `shvzk_masked_fitted_point` (within `εZk t`) and
   `shvzk_masked_fitted_point_key` (within `2^-128` under `hash-derived-key`) are the headlines at `PointZk`.
 -/
@@ -123,6 +126,72 @@ theorem lawZk_of_point {Tz : TabZK 𝔽 mPts} (h : PointZk s t Tz) : LawZk s t T
     (fun p => viewZk s (replyOf (msgsZkR s t Tz c p.1
       (outExe (tabZk Tz t) (czZk s t Tz c) (witZk Tz t w) p.2.1 p.2.2))) c.1 c.2)
     (fun x => viewZk s (honestReplyZkR sha512 s t w (windowZk.tape x)) c.1 c.2) (hP w hw c)
+
+/-! ## The pointwise refinement, position by position -/
+
+/-- **Two reply functions whose steps agree on every history the second's run reaches give one fold.** -/
+theorem fold_congr (P Q : Rounds.Reply Ask) : ∀ (g : Rounds.Protocol Ask) (h : History),
+    (∀ k (hk : k < g.length) (h' : History), (g.take k).foldlM (Rounds.Protocol.step Q) h = .ok h' →
+      Rounds.Protocol.step P h' g[k] = Rounds.Protocol.step Q h' g[k]) →
+    g.foldlM (Rounds.Protocol.step P) h = g.foldlM (Rounds.Protocol.step Q) h
+  | [], _, _ => rfl
+  | r :: g, h, hyp => by
+    have h0 : Rounds.Protocol.step P h r = Rounds.Protocol.step Q h r := hyp 0 (by simp) h rfl
+    rw [List.foldlM_cons, List.foldlM_cons, h0]
+    cases hq : Rounds.Protocol.step Q h r with
+    | error e => rfl
+    | ok h1 =>
+      refine fold_congr P Q g h1 fun k hk h' hf => ?_
+      have := hyp (k + 1) (by simp; omega) h' (by
+        rw [List.take_succ_cons, List.foldlM_cons, hq]
+        exact hf)
+      simpa using this
+
+/-- **The pointwise refinement at each prover position**: on every history Core's run against the reading's messages
+reaches before round `k`, wherever the round reads all of its dependencies, the refusing honest prover's reply at a
+prover's round is the reading's message there. -/
+def PointRunAt (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts)
+    (g : ∀ c : Message × Live s, Claims.ZKMal.Masked.ExeCell →
+      ((tabZk Tz t).T (czZk s t Tz c)).tab.Rand × (((tabZk Tz t).T (czZk s t Tz c)).tab.Hid → ZkView.Salt)) : Prop :=
+  ∀ w, Traced t w → ∀ (c : Message × Live s) (x : Nonce × Claims.ZKMal.Masked.ExeCell),
+    let M := msgsZkR s t Tz c x.1
+      (outExe (tabZk Tz t) (czZk s t Tz c) (witZk Tz t w) (g c x.2).1 (g c x.2).2)
+    let G := protocolWith Verity.Flock.Masked.ops s
+    ∀ k (hk : k < G.length) (h' : History),
+      (G.take k).foldlM (Rounds.Protocol.step (live s (replyOf M) c.1 c.2)) #[] = .ok h' →
+      ∀ xs, G[k].dependencies.mapM (fun i => h'[i]?.join) = some xs → G[k].party ≠ "verifier" →
+        honestReplyZkR sha512 s t w (windowZk.tape x) h'.size G[k] xs = .ok (M h'.size)
+
+/-- **`PointAt` from the refinement at each prover position** (`fold_congr`): the verifier's rounds are one function of
+the history in both runs (`live`), and the prover's agree where the reading's run reaches. -/
+theorem pointAt_of_run {Tz : TabZK 𝔽 mPts}
+    {g : ∀ c : Message × Live s, Claims.ZKMal.Masked.ExeCell →
+      ((tabZk Tz t).T (czZk s t Tz c)).tab.Rand × (((tabZk Tz t).T (czZk s t Tz c)).tab.Hid → ZkView.Salt)}
+    (h : PointRunAt s t Tz g) : PointAt s t Tz g := by
+  intro w hw c x
+  have e := fold_congr (live s (honestReplyZkR sha512 s t w (windowZk.tape x)) c.1 c.2)
+    (live s (replyOf (msgsZkR s t Tz c x.1
+      (outExe (tabZk Tz t) (czZk s t Tz c) (witZk Tz t w) (g c x.2).1 (g c x.2).2))) c.1 c.2)
+    (protocolWith Verity.Flock.Masked.ops s) #[] fun k hk h' hf => ?_
+  · unfold viewZk runAtWith Rounds.Protocol.interact
+    rw [e]
+  unfold Rounds.Protocol.step Rounds.Round.dispatch
+  cases hd : (protocolWith Verity.Flock.Masked.ops s)[k].dependencies.mapM (fun i => h'[i]?.join) with
+  | none => rfl
+  | some xs =>
+    simp only
+    unfold live
+    split
+    · rfl
+    · next hv => rw [h w hw c x k hk h' hf xs hd hv]; rfl
+
+/-- `PointZk` from the refinement at each prover position, at a reading of the cell with fibers of one size. -/
+theorem pointZk_of_run {Tz : TabZK 𝔽 mPts}
+    (h : ∃ g : ∀ c : Message × Live s, Claims.ZKMal.Masked.ExeCell →
+        ((tabZk Tz t).T (czZk s t Tz c)).tab.Rand × (((tabZk Tz t).T (czZk s t Tz c)).tab.Hid → ZkView.Salt),
+      (∀ c, Claims.ZKMal.FibersEq (g c)) ∧ PointRunAt s t Tz g) : PointZk s t Tz :=
+  let ⟨g, hg, hr⟩ := h
+  ⟨g, hg, pointAt_of_run hr⟩
 
 /-! ## The headlines at the pointwise refinement -/
 
