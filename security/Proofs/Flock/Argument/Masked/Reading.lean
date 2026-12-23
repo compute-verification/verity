@@ -17,8 +17,16 @@ the one reading the executable's messages are read by, at the deployed Ligerito 
   `2`, the round bodies at `5 + 2j`, the two proof frames last (`msgsOfRun`, which is `honestReplyWith` at a fixed
   session, `replyOf_msgsOfRun`), of `sessionCut` answered by Core's coins (`sessZk`) on the source a view or a cut gives
   (`tabSrcViewC`, `tabSrcCutC`: `Claims.ZKMal.Masked.tabSrcView`, `tabSrcCut` at one table, `repSrcCut_eq`).
-* `readingZk s t Tz`, and `shvzk_masked_fitted`: SHVZK at a fitted masked session for the one simulator
-  `simZk (readingZk s t y.table) w0`, from `Realizes` at that reading and `PublicRegions` at `PE`.
+* `honestReplyZkR`: **the honest masked prover refusing an outer coin `1`**, as the deployed frame does
+  (`refuse_outer`): `honestReplyZk`, sending nothing once a repetition's second round is answered with a zerocheck outer
+  coin `1` (`StopsAt`). The pure session goes on there to the inner proof, whose batched constraint the honest pads miss
+  by a witness-dependent amount, while the model's cut sends every guarded message (`sentAt` reads no outer coin) and
+  `sessionCut` checks no batched constraint; so at such a coin `honestReplyZk`'s view is not the model's, and it is
+  `honestReplyZkR` whose run is simulated. `msgsZkR`: `msgsZk` refusing at the same positions, read off Core's coins.
+* `readingZk s t Tz` (`czZk`, `msgsZkR`), and `shvzk_masked_fitted`: SHVZK at a fitted masked session for
+  `honestReplyZkR` and the one simulator `simZk (readingZk s t y.table) w0`, from `Realizes` at that reading and
+  `PublicRegions` at `PE`. `shvzk_masked_fitted_key`: within `2^-128` under `hash-derived-key`, the table's at most
+  `2^64` pre-final leaves proved (`nPreZk_le_of_fitted`).
 -/
 
 set_option autoImplicit false
@@ -273,9 +281,46 @@ noncomputable def msgsZk (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 
     (o : ((tabZk Tz t).T (czZk s t Tz c)).tab.View ⊕ ((tabZk Tz t).T (czZk s t Tz c)).tab.Cut) : ℕ → Option Message :=
   msgsOfRun s ⟨Array.ofFn n⟩ (sessZk s t c.2 (srcOf Tz t (czZk s t Tz c) o))
 
-/-- **The concrete reading** of the masked table model at Core's coins. -/
+/-! ## The refusal of an outer coin `1` -/
+
+/-- **Repetition `q`'s zerocheck outer coins hold a `1`** in the answers `A`: element `i < m − 13` of its second round's
+answer, `OuterOneZk`'s disjunct at `q` read off any answers. -/
+def OuterIn (s : Setting) (t : _root_.Flock.Stmt) (A : ℕ → Hash.Msg) (q : ℕ) : Prop :=
+  ∃ i < t.m - 13, i < countAt s (repAt s q + 1) ∧ FlockComplete.coinOf (A (repAt s q + 1)) i = 1
+
+/-- The position of repetition `q`'s second round's answer in Core's run (answer `j ≥ 1` at `4 + 2j`). -/
+def outerPos (s : Setting) (q : ℕ) : ℕ := 4 + 2 * (repAt s q + 1)
+
+/-- **The prover has stopped by position `p`**: a repetition's outer coins, answered before `p`, hold a `1`. -/
+def StopsAt (s : Setting) (t : _root_.Flock.Stmt) (A : ℕ → Hash.Msg) (p : ℕ) : Prop :=
+  ∃ q < 2, outerPos s q < p ∧ OuterIn s t A q
+
+/-- `OuterOneZk` is `OuterIn` at Core's answers, at a repetition. -/
+theorem outerOneZk_iff (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) :
+    OuterOneZk s t ω ↔ ∃ q < 2, OuterIn s t (liveAnswers s ω) q := Iff.rfl
+
+open Classical in
+/-- **The honest masked prover that refuses an outer coin `1`**: `honestReplyZk`, sending nothing from the first
+position after a repetition's second round answered with an outer coin `1` (`StopsAt`, read off the history). This is the
+deployed prover's refusal (`zk_veil::Masking::refuse_outer`, the frame's `Masker.answer`): the pure session
+`sessionSZk` does not refuse there, and goes on to the inner proof, whose batched constraint the honest pads miss by a
+witness-dependent amount at such a coin. It differs from `honestReplyZk` only at coins in `OuterOneZk`, inside
+`RefusedZk`. -/
+noncomputable def honestReplyZkR (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
+    (ρ : ByteArray × FlockComplete.TapeZk) : Rounds.Reply Ask := fun p a xs =>
+  if StopsAt s t (answers xs) p then .ok none else honestReplyZk H s t w ρ p a xs
+
+open Classical in
+/-- **The concrete message reading, refusing as the honest prover does**: `msgsZk`, nothing from the first position after
+a repetition's second round whose answer at Core's coins holds an outer coin `1`. -/
+noncomputable def msgsZkR (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) (c : Message × Live s) (n : Nonce)
+    (o : ((tabZk Tz t).T (czZk s t Tz c)).tab.View ⊕ ((tabZk Tz t).T (czZk s t Tz c)).tab.Cut) (p : ℕ) :
+    Option Message :=
+  if StopsAt s t (liveAnswers s c.2) p then none else msgsZk s t Tz c n o p
+
+/-- **The concrete reading** of the masked table model at Core's coins: the coins `czZk`, the messages `msgsZkR`. -/
 noncomputable def readingZk (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) : CoreReading (tabZk Tz t) s :=
-  ⟨czZk s t Tz, msgsZk s t Tz⟩
+  ⟨czZk s t Tz, msgsZkR s t Tz⟩
 
 
 /-! ## The model's witness -/
@@ -295,8 +340,9 @@ theorem valid_witZk {Tz : TabZK 𝔽 mPts} {t : _root_.Flock.Stmt} {hwf : StmtWF
   exact hsat
 
 /-- **The refinement's law at the concrete reading, open.** On every witness `w` satisfying `t` and at every Core coin
-vector `c`, the honest run's law over the window `windowZk` is Core's run against a uniform nonce and the honest table
-output (`outExe`) at `czZk s t Tz c` on `witZk Tz t w`, read by `msgsZk s t Tz`.
+vector `c`, the law of the run of the refusing honest prover `honestReplyZkR` over the window `windowZk` is Core's run
+against a uniform nonce and the honest table output (`outExe`) at `czZk s t Tz c` on `witZk Tz t w`, read by
+`msgsZkR s t Tz`. `Masked/Law.lean` reduces it to the deterministic `PointZk` (`lawZk_of_point`).
 
 Why it is open: it is the refinement of the deployed masked session to the table model at Core's run. At the deployed
 coin vectors it is what `Claims.ZKMal.Masked` states as `PrefixLive`, `SimCommit`, `SimPiop`, `SimLig`, `SimInner`,
@@ -307,16 +353,16 @@ the model's `Rand × salts` with the nonce beside it, and the step from the depl
 (`liveCoin_toLive`) through the honest reply's layout (`replyOf_msgsOfRun`). -/
 def LawZk (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) : Prop :=
   ∀ w, Traced t w → ∀ c : Message × Live s,
-    (PMF.uniformOfFintype windowZk.Tp).map (fun x => viewZk s (honestReplyZk sha512 s t w (windowZk.tape x)) c.1 c.2) =
+    (PMF.uniformOfFintype windowZk.Tp).map (fun x => viewZk s (honestReplyZkR sha512 s t w (windowZk.tape x)) c.1 c.2) =
       (PMF.uniformOfFintype (Nonce × (((tabZk Tz t).T (czZk s t Tz c)).tab.Rand ×
           (((tabZk Tz t).T (czZk s t Tz c)).tab.Hid → ZkView.Salt)))).map fun p =>
-        viewZk s (replyOf (msgsZk s t Tz c p.1 (outExe (tabZk Tz t) (czZk s t Tz c) (witZk Tz t w) p.2.1 p.2.2)))
+        viewZk s (replyOf (msgsZkR s t Tz c p.1 (outExe (tabZk Tz t) (czZk s t Tz c) (witZk Tz t w) p.2.1 p.2.2)))
           c.1 c.2
 
 /-- `Realizes` at the concrete reading and witness: its validity by proof (`valid_witZk`), its law `LawZk`. -/
 theorem realizes_of_law {s : Setting} {Tz : TabZK 𝔽 mPts} {t : _root_.Flock.Stmt} {hwf : StmtWF t}
     (hS : Tz.S = stmtOf t hwf (regionsOf t)) (hL : LawZk s t Tz) :
-    Realizes (readingZk s t Tz) t windowZk (witZk Tz t) :=
+    Realizes (readingZk s t Tz) t windowZk (fun w ρ => honestReplyZkR sha512 s t w ρ) (witZk Tz t) :=
   ⟨fun _ hw => valid_witZk hS hw, hL⟩
 
 /-! ## At a fitted masked session -/
@@ -337,7 +383,7 @@ theorem publicRegions_of_setup {p : Plain.Profile} {sample : Lean.Json} {spec : 
 hiding gap.** For a setting `Masked.fitted` builds, at the plain profile's tag class and one table, with `t` the
 statement `Masked.setup` returns: there is the masked table `Tz` of `t` (the deployed `y.table` of
 `maskedTable_of_setup`) such that, where the concrete reading's law holds (`LawZk s t Tz`, open), Core's run of
-`Masked.protocol s` against `honestReplyZk sha512 s t` is `Verity.Security.SHVZK` within `2·nPreZk t·δ` for the one
+`Masked.protocol s` against `honestReplyZkR sha512 s t` is `Verity.Security.SHVZK` within `2·nPreZk t·δ` for the one
 simulator `simZk (readingZk s t Tz) w0`, at every dummy witness `w0` and every `δ` at which hm96 hides. The simulator
 reads the setting, the statement, Core's coins, its own uniform nonce and `w0`, and no witness. The model's witness is
 valid (`valid_witZk`) and its region values public (`publicRegions_of_setup`) by proof. -/
@@ -348,7 +394,7 @@ theorem shvzk_masked_fitted_at {p : Plain.Profile} {sample : Lean.Json} {s : Set
       ∃ Tz : TabZK 𝔽 s.spec.mPts, LawZk s t Tz → ∀ {δ : ℝ≥0∞}, Claims.Hm96Hiding ZkView.My ZkView.saltHash δ →
         ∀ w0 : Witness (tabZk Tz t).S.m,
         Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
-          (fun _ w x => honestReplyZk sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
+          (fun _ w x => honestReplyZkR sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
           (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
           (· = simZk (readingZk s t Tz) w0) (StatClose (2 * (nPreZk t : ℝ≥0∞) * δ)) := by
   obtain ⟨t, hs⟩ := setup_of_fitted h
@@ -359,7 +405,7 @@ theorem shvzk_masked_fitted_at {p : Plain.Profile} {sample : Lean.Json} {s : Set
   rw [hy] at hz
   have hcard := card_leafPos_eq Claims.ZKMal.Masked.PE y.table t hz rfl
     (CoinsZK.mk (fun _ => default) (fun _ => default) c)
-  have := shvzk_of_reading_at hC (readingZk s t y.table) t windowZk (witZk y.table t) (realizes_of_law hS hL)
+  have := shvzk_of_reading_at hC (readingZk s t y.table) t windowZk _ (witZk y.table t) (realizes_of_law hS hL)
     (publicRegions_of_setup hT hc hs y.table hwf hS) hT1 w0
   rw [hcard] at this
   exact this
@@ -372,7 +418,7 @@ theorem shvzk_masked_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Settin
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∃ Tz : TabZK 𝔽 s.spec.mPts, LawZk s t Tz → ∀ w0 : Witness (tabZk Tz t).S.m,
         Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
-          (fun _ w x => honestReplyZk sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
+          (fun _ w x => honestReplyZkR sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
           (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
           (· = simZk (readingZk s t Tz) w0) (StatClose (εZk t)) := by
   obtain ⟨t, hs, Tz, hK⟩ := shvzk_masked_fitted_at h hT hc
@@ -391,23 +437,41 @@ theorem εKey_le {t : _root_.Flock.Stmt} (hn : nPreZk t ≤ 2 ^ 64) :
         rw [← ENNReal.zpow_add (by norm_num) (by norm_num)]
         norm_num
 
+/-- **A fitted masked session's table has at most `2^64` pre-final leaves** (`nPreZk_le`): its `m` is in `[25, 35]`
+(`plan_of_setting`) and its `k_log ≤ m` (`StmtWF`, `maskedTable_of_setup`). -/
+theorem nPreZk_le_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting} {t : _root_.Flock.Stmt}
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
+    nPreZk t ≤ 2 ^ 64 := by
+  have hset : ∃ b, Verity.Flock.Masked.setting p sample b = .ok s := by
+    unfold Verity.Flock.Masked.fitted fittedWith at h
+    obtain ⟨⟨spec, t⟩, -, h⟩ := FlockSoundness.except_bind_ok h
+    dsimp only at h
+    split at h
+    case isFalse => cases h
+    exact ⟨_, h⟩
+  obtain ⟨b, hset⟩ := hset
+  obtain ⟨-, -, -, h1, h2, -⟩ := plan_of_setting hset hs
+  obtain ⟨-, -, -, -, -, -, hwf, -⟩ := maskedTable_of_setup (n := 0) hT hc hs
+  exact nPreZk_le h1 h2 hwf.hk
+
 /-- **SHVZK of the masked argument within `2^-128` under `hash-derived-key`**: `shvzk_masked_fitted_at` at
-`δ = 2^-193`, for a table of at most `2^64` pre-final leaves, conditional on `LawZk` and the deployed premise
-`Assumptions.Zk.HashDerivedKeyHm96`. -/
+`δ = 2^-193`, conditional on `LawZk` and the deployed premise `Assumptions.Zk.HashDerivedKeyHm96`; the table's at most
+`2^64` pre-final leaves are proved (`nPreZk_le_of_fitted`). -/
 theorem shvzk_masked_fitted_key (hKey : FlockSoundness.Assumptions.Zk.HashDerivedKeyHm96) {p : Plain.Profile}
     {sample : Lean.Json} {s : Setting} (h : Verity.Flock.Masked.fitted p sample = .ok s)
     (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∃ Tz : TabZK 𝔽 s.spec.mPts, LawZk s t Tz → nPreZk t ≤ 2 ^ 64 → ∀ w0 : Witness (tabZk Tz t).S.m,
+      ∃ Tz : TabZK 𝔽 s.spec.mPts, LawZk s t Tz → ∀ w0 : Witness (tabZk Tz t).S.m,
         Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
-          (fun _ w x => honestReplyZk sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
+          (fun _ w x => honestReplyZkR sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
           (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
           (· = simZk (readingZk s t Tz) w0) (StatClose ((2 : ℝ≥0∞) ^ (-128 : ℤ))) := by
   obtain ⟨t, hs, Tz, hK⟩ := shvzk_masked_fitted_at h hT hc
-  refine ⟨t, hs, Tz, fun hL hn w0 => ?_⟩
+  refine ⟨t, hs, Tz, fun hL w0 => ?_⟩
   intro u
   obtain ⟨S, hS, hcl⟩ := hK hL hKey w0 u
-  exact ⟨S, hS, fun c w hw => (hcl c w hw).mono (εKey_le hn)⟩
+  exact ⟨S, hS, fun c w hw => (hcl c w hw).mono (εKey_le (nPreZk_le_of_fitted h hT hc hs))⟩
 
 
 /-! ## The reading's rounds against the masked plan -/
