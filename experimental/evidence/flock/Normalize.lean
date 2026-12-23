@@ -2,8 +2,9 @@ import evidence.Constructions.Flock.Session
 import evidence.Constructions.Subset
 import verity.protocols.proof.SPOT
 import evidence.Examples.Rounds.Disclosure
-import verity.runtime.Dataflow
-import verity.runtime.Fixed
+import evidence.Examples.Rounds.Parties
+import verity.runtime.Runtime
+import security.Properties.Reference.Fixed
 
 /-! CPU replay of the plain Flock fixture. Each stage-one block groups two
 independent instances. Omit one pair, then sample sixteen of the thirty
@@ -188,6 +189,10 @@ def main (args : List String) : IO Unit := do
     (fun _ _ => throw "unresolved branch") Fin.elim0)
   Playback.need (result () == some [true]) "transparent recursive verdict"
   IO.eprintln "Transparent recursion over Flock passed"
+  let separate ← Rounds.Examples.separate wrapped
+    (fun request => IO.ofExcept (Playback.provider provided request)) Fin.elim0
+  Playback.need (separate () == result ()) "separate recursive parties"
+  IO.eprintln "Separate prover and verifier agreed with transparent recursion"
   let h ← IO.ofExcept (runFixed graph (Playback.provider sent) Fin.elim0)
   let actual := (h.extract 4 (4+n)).toList.mapM id
   Playback.need (h.extract 0 4 == sent.extract 0 4 && h.back? == some (some [true]) &&

@@ -7,14 +7,14 @@ import verity.protocols.Verity
 set_option autoImplicit false
 
 namespace Verity.Properties
-open Rounds (Party Inputs Protocol Round)
+open Rounds (Party Inputs Protocol Round andBits)
 variable {I : Inputs} {n : Nat} {Op : Nat → Type}
 
 private theorem read_true {ids : List Nat} {read : Nat → Option Rounds.Message}
     {xs : List Rounds.Message} (ok : ids.mapM read = some xs)
-    (all : Protocol.andBits xs = some [true]) :
+    (all : andBits xs = some [true]) :
     ∀ i ∈ ids, read i = some [true] := by
-  unfold Protocol.andBits at all
+  unfold andBits at all
   split at all <;> try contradiction
   have every := List.all_eq_true.mp (Bool.and_eq_true_iff.mp (List.cons.inj (Option.some.inj all)).1).2
   rename_i well
@@ -209,7 +209,7 @@ theorem _root_.Verity.Security.Proves.at_input {S : Type}
 theorem conjuncts {p v : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds.History}
     {i : Nat} {ids : List Nat} {label : Bool}
     (ran : Program.play a p t.input t.reply = .ok m) (other : v ≠ p)
-    (wire : a[i]? = some ⟨v,ids,.none,fun _ => Protocol.andBits,label⟩)
+    (wire : a[i]? = some ⟨v,ids,.none,fun _ => andBits,label⟩)
     (yes : m[i]?.join = some [true]) : ∀ j ∈ ids, m[j]?.join = some [true] := by
   obtain ⟨xs,args,result⟩ := answered t ran wire other yes
   exact read_true args result

@@ -1,5 +1,7 @@
+import security.Properties.Reference.Schedule
+import evidence.Examples.Rounds.Parties
 import verity.circuits.Dataflow
-import verity.runtime.Dataflow
+import verity.runtime.Runtime
 import verity.protocols.Composition
 
 set_option autoImplicit false
@@ -28,9 +30,9 @@ inductive Input : Inputs where
   | bit (b : Bool) : Input "P" Bool
 
 private def action : ∀ {k}, Op k → Action Input k
-  | _, .flip => .ofFn "P" (.ask .token) fun _ xs => (decision (some (xs 0))).map fun b => [!b]
+  | _, .flip => .ofFn "P" (.ask .token) fun _ xs => (selectorBit (some (xs 0))).map fun b => [!b]
   | _, .mux => .ofFn "P" .none fun _ xs => do
-      return if ← decision (some (xs 0)) then xs 1 else xs 2
+      return if ← selectorBit (some (xs 0)) then xs 1 else xs 2
 
 inductive Event where
   | decision (parties : List Party) (b : Option Bool)
@@ -148,12 +150,20 @@ def exercise : IO Unit := do
   let graph : Graph Input 0 :=
     ((fetch.map 3).rewire fun i => Empty.elim i.2).plug <|
       .apply (.all "V") (fun i : Fin 3 => .inr (i,())) (.ret Sum.inr)
-  let .ok g := lower graph | throw (IO.userError "independent requests")
-  let provider : Provider Input (StateT (List Event) (Except String)) :=
-    fun {_ _} q => fun events => .ok ((supply q).run events)
-  unless g.length == 4 && (g.take 3).all (·.dependencies.isEmpty) &&
-      ((g.results provider).run []).toOption == some ([some [true]], [.request,.request,.request]) do
+  let requests ← IO.mkRef ([] : List Event)
+  let provider : Provider Input IO := fun {_ _} request => do
+    let (result,events) := (supply request).run (← requests.get)
+    requests.set events
+    return result
+  let sent ← separate graph provider Fin.elim0
+  unless sent () == some [true] && (← requests.get) == [Event.request,.request,.request] do
     throw (IO.userError "map through the party runtime")
+  for selector in [some [true],some [false],some [],none] do
+    requests.set []
+    let outputs ← separate withAttester provider (fun _ => selector)
+    let (expected,report,log) := observe selector
+    unless outputs 0 == expected && outputs 1 == report && (← requests.get) == log.drop 1 do
+      throw (IO.userError "party projection changed an arm or the independent attester")
   IO.println "Dataflow passed shared outputs, independent requests and both conditional interpretations"
 
 end Rounds.Examples.Flow

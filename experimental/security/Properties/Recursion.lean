@@ -1,7 +1,7 @@
 import security.Definitions.Goals
 import security.Definitions.Protocols.Recursion
 import verity.protocols.proof.Recursion
-import verity.runtime.Runtime
+import security.Properties.Reference.Recursion
 
 /-! Fix the auditor's auxiliary input and random tape in its algorithm.
     The record contains every reached verifier step, most recent first.

@@ -1,4 +1,4 @@
-import verity.protocols.proof.Graph
+import verity.protocols.proof.Recursion
 
 set_option autoImplicit false
 namespace Rounds.Examples

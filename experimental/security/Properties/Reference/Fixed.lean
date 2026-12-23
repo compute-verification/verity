@@ -1,6 +1,4 @@
-import verity.protocols.proof.Normalize
-import verity.runtime.Runtime
-
+import security.Properties.Reference.Recursion
 set_option autoImplicit false
 namespace Rounds
 open Normalize

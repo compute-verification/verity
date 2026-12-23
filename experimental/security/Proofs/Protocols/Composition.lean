@@ -275,7 +275,7 @@ structure Layout (g : Protocol I) (v : Party) (declaration : Graph I 0)
   projected : Projects g (fun _ => d) used children projections
   partition : (projections.flatMap Projection.positions).Perm used
   results : (projections.map Projection.result).Perm args
-  joined : g.unmark[finalId]? = some ⟨v,args,.none,fun _ => Protocol.andBits,false⟩
+  joined : g.unmark[finalId]? = some ⟨v,args,.none,fun _ => andBits,false⟩
   only : g.outputs = [finalId]
 
 theorem period_layout {g : Protocol I} {v : Party} {decl : Graph I 0}

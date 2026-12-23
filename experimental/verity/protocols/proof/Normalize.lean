@@ -1,5 +1,4 @@
 import verity.protocols.Dataflow
-import verity.protocols.proof.Recursion
 
 /- Normalize a two-party public transcript for recursion. Every transmitted
    message is shared by both parties. A computation on those messages is
@@ -20,13 +19,6 @@ inductive Slot (I : Inputs) (p v : Party) where
 
 def Slot.active : Slot I p v → List Message → Bool
   | .reply _ _ use _ | .challenge _ use => use
-
-def Slot.round (i : Nat) : Slot I p v → Round I
-  | .challenge slot _ => Rounds.challenge v (List.range i) slot
-  | .reply w req active f =>
-    ⟨p,List.range i,.whenActive req active,fun x xs => match x with
-      | some a => (f a xs).bind (Move.sized w)
-      | none => some (List.replicate w false),false⟩
 
 def Slot.canonical (xs : List Message) (msg : Message) : Slot I p v → Bool
   | .challenge (_,w) _ => msg.length == w
@@ -69,10 +61,6 @@ variable (a : Normalized I p v n)
 
 def canonical (xs : List Message) : Bool :=
   canonicalSlots n a.slots xs
-
-def protocol : Protocol I :=
-  (a.slots.zipIdx n).map (fun (s,i) => s.round i) ++
-    [verdict v (List.range (n + a.slots.length)) a.decide]
 
 def challenges := a.slots.filterMap Slot.coins
 
@@ -189,31 +177,3 @@ def normalize (graph : Interaction I p v (Fin n) Unit) : Normalized I p v n :=
       exact h.1⟩
 
 end Rounds
-
-namespace Rounds.Normalized
-variable {I : Inputs} {p v : Party} {n : Nat}
-
-private theorem issued (different : p ≠ v) (slots : List (Slot I p v)) (start : Nat) :
-    let rs := ((slots.zipIdx start).map (fun (s,i) => s.round i)).filter (·.party == v)
-    let cs := slots.filterMap Slot.coins
-    rs.length = cs.length ∧
-      rs = rs.zipWith (fun r c => challenge v r.dependencies c) cs := by
-  induction slots generalizing start with
-  | nil => exact ⟨rfl,rfl⟩
-  | cons s slots ih =>
-    have h := ih (start+1)
-    cases s with
-    | reply =>
-      simpa [List.zipIdx_cons,List.filterMap_cons,Slot.round,Slot.coins,different] using h
-    | challenge c _ =>
-      simp only [List.zipIdx_cons,List.map_cons,List.filter_cons,List.filterMap_cons,Slot.coins,
-        Slot.round,challenge,beq_self_eq_true,ite_true,List.length_cons,List.zipWith_cons_cons]
-      exact ⟨congrArg Nat.succ h.1,congrArg (List.cons _) h.2⟩
-
-/-- The verifier's challenge schedule follows from the source alone. -/
-theorem verifierRounds (a : Normalized I p v n) (different : p ≠ v) :
-    VerifierRounds a.protocol v a.challenges := by
-  simp only [VerifierRounds,protocol,challenges,List.dropLast_concat]
-  exact ⟨(issued different a.slots n).1,(issued different a.slots n).2,List.range (n + a.slots.length),a.decide,by simp⟩
-
-end Rounds.Normalized

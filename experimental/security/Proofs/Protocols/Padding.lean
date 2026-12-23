@@ -397,7 +397,7 @@ theorem runtime (a : Normalized I p v n) (different : p ≠ v)
   rw [size,initial] at run
   simp only [protocol,List.foldlM_append,List.foldlM_cons,List.foldlM_nil,Id.run_bind,Id.run_pure]
   rw [step _ _ _ (by rw [run.1]; rfl), run.2]
-  simp [answer,verdict,Ne.symm different,Round.respond,Id.run]
+  simp [answer,verdict,Ne.symm different,Round.respond, Rounds.PrivateInput.respond,Id.run]
   cases fill reply a.slots input rs rs <;> rfl
 
 -- A reached reference round either aborts or produces the required
@@ -415,7 +415,7 @@ private theorem canonical_reply (s : Slot I p v) (xs : List Message) (m : Messag
     simp_all [Slot.canonical]
   | reply w req active f =>
     have eq := congrArg Id.run ok
-    cases on : active xs <;> simp only [Slot.round,Round.respond,on,Id.run_bind,
+    cases on : active xs <;> simp only [Slot.round,Round.respond, Rounds.PrivateInput.respond,on,Id.run_bind,
       Id.run_pure,Bool.false_eq_true,ite_false,ite_true] at eq
     · cases eq; simp [Slot.canonical]
     · obtain ⟨_,_,ok⟩ := Option.bind_eq_some_iff.mp eq
@@ -512,7 +512,7 @@ theorem reference_iff (g : Interaction I p v (Fin n) Unit)
     have same : (fun i : Fin n => input[i.val]?.getD []) = (fun i : Fin n => ys[i.val]?.getD []) := by
       funext i
       rw [start,List.getElem?_take_of_lt i.isLt]
-    simp only [send,Round.respond,Id.run_pure,Option.some.injEq,
+    simp only [send,Round.respond, Rounds.PrivateInput.respond,Id.run_pure,Option.some.injEq,
       List.cons.injEq,and_true,exists_eq_left',same]
     exact Normalize.replay_iff g ys ok
 

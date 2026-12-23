@@ -4,7 +4,7 @@ import verity.protocols.Composition
 import verity.protocols.proof.Normalize
 import verity.protocols.proof.SPOT
 import verity.protocols.accounting.compute.PoUW
-import verity.runtime.Runtime
+import security.Properties.Reference.Recursion
 
 set_option autoImplicit false
 namespace Verity.Security
@@ -19,7 +19,7 @@ theorem challenge_issued (ids : List Nat) (key : I v Message)
     (read : Nat → Option Message) (provide : Provider I Id) (r : Bits n) :
     (challenge v ids (key,n)).run provide read = some (List.ofFn r) ↔
       (ids.mapM read).isSome ∧ provide key = some (List.ofFn r) := by
-  simp only [Rounds.Round.run, Rounds.Round.dispatch, Rounds.Round.respond, challenge]
+  simp only [Rounds.Round.run, Rounds.Round.dispatch, Rounds.Round.respond, Rounds.PrivateInput.respond, challenge]
   cases ids.mapM read with
   | none => simp
   | some xs =>

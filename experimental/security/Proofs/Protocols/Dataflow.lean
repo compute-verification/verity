@@ -1,4 +1,5 @@
-import verity.runtime.Dataflow
+import security.Properties.Reference.Schedule
+import verity.runtime.Runtime
 import verity.protocols.Composition
 import security.Proofs.Dataflow
 
@@ -11,16 +12,12 @@ variable {I : Inputs} {n : Nat} {m : Type → Type} [Monad m]
 theorem run_wire (a : Action I n) (provide : Provider I m)
     (args : Fin n → Nat) (read : Nat → Option Message) :
     (a.wire args).run provide read =
-      (a.wire Fin.val).run provide (fun j => if h : j < n then read (args ⟨j,h⟩) else none) := by
-  let f := fun j => if h : j < n then args ⟨j,h⟩ else 0
-  have eq : (a.wire Fin.val).reindex f = a.wire args := by
-    have ports : f ∘ Fin.val = args := by funext i; simp [f]
-    simp [wire,Round.reindex,List.map_ofFn,ports]
-  rw [← eq]
-  apply Round.run_reindex
-  intro j hj
-  obtain ⟨i,rfl⟩ := List.mem_ofFn.mp hj
-  simp [f]
+      match (List.ofFn (read ∘ args)).mapM id with
+      | none => pure none
+      | some xs => a.respond provide xs := by
+  unfold Round.run Round.dispatch
+  simp only [wire, ← List.map_ofFn, List.mapM_map, Function.id_comp]
+  cases (List.ofFn args).mapM read <;> rfl
 
 end Rounds.Action
 
@@ -93,6 +90,44 @@ end Verity.Dataflow
 
 namespace Rounds
 open Verity
+variable {I : Inputs} {X Y Z : Type} {m : Type → Type} [Monad m]
+    (p : Party) (supply : LocalProvider I p m) (port : Channel m)
+
+/-- A remote action cannot consult this party's private inputs or channel. -/
+theorem Action.runAt_other {n : Nat} (a : Action I n) (h : a.party ≠ p) :
+    a.runAt p supply port = pure () := by simp [Action.runAt, h]
+
+/-- Changing addresses is exclusively the router's job. Given the same
+    deliveries the party program is identical. -/
+theorem runParty_rewire (g : Dataflow (Action I) WireFn X Y) (f : X → Z) :
+    runParty (g.rewire f) p supply port = runParty g p supply port := by
+  simp only [runParty, Dataflow.foldM_rewire, Function.comp_def]
+
+variable [LawfulMonad m]
+
+theorem Action.runAt_skip {n : Nat} (a : Action I n) (h : port.receive n = pure none) :
+    a.runAt p supply port = pure () := by
+  unfold Action.runAt
+  split <;> simp [h]
+
+/-- Composition at the graph level is ordinary sequencing at each endpoint. -/
+theorem runParty_pipe (g : Dataflow (Action I) WireFn X Y) (k : Dataflow (Action I) WireFn Y Z) :
+    runParty (g.pipe k) p supply port = (do runParty g p supply port; runParty k p supply port) := by
+  simp only [runParty, Dataflow.foldM_pipe, bind_assoc, pure_bind]
+
+theorem runParty_plug (g : Dataflow (Action I) WireFn X Y) (k : Dataflow (Action I) WireFn (X ⊕ Y) Z) :
+    runParty (g.plug k) p supply port = (do runParty g p supply port; runParty k p supply port) := by
+  simp only [runParty, Dataflow.foldM_plug, bind_assoc, pure_bind]
+
+/-- Expanding a loop leaves every party's requests and channel effects unchanged. -/
+theorem runParty_unroll (g : Dataflow (Action I) WireFn X Y) :
+    runParty g.unrollLoops p supply port = runParty g p supply port := by
+  simp only [runParty, Dataflow.foldM_unrollLoops]
+
+end Rounds
+
+namespace Rounds
+open Verity
 universe u
 variable {I : Inputs} {X Y : Type} {Op : Nat → Type u}
   (p : Dataflow Op WireFn X Y) (action : ∀ {k}, Op k → Action I k)
@@ -137,7 +172,7 @@ private theorem scheduleFlat_run (ok : scheduleFlat p (fun op => (action op).wir
   | ret refs =>
     simp [scheduleFlat] at ok
     obtain ⟨rfl,rfl⟩ := ok
-    simp [runFlow,Dataflow.foldM,Function.comp_def]
+    simp [runFlow,interactFlow,Dataflow.foldM,Function.comp_def]
   | loop | cond | letMany => simp [scheduleFlat] at ok
   | apply op args rest ih =>
     subst next
@@ -145,12 +180,12 @@ private theorem scheduleFlat_run (ok : scheduleFlat p (fun op => (action op).wir
     obtain ⟨⟨gs,ys⟩,eq,e⟩ := ok
     simp at e
     obtain ⟨rfl,rfl⟩ := e
-    simp only [List.foldlM_cons,Protocol.step,bind_assoc,pure_bind,runFlow,Dataflow.foldM]
+    simp only [List.foldlM_cons,Protocol.step,bind_assoc,pure_bind,runFlow,interactFlow,Dataflow.foldM]
     congr 1
     · exact (action op).run_wire provide (Fin.val ∘ inputs ∘ args) (fun i => h[i]?.join)
     · funext msg
       rw [ih _ eq (h.push msg) (by simp)]
-      unfold runFlow
+      unfold runFlow interactFlow
       congr 1
       funext j
       cases j with
@@ -167,7 +202,7 @@ theorem schedule_run (ok : schedule p action next inputs = some (g,outs))
         pure fun i => hs[outs i]?.join) =
     runFlow p action provide deliver (fun i => h[(inputs i).val]?.join) := by
   rw [scheduleFlat_run p.unrollLoops action inputs provide deliver ok h len]
-  simp only [runFlow, Dataflow.foldM_unrollLoops]
+  simp only [runFlow, interactFlow, Dataflow.foldM_unrollLoops]
 end Rounds
 
 namespace Rounds

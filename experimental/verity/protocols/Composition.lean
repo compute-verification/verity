@@ -3,59 +3,18 @@ import verity.protocols.Dataflow
 namespace Rounds
 variable {I : Inputs}
 
-namespace Protocol
-
-def unmark (g : Protocol I) : Protocol I :=
-  g.map fun r => {r with output := false}
-
-/-- Insert n earlier rounds, keeping the shared parent inputs in place. -/
-def under (g : Protocol I) (n : Nat) (shared := 0) : Protocol I :=
-  g.map (·.reindex (fun i => if i < shared then i else i + n))
-
-/-- Run two protocols in order. Both retain their outputs. Only the
-    shared parent inputs are available to both through dependencies. -/
-def followedBy (a b : Protocol I) (shared := 0) : Except String (Protocol I) := do
-  unless a.valid shared && b.valid shared do throw "invalid period"
-  return a ++ b.under a.length shared
-
 /-- Every result must be exactly one bit. -/
 def andBits (xs : List Message) : Option Message :=
   if xs.all (fun x => x.length == 1) then some [!xs.isEmpty && xs.all (· == [true])] else none
-
-end Protocol
 
 open Verity
 variable {X : Type} {n : Nat}
 
 def Action.all (v : Party) : Action I n :=
-  ⟨v,.none,fun _ => Protocol.andBits⟩
+  ⟨v,.none,fun _ => andBits⟩
 
 def Graph.source (p : Party) (request : I p X) (f : X → Message) : Graph I 0 :=
   .step (.source p request f) #v[] (.ret fun _ => 0)
-
-/-- Lower at the runtime boundary. A live branch still needs direct
-    execution or normalization. An input cannot serve as a new verdict. -/
-def lower (g : Graph I n) : Except String (Protocol I) := do
-  let some (rounds, out) := schedule g (fun op => op) n id
-    | throw "unresolved branch"
-  let i := out ()
-  unless n ≤ i do throw "output refers to a parent input"
-  return rounds.zipIdx.map fun (r,j) => {r with output := n+j == i}
-
--- The only place a previously scheduled proof supplies numeric addresses.
-def readRounds {k : Nat} (out : Nat) : Protocol I → Option (Graph I k)
-  | [] => if h : out < k then some (.ret fun _ => ⟨out,h⟩) else none
-  | r :: rs => do
-    let some args := r.dependencies.mapM (fun i =>
-      if h : i < k then some (⟨i,h⟩ : Fin k) else none) | none
-    return .step ⟨r.party,r.privateInput,r.function⟩ args.toArray.toVector
-      (← readRounds (k := k+1) out rs)
-
-/-- Import a scheduled argument, including the output of recursion. -/
-def Graph.ofRounds (inputs : Nat) (g : Protocol I) : Except String (Graph I inputs) := do
-  let [i] := g.outputs | throw "expected one result"
-  let some body := readRounds (k := inputs) (inputs+i) g | throw "invalid dependency"
-  return body
 
 /-- Each sibling retains its own scope. A selected arm is one turn.
     Only the party making the final decision can supply a result to it. -/

@@ -2,7 +2,7 @@ import verity.protocols.Verity
 import verity.protocols.proof.Recursion
 import verity.protocols.proof.SPOT
 import verity.protocols.accounting.compute.PoUW
-import verity.runtime.Runtime
+import security.Properties.Reference.Recursion
 
 namespace Rounds.Examples
 inductive Data (p : Party) : Type → Type where

@@ -1,5 +1,5 @@
 import security.Definitions.Computation
-import verity.runtime.Runtime
+import security.Properties.Reference.Round
 
 /-! Reconstruct the unrolled prover circuit at a decision. The runtime
     executes the other parties. A single program must explain the prover's

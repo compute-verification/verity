@@ -1,10 +1,30 @@
 import verity.Dataflow
-import verity.protocols.Round
+import verity.protocols.Message
 
 set_option autoImplicit false
 namespace Rounds
 open Verity
 universe u
+abbrev Party := String
+abbrev Inputs := Party → Type → Type
+
+/-- A construction declares the private inputs it uses. A request of type
+    I p α can be answered by party p with a value of type α. -/
+inductive PrivateInput (I : Inputs) (p : Party) : Type → Type 1 where
+  | none : PrivateInput I p Unit
+  | ask {α} (request : I p α) : PrivateInput I p α
+  /-- Inactive rounds can supply padding without querying the provider.
+      An unavailable answer to an active request still aborts. -/
+  | whenActive {α} (request : I p α) (active : List Message → Bool) :
+      PrivateInput I p (Option α)
+
+/-- The first dependency fixes the statement. A malformed statement fails
+    before the check runs. The remaining messages are local to the check. -/
+def onStatement {S : Type} (select : Message → Option S)
+    (check : S → List Message → Bool) : List Message → Bool
+  | d :: xs => (select d).any fun s => check s xs
+  | [] => false
+
 variable {I : Inputs} {X : Type} {n : Nat}
 
 /-- A round before wiring. The local computation cannot inspect the
@@ -22,9 +42,6 @@ abbrev WireFn (n : Nat) (k : Type) := (Fin n → Message) → Thunk (k → Messa
 /-- In a protocol graph the inputs are numbered locally. There is one result,
     which the parent can use without naming any of the child's rounds. -/
 abbrev Graph (I : Inputs) (n : Nat) := Dataflow (Action I) WireFn (Fin n) Unit
-
-def Action.wire (a : Action I n) (args : Fin n → Nat) : Round I :=
-  ⟨a.party, List.ofFn args, a.privateInput, a.function, false⟩
 
 def Action.ofFn (p : Party) (input : PrivateInput I p X)
     (f : X → (Fin n → Message) → Option Message) : Action I n :=
@@ -48,17 +65,13 @@ def Action.reply₂ (p : Party) (request : I p X)
 def Action.test (v : Party) (f : List Message → Bool) : Action I n :=
   ⟨v,.none,fun _ xs => some [f xs]⟩
 
-def reply (p : Party) (request : I p X) (fromId : Nat)
-    (f : X → Message → Option Message) : Round I :=
-  (Action.reply p request f).wire fun _ => fromId
-
 end Rounds
 
 namespace Verity.Dataflow
 universe u
 variable {Op : Nat → Type u} {W : Nat → Type → Type} {X Y : Type}
 
-/-- Materialize the copies only when a consumer needs a flat list of rounds. -/
+/-- Expand a loop into a graph when interleaving the steps of different children. -/
 def unrollLoop {S X Y : Type} :
     {n : Nat} → (Fin n → Dataflow Op W (S ⊕ X) (S ⊕ Y)) → Dataflow Op W (Batch S n X) (Batch S n Y)
   | 0, _ => .ret (Sum.elim Sum.inl fun z => Fin.elim0 z.1)
@@ -80,30 +93,6 @@ def unrollLoops {X Y : Type} (p : Dataflow Op W X Y) : Dataflow Op W X Y :=
     ((unrollLoop fun i => (body i).unrollLoops).rewire args).plug rest.unrollLoops
 
 end Verity.Dataflow
-
-namespace Rounds
-open Verity
-universe u
-variable {I : Inputs} {X Y : Type} {Op : Nat → Type u} {W : Nat → Type → Type}
-
-/-- Emit a straight-line fragment. next is the first new message index.
-    Results preserve order and aliases, even when a child returns one of
-    its inputs. Normalize choices and local bindings before lowering. -/
-def scheduleFlat {X Y : Type} (p : Dataflow Op W X Y) (wire : ∀ {k}, Op k → (Fin k → Nat) → Round I)
-    (next : Nat) (inputs : X → Fin next) : Option (Protocol I × (Y → Nat)) :=
-  match p with
-  | .ret refs => some ([], Fin.val ∘ inputs ∘ refs)
-  | .apply op args rest => do
-    let scope := Sum.elim (Fin.castSucc ∘ inputs) (fun _ : Unit => Fin.last next)
-    let (g, outputs) ← scheduleFlat rest wire (next+1) scope
-    return (wire op (Fin.val ∘ inputs ∘ args) :: g, outputs)
-  | .letMany .. | .cond .. | .loop .. => none
-
-def schedule (p : Dataflow Op W X Y) (action : ∀ {k}, Op k → Action I k)
-    (next : Nat) (inputs : X → Fin next) : Option (Protocol I × (Y → Nat)) :=
-  scheduleFlat p.unrollLoops (fun op => (action op).wire) next inputs
-
-end Rounds
 
 namespace Rounds
 open Verity

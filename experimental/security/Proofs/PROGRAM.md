@@ -13,7 +13,7 @@ Fix a prover program $P$ before the experiment. Unroll its executed instructions
 | At that invocation | Any new external inputs and private coins that the experiment supplies at this position. |
 | During a send | P selects every outgoing bit from the gates already available. |
 
-[Replay](../Properties/Computation.lean) uses the same [runtime](../../verity/runtime/Runtime.lean) as the reference parties. A candidate reply replaces the reference prover function. All other parties use their actual functions. The program must reproduce every reached reply using the information available at the time. It can remember earlier inputs across children. If a dependency is absent the invocation is skipped. Other branches continue.
+[Replay](../Properties/Computation.lean) works over [numbered transcripts](../Properties/Reference/Round.lean). Its honest actions share the [private input handler](../../verity/runtime/Runtime.lean) with graph execution. A candidate reply replaces the reference prover function. All other parties use their actual functions. The program must reproduce every reached reply using the information available at the time. It can remember earlier inputs across children. If a dependency is absent the invocation is skipped. Other branches continue.
 
 For the bit program, an abort is `0`. A message begins with `1`, carries each bit $b$ as `1b`, and ends with `0`. A skipped round emits nothing. The [uniqueness proof](Computation.lean) prevents reassigning bits between adjacent replies. This convention governs replay only. Physical traffic requires separate evidence.
 

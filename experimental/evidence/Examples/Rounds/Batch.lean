@@ -1,11 +1,12 @@
+import evidence.Examples.Rounds.Parties
 import evidence.Examples.Rounds.Disclosure
 import evidence.Examples.Rounds.Composition
 import verity.protocols.proof.SPOT
 import verity.circuits.Repeat
 import verity.protocols.accounting.compute.Compute
 import verity.protocols.proof.Normalize
-import verity.runtime.Dataflow
-import verity.runtime.Fixed
+import verity.runtime.Runtime
+import security.Properties.Reference.Fixed
 import verity.protocols.accounting.Attestation
 
 /-! Control-flow test. A second sample selects one or two statements.
@@ -234,7 +235,28 @@ private def openings : Except String Unit := do
   unless (answers false).isNone && answers true == some [true] && coins.isEmpty do
     throw "abort crossed graph scopes"
 
+-- The same actor code handles dynamic choices, padding and an outer map.
+private def projected : IO Unit := do
+  let a := normalize proof
+  let .ok hidden := a.conceal .blind (fun _ m _ => m) | throw (IO.userError "conceal")
+  let .ok outer := hidden.recurse (discloseGraph "P" "V") | throw (IO.userError "recurse")
+  for child in [proof.mapOps Move.action,outer] do
+    let .ok g := withReport child | throw (IO.userError "period")
+    for size in [:4] do
+      for changed in [none,some (0,0),some (1,1)] do
+        let log ← IO.mkRef ([],[])
+        let provide : Provider Input IO := fun {_ _} req => do
+          let (x,events) ← IO.ofExcept ((provider size changed false req).run (← log.get))
+          log.set events
+          return x
+        let (out,expected) ← IO.ofExcept ((runFlow g (fun op => op)
+          (provider size changed false) (fun _ _ => pure ()) Fin.elim0).run ([],[]))
+        let actual ← separate g provide Fin.elim0
+        unless actual () == out () && (← log.get) == expected do
+          throw (IO.userError "projected steps changed the verdict or request order")
+
 def exercise : IO Unit := do
+  projected
   IO.ofExcept openings
   IO.ofExcept (weighted [1,1,1,2] 6)
   IO.ofExcept (weighted [1,2,2,2] 2)

@@ -4,7 +4,7 @@ Start with [one period](verity/protocols/Verity.lean). The prover sends one mess
 
 | Directory | What to read |
 |---|---|
-| [verity/](verity/README.md) | [Shared circuit and protocol language](verity/README.md#what-circuits-and-protocols-share), [rounds](verity/protocols/Round.lean) and [party execution](verity/runtime/Runtime.lean) |
+| [verity/](verity/README.md) | [Shared circuit and protocol language](verity/README.md#what-circuits-and-protocols-share), [actions](verity/protocols/Dataflow.lean) and [party execution](verity/runtime/Runtime.lean) |
 | [security/](security/README.md) | The [definitions](security/Definitions/README.md), statements about the implementation and general proofs |
 | [evidence/](evidence/README.md) | Executable examples, proofs about concrete inputs and integration checks |
 
@@ -20,7 +20,9 @@ For [proof of useful space](security/README.md#5-pous) and [proof of useful band
 2. [Circuit composition](verity/circuits/Composition.lean). Which checks can we express as one circuit with known outputs? A commitment circuit can expose commitments to the inputs and outputs of a sampled block.
 3. [Protocol composition](verity/protocols/Verity.lean) and [the relations each protocol contributes](security/Definitions/README.md). Composition rewrites references to earlier messages. Each round keeps its own private input request.
 
-**What the verifier result means.** Whenever Core can lower the [period graph](verity/protocols/Verity.lean) to rounds, [Lean proves](security/Proofs/Protocols/Composition.lean) that a positive decision requires policy, the proof and every accounting check to approve the same declaration in that run. For a [normalized argument](security/Proofs/Protocols/Normalize.lean), removing unused messages gives an accepting transcript for the original argument. The [period theorem](security/Proofs/Period.lean) combines the [component error bounds](security/README.md#composition) once each is justified in the combined run.
+**How it runs.** The [runtime](verity/runtime/Runtime.lean) interprets the same graph end to end or at one party at a time. [The four-party example](evidence/Examples/Rounds/Run.lean) exercises both paths. The security proofs use numbered transcripts for the fixed schedules they cover.
+
+**What the verifier result means.** For each [period graph](verity/protocols/Verity.lean) that admits a [numbered transcript](security/Properties/Reference/Schedule.lean), [Lean proves](security/Proofs/Protocols/Composition.lean) that a positive decision requires policy, the proof and every accounting check to approve the same declaration in that run. For a [normalized argument](security/Proofs/Protocols/Normalize.lean), removing unused messages gives an accepting transcript for the original argument. The [period theorem](security/Proofs/Period.lean) combines the [component error bounds](security/README.md#composition) once each is justified in the combined run.
 
 For two-stage SPOT, [start with the conditional bound](security/README.md#what-follows-from-acceptance). [The Lean theorem](security/Proofs/Protocols/SPOTSoundness.lean) takes an abstract base argument and counts the challenge bits the verifier actually sends. [The worked example](security/Proofs/Examples/SPOT.lean) follows one weighted design from the compute check to a tight bound of three acceptances in four runs. It states exactly what the runtime must supply to use this bound in a period.
 

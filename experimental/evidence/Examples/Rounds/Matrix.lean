@@ -1,3 +1,4 @@
+import security.Properties.Reference.Schedule
 import verity.protocols.proof.SPOT
 import verity.protocols.accounting.compute.PoUW
 import verity.protocols.accounting.compute.Compute
@@ -150,15 +151,17 @@ def checkFrames (root : Commitments) (args : List Message) : Bool := Id.run do
     expected[0]! * expected[1]! + expected[2]! == expected[3]!
 
 -- This two-frame encoding belongs to the transparent example alone.
+def proofBody : Interaction Input "P" "V" (Fin 1) (Fin 6) :=
+  let stages := spotStages (Op := Move Input "P" "V") (.challenge (.stageOne,2))
+    (.reply 16 .witness fun x xs => intermediate x (xs 1)) (.challenge (.stageTwo,1))
+  let frames : Interaction Input "P" "V" (Fin 4) (Fin 6) :=
+    .step (.reply 256 .witness fun x xs => frame 0 x (List.ofFn xs)) #v[1,3] <|
+    .step (.reply 256 .witness fun x xs => frame 1 x (List.ofFn xs)) #v[1,3] (.ret id)
+  stages.pipe frames
+
 def proofGraph : Graph Input 1 :=
-  let stages := spotStages (Op := Action Input) (.challenge "V" (.stageOne,2))
-    (.reply₂ "P" .witness fun x _ => intermediate x) (.challenge "V" (.stageTwo,1))
-  let frames : Graph Input 4 :=
-    .step ⟨"P",.ask .witness,frame 0⟩ #v[1,3] <|
-    .step ⟨"P",.ask .witness,frame 1⟩ #v[1,3] <|
-    .step (.test "V" (onStatement readCommitments checkFrames))
-      #v[0,1,2,3,4,5] (.ret fun _ => 6)
-  stages.plug (frames.rewire Sum.inr)
+  (proofBody.mapOps Move.action).pipe
+    (.apply (.test "V" (onStatement readCommitments checkFrames)) id (.ret Sum.inr))
 
 def proof : Protocol Input := (lower proofGraph).toOption.get (by rfl)
 

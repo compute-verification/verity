@@ -1,3 +1,4 @@
+import security.Properties.Reference.Recursion
 import security.Proofs.Finite
 import verity.protocols.proof.Normalize
 import security.Proofs.Protocols.Composition
