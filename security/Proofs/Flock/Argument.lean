@@ -60,6 +60,7 @@ import Proofs.Flock.Argument.Composed
 import Proofs.Flock.Argument.TwoStage.Registered
 import Proofs.Flock.Argument.TwoStage.Fibre
 import Proofs.Flock.Argument.TwoStage.Run
+import Proofs.Flock.Argument.Masked.Table
 
 /-!
 # Flock at Core's run: the reader's map
@@ -105,6 +106,9 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   and the bound of the registered run's verdict in one such fibre (`two_stage_fibre`).
 * `TwoStage/Run.lean`: the registered run over its own uniform coins, the average of the fibres
   (`two_stage_run`, `two_stage_run_25`, `two_stage_run_unexplained`).
+* `Masked/Table.lean`: the masked table of what masked setup returns (`maskedTable_of_setupHidden`): over the
+  statement this chain reads, with a mask slot (`MaskSlot`) and at Flock ZK's parameters (`TabZK.M1`).
+  `Masked/Plan.lean`, imported by no umbrella, states what the masked chain is to prove at Core's run.
 
 The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
 

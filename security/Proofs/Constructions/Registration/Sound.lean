@@ -433,15 +433,13 @@ def Collides (c : Core.Site.Registration.Composite) (log log' : Log) : Prop :=
   ∃ m ∈ genesisMessage c :: (log ++ log').map message, ∃ m' ∈ genesisMessage c :: (log ++ log').map message,
     m ≠ m' ∧ Flock.Sha512.hash m = Flock.Sha512.hash m'
 
-/-- **A head names one log** (open): two accepted logs with one head are one, or their entries collide. The deployed
-text cites it as `Properties.Registration.HeadBinds` and defines it nowhere. `headBinds` proves it from `Encodes`. -/
+/-- **A head names one log**: two accepted logs with one head are one, or their entries collide. The deployed text cites
+it as `Properties.Registration.HeadBinds` and defines it nowhere. `Encode.lean` proves it (`head_binds`). -/
 def HeadBinds : Prop :=
   ∀ (A A' : Core.Site.Registration.Auditor) (c : Core.Site.Registration.Composite) (log log' : Log) (s s' : State),
     accepted A c log = some s → accepted A' c log' = some s' → s.head = s'.head → log = log' ∨ Collides c log log'
 
-/-- **An entry's canonical text determines it** (open), and none is a genesis's. What is missing is that
-`Entry.toJson` followed by `Flock.canon` is injective on entries: no theorem reads an entry back from its text
-(`Entry.ofJson` is only tested against `Entry.toJson`). -/
+/-- **An entry's canonical text determines it**, and none is a genesis's. `Encode.lean` proves it (`encodes`). -/
 def Encodes : Prop :=
   (∀ e e', message e = message e' → e = e') ∧ ∀ c e, genesisMessage c ≠ message e
 
