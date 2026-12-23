@@ -48,21 +48,28 @@ theorem recordSess_points {first : Message} {n : ByteArray} {run : Session} {ω 
   unfold runByte honestAt coinAt linkPoints liveAnswers
   simp
 
-/-- **A repetition's stream is found under its name**, with the prover's rounds, for any session's run whose recorded
-rounds are the prover's (`recorded_of`). -/
+/-- **A repetition's stream is found under its name** in the session a decoder reads of two repetitions' rounds. -/
+theorem sessOf_stream {tg : _root_.Flock.Tags} (B : Stated tg s t) (rb : ByteArray)
+    (pts : Array (Array _root_.Flock.F128)) (p0 p1 : ByteArray) (S : ℕ → Array _root_.Flock.Round) {r : ℕ} (hr : r < 2) :
+    ∃ stream, (FlockComplete.JsonRT.sessOf s.spec _root_.Flock.Sha512.hash #[rb] pts #[S 0, S 1] #[p0, p1]).streams.find?
+        (·.name == s!"{s.spec.tables[0]!}/rep{r}") = some stream ∧
+      stream.rounds = (S r).map (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash) := by
+  unfold FlockComplete.JsonRT.sessOf
+  simp only [FlockComplete.JsonRT.repStreams_one B.tables, B.tables, List.zip_toArray, List.zip_cons_cons,
+    List.zip_nil_right, List.map_toArray, List.map_cons, List.map_nil, List.find?_toArray,
+    FlockComplete.JsonRT.streamRec]
+  rcases (show r = 0 ∨ r = 1 by omega) with rfl | rfl <;> simp
+
+/-- **A recorded repetition's stream holds the prover's rounds**, for any session's run whose recorded rounds are the
+prover's (`recorded_of`). -/
 theorem recordSess_stream {tg : _root_.Flock.Tags} (B : Stated tg s t) {m : Array ByteArray} (p0 p1 : ByteArray)
     {R : ℕ → Array _root_.Flock.Round}
     (hR : ∀ r < 2, (recordRounds s m r).map (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash) =
       (R r).map (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash)) {r : ℕ} (hr : r < 2) :
     ∃ stream, (recordSess s m #[p0, p1]).streams.find? (·.name == s!"{s.spec.tables[0]!}/rep{r}") = some stream ∧
       stream.rounds = (R r).map (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash) := by
-  have h0 := hR 0 (by omega)
-  have h1 := hR 1 (by omega)
-  unfold recordSess FlockComplete.JsonRT.sessOf
-  simp only [FlockComplete.JsonRT.repStreams_one B.tables, B.tables, List.zip_toArray, List.zip_cons_cons,
-    List.zip_nil_right, List.map_toArray, List.map_cons, List.map_nil, List.find?_toArray,
-    FlockComplete.JsonRT.streamRec, h0, h1]
-  rcases (show r = 0 ∨ r = 1 by omega) with rfl | rfl <;> simp
+  obtain ⟨stream, h, e⟩ := sessOf_stream B (m.getD 2 .empty) _ p0 p1 (recordRounds s m) hr
+  exact ⟨stream, h, e.trans (hR r hr)⟩
 
 /-- **Each repetition's check returns the committed root**, on the session decoded from the record. -/
 theorem rep_accepts (B : Built s t)

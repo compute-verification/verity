@@ -47,7 +47,8 @@ def honestReplyZk (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.St
   honestReplyWith (fun A => FlockComplete.sessionSZk H A s.spec #[t] w ρ.2) s ρ.1
 
 /-- **What `Masked.verify` checks of a setting that `Masked.setup` does not**: `Served`'s fields at the masked tags and
-`zk := true`, and the port roots' check the masked verifier adds (`PortRoots.checkOf`). -/
+`zk := true`, and the two checks the masked verifier adds: the port roots' (`PortRoots.checkOf`) and the files' form
+(`KsScope.checkOf`). -/
 structure ServedZk (s : Setting) : Prop where
   scope : _root_.Flock.ProvedScope.checkOf
     (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
@@ -62,6 +63,11 @@ structure ServedZk (s : Setting) : Prop where
   ports : _root_.Flock.PortRoots.checkOf
     (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
       s.profile.files.tables) (Verity.Flock.Masked.tags s.profile.files) s.profile.files.publicFile = .ok ()
+  /-- The files are in the form the sampled audit covers: `KsScope.checkOf`, which `verify --zk` runs after its kernel. -/
+  form : _root_.Flock.KsScope.checkOf
+    (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
+      s.profile.files.tables) (Verity.Flock.Masked.tags s.profile.files) s.profile.files.publicFile
+    s.profile.files.count (some (_root_.Flock.norm s.sample)) = .ok ()
   table : Printable s.profile.files.tags.table
   domain : Printable (Verity.Flock.Masked.tags s.profile.files).domainPrefix
   sample : PrintableJson s.sample
