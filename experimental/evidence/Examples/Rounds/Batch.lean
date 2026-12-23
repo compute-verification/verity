@@ -81,7 +81,8 @@ private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Uni
   let .ok prepared := Graph.ofRounds 1 (normalize proof).protocol | throw "fixed argument"
   let .ok scheduled := (withReport prepared).bind lower | throw "fixed period"
   let (periodResult,requests) ← (scheduled.results provide).run ([],[])
-  let (ys, (replies,issued)) ← (fixed.protocol.results provide).run ([],[])
+  let (hist, (replies,issued)) ← (fixed.protocol.run provide).run ([],[])
+  let ys := fixed.protocol.outputs.map fun i => hist[i]?.join
   unless periodResult == ys && requests == (replies,issued) do throw "fixed period disagreed"
   let .ok wrapped := hide "P" "V" fixed.protocol (fixed.verifierRounds (by decide))
     (fun _ m => m) (disclose "P") | throw "recursion rejected batch"
@@ -93,6 +94,13 @@ private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Uni
     | _ => []
   unless direct == used && replies == used && coins == used &&
       issued == [(0,0),(0,1),(1,0),(1,1)] do throw "incorrect requests"
+  let some msgs := hist.toList.dropLast.mapM id | throw "incomplete transcript"
+  let projected := fixed.project msgs
+  let selected := projected.filterMap fun (tag,_) => match tag with
+    | some (.coin i j,_) => some (i,j)
+    | _ => none
+  unless projected.length == 4 + 2*used.length && selected == coins do
+    throw "projection disagreed with live argument"
   let expected := !used.isEmpty && !(changed.any used.contains)
   unless (out () == some [true]) == expected && (ys == [some [true]]) == expected do
     throw "different batch verdict"

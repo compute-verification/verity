@@ -11,30 +11,47 @@ variable {I : Inputs} {p v : Party} {n : Nat}
 
 namespace Normalized
 
-/-- The control predicate of each reply reads only its earlier transcript.
-    Inactive challenges still consume fresh randomness. -/
+/-- A slot is active when the source interaction uses it. Both parties
+    compute this from the prefix. Every challenge is still issued. -/
 inductive Slot (I : Inputs) (p v : Party) where
   | reply {α : Type} (width : Nat) (request : I p α) (active : List Message → Bool)
       (f : α → List Message → Option Message)
-  | challenge (slot : I v Message × Nat)
+  | challenge (slot : I v Message × Nat) (active : List Message → Bool)
+
+def Slot.active : Slot I p v → List Message → Bool
+  | .reply _ _ use _ | .challenge _ use => use
 
 def Slot.round (i : Nat) : Slot I p v → Round I
-  | .challenge slot => Rounds.challenge v (List.range i) slot
+  | .challenge slot _ => Rounds.challenge v (List.range i) slot
   | .reply w req active f =>
     ⟨p,List.range i,.whenActive req active,fun x xs => match x with
       | some a => (f a xs).bind (Move.sized w)
       | none => some (List.replicate w false),false⟩
 
 def Slot.canonical (xs : List Message) (msg : Message) : Slot I p v → Bool
-  | .challenge (_,w) => msg.length == w
+  | .challenge (_,w) _ => msg.length == w
   | .reply w _ active _ =>
     msg.length == w && (active xs || msg == List.replicate w false)
 
 def Slot.coins : Slot I p v → Option (I v Message × Nat)
-  | .challenge slot => some slot
+  | .challenge slot _ => some slot
   | .reply .. => none
 
 end Normalized
+
+namespace Normalize
+
+/-- A reply carries no coin request. A challenge retains its request and width. -/
+abbrev Transcript (I : Inputs) (v : Party) := List (Option (I v Message × Nat) × Message)
+
+/-- Project any prefix, starting after the public inputs. The decision to
+    use position i sees exactly the messages preceding that position. -/
+def project (start : Nat) (slots : List (Normalized.Slot I p v)) (xs : List Message) :
+    Transcript I v :=
+  (slots.zipIdx start).filterMap fun (s,i) =>
+    if s.active (xs.take i) then xs[i]?.map (s.coins, ·) else none
+
+end Normalize
 
 /-- Public statement inputs occupy the first n positions. -/
 structure Normalized (I : Inputs) (p v : Party) (n : Nat) where
@@ -53,6 +70,8 @@ def protocol : Protocol I :=
     [verdict v (List.range (n + a.slots.length)) (fun xs => a.canonical xs && a.decide xs)]
 
 def challenges := a.slots.filterMap Slot.coins
+
+def project (xs : List Message) := Normalize.project n a.slots xs
 
 end Normalized
 
@@ -82,7 +101,7 @@ def perform (op : Move I p v n) (args : Fin n → Wire) : Build I p v Wire := fu
     ((fun xs : List Message => xs[a.next]?.getD []),
       {a with slots := slot :: a.slots, next := a.next + 1})
   match op with
-  | .challenge slot => emit (.challenge slot)
+  | .challenge slot => emit (.challenge slot active)
   | .reply w req f => emit (.reply w req active fun x xs => f x fun i => args i xs)
   | .compute f => (fun xs => f fun i => args i xs, a)
 
@@ -122,7 +141,7 @@ private theorem issued (different : p ≠ v) (slots : List (Slot I p v)) (start 
     cases s with
     | reply =>
       simpa [List.zipIdx_cons,List.filterMap_cons,Slot.round,Slot.coins,different] using h
-    | challenge c =>
+    | challenge c _ =>
       simp only [List.zipIdx_cons,List.map_cons,List.filter_cons,List.filterMap_cons,Slot.coins,
         Slot.round,challenge,beq_self_eq_true,ite_true,List.length_cons,List.zipWith_cons_cons]
       exact ⟨congrArg Nat.succ h.1,congrArg (List.cons _) h.2⟩
