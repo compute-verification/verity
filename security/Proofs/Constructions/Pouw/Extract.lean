@@ -478,10 +478,10 @@ open Classical in
 noncomputable def opChoice (passes : List Pass) (pi tid : ℕ) : Except String TileOpening :=
   if h : ∃ o, Accepted passes[pi]! tid o then .ok h.choose else .error "no accepted opening"
 
-/-- **`Committed`, or the run's roots don't bind.** Over a planned, served run whose fixed operands are one each,
-`Committed` holds of the run's salt and roots, the workload and trace one accepted opening of every tile shows, and those
-openings, unless two of them collide. They are chosen, not sent: as SHA-512 has collisions, the second case can't be
-excluded, and this is what `Committed` adds to an accepted run: one agreeing opening for every tile that has any. -/
+/-- **Its second case is evidence of nothing**: it is about openings chosen, not sent, and SHA-512 has collisions, so it
+can't be excluded. Over a planned, served run whose fixed operands are one each, `Committed` holds of the run's salt and
+roots, the workload and trace one accepted opening of every tile shows, and those openings, unless two of them collide.
+What it shows is what `Committed` adds to an accepted run: one agreeing opening for every tile that has any. -/
 theorem committed_or_unbound (s : S) {i : Input} {pl : Plan} (hpl : plan i = .ok pl) (ht : i.testInstance = false)
     (hone : OneOperand pl.passes) :
     (∃ U τ ref, Committed (fun _ : S => runSalt pl.passes) (runRoot pl.passes) s pl.passes U τ ref) ∨
@@ -502,5 +502,15 @@ theorem committed_or_unbound (s : S) {i : Input} {pl : Plan} (hpl : plan i = .ok
   subst hc'
   simp only [hop]
   exact ⟨hex.choose_spec, hoc⟩
+
+/-- **Open: the roots bind before the coins.** Every planned, served run with one root and one `n` per fixed operand has
+a workload, trace and reference openings fixed by its public data alone, its roots among them, behind which it is
+`Committed`. It would close the gap between `opened_good`, which an accepted run gives, and `published_good`, which takes
+`Committed`. `committed_or_unbound` gives it unless chosen openings collide, which SHA-512 can't exclude: it holds of
+SHA-512 only computationally, as binding of every tree before the coins. And `check` doesn't force its premise
+`OneOperand` (the umbrella's "For Core"). -/
+def RootsBind (S : Type) (s : S) : Prop :=
+  ∀ (i : Input) (pl : Plan), plan i = .ok pl → i.testInstance = false → OneOperand pl.passes →
+    ∃ U τ ref, Committed (fun _ : S => runSalt pl.passes) (runRoot pl.passes) s pl.passes U τ ref
 
 end Verity.Constructions.Pouw

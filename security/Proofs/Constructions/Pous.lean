@@ -97,4 +97,6 @@ What looks wrong in the executable (recorded, not fixed; the first three are the
 * `certified_indices` (`Complete.lean`): the certified honest witness (`periodHeldDeployed_certified`) records index 0
   in all 105 rounds, so it is no witness of `IndexCoin`.
 * The error is `1%` per session, one audit, not pooled over a monitoring period.
+* **No configuration runs the point `storage` is about.** Onsite's list runs this check, and `sound` holds at every point, but
+  `onsite_list.toml` sets 9 blocks and 8 challenges, and `onsite_full.toml`, which `verity run` refuses, 320 challenges.
 -/

@@ -120,7 +120,8 @@ theorem prod_bits (us : Array AuditTerms) :
   rw [h, Properties.NetworkPeriod.foldl_ofFn, Finset.prod_pow_eq_pow_sum]
 
 /-- **The leak theorem at the period check's `K`.** If the check accepts and publishes `pub`, and the run's quantities are
-covered by the check's numbers, a covert sender's secrets whose every window is good number at most `2^K`. -/
+covered by the check's numbers, a covert sender's secrets whose every window is good number at most `2^K`. It counts only
+good windows, and nothing here shows that an accepted window is good: that is the open `Run.AcceptedHeld`. -/
 theorem secrets_le {p : Params} {c : Commitment} {e : Evidence} {pub : Public} {prof : Profile}
     (h : periodCheck p c e = .accept pub prof) (R : Run) (shaped : R.Shaped) (trusted : R.Trusted)
     (registers : R.Registers) (sampled : R.D.KS R.H) (binds : R.D.commit.Binds R.H) (counted : R.Counted p pub) :
@@ -171,7 +172,8 @@ def Run.LeakRelation (R : Run) (z : R.Z) (i : Fin R.n) : Prop :=
 /-- **Gap: what an accepted window lacks to be good, past the leak relation.** For every secret whose run is accepted
 (`acc`) and every window, the statement is in the audit's scope and registered as `sw i`, the trace holds the registered
 values at the registered inputs, and the attester's records are complete, of the horizon's length, with jitter below `J`.
-Open: the period check opens no registered input, compares no jitter, and verifies no answer (`answersVerified_vacuous`). -/
+Open: the period check does not open the registered inputs, does not compare the records' jitter with its bound
+(`jitter_unread`), and does not verify the one-stage answers it reads (`answersVerified_vacuous`). -/
 def Run.AcceptedHeld (R : Run) (acc : R.Z → Prop) : Prop :=
   ∀ z ∈ R.Zs, acc z → ∀ i, ScopeAcc R.D R.lay R.k (R.x z i) ∧ ∃ s, R.D.parse (R.x z i) = some s ∧
     SameRegistration R.D R.lay R.k R.reg (R.sw i) s ∧

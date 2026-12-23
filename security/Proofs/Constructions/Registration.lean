@@ -52,6 +52,7 @@ the site entry's refinement (`Properties.Site.entryValid`, `complete_iff`) and t
 
 ## For Core
 
+* **No configuration runs this check**: neither remote's list nor onsite's has it, and only tests call its executable.
 * **The check `DocketLogged` needs.** Policy's docket is its own parameter `log` followed by its commitment, the run's
   record. The deployed list fills that parameter from its statement (`Core.Remote.policyTakes`), and no list runs the
   registration check, so nothing ties it to a log `accepted` took. In Core's period the place is the policy's verdict

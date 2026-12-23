@@ -94,6 +94,40 @@ theorem firstTable_map {β P V : Type} (op : β → P → Option V) (z₀ : P �
   rw [List.findSome?_map]
   rfl
 
+open Classical in
+/-- **Knowledge soundness of the code, from a simulation into any game.** If the code's runs are the plays of `g` as
+far as `read` sees (`Simulates`), and an event `miss` of the reruns' outputs and the fresh output holds wherever the
+fresh output is accepted and `ans` of what `read` takes of the reruns is no witness in `R`, then over uniform coins and
+a uniform seed of `runs` coin vectors, the code accepts while the extractor returns no witness in `R` with probability at
+most any bound of `miss` over `runs` reruns and a fresh play of the simulated strategy. The extractor reruns the code on
+the seed's coins and answers `ans` of `view` of the transcripts. -/
+theorem knowledge_sound_sim {g : Game α} {accepted : α → Prop} {β W : Type} {read : Strategy g → α → β}
+    (R : W → Prop) (ans : List β → Option W) (miss : Strategy g → List α → α → Prop) (ε : Strategy g → ℝ) (runs : ℕ)
+    (hans : ∀ σ bs a, accepted a → ¬ miss σ bs a → ∃ w, ans (bs.map (read σ)) = some w ∧ R w)
+    (hmiss : ∀ σ, expectN g σ runs (fun bs => expect (ind (miss σ bs)) g σ) ≤ ε σ)
+    {Ω T : Type} {Prover : Type u} [Fintype Ω] [Nonempty Ω] (run : Prover → Ω → T) (accepts : T → Prop)
+    (sim : Simulates run accepts g accepted read) :
+    Security.KnowledgeSound (Statement := Unit) (Prover := Prover) (Seed := Fin runs → Ω)
+      (fun _ w => R w) id (fun P ω _ => run P ω) (fun _ t => accepts t)
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = runs)
+      (fun P _ ev => Claims.Pr ev ≤ ε (sim.strategy P)) := by
+  refine ⟨fun _ seed => Security.Extractor.rerunAll runs seed (fun ts => ans (ts.map sim.view)),
+    fun x seed oracle => Security.Extractor.reruns_rerunAll _ _ _ _, fun P x => ?_⟩
+  let σ : Strategy g := sim.strategy P
+  have hpt : ∀ r : Ω × (Fin runs → Ω),
+      (accepts (run P r.1) ∧ ¬∃ w', (Security.Extractor.rerunAll runs r.2 (fun ts => ans (ts.map sim.view))).extract
+        (fun c => run P c) = some w' ∧ R w') →
+      miss σ (List.ofFn fun i => Draws.out g σ (sim.draws P) (r.2 i)) (Draws.out g σ (sim.draws P) r.1) := by
+    rintro ⟨ω, ωs⟩ ⟨hacc, hnot⟩
+    by_contra hm
+    obtain ⟨w, hw, hR⟩ := hans σ _ _ (sim.accepted_of P ω hacc) hm
+    refine hnot ⟨w, ?_, hR⟩
+    rw [Security.Extractor.extract_rerunAll, List.map_ofFn]
+    rw [List.map_ofFn] at hw
+    refine Eq.trans (congrArg (fun v => ans (List.ofFn v)) (funext fun i => ?_)) hw
+    exact (sim.read_eq P (ωs i)).symm
+  exact (Claims.Pr_mono hpt).trans <| (Draws.pr_runs g σ (sim.draws P) runs (miss σ)).trans_le (hmiss σ)
+
 variable [Inhabited D]
 
 open Classical in
@@ -116,40 +150,19 @@ theorem knowledge_sound_code {A : Arith F K} (hA : A.Correct) (H : List UInt8 �
   let table : List (Fin (2 ^ (lvOf I.sch 0).logLen) → Option (Fin (2 ^ (lvOf I.sch 0).lanes) → F)) → Oracle F :=
     fun vs => tabOf (lvOf I.sch 0).lanes (lvOf I.sch 0).logLen
       (Extract.firstTable (fun v => v) (fun _ _ => 0) vs)
-  let ans : List T → Option W := fun ts =>
-    (decodeWitness A I.S I.sch (listAll A I.sch (table (ts.map sim.view)))).map f
-  refine ⟨fun _ seed => Security.Extractor.rerunAll reruns seed ans,
-    fun x seed oracle => Security.Extractor.reruns_rerunAll _ _ _ _, fun P x => ?_⟩
-  let σ : Strategy (I.game H E Lf) := sim.strategy P
-  let p : List (OutCL F D Sl) → OutCL F D Sl → Prop := fun bs out => out.accepted = true ∧
-    ¬ Committed A I.S I.sch (openedTable H E Lf I.sch σ.1 bs)
-  -- the event is inside the joint bound's event, run by run
-  have hpt : ∀ r : Ω × (Fin reruns → Ω),
-      (accepts (run P r.1) ∧
-        ¬∃ w', (Security.Extractor.rerunAll reruns r.2 ans).extract (fun c => run P c) = some w' ∧ R w') →
-      p (List.ofFn fun i => Draws.out (I.game H E Lf) σ (sim.draws P) (r.2 i))
-        (Draws.out (I.game H E Lf) σ (sim.draws P) r.1) := by
-    rintro ⟨ω, ωs⟩ ⟨hacc, hnot⟩
-    refine ⟨sim.accepted_of P _ hacc, fun hcom => hnot ?_⟩
-    rw [Security.Extractor.extract_rerunAll]
-    have htab : table ((List.ofFn fun i => run P (ωs i)).map sim.view) =
-        openedTable H E Lf I.sch σ.1 (List.ofFn fun i => Draws.out (I.game H E Lf) σ (sim.draws P) (ωs i)) := by
-      rw [List.map_ofFn]
-      have hv : (sim.view ∘ fun i => run P (ωs i)) =
-          (op₀L H E Lf I.sch σ.1) ∘ fun i => Draws.out (I.game H E Lf) σ (sim.draws P) (ωs i) :=
-        funext fun i => (sim.read_eq P (ωs i)).symm
-      rw [hv, ← List.map_ofFn]
-      show tabOf _ _ (Extract.firstTable _ _ (List.map _ _)) = _
-      rw [firstTable_map]
-      rfl
-    obtain ⟨M, hclose, hsat⟩ := hcom
-    obtain ⟨z, hz, hsat'⟩ := decodeWitness_satisfies A I.S I.sch (listAll A I.sch _)
-      ⟨M, listAll_decodes A I.sch _ M hclose, hsat⟩
-    exact ⟨f z, by show Option.map f (decodeWitness A I.S I.sch (listAll A I.sch (table _))) = _; rw [htab, hz]; rfl,
-      hf z hsat'⟩
-  -- the reruns are plays after the cap, whose coins are the same `Ω`
-  exact (Claims.Pr_mono hpt).trans <| (Draws.pr_runs (I.game H E Lf) σ (sim.draws P) reruns p).trans_le <|
-    (expectN_send (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts) σ reruns _).trans_le <|
-      knowledge_sound_joint hA H E Lf I σ reruns hK
+  refine knowledge_sound_sim R (fun vs => (decodeWitness A I.S I.sch (listAll A I.sch (table vs))).map f)
+    (fun (σ : Strategy (I.game H E Lf)) (bs : List (OutCL F D Sl)) (out : OutCL F D Sl) =>
+      out.accepted = true ∧ ¬ Committed A I.S I.sch (openedTable H E Lf I.sch σ.1 bs))
+    (fun σ => I.knowledgeError H E Lf σ reruns) reruns (fun σ bs out hacc hm => ?_)
+    (fun σ => (expectN_send (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts) σ reruns _).trans_le
+      (knowledge_sound_joint hA H E Lf I σ reruns hK)) run accepts sim
+  have htab : table (bs.map (I.openings H E Lf σ)) = openedTable H E Lf I.sch σ.1 bs := by
+    show tabOf _ _ (Extract.firstTable _ _ (List.map _ _)) = _
+    rw [firstTable_map]
+    rfl
+  obtain ⟨M, hclose, hsat⟩ := of_not_not fun h => hm ⟨hacc, h⟩
+  obtain ⟨z, hz, hsat'⟩ := decodeWitness_satisfies A I.S I.sch (listAll A I.sch _)
+    ⟨M, listAll_decodes A I.sch _ M hclose, hsat⟩
+  exact ⟨f z, by rw [htab, hz]; rfl, hf z hsat'⟩
 
 end FlockArgument

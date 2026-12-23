@@ -1,37 +1,14 @@
 import Flock.Refusals
 import Flock.WitnessZk
 import Flock.ZkServer.Coins
-import Lean.Elab.SyntheticMVars
-import Lean.Meta.Transform
 import evidence.Constructions.Flock.Frames
+import evidence.Constructions.Flock.Inlined
 import verity.protocols.Message
 
 /- One plain circuit table, using the reference verifier's setup and
    refusals. The parent supplies the statement and the verifier's record.
    This module has no sampling algorithm, scheduler or file IO. -/
 namespace Verity.Flock
-
-/-- `inlined% f o x` elaborates `f o x` and unfolds it in place: f's body, at
-    the fields of the operations o. TEMPORARY. It exists only so that a proof
-    written against a plain definition unfolds it to the same term as before
-    the masked profile shared its body. Each definition that uses it has a
-    `rfl` bridge to the shared one. Once the proofs are about the shared
-    ones, delete it and the definitions that use it. -/
-elab "inlined% " t:term : term <= expected => do
-  let e ← Lean.Elab.Term.elabTermEnsuringType t expected
-  Lean.Elab.Term.synthesizeSyntheticMVarsNoPostponing
-  let some body ← Lean.Meta.unfoldDefinition? (← Lean.instantiateMVars e)
-    | throwError "not the application of a definition"
-  -- a field of a constant structure is its value
-  let body ← Lean.Meta.transform body (pre := fun e => do
-    let .const f _ := e.getAppFn | return .continue
-    let some i ← Lean.getProjectionFnInfo? f | return .continue
-    let args := e.getAppArgs
-    unless !i.fromClass && i.numParams < args.size && args[i.numParams]!.isConst do return .continue
-    let some s ← Lean.Meta.unfoldDefinition? args[i.numParams]! | return .continue
-    unless s.isAppOf i.ctorName do return .continue
-    return .visit (Lean.mkAppN s.getAppArgs[i.numParams+i.i]! (args.extract (i.numParams+1) args.size)).headBeta)
-  Lean.Core.betaReduce body
 
 namespace Plain
 open _root_.Flock

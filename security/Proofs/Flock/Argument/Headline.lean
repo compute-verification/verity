@@ -35,17 +35,13 @@ theorem setting_schedule {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {
     (h : setting p sample bound = .ok s) :
     ∃ t sch, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧ _root_.Flock.fast100 t.m = some sch ∧
       s.schedule.points = s.spec.points ∧ s.schedule.mPts = s.spec.mPts := by
-  unfold setting at h
-  obtain ⟨⟨spec, t⟩, hs, h⟩ := except_bind_ok h
-  obtain ⟨hello, -, h⟩ := except_bind_ok h
-  split at h
-  · rename_i rounds hr
-    obtain rfl := Except.ok.inj h
-    unfold _root_.Flock.RecVStar.repRounds at hr
-    rcases hf : _root_.Flock.fast100 t.m with _ | sch
-    · rw [hf] at hr; cases hr
-    · exact ⟨t, sch, hs, hf, rfl, rfl⟩
-  · cases h
+  rw [setting_eq] at h
+  obtain ⟨t, rounds, hs, -, -, hr, -, hp, hw, -⟩ := settingWith_ok Verity.Flock.Plain.ops h
+  change _root_.Flock.RecVStar.repRounds t.m t.c.kLog _ = some rounds at hr
+  unfold _root_.Flock.RecVStar.repRounds at hr
+  rcases hf : _root_.Flock.fast100 t.m with _ | sch
+  · rw [hf] at hr; cases hr
+  · exact ⟨t, sch, hs, hf, hp, hw⟩
 
 /-- **A `fast100` schedule has two levels or more.** -/
 theorem fast100_levels {m : ℕ} {sch : _root_.Flock.Schedule} (h : _root_.Flock.fast100 m = some sch) :
