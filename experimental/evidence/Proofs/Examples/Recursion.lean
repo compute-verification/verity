@@ -141,6 +141,62 @@ theorem independent_abort :
     (normalize independent).protocol.results answer = .ok [none] :=
   ⟨rfl,rfl⟩
 
+-- Both arms request the same bit key. The statement chooses the arm
+-- before either bit arrives. The reserved slots get independent bits.
+namespace Selection
+open Verity Verity.Security
+
+private def src : Interaction Data "P" "V" (Fin 1) Unit :=
+  .cond (k := 1) 0
+    (.apply (n := 0) (.challenge (.bit,1)) Fin.elim0 (.ret fun _ => .inr ()))
+    (.apply (n := 0) (.challenge (.bit,1)) Fin.elim0 (.ret fun _ => .inr ()))
+    (.ret fun _ => .inr 0)
+private def a := normalize src
+
+private abbrev W := Bool × Bool
+private def runs : List W := [(false,false),(false,true),(true,false),(true,true)]
+private def msgs (b : Bool) (w : W) : List Message := [[b],[w.1],[w.2]]
+private def side (_ : Nat) (_ : W) := ()
+
+theorem projected (b : Bool) (w : W) : a.projectedCoins (msgs b w) = [if b then [w.1] else [w.2]] := by
+  cases b <;> with_unfolding_all rfl
+
+-- A challenge is selected even if the run stops just before it arrives.
+theorem before_release :
+    a.locate 1 0 [[true]] = some 1 ∧ a.locate 1 0 [[false]] = none ∧
+    a.locate 1 0 [[false],[true]] = some 2 := by
+  with_unfolding_all exact ⟨rfl,rfl,rfl⟩
+
+theorem uniform (b : Bool) : PublicCoins runs 1 (a.selected 1 0 (msgs b) side)
+    (fun w => (a.projectedCoins (msgs b w))[0]?) := by
+  apply Normalized.publicCoins
+  intro i prior r
+  rw [hits.count _ (fun w => (a.before 1 (msgs b) side i w == some prior) &&
+        ((msgs b w)[i]? == some (List.ofFn r))) (by simp),
+      hits.count _ (fun w => a.before 1 (msgs b) side i w == some prior) (by simp),
+      show List.ofFn r = [r 0] by rfl]
+  match i with
+  | 0 => rfl
+  | 1 =>
+    change (runs.countP (fun w => (some ([[b]],()) == some prior) && ([w.1] == [r 0]))) * 2 ^ 1 =
+      runs.countP (fun _ => some ([[b]],()) == some prior)
+    cases r 0 <;> cases (some ([[b]],()) == some prior) <;> decide
+  | 2 =>
+    change (runs.countP (fun w => (some ([[b],[w.1]],()) == some prior) && ([w.2] == [r 0]))) * 2 ^ 1 =
+      runs.countP (fun w => some ([[b],[w.1]],()) == some prior)
+    simp only [runs,List.countP_cons,List.countP_nil]
+    cases r 0 <;> cases (some ([[b],[true]],()) == some prior) <;>
+      cases (some ([[b],[false]],()) == some prior) <;> decide
+  | k+3 =>
+    have no : ∀ w, a.before 1 (msgs b) side (k+3) w = none := by
+      intro w
+      cases k with
+      | zero => with_unfolding_all rfl
+      | succ k => simp [Normalized.before, msgs,show ¬ k.succ + 3 ≤ 3 by omega]
+    simp [no]
+
+end Selection
+
 open Verity Verity.Security in
 /-- If two independent bits are available and we keep the first when
     it is true and the second otherwise, the result is true on three
