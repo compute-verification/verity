@@ -2,6 +2,7 @@ import Proofs.Flock.Argument.Masked.Point
 import Proofs.Flock.Claims.ZK.PrefixLive
 import Proofs.Flock.Claims.ZK.CutPrefix
 import Proofs.Flock.Claims.Complete.ZkTables.Pass
+import Proofs.Flock.Argument.Masked.Stops.Cut
 
 /-!
 # The stopped runs' prefixes and the throws (`PrefixZ`, `StopZ`)
