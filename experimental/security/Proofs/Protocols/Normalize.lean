@@ -1,3 +1,4 @@
+import security.Proofs.Finite
 import verity.protocols.proof.Normalize
 import security.Proofs.Protocols.Composition
 
@@ -429,25 +430,34 @@ private theorem finalWire {g : Protocol I} {a : Graph I k} {env : Fin k → Nat}
   cases built
   exact imported pre v _ ok placed
 
-open Verity.Properties in
-/-- The normalized child of an accepting period replays at the very
-    declaration approved by policy. Accounting children can be arbitrary.
-    Each slot is selected using only its own prefix in that run. -/
-theorem period_replay {g : Protocol I} {decl : Graph I 0} {policy : Message → Bool}
+open Verity.Properties
+variable {g : Protocol I} {decl : Graph I 0} {policy : Message → Bool}
     {proof : Graph I 1} {accounts : List (Graph I 1)}
-    (src : Interaction I p v (Fin 1) Unit)
+
+/-- Read the declaration and the active transcript from one period.
+    The argument follows policy. Its last position is the verdict. -/
+def projected (a : Normalized I p v 1)
+    (l : Rounds.Layout g v decl (policyCheck v policy :: proof :: accounts))
+    (m : History) : Option (Message × Transcript I v) := do
+  let d ← m[l.d]?.join
+  let r ← l.projections[1]?
+  let xs ← r.positions.dropLast.mapM (fun i => m[i]?.join)
+  guard (policy d && a.canonical (d :: xs))
+  return (d,a.project (d :: xs))
+
+variable (src : Interaction I p v (Fin 1) Unit)
     (prepared : Graph.ofRounds 1 (normalize src).protocol = .ok proof)
-    (built : (period v decl policy proof accounts).bind lower = .ok g)
-    {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k → Bool)
-    (P : Program Op n) (t : RunInputs I n)
+    (l : Rounds.Layout g v decl (policyCheck v policy :: proof :: accounts))
+    {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k → Bool) (P : Program Op n)
+
+include prepared in
+/-- Use the layout from period_layout. The argument replays at exactly
+    the declaration approved by policy, whatever its siblings do. -/
+theorem period_replay (t : RunInputs I n)
     (yes : (observe eval g p v 0 P t).verdict = some true) :
-    ∃ l : Rounds.Layout g v decl (policyCheck v policy :: proof :: accounts),
-      ∃ m d r js xs, Program.play g p t.input t.reply = .ok m ∧
-      m[l.d]?.join = some d ∧ policy d = true ∧
-      l.projections[1]? = some r ∧ r.positions = js ++ [r.result] ∧
-      js.mapM (fun i => m[i]?.join) = some xs ∧ (normalize src).canonical (d :: xs) = true ∧
-      (replay src (fun _ => d)).run ((normalize src).project (d :: xs)) = some ((fun _ => [true]),[]) := by
-  obtain ⟨l⟩ := period_layout built
+    ∃ m d ts, Program.play g p t.input t.reply = .ok m ∧ policy d = true ∧
+      projected (normalize src) l m = some (d,ts) ∧
+      (replay src (fun _ => d)).run ts = some ((fun _ => [true]),[]) := by
   obtain ⟨m,d,ran,declared,ok,all⟩ := l.accepted eval P t yes
   have diff : v ≠ p := by
     obtain ⟨_,_,selected,_⟩ := positive eval P t yes
@@ -474,9 +484,46 @@ theorem period_replay {g : Protocol I} {decl : Graph I 0} {policy : Message → 
   subst msgs
   obtain ⟨canonical,accepted⟩ := Bool.and_eq_true_iff.mp (List.cons.inj (Option.some.inj approved)).1
   have done := erase src _ canonical accepted
-  exact ⟨l,m,d,r,js,_,ran,declared,ok,by rw [eq]; rfl,loc,seen,canonical,by
-    simpa [show (fun i : Fin 1 => (d :: xs)[i.val]?.getD []) = fun _ => d by
-      funext i; rw [Subsingleton.elim i 0]; rfl] using done⟩
+  refine ⟨m,d,(normalize src).project (d :: xs),ran,ok,?_,?_⟩
+  · simp [projected,declared,eq,loc,seen,ok,canonical,guard]
+  · simpa [show (fun i : Fin 1 => (d :: xs)[i.val]?.getD []) = fun _ => d by
+      funext i; rw [Subsingleton.elim i 0]; rfl] using done
+
+include prepared in
+/-- A uniform bound for each approved, harmful declaration lifts to
+    the whole period. Fix the prefix h before releasing the fresh tape.
+    The caller has to identify the declaration and projected messages
+    in the actual run, including which challenges were used. -/
+theorem period_bound
+    {H W : Type} (prefixes : List H) (fresh : List W) (input : H × W → RunInputs I n)
+    (d : H → Message) (bad : H → Prop) (messages : H → W → Transcript I v)
+    (aligned : ∀ h ∈ prefixes, ∀ w ∈ fresh, ∀ m,
+      Program.play g p (input (h,w)).input (input (h,w)).reply = .ok m →
+      consistent (· = (d h,messages h w)) (projected (normalize src) l m))
+    {limit : Nat} (bound : ∀ h ∈ prefixes, bad h → policy (d h) = true →
+      hits fresh (fun w => (replay src (fun _ => d h)).run (messages h w) =
+        some (fun _ => [true],[])) ≤ limit) :
+    hits (prefixes.flatMap fun h => fresh.map (Prod.mk h))
+      (fun z => (observe eval g p v 0 P (input z)).verdict = some true ∧ bad z.1) ≤
+      prefixes.length * limit := by
+  let event := fun z : H × W => (observe eval g p v 0 P (input z)).verdict = some true ∧ bad z.1
+  have project (z : H × W) (mem : z ∈ prefixes.flatMap fun h => fresh.map (Prod.mk h))
+      (yes : event z) : z.1 ∈ prefixes ∧ bad z.1 ∧ policy (d z.1) = true ∧
+      (replay src (fun _ => d z.1)).run (messages z.1 z.2) = some (fun _ => [true],[]) := by
+    obtain ⟨h,hh,mem⟩ := List.mem_flatMap.mp mem
+    obtain ⟨w,hw,rfl⟩ := List.mem_map.mp mem
+    obtain ⟨m,x,ts,ran,ok,found,accepted⟩ :=
+      period_replay src prepared l eval P (input (h,w)) yes.1
+    obtain ⟨rfl,rfl⟩ := Prod.mk.inj (aligned h hh w hw m ran (x,ts) found)
+    exact ⟨hh,yes.2,ok,accepted⟩
+  rw [hits.restrict]
+  refine hits.sequential prefixes fresh (fun h => h ∈ prefixes ∧ bad h ∧ policy (d h) = true)
+    _ List.countP_le_length ?_ ?_
+  · rintro z ⟨mem,yes⟩
+    obtain ⟨hh,lost,ok,_⟩ := project z mem yes
+    exact ⟨hh,lost,ok⟩
+  · rintro h ⟨hh,lost,ok⟩
+    exact Nat.le_trans (hits.mono _ (fun w e => (project (h,w) e.1 e.2).2.2.2)) (bound h hh lost ok)
 
 end
 end Rounds.Normalize
