@@ -8,14 +8,19 @@ import Proofs.Constructions.Network.Adapter
 /-!
 # Network accounting: the reader's map
 
-The attester sits on a unit's links, records what it releases bucket by bucket, and signs each window's record. **Two
-deployed checks read those records, over different inputs, and no Lean composes them:**
+**Two deployed checks read the attester's records, over different inputs. Onsite's list runs only the second, and no Lean
+composes them.**
 
 * the **records check** (`network-records`, `NetworkVerifier.Records.protocol.check`) compares each egress record with the
-  schedule the prover declares. The relay's own audit runs it; no configuration's list does.
-* the **period check** (`network-period`, `NetworkVerifier.Period.protocol.check`) is the communication entry of onsite's
-  list. It sees no frame: it compares registrations, certificates and one-stage answers, and publishes `K`, a bound in
-  bits on what a covert sender moves.
+  schedule the prover declares. Its launcher, `Audit` (`verity/protocols/accounting/network/verifier/lean_audit.py:281`),
+  is called by tests alone: the relay's own check runs a third program, `network-rows` (`RowsAudit`), which this package
+  does not cover.
+* the **period check** (`network-period`, `NetworkVerifier.Period.protocol.check`) is onsite's `communication` entry
+  (`verity/protocols/onsite/verifier/lean/CoreOnsite.lean:100`). It sees no frame: it compares registrations, certificates
+  and one-stage answers, and publishes `K`, a bound in bits on what a covert sender moves.
+
+So `sound`, the theorem about traffic, is about a check no configuration runs. The attester sits on a unit's links,
+records what it releases bucket by bucket, and signs each window's record.
 
 ## The files
 
@@ -25,7 +30,7 @@ deployed checks read those records, over different inputs, and no Lean composes 
   `answersVerified_vacuous`.
 * `Sound.lean`: `sound`, `traffic`, `bits_out`, `patterns_le`, and the two limits `content_free`, `unsigned_any_key`.
 * `Leak.lean`: `secrets_le`, `accepted_secrets_le`, `window_error`, `default_floor`.
-* `Complete.lean`: `complete`, `witness`, `period_witness`.
+* `Complete.lean`: `complete`, `witness`, `unsigned_accepted`, `period_witness`.
 * `Adapter.lean`: the only file that reads Core: `sound_of_run`, `carries`, `arrivals`, `arrivals_length`.
 
 ## Headlines
@@ -77,11 +82,14 @@ crossed the link is `Device.Honest`. That no traffic passes beside it is `Mediat
 
 ## For Core: what looks wrong (recorded, not fixed)
 
+* **The check that compares traffic with a declaration is not the one that runs.** Onsite's list has the period check
+  (`CoreOnsite.lean:100`); the records check has only `lean_audit.py:281`, which tests call. No Lean composes them.
 * **The period check does not verify the answers it reads** (checked: `answersVerified_vacuous`). The deployed open
   `AnswersVerified` is false as soon as one accepted period has an answer. The host must run the one-stage verifier.
 * **The jitter bound is the caller's** (checked: `jitter_unread`): the verdict is the same at any, and at 1 `K`'s jitter
   term is 0. `free`, each audit's count of unregistered inputs, is the caller's too, and `K` adds it as given.
-* **Unsigned records are accepted, under any key** (checked: `unsigned_any_key`).
+* **Unsigned records are accepted, under any key** (checked: `unsigned_any_key`,
+  and `unsigned_accepted`, a unit of raw records with an empty key).
 * **`K` has a large floor** (checked: `default_floor`): 249,600 bits for one execution phase of a minute at the default
   schedule, from the schedules' and the cells' terms alone, which are the same count taken twice.
 * **The published `eps` is the `δ` part only.** The knowledge error and the two collision terms of `window_error` are in no

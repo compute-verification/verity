@@ -247,7 +247,8 @@ theorem bits_out (fit : EvidenceFits p a) {seen : List (Seen p)} (h : Relation p
     omega
 
 /-- **Traffic that different openings explain**: from a finite set of openings with jitter classes below `J`, accepted
-runs show at most `#A · J^(W·T)` traffic patterns. -/
+runs show at most `#A · J^(W·T)` traffic patterns. The bound is weak: the advice is the whole opening, and nothing in the
+records check ties an opening to the ingress, so acceptance alone gives no useful bound on a leak (`content_free`). -/
 theorem patterns_le (A : Finset Evidence) (J : ℕ) :
     {seen : List (Seen p) | seen.length = buckets p ∧ (∀ x ∈ seen, x.jitter < J) ∧ ∃ a ∈ A, Relation p a seen}.encard ≤
       ((A.card * J ^ buckets p : ℕ) : ℕ∞) := by
