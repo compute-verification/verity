@@ -5,6 +5,9 @@ import Proofs.Constructions.Pous.Sound
 import Proofs.Constructions.Pous.Complete
 import Proofs.Constructions.Pous.Adapter
 import Proofs.Constructions.Pous.Witness
+import Proofs.Constructions.Pous.Setup
+import Proofs.Constructions.Pous.Verdict
+import Proofs.Constructions.Pous.Timed
 
 /-!
 # PoUS, proof of useful space
@@ -28,6 +31,9 @@ Section 5 of `experimental/security/README.md` states the question this answers.
 * `Sound.lean`, `Complete.lean`: the theorems below.
 * `Adapter.lean`: the only file that reads Core: `IdealKeys`, `QueryFree`, `Core.fresh` and `Core.sound_of_run`.
 * `Witness.lean`: which hypotheses hold together with an accept, and the list's point.
+* The family's other checks, each with its relation, soundness, completeness and Core adapter: `Setup.lean`, the
+  setup check (`SetupProtocol.check`, the run check's tie); `Verdict.lean`, the memory challenger's verdict
+  (`Judge.judge`, the run check's last step); `Timed.lean`, the timed audit's verdict (`TimedAudit.verdict`).
 
 Headlines:
 
@@ -48,6 +54,9 @@ Headlines:
 * `certify_list`, `list_outside`, `list_refusals`, `list_rounds`, `list_drop_one`: at the point onsite's list runs
   (9 blocks, 8 challenges, 3 ms) an accept certifies nothing, no PoUS statement applies, and no bound of the argument's
   kind is below `38/100`.
+* `setup_sound`, `verdict_sound` and `judge_sound`, `timed_sound` (no assumption): the setup check's, the challenger
+  verdict's and the timed audit's accepts establish their relations, the last two up to a break; `verify_setup` and
+  `verify_verdict`: every accept of `verify` holds an accept of the first two.
 
 Imported from the deployed tree: `RunCertifiesAt` and `runCertifiesAt` (`Proofs/Properties/Pous/RunAt.lean`),
 `RunProtocol.check`, `accepts_iff`, `accepts_deployed` (the executable), `periodHeldDeployed`, `endToEndRingDeployed`,
