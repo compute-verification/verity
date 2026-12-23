@@ -166,10 +166,10 @@ theorem zWith_readZ (z : ZkHidden.ZkTab t) (w : Claims.Flock.Wit) (cell : Claims
   exact (Claims.ZKMal.Masked.toZ_wordOfBits _ v).symm
 
 /-- The one table's setup is `t`'s. -/
-theorem stZ_eq (t : _root_.Flock.Stmt) : stZ t = _root_.Flock.Setup.ofCircuit t := by
+theorem stZ_setup (t : _root_.Flock.Stmt) : stZ t = _root_.Flock.Setup.ofCircuit t := by
   simp [stZ, FlockDeploy.tabsOf]
 
-theorem stZ_m (t : _root_.Flock.Stmt) : (stZ t).m = t.m := by rw [stZ_eq]; rfl
+theorem stZ_m (t : _root_.Flock.Stmt) : (stZ t).m = t.m := by rw [stZ_setup]; rfl
 
 /-- **Table bit `a` of a one-table witness is its trace's** (`zOf_traces` at `tracesOf`). -/
 theorem zOf_tracesOf (w : Claims.Flock.Wit) (a : Fin (2 ^ t.m)) :
@@ -648,7 +648,7 @@ theorem merkle_ctxZ (hc : CtxZ s t) : (stZ t).merkle = _root_.Flock.MerkleScheme
   obtain ⟨p, sample, h, hT, hcnt, hs⟩ := hc
   obtain ⟨hst, -, -⟩ := masked_setupHidden hT hcnt hs
   have hl : (Verity.Flock.Masked.tags s.profile.files).merkleLeaf = "hm96-sha512/v1" := hT.leaf
-  rw [stZ_eq]
+  rw [stZ_setup]
   exact FlockSoundness.Discharge.Hidden.setupHidden_hm96 hl hst
 
 /-- **The commitments from the source's leaves, but what only the final message reads** (`SrcCommitZ` with each side
@@ -676,8 +676,8 @@ of its leaves (`commit0Cut_eqZ`, `padsTreeCut_eqZ`). -/
 theorem srcCommitZE (z : ZkHidden.ZkTab t) : SrcCommitZE s t z := by
   intro hc w _ c cell l
   have hms := merkle_ctxZ hc
-  have hm : (stZ t).m = t.m := by rw [stZ_eq]; rfl
-  have hk : (stZ t).kLog = t.c.kLog := by rw [stZ_eq]; rfl
+  have hm : (stZ t).m = t.m := by rw [stZ_setup]; rfl
+  have hk : (stZ t).kLog = t.c.kLog := by rw [stZ_setup]; rfl
   refine ⟨?_, fun r => ?_⟩
   · congr 1
     rw [eraseC_commit0Cut, hms]
@@ -707,5 +707,32 @@ theorem srcCommitZE (z : ZkHidden.ZkTab t) : SrcCommitZE s t z := by
     show ((srcZk s t z c w cell 0).rep r.val).padLeaf q = _
     rw [srcZk_padLeaf, padLeafC_cutZk z c w cell r hq', padExeZ z c w cell r ⟨q, hq'⟩]
     simp only [padsZ, hlay]
+
+/-! ## What the source sessions read of the cell's reading -/
+
+/-- **The reading's mask words are the cell's** (`ReadMaskZ` of `Masked/Sources/Piop.lean`): the table the model's view
+masks is the model witness of the witness masked from the cell. -/
+theorem readMaskZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell)
+    (w : Claims.Flock.Wit) :
+    Composed.zWith t (witZk z.table t w) (cellRandZk z c cell).1.1 = witZk z.table t (maskWZ t w cell) := by
+  rw [cellRandZk_eq]
+  exact zWith_readZ z w cell
+
+/-- **The reading's pads are the cell's** (`ReadPadsZ` of `Masked/Sources/Piop.lean`): rep `r`'s free pad `k < n_E` is
+`maskTape`'s pad `h 0 r k` (the deployed `srcE_masked`'s `tH`). -/
+theorem readPadsZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
+    (k : Fin ((tabZk z.table t).T (czZk s t z.table c)).tab.nE) :
+    (((cellRandZk z c cell).1.2.2.1 r).1 k : 𝔽) = FlockLevel3.GF128.of ((maskTape cell).h 0 r k.val) := by
+  have hc : 0 < Claims.Flock.zkTableCap := by decide
+  have hz := Claims.ZKMal.Masked.fits_zkTab Claims.ZKMal.Masked.PE z
+  have hk : k.val < 2 ^ 64 + 4 :=
+    lt_of_lt_of_le k.isLt (le_trans (Claims.ZKMal.Masked.Fits.nE' hz) (by norm_num))
+  rw [cellRandZk_eq]
+  show cell.1.2.2.1 r (Claims.ZKMal.Masked.hEmb hz (.inl k)) = FlockLevel3.GF128.of
+    (Claims.ZKMal.Masked.fAt 0 (fun r => Claims.ZKMal.Masked.fAt 0
+      ((Claims.ZKMal.Masked.cellAt (fun _ => cell) 0).1.2.2.1 r) k.val) r.val)
+  rw [Claims.ZKMal.Masked.cellAt_lt (fun _ => cell) hc, Claims.ZKMal.Masked.fAt_lt _ _ r.isLt]
+  simp only [Claims.ZKMal.Masked.fAt, hk, ↓reduceDIte]
+  rfl
 
 end FlockArgument.Masked
