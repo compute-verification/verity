@@ -33,25 +33,12 @@ variable {Q R S : Type}
 
 /-- Word `l` of a row's bytes, four little-endian bytes. -/
 def w32 (v : ByteArray) (l : ℕ) : ℕ :=
-  v[4 * l]!.toNat ||| v[4 * l + 1]!.toNat <<< 8 ||| v[4 * l + 2]!.toNat <<< 16 ||| v[4 * l + 3]!.toNat <<< 24
-
-theorem or_shift {a i : ℕ} (b : ℕ) (ha : a < 2 ^ i) : (a ||| b <<< i) = a + b * 2 ^ i := by
-  rw [Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt ha, Nat.shiftLeft_eq, Nat.add_comm]
-
-theorem w32_eq (v : ByteArray) (l : ℕ) : w32 v l = v[4 * l]!.toNat + v[4 * l + 1]!.toNat * 256 +
-    v[4 * l + 2]!.toNat * 65536 + v[4 * l + 3]!.toNat * 16777216 := by
-  have h0 := (v[4 * l]!).toNat_lt
-  have h1 := (v[4 * l + 1]!).toNat_lt
-  have h2 := (v[4 * l + 2]!).toNat_lt
-  unfold w32
-  rw [or_shift _ (show _ < 2 ^ 8 by omega), or_shift _ (show _ < 2 ^ 16 by omega),
-    or_shift _ (show _ < 2 ^ 24 by omega)]
-  norm_num
+  v[4 * l]!.toNat + v[4 * l + 1]!.toNat * 256 + v[4 * l + 2]!.toNat * 65536 + v[4 * l + 3]!.toNat * 16777216
 
 theorem w32_lt (v : ByteArray) (l : ℕ) : w32 v l < 2 ^ 32 := by
   have := (v[4 * l]!).toNat_lt; have := (v[4 * l + 1]!).toNat_lt; have := (v[4 * l + 2]!).toNat_lt
   have := (v[4 * l + 3]!).toNat_lt
-  rw [w32_eq]; omega
+  unfold w32; omega
 
 /-- **A row is the bytes of its words**: the converse of `parseRow_wordBytes`. -/
 theorem wordBytes_w32 {v : ByteArray} {k : ℕ} (hv : v.size = 4 * k) : wordBytes (w32 v) k = v := by
@@ -73,7 +60,7 @@ theorem wordBytes_w32 {v : ByteArray} {k : ℕ} (hv : v.size = 4 * k) : wordByte
     have := ((⟨data⟩ : ByteArray)[4 * (n / 4) + 1]!).toNat_lt
     have := ((⟨data⟩ : ByteArray)[4 * (n / 4) + 2]!).toNat_lt
     have := ((⟨data⟩ : ByteArray)[4 * (n / 4) + 3]!).toNat_lt
-    rw [w32_eq]
+    unfold w32
     interval_cases b <;>
       simp only [pow_zero, pow_one, Nat.div_one, Nat.add_zero, show (256 : ℕ) ^ 2 = 65536 from rfl,
         show (256 : ℕ) ^ 3 = 16777216 from rfl] <;> omega
@@ -148,16 +135,6 @@ theorem words_low {rows cols : List ℕ} {f : ℕ → ℕ → ℕ} {M : Array (A
   rw [getElem!_pos rows a ha, getElem!_pos cols b hb, getElem!_pos M a hMa, getElem!_pos _ b (by omega)] at this
   simpa using this
 
-/-- A commitment whose words are a tile's checked words below `2^32`. -/
-theorem commitWords_low {c : Commit} {rows cols : List ℕ} {ch : Words.Checked} (hc : ch.c.size = rows.length)
-    (hu : ch.u.size = rows.length) (hs : ∀ a < rows.length, ch.c[a]!.size = cols.length ∧ ch.u[a]!.size = cols.length)
-    (hw : ∀ a < rows.length, ∀ b < cols.length, c.ticket rows[a]! cols[b]! = (ch.c[a]!)[b]! % 2 ^ 32 ∧
-      c.useful rows[a]! cols[b]! = (ch.u[a]!)[b]! % 2 ^ 32) : commitWords c rows cols = low ch := by
-  unfold commitWords low
-  congr 1
-  · exact words_low hc (fun a ha => (hs a ha).1) fun a ha b hb => (hw a ha b hb).1
-  · exact words_low hu (fun a ha => (hs a ha).2) fun a ha b hb => (hw a ha b hb).2
-
 /-! ## The values a run shows -/
 
 /-- Tile `tid` of pass `pi`, one of `T`, opened by `op` as `o`, accepted, and the pass's tile `pos, rows, cols`. -/
@@ -165,11 +142,11 @@ def Shown (passes : List Pass) (T : ℕ × ℕ → Prop) (op : ℕ → ℕ → E
     (o : TileOpening) (pos : ℕ) (rows cols : List ℕ) : Prop :=
   T (pi, tid) ∧ passes[pi]? = some p ∧ op pi tid = .ok o ∧ Accepted p tid o ∧ p.tile? tid = some (pos, rows, cols)
 
-/-- A shown tile opens row `i` of the side `side` of record key `u` (its call or its fixed operand, by `key`) as `v`. -/
+/-- A shown tile opens row `i` of the side `side` as `v`, where `key` of its call is `u`. -/
 def ShowsRow (passes : List Pass) (T : ℕ × ℕ → Prop) (op : ℕ → ℕ → Except String TileOpening)
-    (side : TileOpening → List LeafOpening) (key : UnitRecord → ℕ) (u i : ℕ) (v : ByteArray) : Prop :=
-  ∃ pi tid p o pos rows cols lo, Shown passes T op pi tid p o pos rows cols ∧ key p.records[pos]! = u ∧
-    lo ∈ side o ∧ lo.position = i ∧ v = openedValue lo.value
+    (side : Side) (key : Matmul → ℕ) (u i : ℕ) (v : ByteArray) : Prop :=
+  ∃ pi tid p o pos rows cols lo, Shown passes T op pi tid p o pos rows cols ∧ key p.records[pos]!.matmul = u ∧
+    lo ∈ side.openings o ∧ lo.position = i ∧ v = openedValue lo.value
 
 /-- A shown tile of call `u` checks the words `t` (C̃, U) at row `i` and column `j`. -/
 def ShowsWords (passes : List Pass) (T : ℕ × ℕ → Prop) (op : ℕ → ℕ → Except String TileOpening) (u i j : ℕ)
@@ -182,7 +159,7 @@ def ShowsWords (passes : List Pass) (T : ℕ × ℕ → Prop) (op : ℕ → ℕ 
 open Classical in
 /-- The words of the rows a run shows, zero where it shows none. -/
 noncomputable def rowsOf (passes : List Pass) (T : ℕ × ℕ → Prop) (op : ℕ → ℕ → Except String TileOpening)
-    (side : TileOpening → List LeafOpening) (key : UnitRecord → ℕ) (u : ℕ) : Codes := fun i =>
+    (side : Side) (key : Matmul → ℕ) (u : ℕ) : Codes := fun i =>
   if h : ∃ v, ShowsRow passes T op side key u i v then w32 h.choose else fun _ => 0
 
 open Classical in
@@ -210,11 +187,11 @@ noncomputable def workloadOf (passes : List Pass) (T : ℕ × ℕ → Prop) (op 
     Workload :=
   ⟨⟨((passes.flatMap (·.records)).map (·.matmul.index + 1)).sum,
     fun u => ((recOf passes u).map fun r => ⟨r.matmul.m, r.matmul.n, r.matmul.k⟩).getD ⟨0, 0, 0⟩,
-    fun u => ((recOf passes u).map (·.matmul.weight)).getD 0⟩, rowsOf passes T op (·.b) (·.matmul.weight)⟩
+    fun u => ((recOf passes u).map (·.matmul.weight)).getD 0⟩, rowsOf passes T op .b (·.weight)⟩
 
 /-- **The trace a run shows**: each call's A rows and checked words, as its tiles open them. -/
 noncomputable def traceOf (passes : List Pass) (T : ℕ × ℕ → Prop) (op : ℕ → ℕ → Except String TileOpening) : Trace :=
-  fun u => (recOf passes u).map fun _ => ⟨rowsOf passes T op (·.a) (·.matmul.index) u,
+  fun u => (recOf passes u).map fun _ => ⟨rowsOf passes T op .a (·.index) u,
     fun i j => (wordsOf passes T op u i j).1, fun i j => (wordsOf passes T op u i j).2⟩
 
 /-- The run's salt, and the root of fixed operand `w` in the first pass that calls it. -/
@@ -234,14 +211,14 @@ def OneOperand (passes : List Pass) : Prop :=
 with one SHA-512 digest. -/
 def BreakOn (passes : List Pass) (T : ℕ × ℕ → Prop) (op : ℕ → ℕ → Except String TileOpening) : Prop :=
   ∃ pi tid pi' tid' p p' o o', T (pi, tid) ∧ T (pi', tid') ∧ passes[pi]? = some p ∧ passes[pi']? = some p' ∧
-    op pi tid = .ok o ∧ op pi' tid' = .ok o' ∧ Collides (tileHashed p tid o) (tileHashed p' tid' o')
+    op pi tid = .ok o ∧ op pi' tid' = .ok o' ∧ Collides (· ∈ tileHashed p tid o) (· ∈ tileHashed p' tid' o')
 
 /-- **Two of the prover's openings collide**: an explicit SHA-512 collision on messages of the run's own openings. -/
 abbrev SelfBreak (pl : Plan) (opener : ℕ → ℕ → Except String TileOpening) : Prop :=
   BreakOn pl.passes (· ∈ pl.todo) opener
 
 theorem rowsOf_lt {passes : List Pass} {T : ℕ × ℕ → Prop} {op : ℕ → ℕ → Except String TileOpening}
-    {side : TileOpening → List LeafOpening} {key : UnitRecord → ℕ} (u i l : ℕ) :
+    {side : Side} {key : Matmul → ℕ} (u i l : ℕ) :
     rowsOf passes T op side key u i l < 2 ^ 32 := by
   unfold rowsOf
   split
@@ -294,52 +271,6 @@ theorem layout_of {i : Input} {pl : Plan} (hpl : plan i = .ok pl) (ht : i.testIn
 
 /-! ## Binding -/
 
-/-- The messages hashed in checking one row of an opening are among the tile's. -/
-theorem hashed_a {p : Pass} {tid pos : ℕ} {rows cols : List ℕ} {o : TileOpening} {lo : LeafOpening} {d : RowsDomain}
-    (ht : p.tile? tid = some (pos, rows, cols)) (hlo : lo ∈ o.a)
-    (hd : rowsDomain (activationBinding p.salt p.records[pos]!.matmul.index) p.records[pos]!.matmul.index
-      p.records[pos]!.matmul.m HM96 false = .ok d) : rowsHashed d lo ⊆ tileHashed p tid o := fun x hx => by
-  unfold tileHashed
-  rw [ht]
-  refine List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_flatMap.2 ⟨lo, hlo, ?_⟩)))
-  simp only [treeHashed]
-  rw [hd]
-  exact hx
-
-theorem hashed_b {p : Pass} {tid pos : ℕ} {rows cols : List ℕ} {o : TileOpening} {lo : LeafOpening} {d : RowsDomain}
-    (ht : p.tile? tid = some (pos, rows, cols)) (hlo : lo ∈ o.b)
-    (hd : rowsDomain (weightBinding p.records[pos]!.matmul.weight) (-2) p.records[pos]!.matmul.n HM96 false = .ok d) :
-    rowsHashed d lo ⊆ tileHashed p tid o := fun x hx => by
-  unfold tileHashed
-  rw [ht]
-  refine List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨lo, hlo, ?_⟩)))
-  simp only [treeHashed]
-  rw [hd]
-  exact hx
-
-theorem opens_ok {dom : Except String RowsDomain} {root : ByteArray} {s : String} {lo : LeafOpening}
-    (h : opens dom root s lo = true) : ∃ d, dom = .ok d := by
-  cases dom with
-  | error => cases h
-  | ok d => exact ⟨d, rfl⟩
-
-/-- What a shown tile's check gives: its rows' positions and openings, and the words it forms. -/
-theorem shown_means {passes : List Pass} {T : ℕ × ℕ → Prop} {op : ℕ → ℕ → Except String TileOpening}
-    {pi tid pos : ℕ} {p : Pass} {o : TileOpening} {rows cols : List ℕ} (h : Shown passes T op pi tid p o pos rows cols) :
-    ∃ ops ch, o.a.map (·.position) = rows ∧ o.b.map (·.position) = cols ∧
-      o.a.all (opens (rowsDomain (activationBinding p.salt p.records[pos]!.matmul.index) p.records[pos]!.matmul.index
-        p.records[pos]!.matmul.m HM96 false) p.rootsA[pos]! ROW_SCHEMA) ∧
-      o.b.all (opens (rowsDomain (weightBinding p.records[pos]!.matmul.weight) (-2) p.records[pos]!.matmul.n HM96 false)
-        ((p.weightRoots.lookup p.records[pos]!.matmul.weight).getD ByteArray.empty) ROW_SCHEMA) ∧
-      formed p (noiseOf p tid) rows cols p.records[pos]!.matmul o = .ok (ops, ch) ∧
-      Words.leaf ch = openedValue o.leaf.value := by
-  obtain ⟨-, -, -, hacc, ht⟩ := h
-  obtain ⟨_, hb⟩ := hacc.means
-  obtain ⟨pos', rows', cols', ops, ch, ht', ha, hb, -, hoa, hob, -, hf, hl, -⟩ := tileAcceptMeans p _ tid o _ hb
-  rw [ht, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at ht'
-  obtain ⟨rfl, rfl, rfl⟩ := ht'
-  exact ⟨ops, ch, ha, hb, hoa, hob, hf, hl⟩
-
 /-- Two tiles of one record that share a cell are one tile. -/
 theorem tile_unique {p : Pass} (h64 : p.scheme.tileM = 64 ∧ p.scheme.tileN = 64) {tid tid' pos i j : ℕ}
     {rows cols rows' cols' : List ℕ} (ht : p.tile? tid = some (pos, rows, cols))
@@ -373,24 +304,23 @@ theorem tile_unique {p : Pass} (h64 : p.scheme.tileM = 64 ∧ p.scheme.tileN = 6
 section
 variable {passes : List Pass} {T : ℕ × ℕ → Prop} {op : ℕ → ℕ → Except String TileOpening}
 
-/-- A shown row is the row `rowsOf` reads, if any two shown rows at one position of one key bind. -/
-theorem rowsOf_eq {side : TileOpening → List LeafOpening} {key : UnitRecord → ℕ} (hb : ¬ BreakOn passes T op)
-    (hbind : ∀ pi tid p o pos rows cols lo pi' tid' p' o' pos' rows' cols' lo',
+/-- A shown row is the row `rowsOf` reads, if one key names one tree and one root. -/
+theorem rowsOf_eq {side : Side} {key : Matmul → ℕ} (hb : ¬ BreakOn passes T op)
+    (names : ∀ {pi tid p o pos rows cols pi' tid' p' o' pos' rows' cols'},
       Shown passes T op pi tid p o pos rows cols → Shown passes T op pi' tid' p' o' pos' rows' cols' →
-      key p.records[pos]! = key p'.records[pos']! → lo ∈ side o → lo' ∈ side o' → lo.position = lo'.position →
-      lo.value = lo'.value ∨ Collides (tileHashed p tid o) (tileHashed p' tid' o'))
+      key p.records[pos]!.matmul = key p'.records[pos']!.matmul →
+      side.tree p p.records[pos]!.matmul = side.tree p' p'.records[pos']!.matmul ∧ side.root p pos = side.root p' pos')
     {pi tid pos : ℕ} {p : Pass} {o : TileOpening} {rows cols : List ℕ} {lo : LeafOpening}
-    (h : Shown passes T op pi tid p o pos rows cols) (hlo : lo ∈ side o) :
-    rowsOf passes T op side key (key p.records[pos]!) lo.position = w32 (openedValue lo.value) := by
-  have hex : ∃ v, ShowsRow passes T op side key (key p.records[pos]!) lo.position v :=
+    (h : Shown passes T op pi tid p o pos rows cols) (hlo : lo ∈ side.openings o) :
+    rowsOf passes T op side key (key p.records[pos]!.matmul) lo.position = w32 (openedValue lo.value) := by
+  have hex : ∃ v, ShowsRow passes T op side key (key p.records[pos]!.matmul) lo.position v :=
     ⟨_, pi, tid, p, o, pos, rows, cols, lo, h, rfl, hlo, rfl, rfl⟩
   unfold rowsOf
   rw [choose_of hex]
   obtain ⟨pi', tid', p', o', pos', rows', cols', lo', h', hk, hlo', hpos, hv⟩ := hex.choose_spec
-  rw [hv]
-  rcases hbind _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h' h hk hlo' hlo hpos with he | hc
-  · rw [he]
-  · exact absurd ⟨pi', tid', pi, tid, p', p, o', o, h'.1, h.1, h'.2.1, h.2.1, h'.2.2.1, h.2.2.1, hc⟩ hb
+  obtain ⟨tree, root⟩ := names h' h hk
+  rw [hv, (side_bind h'.2.2.2.1 h.2.2.2.1 h'.2.2.2.2 h.2.2.2.2 tree root hlo' hlo hpos).resolve_right fun hc =>
+    hb ⟨pi', tid', pi, tid, p', p, o', o, h'.1, h.1, h'.2.1, h.2.1, h'.2.2.1, h.2.2.1, hc⟩]
 
 theorem shown_record {pi tid pos : ℕ} {p : Pass} {o : TileOpening} {rows cols : List ℕ}
     (h : Shown passes T op pi tid p o pos rows cols) : p.records[pos]? = some p.records[pos]! := by
@@ -418,42 +348,21 @@ theorem extract_on {i : Input} {pl : Plan} (hpl : plan i = .ok pl) (ht : i.testI
     fun {pi tid p o pos rows cols pi' tid' p' o' pos' rows' cols'} h h' he => by
       obtain ⟨rfl, rfl⟩ := hinj h.2.1 (shown_record h) h'.2.1 (shown_record h') he
       exact ⟨rfl, Option.some.inj (h.2.1.symm.trans h'.2.1), rfl⟩
-  have hA := fun {pi tid p o pos rows cols lo} => @rowsOf_eq pl.passes T op (·.a) (·.matmul.index) hb
-    (fun pi tid p o pos rows cols lo pi' tid' p' o' pos' rows' cols' lo' h h' hk hlo hlo' hpos => by
-      obtain ⟨rfl, rfl, rfl⟩ := same h h' hk
-      obtain ⟨-, -, -, -, hoa, -⟩ := shown_means h
-      obtain ⟨-, -, -, -, hoa', -⟩ := shown_means h'
-      have ho := List.all_eq_true.1 hoa lo hlo
-      have ho' := List.all_eq_true.1 hoa' lo' hlo'
-      obtain ⟨d, hd⟩ := opens_ok ho
-      rw [hd] at ho ho'
-      exact (openingBinds _ _ _ _ d _ _ lo lo' hd hpos ho ho').imp_right fun hc =>
-        Collides.mono (L := rowsHashed d lo) (L' := rowsHashed d lo') hc (hashed_a h.2.2.2.2 hlo hd)
-          (hashed_a h'.2.2.2.2 hlo' hd)) pi tid p o pos rows cols lo
-  have hB := fun {pi tid p o pos rows cols lo} => @rowsOf_eq pl.passes T op (·.b) (·.matmul.weight) hb
-    (fun pi tid p o pos rows cols lo pi' tid' p' o' pos' rows' cols' lo' h h' hk hlo hlo' hpos => by
-      obtain ⟨hn, hr⟩ := hone p (List.mem_of_getElem? h.2.1) p' (List.mem_of_getElem? h'.2.1) _
-        (List.mem_of_getElem? (shown_record h)) _ (List.mem_of_getElem? (shown_record h')) hk
-      obtain ⟨-, -, -, -, -, hob, -⟩ := shown_means h
-      obtain ⟨-, -, -, -, -, hob', -⟩ := shown_means h'
-      have ho := List.all_eq_true.1 hob lo hlo
-      have ho' := List.all_eq_true.1 hob' lo' hlo'
-      rw [← hk, ← hn, ← hr] at ho'
-      obtain ⟨d, hd⟩ := opens_ok ho
-      rw [hd] at ho ho'
-      have hd' : rowsDomain (weightBinding p'.records[pos']!.matmul.weight) (-2) p'.records[pos']!.matmul.n HM96 false =
-          .ok d := by rw [← hk, ← hn]; exact hd
-      exact (openingBinds _ _ _ _ d _ _ lo lo' hd hpos ho ho').imp_right fun hc =>
-        Collides.mono (L := rowsHashed d lo) (L' := rowsHashed d lo') hc (hashed_b h.2.2.2.2 hlo hd)
-          (hashed_b h'.2.2.2.2 hlo' hd')) pi tid p o pos rows cols lo
   intro pi tid p o pos rows cols g h hof
   obtain ⟨pos', rows', cols', ht', -, hunit, -, hk, -, hw, -⟩ := hof
-  rw [h.2.2.2.2, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at ht'
-  obtain ⟨rfl, rfl, rfl⟩ := ht'
+  obtain ⟨rfl, rfl, rfl⟩ := tile_eq h.2.2.2.2 ht'
   have hrec := recOf_eq hinj h.2.1 (shown_record h)
   rw [hunit] at hk hw ⊢
   simp only [traceOf, hrec, Option.map_some, Option.some.injEq, exists_eq_left']
-  obtain ⟨ops, ch, ha, hbp, -, -, hf, hl⟩ := shown_means h
+  obtain ⟨hside, ops, ch, hf, hl⟩ := h.2.2.2.1.opened h.2.2.2.2
+  have ha : o.a.map (·.position) = rows := (hside .a).1
+  have hbp : o.b.map (·.position) = cols := (hside .b).1
+  have hA := fun lo => rowsOf_eq (side := .a) (key := (·.index)) (lo := lo) hb
+    (fun h h' hk => by obtain ⟨rfl, rfl, rfl⟩ := same h h' hk; exact ⟨rfl, rfl⟩) h
+  have hB := fun lo => rowsOf_eq (side := .b) (key := (·.weight)) (lo := lo) hb (fun h h' hk => by
+    obtain ⟨hn, hr⟩ := hone _ (List.mem_of_getElem? h.2.1) _ (List.mem_of_getElem? h'.2.1) _
+      (List.mem_of_getElem? (shown_record h)) _ (List.mem_of_getElem? (shown_record h')) hk
+    exact ⟨by simp only [Side.tree, hn, hk], by simp only [Side.root]; rw [hr, hk]⟩) h
   obtain ⟨wn', -, henc, hch⟩ := Assembly.formed_ok hf
   have hsa := sizes_of (k := p.records[pos]!.matmul.k)
     (encode_rowA (by simp [← ha]) henc |> fun h x hx => (h x (by simpa [← ha] using hx)).1)
@@ -476,9 +385,7 @@ theorem extract_on {i : Input} {pl : Plan} (hpl : plan i = .ok pl) (ht : i.testI
     obtain rfl := tile_unique (h64 p (List.mem_of_getElem? h.2.1)) h'.2.2.2.2 h.2.2.2.2 hi
       (by rw [getElem!_pos rows a ha']; exact List.getElem_mem ha') hj
       (by rw [getElem!_pos cols b hb']; exact List.getElem_mem hb')
-    have e := h'.2.2.2.2
-    rw [h.2.2.2.2, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at e
-    obtain ⟨-, rfl, rfl⟩ := e
+    obtain ⟨-, rfl, rfl⟩ := tile_eq h.2.2.2.2 h'.2.2.2.2
     obtain rfl := Except.ok.inj (h.2.2.1.symm.trans h'.2.2.1)
     rw [hf, Except.ok.injEq, Prod.mk.injEq] at hf'
     obtain ⟨rfl, rfl⟩ := hf'
@@ -488,26 +395,26 @@ theorem extract_on {i : Input} {pl : Plan} (hpl : plan i = .ok pl) (ht : i.testI
     exact hv
   obtain ⟨hcs, hus, hsz⟩ := Assembly.checked_shape hch
   obtain ⟨e1, e2, e3⟩ := Assembly.encode_shape (by simp [← ha]) (by simp [← hbp]) henc
-  have hcw := commitWords_low (c := ⟨rowsOf pl.passes T op (·.a) (·.matmul.index) p.records[pos]!.matmul.index,
+  have hcw : commitWords ⟨rowsOf pl.passes T op .a (·.index) p.records[pos]!.matmul.index,
       fun i j => (wordsOf pl.passes T op p.records[pos]!.matmul.index i j).1,
-      fun i j => (wordsOf pl.passes T op p.records[pos]!.matmul.index i j).2⟩) (rows := rows) (cols := cols) (ch := ch)
-    (by omega) (by omega) (fun a ha' => by rw [← e1] at ha'; rw [(hsz a ha').1, (hsz a ha').2]; omega)
-    fun a ha' b hb' => by simp only [hwords a ha' b hb', and_self]
+      fun i j => (wordsOf pl.passes T op p.records[pos]!.matmul.index i j).2⟩ rows cols = low ch :=
+    congrArg₂ Words.Checked.mk
+      (words_low (by omega) (fun a ha' => by have := hsz a (e1 ▸ ha'); omega) fun a ha' b hb' => congrArg Prod.fst (hwords a ha' b hb'))
+      (words_low (by omega) (fun a ha' => by have := hsz a (e1 ▸ ha'); omega) fun a ha' b hb' => congrArg Prod.snd (hwords a ha' b hb'))
   refine ⟨fun pos' rows' cols' ht' => ?_, ?_⟩
-  · rw [h.2.2.2.2, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at ht'
-    obtain ⟨rfl, rfl, rfl⟩ := ht'
+  · obtain ⟨rfl, rfl, rfl⟩ := tile_eq h.2.2.2.2 ht'
     rw [hk, hw]
     refine ⟨?_, ?_, by rw [← hl, hcw, leaf_low], fun _ _ l _ => rowsOf_lt _ _ l, fun _ _ l _ => rowsOf_lt _ _ l,
       fun _ _ _ _ => wordsOf_lt _ _ _⟩
     · rw [← ha, List.map_map]
       refine List.map_congr_left fun lo hlo => ?_
       simp only [Function.comp, rowBytesOf_eq]
-      rw [hA h hlo, wordBytes_w32 (hsa lo hlo)]
-    · show _ = cols.map (rowBytesOf (rowsOf pl.passes T op (·.b) (·.matmul.weight) p.records[pos]!.matmul.weight) _)
+      rw [hA lo hlo, wordBytes_w32 (hsa lo hlo)]
+    · show _ = cols.map (rowBytesOf (rowsOf pl.passes T op .b (·.weight) p.records[pos]!.matmul.weight) _)
       rw [← hbp, List.map_map]
       refine List.map_congr_left fun lo hlo => ?_
       simp only [Function.comp, rowBytesOf_eq]
-      rw [hB h hlo, wordBytes_w32 (hsb lo hlo)]
+      rw [hB lo hlo, wordBytes_w32 (hsb lo hlo)]
   · rw [Assembly.commitHashed_eq h.2.2.2.2, Assembly.leafHashed_eq h.2.2.2.2 hf, hcw, leafBytes_low]
 
 end
@@ -533,12 +440,6 @@ theorem root_of {passes : List Pass} (hone : OneOperand passes) : ∀ p ∈ pass
   · rename_i h
     have := List.find?_eq_none.1 h (p, r) (List.mem_flatMap.2 ⟨p, hp, List.mem_map_of_mem hr⟩)
     simp at this
-
-theorem leafHashed_sub {p : Pass} {tid pos : ℕ} {rows cols : List ℕ} {o : TileOpening}
-    (ht : p.tile? tid = some (pos, rows, cols)) : leafHashed p tid o ⊆ tileHashed p tid o := by
-  unfold tileHashed
-  rw [ht]
-  exact List.subset_append_right _ _
 
 /-! ## The headlines -/
 
@@ -567,7 +468,7 @@ theorem opened_good (H : Q → R) (s : S) {i : Input} {opener : ℕ → ℕ → 
   rw [hcm, Option.some.injEq] at hcm'
   subst hcm'
   refine ⟨o, hacc, hoc, fun hcol => ⟨_, _, _, _, c.p, c.p, o, o, hdo, hdo, hpi, hpi, ho, ho,
-    hcol.mono (List.Subset.refl _) fun x hx => ?_⟩⟩
+    hcol.mono (fun _ => id) fun x hx => ?_⟩⟩
   rcases List.mem_append.1 hx with hx | hx
   · exact hx
   · exact leafHashed_sub ht' ((show commitHashed c.p c.weight.1.2 cm = leafHashed c.p c.weight.1.2 o from hh) ▸ hx)

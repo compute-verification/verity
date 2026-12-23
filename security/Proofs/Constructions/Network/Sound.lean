@@ -47,7 +47,8 @@ theorem logged {D : Device p} {c : NetworkVerifier.Records.Commitment} {eg : Byt
     (hl : r.head.link = l) (hv : Properties.NetworkRecords.CertificateVerifies p d l w r dg) :
     ∃ e ∈ D.log, e.session = p.session ∧ e.direction = d ∧ e.link = l ∧ e.window = (w : Int) ∧ e.head = r.head := by
   obtain ⟨hdg, hcd, hk, hcl, hcdir, hcw, m, hm, hs⟩ := hv
-  obtain ⟨e, he, dg', hdg', hm'⟩ := unforged r (Array.mem_toList_iff.mp (mem_certifiedOf hr)) m hs
+  obtain ⟨e, he, dg', hdg', hm'⟩ := unforged r (Array.mem_toList_iff.mp (mem_certifiedOf hr)) m
+    (by rw [hk, hcl, hcdir, hcw, hcd]; exact hm) hs
   obtain ⟨x, hx, rfl⟩ := certificateMessage_ok hm
   obtain ⟨x', hx', hxx⟩ := certificateMessage_ok hm'
   have hmem := mem_certifiedOf hr
@@ -90,13 +91,12 @@ the check and the attester hash have one SHA-512 digest. Error 0. -/
 theorem sound {c : NetworkVerifier.Records.Commitment} {e : NetworkVerifier.Records.ByteEvidence}
     {pub : Unit} {prof : NetworkVerifier.Check.Profile} (ok : recordsCheck p c e = .accept pub prof)
     (signed : AllCertified c) {D : Device p} (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) :
-    Relation p e.toEvidence D.seen ∨ ∃ eg ig, ParamsDigests p eg ig ∧ Collides (D.Hashed (certifiedOf c) e.toEvidence eg) := by
+    Relation p e.toEvidence D.seen ∨ ∃ eg ig, ParamsDigests p eg ig ∧
+      Collides (D.Hashed (certifiedOf c) e.toEvidence eg) (D.Hashed (certifiedOf c) e.toEvidence eg) := by
   obtain ⟨fit, eg, ig, hpd, hE, hI⟩ := records_accepts_iff.mp ⟨pub, prof, ok⟩
-  by_cases hc : Collides (D.Hashed (certifiedOf c) e.toEvidence eg)
+  by_cases hc : Collides (D.Hashed (certifiedOf c) e.toEvidence eg) (D.Hashed (certifiedOf c) e.toEvidence eg)
   · exact .inr ⟨eg, ig, hpd, hc⟩
-  have cf : CF (D.Hashed (certifiedOf c) e.toEvidence eg) := fun x y hx hy h => by
-    by_contra hne
-    exact hc ⟨x, y, hx, hy, hne, h⟩
+  have cf : CF (D.Hashed (certifiedOf c) e.toEvidence eg) := collisionFree hc
   refine .inl fun t ht => ?_
   have hT : 0 < p.grid.buckets := Nat.pos_of_ne_zero fun h => by simp [buckets, h] at ht
   have hw : t / p.grid.buckets < p.windows := Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact ht)

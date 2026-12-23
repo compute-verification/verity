@@ -6,19 +6,22 @@ import Proofs.Constructions.Policy.Adapter
 import Proofs.Constructions.Policy.Witness
 
 /-!
-# Policy: the reader's map
+# Policy: the deployed inference-only check (`verity/inference-only/v0`) against Core's policy
 
-The deployed inference-only check (`verity/inference-only/v0`) against Core's policy (`Security.policy`). The check
-flips no coin, and every error is 0.
+## Reader's map
+
+The check flips no coin, and every error is 0.
 
 * `Relation.lean`: `Statement.Holds`, and its executable form (`holds_iff`). The relation is Core's own definition,
-  `Security.Within`, so this file imports Core's policy; only `Adapter.lean` mentions Core's rounds.
+  `Security.Within`, and `Verifier.lean` states it of a circuit in Core's gate language, so these two files import Core's
+  definitions; only `Adapter.lean` reads Core's rounds.
 * `Verifier.lean`: `accepts`, the deployed check; `describe`, a one-bit circuit in Core's gate language, which computes
   what the circuit does (`evaluate_describe`); and `statement`, the statement of a registered circuit, bit by bit.
 * `Sound.lean`, `Complete.lean`, `Adapter.lean`: the theorems below.
 * `Witness.lean`: `satisfiable`, on the Program that `DecodeOne.lean` decodes in the kernel.
 
-**Headlines**, for a case the check accepts and a registered circuit `d` it declares (`declared`: there is one):
+Headlines, for a case the check accepts and a registered circuit `d` it declares (`declared`: there is one):
+
 * `sound`: `d` satisfies the relation at its declared division, with at most `gamma * width` operations and
   `num * gamma / den` fresh bits a block.
 * `policy_true`: Core's executable policy holds of it, the hypothesis `ok` of `Security.policy`.
@@ -28,22 +31,24 @@ flips no coin, and every error is 0.
 * `satisfiable`: an accepted case at which every premise of `sound` holds, on a Program of one gate.
 * `sound_of_run`: an accepted run of Core's period read a declaration that satisfies the relation.
 
-**Assumptions**
+Not claimed: that the actual computation is the declared circuit, which is SPOT's and the accounting's; and the operations of
+`d`, which this check, reading gates, widths and wires alone, does not fix (`LaysOut`).
+
+Imported from the deployed tree: the check and its theorems (`ProtocolAccepts`, `DescAgrees`, `DescReports`, `Decodes`,
+`ThetaProvenance`), the bit-level expansion (`ExpandSize`) and the commitments (`Hash.StringCommitment`).
+
+## Assumptions
 
 | Name | Taken by | Status |
 |---|---|---|
-| `Limits.FixedIn`: `gamma`, `num / den` are the auditor's, fixed before the run | `sound`, `complete` | premise: without it accept says nothing (`vacuous`) |
-| `wide`: every gate of `d` is at most `width` bits | `sound` | premise, `Decidable`; `width` is the auditor's too |
+| `Limits.FixedIn`: `gamma`, `num / den` are the auditor's, fixed before the run | `sound`, `complete` | conditional; without it accept says nothing (`vacuous`) |
+| `wide`: every gate of `d` is at most `width` bits | `sound` | conditional, `Decidable`; `width` is the auditor's too |
 | `Declares`: the Program lays out `d`, with the declared θ and division | all | proved to have an instance (`declared`) |
 | `Opened`: setup's and the run's values open the registered roots, with no collision | `core` | conditional on the proof layer |
 | `S.Binds H`: the root commitment binds | `core` | proved for the deployed trees up to a named collision (`Hash.SecurityProofs.rowTree_binds`) |
-| `Formed`: the record names the Program and the check gives a verdict | `complete` | premise, decidable |
-| `read`: how a period message is read as a case | `sound_of_run` | parameter |
+| `Formed`: the record names the Program and the check gives a verdict | `complete` | conditional, `Decidable` |
 
-**Not claimed.** That the actual computation is the declared circuit is SPOT's and the accounting's. The operations of
-`d` are not fixed by this check, which reads gates, widths and wires alone (`LaysOut`). That the docket is the validated
-registration log is open (`Registration.DocketLogged`).
+## For Core
 
-**Imported from the deployed tree**: the check and its theorems (`ProtocolAccepts`, `DescAgrees`, `DescReports`,
-`Decodes`, `ThetaProvenance`), the bit-level expansion (`ExpandSize`) and the commitments (`Hash.StringCommitment`).
+* Nothing ties the docket to a validated registration log (`Registration.DocketLogged`, open).
 -/
