@@ -30,10 +30,8 @@ open Verity.Constructions.Core (AcceptedRun accepted accepted_iff)
 
 /-! ## The check in Core's round -/
 
-/-- **An accepted run of Core's period holds records the deployed check accepts** (`Core.AcceptedRun.report`): where
-`Rounds.network` with this check is one of the period's accounting children, its declaration `d` states `s`, and the message
-`r` at the attester's round reads as records `c`; and at every attester that is honest and unforged on signed records, the
-traffic it saw is the declared program's, or a named SHA-512 collision. -/
+/-- **An accepted run of Core's period with this check as an accounting child** holds, in its own history, records the check
+accepts, and `sound` says what they mean. -/
 theorem sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.Party} {policy : Rounds.Message → Bool}
     {accounting : List (Rounds.Graph I 1)} {input : I attester X} {observe : X → Rounds.Message}
     {select : Rounds.Message → Option (Params × NetworkVerifier.Records.ByteEvidence)}
@@ -47,8 +45,7 @@ theorem sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.Party
   obtain ⟨_, _, ok⟩ := accepted_iff.1 ok
   exact ⟨m, d, s, i, r, c, hd, hs, hr, hc, fun D signed honest unforged => sound ok signed honest unforged⟩
 
-/-- **The same for the rows check**, whose declaration `d` states only the parameters: the message `r` reads as the run's
-records, and at every honest and unforged attester what crossed the link is a lane schedule's, or a named collision. -/
+/-- The same for the rows check, whose declaration states only the parameters. -/
 theorem rows_sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.Party} {policy : Rounds.Message → Bool}
     {accounting : List (Rounds.Graph I 1)} {input : I attester X} {observe : X → Rounds.Message}
     {select : Rounds.Message → Option NetworkVerifier.RowsAudit.Params}

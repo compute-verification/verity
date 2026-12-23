@@ -101,10 +101,8 @@ theorem declared_length (fit : EvidenceFits p a) (ℓ : Fin p.egress.size) :
     ∀ f ∈ (declaredLink p a ℓ).frames, f.payload.length = 8 * p.grid.frameBytes :=
   fit.2.2 _ (Array.mem_toList_iff.mpr (Array.mem_of_getElem? (declaredLink_getElem? fit ℓ)))
 
-/-- **The missing link, for the records check: an accepted unit's traffic is the declared program's.** If the check
-accepts, every published record is signed, the attester is honest and its signatures unforged, then at every bucket what
-crossed each egress link is the declared schedule's row and every boundary link was complete; or two distinct strings
-the check and the attester hash have one SHA-512 digest. Error 0. -/
+/-- **The records check is sound**: an accepted signed unit's traffic is the declared program's, at an honest attester with
+unforged signatures; error 0, or a named collision. -/
 theorem sound {c : NetworkVerifier.Records.Commitment} {e : NetworkVerifier.Records.ByteEvidence}
     {pub : Unit} {prof : NetworkVerifier.Check.Profile} (ok : recordsCheck p c e = .accept pub prof)
     (signed : AllCertified c) {D : Device p} (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) :
@@ -262,9 +260,8 @@ theorem bits_out (fit : EvidenceFits p a) {seen : List (Seen p)} (h : Relation p
     simp only [List.length_map, List.length_take]
     omega
 
-/-- **Traffic that different openings explain**: from a finite set of openings with jitter classes below `J`, accepted
-runs show at most `#A · J^(W·T)` traffic patterns. The bound is weak: the advice is the whole opening, and nothing in the
-records check ties an opening to the ingress, so acceptance alone gives no useful bound on a leak (`content_free`). -/
+/-- From a finite set of openings with jitter below `J`, accepted runs show at most `#A · J^(W·T)` traffic patterns. The
+advice is the whole opening, so this bounds no leak (`content_free`). -/
 theorem patterns_le (A : Finset Evidence) (J : ℕ) :
     {seen : List (Seen p) | seen.length = buckets p ∧ (∀ x ∈ seen, x.jitter < J) ∧ ∃ a ∈ A, Relation p a seen}.encard ≤
       ((A.card * J ^ buckets p : ℕ) : ℕ∞) := by

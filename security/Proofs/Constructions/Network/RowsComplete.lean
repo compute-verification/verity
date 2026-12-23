@@ -75,9 +75,8 @@ def attester (p : NetworkVerifier.RowsAudit.Params) (seen : List (Seen (wire p))
 /-- The link's own egress. -/
 def out (p : NetworkVerifier.RowsAudit.Params) : Fin (wire p).egress.size := ⟨0, by simp [wire]⟩
 
-/-- **Completeness, rows check.** An attester that saw every bucket, with every status complete, and signed what it saw,
-arrivals and an empty fails record included, meets `rows_sound`'s hypotheses, and if the rows audit passes on those grids its
-commitment is accepted. -/
+/-- **Completeness, rows check**: an attester that signs what it saw meets `rows_sound`'s premises, and is accepted where the
+rows audit passes. -/
 theorem rows_complete {seen : List (Seen (wire p))} {arrived fa : ℕ → RawGrid} {cert : ℕ → Fin 3 → Certified}
     {sm : NetworkAttester.Rows.Summary} (length : seen.length = buckets (wire p))
     (padded : ∀ x ∈ seen, ∀ ℓ s f, x.rows ℓ s = some f → f.length = 8 * p.schedule.cellBytes)
@@ -98,13 +97,10 @@ theorem rows_complete {seen : List (Seen (wire p))} {arrived fa : ℕ → RawGri
     simp only [hD, attester, List.mem_flatMap, List.mem_range, List.mem_map, List.mem_finRange, true_and] at he
     obtain ⟨w, hw, k, rfl⟩ := he
     exact ⟨w, hw, k, rfl⟩
-  have every : ∀ w < p.windows, ∀ k, ∃ d l g grid, Signed p w d l g grid (cert w k) := by
-    intro w hw k
-    obtain ⟨h0, h1, h2⟩ := signed w hw
-    match k with
-    | 0 => exact ⟨_, _, _, _, h0⟩
-    | 1 => exact ⟨_, _, _, _, h1⟩
-    | 2 => exact ⟨_, _, _, _, h2⟩
+  have every : ∀ w < p.windows, ∀ k, ∃ d l g grid, Signed p w d l g grid (cert w k) := fun w hw k => match k with
+    | 0 => ⟨_, _, _, _, (signed w hw).1⟩
+    | 1 => ⟨_, _, _, _, (signed w hw).2.1⟩
+    | 2 => ⟨_, _, _, _, (signed w hw).2.2⟩
   have fails_ne : p.link ++ "-fails" ≠ p.link := fun h => by simpa using congrArg String.length h
   -- the log's entry for one direction of the link at a window is that window's record
   have which : ∀ e ∈ D.log, e.link = p.link → ∀ w < p.windows, e.window = ((w : ℕ) : Int) →
@@ -284,8 +280,7 @@ end Runs
 
 open Runs
 
-/-- **The rows check accepts runs whose traffic no one opening declares.** At some key, for each of two response bytes, an
-attester that meets `rows_sound`'s hypotheses signed a run the check accepts in which that byte left. -/
+/-- **Two accepted honest runs under one key and schedule**, with different response bytes. -/
 theorem two_runs : ∃ key, ∀ b : Bool, ∃ c, ∃ D : RowsDevice (params key),
     (∃ pub prof, rowsCheck (params key) c () = .accept pub prof) ∧ D.Honest ∧ D.Unforged (certifiedOf c) ∧
       D.seen = seenOf key b.toUInt8 := by
@@ -314,11 +309,10 @@ theorem two_runs : ∃ key, ∀ b : Bool, ∃ c, ∃ D : RowsDevice (params key)
     exact congrArg (fun r => (List.ofFn r).toArray.map (·.map NetworkVerifier.Check.bytesOfBits)) this
   obtain ⟨sm, hsm⟩ : ∃ sm, NetworkAttester.Rows.audit (rowsParams sched) #[⟨none, inGrid⟩] #[⟨none, egGrid b.toUInt8⟩]
       #[⟨none, faGrid⟩] = .ok sm := by
-    have := audited b
-    revert this
-    cases NetworkAttester.Rows.audit (rowsParams sched) #[⟨none, inGrid⟩] #[⟨none, egGrid b.toUInt8⟩] #[⟨none, faGrid⟩] with
-    | error _ => intro h; cases h
-    | ok sm => exact fun _ => ⟨sm, rfl⟩
+    have h := audited b
+    cases hs : NetworkAttester.Rows.audit (rowsParams sched) _ _ _ with
+    | error _ => rw [hs] at h; cases h
+    | ok sm => exact ⟨sm, rfl⟩
   refine Exists.elim (rows_complete (p := params k.publicKey) (seen := seenOf k.publicKey b.toUInt8) (arrived := fun _ => inGrid)
     (fa := fun _ => faGrid) (cert := fun _ => ![r0, r1, r2]) (sm := sm) rfl ?_ ?_ ?_ ?_)
     fun c hc => ⟨c, _, hc.1, hc.2.1, hc.2.2, rfl⟩
@@ -339,8 +333,7 @@ theorem two_runs : ∃ key, ∀ b : Bool, ∃ c, ∃ D : RowsDevice (params key)
     rw [grid]
     exact hsm
 
-/-- **The rows check does not establish `Relation` at an opening named beforehand**: under one key, for every opening there is
-an accepted run, of an attester that meets `rows_sound`'s premises, whose traffic is not that opening's. -/
+/-- **No opening named beforehand gives `Relation` on every accept.** -/
 theorem rows_not_relation : ∃ key, ∀ a, ∃ c, ∃ D : RowsDevice (params key),
     (∃ pub prof, rowsCheck (params key) c () = .accept pub prof) ∧ D.Honest ∧ D.Unforged (certifiedOf c) ∧
       ¬ Relation (wire (params key)) a D.seen := by
@@ -399,8 +392,7 @@ theorem noCell_fits : EvidenceFits (wire (params .empty)) ⟨#[noCellLink]⟩ :=
   · obtain rfl := List.mem_singleton.mp hf
     exact List.length_replicate
 
-/-- **`Relation` does not give `RowsRelation` either**: the records check accepts a unit, given that its parameters digests
-form, whose traffic is its opening's and no lane schedule's. Its record is raw, so no signature enters. -/
+/-- **`Relation` does not give `RowsRelation`**: the records check accepts a unit whose frame is no cell. Its record is raw. -/
 theorem relation_not_rows {eg ig : ByteArray} (digests : ParamsDigests (wire (params .empty)) eg ig) :
     (∃ pub prof, recordsCheck (wire (params .empty)) noCellRecords noCell = .accept pub prof) ∧ noCellDevice.Honest ∧
       noCellDevice.Unforged (certifiedOf noCellRecords) ∧ Relation (wire (params .empty)) noCell.toEvidence noCellDevice.seen ∧
