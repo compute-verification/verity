@@ -112,7 +112,10 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   the first (`Complete/Conditions.lean`).
 * `Headline.lean`: the theorems a reader starts from, below.
 * `TwoStage.lean`: two-stage SPOT over Flock at Core's run, with the instances and their selection as
-  hypotheses. `Composed.lean` discharges both from the executable's accepts.
+  hypotheses. An instance is any profile's (`Argued`: its setting, table, ports, knowledge error and knowledge
+  soundness at `runAtWith`), so `Selects`, `BoundOn`, `Bound` and `two_stage_table` are stated once; the plain one is
+  `Instance.argued`. `Composed.lean` discharges both from the executable's accepts, and gives the masked instance
+  (`Masked.Child.argued`, from `simulatesZk` and `planAgreesZ`, with no plan premise).
 * `TwoStage/Registered.lean`: Core's run of the registered two-stage protocol against one reply function, what
   an accepted run of it holds (`accepted_inner`), and what is taken of the registration (`Fits`).
 * `TwoStage/Fibre.lean`: the two-stage prover a reply is at each value of the first challenge's unread bits,
@@ -239,5 +242,5 @@ gives, `K ≥ 1` the reruns.
 | Knowledge soundness | `knowledge_sound_of_setting`; error `knowledgeError … σ K` = `epsMinus σ + (K·adv₀L σ + 2^logLen₀/(e·K))`; premise `PlanAgrees` (decidable; `planAgrees_25_22_8`) | `Masked.knowledge_sound_of_masked_setting`; error `Masked.knowledgeError … K σ` = `epsSZ σ + K·adv₀SZ σ + 2^logLen₀/(e·K)`, `Tz.bound ≤ 2^-203`; no premise (`planAgreesZ`) |
 | Completeness | `complete_of_fitted`; error `2·(m − 13)/2^128`; premises `PlanAgrees`, `Served` (decidable) | `complete_of_masked_fitted`, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`); error `δZk t`; premise `ServedZk` (the checks `Masked.verify` makes and `Masked.setup` does not) |
 | SHVZK | none: the plain run is not zero knowledge | `shvzk_masked_fitted_full`, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`); error `εZk t = 2·nPreZk t·δ₁`; premise `PointFull` (open) |
-| Two-stage SPOT | `two_stage_run`; bound `31/32 + avg_{ρ,φ} slack`; premises `Fits` (`Total`, `Unshared` open; `Registers`; `PlanAgrees`), `accepted`, `ok` | not stated: the two-stage chain reads the plain profile (`Child`, `Instance`, `Registered.protocol`) |
+| Two-stage SPOT | `two_stage_run`; bound `31/32 + avg_{ρ,φ} slack`; premises `Fits` (`Total`, `Unshared` open; `Registers`; `PlanAgrees`), `accepted`, `ok` | not stated at the registered run: the masked instance (`Masked.Child.argued`) and the chain to `two_stage_table` are profile-generic (`Argued`); the registered run (`TwoStage/*`: `Child`, `Fits`, `Registered.protocol`) and `Selects` from the registration (`selects_registered`) read the plain profile |
 -/

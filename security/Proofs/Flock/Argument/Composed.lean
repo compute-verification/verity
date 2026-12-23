@@ -1,6 +1,8 @@
 import Proofs.Flock.Argument.TwoStage
 import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Statement.Registered
+import Proofs.Flock.Argument.Masked.Headline
+import Proofs.Flock.Argument.Masked.Collisions
 
 /-!
 # Two-stage SPOT over Flock, with every instance from the executable's accepts
@@ -137,5 +139,60 @@ theorem two_stage_registered (R : Child)
   two_stage_table accepted ok sixteen reruns positive p _
 
 end Layout
+
+namespace Masked
+
+open FlockSoundness.Discharge.ZkHidden FlockSoundness.Discharge.ZkLink FlockSoundness.Discharge.ZkExec Verity.Game
+
+/-- **What the masked executable accepted of one selected statement**, with the verifier's first message: `Child`
+at `Masked.setting` and `Masked.setup`, with no plan (`planAgreesZ` holds at every masked setting). -/
+structure Child where
+  profile : Verity.Flock.Plain.Profile
+  sample : Lean.Json
+  bound : ℕ
+  setting : Setting
+  first : Message
+  built : Verity.Flock.Masked.setting profile sample bound = .ok setting
+  tags : PlainTags setting.profile.files.tags
+  count : setting.profile.files.count ≤ 1
+  good : Claims.Json.Good setting.sample
+  table : Table
+  ports : Security.Ports table.circuit.Gate 1024
+  read : ∀ t, Verity.Flock.Masked.setup setting.profile setting.sample = .ok (setting.spec, t) →
+    Verity.Flock.Argument.table t = .ok table
+  stated : table.ports = .ok ports
+
+/-- **A masked child's knowledge soundness**: at the masked table masked setup gives and the simulation into its
+game (`simulatesZk`), the masked knowledge error at the simulated strategy bounds Core's masked run. -/
+theorem Child.knows (c : Child) : ∃ error : ℕ → Rounds.Reply Ask → ℝ, (∀ reruns prover, 0 ≤ error reruns prover) ∧
+    KnowsAt Verity.Flock.Masked.ops c.setting c.first c.table c.ports error ∧
+    ∃ (y : SampleSetupZKH (Plan.zkIn c.setting) c.setting.spec.mPts (∅ : Finset (Fin 0))
+        (_root_.Flock.norm c.setting.sample))
+      (sim : Simulates (runAtWith Verity.Flock.Masked.ops c.setting c.first) (Accepted c.setting)
+        (maskedTable execArith hs512 y.table) (fun outs => (outs.getD 0 dfltOutZC).accepted = true)
+        (openings hs512 y.table)),
+      error = fun reruns prover => knowledgeError execArith hs512 y.table reruns (sim.strategy prover) := by
+  obtain ⟨t, -, hsu, -⟩ := settingWith_ok Verity.Flock.Masked.ops c.built
+  obtain ⟨-, -, y, hy, -, -, hS⟩ := maskedTable_of_setup (n := 0) c.tags c.count hsu
+  obtain ⟨f, hf⟩ := masked_witness c.tags c.count hsu y hS (c.read t hsu) c.stated
+  let sim := simulatesZk c.built c.tags c.count c.good hsu y hy (planAgreesZ c.built c.tags c.count hsu y hy hS)
+    c.first
+  exact ⟨_, fun _ _ => knowledgeError_nonneg _ _ _ _ _,
+    fun R g hg reruns hK => masked_knowledge_sound_at y.table R (fun z => g (f z)) (fun z hz => hg _ (hf z hz))
+      c.first sim reruns hK, y, sim, rfl⟩
+
+/-- **The masked instance a selected statement's accepts give**: Core's run of `Masked.ops`, the masked knowledge
+error (`Child.knows`). -/
+noncomputable def Child.argued (c : Child) : Argued where
+  ops := Verity.Flock.Masked.ops
+  setting := c.setting
+  first := c.first
+  table := c.table
+  ports := c.ports
+  bound := Classical.choose c.knows
+  nonneg := (Classical.choose_spec c.knows).1
+  sound := (Classical.choose_spec c.knows).2.1
+
+end Masked
 
 end FlockArgument
