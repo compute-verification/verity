@@ -42,22 +42,13 @@ def frameSize (s : Setting) (t : _root_.Flock.Stmt) : ℕ :=
 theorem word_size (x : ℕ) : (word x).size = 4 := by
   simp [word, ByteArray.size]
 
-/-- **The honest proof files fit frames of at least `frameSize` bytes**, on every witness, tape and coins. The frame
-writes its lengths in four bytes, so its own is under `2^32`. -/
-theorem framesFit_of_size (B : Built s t) (h : frameSize s t ≤ s.schedule.bound) (hb : s.schedule.bound < 2 ^ 32) :
-    FramesFit s t := by
-  intro w hw ρ ω r hr
-  have hx : (honestExtras s t ω).size = s.spec.points * t.regions.size := by
-    rw [FlockComplete.JsonRT.extraClaims_size (honestExtras_ok B ω)]
-    simp [linkPoints, FlockComplete.JsonRT.ptsOf, Nat.mul_comm]
-  have hle := FlockVBridge.Family.encodeProof_size_le _ _ (proof_shaped B w ρ ω r).2.2.2
-  rw [← (session_files B w hw ρ ω).2 r hr, hx] at hle
-  have hfile : (honestSession sha512 s t w ρ ω).files[r]! = (honestSession sha512 s t w ρ ω).proofs.getD r .empty := by
-    rcases (show r = 0 ∨ r = 1 by omega) with rfl | rfl <;> simp [Session.files]
-  rw [hfile] at hle
+/-- **A proof file fits its frame** where the frame's tag, the table's name, four words and the file are at most the
+schedule's length, itself under `2^32`. -/
+theorem frame_fits {run : Session} {r : ℕ} (hr : r < 2)
+    (h : 13 + s.profile.files.tags.table.toUTF8.size + (run.proofs.getD r .empty).size ≤ s.schedule.bound)
+    (hb : s.schedule.bound < 2 ^ 32) : (run.frame s r).isSome = true := by
   unfold Session.frame
-  generalize (honestSession sha512 s t w ρ ω).proofs.getD r .empty = p at hle ⊢
-  unfold frameSize at h
+  generalize run.proofs.getD r .empty = p at h ⊢
   have e : (ByteArray.mk #[5]).size = 1 := rfl
   obtain ⟨tag, htag, hsize⟩ : ∃ tag, header s.profile.files.tags.table r = some tag ∧
       tag.size = 9 + s.profile.files.tags.table.toUTF8.size := by
@@ -80,6 +71,21 @@ theorem framesFit_of_size (B : Built s t) (h : frameSize s t ≤ s.schedule.boun
   dsimp only [bind, Option.bind]
   rw [guard, ite_eq_left hg]
   rfl
+
+/-- **The honest proof files fit frames of at least `frameSize` bytes**, on every witness, tape and coins. The frame
+writes its lengths in four bytes, so its own is under `2^32`. -/
+theorem framesFit_of_size (B : Built s t) (h : frameSize s t ≤ s.schedule.bound) (hb : s.schedule.bound < 2 ^ 32) :
+    FramesFit s t := by
+  intro w hw ρ ω r hr
+  have hx : (honestExtras s t ω).size = s.spec.points * t.regions.size := by
+    rw [FlockComplete.JsonRT.extraClaims_size (honestExtras_ok B ω)]
+    simp [linkPoints, FlockComplete.JsonRT.ptsOf, Nat.mul_comm]
+  have hle := FlockVBridge.Family.encodeProof_size_le _ _ (proof_shaped B w ρ ω r).2.2.2
+  rw [← (session_files B w hw ρ ω).2 r hr, hx] at hle
+  have hfile : (honestSession sha512 s t w ρ ω).files[r]! = (honestSession sha512 s t w ρ ω).proofs.getD r .empty := by
+    rcases (show r = 0 ∨ r = 1 by omega) with rfl | rfl <;> simp [Session.files]
+  rw [hfile] at hle
+  exact frame_fits hr (by unfold frameSize at h; omega) hb
 
 /-! ## A session whose frames are its circuit's -/
 
@@ -109,23 +115,30 @@ theorem setting_inputs {p : Plain.Profile} {sample : Json} {bound : ℕ} {s : Se
     exact ⟨rfl, rfl, rfl⟩
   · cases h
 
-/-- **A fitted session is `Session.setting`'s at its statement's frame length.** -/
-theorem setting_of_fitted {p : Plain.Profile} {sample : Json} {s : Setting} (h : fitted p sample = .ok s) :
-    ∃ bound, setting p sample bound = .ok s ∧ s.schedule.bound = bound ∧ bound < 2 ^ 32 ∧
-      ∃ t, Plain.setup s.profile s.sample = .ok (s.spec, t) ∧ bound = frameSize s t := by
-  unfold fitted at h
+/-- **A mode's fitted session is `settingWith`'s at its statement's frame length.** -/
+theorem settingWith_of_fitted (o : Verity.Flock.Argument.Ops) {p : Plain.Profile} {sample : Json} {s : Setting}
+    (h : fittedWith o p sample = .ok s) :
+    ∃ bound, settingWith o p sample bound = .ok s ∧ s.schedule.bound = bound ∧ bound < 2 ^ 32 ∧
+      ∃ t, o.setup s.profile s.sample = .ok (s.spec, t) ∧ bound = o.frameBytes s.profile s.spec t := by
+  unfold fittedWith at h
   obtain ⟨⟨spec, t⟩, hs, h⟩ := FlockSoundness.except_bind_ok h
   dsimp only at h
   split at h
   case isFalse => cases h
   rename_i hlt
   have hset := h
-  obtain ⟨t', -, hs', -⟩ := setting_schedule hset
-  obtain ⟨hp, hsm, hbound⟩ := setting_inputs hset
+  obtain ⟨t', -, hs', hp, hsm, -, -, -, -, hbound⟩ := settingWith_ok o hset
   rw [hp, hsm, hs] at hs'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj hs')
   refine ⟨_, hset, hbound, hlt, t, by rw [hp, hsm]; exact hs, ?_⟩
-  rw [← frameBytes_eq, hp]
+  rw [hp]
+
+/-- **A fitted session is `Session.setting`'s at its statement's frame length.** -/
+theorem setting_of_fitted {p : Plain.Profile} {sample : Json} {s : Setting} (h : fitted p sample = .ok s) :
+    ∃ bound, setting p sample bound = .ok s ∧ s.schedule.bound = bound ∧ bound < 2 ^ 32 ∧
+      ∃ t, Plain.setup s.profile s.sample = .ok (s.spec, t) ∧ bound = frameSize s t := by
+  obtain ⟨bound, h1, h2, h3, t, h4, h5⟩ := settingWith_of_fitted Plain.ops h
+  exact ⟨bound, h1, h2, h3, t, h4, h5.trans (frameBytes_eq s t)⟩
 
 /-- **A fitted session's frames hold the honest proof files.** -/
 theorem framesFit_of_fitted {p : Plain.Profile} {sample : Json} (h : fitted p sample = .ok s) (B : Built s t) :

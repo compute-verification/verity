@@ -37,13 +37,13 @@ variable {s : Setting} {t : _root_.Flock.Stmt}
 /-- The statement's placed matrices are the model's. -/
 theorem matrices (B : Built s t) : ∀ a b : Fin (2 ^ t.c.kLog), FlockLevel3.placedA t a b = matA t a.val b.val ∧
     FlockLevel3.placedB t a b = matB t a.val b.val := by
-  have S := FlockSoundness.Discharge.Hidden.setupHidden_spec' B.hidden
+  have S := FlockSoundness.Discharge.Hidden.setupHidden_spec' B.stated.hidden
   have hC := FlockSoundness.Discharge.Hidden.committed_of_commit S.parse
   have hpin := FlockSoundness.Discharge.HiddenExec.setupTables_pinnedH B.tags.hidden
     (plain_setupTables B.tags.hidden B.tags.hm96 B.count B.setup) 0 (by simp)
   have hW := hC.netWidths B.tags.untyped
   have hK := hC.netKinds B.tags.untyped
-  have L := FlockSoundness.Discharge.Hidden.hidden_layout' B.tags.untyped B.hidden hpin
+  have L := FlockSoundness.Discharge.Hidden.hidden_layout' B.tags.untyped B.stated.hidden hpin
   exact fun a b => ⟨FlockSoundness.Discharge.Integrate.placedA_eqW hW hK L S.leaf a b,
     FlockSoundness.Discharge.Integrate.placedB_eqW hW hK L S.leaf a b⟩
 
@@ -243,7 +243,7 @@ theorem claims_sizes : ∀ c ∈ claimsOf s t w ρ ω r, c.x.size = t.m - 6 := b
   have hpts : ∀ p ∈ (linkPoints s ω).toList, p.size = t.mPts := by
     intro p hp
     obtain ⟨i, -, rfl⟩ := Array.mem_map.1 (Array.mem_toList_iff.1 hp)
-    simp [B.spec_eq, _root_.Flock.Stmt.spec]
+    simp [B.stated.spec_eq, _root_.Flock.Stmt.spec]
   exact claims_xsize t B.wf.1 B.wf.2 B.size.1 (honestTrace t w) (zcCoins s t w ρ ω r) (lcCoins s t w ρ ω r) (linkPoints s ω)
     hpts
 
@@ -307,7 +307,7 @@ theorem sw_run : (_root_.Flock.ringSwitchWith _root_.Flock.With.std t.m (repClai
   have hpts : ∀ p ∈ (linkPoints s ω).toList, p.size = t.mPts := by
     intro p hp
     obtain ⟨i, -, rfl⟩ := Array.mem_map.1 (Array.mem_toList_iff.1 hp)
-    simp [B.spec_eq, _root_.Flock.Stmt.spec]
+    simp [B.stated.spec_eq, _root_.Flock.Stmt.spec]
   have hall := switch_all (claims_switch t wf B.wf.2 B.size.1 _ hsat (honestTrace t w) hz (zcCoins s t w ρ ω r)
     (lcCoins s t w ρ ω r) (linkPoints s ω) hpts)
   rw [claims_val B w ρ ω r ⟨wf, hsat⟩ hω hr, lc_val B w ρ ω r ⟨wf, hsat⟩ hω hr, hs]
@@ -345,7 +345,7 @@ theorem lg_run : ∃ pending, (_root_.Flock.ligeritoWith _root_.Flock.With.std (
     hsz.claimNonces
   have hyr : (honestProof s t w ρ ω r).ligerito.finalProof.yr.size = 2 ^ ((levelsOf t).ext + 1) := hsz.yr
   -- the Merkle openings
-  obtain ⟨hnode, hleaf⟩ := opsWith_widths out64_sha512 B.registered
+  obtain ⟨hnode, hleaf⟩ := opsWith_widths out64_sha512 B.stated.registered
   rw [hOf_sha512] at hnode hleaf
   have hseam := fast100_level _ _ B.levels
   have hcp := Lg.fast100_cap B.levels

@@ -46,6 +46,20 @@ structure Built (s : Setting) (t : _root_.Flock.Stmt) : Prop where
   agrees : PlanAgrees t.m t.c.kLog (2 + s.spec.points * t.regions.size)
   good : Claims.Json.Good s.sample
 
+/-- **What a completeness proof reads of a setting's statement, in either mode**: at the tags `tg` the mode sets up
+with, of the plain circuit profile's class and naming the profile's table, the statement `t` is `Stmt.setupHidden`'s on
+the profile's files and the rebuilt sample, the session is the statement's, the verifier's `Hello` parsed and the
+sample is printable. The plain mode's are the profile's tags (`Built.stated`), the masked one's `Masked.tags`. -/
+structure Stated (tg : _root_.Flock.Tags) (s : Setting) (t : _root_.Flock.Stmt) : Prop where
+  tags : PlainTags tg
+  name : tg.table = s.profile.files.tags.table
+  hidden : _root_.Flock.Stmt.setupHidden tg s.profile.files.circuitFile s.profile.files.publicFile
+    (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table])) s.profile.files.tables
+    (some (_root_.Flock.norm s.sample)) s.profile.files.partition s.profile.files.program = .ok t
+  spec_eq : s.spec = t.spec
+  hello : _root_.Flock.JsonParse.parse s.spec.hello = .ok s.hello
+  good : Claims.Json.Good s.sample
+
 /-- **The witness satisfies the table's statement**: the hidden values, read as the table's witness, satisfy
 the model statement of `t`, the one soundness at Core's run is about (`Scope.statement`). -/
 def Traced (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) : Prop :=
@@ -102,6 +116,15 @@ structure Served (s : Setting) : Prop where
   /-- The sample is a JSON value of printable ASCII. A subset sample is (`printable_subset`); a stratified sample, which
   `ProvedScope.samplingDesignWhy` also takes, writes its templates' names. -/
   sample : PrintableJson s.sample
+
+/-- **What a record writes of a setting is printable ASCII**, at the tags `tags` a mode sets up with: the table's name,
+the rounds' domain prefix and the sample (`Served`'s last three fields). -/
+structure Written (tags : _root_.Flock.Tags) (s : Setting) : Prop where
+  table : Printable s.profile.files.tags.table
+  domain : Printable tags.domainPrefix
+  sample : PrintableJson s.sample
+
+theorem Served.written {s : Setting} (V : Served s) : Written s.profile.files.tags s := ⟨V.table, V.domain, V.sample⟩
 
 /-- The refusals `Plain.verify` runs after `Flock.verify`, on a record. -/
 def afterOf (p : Plain.Profile) (sample : Lean.Json) (t : _root_.Flock.Stmt) (record : String) : V Unit :=
