@@ -115,11 +115,17 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   `verifyWith_ok`; `Run/Session.lean`: `runAtWith`, `acceptsWith_out`), the plain ones read at `Plain.ops`.
   Knowledge soundness from a simulation is stated once over the game (`knowledge_sound_sim`), with the plain table
   (`knowledge_sound_code`) and the masked table (`Masked/Knowledge.lean`, `knowledge_sound_masked_code`) its instances.
+* `Run/Simulate.lean`'s play is stated once over a table game of two repetitions (`Reps`): the strategy that follows
+  the prover round by round, what the extractor reads of it (`Reps.play_read`) and that an accepted run is an accepted
+  play (`Reps.play_accepted`), at any profile's protocol. The plain table (`Scope.reps`, `tablePlay`, `simulates`) and
+  the masked table (`Masked/Simulate.lean`'s `maskedReps`) are its instances.
 * `Masked/Plan.lean`: the masked chain's statements at Core's run, at `Masked.ops`. `Masked/Setup.lean` proves the
   first two: masked setup gives the deployed masked table (`maskedTable_of_setup`) and the masked decision is
-  `Zk.verify` on the record written from the messages (`decisionIsZkVerify`). `Masked/Headline.lean` proves the
-  masked headlines, `knowledge_sound_of_masked_setting` and `sound_of_masked_setting`, from `Plan.SimulatesZk`,
-  which is **not proved**: that Core's masked runs are plays of the masked table game. `Masked/Collisions.lean`
+  `Zk.verify` on the record written from the messages (`decisionIsZkVerify`). `Masked/Simulate.lean` proves that Core's
+  masked runs are plays of the masked table game (`simulatesZk`), from the decoder at the masked table (`decodesZ`)
+  and an accepted masked run's `Zk.verify` (`accepted_verifiedZ`), where the masked repetitions draw the plan's coins
+  (`Plan.PlanAgreesZ`). `Masked/Headline.lean` proves the masked headlines, `knowledge_sound_of_masked_setting` and
+  `sound_of_masked_setting`, from it. `Masked/Collisions.lean`
   bounds the masked knowledge error with every prover term its deployed finder's collision probability
   (`Masked.knowledgeError_le_found`), as `Table/Collisions.lean` does the plain one's.
 
