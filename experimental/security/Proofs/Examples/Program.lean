@@ -86,14 +86,17 @@ theorem fresh (a b : Bool) :
 /-- Exercise both SPOT challenges and an independent attester inside the
     actual period builder. The base check here only compares four bits. -/
 private def combined (report : Option Bool) : Except String (Rounds.Protocol Requests) :=
-  let proof := Rounds.spot (I := Requests) "P" "V" (some ()) (some [true],1) (some [false],1)
-    (fun _ xs => some xs) (fun _ _ statement =>
-      [Rounds.verdict "V" statement fun xs => xs == [[true],[true],[true],[false]]])
-  let memory : Rounds.Protocol Requests :=
-    [⟨"A", [0], .ask report, fun b _ => some [b], false⟩,
-     Rounds.verdict "V" [1] fun xs => xs == [[true]]]
-  Rounds.period "V" (Rounds.source "P" (some true) (fun b => [b]))
-    (· == [true]) proof [memory]
+  let proof : Rounds.Graph Requests 1 :=
+    let stages := Rounds.spotStages (Op := Rounds.Action Requests)
+      (.challenge "V" (some [true],1)) (.reply "P" (some ()) fun _ xs => some xs)
+      (.challenge "V" (some [false],1))
+    stages.plug (.apply (n := 4)
+      (.test "V" fun xs => xs == [[true],[true],[true],[false]]) Sum.inr (.ret Sum.inr))
+  let memory : Rounds.Graph Requests 1 :=
+    .step ⟨"A",.ask report,fun b _ => some [b]⟩ #v[0] <|
+    .step (.test "V" fun xs => xs == [[true]]) #v[1] (.ret fun _ => 2)
+  (Rounds.period "V" (Rounds.Graph.source "P" (some true) (fun b => [b]))
+    (· == [true]) proof [memory]).bind Rounds.lower
 
 -- Send the declaration, echo the first challenge, abort the next declaration.
 private def two : Program Op 3 :=
