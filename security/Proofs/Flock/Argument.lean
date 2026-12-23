@@ -147,7 +147,8 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   bounds the masked knowledge error with every prover term its deployed finder's collision probability
   (`Masked.knowledgeError_le_found`), as `Table/Collisions.lean` does the plain one's.
 * `Masked/Complete.lean`: completeness of the masked (`--zk`) run, `Masked.protocol s`, against the honest masked
-  replies (`honestReplyZk`, `honestReplyWith` at the deployed pure masked session). The coins the honest prover is
+  replies (`honestReplyZk`, `honestReplyWith` at the deployed pure masked session on the witness with its mask slot set
+  from the tape, which satisfies the statement where the witness does: `traced_maskW`). The coins the honest prover is
   refused on (`RefusedZk`, the deployed `BadZk` read at Core's coins) have probability at most `δZk t`
   (`pr_refusedZk_le`, proved: Core's live coins are the deployed coin vectors truncated, `pr_toLive`; what it takes of
   the setting holds at every one `Masked.fitted` builds, `refusedZk_guards`). Outside them the run is accepted
