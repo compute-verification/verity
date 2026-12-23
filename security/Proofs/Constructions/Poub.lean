@@ -4,6 +4,7 @@ import Proofs.Constructions.Poub.Verifier
 import Proofs.Constructions.Poub.Sound
 import Proofs.Constructions.Poub.Compose
 import Proofs.Constructions.Poub.Complete
+import Proofs.Constructions.Poub.Witness
 import Proofs.Constructions.Poub.Adapter
 
 /-!
@@ -26,7 +27,8 @@ verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`
 * `Sound.lean`: (a) `store_receipt`, `leaf_accepts`; (b) `sampling`, `credited_bound`; (c) `sketch`; (d) `error`,
   `published`, `published_lt_sketch`.
 * `Compose.lean`: `present_bound`, the sampling and sketch bounds on one space.
-* `Complete.lean`: `complete`, an honest run evaluated, and `HonestAccepted`.
+* `Complete.lean`: `complete`, an honest run that `verify` accepts, evaluated, and `HonestAccepted`.
+* `Witness.lean`: `premises_hold`, `present_bound`'s run premises together, from one accepted case.
 * `Adapter.lean`: the only file that reads Core: `requires`, `answers_cap`, `credit_gap`.
 
 ## Headlines
@@ -47,8 +49,8 @@ verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`
   the binding term and the sketch term, the bytes published are at most 8,224 for each unit a pass of the run read
   (`Trace.reads`: planned, its receipt correct, and in node memory or on a chip during the pass). It adds no independence
   assumption: the closing coins are among the sketch model's prover's coins, and `SketchHashRandom` is taken there.
-  Present is not yet read from memory: nothing is charged for what stayed on a chip, was rebuilt, or came over a link. No
-  honest witness is given that its premises hold together.
+  Present is not yet read from memory: nothing is charged for what stayed on a chip, was rebuilt, or came over a link. Its
+  premises on the run hold together with an accepted outcome if the check accepts one honest case (`premises_hold`).
 
 ## Every remaining assumption
 
@@ -65,7 +67,10 @@ verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`
 | `SketchRank 16 257 12 ε` | **conditional**: evaluated outside Lean at `ε = 2^-95.2491` | `Definitions/Poub/Assumptions/RateAuditDeployed.lean` | `sketch`, `present_bound` |
 | `SketchHashRandom` | **model assumption** (random oracle) | same area | same |
 | `KeyBudget`, `Receipted`, `Present`, the seed and query counts | **model assumptions** about the device | `Definitions/Poub/Assumptions/RemoteSketch.lean` | same |
-| `HonestAccepted` | **open** | `Complete.lean` | nothing |
+| `AcceptedCase`: the check accepts one honest case | evaluated by a `#guard`; **not provable** while the check's JSON parser is `partial` | `Witness.lean` | `premises_hold` |
+| `HonestAccepted` | **open**, and not provable for the same reason | `Complete.lean` | nothing |
+| `RawBindingBound`: the binding term at the raw draw | **open**, stated | `Compose.lean` | nothing |
+| `ReadsCharged`: the units read less chips, rebuilds, disks and links are moved from memory | **open**, stated | `Compose.lean` | nothing |
 | `Fresh`, `Many`, `Produced`, `Located`, `Hard` | **open** of the deployed run | `Adapter.lean` | `requires` (the first three) |
 
 ## Imported from the deployed tree
@@ -73,10 +78,13 @@ verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`
 `P2Protocol.check` and what it runs; `Proofs/Properties/Poub/Remote/{Run,Window}.lean` (a session's bookkeeping);
 `pooledSampleRaw`; `SketchBoundP2`; `pooledCoversRun`; `Proofs/Flock/Bridge/Spec/{Tree,Row,Hm96}.lean` (the code's trees
 and leaves as the hash area's); `subset_spec` (a draw's units are of its population). Nothing is copied. The
-umbrella's import closure is 693 of the repository's modules, 242 of them the check's own; `lineHeldAtSubprotocol` and `Frozen` are not in it.
+umbrella's import closure is 696 of the repository's modules, 242 of them the check's own; `lineHeldAtSubprotocol` and `Frozen` are not in it.
 
 ## For Core: what looks wrong (recorded, not fixed)
 
+* **No accept can be proved.** The check reads its lines by `Lean.Json.parse`, whose recursive functions are `partial`, so
+  opaque: soundness takes what they return as given, but no theorem can show that any log is accepted. A total parser
+  would open completeness.
 * **`certify` leaves the sketch term out of the error it publishes** (checked: `published`, `published_lt_sketch`). It
   publishes `2^-40 + S/2^64`; at the code's own `Q = 2^80` the sketch term alone is over `2^23` times that (about
   `2^-14.6` at the evaluated rank tail).
