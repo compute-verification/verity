@@ -187,9 +187,9 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   (`pointRunAt_of_ans`: on the reading's run every answer before a reply is Core's, `entry_coins`), the session's
   causality (`honestMsgA_congr`, by `PI.sim`) and its sends (`sendsFitZk_of_fitted`). `PointFull` is open.
 * `Masked/Point.lean`: `PointFull` from parts (`pointFull_of_tableId`), each about the one table, Core's answers and
-  the cell: the table a `ZkTab`'s (`TableIdZ`), the stopped runs' bodies before a seen refusal (`SessionZ`), the runs'
-  prefixes (`PrefixZ`), the stop at a seen throw (`StopZ`) and the runs' ends (`FinZ`), all open;
-  `shvzk_masked_fitted_parts` is the headline at them.
+  the cell: the table a `ZkTab`'s (`TableIdZ`, proved at the headline's: `tableIdZ_of_sample`), the stopped runs'
+  bodies before a seen refusal (`SessionZ`), the runs' prefixes (`PrefixZ`), the stop at a seen throw (`StopZ`) and the
+  runs' ends (`FinZ`), these four open; `shvzk_masked_fitted_parts` (and `_key`) is the headline at them.
 
 The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
 
@@ -247,6 +247,6 @@ gives, `K ≥ 1` the reruns.
 | Soundness | `sound_of_setting`; error `soundError H512 enc512 leaf512 σ` = `epsMinus σ + √(2^logLen₀·2q₀·adv₀L σ)`; no premise | `Masked.sound_of_masked_setting`; error `Masked.knowledgeError execArith hs512 y.table K σ` at every `K`; no premise |
 | Knowledge soundness | `knowledge_sound_of_setting`; error `knowledgeError … σ K` = `epsMinus σ + (K·adv₀L σ + 2^logLen₀/(e·K))`; premise `PlanAgrees` (decidable; `planAgrees_25_22_8`) | `Masked.knowledge_sound_of_masked_setting`; error `Masked.knowledgeError … K σ` = `epsSZ σ + K·adv₀SZ σ + 2^logLen₀/(e·K)`, `Tz.bound ≤ 2^-203`; no premise (`planAgreesZ`) |
 | Completeness | `complete_of_fitted`; error `2·(m − 13)/2^128`; premises `PlanAgrees`, `Served` (decidable) | `complete_of_masked_fitted`, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`); error `δZk t`; premise `ServedZk` (the checks `Masked.verify` makes and `Masked.setup` does not) |
-| SHVZK | none: the plain run is not zero knowledge | `shvzk_masked_fitted_full`, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`); error `εZk t = 2·nPreZk t·δ₁`; premise `PointFull` (open) |
+| SHVZK | none: the plain run is not zero knowledge | `shvzk_masked_fitted_full`, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`); error `εZk t = 2·nPreZk t·δ₁`; premise `PointFull` (open), from `SessionZ`, `PrefixZ`, `StopZ`, `FinZ` (`shvzk_masked_fitted_parts`, `Masked/Point.lean`) |
 | Two-stage SPOT | `two_stage_run`; bound `31/32 + avg_{ρ,φ} slack`; premises `Fits` (`Total`, `Unshared` open; `Registers`; `PlanAgrees`), `accepted`, `ok` | not stated at the registered run: the masked instance (`Masked.Child.argued`) and the chain to `two_stage_table` are profile-generic (`Argued`); the registered run (`TwoStage/*`: `Child`, `Fits`, `Registered.protocol`) and `Selects` from the registration (`selects_registered`) read the plain profile |
 -/
