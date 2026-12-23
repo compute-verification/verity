@@ -20,10 +20,11 @@ configuration runs it.
   point, under the designated id, and the challenger verdict's relation holds at some digests. `verify_sessionAudits`
   and `signed_sessionAudits` are its instances. The run check's `Setup` adds `C*`'s decoding, which no part of the
   signed run reads.
+* `setup_record_not_session`: the session's key also signs the setup record, under the role's one pre-image, and no
+  setup record's message is a session's, or SHA-512 has a collision, so the forgery disjunct keeps its meaning.
 * `PathBinds` (open): a leaf on an accepted path to a tree's root is the tree's leaf there, or two strings the tree
   and the path hash collide. `signed_leaves` is its caller: under it each round's row names `C*`'s leaf.
-* `Core.signed_sound_of_run`: `signed_sound` for an accepted run of Core's period with this check as an accounting
-  child.
+* Its adapter to Core, `Core.signed_sound_of_run`, is `Adapter.lean`'s.
 -/
 
 set_option autoImplicit false
@@ -141,6 +142,25 @@ theorem signed_complete {p : RunProtocol.Params} {pub : SetupProtocol.Public} {e
   unfold SignedRun.check
   rw [(signed_accepts_iff _ _ _ _ _).2 h]
 
+/-! ## Setup records are not sessions -/
+
+/-- **A setup record's signed message is no session's**, or SHA-512 has a collision: a session's record is a 64-byte
+digest and a setup record is at least 78 bytes, and the role's pre-image names its record (the deployed
+`setupMessage_collision`). So where the session's key also signs setup records, `SignedByDevice`'s forgery disjunct
+is still an LMS forgery or a SHA-512 collision: no setup-record signature is a signature of a session's message. -/
+theorem setup_record_not_session {r : SetupRecord} {I sid m : ByteArray} {s : SignedChallengePhase}
+    (hsid : sid.size < 2 ^ 64) (hs : s.commitment.session.size < 2 ^ 64) (hm : r.message I sid = .ok m)
+    (hc : challengePhaseMessage s = some m) : ∃ x y, x ≠ y ∧ Flock.Sha512.hash x = Flock.Sha512.hash y := by
+  unfold challengePhaseMessage at hc
+  cases hd : s.message with
+  | error e => simp [hd, bind, Except.bind, Except.toOption] at hc
+  | ok d =>
+    have hm' : memoryAttesterMessage (s.publicKey.extract 0 16) s.commitment.session d = .ok m := by
+      simp only [hd, bind, Except.bind] at hc
+      cases h' : memoryAttesterMessage (s.publicKey.extract 0 16) s.commitment.session d <;>
+        simp_all [Except.toOption]
+    exact setupMessage_collision hsid hs (pous_record_size hd) hm hm'
+
 /-! ## Against the run check -/
 
 /-- **What the run check and the signed run share**: the session audits the published setup at the point, under the
@@ -202,29 +222,5 @@ theorem signed_leaves (binds : PathBinds) {pt : Run.Point} {trusted : List ByteA
   have hv := h.2.2.1.2 j hj hp
   rw [← hmth, ← hsize] at hv
   exact binds _ _ _ _ hwide (Properties.Certifier.Bytes.hash_size _) hv
-
-namespace Core
-
-open Verity.Constructions.Core
-
-/-- **An accepted run of Core's period holds a signed run the check accepts**, and of it `SignedRelation` on every model
-of the challengers. -/
-theorem signed_sound_of_run {I : Rounds.Inputs} {X : Type} {p v sender : Rounds.Party} {policy : Rounds.Message → Bool}
-    {accounting : List (Rounds.Graph I 1)} {input : I sender X} {observe : X → Rounds.Message}
-    {select : Rounds.Message → Option (RunProtocol.Params × SetupProtocol.Public)}
-    {read : Rounds.Message → Option SignedRun.Evidence} (run : AcceptedRun I p v policy accounting)
-    (mem : Rounds.network sender v input observe select
-      (fun s m => (read m).any fun e => accepted (SignedRun.check SCHEMES s.1 s.2 e)) ∈ accounting) :
-    ∃ md d s i m e, run.Declared md d ∧ select d = some s ∧ run.SentBy sender md i m ∧ read m = some e ∧
-      ∀ dev, SignedRelation s.1.point s.1.trusted.toList s.2 e s.1.sessionId dev := by
-  obtain ⟨md, d, s, i, m, e, hd, hs, hm, he, ok⟩ := run.report mem
-  obtain ⟨out, prof, ok⟩ := accepted_iff.1 ok
-  refine ⟨md, d, s, i, m, e, hd, hs, hm, he, fun dev => signed_sound ?_ dev⟩
-  unfold SignedRun.check at ok
-  cases hc : SignedRun.checkAt SCHEMES s.1.point s.1.trusted.toList s.2 e s.1.sessionId with
-  | ok u => rfl
-  | error r => rw [hc] at ok; cases ok
-
-end Core
 
 end Verity.Constructions.Pous

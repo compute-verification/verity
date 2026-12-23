@@ -1,4 +1,3 @@
-import Proofs.Constructions.Core
 import Proofs.Constructions.Pous.Witness
 import Proofs.Properties.Pous.TimedAudit
 
@@ -18,7 +17,7 @@ publishes `{"accepted", …}` with the StorageProfile. No configuration runs it:
   whoever wrote the document. The two share the per-answer statement, `C*`'s leaf at the challenged index and within
   the limit (`LeafAnswered`): `timed_leafAnswered` is the timed audit's instance, `run_leafAnswered` the run check's.
 * `TimedConverse` (open): an accept of every document meeting the relation. `timed_complete` is its caller.
-* `Core.timed_sound_of_run`: `timed_sound` for an accepted run of Core's period with this check as an accounting child.
+* Its adapter to Core, `Core.timed_sound_of_run`, is `Adapter.lean`'s.
 -/
 
 set_option autoImplicit false
@@ -110,7 +109,10 @@ theorem run_leafAnswered {pt : Run.Point} {trusted : List ByteArray} {c : SetupP
 
 /-- **The converse of `timed_sound` (open)**: every document meeting `TimedAuditAnswers` for some store is accepted.
 Neither proved nor refuted: the verdict also reads fields the relation does not fix (the order of its checks, each
-answer's JSON shape), and no honest document is built in Lean, whose kernel does not evaluate SHA-512 at these sizes. -/
+answer's JSON shape). An honest document would need a P2 v4 `READY.json` with a 24-byte salt, `LEAVES.bin` the store's
+leaves, the root their `Merkle.root`, `limit_ns` the sum of `Δ` and the allowance, a gate the certificate passes when
+`strict`, and in each audit a nonempty `source` and `k` answers, each at `challenged`'s index with its block and a time
+within the limit; building one in Lean needs SHA-512 evaluated at the store's size, which the kernel does not do. -/
 def TimedConverse : Prop :=
   ∀ (ready : Json) (leafBytes : ByteArray) (doc : Json) (C : Array (Array ByteArray)),
     TimedAuditAnswers ready leafBytes doc C → TimedAuditAccepted ready leafBytes doc
@@ -130,23 +132,5 @@ theorem timedAccepted_iff (ready : Json) (leafBytes : ByteArray) (doc : Json) :
     timedAccepted ready leafBytes doc = true ↔ TimedAuditAccepted ready leafBytes doc := by
   unfold timedAccepted TimedAuditAccepted
   cases (TimedAudit.verdict ready leafBytes doc).getObjValD "accepted" <;> simp
-
-namespace Core
-
-open Verity.Constructions.Core
-
-/-- **An accepted run of Core's period holds a document the timed audit accepts**, and of it `timed_sound`. -/
-theorem timed_sound_of_run {I : Rounds.Inputs} {X : Type} {p v sender : Rounds.Party} {policy : Rounds.Message → Bool}
-    {accounting : List (Rounds.Graph I 1)} {input : I sender X} {observe : X → Rounds.Message}
-    {select : Rounds.Message → Option (Json × ByteArray)} {read : Rounds.Message → Option Json}
-    (run : AcceptedRun I p v policy accounting)
-    (mem : Rounds.network sender v input observe select
-      (fun s m => (read m).any (timedAccepted s.1 s.2)) ∈ accounting) :
-    ∃ md d s i m doc, run.Declared md d ∧ select d = some s ∧ run.SentBy sender md i m ∧ read m = some doc ∧
-      ∀ C, TimedAuditAnswers s.1 s.2 doc C ∨ TimedBreak s.1 s.2 C := by
-  obtain ⟨md, d, s, i, m, doc, hd, hs, hm, hr, ok⟩ := run.report mem
-  exact ⟨md, d, s, i, m, doc, hd, hs, hm, hr, timed_sound ((timedAccepted_iff _ _ _).1 ok)⟩
-
-end Core
 
 end Verity.Constructions.Pous

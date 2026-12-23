@@ -3,12 +3,13 @@ import Proofs.Constructions.Pous.Verifier
 import Proofs.Constructions.Pous.Decoder
 import Proofs.Constructions.Pous.Sound
 import Proofs.Constructions.Pous.Complete
-import Proofs.Constructions.Pous.Adapter
 import Proofs.Constructions.Pous.Witness
 import Proofs.Constructions.Pous.Setup
 import Proofs.Constructions.Pous.Verdict
 import Proofs.Constructions.Pous.Timed
 import Proofs.Constructions.Pous.Signed
+import Proofs.Constructions.Pous.Ideal
+import Proofs.Constructions.Pous.Adapter
 
 /-!
 # PoUS, proof of useful space
@@ -30,7 +31,9 @@ Section 5 of `experimental/security/README.md` states the question this answers.
 * `Decoder.lean`: `Decoder.decodeIsModel`, the deployed tree's open `DecodeIsModel`, proved: setup's decoder is
   `p2ring`'s at `φ = id`.
 * `Sound.lean`, `Complete.lean`: the theorems below.
-* `Adapter.lean`: the only file that reads Core: `IdealKeys`, `QueryFree`, `Core.fresh` and `Core.sound_of_run`.
+* `Ideal.lean`: `IdealKeys` and `QueryFree`, the store's idealisations for Core's count, and what holds of them.
+* `Adapter.lean`: the only file that reads Core: `Core.fresh`, and each check's adapter to Core's period
+  (`Core.sound_of_run` and the four below).
 * `Witness.lean`: which hypotheses hold together with an accept, and the list's point.
 * The family's other checks, each with its relation, soundness, completeness and Core adapter: `Setup.lean`, the
   setup check (`SetupProtocol.check`, the run check's tie); `Verdict.lean`, the memory challenger's verdict
@@ -120,12 +123,14 @@ What looks wrong in the executable (recorded, not fixed; the first three are the
 * **`storage`'s premises don't reach the challenger's sample.** `Instantiates` reads the strategy's answers at the
   indices the coin draws, never the ones the challenger recorded (`instantiates_iff`), so the certified honest witness
   meets every premise while its challenger asks block 0 in all 105 rounds (`certified_indices`, `not_indexCoin`). What
-  ties the bound to the run is `trusted-device` alone.
+  ties the bound to the run is `trusted-device` alone. The repair: `Instantiates` should read the ring game's indices
+  off the signed session (`Drawn`'s `I j` the recorded `run.coins.indices[j]`), which puts `IndexCoin` among the
+  premises and makes the challenger's sampler, not the strategy's answers, carry the coin.
 * The error is `1%` per session, one audit, not pooled over a monitoring period.
-* **The signed run's key signs two kinds of message under one role.** `setupRecordOk` checks the setup record under
-  the session's key with `memoryAttesterMessage`, the preimage a session's message has, while the device model
-  (`Challengers`, `Signed`) gives a key sessions only. So `SignedByDevice`'s forgery disjunct is an EUF-CMA break in the
-  signed run only if no setup record's bytes are a session's message; nothing states that yet.
+* **The signed run's key signs two kinds of message under one role**, setup records beside sessions, while the device
+  model (`Challengers`, `Signed`) gives a key sessions only. Checked: the two are separated, a setup record's message
+  is never a session's but by a SHA-512 collision (`setup_record_not_session`), so `SignedByDevice`'s forgery disjunct
+  is still an LMS forgery or a collision. `Signed` should still list setup records, so the model is the device's.
 * **No configuration runs the point `storage` is about.** Onsite's list runs this check, and `sound` holds at every point, but
   `onsite_list.toml` sets 9 blocks and 8 challenges, and `onsite_full.toml`, which `verity run` refuses, 320 challenges.
   At the list's point an accept publishes `certified` false and 0 bits (`certify_list`), and even the registered
