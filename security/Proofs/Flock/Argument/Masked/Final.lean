@@ -238,6 +238,40 @@ theorem padsTreeCut_fillZ {z : ZkHidden.ZkTab t} (hC : SrcCommitZ s t z) (hc : C
   rw [hf, comp_map, e, ← comp_map]
   rfl
 
+/-- A run's erasure is the erased program's run. -/
+theorem eraseRunZ_run (prog : _root_.Flock.TMW FlockComplete.PS _root_.Flock.Zk.ZkProof) (tr : _root_.Flock.Transcript)
+    (l : Array Hash.Msg) : eraseRunZ ((prog.run tr).go l) = ((FlockComplete.eraseZ <$> prog).run tr).go l := by
+  rw [StateT.run_map, Claims.ZKMal.Masked.go_map]
+  unfold eraseRunZ
+  rcases (prog.run tr).go l with ⟨r, l'⟩
+  cases r <;> rfl
+
+/-- **The source's commitments erase to the honest ones** (`SrcCommitZ` at `commit0Cut_fillZ`, `padsTreeCut_fillZ`). -/
+theorem erase_fillZ {z : ZkHidden.ZkTab t} {w : Claims.Flock.Wit} {c : Message × Live s}
+    {cell : Claims.ZKMal.Masked.ExeCell} {r : ℕ} {cm0 : FlockComplete.Commit} {extras : Array _root_.Flock.Claim}
+    {ic : FlockComplete.InnerCommit} {l : Array Hash.Msg} (hC : RepCtxZ s t z w c cell r cm0 extras ic l) :
+    FlockComplete.eraseC (fill0Z s t z c w cell cm0) = FlockComplete.eraseC cm0 ∧
+      FlockComplete.eraseIC (fillPZ s t z c w cell r ic) = FlockComplete.eraseIC ic := by
+  obtain ⟨hc, hw, -, hr, hcm, hic, -⟩ := hC
+  have h1 := (srcCommitZ z hc w hw c cell #[]).1
+  rw [commit0Cut_fillZ (srcCommitZ z) hc hw c cell, Functor.map_map, Claims.ZKMal.Masked.go_map,
+    Claims.ZKMal.Masked.go_map, Claims.ZKMal.Masked.commitPZk_quiet _ _ _ _ _ _ _ #[], hcm] at h1
+  have h2 := (srcCommitZ z hc w hw c cell #[]).2 ⟨r, hr⟩
+  rw [padsTreeCut_fillZ (srcCommitZ z) hc hw c cell ⟨r, hr⟩, Functor.map_map, Claims.ZKMal.Masked.go_map,
+    Claims.ZKMal.Masked.go_map, FlockComplete.innerCommitP_quiet _ _ _ #[], hic] at h2
+  simp only [Except.map, Prod.mk.injEq, Except.ok.injEq] at h1 h2
+  exact ⟨h1.1, h2.1⟩
+
+/-- **`RepErasedZ`** at Ligerito's source values (`SrcLigZ`): `repZ_erased` at the source's commitments, which erase to
+the honest ones (`erase_fillZ`), the PIOP's and the inner proof's sources proved (`srcPiopZ`, `srcInnerZ`). -/
+theorem repErasedZ_of {z : ZkHidden.ZkTab t} (hL : SrcLigZ s t z) : RepErasedZ s t z := by
+  intro w c cell r dom cm0 extras ic l hC
+  obtain ⟨hcm, hic⟩ := erase_fillZ hC
+  obtain ⟨hc, hw, hn, hr, -, -, hex, hl⟩ := hC
+  unfold repCZ repHZ
+  rw [eraseRunZ_run, eraseRunZ_run]
+  exact repZ_erased (srcPiopZ z) hL (srcInnerZ z) hc hw c cell hn ⟨r, hr⟩ dom hcm hic hex l hl
+
 /-! ## What `eraseZ` forgets -/
 
 /-- **A repetition's final-only data agree** where both runs return at one transcript and history with proofs equal up
@@ -359,9 +393,10 @@ theorem repEqZ_of {z : ZkHidden.ZkTab t} (hN : RepErasedZ s t z) (hF : RepFinalZ
     fun p q tr l' hp hq hz => hF w c cell r dom cm0 extras ic l hC p q tr l' hp hq hz
 
 /-- **`FinZ` from its parts**: the walk (`WalkZ`) at the commitments (`srcCommitZ`), the hybrids up to `eraseZ`
-(`RepErasedZ`), `τ` (`repTauZ`) and its salt, and the opened positions' data (`RepL0Z`, `RepPadsZ`). -/
-theorem finZ_of {z : ZkHidden.ZkTab t} (hW : WalkZ s t z) (hN : RepErasedZ s t z) (hL : RepL0Z s t z)
+(`repErasedZ_of`, at Ligerito's source values `SrcLigZ`), `τ` (`repTauZ`) and its salt, and the opened positions' data
+(`RepL0Z`, `RepPadsZ`). -/
+theorem finZ_of {z : ZkHidden.ZkTab t} (hW : WalkZ s t z) (hLig : SrcLigZ s t z) (hL : RepL0Z s t z)
     (hP : RepPadsZ s t z) : FinZ s t z :=
-  finZ_of_sim (hW (srcCommitZ z) (repEqZ_of hN (repFinalZ_of (repTauZ z) hL hP)))
+  finZ_of_sim (hW (srcCommitZ z) (repEqZ_of (repErasedZ_of hLig) (repFinalZ_of (repTauZ z) hL hP)))
 
 end FlockArgument.Masked
