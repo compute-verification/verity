@@ -7,7 +7,7 @@ import Proofs.Properties.NetworkPeriod
 Two executables, over different inputs. No composition of their verdicts is in Lean.
 
 * `recordsCheck` (`network-records`, `verity/network-records/v3`) compares every egress record with the declared
-  schedule. The relay's own audit runs it (`lean_audit.py`); no configuration's list does.
+  schedule. Its launcher is `lean_audit.Audit`, which only tests call; no configuration's list has it.
 * `periodCheck` (`network-period`, `verity/certifier/v0`) is the communication entry of onsite's list
   (`Core.Onsite.communication`). It compares registrations, certificates and one-stage answers, and publishes `K`.
 -/
