@@ -183,12 +183,21 @@ theorem RunComplete.one_le_of_refused (h : RunComplete s valid honest first δ)
   rw [h0] at this
   linarith
 
-/-- **Completeness at the run from the coins the honest prover is refused on.** If the run against the honest
-replies is accepted at every live coin vector outside `refused`, and `refused` has probability at most `δ`,
+/-- **Completeness at Core's run of the profile `o`**: `RunComplete` with the profile a parameter. `RunComplete` is it at
+the plain profile. -/
+def RunCompleteWith (o : Ops) (s : Setting) (valid : Wit → Prop) (honest : Wit → Tp → Rounds.Reply Ask)
+    (first : Rounds.Message) (δ : ℝ) : Prop :=
+  ∀ z, valid z → ∀ x, 1 - δ ≤ Claims.Pr (acceptsWith o s (honest z x) first)
+
+theorem runComplete_eq_with :
+    RunComplete s valid honest first δ = RunCompleteWith Verity.Flock.Plain.ops s valid honest first δ := rfl
+
+/-- **Completeness at the run of the profile `o` from the coins the honest prover is refused on.** If the run against
+the honest replies is accepted at every live coin vector outside `refused`, and `refused` has probability at most `δ`,
 the run is complete within `δ`. Every run counts: a refusal or an abort is a run that is not accepted. -/
-theorem RunComplete.of_refused (refused : Live s → Prop) (hδ : Claims.Pr refused ≤ δ)
-    (hacc : ∀ z, valid z → ∀ x ω, ¬ refused ω → accepts s (honest z x) first ω) :
-    RunComplete s valid honest first δ := by
+theorem RunCompleteWith.of_refused {o : Ops} (refused : Live s → Prop) (hδ : Claims.Pr refused ≤ δ)
+    (hacc : ∀ z, valid z → ∀ x ω, ¬ refused ω → acceptsWith o s (honest z x) first ω) :
+    RunCompleteWith o s valid honest first δ := by
   intro z hz x
   have h := Claims.Pr_mono fun ω (hω : ¬ refused ω) => hacc z hz x ω hω
   have hsum : Claims.Pr refused + Claims.Pr (fun ω => ¬ refused ω) = 1 := by
@@ -197,6 +206,13 @@ theorem RunComplete.of_refused (refused : Live s → Prop) (hδ : Claims.Pr refu
     rw [← add_div, ← Nat.cast_add, Finset.card_filter_add_card_filter_not, Finset.card_univ]
     exact div_self (Nat.cast_ne_zero.2 Fintype.card_ne_zero)
   linarith
+
+/-- **Completeness at the run from the coins the honest prover is refused on**: `RunCompleteWith.of_refused` at the
+plain profile. -/
+theorem RunComplete.of_refused (refused : Live s → Prop) (hδ : Claims.Pr refused ≤ δ)
+    (hacc : ∀ z, valid z → ∀ x ω, ¬ refused ω → accepts s (honest z x) first ω) :
+    RunComplete s valid honest first δ :=
+  RunCompleteWith.of_refused (o := Verity.Flock.Plain.ops) refused hδ hacc
 
 /-- **The honest prover of the live table** that a reply function complete at the run gives: its play of the
 live table (`strategy`), of which the executable's verdict holds as often as the run is accepted. -/

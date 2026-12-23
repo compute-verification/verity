@@ -1,3 +1,5 @@
+import Proofs.Constructions.Core
+import Proofs.Constructions.Pous.Sound
 import Properties.Pous.EndToEnd
 import security.Proofs.Accounting.Space
 
@@ -61,5 +63,26 @@ theorem fresh {W : Bits sch.n} {worlds : List World} {S : ℕ} {state : World �
       (2 ^ 19 - (e + 1)) * worlds.length + (e + 1) * (2 ^ S * (2 ^ 19 * 2 ^ 16448 + 1) ^ e) :=
   Verity.Storage.fresh worlds keys.1 state answer pass e free
     ⟨(Finset.univ : Finset (Bits S)).toList, by simp, fun _ _ => by simp⟩ (fun _ _ _ _ _ _ => rfl)
+
+/-! ## The check in Core's period -/
+
+open PousVerifier Verity.Constructions.Core
+
+/-- **An accepted run of Core's period holds a session the deployed check accepts** (`Core.AcceptedRun.report`): the
+declaration states the auditor's parameters and setup's public outputs, the challenger's report is setup's data and the signed
+session, and of those `sound` holds on every memory challenger. The session's own rounds came before the report. -/
+theorem sound_of_run {I : Rounds.Inputs} {X : Type} {p v challenger : Rounds.Party} {policy : Rounds.Message → Bool}
+    {accounting : List (Rounds.Graph I 1)} {input : I challenger X} {observe : X → Rounds.Message}
+    {select : Rounds.Message → Option (RunProtocol.Params × SetupProtocol.Public)}
+    {read : Rounds.Message → Option RunProtocol.Evidence} (run : AcceptedRun I p v policy accounting)
+    (mem : Rounds.network challenger v input observe select
+      (fun s r => (read r).any fun e => accepted (verify s.1 s.2 e)) ∈ accounting) :
+    ∃ m d s i r e, run.Declared m d ∧ select d = some s ∧ run.SentBy challenger m i r ∧ read r = some e ∧
+      ∀ dev : MemoryAttester.Properties.Challengers,
+        Relation s.1.point s.1.trusted.toList e.setup.commitment e.setup.store s.2 e.session s.1.sessionId dev ∨
+          Break s.1.point s.1.trusted.toList s.2 e.digests e.session dev e.setup.store := by
+  obtain ⟨m, d, s, i, r, e, hd, hs, hr, he, ok⟩ := run.report mem
+  obtain ⟨_, _, ok⟩ := accepted_iff.1 ok
+  exact ⟨m, d, s, i, r, e, hd, hs, hr, he, relation_or_break ok⟩
 
 end Verity.Constructions.Pous.Core

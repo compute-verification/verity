@@ -1,3 +1,4 @@
+import Proofs.Constructions.Binding
 import Proofs.Constructions.Policy.Sound
 import Proofs.Constructions.Registration.Relation
 import Proofs.Constructions.Registration.Verifier
@@ -294,16 +295,20 @@ def genesisMessage (c : Core.Site.Registration.Composite) : ByteArray :=
   Core.Site.GENESIS.toUTF8.push 0 ++
     ((Flock.canon (Lean.Json.mkObj [("composite", .str c.name)])).toOption.getD "").toUTF8
 
-/-- Two different messages hashed for one of two logs have one SHA-512 digest. -/
-def Collides (c : Core.Site.Registration.Composite) (log log' : Log) : Prop :=
-  ∃ m ∈ genesisMessage c :: (log ++ log').map message, ∃ m' ∈ genesisMessage c :: (log ++ log').map message,
-    m ≠ m' ∧ Flock.Sha512.hash m = Flock.Sha512.hash m'
+/-- What a log's digests hash: its composite's genesis and its entries. -/
+def hashed (c : Core.Site.Registration.Composite) (log : Log) (m : ByteArray) : Prop :=
+  m ∈ genesisMessage c :: log.map message
+
+theorem hashed_mono {c : Core.Site.Registration.Composite} {p log : Log} (sub : p ⊆ log) ⦃m : ByteArray⦄
+    (h : hashed c p m) : hashed c log m :=
+  List.cons_subset_cons _ (List.map_subset _ sub) h
 
 /-- **A head names one log**: two accepted logs with one head are one, or their entries collide. The deployed text cites
 it as `Properties.Registration.HeadBinds` and defines it nowhere. `Encode.lean` proves it (`head_binds`). -/
 def HeadBinds : Prop :=
   ∀ (A A' : Core.Site.Registration.Auditor) (c : Core.Site.Registration.Composite) (log log' : Log) (s s' : State),
-    accepted A c log = some s → accepted A' c log' = some s' → s.head = s'.head → log = log' ∨ Collides c log log'
+    accepted A c log = some s → accepted A' c log' = some s' → s.head = s'.head →
+      log = log' ∨ Collides (hashed c log) (hashed c log')
 
 /-- **An entry's canonical text determines it**, and none is a genesis's. `Encode.lean` proves it (`encodes`). -/
 def Encodes : Prop :=
@@ -341,24 +346,13 @@ theorem previous_of_pass {s : State}
     split_ifs at pass with hq
     exact not_not.1 hq
 
-theorem Collides.mono {p p' log log' : Log} (h : Collides c p p')
-    (sub : p ⊆ log) (sub' : p' ⊆ log') : Collides c log log' := by
-  have all : genesisMessage c :: (p ++ p').map message ⊆ genesisMessage c :: (log ++ log').map message :=
-    List.cons_subset_cons _ (List.map_subset _ (List.append_subset.2
-      ⟨fun _ h => List.mem_append_left _ (sub h), fun _ h => List.mem_append_right _ (sub' h)⟩))
-  obtain ⟨m, hm, m', hm', h⟩ := h
-  exact ⟨m, all hm, m', all hm', h⟩
-
-theorem tip_mem (c : Core.Site.Registration.Composite) (log : Log) : tip c log ∈ genesisMessage c :: log.map message := by
+theorem tip_mem (c : Core.Site.Registration.Composite) (log : Log) : hashed c log (tip c log) := by
+  unfold hashed
   rcases List.eq_nil_or_concat' log with rfl | ⟨p, e, rfl⟩ <;> simp [tip]
 
-theorem tips {log log' : Log}
-    {s s' : State} (h : Ran A c log s) (h' : Ran A' c log' s') (heads : s.head = s'.head) :
-    tip c log = tip c log' ∨ Collides c log log' := by
-  refine or_iff_not_imp_left.2 fun ne =>
-    ⟨_, ?_, _, ?_, ne, hexOf_inj (h.head.symm.trans (heads.trans h'.head))⟩
-  · exact List.cons_subset_cons _ (List.map_subset _ (List.subset_append_left _ _)) (tip_mem c log)
-  · exact List.cons_subset_cons _ (List.map_subset _ (List.subset_append_right _ _)) (tip_mem c log')
+theorem tips {log log' : Log} {s s' : State} (h : Ran A c log s) (h' : Ran A' c log' s') (heads : s.head = s'.head) :
+    tip c log = tip c log' ∨ Collides (hashed c log) (hashed c log') :=
+  eq_or_collides (tip_mem c log) (tip_mem c log') (hexOf_inj (h.head.symm.trans (heads.trans h'.head)))
 
 /-- **`HeadBinds` from `Encodes`**: walk back from the heads, each entry naming the head before it. -/
 theorem headBinds (enc : Encodes) : HeadBinds := by
@@ -382,7 +376,7 @@ theorem headBinds (enc : Encodes) : HeadBinds := by
       obtain ⟨t', ht', pass', -⟩ := ran_snoc ok'
       rcases ih _ _ _ ((previous_of_pass pass).symm.trans (previous_of_pass pass')) ht ht' with rfl | h
       · exact .inl rfl
-      · exact .inr (h.mono (List.subset_append_left _ _) (List.subset_append_left _ _))
+      · exact .inr (h.mono (hashed_mono (List.subset_append_left _ _)) (hashed_mono (List.subset_append_left _ _)))
 
 /-! ## Policy's docket and the log -/
 

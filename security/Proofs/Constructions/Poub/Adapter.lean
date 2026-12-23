@@ -1,4 +1,5 @@
-import Proofs.Constructions.Poub.Relation
+import Proofs.Constructions.Core
+import Proofs.Constructions.Poub.Verifier
 import security.Proofs.Accounting.Memory
 
 /-!
@@ -104,5 +105,25 @@ theorem requires [Nonempty Z] (q : Pebbling p) (devices : L → Prop) (ticks : S
   required_incoming q devices ticks legal eval x side fresh z many produced
 
 end
+
+/-! ## The check in Core's period -/
+
+open Verity.Constructions.Core
+
+/-- **An accepted run of Core's period holds a log the deployed check accepts** (`Core.AcceptedRun.report`): the declaration
+states the auditor's parameters, the challenger's report is the case, its commitment and signed log, and the relation holds of
+it. The session's own rounds came before the report. -/
+theorem sound_of_run {I : Rounds.Inputs} {X : Type} {p v challenger : Rounds.Party} {policy : Rounds.Message → Bool}
+    {accounting : List (Rounds.Graph I 1)} {input : I challenger X} {observe : X → Rounds.Message}
+    {select : Rounds.Message → Option _root_.Poub.P2Protocol.Params}
+    {read : Rounds.Message → Option (_root_.Poub.P2Protocol.Commitment × _root_.Poub.P2Protocol.Evidence)}
+    (run : AcceptedRun I p v policy accounting)
+    (mem : Rounds.network challenger v input observe select
+      (fun s r => (read r).any fun x => accepted (verify s x.1 x.2)) ∈ accounting) :
+    ∃ m d q i r c e, run.Declared m d ∧ select d = some q ∧ run.SentBy challenger m i r ∧ read r = some (c, e) ∧
+      ∃ out s, Relation q c e out s := by
+  obtain ⟨m, d, q, i, r, ⟨c, e⟩, hd, hq, hr, he, ok⟩ := run.report mem
+  obtain ⟨out, _, ok⟩ := accepted_iff.1 ok
+  exact ⟨m, d, q, i, r, c, e, hd, hq, hr, he, out, relation_of_accept ok⟩
 
 end Verity.Constructions.Poub.Core

@@ -96,7 +96,7 @@ case "${1:-}" in
       if [[ "$s" == plain ]]; then mode=(); else mode=(--zk); fi
       (cd "$work/$s" && bash "$session" "$flock" "$stage" "${mode[@]}")
     done
-    for p in masked:{0,1,2,3}:4 honest "replies frames" coins unbound "commitments circuits" \
+    for p in masked:{0,1,2,3}:4 spot honest "replies frames" coins unbound "commitments circuits" \
         "replayed:$work/again/session crossed:$work/plain/session"; do
       jobs+=("--zk $stage $work/masked/session $p")
     done
