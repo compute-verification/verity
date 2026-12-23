@@ -63,6 +63,8 @@ import Proofs.Flock.Argument.TwoStage.Run
 import Proofs.Flock.Argument.Masked.Table
 import Proofs.Flock.Argument.Masked.Headline
 import Proofs.Flock.Argument.Masked.Collisions
+import Proofs.Flock.Argument.Masked.Complete
+import Proofs.Flock.Argument.Masked.Zk
 
 /-!
 # Flock at Core's run: the reader's map
@@ -122,6 +124,15 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   which is **not proved**: that Core's masked runs are plays of the masked table game. `Masked/Collisions.lean`
   bounds the masked knowledge error with every prover term its deployed finder's collision probability
   (`Masked.knowledgeError_le_found`), as `Table/Collisions.lean` does the plain one's.
+* `Masked/Complete.lean`: completeness of the masked (`--zk`) run, `Masked.protocol s`, against the honest masked
+  replies (`honestReplyZk`, `honestReplyWith` at the deployed pure masked session). The coins the honest prover is
+  refused on (`RefusedZk`, the deployed `BadZk` read at Core's coins) have probability at most `δZk t`
+  (`pr_refusedZk_le`, proved: Core's live coins are the deployed coin vectors truncated, `pr_toLive`), and
+  `complete_of_masked_fitted` is completeness within `δZk t` from the open `MaskedAcceptsOff`.
+* `Masked/Zk.lean`: SHVZK of the masked run. The tape window (`windowZk`, one executable cell), the reading of the
+  table model at Core's coins (`CoreReading`), the simulator (`simZk`: the table simulator's output at Core's coins, run
+  as Core's messages), and `shvzk_of_masked_fitted` within `εZk t = 2·nPreZk t·δ₁` from the open refinement
+  `Realizes` and `PublicRegions`; `εZk_le` gives `2^-128` under `PinnedGapSmall`.
 
 The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
 
@@ -157,6 +168,12 @@ The headlines, each for a setting `s` with `Session.setting p sample bound = .ok
   statement, Core's run against the honest replies (`honestReply`) is accepted except with probability
   `2 (m - 13) / 2^128` over the live coins. It takes the plain profile's tags, one table, `PlanAgrees`, `FramesFit`,
   `Served` and a first message of its turn's length.
+
+* `complete_of_masked_fitted` (`Masked/Complete.lean`): masked completeness at Core's run within
+  `δZk t = (2 (m − 13) + 2 + 4 + 4m)/2^128`, for a setting `Masked.fitted` builds, **conditional on `MaskedAcceptsOff`**
+  (open: the honest masked run is accepted off `RefusedZk`). The bound on `RefusedZk` is proved.
+* `shvzk_of_masked_fitted` (`Masked/Zk.lean`): masked SHVZK at Core's run within `εZk t`, for the simulator `simZk`,
+  **conditional on `Realizes` and `PublicRegions`** (open).
 
 No headline takes a hypothesis on the circuit, a hash or a codec: collisions enter through the errors' terms.
 -/

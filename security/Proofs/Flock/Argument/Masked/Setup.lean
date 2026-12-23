@@ -64,6 +64,20 @@ theorem maskedTable_of_setup : Plan.MaskedTableOfSetup := by
     (mPts := t.spec.mPts) hT.untyped hst hz rfl
   exact ⟨rfl, hz, y, hy, hM, hM1, _, hS⟩
 
+open FlockSoundness.Discharge.ZkSession in
+/-- The masked table of masked setup with the bound `2^-203` and its schedule: `Zk.schedule`'s at `t`, with its
+`t_pad`. `maskedTable_of_setup` read at the deployed table. -/
+theorem maskedTable_of_setup_sch {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : SessionSpec}
+    {t : Stmt} (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
+    (h : Verity.Flock.Masked.setup p sample = .ok (spec, t)) :
+    ∃ (hwf : StmtWF t) (Tz : TabZK FlockLevel3.GF128 spec.mPts), Tz.S = stmtOf t hwf (regionsOf t) ∧ MaskSlot t ∧ Tz.M1 ∧
+      Tz.bound ≤ ENNReal.ofReal ((2 : ℝ) ^ (-(203 : ℝ))) ∧
+      ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧ Tz.sch = schedOf sch ∧ Tz.t = tPad := by
+  obtain ⟨-, -, y, hy, hM, hM1, hwf, hS⟩ := maskedTable_of_setup (n := 0) hT hc h
+  have hz := y.hz
+  rw [hy] at hz
+  exact ⟨hwf, y.table, hS, hM, hM1, y.table.bound_le_m1 FlockLevel3.card_F hM1, y.sch, y.tPad, hz, rfl, rfl⟩
+
 /-- **The masked verifier accepts only where `Zk.verify` does**, at masked setup's statement. -/
 theorem masked_verify {text : String} {proofs : Array ByteArray}
     (h : Verity.Flock.Masked.verify p sample text proofs = .ok ()) :
