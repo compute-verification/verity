@@ -179,12 +179,14 @@ theorem pointZk_of_run {Tz : TabZK 𝔽 mPts}
 /-! ## The pointwise refinement, from the answers -/
 
 /-- **The refusing honest prover's message at position `k` on the answers `A`**: nothing where `StopsAt`, else the
-honest reply's layout (`msgsOfRun`) of the pure masked session on `A` and the window's tape. -/
+honest reply's layout (`msgsOfRun`) of the pure masked session on `A` and the window's tape, at the witness masked from
+that tape (`maskW`), as `honestReplyZk` runs it. -/
 noncomputable def honestMsgA (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (x : Nonce × Claims.ZKMal.Masked.ExeCell) (A : ℕ → Hash.Msg) (k : ℕ) : Option Message :=
   open Classical in
   if StopsAt s t A k then none
-  else msgsOfRun s ⟨Array.ofFn x.1⟩ (FlockComplete.sessionSZk sha512 A s.spec #[t] w (maskTape x.2)) k
+  else msgsOfRun s ⟨Array.ofFn x.1⟩ (FlockComplete.sessionSZk sha512 A s.spec #[t]
+    (FlockComplete.ZkTables.maskW #[t] w (maskTape x.2).mask) (maskTape x.2)) k
 
 /-- The refusing honest prover's reply is `honestMsgA` at the answers its history holds. -/
 theorem honestReplyZkR_eq (w : Claims.Flock.Wit) (x : Nonce × Claims.ZKMal.Masked.ExeCell) (k : ℕ)
@@ -297,7 +299,7 @@ theorem honestMsgA_congr (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.
         | succ i => simp only [ansPos]; omega)]
   all_goals
     rw [sessionSZk_congr sha512 _ _ _ _ fun i hi => h i (by
-      have := hfit A w (maskTape x.2)
+      have := hfit A (FlockComplete.ZkTables.maskW #[t] w (maskTape x.2).mask) (maskTape x.2)
       cases i with
       | zero => simp only [ansPos]; omega
       | succ i => simp only [ansPos]; omega)]
