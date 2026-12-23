@@ -6,10 +6,10 @@ import Proofs.Flock.Claims.Complete.ZkTables.Pass
 /-!
 # The stopped runs' prefixes and the throws (`PrefixZ`, `StopZ`)
 
-* `prefixZr`: a run's body `i ≤ n` is the run stopped after round `n`'s: the reading's session for `n` at most Core's
+* `prefixZ`: a run's body `i ≤ n` is the run stopped after round `n`'s: the reading's session for `n` at most Core's
   `N` rounds (`sessionCut_cut_agree`, from `CutPrefix.repCut_cut_agree`), the honest session at every `n`
   (`PrefixAgree.sessionPZk_agree`), and past `N` wholly (`SendsFitZk`).
-* `bodiesZ_of_r`: `BodiesZ` from `SessionZ`, `PrefixZr` and `StopZ`.
+* `hon_stop`: the honest session throws where `ThrownZ` holds; `stopZ_of_cut`: `StopZ` from the reading's (`CutStopZ`).
 -/
 
 set_option autoImplicit false
@@ -136,14 +136,6 @@ theorem sessionCut_cut_agree (spec : _root_.Flock.SessionSpec) (tabs : Array Set
 
 end CutWalk
 
-/-- **`PrefixZ` where the reading's run is stopped at most at Core's last round**: a run's body `i ≤ n` is the run
-stopped after round `n`'s, for the reading's session at `n ≤ N` (`N` Core's rounds, at which `cutRun` stops), and for
-the honest session at every `n`, and past `N` at every body (it sends at most `N`, `SendsFitZk`). -/
-def PrefixZr (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
-  CtxZ s t → ∀ w, Traced t w → ∀ (c : Rounds.Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (n i : ℕ),
-    (i ≤ n → n ≤ (answerCounts s).length → (cutRun s t z c w cell).2[i]? = (cutZ s t z c w cell n).2[i]?) ∧
-      (i ≤ n ∨ (answerCounts s).length ≤ n → (honRun s t c w cell).2[i]? = (runZ s t c w cell n).2[i]?)
-
 theorem cutRun_eq (z : ZkHidden.ZkTab t) (c : Rounds.Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) : cutRun s t z c w cell = cutZ s t z c w cell (answerCounts s).length := rfl
 
@@ -196,8 +188,8 @@ theorem honest_zero (hc : CtxZ s t) (c : Rounds.Message × Live s) (w : Claims.F
       rw [hbs]
       simp
 
-/-- **`PrefixZr` holds.** -/
-theorem prefixZr (z : ZkHidden.ZkTab t) : PrefixZr s t z := by
+/-- **`PrefixZ` holds.** -/
+theorem prefixZ (z : ZkHidden.ZkTab t) : PrefixZ s t z := by
   intro hc w hw c cell n i
   refine ⟨fun hin hnN => ?_, fun h => ?_⟩
   · rw [cutRun_eq]
@@ -220,28 +212,6 @@ theorem prefixZr (z : ZkHidden.ZkTab t) : PrefixZr s t z := by
       rcases h with h | h
       · exact couple_getElem? hC h
       · rw [couple_eq_of_size hC (by omega)]
-
-/-- A refusal seen before round `n` is seen before every later round. -/
-theorem refBeforeZ_mono {ω : Live s} {n n' : ℕ} (h : n ≤ n') (hR : RefBeforeZ s t ω n) : RefBeforeZ s t ω n' := by
-  rcases hR with ⟨q, hq, hpos, hO⟩ | hT
-  · exact .inl ⟨q, hq, by omega, hO⟩
-  · exact .inr (thrownZ_mono h hT)
-
-/-- **`BodiesZ` from the stopped runs, at `PrefixZr`**: as `bodiesZ_of`; past Core's rounds the reading's session is
-its run stopped at `N` (`cutRun_eq`), which sends the honest session's bodies stopped there (`SessionZ`), the honest
-session's own. -/
-theorem bodiesZ_of_r {z : ZkHidden.ZkTab t} (hS : SessionZ s t z) (hP : PrefixZr s t z) (hT : StopZ s t z) :
-    BodiesZ s t z := by
-  intro hc w hw c cell i hi
-  by_cases hR : RefBeforeZ s t c.2 i
-  · rcases hR with ⟨q, hq, hpos, hO⟩ | hR
-    · exact absurd hO (hi q hq (by omega))
-    · obtain ⟨h1, h2, -, -⟩ := hT hc w hw c cell i hR
-      rw [h1, h2]
-  · by_cases hiN : i ≤ (answerCounts s).length
-    · rw [(hP hc w hw c cell i i).1 le_rfl hiN, (hP hc w hw c cell i i).2 (.inl le_rfl), hS hc w hw c cell i hR]
-    · have hR' : ¬ RefBeforeZ s t c.2 (answerCounts s).length := fun h => hR (refBeforeZ_mono (by omega) h)
-      rw [(hP hc w hw c cell _ i).2 (.inr le_rfl), cutRun_eq, hS hc w hw c cell _ hR']
 
 /-! ## The honest session's throws -/
 
