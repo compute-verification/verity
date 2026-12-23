@@ -305,7 +305,9 @@ If the stage-two blocks partition a stage-one block, [Lean proves](Proofs/Protoc
 
 **What does the verifier need from sampling?** Fix the declaration, partition, sampling design and stage-one inputs and outputs before issuing the first challenge. Let $M$ be the set of incorrect stage-one blocks. The protocol using SPOT specifies which sets $M$ are **harmful**. For instance, compute accounting asks whether too few candidate bits still have locally correct prerequisites.
 
-A [sampling design](../verity/protocols/proof/Sampling.lean) (`SPOT.SamplingDesign` in Lean) specifies two finite lists of challenge values. Choose an entry from each list independently and uniformly. Repeating an entry gives it more probability. The first challenge $a$ selects a set of parents. The second challenge $r$ selects a set $S_b(a,r)$ of children of each selected parent $b$. The same $r$ can correlate these selections.
+A [sampling design](../verity/protocols/proof/Sampling.lean) $s$ specifies two finite lists of challenge values. Choose an entry from each list independently and uniformly. Repeating an entry gives it more probability. The first challenge $a$ selects parents. The second challenge $r$ selects children $S_b(a,r)$ for each selected parent $b$. The same $r$ can correlate these selections.
+
+The executable list `s.selected (a,r)` contains every selected **(parent, child)** pair in order. The [SPOT relation and coverage condition](Definitions/Protocols/SPOT.lean) quantify over exactly this list. Visiting a child twice requires two invocations in the generic protocol and provides just one opportunity to detect an incorrect value on that challenge. An empty list checks nothing and contributes its full probability to the chance of overlooking errors.
 
 For each selected parent let $K_b(a)$ be its incorrect children. Their identities can depend on $a$. They must be fixed before $r$, and $K_b(a)$ must be nonempty whenever $b\in M$. The design has [coverage](Definitions/Protocols/SPOT.lean) at error $\epsilon$ if for every harmful $M$ and **every** such choice of incorrect children,
 
@@ -314,6 +316,16 @@ $$
 $$
 
 [The two-stage theorem](Proofs/Protocols/SPOT.lean) bounds the probability of $\langle P,V\rangle=1$ with harmful $M$ by $\epsilon$ plus the probability of exceptional events. It uses the partition, consistent reuse of inputs and outputs, and the implication from a positive verdict to local correctness of every sampled child outside those events. All challenge pairs count, including aborts.
+
+#### From challenges to statements
+
+For tables of lengths $2^m$ and $2^n$, [`decode_pairs`](Proofs/Protocols/SPOT.lean) proves that decoding the $m+n$ raw bits over all possible draws gives exactly the pairs counted by coverage, including multiplicities. [`statements_iff`](Proofs/Protocols/SPOT.lean) proves that successful encoding produces one statement for each occurrence, in order. A missing encoding fails the entire sample.
+
+[`Coverage.statements`](Proofs/Protocols/SPOT.lean) applies the resulting error bound to acceptance over raw challenges. It requires that a positive verdict outside the exceptional event establishes every emitted statement, and that each statement establishes local correctness of its intended child. Two children can have identical encodings only if that implication holds for each. The theorem fixes the incorrect children for each decoded first challenge. If two raw first challenges map to the same $a$ but allow different incorrect children, retain their distinct indices in the design or justify that reduction separately.
+
+For a fixed design, [`computeWithSpot`](../verity/protocols/accounting/compute/Compute.lean) takes $s$ once. [`coverage_with_spot`](Proofs/Accounting/Compute/Sampling.lean) proves that successful construction gives the SPOT argument for $s$, matching challenge widths and coverage at the compute target. The proof still needs the two implications above about the base argument. A design can have coverage even if some samples exceed the argument capacity. Refusal on those samples costs completeness.
+
+The [weighted example](../evidence/Examples/Rounds/Batch.lean) fixes one incorrect child. Selecting it on one of four second challenges leaves six of eight positive pairs. Selecting it on three leaves two. Both counts equal the bound derived from the same table.
 
 #### Private sampling designs
 
