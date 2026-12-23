@@ -60,12 +60,12 @@ private theorem cheapest_filter (cost : Pos → Nat) (p : Pos → Bool) (l : Lis
       (fun _ _ _ _ => rfl),(perm.map cost).sum_nat] at result
   exact result
 
-theorem sufficient_sound [DecidableEq Pos] (s : SPOT.SamplingDesign Pos R Block) (t : Target) : Sufficient s t := by
+theorem sufficient_sound [DecidableEq Pos] (s : SPOT.Table Pos R Block) (t : Target) : Sufficient s t := by
   intro check
   simp only [sufficient,Bool.and_eq_true_iff] at check
   obtain ⟨⟨⟨valid,_⟩,_⟩,rest⟩ := check
   obtain ⟨pos,_,_,bound⟩ := of_decide_eq_true rest
-  refine Coverage.of_counts _ _ _ valid pos ?_
+  refine Coverage.of_counts s _ _ valid pos ?_
   intro M lost
   let keep := fun i => (s.stageOne i).all fun b => !M b
   change (s.first.filter keep).length < t.minSurvivors at lost
@@ -84,10 +84,11 @@ theorem sufficient_sound [DecidableEq Pos] (s : SPOT.SamplingDesign Pos R Block)
 theorem Batch.grouped_coverage (b : Batch Pos Block) (groups : Nat) (children : Block → Nat)
     (group : (j : Block) → Fin (children j) → Fin groups) (t : Target)
     (ok : groupedSufficient b.positions.length groups t = true) :
-    Coverage (b.grouped groups children group) (b.harmful t) t.error := by
+    Coverage (b.grouped groups children group).design b.positions (List.range groups)
+      (b.harmful t) t.error := by
   obtain ⟨valid,limits⟩ := Bool.and_eq_true_iff.mp ok
   obtain ⟨positive,_,_,bound⟩ := of_decide_eq_true limits
-  refine Coverage.of_lower_bound _ _ _ valid (by simpa [grouped] using positive)
+  refine Coverage.of_lower_bound (b.grouped groups children group) _ _ valid (by simpa [grouped] using positive)
     (fun _ => 1) ?_ ?_
   · intro a j _ k
     apply List.countP_pos_iff.mpr
@@ -112,10 +113,10 @@ open Rounds in
     Soundness still requires SPOT to check the selected children. -/
 theorem coverage_of_build {I : Inputs} [DecidableEq Pos]
     (v : Party) (pouw : List Pos → Graph I 1)
-    (recognise : Rounds.Message → SPOT.SamplingDesign Pos R Block → Bool)
-    (s : SPOT.SamplingDesign Pos R Block) (t : Target) (p : Graph I 1)
+    (recognise : Rounds.Message → SPOT.Table Pos R Block → Bool)
+    (s : SPOT.Table Pos R Block) (t : Target) (p : Graph I 1)
     (ok : computeAccounting v pouw recognise s t = .ok p) :
-    Coverage s ((nominations s).harmful t) t.error := by
+    Coverage s.design s.first s.second ((nominations s).harmful t) t.error := by
   apply sufficient_sound
   cases h : sufficient s t
   · unfold computeAccounting at ok
@@ -128,8 +129,8 @@ open Rounds in
     certified for this target. Its table widths give the two premises
     of Coverage.statements. -/
 theorem coverage_with_spot {I : Inputs} {p v : Party} {X : Type} [DecidableEq Pos]
-    {s : SPOT.SamplingDesign Pos R Block} {t : Target}
-    {pouw : List Pos → Graph I 1} {recognise : Rounds.Message → SPOT.SamplingDesign Pos R Block → Bool}
+    {s : SPOT.Table Pos R Block} {t : Target}
+    {pouw : List Pos → Graph I 1} {recognise : Rounds.Message → SPOT.Table Pos R Block → Bool}
     {witness : I p X} {first second : I v Rounds.Message × Nat}
     {width capacity : Nat} {commit : X → Pos → List Block → Option Rounds.Message}
     {encode : Rounds.Message → Rounds.Message → Pos → Block → Nat → Option Rounds.Message}
@@ -137,9 +138,10 @@ theorem coverage_with_spot {I : Inputs} {p v : Party} {X : Type} [DecidableEq Po
     {proof : Interaction I p v (Fin 1) Unit} {work : Graph I 1}
     (built : computeWithSpot s t pouw recognise witness first second width commit encode capacity argument =
       .ok (proof,work)) :
-    proof = spot witness first second width commit (fun _ => some s) encode capacity argument ∧
+    proof = spot witness first second width commit (fun _ => some s.sampler)
+      (SPOT.Table.lookup s.first) (SPOT.Table.lookup s.second) encode capacity argument ∧
     s.first.length = 2^first.2 ∧ s.second.length = 2^second.2 ∧
-    Coverage s ((nominations s).harmful t) t.error := by
+    Coverage s.design s.first s.second ((nominations s).harmful t) t.error := by
   by_cases sizes : (s.first.length == 2^first.2 && s.second.length == 2^second.2) = true
   · obtain ⟨one,two⟩ := Bool.and_eq_true_iff.mp sizes
     cases account : computeAccounting v pouw recognise s t with

@@ -17,7 +17,7 @@ theorem receipt_alone :
 
 -- Empty groups are allowed. Two proof slots always suffice.
 theorem capacity (x : Message) (a i : Nat) (r : Fin 4) :
-    ((sampler x).stageTwo a r.val i).length ≤ 2 := by
+    ((sampler x).perParent a r.val i).length ≤ 2 := by
   have bounded : ∀ adjacent : Bool, ∀ size r : Fin 4,
       ((List.finRange (2^size.val)).filter fun k =>
         (if adjacent then k.val / 2 else k.val) % 4 == r.val).length ≤ 2 := by decide
@@ -67,7 +67,8 @@ theorem sound (x : Message) (reply : Message → Option Message) :
   have second (z) : Commitment.Binding (later z) :=
     fun _ _ _ h h' => Option.some.inj (h.symm.trans h')
   have bound := private_sampling (Block := fun _ => Nat) (Reply := fun _ => Message)
-    pairs target.error sampler (fun z => eligible z = true)
+    pairs target.error (children := fun z => (sampler z).children) (fun z => (sampler z).design)
+    (fun z => (sampler z).first) (fun z => (sampler z).second) (fun z => eligible z = true)
     (fun z => (Compute.nominations (sampler z)).harmful target)
     (fun z => output z.tail) correct (opens := opens) ()
     (fun _ _ _ h h' => h.symm.trans h') (refines := later) second

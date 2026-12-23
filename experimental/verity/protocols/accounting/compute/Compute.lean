@@ -18,14 +18,14 @@ variable {Pos R Block : Type}
 
 /-- One uniform position, then the same uniform child index in every
     prerequisite. This is one choice of design. -/
-def Batch.uniform (b : Batch Pos Block) (n : Nat) : SPOT.SamplingDesign Pos (Fin n) Block :=
+def Batch.uniform (b : Batch Pos Block) (n : Nat) : SPOT.Table Pos (Fin n) Block :=
   ⟨b.positions, List.finRange n, b.needs, fun _ => n, fun _ r _ => [r]⟩
 
 /-- Every stage-two block has one group. Pick a position, then one
     group shared by all its prerequisites. Check the whole group.
     The number of groups is public. Membership may be private. -/
 def Batch.grouped (b : Batch Pos Block) (groups : Nat) (children : Block → Nat)
-    (group : (j : Block) → Fin (children j) → Fin groups) : SPOT.SamplingDesign Pos Nat Block :=
+    (group : (j : Block) → Fin (children j) → Fin groups) : SPOT.Table Pos Nat Block :=
   ⟨b.positions, List.range groups, b.needs, children, fun _ r j =>
     (List.finRange (children j)).filter fun k => (group j k).val == r⟩
 
@@ -37,7 +37,7 @@ def groupedSufficient (n groups : Nat) (t : Target) : Bool :=
 
 /-- The first challenge picks a nominated position. Its prerequisites
     are exactly the blocks selected by stage one. -/
-def nominations (s : SPOT.SamplingDesign Pos R Block) : Batch Pos Block := ⟨s.first,s.stageOne⟩
+def nominations (s : SPOT.Table Pos R Block) : Batch Pos Block := ⟨s.first,s.stageOne⟩
 
 -- Uniform designs need no sorting.
 def sortedCounts (xs : List Nat) :=
@@ -45,14 +45,14 @@ def sortedCounts (xs : List Nat) :=
 
 /-- Worst case for a deficit of at least n + 1 - m positions. Sum the
     guarantees of the least detectable positions, counting each once. -/
-def maxPositive (s : SPOT.SamplingDesign Pos R Block) (m : Nat) : Nat :=
+def maxPositive (s : SPOT.Table Pos R Block) (m : Nat) : Nat :=
   let n := s.first.length
   let counts := sortedCounts (s.first.map s.minDetections)
   n * s.second.length - (counts.take (n + 1 - m)).sum
 
 /-- This specialization identifies first challenges with distinct
     positions. A sampling weight can never create another position. -/
-def sufficient [DecidableEq Pos] (s : SPOT.SamplingDesign Pos R Block) (t : Target) : Bool :=
+def sufficient [DecidableEq Pos] (s : SPOT.Table Pos R Block) (t : Target) : Bool :=
   let n := s.first.length
   let total := n * s.second.length
   t.error.valid && s.first.Nodup && s.first.all (fun a =>
@@ -69,8 +69,8 @@ open Verity Verity.Compute
     declaration. SPOT must run the same design with the stated challenges. -/
 def computeAccounting {I : Inputs} {Pos R Block : Type} [DecidableEq Pos]
     (v : Party) (pouw : List Pos → Graph I 1)
-    (recognise : Message → SPOT.SamplingDesign Pos R Block → Bool)
-    (s : SPOT.SamplingDesign Pos R Block) (t : Target) : Except String (Graph I 1) := do
+    (recognise : Message → SPOT.Table Pos R Block → Bool)
+    (s : SPOT.Table Pos R Block) (t : Target) : Except String (Graph I 1) := do
   unless sufficient s t do throw "insufficient compute coverage"
   let work ← parallelChecks v [pouw s.first]
   return work.append <|
@@ -81,9 +81,9 @@ def computeAccounting {I : Inputs} {Pos R Block : Type} [DecidableEq Pos]
     Only the SPOT child needs normalization. The eligibility check and
     the proof see the same design, including both challenge tables. -/
 def computeWithSpot {I : Inputs} {p v : Party} {X Pos R Block : Type} [DecidableEq Pos]
-    (s : SPOT.SamplingDesign Pos R Block) (target : Target)
+    (s : SPOT.Table Pos R Block) (target : Target)
     (pouw : List Pos → Graph I 1)
-    (recognise : Message → SPOT.SamplingDesign Pos R Block → Bool)
+    (recognise : Message → SPOT.Table Pos R Block → Bool)
     (witness : I p X) (first second : I v Message × Nat)
     (width : Nat) (commit : X → Pos → List Block → Option Message)
     (encode : Message → Message → Pos → Block → Nat → Option Message)
@@ -92,7 +92,8 @@ def computeWithSpot {I : Inputs} {p v : Party} {X Pos R Block : Type} [Decidable
   unless s.first.length == 2^first.2 && s.second.length == 2^second.2 do
     throw "SPOT challenge widths disagree with the sampling design"
   let accounting ← computeAccounting v pouw recognise s target
-  let proof := spot witness first second width commit (fun _ => some s) encode capacity argument
+  let proof := spot witness first second width commit (fun _ => some s.sampler)
+      (SPOT.Table.lookup s.first) (SPOT.Table.lookup s.second) encode capacity argument
   return (proof,accounting)
 
 end Rounds

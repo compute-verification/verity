@@ -97,7 +97,7 @@ def exercise : IO Unit := do
   -- Checking only the first member of each group skips both errors.
   let x := chains 3
   let s := sampler x
-  let firstOnly := {s with stageTwo := fun a r j => (s.stageTwo a r j).take 1}
+  let firstOnly := {s with perParent := fun a r j => (s.perParent a r j).take 1}
   unless pairs.countP (checkChildren firstOnly x.tail (List.replicate 7 false)) == 16 do
     throw (IO.userError "partial group control")
 

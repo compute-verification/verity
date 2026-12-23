@@ -104,7 +104,7 @@ def firstBits (i : Fin 4) : Message := (List.ofFn (sampleBits i)).reverse
 -- the two multiply-adds. Both sides read the same row of the design.
 def selected (a : Message) : Option (Fin 4) := do
   let bits ← unpack 2 a
-  let entry ← SPOT.SamplingDesign.lookup design.first (List.ofFn bits)
+  let entry ← SPOT.Table.lookup design.first (List.ofFn bits)
   let [i] := design.stageOne entry | none
   return i
 
@@ -187,11 +187,11 @@ def checkWork (tiles : List (Fin 4)) (root : Commitments) (args : List Message) 
 def work (tiles : List (Fin 4)) : Graph Input 1 :=
   pouw "P" "V" .witness (.salt,8) (.tile,2) form (opening tiles) (onStatement readCommitments (checkWork tiles))
 
-def recognise (d : Message) (s : SPOT.SamplingDesign (Fin 4) (Fin 2) (Fin 4)) : Bool :=
+def recognise (d : Message) (s : SPOT.Table (Fin 4) (Fin 2) (Fin 4)) : Bool :=
   (readCommitments d).isSome && validTiles s.first && s.first == design.first &&
     s.second == design.second && s.first.all fun i =>
       s.stageOne i == [i] && s.children i == 2 && s.second.all fun r =>
-        (s.stageTwo i r i).map Fin.val == (design.stageTwo i r i).map Fin.val
+        (s.perParent i r i).map Fin.val == (design.perParent i r i).map Fin.val
 
 -- Three survivors. Two lost positions force detection on two of eight pairs.
 def target : Compute.Target := ⟨3,⟨3,4⟩⟩
@@ -210,7 +210,7 @@ def compute := computeAccounting "V" work recognise design target
     !(build {design with second := []} target).toOption.isSome &&
     !(build {design with first := [0,0,2,3]} target).toOption.isSome &&
     !(build {design with stageOne := fun _ => []} target).toOption.isSome &&
-    !(build {design with children := fun _ => 2, stageTwo := fun _ _ _ => [0,0]} target).toOption.isSome &&
+    !(build {design with children := fun _ => 2, perParent := fun _ _ _ => [0,0]} target).toOption.isSome &&
     !(computeAccounting (I := Input) "V" (fun _ => .ret fun _ => 0) recognise design target).toOption.isSome
 
 end Rounds.Examples.Matrix

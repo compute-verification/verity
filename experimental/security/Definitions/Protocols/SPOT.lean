@@ -35,24 +35,26 @@ def Sampling {H R B I : Type} (histories : List H) (coins : List R)
   hits (histories.flatMap fun h => coins.map (Prod.mk h))
     (fun w => one w ∧ ∃ b, M w b) ≤ histories.length * k
 
-variable {A R B : Type}
+variable {A R B : Type} {n : B → Nat}
 
-/-- The child statements selected by the actual challenge pair.
-    One intermediate reply fixes their interpretation for this parent sample. -/
-def Selected {Y : Type} (s : SPOT.SamplingDesign A R B)
-    (correct : A → Y → (b : B) → Fin (s.children b) → Prop)
-    (w : A × R) (y : Y) : Prop :=
-  ∀ i ∈ s.selected w, correct w.1 y i.1 i.2
+/-- Refusal cannot establish a claim. A successful empty sample
+    establishes the empty conjunction and counts at full weight. -/
+def Selected (s : SPOT.SamplingDesign A R n) (w : A × R)
+    (correct : (b : B) → Fin (n b) → Prop) : Prop :=
+  match s.stageTwo w.1 w.2 with
+  | none => False
+  | some xs => ∀ i ∈ xs, correct i.fst i.snd
 
-/-- The consumer specifies which sets M of incorrect parents are harmful.
-    A refinement can depend on the first challenge a. Every selected
-    incorrect parent must have an incorrect child fixed before r. -/
-def Coverage (s : SPOT.SamplingDesign A R B) (harmful : (B → Bool) → Prop)
-    (ε : ErrorRate) : Prop :=
-  ε.valid = true ∧ 0 < s.pairs.length ∧
+/-- The probability space belongs to the theorem. These lists count
+    all challenges with multiplicity. No executable sampler traverses
+    this product. The incorrect children may depend on a but not r. -/
+def Coverage (s : SPOT.SamplingDesign A R n) (first : List A) (second : List R)
+    (harmful : (B → Bool) → Prop) (ε : ErrorRate) : Prop :=
+  let pairs := first.flatMap fun a => second.map (Prod.mk a)
+  ε.valid = true ∧ 0 < pairs.length ∧
   ∀ M, harmful M →
-  ∀ bad : A → (b : B) → Fin (s.children b) → Prop,
-    (∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k) →
-    hits s.pairs (fun w => ∀ i ∈ s.selected w, ¬bad w.1 i.1 i.2) ≤ ε.allowance s.pairs.length
+  ∀ bad : A → (b : B) → Fin (n b) → Prop,
+    (∀ a ∈ first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k) →
+    hits pairs (fun w => Selected s w (fun b k => ¬bad w.1 b k)) ≤ ε.allowance pairs.length
 
 end Verity.Security

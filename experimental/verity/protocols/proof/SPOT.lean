@@ -24,24 +24,31 @@ def spotPrefix (p v : Party) (witness : I p X) (first second : I v Message × Na
     (fun ids => challenge v (List.ofFn ids) second)
   (scheduleFlat stages (fun op => op) 1 id).get (by rfl) |>.1
 
-/-- Only the declaration can choose a design. Both challenges index
-    its tables. The prover receives the selected parents when preparing
-    the second commitments. Each selected child gets one argument. -/
+/-- The two decoders interpret the public challenges. Only the declaration
+    chooses the partition and sampling design. Encoding never changes the
+    list of selected children. A batched argument gets the entire list. -/
 def spot {p v : Party} (witness : I p X) (first second : I v Message × Nat)
     (width : Nat) (commit : X → A → List B → Option Message)
-    (design : Message → Option (SPOT.SamplingDesign A R B))
+    (design : Message → Option ((n : B → Nat) × SPOT.SamplingDesign A R n))
+    (readFirst : Message → Option A) (readSecond : Message → Option R)
     (encode : Message → Message → A → B → Nat → Option Message)
-    (capacity : Nat) (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1)) :
+    (capacity : Nat) (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1))
+    (batchWidth : Option Nat := none) :
     Interaction I p v (Fin 1) Unit :=
-  let select := fun xs : Fin 4 → Message => do
-    let s ← design (xs 0)
-    s.statements (xs 1, xs 3) (fun a b k => encode (xs 0) (xs 2) a b k.val)
   let prepare := fun x (r : Fin 2 → Message) => do
-    let s ← design (r 0)
-    let a ← SPOT.SamplingDesign.lookup s.first (r 1)
+    let ⟨_,s⟩ ← design (r 0)
+    let a ← readFirst (r 1)
     commit x a (s.stageOne a)
   let stages : Interaction I p v (Fin 1) (Fin 4) :=
     spotStages (.challenge first) (.reply width witness prepare) (.challenge second)
+  let select := fun xs : Fin 4 → Message => do
+    let ⟨_,s⟩ ← design (xs 0)
+    let a ← readFirst (xs 1)
+    let r ← readSecond (xs 3)
+    let ms ← s.statements a r fun b k => encode (xs 0) (xs 2) a b k.val
+    match batchWidth with
+    | none => some ms
+    | some bits => return [← SPOT.batch bits ms]
   let count := fun xs => (select xs).map List.length
   let child := fun i : Fin capacity =>
     let statement : Interaction I p v (Fin 4) (Fin 1) :=

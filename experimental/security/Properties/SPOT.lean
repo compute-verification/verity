@@ -4,10 +4,11 @@ set_option autoImplicit false
 namespace Verity.Properties
 open Rounds
 
-/-- Every base statement is an encoding of the indicated child. The
-    base argument must still establish its correctness. -/
-def Encodes {A R B : Type} (s : Verity.SPOT.SamplingDesign A R B) (w : A × R)
-    (encode : A → (b : B) → Fin (s.children b) → Option Message) (statements : List Message) :=
-  (s.selected w).map (fun i => encode w.1 i.1 i.2) = statements.map some
+/-- Every child gets its statement, in order and with repetitions.
+    The base argument must still establish their local correctness. -/
+def Encodes {A R B : Type} {n : B → Nat} (s : SPOT.SamplingDesign A R n) (w : A × R)
+    (encode : (b : B) → Fin (n b) → Option Message) (statements : List Message) :=
+  ∃ xs, s.stageTwo w.1 w.2 = some xs ∧
+    xs.map (fun i => encode i.fst i.snd) = statements.map some
 
 end Verity.Properties
