@@ -113,13 +113,23 @@ def Mode.flock (m : Mode) (s : Setting) : Checked :=
     | .masked => (Masked.protocol s,Masked.decision s)
   ⟨protocol,s.schedule.turns.length,decision⟩
 
+/-- Two-stage SPOT whose child this profile decides. -/
+def Mode.twoStageOf (m : Mode) (r : Registered) : Checked :=
+  let (protocol,decision) := match m with
+    | .plain => (r.protocol,r.decision)
+    | .masked => (r.protocolWith Masked.ops,fun ms => r.decisionWith Masked.ops ms)
+  ⟨protocol,r.last,decision⟩
+
+def Mode.ops : Mode → Ops
+  | .plain => Plain.ops
+  | .masked => Masked.ops
+
 /-- The rounds after Ligerito's: the masked profile's inner proof. -/
 def Mode.inner : Mode → Nat
   | .plain => 0
   | .masked => 4
 
 def Mode.settingOf (m : Mode) (f : Files) (ids : Array Nat) : V Setting := prepared f ids m.setting
-def twoStageOf (r : Registered) : Checked := ⟨r.protocol,r.last,r.decision⟩
 
 /-- The labelled output of the run. None is an absent verdict. -/
 def Checked.run (c : Checked) (sent : Sent) : V (Option Rounds.Message) := do
@@ -549,8 +559,8 @@ def filler : ByteArray := rowBytes (n := 1024) (fun _ => false) (fun _ => false)
 
 /-- What the verifier registers: the circuit's files, a public header of
     its population and the interaction for one instance. -/
-def registered (f : Files) : IO Registered := do
-  let s ← get (settingOf f #[0])
+def registered (mode : Mode) (f : Files) : IO Registered := do
+  let s ← get (mode.settingOf f #[0])
   return ⟨f.circuit,f.partition,f.program,(← rowsOf f).header,ports,filler,s.profile.population/2,s.schedule⟩
 
 /-- The table of the registered circuit, whose chain SPOT samples. -/
@@ -621,7 +631,8 @@ def chain (r : Registered) (out : System.FilePath) : IO Openings := do
     Every other instance is the zero row. `fresh` commits to the child's
     first port again, under another salt. -/
 def child (dir out : System.FilePath) (i : Nat) (k : Fin 2) (fresh : Bool) (to : System.FilePath) : IO Unit := do
-  let r ← registered (← readFiles dir)
+  -- the files are the same for both profiles
+  let r ← registered .plain (← readFiles dir)
   let c ← chain r out
   let mut opened := c.child i k
   if fresh then
@@ -665,8 +676,8 @@ def layout (f : Files) : IO Unit := do
 
 /-- Without a proof of a child: the registered protocol and its refusals. -/
 def spot (x : Session) : IO Unit := do
-  let r ← registered x.files
-  let spot := twoStageOf r
+  let r ← registered x.mode x.files
+  let spot := x.mode.twoStageOf r
   need r.protocol.valid "the schedule is not valid"
   need (r.schedule == x.setting.schedule) "one instance has another interaction than sixteen"
   layout x.files
@@ -712,10 +723,10 @@ def sameStatement (r : Registered) (t : Table) (L : Security.Sampled.PortLayout 
     (List.range r.rows.size).map fun p => (file.row (r.rows.size*h+p)).data) "the rows of the public file"
 
 /-- With proofs of children of blocks i and j from the CPU prover. -/
-def twoStage (dir out : System.FilePath) (i j : Nat) : IO Unit := do
+def twoStage (mode : Mode) (dir out : System.FilePath) (i j : Nat) : IO Unit := do
   let f ← readFiles dir
-  let r ← registered f
-  let spot := twoStageOf r
+  let r ← registered mode f
+  let spot := mode.twoStageOf r
   let c ← chain r out
   let one ← IO.FS.readBinFile (out / "one.bin")
   need (one == c.stageOne) "the stage-one commitment"
@@ -726,16 +737,16 @@ def twoStage (dir out : System.FilePath) (i j : Nat) : IO Unit := do
   let L ← get t.layout
   need (L.sized && L.blocks == r.blocks) "the layout"
   -- The setting depends on the commitments and the sample alone.
-  let one_ ← get (settingOf f #[0])
-  let regions := (← get (Plain.setup one_.profile one_.sample)).2.regions.size
+  let one_ ← get (mode.settingOf f #[0])
+  let regions := (← get (mode.ops.setup one_.profile one_.sample)).2.regions.size
   -- The registration fixes one frame length before the sample, so every child's proof must fit it.
   let setting := fun (block : Nat) (k : Fin 2) (one two : ByteArray) => do
     if lt : block < r.shape.blocks then
-      let s ← get (r.setting one two ⟨block,lt⟩ k)
-      let (spec,st) ← get (Plain.setup s.profile s.sample)
+      let s ← get (r.settingWith mode.ops one two ⟨block,lt⟩ k)
+      let (spec,st) ← get (mode.ops.setup s.profile s.sample)
       need (st.regions.size == regions) s!"block {block}, child {k}: {st.regions.size} regions, not the registered {regions}"
-      need (frameBytes s.profile spec st ≤ r.schedule.bound) s!"block {block}, child {k}: a longer proof frame than the registered one"
-      IO.println s!"Frame: block {block}, child {k}: {st.regions.size} regions, {frameBytes s.profile spec st} bytes of {r.schedule.bound} registered"
+      need (mode.ops.frameBytes s.profile spec st ≤ r.schedule.bound) s!"block {block}, child {k}: a longer proof frame than the registered one"
+      IO.println s!"Frame: block {block}, child {k}: {st.regions.size} regions, {mode.ops.frameBytes s.profile spec st} bytes of {r.schedule.bound} registered"
       return s
     else fail "block"
   let s ← setting i 0 one (two i)
@@ -835,7 +846,7 @@ def witness (stage : System.FilePath) (ids : Array Nat) : IO Unit := do
 
 end Run
 
-def usage := "usage: [--zk] STAGE SESSION PART... | witness STAGE | stage STAGE OUT | child STAGE OUT I K TO | two-stage STAGE OUT I J"
+def usage := "usage: [--zk] STAGE SESSION PART... | [--zk] two-stage STAGE OUT I J | witness STAGE | stage STAGE OUT | child STAGE OUT I K TO"
 
 def main (args : List String) : IO Unit := do
   match args with
@@ -843,7 +854,8 @@ def main (args : List String) : IO Unit := do
   | ["stage",dir,out] => Run.stage dir out
   | ["child",dir,out,i,k,to] => Run.child dir out i.toNat! (if k == "1" then 1 else 0) false to
   | ["again",dir,out,i,k,to] => Run.child dir out i.toNat! (if k == "1" then 1 else 0) true to
-  | ["two-stage",dir,out,i,j] => Run.twoStage dir out i.toNat! j.toNat!
+  | ["--zk","two-stage",dir,out,i,j] => Run.twoStage .masked dir out i.toNat! j.toNat!
+  | ["two-stage",dir,out,i,j] => Run.twoStage .plain dir out i.toNat! j.toNat!
   | args =>
     let (mode,args) := if args.head? == some "--zk" then (Run.Mode.masked,args.tail) else (Run.Mode.plain,args)
     let stage::session::parts := args | throw (IO.userError usage)

@@ -65,7 +65,7 @@ srcDir = "../experimental"
 globs = ["evidence.Constructions.Flock.Statement", "evidence.Constructions.Flock.Frames", "evidence.Constructions.Flock.Plain",
   "evidence.Constructions.Flock.Rounds", "evidence.Constructions.Flock.Session", "evidence.Constructions.Subset",
   "evidence.Constructions.Flock.Spot", "evidence.Constructions.Flock.Reading", "evidence.Constructions.Flock.Binding",
-  "evidence.Constructions.Flock.Challenge"]
+  "evidence.Constructions.Flock.Challenge", "evidence.Constructions.Flock.Zk"]
 
 [[lean_lib]]
 name = "Proofs"
