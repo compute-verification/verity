@@ -85,6 +85,14 @@ theorem live_follows (s : Setting) (prover : Rounds.Reply Ask) (first : Message)
 def runAt (s : Setting) (first : Message) (prover : Rounds.Reply Ask) (ω : Live s) : Except String History :=
   Protocol.interact (protocol s) (live s prover first ω)
 
+/-- **Core's run of a profile's protocol** (`protocolWith o s`) at given coins. The coins and the replies are
+the profile's own only through the decision: `live` is the same for every profile. -/
+def runAtWith (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (prover : Rounds.Reply Ask) (ω : Live s) :
+    Except String History :=
+  Protocol.interact (protocolWith o s) (live s prover first ω)
+
+theorem runAt_eq : runAt = runAtWith Verity.Flock.Plain.ops := rfl
+
 /-- Core's run ended with the verdict one. -/
 def Accepted (s : Setting) (run : Except String History) : Prop :=
   ∃ h, run = .ok h ∧ h[s.schedule.turns.length]?.join = some [true]
@@ -253,20 +261,25 @@ theorem turns_frames (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec
       .coins (128 * r.2)]).length = 1 by simp [hlen]; omega]
     rfl
 
-theorem protocol_getElem? {i : ℕ} {t : Turn} (ht : s.schedule.turns[i]? = some t) :
-    (protocol s)[i]? = some (t.round [] 0 i) := by
+/-- Each turn's round of a protocol on the setting's turns, whatever its decision. -/
+theorem argument_getElem? {dec : List Message → Bool} {i : ℕ} {t : Turn} (ht : s.schedule.turns[i]? = some t) :
+    (argument s.schedule.turns dec)[i]? = some (t.round [] 0 i) := by
   obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.1 ht
-  unfold protocol argument
+  unfold argument
   rw [List.getElem?_append_left (by simpa [interaction, interactionFrom] using hi)]
   simp [interaction, interactionFrom, List.getElem?_eq_getElem hi]
 
-variable {prover : Rounds.Reply Ask} {first : Message} {ω : Live s} {h : History}
+theorem protocol_getElem? {i : ℕ} {t : Turn} (ht : s.schedule.turns[i]? = some t) :
+    (protocol s)[i]? = some (t.round [] 0 i) :=
+  argument_getElem? ht
+
+variable {prover : Rounds.Reply Ask} {first : Message} {ω : Live s} {h : History} {dec : List Message → Bool}
 
 /-- A reply that arrived is the prover's answer to all the messages before it. -/
-theorem entry_reply (ran : Protocol.interact (protocol s) (live s prover first ω) = .ok h) {k : ℕ}
+theorem entry_reply (ran : Protocol.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h) {k : ℕ}
     (ht : s.schedule.turns[k]? = some .reply) {x : Message} (hx : h[k]?.join = some x) :
     h[k]?.join = replyTo prover k (before' (fun i => h[i]?.join) k) := by
-  obtain ⟨y, sent, at_⟩ := interact_entry ran (protocol_getElem? ht)
+  obtain ⟨y, sent, at_⟩ := interact_entry ran (argument_getElem? ht)
   rw [at_, Option.join_some] at hx
   subst hx
   rw [at_, Option.join_some]
@@ -292,10 +305,10 @@ theorem entry_reply (ran : Protocol.interact (protocol s) (live s prover first �
     simp [replyTo, say, hs]
 
 /-- Coins that arrived are the provider's at that position. -/
-theorem entry_coins (ran : Protocol.interact (protocol s) (live s prover first ω) = .ok h) {i b : ℕ}
+theorem entry_coins (ran : Protocol.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h) {i b : ℕ}
     (ht : s.schedule.turns[i]? = some (.coins b)) {x : Message} (hx : h[i]?.join = some x) :
     coinAt s first ω i = some x := by
-  obtain ⟨y, sent, at_⟩ := interact_entry ran (protocol_getElem? ht)
+  obtain ⟨y, sent, at_⟩ := interact_entry ran (argument_getElem? ht)
   rw [at_, Option.join_some] at hx
   subst hx
   unfold Rounds.Round.dispatch at sent
@@ -407,12 +420,12 @@ end Session
 section Accepted
 
 variable (dg : ByteArray → ByteArray) {s : Setting} (w : Wire s.spec.mPts) {prover : Rounds.Reply Ask} {first : Message}
-  {ω : Live s}
+  {ω : Live s} {dec : List Message → Bool}
 
 /-- **A run whose every message arrived is the play.** If Core's run ended and holds a message at every position,
 the outcome of the prover's play of the live table at the run's coins is the session those messages hold. -/
 theorem ran_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {h : History}
-    (ran : Protocol.interact (protocol s) (live s prover first ω) = .ok h)
+    (ran : Protocol.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h)
     (some_ : ∀ i, i < s.schedule.turns.length → ∃ x, h[i]?.join = some x) :
     Draws.out _ _ (draws dg prover s w first) ω = sessionOut dg s w (fun i => h[i]?.join) := by
   have hlen := turns_length (s := s)
@@ -484,17 +497,18 @@ theorem ran_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts
   show _ = LiveOut.mk (bytesOf (get 2)) (w.point (bitsOf (get 3))) _ _ _
   rw [g3, bitsOf_ofFn]
 
-/-- **An accepted run is the play.** If Core's run is accepted, every message arrived, `decision` accepted them, and
-the outcome of the prover's play of the live table at the run's coins is the session those messages hold. -/
-theorem accepts_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
-    (hacc : accepts s prover first ω) :
+/-- **An accepted run is the play**, at every profile. If Core's run of `protocolWith o s` is accepted, every message
+arrived, the profile's decision accepted them, and the outcome of the prover's play of the live table at the run's
+coins is the session those messages hold. -/
+theorem acceptsWith_out (o : Verity.Flock.Argument.Ops) (hp : s.schedule.points = 2)
+    (hw : s.schedule.mPts = s.spec.mPts) (hacc : Accepted s (runAtWith o s first prover ω)) :
     ∃ (h : History) (messages : List Message),
       (List.range s.schedule.turns.length).mapM (fun i => h[i]?.join) = some messages ∧
-      (decision s messages).isOk = true ∧
+      (decisionWith o s messages).isOk = true ∧
       Draws.out _ _ (draws dg prover s w first) ω = sessionOut dg s w (fun i => h[i]?.join) := by
   obtain ⟨h, ran, one⟩ := hacc
   have ran' := ran
-  unfold runAt protocol argument at ran'
+  unfold runAtWith protocolWith argument at ran'
   have len : (interaction s.schedule.turns).length = s.schedule.turns.length := by
     simp [interaction, interactionFrom]
   rw [← len] at one
@@ -502,6 +516,16 @@ theorem accepts_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.
   refine ⟨h, messages, arrived, ok, ran_out dg w hp hw ran fun i hi => ?_⟩
   obtain ⟨x, hx, -⟩ := mapM_get arrived i (by simpa using hi)
   exact ⟨x, by simpa using hx⟩
+
+/-- **An accepted run is the play.** If Core's run is accepted, every message arrived, `decision` accepted them, and
+the outcome of the prover's play of the live table at the run's coins is the session those messages hold. -/
+theorem accepts_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
+    (hacc : accepts s prover first ω) :
+    ∃ (h : History) (messages : List Message),
+      (List.range s.schedule.turns.length).mapM (fun i => h[i]?.join) = some messages ∧
+      (decision s messages).isOk = true ∧
+      Draws.out _ _ (draws dg prover s w first) ω = sessionOut dg s w (fun i => h[i]?.join) :=
+  acceptsWith_out dg w Verity.Flock.Plain.ops hp hw hacc
 
 end Accepted
 

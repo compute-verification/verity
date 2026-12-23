@@ -1,4 +1,5 @@
 import Proofs.Flock.Argument.Run.Session
+import Proofs.Flock.Argument.Run.Ops
 import Proofs.Flock.Argument.Run.Knowledge
 import Proofs.Flock.Argument.Run.Live
 import Proofs.Flock.Argument.Table.Family
@@ -172,36 +173,17 @@ theorem decision_verify {messages : List Message} (h : (decision s messages).isO
         .ok text ∧
       Verity.Flock.Plain.verify s.profile s.sample text
         (proofsOf s (m.toArray.getD (s.schedule.place 2 0) .empty) (m.toArray.getD (s.schedule.place 2 0 + 1) .empty)) = .ok () := by
-  cases e : decision s messages with
-  | error => rw [e] at h; cases h
-  | ok =>
-    unfold decision at e
-    split at e
-    case h_2 => cases e
-    rename_i m parsed
-    dsimp only at e
-    split at e
-    case isFalse => cases e
-    rename_i hsz
-    obtain ⟨proofs, hdecode, e⟩ := ebind_ok e
-    obtain ⟨text, written, e⟩ := ebind_ok e
-    have hp : proofsOf s (m.toArray.getD (s.schedule.place 2 0) .empty) (m.toArray.getD (s.schedule.place 2 0 + 1) .empty) = proofs := by
-      unfold proofsOf
-      rw [dite_eq_left hsz, hdecode]
-    exact ⟨m, text, parsed, hp ▸ written, hp ▸ e⟩
+  rw [decision_eq] at h
+  exact decisionWith_verify Verity.Flock.Plain.ops h
 
 /-- `Plain.verify` accepts only if the setup's statement is accepted by `Flock.verify`. -/
 theorem plain_verify {text : String} {proofs : Array ByteArray} (sc : Scope s t sch m k0 l₀ l₁ rest ext)
     (h : Verity.Flock.Plain.verify s.profile s.sample text proofs = .ok ()) :
     Flock.verify s.spec #[Setup.ofCircuit t] text proofs = .ok () := by
-  unfold Verity.Flock.Plain.verify at h
-  dsimp only at h
-  split at h
-  case isFalse => cases h
-  obtain ⟨⟨spec, t'⟩, ready, h⟩ := ebind_ok h
-  obtain ⟨_, verified, _⟩ := ebind_ok h
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj (sc.setup.symm.trans ready))
-  cases ‹Unit›
+  rw [Verity.Flock.Plain.verify_eq] at h
+  obtain ⟨spec, t', ready, verified⟩ := verifyWith_ok h
+  have hs : Verity.Flock.Plain.setupWith false (fun i => i.tags) s.profile s.sample = .ok (s.spec, t) := sc.setup
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj (hs.symm.trans ready))
   exact verified
 
 variable (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) {prover : Rounds.Reply Ask} {first : Rounds.Message} {ω : Live s}

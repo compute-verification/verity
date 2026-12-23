@@ -1,6 +1,7 @@
 import Proofs.Flock.Argument.Run.Simulate
 import Proofs.Flock.Argument.Run.Record
 import Proofs.Flock.Argument.Run.Decode
+import Proofs.Flock.Argument.Run.Ops
 
 /-!
 # Flock at Core's run, its three premises discharged
@@ -41,14 +42,9 @@ theorem setting_plan {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {boun
     ∃ t rounds, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       _root_.Flock.RecVStar.repRounds t.m t.c.kLog (2 + s.schedule.points * t.regions.size) = some rounds ∧
       s.schedule.plan = ((rounds.map (·.1)).filter (· != 0)).toList := by
-  unfold setting at h
-  obtain ⟨⟨spec, t⟩, hs, h⟩ := ebind_ok h
-  obtain ⟨hello, -, h⟩ := ebind_ok h
-  split at h
-  · rename_i rounds hr
-    obtain rfl := Except.ok.inj h
-    exact ⟨t, rounds, hs, hr, rfl⟩
-  · cases h
+  rw [setting_eq] at h
+  obtain ⟨t, rounds, hs, -, -, hr, hp, hpts, -⟩ := settingWith_ok Verity.Flock.Plain.ops h
+  exact ⟨t, rounds, hs, by rw [hpts]; exact hr, hp⟩
 
 /-- **The plan's coins are the game's, for a setting `Session.setting` builds**, where the schedules agree.
 `PlanAgrees` stays as the hypothesis: it is decidable, and it fails for a statement whose game draws a coin of no
