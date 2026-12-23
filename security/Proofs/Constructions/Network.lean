@@ -112,7 +112,7 @@ Not shown:
   parameters digests, and `period_witness` a period of no execution phase. A period with one is the deployed tree's
   open `RowsExecutionPhaseAccepted`.
 
-Imported from the deployed tree: the three checks and the rows audit; `Properties.NetworkRecords` and its proofs;
+Imported from the deployed tree: the four checks and the rows audit; `Properties.NetworkRecords` and its proofs;
 `Properties.NetworkPeriod` and its proofs; the head, tree and message bindings (`Proofs.Properties.Certifier.Check`);
 the counting and leak theorems (`Proofs.Certifier`).
 
@@ -146,7 +146,7 @@ What looks wrong (recorded, not fixed):
 * **The check that compares traffic with a declaration is not one that runs.** Onsite's list has the period check
   (`CoreOnsite.lean:100`); the relay runs the rows check (`relay_check.py:102`); the records check has only
   `lean_audit.py:281`, which tests call. The rows check can't stand in for it (checked: `rows_not_relation`): it takes
-  no declaration, so a relay's accept bounds how traffic is shaped and not what it says. No Lean composes the three.
+  no declaration, so a relay's accept bounds how traffic is shaped and not what it says. No Lean composes the four.
 * **The relay accepts with the rows check not run** (`relay_check.py:102-137`). Only `relay_check` calls it, and accepts where
   its Python check does and the rows check didn't refuse: an executable that isn't built (`absent`) and a run outside its
   scope (`not-covered`: a `max_tokens_cap`, another egress form) add no problem. So `rows_sound` covers a relay's run only
