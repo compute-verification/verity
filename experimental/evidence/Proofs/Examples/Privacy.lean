@@ -115,11 +115,7 @@ private theorem answer (x : Bool) (r : Masks) (m : Message) :
   change Recursion.relation "V" (normalize graph).protocol 0
     (fun _ m r => List.zipWith Bool.xor m r) (statement x r m) (opened x r) = _
   rw [Recursion.relation,openedOK]
-  change ((some [(normalize graph).canonical [[x],m,[x]] &&
-    (normalize graph).decide [[x],m,[x]]] : Option Message) == some [true]) = _
-  have agree : (normalize graph).decide [[x],m,[x]] = true := by
-    cases x <;> with_unfolding_all rfl
-  rw [agree,Bool.and_true]
+  change ((some [(normalize graph).decide [[x],m,[x]]] : Option Message) == some [true]) = _
   cases m with
   | nil => cases x <;> with_unfolding_all rfl
   | cons b bs => cases bs <;> cases x <;> with_unfolding_all rfl

@@ -19,17 +19,20 @@ private noncomputable def consume (g : Protocol I) {k : Nat} (op : Action I k)
   guard (g.unmark[i]? = some (op.wire args))
   return (i,rest)
 
+private def localWork {n : Nat} {k : Type} (_ : WireFn n k) (_ : Fin n → Nat) :
+    Cursor (Thunk (k → Nat)) := fun _ => none
+
 private def unresolved {k : Nat} (_ : Unit → List (Σ n, Action I n)) (_ : Nat)
     (_ _ : Unit → Cursor (Fin k → Nat)) : Cursor (Fin k → Nat) := fun _ => none
 
 /-- Each operation occupies its next assigned position, taking references
     only from the current scope. The remaining positions belong to the caller. -/
-def Placed (g : Protocol I) (p : Dataflow (Action I) X Y)
+def Placed (g : Protocol I) (p : Dataflow (Action I) WireFn X Y)
     (env : X → Nat) (ids : List Nat) (out : Y → Nat) (rest : List Nat) : Prop :=
-  (p.foldM (consume g) unresolved env).run ids = some (out,rest)
+  (p.foldM (consume g) localWork unresolved env).run ids = some (out,rest)
 
 namespace Placed
-variable {g : Protocol I} {p : Dataflow (Action I) X Y}
+variable {g : Protocol I} {p : Dataflow (Action I) WireFn X Y}
   {env : X → Nat} {out : Y → Nat} {ids tail : List Nat}
 
 theorem ret {refs : Y → X} :
@@ -37,7 +40,7 @@ theorem ret {refs : Y → X} :
   simp [Placed,Dataflow.foldM]
 
 theorem step {k : Nat} {op : Action I k} {args : Fin k → X}
-    {q : Dataflow (Action I) (X ⊕ Unit) Y} :
+    {q : Dataflow (Action I) WireFn (X ⊕ Unit) Y} :
     Placed g (.apply op args q) env ids out tail ↔
       ∃ j js, ids = j :: js ∧ g.unmark[j]? = some (op.wire (env ∘ args)) ∧
         Placed g q (Sum.elim env (fun _ => j)) js out tail := by
@@ -50,7 +53,7 @@ theorem rewire {f : X → Z} {z : Z → Nat} :
     Placed g (p.rewire f) z ids out tail ↔ Placed g p (z ∘ f) ids out tail := by
   simp only [Placed, Dataflow.foldM_rewire]
 
-theorem plug {q : Dataflow (Action I) (X ⊕ Y) Z} {res : Z → Nat} :
+theorem plug {q : Dataflow (Action I) WireFn (X ⊕ Y) Z} {res : Z → Nat} :
     Placed g (p.plug q) env ids res tail ↔
       ∃ y js, Placed g p env ids y js ∧ Placed g q (Sum.elim env y) js res tail := by
   simp [Placed,Dataflow.foldM_plug,StateT.run_bind,Option.bind_eq_some_iff]
@@ -67,7 +70,7 @@ private theorem emit {k : Nat} {xs : X → Fin k} {rs : Protocol I}
     simp [scheduleFlat] at built
     obtain ⟨rfl,rfl⟩ := built
     exact ret.mpr ⟨rfl,rfl⟩
-  | cond | loop => simp [scheduleFlat] at built
+  | cond | loop | letMany => simp [scheduleFlat] at built
   | apply op args rest ih =>
     simp only [scheduleFlat,Option.bind_eq_bind,Option.bind_eq_some_iff] at built
     obtain ⟨⟨gs,ys⟩,eq,e⟩ := built
@@ -104,10 +107,10 @@ theorem lower {p : Graph I 0} (built : Rounds.lower p = .ok g) :
 
 open Dataflow in
 private theorem iterSuffix {S : Type} {n : Nat}
-    {body : Fin n → Dataflow (Action I) (S ⊕ X) (S ⊕ Y)}
+    {body : Fin n → Dataflow (Action I) WireFn (S ⊕ X) (S ⊕ Y)}
     (ih : ∀ i {env out ids rest}, Placed g (body i) env ids out rest → rest <:+ ids)
     {env : Batch S n X → Nat} {out : Batch S n Y → Nat}
-    (h : (iterateM (fun i => foldM (consume g) unresolved (body i)) env).run ids = some (out,tail)) :
+    (h : (iterateM (fun i => foldM (consume g) localWork unresolved (body i)) env).run ids = some (out,tail)) :
     tail <:+ ids := by
   induction n generalizing ids with
   | zero =>
@@ -128,7 +131,7 @@ theorem suffix (h : Placed g p env ids out tail) : tail <:+ ids := by
   | apply _ _ _ ih =>
     obtain ⟨j,js,rfl,_,sub⟩ := step.mp h
     exact (ih sub).trans ⟨[j],rfl⟩
-  | cond =>
+  | cond | letMany =>
     simp only [Placed,Dataflow.foldM,StateT.run_bind] at h
     contradiction
   | loop body _ _ it ih =>
@@ -146,7 +149,7 @@ structure Projection where
 /-- One projection per child, in input order. Every occurrence counts,
     including repeated uses of the same graph. -/
 def Projects (g : Protocol I) (env : X → Nat) (scope : List Nat) :
-    List (Dataflow (Action I) X Unit) → List Projection → Prop
+    List (Dataflow (Action I) WireFn X Unit) → List Projection → Prop
   | [], [] => True
   | child :: gs, r :: rs =>
     r.positions.Sublist scope ∧ Placed g child env r.positions (fun _ => r.result) [] ∧
@@ -155,7 +158,7 @@ def Projects (g : Protocol I) (env : X → Nat) (scope : List Nat) :
 
 namespace Projects
 variable {g : Protocol I} {env : X → Nat} {ids : List Nat}
-    {gs : List (Dataflow (Action I) X Unit)} {rs : List Projection}
+    {gs : List (Dataflow (Action I) WireFn X Unit)} {rs : List Projection}
 
 theorem unroll (h : Projects g env ids (gs.map Dataflow.unrollLoops) rs) :
     Projects g env ids gs rs := by
@@ -166,7 +169,7 @@ theorem unroll (h : Projects g env ids (gs.map Dataflow.unrollLoops) rs) :
     | nil => contradiction
     | cons r rs => exact ⟨h.1,Placed.unroll.mp h.2.1,ih h.2.2⟩
 
-private theorem rotate {j : Nat} {p : Dataflow (Action I) (X ⊕ Unit) Unit}
+private theorem rotate {j : Nat} {p : Dataflow (Action I) WireFn (X ⊕ Unit) Unit}
     (h : Projects g (Sum.elim env (fun _ => j)) ids
       (gs.map (fun q => q.rewire Sum.inl) ++ [p]) rs) :
     ∃ r others, rs = others ++ [r] ∧ r.positions.Sublist ids ∧
@@ -191,7 +194,7 @@ private theorem rotate {j : Nat} {p : Dataflow (Action I) (X ⊕ Unit) Unit}
 /-- An interleaving consumes disjoint subsequences of the schedule.
     Its results are a permutation of the children's designated results. -/
 theorem weave {v : Party} {count fuel : Nat} {owner : X → Option Party} {done : List X}
-    {batch : Dataflow (Action I) X (Fin count)} {outs : Fin count → Nat} {tail : List Nat}
+    {batch : Dataflow (Action I) WireFn X (Fin count)} {outs : Fin count → Nat} {tail : List Nat}
     (ok : weaveChecks v count owner gs done fuel = .ok batch)
     (placed : Placed g batch env ids outs tail) :
     ∃ used rs, ids = used ++ tail ∧ Projects g env used gs rs ∧
@@ -224,7 +227,7 @@ theorem weave {v : Party} {count fuel : Nat} {owner : X → Option Party} {done 
         · rfl
         · exact List.perm_middle.trans perm
       | loop => contradiction
-      | cond b t e rest =>
+      | cond b t e rest | letMany _ _ rest =>
         simp only [weaveChecks,Bind.bind,Except.bind] at ok
         split at ok <;> try contradiction
         cases ok
@@ -248,7 +251,7 @@ theorem weave {v : Party} {count fuel : Nat} {owner : X → Option Party} {done 
 end Projects
 
 theorem Projects.length {g : Protocol I} {env : X → Nat} {ids : List Nat}
-    {gs : List (Dataflow (Action I) X Unit)} {rs : List Projection}
+    {gs : List (Dataflow (Action I) WireFn X Unit)} {rs : List Projection}
     (h : Projects g env ids gs rs) : rs.length = gs.length := by
   induction gs generalizing rs with
   | nil => cases rs <;> first | rfl | contradiction

@@ -298,15 +298,15 @@ theorem exact_bound : accepted testArg = 3 := by
   apply Nat.le_antisymm (upper testArg checked)
   let tape := fun w : (Message × Message) × Unit => [[],w.1.1,[],w.1.2]
   let a := normalize (proof testArg)
-  let passes := fun w => a.canonical (tape w) && a.decide (tape w)
+  let passes := fun w => a.decide (tape w)
   have lower : 3 = hits runs (fun w => passes w = true) := by
     rw [hits.count runs passes (fun _ => Iff.rfl)]
     decide +kernel
   rw [lower]
   refine hits.mono runs ?_
   intro w yes
-  obtain ⟨size,ok⟩ := Bool.and_eq_true_iff.mp yes
-  have er := Normalize.erase (proof testArg) (tape w) size ok
+  have size := a.canonical_of_decide (tape w) yes
+  have er := Normalize.erase (proof testArg) (tape w) size yes
   have inp : (fun i : Fin 1 => (tape w)[i.val]?.getD []) = fun _ => [] := by
     funext i
     rw [show i = 0 by omega]

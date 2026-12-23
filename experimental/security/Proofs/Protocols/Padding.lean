@@ -388,7 +388,7 @@ theorem runtime (a : Normalized I p v n) (different : p ≠ v)
     let h := (input.map some).toArray
     let out := (a.protocol.foldlM (Protocol.step (answer reply provide p)) h).run
     out.toList.mapM id = (fill reply a.slots input rs rs).map
-      (fun xs => xs ++ [[a.canonical xs && a.decide xs]]) := by
+      (fun xs => xs ++ [[a.decide xs]]) := by
   let h := (input.map some).toArray
   have size : h.size = n := by simp [h,len]
   have initial : h.toList.mapM id = some input := read_input input
@@ -508,11 +508,11 @@ theorem reference_iff (g : Interaction I p v (Fin n) Unit)
     rw [initial,Option.some.injEq] at start
     have width := read_length result
     rw [ref.1] at width
-    have ok : a.canonical ys = true := by simp [canonical,Normalized.canonical,width]
+    have ok : a.canonical ys = true := by simp [canonical,Normalized.canonical,Normalized.canonicalSlots,width]
     have same : (fun i : Fin n => input[i.val]?.getD []) = (fun i : Fin n => ys[i.val]?.getD []) := by
       funext i
       rw [start,List.getElem?_take_of_lt i.isLt]
-    simp only [send,Round.respond,Id.run_pure,ok,Bool.true_and,Option.some.injEq,
+    simp only [send,Round.respond,Id.run_pure,Option.some.injEq,
       List.cons.injEq,and_true,exists_eq_left',same]
     exact Normalize.replay_iff g ys ok
 

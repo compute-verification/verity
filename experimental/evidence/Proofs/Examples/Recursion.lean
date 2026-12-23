@@ -222,7 +222,7 @@ private def respond (xs : List Message) : Option Message :=
 
 private def accepts (rs ds : Normalized.Tape) : Bool :=
   (Normalized.fill respond withReply.slots [[false]] rs ds).any fun xs =>
-    withReply.canonical xs && withReply.decide xs
+    withReply.decide xs
 
 theorem padding_matters :
     let ts := Normalized.tapes (fun _ => [[false],[true]]) withReply.slots

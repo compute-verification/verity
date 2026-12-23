@@ -64,8 +64,10 @@ theorem relation_iff (g : Interaction I p v (Fin n) Unit) (c : Commit) (s w : Li
     simp [List.length_take,Nat.min_eq_left enough,restored hy,Normalized.protocol,a]
   simp only [accepts,Normalized.protocol,List.getLast?_concat,verdict]
   rw [← size,allInputs]
-  change (some [a.canonical xs && a.decide xs] == some [true]) = true ↔ _
-  simp only [beq_iff_eq,Option.some.injEq,List.cons.injEq,and_true,Bool.and_eq_true]
-  exact and_congr_right (fun canonical => Normalize.replay_iff g xs canonical)
+  change (some [a.decide xs] == some [true]) = true ↔ _
+  simp only [beq_iff_eq,Option.some.injEq,List.cons.injEq,and_true]
+  exact ⟨fun h => let ok := a.canonical_of_decide xs h
+                  ⟨ok,(Normalize.replay_iff g xs ok).mp h⟩,
+    fun h => (Normalize.replay_iff g xs h.1).mpr h.2⟩
 
 end Rounds.Recursion

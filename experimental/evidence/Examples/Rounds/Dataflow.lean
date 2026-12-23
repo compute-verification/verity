@@ -14,12 +14,12 @@ private def gates : ∀ {n}, Op n → (Fin n → Bool) → Bool
   | _, .flip, xs => !(xs 0)
   | _, .mux, xs => if xs 0 then xs 1 else xs 2
 
-private def flip (i : Fin 3) : Dataflow Op (Fin 3) (Fin 1) :=
+private def flip (i : Fin 3) : Dataflow Op GatesOnly (Fin 3) (Fin 1) :=
   .apply .flip (fun _ => i) (.ret fun _ => .inr ())
 
 -- Same graph in both interpretations. Only the chosen input is needed
 -- by the protocol. The circuit always contains the two flips and the mux.
-private def pick : Dataflow Op (Fin 3) (Fin 1) :=
+private def pick : Dataflow Op GatesOnly (Fin 3) (Fin 1) :=
   .cond 0 (flip 1) (flip 2) (.ret Sum.inr)
 
 inductive Input : Inputs where
@@ -50,7 +50,7 @@ private def record (ps : List Party) (b : Option Bool) : Log Unit := modify (· 
 
 private def run (b x y : Option Message) : Option Message × List Event :=
   let inputs := fun i : Fin 3 => match i.val with | 0 => b | 1 => x | _ => y
-  let (out, log) := (runFlow pick action supply record inputs).run []
+  let (out, log) := (runFlow (localOp := fun f => f.elim) pick action supply record inputs).run []
   (out 0,log)
 
 theorem one_request (x : Bool) :
@@ -64,7 +64,7 @@ theorem no_request :
   exact ⟨rfl,rfl,rfl⟩
 
 -- Sharing a result is a reference. Repeating the request is observable.
-private def fetch : Dataflow (Action Input) Empty Unit :=
+private def fetch : Dataflow (Action Input) WireFn Empty Unit :=
   .apply (n := 0) ⟨"P",.ask (.bit true),fun b _ => some [b]⟩ Fin.elim0 (.ret Sum.inr)
 
 private def twice := fetch.plug (.ret (fun _ : Fin 2 => .inr ()))
@@ -76,10 +76,10 @@ theorem shared :
 
 -- The two parties must agree about which one acts. An independent
 -- attester runs even on failure and never receives their decision.
-private def withAttester : Dataflow (Action Input) Unit (Fin 2) :=
-  let yes : Dataflow (Action Input) Unit (Fin 1) :=
+private def withAttester : Dataflow (Action Input) WireFn Unit (Fin 2) :=
+  let yes : Dataflow (Action Input) WireFn Unit (Fin 1) :=
     .apply (n := 0) ⟨"P",.ask (.bit true),fun b _ => some [b]⟩ Fin.elim0 (.ret fun _ => .inr ())
-  let no : Dataflow (Action Input) Unit (Fin 1) :=
+  let no : Dataflow (Action Input) WireFn Unit (Fin 1) :=
     .apply (n := 0) ⟨"V",.none,fun _ _ => some [false]⟩ Fin.elim0 (.ret fun _ => .inr ())
   .cond () yes no <|
     .apply (n := 0) ⟨"A",.ask .clock,fun t _ => some [t]⟩ Fin.elim0 <|
@@ -97,7 +97,7 @@ theorem scoped_delivery :
 
 -- A zero-output choice still emits the operations in both arms. It
 -- consumes no selector gates and needs no ternary operation.
-private def noOutputs : Dataflow Op (Fin 3) (Fin 0) :=
+private def noOutputs : Dataflow Op GatesOnly (Fin 3) (Fin 0) :=
   let arm := (flip 1).plug (.ret (O := Fin 0) Fin.elim0)
   .cond 0 arm arm (.ret Fin.elim0)
 
@@ -121,10 +121,10 @@ private def agrees : Bool := Id.run do
 
 -- The selected state updates request a token. Bypasses only carry a wire.
 private def loop (n k : Nat) : Bool := Id.run do
-  let body : Dataflow Op (Fin 1) (Fin 1) := .apply .flip id (.ret fun _ => .inr ())
+  let body : Dataflow Op GatesOnly (Fin 1) (Fin 1) := .apply .flip id (.ret fun _ => .inr ())
   let test := body.repeatWhen n
   let input := Sum.elim (fun _ => some [false]) (fun i : Fin n => some [decide (i.val < k)])
-  let (out, log) := (runFlow test action supply record input).run []
+  let (out, log) := (runFlow (localOp := fun f => f.elim) test action supply record input).run []
   let history := (List.range n).flatMap fun i =>
     if i < k then [Event.decision ["P"] (some true), .request] else [.decision ["P"] (some false)]
   return out 0 == some [k % 2 == 1] && log == history
@@ -142,7 +142,7 @@ def exercise : IO Unit := do
   -- Exercise the final index of a long scan. Reading it must not
   -- recursively reconstruct all shorter prefixes.
   let many := (flip 1).map 64
-  let (out,log) := (runFlow many action supply record (fun (i,_) => some [i.val % 3 == 0])).run []
+  let (out,log) := (runFlow (localOp := fun f => f.elim) many action supply record (fun (i,_) => some [i.val % 3 == 0])).run []
   unless log.length == 64 && (List.finRange 64).all (fun i => out (i,0) == some [i.val % 3 != 0]) do
     throw (IO.userError "long map changed an output or repeated a request")
   let graph : Graph Input 0 :=

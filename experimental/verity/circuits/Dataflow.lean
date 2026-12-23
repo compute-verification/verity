@@ -27,8 +27,8 @@ private def select (n : Nat) (mux : Option (Op 3)) {k : Nat} (b : Nat)
 
 /-- Reify a fixed graph. Check the final wire numbering when converting
     to bounded indices. Every emitted operation has a path, including both arms of a choice. -/
-def circuit (p : Dataflow Op (Fin n) (Fin m)) (mux : Option (Op 3) := none) : Option (CircuitDescription Op) := do
-  let (outs, gates) ← (p.foldM (emit n) (fun _ => select n mux) Fin.val).run #[]
+def circuit (p : Dataflow Op GatesOnly (Fin n) (Fin m)) (mux : Option (Op 3) := none) : Option (CircuitDescription Op) := do
+  let (outs, gates) ← (p.foldM (emit n) (fun h => h.elim) (fun _ => select n mux) Fin.val).run #[]
   let row := fun i : Fin gates.size => gates[i]
   if ok : (∀ (i : Fin gates.size) (j : Fin (row i).1), (row i).2.2 j < n + i.val) ∧
       (∀ j, outs j < n + gates.size) then

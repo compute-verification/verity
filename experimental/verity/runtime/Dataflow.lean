@@ -28,14 +28,23 @@ def branch (action : ∀ {n}, Op n → Action I n)
   | some false => no ()
   | none => return fun _ => none
 
+/-- Materialize the result before any consumer runs. A missing input
+    suppresses all outputs just as it suppresses a single round. -/
+def localResults {n : Nat} {k : Type} (f : WireFn n k) (args : Fin n → Option Message) :
+    m (Thunk (k → Option Message)) := do
+  let some xs := (Vector.ofFn args).mapM id | return .pure fun _ => none
+  let values := f xs.get
+  return .pure (some ∘ values.get)
+
 /-- Use the same dispatch as the flat runtime. Only the arguments of
     this operation are in scope. The parent chooses the result wires. -/
-def runFlow (p : Dataflow Op X Y) (action : ∀ {n}, Op n → Action I n)
+def runFlow {W : Nat → Type → Type} (p : Dataflow Op W X Y) (action : ∀ {n}, Op n → Action I n)
     (provide : Provider I m) (deliver : List Party → Option Bool → m Unit)
-    (x : X → Option Message) : m (Y → Option Message) :=
+    (x : X → Option Message)
+    (localOp : ∀ {n k}, W n k → WireFn n k := by exact fun f => f) : m (Y → Option Message) :=
   p.foldM (fun {n} op args =>
     let r := (action op).wire Fin.val
     r.run provide fun i => if h : i < n then args ⟨i,h⟩ else none)
-    (branch action deliver) x
+    (fun f => localResults (localOp f)) (branch action deliver) x
 
 end Rounds

@@ -88,23 +88,31 @@ private theorem branch {k : Nat} (i : X) (yes no : Interaction I p v X (Fin k))
   | [true] | [false] => rfl
   | b :: c :: l => cases b <;> rfl
 
-private theorem mapped {k : Nat} (count : (Fin k → Message) → Option Nat)
-    (body : Fin n → Interaction I p v (Fin k) (Fin 1)) (x : Fin k → Message)
+private theorem prepared {K : Type} (f : WireFn n K) (args : Fin n → X)
+    (g : Interaction I p v (X ⊕ K) Y) (x : X → Message) :
+    replay (.letMany f args g) x = replay g (Sum.elim x (f (x ∘ args)).get) := by
+  simp only [replay,foldM]
+  rfl
+
+/-- The list supplied to map fixes the arguments in order. Invalid
+    selection and overflow fail before any argument can consume a reply. -/
+private theorem mapped {k : Nat} (prepare : (Fin k → Message) → Option (List Message))
+    (body : Fin n → Interaction I p v (Fin 1) (Fin 1)) (x : Fin k → Message)
     {ts rest : Transcript I v} {y : Fin n → Message}
-    (run : (replay (Move.map n id count (fun _ => id) body [true]) x).run ts = some (y,rest)) :
-    ∃ size, count x = some size ∧ size ≤ n ∧
+    (run : (replay (Move.map n id prepare body [true]) x).run ts = some (y,rest)) :
+    ∃ ms, prepare x = some ms ∧ ms.length ≤ n ∧
       ∃ t : Fin (n+1) → Transcript I v, t 0 = ts ∧ t (Fin.last n) = rest ∧
-        ∀ i : Fin n, if i.val < size then
-          (replay (body i) x).run (t i.castSucc) = some (fun _ => y i,t i.succ)
-        else t i.castSucc = t i.succ := by
-  simp only [Move.map,Move.scan,plugged,computed,branch,Function.comp_id,
-    Sum.elim_inr] at run
-  cases h : count x with
-  | none => simp only [h,Option.any_none,Bool.false_eq_true,ite_false] at run; contradiction
-  | some size =>
-    by_cases fits : size ≤ n
-    · refine ⟨size,rfl,fits,?_⟩
-      simp only [h, Option.any_some,decide_eq_true fits,ite_true,plugged,wired,
+        ∀ i : Fin n, match ms[i.val]? with
+        | none => t i.castSucc = t i.succ
+        | some m => (replay (body i) (fun _ => m)).run (t i.castSucc) = some (fun _ => y i,t i.succ) := by
+  simp only [Move.map,Move.enabled,prepared,Thunk.get,Thunk.pure,plugged,branch,
+    Function.comp_id,Function.comp_apply,Sum.elim_inr,Move.inputs,Sum.elim_inl,Move.controls] at run
+  cases h : prepare x with
+  | none => simp only [h,Option.map_none,Option.any_none,Bool.false_eq_true,ite_false] at run; contradiction
+  | some ms =>
+    by_cases fits : ms.length ≤ n
+    · refine ⟨ms,rfl,fits,?_⟩
+      simp only [h,Option.map_some,Option.any_some,decide_eq_true fits,ite_true,wired,
         iteration,returned,StateT.run_bind,Option.bind_eq_bind,Option.bind_eq_some_iff,
         StateT.run_pure,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at run
       obtain ⟨_,⟨_,⟨⟨out,u⟩,loop,rfl⟩,rfl⟩,rfl,rfl⟩ := run
@@ -112,12 +120,13 @@ private theorem mapped {k : Nat} (count : (Fin k → Message) → Option Nat)
       refine ⟨t,start,stop,?_⟩
       intro i
       specialize steps i
-      simp only [computed,branch,Sum.elim_inr] at steps
-      simp only [Function.comp_def, Sum.elim_inl, Sum.elim_inr,id_eq,h,Option.getD_some] at steps
-      split
-      · rename_i hi
+      simp only [branch,Function.comp_def,Sum.elim_inl,Sum.elim_inr,Move.controls,
+        Option.getD_some,List.getElem?_toArray] at steps
+      by_cases hi : i.val < ms.length
+      · rw [List.getElem?_eq_getElem hi]
         simp only [decide_eq_true hi,wired,returned,StateT.run_bind,Option.bind_eq_bind,
-          Option.bind_eq_some_iff,StateT.run_pure,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at steps
+          Option.bind_eq_some_iff,StateT.run_pure,Option.pure_def,Option.some.injEq,Prod.mk.injEq,
+          Function.comp_def,Sum.map_inr,Sum.elim_inr,List.getElem?_eq_getElem hi,Option.getD_some] at steps
         obtain ⟨⟨z,t'⟩,act,eq,rfl⟩ := steps
         have e : z = fun _ => out (.inr (i,())) := by
           funext j
@@ -127,11 +136,12 @@ private theorem mapped {k : Nat} (count : (Fin k → Message) → Option Nat)
         rw [e] at act
         simp only [Function.comp_apply,Sum.elim_inr,Fin.addCases_right]
         exact act
-      · rename_i hi
-        simp only [decide_eq_false hi,wired,computed,returned,pure_bind,StateT.run_pure,
+      · rw [List.getElem?_eq_none (by omega)]
+        simp only [decide_eq_false hi,computed,returned,pure_bind,StateT.run_pure,
           Option.pure_def,Option.some.injEq,Prod.mk.injEq] at steps
         exact steps.2
-    · simp only [h,Option.any_some,decide_eq_false fits,Bool.false_eq_true,ite_false] at run; contradiction
+    · simp only [h,Option.map_some,Option.any_some,decide_eq_false fits,Bool.false_eq_true,ite_false] at run
+      contradiction
 
 /-- The active arguments consume consecutive parts of this very transcript.
     An unused slot consumes nothing. -/
@@ -155,21 +165,13 @@ private theorem invoked (select : (Fin 4 → Message) → Option (List Message))
   change [decide (0 < n) && (List.ofFn ys).all (· == [true])] = [true] at all
   simp only [List.cons.injEq,and_true,Bool.and_eq_true_iff,List.all_eq_true,
     beq_iff_eq,List.mem_ofFn] at all
-  obtain ⟨size,sz,le,t,a,b,steps⟩ := mapped _ _ _ run
-  obtain ⟨ms,someMs,rfl⟩ := Option.map_eq_some_iff.mp sz
-  refine ⟨ms,someMs,le,t,a,b,?_⟩
+  obtain ⟨ms,selected,le,t,a,b,steps⟩ := mapped _ _ _ run
+  refine ⟨ms,selected,le,t,a,b,?_⟩
   intro i
+  have valid : ys i = [true] := all.2 _ ⟨i,rfl⟩
   specialize steps i
-  by_cases hi : i.val < ms.length
-  · rw [List.getElem?_eq_getElem hi]
-    rw [ite_eq_left hi] at steps
-    have valid : ys i = [true] := all.2 _ ⟨i,rfl⟩
-    simp only [plugged,computed,returned,pure_bind,wired,Function.comp_id,someMs,Option.bind_some,
-      List.getElem?_eq_getElem hi,Option.getD_some,valid] at steps
-    exact steps
-  · rw [List.getElem?_eq_none (by omega)]
-    rw [ite_eq_right hi] at steps
-    exact steps
+  rw [valid] at steps
+  exact steps
 
 open Classical in
 private theorem stages {A : Type} (first second : I v Message × Nat)

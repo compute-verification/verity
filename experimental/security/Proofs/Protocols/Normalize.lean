@@ -33,7 +33,7 @@ private def select (b : Message) (t e : Unit → Read I v α) : Read I v α :=
 /-- Source semantics for a complete transcript. Every active reply and
     challenge consumes the next message, with the right sender and width. -/
 def replay (g : Interaction I p v X Y) (args : X → Message) : StateT (Transcript I v) Option (Y → Message) :=
-  g.foldM nextMove (fun _ => select) args
+  g.foldM nextMove (fun f args => pure (f args)) (fun _ => select) args
 
 variable (xs : List Message) (start : Nat)
 
@@ -264,7 +264,7 @@ private theorem iterations {f : Fin n → (S ⊕ X → Wire) → Build I p v (S 
 private theorem source (xs : List Message) (start : Nat)
     (g : Interaction I p v X Y) (x : X → Wire) (k : Nat) (fixed : Stable xs k (atInput x)) :
     Related xs start k atInput
-      (g.foldM (m := Build I p v) perform (fun _ => choose) x)
+      (g.foldM (m := Build I p v) perform (compute none) (fun _ => choose) x)
       (replay g (atInput x xs)) := by
   induction g generalizing k with
   | ret refs =>
@@ -276,6 +276,15 @@ private theorem source (xs : List Message) (start : Nat)
     refine bind (move op (x ∘ args) before) fun a j le known => ?_
     have next := ih (Sum.elim x fun _ => a) j
       ((fixed.mono le).sum (fun i hi => funext fun _ => known i hi))
+    rw [sum] at next
+    exact next
+  | letMany f args rest ih =>
+    simp only [replay,Dataflow.foldM,compute,pure_bind] at ih ⊢
+    have before : Stable xs k (atInput (x ∘ args)) :=
+      fun i hi => funext fun j => congrFun (fixed i hi) (args j)
+    have known : Stable xs k (fun ys => (f (atInput (x ∘ args) ys)).get) :=
+      fun i hi => congrArg (fun u => (f u).get) (before i hi)
+    have next := ih (Sum.elim x fun j ys => (f (atInput (x ∘ args) ys)).get j) k (fixed.sum known)
     rw [sum] at next
     exact next
   | cond b t e rest ht he ih =>
@@ -310,10 +319,12 @@ theorem replay_iff (g : Interaction I p v (Fin n) Unit) (xs : List Message)
   simp only [ite_true] at ok
   have eq := ok []
   rw [List.append_nil] at eq
-  let build := g.foldM (m := Build I p v) perform (fun _ => choose) input (fun _ => true) {next := n}
-  change ((build.2.valid xs && (build.1 () xs == [true])) = true ↔
+  let build := g.foldM (m := Build I p v) perform (compute none) (fun _ => choose) input (fun _ => true) {next := n}
+  unfold normalize
+  simp only [compute_eq]
+  change (((normalize g).canonical xs && (build.2.valid xs && (build.1 () xs == [true]))) = true ↔
     (replay g (atInput input xs)).run ((normalize g).project xs) = _)
-  rw [sub,eq,eqV]
+  rw [canonical,Bool.true_and,sub,eq,eqV]
   cases valid <;> simp [build,atInput,funext_iff]
   exact ⟨fun h _ => h, fun h => h ()⟩
 
@@ -404,7 +415,7 @@ private theorem finalWire {g : Protocol I} {a : Graph I k} {env : Fin k → Nat}
     (placed : Placed g a env ids (fun _ => out) []) :
     ∃ js, ids = js ++ [out] ∧
       g.unmark[out]? = some {verdict v (List.ofFn env ++ js)
-        (fun xs => b.canonical xs && b.decide xs) with output := false} := by
+        b.decide with output := false} := by
   let pre : Protocol I := (b.slots.zipIdx k).map (fun (s,i) => s.round i)
   have none : pre.outputs = [] := by
     simp only [Protocol.outputs,List.filterMap_eq_nil_iff]
@@ -477,12 +488,13 @@ theorem period_replay (t : RunInputs I n)
   obtain ⟨_,atR⟩ := Protocol.at_unmark wire
   obtain ⟨msgs,read,approved⟩ := answered t ran atR diff (all r (by simp [eq]))
   change (l.d :: js).mapM (fun i => m[i]?.join) = some msgs at read
-  change some [(normalize src).canonical msgs && (normalize src).decide msgs] = some [true] at approved
+  change some [(normalize src).decide msgs] = some [true] at approved
   rw [List.mapM_cons,declared] at read
   cases seen : js.mapM (fun i => m[i]?.join) <;> simp [seen] at read
   rename_i xs
   subst msgs
-  obtain ⟨canonical,accepted⟩ := Bool.and_eq_true_iff.mp (List.cons.inj (Option.some.inj approved)).1
+  have accepted := (List.cons.inj (Option.some.inj approved)).1
+  have canonical : (normalize src).canonical (d :: xs) = true := (normalize src).canonical_of_decide _ accepted
   have done := erase src _ canonical accepted
   refine ⟨m,d,(normalize src).project (d :: xs),ran,ok,?_,?_⟩
   · simp [projected,declared,eq,loc,seen,ok,canonical,guard]

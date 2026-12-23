@@ -12,16 +12,19 @@ Each check takes one message and returns one result. It can contain many parties
 
 ## What circuits and protocols share
 
-[Dataflow](Dataflow.lean) describes how a finite computation uses earlier results. An operation has a fixed number of arguments and produces one result. A reference can name an input or a result already in scope. The graph has four forms.
+[Dataflow](Dataflow.lean) describes how a finite computation uses earlier results. A reference names an input or a result already in scope. A node can supply several consumers. The graph has five forms.
 
 | Form | Meaning |
 | --- | --- |
-| `apply(op, args)` | Compute once and bind the result for the rest of the graph. |
+| `apply(op, args)` | Run one operation and bind its result. |
+| `letMany(f, args)` | Bind several outputs of one pure function of earlier inputs. |
 | `cond(bit, yes, no)` | Select between two fragments with the same number of outputs. Continue with the selected outputs. |
 | `loop(body, args)` | Run one indexed body per item. Each body receives its own item and the previous carry. |
 | `ret(refs)` | Return references in order. A repeated reference shares a result. |
 
 `rewire` changes which inputs a graph reads. `plug` passes results to another graph. A `scan` returns the last carry and the outputs in item order. A `map` is a scan with zero carry wires. Each item is independent, even when the interpreter visits them in order. Two copies of a request can draw fresh bits independently. Returning one request's result twice makes only one request.
+
+A protocol can use `letMany` when several consumers need different parts of one result. For example, SPOT prepares a list once. The capacity check reads its length and each proof reads its own statement. Putting the same function inside several callbacks would run it separately in each callback. A [wire function](protocols/Dataflow.lean) can read only the supplied inputs. It cannot request randomness, obtain private input or send a message. Circuit graphs use `GatesOnly` so every computation has to be expressed as gates.
 
 Consider [choosing between two computations](../evidence/Examples/Rounds/Dataflow.lean) when one private input is unavailable. The interpretation of `cond` matters.
 
@@ -53,7 +56,7 @@ A dependency releases a message even when the function ignores its contents. In 
 There are two ways to run a [period graph](protocols/Verity.lean).
 
 * [Run it directly](runtime/Dataflow.lean) with `runFlow`. Earlier messages can select the work. For a two-party argument, `proof.mapOps Move.action` keeps those choices when the parent embeds it.
-* [Lower it](protocols/Composition.lean) to [rounds](protocols/Round.lean) for party projection and replay. `lower` rejects unresolved choices. When a fixed schedule is needed, [normalize](#recursion) the two-party argument first. `Graph.ofRounds` imports a scheduled child with one result after checking every dependency. The memory and network attesters keep their own inputs.
+* [Lower it](protocols/Composition.lean) to [rounds](protocols/Round.lean) for party projection and replay. `lower` rejects unresolved choices and local bindings. When a fixed schedule is needed, [normalize](#recursion) the two-party argument first. `Graph.ofRounds` imports a scheduled child with one result after checking every dependency. The memory and network attesters keep their own inputs.
 
 [Lowering](../security/Proofs/Protocols/Dataflow.lean) preserves the result and provider effects of a closed graph whenever it succeeds. For a period, [Lean also proves](../security/Proofs/Protocols/Composition.lean) that the interleaving preserves each child's rounds in order, with its own private requests and dependencies. The final AND reads each designated result once. A child can designate an early answer and keep working, so the order of those answers can differ from the order in which the children finish.
 
@@ -134,8 +137,8 @@ An [`Interaction`](protocols/Dataflow.lean) is the same graph specialized to thr
 
 ### Execution and normalization
 
-* **Direct execution** uses `Move.map` for independent statements and `Move.scan` for steps that depend on a carry. Each takes a public capacity and a function of earlier messages giving the active count. Only active iterations request answers. An inactive iteration keeps the carry and supplies the specified neutral output.
-* **[Normalization](protocols/proof/Normalize.lean)** reserves every possible reply and challenge. The prover fills an inactive reply with zeros up to its declared width without requesting a private input. The verifier checks the padding and issues every scheduled challenge on a complete run. Before each message arrives, `Normalized.project` uses the preceding messages to decide whether to keep it. The final decision recomputes those choices. The circuit being checked stays the same.
+* **Direct execution** uses `Move.map` for independent statements and `Move.scan` for steps that depend on a carry. Both take a public capacity. A map prepares an ordered list from earlier messages and runs one body per item. A scan computes its active count once before the first iteration. Only active iterations request answers. An inactive iteration keeps the carry and supplies the specified neutral output.
+* **[Normalization](protocols/proof/Normalize.lean)** reserves every possible reply and challenge. The prover fills an inactive reply with zeros up to its declared width without requesting a private input. The verifier checks the padding and issues every scheduled challenge on a complete run. Before each message arrives, `Normalized.project` uses the preceding messages to decide whether to keep it. The final decision checks both the padding and the active computation. Within that decision, [`compute_eq`](protocols/proof/Normalize.lean) proves that sharing a local result preserves evaluation on every prefix. Reuse requires agreement on every input wire. Each online prover reply still evaluates its own prefix independently.
 
 The [batch example](../evidence/Examples/Rounds/Batch.lean) compares the projected challenge requests with the live requests and tests a transparent recursion wrapper. The normalizer assumes that both inner parties may see the entire earlier transcript. A missing message can block the rest of the fixed schedule. [`Normalized.reference_iff`](../security/Proofs/Protocols/Padding.lean) characterizes acceptance at the last verifier round. Live execution and the fixed schedule can differ on whether a failure yields zero or no decision. Keep independent attesters outside the normalized argument.
 

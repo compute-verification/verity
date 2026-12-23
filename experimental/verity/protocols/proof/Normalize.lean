@@ -53,21 +53,25 @@ def project (start : Nat) (slots : List (Normalized.Slot I p v)) (xs : List Mess
 
 end Normalize
 
+def Normalized.canonicalSlots (n : Nat) (slots : List (Normalized.Slot I p v)) (xs : List Message) : Bool :=
+  xs.length == n + slots.length && (slots.zipIdx n).all fun (s,i) =>
+    xs[i]?.any (s.canonical (xs.take i))
+
 /-- Public statement inputs occupy the first n positions. -/
 structure Normalized (I : Inputs) (p v : Party) (n : Nat) where
   slots : List (Normalized.Slot I p v)
   decide : List Message → Bool
+  canonical_of_decide : ∀ xs, decide xs → Normalized.canonicalSlots n slots xs
 
 namespace Normalized
 variable (a : Normalized I p v n)
 
 def canonical (xs : List Message) : Bool :=
-  xs.length == n + a.slots.length && (a.slots.zipIdx n).all fun (s,i) =>
-    xs[i]?.any (s.canonical (xs.take i))
+  canonicalSlots n a.slots xs
 
 def protocol : Protocol I :=
   (a.slots.zipIdx n).map (fun (s,i) => s.round i) ++
-    [verdict v (List.range (n + a.slots.length)) (fun xs => a.canonical xs && a.decide xs)]
+    [verdict v (List.range (n + a.slots.length)) a.decide]
 
 def challenges := a.slots.filterMap Slot.coins
 
@@ -105,6 +109,33 @@ def perform (op : Move I p v n) (args : Fin n → Wire) : Build I p v Wire := fu
   | .reply w req f => emit (.reply w req active fun x xs => f x fun i => args i xs)
   | .compute f => (fun xs => f fun i => args i xs, a)
 
+/-- Within one decision, reuse a local result wherever its inputs
+    agree. Padding checks still read only their own transcript prefix.
+    A different input always runs the original function. -/
+def compute {k : Type} (transcript : Option (List Message)) (f : WireFn n k)
+    (args : Fin n → Wire) : Build I p v (Thunk (k → Wire)) :=
+  let read := fun xs j => args j xs
+  match transcript with
+  | none => pure <| .pure fun i xs => (f (read xs)).get i
+  | some xs =>
+    let values := Thunk.mk fun _ => f (read xs)
+    pure <| .pure fun i ys =>
+      letI : DecidableEq Message := fun a b => withPtrEqDecEq a b (fun _ => inferInstance)
+      if ∀ j, args j ys = args j xs then values.get.get i else (f (read ys)).get i
+
+/-- Sharing is observationally identical on every prefix. -/
+theorem compute_eq {K : Type} (xs : List Message) :
+    @compute I p v n K (some xs) = @compute I p v n K none := by
+  funext f args
+  simp only [compute]
+  congr 2
+  funext i ys
+  split
+  · rename_i agree
+    rw [show (fun j => args j ys) = (fun j => args j xs) from funext agree]
+    rfl
+  · rfl
+
 def choose (b : Wire) (yes no : Unit → Build I p v (Fin n → Wire)) :
     Build I p v (Fin n → Wire) := fun active a =>
   let valid := fun xs => a.valid xs && (!active xs || (b xs).length == 1)
@@ -118,11 +149,16 @@ end Normalize
 open Normalize in
 /-- Reserve slots in source order. Both arms start with the same earlier
     wires. Only the selected outputs enter the shared continuation. -/
-def normalize (graph : Dataflow (Move I p v) (Fin n) Unit) : Normalized I p v n :=
-  let build := graph.foldM (m := Build I p v) perform (fun _ => choose)
-    (fun i xs => xs[i.val]?.getD [])
-  let (out,a) := build (fun _ => true) {next := n}
-  ⟨a.slots.reverse, fun xs => a.valid xs && out () xs == [true]⟩
+def normalize (graph : Interaction I p v (Fin n) Unit) : Normalized I p v n :=
+  let build := fun input =>
+    graph.foldM (m := Build I p v) perform (compute input) (fun _ => choose)
+      (fun i xs => xs[i.val]?.getD []) (fun _ => true) {next := n}
+  ⟨(build none).2.slots.reverse, (fun xs =>
+    let (out,a) := build (some xs)
+    Normalized.canonicalSlots n a.slots.reverse xs && (a.valid xs && out () xs == [true])), by
+      intro xs h
+      simp only [build,compute_eq,Bool.and_eq_true] at h
+      exact h.1⟩
 
 end Rounds
 
@@ -150,6 +186,6 @@ private theorem issued (different : p ≠ v) (slots : List (Slot I p v)) (start 
 theorem verifierRounds (a : Normalized I p v n) (different : p ≠ v) :
     VerifierRounds a.protocol v a.challenges := by
   simp only [VerifierRounds,protocol,challenges,List.dropLast_concat]
-  exact ⟨(issued different a.slots n).1,(issued different a.slots n).2,List.range (n + a.slots.length),fun xs => a.canonical xs && a.decide xs,by simp⟩
+  exact ⟨(issued different a.slots n).1,(issued different a.slots n).2,List.range (n + a.slots.length),a.decide,by simp⟩
 
 end Rounds.Normalized

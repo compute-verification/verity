@@ -9,7 +9,7 @@ universe u
     already fixed the stage-one commitments. Each challenge waits for
     the commitments it samples. -/
 def spotStages {Op : Nat → Type u} (first : Op 1) (commit : Op 2) (second : Op 1) :
-    Dataflow Op (Fin 1) (Fin 4) :=
+    Dataflow Op WireFn (Fin 1) (Fin 4) :=
   .step first #v[0] <| .step commit #v[0,1] <| .step second #v[2] <| .ret id
 
 variable {I : Inputs} {X A R B : Type}
@@ -49,12 +49,7 @@ def spotRequests
 def checkStatements {p v : Party} (select : (Fin 4 → Message) → Option (List Message))
     (capacity : Nat) (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1)) :
     Interaction I p v (Fin 4) Unit :=
-  let count := fun xs => (select xs).map List.length
-  let child := fun i : Fin capacity =>
-    let statement : Interaction I p v (Fin 4) (Fin 1) :=
-      .apply (.compute fun xs => ((select xs).bind (·[i.val]?)).getD []) id (.ret fun _ => .inr ())
-    statement.plug ((argument i).rewire Sum.inr)
-  let batch := Move.map capacity id count (fun _ => id) child [true]
+  let batch := Move.map capacity id select argument [true]
   batch.plug <|
     .apply (.compute fun results => [decide (0 < capacity) && (List.ofFn results).all (· == [true])])
       (fun i : Fin capacity => .inr i) (.ret fun _ => .inr ())
