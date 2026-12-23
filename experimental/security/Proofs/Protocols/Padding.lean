@@ -167,7 +167,6 @@ private theorem extends_input {slots : List (Slot I p v)} {input xs : List Messa
       cases rs <;> cases ds <;> simp [fill] at ran
       exact (List.prefix_append _ _).trans (ih ran)
 
-
 /-- Charge the whole private tape, even though the simulator only
     uses the entries at inactive challenges. -/
 theorem tape_width (sized : ∀ w, ∀ m ∈ samples w, m.length = w)
@@ -216,7 +215,7 @@ private theorem fix_tape (slots : List (Slot I p v)) (input : List Message)
 
 /-- For each fixed input and padded prover, one private tape works
     across the entire verifier experiment. The source verifier checks
-    only the projected messages. No run is discarded on abort. -/
+    only the projected messages. Aborts stay in the denominator. -/
 theorem transfer (g : Interaction I p v (Fin n) Unit) (input : List Message)
     (len : input.length = n) (available : ∀ width, samples width ≠ [])
     (failure : Normalize.Transcript I v → Prop) :
@@ -243,7 +242,6 @@ theorem transfer (g : Interaction I p v (Fin n) Unit) (input : List Message)
     rw [starts,List.getElem?_take_of_lt (show i.val < input.length by omega)]
   exact ⟨xs,ran,by rw [same]; exact accepted,failed⟩
 
-
 private theorem head_project {xs input : List Message} {m : Message}
     (s : Slot I p v) (ss : List (Slot I p v)) (seen : input ++ [m] <+: xs) :
     Normalize.project input.length (s :: ss) xs =
@@ -253,10 +251,10 @@ private theorem head_project {xs input : List Message} {m : Message}
   simp [Normalize.project,List.zipIdx_cons,List.append_assoc]
   split <;> simp_all
 
-/-- With one private tape, the first difference between successful
+/-- With one private tape, the first difference between completed
     simulations must be a *visible* verifier challenge, at the same
     request in both transcripts. In particular every next reply is
-    determined by the source history alone. -/
+    determined by the source history alone on these runs. -/
 theorem first_difference {slots : List (Slot I p v)} {input xs ys : List Message}
     {rs rs' ds : Tape} (left : fill reply slots input rs ds = some xs)
     (right : fill reply slots input rs' ds = some ys) (diff : xs ≠ ys) :
@@ -317,17 +315,17 @@ private theorem readAll (h : History) :
   rw [List.mapM_map]
   rfl
 
-private theorem step (p : Party) (h : History) (r : Round I)
+private theorem step (send : Nat → Round I → List Message → Id (Option Message)) (h : History) (r : Round I)
     (all : r.dependencies = List.range h.size) :
-    (Protocol.step (answer reply provide p) h r).run.toList.mapM id =
+    (Protocol.step send h r).run.toList.mapM id =
       (h.toList.mapM id).bind fun xs =>
-        (answer reply provide p h.size r xs).run.map (xs ++ [·]) := by
+        (send h.size r xs).run.map (xs ++ [·]) := by
   unfold Protocol.step Round.dispatch
   rw [all,readAll]
   cases e : h.toList.mapM id <;>
     simp only [Id.run_bind,Id.run_pure,Array.toList_push,List.mapM_append,e] <;> simp
   rename_i xs
-  cases (answer reply provide p h.size r xs).run <;> rfl
+  cases (send h.size r xs).run <;> rfl
 
 private theorem runSlots (different : p ≠ v) (h : History)
     {slots : List (Slot I p v)} {rs : Tape} (given : verifierTape provide h.size slots = some rs) :
@@ -342,7 +340,7 @@ private theorem runSlots (different : p ≠ v) (h : History)
     have size : h'.size = h.size + 1 := by
       unfold h' Protocol.step
       simp only [Id.run_bind,Id.run_pure,Array.size_push]
-    have read := step reply provide p h (s.round h.size) (by cases s <;> rfl)
+    have read := step (answer reply provide p) h (s.round h.size) (by cases s <;> rfl)
     simp only [verifierTape,List.zipIdx_cons,List.filterMap_cons] at given
     obtain ⟨tail,ok,eq⟩ : ∃ tail, verifierTape provide h'.size ss = some tail ∧
         ∀ xs, (answer reply provide p h.size (s.round h.size) xs).run.bind
@@ -376,6 +374,11 @@ private theorem runSlots (different : p ≠ v) (h : History)
       rw [← eq]
       cases (answer reply provide p h.size (s.round h.size) xs).run <;> rfl
 
+private theorem read_input (input : List Message) :
+    (input.map some).toArray.toList.mapM id = some input := by
+  simp only [List.mapM_map,Function.comp_def,id_eq]
+  exact (List.mapM_pure (m := Option) (l := input) (f := id)).trans (by simp)
+
 /-- The ordinary round loop on the padded schedule with arbitrary
     prefix-dependent replies. The public inputs fill the first n
     positions. Missing messages prevent the final decision. -/
@@ -388,16 +391,130 @@ theorem runtime (a : Normalized I p v n) (different : p ≠ v)
       (fun xs => xs ++ [[a.canonical xs && a.decide xs]]) := by
   let h := (input.map some).toArray
   have size : h.size = n := by simp [h,len]
-  have initial : h.toList.mapM id = some input := by
-    simp only [h,List.mapM_map,Function.comp_def,id_eq]
-    exact (List.mapM_pure (m := Option) (l := input) (f := id)).trans (by simp)
+  have initial : h.toList.mapM id = some input := read_input input
   have run := runSlots reply provide different h (slots := a.slots) (rs := rs) (by rwa [size])
   dsimp only at run
   rw [size,initial] at run
   simp only [protocol,List.foldlM_append,List.foldlM_cons,List.foldlM_nil,Id.run_bind,Id.run_pure]
-  rw [step _ _ _ _ _ (by rw [run.1]; rfl), run.2]
+  rw [step _ _ _ (by rw [run.1]; rfl), run.2]
   simp [answer,verdict,Ne.symm different,Round.respond,Id.run]
   cases fill reply a.slots input rs rs <;> rfl
+
+-- A reached reference round either aborts or produces the required
+-- width. An inactive reply needs no private input and supplies zeros.
+private theorem canonical_reply (s : Slot I p v) (xs : List Message) (m : Message) (i : Nat)
+    (ok : (s.round i).respond (provide i) xs = some m) :
+    s.canonical xs m = true := by
+  cases s with
+  | challenge c _ =>
+    change ((provide i c.1 : Option Message).bind
+      (fun bits => if bits.length = c.2 then some bits else none)) = some m at ok
+    obtain ⟨r,_,h⟩ := Option.bind_eq_some_iff.mp ok
+    split at h <;> try contradiction
+    cases h
+    simp_all [Slot.canonical]
+  | reply w req active f =>
+    have eq := congrArg Id.run ok
+    cases on : active xs <;> simp only [Slot.round,Round.respond,on,Id.run_bind,
+      Id.run_pure,Bool.false_eq_true,ite_false,ite_true] at eq
+    · cases eq; simp [Slot.canonical]
+    · obtain ⟨_,_,ok⟩ := Option.bind_eq_some_iff.mp eq
+      obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp ok
+      unfold Move.sized at h
+      split at h <;> try contradiction
+      cases h
+      simp_all [Slot.canonical]
+
+private theorem read_length {h : History} {xs : List Message}
+    (read : h.toList.mapM id = some xs) : xs.length = h.size := by
+  rw [← Array.length_toList (xs := h)]
+  generalize h.toList = l at *
+  induction l generalizing xs with
+  | nil => simp at read; simp [read]
+  | cons m ms ih =>
+    simp only [List.mapM_cons,Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,
+      Option.some.injEq] at read
+    obtain ⟨_,_,_,e,rfl⟩ := read
+    simp [ih e]
+
+private theorem reference (slots : List (Slot I p v)) (h : History) :
+    let rounds := (slots.zipIdx h.size).map (fun (s,i) => s.round i)
+    let send := fun i (r : Round I) xs => r.respond (provide i) xs
+    let out := (rounds.foldlM (Protocol.step send) h).run
+    out.size = h.size + slots.length ∧
+    ∀ xs, out.toList.mapM id = some xs →
+      h.toList.mapM id = some (xs.take h.size) ∧
+      ((slots.zipIdx h.size).all fun (s,i) => xs[i]?.any (s.canonical (xs.take i))) = true := by
+  let send := fun i (r : Round I) xs => r.respond (provide i) xs
+  induction slots generalizing h with
+  | nil =>
+    refine ⟨rfl,fun xs seen => ⟨?_,rfl⟩⟩
+    change h.toList.mapM id = some xs at seen
+    rw [← read_length seen,List.take_length]
+    exact seen
+  | cons s ss ih =>
+    let h' := (Protocol.step send h (s.round h.size)).run
+    have size : h'.size = h.size+1 := by
+      unfold h' Protocol.step
+      simp only [Id.run_bind,Id.run_pure,Array.size_push]
+    have rest := ih h'
+    simp only [List.zipIdx_cons,List.map_cons,List.foldlM_cons,Id.run_bind,List.length_cons,List.all_cons]
+    rw [← size,show h.size + (ss.length+1) = h'.size + ss.length by omega]
+    refine ⟨rest.1,fun xs ok => ?_⟩
+    obtain ⟨read,tail⟩ := rest.2 xs ok
+    have advance := step send h (s.round h.size) (by cases s <;> rfl)
+    rw [size,advance] at read
+    obtain ⟨ys,prior,e⟩ := Option.bind_eq_some_iff.mp read
+    obtain ⟨m,arrived,eq⟩ := Option.map_eq_some_iff.mp e
+    have len := read_length prior
+    have first := congrArg (List.take h.size) eq
+    have last := congrArg (fun zs => zs[h.size]?) eq
+    simp [← len] at first last
+    rw [List.take_take,Nat.min_eq_left (Nat.le_succ _)] at first
+    simp [← len,← first,← last,canonical_reply provide s ys m h.size arrived,prior,tail]
+
+/-- The reference verifier accepts precisely when every reserved
+    message was produced and the source accepts the projection. All
+    width checks and zero padding follow from the reference rounds.
+    A missing reply can block this schedule despite live execution
+    reaching an independent decision. -/
+theorem reference_iff (g : Interaction I p v (Fin n) Unit)
+    (input : List Message) (len : input.length = n) :
+    let a := normalize g
+    let h := (input.map some).toArray
+    let send := fun i (r : Round I) ms => r.respond (provide i) ms
+    let before := (a.protocol.dropLast.foldlM (Protocol.step send) h).run
+    let out := (a.protocol.foldlM (Protocol.step send) h).run
+    out.back? = some (some [true]) ↔
+      ∃ xs, before.toList.mapM id = some xs ∧
+        (Normalize.replay g (fun i => input[i.val]?.getD [])).run (a.project xs) =
+          some ((fun _ => [true]),[]) := by
+  intro a h send
+  have size : h.size = n := by simp [h,len]
+  have initial : h.toList.mapM id = some input := read_input input
+  have ref := reference provide a.slots h
+  dsimp only at ref
+  rw [size] at ref
+  simp only [protocol,List.dropLast_concat,List.foldlM_append,List.foldlM_cons,List.foldlM_nil,
+    Id.run_bind,Id.run_pure]
+  rw [Protocol.step,Id.run_bind,Id.run_pure,Array.back?_push,Round.dispatch]
+  simp only [verdict]
+  rw [← ref.1,readAll]
+  generalize result : List.mapM (m := Option) (id (α := Option Message)) _ = received
+  cases received with
+  | none => simp
+  | some ys =>
+    obtain ⟨start,canonical⟩ := ref.2 ys result
+    rw [initial,Option.some.injEq] at start
+    have width := read_length result
+    rw [ref.1] at width
+    have ok : a.canonical ys = true := by simp [canonical,Normalized.canonical,width]
+    have same : (fun i : Fin n => input[i.val]?.getD []) = (fun i : Fin n => ys[i.val]?.getD []) := by
+      funext i
+      rw [start,List.getElem?_take_of_lt i.isLt]
+    simp only [send,Round.respond,Id.run_pure,ok,Bool.true_and,Option.some.injEq,
+      List.cons.injEq,and_true,exists_eq_left',same]
+    exact Normalize.replay_iff g ys ok
 
 end Runtime
 end Rounds.Normalized

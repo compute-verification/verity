@@ -153,6 +153,16 @@ private def src : Interaction Data "P" "V" (Fin 1) Unit :=
     (.ret fun _ => .inr 0)
 private def a := normalize src
 
+-- A malformed selector disables the live branch. Both padded
+-- challenges still run and the verifier explicitly rejects.
+theorem malformed_selector :
+    let give : Provider Data Id := fun {_ _} req => match req with
+      | .bit => some [true]
+    let live := runFlow src Move.action give (fun _ _ => pure ()) (fun _ => some [])
+    let padded := a.protocol.foldlM (Protocol.step (fun _ r => r.respond give)) #[some []]
+    live.run () = none ∧ padded.run.back? = some (some [false]) := by
+  with_unfolding_all exact ⟨rfl,rfl⟩
+
 private abbrev W := Bool × Bool
 private def runs : List W := [(false,false),(false,true),(true,false),(true,true)]
 private def msgs (b : Bool) (w : W) : List Message := [[b],[w.1],[w.2]]

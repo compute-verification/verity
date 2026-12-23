@@ -14,6 +14,8 @@ The [agreement proof](Examples/Agreement.lean) follows a positive decision throu
 
 [The batch test](Examples/Rounds/Batch.lean) uses the second SPOT sample to choose one or two statements. One needs one step and the other needs two. The fixed schedule reserves two steps for each. Across 20 cases the test also places the argument beside a network attester. It checks that the attester receives no sampling decisions, the live graph makes the same requests as the isolated argument, and the normalized argument retains its fixed challenges. Run `bash check.sh --rounds` to compare direct execution, normalization and transparent recursion. The test includes empty and excessive selections, changed responses and a forged padding bit. The argument is deliberately trivial.
 
+[Three small counterexamples](Proofs/Examples/Recursion.lean) explain the [conditions on padding](../security/README.md#families-of-inner-protocols). `padding_matters` shows why an unused challenge still needs randomness. `malformed_selector` gives a live abort and an explicit padded rejection. `independent_abort` gives a live acceptance and no padded verdict. Run `bash check.sh --proofs` to check them.
+
 [The Flock test](flock/Normalize.lean) uses a different shape. It groups 32 instances into 16 stage-one blocks. The first challenge omits one pair. The second selects 16 of the remaining 30 instances for **one batched argument**. The plain Flock verifier derives its statement from those selected indices. The test compares every decoded message with the recording, then changes the sample and a proof frame separately.
 
 ```sh

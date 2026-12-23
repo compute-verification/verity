@@ -43,22 +43,25 @@ private def Stable (k : Nat) (f : List Message → α) : Prop :=
 
 private def atInput (args : X → Wire) (ys : List Message) := fun i => args i ys
 
-private def good (l : Layout I p v) : Prop :=
-  l.valid xs = true ∧ ((l.slots.reverse.zipIdx start).all fun (s,i) =>
+private def canonicalSlots (l : Layout I p v) : Prop :=
+  ((l.slots.reverse.zipIdx start).all fun (s,i) =>
     xs[i]?.any (s.canonical (xs.take i))) = true
 
 -- Each fragment produces wires fixed by the end of that fragment.
--- Active fragments replay exactly the projected messages they add.
+-- The validity bit belongs to this fragment alone. A malformed
+-- active selector causes replay to fail even with canonical messages.
+-- Otherwise the fragment consumes exactly the projected messages it adds.
 -- Inactive fragments add nothing, even when they contain challenges.
 private def Related (k : Nat) (value : α → List Message → β)
     (f : Build I p v α) (r : Read I v β) : Prop :=
   ∀ active l, l.next = start + l.slots.length → k ≤ l.next → Stable xs l.next active →
     let (out,w) := f active l
     l.next ≤ w.next ∧ w.next = start + w.slots.length ∧ Stable xs w.next (value out) ∧
-      (good xs start w → good xs start l ∧
-        ∃ ys, project start w.slots.reverse xs = project start l.slots.reverse xs ++ ys ∧
-          if active xs then ∀ tail, r.run (ys ++ tail) = some (value out xs,tail)
-          else ys = [])
+      (canonicalSlots xs start w → canonicalSlots xs start l ∧
+        ∃ ys, ∃ valid : Bool, w.valid xs = (l.valid xs && valid) ∧
+          project start w.slots.reverse xs = project start l.slots.reverse xs ++ ys ∧
+          if active xs then ∀ tail, r.run (ys ++ tail) = if valid then some (value out xs,tail) else none
+          else ys = [] ∧ valid = true)
 
 variable {xs : List Message} {start : Nat}
 
@@ -70,8 +73,8 @@ private theorem unit {value : α → List Message → β} {x : α} {y : β}
     Related (I := I) (p := p) (v := v) xs start k value (pure x) (pure y) := by
   subst y
   intro active l size le _
-  refine ⟨(Nat.le_refl _),size,fixed.mono le,fun ok => ⟨ok,[],by simp,?_⟩⟩
-  split <;> first | rfl | exact fun _ => rfl
+  refine ⟨(Nat.le_refl _),size,fixed.mono le,fun ok => ⟨ok,[],true,by simp,by simp,?_⟩⟩
+  split <;> first | exact fun _ => rfl | exact ⟨rfl,rfl⟩
 
 private theorem bind {value : α → List Message → β} {result : γ → List Message → δ}
     {f : Build I p v α} {g : α → Build I p v γ} {r : Read I v β} {s : β → Read I v δ}
@@ -82,18 +85,20 @@ private theorem bind {value : α → List Message → β} {result : γ → List 
   obtain ⟨inc,mid,known,first⟩ := a active l size le fixed
   obtain ⟨more,last,done,second⟩ := b _ _ (Nat.le_trans le inc) known active _ mid (Nat.le_refl _) (fixed.mono inc)
   refine ⟨Nat.le_trans inc more,last,done,fun ok => ?_⟩
-  obtain ⟨valid,zs,subZ,runZ⟩ := second ok
-  obtain ⟨init,ys,subY,runY⟩ := first valid
-  refine ⟨init,ys ++ zs,?_,?_⟩
+  obtain ⟨valid,zs,vz,eqZ,subZ,runZ⟩ := second ok
+  obtain ⟨init,ys,vy,eqY,subY,runY⟩ := first valid
+  refine ⟨init,ys ++ zs,vy && vz,?_,?_,?_⟩
+  · rw [eqZ,eqY,Bool.and_assoc]
   · rw [subZ,subY,List.append_assoc]
   · split <;> rename_i on
     · rw [ite_eq_left on] at runY runZ
       intro tail
       rw [List.append_assoc,StateT.run_bind,runY]
-      exact runZ tail
+      cases vy
+      · rfl
+      · exact runZ tail
     · rw [ite_eq_right on] at runY runZ
-      rw [runY,runZ]
-      rfl
+      simp [runY,runZ]
 
 private theorem emit (xs : List Message) (start k : Nat) (slot : (List Message → Bool) → Slot I p v)
     (tag : Option (I v Message × Nat)) (width : Nat)
@@ -106,18 +111,18 @@ private theorem emit (xs : List Message) (start k : Nat) (slot : (List Message �
   refine ⟨Nat.le_succ _,by simp [size,Nat.add_assoc],?_,fun ok => ?_⟩
   · intro i hi
     simp [show l.next < i from hi]
-  simp only [good,List.reverse_cons,List.zipIdx_append,List.length_reverse,List.zipIdx_singleton,
+  simp only [canonicalSlots,List.reverse_cons,List.zipIdx_append,List.length_reverse,List.zipIdx_singleton,
     List.all_append,Bool.and_eq_true,List.all_cons,List.all_nil,and_true,← size] at ok
-  obtain ⟨valid,prior,h⟩ := ok
+  obtain ⟨prior,h⟩ := ok
   obtain ⟨msg,seen,legal⟩ := (Option.any_eq_true ..).mp h
-  refine ⟨⟨valid,prior⟩,?_⟩
+  refine ⟨prior,?_⟩
   by_cases on : active xs = true
-  · refine ⟨[(tag,msg)],?_,?_⟩
+  · refine ⟨[(tag,msg)],true,by simp,?_,?_⟩
     · simp [project,List.zipIdx_append,← size,seen,sender,enabled,fixed l.next (Nat.le_refl _),on]
     · rw [ite_eq_left on]
       intro tail
       simp [read,StateT.run,seen,sized _ _ _ legal,guard]
-  · refine ⟨[],?_,by rw [ite_eq_right on]⟩
+  · refine ⟨[],true,by simp,?_,by simp [on]⟩
     simp [project,List.zipIdx_append,← size,enabled,fixed l.next (Nat.le_refl _),on]
 
 private theorem move
@@ -160,29 +165,34 @@ private theorem choice {t e : Unit → Build I p v (Fin k → Wire)}
     unfold atInput at left right ⊢
     simp only [eq]
     split <;> assumption
-  obtain ⟨valid,zs,subZ,runZ⟩ := second ok
-  obtain ⟨init,ys,subY,runY⟩ := first valid
-  obtain ⟨prev,bit⟩ := Bool.and_eq_true_iff.mp init.1
-  refine ⟨⟨prev,init.2⟩,ys ++ zs,?_,?_⟩
+  obtain ⟨valid,zs,vz,eqZ,subZ,runZ⟩ := second ok
+  obtain ⟨init,ys,vy,eqY,subY,runY⟩ := first valid
+  let okBit := !active xs || (b xs).length == 1
+  refine ⟨init,ys ++ zs,okBit && (vy && vz),?_,?_,?_⟩
+  · rw [eqZ,eqY]
+    change (((l.valid xs && okBit) && vy) && vz) = _
+    simp only [Bool.and_assoc]
   · rw [subZ,subY,List.append_assoc]
   by_cases on : active xs = true
-  · have len : (b xs).length = 1 := by simpa [on] using bit
-    obtain ⟨c,h⟩ := List.length_eq_one_iff.mp len
-    cases c with
-    | false =>
-      simp [arm,on,h] at runY runZ
-      rw [ite_eq_left on,runY,List.nil_append]
-      intro tail
-      unfold atInput at runZ ⊢
-      simpa [choose,select,h,arm,a] using runZ tail
-    | true =>
-      simp [arm,on,h] at runY runZ
-      rw [ite_eq_left on,runZ,List.append_nil]
-      intro tail
-      unfold atInput at runY ⊢
-      simpa [choose,select,h,arm,a] using runY tail
+  · rw [ite_eq_left on]
+    intro tail
+    by_cases len : (b xs).length = 1
+    · obtain ⟨c,h⟩ := List.length_eq_one_iff.mp len
+      cases c with
+      | false =>
+        simp [arm,on,h] at runY runZ
+        unfold atInput at runZ ⊢
+        simpa [choose,select,h,arm,a,okBit,on,runY] using runZ tail
+      | true =>
+        simp [arm,on,h] at runY runZ
+        unfold atInput at runY ⊢
+        simpa [choose,select,h,arm,a,okBit,on,runZ] using runY tail
+    · have invalid : okBit = false := by simp [okBit,on,len]
+      rw [invalid]
+      unfold select
+      split <;> first | rfl | rename_i h; simp [h] at len
   · simp [arm,on] at runY runZ
-    simp [on,runY,runZ]
+    simp [okBit,on,runY,runZ]
 
 private theorem sum (a : X → Wire) (b : Y → Wire) :
     atInput (Sum.elim a b) xs = Sum.elim (atInput a xs) (atInput b xs) := by
@@ -279,11 +289,12 @@ private theorem source (xs : List Message) (start : Nat)
     refine bind (iterations it (x ∘ args) before) fun a j le known => ?_
     simpa only [sum] using ih (Sum.elim x a) j ((fixed.mono le).sum known)
 
-/-- The online projection itself replays successfully, with arbitrary
-    prover replies. The public inputs occupy the first n positions. -/
-theorem erase (g : Interaction I p v (Fin n) Unit) (xs : List Message)
-    (canonical : (normalize g).canonical xs = true)
-    (accepted : (normalize g).decide xs = true) :
+/-- For a complete canonical transcript, the padded decision and
+    source replay agree in both directions. Even a malformed active
+    selector is rejected by both. The first n messages are public inputs. -/
+theorem replay_iff (g : Interaction I p v (Fin n) Unit) (xs : List Message)
+    (canonical : (normalize g).canonical xs = true) :
+    (normalize g).decide xs = true ↔
     (replay g (fun i => xs[i.val]?.getD [])).run ((normalize g).project xs) =
       some ((fun _ => [true]),[]) := by
   let input := fun (i : Fin n) (ms : List Message) => ms[i.val]?.getD []
@@ -293,17 +304,24 @@ theorem erase (g : Interaction I p v (Fin n) Unit) (xs : List Message)
     simp [atInput,input,Nat.lt_of_lt_of_le j.isLt hi]
   obtain ⟨_,_,_,h⟩ := source xs n g input n fixed (fun _ => true) {next := n}
     rfl (Nat.le_refl _) (fun _ _ => rfl)
-  obtain ⟨_,ys,sub,ok⟩ := h ⟨(Bool.and_eq_true_iff.mp accepted).1,
-    (Bool.and_eq_true_iff.mp canonical).2⟩
+  obtain ⟨_,ys,valid,eqV,sub,ok⟩ := h (Bool.and_eq_true_iff.mp canonical).2
   change (normalize g).project xs = ys at sub
-  rw [sub]
   simp only [ite_true] at ok
   have eq := ok []
   rw [List.append_nil] at eq
-  refine eq.trans ?_
-  congr 2
-  funext i
-  exact eq_of_beq (Bool.and_eq_true_iff.mp accepted).2
+  let build := g.foldM (m := Build I p v) perform (fun _ => choose) input (fun _ => true) {next := n}
+  change ((build.2.valid xs && (build.1 () xs == [true])) = true ↔
+    (replay g (atInput input xs)).run ((normalize g).project xs) = _)
+  rw [sub,eq,eqV]
+  cases valid <;> simp [build,atInput,funext_iff]
+  exact ⟨fun h _ => h, fun h => h ()⟩
+
+theorem erase (g : Interaction I p v (Fin n) Unit) (xs : List Message)
+    (canonical : (normalize g).canonical xs = true)
+    (accepted : (normalize g).decide xs = true) :
+    (replay g (fun i => xs[i.val]?.getD [])).run ((normalize g).project xs) =
+      some ((fun _ => [true]),[]) :=
+  (replay_iff g xs canonical).mp accepted
 
 private def extend (env : Fin k → Nat) (j : Nat) (i : Fin (k+1)) : Nat :=
   Sum.elim env (fun _ : Unit => j) (if h : i.val < k then .inl ⟨i.val,h⟩ else .inr ())
