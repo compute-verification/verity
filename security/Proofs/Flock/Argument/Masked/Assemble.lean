@@ -30,20 +30,20 @@ set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view'
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
 set_option maxHeartbeats 1000000 in
-/-- **Repetition `r` read from the source sends what the honest repetition sends**, to the same transcript, from its
-first round, at commitments equal but what only the final message reads (the deployed `repCut_nf`, at our table). -/
-theorem repZ_nf {z : ZkHidden.ZkTab t} (hP : SrcPiopZ s t z) (hL : SrcLigZ s t z) (hI : SrcInnerZ s t z)
+/-- **Repetition `r` read from the source runs as the honest repetition up to `eraseZ`**, from its first round, at
+commitments equal but what only the final message reads (the deployed `repCut_erased`, at our table). -/
+theorem repZ_erased {z : ZkHidden.ZkTab t} (hP : SrcPiopZ s t z) (hL : SrcLigZ s t z) (hI : SrcInnerZ s t z)
     (hc : CtxZ s t) {w : Claims.Flock.Wit} (hw : Traced t w) (c : Message × Live s)
     (cell : Claims.ZKMal.Masked.ExeCell) {n : ℕ} (hn : ¬ RefBeforeZ s t c.2 n) (r : Fin 2) (dom : ByteArray)
     {cmC cmP : FlockComplete.Commit} (hcm : FlockComplete.eraseC cmC = FlockComplete.eraseC cmP)
     {icC icP : FlockComplete.InnerCommit} (hic : FlockComplete.eraseIC icC = FlockComplete.eraseIC icP)
     {extras : Array _root_.Flock.Claim} (he : (stZ t).extra (ptsLZ s c.2) = .ok extras) (l : Array Hash.Msg)
     (hl : l.size = repAt s r.val) :
-    Claims.ZKMal.Masked.nf (((FlockComplete.repCut (FlockComplete.asksCut (liveCoin s c.2) n)
+    (((FlockComplete.eraseZ <$> FlockComplete.repCut (FlockComplete.asksCut (liveCoin s c.2) n)
         Claims.ZKMal.Masked.hsE (stZ t) z.sch r.val dom cmC extras icC ((srcZk s t z c w cell 0).rep r.val)
         (priorZ s t c.2 r.val) (FlockComplete.MaskRank.masksOf #[t])[0]!).run
         (_root_.Flock.Transcript.init #[] dom)).go l) =
-      Claims.ZKMal.Masked.nf (((FlockComplete.repPZk (FlockComplete.asksCut (liveCoin s c.2) n)
+      (((FlockComplete.eraseZ <$> FlockComplete.repPZk (FlockComplete.asksCut (liveCoin s c.2) n)
         Claims.ZKMal.Masked.hsE (stZ t) z.sch z.tPad r.val dom (trZ t w cell)
         (FlockComplete.packed (trZ t w cell) (stZ t).m) cmP extras (padsZ t z cell r.val) icP
         ((maskTape cell).extra 0) ((maskTape cell).lanePad 0) ((maskTape cell).salt 0 r.val)
@@ -65,8 +65,7 @@ theorem repZ_nf {z : ZkHidden.ZkTab t} (hP : SrcPiopZ s t z) (hL : SrcLigZ s t z
     have e := congrArg FlockComplete.InnerCommit.layers hic
     exact e
   have hnonce : (maskTape cell).nonce 0 r.val = fun _ _ => 0 := rfl
-  rw [← Claims.ZKMal.Masked.nf_map FlockComplete.eraseZ,
-    Claims.ZKMal.Masked.FinRep.repCut_eraseC _ _ _ _ _ _ hcap hlay,
+  rw [Claims.ZKMal.Masked.FinRep.repCut_eraseC _ _ _ _ _ _ hcap hlay,
     Claims.ZKMal.Masked.FinRep.repCut_eraseIS _ _ _ _ _ _ _ _ hn' hroot hlayP rfl,
     ← Claims.ZKMal.Masked.repCut_mix0 (tPad := z.tPad) (tr := trZ t w cell)
       (t := FlockComplete.packed (trZ t w cell) (stZ t).m) (pads := padsZ t z cell r.val)
@@ -79,14 +78,36 @@ theorem repZ_nf {z : ZkHidden.ZkTab t} (hP : SrcPiopZ s t z) (hL : SrcLigZ s t z
     FlockComplete.LigLock.repMix_one_two _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
       fun zp lp ss T sws t' l' hp => FlockComplete.LigLock.ligeritoCut_alike _ n _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
         (hL hc w hw c cell n hn r dom cmP icP extras he l hl zp lp ss T sws t' l' hp)]
-  rw [← Claims.ZKMal.Masked.nf_map FlockComplete.eraseZ (FlockComplete.repPZk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _),
-    ← Claims.ZKMal.Masked.repMix3_eq (src := (srcZk s t z c w cell 0).rep r.val)]
-  refine congrArg Claims.ZKMal.Masked.nf ?_
+  rw [← Claims.ZKMal.Masked.repMix3_eq (src := (srcZk s t z c w cell 0).rep r.val)]
   rw [FlockComplete.SimInner.repMix_eq 2 le_rfl, FlockComplete.SimInner.repMix_eq (2 + 1) (by omega)]
   refine FlockComplete.SimInner.go_bind_congr_r fun o t' l' ho => ?_
   rw [ite_eq_left le_rfl, ite_eq_right (by omega)]
   exact FlockComplete.SimInner.innerCut_alike (fun i i' e => by simp only [FlockComplete.eraseZ, e])
     (hI hc w hw c cell n hn r dom cmP icP extras he l hl o t' l' ho)
+
+/-- **Repetition `r` read from the source sends what the honest repetition sends**, to the same transcript, from its
+first round, at commitments equal but what only the final message reads (the deployed `repCut_nf`, at our table):
+`repZ_erased` with the proofs forgotten. -/
+theorem repZ_nf {z : ZkHidden.ZkTab t} (hP : SrcPiopZ s t z) (hL : SrcLigZ s t z) (hI : SrcInnerZ s t z)
+    (hc : CtxZ s t) {w : Claims.Flock.Wit} (hw : Traced t w) (c : Message × Live s)
+    (cell : Claims.ZKMal.Masked.ExeCell) {n : ℕ} (hn : ¬ RefBeforeZ s t c.2 n) (r : Fin 2) (dom : ByteArray)
+    {cmC cmP : FlockComplete.Commit} (hcm : FlockComplete.eraseC cmC = FlockComplete.eraseC cmP)
+    {icC icP : FlockComplete.InnerCommit} (hic : FlockComplete.eraseIC icC = FlockComplete.eraseIC icP)
+    {extras : Array _root_.Flock.Claim} (he : (stZ t).extra (ptsLZ s c.2) = .ok extras) (l : Array Hash.Msg)
+    (hl : l.size = repAt s r.val) :
+    Claims.ZKMal.Masked.nf (((FlockComplete.repCut (FlockComplete.asksCut (liveCoin s c.2) n)
+        Claims.ZKMal.Masked.hsE (stZ t) z.sch r.val dom cmC extras icC ((srcZk s t z c w cell 0).rep r.val)
+        (priorZ s t c.2 r.val) (FlockComplete.MaskRank.masksOf #[t])[0]!).run
+        (_root_.Flock.Transcript.init #[] dom)).go l) =
+      Claims.ZKMal.Masked.nf (((FlockComplete.repPZk (FlockComplete.asksCut (liveCoin s c.2) n)
+        Claims.ZKMal.Masked.hsE (stZ t) z.sch z.tPad r.val dom (trZ t w cell)
+        (FlockComplete.packed (trZ t w cell) (stZ t).m) cmP extras (padsZ t z cell r.val) icP
+        ((maskTape cell).extra 0) ((maskTape cell).lanePad 0) ((maskTape cell).salt 0 r.val)
+        ((maskTape cell).nonce 0 r.val) (priorZ s t c.2 r.val) (FlockComplete.MaskRank.masksOf #[t])[0]!).run
+        (_root_.Flock.Transcript.init #[] dom)).go l) := by
+  rw [← Claims.ZKMal.Masked.nf_map FlockComplete.eraseZ, ← Claims.ZKMal.Masked.nf_map FlockComplete.eraseZ
+    (FlockComplete.repPZk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _)]
+  exact congrArg Claims.ZKMal.Masked.nf (repZ_erased hP hL hI hc hw c cell hn r dom hcm hic he l hl)
 
 /-! ## The session -/
 
