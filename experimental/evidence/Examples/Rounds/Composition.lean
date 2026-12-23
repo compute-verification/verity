@@ -129,10 +129,11 @@ private def guess : BitProtocol := challenge "V" [] (.bit,1) :: predict
     (later.known "P" 3).contains 0
 
 /-- Test argument only. Explicitly disclose every opening. -/
-def disclose {I : Inputs} (p : Party) (next : Nat) (raw _ : List Nat)
-    (finish : Finish I) : Protocol I :=
-  let reveal := fun i => (⟨p,[i],.none,fun _ xs => xs.head?,false⟩ : Round I)
-  raw.map reveal ++ [finish (List.range' next raw.length) fun xs check => check xs]
+def disclose {I : Inputs} (p v : Party) (next : Nat) (statement raw : List Nat)
+    (check : List Message → List Message → Bool) : Protocol I :=
+  let reveal := fun i => (⟨p,statement ++ [i],.none,fun _ xs => xs.getLast?,false⟩ : Round I)
+  raw.map reveal ++ [verdict v (statement ++ List.range' next raw.length) fun xs =>
+    check (xs.take statement.length) (xs.drop statement.length)]
 
 private theorem issued : VerifierRounds guess "V" [(.bit,1)] :=
   ⟨rfl,rfl,_,_,rfl⟩
@@ -151,21 +152,25 @@ example : ¬VerifierRounds [⟨"V",[],.ask Data.bit,fun b _ => some [b.isEmpty],
   have same := congrArg (Option.map asks) bad
   exact (by decide : some true ≠ some false) same
 
-private def commit (i : Nat) (m : Message) := (i == 0) :: m
+private def commit (i : Nat) (m coins : Message) := (i == 0) :: (coins ++ m)
+
+private def prepare (g : BitProtocol) {s} (h : VerifierRounds g "V" s) :=
+  conceal "P" "V" g h (fun _ => .bit) commit
+
+private def reveal (g : BitProtocol) {s} (h : VerifierRounds g "V" s) :=
+  (prepare g h).bind fun a => recurse a (disclose "P" "V")
 
 #guard
-  (hide "P" "V" guess issued commit (disclose "P")).toOption.any fun g =>
-    (g.project "V").map (fun (r,_) => r.dependencies) == [[],[0,2,3]] &&
+  (reveal guess issued).toOption.any fun g =>
+    (g.project "V").map (fun (r,_) => r.dependencies) == [[],[0,3,4,5]] &&
     [true,false].all fun a => [true,false].all fun b =>
-      results g [[a],[b]] == some [some [a == b]] &&
-        results guess [[a],[b]] == results g [[a],[b]]
+      results g [[a],[b],[]] == some [some [a == b]] &&
+        results guess [[a],[b]] == results g [[a],[b],[]]
 
-#guard !(hide "P" "V" guess issued commit (fun _ raw _ finish =>
-    [finish raw fun xs check => check xs])).toOption.isSome
-
--- An outer verdict cannot omit the original transcript.
-#guard !(hide "P" "V" guess issued commit (fun _ _ _ _ =>
-    [verdict "V" [] fun _ => true])).toOption.isSome
+-- The verifier can neither read the raw openings directly nor drop the statement.
+#guard (prepare guess issued).toOption.any fun a =>
+  !(recurse a (fun _ s raw _ => [verdict "V" (s ++ raw) fun _ => true])).toOption.isSome &&
+  !(recurse a (fun _ _ _ _ => [verdict "V" [] fun _ => true])).toOption.isSome
 
 -- The verdict is the first reader of both replies. Recursion must
 -- nevertheless receive both commitments before issuing the first bit.
@@ -178,8 +183,8 @@ private def twoReplies : BitProtocol :=
 private theorem ordered : VerifierRounds twoReplies "V" [(.bit,1),(.bit,1)] :=
   ⟨rfl,rfl,_,_,rfl⟩
 
-#guard (hide "P" "V" twoReplies ordered commit (disclose "P")).toOption.any fun g =>
-  ((g.project "V").take 2).map (fun (r,_) => r.dependencies) == [[1,3],[4]]
+#guard (reveal twoReplies ordered).toOption.any fun g =>
+  ((g.project "V").take 2).map (fun (r,_) => r.dependencies) == [[2,5],[6]]
 
 -- Packing two guesses changes the number of commitments visible before
 -- the first challenge, even though both challenge schedules are identical.
@@ -193,13 +198,13 @@ private theorem packedIssued : VerifierRounds packedReply "V" [(.bit,1),(.bit,1)
 
 #guard
   let firstReads := fun (g : BitProtocol) => (g.project "V").head?.map fun (r,_) => r.dependencies.length
-  (hide "P" "V" packedReply packedIssued commit (disclose "P")).toOption.map firstReads == some (some 1) &&
-  (hide "P" "V" twoReplies ordered commit (disclose "P")).toOption.map firstReads == some (some 2)
+  (reveal packedReply packedIssued).toOption.map firstReads == some (some 1) &&
+  (reveal twoReplies ordered).toOption.map firstReads == some (some 2)
 
 -- Abort at the second commitment. Neither challenge consumes a bit.
-#guard (hide "P" "V" twoReplies ordered commit (disclose "P")).toOption.any fun g =>
-  let broken := g.modify 3 (fun r => {r with function := fun _ _ => none})
-  (run broken [[true],[false]]).any fun h => h[4]? == some none && h[5]? == some none
+#guard (reveal twoReplies ordered).toOption.any fun g =>
+  let broken := g.modify 5 (fun r => {r with function := fun _ _ => none})
+  (run broken [[true],[],[false],[]]).any fun h => h[6]? == some none && h[7]? == some none
 
 -- The inner proof uses the issued bit. A second challenge arrives later.
 private def inner : BitProtocol :=
@@ -209,20 +214,21 @@ private def inner : BitProtocol :=
 private theorem innerIssued : VerifierRounds inner "V" [(.bit,1)] :=
   ⟨rfl,rfl,_,_,rfl⟩
 
-private def nested (swap : Bool) :=
-  hide "P" "V" inner innerIssued commit fun next raw transcript finish =>
-    [challenge "V" transcript (.bit,1),
+private def nested (swap : Bool) : Except String BitProtocol := do
+  let a ← prepare inner innerIssued
+  recurse a fun next statement raw check =>
+    [challenge "V" statement (.bit,1),
      ⟨"P",raw ++ [next],.none,fun _ xs => some xs.flatten,false⟩,
-     finish [next,next+1] fun xs check =>
-       match xs with
-       | [[c],[a,b]] => b == c && check [[if swap then b else a]]
+     verdict "V" (statement ++ [next,next+1]) fun xs =>
+       match xs.drop statement.length with
+       | [[c],[a,b]] => b == c && check (xs.take statement.length) [[if swap then b else a],[]]
        | _ => false]
 
 #guard
   [true,false].all fun a => [true,false].all fun b => [true,false].all fun swap =>
     (nested swap).toOption.any fun g =>
-      let expected := #[some [a],some [a],some [true,a],some [b],some [a,b],some [!swap || a == b]]
-      run g [[a],[b]] == some expected &&
-        g.known "P" 1 == [0] && g.known "P" 4 == [0,1,2,3]
+      let expected := #[some [a],some [a],some [],some [true,a],some [b],some [a,b],some [!swap || a == b]]
+      run g [[a],[],[b]] == some expected &&
+        g.known "P" 1 == [0] && g.known "P" 5 == [0,1,2,3,4]
 
 end Rounds.Examples

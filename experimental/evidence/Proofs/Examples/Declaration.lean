@@ -12,7 +12,7 @@ private def replay (g : Protocol Input) (d : Message) (t u : Option Message)
   let history := g.interact (m := Except String) fun i r xs =>
     if r.party == "P" then pure (if i == 0 then some d else if i == 2 then t else u)
     else r.respond (fun {_ _} req => match req with
-      | .witness => pure none
+      | .witness | .blind _ => pure none
       | .first extra => pure (some (List.ofFn (if extra then c else a)))
       | .second extra => pure (some (List.ofFn (if extra then e else b)))) xs
   history.toOption.bind fun h => h.back?.join

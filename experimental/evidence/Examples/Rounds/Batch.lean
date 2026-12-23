@@ -12,6 +12,7 @@ namespace Rounds.Examples.Batch
 open Verity
 
 inductive Input : Inputs where
+  | blind (i : Nat) : Input "P" Message
   | report : Input "A" Message
   | start : Input "P" Message
   | middle : Input "P" Unit
@@ -58,6 +59,7 @@ private def provider (size : Nat) (changed : Option (Nat × Nat)) : Provider Inp
   fun {_ _} request => match request with
     | .report | .start => pure (some [true])
     | .first => pure (some [false])
+    | .blind _ => pure (some [])
     | .middle => pure (some ())
     | .second => pure (some [size.testBit 0, size.testBit 1])
     | .value i j => do
@@ -84,8 +86,8 @@ private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Uni
   let (hist, (replies,issued)) ← (fixed.protocol.run provide).run ([],[])
   let ys := fixed.protocol.outputs.map fun i => hist[i]?.join
   unless periodResult == ys && requests == (replies,issued) do throw "fixed period disagreed"
-  let .ok wrapped := hide "P" "V" fixed.protocol (fixed.verifierRounds (by decide))
-    (fun _ m => m) (disclose "P") | throw "recursion rejected batch"
+  let .ok a := conceal "P" "V" fixed.protocol (fixed.verifierRounds (by decide)) .blind (fun _ m _ => m) | throw "concealment"
+  let .ok wrapped := recurse a (disclose "P" "V") | throw "recursion"
   let (recursive,log) ← (wrapped.results provide).run ([],[])
   unless recursive == ys && log == (replies,issued) do throw "recursive batch disagreed"
   let used := match size with

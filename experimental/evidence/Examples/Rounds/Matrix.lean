@@ -72,6 +72,7 @@ def roots (x : Store.Data) : Message :=
 /-- Requests in this example. The type fixes both who can ask and
     exactly what a successful answer contains. -/
 inductive Input : Inputs where
+  | blind (i : Nat) : Input "P" Message
   | witness : Input "P" Store.Data
   | registration : Input "V" Registration
   | stageOne : Input "V" Message

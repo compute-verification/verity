@@ -77,6 +77,7 @@ example : ¬VerifierRounds ((lower registration).toOption.get (by rfl)) "V" [(.s
   exact (by decide : some true ≠ some false) same
 
 def wrapped :=
-  hide "P" "V" proof issued (fun i m => (i == 0) :: m) (disclose "P") 1
+  (conceal "P" "V" proof issued .blind (fun i m _ => (i == 0) :: m) 1).bind
+    fun a => recurse a (disclose "P" "V")
 
 end Rounds.Examples.Matrix

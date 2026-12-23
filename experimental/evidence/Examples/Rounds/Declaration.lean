@@ -43,6 +43,7 @@ structure Witness where
   change : Nat := 0
 
 inductive Input : Inputs where
+  | blind (i : Nat) : Input "P" Message
   | witness : Input "P" Witness
   | first (extra : Bool) : Input "V" Message
   | second (extra : Bool) : Input "V" Message
@@ -120,8 +121,9 @@ private def fixed := normalize argument
 def padded : Protocol Input := fixed.protocol
 
 -- Transparent openings exercise the recursion interface only.
-private def wrapped := hide "P" "V" padded (fixed.verifierRounds (by decide))
-  (fun _ m => m) (disclose "P")
+private def wrapped : Except String (Protocol Input) := do
+  let a ← conceal "P" "V" padded (fixed.verifierRounds (by decide)) .blind (fun _ m _ => m)
+  recurse a (disclose "P" "V")
 
 private def paired := finish start fun xs =>
   xs.head?.any (fun d => d.length == 12 && Compute.sufficient (design true d) target) &&
@@ -129,6 +131,7 @@ private def paired := finish start fun xs =>
 
 private def supply (x : Witness) (r s : Nat) : Provider Input (Except String) :=
   fun {_ _} req => match req with
+  | .blind _ => pure (some [])
   | .witness => pure (some x)
   | .first extra => pure (some (bits 2 (if extra then s else r)))
   | .second extra => pure (some (bits 3 ((if extra then s else r) / 4)))

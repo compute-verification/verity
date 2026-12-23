@@ -23,6 +23,7 @@ private structure Recording where
 -- The same provider runs any interleaving, including recursive SPOT.
 private def supply (x : Recording) : Provider Input (Except String) :=
   fun {_ _} request => match request with
+    | .blind _ => pure (some [])
     | .witness => pure <| some data
     | .registration => pure <| some x.reg
     | .stageOne => pure <| some (List.ofFn (sampleBits x.stageOne))
