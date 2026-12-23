@@ -1,13 +1,16 @@
+import NetworkVerifier.RowsAudit
 import Proofs.Properties.Certifier.Records.Accept
 import Proofs.Properties.NetworkPeriod
 
 /-!
 # Network accounting: the deployed checks
 
-Two executables, over different inputs. No composition of their verdicts is in Lean.
+Three executables. No composition of their verdicts is in Lean.
 
 * `recordsCheck` (`network-records`, `verity/network-records/v3`) compares every egress record with the declared
   schedule. Its launcher is `lean_audit.Audit`, which only tests call; no configuration's list has it.
+* the rows check (`network-rows`, `verity/network-rows/v1`), which the relay's check launches, is in `Rows.lean`. The clause
+  it shares with the records check, `Certifies`, is here.
 * `periodCheck` (`network-period`, `verity/certifier/v0`) is the communication entry of onsite's list
   (`Core.Onsite.communication`). It compares registrations, certificates and one-stage answers, and publishes `K`.
 -/
@@ -27,6 +30,21 @@ theorem records_accepts_iff {p : NetworkVerifier.Check.Params} {c : NetworkVerif
     {e : NetworkVerifier.Records.ByteEvidence} :
     (∃ pub prof, recordsCheck p c e = .accept pub prof) ↔ Properties.NetworkRecords.ProgramRecords p c e.toEvidence :=
   Properties.NetworkRecords.acceptMeans_iff
+
+/-- **The clause the records check and the rows check share: record `r` certifies a grid.** Its certificate is the key's for
+`(d, l, w)`, over the digest of the head `record_head` makes of that grid and status under `g` and `par`. -/
+def Certifies (q : NetworkVerifier.Check.Params) (d : NetworkVerifier.Direction) (l : String) (w : ℕ)
+    (g : NetworkVerifier.Check.Grid) (par : ByteArray) (grid : NetworkVerifier.Records.RawGrid) (st : Option String)
+    (r : NetworkVerifier.Check.Certified) : Prop :=
+  ∃ dg H, Properties.NetworkRecords.CertificateVerifies q d l w r dg ∧
+    NetworkVerifier.recordHead l d w grid st g par true = .ok H ∧ H.digest = .ok dg
+
+/-- What `records_accepts_iff` asks of a certified egress record is that it certifies the declared program's grid. -/
+theorem certifiesProgram_iff {q : NetworkVerifier.Check.Params} {eg : ByteArray} {l : String} {w : ℕ}
+    {r : NetworkVerifier.Check.Certified} {P : NetworkVerifier.Records.RawGrid} :
+    Properties.NetworkRecords.CertifiesProgram q eg l w r P ↔ Certifies q .egress l w q.grid eg P none r :=
+  ⟨fun ⟨dg, H, hc, hh, hd, _⟩ => ⟨dg, H, hc, hh, hd⟩,
+    fun ⟨dg, H, hc, hh, hd⟩ => ⟨dg, H, hc, hh, hd, Properties.NetworkRecords.CheckProofs.head_or hc.1 hd⟩⟩
 
 section Period
 
