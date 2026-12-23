@@ -32,8 +32,8 @@ open Verity.Constructions.Core (AcceptedRun accepted accepted_iff)
 
 /-- **An accepted run of Core's period with this check as an accounting child** holds, in its own history, records the check
 accepts, and `sound` says what they mean. -/
-theorem sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.Party} {policy : Rounds.Message → Bool}
-    {accounting : List (Rounds.Graph I 1)} {input : I attester X} {observe : X → Rounds.Message}
+theorem sound_of_run {I : Rounds.Inputs} {Inp : Type} {p v attester : Rounds.Party} {policy : Rounds.Message → Bool}
+    {accounting : List (Rounds.Graph I 1)} {input : I attester Inp} {observe : Inp → Rounds.Message}
     {select : Rounds.Message → Option (Params × NetworkVerifier.Records.ByteEvidence)}
     {read : Rounds.Message → Option NetworkVerifier.Records.Commitment} (run : AcceptedRun I p v policy accounting)
     (mem : Rounds.network attester v input observe select (fun s r => (read r).any fun c => accepted (recordsCheck s.1 c s.2)) ∈ accounting) :
@@ -46,8 +46,8 @@ theorem sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.Party
   exact ⟨m, d, s, i, r, c, hd, hs, hr, hc, fun D signed honest unforged => sound ok signed honest unforged⟩
 
 /-- The same for the rows check, whose declaration states only the parameters. -/
-theorem rows_sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.Party} {policy : Rounds.Message → Bool}
-    {accounting : List (Rounds.Graph I 1)} {input : I attester X} {observe : X → Rounds.Message}
+theorem rows_sound_of_run {I : Rounds.Inputs} {Inp : Type} {p v attester : Rounds.Party} {policy : Rounds.Message → Bool}
+    {accounting : List (Rounds.Graph I 1)} {input : I attester Inp} {observe : Inp → Rounds.Message}
     {select : Rounds.Message → Option NetworkVerifier.RowsAudit.Params}
     {read : Rounds.Message → Option NetworkVerifier.Records.Commitment} (run : AcceptedRun I p v policy accounting)
     (mem : Rounds.network attester v input observe select (fun s r => (read r).any fun c => accepted (rowsCheck s c ())) ∈ accounting) :
@@ -59,8 +59,8 @@ theorem rows_sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.
   exact ⟨m, d, s, i, r, c, hd, hs, hr, hc, fun D honest unforged => rows_sound ok honest unforged⟩
 
 /-- The same for the span check, whose report is the marks and the execution phases' certificates. -/
-theorem span_sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.Party} {policy : Rounds.Message → Bool}
-    {accounting : List (Rounds.Graph I 1)} {input : I attester X} {observe : X → Rounds.Message}
+theorem span_sound_of_run {I : Rounds.Inputs} {Inp : Type} {p v attester : Rounds.Party} {policy : Rounds.Message → Bool}
+    {accounting : List (Rounds.Graph I 1)} {input : I attester Inp} {observe : Inp → Rounds.Message}
     {select : Rounds.Message → Option NetworkVerifier.Span.Params}
     {read : Rounds.Message → Option (NetworkVerifier.Span.Commitment × NetworkVerifier.Span.Evidence)}
     (run : AcceptedRun I p v policy accounting)
