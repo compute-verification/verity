@@ -125,9 +125,32 @@ theorem leafAtC_cutZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims
   · have e : T.s0 (.inr u) = ⟨q, hq⟩ := by rw [← h, Equiv.apply_symm_apply]
     simp only [e]
 
+/-- **The model's level-0 column at tree position `q`, as a row, is the honest prover's** (the deployed `row0_exe`, at
+one table): `encodeRowsZk`'s row `q` of the honest packed table with `maskTape cell`'s extra lanes and paddings. -/
+theorem row0Z (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
+    (cell : Claims.ZKMal.Masked.ExeCell) (q : Fin ((tabZk z.table t).z.nS + (tabZk z.table t).z.nU)) :
+    ZkView.row0 (((tabZk z.table t).T (czZk s t z.table c)).col0At (witZk z.table t w) (readZ z cell).1 q) =
+      (FlockComplete.encodeRowsZk (lv0Z z) z.tPad (FlockComplete.packed (trZ t w cell) (stZ t).m)
+        ((maskTape cell).extra 0) ((maskTape cell).lanePad 0))[q.val]! := by
+  obtain ⟨hnL, hL, htp, ht, hd, -⟩ := tabZ_z z
+  obtain ⟨hs1, hs2, hcols⟩ := tabSizesZ z
+  have hq : q.val < 2 ^ (lv0Z z).d := by rw [← hd]; exact q.isLt
+  obtain ⟨hpad, hext, hextPad⟩ := lanePads_readZ z cell
+  rw [show ((tabZk z.table t).T (czZk s t z.table c)).col0At (witZk z.table t w) (readZ z cell).1 q =
+      Composed.colAt ((tabZk z.table t).T (czZk s t z.table c)) z.table.sch.level₀.logCols (witZk z.table t w)
+        (readZ z cell).1 q.val from Composed.coinedOf_col0At _ z.table t _ hs1 hs2 _ _ _, hcols]
+  refine FlockComplete.row0_eq_encodeRowsZk (lv0Z z) _ _ _ _ hq hnL hL htp ht _ (fun l => ?_) (fun r i => ?_)
+  · show ∑ col, ((tabZk z.table t).T (czZk s t z.table c)).lanes (witZk z.table t w) (readZ z cell).1.1 l col *
+        Composed.eAt (lv0Z z).cols q.val col +
+      ∑ k, (readZ z cell).1.2.1.1 l k * Composed.gAt (lv0Z z).cols q.val k = _
+    simp only [lanes_readZ, hpad]
+  · show ∑ col, (readZ z cell).1.2.1.2.1 r i col * Composed.eAt (lv0Z z).cols q.val col +
+      ∑ k, (readZ z cell).1.2.1.2.2 r i k * Composed.gAt (lv0Z z).cols q.val k = _
+    simp only [hext, hextPad]
+
 /-- **The model's level-0 leaf at tree position `q` is the honest prover's** (the deployed `exeOf_inl`, at one table):
 `hm96-sha512/v1`'s leaf of `encodeRowsZk`'s row `q` of the honest packed table under `maskTape cell`'s level-0 salt
-`q`, at every coin. -/
+`q`, at every coin (`row0Z`, `salt0_readZ`). -/
 theorem leaf0Z (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) {q : ℕ} (hq : q < 2 ^ (lv0Z z).d) :
     (srcZk s t z c w cell 0).leaf0 q =
@@ -135,26 +158,13 @@ theorem leaf0Z (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.
         (FlockComplete.encodeRowsZk (lv0Z z) z.tPad (FlockComplete.packed (trZ t w cell) (stZ t).m)
           ((maskTape cell).extra 0) ((maskTape cell).lanePad 0))[q]!
         (FlockComplete.fitBytes 192 ((maskTape cell).salt 0 0 0 q)) := by
-  obtain ⟨hnL, hL, htp, ht, hd, -⟩ := tabZ_z z
-  obtain ⟨hs1, hs2, hcols⟩ := tabSizesZ z
+  obtain ⟨-, -, -, -, hd, -⟩ := tabZ_z z
   have hq' : q < (tabZk z.table t).z.nS + (tabZk z.table t).z.nU := by rw [hd]; exact hq
-  obtain ⟨hpad, hext, hextPad⟩ := lanePads_readZ z cell
   rw [srcZk_leaf0, leafAtC_cutZk z c w cell hq']
   show _root_.Flock.MerkleScheme.hm96Sha512.leaf
       (ZkView.row0 (((tabZk z.table t).T (czZk s t z.table c)).col0At (witZk z.table t w) (readZ z cell).1 ⟨q, hq'⟩))
       (ZkView.saltBytes ((readZ z cell).2.1 (.inl ⟨q, hq'⟩))) = _
-  rw [show ((tabZk z.table t).T (czZk s t z.table c)).col0At (witZk z.table t w) (readZ z cell).1 ⟨q, hq'⟩ =
-      Composed.colAt ((tabZk z.table t).T (czZk s t z.table c)) z.table.sch.level₀.logCols (witZk z.table t w)
-        (readZ z cell).1 q from Composed.coinedOf_col0At _ z.table t _ hs1 hs2 _ _ _,
-    salt0_readZ z cell ⟨q, hq'⟩, hcols]
-  congr 1
-  refine FlockComplete.row0_eq_encodeRowsZk (lv0Z z) _ _ _ _ hq hnL hL htp ht _ (fun l => ?_) (fun r i => ?_)
-  · show ∑ col, ((tabZk z.table t).T (czZk s t z.table c)).lanes (witZk z.table t w) (readZ z cell).1.1 l col * Composed.eAt (lv0Z z).cols q col +
-      ∑ k, (readZ z cell).1.2.1.1 l k * Composed.gAt (lv0Z z).cols q k = _
-    simp only [lanes_readZ, hpad]
-  · show ∑ col, (readZ z cell).1.2.1.2.1 r i col * Composed.eAt (lv0Z z).cols q col +
-      ∑ k, (readZ z cell).1.2.1.2.2 r i k * Composed.gAt (lv0Z z).cols q k = _
-    simp only [hext, hextPad]
+  rw [row0Z, salt0_readZ]
 
 /-- **The model's pads leaf at tree position `q`** is the executable's leaf of the model's pads column there, under the
 cell's salt there (`Masked.viewPre_viewExe`). -/

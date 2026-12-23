@@ -244,10 +244,10 @@ def OpenedPadsZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : P
 repetition's context, where the repetition read from the source and the honest one both return at one transcript and
 history, their level-0 openings' rows and salts agree. Both open level 0 at `q0Zk`'s positions (the x-free
 `FinRep.repCut_open0`, `FinRep.repPZk_open0`, after `piopZk` rounds from `repAt`); there `fill0Z`'s row and salt are the
-view's (`srcZk_view`, `at0C` at an opened position), which are the honest commitment's (`commitRowsP_rows`,
+view's (`srcZk_view`, `at0C` at an opened position: the queried positions are opened, `q0Zk_opened` in
+`Masked/Final/L0.lean`), which are the honest commitment's (`commitRowsP_rows`,
 `FinRep.commitRowsP_salts`): the row by `readMaskZ`/`lanes_readZ` (the deployed `row0_exe`), the salt by
-`salt0_readZ`. Each queried position is below `2^d` and the tree position of an opened position of the model's table
-at `czZk`, else `at0C` would give the source `#[]` there: `q0Zk_opened` (`Final/L0.lean`). -/
+`salt0_readZ`. -/
 abbrev RepL0Z (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   RepAgreeZ s t z fun p q => p.proof.ligerito.initialProof.rows = q.proof.ligerito.initialProof.rows ∧
     p.proof.ligerito.initialProof.salts = q.proof.ligerito.initialProof.salts
