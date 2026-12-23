@@ -146,12 +146,13 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   refused on (`RefusedZk`, the deployed `BadZk` read at Core's coins) have probability at most `δZk t`
   (`pr_refusedZk_le`, proved: Core's live coins are the deployed coin vectors truncated, `pr_toLive`; what it takes of
   the setting holds at every one `Masked.fitted` builds, `refusedZk_guards`). Outside them the run is accepted
-  (`Masked/Accepts.lean`, `accepts_off`), so `complete_of_masked_fitted` is completeness within `δZk t`. The chain:
+  (`Masked/Accepts.lean`, `accepts_off`, for the honest prover that refuses an outer coin `1`, `honestReplyZkR`, which
+  sends the pure session's messages along its run there: `sends_refusing`), so `complete_of_masked_fitted` is completeness within `δZk t`. The chain:
   Core's coins as the deployed proof's good coins (`Masked/LiveCoins.lean`), the verifier's accept of a returned repetition
   from the deployed table-level theorems and its file within the executable's frame (`Masked/Rep.lean`), the plan's
   coin counts from that accept (`Masked/Counts.lean`), and the session as its two repetitions (`Masked/Session.lean`).
   The plain chain's lemmas on the run, the record and the decision are stated once over a session and a mode
-  (`Causal`, `acceptsWith_honest_verify`, `Stated`, `record_decodes_run`, `recorded_of`, `verifyWith_of`), the plain
+  (`Causal`, `Sends`, `acceptsWith_sends_verify`, `Stated`, `record_decodes_run`, `recorded_of`, `verifyWith_of`), the plain
   theorems their instances.
 * `Masked/Zk.lean`: SHVZK of the masked run. The tape window (`windowZk`: the nonce and one executable cell), a reading
   of the table model at Core's coins (`CoreReading`: the coins, and the messages from a nonce and the model's output),
@@ -226,7 +227,7 @@ gives, `K ≥ 1` the reruns.
 |---|---|---|
 | Soundness | `sound_of_setting`; error `soundError H512 enc512 leaf512 σ` = `epsMinus σ + √(2^logLen₀·2q₀·adv₀L σ)`; no premise | `Masked.sound_of_masked_setting`; error `Masked.knowledgeError execArith hs512 y.table K σ` at every `K`; no premise |
 | Knowledge soundness | `knowledge_sound_of_setting`; error `knowledgeError … σ K` = `epsMinus σ + (K·adv₀L σ + 2^logLen₀/(e·K))`; premise `PlanAgrees` (decidable; `planAgrees_25_22_8`) | `Masked.knowledge_sound_of_masked_setting`; error `Masked.knowledgeError … K σ` = `epsSZ σ + K·adv₀SZ σ + 2^logLen₀/(e·K)`, `Tz.bound ≤ 2^-203`; no premise (`planAgreesZ`) |
-| Completeness | `complete_of_fitted`; error `2·(m − 13)/2^128`; premises `PlanAgrees`, `Served` (decidable) | `complete_of_masked_fitted`, for the honest prover that never refuses (`honestReplyZk`); error `δZk t`; premise `ServedZk` (the checks `Masked.verify` makes and `Masked.setup` does not) |
+| Completeness | `complete_of_fitted`; error `2·(m − 13)/2^128`; premises `PlanAgrees`, `Served` (decidable) | `complete_of_masked_fitted`, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`); error `δZk t`; premise `ServedZk` (the checks `Masked.verify` makes and `Masked.setup` does not) |
 | SHVZK | none: the plain run is not zero knowledge | `shvzk_masked_fitted_point`, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`); error `εZk t = 2·nPreZk t·δ₁`; premise `PointZk` (open) |
 | Two-stage SPOT | `two_stage_run`; bound `31/32 + avg_{ρ,φ} slack`; premises `Fits` (`Total`, `Unshared` open; `Registers`; `PlanAgrees`), `accepted`, `ok` | not stated: the two-stage chain reads the plain profile (`Child`, `Instance`, `Registered.protocol`) |
 -/

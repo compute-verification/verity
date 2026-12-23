@@ -22,8 +22,9 @@ The masked (`--zk`) Flock argument as Core's rounds run it (`Rounds.Protocol.int
   one (`pr_slot_le`, `pr_slot_eq_le`, `pr_rho_le`, the mask-rank bound `MaskRank.maskRankBound`).
 * `refusedZk_guards`: what that bound takes of the setting (`CountsFit`, `RankReads`) holds at every one `Masked.fitted`
   builds, from the plan's form (`plan_of_setting`) and the setup's layout.
-* `CompleteOfMaskedFitted`: the statement of masked completeness at Core's run, which `complete_of_masked_fitted`
-  (`Masked/Accepts.lean`) proves: outside `RefusedZk` the run is accepted (`accepts_off`).
+
+Masked completeness itself, for the honest prover that refuses an outer coin `1`, is `Masked/Accepts.lean`'s
+`complete_of_masked_fitted`.
 -/
 
 set_option autoImplicit false
@@ -574,19 +575,6 @@ theorem refusedZk_guards {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
 end Plan
 
 /-! ## Completeness -/
-
-/-- **Completeness of the masked argument at Core's run, for a fitted masked session.** For a setting `Masked.fitted`
-builds, at the plain profile's tag class and one table, served: on every witness that satisfies the statement `t`
-`Masked.setup` returns (`Traced t`), at every nonce and masked tape and every first message of its turn's length, Core's
-run of `Masked.protocol s` against `honestReplyZk sha512 s t` ends with the verdict one with probability at least
-`1 − δZk t` over the live coins. Every refused coin vector is counted in `δZk`: a run where the prover stops is a run
-that is not accepted. -/
-def CompleteOfMaskedFitted : Prop :=
-  ∀ {p : Plain.Profile} {sample : Lean.Json} {s : Setting}, Verity.Flock.Masked.fitted p sample = .ok s →
-    PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 → ServedZk s →
-    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∀ first : Message, first.length = 8 * 320 - 1 →
-        RunCompleteWith Verity.Flock.Masked.ops s (Traced t) (honestReplyZk sha512 s t) first (δZk t)
 
 /-- **A fitted masked session sets up its statement**: `Masked.fitted` runs `Masked.setup` first, on its own profile and
 sample. -/
