@@ -71,6 +71,7 @@ import Proofs.Flock.Argument.Masked.Rep
 import Proofs.Flock.Argument.Masked.Session
 import Proofs.Flock.Argument.Masked.Accepts
 import Proofs.Flock.Argument.Masked.Zk
+import Proofs.Flock.Argument.Masked.Prover
 import Proofs.Flock.Argument.Masked.Reading
 import Proofs.Flock.Argument.Masked.Law
 
@@ -150,22 +151,24 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   refused on (`RefusedZk`, the deployed `BadZk` read at Core's coins) have probability at most `δZk t`
   (`pr_refusedZk_le`, proved: Core's live coins are the deployed coin vectors truncated, `pr_toLive`; what it takes of
   the setting holds at every one `Masked.fitted` builds, `refusedZk_guards`). Outside them the run is accepted
-  (`Masked/Accepts.lean`, `accepts_off`, for the honest prover that refuses an outer coin `1`, `honestReplyZkR`, which
-  sends the pure session's messages along its run there: `sends_refusing`), so `complete_of_masked_fitted` is completeness within `δZk t`. The chain:
-  Core's coins as the deployed proof's good coins (`Masked/LiveCoins.lean`), the verifier's accept of a returned repetition
+  (`Masked/Accepts.lean`, `accepts_off`, for the honest prover that refuses an outer coin `1`, `honestReplyZkR`, whose
+  run there is `honestReplyZk`'s, `accepts_off_pure`), so `complete_of_masked_fitted` is completeness within `δZk t`.
+  The chain: Core's coins as the deployed proof's good coins (`Masked/LiveCoins.lean`), the verifier's accept of a returned repetition
   from the deployed table-level theorems and its file within the executable's frame (`Masked/Rep.lean`), the plan's
   coin counts from that accept (`Masked/Counts.lean`), and the session as its two repetitions (`Masked/Session.lean`).
   The plain chain's lemmas on the run, the record and the decision are stated once over a session and a mode
-  (`Causal`, `Sends`, `acceptsWith_sends_verify`, `Stated`, `record_decodes_run`, `recorded_of`, `verifyWith_of`), the plain
+  (`Causal`, `acceptsWith_honest_verify`, `Stated`, `record_decodes_run`, `recorded_of`, `verifyWith_of`), the plain
   theorems their instances.
 * `Masked/Zk.lean`: SHVZK of the masked run. The tape window (`windowZk`: the nonce and one executable cell), a reading
   of the table model at Core's coins (`CoreReading`: the coins, and the messages from a nonce and the model's output),
   the simulator (`simZk`: a uniform nonce and the table simulator's output at Core's coins, run as Core's messages), and
   `shvzk_of_reading` within `2·|LeafPos|·δ₁` from `Realizes`, at any honest prover; `εZk_le` gives `2^-128` under
   `PinnedGapSmall`, and `nPreZk_le` the table's at most `2^64` pre-final leaves at `25 ≤ m ≤ 35`, `k_log ≤ m`.
-* `Masked/Reading.lean`: the honest prover that refuses an outer coin `1` (`honestReplyZkR`: `honestReplyZk`,
-  sending nothing once a repetition's outer coins hold a `1`, `StopsAt`, as the deployed frame's `refuse_outer` does;
-  the pure session does not refuse there, and at such a coin its view is not the model's), and the concrete reading
+* `Masked/Prover.lean`: the honest masked prover (`honestReplyZkR`: `honestReplyZk`, sending nothing once a
+  repetition's outer coins hold a `1`, `StopsAt`, as the deployed frame's `refuse_outer` does; the pure session does
+  not refuse there, and its stop there is witness-dependent). Outside `OuterOneZk` its run is `honestReplyZk`'s
+  (`runAt_honestReplyZkR`, by `fold_congr` and `reached_reply`: on a reached history every answer is Core's).
+* `Masked/Reading.lean`: the concrete reading
   `readingZk s t Tz`: the coins `czZk` (every field the element of Core's answer the masked session reads it at, `β`
   and `ρ` at `RefusedZk`'s rounds) and the messages `msgsZkR` (the honest reply's layout, `msgsOfRun`, of `sessionCut`
   answered by Core's coins on the model's view or cut, refusing as `honestReplyZkR` does). The model's witness is valid

@@ -1,4 +1,3 @@
-import Proofs.Constructions.Core
 import Proofs.Constructions.Pous.Witness
 
 /-!
@@ -17,7 +16,7 @@ list runs `verdict` inside the run check, at the setup's table (`verify_verdict`
   `verdict_certified`: the certified session's verdict accepts, with no premise.
 * `verify_verdict`: the run check's accept holds the verdict's. `verdict_not_run`: not conversely, at the certified
   session, whose verdict accepts at a store no setup accepts.
-* `Core.verdict_sound_of_run`: `judge_sound` for an accepted run of Core's period with `judge` as an accounting child.
+* Its adapter to Core, `Core.verdict_sound_of_run`, is `Adapter.lean`'s.
 -/
 
 set_option autoImplicit false
@@ -101,25 +100,5 @@ def judged (r : Judge.JudgeInputs) : Bool :=
 theorem judged_iff (r : Judge.JudgeInputs) : judged r = true ↔ Verdict.accepted <$> Judge.judge r = .ok true := by
   unfold judged
   cases Judge.judge r <;> simp [Functor.map, Except.map]
-
-namespace Core
-
-open Verity.Constructions.Core
-
-/-- **An accepted run of Core's period holds a record `judge` accepts**, and of it the verdict's relation on every model
-of the challengers. -/
-theorem verdict_sound_of_run {I : Rounds.Inputs} {X : Type} {p v sender : Rounds.Party}
-    {policy : Rounds.Message → Bool} {accounting : List (Rounds.Graph I 1)} {input : I sender X}
-    {observe : X → Rounds.Message} {select : Rounds.Message → Option Unit}
-    {read : Rounds.Message → Option Judge.JudgeInputs} (run : AcceptedRun I p v policy accounting)
-    (mem : Rounds.network sender v input observe select
-      (fun _ m => (read m).any judged) ∈ accounting) :
-    ∃ m d s i msg r, run.Declared m d ∧ select d = some s ∧ run.SentBy sender m i msg ∧ read msg = some r ∧
-      ∀ dev, ∃ schemes, Judge.schemesOf r.schemes = .ok schemes ∧
-        VerdictRelation schemes r.trusted.toList r.expected.find r.signed r.commitment r.openings dev := by
-  obtain ⟨m, d, s, i, msg, r, hd, hs, hm, hr, ok⟩ := run.report mem
-  exact ⟨m, d, s, i, msg, r, hd, hs, hm, hr, judge_sound ((judged_iff r).1 ok)⟩
-
-end Core
 
 end Verity.Constructions.Pous
