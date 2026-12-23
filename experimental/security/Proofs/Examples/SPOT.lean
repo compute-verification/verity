@@ -1,4 +1,5 @@
-import verity.circuits.Repeat
+import security.Proofs.Accounting.Compute.Sampling
+import verity.protocols.Verity
 import security.Proofs.Protocols.SPOTSoundness
 import security.Proofs.Protocols.Subset
 import security.Proofs.Examples.Boolean
@@ -174,14 +175,10 @@ private abbrev ops (_ : Fin (1*2)) : Op 2 := .add
 private abbrev src (j : Fin (1*2)) : Fin 2 → Fin (1+j.val) := fun _ => ⟨0,by omega⟩
 private abbrev D := Repeat.scan ops src
 
-private def design : SamplingDesign Unit Bool P.children :=
-  .joint (fun _ => [0]) fun _ r => some [⟨0,if r then (1 : Fin 2) else (0 : Fin 2)⟩]
-
-private theorem sampling : Coverage design [()] [false,true] (fun M => M 0 = true) ⟨1,2⟩ := by
-  apply Coverage.withoutReplacement 2 1 (by decide) (by decide) (by decide)
-    (fun _ _ => rfl) (fun _ _ => ⟨1, List.Perm.refl _⟩)
-  intro M bad
-  simp [design,SamplingDesign.joint,bad,SPOT.choose]
+-- Only the first of four coin strings selects the incorrect child.
+private def table : Verity.SPOT.Table Unit Bool (Fin 1) :=
+  ⟨[()],[false,true,true,true],fun _ => [0],P.children,
+    fun _ r _ => [if r then (1 : Fin 2) else (0 : Fin 2)]⟩
 
 private def decode (m : Message) : Option (Statement D Bool) := some ([if m == [true] then 1 else 0],keys)
 private def encode (_ _ : Message) (_ : Unit) (_ : Fin 1) (k : Nat) := some [k != 0]
@@ -192,26 +189,48 @@ inductive Input : Inputs where
   | second : Input "V" Message
 
 abbrev Arg := Fin 1 → Interaction Input "P" "V" (Fin 1) (Fin 1)
-abbrev proof (arg : Arg) := spot .work (.first,0) (.second,1) 0 (fun _ _ _ => some [])
-  (fun _ => some ⟨P.children,design⟩) (fun _ => some ()) List.head? encode 1 arg
+private def target : Compute.Target := ⟨1,⟨3,4⟩⟩
+-- Isolate sampling. The work protocol has no effect on this test.
+private def work (_ : List Unit) := policyCheck (I := Input) "V" (fun _ => true)
+private def recognise (_ : Message) (_ : Verity.SPOT.Table Unit Bool (Fin 1)) := true
+private def commit (_ _ : Unit) (_ : List (Fin 1)) : Option Message := some []
+private abbrev proof (arg : Arg) := spot Input.work (Input.first,0) (Input.second,2) 0 commit
+  (fun _ => some table.sampler) (Table.lookup table.first) (Table.lookup table.second) encode 1 arg
+
+private theorem built (arg : Arg) : ∃ g,
+    computeWithSpot table target work recognise Input.work (Input.first,0) (Input.second,2)
+      0 commit encode 1 arg = .ok (proof arg,g) := by
+  have ok : (computeAccounting "V" work recognise table target).toOption.isSome := by decide +kernel
+  unfold computeWithSpot
+  cases e : computeAccounting "V" work recognise table target with
+  | error _ => rw [e] at ok; contradiction
+  | ok g => exact ⟨g,rfl⟩
+
+private abbrev raw := Verity.SPOT.Table.rawPairs 0 2
+private abbrev runs := raw.flatMap fun w => [()].map (Prod.mk w)
+private def messages (w : (Message × Message) × Unit) : Transcript Input "V" :=
+  [(some (.first,0),w.1.1),(none,[]),(some (.second,2),w.1.2)]
 
 noncomputable def accepted (arg : Arg) :=
-  hits [((),false),((),true)] fun w =>
-    (replay (proof arg) (fun _ => [])).run
-      [(some (.first,0),[]),(none,[]),(some (.second,1),[w.2])] = some (fun _ => [true],[])
+  hits runs fun w =>
+    (replay (proof arg) (fun _ => [])).run (messages w) = some (fun _ => [true],[])
 
-/-- Any sound deterministic argument gives at most one positive verdict. -/
-theorem half (arg : Arg)
+/-- The compute builder certifies the design. Any sound deterministic
+    argument gives at most three positive verdicts in four runs. -/
+theorem upper (arg : Arg)
     (base : ∀ b, BaseSound arg (Local D eval Eq decode) [[b]] [()] (fun _ => []) 0) :
-    accepted arg ≤ 1 := by
+    accepted arg ≤ 3 := by
+  obtain ⟨_,built⟩ := built arg
+  obtain ⟨_,one,two,_,coverage⟩ := Compute.coverage_with_spot built
   have h := Coverage.sound (D := D) (part := P) (witness := Input.work)
-    (first := (Input.first,0)) (second := (Input.second,1)) (width := 0)
-    (commit := fun _ _ _ => some []) (design := fun _ => some ⟨P.children,design⟩)
-    (decode₁ := fun _ => some ()) (decode₂ := List.head?) (encode := encode)
-    sampling eval (opens := Eq) (fun _ _ _ a b => a.symm.trans b)
-    keys (fun _ _ => keys) (by intros; rfl) decode arg none [] rfl (fun _ => []) (fun b => [b])
-    (fun _ => []) (by intros; rfl) (by intros; rfl) (by
-      intro a _ b _ k m h
+    (first := (Input.first,0)) (second := (Input.second,2)) (width := 0)
+    (commit := commit) (design := fun _ => some table.sampler)
+    (decode₁ := Verity.SPOT.Table.lookup table.first)
+    (decode₂ := Verity.SPOT.Table.lookup table.second) (encode := encode)
+    coverage eval (opens := Eq) (fun _ _ _ a b => a.symm.trans b)
+    keys (fun _ _ => keys) (by intros; rfl) decode arg none [] rfl raw
+    (table.decode_pairs one two) (fun _ => []) (by
+      intro x _ a _ _ b _ k m h
       cases h
       apply Names.operation (arity := fun _ => 2) ops src (Repeat.result 1) b k keys decode
       have : b = 0 := by omega
@@ -231,12 +250,13 @@ theorem half (arg : Arg)
     have e := io (1 : Fin 3) (.inr ⟨inside,.inl ⟨(0 : Fin 2),rfl⟩⟩)
     have fixed : true = t (1 : Fin 3) := (opens _ _).mp e
     simp [actual] at fixed
-  apply sound (fun _ => true) marked rfl 0
-  rintro ⟨a,r⟩ _ qs h
-  cases a
-  cases r <;> cases h
+  apply sound (fun _ => true) marked (by change 0 < 1; decide) 0
+  intro x hx qs h
+  have mem : x ∈ [([], [false,false]), ([], [true,false]), ([], [false,true]), ([], [true,true])] := hx
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at mem
+  rcases mem with rfl|rfl|rfl|rfl <;> cases h
   · exact base false
-  · exact base true
+  all_goals exact base true
 
 -- For this example alone, the index bit is the correct verdict.
 -- The two statements name the first and second XOR respectively.
@@ -271,25 +291,28 @@ private theorem checked : ∀ b, BaseSound testArg (Local D eval Eq decode) [[b]
     subst g
     rfl
 
-/-- One of two second challenges accepts. The upper bound uses the
-    general theorem, the lower bound the executable normalized verifier. -/
-theorem exact_bound : accepted testArg = 1 := by
+/-- The normalized verifier attains the bound on the same four raw
+    challenges. Three different transcripts select the same child. -/
+theorem exact_bound : accepted testArg = 3 := by
   classical
-  apply Nat.le_antisymm (half testArg checked)
-  apply List.countP_pos_iff.mpr
-  refine ⟨((),true), by simp,?_⟩
-  refine @decide_eq_true _ (Classical.propDecidable _) ?_
-  have er := Normalize.erase (proof testArg) [[],[],[],[true]] (by decide +kernel) (by decide +kernel)
-  have pr : (normalize (proof testArg)).project [[],[],[],[true]] =
-      [(some (.first,0),[]),(none,[]),(some (.second,1),[true])] := by rfl
-  have inp : (fun i : Fin 1 => ([[],[],[],[true]] : List Message)[i.val]?.getD []) = fun _ => [] := by
+  apply Nat.le_antisymm (upper testArg checked)
+  let tape := fun w : (Message × Message) × Unit => [[],w.1.1,[],w.1.2]
+  let a := normalize (proof testArg)
+  let passes := fun w => a.canonical (tape w) && a.decide (tape w)
+  have lower : 3 = hits runs (fun w => passes w = true) := by
+    rw [hits.count runs passes (fun _ => Iff.rfl)]
+    decide +kernel
+  rw [lower]
+  refine hits.mono runs ?_
+  intro w yes
+  obtain ⟨size,ok⟩ := Bool.and_eq_true_iff.mp yes
+  have er := Normalize.erase (proof testArg) (tape w) size ok
+  have inp : (fun i : Fin 1 => (tape w)[i.val]?.getD []) = fun _ => [] := by
     funext i
     rw [show i = 0 by omega]
     rfl
-  rw [pr,inp] at er
+  rw [inp] at er
   exact er
-
-example : (normalize (proof testArg)).decide [[],[],[],[false]] = false := by decide +kernel
 
 end Tight
 end Verity.Example.SPOT

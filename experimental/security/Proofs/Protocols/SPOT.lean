@@ -351,51 +351,7 @@ theorem sampling {R B I : Type} (histories : List H) (coins : List R)
 end Verity.Security
 
 namespace Verity.Security
-variable {A R B : Type} {s : SPOT.Table A R B}
-    {harmful : (B → Bool) → Prop} {ε : ErrorRate}
-
-open Rounds (Message)
-open SPOT.Table (rawPairs)
-
-/-- Lift coverage to checks of encoded statements on raw bit strings.
-    A base proof concerns one message. Its interpretation must establish
-    correctness for the child that emitted it. No injectivity is assumed.
-    The incorrect children here are fixed per decoded first challenge. -/
-theorem Coverage.statements (coverage : Coverage s.design s.first s.second harmful ε) {m n : Nat}
-    (first : s.first.length = 2^m) (second : s.second.length = 2^n)
-    (M : B → Bool) (lost : harmful M)
-    (bad : A → (b : B) → Fin (s.children b) → Prop)
-    (forced : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k)
-    (encode : Message → A → (b : B) → Fin (s.children b) → Option Message)
-    (one exception : Message × Message → Prop) (proved : Message × Message → Message → Prop)
-    (checked : ∀ x, one x → ¬exception x → ∃ ms,
-      s.statements x (encode x.1) = some ms ∧ ∀ msg ∈ ms, proved x msg)
-    (sound : ∀ x w, s.decode x.1 x.2 = some w → ∀ b k msg,
-      encode x.1 w.1 b k = some msg → proved x msg → ¬bad w.1 b k) :
-    hits (rawPairs m n) one ≤ ε.allowance (rawPairs m n).length + hits (rawPairs m n) exception := by
-  let ok := fun w : A × R => ∀ i ∈ s.selected w, ¬bad w.1 i.1 i.2
-  let good := fun x : Option (A × R) => ∃ w, x = some w ∧ ok w
-  let read := fun x : Message × Message => s.decode x.1 x.2
-  have same : (rawPairs m n).map read = s.pairs.map some := s.decode_pairs first second
-  have size := congrArg List.length same
-  simp only [List.length_map] at size
-  have count : hits (rawPairs m n) (fun x => good (read x)) = hits s.pairs ok := by
-    have h := congrArg (fun l => hits l good) same
-    simp only [hits,List.countP_map] at h
-    refine h.trans ?_
-    apply List.countP_congr
-    intro w _
-    simp [good]
-  rw [size]
-  refine Nat.le_trans (hits.split _ ?_) (Nat.add_le_add
-    (Nat.le_trans (Nat.le_of_eq count) (coverage.2.2 M lost bad forced)) (Nat.le_refl _))
-  intro x yes
-  by_cases err : exception x
-  · exact .inr err
-  obtain ⟨ms,prep,all⟩ := checked x yes err
-  obtain ⟨w,hw,ready⟩ := Option.bind_eq_some_iff.mp prep
-  exact .inl ⟨w,hw,s.design.selected_of_statements w (encode x.1 w.1)
-    (fun b k => ¬bad w.1 b k) (proved x) ready all (fun b _ => sound x w hw b)⟩
+variable {A R B : Type} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
 
 section
 variable {n : B → Nat} {sampler : SPOT.SamplingDesign A R n}

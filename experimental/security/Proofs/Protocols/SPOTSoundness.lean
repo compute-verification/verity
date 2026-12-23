@@ -151,7 +151,8 @@ variable {part : Partition D.Gate B} {s : SPOT.SamplingDesign A R part.children}
     message may depend on the first challenge. Give the base argument a
     fresh tape after both samples. If each false request passes at rate β,
     a harmful declaration passes at rate at most ε + (1 - ε) · β.
-    Use distinct first indices for raw challenges the prover can distinguish. -/
+    Count raw challenges separately. Use distinct first indices whenever
+    the intermediate commitments can differ. -/
 theorem Coverage.sound
     (coverage : Coverage s firsts seconds harmful ε)
     (eval : ∀ {k}, Op k → Bits k → Bool) (binding : Commitment.Binding opens)
@@ -166,58 +167,66 @@ theorem Coverage.sound
     {encode : Message → Message → A → B → Nat → Option Message}
     (argument : Fin n → Interaction I p v (Fin 1) (Fin 1)) (pack : Option Nat)
     (d : Message) (fixed : design d = some ⟨part.children,s⟩)
-    (x : A → Message) (y : R → Message) (reply : A → Message)
-    (one : ∀ a ∈ firsts, decode₁ (x a) = some a)
-    (two : ∀ r ∈ seconds, decode₂ (y r) = some r)
-    (names : ∀ a ∈ firsts, ∀ b ∈ s.stageOne a, ∀ (k : Fin (part.children b)) m,
-      encode d (reply a) a b k.val = some m →
+    (raw : List (Message × Message))
+    (law : raw.map (fun x => do return (← decode₁ x.1, ← decode₂ x.2)) =
+      (firsts.flatMap fun a => seconds.map (Prod.mk a)).map some)
+    (reply : Message → Message)
+    (names : ∀ x ∈ raw, ∀ a ∈ firsts, decode₁ x.1 = some a → ∀ b ∈ s.stageOne a,
+      ∀ (k : Fin (part.children b)) m, encode d (reply x.1) a b k.val = some m →
       Names D resolve m (part.child b k) (later a b))
-    {T : Type} (coins : List T) (tail : A × R → T → Transcript I v) :
-    let pairs := firsts.flatMap fun a => seconds.map (Prod.mk a)
+    {T : Type} (coins : List T) (tail : Message × Message → T → Transcript I v) :
     let proof := spot witness first second width commit design decode₁ decode₂ encode n argument pack
-    let accepts := fun z : (A × R) × T =>
-      let w := z.1
+    let accepts := fun z : (Message × Message) × T =>
+      let x := z.1
       (replay proof (fun _ => d)).run
-        ((some first,x w.1) :: (none,reply w.1) :: (some second,y w.2) :: tail w z.2) =
+        ((some first,x.1) :: (none,reply x.1) :: (some second,x.2) :: tail x z.2) =
         some (fun _ => [true],[])
-    let asked := fun w : A × R =>
-      (s.statements w.1 w.2 (fun b k => encode d (reply w.1) w.1 b k.val)).bind (requests pack)
+    let asked := fun x : Message × Message => do
+      let a ← decode₁ x.1
+      let r ← decode₂ x.2
+      let ms ← s.statements a r (fun b k => encode d (reply x.1) a b k.val)
+      requests pack ms
     ∃ read : K → Option Bool, (∀ key z, read key = some z ↔ opens key z) ∧
       ∀ M, (∀ b, M b = true ↔ incorrect D eval (read ∘ initial) part.parent b) →
-        harmful M → ∀ δ, (∀ w ∈ pairs, ∀ qs, asked w = some qs →
-          BaseSound argument (Claims pack (Local D eval opens resolve)) qs coins (tail w) δ) →
-          hits (pairs.flatMap fun w => coins.map (Prod.mk w)) accepts ≤
-            pairs.length * δ + ε.allowance pairs.length * (coins.length - δ) := by
+        harmful M → ∀ δ, (∀ x ∈ raw, ∀ qs, asked x = some qs →
+          BaseSound argument (Claims pack (Local D eval opens resolve)) qs coins (tail x) δ) →
+          hits (raw.flatMap fun x => coins.map (Prod.mk x)) accepts ≤
+            raw.length * δ + ε.allowance raw.length * (coins.length - δ) := by
   classical
-  intro pairs proof accepts asked
+  intro proof accepts asked
   obtain ⟨read,bound⟩ := binding.assignment
   refine ⟨read,bound,?_⟩
   intro M marked harm δ base
-  refine Nat.le_trans (threshold pairs coins accepts δ)
+  refine Nat.le_trans (threshold raw coins accepts δ)
     (Nat.add_le_add_left (Nat.mul_le_mul_right _ ?_) _)
-  let often := fun w => δ < hits coins (fun t => accepts (w,t))
-  rw [hits.restrict]
-  suffices H : ¬harmful M ∨ hits pairs (fun w => w ∈ pairs ∧ often w) ≤
-      ε.allowance pairs.length + hits pairs (fun _ => False) by
-    have zero : hits pairs (fun _ => False) = 0 := by simp [hits]
-    rw [zero,Nat.add_zero] at H
-    exact H.resolve_left (fun no => no harm)
-  apply Coverage.two_stage part coverage eval (read ∘ initial) (fun a b => read ∘ later a b)
+  let pairs := firsts.flatMap fun a => seconds.map (Prod.mk a)
+  let good := fun w : A × R => Selected s w (fun b k =>
+    LocallyCorrect D eval (read ∘ later w.1 b) (part.child b k))
+  have limit := Coverage.two_stage part coverage eval (read ∘ initial) (fun a b => read ∘ later a b)
     (fun a ha b hb g h => congrArg read (reuse a ha b hb g h)) M marked
-  rintro w ⟨mem,many⟩ _
-  specialize base w mem
-  obtain ⟨a,ha,mem⟩ := List.mem_flatMap.mp mem
-  obtain ⟨r,hr,rfl⟩ := List.mem_map.mp mem
-  obtain ⟨u,yes⟩ := exists_hit many
-  have calls (t) (ok : accepts ((a,r),t)) := spot_calls s fixed (one a ha) (two r hr) ok
-  obtain ⟨ms,qs,made,packed,_⟩ := calls u yes
-  have same : asked (a,r) = some qs := Option.bind_eq_some_iff.mpr ⟨ms,made,packed⟩
-  have all := true_requests (base qs same) many (by
-    intro t ok
-    obtain ⟨us,vs,eq,req,active⟩ := calls t ok
-    have e : asked (a,r) = some vs := Option.bind_eq_some_iff.mpr ⟨us,eq,req⟩
-    exact Option.some.inj (e.symm.trans same) ▸ active)
-  exact s.selected_of_statements (a,r) _ _ _ made ((claims_iff packed _).mp all)
-    (fun b hb k m h valid => (names a ha b hb k m h).correct bound valid)
+    good (fun _ => False) (fun _ ok _ => ok)
+  have eq : raw.length = pairs.length := by simpa only [List.length_map] using congrArg List.length law
+  rw [eq]
+  refine Nat.le_trans (hits.of_decode law ?_) (show hits pairs good ≤ ε.allowance pairs.length from ?_)
+  · intro x hx w hw decoded many
+    obtain ⟨a,ha,hw⟩ := List.mem_flatMap.mp hw
+    obtain ⟨r,hr,rfl⟩ := List.mem_map.mp hw
+    simp only [Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,
+      Option.some.injEq,Prod.mk.injEq] at decoded
+    obtain ⟨a',one,r',two,ha',hr'⟩ := decoded
+    subst a' r'
+    obtain ⟨u,yes⟩ := exists_hit many
+    have calls (t) (ok : accepts (x,t)) := spot_calls s fixed one two ok
+    obtain ⟨ms,qs,made,packed,_⟩ := calls u yes
+    have same : asked x = some qs := by simp [asked,one,two,made,packed]
+    have all := true_requests (base x hx qs same) many (by
+      intro t ok
+      obtain ⟨us,vs,e,req,active⟩ := calls t ok
+      have q : asked x = some vs := by simp [asked,one,two,e,req]
+      exact Option.some.inj (q.symm.trans same) ▸ active)
+    exact s.selected_of_statements (a,r) _ _ _ made ((claims_iff packed _).mp all)
+      (fun b hb k m h valid => (names x hx a ha one b hb k m h).correct bound valid)
+  · have zero (l : List (A × R)) : hits l (fun _ => False) = 0 := by simp [hits]
+    simpa only [zero,Nat.add_zero] using limit.resolve_left (fun no => no harm)
 
 end Verity.Security
