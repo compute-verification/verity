@@ -14,15 +14,21 @@ runtime. Policy is the one exception, since its relation is Core's own (`Securit
 its assumptions and what it found for Core. An assumption is **proved** (or a break of it is an explicit witness the theorem
 returns), **conditional** (a hypothesis a theorem takes), or **open** (a stated `Prop` still to be proved).
 
-| Construction | Executable verifier | Relation | Soundness, and its error | Completeness | Open |
-|---|---|---|---|---|---|
-| `Policy` | `InferenceOnlyVerifier.Protocol.check` | `Statement.Holds` | `sound`: 0 | `complete`, `accepts_iff` | none |
-| `Registration` | `Core.Registration.check` | `Holds` | `sound`: 0 | `complete` | `DocketLogged` |
-| `Pous` | `PousVerifier.RunProtocol.check` | `Relation` | `relation_or_break`: 0, or a break. `storage`: `1% + 2^-128` an audit, on `P2RingAuditSecure` | `complete`, `complete_of_setup` | `P2RingAuditSecure`, `IndexCoin`, `AnswersAreCode`, `AcceptsComplete`, `PrimeP16448` |
-| `Pouw` | `PouwVerifier.PearlPlus.check` | `GoodCell`, `CreditClaim` | `opened_good`: 0, or a collision. `published_good`: `DELTA` = 1/100 | `accept_of_tiles` | `RootsBind`, `AdmissibleForms`, `HonestRunAccepted`, `CorePouw`, `CoreFull` |
-| `Poub` | `Poub.P2Protocol.check` | `Relation` | `relation_of_accept`: 0. `present_bound`: `error`, that is `2^-40` + binding + sketch, or an LMS forgery or a SHA-512 collision | `complete` | `OpOfBytes`, `AcceptedCase`, `HonestAccepted`, `RawBindingBound`, `ReadsCharged`, `Fresh`, `Many`, `Produced`, `Located`, `Hard` |
-| `Network`, records | `NetworkVerifier.Records.protocol.check` | `Relation` | `sound`: 0, or a collision | `complete` | `Core.Observes` |
-| `Network`, period | `NetworkVerifier.Period.protocol.check` | `PeriodFacts`, `Attested` | `period_accepts_iff`: 0. `secrets_le`: at most `2^K` secrets; `window_error` a window | `period_accepts_iff` | `Run.Registers`, `Compiled.KS`, `Run.Counted`, `Run.AcceptedHeld` |
+| Construction | Executable verifier | Run by which configuration | JSON the check reads | Relation | Soundness, and its error | Completeness | Open |
+|---|---|---|---|---|---|---|---|
+| `Policy` | `InferenceOnlyVerifier.Protocol.check` | **this check**: `policyOf`, in remote's and onsite's lists | `Flock.JsonParse` | `Statement.Holds` | `sound`: 0 | `complete`, `accepts_iff` | none |
+| `Registration` | `Core.Registration.check` | **none**: no list has it; its executable, `core-registration`, is called by tests alone | none | `Holds` | `sound`: 0 | `complete` | `DocketLogged` |
+| `Pous` | `PousVerifier.RunProtocol.check` | **this check**, on the run's case: `space`, in onsite's list. `sound` holds at every point; `storage` is at `Run.DEPLOYED`, which no configuration sets | none | `Relation` | `relation_or_break`: 0, or a break. `storage`: `1% + 2^-128` an audit, on `P2RingAuditSecure` | `complete`, `complete_of_setup` | `P2RingAuditSecure`, `IndexCoin`, `AnswersAreCode`, `AcceptsComplete`, `PrimeP16448` |
+| `Pouw` | `PouwVerifier.PearlPlus.check` | **not this check as such**: `workOf`, in both lists, runs its parts (`plan`, `checkTile`, `creditAtAssumption`) as rounds of their own (`RunSpec`, `MatmulSpec`), and no theorem here joins them to `check` | none | `GoodCell`, `CreditClaim` | `opened_good`: 0, or a collision. `published_good`: `DELTA` = 1/100 | `accept_of_tiles` | `AdmissibleForms`, `HonestRunAccepted`, `RootsBind`, `CorePouw`, `CoreFull` |
+| `Poub` | `Poub.P2Protocol.check` | **this check**, on the run's case: `bandwidth`, in onsite's list | `Lean.Json.parse` | `Relation` | `relation_of_accept`: 0. `present_bound`: `error`, that is `2^-40` + binding + sketch, or an LMS forgery or a SHA-512 collision | `complete` | `OpOfBytes`, `AcceptedCase`, `HonestAccepted`, `RawBindingBound`, `ReadsCharged`, `Fresh`, `Many`, `Produced`, `Located`, `Hard` |
+| `Network`, records | `NetworkVerifier.Records.protocol.check` | **none**: its launcher is called by tests alone, and the relay runs a third check, `network-rows`, which no theorem here covers | none | `Relation` | `sound`: 0, or a collision | `complete` | `Core.Observes` |
+| `Network`, period | `NetworkVerifier.Period.protocol.check` | **this check**, on the run's case: `communication`, in onsite's list | none | `PeriodFacts`, `Attested` | `period_accepts_iff`: 0. `secrets_le`: at most `2^K` secrets; `window_error` a window | `period_accepts_iff` | `Run.Registers`, `Compiled.KS`, `Run.Counted`, `Run.AcceptedHeld` |
+
+The lists are `Core.Remote.V1.list` and `Core.Onsite.list`, which `remote_list.toml` and `onsite_list.toml`
+(`tools/verity/configurations/`) run; `remote.toml` and `onsite_full.toml` are refused. "JSON the check reads" is what `check`
+itself calls, on values already decoded. Every protocol's decoders read bytes through `Core.canonicalJson`, over the total
+`Flock.JsonParse.parse`, but for PoUS's, over `Core.Canonical`, a total reader that hands a string with an escape to
+`Lean.Json.parse`. `Lean.Json.parse` is opaque to the kernel, so no accept that goes through it can be proved.
 
 What they share: `Core.lean`, a deployed check inside Core's period, of which each `sound_of_run` is an instance, and
 `Binding.lean`, an explicit SHA-512 collision (`Collides`). Probabilities are the deployed tree's `Pouw.pr` (in `ℝ`) and
