@@ -23,72 +23,104 @@ open _root_.Pouw.PearlC _root_.Pouw.PearlPlus _root_.Pouw.PearlPlus.Bridge _root
 
 variable {Q R S : Type}
 
-theorem Collides.mono {L L' M M' : List ByteArray} (h : Collides L L') (hL : L ⊆ M) (hL' : L' ⊆ M') : Collides M M' := by
-  obtain ⟨x, hx, y, hy, hne, he⟩ := h
-  exact ⟨x, hL hx, y, hL' hy, hne, he⟩
-
 theorem Accepted.means {p : Pass} {tid : ℕ} {o : TileOpening} (h : Accepted p tid o) :
     ∃ bound : Option String, checkTile p (noiseOf p tid) tid o =
       match bound with | none => .pass | some why => .overInertBound why :=
   Assembly.passOrOver_bound h
 
-/-- Rows opened twice at the same positions under one root hold the same values, or collide. -/
-theorem rows_bind {binding : ByteArray} {owner : ℤ} {count : ℕ} {digests : Bool} {root : ByteArray} {schema : String} :
-    ∀ l l' : List LeafOpening, l.map (·.position) = l'.map (·.position) →
-      l.all (opens (rowsDomain binding owner count HM96 digests) root schema) = true →
-      l'.all (opens (rowsDomain binding owner count HM96 digests) root schema) = true →
-      l.map (openedValue ·.value) = l'.map (openedValue ·.value) ∨
-        Collides (l.flatMap (treeHashed (rowsDomain binding owner count HM96 digests)))
-          (l'.flatMap (treeHashed (rowsDomain binding owner count HM96 digests)))
-  | [], [], _, _, _ => .inl rfl
-  | [], _ :: _, h, _, _ => by cases h
-  | _ :: _, [], h, _, _ => by cases h
-  | o :: l, o' :: l', h, ho, ho' => by
-    simp only [List.map_cons, List.cons.injEq, List.all_cons, Bool.and_eq_true] at h ho ho'
-    cases hd : rowsDomain binding owner count HM96 digests with
-    | error e => rw [hd] at ho; cases ho.1
-    | ok d =>
-      have ih := rows_bind l l' h.2 ho.2 ho'.2
-      rw [hd] at ho ho' ih
-      rcases openingBinds binding owner count digests d root schema o o' hd h.1 ho.1 ho'.1 with hv | hv
-      · rcases ih with ih | ih
-        · exact .inl (by simp only [List.map_cons, hv, ih])
-        · exact .inr (ih.mono (List.subset_append_right _ _) (List.subset_append_right _ _))
-      · exact .inr (Collides.mono (L := rowsHashed d o) (L' := rowsHashed d o') hv (List.subset_append_left _ _)
-          (List.subset_append_left _ _))
+theorem tile_eq {p : Pass} {tid pos pos' : ℕ} {rows cols rows' cols' : List ℕ} (h : p.tile? tid = some (pos, rows, cols))
+    (h' : p.tile? tid = some (pos', rows', cols')) : pos = pos' ∧ rows = rows' ∧ cols = cols' := by
+  simpa using h.symm.trans h'
+
+/-! ## An accepted tile's rows bind -/
+
+/-- The root a side's rows open against, for the pass's record `pos`. -/
+def Side.root (p : Pass) (pos : ℕ) : Side → ByteArray
+  | .a => p.rootsA[pos]!
+  | .b => (p.weightRoots.lookup p.records[pos]!.matmul.weight).getD ByteArray.empty
+  | .leaf => p.transcriptRoot
+
+def Side.schema : Side → String
+  | .leaf => TILE_SCHEMA
+  | _ => ROW_SCHEMA
+
+/-- The positions a tile opens on each side. -/
+def Side.positions (tid : ℕ) (rows cols : List ℕ) : Side → List ℕ
+  | .a => rows
+  | .b => cols
+  | .leaf => [tid]
+
+/-- What accepting a tile gives of its openings: each side's are at the tile's positions and open against its root, and the
+leaf is the digest of the words the check forms. -/
+theorem Accepted.opened {p : Pass} {tid pos : ℕ} {o : TileOpening} {rows cols : List ℕ} (h : Accepted p tid o)
+    (ht : p.tile? tid = some (pos, rows, cols)) :
+    (∀ s : Side, (s.openings o).map (·.position) = s.positions tid rows cols ∧
+      ∀ lo ∈ s.openings o, opens (s.tree p p.records[pos]!.matmul) (s.root p pos) s.schema lo = true) ∧
+      ∃ ops ch, formed p (noiseOf p tid) rows cols p.records[pos]!.matmul o = .ok (ops, ch) ∧
+        Words.leaf ch = openedValue o.leaf.value := by
+  obtain ⟨_, h⟩ := h.means
+  obtain ⟨pos', rows', cols', ops, ch, ht', ha, hb, hl, hoa, hob, hol, hf, hw, -⟩ := tileAcceptMeans p _ tid o _ h
+  obtain ⟨rfl, rfl, rfl⟩ := tile_eq ht ht'
+  refine ⟨fun s => ?_, ops, ch, hf, hw⟩
+  cases s
+  · exact ⟨ha, List.all_eq_true.1 hoa⟩
+  · exact ⟨hb, List.all_eq_true.1 hob⟩
+  · exact ⟨congrArg (fun x => [x]) hl, fun lo hlo => by rw [List.mem_singleton.1 hlo]; exact hol⟩
+
+/-- The messages hashed in checking one row are among the tile's. -/
+theorem treeHashed_sub {p : Pass} {tid pos : ℕ} {rows cols : List ℕ} {o : TileOpening} {lo : LeafOpening} {s : Side}
+    (ht : p.tile? tid = some (pos, rows, cols)) (hlo : lo ∈ s.openings o) :
+    treeHashed (s.tree p p.records[pos]!.matmul) lo ⊆ tileHashed p tid o := fun x hx => by
+  unfold tileHashed
+  rw [ht]
+  exact List.mem_append_left _ (List.mem_flatMap.2 ⟨s, by cases s <;> simp, List.mem_flatMap.2 ⟨lo, hlo, hx⟩⟩)
+
+theorem leafHashed_sub {p : Pass} {tid pos : ℕ} {rows cols : List ℕ} {o : TileOpening}
+    (ht : p.tile? tid = some (pos, rows, cols)) : leafHashed p tid o ⊆ tileHashed p tid o := by
+  unfold tileHashed
+  rw [ht]
+  exact List.subset_append_right _ _
+
+/-- **Two accepted tiles open one value at one position of one tree**, or their messages collide. -/
+theorem side_bind {s : Side} {p p' : Pass} {tid tid' pos pos' : ℕ} {o o' : TileOpening} {rows cols rows' cols' : List ℕ}
+    (h : Accepted p tid o) (h' : Accepted p' tid' o') (ht : p.tile? tid = some (pos, rows, cols))
+    (ht' : p'.tile? tid' = some (pos', rows', cols'))
+    (tree : s.tree p p.records[pos]!.matmul = s.tree p' p'.records[pos']!.matmul) (root : s.root p pos = s.root p' pos')
+    {lo lo' : LeafOpening} (hlo : lo ∈ s.openings o) (hlo' : lo' ∈ s.openings o') (hpos : lo.position = lo'.position) :
+    lo.value = lo'.value ∨ Collides (· ∈ tileHashed p tid o) (· ∈ tileHashed p' tid' o') := by
+  have ho := ((h.opened ht).1 s).2 lo hlo
+  have ho' := ((h'.opened ht').1 s).2 lo' hlo'
+  have sub := treeHashed_sub ht hlo
+  have sub' := treeHashed_sub ht' hlo'
+  rw [← tree, ← root] at ho'
+  rw [← tree] at sub'
+  obtain ⟨_, _, _, _, hdom⟩ : ∃ binding owner count digests, s.tree p p.records[pos]!.matmul =
+      rowsDomain binding owner count HM96 digests := by cases s <;> exact ⟨_, _, _, _, rfl⟩
+  rw [hdom] at ho ho' sub sub'
+  generalize hd : rowsDomain _ _ _ HM96 _ = d at ho ho' sub sub'
+  cases d with
+  | error => cases ho
+  | ok d =>
+    exact (openingBinds _ _ _ _ d _ _ lo lo' hd hpos ho ho').imp_right fun ⟨x, hx, y, hy, hne, he⟩ =>
+      ⟨x, y, sub hx, sub' hy, hne, he⟩
 
 /-- **An accepted opening is the committed values**, or collides with the reference opening. -/
 theorem opening_binds {p : Pass} {tid : ℕ} {o o' : TileOpening} {U : Workload} {u : ℕ} {c : Commit}
     (ho : Accepted p tid o) (ho' : Accepted p tid o') (hc : OpensCommitted p tid o' U u c) :
-    OpensCommitted p tid o U u c ∨ Collides (tileHashed p tid o) (tileHashed p tid o') := by
-  obtain ⟨_, h⟩ := ho.means
-  obtain ⟨pos, rows, cols, _, _, ht, h⟩ := tileAcceptMeans p _ tid o _ h
-  obtain ⟨_, h'⟩ := ho'.means
-  obtain ⟨pos', rows', cols', _, _, ht', h'⟩ := tileAcceptMeans p _ tid o' _ h'
-  simp only [ht, Option.some.injEq, Prod.mk.injEq] at ht'
-  obtain ⟨rfl, rfl, rfl⟩ := ht'
-  obtain ⟨ha, hb, hl, hoa, hob, hol, -⟩ := h
-  obtain ⟨ha', hb', hl', hoa', hob', hol', -⟩ := h'
-  have hmem : ∀ x : TileOpening, tileHashed p tid x = _ := fun x => by unfold tileHashed; rw [ht]
-  rw [hmem o, hmem o']
-  rcases rows_bind o.a o'.a (ha.trans ha'.symm) hoa hoa' with ea | hcol
-  case inr => exact .inr (hcol.mono (fun _ hx => by simp only [List.mem_append]; tauto) fun _ hx => by
-    simp only [List.mem_append]; tauto)
-  rcases rows_bind o.b o'.b (hb.trans hb'.symm) hob hob' with eb | hcol
-  case inr => exact .inr (hcol.mono (fun _ hx => by simp only [List.mem_append]; tauto) fun _ hx => by
-    simp only [List.mem_append]; tauto)
-  rcases rows_bind [o.leaf] [o'.leaf] (by simp [hl, hl']) (by simpa [transcriptDomain] using hol)
-    (by simpa [transcriptDomain] using hol') with el | hcol
-  case inr =>
-    rw [List.flatMap_singleton, List.flatMap_singleton] at hcol
-    exact .inr (hcol.mono (fun _ hx => List.mem_append_left _ (List.mem_append_right _ hx)) fun _ hx =>
-      List.mem_append_left _ (List.mem_append_right _ hx))
-  left
-  intro pos' rows' cols' ht'
-  rw [ht, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at ht'
-  obtain ⟨rfl, rfl, rfl⟩ := ht'
+    OpensCommitted p tid o U u c ∨ Collides (· ∈ tileHashed p tid o) (· ∈ tileHashed p tid o') := by
+  refine or_iff_not_imp_right.2 fun hcol pos rows cols ht => ?_
+  have same : ∀ s : Side, (s.openings o).map (openedValue ·.value) = (s.openings o').map (openedValue ·.value) := fun s => by
+    have hp := ((ho.opened ht).1 s).1.trans ((ho'.opened ht).1 s).1.symm
+    refine List.ext_getElem (by simpa using congrArg List.length hp) fun i h h' => ?_
+    simp only [List.length_map] at h h'
+    have hi : (s.openings o)[i].position = (s.openings o')[i].position := by
+      simpa [h, h'] using congrArg (·[i]?) hp
+    simp only [List.getElem_map]
+    rw [(side_bind ho ho' ht ht rfl rfl (List.getElem_mem h) (List.getElem_mem h') hi).resolve_right hcol]
   obtain ⟨h1, h2, h3, h4⟩ := hc _ _ _ ht
-  exact ⟨ea.trans h1, eb.trans h2, (List.cons.inj el).1.trans h3, h4⟩
+  exact ⟨(same .a).trans h1, (same .b).trans h2, (List.cons.inj (same .leaf)).1.trans h3, h4⟩
+
+/-! ## Its fixed-operand rows pass the rules -/
 
 local macro "loop_steps" : tactic => `(tactic| (
   intro a
@@ -218,19 +250,16 @@ theorem tile_good (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q �
     (hacc' : Accepted p tid o') (hopen' : OpensCommitted p tid o' U ((auditTiling 64 64 U.layout).unit g) c) :
     g ∈ goodDeclTiles (protocolH3 saltOf rootOf (1 / 400)) (tilesH3 saltOf rootOf (1 / 400)) U H s τ dec ∨
       (∃ why, checkTile p (noiseOf p tid) tid o = .overInertBound why) ∨
-      Collides (tileHashed p tid o) (tileHashed p tid o' ++ commitHashed p tid c) := by
+      Collides (· ∈ tileHashed p tid o) (· ∈ tileHashed p tid o' ++ commitHashed p tid c) := by
   rcases opening_binds hacc hacc' hopen' with hopen | hcol
-  case inr => exact .inr (.inr (hcol.mono (List.Subset.refl _) (List.subset_append_left _ _)))
+  case inr => exact .inr (.inr (hcol.mono (fun _ => id) (List.subset_append_left _ _)))
   have hw := fixed_ok (Q := Q) (R := R) saltOf rootOf hload hof hopen hticket hacc
   rcases tilePassGivesTheWords tileAcceptMeans saltOf rootOf (1 / 400) H s coins man p tid o U g c hload hof hsalt hroot
     hw hopen hacc with hg | hcol
   case inr =>
     obtain ⟨pos, rows, cols, ht, -⟩ := hof
-    refine .inr (.inr (Collides.mono (L := leafHashed p tid o) (L' := commitHashed p tid c) hcol (fun x hx => ?_)
-      (List.subset_append_right _ _)))
-    unfold tileHashed
-    rw [ht]
-    exact List.mem_append_right _ hx
+    obtain ⟨x, hx, y, hy, h⟩ := hcol
+    exact .inr (.inr ⟨x, y, leafHashed_sub ht hx, List.mem_append_right _ hy, h⟩)
   rcases hacc with hpass | hover
   case inr => exact .inr (.inl hover)
   have hb := tilePassGivesTheInertBound tileAcceptMeans tileKeepsTheInertBound

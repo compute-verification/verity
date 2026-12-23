@@ -23,6 +23,19 @@ open _root_.Poub _root_.Poub.Session Properties.Poub
 
 /-! ## An accepted window's openings -/
 
+/-- A check's loop that returns at its first failure, and goes on to `rest` when none fails: where it gives `v`, and no
+failure is `v`, every step was good and `rest` gave `v`. -/
+theorem forIn_ok {α β σ : Type} (Inv : σ → Prop) (Good : α → Prop) {v : β}
+    {f : α → Option β × σ → Id (ForInStep (Option β × σ))} {rest : Option β × σ → Id β} {l : List α} {m : σ}
+    (h : (forIn l (none, m) f >>= rest) = v) (early : ∀ b s, rest (some b, s) = b) (hm : Inv m)
+    (hf : ∀ a m, Inv m → (∃ m', Inv m' ∧ Good a ∧ f a (none, m) = pure (.yield (none, m'))) ∨
+      ∃ b m', b ≠ v ∧ f a (none, m) = pure (.done (some b, m'))) :
+    (∀ a ∈ l, Good a) ∧ ∃ s, rest (none, s) = v := by
+  replace h : rest ((forIn l (none, m) f).run.1, (forIn l (none, m) f).run.2) = v := h
+  rcases forIn_good Inv Good (· ≠ v) f hf l m hm with ⟨h1, h2⟩ | ⟨b, h1, h2⟩ <;> rw [h1] at h
+  · exact ⟨h2, _, h⟩
+  · exact absurd ((early _ _).symm.trans h) h2
+
 /-- Where `P2.checkOpeningWith` finds nothing wrong, the receipt `Opens`. -/
 theorem opens_of_check {reg : P2.Registration} {seed : ByteArray} {pass : PassRecord} {i p : Nat} {o : P2.Opening}
     (h : P2.checkOpeningWith (P2.unitSigns seed reg.rows) reg seed pass.plan pass.root i p o = none) :
@@ -41,28 +54,18 @@ theorem opens_of_check {reg : P2.Registration} {seed : ByteArray} {pass : PassRe
   · cases h
   rename_i hl
   rw [Std.Legacy.Range.forIn_eq_forIn_range'] at h
-  generalize hL : (forIn (m := Id) (List.range' _ _ _) ((none, ()) : Option (Option Failure) × Unit) _ : Id _) = L at h
-  have key := hL ▸ forIn_good (fun _ => True)
-    (fun b => reg.checkPath (P2.UNIT_BLOCKS * pass.plan.block p + b) o.blocks[b]! o.paths[b]! = true)
-    (fun v => v ≠ none) _ ?_ _ () trivial
-  · intro b m _
-    by_cases hb : reg.checkPath (P2.UNIT_BLOCKS * pass.plan.block p + b) o.blocks[b]! o.paths[b]! = true
-    · left; exact ⟨(), trivial, hb, by simp [hb]⟩
-    · right; exact ⟨some .payloadPath, (), by simp, by simp [hb]⟩
-  · rcases key with ⟨h1, h2⟩ | ⟨v, h1, h2⟩
-    · simp only [bind, Id.run] at h h1
-      rw [h1] at h
-      have hr : receiptOf reg seed (pass.plan.block p) (unitOf o) = y := by
-        refine Decidable.byContradiction fun hne => ?_
-        have hb : (receiptOf reg seed (pass.plan.block p) (unitOf o) != y) = true := by simpa using hne
-        simp only [receiptOf, unitOf] at hb
-        simp [hb] at h
-      refine ⟨hf.1.1.1.1.1.1, hf.1.1.1.1.1.2, fun b hb => h2 b ?_, hf.1.2, by simpa using hl, hy.trans
-        (congrArg some hr.symm)⟩
-      simp only [Std.Legacy.Range.size, List.mem_range'_1]; omega
-    · simp only [bind, Id.run] at h h1
-      rw [h1] at h
-      exact absurd h h2
+  obtain ⟨paths, _, h⟩ := forIn_ok (fun _ => True)
+    (fun b => reg.checkPath (P2.UNIT_BLOCKS * pass.plan.block p + b) o.blocks[b]! o.paths[b]! = true) h (fun _ _ => rfl) trivial (by
+      intro b m _
+      by_cases hb : reg.checkPath (P2.UNIT_BLOCKS * pass.plan.block p + b) o.blocks[b]! o.paths[b]! = true
+      · left; exact ⟨(), trivial, hb, by simp [hb]⟩
+      · right; exact ⟨some Failure.payloadPath, (), by simp, by simp [hb]⟩)
+  have hr : receiptOf reg seed (pass.plan.block p) (unitOf o) = y := Decidable.byContradiction fun hne => by
+    have hb : (receiptOf reg seed (pass.plan.block p) (unitOf o) != y) = true := by simpa using hne
+    simp only [receiptOf, unitOf] at hb
+    simp [hb] at h
+  refine ⟨hf.1.1.1.1.1.1, hf.1.1.1.1.1.2, fun b hb => paths b ?_, hf.1.2, by simpa using hl, hy.trans (congrArg some hr.symm)⟩
+  simp only [Std.Legacy.Range.size, List.mem_range'_1]; omega
 
 /-- A window's openings are accepted only if they all open. -/
 theorem allOpen_of_check {reg : P2.Registration} {w : WindowRecord} {ds : Array (Nat × Nat)}
@@ -74,42 +77,32 @@ theorem allOpen_of_check {reg : P2.Registration} {w : WindowRecord} {ds : Array 
   rename_i hsize
   refine ⟨by simpa using hsize, ?_⟩
   rw [Std.Legacy.Range.forIn_eq_forIn_range'] at h
-  generalize hL : (forIn (m := Id) (List.range' _ _ _)
-    ((none, ∅) : Option Verdict × Std.HashMap Nat (ByteArray × Array ByteArray)) _ : Id _) = L at h
-  have key := hL ▸ forIn_good
+  obtain ⟨all, -⟩ := forIn_ok
     (fun m : Std.HashMap Nat (ByteArray × Array ByteArray) => ∀ i x, m.get? i = some x →
       x = (w.seedOf i, P2.unitSigns (w.seedOf i) reg.rows))
     (fun k => ∀ hk : k < ds.size, Opens reg (w.seedOf ds[k].1) w.passes[ds[k].1]! ds[k].1 ds[k].2 os[k]!)
-    (fun v => v ≠ Verdict.accept) _ ?_ _ ∅ (by intro i r hr; simp at hr)
-  · intro k m hm
-    have hg : m.get? ds[k]!.1 = none ∨
-        m.get? ds[k]!.1 = some (w.seedOf ds[k]!.1, P2.unitSigns (w.seedOf ds[k]!.1) reg.rows) := by
-      cases hg : m.get? ds[k]!.1 with
-      | none => exact Or.inl rfl
-      | some r => exact Or.inr (by rw [hm _ _ hg])
-    rcases hg with hg | hg <;> simp only [hg] <;>
-    cases hc : P2.checkOpeningWith (P2.unitSigns (w.seedOf ds[k]!.1) reg.rows) reg (w.seedOf ds[k]!.1)
-      w.passes[ds[k]!.1]!.plan w.passes[ds[k]!.1]!.root ds[k]!.1 ds[k]!.2 os[k]! <;>
-    first
-      | (right; exact ⟨_, _, by simp, rfl⟩)
-      | (left
-         refine ⟨_, ?_, fun hk => by rw [← getElem!_pos ds k hk]; exact opens_of_check hc, rfl⟩
-         intro i r hi
-         rw [Std.HashMap.get?_insert] at hi
-         split at hi
-         · rename_i heq
-           simp only [beq_iff_eq] at heq
-           subst heq; simpa using hi.symm
-         · exact hm i r hi)
-  · rcases key with ⟨h1, h2⟩ | ⟨b, h1, h2⟩
-    · intro k hk
-      refine h2 k ?_ hk
-      simp [Std.Legacy.Range.size, List.mem_range'_1]
-      omega
-    · exfalso
-      simp only [bind, Id.run] at h h1
-      rw [h1] at h
-      exact h2 h
+    h (fun _ _ => rfl) (by intro i r hr; simp at hr) (by
+      intro k m hm
+      have hg : m.get? ds[k]!.1 = none ∨
+          m.get? ds[k]!.1 = some (w.seedOf ds[k]!.1, P2.unitSigns (w.seedOf ds[k]!.1) reg.rows) := by
+        cases hg : m.get? ds[k]!.1 with
+        | none => exact Or.inl rfl
+        | some r => exact Or.inr (by rw [hm _ _ hg])
+      rcases hg with hg | hg <;> simp only [hg] <;>
+      cases hc : P2.checkOpeningWith (P2.unitSigns (w.seedOf ds[k]!.1) reg.rows) reg (w.seedOf ds[k]!.1)
+        w.passes[ds[k]!.1]!.plan w.passes[ds[k]!.1]!.root ds[k]!.1 ds[k]!.2 os[k]! <;>
+      first
+        | (right; exact ⟨_, _, by simp, rfl⟩)
+        | (left
+           refine ⟨_, ?_, fun hk => by rw [← getElem!_pos ds k hk]; exact opens_of_check hc, rfl⟩
+           intro i r hi
+           rw [Std.HashMap.get?_insert] at hi
+           split at hi
+           · rename_i heq
+             simp only [beq_iff_eq] at heq
+             subst heq; simpa using hi.symm
+           · exact hm i r hi))
+  exact fun k hk => all k (by simp [Std.Legacy.Range.size, List.mem_range'_1]; omega) hk
 
 /-- The chunked check, whose chunks run on threads, accepts only what opens throughout. -/
 theorem allOpen_of_chunked {size : Nat} {reg : P2.Registration} {w : WindowRecord} {ds : Array (Nat × Nat)}
@@ -123,36 +116,29 @@ theorem allOpen_of_chunked {size : Nat} {reg : P2.Registration} {w : WindowRecor
   have hsize : os.size = ds.size := by simpa using hsize
   generalize hs : max 1 size = s at h
   have hs0 : 0 < s := by omega
-  generalize hL : (forIn (m := Id) (List.map _ _) ((none, ()) : Option Verdict × Unit) _ : Id _) = L at h
-  have key := hL ▸ forIn_good (fun _ => True) (fun t : Task Verdict => t.get = Verdict.accept)
-    (fun v => v ≠ Verdict.accept) _ ?_ _ () trivial
-  · intro t m _
+  obtain ⟨all, -⟩ := forIn_ok (fun _ => True) (fun t : Task Verdict => t.get = Verdict.accept) h (fun _ _ => rfl) trivial (by
+    intro t m _
     by_cases ht : t.get = Verdict.accept
     · left; exact ⟨(), trivial, ht, by simp [ht]⟩
-    · right; exact ⟨_, (), ht, by simp [ht]⟩
-  · rcases key with ⟨-, h2⟩ | ⟨b, h1, h2⟩
-    · refine ⟨hsize, fun k hk => ?_⟩
-      have hc := le_ceil_mul ds.size s hs0
-      have hd := Nat.div_add_mod k s
-      have hm := Nat.mod_lt k hs0
-      have hkc : k / s < (ds.size + s - 1) / s := (Nat.div_lt_iff_lt_mul hs0).2 (by omega)
-      have h3 := allOpen_of_check (h2 _ (List.mem_map.2 ⟨k / s, List.mem_range.2 hkc, rfl⟩))
-      have e : k / s * s = s * (k / s) := Nat.mul_comm _ _
-      have hk' : k % s < (ds.extract (k / s * s) ((k / s + 1) * s)).size := by
-        rw [Array.size_extract, Nat.add_mul]; omega
-      have h4 := h3.2 (k % s) hk'
-      have i1 : k / s * s + k % s = k := by omega
-      have e1 : (ds.extract (k / s * s) ((k / s + 1) * s))[k % s] = ds[k] := by
-        rw [Array.getElem_extract]; simp only [i1]
-      have e2 : (os.extract (k / s * s) ((k / s + 1) * s))[k % s]! = os[k]! := by
-        rw [getElem!_pos _ _ (by rw [Array.size_extract, Nat.add_mul]; omega), getElem!_pos _ _ (by omega),
-          Array.getElem_extract]
-        simp only [i1]
-      rwa [e1, e2] at h4
-    · exfalso
-      simp only [bind, Id.run] at h h1
-      rw [h1] at h
-      exact h2 h
+    · right; exact ⟨_, (), ht, by simp [ht]⟩)
+  refine ⟨hsize, fun k hk => ?_⟩
+  have hc := le_ceil_mul ds.size s hs0
+  have hd := Nat.div_add_mod k s
+  have hm := Nat.mod_lt k hs0
+  have hkc : k / s < (ds.size + s - 1) / s := (Nat.div_lt_iff_lt_mul hs0).2 (by omega)
+  have h3 := allOpen_of_check (all _ (List.mem_map.2 ⟨k / s, List.mem_range.2 hkc, rfl⟩))
+  have e : k / s * s = s * (k / s) := Nat.mul_comm _ _
+  have hk' : k % s < (ds.extract (k / s * s) ((k / s + 1) * s)).size := by
+    rw [Array.size_extract, Nat.add_mul]; omega
+  have h4 := h3.2 (k % s) hk'
+  have i1 : k / s * s + k % s = k := by omega
+  have e1 : (ds.extract (k / s * s) ((k / s + 1) * s))[k % s] = ds[k] := by
+    rw [Array.getElem_extract]; simp only [i1]
+  have e2 : (os.extract (k / s * s) ((k / s + 1) * s))[k % s]! = os[k]! := by
+    rw [getElem!_pos _ _ (by rw [Array.size_extract, Nat.add_mul]; omega), getElem!_pos _ _ (by omega),
+      Array.getElem_extract]
+    simp only [i1]
+  rwa [e1, e2] at h4
 
 /-! ## The invariant -/
 
@@ -221,6 +207,28 @@ theorem Good.next (h : Good e P held.reg s) (hi : Inv s') (hp : Frame s s') (hl 
   · obtain ⟨ds, os, hd, h0, hp, ho⟩ := (hacc u hv).elim (h.accepted u) id
     exact ⟨ds, os, (hl.2.2 u (by rw [hd]; rfl)).1.trans hd, h0, hp, (h.record_eq hl hd).symm ▸ ho⟩
 
+theorem same_refl (w : Win) : Same w w := fun _ => ⟨rfl, id, rfl, rfl, rfl, rfl⟩
+
+/-- `Good.next` where the step changes window `u` alone, and no coin but `u`'s sample's. -/
+theorem Good.at (h : Good e P held.reg s) (hi : Inv s') (hp : Frame s s') (u : Nat) (hg : s'.digest = s.digest)
+    (hf : s'.failed = none → s.failed = none) (hw : ∀ v : Nat, v ≠ u → s'.windows[v]! = s.windows[v]!)
+    (hs : Same s.windows[u]! s'.windows[u]!)
+    (hc : ∀ v : Nat, s'.windows[v]!.drawn = none → s'.coins[P.windows + v]! = s.coins[P.windows + v]!)
+    (hdraw : ∀ d, s.windows[u]!.drawn = none → s'.windows[u]!.drawn = some d →
+      s'.windows[u]!.final = true ∧ (∀ v < u, s.windows[v]!.drawn.isSome) ∧
+        ∃ coin, Released e u coin ∧ receiptSample P.samples coin (lengths s' u) = some d)
+    (hacc : s'.windows[u]!.verdict = some .accept → s.windows[u]!.verdict = some .accept ∨
+      ∃ ds os, s.windows[u]!.drawn = some ds ∧ ds.size ≠ 0 ∧ Presented e u os ∧ AllOpen held.reg (s.record u) ds os) :
+    Good e P held.reg s' := by
+  refine h.next hi hp ⟨hg, hf, fun v => ?_⟩ (fun _ => hc) (fun v d hn hd => ?_) fun v hv => ?_ <;>
+    by_cases e : v = u <;> first | subst e | rw [hw v e] at *
+  · exact hs
+  · exact same_refl _
+  · exact hdraw d hn hd
+  · rw [hn] at hd; cases hd
+  · exact hacc hv
+  · exact .inl hv
+
 /-- A P2 session takes no append, so its store is the registration's units. -/
 theorem Good.extent (h : Good e P held.reg s) : s.extent = held.reg.units := by
   have hi : InvOn _ _ _ _ _ _ _ _ _ _ := h.inv
@@ -245,7 +253,7 @@ theorem Good.quiet {c : Array ByteArray} (h : Good e P held.reg s) (hi : Inv s')
   h.next hi hp ⟨hq.2.1, hq.2.2.1, fun u => (hq.1 u).1⟩ (fun _ u _ => by rw [hq.2.2.2]; exact hc u)
     (fun u d hs hd => by rw [(hq.1 u).2.1, hs] at hd; cases hd) fun u hv => Or.inl ((hq.1 u).2.2 hv)
 
-theorem calm_refl (ws : Array Win) : Calm ws ws := fun _ => ⟨fun _ => ⟨rfl, id, rfl, rfl, rfl, rfl⟩, rfl, id⟩
+theorem calm_refl (ws : Array Win) : Calm ws ws := fun _ => ⟨same_refl _, rfl, id⟩
 
 theorem calm_trans {a b c : Array Win} (h : Calm a b) (k : Calm b c) : Calm a c := fun u => by
   obtain ⟨r, d, v⟩ := h u
@@ -278,11 +286,11 @@ theorem calm_push (ws : Array Win) (w : Win) (hd : w.drawn = none) (hv : w.verdi
   intro t
   rcases Nat.lt_trichotomy t ws.size with ht | rfl | ht
   · rw [getElem!_pos (ws.push w) t (by simp; omega), getElem!_pos ws t ht, Array.getElem_push_lt ht]
-    exact ⟨fun _ => ⟨rfl, id, rfl, rfl, rfl, rfl⟩, rfl, id⟩
+    exact ⟨same_refl _, rfl, id⟩
   · rw [getElem!_neg ws ws.size (by omega), getElem!_pos (ws.push w) ws.size (by simp), Array.getElem_push_eq]
     exact ⟨(fun h => by cases h), hd, fun h => by rw [hv] at h; cases h⟩
   · rw [getElem!_neg ws t (by omega), getElem!_neg (ws.push w) t (by simp; omega)]
-    exact ⟨fun _ => ⟨rfl, id, rfl, rfl, rfl, rfl⟩, rfl, id⟩
+    exact ⟨same_refl _, rfl, id⟩
 
 theorem calm_fail (s : State) (t : Nat) (f : Failure) (a : Option (Nat × Nat)) :
     Calm s.windows (s.fail t f a).2.windows := by
@@ -416,10 +424,7 @@ theorem Good.verify (h : Good e P held.reg s) (size : Nat) (t : Int) (line : Byt
   split at hs
   · cases hs; exact h.failed _ _ _
   rename_i hne
-  have hlf : s.failed.isSome = false := by
-    cases hf : s.failed with
-    | none => rfl
-    | some f => exact (hlive _ (show s.failed.map _ = some _ by rw [hf]; rfl)).elim
+  have hlf : s.failed = none := Option.map_eq_none_iff.1 (Option.eq_none_iff_forall_ne_some.2 hlive)
   have haw : s.awaiting (u : Int) = some (s.record u, ds) := by
     have h2 : ¬ ((u : Int) < 0) := by omega
     have h3 : ¬ s.windows.size ≤ u := by omega
@@ -432,24 +437,14 @@ theorem Good.verify (h : Good e P held.reg s) (size : Nat) (t : Int) (line : Byt
   cases hs
   have hu : u < s.windows.size := by omega
   have hin : ∀ hu : u < s.windows.size, s.windows[u].drawn.isSome := sampled_of_get! _ _ _ hd
-  let f : Win → Win := ({· with verdict := some .accept})
-  have hw : ∀ v : Nat, v ≠ u → (s.windows.modify u f)[v]! = s.windows[v]! := fun v hv => by
-    rw [get!_modify, ite_eq_right fun h => hv h.1.symm]
-  have hwu : (s.windows.modify u f)[u]! = f s.windows[u]! := by rw [get!_modify, ite_eq_left ⟨rfl, hu⟩]
-  have hsame : ∀ v : Nat, Same s.windows[v]! (s.windows.modify u f)[v]! := fun v => by
-    by_cases hv : v = u
-    · subst hv; rw [hwu]; exact fun _ => ⟨rfl, id, rfl, rfl, rfl, rfl⟩
-    · rw [hw v hv]; exact fun _ => ⟨rfl, id, rfl, rfl, rfl, rfl⟩
-  refine h.next (inv_accept h.inv u hin) ⟨rfl, rfl, rfl⟩ ⟨rfl, id, hsame⟩ (fun _ _ _ => rfl) (fun v d hn hd' => ?_) fun v hv => ?_
-  · by_cases hvu : v = u
-    · subst hvu; rw [hd] at hn; cases hn
-    · have hd' : (s.windows.modify u f)[v]!.drawn = some d := hd'
-      rw [hw v hvu, hn] at hd'; cases hd'
-  · by_cases hvu : v = u
-    · subst hvu
-      exact Or.inr ⟨ds, _, hd, by simpa using hne, ⟨line, j, hlog, hj, rfl⟩, allOpen_of_chunked hacc⟩
-    · have hv : (s.windows.modify u f)[v]!.verdict = some .accept := hv
-      rw [hw v hvu] at hv; exact Or.inl hv
+  have hwu : (s.windows.modify u ({· with verdict := some .accept}))[u]! =
+      { s.windows[u]! with verdict := some .accept } := by rw [get!_modify, ite_eq_left ⟨rfl, hu⟩]
+  refine h.at (inv_accept h.inv u hin) ⟨rfl, rfl, rfl⟩ u rfl id (fun v hv => ?_) ?_ (fun _ _ => rfl) (fun d hn => ?_) fun _ => ?_
+  · exact (get!_modify _ _ _ _).trans (ite_eq_right fun h => hv h.1.symm)
+  · show Same _ (s.windows.modify u _)[u]!
+    rw [hwu]; exact same_refl _
+  · rw [hd] at hn; cases hn
+  · exact .inr ⟨ds, _, hd, by simpa using hne, ⟨line, j, hlog, hj, rfl⟩, allOpen_of_chunked hacc⟩
 
 /-- `s` with window `u` final. -/
 def finalAt (s : State) (u : Nat) : State := { s with windows := s.windows.modify u ({· with final := true}) }
@@ -488,10 +483,7 @@ theorem close_cases {t : Int} {now : Nat} {r : Session.Result}
   split at he
   · cases he; exact Or.inl ⟨_, rfl, rfl⟩
   rename_i hb
-  have hlf : s.failed = none := by
-    cases hf : s.failed with
-    | none => rfl
-    | some f => exact (hlive _ (show s.failed.map _ = some _ by rw [hf]; rfl)).elim
+  have hlf : s.failed = none := Option.map_eq_none_iff.1 (Option.eq_none_iff_forall_ne_some.2 hlive)
   simp only [ge_iff_le, Bool.or_eq_true, decide_eq_true_eq, not_or, Int.not_lt, Int.not_le] at ht
   have hd : s.windows[t.toNat]!.drawn = none := by simpa using hd
   have hb : ∀ v < t.toNat, s.windows[v]!.drawn.isSome := by
@@ -538,23 +530,14 @@ theorem Good.close {c : Array ByteArray} (h : Good e P held.reg s) {t : Int} {no
   have hwu : s₂.windows[u]! = { s.windows[u]! with final := true, drawn := some ds, openedNs := some now } := by
     simp only [s₂, sampleAt, finalAt]
     rw [get!_modify, ite_eq_left ⟨rfl, by simpa using hu⟩, get!_modify, ite_eq_left ⟨rfl, hu⟩]
-  have hsame : ∀ v : Nat, Same s.windows[v]! s₂.windows[v]! := fun v => by
-    by_cases hv : v = u
-    · subst hv; intro h; rw [hd] at h; cases h
-    · rw [hw v hv]; exact fun _ => ⟨rfl, id, rfl, rfl, rfl, rfl⟩
   show Good e P held.reg s₂
-  refine h.next hi' ⟨rfl, rfl, rfl⟩ ⟨rfl, id, hsame⟩ (fun _ v hv => ?_) (fun v d hn' hv => ?_) fun v hv => ?_
+  refine h.at hi' ⟨rfl, rfl, rfl⟩ u rfl id hw (fun hu => by rw [hd] at hu; cases hu) (fun v hv => ?_) (fun d _ hv => ?_) fun hv => ?_
   · exact hc v (by rintro rfl; rw [hwu] at hv; cases hv)
-  · by_cases hvu : v = u
-    · subst hvu
-      have hl : lengths s₂ v = lengths s v := by simp only [lengths, hwu]
-      rw [hwu] at hv ⊢
-      cases hv
-      exact ⟨rfl, hb, _, hr hn hd ds rfl rfl, by rw [hl, ← h.params]; exact hs⟩
-    · rw [hw v hvu, hn'] at hv; cases hv
-  · by_cases hvu : v = u
-    · subst hvu; rw [hwu] at hv; exact Or.inl hv
-    · rw [hw v hvu] at hv; exact Or.inl hv
+  · have hl : lengths s₂ u = lengths s u := by simp only [lengths, hwu]
+    rw [hwu] at hv ⊢
+    cases hv
+    exact ⟨rfl, hb, _, hr hn hd ds rfl rfl, by rw [hl, ← h.params]; exact hs⟩
+  · rw [hwu] at hv; exact .inl hv
 
 /-- An event with its coin: the coin set, the session's step, no coin read unset, a refused event's coins dropped. -/
 theorem eventOn_ok {ev : Event} {coin : Option ByteArray} {r : Session.Result}
@@ -628,11 +611,12 @@ theorem Good.step (h : Good e P held.reg s) (hm : 1 ≤ P.minPasses) (hs : Sessi
   | event ev coin =>
     unfold P2Protocol.step at he
     have key : ∀ co, (do let (_, s) ← Verifier.eventOn 2 1 s ev co; pure s : Except String State) = .ok s' →
-        ∃ r, Verifier.eventOn 2 1 s ev co = .ok (r, s') := by
+        ∃ r s₁ s₂, (match co with | some c => Verifier.withCoin 1 s ev c | none => pure s) = .ok s₁ ∧
+          Session.step s₁ ev = .ok (r, s₂) ∧ Verifier.unset 1 s₂ ev (some r) = none ∧ s' = Verifier.kept s r s₂ := by
       intro co hk
       cases h₁ : Verifier.eventOn 2 1 s ev co with
       | error w => rw [h₁] at hk; cases hk
-      | ok q => rw [h₁] at hk; cases hk; exact ⟨q.1, rfl⟩
+      | ok q => rw [h₁] at hk; cases hk; exact ⟨q.1, eventOn_ok h₁⟩
     -- a start or a boundary: its coin is the next window's challenge, no sample's
     have opened : ∀ {co r s₁ s₂}, (match co with | some c => Verifier.withCoin 1 s ev c | none => pure s) = .ok s₁ →
         (∀ c, Verifier.withCoin 1 s ev c = .ok s₁ →
@@ -654,19 +638,16 @@ theorem Good.step (h : Good e P held.reg s) (hm : 1 ≤ P.minPasses) (hs : Sessi
       · exact h.quiet hi hp ⟨q, d, f, co⟩ hc
     cases ev with
     | start now =>
-      obtain ⟨r, hr⟩ := key _ he
-      obtain ⟨s₁, s₂, h₁, h₂, -, rfl⟩ := eventOn_ok hr
+      obtain ⟨r, s₁, s₂, h₁, h₂, -, rfl⟩ := key _ he
       injection h₂ with h₂
       exact opened h₁ (fun c hc => withCoin_ok hc) fun hi => ⟨(inv_start hi h₂).1, (inv_start hi h₂).2, quiet_start h₂⟩
     | boundary now =>
-      obtain ⟨r, hr⟩ := key _ he
-      obtain ⟨s₁, s₂, h₁, h₂, -, rfl⟩ := eventOn_ok hr
+      obtain ⟨r, s₁, s₂, h₁, h₂, -, rfl⟩ := key _ he
       injection h₂ with h₂
       exact opened h₁ (fun c hc => withCoin_ok hc) fun hi =>
         ⟨(inv_boundary hi h₂).1, (inv_boundary hi h₂).2, quiet_boundary h₂⟩
     | close t now =>
-      obtain ⟨r, hr⟩ := key _ he
-      obtain ⟨s₁, s₂, h₁, h₂, h₃, rfl⟩ := eventOn_ok hr
+      obtain ⟨r, s₁, s₂, h₁, h₂, h₃, rfl⟩ := key _ he
       cases coin with
       | none =>
         cases h₁

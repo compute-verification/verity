@@ -1,12 +1,12 @@
-import Proofs.Flock.Argument.Masked.Setup
+import Proofs.Flock.Argument.Masked.Simulate
 import Proofs.Flock.Claims.ZK.Rewind
 
 /-!
 # Soundness and knowledge soundness of the masked executable at Core's run, from the simulation
 
 `knowledge_sound_of_masked_setting` and `sound_of_masked_setting` prove `Plan.KnowledgeSoundOfMaskedSetting` and
-`Plan.SoundOfMaskedSetting` from `Plan.SimulatesZk`, the one statement of the masked chain at the run that is not
-proved yet (`Masked/Plan.lean`). Everything else is: masked setup's deployed masked table (`maskedTable_of_setup`),
+`Plan.SoundOfMaskedSetting` from: Core's masked runs as plays of the masked table game (`simulatesZk`,
+`Masked/Simulate.lean`), masked setup's deployed masked table (`maskedTable_of_setup`),
 the masked table game's extractor (`Masked.rerun_sound`'s joint bound, through `knowledge_sound_masked_code`), the
 executable's table placed in the masked table's statement (`maskedAccepted`, `TableAccepted.placed` at the `--zk` tags)
 and the family over first messages (`KnowledgeSound.family`). Soundness is the knowledge bound at a statement no
@@ -73,14 +73,14 @@ theorem masked_knowledge_sound_at {mPts : ℕ} (Tz : TabZK FlockLevel3.GF128 mPt
   knowledge_sound_masked_code execArith execArith_correct hs512 Tz R f hf _ _ sim reruns hK
 
 open Classical in
-/-- **Knowledge soundness of the masked executable verifier at Core's run**, from `Plan.SimulatesZk`. -/
-theorem knowledge_sound_of_masked_setting (hsim : Plan.SimulatesZk) : Plan.KnowledgeSoundOfMaskedSetting := by
+/-- **Knowledge soundness of the masked executable verifier at Core's run.** -/
+theorem knowledge_sound_of_masked_setting : Plan.KnowledgeSoundOfMaskedSetting := by
   intro n p sample bound s h hT hc hgood
   obtain ⟨t, -, hsu, -⟩ := settingWith_ok Verity.Flock.Masked.ops h
   obtain ⟨-, -, y, hy, hM, hM1, hS⟩ := maskedTable_of_setup (n := n) hT hc hsu
   refine ⟨t, hsu, y, hy, hM, hM1, fun tb l htab hl hplan => ?_⟩
   obtain ⟨f, hf⟩ := masked_witness hT hc hsu y hS htab hl
-  let sim := fun first => Classical.choice (hsim h hT hc hgood hsu y hy hplan first)
+  let sim := fun first => simulatesZk h hT hc hgood hsu y hy hplan first
   refine ⟨fun prover first => (sim first).strategy prover, fun reruns hK => ?_⟩
   exact Security.KnowledgeSound.family (Pv := fun _ => Rounds.Reply Ask) (Co := fun _ => Live s)
     (Sd := fun _ => Fin reruns → Live s) (fun _ wit => (tb.statement l).Holds Op.eval wit)
@@ -88,14 +88,14 @@ theorem knowledge_sound_of_masked_setting (hsim : Plan.SimulatesZk) : Plan.Knowl
     (fun first prover ev => Claims.Pr ev ≤ knowledgeError execArith hs512 y.table reruns ((sim first).strategy prover))
     fun first => masked_knowledge_sound_at y.table _ f hf first (sim first) reruns hK
 
-/-- **Soundness of the masked executable verifier at Core's run**, from `Plan.SimulatesZk`: with no witness of the
+/-- **Soundness of the masked executable verifier at Core's run**: with no witness of the
 executable's statement, the knowledge bound bounds acceptance. -/
-theorem sound_of_masked_setting (hsim : Plan.SimulatesZk) : Plan.SoundOfMaskedSetting := by
+theorem sound_of_masked_setting : Plan.SoundOfMaskedSetting := by
   intro n p sample bound s h hT hc hgood
   obtain ⟨t, -, hsu, -⟩ := settingWith_ok Verity.Flock.Masked.ops h
   obtain ⟨-, -, y, hy, hM, hM1, hS⟩ := maskedTable_of_setup (n := n) hT hc hsu
   refine ⟨t, hsu, y, hy, hM, hM1, fun hplan => ?_⟩
-  let sim := fun first => Classical.choice (hsim h hT hc hgood hsu y hy hplan first)
+  let sim := fun first => simulatesZk h hT hc hgood hsu y hy hplan first
   refine ⟨fun prover first => (sim first).strategy prover, fun tb l htab hl prover first hno K hK => ?_⟩
   obtain ⟨f, hf⟩ := masked_witness hT hc hsu y hS htab hl
   obtain ⟨E, -, hE⟩ := masked_knowledge_sound_at y.table _ f hf first (sim first) K hK

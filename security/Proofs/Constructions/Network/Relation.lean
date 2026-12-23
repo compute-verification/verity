@@ -1,4 +1,5 @@
 import Definitions.Certifier.Ingress
+import Proofs.Constructions.Binding
 import Properties.Certifier.Records
 import Proofs.Properties.Certifier.Check.Strings
 
@@ -102,11 +103,12 @@ structure Device.Honest {p : Params} (D : Device p) : Prop where
   truthful : ∀ e ∈ D.log, e.session = p.session → ∀ κ, (e.direction, e.link) = boundary p κ →
     ∀ w < p.windows, e.window = (w : Int) → D.Records κ w e.head
 
-/-- **Assumption: no signature the run published is a forgery.** A message that a published certificate's signature
-verifies on, under the registered key, is that of a record in the attester's log. It is about the run's own signatures:
-some signature verifies on every message, so no log would satisfy it of all. -/
+/-- **Assumption: no signature the run published is a forgery.** Where a published certificate's signature verifies, under the
+registered key, on the message its own fields name, that message is a record's in the attester's log. It asks nothing of other
+messages: infinitely many share a digest, so some signature verifies on any message, and one signature on messages nobody signed. -/
 def Device.Unforged {p : Params} (D : Device p) (c : NetworkVerifier.Check.Commitment) : Prop :=
-  ∀ r ∈ c.records, ∀ m, LmsVerifies p m r.certificate.signature → ∃ e ∈ D.log, e.Message m
+  ∀ r ∈ c.records, ∀ m, certificateMessage r.certificate.keyId p.session r.certificate.link r.certificate.direction
+    r.certificate.window r.certificate.digest = .ok m → LmsVerifies p m r.certificate.signature → ∃ e ∈ D.log, e.Message m
 
 /-- The strings hashed in a run: the check's over the certified records `c`, and the attester's over its log and the
 grids it saw. -/
@@ -116,9 +118,5 @@ def Device.Hashed {p : Params} (D : Device p) (c : NetworkVerifier.Check.Commitm
       ∃ dg, e.head.digest = .ok dg ∧
         messageInput e.keyId e.session e.link e.direction e.window (certificateDigest e.salt dg) = .ok x) ∨
     ∃ ℓ, ∃ w < p.windows, TreeString p.grid (D.grid ℓ w) x
-
-/-- Two distinct strings of `X` with one SHA-512 digest. -/
-def Collides (X : ByteArray → Prop) : Prop :=
-  ∃ x y, X x ∧ X y ∧ x ≠ y ∧ Flock.Sha512.hash x = Flock.Sha512.hash y
 
 end Verity.Constructions.Network

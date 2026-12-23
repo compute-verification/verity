@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.Binding
 public import Proofs.Pouw.PearlPlus.Cap
 public import Definitions.Pouw.Assumptions.PearlC.TTOutRev1
 
@@ -47,25 +48,37 @@ structure Committed (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (s : S
     τ ((auditTiling 64 64 U.layout).unit g) = some c →
       Accepted p tid (ref pi tid) ∧ OpensCommitted p tid (ref pi tid) U ((auditTiling 64 64 U.layout).unit g) c
 
+/-! ## What checking a tile hashes -/
+
+/-- The three kinds of rows a tile opens: its call's `A` rows, its fixed operand's `B` rows, and the leaf of its words. -/
+inductive Side | a | b | leaf
+
+/-- The rows a side opens. -/
+def Side.openings (o : TileOpening) : Side → List LeafOpening
+  | .a => o.a
+  | .b => o.b
+  | .leaf => [o.leaf]
+
+/-- The tree they open in, for a tile of the call `u`. -/
+def Side.tree (p : Pass) (u : Matmul) : Side → Except String RowsDomain
+  | .a => rowsDomain (activationBinding p.salt u.index) u.index u.m HM96 false
+  | .b => rowsDomain (weightBinding u.weight) (-2) u.n HM96 false
+  | .leaf => transcriptDomain p.salt p.weightsRoot p.count HM96
+
 /-- The messages SHA-512 hashes in checking one opening in the tree `d`. -/
-def treeHashed (d : Except String PouwCommit.RowsDomain) (o : LeafOpening) : List ByteArray :=
+def treeHashed (d : Except String RowsDomain) (o : LeafOpening) : List ByteArray :=
   match d with
   | .ok d => rowsHashed d o
   | .error _ => []
 
-/-- The messages SHA-512 hashes in checking the opening `o` of tile `tid`: its `A` rows', `B` rows' and leaf's paths, and
-the digest of its words. -/
+/-- The messages SHA-512 hashes in checking the opening `o` of tile `tid`: each side's paths, and the digest of its
+words. -/
 def tileHashed (p : Pass) (tid : ℕ) (o : TileOpening) : List ByteArray :=
   match p.tile? tid with
   | some (pos, _, _) =>
-    let u := p.records[pos]!.matmul
-    o.a.flatMap (treeHashed (rowsDomain (activationBinding p.salt u.index) u.index u.m HM96 false)) ++
-      o.b.flatMap (treeHashed (rowsDomain (weightBinding u.weight) (-2) u.n HM96 false)) ++
-      treeHashed (transcriptDomain p.salt p.weightsRoot p.count HM96) o.leaf ++ leafHashed p tid o
+    ([.a, .b, .leaf] : List Side).flatMap (fun s => (s.openings o).flatMap (treeHashed (s.tree p p.records[pos]!.matmul))) ++
+      leafHashed p tid o
   | none => []
-
-/-- Two different messages, one of each list, with one SHA-512 digest. -/
-def Collides (L L' : List ByteArray) : Prop := ∃ x ∈ L, ∃ y ∈ L', x ≠ y ∧ Flock.Sha512.hash x = Flock.Sha512.hash y
 
 /-- **An explicit collision**: a message hashed in checking the prover's opening of some tile collides with one hashed in
 checking the reference opening, or in digesting the committed words. -/
@@ -73,7 +86,7 @@ def Break (passes : List Pass) (opener : ℕ → ℕ → Except String TileOpeni
     (ref : ℕ → ℕ → TileOpening) : Prop :=
   ∃ pi p tid o g c, passes[pi]? = some p ∧ opener pi tid = .ok o ∧ TileOf p tid U g ∧
     τ ((auditTiling 64 64 U.layout).unit g) = some c ∧
-    Collides (tileHashed p tid o) (tileHashed p tid (ref pi tid) ++ commitHashed p tid c)
+    Collides (· ∈ tileHashed p tid o) (· ∈ tileHashed p tid (ref pi tid) ++ commitHashed p tid c)
 
 /-- **A good tile** of the run, at the served semantics (`semH3`) and the inert-work share 1/400: every fixed-operand row
 passes the rules, every ticket and product word on a credited row is the salted product's, the replayed inert work is

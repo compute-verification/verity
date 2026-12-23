@@ -34,12 +34,12 @@ theorem registeredAtSetup_of {Setup : Type} {setup : W → Setup} (fixes : ∀ u
 
 /-- **Core's `RegisteredAtSetup`** for a family of runs, each with an accepted log, where setup is the log's head: the
 registered values are fixed by the head, and each run's references read them. It takes `HeadBinds` and that no two of the
-runs' logs collide. -/
+runs that share a head have logs that collide: a family of finitely many logs can meet it, all logs at once cannot. -/
 theorem registeredAtSetup (binds : HeadBinds) (ok : ∀ w, accepted A c (log w) = some (s w))
-    (clean : ∀ u v, ¬ Collides c (log u) (log v))
+    (clean : ∀ u v, (s u).head = (s v).head → ¬ Collides (hashed c (log u)) (hashed c (log v)))
     (reads : ∀ w, one w → Security.Registered (s w).view.value? (ref w) (values w)) :
     Security.RegisteredAtSetup (fun w => (s w).head) (fun w => (s w).view.value?) one ref values :=
-  registeredAtSetup_of (fun u v same => (binds _ _ _ _ _ _ _ (ok u) (ok v) same).resolve_right (clean u v)) ok reads
+  registeredAtSetup_of (fun u v same => (binds _ _ _ _ _ _ _ (ok u) (ok v) same).resolve_right (clean u v same)) ok reads
 
 /-- **Core's `RegisteredAtSetup`** for runs whose round `i` carries an accepted log, with that message as setup. -/
 theorem registeredAtSetup_of_message (read : Rounds.Message → Option Log) (history : W → Rounds.History) (i : ℕ)

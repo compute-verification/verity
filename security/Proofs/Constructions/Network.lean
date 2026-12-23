@@ -6,7 +6,9 @@ import Proofs.Constructions.Network.Complete
 import Proofs.Constructions.Network.Adapter
 
 /-!
-# Network accounting: the reader's map
+# Network accounting
+
+## Reader's map
 
 **Two deployed checks read the attester's records, over different inputs. Onsite's list runs only the second, and no Lean
 composes them.**
@@ -22,8 +24,6 @@ composes them.**
 So `sound`, the theorem about traffic, is about a check no configuration runs. The attester sits on a unit's links,
 records what it releases bucket by bucket, and signs each window's record.
 
-## The files
-
 * `Relation.lean`: `Relation`, what an accepted records check means of the traffic; `Device`, the attester, and the two
   assumptions about it.
 * `Verifier.lean`: the two checks; `records_accepts_iff`, `period_accepts_iff`, `period_facts`; `jitter_unread`,
@@ -33,7 +33,7 @@ records what it releases bucket by bucket, and signs each window's record.
 * `Complete.lean`: `complete`, `witness`, `unsigned_accepted`, `period_witness`.
 * `Adapter.lean`: the only file that reads Core: `sound_of_run`, `carries`, `arrivals`, `arrivals_length`.
 
-## Headlines
+Headlines:
 
 * `sound` (**conditional** on the attester; error 0): if the records check accepts and every published record is signed,
   then at every bucket each egress link released the declared schedule's row and every boundary link was complete, or two
@@ -50,27 +50,10 @@ records what it releases bucket by bucket, and signs each window's record.
   the declaration and the attester's message in that run's own history.
 * `complete`: an honest signed unit is accepted by the records check.
 
-## Every remaining assumption
-
-| Premise | Status | Where | Used by |
-|---|---|---|---|
-| `Device.Honest`: the attester watched every bucket and signed only true records | **assumption** (`trusted-device`, and its placement on the links) | `Relation.lean` | `sound` |
-| `Device.Unforged`: no signature the run published is a forgery | **assumption** (LMS) | same | `sound` |
-| SHA-512 collisions | not assumed: an explicit pair among the run's strings | `Collides` | `sound` |
-| `AllCertified`: every published record is signed | a condition on the published records, which the records check does not ask | `Sound.lean` | `sound` |
-| `Run.Trusted`: the attester runs its code | **assumption** (`trusted-device`) | `Leak.lean` | `secrets_le`, `window_error` |
-| `Run.Registers` (`CertifierRegisters`), `Compiled.KS` | **open** in the lock | same | `secrets_le`; `KS` also `window_error` |
-| `CommitmentScheme.Binds` | **assumption** (the trace's commitment binds) | same | `secrets_le`, `window_error` |
-| `Run.Shaped` | the run's own shape: partitions, caps, a decoder | same | `secrets_le`, `window_error` |
-| `Run.Counted`: the check's numbers are at least the run's | **open**: caps, jitter and `free` are the caller's, the counts of incorrect blocks unverified answers' | same | `secrets_le` |
-| `Run.AcceptedHeld`: accepted windows hold the registered values, with bounded jitter | **open** | same | `accepted_secrets_le` |
-| `Core.Observes`: the attester's rows are the link's bits, at its clock, padding included | **open** | `Adapter.lean` | `carries`, `arrivals` |
-| `Mediated`, `Fits` | Core's premises on the hardware; no deployed check bears on them | Core | `arrivals` |
-
-**Where Lean stops.** The relay is Python. What its key signs enters as `Device.log`, and that a signed record is what
+Where Lean stops: the relay is Python. What its key signs enters as `Device.log`, and that a signed record is what
 crossed the link is `Device.Honest`. That no traffic passes beside it is `Mediated`, which no deployed check tests.
 
-## What this does not show
+Not shown:
 
 * That an accepted period is one whose windows are good, or that `K` covers the run: `AcceptedHeld` and `Counted`.
 * Anything of a unit's ingress content: the records check asks one complete record a window and compares nothing in it.
@@ -80,7 +63,31 @@ crossed the link is `Device.Honest`. That no traffic passes beside it is `Mediat
   parameters digests, and `period_witness` a period of no execution phase. A period with one is the deployed tree's open
   `RowsExecutionPhaseAccepted`.
 
-## For Core: what looks wrong (recorded, not fixed)
+Imported from the deployed tree: both checks; `Properties.NetworkRecords` and its proofs; `Properties.NetworkPeriod`
+and its proofs; the head, tree and message bindings (`Proofs.Properties.Certifier.Check`); the counting and leak theorems
+(`Proofs.Certifier`).
+
+## Assumptions
+
+| Name | Taken by | Status |
+|---|---|---|
+| no SHA-512 collision | nothing | proved: a break is an explicit pair among the run's strings (`Collides`) |
+| `Device.Honest`: the attester watched every bucket and signed only true records | `sound` | conditional (`trusted-device`, and its placement on the links) |
+| `Device.Unforged`: a published signature that verifies on the message its certificate names is the attester's | `sound` | conditional (LMS) |
+| `AllCertified`: every published record is signed | `sound` | conditional, on the published records; the records check does not ask it |
+| `Run.Trusted`: the attester runs its code | `secrets_le`, `window_error` | conditional (`trusted-device`) |
+| `CommitmentScheme.Binds`: the trace's commitment binds | same | conditional |
+| `Run.Shaped`: partitions, caps, a decoder | same | conditional: the run's own shape |
+| `Compiled.KS` | same | open in the lock |
+| `Run.Registers` (`CertifierRegisters`) | `secrets_le` | open in the lock |
+| `Run.Counted`: the check's numbers are at least the run's | `secrets_le` | open: caps, jitter and `free` are the caller's, the counts of incorrect blocks unverified answers' |
+| `Run.AcceptedHeld`: accepted windows hold the registered values, with bounded jitter | `accepted_secrets_le` | open |
+| `Core.Observes`: the attester's rows are the link's bits, at its clock, padding included | `carries`, `arrivals` | open |
+| `Mediated`, `Fits` | `arrivals` | conditional: Core's premises on the hardware; no deployed check bears on them |
+
+## For Core
+
+What looks wrong (recorded, not fixed):
 
 * **The check that compares traffic with a declaration is not the one that runs.** Onsite's list has the period check
   (`CoreOnsite.lean:100`); the records check has only `lean_audit.py:281`, which tests call. No Lean composes them.
@@ -97,9 +104,5 @@ crossed the link is `Device.Honest`. That no traffic passes beside it is `Mediat
 * **Core's count is the link's rate** (checked: `arrivals_length`): with padding on the wire each bucket delivers `r · 8B`
   bits whatever was declared, so the declared frames lower no count of delivered bits.
 * **Core's `Rounds.network` has one message**, the attester's. The deployed run also needs the prover's opening or answers,
-  so the statement must carry them (`Core.check`).
-
-**Imported from the deployed tree**: both checks; `Properties.NetworkRecords` and its proofs; `Properties.NetworkPeriod`
-and its proofs; the head, tree and message bindings (`Proofs.Properties.Certifier.Check`); the counting and leak theorems
-(`Proofs.Certifier`).
+  so the declaration must carry them (`select` in `Core.sound_of_run`).
 -/
