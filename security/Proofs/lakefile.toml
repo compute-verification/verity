@@ -81,6 +81,7 @@ roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "
   "Proofs.Flock.Argument.Masked.Sources.Lig.Lane",
   "Proofs.Flock.Argument.Masked.Sources.Inner",
   "Proofs.Flock.Argument.Masked.Assemble",
+  "Proofs.Flock.Argument.Masked.Final",
   "Proofs.Flock.Argument.Masked.Final.L0",
   "Proofs.Flock.Argument.Masked.Shvzk",
   "Proofs.Constructions", "Proofs.Constructions.Merkle", "Proofs.Constructions.Policy", "Proofs.Constructions.Registration", "Proofs.Constructions.Pous", "Proofs.Constructions.Pouw", "Proofs.Constructions.Poub", "Proofs.Constructions.Network", "Proofs.Constructions.Wipe",
