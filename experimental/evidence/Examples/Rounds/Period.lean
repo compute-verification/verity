@@ -14,7 +14,7 @@ def checkRead (i : Fin 2) (elapsed : Nat) (rows : Store.Data) (xs : List Message
     let clock : Store.Clocks := ⟨fun _ => elapsed,0,0,0⟩
     return Store.checkRead (Store.audit rows) clock i (← unpack 3 q) (← unpack 8 r) : Option Bool).getD false
 
-def space : Protocol Input :=
+def space : Graph Input 1 :=
   pous "P" "A" "V" 2 .witness (fun i => (.address i,3)) .read
     (fun x q => do return List.ofFn (x (Store.address (← unpack 3 q))))
     (fun i elapsed => onStatement readStore (checkRead i elapsed))
@@ -27,7 +27,7 @@ def checkPass (times : Nat × Nat × Nat) (rows : Store.Data) (xs : List Message
     return Store.checkPass (Store.audit rows) clock (← unpack 8 s) (← unpack 146 r)
       (← unpack 1 q) (← unpack 32 o) : Option Bool).getD false
 
-def bandwidth : Protocol Input :=
+def bandwidth : Graph Input 1 :=
   poub "P" "A" "V" .witness (.seed,8) .position .pass
     (fun x s => do return List.ofFn (Store.receipts x (← unpack 8 s)).get)
     (fun q _ _ => some (List.ofFn q))
@@ -38,36 +38,37 @@ def bandwidth : Protocol Input :=
 
 /-- The attester supplies one public table before either challenge.
     Both checks use that table. Only the verifier compares it with the declaration. -/
-def memory : Except String (Protocol Input) := do
-  let tests ← interleave [space,bandwidth] 1
-  let probes ← (source "A" .stored store).connect 1 tests
-  let same := verdict (I := Input) "V" [0,1] (onStatement readCommitments fun d xs => xs == [storeRoots d])
-  (probes.under 1 ++ [same]).conjunction "V" 1
+def memory : Except String (Graph Input 1) :=
+  memoryAccounting "A" "V" .stored store space bandwidth
+    (onStatement readCommitments fun d xs => xs == [storeRoots d])
 
 def checkTraffic (d : Commitments) (msg : Message) :=
   (unpack (Link.slots.length * 13 + 1) msg).any (Link.check (k := 12) d)
 
-def traffic : Protocol Input :=
+def traffic : Graph Input 1 :=
   network "N" "V" .traffic (fun obs => List.ofFn (Link.report obs).get) readCommitments
     checkTraffic
 
 -- These labels let the example's proofs locate each child under reordering.
 -- Only the protocols participate in execution.
-def audits : Except String (List (String × Protocol Input)) := do
+def audits : Except String (List (String × Graph Input 1)) := do
   return [("registration",registration), ("compute",← compute), ("memory",← memory), ("network",traffic)]
 
-def combined (argument := proof) (publish := roots) := do
-  period (I := Input) "V" (source "P" .witness publish) permitted argument ((← audits).map Prod.snd)
+def combinedGraph (argument := proofGraph) (publish := roots) := do
+  period (I := Input) "V" (Graph.source "P" .witness publish) permitted argument ((← audits).map Prod.snd)
+
+def combined (argument := proofGraph) (publish := roots) :=
+  (combinedGraph argument publish).bind lower
 
 theorem issued : VerifierRounds proof "V" [(.stageOne,2),(.stageTwo,1)] :=
   ⟨rfl,rfl,_,_,rfl⟩
 
 theorem workIssued (tiles : List (Fin 4)) :
-    VerifierRounds (work tiles) "V" [(.salt,8),(.tile,2)] :=
+    VerifierRounds ((lower (work tiles)).toOption.get (by rfl)) "V" [(.salt,8),(.tile,2)] :=
   ⟨rfl,rfl,_,_,rfl⟩
 
 -- Forwarding a registration value cannot fill a challenge slot.
-example : ¬VerifierRounds registration "V" [(.stageOne,2)] := by
+example : ¬VerifierRounds ((lower registration).toOption.get (by rfl)) "V" [(.stageOne,2)] := by
   intro ok
   let asksRegistration : Round Input → Bool
     | ⟨_,_,.ask .registration,_,_⟩ => true

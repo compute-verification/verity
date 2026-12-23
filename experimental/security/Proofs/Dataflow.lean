@@ -34,6 +34,14 @@ theorem foldM_rewire (p : Dataflow Op I O) (f : I → J) (x : J → V) :
     funext i
     cases i <;> rfl
 
+  | loop _ _ _ _ ih =>
+    simp only [rewire,foldM,ih]
+    congr 1
+    funext r
+    congr 1
+    funext i
+    cases i <;> rfl
+
 /-- Connecting a child evaluates the parent once, including its effects. -/
 theorem foldM_plug (p : Dataflow Op I J) (q : Dataflow Op (I ⊕ J) O) (x : I → V) :
     (p.plug q).foldM perform choose x =
@@ -63,46 +71,26 @@ theorem foldM_plug (p : Dataflow Op I J) (q : Dataflow Op (I ⊕ J) O) (x : I �
     funext i
     cases i <;> rfl
 
-/-- Ordinary functional scan as a reference for the expanded graph. -/
-def iterateM (f : ((S ⊕ X) → V) → m ((S ⊕ Y) → V)) :
-    (n : Nat) → (Batch S n X → V) → m (Batch S n Y → V)
-  | 0, x => pure <| Sum.elim (fun s => x (.inl s)) fun z => Fin.elim0 z.1
-  | n+1, x => do
-    let first ← f (Sum.elim (fun s => x (.inl s)) fun a => x (.inr (0,a)))
-    let tail ← iterateM f n (Sum.elim (fun s => first (.inl s)) fun (i,a) => x (.inr (i.succ,a)))
-    return Sum.elim (fun s => tail (.inl s)) fun (i,y) =>
-      Fin.cases (first (.inr y)) (fun j => tail (.inr (j,y))) i
+  | loop _ _ _ _ ih =>
+    simp only [plug,foldM,ih,foldM_rewire,bind_assoc]
+    congr 1
+    funext r
+    congr 1
+    funext y
+    congr 1
+    funext i
+    cases i <;> rfl
 
-private theorem precomp (f : J → V) (g : I → J) (h : K → J) :
-    f ∘ Sum.elim g h = Sum.elim (fun i => f (g i)) (fun k => f (h k)) := by
-  funext a; cases a <;> rfl
+theorem foldM_scanIndexed {n : Nat} (p : Fin n → Dataflow Op (S ⊕ X) (S ⊕ Y))
+    (x : Batch S n X → V) :
+    (scanIndexed p).foldM perform choose x = iterateM (fun i => (p i).foldM perform choose) x := by
+  simp only [scanIndexed,foldM]
+  have eq : ∀ y : Batch S n Y → V, Sum.elim x y ∘ Sum.inr = y := fun _ => rfl
+  simp only [eq,Function.comp_id,bind_pure]
 
 theorem foldM_scan (p : Dataflow Op (S ⊕ X) (S ⊕ Y)) (n : Nat) (x : Batch S n X → V) :
-    (p.scan n).foldM perform choose x = iterateM (p.foldM perform choose) n x := by
-  induction n with
-  | zero =>
-    simp only [scan,foldM,iterateM]
-    congr 1
-    funext i
-    cases i with
-    | inl => rfl
-    | inr z => exact Fin.elim0 z.1
-  | succ n ih =>
-    simp only [scan,iterateM,foldM_plug,foldM_rewire,foldM,ih]
-    have head : (x ∘ Sum.map id (fun a : X => ((0 : Fin (n+1)),a))) =
-        Sum.elim (fun s => x (.inl s)) fun a => x (.inr (0,a)) := by
-      funext j; cases j <;> rfl
-    rw [head]
-    simp only [precomp,Sum.elim_inl,Sum.elim_inr]
-    congr 1
-    funext first
-    congr 1
-    funext tail
-    congr 1
-    funext i
-    cases i with
-    | inl s => rfl
-    | inr z => obtain ⟨i,y⟩ := z; cases i using Fin.cases <;> rfl
+    (p.scan n).foldM perform choose x = iterateM (fun _ => p.foldM perform choose) x :=
+  foldM_scanIndexed perform choose (fun _ => p) x
 
 section Pure
 private theorem bind_id {α β : Type} (x : Id α) (f : α → Id β) : (x >>= f) = f x := rfl
@@ -114,24 +102,26 @@ variable (eval : ∀ {n}, Op n → (Fin n → V) → V)
 
 private theorem no_carry (f : (Empty ⊕ X → V) → (Empty ⊕ Y → V))
     (n : Nat) (x : Batch Empty n X → V) (i : Fin n) (y : Y) :
-    iterateM (m := Id) f n x (.inr (i,y)) =
+    iterateM (m := Id) (fun _ => f) x (.inr (i,y)) =
       f (Sum.elim Empty.elim fun a => x (.inr (i,a))) (.inr y) := by
   induction n with
   | zero => exact Fin.elim0 i
   | succ n ih =>
     cases i using Fin.cases with
     | zero =>
-      simp only [bind_id,pure_id,iterateM,Sum.elim_inr,Fin.cases_zero]
+      simp only [bind_id,pure_id,iterateM,Sum.elim_inr]
+      change f (Sum.elim (fun s => x (.inl s)) fun a => x (.inr (0,a))) (.inr y) = _
       congr 2
       funext a
       cases a
     | succ i =>
-      simp only [bind_id,pure_id,iterateM,Sum.elim_inr,Fin.cases_succ,ih]
+      simp only [bind_id,pure_id,iterateM,Sum.elim_inr,ih]
+      rfl
 
 /-- Every output uses only the corresponding item's inputs. -/
 theorem foldM_map (p : Dataflow Op X Y) (n : Nat) (x : Fin n × X → V) (i : Fin n) (y : Y) :
     (p.map n).foldM (m := Id) eval choose x (i,y) = p.foldM (m := Id) eval choose (fun a => x (i,a)) y := by
-  simp only [bind_id,pure_id,map,foldM_plug,foldM_rewire,foldM_scan,foldM,Function.comp_apply,
+  simp only [bind_id,pure_id,map,mapIndexed,foldM_plug,foldM_rewire,foldM_scanIndexed,foldM,Function.comp_apply,
     Sum.elim_inr,no_carry,id_eq]
   rfl
 
