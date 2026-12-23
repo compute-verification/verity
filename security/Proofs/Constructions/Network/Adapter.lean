@@ -1,7 +1,6 @@
+import Proofs.Constructions.Core
 import Proofs.Constructions.Network.Sound
-import security.Proofs.Protocols.Composition
 import security.Proofs.Protocols.Network
-import verity.protocols.accounting.Attestation
 
 /-!
 # Network accounting and Core: the check in the period, and what crossed a monitored link
@@ -26,80 +25,26 @@ namespace Verity.Constructions.Network.Core
 
 open NetworkVerifier.Check (Params Evidence)
 open Verity (Pebbling Placement CircuitDescription Mediated)
+open Verity.Constructions.Core (AcceptedRun accepted accepted_iff)
 
 /-! ## The check in Core's round -/
 
-/-- The records check on the attester's message, for `Rounds.network`: the statement holds the parameters and the
-opening, and `read` decodes the message to the published records. -/
-def check (read : Rounds.Message → Option NetworkVerifier.Records.Commitment)
-    (s : Params × NetworkVerifier.Records.ByteEvidence) (m : Rounds.Message) : Bool :=
-  (read m).any fun c => match recordsCheck s.1 c s.2 with | .accept .. => true | _ => false
-
-/-- A message that passes holds records the deployed check accepts, so `sound` applies to it. -/
-theorem check_true {read : Rounds.Message → Option NetworkVerifier.Records.Commitment}
-    {s : Params × NetworkVerifier.Records.ByteEvidence} {m : Rounds.Message} (h : check read s m = true) :
-    ∃ c, read m = some c ∧ ∃ pub prof, recordsCheck s.1 c s.2 = .accept pub prof := by
-  obtain ⟨c, hc, ok⟩ := (Option.any_eq_true _ _).1 h
-  refine ⟨c, hc, ?_⟩
-  split at ok
-  · exact ⟨_, _, ‹_›⟩
-  · cases ok
-
-/-- A child of the period has its rounds in the period's schedule, reading only the declaration. -/
-theorem placed_of_mem {I : Rounds.Inputs} {X : Type} {g : Rounds.Protocol I} {env : X → ℕ} {ids : List ℕ}
-    {child : Verity.Dataflow (Rounds.Action I) X Unit} : ∀ {gs : List (Verity.Dataflow (Rounds.Action I) X Unit)}
-      {rs : List Rounds.Projection}, Rounds.Projects g env ids gs rs → child ∈ gs →
-        ∃ r ∈ rs, Rounds.Placed g child env r.positions (fun _ => r.result) []
-  | [], _, _, mem => nomatch mem
-  | _ :: _, [], h, _ => h.elim
-  | _ :: _, r :: _, h, mem => by
-    rcases List.mem_cons.mp mem with rfl | mem
-    · exact ⟨r, List.mem_cons_self, h.2.1⟩
-    · obtain ⟨r', hr, at_⟩ := placed_of_mem h.2.2 mem
-      exact ⟨r', List.mem_cons_of_mem _ hr, at_⟩
-
-open Rounds in
-/-- **An accepted run of Core's period holds records the deployed check accepts.** Where `Rounds.network` with this check
-is one of the period's accounting children, an accepted run has a declaration `d` that states `s`, and a message `r` in
-its own history that reads as records `c`; and at every attester that is honest and unforged on signed records, the
+/-- **An accepted run of Core's period holds records the deployed check accepts** (`Core.AcceptedRun.report`): where
+`Rounds.network` with this check is one of the period's accounting children, its declaration `d` states `s`, and the message
+`r` at the attester's round reads as records `c`; and at every attester that is honest and unforged on signed records, the
 traffic it saw is the declared program's, or a named SHA-512 collision. -/
-theorem sound_of_run {I : Inputs} {n : ℕ} {Op : ℕ → Type} {X : Type} {p v attester : Party} {g : Protocol I}
-    {decl : Graph I 0} {policy : Message → Bool} {proof : Graph I 1} {accounting : List (Graph I 1)}
-    {input : I attester X} {observe : X → Message}
-    {select : Message → Option (Params × NetworkVerifier.Records.ByteEvidence)}
-    {read : Message → Option NetworkVerifier.Records.Commitment}
-    (built : (period v decl policy proof accounting).bind lower = .ok g)
-    (mem : network attester v input observe select (check read) ∈ accounting) (other : v ≠ p)
-    (eval : ∀ {k}, Op k → Bits k → Bool) (P : Verity.Program Op n) (t : Verity.Properties.RunInputs I n)
-    (yes : (Verity.Properties.observe eval g p v 0 P t).verdict = some true) :
-    ∃ (l : Layout g v decl (policyCheck v policy :: proof :: accounting)) (m : History) (i : ℕ) (d r : Message)
-      (s : Params × NetworkVerifier.Records.ByteEvidence) (c : NetworkVerifier.Records.Commitment),
-      Verity.Program.play g p t.input t.reply = .ok m ∧ m[l.d]?.join = some d ∧ select d = some s ∧
-      m[i]?.join = some r ∧ read r = some c ∧
+theorem sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.Party} {policy : Rounds.Message → Bool}
+    {accounting : List (Rounds.Graph I 1)} {input : I attester X} {observe : X → Rounds.Message}
+    {select : Rounds.Message → Option (Params × NetworkVerifier.Records.ByteEvidence)}
+    {read : Rounds.Message → Option NetworkVerifier.Records.Commitment} (run : AcceptedRun I p v policy accounting)
+    (mem : Rounds.network attester v input observe select (fun s r => (read r).any fun c => accepted (recordsCheck s.1 c s.2)) ∈ accounting) :
+    ∃ m d s i r c, run.Declared m d ∧ select d = some s ∧ run.SentBy attester m i r ∧ read r = some c ∧
       ∀ D : Device s.1, AllCertified c → D.Honest → D.Unforged (certifiedOf c) →
         Relation s.1 s.2.toEvidence D.seen ∨ ∃ eg ig, Properties.Certifier.ParamsDigests s.1 eg ig ∧
           Collides (D.Hashed (certifiedOf c) s.2.toEvidence eg) := by
-  obtain ⟨l⟩ := period_layout built
-  obtain ⟨m, d, ran, hd, -, every⟩ := l.accepted eval P t yes
-  obtain ⟨r, hr, at_⟩ := placed_of_mem l.projected (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ mem))
-  obtain ⟨i, _, _, -, rest⟩ := Placed.step.mp at_
-  obtain ⟨j, _, _, test, done⟩ := Placed.step.mp rest
-  have hj : j = r.result := congrFun (Placed.ret.mp done).1 ()
-  subst hj
-  obtain ⟨_, wire⟩ := Protocol.at_unmark test
-  obtain ⟨xs, args, ok⟩ := Verity.Properties.answered t ran wire other (every r hr)
-  change [l.d, i].mapM (fun k => m[k]?.join) = some xs at args
-  cases report : m[i]?.join with
-  | none => simp [List.mapM_cons, hd, report] at args
-  | some msg =>
-    simp only [List.mapM_cons, List.mapM_nil, hd, report, Option.pure_def, Option.bind_eq_bind, Option.bind_some,
-      Option.some.injEq] at args
-    subst args
-    change some [(select d).any fun s => check read s msg] = some [true] at ok
-    obtain ⟨s, hs, ok⟩ := (Option.any_eq_true _ _).1 (List.cons.inj (Option.some.inj ok)).1
-    obtain ⟨c, hc, pub, prof, acc⟩ := check_true ok
-    exact ⟨l, m, i, d, msg, s, c, ran, hd, hs, report, hc, fun D signed honest unforged =>
-      sound acc signed honest unforged⟩
+  obtain ⟨m, d, s, i, r, c, hd, hs, hr, hc, ok⟩ := run.report mem
+  obtain ⟨_, _, ok⟩ := accepted_iff.1 ok
+  exact ⟨m, d, s, i, r, c, hd, hs, hr, hc, fun D signed honest unforged => sound ok signed honest unforged⟩
 
 /-! ## The link's values -/
 
