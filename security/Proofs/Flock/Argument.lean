@@ -61,6 +61,8 @@ import Proofs.Flock.Argument.TwoStage.Registered
 import Proofs.Flock.Argument.TwoStage.Fibre
 import Proofs.Flock.Argument.TwoStage.Run
 import Proofs.Flock.Argument.Masked.Table
+import Proofs.Flock.Argument.Masked.Headline
+import Proofs.Flock.Argument.Masked.Collisions
 
 /-!
 # Flock at Core's run: the reader's map
@@ -108,7 +110,18 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   (`two_stage_run`, `two_stage_run_25`, `two_stage_run_unexplained`).
 * `Masked/Table.lean`: the masked table of what masked setup returns (`maskedTable_of_setupHidden`): over the
   statement this chain reads, with a mask slot (`MaskSlot`) and at Flock ZK's parameters (`TabZK.M1`).
-  `Masked/Plan.lean`, imported by no umbrella, states what the masked chain is to prove at Core's run.
+* The masked profile (`Masked.ops`) differs from the plain one in `Ops` alone, and the run's lemmas that read only
+  the decision are stated once over `o : Ops` (`Run/Ops.lean`: `settingWith_ok`, `decisionWith_verify`,
+  `verifyWith_ok`; `Run/Session.lean`: `runAtWith`, `acceptsWith_out`), the plain ones read at `Plain.ops`.
+  Knowledge soundness from a simulation is stated once over the game (`knowledge_sound_sim`), with the plain table
+  (`knowledge_sound_code`) and the masked table (`Masked/Knowledge.lean`, `knowledge_sound_masked_code`) its instances.
+* `Masked/Plan.lean`: the masked chain's statements at Core's run, at `Masked.ops`. `Masked/Setup.lean` proves the
+  first two: masked setup gives the deployed masked table (`maskedTable_of_setup`) and the masked decision is
+  `Zk.verify` on the record written from the messages (`decisionIsZkVerify`). `Masked/Headline.lean` proves the
+  masked headlines, `knowledge_sound_of_masked_setting` and `sound_of_masked_setting`, from `Plan.SimulatesZk`,
+  which is **not proved**: that Core's masked runs are plays of the masked table game. `Masked/Collisions.lean`
+  bounds the masked knowledge error with every prover term its deployed finder's collision probability
+  (`Masked.knowledgeError_le_found`), as `Table/Collisions.lean` does the plain one's.
 
 The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
 
