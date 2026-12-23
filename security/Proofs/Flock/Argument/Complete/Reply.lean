@@ -81,4 +81,28 @@ def honestReply (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt
           (proofs.getD (p - frames) .empty)).map List.ofFn
       | .error _ => none
 
+/-- **The honest reply function over a session program** `sess`, a function of the answers the session has had (its
+sends' bodies and its verdict), with the nonce `nonce`. It is `honestReply`'s body with the session abstracted: at each
+position it runs `sess` on the coins the earlier messages hold and sends what the session sends there. -/
+def honestReplyWith (sess : (ℕ → Hash.Msg) → Except String (String × Array ByteArray) × Array Hash.Msg)
+    (s : Setting) (nonce : ByteArray) : Rounds.Reply Ask := fun p _ xs =>
+  let run := sess (answers xs)
+  let frames := 5 + 2 * (2 * s.schedule.plan.length)
+  .ok <|
+    if p = 0 then some (ofBytes (FlockComplete.fitBytes 32 nonce))
+    else if p = 2 then
+      ((run.2[0]?.bind fun body => linkOf (0 :: body)).bind fun link => link.1[0]?).map ofBytes
+    else if p = 4 then some (ofBytes ⟨Array.replicate (16 * s.spec.points) 0⟩)
+    else if p < frames then run.2[1 + (p - 5) / 2]?.map fun body => ofBytes (Claims.ofMsg body)
+    else match run.1 with
+      | .ok (_, proofs) =>
+        (Verity.Flock.encodeProof s.schedule.bound s.profile.files.tags.table (p - frames)
+          (proofs.getD (p - frames) .empty)).map List.ofFn
+      | .error _ => none
+
+/-- The plain honest reply is `honestReplyWith` at the plain session. -/
+theorem honestReply_eq_with (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
+    (ρ : ByteArray × FlockComplete.Tape) :
+    honestReply H s t w ρ = honestReplyWith (fun A => FlockComplete.sessionS H A s.spec #[t] w ρ.2) s ρ.1 := rfl
+
 end FlockArgument

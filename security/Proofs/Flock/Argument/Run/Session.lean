@@ -85,6 +85,14 @@ theorem live_follows (s : Setting) (prover : Rounds.Reply Ask) (first : Message)
 def runAt (s : Setting) (first : Message) (prover : Rounds.Reply Ask) (ω : Live s) : Except String History :=
   Protocol.interact (protocol s) (live s prover first ω)
 
+/-- **Core's run of the profile `o`'s protocol** `protocolWith o s` against one prover at given coins; `runAt` is it at
+the plain profile (`runAt_eq_with`). -/
+def runAtWith (o : Ops) (s : Setting) (first : Message) (prover : Rounds.Reply Ask) (ω : Live s) :
+    Except String History :=
+  Protocol.interact (protocolWith o s) (live s prover first ω)
+
+theorem runAt_eq_with (s : Setting) : runAt s = runAtWith Verity.Flock.Plain.ops s := rfl
+
 /-- Core's run ended with the verdict one. -/
 def Accepted (s : Setting) (run : Except String History) : Prop :=
   ∃ h, run = .ok h ∧ h[s.schedule.turns.length]?.join = some [true]
@@ -93,6 +101,14 @@ def Accepted (s : Setting) (run : Except String History) : Prop :=
 `protocol_accepted` this is `Flock.verify … = .ok ()` on the record written from the run's messages. -/
 abbrev accepts (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) : Prop :=
   Accepted s (runAt s first prover ω)
+
+/-- The run of the profile `o`'s protocol ends with the verdict one, as an event over the live coins. -/
+abbrev acceptsWith (o : Ops) (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) : Prop :=
+  Accepted s (runAtWith o s first prover ω)
+
+/-- The plain event is `acceptsWith` at the plain protocol. -/
+theorem accepts_eq_with (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) :
+    accepts s prover first ω = acceptsWith Verity.Flock.Plain.ops s prover first ω := rfl
 
 /-- The prover's reply at a position to the messages it reads; `none` when it sends nothing or stops. -/
 private def say (prover : Rounds.Reply Ask) (i : ℕ) (xs : List Message) : Option Message :=

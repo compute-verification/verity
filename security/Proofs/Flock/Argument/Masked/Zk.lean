@@ -1,0 +1,283 @@
+import Proofs.Flock.Argument.Masked.Complete
+import Proofs.Flock.Argument.Masked.Table
+import Proofs.Flock.Soundness.Discharge.ZkEveryCoin.Headline
+import Proofs.Flock.Soundness.Discharge.Composed.Setup
+import Proofs.Flock.Soundness.CROnly.Hiding
+import Proofs.Flock.Claims.ZK.ExeLayout
+import Proofs.Flock.Claims.ZK.MaskTape
+import Proofs.Flock.Veil
+
+/-!
+# Special honest-verifier zero knowledge of the masked argument at Core's run
+
+The masked table model (`Composed.coinedOf P Tz t`, at the table `Masked.setup`'s statement gives,
+`maskedTable_of_setup`) is simulated at every coin vector of its own, refused ones included, within `2·|LeafPos|·δ₁`
+(`ZkEveryCoin.coin_close_le`: Lemma B where the honest prover goes on, the cut view where it stops). This module reads
+that at Core's run.
+
+* `windowZk`: **the honest prover's tape window**, concrete and finite: the 32-byte nonce and one executable cell
+  (`Claims.ZKMal.Masked.ExeCell`, each field of the masked tape at its executable index, the mask slot's words among them),
+  read as the masked tape by `exeTape` with the cell's mask words (`maskTape`).
+* `CoreReading`: **the reading of the model at Core's coins**: the table's coin vector at Core's coins `(first, ω)`
+  (`cz`), and the prover's message at each position as a function of the table's output there (`msgs`). Neither reads a
+  witness.
+* `simZk R w0`: **the simulator**. At Core's coins `c` it draws the table simulator's output (`ZkEveryCoin.simAll`, on the
+  dummy witness `w0` and uniform simulator randomness and salts), and runs `Masked.protocol s` at `c` against the reply
+  function that sends that output read as Core's messages (`replyOf`). It reads the statement, the coins and `w0`, and
+  no witness.
+* `Realizes R wit`: **open**, the refinement: on a witness satisfying `t`, at every Core coin vector, the honest run's
+  law over the window is the run against the honest table output read the same way, `wit w` the model's witness.
+* `shvzk_of_reading`: `Verity.Security.SHVZK` at Core's run for `simZk R w0`, within `2·|LeafPos|·δ₁`, from `Realizes`,
+  `CoinedOK` and the region values' publicity; `δ₁` the hm96 gap at the pinned key (`δ₁`, `hm96Hiding_gap`: no
+  hypothesis). `shvzk_of_masked_fitted` at a fitted masked session, with `|LeafPos| = nPreZk t` (`card_leafPos_eq`, the
+  plan's second caveat `logLen_eq_d` among its steps) and so the error `εZk t`.
+* `εZk_le`: `εZk t ≤ 2^-128` at `nPreZk t ≤ 2^64` under `PinnedGapSmall`.
+
+The plan's first caveat: every hm96 leaf of the run's view is among the model's `Pre` (`LeafPos`): level 0's
+codeword positions, each repetition's pads positions and `τ`'s commitment, both repetitions. The proof frames' other
+leaves (levels ≥ 1) carry no hiding salt the model draws: they are the Ligerito prover `P`'s bytes, a function of the
+masked values and the coins, inside `Table.View`. `card_leafPos_eq` counts `LeafPos` at `nPreZk t`; that Core's
+messages carry no other hiding leaf is part of `Realizes`.
+-/
+
+set_option autoImplicit false
+
+namespace FlockArgument.Masked
+
+open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy
+open FlockSoundness FlockSoundness.Discharge FlockSoundness.Discharge.Composed FlockSoundness.Discharge.ZkEveryCoin
+open FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge.ZkSession
+open Rounds (Message History)
+open scoped ENNReal
+
+local notation "𝔽" => FlockLevel3.GF128
+
+set_option synthInstance.maxSize 100000
+set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view's and the randomness's product types
+
+/-! ## The plan's second caveat: level 0's length is the executable's `d` -/
+
+/-- Level 0 of `Zk.schedule`'s schedule has `d = cols + rate`, and two levels or more. -/
+def level0Seam (wide : Bool) (m : ℕ) : Bool :=
+  match _root_.Flock.Zk.schedule wide m with
+  | .ok (sch, _) => (sch.levels.getD 0 default).d == (sch.levels.getD 0 default).cols + (sch.levels.getD 0 default).rate
+      && decide (2 ≤ sch.levels.size)
+  | .error _ => true
+
+/-- **Every `m` `Zk.schedule` accepts meets `level0Seam`**, by the kernel's evaluation. -/
+theorem level0Seam_all (wide : Bool) : ∀ m, 25 ≤ m → m ≤ 35 → level0Seam wide m = true := by
+  intro m h1 h2; cases wide <;> interval_cases m <;> decide +kernel
+
+/-- **The plan's second caveat**: the model's level-0 codeword length (`(schedOf sch).level₀.logLen`) is the
+executable's level-0 `d`, at every schedule `Zk.schedule` returns. -/
+theorem logLen_eq_d {wide : Bool} {m : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
+    (h : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) :
+    (schedOf sch).level₀.logLen = (sch.levels.getD 0 default).d := by
+  obtain ⟨h1, h2, -⟩ := ZkLink.schedule_spec h
+  have hs := level0Seam_all wide m h1 h2
+  unfold level0Seam at hs
+  rw [h] at hs
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hs
+  obtain ⟨hd, hsz⟩ := hs
+  have hne : sch.levels.toList ≠ [] := List.ne_nil_of_length_pos (by rw [Array.length_toList]; omega)
+  obtain ⟨l, ls, hl⟩ := List.exists_cons_of_ne_nil hne
+  have h0 : sch.levels.getD 0 default = l := by
+    rw [Array.getD_eq_getD_getElem?, ← Array.getElem?_toList, hl]; rfl
+  simp only [Accounting.Schedule.level₀, schedOf, hl, List.map_cons, List.headD_cons, Accounting.Level.logLen, levelOf]
+  rw [h0] at hd ⊢
+  omega
+
+/-! ## The tape window -/
+
+/-- **The honest prover's finite tape**: a finite type `Tp` read as a masked tape, whose uniform law is the honest
+prover's randomness. -/
+structure TapeWindow where
+  Tp : Type
+  [fin : Fintype Tp]
+  [ne : Nonempty Tp]
+  tape : Tp → ByteArray × FlockComplete.TapeZk
+
+attribute [instance] TapeWindow.fin TapeWindow.ne
+
+/-- The masked tape of one executable cell: `exeTape` at the cell (every table reads it; the run has one), its mask words
+table `0`'s slot bits (`TapeZk.mask`, `wordOfBits`). -/
+noncomputable def maskTape (cell : Claims.ZKMal.Masked.ExeCell) : FlockComplete.TapeZk :=
+  { Claims.ZKMal.Masked.exeTape (fun _ => cell) with
+    mask := fun c k => if c = 0 then
+      (if hk : k < 2 ^ 35 then Claims.ZKMal.Masked.wordOfBits (cell.1.1 ⟨k, hk⟩) else 0) else 0 }
+
+/-- **The window**: the nonce's 32 bytes and one executable cell, each field of the masked tape at its executable
+index. -/
+noncomputable def windowZk : TapeWindow where
+  Tp := (Fin 32 → UInt8) × Claims.ZKMal.Masked.ExeCell
+  fin := @instFintypeProd _ _ inferInstance Claims.ZKMal.Masked.ExeCell.fintype
+  ne := ⟨(fun _ => 0, Classical.arbitrary _)⟩
+  tape x := (⟨Array.ofFn x.1⟩, maskTape x.2)
+
+/-! ## The view and the simulator -/
+
+/-- **What the verifier observes of one run**: the history Core's run of `Masked.protocol s` leaves, every position's
+message, or the run's error. Its verdict round reads every earlier position, so this is its whole view. -/
+def viewZk (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) : Except String History :=
+  runAtWith Verity.Flock.Masked.ops s first prover ω
+
+/-- The reply function that sends `msgs p` at each position. -/
+def replyOf (msgs : ℕ → Option Message) : Rounds.Reply Ask := fun p _ _ => .ok (msgs p)
+
+/-- **The reading of a table model at Core's coins**: the table's coin vector at Core's coins (`cz`), and each position's
+message as a function of the table's output there (`msgs`). It reads no witness. -/
+structure CoreReading (C : CoinedSetup) (s : Setting) where
+  cz : Message × Live s → CoinsZK C.Rest
+  msgs : ∀ c : Message × Live s, (C.T (cz c)).tab.View ⊕ (C.T (cz c)).tab.Cut → ℕ → Option Message
+
+variable {C : CoinedSetup} {s : Setting}
+
+/-- **The simulator** at Core's coins `c`: the table simulator's output at `R.cz c` on the dummy witness `w0`
+(`simAll`), over uniform simulator randomness and salts, read as Core's messages, and Core's run of `Masked.protocol s`
+at `c` against them. -/
+noncomputable def simZk (R : CoreReading C s) (w0 : Witness C.S.m) (u : Unit × (Message × Live s)) :
+    PMF (Except String History) :=
+  (PMF.uniformOfFintype ((C.T (R.cz u.2)).tab.SimRand × ((C.T (R.cz u.2)).tab.Hid → ZkView.Salt))).map fun p =>
+    viewZk s (replyOf (R.msgs u.2 (simAll C (R.cz u.2) w0 p.1 p.2))) u.2.1 u.2.2
+
+/-- **The refinement, open**: on a witness `w` satisfying `t`, the model's witness `wit w` is valid, and at every Core coin
+vector `c` the honest run's law over the window `W` is Core's run against the honest table output (`outExe`) at
+`R.cz c`, read by `R.msgs`. The honest masked session's messages are a function of the table's view at the coins it
+reads: its rows' leaves, its round bodies, its proof files. -/
+structure Realizes (R : CoreReading C s) (t : _root_.Flock.Stmt) (W : TapeWindow)
+    (wit : Claims.Flock.Wit → Witness C.S.m) : Prop where
+  valid : ∀ w, Traced t w → C.Valid (wit w)
+  law : ∀ w, Traced t w → ∀ c : Message × Live s,
+    (PMF.uniformOfFintype W.Tp).map (fun x => viewZk s (honestReplyZk sha512 s t w (W.tape x)) c.1 c.2) =
+      (PMF.uniformOfFintype ((C.T (R.cz c)).tab.Rand × ((C.T (R.cz c)).tab.Hid → ZkView.Salt))).map fun p =>
+        viewZk s (replyOf (R.msgs c (outExe C (R.cz c) (wit w) p.1 p.2))) c.1 c.2
+
+/-- The hm96 leaf's hiding gap at the pinned key, at which `Claims.Hm96Hiding` holds with no hypothesis
+(`hm96Hiding_gap`). -/
+noncomputable def δ₁ : ℝ≥0∞ :=
+  ENNReal.ofReal (FlockSoundness.CROnly.hidingGap ZkView.My ZkView.saltHash)
+
+/-- **The model at one coin vector `c0`**, for an event of the output there alone: `coin_close_le` at `c0`. -/
+theorem coin_close_at (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C) C) {δ : ℝ≥0∞}
+    (hT1 : Claims.Hm96Hiding ZkView.My ZkView.saltHash δ) (w w0 : Witness C.S.m) (hv : C.Valid w)
+    (hreg : ∀ c, (C.T c).tab.sReg w = (C.T c).tab.pubReg) (c0 : CoinsZK C.Rest)
+    (F : (C.T c0).tab.View ⊕ (C.T c0).tab.Cut → Prop) :
+    Verity.Game.prCoin (fun p : (C.T c0).tab.Rand × ((C.T c0).tab.Hid → ZkView.Salt) => F (outExe C c0 w p.1 p.2))
+        ≤ Verity.Game.prCoin (fun p : (C.T c0).tab.SimRand × ((C.T c0).tab.Hid → ZkView.Salt) => F (simAll C c0 w0 p.1 p.2))
+          + 2 * Fintype.card (ZkView.LeafPos C.z) * δ
+      ∧ Verity.Game.prCoin (fun p : (C.T c0).tab.SimRand × ((C.T c0).tab.Hid → ZkView.Salt) => F (simAll C c0 w0 p.1 p.2))
+        ≤ Verity.Game.prCoin (fun p : (C.T c0).tab.Rand × ((C.T c0).tab.Hid → ZkView.Salt) => F (outExe C c0 w p.1 p.2))
+          + 2 * Fintype.card (ZkView.LeafPos C.z) * δ := by
+  have h := coin_close_le C hC hT1 w w0 hv hreg
+    (fun c' v => ∀ e : c' = c0, F (cast (congrArg (fun c => (C.T c).tab.View ⊕ (C.T c).tab.Cut) e) v)) c0
+  simpa using h
+
+/-- **SHVZK at Core's run from a reading of the table model**, for the named simulator `simZk R w0`: under the model's
+facts (`CoinedOK`), with every valid model witness's region values the public ones at every coin vector, and the
+refinement `Realizes`, Core's run of `Masked.protocol s` against the honest masked replies on the window `W` is
+`Verity.Security.SHVZK` within `2·|LeafPos|·δ₁` in total variation. -/
+theorem shvzk_of_reading (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C) C) (R : CoreReading C s)
+    (t : _root_.Flock.Stmt) (W : TapeWindow) (wit : Claims.Flock.Wit → Witness C.S.m) (hR : Realizes R t W wit)
+    (hreg : ∀ c w, C.Valid w → (C.T c).tab.sReg w = (C.T c).tab.pubReg) (w0 : Witness C.S.m) :
+    Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
+      (fun _ w x => honestReplyZk sha512 s t w (W.tape x)) (fun c : Message × Live s => c)
+      (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype W.Tp)
+      (· = simZk R w0) (StatClose (2 * Fintype.card (ZkView.LeafPos C.z) * δ₁)) := by
+  intro _
+  refine ⟨_, rfl, fun u w hw => ?_⟩
+  obtain ⟨_, c⟩ := u
+  show StatClose _ ((PMF.uniformOfFintype W.Tp).map fun x => viewZk s (honestReplyZk sha512 s t w (W.tape x)) c.1 c.2)
+    (simZk R w0 ((), c))
+  rw [hR.law w hw c]
+  exact StatClose.of_prCoin fun E => coin_close_at hC (FlockSoundness.CROnly.hm96Hiding_gap ZkView.My ZkView.saltHash)
+    (wit w) w0 (hR.valid w hw) (fun c' => hreg c' (wit w) (hR.valid w hw)) (R.cz c)
+    fun v => E (viewZk s (replyOf (R.msgs c v)) c.1 c.2)
+
+/-! ## At a fitted masked session -/
+
+/-- The pre-final hm96 leaves of the masked table at `t`: level 0's `2^d` codeword positions, each repetition's `padN`
+pads positions and its commitment to `τ`, with `d` the executable's level-0 length and `padN` the pads code's length
+`(len + K_PAD).nextPowerOfTwo · 2^INNER_LOG_INV_RATE`. -/
+def nPreZk (t : _root_.Flock.Stmt) : ℕ :=
+  match _root_.Flock.Zk.schedule t.wideLeaf t.m with
+  | .ok (sch, _) =>
+    2 ^ (sch.levels.getD 0 default).d +
+      2 * (((_root_.Flock.Zk.PadLayout.new t.m t.c.kLog sch.k0).len + _root_.Flock.Zk.K_PAD).nextPowerOfTwo *
+        2 ^ _root_.Flock.Zk.INNER_LOG_INV_RATE) + 2
+  | .error _ => 0
+
+/-- **The SHVZK distance at the run**: `2·nPre·δ₁`, both repetitions' leaves counted in `nPreZk`. -/
+noncomputable def εZk (t : _root_.Flock.Stmt) : ℝ≥0∞ := 2 * (nPreZk t : ℝ≥0∞) * δ₁
+
+/-- **The model's leaves are the run's `nPreZk t`**: at a masked table whose schedule and `t_pad` are `Zk.schedule`'s at
+`t`, `LeafPos` has `2^d + 2·padN + 2` positions (`coined_card_pre`, `card_pre`, with `d` level 0's length by
+`logLen_eq_d`). -/
+theorem card_leafPos_eq (P : LigProver) {mPts : ℕ} (Tz : TabZK 𝔽 mPts) (t : _root_.Flock.Stmt)
+    {sch : _root_.Flock.Schedule} {tPad : ℕ} (hz : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad))
+    (hsch : Tz.sch = schedOf sch) (c : CoinsZK (coinedOf P Tz t).Rest) :
+    Fintype.card (ZkView.LeafPos (coinedOf P Tz t).z) = nPreZk t := by
+  have ht : Tz.t ≤ 2 ^ Tz.sch.level₀.logLen := le_trans (Nat.le_add_left _ _) Tz.hpad.hk
+  have hN : _root_.Flock.Zk.Q ≤ padNOf Tz t := by
+    unfold padNOf
+    have h1 := Nat.le_nextPowerOfTwo (padLenOf Tz t + _root_.Flock.Zk.K_PAD)
+    have h2 : 1 ≤ 2 ^ _root_.Flock.Zk.INNER_LOG_INV_RATE := Nat.one_le_two_pow
+    have h3 : _root_.Flock.Zk.Q ≤ _root_.Flock.Zk.K_PAD := by decide
+    calc _root_.Flock.Zk.Q ≤ padLenOf Tz t + _root_.Flock.Zk.K_PAD := le_trans h3 (Nat.le_add_left _ _)
+      _ ≤ _ := h1
+      _ ≤ _ := Nat.le_mul_of_pos_right _ h2
+  rw [← card_pre (coinedOf P Tz t) c, coined_card_pre P Tz t c ht hN]
+  unfold nPreZk padNOf padLenOf
+  rw [hz]
+  dsimp only
+  rw [hsch, logLen_eq_d hz]
+  rfl
+
+/-- **SHVZK of the masked argument at Core's run, for a fitted masked session.** For a setting `Masked.fitted` builds,
+at the plain profile's tag class and one table, with `t` the statement `Masked.setup` returns: there is the masked table
+`Tz` of `t` (`maskedTable_of_setup_sch`) such that, for every Ligerito prover `P` of the model and every reading `R` of
+`coinedOf P Tz t` at Core's coins that realizes the honest run on the window `windowZk` (`Realizes`, open), with the
+model's region values public (`PublicRegions`, open at this statement), Core's run of `Masked.protocol s` against
+`honestReplyZk sha512 s t` is `Verity.Security.SHVZK` within `εZk t` for the simulator `simZk R w0`, at every dummy
+witness `w0`. The simulator reads the statement, Core's coins and `w0`, and no witness. -/
+theorem shvzk_of_masked_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) :
+    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∃ Tz : TabZK 𝔽 s.spec.mPts, ∀ (P : LigProver) (R : CoreReading (coinedOf P Tz t) s)
+        (wit : Claims.Flock.Wit → Witness (coinedOf P Tz t).S.m),
+        Realizes R t windowZk wit → PublicRegions P Tz t → ∀ w0 : Witness (coinedOf P Tz t).S.m,
+          Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
+            (fun _ w x => honestReplyZk sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
+            (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
+            (· = simZk R w0) (StatClose (εZk t)) := by
+  obtain ⟨t, hs⟩ := setup_of_fitted h
+  obtain ⟨hwf, Tz, hS, hM, -, -, sch, tPad, hz, hsch, -⟩ := maskedTable_of_setup_sch hT hc hs
+  refine ⟨t, hs, Tz, fun P R wit hR hreg w0 => ?_⟩
+  obtain ⟨-, -, -, -, ⟨c⟩, hC⟩ := coinedOf_setup_of P Tz t hwf hS hM.1 hM.2
+  have hcard := card_leafPos_eq P Tz t hz hsch (CoinsZK.mk (fun _ => default) (fun _ => default) c)
+  have := shvzk_of_reading hC R t windowZk wit hR hreg w0
+  rw [hcard] at this
+  exact this
+
+/-- **The pinned key's hiding gap is below `2^-193`.** Not a random-oracle idealisation and no assumption on SHA-512:
+hm96 hiding at the gap is proved (`hm96Hiding_gap`), and the leftover hash lemma bounds the gap on average over the keys
+of the universal family (`sum_hidingGap_le`), with Markov bounding the share of bad keys (`card_hidingGap_gt`). That the
+one pinned key `κ₀` is a good key is a statement about one fixed number, open: it is a statement about one pinned key of
+a universal family, proved only on average over the family. It is read only for the numbers (`εZk_le`). -/
+def PinnedGapSmall : Prop := δ₁ ≤ (2 : ℝ≥0∞) ^ (-193 : ℤ)
+
+/-- **The SHVZK distance in numbers**: at most `2^-128` where the table has at most `2^64` pre-final leaves, under
+`PinnedGapSmall`. -/
+theorem εZk_le (hgap : PinnedGapSmall) {t : _root_.Flock.Stmt} (hn : nPreZk t ≤ 2 ^ 64) :
+    εZk t ≤ (2 : ℝ≥0∞) ^ (-128 : ℤ) := by
+  unfold εZk
+  have hn' : (nPreZk t : ℝ≥0∞) ≤ (2 : ℝ≥0∞) ^ (64 : ℕ) := by exact_mod_cast hn
+  calc 2 * (nPreZk t : ℝ≥0∞) * δ₁ ≤ 2 * (2 : ℝ≥0∞) ^ (64 : ℕ) * (2 : ℝ≥0∞) ^ (-193 : ℤ) := by
+        gcongr
+        exact hgap
+    _ = (2 : ℝ≥0∞) ^ ((65 : ℕ) : ℤ) * (2 : ℝ≥0∞) ^ (-193 : ℤ) := by rw [zpow_natCast]; ring
+    _ = (2 : ℝ≥0∞) ^ (-128 : ℤ) := by
+        rw [← ENNReal.zpow_add (by norm_num) (by norm_num)]
+        norm_num
+
+end FlockArgument.Masked
