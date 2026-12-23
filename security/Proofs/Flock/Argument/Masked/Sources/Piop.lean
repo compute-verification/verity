@@ -425,56 +425,13 @@ theorem srcZ_sv {n : ℕ} (hn : ¬ RefBeforeZ s t c.2 n) {extras : Array _root_.
         omega
       · exact FlockComplete.Replay.Zc.r_size t.m (by omega) (zcZ s c r)
     exact sv_maskedZ hc c w cell r hm7 k h4 _ hx6 hpt
-  · obtain ⟨p, sample, hfit, hT, hcnt, hs⟩ := hc
-    have hspec : s.spec = t.spec := (masked_setupHidden hT hcnt hs).2.1
-    have hpsz : (ptsLZ s c.2).size = 2 := by unfold ptsLZ; simp [hspec]; rfl
-    have hesz : extras.size = t.regions.size * 2 := by rw [FlockDeploy.extraClaims_size he, hpsz]
+  · obtain ⟨hesz, hpt⟩ := extras_ptZ hc z c he
     have hkr : k - 2 < 2 * t.regions.size := by
       rw [Array.size_append, hA2, hesz] at hk; omega
     rw [srcZk_sv_region c w cell r (show ¬ k < 2 by omega) hkr]
     rw [FlockComplete.Replay.get_right (show A.size ≤ k by rw [hA2]; omega), hA2]
-    set ρ := ((czZk s t z.table c).rest : Composed.RestOf z.table t) with hρdef
-    obtain ⟨ess, hess, heq⟩ := FlockSoundness.Refine.extraClaims_ok t (ptsLZ s c.2) extras he
-    have hlink : (ptsLZ s c.2).toList = [Array.ofFn (ρ.link 0), Array.ofFn (ρ.link 1)] := by
-      have hp : ∀ p : Fin 2, (Array.range s.spec.mPts).map (fun i => liveCoin s c.2 0 (p.val * s.spec.mPts + i)) =
-          Array.ofFn (ρ.link p) := by
-        intro p
-        apply Array.ext
-        · simp [hspec]
-          rfl
-        · intro i h1 h2
-          rw [Array.getElem_map, Array.getElem_range, Array.getElem_ofFn]
-          rfl
-      apply List.ext_getElem
-      · simp [ptsLZ, hspec]
-        rfl
-      · intro i h1 h2
-        have hi2 : i < 2 := by
-          have h := h1
-          simp only [ptsLZ, Array.length_toList, Array.size_map, Array.size_range, hspec] at h
-          exact h
-        rw [Array.getElem_toList]
-        simp only [ptsLZ, Array.getElem_map, Array.getElem_range]
-        interval_cases i
-        · exact hp 0
-        · exact hp 1
-    rw [hlink] at hess
-    have hxe := Claims.ZKMal.Masked.extras_x t _ _ _ ess hess (k - 2) (by rw [Array.length_toList]; exact hkr)
-    have hget : extras[k - 2]! = ess.flatten[k - 2]! := by
-      rw [← heq, getElem!_def, getElem!_def, Array.getElem?_toList]
-    rw [← hget] at hxe
-    have hreg : t.regions.toList[(k - 2) / 2]! = t.regions[(k - 2) / 2]! := by
-      rw [getElem!_def, getElem!_def, Array.getElem?_toList]
-    have hif : (if (k - 2) % 2 = 0 then Array.ofFn (ρ.link 0) else Array.ofFn (ρ.link 1)) =
-        Array.ofFn (ρ.link (if (k - 2) % 2 = 0 then 0 else 1)) := by
-      split <;> rfl
-    rw [hreg, hif] at hxe
-    have hx6 : (extras[k - 2]!).x.size = t.m - 6 := by
-      rw [hxe, Array.size_extract, FlockSoundness.Refine.regionPoint_size]; omega
-    have hpt : ((extras[k - 2]!).x.extract 1).toList = Composed.regionPtOf t ρ.link ⟨k - 2, hkr⟩ := by
-      rw [hxe, Claims.ZKMal.Masked.extract_six_one]
-      rfl
-    exact sv_regionZ ⟨p, sample, hfit, hT, hcnt, hs⟩ c w cell hm7 ⟨k - 2, hkr⟩ _ hx6 hpt
+    obtain ⟨hx6, hpt'⟩ := hpt (k - 2) hkr
+    exact sv_regionZ hc c w cell hm7 ⟨k - 2, hkr⟩ _ hx6 hpt'
 
 end Sv
 
