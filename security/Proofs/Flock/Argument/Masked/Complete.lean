@@ -431,41 +431,48 @@ theorem replayCoins_toList (m kLog : ℕ) : (_root_.Flock.ZkServer.Session.repla
     [6, m - 13, 1] ++ (List.replicate (m - 6) 1 ++ ([1, 1] ++ (List.replicate (kLog - 6) 1 ++ [1]))) := by
   simp [_root_.Flock.ZkServer.Session.replayCoins]
 
+/-- **The tail's facts at a `--zk` schedule** (`tailOk`). -/
+theorem tail_ok {wide : Bool} {m : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
+    (hs : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) :
+    (∀ c ∈ tailCoins sch, 1 ≤ c ∧ c ≤ 65536) ∧ 6 ≤ (tailCoins sch).size := by
+  obtain ⟨h1, h2⟩ := ZkHidden.schedule_range hs
+  have hT := tailOk_all wide m h1 h2
+  simpa only [tailOk, hs, Bool.and_eq_true, decide_eq_true_eq, Array.all_eq_true_iff_forall_mem] using hT
+
+/-- No round of the masked plan draws no coins. -/
+theorem planZk_ne_zero {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {tPad claims : ℕ}
+    (hs : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad)) (hc : 0 < claims) :
+    ∀ c ∈ planZk t sch claims, c ≠ 0 := by
+  obtain ⟨h1, h2⟩ := ZkHidden.schedule_range hs
+  intro c hc'
+  simp only [planZk, replayCoins_toList, List.mem_append, List.mem_cons, List.mem_replicate, List.not_mem_nil,
+    or_false, Array.mem_toList_iff] at hc'
+  rcases hc' with ((h | h | h) | h | (h | h) | h | h) | h | h | h
+  all_goals first
+    | omega
+    | exact Nat.one_le_iff_ne_zero.1 ((tail_ok hs).1 c h).1
+
 theorem repCoins_ok {t : _root_.Flock.Stmt} {claims : ℕ} {plan : Array ℕ} (hc : 0 < claims)
     (h : _root_.Flock.ZkServer.Session.repCoins t.wideLeaf t.m t.c.kLog claims = .ok plan) :
-    ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧ 25 ≤ t.m ∧ t.m ≤ 35 ∧
-      plan.toList = planZk t sch claims ∧ (∀ c ∈ planZk t sch claims, c ≠ 0) ∧
-      (∀ c ∈ tailCoins sch, 1 ≤ c ∧ c ≤ 65536) ∧ 6 ≤ (tailCoins sch).size := by
+    ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧ plan.toList = planZk t sch claims := by
   unfold _root_.Flock.ZkServer.Session.repCoins at h
   obtain ⟨⟨sch, tPad⟩, hs, h⟩ := ebind_ok h
-  obtain ⟨h1, h2⟩ := ZkHidden.schedule_range hs
-  have hT := tailOk_all t.wideLeaf t.m h1 h2
-  simp only [tailOk, hs, Bool.and_eq_true, decide_eq_true_eq, Array.all_eq_true_iff_forall_mem] at hT
-  obtain ⟨hT, h6⟩ := hT
-  have h0 : ∀ c ∈ planZk t sch claims, c ≠ 0 := by
-    intro c hc'
-    simp only [planZk, replayCoins_toList, List.mem_append, List.mem_cons, List.mem_replicate, List.not_mem_nil,
-      or_false, Array.mem_toList_iff] at hc'
-    rcases hc' with ((h | h | h) | h | (h | h) | h | h) | h | h | h
-    all_goals first
-      | omega
-      | exact Nat.one_le_iff_ne_zero.1 (hT c h).1
-  refine ⟨sch, tPad, hs, h1, h2, ?_, h0, hT, h6⟩
+  refine ⟨sch, tPad, hs, ?_⟩
   obtain rfl := Except.ok.inj h
-  have e : (_root_.Flock.ZkServer.Session.replayCoins t.m t.c.kLog ++ Array.replicate claims 7 ++ #[claims] ++ _root_.Flock.ZkServer.Session.ligeritoCoins sch ++
+  have e : (_root_.Flock.ZkServer.Session.replayCoins t.m t.c.kLog ++ Array.replicate claims 7 ++ #[claims] ++
+      _root_.Flock.ZkServer.Session.ligeritoCoins sch ++
       #[1, _root_.Flock.ZkServer.Session.INNER_CONS, 1, _root_.Flock.Zk.Q]).toList = planZk t sch claims := by
     simp [planZk, tailCoins]
   rw [Array.toList_filter, e, List.filter_eq_self]
   intro c hc'
-  simpa using h0 c hc'
+  simpa using planZk_ne_zero hs hc c hc'
 
 /-- **What a built masked setting gives of its plan.** -/
 theorem plan_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
     (h : Verity.Flock.Masked.setting p sample bound = .ok s)
     (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
-    ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧ 25 ≤ t.m ∧ t.m ≤ 35 ∧
-      s.schedule.plan = planZk t sch (2 + s.spec.points * t.regions.size) ∧
-      (∀ c ∈ tailCoins sch, 1 ≤ c ∧ c ≤ 65536) ∧ 6 ≤ (tailCoins sch).size := by
+    ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧
+      s.schedule.plan = planZk t sch (2 + s.spec.points * t.regions.size) := by
   obtain ⟨t', rounds, hs, -, -, hr, hp, -⟩ := settingWith_ok Verity.Flock.Masked.ops h
   obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs.symm.trans ht))).2
   change Verity.Flock.Masked.repRounds t' _ = _ at hr
@@ -475,13 +482,13 @@ theorem plan_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {b
   | ok plan =>
     rw [hc] at hr
     obtain rfl := Option.some.inj hr
-    obtain ⟨sch, tPad, h1, h2, h3, h4, h0, h5, h6⟩ := repCoins_ok (by omega) hc
-    refine ⟨sch, tPad, h1, h2, h3, ?_, h5, h6⟩
+    obtain ⟨sch, tPad, h1, h4⟩ := repCoins_ok (by omega) hc
+    refine ⟨sch, tPad, h1, ?_⟩
     rw [hp, Array.map_map, Array.toList_filter, Array.toList_map]
     show List.filter _ (plan.toList.map id) = _
     rw [List.map_id, h4, List.filter_eq_self]
     intro c hc'
-    simpa using h0 c hc'
+    simpa using planZk_ne_zero h1 (by omega) c hc'
 
 theorem answerCounts_eq (s : Setting) :
     answerCounts s = 2 * s.spec.mPts :: (s.schedule.plan ++ s.schedule.plan) := by
@@ -510,7 +517,9 @@ theorem refusedZk_guards {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
     case isFalse => cases h
     exact ⟨_, h⟩
   obtain ⟨b, hset⟩ := hset
-  obtain ⟨sch, tPad, -, h1, h2, hp, h5, h6⟩ := plan_of_setting hset ht
+  obtain ⟨sch, tPad, hs, hp⟩ := plan_of_setting hset ht
+  obtain ⟨h1, h2⟩ := ZkHidden.schedule_range hs
+  obtain ⟨h5, h6⟩ := tail_ok hs
   obtain ⟨hst, hspec, hz⟩ := masked_setupHidden hT hc ht
   have S := Hidden.setupHidden_spec' hst
   obtain ⟨hk, hR, hm⟩ := (_root_.Flock.checkInRange_ok _ _ _).1 S.inRange
