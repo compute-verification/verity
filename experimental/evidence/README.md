@@ -36,7 +36,7 @@ The [two-stage SPOT example](Examples/Rounds/Declaration.lean) reserves rounds f
 
 The reference function `inner d` selects a list with two or four challenges. The padded list always requests 2, 3, 2 and 3 bits. [`padded_iff`](Proofs/Examples/Declaration.lean) compares the actual round loop on both lists for every declaration, arbitrary intermediate replies (including missing ones) and all challenges of those widths. The padded verdict is one exactly when the selected member returns one and any inactive reply is present and equal to seven zero bits.
 
-The executable also runs the padded list through `hide` with a transparent proof. It compares the three versions on changed outputs for every challenge pair in each row below. The test covers routing and replay. The [separate privacy example](#private-declarations) uses an ideal checker.
+The executable also runs the padded list through `conceal` and `recurse` with a transparent proof. It compares the three versions on changed outputs for every challenge pair in each row below. The test covers routing and replay. The [separate privacy example](#private-declarations) uses an ideal checker.
 
 **Uniform sampling.** Each repetition selects a chain uniformly, fixes its intermediate values, then selects one of its real gates uniformly. An incorrect chain of length $n$ has a change somewhere. At least $8/n$ of the 32 challenge pairs detect that change. Two incorrect chains are hardest to detect when they are the longest two.
 
@@ -70,6 +70,14 @@ The first row counts $28\cdot32$. In the second row, reusing the first challenge
 **What if the partition is private?** With two uniform selections, knowing there are twenty gates leaves both $(8,4,4,4)$ and $(8,8,2,2)$ possible. The former gives $29^2=841$, the latter $30^2=900$. The verifier needs evidence tying the bound to the partition and sampler actually used. Here the lengths are public. Padding can still reveal which replies are filler.
 
 `bash check.sh --rounds` checks the weighted counts by enumeration and runs the uniform and adjacent protocols. The [proofs](Proofs/Examples/Declaration.lean) cover the child comparison for arbitrary intermediate replies, the adjacent guarantee for every layout and a conditional bound for the padded schedule. The [prefix lemma](../security/Proofs/Conjunction.lean) preserves earlier replies for the same response function. These checks concern the declaration. Privacy and resource claims about the actual computation remain separate.
+
+## A verifier that chooses its challenges
+
+In the [one-bit example](Proofs/Examples/Privacy.lean) a private bit selects whether to send a second reply. The inactive branch supplies a zero. Two independent uniform bits mask the two replies. After seeing the first masked reply the verifier can send any bit string or stop.
+
+The simulator samples the two masked messages directly and runs that same verifier. When a challenge is present the last prover message says only whether its length was one. Lean checks the same distribution of observations for either private bit, for every such verifier, with simulator efficiency a separate premise. The mask is XOR and the prover reports its own check. This isolates privacy. Neither operation gives soundness.
+
+Withhold the input needed by the active second reply. The verifier now sees its final turn for all four masks on the inactive branch and for none on the active branch. That is why the [composition theorem](../security/README.md#privacy-through-recursion) includes observable failures in the commitment phase.
 
 ## Private declarations
 

@@ -120,9 +120,9 @@ The [batch example](../evidence/Examples/Rounds/Batch.lean) compares the project
 |---|---|---|
 | `inner d` | The declared chain lengths determine one or two repetitions. | The policy and each required sample. |
 | `padded` | Public bounds reserve two repetitions for every declaration. | The same checks. If only one is required, the second reply must be seven zero bits. |
-| `wrapped` | `hide` acts once on `padded`. | The outer argument checks openings against the commitments and replays the padded decision using the issued challenges. |
+| `wrapped` | `conceal` prepares the statement and `recurse` applies the outer argument. | The outer argument checks openings against the commitments and replays the padded decision using the issued challenges. |
 
-The prover supplies the declaration in the first message. The public verification procedure derives the number of required repetitions from that message. In the wrapped example the first commitment covers the declaration itself. Passing it as a public input to `hide` would reveal it. The test argument deliberately discloses all openings at the end.
+The prover supplies the declaration in the first message. The public verification procedure derives the number of required repetitions from that message. In the wrapped example the first commitment covers the declaration itself. Passing it as a public input to `conceal` would reveal it. The test argument deliberately discloses all openings at the end.
 
 ### What does Core require?
 
@@ -130,7 +130,34 @@ The [normal protocol conditions](../security/README.md#normal-protocols) apply t
 
 [VerifierRounds](protocols/proof/Recursion.lean) is a Lean proposition about a single list. It identifies the verifier's intermediate rounds as challenge requests of specified widths and the last round as a decision with no private request. [SPOT](../security/Proofs/Protocols/Recursion.lean) prepends two requests to the base argument's schedule. The caller still needs one public decision procedure across private choices, fresh randomness and a bound on verification work.
 
-`hide` commits to each prover message read by the verifier. It waits for the preceding commitments before releasing the next challenge. Its outer argument receives a check that replays the inner verdict from openings and actual challenges. [Two lists with identical challenges](../evidence/Examples/Rounds/Composition.lean) can expose different numbers of commitments. Privacy therefore concerns the whole outer interaction. The [four-party period](../evidence/Examples/Rounds/Period.lean) also has attesters and local checks outside this two-party transformation.
+### What does the outer proof certify?
+
+Use a single public graph for every supported private input. These are the two entry points to [recursion](protocols/proof/Recursion.lean).
+
+* **Message-dependent graph.** `normalize` takes a bounded two-party `Interaction` with one verdict. Both parties must be able to reproduce its branches from earlier messages. A private choice can enter through a prover reply. A verifier action that needs a private decision or an independent attester needs a separate treatment.
+* **Fixed rounds.** A list with `VerifierRounds` can go straight to `conceal`. It must be well scoped, use distinct parties, end in one verifier verdict and use every public input. Its author is responsible for public bounds on verification and message lengths.
+
+For a graph with $n$ public inputs the composition reads as follows in pseudocode.
+
+```python
+inner = normalize(graph)
+a = conceal(p, v, inner.protocol, inner.verifierRounds, private_coins, commit, n)
+protocol = recurse(a, outer)
+```
+
+`conceal` replaces each prover reply the inner verifier would read with a commitment. Before releasing the next challenge the verifier waits for all preceding commitments. For reply number $i$, the prover privately requests coins $r_i$ and computes $d_i = \mathrm{commit}(i,m_i,r_i)$. Inactive replies also get coins. The construction supplies the commitment function and must justify its randomness, hiding and binding.
+
+The result contains the rounds so far and three inputs to the outer argument.
+
+| Input | Contents | Who gets it |
+|---|---|---|
+| `statement` | Public inputs, then commitments and actual challenges in order | Both parties |
+| `witness` | Each reply followed by its commitment coins | Prover |
+| `check` | Recompute commitments, reconstruct the transcript and run the inner verifier | Both parties |
+
+`recurse` calls `outer(next, statement, witness, check)`. The first three arguments are the next free position and two lists of positions in the shared history. The last is a function of the messages at those positions. Each proof step waits for the complete statement, directly or through an earlier proof step. Only the prover can read opening positions. The final verifier round must take the statement as its first arguments. These rules govern routing. A prover can still disclose an opening in a proof message. The [privacy theorem](../security/README.md#privacy-through-recursion) specifies what a proof system must establish.
+
+[Two lists with identical challenges](../evidence/Examples/Rounds/Composition.lean) can expose different numbers of commitments. Choose the graph and public bounds before reading private inputs. The [four-party period](../evidence/Examples/Rounds/Period.lean) keeps independent attesters outside this transformation.
 
 ## Compute accounting and SPOT
 

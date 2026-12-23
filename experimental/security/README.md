@@ -76,7 +76,7 @@ $$
 
 Use the same $P_w$ as in usefulness. The view includes everything the auditor observes, including the verdict, observable timing and aborts. The simulator must generate those observations from $u$ alone. It must work across workloads, even on inputs for which a run can fail. There is no privacy guarantee for prohibited workloads.
 
-The experiment specifies the distributions, the efficiency bounds and whether indistinguishability is computational or statistical. The [four-chain example](../evidence/README.md#private-declarations) proves exact simulation for a fixed verifier with an ideal checker. Privacy against arbitrary efficient auditors remains open.
+The experiment specifies the distributions, the efficiency bounds and whether indistinguishability is computational or statistical. The [four-chain example](../evidence/README.md#private-declarations) uses a fixed verifier and an ideal checker. The [recursion theorem](#privacy-through-recursion) covers adaptive auditors in a two-party message model. Privacy of a deployed period remains open.
 
 ## Normal protocols
 
@@ -146,9 +146,29 @@ The [matrix SPOT example](../evidence/Examples/Rounds/Period.lean) has schedule 
 
 **What execution must preserve.** The [definition of public coins](Definitions/Protocols/Recursion.lean) uses only a distribution of runs, a history and a message. The history is taken before the challenge, with all subsequent outcomes counted, including failures. The verifier can sample a private random tape in advance if each unused segment remains independent of that history. [Lean proves](Proofs/Protocols/Recursion.lean) that a reached challenge in the reference runtime has the required distribution exactly when its source does. A deployment must justify the source, the release order and the information included in the history. The prover can run arbitrary software.
 
-**Privacy.** The inner protocol has no privacy requirement. The outer protocol must make the auditor's full view simulatable, including lengths, commitment counts and aborts. The public challenge schedule alone leaves those observations unconstrained. Privacy must hold even when a malicious auditor chooses its challenges deliberately.
+### Privacy through recursion
 
-**Perfect completeness.** For recursion we assume that on every supported input the honest inner prover finishes with $\langle P_{\mathrm{in}},V_{\mathrm{in}}\rangle=1$ for every well-formed challenge sequence and every choice of honest prover randomness. For malformed challenges, the outer protocol must handle failures in a way the simulator can reproduce from public inputs alone.
+The inner prover can reveal its entire declaration to the inner verifier. The auditor sees a different interaction. First it receives commitments and sends challenges. Then it verifies an outer proof that the commitments open to an accepting inner transcript.
+
+The [relation checked inside the proof](Proofs/Protocols/Conceal.lean) has two inputs. The public statement contains the public inputs, the commitments and the challenges actually issued. The private witness contains the corresponding replies and commitment randomness. For a normalized graph, `relation_iff` says exactly when this check returns one. The openings must reconstruct a transcript with the required widths and padding, and the original argument must accept its active messages. Establishing this relation from the outer verifier’s verdict requires a sound proof system.
+
+**What can the auditor learn?** The [experiment](Properties/Recursion.lean) uses Core’s round loop. With its auxiliary input and random tape fixed, the auditor may choose each reply from its earlier observations and newly delivered messages. Its record includes the round positions, messages received and replies, including its verdict and any abort. This covers message content, length and which steps ran. A deployment must also cover any observable timing, attester traffic or other side information.
+
+**How to obtain one simulator.** The [composition theorem](Proofs/Protocols/Privacy.lean) builds a simulator that needs only the public input. It samples the visible commitments, runs the auditor to obtain its challenges, then simulates the proof if the statement is complete. To compare the result with a real run, the argument proceeds in reverse order.
+
+1. **Simulate the proof.** Keep the actual commitments and challenges. Give the outer simulator the public statement and the auditor’s state at that point. On a true statement, require zero knowledge for this continuation, including the auditor’s earlier information. If the statement is incomplete, `silent` shows that no proof step runs. If it is complete but the honest openings fail the check, justify the simulation separately. A malformed challenge can cause this case.
+2. **Simulate the commitments.** Replace the first phase by its public simulation, then continue with the same outer simulator. Hiding must cover the whole first phase against adaptive challenges, including the number and lengths of commitments and whether the statement was completed. Tests of that phase must include running the simulated continuation and testing its result.
+
+One simulator per auditor must work across all supported private inputs. Its efficiency is a premise. For nonempty finite experiments with $R$ equally weighted first-phase choices and $T$ independent proof choices, suppose the two distinguishing advantages are bounded by $\delta/R$ for the commitments and $\varepsilon/T$ for the proof. Then `private_recurse` gives
+
+$$
+\frac{T\delta + R\varepsilon}{RT}
+= \frac{\delta}{R} + \frac{\varepsilon}{T}.
+$$
+
+[Lean counts outcomes](Definitions/Protocols/Recursion.lean) for each permitted test. Include failures in both denominators. The proof bound must hold after each reached first-phase history. No independence between a commitment and the challenge chosen in response to it is required.
+
+**Where perfect completeness helps.** For every supported secret and every well-formed challenge sequence, require that the honest prover can supply the necessary inputs and produce valid openings for an accepting transcript. This leaves only malformed interactions needing separate failure analysis. [One private bit](../evidence/README.md#a-verifier-that-chooses-its-challenges) illustrates why this matters. A missing private input can reveal which branch ran solely through whether the proof starts.
 
 ## Composition
 
@@ -529,7 +549,7 @@ For a [policy](#2-policy) allowing $n$ blocks with at most $k$ imports each, tak
 
 ### A concrete learning target
 
-The [enwik8 study](Definitions/Models/Enwik8.lean) asks a learner to match the held-out perplexity attainable with 10% more equivalent pretraining compute. The baseline is the least unconstrained compute needed to match the starting checkpoint's perplexity. The [experiment](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-v1) specifies how to estimate that baseline and score the learner.
+The [enwik8 study](Definitions/Models/Enwik8.lean) asks a learner to match the held-out perplexity attainable with 10% more equivalent pretraining compute. The baseline is the least unconstrained compute needed to match the starting checkpoint's perplexity. The [experiment](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-jax-v2) specifies how to estimate that baseline and score the learner.
 
 The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward projection MACs. A learner that improves by changing normalization parameters could challenge this choice. The study sets $c=5.367\times10^{14}$ gates, $G$ to one percent of reference projection work and $\beta=1/2$. The [Lean theorem `Study.sound`](Proofs/Training/Enwik8.lean) therefore uses $L+2rQ<G$. It takes the soundness bound for the verifier’s target set as a premise. Under the transfer assumption, the same error bound applies to prohibited learners. The [calculator](../evidence/enwik8.html) explores this inequality. Its output is conditional on the assumptions above. It gives no estimate of elapsed training time.
 
