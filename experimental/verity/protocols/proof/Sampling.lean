@@ -64,6 +64,12 @@ abbrev Child (s : Table A R B) := Partition.Child s.children
 def selected (s : Table A R B) (w : A × R) : List s.Child :=
   (s.stageOne w.1).flatMap fun b => (s.perParent w.1 w.2 b).map (Sigma.mk b)
 
+/-- Reserve one invocation per occurrence in the largest sample.
+    An individual sample can be empty. A zero-slot verifier always rejects. -/
+def fits (s : Table A R B) (capacity : Nat) : Bool :=
+  0 < capacity && s.first.all fun a =>
+    s.second.all fun r => (s.selected (a,r)).length ≤ capacity
+
 def design (s : Table A R B) : SamplingDesign A R s.children where
   stageOne := s.stageOne
   stageTwo a r := some (s.selected (a,r))

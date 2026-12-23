@@ -125,13 +125,17 @@ private def weighted (weights : List Nat) (expected : Nat) : Except String Unit 
   let s : SPOT.Table Bool Nat Unit :=
     ⟨[true,false],weights,fun _ => [()],fun _ => 2,fun _ n _ => (List.finRange 2).take n⟩
   -- Isolate sampling. The work check here tests only the nomination list.
-  let build := fun error width => computeWithSpot (I := Input) (p := "P") (v := "V") s ⟨1,⟨error,8⟩⟩
-    (fun ps => policyCheck "V" (fun _ => ps == [true,false]))
-    (fun d chosen => d == [true] && chosen.second == weights)
-    Input.middle (.first,1) (.second,width) 1 commit encode 2 argument
-  let .ok (proof,work) := build expected 2 | throw "weighted pair"
-  if (build (expected-1) 2).toOption.isSome || (build expected 1).toOption.isSome then
+  let build := fun error width (n : Nat) (arg : Fin n → Argument (Fin 1) (Fin 1)) =>
+    computeWithSpot (I := Input) (p := "P") (v := "V") s ⟨1,⟨error,8⟩⟩
+      (fun ps => policyCheck "V" (fun _ => ps == [true,false]))
+      (fun d chosen => d == [true] && chosen.second == weights)
+      Input.middle (.first,1) (.second,width) 1 commit encode n arg
+  let .ok (proof,work) := build expected 2 2 argument | throw "weighted pair"
+  if (build (expected-1) 2 2 argument).toOption.isSome || (build expected 1 2 argument).toOption.isSome then
     throw "accepted an unattainable target or mismatched challenge width"
+  if (build expected 2 0 Fin.elim0).toOption.isSome ||
+      (build expected 2 1 (fun _ => argument 0)).toOption.isSome then
+    throw "accepted a schedule too short for a possible sample"
   let .ok scheduled := Graph.ofRounds 1 (normalize proof).protocol | throw "weighted proof"
   let .ok fixed := period (I := Input) "V" (Graph.source "P" .start id) (· == [true]) scheduled [work]
     | throw "weighted period"
@@ -153,7 +157,7 @@ private def weighted (weights : List Nat) (expected : Nat) : Except String Unit 
     ⟨[()],[()],fun _ => [true,false],fun _ => 2,
       fun _ _ b => if b then [1,1] else [0]⟩
   let encode := fun (_ : Unit) b (k : Fin 2) => some [b,k.val == 1]
-  s.statements ([],[]) encode == some [[true,true],[true,true],[false,false]] &&
+  !s.fits 2 && s.fits 3 && s.statements ([],[]) encode == some [[true,true],[true,true],[false,false]] &&
     (s.statements ([],[]) fun _ b _ => if b then some [] else none).isNone &&
     (s.statements ([false],[]) encode).isNone && (s.statements ([],[true]) encode).isNone
 

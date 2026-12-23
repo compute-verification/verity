@@ -126,8 +126,8 @@ theorem coverage_of_build {I : Inputs} [DecidableEq Pos]
 
 open Rounds in
 /-- The proof returned with a compute check uses precisely the design
-    certified for this target. Its table widths give the two premises
-    of Coverage.statements. -/
+    certified for this target. The schedule fits every sample, including
+    repeated children, and the widths cover exactly the two tables. -/
 theorem coverage_with_spot {I : Inputs} {p v : Party} {X : Type} [DecidableEq Pos]
     {s : SPOT.Table Pos R Block} {t : Target}
     {pouw : List Pos → Graph I 1} {recognise : Rounds.Message → SPOT.Table Pos R Block → Bool}
@@ -140,16 +140,18 @@ theorem coverage_with_spot {I : Inputs} {p v : Party} {X : Type} [DecidableEq Po
       .ok (proof,work)) :
     proof = spot witness first second width commit (fun _ => some s.sampler)
       (SPOT.Table.lookup s.first) (SPOT.Table.lookup s.second) encode capacity argument ∧
-    s.first.length = 2^first.2 ∧ s.second.length = 2^second.2 ∧
+    s.first.length = 2^first.2 ∧ s.second.length = 2^second.2 ∧ s.fits capacity ∧
     Coverage s.design s.first s.second ((nominations s).harmful t) t.error := by
   by_cases sizes : (s.first.length == 2^first.2 && s.second.length == 2^second.2) = true
   · obtain ⟨one,two⟩ := Bool.and_eq_true_iff.mp sizes
-    cases account : computeAccounting v pouw recognise s t with
-    | error err => simp [computeWithSpot,sizes,account] at built; contradiction
-    | ok graph =>
-      simp [computeWithSpot,sizes,account] at built
-      cases built
-      exact ⟨rfl,eq_of_beq one,eq_of_beq two,coverage_of_build _ _ _ _ _ _ account⟩
+    by_cases fit : s.fits capacity
+    · cases account : computeAccounting v pouw recognise s t with
+      | error err => simp [computeWithSpot,sizes,fit,account] at built; contradiction
+      | ok graph =>
+        simp [computeWithSpot,sizes,fit,account] at built
+        cases built
+        exact ⟨rfl,eq_of_beq one,eq_of_beq two,fit,coverage_of_build _ _ _ _ _ _ account⟩
+    · simp [computeWithSpot,sizes,fit] at built; contradiction
   · simp [computeWithSpot,sizes] at built
     contradiction
 

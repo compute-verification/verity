@@ -91,6 +91,7 @@ def computeWithSpot {I : Inputs} {p v : Party} {X Pos R Block : Type} [Decidable
     Except String (Interaction I p v (Fin 1) Unit × Graph I 1) := do
   unless s.first.length == 2^first.2 && s.second.length == 2^second.2 do
     throw "SPOT challenge widths disagree with the sampling design"
+  unless s.fits capacity do throw "SPOT sample exceeds proof capacity"
   let accounting ← computeAccounting v pouw recognise s target
   let proof := spot witness first second width commit (fun _ => some s.sampler)
       (SPOT.Table.lookup s.first) (SPOT.Table.lookup s.second) encode capacity argument

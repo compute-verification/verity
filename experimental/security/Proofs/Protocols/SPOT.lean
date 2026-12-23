@@ -134,6 +134,22 @@ theorem selected_of_statements {A R B : Type} {n : B → Nat} (s : SamplingDesig
   exact sound i.1 (s.selected_parent _ _ _ hx i hi) i.2 msg he.symm (all msg hm)
 
 end SamplingDesign
+
+/-- Any successful encoding of a sample fits the unbatched verifier.
+    No injectivity or totality assumption on the statement encoder. -/
+theorem Table.fits_statements {A R B : Type} {s : Table A R B} {capacity : Nat}
+    (fits : s.fits capacity) {a : A} {r : R} (ha : a ∈ s.first) (hr : r ∈ s.second)
+    {encode : (b : B) → Fin (s.children b) → Option Message} {ms : List Message}
+    (made : s.design.statements a r encode = some ms) :
+    0 < capacity ∧ ms.length ≤ capacity := by
+  obtain ⟨xs,selected,eq⟩ := (s.design.statements_iff (a,r) encode ms).mp made
+  change some (s.selected (a,r)) = some xs at selected
+  cases selected
+  have len := congrArg List.length eq
+  simp only [List.length_map] at len
+  simp only [Table.fits,Bool.and_eq_true_iff,decide_eq_true_eq,List.all_eq_true] at fits
+  exact ⟨fits.1,len ▸ fits.2 a ha r hr⟩
+
 end Verity.SPOT
 
 namespace Verity.Security
