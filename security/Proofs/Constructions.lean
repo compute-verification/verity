@@ -1,9 +1,5 @@
-import Proofs.Constructions.Policy
-import Proofs.Constructions.Registration
-import Proofs.Constructions.Pous
-import Proofs.Constructions.Pouw
-import Proofs.Constructions.Poub
-import Proofs.Constructions.Network
+import Proofs.Constructions.Core
+import Proofs.Constructions.Binding
 
 /-!
 # The constructions: six deployed checks, each against what its accept means
@@ -14,12 +10,17 @@ runtime. Policy is the one exception, since its relation is Core's own (`Securit
 its assumptions and what it found for Core. An assumption is **proved** (or a break of it is an explicit witness the theorem
 returns), **conditional** (a hypothesis a theorem takes), or **open** (a stated `Prop` still to be proved).
 
+This file imports only what the packages share. Each package is a root of the library and builds by name
+(`lake build Proofs.Constructions.Policy`, and so on); no file imports them all. Lean maps every imported file, and one
+that imports all the packages sits within one percent of Linux's default limit on mappings (`vm.max_map_count`, 65,530),
+because the deployed definitions import all of Mathlib (`Definitions/Core/Interaction.lean` and four others).
+
 | Construction | Executable verifier | Run by which configuration | JSON the check reads | Relation | Soundness, and its error | Completeness | Open |
 |---|---|---|---|---|---|---|---|
 | `Policy` | `InferenceOnlyVerifier.Protocol.check` | **this check**: `policyOf`, in remote's and onsite's lists | `Flock.JsonParse` | `Statement.Holds` | `sound`: 0 | `complete`, `accepts_iff` | none |
 | `Registration` | `Core.Registration.check` | **none**: no list has it; its executable, `core-registration`, is called by tests alone | none | `Holds` | `sound`: 0 | `complete` | `DocketLogged` |
 | `Pous` | `PousVerifier.RunProtocol.check` | **this check**, on the run's case: `space`, in onsite's list. `sound` holds at every point; `storage` is at `Run.DEPLOYED`, which no configuration sets | none | `Relation` | `relation_or_break`: 0, or a break. `storage`: `1% + 2^-128` an audit, on `P2RingAuditSecure` | `complete`, `complete_of_setup` | `P2RingAuditSecure`, `IndexCoin`, `AnswersAreCode`, `AcceptsComplete`, `PrimeP16448` |
-| `Pouw` | `PouwVerifier.PearlPlus.check` | **not this check as such**: `workOf`, in both lists, runs its parts (`plan`, `checkTile`, `creditAtAssumption`) as rounds of their own (`RunSpec`, `MatmulSpec`), and no theorem here joins them to `check` | none | `GoodCell`, `CreditClaim` | `opened_good`: 0, or a collision. `published_good`: `DELTA` = 1/100 | `accept_of_tiles` | `AdmissibleForms`, `HonestRunAccepted`, `RootsBind`, `CorePouw`, `CoreFull` |
+| `Pouw` | `PouwVerifier.PearlPlus.check` | **this check**, in remote's and onsite's lists, run as rounds (`workOf`): `remote_checked` and `onsite_checked` (`Pouw/Runs.lean`, a target of its own) give its accept from theirs | none | `GoodCell`, `CreditClaim` | `remote_good`, `onsite_good`, on `opened_good`: 0, or a collision; at a window record of version 1, on `OneOperand`. `published_good`: `DELTA` = 1/100, on `Committed` | `accept_of_tiles` | `AdmissibleForms`, `HonestRunAccepted`, `CorePouw`, `CoreFull` |
 | `Poub` | `Poub.P2Protocol.check` | **this check**, on the run's case: `bandwidth`, in onsite's list | `Lean.Json.parse` | `Relation` | `relation_of_accept`: 0. `present_bound`: `error`, that is `2^-40` + binding + sketch, or an LMS forgery or a SHA-512 collision | `complete` | `OpOfBytes`, `AcceptedCase`, `HonestAccepted`, `RawBindingBound`, `ReadsCharged`, `Fresh`, `Many`, `Produced`, `Located`, `Hard` |
 | `Network`, records | `NetworkVerifier.Records.protocol.check` | **none**: its launcher is called by tests alone | none | `Relation` | `sound`: 0, or a collision | `complete` | `Core.Observes` |
 | `Network`, rows | `NetworkVerifier.RowsAudit.protocol.check` | **none**: only `relay_check` calls it, and the relay accepts with it `absent` or `not-covered`, so `rows_sound` covers a relay run only where its result says `lean: accepted` | none | `RowsRelation`; neither it nor `Relation` gives the other (`rows_not_relation`, `relation_not_rows`) | `rows_sound`: 0, or a collision | `rows_complete`, `two_runs` | none |
