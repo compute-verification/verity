@@ -41,7 +41,7 @@ theorem sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.Party
     ∃ m d s i r c, run.Declared m d ∧ select d = some s ∧ run.SentBy attester m i r ∧ read r = some c ∧
       ∀ D : Device s.1, AllCertified c → D.Honest → D.Unforged (certifiedOf c) →
         Relation s.1 s.2.toEvidence D.seen ∨ ∃ eg ig, Properties.Certifier.ParamsDigests s.1 eg ig ∧
-          Collides (D.Hashed (certifiedOf c) s.2.toEvidence eg) := by
+          Collides (D.Hashed (certifiedOf c) s.2.toEvidence eg) (D.Hashed (certifiedOf c) s.2.toEvidence eg) := by
   obtain ⟨m, d, s, i, r, c, hd, hs, hr, hc, ok⟩ := run.report mem
   obtain ⟨_, _, ok⟩ := accepted_iff.1 ok
   exact ⟨m, d, s, i, r, c, hd, hs, hr, hc, fun D signed honest unforged => sound ok signed honest unforged⟩

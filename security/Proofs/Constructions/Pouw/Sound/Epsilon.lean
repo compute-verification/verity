@@ -4,6 +4,7 @@ public import PouwPearlPlus.Credit
 public import Definitions.Pouw.Game.Defs
 public import Proofs.Pouw.Sampling
 public import Proofs.Pous.Graded.Tail
+public import Proofs.ResourceAccounting.Prob
 public import Mathlib.Algebra.BigOperators.Field
 
 /-!
@@ -71,12 +72,6 @@ theorem missMass_tail (t x : ℕ) {k g : ℕ} (hg : 0 < g) (hk : k ≤ g) :
   · rw [mem_range] at hi hn
     simp [Nat.choose_eq_zero_of_lt (show t < i by omega)]
 
-/-- Core's uniform probability in ℝ. -/
-theorem pr_toReal {α : Type} [Fintype α] (P : α → Prop) : Pouw.pr P = (Pous.pr P).toReal := by
-  classical
-  rw [Pouw.pr_eq_card P (univ.filter P) (by simp), Pous.pr_def, ENNReal.toReal_div]
-  simp
-
 /-- The rounds that fail, where no round reads another, are the draws in the set. -/
 theorem misses_eq {B : ℕ} (P : Fin B → Prop) [DecidablePred P] : ∀ (t j : ℕ) (I : Fin t → Fin B),
     misses (X := Unit) (fun _ _ _ => ()) (fun _ _ i => ¬ P i) j (List.ofFn I) () = #{i | P (I i)}
@@ -106,7 +101,7 @@ theorem pr_drawsIn_le {N : ℕ} {w : ℕ → ℕ} {S : Finset ℕ} (hS : S ⊆ r
       rw [PousThm1.pr_equiv e.symm fun τ : Pouw.Ticket w N => ¬ ((τ.1 : ℕ) ∈ S), pr_not]
       exact tsub_le_tsub_left hin 1
   simp only [misses_eq] at h
-  rw [← Pouw.pr_equiv (Equiv.piCongrRight fun _ => e.symm), pr_toReal]
+  rw [← Pouw.pr_equiv (Equiv.piCongrRight fun _ => e.symm), ResourceAccounting.pr_eq_toReal]
   refine (ENNReal.toReal_mono ?_ h).trans_eq ?_
   · exact ne_top_of_le_ne_top ENNReal.one_ne_top ((binTail_mono tsub_le_self le_rfl t x).trans (by simp [binTail, sum_range_succ']))
   · have := congrArg ENNReal.toReal (missMass_tail t x hg hk)

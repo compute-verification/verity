@@ -91,8 +91,8 @@ theorem cell_good (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q �
     (href : ∀ o cm, opener c.i c.weight.1.2 = .ok o → Accepted c.p c.weight.1.2 o →
       τ ((auditTiling 64 64 U.layout).unit (gOf U.layout c)) = some cm → ∃ o', Accepted c.p c.weight.1.2 o' ∧
         OpensCommitted c.p c.weight.1.2 o' U ((auditTiling 64 64 U.layout).unit (gOf U.layout c)) cm ∧
-        (Collides (tileHashed c.p c.weight.1.2 o) (tileHashed c.p c.weight.1.2 o' ++ commitHashed c.p c.weight.1.2 cm) →
-          B)) :
+        (Collides (· ∈ tileHashed c.p c.weight.1.2 o)
+          (· ∈ tileHashed c.p c.weight.1.2 o' ++ commitHashed c.p c.weight.1.2 cm) → B)) :
     GoodCell saltOf rootOf H s pl.passes U τ c ∨
       (∃ o why, opener c.i c.weight.1.2 = .ok o ∧
         checkTile c.p (noiseOf c.p c.weight.1.2) c.weight.1.2 o = .overInertBound why) ∨ B := by

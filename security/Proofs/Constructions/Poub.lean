@@ -8,15 +8,15 @@ import Proofs.Constructions.Poub.Witness
 import Proofs.Constructions.Poub.Adapter
 
 /-!
-# PoUB, proof of useful bandwidth: the reader's map
+# PoUB, proof of useful bandwidth
+
+## Reader's map
 
 Memory-bandwidth accounting by sketch receipts over sampled units: scheme P2 (`verity/remote-bandwidth/p2/v0`), the one
 onsite Verity lists. In each of six windows the prover reads its plan of PoUS's store `C*` at least four times, a pass at
 a time, and sends each pass's receipt root; after the roots, fresh coins draw 1,024 of the window's receipts (all, if
 fewer), and each drawn receipt opens against its pass's root and `C*`'s. The memory challenger signs the log; the
 verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`) is on no list and is **not covered**.
-
-## The files
 
 * `Relation.lean`: what an accept establishes. `Opens` (one receipt), `Audited` (one window), `Relation` (the run), and
   `Stored`, `StoreBreak` (a store under the root, and a break of it in the log's own data).
@@ -29,58 +29,57 @@ verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`
 * `Compose.lean`: `present_bound`, the sampling and sketch bounds on one space.
 * `Complete.lean`: `complete`, an honest run that `verify` accepts, evaluated, and `HonestAccepted`.
 * `Witness.lean`: `premises_hold`, `present_bound`'s run premises together, from one accepted case.
-* `Adapter.lean`: the only file that reads Core: `requires`, `answers_cap`, `credit_gap`.
+* `Adapter.lean`: the only file that reads Core: `requires`, `answers_cap`, `credit_gap`, `sound_of_run`.
 
-## Headlines
+Headlines:
 
 * `relation_of_accept` (**unconditional**): `verify p c e = .accept out prof` gives a session `s` with
   `Relation p c e out s`: the registered root is PoUS's, a trusted key signed the case, the log replays to six windows,
   and in each the samples are the verifier's draw from the coins released at its close and every one opens. With
   `accept_of_relation`, `complete` is an equivalence.
-* `sampling` (**conditional**): under `Stored`, `LiveRun` and `CoinsReleased`, for every strategy, the probability over the challenger's
-  coins that its log is accepted, holds no `StoreBreak`, and has more wrong receipts than the pooled bound at `δ`, is at
+* `sampling` (**conditional**): under `Stored`, `LiveRun` and `CoinsReleased`, for every strategy, the probability over the
+  challenger's coins that its log is accepted, holds no `StoreBreak`, and has more wrong receipts than the pooled bound at `δ`, is at
   most `δ` plus the receipts' binding term. For one session.
 * `credited_bound` (**conditional**, the same premises): but for `2^-40` plus the binding term, the bytes published are
   at most 8,224 for each correct receipt.
 * `sketch` (**conditional**, drafted in the deployed tree): a correct receipt's unit was in memory or on a chip during
   its pass, but for `Q/2^96 + (Q + P)(ε + N/2^512) + (Q + P)²/2^257`.
-
 * `present_bound` (**conditional**, the two above on one probability space): but for `error`, that is `2^-40`, a bound on
   the binding term and the sketch term, the bytes published are at most 8,224 for each unit a pass of the run read
   (`Trace.reads`: planned, its receipt correct, and in node memory or on a chip during the pass). It adds no independence
   assumption: the closing coins are among the sketch model's prover's coins, and `SketchHashRandom` is taken there.
   Present is not yet read from memory: nothing is charged for what stayed on a chip, was rebuilt, or came over a link. Its
   premises on the run hold together with an accepted outcome if the check accepts one honest case (`premises_hold`).
+* `Core.sound_of_run`: `Relation` for an accepted run of Core's period with this check as an accounting child.
 
-## Every remaining assumption
+Imported from the deployed tree: `P2Protocol.check` and what it runs; `Proofs/Properties/Poub/Remote/{Run,Window}.lean`
+(a session's bookkeeping); `pooledSampleRaw`; `SketchBoundP2`; `pooledCoversRun`; `Proofs/Flock/Bridge/Spec/{Tree,Row,Hm96}.lean` (the code's trees
+and leaves as the hash area's); `subset_spec` (a draw's units are of its population).
 
-| Premise | Status | Where | Used by |
-|---|---|---|---|
-| SHA-512 collisions under `C*`'s root | not assumed: a break is an explicit witness in the log | `StoreBreak` | `sampling`, `credited_bound` |
-| `Stored`: every block of the store has a path to the registered root | hypothesis; PoUS's setup's to give, not derived here | `Relation.lean` | same |
-| `LiveRun`: accepted runs with the same coins up to window `t`'s closing coins have the same window `t` | **model assumption** (the prover sends its roots first) | `Sound.lean` | same |
-| `CoinsReleased`: the logged closing coins are the challenger's, uniform | **model assumption** (the trusted device, its signature and its coin stream) | same | same |
-| `Live`, `RefusedRaw` of the sampling model | **proved** (`run_live`, `refused`): the model is `run`, defined from the strategy; `Counted` isn't needed | `Proofs/Poub/RemoteHeld/RawSample.lean` | `sampling` |
-| `BindingBelow`: the binding term is at most `bind` | **hypothesis** of `present_bound`, not discharged: `ReceiptsBindingOfCR` bounds it at the keyed sampler, by collision resistance and `split_t`, which nothing bounds | `Definitions/Poub/Guarantees/RemoteBinding.lean` | `present_bound` |
-| at most `K` passes a window; the store has `N` units | hypotheses naming the model's sizes | `Compose.lean` | `present_bound` |
-| a uniform store (the ideal model of PoUS's encoding) | **model assumption**, in the space | `Outcome` | `sketch`, `present_bound` |
-| `SketchRank 16 257 12 ε` | **conditional**: evaluated outside Lean at `ε = 2^-95.2491` | `Definitions/Poub/Assumptions/RateAuditDeployed.lean` | `sketch`, `present_bound` |
-| `SketchHashRandom` | **model assumption** (random oracle) | same area | same |
-| `KeyBudget`, `Receipted`, `Present`, the seed and query counts | **model assumptions** about the device | `Definitions/Poub/Assumptions/RemoteSketch.lean` | same |
-| `AcceptedCase`: the check accepts one honest case | evaluated by a `#guard`; **not provable** while the check's JSON parser is `partial` | `Witness.lean` | `premises_hold` |
-| `HonestAccepted` | **open**, and not provable for the same reason | `Complete.lean` | nothing |
-| `RawBindingBound`: the binding term at the raw draw | **open**, stated | `Compose.lean` | nothing |
-| `ReadsCharged`: the units read less chips, rebuilds, disks and links are moved from memory | **open**, stated | `Compose.lean` | nothing |
-| `Fresh`, `Many`, `Produced`, `Located`, `Hard` | **open** of the deployed run | `Adapter.lean` | `requires` (the first three) |
+## Assumptions
 
-## Imported from the deployed tree
+| Name | Taken by | Status |
+|---|---|---|
+| `C*`'s root binds | nothing | proved: a break, two blocks at one index under it, is an explicit witness in the log (`StoreBreak`) |
+| `Live`, `RefusedRaw` of the sampling model | `sampling` | proved (`run_live`, `refused`): the model is `run`, defined from the strategy; `Counted` isn't needed |
+| `Stored`: every block of the store has a path to the registered root | `sampling`, `credited_bound`, `present_bound` | conditional: PoUS's setup's to give, not derived here |
+| `LiveRun`: accepted runs with the same coins up to window `t`'s closing coins have the same window `t` | same | conditional, model: the prover sends its roots first |
+| `CoinsReleased`: the logged closing coins are the challenger's, uniform | same | conditional, model: the trusted device, its coin stream, and that nobody forged its signature, which `sampling` prices nowhere |
+| `BindingBelow`: the binding term is at most `bind` | `present_bound` | conditional: `ReceiptsBindingOfCR` bounds it at the keyed sampler, by collision resistance and `split_t`, which nothing bounds |
+| at most `K` passes a window; the store has `N` units | `present_bound` | conditional: the model's sizes, named |
+| a uniform store (the ideal model of PoUS's encoding) | `sketch`, `present_bound` | conditional, model: in the space (`Outcome`) |
+| `SketchRank 16 257 12 ε` | `sketch`, `present_bound` | conditional: evaluated outside Lean at `ε = 2^-95.2491` |
+| `SketchHashRandom` | same | conditional, model (random oracle) |
+| `KeyBudget`, `Receipted`, `Present`, the seed and query counts | same | conditional, model: the device |
+| `AcceptedCase`: the check accepts one honest case | `premises_hold` | open: evaluated by a `#guard`, and **not provable** while the check's JSON parser is `partial` |
+| `HonestAccepted` | nothing | open, and not provable for the same reason |
+| `RawBindingBound`: the binding term at the raw draw | nothing | open |
+| `ReadsCharged`: the units read less chips, rebuilds, disks and links are moved from memory | nothing | open |
+| `Fresh`, `Many`, `Produced`, `Located`, `Hard` | `requires` (the first three) | open of the deployed run |
 
-`P2Protocol.check` and what it runs; `Proofs/Properties/Poub/Remote/{Run,Window}.lean` (a session's bookkeeping);
-`pooledSampleRaw`; `SketchBoundP2`; `pooledCoversRun`; `Proofs/Flock/Bridge/Spec/{Tree,Row,Hm96}.lean` (the code's trees
-and leaves as the hash area's); `subset_spec` (a draw's units are of its population). Nothing is copied. The
-umbrella's import closure is 696 of the repository's modules, 242 of them the check's own; `lineHeldAtSubprotocol` and `Frozen` are not in it.
+## For Core
 
-## For Core: what looks wrong (recorded, not fixed)
+What looks wrong (recorded, not fixed):
 
 * **No accept can be proved.** The check reads its lines by `Lean.Json.parse`, whose recursive functions are `partial`, so
   opaque: soundness takes what they return as given, but no theorem can show that any log is accepted. A total parser
