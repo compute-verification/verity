@@ -69,13 +69,13 @@ theorem span_sound_of_run {I : Rounds.Inputs} {X : Type} {p v attester : Rounds.
     ∃ m d s i r c, run.Declared m d ∧ select d = some s ∧ run.SentBy attester m i r ∧ read r = some c ∧
       ∀ {W : ℕ} (D : SpanDevice s W), let n := countOf s c.1
         n.endPhase + n.tail < W → D.Honest → D.Unforged c.2 →
-        s.link.toUTF8.size < 2 ^ 16 ∧ (NetworkVerifier.Span.failsLink s.link).toUTF8.size < 2 ^ 16 →
+        Sized c.1 →
         (Complete D.out.seen n.startPhase (n.endPhase + n.tail) ∧ Complete D.fails.seen n.startPhase (n.endPhase + n.tail)) ∨
           Collides (D.Hashed c.2) (D.Hashed c.2) := by
   obtain ⟨m, d, s, i, r, c, hd, hs, hr, hc, ok⟩ := run.report mem
   obtain ⟨n, prof, ok⟩ := accepted_iff.1 ok
   obtain ⟨-, rfl⟩ := span_accepts_iff.mp ⟨prof, ok⟩
-  exact ⟨m, d, s, i, r, c, hd, hs, hr, hc, fun D inside honest unforged short => span_sound ok inside honest unforged short⟩
+  exact ⟨m, d, s, i, r, c, hd, hs, hr, hc, fun D inside honest unforged sized => span_sound ok inside honest unforged sized⟩
 
 /-! ## The link's values -/
 

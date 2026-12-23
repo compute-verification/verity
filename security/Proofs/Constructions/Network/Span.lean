@@ -196,13 +196,137 @@ theorem span_accepts_iff {n : Count} : (∃ prof, spanCheck p c e = .accept n pr
     simp only [Core.Outcome.accept.injEq, exists_and_left, exists_eq', and_true]
     exact ⟨fun h => ⟨⟨refusal_none.mp h1, refusal_none.mp h2, by omega, hs, hp⟩, h.symm⟩, fun h => h.2.symm⟩
 
+/-- **What is published reads no certificate of a phase and no row head**: two accepted spans whose marks name the same phases
+publish one count. -/
+theorem count_marks_only {c' : NetworkVerifier.Span.Commitment} {e' : NetworkVerifier.Span.Evidence} {n n' : Count}
+    {prof prof' : NetworkVerifier.Span.Profile} (h : spanCheck p c e = .accept n prof) (h' : spanCheck p c' e' = .accept n' prof')
+    (start : c.startMark.certificate.window = c'.startMark.certificate.window)
+    (stop : c.endMark.certificate.window = c'.endMark.certificate.window) : n = n' := by
+  rw [(span_accepts_iff.mp ⟨prof, h⟩).2, (span_accepts_iff.mp ⟨prof', h'⟩).2]
+  simp only [countOf, start, stop]
+
 /-! ## The marks: what the wipe's theorem asks of a count -/
 
 open MemoryAttester.Properties (MarkDevice SpanCount CountRan)
 
-/-- A commitment as `commitmentOf` reads one: each mark's salt and message are 64 bytes. -/
+/-- A commitment as `commitmentOf` reads one: each mark's salt and message are 64 bytes, and its certificate's link name fits
+the certificate's two-byte length. -/
 def Sized (c : NetworkVerifier.Span.Commitment) : Prop :=
-  ∀ m ∈ [c.startMark, c.endMark], m.salt.size = 64 ∧ m.mark.size = 64
+  ∀ m ∈ [c.startMark, c.endMark], m.salt.size = 64 ∧ m.mark.size = 64 ∧ m.certificate.link.toUTF8.size < 2 ^ 16
+
+/-! What the reader's steps give, down to `sized_of_commitmentOf`. -/
+
+theorem marks_size (l : String) : (marksLink l).toUTF8.size = l.toUTF8.size + 6 := by
+  simp [marksLink, String.toUTF8, String.toByteArray_append]; rfl
+
+theorem fails_size (l : String) : (failsLink l).toUTF8.size = l.toUTF8.size + 6 := by
+  simp [failsLink, String.toUTF8, String.toByteArray_append]; rfl
+
+theorem run_bind {α β : Type} {m : Flock.Reader.M α} {f : α → Flock.Reader.M β} {s s' : Flock.Reader} {b : β} (h : (m >>= f) s = .ok (b, s')) :
+    ∃ a t, m s = .ok (a, t) ∧ f a t = .ok (b, s') := by
+  change (m s >>= fun x => f x.1 x.2) = _ at h
+  cases hm : m s with
+  | error _ => rw [hm] at h; cases h
+  | ok x => rw [hm] at h; exact ⟨x.1, x.2, rfl, h⟩
+
+theorem bytes_size {n : ℕ} {s s' : Flock.Reader} {b : ByteArray} (h : Flock.Reader.bytes n s = .ok (b, s')) : b.size = n := by
+  obtain ⟨_, t, h1, h⟩ := run_bind h
+  obtain ⟨r, t', h2, h⟩ := run_bind h
+  obtain ⟨_, t'', h3, h⟩ := run_bind h
+  cases h2; cases h3; cases h
+  obtain ⟨r, t', h4, h1⟩ := run_bind h1
+  cases h4
+  split at h1
+  · cases h1
+  · cases h1
+    rw [ByteArray.size_extract]
+    omega
+
+theorem be_lt {n : ℕ} {s s' : Flock.Reader} {v : ℕ} (h : NetworkVerifier.Span.Read.be n s = .ok (v, s')) : v < 256 ^ n := by
+  obtain ⟨b, t, h1, h⟩ := run_bind h
+  cases h
+  rw [← bytes_size h1, Properties.NetworkRecords.Bytes.foldl_eq]
+  have : ∀ (l : List UInt8) (a : ℕ), l.foldl (fun a x => a * 256 + x.toNat) a < (a + 1) * 256 ^ l.length := by
+    intro l
+    induction l with
+    | nil => intro a; simp
+    | cons x l ih =>
+      intro a
+      refine (ih _).trans_le ?_
+      rw [List.length_cons, pow_succ', ← mul_assoc]
+      exact Nat.mul_le_mul_right _ (by have := x.toNat_lt; dsimp only; omega)
+  simpa using this b.data.toList 0
+
+theorem mark_sized {s s' : Flock.Reader} {m : Mark} (h : NetworkVerifier.Span.Read.mark s = .ok (m, s')) :
+    m.salt.size = 64 ∧ m.mark.size = 64 ∧ m.certificate.link.toUTF8.size < 2 ^ 16 := by
+  obtain ⟨_, _, -, h⟩ := run_bind h
+  obtain ⟨cb, _, -, h⟩ := run_bind h
+  obtain ⟨c, _, hc, h⟩ := run_bind h
+  obtain ⟨salt, _, hs, h⟩ := run_bind h
+  obtain ⟨mk, _, hm, h⟩ := run_bind h
+  cases h
+  refine ⟨bytes_size hs, bytes_size hm, ?_⟩
+  cases hr : NetworkVerifier.Span.Read.certificateOfBytes cb with
+  | error _ => rw [hr] at hc; cases hc
+  | ok c' =>
+    rw [hr] at hc; cases hc
+    unfold NetworkVerifier.Span.Read.certificateOfBytes at hr
+    cases hq : NetworkVerifier.Span.Read.certificate.run ⟨cb, 0⟩ with
+    | error _ => rw [hq] at hr; cases hr
+    | ok x =>
+      rw [hq] at hr
+      obtain ⟨c'', r⟩ := x
+      have hcc : c'' = c := by
+        simp only [bind, Except.bind] at hr
+        split at hr
+        · cases hr
+        · exact Except.ok.inj hr
+      subst hcc
+      obtain ⟨_, _, -, h⟩ := run_bind (show NetworkVerifier.Span.Read.certificate _ = .ok (c'', r) from hq)
+      obtain ⟨_, _, -, h⟩ := run_bind h
+      obtain ⟨k, _, hk, h⟩ := run_bind h
+      obtain ⟨name, _, hn, h⟩ := run_bind h
+      iterate 5 obtain ⟨_, _, -, h⟩ := run_bind h
+      cases hu : String.fromUTF8? name with
+      | none => rw [hu] at h; cases h
+      | some l =>
+        rw [hu] at h
+        cases h
+        have hl : l.toUTF8 = name := by
+          unfold String.fromUTF8? at hu
+          split at hu
+          · cases hu; rfl
+          · cases hu
+        dsimp only
+        rw [hl, bytes_size hn]
+        exact be_lt hk
+
+/-- **Every commitment the check decodes is `Sized`.** -/
+theorem sized_of_commitmentOf {b : ByteArray} (h : NetworkVerifier.Span.commitmentOf b = .ok c) : Sized c := by
+  unfold NetworkVerifier.Span.commitmentOf at h
+  obtain ⟨⟨⟨s, t⟩, r⟩, hr, h⟩ := Properties.Certifier.CheckProofs.bind_ok h
+  dsimp only at h
+  split at h
+  · cases h
+  cases h
+  obtain ⟨_, _, h1, hr⟩ := run_bind hr
+  obtain ⟨_, _, h2, hr⟩ := run_bind hr
+  cases hr
+  intro m hm
+  rcases List.mem_cons.mp hm with rfl | hm
+  · exact mark_sized h1
+  · obtain rfl := List.mem_singleton.mp hm
+    exact mark_sized h2
+
+/-- **A link whose marks name is too long for a certificate has no accepted span**: `paramsOf` admits a link name of up to
+65,535 bytes, and `-marks` adds six. -/
+theorem long_link_refused {b : ByteArray} (h : NetworkVerifier.Span.commitmentOf b = .ok c)
+    (long : 2 ^ 16 ≤ p.link.toUTF8.size + 6) : ¬ ∃ n prof, spanCheck p c e = .accept n prof := by
+  rintro ⟨n, prof, ok⟩
+  have held := (span_accepts_iff.mp ⟨prof, ok⟩).1.start
+  have := (sized_of_commitmentOf h c.startMark List.mem_cons_self).2.2
+  rw [held.1, marks_size] at this
+  omega
 
 /-- The span check with its accept read as the span the deployed `WipeCountTied` names: the check's count, with what
 `Span.named` reads off the marks. -/
@@ -215,15 +339,13 @@ def spanCount (p : NetworkVerifier.Span.Params) (c : {c // Sized c}) (e : Networ
   | .reject why => .reject why
   | .undecided why => .undecided why
 
-/-- The device `d` runs under the check's parameters, its marks' salts are `salt`, each 64 bytes over a 64-byte message, and
-the link's marks name is one a certificate can hold. -/
+/-- The device `d` runs under the check's parameters, and its marks' salts are `salt`, each 64 bytes over a 64-byte message. -/
 structure Agrees {κ : Type} (p : NetworkVerifier.Span.Params) (d : MarkDevice κ) (salt : MemoryAttester.Properties.Mark → ByteArray) :
     Prop where
   schedule : d.schedule.D = p.schedule.delay ∧ d.schedule.r = p.schedule.slots ∧ d.cellCap = p.schedule.egressCells ∧
     d.phaseBuckets = p.schedule.window
   capacity : d.capacityBits = capacityBits p.schedule
   sizes : ∀ a ∈ d.marks, (salt a).size = 64 ∧ a.message.size = 64
-  short : (marksLink p.link).toUTF8.size < 2 ^ 16
 
 /-- `m` is the message the device signed for its mark `a`. -/
 def MarkMessage {κ : Type} (p : NetworkVerifier.Span.Params) (d : MarkDevice κ) (salt : MemoryAttester.Properties.Mark → ByteArray)
@@ -274,7 +396,7 @@ theorem mark_made {κ : Type} {d : MarkDevice κ} {salt : MemoryAttester.Propert
   obtain ⟨y, hy, rfl⟩ := certificateMessage_ok hm
   obtain ⟨y', hy', hyy⟩ := certificateMessage_ok ham
   obtain rfl := cf _ _ (.inl ⟨x, hx, .inr hy⟩) (.inr ⟨a, ha, .inr hy'⟩) hyy
-  obtain ⟨-, -, -, -, hw, hdd⟩ := Bytes.messageInput_inj hy hy' (hl ▸ agree.short) agree.short
+  obtain ⟨-, -, -, -, hw, hdd⟩ := Bytes.messageInput_inj hy hy' (sized x hx).2.2 (hl ▸ (sized x hx).2.2)
   rw [hdg] at hdd
   have := cf _ _ (.inl ⟨x, hx, .inl rfl⟩) (.inr ⟨a, ha, .inl rfl⟩) hdd
   exact .inl ⟨a, ha, (markInput_inj ((sized x hx).1.trans (agree.sizes a ha).1.symm) this).symm, by exact_mod_cast hw⟩

@@ -6,7 +6,8 @@ import Proofs.Constructions.Network.Span
 
 `span_sound`: over the span and its tail, every bucket of both egress records was recorded complete (`Complete`).
 `span_bits` turns that into a bound on what left, for a device whose complete records hold everything that left (`Carries`).
-`complete_weaker` compares the relation with the other two checks', and `span_witness` is a span the check accepts.
+`complete_weaker` compares the relation with the other two checks', `span_witness` is a span the check accepts, and
+`count_is_capacity` says what the count is without a device's word for what it sent.
 -/
 
 set_option autoImplicit false
@@ -80,11 +81,14 @@ theorem strand_complete {k : Bool} {D : Device (strand p W k)} {X : ByteArray �
 /-- **The span check is sound**: an accepted span's phases, its tail's included, were recorded complete on both strands, at an
 honest attester with unforged signatures; error 0, or a named collision. -/
 theorem span_sound {n : NetworkVerifier.Span.Count} {prof : NetworkVerifier.Span.Profile} (ok : spanCheck p c e = .accept n prof)
-    {D : SpanDevice p W} (inside : n.endPhase + n.tail < W) (honest : D.Honest) (unforged : D.Unforged e)
-    (short : p.link.toUTF8.size < 2 ^ 16 ∧ (failsLink p.link).toUTF8.size < 2 ^ 16) :
+    {D : SpanDevice p W} (inside : n.endPhase + n.tail < W) (honest : D.Honest) (unforged : D.Unforged e) (sized : Sized c) :
     (Complete D.out.seen n.startPhase (n.endPhase + n.tail) ∧ Complete D.fails.seen n.startPhase (n.endPhase + n.tail)) ∨
       Collides (D.Hashed e) (D.Hashed e) := by
   obtain ⟨held, rfl⟩ := span_accepts_iff.mp ⟨prof, ok⟩
+  have short : p.link.toUTF8.size < 2 ^ 16 ∧ (failsLink p.link).toUTF8.size < 2 ^ 16 := by
+    have := (sized _ List.mem_cons_self).2.2
+    rw [held.start.1, marks_size] at this
+    rw [fails_size]; omega
   refine or_iff_not_imp_right.mpr fun hc => ?_
   have cf : CF (D.Hashed e) := collisionFree hc
   have at_ : ∀ w, (countOf p c).startPhase ≤ w → w ≤ (countOf p c).endPhase + (countOf p c).tail → ∃ x ∈ e, PhaseHeld p w x := by
@@ -231,7 +235,8 @@ form: an idle link, both marks in execution phase 0, and one execution phase of 
 theorem span_witness (rows : ∀ w < 2, ∃ dom dg, NetworkVerifier.Period.rowsDomain sched dig ⟨Array.replicate 32 0⟩ "warden" .egress w = .ok dom ∧
       NetworkVerifier.Period.headDigest "warden" .egress w dig sched dig dom dig = .ok dg) :
     ∃ key c e, ∃ D : SpanDevice (spanParams key) 2, (∃ n prof, spanCheck (spanParams key) c e = .accept n prof ∧ n.endPhase + n.tail < 2) ∧
-      Sized c ∧ D.Honest ∧ D.Unforged e := by
+      Sized c ∧ D.Honest ∧ D.Unforged e ∧
+      ∀ x ∈ [c.startMark, c.endMark], x.certificate.window = 0 ∧ x.salt = dig ∧ x.mark = dig := by
   have hI : (⟨Array.replicate 16 0⟩ : ByteArray).size = 16 := rfl
   obtain ⟨K, hK⟩ := Properties.CertifierDevice.Proofs.Lms.key_ok Lms.deployed hI .empty
   obtain ⟨-, hKI, -⟩ := Properties.CertifierDevice.Proofs.Lms.key_spec hK
@@ -304,7 +309,7 @@ theorem span_witness (rows : ∀ w < 2, ∃ dom dg, NetworkVerifier.Period.rowsD
         rw [show (entryOf (params K.publicKey) (r k' w')).head.status = none from (hr k' w').names.2.1]
         exact this }
   refine ⟨K.publicKey, ⟨m, m, .empty⟩, #[phase 0, phase 1], ⟨⟨idle _ false, log⟩, ⟨idle _ true, log⟩, rfl⟩, ?_, ?_,
-    ⟨honest false, honest true, fun y hy => ?_⟩, fun x hx k hk => ?_⟩
+    ⟨honest false, honest true, fun y hy => ?_⟩, fun x hx k hk => ?_, fun x hx => ?_⟩
   · have sh : SpanHeld (spanParams K.publicKey) ⟨m, m, .empty⟩ #[phase 0, phase 1] :=
       ⟨mark, mark, le_rfl, (by decide : (2 : ℕ) = 0 + tail sched - 0 + 1), fun i hi => by
         have : i = 0 ∨ i = 1 := by simp at hi; omega
@@ -315,7 +320,7 @@ theorem span_witness (rows : ∀ w < 2, ∃ dom dg, NetworkVerifier.Period.rowsD
     exact ⟨_, prof, h, (by decide : 0 + tail sched < 2)⟩
   · intro x hx
     obtain rfl : x = m := by simpa using hx
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, (by decide +kernel : "warden-marks".toUTF8.size < 2 ^ 16)⟩
   · obtain ⟨k, w, rfl⟩ := inLog y hy
     exact (hr k w).names.2.1
   · obtain ⟨k', w, rfl⟩ : ∃ k' w, k = (r k' w).certificate := by
@@ -325,5 +330,72 @@ theorem span_witness (rows : ∀ w < 2, ∃ dom dg, NetworkVerifier.Period.rowsD
     intro msg hm _
     obtain ⟨-, d, hc⟩ := hr k' w
     exact ⟨_, logged k' w, d, hc.1, by rw [hc.2.1] at hm; exact hm⟩
+  · obtain rfl : x = m := by simpa using hx
+    exact ⟨rfl, rfl, rfl⟩
+
+/-! ## The count is of capacity -/
+
+open MemoryAttester.Properties (MarkDevice SpanCount SentWithinCapacity MarksOnce)
+
+namespace Runs
+
+/-- A device that made one mark, over `dig` in bucket 0, on the two runs' schedule, and sent `sent φ` bits in phase `φ`. -/
+def markDevice (key : ByteArray) (sent : ℕ → ℕ) : MarkDevice Unit where
+  key := key
+  session := ⟨Array.replicate 32 0⟩
+  link := "warden"
+  capacityBits := capacityBits sched
+  schedule := ⟨1, 1, fun _ => 0, fun _ => 1⟩
+  phaseBuckets := 2
+  cellCap := 1
+  stamp := NetTiming.markPhase 2
+  marks := [⟨dig, 0, .empty⟩]
+  sentBits := sent
+
+/-- What `wipe_of_span` asks of the count's side but for the capacity: the parameters agree, no mark is forged, a message is
+marked once and the stamp is the device's code. -/
+def Meets {κ : Type} (p : NetworkVerifier.Span.Params) (d : MarkDevice κ) (c : NetworkVerifier.Span.Commitment) : Prop :=
+  Agrees p d (fun _ => dig) ∧ ¬ Forged p d (fun _ => dig) c ∧ MarksOnce d ∧
+    NetTiming.DeviceIntact d.stamp (NetTiming.markPhase d.phaseBuckets)
+
+end Runs
+
+open Runs in
+/-- **The published count is a capacity, not a measure of traffic, and `SentWithinCapacity` can't be dropped.** One accepted span,
+with an honest attester's certificates, stands beside three devices that meet the wipe theorem's other premises on the count:
+within the capacity, one that sent nothing and one that sent the whole count; and one past it, that sent more. -/
+theorem count_is_capacity (rows : ∀ w < 2, ∃ dom dg, NetworkVerifier.Period.rowsDomain sched dig ⟨Array.replicate 32 0⟩ "warden" .egress w = .ok dom ∧
+      NetworkVerifier.Period.headDigest "warden" .egress w dig sched dig dom dig = .ok dg) :
+    ∃ key, ∃ c : {c // Sized c}, ∃ e n prof, spanCount (spanParams key) c e = .accept n prof ∧
+      (∃ D : SpanDevice (spanParams key) 2, D.Honest ∧ D.Unforged e) ∧
+      (∃ d : MarkDevice Unit, Meets (spanParams key) d c.1 ∧ SentWithinCapacity d ∧ n.sentBits d = 0) ∧
+      (∃ d : MarkDevice Unit, Meets (spanParams key) d c.1 ∧ SentWithinCapacity d ∧ n.sentBits d = n.egressBits ∧ 0 < n.egressBits) ∧
+      ∃ d : MarkDevice Unit, Meets (spanParams key) d c.1 ∧ n.egressBits < n.sentBits d := by
+  obtain ⟨key, c, e, D, ⟨n, prof, ok, -⟩, sized, honest, unforged, marks⟩ := span_witness rows
+  obtain ⟨held, rfl⟩ := span_accepts_iff.mp ⟨prof, ok⟩
+  have sound : ∀ sent, Meets (spanParams key) (markDevice key sent) c := fun sent => by
+    refine ⟨⟨⟨rfl, rfl, rfl, rfl⟩, rfl, fun a ha => ?_⟩, ?_, fun a ha b hb _ => ?_, fun _ => rfl⟩
+    · obtain rfl := List.mem_singleton.mp ha
+      exact ⟨rfl, rfl⟩
+    · rintro ⟨x, hx, m, hm, -, none⟩
+      have hh : MarkHeld (spanParams key) x := by
+        rcases List.mem_cons.mp hx with rfl | hx
+        · exact held.start
+        · exact List.mem_singleton.mp hx ▸ held.stop
+      obtain ⟨h0, h1, h2⟩ := marks x hx
+      refine none _ List.mem_cons_self ?_
+      rw [hh.2.2.2.1, hh.1, hh.2.1, hh.2.2.1, h0, h1, h2] at hm
+      exact hm
+    · rw [List.mem_singleton.mp ha, List.mem_singleton.mp hb]
+      exact ⟨rfl, rfl⟩
+  have hs := (marks _ List.mem_cons_self).1
+  have he := (marks _ (.tail _ List.mem_cons_self)).1
+  refine ⟨key, ⟨c, sized⟩, e, _, prof, by unfold spanCount; rw [ok], ⟨D, honest, unforged⟩, ⟨markDevice key fun _ => 0, sound _,
+    fun _ => Nat.zero_le _, ?_⟩, ⟨markDevice key fun _ => capacityBits sched, sound _, fun _ => le_rfl, ?_, ?_⟩,
+    markDevice key fun _ => capacityBits sched + 1, sound _, ?_⟩
+  all_goals
+    simp only [SpanCount.sentBits, SpanCount.egressBits, markDevice, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_zero,
+      countOf, hs, he, spanParams]
+    try decide
 
 end Verity.Constructions.Network

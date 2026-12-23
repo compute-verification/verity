@@ -35,8 +35,9 @@ bucket by bucket, and signs each window's record.
 * `Sound.lean`: `sound`, `traffic`, `bits_out`, `patterns_le`, and the two limits `content_free`, `unsigned_any_key`.
 * `Rows.lean`: the rows check: `rows_accepts_iff`, `RowsRelation`, `rows_sound`, `explained`, `rows_explained`.
 * `RowsComplete.lean`: `rows_complete`, `two_runs`, `rows_not_relation`, `relation_not_rows`.
-* `Span.lean`: the span check: `span_accepts_iff`, `span_countRan`, `spanCovers`, `wipe_of_span`.
-* `SpanSound.lean`: `span_sound`, `span_bits`, `complete_weaker`, `span_witness`.
+* `Span.lean`: the span check: `span_accepts_iff`, `count_marks_only`, `sized_of_commitmentOf`, `long_link_refused`,
+  `span_countRan`, `spanCovers`, `wipe_of_span`.
+* `SpanSound.lean`: `span_sound`, `span_bits`, `complete_weaker`, `span_witness`, `count_is_capacity`.
 * `Leak.lean`: `secrets_le`, `accepted_secrets_le`, `window_error`, `default_floor`.
 * `Complete.lean`: `complete`, `witness`, `unsigned_accepted`, `period_witness`.
 * `Adapter.lean`: the only file that reads Core: `sound_of_run`, `rows_sound_of_run`, `carries`, `arrivals`,
@@ -70,6 +71,10 @@ Headlines:
   and its tail was recorded complete, on the link and its fails record; and if a complete record holds everything that
   left (`Carries`), at most `egress_bits` left. This is the other way to the same bound, with an assumption on the
   attester's records in place of one on the link's rate.
+* `count_marks_only` and `count_is_capacity`: the published `egress_bits` is fixed by the marks' phases and the
+  schedule, whatever the phase certificates and row heads. Beside one accepted span with an honest attester's
+  certificates, given its rows' digests, stand devices that sent nothing and that sent the whole count, both within
+  `SentWithinCapacity`, and one past it that sent more than was published. So that premise can't be dropped.
 * `complete_weaker`: `span_sound`'s relation is part of `Relation` and of `RowsRelation` and gives neither.
 * `period_accepts_iff` (**unconditional**): the period check accepts exactly when the sizes match and it has no
   finding. `period_facts` says what that holds, in deployed predicates; an accepted period is at most one execution
@@ -97,8 +102,6 @@ Not shown:
   in full.
 * That `sent` counts what leaves outside the attester's frames, or before the start mark reached it: `Carries` and the
   marks' own handling are the device's.
-* That a commitment as decoded is `Sized`: `commitmentOf` reads 64 bytes for each salt and mark, and no theorem says
-  so.
 * That the rows' domains and heads form, which `span_witness` takes as given: the kernel does not evaluate the sort in
   their canonical JSON.
 * That an accepted period is one whose windows are good, or that `K` covers the run: `AcceptedHeld` and `Counted`.
@@ -151,12 +154,14 @@ What looks wrong (recorded, not fixed):
   its Python check does and the rows check didn't refuse: an executable that isn't built (`absent`) and a run outside its
   scope (`not-covered`: a `max_tokens_cap`, another egress form) add no problem. So `rows_sound` covers a relay's run only
   where its result says `lean: accepted`.
-* **The span check's phase certificates do no work in the wipe's theorem** (seen in `wipe_of_span`): the deployed bound
-  takes `SentWithinCapacity`, under which the two marks suffice. The certificates earn their place only under `Carries`
-  (`span_bits`). One of the two assumptions is enough; the design should say which.
-* **`Span.paramsOf` bounds the link's name, not the names it derives**: `<link>-marks` and `<link>-fails` can pass the
-  65,535 bytes the message encoding is proved injective under, so `Agrees.short` and `span_sound`'s `short` are
-  premises.
+* **The span check publishes a capacity, and its certificates add nothing to the wipe's bound** (checked:
+  `count_marks_only`, `count_is_capacity`). `wipe_of_span` rests on `SentWithinCapacity`; the marks only fix which
+  phases are counted. The phase certificates give `Complete` (`span_sound`), which bounds bits only under `Carries`
+  (`span_bits`), and no theorem of the deployed tree takes either. The row heads enter no theorem past
+  `span_accepts_iff`.
+* **`Span.paramsOf` admits link names no span can be accepted on** (checked: `long_link_refused`): it takes up to
+  65,535 bytes, and a mark's certificate holds the name with `-marks`, six bytes more, behind a two-byte length. A name
+  of 65,530 bytes or more is refused at every span, so this costs an honest run and no soundness.
 * **The period check does not verify the answers it reads** (checked: `answersVerified_vacuous`). The deployed open
   `AnswersVerified` is false as soon as one accepted period has an answer. The host must run the one-stage verifier.
 * **The jitter bound is the caller's** (checked: `jitter_unread`): the verdict is the same at any, and at 1 `K`'s
