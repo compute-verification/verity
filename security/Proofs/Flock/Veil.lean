@@ -156,7 +156,8 @@ OPEN. What a masked run at Core's rounds would have to satisfy for `masked_at_se
 `zkFlock_properties`, to be properties of a verifier that runs. The masked setting is `Masked.setting` and item 1 is
 `Argument/Masked/Setup.lean`'s `maskedTable_of_setup`; item 2 is proved, as `Argument/Masked/Simulate.lean`'s
 `simulatesZk` (Core's masked runs are plays of `maskedTable`) with its consequences `knowledge_sound_of_masked_setting`
-and `sound_of_masked_setting` (`Argument/Masked/Headline.lean`), under `Plan.PlanAgreesZ`. Items 3 and 4 are stated and
+and `sound_of_masked_setting` (`Argument/Masked/Headline.lean`), whose plan premise `Plan.PlanAgreesZ` is proved at
+every masked setting (`Masked.planAgreesZ`, `Argument/Masked/Coins.lean`), so they take none. Items 3 and 4 are stated and
 reduced at Core's run, each to a named open premise (`Argument/Masked/Complete.lean`, `Argument/Masked/Zk.lean`).
 
 1. A masked setting. A function `settingZk p sample bound` returning a setting whose setup yields a statement `t`
@@ -166,7 +167,7 @@ reduced at Core's run, each to a named open premise (`Argument/Masked/Complete.l
    (`avoidsMask t = true`), and whose words give the claim points' weights rank `128·RANK_POINTS` at the admitted
    coins (`MaskRankOk`); `Tz` adds the `--zk` schedule (`TabZK.sch`, `hpad`) and the pads code (`N`, `dom`, `nP`, `q`,
    `pos`, `δ`) that a plain table does not carry.
-2. (Proved: `simulatesZk`.) The run is the game. For every prover `prover : Rounds.Reply Ask` and first message `first`, a strategy `σ` of
+2. (Proved: `simulatesZk`, at every masked setting by `Masked.planAgreesZ`.) The run is the game. For every prover `prover : Rounds.Reply Ask` and first message `first`, a strategy `σ` of
    `maskedTable execArith Hs Tz` with
      `Claims.Pr (acceptsZk s prover first) ≤ Pr over the game's coins [(play (maskedTable execArith Hs Tz) σ c).getD 0 dfltOutZC |>.accepted = true]`,
    at `Hs` the SHA-512 hashes: the analogue of `Premises.sound` for the plain run. This is what `hdec` and `pL`
