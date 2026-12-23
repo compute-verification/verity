@@ -23,8 +23,8 @@ a time, and sends each pass's receipt root; after the roots, fresh coins draw 1,
 fewer), and each drawn receipt opens against its pass's root and `C*`'s. The memory challenger signs the log; the
 verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`) is on no list and is **not covered**.
 
-* `Tree.lean`: `verifyPath_eq` (PoUS's path check is a recursion, `climb`), `store_bind`: two blocks with accepted paths
-  at one index under one root are one, or the two checks' strings hold a SHA-512 collision (`pathHashed`).
+* `Tree.lean`: `store_bind`, over the shared `Merkle.lean`: two blocks with accepted paths at one index under one root
+  are one, or the two checks' strings hold a SHA-512 collision (`pathHashed`).
 * `Relation.lean`: what an accept establishes. `Opens` (one receipt), `Audited` (one window), `Relation` (the run), and
   `Stored`, `StoreBreak` (a store under the root, and a break of it in the log's own data: two blocks at one index,
   with the SHA-512 collision of their checks' strings that `store_bind` gives, `StoreBreak.of_ne`).
