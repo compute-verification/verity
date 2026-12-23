@@ -8,6 +8,7 @@ import Proofs.Constructions.Pous.Witness
 import Proofs.Constructions.Pous.Setup
 import Proofs.Constructions.Pous.Verdict
 import Proofs.Constructions.Pous.Timed
+import Proofs.Constructions.Pous.Signed
 
 /-!
 # PoUS, proof of useful space
@@ -33,7 +34,8 @@ Section 5 of `experimental/security/README.md` states the question this answers.
 * `Witness.lean`: which hypotheses hold together with an accept, and the list's point.
 * The family's other checks, each with its relation, soundness, completeness and Core adapter: `Setup.lean`, the
   setup check (`SetupProtocol.check`, the run check's tie); `Verdict.lean`, the memory challenger's verdict
-  (`Judge.judge`, the run check's last step); `Timed.lean`, the timed audit's verdict (`TimedAudit.verdict`).
+  (`Judge.judge`, the run check's last step); `Timed.lean`, the timed audit's verdict (`TimedAudit.verdict`);
+  `Signed.lean`, the signed run (`SignedRun.check`).
 
 Headlines:
 
@@ -56,7 +58,8 @@ Headlines:
   kind is below `38/100`.
 * `setup_sound`, `verdict_sound` and `judge_sound`, `timed_sound` (no assumption): the setup check's, the challenger
   verdict's and the timed audit's accepts establish their relations, the last two up to a break; `verify_setup` and
-  `verify_verdict`: every accept of `verify` holds an accept of the first two.
+  `verify_verdict`: every accept of `verify` holds an accept of the first two. `signed_sound` (no assumption): the
+  signed run's accept establishes `SignedRelation`; `signed_accepts_iff` is its accept exactly.
 
 Imported from the deployed tree: `RunCertifiesAt` and `runCertifiesAt` (`Proofs/Properties/Pous/RunAt.lean`),
 `RunProtocol.check`, `accepts_iff`, `accepts_deployed` (the executable), `periodHeldDeployed`, `endToEndRingDeployed`,
@@ -84,6 +87,9 @@ single-threaded, so `verify_iff` reads the executable's own `accepts_iff` instea
 | `DecodeIsModel` | nothing: ties setup's `Decodes` to `p2ring`'s decoder | proved (`Decoder.decodeIsModel`) |
 | `AcceptsComplete` (setup completeness) | `complete_of_setup` | open |
 | `PrimeP16448` | `honest_storage` | open in Lean (an ECPP certificate outside Lean) |
+| `AcceptsComplete` | `setup_complete` | open (see above) |
+| `TimedConverse`: every document meeting the timed audit's relation is accepted | `timed_complete` | open: neither proved nor refuted |
+| `PathBinds`: a leaf on an accepted Merkle path is the tree's leaf, or a node collision | `signed_leaves` | open: RFC 9162's check against RFC 6962's split, in general |
 | `IdealKeys`, `QueryFree`: idealisations; `QueryFree` drops P2's computational content | `Core.fresh` | conditional. `IdealKeys` holds (`idealKeys_exists`); `QueryFree` with every world passing holds exactly at a state of the whole store (`queryFree_all_iff`), so not within `S₀` (`not_queryFree_deployed`) |
 
 ## For Core
@@ -116,6 +122,10 @@ What looks wrong in the executable (recorded, not fixed; the first three are the
   meets every premise while its challenger asks block 0 in all 105 rounds (`certified_indices`, `not_indexCoin`). What
   ties the bound to the run is `trusted-device` alone.
 * The error is `1%` per session, one audit, not pooled over a monitoring period.
+* **The signed run's key signs two kinds of message under one role.** `setupRecordOk` checks the setup record under
+  the session's key with `memoryAttesterMessage`, the preimage a session's message has, while the device model
+  (`Challengers`, `Signed`) gives a key sessions only. So `SignedByDevice`'s forgery disjunct is an EUF-CMA break in the
+  signed run only if no setup record's bytes are a session's message; nothing states that yet.
 * **No configuration runs the point `storage` is about.** Onsite's list runs this check, and `sound` holds at every point, but
   `onsite_list.toml` sets 9 blocks and 8 challenges, and `onsite_full.toml`, which `verity run` refuses, 320 challenges.
   At the list's point an accept publishes `certified` false and 0 bits (`certify_list`), and even the registered
