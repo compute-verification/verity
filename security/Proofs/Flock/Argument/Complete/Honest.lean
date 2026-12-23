@@ -526,6 +526,29 @@ abbrev honestMsg (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stm
     (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) (i : ℕ) : Option Message :=
   honestAt s first ω (FlockComplete.fitBytes 32 ρ.1) (honestSession H s t w ρ ω) i
 
+/-- **A session that is a program's run is causal**: its sends are the program's, each of tag `0`, and its result the
+program's. -/
+theorem causal_of_sim {α : Type} {x : FlockComplete.PI α} (H : Hash.Msg → Hash.Msg)
+    {sess : (ℕ → Hash.Msg) → Except String (String × Array ByteArray) × Array Hash.Msg}
+    {g : α → Except String (String × Array ByteArray)}
+    (h : ∀ A, ((sess A).2.toList.map (List.cons (0 : UInt8)), (sess A).1) =
+      ((x.sim H A 0).1, g (x.sim H A 0).2)) : Causal sess where
+  whole A A' hA := by
+    have h1 := h A
+    have h2 := h A'
+    have e := FlockComplete.PI.sim_congr H x 0 A A' fun k _ hk => hA k (by
+      have := congrArg (fun p => p.1.length) h1
+      simp only [List.length_map, Array.length_toList] at this
+      omega)
+    rw [e] at h1
+    obtain ⟨e1, e2⟩ := Prod.mk.inj (h1.trans h2.symm)
+    exact Prod.ext e2 (Array.ext' (List.map_injective_iff.2 (List.cons_injective (a := (0 : UInt8))) e1))
+  sends A A' k hA := by
+    have e := FlockComplete.PI.sim_getElem? H x 0 k A A' fun j _ hj => hA j (by omega)
+    rw [← congrArg Prod.fst (h A), ← congrArg Prod.fst (h A')] at e
+    simp only [List.getElem?_map, Array.getElem?_toList] at e
+    exact Option.map_injective (List.cons_injective (a := (0 : UInt8))) e
+
 /-- The plain session is causal. -/
 theorem causal_plain (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (ω : FlockComplete.Tape) : Causal fun A => FlockComplete.sessionS H A s.spec #[t] w ω where

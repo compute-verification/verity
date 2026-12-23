@@ -589,27 +589,6 @@ def CompleteOfMaskedFitted : Prop :=
       ∀ first : Message, first.length = 8 * 320 - 1 →
         RunCompleteWith Verity.Flock.Masked.ops s (Traced t) (honestReplyZk sha512 s t) first (δZk t)
 
-/-- **Open: the honest masked prover is accepted at every coin vector outside `RefusedZk`.** At a setting
-`Masked.fitted` builds, under `CompleteOfMaskedFitted`'s hypotheses, at the statement `t` `Masked.setup` returns, on every
-witness satisfying it, every nonce and masked tape, every first message of its turn's length and every live coin vector
-the honest prover is not refused on, Core's run of `Masked.protocol s` against `honestReplyZk sha512 s t` ends with the
-verdict one.
-
-Why it is open: it is the masked analogue of what `complete_of_setting` proves of the plain run from `Complete/Honest`
-to `Complete/Assembly`: that the session at Core's answers returns and sends one body a round, that the record the
-verifier writes from Core's messages decodes to the honest session's, and that `Masked.verify` accepts it. The deployed
-masked verifier's completeness (`FlockComplete.complete_zk_of`, at the deployed record of `sessionPZk` and the deployed
-coin vectors) reduces to the same pointwise acceptance outside `FlockComplete.BadZk`, of which `RefusedZk` is the
-reading at Core's coins (`liveCoin_toLive`); the step to Core's run crosses the three differences `Complete/Reply.lean`
-names (the link values, the nonce and the coin tree's root and key taken from Core's turns, the proof frames), for the
-masked verifier and its tags. -/
-def MaskedAcceptsOff : Prop :=
-  ∀ {p : Plain.Profile} {sample : Lean.Json} {s : Setting}, Verity.Flock.Masked.fitted p sample = .ok s →
-    PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 → ServedZk s →
-    ∀ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) →
-      ∀ w, Traced t w → ∀ (ρ : ByteArray × FlockComplete.TapeZk) (first : Message), first.length = 8 * 320 - 1 →
-        ∀ ω : Live s, ¬ RefusedZk s t ω → acceptsWith Verity.Flock.Masked.ops s (honestReplyZk sha512 s t w ρ) first ω
-
 /-- **A fitted masked session sets up its statement**: `Masked.fitted` runs `Masked.setup` first, on its own profile and
 sample. -/
 theorem setup_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
@@ -627,14 +606,5 @@ theorem setup_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
   · obtain rfl := Except.ok.inj h
     exact ⟨t', hs'⟩
   · cases h
-
-/-- **Completeness of the masked argument at Core's run, for a fitted masked session**, from `MaskedAcceptsOff`: the
-coins the honest prover is refused on have probability at most `δZk t` (`pr_refusedZk_le`, proved), and off them the run
-is accepted (`MaskedAcceptsOff`, open). -/
-theorem complete_of_masked_fitted (hacc : MaskedAcceptsOff) : CompleteOfMaskedFitted := by
-  intro p sample s h hT hc hV
-  obtain ⟨t, hs⟩ := setup_of_fitted h
-  exact ⟨t, hs, fun first hfirst => RunCompleteWith.of_refused (RefusedZk s t) (pr_refusedZk_le (refusedZk_guards h hT hc hs))
-    fun w hw ρ ω hω => hacc h hT hc hV t hs w hw ρ first hfirst ω hω⟩
 
 end FlockArgument.Masked
