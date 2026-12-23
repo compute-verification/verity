@@ -222,18 +222,19 @@ def priorZ (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) (r : ℕ) : Array
   if r = 1 then ptsZ s t ω 0 else #[]
 
 /-- **The commitments from the source's leaves** (the deployed `SimCommit` at our table): level 0's commitment built
-from the source's leaves by tree position is the honest prover's (`commitPZk`) but its rows and salts, and repetition
-`r`'s pads commitment from the source's pads leaves is the honest prover's (`innerCommitP`) but its columns and salts,
-from any bodies. -/
+from the source's leaves by tree position and the honest prover's (`commitPZk`) agree but their rows and salts, and
+repetition `r`'s pads commitment from the source's pads leaves and the honest prover's (`innerCommitP`) agree but their
+columns and salts, from any bodies. Both sides are erased: at an admitted coin the source is the view, which keeps the
+opened rows and columns, and the bodies read only the commitments' caps, roots and layers. -/
 def SrcCommitZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (l : Array Hash.Msg),
-    (FlockComplete.commit0Cut Claims.ZKMal.Masked.hsE (stZ t).merkle (z.sch.levels.getD 0 default)
-        (srcZk s t z c w cell 0)).go l =
+    (FlockComplete.eraseC <$> FlockComplete.commit0Cut Claims.ZKMal.Masked.hsE (stZ t).merkle
+        (z.sch.levels.getD 0 default) (srcZk s t z c w cell 0)).go l =
       (FlockComplete.eraseC <$> FlockComplete.commitPZk Claims.ZKMal.Masked.hsE (stZ t).merkle
         (z.sch.levels.getD 0 default) z.tPad (FlockComplete.packed (trZ t w cell) (stZ t).m) ((maskTape cell).extra 0)
         ((maskTape cell).lanePad 0) ((maskTape cell).salt 0 0 0)).go l ∧
     ∀ r : Fin 2,
-      (FlockComplete.padsTreeCut Claims.ZKMal.Masked.hsE
+      (FlockComplete.eraseIC <$> FlockComplete.padsTreeCut Claims.ZKMal.Masked.hsE
           (((layZ t z).len + _root_.Flock.Zk.K_PAD).nextPowerOfTwo * 2 ^ _root_.Flock.Zk.INNER_LOG_INV_RATE)
           ((srcZk s t z c w cell 0).rep r.val)).go l =
         (FlockComplete.eraseIC <$> FlockComplete.innerCommitP Claims.ZKMal.Masked.hsE (padsZ t z cell r.val)
