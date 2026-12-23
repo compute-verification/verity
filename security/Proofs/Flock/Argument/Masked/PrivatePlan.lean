@@ -8,16 +8,16 @@ import evidence.Constructions.Flock.Zk
 # The masked argument at Core's rounds: the statements to be proved
 
 Completeness and special honest-verifier zero knowledge of the masked (`--zk`) Flock argument, stated about the run
-`Rounds.Protocol.interact (protocolZk s)` at a setting `fittedZk` builds. Each claim is a `def … : Prop`; nothing here
+`Rounds.Protocol.interact (Masked.protocol s)` at a setting `Masked.fitted` builds. Each claim is a `def … : Prop`; nothing here
 is proved but the two identities that show the plain objects are instances of the shared ones (`honestReply_eq_with`,
 `accepts_eq_with`). No umbrella imports this module.
 
 * (i) `honestReplyWith`, `honestReplyZk`: the honest reply function, one body over the session program; the plain
   `honestReply` is it at `FlockComplete.sessionS`, the masked one at the deployed pure masked session
   `FlockComplete.sessionSZk` (`Claims/Complete/Zk/Sim.lean`) on the tape `FlockComplete.TapeZk`.
-* (ii) `CompleteOfFittedZk`: completeness within `δZk t`.
+* (ii) `CompleteOfMaskedFitted`: completeness within `δZk t`.
 * (iii) `viewZk`: what the verifier observes of a run.
-* (iv) `ShvzkOfFittedZk`: `Verity.Security.SHVZK` of the run within `εZk t`, for a named simulator.
+* (iv) `ShvzkOfMaskedFitted`: `Verity.Security.SHVZK` of the run within `εZk t`, for a named simulator.
 * (v) The premises expected to remain: `PinnedGapSmall`.
 -/
 
@@ -66,24 +66,24 @@ def honestReplyZk (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.St
 
 /-! ## The run, once for both modes -/
 
-/-- Core's run of a protocol `P s` against `prover` at the coins `first` and `ω`. -/
-def runAtWith (P : Setting → Rounds.Protocol Ask) (s : Setting) (first : Message) (prover : Rounds.Reply Ask)
+/-- Core's run of the profile `o`'s protocol `protocolWith o s` against `prover` at the coins `first` and `ω`. -/
+def runAtWith (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (prover : Rounds.Reply Ask)
     (ω : Live s) : Except String History :=
-  Rounds.Protocol.interact (P s) (live s prover first ω)
+  Rounds.Protocol.interact (protocolWith o s) (live s prover first ω)
 
-/-- The run of `P s` ends with the verdict one, as an event over the live coins. -/
-abbrev acceptsWith (P : Setting → Rounds.Protocol Ask) (s : Setting) (prover : Rounds.Reply Ask) (first : Message)
+/-- The run of `protocolWith o s` ends with the verdict one, as an event over the live coins. -/
+abbrev acceptsWith (o : Verity.Flock.Argument.Ops) (s : Setting) (prover : Rounds.Reply Ask) (first : Message)
     (ω : Live s) : Prop :=
-  Accepted s (runAtWith P s first prover ω)
+  Accepted s (runAtWith o s first prover ω)
 
 /-- The plain event is `acceptsWith` at the plain protocol. -/
 theorem accepts_eq_with (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) :
-    accepts s prover first ω = acceptsWith protocol s prover first ω := rfl
+    accepts s prover first ω = acceptsWith Plain.ops s prover first ω := rfl
 
-/-- **Completeness at Core's run of `P`**: `RunComplete` with the protocol a parameter. -/
-def RunCompleteWith {Wit Tp : Type} (P : Setting → Rounds.Protocol Ask) (s : Setting) (valid : Wit → Prop)
+/-- **Completeness at Core's run of the profile `o`**: `RunComplete` with the profile a parameter. -/
+def RunCompleteWith {Wit Tp : Type} (o : Verity.Flock.Argument.Ops) (s : Setting) (valid : Wit → Prop)
     (honest : Wit → Tp → Rounds.Reply Ask) (first : Message) (δ : ℝ) : Prop :=
-  ∀ z, valid z → ∀ x, 1 - δ ≤ Claims.Pr (acceptsWith P s (honest z x) first)
+  ∀ z, valid z → ∀ x, 1 - δ ≤ Claims.Pr (acceptsWith o s (honest z x) first)
 
 /-! ## (ii) Completeness -/
 
@@ -93,20 +93,20 @@ def RunCompleteWith {Wit Tp : Type} (P : Setting → Rounds.Protocol Ask) (s : S
 check), not copied. -/
 structure ServedZk (s : Setting) : Prop where
   scope : _root_.Flock.ProvedScope.checkOf
-    (_root_.Flock.ProvedScope.circuitOf (Masked.tags s.profile.files) s.profile.files.circuitFile
-      s.profile.files.tables) (Masked.tags s.profile.files) true s.profile.files.publicFile
+    (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
+      s.profile.files.tables) (Verity.Flock.Masked.tags s.profile.files) true s.profile.files.publicFile
     s.profile.files.count false false = .ok ()
   held : _root_.Flock.ProvedScope.programHeld s.profile.files.program = .ok ()
   bound : _root_.Flock.ProvedScope.programBound
-    (_root_.Flock.ProvedScope.circuitOf (Masked.tags s.profile.files) s.profile.files.circuitFile
+    (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
       s.profile.files.tables)
     (s.profile.files.program.map _root_.Flock.ProvedScope.programDigest) = .ok ()
-  version : _root_.Flock.ProvedScope.versionWhy (Masked.tags s.profile.files) = none
+  version : _root_.Flock.ProvedScope.versionWhy (Verity.Flock.Masked.tags s.profile.files) = none
   ports : _root_.Flock.PortRoots.checkOf
-    (_root_.Flock.ProvedScope.circuitOf (Masked.tags s.profile.files) s.profile.files.circuitFile
-      s.profile.files.tables) (Masked.tags s.profile.files) s.profile.files.publicFile = .ok ()
+    (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
+      s.profile.files.tables) (Verity.Flock.Masked.tags s.profile.files) s.profile.files.publicFile = .ok ()
   table : Printable s.profile.files.tags.table
-  domain : Printable (Masked.tags s.profile.files).domainPrefix
+  domain : Printable (Verity.Flock.Masked.tags s.profile.files).domainPrefix
   sample : PrintableJson s.sample
 
 /-- **The masked completeness error at one table** of `t.m` variables, over `2^128`: the coins at which the honest
@@ -117,26 +117,26 @@ pair coins `ρ` (two repetitions, two each); `4·m` for the table's mask-rank ch
 noncomputable def δZk (t : _root_.Flock.Stmt) : ℝ :=
   ((2 * (t.m - 13) + 2 + 2 * 2 + 4 * t.m : ℕ) : ℝ) / 2 ^ 128
 
-/-- **(ii) Completeness of the masked argument at Core's run, for a fitted masked session.** For a setting `fittedZk`
+/-- **(ii) Completeness of the masked argument at Core's run, for a fitted masked session.** For a setting `Masked.fitted`
 builds, at the plain profile's tag class and one table, served: on every witness that satisfies the statement `t`
 `Masked.setup` returns (`Traced t`), at every nonce and masked tape and every first message of its turn's length, Core's
-run of `protocolZk s` against `honestReplyZk sha512 s t` ends with the verdict one with probability at least
+run of `Masked.protocol s` against `honestReplyZk sha512 s t` ends with the verdict one with probability at least
 `1 − δZk t` over the live coins. Every refused coin vector is counted in `δZk`: a run where the prover stops is a run
 that is not accepted. -/
-def CompleteOfFittedZk : Prop :=
-  ∀ {p : Plain.Profile} {sample : Lean.Json} {s : Setting}, fittedZk p sample = .ok s →
+def CompleteOfMaskedFitted : Prop :=
+  ∀ {p : Plain.Profile} {sample : Lean.Json} {s : Setting}, Verity.Flock.Masked.fitted p sample = .ok s →
     PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 → ServedZk s →
-    ∃ t, Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
+    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ first : Message, first.length = 8 * 320 - 1 →
-        RunCompleteWith protocolZk s (Traced t) (honestReplyZk sha512 s t) first (δZk t)
+        RunCompleteWith Verity.Flock.Masked.ops s (Traced t) (honestReplyZk sha512 s t) first (δZk t)
 
 /-! ## (iii) The view -/
 
-/-- **(iii) What the verifier observes of one run**: the history Core's run of `protocolZk s` leaves, every position's
+/-- **(iii) What the verifier observes of one run**: the history Core's run of `Masked.protocol s` leaves, every position's
 message (the prover's replies, the verifier's own coins `first` and `ω`, and the verdict), or the run's error. Every
 message is released to the verifier (its verdict round reads every earlier position), so this is its whole view. -/
 def viewZk (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) : Except String History :=
-  runAtWith protocolZk s first prover ω
+  runAtWith Verity.Flock.Masked.ops s first prover ω
 
 /-- The honest prover's view, as a function of its tape `ρ` and the verifier's coins. -/
 def honestViewZk (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.TapeZk)
@@ -181,28 +181,28 @@ noncomputable def εZk (t : _root_.Flock.Stmt) : ℝ≥0∞ := 2 * (nPreZk t : �
 /-- **(iv) SHVZK of the masked argument at Core's run, for the simulator `sim`**, as `Verity.Security.SHVZK`: statement
 `Unit` (the setting and `t` are fixed), relation `Traced t`, the honest prover `honestReplyZk sha512 s t w (W.tape x)` on
 the uniform tape `W.Tp`, the verifier's coins `(first, ω)` handed to the simulator in advance, the run Core's run of
-`protocolZk s`, `efficient` the predicate "is `sim`" (as `zkFlock_properties` names its simulator), and closeness
+`Masked.protocol s`, `efficient` the predicate "is `sim`" (as `zkFlock_properties` names its simulator), and closeness
 `StatClose (εZk t)`. The simulator takes the statement and the coins and nothing else: it reads no witness, and it is the
-named `simZk s t w0` of B for every dummy `w0` (`ShvzkOfFittedZk`). -/
+named `simZk s t w0` of B for every dummy `w0` (`ShvzkOfMaskedFitted`). -/
 def ShvzkAt (s : Setting) (t : _root_.Flock.Stmt) (W : TapeWindow)
     (sim : Unit × (Message × Live s) → PMF (Except String History)) : Prop :=
   Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
     (fun _ w x => honestReplyZk sha512 s t w (W.tape x)) (fun c : Message × Live s => c)
-    (fun prover c _ => runAtWith protocolZk s c.1 prover c.2) (PMF.uniformOfFintype W.Tp)
+    (fun prover c _ => runAtWith Verity.Flock.Masked.ops s c.1 prover c.2) (PMF.uniformOfFintype W.Tp)
     (· = sim) (StatClose (εZk t))
 
 /-- **(iv) SHVZK at a fitted masked session.** Under (ii)'s hypotheses, with `simZk` the simulator B defines (the run of
-`protocolZk s` against the reply function that knows the coins and sends the table simulator's view `simulatorOutputs` on
+`Masked.protocol s` against the reply function that knows the coins and sends the table simulator's view `simulatorOutputs` on
 a dummy witness, read as Core's messages): at every dummy witness `w0`, valid or not, the run is SHVZK within `εZk t`.
 Stated over `simZk` as a parameter of this plan: its type takes no witness of `t` beyond the dummy, and the theorem is
 for every dummy. -/
-def ShvzkOfFittedZk
+def ShvzkOfMaskedFitted
     (simZk : (s : Setting) → _root_.Flock.Stmt → Claims.Flock.Wit → Unit × (Message × Live s) →
       PMF (Except String History))
     (window : Setting → _root_.Flock.Stmt → TapeWindow) : Prop :=
-  ∀ {p : Plain.Profile} {sample : Lean.Json} {s : Setting}, fittedZk p sample = .ok s →
+  ∀ {p : Plain.Profile} {sample : Lean.Json} {s : Setting}, Verity.Flock.Masked.fitted p sample = .ok s →
     PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 → ServedZk s →
-    ∃ t, Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
+    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ w0 : Claims.Flock.Wit, ShvzkAt s t (window s t) (simZk s t w0)
 
 /-! ## (v) What is expected to remain -/
