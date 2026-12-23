@@ -22,8 +22,9 @@ configuration runs it.
   signed run reads.
 * `setup_record_not_session`: the session's key also signs the setup record, under the role's one pre-image, and no
   setup record's message is a session's, or SHA-512 has a collision, so the forgery disjunct keeps its meaning.
-* `PathBinds` (open): a leaf on an accepted path to a tree's root is the tree's leaf there, or two strings the tree
-  and the path hash collide. `signed_leaves` is its caller: under it each round's row names `C*`'s leaf.
+* `PathBinds`: a leaf on an accepted path to a tree's root is the tree's leaf there, or two strings the tree and the
+  path hash collide (proved, `pathBinds`). `signed_leaves` is its caller, and `signed_leaves_bound` its instance: each
+  round's row names `C*`'s leaf.
 * Its adapter to Core, `Core.signed_sound_of_run`, is `Adapter.lean`'s.
 -/
 
@@ -189,7 +190,7 @@ theorem signed_sessionAudits {pt : Run.Point} {trusted : List ByteArray} {pub : 
 /-- A string an inner node hashes: `0x01` and two digests of 64 bytes. -/
 def NodeShaped (y : ByteArray) : Prop := ∃ l r : ByteArray, l.size = 64 ∧ r.size = 64 ∧ y = ByteArray.mk #[1] ++ l ++ r
 
-/-- **A Merkle path binds its leaf (open)**: a 64-byte leaf on an accepted path to the root of a tree over 64-byte
+/-- **A Merkle path binds its leaf**: a 64-byte leaf on an accepted path to the root of a tree over 64-byte
 `leaves` is the tree's leaf at its index, or one of the tree's node strings (`nodeInputs`) and another node-shaped
 string have one SHA-512 digest. Open: it reads RFC 9162's inclusion check (`verifyPath`, with its `strip` steps)
 against RFC 6962's split (`mth`), which no lemma does in general; Poub's `climb_bind` binds two climbs to one root, so
