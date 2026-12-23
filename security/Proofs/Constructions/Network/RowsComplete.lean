@@ -5,7 +5,8 @@ import Proofs.Constructions.Network.Rows
 
 `rows_complete`: an attester that signs what it saw meets `rows_sound`'s premises, and is accepted where the rows audit passes.
 `two_runs` is two such runs, checked in the kernel with no premise, whose traffic differs in one response byte. So
-`rows_not_relation`: no opening named before the run gives `Relation` on every accept.
+`rows_not_relation`: no opening named before the run gives `Relation` on every accept. `relation_not_rows` is the
+other direction: a unit the records check accepts whose traffic is no lane schedule's.
 
 These are statements on parsed values. The two runs' parameters hold 64 zero bytes where `paramsOf` puts the schedule's digest.
 -/
@@ -355,5 +356,92 @@ theorem rows_not_relation : ∃ key, ∀ a, ∃ c, ∃ D : RowsDevice (params ke
   have := congrFun ((h0 (out _)).trans (h1 (out _)).symm) ⟨0, show 0 < 1 by decide⟩
   simp only [seenOf, List.getElem_map, List.getElem_range, Option.some.injEq] at this
   exact absurd this (by decide +kernel)
+
+/-! ## The other direction -/
+
+namespace Runs
+
+/-- An opening of the wire that declares one frame of ten bytes `0xff`, which is no cell. -/
+def noCell : NetworkVerifier.Records.ByteEvidence := ⟨#[⟨[⟨⟨Array.replicate 10 255⟩, 0, 0⟩], #[⟨0, 1, by decide⟩]⟩]⟩
+
+/-- That opening as the relation reads it, its payload as bits. -/
+def noCellLink : NetworkVerifier.Check.LinkOpening := ⟨[⟨List.replicate 80 true, 0, 0⟩], #[⟨0, 1, by decide⟩]⟩
+
+theorem noCell_eq : noCell.toEvidence = ⟨#[noCellLink]⟩ := by
+  have h : bitsOfBytes ⟨Array.replicate 10 255⟩ = List.replicate 80 true := by decide +kernel
+  simp [NetworkVerifier.Records.ByteEvidence.toEvidence, NetworkVerifier.Records.ByteLink.toLink,
+    NetworkVerifier.Records.ByteFrame.toLogical, noCell, noCellLink, h]
+
+/-- The declared traffic of `noCell`, as an attester with an empty log saw it. -/
+def noCellDevice : RowsDevice (params .empty) where
+  seen := (List.range 2).map fun t => ⟨fun ℓ => declaredRow _ ⟨#[noCellLink]⟩ ℓ t, 0, fun _ => .complete⟩
+  log := []
+  arrived := fun _ => inGrid
+
+/-- Its one record, raw: a raw record names no direction, so it answers for both of the link's. -/
+def noCellRecords : NetworkVerifier.Records.Commitment :=
+  ⟨#[.raw "warden" 0 none (programGrid (wire (params .empty)) (fun _ => ⟨0, 1, by decide⟩) noCellLink.frames 0)],
+    .empty⟩
+
+end Runs
+
+/-- A cell's first bit is 0: every kind's code is below 128. -/
+theorem cellBits_head (c : Cell) : (cellBits p c)[0]? = some false := by
+  obtain ⟨k, o, b⟩ := c
+  have h : ∀ (x : UInt8) (l : ByteArray), bitsOfBytes (⟨#[x]⟩ ++ l) = bitsOfBytes ⟨#[x]⟩ ++ bitsOfBytes l := fun x l => by
+    simp [bitsOfBytes, ByteArray.data_append]
+  simp only [cellBits, Cell.encode, ByteArray.append_assoc, h]
+  cases k <;> rfl
+
+theorem noCell_fits : EvidenceFits (wire (params .empty)) ⟨#[noCellLink]⟩ := by
+  refine ⟨rfl, fun l hl => ?_, fun l hl f hf => ?_⟩ <;> obtain rfl := List.mem_singleton.mp hl
+  · rfl
+  · obtain rfl := List.mem_singleton.mp hf
+    exact List.length_replicate
+
+/-- **`Relation` does not give `RowsRelation` either**: the records check accepts a unit, given that its parameters digests
+form, whose traffic is its opening's and no lane schedule's. Its record is raw, so no signature enters. -/
+theorem relation_not_rows {eg ig : ByteArray} (digests : ParamsDigests (wire (params .empty)) eg ig) :
+    (∃ pub prof, recordsCheck (wire (params .empty)) noCellRecords noCell = .accept pub prof) ∧ noCellDevice.Honest ∧
+      noCellDevice.Unforged (certifiedOf noCellRecords) ∧ Relation (wire (params .empty)) noCell.toEvidence noCellDevice.seen ∧
+      ¬ RowsRelation (params .empty) noCellDevice := by
+  rw [noCell_eq]
+  have rel : Relation (wire (params .empty)) ⟨#[noCellLink]⟩ noCellDevice.seen := fun t ht => by
+    have ht : t < 2 := ht
+    exact ⟨by simpa [noCellDevice] using ht, by simp [noCellDevice], by simp [noCellDevice]⟩
+  refine ⟨records_accepts_iff.mpr ⟨noCell_eq ▸ noCell_fits, eg, ig, digests, fun l link hm w hw => ?_, fun l hl w hw => ?_⟩,
+    ⟨⟨rfl, fun x hx ℓ s f hf => ?_, fun _ h => (nomatch h), fun _ h => (nomatch h)⟩, fun _ h => (nomatch h)⟩,
+    fun r hr => ?_, rel, ?_⟩
+  · rw [noCell_eq] at hm ⊢
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (List.mem_singleton.mp hm)
+    obtain rfl : w = 0 := Nat.lt_one_iff.mp hw
+    refine ⟨_, rfl, rfl, ⟨_, rfl, List.mem_singleton_self _, List.mem_singleton_self _, _, _, rfl, rfl, rfl, rfl⟩, fun syncs hs => ?_⟩
+    have hd : Declares (W := 1) noCellLink (fun _ => ⟨0, 1, by decide⟩) := fun v => by
+      obtain rfl : v = 0 := Subsingleton.elim _ _
+      rfl
+    obtain rfl := CheckProofs.declares_unique hd hs
+    rfl
+  · obtain rfl := List.mem_singleton.mp hl
+    obtain rfl : w = 0 := Nat.lt_one_iff.mp hw
+    exact ⟨_, rfl, rfl, trivial⟩
+  · obtain ⟨t, -, rfl⟩ := List.mem_map.mp hx
+    obtain ⟨k, hk, rfl⟩ := Properties.NetworkRecords.Program.expectedRow_frame hf
+    rw [NetworkAttester.payloads, List.getElem?_eq_getElem hk]
+    exact declared_length noCell_fits ℓ _ (List.getElem_mem hk)
+  · exact absurd hr (by simp [certifiedOf, noCellRecords])
+  · rintro ⟨s, data, -, hrow, -⟩
+    obtain ⟨-, hl, hr, -⟩ := hrow 0 (show 0 < 2 by decide)
+    have h := congrFun (hr (out _)) ⟨0, show 0 < 1 by decide⟩
+    have e : declaredRow (wire (params .empty)) ⟨#[noCellLink]⟩ (out _) 0 ⟨0, show 0 < 1 by decide⟩ =
+        some (List.replicate 80 true) := by decide +kernel
+    replace h := e.symm.trans h
+    unfold renderedRow at h
+    cases hc : (bucketCells (params .empty) s data 0)[0]? with
+    | none => rw [hc] at h; cases h
+    | some c =>
+      rw [hc] at h
+      have := cellBits_head (p := params .empty) c
+      rw [← Option.some.inj h] at this
+      cases this
 
 end Verity.Constructions.Network

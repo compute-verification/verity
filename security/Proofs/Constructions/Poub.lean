@@ -82,8 +82,8 @@ and leaves as the hash area's); `subset_spec` (a draw's units are of its populat
 What looks wrong (recorded, not fixed):
 
 * **No accept can be proved.** The check reads its lines by `Lean.Json.parse`, whose recursive functions are `partial`, so
-  opaque: soundness takes what they return as given, but no theorem can show that any log is accepted. A total parser
-  would open completeness.
+  opaque: soundness takes what they return as given, but no theorem can show that any log is accepted. The check reaches it
+  at one place, `P2Session.jsonOf`; `Flock.JsonParse.parse`, total and already in the tree, there would open completeness.
 * **`certify` leaves the sketch term out of the error it publishes** (checked: `published`, `published_lt_sketch`). It
   publishes `2^-40 + S/2^64`; at the code's own `Q = 2^80` the sketch term alone is over `2^23` times that (about
   `2^-14.6` at the evaluated rank tail).

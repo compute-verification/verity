@@ -32,7 +32,7 @@ Headlines:
   two of the prover's openings collide (`SelfBreak`). It pins only the requested tiles: every other position of the extracted
   trace is zero, so it says nothing of unopened work.
 * `committed_or_unbound`: `Committed` holds for one accepted opening of every tile, or two of those collide. They are
-  chosen, not sent, so this isn't a run's event: it is what `Committed` adds, binding.
+  chosen, not sent, so the second case is evidence of nothing: it is what `Committed` adds, binding.
 * `ran_of_accept`: an accepted run's sample is the tickets its key's SHA-512 streams number.
 * `published_good`: over a uniform sample, the number exceeds `1 − 1/400` of the good tiles' MACs with probability at
   most the code's `DELTA` (1/100). **No assumption on cost.** `published_good_coins`: the same over uniform bytes of the
@@ -43,6 +43,10 @@ Headlines:
   least its MACs. `published_cost_coins`: the same over uniform bytes of the run's streams.
 * `accept_of_tiles`: a planned run whose requested tiles all pass is accepted.
 * `sound_of_run`: `opened_good` for an accepted run of Core's period with this check as an accounting child.
+
+The published-credit theorems (`published_good`, `published_cost` and their `_coins` forms) are about a τ fixed before
+the sample, `Committed`'s; what an accepted run gives with no such premise is the per-run `opened_good`. What would close
+the gap is `RootsBind`, open: a τ fixed by the roots alone, the trees binding before the coins.
 
 A tile with an excluded or voluntary fixed-operand row has no credited column (`UnitRecord.credited`'s 64-wide band), so no
 ticket: the sample never draws it, and the bridge loses nothing by it.
@@ -65,9 +69,9 @@ doesn't tie the game's count of tiles over the bound to the verifier's.
 | no collision (`¬ Break`) | `Ran`, so `published_*` | conditional: SHA-512 |
 | `Committed`: the values behind the roots | `accept_good`, `published_*` | conditional; not needed for one run's requested tiles (`opened_good`) |
 | `OneOperand`: one root and one `n` per fixed operand | `opened_good`, `committed_or_unbound` | conditional, on the public manifests |
+| `RootsBind`: a τ fixed by the roots alone | nothing: would give `published_*` without `Committed` | open, and not to be expected as stated: it asks no two openings to collide, and SHA-512 has collisions |
 | the run's SHA-512 streams are uniform bytes (`coinStreams`) | `published_*_coins` | conditional: the model, and the only step from the run to it |
 | `CostAssumption`: TT_OUT(1/400) per tile, rev1 | `published_cost` | conditional, **reported refuted** |
-| `RootsBind`: a τ fixed by the roots alone, the trees binding before the coins | would give `published_*` without `Committed` | open; holds of SHA-512 only computationally |
 | `AdmissibleForms`: admissible words never overflow | an honest prover, for `accept_of_tiles` | open |
 | `HonestRunAccepted`: an honest run of any servable workload is accepted, its openings honest | `honest_committed` | open; needs `AdmissibleForms` |
 | `CorePouw`, `CoreFull` | `core_accounting` | open research |
@@ -87,6 +91,10 @@ bounds a cost model's total and names no circuit.
 
 What looks wrong in the executable (recorded, not fixed):
 
+* **The lists don't run `check` as such.** Their entry (`Core.Remote.V1.workOf`) runs `plan`, then one run of `MatmulSpec` for
+  each matrix multiplication the sample touches, at the prover's claim of which tiles are over their bound, and
+  `RunSpec.check` last. The parts are the same functions, and `Proofs/Properties/Remote/Work*.lean` says what that run
+  establishes, but no theorem gives `check`'s accept from it, which this package's theorems start from.
 * `PouwSound` (`Properties/Verity/Game.lean`, `Holds`) claims `(1 − ρ)(1 − ε)·macs`. The sample is by tickets and the check
   subtracts the worst case in MACs, so its published number can be lower than that claim.
 * `runCommitment` leaves out the `A` roots, and the command line's `--tie` to the window record is optional.

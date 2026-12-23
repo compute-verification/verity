@@ -20,9 +20,10 @@ import Proofs.Constructions.Network.Adapter
 | `network-rows` (`RowsAudit.protocol`) | the relay's check (`relay_check.py:102`); no configuration lists it | the lane schedule the traffic itself shows | `rows_sound` |
 | `network-period` (`Period.protocol`) | onsite's `communication` entry (`verity/protocols/onsite/verifier/lean/CoreOnsite.lean:100`) | nothing: it reads no frame. It compares registrations, certificates and one-stage answers, and publishes `K`, a bound in bits on what a covert sender moves | `period_facts`, `secrets_le` |
 
-So `sound`, the theorem about declared traffic, is about a check only tests run, and `rows_sound`, about the one the
-relay runs, gives less of the egress (`rows_not_relation`) and more of the ingress, which `Relation` doesn't read. The
-attester sits on a unit's links, records what it releases bucket by bucket, and signs each window's record.
+So `sound`, the theorem about declared traffic, is about a check only tests run, and `rows_sound` is about the one the
+relay runs. Neither relation gives the other (`rows_not_relation`, `relation_not_rows`): the rows check reads no declaration,
+and the records check no schedule and no ingress content. The attester sits on a unit's links, records what it releases
+bucket by bucket, and signs each window's record.
 
 * `Relation.lean`: `Relation`, what an accepted records check means of the traffic; `Device`, the attester, and the two
   assumptions about it.
@@ -30,7 +31,7 @@ attester sits on a unit's links, records what it releases bucket by bucket, and 
   share; `records_accepts_iff`, `period_accepts_iff`, `period_facts`; `jitter_unread`, `answersVerified_vacuous`.
 * `Sound.lean`: `sound`, `traffic`, `bits_out`, `patterns_le`, and the two limits `content_free`, `unsigned_any_key`.
 * `Rows.lean`: the rows check: `rows_accepts_iff`, `RowsRelation`, `rows_sound`, `explained`, `rows_explained`.
-* `RowsComplete.lean`: `rows_complete`, `two_runs`, `rows_not_relation`.
+* `RowsComplete.lean`: `rows_complete`, `two_runs`, `rows_not_relation`, `relation_not_rows`.
 * `Leak.lean`: `secrets_le`, `accepted_secrets_le`, `window_error`, `default_floor`.
 * `Complete.lean`: `complete`, `witness`, `unsigned_accepted`, `period_witness`.
 * `Adapter.lean`: the only file that reads Core: `sound_of_run`, `rows_sound_of_run`, `carries`, `arrivals`,
@@ -51,6 +52,8 @@ Headlines:
   one key, whatever opening is named first, some accepted run of an honest attester is not that opening's; and every
   accepted run is some opening's, read off its own traffic, as any left-packed traffic is (`explained`). So `traffic`
   and `bits_out` hold of a rows run only at an opening that says what the traffic was.
+* `relation_not_rows`: nor does `Relation` give `RowsRelation`. The records check accepts a unit, given its parameters
+  digests, whose frame is no cell: it holds the traffic to the opening and to no schedule.
 * `period_accepts_iff` (**unconditional**): the period check accepts exactly when the sizes match and it has no
   finding. `period_facts` says what that holds, in deployed predicates; an accepted period is at most one execution
   phase.
@@ -115,10 +118,10 @@ What looks wrong (recorded, not fixed):
   (`CoreOnsite.lean:100`); the relay runs the rows check (`relay_check.py:102`); the records check has only
   `lean_audit.py:281`, which tests call. The rows check can't stand in for it (checked: `rows_not_relation`): it takes
   no declaration, so a relay's accept bounds how traffic is shaped and not what it says. No Lean composes the three.
-* **The relay accepts with the rows check not run.** `relay_check.check` accepts where its Python check does and the
-  rows check didn't refuse: an executable that isn't built (`absent`) and a run outside its scope (`not-covered`: a
-  `max_tokens_cap`, another egress form) add no problem. `rows_sound` is of a relay's run only where its result says
-  `lean: accepted`.
+* **The relay accepts with the rows check not run** (`relay_check.py:102-137`). Only `relay_check` calls it, and accepts where
+  its Python check does and the rows check didn't refuse: an executable that isn't built (`absent`) and a run outside its
+  scope (`not-covered`: a `max_tokens_cap`, another egress form) add no problem. So `rows_sound` covers a relay's run only
+  where its result says `lean: accepted`.
 * **The period check does not verify the answers it reads** (checked: `answersVerified_vacuous`). The deployed open
   `AnswersVerified` is false as soon as one accepted period has an answer. The host must run the one-stage verifier.
 * **The jitter bound is the caller's** (checked: `jitter_unread`): the verdict is the same at any, and at 1 `K`'s
