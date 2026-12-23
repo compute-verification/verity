@@ -169,6 +169,7 @@ def Later (s s' : State) : Prop :=
 structure Good (e : P2Protocol.Evidence) (P : Session.Params) (reg : P2.Registration) (s : State) : Prop where
   inv : Inv s
   params : s.params = P
+  still : s.reg = P2Session.standIn reg ∧ s.appendCoins = #[]
   fresh : s.failed = none → ∀ u : Nat, s.windows[u]!.drawn = none → s.coins[P.windows + u]! = ByteArray.empty
   sampled : ∀ (u : Nat) d, s.windows[u]!.drawn = some d → s.windows[u]!.final = true ∧
     (∀ v < u, s.windows[v]!.drawn.isSome) ∧
@@ -191,7 +192,7 @@ theorem Good.record_eq (h : Good e P held.reg s) (hl : Later s s') {u : Nat} {d 
 
 /-- **The invariant's step.** A later session is `Good` if each window it newly samples is the draw from released coins
 after every window before it, and each it newly accepts has its presented openings open. -/
-theorem Good.next (h : Good e P held.reg s) (hi : Inv s') (hp : s'.params = s.params) (hl : Later s s')
+theorem Good.next (h : Good e P held.reg s) (hi : Inv s') (hp : Frame s s') (hl : Later s s')
     (hc : s'.failed = none → ∀ u : Nat, s'.windows[u]!.drawn = none →
       s'.coins[P.windows + u]! = s.coins[P.windows + u]!)
     (hdraw : ∀ (u : Nat) d, s.windows[u]!.drawn = none → s'.windows[u]!.drawn = some d →
@@ -202,7 +203,7 @@ theorem Good.next (h : Good e P held.reg s) (hi : Inv s') (hp : s'.params = s.pa
     Good e P held.reg s' := by
   have mono : ∀ v : Nat, s.windows[v]!.drawn.isSome → s'.windows[v]!.drawn.isSome := fun v hv => by
     rw [(hl.2.2 v hv).1]; exact hv
-  refine ⟨hi, hp.trans h.params, fun hn u hd => ?_, fun u d hd => ?_, fun u hv => ?_⟩
+  refine ⟨hi, hp.1.trans h.params, ⟨hp.2.1.trans h.still.1, hp.2.2.trans h.still.2⟩, fun hn u hd => ?_, fun u d hd => ?_, fun u hv => ?_⟩
   · rw [hc hn u hd]
     refine h.fresh (hl.2.1 hn) u ?_
     cases hs : s.windows[u]!.drawn with
@@ -220,6 +221,15 @@ theorem Good.next (h : Good e P held.reg s) (hi : Inv s') (hp : s'.params = s.pa
   · obtain ⟨ds, os, hd, h0, hp, ho⟩ := (hacc u hv).elim (h.accepted u) id
     exact ⟨ds, os, (hl.2.2 u (by rw [hd]; rfl)).1.trans hd, h0, hp, (h.record_eq hl hd).symm ▸ ho⟩
 
+/-- A P2 session takes no append, so its store is the registration's units. -/
+theorem Good.extent (h : Good e P held.reg s) : s.extent = held.reg.units := by
+  have hi : InvOn _ _ _ _ _ _ _ _ _ _ := h.inv
+  have h0 : s.appends = #[] := by
+    have := hi.sampledN
+    rw [h.still.2] at this
+    exact Array.size_eq_zero_iff.1 (Nat.le_zero.1 this.2)
+  rw [hi.extentSum, h0, h.still.1]; simp [P2Session.standIn]
+
 /-! ## The requests that sample and accept nothing -/
 
 /-- Windows none of which is newly sampled or accepted, each sampled one as it was. -/
@@ -230,7 +240,7 @@ def Calm (ws ws' : Array Win) : Prop := ∀ u : Nat, Same ws[u]! ws'[u]! ∧ ws'
 def Quiet (s : State) (c : Array ByteArray) (s' : State) : Prop :=
   Calm s.windows s'.windows ∧ s'.digest = s.digest ∧ (s'.failed = none → s.failed = none) ∧ s'.coins = c
 
-theorem Good.quiet {c : Array ByteArray} (h : Good e P held.reg s) (hi : Inv s') (hp : s'.params = s.params)
+theorem Good.quiet {c : Array ByteArray} (h : Good e P held.reg s) (hi : Inv s') (hp : Frame s s')
     (hq : Quiet s c s') (hc : ∀ u : Nat, c[P.windows + u]! = s.coins[P.windows + u]!) : Good e P held.reg s' :=
   h.next hi hp ⟨hq.2.1, hq.2.2.1, fun u => (hq.1 u).1⟩ (fun _ u _ => by rw [hq.2.2.2]; exact hc u)
     (fun u d hs hd => by rw [(hq.1 u).2.1, hs] at hd; cases hd) fun u hv => Or.inl ((hq.1 u).2.2 hv)
@@ -354,7 +364,7 @@ theorem quiet_receive {t i : Int} {root : ByteArray} {runs : Option (Array (Int 
 
 theorem Good.failed (h : Good e P held.reg s) (t : Nat) (f : Failure) (a : Option (Nat × Nat)) :
     Good e P held.reg (s.fail t f a).2 :=
-  h.quiet (inv_fail h.inv t f a) rfl ⟨calm_fail s t f a, rfl, (fun h => by cases h), rfl⟩ fun _ => rfl
+  h.quiet (inv_fail h.inv t f a) ⟨rfl, rfl, rfl⟩ ⟨calm_fail s t f a, rfl, (fun h => by cases h), rfl⟩ fun _ => rfl
 
 theorem Good.fail (h : Good e P held.reg s) : Good e P held.reg (P2Session.fail s).2 := by
   unfold P2Session.fail
@@ -370,7 +380,7 @@ theorem Good.receive (h : Good e P held.reg s) (hm : 1 ≤ P.minPasses) (t i : I
   · dsimp only
     generalize he : Session.receive s t i _ _ _ _ now = q
     obtain ⟨r, s'⟩ := q
-    obtain ⟨hi, hp, -, -⟩ := inv_receive h.inv he
+    obtain ⟨hi, hp⟩ := inv_receive h.inv he
     refine h.quiet hi hp (quiet_receive h.inv (fun u hu => ?_) (by rw [h.params]; exact hm) he) fun _ => rfl
     obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 hu
     exact (h.sampled u d hd).1
@@ -430,7 +440,7 @@ theorem Good.verify (h : Good e P held.reg s) (size : Nat) (t : Int) (line : Byt
     by_cases hv : v = u
     · subst hv; rw [hwu]; exact fun _ => ⟨rfl, id, rfl, rfl, rfl, rfl⟩
     · rw [hw v hv]; exact fun _ => ⟨rfl, id, rfl, rfl, rfl, rfl⟩
-  refine h.next (inv_accept h.inv u hin) rfl ⟨rfl, id, hsame⟩ (fun _ _ _ => rfl) (fun v d hn hd' => ?_) fun v hv => ?_
+  refine h.next (inv_accept h.inv u hin) ⟨rfl, rfl, rfl⟩ ⟨rfl, id, hsame⟩ (fun _ _ _ => rfl) (fun v d hn hd' => ?_) fun v hv => ?_
   · by_cases hvu : v = u
     · subst hvu; rw [hd] at hn; cases hn
     · have hd' : (s.windows.modify u f)[v]!.drawn = some d := hd'
@@ -514,7 +524,7 @@ theorem Good.close {c : Array ByteArray} (h : Good e P held.reg s) {t : Int} {no
   rcases close_cases he with ⟨w, rfl, rfl⟩ | ⟨f, rfl, rfl⟩ | ⟨ds, rfl, hn, hu, hd, hb, hs, rfl⟩
   · exact h
   · have hq := calm_trans (calm_final s.windows t.toNat) (calm_fail (finalAt { s with coins := c } t.toNat) t.toNat f none)
-    exact h.next hi' rfl ⟨rfl, (fun h => by cases h), fun u => (hq u).1⟩ (fun h => by cases h)
+    exact h.next hi' ⟨rfl, rfl, rfl⟩ ⟨rfl, (fun h => by cases h), fun u => (hq u).1⟩ (fun h => by cases h)
       (fun u d hs hd => by cases ((hq u).2.1.trans hs).symm.trans hd) fun u hv => Or.inl ((hq u).2.2 hv)
   generalize t.toNat = u at hc hr hu hd hb hs hi' ⊢
   have hu : u < s.windows.size := hu
@@ -533,7 +543,7 @@ theorem Good.close {c : Array ByteArray} (h : Good e P held.reg s) {t : Int} {no
     · subst hv; intro h; rw [hd] at h; cases h
     · rw [hw v hv]; exact fun _ => ⟨rfl, id, rfl, rfl, rfl, rfl⟩
   show Good e P held.reg s₂
-  refine h.next hi' rfl ⟨rfl, id, hsame⟩ (fun _ v hv => ?_) (fun v d hn' hv => ?_) fun v hv => ?_
+  refine h.next hi' ⟨rfl, rfl, rfl⟩ ⟨rfl, id, hsame⟩ (fun _ v hv => ?_) (fun v d hn' hv => ?_) fun v hv => ?_
   · exact hc v (by rintro rfl; rw [hwu] at hv; cases hv)
   · by_cases hvu : v = u
     · subst hvu
@@ -627,7 +637,7 @@ theorem Good.step (h : Good e P held.reg s) (hm : 1 ≤ P.minPasses) (hs : Sessi
     have opened : ∀ {co r s₁ s₂}, (match co with | some c => Verifier.withCoin 1 s ev c | none => pure s) = .ok s₁ →
         (∀ c, Verifier.withCoin 1 s ev c = .ok s₁ →
           ∃ i < s.params.windows, s₁ = { s with coins := s.coins.set! i c }) →
-        (Inv s₁ → Inv s₂ ∧ s₂.params = s₁.params ∧ Quiet s₁ s₁.coins s₂) →
+        (Inv s₁ → Inv s₂ ∧ Frame s₁ s₂ ∧ Quiet s₁ s₁.coins s₂) →
         Good e P held.reg (Verifier.kept s r s₂) := by
       intro co r s₁ s₂ h₁ hset hq
       have : ∃ c, s₁ = { s with coins := c } ∧ ∀ u : Nat, c[P.windows + u]! = s.coins[P.windows + u]! := by
@@ -647,13 +657,13 @@ theorem Good.step (h : Good e P held.reg s) (hm : 1 ≤ P.minPasses) (hs : Sessi
       obtain ⟨r, hr⟩ := key _ he
       obtain ⟨s₁, s₂, h₁, h₂, -, rfl⟩ := eventOn_ok hr
       injection h₂ with h₂
-      exact opened h₁ (fun c hc => withCoin_ok hc) fun hi => ⟨(inv_start hi h₂).1, (inv_start hi h₂).2.1, quiet_start h₂⟩
+      exact opened h₁ (fun c hc => withCoin_ok hc) fun hi => ⟨(inv_start hi h₂).1, (inv_start hi h₂).2, quiet_start h₂⟩
     | boundary now =>
       obtain ⟨r, hr⟩ := key _ he
       obtain ⟨s₁, s₂, h₁, h₂, -, rfl⟩ := eventOn_ok hr
       injection h₂ with h₂
       exact opened h₁ (fun c hc => withCoin_ok hc) fun hi =>
-        ⟨(inv_boundary hi h₂).1, (inv_boundary hi h₂).2.1, quiet_boundary h₂⟩
+        ⟨(inv_boundary hi h₂).1, (inv_boundary hi h₂).2, quiet_boundary h₂⟩
     | close t now =>
       obtain ⟨r, hr⟩ := key _ he
       obtain ⟨s₁, s₂, h₁, h₂, h₃, rfl⟩ := eventOn_ok hr
@@ -715,7 +725,7 @@ theorem Good.init (held : P2Session.Held) (P : Session.Params) (n now : Nat) :
     Good e P held.reg (P2Session.init held P (Array.replicate n ByteArray.empty) now) := by
   have hd : ∀ u : Nat, (#[] : Array Win)[u]! = default := fun u => getElem!_neg _ _ (by simp)
   have hinv : ∀ (s : State) (d : ByteArray), Inv s → Inv { s with digest := d } := fun _ _ h => h
-  refine ⟨hinv _ _ (inv_init P _ _ #[] now), rfl, fun _ u _ => ?_, fun u d h => ?_, fun u h => ?_⟩
+  refine ⟨hinv _ _ (inv_init P _ _ #[] now), rfl, ⟨rfl, rfl⟩, fun _ u _ => ?_, fun u d h => ?_, fun u h => ?_⟩
   · show (Array.replicate n ByteArray.empty)[P.windows + u]! = ByteArray.empty
     rw [getElem!_def, Array.getElem?_replicate]
     split

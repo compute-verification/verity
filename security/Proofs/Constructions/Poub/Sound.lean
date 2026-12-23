@@ -1,6 +1,7 @@
 import Proofs.Constructions.Poub.Verifier
 import Proofs.Poub.RemoteHeld.RawSample
 import Proofs.Poub.RemoteHeld.SketchP2
+import Proofs.Properties.Poub.Remote.Bisect
 import Proofs.Properties.Poub.Remote.Pooled
 import Proofs.Flock.Bridge.Spec.Hm96
 import Proofs.Flock.Bridge.Spec.Row
@@ -25,7 +26,7 @@ set_option exponentiation.threshold 600
 
 namespace Verity.Constructions.Poub
 
-open _root_.Poub ResourceAccounting.Remote.Sample ResourceAccounting.Remote.Sample.Assumptions
+open _root_.Poub Properties.Poub ResourceAccounting.Remote.Sample ResourceAccounting.Remote.Sample.Assumptions
   ResourceAccounting.SecurityProofs.Remote.RawSample Flock.Bridge.Spec Properties.Certifier.Bytes
 open scoped ENNReal
 
@@ -345,22 +346,12 @@ theorem run_size [Fintype X] {A : Strategy κ X} (hl : LiveRun p c blocks A) {ω
   rw [windowAt_run hl ha hs]
   exact min_eq_left hlt
 
-theorem ends_total (ls : Array Nat) :
-    (ls.foldl (fun (acc : Array Nat × Nat) n => (acc.1.push (acc.2 + n), acc.2 + n)) (#[], 0)).1.back?.getD 0 =
-      ls.toList.sum := by
-  rw [← Array.foldl_toList]
-  have key : ∀ (l : List Nat) (acc : Array Nat × Nat), acc.1.back?.getD 0 = acc.2 →
-      (l.foldl (fun (acc : Array Nat × Nat) n => (acc.1.push (acc.2 + n), acc.2 + n)) acc).1.back?.getD 0 =
-        acc.2 + l.sum := by
-    intro l
-    induction l with
-    | nil => intro acc h; simpa using h
-    | cons a l ih =>
-      intro acc h
-      rw [List.foldl_cons, ih _ (by simp), List.sum_cons]
-      dsimp only
-      omega
-  simpa using key ls.toList (#[], 0) rfl
+/-- The running ends `receiptSample` places its units by. -/
+theorem ends_prefix (ls : Array Nat) : PrefixSums
+    (ls.foldl (fun (acc : Array Nat × Nat) n => (acc.1.push (acc.2 + n), acc.2 + n)) (#[], 0)).1 ls.toList := by
+  have h := prefixSums_fold id ls
+  rw [List.map_id] at h
+  exact h
 
 /-- The verifier's sample is the proof layer's draw, placed. -/
 theorem sample_draw {n : Nat} {src : ByteArray} {ls : Array Nat} {ds : Array (Nat × Nat)}
@@ -369,7 +360,7 @@ theorem sample_draw {n : Nat} {src : ByteArray} {ls : Array Nat} {ds : Array (Na
       ds = us.map (place ls) := by
   unfold receiptSample receiptSampleRead at h
   dsimp only at h
-  rw [ends_total] at h
+  rw [back_getD_of_prefix (ends_prefix ls)] at h
   split at h
   · cases h; exact absurd rfl h0
   cases hu : Spot.Draw.sampleUnits (.subset (min n ls.toList.sum)) ls.toList.sum src with
@@ -640,8 +631,7 @@ theorem published_lt_sketch {S P N : ℕ} {ε : ℝ} (hε : 0 ≤ ε) (hS : S �
   linarith
 
 /-- **The error the theorems support**: the sampling bound's `2^-40`, the binding term `bind`, and the sketch term at `Q` compressions, `P`
-passes, `N` units and rank tail `ε`. A sum of two bounds over two models (`sampling`'s coins, `sketch`'s outcomes): no
-theorem here puts both on one probability space. -/
+passes, `N` units and rank tail `ε`. `present_bound` (`Compose.lean`) proves it of one event. -/
 noncomputable def error (bind ε : ℝ) (Q P N : ℕ) : ℝ :=
   1 / 2 ^ 40 + bind + ResourceAccounting.Guarantees.Remote.δSketch 96 257 Q P N ε
 

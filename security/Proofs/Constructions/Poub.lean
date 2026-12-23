@@ -2,6 +2,7 @@ import Proofs.Constructions.Poub.Relation
 import Proofs.Constructions.Poub.Replay
 import Proofs.Constructions.Poub.Verifier
 import Proofs.Constructions.Poub.Sound
+import Proofs.Constructions.Poub.Compose
 import Proofs.Constructions.Poub.Complete
 import Proofs.Constructions.Poub.Adapter
 
@@ -24,6 +25,7 @@ verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`
   `accept_of_relation`.
 * `Sound.lean`: (a) `store_receipt`, `leaf_accepts`; (b) `sampling`, `credited_bound`; (c) `sketch`; (d) `error`,
   `published`, `published_lt_sketch`.
+* `Compose.lean`: `present_bound`, the sampling and sketch bounds on one space.
 * `Complete.lean`: `complete`, an honest run evaluated, and `HonestAccepted`.
 * `Adapter.lean`: the only file that reads Core: `requires`, `answers_cap`, `credit_gap`.
 
@@ -41,8 +43,12 @@ verifier replays it. The older v0 (`Poub.Session` over its own codec, `LineHeld`
 * `sketch` (**conditional**, drafted in the deployed tree): a correct receipt's unit was in memory or on a chip during
   its pass, but for `Q/2^96 + (Q + P)(ε + N/2^512) + (Q + P)²/2^257`.
 
-The last two are over different probability spaces and nothing here composes them: `error` is their sum, not a theorem
-that some event has that probability. So no theorem here says that the bytes published were read.
+* `present_bound` (**conditional**, the two above on one probability space): but for `error`, that is `2^-40`, a bound on
+  the binding term and the sketch term, the bytes published are at most 8,224 for each unit a pass of the run read
+  (`Trace.reads`: planned, its receipt correct, and in node memory or on a chip during the pass). It adds no independence
+  assumption: the closing coins are among the sketch model's prover's coins, and `SketchHashRandom` is taken there.
+  Present is not yet read from memory: nothing is charged for what stayed on a chip, was rebuilt, or came over a link. No
+  honest witness is given that its premises hold together.
 
 ## Every remaining assumption
 
@@ -53,10 +59,12 @@ that some event has that probability. So no theorem here says that the bytes pub
 | `LiveRun`: accepted runs with the same coins up to window `t`'s closing coins have the same window `t` | **model assumption** (the prover sends its roots first) | `Sound.lean` | same |
 | `CoinsReleased`: the logged closing coins are the challenger's, uniform | **model assumption** (the trusted device, its signature and its coin stream) | same | same |
 | `Live`, `RefusedRaw` of the sampling model | **proved** (`run_live`, `refused`): the model is `run`, defined from the strategy; `Counted` isn't needed | `Proofs/Poub/RemoteHeld/RawSample.lean` | `sampling` |
-| the binding term is small | **conditional**, not used: `ReceiptsBindingOfCR` bounds it at the keyed sampler, by collision resistance and `split_t`, which nothing bounds | `Definitions/Poub/Guarantees/RemoteBinding.lean` | reading `sampling` |
-| `SketchRank 16 257 12 ε` | **conditional**: evaluated outside Lean at `ε = 2^-95.2491` | `Definitions/Poub/Assumptions/RateAuditDeployed.lean` | `sketch` |
-| `SketchHashRandom` | **model assumption** (random oracle) | same area | `sketch` |
-| `KeyBudget`, `Receipted`, `Present`, the seed and query counts | **model assumptions** about the device | `Definitions/Poub/Assumptions/RemoteSketch.lean` | `sketch` |
+| `BindingBelow`: the binding term is at most `bind` | **hypothesis** of `present_bound`, not discharged: `ReceiptsBindingOfCR` bounds it at the keyed sampler, by collision resistance and `split_t`, which nothing bounds | `Definitions/Poub/Guarantees/RemoteBinding.lean` | `present_bound` |
+| at most `K` passes a window; the store has `N` units | hypotheses naming the model's sizes | `Compose.lean` | `present_bound` |
+| a uniform store (the ideal model of PoUS's encoding) | **model assumption**, in the space | `Outcome` | `sketch`, `present_bound` |
+| `SketchRank 16 257 12 ε` | **conditional**: evaluated outside Lean at `ε = 2^-95.2491` | `Definitions/Poub/Assumptions/RateAuditDeployed.lean` | `sketch`, `present_bound` |
+| `SketchHashRandom` | **model assumption** (random oracle) | same area | same |
+| `KeyBudget`, `Receipted`, `Present`, the seed and query counts | **model assumptions** about the device | `Definitions/Poub/Assumptions/RemoteSketch.lean` | same |
 | `HonestAccepted` | **open** | `Complete.lean` | nothing |
 | `Fresh`, `Many`, `Produced`, `Located`, `Hard` | **open** of the deployed run | `Adapter.lean` | `requires` (the first three) |
 
@@ -65,7 +73,7 @@ that some event has that probability. So no theorem here says that the bytes pub
 `P2Protocol.check` and what it runs; `Proofs/Properties/Poub/Remote/{Run,Window}.lean` (a session's bookkeeping);
 `pooledSampleRaw`; `SketchBoundP2`; `pooledCoversRun`; `Proofs/Flock/Bridge/Spec/{Tree,Row,Hm96}.lean` (the code's trees
 and leaves as the hash area's); `subset_spec` (a draw's units are of its population). Nothing is copied. The
-umbrella's import closure is 692 of the repository's modules, 242 of them the check's own; `lineHeldAtSubprotocol` and `Frozen` are not in it.
+umbrella's import closure is 693 of the repository's modules, 242 of them the check's own; `lineHeldAtSubprotocol` and `Frozen` are not in it.
 
 ## For Core: what looks wrong (recorded, not fixed)
 
@@ -81,5 +89,7 @@ umbrella's import closure is 692 of the repository's modules, 242 of them the ch
   advantage is priced nowhere.
 * **The answers' width caps Core's credit** (checked: `answers_cap`, `credit_gap`): with the 64-byte sketches as the
   target, `Requires` gives under 1/128 of what `certify` credits. Full credit needs the units' bytes located in the block.
+* **`Frozen.lean` proves `Replay.lean`'s fact for v0, but its imports bring in Flock's proofs** (through `Coins`). Its first
+  390 lines or so, split into a light module, would let P2 and v0 share the invariant.
 * The error is one session's, not pooled over a monitoring period, and the session is served by Python.
 -/
