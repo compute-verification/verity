@@ -155,11 +155,6 @@ def padded (N k b q E : ℕ) : Prover N k b q (N * b) E :=
   let P := PousStreamedWipe.honest N k b q
   ⟨fun z L => ((P.fill z L).1, fun _ => false), fun σ _ => P.answer σ fun _ => false, fun σ _ => P.keep σ fun _ => false⟩
 
-/-- A session with a message has an end message of 64 bytes. -/
-theorem endMessage_ok {s : StreamedWipe.Signed} {m : ByteArray} (h : s.message = .ok m) :
-    ∃ l : ByteArray, l.size = 64 ∧ StreamedWipe.endMessage s = .ok l :=
-  ⟨_, SecurityProofs.Tree.hash_size _, by unfold StreamedWipe.endMessage; rw [h]; rfl⟩
-
 theorem runOf_inj {pp : WipeSpec.Params} {session : ByteArray} {q κ : ℕ} {key : Bits κ → ByteArray} {o : Coins pp q κ}
     {t t' : Trace} (h : runOf pp session key o t = runOf pp session key o t') : t = t' := by
   have h₁ := congrArg WipeRun.salt h

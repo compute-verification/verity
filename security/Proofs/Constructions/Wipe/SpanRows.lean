@@ -86,7 +86,8 @@ theorem domain_of {s : NetworkVerifier.Period.Schedule} {sd session b : ByteArra
     (h : Identity.identityDigestSha512 NetworkVerifier.Period.domainTag (Json.mkObj [
       ("parameters", .str (Flock.hexOf sd)), ("session", .str (Flock.hexOf session)), ("link", .str l),
       ("direction", .str d.value), ("window", Lean.toJson w), ("cell_bytes", Lean.toJson s.cellBytes),
-      ("slots", Lean.toJson s.allocation), ("rows", Lean.toJson s.window), ("row_schema", .str NetworkVerifier.Period.rowSchema)]) = .ok b) :
+      ("slots", Lean.toJson s.allocation), ("rows", Lean.toJson s.window), ("row_schema", .str NetworkVerifier.Period.rowSchema)]) =
+        .ok b) :
     ∃ dom, NetworkVerifier.Period.rowsDomain s sd session l d w = .ok dom ∧ dom.size = 64 :=
   ⟨_, by unfold NetworkVerifier.Period.rowsDomain; rw [h]; rfl, _root_.Properties.Certifier.Bytes.hash_size _⟩
 

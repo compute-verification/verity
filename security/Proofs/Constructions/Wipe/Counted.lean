@@ -109,6 +109,11 @@ theorem counted_session_or_break (ok : counted.check p c e = .accept out prof) (
 /-- The wipe's marks, as the code makes them. -/
 def marks : WipeMarks := ⟨(·.startMark), StreamedWipe.startMessage, StreamedWipe.endMessage⟩
 
+/-- A session with a message has an end message of 64 bytes. -/
+theorem endMessage_ok {s : StreamedWipe.Signed} {m : ByteArray} (h : s.message = .ok m) :
+    ∃ l : ByteArray, l.size = 64 ∧ StreamedWipe.endMessage s = .ok l :=
+  ⟨_, SecurityProofs.Tree.hash_size _, by unfold StreamedWipe.endMessage; rw [h]; rfl⟩
+
 /-- **The ties** between a wipe `c` signed as `s`, publishing `egressMib`, and the count `n`. The composite's code enforces each
 (`Composite.lean`'s `composite_accepts`). -/
 structure Tied (c : StreamedWipe.Commitment) (s : StreamedWipe.Signed) (n : SpanCount) (egressMib : ℤ) : Prop where
@@ -175,8 +180,9 @@ the server's link, and the server `P`, which holds `M` bits when the fill ends a
 * `onlyWayOut`, **the bridge from the count to the game**: where the span between the session's marks is counted and the
   device sent at most `E` bits in it, the server's answers are `P`'s, a function of its `M` bits, of `E` bits and of the reads
   so far. The count is of bits one link sent; the game's `E` is all the outside holds. It says: nothing of the prior content
-  was outside before the wipe; the fill and reads fall between the two marks; the link is the server's only way out, the memory attester's own link relaying nothing; every tier is
-  in `M`; and what the link sent, its timing included, is told in as many bits as were sent. -/
+  was outside before the wipe; the fill and reads fall between the two marks; the link is the server's only way out, the
+  memory attester's own link relaying nothing; every tier is in `M`; and what the link sent, its timing included, is told in
+  as many bits as were sent. -/
 structure Model {q κ M E : ℕ} {ι : Type} (pp : WipeSpec.Params) (session : ByteArray) (key : Bits κ → ByteArray)
     (sp : NetworkVerifier.Span.Params) (dev : SignedWipeParty) (d : MarkDevice ι) (salt : Mark → ByteArray)
     (P : Prover pp.wipe.labels pp.wipe.k 512 q M E) (o : Coins pp q κ) : Prop where
@@ -285,7 +291,8 @@ sets** (lines 51 to 58 and 16 to 27) the shortest span is certified, at 8,390,27
 theorem list_says_nothing :
     let w : StreamedWipe.Params := ⟨4, 3, 1, 3000000, #[("gpu", 256)]⟩
     let s : NetworkVerifier.Period.Schedule := {
-      bucketMs := 49, cellBytes := 11, delay := 4, egressCells := 5, every := 2, ingressBuckets := 1, ingressCells := 5, lanes := 1, queue := 1, slots := 1, window := 2 }
+      bucketMs := 49, cellBytes := 11, delay := 4, egressCells := 5, every := 2, ingressBuckets := 1,
+      ingressCells := 5, lanes := 1, queue := 1, slots := 1, window := 2 }
     let x := WipeProtocol.certify w (StreamedWipe.egressUnits (shortest s))
     shortest s = 1760 ∧ x.certified = true ∧ x.foreignBits = 8390279 ∧ x.memoryBits = 2048 := by
   decide +kernel
