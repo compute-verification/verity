@@ -122,7 +122,9 @@ statements = [encode(declaration, reply, a, b, k) for b, k in selected]
 
 Each selected parent gets commitments to **all** its children's inputs and outputs before the second challenge. Shared values must agree with the earlier commitments. Every selected child must belong to a selected parent. A refused selection, failed decoding, missing statement or insufficient capacity prevents acceptance. A successful empty sample checks nothing and counts at full probability in coverage.
 
-By default the protocol runs the argument once per statement. For one batched argument, give `batchWidth` in bits. SPOT checks each width and concatenates the entire list in order. [Lean proves](../security/Proofs/Protocols/SPOT.lean) that packing is injective. The batched argument must still establish all of the statements.
+By default the protocol runs the argument once per statement. For one batched argument, give `batchWidth` in bits. SPOT checks each width and concatenates the entire list in order. The batched argument must establish the conjunction of all the statements. [Lean traces the verifier](../security/Proofs/Protocols/SPOTExecution.lean) through the exact requests in either mode.
+
+For a new base argument, show that its decoder identifies the [selected child and the commitments to its inputs and outputs](../security/Properties/SPOT.lean). Show that any fixed false request passes with probability at most $\beta$ in its actual position. [The SPOT theorem](../security/README.md#what-follows-from-acceptance) charges that error once for the entire sample.
 
 ## Recursion
 

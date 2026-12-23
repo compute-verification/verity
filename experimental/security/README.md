@@ -297,7 +297,7 @@ $$
 (c_x,c_y) = (\mathrm{Commit}(x_B,r_x),\mathrm{Commit}(B(x_B),r_y)).
 $$
 
-The base argument proves circuit satisfiability. To use the result across blocks, the verifier must select the intended circuit and commitments. The security argument must justify extracting witnesses and using commitment binding to identify shared values across blocks. The circuit composition theorem establishes neither cryptographic property.
+[The base relation](Properties/SPOT.lean) asks whether such values exist. A construction can implement it by compiling commitment checks into the circuit or by verifying openings separately. The SPOT soundness proof needs existence and binding. Extracting the values would require a separate knowledge argument.
 
 **Two stages.** The prover commits to the inputs and outputs of the stage-one blocks. The first challenge selects some of those blocks. The prover commits to the additional inputs and outputs needed by their stage-two blocks, reusing the earlier commitments on shared wires. The second challenge selects stage-two blocks for proof.
 
@@ -319,17 +319,52 @@ A successful empty sample contributes its entire probability to this event. A re
 
 **Why use the joint sample?** Suppose both parents are incorrect, each with two children. Choose a parent uniformly and check both its children. One must be incorrect. Now choose a child index uniformly and check that index in both parents. If only child zero is incorrect in both, choosing index one overlooks both errors. [Lean proves](Proofs/Examples/SPOT.lean) that every child has probability $1/2$ under both rules, yet only the first gives zero error for this harm condition.
 
-[The two-stage theorem](Proofs/Protocols/SPOT.lean) bounds the probability of $\langle P,V\rangle=1$ with harmful $M$ by $\epsilon$ plus the probability of exceptional events. It uses the partition, consistent reuse of inputs and outputs, and the implication from a positive verdict to local correctness of every sampled child outside those events. All challenge pairs count, including aborts.
+#### What follows from acceptance?
+
+Fix a declaration with harmful $M$ and fix the prover's tape. Suppose the design has coverage error $\epsilon$. For each sample, assume [`BaseSound`](Proofs/Protocols/SPOTSoundness.lean). For every fixed false request, the probability of reaching and accepting it is at most $\beta$ over the base verifier's fresh coins. This includes any effects of earlier requests. Then [`Coverage.sound`](Proofs/Protocols/SPOTSoundness.lean) proves, in finite counts,
+
+$$
+\Pr[\text{SPOT accepts}] \le \epsilon + (1-\epsilon)\beta.
+$$
+
+**Why only one base error?** After the second challenge, all requests are fixed. On any sample containing a false request, pick one before the base verifier draws its coins. Acceptance requires that request to pass. A failed selection or encoding cannot pass. Coverage bounds the probability of a successful sample containing only true requests by $\epsilon$. We allow the prover to pass every such sample. This argument needs no independence between the individual proofs.
+
+Three facts connect the formula to the verifier.
+
+1. [`spot_calls`](Proofs/Protocols/SPOTExecution.lean) follows the verifier through the transcript. Each active request consumes its own consecutive messages and must return one. Unused slots consume nothing. The prover can send arbitrary replies.
+2. [`claims_iff`](Proofs/Protocols/SPOTSoundness.lean) gives one meaning to both modes. Separate proofs must establish every statement. A single batched proof must establish their conjunction. Fixed-width packing preserves the complete ordered list, including repeated entries.
+3. [`Names.correct`](Proofs/Protocols/SPOTSoundness.lean) ties each statement to the selected child and the commitments to its inputs and outputs. Binding gives at most one value per commitment. The commitments on the parent's inputs and outputs must be reused. [An example](Proofs/Examples/SPOT.lean) shows why gate membership alone is insufficient. A query can name the right XOR gate yet omit the result consumed by the next gate.
+
+[The tight example](Proofs/Examples/SPOT.lean) puts two XORs in one parent and claims an incorrect result for one. The design checks one uniformly chosen child. Lean derives the upper bound $1/2$ from the theorem and proves that the normalized test verifier attains it.
+
+Lean counts the full product of the two challenge lists and the fresh tapes, including refusals. Once the declaration and prover tape are fixed, the intermediate reply can vary with the first challenge alone. It assumes binding and the base argument's soundness for the supplied transcripts. A concrete implementation must justify those assumptions, the statement decoder and the distribution of challenges. The result concerns local correctness of the declaration. It makes no claim about the work performed by the actual circuit.
+
+#### Sampling without replacement
+
+Suppose the selected parents have $N$ children between them. If $m$ of these parents are incorrect, at least $m$ children are incorrect. For a uniform sample of $k$ children without replacement, the probability of checking only correct children is at most
+
+$$
+\frac{\binom{N-m}{k}}{\binom{N}{k}}.
+$$
+
+[`Coverage.withoutReplacement`](Proofs/Protocols/Subset.lean) averages this bound over the first challenge. For each first challenge, every $k$-subset must have the same number of second challenges that select it. Refusals remain in the denominator. The prover may choose different incorrect children after each first challenge.
+For the [Flock example](../evidence/README.md), omit one of 16 parents uniformly, then check 16 of the remaining 30 children. With four incorrect parents, the omitted parent is incorrect with probability $4/16$. This leaves at least three incorrect children. Otherwise at least four remain. [Lean proves](Proofs/Examples/SPOT.lean) the same upper bound for every larger number of incorrect parents.
+
+$$
+\epsilon =
+\frac{4\binom{27}{16}+12\binom{26}{16}}{16\binom{30}{16}}
+= \frac{13}{261}.
+$$
+
+The [byte sampler](../evidence/Constructions/Subset.lean) still needs a proof of equal weight.
 
 #### From challenges to statements
-
-[`statements_iff`](Proofs/Protocols/SPOT.lean) proves that successful encoding produces one statement per selected child in order, preserving repetitions. A missing encoding fails the sample. For any joint design, `selected_of_statements` derives the selected claims when every emitted statement is proved and establishes the claim for its child. If the argument takes one batch, `batch_injective` proves that fixed-width packing preserves the entire list. Establishing all of its claims remains an obligation of the batched argument.
 
 For [finite tables](../verity/protocols/proof/Sampling.lean) of lengths $2^m$ and $2^n$, [`decode_pairs`](Proofs/Protocols/SPOT.lean) proves that decoding the $m+n$ raw bits over all possible choices gives exactly the pairs counted by coverage, including multiplicities.
 
 [`Coverage.statements`](Proofs/Protocols/SPOT.lean) applies the resulting error bound to acceptance over raw challenges. It requires that a positive verdict outside the exceptional event establishes every emitted statement, and that each statement establishes local correctness of its intended child. Two children can have identical encodings only if that implication holds for each. The theorem fixes the incorrect children for each decoded first challenge. If two raw first challenges map to the same $a$ but allow different incorrect children, retain their distinct indices in the design or justify that reduction separately.
 
-For a fixed design, [`computeWithSpot`](../verity/protocols/accounting/compute/Compute.lean) takes $s$ once. [`coverage_with_spot`](Proofs/Accounting/Compute/Sampling.lean) proves that successful construction gives the SPOT argument for $s$, matching challenge widths and coverage at the compute target. The proof still needs the two implications above about the base argument. A design can have coverage even if some samples exceed the argument capacity. Refusal on those samples costs completeness.
+For a fixed design, [`computeWithSpot`](../verity/protocols/accounting/compute/Compute.lean) takes $s$ once. [`coverage_with_spot`](Proofs/Accounting/Compute/Sampling.lean) proves that successful construction gives the SPOT argument for $s$, matching challenge widths and coverage at the compute target. To apply `Coverage.sound`, supply the statement decoder, the commitment agreement and the base error bound for these requests. A design can have coverage even if some samples exceed the argument capacity. Refusal on those samples costs completeness.
 
 The [weighted example](../evidence/Examples/Rounds/Batch.lean) fixes one incorrect child. Selecting it on one of four second challenges leaves six of eight positive pairs. Selecting it on three leaves two. Both counts equal the bound derived from the same table.
 
