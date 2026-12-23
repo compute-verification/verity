@@ -9,7 +9,7 @@ import evidence.Constructions.Flock.Zk
 `Masked.setup` is `Plain.setupWith true Masked.tags`: `Refusals.setup` at `zk = true` under the `--zk` identity's tags.
 Where it accepts a profile of the plain tag class with one table, its statement is `Stmt.setupHidden`'s at the `--zk`
 inputs of the profile's files (`Recursion.Witness.toExec`, read by `zkTags`, `zkCoins`) and passes `Zk.shapeOk`
-(`masked_setupHidden`), so `maskedTable_of_setupHidden` gives its deployed masked table (`deployedTable_of_setup`, item 1
+(`masked_setupHidden`), so `maskedTable_of_setupHidden` gives its deployed masked table (`maskedTable_of_setup`, item 1
 of `Masked/Plan.lean`). `masked_verify`: the masked verifier accepts only where `Zk.verify` accepts at masked setup's
 statement, and with `decisionWith_verify` the masked decision is `verify --zk` (`decisionIsZkVerify`, item 2).
 -/
@@ -57,7 +57,7 @@ theorem masked_setupHidden (hT : PlainTags p.files.tags) (hc : p.files.count ≤
   exact hst
 
 /-- **Item 1: masked setup gives the deployed masked table** (`Plan.MaskedTableOfSetup`). -/
-theorem deployedTable_of_setup : Plan.MaskedTableOfSetup := by
+theorem maskedTable_of_setup : Plan.MaskedTableOfSetup := by
   intro n p sample spec t hT hc h
   obtain ⟨hst, rfl, hz⟩ := masked_setupHidden hT hc h
   obtain ⟨y, hy, hM, hM1, hS⟩ := maskedTable_of_setupHidden (I := Recursion.Witness.toExec p.files) (n := n)

@@ -116,7 +116,7 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   Knowledge soundness from a simulation is stated once over the game (`knowledge_sound_sim`), with the plain table
   (`knowledge_sound_code`) and the masked table (`Masked/Knowledge.lean`, `knowledge_sound_masked_code`) its instances.
 * `Masked/Plan.lean`: the masked chain's statements at Core's run, at `Masked.ops`. `Masked/Setup.lean` proves the
-  first two: masked setup gives the deployed masked table (`deployedTable_of_setup`) and the masked decision is
+  first two: masked setup gives the deployed masked table (`maskedTable_of_setup`) and the masked decision is
   `Zk.verify` on the record written from the messages (`decisionIsZkVerify`). `Masked/Headline.lean` proves the
   masked headlines, `knowledge_sound_of_masked_setting` and `sound_of_masked_setting`, from `Plan.SimulatesZk`,
   which is **not proved**: that Core's masked runs are plays of the masked table game. `Masked/Collisions.lean`
