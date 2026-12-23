@@ -206,4 +206,16 @@ The headlines, each for a setting `s` with `Session.setting p sample bound = .ok
   `readingZk`). `PublicRegions` and the model witness's validity are proved.
 
 No headline takes a hypothesis on the circuit, a hash or a codec: collisions enter through the errors' terms.
+
+**The headlines, plain and masked.** Each at a setting the profile builds (`setting`, `Masked.setting`; `fitted`,
+`Masked.fitted` for completeness and SHVZK), the plain tag class, one table; σ is the strategy the run's prover
+gives, `K ≥ 1` the reruns.
+
+| Headline | Plain (`Plain.ops`) | Masked (`Masked.ops`, `--zk`) |
+|---|---|---|
+| Soundness | `sound_of_setting`; error `soundError H512 enc512 leaf512 σ` = `epsMinus σ + √(2^logLen₀·2q₀·adv₀L σ)`; no premise | `Masked.sound_of_masked_setting`; error `Masked.knowledgeError execArith hs512 y.table K σ` at every `K`; no premise |
+| Knowledge soundness | `knowledge_sound_of_setting`; error `knowledgeError … σ K` = `epsMinus σ + (K·adv₀L σ + 2^logLen₀/(e·K))`; premise `PlanAgrees` (decidable; `planAgrees_25_22_8`) | `Masked.knowledge_sound_of_masked_setting`; error `Masked.knowledgeError … K σ` = `epsSZ σ + K·adv₀SZ σ + 2^logLen₀/(e·K)`, `Tz.bound ≤ 2^-203`; no premise (`planAgreesZ`) |
+| Completeness | `complete_of_fitted`; error `2·(m − 13)/2^128`; premises `PlanAgrees`, `Served` (decidable) | `complete_of_masked_fitted`; error `δZk t`; premise `MaskedAcceptsOff` (open), `ServedZk` |
+| SHVZK | none: the plain run is not zero knowledge | `shvzk_of_masked_fitted`; error `εZk t = 2·nPreZk t·δ₁`; premises `Realizes`, `PublicRegions` (open) |
+| Two-stage SPOT | `two_stage_run`; bound `31/32 + avg_{ρ,φ} slack`; premises `Fits` (`Total`, `Unshared` open; `Registers`; `PlanAgrees`), `accepted`, `ok` | not stated: the two-stage chain reads the plain profile (`Child`, `Instance`, `Registered.protocol`) |
 -/
