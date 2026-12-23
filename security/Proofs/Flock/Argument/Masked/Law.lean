@@ -269,10 +269,11 @@ theorem honestMsgA_congr (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.
       | zero => simp only [ansPos]; omega
       | succ i => simp only [ansPos]; omega)]
 
-/-- **The refinement at Core's answers, open**: at every witness `w` satisfying `t`, Core coin vector `c`, window point
+/-- **The refinement at Core's answers**: at every witness `w` satisfying `t`, Core coin vector `c`, window point
 `x` and reply position `k`, the refusing honest prover's message at `k` on Core's answers is the reading's.
 
-Why it is open: it is the deployed masked session's refinement to the table model at Core's answers. The deployed tree
+It is the deployed masked session's refinement to the table model at Core's answers, proved at the headline's table in
+`Masked/Point.lean` and `Masked/Shvzk.lean`. The deployed tree
 proves its parts over a deployed statement `x : Msg` and a deployed coin vector (`Claims.ZKMal.Masked.prefixLive`,
 `simCommit`, `simPiop`, `simLig`, the `SimInner` of `Flock.zk_deployZk_masked_exe_split`, `simSession_of`,
 `finExe_of_inner`). Read at Core's answers they need a deployed statement whose setup is `(s.spec, #[t])` and whose
@@ -385,7 +386,7 @@ theorem sendsFitZk_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setti
 
 /-- **SHVZK of the masked argument at Core's run, for a fitted masked session, within `εZk t = 2·nPreZk t·δ₁`**, for the
 refusing honest prover `honestReplyZkR` and the one simulator `simZk (readingZk s t Tz) w0`, where the refinement at
-Core's answers `PointFull s t Tz` holds (open): `shvzk_masked_fitted` at `lawZk_of_point`, `pointZk_of_ans` and
+Core's answers `PointFull s t Tz` holds: `shvzk_masked_fitted` at `lawZk_of_point`, `pointZk_of_ans` and
 `pointAns_of_full`, the session's sends counted (`sendsFitZk_of_fitted`). -/
 theorem shvzk_masked_fitted_full {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
@@ -401,7 +402,7 @@ theorem shvzk_masked_fitted_full {p : Plain.Profile} {sample : Lean.Json} {s : S
   exact ⟨t, hs, Tz, fun hP =>
     hK (lawZk_of_point (pointZk_of_ans hp hw (pointAns_of_full hp hw (sendsFitZk_of_fitted h hT hc hs) hP)))⟩
 
-/-- **Within `2^-128` under `hash-derived-key`**, where `PointFull s t Tz` holds (open): `shvzk_masked_fitted_key` at
+/-- **Within `2^-128` under `hash-derived-key`**, where `PointFull s t Tz` holds: `shvzk_masked_fitted_key` at
 `lawZk_of_point`, `pointZk_of_ans` and `pointAns_of_full`; the table's at most `2^64` pre-final leaves are proved. -/
 theorem shvzk_masked_fitted_full_key (hKey : FlockSoundness.Assumptions.Zk.HashDerivedKeyHm96) {p : Plain.Profile}
     {sample : Lean.Json} {s : Setting} (h : Verity.Flock.Masked.fitted p sample = .ok s)

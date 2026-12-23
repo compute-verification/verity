@@ -309,12 +309,12 @@ theorem valid_witZk {Tz : TabZK 𝔽 mPts} {t : _root_.Flock.Stmt} {hwf : StmtWF
   rw [hS]
   exact hsat
 
-/-- **The refinement's law at the concrete reading, open.** On every witness `w` satisfying `t` and at every Core coin
+/-- **The refinement's law at the concrete reading.** On every witness `w` satisfying `t` and at every Core coin
 vector `c`, the law of the run of the refusing honest prover `honestReplyZkR` over the window `windowZk` is Core's run
 against a uniform nonce and the honest table output (`outExe`) at `czZk s t Tz c` on `witZk Tz t w`, read by
 `msgsZkR s t Tz`. `Masked/Law.lean` reduces it to the deterministic `PointZk` (`lawZk_of_point`).
 
-Why it is open: it is the refinement of the deployed masked session to the table model at Core's run. At the deployed
+It is the refinement of the deployed masked session to the table model at Core's run. At the deployed
 coin vectors it is what `Claims.ZKMal.Masked` states as `PrefixLive`, `SimCommit`, `SimPiop`, `SimLig`, `SimInner`,
 `SimSession`, `CausalExe` and `FinExe` (`Claims/ZK/Split.lean`: the session read from the cut sends the session's
 bodies, the last message is `Final.encode` of the view's run), each proved on its own there; here it further needs
