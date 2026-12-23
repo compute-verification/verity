@@ -23,7 +23,9 @@ our table):
 * `FinZ`: where no refusal is seen in the whole run, the two return the same (the deployed `SimFin`, `LiveEnd`).
 
 `BodiesZ` is from `SessionZ`, `PrefixZ` and `StopZ` (`bodiesZ_of`), `FinalZ` from `FinZ` and `StopZ` (`finalZ_of`),
-and `pointFull_of_tableId` gives `PointFull` at any table a `ZkTab`'s is (`TableIdZ`).
+and `pointFull_of_tableId` gives `PointFull` at any table a `ZkTab`'s is (`TableIdZ`), which the headline's is
+(`tableIdZ_of_sample`). `shvzk_masked_fitted_parts` (within `εZk t`) and `shvzk_masked_fitted_parts_key` (within
+`2^-128` under `hash-derived-key`) are the headlines at `SessionZ`, `PrefixZ`, `StopZ` and `FinZ`, which are open.
 -/
 
 set_option autoImplicit false
@@ -136,7 +138,7 @@ def CtxZ (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
 witness satisfying `t` gives (`RegionsHold.of_satisfies`), so it is asked where one exists; without one every statement
 here over the witnesses satisfying `t` is empty. -/
 def TableIdZ (t : _root_.Flock.Stmt) {mPts : ℕ} (Tz : TabZK 𝔽 mPts) : Prop :=
-  (∃ w, Traced t w) → ∃ (z : ZkHidden.ZkTab t) (h : t.mPts = mPts), h ▸ z.table = Tz
+  (∃ w, Traced t w) → ∃ z : ZkHidden.ZkTab t, t.mPts = mPts ∧ HEq z.table Tz
 
 /-- **The stopped runs send the same bodies before a refusal is seen** (the deployed `SimSession` at our table): at
 every witness satisfying `t`, Core's coins, cell and round `n` before which Core's coins show no refusal, the reading's
@@ -286,7 +288,9 @@ theorem pointFull_of_tableId (hc : CtxZ s t) (hp : s.schedule.points = 2) (hw : 
     (hex : ∃ w, Traced t w)
     (hparts : ∀ z : ZkHidden.ZkTab t, SessionZ s t z ∧ PrefixZ s t z ∧ StopZ s t z ∧ FinZ s t z) :
     PointFull s t Tz := by
-  obtain ⟨z, rfl, rfl⟩ := hI hex
+  obtain ⟨z, hm, hz⟩ := hI hex
+  subst hm
+  obtain rfl := eq_of_heq hz
   obtain ⟨hS, hP, hT, hF⟩ := hparts z
   exact pointFull_of_parts hc hp hw hL z (bodiesZ_of hS hP hT) (finalZ_of hF hT)
 
@@ -309,44 +313,107 @@ theorem plan_two_of_fitted {p : Plain.Profile} {sample : Lean.Json}
   rw [hplan]
   simp [planZk, replayCoins_toList]
 
+/-! ## The table -/
+
+/-- **The headline's table is a `ZkTab`'s** (`TableIdZ`): a hidden-output `--zk` sample's table
+(`SampleSetupZKH.table`) of `t` is `ZkTab.table` at the sample's schedule, the `ZkTab` built from the sample's
+well-formedness and schedule, `t`'s shape, mask slot and whole-word regions, and the regions a witness satisfying `t`
+holds. Field by field the two read the same statement, schedule and inner layout. -/
+theorem tableIdZ_of_sample {I : FlockSoundness.Discharge.Exec.Inputs} {n mPts : ℕ} {S : Finset (Fin n)}
+    {d : Lean.Json} (y : ZkHidden.SampleSetupZKH I mPts S d) (hy : y.x.st = t)
+    (hzk : _root_.Flock.Zk.shapeOk t = .ok ()) (hmask : Composed.MaskSetup t) (hwhole : Composed.WholeWords t) :
+    TableIdZ t y.table := by
+  rintro ⟨w, hwf, hsat⟩
+  subst hy
+  refine ⟨⟨y.x.wf, hzk, hmask, hwhole, ⟨_, Composed.RegionsHold.of_satisfies hsat⟩, y.sch, y.tPad, y.hz⟩,
+    y.x.hmPts, ?_⟩
+  obtain ⟨⟨st, h, D, hD, hS, hg, hblk, m, k0, l₀, l₁, rest, ext, hsch, hm, hmPts, wf⟩, sch, tPad, hz, hshape, hmsch,
+    hpad, hN, hL, hpos⟩ := y
+  subst hmPts
+  exact heq_of_eq rfl
+
 /-! ## The headline at the parts -/
 
+/-- **The law at the headline's table, from the parts**: at a fitted masked setting, the masked table `y.table` of
+`maskedTable_of_setup` is a `ZkTab`'s (`tableIdZ_of_sample`), so where every `ZkTab` of `t` meets the parts, `PointFull`
+holds there (`pointFull_of_tableId`) and gives `LawZk`; with no witness satisfying `t`, `LawZk` is over none. -/
+theorem lawZk_of_parts {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t))
+    {n : ℕ} (y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin n))
+      (_root_.Flock.norm s.sample)) (hy : y.x.st = t) (hM : MaskSlot t)
+    (hparts : ∀ z : ZkHidden.ZkTab t, SessionZ s t z ∧ PrefixZ s t z ∧ StopZ s t z ∧ FinZ s t z) :
+    LawZk s t y.table := by
+  by_cases hex : ∃ w, Traced t w
+  · obtain ⟨hp, hw⟩ := points_of_fitted h hT hc hs
+    obtain ⟨hst, -, hzk⟩ := masked_setupHidden hT hc hs
+    have hI := tableIdZ_of_sample y hy hzk hM.1 (setupHidden_whole hst)
+    exact lawZk_of_point (pointZk_of_ans hp hw (pointAns_of_full hp hw (sendsFitZk_of_fitted h hT hc hs)
+      (pointFull_of_tableId ⟨p, sample, h, hT, hc, hs⟩ hp hw (plan_two_of_fitted h hs) hI hex hparts)))
+  · exact fun w hw => absurd ⟨w, hw⟩ hex
+
+/-- **SHVZK of the masked argument at Core's run, for a fitted masked session, at the parts, at any hm96 hiding
+gap**: `shvzk_masked_fitted_at`'s argument at the table `maskedTable_of_setup` gives, its law from the parts
+(`lawZk_of_parts`). -/
+theorem shvzk_masked_fitted_parts_at {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) :
+    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∃ Tz : TabZK 𝔽 s.spec.mPts,
+        (∀ z : ZkHidden.ZkTab t, SessionZ s t z ∧ PrefixZ s t z ∧ StopZ s t z ∧ FinZ s t z) →
+        ∀ {δ : ℝ≥0∞}, Claims.Hm96Hiding ZkView.My ZkView.saltHash δ → ∀ w0 : Witness (tabZk Tz t).S.m,
+        Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
+          (fun _ w x => honestReplyZkR sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
+          (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
+          (· = simZk (readingZk s t Tz) w0) (StatClose (2 * (nPreZk t : ℝ≥0∞) * δ)) := by
+  obtain ⟨t, hs⟩ := setup_of_fitted h
+  obtain ⟨-, -, y, hy, hM, -, hwf, hS⟩ := maskedTable_of_setup (n := 0) hT hc hs
+  refine ⟨t, hs, y.table, fun hparts δ hT1 w0 => ?_⟩
+  have hL := lawZk_of_parts h hT hc hs y hy hM hparts
+  obtain ⟨-, -, -, -, ⟨c⟩, hC⟩ := coinedOf_setup_of Claims.ZKMal.Masked.PE y.table t hwf hS hM.1 hM.2
+  have hz := y.hz
+  rw [hy] at hz
+  have hcard := card_leafPos_eq Claims.ZKMal.Masked.PE y.table t hz rfl
+    (CoinsZK.mk (fun _ => default) (fun _ => default) c)
+  have := shvzk_of_reading_at hC (readingZk s t y.table) t windowZk _ (witZk y.table t) (realizes_of_law hS hL)
+    (publicRegions_of_setup hT hc hs y.table hwf hS) hT1 w0
+  rw [hcard] at this
+  exact this
+
 /-- **SHVZK of the masked argument at Core's run, for a fitted masked session, within `εZk t = 2·nPreZk t·δ₁`, at the
-parts**: `shvzk_masked_fitted_full` at `pointFull_of_tableId`, where the headline's table is a `ZkTab`'s
-(`TableIdZ`) and every `ZkTab` of `t` meets `SessionZ`, `PrefixZ`, `StopZ` and `FinZ`; with no witness satisfying `t`
-the SHVZK statement is over no witness. -/
+parts** `SessionZ`, `PrefixZ`, `StopZ` and `FinZ` of every `ZkTab` of `t`: `shvzk_masked_fitted_parts_at` at the
+pinned key's gap (`hm96Hiding_gap`). -/
 theorem shvzk_masked_fitted_parts {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∃ Tz : TabZK 𝔽 s.spec.mPts, TableIdZ t Tz →
+      ∃ Tz : TabZK 𝔽 s.spec.mPts,
         (∀ z : ZkHidden.ZkTab t, SessionZ s t z ∧ PrefixZ s t z ∧ StopZ s t z ∧ FinZ s t z) →
-        (∃ w, Traced t w) → ∀ w0 : Witness (tabZk Tz t).S.m,
+        ∀ w0 : Witness (tabZk Tz t).S.m,
         Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
           (fun _ w x => honestReplyZkR sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
           (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
           (· = simZk (readingZk s t Tz) w0) (StatClose (εZk t)) := by
-  obtain ⟨t, hs, Tz, hK⟩ := shvzk_masked_fitted_full h hT hc
-  obtain ⟨hp, hw⟩ := points_of_fitted h hT hc hs
-  exact ⟨t, hs, Tz, fun hI hparts hex =>
-    hK (pointFull_of_tableId ⟨p, sample, h, hT, hc, hs⟩ hp hw (plan_two_of_fitted h hs) hI hex hparts)⟩
+  obtain ⟨t, hs, Tz, hK⟩ := shvzk_masked_fitted_parts_at h hT hc
+  exact ⟨t, hs, Tz, fun hP w0 => hK hP (FlockSoundness.CROnly.hm96Hiding_gap ZkView.My ZkView.saltHash) w0⟩
 
-/-- **Within `2^-128` under `hash-derived-key`, at the parts**: `shvzk_masked_fitted_full_key` at
-`pointFull_of_tableId`. -/
+/-- **Within `2^-128` under `hash-derived-key`, at the parts**: `shvzk_masked_fitted_parts_at` at `δ = 2^-193`, the
+table's at most `2^64` pre-final leaves proved (`nPreZk_le_of_fitted`, `εKey_le`). -/
 theorem shvzk_masked_fitted_parts_key (hKey : FlockSoundness.Assumptions.Zk.HashDerivedKeyHm96) {p : Plain.Profile}
     {sample : Lean.Json} {s : Setting} (h : Verity.Flock.Masked.fitted p sample = .ok s)
     (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∃ Tz : TabZK 𝔽 s.spec.mPts, TableIdZ t Tz →
+      ∃ Tz : TabZK 𝔽 s.spec.mPts,
         (∀ z : ZkHidden.ZkTab t, SessionZ s t z ∧ PrefixZ s t z ∧ StopZ s t z ∧ FinZ s t z) →
-        (∃ w, Traced t w) → ∀ w0 : Witness (tabZk Tz t).S.m,
+        ∀ w0 : Witness (tabZk Tz t).S.m,
         Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
           (fun _ w x => honestReplyZkR sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
           (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
           (· = simZk (readingZk s t Tz) w0) (StatClose ((2 : ℝ≥0∞) ^ (-128 : ℤ))) := by
-  obtain ⟨t, hs, Tz, hK⟩ := shvzk_masked_fitted_full_key hKey h hT hc
-  obtain ⟨hp, hw⟩ := points_of_fitted h hT hc hs
-  exact ⟨t, hs, Tz, fun hI hparts hex =>
-    hK (pointFull_of_tableId ⟨p, sample, h, hT, hc, hs⟩ hp hw (plan_two_of_fitted h hs) hI hex hparts)⟩
+  obtain ⟨t, hs, Tz, hK⟩ := shvzk_masked_fitted_parts_at h hT hc
+  refine ⟨t, hs, Tz, fun hP w0 => ?_⟩
+  intro u
+  obtain ⟨S, hS, hcl⟩ := hK hP hKey w0 u
+  exact ⟨S, hS, fun c w hw => (hcl c w hw).mono (εKey_le (nPreZk_le_of_fitted h hT hc hs))⟩
 
 end FlockArgument.Masked
