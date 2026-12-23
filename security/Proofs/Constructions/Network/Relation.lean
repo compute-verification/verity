@@ -93,9 +93,8 @@ def Device.Records {p : Params} (D : Device p) (κ : Fin (p.egress.size + p.ingr
     ∀ ℓ : Fin p.egress.size, κ = Fin.castAdd _ ℓ →
       ∃ par dl, recordHead p.egress[ℓ] .egress w (D.grid ℓ w) h.status p.grid par dl = .ok h
 
-/-- **Assumption: the attester is honest and sits on the unit's links** (`trusted-device`). It watched every bucket of
-the unit, the frames it released are of the grid's length, and every record it signed in this session for one of the
-unit's links and windows is truthful. -/
+/-- **Assumption: the attester is honest and sits on the unit's links** (`trusted-device`): it watched every bucket, and every
+record it signed in this session for the unit is truthful. -/
 structure Device.Honest {p : Params} (D : Device p) : Prop where
   length : D.seen.length = buckets p
   padded : ∀ x ∈ D.seen, ∀ ℓ s f, x.rows ℓ s = some f → f.length = 8 * p.grid.frameBytes
@@ -103,12 +102,15 @@ structure Device.Honest {p : Params} (D : Device p) : Prop where
   truthful : ∀ e ∈ D.log, e.session = p.session → ∀ κ, (e.direction, e.link) = boundary p κ →
     ∀ w < p.windows, e.window = (w : Int) → D.Records κ w e.head
 
-/-- **Assumption: no signature the run published is a forgery.** Where a published certificate's signature verifies, under the
-registered key, on the message its own fields name, that message is a record's in the attester's log. It asks nothing of other
-messages: infinitely many share a digest, so some signature verifies on any message, and one signature on messages nobody signed. -/
+/-- Where the certificate verifies under the registered key on its own fields' message, that is a message the attester signed. -/
+def Device.Owns {p : Params} (D : Device p) (c : NetworkVerifier.Check.Certificate) : Prop :=
+  ∀ m, certificateMessage c.keyId p.session c.link c.direction c.window c.digest = .ok m → LmsVerifies p m c.signature →
+    ∃ e ∈ D.log, e.Message m
+
+/-- **Assumption: no signature the run published is a forgery.** It speaks of the published certificates' own messages alone:
+infinitely many messages share a digest, so some signature verifies on one nobody signed. -/
 def Device.Unforged {p : Params} (D : Device p) (c : NetworkVerifier.Check.Commitment) : Prop :=
-  ∀ r ∈ c.records, ∀ m, certificateMessage r.certificate.keyId p.session r.certificate.link r.certificate.direction
-    r.certificate.window r.certificate.digest = .ok m → LmsVerifies p m r.certificate.signature → ∃ e ∈ D.log, e.Message m
+  ∀ r ∈ c.records, D.Owns r.certificate
 
 /-- The strings hashed in a run: the check's over the certified records `c`, and the attester's over its log and the
 grids it saw. -/

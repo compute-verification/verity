@@ -11,7 +11,8 @@ the one reading the executable's messages are read by, at the deployed Ligerito 
   reads it at (`liveCoin`): answer `0` the link points, repetition `q`'s replay rounds from `repAt s q`, its Ligerito and
   inner rounds from `repAt s q + ligOff s t f` (`ligOff`: after `piopRoundsZk`), `β` at `betaOff`, `ρ` at `rhoOff`, the
   level-0 query positions through `Flock.positions` at level 0 of `Zk.schedule`. Field by field the deployed plan's
-  `Claims.ZKMal.Masked.restAt` (`czRaw`), with the deployed coin vector's rounds read at Core's answers.
+  `Claims.ZKMal.Masked.restAt` (`czRaw`), with the deployed coin vector's rounds read at Core's answers; its rounds draw
+  the masked plan's counts, `planZk`'s replay and tail (`czZk_rounds`).
 * `msgsZk s t Tz`: **each position's message** from the nonce and the table's output: the nonce at `0`, the cap's root at
   `2`, the round bodies at `5 + 2j`, the two proof frames last (`msgsOfRun`, which is `honestReplyWith` at a fixed
   session, `replyOf_msgsOfRun`), of `sessionCut` answered by Core's coins (`sessZk`) on the source a view or a cut gives
@@ -471,5 +472,39 @@ theorem shvzk_masked_fitted_key (hKey : FlockSoundness.Assumptions.Zk.HashDerive
   intro u
   obtain ⟨S, hS, hcl⟩ := hK hL hKey w0 u
   exact ⟨S, hS, fun c w hw => (hcl c w hw).mono (εKey_le (nPreZk_le_of_fitted h hT hc hs))⟩
+
+
+/-! ## The reading's rounds against the masked plan -/
+
+/-- **`czZk`'s rounds are the masked plan's** (`plan_of_setting`, `countAt_rep`): at a setting `Masked.setting` builds,
+a repetition's replay round `k` draws `replayCoins`'s `k`-th count, and its round `ligOff s t f` (`czZk`'s Ligerito and
+inner-proof reads) draws `tailCoins sch`'s `f sch`-th, `sch` the statement's `--zk` schedule. -/
+theorem czZk_rounds {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting} {t : _root_.Flock.Stmt}
+    (h : Verity.Flock.Masked.setting p sample bound = .ok s)
+    (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) (hk : 6 ≤ t.c.kLog) :
+    ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧ ∀ q < 2,
+      (∀ k < (_root_.Flock.ZkServer.Session.replayCoins t.m t.c.kLog).size,
+        countAt s (repAt s q + k) = (_root_.Flock.ZkServer.Session.replayCoins t.m t.c.kLog).toList.getD k 0) ∧
+      ∀ f : _root_.Flock.Schedule → ℕ, f sch < (tailCoins sch).size →
+        countAt s (repAt s q + ligOff s t f) = (tailCoins sch).toList.getD (f sch) 0 := by
+  obtain ⟨sch, tPad, hz, hm, -, hplan, -, -⟩ := plan_of_setting h ht
+  have hR : (_root_.Flock.ZkServer.Session.replayCoins t.m t.c.kLog).toList.length = t.m + t.c.kLog - 6 := by
+    rw [replayCoins_toList]; simp; omega
+  refine ⟨sch, tPad, hz, fun q hq => ⟨fun k hk' => ?_, fun f hf => ?_⟩⟩
+  · have hk'' : k < s.schedule.plan.length := by
+      rw [hplan, planZk, List.length_append, Array.length_toList]; omega
+    rw [countAt_rep hq hk'', hplan, planZk, List.getD_append _ _ _ _ (by rw [Array.length_toList]; exact hk')]
+  · have e : ligOff s t f = (t.m + t.c.kLog - 6) + (2 + s.spec.points * t.regions.size + 1) + f sch := by
+      unfold ligOff FlockComplete.piopRoundsZk
+      rw [hz]
+    have hlen : ligOff s t f < s.schedule.plan.length := by
+      rw [e, hplan, planZk, List.length_append, hR]
+      simp only [List.length_append, List.length_replicate, List.length_cons, Array.length_toList]
+      omega
+    rw [countAt_rep hq hlen, hplan, planZk, e, List.getD_append_right _ _ _ _ (by omega), hR,
+      show t.m + t.c.kLog - 6 + (2 + s.spec.points * t.regions.size + 1) + f sch - (t.m + t.c.kLog - 6) =
+        (2 + s.spec.points * t.regions.size) + (1 + f sch) by omega,
+      List.getD_append_right _ _ _ _ (by simp), List.length_replicate, Nat.add_sub_cancel_left]
+    simp [Nat.add_comm 1]
 
 end FlockArgument.Masked

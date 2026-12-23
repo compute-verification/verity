@@ -11,8 +11,7 @@ import Proofs.Pous
   point the accept is the event the storage bound counts (`accepted_of_verify`).
 * (b) `storage`, **conditional**: `Pous.Period.SecurityProofs.periodHeldDeployed` with each hypothesis a named
   argument; `ring`, its ring-model core (`endToEndRingDeployed`); `error_eq` and `stateBound_eq`, its numbers.
-* Findings: `certify_deployed`, `certify_small`; and `instantiates_of`, `Instantiates` from the open `IndexCoin` and
-  `AnswersAreCode`.
+* Findings: `certify_deployed`, `certify_small`; and `instantiates_iff`, `Instantiates` as the open `AnswersAreCode`.
 * (c) `idealPermutations`: the proved bound for `m1p`, ideal permutations, **not P2**, as evidence for the conjecture
   (b) takes.
 -/
@@ -131,38 +130,47 @@ theorem certify_small :
         some "Pous.SecurityProofs.P2SlackFamilyUncond" ∧ 2 ^ 8 < 2 ^ 19 := by
   exact ⟨rfl, rfl, by norm_num⟩
 
-/-! ## The instantiation, split -/
+/-! ## The instantiation -/
 
-/-- **The index–coin step (open).** On every coin where the period is certified, the indices the challenger recorded
-in the session it signed are the ones the ring game draws from that coin's streams (`Drawn`). No theorem relates the
-challenger's served sampler to its record, and the certified honest witness records block 0 every round
-(`certified_indices`), so it is not a witness of this. -/
+/-- **The index–coin step.** On every coin where the period is certified, the indices the challenger recorded in the
+session it signed are the ones the ring game draws from that coin's streams (`Drawn`). No headline takes it:
+`Instantiates` reads the strategy's answers at the drawn indices, never the recorded ones (`instantiates_iff`).
+`not_indexCoin` refutes it at the certified honest witness, which records block 0 every round
+(`certified_indices`); `zeroAudit_indexCoin` meets it, with an accept, only at a challenger that runs at one coin. -/
 def IndexCoin {ΩW ΩQ : Type} (P : Audits ΩW ΩQ) : Prop :=
   ∀ (o : ΩW × ΩQ) x I v, Drawn P.sid x I v → P.Certified (o.1, o.2, x) →
     ∀ run ∈ (P.device (o.1, o.2, x)).sessions (P.session (o.1, o.2, x)).signed.publicKey,
       run.commitment = (P.session (o.1, o.2, x)).commitment →
         ∀ j : Fin 105, run.coins.indices[j.val]! = (I j).val
 
-/-- **What `Instantiates` leaves once the sample is drawn and the indices tied (open).** At the drawn indices, where
-the recorded session's indices are those, the strategy's ring-model answers are the ring code's blocks there.
-`Certified` already gives that the recorded answers are `C*`'s blocks at the recorded indices; what remains is that
-`τ`'s answers are the recorded ones, and that `C*`'s block read as 16,448 bits is the ring code's block under the
-coin's primitive. `Decoder.decodeIsModel` gives the second at `φ = id` with the code's SHA-512 keys, where both
-decode alike; taking the primitive uniform in their place is the instantiation proper, which no theorem gives. -/
+/-- **What `Instantiates` asks once the sample is drawn (open).** Wherever the coin draws `I` and the period is certified,
+the strategy's ring-model answers at `I` are the ring code's blocks there. `Certified` gives that the recorded answers are
+`C*`'s blocks at the recorded indices; what remains is that `τ`'s answers are the recorded ones, and that `C*`'s block
+read as 16,448 bits is the ring code's block under the coin's primitive. `Decoder.decodeIsModel` gives the second at
+`φ = id` with the code's SHA-512 keys; taking the primitive uniform in their place is the instantiation proper, which no
+theorem gives. -/
 def AnswersAreCode {ΩW ΩQ : Type} (P : Audits ΩW ΩQ) (τ : Strategy ΩW ΩQ) : Prop :=
   ∀ (o : ΩW × ΩQ) x I v, Drawn P.sid x I v → P.Certified (o.1, o.2, x) →
-    (∀ run ∈ (P.device (o.1, o.2, x)).sessions (P.session (o.1, o.2, x)).signed.publicKey,
-      run.commitment = (P.session (o.1, o.2, x)).commitment →
-        ∀ j : Fin 105, run.coins.indices[j.val]! = (I j).val) →
-      P.answers τ o x I = List.ofFn fun j => (sch.enc (P.W o) x.1 ()).2 (I j)
+    P.answers τ o x I = List.ofFn fun j => (sch.enc (P.W o) x.1 ()).2 (I j)
 
-/-- **`Instantiates` from the two.** Its sample half is proved: at a 32-byte session id every coin draws indices and a
-coin tree (`uniformOn_split`, `coinView_some`). -/
-theorem instantiates_of {ΩW ΩQ : Type} {P : Audits ΩW ΩQ} {τ : Strategy ΩW ΩQ} (hsid : P.sid.size = 32)
-    (index : IndexCoin P) (answers : AnswersAreCode P τ) : Instantiates P τ := by
-  intro o x hc
-  obtain ⟨v, hv⟩ := EndToEnd.SecurityProofs.coinView_some P.sid hsid x.2.1 (EndToEnd.SecurityProofs.splitAll x.2.2).1
-  have hD : Drawn P.sid x (EndToEnd.SecurityProofs.splitAll x.2.2).1 v := ⟨fun j => EndToEnd.SecurityProofs.uniformOn_split (x.2.2 j), hv⟩
-  exact ⟨_, v, hD, answers o x _ v hD hc (index o x _ v hD hc)⟩
+/-- A coin draws one sample. -/
+theorem drawn_unique {sid : ByteArray} {x : (ringRO (2 ^ 19) 16448 (2 ^ 16448 - 21065)).Ω × HmCoins × Streams}
+    {I I' : Fin 105 → Fin (2 ^ 19)} {v v' : ByteArray × ByteArray} (h : Drawn sid x I v) (h' : Drawn sid x I' v') :
+    I = I' :=
+  funext fun j => Fin.ext (Option.some.inj ((h.1 j).symm.trans (h'.1 j)))
+
+/-- **`Instantiates` is `AnswersAreCode`** at a 32-byte session id: every coin draws exactly one sample
+(`coinView_some`, `uniformOn_split`). -/
+theorem instantiates_iff {ΩW ΩQ : Type} {P : Audits ΩW ΩQ} {τ : Strategy ΩW ΩQ} (hsid : P.sid.size = 32) :
+    Instantiates P τ ↔ AnswersAreCode P τ := by
+  constructor
+  · intro h o x I v hD hc
+    obtain ⟨I', v', hD', ha⟩ := h o x hc
+    rw [drawn_unique hD hD']
+    exact ha
+  · intro answers o x hc
+    obtain ⟨v, hv⟩ := EndToEnd.SecurityProofs.coinView_some P.sid hsid x.2.1 (EndToEnd.SecurityProofs.splitAll x.2.2).1
+    exact ⟨_, v, ⟨fun j => EndToEnd.SecurityProofs.uniformOn_split (x.2.2 j), hv⟩, answers o x _ v
+      ⟨fun j => EndToEnd.SecurityProofs.uniformOn_split (x.2.2 j), hv⟩ hc⟩
 
 end Verity.Constructions.Pous

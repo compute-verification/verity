@@ -66,30 +66,22 @@ theorem same_norm {j : Lean.Json} (h : Claims.Json.Good j) : Same j (_root_.Floc
 /-- The rebuilt form of a printable value is printable. -/
 theorem good_norm {j : Lean.Json} (h : Claims.Json.Good j) : Claims.Json.Good (_root_.Flock.norm j) := (same_norm h).good h
 
-namespace Built
+namespace Stated
 
 open Verity Verity.Flock Verity.Flock.Argument FlockSoundness FlockSoundness.Refine
 open FlockComplete.JsonRT (Good SlotOk SampleOk helloJ)
 open Lean (Json)
 
-variable {s : Setting} {t : _root_.Flock.Stmt} (B : Built s t)
+variable {tags : _root_.Flock.Tags} {s : Setting} {t : _root_.Flock.Stmt} (B : Stated tags s t)
 include B
 
-/-- The statement is `Stmt.setupHidden`'s, on the profile's files and the rebuilt sample. -/
-theorem hidden : _root_.Flock.Stmt.setupHidden s.profile.files.tags s.profile.files.circuitFile
-    s.profile.files.publicFile (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table])) s.profile.files.tables
-    (some (_root_.Flock.norm s.sample)) s.profile.files.partition s.profile.files.program = .ok t :=
-  (setupHidden_of_plain B.tags.hidden B.tags.hm96 B.count B.setup).1
-
-theorem spec_eq : s.spec = t.spec := (setupHidden_of_plain B.tags.hidden B.tags.hm96 B.count B.setup).2
-
-theorem tags_eq : t.tags = s.profile.files.tags := FlockSoundness.Discharge.HiddenExec.setupHidden_tags B.hidden
+theorem tags_eq : t.tags = tags := FlockSoundness.Discharge.HiddenExec.setupHidden_tags B.hidden
 
 /-- The session names its one table. -/
 theorem tables : s.spec.tables = #[s.profile.files.tags.table] := by
   rw [B.spec_eq]
   show #[t.tags.table] = _
-  rw [B.tags_eq]
+  rw [B.tags_eq, B.name]
 
 /-- The session has two link points. -/
 theorem points : s.spec.points = 2 := by rw [B.spec_eq]; rfl
@@ -100,7 +92,7 @@ theorem coinTree : s.spec.coinTree = some (_root_.Flock.Zk.coinSpec #[s.profile.
   exact FlockComplete.JsonRT.setupHidden_coinTree B.hidden
 
 theorem leaves : t.merkle = _root_.Flock.MerkleScheme.hm96Sha512 :=
-  plain_hm96 B.tags.hidden B.tags.hm96 B.count B.tags.leaf B.setup
+  FlockSoundness.Discharge.Hidden.setupHidden_hm96 B.tags.leaf B.hidden
 
 theorem registered : (_root_.Flock.Setup.ofCircuit t).merkle ∈ _root_.Flock.MerkleScheme.all := by
   show t.merkle ∈ _
@@ -115,17 +107,6 @@ theorem named : (_root_.Flock.Setup.ofCircuit t).merkle.Named := by
       some _root_.Flock.MerkleScheme.hm96Sha512 := rfl
   rw [e] at h
   exact (Option.some.inj h).symm
-
-theorem levels : _root_.Flock.fast100 t.m = some (levelsOf t) := by
-  obtain ⟨sch, h⟩ := Option.isSome_iff_exists.1 B.sch
-  unfold levelsOf
-  rw [h]
-  rfl
-
-/-- **The statement's size**: `fast100` has a schedule only from 22 to 35. -/
-theorem size : 22 ≤ t.m ∧ t.m ≤ 35 := FlockVBridge.Family.fast100_range B.levels
-
-theorem wf : StmtWF t ∧ RegionsWF t := plain_wf B.tags.hidden B.tags.hm96 B.count B.setup
 
 /-- **The regions fit**: the setup refuses a region whose bytes are not its free bits (`checkRegionBytes`). -/
 theorem regions_fit : FlockComplete.RegionsFit t := fun reg h =>
@@ -157,7 +138,7 @@ theorem helloOf_ok : ∃ hc, FlockComplete.helloOf s.spec = .ok hc := by
 
 /-- **The statement's sample** is the setting's, rebuilt; it decodes to the statement's instances. -/
 theorem sample_ok : s.spec.unitSample = some (_root_.Flock.norm s.sample) ∧ SampleOk s.spec := by
-  have h1 : FlockSoundness.Discharge.HiddenExec.setupOne s.profile.files.tags s.profile.files.circuitFile
+  have h1 : FlockSoundness.Discharge.HiddenExec.setupOne tags s.profile.files.circuitFile
       s.profile.files.publicFile (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table])) s.profile.files.tables
       (some (_root_.Flock.norm s.sample)) s.profile.files.partition s.profile.files.program = .ok t := by
     rw [FlockSoundness.Discharge.HiddenExec.setupOne_hidden B.tags.hidden]
@@ -182,15 +163,39 @@ theorem sigma_pos : 0 < s.spec.sigma.size := by
   rw [(FlockSoundness.Discharge.Hidden.setupHidden_spec' B.hidden).sigma, _root_.Flock.Sha512.hash_size]
   omega
 
+end Stated
+
+namespace Built
+
+open Verity Verity.Flock Verity.Flock.Argument FlockSoundness FlockSoundness.Refine
+
+variable {s : Setting} {t : _root_.Flock.Stmt} (B : Built s t)
+include B
+
+/-- **The plain setup's statement**, at the profile's own tags. -/
+theorem stated : Stated s.profile.files.tags s t :=
+  have h := setupHidden_of_plain B.tags.hidden B.tags.hm96 B.count B.setup
+  ⟨B.tags, rfl, h.1, h.2, B.hello, B.good⟩
+
+theorem levels : _root_.Flock.fast100 t.m = some (levelsOf t) := by
+  obtain ⟨sch, h⟩ := Option.isSome_iff_exists.1 B.sch
+  unfold levelsOf
+  rw [h]
+  rfl
+
+/-- **The statement's size**: `fast100` has a schedule only from 22 to 35. -/
+theorem size : 22 ≤ t.m ∧ t.m ≤ 35 := FlockVBridge.Family.fast100_range B.levels
+
+theorem wf : StmtWF t ∧ RegionsWF t := plain_wf B.tags.hidden B.tags.hm96 B.count B.setup
+
 end Built
 
-open Verity.Flock.Argument FlockComplete in
-/-- The bytes at position 2 of the honest run are the session's root. -/
-theorem honestBytes_root {s : Setting} {t : _root_.Flock.Stmt} {w : Claims.Flock.Wit} {ρ : ByteArray × Tape} {first : Rounds.Message} {ω : Live s} {b : ByteArray}
-    (h : (honestSession FlockDeploy.sha512 s t w ρ ω).root = some b) :
-    (honestBytes FlockDeploy.sha512 s t w ρ first ω).getD 2 .empty = b := by
-  rw [honestBytes_getD (by rw [turns_length]; omega)]
-  unfold honestByte honestMsg honestAt
+open Verity.Flock.Argument in
+/-- The bytes at position 2 of a session's run are its root. -/
+theorem runBytes_root {s : Setting} {first : Rounds.Message} {ω : Live s} {n : ByteArray} {run : Session} {b : ByteArray}
+    (h : run.root = some b) : (runBytes s first ω n run).getD 2 .empty = b := by
+  rw [runBytes_getD (by rw [turns_length]; omega)]
+  unfold runByte honestAt
   simp only [show ¬ (2 = 1) by omega, show ¬ (2 = 0) by omega, show 2 % 2 = 0 from rfl, ↓reduceIte, h, Option.map_some]
   exact bytesOf_some (toBytes_ofBytes b)
 

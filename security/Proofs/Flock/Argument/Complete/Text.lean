@@ -339,7 +339,7 @@ theorem printable_roundL (m : Array ByteArray) (r k n : ℕ) : PrintableJson (.m
 
 section
 
-variable {t : _root_.Flock.Stmt} (B : Built s t) (V : Served s)
+variable {t : _root_.Flock.Stmt} {tg : _root_.Flock.Tags} (B : Stated tg s t) (V : Written tg s)
 include B V
 
 omit B in
@@ -420,10 +420,11 @@ theorem record_check {m files : Array ByteArray} {text : String} (h : record s m
   obtain rfl := Except.ok.inj h
   exact FlockComplete.check_printJ hp.good
 
+omit B V in
 /-- **The honest record is in its canonical text**. -/
-theorem record_canonical :
+theorem record_canonical (B : Built s t) (V : Served s) :
     ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ (ω : Live s)
-      (text : String), honestRecord s t w ρ ω first = .ok text → _root_.Flock.RecordText.check text = .ok () := fun _ _ _ _ _ _ _ h => record_check B V h
+      (text : String), honestRecord s t w ρ ω first = .ok text → _root_.Flock.RecordText.check text = .ok () := fun _ _ _ _ _ _ _ h => record_check B.stated V.written h
 
 end
 

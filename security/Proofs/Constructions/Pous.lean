@@ -4,6 +4,10 @@ import Proofs.Constructions.Pous.Decoder
 import Proofs.Constructions.Pous.Sound
 import Proofs.Constructions.Pous.Complete
 import Proofs.Constructions.Pous.Adapter
+import Proofs.Constructions.Pous.Witness
+import Proofs.Constructions.Pous.Setup
+import Proofs.Constructions.Pous.Verdict
+import Proofs.Constructions.Pous.Timed
 
 /-!
 # PoUS, proof of useful space
@@ -26,6 +30,10 @@ Section 5 of `experimental/security/README.md` states the question this answers.
   `p2ring`'s at `φ = id`.
 * `Sound.lean`, `Complete.lean`: the theorems below.
 * `Adapter.lean`: the only file that reads Core: `IdealKeys`, `QueryFree`, `Core.fresh` and `Core.sound_of_run`.
+* `Witness.lean`: which hypotheses hold together with an accept, and the list's point.
+* The family's other checks, each with its relation, soundness, completeness and Core adapter: `Setup.lean`, the
+  setup check (`SetupProtocol.check`, the run check's tie); `Verdict.lean`, the memory challenger's verdict
+  (`Judge.judge`, the run check's last step); `Timed.lean`, the timed audit's verdict (`TimedAudit.verdict`).
 
 Headlines:
 
@@ -41,6 +49,14 @@ Headlines:
 * `Decoder.decodeIsModel`: what setup decodes (`P2.decodeValue`) is the ring model's `decBlock` at the identity
   labeling with the code's keys, at every width and modulus `p ≤ 2^w`.
 * `Core.sound_of_run`: `relation_or_break` for an accepted run of Core's period with this check as an accounting child.
+* `verify_certified`: `verify` accepts the certified honest case at the deployed point, or its data holds a collision,
+  under `PrimeP16448`: `sound` is about a nonempty event.
+* `certify_list`, `list_outside`, `list_refusals`, `list_rounds`, `list_drop_one`: at the point onsite's list runs
+  (9 blocks, 8 challenges, 3 ms) an accept certifies nothing, no PoUS statement applies, and no bound of the argument's
+  kind is below `38/100`.
+* `setup_sound`, `verdict_sound` and `judge_sound`, `timed_sound` (no assumption): the setup check's, the challenger
+  verdict's and the timed audit's accepts establish their relations, the last two up to a break; `verify_setup` and
+  `verify_verdict`: every accept of `verify` holds an accept of the first two.
 
 Imported from the deployed tree: `RunCertifiesAt` and `runCertifiesAt` (`Proofs/Properties/Pous/RunAt.lean`),
 `RunProtocol.check`, `accepts_iff`, `accepts_deployed` (the executable), `periodHeldDeployed`, `endToEndRingDeployed`,
@@ -58,16 +74,17 @@ single-threaded, so `verify_iff` reads the executable's own `accepts_iff` instea
 | no SHA-512 collision, no LMS forgery | nothing | proved: a break is an explicit witness (`Break`) |
 | `P2RingAuditSecure 16446 2^20 2^64` | `storage`, `ring` | open, a conjecture (refuted at `D ≥ 32,894` and at `L ≥ 2^169`); `P2RingReducesToM1p` would give it from the `m1p` row |
 | `DeviceModel` | `storage` | conditional: hardware, falsifiable by measurement |
-| `Instantiates`: the device's record is the ring game's play | `storage` | conditional; `instantiates_of` gives it from the next two, its sample half proved |
-| `IndexCoin`: the recorded indices are the ones drawn from the coin | `instantiates_of` | open |
-| `AnswersAreCode`: the strategy's answers are the ring code's blocks | `instantiates_of` | open; `decodeIsModel` gives it at `φ = id` and the code's keys, and at a uniform primitive it is the instantiation proper |
+| `DeviceModel`, `Instantiates`, the charge | `storage` | conditional; all three hold with an accept at the certified honest witness (`honest_storage`), under `PrimeP16448` or a collision |
+| `Instantiates`: the strategy answers the drawn blocks on a certified coin | `storage` | conditional; it is `AnswersAreCode` (`instantiates_iff`) |
+| `AnswersAreCode`: the strategy's answers at the drawn indices are the ring code's blocks | `instantiates_iff` | open; `decodeIsModel` gives it at `φ = id` and the code's keys, and at a uniform primitive it is the instantiation proper |
+| `IndexCoin`: the recorded indices are the ones drawn from the coin | nothing | false of the certified honest witness (`not_indexCoin`); holds with an accept only at a challenger that runs at one coin (`zeroAudit_indexCoin`, `zeroAudit_accepts`) |
 | the charge `S · len + S_chip + Σ cap_i · round ≤ S₀` | `storage` | conditional, arithmetic; holds at the honest period |
 | the challenger is faithful and secret (`trusted-device`) | `storage` | conditional, carried by `Strategy`'s type |
 | `P2SlackFamilyUncond`, `m1p`'s bound | `idealPermutations` | proved |
 | `DecodeIsModel` | nothing: ties setup's `Decodes` to `p2ring`'s decoder | proved (`Decoder.decodeIsModel`) |
 | `AcceptsComplete` (setup completeness) | `complete_of_setup` | open |
 | `PrimeP16448` | `honest_storage` | open in Lean (an ECPP certificate outside Lean) |
-| `IdealKeys`, `QueryFree`: idealisations; `QueryFree` drops P2's computational content | `Core.fresh` | conditional, and false of the deployed prover |
+| `IdealKeys`, `QueryFree`: idealisations; `QueryFree` drops P2's computational content | `Core.fresh` | conditional. `IdealKeys` holds (`idealKeys_exists`); `QueryFree` with every world passing holds exactly at a state of the whole store (`queryFree_all_iff`), so not within `S₀` (`not_queryFree_deployed`) |
 
 ## For Core
 
@@ -94,9 +111,13 @@ What looks wrong in the executable (recorded, not fixed; the first three are the
   `charge` needs `S · len + S_chip + Σ cap_i · round ≤ S₀`.
 * `certify_small`: a store of `2^8` blocks is certified, citing the `m1p` theorem (`P2SlackFamilyUncond`), which is
   about ideal permutations, not P2; P2's ring conjectures start at `2^19` blocks.
-* `certified_indices` (`Complete.lean`): the certified honest witness (`periodHeldDeployed_certified`) records index 0
-  in all 105 rounds, so it is no witness of `IndexCoin`.
+* **`storage`'s premises don't reach the challenger's sample.** `Instantiates` reads the strategy's answers at the
+  indices the coin draws, never the ones the challenger recorded (`instantiates_iff`), so the certified honest witness
+  meets every premise while its challenger asks block 0 in all 105 rounds (`certified_indices`, `not_indexCoin`). What
+  ties the bound to the run is `trusted-device` alone.
 * The error is `1%` per session, one audit, not pooled over a monitoring period.
 * **No configuration runs the point `storage` is about.** Onsite's list runs this check, and `sound` holds at every point, but
   `onsite_list.toml` sets 9 blocks and 8 challenges, and `onsite_full.toml`, which `verity run` refuses, 320 challenges.
+  At the list's point an accept publishes `certified` false and 0 bits (`certify_list`), and even the registered
+  certificate's gate refuses it twice (`list_refusals`).
 -/

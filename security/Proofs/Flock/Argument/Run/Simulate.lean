@@ -135,6 +135,16 @@ theorem roundScript_coin (st : RoundState) (n : ℕ) (bits : Fin (128 * n) → B
       unfold Coding.at
       rw [dite_eq_right fun h => h1 h.1]
 
+/-- **Each tape coin is read the standard way through the wire**: a coin of one element as that element, any other
+as its vector. -/
+theorem roundScript_std (st : RoundState) (n : ℕ) (bits : Fin (128 * n) → Bool) :
+    ∃ (C : Type) (e : (Fin (128 * n) → Bool) ≃ C), Coding.Std w.coins n C e ∧
+      ∃ y : C, ((roundScript dg w prover dec N).after st n bits).2.2 = ⟨C, y⟩ := by
+  by_cases h1 : n = 1
+  · subst h1
+    exact ⟨𝔽, Coding.one w.coins, Coding.std_one w.coins, _, coinMsg_one dg _ _⟩
+  · exact ⟨Fin n → 𝔽, Coding.at w.coins n, Coding.std_at w.coins n, _, coinMsg_vec dg _ n _ true (by simp [h1])⟩
+
 /-- **The script's tape is the deployed tape of the rounds the prover plays**, for a repetition with as many
 rounds left as `L` has coins. -/
 theorem roundScript_tape : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L), st.j + L.length = N →
@@ -483,7 +493,7 @@ theorem walk0_of_playsT (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : CoinBits
     G.walk0 dg dec prover first pts c = (a, repEnd prover s.schedule.plan (firstState w prover first pts) c, true) := by
   rw [← planScript_tape dg w dec prover _ rfl] at h
   rw [← roundScript_final dg w prover dec s.schedule.plan.length]
-  exact playsT_walk _ (roundScript_coin dg w prover dec _) _ _ _ _ _ _ _ _ h
+  exact playsT_walk _ (roundScript_coin dg w prover dec _) (roundScript_std dg w prover dec _) _ _ _ _ _ _ _ _ h
 
 theorem walk1_of_playsT (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (st : RoundState) (ok : Bool)
     (c : CoinBits s.schedule.plan) (a : G.P)
@@ -492,7 +502,7 @@ theorem walk1_of_playsT (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (st : RoundSt
   rw [(repRds_congr dg w prover st st.restart rfl rfl s.schedule.plan c).1,
     ← planScript_tape dg w dec prover _ rfl] at h
   rw [← roundScript_final dg w prover dec s.schedule.plan.length]
-  exact playsT_walk _ (roundScript_coin dg w prover dec _) _ _ _ _ _ _ _ _ h
+  exact playsT_walk _ (roundScript_coin dg w prover dec _) (roundScript_std dg w prover dec _) _ _ _ _ _ _ _ _ h
 
 /-- A play that fitted through repetition 0 ran it on the prover's rounds. -/
 theorem playsT_of_walk0 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : CoinBits s.schedule.plan)
