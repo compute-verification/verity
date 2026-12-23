@@ -187,8 +187,10 @@ OPEN. What a masked run at Core's rounds would have to satisfy for `masked_at_se
    `εZk t = 2·nPreZk t·δ₁` for the one simulator `simZk (readingZk s t Tz) w0` (a uniform nonce and the table
    simulator's output run as Core's messages), from `LawZk` alone: `PublicRegions` at the deployed prover is proved
    (`publicRegions_of_setup`, `coinedOf_reg` with `WholeWords t`). `|LeafPos| = nPreZk t` is proved
-   (`card_leafPos_eq`, with level 0's length the executable's `d`, `logLen_eq_d`). `εZk_le` gives `2^-128` under
-   `PinnedGapSmall`, a statement about one pinned key, open.
+   (`card_leafPos_eq`, with level 0's length the executable's `d`, `logLen_eq_d`). Within `2^-128` at most `2^64`
+   pre-final leaves under the deployed premise `hash-derived-key` (`shvzk_masked_fitted_key`): hm96 hiding at `2^-193`
+   at the one pinned key, which the leftover hash lemma proves only on average over the family's keys
+   (`CROnly.hm96_sha512_bad_keys`: all but `2^-64` of them).
 With 2 the soundness clause bounds the run's acceptance; with 3 and 4, `zkFlock_properties` gives completeness and
 SHVZK of the run's transcript within `2·|Pre|·δ₁`.
 -/

@@ -138,7 +138,8 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   answer the masked session reads it at, `β` and `ρ` at `RefusedZk`'s rounds) and the messages `msgsZk` (the honest
   reply's layout, `msgsOfRun`, of `sessionCut` answered by Core's coins on the model's view or cut). The model's witness
   is valid (`valid_witZk`) and its region values public (`publicRegions_of_setup`), and `shvzk_masked_fitted` is SHVZK
-  within `εZk t = 2·nPreZk t·δ₁` for the one simulator `simZk (readingZk s t Tz) w0` from the open law `LawZk`.
+  within `εZk t = 2·nPreZk t·δ₁` for the one simulator `simZk (readingZk s t Tz) w0` from the open law `LawZk`;
+  `shvzk_masked_fitted_key` within `2^-128` under the deployed premise `hash-derived-key`.
 
 The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
 

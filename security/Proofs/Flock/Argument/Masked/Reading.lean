@@ -332,13 +332,39 @@ theorem publicRegions_of_setup {p : Plain.Profile} {sample : Lean.Json} {spec : 
   obtain ⟨-, hr⟩ := HiddenExec.setupHidden_wf hst
   exact coinedOf_reg Claims.ZKMal.Masked.PE Tz t hwf hr hS (setupHidden_whole hst)
 
-/-- **SHVZK of the masked argument at Core's run, for a fitted masked session, at the concrete reading.** For a setting
-`Masked.fitted` builds, at the plain profile's tag class and one table, with `t` the statement `Masked.setup` returns:
-there is the masked table `Tz` of `t` (the deployed `y.table` of `maskedTable_of_setup`) such that, where the concrete
-reading's law holds (`LawZk s t Tz`, open), Core's run of `Masked.protocol s` against `honestReplyZk sha512 s t` is
-`Verity.Security.SHVZK` within `εZk t` for the one simulator `simZk (readingZk s t Tz) w0`, at every dummy witness
-`w0`. The simulator reads the setting, the statement, Core's coins, its own uniform nonce and `w0`, and no witness. The
-model's witness is valid (`valid_witZk`) and its region values public (`publicRegions_of_setup`) by proof. -/
+/-- **SHVZK of the masked argument at Core's run, for a fitted masked session, at the concrete reading, at any hm96
+hiding gap.** For a setting `Masked.fitted` builds, at the plain profile's tag class and one table, with `t` the
+statement `Masked.setup` returns: there is the masked table `Tz` of `t` (the deployed `y.table` of
+`maskedTable_of_setup`) such that, where the concrete reading's law holds (`LawZk s t Tz`, open), Core's run of
+`Masked.protocol s` against `honestReplyZk sha512 s t` is `Verity.Security.SHVZK` within `2·nPreZk t·δ` for the one
+simulator `simZk (readingZk s t Tz) w0`, at every dummy witness `w0` and every `δ` at which hm96 hides. The simulator
+reads the setting, the statement, Core's coins, its own uniform nonce and `w0`, and no witness. The model's witness is
+valid (`valid_witZk`) and its region values public (`publicRegions_of_setup`) by proof. -/
+theorem shvzk_masked_fitted_at {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) :
+    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∃ Tz : TabZK 𝔽 s.spec.mPts, LawZk s t Tz → ∀ {δ : ℝ≥0∞}, Claims.Hm96Hiding ZkView.My ZkView.saltHash δ →
+        ∀ w0 : Witness (tabZk Tz t).S.m,
+        Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
+          (fun _ w x => honestReplyZk sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
+          (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
+          (· = simZk (readingZk s t Tz) w0) (StatClose (2 * (nPreZk t : ℝ≥0∞) * δ)) := by
+  obtain ⟨t, hs⟩ := setup_of_fitted h
+  obtain ⟨-, -, y, hy, hM, -, hwf, hS⟩ := maskedTable_of_setup (n := 0) hT hc hs
+  refine ⟨t, hs, y.table, fun hL δ hT1 w0 => ?_⟩
+  obtain ⟨-, -, -, -, ⟨c⟩, hC⟩ := coinedOf_setup_of Claims.ZKMal.Masked.PE y.table t hwf hS hM.1 hM.2
+  have hz := y.hz
+  rw [hy] at hz
+  have hcard := card_leafPos_eq Claims.ZKMal.Masked.PE y.table t hz rfl
+    (CoinsZK.mk (fun _ => default) (fun _ => default) c)
+  have := shvzk_of_reading_at hC (readingZk s t y.table) t windowZk (witZk y.table t) (realizes_of_law hS hL)
+    (publicRegions_of_setup hT hc hs y.table hwf hS) hT1 w0
+  rw [hcard] at this
+  exact this
+
+/-- **`shvzk_masked_fitted_at` at the pinned key's gap**: within `εZk t = 2·nPreZk t·δ₁`, with no hypothesis on the key
+(`hm96Hiding_gap`). -/
 theorem shvzk_masked_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) :
@@ -348,17 +374,38 @@ theorem shvzk_masked_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Settin
           (fun _ w x => honestReplyZk sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
           (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
           (· = simZk (readingZk s t Tz) w0) (StatClose (εZk t)) := by
-  obtain ⟨t, hs⟩ := setup_of_fitted h
-  obtain ⟨-, -, y, hy, hM, -, hwf, hS⟩ := maskedTable_of_setup (n := 0) hT hc hs
-  refine ⟨t, hs, y.table, fun hL w0 => ?_⟩
-  obtain ⟨-, -, -, -, ⟨c⟩, hC⟩ := coinedOf_setup_of Claims.ZKMal.Masked.PE y.table t hwf hS hM.1 hM.2
-  have hz := y.hz
-  rw [hy] at hz
-  have hcard := card_leafPos_eq Claims.ZKMal.Masked.PE y.table t hz rfl
-    (CoinsZK.mk (fun _ => default) (fun _ => default) c)
-  have := shvzk_of_reading hC (readingZk s t y.table) t windowZk (witZk y.table t) (realizes_of_law hS hL)
-    (publicRegions_of_setup hT hc hs y.table hwf hS) w0
-  rw [hcard] at this
-  exact this
+  obtain ⟨t, hs, Tz, hK⟩ := shvzk_masked_fitted_at h hT hc
+  exact ⟨t, hs, Tz, fun hL w0 => hK hL (FlockSoundness.CROnly.hm96Hiding_gap ZkView.My ZkView.saltHash) w0⟩
+
+/-- **The error at the deployed premise `hash-derived-key`** (`Assumptions.Zk.HashDerivedKeyHm96`: hm96 hides at
+`2^-193` at the pinned key): `2·nPreZk t·2^-193 ≤ 2^-128` where the table has at most `2^64` pre-final leaves. That
+premise is `PinnedGapSmall` read through hiding rather than the gap. -/
+theorem εKey_le {t : _root_.Flock.Stmt} (hn : nPreZk t ≤ 2 ^ 64) :
+    2 * (nPreZk t : ℝ≥0∞) * (2 : ℝ≥0∞) ^ (-193 : ℤ) ≤ (2 : ℝ≥0∞) ^ (-128 : ℤ) := by
+  have hn' : (nPreZk t : ℝ≥0∞) ≤ (2 : ℝ≥0∞) ^ (64 : ℕ) := by exact_mod_cast hn
+  calc 2 * (nPreZk t : ℝ≥0∞) * (2 : ℝ≥0∞) ^ (-193 : ℤ) ≤ 2 * (2 : ℝ≥0∞) ^ (64 : ℕ) * (2 : ℝ≥0∞) ^ (-193 : ℤ) := by
+        gcongr
+    _ = (2 : ℝ≥0∞) ^ ((65 : ℕ) : ℤ) * (2 : ℝ≥0∞) ^ (-193 : ℤ) := by rw [zpow_natCast]; ring
+    _ = (2 : ℝ≥0∞) ^ (-128 : ℤ) := by
+        rw [← ENNReal.zpow_add (by norm_num) (by norm_num)]
+        norm_num
+
+/-- **SHVZK of the masked argument within `2^-128` under `hash-derived-key`**: `shvzk_masked_fitted_at` at
+`δ = 2^-193`, for a table of at most `2^64` pre-final leaves, conditional on `LawZk` and the deployed premise
+`Assumptions.Zk.HashDerivedKeyHm96`. -/
+theorem shvzk_masked_fitted_key (hKey : FlockSoundness.Assumptions.Zk.HashDerivedKeyHm96) {p : Plain.Profile}
+    {sample : Lean.Json} {s : Setting} (h : Verity.Flock.Masked.fitted p sample = .ok s)
+    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
+    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∃ Tz : TabZK 𝔽 s.spec.mPts, LawZk s t Tz → nPreZk t ≤ 2 ^ 64 → ∀ w0 : Witness (tabZk Tz t).S.m,
+        Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
+          (fun _ w x => honestReplyZk sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
+          (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
+          (· = simZk (readingZk s t Tz) w0) (StatClose ((2 : ℝ≥0∞) ^ (-128 : ℤ))) := by
+  obtain ⟨t, hs, Tz, hK⟩ := shvzk_masked_fitted_at h hT hc
+  refine ⟨t, hs, Tz, fun hL hn w0 => ?_⟩
+  intro u
+  obtain ⟨S, hS, hcl⟩ := hK hL hKey w0 u
+  exact ⟨S, hS, fun c w hw => (hcl c w hw).mono (εKey_le hn)⟩
 
 end FlockArgument.Masked

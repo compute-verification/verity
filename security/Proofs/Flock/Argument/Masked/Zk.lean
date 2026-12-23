@@ -182,13 +182,14 @@ theorem coin_close_at (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C) C) {�
 facts (`CoinedOK`), with every valid model witness's region values the public ones at every coin vector, and the
 refinement `Realizes`, Core's run of `Masked.protocol s` against the honest masked replies on the window `W` is
 `Verity.Security.SHVZK` within `2·|LeafPos|·δ₁` in total variation. -/
-theorem shvzk_of_reading (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C) C) (R : CoreReading C s)
+theorem shvzk_of_reading_at (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C) C) (R : CoreReading C s)
     (t : _root_.Flock.Stmt) (W : TapeWindow) (wit : Claims.Flock.Wit → Witness C.S.m) (hR : Realizes R t W wit)
-    (hreg : ∀ c w, C.Valid w → (C.T c).tab.sReg w = (C.T c).tab.pubReg) (w0 : Witness C.S.m) :
+    (hreg : ∀ c w, C.Valid w → (C.T c).tab.sReg w = (C.T c).tab.pubReg) {δ : ℝ≥0∞}
+    (hT1 : Claims.Hm96Hiding ZkView.My ZkView.saltHash δ) (w0 : Witness C.S.m) :
     Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
       (fun _ w x => honestReplyZk sha512 s t w (W.tape x)) (fun c : Message × Live s => c)
       (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype W.Tp)
-      (· = simZk R w0) (StatClose (2 * Fintype.card (ZkView.LeafPos C.z) * δ₁)) := by
+      (· = simZk R w0) (StatClose (2 * Fintype.card (ZkView.LeafPos C.z) * δ)) := by
   intro _
   refine ⟨_, rfl, fun u w hw => ?_⟩
   obtain ⟨_, c⟩ := u
@@ -196,7 +197,7 @@ theorem shvzk_of_reading (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C) C)
     (simZk R w0 ((), c))
   rw [hR.law w hw c]
   refine StatClose.of_prCoin fun E => ?_
-  have h := fun n : Nonce => coin_close_at hC (FlockSoundness.CROnly.hm96Hiding_gap ZkView.My ZkView.saltHash)
+  have h := fun n : Nonce => coin_close_at hC hT1
     (wit w) w0 (hR.valid w hw) (fun c' => hreg c' (wit w) (hR.valid w hw)) (R.cz c)
     fun v => E (viewZk s (replyOf (R.msgs c n v)) c.1 c.2)
   rw [FlockSoundness.ZK.prCoin_prod_split (fun (n : Nonce) (p : (C.T (R.cz c)).tab.Rand × _) =>
@@ -204,12 +205,22 @@ theorem shvzk_of_reading (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C) C)
     FlockSoundness.ZK.prCoin_prod_split (fun (n : Nonce) (p : (C.T (R.cz c)).tab.SimRand × _) =>
       E (viewZk s (replyOf (R.msgs c n (simAll C (R.cz c) w0 p.1 p.2))) c.1 c.2))]
   constructor
-  · calc _ ≤ Verity.Game.avg (fun n : Nonce => _ + 2 * Fintype.card (ZkView.LeafPos C.z) * δ₁) :=
+  · calc _ ≤ Verity.Game.avg (fun n : Nonce => _ + 2 * Fintype.card (ZkView.LeafPos C.z) * δ) :=
           Verity.Game.avg_mono fun n => (h n).1
       _ = _ := by rw [Verity.Game.avg_add, Verity.Game.avg_const]
-  · calc _ ≤ Verity.Game.avg (fun n : Nonce => _ + 2 * Fintype.card (ZkView.LeafPos C.z) * δ₁) :=
+  · calc _ ≤ Verity.Game.avg (fun n : Nonce => _ + 2 * Fintype.card (ZkView.LeafPos C.z) * δ) :=
           Verity.Game.avg_mono fun n => (h n).2
       _ = _ := by rw [Verity.Game.avg_add, Verity.Game.avg_const]
+
+/-- `shvzk_of_reading_at` at the pinned key's gap `δ₁`, at which hm96 hides with no hypothesis (`hm96Hiding_gap`). -/
+theorem shvzk_of_reading (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C) C) (R : CoreReading C s)
+    (t : _root_.Flock.Stmt) (W : TapeWindow) (wit : Claims.Flock.Wit → Witness C.S.m) (hR : Realizes R t W wit)
+    (hreg : ∀ c w, C.Valid w → (C.T c).tab.sReg w = (C.T c).tab.pubReg) (w0 : Witness C.S.m) :
+    Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
+      (fun _ w x => honestReplyZk sha512 s t w (W.tape x)) (fun c : Message × Live s => c)
+      (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype W.Tp)
+      (· = simZk R w0) (StatClose (2 * Fintype.card (ZkView.LeafPos C.z) * δ₁)) :=
+  shvzk_of_reading_at hC R t W wit hR hreg (FlockSoundness.CROnly.hm96Hiding_gap ZkView.My ZkView.saltHash) w0
 
 /-! ## At a fitted masked session -/
 
@@ -254,7 +265,10 @@ theorem card_leafPos_eq (P : LigProver) {mPts : ℕ} (Tz : TabZK 𝔽 mPts) (t :
 hm96 hiding at the gap is proved (`hm96Hiding_gap`), and the leftover hash lemma bounds the gap on average over the keys
 of the universal family (`sum_hidingGap_le`), with Markov bounding the share of bad keys (`card_hidingGap_gt`). That the
 one pinned key `κ₀` is a good key is a statement about one fixed number, open: it is a statement about one pinned key of
-a universal family, proved only on average over the family. It is read only for the numbers (`εZk_le`). -/
+a universal family, proved only on average over the family. It is the deployed premise `hash-derived-key`
+(`Assumptions.Zk.HashDerivedKeyHm96`: hm96 hiding at `2^-193` at the pinned key) read through the gap;
+`shvzk_masked_fitted_key` (`Masked/Reading.lean`) takes that premise itself. It is read only for the numbers
+(`εZk_le`). -/
 def PinnedGapSmall : Prop := δ₁ ≤ (2 : ℝ≥0∞) ^ (-193 : ℤ)
 
 /-- **The SHVZK distance in numbers**: at most `2^-128` where the table has at most `2^64` pre-final leaves, under
