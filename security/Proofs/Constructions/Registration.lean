@@ -11,11 +11,11 @@ import Proofs.Constructions.Registration.Encode
 The deployed check of a registration log (`Core.Registration.check`) against the model's relation
 (`Verity.Registration.Valid`, `Complete`) and Core's (`Security.RegisteredAtSetup`). Every error is 0.
 
-* `Relation.lean`: `Holds`, the relation, and `Facts`, what theorems read of a valid log. `holds_iff_facts` is how
-  `Facts` differs from the deployed `View.Holds`: only on onsite boundary links that state they are unmediated.
+* `Relation.lean`: `Holds`, the relation, and `Facts`, what theorems read of a valid log (`facts`). `holds_iff_facts` is
+  how `Facts` differs from the deployed `View.Holds`: only on onsite boundary links that state they are unmediated.
 * `Verifier.lean`: `accepted`, the deployed check, and `denote`, the model's log of a deployed one.
 * `Sound.lean`, `Complete.lean`, `Adapter.lean`: the theorems below.
-* `Encode.lean`: an entry's canonical JSON determines the entry (`encodes`), and so a head names one log.
+* `Encode.lean`: the format. An entry's canonical JSON determines the entry (`encodes`), and so a head names one log.
 
 **Headlines**
 * `sound`: an accepted log's denotation satisfies `Holds`, and the view a protocol reads is the model's.
