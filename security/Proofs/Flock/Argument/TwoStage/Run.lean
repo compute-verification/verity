@@ -275,28 +275,28 @@ theorem hits_joint {Op' : ℕ → Type} {D : CircuitDescription Op'} (Lr : PortL
   push_cast
   field_simp
 
-variable {c : Chain} {blocks : ℕ} {r₁ : List ℕ} {Q : Type} {F : Q → Instance}
+variable {c : Chain} {blocks : ℕ} {r₁ : List ℕ} {Q : Type} {F : Q → Argued}
   {key : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Q}
   {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
   {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
-      (fun st => Instance.Related F (key st))
+      (fun st => Argued.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
   [Fintype Q] {reruns : ℕ}
-  {acc : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop}
+  {acc : (Fin blocks × Fin 2) × (Argued.Coins F × Argued.Seed F reruns) → Prop}
 
 /-- **The rate, where the event reads one instance's coins.** If the event at a block and a child is an event
 of the live coins of one instance, the instance `sel` names, then where the harm holds the average over blocks
 and children of that event's probability over those coins is at most `31/32` and the slack. -/
 theorem BoundOn.rate_coord (h : BoundOn p read reruns acc) (harm : h.harm) (sixteen : blocks = 16)
     (sel : Fin blocks → Fin 2 → Q) (ev : ∀ a k, Live (F (sel a k)).setting → Prop)
-    (reads : ∀ a k (t : Instance.Coins F × Instance.Seed F reruns), acc ((a, k), t) ↔ ev a k (t.1 (sel a k))) :
+    (reads : ∀ a k (t : Argued.Coins F × Argued.Seed F reruns), acc ((a, k), t) ↔ ev a k (t.1 (sel a k))) :
     (∑ a, ∑ k, Claims.Pr (ev a k)) / (blocks * 2 : ℕ) ≤ 31 / 32 + h.slack := by
   have rate := h.rate sixteen harm
-  have joint := hits_joint (layout c blocks r₁) (T := Instance.Coins F × Instance.Seed F reruns)
+  have joint := hits_joint (layout c blocks r₁) (T := Argued.Coins F × Argued.Seed F reruns)
     (show 0 < blocks * 2 from by omega) acc
   have len : (((layout c blocks r₁).design.joint
-      (trials (id : Instance.Coins F × Instance.Seed F reruns → _))).length : ℝ) =
-      32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns) := by
+      (trials (id : Argued.Coins F × Argued.Seed F reruns → _))).length : ℝ) =
+      32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns) := by
     rw [SPOT.SamplingDesign.joint_length, trials_length]
     have pairs : (layout c blocks r₁).design.pairs.length = blocks * 2 := by
       simp [SPOT.SamplingDesign.pairs, PortLayout.design, List.length_flatMap]
@@ -306,10 +306,10 @@ theorem BoundOn.rate_coord (h : BoundOn p read reruns acc) (harm : h.harm) (sixt
     norm_num
   rw [len] at joint
   rw [joint] at rate
-  have same : (∑ a : Fin blocks, ∑ k : Fin 2, Claims.Pr fun t : Instance.Coins F × Instance.Seed F reruns =>
+  have same : (∑ a : Fin blocks, ∑ k : Fin 2, Claims.Pr fun t : Argued.Coins F × Argued.Seed F reruns =>
       acc ((a, k), t)) = ∑ a, ∑ k, Claims.Pr (ev a k) :=
     Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun k _ => by
-      rw [← pr_coord (Ω := fun q => Live (F q).setting) (S := Instance.Seed F reruns) (sel a k) (ev a k)]
+      rw [← pr_coord (Ω := fun q => Live (F q).setting) (S := Argued.Seed F reruns) (sel a k) (ev a k)]
       exact congrArg Claims.Pr (funext fun t => propext (reads a k t))
   rw [← same]
   exact rate
@@ -319,14 +319,14 @@ and children of the event's probability over the selected instance's coins, coun
 unexplained, is at most the slack. -/
 theorem BoundOn.unexplained_coord (h : BoundOn p read reruns acc) (sixteen : blocks = 16)
     (sel : Fin blocks → Fin 2 → Q) (ev : ∀ a k, Live (F (sel a k)).setting → Prop)
-    (reads : ∀ a k (t : Instance.Coins F × Instance.Seed F reruns), acc ((a, k), t) ↔ ev a k (t.1 (sel a k))) :
+    (reads : ∀ a k (t : Argued.Coins F × Argued.Seed F reruns), acc ((a, k), t) ↔ ev a k (t.1 (sel a k))) :
     (∑ a, ∑ k, if h.unexplainedAt (a, k) then Claims.Pr (ev a k) else 0) / (blocks * 2 : ℕ) ≤ h.slack := by
   have rate := h.unexplained_rate sixteen
-  have joint := hits_joint (layout c blocks r₁) (T := Instance.Coins F × Instance.Seed F reruns)
+  have joint := hits_joint (layout c blocks r₁) (T := Argued.Coins F × Argued.Seed F reruns)
     (show 0 < blocks * 2 from by omega) (fun u => acc u ∧ h.unexplainedAt u.1)
   have len : (((layout c blocks r₁).design.joint
-      (trials (id : Instance.Coins F × Instance.Seed F reruns → _))).length : ℝ) =
-      32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns) := by
+      (trials (id : Argued.Coins F × Argued.Seed F reruns → _))).length : ℝ) =
+      32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns) := by
     rw [SPOT.SamplingDesign.joint_length, trials_length]
     have pairs : (layout c blocks r₁).design.pairs.length = blocks * 2 := by
       simp [SPOT.SamplingDesign.pairs, PortLayout.design, List.length_flatMap]
@@ -336,11 +336,11 @@ theorem BoundOn.unexplained_coord (h : BoundOn p read reruns acc) (sixteen : blo
     norm_num
   rw [len] at joint
   rw [joint] at rate
-  have same : (∑ a : Fin blocks, ∑ k : Fin 2, Claims.Pr fun t : Instance.Coins F × Instance.Seed F reruns =>
+  have same : (∑ a : Fin blocks, ∑ k : Fin 2, Claims.Pr fun t : Argued.Coins F × Argued.Seed F reruns =>
       acc ((a, k), t) ∧ h.unexplainedAt (a, k)) =
       ∑ a, ∑ k, if h.unexplainedAt (a, k) then Claims.Pr (ev a k) else 0 :=
     Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun k _ => by
-      rw [pr_and_const, ← pr_coord (Ω := fun q => Live (F q).setting) (S := Instance.Seed F reruns) (sel a k) (ev a k)]
+      rw [pr_and_const, ← pr_coord (Ω := fun q => Live (F q).setting) (S := Argued.Seed F reruns) (sel a k) (ev a k)]
       congr 1
       exact congrArg Claims.Pr (funext fun t => propext (reads a k t))
   rw [← same]
@@ -560,7 +560,7 @@ theorem two_stage_run_25 {b : ℕ} (hre : reruns = 2 ^ (13 + b))
     (fun ρ φ => 31 / 32 + ((2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) +
       BoundOn.pairTerm (two_stage_fibre H reply ρ φ accepted ok reruns positive))
     fun ρ φ => ?_).trans_eq (avg_const_add _ _)
-  have know := BoundOn.knowledge_25 hre H.sixteen (two_stage_fibre H reply ρ φ accepted ok reruns positive)
+  have know := BoundOn.knowledge_25 hre H.sixteen (two_stage_fibre H reply ρ φ accepted ok reruns positive) rfl
     (h25 ρ φ) (hκ ρ φ)
   by_cases hh : BoundOn.harm (two_stage_fibre H reply ρ φ accepted ok reruns positive)
   · simp only [hh, ite_true]

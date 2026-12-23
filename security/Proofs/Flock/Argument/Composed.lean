@@ -96,7 +96,7 @@ theorem selects_registered {blocks : ℕ} (R : Child)
     (same : ∀ q, (D q).setting.profile.files.tags = R.setting.profile.files.tags ∧
       (D q).setting.profile.files.circuitFile = R.setting.profile.files.circuitFile ∧
       (D q).setting.profile.files.tables = R.setting.profile.files.tables) :
-    Selects (fun q => (D q).instance) key (middle R.table) stageOne stageTwo := by
+    Selects (fun q => (D q).instance.argued) key (middle R.table) stageOne stageTwo := by
   subst size
   obtain ⟨_, _, _, _, _, ⟨P'⟩⟩ := R.premises
   refine { wiring := ?_, population := ?_, ids := ?_, ports := ?_, rows := ?_, commitments := ?_ }
