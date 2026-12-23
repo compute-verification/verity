@@ -16,8 +16,8 @@ passes bind under one root (`openingBinds`), and a tile's words are the check's 
   collide. Those openings are chosen, not sent, and SHA-512 has collisions, so the second case is no event of the run:
   this says what `Committed` adds, one agreeing opening for every tile.
 
-Both take `OneOperand`: the check doesn't hold a fixed operand to one root across passes or one `n` across calls, and
-without them no `U.fixed` holds every tile's B rows.
+Both take `OneOperand`: `plan` alone doesn't hold a fixed operand to one root across passes or one `n` across them, and
+without that no `U.fixed` holds every tile's B rows. A window record at version 2 does (`Tied.lean`).
 -/
 
 @[expose] public section
@@ -202,10 +202,13 @@ def runRoot (passes : List Pass) (w : ℕ) : List ℕ :=
   | some (p, _) => bytesNat ((p.weightRoots.lookup w).getD ByteArray.empty)
   | none => []
 
+/-- The root pass `p` opens fixed operand `w` against, empty where it names none. -/
+def rootB (p : Pass) (w : ℕ) : ByteArray := (p.weightRoots.lookup w).getD ByteArray.empty
+
 /-- Each fixed operand is one: the calls of one fixed operand have one `n`, and their passes one root for it. -/
 def OneOperand (passes : List Pass) : Prop :=
   ∀ p ∈ passes, ∀ p' ∈ passes, ∀ r ∈ p.records, ∀ r' ∈ p'.records, r.matmul.weight = r'.matmul.weight →
-    r.matmul.n = r'.matmul.n ∧ p.weightRoots.lookup r.matmul.weight = p'.weightRoots.lookup r.matmul.weight
+    r.matmul.n = r'.matmul.n ∧ rootB p r.matmul.weight = rootB p' r.matmul.weight
 
 /-- Two openings `op` gives of tiles of `T`, possibly one, collide: two different messages, one hashed in checking each,
 with one SHA-512 digest. -/
@@ -362,7 +365,7 @@ theorem extract_on {i : Input} {pl : Plan} (hpl : plan i = .ok pl) (ht : i.testI
   have hB := fun lo => rowsOf_eq (side := .b) (key := (·.weight)) (lo := lo) hb (fun h h' hk => by
     obtain ⟨hn, hr⟩ := hone _ (List.mem_of_getElem? h.2.1) _ (List.mem_of_getElem? h'.2.1) _
       (List.mem_of_getElem? (shown_record h)) _ (List.mem_of_getElem? (shown_record h')) hk
-    exact ⟨by simp only [Side.tree, hn, hk], by simp only [Side.root]; rw [hr, hk]⟩) h
+    exact ⟨by simp only [Side.tree, hn, hk], by simp only [Side.root]; rw [← hk]; exact hr⟩) h
   obtain ⟨wn', -, henc, hch⟩ := Assembly.formed_ok hf
   have hsa := sizes_of (k := p.records[pos]!.matmul.k)
     (encode_rowA (by simp [← ha]) henc |> fun h x hx => (h x (by simpa [← ha] using hx)).1)
@@ -436,7 +439,8 @@ theorem root_of {passes : List Pass} (hone : OneOperand passes) : ∀ p ∈ pass
     simp only [Prod.mk.injEq] at he
     obtain ⟨h1, h2⟩ := he
     rw [← h2] at hw
-    rw [← h1, (hone p hp p'' hp'' r hr r'' hr'' hw.symm).2]
+    rw [← h1]
+    exact congrArg bytesNat (hone p hp p'' hp'' r hr r'' hr'' hw.symm).2
   · rename_i h
     have := List.find?_eq_none.1 h (p, r) (List.mem_flatMap.2 ⟨p, hp, List.mem_map_of_mem hr⟩)
     simp at this
@@ -502,15 +506,5 @@ theorem committed_or_unbound (s : S) {i : Input} {pl : Plan} (hpl : plan i = .ok
   subst hc'
   simp only [hop]
   exact ⟨hex.choose_spec, hoc⟩
-
-/-- **Open: the roots bind before the coins.** Every planned, served run with one root and one `n` per fixed operand has
-a workload, trace and reference openings fixed by its public data alone, its roots among them, behind which it is
-`Committed`. It would close the gap between `opened_good`, which an accepted run gives, and `published_good`, which takes
-`Committed`. `committed_or_unbound` gives it unless chosen openings collide, which SHA-512 can't exclude: it holds of
-SHA-512 only computationally, as binding of every tree before the coins. And `check` doesn't force its premise
-`OneOperand` (the umbrella's "For Core"). -/
-def RootsBind (S : Type) (s : S) : Prop :=
-  ∀ (i : Input) (pl : Plan), plan i = .ok pl → i.testInstance = false → OneOperand pl.passes →
-    ∃ U τ ref, Committed (fun _ : S => runSalt pl.passes) (runRoot pl.passes) s pl.passes U τ ref
 
 end Verity.Constructions.Pouw

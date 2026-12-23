@@ -21,24 +21,23 @@ namespace Verity.Constructions.Pouw
 open PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
 open _root_.Pouw.PearlC _root_.Pouw.PearlPlus _root_.Pouw.PearlPlus.Bridge _root_.Pouw.PearlPlus.Sample _root_.Pouw.Fp8Atom
 
-/-- **A planned run whose every requested tile passes is accepted.** -/
+/-- **A planned run is accepted when each requested tile passes**, or is over its inert-work bound where the run's rule
+leaves such a tile uncredited. -/
 theorem accept_of_tiles {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} (hpl : plan i = .ok pl)
     (h : ∀ pi tid, (pi, tid) ∈ pl.todo → ∃ p o, pl.passes[pi]? = some p ∧ opener pi tid = .ok o ∧
-      checkTile p (noiseOf p tid) tid o = .pass) : (check i opener).accept = true := by
+      (checkTile p (noiseOf p tid) tid o = .pass ∨
+        i.overInertBound = .uncredited ∧ ∃ why, checkTile p (noiseOf p tid) tid o = .overInertBound why)) :
+    (check i opener).accept = true := by
   have hv : ∀ v ∈ replay pl opener, v.ok i.overInertBound = true := by
     intro v hv
     rw [replay_eq pl opener (passes_kconsistent hpl)] at hv
     obtain ⟨⟨pi, tid⟩, hm, rfl⟩ := List.mem_map.1 hv
     obtain ⟨p, o, hp, ho, hpass⟩ := h pi tid hm
-    have hp! : pl.passes[pi]! = p := by
-      obtain ⟨hl, he⟩ := List.getElem?_eq_some_iff.1 hp
-      rw [getElem!_pos pl.passes pi hl, he]
-    have ht : ∃ y, p.tile? tid = some y := by
-      cases ht : p.tile? tid with
-      | some y => exact ⟨y, rfl⟩
-      | none => unfold checkTile at hpass; rw [ht] at hpass; cases hpass
-    obtain ⟨y, ht⟩ := ht
-    simp only [verdictOf, hp!, ht, ho, TileVerdict.ok, hpass]
+    rw [verdictOf_at hp ho (hpass.imp_right And.right)]
+    rcases hpass with h | ⟨hr, why, h⟩
+    · simp only [TileVerdict.ok, h]
+    · simp only [TileVerdict.ok, h, hr]
+      rfl
   unfold check
   rw [hpl]
   dsimp only
