@@ -49,10 +49,8 @@ theorem accept_of_tiles {i : Input} {opener : ℕ → ℕ → Except String Tile
 def AdmissibleRow (k : ℕ) (b : ByteArray) : Prop :=
   ∃ x s ρw αw βw, Words.parseRow b k = .ok x ∧ Words.s5Stats x = .ok (s, ρw, αw, βw) ∧ Rule.rowPasses ρw αw x = true
 
-/-- **Open: admissible operands always form.** On admissible rows, the check's noise, encoding and FP32 chain return values
-and no word is rejected as non-finite, whatever the salt and root. It is open because the overflow bound of the chain and the
-peel at the rules' scale α has no proof. `accept_of_tiles` needs it: `checkTile` fails a tile whose words don't form
-(`inadmissible inputs`), however honest its prover. -/
+/-- **Open: admissible operands always form**: noise, encoding and FP32 chain return values, none non-finite, at every salt and root.
+The chain's overflow bound and the peel's, at the rules' scale α, have no proof; without it `checkTile` fails an honest tile. -/
 def AdmissibleForms : Prop :=
   ∀ (salt rootB : ByteArray) (index k : ℕ) (rows cols : List ℕ) (aRows bRows : List ByteArray),
     0 < k → k ≤ 2 ^ 16 → 128 ∣ k → aRows.length = rows.length → bRows.length = cols.length →
@@ -92,11 +90,8 @@ structure Servable (U : Workload) (act : ℕ → Codes) : Prop where
     ∀ j < (U.layout.shape u).n,
       AdmissibleRow (U.layout.shape u).k (rowBytesOf (U.fixed (U.layout.fixedId u)) (U.layout.shape u).k j)
 
-/-- **Open: an honest run is accepted.** For every servable workload there is a planned, served run, accepted on its prover's
-openings, with a record of every call, laid out on the workload, whose salt and fixed operands' roots are some `sl` and `rt`,
-over a trace `τ` of the honest values at that salt and those roots (each committed word one of the value's 32-bit words), on
-which the openings are honest. It is open because it needs `AdmissibleForms`, that frame-v3 openings of an honest tree verify,
-that `load` reads an honest manifest, and that the check forms `semH3`'s words. -/
+/-- **Open: an honest run of every servable workload is accepted**, a record of every call, over a trace `τ` of its honest values.
+It needs `AdmissibleForms`, that an honest tree's openings verify, that `load` reads its manifest, and `semH3`'s words. -/
 def HonestRunAccepted : Prop :=
   ∀ (H : Q → R) (s : S) (U : Workload) (act : ℕ → Codes), Servable U act →
     ∃ (i : Input) (pl : Plan) (hon : ℕ → ℕ → TileOpening) (sl : List ℕ) (rt : ℕ → List ℕ) (τ : Trace),

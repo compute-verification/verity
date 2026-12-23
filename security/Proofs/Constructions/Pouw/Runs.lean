@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.Pouw.Complete
 public import Proofs.Constructions.Pouw.Tied
+public import Proofs.Constructions.Pouw.Published
 public import Proofs.Properties.Remote.WorkRemote
 public import Proofs.Properties.Onsite.Shared
 
@@ -17,6 +18,10 @@ package that starts from `check`'s accept is about the lists' run.
 * `remote_checked`, `onsite_checked`: a run either list's spec accepts holds a run `check` accepts, at error 0.
 * `remote_good`, `onsite_good`: each requested tile of it that carries a ticket is good, or over its bound, or two of the
   prover's openings collide (`opened_good`), where its W states version 2, with no hypothesis on the operands.
+* `remote_draws`, `onsite_draws`: such a run is drawn: its sample is the tickets its coin's streams number, and it publishes
+  the check's number on them, unless its passes carry no ticket.
+* `published_runs`: over a uniform sample, that number exceeds the good tiles' work with probability at most `DELTA`, or two of
+  the prover's answers collide. It takes no `Committed`.
 -/
 
 @[expose] public section
@@ -163,9 +168,8 @@ theorem checked_of_held {pp : RunSpec.After} {x : Json} {run : Run} (h : RunHeld
 
 /-! ## In the lists -/
 
-/-- `G` of Pearl+'s run inside a list's run: the verifier holds the list's statement at place 0, and `G` holds, at the
-parameters Pearl+'s entry takes from it and on its outputs, of what the run holds inside the list's (at `list`) and
-Pearl+'s own (at `place`). -/
+/-- `G` holds of Pearl+'s run inside a list's run (at `list`, then `place`), at the parameters its entry takes from the statement the
+verifier holds at place 0, and on that statement's outputs. -/
 def InList (same : List String) (ties : List _root_.Core.Composition.Tie) (list place : ℕ)
     (G : RunSpec.After → Json → Run → Prop) (pp : Json) (run : Run) : Prop :=
   ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, _root_.Core.Composition.ListStatement.read e.bytes = .ok x ∧
@@ -208,9 +212,8 @@ theorem onsite_checked (pp : Properties.Onsite.Wipe.onsite.Params) (x : Properti
       (Properties.Onsite.Shared.Work.onsiteMembersHold pp x device fuel))
 
 open _root_.Pouw.PearlPlus.Sample in
-/-- **What an accepted run says of its tiles.** Where its window record W states version 2, or its fixed operands are one
-each, every requested tile that carries a ticket is good at the values the run's openings show, or over its inert-work bound,
-or two of those openings collide. -/
+/-- Where the run's W states version 2, or its fixed operands are one each, every requested tile with a ticket is good at the values
+the run's openings show, or over its bound, or two of those openings collide. -/
 def TilesGood (pp : RunSpec.After) (_ : Json) (run : Run) : Prop :=
   ∃ p c pl, PlanHeld pp run p c pl ∧ (wVersion c.window = .ok W_VERSION ∨ OneOperand pl.passes →
     ∀ {Q R S : Type} (H : Q → R) (s : S), ∀ k ∈ cells pl.passes, k.weight.1 ∈ pl.todo → tileCells k ≠ 0 →
@@ -240,5 +243,66 @@ theorem onsite_good (pp : Properties.Onsite.Wipe.onsite.Params) (x : Properties.
       (InList _root_.Core.Onsite.tied _root_.Core.Onsite.ties 2 3 TilesGood pp.2.2.2.1) 0 :=
   soundForMono _ pp x device fuel _ _ 0 0 (fun _ => InList.mono fun _ _ _ => Checked.good) le_rfl
     (onsite_checked pp x device fuel)
+
+/-! ## The published number -/
+
+/-- The run is accepted on the passes `passes`, at the sample `c` its coin's SHA-512 streams number, and its statement `x`
+publishes `n`. -/
+def Draws (passes : List Pass) {t : ℕ} (c : Sample passes t) (n : ℕ) (pp : RunSpec.After) (x : Json) (run : Run) : Prop :=
+  ∃ p cm pl, PlanHeld pp run p cm pl ∧ Drawn passes (Protocol.inputOf p cm) (runOpener cm pl run) c n ∧
+    (∃ key, drawKey pl.source pl.root = .ok key ∧ ∀ j, FlockSoundness.Randomness.uniformOn (ticketTotal (tickets passes))
+      (FlockSoundness.Randomness.stream key [.str "u", .int j.1] (sampleBytes (tickets passes))) =
+        some (finSigmaFinEquiv (c j)).val) ∧
+    ∃ w, w.credited = n ∧ ∃ s, Flock.canon (Json.mkObj [("profile", Protocol.profileJson ⟨p.draws, pl.drawn, pl.passes.length⟩),
+      ("public", Protocol.publicJson w)]) = .ok s ∧ Flock.canon x = .ok s
+
+/-- The run is drawn at some sample and publishes some number, or its passes carry no ticket. -/
+def SomeDraws (pp : RunSpec.After) (x : Json) (run : Run) : Prop :=
+  (∃ (passes : List Pass) (t : ℕ) (c : Sample passes t) (n : ℕ), Draws passes c n pp x run) ∨
+    ∃ p cm pl, PlanHeld pp run p cm pl ∧ ticketTotal (tickets pl.passes) = 0
+
+theorem Checked.draws {pp : RunSpec.After} {x : Json} {run : Run} (h : Checked pp x run) : SomeDraws pp x run := by
+  obtain ⟨p, cm, pl, w, hP, hpl, hacc, hw, hs⟩ := h
+  by_cases hW : ticketTotal (tickets pl.passes) = 0
+  · exact .inr ⟨p, cm, pl, hP, hW⟩
+  obtain ⟨key, c, n, hkey, hc, hd⟩ := drawn_of_accept hpl hacc hW
+  obtain ⟨-, -, -, -, ⟨-, -, w', hw', hn⟩, -⟩ := id hd
+  cases hw.symm.trans hw'
+  exact .inl ⟨pl.passes, _, c, n, p, cm, pl, hP, hd, ⟨key, hkey, hc⟩, w, hn, hs⟩
+
+/-- **A run remote's spec accepts is drawn** (`SomeDraws`), at error 0. -/
+theorem remote_draws (pp : Properties.Remote.Policy.remote.Params) (x : Properties.Remote.Policy.remote.Statement)
+    (device : Party → ℕ → Capabilities) (fuel : ℕ) :
+    Properties.Remote.Policy.remote.SoundFor pp x device fuel
+      (InList _root_.Core.Remote.V1.tied _root_.Core.Remote.V1.ties 1 1 SomeDraws pp.2.1) 0 :=
+  soundForMono _ pp x device fuel _ _ 0 0 (fun _ => InList.mono fun _ _ _ => Checked.draws) le_rfl
+    (remote_checked pp x device fuel)
+
+/-- **A run on site's spec accepts is drawn** (`SomeDraws`), at error 0. -/
+theorem onsite_draws (pp : Properties.Onsite.Wipe.onsite.Params) (x : Properties.Onsite.Wipe.onsite.Statement)
+    (device : Party → ℕ → Capabilities) (fuel : ℕ) :
+    Properties.Onsite.Wipe.onsite.SoundFor pp x device fuel
+      (InList _root_.Core.Onsite.tied _root_.Core.Onsite.ties 2 3 SomeDraws pp.2.2.2.1) 0 :=
+  soundForMono _ pp x device fuel _ _ 0 0 (fun _ => InList.mono fun _ _ _ => Checked.draws) le_rfl
+    (onsite_checked pp x device fuel)
+
+/-- The answers a family of runs carries, one run a sample: each run's input, and the openings its files give, at W version 2
+or one fixed operand each. -/
+def answersOf {passes : List Pass} {t : ℕ} (run : Sample passes t → Run) : Answers passes t := fun c i opener =>
+  ∃ pp p cm pl, PlanHeld pp (run c) p cm pl ∧ (wVersion cm.window = .ok W_VERSION ∨ OneOperand passes) ∧
+    i = Protocol.inputOf p cm ∧ opener = runOpener cm pl (run c)
+
+/-- **What an accepted run of either list publishes stands for good work**: `run c`, a prover's run at the sample `c`, on the passes
+it committed to first and at W version 2 or `OneOperand`, overstates it with probability at most `DELTA`, or two answers collide. -/
+theorem published_runs {Q R S : Type} (H : Q → R) (s : S) {passes : List Pass} {t : ℕ} (run : Sample passes t → Run) :
+    _root_.Pouw.pr (fun c => ∃ n pp x, Draws passes c n pp x (run c) ∧
+        (∀ p cm pl, PlanHeld pp (run c) p cm pl → wVersion cm.window = .ok W_VERSION ∨ OneOperand passes) ∧
+        ¬ CreditClaim (fun _ : S => runSalt passes) (runRoot passes) H s passes (answersOf run).workload
+          (answersOf run).trace n) ≤ (DELTA : ℝ) ∨ Rewound (answersOf run) := by
+  refine (published_answers (answersOf run) H s ?_).imp_left fun h => (_root_.Pouw.pr_mono ?_).trans h
+  · rintro c i opener pl ⟨pp, p, cm, pl', -, hone, rfl, rfl⟩ hpl rfl
+    exact hone.elim (oneOperand_of_tie hpl rfl) id
+  · rintro c ⟨n, pp, x, ⟨p, cm, pl, hP, hd, -⟩, hv, hn⟩
+    exact ⟨n, _, _, ⟨pp, p, cm, pl, hP, hv p cm pl hP, rfl, rfl⟩, hd, hn⟩
 
 end Verity.Constructions.Pouw
