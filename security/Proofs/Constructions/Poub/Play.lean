@@ -1,4 +1,4 @@
-import Proofs.Constructions.Poub.Strategy
+import Proofs.Constructions.Poub.Lines
 import Proofs.Constructions.Poub.Numbers
 import security.Proofs.Protocols.Strategy
 
@@ -91,7 +91,6 @@ theorem sampling_play [Fintype X'] (σ : Rounds.Execution.Strategy) (B : Boundar
     (inputs : SampleCoins 6 κ X' → Nat → Provider I Id) (hs : ∀ ω j, inputs ω j seedIn.1 = some (seedOf ω.1))
     (hc : ∀ ω j, inputs ω j sampleIn = some (coinMsg ω.2)) (hz : ∀ ω j, inputs ω j measurement = some z)
     {blocks : Nat → ByteArray} {Ch : SampleCoins 6 κ X' → Closes} (stored : Stored c.held.reg blocks)
-    (decoded : ∀ ω, Decoded ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω).log)
     (faithful : Faithful Ch coinsAt) {δ : ℝ} (hδ : 0 ≤ δ) :
     Pouw.pr (fun ω => ((Execution.play
         (σ.answers "prover" (inputs ω)
@@ -106,7 +105,8 @@ theorem sampling_play [Fintype X'] (σ : Rounds.Execution.Strategy) (B : Boundar
       δ + ((receipts p c ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).binding
         (openings (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)))).toReal := by
   refine le_trans (Pouw.pr_mono fun ω h => ?_)
-    (sampling_graph (Prover.ofStrategy σ) B z seedOf coinMsg stored decoded faithful hδ)
+    (sampling_graph (Prover.ofStrategy σ) B z seedOf coinMsg stored
+      (decoded_strategy _ B p c z seedOf coinMsg) faithful hδ)
   obtain ⟨yes, hnb, hcb, hw⟩ := h
   obtain ⟨z', ⟨j, hj⟩, out, prof, ok⟩ := strategy_accepted σ ha hv (hs ω) (hc ω) yes
   cases (hj.symm.trans (hz ω j))
@@ -123,7 +123,6 @@ theorem credited_play [Fintype X'] (σ : Rounds.Execution.Strategy) (B : Boundar
     (inputs : SampleCoins 6 κ X' → Nat → Provider I Id) (hs : ∀ ω j, inputs ω j seedIn.1 = some (seedOf ω.1))
     (hc : ∀ ω j, inputs ω j sampleIn = some (coinMsg ω.2)) (hz : ∀ ω j, inputs ω j measurement = some z)
     {blocks : Nat → ByteArray} {Ch : SampleCoins 6 κ X' → Closes} (stored : Stored c.held.reg blocks)
-    (decoded : ∀ ω, Decoded ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω).log)
     (faithful : Faithful Ch coinsAt) :
     Pouw.pr (fun ω => ((Execution.play
         (σ.answers "prover" (inputs ω)
@@ -139,7 +138,8 @@ theorem credited_play [Fintype X'] (σ : Rounds.Execution.Strategy) (B : Boundar
       1 / 2 ^ 40 + ((receipts p c ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).binding
         (openings (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)))).toReal := by
   refine le_trans (Pouw.pr_mono fun ω h => ?_)
-    (credited_graph (Prover.ofStrategy σ) B z seedOf coinMsg stored decoded faithful)
+    (credited_graph (Prover.ofStrategy σ) B z seedOf coinMsg stored
+      (decoded_strategy _ B p c z seedOf coinMsg) faithful)
   obtain ⟨yes, hnb, hcb, hq⟩ := h
   obtain ⟨z', ⟨j, hj⟩, out, prof, ok⟩ := strategy_accepted σ ha hv (hs ω) (hc ω) yes
   cases (hj.symm.trans (hz ω j))
@@ -185,14 +185,14 @@ six windows of one size it is 0.4502511% (`sampling_play_even`).
 
 Its hypotheses, by kind. `ha`, `hv`, `hs`, `hc`, `hz`: the graph's parties and inputs, no assumption. `stored`: the
 store is registered under PoUS's root, a fact of PoUS's setup, no assumption here. `faithful`: trust in the attester
-device, named: the closes it signs carry the coins it drew (`Faithful`). `decoded`: of the attester's log, a `Prop`
-still to be proved (`Decoded`). The breaks are returned, not assumed: `StoreBreak` (an opened block on the root that is
-not the store's, a SHA-512 collision) and `CloseBreak` (a close not the attester's, an LMS forgery or a SHA-512
-collision) are in the event. The binding term, `(receipts …).binding (openings …)`, is the probability that a window
-opens a receipt whose row differs from the one its root holds over the continuations: it is a quantity of the
-strategy, not a hypothesis, and nothing here bounds it; `Binding.lean` does (`sampling_play_bound`), by a birthday
-term in SHA-512's calls. No idealized primitive and no restriction on the kind of
-computation the prover performs enters. -/
+device, named: the closes it signs carry the coins it drew (`Faithful`). That the attester's log is decoded is no
+hypothesis: it holds of every prover's log (`decoded_caseOf`, `Lines.lean`). The breaks are returned, not assumed:
+`StoreBreak` (an opened block on the root that is not the store's, a SHA-512 collision) and `CloseBreak` (a close not
+the attester's, an LMS forgery or a SHA-512 collision) are in the event. The binding term,
+`(receipts …).binding (openings …)`, is the probability that a window opens a receipt whose row differs from the one
+its root holds over the continuations: it is a quantity of the strategy, not a hypothesis, and nothing here bounds it;
+`Binding.lean` does (`sampling_play_bound`), by a birthday term in SHA-512's calls. No idealized primitive and no
+restriction on the kind of computation the prover performs enters. -/
 theorem sampling_play_point [Fintype X'] (σ : Rounds.Execution.Strategy) (B : Boundary) {p : P2Protocol.Params}
     {c : P2Protocol.Commitment} {a v : Party} {witness : I "prover" X} {seedIn : I a Message × Nat}
     {sampleIn : I a Message} {measurement : I a Measurement} {receipt : X → Message → Option Message}
@@ -201,7 +201,6 @@ theorem sampling_play_point [Fintype X'] (σ : Rounds.Execution.Strategy) (B : B
     (inputs : SampleCoins 6 κ X' → Nat → Provider I Id) (hs : ∀ ω j, inputs ω j seedIn.1 = some (seedOf ω.1))
     (hc : ∀ ω j, inputs ω j sampleIn = some (coinMsg ω.2)) (hz : ∀ ω j, inputs ω j measurement = some z)
     {blocks : Nat → ByteArray} {Ch : SampleCoins 6 κ X' → Closes} (stored : Stored c.held.reg blocks)
-    (decoded : ∀ ω, Decoded ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω).log)
     (faithful : Faithful Ch coinsAt) :
     Pouw.pr (fun ω => ((Execution.play
         (σ.answers "prover" (inputs ω)
@@ -215,8 +214,8 @@ theorem sampling_play_point [Fintype X'] (σ : Rounds.Execution.Strategy) (B : B
         (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).incorrect ω) ≤
       1 / 2 ^ 40 + ((receipts p c ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).binding
         (openings (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)))).toReal := by
-  have h := sampling_play σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness) (receipt := receipt)
-    (opening := opening) stored decoded faithful Numbers.delta_pos.le
+  have h := sampling_play σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness)
+    (p := p) (c := c) (receipt := receipt) (opening := opening) stored faithful Numbers.delta_pos.le
   refine le_trans (Pouw.pr_mono fun ω hω => ?_) h
   obtain ⟨yes, hnb, hcb, hw⟩ := hω
   exact ⟨yes, hnb, hcb, lt_of_le_of_lt (pooled_point p c blocks _ ω) hw⟩
@@ -232,7 +231,6 @@ theorem sampling_play_even [Fintype X'] (σ : Rounds.Execution.Strategy) (B : Bo
     (inputs : SampleCoins 6 κ X' → Nat → Provider I Id) (hs : ∀ ω j, inputs ω j seedIn.1 = some (seedOf ω.1))
     (hc : ∀ ω j, inputs ω j sampleIn = some (coinMsg ω.2)) (hz : ∀ ω j, inputs ω j measurement = some z)
     {blocks : Nat → ByteArray} {Ch : SampleCoins 6 κ X' → Closes} (stored : Stored c.held.reg blocks)
-    (decoded : ∀ ω, Decoded ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω).log)
     (faithful : Faithful Ch coinsAt) (U : ℕ) (hU : 1024 ≤ U) :
     Pouw.pr (fun ω => ((Execution.play
         (σ.answers "prover" (inputs ω)
@@ -248,8 +246,8 @@ theorem sampling_play_even [Fintype X'] (σ : Rounds.Execution.Strategy) (B : Bo
         (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).incorrect ω) ≤
       1 / 2 ^ 40 + ((receipts p c ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).binding
         (openings (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)))).toReal := by
-  have h := sampling_play σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness) (receipt := receipt)
-    (opening := opening) stored decoded faithful Numbers.delta_pos.le
+  have h := sampling_play σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness)
+    (p := p) (c := c) (receipt := receipt) (opening := opening) stored faithful Numbers.delta_pos.le
   refine le_trans (Pouw.pr_mono fun ω hω => ?_) h
   obtain ⟨yes, hnb, hcb, even, hw⟩ := hω
   exact ⟨yes, hnb, hcb, lt_of_le_of_lt (pooled_point_even p c blocks _ ω hU even) hw⟩
@@ -266,7 +264,6 @@ theorem credited_play_point [Fintype X'] (σ : Rounds.Execution.Strategy) (B : B
     (inputs : SampleCoins 6 κ X' → Nat → Provider I Id) (hs : ∀ ω j, inputs ω j seedIn.1 = some (seedOf ω.1))
     (hc : ∀ ω j, inputs ω j sampleIn = some (coinMsg ω.2)) (hz : ∀ ω j, inputs ω j measurement = some z)
     {blocks : Nat → ByteArray} {Ch : SampleCoins 6 κ X' → Closes} (stored : Stored c.held.reg blocks)
-    (decoded : ∀ ω, Decoded ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω).log)
     (faithful : Faithful Ch coinsAt) :
     Pouw.pr (fun ω => ((Execution.play
         (σ.answers "prover" (inputs ω)
@@ -283,10 +280,10 @@ theorem credited_play_point [Fintype X'] (σ : Rounds.Execution.Strategy) (B : B
         (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).incorrect ω)) ≤
       2 * (1 / 2 ^ 40 + ((receipts p c ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).binding
         (openings (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)))).toReal) := by
-  have h1 := credited_play σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness) (receipt := receipt)
-    (opening := opening) stored decoded faithful
-  have h2 := sampling_play_point σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness) (receipt := receipt)
-    (opening := opening) stored decoded faithful
+  have h1 := credited_play σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness)
+    (p := p) (c := c) (receipt := receipt) (opening := opening) stored faithful
+  have h2 := sampling_play_point σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness)
+    (p := p) (c := c) (receipt := receipt) (opening := opening) stored faithful
   refine le_trans (Pouw.pr_mono fun ω hω => ?_) ((Pouw.pr_or_le _ _).trans (by rw [two_mul]; exact add_le_add h1 h2))
   obtain ⟨yes, hnb, hcb, hq | hw⟩ := hω
   · exact Or.inl ⟨yes, hnb, hcb, hq⟩
