@@ -1,5 +1,6 @@
 import constructions.Wipe.Sound
 import constructions.Wipe.Count
+import constructions.Wipe.Words
 
 /-! The server of the count as a prover on Core's graph, and the join: a run it is accepted in is one
     the count counts. ONE execution. -/
@@ -25,19 +26,6 @@ def Server.strategy (P : Params) (z : Z) : Strategy := fun d =>
     else if reads.length ≤ P.reads then
       some (V.answer (V.fill z (table P (first.getD 1 []))) indices.dropLast (indices.getLastD 0))
     else d.getLast?.bind List.head?
-
-theorem unword_word : ∀ (w n : Nat), n < 2^w → unword (word w n) = n
-  | 0, n, h => by simp at h; subst h; rfl
-  | w+1, n, h => by
-    have ih := unword_word w (n / 2) (by rw [Nat.pow_succ] at h; omega)
-    have tail : word (w+1) n = n.testBit 0 :: word w (n / 2) := by
-      simp [word,List.range_succ_eq_map,Function.comp_def,Nat.testBit_succ]
-    rw [tail]
-    change 2 * unword (word w (n/2)) + _ = n
-    rw [ih,Nat.testBit_zero]
-    rcases Nat.mod_two_eq_zero_or_one n with e | e <;> simp [e] <;> omega
-
-theorem length_word (w n : Nat) : (word w n).length = w := by simp [word]
 
 /-- The labels of the attester's fill are the labels it made. -/
 theorem table_labels (P : Params) (label : Nat → Message) (width : ∀ i, (label i).length = P.bits) :

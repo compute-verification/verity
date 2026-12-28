@@ -32,17 +32,18 @@ def Server.Keeps (z : Z) (L : List Message) (c : List Nat) : Prop := V.keep (V.f
     of T apart. `rest` is a table off T: with the labels of T it determines the table. -/
 theorem compression (worlds : List (Z × List Message)) (unique : worlds.Nodup) (kept : List K)
     (holds : ∀ z L, V.fill z L ∈ kept) (c h T : List Nat) (rest : List Message → R) (rests : List R)
-    (off : ∀ L, rest L ∈ rests)
-    (determined : ∀ L L' : List Message, (∀ i ∈ T, L[i]? = L'[i]?) → rest L = rest L' → L = L') :
+    (off : ∀ w ∈ worlds, rest w.2 ∈ rests)
+    (determined : ∀ w ∈ worlds, ∀ w' ∈ worlds, (∀ i ∈ T, w.2[i]? = w'.2[i]?) → rest w.2 = rest w'.2 → w.2 = w'.2) :
     hits worlds (fun w => V.Keeps w.1 w.2 c ∧ ∀ i ∈ T, some (V.answer (V.fill w.1 w.2) h i) = w.2[i]?) ≤
       kept.length * rests.length := by
+  rw [hits.restrict]
   refine possibilities.count (f := fun w => (V.fill w.1 w.2, rest w.2))
-    (possibilities.pair ⟨kept,Nat.le_refl _,fun w _ => holds w.1 w.2⟩ ⟨rests,Nat.le_refl _,fun w _ => off w.2⟩)
+    (possibilities.pair ⟨kept,Nat.le_refl _,fun w _ => holds w.1 w.2⟩ ⟨rests,Nat.le_refl _,fun w e => off w e.1⟩)
     worlds unique ?_
-  rintro ⟨z,L⟩ ⟨z',L'⟩ ⟨keeps,answers⟩ ⟨keeps',answers'⟩ same
+  rintro ⟨z,L⟩ ⟨z',L'⟩ ⟨mem,keeps,answers⟩ ⟨mem',keeps',answers'⟩ same
   obtain ⟨held,rests⟩ := Prod.mk.inj same
   simp only at held rests keeps keeps' answers answers'
-  have labels : L = L' := determined L L' (fun i mem => by rw [← answers i mem,← answers' i mem,held]) rests
+  have labels : L = L' := determined _ mem _ mem' (fun i m => by rw [← answers i m,← answers' i m,held]) rests
   subst labels
   have content : z = z' := (Eq.symm keeps).trans ((congrArg (fun κ => V.keep κ c) held).trans keeps')
   rw [content]
