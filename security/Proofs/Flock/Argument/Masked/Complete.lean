@@ -30,8 +30,6 @@ Masked completeness itself, for the honest prover that refuses an outer coin `1`
 `complete_of_masked_fitted`.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy

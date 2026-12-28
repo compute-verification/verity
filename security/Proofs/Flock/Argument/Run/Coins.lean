@@ -14,8 +14,6 @@ draws.
 * `Draws.expect_out`, `Draws.pr_out`: a uniform point of `Ω` gives the play's distribution.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Game

@@ -19,8 +19,6 @@ the earlier messages hold. This module reads Core's run against it as one run of
 * `run_honest`: Core's run against the honest replies ends, and holds `honestAt` at every position.
 -/
 
-set_option autoImplicit false
-
 namespace FlockComplete
 
 open Flock FlockDeploy
@@ -163,12 +161,6 @@ theorem message_ofFn : ∀ (L : List (Fin 2 × ℕ)) (ω : RoundCoins L) (j : �
     ∃ c : Fin (128 * L[j].2) → Bool, RoundCoins.message L ω j = some (List.ofFn c)
   | _ :: _, ω, 0, _ => ⟨ω.1, rfl⟩
   | _ :: L, ω, j + 1, hj => message_ofFn L ω.2 j (by simpa using hj)
-
-theorem message_none : ∀ (L : List (Fin 2 × ℕ)) (ω : RoundCoins L) (j : ℕ), L.length ≤ j →
-    RoundCoins.message L ω j = none
-  | [], _, _, _ => rfl
-  | _ :: _, _, 0, h => by simp at h
-  | _ :: L, ω, j + 1, h => message_none L ω.2 j (by simpa using h)
 
 /-- **Where the schedule has a reply.** -/
 theorem reply_position (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {p : ℕ}
@@ -548,11 +540,6 @@ theorem causal_plain (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock
     (ω : FlockComplete.Tape) : Causal fun A => FlockComplete.sessionS H A s.spec #[t] w ω where
   whole _ _ h := FlockComplete.sessionS_congr H s.spec #[t] w ω h
   sends _ _ k h := FlockComplete.sessionS_getElem? H s.spec #[t] w ω k h
-
-/-- **The honest run's messages**, in order. -/
-def honestMessages (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
-    (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) : List Message :=
-  msgsOf (fun A => FlockComplete.sessionS H A s.spec #[t] w ρ.2) s ρ.1 first ω
 
 end Plain
 

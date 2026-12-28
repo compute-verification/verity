@@ -14,8 +14,6 @@ passes in the model, and so does every check before it in the session's order (`
   after `β`'s. `slotsZ`: in a repetition they come in that order, and repetition `0`'s come before repetition `1`'s.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy
@@ -78,7 +76,6 @@ theorem guardSlotZ_mono (hc : CtxZ s t) (z : ZkHidden.ZkTab t) {r r' : Fin 2} {p
   rcases r with ⟨_ | _ | _, hr⟩ <;> rcases r' with ⟨_ | _ | _, hr'⟩ <;>
     cases p <;> cases p' <;> simp only [Session.Phase.idx] at h <;>
     simp only [guardSlotZ, rankSlotZ, Nat.zero_add] at a0 a1 b0 b1 ⊢ <;> omega
-
 
 /-- The model's table at Core's coins. -/
 noncomputable abbrev tabCZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s) :=

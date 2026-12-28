@@ -20,8 +20,6 @@ the executable's `Masked.setup` (`maskedTable_of_setup`).
 refuses the coins where it fails (`Admits`), and soundness does not read it.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Flock FlockSoundness FlockSoundness.Model FlockSoundness.Discharge FlockSoundness.Discharge.ZkSession

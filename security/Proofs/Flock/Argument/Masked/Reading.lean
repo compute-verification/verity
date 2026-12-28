@@ -13,10 +13,10 @@ the one reading the executable's messages are read by, at the deployed Ligerito 
   inner rounds from `repAt s q + ligOff s t f` (`ligOff`: after `piopRoundsZk`), `β` at `betaOff`, `ρ` at `rhoOff`, the
   level-0 query positions through `Flock.positions` at level 0 of `Zk.schedule`. Field by field the deployed plan's
   `Claims.ZKMal.Masked.restAt` (`czRaw`), with the deployed coin vector's rounds read at Core's answers; its rounds draw
-  the masked plan's counts, `planZk`'s replay and tail (`czZk_rounds`).
+  the masked plan's counts, `planZk`'s replay and tail.
 * `msgsZk s t Tz`: **each position's message** from the nonce and the table's output: the nonce at `0`, the cap's root at
   `2`, the round bodies at `5 + 2j`, the two proof frames last (`msgsOfRun`, which is `honestReplyWith` at a fixed
-  session, `replyOf_msgsOfRun`), of `sessionCut` answered by Core's coins (`sessZk`) on the source a view or a cut gives
+  session), of `sessionCut` answered by Core's coins (`sessZk`) on the source a view or a cut gives
   (`tabSrcViewC`, `tabSrcCutC`: `Claims.ZKMal.Masked.tabSrcView`, `tabSrcCut` at one table, `repSrcCut_eq`).
 * `msgsZkR`: `msgsZk` refusing where the honest masked prover does (`honestReplyZkR`, `Masked/Prover.lean`: nothing
   once a repetition's second round is answered with an outer coin `1`), read off Core's coins. The model's cut sends
@@ -27,8 +27,6 @@ the one reading the executable's messages are read by, at the deployed Ligerito 
   `PublicRegions` at `PE`, within `2·nPreZk t·δ` where hm96 hides at `δ` and the law `LawZk` holds. `εKey_le` with
   `nPreZk_le_of_fitted` (at most `2^64` pre-final leaves) is the number at `hash-derived-key`: `2^-128`.
 -/
-
-set_option autoImplicit false
 
 namespace FlockArgument.Masked
 
@@ -149,7 +147,6 @@ noncomputable abbrev tabZk (Tz : TabZK 𝔽 mPts) (t : _root_.Flock.Stmt) : Coin
 
 variable (Tz : TabZK 𝔽 mPts) (t : _root_.Flock.Stmt) (cz : CoinsZK (tabZk Tz t).Rest)
 
-
 /-- Rep `r`'s pads leaf at tree position `q` of a cut (`Claims.ZKMal.Masked.padLeafCut` at one table). -/
 noncomputable def padLeafC (cut : ((tabZk Tz t).T cz).tab.Cut) (r : Fin 2) (q : ℕ) : ByteArray :=
   if hq : q < (tabZk Tz t).z.nQ + (tabZk Tz t).z.nPU then
@@ -255,8 +252,7 @@ def sessZk (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) (src : ℕ → Fl
   (FlockComplete.sessionCut (FlockComplete.asksCut (liveCoin s ω) (answerCounts s).length)
     Claims.ZKMal.Masked.hsE s.spec (FlockDeploy.tabsOf #[t]) (FlockComplete.MaskRank.masksOf #[t]) src).go #[]
 
-/-- **Each position's message from the nonce and a session's run**: `honestReplyWith`'s, at a run fixed in advance
-(`replyOf_msgsOfRun`). -/
+/-- **Each position's message from the nonce and a session's run**: `honestReplyWith`'s, at a run fixed in advance. -/
 def msgsOfRun (s : Setting) (nonce : ByteArray) (run : Session) (p : ℕ) : Option Message :=
   let frames := 5 + 2 * (2 * s.schedule.plan.length)
   if p = 0 then some (ofBytes (FlockComplete.fitBytes 32 nonce))
@@ -269,10 +265,6 @@ def msgsOfRun (s : Setting) (nonce : ByteArray) (run : Session) (p : ℕ) : Opti
       (Verity.Flock.encodeProof s.schedule.bound s.profile.files.tags.table (p - frames)
         (proofs.getD (p - frames) .empty)).map List.ofFn
     | .error _ => none
-
-/-- **`msgsOfRun` is the honest reply's layout**: at a session fixed in advance, `honestReplyWith` sends `msgsOfRun`. -/
-theorem replyOf_msgsOfRun (s : Setting) (nonce : ByteArray) (run : Session) :
-    replyOf (msgsOfRun s nonce run) = honestReplyWith (fun _ => run) s nonce := rfl
 
 /-- **The concrete message reading** at Core's coins `c`, the nonce `n` and the table's output `o`: the honest reply's
 layout (`msgsOfRun`) of the masked session answered by Core's coins on the source `o` gives (`sessZk`, `srcOf`). -/
@@ -291,7 +283,6 @@ noncomputable def msgsZkR (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽
 /-- **The concrete reading** of the masked table model at Core's coins: the coins `czZk`, the messages `msgsZkR`. -/
 noncomputable def readingZk (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) : CoreReading (tabZk Tz t) s :=
   ⟨czZk s t Tz, msgsZkR s t Tz⟩
-
 
 /-! ## The model's witness -/
 
@@ -320,7 +311,7 @@ coin vectors it is what `Claims.ZKMal.Masked` states as `PrefixLive`, `SimCommit
 bodies, the last message is `Final.encode` of the view's run), each proved on its own there; here it further needs
 that the honest tape window's uniform law (`windowZk`: the nonce and one executable cell) is pushed by `exeTape` onto
 the model's `Rand × salts` with the nonce beside it, and the step from the deployed coin vectors to Core's answers
-(`liveCoin_toLive`) through the honest reply's layout (`replyOf_msgsOfRun`). -/
+(`liveCoin_toLive`) through the honest reply's layout. -/
 def LawZk (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) : Prop :=
   ∀ w, Traced t w → ∀ c : Message × Live s,
     (PMF.uniformOfFintype windowZk.Tp).map (fun x => viewZk s (honestReplyZkR sha512 s t w (windowZk.tape x)) c.1 c.2) =
@@ -412,39 +403,5 @@ theorem nPreZk_le_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Settin
   obtain ⟨-, -, -, h1, h2, -⟩ := plan_of_setting hset hs
   obtain ⟨-, -, -, -, -, -, hwf, -⟩ := maskedTable_of_setup (n := 0) hT hc hs
   exact nPreZk_le h1 h2 hwf.hk
-
-
-/-! ## The reading's rounds against the masked plan -/
-
-/-- **`czZk`'s rounds are the masked plan's** (`plan_of_setting`, `countAt_rep`): at a setting `Masked.setting` builds,
-a repetition's replay round `k` draws `replayCoins`'s `k`-th count, and its round `ligOff s t f` (`czZk`'s Ligerito and
-inner-proof reads) draws `tailCoins sch`'s `f sch`-th, `sch` the statement's `--zk` schedule. -/
-theorem czZk_rounds {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting} {t : _root_.Flock.Stmt}
-    (h : Verity.Flock.Masked.setting p sample bound = .ok s)
-    (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) (hk : 6 ≤ t.c.kLog) :
-    ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧ ∀ q < 2,
-      (∀ k < (_root_.Flock.ZkServer.Session.replayCoins t.m t.c.kLog).size,
-        countAt s (repAt s q + k) = (_root_.Flock.ZkServer.Session.replayCoins t.m t.c.kLog).toList.getD k 0) ∧
-      ∀ f : _root_.Flock.Schedule → ℕ, f sch < (tailCoins sch).size →
-        countAt s (repAt s q + ligOff s t f) = (tailCoins sch).toList.getD (f sch) 0 := by
-  obtain ⟨sch, tPad, hz, hm, -, hplan, -, -⟩ := plan_of_setting h ht
-  have hR : (_root_.Flock.ZkServer.Session.replayCoins t.m t.c.kLog).toList.length = t.m + t.c.kLog - 6 := by
-    rw [replayCoins_toList]; simp; omega
-  refine ⟨sch, tPad, hz, fun q hq => ⟨fun k hk' => ?_, fun f hf => ?_⟩⟩
-  · have hk'' : k < s.schedule.plan.length := by
-      rw [hplan, planZk, List.length_append, Array.length_toList]; omega
-    rw [countAt_rep hq hk'', hplan, planZk, List.getD_append _ _ _ _ (by rw [Array.length_toList]; exact hk')]
-  · have e : ligOff s t f = (t.m + t.c.kLog - 6) + (2 + s.spec.points * t.regions.size + 1) + f sch := by
-      unfold ligOff FlockComplete.piopRoundsZk
-      rw [hz]
-    have hlen : ligOff s t f < s.schedule.plan.length := by
-      rw [e, hplan, planZk, List.length_append, hR]
-      simp only [List.length_append, List.length_replicate, List.length_cons, Array.length_toList]
-      omega
-    rw [countAt_rep hq hlen, hplan, planZk, e, List.getD_append_right _ _ _ _ (by omega), hR,
-      show t.m + t.c.kLog - 6 + (2 + s.spec.points * t.regions.size + 1) + f sch - (t.m + t.c.kLog - 6) =
-        (2 + s.spec.points * t.regions.size) + (1 + f sch) by omega,
-      List.getD_append_right _ _ _ _ (by simp), List.length_replicate, Nat.add_sub_cancel_left]
-    simp [Nat.add_comm 1]
 
 end FlockArgument.Masked

@@ -12,8 +12,6 @@ the honest session reads the same coins at either (`asks_live`).
 * `maskRankT_live`: and both rank checks pass (`MaskRankT`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock.Argument FlockArgument FlockDeploy FlockComplete FlockComplete.ZkTables

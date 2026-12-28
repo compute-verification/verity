@@ -15,8 +15,6 @@ the honest prover's (`padExeZ`). With the sizes of a `ZkTab`'s table (`tabSizesZ
 deployed `tabSizes`, `tabC_z`, `padN_bounds`, `agrees0_exe`, `zOf_ofLayout`, `exeOf_pads` at any `ZkTab`.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy

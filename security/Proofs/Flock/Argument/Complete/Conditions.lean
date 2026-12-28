@@ -16,8 +16,6 @@ evaluation:
   sample's is `asciiJ` (`asciiJ_iff`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity.Flock Verity.Flock.Argument

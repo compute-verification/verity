@@ -9,8 +9,6 @@ lane tables are `tabS` and `wS` on their entries (`laneF_tabSZ`, `laneB_wSZ`) an
 polynomial (`laneMsg_roundPolyZ`). `srcLigZ`: `SrcLigZ` from the six.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy

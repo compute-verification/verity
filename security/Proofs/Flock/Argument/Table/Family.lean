@@ -18,8 +18,6 @@ strategies and coins depend on its statement, so `knowledge_sound` is stated at 
 `Security.KnowledgeSound` itself needs no change.
 -/
 
-set_option autoImplicit false
-
 namespace Verity.Security
 
 namespace Extractor

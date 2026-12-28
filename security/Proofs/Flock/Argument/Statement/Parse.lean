@@ -19,8 +19,6 @@ unit net (`Parsed.empty`), which `Table.read` refuses otherwise.
 `rowPorts_bits`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Flock FlockLevel3 FlockSoundness FlockSoundness.Discharge FlockSoundness.Discharge.Aliased

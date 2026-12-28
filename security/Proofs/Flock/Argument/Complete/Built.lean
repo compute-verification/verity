@@ -12,8 +12,6 @@ whose regions fit (`RegionsFit`) and whose slots fold (`SlotOk`), the sample's i
 object with an object at `coins`, printable once a nonce is put in.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Claims.Json (Same) in

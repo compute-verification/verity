@@ -23,8 +23,6 @@ every leaf's word lies inside its row (`LeavesInRows`); and the unit net's input
 empty (`PaddingEmpty`), so that no input bit is free (`placed_padding`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Flock FlockLevel3 FlockSoundness FlockSoundness.Model FlockSoundness.Discharge FlockSoundness.Discharge.Aliased

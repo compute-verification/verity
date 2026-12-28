@@ -19,8 +19,6 @@ the link layout at the session's points (`plain_linkLayout`); with `table`'s acc
 (`tableAccepted_of_plain`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Flock FlockSoundness FlockSoundness.Discharge FlockSoundness.Refine

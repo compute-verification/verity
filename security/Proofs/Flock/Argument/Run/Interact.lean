@@ -8,8 +8,6 @@ entries before it is the run. An entry may be absent (`none`); the rounds that r
 absent message, as Core's loop does. Candidate for Core's `Interact.lean`.
 -/
 
-set_option autoImplicit false
-
 namespace Rounds
 
 variable {I : Inputs} {reply : Reply I}

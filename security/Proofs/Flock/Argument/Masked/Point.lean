@@ -19,7 +19,7 @@ our table):
 
 * `SessionZ`: at a round `n` before which Core's coins show no refusal (`RefBeforeZ`), the two stopped runs send the
   same bodies. The deployed `SimSession` at our table: the source's values (`SrcCommitZ`, `SrcPiopZ`, `SrcLigZ`,
-  `SrcInnerZ`: the deployed `SimCommit`, `PiopSrcE`, `LigSrcE`, `InnerSrcE`) and their assembly (`AssembleZ`, the
+  `SrcInnerZ`: the deployed `SimCommit`, `PiopSrcE`, `LigSrcE`, `InnerSrcE`) and their assembly (`sessionZ_of`, the
   deployed `simSession_of` through the x-free hybrid cores).
 * `PrefixZ`: a run's body `i ≤ n` is the run stopped after `n`'s, the reading's for `n` at most Core's rounds.
   Executable code only (the deployed `PrefixLive`). Proved: `prefixZ` (`Masked/Stops.lean`).
@@ -32,8 +32,6 @@ and `pointFull_of_tableId` gives `PointFull` at any table a `ZkTab`'s is (`Table
 (`tableIdZ_of_sample`). `lawZk_of_parts` is the law `LawZk` at the headline's table from `SessionZ`, `PrefixZ`, `StopZ`
 and `FinZ`, which `Masked/Shvzk.lean` proves.
 -/
-
-set_option autoImplicit false
 
 namespace FlockArgument.Masked
 
@@ -289,13 +287,6 @@ def SrcInnerZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Pro
         (_root_.Flock.Transcript.init #[] dom)).go l = (Except.ok (o, t'), l') →
       FlockComplete.SimInner.InnerSrc (liveCoin s c.2) n _root_.Flock.Sha512.hash (layZ t z) (padsZ t z cell r.val)
         o.2.2.2 ((srcZk s t z c w cell 0).rep r.val) l'.size
-
-/-- **`SessionZ` from the source parts** (the deployed `simSession_of` at our table): the schedules, the commitments
-from the source's leaves (`SrcCommitZ`), the link, and each repetition from its first round (`repAt`), from the cut's
-rep (`repCut_mix0`) through the hybrids (`SrcPiopZ`, `SrcLigZ`, `SrcInnerZ`) to the honest rep (`repMix3_eq`), with
-repetition `1`'s prior points repetition `0`'s (`priorZ`). Its content is the assembly. -/
-def AssembleZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
-  SrcCommitZ s t z → SrcPiopZ s t z → SrcLigZ s t z → SrcInnerZ s t z → SessionZ s t z
 
 /-! ## The bodies and the frames from the parts -/
 

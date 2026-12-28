@@ -7,8 +7,6 @@ import Proofs.Flock.Argument.Complete.Session
 `rep_decodes`: each repetition's encoded proof decodes to it at the verifier's shape.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument

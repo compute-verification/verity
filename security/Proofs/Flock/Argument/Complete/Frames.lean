@@ -8,8 +8,6 @@ import Batteries.Tactic.OpenPrivate
 repetition (`decodeProof_frame`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock

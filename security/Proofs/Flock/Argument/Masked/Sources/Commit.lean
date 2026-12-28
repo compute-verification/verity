@@ -10,8 +10,6 @@ a tree is a function of its leaves, so the two commitments agree but what only t
 the deployed `simCommit` at our table).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy

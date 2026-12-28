@@ -13,8 +13,6 @@ gives it from the decidable `PlanAgrees`), the sample is a printable value, the 
 profile's, the leaves are `hm96-sha512/v1`, and the spec retains every round's bytes.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model

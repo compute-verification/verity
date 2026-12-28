@@ -19,8 +19,6 @@ that the setting's statement and the witness give their premises, and that the c
 * `zc_run`, `lc_run`, `sw_run`, `lg_run`: each step returns, at the value the closed form gives.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model

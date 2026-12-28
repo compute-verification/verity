@@ -9,8 +9,6 @@ import Proofs.Flock.Argument.Masked.Rep
   are their proofs encoded, wherever each repetition returns (the second's rank check at the first's claim points).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open _root_.Flock Transcript FlockComplete FlockDeploy FlockComplete.ZkTables FlockComplete.JsonRT FlockComplete.Replay

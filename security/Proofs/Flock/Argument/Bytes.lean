@@ -3,8 +3,6 @@ import Mathlib.Tactic.Common
 
 /-! # A slice of a slice of a byte array -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 theorem extract_extract' {B : ByteArray} {a e c d : ℕ} (he : e ≤ B.size) (h : a + d ≤ e) :

@@ -15,8 +15,6 @@ from (`decodeProof_frame`).
   and `Plain.verify` accepts it.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument

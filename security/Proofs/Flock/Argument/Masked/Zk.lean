@@ -43,8 +43,6 @@ masked values and the coins, inside `Table.View`. `card_leafPos_eq` counts `Leaf
 messages carry no other hiding leaf is part of `Realizes`.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy

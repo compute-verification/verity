@@ -11,8 +11,6 @@ openings under the strategy's cap (`op₀Z … (σ.1 0)`), `Security.KnowledgeSo
 rerun's transcript shows at each position and decodes it (`decodeWitness` over `listPadded`), as `Masked.answer` does.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.Discharge.ZkLink

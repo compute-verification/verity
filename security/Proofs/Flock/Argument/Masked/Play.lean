@@ -11,8 +11,6 @@ turns so far; the bounds read it as the numbered reply `numbered (remembered s.s
 is `honestReplyZkR` read from the messages delivered to its turn (`honestArgsZk`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 section Sound

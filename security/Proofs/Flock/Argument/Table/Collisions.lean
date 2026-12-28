@@ -18,8 +18,6 @@ played by a fixed strategy whose output is a pair of byte strings.
   finder's.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.StrictCR

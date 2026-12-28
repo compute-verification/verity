@@ -21,8 +21,6 @@ import Proofs.Flock.Claims.ZK.FinTau
   opened rows and salts (`RepL0Z`), and the pads' opened columns and salts (`RepPadsZ`) (`repFinalZ_of`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy

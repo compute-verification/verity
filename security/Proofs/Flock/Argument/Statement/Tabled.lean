@@ -11,8 +11,6 @@ the file has shared rows. `table_of_circuit`: such a statement has a table and p
 its circuit has a table.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Flock FlockSoundness FlockSoundness.Discharge

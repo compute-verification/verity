@@ -68,8 +68,6 @@ Each statement is derived from one on the numbered loop: `sound_of_masked_settin
 and, for the view, `viewPlay_honest`.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy

@@ -7,7 +7,7 @@ import Proofs.Flock.Soundness.Refine.LiveSim
 The code's prover answers round by round: its bytes, then the round's coins. A game's strategy that follows it
 sends the messages decoded from each round's bytes while they fit the game, then draws the round's coin, and so on.
 
-* **`Play.out`**: a play's output; **`Play.bind`**, a play followed by one at its output; **`Exact.play`**, a play of a
+* **`Play.bind`**, a play followed by one at its output; **`Exact.play`**, a play of a
   game of exact coins over them.
 * **`Script`**: after each coin, the next state, the messages before the next coin, and the coin as a tape has it.
 * **`follow`**: the strategy of `g >>= f` that follows a script through `g`, then continues with a play of `f`'s
@@ -18,8 +18,6 @@ sends the messages decoded from each round's bytes while they fit the game, then
   (`PlaysT`), and then it ends where that run ends. A path that left the coins (`Shape.skip`) never fits, and no run
   on the tape reaches it where each tape coin is read the standard way (`playsT_walk`'s `hstd`).
 -/
-
-set_option autoImplicit false
 
 namespace FlockArgument
 
@@ -41,15 +39,6 @@ def Play.send {M : Type} {k : M → Game α} {Ω : Type} (m : M) (P : Play (k m)
 def Play.coin {C : Type} [Fintype C] [Nonempty C] {k : C → Game α} {Ω Ω' : Type} [Fintype Ω'] (e : Ω ≃ C × Ω')
     (P : (c : C) → Play (k c) Ω') : Play (.coin C k) Ω :=
   ⟨fun c => (P c).strategy, ⟨Ω', inferInstance, e, fun c => (P c).draws⟩⟩
-
-@[simp] theorem Play.out_ret (a : α) (Ω : Type) (ω : Ω) : (Play.ret a Ω).out ω = a := rfl
-
-@[simp] theorem Play.out_send {M : Type} {k : M → Game α} {Ω : Type} (m : M) (P : Play (k m) Ω) (ω : Ω) :
-    (Play.send m P).out ω = P.out ω := rfl
-
-@[simp] theorem Play.out_coin {C : Type} [Fintype C] [Nonempty C] {k : C → Game α} {Ω Ω' : Type} [Fintype Ω']
-    (e : Ω ≃ C × Ω') (P : (c : C) → Play (k c) Ω') (ω : Ω) :
-    (Play.coin e P).out ω = (P (e ω).1).out (e ω).2 := rfl
 
 /-- Coins `X` beside the ones the play reads are left over. -/
 def Draws.left (X : Type) [Fintype X] : ∀ (g : Game α) (s : Strategy g) {Ω : Type}, Draws g s Ω → Draws g s (X × Ω)

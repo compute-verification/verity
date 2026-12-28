@@ -19,7 +19,6 @@ nothing after `β` (`InnerView`'s `none`). That coin is public, so the simulator
 * `innerProver`, `innerSim`: the honest inner proof's view and the simulator's, as functions of a uniform tape. The
   simulator reads the public rows, the sacrifice's indices, the code and the coins; never the pads.
 * `innerProver_eq_innerSim`: at **every** coin vector, the two views have the same distribution.
-* `innerProver_accepts`: the honest messages pass the verifier's check at every coin.
 * `MaskedRun`, `InnerViews`: what hiding needs of `veil`'s two inputs, the honest masked phase and the inner
   argument's two views, with `InnerViews.SHVZK`. `PadCode.views` and `PadCode.views_shvzk` are the pads code's.
 * `veil_real_eq`: the real view is the simulator's kernel (`InnerViews.simK`) on the real masked messages, so the inner
@@ -29,8 +28,6 @@ nothing after `β` (`InnerView`'s `none`). That coin is public, so the simulator
   `Verity.Security.SHVZK`.
 * `PadCode.HidingParams`: `q ≤ nP` and no evaluation point is `0`; then every coin's queries hide (`PadCode.queriesHide`).
 -/
-
-set_option autoImplicit false
 
 namespace Veil
 
@@ -218,28 +215,6 @@ theorem batch_split {nP : ℕ} (c : Fin s → F) (h : Fin s → F) (pad : Fin nP
   refine Finset.sum_congr rfl fun i _ => ?_
   simp only [head, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Fin.append_left]
   ring
-
-/-- **The honest inner proof passes** at every coin vector (at `β = 0` it refuses all the same): the batched constraint on `y`'s pads and
-every queried position agree. -/
-theorem innerProver_accepts [DecidableEq F] [CharP F 2] (C : PadCode F s) (rows : Fin nA → Lin F s) (tr : Triple s) (htr : tr.Apart)
-    (b : Fin s → F) (hadm : Admissible tr b) (c : InnerCoins F nA C.q) (t : PadTape F s C.nP)
-    (hrows : ∀ k, (rows k).eval (tr.set b t.1 t.2.1) = 0) :
-    let h := tr.set b t.1 t.2.1
-    let mh : Fin (s + C.nP) → F := Fin.append h t.2.2.1
-    let ρ := -(c.ε * h tr.fa + h tr.tx)
-    let σ := -(h tr.fb + h tr.ty)
-    let R := Fin.append rows (tripleRows tr c.ε ρ σ)
-    innerCheck C.dom C.pos rows tr (enc C.dom mh) (enc C.dom t.2.2.2) c.ε (ρ, σ) c.γ
-      (∑ i, batchCoef c.γ R i * head t.2.2.2 i) c.β (mh + c.β • t.2.2.2) c.w := by
-  intro h mh ρ σ R
-  obtain ⟨hab, htw⟩ := Triple.set_products htr hadm t.1 t.2.1
-  have hb : ∑ i, batchCoef c.γ R i * h i = batchT c.γ R := batch_honest rows tr h hab htw hrows c.ε c.γ
-  refine ⟨?_, fun j => ?_⟩
-  · show ∑ i, batchCoef c.γ R i * head (Fin.append h t.2.2.1 + c.β • t.2.2.2) i =
-      batchT c.γ R + c.β * ∑ i, batchCoef c.γ R i * head t.2.2.2 i
-    rw [batch_split, hb]
-  · rw [enc_add, enc_smul]
-    rfl
 
 /-! ## Special honest-verifier zero knowledge -/
 

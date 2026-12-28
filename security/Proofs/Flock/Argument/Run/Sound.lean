@@ -45,8 +45,6 @@ its format and opens no coin against it, so every theorem here holds at each val
 would lose no soundness by dropping it.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model

@@ -19,8 +19,6 @@ and the window's cell. The deployed proof (`innerSrcE_of` of `InnerSlot`, `Inner
 * **`srcInnerZ`**: `SrcInnerZ` (`srcInnerZ_of_tau`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy
@@ -336,7 +334,6 @@ theorem pads_cell (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell) (r
 
 end YPads
 
-
 /-- **The source's `Y` is the view's** wherever the model's output keeps it: at an admitted coin (the view), and at a
 refused one where the cut sent repetition `r`'s `Y` (`Table.cut`). -/
 theorem srcZk_y (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
@@ -532,7 +529,6 @@ def SrcTauValZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Pr
       FlockComplete.Replay.InZ.tau (layZ t z) (padsZ t z cell r.val) o.2.2.2
           (FlockComplete.SimInner.cutCoins (liveCoin s c.2) l'.size) =
         FlockLevel3.GF128.val ((vZk s t z c w cell).tau r)
-
 
 section TauVal
 

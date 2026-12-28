@@ -19,8 +19,6 @@ assumption on the hash is made.
 * `knowledgeError_le_found`: `Masked.knowledgeError` with every prover term replaced by its finder's.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.StrictCR

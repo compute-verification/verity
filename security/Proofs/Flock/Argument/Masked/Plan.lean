@@ -35,8 +35,6 @@ the inner argument's `(N + 3)/|F| + (1 − δ)^q`). Soundness is stated with the
 no witness satisfies leaves the extractor nothing to return, so the knowledge bound bounds acceptance itself.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked.Plan
 
 open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge

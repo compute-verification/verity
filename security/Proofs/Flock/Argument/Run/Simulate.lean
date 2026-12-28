@@ -27,8 +27,6 @@ round by round (`Run/Follow.lean`), with the live coins as its coins.
   The masked table is another (`Masked/Simulate.lean`).
 -/
 
-set_option autoImplicit false
-
 universe u
 
 namespace FlockArgument
@@ -88,20 +86,6 @@ theorem roundScript_final : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L
     (roundScript dg w prover dec N).final L st b = repEnd prover L st b
   | [], _, _ => rfl
   | n :: L, st, b => roundScript_final L (roundNext prover st n b.1) b.2
-
-theorem repEnd_j : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L), (repEnd prover L st b).j = st.j + L.length
-  | [], _, _ => rfl
-  | n :: L, st, b => by
-    rw [repEnd, repEnd_j L]
-    simp [roundNext]
-    omega
-
-theorem repEnd_p : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L), (repEnd prover L st b).p = st.p + 2 * L.length
-  | [], _, _ => rfl
-  | n :: L, st, b => by
-    rw [repEnd, repEnd_p L]
-    simp [roundNext]
-    omega
 
 theorem repEnd_seen : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L),
     (repEnd prover L st b).seen = st.seen ++ CoinBits.list L b
@@ -283,8 +267,6 @@ structure Reps (s : Setting) (w : Wire s.spec.mPts) where
   capOf : ByteArray → Cp
   opens : Array ByteArray → Op
   none : Op
-
-instance Reps.instNonemptyOp {w : Wire s.spec.mPts} (G : Reps s w) : Nonempty G.Op := ⟨G.none⟩
 
 /-- Core's run ended and holds a message at every position. -/
 def AllArrived (s : Setting) (T : Except String History) : Prop :=

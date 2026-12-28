@@ -20,8 +20,6 @@ statement, the witness, the tape and the live coins. `Complete/Assembly.lean` pr
   rounds, from the transcript the step before it left.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model
@@ -113,7 +111,7 @@ structure Served (s : Setting) : Prop where
   table : Printable s.profile.files.tags.table
   /-- The rounds' domain prefix is printable ASCII; `RecordText.check` refuses a record with another. -/
   domain : Printable s.profile.files.tags.domainPrefix
-  /-- The sample is a JSON value of printable ASCII. A subset sample is (`printable_subset`); a stratified sample, which
+  /-- The sample is a JSON value of printable ASCII. A subset sample is; a stratified sample, which
   `ProvedScope.samplingDesignWhy` also takes, writes its templates' names. -/
   sample : PrintableJson s.sample
 

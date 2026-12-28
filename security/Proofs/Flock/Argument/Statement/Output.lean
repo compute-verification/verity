@@ -16,8 +16,6 @@ otherwise), so a returned word is no input of the unit.
 rows open there.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Flock FlockLevel3 FlockSoundness FlockSoundness.Model FlockSoundness.Discharge

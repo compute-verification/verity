@@ -16,8 +16,6 @@ From the deployed masked completeness's table-level theorems (`FlockComplete.ZkT
 * `file_size_le`: the file is at most the frame the executable computes for it (`Masked.proofBytes`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open _root_.Flock Transcript FlockComplete FlockDeploy FlockComplete.ZkTables FlockComplete.JsonRT FlockComplete.Replay

@@ -7,8 +7,6 @@ import Proofs.Flock.Argument.Masked.Final
 `q0At_opened`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy

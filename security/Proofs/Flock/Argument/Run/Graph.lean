@@ -13,8 +13,6 @@ the numbered reply the handler is (`Rounds.Handler.numbered`), with the verdict 
 about `runAtWith` for all replies is, through it, a statement about `graphRunAtWith` for all handlers.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock.Argument

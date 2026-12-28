@@ -8,8 +8,7 @@ import Proofs.Flock.Argument.Table.Numbers
 
 * Any table: `soundError` and `knowledgeError` under one bound `κ` on the collision probability of every
   finder `soundError_le_found` names (`FindersBelow`) are the oracle term, `κ`, and `√κ` times a coefficient
-  of the schedule alone (`soundError_le_kappa`, `knowledgeError_le_kappa`). Under `SHA512CRStrict` at a budget
-  `q` for each finder, `κ = q²/2^513` (`FindersBelow.of_CR`); the finders' budgets are not modelled.
+  of the schedule alone (`soundError_le_kappa`, `knowledgeError_le_kappa`).
 * At `m = 25` and a shape in range: `2^-205 + κ + 3368·√κ`, and at `2^(13+b)` reruns
   `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b` (`soundError_le_of_25`, `knowledgeError_le_25`).
 * At a setting: `sound_of_setting` and `knowledge_sound_of_setting` with those numbers
@@ -18,8 +17,6 @@ import Proofs.Flock.Argument.Table.Numbers
   is not a consequence of `PlanAgrees`, which holds at other sizes too.
 * A design that selects one child for each pair of challenges: the last section.
 -/
-
-set_option autoImplicit false
 
 namespace FlockArgument
 
@@ -165,16 +162,6 @@ theorem knowledgeError_le_25 (h25 : I.S.m = 25) (hst : (I.S.shape I.mPts).InRang
   have := mul_le_mul_of_nonneg_left (show 2 * rewindSum I.sch ≤ 1478 by linarith) (Real.sqrt_nonneg κ)
   exact hk.trans (add_le_add (add_le_add (add_le_add ht le_rfl) (by rw [mul_comm (1478 : ℝ)]; exact this))
     (add_le_add le_rfl hlist))
-
-/-- **Under `SHA512CRStrict` at the budget `q` for each named finder, `κ = q²/2^513`.** `Finder.CR` does not
-check that a finder stays within `q` evaluations: whoever instantiates it states an honest budget. -/
-theorem PlainTable.FindersBelow.of_CR {q : ℝ}
-    (h₀ : (adv₀FinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ).CR H q)
-    (hs : (selfFinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ).CR H q)
-    (hR : ∀ r ℓ,
-      (advRFinderL A H E Lf I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hk0 I.hm I.ptLocal I.mPts r ℓ σ).CR H q) :
-    I.FindersBelow H E Lf σ (q ^ 2 / 2 ^ (513 : ℝ)) :=
-  ⟨h₀.le, hs.le, fun r ℓ => (hR r ℓ).le⟩
 
 /-! ## At a setting -/
 
@@ -437,14 +424,6 @@ theorem accepted_rate {x : Extracted s Q' D' assign commit eval} (single : ∀ w
   rw [e]
   exact this
 
-/-- **The list term of the knowledge error at `m = 25` is below `1/32` above `32·2^13/e` reruns**: the
-bound is below one only if the children's knowledge errors average below `1/32`. -/
-theorem list_term_lt {K : ℝ} (h : 32 * 2 ^ 13 / Real.exp 1 < K) : (2 : ℝ) ^ 13 / (Real.exp 1 * K) < 1 / 32 := by
-  have he : 0 < Real.exp 1 := Real.exp_pos 1
-  have hK : 0 < K := lt_trans (by positivity) h
-  rw [div_lt_iff₀ (by positivity)]
-  rw [div_lt_iff₀ he] at h
-  nlinarith
 
 section AtBound
 

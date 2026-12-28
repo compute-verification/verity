@@ -13,7 +13,7 @@ honest output over the nonce and the model's randomness and hidden salts. This m
   at a reading `g` of the cell with fibers of one size (`PointAt`). `cellRandZk y c` is that reading at a `ZkTab`'s
   table: the executable layout's reading of a cell (`Masked.exeRead`, the deployed `TapeLayout.exe`'s), then the
   table's randomness with its revealed salts the leaves' (`Masked.tabRand`, the deployed `RefSession.randAt`'s); its
-  fibers have one size (`fibersEq_cellRandZk`, `pointZk_of_at`).
+  fibers have one size (`fibersEq_cellRandZk`).
 * **The run** (`pointAt_of_run`): two reply functions whose steps agree on every history one's run reaches give one run
   (`fold_congr`), so `PointAt` follows from `PointRunAt`: on those histories, at a prover's round, the honest reply is
   the reading's message.
@@ -31,8 +31,6 @@ honest output over the nonce and the model's randomness and hidden salts. This m
   prover's message at each reply position on Core's answers is the reading's. `Masked/Point.lean` proves it from parts
   at the headline's table.
 -/
-
-set_option autoImplicit false
 
 namespace FlockArgument.Masked
 
@@ -108,15 +106,11 @@ def PointAt (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts)
         (outExe (tabZk Tz t) (czZk s t Tz c) (witZk Tz t w) (g c x.2).1 (g c x.2).2))) c.1 c.2
 
 /-- **The deterministic refinement**: `PointAt` at a reading of the cell whose fibers have one size at every coin
-vector; at a `ZkTab`'s table, `cellRandZk` (`pointZk_of_at`). It follows from `PointAns` (`pointZk_of_ans`). -/
+vector; at a `ZkTab`'s table, `cellRandZk`. It follows from `PointAns` (`pointZk_of_ans`). -/
 def PointZk (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) : Prop :=
   ∃ g : ∀ c : Message × Live s, Claims.ZKMal.Masked.ExeCell →
       ((tabZk Tz t).T (czZk s t Tz c)).tab.Rand × (((tabZk Tz t).T (czZk s t Tz c)).tab.Hid → ZkView.Salt),
     (∀ c, Claims.ZKMal.FibersEq (g c)) ∧ PointAt s t Tz g
-
-/-- At a `ZkTab`'s table, `PointZk` is `PointAt` at the executable's reading `cellRandZk`. -/
-theorem pointZk_of_at (y : ZkHidden.ZkTab t) (h : PointAt s t y.table (cellRandZk y)) : PointZk s t y.table :=
-  ⟨cellRandZk y, fibersEq_cellRandZk y, h⟩
 
 /-- **`LawZk` from the pointwise refinement**: the window's uniform cell is read as the model's uniform randomness and
 hidden salts (`uniform_map_snd`), with the nonce beside it. -/

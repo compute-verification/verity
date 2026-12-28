@@ -14,8 +14,6 @@ facts and six value statements at our table (`ligHypZ_of`; the deployed `ligHypE
 `ligSumsZ` and `srcLigZ` are `Sources/Lig/Lane.lean`'s.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy

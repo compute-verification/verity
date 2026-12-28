@@ -16,8 +16,6 @@ The honest session at a built setting (`Built`), at every witness, tape and live
 None of them reads the statement: they hold at every witness.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument FlockSoundness

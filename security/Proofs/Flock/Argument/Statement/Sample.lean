@@ -18,8 +18,6 @@ unit alone; `table_rows`: its commitments are that unit's 128-byte slices of the
 holds a commitment per instance and port.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Flock FlockSoundness FlockSoundness.Discharge
