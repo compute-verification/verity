@@ -1,8 +1,10 @@
-import evidence.Constructions.Flock.Prover.Reduce
+import evidence.Constructions.Flock.Prover.ReduceGraph
+import evidence.Constructions.Flock.Verifier.SumcheckGraph
+import evidence.Constructions.Flock.Verifier.MaskedEqual
 
-/-! The reduce stage against the verifier's, at the smallest size the stage
-    admits: m = 13, two blocks of 128 columns of an identity circuit, so the
-    trace holds a·b = c with a = b = c. -/
+/-! The reduce stage's graph against the verifier's, at the smallest size the
+    stage admits: m = 13, in blocks of 128 columns of an identity circuit, so
+    the trace holds a·b = c with a = b = c. -/
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover.Check
 open _root_.Flock
@@ -49,35 +51,47 @@ def pads : Array F128 :=
 
 def root : ByteArray := ByteArray.mk #[9,9]
 
-/-- Run the prover from a fresh transcript. -/
-def proved (send : Sends) (pads : Option ByteArray) (tr : Table) : V (Reduced × Transcript) := do
-  let r ← go (reduce coins send st pads cap tr) (Transcript.init #[] dom,0)
-  pure (r.1.1,r.1.2)
+/-- **The prover's graph** from a fresh transcript: what it sent and the rounds it recorded. -/
+def reduceP (send : Sends) (pads : Option ByteArray) (tr : Table) : V (Reduced × Transcript) := do
+  let out ← Verity.Local.Flow.eval (fun _ => none) (reduceFlow coins send st pads cap) fun
+    | .table => ⟨.table,tr⟩
+    | .talk => ⟨.talk,(Transcript.init #[] dom,0)⟩
+    | _ => ⟨.element,0⟩
+  let r ← (out .reduced).as Kind.reduced
+  let t ← (out .talk).as Kind.talk
+  pure (r,t.1)
 
 def proofOf (r : Reduced) : _root_.Flock.Proof :=
   { (default : _root_.Flock.Proof) with cap := #[cap], zerocheck := r.zerocheck, lincheck := r.lincheck }
 
-/-- The verifier's sumchecks on the prover's proof and recorded rounds; in
-    the clear an equation refuses, behind the pads it is a constraint that
-    must hold on them. -/
+open Verity.Flock.Argument.Verifier in
+/-- **The verifier's graph** on a proof and the recorded rounds: the reduced
+    claims, once every recorded round is read. -/
+def sumchecksV (v : Variant) (h : Held v.Value) (p : v.Proof) (t : Transcript) : V (Verity.Flock.Argument.Verifier.Reduced v.Value) := do
+  let out ← Verity.Local.Flow.eval (truth v) (sumcheckFlow v h st) fun
+    | .proof => ⟨.proof,p⟩
+    | .transcript => ⟨.transcript,Transcript.init t.rounds dom⟩
+    | _ => ⟨.element,0⟩
+  let r ← (out .reduced).as Verity.Flock.Argument.Verifier.Kind.reduced
+  let t' ← (out .transcript).as Verity.Flock.Argument.Verifier.Kind.transcript
+  if t'.k == t.rounds.size then pure r else throw "rounds left unread"
+
+/-- In the clear an equation refuses. -/
 def clearAccepts (tr : Table) : Bool :=
-  match proved clear none tr with
+  match reduceP clear none tr with
   | .error _ => false
-  | .ok (r,t) =>
-    match (Verity.Flock.Argument.Verifier.sumchecks Verity.Flock.Argument.Verifier.clear st none (proofOf r)).run
-        (Transcript.init t.rounds dom) with
-    | .ok (_,t') => t'.k == t.rounds.size
-    | .error _ => false
+  | .ok (r,t) => (sumchecksV Verity.Flock.Argument.Verifier.plain Verity.Flock.Argument.Verifier.clear (proofOf r) t).toBool
 
 def holds (h : Array F128) (l : _root_.Flock.Zk.Lin) : Bool := (l.c + dot l.a h).isZero
 
+/-- Behind the pads an equation is a constraint, which must hold on them. -/
 def maskedAccepts (tr : Table) : Bool :=
-  match proved (behind lay pads) (some root) tr with
+  match reduceP (behind lay pads) (some root) tr with
   | .error _ => false
   | .ok (r,t) =>
-    match (Verity.Flock.Argument.Verifier.sumchecks (Verity.Flock.Argument.Verifier.behind lay) st (some root)
-        (proofOf r)).run (Transcript.init t.rounds dom) with
-    | .ok (red,t') => t'.k == t.rounds.size && red.constraints.size == 3 && red.constraints.all (holds pads ·.2)
+    let p : _root_.Flock.Zk.ZkProof := { proof := proofOf r, level0 := default, inner := { (default : _root_.Flock.Zk.InnerProof) with root } }
+    match sumchecksV Verity.Flock.Argument.Verifier.masked (Verity.Flock.Argument.Verifier.behind lay) p t with
+    | .ok red => red.constraints.size == 3 && red.constraints.all (holds pads ·.2)
     | .error _ => false
 
 #guard clearAccepts honest

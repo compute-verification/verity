@@ -112,12 +112,12 @@ def zerocheck (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) (tr : 
   let rows' := (send.row .ab rows.1,send.row .c rows.2)
   let z ← firstCoin ch rows'
   let pc := dot (lagrange nodesL den6Inv z) rows.2
-  let (tabs,rho,rounds) ← steps ((zerocheckRounds st.m).round ch send r) (st.m - 6) (zerocheckTables st tr z,#[],#[])
-  let fa := tabs.1[0]!
-  let fb := tabs.2[0]!
-  let fs' := (send.one .finalA fa,send.one .finalB fb)
+  let res ← steps ((zerocheckRounds st.m).round ch send r) (st.m - 6) (zerocheckTables st tr z,#[],#[])
+  let fs := (res.1.1[0]!,res.1.2[0]!)
+  let fs' := (send.one .finalA fs.1,send.one .finalB fs.2)
   finals fs'
-  return (⟨rows'.1,rows'.2,rounds,fs'.1,fs'.2,send.one .finalC pc⟩,{ z, rho, rRest := r, vA := fa, vB := fb, vC := pc })
+  return (⟨rows'.1,rows'.2,res.2.2,fs'.1,fs'.2,send.one .finalC pc⟩,
+    { z, rho := res.2.1, rRest := r, vA := fs.1, vB := fs.2, vC := pc })
 
 def lincheckCoins : PM C (F128 × F128) := do
   liftTM (label "flock-lincheck-v0")
@@ -144,10 +144,10 @@ def lastCoin (zp : Array F128) : PM C F128 := do
 def lincheck (st : Reducing) (tr : Table) (zc : ZcOut) : PM C (LincheckProof × LcOut) := do
   let coins ← lincheckCoins ch
   let tabs ← liftM (lincheckTables st tr zc coins)
-  let (tabs,ts,rounds) ← steps (lincheckRounds.round ch send #[]) (st.fold.kLog - 6) (tabs,#[],#[])
-  let zp' := send.row .zPartial tabs.2
+  let res ← steps (lincheckRounds.round ch send zc.rRest) (st.fold.kLog - 6) (tabs,#[],#[])
+  let zp' := send.row .zPartial res.1.2
   let rPrime ← lastCoin ch zp'
-  return (⟨rounds,zp'⟩,{ w := dot (skipWeights rPrime) tabs.2, rPrime, rIn := ts.reverse })
+  return (⟨res.2.2,zp'⟩,{ w := dot (skipWeights rPrime) res.1.2, rPrime, rIn := res.2.1.reverse })
 
 /-- What the reduce stage leaves: the proof's two parts as sent, and the
     true values the ring switch's claims are made of. -/
@@ -159,8 +159,8 @@ structure Reduced where
 
 /-- **The reduce stage**: the zerocheck, then the lincheck. -/
 def reduce (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) (tr : Table) : PM C Reduced := do
-  let (zp,zc) ← zerocheck ch send st pads cap tr
-  let (lp,lc) ← lincheck ch send st tr zc
-  return ⟨zp,lp,zc,lc⟩
+  let z ← zerocheck ch send st pads cap tr
+  let l ← lincheck ch send st tr z.2
+  return ⟨z.1,l.1,z.2,l.2⟩
 
 end Verity.Flock.Argument.Prover
