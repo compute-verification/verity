@@ -57,6 +57,8 @@ A later protocol (proof of useful space, forced reads) would start from memory t
 bits of what was there before. No theorem of Core's reads it yet. First missing hypothesis: a bound on
 the bits out; the deployed list measures none.
 
-The deployed protocol differs: the verifier derives and sends the session id; the fill comes in chunks;
-each answer is tested at the next index; record and signature are one message, and a batch in it holds a
-wrong count and a digest; the count is in the evidence, tied to its span; the largest ratio is computed. -/
+`Refines.lean`, in the proofs package, ties the deployed check to `accepts` (`refines`, ONE execution, no
+assumption), and its published formula to `threshold` (`counted_publishes`). It ties the verifier's check
+alone: the deployed rounds are not this graph's. There the verifier derives and sends the session id, the
+fill comes in chunks, each answer is tested at the next index, record and signature are one message, and
+the count is in the evidence. -/
