@@ -1,61 +1,8 @@
+import evidence.Constructions.Flock.Verifier.Runs
 import evidence.Constructions.Flock.Verifier.Decision
 
-/-! How many steps an accepted evaluation runs, from the graph alone. The
-    two arms of the one conditional, a Merkle level's, have one step each. -/
+/-! The decision's steps, graph by graph. -/
 set_option autoImplicit false
-namespace Verity.Local
-
-/-- The steps an evaluation runs when it is not refused: a conditional runs
-    its longer arm at most. -/
-def workOf {Op : Nat → Type _} {W : Nat → Type → Type} {I O : Type} : Dataflow Op W I O → Nat
-  | .ret _ => 0
-  | .apply _ _ rest => 1 + workOf rest
-  | .letMany _ _ rest => workOf rest
-  | .cond _ t e rest => max (workOf t) (workOf e) + workOf rest
-  | .loop (n := n) body _ rest => ((List.finRange n).map fun i => workOf (body i)).sum + workOf rest
-
-section Laws
-variable {Op : Nat → Type _} {W : Nat → Type → Type} {I J O : Type}
-
-theorem work_rewire (p : Dataflow Op W I O) (f : I → J) : workOf (p.rewire f) = workOf p := by
-  induction p generalizing J <;> simp_all [Dataflow.rewire,workOf]
-
-theorem work_pipe (p : Dataflow Op W I J) (q : Dataflow Op W J O) : workOf (p.pipe q) = workOf p + workOf q := by
-  induction p <;> simp_all [Dataflow.pipe,workOf,work_rewire,Nat.add_assoc]
-
-theorem work_plug (p : Dataflow Op W I J) (q : Dataflow Op W (I ⊕ J) O) : workOf (p.plug q) = workOf p + workOf q := by
-  induction p generalizing O <;> simp_all [Dataflow.plug,workOf,work_rewire,Nat.add_assoc]
-
-variable {K S X Y R : Type} {ty : K → Type} [DecidableEq I]
-
-omit [DecidableEq I] in
-theorem work_ret (refs : O → I) : workOf (Dataflow.ret refs : Flow ty I O) = 0 := rfl
-
-theorem work_bind {n : Nat} (w : I) (s : Step ty n) (args : Vector I n) (rest : Flow ty I O) :
-    workOf (Flow.bind w s args rest) = 1 + workOf rest := by
-  simp [Flow.bind,workOf,work_rewire]
-
-omit [DecidableEq I] in
-theorem work_sub (p : Flow ty J R) (reads : J → I) (out : I → Option R) (rest : Flow ty I O) :
-    workOf (Flow.sub p reads out rest) = workOf p + workOf rest := by
-  simp [Flow.sub,work_plug,work_rewire]
-
-theorem work_choose (w test : I) (yes no : Flow ty I Unit) (rest : Flow ty I O) :
-    workOf (Flow.choose w test yes no rest) = max (workOf yes) (workOf no) + workOf rest := by
-  simp [Flow.choose,workOf,work_pipe,work_rewire]
-
-theorem work_rounds {n : Nat} (body : Fin n → Flow ty J S) (reads : J → S ⊕ I) (carry : S → I)
-    (back : I → Option S) (rest : Flow ty I O) :
-    workOf (Flow.rounds body reads carry back rest) =
-      ((List.finRange n).map fun i => workOf (body i)).sum + workOf rest := by
-  simp [Flow.rounds,Flow.loop,workOf,work_pipe,work_rewire]
-
-/-- A loop whose bodies all have the same work. -/
-theorem work_same {n : Nat} (f : Fin n → Nat) (k : Nat) (same : ∀ i, f i = k) : ((List.finRange n).map f).sum = n*k := by
-  simp [show f = fun _ => k from funext same,List.map_const']
-end Laws
-end Verity.Local
-
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock
 open Verity.Local

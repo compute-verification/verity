@@ -26,7 +26,7 @@ declare -A seen
 modules=(evidence.Constructions.Flock.Verifier.{Flow,Carry,Held,Sumchecks,PlainSumchecks,MaskedSumchecks,Variant,Steps,\
 SumcheckGraph,Decision,Equal,PlainEqual,MaskedEqual,MerklePath,\
 MerkleCheck,Opening,Levels,PlainOpening,MaskedOpening,Positions,QueriesGraph,Settle,Recorded,SettleGraph,OpeningGraph,Inner,InnerGraph,\
-LinkClaims,RingSwitchGraph,FramesGraph,Work})
+LinkClaims,RingSwitchGraph,FramesGraph,Runs,Work,Totals})
 for m in "${modules[@]}"; do rule "$m"; done
 oleans=("${modules[@]//.//}")
 oleans=("${oleans[@]/%/.olean}")
