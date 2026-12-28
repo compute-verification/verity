@@ -18,6 +18,7 @@ theorem plain_rep (comm : Comm) (assoc : Assoc) (spec : SessionSpec) (st : Setup
     (files : Array ByteArray) :
     _root_.Flock.verifyRep spec st sch sess 0 r files[r]! = repCheck plain spec st (sch,pad) r sess files := by
   unfold _root_.Flock.verifyRep repCheck streamOf repName consumed rootOk shapeOf
+  simp only [← plain_decode]
   simp only [plain,throw_bind,refuse_bind]
   split
   · rename_i stream found

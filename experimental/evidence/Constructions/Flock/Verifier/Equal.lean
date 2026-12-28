@@ -14,7 +14,7 @@ variable (v : Variant)
 /-- The work of one repetition, as Core lists a graph's operations. -/
 theorem rep_names (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     Flow.names (rep v links spec st sch r) =
-      ["stream","link claims","decode","admit","start"] ++ Flow.names (sumcheckFlow v (v.held st sch.1) (v.reducing st)) ++
+      ["stream","link claims","proof file"] ++ Flow.names (decodeFlow v (shapeOf v st sch.1 links)) ++ ["admit","start"] ++ Flow.names (sumcheckFlow v (v.held st sch.1) (v.reducing st)) ++
       ["claims"] ++ Flow.names (ringSwitchFlow v (2 + links)) ++ Flow.names (openingFlow v st.merkle sch r) ++ ["transcript"] ++
       (match v.closing with | none => [] | some c => Flow.names (closeFlow v c st sch.1)) ++ ["consumed","root"] := by
   have last : ∀ {O : Type} (rest : Flow (Kind.type v) RepWire O), Flow.names (ending v st sch.1 rest) =
@@ -32,7 +32,7 @@ def repCheck (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × N
     (sess : RunRecord) (files : Array ByteArray) : V ByteArray := do
   let stream ← streamOf spec r sess
   let extras ← st.extra sess.points
-  let p ← v.decode (shapeOf v st sch.1 extras) files[r]!
+  let p ← v.decode (shapeOf v st sch.1 extras.size) files[r]!
   v.admit st sch.1 p
   let red ← (sumchecks (v.held st sch.1) (v.reducing st) (v.pads p) (v.inner p)).run (startOf spec r stream)
   let sw ← (ringSwitch st.m (sumcheckClaims v st p red.1 ++ extras) (v.inner p).ringSwitches).run red.2
@@ -73,7 +73,10 @@ theorem rep_eval (links : Nat) (spec : SessionSpec) (st : Setup)
     Flow.eval (truth v) (rep v links spec st sch r) x =
       (fun cap _ => (⟨.bytes,cap⟩ : Val (Kind.type v))) <$> repCheck v spec st sch r sess files := by
   evaluate [rep,repCheck,Flow.eval_sub,hs,hf]
-  refine bind_congr fun stream => bind_congr_ok fun extras linked => bind_congr fun p => bind_congr fun _ => ?_
+  refine bind_congr fun stream => bind_congr_ok fun extras linked => ?_
+  rw [decode_flow v _ files[r]! _ (by rfl),count extras linked]
+  evaluate [onto,hs,Flow.eval_sub]
+  refine bind_congr fun p => bind_congr fun _ => ?_
   rw [sumcheckFlow_eval v (truth v) _ _ p (startOf spec r stream) _ rfl rfl]
   evaluate [Flow.eval_sub,hs,sumcheckLeaves,settled]
   refine bind_congr fun red => ?_

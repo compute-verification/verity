@@ -3,6 +3,7 @@ import evidence.Constructions.Flock.Verifier.PlainSumchecks
 import evidence.Constructions.Flock.Verifier.MaskedSumchecks
 import evidence.Constructions.Flock.Verifier.PlainOpening
 import evidence.Constructions.Flock.Verifier.MaskedOpening
+import evidence.Constructions.Flock.Verifier.OneEncoding
 
 /-! What the verifier's decision is made of: the kinds of its wires, and the
     places where plain and masked Flock differ, as one record of arguments.
@@ -33,7 +34,11 @@ structure Variant where
   schedule : Setup → V (_root_.Flock.Schedule × Nat)
   Proof : Type
   saltLen : Setup → Option Nat
-  decode : Shape → ByteArray → V Proof
+  /-- what the proof file holds, and its layout -/
+  item : Item
+  layout : Shape → Layout item
+  /-- the test of where the layout ended, in the file it was read from -/
+  finish : ByteArray → item.type → Nat → V Proof
   /-- refusals on the decoded proof, before any coin is replayed -/
   admit : Setup → _root_.Flock.Schedule → Proof → V Unit
   /-- the proof in plain Flock's form: masked Flock's holds one, its values masked -/
@@ -52,6 +57,11 @@ structure Variant where
   blinding : Option (Proof → _root_.Flock.Zk.Level0Msgs)
   /-- the inner proof that ends a masked repetition -/
   closing : Option (Closing Proof Value)
+
+/-- A proof file's proof: its layout read from the first byte, then the end. -/
+def Variant.decode (v : Variant) (sh : Shape) (file : ByteArray) : V v.Proof := do
+  let (x,r) ← (v.layout sh).run.run ⟨file,0⟩
+  v.finish file x r.pos
 
 /-- The end of a repetition. -/
 def Variant.close (v : Variant) (st : Setup) (sch : _root_.Flock.Schedule) (p : v.Proof) (r : Reduced v.Value)
@@ -85,6 +95,8 @@ inductive Kind where
   | words | folded | sample | rowClaim
   -- the inner proof's wires
   | inner | forms | form
+  -- the proof file's wires: a part of it, and the reader after it
+  | part (a : Item)
   deriving DecidableEq, Repr
 
 /-- The type of the values on a wire of each kind. A drawn result
@@ -134,6 +146,7 @@ inductive Kind where
   | .inner => _root_.Flock.Zk.InnerProof
   | .forms => Array (String × _root_.Flock.Zk.Lin)
   | .form => _root_.Flock.Zk.Lin
+  | .part a => a.type × Reader
 
 /-- What a conditional reads on its test wire. -/
 def truth (v : Variant) : Verity.Local.Val (Kind.type v) → Option Bool
@@ -150,7 +163,9 @@ def truth (v : Variant) : Verity.Local.Val (Kind.type v) → Option Bool
     | none => throw s!"m = {st.m}: no fast100 schedule"
   Proof := Proof
   saltLen := fun st => if st.merkle.saltBytes = 0 && !st.openedSalts then none else some st.merkle.saltBytes
-  decode := _root_.Flock.decodeProof
+  item := .proof
+  layout := fun sh => proofLayout sh 0
+  finish := plainEnd
   admit := fun st sch p =>
     if p.params != pcsParams st.merkle sch then throw "R7/F2: the proof's PCS parameters are not the pinned fast100 parameters"
     else pure ()
@@ -163,5 +178,9 @@ def truth (v : Variant) : Verity.Local.Val (Kind.type v) → Option Bool
   claimed := fun x _ _ => x
   blinding := none
   closing := none
+
+/-- Plain Flock's deployed decoder is its layout's. -/
+theorem plain_decode (sh : Shape) (file : ByteArray) : plain.decode sh file = _root_.Flock.decodeProof sh file :=
+  (decodeProof_run sh file).symm
 
 end Verity.Flock.Argument.Verifier

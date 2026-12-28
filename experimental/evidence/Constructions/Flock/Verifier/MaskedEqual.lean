@@ -7,6 +7,12 @@ set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock
 open Lean (Json)
+open Verity.Local
+
+/-- The end of a masked file: the layout's. -/
+def maskedEnd (file : ByteArray) (p : _root_.Flock.Zk.ZkProof) (stop : Nat) : V _root_.Flock.Zk.ZkProof :=
+  if stop = file.size then pure p
+  else throw s!"zk proof: the file has {file.size} bytes and its encoding ends at byte {stop}"
 
 @[reducible] def masked : Variant where
   zk := true
@@ -17,7 +23,9 @@ open Lean (Json)
   schedule := fun st => _root_.Flock.Zk.schedule st.wideLeaf st.m
   Proof := _root_.Flock.Zk.ZkProof
   saltLen := fun st => if st.merkle.saltBytes = 0 then none else some st.merkle.saltBytes
-  decode := _root_.Flock.Zk.decode
+  item := .masked
+  layout := maskedLayout
+  finish := maskedEnd
   admit := fun st sch zp => do
     if zp.proof.params != pcsParams st.merkle sch then
       throw "R7/F2: the proof's PCS parameters are not the pinned fast100 parameters"
@@ -41,6 +49,27 @@ open Lean (Json)
           (_root_.Flock.Zk.claimCheck rp.claims[0]! zp.proof.ringSwitches[0]!)),
         ("ring switch c",rp.cValue.addConst
           (_root_.Flock.Zk.claimCheck rp.claims[1]! zp.proof.ringSwitches[1]!))] ++ lg }
+
+/-- Masked Flock's deployed decoder is its layout's. -/
+theorem masked_decode (sh : Shape) (file : ByteArray) : masked.decode sh file = _root_.Flock.Zk.decode sh file := by
+  unfold _root_.Flock.Zk.decode Reader.runAll Variant.decode
+  rw [masked_run]
+  dsimp only [masked]
+  cases (maskedLayout sh).run.run ⟨file,0⟩ with
+  | error e => rfl
+  | ok a =>
+    by_cases stop : a.2.pos = file.size <;> simp only [ok_bind,maskedEnd,stop,↓reduceIte] <;> rfl
+
+/-- Both decoders as one graph: the layout is the variant's. -/
+theorem plain_decode_flow (sh : Shape) (file : ByteArray) (x : FileWire → Val (Kind.type plain)) (h : x .file = ⟨.bytes,file⟩) :
+    Flow.eval (truth plain) (decodeFlow plain sh) x =
+      (fun p _ => (⟨.proof,p⟩ : Val (Kind.type plain))) <$> _root_.Flock.decodeProof sh file := by
+  rw [decode_flow plain sh file x h,plain_decode]
+
+theorem masked_decode_flow (sh : Shape) (file : ByteArray) (x : FileWire → Val (Kind.type masked)) (h : x .file = ⟨.bytes,file⟩) :
+    Flow.eval (truth masked) (decodeFlow masked sh) x =
+      (fun p _ => (⟨.proof,p⟩ : Val (Kind.type masked))) <$> _root_.Flock.Zk.decode sh file := by
+  rw [decode_flow masked sh file x h,masked_decode]
 
 open _root_.Flock.Transcript in
 theorem lift_through {α β : Type} (x : V α) (g : α → β) (k : β → TM Unit) :
@@ -84,6 +113,7 @@ theorem masked_rep (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedul
     _root_.Flock.Zk.verifyRep spec st sch pad sess 0 r files[r]! =
       repCheck masked spec st (sch,pad) r sess files := by
   unfold _root_.Flock.Zk.verifyRep repCheck streamOf repName consumed rootOk shapeOf
+  simp only [← masked_decode]
   simp only [masked,throw_bind,refuse_bind]
   split
   · rename_i stream found

@@ -2,6 +2,7 @@ import evidence.Constructions.Flock.Verifier.FramesGraph
 import evidence.Constructions.Flock.Verifier.RingSwitchGraph
 import evidence.Constructions.Flock.Verifier.OpeningGraph
 import evidence.Constructions.Flock.Verifier.InnerGraph
+import evidence.Constructions.Flock.Verifier.LayoutGraph
 
 /-! The verifier's decision as one Core dataflow, for plain and masked Flock:
     the frames, the record, the statement, the session's checks, one body
@@ -16,7 +17,7 @@ open Lean (Json)
 
 /-- The wires of one repetition's check. -/
 inductive RepWire where
-  | session | files | stream | extras | claims | proof | unit | reduced | switched | opened | transcript | cap
+  | session | files | file | stream | extras | claims | proof | unit | reduced | switched | opened | transcript | cap
   deriving DecidableEq
 
 /-- The wires of the decision. -/
@@ -73,15 +74,15 @@ def ending {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest : Flow (K
   | none => rest
   | some c => Flow.sub (closeFlow v c st sch) closeReads closeLeaves rest
 
-/-- Repetition r of the one table: decode its proof file, replay its coins
+/-- Repetition r of the one table: decode its proof file by its layout, replay its coins
     through the sumchecks, the ring switch and the opening, and return the
     proof's root. The statement adds `links` claims to the sumchecks' two. -/
 def rep (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     Flow (Kind.type v) RepWire Unit :=
   Flow.bind .stream (.unary "stream" .session .stream (streamOf spec r)) #v[.session] <|
   Flow.bind .extras (.unary "link claims" .session .claims fun (sess : RunRecord) => st.extra sess.points) #v[.session] <|
-  Flow.bind .proof (.binary "decode" .claims .files .proof
-    fun (extras : Array Claim) (files : Array ByteArray) => v.decode (shapeOf v st sch.1 extras) files[r]!) #v[.extras,.files] <|
+  Flow.bind .file (.unary "proof file" .files .bytes fun (files : Array ByteArray) => pure files[r]!) #v[.files] <|
+  Flow.sub (decodeFlow v (shapeOf v st sch.1 links)) (fun _ => .file) (onto .proof) <|
   Flow.bind .unit (.unary "admit" .proof .unit (v.admit st sch.1)) #v[.proof] <|
   Flow.bind .transcript (.unary "start" .stream .transcript fun (stream : StreamRec) => pure (startOf spec r stream))
     #v[.stream] <|

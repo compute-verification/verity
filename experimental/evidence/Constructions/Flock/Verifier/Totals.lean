@@ -48,7 +48,7 @@ theorem ending_even {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest 
 
 theorem rep_even (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     Even (rep v links spec st sch r) := by
-  arms [rep,ending_even,opening_even,ringSwitchFlow,claimFlow,sumcheckFlow,roundFlow]
+  arms [rep,(decode_work v _).2,ending_even,opening_even,ringSwitchFlow,claimFlow,sumcheckFlow,roundFlow]
 
 theorem item_even {X Y : Type} (p : Flow (Kind.type v) X Y) : Even (item v p) ↔ Even p := by
   simp only [item,even_pipe,even_rewire,even_ret,and_true]
@@ -72,6 +72,8 @@ structure Size where
   inner : Option Nat
   /-- level 0 has lanes of its own -/
   hides : Bool
+  /-- the steps of a proof file's decoding -/
+  decoding : Nat
 
 def Size.settle (z : Size) : Nat :=
   8 + 4*oodCount z.schedule + ((List.finRange (rowCount z.schedule)).map fun c => 6 + 3*queryCount (lvl z.schedule c.val)).sum
@@ -86,33 +88,44 @@ def Size.closing (z : Size) : Nat :=
   | some depth => 21 + _root_.Flock.Zk.Q*(7 + 4*depth)
 
 def Size.repetition (z : Size) : Nat :=
-  9 + (25 + 6*(z.m - 6) + 6*(z.kLog - 6)) + (7 + 10*(2 + z.links)) + z.opening + z.closing
+  9 + z.decoding + (25 + 6*(z.m - 6) + 6*(z.kLog - 6)) + (7 + 10*(2 + z.links)) + z.opening + z.closing
 
 def Size.decision (z : Size) : Nat := 18 + 2*z.repetition
 
 def sizeOf (st : Setup) (links : Nat) (sch : _root_.Flock.Schedule) : Size :=
   { m := (v.reducing st).m, kLog := (v.reducing st).kLog, links, schedule := sch,
-    inner := v.closing.map fun c => innerDepth (c.layout st sch), hides := v.blinding.isSome }
+    inner := v.closing.map fun c => innerDepth (c.layout st sch), hides := v.blinding.isSome,
+    decoding := decodeWork v (shapeOf v st sch links) }
 
-/-- A statement of 2^m rows at the deployed schedules. No count reads the
-    Merkle scheme: a digest is one step, whatever it hashes. -/
+/-- The shape of a proof file whose rows are salted, as `hm96-sha512` leaves are. -/
+def salted (m kLog links : Nat) (sch : _root_.Flock.Schedule) : Shape :=
+  { m, kLog, claims := 2 + links, sched := sch, hashLen := 64, saltLen := some 192 }
+
+/-- A statement of 2^m rows at the deployed schedules. Of the Merkle scheme
+    the counts read only whether rows are salted: a digest is one step,
+    whatever it hashes, and one read, whatever its width. -/
 def plainSize (m kLog links : Nat) : Option Size :=
-  (fast100 m).map fun sch => { m, kLog, links, schedule := sch, inner := none, hides := false }
+  (fast100 m).map fun sch =>
+    ⟨m,kLog,links,sch,none,false,(proofLayout (salted m kLog links sch) 0).work + 2⟩
 
 def maskedSize (m kLog links : Nat) : Option Size :=
   match _root_.Flock.Zk.schedule false m with
-  | .ok sch => some ⟨m,kLog,links,sch.1,some (innerDepth (_root_.Flock.Zk.PadLayout.new m kLog sch.1.k0)),true⟩
+  | .ok sch => some ⟨m,kLog,links,sch.1,some (innerDepth (_root_.Flock.Zk.PadLayout.new m kLog sch.1.k0)),true,
+    (maskedLayout (salted m kLog links sch.1)).work + 2⟩
   | .error _ => none
 
--- At kLog = 6 and no links. Each further kLog adds 12 steps while the inner
--- tree keeps its depth, 12 at these sizes, and each link 20.
-#guard [22,25,28].map (fun m => (plainSize m 6 0).map Size.decision) = [some 18246,some 29704,some 50678]
+-- At kLog = 6 and no links: the whole decision, and one file's decoding.
+#guard [22,25,28].map (fun m => (plainSize m 6 0).map fun z => (z.decision,z.decoding)) =
+  [some (94980,38367),some (116672,43484),some (109136,29229)]
 -- Masked Flock has no schedule below m = 25.
-#guard [22,25,28].map (fun m => (maskedSize m 6 0).map Size.decision) = [none,some 52046,some 70636]
+#guard [22,25,28].map (fun m => (maskedSize m 6 0).map fun z => (z.decision,z.decoding)) =
+  [none,some (183328,65641),some (154980,42172)]
+-- Each further kLog adds 20 steps, or 32 in masked Flock while the inner tree
+-- keeps its depth, 12 at these sizes. Each link adds 542.
 #guard [25,28].all fun m => (List.range' 6 18).all fun kLog => [0,3].all fun links =>
   (maskedSize m kLog links).any fun z => z.inner = some 12 ∧
-    some (z.decision - 12*(kLog - 6) - 20*links) = (maskedSize m 6 0).map Size.decision
-#guard [22,25,28].all fun m => (plainSize m 20 3).map Size.decision = (plainSize m 6 0).map fun z => z.decision + 12*14 + 60
+    some (z.decision - 32*(kLog - 6) - 542*links) = (maskedSize m 6 0).map Size.decision
+#guard [22,25,28].all fun m => (plainSize m 20 3).map Size.decision = (plainSize m 6 0).map fun z => z.decision + 20*14 + 542*3
 
 theorem repetition_work (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     workOf (rep v links spec st sch r) = (sizeOf v st links sch.1).repetition := by
