@@ -1,6 +1,7 @@
 import constructions.ForcedReads.Instance
 import constructions.ForcedReads.Numbers
 import constructions.ForcedReads.Open
+import constructions.ForcedReads.Writers
 
 /-! # Forced memory reads
 
@@ -8,8 +9,8 @@ A prover commits to blocks; the verifier keys each with a fresh seed σ and the 
 E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s, E). Blocks are re-keyed.
 The run is P passes, each closed by its own sample coin, which opens some of its reads; P, each pass's
 events and the widths are declared. The audit wants traffic in every pass. Order: Codec, Protocol, Honest,
-Expiry, Sound, Count, Staged, Encoding, Scripted, Device, Rules, Seeds, Join, Passes, Headline, Numbers,
-Instance, Open.
+Expiry, Sound, Count, Staged, Encoding, Scripted, Device, Rules, Seeds, Join, Writers, Passes, Headline,
+Numbers, Instance, Open.
 
 ## (i) What is fixed before what
 
@@ -19,9 +20,12 @@ Instance, Open.
 - Under both resealing rules (keys expire; new data waits) every credited block's commitment is fixed
   before every key in use (`data_before_keys`, `credited_commitment_before_key`); without either rule a
   sequence violates it and the stacking run is accepted (`without_keys_expire`, `without_new_data_waits`).
-- ONE pair of executions, hardware `Causal` (the memory holds a pair's word only once its key is drawn;
-  data is written before its key): a write's data does not vary with the words under its key or a later
-  one (`data_before_key`), nor, under both rules, a credited block's with the word under any key in use.
+- ONE pair of executions of a run, hardware `Hardware` of each pass's device (it carries into its pass
+  any function of the words under the keys drawn before the pass; the memory tells it a pair's word
+  only once the pair's key is drawn), each pass's writer the run's (`RunWriter`): the data of every
+  write of the run does not vary with the words under its key or a later one (`run_data_before_key`),
+  nor, under both rules, a credited block's with the word under any key in use
+  (`credited_data_before_keys`).
 
 ## (ii) What acceptance establishes
 
@@ -57,9 +61,14 @@ pass that opens no collision and whose seeds are distinct and no earlier read's,
 coin samples carries the pass's device's digest, H of the encoding the read is of. So a short run has a
 short pass (`run_short`), counted given all before it (`pass`, `passes_count`). Any strategy: an opened
 read carries H(seed, Encode(key, B)) for data B its commitment opens to (`passes_fix_digests`).
-THE RULES give `whole` and `fixed` (`under_rules`): under both rules and `Causal`, for the family of
+THE RULES give `whole` and `fixed` (`under_rules`): under both rules, the writer's data fixed before
+its key (`Causal`; in a run from `Hardware` of each pass's device, `run_causal`), for the family of
 memories given the words under keys no longer in use, the credited pairs being in use and the decoded
 pairs of credited blocks; every word under a key in use is counted, a block's not yet credited too.
+The `space` bits carried into a pass may vary with every word under a key drawn before it, in use or
+not: no rule on what is carried across a pass is needed. THE WRITER (`writers_agree`), ONE execution:
+with each pass's writer the run's and no re-key of a block never written, the count's decode call
+returns at a pair's word the data the run's codec carries there; `headline` does not ask it.
 Without a rule the count fails: a writer puts block 0's encoding as block 1's data; each pass a device
 that carries nothing loads block 1's encoding, decodes it and answers both reads: two passes of Core's
 graph, accepted on every coin, K bits loaded a pass for two credited pairs (`Toy.stackedPasses`, evaluated).
@@ -78,7 +87,5 @@ space − b·F − slack bits of traffic (`period_forces`, `Numbers.valleys`). O
 2. Decode. (a) `YoungDecodes`: a decode of a block not yet credited is a load here, K bits charged; to
    prove, for data that is a word: it pays for itself. (b) `Search`: t decode calls name a key's hidden
    word on a share at most t/(q − t) (`decoded_true`), for the true inverse.
-3. `WritersAgree`: the count's decode answers with `prior`'s data, the run's codec carries the write's
-   pass's; `headline` does not ask that they agree. `Causal` on `upTo`'s events makes `held` constant.
-4. `Region` for a concrete codec; time is not in the model, and no codec exists at 4.5 to 10 s. Core
+3. `Region` for a concrete codec; time is not in the model, and no codec exists at 4.5 to 10 s. Core
    lacks a loop whose length a party decides, so P and the events are declared. -/

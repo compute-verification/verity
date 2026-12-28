@@ -310,20 +310,22 @@ def opensCollision (p : Nat) (st : Stage N n R Z Q D k Load space b) : Bool :=
     (fun i => saltRun M H0 passes sts slots (origin passes.flatten (keyRead st.dev st.z H0 (upTo passes p) slots (M,st.v) i)))
     (cut C commit) R ((st.reveal (M,st.v) st.coin).map (· % 2^O))
 
+theorem flatten_at (p : Nat) :
+    passes.flatten = (passes.take p).flatten ++ (passes.getD p [] ++ (passes.drop (p+1)).flatten) := by
+  conv => lhs; rw [← List.take_append_drop p passes]
+  rw [List.flatten_append]
+  congr 1
+  cases h : passes[p]? with
+  | none =>
+    have := List.getElem?_eq_none_iff.mp h
+    simp [List.getD_eq_getElem?_getD,h,List.drop_eq_nil_of_le this,List.drop_eq_nil_of_le (Nat.le_succ_of_le this)]
+  | some es =>
+    obtain ⟨lt,eq⟩ := List.getElem?_eq_some_iff.mp h
+    rw [List.drop_eq_getElem_cons lt,eq]
+    simp [List.getD_eq_getElem?_getD,h]
+
 theorem keyCount_upTo (p : Nat) : keyCount (upTo passes p) ≤ keyCount passes.flatten := by
-  have split : passes.flatten = (passes.take p).flatten ++ (passes.getD p [] ++ (passes.drop (p+1)).flatten) := by
-    conv => lhs; rw [← List.take_append_drop p passes]
-    rw [List.flatten_append]
-    congr 1
-    cases h : passes[p]? with
-    | none =>
-      have := List.getElem?_eq_none_iff.mp h
-      simp [List.getD_eq_getElem?_getD,h,List.drop_eq_nil_of_le this,List.drop_eq_nil_of_le (Nat.le_succ_of_le this)]
-    | some es =>
-      obtain ⟨lt,eq⟩ := List.getElem?_eq_some_iff.mp h
-      rw [List.drop_eq_getElem_cons lt,eq]
-      simp [List.getD_eq_getElem?_getD,h]
-  rw [split]
+  rw [flatten_at passes p]
   simp only [upTo,keyCount,List.countP_append,List.countP_filter]
   have : (passes.take p).flatten.countP (fun x => x != Event.read && x != Event.read) =
       (passes.take p).flatten.countP (· != Event.read) := by congr 1; funext x; simp
