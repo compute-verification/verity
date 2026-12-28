@@ -7,27 +7,9 @@ import Proofs.Core.Game.Interleave
 /-!
 # VEIL: masking an argument's algebraic messages
 
-VEIL makes one repetition of an argument zero-knowledge by sending every algebraic message `v` as `v + h` under a pad
-`h`. The prover commits to its pads first; the masked phase then leaves a list of affine forms in the pads (its rows)
-that must vanish for the clear checks to pass; and the inner argument shows they do: `veil inner phase`.
-
-## What `veil` needs of its two inputs
-
-* **The masked phase** (`MaskedPhase`) with its **coupling** to the clear protocol (`Coupled`): at every admissible pad
-  vector, the masked phase passes with vanishing rows no more often than the clear protocol's soundness error `ε`.
-* **The inner argument** (`Inner`: a commitment type and a game on the rows) with its **soundness** (`Inner.Sound`): a
-  commitment names at most one pad vector, and unless it names admissible pads at which every row vanishes the game
-  accepts with probability at most `err`.
-
-`veil_sound` is what VEIL preserves: soundness of one repetition, at `ε + err`. The commitment names one pad vector and
-the coupling bounds the masked phase there. What VEIL establishes, special honest-verifier zero knowledge, is
-`Hiding.lean`'s `MaskedRun.shvzk`, against the honest masked phase and the inner argument's two views.
-
-## The inner argument over the pads code
-
-`PadCode.inner` is the inner argument VEIL runs (`innerGame` against the two pads words), and `PadCode.inner_sound` its
-`Inner.Sound`: the pads named are those of the message within the analysis radius `δ` of the first word (`PadCode.names`,
-one by unique decoding, which is the code's distance), and the error is `PadCode.error δ`.
+`veil inner phase` commits to the pads, runs the masked phase and then the inner argument on its rows. `veil_sound`: one
+repetition is sound at the clear protocol's error (`Coupled`) plus the inner argument's (`Inner.Sound`).
+`PadCode.inner_sound` gives the second for the pads code.
 -/
 
 @[expose] public section
@@ -45,27 +27,26 @@ abbrev MaskedPhase (F : Type) (s n : ℕ) := Game ((Fin n → Lin F s) × Bool)
 /-- Pads consistent with the product that the inner proof's sacrifice binds. -/
 def Admissible {s : ℕ} (tr : Triple s) (h : Fin s → F) : Prop := h tr.ab = h tr.fa * h tr.fb
 
-/-- **The construction's obligation.** At every admissible pad vector, the masked phase passes with every row
-vanishing with probability at most `ε`. For Flock, unmasking each message at `h` gives a clear strategy, so `ε` is the
-clear protocol's soundness error. -/
+/-- At every admissible pad vector, the masked phase passes with every row vanishing with probability at most `ε`: for
+Flock, the clear protocol's soundness error. -/
 def Coupled {s n : ℕ} (phase : MaskedPhase F s n) (tr : Triple s) (ε : ℝ≥0∞) : Prop :=
   ∀ h, Admissible tr h → value (fun o => o.2 = true ∧ ∀ k, (o.1 k).eval h = 0) phase ≤ ε
 
-/-- **An inner argument** for `n` rows over `s` pads: what the prover commits its pads with, and the game that argues
-the rows vanish at the committed pads. -/
+/-- An inner argument for `n` rows over `s` pads: what the prover commits its pads with, and the game that argues the
+rows vanish at the committed pads. -/
 structure Inner (F : Type) (s n : ℕ) where
   Com : Type
   game : Com → (Fin n → Lin F s) → Game Bool
 
-/-- **What soundness needs of the inner argument.** A commitment names at most one pad vector, and unless it names
-admissible pads at which every row vanishes, the argument accepts with probability at most `err`. -/
+/-- A commitment names at most one pad vector, and unless it names admissible pads at which every row vanishes, the
+argument accepts with probability at most `err`. -/
 structure Inner.Sound {s n : ℕ} (I : Inner F s n) (tr : Triple s) (names : I.Com → (Fin s → F) → Prop)
     (err : ℝ≥0∞) : Prop where
   unique : ∀ W h h', names W h → names W h' → h = h'
   sound : ∀ W rows, (¬ ∃ h, names W h ∧ Admissible tr h ∧ ∀ k, (rows k).eval h = 0) →
     value (· = true) (I.game W rows) ≤ err
 
-/-- **VEIL**: commit to the pads, run the masked phase, then the inner argument on its rows. -/
+/-- VEIL: commit to the pads, run the masked phase, then the inner argument on its rows. -/
 def veil {s n : ℕ} (I : Inner F s n) (phase : MaskedPhase F s n) : Game Bool := do
   let W ← recv I.Com
   let o ← phase
@@ -73,8 +54,8 @@ def veil {s n : ℕ} (I : Inner F s n) (phase : MaskedPhase F s n) : Game Bool :
   pure (o.2 && b)
 
 omit [Fintype F] [DecidableEq F] in
-/-- **What VEIL preserves: soundness of one repetition.** A coupled masked phase under VEIL accepts with probability at
-most the coupling's bound plus the inner argument's error. -/
+/-- A coupled masked phase under VEIL accepts with probability at most the coupling's bound plus the inner argument's
+error. -/
 theorem veil_sound {s n : ℕ} (I : Inner F s n) (tr : Triple s) (names : I.Com → (Fin s → F) → Prop) (err : ℝ≥0∞)
     (hI : I.Sound tr names err) (phase : MaskedPhase F s n) (ε : ℝ≥0∞) (hcouple : Coupled phase tr ε) :
     value (· = true) (veil I phase) ≤ ε + err := by
@@ -108,10 +89,8 @@ theorem veil_sound {s n : ℕ} (I : Inner F s n) (tr : Triple s) (names : I.Com 
       · rw [value_false]
         exact zero_le
 
-/-! ## The inner argument over the pads code -/
-
-/-- **VEIL's inner argument**: the prover commits to its pads with the two pads words, and `innerGame` argues the rows
-and the sacrifice's product on them. -/
+/-- VEIL's inner argument over the pads code: the prover commits to its pads with the two pads words, and `innerGame`
+argues the rows and the sacrifice's product on them. -/
 def PadCode.inner {s n : ℕ} (C : PadCode F s) (tr : Triple s) : Inner F s n :=
   ⟨(Fin C.N → F) × (Fin C.N → F), fun W rows => innerGame C rows tr W.1 W.2⟩
 
@@ -120,8 +99,7 @@ first word. -/
 def PadCode.names {s : ℕ} (C : PadCode F s) (δ : ℝ≥0) (W : (Fin C.N → F) × (Fin C.N → F)) (h : Fin s → F) : Prop :=
   ∃ m : Fin (s + C.nP) → F, Agree δ W.1 (enc C.dom m) ∧ head m = h
 
-/-- **The inner argument over the pads code is sound**: within the unique-decoding radius the words name one pad vector,
-and `inner_sound` bounds acceptance when it is not admissible with every row vanishing. -/
+/-- The inner argument over the pads code is sound within the unique-decoding radius. -/
 theorem PadCode.inner_sound [CharP F 2] {s n : ℕ} (C : PadCode F s) [NeZero (s + C.nP)] (δ : ℝ≥0) (hC : C.Valid δ)
     (tr : Triple s) : (C.inner tr : Inner F s n).Sound tr (C.names δ) (C.error δ) := by
   have : NeZero C.N := ⟨by have := NeZero.ne (s + C.nP); have := hC.fits; omega⟩

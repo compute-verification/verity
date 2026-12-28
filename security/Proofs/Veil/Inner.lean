@@ -9,24 +9,9 @@ import Proofs.Core.Game.Prob
 /-!
 # VEIL's inner proof
 
-VEIL commits to its pads `h` before the first masked value, with a Reed–Solomon code (`PadCode`) over `(h ‖ pad_h)` and
-`(mu ‖ pad_mu)`. Every check the verifier would make on the masked transcript becomes an affine form in `h` (`Lin`), and
-the inner proof shows they all vanish:
-
-1. `ε` ← V; P sends `ρ, σ` (the sacrifice's two openings);
-2. `γ` ← V (one coin per row); both sides form the batch `(c, t)`; P sends `τ = ⟨c, mu⟩`;
-3. `β` ← V; P sends `y = (h ‖ pad_h) + β·(mu ‖ pad_mu)`;
-4. `q` query words ← V, each read as a position; V accepts iff `⟨c, y[..s]⟩ = t + βτ` and
-   `C(y)_j = C_h[j] + β·C_mu[j]` at every queried `j`.
-
-`inner_sound`: unless some message within relative distance `δ` of `C_h` has every row vanish at its pads and
-`h_ab = h_fa·h_fb` (`InnerGood`), the verifier accepts with probability at most `C.error δ = (N + 3)/|F| + (1 − δ)^q`:
-
-* if `C_h, C_mu` are jointly `δ`-close to the code, the decoded pads fail some row; the sacrifice (`ε`), the batch (`γ`)
-  and `β` each miss with probability at most `1/|F|`, and then any `y` but the decoded one disagrees with
-  `C_h + β·C_mu` on more than a `δ` fraction of positions;
-* if not, BCIKS20 makes `C_h + β·C_mu` `δ`-far from the code except with probability `N/|F|`, and then every `y` fails a
-  query with probability at least `δ`.
+The prover has committed to its pads with a Reed–Solomon code, and the masked transcript leaves affine forms in them.
+`inner_sound`: unless the committed word is close to a message at whose pads every form vanishes, the verifier accepts
+with probability at most `(N + 3)/|F| + (1 − δ)^q`.
 -/
 
 @[expose] public section
@@ -38,11 +23,6 @@ open scoped ENNReal NNReal
 
 variable {F : Type} [Field F]
 
-/-! ## The rows and the batch
-
-The affine forms, the sacrifice's rows, the batch and the verifier's final check are Flock's (`ZkSession.Inner`), where
-its tables read them. -/
-
 /-- An affine form `Σ_i coef_i·h_i + const` in the pads. -/
 abbrev Lin := FlockSoundness.Discharge.ZkSession.Lin
 
@@ -52,8 +32,6 @@ abbrev Triple := FlockSoundness.Discharge.ZkSession.Triple
 
 export FlockSoundness.Discharge.ZkSession (tripleRows batchCoef batchT innerCheck εInner tripleRows_eval_zero
   tripleRows_eval_one tripleRows_eval_two sacrifice_eq batch_eval)
-
-/-! ## The pads code -/
 
 /-- The pads commitment: a Reed–Solomon code of length `N` over `dom` on `s` pads and `nP` random padding symbols, with
 `q` queries at positions `pos`. -/
@@ -65,7 +43,7 @@ structure PadCode (F : Type) (s : ℕ) where
   pos : F → Fin N
 
 /-- Query positions are no likelier than uniform, the code fits, and the analysis radius `δ` is within the
-unique-decoding radius, so the inner proof names one pad vector. -/
+unique-decoding radius. -/
 structure PadCode.Valid [Fintype F] [DecidableEq F] {s : ℕ} (C : PadCode F s) (δ : ℝ≥0) : Prop where
   uniform : ∀ D : Finset (Fin C.N), prCoin (fun x => C.pos x ∈ D) ≤ (D.card : ℝ≥0∞) / C.N
   fits : s + C.nP ≤ C.N
@@ -74,21 +52,17 @@ structure PadCode.Valid [Fintype F] [DecidableEq F] {s : ℕ} (C : PadCode F s) 
 /-- The inner proof's soundness error at radius `δ` over the pads code `C`. -/
 noncomputable def PadCode.error [Fintype F] {s : ℕ} (C : PadCode F s) (δ : ℝ≥0) : ℝ≥0∞ := εInner C.N F C.q δ
 
-/-! ## The inner proof -/
-
-/-- **The inner proof** over the pads code `C`, on the rows `rows` (every row but the sacrifice's three, fixed by the
-transcript before it) and the sacrifice's indices `tr`, against the committed pads words `Ch, Cμ`. -/
+/-- The inner proof over the pads code `C`, on the rows `rows` (every row but the sacrifice's three) and the sacrifice's
+indices `tr`, against the committed pads words `Ch, Cμ`. -/
 abbrev innerGame [Fintype F] [DecidableEq F] {s : ℕ} (C : PadCode F s) {nA : ℕ} (rows : Fin nA → Lin F s)
     (tr : Triple s) (Ch Cμ : Fin C.N → F) : Game Bool :=
   FlockSoundness.Discharge.ZkSession.innerGame C.dom s C.nP C.q C.pos rows tr Ch Cμ
 
-/-- What the inner proof establishes: some pads message within relative distance `δ` of the committed word `Ch` has
-pads at which every row vanishes, and its product pad is the product, `h_ab = h_fa·h_fb`. -/
+/-- Some pads message within relative distance `δ` of the committed word `Ch` has pads at which every row vanishes, and
+its product pad is the product, `h_ab = h_fa·h_fb`. -/
 abbrev InnerGood [DecidableEq F] {s : ℕ} (C : PadCode F s) {nA : ℕ} (rows : Fin nA → Lin F s) (tr : Triple s)
     (δ : ℝ≥0) (Ch : Fin C.N → F) : Prop :=
   FlockSoundness.Discharge.ZkSession.InnerGood C.dom s C.nP rows tr δ Ch
-
-/-! ## Soundness -/
 
 section Sound
 
@@ -112,8 +86,8 @@ theorem prCoin_queries_le {N q : ℕ} (pos : F → Fin N)
     _ = _ := by rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin]
 
 omit [DecidableEq F] in
-/-- **The queries.** If `C(y)` agrees with `Ch + β·Cμ` on at most `(1 − δ)·N` positions, a check that needs every query
-to land on an agreeing position passes with probability at most `(1 − δ)^q`. -/
+/-- If `C(y)` agrees with `Ch + β·Cμ` on at most `(1 − δ)·N` positions, a check that needs every query to land on an
+agreeing position passes with probability at most `(1 − δ)^q`. -/
 theorem value_queries_le {N L q : ℕ} [NeZero N] (dom : Fin N ↪ F) (pos : F → Fin N)
     (hpos : ∀ D : Finset (Fin N), prCoin (fun x => pos x ∈ D) ≤ (D.card : ℝ≥0∞) / N) (δ : ℝ≥0)
     (y : Fin L → F) (Ch Cμ : Fin N → F) (β : F) (acc : (Fin q → F) → Prop) [DecidablePred acc]
@@ -160,9 +134,8 @@ theorem innerGame_eq {s : ℕ} (C : PadCode F s) {nA : ℕ} (rows : Fin nA → L
         .coin F fun β => .send (Fin (s + C.nP) → F) fun y => .coin (Fin C.q → F) fun w =>
           .ret (decide (innerCheck C.dom C.pos rows tr Ch Cμ ε ρσ γ τ β y w)) := rfl
 
-/-- **The coin `β` and the queries, decoded case.** The words `Ch, Cμ` agree with the codewords `C(mh), C(mμ)` on `S`, and
-the batch at `mh`'s pads is nonzero (`hD`). Except for one `β`, the decoded answer `mh + β·mμ` fails the batched check,
-and every other `y` disagrees with `Ch + β·Cμ` on more than `δN` positions. -/
+/-- If `Ch, Cμ` agree with two codewords on `S` and the batch at the first one's pads is nonzero, the coin `β` and the
+queries accept with probability at most `1/|F| + (1 − δ)^q`. -/
 theorem step_beta_close [CharP F 2] {s : ℕ} (C : PadCode F s) [NeZero C.N]
     (hpos : ∀ D : Finset (Fin C.N), prCoin (fun x => C.pos x ∈ D) ≤ (D.card : ℝ≥0∞) / C.N)
     {nA : ℕ} (rows : Fin nA → Lin F s) (tr : Triple s) (Ch Cμ : Fin C.N → F) (δ : ℝ≥0) (hL : s + C.nP ≤ C.N)
@@ -195,7 +168,7 @@ theorem step_beta_close [CharP F 2] {s : ℕ} (C : PadCode F s) [NeZero C.N]
   rw [value_send]
   refine iSup_le fun y => ?_
   by_cases hB : ∑ i, c i * head y i = t + β * τ
-  · -- `y` passes the batched check, so it is not the decoded `mh + β·mμ`.
+  ·
     have hne : y ≠ fun i => mh i + β * mμ i := by
       rintro rfl
       apply hβ
@@ -235,8 +208,7 @@ theorem step_beta_close [CharP F 2] {s : ℕ} (C : PadCode F s) [NeZero C.N]
     nlinarith
   · exact (value_coin_ret_false _ fun w hw => hB hw.1).trans zero_le
 
-/-- **Decoded case.** The words are jointly `δ`-close to the code, so the decoded pads fail a row or the product: the
-sacrifice's `ε`, the batch's `γ` and `β` each leave that visible except with probability `1/|F|`. -/
+/-- The inner proof's bound where the two words are jointly `δ`-close to the code. -/
 theorem inner_close [CharP F 2] {s : ℕ} (C : PadCode F s) [NeZero C.N]
     (hpos : ∀ D : Finset (Fin C.N), prCoin (fun x => C.pos x ∈ D) ≤ (D.card : ℝ≥0∞) / C.N)
     {nA : ℕ} (rows : Fin nA → Lin F s) (tr : Triple s) (Ch Cμ : Fin C.N → F) (δ : ℝ≥0) (hL : s + C.nP ≤ C.N)
@@ -265,7 +237,6 @@ theorem inner_close [CharP F 2] {s : ℕ} (C : PadCode F s) [NeZero C.N]
   have hfail : ¬ ((∀ k, (rows k).eval hh = 0) ∧ hh tr.ab = hh tr.fa * hh tr.fb) := fun hg =>
     h ⟨mh, ⟨S, hS', fun j hj => (hSh j hj).symm⟩, hg⟩
   refine le_trans ?_ (εInner_caseA ⟨N, dom, nP, q, pos⟩ δ)
-  -- The sacrifice's coin `ε`.
   refine value_coin_le (· = true) F _ (fun ε => (∀ k, (rows k).eval hh = 0) ∧
       hh tr.ab ≠ hh tr.fa * hh tr.fb ∧
       (hh tr.ab + hh tr.fa * hh tr.fb) * ε + (hh tr.tw - hh tr.tx * hh tr.ty) = 0) _ _ ?_ ?_
@@ -289,7 +260,6 @@ theorem inner_close [CharP F 2] {s : ℕ} (C : PadCode F s) [NeZero C.N]
     have hab : hh tr.ab ≠ hh tr.fa * hh tr.fb := fun hab => hfail ⟨h1, hab⟩
     exact hε ⟨h1, hab, by linear_combination -hsac⟩
   obtain ⟨k₀, hk₀⟩ := hrow
-  -- The batch's coins `γ`.
   refine value_coin_le (· = true) (Fin (nA + 3) → F) _
     (fun γ => ∑ k, γ k * (Fin.append rows (tripleRows tr ε ρσ.1 ρσ.2) k).eval hh = 0)
     (1 / Fintype.card F) _
@@ -299,8 +269,7 @@ theorem inner_close [CharP F 2] {s : ℕ} (C : PadCode F s) [NeZero C.N]
   rw [batch_eval]
   exact hγ
 
-/-- **Far case.** The words are not jointly `δ`-close to the code: by BCIKS20, `Ch + β·Cμ` is `δ`-far from it except
-with probability `N/|F|`, and then every `y` fails a query with probability at least `δ`. -/
+/-- The inner proof's bound where the two words are not jointly `δ`-close to the code. -/
 theorem inner_far {s : ℕ} (C : PadCode F s) [NeZero C.N]
     (hpos : ∀ D : Finset (Fin C.N), prCoin (fun x => C.pos x ∈ D) ≤ (D.card : ℝ≥0∞) / C.N)
     {nA : ℕ} (rows : Fin nA → Lin F s) (tr : Triple s) (Ch Cμ : Fin C.N → F) (δ : ℝ≥0)
@@ -330,9 +299,8 @@ theorem inner_far {s : ℕ} (C : PadCode F s) [NeZero C.N]
   push Not at hlt
   exact hβ ⟨enc dom y, enc_mem dom y, _, hlt.le, fun j hj => ((Finset.mem_filter.1 hj).2).symm⟩
 
-/-- **The inner proof is sound.** Against committed pads words `Ch, Cμ`, unless some pads message within relative
-distance `δ` of `Ch` has every row vanish at its pads and `h_ab = h_fa·h_fb`, the verifier accepts with probability at
-most `C.error δ`. -/
+/-- The inner proof is sound: against committed pads words `Ch, Cμ` that are not `InnerGood`, the verifier accepts with
+probability at most `C.error δ`. -/
 theorem inner_sound [CharP F 2] {s : ℕ} (C : PadCode F s) [NeZero (s + C.nP)] (δ : ℝ≥0) (hC : C.Valid δ)
     {nA : ℕ} (rows : Fin nA → Lin F s) (tr : Triple s) (Ch Cμ : Fin C.N → F) (h : ¬ InnerGood C rows tr δ Ch) :
     value (· = true) (innerGame C rows tr Ch Cμ) ≤ C.error δ := by

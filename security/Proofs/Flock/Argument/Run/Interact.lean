@@ -3,17 +3,15 @@ import evidence.Proofs.Reference.Interact
 /-!
 # A run from its entries
 
-The forward converse of `interact_entry`: a history whose every entry is what its round dispatches on the
-entries before it is the run. An entry may be absent (`none`); the rounds that read it then dispatch on an
-absent message, as Core's loop does. Candidate for Core's `Interact.lean`.
+`interact_of_entries`: a history whose every entry is what its round dispatches on the entries before it is the run. An
+entry may be absent; the rounds that read it then dispatch on an absent message, as Core's loop does.
 -/
 
 namespace Rounds
 
 variable {I : Inputs} {reply : Reply I}
 
-/-- **A history whose every entry is its round's dispatch on the entries before it is the fold's.** The
-converse of `fold_entry`. -/
+/-- A history whose every entry is its round's dispatch on the entries before it is the fold's. -/
 theorem fold_of_entries : ∀ (g : Protocol I) (h m : History), m.size = h.size + g.length →
     (∀ i, i < h.size → m[i]? = h[i]?) →
     (∀ (k : Nat) (lt : k < g.length), ∃ x,
@@ -51,8 +49,7 @@ theorem fold_of_entries : ∀ (g : Protocol I) (h m : History), m.size = h.size 
       rw [Array.size_push, show h.size + 1 + k = h.size + (k + 1) by omega]
       exact ⟨y, by simpa using sent', at'⟩
 
-/-- **A valid protocol's run is the history whose every entry is its round's dispatch on the entries before
-it.** The converse of `interact_entry`. -/
+/-- A valid protocol's run is the history whose every entry is its round's dispatch on the entries before it. -/
 theorem interact_of_entries {g : Protocol I} {m : History} (valid : g.valid = true) (size : m.size = g.length)
     (entries : ∀ (k : Nat) (lt : k < g.length), ∃ x,
       g[k].dispatch (reply k g[k]) (fun i => if i < k then m[i]?.join else none) = .ok x ∧ m[k]? = some x) :
@@ -65,7 +62,7 @@ end Rounds
 
 namespace FlockArgument
 
-/-- A list read whole: where each element reads, the list reads as its map. -/
+/-- `mapM` of a function that succeeds on every element is `map`. -/
 theorem mapM_some {α β : Type} {f : α → Option β} (g : α → β) : ∀ {l : List α}, (∀ a ∈ l, f a = some (g a)) →
     l.mapM f = some (l.map g)
   | [], _ => rfl

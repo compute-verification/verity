@@ -3,19 +3,10 @@ import Proofs.Core.Game.StatClose
 import security.Definitions.Argument
 
 /-!
-# What the verifier sees of a play, and zero knowledge of a game from a view model
+# What the verifier sees of a play
 
-`Game.play` gives a play's output. Special honest-verifier zero knowledge is about everything the verifier sees,
-so its transcript is the play's whole path.
-
-* `Path g`: **the verifier's observations**, every message and every coin from the root of `g` to an output.
-  `path g s c` is the path of the strategy `s` on the coins `c`.
-* `shvzk_of_views`: `Verity.Security.SHVZK` of a game for an honest prover `honest : Wit → Tp → Strategy g` over a
-  uniform tape, with transcript `path`, from a view model at each of the honest verifier's coin vectors `Cv`: the law
-  of the honest transcript is a reading (`read`) of the model's real view (`hreal`), and the model's real view is
-  `StatClose η` to a simulated one that reads no witness (`hclose`). The simulator is the reading of the simulated view; the
-  closeness is `η`. `Coins g` itself holds coins after every message, so a member that reads the prover's messages is
-  a verifier that chooses its coins: `Cv` and `coins : Cv → Coins g` name the coin vectors fixed in advance.
+`path g s c` is everything the verifier sees when the strategy `s` plays `g` on the coins `c`. `shvzk_of_views` gives
+special honest-verifier zero knowledge of a game from a simulated view that reads no witness.
 -/
 
 namespace FlockArgument
@@ -25,13 +16,13 @@ open scoped ENNReal
 
 variable {α : Type}
 
-/-- **What the verifier sees of a play**: every message and every coin on its path. -/
+/-- Every message and every coin from the root of a game to an output. -/
 def Path : Game α → Type
   | .ret _ => Unit
   | .send M k => (m : M) × Path (k m)
   | @Game.coin _ C _ _ k => (c : C) × Path (k c)
 
-/-- **The path of a strategy on coins.** -/
+/-- The path of a strategy on coins. -/
 def path : (g : Game α) → Strategy g → Coins g → Path g
   | .ret _, _, _ => ()
   | .send _ k, s, c => ⟨s.1, path (k s.1) s.2 (c s.1)⟩
@@ -41,11 +32,8 @@ def path : (g : Game α) → Strategy g → Coins g → Path g
 
 variable {Wit Tp : Type}
 
-/-- **Special honest-verifier zero knowledge of a game from a view model.** The honest verifier's coin vectors are
-`Cv`, fixed before the prover's first message, and `coins` reads one as the game's coins whatever the prover sends. At
-each coin vector the model gives a real view on each witness and a simulated view that reads none. If the honest
-transcript's law is a reading of the real view and the real view is within `η` of the simulated one, the game is SHVZK
-within `η`: the simulator, given the coin vector, reads the simulated view. -/
+/-- If, at each coin vector fixed before the first message, the honest path's distribution is a reading of a real view
+within `η` of a simulated view that reads no witness, the game is special honest-verifier zero knowledge within `η`. -/
 theorem shvzk_of_views [Fintype Tp] [Nonempty Tp] (g : Game α) (rel : Wit → Prop)
     (honest : Wit → Tp → Strategy g) {Cv : Type} (coins : Cv → Coins g) {V : Cv → Type}
     (real : ∀ c, Wit → PMF (V c)) (sim : ∀ c, PMF (V c)) (read : ∀ c, V c → Path g) (η : ℝ≥0∞)

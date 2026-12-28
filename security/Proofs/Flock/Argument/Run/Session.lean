@@ -6,28 +6,9 @@ import evidence.Proofs.Reference.Interact
 /-!
 # Core's run of the Flock rounds is a play of the live table
 
-The executable's run is `Rounds.Protocol.interact` on `protocol s`
-(`experimental/evidence/Constructions/Flock/Session.lean`): an arbitrary prover `reply`, and a verifier
-that follows, its coins supplied by Core's provider. The deployed refinement compares the challenger's
-session as a game, `liveTable` (`Proofs/Flock/Soundness/Refine/Live.lean`), with the table game. This
-module reads the first as a play of the second.
-
-* **The coins.** `first` is the verifier's message at position 1 (the coin tree's root and key). It is
-  released before the prover commits and no check of `Flock.verify` reads it as a challenge, so it is a
-  parameter of the run and not one of its draws. `Live s` holds every later coin: the link points, and
-  the coins after each round of both repetitions, as the bits Core's rounds carry.
-* **`Wire`**: how those bits are field elements, a bijection per coin.
-  Knowledge soundness is not restated over the game's `Coins s.schedule` with `first` among them: the table
-  game's cap is sent after `first`, so the strategy the extractor reruns depends on `first`, and `first` is the
-  statement of `Security.KnowledgeSound` here.
-* **`runAt`**, **`Accepted`**, **`accepts s prover first ω`**: Core's run at those coins, that a run ends with
-  the verdict one, and the two together as an event over `ω`.
-* **`strategy`** and **`draws`**: the prover as a strategy of `liveTable`, and `Live s` as that play's coins.
-  The strategy asks the prover for each reply with every earlier message of the interaction, replies and
-  coins, as Core's rounds do: the prover remembers all it has observed here and nothing else. A prover that
-  flips its own coins is a mixture of such provers, and a bound that holds for each holds for the mixture.
-* **`accepts_out`**: on an accepted run, the play's outcome is the session read off the messages Core's
-  history holds (`sessionOut`), and `decision` accepted those messages.
+`Live s` holds the coins of one run after the verifier's first message, which is a parameter. `strategy` is any prover
+as a strategy of the deployed game `liveTable`, and `accepts_out` says that an accepted run is its play at the same
+coins.
 -/
 
 namespace FlockArgument
@@ -37,9 +18,7 @@ open Rounds (Message History Protocol interact_entry mapM_get)
 
 local notation "𝔽" => FlockLevel3.GF128
 
-/-! ## The coins and the prover -/
-
-/-- **How the coins travel**: the bits of the link-point coin and of a round's `n` coins as field elements. -/
+/-- How the bits of the link-point coin and of a round's `n` coins are field elements. -/
 structure Wire (mPts : ℕ) where
   point : (Fin (128 * (2 * mPts)) → Bool) ≃ (Fin 2 → Fin mPts → 𝔽)
   coins : (n : ℕ) → (Fin (128 * n) → Bool) ≃ (Fin n → 𝔽)
@@ -56,8 +35,8 @@ def RoundCoins.message : (L : List (Fin 2 × ℕ)) → RoundCoins L → ℕ → 
 /-- The rounds after the link values: repetition 0's, then repetition 1's, each with its coin count. -/
 def rounds (s : Setting) : List (Fin 2 × ℕ) := s.schedule.plan.map (0, ·) ++ s.schedule.plan.map (1, ·)
 
-/-- **The live coins of one run** after the verifier's first message: the link points' bits, and the bits after
-every round. -/
+/-- The live coins of one run after the verifier's first message: the link points' bits, and the bits after every
+round. -/
 abbrev Live (s : Setting) : Type := (Fin (128 * (2 * s.spec.mPts)) → Bool) × RoundCoins (rounds s)
 
 /-- The verifier's coins by position: `first` at 1, the link points at 3, round `j`'s at `6 + 2j`. -/
@@ -70,8 +49,8 @@ def provide (s : Setting) (first : Message) (ω : Live s) : Rounds.Provider Ask 
   | _, _, .reply _ => .ok none
   | _, _, .coins i => .ok (coinAt s first ω i)
 
-/-- **The replies of one run**: the verifier follows the protocol on the coins `first` and `ω`, and every other
-round is the prover's. -/
+/-- The replies of one run: the verifier follows the protocol on the coins `first` and `ω`, and every other round is the
+prover's. -/
 def live (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) : Rounds.Reply Ask :=
   fun i r xs => if r.party = "verifier" then r.respond (provide s first ω) xs else prover i r xs
 
@@ -79,12 +58,11 @@ theorem live_follows (s : Setting) (prover : Rounds.Reply Ask) (first : Message)
     Rounds.Follows "verifier" (live s prover first ω) := fun _ _ hr =>
   ⟨provide s first ω, funext fun _ => ite_eq_left hr⟩
 
-/-- **Core's run of one prover at given coins**, as the extractor reads it: the history, or the error. -/
+/-- Core's run of one prover at given coins: the history, or the error. -/
 def runAt (s : Setting) (first : Message) (prover : Rounds.Reply Ask) (ω : Live s) : Except String History :=
   Protocol.interact (protocol s) (live s prover first ω)
 
-/-- **Core's run of a profile's protocol** (`protocolWith o s`) at given coins. The coins and the replies are
-the profile's own only through the decision: `live` is the same for every profile. -/
+/-- Core's run of a profile's protocol at given coins. -/
 def runAtWith (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (prover : Rounds.Reply Ask) (ω : Live s) :
     Except String History :=
   Protocol.interact (protocolWith o s) (live s prover first ω)
@@ -95,17 +73,15 @@ theorem runAt_eq : runAt = runAtWith Verity.Flock.Plain.ops := rfl
 def Accepted (s : Setting) (run : Except String History) : Prop :=
   ∃ h, run = .ok h ∧ h[s.schedule.turns.length]?.join = some [true]
 
-/-- **The code accepts**: `Accepted s (runAt s first prover ω)`, as an event over the live coins. By
-`protocol_accepted` this is `Flock.verify … = .ok ()` on the record written from the run's messages. -/
+/-- Core's run is accepted, as an event over the live coins. -/
 abbrev accepts (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) : Prop :=
   Accepted s (runAt s first prover ω)
 
-/-- The run of `protocolWith o s` ends with the verdict one, as an event over the live coins. -/
+/-- The run of `protocolWith o s` is accepted, as an event over the live coins. -/
 abbrev acceptsWith (o : Verity.Flock.Argument.Ops) (s : Setting) (prover : Rounds.Reply Ask) (first : Message)
     (ω : Live s) : Prop :=
   Accepted s (runAtWith o s first prover ω)
 
-/-- The plain event is `acceptsWith` at the plain protocol. -/
 theorem accepts_eq_with (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) :
     accepts s prover first ω = acceptsWith Verity.Flock.Plain.ops s prover first ω := rfl
 
@@ -152,8 +128,6 @@ def proofsOf (s : Setting) (a b : ByteArray) : Array ByteArray :=
     | .error _ => #[]
   else #[]
 
-/-! ## The prover as a strategy of the live table -/
-
 section Play
 
 variable (dg : ByteArray → ByteArray) {mPts : ℕ} (w : Wire mPts) (prover : Rounds.Reply Ask)
@@ -163,8 +137,8 @@ variable (dg : ByteArray → ByteArray) {mPts : ℕ} (w : Wire mPts) (prover : R
 def afterRound (p : ℕ) (earlier : Option (List Message)) (bits : Message) : Option (List Message) :=
   andThen (andThen earlier (replyTo prover p earlier)) (some bits)
 
-/-- The prover's rounds from position `p` on, `earlier` the messages before it: at each round its reply's bytes
-with the round's coin count, then, after the round's coins, the rest; at the end the proof files `last` reads. -/
+/-- The prover's rounds from position `p` on, `earlier` the messages before it: at each round its reply's bytes, and at
+the end the proof files `last` reads. -/
 def roundsStrategy : (L : List (Fin 2 × ℕ)) → (p : ℕ) → (earlier : Option (List Message)) →
     (acc : List Flock.Round × List Flock.Round) → Strategy ((liveRounds dg L.length acc).bind (KL rootB pts))
   | [], p, earlier, _ => ⟨last p earlier, PUnit.unit⟩
@@ -203,8 +177,6 @@ theorem roundsDraws_out : ∀ (L : List (Fin 2 × ℕ)) (p : ℕ) (earlier : Opt
       (addRound acc r.1 (roundOf dg (bytesOf (replyTo prover p earlier)) r.2 (w.coins r.2 ω.1))) ω.2
 
 end Play
-
-/-! ## The run's messages -/
 
 section Run
 
@@ -341,22 +313,20 @@ theorem entry_coins (ran : Protocol.interact (argument s.schedule.turns dec) (li
 
 end Run
 
-/-! ## The session read off the run's messages -/
-
 section Session
 
 variable (dg : ByteArray → ByteArray) {mPts : ℕ} (w : Wire mPts) (prover : Rounds.Reply Ask)
 
-/-- The two streams read off the messages `get` holds by position: each round's bytes at its reply's position and
-its coins at the next. -/
+/-- The two streams read off the messages `get` holds by position: each round's bytes at its reply's position and its
+coins at the next. -/
 def readRounds (get : ℕ → Option Message) : (L : List (Fin 2 × ℕ)) → (p : ℕ) →
     (acc : List Flock.Round × List Flock.Round) → List Flock.Round × List Flock.Round
   | [], _, acc => acc
   | r :: L, p, acc =>
     readRounds get L (p + 2) (addRound acc r.1 (roundOf dg (bytesOf (get p)) r.2 (w.coins r.2 (bitsOf (get (p + 1))))))
 
-/-- If the messages from position `p + 1` on are the prover's answers and the coins `ω`, the prover's rounds end
-with the streams read off those messages. -/
+/-- If the messages from position `p + 1` on are the prover's answers and the coins `ω`, the prover's rounds end with
+the streams read off those messages. -/
 theorem roundsOut_eq (last : ℕ → Option (List Message) → Array ByteArray) (get : ℕ → Option Message) :
     ∀ (L : List (Fin 2 × ℕ)) (p : ℕ) (acc : List Flock.Round × List Flock.Round) (ω : RoundCoins L),
       (∀ j, j < L.length → get (p + 2 * j + 1) = replyTo prover (p + 2 * j + 1) (before' get (p + 2 * j + 1)) ∧
@@ -393,28 +363,26 @@ def lastProofs (p : ℕ) (earlier : Option (List Message)) : Array ByteArray :=
 /-- The messages before position 2: the prover's first, and the verifier's `first`. -/
 def opening (first : Message) : Option (List Message) := andThen (andThen (some []) (say prover 0 [])) (some first)
 
-/-- The messages before position 5, the link points' bits given: the opening, the root, those bits, and the
-prover's reply to them. -/
+/-- The messages before position 5: the opening, the root, the link points' bits and the prover's reply to them. -/
 def linked (first : Message) (bits : Message) : Option (List Message) :=
   let upTo4 := andThen (andThen (opening prover first) (replyTo prover 2 (opening prover first))) (some bits)
   andThen upTo4 (replyTo prover 4 upTo4)
 
-/-- **The prover as a strategy of the live table**, after the verifier's first message `first`: the root is its
-reply at position 2, each round is its reply to every earlier message, and the proof files are its last two
-replies. The prover reads the whole earlier history of the interaction, replies and coins, and nothing else. -/
+/-- The prover as a strategy of the live table, after the verifier's first message. Each reply reads every earlier
+message of the interaction, replies and coins, and nothing else. -/
 def strategy (first : Message) : Strategy (liveTable dg s.spec.mPts (rounds s).length) :=
   ⟨bytesOf (replyTo prover 2 (opening prover first)), fun pts =>
     roundsStrategy dg w prover (lastProofs prover s) _ pts (rounds s) 5
       (linked prover first (List.ofFn (w.point.symm pts))) ([], [])⟩
 
-/-- **The live coins as the coins of that play.** -/
+/-- The live coins as the coins of that play. -/
 def draws (first : Message) : Draws (liveTable dg s.spec.mPts (rounds s).length) (strategy dg prover s w first) (Live s) :=
   ⟨RoundCoins (rounds s), inferInstance, Equiv.prodCongr w.point (Equiv.refl _), fun pts =>
     roundsDraws dg w prover (lastProofs prover s) _ pts (rounds s) 5
       (linked prover first (List.ofFn (w.point.symm pts))) ([], [])⟩
 
-/-- **The session the messages `get` hold**: the root at position 2, the link points at 3, the rounds from 5 on,
-and the proof files the two frames after the rounds decode to. -/
+/-- The session the messages `get` hold: the root at position 2, the link points at 3, the rounds from 5 on, and the
+proof files the two frames after the rounds decode to. -/
 def sessionOut (get : ℕ → Option Message) : LiveOut s.spec.mPts :=
   ⟨bytesOf (get 2), w.point (bitsOf (get 3)), (readRounds dg w get (rounds s) 5 ([], [])).1,
     (readRounds dg w get (rounds s) 5 ([], [])).2,
@@ -422,15 +390,13 @@ def sessionOut (get : ℕ → Option Message) : LiveOut s.spec.mPts :=
 
 end Session
 
-/-! ## An accepted run -/
-
 section Accepted
 
 variable (dg : ByteArray → ByteArray) {s : Setting} (w : Wire s.spec.mPts) {prover : Rounds.Reply Ask} {first : Message}
   {ω : Live s} {dec : List Message → Bool}
 
-/-- **A run whose every message arrived is the play.** If Core's run ended and holds a message at every position,
-the outcome of the prover's play of the live table at the run's coins is the session those messages hold. -/
+/-- If Core's run ended and holds a message at every position, the outcome of the prover's play at the run's coins is
+the session those messages hold. -/
 theorem ran_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {h : History}
     (ran : Protocol.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h)
     (some_ : ∀ i, i < s.schedule.turns.length → ∃ x, h[i]?.join = some x) :
@@ -504,9 +470,8 @@ theorem ran_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts
   show _ = LiveOut.mk (bytesOf (get 2)) (w.point (bitsOf (get 3))) _ _ _
   rw [g3, bitsOf_ofFn]
 
-/-- **An accepted run is the play**, at every profile. If Core's run of `protocolWith o s` is accepted, every message
-arrived, the profile's decision accepted them, and the outcome of the prover's play of the live table at the run's
-coins is the session those messages hold. -/
+/-- If Core's run of `protocolWith o s` is accepted, every message arrived, the profile's decision accepted them, and
+the outcome of the prover's play at the run's coins is the session they hold. -/
 theorem acceptsWith_out (o : Verity.Flock.Argument.Ops) (hp : s.schedule.points = 2)
     (hw : s.schedule.mPts = s.spec.mPts) (hacc : Accepted s (runAtWith o s first prover ω)) :
     ∃ (h : History) (messages : List Message),
@@ -524,8 +489,7 @@ theorem acceptsWith_out (o : Verity.Flock.Argument.Ops) (hp : s.schedule.points 
   obtain ⟨x, hx, -⟩ := mapM_get arrived i (by simpa using hi)
   exact ⟨x, by simpa using hx⟩
 
-/-- **An accepted run is the play.** If Core's run is accepted, every message arrived, `decision` accepted them, and
-the outcome of the prover's play of the live table at the run's coins is the session those messages hold. -/
+/-- `acceptsWith_out` at Flock. -/
 theorem accepts_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
     (hacc : accepts s prover first ω) :
     ∃ (h : History) (messages : List Message),

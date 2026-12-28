@@ -4,16 +4,9 @@ import Proofs.Flock.Soundness.Discharge.HiddenExec.SiteH
 /-!
 # The output port of the executable's statement reads its row
 
-`OutputRead` (`Statement/Rows.lean`) for the table the executable parses of an accepted statement: the trace at
-a position of the last row is the block's bit at that row's message column. A word of the row is a returned
-word of some unit (`Parsed.output`), a row the unit computes below its constant, and the deployed
-`out_copyH` copies that row to the output row's message bit.
-
-The unit's output group starts at or past its input rows (`Parsed.computed`, which `Table.read` refuses
-otherwise), so a returned word is no input of the unit.
-
-`TableAccepted.placed` is the accepted table in the refinement's statement and `TableAccepted.opens` that its
-rows open there.
+`TableAccepted.placed` places the accepted table in the refinement's statement, and `TableAccepted.opens` says that its
+rows open there. `outputRead` is the output port's part: the trace at a position of the last row is the block's bit at
+that row's message column.
 -/
 
 namespace FlockArgument
@@ -25,7 +18,7 @@ open Verity Verity.Flock.Argument
 variable {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
   {draw partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt}
 
-/-- **The output port's gates carry the output row's message bits.** -/
+/-- The output port's gates carry the output row's message bits. -/
 theorem outputRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words)
@@ -43,13 +36,11 @@ theorem outputRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
     rcases Nat.eq_zero_or_pos st.c.ports.size with h0 | h0
     · rw [h0] at hr; simp [hp.rows.1.symm ▸ h0] at hr
     · exact h0
-  -- the word and the bit of the position, and the unit that returns the word
   have hw : j / 16 < st.c.ports[st.c.ports.size - 1]!.words := by omega
   obtain ⟨u, jj, hu, hj1, hj2, h16, hleaf, hcp, hgates⟩ := hwords (j / 16) hw
   have hgj := hgates (j % 16) (Nat.mod_lt _ (by decide))
   rw [show 16 * (j / 16) + j % 16 = j by omega, List.getElem?_eq_getElem hj] at hgj
   have hgj' := Option.some.inj hgj
-  -- the accepted statement, as the deployed output copy reads it
   have s := Hidden.setupHidden_spec' h
   have hC := (Hidden.setupHidden_specCC h).committed
   obtain ⟨hty, ⟨ls, hls⟩, -⟩ := Hidden.Committed.check ht hC
@@ -75,7 +66,6 @@ theorem outputRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
       cases xs[jj]? <;> rfl
     rw [← hfirst, ← HiddenExec.portCols_16_get hb16 hjb]
     exact e _
-  -- the position's trace is its unit row's bit
   have hin := inputsCopy ht hi h (outRowsS ht hi h hv1) hp.group
     (leavesInRows (fun p hp => (hv1 p hp).2) hp.leaves) hp.empty L (Refine.regionsOf st)
   have hrows : t.wiring.rows = st.c.unit.constPos := hp.reads.rows
@@ -92,7 +82,6 @@ theorem outputRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
     omega
   refine (placed_trace hflat hp.reads hin hp.nodup z hk hpos gt hgt).trans ?_
   rw [hgj', Nat.add_assoc _ _ (j % 16), column_row _ _ u hcr]
-  -- the deployed output copy at that row
   have hgm : k % st.c.g < st.c.g := Nat.mod_lt _ hg
   have hn : (unitRows st L.unit_built).nIn = st.c.unit.inWords * WORD := L.unitRows_nIn
   have hnc : (unitRows st L.unit_built).nIn + (unitRows st L.unit_built).nComp = st.c.unit.constPos := by
@@ -147,15 +136,14 @@ theorem outputRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
     rw [hval, Fin.val_ofNat]
     exact Nat.mod_eq_of_lt (hval ▸ (a.col hgm x).isLt)
 
-/-- **The accepted statement's block R1CS is the refinement's**: the layout's model is `stmtOf` of the
-statement, at the statement's own regions. -/
+/-- The accepted statement's block R1CS is the refinement's, at the statement's own regions. -/
 theorem model_stmtOf (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words) (hwf : Refine.StmtWF st) :
     (layout_of_setupHidden ht hi h hv1).model (Refine.regionsOf st) = Refine.stmtOf st hwf (Refine.regionsOf st) :=
   Hidden.SpecC.model_eq ht (Hidden.setupHidden_specCC h) _ hwf _
 
-/-- **The accepted table, placed in the refinement's statement** of the statement it was set up from. -/
+/-- The accepted table, placed in the refinement's statement of the statement it was set up from. -/
 noncomputable def TableAccepted.placed {t : Table}
     (a : TableAccepted tags cf pf coins tables draw partition program st t) :
     Placed t (Refine.stmtOf st (HiddenExec.setupHidden_wf a.setup).1 (Refine.regionsOf st)) :=
@@ -163,7 +151,7 @@ noncomputable def TableAccepted.placed {t : Table}
     placed_of_table a.untyped a.flat a.setup a.v1 (layout_of_setupHidden a.untyped a.flat a.setup a.v1)
       (Refine.regionsOf st) a.table
 
-/-- Rows that open, at an equal statement. -/
+/-- Rows that open still open at an equal statement. -/
 theorem RowsOpen.cast {t : Table} {S S' : Model.Statement} (e : S = S') {p : Placed t S}
     {l : Security.Ports t.circuit.Gate 1024} {salt : Fin l.length → Fin 1536 → Fin (2 ^ S.m)}
     (hopen : RowsOpen p l salt) :
@@ -171,8 +159,7 @@ theorem RowsOpen.cast {t : Table} {S S' : Model.Statement} (e : S = S') {p : Pla
   subst e
   exact ⟨salt, hopen⟩
 
-/-- **The rows of the accepted table open**, at salt addresses of the rows' salt columns, for the ports
-`Table.ports` returns. -/
+/-- The rows of the accepted table open, for the ports `Table.ports` returns. -/
 theorem TableAccepted.opens {t : Table} (a : TableAccepted tags cf pf coins tables draw partition program st t)
     {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l) : ∃ salt, RowsOpen a.placed l salt := by
   obtain ⟨salt, hread⟩ := portsRead a.untyped a.flat a.setup a.v1 _ a.table hl

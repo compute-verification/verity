@@ -4,8 +4,8 @@ import Batteries.Tactic.OpenPrivate
 /-!
 # The frame round trip
 
-`decodeProof` returns the proof of every frame `encodeProof` builds, under the same bound, table and
-repetition (`decodeProof_frame`).
+`decodeProof_frame`: `decodeProof` returns the proof of every frame `encodeProof` builds, under the same bound, table
+and repetition.
 -/
 
 namespace FlockArgument

@@ -5,9 +5,8 @@ import Flock.RecVStar
 /-!
 # The coins the table game draws
 
-Each component of one repetition's game draws the same coins whatever it is sent (`Exact`), each read the
-standard way (`Coding.Std`), so the repetition does (`shapeRepC`). `PlanAgrees` says the executable's round
-schedule is the game's coin list; it is decidable, and checked here at one size.
+`shapeRepC`: one repetition draws a prefix of `repCoins`, each coin read the standard way, whatever it is sent.
+`PlanAgrees` says that the executable's round schedule is this sequence of coins; it is decidable.
 -/
 
 namespace FlockArgument
@@ -33,10 +32,9 @@ end Cast
 
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
 
-/-- **How coins travel**: `n` field elements as `128·n` bits. -/
+/-- How coins travel: `n` field elements as `128·n` bits. -/
 abbrev Coding (F : Type) := (n : ℕ) → (Fin (128 * n) → Bool) ≃ (Fin n → F)
 
-/-- One field element as 128 bits. -/
 def Coding.one (vec : Coding F) : (Fin (128 * 1) → Bool) ≃ F := (vec 1).trans (Equiv.funUnique (Fin 1) F)
 
 /-- One field element as the bits of a coin of one element. -/
@@ -44,13 +42,12 @@ def Coding.oneAt (vec : Coding F) (n : ℕ) (hn : n = 1) : (Fin (128 * n) → Bo
   (vec n).trans (hn ▸ Equiv.funUnique (Fin 1) F)
 
 open Classical in
-/-- `n` field elements as the bits of a coin: `vec n`, and one element where a vector of one element is an
-element (the two types are then one, and a coin of that type is read as the element). -/
+/-- `n` field elements as the bits of a coin: `vec n`, but where the type of one-element vectors is the field itself,
+the element. -/
 noncomputable def Coding.at (vec : Coding F) (n : ℕ) : (Fin (128 * n) → Bool) ≃ (Fin n → F) :=
   if h : n = 1 ∧ F = (Fin n → F) then (vec.oneAt n h.1).trans (Equiv.cast h.2) else vec n
 
-/-- **A coin read the standard way**: a coin of one element as that element, or a coin of a vector as
-`Coding.at`. -/
+/-- A coin read the standard way: a coin of one element as that element, or a coin of a vector as `Coding.at`. -/
 def Coding.Std (vec : Coding F) (n : ℕ) (C : Type) (e : (Fin (128 * n) → Bool) ≃ C) : Prop :=
   (∃ (hn : n = 1) (hC : C = F), e = (vec.oneAt n hn).trans (Equiv.cast hC.symm)) ∨
     ∃ hC : C = (Fin n → F), e = (vec.at n).trans (Equiv.cast hC.symm)
@@ -125,8 +122,6 @@ def exactOpening (A : Arith F K) {m : ℕ} (hm : 7 ≤ m) (claims : List (Claim 
   · exact Exact.bind (L₁ := []) (Exact.recv _) fun s =>
       Exact.bind (L₁ := [7]) (Exact.draw (vec.at 7) (vec.std_at 7)) fun r'' => Exact.pure _
   · exact Exact.pure _
-
-/-! ## Ligerito -/
 
 variable {D : Type}
 
@@ -222,13 +217,11 @@ def exactLigeritoC (A : Arith F K) (r : ℕ) (sch : Schedule) (T : F) (b : ℕ �
         Exact.bind (exactQueryAndBatchC vec A _ _ _ _ _ _) fun st => ?_
       exact exactRecursiveRoundsC vec A _ _ _ _ _ _ _
 
-/-! ## One repetition and the table -/
-
-/-- **The coins of one repetition**, in order: the zerocheck's, the lincheck's, the opening's, Ligerito's. -/
+/-- The coins of one repetition, in order: the zerocheck's, the lincheck's, the opening's, Ligerito's. -/
 def repCoins (m kLog : ℕ) (sch : Schedule) (claims : ℕ) : List ℕ :=
   zerocheckCoins m ++ (lincheckCoins kLog ++ (openingCoins claims ++ ligeritoCoins sch))
 
-/-- **One repetition draws a prefix of `repCoins`, whatever it is sent**: it stops early only by rejecting. -/
+/-- One repetition draws a prefix of `repCoins`, whatever it is sent: it stops early only by rejecting. -/
 def shapeRepC (A : Arith F K) (r : ℕ) (S : Statement) (sch : Schedule) (hm : 13 ≤ S.m)
     (extra : List (Claim F S.m)) :
     Shape vec.Std (repCoins S.m S.kLog sch (extra.length + 2)) (repC (D := D) A r S sch hm extra) := by
@@ -247,7 +240,7 @@ def shapeRepC (A : Arith F K) (r : ℕ) (S : Statement) (sch : Schedule) (hm : 1
       | some op => exact Shape.cast (List.append_nil _) (Exact.shape [] (exactLigeritoC vec A r sch op.T op.b))
 
 omit [Fintype K] in
-/-- **The plain repetition never leaves its coins**: its shape takes no skip. -/
+/-- Flock's repetition never leaves its coins. -/
 theorem shapeRepC_noSkip (A : Arith F K) (r : ℕ) (S : Statement) (sch : Schedule) (hm : 13 ≤ S.m)
     (extra : List (Claim F S.m)) : Shape.NoSkip _ (shapeRepC (D := D) vec A r S sch hm extra) := by
   unfold shapeRepC
@@ -266,11 +259,8 @@ theorem shapeRepC_noSkip (A : Arith F K) (r : ℕ) (S : Statement) (sch : Schedu
 
 end
 
-/-! ## The executable's schedule -/
-
-/-- **The code's rounds are the game's coins**: the game's `repCoins` are the coin counts of the executable's
-schedule for one repetition (`RecVStar.repRounds`), its rounds that draw no coin dropped. The game then has no
-coin of no element. -/
+/-- The game's `repCoins` are the coin counts of the executable's schedule for one repetition, its rounds that draw no
+coin dropped. -/
 def PlanAgrees (m kLog claims : ℕ) : Prop :=
   ∃ sch rounds, fast100 m = some sch ∧ _root_.Flock.RecVStar.repRounds m kLog claims = some rounds ∧
     repCoins m kLog sch claims = ((rounds.map (·.1)).filter (· != 0)).toList
@@ -281,7 +271,6 @@ instance (m kLog claims : ℕ) : Decidable (PlanAgrees m kLog claims) :=
     unfold PlanAgrees
     cases fast100 m <;> cases _root_.Flock.RecVStar.repRounds m kLog claims <;> simp)
 
-/-- The schedules agree at `m = 25`, `k_log = 22` and eight claims. -/
 theorem planAgrees_25_22_8 : PlanAgrees 25 22 8 := by decide +kernel
 
 /-- Where the schedules agree, the game's coins are the plan a setting takes of the executable's rounds. -/

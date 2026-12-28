@@ -5,39 +5,9 @@ import Proofs.Flock.Soundness.Discharge.Exec.CompiledTableL
 /-!
 # From the table game to the verifier that runs
 
-The theorems of `Table/` are about one table's compiled game under a leaf scheme (`PlainTable.game`, the
-deployed `tableCL`). The verifier that runs is `Flock.verify spec tabs record proofs`, on a session a
-prover writes against live coins.
-
-* **The code's run** is the deployed live session `Refine.liveTable`: the prover sends the root, the
-  challenger draws the two link points, each round the prover submits a rep's bytes and the challenger draws
-  that round's coins, and the prover sends the two proof files. Its verdict `pL` is any event of the outcome,
-  for the executable `Flock.verify … = .ok ()` on the session directory written from it.
-* **`live_sound`**: against any live prover, the code accepts a table statement no witness satisfies with
-  probability at most `ε_sound` of the simulated game prover (`Refine.simTable`), given `Refine.Decodes`.
-  No event is added: the simulation loses nothing.
-* **`Decodes`** is the hypothesis here and is deterministic: on every outcome the code accepts, each
-  rep's game runs on the tape decoded from its stream and its proof file, and the game's verdict on those
-  runs holds, with the openings and salts the proof files decode to. At Core's run it is a theorem for hm96
-  leaves (`decodes`, `Run/Sound.lean`): `Refine.verify_refines_hm96` gives the runs and verdict from
-  `Flock.verify … = .ok ()` on the record, and `tapesDecode` (`Run/Decode.lean`) that the retained round bytes
-  decode to the messages the proof files replay, for a session spec that retains rounds.
-
-The coins. The game's coins are the code's: the live session draws the link points and each round's field
-elements uniformly, after the bytes they answer, and the simulation passes each to the game unchanged.
-* Each rep's first six coins are drawn and read by neither the code nor the game (`zerocheck` discards
-  them). Soundness does not use them.
-* The link points are `2·mPts` field elements, of which a statement's regions read the first coordinates
-  and the block coordinates. The game draws all of them uniformly, so unread coordinates cost nothing.
-* The coin tree's openings are not checked by `Flock.verify`. These theorems need none: they take the
-  coins as the live session's uniform draws. That a challenger's coins are those draws is the model's
-  premise and not a theorem.
-* The unit sample reaches the proof only through the statement: the public values of its regions. The
-  theorems hold at each fixed statement, so they ask nothing more of the sample.
-
-Which game. A statement under `hm96-sha512/v1` leaves (`Tags.circuit`) is checked against salted leaves: the game
-at `Refine.leaf512`, with the proof files' salts in the openings' message. A statement under
-`flock-leaf/sha512-unsalted` is the game at `Refine.leafPlain`. `live_sound` is one statement for both.
+`live_sound` carries the table's soundness error to a prover that writes a session against live coins (`liveTable`),
+given that every outcome the code accepts decodes to a run of the game (`Decodes`). The coin tree's openings are not
+read: the challenger's coins are taken to be uniform draws.
 -/
 
 namespace FlockArgument
@@ -50,17 +20,15 @@ local notation "𝔽" => FlockLevel3.GF128
 variable {K : Type} [Field K] [Fintype K] [DecidableEq K] {D Sl : Type} [Inhabited D] [Inhabited Sl]
 
 open Classical in
-/-- **The table's output under a leaf scheme**: both repetitions' verdicts, and both openings against the cap.
-The deployed tree names the same map `Discharge.Exec.tableOutL`, in a module above its sampled headline; this
-package states it here, so that Flock's proof does not import a sampling design. -/
+/-- The table's output under a leaf scheme: both repetitions' verdicts, and both openings against the cap. -/
 noncomputable def tableOut (H : List UInt8 → D) (E : Merkle.Enc (List 𝔽) D) (Lf : Merkle.Leaf (List 𝔽) Sl D H)
     (cap : Cap D) (pend : PendL 𝔽 D × PendL 𝔽 D) (os : Opens 𝔽 D × Salts Sl) : OutCL 𝔽 D Sl :=
   ⟨pend.1.verdict os.1 && pend.2.verdict os.1 &&
     decide (OpensOKL H E Lf cap 0 pend.1 os.1 os.2 ∧ OpensOKL H E Lf cap 1 pend.2 os.1 os.2), cap, pend, os.1, os.2⟩
 
 open Classical in
-/-- **Soundness at the code.** Against any live prover `Pr`, the code's verdict `pL` holds on a table
-statement no witness satisfies with probability at most `ε_sound` of the simulated prover, under any leaf scheme. -/
+/-- Against any live prover, the code's verdict `pL` holds on a table statement no witness satisfies with probability at
+most the soundness error of the simulated prover, under any leaf scheme. -/
 theorem live_sound {A : Arith 𝔽 K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List 𝔽) D)
     (Lf : Merkle.Leaf (List 𝔽) Sl D H) (I : PlainTable A) (pL : LiveOut I.mPts → Prop)
     (opn : Array ByteArray → Opens 𝔽 D × Salts Sl) (dg : ByteArray → ByteArray)

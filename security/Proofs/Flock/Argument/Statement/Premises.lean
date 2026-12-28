@@ -4,8 +4,8 @@ import evidence.Constructions.Flock.Session
 /-!
 # What the executable accepted of a setting
 
-`PlainTags` is the plain circuit profile's tag class, and `Premises s t tb l …` the accepts every statement
-about a setting's run starts from: `Plain.setup`'s, `Statement.table`'s and `Table.ports`'.
+`Premises` holds the accepts every statement about a setting's run starts from: `Plain.setup`'s, `table`'s and
+`Table.ports`'.
 -/
 
 namespace FlockArgument
@@ -13,8 +13,8 @@ namespace FlockArgument
 open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model
 open _root_.Flock (Tags)
 
-/-- **The tag class of the plain circuit profile**: an untyped, flat statement with hidden outputs, `hm96`
-rows under `hm96-sha512/v1` leaves, whose session retains its rounds. `Tags.circuit` is one. -/
+/-- The tag class of the circuit profile: an untyped, flat statement with hidden outputs, `hm96` rows under
+`hm96-sha512/v1` leaves, whose session retains its rounds. `Tags.circuit` is one. -/
 structure PlainTags (tags : Tags) : Prop where
   hidden : tags.hiddenOutputs = true
   hm96 : tags.hm96Rows = true
@@ -23,9 +23,8 @@ structure PlainTags (tags : Tags) : Prop where
   flat : tags.isTmpl = false
   retain : tags.retainRounds = true
 
-/-- **What the executable accepted of a setting**, with what its run takes beside the accepts: the session's
-schedule has two points and the session's width, and the statement has a `fast100` schedule, with its levels
-named. `premises_of_setting` gives all but the accepts for a setting `Session.setting` builds. -/
+/-- What the executable accepted of a setting, with its session's two points and width, and the statement's `fast100`
+schedule with its levels named. -/
 structure Premises (s : Setting) (t : _root_.Flock.Stmt) (tb : Table) (l : Security.Ports tb.circuit.Gate 1024)
     (sch : _root_.Flock.Schedule) (m k0 : ℕ) (l₀ l₁ : Accounting.Level) (rest : List Accounting.Level) (ext : ℕ) :
     Prop where

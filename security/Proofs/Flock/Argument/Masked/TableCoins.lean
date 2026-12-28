@@ -10,17 +10,9 @@ import Proofs.Flock.Soundness.Discharge.ZkLink.Sched
 /-!
 # The coins the masked table game draws
 
-Each component of a masked repetition (`ZkLink.repZC`) draws the same coins whatever it is sent (`Exact`), each read
-the standard way (`Coding.Std`): the masked zerocheck and lincheck draw the plain ones' coins, the masked opening the
-plain opening's, masked Ligerito level 0's lane rounds and its two `𝕂` coins (`ligeritoCoinsZ`), and the inner proof
-`ε`, `γ`, `β` and its queries (`innerCoins`). Every coin is over `𝔽` (a `𝕂` coin is two of them, `drawK`). After an
-opening that rejects, the repetition draws no Ligerito coin and still runs the inner proof, so it leaves the list
-(`Shape.skip`) at Ligerito's first coin, whose `m − 7` elements are no reading of the inner proof's one. So one
-repetition's shape is `shapeRepZC`, over `repCoinsZ`.
-
-`PlanAgreesZ'` says the executable's round plan (`ZkServer.Session.repCoins`) is `repCoinsZ` at a statement's size; it is
-decidable, and `planAgreesZ'_of_schedule` proves it wherever `Zk.schedule` accepts (`m ∈ [25, 35]`, Ligerito's part by
-the kernel at each `m`). `planAgreesZ` gives `Plan.PlanAgreesZ` at every setting `Masked.setting` builds.
+`shapeRepZC`: one masked repetition draws a prefix of `repCoinsZ`, or leaves it after a refused opening, whatever it is
+sent. `planAgreesZ`: at every setting `Masked.setting` builds these are the plan's coins, so masked Flock's headlines
+take no hypothesis on the plan.
 -/
 
 namespace FlockArgument
@@ -31,7 +23,7 @@ open FlockSoundness.Discharge.ZkSession FlockSoundness.Discharge.ZkLink
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
 
 omit [DecidableEq F] in
-/-- **A coin of one element is no reading of an entry of two or more**: the vector type is larger. -/
+/-- A coin of one element is no reading of an entry of two or more. -/
 theorem Coding.not_std_one (vec : Coding F) {n : ℕ} (hn : 2 ≤ n) : ∀ e, ¬ vec.Std n F e := by
   rintro e (⟨h1, -, -⟩ | ⟨hC, -⟩)
   · omega
@@ -42,22 +34,22 @@ theorem Coding.not_std_one (vec : Coding F) {n : ℕ} (hn : 2 ≤ n) : ∀ e, ¬
         _ < Fintype.card F ^ n := Nat.pow_lt_pow_right Fintype.one_lt_card (by omega)
     exact (ne_of_lt h2) h
 
-/-- Masked Ligerito's coins after its first: `β₀`, the lane rounds, level 0's two `𝕂` coins, then the plain Ligerito's
-from the code switch on (at a schedule of two levels or more). -/
+/-- Masked Ligerito's coins after its first: `β₀`, the lane rounds, level 0's two `𝕂` coins, then Ligerito's from the
+code switch on. -/
 def ligTailZ (sch : Schedule) (e : ℕ) : List ℕ :=
   [1] ++ (List.replicate sch.k0 2 ++ (List.replicate e 2 ++
     match sch.levels with
     | lv₀ :: lv₁ :: rest => oodCoins (sch.m - 7 - sch.k0 + 1) ++ (queryCoins lv₀ ++ recursiveCoins (lv₁ :: rest))
     | _ => []))
 
-/-- **Masked Ligerito's coins**: the OOD point, then `ligTailZ`. -/
+/-- Masked Ligerito's coins: the out-of-domain point, then `ligTailZ`. -/
 def ligeritoCoinsZ (sch : Schedule) (e : ℕ) : List ℕ := (sch.m - 7) :: ligTailZ sch e
 
-/-- **The inner proof's coins**: `ε`, the `nA + 3` batching coins, `β`, and the `q` queries. -/
+/-- The inner proof's coins: `ε`, the `nA + 3` batching coins, `β`, and the `q` queries. -/
 def innerCoins (nA q : ℕ) : List ℕ := [1, nA + 3, 1, q]
 
-/-- **The coins of one masked repetition**, in order: the zerocheck's, the lincheck's, the opening's, masked
-Ligerito's, the inner proof's over a rep's seven rows. -/
+/-- The coins of one masked repetition, in order: the zerocheck's, the lincheck's, the opening's, masked Ligerito's, and
+the inner proof's over a repetition's seven rows. -/
 def repCoinsZ (m kLog : ℕ) (sch : Schedule) (claims e q : ℕ) : List ℕ :=
   zerocheckCoins m ++ (lincheckCoins kLog ++ (openingCoins claims ++ (ligeritoCoinsZ sch e ++ innerCoins 7 q)))
 
@@ -144,7 +136,7 @@ def exactQueryAndBatchPadC (A : Arith F K) (r : ℕ) (lv : Level) (col : List F 
       Exact.cast (L := [] ++ ([1] ++ [])) rfl
         (Exact.bind (Exact.recv _) fun _ => Exact.bind (Exact.draw vec.one vec.std_one) fun _ => Exact.pure _)
 
-/-- **Masked Ligerito draws `ligeritoCoinsZ`** at a schedule of two levels or more. -/
+/-- Masked Ligerito draws `ligeritoCoinsZ` at a schedule of two levels or more. -/
 def exactLigeritoPadZC (A : Arith F K) {np e : ℕ} (P : Pads0 np e) (sch : Schedule) (t : ℕ) (c₀ : F) (r : ℕ)
     (T : F) (b : ℕ → F) (h2 : 2 ≤ sch.levels.length) :
     Exact vec.Std (ligeritoCoinsZ sch e) (ligeritoPadZC (D := D) A P sch t c₀ r T b) := by
@@ -180,9 +172,8 @@ def exactInnerGameC (H : List UInt8 → D) (Ep : Merkle.Enc (F × F) D) (Lp : Me
 
 variable [Nonempty D] {mPts : ℕ}
 
-/-- **One masked repetition draws a prefix of `repCoinsZ`, or leaves it after a refused opening**, whatever it is
-sent: after the opening it draws masked Ligerito's coins and the inner proof's, or, where the opening refuses, the
-inner proof's alone, leaving the list at Ligerito's first coin (`Shape.skip`). -/
+/-- One masked repetition draws a prefix of `repCoinsZ` or, after a refused opening, leaves it at Ligerito's first coin
+and draws the inner proof's alone, whatever it is sent. -/
 def shapeRepZC (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) (r : ℕ) (extra : List (Claim F T.S.m)) :
     Shape vec.Std (repCoinsZ T.S.m T.S.kLog T.sch (extra.length + 2) T.e T.q) (repZC A Hs T r extra) := by
   have h2 : 2 ≤ T.sch.levels.length := T.hshape.1
@@ -207,16 +198,13 @@ def shapeRepZC (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) (r : ℕ)
 
 end
 
-/-! ## The executable's plan -/
-
 namespace Masked
 
 open Verity.Flock.Argument FlockSoundness.Refine FlockSoundness.Discharge.ZkHidden
 
 local notation "𝔽" => FlockLevel3.GF128
 
-/-- **The masked plan agrees with the masked game**: the game's `repCoinsZ` at a `--zk` schedule is the executable's
-round plan of one repetition (`ZkServer.Session.repCoins`) at the same size. The masked analogue of `PlanAgrees`. -/
+/-- The game's `repCoinsZ` at a `--zk` schedule is the executable's round plan of one repetition at the same size. -/
 def PlanAgreesZ' (wide : Bool) (m kLog claims : ℕ) : Prop :=
   ∃ sch tPad coins, _root_.Flock.Zk.schedule wide m = .ok (sch, tPad) ∧
     _root_.Flock.ZkServer.Session.repCoins wide m kLog claims = .ok coins ∧
@@ -230,7 +218,7 @@ instance (wide : Bool) (m kLog claims : ℕ) : Decidable (PlanAgreesZ' wide m kL
     rcases _root_.Flock.Zk.schedule wide m with _ | ⟨sch, tPad⟩ <;>
       cases _root_.Flock.ZkServer.Session.repCoins wide m kLog claims <;> simp [Except.toOption])
 
-/-- Masked Ligerito's coins and the inner proof's, the game's and the executable's, at the schedule `Zk.schedule`
+/-- Masked Ligerito's coins and the inner proof's, the game's and the executable's, agree at the schedule `Zk.schedule`
 returns for `m`, with no round of no coin. -/
 def ligAgreesZ (wide : Bool) (m : ℕ) : Bool :=
   match _root_.Flock.Zk.schedule wide m with
@@ -238,7 +226,7 @@ def ligAgreesZ (wide : Bool) (m : ℕ) : Bool :=
       ∀ x ∈ (_root_.Flock.ZkServer.Session.ligeritoCoins sch).toList, x ≠ 0)
   | .error _ => true
 
-/-- **Masked Ligerito's coins agree at every `m` `Zk.schedule` accepts**, by the kernel's evaluation. -/
+/-- They agree at every `m` `Zk.schedule` accepts. -/
 theorem ligAgreesZ_all (wide : Bool) : ∀ m, 25 ≤ m → m ≤ 35 → ligAgreesZ wide m = true := by
   intro m h1 h2; cases wide <;> interval_cases m <;> decide +kernel
 
@@ -252,7 +240,7 @@ theorem ligAgreesZ_of {wide : Bool} {m : ℕ} {sch : _root_.Flock.Schedule} {tPa
   rw [h] at hs
   simpa using hs
 
-/-- **The game's coins of one masked repetition have no coin of no element** at a `--zk` schedule. -/
+/-- The game's coins of one masked repetition have no coin of no element at a `--zk` schedule. -/
 theorem repCoinsZ_ne_zero {wide : Bool} {m kLog claims : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
     (h : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) (hc : 1 ≤ claims) :
     ∀ x ∈ repCoinsZ m kLog (schedOf sch) claims 2 _root_.Flock.Zk.Q, x ≠ 0 := by
@@ -276,8 +264,7 @@ theorem repCoinsZ_ne_zero {wide : Bool} {m kLog claims : ℕ} {sch : _root_.Floc
     have hQ : _root_.Flock.Zk.Q ≠ 0 := by decide
     omega
 
-/-- **The executable's masked rounds are the game's coins** at a `--zk` schedule: `ZkServer.Session.repCoins` returns
-`repCoinsZ`, every one of whose entries draws a coin. -/
+/-- The executable's masked rounds are the game's coins at a `--zk` schedule. -/
 theorem repCoins_eq {wide : Bool} {m kLog claims : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
     (h : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) (hc : 1 ≤ claims) :
     _root_.Flock.ZkServer.Session.repCoins wide m kLog claims =
@@ -303,13 +290,12 @@ theorem repCoins_eq {wide : Bool} {m kLog claims : ℕ} {sch : _root_.Flock.Sche
   rw [Array.toList_filter, hl, List.toList_toArray]
   exact List.filter_eq_self.2 fun x hx => by simpa using hnz x hx
 
-/-- **The schedules agree wherever `Zk.schedule` accepts**: `PlanAgreesZ'` holds at every `--zk` schedule, every
-`kLog` and every claim count. -/
+/-- The schedules agree wherever `Zk.schedule` accepts. -/
 theorem planAgreesZ'_of_schedule {wide : Bool} {m kLog claims : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
     (h : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) (hc : 1 ≤ claims) : PlanAgreesZ' wide m kLog claims :=
   ⟨sch, tPad, _, h, repCoins_eq h hc, List.toList_toArray.symm⟩
 
-/-- Where the schedules agree, the game's coins are the plan's coins of the executable's masked rounds. -/
+/-- Where the schedules agree, the game's coins are the executable's masked rounds. -/
 theorem PlanAgreesZ'.plan {wide : Bool} {m kLog claims : ℕ} (ha : PlanAgreesZ' wide m kLog claims)
     {sch : _root_.Flock.Schedule} {tPad : ℕ} (h : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad))
     {coins : Array ℕ} (hr : _root_.Flock.ZkServer.Session.repCoins wide m kLog claims = .ok coins) :
@@ -321,7 +307,7 @@ theorem PlanAgreesZ'.plan {wide : Bool} {m kLog claims : ℕ} (ha : PlanAgreesZ'
 
 variable {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
 
-/-- **The plan of a setting `Masked.setting` builds** is the masked game's coins at its statement's size. -/
+/-- The plan of a setting `Masked.setting` builds is the masked game's coins at its statement's size. -/
 theorem plan_eq (h : Verity.Flock.Masked.setting p sample bound = .ok s) {t : _root_.Flock.Stmt}
     (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) {sch : _root_.Flock.Schedule} {tPad : ℕ}
     (hz : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad)) :
@@ -339,8 +325,7 @@ theorem plan_eq (h : Verity.Flock.Masked.setting p sample bound = .ok s) {t : _r
   exact List.filter_eq_self.2 fun x hx => by simpa using hnz x hx
 
 open FlockSoundness.Discharge.ZkLink FlockSoundness.Discharge.ZkExec in
-/-- **Every masked repetition draws the plan's coins** at a setting `Masked.setting` builds (`Plan.PlanAgreesZ`):
-the repetition's shape (`shapeRepZC`) is over `repCoinsZ` at the statement's size, which is the setting's plan. -/
+/-- Every masked repetition draws the plan's coins at a setting `Masked.setting` builds. -/
 theorem planAgreesZ {n : ℕ} (h : Verity.Flock.Masked.setting p sample bound = .ok s)
     (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) {t : _root_.Flock.Stmt}
     (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t))
@@ -361,8 +346,7 @@ theorem planAgreesZ {n : ℕ} (h : Verity.Flock.Masked.setting p sample bound = 
   congr 1
   omega
 
-/-- **The completeness chain's masked plan is the masked game's coins** at every `--zk` schedule, every statement and
-every claim count: `planZk` is `repCoinsZ` (by `ligAgreesZ_of`). -/
+/-- `planZk` is the masked game's coins at every `--zk` schedule, statement and claim count. -/
 theorem planZk_eq {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {tPad claims : ℕ}
     (hz : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad)) :
     planZk t sch claims = repCoinsZ t.m t.c.kLog (schedOf sch) claims 2 _root_.Flock.Zk.Q := by
@@ -371,8 +355,7 @@ theorem planZk_eq {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {tPad cl
     _root_.Flock.ZkServer.Session.replayCoins, _root_.Flock.ZkServer.Session.INNER_CONS, Array.toList_append,
     Array.toList_replicate, List.append_assoc, List.nil_append, List.append_nil, List.cons_append]
 
-/-- **The game's coins are the executable's masked plan in closed form** (`planZk`, `Masked/Complete.lean`) at every
-setting `Masked.setting` builds. -/
+/-- The masked game's coins are `planZk` at every setting `Masked.setting` builds. -/
 theorem repCoinsZ_eq_planZk (h : Verity.Flock.Masked.setting p sample bound = .ok s) {t : _root_.Flock.Stmt}
     (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
     ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧
@@ -381,12 +364,9 @@ theorem repCoinsZ_eq_planZk (h : Verity.Flock.Masked.setting p sample bound = .o
   obtain ⟨sch, tPad, hz, -⟩ := plan_of_setting h hsu
   exact ⟨sch, tPad, hz, (planZk_eq hz).symm⟩
 
-/-- **The schedules agree at the fixture's size**: `m = 25`, `k_log = 22`, eight claims (three regions, two points),
-the narrow leaf. -/
 theorem planAgreesZ'_25_22_8 : PlanAgreesZ' false 25 22 8 := by decide +kernel
 
-/-- **The game's coins at the fixture's size**, the executable's 100 rounds: the replay's 41, eight openings and their
-batching coin, masked Ligerito's four levels, the inner proof's four. -/
+/-- The game's coins at the fixture's size are the executable's 100 rounds. -/
 theorem repCoinsZ_25_22_8 :
     ((_root_.Flock.Zk.schedule false 25).toOption.any fun r =>
       repCoinsZ 25 22 (schedOf r.1) 8 2 _root_.Flock.Zk.Q ==

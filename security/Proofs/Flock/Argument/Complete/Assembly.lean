@@ -4,16 +4,8 @@ import Proofs.Flock.Argument.Complete.Replay
 /-!
 # The verifier's accept of the honest run
 
-From the record's decoding (`Complete/Decodes.lean`), the checks before a repetition (`Complete/Checks.lean`) and each
-repetition's replay (`Complete/Replay.lean`):
-
-* `session_ran`: the honest session is what Core's run needs (`Ran`), from the setting's
-  frames (`FramesFit`).
-* `rep_accepts`: `Flock.verifyRep` returns the committed root on each repetition's file, against the session decoded
-  from the record.
-* `kernel_accepts`: `Flock.verify` accepts the honest record and proof files.
-* `after_accepts`: the refusals after it pass, from the record's canonical text and the setting's own checks (`Served`).
-* `verifyWith_of`: a mode's verifier's accept from its four steps.
+`kernel_accepts`: `Flock.verify` accepts the honest record and proof files wherever no zerocheck outer coin is one.
+`verifyWith_of` gives a mode's verifier's accept from its four steps.
 -/
 
 namespace FlockArgument
@@ -26,9 +18,7 @@ open Rounds (Message)
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-! ## The session -/
-
-/-- **The honest session is what Core's run needs** at frames that hold its files. -/
+/-- The honest session returned, sent every body and fits the frames, where the frames hold its files. -/
 theorem session_ran (B : Built s t) (hfit : FramesFit s t) {w : Claims.Flock.Wit} (hw : Traced t w)
     (ρ : ByteArray × Tape) (ω : Live s) : Ran s (honestSession sha512 s t w ρ ω) where
   ok := session_returns B w ρ ω
@@ -36,9 +26,7 @@ theorem session_ran (B : Built s t) (hfit : FramesFit s t) {w : Claims.Flock.Wit
   root := by rw [session_root_eq B w ρ ω]; rfl
   frames := hfit w hw ρ ω
 
-/-! ## One repetition -/
-
-/-- **The recorded link points are the live coins'**, for any session's run. -/
+/-- The recorded link points are the live coins', for any session's run. -/
 theorem recordSess_points {first : Message} {n : ByteArray} {run : Session} {ω : Live s} (files : Array ByteArray) :
     (recordSess s (runBytes s first ω n run) files).points = linkPoints s ω := by
   show FlockComplete.JsonRT.ptsOf s.spec (FlockComplete.coinOf (Claims.toMsg _)) = _
@@ -46,7 +34,7 @@ theorem recordSess_points {first : Message} {n : ByteArray} {run : Session} {ω 
   unfold runByte honestAt coinAt linkPoints liveAnswers
   simp
 
-/-- **A repetition's stream is found under its name** in the session a decoder reads of two repetitions' rounds. -/
+/-- A repetition's stream is found under its name in the session a decoder reads of two repetitions' rounds. -/
 theorem sessOf_stream {tg : _root_.Flock.Tags} (B : Stated tg s t) (rb : ByteArray)
     (pts : Array (Array _root_.Flock.F128)) (p0 p1 : ByteArray) (S : ℕ → Array _root_.Flock.Round) {r : ℕ} (hr : r < 2) :
     ∃ stream, (FlockComplete.JsonRT.sessOf s.spec _root_.Flock.Sha512.hash #[rb] pts #[S 0, S 1] #[p0, p1]).streams.find?
@@ -58,8 +46,8 @@ theorem sessOf_stream {tg : _root_.Flock.Tags} (B : Stated tg s t) (rb : ByteArr
     FlockComplete.JsonRT.streamRec]
   rcases (show r = 0 ∨ r = 1 by omega) with rfl | rfl <;> simp
 
-/-- **A recorded repetition's stream holds the prover's rounds**, for any session's run whose recorded rounds are the
-prover's (`recorded_of`). -/
+/-- A recorded repetition's stream holds the prover's rounds, for any session's run whose recorded rounds are the
+prover's. -/
 theorem recordSess_stream {tg : _root_.Flock.Tags} (B : Stated tg s t) {m : Array ByteArray} (p0 p1 : ByteArray)
     {R : ℕ → Array _root_.Flock.Round}
     (hR : ∀ r < 2, (recordRounds s m r).map (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash) =
@@ -69,7 +57,7 @@ theorem recordSess_stream {tg : _root_.Flock.Tags} (B : Stated tg s t) {m : Arra
   obtain ⟨stream, h, e⟩ := sessOf_stream B (m.getD 2 .empty) _ p0 p1 (recordRounds s m) hr
   exact ⟨stream, h, e.trans (hR r hr)⟩
 
-/-- **Each repetition's check returns the committed root**, on the session decoded from the record. -/
+/-- Each repetition's check returns the committed root, on the session decoded from the record. -/
 theorem rep_accepts (B : Built s t)
     {w : Claims.Flock.Wit} (hw : Traced t w) (ρ : ByteArray × Tape) {first : Message}
     (hfirst : first.length = 8 * 320 - 1) {ω : Live s} (hω : ¬ outerOne s t ω) {r : ℕ} (hr : r < 2) :
@@ -91,10 +79,7 @@ theorem rep_accepts (B : Built s t)
   rw [Bool.not_eq_false']
   exact FlockComplete.JsonRT.bytes_beq_self _
 
-/-! ## The kernel -/
-
-/-- **`Flock.verify` accepts the honest record and proof files**, where no zerocheck outer coin is one: from the
-record's decoding, the session's checks, and each repetition's accept. -/
+/-- `Flock.verify` accepts the honest record and proof files, where no zerocheck outer coin is one. -/
 theorem kernel_accepts (B : Built s t) (V : Served s)
     {w : Claims.Flock.Wit} (hw : Traced t w) (ρ : ByteArray × Tape) {first : Message}
     (hfirst : first.length = 8 * 320 - 1) {ω : Live s} (hω : ¬ outerOne s t ω) :
@@ -120,8 +105,6 @@ theorem kernel_accepts (B : Built s t) (V : Served s)
     · exact (_root_.Flock.With.verifyRepWith_std _ _ B.stated.named _ _ _ _ _).trans (rep_accepts B hw ρ hfirst hω (by omega))
     · exact (_root_.Flock.With.verifyRepWith_std _ _ B.stated.named _ _ _ _ _).trans (rep_accepts B hw ρ hfirst hω (by omega))
 
-/-! ## After the kernel -/
-
 /-- The refusals a mode's verifier runs after its check, on a record (`Plain.verifyWith`'s last step). -/
 def afterWith (zk : Bool) (tags : _root_.Flock.Witness.Inputs → _root_.Flock.Tags)
     (files : V _root_.Flock.Circuit → _root_.Flock.Witness.Inputs → V Unit) (p : Plain.Profile) (sample : Lean.Json)
@@ -134,7 +117,7 @@ def afterWith (zk : Bool) (tags : _root_.Flock.Witness.Inputs → _root_.Flock.T
     i.program parsed ks (i.program.map _root_.Flock.ProvedScope.programDigest) record (files ks i) zk i.publicFile
     i.count (some (.tree (_root_.Flock.Zk.coinSpec #[i.tags.table])))
 
-/-- **The refusals after `Flock.verify` pass** on a record in its canonical text, for a setting whose own checks do. -/
+/-- The refusals after `Flock.verify` pass on a record in its canonical text, for a setting that is `Served`. -/
 theorem after_accepts (B : Built s t) (V : Served s) {text : String}
     (hc : _root_.Flock.RecordText.check text = .ok ()) :
     afterWith false (fun i => i.tags) (fun _ _ => pure ()) s.profile s.sample t text = .ok () := by
@@ -150,7 +133,7 @@ theorem after_accepts (B : Built s t) (V : Served s) {text : String}
     parsedOf s.profile from rfl, V.scope, hsize, V.held, V.bound, hc, hform]
   rfl
 
-/-- **A mode's verifier accepts when its four steps do**: the sample comparison, the setup, the mode's check and the
+/-- A mode's verifier accepts when its four steps do: the sample comparison, the setup, the mode's check and the
 refusals after it. -/
 theorem verifyWith_of {zk : Bool} {tags : _root_.Flock.Witness.Inputs → _root_.Flock.Tags}
     {check : _root_.Flock.SessionSpec → Array _root_.Flock.Setup → String → Array ByteArray → V Unit}

@@ -5,19 +5,10 @@ import Proofs.Flock.Claims.ZK.InnerTauLig
 import Proofs.Flock.Claims.ZK.InnerY
 
 /-!
-# `SrcInnerZ`: the inner proof's values in the source at our table
+# The inner proof's values in the source
 
-`SrcInnerZ` (`Masked/Point.lean`) is the deployed `Claims.ZKMal.Masked.InnerSrcE` at one `ZkTab` of `t`, Core's coins
-and the window's cell. The deployed proof (`innerSrcE_of` of `InnerSlot`, `InnerTriple`, `InnerBatched`, `InnerTau`,
-`InnerY`) reads its x-free cores at the deployed instance; here they are read at ours.
-
-* `innerPreZ_slot`: the shared phases end at the round `czZk` reads `ζ` at (`innerPre_size`).
-* `srcZk_inner`, `srcZk_y`: the source's `ρ_in`, `σ_in` and `τ`'s commitment are the model's view's at every coin (a cut
-  keeps them), and its `Y` is where the cut sent it (`passesZ_of`: before a round with no refusal seen past `β`'s).
-* `pads_cell`: the cell's pads, read by `exeRead` and by `maskTape`, are the same (`pads_readZ`).
-* `srcZk_triple`, `srcZk_Y`, `srcZk_tauLeaf`, `srcZ_batched`: four of `InnerSrc`'s fields at the honest pads.
-* `srcTauValZ`: `τ`'s value, from its ten rows (`tauRepZ`, `tauLigZ`, `tripleZ`).
-* **`srcInnerZ`**: `SrcInnerZ` (`srcInnerZ_of_tau`).
+`srcInnerZ`: wherever a run reaches repetition `r`'s inner proof with no refusal seen, the source holds the honest inner
+proof's values: the triple's openings, the batched constraint, `τ` and its commitment, and `Y`.
 -/
 
 namespace FlockArgument.Masked
@@ -35,9 +26,8 @@ set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view'
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-- **Where the shared phases reach repetition `r`'s inner proof**: begun at the repetition's first round, a run of
-`innerPre` answered by Core's coins that returns has sent the repetition's PIOP and Ligerito, so the inner proof begins at
-the round `czZk` reads `ζ` at (`ligOff` at `innerOff 0`). -/
+/-- A run of the shared phases that returns, begun at the repetition's first round, ends at the round `czZk` reads `ζ`
+at. -/
 theorem innerPreZ_slot (z : ZkHidden.ZkTab t) {ω : Live s} {n r : ℕ} {dom : ByteArray} {tr : FlockComplete.Trace}
     {tb : Array _root_.Flock.F128} {cm0 : FlockComplete.Commit} {extras : Array _root_.Flock.Claim}
     (he : (stZ t).extra (ptsLZ s ω) = .ok extras) {pads : FlockComplete.PadsZk} {ic : FlockComplete.InnerCommit}
@@ -69,8 +59,7 @@ theorem innerPreZ_slot (z : ZkHidden.ZkTab t) {ω : Live s} {n r : ℕ} {dom : B
   rw [Nat.mul_comm]
   omega
 
-/-- **The source's unguarded inner values are the view's**, at every coin: a cut keeps the triple's openings and `τ`'s
-commitment (`Table.cut`), so the source of the view and of the model's abort read the same. -/
+/-- The source's triple openings and `τ` commitment are the view's at every coin: a cut keeps them. -/
 theorem srcZk_inner (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
     ((srcZk s t z c w cell 0).rep r.val).rhoIn = FlockLevel3.GF128.val ((vZk s t z c w cell).inner r).1 ∧
@@ -80,9 +69,7 @@ theorem srcZk_inner (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.F
   split_ifs <;>
     simp only [srcOf, tabSrcViewC, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte] <;> exact ⟨rfl, rfl, rfl⟩
 
-/-- **The triple's openings in the source are the session's** at the honest pads: the view's `ρ_in`, `σ_in`
-(`Table.innerMsg` of the cell's free pads) are `ε·h_fa + h_tx` and `h_fb + h_ty` at `maskTape`'s pads, `ε` the coin
-`czZk` reads `ζ` at (the deployed `innerTriple`, at the cell). -/
+/-- The triple's openings in the source are the session's at the honest pads. -/
 theorem srcZk_triple (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
     ((srcZk s t z c w cell 0).rep r.val).rhoIn =
@@ -148,19 +135,16 @@ theorem srcZk_triple (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.
         (FlockComplete.padsOf (maskTape cell) 0 r.val L).h[L.ty]!)
     rw [fOf_add, hB', hY]
 
-/-! ## `Y` at the cell's pads -/
-
 section YPads
 
 open FlockSoundness.ZK
 
-/-- The cell's base at a `ZkTab`'s sizes (`exeRead`'s first part, the base `cellRandZk` reads). -/
+/-- The cell's base at a `ZkTab`'s sizes. -/
 noncomputable abbrev baseZ (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell) :=
   (Claims.ZKMal.Masked.exeRead (Claims.ZKMal.Masked.fits_zkTab Claims.ZKMal.Masked.PE z)
     (Claims.ZKMal.Masked.hiEmbOf z.table.sch.levels (Claims.ZKMal.Masked.hi_le z)) cell).1
 
-/-- **`maskTape`'s pads are the cell's base, entry by entry** (`pads_readZ`): at the layout, `h ‖ pad_h` at pad `i`'s layout index is the table's pad `i` (`hFull`), `μ ‖ pad_μ`
-there is the base's `μ`, and entry `n_E + 4 + k` of each is padding symbol `k`. -/
+/-- `maskTape`'s pads are the cell's base, entry by entry. -/
 theorem pads_cell (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
     (cz : CoinsZK (tabZk z.table t).Rest) :
     let pd := padsZ t z cell r.val
@@ -183,8 +167,7 @@ theorem pads_cell (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell) (r
 
 end YPads
 
-/-- **The source's `Y` is the view's** wherever the model's output keeps it: at an admitted coin (the view), and at a
-refused one where the cut sent repetition `r`'s `Y` (`Table.cut`). -/
+/-- The source's `Y` is the view's, at an admitted coin and at a refused one where the cut sent repetition `r`'s `Y`. -/
 theorem srcZk_y (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
     (hS : ¬ (tabZk z.table t).Admits (czZk s t z.table c) → (sentAt (tabZk z.table t) (czZk s t z.table c)).fin r) :
@@ -197,9 +180,8 @@ theorem srcZk_y (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock
   · simp only [srcOf, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte, repSrcC, FlockSoundness.ZK.Table.abort,
       FlockSoundness.ZK.Table.cut, hS hA, Fin.eta, FlockSoundness.ZK.Table.View.toPre]
 
-/-- **The source's `Y` is the session's** at the honest pads, once `β`'s round is answered before a round with no
-refusal seen: the cut sent it (`passesZ_of`), and the view's `Y₁ = h + β·μ`, `Y₂ = pad_h + β·pad_μ` read in `yAt`'s order
-are `maskTape`'s `h ‖ pad_h + β·(μ ‖ pad_μ)` (`pads_cell`; the deployed `innerY`, at the cell). -/
+/-- The source's `Y` is the session's at the honest pads, once `β`'s round is answered before a round with no refusal
+seen. -/
 theorem srcZk_Y (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) {n : ℕ} (hn : ¬ RefBeforeZ s t c.2 n)
     (hlt : repAt s r.val + ligOff s t (Claims.ZKMal.Masked.innerOff 0) + 2 < n) :
@@ -229,13 +211,9 @@ theorem srcZk_Y (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (
     rw [← hg k, ← hgm k, e]
     rfl
 
-/-! ## The batched constraint -/
-
 section Batched
 
-/-- **The masked table and a satisfying witness's trace are a table of the deployed completeness** (`TableM`): the
-deployed `TableT` without `RegionsFit`, from what `CtxZ` sets up (`masked_setupHidden`), the matrices placed as the model
-reads them (`Masked.matrices_of`'s argument, from the setup alone). -/
+/-- The masked table and a satisfying witness's trace are a table of the deployed completeness. -/
 theorem tableM_of_ctx (hc : CtxZ s t) (z : ZkHidden.ZkTab t) {w : Claims.Flock.Wit} (hw : Traced t w) :
     FlockComplete.ZkTables.TableM t (FlockComplete.traceOf t w.hid.toArray 0) := by
   obtain ⟨p, sample, hfit, hT, hcount, hset⟩ := hc
@@ -279,8 +257,7 @@ theorem trZ_eq (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) (cell : Claims.ZKM
     trZ t w cell = FlockComplete.traceOf t (maskWZ t w cell).hid.toArray 0 := by
   simp [trZ, FlockComplete.tracesOf]
 
-/-- **Repetition `r`'s outer coins are not `1`** where no refusal is seen before a round past its second: an outer coin
-`1` within the round's count is `RefBeforeZ`'s first disjunct, and past the count the coin is `0`. -/
+/-- Repetition `r`'s outer coins are not `1` where no refusal is seen before a round past its second. -/
 theorem outer_ne_oneZ {ω : Live s} {n : ℕ} (hn : ¬ RefBeforeZ s t ω n) (r : Fin 2) (h : repAt s r.val + 1 < n) :
     ∀ k < t.m - 13, FlockComplete.coinOf (liveAnswers s ω (repAt s r.val + 1)) k ≠ 1 := by
   intro k hk h1
@@ -291,10 +268,8 @@ theorem outer_ne_oneZ {ω : Live s} {n : ℕ} (hn : ¬ RefBeforeZ s t ω n) (r :
     rw [h0] at h1'
     exact absurd h1' (by decide)
 
-/-- **The batched constraint holds at the honest pads** wherever the shared phases reach repetition `r`'s inner proof
-before a round past its batching coins with no refusal seen: every constraint they hand the inner proof vanishes at the
-pads (the deployed `innerPre_holds` at `TableM`, the outer coins not `1`), so the batch of them and the triple's does
-(`innerP_batched`; the deployed `innerBatched`, at Core's coins). -/
+/-- The batched constraint holds at the honest pads, wherever the shared phases reach repetition `r`'s inner proof
+before a round past its batching coins with no refusal seen. -/
 theorem srcZ_batched (hc : CtxZ s t) (z : ZkHidden.ZkTab t) {w : Claims.Flock.Wit} (hw : Traced t w)
     (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) {n : ℕ} (hn : ¬ RefBeforeZ s t c.2 n) (r : Fin 2)
     {dom : ByteArray} {cm0 : FlockComplete.Commit} {ic : FlockComplete.InnerCommit} {extras : Array _root_.Flock.Claim}
@@ -340,11 +315,7 @@ theorem srcZ_batched (hc : CtxZ s t) (z : ZkHidden.ZkTab t) {w : Claims.Flock.Wi
 
 end Batched
 
-/-! ## `τ`'s commitment -/
-
-/-- **The source's `τ` commitment is the view's `τ` committed through SHA-512 under the honest pads' `τ` salt**: the view
-commits `τ` under `y_τ` (`leafT`), which the cell holds, and `padsOf` fits the same bytes (the deployed `innerTauLeaf`
-and `ytau_saltBytes`, at the cell). -/
+/-- The source's `τ` commitment is the view's `τ` committed through SHA-512 under the honest pads' `τ` salt. -/
 theorem srcZk_tauLeaf (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
     ((srcZk s t z c w cell 0).rep r.val).tauCom = FlockComplete.Replay.InZ.tcOf _root_.Flock.Sha512.hash
@@ -359,11 +330,8 @@ theorem srcZk_tauLeaf (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims
   show ZkView.leafT ((vZk s t z c w cell).tau r) ((vZk s t z c w cell).ytau r) = _
   rfl
 
-/-! ## `τ`'s value -/
-
-/-- **`τ`'s value**: wherever the shared phases reach repetition `r`'s inner proof before a round past its
-batching coins with no refusal seen, the session's `τ` over the constraints they hand it, at the honest pads and Core's
-coins, is the model's view's (`Table.view`'s `τ`, `λ`'s batch against `μ`). The deployed `InnerTauVal` at our table. -/
+/-- Wherever the shared phases reach repetition `r`'s inner proof before a round past its batching coins with no refusal
+seen, the session's `τ` at the honest pads and Core's coins is the view's. -/
 def SrcTauValZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ),
     ¬ RefBeforeZ s t c.2 n → ∀ (r : Fin 2) (dom : ByteArray) (cm0 : FlockComplete.Commit)
@@ -383,7 +351,7 @@ section TauVal
 
 open FlockSoundness.ZK
 
-/-- Repetition `r`'s ten constraint rows (`Composed.rowsOf`) on the model's view. -/
+/-- Repetition `r`'s ten constraint rows on the model's view. -/
 noncomputable abbrev rowsZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
     Fin (7 + 3) → ZkSession.Lin 𝔽 ((tabZk z.table t).z.nE + 4) :=
@@ -395,7 +363,7 @@ noncomputable abbrev muZ (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeC
     PadIdx (tabZk z.table t).z.nE → 𝔽 :=
   fun i => cell.1.2.2.2.2.2.1 r (Claims.ZKMal.Masked.padEmb' (Claims.ZKMal.Masked.fits_zkTab Claims.ZKMal.Masked.PE z) i)
 
-/-- The view's `τ` is `λ`'s batch against `μ` (`Table.view`; the deployed `viewTauE_eq`). -/
+/-- The view's `τ` is `λ`'s batch against `μ`. -/
 theorem viewTauZ_eq (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
     fOf (FlockLevel3.GF128.val ((vZk s t z c w cell).tau r)) =
@@ -403,7 +371,7 @@ theorem viewTauZ_eq (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.F
         (Composed.padEquiv _ i) * muZ z cell r i :=
   rfl
 
-/-- The batching coins are `czZk`'s, at the round after the inner proof's first (the deployed `gammaE`). -/
+/-- The batching coins are `czZk`'s, at the round after the inner proof's first. -/
 theorem gammaZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) (k : Fin (7 + 3)) :
     fOf ((FlockComplete.SimInner.cutCoins (liveCoin s c.2)
         (repAt s r.val + ligOff s t (Claims.ZKMal.Masked.innerOff 0))).cg k.val) =
@@ -414,7 +382,7 @@ theorem gammaZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) (k : F
     fOf (liveCoin s c.2 (repAt s r.val + ligOff s t (Claims.ZKMal.Masked.innerOff 1)) k.val)
   rw [h1, Nat.add_assoc]
 
-/-- The honest pads' `μ` by layout index is the cell's by pad (the deployed `muE_eq`). -/
+/-- The honest pads' `μ` by layout index is the cell's by pad. -/
 theorem muZ_eq (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
     (i : PadIdx (tabZk z.table t).z.nE) :
     fOf (padsZ t z cell r.val).mu[(Composed.padEquiv _ i).val]! = muZ z cell r i := by
@@ -435,8 +403,7 @@ theorem muZ_eq (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell) (r : 
   rw [hm]
   exact maskTape_mu cell r ⟨Composed.padIdx i, by omega⟩
 
-/-- **The triple's three rows are `rowsOf`'s last three** at the view's `ρ_in`, `σ_in` (`srcZk_triple`, `triple_coef`;
-the deployed `tripleE`). -/
+/-- The triple's three rows are the last three of `rowsZ`. -/
 theorem tripleZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (q : Fin 3) (i : Fin ((tabZk z.table t).z.nE + 4)) :
     fOf ((_root_.Flock.Zk.triple (layZ t z)
@@ -469,21 +436,19 @@ theorem tripleZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock
   show _ = (Fin.append _ _ (Fin.natAdd 7 q) : ZkSession.Lin FlockLevel3.GF128 _).coef i
   rw [Fin.append_right, layZ_eq]
 
-/-! ### Rows `0`–`4`: the replay's rows -/
-
-/-- The replay's zerocheck coins on Core's answers are `zcCoins` at Core's coins (the deployed `coinsAt_respOf`). -/
+/-- The replay's zerocheck coins on Core's answers are `zcCoins` at Core's coins. -/
 theorem coinsAt_live (ω : Live s) (L : ℕ) :
     FlockComplete.Replay.Zc.coinsAt (liveAnswers s ω) L = FlockComplete.zcCoins (liveCoin s ω) L := by
   simp only [FlockComplete.Replay.Zc.coinsAt, FlockComplete.zcCoins]
   rfl
 
-/-- The same for the lincheck's coins (the deployed `lcCoinsAt_respOf`). -/
+/-- The replay's lincheck coins on Core's answers are `lcCoins` at Core's coins. -/
 theorem lcCoinsAt_live (ω : Live s) (L k : ℕ) :
     FlockComplete.Replay.Lc.coinsAt (liveAnswers s ω) L k = FlockComplete.lcCoins (liveCoin s ω) L k := by
   simp only [FlockComplete.Replay.Lc.coinsAt, FlockComplete.lcCoins]
   rfl
 
-/-- The view's masked message `k` of repetition `r` is the source's (`srcZk_masked`; the deployed `viewMasked`). -/
+/-- The view's masked message `k` of repetition `r` is the source's. -/
 theorem viewMaskedZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (k : ℕ) :
     (Composed.msgAt ((vZk s t z c w cell).pre.2.1 r) k).val = ((srcZk s t z c w cell 0).rep r.val).masked k := by
@@ -501,8 +466,7 @@ variable (hc : CtxZ s t) {z : ZkHidden.ZkTab t}
 
 include hc
 
-/-- **The masked zerocheck proof** the prover sends is `zcOf` on the view's masked values (Piop's `srcZ_r1ab` …
-`srcZ_fc`; the deployed `zc_eq`). -/
+/-- The masked zerocheck proof the prover sends is `zcOf` on the view's masked values. -/
 theorem zcZ_eq :
     FlockComplete.Replay.ZcZ.proof (layZ t z) (padsZ t z cell r.val).h t.m (zcZ s c r) (trZ t w cell) =
       Composed.zcOf z.table t ((vZk s t z c w cell).pre.2.1 r) := by
@@ -534,8 +498,7 @@ theorem zcZ_eq :
     rw [layZ_eq] at e ⊢
     exact e.symm
 
-/-- **The masked lincheck rounds** are `lcRoundsOf` on the view, where the circuit's fold returns (Piop's `srcZ_lc`;
-the deployed `lcRounds_eq`). -/
+/-- The masked lincheck rounds are `lcRoundsOf` on the view, where the circuit's fold returns. -/
 theorem lcRoundsZ_eq {full : Array _root_.Flock.F128}
     (hfold : t.circuitFold.fold ((lcZ s t z c r).ca 0)
       (_root_.Flock.skipWeights (FlockComplete.Replay.Zc.out z.table.S.m (zcZ s c r) (trZ t w cell)).z)
@@ -555,7 +518,7 @@ theorem lcRoundsZ_eq {full : Array _root_.Flock.F128}
   rw [layZ_eq] at e0 e1 ⊢
   exact Prod.ext e0 e1
 
-/-- **The masked `z_partial`** is `zPartialOf` on the view (Piop's `srcZ_zp`; the deployed `zp_eq`). -/
+/-- The masked `z_partial` is `zPartialOf` on the view. -/
 theorem zpZ_eq :
     FlockComplete.Replay.LcZ.zp (layZ t z) (padsZ t z cell r.val).h t.circuitFold t.m (trZ t w cell)
         (FlockComplete.Replay.Zc.out t.m (zcZ s c r) (trZ t w cell)) (lcZ s t z c r) =
@@ -575,12 +538,8 @@ theorem hm96Z : t.merkle = _root_.Flock.MerkleScheme.hm96Sha512 := by
   rw [zkCoins_toExec hcount] at hst
   exact FlockSoundness.Discharge.Hidden.setupHidden_hm96 (masked_tags hT).leaf hst
 
-/-- **The replay's rows** (rows `0`–`4`): where the shared phases reach repetition `r`'s inner proof, the constraints
-they hand it begin with the replay's three and the two ring-switch rows, which are `rowsOf`'s first five on the view by
-coefficient, each of the layout's length. The run is the session's (`innerPre_cutE`), `innerPre_split` splits it, and
-the replay's rows (`replay_zerocheck`, `replay_lincheck`, `replay_values`) read the masked proof (`zcZ_eq`,
-`lcRoundsZ_eq`, `zpZ_eq`) under `czZk`'s coins (`replay_coins`), the folded entries `combvOf` (`folded_unique`). The
-deployed `tauRep`, at Core's coins and the cell. -/
+/-- Rows `0`–`4`: the constraints the shared phases hand the inner proof begin with the replay's three and the two
+ring-switch rows, which are the first five of `rowsZ`. -/
 theorem tauRepZ {n : ℕ} {dom : ByteArray} {cm0 : FlockComplete.Commit} {ic : FlockComplete.InnerCommit}
     {extras : Array _root_.Flock.Claim} {l : Array Hash.Msg}
     (hl : l.size = repAt s r.val)
@@ -728,12 +687,8 @@ theorem tauRepZ {n : ℕ} {dom : ByteArray} {cm0 : FlockComplete.Commit} {ic : F
     rw [Claims.ZKMal.Masked.addConst_a, hcv]
     exact ⟨by simp [_root_.Flock.Zk.Lin.masked], fun i => rfl⟩
 
-/-! ### Rows `5`–`6`: level 0's lane rows -/
-
-/-- **Level 0's lane rows** (rows `5`, `6`): where the shared phases reach repetition `r`'s inner proof, the constraints
-they hand it are seven, and the last two (`ligeritoConstraints`' limbs) are `rowsOf`'s `limbRows` of the model's
-`laneRow` by coefficient, each of the layout's length: level 0's record holds Core's coins at the repetition's rounds
-(`ligeritoPZk_lanes`), which are `czZk`'s, so `lanesA` gives the rows. The deployed `tauLig`, at Core's coins. -/
+/-- Rows `5`–`6`: the shared phases hand the inner proof seven constraints, the last two level 0's lane rows, which are
+rows `5` and `6` of `rowsZ`. -/
 theorem tauLigZ {n : ℕ} {dom : ByteArray} {cm0 : FlockComplete.Commit} {ic : FlockComplete.InnerCommit}
     {extras : Array _root_.Flock.Claim} (he : (stZ t).extra (ptsLZ s c.2) = .ok extras) {l : Array Hash.Msg}
     (hl : l.size = repAt s r.val)
@@ -824,9 +779,7 @@ theorem tauLigZ {n : ℕ} {dom : ByteArray} {cm0 : FlockComplete.Commit} {ic : F
 
 end Rows
 
-/-- **`τ`'s value from its ten rows**: the batch `dot (combo γ all).a μ` is `Σ_i λ_i μ_i` term by term (`tau_of_rows`),
-the replay's five rows by `tauRepZ`, level 0's two by `tauLigZ`, the triple's three by `tripleZ`, `γ` by `gammaZ` and
-`μ` by `muZ_eq` (the deployed `innerTauVal_of`, at Core's coins and the cell). -/
+/-- `τ`'s value, from its ten rows. -/
 theorem srcTauValZ (z : ZkHidden.ZkTab t) : SrcTauValZ s t z := by
   intro hc w _ c cell n _ r dom cm0 ic extras he l hl o t' l' ho _
   have hslot := innerPreZ_slot z he hl ho
@@ -863,11 +816,7 @@ theorem srcTauValZ (z : ZkHidden.ZkTab t) : SrcTauValZ s t z := by
 
 end TauVal
 
-/-! ## `SrcInnerZ` -/
-
-/-- **`SrcInnerZ` from `τ`'s value**: the shared phases end at the round `czZk` reads `ζ` at (`innerPreZ_slot`), where
-the source's triple openings (`srcZk_triple`), `τ`'s commitment (`srcZk_tauLeaf`) and `Y` (`srcZk_Y`) are the session's
-at the honest pads, and the batched constraint holds there (`srcZ_batched`). -/
+/-- The inner proof's values in the source, given `τ`'s value. -/
 theorem srcInnerZ_of_tau {z : ZkHidden.ZkTab t} (hT : SrcTauValZ s t z) : SrcInnerZ s t z := by
   intro hc w hw c cell n hn r dom cm0 ic extras he l hl o t' l' ho
   have hslot := innerPreZ_slot z he hl ho
@@ -878,7 +827,7 @@ theorem srcInnerZ_of_tau {z : ZkHidden.ZkTab t} (hT : SrcTauValZ s t z) : SrcInn
   · rw [hslot]
     exact srcZk_Y hc z c w cell r hn (by rw [← hslot]; omega)
 
-/-- **`SrcInnerZ`**: the deployed `innerSrcE` at our table. -/
+/-- The inner proof's values in the source are the honest ones. -/
 theorem srcInnerZ (z : ZkHidden.ZkTab t) : SrcInnerZ s t z :=
   srcInnerZ_of_tau (srcTauValZ z)
 

@@ -4,24 +4,11 @@ import Definitions.Core.Boolean
 import evidence.Constructions.Flock.Statement
 
 /-!
-# Knowledge soundness for the statement the executable verifier checks
+# The table's witness is a witness of the statement the executable checks
 
-The running verifier's statement is `Table.statement` (`evidence/Constructions/Flock/Statement.lean`): the
-unit netlist repeated for every instance of the population, the gates of the table's instances claimed,
-the table's row commitments as ports under the native HM96 row commitment (`rowCommitment`). The table
-game's statement is a block R1CS (`Model.Statement`). This module joins the two.
-
-* `Placed t S`: where `S` holds the claimed instances of `t`'s circuit. Every position of every claimed
-  instance has an address in the witness (`addr`); on every witness satisfying `S` the constant's address
-  holds one (`one`) and every netlist row's address holds the row's product of parities at its sources'
-  addresses (`row`), as the AND of the XOR sums of its two source lists (`eval_product`).
-* `Placed.trace`: the trace a satisfying witness gives, and `Placed.correct`: every claimed gate follows.
-* `RowsOpen`: on every satisfying witness, each port's commitment in the statement is the row commitment
-  of the port's gates in that trace under the salt at the port's salt addresses. This is correctness of
-  the table's SHA-512 and HM96 rows with the wiring from the port's words to them (`TableAccepted.opens`,
-  for a table the executable accepts).
-* `Placed.holds`: the reduction. A witness satisfying `S` gives, through `Placed.witness`, a witness of
-  `t.statement l` when the rows open.
+The executable's statement is `Table.statement`: the unit netlist repeated for every instance, with the row commitments
+as ports. The table game's is a block R1CS. `Placed.holds`: where the R1CS holds the claimed instances (`Placed`) and
+the rows open (`RowsOpen`), a witness of it gives one of the executable's statement.
 -/
 
 namespace FlockArgument
@@ -31,9 +18,8 @@ open Verity.Flock.Argument
 
 variable {t : Table} {S : Statement}
 
-/-- **Where a table's statement holds the claimed instances of the executable's circuit.** `addr h i` is the
-witness address of position `i` of instance `h`; position `0` is the instance's constant. A row with no
-sources is zero. -/
+/-- Where a table's statement holds the claimed instances of the executable's circuit. `addr h i` is the witness address
+of position `i` of instance `h`; position `0` is the instance's constant, and a row with no sources is zero. -/
 structure Placed (t : Table) (S : Statement) where
   addr : ℕ → ℕ → Fin (2 ^ S.m)
   one : ∀ z : Witness S.m, S.Satisfies z → ∀ h ∈ t.ids, bit (z (addr h 0)) = true
@@ -41,8 +27,6 @@ structure Placed (t : Table) (S : Statement) where
     bit (z (addr h (1 + t.wiring.inputs + u * t.wiring.rows + r))) =
       (Boolean.xorSum (t.wiring.row u r).1 (fun i => bit (z (addr h i))) &&
         Boolean.xorSum (t.wiring.row u r).2 (fun i => bit (z (addr h i))))
-
-/-! ## A product of parities as XOR sums -/
 
 theorem foldr_xor_start (l : List Bool) (b : Bool) : List.foldr xor b l = (b ^^ List.foldr xor false l) := by
   induction l with
@@ -68,8 +52,7 @@ theorem xorSum_range (l : List ℕ) (v : ℕ → Bool) (f : ℕ → Bool) (h : �
   simp only [List.getElem_map, List.getElem_range]
   exact h i (by simpa using h1)
 
-/-- **The executable's row operation is the deployed row**: the product of the parities of its two source
-lists, as the AND of their XOR sums. -/
+/-- The executable's row operation is the product of the parities of its two source lists. -/
 theorem eval_product (a b : List ℕ) (v : ℕ → Bool) :
     Op.eval (.product a.length b.length)
         (fun j : Fin (a.length + b.length) => v ((a ++ b)[j.val]'(by simp [List.length_append]))) =
@@ -87,11 +70,11 @@ namespace Placed
 
 variable (p : Placed t S)
 
-/-- **The trace a witness gives**: on every gate, the bit at the address of its instance and position. -/
+/-- The trace a witness gives: on every gate, the bit at the address of its instance and position. -/
 def trace (z : Witness S.m) : t.circuit.Trace := fun g =>
   bit (z (p.addr (g.val / t.wiring.stride) (g.val % t.wiring.stride)))
 
-/-- **Every claimed gate follows its wires** in the trace of a satisfying witness. -/
+/-- Every claimed gate follows its wires in the trace of a satisfying witness. -/
 theorem correct {z : Witness S.m} (hz : S.Satisfies z) (g : t.circuit.Gate)
     (hg : t.wiring.claimed t.ids g.val = true) : t.circuit.correctAt Op.eval (p.trace z) g := by
   unfold CircuitDescription.correctAt
@@ -131,7 +114,6 @@ theorem correct {z : Witness S.m} (hz : S.Satisfies z) (g : t.circuit.Gate)
   · rw [dite_eq_left hall]
     have hrow := p.row z hz hI hh u hult r hrlt
     rw [show 1 + t.wiring.inputs + u * t.wiring.rows + r = i by omega] at hrow
-    -- a source of the row, as a gate of the circuit, carries its position's bit
     have hsrc : ∀ s ∈ (t.wiring.row u r).1 ++ (t.wiring.row u r).2,
         bit (z (p.addr (t.wiring.place hI s / t.wiring.stride) (t.wiring.place hI s % t.wiring.stride))) =
           bit (z (p.addr hI s)) := fun s hsm => by
@@ -151,22 +133,20 @@ theorem correct {z : Witness S.m} (hz : S.Satisfies z) (g : t.circuit.Gate)
 
 end Placed
 
-/-- **The rows open**: on every satisfying witness, each port's commitment in the statement is the row
-commitment of the port's gates in the witness's trace, under the salt at the port's salt addresses. For a
-parsed table this is correctness of its SHA-512 and HM96 rows, with the copies from each port's words to
-them and the public regions that hold the digests. -/
+/-- On every satisfying witness, each port's commitment in the statement is the row commitment of the port's gates in
+the witness's trace, under the salt at the port's salt addresses. -/
 def RowsOpen (p : Placed t S) (l : Security.Ports t.circuit.Gate 1024)
     (salt : Fin l.length → Fin 1536 → Fin (2 ^ S.m)) : Prop :=
   ∀ z : Witness S.m, S.Satisfies z → ∀ i : Fin l.length,
     rowCommitment (l.get i).1.slot ((l.get i).1.read (p.trace z)) (fun k => bit (z (salt i k))) = (l.get i).2
 
-/-- **The witness of the executable's statement a table's witness gives.** -/
+/-- The witness of the executable's statement a table's witness gives. -/
 def Placed.witness (p : Placed t S) (l : Security.Ports t.circuit.Gate 1024)
     (salt : Fin l.length → Fin 1536 → Fin (2 ^ S.m)) (z : Witness S.m) : (t.statement l).Witness where
   trace := p.trace z
   blind := fun i k => bit (z (salt i k))
 
-/-- **The reduction**: every witness satisfying the table's statement gives a witness of the executable's. -/
+/-- Every witness satisfying the table's statement gives a witness of the executable's, when the rows open. -/
 theorem Placed.holds (p : Placed t S) (l : Security.Ports t.circuit.Gate 1024)
     (salt : Fin l.length → Fin 1536 → Fin (2 ^ S.m)) (hopen : RowsOpen p l salt) {z : Witness S.m}
     (hz : S.Satisfies z) : (t.statement l).Holds Op.eval (p.witness l salt z) :=

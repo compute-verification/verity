@@ -2,13 +2,9 @@ import Proofs.Flock.Argument.Run.Knowledge
 import Proofs.Flock.Masked.KnowledgeSound
 
 /-!
-# Knowledge soundness of the code, from a simulation into the masked table game
+# Knowledge soundness of a code from its simulation as the masked table game
 
-`knowledge_sound_masked_code`: the masked instance of `knowledge_sound_sim` (`Run/Knowledge.lean`), as
-`knowledge_sound_code` is the plain one. From a `Simulates` into `maskedTable` with `read` the verifying level-0
-openings under the strategy's cap (`op₀Z … (σ.1 0)`), `Security.KnowledgeSound` of the code with the masked table's
-`knowledgeError` at the simulated strategy. The extractor fills the padded level-0 oracle with the first opening a
-rerun's transcript shows at each position and decodes it (`decodeWitness` over `listPadded`), as `Masked.answer` does.
+`knowledge_sound_masked_code`: the masked table's knowledge error carried to a code whose runs are plays of its game.
 -/
 
 namespace FlockArgument.Masked
@@ -21,17 +17,15 @@ universe u
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K] {mPts : ℕ}
 variable {D Sl : Type} [Inhabited D] [Inhabited Sl]
 
-/-- **What the extractor reads of a masked play**: its level-0 openings that verify under the strategy's cap. -/
+/-- What the extractor reads of a masked play: its level-0 openings that verify under the strategy's cap. -/
 noncomputable def openings (Hs : Hashes F D Sl) (T : TabZK F mPts) {A : Arith F K}
     (σ : Strategy (maskedTable A Hs T)) (outs : List (OutZC F D Sl)) :
     Fin (2 ^ (lvOf T.sch 0).logLen) → Option (Fin (width₀ T) → F) :=
   op₀Z Hs.H Hs.E Hs.Lf T (σ.1 0) (outs.getD 0 dfltOutZC)
 
 open Classical in
-/-- **Knowledge soundness of the code, from a simulation into the masked table.** If the code's runs are the plays
-of a masked table's compiled game as far as their verifying level-0 openings (`Simulates … openings`), then over
-uniform coins and a uniform seed of `runs ≥ 1` coin vectors, the code accepts while the extractor returns no witness
-in `R` with probability at most `knowledgeError A Hs T runs σ` at the simulated strategy `σ`. -/
+/-- A code whose runs are the plays of a masked table's game accepts, while the extractor of `runs` reruns returns no
+witness in `R`, with probability at most the masked knowledge error at the simulated strategy. -/
 theorem knowledge_sound_masked_code (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T : TabZK F mPts)
     {W : Type} (R : W → Prop) (f : Witness T.S.m → W) (hf : ∀ z, T.S.Satisfies z → R (f z))
     {Ω Tr : Type} {Prover : Type u} [Fintype Ω] [Nonempty Ω] (run : Prover → Ω → Tr) (accepts : Tr → Prop)

@@ -11,19 +11,8 @@ import Proofs.Flock.Soundness.Discharge.Exec.Retained
 /-!
 # The tapes decode
 
-`TapesDecode` (`Run/Sound.lean`) at the deployed decoder, for a setting whose record retains every round's bytes.
-
-* **The decoder** (`Scope.roundMsgs`): round `j`'s messages are read off the frames its retained bytes hold, by the
-  deployed wire layout of a repetition (`DecodeZL.decOf` at `wZL`, `wOP`, `wLIG`: the zerocheck and lincheck, one
-  ring switch per claim, then Ligerito). Every round's coins are one message (`one = true`), and the proof files
-  hold no message after the last round (`fin = []`).
-* **`tapesDecode`**: for a `Scope` with `hm96-sha512/v1` leaves whose session spec retains rounds, `TapesDecode` holds
-  at that decoder. `Flock.verify` checks that round `k`'s retained bytes are the encoding of chunk `k` of the frames
-  the proof file's messages make (`Exec.rep_rounds`); the deployed `DecodeZL.repRun_at` reads the game's messages
-  back from those chunks, and `PlaysCoin.playsT_of_repRun` turns the run on the proof's messages into the run on the
-  tape. The leaf enters only through its 64-byte digests.
-
-With it `session_sound` rests on `Scope`, `RecordReads` and that the spec retains rounds.
+`tapesDecode`: the messages of each round are read back from the bytes the record retains, by the wire layout of one
+repetition. It holds for `hm96-sha512/v1` leaves and a session spec that retains rounds, with no assumption on the hash.
 -/
 
 namespace FlockArgument
@@ -52,14 +41,13 @@ def Scope.tab (sc : Scope s t sch m k0 l₀ l₁ rest ext) : TabSpec s.spec.mPts
   ptLocal := PT_LOCAL
   hlay := sc.layout
 
-/-- **The messages a round's retained bytes hold**, by the wire layout of one repetition of the setting's table. -/
+/-- The messages a round's retained bytes hold, by the wire layout of one repetition of the setting's table. -/
 noncomputable def Scope.roundMsgs (sc : Scope s t sch m k0 l₀ l₁ rest ext) : ℕ → ByteArray → List Game.Msg :=
   decOf (wZL sc.tab.S.m sc.tab.S.kLog ++
     (wOP ((extraClaims sc.tab.S sc.tab.ptLocal s.spec.mPts (fun _ _ => (0 : 𝔽))).length + 2) ++ wLIG sc.tab.sch))
 
-/-- **The tapes decode**, for `hm96-sha512/v1` leaves and a session spec that retains rounds: on a verified outcome,
-a repetition's run on its proof file's messages and its stream's coins is its run on the tape `Scope.roundMsgs`
-reads off the stream's retained rounds. -/
+/-- On a verified outcome, a repetition's run on its proof file's messages and its stream's coins is also its run on the
+tape `Scope.roundMsgs` reads off the retained rounds. -/
 theorem tapesDecode (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hleaf : Hm96 t)
     (hretain : s.spec.retainRounds = true) :
     TapesDecode sc sc.roundMsgs (fun _ => true) (fun _ _ => []) := by
