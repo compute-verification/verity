@@ -46,8 +46,8 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 * `Sample.lean` (a root of its own): the second challenge, `SampleUniform` and `sound_of_sampleUniform`.
 * `General.lean` (a root of its own): every prover of Core's execution (`Rounds.Execution.Strategy`) is a Pearl+
   `Strategy` on `pearl` (`Strategy.ofGeneral`, `runs_of_general`), and `sound_play`, the bound for all of them.
-* `Ordered.lean` (a root of its own): an accepted run of the graph under Core's `play` against a strategy is one of the
-  strategy's runs (`Strategy.runs_of_play`).
+* `Ordered.lean` (a root of its own): in a log of `play`, the ticket's turn is the prover's first and the openings' its
+  second (`turns_of_indexed`).
 * `Example.lean`: the test instance under the check, by evaluation, and `sound_credit_of_ticketFirst`'s hypotheses met
   together.
 
@@ -135,7 +135,7 @@ doesn't tie the game's count of tiles over the bound to the verifier's.
 | binding before the coins: the gap between `opened_good` and `published_good` | `published_good`, `published_cost`, as `Committed` | a break is an explicit witness in `published_answers`, `published_runs` (`Rewound`); else only `committed_or_unbound`: `Committed`, or an explicit collision of chosen openings |
 | the passes are one across the samples | `published_answers`, `published_runs` | for the lists, by the run's order: `RUN` before `SAMPLE_FLIP`; that it makes the decoded passes equal is not a theorem. For the graph, proved from one ticket (`TicketFirst.passes`) |
 | `TicketFirst`: one prover's ticket is one across the samples | `sound_credit_of_ticketFirst` | proved of a `Strategy`'s runs at one declaration and salt (`Strategy.ticketFirst`), so `sound` takes none |
-| the log numbers the prover's turns as the interpreter does | `Strategy.runs_of_ordered` | proved of `play` (`Strategy.runs_of_play`, `Ordered.lean`, from Core's `play_indexed`); `Played` alone holds a turn's index to nothing |
+| the log numbers the prover's turns as the interpreter does | `runs_of_general` | proved of `play` (`turns_of_indexed`, `Ordered.lean`, from Core's `play_indexed`); `Played` alone holds a turn's index to nothing |
 | the salt is the first challenge's | `sound_tied` | proved (`AcceptedRun.salt_tied`), but for a collision in the coin tree (`CoinCollision`); that the fixed operands' root is the declaration's is not proved: see "The challenges" |
 | `SampleUniform`: a uniform source's key numbers a uniform sample | `sound_of_sampleUniform` | conditional: the model, that the key's SHA-512 streams are uniform bytes; the step from those to tickets is proved (`coinBytesGiveUniformTickets`). No witness: it is exact of no concrete hash |
 | the run's SHA-512 streams number a uniform sample (`coinStreams`) | `published_*_coins`; `published_runs`, `published_answers` over the sample | conditional: the model, and the only step from the run to it |
@@ -247,10 +247,9 @@ the values behind the ticket as values of the prover's computation, is Core's la
 
 What Core's language lacks for Pearl+:
 
-* a reply fixed by what its party has read: `Answers` is one run's table, indexed by a turn counter that `Played` reads
-  from the log, so nothing structural makes a reply depend only on what was delivered before it. `Strategy.ticketFirst`
-  is the evidence: stated of functions of the delivered messages it is three lines, and `Strategy.runs_of_ordered` must
-  take the numbering of the log as a premise to reach `Played`;
+* the declaration delivered to the prover: `Rounds.pouw` delivers it to the verifier's turns only, so a prover of
+  Core's execution (`Rounds.Execution.Strategy`, which fixes each reply by what was delivered before it) depends on the
+  declaration only by being fixed together with it;
 * a coin committed before a message and opened after it: the deployed salt is the opening of the epoch's coin commitment
   at the fixed operands' root. `Boundary.bytes` instead reads the challenge as the coins themselves, so the prover holds
   the salt coin before it states the fixed operands' root;

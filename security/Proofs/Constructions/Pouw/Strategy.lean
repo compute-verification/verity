@@ -42,29 +42,6 @@ def runs (r : AcceptedRun B P select) : Prop :=
 theorem ticketFirst : TicketFirst (σ.runs (B := B) (P := P) (select := select) d salt) := fun _ _ h h' =>
   ⟨h.1.trans h'.1.symm, h.2.1.trans h'.2.1.symm, Option.some.inj (h.2.2.1.symm.trans h'.2.2.1)⟩
 
-/-- The replies Core's interpreter reads, for the salt and the sample the verifier holds: the ticket at the prover's first
-turn, the openings at every later one. -/
-def answers (prover : Party) (input : ℕ → Provider I Id) (sample : Message) : Rounds.Execution.Answers I :=
-  ⟨prover, input, fun j => if j = 0 then σ.commit d salt else σ.opening d salt sample⟩
-
-/-- **An accepted run of the graph against a strategy is one of its runs**, where the log numbers the prover's turns as
-the interpreter does (`ordered`): Core's `Played` reads the index of a turn from the log and holds it to nothing. -/
-theorem runs_of_ordered {X : Type} {p v : Party} {witness : I p X} {saltIn sampleIn : I v Message × ℕ}
-    {commit : X → Message → Option Message} {open_ : X → Message → Message → Option Message}
-    {input : ℕ → Provider I Id} {sample : Message} (hv : v ≠ p) (hs : ∀ j, input j saltIn.1 = some salt)
-    (hc : ∀ j, input j sampleIn.1 = some sample) {h : Log} {out : Unit → Option Message}
-    (ran : Played (σ.answers d salt p input sample) (pearl B P select p v witness saltIn sampleIn commit open_)
-      (fun _ => some d) h out) (yes : out () = some [true])
-    (ordered : ∀ (t : Transcript) (i : Fin 5 → ℕ), h = t.log p v i → i 1 = 0 ∧ i 3 ≠ 0) :
-    ∃ r : AcceptedRun B P select, σ.runs d salt r ∧ r.transcript.sample = sample := by
-  obtain ⟨r, i, hd, hh, hsalt, ht, hsample, ho⟩ := pearl_accepted (a := σ.answers d salt p input sample) rfl hv ran yes
-  obtain ⟨h1, h3⟩ := ordered _ i hh
-  have es : r.transcript.salt = salt := Option.some.inj (hsalt.symm.trans (hs _))
-  have ec : r.transcript.sample = sample := Option.some.inj (hsample.symm.trans (hc _))
-  refine ⟨r, ⟨hd, es, ?_, ?_⟩, ec⟩
-  · simpa [answers, h1] using ht
-  · simpa [answers, h3, ec] using ho
-
 variable {Q R S : Type} (H : Q → R) (s : S) (r₀ : AcceptedRun B P select)
 
 /-- What the strategy answers on each sample at the declaration and the salt. -/

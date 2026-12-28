@@ -6,11 +6,13 @@ import evidence.Proofs.Reference.Play
 /-!
 # PoUW, every prover of Core's execution
 
-Core's `Rounds.Execution.Strategy` answers each of the prover's turns from everything delivered to its turns so far. On
-`pearl` the prover is delivered the salt at its first turn and the salt and the sample at its second, so a general
-strategy is a Pearl+ `Strategy` (`Strategy.ofGeneral`), and an accepted run of `pearl` under Core's `play` of the
-strategy's own answers is one of its runs (`runs_of_general`). `sound_general_of_sampleUniform` is the bound for every
-general strategy.
+Core's `Rounds.Execution.Strategy` answers each of the prover's turns from everything delivered to its turns so far.
+`Rounds.pouw` delivers the declaration to the verifier's turns only: the prover is delivered the salt at its first turn
+and the salt and the sample at its second. So a strategy depends on the declaration only by being fixed together with
+it, before the first challenge; its ticket is a function of the first challenge, and its openings of the two
+challenges. A general strategy is thereby a Pearl+ `Strategy` (`Strategy.ofGeneral`), and an accepted run of `pearl`
+under Core's `play` of the strategy's own answers is one of its runs (`runs_of_general`). `sound_play` is the bound for
+every general strategy, at every first challenge; it is not a joint probability over the two challenges.
 -/
 
 set_option autoImplicit false
