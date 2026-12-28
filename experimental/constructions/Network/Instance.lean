@@ -1,0 +1,52 @@
+import constructions.Network.Honest
+import constructions.Network.Count
+
+/-! A period of two windows by evaluation, under two sessions of the attester's key, and K at a
+    schedule of 9,600 connections of at most 4,096 cells. -/
+set_option autoImplicit false
+namespace Constructions.Network.Toy
+
+/-- Key 5 signs windows 3 and 4 in session 2; key 6 signs from window 5 on in session 9. The period
+    is windows 4 and 5. -/
+def two : Params scheme := ⟨[⟨5, 2, 3⟩, ⟨6, 9, 5⟩], 4, 2, 77, 9⟩
+
+def rowsOf (w : Nat) : List (List Bool) × List (List Bool) := ([[w % 2 == 0, true], [false]], [[true], []])
+
+/-- The honest attester's report of windows 4 and 5. -/
+def report : List (Phase scheme) :=
+  [4, 5].filterMap fun w => attest scheme two sign 8 0 w (rowsOf w).1 (rowsOf w).2
+
+/-- The registration of window w names the commitments of its two rows under their domains. -/
+def registration (w : Nat) : List Nat :=
+  ((entryAt two w).map fun e => [.ingress, .egress].map fun d =>
+    scheme.commit (if d = .ingress then (rowsOf w).1 else (rowsOf w).2) * 1000 +
+      scheme.domain (e.stamp d w) two.schedule).getD []
+
+def declaration : Declaration scheme := ⟨[registration 4, registration 5], [[42]]⟩
+
+def answers (d : Declaration scheme) : Answers scheme :=
+  ⟨d.windows.map fun reg => ⟨scheme.id reg, true, 9⟩, d.audits.map fun reg => ⟨scheme.id reg, true, 0⟩⟩
+
+-- The period is accepted.
+#guard accepts two declaration report (answers declaration)
+
+-- The windows' reports exchanged: each is signed for the other window, under the other session.
+#guard !accepts two declaration report.reverse (answers declaration)
+
+-- A registration that names window 4's rows for window 5.
+#guard !accepts two ⟨[registration 4, registration 4], [[42]]⟩ report (answers ⟨[registration 4, registration 4], [[42]]⟩)
+
+-- A window's answer that does not accept.
+#guard !accepts two declaration report
+  { answers declaration with windows := (answers declaration).windows.map fun a => { a with accept := false } }
+
+-- A period that starts before the first entry's stretch.
+#guard !accepts { two with first := 2 } declaration report (answers declaration)
+
+-- K with no window's term: 13 bits a connection, for the schedules and again for the lengths.
+#guard K (List.replicate 9600 4096) 0 [] = 249600
+
+-- A window's bits: 5 free, at most 37 sets of incorrect proof blocks, 16 bits they can set, 9 jitter patterns.
+#guard K [] 0 [⟨5, 37, 16, 9, 0⟩] = 5 + 6 + 16 + 4
+
+end Constructions.Network.Toy

@@ -48,10 +48,35 @@ def copyActive (capacity : Nat) (requests : Message → Message → Message → 
     Move.controls capacity ((requests ((xs.take 4)[0]?.getD []) ((xs.take 4)[1]?.getD [])
       ((xs.take 4)[2]?.getD []) ((xs.take 4)[3]?.getD [])).map List.length) (some i) == [true]
 
+/-- **The slots of any head followed by Core's `checkStatements`**: the head's slots, then each copy's, active while
+the fragment is, the requests `select` reads off the head's wires fit the capacity and the copy's index is below
+their number. The head is any interaction with four results; nothing is asked of its moves or their number. -/
+theorem reserves_checked (input : Option (List Message)) {S : Type} {head : Interaction I p v S (Fin 4)}
+    {x : S → Normalize.Wire} {active : List Message → Bool} {k : Nat} {wires : Fin 4 → Normalize.Wire}
+    {held : List (View I v)} (first : Reserves (fold input head x) active k wires held)
+    (select : (Fin 4 → Message) → Option (List Message)) (capacity : Nat)
+    (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1))
+    (E : Fin capacity → (List Message → Bool) → List (View I v))
+    (each : ∀ (i : Fin capacity) (y : Fin 1 → Normalize.Wire) (act : List Message → Bool) (k : Nat),
+      ∃ out, Reserves (fold input (argument i) y) act k out (E i act)) :
+    ∃ out, Reserves (fold input (head.plug ((checkStatements select capacity argument).rewire Sum.inr)) x) active k
+      out (held ++ (List.finRange capacity).flatMap fun i => E i fun xs =>
+        (active xs && Move.controls capacity
+          ((select fun j => wires j (xs.take (k + held.length))).map List.length) none == [true]) &&
+        Move.controls capacity
+          ((select fun j => wires j (xs.take (k + held.length))).map List.length) (some i) == [true]) := by
+  obtain ⟨o, h⟩ := reserves_map input (id : Fin 4 → Fin 4) select argument [true] E each wires active
+    (k + held.length)
+  unfold checkStatements
+  exact ⟨_, Reserves.of_eq (reserves_plug input first (reserves_rewire input (f := Sum.inr)
+    (reserves_plug input h (reserves_apply input (reserves_compute input _ _) (reserves_ret input _ _)))))
+    (by simp only [List.append_nil]; rfl)⟩
+
 variable {Wit A R B : Type}
 
 /-- **The slots of the normalized `spot`** over any argument whose copies' views `E i` depend on when the copy is
-active alone: the three stage messages, always active, then each copy's slots, active by `copyActive`. -/
+active alone: the three stage messages, always active, then each copy's slots, active by `copyActive`. The instance
+of `reserves_checked` at the head `spotStages`. -/
 theorem reserves_spot (input : Option (List Message)) (witness : I p Wit) (first second : I v Message × Nat)
     (wide : Nat) (stage : Wit → A → List B → Option Message)
     (design : Message → Option ((m : B → Nat) × SPOT.SamplingDesign A R m))
@@ -72,13 +97,10 @@ theorem reserves_spot (input : Option (List Message)) (witness : I p Wit) (first
       let a ← decode₁ (r 1)
       stage x a (s.stageOne a)) (fun _ => true)
   obtain rfl : stageWires = fun j xs => xs[j.val]?.getD [] := funext fun j => funext (val j)
-  obtain ⟨o, h⟩ := reserves_map input (id : Fin 4 → Fin 4)
+  obtain ⟨o, h⟩ := reserves_checked input hY
     (fun xs : Fin 4 → Message => spotRequests design decode₁ decode₂ encode batch (xs 0) (xs 1) (xs 2) (xs 3))
-    argument [true] E each (fun (j : Fin 4) xs => xs[j.val]?.getD []) (fun _ => true) 4
-  unfold spot checkStatements
-  exact ⟨_, Reserves.of_eq (reserves_plug input hY (reserves_rewire input (f := Sum.inr)
-    (reserves_plug input h (reserves_apply input (reserves_compute input _ _) (reserves_ret input _ _)))))
-    (by simp only [List.append_nil, List.cons_append, List.nil_append]; rfl)⟩
+    capacity argument E each
+  exact ⟨o, h⟩
 
 /-- Flock's turns reserve one slot each, with the fragment's `active`. -/
 theorem reserves_movesWired (input : Option (List Message)) (widths : Nat → Nat) (check : List Message → Bool) :

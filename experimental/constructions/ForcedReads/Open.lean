@@ -7,7 +7,7 @@ import security.Definitions.Complexity
     `Search`: decode calls against the true inverse of a key's permutation, where the headline answers
     a decode away from the pair's word by a function fixed outside the count; the reduction to it is
     proved (`decoded_true`). `YoungDecodes`: a decode of a block not yet credited. `OtherSeeds`: H at the
-    seed of another pass's read. The other open items are prose in the entry. -/
+    seed of an earlier pass's read. The other open items are prose in the entry. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Verity.Security Verity.Accounting Verity.PoUS
@@ -214,13 +214,24 @@ def Search (family : List (Fin n → Fin q)) (held : (Fin n → Fin q) → Fin N
     decode returns does not vary over the family at every slot the device can decode (`opn`), so a
     block not yet credited, whose data may hold a word in use, is not among them, and what a device
     learns by decoding one is counted as a load. To prove: the same count when only the credited
-    slots' data is fixed, for a family whole on a set `live` that holds the credited slots and `opn`.
-    A hit on a slot not credited returns up to log2 q bits that vary with the memory, and fixes the
-    slot's own word, a word of the whole family: the code gains q values for each such slot hit and
-    the family loses a share 1/q for it, so the budget is unchanged and the union is over the number
-    of such slots too, (R+1)·(#opn+1) values. Its caller is `pass`, whose `fixed` would then be asked of
-    the credited pairs alone, and `under_rules`, whose `decoded` would then be asked of no pair that is
-    not credited. A COUNT over executions. -/
+    slots' data is fixed, for a family whole on a set `live` that holds the credited slots and `opn`,
+    with (R+1)·(#opn+1) in place of R+1. A COUNT over executions.
+    Three hypotheses on the data of a slot not credited, without which the count fails: it is a word
+    (`bounded`: below q; a decode that returned the whole memory as one number would answer every read
+    for one load), whether a decode returns does not vary over the family (`ready`), and what it
+    returns does not vary with the words out (`stable`). `Device.decodes` has the last two; the first
+    asks the writer for K-bit data.
+    Argued, not proved, constants included: a hit on a slot not credited returns log2 q bits that vary
+    with the memory and fixes the slot's own word, a word of the whole family. Add to the code of
+    `digests_need_encodings`, for each slot of `opn` not credited, the data its first returning hit
+    returned: q values a slot hit, y of them; the memories with one code then agree on the d − e
+    credited words named and on the y words hit, a share q^-(d−e+y) of a family whole on `live`. So the
+    budget is unchanged and the union is over d and y, (R+1)·(#opn+1) values. What is missing in Lean:
+    `same_run` for two memories whose data differ, given that the data agree at each slot hit (its
+    decode step is the one place the proof reads `data`; the hit there is a hit of the final run),
+    and `known` extended by the words of the slots hit, with `known_agrees` and `known_defined`.
+    Its caller is `pass`, whose `fixed` would then be asked of the credited pairs alone, and
+    `under_rules`, whose `decoded` would then be asked of no pair that is not credited. -/
 def YoungDecodes {n q N r D R Z : Nat} {Call : Type} (family : List (Fin n → Fin q)) (credit live : Fin n → Bool)
     (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (held : (Fin n → Fin q) → Fin N)
     (tells : (Fin n → Fin q) → Call → Fin r) (kind : Call → Option (Fin n × Fin q))
@@ -230,6 +241,9 @@ def YoungDecodes {n q N r D R Z : Nat} {Call : Type} (family : List (Fin n → F
   Whole live family → (∀ s, credit s = true → live s = true) → (∀ σ ∈ opn, live σ = true) →
   (∀ M sent σ, σ ∉ opn → data M sent σ = none) →
   (∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit σ = true → data M sent σ = data M' sent σ) →
+  (∀ M ∈ family, ∀ sent σ B, credit σ = false → data M sent σ = some B → B < q) →
+  (∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, (data M sent σ).isSome = (data M' sent σ).isSome) →
+  (∀ M ∈ family, ∀ sent sent' σ B B', data M sent σ = some B → data M sent' σ = some B' → B = B') →
   0 < r → 0 < D → (∀ d, fit d = true → N * (r^(T d) * ((t+1)^R * (t+1)^opn.length)) * c ≤ q^(d-e)) →
   (family.flatMap fun M => (tables R D).map (Prod.mk M)).countP (fun x =>
       fit (pairsNamed pos slot credit (endState pos slot held tells (fun M => decAt kind (data M) D0 M) z H0 ask t x)) &&
@@ -242,39 +256,25 @@ def YoungDecodes {n q N r D R Z : Nat} {Call : Type} (family : List (Fin n → F
 
 /-- **Open: every pass's device is answered by the run's H.** ONE execution: every answer every pass's
     device got from H is the value of `hashRun`, the one function the verifier checks the run with.
-    Proved for the answers at a seed of no other pass's read, off the pass's own `clash` and `early`
-    (`answers_are_hashRun`). At the seed of another pass's read the count's device is answered by H0,
-    fixed outside the count, where `hashRun` is that read's digest at the word of that read's slot. So
-    this fails on an execution in which a device calls H at an earlier read's seed and encoding, which
-    a device may do; and `headline` is about devices so answered. To prove, a COUNT: `headline` for
-    devices whose calls at another pass's seed are answered by `hashRun`. Argued, not proved: a call
-    at an earlier read's seed tells one bit (the word is that read's encoding), and a hit names a word
-    the device then has, so the code of `digests_need_encodings` gains the place of each hit among the
-    calls, a bits a hit; a call at a later read's seed is one of at most 2^a before that seed is drawn,
-    a share at most R·P·2^a/Z a pass by `early_rare`'s argument over the later pass's seeds. Its
-    caller is `headline`, whose reading "the device's H is the verifier's" then holds on every
-    execution it does not count. -/
+    Proved off the seed events `runShort` counts, but at the seed of an earlier pass's read
+    (`answers_are_hashRun`): a later read's seed is not drawn yet, and it is one an earlier device
+    called H at on a share at most R·P·2^a/Z a pass, counted in `headline`. At an earlier read's seed
+    the count's device is answered by H0, fixed outside the count, where `hashRun` is that read's
+    digest at the word of that read's slot. The device has that seed and digest (they are among what
+    came before the pass), so the run's H there tells it one thing more than H0, whether its word is
+    that read's encoding: a test of a guessed K-bit word against a digest it carried. In the count
+    that bit is a load: a load is any function of the whole memory, so a device that makes one load
+    for each such call, and reads the bit, takes the steps of a device answered by the run's H. So
+    `headline` covers a device that queries H at earlier seeds when each such query is counted among
+    its loads, b bits a query; argued, by that substitution of steps, not a theorem. The theorem to
+    prove: for every device and earlier passes h there is a device of the same `held`, `steps` and
+    `opens`, with one more value of `Load` for each (earlier read, word), whose run against H0 has
+    the `sent` words and the answers of the first's run against `hashRun`, and whose loads are the
+    first's and its H calls at earlier reads' seeds. Caller: `headline`. -/
 def OtherSeeds {N n R Z Q D k Load space b : Nat} (M : Fin (N*n) → Fin Q) (H0 : Fin Z × Fin Q → Fin D)
     (passes : List (List Event)) (sts : List (Stage N n R Z Q D k Load space b)) (slots : 0 < N*n) : Prop :=
   ∀ (p : Nat) (st : Stage N n R Z Q D k Load space b), sts[p]? = some st →
     ∀ e ∈ (st.dev.ends st.z H0 (upTo passes p) slots (M,st.v)).hashed,
       e.2 = hashRun M H0 passes sts slots e.1.2
-
-/-! The writer across passes. -/
-
-/-- **Open: the count's decode is the run's codec.** ONE execution: in every pass, what a decode call
-    returns at a pair's word (`Device.decodes`: the data the pass's writer or device has for the write
-    the pair's key is a key of) is the data the run's codec carries to that word (`schemeRun`: the data
-    of the device of the pass that made the write). `headline` is proved without it: where it fails,
-    the count's decode call is not the inverse of the codec the verifier checks with. To prove: it
-    holds when, for each key number u that a write drew before pass p, pass p's writer gives
-    `prior M u = some (dataRun u, saltRun u)`; that needs `origin (upTo passes p) u = origin
-    passes.flatten u` for each key u drawn by the end of pass p. A writer may be any function, so this
-    restricts no device: it says which writer a run's pass has. Its caller is `headline`, in its `fixed`. -/
-def WritersAgree {N n R Z Q D k Load space b : Nat} (M : Fin (N*n) → Fin Q) (H0 : Fin Z × Fin Q → Fin D)
-    (passes : List (List Event)) (sts : List (Stage N n R Z Q D k Load space b)) (slots : 0 < N*n) : Prop :=
-  ∀ (p : Nat) (st : Stage N n R Z Q D k Load space b), sts[p]? = some st →
-    ∀ (sent : List Nat) (σ : Fin (N*n)) (B : Nat), st.dev.decodes (upTo passes p) M sent σ = some B →
-      B = dataRun M H0 passes sts slots (origin passes.flatten (σ.val % n))
 
 end Verity.ForcedReads

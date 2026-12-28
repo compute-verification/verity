@@ -41,6 +41,14 @@ def Coverage (d : Design C B) (kid : B → B → Prop) (coins : List (List C))
   ∀ bad : List C → B → Prop, harmful (bad []) → Forced d kid coins.length bad →
     hits (runs coins) (Clean d bad) ≤ n
 
+/-- Coverage against a relation of children holds against any smaller one. -/
+theorem Coverage.kid_mono {d : Design C B} {kid kid' : B → B → Prop} {coins : List (List C)}
+    {harmful : (B → Prop) → Prop} {n : Nat} (sub : ∀ b b', kid' b b' → kid b b')
+    (coverage : Coverage d kid coins harmful n) : Coverage d kid' coins harmful n :=
+  fun bad harm forced => coverage bad harm fun h c S short sel b hb isBad =>
+    let ⟨b', child, wrong⟩ := forced h c S short sel b hb isBad
+    ⟨b', sub b b' child, wrong⟩
+
 theorem hits_runs (cs : List C) (rest : List (List C)) (event : List C → Prop) :
     hits (runs (cs :: rest)) event = (cs.map fun c => hits (runs rest) fun t => event (c :: t)).sum := by
   show hits (cs.flatMap fun c => (runs rest).map (c :: ·)) event = _

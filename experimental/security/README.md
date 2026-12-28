@@ -39,7 +39,7 @@ In that same run, unroll the operations performed by $P$ through the decision an
 **Which complexity question?**
 
 * [One trace](Definitions/README.md#local-complexity-of-one-trace). How many input bits do independent copies of $F$ need to reproduce all the addressed values of $\tau$? Minimize over covers to get $\Sigma K_F^c(\tau)$.
-* [One task](Definitions/README.md#input-complexity-of-a-task). How many input bits do communicating copies of $F$ need to solve $Q$ on at least $t$ draws? Each copy has work limit $c$.
+* [One task](Definitions/README.md#input-complexity-of-a-task). Which local and total limits on work and input bits let communicating copies of $F$ solve $Q$ on at least $t$ draws?
 * [Recovery](Definitions/README.md#recovery-across-a-family-of-runs). Can one circuit with $c$ gates recover $Y$ from $X$ and $k$ extra bits on every run? Write $X\xrightarrow{c,k}Y$.
 
 **What was declared?** A declaration may specify a program and unrolling advice that fixes its control flow. The checks use the resulting circuit $\hat C$ and the references they need. A commitment can fix a value in $\hat\tau$ without revealing it. Such values can violate the equations of $\hat C$. A proof about $\hat C$ needs an explicit relation to $C$ before it constrains actual work.
@@ -316,27 +316,35 @@ Each choice must fix the whole receiver and readout for its subset. If $L$ is to
 
 ### From forced work to an input bound
 
-Suppose a prover has to solve $R$ and also wants to solve $Q$. Both tasks can inspect different parts of the same answer. Fix those parts and the input rule before sampling. The answer can include a private result.
+Suppose a prover must solve $R$ and also wants to solve $Q$. Each task can inspect a different part of the same answer $y$. The answer can include a private result. Fix the tasks, input rule and program $F$ before sampling. Count successes on the original draws, including refusals in the denominator.
 
-[Lean proves](Proofs/InputComplexity.lean) the following conditional implication for [communicating copies of $F$](Definitions/README.md#input-complexity-of-a-task).
+**The direct argument.** Fix a prover whose actual computations belong to $\mathcal H$ on every draw.
 
-1. **Representation.** With one fixed advice string, copies of $F$ reproduce the prover's answer on every accepted run in $\mathcal E$. Their total work plus the length of the first input is at most $T$. For an arbitrary prover, justify this simulation and include its overhead.
-2. **Accounting.** At most $\delta$ draws accept outside $\mathcal E$. Use [period_sound](Proofs/Period.lean) for this bound. Separately show that every accepted run inside $\mathcal E$ solves $R$.
-3. **Forced computation.** For each fixed advice string, at most $\epsilon$ draws solve $R$ using fewer than $L$ NANDs and tests across all copies. This is a joint lower bound in the same model with the same input rule.
+1. **Accounting.** At most $\delta$ draws accept outside $\mathcal E$. This is the form of [period_sound](Proofs/Period.lean).
+2. **Representation.** Find one choice of advice for [communicating copies of $F$](Definitions/README.md#input-complexity-of-a-task). On every draw where the verifier accepts, the computation belongs to $\mathcal E$ and the prover solves $Q$, the copies must solve **both** $R$ and $Q$ within the same four limits. They may use different intermediate values and wiring.
+3. **Joint hardness.** Those limits are outside the profile of $R \land Q$ for $\eta+1$ successes.
 
-If at least $\delta+\epsilon+t$ draws accept and solve $Q$, then communicating copies of $F$ can solve $Q$ on at least $t$ draws with **total input at most $T-L$** per draw. Equivalently, if every such strategy at that input budget succeeds at most $\eta$ times, acceptance together with success on $Q$ occurs at most $\delta+\epsilon+\eta$ times.
+Then at most $\delta+\eta$ draws accept and solve $Q$. Otherwise the representation in step 2 would witness the very profile membership that step 3 rules out. [Lean proves this implication](Proofs/InputComplexity.lean) in `profile.excludes`.
 
-Why does subtraction work? Each internal delivery consumes a separate emitted bit. Summing over copies gives
+**The open step is representation.** A feasible computation need not come with a cheap way to simulate it using copies of a particular $F$. Charge the simulation, including any additional code, input placement and deliveries. A cheap implementation of $R$ alone cannot discharge this obligation. This result bounds joint success across draws. It does not establish pointwise exclusion of a prohibited computation from $\mathcal E$.
+
+**When costs vary.** $\mathcal H$ is a set of computations. If it implies a tradeoff instead of one common budget, test the tradeoff on each draw before counting successes. In [varying_costs](Proofs/Examples/InputComplexity.lean), one strategy spends $(6,2,6,2)$ on one draw and $(5,3,5,3)$ on the other. It succeeds twice under the union of the two budgets. Neither budget alone allows two successes. Use `joint_of_sound` with the per-draw constraint in this case.
+
+**One way to establish joint hardness.** The [subtraction argument](Proofs/InputComplexity.lean) uses three additional hypotheses.
+
+1. The copies reproduce the selected results on accepted draws inside $\mathcal E$. There $R$ holds, local work is at most $c_{\mathrm{loc}}$, and total work plus the initial input bits is at most $T$.
+2. With this local work limit, every fixed choice of advice solves $R$ using fewer than $L$ NANDs and tests on at most $\epsilon$ draws.
+3. With the same local limit and $k_{\mathrm{tot}}\le T-L$, every fixed choice of advice solves $Q$ on at most $\eta$ draws.
+
+Every internal input bit has a distinct emitted bit at its sender. Thus
 
 $$
-\text{NANDs and tests} + \text{total input bits} + |y| \le T.
+\text{NANDs and tests} + k_{\mathrm{tot}} + |y| \le T.
 $$
 
-**What would 100% buy?** Suppose the reference implementation spends $L$ on computation and $B$ on initial delivery and emissions, and $T=L+B$. Forcing all $L$ units of computation leaves at most $B$ bits for inputs and the answer together. Both tasks can reuse every value within a copy. A second copy pays for any values it receives.
+After discarding at most $\delta+\epsilon$ draws, each remaining joint success costs at most $T-L$ input bits. Hypothesis 3 gives the bound **$\delta+\epsilon+\eta$**. Subtracting emissions as well would charge deliveries twice. A bound on NANDs and tests alone supplies no delivery budget.
 
-The [two-copy example](Proofs/Examples/InputComplexity.lean) illustrates the counting rule. Draw two independent bits and reveal the first. The forced task is to negate it. The other task is to guess the second. With $T=16$ and $L=3$, the theorem allows 13 input bits. The exact minimum for two successes on four draws is four bits. Two go to the first copy and two to the second. Seven bits of framing and two answer bits explain the slack. Guessing the hidden bit already limits success without a budget. The [equal-cost comparison above](#what-else-can-a-prover-do-while-answering-the-verifier) makes both tasks individually affordable.
-
-**What would fail?** Lean also checks two ways to return the same answer at the minimum total cost of nine. One uses a single input bit and the other uses four. Subtracting a lower bound on total cost would count some input bits twice. A budget for NANDs and tests alone gives no delivery allowance to subtract from.
+[Examples](Proofs/Examples/InputComplexity.lean) show the difference. Two copies negate one visible bit and guess a hidden bit. With $T=16$ and $L=3$, the theorem allows 13 input bits. The exact minimum for two successes on four draws is four bits. Separately, two strategies return the same answer at the minimum total cost of nine. One reads one bit and the other reads four.
 
 ## Protocol guarantees
 
@@ -604,7 +612,7 @@ Fix the improvement of interest independently of the accounting rule. For instan
 
 ### A task across datasets
 
-Fix what one learner sees, its scoring rule and the required number of successes. [Task input complexity](Definitions/README.md#input-complexity-of-a-task) asks how much input communicating copies of one program $F$ need to succeed that often. The [CPU experiment](../../calibration/learning/README.md#input-complexity-of-a-task) minimizes this budget on a finite task. With the [transfer premises](#from-forced-work-to-an-input-bound), a larger required budget excludes frequent joint success.
+Fix what one learner sees, its scoring rule and the required number of successes. [Task input complexity](Definitions/README.md#input-complexity-of-a-task) asks how much input communicating copies of one program $F$ need to succeed that often. The [CPU experiment](../../calibration/learning/README.md#vary-all-four-limits) minimizes total input for fixed limits on local input, local work and total work. With the [transfer premises](#from-forced-work-to-an-input-bound), a larger required budget excludes frequent joint success.
 
 The [fixed receiver example](#what-else-can-a-prover-do-while-answering-the-verifier) proves a bound directly for arbitrary receiver circuits in its model. It does not require a translation into copies of $F$.
 
