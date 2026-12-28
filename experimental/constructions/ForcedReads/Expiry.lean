@@ -39,9 +39,60 @@ def blocks (es : Timed) : List Nat := es.filterMap fun
   | (_,.write j) => some j
   | _ => none
 
+theorem latest_mem {es : Timed} {hit : Event → Bool} {t k : Nat} (h : latest es hit t = some k) :
+    ∃ e, (k,e) ∈ es ∧ hit e = true ∧ k ≤ t := by
+  have := List.max?_mem h
+  simp only [List.mem_map,List.mem_filter,Bool.and_eq_true,decide_eq_true_eq] at this
+  obtain ⟨⟨τ,e⟩,⟨m,he,le⟩,rfl⟩ := this
+  exact ⟨e,m,he,le⟩
+
+theorem latest_some {es : Timed} {hit : Event → Bool} {t τ : Nat} {e : Event} (m : (τ,e) ∈ es)
+    (he : hit e = true) (le : τ ≤ t) : ∃ k, latest es hit t = some k := by
+  cases h : latest es hit t with
+  | some k => exact ⟨k,rfl⟩
+  | none =>
+    rw [latest,List.max?_eq_none_iff,List.map_eq_nil_iff,List.filter_eq_nil_iff] at h
+    exact absurd (by simp [he,le]) (h (τ,e) m)
+
+/-- **The order of times is the order of events.** In a sequence whose times do not decrease, data
+    committed at d and a key drawn at k > d are a write at a position before the write or re-key that
+    drew the key. -/
+theorem write_before_key {es : Timed} (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {x y t d k : Nat}
+    (dx : dataTime es x t = some d) (ky : keyTime es y t = some k) (lt : d < k) :
+    ∃ a b : Nat, a < b ∧ es[a]? = some (d,Event.write x) ∧
+      (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) := by
+  obtain ⟨e,m,he,_⟩ := latest_mem dx
+  obtain ⟨e',m',he',_⟩ := latest_mem ky
+  have ex : e = Event.write x := by simpa using he
+  have ey : e' = Event.write y ∨ e' = Event.rekey y := by simpa using he'
+  subst ex
+  obtain ⟨a,ha⟩ := List.mem_iff_getElem?.mp m
+  obtain ⟨b,hb⟩ := List.mem_iff_getElem?.mp m'
+  refine ⟨a,b,?_,ha,ey.imp (fun e => by rw [← e]; exact hb) (fun e => by rw [← e]; exact hb)⟩
+  obtain ⟨la,ea⟩ := List.getElem?_eq_some_iff.mp ha
+  obtain ⟨lb,eb⟩ := List.getElem?_eq_some_iff.mp hb
+  rcases Nat.lt_trichotomy a b with ab | ab | ab
+  · exact ab
+  · subst ab; rw [ea] at eb; cases eb; omega
+  · have := List.pairwise_iff_getElem.mp sorted b a lb la ab
+    rw [ea,eb] at this
+    exact absurd this (by simp; omega)
+
 /-- **R1, keys expire**: up to the horizon T, every key in use was drawn less than P ago. -/
 def KeysExpire (es : Timed) (P T : Nat) : Prop :=
   ∀ t, t ≤ T → ∀ j ∈ blocks es, ∀ k ∈ keyTime es j t, t < k + P
+
+/-- **Under R1 every block is re-keyed in every window of P.** If the keys expire up to t + P and
+    block j was written by t, block j has a write or re-key at a time in (t, t + P]. -/
+theorem rekeyed_within {es : Timed} {P T t j d : Nat} (r1 : KeysExpire es P T) (le : t + P ≤ T)
+    (mem : j ∈ blocks es) (written : dataTime es j t = some d) :
+    ∃ k e, (k,e) ∈ es ∧ (e = Event.write j ∨ e = Event.rekey j) ∧ t < k ∧ k ≤ t + P := by
+  obtain ⟨e,m,he,dle⟩ := latest_mem written
+  obtain ⟨k,hk⟩ := latest_some (hit := fun e => e == .write j || e == .rekey j) (t := t + P) m
+    (by simp at he; simp [he]) (by omega)
+  obtain ⟨e',m',he',kle⟩ := latest_mem hk
+  have := r1 (t + P) le j mem k hk
+  exact ⟨k,e',m',by simpa using he',by omega,kle⟩
 
 /-- **R2, new data waits**: block j is credited at time t once its data has been committed for P. -/
 def Credited (P : Nat) (es : Timed) (j t : Nat) : Prop := ∃ d, dataTime es j t = some d ∧ d + P ≤ t
