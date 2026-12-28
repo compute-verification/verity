@@ -15,6 +15,72 @@ import Proofs.Constructions.Pouw.Example
 /-!
 # PoUW, the served scheme Pearl+
 
+A prover commits salted matrix products `C = A·Bᵀ` in 64 × 64 tiles; the verifier samples tiles by their credited work
+and recomputes them. Scope of the statements below: one retained pass, any number of fixed operands; a declared
+version-2 record; runs not of record; an in-process challenger at epoch 0.
+
+## (i) What is fixed, drawn and still chosen
+
+1. **Fixed before the first challenge.** The check's parameters (`Params`: the number of samples `t`, the test flag). The
+   declaration: rounds, dropped rounds, class, and the record's declared part, its header and one entry per fixed
+   operand (the operand's root over its rows and their hiding bytes). The prover's strategy, any
+   `Rounds.Execution.Strategy`; `Rounds.pouw` delivers the declaration to the verifier's turns only.
+2. **Drawn**: the first challenge, 224 uniform bytes, the salt coin and its hiding bytes (`Coins.ofChallenge?`).
+3. **Fixed by it**: the coin commitment and the salt, `Coins.saltAt` of the challenge and the fold of the declared
+   operands' roots (`salt_of_declaration_operands`).
+4. **Chosen by the prover**: the ticket, the pass's manifest: its calls and records (real rows, kept width, excluded
+   and given-up rows), every activation row, the words' root, the y roots, all hiding bytes.
+5. **Drawn**: the sample's source, uniform bytes independent of the first challenge; the check numbers `t` tickets from
+   SHA-512 streams of a key derived from it, within `η` of uniform tickets (`SampleWithin`).
+6. **Chosen by the prover**: the openings of the asked tiles only, which it may form on demand.
+
+## (ii) What acceptance establishes
+
+* **One execution, no assumption** (`play_opened`, `AcceptedRun.opened`): every asked tile was opened and satisfies
+  `TileEquation`: its rows open against the call's A root, the operand's root and the transcript root; the words
+  formed under the salt and SHA-512's noise hash to the opened leaf; the per-row rules hold; the inert work is within
+  1/400 of the credit or the tile is credited nothing; y is the words' unscale.
+* **One execution, an explicit break** (`AcceptedRun.salt_tied`): every pass's salt is `saltAt` of the first challenge
+  and the pass's operands' root, or two messages hashed in checking the salt coin's openings collide (`CoinCollision`).
+* **A probability over the sample, no assumption but explicit breaks** (`sound`, `sound_tied`, `sound_credit`): for
+  every strategy, declaration and first challenge, over `t` uniform tickets, an accepted run leaves the tiles that are
+  not good more than `epsilon t X DELTA` of the tickets with probability at most `DELTA` = 1/100 (`X` the run's samples
+  over the bound), or two of the strategy's openings collide (`Rewound`), or `CoinCollision`. A tile is good at the
+  values the strategy would open (`Strategy.good`), a property of its replies over all samples.
+* **A probability over the sample's source, an idealized primitive as an error term** (`sound_of_sampleWithin`,
+  `sound_play`): the same about Core's `play`, at `DELTA + η`; `η` is the SHA-512-derived sample's distance from
+  uniform, which nothing here bounds (`η = 1` always holds, `η = 0` is the ideal stream).
+* **A probability over both challenges** (`sound_play_joint`, `sound_play_tenth`): the first challenge uniform too, the
+  run's own conditions inside the event, at `DELTA + η`.
+* **Across executions, no assumption** (`weightsRoot_of_declaration_operands`): two accepted runs on one declared
+  record commit the same operands under the same roots.
+* **Numbers** (`Numbers.lean`, kernel evaluation): at the configurations' 3 samples ε is 78.4556532%; 44 samples are
+  the first certified under 1/10 (9.9371981%) and 90 under 1/20 (4.9881494%); one sample gives 99.0000001%.
+* **An honest run** (`Prove/`, compiled evaluation by `pearl-prove`, not the kernel): accepted through `pearl` under
+  Core's `play`, with and without the declared record, from three first challenges.
+
+## (iii) How Verity uses it
+
+No Lean application yet. `sound_play` is about values behind the ticket, and supplies no hypothesis of Core's
+accounting. First missing: a statement free of this package's run types (`AcceptedRun`, `TicketShare`), and Core's
+reading of the tiles' equations as computations.
+
+## Not established
+
+That the values behind the ticket were computed, or held, before the sample was seen: every statement holds equally of
+a prover that forms each sampled tile's opening on demand. Several retained passes (the passes share the salt, each
+keyed by its own operands' root; two collision notions are missing). A bound on `η`. A verdict of record. The salt as
+an explicit function inside `sound_play_joint`.
+
+## Boundary, where it differs from deployment
+
+The first challenge reveals the salt coin, where the deployed challenger publishes the commitment and opens later. The
+window record is assembled by the boundary from the declared part and call entries it computes from the ticket
+(`windowOf`); its header omits the salt, so its digest is not the deployed record's. An opening's `after` is bound by
+nothing in `check`.
+
+# Reference
+
 ## Reader's map
 
 A run commits salted matrix products in 64 × 64 tiles. The verifier draws a few tiles by their credited work, recomputes
