@@ -54,8 +54,9 @@ theorem Toy.saltCollides : SaltCollides Toy.scheme Toy.mix := by
   injection e
 
 /-- What an honest prover's work must satisfy to be served: its messages survive the wire, each
-    call's operand is declared, the commitment opens what it commits, every tile's product is
-    defined and keeps the rules, and the ticket has tickets. -/
+    call's operand is declared, the commitment opens what it commits, every tile's rows are rows of
+    its call's matrices, every tile's product is defined and keeps the rules, and the ticket has
+    tickets. -/
 structure Servable (S : Scheme) (w : Work) (c1 : Message) : Prop where
   declaration : dec S.width (w.declaration S) = w.operands.map S.commit
   ticket : ∀ m, w.form S c1 = some m →
@@ -63,15 +64,16 @@ structure Servable (S : Scheme) (w : Work) (c1 : Message) : Prop where
   openings : ∀ c2 m os, w.openings S c1 c2 = some m → m = enc S.width os → dec S.width m = os
   declared : ∀ call ∈ w.calls, call.1 < w.operands.length
   opens : ∀ domain vs i v, vs[i]? = some v → S.opens domain (S.commit vs) i v (S.path vs i) = true
+  inRange : ∀ c g a b, (c, g, a, b) ∈ w.laid S → (∀ i ∈ g.rows, i < a.length) ∧ ∀ j ∈ g.cols, j < b.length
   admissible : ∀ c g a b, (c, g, a, b) ∈ w.laid S →
     ∃ words, S.product (S.salt (unword c1) (w.operands.map S.commit)) (S.commit b) c.shape g
       (rowsAt a g.rows) (rowsAt b g.cols) = some words ∧ S.rule c.shape g words = true
   ticketed : 0 < total S (w.ticket S (S.salt (unword c1) (w.operands.map S.commit)))
 
-/-- **Open: an honest run is accepted.** For every servable work and both challenges at their
-    widths. Toward it: the runs of `Honest.lean` and `Instance.lean`, by evaluation at the toy
-    parameters. That admissible rows keep the product defined on the deployed arithmetic is part
-    of `Servable.admissible`, and open there. -/
+/-- **An honest run is accepted**, for every servable work and both challenges at their widths.
+    Proved where the sample draws below the total (`Accepted.lean`: `honestRunAccepted`). That
+    admissible rows keep the product defined on the deployed arithmetic is `Servable.admissible`,
+    a premise of the work. -/
 def HonestRunAccepted (S : Scheme) (saltBits sampleBits : Nat) : Prop :=
   ∀ (w : Work) (c1 c2 : Message), c1.length = saltBits → c2.length = sampleBits → Servable S w c1 →
     verdict S saltBits sampleBits (honest S w) (w.declaration S) c1 c2 = some [true]
