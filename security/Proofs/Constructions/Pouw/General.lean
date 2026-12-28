@@ -121,7 +121,7 @@ variable {Q R S : Type}
 `pearl Boundary.bytes`, a declaration `d` and a first challenge `salt`, which decodes to the coins `k`; let `r₀` be any
 accepted run of `σ` there, on a served instance whose fixed operands are one each. There is one salt `x`, `Coins.saltAt`
 of the first challenge at every pass's fixed operands' root, such that over a second challenge of `L` uniform bytes the
-probability is at most `DELTA` (1/100) that Core's `play` of `σ`'s own answers accepts and the run leaves the tiles
+probability is at most `DELTA + η` (`DELTA` 1/100, `η` the sample's distance from uniform, `SampleWithin`) that Core's `play` of `σ`'s own answers accepts and the run leaves the tiles
 that are not good at `x` more than `epsilon` of the tickets; or two of `σ`'s openings collide (`Rewound`); or two
 messages hashed in checking the salt coin's openings collide (`CoinCollision`).
 
@@ -132,14 +132,16 @@ seen: the bound holds equally of a prover that forms each sampled tile's opening
 
 `H` and `s` are unused, as in `sound`: a tile's noise is SHA-512's at the salt `x`, not an oracle's. It holds at every
 first challenge, so over a uniform one. Kinds of assumption: no restriction on `σ`'s computation; the
-two collisions are exhibited, not assumed away; `SampleUniform` is an idealized primitive, and without it the same bound
-holds over uniform tickets (`sound_tied` at `Strategy.ofGeneral σ`). -/
+two collisions are exhibited, not assumed away; the idealized primitive is the error term `η`, which nothing here
+bounds (`η = 1` always holds, `η = 0` is the ideal stream); with no hash stream at all the bound `DELTA` holds over
+uniform tickets (`sound_tied` at `Strategy.ofGeneral σ`). -/
 theorem sound_play (H : Q → R) (s : S) (σ : Rounds.Execution.Strategy) {X : Type} {p v : Party} {witness : I p X}
     {saltIn sampleIn : I v Message × ℕ} {commit : X → Message → Option Message}
     {open_ : X → Message → Message → Option Message} (input : Message → ℕ → Provider I Id) (d salt : Message)
     {r₀ : AcceptedRun Boundary.bytes P select} (h₀ : (Strategy.ofGeneral σ).runs d salt r₀)
     (one : OneOperand r₀.passes) (served : P.testInstance = false) {k : Coins}
-    (hk : (bytes? salt).bind Coins.ofChallenge? = some k) {L : ℕ} (uniform : SampleUniform r₀.passes P.draws L)
+    (hk : (bytes? salt).bind Coins.ofChallenge? = some k) {L : ℕ} {η : ℝ}
+    (within : SampleWithin r₀.passes P.draws L η)
     (ticketed : ticketTotal (tickets r₀.passes) ≠ 0) :
     (∃ x, (∀ q ∈ r₀.passes, k.saltAt q.weightsRoot = .ok x) ∧
       pr (fun src : Fin L → Fin 256 => ∃ (m : Message) (r : AcceptedRun Boundary.bytes P select),
@@ -151,11 +153,11 @@ theorem sound_play (H : Q → R) (s : S) (σ : Rounds.Execution.Strategy) {X : T
         (Strategy.ofGeneral σ).runs d salt r ∧ r.transcript.sample = m ∧
         ¬ TicketShare r₀.passes (badTiles (fun _ : S => _root_.Pouw.PearlPlus.Bridge.bytesNat x) (runRoot r₀.passes) H s
           r₀.passes ((Strategy.ofGeneral σ).table d salt r₀).workload ((Strategy.ofGeneral σ).table d salt r₀).trace)
-          (epsilon P.draws r.over DELTA)) ≤ (DELTA : ℝ)) ∨
+          (epsilon P.draws r.over DELTA)) ≤ (DELTA : ℝ) + η) ∨
       Rewound ((Strategy.ofGeneral σ).table d salt r₀) ∨
       ∃ q ∈ r₀.passes, ∃ o, CoinCollision 0 o (k.opening 0 q.weightsRoot) := by
   rcases r₀.salt_tied (h₀.2.1 ▸ hk) with tied | col
-  · rcases sound_of_sampleUniform H s (Strategy.ofGeneral σ) d salt h₀ one served uniform ticketed with h | rew
+  · rcases sound_of_sampleWithin H s (Strategy.ofGeneral σ) d salt h₀ one served within ticketed with h | rew
     · refine .inl ⟨r₀.passes[0]!.salt, fun q hq => ?_, le_trans (_root_.Pouw.pr_mono ?_) h⟩
       · have e : q.salt = r₀.passes[0]!.salt := (planMeans _ _ r₀.decoded.planned).2.2.1 q hq
         exact (tied q hq).trans (congrArg Except.ok e)
@@ -171,30 +173,31 @@ theorem sound_play (H : Q → R) (s : S) (σ : Rounds.Execution.Strategy) {X : T
 def challenge (b : ByteArray) : Message := List.ofFn (Verity.bitsOfBytes b)
 
 /-- **Pearl+ over both challenges, drawn as the protocol draws them**: the first uniform on 224 bytes, then the
-sample's source uniform on `L` bytes, for one strategy and one declaration fixed before either. The probability is at
-most `DELTA` (1/100) that the strategy has an accepted run `r` on the two challenges which leaves the tiles that are not
+sample's source uniform on `L` bytes, for one strategy and one declaration fixed before either. For a fixed `η ≥ 0`
+the probability is at most `DELTA + η` (`DELTA` 1/100) that the strategy has an accepted run `r` on the two challenges which leaves the tiles that are not
 good at its salt more than `epsilon` of the tickets, with no collision among the strategy's openings at that first
 challenge (`Rewound`), on a run whose fixed operands are one each, whose tickets are not all zero, and whose sample is
-uniform (`SampleUniform`).
+within `η` of uniform (`SampleWithin`). `η` is the distance of the SHA-512-derived sample from uniform at the run's
+tickets, a number nothing here bounds: at `η = 1` the statement is trivially true, at `η = 0` it is the ideal stream's.
 
 The premises of the pointwise statement that depend on the first challenge are conditions on the run inside the
 event, since the passes, so the tickets, are the ticket's and vary with the first challenge. Nothing is claimed of first
 challenges at which they fail. The salt of `r` is one for the declaration and the first challenge, within the scope of
 `salt_of_declaration`. Averaging is `Pouw.pr_prod_le`. -/
-theorem sound_play_joint (H : Q → R) (s : S) (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ)
-    (served : P.testInstance = false) :
+theorem sound_play_joint (H : Q → R) (s : S) (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ) {η : ℝ}
+    (hη : 0 ≤ η) (served : P.testInstance = false) :
     pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
       ∃ r : AcceptedRun Boundary.bytes P select,
         (Strategy.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
         r.decoded.source = Properties.Spot.bytesOf cs.2 ∧
-        OneOperand r.passes ∧ SampleUniform r.passes P.draws L ∧ ticketTotal (tickets r.passes) ≠ 0 ∧
+        OneOperand r.passes ∧ SampleWithin r.passes P.draws L η ∧ ticketTotal (tickets r.passes) ≠ 0 ∧
         ¬ TicketShare r.passes ((Strategy.ofGeneral σ).notGood d (challenge (Properties.Spot.bytesOf cs.1)) H s r)
           (epsilon P.draws r.over DELTA) ∧
-        ¬ Rewound ((Strategy.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r)) ≤ (DELTA : ℝ) := by
+        ¬ Rewound ((Strategy.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r)) ≤ (DELTA : ℝ) + η := by
   have hδ : (0 : ℝ) ≤ (DELTA : ℝ) := by
     have : (0 : ℚ) ≤ DELTA := by decide
     exact_mod_cast this
-  refine _root_.Pouw.pr_prod_le _ _ hδ fun ch => ?_
+  refine _root_.Pouw.pr_prod_le _ _ (add_nonneg hδ hη) fun ch => ?_
   set salt := challenge (Properties.Spot.bytesOf ch) with hsalt
   set τ := Strategy.ofGeneral σ with hτ
   let Ψ : List Pass → ℕ → Prop := fun passes ov =>
@@ -203,10 +206,10 @@ theorem sound_play_joint (H : Q → R) (s : S) (σ : Rounds.Execution.Strategy) 
       (Pouw.answers (τ.runs (B := Boundary.bytes) (P := P) (select := select) d salt) passes P.draws).trace)
       (epsilon P.draws ov DELTA)
   by_cases hex : ∃ (src : Fin L → Fin 256) (r : AcceptedRun Boundary.bytes P select), τ.runs d salt r ∧
-      r.decoded.source = Properties.Spot.bytesOf src ∧ OneOperand r.passes ∧ SampleUniform r.passes P.draws L ∧
+      r.decoded.source = Properties.Spot.bytesOf src ∧ OneOperand r.passes ∧ SampleWithin r.passes P.draws L η ∧
       ticketTotal (tickets r.passes) ≠ 0 ∧ ¬ Ψ r.passes r.over ∧ ¬ Rewound (τ.table d salt r)
   · obtain ⟨-, r₀, h₀, -, one, uni, tick, -, hrew⟩ := hex
-    rcases sound_of_sampleUniform H s τ d salt h₀ one served uni tick with h | rew
+    rcases sound_of_sampleWithin H s τ d salt h₀ one served uni tick with h | rew
     · refine le_trans (_root_.Pouw.pr_mono ?_) h
       rintro src ⟨r, hr, hsrc, -, -, -, hbad, -⟩
       have e : r.passes = r₀.passes := (τ.ticketFirst (B := Boundary.bytes) (P := P) (select := select) d salt).passes hr h₀
@@ -215,7 +218,7 @@ theorem sound_play_joint (H : Q → R) (s : S) (σ : Rounds.Execution.Strategy) 
       exact ⟨r, hr, hsrc, hb⟩
     · exact absurd rew hrew
   · refine le_trans (_root_.Pouw.pr_mono (P' := fun _ => False) fun src h => hex ⟨src, h⟩) ?_
-    refine le_trans (le_of_eq ?_) hδ
+    refine le_trans (le_of_eq ?_) (add_nonneg hδ hη)
     unfold _root_.Pouw.pr Claims.Pr Claims.prUniform
     simp
 

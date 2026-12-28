@@ -43,7 +43,7 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 * `Prove.lean`, `Prove/`: the honest prover, and its credited run through the graph (`Prove.played`).
 * `Salt.lean` (a root of its own, not imported here): the first challenge is the salt coin's randomness, and an accepted
   run's salt is a function of it and the fixed operands' root (`AcceptedRun.salt_tied`, `sound_tied`).
-* `Sample.lean` (a root of its own): the second challenge, `SampleUniform` and `sound_of_sampleUniform`.
+* `Sample.lean` (a root of its own): the second challenge, `SampleWithin` and `sound_of_sampleWithin`.
 * `General.lean` (a root of its own): every prover of Core's execution (`Rounds.Execution.Strategy`) is a Pearl+
   `Strategy` on `pearl` (`Strategy.ofGeneral`, `runs_of_general`), and `sound_play`, the bound for all of them.
 * `Declared.lean`, `Weights.lean`: what the deployed `tieOf` accepts of a version-2 record (`tieOf_holds`), and that a
@@ -88,15 +88,15 @@ Headlines:
 * `sound_play`: **the statement for Core.** For every general strategy, declaration and first challenge: over a
   uniform second challenge, Core's `play` of the strategy's own answers accepts and leaves the tiles that are not good
   at the challenge's salt more than `epsilon` of the tickets with probability at most `DELTA`, or `Rewound`, or
-  `CoinCollision`; under `SampleUniform`.
+  `CoinCollision`; at `DELTA + η`, `η` the sample's distance from uniform (`SampleWithin`).
 * `play_opened`: **one execution.** An accepted `play` of any strategy's answers is a run whose every asked tile was
   opened and satisfies `TileEquation`, the deployed tile check's meaning written out. No probability.
 * `sound_play_joint`: the bound over both challenges drawn as the protocol draws them, the first uniform on 224 bytes:
   an accepted run with more than `epsilon` of the tickets on tiles not good, no `Rewound`, and the run's own premises
-  (`OneOperand`, tickets, `SampleUniform`) has probability at most `DELTA`.
+  (`OneOperand`, tickets, `SampleWithin` at `η`) has probability at most `DELTA + η`.
 * `sound_tied`: `sound` with the salt `Coins.saltAt` of the first challenge and the passes' fixed operands' root, or a
   collision among the messages hashed in checking the salt coin's openings (`CoinCollision`).
-* `sound_of_sampleUniform`: `sound` over a uniform second challenge of `L` bytes, under `SampleUniform`.
+* `sound_of_sampleWithin`: `sound` over a uniform second challenge of `L` bytes, at `DELTA + η`.
 * `salt_of_declaration`: two accepted runs at one first challenge whose declarations hold the same version-2 record,
   each of one pass committing one fixed operand (`OneOperandPass`), have the same salt, or `CoinCollision`: the salt is a
   function of the declaration and the first challenge. From `weightsRoot_of_declaration`, which reads the deployed
@@ -109,7 +109,9 @@ What each headline for the graph rests on, by kind:
   statements as disjunctions;
 * an exhibited collision, a disjunct and not an assumption: `Rewound` (two of the strategy's openings) in `sound`, and
   `CoinCollision` (the salt coin's openings) in `salt_tied` and `sound_tied`;
-* an idealized primitive: `SampleUniform`, in `sound_of_sampleUniform` alone; `sound` itself is over uniform tickets;
+* an idealized primitive, as an error term: `η` of `SampleWithin`, in `sound_of_sampleWithin`, `sound_play` and
+  `sound_play_joint`, whose bound is `DELTA + η`; `η = 0` is the ideal stream, `η = 1` always holds, and nothing here
+  bounds it. `sound` and `sound_tied` are over uniform tickets and hold no hash stream;
 * a conjecture on the cost of computations: none is stated here;
 * a restriction on the prover's computation: none. `sound` is for every `Strategy`.
 
@@ -144,7 +146,7 @@ doesn't tie the game's count of tiles over the bound to the verifier's.
 | `TicketFirst`: one prover's ticket is one across the samples | `sound_credit_of_ticketFirst` | proved of a `Strategy`'s runs at one declaration and salt (`Strategy.ticketFirst`), so `sound` takes none |
 | the log numbers the prover's turns as the interpreter does | `runs_of_general` | proved of `play` (`turns_of_indexed`, `Ordered.lean`, from Core's `play_indexed`); `Played` alone holds a turn's index to nothing |
 | the salt is the first challenge's | `sound_tied` | proved (`AcceptedRun.salt_tied`), but for a collision in the coin tree (`CoinCollision`); that the fixed operands' root is the declaration's is not proved: see "The challenges" |
-| `SampleUniform`: a uniform source's key numbers a uniform sample | `sound_of_sampleUniform` | conditional: the model, that the key's SHA-512 streams are uniform bytes; the step from those to tickets is proved (`coinBytesGiveUniformTickets`). No witness: it is exact of no concrete hash |
+| `SampleWithin`: a uniform source's key numbers a sample within `η` of uniform | `sound_of_sampleWithin`, `sound_play`, `sound_play_joint` | an error term, not a premise that fails: `η = 1` always holds (`sampleWithin_one`), `η = 0` is the ideal stream, exact of no concrete hash; nothing here bounds `η`. Uniform stream bytes to tickets is proved (`coinBytesGiveUniformTickets`) |
 | the run's SHA-512 streams number a uniform sample (`coinStreams`) | `published_*_coins`; `published_runs`, `published_answers` over the sample | conditional: the model, and the only step from the run to it |
 | `CostAssumption`: TT_OUT(1/400) per tile, rev1 | `published_cost` | conditional, **reported refuted** |
 | `AdmissibleForms`: admissible words never overflow | an honest prover, for `accept_of_tiles` | open |
@@ -199,7 +201,8 @@ salt coin but for a collision (`coinBinding`). So every pass's salt is `Coins.sa
 fixed operands' root, and the passes share it (`Check.lean:162`).
 
 **The second challenge is the sample's source**, independent of the first: Core's two challenges suffice. `sound` is
-over uniform tickets; `SampleUniform` is the step from a uniform source to them, and `sound_of_sampleUniform` its use.
+over uniform tickets; `SampleWithin` is the distance `η` of a uniform source's sample from them, and
+`sound_of_sampleWithin` its use.
 
 What no check establishes:
 
@@ -260,7 +263,7 @@ What Core's language lacks for Pearl+:
   at the fixed operands' root. `Boundary.bytes` instead reads the challenge as the coins themselves, so the prover holds
   the salt coin before it states the fixed operands' root;
 * a challenge that is not uniform bits: the sample is tickets drawn by SHA-512 streams of the source's key
-  (`SampleUniform`);
+  (`SampleWithin`);
 * a result beside the verdict bit: the check publishes a number and ε, and `Rounds.pouw`'s test returns one bit;
 * positions fixed by the prover: `Rounds.computeAccounting` takes the positions with the sampling table, before the run,
   and Pearl+'s tiles and tickets are the ticket's;
