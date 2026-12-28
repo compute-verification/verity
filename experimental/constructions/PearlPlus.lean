@@ -2,14 +2,14 @@ import constructions.PearlPlus.Protocol
 import constructions.PearlPlus.Honest
 import constructions.PearlPlus.Count
 import constructions.PearlPlus.Sound
-import constructions.PearlPlus.Complete
+import constructions.PearlPlus.Converse
 import constructions.PearlPlus.Headline
 import constructions.PearlPlus.Accounting
 import constructions.PearlPlus.Numbers
 import constructions.PearlPlus.Instance
 import constructions.PearlPlus.Open
 import constructions.PearlPlus.Breaks
-import constructions.PearlPlus.Accepted
+import constructions.PearlPlus.Complete
 import constructions.PearlPlus.Satisfiable
 
 /-! # Proof of useful work, by Pearl+
@@ -37,12 +37,12 @@ after the second, the openings of the drawn tiles, rows and blinds.
 * `equation_binds`. ONE pair of openings. Break returned: they show the same rows, or `bindPair`, the
   first row they open differently, is a collision of the commitment (`Pair.Collides`). `Breaks.lean`,
   by evaluation: one opening twice returns none; 1 against 5 returns a collision.
-* `sound`, the headline. COUNT, any ONE prover, over every listed first challenge and sample source. A
+* `headline`. COUNT, any ONE prover, over every listed first challenge and sample source. A
   tile is wrong when the prover opens it correctly at no source; x is the run's draws over the
   inert-work bound. The runs accepted while the wrong tiles hold at least `num x / den` of the tickets
   are at most `cap`/den^t of the runs, and η sources for each first challenge. Primitive idealized:
   the sample, within η of uniform over t tickets (`Within`). No break: the commitment need not bind.
-* `satisfiable`: every hypothesis of `sound` holds at once, η = 0, with an accepted honest run
+* `satisfiable`: every hypothesis of `headline` holds at once, η = 0, with an accepted honest run
   (`digits_within`, `direct`, `within_digits`: the source's digits are uniform).
 * `honestRunAccepted`. ONE execution of the honest prover: accepted for every servable work
   (`Servable`) at every scheme whose sample draws below the total (`SampleBelow`).
@@ -64,14 +64,14 @@ primitive the deployed function:
   is returned: its salt coin's opening (`CoinBreak`), or a salt or a fold of two of its passes.
 * `refines_excluded`: each exclusion tile satisfies `Equation`; `checks` has no room for it, and
   `Equation` none for committed outputs y. `converse_tile`: one tile without y, within its bound.
-* `deployed_sound`: `sound` at `deployed`, beside `refines_declared`. `deployed_count`: the same count
-  over the runs of any prover of the deployed graph, through the strategy it induces (`lift`).
+* `deployed_sound`: `headline` at `deployed`, beside `refines_declared`. `deployed_count`: the same count
+  over the runs of any prover of the deployed graph, through the prover of the graph it induces (`lift`).
 * `deployed_honestRunAccepted` holds and is empty (`deployed_unservable`): `Scheme.commit` takes no
   domain, and a deployed root is bound to its salt, call and size.
 * The check computes the salt where the deployed check reads the ticket's (`salt_declared`), and
   accepts whatever the draws over the bound; `num` sets the share published.
 
-Parameter point (`sound_tenth`): 44 tickets drawn. Runs accepted with no draw over the bound while the
+Parameter point (`point`): 44 tickets drawn. Runs accepted with no draw over the bound while the
 wrong tiles hold at least a tenth of the tickets: at most 1/100 of the runs, and η sources for each
 first challenge.
 

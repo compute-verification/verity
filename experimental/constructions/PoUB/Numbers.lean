@@ -73,7 +73,7 @@ theorem unword_word : ∀ (w c : Nat), c < 2 ^ w → unword (word w c) = c
 /-- **The digit sampler is fair.** COUNT over the coins below B^s; no assumption. If a set of more than
     a/b of U receipts leaves the rest at most p/q of a digit's values (`per`), the coins whose sample
     misses the set are at most (p/q)^s of the coins, and none when every receipt is opened. -/
-theorem digits_fair (S : Scheme) (D : Session) (B a b p q num den : Nat) (sample : S.sample = digits B)
+theorem digits_fair (S : Scheme) (D : Params) (B a b p q num den : Nat) (sample : S.sample = digits B)
     (reads : ∀ c < B ^ D.samples, read S c = c)
     (per : ∀ U w, D.samples < U → U ≤ D.cap → a * U < b * w → w ≤ U → q * ((U - w) * (B / U + 1)) ≤ p * B)
     (pow : p ^ D.samples * den ≤ num * q ^ D.samples) (pos : 0 < q) :
@@ -159,7 +159,7 @@ set_option exponentiation.threshold 70000 in
 /-- **The parameter point.** COUNT, any ONE prover, no hypothesis left: with 1,024 samples a window by
     64-bit digits and windows of at most 2^32 receipts, the runs accepted while more than 2.71% of the
     session's receipts are wrong are at most 2^-40 of the runs, for any number of windows. -/
-theorem point (S : Scheme) (D : Session) (σ : Rounds.Execution.Strategy) (Cs : List (List Nat))
+theorem point (S : Scheme) (D : Params) (σ : Rounds.Execution.Strategy) (Cs : List (List Nat))
     (sample : S.sample = digits (2 ^ 64)) (width : S.coinWidth = 65536) (samples : D.samples = 1024)
     (cap : D.cap = 2 ^ 32) (long : Cs.length = 2 * D.windows + 1)
     (closing : ∀ t < D.windows, Cs.getD (2*t+2) [] = List.range ((2 ^ 64) ^ 1024)) :

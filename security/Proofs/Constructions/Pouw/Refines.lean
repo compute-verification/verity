@@ -1,6 +1,6 @@
 import Proofs.Constructions.Pouw.General
 import Proofs.Constructions.Pouw.RefinesCells
-import constructions.PearlPlus.Complete
+import constructions.PearlPlus.Converse
 
 /-!
 # PoUW, the deployed check refines the library's

@@ -1,7 +1,7 @@
 import constructions.Spot.Circuit
 import security.Proofs.Protocols.SPOT.Sound
 
-/-! Core's two-stage statements as values of `sound_circuit`: Core's `two_stage_extracted` and
+/-! Core's two-stage statements as values of `headline`: Core's `two_stage_extracted` and
     `two_stage_sound`, with Core's own statements, proved from the theorem for any stages. -/
 set_option autoImplicit false
 namespace Constructions.Spot
@@ -287,12 +287,12 @@ theorem unexplained_core :
 
 variable {harmful : (B → Bool) → Prop} {ε : ErrorRate}
 
-/-- **Core's `two_stage_extracted` is a value of `sound_circuit`**: Core's statement, word for word,
+/-- **Core's `two_stage_extracted` is a value of `headline`**: Core's statement, word for word,
     from the theorem for any stages at Core's two. -/
 theorem two_stage_extracted (coverage : Security.Coverage s.design s.first s.second harmful ε)
     (ported : Sampled.Ported s D assign x.ports) :
     x.Bounded harmful ε trials T.one T.two accepted (x.lost trials accepted) := by
-  have total := sound_circuit (eval := eval) (ref := coreRef x trials) (coins := coreCoins s)
+  have total := headline (eval := eval) (ref := coreRef x trials) (coins := coreCoins s)
     ((coverage_core coverage).kid_mono (kid' := (coreBlocks s assign).kid) fun b b' child => by
       match b', child with
       | .inr j, child => cases child; rfl)

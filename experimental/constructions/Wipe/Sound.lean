@@ -178,7 +178,7 @@ theorem verdict_checked : verdict S P σ PROVER d session =
     reply_other _ _ _ _ _ _ (by rfl),List.foldl_append,List.foldl_cons]
   rfl
 
-theorem accepted_checked (ok : verdict S P σ PROVER d session = some [true]) :
+theorem accepted (ok : verdict S P σ PROVER d session = some [true]) :
     ∃ xs, verdictReads σ S P d session = some xs ∧ accepts S P xs = true := by
   rw [verdict_checked] at ok
   obtain ⟨xs,reads,ok⟩ := Option.bind_eq_some_iff.mp ok
@@ -229,10 +229,10 @@ theorem singleton_some {α : Type} {a : Option α} : ∀ {zs : List α}, [a] = z
 /-- **An accepted wipe is the attester's, or a forgery.** ONE execution, any prover, any inputs of the
     devices. No read was late and every read was answered with its label, or the prover relayed in this
     run another record than the attester's under a signature that verifies; the break is returned. -/
-theorem accepted_attested (ok : verdict S P σ PROVER d session = some [true]) :
+theorem attested (ok : verdict S P σ PROVER d session = some [true]) :
     ∃ xs, recordReads σ S P d session = some xs ∧
       (Attested S P (d.fillEnd, d.times) xs ∨ Forged σ S P d session) := by
-  obtain ⟨ys,del,acc⟩ := accepted_checked σ S P d session ok
+  obtain ⟨ys,del,acc⟩ := accepted σ S P d session ok
   have eq := mapM_some _ _ del
   match ys, del, acc, eq with
   | s' :: c :: rr :: rs :: op :: rest, del, acc, eq =>
@@ -287,7 +287,7 @@ theorem accepted_attested (ok : verdict S P σ PROVER d session = some [true]) :
 /-- **What the prover holds when the fill ends is fixed before the reads' coins.** Over the runs of one
     prover as the devices' inputs vary: the log through its acknowledgement is fixed by the attester's
     secret and the start mark. -/
-theorem kept_before_coins :
+theorem kept_fixed :
     (fun d : Device => (d.secret, d.mark)) ⟶[∞,0]
       (fun d => (early S P).foldl (step σ PROVER d.inputs (some session)) []) := by
   intro u v same

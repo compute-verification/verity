@@ -6,7 +6,7 @@ import security.Definitions.Causality
     assumption: what a law of the digest or of the commitment would exclude is returned.
 
     First the run of a chain as its turns one after another; then the accepted run's messages, read
-    into the values `checks` accepts; then what `checks` establishes. -/
+    into the values `accepts` accepts; then what `accepts` establishes. -/
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Verity Rounds Rounds.Execution Verity.Security
@@ -229,20 +229,20 @@ theorem exists_list {α : Type} (P : Nat → α → Prop) : ∀ k : Nat, (∀ j,
       simpa [len] using px
 
 /-- **An accepted run.** ONE execution, any prover, any inputs of the attester; no assumption. The
-    prover's first message is a salt and a memory, which `checks` accepts with the run's probes; each
+    prover's first message is a salt and a memory, which `accepts` accepts with the run's probes; each
     address and clock reading is the attester's input, and each address is sent before its reply. -/
 theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat → Provider Ask Id)
     (ok : ((σ.play "prover" input (graph S "prover" "attester" "verifier") (fun _ => some d)).run []).1 () =
       some [true]) :
     ∃ (c salt : Nat) (M : List Nat) (ps : List (Probe Nat)) (ms : List Message) (setup : Message),
-      dec S.width d = [c] ∧ σ [[d]] = some setup ∧ dec S.width setup = salt :: M ∧ checks S c salt M ps = true ∧
+      dec S.width d = [c] ∧ σ [[d]] = some setup ∧ dec S.width setup = salt :: M ∧ accepts S c salt M ps = true ∧
       ∀ j (lt : j < ps.length),
         (∃ i bits, input i (.address "attester") = some bits ∧ ms[2+3*j]? = some bits ∧
           dec S.width bits = [ps[j].address]) ∧
         (∃ i, input i (.clock "attester") = some ps[j].clock) ∧
         ∃ seen r, σ (seen ++ [d :: ms.take (3+3*j)]) = some r ∧ dec S.width r = [ps[j].reply] := by
   obtain ⟨ms,len,chk,each⟩ := chain_accepted σ "prover" input d (v := "verifier") (by decide)
-    (turns S "prover" "attester" "verifier") (fun xs => verdict S (xs.map (dec S.width))) ok
+    (turns S "prover" "attester" "verifier") (fun xs => allTimely S (xs.map (dec S.width))) ok
   have tlen : (turns S "prover" "attester" "verifier").length = 2 + 3 * S.probes := by
     simp [turns,List.length_flatten,Nat.mul_comm]; omega
   rw [tlen] at len
@@ -272,7 +272,7 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
   case isFalse => cases adm
   rename_i setup
   -- the verdict
-  simp only [verdict,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,List.mem_range] at chk
+  simp only [allTimely,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,List.mem_range] at chk
   have probe : ∀ j, j < S.probes → ∃ q : Probe Nat, probeOk S (M.map S.digest) q.address q.reply q.clock = true ∧
       (∃ i bits, input i (.address "attester") = some bits ∧ ms[2+3*j]? = some bits ∧
         dec S.width bits = [q.address]) ∧
@@ -339,7 +339,7 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
         exact ⟨⟨a,r,y⟩,tm,⟨_,bits,ad,ma2 ▸ ea,ma2 ▸ e2⟩,⟨_,cl⟩,_,_,(er ▸ mr).symm,e3⟩
   obtain ⟨ps,plen,pall⟩ := exists_list _ S.probes probe
   refine ⟨c,salt,M,ps,ms,ms[0],dc,(m0' ▸ m0).symm,sm,?_,fun j lt => (pall j lt).2⟩
-  simp only [checks,Bool.and_eq_true,beq_iff_eq,List.all_eq_true]
+  simp only [accepts,Bool.and_eq_true,beq_iff_eq,List.all_eq_true]
   refine ⟨⟨setup,plen⟩,fun q mem => ?_⟩
   obtain ⟨j,lt,rfl⟩ := List.getElem_of_mem mem
   exact (pall j lt).1
@@ -350,11 +350,11 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
     declaration opens to; each reply came within the limit and is the memory's word at its address, or
     a collision of the digest is returned. -/
 theorem checks_sound {α : Type} [DecidableEq α] (S : Scheme α) (c salt : α) (M : List α) (ps : List (Probe α))
-    (ok : checks S c salt M ps = true) :
+    (ok : accepts S c salt M ps = true) :
     M.length = S.blocks ∧ ps.length = S.probes ∧ (∃ W, payload S salt M = some W ∧ S.opens c W = true) ∧
     ∀ q ∈ ps, q.clock.1 ≤ q.clock.2 ∧ q.clock.2 ≤ q.clock.1 + S.limit ∧
       ∃ x, M[q.address]? = some x ∧ (x = q.reply ∨ (x ≠ q.reply ∧ S.digest x = S.digest q.reply)) := by
-  simp only [checks,setupOk,Bool.and_eq_true,beq_iff_eq,List.all_eq_true] at ok
+  simp only [accepts,setupOk,Bool.and_eq_true,beq_iff_eq,List.all_eq_true] at ok
   obtain ⟨⟨⟨len,pay⟩,pl⟩,all⟩ := ok
   refine ⟨len,pl,?_,fun q mem => ?_⟩
   · cases pw : payload S salt M with
@@ -403,11 +403,11 @@ theorem setup_fixed {Ω : Type} (inputs : Ω → Nat → Provider Ask Id) (S : S
     intro input
     rw [Strategy.answers_reply]
     have log := (play_chain σ "prover" input d (turns S "prover" "attester" "verifier" ++
-      [fun _ => .test "verifier" fun xs => verdict S (xs.map (dec S.width))]) 0 [] (fun _ => some d) rfl
+      [fun _ => .test "verifier" fun xs => allTimely S (xs.map (dec S.width))]) 0 [] (fun _ => some d) rfl
         (by simp [said])).1
     obtain ⟨t,et⟩ := foldl_append σ "prover" input d ((admitTurn S "verifier" :: (List.replicate S.probes
       [addressTurn S "attester",proverTurn S "prover",testTurn S "attester"]).flatten) ++
-        [fun _ => .test "verifier" fun xs => verdict S (xs.map (dec S.width))])
+        [fun _ => .test "verifier" fun xs => allTimely S (xs.map (dec S.width))])
       (turn σ "prover" input d [] (proverTurn S "prover"))
     have whole : ((σ.play "prover" input (graph S "prover" "attester" "verifier") (fun _ => some d)).run []).2 =
         turn σ "prover" input d [] (proverTurn S "prover") ++ t := by

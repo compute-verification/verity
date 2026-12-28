@@ -10,7 +10,7 @@ open Verity Rounds
 
 /-- The verifier's limits, fixed before the declaration: at most `gamma` operations in a block,
     and at most `num / den` fresh bits for each of them. -/
-structure Limits where
+structure Params where
   gamma : Nat
   num : Nat
   den : Nat
@@ -42,17 +42,17 @@ def Declared.fresh (c : Declared Op) (j : Fin c.blocks) : Nat :=
 
 /-- **The verifier's check.** Every block is charged at most `gamma` operations and reads at most
     `num / den` fresh bits for each of them. A rate with denominator 0 is refused. -/
-def check (l : Limits) (c : Declared Op) : Bool :=
+def accepts (l : Params) (c : Declared Op) : Bool :=
   decide (0 < l.den) && (List.finRange c.blocks).all fun j =>
     decide (c.size j ≤ l.gamma) && decide (c.fresh j * l.den ≤ l.num * c.size j)
 
 /-- The test of a declaration: it spells a declared circuit that passes the check. -/
-def policy (read : Message → Option (Declared Op)) (l : Limits) (d : Message) : Bool :=
-  (read d).any (check l)
+def policy (read : Message → Option (Declared Op)) (l : Params) (d : Message) : Bool :=
+  (read d).any (accepts l)
 
 /-- **The protocol**: Core's `Rounds.policyCheck` at the test. Its input is the declaration, and
     the verifier takes the one turn. -/
-def graph {I : Inputs} (read : Message → Option (Declared Op)) (l : Limits) (v : Party) : Graph I 1 :=
+def graph {I : Inputs} (read : Message → Option (Declared Op)) (l : Params) (v : Party) : Graph I 1 :=
   policyCheck v (policy read l)
 
 end Constructions.Policy
