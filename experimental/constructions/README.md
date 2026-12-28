@@ -10,8 +10,8 @@ seconds. `ForcedReads/` is the first; copy its shape.
 - `Name/Codec.lean` (or whatever the construction's primitive is): what it is, its law, a toy instance.
 - `Name/Protocol.lean`: the messages and the verifier's check as pure functions, and the protocol as a
   graph of Core's (`verity/protocols/Dataflow.lean`). Say exactly which primitive Core lacks, if one.
-- `Name/Honest.lean`: the honest prover as a `Strategy` (import `evidence.Proofs.Reference.Play`, the
-  library `ExperimentalStrategy`); an accepted and a rejected run by `#guard`.
+- `Name/Honest.lean`: the honest prover as a `Strategy` (import `security.Proofs.Protocols.Strategy`); an
+  accepted and a rejected run by `#guard`.
 - `Name/Sound.lean`: what acceptance establishes for any strategy on Core's execution, and which
   values are fixed before which coins, derived from the run (`FixedBy`).
 - Further files for the construction's own questions, and `Name/Numbers.lean` for its parameter point.

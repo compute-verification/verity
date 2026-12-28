@@ -68,7 +68,6 @@ globs = ["evidence.Constructions.Flock.Statement", "evidence.Constructions.Flock
   "evidence.Constructions.Flock.Challenge", "evidence.Constructions.Flock.Zk",
   "evidence.Constructions.Flock.Inlined",
   # the numbered reference run and the bridge from graph execution to it, which only proofs read
-  # (`evidence.Proofs.Reference.Play` is the experimental package's own library `ExperimentalStrategy`)
   "evidence.Reference.Round", "evidence.Reference.Schedule", "evidence.Proofs.Reference.Schedule",
   "evidence.Proofs.Reference.Interact", "evidence.Proofs.Reference.Bridge", "evidence.Proofs.Reference.Handler", "evidence.Proofs.Reference.Helpers",
   "evidence.Reference.Flock.Rounds", "evidence.Reference.Flock.Session", "evidence.Reference.Flock.Spot",

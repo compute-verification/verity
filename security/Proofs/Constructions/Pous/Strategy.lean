@@ -1,10 +1,10 @@
 import Proofs.Constructions.Pous.Runs
-import evidence.Proofs.Reference.Play
+import security.Proofs.Protocols.Strategy
 
 /-!
 # PoUS, one prover across the addresses
 
-A prover is one Core `Strategy` (`evidence.Proofs.Reference.Play`): its reply at a reached turn is a function of the
+A prover is one Core `Strategy` (`security.Proofs.Protocols.Strategy`): its reply at a reached turn is a function of the
 arguments delivered to its reached turns so far, this turn's last, fixed before any coin. In `graph` the prover's turn in
 probe `j` is delivered `[address j]` alone, and its relay `[header, record]`: the declaration reaches none of its turns,
 so a strategy depends on the declaration only by being chosen after it. Against it Core's `play` numbers the prover's

@@ -16,7 +16,7 @@ import Proofs.Constructions.Pouw.Example
 # PoUW, the served scheme Pearl+
 
 A prover commits salted matrix products `C = A·Bᵀ` in 64 × 64 tiles; the verifier samples tiles by their credited work
-and recomputes them. Scope of the statements below: one retained pass, any number of fixed operands; a declared
+and recomputes them. Scope of the statements below: any number of retained passes and of fixed operands; a declared
 version-2 record; runs not of record; an in-process challenger at epoch 0.
 
 ## (i) What is fixed, drawn and still chosen
@@ -26,8 +26,8 @@ version-2 record; runs not of record; an in-process challenger at epoch 0.
    operand (the operand's root over its rows and their hiding bytes). The prover's strategy, any
    `Rounds.Execution.Strategy`; `Rounds.pouw` delivers the declaration to the verifier's turns only.
 2. **Drawn**: the first challenge, 224 uniform bytes, the salt coin and its hiding bytes (`Coins.ofChallenge?`).
-3. **Fixed by it**: the coin commitment and the salt, `Coins.saltAt` of the challenge and the fold of the declared
-   operands' roots (`salt_of_declaration_operands`).
+3. **Fixed by it**: the coin commitment and the salt of every retained pass, `declaredSalt`: `Coins.saltAt` of the
+   challenge at the fold of the roots the declaration registers (`declaredRoots`; `AcceptedRun.salt_declared`).
 4. **Chosen by the prover**: the ticket, the pass's manifest: its calls and records (real rows, kept width, excluded
    and given-up rows), every activation row, the words' root, the y roots, all hiding bytes.
 5. **Drawn**: the sample's source, uniform bytes independent of the first challenge; the check numbers `t` tickets from
@@ -42,6 +42,12 @@ version-2 record; runs not of record; an in-process challenger at epoch 0.
   1/400 of the credit or the tile is credited nothing; y is the words' unscale.
 * **One execution, an explicit break** (`AcceptedRun.salt_tied`): every pass's salt is `saltAt` of the first challenge
   and the pass's operands' root, or two messages hashed in checking the salt coin's openings collide (`CoinCollision`).
+* **One execution, explicit breaks** (`AcceptedRun.salt_declared`): on a declared version-2 record, every retained
+  pass commits exactly the operands the declaration registers, under the registered roots, and its salt is
+  `declaredSalt` of the first challenge and the declaration; or the run exhibits `CoinCollision`, two passes' different
+  operands' roots with one salt (`SaltCollision`, of `saltOf`), or two passes' different sets of roots with one fold
+  (`FoldCollision`, of `weightsRoot`). That each pass states the operands its calls read is proved of `load`
+  (`load_stated`).
 * **A probability over the sample, no assumption but explicit breaks** (`sound`, `sound_tied`, `sound_credit`): for
   every strategy, declaration and first challenge, over `t` uniform tickets, an accepted run leaves the tiles that are
   not good more than `epsilon t X DELTA` of the tickets with probability at most `DELTA` = 1/100 (`X` the run's samples
@@ -51,7 +57,10 @@ version-2 record; runs not of record; an in-process challenger at epoch 0.
   `sound_play`): the same about Core's `play`, at `DELTA + η`; `η` is the SHA-512-derived sample's distance from
   uniform, which nothing here bounds (`η = 1` always holds, `η = 0` is the ideal stream).
 * **A probability over both challenges** (`sound_play_joint`, `sound_play_tenth`): the first challenge uniform too, the
-  run's own conditions inside the event, at `DELTA + η`.
+  run's own conditions inside the event, at `DELTA + η`. `sound_play_joint_declared`: the same on a declared
+  version-2 record with the tiles' salt the function `challengeSalt` of the declaration and the first challenge's
+  bytes, the three collisions of `salt_declared` and `Rewound` excluded inside the event; `OneOperand` is not a
+  condition there.
 * **Across executions, no assumption** (`weightsRoot_of_declaration_operands`): two accepted runs on one declared
   record commit the same operands under the same roots.
 * **Numbers** (`Numbers.lean`, kernel evaluation): at the configurations' 3 samples ε is 78.4556532%; 44 samples are
@@ -73,9 +82,8 @@ reading of the tiles' equations as computations.
 ## Not established
 
 That the values behind the ticket were computed, or held, before the sample was seen: every statement holds equally of
-a prover that forms each sampled tile's opening on demand. Several retained passes (the passes share the salt, each
-keyed by its own operands' root; two collision notions are missing). A bound on `η`. A verdict of record. The salt as
-an explicit function inside `sound_play_joint`.
+a prover that forms each sampled tile's opening on demand. A bound on `η`. A verdict of record. A reduction of
+`SaltCollision` (two inputs of a 32-byte SHA-512 stream) or `FoldCollision` to a SHA-512 collision.
 
 ## Boundary, where it differs from deployment
 
@@ -119,6 +127,8 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
   `Strategy` on `pearl` (`Strategy.ofGeneral`, `runs_of_general`), and `sound_play`, the bound for all of them.
 * `Declared.lean`, `Weights.lean`: what the deployed `tieOf` accepts of a version-2 record (`tieOf_holds`), and that a
   one-pass, one-operand run's operand is the one its declaration registers (`declared_operand`, `Declares.unique`).
+* `Passes.lean`: the operands a declaration registers (`declaredRoots`), that `load` holds each pass to the operands
+  its calls read (`load_stated`), and every retained pass's salt as `declaredSalt` (`AcceptedRun.salt_declared`).
 * `Numbers.lean` (a root of its own): the deployed ε at 1, 3, 44 and 90 samples, by kernel evaluation; `sound_play_tenth`
   (`General.lean`) is the joint bound at 44 samples with the number substituted.
 * `Ordered.lean` (a root of its own): in a log of `play`, the ticket's turn is the prover's first and the openings' its
@@ -218,7 +228,7 @@ doesn't tie the game's count of tiles over the bound to the verifier's.
 | the passes are one across the samples | `published_answers`, `published_runs` | for the lists, by the run's order: `RUN` before `SAMPLE_FLIP`; that it makes the decoded passes equal is not a theorem. For the graph, proved from one ticket (`TicketFirst.passes`) |
 | `TicketFirst`: one prover's ticket is one across the samples | `sound_credit_of_ticketFirst` | proved of a `Strategy`'s runs at one declaration and salt (`Strategy.ticketFirst`), so `sound` takes none |
 | the log numbers the prover's turns as the interpreter does | `runs_of_general` | proved of `play` (`turns_of_indexed`, `Ordered.lean`, from Core's `play_indexed`); `Played` alone holds a turn's index to nothing |
-| the salt is the first challenge's | `sound_tied` | proved (`AcceptedRun.salt_tied`), but for a collision in the coin tree (`CoinCollision`); that the fixed operands' root is the declaration's is not proved: see "The challenges" |
+| the salt is the first challenge's | `sound_tied` | proved (`AcceptedRun.salt_tied`), but for a collision in the coin tree (`CoinCollision`); that the fixed operands' root is the declaration's is proved for any number of passes, but for `SaltCollision` and `FoldCollision` (`AcceptedRun.salt_declared`) |
 | `SampleWithin`: a uniform source's key numbers a sample within `η` of uniform | `sound_of_sampleWithin`, `sound_play`, `sound_play_joint` | an error term, not a premise that fails: `η = 1` always holds (`sampleWithin_one`), `η = 0` is the ideal stream, exact of no concrete hash; nothing here bounds `η`. Uniform stream bytes to tickets is proved (`coinBytesGiveUniformTickets`) |
 | the run's SHA-512 streams number a uniform sample (`coinStreams`) | `published_*_coins`; `published_runs`, `published_answers` over the sample | conditional: the model, and the only step from the run to it |
 | `CostAssumption`: TT_OUT(1/400) per tile, rev1 | `published_cost` | conditional, **reported refuted** |
@@ -298,14 +308,12 @@ What no check establishes:
   the operand is committed once, at the declaration, and the ticket reuses that commitment. `tieOf` ignores, and does not
   refuse, a registered value of any other prefix (`Tie.lean:162`). An honest run with its record declared is accepted
   through the graph with positive credit, by the compiled `pearl-prove` (`Prove.played`).
-* **The fixed operands' root is the declaration's, proved for one pass** of any number of operands
-  (`weightsRoot_of_declaration_operands`, `salt_of_declaration_operands`; for one operand
-  `weightsRoot_of_declaration`). A pass's root folds the operands its own calls read (`Load.lean:277`) in the operands'
-  order, so it is one for the same roots stated in any order (`weightsRoot_perm`). With several passes, `tieOf` holds
-  only the union of the passes' operands to W's `pearl-b/` entries (`Tie.lean:170`), and the passes share the salt
-  (`Check.lean:162`), each keyed by its own root: that each pass reads all of W's operands then follows only up to two
-  collisions not named here, of `saltOf` at two different roots under one coin, and of the fold of two different sets
-  of roots. Not proved.
+* **The fixed operands' root is the declaration's, for every retained pass** (`AcceptedRun.salt_declared`; for one
+  pass with no collision entering, `weightsRoot_of_declaration_operands`). A pass's root folds the operands its own
+  calls read (`Load.lean:277`, `load_stated`) in the operands' order (`weightsRoot_perm`). `tieOf` holds only the union
+  of the passes' operands to W's `pearl-b/` entries (`Tie.lean:170`), and the passes share the salt (`Check.lean:162`),
+  each keyed by its own root: so two passes with different roots exhibit `SaltCollision`, two with one root and
+  different operands `FoldCollision`, and otherwise every pass reads all of W's operands.
 
 ## What the prover chooses
 

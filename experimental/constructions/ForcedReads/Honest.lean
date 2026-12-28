@@ -1,5 +1,5 @@
 import constructions.ForcedReads.Protocol
-import evidence.Proofs.Reference.Play
+import security.Proofs.Protocols.Strategy
 
 /-! The honest prover as a strategy (`Rounds.Execution.Strategy`) on Core's execution, and runs by evaluation. -/
 set_option autoImplicit false
