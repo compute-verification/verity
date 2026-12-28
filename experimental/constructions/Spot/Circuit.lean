@@ -226,6 +226,24 @@ theorem mem_readings {u : List C × Q} {e : Entry D.Gate width} {r : List Bool} 
   · rintro ⟨b, hb, a, ha, he, rfl⟩
     exact ⟨b, hb, by rw [ha]; simp [he]⟩
 
+/-- A run that selects at most one block reads each entry at most one way. -/
+theorem not_twofold {table : List C → List (Entry D.Gate width)} {u : List C × Q}
+    (single : ((d.selected u.1).getD []).length ≤ 1) : ¬x.twofold d table u := by
+  rintro ⟨e, -, v, v', hv, hv', differ⟩
+  refine differ ?_
+  rw [mem_readings] at hv hv'
+  obtain ⟨b, hb, a, ha, -, rfl⟩ := hv
+  obtain ⟨b', hb', a', ha', -, rfl⟩ := hv'
+  have same : b = b' := by
+    generalize (d.selected u.1).getD [] = l at single hb hb'
+    match l, single, hb, hb' with
+    | [_], _, hb, hb' => rw [List.mem_singleton.mp hb, List.mem_singleton.mp hb']
+    | _ :: _ :: _, single, _, _ => simp at single
+  subst same
+  rw [ha] at ha'
+  cases ha'
+  rfl
+
 end Extracted
 
 section Explained
