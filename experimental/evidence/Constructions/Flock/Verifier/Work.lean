@@ -44,21 +44,52 @@ theorem lanes_work {O : Type} (hide : v.Proof → Option _root_.Flock.Zk.Level0)
   simp only [lanesFlow,work_bind,work_rounds,work_same _ _ fun _ => lane _]
   omega
 
-/-- A level's queries and their paths. -/
-def levelQueries (lv : Level) : Nat := 10 + queryCount lv*(7 + 4*(lv.d - lv.cap))
+/-- A level's queries and their paths, and the rows' sum. -/
+def levelQueries (lv : Level) : Nat := 12 + queryCount lv*(7 + 4*(lv.d - lv.cap)) + 3*lv.q
 
 theorem queries_work (ms : MerkleScheme) (lv : Level) (lanes : Nat) (width : Array F128 → Nat) :
     workOf (queriesFlow v ms lv lanes width) = levelQueries lv := by
-  simp only [queriesFlow,work_bind,work_ret,work_sub,merkle_work,levelQueries]
+  have row : ∀ j, workOf (enforcedRow v width j) = 3 := fun j => by simp only [enforcedRow,work_bind,work_ret]
+  simp only [queriesFlow,work_bind,work_ret,work_sub,work_rounds,work_same _ _ fun _ => row _,merkle_work,levelQueries]
   omega
 
-/-- A level above 0, and one more test below the last. -/
+theorem advances_work {O : Type} (name : String) (n : Nat) (x : LigeritoProof → Nat → LM Unit)
+    (rest : Flow (Kind.type v) OpeningWire O) : workOf (advances v name n x rest) = n + workOf rest := by
+  simp only [advances,advance,work_bind,work_ret,work_rounds,work_same _ _ fun _ => rfl]
+  omega
+
+theorem next_work {O : Type} (cap : LigeritoProof → Array ByteArray) (dim level : Nat)
+    (rest : Flow (Kind.type v) OpeningWire O) : workOf (nextFlow v cap dim level rest) = 3 + workOf rest := by
+  simp only [nextFlow,advance,work_bind,advances_work]
+  omega
+
+theorem word_work {O : Type} (ext : Nat) (rest : Flow (Kind.type v) OpeningWire O) :
+    workOf (wordFlow v ext rest) = 2 + 2 ^ (ext + 1) + workOf rest := by
+  simp only [wordFlow,work_bind,advances_work]
+  omega
+
+/-- The steps of a hidden level 0's own lanes. -/
+def hiddenWork (hides : Bool) (lv : Level) : Nat := if hides then 4 + 3*queryCount lv else 0
+
+theorem hidden_work {O : Type} (lv : Level) (r : Nat) (rest : Flow (Kind.type v) OpeningWire O) :
+    workOf (hiddenFlow v lv r rest) = hiddenWork v.blinding.isSome lv + workOf rest := by
+  have row : ∀ msgs j, workOf (hiddenRow v msgs lv r j) = 3 := fun _ _ => by simp only [hiddenRow,work_bind,work_ret]
+  unfold hiddenFlow hiddenWork
+  cases v.blinding with
+  | none => simp
+  | some msgs =>
+    simp only [work_bind,work_rounds,work_same _ _ fun _ => row _ _,Option.isSome_some,↓reduceIte]
+    omega
+
+/-- Level i+1, whose last one absorbs the last word. -/
+def levelWork (sch : _root_.Flock.Schedule) (i : Nat) : Nat :=
+  if i + 1 < sch.levels.size - 1 then 22 + levelQueries (lvl sch (i+1))
+  else 20 + 2 ^ (remaining sch i - 4 + 1) + levelQueries (lvl sch (sch.levels.size - 1))
+
 theorem levels_work (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (i : Nat) :
-    workOf (levelsFlow v ms sch i) =
-      if i + 1 < sch.levels.size - 1 then 20 + levelQueries (lvl sch (i+1))
-      else 19 + levelQueries (lvl sch (sch.levels.size - 1)) := by
-  simp only [levelsFlow,work_bind,lanes_work]
-  split <;> simp only [advance,openLevel,batchSum,work_bind,work_ret,work_sub,queries_work] <;> omega
+    workOf (levelsFlow v ms sch i) = levelWork sch i := by
+  simp only [levelsFlow,levelWork,work_bind,lanes_work]
+  split <;> simp only [openLevel,batchSum,work_bind,work_ret,work_sub,next_work,word_work,queries_work] <;> omega
 
 /-- The final check: 8 steps, 4 a sample, 6 a level and 3 a query. -/
 theorem settle_work (sch : _root_.Flock.Schedule) : workOf (settleFlow v sch) =
@@ -73,12 +104,11 @@ theorem settle_work (sch : _root_.Flock.Schedule) : workOf (settleFlow v sch) =
 
 /-- The opening: level 0, then the levels above. -/
 theorem opening_work (ms : MerkleScheme) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
-    workOf (openingFlow v ms sch r) = 9 + workOf (settleFlow v sch.1) + 3*sch.1.k0 + levelQueries (lvl sch.1 0) +
-      ((List.finRange (sch.1.levels.size - 1)).map fun i =>
-        if i.val + 1 < sch.1.levels.size - 1 then 20 + levelQueries (lvl sch.1 (i.val+1))
-        else 19 + levelQueries (lvl sch.1 (sch.1.levels.size - 1))).sum := by
+    workOf (openingFlow v ms sch r) = 10 + workOf (settleFlow v sch.1) + 3*sch.1.k0 + levelQueries (lvl sch.1 0) +
+      hiddenWork v.blinding.isSome (lvl sch.1 0) +
+      ((List.finRange (sch.1.levels.size - 1)).map fun i => levelWork sch.1 i.val).sum := by
   simp only [openingFlow,advance,openLevel,batchSum,work_bind,work_ret,work_sub,lanes_work,queries_work,work_rounds,
-    levels_work]
+    levels_work,next_work,hidden_work]
   omega
 
 /-- An opened column: 7 steps, and 4 a level of its path. -/

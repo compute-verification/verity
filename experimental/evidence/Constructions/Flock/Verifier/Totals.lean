@@ -20,7 +20,14 @@ theorem merkle_even (ms : MerkleScheme) (c d lanes n : Nat) : Even (merkleFlow v
   arms [merkleFlow,queryFlow,pathFlow,level_even]
 
 theorem queries_even (ms : MerkleScheme) (lv : Level) (lanes : Nat) (width : Array F128 → Nat) :
-    Even (queriesFlow v ms lv lanes width) := by arms [queriesFlow,merkle_even]
+    Even (queriesFlow v ms lv lanes width) := by arms [queriesFlow,enforcedRow,merkle_even]
+
+theorem hidden_even {O : Type} (lv : Level) (r : Nat) (rest : Flow (Kind.type v) OpeningWire O) :
+    Even (hiddenFlow v lv r rest) ↔ Even rest := by
+  unfold hiddenFlow
+  split
+  · rfl
+  · arms [hiddenRow]
 
 theorem lanes_even {O : Type} (hide : v.Proof → Option _root_.Flock.Zk.Level0) (n : Nat) (last : Nat → Bool)
     (rest : Flow (Kind.type v) OpeningWire O) : Even (lanesFlow v hide n last rest) ↔ Even rest := by
@@ -29,8 +36,8 @@ theorem lanes_even {O : Type} (hide : v.Proof → Option _root_.Flock.Zk.Level0)
 theorem opening_even (ms : MerkleScheme) (sch : _root_.Flock.Schedule × Nat) (r : Nat) : Even (openingFlow v ms sch r) := by
   have levels : ∀ i, Even (levelsFlow v ms sch.1 i) := fun i => by
     arms [levelsFlow,lanes_even]
-    split <;> arms [advance,openLevel,batchSum,queries_even]
-  arms [openingFlow,advance,openLevel,batchSum,queries_even,lanes_even,levels,settleFlow,sampleFlow,rowsFlow,rowFlow]
+    split <;> arms [advance,advances,nextFlow,wordFlow,openLevel,batchSum,queries_even]
+  arms [openingFlow,advance,advances,nextFlow,hidden_even,openLevel,batchSum,queries_even,lanes_even,levels,settleFlow,sampleFlow,rowsFlow,rowFlow]
 
 theorem ending_even {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest : Flow (Kind.type v) RepWire O) :
     Even (ending v st sch rest) ↔ Even rest := by
@@ -63,17 +70,15 @@ structure Size where
   schedule : _root_.Flock.Schedule
   /-- the depth of the inner proof's tree, when there is one -/
   inner : Option Nat
-
-def Size.level (z : Size) (i : Nat) : Nat := levelQueries (lvl z.schedule i)
+  /-- level 0 has lanes of its own -/
+  hides : Bool
 
 def Size.settle (z : Size) : Nat :=
   8 + 4*oodCount z.schedule + ((List.finRange (rowCount z.schedule)).map fun c => 6 + 3*queryCount (lvl z.schedule c.val)).sum
 
 def Size.opening (z : Size) : Nat :=
-  9 + z.settle + 3*z.schedule.k0 + z.level 0 +
-    ((List.finRange (z.schedule.levels.size - 1)).map fun i =>
-      if i.val + 1 < z.schedule.levels.size - 1 then 20 + z.level (i.val+1)
-      else 19 + z.level (z.schedule.levels.size - 1)).sum
+  10 + z.settle + 3*z.schedule.k0 + levelQueries (lvl z.schedule 0) + hiddenWork z.hides (lvl z.schedule 0) +
+    ((List.finRange (z.schedule.levels.size - 1)).map fun i => levelWork z.schedule i.val).sum
 
 def Size.closing (z : Size) : Nat :=
   match z.inner with
@@ -87,23 +92,23 @@ def Size.decision (z : Size) : Nat := 18 + 2*z.repetition
 
 def sizeOf (st : Setup) (links : Nat) (sch : _root_.Flock.Schedule) : Size :=
   { m := (v.reducing st).m, kLog := (v.reducing st).kLog, links, schedule := sch,
-    inner := v.closing.map fun c => innerDepth (c.layout st sch) }
+    inner := v.closing.map fun c => innerDepth (c.layout st sch), hides := v.blinding.isSome }
 
 /-- A statement of 2^m rows at the deployed schedules. No count reads the
     Merkle scheme: a digest is one step, whatever it hashes. -/
 def plainSize (m kLog links : Nat) : Option Size :=
-  (fast100 m).map fun sch => { m, kLog, links, schedule := sch, inner := none }
+  (fast100 m).map fun sch => { m, kLog, links, schedule := sch, inner := none, hides := false }
 
 def maskedSize (m kLog links : Nat) : Option Size :=
   match _root_.Flock.Zk.schedule false m with
-  | .ok sch => some ⟨m,kLog,links,sch.1,some (innerDepth (_root_.Flock.Zk.PadLayout.new m kLog sch.1.k0))⟩
+  | .ok sch => some ⟨m,kLog,links,sch.1,some (innerDepth (_root_.Flock.Zk.PadLayout.new m kLog sch.1.k0)),true⟩
   | .error _ => none
 
 -- At kLog = 6 and no links. Each further kLog adds 12 steps while the inner
 -- tree keeps its depth, 12 at these sizes, and each link 20.
-#guard [22,25,28].map (fun m => (plainSize m 6 0).map Size.decision) = [some 15932,some 26956,some 47568]
+#guard [22,25,28].map (fun m => (plainSize m 6 0).map Size.decision) = [some 18246,some 29704,some 50678]
 -- Masked Flock has no schedule below m = 25.
-#guard [22,25,28].map (fun m => (maskedSize m 6 0).map Size.decision) = [none,some 47274,some 66198]
+#guard [22,25,28].map (fun m => (maskedSize m 6 0).map Size.decision) = [none,some 52046,some 70636]
 #guard [25,28].all fun m => (List.range' 6 18).all fun kLog => [0,3].all fun links =>
   (maskedSize m kLog links).any fun z => z.inner = some 12 ∧
     some (z.decision - 12*(kLog - 6) - 20*links) = (maskedSize m 6 0).map Size.decision
@@ -112,7 +117,7 @@ def maskedSize (m kLog links : Nat) : Option Size :=
 theorem repetition_work (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     workOf (rep v links spec st sch r) = (sizeOf v st links sch.1).repetition := by
   rw [rep_work,sumcheck_work,ringSwitch_work,opening_work,settle_work]
-  unfold Size.repetition Size.opening Size.closing Size.settle Size.level endingWork sizeOf
+  unfold Size.repetition Size.opening Size.closing Size.settle endingWork sizeOf
   cases v.closing <;> rfl
 
 theorem decision_work (s : Setting) (spec : SessionSpec) (t : Stmt) (sch : _root_.Flock.Schedule × Nat)
