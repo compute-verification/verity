@@ -95,7 +95,7 @@ relation=(security/Proofs/{Argument,Counting} security/Proofs/Protocols/{Circuit
 execution=(security/Properties/Argument security/Proofs/Protocols/Indexed)
 # The numbered loop is private to the proofs. The bridge reads a graph's
 # execution through it, and Flock's turns are its first instance.
-bridge=(evidence/Proofs/Reference/{Interact,Bridge})
+bridge=(evidence/Proofs/Reference/{Interact,Bridge,Play})
 turns=(evidence/Constructions/Flock/Rounds evidence/Reference/Flock/Rounds)
 sampled=(security/Proofs/Protocols/SPOT/{Extracted,Sound,Layout})
 instances=(evidence/Examples/{Circuit,SpotArgument,SpotHiding})
