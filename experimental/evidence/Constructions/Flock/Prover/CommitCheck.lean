@@ -1,6 +1,6 @@
 import evidence.Constructions.Flock.Prover.Commit
 
-/-! The commitment stage run at a tiny size: a table of 32 elements in 4
+/-! The commitment phase run at a tiny size: a table of 32 elements in 4
     lanes, committed under the deployed salted scheme, opened at three
     positions, and checked by the verifier's graph. -/
 set_option autoImplicit false
@@ -21,13 +21,13 @@ def commit : V Committed := do
   let cm ← Flow.eval truth (treeFlow ms lv.cap lv.d) fun
     | .rows => rows ()
     | _ => ⟨.files,salts⟩
-  (cm ()).as Kind.committed
+  (cm ()).as OpenKind.committed
 
 def opened (cm : Committed) : V LevelProof := do
   let o ← Flow.eval truth (openFlow ms (lv.d - lv.cap) positions.size) fun
     | .committed => ⟨.committed,cm⟩
     | _ => ⟨.indices,positions⟩
-  (o ()).as Kind.openings
+  (o ()).as OpenKind.openings
 
 /-- The verifier's check of the openings against a cap. -/
 def checked (cap : Array ByteArray) (o : LevelProof) : V Unit := do

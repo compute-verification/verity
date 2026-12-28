@@ -1,6 +1,6 @@
 import evidence.Constructions.Flock.Prover.Reduce
 
-/-! The reduce stage as a Core dataflow, one graph for plain and masked
+/-! The reduce phase as a Core dataflow, one graph for plain and masked
     Flock. The zerocheck and the lincheck are one round body at two
     arguments, run as loops whose carry is the tables, the coins, the
     messages sent and what the prover holds; a round sits against the
@@ -115,7 +115,7 @@ def settled (r : (Reduced × Transcript) × C) : Settled → Val (Kind.type C)
   | .reduced => ⟨.reduced,r.1.1⟩
   | .talk => ⟨.talk,after_ r⟩
 
-/-- **The reduce stage**, from what the prover holds and the trace. -/
+/-- **The reduce phase**, from what the prover holds and the trace. -/
 def reduceFlow (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) : Flow (Kind.type C) ReduceWire Settled :=
   Flow.bind .talk (.unary "bind statement" .talk .talk fun (a : Talk C) =>
     after_ <$> go (bindStatement st pads cap) a) #v[.talk] <|
@@ -203,7 +203,7 @@ theorem round_names (s : Sumcheck (Array F128 × Array F128)) (i : Nat) :
     Flow.names (roundFlow ch send s i) = roundNames := by
   simp only [roundFlow,split,names_bind,names_ret,roundNames,Step.unary,Step.binary]
 
-/-- The reduce stage's work: 33 steps, and 8 a round. -/
+/-- The reduce phase's work: 33 steps, and 8 a round. -/
 theorem reduce_names (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) :
     Flow.names (reduceFlow ch send st pads cap) =
     ["bind statement","outer point","coordinates","talk","first rows","send rows","first coin","z","talk","c at z",

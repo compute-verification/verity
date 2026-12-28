@@ -1,6 +1,6 @@
-import evidence.Constructions.Flock.Prover.Stages
+import evidence.Constructions.Flock.Prover.Phases
 
-/-! The honest prover's reduce stage, the zerocheck then the lincheck, as one
+/-! The honest prover's reduce phase, the zerocheck then the lincheck, as one
     program for plain and masked Flock: the prover computes every message on
     the trace and sends it as `send` says. Its rounds are one body at two
     arguments, as the verifier's are (`Sumcheck`). -/
@@ -149,7 +149,7 @@ def lincheck (st : Reducing) (tr : Table) (zc : ZcOut) : PM C (LincheckProof × 
   let rPrime ← lastCoin ch zp'
   return (⟨res.2.2,zp'⟩,{ w := dot (skipWeights rPrime) res.1.2, rPrime, rIn := res.2.1.reverse })
 
-/-- What the reduce stage leaves: the proof's two parts as sent, and the
+/-- What the reduce phase leaves: the proof's two parts as sent, and the
     true values the ring switch's claims are made of. -/
 structure Reduced where
   zerocheck : ZerocheckProof
@@ -157,7 +157,7 @@ structure Reduced where
   zc : ZcOut
   lc : LcOut
 
-/-- **The reduce stage**: the zerocheck, then the lincheck. -/
+/-- **The reduce phase**: the zerocheck, then the lincheck. -/
 def reduce (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) (tr : Table) : PM C Reduced := do
   let z ← zerocheck ch send st pads cap tr
   let l ← lincheck ch send st tr z.2

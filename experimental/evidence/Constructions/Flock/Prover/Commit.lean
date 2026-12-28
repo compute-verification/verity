@@ -30,13 +30,13 @@ structure Sent where
 abbrev Tape := Nat → Nat → F128
 
 /-- The kinds of the prover's wires. -/
-inductive Kind where
+inductive OpenKind where
   | elements | rows | row | files | bytes | layers | index | indices | committed | openings
   -- the opening's wires
   | words | word | element | message | sent | tape | drawn | proofs | final | opening
   deriving DecidableEq, Repr
 
-@[reducible] def Kind.type : Kind → Type
+@[reducible] def OpenKind.type : OpenKind → Type
   | .elements => Array F128
   | .rows => Array (Array F128)
   | .row => Array F128
@@ -59,7 +59,7 @@ inductive Kind where
   | .opening => LigeritoProof
 
 /-- The prover's graphs have no conditional. -/
-def truth : Val Kind.type → Option Bool := fun _ => none
+def truth : Val OpenKind.type → Option Bool := fun _ => none
 
 section Lists
 /-- Pushing n values in order is tabulating them. -/
@@ -109,7 +109,7 @@ def codeLeaves : CodeWire → Option Unit
   | _ => none
 
 /-- The codeword, a row for each position. -/
-def codeFlow (lv : Level) : Flow Kind.type CodeWire Unit :=
+def codeFlow (lv : Level) : Flow OpenKind.type CodeWire Unit :=
   Flow.bind .normalisers (.const "normalisers" .elements (pure (svTable (lv.cols + 1)))) #v[] <|
   Flow.bind .rows (.const "no rows" .rows (pure #[])) #v[] <|
   Flow.rounds (n := 2 ^ lv.d) (fun q =>
@@ -120,7 +120,7 @@ def codeFlow (lv : Level) : Flow Kind.type CodeWire Unit :=
     .ret fun _ => .rows) codeReads (fun _ => .rows) codeLeaves <|
   .ret fun _ => .rows
 
-theorem code_eval (lv : Level) (g : Array F128) (x : CodeWire → Val Kind.type) (hg : x .table = ⟨.elements,g⟩) :
+theorem code_eval (lv : Level) (g : Array F128) (x : CodeWire → Val OpenKind.type) (hg : x .table = ⟨.elements,g⟩) :
     Flow.eval truth (codeFlow lv) x = .ok fun _ => ⟨.rows,codeword lv g⟩ := by
   evaluate [codeFlow]
   rw [Flow.eval_rounds (σ := Array (Array F128)) truth (fun rows _ => ⟨.rows,rows⟩)
@@ -134,7 +134,7 @@ variable (ms : MerkleScheme)
 
 section Tree
 /-- The leaf of each row under its salt. -/
-def leaves (n : Nat) (rows : Array (Array F128)) (salts : Array ByteArray) : Array ByteArray :=
+def leafLayer (n : Nat) (rows : Array (Array F128)) (salts : Array ByteArray) : Array ByteArray :=
   (Array.range n).map fun q => ms.leaf rows[q]! salts[q]!
 
 /-- The n nodes above a layer. -/
@@ -152,7 +152,7 @@ def layersTo (d : Nat) (bottom : Array ByteArray) (w : Nat) : Array (Array ByteA
 
 /-- The tree of a codeword, down from a cap of depth c. -/
 def committed (c d : Nat) (rows : Array (Array F128)) (salts : Array ByteArray) : Committed :=
-  let bottom := leaves ms (2 ^ d) rows salts
+  let bottom := leafLayer ms (2 ^ d) rows salts
   ⟨rows,salts,layersTo ms d bottom (d - c),layerAt ms d bottom (d - c)⟩
 
 inductive TreeWire where
@@ -173,7 +173,7 @@ def leafLeaves : TreeWire → Option Unit
   | _ => none
 
 /-- Leaf q. -/
-def leafFlow (q : Nat) : Flow Kind.type TreeWire Unit :=
+def leafFlow (q : Nat) : Flow OpenKind.type TreeWire Unit :=
   Flow.bind .row (.unary "row" .rows .row fun (rows : Array (Array F128)) => pure rows[q]!) #v[.rows] <|
   Flow.bind .salt (.unary "salt" .files .bytes fun (salts : Array ByteArray) => pure salts[q]!) #v[.salts] <|
   Flow.bind .digest (.binary "leaf" .row .bytes .bytes fun (row : Array F128) (salt : ByteArray) =>
@@ -191,7 +191,7 @@ def nodeLeaves : TreeWire → Option Unit
   | _ => none
 
 /-- Node i of the next layer. -/
-def nodeFlow (i : Nat) : Flow Kind.type TreeWire Unit :=
+def nodeFlow (i : Nat) : Flow OpenKind.type TreeWire Unit :=
   Flow.bind .left (.unary "left" .files .bytes fun (layer : Array ByteArray) => pure layer[2 * i]!) #v[.layer] <|
   Flow.bind .right (.unary "right" .files .bytes fun (layer : Array ByteArray) => pure layer[2 * i + 1]!) #v[.layer] <|
   Flow.bind .digest (.binary "node" .bytes .bytes .bytes fun (l r : ByteArray) => pure (ms.node l r)) #v[.left,.right] <|
@@ -200,7 +200,7 @@ def nodeFlow (i : Nat) : Flow Kind.type TreeWire Unit :=
   .ret fun _ => .next
 
 /-- One layer of n nodes. -/
-def layerFlow (n : Nat) : Flow Kind.type TreeWire Grown :=
+def layerFlow (n : Nat) : Flow OpenKind.type TreeWire Grown :=
   Flow.bind .next (.const "no nodes" .files (pure #[])) #v[] <|
   Flow.rounds (n := n) (fun i => nodeFlow ms i.val) nodeReads (fun _ => .next) nodeLeaves <|
   Flow.bind .layers (.binary "add layer" .layers .files .layers fun (layers : Array (Array ByteArray)) (next : Array ByteArray) =>
@@ -221,13 +221,13 @@ def layerLeaves : TreeWire → Option Grown
   | .layer => some .layer
   | _ => none
 
-def grown (s : Array (Array ByteArray) × Array ByteArray) : Grown → Val Kind.type
+def grown (s : Array (Array ByteArray) × Array ByteArray) : Grown → Val OpenKind.type
   | .layers => ⟨.layers,s.1⟩
   | .layer => ⟨.files,s.2⟩
 
 /-- The tree over 2^d rows, down from a cap of depth c: the leaves as one
     counted loop, then a round for each layer. -/
-def treeFlow (c d : Nat) : Flow Kind.type TreeWire Unit :=
+def treeFlow (c d : Nat) : Flow OpenKind.type TreeWire Unit :=
   Flow.bind .layer (.const "no leaves" .files (pure #[])) #v[] <|
   Flow.rounds (n := 2 ^ d) (fun q => leafFlow ms q.val) leafReads (fun _ => .layer) leafLeaves <|
   Flow.bind .layers (.unary "leaf layer" .files .layers fun (layer : Array ByteArray) => pure #[layer]) #v[.layer] <|
@@ -237,7 +237,7 @@ def treeFlow (c d : Nat) : Flow Kind.type TreeWire Unit :=
       pure (⟨rows,salts,layers,cap⟩ : Committed)) #v[.rows,.salts,.layers,.layer] <|
   .ret fun _ => .rows
 
-theorem layer_eval (n : Nat) (s : Array (Array ByteArray) × Array ByteArray) (x : TreeWire → Val Kind.type) :
+theorem layer_eval (n : Nat) (s : Array (Array ByteArray) × Array ByteArray) (x : TreeWire → Val OpenKind.type) :
     Flow.eval truth (layerFlow ms n) (Sum.elim (grown s) x ∘ layerReads) =
       .ok (grown (s.1.push (above ms n s.2),above ms n s.2)) := by
   evaluate [layerFlow]
@@ -259,7 +259,7 @@ theorem layers_run (d : Nat) (bottom : Array ByteArray) (w : Nat) :
     rw [List.range'_concat,List.foldl_append,ih]
     simp [layersTo,layerAt,Array.range_succ (n := w + 1)]
 
-theorem tree_eval (c d : Nat) (rows : Array (Array F128)) (salts : Array ByteArray) (x : TreeWire → Val Kind.type)
+theorem tree_eval (c d : Nat) (rows : Array (Array F128)) (salts : Array ByteArray) (x : TreeWire → Val OpenKind.type)
     (hr : x .rows = ⟨.rows,rows⟩) (hs : x .salts = ⟨.files,salts⟩) :
     Flow.eval truth (treeFlow ms c d) x = .ok fun _ => ⟨.committed,committed ms c d rows salts⟩ := by
   evaluate [treeFlow]
@@ -269,7 +269,7 @@ theorem tree_eval (c d : Nat) (rows : Array (Array F128)) (salts : Array ByteArr
   evaluate [leafLeaves]
   rw [Flow.eval_rounds truth grown
     (fun h s => .ok (s.1.push (above ms (2 ^ (d - h - 1)) s.2),above ms (2 ^ (d - h - 1)) s.2)) _ _ _ _ _ _
-    (#[leaves ms (2 ^ d) rows salts],leaves ms (2 ^ d) rows salts) (by funext w; cases w <;> simp [bound,layerCarry,grown,leaves])
+    (#[leafLayer ms (2 ^ d) rows salts],leafLayer ms (2 ^ d) rows salts) (by funext w; cases w <;> simp [bound,layerCarry,grown,leafLayer])
     (fun h s => by exact layer_eval ms _ s _)]
   refine (congrArg (· >>= _) (steps_pure (m := V) _ _ _)).trans ?_
   rw [layers_run]
@@ -289,7 +289,7 @@ inductive Walked where
 
 /-- One level of the path: the digest beside the climb's, and the index of
     the level above. -/
-def siblingFlow (h : Nat) : Flow Kind.type PathWire Walked :=
+def siblingFlow (h : Nat) : Flow OpenKind.type PathWire Walked :=
   Flow.bind .sibling (.binary "sibling" .committed .index .bytes fun (cm : Committed) (i : Nat) =>
     pure (cm.layers[h]!)[i ^^^ 1]!) #v[.committed,.index] <|
   Flow.bind .siblings (.binary "add sibling" .files .bytes .files fun (all : Array ByteArray) (one : ByteArray) =>
@@ -311,13 +311,13 @@ def pathLeaves : PathWire → Option Walked
   | _ => none
 
 /-- Add the w siblings of the position's path. -/
-def pathP {O : Type} (w : Nat) (rest : Flow Kind.type PathWire O) : Flow Kind.type PathWire O :=
+def pathP {O : Type} (w : Nat) (rest : Flow OpenKind.type PathWire O) : Flow OpenKind.type PathWire O :=
   Flow.rounds (n := w) (fun h => siblingFlow h.val) pathReads pathCarry pathLeaves rest
 
 /-- The digest beside position p's climb at height h. -/
 def siblingAt (layers : Array (Array ByteArray)) (p h : Nat) : ByteArray := (layers[h]!)[(p >>> h) ^^^ 1]!
 
-def walked (s : Array ByteArray × Nat) : Walked → Val Kind.type
+def walked (s : Array ByteArray × Nat) : Walked → Val OpenKind.type
   | .siblings => ⟨.files,s.1⟩
   | .index => ⟨.index,s.2⟩
 
@@ -330,7 +330,7 @@ theorem walk_run (layers : Array (Array ByteArray)) (p w : Nat) (all : Array Byt
     rw [List.range'_concat,List.foldl_append,ih]
     simp [siblingAt,Array.range_succ,Nat.shiftRight_succ]
 
-theorem pathP_eval {O : Type} (w : Nat) (rest : Flow Kind.type PathWire O) (x : PathWire → Val Kind.type)
+theorem pathP_eval {O : Type} (w : Nat) (rest : Flow OpenKind.type PathWire O) (x : PathWire → Val OpenKind.type)
     (cm : Committed) (p : Nat) (all : Array ByteArray) (hc : x .committed = ⟨.committed,cm⟩)
     (hp : x .position = ⟨.index,p⟩) (hs : x .siblings = ⟨.files,all⟩) :
     Flow.eval truth (pathP w rest) x =
@@ -352,7 +352,7 @@ inductive Answered where
   deriving DecidableEq
 
 /-- Query j: its row, its path's w siblings, and its salt. -/
-def answerFlow (w j : Nat) : Flow Kind.type PathWire Answered :=
+def answerFlow (w j : Nat) : Flow OpenKind.type PathWire Answered :=
   Flow.bind .position (.unary "position" .indices .index fun (ps : Array Nat) => pure ps[j]!) #v[.positions] <|
   Flow.bind .rows (.ternary "add row" .rows .committed .index .rows
     fun (rows : Array (Array F128)) (cm : Committed) (p : Nat) => pure (rows.push cm.rows[p]!))
@@ -381,7 +381,7 @@ def answerLeaves : PathWire → Option Answered
   | _ => none
 
 /-- The openings of n positions, each of w siblings. -/
-def openFlow (w n : Nat) : Flow Kind.type PathWire Unit :=
+def openFlow (w n : Nat) : Flow OpenKind.type PathWire Unit :=
   Flow.bind .rows (.const "no rows" .rows (pure #[])) #v[] <|
   Flow.bind .siblings (.const "no siblings" .files (pure #[])) #v[] <|
   Flow.bind .salts (.const "no salts" .files (pure #[])) #v[] <|
@@ -391,7 +391,7 @@ def openFlow (w n : Nat) : Flow Kind.type PathWire Unit :=
     #v[.rows,.siblings,.salts] <|
   .ret fun _ => .opened
 
-def answered (o : LevelProof) : Answered → Val Kind.type
+def answered (o : LevelProof) : Answered → Val OpenKind.type
   | .rows => ⟨.rows,o.rows⟩
   | .siblings => ⟨.files,o.siblings⟩
   | .salts => ⟨.files,o.salts⟩
@@ -406,7 +406,7 @@ def answer (cm : Committed) (w : Nat) (positions : Array Nat) (j : Nat) (o : Lev
 def openings (cm : Committed) (w n : Nat) (positions : Array Nat) : LevelProof :=
   (List.range' 0 n).foldl (fun o j => answer ms cm w positions j o) ⟨#[],#[],#[]⟩
 
-theorem open_eval (w n : Nat) (cm : Committed) (positions : Array Nat) (x : PathWire → Val Kind.type)
+theorem open_eval (w n : Nat) (cm : Committed) (positions : Array Nat) (x : PathWire → Val OpenKind.type)
     (hc : x .committed = ⟨.committed,cm⟩) (hp : x .positions = ⟨.indices,positions⟩) :
     Flow.eval truth (openFlow ms w n) x = .ok fun _ => ⟨.openings,openings ms cm w n positions⟩ := by
   evaluate [openFlow]

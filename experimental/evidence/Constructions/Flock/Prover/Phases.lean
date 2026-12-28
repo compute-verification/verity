@@ -1,7 +1,7 @@
 import evidence.Constructions.Flock.Verifier.Sumchecks
 import Flock.With.Transcript
 
-/-! The honest prover's vocabulary, for every stage: its channel, its table,
+/-! The honest prover's vocabulary, for every phase: its channel, its table,
     and how a number it sends is sent. The prover computes on true values;
     plain Flock sends them as they are and masked Flock sends each plus its
     pad, at the slot the verifier's `Held` reads it from. -/
