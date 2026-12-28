@@ -59,9 +59,8 @@ theorem playAt_honest (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : B
     (playAt s first (Strategy.last (honestArgs H s t w ρ)) ω).1 () = some [true] ↔
       accepts s (honestReply H s t w ρ) first ω := by
   unfold accepts
-  rw [← runAt_honest, runAt_eq, ← numbered_argued, ← accepted_graph]
-  unfold graphRunAtWith playAt
-  exact (Rounds.Execution.accepted_iff_play (liveG_argued s _ first ω) _ Fin.elim0).symm
+  rw [← runAt_honest, runAt_eq]
+  exact playAtWith_accepted _ s first _ ω
 
 /-- **Completeness of the plain argument on Core's execution.** `complete_of_fitted` with the run Core's `play`: on
 every witness that satisfies the statement `t` the setup returned and at every tape, Core's run of the session's
