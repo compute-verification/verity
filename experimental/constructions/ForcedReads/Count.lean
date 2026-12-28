@@ -426,6 +426,14 @@ theorem whole_fixed (n q : Nat) (credit : Fin n → Bool) (ω : Fin n → Fin q)
         rw [sum,Nat.pow_add,Nat.mul_assoc]; exact Nat.mul_le_mul_right _ sub
     _ = (tables n q).countP (agrees fixed) * q^(defined fixed) := by rw [one,two]
 
+/-- The memories of that family hold the words ω at the slots not credited. -/
+theorem fixed_off_credit {credit : Fin n → Bool} {ω M : Fin n → Fin q}
+    (mem : M ∈ (tables n q).filter fun M => agrees (fun s => if credit s then none else some (ω s)) M)
+    (s : Fin n) (off : credit s = false) : M s = ω s := by
+  have := List.all_eq_true.mp (List.mem_filter.mp mem).2 s (List.mem_finRange s)
+  simp only [off,Bool.false_eq_true,↓reduceIte,beq_iff_eq] at this
+  exact this.symm
+
 /-- A slot is counted for a read only once: the slots that a failing read names are at most the
     failing reads. -/
 theorem count_image {A B : Type} [DecidableEq B] (f : A → B) (bad : A → Bool) (m : List B) (nodup : m.Nodup) :
