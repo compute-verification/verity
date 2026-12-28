@@ -1,4 +1,4 @@
-import security.Proofs.Training.Prediction
+import security.Proofs.Training.Task
 import security.Proofs.Causality
 import security.Proofs.Complexity.Subtract
 import verity.circuits.Program
@@ -171,6 +171,39 @@ theorem learning {Op : Nat → Type} {O : Type} {eval : ∀ {d}, Op d → Bits d
   have left := a.2
   rw [first,same] at left
   exact recover (left := true) first (identifies left b.2)
+
+/-- Allow the receiver circuit, readout and output positions to depend
+    on the draw. Count their joint choice once. A false acceptance is
+    charged separately to the supplied protocol error. -/
+theorem sound {Op : Nat → Type} {I C : Type} {eval : ∀ {d}, Op d → Bits d → Bool}
+    {g k L δ : Nat} {one : Data n → Prop} {actual : Data n → C} {ok : C → Prop}
+    (account : Security.Sound one actual (fun c => ¬ok c)
+      (fun e => hits (worlds n) e ≤ δ))
+    (index : Data n → I) (produce : Data n → Bits n → Bool)
+    (choices : Accounting.possibilities (fun w => one w ∧ ok (actual w)) index L)
+    (receiver : ∀ i,
+      let E := fun w => (one w ∧ ok (actual w)) ∧ index w = i
+      (∃ w, E w) → ∃ (O : Type) (Z : Data n → O → Bool)
+        (read : Bits n → (O → Bool) → Bits n → Bool),
+        (X ⟶[eval,E,g,k] Z) ∧ Matches E Z Y (fun _ => True) (fun _ => True) ∧
+        ∀ w, E w → produce w = read w.1 (Z w)) :
+    hits (worlds n) (fun w => one w ∧ learned w (produce w)) ≤
+      δ + L * 2^((n+g)/2+k) := by
+  let E := fun w => one w ∧ ok (actual w)
+  let quality := fun w i => (E w ∧ index w = i) ∧ learned w (produce w)
+  have each (i : I) : hits (worlds n) (fun w => quality w i) ≤ 2^((n+g)/2+k) := by
+    by_cases used : ∃ w, E w ∧ index w = i
+    · obtain ⟨_,_,read,model,tested,eq⟩ := receiver i used
+      refine Nat.le_trans (hits.mono _ ?_) (learning model tested read).2.1
+      exact fun w h => ⟨h.1,eq w h.1 ▸ h.2⟩
+    have never (w) : ¬quality w i := fun h => used ⟨w,h.1⟩
+    simp [hits,never]
+  refine Nat.le_trans (hits.split _ ?_) (Nat.add_le_add account
+    (by_count _ quality id choices each))
+  rintro w ⟨yes,solves⟩
+  by_cases good : ok (actual w)
+  · exact .inr ⟨⟨yes,good⟩,⟨⟨yes,good⟩,rfl⟩,solves⟩
+  exact .inl ⟨yes,good⟩
 
 /-- Two verifier demands have the same exact minimum g+k. The first
     gives the learning bound above. In the second, a receiver that imports
