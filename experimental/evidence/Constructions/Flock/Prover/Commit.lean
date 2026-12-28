@@ -33,7 +33,7 @@ abbrev Tape := Nat → Nat → F128
 inductive Kind where
   | elements | rows | row | files | bytes | layers | index | indices | committed | openings
   -- the opening's wires
-  | words | word | element | message | sent | tape | drawnElements | drawnWord | proofs
+  | words | word | element | message | sent | tape | drawn | proofs | final | opening
   deriving DecidableEq, Repr
 
 @[reducible] def Kind.type : Kind → Type
@@ -53,9 +53,10 @@ inductive Kind where
   | .message => F256 × F256
   | .sent => Sent
   | .tape => Tape
-  | .drawnElements => Array F128 × Sent
-  | .drawnWord => F256 × Sent
+  | .drawn => Array F128 × Sent
   | .proofs => Array LevelProof
+  | .final => FinalProof
+  | .opening => LigeritoProof
 
 /-- The prover's graphs have no conditional. -/
 def truth : Val Kind.type → Option Bool := fun _ => none
