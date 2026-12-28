@@ -48,6 +48,8 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
   `Strategy` on `pearl` (`Strategy.ofGeneral`, `runs_of_general`), and `sound_play`, the bound for all of them.
 * `Declared.lean`, `Weights.lean`: what the deployed `tieOf` accepts of a version-2 record (`tieOf_holds`), and that a
   one-pass, one-operand run's operand is the one its declaration registers (`declared_operand`, `Declares.unique`).
+* `Numbers.lean` (a root of its own): the deployed ε at 1, 3, 44 and 90 samples, by kernel evaluation; `sound_play_tenth`
+  (`General.lean`) is the joint bound at 44 samples with the number substituted.
 * `Ordered.lean` (a root of its own): in a log of `play`, the ticket's turn is the prover's first and the openings' its
   second (`turns_of_indexed`).
 * `Example.lean`: the test instance under the check, by evaluation, and `sound_credit_of_ticketFirst`'s hypotheses met

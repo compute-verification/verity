@@ -1,6 +1,7 @@
 import Proofs.Constructions.Pouw.Ordered
 import Proofs.Constructions.Pouw.Sample
 import Proofs.Constructions.Pouw.Salt
+import Proofs.Constructions.Pouw.Numbers
 import evidence.Proofs.Reference.Play
 
 /-!
@@ -221,5 +222,37 @@ theorem sound_play_joint (H : Q → R) (s : S) (σ : Rounds.Execution.Strategy) 
     refine le_trans (le_of_eq ?_) (add_nonneg hδ hη)
     unfold _root_.Pouw.pr Claims.Pr Claims.prUniform
     simp
+
+/-! ## At concrete numbers -/
+
+theorem TicketShare.mono {passes : List Pass} {bad : Finset ℕ} {ε ε' : ℚ} (h : TicketShare passes bad ε)
+    (le : ε ≤ ε') : TicketShare passes bad ε' :=
+  le_trans h (mul_le_mul_of_nonneg_right (by exact_mod_cast le) (Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _))
+
+/-- **At 44 samples, none over its bound: with probability at least 99/100 − η, at most one tenth of the tickets are on
+tiles that are not good.** `sound_play_joint` with the numbers substituted (`epsilon_tenth`): over both challenges, the
+probability is at most 1/100 + η that the strategy has an accepted run, none of whose samples is over the inert-work
+bound, which leaves the tiles that are not good more than 10% of the tickets (and meets the joint statement's other
+conditions). -/
+theorem sound_play_tenth (H : Q → R) (s : S) (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ) {η : ℝ}
+    (hη : 0 ≤ η) (served : P.testInstance = false) (samples : P.draws = 44) :
+    pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
+      ∃ r : AcceptedRun Boundary.bytes P select,
+        (Strategy.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
+        r.decoded.source = Properties.Spot.bytesOf cs.2 ∧
+        OneOperand r.passes ∧ SampleWithin r.passes P.draws L η ∧ ticketTotal (tickets r.passes) ≠ 0 ∧
+        r.over = 0 ∧
+        ¬ TicketShare r.passes ((Strategy.ofGeneral σ).notGood d (challenge (Properties.Spot.bytesOf cs.1)) H s r)
+          (1 / 10) ∧
+        ¬ Rewound ((Strategy.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r)) ≤ 1 / 100 + η := by
+  have hδ : (DELTA : ℝ) = 1 / 100 := by
+    have : DELTA = 1 / 100 := by decide +kernel
+    rw [this]; norm_num
+  rw [← hδ]
+  refine le_trans (_root_.Pouw.pr_mono ?_) (sound_play_joint (select := select) H s σ d L hη served)
+  rintro cs ⟨r, hr, hsrc, one, uni, tick, hover, hbad, hrew⟩
+  refine ⟨r, hr, hsrc, one, uni, tick, fun h => hbad (h.mono ?_), hrew⟩
+  rw [samples, hover]
+  exact epsilon_tenth.2.1
 
 end Verity.Constructions.Pouw
