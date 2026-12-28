@@ -1,3 +1,4 @@
+import security.Proofs.Training.Prediction
 import security.Proofs.Causality
 import security.Proofs.Complexity.Subtract
 import verity.circuits.Program
@@ -81,58 +82,94 @@ private theorem separate {E : Draw n m → Prop}
         simp [X,withConstants,Y] at bad
       simp [X,withConstants,flip,eq]
 
-/-- Z may include private wires. The recovery function may use the
-    entire observation, even the required answer. No other side channel
-    is available. The first term covers sparse sets of successes. -/
+/-- Even a private result is included in Z. The verifier needs fixed
+    positions only for Y. On a majority E of correct responses, count
+    the draws in any subset S on which Z and the challenge identify
+    the payload. S itself can be rare. -/
 theorem bound {Op : Nat → Type} {O : Type} {eval : ∀ {d}, Op d → Bits d → Bool}
     {g k : Nat} (runs : List (Draw n m)) (unique : runs.Nodup)
     (closed : ∀ j w, w ∈ runs → flip j w ∈ runs)
-    {E : Draw n m → Prop} {Z : Draw n m → O → Bool}
+    {E S : Draw n m → Prop} {Z : Draw n m → O → Bool}
     (model : X ⟶[eval,E,g,k] Z)
     (tested : Matches E Z Y (fun _ => True) (fun _ => True))
-    (recover : ∀ u v, E u → E v → Z u = Z v → u.2 = v.2) :
-    hits runs E ≤ max (runs.length / 2) (2^n * 2^(min k (g+k-n))) := by
-  by_cases many : runs.length / 2 < hits runs E
-  · have undo (j : Fin n) (w : Draw n m) : flip j (flip j w) = w := by
-      refine Prod.ext ?_ rfl
-      funext i
-      by_cases e : i = j <;> simp [flip,e]
-    obtain ⟨diff,novel⟩ := separate (fun j => paired runs unique (flip j) (undo j) (closed j) many)
-    have simple : Accounting.possibilities E (joint X Y) (2^n) := by
-      apply (Accounting.bits E Prod.fst).determines
-      rintro ⟨b,x⟩ ⟨c,y⟩ _ _ eq
-      change b = c at eq
-      subst c
-      rfl
-    have cap := residual model _ (fun j _ => tested j trivial) diff novel simple
-    rw [List.length_finRange] at cap
-    apply Nat.le_trans _ (Nat.le_max_right _ _)
-    apply cap.count runs unique
-    intro u v a b eq
-    refine Prod.ext (funext fun j => ?_) (recover u v a b eq)
-    obtain ⟨i,_,same⟩ := tested j trivial
-    have h := (same u a).symm.trans ((congrFun eq i).trans (same v b))
-    simpa [Y] using h
-  exact Nat.le_trans (Nat.le_of_not_gt many) (Nat.le_max_left _ _)
+    (many : runs.length / 2 < hits runs E) (sub : ∀ w, S w → E w)
+    (recover : ∀ u v, S u → S v → u.1 = v.1 → Z u = Z v → u = v) :
+    hits runs S ≤ 2^n * 2^(min k (g+k-n)) := by
+  have undo (j : Fin n) (w : Draw n m) : flip j (flip j w) = w := by
+    refine Prod.ext ?_ rfl
+    funext i
+    by_cases e : i = j <;> simp [flip,e]
+  obtain ⟨diff,novel⟩ := separate (fun j => paired runs unique (flip j) (undo j) (closed j) many)
+  have simple : Accounting.possibilities E (joint X Y) (2^n) := by
+    apply (Accounting.bits E Prod.fst).determines
+    rintro ⟨b,x⟩ ⟨c,y⟩ _ _ eq
+    change b = c at eq
+    subst c
+    rfl
+  have cap := residual model _ (fun j _ => tested j trivial) diff novel simple
+  rw [List.length_finRange] at cap
+  apply (cap.restrict sub).count runs unique
+  intro u v a b eq
+  apply recover u v a b _ eq
+  funext j
+  obtain ⟨i,_,same⟩ := tested j trivial
+  have h := (same u (sub _ a)).symm.trans ((congrFun eq i).trans (same v (sub _ b)))
+  simpa [Y] using h
+
+section
+open Learning
+
+private theorem all_draws (w : Data n) : w ∈ worlds n :=
+  List.mem_flatMap.mpr ⟨w.1,complete _,List.mem_map.mpr ⟨w.2,complete _,rfl⟩⟩
+
+/-- The training example uses the two halves of the training labels.
+    The receiver starts with the first half. Test on diagonal inputs.
+    The learner may return any predictor that depends on Z and its local
+    information. It may do unlimited computation at prediction time. -/
+theorem learning {Op : Nat → Type} {O : Type} {eval : ∀ {d}, Op d → Bits d → Bool}
+    {g k : Nat} {E : Data n → Prop} {Z : Data n → O → Bool}
+    (model : X ⟶[eval,E,g,k] Z)
+    (tested : Matches E Z Y (fun _ => True) (fun _ => True))
+    (many : (worlds n).length / 2 < hits (worlds n) E)
+    (read : Bits n → (O → Bool) → Bits n → Bool) :
+    hits (worlds n) (fun w => E w ∧ learned w (read w.1 (Z w))) ≤
+      2^n * 2^(min k (g+k-n)) := by
+  apply bound _ (Learning.unique n) (fun _ _ _ => all_draws _) model tested many
+    (fun _ h => h.1)
+  intro u v a b first same
+  have left := a.2
+  rw [first,same] at left
+  exact recover (left := true) first (identifies left b.2)
+
+/-- Two verifier demands have the same exact minimum g+k. The first
+    gives the learning bound above. In the second, a receiver that imports
+    just the required bits can predict every diagonal label perfectly. -/
+theorem equal_cost (n : Nat) {Op : Nat → Type} (eval : ∀ {d}, Op d → Bits d → Bool) :
+    let price := fun (A : Data n → Bits n) =>
+      (X ⟶[eval,(fun _ => True),0,n] A) ∧
+      ∀ g k, (X ⟶[eval,(fun _ => True),g,k] A) → n ≤ g+k
+    price Y ∧ price weights ∧ ∀ w : Data n, learned w (predict (weights w)) := by
+  have low (A : Data n → Bits n)
+      (apart : DistinctOn (fun _ => True) A (List.finRange n))
+      (novel : ∀ j ∈ List.finRange n, ¬∃ i, ∀ w, True → X w i = A w j)
+      (g k : Nat) (run : X ⟶[eval,(fun _ => True),g,k] A) : n ≤ g+k := by
+    simpa using Complexity.distinct _ apart novel run
+  obtain ⟨diff,novel⟩ := separate (n := n) (m := n) (E := fun _ => True)
+    (fun _ => ⟨(fun _ => false,fun _ => false),trivial,trivial⟩)
+  refine ⟨⟨raw ..,low _ diff novel⟩,⟨raw ..,low _ ?_ ?_⟩,exact_fit⟩
+  · refine List.Pairwise.imp ?_ (List.nodup_finRange n)
+    intro i j ne
+    exact ⟨(fun _ => false,basis i),trivial,by simp [weights,basis,Ne.symm ne]⟩
+  · rintro j _ ⟨i,eq⟩
+    have e := (eq (fun _ => false,fun _ => false) trivial).symm.trans
+      (eq (fun _ => false,fun _ => true) trivial)
+    contradiction
+end
 
 section
 open Program
 private abbrev W := Draw 1 1
-private def bit (x : Bool) : Bits 1 := fun _ => x
-private def runs : List W :=
-  [(bit false,bit false),(bit false,bit true),(bit true,bit false),(bit true,bit true)]
-
-private theorem all_draws (w : W) : w ∈ runs := by
-  have one (v : Bits 1) : v = bit (v 0) := by
-    funext i
-    exact congrArg v (Fin.ext (by omega : i.val = 0))
-  obtain ⟨x,y⟩ := w
-  rw [one x,one y]
-  cases x 0 <;> cases y 0 <;> simp [runs]
-
-private theorem unique : runs.Nodup := by
-  have ne : bit false ≠ bit true := fun h => Bool.false_ne_true (congrFun h 0)
-  simp [runs,ne]
+private def runs := Learning.worlds 1
 
 /-- The verifier sees the first bit. The second bit is the receiver's
     private answer. The sender may choose the bit to import after seeing
@@ -152,9 +189,12 @@ theorem half {Op : Nat → Type} {eval : ∀ {d}, Op d → Bits d → Bool}
     funext j
     have h : j = 0 := Fin.ext (by omega)
     rw [h,← a.2,← b.2,eq]
-  have h := bound runs unique (fun _ _ _ => all_draws _) both tests recovers
-  rw [Nat.sub_eq_zero_of_le price,Nat.min_zero] at h
-  exact h
+  by_cases many : runs.length / 2 < hits runs E
+  · have h := bound runs (Learning.unique 1) (fun _ _ _ => all_draws _) both tests many
+      (S := E) (fun _ => id) (fun u v a b first same => Prod.ext first (recovers u v a b same))
+    rw [Nat.sub_eq_zero_of_le price,Nat.min_zero] at h
+    exact h
+  exact Nat.le_of_not_gt many
 
 /-- Copy the required answer onto the private wire. This always passes
     the test and recovers the payload on exactly two of the four draws. -/
