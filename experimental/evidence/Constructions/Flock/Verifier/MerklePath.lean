@@ -1,81 +1,69 @@
-import Flock.Merkle
-import evidence.Constructions.Flock.Verifier.Flow
+import evidence.Constructions.Flock.Verifier.Variant
 
-/-! A Merkle path check as a Core scan: the carry is the digest so far and
-    the index, each item is one sibling, and a conditional on the index's
+/-! A Merkle path as a Core loop: the carry is the digest so far and the
+    index, each round reads one sibling, and a conditional on the index's
     last bit picks the side. The node hash stays a pure function: it is
     SHA-512 of two digests, two compressions. -/
 set_option autoImplicit false
-namespace Verity.Flock.Argument.Verifier.MerklePath
+namespace Verity.Flock.Argument.Verifier
 open _root_.Flock
-open Verity.Local Verity
+open Verity.Local
 
-inductive Kind where
-  | digest | index | bit
-  deriving DecidableEq
+variable (v : Variant) (ms : MerkleScheme)
 
-@[reducible] def Kind.type : Kind → Type
-  | .digest => ByteArray
-  | .index => Nat
-  | .bit => Bool
-
-inductive Carry where
+inductive Climb where
   | digest | index
   deriving DecidableEq
 
-def truth : Val Kind.type → Option Bool
-  | ⟨.bit,b⟩ => some b
-  | _ => none
+inductive LevelWire where
+  | digest | index | siblings | sibling | even
+  deriving DecidableEq
 
-variable (ms : MerkleScheme)
+def nodeFlow (l r : LevelWire) : Flow (Kind.type v) LevelWire Unit :=
+  Flow.bind .digest (.binary "node" .bytes .bytes .bytes fun (l r : ByteArray) => pure (ms.node l r)) #v[l,r] <|
+  .ret fun _ => .digest
 
-def node : Step Kind.type 2 := .binary "node" .digest .digest .digest fun l r => pure (ms.node l r)
-def even : Step Kind.type 1 := .unary "even" .index .bit fun i => pure (decide (i % 2 = 0))
-def half : Step Kind.type 1 := .unary "half" .index .index fun i => pure (i / 2)
-
-/-- One level: the node of the digest and the sibling, on the side the
+/-- One level: the node of the digest and sibling `at`, on the side the
     index says, and the index of the level above. -/
-def level : Flow Kind.type (Carry ⊕ Unit) (Carry ⊕ Empty) :=
-  .apply even #v[.inl .index].get <|
-  .cond (.inr ())
-    (.apply (node ms) #v[.inl (.inl .digest),.inl (.inr ())].get (.ret fun _ => .inr ()))
-    (.apply (node ms) #v[.inl (.inr ()),.inl (.inl .digest)].get (.ret fun _ => .inr ())) <|
-  .apply half #v[.inl (.inl (.inl .index))].get <|
-  .ret (Sum.elim (fun | .digest => .inl (.inr (0 : Fin 1)) | .index => .inr ()) Empty.elim)
+def levelFlow (at_ : Nat) : Flow (Kind.type v) LevelWire Climb :=
+  Flow.bind .sibling (.unary "sibling" .files .bytes fun (siblings : Array ByteArray) => pure siblings[at_]!) #v[.siblings] <|
+  Flow.bind .even (.unary "even" .index .bit fun (i : Nat) => pure (decide (i % 2 = 0))) #v[.index] <|
+  Flow.choose .digest .even (nodeFlow v ms .digest .sibling) (nodeFlow v ms .sibling .digest) <|
+  Flow.bind .index (.unary "half" .index .index fun (i : Nat) => pure (i / 2)) #v[.index] <|
+  .ret fun | .digest => .digest | .index => .index
 
-/-- The path of n siblings, leaf side first. -/
-def path (n : Nat) : Flow Kind.type (Dataflow.Batch Carry n Unit) (Dataflow.Batch Carry n Empty) :=
-  (level ms).scan n
+def climbing (s : ByteArray × Nat) : Climb → Val (Kind.type v)
+  | .digest => ⟨.bytes,s.1⟩
+  | .index => ⟨.index,s.2⟩
+
+/-- One level of the climb. -/
+def climbStep (sibling : ByteArray) (s : ByteArray × Nat) : ByteArray × Nat :=
+  (if s.2 % 2 = 0 then ms.node s.1 sibling else ms.node sibling s.1,s.2 / 2)
+
+theorem level_eval (at_ : Nat) (s : ByteArray × Nat) (siblings : Array ByteArray) (x : LevelWire → Val (Kind.type v))
+    (hd : x .digest = ⟨.bytes,s.1⟩) (hi : x .index = ⟨.index,s.2⟩) (hs : x .siblings = ⟨.files,siblings⟩) :
+    Flow.eval (truth v) (levelFlow v ms at_) x = .ok (climbing v (climbStep ms siblings[at_]! s)) := by
+  evaluate [levelFlow,hd,hi,hs]
+  rw [Flow.eval_choose _ _ _ _ _ _ _ (decide (s.2 % 2 = 0)) rfl]
+  by_cases h : s.2 % 2 = 0 <;>
+  · simp only [h,decide_true,decide_false,Bool.false_eq_true]
+    evaluate [nodeFlow,hd,hi]
+    refine congrArg Except.ok ?_
+    funext w
+    cases w <;> simp [climbing,climbStep,h]
 
 /-- Both arms of the conditional are listed. An evaluation runs one. -/
-theorem level_names : Flow.names (level ms) = ["even","node","node","half"] := rfl
+theorem level_names (at_ : Nat) : Flow.names (levelFlow v ms at_) = ["sibling","even","node","node","half"] := by
+  simp [Flow.names,levelFlow,nodeFlow,Flow.bind,Flow.choose,Dataflow.operations,Dataflow.operations_rewire,
+    operations_pipe,Step.unary,Step.binary]
 
-theorem level_eval (x : Carry ⊕ Unit → Val Kind.type) (acc sibling : ByteArray) (index : Nat)
-    (ha : x (.inl .digest) = ⟨.digest,acc⟩) (hi : x (.inl .index) = ⟨.index,index⟩)
-    (hs : x (.inr ()) = ⟨.digest,sibling⟩) :
-    ∃ y, Flow.eval truth (level ms) x = .ok y ∧
-      y (.inl .digest) = ⟨.digest,if index % 2 = 0 then ms.node acc sibling else ms.node sibling acc⟩ ∧
-      y (.inl .index) = ⟨.index,index / 2⟩ := by
-  by_cases h : index % 2 = 0 <;>
-    simp [level,Flow.eval,Dataflow.foldM,node,even,half,Step.unary,Step.binary,ha,hi,hs,truth,h] <;>
-    exact ⟨_,rfl,rfl,rfl⟩
-
-/-- The scan's last digest is the deployed `climb` on the same siblings. -/
-theorem path_eval (n : Nat) (x : Dataflow.Batch Carry n Unit → Val Kind.type) (leaf : ByteArray) (index : Nat)
-    (siblings : Fin n → ByteArray) (ha : x (.inl .digest) = ⟨.digest,leaf⟩)
-    (hi : x (.inl .index) = ⟨.index,index⟩) (hs : ∀ j, x (.inr (j,())) = ⟨.digest,siblings j⟩) :
-    ∃ y, Flow.eval truth (path ms n) x = .ok y ∧
-      y (.inl .digest) = ⟨.digest,climb ms leaf index (List.ofFn siblings)⟩ := by
-  unfold path
-  rw [Flow.eval,Dataflow.foldM_scan]
-  induction n generalizing leaf index with
-  | zero => exact ⟨_,rfl,by simpa [climb] using ha⟩
+theorem climb_steps (siblings : Nat → ByteArray) (n k : Nat) (s : ByteArray × Nat) :
+    ∃ i, (List.range' k n).foldlM (fun s i => (Except.ok (climbStep ms (siblings i) s) : V _)) s =
+      .ok (climb ms s.1 s.2 ((List.range' k n).map siblings),i) := by
+  induction n generalizing k s with
+  | zero => exact ⟨s.2,rfl⟩
   | succ n ih =>
-    obtain ⟨first,run,da,di⟩ := level_eval ms (Sum.elim (fun s => x (.inl s)) fun a => x (.inr (0,a)))
-      leaf (siblings 0) index ha hi (hs 0)
-    obtain ⟨tail,rest,out⟩ := ih (Sum.elim (fun s => first (.inl s)) fun (i,a) => x (.inr (i.succ,a)))
-      _ _ (fun j => siblings j.succ) da di (fun j => hs j.succ)
-    refine ⟨_,by simp only [Dataflow.iterateM]; rw [show Dataflow.foldM _ _ _ (level ms) _ = Except.ok first from run]; rw [ok_bind,rest]; rfl,?_⟩
-    simpa [List.ofFn_succ,climb] using out
+    simp only [List.range'_succ,List.foldlM_cons,List.map_cons,climb,ok_bind]
+    exact ih (k+1) _
 
-end Verity.Flock.Argument.Verifier.MerklePath
+end Verity.Flock.Argument.Verifier

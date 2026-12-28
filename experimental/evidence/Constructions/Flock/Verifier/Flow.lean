@@ -166,6 +166,24 @@ theorem Flow.eval_sub {J R : Type} (truth : Val ty → Option Bool) (p : Flow ty
   simp only [Function.comp_apply]
   split <;> rfl
 
+/-- Bind w to the result of one of two graphs, as the test wire says. -/
+def Flow.choose [DecidableEq I] (w test : I) (yes no : Flow ty I Unit) (rest : Flow ty I O) : Flow ty I O :=
+  .cond (k := 1) test (yes.pipe (.ret fun _ => ())) (no.pipe (.ret fun _ => ()))
+    (rest.rewire fun i => if i = w then .inr 0 else .inl i)
+
+theorem Flow.eval_choose [DecidableEq I] (truth : Val ty → Option Bool) (w test : I) (yes no : Flow ty I Unit)
+    (rest : Flow ty I O) (x : I → Val ty) (b : Bool) (h : truth (x test) = some b) :
+    Flow.eval truth (Flow.choose w test yes no rest) x =
+      Flow.eval truth (if b then yes else no) x >>= fun y => Flow.eval truth rest (bound x w (y ())) := by
+  simp only [Flow.choose,Flow.eval,Dataflow.foldM,Dataflow.foldM_rewire,Dataflow.foldM_pipe,h]
+  cases b <;>
+  · simp only [Bool.false_eq_true,↓reduceIte,bind_assoc,pure_bind]
+    refine bind_congr fun y => ?_
+    congr 1
+    funext i
+    simp only [Function.comp_apply,bound]
+    split <;> rfl
+
 /-- Rewrite a graph's evaluation to the sequence of its steps, down to the
     next loop or subgraph. The arguments are the wires' values. -/
 macro "evaluate" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>

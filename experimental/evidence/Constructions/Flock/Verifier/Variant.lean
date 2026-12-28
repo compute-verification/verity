@@ -53,6 +53,8 @@ inductive Kind where
   | element | elements | message | value | constraints | zerocheckPoint | lincheckPoint
   -- a drawn result, and the transcript after it
   | drawnElement | drawnElements | drawnMessage
+  -- the Merkle openings' wires
+  | index | indices | bit | rows
   deriving DecidableEq, Repr
 
 /-- The type of the values on a wire of each kind. A drawn result
@@ -81,6 +83,15 @@ inductive Kind where
   | .drawnElement => F128 × Transcript
   | .drawnElements => Array F128 × Transcript
   | .drawnMessage => (F128 × F128) × Transcript
+  | .index => Nat
+  | .indices => Array Nat
+  | .bit => Bool
+  | .rows => Array (Array F128)
+
+/-- What a conditional reads on its test wire. -/
+def truth (v : Variant) : Verity.Local.Val (Kind.type v) → Option Bool
+  | ⟨.bit,b⟩ => some b
+  | _ => none
 
 @[reducible] def plain : Variant where
   zk := false
