@@ -3,14 +3,9 @@ import Proofs.Flock.Argument.Run.Session
 /-!
 # Flock's run at graph execution
 
-The run a headline is stated on: the session's graph (`Verity.Flock.Argument.graphWith`) executed by Core's interpreter
-against any handler (`Rounds.Graph.interact`). The verifier follows the graph on its live coins and every other action
-is the prover's, a handler: at each reached action it sees the action's index, the action and the messages delivered to
-it, and it may refuse, throw or send anything.
-
-`graphRunAtWith_eq` is the one place this chain reads the bridge: the graph's run is the numbered run `runAtWith` against
-the numbered reply the handler is (`Rounds.Handler.numbered`), with the verdict read off the history. Every statement
-about `runAtWith` for all replies is, through it, a statement about `graphRunAtWith` for all handlers.
+`graphRunAtWith` is the session's graph executed by Core's interpreter against a handler, which is any behaviour of the
+prover: at each reached action it may refuse, throw or send anything. `graphRunAtWith_eq`: this is the numbered run
+`runAtWith` against the numbered reply the handler is.
 -/
 
 namespace FlockArgument
@@ -20,28 +15,27 @@ open Rounds (Message History Handler)
 
 variable {s : Setting}
 
-/-- **The handler of one run**: the verifier follows the graph on the coins `first` and `ω`, and every other action
-is the prover's. -/
+/-- The handler of one run: the verifier follows the graph on the coins `first` and `ω`, and every other action is the
+prover's. -/
 def liveG (s : Setting) (prover : Handler Ask (Except String)) (first : Message) (ω : Live s) :
     Handler Ask (Except String) :=
   fun i a xs => if a.party = "verifier" then a.respond (provide s first ω) xs else prover i a xs
 
-/-- The numbered reply of a run's handler is the run's numbered reply. -/
 theorem liveG_numbered (s : Setting) (prover : Handler Ask (Except String)) (first : Message) (ω : Live s) :
     Handler.numbered (liveG s prover first ω) = live s (Handler.numbered prover) first ω := rfl
 
-/-- **The run of a profile's graph at given coins**: the verdict, and the record of every message. -/
+/-- The run of a profile's graph at given coins: the verdict, and the record of every message. -/
 def graphRunAtWith (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message)
     (prover : Handler Ask (Except String)) (ω : Live s) : Except String (Option Message × Rounds.Record) :=
   (graphWith o s).interact (liveG s prover first ω) Fin.elim0
 
-/-- The plain graph's run. -/
+/-- The run of Flock's graph at given coins. -/
 def graphRunAt (s : Setting) (first : Message) (prover : Handler Ask (Except String)) (ω : Live s) :
     Except String (Option Message × Rounds.Record) :=
   graphRunAtWith Verity.Flock.Plain.ops s first prover ω
 
-/-- **The bridge at Flock's session.** The graph's run is the numbered run against the numbered reply the handler
-is; the verdict is the entry after the turns and the record is the history. -/
+/-- The graph's run is the numbered run against the numbered reply the handler is, with the verdict read off the
+history. -/
 theorem graphRunAtWith_eq (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message)
     (prover : Handler Ask (Except String)) (ω : Live s) :
     graphRunAtWith o s first prover ω =
@@ -50,14 +44,13 @@ theorem graphRunAtWith_eq (o : Verity.Flock.Argument.Ops) (s : Setting) (first :
   rw [graphWith_interact, liveG_numbered]
   rfl
 
-/-- The numbered run is the graph's run with its verdict dropped. -/
 theorem runAtWith_of_graph (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message)
     (prover : Handler Ask (Except String)) (ω : Live s) :
     (graphRunAtWith o s first prover ω).map (·.2) = runAtWith o s first (Handler.numbered prover) ω := by
   rw [graphRunAtWith_eq]
   cases runAtWith o s first (Handler.numbered prover) ω <;> rfl
 
-/-- **Acceptance at graph execution is acceptance of the numbered run.** -/
+/-- The graph's run is accepted exactly when the numbered run is. -/
 theorem accepted_graph (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message)
     (prover : Handler Ask (Except String)) (ω : Live s) :
     Rounds.Accepted (graphRunAtWith o s first prover ω) ↔
