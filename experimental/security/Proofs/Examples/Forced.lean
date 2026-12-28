@@ -11,131 +11,162 @@ set_option autoImplicit false
 namespace Verity.Example.Forced
 open Complexity
 
-private theorem paired {W : Type} (runs : List W) (unique : runs.Nodup)
-    (flip : W → W) (undo : ∀ w, flip (flip w) = w)
-    (closed : ∀ w ∈ runs, flip w ∈ runs)
-    {E : W → Prop} (many : runs.length / 2 < hits runs E) :
-    ∃ w, E w ∧ E (flip w) := by
-  classical
-  apply Classical.byContradiction
-  intro never
-  let good := runs.filter fun w => decide (E w)
-  have wins {w} (hw : w ∈ good) := of_decide_eq_true (List.mem_filter.mp hw).2
-  have sub : good ⊆ runs := fun _ h => (List.mem_filter.mp h).1
-  have nd : good.Nodup := unique.sublist List.filter_sublist
-  have once : (good ++ good.map flip).Nodup := by
-    refine List.nodup_append.mpr ⟨nd,List.pairwise_map.mpr (nd.imp ?_),?_⟩
-    · intro u v ne eq
-      exact ne (by simpa [undo] using congrArg flip eq)
-    · intro u hu v hv
-      obtain ⟨w,hw,rfl⟩ := List.mem_map.mp hv
-      rintro rfl
-      exact never ⟨w,wins hw,wins hu⟩
-  have subset : good ++ good.map flip ⊆ runs := by
-    intro w hw
-    rcases List.mem_append.mp hw with h | h
-    · exact sub h
-    obtain ⟨v,hv,rfl⟩ := List.mem_map.mp h
-    exact closed v (sub hv)
-  have count := once.length_le_of_subset subset
-  rw [List.length_append,List.length_map] at count
-  rw [hits,List.countP_eq_length_filter] at many
-  change runs.length / 2 < good.length at many
-  omega
-
 abbrev Draw (n m : Nat) := Bits n × Bits m
 variable {n m : Nat}
-
-def flip (j : Fin n) (w : Draw n m) : Draw n m :=
-  (fun i => if i = j then !w.1 i else w.1 i, w.2)
 
 def X := withConstants (Prod.fst : Draw n m → Bits n)
 def Y (w : Draw n m) : Bits n := fun i => !w.1 i
 
-/-- On any majority of the draws, each required bit changes while every
-    other challenge bit stays put. This discharges both separation tests
-    on the actual successes, even with selective aborts. -/
-private theorem separate {E : Draw n m → Prop}
-    (pairs : ∀ j, ∃ w, E w ∧ E (flip j w)) :
-    DistinctOn E Y (List.finRange n) ∧
-    ∀ j ∈ List.finRange n, ¬∃ i, ∀ w, E w → X w i = Y w j := by
-  have changes (j : Fin n) (w : Draw n m) : Y w j ≠ Y (flip j w) j := by simp [Y,flip]
-  constructor
-  · refine List.Pairwise.imp ?_ (List.nodup_finRange n)
-    intro i j ne
-    obtain ⟨w,h,h'⟩ := pairs i
-    by_cases eq : Y w i = Y w j
-    · refine ⟨_,h',fun same => changes i w (eq.trans ?_)⟩
-      rw [same]
-      simp [Y,flip,Ne.symm ne]
-    exact ⟨w,h,eq⟩
-  · rintro j _ ⟨i,e⟩
-    obtain ⟨w,h,h'⟩ := pairs j
-    apply changes j w
-    rw [← e w h,← e _ h']
-    cases i with
-    | inl b => rfl
-    | inr i =>
-      by_cases eq : i = j
-      · subst i
-        have bad := e w h
-        simp [X,withConstants,Y] at bad
-      simp [X,withConstants,flip,eq]
+/-- Keep a coordinate whenever the retained ones do not determine it on E.
+    Retained bits vary and no two are equal or opposite throughout E. -/
+private theorem coordinates (E : Draw n m → Prop) (js : List (Fin n)) :
+    ∃ s : List (Fin n), DistinctOn E Y s ∧
+      (∀ i ∈ s, ∀ b, ¬∀ w, E w → b = Y w i) ∧
+      (∀ i ∈ s, ∀ j ∈ s, ¬∀ w, E w → w.1 j = Y w i) ∧
+      ∀ u v, E u → E v → (∀ i ∈ s, u.1 i = v.1 i) → ∀ j ∈ js, u.1 j = v.1 j := by
+  classical
+  induction js with
+  | nil => exact ⟨[],by simp [DistinctOn],by simp,by simp,by simp⟩
+  | cons i js ih =>
+    obtain ⟨s,diff,varies,apart,read⟩ := ih
+    by_cases h : ∃ u v, E u ∧ E v ∧ (∀ j ∈ s, u.1 j = v.1 j) ∧ u.1 i ≠ v.1 i
+    · obtain ⟨u,v,a,b,same,ne⟩ := h
+      have change : Y u i ≠ Y v i := by simpa [Y] using ne
+      refine ⟨i::s,List.pairwise_cons.mpr ⟨?_,diff⟩,?_,?_,?_⟩
+      · intro j hj
+        by_cases e : Y u i = Y u j
+        · exact ⟨v,b,fun eq => change (e.trans ((congrArg Bool.not (same j hj)).trans eq.symm))⟩
+        exact ⟨u,a,e⟩
+      · intro j hj t eq
+        rcases List.mem_cons.mp hj with rfl|hj
+        · exact change ((eq u a).symm.trans (eq v b))
+        exact varies _ hj t eq
+      · intro j hj l hl eq
+        have e := eq u a
+        rcases List.mem_cons.mp hj with rfl|jm <;> rcases List.mem_cons.mp hl with rfl|lm
+        · simp [Y] at e
+        · exact change (e.symm.trans ((same _ lm).trans (eq v b)))
+        · exact ne (e.trans ((congrArg Bool.not (same _ jm)).trans (eq v b).symm))
+        exact apart _ jm _ lm eq
+      · intro x y hx hy eq j hj
+        rcases List.mem_cons.mp hj with rfl|hj
+        · exact eq _ (by simp)
+        exact read x y hx hy (fun _ k => eq _ (List.mem_cons_of_mem _ k)) _ hj
+    · refine ⟨s,diff,varies,apart,?_⟩
+      intro u v a b same j hj
+      rcases List.mem_cons.mp hj with rfl|hj
+      · exact Classical.byContradiction fun ne => h ⟨_,_,a,b,same,ne⟩
+      exact read u v a b same _ hj
 
-/-- Even a private result is included in Z. The verifier needs fixed
-    positions only for Y. On a majority E of correct responses, count
-    the draws in any subset S on which Z and the challenge identify
-    the payload. S itself can be rare. -/
+/-- If the list above retains d coordinates, at least 2d−n complements
+    are still distinct and unavailable. Every free complement must use
+    a different one of the n−d omitted coordinates. -/
+private theorem support (E : Draw n m → Prop) :
+    ∃ (d : Nat) (p : List (Fin n)), 2*d ≤ n+p.length ∧
+      Accounting.possibilities E (joint X Y) (2^d) ∧ DistinctOn E Y p ∧
+      ∀ j ∈ p, ¬∃ i, ∀ w, E w → X w i = Y w j := by
+  classical
+  obtain ⟨s,diff,varies,apart,read⟩ := coordinates E (List.finRange n)
+  let localWire := fun j => decide (∃ i, ∀ w, E w → X w i = Y w j)
+  let old := s.filter localWire
+  let fresh := s.filter fun j => decide ¬localWire j = true
+  have split : s.length = old.length + fresh.length := by
+    simpa only [List.countP_eq_length_filter] using List.length_eq_countP_add_countP (l := s) localWire
+  have supply : Matches E Prod.fst Y (· ∉ s) (· ∈ old) := by
+    intro j hj
+    obtain ⟨mem,ok⟩ := List.mem_filter.mp hj
+    obtain ⟨i|i,eq⟩ := of_decide_eq_true ok
+    · exact (varies j mem _ eq).elim
+    exact ⟨i,fun h => apart j mem i h eq,eq⟩
+  obtain ⟨r,used,unique,ok⟩ := supply.assign (List.Pairwise.filter _ diff)
+  have once : (s ++ r.map Prod.fst).Nodup := by
+    refine List.nodup_append.mpr ⟨List.Pairwise.imp ?_ diff,unique,?_⟩
+    · rintro i j ⟨w,_,h⟩ rfl
+      exact h rfl
+    intro i hi j hj eq
+    obtain ⟨p,hp,rfl⟩ := List.mem_map.mp hj
+    exact (ok p hp).1 (eq ▸ hi)
+  have len := once.length_le_of_subset (l₂ := List.finRange n) (fun _ _ => List.mem_finRange _)
+  rw [List.length_append,List.length_map,List.length_finRange] at len
+  have count := congrArg List.length used
+  rw [List.length_map] at count
+  refine ⟨s.length,fresh,by omega,?_,List.Pairwise.filter _ diff,?_⟩
+  · apply (Accounting.bits E (fun w => w.1 ∘ s.get)).determines
+    rintro ⟨a,b⟩ ⟨c,e⟩ h l eq
+    have same : a = c := by
+      funext j
+      apply read _ _ h l _ j (List.mem_finRange _)
+      intro i hi
+      obtain ⟨i,rfl⟩ := List.mem_iff_get.mp hi
+      exact congrFun eq i
+    subst c
+    rfl
+  · intro j hj eq
+    exact of_decide_eq_true (List.mem_filter.mp hj).2 (decide_eq_true eq)
+
+/-- E is where the verifier gets the correct answers. S is any subset
+    where the observation and the local challenge identify the payload.
+    Selective refusal can make a required output a free wire. The loss
+    in possible challenges pays for it in the product bound. -/
 theorem bound {Op : Nat → Type} {O : Type} {eval : ∀ {d}, Op d → Bits d → Bool}
     {g k : Nat} (runs : List (Draw n m)) (unique : runs.Nodup)
-    (closed : ∀ j w, w ∈ runs → flip j w ∈ runs)
     {E S : Draw n m → Prop} {Z : Draw n m → O → Bool}
     (model : X ⟶[eval,E,g,k] Z)
     (tested : Matches E Z Y (fun _ => True) (fun _ => True))
-    (many : runs.length / 2 < hits runs E) (sub : ∀ w, S w → E w)
+    (sub : ∀ w, S w → E w)
     (recover : ∀ u v, S u → S v → u.1 = v.1 → Z u = Z v → u = v) :
-    hits runs S ≤ 2^n * 2^(min k (g+k-n)) := by
-  have undo (j : Fin n) (w : Draw n m) : flip j (flip j w) = w := by
-    refine Prod.ext ?_ rfl
-    funext i
-    by_cases e : i = j <;> simp [flip,e]
-  obtain ⟨diff,novel⟩ := separate (fun j => paired runs unique (flip j) (undo j) (closed j) many)
-  have simple : Accounting.possibilities E (joint X Y) (2^n) := by
-    apply (Accounting.bits E Prod.fst).determines
-    rintro ⟨b,x⟩ ⟨c,y⟩ _ _ eq
-    change b = c at eq
-    subst c
-    rfl
-  have cap := residual model _ (fun j _ => tested j trivial) diff novel simple
-  rw [List.length_finRange] at cap
-  apply (cap.restrict sub).count runs unique
-  intro u v a b eq
-  apply recover u v a b _ eq
-  funext j
-  obtain ⟨i,_,same⟩ := tested j trivial
-  have h := (same u (sub _ a)).symm.trans ((congrFun eq i).trans (same v (sub _ b)))
-  simpa [Y] using h
+    hits runs E * hits runs S ≤ 2^(n+m+g+k) ∧
+    hits runs S ≤ 2^((n+g)/2+k) ∧
+    (2^(n+m) < 2 * hits runs E → hits runs S ≤ 2^(g+k)) := by
+  obtain ⟨d,p,size,inputs,diff,novel⟩ := support E
+  obtain ⟨u,b,_,_,paid,remaining⟩ := subtract model p (fun j _ => tested j trivial) diff novel
+  have cap := capacity remaining inputs
+  have all := inputs.pair (Accounting.bits E Prod.snd)
+  rw [← Nat.pow_add] at cap all
+  have first : hits runs E ≤ 2^(d+m) := by
+    apply all.count runs unique
+    intro x y _ _ eq
+    have snd := congrArg Prod.snd eq
+    exact Prod.ext (funext fun i => congrFun (congrArg Prod.fst eq) (.inl (.inr i)))
+      snd
+  have second : hits runs S ≤ 2^(d+b) := by
+    apply (cap.restrict sub).count runs unique
+    intro x y a b eq
+    apply recover x y a b _ eq
+    funext j
+    obtain ⟨i,_,same⟩ := tested j trivial
+    have h := (same x (sub _ a)).symm.trans ((congrFun eq i).trans (same y (sub _ b)))
+    simpa [Y] using h
+  refine ⟨Nat.le_trans (Nat.mul_le_mul first second) ?_,Nat.le_trans second ?_,fun many =>
+    Nat.le_trans second ?_⟩
+  · rw [← Nat.pow_add]
+    exact Nat.pow_le_pow_right (by decide) (by omega)
+  · exact Nat.pow_le_pow_right (by decide) (by omega)
+  · have high : n ≤ d := by
+      apply Classical.byContradiction
+      intro ne
+      have lo := Nat.pow_le_pow_right (by decide : 0 < 2)
+        (show d+m+1 ≤ n+m by omega)
+      rw [Nat.pow_succ] at lo
+      omega
+    exact Nat.pow_le_pow_right (by decide) (by omega)
 
 section
 open Learning
 
-private theorem all_draws (w : Data n) : w ∈ worlds n :=
-  List.mem_flatMap.mpr ⟨w.1,complete _,List.mem_map.mpr ⟨w.2,complete _,rfl⟩⟩
-
-/-- The training example uses the two halves of the training labels.
-    The receiver starts with the first half. Test on diagonal inputs.
-    The learner may return any predictor that depends on Z and its local
-    information. It may do unlimited computation at prediction time. -/
+/-- Learn the diagonal predictions from two halves of the labels.
+    The receiver has the first half. It may predict using an arbitrary
+    function of Z and that half, with unlimited work at prediction time. -/
 theorem learning {Op : Nat → Type} {O : Type} {eval : ∀ {d}, Op d → Bits d → Bool}
     {g k : Nat} {E : Data n → Prop} {Z : Data n → O → Bool}
     (model : X ⟶[eval,E,g,k] Z)
     (tested : Matches E Z Y (fun _ => True) (fun _ => True))
-    (many : (worlds n).length / 2 < hits (worlds n) E)
     (read : Bits n → (O → Bool) → Bits n → Bool) :
-    hits (worlds n) (fun w => E w ∧ learned w (read w.1 (Z w))) ≤
-      2^n * 2^(min k (g+k-n)) := by
-  apply bound _ (Learning.unique n) (fun _ _ _ => all_draws _) model tested many
-    (fun _ h => h.1)
+    let S := fun w => E w ∧ learned w (read w.1 (Z w))
+    hits (worlds n) E * hits (worlds n) S ≤ 2^(n+n+g+k) ∧
+    hits (worlds n) S ≤ 2^((n+g)/2+k) ∧
+    (2^(n+n) < 2 * hits (worlds n) E → hits (worlds n) S ≤ 2^(g+k)) := by
+  apply bound _ (Learning.unique n) model tested (fun _ h => h.1)
   intro u v a b first same
   have left := a.2
   rw [first,same] at left
@@ -154,9 +185,16 @@ theorem equal_cost (n : Nat) {Op : Nat → Type} (eval : ∀ {d}, Op d → Bits 
       (novel : ∀ j ∈ List.finRange n, ¬∃ i, ∀ w, True → X w i = A w j)
       (g k : Nat) (run : X ⟶[eval,(fun _ => True),g,k] A) : n ≤ g+k := by
     simpa using Complexity.distinct _ apart novel run
-  obtain ⟨diff,novel⟩ := separate (n := n) (m := n) (E := fun _ => True)
-    (fun _ => ⟨(fun _ => false,fun _ => false),trivial,trivial⟩)
-  refine ⟨⟨raw ..,low _ diff novel⟩,⟨raw ..,low _ ?_ ?_⟩,exact_fit⟩
+  refine ⟨⟨raw ..,low _ ?_ ?_⟩,⟨raw ..,low _ ?_ ?_⟩,exact_fit⟩
+  · refine List.Pairwise.imp ?_ (List.nodup_finRange n)
+    intro i j ne
+    exact ⟨(basis i,fun _ => false),trivial,by simp [Y,basis,Ne.symm ne]⟩
+  · rintro j _ ⟨i|i,eq⟩
+    · have e := (eq (fun _ => false,fun _ => false) trivial).symm.trans
+        (eq (fun _ => true,fun _ => false) trivial)
+      contradiction
+    · have bad := eq (fun _ => false,fun _ => false) trivial
+      contradiction
   · refine List.Pairwise.imp ?_ (List.nodup_finRange n)
     intro i j ne
     exact ⟨(fun _ => false,basis i),trivial,by simp [weights,basis,Ne.symm ne]⟩
@@ -164,6 +202,40 @@ theorem equal_cost (n : Nat) {Op : Nat → Type} (eval : ∀ {d}, Op d → Bits 
     have e := (eq (fun _ => false,fun _ => false) trivial).symm.trans
       (eq (fun _ => false,fun _ => true) trivial)
     contradiction
+
+/-- At n=2 the receiver can use both incoming bits for perfect learning.
+    Swap the challenge wires for the verifier. Exactly half the draws
+    pass. This attains both unconditional bounds and shows why the
+    majority threshold is strict. -/
+theorem swap {Op : Nat → Type} (eval : ∀ {d}, Op d → Bits d → Bool) :
+    let Z := fun w : Data 2 => joint (fun u : Data 2 => fun i => u.1 (1-i)) weights w
+    let E := fun w : Data 2 => w.1 0 ≠ w.1 1
+    (X ⟶[eval,(fun _ => True),0,2] Z) ∧
+    Matches E Z Y (fun _ => True) (fun _ => True) ∧
+    hits (worlds 2) E = 8 ∧ ∀ w, learned w (predict (Z w ∘ Sum.inr)) := by
+  intro Z E
+  refine ⟨?_,?_,?_,exact_fit⟩
+  · let q : CircuitDescription Op := ⟨4,fun _ => .input,0,Fin.elim0,.empty⟩
+    let wire : Fin 2 ⊕ Fin 2 → Fin 4 := Sum.elim (Fin.castAdd 2) (Fin.natAdd 2)
+    let feed : Fin 4 → (Bool ⊕ Fin 2) ⊕ Fin 2 :=
+      fun j => Fin.addCases (m := 2) (n := 2) (fun i => .inl (.inr (1-i))) (fun i => .inr i) j
+    refine ⟨weights,q,?_,feed,wire,?_⟩
+    · simp [q,CircuitDescription.computedGates,CircuitDescription.computed,List.finRange]
+    intro w _
+    funext i
+    simp only [Function.comp_apply,q.evaluate_input eval _ _ (by rfl)]
+    cases i <;> simp only [wire,feed,Sum.elim_inl,Sum.elim_inr,Fin.addCases_left,Fin.addCases_right] <;> rfl
+  · intro j _
+    refine ⟨.inl j,trivial,?_⟩
+    intro w h
+    change w.1 (1-j) = !w.1 j
+    have e : j = 0 ∨ j = 1 := by omega
+    have ne : w.1 0 ≠ w.1 1 := h
+    rcases e with rfl|rfl <;> simp <;> cases h₀ : w.1 0 <;> cases h₁ : w.1 1 <;>
+      simp_all
+  · rw [hits.count _ (fun w => w.1 0 != w.1 1) (by simp [E])]
+    decide
+
 end
 
 section
@@ -189,12 +261,10 @@ theorem half {Op : Nat → Type} {eval : ∀ {d}, Op d → Bits d → Bool}
     funext j
     have h : j = 0 := Fin.ext (by omega)
     rw [h,← a.2,← b.2,eq]
-  by_cases many : runs.length / 2 < hits runs E
-  · have h := bound runs (Learning.unique 1) (fun _ _ _ => all_draws _) both tests many
-      (S := E) (fun _ => id) (fun u v a b first same => Prod.ext first (recovers u v a b same))
-    rw [Nat.sub_eq_zero_of_le price,Nat.min_zero] at h
-    exact h
-  exact Nat.le_of_not_gt many
+  have h := bound runs (Learning.unique 1) both tests (S := E) (fun _ => id)
+    (fun u v a b first same => Prod.ext first (recovers u v a b same))
+  exact Nat.le_trans h.2.1 (Nat.pow_le_pow_right (by decide : 0 < 2)
+    (show (1+g)/2+k ≤ 1 by omega))
 
 /-- Copy the required answer onto the private wire. This always passes
     the test and recovers the payload on exactly two of the four draws. -/
