@@ -2,23 +2,6 @@ import security.Definitions.LocalComplexity
 import security.Proofs.Unroll
 
 set_option autoImplicit false
-namespace Verity.Program
-/-- The same execution gives the actual circuit, trace, replies and work. -/
-theorem Description.circuit {p : Description}
-    {x : List Bool} {h : Snapshot BitOp}
-    (ok : p.run x = some h) :
-    h.2.trace = List.ofFn (h.2.assigned.trace BitOp.eval) ∧
-    h.2.sent = List.ofFn (h.2.assigned.trace BitOp.eval ∘ h.2.circuit.output) ∧
-    h.2.work = h.2.assigned.work := by
-  unfold Description.run at ok
-  split at ok
-  · contradiction
-  have valid := closed_valid ok
-  exact ⟨congrArg List.ofFn (h.2.evaluates _ valid).symm,
-    (h.2.execution _ valid).symm, h.2.work_eq⟩
-
-end Verity.Program
-
 namespace Verity.LocalComplexity
 open Program
 

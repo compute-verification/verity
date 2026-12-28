@@ -35,3 +35,18 @@ theorem FixedBy.bound (a : past ⟶[∞,0] x) (opens : X → Y → Prop)
   exact unique _ _ _ (valid u) (by rw [a same]; exact valid v)
 
 end Verity.Security
+
+namespace Verity.Accounting
+variable {W A : Type} {E : W → Prop}
+
+/-- Passing through a fixed function cannot increase the number of alternatives. -/
+theorem possibilities.determines {K : Type} [Nonempty A] {seen : W → K} {out : W → A} {n : Nat}
+    (h : possibilities E seen n)
+    (fixed : ∀ u v, E u → E v → seen u = seen v → out u = out v) :
+    possibilities E out n := by
+  have localRule : (fun w : {w // E w} => seen w.val) ⟶[∞,0] (fun w => out w.val) :=
+    fun u v => fixed _ _ u.property v.property
+  obtain ⟨read,eq⟩ := localRule.factor
+  exact h.map read (fun w ok => eq ⟨w,ok⟩)
+
+end Verity.Accounting

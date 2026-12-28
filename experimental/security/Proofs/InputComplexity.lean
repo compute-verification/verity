@@ -66,7 +66,7 @@ theorem Executes.conservation (ok : Executes F c pending r) :
     have paid := payload (out :: msgs)
     rw [← sent] at paid
     have eq := deliver_bits xs msgs
-    simp only [bits,List.map_cons,List.sum_cons,List.length_append,History.work] at eq paid ih ⊢
+    simp only [bits,List.map_cons,List.sum_cons,List.length_append,Result.prepend,History.work] at eq paid ih ⊢
     omega
 
 theorem Run.input_bound {z x : Word} {T N : Nat} (ok : Run F c z x r)

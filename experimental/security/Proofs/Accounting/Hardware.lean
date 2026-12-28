@@ -1,6 +1,6 @@
 import verity.circuits.Evaluation
 import security.Proofs.Accounting.Blocks
-import security.Proofs.Accounting.Count
+import security.Proofs.Causality
 
 namespace Verity
 open Security

@@ -1,5 +1,5 @@
 import security.Proofs.Protocols.Memory
-import security.Proofs.Accounting.Count
+import security.Proofs.Causality
 import security.Proofs.Accounting.Storage
 
 namespace Verity.Storage

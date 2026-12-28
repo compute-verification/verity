@@ -1,5 +1,5 @@
 import security.Proofs.Training.Labels
-import security.Proofs.Accounting.Count
+import security.Proofs.Causality
 
 /- Learn a binary linear rule from labels on the 2d standard basis
    vectors. Test on the diagonal (q,q), disjoint from every basis input. -/

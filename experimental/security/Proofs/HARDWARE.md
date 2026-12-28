@@ -86,7 +86,7 @@ Use s bits for initial state, at most 2^b distinguishable incoming histories, an
 
 [Accounting.block_bound](Accounting/Hardware.lean) proves the bound. [Accounting.together](Accounting/Hardware.lean) extends it to any family of blocks covered by one record. This includes overlapping windows. A bound on an entire history cannot establish what was available at an earlier deadline. Truncate at that deadline and prove coverage there.
 
-**A security consequence requires a task.** If a record and one of A corrections identify the registered data, and the same record plus the data identify another target, [Accounting.joint](Accounting/Count.lean) bounds the number of distinct successful pairs by 2^(s+b+k) × A. Uniform independent r-bit data and x-bit targets give 2^(r+x) possible pairs. Restricted or correlated inputs need their own count. A single known string carries no such lower bound. Even a tight information bound needs a separate argument connecting it to efficient training.
+**A security consequence requires a task.** If a record and one of A corrections identify the registered data, and the same record plus the data identify another target, [pairing and counting the possibilities](Finite.lean) bounds the number of distinct successful pairs by 2^(s+b+k) × A. Uniform independent r-bit data and x-bit targets give 2^(r+x) possible pairs. Restricted or correlated inputs need their own count. A single known string carries no such lower bound. Even a tight information bound needs a separate argument connecting it to efficient training.
 
 ## What each intervention establishes
 

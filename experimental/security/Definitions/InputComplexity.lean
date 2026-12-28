@@ -24,6 +24,11 @@ structure Result where
   work : Nat
   deriving DecidableEq
 
+/-- Count one copy followed by the execution of the remaining inboxes. -/
+def Result.prepend (rest : Result) (x out : Word) (h : Snapshot BitOp) : Result :=
+  ⟨out ++ rest.output, x.length + rest.inputs,
+   h.2.operations + h.2.choices.length + rest.compute, h.2.work + rest.work⟩
+
 /-- Each copy emits a framed contribution to the answer, then one framed
     payload per destination in order. It sees only its accumulated inbox.
     Ending with pending deliveries or choosing the schedule externally is impossible. -/
@@ -34,9 +39,7 @@ inductive Executes (F : Description) (c : Nat) : List Word → Result → Prop w
       (ran : F.run x = some h) (small : h.2.work ≤ c)
       (sent : h.2.sent = (out :: messages).flatMap frame)
       (next : Executes F c (deliver pending messages) rest) :
-      Executes F c (x :: pending)
-        ⟨out ++ rest.output, x.length + rest.inputs,
-         h.2.operations + h.2.choices.length + rest.compute, h.2.work + rest.work⟩
+      Executes F c (x :: pending) (rest.prepend x out h)
 
 variable {W : Type}
 

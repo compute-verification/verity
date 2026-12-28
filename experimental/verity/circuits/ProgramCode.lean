@@ -147,17 +147,17 @@ namespace Description
 def encode (p : Description) : Word :=
   p.defs.foldr (fun (a,d) s => true :: (number a ++ d.bits ++ s)) (false :: p.main.bits)
 
-private def num : Word → Option (Nat × Word)
+def parseNumber : Word → Option (Nat × Word)
   | false :: s => some (0,s)
   | true :: bit :: s => do
-    let (n,s) ← num s
+    let (n,s) ← parseNumber s
     return (2*n + (if bit then 1 else 0) + 1,s)
   | _ => none
 
 private def numsAux : Nat → Word → Option (List Nat × Word)
   | _+1, false :: s => some ([],s)
   | f+1, true :: s => do
-    let (n,s) ← num s
+    let (n,s) ← parseNumber s
     let (ns,s) ← numsAux f s
     return (n :: ns,s)
   | _, _ => none
@@ -175,26 +175,26 @@ private def parseAux : Nat → Word → Option (Body × Word)
       let (k,s) ← parseAux f s
       return (.input k,s)
     | false :: true :: true :: s =>
-      let (i,s) ← num s
-      let (j,s) ← num s
+      let (i,s) ← parseNumber s
+      let (j,s) ← parseNumber s
       let (k,s) ← parseAux f s
       return (.nand i j k,s)
     | true :: false :: true :: s =>
-      let (i,s) ← num s
-      let (y,s) ← num s
-      let (z,s) ← num s
+      let (i,s) ← parseNumber s
+      let (y,s) ← parseNumber s
+      let (z,s) ← parseNumber s
       let (xs,s) ← nums s
       let (k,s) ← parseAux f s
       return (.cond i y z xs k,s)
     | true :: true :: false :: s =>
-      let (i,s) ← num s
+      let (i,s) ← parseNumber s
       let (k,s) ← parseAux f s
       return (.output i k,s)
     | true :: true :: true :: s =>
-      let (t,s) ← num s
-      let (b,s) ← num s
+      let (t,s) ← parseNumber s
+      let (b,s) ← parseNumber s
       let (init,s) ← nums s
-      let (base,s) ← num s
+      let (base,s) ← parseNumber s
       let (k,s) ← parseAux f s
       return (.scan t b init base k,s)
     | _ => none
@@ -203,7 +203,7 @@ private def parseCode (s : Word) := parseAux s.length s
 
 private def parseDefs : Nat → Word → Option (Description × Word)
   | f+1, true :: s => do
-    let (a,s) ← num s
+    let (a,s) ← parseNumber s
     let (d,s) ← parseCode s
     let (p,s) ← parseDefs f s
     return (⟨(a,d) :: p.defs,p.main⟩,s)
@@ -214,19 +214,19 @@ private def parseDefs : Nat → Word → Option (Description × Word)
 
 def parse (s : Word) := parseDefs s.length s
 
-private theorem num_ok (i : Nat) (s : Word) : num (number i ++ s) = some (i,s) := by
+theorem parseNumber_number (i : Nat) (s : Word) : parseNumber (number i ++ s) = some (i,s) := by
   induction i using Nat.strongRecOn with
   | ind i ih =>
     cases i with
-    | zero => simp [number,num]
+    | zero => simp [number,parseNumber]
     | succ n =>
-      simp [number, num, ih (n/2) (by omega)]
+      simp [number, parseNumber, ih (n/2) (by omega)]
       split <;> omega
 
 theorem number_unique {a b : Nat} {x y : Word}
     (h : number a ++ x = number b ++ y) : a = b ∧ x = y := by
-  have eq := num_ok a x
-  rw [h, num_ok] at eq
+  have eq := parseNumber_number a x
+  rw [h, parseNumber_number] at eq
   exact Prod.mk.inj (Option.some.inj eq.symm)
 
 private theorem nums_ok (ns : List Nat) (s : Word) :
@@ -240,7 +240,7 @@ private theorem nums_ok (ns : List Nat) (s : Word) :
     simp [numbers] at h
     cases f with
     | zero => omega
-    | succ f => simp [numbers, numsAux, List.append_assoc, num_ok, ih f (by omega)]
+    | succ f => simp [numbers, numsAux, List.append_assoc, parseNumber_number, ih f (by omega)]
 
 private theorem code_ok (p : Body) (s : Word) :
     parseCode (p.bits ++ s) = some (p,s) := by
@@ -257,7 +257,7 @@ private theorem code_ok (p : Body) (s : Word) :
     cases f with
     | zero => omega
     | succ f =>
-      simp [Body.bits, parseAux, List.append_assoc, num_ok, nums_ok, ih f (by omega)]
+      simp [Body.bits, parseAux, List.append_assoc, parseNumber_number, nums_ok, ih f (by omega)]
 
 theorem parse_encode (p : Description) (s : Word) :
     parse (encode p ++ s) = some (p,s) := by
@@ -277,7 +277,7 @@ theorem parse_encode (p : Description) (s : Word) :
     | succ f =>
       have step := ih f (by simp [encode]; omega)
       simp [encode] at step
-      simp [encode,parseDefs,List.append_assoc,num_ok,code_ok,step]
+      simp [encode,parseDefs,List.append_assoc,parseNumber_number,code_ok,step]
 
 theorem unique_split {p q : Description} {x y : Word}
     (h : encode p ++ x = encode q ++ y) : p = q ∧ x = y := by

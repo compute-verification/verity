@@ -1,5 +1,5 @@
 import security.Proofs.Complexity.Trace
-import security.Proofs.Accounting.Count
+import security.Proofs.Finite
 
 /-! Supply required values to a receiver and recover every other result.
     Prices refer to a single decoder for the whole family E. -/

@@ -1,3 +1,4 @@
+import verity.circuits.ProgramCode
 import security.Proofs.Program
 
 /- A successful prefix may be waiting for its next input or send.
@@ -289,5 +290,20 @@ theorem closed_valid {p : Program BitOp 2} {x : List Bool} {h : Snapshot BitOp}
     (ok : closed p x = some h) : h.2.Valid BitOp.eval := by
   obtain ⟨_,_,ran⟩ := State.feed_path ok
   exact ((start_safe _ _).run ran).1.valid
+
+
+/-- The same execution gives the actual circuit, trace, replies and work. -/
+theorem Description.circuit {p : Description}
+    {x : List Bool} {h : Snapshot BitOp}
+    (ok : p.run x = some h) :
+    h.2.trace = List.ofFn (h.2.assigned.trace BitOp.eval) ∧
+    h.2.sent = List.ofFn (h.2.assigned.trace BitOp.eval ∘ h.2.circuit.output) ∧
+    h.2.work = h.2.assigned.work := by
+  unfold Description.run at ok
+  split at ok
+  · contradiction
+  have valid := closed_valid ok
+  exact ⟨congrArg List.ofFn (h.2.evaluates _ valid).symm,
+    (h.2.execution _ valid).symm, h.2.work_eq⟩
 
 end Verity.Program
