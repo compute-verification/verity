@@ -20,7 +20,7 @@ def repCheck (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × N
   let red ← (v.reduce st sch.1 p).run (Transcript.init stream.rounds (spec.domain spec.tables[0]! r).toUTF8)
   let sw ← (ringSwitch st.m (v.claims st p red.1 ++ extras) (v.switches p)).run red.2
   let op ← (v.opening st sch r p sw.1).run sw.2
-  let tr ← ((v.close st sch.1 p red.1 op.1).run op.2)|>.map (·.2)
+  let tr ← (·.2) <$> (v.close st sch.1 p red.1 op.1).run op.2
   consumed spec r stream tr
   rootOk v spec r p sess
 

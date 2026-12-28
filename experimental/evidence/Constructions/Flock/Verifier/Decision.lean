@@ -42,7 +42,7 @@ def rep (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (
   Flow.bind .opened (.binary "opening" .proof .switched .opened fun (p : v.Proof) (sw : (F128 × Array Switched) × Transcript) =>
     (v.opening st sch r p sw.1).run sw.2) #v[.proof,.switched] <|
   Flow.bind .transcript (.ternary "close" .proof .reduced .opened .transcript fun (p : v.Proof) (red : v.Reduced × Transcript) (op : v.Opened × Transcript) =>
-    ((v.close st sch.1 p red.1 op.1).run op.2).map (·.2)) #v[.proof,.reduced,.opened] <|
+    (·.2) <$> (v.close st sch.1 p red.1 op.1).run op.2) #v[.proof,.reduced,.opened] <|
   Flow.bind .unit (.binary "consumed" .stream .transcript .unit (consumed spec r)) #v[.stream,.transcript] <|
   Flow.bind .cap (.binary "root" .proof .session .bytes (rootOk v spec r)) #v[.proof,.session] <|
   .ret fun _ => .cap
