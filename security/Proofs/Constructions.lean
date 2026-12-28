@@ -17,15 +17,18 @@ named device; or a `Prop` still to be proved.
 | masked Flock, `Proofs/Flock/Argument/Masked/Play.lean` | Flock with the verifier's view simulated for an honest verifier | `graphWith Masked.ops` | `sound_of_masked_setting_play`, `knowledge_sound_of_masked_setting_play`, `complete_of_masked_fitted_play`; `shvzk_of_masked_fitted_play` | none: the masked schedule starts at 2^25 rows |
 | Pearl+, `Constructions/Pouw.lean` | proof of useful work | `pearl`, `Pouw/Graph.lean` | `play_opened` (one execution); `sound_play`, `sound_play_joint` (at most 1/100 + η) | `pearl-prove`, `Pouw/Prove/` |
 | PoUS, `Constructions/Pous.lean` | proof of useful space, with the P2 encoding | Core's `Rounds.pous`, `Pous/Graph.lean` | `pous_accepted`, `strategy_one_memory` (one execution, or a collision) | `Pous/Honest.lean` |
-| PoUB, `Constructions/Poub.lean` | proof of useful bandwidth | Core's `Rounds.poub`, `Poub/Graph.lean` | `poub_accepted` (one execution); `sampling_play`, `credited_play` | `Poub/Example.lean` |
+| PoUB, `Constructions/Poub.lean` | proof of useful bandwidth | Core's `Rounds.poub`, `Poub/Graph.lean` | `poub_accepted` (one execution); `sampling_play_bound`, `credited_play_bound` (a probability: over 2.71% of the receipts wrong with at most `2^-40 + 6·2^-119` at `2^100` hash calls a window, on the claim `cr/sha-512`; `Decoded` of the log still to be proved) | `Poub/Example.lean`, `Poub/ExamplePoint.lean` |
 | Network, `Constructions/Network.lean` | network accounting, by signed records | Core's `Rounds.network`, `Network/Graph.lean` | `network_accepted`, `attested_sound` (one execution, on trust in the device) | `Network/Example.lean` |
 | Policy, `Constructions/Policy.lean` | the inference-only policy check | `declaredPolicy`, Core's `Rounds.policyCheck`, `Policy/Graph.lean` | `play_accepted`, then `sound`, `accepts_iff` (no coin, error 0) | `satisfiable`; one accepted and one rejected run by evaluation |
 | Registration, `Constructions/Registration.lean` | the registration log check | none yet: it needs a graph with the log and the declaration as two inputs | `sound`, `head_binds`; `registeredAtSetup` gives Core's premise | none |
 | Wipe, `Constructions/Wipe.lean` | the memory attester's wipe | none yet: its messages come from three parties | `relation_or_break`; `erasure` on stated premises | `complete`, `premises_hold` |
+| SPOT over Flock, `Proofs/Flock/Argument/Spot/Extracted.lean` | two-stage SPOT with Flock as its argument | Core's `Rounds.spot` with `moves` (`Spot/Interaction.lean`) for every request | `two_stage_core_registered` (a count over both challenges, the coins and the extractor's seed): coverage 31/32 at sixteen blocks of two, Flock's knowledge error, and collisions returned; `Reads` of Core's request still to be proved | none on Core's graph; `argument.sh` runs the registered two-stage session |
+| Forced memory reads, `experimental/constructions/ForcedReads.lean` | memory traffic forced by keyed reads (its own library, no Mathlib) | `ForcedReads.graph`, for any declared events | `headline` (a count over runs against the strategy a device induces, the codec's permutation and H idealized); `valley`: a share of at most `2^-126` | `ForcedReads/Honest.lean`, `Instance.lean` |
 
 Composition is function application: SPOT takes an argument and a sampling design, and knows nothing of Flock. Core's
-two-stage SPOT is not yet applied to Flock or masked Flock here; `two_stage_run_play` is Flock inside a fixed layout of
-16 blocks of two.
+two-stage SPOT takes Flock's session as its argument in `Flock/Argument/Spot/`: `two_stage_core` bounds the runs Core's
+replay of `spot` accepts, in extraction form. Core's `Coverage.sound` does not apply as stated: it assumes the opening
+relation binding, which is false of all openings of a hash commitment (`Spot/Chain.lean`, `not_binding`).
 
 This file imports only what the packages share. Each package is a root of the library and builds by name
 (`lake build Proofs.Constructions.Policy`, and so on); no file imports them all. Lean maps every imported file, and one
