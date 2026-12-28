@@ -128,22 +128,238 @@ output. -/
 def FoldCollision (l l' : List (ℕ × ByteArray)) : Prop :=
   ¬ l.Perm l' ∧ ∃ d, PouwCommit.weightsRoot l = .ok d ∧ PouwCommit.weightsRoot l' = .ok d
 
+theorem Ret.iteNeg {ε α : Type} {P : α → Prop} {c : Prop} [Decidable c] {x y : Except ε α} (hx : Ret P x)
+    (hy : ¬ c → Ret P y) : Ret P (if c then x else y) := by
+  split
+  · exact hx
+  · exact hy ‹_›
+
+theorem adjacent_strict : ∀ m : List (ℕ × ByteArray), m.Pairwise (fun a b => a.1 ≤ b.1) →
+    ((m.zip m.tail).any fun (a, b) => a.1 == b.1) = false → m.Pairwise fun a b => a.1 < b.1
+  | [], _, _ => List.Pairwise.nil
+  | [_], _, _ => by simp
+  | a :: b :: m, hp, hz => by
+    rw [List.pairwise_cons] at hp
+    simp only [List.tail_cons, List.zip_cons_cons, List.any_cons, Bool.or_eq_false_iff] at hz
+    have ih := adjacent_strict (b :: m) hp.2 (by simpa using hz.2)
+    have hab : a.1 < b.1 := lt_of_le_of_ne (hp.1 b (by simp)) (by simpa using hz.1)
+    refine List.pairwise_cons.2 ⟨fun c hc => ?_, ih⟩
+    rcases List.mem_cons.1 hc with rfl | hc
+    · exact hab
+    · exact lt_trans hab ((List.pairwise_cons.1 ih).1 c hc)
+
+/-- The deployed fold of the fixed operands' roots is of a list that states each operand once. -/
+theorem nodup_of_weightsRoot {l : List (ℕ × ByteArray)} {d : ByteArray} (h : PouwCommit.weightsRoot l = .ok d) :
+    (l.map (·.1)).Nodup := by
+  unfold PouwCommit.weightsRoot at h
+  extract_lets sorted at h
+  by_cases hz : ((sorted.zip sorted.tail).any fun (a, b) => a.1 == b.1) = true
+  · rw [if_pos hz] at h
+    obtain ⟨_, h', -⟩ := bind_ok h
+    cases h'
+  have hle := List.pairwise_mergeSort (le := fun a b : ℕ × ByteArray => decide (a.1 ≤ b.1))
+    (fun a b c h h' => by simp at h h' ⊢; omega) (fun a b => by simp; omega) l
+  have hlt := adjacent_strict sorted (hle.imp fun h => by simpa using h) (Bool.eq_false_iff.2 hz)
+  have hnd : (sorted.map (·.1)).Nodup := List.pairwise_map.2 (hlt.imp fun h => Nat.ne_of_lt h)
+  exact ((List.mergeSort_perm l _).map (·.1)).nodup_iff.1 hnd
+
+theorem nodup_eraseDups : ∀ (n : ℕ) (l : List ℕ), l.length ≤ n → l.eraseDups.Nodup
+  | _, [], _ => by simp
+  | 0, _ :: _, h => by simp at h
+  | n + 1, a :: l, h => by
+    rw [List.eraseDups_cons, List.nodup_cons]
+    refine ⟨fun hm => ?_, nodup_eraseDups n _ (le_trans (List.length_filter_le _ _) (by simpa using h))⟩
+    have := List.mem_eraseDups.1 hm
+    simp at this
+
+theorem stated_of {us : List Json} {mms : List Matmul} {p : Pass} {F : Json × Matmul → Except Refusal UnitRecord}
+    (hmms : us.mapM matmulOf = .ok mms) (hr : (us.zip mms).mapM F = .ok p.records)
+    (hc : ¬ (((mms.map (·.weight)).eraseDups.length != p.weightRoots.length ||
+      !(mms.map (·.weight)).eraseDups.all fun w => (p.weightRoots.lookup w).isSome) = true))
+    (hF : ∀ q, Ret (fun r => r.matmul = q.2) (F q)) (hd : (p.weightRoots.map (·.1)).Nodup) : OperandsStated p := by
+  obtain ⟨hl, hg⟩ := mapM_ok_get hr
+  have hl' := (mapM_ok_get hmms).1
+  have hmap : p.records.map (·.matmul) = mms := by
+    refine List.ext_getElem (by simp [hl, hl']) fun j h1 h2 => ?_
+    obtain ⟨q, hq, hFq⟩ := hg j _ (List.getElem?_eq_getElem (by simpa using h1))
+    rw [List.getElem_map, hF q _ hFq]
+    exact Option.some.inj ((List.getElem?_zip_eq_some.1 hq).2.symm.trans (List.getElem?_eq_getElem h2))
+  simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true', not_or, not_not, Bool.not_eq_false,
+    List.all_eq_true] at hc
+  obtain ⟨hlen, hall⟩ := hc
+  have hsub : (mms.map (·.weight)).eraseDups ⊆ p.weightRoots.map (·.1) := fun a ha => by
+    obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (hall a ha)
+    exact List.mem_map.2 ⟨_, mem_of_lookup_nat hx, rfl⟩
+  have hperm := (List.subperm_of_subset (nodup_eraseDups _ _ le_rfl) hsub).perm_of_length_le (by simp [hlen])
+  refine ⟨fun ax hax => ?_, fun u hu => hall _ (List.mem_eraseDups.2
+    (List.mem_map_of_mem (f := Matmul.weight) (hmap ▸ List.mem_map_of_mem (f := UnitRecord.matmul) hu))), hd⟩
+  have hin := List.mem_eraseDups.1 (hperm.mem_iff.2 (List.mem_map_of_mem (f := (·.1)) hax))
+  rw [← hmap, List.map_map] at hin
+  obtain ⟨u, hu, hw⟩ := List.mem_map.1 hin
+  exact ⟨u, hu, hw⟩
+
+theorem load_stated' {coins : EpochCoins} {man : Json} {p : Pass} (h : load coins man = .ok p) :
+    (p.weightRoots.map (·.1)).Nodup → OperandsStated p := by
+  unfold load at h
+  obtain ⟨u0, hman, h⟩ := bind_ok h
+  cases hd : passesDistinct [man] with
+  | some w => simp [throwRefusal, hd] at h
+  | none =>
+  rw [throwRefusal.eq_def, hd] at h
+  obtain ⟨scheme, hsch, h⟩ := bind_ok h
+  obtain ⟨mj, hmj, h⟩ := bind_ok h
+  try dsimp (config := { zeta := false }) only at h
+  extract_lets -underBinder at h
+  split at h
+  case h_2 => cases h
+  rename_i usA
+  obtain ⟨us, hus, h⟩ := bind_ok h
+  cases hus
+  dsimp (config := { zeta := false, zetaDelta := true }) only at h
+  obtain ⟨matmuls, hmm, h⟩ := bind_ok h
+  obtain ⟨wj, hwj, h⟩ := bind_ok h
+  try dsimp (config := { zeta := false }) only at h
+  extract_lets -underBinder at h
+  split at h
+  case h_2 => cases h
+  rename_i kv
+  obtain ⟨weights, hweights, h⟩ := bind_ok h
+  cases hweights
+  dsimp (config := { zeta := false, zetaDelta := true }) only at h
+  obtain ⟨roots, hroots, h⟩ := bind_ok h
+  split at h
+  case h_2 => cases h
+  rename_i openingJ hoj
+  try dsimp (config := { zeta := false }) only at h
+  extract_lets -underBinder cj lv jo at h
+  generalize hb : lv = b at h
+  obtain ⟨opening, h⟩ : ∃ opening, jo opening = .ok p := by
+    split at h
+    all_goals (split at h; rotate_left; cases h; obtain ⟨o', ho', h⟩ := bind_ok h; cases ho'; exact ⟨_, h⟩)
+  dsimp (config := { zeta := false }) only [jo] at h
+  simp (config := { zeta := false }) only [hb] at h
+  generalize hc : cj = co at h
+  cases co with
+  | none => cases h
+  | some claimedJ =>
+  try dsimp (config := { zeta := false }) only at h
+  extract_lets -underBinder jc at h
+  obtain ⟨claimed, h⟩ : ∃ claimed, jc claimed = .ok p := by
+    split at h
+    all_goals (split at h; rotate_left; cases h; obtain ⟨o', ho', h⟩ := bind_ok h; cases ho'; exact ⟨_, h⟩)
+  dsimp (config := { zeta := false }) only [jc] at h
+  extract_lets -underBinder same jsame at h
+  split at h
+  · cases h
+  dsimp (config := { zeta := false }) only [jsame] at h
+  extract_lets -underBinder jw at h
+  split at h
+  · cases h
+  dsimp (config := { zeta := false }) only [jw] at h
+  extract_lets -underBinder ws jws at h
+  split at h
+  · cases h
+  rename_i hws
+  dsimp (config := { zeta := false }) only [jws] at h
+  extract_lets -underBinder jwr at h
+  obtain ⟨weightsRoot, hwr, h⟩ : ∃ r, PouwCommit.weightsRoot roots = .ok r ∧ jwr r = .ok p := by
+    split at h
+    · rename_i hw
+      obtain ⟨o', ho', h⟩ := bind_ok h
+      cases ho'
+      exact ⟨_, hw, h⟩
+    · cases h
+  dsimp (config := { zeta := false }) only [jwr] at h
+  extract_lets -underBinder jsalt at h
+  obtain ⟨salt, hsalt, h⟩ : ∃ s, (∀ c, coins = .inproc c → ∃ o, epochSalt c o weightsRoot = .ok (.ok s)) ∧
+      jsalt s = .ok p := by
+    split at h
+    all_goals first
+      | cases h
+      | (split at h <;> first
+          | cases h
+          | (rename_i hes
+             obtain ⟨o', ho', h⟩ := bind_ok h
+             cases ho'
+             exact ⟨_, (fun c hc => by first | (cases hc; exact ⟨_, hes⟩) | (cases hc)), h⟩))
+  dsimp (config := { zeta := false }) only [jsalt] at h
+  extract_lets -underBinder jsl at h
+  split at h
+  · cases h
+  dsimp (config := { zeta := false }) only [jsl] at h
+  extract_lets -underBinder wj at h
+  obtain ⟨records, hrecords, h⟩ := bind_ok h
+  obtain ⟨splits, hsplits, h⟩ := bind_ok h
+  try dsimp (config := { zeta := false }) only at h
+  extract_lets -underBinder jcr at h
+  split at h
+  · cases h
+  rename_i hcr
+  dsimp (config := { zeta := false }) only [jcr] at h
+  obtain ⟨pubj, hpubj, h⟩ := bind_ok h
+  obtain ⟨published, hpub, h⟩ := bind_ok h
+  try dsimp (config := { zeta := false }) only at h
+  extract_lets -underBinder jrr at h
+  split at h
+  · cases h
+  rename_i hroot
+  dsimp (config := { zeta := false }) only [jrr] at h
+  obtain ⟨u0, hy, h⟩ := bind_ok h
+  obtain ⟨rootsA, hrootsA, h⟩ := bind_ok h
+  obtain ⟨c, hc, h⟩ := bind_ok h
+  obtain ⟨rootj, hrootj, h⟩ := bind_ok h
+  obtain ⟨root, hroot', h⟩ := bind_ok h
+  obtain ⟨countj, hcountj, h⟩ := bind_ok h
+  try dsimp (config := { zeta := false }) only at h
+  split at h
+  case h_2 => cases h
+  rename_i count hcount
+  obtain ⟨yRoots, hyRoots, h⟩ := bind_ok h
+  obtain ⟨u1, hdomain, h⟩ := bind_ok h
+  try dsimp (config := { zeta := false }) only at h
+  extract_lets -underBinder pp at h
+  split at h
+  · cases h
+  have hp : pp = p := Except.ok.inj h
+  subst hp
+  exact stated_of hmm hrecords hws fun q => by
+    obtain ⟨u, mm⟩ := q
+    dsimp only
+    repeat' first
+      | exact .error
+      | exact .refuse
+      | (refine .bind fun _ _ => ?_)
+      | exact .pure rfl
+      | (refine .ite ?_ ?_)
+      | split
+
+/-- **`load` holds every pass to the operands its calls read**: it states a root for each of them and for no other,
+each once (`Load.lean:275`, and `weightsRoot`'s refusal of an operand listed twice). -/
+theorem load_stated {coins : EpochCoins} {man : Json} {p : Pass} (h : load coins man = .ok p) : OperandsStated p :=
+  load_stated' h (nodup_of_weightsRoot (load_salt h).2)
+
 variable {P : Params} {select : Message → Option Declaration}
+
+/-- Every pass of an accepted run states the operands its calls read. -/
+theorem AcceptedRun.stated {B : Boundary} (r : AcceptedRun B P select) : ∀ p ∈ r.passes, OperandsStated p :=
+  fun p hp => by
+    obtain ⟨man, -, hman⟩ := mapM_ok_mem (planMeans _ _ r.decoded.planned).2.1 p hp
+    exact load_stated hman
 
 /-- **Every retained pass's salt is the declaration's and the first challenge's.** In an accepted run of any number
 of passes whose declaration holds a version-2 record `w`, every pass commits exactly the fixed operands `w` registers,
 under the registered roots, and its salt is `declaredSalt` of the challenge's coins and `w`; or the run exhibits one
 of three collisions: two messages hashed in checking the salt coin's openings (`CoinCollision`, SHA-512); two passes'
 different fixed operands' roots with one salt (`SaltCollision`, `saltOf`); two passes' different sets of roots with one
-fold (`FoldCollision`, `weightsRoot`). One execution; nothing is assumed of the prover. -/
+fold (`FoldCollision`, `weightsRoot`). One execution; nothing is assumed of the prover or the run. -/
 theorem AcceptedRun.salt_declared (r : AcceptedRun Boundary.bytes P select) {k : Coins}
     (hk : (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k) {w : Json}
-    (hw : r.declared.window = some w) (version : wVersion w = .ok W_VERSION)
-    (stated : ∀ p ∈ r.passes, OperandsStated p) :
+    (hw : r.declared.window = some w) (version : wVersion w = .ok W_VERSION) :
     (∀ p ∈ r.passes, p.weightRoots.Perm (declaredRoots w) ∧ declaredSalt k w = .ok p.salt) ∨
       (∃ p ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)) ∨
       (∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∨
       ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots := by
+  have stated := r.stated
   by_cases c1 : ∃ p ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)
   · exact .inr (.inl c1)
   by_cases c2 : ∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot
@@ -203,15 +419,14 @@ pass, or one of them exhibits a collision of `AcceptedRun.salt_declared`. -/
 theorem salt_of_declaration_passes {r r' : AcceptedRun Boundary.bytes P select} {k : Coins}
     (hk : (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k)
     (hk' : (bytes? r'.transcript.salt).bind Coins.ofChallenge? = some k) {w : Json}
-    (hw : r.declared.window = some w) (hw' : r'.declared.window = some w) (version : wVersion w = .ok W_VERSION)
-    (stated : ∀ p ∈ r.passes, OperandsStated p) (stated' : ∀ p ∈ r'.passes, OperandsStated p) :
+    (hw : r.declared.window = some w) (hw' : r'.declared.window = some w) (version : wVersion w = .ok W_VERSION) :
     (∀ p ∈ r.passes, ∀ p' ∈ r'.passes, p.salt = p'.salt) ∨
       ∃ ρ : AcceptedRun Boundary.bytes P select, (ρ = r ∨ ρ = r') ∧
         ((∃ p ∈ ρ.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)) ∨
           (∃ p ∈ ρ.passes, ∃ q ∈ ρ.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∨
           ∃ p ∈ ρ.passes, ∃ q ∈ ρ.passes, FoldCollision p.weightRoots q.weightRoots) := by
-  rcases r.salt_declared hk hw version stated with h | col
-  · rcases r'.salt_declared hk' hw' version stated' with h' | col'
+  rcases r.salt_declared hk hw version with h | col
+  · rcases r'.salt_declared hk' hw' version with h' | col'
     · exact .inl fun p hp p' hp' => Except.ok.inj ((h p hp).2.symm.trans (h' p' hp').2)
     · exact .inr ⟨r', .inr rfl, col'⟩
   · exact .inr ⟨r, .inl rfl, col⟩

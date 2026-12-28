@@ -344,9 +344,9 @@ probability is at most `DELTA + η` that the strategy has an accepted run `r` on
 tiles that are not good at `challengeSalt w` of the first challenge more than `epsilon` of the tickets, and which
 exhibits no collision: none among the strategy's openings (`Rewound`), none in checking the salt coin's openings
 (`CoinCollision`), no two passes' different fixed operands' roots with one salt (`SaltCollision`), no two passes'
-different sets of roots with one fold (`FoldCollision`). The run's own conditions stay inside the event: every pass
-states the operands it reads (`OperandsStated`), its tickets are not all zero, and its sample is within `η` of uniform
-(`SampleWithin`). `OneOperand` is no longer a condition: the record gives it. -/
+different sets of roots with one fold (`FoldCollision`). The run's own conditions stay inside the event: its tickets are
+not all zero, and its sample is within `η` of uniform (`SampleWithin`). `OneOperand` is no longer a condition: the
+record gives it. -/
 theorem sound_play_joint_declared (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ) {η : ℝ}
     (hη : 0 ≤ η) (served : P.testInstance = false) {D : Declaration} {w : Lean.Json} (hd : select d = some D)
     (hw : D.window = some w) (version : wVersion w = .ok W_VERSION) :
@@ -354,7 +354,7 @@ theorem sound_play_joint_declared (σ : Rounds.Execution.Strategy) (d : Message)
       ∃ r : AcceptedRun Boundary.bytes P select,
         (Strategy.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
         r.decoded.source = Properties.Spot.bytesOf cs.2 ∧
-        (∀ p ∈ r.passes, OperandsStated p) ∧ SampleWithin r.passes P.draws L η ∧
+        SampleWithin r.passes P.draws L η ∧
         ticketTotal (tickets r.passes) ≠ 0 ∧
         ¬ TicketShare r.passes
           (badTiles (fun _ : Unit => _root_.Pouw.PearlPlus.Bridge.bytesNat (challengeSalt w (Properties.Spot.bytesOf cs.1)))
@@ -368,7 +368,7 @@ theorem sound_play_joint_declared (σ : Rounds.Execution.Strategy) (d : Message)
             ¬ ∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∧
         ¬ ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots) ≤ (DELTA : ℝ) + η := by
   refine le_trans (_root_.Pouw.pr_mono ?_) (sound_play_joint (select := select) σ d L hη served)
-  rintro cs ⟨r, hr, hsrc, stated, uni, tick, hbad, hrew, hcol, hfold⟩
+  rintro cs ⟨r, hr, hsrc, uni, tick, hbad, hrew, hcol, hfold⟩
   have hw' : r.declared.window = some w := by
     have h := r.selected
     rw [hr.1, hd] at h
@@ -379,7 +379,7 @@ theorem sound_play_joint_declared (σ : Rounds.Execution.Strategy) (d : Message)
     rw [hr.2.1, bytes?_challenge] at hk
     simpa using hk
   obtain ⟨c1, c2⟩ := hcol k hk'
-  have all := (r.salt_declared hk hw' version stated).resolve_right (by
+  have all := (r.salt_declared hk hw' version).resolve_right (by
     rintro (h | h | h)
     exacts [c1 h, c2 h, hfold h])
   have h0 : r.passes[0]! ∈ r.passes := by
