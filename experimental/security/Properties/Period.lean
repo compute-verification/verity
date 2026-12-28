@@ -8,6 +8,8 @@ set_option autoImplicit false
 namespace Verity.Properties
 open Rounds (Inputs Party)
 
+/-- Representation of the realized computation ρ for one period.
+    C records the gates and ordered output references, τ their values. -/
 abbrev Computation (Op : Nat → Type) := (C : CircuitDescription Op) × C.Trace
 
 /-- The experiment supplies inputs, verifier and attester randomness, and

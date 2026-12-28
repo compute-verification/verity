@@ -1,11 +1,12 @@
-/-! Fix 𝓗, 𝒞₊(w), 𝓔 and 𝒞₋ on the same actual circuit C_P, or on the
-    same family of circuits when a claim compares different inputs. -/
+/-! Fix 𝓗, 𝒞₊(w), 𝓔 and 𝒞₋ on the same type of computations ρ.
+    The period theorem uses the unrolled circuit and its evaluated trace.
+    A claim about a family must specify a common family for all four sets. -/
 set_option autoImplicit false
 namespace Verity.Security
 variable {Run C : Type}
 
 /-- Bound the joint event ⟨P,V⟩ = 1 and a specified failure.
-    Verity takes failure to be C_P ∉ 𝓔. -/
+    Verity takes failure to be ρ ∉ 𝓔. -/
 def Sound (one : Run → Prop) (actual : Run → C) (failure : C → Prop)
     (within : (Run → Prop) → Prop) :=
   within (fun r => one r ∧ failure (actual r))

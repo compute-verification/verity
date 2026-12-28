@@ -13,13 +13,20 @@ variable {I : Inputs} {n : Nat} {Op : Nat → Type}
 
 open Rounds.Execution
 
+/-- The gate values used in a period claim are exactly the trace of
+    the same prover execution, in the order used for local complexity. -/
 theorem recorded {a : Rounds.Graph I 0} {p v : Party}
-    (P : Program Op n) (t : RunInputs I n) {c : Computation Op}
-    (known : (observe eval a p v P t).actual = some c) :
+    (P : Program Op n) (t : RunInputs I n) {ρ : Computation Op}
+    (known : (observe eval a p v P t).actual = some ρ) :
     let log := (t.run p a).2
     ∃ h, Program.Realizes eval P t.initial t.fresh (Program.turns p log) log.length h ∧
-      c = ⟨h.2.circuit,h.2.circuit.evaluate eval h.2.inputs⟩ := by
-  exact Option.map_eq_some_iff.mp known |>.imp fun _ pair => ⟨pair.1,pair.2.symm⟩
+      ρ = ⟨h.2.circuit,h.2.circuit.evaluate eval h.2.inputs⟩ ∧ List.ofFn ρ.2 = h.2.trace := by
+  obtain ⟨h,played,rfl⟩ := Option.map_eq_some_iff.mp known
+  have ok : Program.Realizes eval P t.initial t.fresh (Program.turns p (t.run p a).2)
+      (t.run p a).2.length h := played
+  refine ⟨h,ok,rfl,?_⟩
+  obtain ⟨q,_,rfl⟩ := ok.path.1
+  exact congrArg List.ofFn (q.history.evaluates eval q.valid)
 
 /-- The source of a published reply is fixed by earlier frame lengths
     in the actual run, including any aborts. -/
@@ -30,7 +37,7 @@ theorem published {a : Rounds.Graph I 0} {p v : Party}
     (msg : (t.run p a).2[r]? = some (.turn i p (some xs) (some (List.ofFn x)))) :
     Materialized c.2 x (Program.replySource c.1
       (((Program.turns p (t.run p a).2).take r).flatMap Program.Turn.outgoing).length) := by
-  obtain ⟨h,ok,rfl⟩ := recorded eval P t known
+  obtain ⟨h,ok,rfl,_⟩ := recorded eval P t known
   apply ok.materialized (List.getElem?_eq_some_iff.mp msg).choose
   simp [Program.turns,List.getElem?_map,msg,Program.turn]
 
