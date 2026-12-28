@@ -38,25 +38,27 @@ def linkClaim (tr : Table) : Claim :=
 def sees (r : Reduced) : RankTest := some fun points =>
   points == ((claimsOf st r #[]).map fun c => c.x.toList.drop 1)
 
-/-- **The prover's graphs**: the reduce phase on `tr`, then the ring switch on `tr'`. -/
-def switchP (send : Sends) (pads : Option ByteArray) (full : Reduced → RankTest) (tr tr' : Table) :
-    V (_root_.Flock.Proof × Transcript) := do
+/-- **The reduce phase's graph** on the honest trace. -/
+def reduceP (send : Sends) (pads : Option ByteArray) : V (Reduced × Talk Nat) := do
   let out ← Verity.Local.Flow.eval (fun _ => none) (reduceFlow coins send st pads cap) fun
-    | .table => ⟨.table,tr⟩
+    | .table => ⟨.table,honest⟩
     | .talk => ⟨.talk,(Transcript.init #[] dom,0)⟩
     | _ => ⟨.element,0⟩
-  let r ← (out .reduced).as Kind.reduced
-  let t ← (out .talk).as Kind.talk
-  let out ← Verity.Local.Flow.eval (fun _ => none) (switchFlow coins send st (full r) 1) fun
-    | .table => ⟨.table,tr'⟩
+  pure (← (out .reduced).as Kind.reduced,← (out .talk).as Kind.talk)
+
+/-- **The ring-switch phase's graph** on what the reduce phase left, and the trace `tr`. -/
+def switchP (send : Sends) (full : RankTest) (tr : Table) (r : Reduced) (s : Talk Nat) :
+    V (_root_.Flock.Proof × Transcript) := do
+  let out ← Verity.Local.Flow.eval (fun _ => none) (switchFlow coins send st full 1) fun
+    | .table => ⟨.table,tr⟩
     | .reduced => ⟨.reduced,r⟩
     | .extras => ⟨.claims,#[linkClaim honest]⟩
     | .prior => ⟨.points,#[]⟩
-    | .talk => ⟨.talk,t⟩
+    | .talk => ⟨.talk,s⟩
     | _ => ⟨.element,0⟩
-  let s ← (out .switched).as Kind.switched
-  let t' ← (out .talk).as Kind.talk
-  pure ({ proofOf r with ringSwitches := s.1 },t'.1)
+  let sw ← (out .switched).as Kind.switched
+  let t ← (out .talk).as Kind.talk
+  pure ({ proofOf r with ringSwitches := sw.1 },t.1)
 
 open Verity.Flock.Argument.Verifier in
 /-- **The verifier's graphs** on a proof and the recorded rounds: what its
@@ -78,31 +80,33 @@ def switchV (v : Variant) (h : Held v.Value) (p : v.Proof) (t : Transcript) :
   let s ← (out ()).as Verity.Flock.Argument.Verifier.Kind.switched
   if s.2.k == t.rounds.size then pure r else throw "rounds left unread"
 
-def clearSwitches (tr' : Table) : Bool :=
-  match switchP clear none (fun _ => none) honest tr' with
-  | .error _ => false
-  | .ok (p,t) => (switchV Verity.Flock.Argument.Verifier.plain Verity.Flock.Argument.Verifier.clear p t).toBool
+def clearAccepts (p : _root_.Flock.Proof) (t : Transcript) : V Unit :=
+  discard (switchV Verity.Flock.Argument.Verifier.plain Verity.Flock.Argument.Verifier.clear p t)
 
 /-- Behind the pads the sumchecks' two claims are constraints, the statement's an equation. -/
-def maskedSwitches (full : Reduced → RankTest) (tr' : Table) : Bool :=
-  match switchP (behind lay pads) (some root) full honest tr' with
-  | .error _ => false
-  | .ok (proof,t) =>
-    let p : _root_.Flock.Zk.ZkProof :=
-      { proof, level0 := default, inner := { (default : _root_.Flock.Zk.InnerProof) with root } }
-    match switchV Verity.Flock.Argument.Verifier.masked (Verity.Flock.Argument.Verifier.behind lay) p t with
-    | .error _ => false
-    | .ok red =>
-      let claims := (red.replayed st.m st.kLog).claims
-      red.constraints.all (holds pads ·.2) &&
-        holds pads (red.w.addConst (_root_.Flock.Zk.claimCheck claims[0]! proof.ringSwitches[0]!)) &&
-        holds pads (red.c.addConst (_root_.Flock.Zk.claimCheck claims[1]! proof.ringSwitches[1]!))
+def maskedAccepts (proof : _root_.Flock.Proof) (t : Transcript) : V Unit := do
+  let p : _root_.Flock.Zk.ZkProof :=
+    { proof, level0 := default, inner := { (default : _root_.Flock.Zk.InnerProof) with root } }
+  let red ← switchV Verity.Flock.Argument.Verifier.masked (Verity.Flock.Argument.Verifier.behind lay) p t
+  let claims := (red.replayed st.m st.kLog).claims
+  let sums := red.constraints.map (·.2) ++
+    #[red.w.addConst (_root_.Flock.Zk.claimCheck claims[0]! proof.ringSwitches[0]!),
+      red.c.addConst (_root_.Flock.Zk.claimCheck claims[1]! proof.ringSwitches[1]!)]
+  if sums.all (holds pads) then pure () else throw "a constraint fails on the pads"
 
-#guard clearSwitches honest
-#guard !clearSwitches flipped
-#guard maskedSwitches sees honest
-#guard !maskedSwitches sees flipped
--- at coins the rank test refuses, the prover stops
-#guard !maskedSwitches (fun _ => some fun _ => false) honest
+/-- On one run of the reduce phase: the honest vectors are accepted, and
+    those of a trace with one bit flipped refused. -/
+def tells (send : Sends) (root : Option ByteArray) (full : Reduced → RankTest)
+    (accepts : _root_.Flock.Proof → Transcript → V Unit) : Bool :=
+  match reduceP send root with
+  | .error _ => false
+  | .ok (r,s) =>
+    let run := fun tr => switchP send (full r) tr r s >>= fun (p,t) => accepts p t
+    (run honest).toBool && !(run flipped).toBool
+
+#guard tells clear none (fun _ => none) clearAccepts
+#guard tells (behind lay pads) (some root) sees maskedAccepts
+-- at points the rank test refuses, the prover stops
+#guard (rankCheck (some fun _ => true) #[] #[]).toBool && !(rankCheck (some fun _ => false) #[] #[]).toBool
 
 end Verity.Flock.Argument.Prover.SwitchCheck
