@@ -223,6 +223,12 @@ private theorem num_ok (i : Nat) (s : Word) : num (number i ++ s) = some (i,s) :
       simp [number, num, ih (n/2) (by omega)]
       split <;> omega
 
+theorem number_unique {a b : Nat} {x y : Word}
+    (h : number a ++ x = number b ++ y) : a = b ∧ x = y := by
+  have eq := num_ok a x
+  rw [h, num_ok] at eq
+  exact Prod.mk.inj (Option.some.inj eq.symm)
+
 private theorem nums_ok (ns : List Nat) (s : Word) :
     nums (numbers ns ++ s) = some (ns,s) := by
   suffices ∀ f, (numbers ns).length ≤ f → numsAux f (numbers ns ++ s) = some (ns,s) from

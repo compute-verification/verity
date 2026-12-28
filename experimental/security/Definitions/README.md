@@ -46,6 +46,18 @@ The [CPU example](../../../calibration/learning/README.md#local-complexity-of-on
 
 **Work.** Charge one unit per executed NAND, reached conditional and emitted bit. The trace contains input gates and computed gates. A test or output references an existing gate. [Lean proves](../Proofs/LocalComplexity.lean) that evaluating the recorded circuit recovers the trace and outputs, and that its computed gate count plus the number of tests and outputs gives exactly this work. The [binary description](../../verity/circuits/ProgramCode.lean) fixes wiring and control flow. Its length is separate from the varying input length $|x|$. [K_le_iff_U](../Proofs/LocalComplexity.lean) proves that a bound on $K$ is equivalent to running those program bits through $U$ and measuring work and outputs on the resulting computation.
 
+## Input complexity of a task
+
+Fix a bit program $F$, a work limit $c$ per copy, a finite experiment and an input rule $x$. On draw $w$, the task $Q(w,y)$ judges the answer $y$. The program sees only $x(w)$ and its own fixed advice. Repeated draws carry their full weight.
+
+1. Choose one advice string $z$ before sampling. The first copy receives the length of $z$, then $z$ and $x(w)$.
+2. Each copy emits its contribution to $y$, followed by payloads for successive future copies. Each field starts with its [encoded length](../../verity/circuits/ProgramCode.lean). The first payload goes to the next copy, the second to the copy after that, and so on. An empty payload reserves a position and can cause a copy to run on empty input. Each recipient reads the concatenated payloads in sender order. Concatenate the answer fields in that same order.
+3. Stop when no deliveries remain. Every copy must halt, consume its entire input and spend at most $c$ on NANDs, tests and emitted bits, including lengths. A failure earns no success.
+
+[IC_le](InputComplexity.lean) asks whether some fixed $z$ solves $Q$ on at least $t$ draws using at most $K$ total input bits **on each of those draws**. Count the first input and every delivered payload, including repeated deliveries. The [execution is deterministic](../Proofs/InputComplexity.lean) given $F,c,z,x(w)$. No external choice of wiring or stopping time is available.
+
+This model supplies $x(w)$ all at once. Applying it to an interactive protocol requires justifying the input rule, including when challenges become available. The [transfer theorem](../README.md#from-forced-work-to-an-input-bound) uses a fixed choice of which results the two tasks inspect.
+
 ## Recovery across a family of runs
 
 Fix a family of runs $\Omega$ and the available inputs $X$. In Lean, `E` often names the predicate selecting those runs. The enforced set $\mathcal E$ is a separate choice. [Complexity](Complexity.lean) asks what it takes to recover the entire tuple $Y$.

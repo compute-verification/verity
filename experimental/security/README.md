@@ -36,7 +36,11 @@ In that same run, unroll the operations performed by $P$ through the decision an
 
 **Which block?** A block $S$ selects gates of a specified circuit. SPOT checks blocks of $\hat C$. Hardware claims select gates of $C$ by device and time. A cover groups positions of $\tau$ into blocks that may overlap. Identifying any two of these selections requires a separate argument.
 
-**Which complexity question?** For [one trace](Definitions/README.md#local-complexity-of-one-trace), fix the reference program $F$. Ask how many input bits it needs to produce each block's addressed values within $c$ units of work. For [a family of runs](#how-to-read-a-resource-claim), ask whether one circuit can recover $Y$ from $X$ and $k$ extra bits on every run. We write $K_F^c$ for the first question and $X\xrightarrow{c,k}Y$ for the second.
+**Which complexity question?**
+
+* [One trace](Definitions/README.md#local-complexity-of-one-trace). How many input bits do independent copies of $F$ need to reproduce all the addressed values of $\tau$? Minimize over covers to get $\Sigma K_F^c(\tau)$.
+* [One task](Definitions/README.md#input-complexity-of-a-task). How many input bits do communicating copies of $F$ need to solve $Q$ on at least $t$ draws? Each copy has work limit $c$.
+* [Recovery](Definitions/README.md#recovery-across-a-family-of-runs). Can one circuit with $c$ gates recover $Y$ from $X$ and $k$ extra bits on every run? Write $X\xrightarrow{c,k}Y$.
 
 **What was declared?** A declaration may specify a program and unrolling advice that fixes its control flow. The checks use the resulting circuit $\hat C$ and the references they need. A commitment can fix a value in $\hat\tau$ without revealing it. Such values can violate the equations of $\hat C$. A proof about $\hat C$ needs an explicit relation to $C$ before it constrains actual work.
 
@@ -271,6 +275,30 @@ $$
 Each row needs its own upper bound. Excluding one pair alone cannot tell us which resource exceeded its budget. The [two-period example](Proofs/HARDWARE.md#when-can-a-transfer-replace-computation) shows both possibilities and how keeping the actual $R$ strengthens the result when the sender lacks the challenge.
 
 **What if we locate only a receipt $Y$?** If $Y\xrightarrow{d,0}Z$, composition gives $A\xrightarrow{w+d,r}Z$. Any lower bound on the combined work must allow for those $d$ decoding gates. A circuit computing the receipt from $Z$ gives the arrow in the opposite direction.
+
+### From forced work to an input bound
+
+Suppose a prover has to solve $R$ and also wants to solve $Q$. Both tasks can inspect different parts of the same answer. Fix those parts and the input rule before sampling. The answer can include a private result.
+
+[Lean proves](Proofs/InputComplexity.lean) the following conditional implication for [communicating copies of $F$](Definitions/README.md#input-complexity-of-a-task).
+
+1. **Representation.** With one fixed advice string, copies of $F$ reproduce the prover's answer on every accepted run in $\mathcal E$. Their total work plus the length of the first input is at most $T$. For an arbitrary prover, justify this simulation and include its overhead.
+2. **Accounting.** At most $\delta$ draws accept outside $\mathcal E$. Use [period_sound](Proofs/Period.lean) for this bound. Separately show that every accepted run inside $\mathcal E$ solves $R$.
+3. **Forced computation.** For each fixed advice string, at most $\epsilon$ draws solve $R$ using fewer than $L$ NANDs and tests across all copies. This is a joint lower bound in the same model with the same input rule.
+
+If at least $\delta+\epsilon+t$ draws accept and solve $Q$, then communicating copies of $F$ can solve $Q$ on at least $t$ draws with **total input at most $T-L$** per draw. Equivalently, if every such strategy at that input budget succeeds at most $\eta$ times, acceptance together with success on $Q$ occurs at most $\delta+\epsilon+\eta$ times.
+
+Why does subtraction work? Each internal delivery consumes a separate emitted bit. Summing over copies gives
+
+$$
+\text{NANDs and tests} + \text{total input bits} + |y| \le T.
+$$
+
+**What would 100% buy?** Suppose the reference implementation spends $L$ on computation and $B$ on initial delivery and emissions, and $T=L+B$. Forcing all $L$ units of computation leaves at most $B$ bits for inputs and the answer together. Both tasks can reuse every value within a copy. A second copy pays for any values it receives.
+
+In the [two-copy example](Proofs/Examples/InputComplexity.lean), draw two independent bits and reveal the first. The forced task is to negate it. The other task is to guess the second. With $T=16$ and $L=3$, the theorem allows 13 input bits. The exact minimum for two successes on four draws is four bits. Two go to the first copy and two to the second. Seven bits of framing and two answer bits explain the slack.
+
+**What would fail?** Lean also checks two ways to return the same answer at the minimum total cost of nine. One uses a single input bit and the other uses four. Subtracting a lower bound on total cost would count some input bits twice. A budget for NANDs and tests alone gives no delivery allowance to subtract from.
 
 ## Protocol guarantees
 
@@ -656,6 +684,7 @@ The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward proj
 | What does padding preserve? | [Online replay on the same declaration](Proofs/Protocols/Normalize.lean) and [soundness with independent coins](Proofs/Protocols/Padding.lean) | [Simulation cost](#the-cost-of-padding) in the chosen prover model, honest input availability and observable aborts |
 | Can the sampling design stay private? | [Coverage for every group assignment](Proofs/Accounting/Compute/Sampling.lean) and [an ideal checker for four chains](../evidence/README.md#private-declarations) | Binding, proving the private selection and simulating the resulting verifier view for the real construction |
 | What do memory checks imply? | [Space and traffic bounds](Proofs/Accounting/Memory.lean) and a [timed receipt example](../evidence/Proofs/Accounting/Consequences.lean) under explicit observation and hardware assumptions | Evidence that the attester establishes [timely reads](Definitions/Protocols/PoUS.lean), receipt timing and the limits on outside help |
+| When does forced work limit another task? | [Input bound and exclusion](#from-forced-work-to-an-input-bound) for communicating copies of $F$ | A costed representation of the prover, the lower bound for the forced task and the input hardness of the other task |
 | Does a local complexity bound exclude a successful run? | [Conditional exclusion](Proofs/LocalComplexity.lean) for the same $F,c$ and trace | A lower bound for successful runs and a cover guarantee from the checks |
 | Does the enwik8 example exclude efficient learners? | [Conditional exclusion and soundness](Proofs/Training/Enwik8.lean) | Operand hardness, faithful task model, packing and transfer from joint evidence. Extending a tensor-only gate bound also requires universality |
 | Can the same prover satisfy usefulness and privacy? | [Usefulness and privacy obligations](Definitions/Goals.lean) in the [period argument](Proofs/Period.lean) | A feasible implementation, its usefulness bound and a simulator that works across all supported workloads and inputs |
