@@ -1,3 +1,4 @@
+import Proofs.Constructions.Lists
 import Proofs.Constructions.Network.Sound
 import Proofs.Properties.Hash.Lms
 
@@ -98,25 +99,10 @@ theorem bound_iff {w : ℕ} {role : String × String × Direction} {raw cert : O
     unfold bound
     simp only [names.mpr ⟨hh, hcl, hcdir, hcw⟩, hs, hH, hHd, hrd, hcd, bind, Except.bind, pure, Except.pure,
       Except.mapError, Except.toOption, beq_self_eq_true, Bool.and_self, ↓reduceIte]
-theorem mapM_ok {α β : Type} {f : α → Except String β} : ∀ {l : List α} {l' : List β},
-    l.mapM f = .ok l' ↔ List.Forall₂ (fun a b => f a = .ok b) l l'
-  | [], l' => by simp [pure, Except.pure, eq_comm]
-  | a :: l, l' => by
-    rw [List.mapM_cons]
-    cases ha : f a with
-    | error e => simp [bind, Except.bind, List.forall₂_cons_left_iff, ha]
-    | ok b =>
-      cases hl : l.mapM f with
-      | error e =>
-        simp only [bind, Except.bind, List.forall₂_cons_left_iff, ha, reduceCtorEq, false_iff]
-        rintro ⟨_, u, -, h, -⟩
-        rw [← mapM_ok, hl] at h; cases h
-      | ok bs =>
-        simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq, List.forall₂_cons_left_iff, ha]
-        constructor
-        · rintro rfl; exact ⟨b, bs, rfl, mapM_ok.mp hl, rfl⟩
-        · rintro ⟨_, u, rfl, h, rfl⟩
-          rw [← mapM_ok, hl] at h; cases h; rfl
+theorem mapM_ok {α β : Type} {f : α → Except String β} {l : List α} {l' : List β} :
+    l.mapM f = .ok l' ↔ List.Forall₂ (fun a b => f a = .ok b) l l' := by
+  rw [mapM_eq_ok_iff, List.forall₂_iff_get]
+  exact ⟨fun ⟨h, k⟩ => ⟨h.symm, fun i hi _ => k i hi⟩, fun ⟨h, k⟩ => ⟨h.symm, fun i hi => k i hi (h ▸ hi)⟩⟩
 
 theorem mapM_ok_array {α β : Type} {f : α → Except String β} {l : Array α} {l' : Array β} :
     l.mapM f = .ok l' ↔ List.Forall₂ (fun a b => f a = .ok b) l.toList l'.toList := by
@@ -128,13 +114,6 @@ theorem mapM_zipIdx {α β : Type} {f : α × ℕ → Except String β} {l : Lis
     ∃ hl : l.length = l'.length, ∀ i (hi : i < l.length), f (l[i], i) = .ok (l'[i]'(hl ▸ hi)) := by
   rw [mapM_ok, List.forall₂_iff_get] at h
   exact ⟨by simpa using h.1, fun i hi => by simpa using h.2 i (by simpa using hi) (by simpa [← h.1] using hi)⟩
-
-theorem mapM_range {β : Type} {f : ℕ → Except String β} {n : ℕ} {l : Array β} :
-    (Array.range n).mapM f = .ok l ↔ ∃ h : l.size = n, ∀ i (hi : i < n), f i = .ok (l[i]'(h ▸ hi)) := by
-  rw [mapM_ok_array, List.forall₂_iff_get]
-  simp only [Array.toList_range, List.length_range, Array.length_toList, List.get_eq_getElem, List.getElem_range,
-    Array.getElem_toList]
-  exact ⟨fun ⟨h, k⟩ => ⟨h.symm, fun i hi => k i hi (h ▸ hi)⟩, fun ⟨h, k⟩ => ⟨h.symm, fun i hi _ => k i hi⟩⟩
 
 /-- The commitment holds, window by window, the requests, responses and fails records, each raw and then certified. -/
 structure RunRecords (p : NetworkVerifier.RowsAudit.Params) (c : NetworkVerifier.Records.Commitment)
@@ -205,14 +184,6 @@ def IngressHeld (q : NetworkAttester.Rows.Params) (adm : Array ℕ) (ing : Array
     (cells.toList.zipIdx.toArray.mapM fun (row, b) => connsOf q.slots "ingress" b row) = .ok conns ∧
     ingressHolds q.slots adm cells conns = .ok ()
 
-theorem mapM_some_length {α β : Type} {f : α → Option β} :
-    ∀ {l : List α} {l' : List β}, l.mapM f = some l' → l'.length = l.length
-  | [], _, h => by cases h; rfl
-  | a :: l, l', h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨_, _, _, ht, rfl⟩ := h
-    simp [mapM_some_length ht]
-
 theorem egressOf_size (N : ℕ) (rows : Array (Array Cell)) :
     (egressOf N rows).1.size = N ∧ (egressOf N rows).2.size = N := by
   unfold egressOf
@@ -244,7 +215,7 @@ theorem audit_facts {q : NetworkAttester.Rows.Params} {ing eg fa : Array BlockGr
   have hsz : adm.size = N := by
     rw [Array.mapM_eq_mapM_toList, Option.map_eq_map, Option.map_eq_some_iff] at hadm
     obtain ⟨l, hl, rfl⟩ := hadm
-    simpa [h1] using (mapM_some_length hl)
+    simpa [h1] using (mapM_eq_some_iff.1 hl).1
   have hord := (forIn_iff fun a x h => by split at h <;> cases h; rfl).mp hord
   have hlim := (forIn_iff fun a x h => by split at h; · cases h
                                           split at h <;> cases h; rfl).mp hlim

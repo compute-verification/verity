@@ -37,6 +37,9 @@ def accepted {P Q : Type} : Core.Outcome P Q → Bool
   | .accept .. => true
   | _ => false
 
+theorem accepted_iff {P Q : Type} {o : Core.Outcome P Q} : accepted o = true ↔ ∃ x y, o = .accept x y := by
+  cases o <;> simp [accepted]
+
 /-- The attester's own test of a probe, on its two clock readings: the reply has a block's size and came by the
 declared limit. It holds no encoded memory, so it compares the reply with nothing. -/
 def Boundary.timely (B : Boundary) (clock : Nat × Nat) : List Message → Bool

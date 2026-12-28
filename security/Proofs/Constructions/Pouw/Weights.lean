@@ -1,3 +1,4 @@
+import Proofs.Constructions.Lists
 import Proofs.Constructions.Pouw.Tiles
 import Proofs.Constructions.Pouw.Declared
 
@@ -15,17 +16,6 @@ namespace Verity.Constructions.Pouw
 
 open PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
 open Lean (Json)
-
-theorem mem_of_lookup {β : Type} : ∀ {l : List (String × β)} {k : String} {v : β}, l.lookup k = some v → (k, v) ∈ l
-  | [], _, _, h => by simp at h
-  | (k', v') :: l, k, v, h => by
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i hk
-      cases h
-      rw [beq_iff_eq.1 hk]
-      exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (mem_of_lookup h)
 
 /-- A value named as a fixed operand's is no call's. -/
 theorem not_call_of_operand {v : String} (h : v.startsWith "pearl-b/" = true) :
@@ -171,17 +161,6 @@ theorem declared_operand {i : Input} {pl : Plan} {declared : Json} {p : Pass} {a
   rw [e', reads r hr']
 /-! ## Several operands -/
 
-theorem mem_of_lookup_nat {β : Type} : ∀ {l : List (ℕ × β)} {k : ℕ} {v : β}, l.lookup k = some v → (k, v) ∈ l
-  | [], _, _, h => by simp at h
-  | (k', v') :: l, k, v, h => by
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i hk
-      cases h
-      rw [beq_iff_eq.1 hk]
-      exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (mem_of_lookup_nat h)
-
 theorem lookup_of_mem {β : Type} : ∀ {l : List (ℕ × β)} {k : ℕ} {v : β}, (k, v) ∈ l → (l.map (·.1)).Nodup →
     l.lookup k = some v
   | (k', v') :: l, k, v, h, hd => by
@@ -223,7 +202,7 @@ theorem mem_weightRoots_iff {i : Input} {pl : Plan} {declared : Json} {p : Pass}
   obtain ⟨r, hr', hk⟩ := h2 _ (mem_of_lookup he) (operand_named a)
   obtain rfl := operand_inj hk
   obtain ⟨x₀, hx₀⟩ := Option.isSome_iff_exists.1 (committed r hr')
-  have hmem := mem_of_lookup_nat hx₀
+  have hmem := mem_of_lookup hx₀
   obtain ⟨e₀, he₀, hr₀⟩ := fwd _ _ hmem
   cases he.symm.trans he₀
   have := hr.symm.trans hr₀
