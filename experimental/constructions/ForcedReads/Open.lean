@@ -19,8 +19,8 @@ abbrev ReadRun (n : Nat) := (Fin n → Nat) × Nat × Fin n
 def bitsOf (width x : Nat) : Fin width → Bool := fun i => x.testBit i
 
 /-- **Open: the region for a concrete codec and H.** For every choice of the blocks' data, every
-    `space` bits retained as a function of the keys, and every circuit of at most `work` gates over the
-    gates `eval` that reads the retained bits, the seed and the index: the reads it answers, out of
+    `space` bits held as a function of the keys, and every circuit of at most `work` gates over the
+    gates `eval` that reads the held bits, the seed and the index: the reads it answers, out of
     `runs`, number at most the fraction `bound space work` (numerator first) of them. A COUNT over
     executions when `runs` lists keys, seeds and indices uniformly. A `Prop` still to be proved: a
     bound below one at work below an encode's is a lower bound on circuits for an explicit function.
@@ -28,9 +28,9 @@ def bitsOf (width x : Nat) : Fin width → Bool := fun i => x.testBit i
     calls: Core's gates output one bit and include no such gate. Time is not in either. -/
 def Region {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (S : Scheme) (n width : Nat)
     (runs : List (ReadRun n)) (bound : Nat → Nat → Nat × Nat) : Prop :=
-  ∀ (space work : Nat) (data : Fin n → Nat) (retain : (Fin n → Nat) → Fin space → Bool)
+  ∀ (space work : Nat) (data : Fin n → Nat) (held : (Fin n → Nat) → Fin space → Bool)
     (E : ReadRun n → Prop),
-    fits eval E (Complexity.joint (fun r => retain r.1)
+    fits eval E (Complexity.joint (fun r => held r.1)
         (fun r => Sum.elim (bitsOf width r.2.1) (bitsOf width r.2.2.val)))
       (fun r => bitsOf width (S.hash r.2.1 (S.codec.encode (r.1 r.2.2) (data r.2.2)))) work →
     hits runs E * (bound space work).2 ≤ (bound space work).1 * runs.length
@@ -39,7 +39,7 @@ def Region {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bool) → Bo
 
 variable {n q N r : Nat}
 
-/-- **Candidates.** A device that names, for each retained value and address, at most m candidate
+/-- **Candidates.** A device that names, for each held value and address, at most m candidate
     words: the reads whose encoding is among the candidates number at most
     (n − (e+1))·#memories + (e+1)·N·m^n·(n·q+1)^e. A COUNT over executions (a memory and an address).
     Idealized: the codec's permutation. -/
@@ -82,7 +82,7 @@ theorem length_adaptive {Call : Type} (ask : List (Fin r) → Call) (oracle : Ca
   | succ T ih => simp [adaptive,ih]
 
 /-- **Calls after the address.** The device makes T adaptive calls, each answered by one of r values,
-    any function of the call and the whole memory, and answers from its retained value and the
+    any function of the call and the whole memory, and answers from its held value and the
     answers. The reads answered with the encoding number at most
     (n − (e+1))·#memories + (e+1)·N·(r^T)^n·(n·q+1)^e: every call is charged log2 r bits for every
     block. A COUNT over executions. Idealized: the codec's permutation. -/
@@ -167,7 +167,7 @@ theorem values_adaptive (d : Fin n → Fin q) (ρ : Fin n → Fin q → Fin q) (
     split <;> simp
 
 /-- **Decodes against the true inverse.** A COUNT over executions: a read (a memory of the family and
-    an address) and the rest ρ of the keys' inverse permutations, out of any list. The device retains
+    an address) and the rest ρ of the keys' inverse permutations, out of any list. The device holds
     `held E`, makes t decode calls answered by the true inverse, and answers the read. The reads
     answered with the encoding number at most `called`'s count at r = 2 for every ρ, and the executions
     on which a call names the hidden word (`finds`, bounded by `Search`). The device is a function of

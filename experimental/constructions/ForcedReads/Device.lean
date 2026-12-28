@@ -3,7 +3,7 @@ import constructions.ForcedReads.Count
 
 /-! The device as a prover of Core's graph, for any declared events.
 
-    A device (any functions: what it retains, its calls, its digests) induces a `Strategy` on one
+    A device (any functions: what it holds, its calls, its digests) induces a `Strategy` on one
     execution's memory and H. The messages of that strategy's run are a script that follows from the
     events; the verifier's check on the script is its check of the openings against the reads. The join:
     if the run is accepted and no collision is opened, every sampled read carries the right digest. -/

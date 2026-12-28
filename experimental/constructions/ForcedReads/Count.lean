@@ -7,7 +7,7 @@ import security.Proofs.Finite
     The codec's permutation: for each key, Encode(key, ·) is a uniformly random permutation of the q
     words, so under distinct keys the encodings are independent uniform words and the encoded memory E is
     uniform over a family of sequences of words (a list without repetition). H: at each read's fresh
-    seed, a uniformly random function from words to D digests. The device is any functions: it retains
+    seed, a uniformly random function from words to D digests. The device is any functions: it holds
     one of N values, any function of the memory, and then makes calls, to the memory or to H. Every
     theorem is a COUNT over executions: the memories of the family and the digests of their encodings. -/
 set_option autoImplicit false
@@ -182,7 +182,7 @@ theorem nodup_tables : ∀ n D : Nat, (tables n D).Nodup
       obtain ⟨b,_,rfl⟩ := List.mem_map.mp my
       exact ne (funext fun j => by simpa using congrFun eq j.succ)
 
-/-! The family of memories, and Core's count of the memories a retained value predicts. -/
+/-! The family of memories, and Core's count of the memories a held value predicts. -/
 
 /-- Every read: a memory of the family and an address. -/
 def everyRead (family : List (Fin n → Fin q)) : List ((Fin n → Fin q) × Fin n) :=
@@ -197,7 +197,7 @@ theorem count_reads (family : List (Fin n → Fin q)) (P : (Fin n → Fin q) →
     simp only [everyRead,List.map_cons,List.flatMap_cons,List.countP_append,List.countP_map] at ih ⊢
     rw [ih]; rfl
 
-/-- **The interface with Core.** A device whose answer to every address is a function of its retained
+/-- **The interface with Core.** A device whose answer to every address is a function of its held
     value, one of N, and of an advice, one of the values of a list; both are any functions of the
     memory. (1) The memories on which all but e addresses are answered with the encoding number at most
     N·#advice·(n·q+1)^e (Core's `Storage.space`). (2) The reads so answered, over the memories and the n
@@ -225,14 +225,14 @@ theorem advised {A : Type} (family : List (Fin n → Fin q)) (unique : family.No
   rw [List.countP_map] at one
   exact ⟨one,two⟩
 
-/-- In bits: 2^space retained values, 2^a answers for each of k blocks and a correction of 2^c values
+/-- In bits: 2^space held values, 2^a answers for each of k blocks and a correction of 2^c values
     for each of e missed blocks are, by s bits, fewer than a family of 2^B memories. -/
-theorem family_exceeds {N M k n q e space a c s B L : Nat} (retain : N ≤ 2^space) (answers : M ≤ 2^a)
+theorem family_exceeds {N M k n q e space a c s B L : Nat} (holds : N ≤ 2^space) (answers : M ≤ 2^a)
     (word : n*q+1 ≤ 2^c) (sum : space + a*k + c*e + s ≤ B) (members : 2^B ≤ L) :
     N * M^k * (n*q+1)^e * 2^s ≤ L :=
   calc N * M^k * (n*q+1)^e * 2^s
       ≤ 2^space * (2^a)^k * (2^c)^e * 2^s := Nat.mul_le_mul_right _ (Nat.mul_le_mul
-        (Nat.mul_le_mul retain (Nat.pow_le_pow_left answers k)) (Nat.pow_le_pow_left word e))
+        (Nat.mul_le_mul holds (Nat.pow_le_pow_left answers k)) (Nat.pow_le_pow_left word e))
     _ = 2^(space + a*k + c*e + s) := by simp only [← Nat.pow_mul,← Nat.pow_add]
     _ ≤ L := Nat.le_trans (Nat.pow_le_pow_right (by decide) sum) members
 
@@ -241,6 +241,9 @@ theorem word_bits (a b : Nat) : 2^a * 2^b + 1 ≤ 2^(a+b+1) := by
   rw [← Nat.pow_add,Nat.pow_succ]
   have := Nat.pow_pos (n := a+b) (show 0 < 2 by decide)
   omega
+
+/-! Stacking: a block whose data is another block's encoding. It is not free, and a key drawn after
+    the data makes it one key in many. -/
 
 /-- **Stacking shrinks the family.** A family of memories that is determined by m of its n coordinates
     (the others are functions of those, as a block whose data is another block's encoding is) has at
@@ -476,7 +479,7 @@ theorem high_mono {e : Nat} {p p' : Fin n → Bool} (sub : ∀ i, p i = true →
   omega
 
 /-- **Right digests need the encodings.** A COUNT over the memories of a family and the D^n sequences
-    of digests: a device that retains one of N values and makes t calls, to the memory or to H, makes at
+    of digests: a device that holds one of N values and makes t calls, to the memory or to H, makes at
     most T calls to the memory and answers all but e reads with the right digest on at most
     D^n·N·r^T·(t+1)^n·(n·q+1)^e + n·#memories·D^(n−1) executions. The first term counts a device that
     knows the encodings (`advised`), with log2 (t+1) bits a read for the place of its encoding among the

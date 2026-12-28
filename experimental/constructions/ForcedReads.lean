@@ -18,7 +18,7 @@ Reading order: Codec, Protocol, Honest, Expiry, Sound, Count, Device, Headline, 
 - Under both resealing rules every credited block's commitment is fixed before every key in use
   (`data_before_keys`, `credited_commitment_before_key`); without either rule a sequence violates it and
   the stacking run is accepted (`without_keys_expire`, `without_new_data_waits`, `Toy.stacker`).
-- After a key the prover still chooses its reads, later data (stacking) and what it retains.
+- After a key the prover still chooses its reads, later data (stacking) and what it holds.
 
 ## (ii) What acceptance establishes
 
@@ -30,9 +30,9 @@ device is any functions; it holds `space` bits when the run starts, makes loads,
 calls, and its digests, with any openings, are the prover's messages. The executions whose run is
 accepted with no collision of the commitment opened, although the device loads fewer than
 B − space − b·F − (a·R + c'·e + s) bits, are at most a share (1 − (e+1)/R)^t + R/D + 2^-s. B: the bits
-of the encodings of the distinct (block, key) pairs read: a second read under one key adds nothing (the
-device may keep the encoding), a read after a re-key adds a block, a pass is n blocks read once
-(`Instance` runs each). b·F: bits of forward answers; a = log2 of the device's calls, a read;
+of the encodings of the distinct (block, key) pairs read. So resealing forces B₁ + B_R, not 2·B₁: a
+block read under two keys counts twice, a block not re-keyed once (the device may keep its encoding);
+a pass is n blocks read once (`Instance` runs each). b·F: bits of forward answers; a = log2 of the device's calls, a read;
 c' = a block's bits + log2 R + 1, a missed read. By kind:
 - idealized primitive, the codec's permutation (the family has 2^B members), error 2^-s; proved for one
   point of each key's permutation and data fixed before the keys in use (`family_whole`, from (i));
@@ -60,7 +60,7 @@ credited block carries another's encoding (`carries_at_most_once`, 1/#keys, a `P
 
 A developer declares the events; the memory audit credits B − space − b·F − slack bits of traffic a
 pass, with β·T/E for b·F and s·y for the young blocks (`period_forces`, `Numbers.valleys`). Open:
-1. An order that varies with the execution: read r's block a function of the retained value, or of
+1. An order that varies with the execution: read r's block a function of the held value, or of
    what the device has when read r is named. The second needs the device's calls placed between the
    run's messages: `endState` makes every call and then sends every digest.
 2. Decode, `Search`: a device of t decode calls names a key's hidden word (the one its inverse sends to
