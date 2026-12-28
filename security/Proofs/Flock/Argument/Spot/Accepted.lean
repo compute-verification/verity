@@ -4,9 +4,8 @@ import security.Proofs.Protocols.SPOTExecution
 /-!
 # An accepted replay of Flock's session is an accepted run of Flock
 
-Statements about ONE execution. `accepted_of_replay`: Core's replay of `moves` on the transcript of Core's run of a
-profile's graph accepts only an accepted run. `requests_single`: the requests of Core's `spotRequests` at a pair of
-challenges that selects one child. `Reads`: what ties a request to a Flock setting.
+ONE execution: Core's replay of `moves` on a run's transcript accepts only an accepted run (`accepted_of_replay`); the
+requests of a pair of challenges that selects one child (`requests_single`); and `Reads`.
 -/
 
 set_option autoImplicit false
@@ -18,10 +17,8 @@ open Rounds (Message spot spotRequests packStatements)
 open Rounds.Normalize (Transcript replay Calls spot_calls)
 open Rounds.Execution (Strategy results)
 
-/-- **ONE run: Core's replay of `moves` on the run's transcript accepts only an accepted run.** If Core's replay of
-`moves` on the request `q` returns the verdict one on the transcript of Core's run of the profile's graph against `σ`,
-and `check` on `q` decides as the profile's decision for `s` does, the numbered run of that profile against the reply
-`σ` is in that graph ends with the verdict one. -/
+/-- **ONE run: Core's replay of `moves` accepts only an accepted run.** If the replay on `q` returns one on the
+profile's run against `σ` and `check` on `q` decides as the profile does for `s`, that run returns one. -/
 theorem accepted_of_replay (o : Verity.Flock.Argument.Ops) (s : Setting) (widths : ℕ → ℕ)
     (check : List Message → Bool) (first : Message) (σ : Strategy) (ω : Live s) (q : Message)
     (reads : ∀ ms, check (q :: ms) = true → (decisionWith o s ms).isOk = true)
@@ -52,9 +49,8 @@ theorem accepted_of_replay (o : Verity.Flock.Argument.Ops) (s : Setting) (widths
 
 variable {A R B Wit : Type} {n : ℕ}
 
-/-- **The requests of a pair of challenges that selects one child.** If the declaration's design is the table `s`, the
-challenge messages decode to `a` and `r`, and those select the one child `j`, the requests Core prepares are the one
-request encoded for `j`. -/
+/-- **The requests of a pair of challenges that selects one child.** If the design is the table `s` and the challenge
+messages decode to `a` and `r`, which select the one child `j`, Core prepares the one request encoded for `j`. -/
 theorem requests_single {s : SPOT.Table A R B}
     {design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)}
     {decode₁ : Message → Option A} {decode₂ : Message → Option R}

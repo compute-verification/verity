@@ -4,18 +4,9 @@ import constructions.Spot.Circuit
 /-!
 # Flock as the base argument of SPOT, for any sequence of stages: the count
 
-`Spot.sound_circuit` (`experimental/constructions/Spot/Circuit.lean`) takes whatever a base argument's extractor
-returns (`Spot.Extracted`) and leaves the runs accepted with no witness extracted (`lost`) to the caller. This module
-is that caller for Flock. Nothing here names a number of stages.
-
-* `Argued.extractor`: Flock's extractor at one statement, with its bound over that statement's coins and seed.
-* `Statements`: how a block selected by a sequence of challenges is a Flock statement.
-* `Statements.extracted`: the `Spot.Extracted` of Flock's extractor against the session provers `σ`.
-* `Leaves`: ONE execution. An accepted run holds, for each selected block, an accepted run of Flock against that
-  block's session prover, and that prover reads none of the block's own coins.
-* `leaf_count`: COUNT over the coins and seeds of every statement, at one block of one sequence of challenges.
-* `spot_flock_count`: COUNT. `Spot.sound_circuit` with `lost` at most Flock's knowledge count summed over the selected
-  blocks of every sequence of challenges.
+The caller for Flock of `sound_circuit` (`experimental/constructions/Spot/Circuit.lean`), which leaves it `lost`, the
+runs accepted with no witness extracted: `Leaves` is ONE execution, and `leaf_count` and `spot_flock_count` COUNT `lost`
+by Flock's knowledge count.
 -/
 
 set_option autoImplicit false
@@ -31,9 +22,8 @@ noncomputable def Argued.extractor (I : Argued) (reruns : ℕ) (positive : 1 ≤
       Extractor (Live I.setting) (Except String History) (I.table.statement I.ports).Witness :=
   Classical.choose (I.sound (fun w => (I.table.statement I.ports).Holds Op.eval w) id (fun _ h => h) reruns positive) ()
 
-/-- **Flock's knowledge count at one statement, as a probability.** Over the statement's live coins and the seed, the
-run of any prover is accepted while the extractor returns no witness that holds with probability at most Flock's
-knowledge error at that prover. -/
+/-- **Flock's knowledge count at one statement**: over its live coins and the seed, any prover's run is accepted with no
+holding witness extracted with probability at most Flock's knowledge error at that prover. -/
 theorem Argued.extractor_sound (I : Argued) (reruns : ℕ) (positive : 1 ≤ reruns) (P : Rounds.Reply Ask) :
     Claims.Pr (fun r : Live I.setting × (Fin reruns → Live I.setting) =>
       Accepted I.setting (runAtWith I.ops I.setting I.first P r.1) ∧
@@ -46,10 +36,8 @@ namespace Spot
 
 variable {Q B C Blind : Type} {Op' : ℕ → Type} {width : ℕ} {D : CircuitDescription Op'}
 
-/-- **How a selected block is a Flock statement.** After the challenges `cs`, the block `b` is proved by the instance
-at `key cs b`; its statement about the circuit has the ports `ports cs b`, a function of the challenges; and a witness
-of the instance's table statement that holds gives, where `witness` reads it, one of the block's statement that
-holds. `Total` says it is read at every selected block. -/
+/-- **How a selected block is a Flock statement**: after `cs`, block `b` is proved by the instance at `key cs b` with
+the ports `ports cs b`, and `witness` reads a holding witness of its table as one of the block's statement. -/
 structure Statements (F : Q → Argued) (K : Constructions.Spot.Blocks D B) (commit : Commitment Blind width)
     (eval : ∀ {n}, Op' n → Bits n → Bool) (C : Type) where
   key : List C → B → Q
@@ -63,9 +51,8 @@ variable {F : Q → Argued} {K : Constructions.Spot.Blocks D B} {commit : Commit
   {eval : ∀ {n}, Op' n → Bits n → Bool}
 
 open Classical in
-/-- **What Flock's extractor returns on each run, for each block**: the witness it extracts from the block's session
-prover on the seed of the block's statement, where it holds. The session prover `σ cs b ω` may read the challenges
-and the coins of every statement. -/
+/-- **What Flock's extractor returns for each block on each run**: the witness it extracts, where it holds, from the
+block's session prover `σ cs b ω`, which may read the challenges and every statement's coins. -/
 noncomputable def Statements.extracted (S : Statements F K commit eval C)
     (σ : List C → B → Argued.Coins F → Rounds.Reply Ask) (reruns : ℕ) (positive : 1 ≤ reruns) :
     Constructions.Spot.Extracted (Argued.Coins F × Argued.Seed F reruns) K commit eval C where
@@ -89,10 +76,8 @@ def Statements.Total (S : Statements F K commit eval C) (d : Constructions.Spot.
     ((F (S.key cs b)).table.statement (F (S.key cs b)).ports).Holds Op.eval w → (S.witness cs b w).isSome = true
 
 open Classical in
-/-- **ONE execution: what an accepted run holds.** For every sequence of challenges and all coins and seeds, an
-accepted run selects blocks, and for each selected block Core's run of Flock at the block's instance, against the
-block's session prover and on that instance's coins, is accepted. The session prover of a block reads none of the
-coins of the block's own statement: it is fixed by what is drawn before the block's session. -/
+/-- **ONE execution: what an accepted run holds.** It selects blocks, and for each, Core's run of Flock at the block's
+instance against its session prover is accepted; that prover reads none of the block's own coins. -/
 structure Leaves (d : Constructions.Spot.Design C B) (S : Statements F K commit eval C) (coins : List (List C))
     (σ : List C → B → Argued.Coins F → Rounds.Reply Ask) {reruns : ℕ}
     (accepted : List C × (Argued.Coins F × Argued.Seed F reruns) → Prop) : Prop where
@@ -109,10 +94,8 @@ def Statements.Fails (S : Statements F K commit eval C) (σ : List C → B → A
     (S.extracted σ reruns positive).witness (cs, t) b = none
 
 open Classical in
-/-- **Flock's knowledge count at one block of one sequence of challenges.** COUNT over the coins and seeds of every
-statement, each point once. If the block's session prover reads none of the coins of the block's statement, and `e`
-bounds Flock's knowledge error there over every such prover, the points at which Flock accepts and no witness is
-extracted are at most `⌊e · |Ω|⌋`. -/
+/-- **Flock's knowledge count at one block after `cs`: a COUNT.** If its session prover reads none of the block's coins
+and `e` bounds Flock's error there, the points accepted with no witness are at most `⌊e · |Ω|⌋`. -/
 theorem leaf_count [Fintype Q] (S : Statements F K commit eval C)
     (σ : List C → B → Argued.Coins F → Rounds.Reply Ask) (reruns : ℕ) (positive : 1 ≤ reruns) (cs : List C) (b : B)
     (blind : ∀ ω r, σ cs b (Function.update ω (S.key cs b) r) = σ cs b ω)
@@ -147,10 +130,8 @@ theorem leaf_count [Fintype Q] (S : Statements F K commit eval C)
 variable {d : Constructions.Spot.Design C B} {coins : List (List C)}
 
 open Classical in
-/-- **The runs accepted with no witness extracted.** COUNT over every sequence of challenges under the coins and the
-extractor's seed of every statement, each point once. If `accepted` has `Leaves` and `e cs b` bounds Flock's
-knowledge error at the block's instance over every session prover, the runs accepted with no witness extracted are
-at most `⌊e · |Ω|⌋` summed over the selected blocks of every sequence of challenges. -/
+/-- **The runs accepted with no witness extracted: a COUNT.** If `accepted` has `Leaves` and `e cs b` bounds Flock's
+error at each block's session prover, they are at most `⌊e · |Ω|⌋` summed over every selected block. -/
 theorem lost_count [Fintype Q] (S : Statements F K commit eval C)
     (σ : List C → B → Argued.Coins F → Rounds.Reply Ask) (reruns : ℕ) (positive : 1 ≤ reruns)
     (accepted : List C × (Argued.Coins F × Argued.Seed F reruns) → Prop)
@@ -184,13 +165,8 @@ variable {harmful : (B → Prop) → Prop} {n : ℕ} {table : List C → List (E
   {ref : List C → List (List C) → Entry D.Gate width → Option (List Bool)}
 
 open Classical in
-/-- **SPOT over Flock for any sequence of stages: the COUNT, from what an accepted run holds.** The experiment is
-every sequence of challenges under the coins and the extractor's seed of every statement, each point once. `accepted`
-is any event with `Leaves`: an accepted run holds an accepted run of Flock for each selected block, against a session
-prover fixed before that block's coins. `e cs b` bounds Flock's knowledge error at the block's instance over every
-such session prover. Then the three conclusions of `Spot.sound_circuit` hold of what Flock's extractor returns, and
-the runs accepted with no witness extracted (`lost`) are at most `⌊e · |Ω|⌋` summed over the selected blocks of every
-sequence of challenges. No binding of a commitment is assumed, and the prover is whatever `accepted` and `σ` read. -/
+/-- **SPOT over Flock for any stages: the COUNT from `Leaves`.** For any `accepted` with `Leaves` and `e` as in
+`lost_count`, `sound_circuit`'s three conclusions hold of Flock's extractor, with `lost` bounded as there. -/
 theorem spot_flock_count [Fintype Q] (coverage : Constructions.Spot.Coverage d K.kid coins harmful n)
     (refined : Constructions.Spot.Refined d K coins.length) (S : Statements F K commit eval C)
     (σ : List C → B → Argued.Coins F → Rounds.Reply Ask) (reruns : ℕ) (positive : 1 ≤ reruns)

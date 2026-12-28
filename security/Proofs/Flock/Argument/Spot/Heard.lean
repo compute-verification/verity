@@ -4,9 +4,8 @@ import Proofs.Flock.Argument.Play
 /-!
 # The transcript Core's run of Flock's session writes
 
-Statements about ONE execution. `heard` is the transcript of Core's run of a profile's graph against one `Strategy`:
-one entry per turn when every message arrived, and nothing when one is missing. A complete sequence of messages the
-profile's decision accepts is a verdict of one (`play_one`).
+ONE execution: `heard` is the transcript of a profile's graph run against one `Strategy`, and a complete sequence of
+messages the profile's decision accepts is a verdict of one (`play_one`).
 -/
 
 set_option autoImplicit false

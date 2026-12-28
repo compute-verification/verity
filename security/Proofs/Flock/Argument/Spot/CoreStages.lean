@@ -5,15 +5,9 @@ import security.Proofs.Protocols.SPOT.Layout
 /-!
 # SPOT over Flock at Core's stages, and at sixteen blocks of two
 
-Values of `spot_flock` (`Spot/Leaves.lean`). The stages are `Spot.coreStages`: Core's first challenge with the
-commitment to the children of the blocks it selects, then the challenge that closes the selection; by
-`Spot.spot_core` the graph is Core's `Rounds.spot`. The design is a `SPOT.Table` whose pairs of challenges each select
-one child, read as a design of the stages (`Spot.ofCore`).
-
-* `requests_core`: `Requests` at Core's stages, from what Core's decoders read and `Reads` of the one request.
-* `spot_flock_core`: the count at Core's stages, with Core's `Coverage` of the table.
-* `spot_flock_sixteen`: the count at a layout of sixteen blocks of two children, where at most 31 of the 32 pairs of
-  challenges miss an incorrect block.
+Values of `spot_flock` (`Spot/Leaves.lean`) at `coreStages`, whose graph is Core's `Rounds.spot` (`spot_core`), and a
+`SPOT.Table` whose pairs of challenges each select one child (`ofCore`): `spot_flock_core`, `spot_flock_table` with
+every layout check discharged, and sixteen blocks of two.
 -/
 
 set_option autoImplicit false
@@ -26,9 +20,8 @@ variable {A R B Q Blind Wit : Type} {Op' : ℕ → Type} {width : ℕ} {D : Circ
   {s : SPOT.Table A R B} {assign : D.Gate → Option s.Child} {commit : Commitment Blind width}
   {eval : ∀ {n}, Op' n → Bits n → Bool}
 
-/-- **`Requests` at Core's stages**, for a table whose pairs of challenges each select one child. The declaration
-fixes the table's design, the challenge messages `msg₁` and `msg₂` decode to their challenges, and the request Core
-encodes for the selected child, after the prover's stage reply, is read as the setting of that child's instance. -/
+/-- **`Requests` at Core's stages**, at a table whose pairs of challenges each select one child: the design is fixed,
+`msg₁` and `msg₂` decode, and the selected child's request is read as its instance's setting. -/
 theorem requests_core (S : Statements F (Constructions.Spot.coreBlocks s assign) commit eval (A ⊕ R))
     (first second : Ask "verifier" Message × ℕ) (wide : ℕ) (stage : Wit → A → List B → Option Message)
     {design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)}
@@ -85,12 +78,8 @@ variable {table : List (A ⊕ R) → List (Verity.Security.Entry D.Gate width)}
   {ref : List (A ⊕ R) → List (List (A ⊕ R)) → Verity.Security.Entry D.Gate width → Option (List Bool)}
 
 open Classical in
-/-- **SPOT over Flock at Core's stages: a COUNT against any prover of Core's composed graph.** `spot_flock` at the
-stages of Core's `Rounds.spot` and a table `s` whose pairs of challenges each select one child, with Core's
-`Coverage` of the table at the rate `δ`. The prover `τ` is any prover of the graph Core compiles from `spot` with
-Flock's session for each of `n` requests. The terms: `δ`'s allowance of the pairs of challenges for each trial;
-`lost`, at most `⌊e · |Ω|⌋` for each pair of challenges, `e` Flock's knowledge error at the selected child's instance
-over every session prover `τ` can be there; and the collisions `twofold` and `β`. -/
+/-- **SPOT over Flock at Core's stages and Core's `Coverage` at `δ`: a COUNT against any prover `τ`.** The terms: `δ`'s
+allowance per trial, `lost` (at most `⌊e · |Ω|⌋` per pair of challenges), `twofold` and `β`. -/
 theorem spot_flock_core [Fintype Q] {harmful : (B → Bool) → Prop} {δ : ErrorRate}
     (coverage : Security.Coverage s.design s.first s.second harmful δ)
     (witness : Ask "prover" Wit) (first second : Ask "verifier" Message × ℕ) (wide : ℕ)
@@ -172,7 +161,7 @@ def coreKey : List (A ⊕ R) → B ⊕ s.Child → Q
   | [.inl a, .inr r], .inr j => kq (a, r) j
   | _, _ => q₀
 
-/-- Core's ports with no witness: what `Spot.coreExtracted` reads the ports of. -/
+/-- Core's ports with no witness: what `Constructions.Spot.coreExtracted` reads the ports of. -/
 def portsOnly : Sampled.Extracted s Unit D assign commit eval :=
   ⟨ports, fun _ _ _ => none, fun _ _ _ _ h => nomatch h⟩
 
@@ -209,12 +198,8 @@ theorem total_core :
 variable {kq q₀ ports wit sound}
 
 open Classical in
-/-- **The count of SPOT over Flock at Core's stages and a table**, as `spot_flock_table` concludes it. With `β` the
-runs that depart from a reference, `lost` the runs accepted with no witness extracted and `twofold` the runs that read
-an entry two ways: `β²` is at most the entries times the pairs of runs that share an entry and exhibit two values;
-the runs accepted with a selected child unexplained are at most `lost + twofold + β`; either the parents incorrect at
-the declaration's reference trace are not harmful, or the accepted runs are at most `δ`'s allowance of the pairs of
-challenges for each trial and the same three terms; and `lost` is at most `⌊e · |Ω|⌋` for each pair of challenges. -/
+/-- **The count `spot_flock_table` concludes**: the bound on `β²`; unexplained runs at most `lost + twofold + β`; no
+harmful incorrect parent, or accepted runs at most `δ`'s allowance plus those; `lost` at most `⌊e · |Ω|⌋` a pair. -/
 def TableCount [Fintype Q] (q₀ : Q) (sound : ∀ w j a,
       ((F (kq w j)).table.statement (F (kq w j)).ports).Holds Op.eval a → CircuitStatement.Holds _ eval (wit w j a))
     (harmful : (B → Bool) → Prop) (δ : ErrorRate) (T : Sampled.Tables s D assign ports)
@@ -247,13 +232,8 @@ def TableCount [Fintype Q] (q₀ : Q) (sound : ∀ w j a,
       ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum
 
 open Classical in
-/-- **SPOT over Flock at Core's stages, with every layout check discharged from Core's: a COUNT against any prover
-of Core's composed graph.** `spot_flock_core` at the statements `coreStatements`, where the hypotheses of `spot_flock`
-that are checks of the layout hold together: `Spot.Refined` (`Spot.refined_core`), `Spot.Tables` and `Spot.Ported`
-(from Core's `Tables` and `Ported` of the same ports, `Spot.tables_core` and `Spot.ported_core`), `Requests`
-(`requests_core`), `Total` (`total_core`) and `Spot.Few` at the library's reference (`Spot.reference_few`). What is
-left: Core's `Coverage`, `Tables` and `Ported` of the table, `Reads` of each request, and the bound `e` on Flock's
-knowledge error. -/
+/-- **SPOT over Flock at Core's stages, every layout check discharged: a COUNT against any prover `τ`.** Left: Core's
+`Coverage`, `Tables` and `Ported` of the table, `Reads`, and `e` at the session provers `τ` gives. -/
 theorem spot_flock_table [Fintype Q] {harmful : (B → Bool) → Prop} {δ : ErrorRate}
     (coverage : Security.Coverage s.design s.first s.second harmful δ)
     (T : Sampled.Tables s D assign ports) (ported : Sampled.Ported s D assign ports)
@@ -289,10 +269,8 @@ end Table
 
 /-! ## Sixteen blocks of two children
 
-The design of a layout `L` with sixteen blocks of two children is a value of the table above: each pair of challenges
-selects the one child it names, and `L.coverage_pairs` is Core's `Coverage` at 31 of 32. So `spot_flock_core` at
-`L.coverage_pairs blocks children`, with `requests_sixteen`, is the count at this design, and its first term is 31 for
-each trial (`allowance_sixteen`). -/
+The layout `L` of sixteen blocks of two is a value of the table above: each pair of challenges selects the child it
+names, and `L.coverage_pairs` is Core's `Coverage` at 31 of 32 (`allowance_sixteen`). -/
 
 section Sixteen
 

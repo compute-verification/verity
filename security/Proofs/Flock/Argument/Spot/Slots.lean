@@ -4,12 +4,9 @@ import verity.protocols.proof.Normalize
 /-!
 # The slots Core's `normalize` reserves, fragment by fragment
 
-Statements about Core's `normalize` alone: no run, no party, nothing about Flock or SPOT. `normalize` folds a source
-interaction in the `Build` monad and reserves one slot for each reply and each challenge. `Reserves` says what one
-fragment of that fold adds: its result, and for each slot it reserves, in order, the slot's coins and when it is
-active (`view`). It composes along every constructor of the source (`reserves_apply`, `reserves_cond`, `reserves_loop`,
-`reserves_plug`, `reserves_rewire`), through Core's `Move.enabled` and `Move.map` (`reserves_enabled`, `reserves_map`), and
-`project` reads only the views (`project_view`).
+Core's `normalize` alone, with no run or party: `Reserves` says what one fragment of its fold adds (its result, and each
+slot's coins and activity, `view`); it composes along the source's constructors, `Move.enabled` and `Move.map`, and
+`project` reads only the views.
 -/
 
 set_option autoImplicit false
@@ -324,9 +321,8 @@ theorem reserves_enabled {s capacity : Nat} {J : Type} (use : Option (Fin capaci
     (reserves_plug input (reserves_rewire input h) (reserves_ret input _ _))
     (reserves_ret input (fun _ => use none) x) (reserves_ret input Sum.inr _)) (by simp)⟩
 
-/-- **The slots of Core's `Move.map`**: each copy's, active while the fragment is, the prepared list fits the
-capacity and the copy's index is below the list's length. The list is prepared from the source wires as they stand
-at the fragment's first position `k`. -/
+/-- **The slots of Core's `Move.map`**: each copy's, active while the fragment is, the list prepared from the source
+wires at position `k` fits the capacity and the copy's index is below its length. -/
 theorem reserves_map {n capacity : Nat} (source : Fin n → X) (prepare : (Fin n → Message) → Option (List Message))
     (body : Fin capacity → Interaction I p v (Fin 1) (Fin 1)) (idle : Message)
     (E : Fin capacity → (List Message → Bool) → List (View I v))

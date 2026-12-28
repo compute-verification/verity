@@ -7,14 +7,9 @@ import Mathlib.Data.List.OfFn
 /-!
 # What Core's normalized graph delivers, turn by turn
 
-Statements about ONE execution of the graph Core compiles from a source interaction (`Normalized.graph`), against any
-reply table. Nothing here is about Flock or SPOT.
-
-The compiled graph is a straight line: one turn for each reply and each challenge of the source, in the source's
-order, both arms of a choice and every copy of a loop included, then the verifier's verdict. `Turns` says what each
-turn is: a challenge is the verifier's, is delivered every earlier message of the transcript and returns its coins at
-their width; a reply is the prover's and is delivered some wires followed by every earlier message of the transcript.
-`graph_turns` is the run of the whole graph in that form.
+ONE execution of the graph Core compiles from a source interaction (`Normalized.graph`), against any reply table: a
+straight line of the source's replies and challenges, then the verdict. `Turns` says what each turn is delivered and
+returns; `graph_turns` is the whole run in that form.
 -/
 
 set_option autoImplicit false
@@ -36,10 +31,8 @@ def kinds {A B : Type} (g : Interaction I p v A B) : List (Kind I v) :=
     | .challenge slot => some (some slot)
     | .compute _ => none
 
-/-- **The turns `ks`, played from the log `h` on the transcript `pre`.** `seg` is what they append to the log and
-`vals` their results in order. A challenge is the verifier's turn on every message so far and returns its coins at
-their width; a reply is the prover's turn on some wires followed by every message so far and returns the table's
-reply at its index. A turn with a missing argument is skipped and returns nothing. -/
+/-- **The turns `ks` from the log `h` on the transcript `pre`**, appending `seg` with results `vals`: a challenge reads
+every message so far, a reply some wires then every message so far; a turn missing an argument returns nothing. -/
 def Turns (a : Answers I) (p v : Party) :
     List (Kind I v) → List (Option Message) → Log → Log → List (Option Message) → Prop
   | [], _, _, seg, vals => seg = [] ∧ vals = []
@@ -131,9 +124,8 @@ theorem ofFn_get {X V : Type} (x : X → V) (l : List X) : List.ofFn (x ∘ l.ge
 
 /-! ## The compiler, piece by piece -/
 
-/-- **A piece of the compiler emits the turns `ks`.** Whatever continuation `done` it is given, the run of what it
-builds is the turns `ks` on the transcript so far, then the run of what `done` builds, in a scope where the earlier
-wires keep their values and the transcript has grown by the turns' results. -/
+/-- **A piece of the compiler emits the turns `ks`**: for any continuation `done`, what it builds runs `ks` on the
+transcript so far, then `done`'s build, with earlier wires kept and the transcript grown by the results. -/
 def Emits (a : Answers I) (p v : Party) (R : Type) {A B : Type}
     (e : ∀ {X : Type}, (A → X) → X → List X →
       (∀ {Z : Type}, (X → Z) → (B → Z) → List Z → Except String (Dataflow (Action I) WireFn Z R)) →
@@ -331,9 +323,8 @@ theorem emits_compile {A B : Type} (g : Interaction I p v A B) :
       rw [split]
       exact turns₁.append (by rw [← grown₁]; exact turns₂)
 
-/-- **ONE run of a normalized graph, turn by turn.** Core's run of `N.graph` against the table `a` on the inputs `x` is
-the turns of `N.source` in order on the transcript that starts with the inputs, one result for each slot, then the
-verifier's verdict on the inputs followed by those results. -/
+/-- **ONE run of a normalized graph, turn by turn**: Core's run of `N.graph` against `a` on `x` is the turns of
+`N.source` in order, one result per slot, then the verdict on the inputs followed by those results. -/
 theorem graph_turns {n : Nat} (N : Normalized I p v n) {g : Graph I n} (prepared : N.graph = .ok g)
     (x : Fin n → Option Message) :
     ∃ (seg : Log) (vals : List (Option Message)),

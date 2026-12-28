@@ -5,12 +5,9 @@ import constructions.Spot.Protocol
 /-!
 # What the normalized SPOT projects, for any sequence of stages
 
-Statements about Core's `normalize` of `Spot.spot` (`experimental/constructions/Spot/Protocol.lean`): no run and no
-party. `reserves_stages`: the stages reserve one slot for each challenge and each reply, always active, and leave
-position `j` of the transcript on wire `j`. `reserves_spot`: after them each copy of the base argument reserves its
-slots, active while the requests the head's messages select fit the capacity and the copy's index is below their
-number (`leafActive`). `project_spot`: over Flock's session, the projection of a canonical padded transcript is the
-head's messages, then the entries of each requested copy's messages in order.
+Core's `normalize` of `Constructions.Spot.spot`, with no run or party: the stages' slots (`reserves_stages`), each
+copy's, active by `leafActive` (`reserves_spot`), and over Flock's session the projection of a canonical padded
+transcript (`project_spot`).
 -/
 
 set_option autoImplicit false
@@ -75,9 +72,8 @@ theorem reserves_stages (input : Option (List Message)) (witness : I p X) (activ
     exact reserves_apply input (reserves_challenge input c _) (reserves_rewire input
       (reserves_apply input (reserves_reply input _ _ _ _) (reserves_rewire input h)))
 
-/-- **The slots of any head followed by `Spot.check`**: the head's slots, then each copy's, active while the fragment
-is, the requests `select` reads off the head's wires fit the capacity and the copy's index is below their number. The
-head is any interaction; nothing is asked of its moves or their number. -/
+/-- **The slots of any head followed by `Constructions.Spot.check`**: the head's, then each copy's, active while the
+fragment is, the requests `select` reads off the head fit the capacity and the copy's index is below their number. -/
 theorem reserves_check (input : Option (List Message)) {S : Type} {m : Nat} {head : Interaction I p v S (Fin m)}
     {x : S → Normalize.Wire} {active : List Message → Bool} {k : Nat} {wires : Fin m → Normalize.Wire}
     {held : List (View I v)} (first : Reserves (fold input head x) active k wires held)
@@ -274,10 +270,8 @@ theorem length_spot (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.
     List.map_const', List.sum_replicate_nat, List.length_finRange] at len
   omega
 
-/-- **What the normalized SPOT over Flock's session projects**, for any stages, any `select` and every capacity: of
-a canonical padded transcript `d :: xs` whose head messages select the requests `qs`, at most the capacity, the
-head's messages with their turns, then the entries of each requested copy's messages in order. A computation of
-Core's `normalize`. -/
+/-- **What the normalized SPOT over Flock's session projects**, for any stages, `select` and capacity: of a canonical
+padded transcript `d :: xs` selecting `qs`, the head's messages with their turns, then each requested copy's entries. -/
 theorem project_spot (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
     (check : List Message → Bool) (n : Nat) {d : Message} {xs : List Message}

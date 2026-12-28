@@ -4,10 +4,9 @@ import Proofs.Flock.Argument.Spot.Children
 /-!
 # SPOT over Flock at a registered table of sixteen pairs of instances
 
-`spot_flock_registered`: the count `TableCount` (`Spot/CoreStages.lean`), a value of `spot_flock`, at the layout of a
-registered table of sixteen blocks of two children, with every instance what the executable accepted of a selected
-statement. Core's `Coverage` at 31 of 32 is the layout's (`coverage_pairs`), its `Tables` and `Ported` are the
-layout's checks, and the statements are Flock's tables for the selected children (`selects_registered`, `reading`).
+`spot_flock_registered`: `TableCount` (`Spot/CoreStages.lean`) at a registered table of sixteen blocks of two, each
+instance what the executable accepted of a selected statement, with Core's `Coverage` at 31 of 32, `Tables` and `Ported`
+the layout's.
 -/
 
 set_option autoImplicit false
@@ -45,13 +44,8 @@ noncomputable def registeredStatements (C : Q → Child) (R : Child)
       (selects_registered C R accepted r size registered same)).holds w j ⟨_, a⟩ ⟨a, rfl, h⟩)
 
 open Classical in
-/-- **SPOT over plain Flock at a registered table of sixteen blocks of two, against any prover of Core's composed
-graph, from the executable's accepts and the registration: a COUNT.** The verifier accepts the registered table's
-layout `L`, `L.check` passes and the table has sixteen pairs of instances; `R` and each `C q` are what the executable
-accepted of the registered table and of the selected statements; `r` is the registration. The prover `τ` is any
-prover of the graph Core compiles from `spot` with Flock's session for each of `n` requests, and `κ` bounds Flock's
-knowledge error at each selected child's instance against the session prover `τ` gives there. Then `TableCount` holds at the rate 31 of 32, with `⌊κ · |Ω|⌋` charged
-to the argument for each pair of challenges. -/
+/-- **SPOT over plain Flock at a registered table of sixteen blocks of two: a COUNT against any prover `τ`.** From the
+executable's accepts and the registration, `TableCount` holds at 31 of 32, `κ` bounding Flock's error. -/
 theorem spot_flock_registered (C : Q → Child) (R : Child)
     {L : PortLayout (R.table.chain.circuit (2 * (R.table.population / 2)))}
     {key : CircuitStatement (R.table.chain.circuit (2 * (R.table.population / 2))) rowCommitment → Q}

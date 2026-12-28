@@ -10,73 +10,62 @@ import constructions.Spot.Calls
 
 /-! # SPOT over a sequence of stages
 
-One function and one theorem for every number of stages, in namespace `Spot`. A proposal for Core
-to adopt, not a second SPOT.
+One function and one theorem for every number of stages, in namespace `Constructions.Spot`.
 
-## (i) What is fixed before what
+## (i) What the prover has to solve
 
-A stage is the verifier's challenge, then the prover's reply. `spot witness stages select capacity
-argument` (`Protocol.lean`) recurses on the stages: none left, the base argument (any
-`Fin capacity → Interaction`) runs on the requests `select` reads from the messages so far. The
-declaration is fixed before the first challenge, and each reply given the challenges so far. After
-each challenge the prover can still choose its later replies and its base sessions.
-
-For a circuit (`Circuit.lean`): `Blocks` gives every block its gates and its parent, a block of depth
-k being sampled by challenge k+1; `table h` holds the entries the reply after the challenges h commits.
-The reference trace of a depth-k block (`io`) is its parent's on the parent's boundary and the tables'
-elsewhere, so it reads the first k challenges; `bad h b`: b is not locally correct at that trace.
+A stage is the verifier's challenge, then the prover's reply. `spot witness stages select capacity argument`
+(`Protocol.lean`) recurses on the stages; with none left, the base argument (any `Fin capacity → Interaction`) runs on
+the requests `select` reads from the messages so far. The declaration is fixed before the first challenge and each
+reply given the challenges before it; after each challenge the prover still chooses its later replies and its base
+sessions. For a circuit (`Circuit.lean`), `Blocks` gives each block its gates and parent, a depth-k block is sampled
+by challenge k+1, and `table h` is what the reply after the challenges `h` commits. The reference trace of a depth-k
+block (`io`) is its parent's on the parent's boundary and the tables' elsewhere; `bad h b`: `b` is not locally correct
+there. The prover must make every selected block explained while some incorrect block is harmful.
 
 ## (ii) What acceptance establishes
 
-* `stage_calls` (`Calls.lean`). ONE execution, no assumption. An accepted replay of `spot` over any
-  stages calls the base argument on exactly `select (d :: ms)`, on the rest of the transcript.
-* `forced`. ONE execution, no assumption. A selected incorrect block has an incorrect child: Core's
-  `refinement_iff`, once for each depth.
-* `explained`. ONE execution, any prover. On a run that reads no entry two ways and departs from no
-  reference, each witness extracted for a selected block reads its ports as the block's trace does.
-* `Coverage`, `Coverage.cons`, `coverage_core`. COUNT over the sequences of challenges, a property
-  of the design: from a harmful start at most n end in a selection with no incorrect block; it
-  composes by a sum over the stages; Core's `Coverage` is its value at two.
-* `sound_circuit`. COUNT over the runs: every sequence of challenges under every trial (the base
-  coins of every session, an extractor's seed). `x` is whatever the base argument's extractor
-  returns for each run and block: a witness of Core's `CircuitStatement` that holds, or none. Either
-  the blocks incorrect at the declaration's reference trace are not harmful, or
-  accepted runs ≤ n·trials + lost + twofold + β; and the runs accepted with a selected block
-  unexplained ≤ lost + twofold + β. Each term once for all the stages: n·trials is 1 − coverage
-  (`sound_rate`: as a rate of the runs); lost (accepted, selection or extraction failed) is the base
-  argument's knowledge count, the caller's to bound; twofold (the run's own witnesses read one
-  entry two ways) and β (runs that depart from a reference; β² ≤ entries × ordered pairs of runs
-  that exhibit two values for one entry) are collisions, an explicit break the theorem returns. No
-  binding is assumed. A reference is any that few runs depart from (`Few`); the value the fewest
-  depart from is one (`reference_few`, no assumption), and it reads no later challenge.
-  Hypotheses: `Coverage`, and three checks on the layout that say nothing of the prover.
-  `Refined`: each block selected before the last stage is the disjoint union of its children.
-  `Ported`: each gate on the boundary of a selected block is in a port of its statement.
-  `Tables`: a gate lies in one committed entry, and a port committed after i challenges holds no
-  gate on the boundary of an ancestor above depth i.
-  `Instance.lean` (`Tree`): at a layout of three depths all four hold together, coverage 1/8.
-  `sound` (`Sound.lean`) is the same count for abstract `bad`, with `forced` and `explains` as
-  hypotheses. Any prover: `accepted` and `x` are any functions of the run.
-* `Honest.lean`, `Instance.lean`: the honest prover as a function of what it has seen, accepted
-  by evaluation; verdicts by evaluation at no stage and at one, two and three.
+Counted over: every sequence of challenges, one from each stage's set, under every trial (the base coins of every
+session and an extractor's seed), each point once.
 
-## (iii) For Core
+* `stage_calls`. ONE execution, no assumption: an accepted replay of `spot` calls the base argument on exactly
+  `select (d :: ms)`, on the rest of the transcript.
+* `forced`. ONE execution, no assumption: a selected incorrect block has an incorrect child (Core's
+  `refinement_iff`, once for each depth).
+* `explained`. ONE execution, any prover: on a run that reads no entry two ways and departs from no reference, each
+  extracted witness of a selected block reads its ports as the block's trace does.
+* `Coverage`, `Coverage.cons`, `coverage_core`. COUNT over the sequences of challenges, a property of the design:
+  from a harmful start at most `n` end with no incorrect block selected; it composes over the stages; Core's
+  `Coverage` is its value at two.
+* `sound_circuit`. COUNT, any prover (`accepted` and the extractor's output `x` are any functions of the run): either
+  the blocks incorrect at the reference trace are not harmful, or accepted ≤ n·trials + lost + twofold + β; and the
+  runs accepted with a selected block unexplained ≤ lost + twofold + β (`sound_rate`: as a share of the runs).
+  Hypotheses by kind. Checks on the layout, which say nothing of the prover: `Refined` (a block selected before the
+  last stage is the disjoint union of its children), `Ported` (a gate on a selected block's boundary is in a port),
+  `Tables` (a gate lies in one entry, and a port committed after i challenges holds no gate on the boundary of an
+  ancestor above depth i). A property of the design: `Coverage`. The caller's to bound: `lost`, the runs accepted
+  with the selection or extraction failed (the base argument's knowledge count). Breaks returned, no binding
+  assumed: `twofold`, THIS run's own witnesses reading one entry two ways; `β`, the runs that depart from a reference,
+  with `β²` ≤ entries × the ordered pairs of runs of the same prover that exhibit two values for one entry. `Few`:
+  the reference the fewest runs depart from has it (`reference_few`, no assumption) and reads no later challenge.
+* `Marked`, `satisfiable` (`Satisfiable.lean`): the four hypotheses hold together at three stages with one incorrect
+  gate, accepted on 7 of 8 runs, bound 7, tight. At `Tree` (`Instance.lean`) every gate is an input, so no block is
+  incorrect (`Tree.never_harmful`): its instances exercise the layout checks, not the bound.
+* `Honest.lean`, `Instance.lean`: the honest prover, accepted by evaluation; verdicts at no stage and one to three.
 
-Core's statements for two challenges, word for word, are values (`Core.lean`, `Calls.lean`):
-`Sampled.two_stage_extracted` and `Sampled.two_stage_sound` (`two_stage_extracted`,
-`two_stage_sound`), `Rounds.Normalize.spot_calls` (`spot_calls`), `Rounds.spot` (`spot_core`, `rfl`).
+Not established: that `lost` is small (the base argument's knowledge error, bounded by the caller); that `twofold`
+and `β` are small (each is a collision of the commitment, bounded only under a binding assumption the caller names);
+any bound when the incorrect blocks are not harmful.
 
-* `verity/protocols/proof/SPOT.lean`: `checkStatements` becomes `check`, `spot` takes the stages
-  and `select`. `Sampling.lean`, `Definitions/Protocols/SPOT.lean`: `Design`, `Forced`, `Coverage`
-  replace `SamplingDesign` and `Coverage`; `Table` builds a `Design` (`ofCore`).
-* `Proofs/Protocols/SPOT/Extracted.lean`: `Extracted`, `Tables`, `Ported`, `Explained` take blocks
-  and tables of any depth; the proofs of `two_stage_binding`, `departures_total`,
-  `two_stage_argument` and `two_stage_extracted` go. `Proofs/Protocols/SPOT.lean` keeps
-  `refinement_iff`; `Coverage.two_stage` stays while `SPOTSoundness.lean`'s `Coverage.sound`
-  (binding assumed) reads it: that one is not derived here.
-* `SPOTExecution.lean`: `mapped` becomes public (`Calls.lean` reads it by its private name: this
-  package has no Batteries); `invoked`, `stages`, `spot_calls` are `invoked`, `staged`, `stage_calls`.
-* The leaf (Flock's session as the base `argument`) supplies, for each run: `accepted`; `Extracted`
-  (each selected block's ports, a function of the challenges, and a witness that holds or none);
-  the tables with `Tables` and `Ported`; and its knowledge count as the bound on lost, through
-  `stage_calls`. `value` is derived from the witnesses, not supplied. -/
+## (iii) How Verity uses it
+
+Flock is the base argument in `security/Proofs/Flock/Argument/Spot/`: `spot_flock` (any stages, any prover) bounds
+`lost` by Flock's knowledge count over every selected block; `spot_flock_registered` is its value at Core's two
+stages and a registered table of sixteen blocks of two; `spot_flock_pair` at `Tree.pair`'s three stages, two leaves
+a run. Core's two-stage statements are values word for word (`Core.lean`, `Calls.lean`).
+
+Parameter point: sixteen blocks of two, m = 25 (`rate_registered_25`): accepted ≤ 31/32 + knowledge25 κ b + β/runs
+of the runs, with `twofold` zero, under finders below `κ` at each session prover.
+
+Do not conclude: a bound of one as security; soundness without bounding `β` (a collision of the row commitment); any
+bound at `Tree`, where nothing is incorrect. -/

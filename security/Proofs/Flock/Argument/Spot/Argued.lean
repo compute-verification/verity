@@ -8,13 +8,8 @@ import evidence.Constructions.Flock.Binding
 /-!
 # Flock as a base argument: one selected statement, and its knowledge soundness at Core's run
 
-A setting's setup fixes its statement, so each selected statement has a setting of its own, and the live coins
-`Live s` are a type of that setting. The base argument's coins are one `Live` for every statement, drawn apart: each
-selected statement's run reads its own.
-
-* `Pr_le_of_update`: a bound over one statement's coins, whatever the others', is a bound over all of them.
-* `Instance`: what one selected statement fixes, and what Flock's theorem asks of it.
-* `Argued`: a statement as SPOT reads it, with Flock's knowledge error there (`KnowsAt`).
+Each selected statement has a setting of its own, whose setup fixes it, with live coins `Live s`; the base argument's
+coins are one `Live` for every statement, drawn apart, so each statement's run reads its own.
 -/
 
 set_option autoImplicit false
@@ -59,10 +54,8 @@ theorem Pr_le_of_update {Q : Type} [Fintype Q] {Co Sd : Q → Type} [∀ q, Fint
   nlinarith [left, part]
 
 open Classical in
-/-- **One extractor for finitely many statements whose coins are drawn apart.** The coins and the seed hold a
-part for each statement, and a run at `q` reads the part at `q`. If every statement has an extractor of
-exactly `Kr` reruns with a bound `κ q` on the uniform probability over its own coins and seed, one extractor
-serves them all, with `κ q` a bound over the coins and seeds of every statement. -/
+/-- **One extractor for finitely many statements whose coins are drawn apart.** If each statement `q` has an extractor
+of `Kr` reruns with the bound `κ q` over its own coins and seed, one extractor serves them all with the same bounds. -/
 theorem KnowledgeSound.apart {Q W T : Type} {Pv : Type u} [Fintype Q] {Co Sd : Q → Type}
     [∀ q, Fintype (Co q)] [∀ q, Nonempty (Co q)] [∀ q, Fintype (Sd q)] [∀ q, Nonempty (Sd q)]
     (R : Q → W → Prop) (run : (q : Q) → Pv → Co q → T) (acc : Q → T → Prop) (Kr : ℕ) (κ : Q → Pv → ℝ)
@@ -87,12 +80,8 @@ open FlockSoundness.Refine (H512 enc512 leaf512 Dig)
 
 universe v
 
-/-- **What one selected statement fixes**, and what knowledge soundness at Core's run asks of it: its setting
-and the verifier's first message, the setting's scope, the executable's table and ports with their place in
-the setting's statement, that the rows open, and that Core's runs are plays of the table's game.
-
-`instance_of_setting` (`Headline.lean`) proves `scope`, `placed`, `opens` with its `salt`, and `simulates`
-for a setting `Session.setting` builds; `Child.instance` (`Composed.lean`) is the instance it gives. -/
+/-- **What one selected statement fixes** for Flock's knowledge soundness: the setting, first message and scope, the
+executable's table and ports placed in the statement, that the rows open, and that Core's runs play the table's game. -/
 structure Instance where
   setting : Setting
   first : Message
@@ -124,10 +113,8 @@ theorem PlainTable.knowledgeError_nonneg {F K : Type} [Field F] [Fintype F] [Dec
   have := I.epsMinus_nonneg H E Lf σ
   positivity
 
-/-- **Knowledge soundness of one statement at Core's run of a profile `o`**, with the error `error` at a number of
-reruns and a prover: for every relation `R` a map `f` carries the table statement's holding witnesses into, over the
-live coins and a seed of `reruns ≥ 1` of them, the run accepts while the extractor returns no witness in `R` with
-probability at most `error reruns prover`. -/
+/-- **Knowledge soundness of one statement at Core's run of `o`**: for every `R` that `f` carries the table's holding
+witnesses into, the run accepts with no witness in `R` extracted with probability at most `error reruns prover`. -/
 def KnowsAt (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (tb : Table)
     (l : Ports tb.circuit.Gate 1024) (error : ℕ → Rounds.Reply Ask → ℝ) : Prop :=
   ∀ {W : Type} (R : W → Prop) (f : (tb.statement l).Witness → W),
@@ -137,9 +124,8 @@ def KnowsAt (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (tb 
         (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
         (fun prover _ ev => Claims.Pr ev ≤ error reruns prover)
 
-/-- **One selected statement at a profile, as SPOT reads it**: the profile, its setting and the verifier's
-first message, the executable's table and ports, and Flock's knowledge error there (`bound`) with its knowledge soundness at
-Core's run. `Instance.argued` is the plain one; `Masked.Child.argued` the masked one. -/
+/-- **One selected statement as SPOT reads it**: the profile, setting and first message, the executable's table and
+ports, and Flock's knowledge error there (`bound`) with its knowledge soundness at Core's run. -/
 structure Argued where
   ops : Verity.Flock.Argument.Ops
   setting : Setting
@@ -150,8 +136,8 @@ structure Argued where
   nonneg : ∀ reruns prover, 0 ≤ bound reruns prover
   sound : KnowsAt ops setting first table ports bound
 
-/-- **The plain instance as SPOT reads it**: Core's run of `Plain.ops`, the table game's knowledge error at
-the strategy the simulation gives (`session_knowledge_sound`). -/
+/-- **The plain instance as SPOT reads it**: Core's run of `Plain.ops`, with the table game's knowledge error at the
+prover the simulation gives (`session_knowledge_sound`). -/
 noncomputable def Instance.argued (I : Instance) : Argued where
   ops := Verity.Flock.Plain.ops
   setting := I.setting

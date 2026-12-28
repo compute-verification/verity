@@ -4,9 +4,10 @@ import constructions.Spot.Instance
 /-!
 # SPOT over Flock at three stages and two leaves a run
 
-`spot_flock_pair`: `spot_flock` at `Spot.Tree.pair`, eight input gates under a binary tree, three one-bit challenges,
-and both children of the block the first two select proved by Flock in each run. The layout's checks hold:
-`Spot.Coverage` at 7 of 8, `Spot.Refined`, `Spot.Tables`, `Spot.Ported` and `Spot.Few`.
+`spot_flock_pair`: `spot_flock` at `Constructions.Spot.Tree.pair`, eight input gates under a binary tree and three
+one-bit challenges, both children of the selected block proved by Flock in each run, with `Coverage` at 7 of 8,
+`Refined`, `Tables`, `Ported` and `Few` the layout's. The layout is `Tree`'s, where every gate is an input and no
+block is incorrect: harm needs a circuit with a computed gate.
 -/
 
 set_option autoImplicit false
@@ -19,12 +20,8 @@ variable {Q Blind Wit : Type} {width : ℕ} {F : Q → Argued} {commit : Commitm
   {eval : ∀ {n}, Unit → Bits n → Bool}
 
 open Classical in
-/-- **SPOT over Flock at three stages with two leaves a run: a COUNT against any prover of the composed graph.**
-`spot_flock` at `Spot.Tree.pair`, whose last selection is both children of the block the first two challenges select,
-with every statement's ports its block's entry. Coverage, refinement, the tables, the ports and the reference are the
-layout's; what is left: `Requests` of `select`, the statements with `Total`, and the bound `e` on Flock's knowledge
-error. Error terms: 7 of the 8 sequences of challenges for each trial, Flock's knowledge count (`lost`, two leaves a
-sequence) and the collisions (`twofold` and `β`). -/
+/-- **SPOT over Flock at three stages, two leaves a run: a COUNT against any prover.** With each statement's ports its
+block's entry (`laid`), left: `Requests`, `Total` and `knows`; error: 7 of 8 per trial, `lost`, `twofold`, `β`. -/
 theorem spot_flock_pair [Fintype Q] (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.Stage Ask "verifier" Wit))
     (three : ss.length = 3) (select : List Message → Option (List Message)) (widths : ℕ → ℕ) (turns : List Turn)
     (check : List Message → Bool) (n : ℕ) {g : Graph Ask 1}

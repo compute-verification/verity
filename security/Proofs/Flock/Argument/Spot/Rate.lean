@@ -4,9 +4,9 @@ import Proofs.Flock.Argument.Numbers
 /-!
 # SPOT over Flock as a share of the runs, at sixteen blocks of two and `m = 25`
 
-`TableCount.rate` reads `TableCount` as a share of the runs of the joint experiment through `Spot.allowance_joint`,
-for a table whose pairs of challenges each select at most one child. `rate_registered_25` is the value at a registered
-table of sixteen blocks of two, with Flock's knowledge error at `m = 25` (`knowledge25`, from `Instance.error_le_25`).
+`TableCount.rate` reads `TableCount` as a share of the runs through `allowance_joint`, at a table whose pairs of
+challenges each select at most one child; `rate_registered_25` is its value at a registered table of sixteen blocks of
+two and `m = 25` (`knowledge25`).
 -/
 
 set_option autoImplicit false
@@ -44,10 +44,8 @@ variable {A R B Q Blind Wit : Type} {Op' : ℕ → Type} {width : ℕ} {D : Circ
     (⟨(s.partition assign).child j.1 j.2, ports w j⟩ : CircuitStatement D commit).Witness}
 
 open Classical in
-/-- **The share of accepted runs of SPOT over Flock at Core's stages and a table.** With `β` the runs that depart from
-a reference: `β²` is at most the entries times the pairs of runs that share an entry and exhibit two values; no run
-reads an entry two ways; and either the parents incorrect at the declaration's reference trace are not harmful, or the
-accepted runs are at most the share `δ`, `κ` and `β` over the runs. -/
+/-- **The share of accepted runs at Core's stages and a table**: the bound on `β²`, no run reading an entry two ways,
+and no harmful incorrect parent or the accepted runs at most the share `δ`, `κ` and `β` over the runs. -/
 def TableRate [Fintype Q] (q₀ : Q) (sound : ∀ w j a,
       ((F (kq w j)).table.statement (F (kq w j)).ports).Holds Op.eval a → CircuitStatement.Holds _ eval (wit w j a))
     (harmful : (B → Bool) → Prop) (δ : ErrorRate) (T : Sampled.Tables s D assign ports)
@@ -90,9 +88,8 @@ theorem sum_le_length {α γ : Type} (l : List α) (sel : α → List γ) (k : �
     omega
 
 open Classical in
-/-- **`TableCount` as a share of the runs**, through `Spot.allowance_joint`: at a table whose pairs of challenges each
-select at most one child and a bound `κ ≥ 0` on Flock's knowledge error at every selected child, the runs charged to
-the argument are at most `κ` of the runs and no run reads an entry two ways. -/
+/-- **`TableCount` as a share of the runs**: at most one child per pair and `κ ≥ 0` bounding Flock's error at every
+selected child, the runs charged to the argument are at most `κ` of the runs and none reads an entry twice. -/
 theorem TableCount.rate [Fintype Q] {q₀ : Q} {sound : ∀ w j a,
       ((F (kq w j)).table.statement (F (kq w j)).ports).Holds Op.eval a → CircuitStatement.Holds _ eval (wit w j a)}
     {harmful : (B → Bool) → Prop} {δ : ErrorRate} {T : Sampled.Tables s D assign ports}
@@ -157,19 +154,8 @@ theorem TableCount.rate [Fintype Q] {q₀ : Q} {sound : ∀ w j a,
 /-! ## Sixteen blocks of two at `m = 25` -/
 
 open Classical in
-/-- **SPOT over plain Flock at a registered table of sixteen blocks of two and `m = 25`, as a share of the runs.**
-The prover `τ` is any prover of Core's composed graph. When some parent is incorrect at the reference trace, the
-accepted runs are at most this share of the runs of the joint experiment:
-
-  `31/32 + knowledge25 κ b + β / runs`,
-
-each term once for the run: coverage, 31 of the 32 pairs of challenges; knowledge, Flock's error `knowledge25 κ b`
-at `m = 25` and `2^(13+b)` reruns for each selected pair, which is `lost` over the runs; no run reads an entry two
-ways (`twofold` is zero); and `β`, the runs that depart from a reference, with `β²` at most the entries times the
-pairs of runs that exhibit two values for one. Hypotheses, by kind: no binding of a commitment (collisions are `β`);
-a restriction on the prover's computation, `finders`: the finders built from each session prover `τ` gives find a
-collision of SHA-512 with probability at most `κ`; and `Prop`s on the registration and the request encoding:
-`registered`, `same`, `fixed`, `read₁`, `read₂`, `reads` and `At25` of each instance. -/
+/-- **SPOT over plain Flock at sixteen registered blocks of two and `m = 25`**: with a parent incorrect, accepted runs
+are at most `31/32 + knowledge25 κ b + β / runs` of the runs if `τ`'s finders find SHA-512 collisions below `κ`. -/
 theorem rate_registered_25 (C : Q → Child) (R : Child)
     {L : PortLayout (R.table.chain.circuit (2 * (R.table.population / 2)))}
     {key : CircuitStatement (R.table.chain.circuit (2 * (R.table.population / 2))) rowCommitment → Q}
