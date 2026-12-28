@@ -12,8 +12,6 @@ each reached action. Each theorem here is its numbered counterpart at the number
 that reply.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge

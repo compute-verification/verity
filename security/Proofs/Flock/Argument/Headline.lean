@@ -21,8 +21,6 @@ or the decidable `PlanAgrees`; `instance_of_setting` is what `Instance` (`TwoSta
 statement.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge
@@ -201,59 +199,6 @@ theorem sound_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {
   exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun prover first hno =>
     (hP tb l htab hl).sound hgood prover first hno⟩⟩
 
-/-- Setup reads a sample only rebuilt, so the rebuilt sample sets up the same statement. -/
-theorem setup_norm (p : Verity.Flock.Plain.Profile) (sample : Lean.Json) :
-    Verity.Flock.Plain.setup p (_root_.Flock.norm sample) = Verity.Flock.Plain.setup p sample := by
-  unfold Verity.Flock.Plain.setup
-  rw [FlockDeploy.norm_norm]
-
-/-- **The setting of the rebuilt sample** is the setting of the sample, holding the rebuilt sample. -/
-theorem setting_norm {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) :
-    setting p (_root_.Flock.norm sample) bound = .ok { s with sample := _root_.Flock.norm sample } := by
-  have key : setting p (_root_.Flock.norm sample) bound =
-      (setting p sample bound).map fun s => { s with sample := _root_.Flock.norm sample } := by
-    unfold setting
-    rw [setup_norm]
-    rcases Verity.Flock.Plain.setup p sample with e | ⟨spec, t⟩
-    · rfl
-    · simp only [bind, Except.bind, Except.map]
-      rcases hp : _root_.Flock.JsonParse.parse spec.hello with e | hello
-      · rfl
-      · simp only
-        rcases hr : _root_.Flock.RecVStar.repRounds t.m t.c.kLog (2 + spec.points * t.regions.size) with
-          _ | r <;> rfl
-  rw [key, h]
-  rfl
-
-/-- **A rebuilt sample that decodes as a subset sample is a printable value.** With `setting_norm`, it gives
-`knowledge_sound_of_setting` and `instance_of_setting` at the setting of the rebuilt sample with no hypothesis
-on the sample's form, as `sound_of_subset_setting` states for soundness. -/
-theorem good_norm_of_subset {sample : Lean.Json} {D : _root_.Flock.Draw.UnitSample} {k : ℕ}
-    (hD : _root_.Flock.Draw.UnitSample.ofJson (_root_.Flock.norm sample) = .ok D)
-    (hk : D.samplingDesign = .subset k) : Claims.Json.Good (_root_.Flock.norm sample) :=
-  FlockComplete.JsonRT.good_subset (FlockDeploy.wf_norm sample) hD hk
-
-/-- **Soundness at the rebuilt sample, for a sample that decodes as a subset.** Where `Session.setting` accepts
-a sample whose rebuilt value decodes as a subset sample, the setting it builds of the rebuilt sample is `s`
-holding that value, and `sound_of_setting` holds of it with no hypothesis on the sample's form: a rebuilt
-value is well formed, and a well-formed value that decodes as a subset sample is printable. -/
-theorem sound_of_subset_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
-    (hc : s.profile.files.count ≤ 1) {D : _root_.Flock.Draw.UnitSample} {k : ℕ}
-    (hD : _root_.Flock.Draw.UnitSample.ofJson (_root_.Flock.norm sample) = .ok D)
-    (hk : D.samplingDesign = .subset k) :
-    let s' : Setting := { s with sample := _root_.Flock.norm sample }
-    setting p (_root_.Flock.norm sample) bound = .ok s' ∧
-    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s'.profile s'.sample = .ok (s'.spec, t) ∧
-      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
-        ∃ P : Premises s' t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
-          ∀ (prover : Rounds.Reply Ask) (first : Message), (¬∃ wit, (tb.statement l).Holds Op.eval wit) →
-            Claims.Pr (accepts s' prover first) ≤
-              P.scope.table.soundError H512 enc512 leaf512 (P.strategy prover first) :=
-  ⟨setting_norm h, sound_of_setting (setting_norm h) hT hc
-    (good_norm_of_subset hD hk)⟩
-
 open Classical in
 /-- **Knowledge soundness of the executable verifier at Core's run.** Hypotheses, all of them: `Session.setting`
 built the setting `s` (`h`); the profile's tags are the plain circuit profile's class (`hT`) with one table
@@ -288,7 +233,6 @@ theorem knowledge_sound_of_setting {p : Verity.Flock.Plain.Profile} {sample : Le
   obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
   exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun ha reruns hK =>
     (hP tb l htab hl).knowledge_sound_family ((hP tb l htab hl).scope.plan_of_setting h ha) hgood reruns hK⟩⟩
-
 
 /-- **Every field `Instance` asks of one selected statement, on Flock's side**, for a setting `Session.setting`
 builds: the scope (`P.scope`), the executable's table placed in its statement (`P.placed`), salt addresses under

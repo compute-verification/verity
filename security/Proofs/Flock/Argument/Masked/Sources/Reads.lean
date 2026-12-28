@@ -17,8 +17,6 @@ coins and the window's cell, the deployed `PiopSrcVals`', `PiopSrcLc`'s and `Sim
 The cell's reading is `Sources/Model.lean`'s (`readPadsZ`, `readMaskZ`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy
@@ -55,7 +53,6 @@ theorem srcZk_masked (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.
   · simp only [srcOf, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte, repSrcC, hk]
     rfl
 
-
 /-! ## The table the view masks -/
 
 /-- The table the model's view masks: `w`'s share with the reading's mask words. -/
@@ -72,7 +69,6 @@ theorem srcZk_masked_honest (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : 
       FlockLevel3.GF128.val (Composed.honestAt z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
         ((cellRandZk z c cell).1.2.1.2.1 r) k + ((cellRandZk z c cell).1.2.2.1 r).1 ⟨k, hk⟩) :=
   srcZk_masked z c w cell r hk
-
 
 /-! ## The coins -/
 
@@ -103,7 +99,6 @@ theorem rhoF_czZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
   unfold Composed.rhoF
   rw [getElem!_pos _ k (by rw [Array.size_ofFn]; exact hk), Array.getElem_ofFn]
   exact congrArg (fun q => liveCoin s c.2 q 0) (Nat.add_assoc (repAt s r.val) 3 k).symm
-
 
 /-! ## The trace -/
 
@@ -164,7 +159,6 @@ theorem trZ_bits (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
   · unfold Composed.cT
     exact dite_eq_right hi
 
-
 /-! ## The masked values below `h_ab` -/
 
 /-- The one table's pad layout is the model's. -/
@@ -192,7 +186,6 @@ theorem srcZk_masked_pad (z : ZkHidden.ZkTab t) (c : Message × Live s)
     FlockComplete.padsOf_get (maskTape cell) 0 r.val (layZ t z) k (by omega) (by omega) (by omega)]
   rfl
 
-
 /-- **The model's residual coins are the zerocheck's output `ρ`** at Core's coins (the deployed `rhoF_out`). -/
 theorem rhoF_outZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) (tr : FlockComplete.Trace) :
     Composed.rhoF z.table t (czZk s t z.table c) r =
@@ -210,7 +203,6 @@ theorem tsF_lcZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
   show liveCoin s c.2 (repAt s r.val + (5 + (t.m - 6) + k)) 0 =
     liveCoin s c.2 (repAt s r.val + 3 + (z.table.S.m - 6) + 2 + k) 0
   exact congrArg (fun q => liveCoin s c.2 q 0) (by show _ = repAt s r.val + 3 + (t.m - 6) + 2 + k; omega)
-
 
 /-! ## The table's extra claims -/
 
@@ -298,7 +290,6 @@ theorem zcH_zk :
   obtain ⟨ha, hb, hz⟩ := trZ_bits hc z c w cell
   unfold Composed.zcH
   rw [← ha, ← hb, ← hz, rF_czZk z c r]
-
 
 include hc in
 /-- The honest trace's `z` bits are the view's table's (`trZ_bits`; the deployed `bits_z`). -/

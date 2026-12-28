@@ -22,8 +22,6 @@ the table the executable reads of it.
 The computed rows come from one unit copy's rows in the accepted statement (`unit_rows`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Flock FlockSoundness FlockSoundness.Model Verity Verity.Flock.Argument

@@ -8,8 +8,6 @@ import Proofs.Flock.Argument.Statement.Premises
 (`ProvedScope.circuitRules`). So the statement of a setting some record is accepted for has none.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Flock FlockSoundness FlockSoundness.Discharge

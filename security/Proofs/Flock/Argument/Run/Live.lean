@@ -40,8 +40,6 @@ at `Refine.leaf512`, with the proof files' salts in the openings' message. A sta
 `flock-leaf/sha512-unsalted` is the game at `Refine.leafPlain`. `live_sound` is one statement for both.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.Refine

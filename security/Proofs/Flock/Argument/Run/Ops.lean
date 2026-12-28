@@ -16,8 +16,6 @@ What `settingWith o`, `decisionWith o` and `Plain.verifyWith` accept is stated h
 The plain chain's `setting_schedule`, `decision_verify` and `plain_verify` read these at `Plain.ops`.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock.Argument FlockSoundness.Refine

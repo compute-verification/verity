@@ -15,8 +15,6 @@ import Proofs.Flock.Argument.Masked.Complete
   steps agree on every history one's run reaches give one run.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy

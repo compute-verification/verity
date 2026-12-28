@@ -5,7 +5,7 @@ import Proofs.Flock.Claims.ZK.SimPiopOf
 import Proofs.Flock.Claims.ZK.FinExe
 
 /-!
-# The reading's session sends the honest session's bodies (`AssembleZ`)
+# The reading's session sends the honest session's bodies
 
 The deployed `simSession_of` at our table. A repetition read from the source sends what the honest one sends, its
 proof but the final-only data aside (`repZ_nf`): the cut's repetition reads level 0's commitment only through its cap
@@ -14,8 +14,6 @@ at commitments equal but their rows, salts and columns (`SrcCommitZ`) it is the 
 three hybrid steps are `SrcPiopZ`, `SrcLigZ` and `SrcInnerZ` through the x-free cores (`repMix_zero_one`,
 `LigLock.repMix_one_two`, `SimInner.repMix_eq`) to the honest repetition (`repMix3_eq`).
 -/
-
-set_option autoImplicit false
 
 namespace FlockArgument.Masked
 
@@ -230,7 +228,7 @@ theorem sendsE_bind {α β γ : Type} {P : α → β → Array Hash.Msg → Prop
   · exact hr.elim
   · exact hfg _ _ _ hr
 
-/-- **The two sessions walked together** (`AssembleZ`, `WalkZ`; the deployed `simSession_of` and `simFin_of` at our
+/-- **The two sessions walked together** (`WalkZ`; the deployed `simSession_of` and `simFin_of` at our
 table): the schedules, the commitments from the source's leaves (`SrcCommitZ`: the honest ones with the source's rows,
 salts and columns, `fill0Z`, `fillPZ`), the link, and each repetition from its first round, repetition `1`'s prior
 points repetition `0`'s. Where each repetition read from the source sends the honest one's bodies and returns its
@@ -410,7 +408,7 @@ theorem sessionBothZ {z : ZkHidden.ZkTab t} (hC : SrcCommitZ s t z) (hc : CtxZ s
       (Still.bind (Claims.ZKMal.Masked.recordJson_still _ _ _ _ _) (fun _ => Still.pure _) l4).symm, fun hE => ?_⟩
     rw [hp hE]
 
-/-- **`SessionZ` from the source parts** (`AssembleZ`; the deployed `simSession_of` at our table): the walk
+/-- **`SessionZ` from the source parts** (the deployed `simSession_of` at our table): the walk
 (`sessionBothZ`) with each repetition from its first round (`repZ_nf`) at the source's commitments, which erase to the
 honest ones (`erase_fillZ`). -/
 theorem sessionZ_of {z : ZkHidden.ZkTab t} (hC : SrcCommitZ s t z) (hP : SrcPiopZ s t z) (hL : SrcLigZ s t z)

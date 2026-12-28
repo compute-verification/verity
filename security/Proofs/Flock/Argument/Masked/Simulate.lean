@@ -20,8 +20,6 @@ of its game, and `maskedTable_send` carries them to `maskedTable`, which wraps t
   (`zk_table_verdict`), as `ZkHidden.runsZC_liveHU` reads them at the challenger's samples.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model

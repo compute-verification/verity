@@ -25,8 +25,6 @@ witnesses satisfying the table's statement. The extractor is named, and it is th
   collisions enter through `adv₀` and `ε_c⁻`'s rewinding terms.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.Discharge.Exec Verity Verity.Game

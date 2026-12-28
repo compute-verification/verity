@@ -14,8 +14,6 @@ printed one is not read here.
 * `recordJson_returns`: it returns where the record's `hello` is written (`helloOf`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Flock Transcript FlockComplete FlockDeploy FlockComplete.JsonRT

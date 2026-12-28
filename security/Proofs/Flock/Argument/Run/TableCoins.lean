@@ -10,8 +10,6 @@ standard way (`Coding.Std`), so the repetition does (`shapeRepC`). `PlanAgrees` 
 schedule is the game's coin list; it is decidable, and checked here at one size.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Game FlockSoundness FlockSoundness.Model FlockSoundness.Accounting

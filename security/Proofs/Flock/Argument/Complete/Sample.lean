@@ -7,8 +7,6 @@ import Proofs.Flock.Argument.Complete.Built
 setting's sample, and alike values have one canonical text (`Plain.sameSample_iff`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument

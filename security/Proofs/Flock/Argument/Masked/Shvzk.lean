@@ -37,8 +37,6 @@ What they do not say.
 * One table of the plain tag class (`count ≤ 1`, `PlainTags`); a refusal is no message, not the deployed error text.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy

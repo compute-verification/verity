@@ -30,8 +30,6 @@ module reads the first as a play of the second.
   history holds (`sessionOut`), and `decision` accepted those messages.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Game Verity.Flock.Argument FlockSoundness.Refine
@@ -92,7 +90,6 @@ def runAtWith (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (p
   Protocol.interact (protocolWith o s) (live s prover first ω)
 
 theorem runAt_eq : runAt = runAtWith Verity.Flock.Plain.ops := rfl
-
 
 /-- Core's run ended with the verdict one. -/
 def Accepted (s : Setting) (run : Except String History) : Prop :=

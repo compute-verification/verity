@@ -13,8 +13,6 @@ arguments (`remembered`, `Verity.Flock.Argument.graphOf_strategy`), and the erro
 that function is (`numbered`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge
@@ -272,25 +270,5 @@ theorem playAtWith_numbered (o : Verity.Flock.Argument.Ops) (s : Setting) (first
       simpa using written.2
     rw [same]
     exact ⟨rfl, written.1⟩
-
-/-- **What a verdict of one establishes**, for any strategy: every message of the session arrived, and Flock's
-verifier accepted them. The messages are the results of Core's log at the session's positions. -/
-theorem play_accepted {s : Setting} (first : Message) (σ : Strategy) (ω : Live s)
-    (one : (playAt s first σ ω).1 () = some [true]) :
-    ∃ messages, (List.range s.schedule.turns.length).mapM
-        (fun i => (Rounds.Execution.results (playAt s first σ ω).2)[i]?.join) = some messages ∧
-      Accepts s messages := by
-  obtain ⟨ran, out⟩ := playAtWith_numbered Verity.Flock.Plain.ops s first σ ω
-  have accepted := protocol_accepted (live_follows s _ first ω) ran (out ▸ one)
-  simpa [playAt] using accepted
-
-/-- One omitted reply or one missing coin leaves no verdict, for any strategy. -/
-theorem play_absent {s : Setting} (first : Message) (σ : Strategy) (ω : Live s) {i : ℕ}
-    (lt : i < s.schedule.turns.length)
-    (omitted : (Rounds.Execution.results (playAt s first σ ω).2)[i]?.join = none) :
-    (playAt s first σ ω).1 () = none := by
-  obtain ⟨ran, out⟩ := playAtWith_numbered Verity.Flock.Plain.ops s first σ ω
-  rw [show (playAt s first σ ω).1 () = _ from out]
-  exact protocol_absent (live_follows s _ first ω) ran lt (by simpa [playAt] using omitted)
 
 end FlockArgument

@@ -21,8 +21,6 @@ phase samples fail its check, it throws right after the send whose reply it refu
   rep's sends.
 -/
 
-set_option autoImplicit false
-
 /-! ## The deployed programs' throws (no lane types) -/
 
 namespace FlockComplete.CutThrow

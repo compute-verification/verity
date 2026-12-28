@@ -27,8 +27,6 @@ on every run the code leaves without a complete history. `simulates` (`Run/Simul
 Core's run.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.Discharge.Exec Verity Verity.Game

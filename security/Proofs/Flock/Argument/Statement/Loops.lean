@@ -9,8 +9,6 @@ What a `forIn`, a `mapM` or a guard of `Flock.V` that returned says of its resul
 (`fold_set`, `forIn_set`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open FlockSoundness

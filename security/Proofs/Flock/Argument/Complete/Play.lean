@@ -9,8 +9,6 @@ is `honestReply` as a function of the messages delivered to its turn (`honestArg
 delivered every earlier message, so their number is the turn's position.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument

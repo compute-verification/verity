@@ -46,8 +46,6 @@ crosses three differences between Core's turns and the deployed session:
   deployed prover hands over the files.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity.Flock.Argument FlockDeploy

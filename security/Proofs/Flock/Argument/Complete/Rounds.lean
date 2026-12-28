@@ -10,8 +10,6 @@ closed forms (`Zc.tEnd`, `Lc.tEnd`, `Rs.tEnd`, `Lg.out`) are the table game's co
 are the plan.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument

@@ -26,8 +26,6 @@ import Proofs.Flock.Soundness.Discharge.Exec.Retained
 With it `session_sound` rests on `Scope`, `RecordReads` and that the spec retains rounds.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model

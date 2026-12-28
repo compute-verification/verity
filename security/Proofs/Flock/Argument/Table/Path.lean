@@ -9,7 +9,7 @@ import security.Definitions.Argument
 so its transcript is the play's whole path.
 
 * `Path g`: **the verifier's observations**, every message and every coin from the root of `g` to an output.
-  `path g s c` is the path of the strategy `s` on the coins `c`, and its output is the play's (`out_path`).
+  `path g s c` is the path of the strategy `s` on the coins `c`.
 * `shvzk_of_views`: `Verity.Security.SHVZK` of a game for an honest prover `honest : Wit → Tp → Strategy g` over a
   uniform tape, with transcript `path`, from a view model at each of the honest verifier's coin vectors `Cv`: the law
   of the honest transcript is a reading (`read`) of the model's real view (`hreal`), and the model's real view is
@@ -17,8 +17,6 @@ so its transcript is the play's whole path.
   closeness is `η`. `Coins g` itself holds coins after every message, so a member that reads the prover's messages is
   a verifier that chooses its coins: `Cv` and `coins : Cv → Coins g` name the coin vectors fixed in advance.
 -/
-
-set_option autoImplicit false
 
 namespace FlockArgument
 
@@ -40,20 +38,6 @@ def path : (g : Game α) → Strategy g → Coins g → Path g
   | @Game.coin _ C _ _ k, s, c =>
     let c' : C × ((x : C) → Coins (k x)) := c
     ⟨c'.1, path (k c'.1) (s c'.1) (c'.2 c'.1)⟩
-
-/-- The output a path ends at. -/
-def Path.out : (g : Game α) → Path g → α
-  | .ret a, _ => a
-  | .send _ k, p => Path.out (k p.1) p.2
-  | @Game.coin _ _ _ _ k, p => Path.out (k p.1) p.2
-
-/-- **A path's output is the play's.** -/
-theorem out_path : ∀ (g : Game α) (s : Strategy g) (c : Coins g), Path.out g (path g s c) = play g s c
-  | .ret _, _, _ => rfl
-  | .send _ k, s, c => out_path (k s.1) s.2 (c s.1)
-  | @Game.coin _ C _ _ k, s, c =>
-    let c' : C × ((x : C) → Coins (k x)) := c
-    out_path (k c'.1) (s c'.1) (c'.2 c'.1)
 
 variable {Wit Tp : Type}
 

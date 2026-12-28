@@ -16,8 +16,6 @@ which the masked record holds zeros.
 * `pushed_eq`: the bytes the link digest covers are the messages' own.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument

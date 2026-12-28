@@ -21,8 +21,6 @@ whose sample is a printable value (`Good`: every object a well-formed tree, ever
   coins at its two positions.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock.Argument FlockSoundness.Refine FlockLevel3

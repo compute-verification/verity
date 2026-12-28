@@ -25,8 +25,6 @@ salts; none reads a hiding property of the salts. `Refine.leaf512` is `hm96-sha5
 which ignores its salt) are the unsalted leaf `H(encode row)`.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.Discharge.Exec Verity Verity.Game

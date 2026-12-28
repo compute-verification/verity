@@ -18,8 +18,6 @@ proof's coins after a refused opening, leaves `L` so.
 * `Play g Ω`: a strategy of `g` with `Ω` read as the coins of its play (`Draws`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Game

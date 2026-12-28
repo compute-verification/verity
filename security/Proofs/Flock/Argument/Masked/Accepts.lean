@@ -14,8 +14,6 @@ import Proofs.Flock.Argument.Masked.Prover
 * `complete_of_masked_fitted`: **masked completeness at Core's run** for `honestReplyZkR`, within `δZk t`.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument

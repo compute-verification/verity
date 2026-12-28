@@ -23,8 +23,6 @@ decidable, and `planAgreesZ'_of_schedule` proves it wherever `Zk.schedule` accep
 the kernel at each `m`). `planAgreesZ` gives `Plan.PlanAgreesZ` at every setting `Masked.setting` builds.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Game FlockSoundness FlockSoundness.Model FlockSoundness.Accounting

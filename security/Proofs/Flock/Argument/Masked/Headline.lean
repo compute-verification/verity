@@ -15,8 +15,6 @@ and the family over first messages (`KnowledgeSound.family`). Soundness is the k
 witness satisfies, so it holds with `Masked.knowledgeError` at every `K ≥ 1`.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge

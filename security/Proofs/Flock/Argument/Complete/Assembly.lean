@@ -16,8 +16,6 @@ repetition's replay (`Complete/Replay.lean`):
 * `verify_of`: `Plain.verify`'s accept from its four steps.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model

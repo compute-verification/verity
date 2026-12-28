@@ -22,20 +22,14 @@ the same simulation in the other direction (`Sim.prob_le` bounds every live prov
   tape. The simulation adds nothing to `δ`.
 * `path_law_of_live`: if the honest live prover's transcript is, in law over its tape, a reading of a view,
   so is the simulated prover's, by the composed reading. This is the premise `hreal` of `shvzk_of_views`.
-* `RunComplete`, `complete_run`: **completeness at Core's run.** `RunComplete` says the honest reply function
+* `RunComplete`: **completeness at Core's run.** `RunComplete` says the honest reply function
   of the Flock rounds makes `Rounds.Protocol.interact (protocol s)` return the verdict one except with
-  probability `δ` over the live coins, at a first message of the verifier. It is open
-  (`Complete/Reply.lean`). From it the table game rejects the strategy the simulation gives that reply
-  function (`Scope.strategy`, the one `session_sound` bounds) with probability at most `δ`:
-  `RunComplete.liveProver` is the `LiveProver`. `complete_run` also takes the refinement's two premises:
-  `TapesDecode`, which `tapesDecode` proves for `hm96` leaves at retained rounds, and `RecordReads`, which
-  `recordReads` (`Run/Record.lean`) proves at the record's own wire and digest.
+  probability `δ` over the live coins, at a first message of the verifier (`complete_of_setting`,
+  `Complete/Setting.lean`). `RunComplete.liveProver` is the `LiveProver` it gives.
 
 `coins`, `read`, `path_strategy` and `expect_le` extend the deployed `FlockSoundness.Game.Sim`, in its
 namespace: they are facts of every simulation and read nothing of this directory but `Coins` and `Path`.
 -/
-
-set_option autoImplicit false
 
 namespace FlockSoundness.Game.Sim
 
@@ -166,22 +160,11 @@ variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {m 
 /-- **Completeness at Core's run**, at the verifier's first message `first`: on every valid witness and tape,
 Core's run of the Flock rounds against the reply function `honest z x` ends with the verdict one with
 probability at least `1 − δ` over the live coins. `first` holds the coin tree's root and key. At a `first`
-after which no run is accepted this holds only with `δ ≥ 1` (`RunComplete.one_le_of_refused`), so it is a
+after which no run is accepted this holds only with `δ ≥ 1`, so it is a
 statement about the first messages the verifier accepts. -/
 def RunComplete (s : Setting) (valid : Wit → Prop) (honest : Wit → Tp → Rounds.Reply Ask) (first : Rounds.Message)
     (δ : ℝ) : Prop :=
   ∀ z, valid z → ∀ x, 1 - δ ≤ Claims.Pr (accepts s (honest z x) first)
-
-open Classical in
-/-- **At a first message the verifier refuses, completeness at the run is empty**: if no run at `first` is
-accepted and some witness is valid, `δ ≥ 1`. -/
-theorem RunComplete.one_le_of_refused (h : RunComplete s valid honest first δ)
-    (hrefused : ∀ prover ω, ¬ accepts s prover first ω) {z : Wit} (hz : valid z) (x : Tp) : 1 ≤ δ := by
-  have h0 : Claims.Pr (accepts s (honest z x) first) = 0 := by
-    rw [Claims.Pr_congr (q := fun _ => False) fun ω => iff_false_intro (hrefused _ ω), Claims.Pr_false]
-  have := h z hz x
-  rw [h0] at this
-  linarith
 
 /-- **Completeness at Core's run of the profile `o`**: `RunComplete` with the profile a parameter. `RunComplete` is it at
 the plain profile. -/
@@ -223,19 +206,6 @@ noncomputable def RunComplete.liveProver (h : RunComplete s valid honest first �
         Claims.Pr fun ω => Verified s t (Draws.out _ _ (draws dg (honest z x) s w first) ω) :=
       Claims.Pr_mono fun ω hacc => accepts_verified dg w sc hread hacc
     rwa [Draws.pr_out, prob_toReal] at hmono
-
-/-- **Completeness of the table game from completeness at Core's run.** The game rejects the strategy the
-code refinement gives the honest reply function with probability at most `δ`, at every tape. -/
-theorem complete_run (h : RunComplete s valid honest first δ) (dg : ByteArray → ByteArray)
-    (w : Wire s.spec.mPts) (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hleaf : Hm96 t)
-    (htape : TapesDecode sc dec one fin)
-    (hread : RecordReads dg s w) :
-    Security.Complete (fun (_ : Unit) z => valid z)
-      (fun _ z x => sc.strategy dg w hleaf htape (honest z x) first) id (fun σ c _ => play (sc.table.game H512 enc512 leaf512) σ c)
-      (fun _ out => out.accepted = true)
-      (fun _ z ev => ∀ x, prPlay (sc.table.game H512 enc512 leaf512)
-          (sc.strategy dg w hleaf htape (honest z x) first) (fun c => ev (x, c)) ≤ δ) :=
-  (h.liveProver dg w sc hread).complete _
 
 end Run
 

@@ -24,8 +24,6 @@ game's statement is a block R1CS (`Model.Statement`). This module joins the two.
   `t.statement l` when the rows open.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting Verity Verity.Game

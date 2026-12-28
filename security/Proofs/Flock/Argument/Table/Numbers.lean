@@ -20,8 +20,6 @@ knowledge error. The size of `soundError` under a bound on the finders' collisio
 of this file: it is `soundError_le_found` evaluated outside Lean, a sum of square roots at the schedule's levels.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.Discharge.Exec Verity Verity.Game

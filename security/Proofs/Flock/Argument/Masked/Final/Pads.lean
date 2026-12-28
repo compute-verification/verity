@@ -16,8 +16,6 @@ import Proofs.Flock.Claims.ZK.FinPads
   query round (`repPZk_exact`), so `padsAt_eqZ`.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy

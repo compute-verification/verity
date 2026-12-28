@@ -12,8 +12,6 @@ reads its x-free facts about the model (`Composed.honestAt_r1ab` …, `Replay.Zc
 The model's reads are `Masked/Sources/Reads.lean`'s.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy
@@ -149,7 +147,6 @@ theorem srcZ_fc :
 
 end Zc
 
-
 /-! ## The lincheck's fields -/
 
 section Lc
@@ -180,7 +177,6 @@ theorem lcH_zk (tr : FlockComplete.Trace) (i : ℕ) :
 
 include hc
 
-
 /-- **The model's honest lincheck message is the prover's** at Core's coins, wherever the circuit fold returns `full`
 (the deployed `lcH_msg`). -/
 theorem lcH_msgZ {full : Array _root_.Flock.F128}
@@ -200,7 +196,6 @@ theorem lcH_msgZ {full : Array _root_.Flock.F128}
     (FlockComplete.Replay.pushes_size _ _) (zwZ s t z c w cell) (bitsZ_z hc z c w cell) (lcZ s t z c r) full
     (FlockLevel3.fold_size t _ _ _ full hfold) hfold hi
   exact (lcH_zk c w cell r (trZ t w cell) i).trans hm.symm
-
 
 theorem srcZ_lc (k : Fin 2) {full : Array _root_.Flock.F128}
     (hfold : t.circuitFold.fold ((lcZ s t z c r).ca 0)
@@ -259,7 +254,6 @@ theorem srcZ_zp {i : ℕ} (hi : i < 64) :
   exact congrArg FlockLevel3.GF128.val ((e.trans hz).trans hv.symm)
 
 end Lc
-
 
 /-! ## The ring switch's field -/
 

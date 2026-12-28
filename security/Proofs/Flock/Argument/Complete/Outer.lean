@@ -21,8 +21,6 @@ after the six elements of `r_skip`: the round at index 1 of the repetition's str
 * `pr_outerOne_le`: its probability over the live coins is at most `2 (m - 13) / 2^128`.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock.Argument FlockSoundness.Refine FlockLevel3

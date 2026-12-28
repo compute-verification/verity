@@ -9,8 +9,6 @@ a region per port, whatever the public file. `plain_kLog`: `Plain.setup` holds t
 registered dimensions.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Flock FlockSoundness FlockSoundness.Discharge

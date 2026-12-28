@@ -17,8 +17,6 @@ each port is one row of one instance, its gates carrying the bits at the row's m
 proves.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Flock FlockLevel3 FlockSoundness FlockSoundness.Model FlockSoundness.Discharge

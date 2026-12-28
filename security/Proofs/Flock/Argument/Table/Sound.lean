@@ -9,8 +9,6 @@ import Proofs.Core.Game.Rerun
 (`PlainTable.soundError`). The statement is fixed; nothing here quantifies over statements.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.Discharge.Exec Verity Verity.Game

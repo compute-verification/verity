@@ -10,8 +10,6 @@ import Proofs.Flock.Soundness.Discharge.ZkExec.Verify
 round closing on a squeeze of its own count, and the frames' squeezes are the plan's (`sqs_repFrames`).
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument.Masked
 
 open FlockSoundness.Refine FlockSoundness.Discharge.Exec FlockSoundness.Discharge.ZkExec

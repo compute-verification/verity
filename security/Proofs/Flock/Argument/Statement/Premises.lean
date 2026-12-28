@@ -8,8 +8,6 @@ import evidence.Constructions.Flock.Session
 about a setting's run starts from: `Plain.setup`'s, `Statement.table`'s and `Table.ports`'.
 -/
 
-set_option autoImplicit false
-
 namespace FlockArgument
 
 open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model
