@@ -1,9 +1,9 @@
 import constructions.PoUB.Honest
 import security.Proofs.Dataflow
 
-/-! The run of the graph against any strategy: its turns one after another, an accepted run's
-    messages, and which messages the coins before them fix. ONE execution each, or the executions
-    of one strategy as the coins vary; no assumption. -/
+/-! The run of the graph against any prover: its turns one after another, an accepted run's messages,
+    and which messages the coins before them fix. ONE execution each, or the executions of one prover
+    as the coins vary; no assumption. -/
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Rounds Rounds.Execution
@@ -15,7 +15,7 @@ def said (h : Log) : List (Option Message) := h.filterMap fun
   | .turn _ _ _ y => some y
   | .choice .. => none
 
-/-- One turn of a chain against a strategy: the action reads the graph's input and every reply so far. -/
+/-- One turn of a chain against a prover: the action reads the graph's input and every reply so far. -/
 def turn (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (h : Log) (a : ∀ n, Action I n) : Log :=
   ((σ.record p input (a (h.length + 1)) ((some [] :: said h).mapM id)).run h).2
 
@@ -88,19 +88,19 @@ theorem said_turn (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (h
     said (turn σ p input h a) = said h ++ [reply σ p input h a] := by
   simp [turn,reply,Strategy.record,StateT.run,said,List.filterMap_append]
 
-/-- The log after the first m messages of a strategy's run. -/
+/-- The log after the first m messages of a prover's run. -/
 def logAt (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
   (moves S "prover" "attester" ((kinds D.windows).take m)).foldl (turn σ "prover" (coins ω)) []
 
-/-- The messages of a strategy's run, before the verdict; none where a party aborted. -/
+/-- The messages of a prover's run, before the verdict; none where a party aborted. -/
 def transcript (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
   said (logAt S D σ ω (kinds D.windows).length)
 
-/-- The words of every message of a strategy's run, an aborted message's none. -/
+/-- The words of every message of a prover's run, an aborted message's none. -/
 def words (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) : List (List Nat) :=
   decs S ((transcript S D σ ω).map fun m => m.getD [])
 
-/-- **An accepted run's messages pass the verifier's check.** ONE execution, any strategy; no
+/-- **An accepted run's messages pass the verifier's check.** ONE execution, any prover; no
     assumption. -/
 theorem accepted (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S D σ ω = some [true]) :

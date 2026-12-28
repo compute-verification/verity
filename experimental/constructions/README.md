@@ -6,22 +6,24 @@ seconds. `ForcedReads/` was the first; copy its shape.
 
 ## The constructions
 
-Each row: the library, what it implements, its headline, the hypotheses of that headline by kind, and
-the theorem tying it to the deployed check (`security/Proofs/Constructions/…/Refines.lean`, in the
-Mathlib package). The entry at the top of each `Name.lean` is the place to read; this table only
-points. "ONE" is a statement about one execution, "COUNT" a count over executions.
+Each row: the library, what it implements, its headline, the headline's hypotheses by kind (The entry,
+below), and the theorem tying it to the deployed check, in the Mathlib package
+(`security/Proofs/Constructions/`). The entry at the top of each `Name.lean` is the place to read; this
+table only points. "ONE" is a statement about one execution, "COUNT" a count over executions.
 
 | Library | Implements | Headline | Hypotheses of the headline | Deployed check |
 |---|---|---|---|---|
 | `Spot` | SPOT, any number of stages, over any base argument | `sound_circuit` (COUNT); `stage_calls` (ONE) | none beyond the leaf interface `Extracted` and the design's `Coverage` | joined to Flock in `security/Proofs/Flock/Argument/Spot/` |
-| `PearlPlus` | proof of useful work | `sound` (COUNT over salt and sample; `sound_tenth` at 44 draws) | sampler idealized with error η (`Within`); collisions returned | `Pouw/Refines.lean` `refines_declared`, `Pouw/RefinesSound.lean` `deployed_sound` (one pass; no theorem yet makes a deployed prover a prover of the library's graph) |
-| `PoUB` | proof of useful bandwidth, sketch receipts | `headline` (COUNT over the attester's coins); `point` with no hypothesis | sampler `Fair` (proved for the digit sampler and, in the refinement, for the deployed one) | `Poub/RefinesDecoded.lean` `refines_decoded`, `Poub/RefinesSampler.lean` `samplerFair`, `deployed_headline` (same caveat as Pearl+) |
-| `ForcedReads` | forced memory reads with resealing | `headline` (COUNT over memory and each pass's coins; young decoded pairs counted); `valley`, `valley_bits` | codec a uniform permutation and H idealized, each named with its error; hardware bound on the device; resealing rules; `YoungWriter` (a condition on who wrote a young pair's data: see the entry) | none: a new construction |
-| `PoUS` | proof of useful space | `headline` (COUNT over memory and addresses); `valley` | family of memories with the codec idealized; hardware bound (bits retained, bits obtained before the deadline). Applies to no deployed point: see the entry | `Pous/Refines.lean` `refines` (breaks returned) |
-| `Wipe` | the memory attester's wipe | `erasure` (COUNT over runs of the graph) | labels and the reads' derivation idealized; hardware bound on the device; trust in the attester; forgery returned | `Wipe/Refines.lean` `refines` (the uncounted check; converse false) |
-| `Network` | network accounting, the period check | `payload` (a pair of executions, error 0); `leak` (COUNT) | trust in the device (`Honest`), hardware (`Observes`, `Fits`, `Mediated`); forgery returned | `Network/Refines.lean` `refines` (rows form; converse false) |
-| `Registration` | the registration log | `head_binds` (ONE; or a collision) | none | `Registration/Refines.lean` `refines_iff` |
-| `Policy` | the policy check | `check_iff`, `core` (ONE) | none | `Policy/Refines.lean` `refines_iff` |
+| `PearlPlus` | proof of useful work | `sound` (COUNT over both challenges); `sound_tenth` at 44 draws | primitive idealized: the sample, error η (`Within`) | `Pouw/Refines.lean` `refines_declared`, `Pouw/RefinesSound.lean` `deployed_sound` |
+| `PoUB` | proof of useful bandwidth | `headline` (COUNT over the attester's coins); `point` with no hypothesis left | primitive idealized: the sampler (`Fair`, proved for the digit sampler and for the deployed one) | `Poub/RefinesDecoded.lean` `refines_decoded`, `Poub/RefinesSampler.lean` `samplerFair`, `deployed_headline` |
+| `ForcedReads` | forced memory reads with resealing | `headline` (COUNT over memory and each pass's coins); `valley`, `valley_bits` | primitives idealized: the codec and H, each with its error; hardware bound; the resealing rules; `YoungData` (a young pair's data are K-bit blocks: a restriction on the prover, `Toy.wide_not_writer`; the rest of `YoungWriter` is derived, `youngWriter_of_run`) | none: a new construction |
+| `PoUS` | proof of useful space | `headline` (COUNT over memories and addresses); `valley` | primitive idealized: the codec; hardware bound (bits retained, bits obtained before the deadline); collision returned. Not established for the deployed codec: see the entry | `Pous/Refines.lean` `refines` |
+| `Wipe` | the memory attester's wipe | `erasure` (COUNT over prior contents, reads and labels) | primitives idealized: the labels' function and the reads' derivation; trust in the devices; hardware bound; forgery returned | `Wipe/Refines.lean` `refines` (the uncounted check; converse false) |
+| `Network` | network accounting, the period check | `payload` (ONE pair of executions); `leak` (COUNT) | trust in the attester (`Device.Honest`); hardware bound (`Device.Observes`, `Fits`, `Mediated`); break returned | `Network/Refines.lean` `refines` (rows form; converse false) |
+| `Registration` | the registration log | `head_binds` (ONE pair of logs) | collision returned | `Registration/Refines.lean` `refines_iff` |
+| `Policy` | the policy check | `check_iff` (ONE); `core` | none (`check_iff`); `Security.Registered`, still to be proved (`core`) | `Policy/Refines.lean` `refines_iff` |
+
+For `PearlPlus` and `PoUB` no theorem yet makes a deployed prover a prover of the library's graph.
 
 Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Flock/Argument/`
 and their verifier as one dataflow for both is `evidence/Constructions/Flock/Verifier/`.
@@ -34,9 +36,9 @@ In reading order, each with one job and a header of two to five lines saying wha
 - `Name/Codec.lean` (or whatever the construction's primitive is): what it is, its law, a toy instance.
 - `Name/Protocol.lean`: the messages and the verifier's check as pure functions, and the protocol as a
   graph of Core's (`verity/protocols/Dataflow.lean`). Say exactly which primitive Core lacks, if one.
-- `Name/Honest.lean`: the honest prover as a `Strategy` (import `security.Proofs.Protocols.Strategy`); an
+- `Name/Honest.lean`: the honest prover, a `Strategy` (import `security.Proofs.Protocols.Strategy`); an
   accepted and a rejected run by `#guard`.
-- `Name/Sound.lean`: what acceptance establishes for any strategy on Core's execution, and which
+- `Name/Sound.lean`: what acceptance establishes for any prover on Core's execution, and which
   values are fixed before which coins, derived from the run (`FixedBy`). ONE execution; no assumption.
 - `Name/Count.lean`: the counting over executions with the primitives idealized, about a device that is
   any functions. It imports the primitive and Core's counting, not the protocol.
@@ -51,8 +53,8 @@ In reading order, each with one job and a header of two to five lines saying wha
   and `Rules.lean`, the resealing rules; `Staged.lean`, the device whose steps fall between the run's
   messages, and `Encoding.lean` and `Digests.lean`, its count; `Seeds.lean`, the reads' seeds counted; `Passes.lean`, the
   count over a run of passes; `Runs.lean`, the headline's hypotheses read off the run; `Earlier.lean`, H at an earlier
-  pass's seed charged as a load; `Charged.lean`, the headline for a device answered there by the run's H; `Writers.lean`, the writer of a pass in a run;
-  `Valley.lean`, the parameter point).
+  pass's seed charged as a load; `Charged.lean`, the headline for a device answered there by the run's H; `Writers.lean`, the writer of a pass in a run; `Young.lean`, `YoungWriter` split by kind;
+  `Valley.lean`, the parameter point; `Figures.lean`, its figures in a reader's units).
 
 Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One
 namespace, `Constructions.Name` (module `constructions.Name`). A definition or theorem stays only while a final statement, the entry or an instance reads
@@ -60,14 +62,27 @@ it. A docstring says what the statement means in one or two lines, in the presen
 
 ## The entry
 
-At most about 70 lines, in three parts: (i) what is fixed before what, and what the prover can still
-choose after each challenge; (ii) what acceptance establishes, each line marked as about one execution
-or a COUNT over executions, with its error and its hypotheses; (iii) how Verity would use it, or
-the first missing hypothesis.
+At most about 80 lines: a title, two to six lines on what the parties do and the graph, then three parts
+under the same headings in every library.
 
-A hypothesis is one of: no assumption; an explicit break the theorem returns; an idealized primitive,
-named, with its error term; trust in a named device; a restriction on the kind of computation the
-adversary may perform (never in a headline); a `Prop` still to be proved.
+1. `(i) What the prover has to solve`. "Fixed before each challenge", then "Still the prover's choice".
+2. `(ii) What acceptance establishes`. One item a theorem: its name, ONE execution or COUNT, for which
+   prover, what a COUNT is counted over, its statement and error, its hypotheses by kind. The check
+   passed, the bound holds with a primitive idealized, and the bound applies to this implementation are
+   kept apart. Then "Not established".
+3. `(iii) How Verity uses it`. The theorem of Verity's it supplies, or the first missing hypothesis; the
+   deployed check; the parameter point, with units; "Do not conclude".
+
+A hypothesis is of one of these kinds, named in these words: no assumption; break returned (which one);
+primitive idealized (named, with its error); trust in a device (named); hardware bound (stated);
+restriction on what the prover computes (never in a headline); `Prop` still to be proved.
+
+The same word for the same thing: any prover, or any ONE prover where its coins vary (`Strategy` is only
+an identifier); the verifier, and the check it computes; the memory or network attester; the declaration;
+a commitment, a root only where it is a Merkle tree's; a challenge, one message of fresh bits, and coins,
+all the random bits of a run; a reply, an opening where it opens a commitment; a share of the runs;
+wrong, since incorrect is said of proof blocks; a set for membership, a sequence for order, a
+distribution for probabilities. Parameters stay out of a construction's name.
 
 ## Building and auditing
 

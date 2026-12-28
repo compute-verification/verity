@@ -27,10 +27,9 @@ private theorem scale (P Q h L n η : Nat) (positive : 0 < P) (key : Q * 100 ≤
         Nat.mul_le_mul_left _ (Nat.add_le_add_right (Nat.mul_le_mul_right _ key) _)
     _ = L * (n + 100 * η) * P := by rw [Nat.mul_assoc L, Nat.add_mul]; congr 2; ac_rfl
 
-/-- **The headline at 44 draws.** COUNT over both challenges, any ONE prover: the runs accepted with
-    no draw over the bound while the wrong tiles hold at least one tenth of the tickets are at most
-    1/100 of all runs, and η sources for each first challenge. The schedule's share for a run with a
-    draw over the bound is above one, which no set of tickets reaches. Idealized: the sample, error η. -/
+/-- **The parameter point.** COUNT over both challenges, any ONE prover: the runs accepted with no draw
+    over the bound while the wrong tiles hold at least a tenth of the tickets are at most 1/100 of the
+    runs, and η sources for each first challenge. Primitive idealized: the sample, error η. -/
 theorem sound_tenth (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d : Message)
     (C1 sources : List Message) (η : Nat)
     (within : ∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (dec S.width ticket) = some T →

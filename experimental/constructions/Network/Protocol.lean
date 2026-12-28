@@ -1,16 +1,8 @@
 import verity.protocols.accounting.Attestation
 
-/-! Network accounting, by attested records: the messages, the verifier's check of one period, and
-    the protocol as a graph of Core's.
-
-    A period is a sequence of windows of one link. The developer declares a registration for each
-    window; the attester signs, for each window, a certificate of each of the link's three records and
-    the head of the rows it committed in each direction; the verifier holds each signed head to the
-    window's registration.
-
-    Core's `Rounds.network` fixes the declaration before the report. Here the registrations name the
-    roots the attester signed, so the report is first; the graph is built from Core's actions, and
-    Core lacks no primitive. -/
+/-! The messages, the verifier's check of one period, and the protocol as a graph of Core's. Core's
+    `Rounds.network` fixes the declaration before the report. Here the registrations name the roots the
+    attester signed, so the report is first; Core lacks no primitive for it. -/
 set_option autoImplicit false
 namespace Constructions.Network
 open Rounds
@@ -29,13 +21,10 @@ structure Stamp (Word : Type) where
   «end» : End
   window : Nat
 
-/-- What a deployment fixes. Words are digests, roots and sessions; a registration is the developer's
-    record of what a window's audited circuit reads. The primitives: the attester's signature of a
-    digest under a stamp (`verify`), the digest of a rows head (`head`: the stamp, the schedule, the
-    wiring, the root), the domain of a window's rows (`domain`: the stamp, the schedule), the
-    commitment to a window's rows, one sequence of bits a tick (`commit`), a registration's digest
-    (`id`) and whether it names a root under a domain (`names`). No law is taken: each failure of a
-    primitive is a break a theorem returns. -/
+/-- What a deployment fixes. Words are digests, roots and sessions; a registration is the prover's record
+    of what a window's audited circuit reads. `head` is the digest of a rows head, `domain` a window's
+    rows' domain, `commit` the commitment to its rows, one sequence of bits a tick, `names` whether a
+    registration names a root under a domain. No law is assumed: each failure is a break returned. -/
 structure Scheme where
   Word : Type
   Key : Type
@@ -68,7 +57,7 @@ structure Params where
   schedule : S.Word
   units : Nat
 
-/-- The developer's declaration: a registration for each window and for each compute audit. -/
+/-- The prover's declaration: a registration for each window and for each compute audit. -/
 structure Declaration where
   windows : List S.Reg
   audits : List S.Reg
@@ -164,11 +153,9 @@ def verdict (K : Wire S) (p : Params S) : List Message → Bool
 
 variable {I : Inputs} {X Y : Type}
 
-/-- **The protocol**, in the order of a deployment. The attester sends its report, having read no
-    message. The prover declares its registrations, which name the report's roots. The verifier
-    flips the coins of the audits, which this check does not read: they mark that the declaration
-    is fixed before them. The prover sends the audits' answers, and the verifier tests the report,
-    the declaration and the answers. -/
+/-- **The protocol**, in the order of a deployment: the report, the declaration, the audits' coins, the
+    answers, the verdict. This check does not read the coins: they mark that the declaration is fixed
+    before them. -/
 def graph (K : Wire S) (p : Params S) (attester prover v : Party) (seen : I attester X) (observe : X → Message)
     (work : I prover Y) (declare : Y → Message → Option Message) (coin : I v Message × Nat)
     (answer : Y → List Message → Option Message) : Graph I 0 :=

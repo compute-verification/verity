@@ -1,11 +1,8 @@
 import constructions.PoUB.Headline
 
-/-! A sampler that is fair, and the deployed parameter point as a value of the headline.
-
-    The sampler `digits B` opens every receipt of a window with no more receipts than samples, and
-    otherwise draws one receipt for each sample: a base-B digit of the closing coin, reduced modulo
-    the number of receipts. Its coins are the numbers below B^s. `digits_fair` counts its misses;
-    `point` is the count at 2^64-ary digits, 1,024 samples, windows of at most 2^32 receipts. -/
+/-! The digit sampler, which is fair, and the parameter point as a value of the headline. `digits B`
+    opens every receipt of a window with no more receipts than samples, and otherwise draws one for
+    each sample: a base-B digit of the closing coin, reduced modulo the number of receipts. -/
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity
@@ -73,10 +70,9 @@ theorem unword_word : ∀ (w c : Nat), c < 2 ^ w → unword (word w c) = c
     rw [ih,Nat.testBit_zero]
     by_cases odd : c % 2 = 1 <;> simp [odd] <;> omega
 
-/-- **The digit sampler is fair.** COUNT over the coins below B^s; no assumption. If a set of more
-    than a/b of U receipts leaves the rest at most p/q of a digit's B values (`per`, a fact of the
-    numbers), the coins whose sample misses the set are at most (p/q)^s of the coins; and none
-    misses it when every receipt is opened. -/
+/-- **The digit sampler is fair.** COUNT over the coins below B^s; no assumption. If a set of more than
+    a/b of U receipts leaves the rest at most p/q of a digit's values (`per`), the coins whose sample
+    misses the set are at most (p/q)^s of the coins, and none when every receipt is opened. -/
 theorem digits_fair (S : Scheme) (D : Session) (B a b p q num den : Nat) (sample : S.sample = digits B)
     (reads : ∀ c < B ^ D.samples, read S c = c)
     (per : ∀ U w, D.samples < U → U ≤ D.cap → a * U < b * w → w ≤ U → q * ((U - w) * (B / U + 1)) ≤ p * B)
@@ -135,7 +131,7 @@ theorem digits_fair (S : Scheme) (D : Session) (B a b p q num den : Nat) (sample
       _ ≤ (num * q ^ D.samples) * B ^ D.samples := Nat.mul_le_mul_right _ pow
       _ = q ^ D.samples * (num * B ^ D.samples) := by rw [Nat.mul_comm num,Nat.mul_assoc]
 
-/-! The deployed point: digits of 64 bits, 1,024 samples a window, windows of at most 2^32 receipts,
+/-! The deployed parameters: digits of 64 bits, 1,024 samples a window, windows of at most 2^32 receipts,
     more than 2.71% wrong, an error of 2^-40. -/
 
 /-- A set of more than 2.71% of at most 2^32 receipts leaves at most 97.30% of a 64-bit digit's
@@ -160,11 +156,9 @@ theorem per_point (U w : Nat) (cap : U ≤ 2 ^ 32) (many : 271 * U < 10000 * w) 
 theorem pow_point : 9730 ^ 1024 * 2 ^ 40 ≤ 1 * 10000 ^ 1024 := by decide +kernel
 
 set_option exponentiation.threshold 70000 in
-/-- **The deployed point.** COUNT over the attester's coins, for any ONE strategy: with 1,024 samples
-    a window drawn by 64-bit digits of the closing coin and windows of at most 2^32 receipts, the runs
-    that are accepted while more than 2.71% of the session's receipts are wrong are at most 2^-40 of
-    the runs, for any number of windows and any sizes the prover picks. No hypothesis but the
-    sampler being `digits (2^64)`: `Fair` is proved for it. -/
+/-- **The parameter point.** COUNT, any ONE prover, no hypothesis left: with 1,024 samples a window by
+    64-bit digits and windows of at most 2^32 receipts, the runs accepted while more than 2.71% of the
+    session's receipts are wrong are at most 2^-40 of the runs, for any number of windows. -/
 theorem point (S : Scheme) (D : Session) (σ : Rounds.Execution.Strategy) (Cs : List (List Nat))
     (sample : S.sample = digits (2 ^ 64)) (width : S.coinWidth = 65536) (samples : D.samples = 1024)
     (cap : D.cap = 2 ^ 32) (long : Cs.length = 2 * D.windows + 1)

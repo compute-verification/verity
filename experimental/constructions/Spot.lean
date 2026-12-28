@@ -7,6 +7,7 @@ import constructions.Spot.Core
 import constructions.Spot.Instance
 import constructions.Spot.Honest
 import constructions.Spot.Calls
+import constructions.Spot.Satisfiable
 
 /-! # SPOT over a sequence of stages
 

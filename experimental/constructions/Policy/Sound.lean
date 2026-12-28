@@ -23,10 +23,9 @@ private theorem length_le_sum {G : Type} (w : G → Nat) : ∀ xs : List G, (∀
     simp only [List.length_cons, List.map_cons, List.sum_cons]
     omega
 
-/-- **Core's executable policy holds of an accepted declaration**, where every gate is charged at
-    least one operation and no gate's value is empty: a block has at most `gamma` gates and at
-    most `num * gamma / den` charged sources. This is the hypothesis `ok` of Core's
-    `Security.policy`. -/
+/-- **Core's executable policy holds of an accepted declaration**, where no gate's cost or width is 0: a
+    block has at most `gamma` gates and at most `num * gamma / den` charged sources. This is the
+    hypothesis `ok` of Core's `Security.policy`. -/
 theorem policy_true (ok : check l c = true) (charged : ∀ g, 1 ≤ c.cost g) (wide : ∀ g, 1 ≤ c.width g) :
     c.circuit.policy c.registered c.blockOf l.gamma (l.num * l.gamma / l.den) = true := by
   obtain ⟨pos, all⟩ := check_iff.mp ok
@@ -59,10 +58,9 @@ theorem accepted (σ : Strategy) {read : Message → Option (Declared Op)} {prov
   have pass : policy read l d = true := by simpa using yes
   exact (Option.any_eq_true ..).mp pass |>.imp fun _ h => h
 
-/-- **Core's `Security.policy` at an accepted declaration.** Where the registered inputs hold the
-    registered values (`pinned`, Core's `Registered`, which registration and the proof supply), each
-    source a block reads is its own, one of at most `num * gamma / den` charged ones, or an input
-    that holds its registered value. -/
+/-- **Core's `Security.policy` at an accepted declaration.** Where the registered inputs hold their
+    registered values (`pinned`), each source a block reads is its own, one of at most
+    `num * gamma / den` charged ones, or an input that holds its registered value. -/
 theorem core {X V : Type} {θ : X → V} {ref : c.circuit.Gate → Option X} {values : c.circuit.Gate → V}
     (ok : check l c = true) (charged : ∀ g, 1 ≤ c.cost g) (wide : ∀ g, 1 ≤ c.width g) (names : ∀ g, c.registered g = (ref g).isSome)
     (pinned : Security.Registered θ ref values) (j : Fin c.blocks) :

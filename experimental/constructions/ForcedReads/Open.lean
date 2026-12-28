@@ -1,6 +1,7 @@
 import constructions.ForcedReads.Join
 import constructions.ForcedReads.Earlier
 import security.Definitions.Complexity
+import verity.circuits.Evaluation
 
 /-! What is open, with exact statements, and what is proved toward each.
 
@@ -27,7 +28,10 @@ def bitsOf (width x : Nat) : Fin width → Bool := fun i => x.testBit i
     executions when `runs` lists keys, seeds and indices uniformly. A `Prop` still to be proved: a
     bound below one at work below an encode's is a lower bound on circuits for an explicit function.
     `headline` is this claim with the codec's permutation and H idealized, where work is counted in
-    calls: Core's gates output one bit and include no such gate. Time is not in either. -/
+    calls: Core's gates output one bit and include no such gate. Time is not in either. By kind: a
+    property of a concrete primitive, no hypothesis of any theorem here; the headline takes in its place
+    the two idealizations it names. A bound below one at work below an encode's is an explicit circuit
+    lower bound, and no bound is free of `space` (`region_floor`). -/
 def Region {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (S : Scheme) (n width : Nat)
     (runs : List (ReadRun n)) (bound : Nat → Nat → Nat × Nat) : Prop :=
   ∀ (space work : Nat) (data : Fin n → Nat) (held : (Fin n → Nat) → Fin space → Bool)
@@ -36,6 +40,28 @@ def Region {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bool) → Bo
         (fun r => Sum.elim (bitsOf width r.2.1) (bitsOf width r.2.2.val)))
       (fun r => bitsOf width (S.hash r.2.1 (S.codec.encode (r.1 r.2.2) (data r.2.2)))) work →
     hits runs E * (bound space work).2 ≤ (bound space work).1 * runs.length
+
+/-- **No bound below one in #runs holds at the digest's width.** If `Region` holds, then at `space` the
+    digest's width and no gates its bound is at least 1/#runs: a device that holds one run's digest
+    answers that run with its input wires alone. So `Region` cannot be read at zero error, and no
+    `bound` is free of `space`. ONE execution; no assumption. -/
+theorem region_floor {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (S : Scheme) (n width : Nat)
+    (runs : List (ReadRun n)) (bound : Nat → Nat → Nat × Nat)
+    (region : Region eval S n width runs bound) (data : Fin n → Nat) {w : ReadRun n} (mem : w ∈ runs) :
+    (bound width 0).2 ≤ (bound width 0).1 * runs.length := by
+  let dig (r : ReadRun n) := bitsOf width (S.hash r.2.1 (S.codec.encode (r.1 r.2.2) (data r.2.2)))
+  let q : CircuitDescription Op := ⟨width,fun _ => .input,width,id,.empty⟩
+  have empty : q.computedGates = [] :=
+    List.eq_nil_iff_forall_not_mem.mpr fun g h => Bool.false_ne_true (List.mem_filter.mp h).2
+  have := region width 0 data (fun _ => dig w) (· = w) ⟨q,by simp [empty],Sum.inl,id,fun u eq => by
+    subst eq
+    funext j
+    exact q.evaluate_input eval _ j rfl⟩
+  have one : 1 ≤ hits runs (· = w) := by
+    unfold hits
+    rw [List.countP_eq_length_filter]
+    exact List.length_pos_of_mem (List.mem_filter.mpr ⟨mem,by simp⟩)
+  exact Nat.le_trans (Nat.le_trans (Nat.le_of_eq (Nat.one_mul _).symm) (Nat.mul_le_mul_right _ one)) this
 
 /-! Decode calls: one read, the device answering with the encoding. -/
 
@@ -201,12 +227,40 @@ theorem decoded_true (family : List (Fin n → Fin q)) (unique : family.Nodup) (
     `found` of the executions. For `rests` every sequence of n permutations of the q words, each once,
     and `hidden ρ j` the word that ρ_j sends to d j, the bound to prove is
     found · (q − t) ≤ t · (#reads · #rests): each call names the hidden word of its key with probability
-    at most 1/(q − t), since the answers so far are values of ρ off it. It needs the list of the
-    permutations of Fin q and a count of its fibers, which Core does not have. -/
+    at most 1/(q − t), since the answers so far are values of ρ off it. By kind: an idealized
+    primitive's error, the codec's permutation searched adaptively for a preimage, error t/(q − t) a
+    read; it is no hypothesis of `headline`, which answers a decode away from the pair's word by `away`,
+    and `decoded_true` adds it to the count when the true inverse answers instead. Evaluated at q = 4
+    (`Toy.perms4`); a proof for every q needs the list of the permutations of Fin q and a count of its
+    fibers, which Core does not have. -/
 def Search (family : List (Fin n → Fin q)) (held : (Fin n → Fin q) → Fin N)
     (ask : Fin N → Fin n → List (Fin q) → Fin n × Fin q) (d : Fin n → Fin q)
     (rests : List (Fin n → Fin q → Fin q)) (hidden : (Fin n → Fin q → Fin q) → Fin n → Fin q) (t found : Nat) : Prop :=
   ((everyRead family).flatMap fun u => rests.map (Prod.mk u)).countP (fun x =>
     finds d x.2 (hidden x.2) x.1.1 (ask (held x.1.1) x.1.2) t) ≤ found
+
+/-! `Search` at a point, by evaluation: one key, four words, every permutation of them, the data 2, and
+    a device whose call is adaptive (the word after the number of answers plus the first answer).
+    The bound holds at t = 1, 2, 3, and the search is not zero: on 18 of the 96 executions one call
+    names the hidden word, where `away` and the true inverse answer differently. -/
+namespace Toy
+
+def perms4 : List (Fin 1 → Fin 4 → Fin 4) := ((lists 4 4).filter (·.Nodup)).map fun l _ c => l.getD c.val 0
+def d4 : Fin 1 → Fin 4 := fun _ => 2
+def hidden4 (ρ : Fin 1 → Fin 4 → Fin 4) (j : Fin 1) : Fin 4 := ((List.finRange 4).find? fun w => ρ j w == d4 j).getD 0
+def family4 : List (Fin 1 → Fin 4) := (List.finRange 4).map fun w _ => w
+def ask4 (_ : Fin 1) (_ : Fin 1) (got : List (Fin 4)) : Fin 1 × Fin 4 := (0,Fin.ofNat 4 (got.length + (got.headD 0).val))
+
+#guard perms4.length == 24
+/-- `Search` at q = 4: t calls name the hidden word on 0, 18, 32 and 44 of the 96 executions at
+    t = 0 … 3, each within t/(q − t) of them. -/
+theorem search4 (t : Fin 4) :
+    Search family4 (fun _ => (0 : Fin 1)) ask4 d4 perms4 hidden4 t.val ([0,18,32,44].getD t.val 0) ∧
+      [0,18,32,44].getD t.val 0 * (4 - t.val) ≤ t.val * (4 * 24) := by
+  unfold Search; revert t; decide +kernel
+#guard ((everyRead family4).flatMap fun u => perms4.map (Prod.mk u)).countP (fun x =>
+  finds d4 x.2 (hidden4 x.2) x.1.1 (ask4 0 x.1.2) 1) == 18
+
+end Toy
 
 end Constructions.ForcedReads
