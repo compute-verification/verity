@@ -5,12 +5,21 @@ import constructions.ForcedReads.Honest
     violating it when either rule is dropped, and what "cannot carry another block's encoding" needs of
     the codec.
 
-    A read in flight. A read is checked under the key its block had when its index was sent (`view`), so
-    a re-key between a read's index and its digest does not change what the read must answer, and the
-    prover, which starts both, keeps the old encoding until its read is done. The read is credited by
-    the block's state at the moment its index was sent. -/
+    A read in flight. A read is checked under the key its block had when its index was sent
+    (`read_under_key_at_index`), so a re-key between a read's index and its digest would not change
+    what the read must answer, and the prover, which starts both, keeps the old encoding until its read
+    is done. The read is credited by the block's state at the moment its index was sent. In the graph a
+    read's three messages are consecutive. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
+open Rounds.Execution
+
+/-- **A read answers under the commitment and key in use when its index was sent**, whatever its seed
+    and digest. One execution; no assumption. -/
+theorem read_under_key_at_index (v : View) (j s h c σ : Nat) (data : v.data.lookup j = some c)
+    (key : v.keys.lookup j = some σ) :
+    view [.read] [[j],[s],[h]] v = some ({v with reads := v.reads ++ [⟨j,c,σ,s,h⟩]},[]) := by
+  simp [view,data,key]
 
 /-- A sequence of events, each with its time. -/
 abbrev Timed := List (Nat × Event)

@@ -155,12 +155,12 @@ private theorem opened_holds (S : Scheme) (reads : List Read) : ∀ (ts ws : Lis
   | cons t ts ih =>
     intro ws ok
     match ws, ok with
-    | B :: salt :: ws, ok =>
-      simp only [opened,Bool.and_eq_true,Option.any_eq_true,decide_eq_true_eq] at ok
-      obtain ⟨⟨r,at_,holds⟩,rest⟩ := ok
+    | B :: salt :: E :: ws, ok =>
+      simp only [opened,Bool.and_eq_true,Option.any_eq_true] at ok
+      obtain ⟨⟨r,at_,checks⟩,rest⟩ := ok
       intro u mem
       rcases List.mem_cons.mp mem with rfl | mem
-      · exact ⟨r,B,salt,at_,holds⟩
+      · exact ⟨r,B,salt,at_,((r.checks_iff S B salt E).mp checks).1⟩
       · exact ih ws rest u mem
 
 /-- **What the check establishes**: the messages parse into a view, and every read the sample coin
@@ -335,6 +335,16 @@ def Toy.late (r : Nat) : Codec Nat Nat Nat where
       unfold Toy.p at *; omega
     show (B / Toy.p * Toy.p + (a + σ) % Toy.p) / Toy.p * Toy.p +
       Toy.undo Toy.square r (((B / Toy.p * Toy.p + (a + σ) % Toy.p) % Toy.p + Toy.p - σ % Toy.p) % Toy.p) = B
+    rw [q,m,back]
+    unfold Toy.p; omega
+  encode_decode σ E := by
+    have lt := Toy.undo_square_lt r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p) (Nat.mod_lt _ (by decide))
+    have back := Toy.iter_undo r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p) (Nat.mod_lt _ (by decide))
+    generalize Toy.undo Toy.square r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p) = u at lt back
+    have q : (E / Toy.p * Toy.p + u) / Toy.p = E / Toy.p := by unfold Toy.p at *; omega
+    have m : (E / Toy.p * Toy.p + u) % Toy.p = u := by unfold Toy.p at *; omega
+    show (E / Toy.p * Toy.p + u) / Toy.p * Toy.p +
+      (Toy.iter Toy.root r ((E / Toy.p * Toy.p + u) % Toy.p) + σ) % Toy.p = E
     rw [q,m,back]
     unfold Toy.p; omega
 

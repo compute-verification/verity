@@ -58,23 +58,44 @@ theorem codec_32_seconds : Rounds 100 11 read 32000 (minutes 5) ∧ Rounds 1000 
 theorem codec_121_seconds : Rounds 100 25 read 121000 (minutes 5) ∧ Rounds 1000 81 read 121000 (minutes 25) := by
   decide
 
-/-! The measured node: E = 6.4 s, P = 26 s, free 2.8%. The period is 25.6 s. With T = 67 ms the model
-    gives 2.8% at E = 6.4 s for a lifetime of 6 minutes, where 6.4 s is not the valley: 4.9 s is, at
-    2.7%. For 6.4 s to be the valley and 2.8% its value, the node's read time must be about 90 ms and
-    its lifetime about 457 s, which is the second fact. The note states neither the lifetime nor the
-    node's read time; which of the two it means is not decided here. -/
+/-! The measured node: E = 6.4 s, P = 26 s, free 2.8%, "anything from 3.7 to 11 s within 10% of that".
+    The period is 25.6 s. On the node the lifetime is not a constant: it is the period over the young
+    share measured at that period, 5.2 minutes at P = 18 s and 7.1 minutes at P = 40 s. Below, the
+    lifetime at other periods is the line through those two points, an interpolation of two
+    measurements and no measurement: 11·L = 2,406,000 + 228·E milliseconds at P = 4E.
+
+    With it the best E of the grid is 6.0 s, and 6.4 s is within 1% of it; 3.7 s and 11 s are within
+    10%. The value at 6.4 s is 2.87%, which rounds to 2.9% where the note has 2.8%. With a constant
+    lifetime of 6 minutes the model gives 2.8% at 6.4 s, and its valley is 4.9 s at 2.7%. -/
+
+/-- Eleven times the interpolated lifetime at encode cost E. -/
+def lifetime11 (E : Nat) : Nat := 2406000 + 228 * E
+
+/-- free on the measured node = `numM / denM`. -/
+def numM (T E : Nat) : Nat := T * (4 * lifetime11 E) + E * min (lifetime11 E) (44 * E)
+def denM (E : Nat) : Nat := 4 * lifetime11 E * E
+
+/-- free at E is at most a/b of free at E'. -/
+def Within (a b T E E' : Nat) : Prop := numM T E * denM E' * b ≤ numM T E' * denM E * a
+
+instance (a b T E E' : Nat) : Decidable (Within a b T E E') := by unfold Within; infer_instance
 
 set_option maxRecDepth 100000 in
-theorem measured_at_67 : period 6400 = 25600 ∧ Rounds 1000 28 read 6400 (minutes 6) ∧
+theorem measured_interpolated : period 6400 = 25600 ∧
+    (∀ i, i < 300 → Within 1 1 read 6000 (100 * (i + 1))) ∧ Within 101 100 read 6400 6000 ∧
+    Within 11 10 read 3700 6000 ∧ Within 11 10 read 11000 6000 ∧
+    (2 * 29 - 1) * denM 6400 ≤ 2000 * numM read 6400 ∧ 2000 * numM read 6400 < (2 * 29 + 1) * denM 6400 := by
+  decide
+
+set_option maxRecDepth 100000 in
+theorem measured_constant_lifetime : Rounds 1000 28 read 6400 (minutes 6) ∧
     ¬ NoWorse read (minutes 6) 6400 4900 ∧ Rounds 1000 27 read 4900 (minutes 6) ∧
     OnGrid read (minutes 6) 4900 := by unfold OnGrid; decide
-
-set_option maxRecDepth 100000 in
-theorem measured_at_90 : Rounds 1000 28 90 6400 457000 ∧ OnGrid 90 457000 6400 := by unfold OnGrid; decide
 
 end Verity.ForcedReads.Numbers
 
 namespace Verity.ForcedReads
+open Rounds.Execution
 
 /-- The blocks the reads of a run name, in order. -/
 def readsOf (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : Option (List Nat) := do

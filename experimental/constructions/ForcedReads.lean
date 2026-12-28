@@ -42,10 +42,13 @@ E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s
   the prover that does one encode for all blocks. A state halfway through a seed-first encode is per
   block and as large as the encoding, so holding it is dominated by holding the encoding. For a codec
   that encodes word by word the bound to expect is `wordwise`: held share over one minus recomputed
-  share. `space_or_work` and `held_or_recomputed` consume the claim.
+  share. `space_or_work` and `held_or_recomputed` consume the claim. `Region` bounds space (a share
+  of memory) for data chosen before the keys. For credited blocks that is what (i) gives; for young
+  blocks it fails (stacking), and they are the second term of the cost model.
 - In the model of `Credit` (a hardware hypothesis: the chip holds at most c blocks' encodings, and a
   read is computed from an encoding on the chip): a sequence of reads forces at least `credit` loads
-  under every policy and every cut into windows (`credit_le_loads`). ONE execution of a policy.
+  under every policy and every cut into windows (`credit_le_loads`). ONE execution of a policy. It
+  bounds traffic (a share of memory bandwidth), not space.
 
 ## (iii) How Verity would use it
 
@@ -54,5 +57,4 @@ credited blocks, `credit` loads, each one block of memory traffic or one encode.
 is `Numbers`: free = T/E + (1/4)·min(1, 4E/L), 1.3% at E = 10 s for 25-minute data, 3.0% at 4.5 s for
 5-minute data. The first missing hypothesis is `Region` for the deployed codec and H; the second is the
 hardware hypothesis of `Credit`; the third is a codec at 4.5 to 10 s an encode, which does not exist.
-The graph takes the events as declared: Core lacks a loop whose length a party decides during the run.
-`Strategy` is restated from `evidence/Proofs/Reference/Play.lean`, which no library of the package holds. -/
+The graph takes the events as declared: Core lacks a loop whose length a party decides during the run. -/

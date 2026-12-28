@@ -4,7 +4,10 @@
     the encodings of at most c blocks; a read's digest is computed from its block's encoding on the
     chip; an encoding not on the chip gets there by a load, which is one block of traffic from memory
     or one encode. A policy chooses what the chip holds after each read. Only reads of credited blocks
-    (Expiry) enter the sequence. -/
+    (Expiry) enter the sequence.
+
+    The credit bounds traffic: blocks moved onto the chip, a share of memory bandwidth. It says nothing
+    of space; what is held between reads is `Region`'s question (Sound), a share of memory. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 

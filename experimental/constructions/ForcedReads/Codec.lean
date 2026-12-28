@@ -1,4 +1,6 @@
-/-! A codec: an encoding of a block under a seed that decoding inverts, and a toy Sloth for runs. -/
+/-! A codec: an encoding of a block under a seed, a bijection that decoding inverts, and a toy Sloth
+    for runs. A block is one word here. A block of k bits is a sequence of words, each encoded under the
+    block's key and its position; recomputing part of a block is then recomputing some of its words. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 
@@ -6,6 +8,7 @@ structure Codec (Seed Block Enc : Type) where
   encode : Seed → Block → Enc
   decode : Seed → Enc → Block
   decode_encode : ∀ σ B, decode σ (encode σ B) = B
+  encode_decode : ∀ σ E, encode σ (decode σ E) = E
 
 namespace Toy
 
@@ -25,6 +28,12 @@ theorem root_lt : ∀ x, x < p → root x < p := by decide
 
 set_option maxRecDepth 100000 in
 theorem square_root : ∀ x, x < p → square (root x) = x := by decide
+
+set_option maxRecDepth 100000 in
+theorem square_lt : ∀ y, y < p → square y < p := by decide
+
+set_option maxRecDepth 100000 in
+theorem root_square : ∀ y, y < p → root (square y) = y := by decide
 
 def iter (f : Nat → Nat) : Nat → Nat → Nat
   | 0, x => x
@@ -48,6 +57,19 @@ theorem undo_iter (r : Nat) : ∀ x, x < p → undo square r (iter root r x) = x
     show square (undo square r (iter root r (root x))) = x
     rw [ih _ (root_lt x h), square_root x h]
 
+theorem undo_square_lt (r : Nat) : ∀ x, x < p → undo square r x < p := by
+  induction r with
+  | zero => exact fun _ h => h
+  | succ r ih => exact fun x h => square_lt _ (ih x h)
+
+theorem iter_undo (r : Nat) : ∀ x, x < p → iter root r (undo square r x) = x := by
+  induction r with
+  | zero => exact fun _ _ => rfl
+  | succ r ih =>
+    intro x h
+    show iter root r (root (square (undo square r x))) = x
+    rw [root_square _ (undo_square_lt r x h), ih x h]
+
 /-- The toy Sloth: the seed masks the block's residue first, then r square roots. The quotient by p is kept. -/
 def sloth (r : Nat) : Codec Nat Nat Nat where
   encode σ B := B / p * p + iter root r ((B % p + σ) % p)
@@ -59,6 +81,16 @@ def sloth (r : Nat) : Codec Nat Nat Nat where
     have q : (B / p * p + a) / p = B / p := by unfold p at *; omega
     have m : (B / p * p + a) % p = a := by unfold p at *; omega
     show (B / p * p + a) / p * p + (undo square r ((B / p * p + a) % p) + p - σ % p) % p = B
+    rw [q, m, back]
+    unfold p; omega
+  encode_decode σ E := by
+    have lt := undo_square_lt r (E % p) (Nat.mod_lt _ (by decide))
+    have back := iter_undo r (E % p) (Nat.mod_lt _ (by decide))
+    generalize undo square r (E % p) = u at lt back
+    have q : (E / p * p + (u + p - σ % p) % p) / p = E / p := by unfold p at *; omega
+    have m : ((E / p * p + (u + p - σ % p) % p) % p + σ) % p = u := by unfold p at *; omega
+    show (E / p * p + (u + p - σ % p) % p) / p * p +
+      iter root r (((E / p * p + (u + p - σ % p) % p) % p + σ) % p) = E
     rw [q, m, back]
     unfold p; omega
 

@@ -1,33 +1,10 @@
 import constructions.ForcedReads.Protocol
-import security.Properties.Execution
+import evidence.Proofs.Reference.Play
 
-/-! A prover as a strategy on Core's execution, the honest one, and runs by evaluation. -/
+/-! The honest prover as a strategy (`Rounds.Execution.Strategy`) on Core's execution, and runs by evaluation. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Rounds Rounds.Execution
-
-/-- A prover: its reply to everything delivered to its turns so far, this turn's arguments last.
-
-    This and `Strategy.play` are, definition for definition, those of
-    `evidence/Proofs/Reference/Play.lean`, which no library of the lake package holds. -/
-abbrev Strategy := List (List Message) → Option Message
-
-/-- The arguments of party p's reached turns, in order. -/
-def delivered (p : Party) (h : Log) : List (List Message) := h.filterMap fun
-  | .turn _ q (some xs) _ => if q = p then some xs else none
-  | _ => none
-
-/-- One action against the strategy. Every other party follows the graph. -/
-def Strategy.record {I : Inputs} (σ : Strategy) (p : Party) (input : Nat → Provider I Id) {n : Nat}
-    (op : Action I n) (args : Option (List Message)) : StateM Log (Option Message) := fun h =>
-  let i := nextTurn h op.party
-  let y := args.bind fun xs => if op.party == p then σ (delivered p h ++ [xs]) else op.respond (input i) xs
-  (y,h ++ [.turn i op.party args y])
-
-/-- The run of a graph against the strategy, on Core's interpreter. -/
-def Strategy.play {I : Inputs} {X Y : Type} (σ : Strategy) (p : Party) (input : Nat → Provider I Id)
-    (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) :=
-  interactFlow g (fun op => op) (σ.record p input) select x
 
 /-- The verifier's coins by its turn's number, and no plan: the prover is the strategy. -/
 def coins (ω : Nat → Nat) (i : Nat) : Provider Ask Id := fun

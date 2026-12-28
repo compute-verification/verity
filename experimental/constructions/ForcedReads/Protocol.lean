@@ -72,10 +72,27 @@ def Read.Holds (S : Scheme) (r : Read) (B salt : Nat) : Prop :=
 instance (S : Scheme) (r : Read) (B salt : Nat) : Decidable (r.Holds S B salt) := by
   unfold Read.Holds; infer_instance
 
-/-- The openings of the sampled reads, in the sample's order: a data word and a salt each. -/
+/-- What the verifier computes on an opened read: the commitment, H of the opened encoding, and one
+    decode. It never encodes. -/
+def Read.checks (S : Scheme) (r : Read) (B salt E : Nat) : Bool :=
+  r.commitment == S.commit B salt && r.digest == S.hash r.seed E && S.codec.decode r.key E == B
+
+/-- **The check is the relation**: it passes exactly when the relation holds and the opened encoding is
+    the data's under the key. -/
+theorem Read.checks_iff (S : Scheme) (r : Read) (B salt E : Nat) :
+    r.checks S B salt E = true ↔ r.Holds S B salt ∧ E = S.codec.encode r.key B := by
+  simp only [Read.checks,Read.Holds,Bool.and_eq_true,beq_iff_eq]
+  constructor
+  · rintro ⟨⟨c,h⟩,d⟩
+    have e : E = S.codec.encode r.key B := by rw [← d,S.codec.encode_decode]
+    exact ⟨⟨c,e ▸ h⟩,e⟩
+  · rintro ⟨⟨c,h⟩,e⟩
+    exact ⟨⟨c,e ▸ h⟩,by rw [e,S.codec.decode_encode]⟩
+
+/-- The openings of the sampled reads, in the sample's order: a data word, a salt and the encoding each. -/
 def opened (S : Scheme) (reads : List Read) : List Nat → List Nat → Bool
   | [], [] => true
-  | t :: ts, B :: salt :: ws => (reads[t]?.any fun r => decide (r.Holds S B salt)) && opened S reads ts ws
+  | t :: ts, B :: salt :: E :: ws => (reads[t]?.any fun r => r.checks S B salt E) && opened S reads ts ws
   | _, _ => false
 
 /-- The verifier's check, on the words of every message in order. -/
@@ -102,11 +119,11 @@ structure Plan where
   index : Nat → Nat
 
 /-- What the honest prover holds: each block's data, salt and key, newest first, how many writes it has
-    made, and the data and salt behind each read. -/
+    made, and the data, salt and encoding behind each read. -/
 structure Held where
   blocks : List (Nat × Nat × Nat × Nat) := []
   writes : Nat := 0
-  reads : List (Nat × Nat) := []
+  reads : List (Nat × Nat × Nat) := []
 
 /-- **The honest prover**: its next message after the messages so far, none when it is not its turn. It
     holds E = Encode(σ, B) for every block; `encode` below is that string. -/
@@ -122,10 +139,10 @@ def honest (S : Scheme) (plan : Plan) : List Event → List (List Nat) → Held 
     let (B,_,σ) ← h.blocks.lookup j
     some [S.hash s (S.codec.encode σ B)]
   | .read :: es, [j] :: _ :: _ :: ms, h => do
-    let (B,salt,_) ← h.blocks.lookup j
-    honest S plan es ms {h with reads := h.reads ++ [(B,salt)]}
+    let (B,salt,σ) ← h.blocks.lookup j
+    honest S plan es ms {h with reads := h.reads ++ [(B,salt,S.codec.encode σ B)]}
   | [], [[coin]], h => ((S.sample coin h.reads.length).mapM fun t =>
-      h.reads[t]?.map fun (B,salt) => [B,salt]).map List.flatten
+      h.reads[t]?.map fun (B,salt,E) => [B,salt,E]).map List.flatten
   | _, _, _ => none
 
 /-- The private inputs: the verifier's coins and the honest prover's plan. -/

@@ -18,6 +18,11 @@ globs = ["verity.+", "security.Definitions.+"]
 name = "ExperimentalClaims"
 globs = ["security.Properties.+", "security.Proofs.+", "legacy.+"]
 
+# The strategy layer a construction states its theorems about: exactly the modules it imports.
+[[lean_lib]]
+name = "ExperimentalStrategy"
+globs = ["evidence.Proofs.Reference.Play"]
+
 # One construction, built on its own: forced memory reads.
 [[lean_lib]]
 name = "ForcedReads"
