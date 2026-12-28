@@ -1,5 +1,4 @@
 import CoreOnsiteComposition
-import Proofs.Constructions.Core
 import Proofs.Constructions.Wipe.Counted
 import Proofs.Properties.Composition
 
@@ -7,8 +6,7 @@ import Proofs.Properties.Composition
 # The counted wipe inside `onsite-counted`
 
 `composite_accepts`: an accept of `Core.Onsite.counted` gives an accepted counted wipe, an accepted span and every tie
-`counted_span` takes, read off the composite's own code, with the link the count is on the host's one link (`OneLink`);
-`sound_of_run` is the same for an accepted run of Core's period.
+`counted_span` takes, read off the composite's own code, with the link the count is on the host's one link (`OneLink`).
 -/
 
 set_option autoImplicit false
@@ -306,20 +304,5 @@ theorem composite_accepts {blobs : Array ByteArray} {ps : List Named} {c : ByteA
   exact ⟨kw, List.mem_of_find?_eq_some hkw, ks, List.mem_of_find?_eq_some hks, pj, cw, q,
     ⟨ew, ⟨cn, Network.sized_of_commitmentOf hcn⟩, en⟩, _, _, s, _, profn, S, r, hpw, hcw, hew, hq, hcn, hen, okw, signed,
     count_of oks accepted.2, ⟨t₁, t₂, t₃, (congrArg _ (count_eq accepted.1.order)).trans t₄⟩, registered, node, one⟩
-
-/-- **An accepted run of Core's period holds cases `onsite-counted` accepts** (`Core.AcceptedRun.report`): where the period has
-this composite as an accounting child, on the parameters the declaration states and a report of its blobs, commitment and
-cases. Core reads one report of one party, where the cases come from the prover alone and the devices are named only inside. -/
-theorem sound_of_run {I : Rounds.Inputs} {W : Type} {p v reporter : Rounds.Party} {policy : Rounds.Message → Bool}
-    {accounting : List (Rounds.Graph I 1)} {input : I reporter W} {observe : W → Rounds.Message}
-    {select : Rounds.Message → Option (List Named)}
-    {read : Rounds.Message → Option (Array ByteArray × ByteArray × List Case)}
-    (run : Verity.Constructions.Core.AcceptedRun I p v policy accounting)
-    (mem : Rounds.network reporter v input observe select (fun s m => (read m).any fun x =>
-      Verity.Constructions.Core.accepted (checkedBy x.1 s x.2.1 x.2.2)) ∈ accounting) :
-    ∃ m d s i r x, run.Declared m d ∧ select d = some s ∧ run.SentBy reporter m i r ∧ read r = some x ∧ Holds x.2.2 := by
-  obtain ⟨m, d, s, i, r, x, hd, hs, hr, hx, ok⟩ := run.report mem
-  obtain ⟨_, _, ok⟩ := Verity.Constructions.Core.accepted_iff.1 ok
-  exact ⟨m, d, s, i, r, x, hd, hs, hr, hx, composite_accepts ok⟩
 
 end Verity.Constructions.Wipe.Composite

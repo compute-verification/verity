@@ -2,7 +2,7 @@ import Proofs.Constructions.Registration.Relation
 import Proofs.Constructions.Registration.Verifier
 import Proofs.Constructions.Registration.Sound
 import Proofs.Constructions.Registration.Complete
-import Proofs.Constructions.Registration.Adapter
+import Proofs.Constructions.Registration.Setup
 import Proofs.Constructions.Registration.Encode
 
 /-!
@@ -17,7 +17,8 @@ The check against the model's relation (`Verity.Registration.Valid`, `Complete`)
   how `Facts` differs from the deployed `View.Holds`: only on onsite boundary links that state they are unmediated.
 * `Verifier.lean`: `accepted`, the deployed check, and `denote`, the model's log of a deployed one.
 * `Sound.lean`, `Complete.lean`: the theorems below.
-* `Adapter.lean`: the only file that reads Core: `registeredAtSetup_of` and its two instances, and `sound_of_run`.
+* `Setup.lean`: Core's premise `Security.RegisteredAtSetup` for accepted logs (`registeredAtSetup_of` and its two
+  instances). The check is not yet a graph in Core's language.
 * `Encode.lean`: the format. An entry's canonical JSON determines the entry (`encodes`), and so a head names one log.
 
 Headlines:
@@ -31,7 +32,6 @@ Headlines:
 * `registeredAtSetup`: Core's `RegisteredAtSetup` for runs that share a log's head. `Security.RegisteredAtSetup.agree`
   then gives that two references to one entry read one value. `registeredAtSetup_of_message`: the same for runs whose
   message carries the whole log, without `HeadBinds`.
-* `sound_of_run`: an accepted run of Core's period with this check as a child holds a log that satisfies the relation.
 
 The auditor's figures and keys are public inputs. A builder's compiler is the one its digest names (`compiler`), and
 that this compiler has the registered cap (`Properties.Registration.Caps`) is not checked and not used here.

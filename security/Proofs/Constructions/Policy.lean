@@ -2,7 +2,6 @@ import Proofs.Constructions.Policy.Relation
 import Proofs.Constructions.Policy.Verifier
 import Proofs.Constructions.Policy.Sound
 import Proofs.Constructions.Policy.Complete
-import Proofs.Constructions.Policy.Adapter
 import Proofs.Constructions.Policy.Witness
 
 /-!
@@ -14,10 +13,10 @@ The check flips no coin, and every error is 0.
 
 * `Relation.lean`: `Statement.Holds`, and its executable form (`holds_iff`). The relation is Core's own definition,
   `Security.Within`, and `Verifier.lean` states it of a circuit in Core's gate language, so these two files import Core's
-  definitions; only `Adapter.lean` reads Core's rounds.
+  definitions. No file here reads Core's rounds: the check is not yet a graph in Core's language.
 * `Verifier.lean`: `accepts`, the deployed check; `describe`, a one-bit circuit in Core's gate language, which computes
   what the circuit does (`evaluate_describe`); and `statement`, the statement of a registered circuit, bit by bit.
-* `Sound.lean`, `Complete.lean`, `Adapter.lean`: the theorems below.
+* `Sound.lean`, `Complete.lean`: the theorems below.
 * `Witness.lean`: `satisfiable`, on the Program that `DecodeOne.lean` decodes in the kernel.
 
 Headlines, for a case the check accepts and a registered circuit `d` it declares (`declared`: there is one):
@@ -29,7 +28,6 @@ Headlines, for a case the check accepts and a registered circuit `d` it declares
 * `roots`: every gate taken as registered lies under a root the docket's first record registers.
 * `accepts_iff`: on a case in the check's form, accept is exactly `Complies`. `complete` is the honest half.
 * `satisfiable`: an accepted case at which every premise of `sound` holds, on a Program of one gate.
-* `sound_of_run`: an accepted run of Core's period read a declaration that satisfies the relation.
 
 Not claimed: that the actual computation is the declared circuit, which is SPOT's and the accounting's; and the operations of
 `d`, which this check, reading gates, widths and wires alone, does not fix (`LaysOut`).
