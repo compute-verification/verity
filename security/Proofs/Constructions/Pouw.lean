@@ -57,7 +57,12 @@ version-2 record; runs not of record; an in-process challenger at epoch 0.
 * **Numbers** (`Numbers.lean`, kernel evaluation): at the configurations' 3 samples ε is 78.4556532%; 44 samples are
   the first certified under 1/10 (9.9371981%) and 90 under 1/20 (4.9881494%); one sample gives 99.0000001%.
 * **An honest run** (`Prove/`, compiled evaluation by `pearl-prove`, not the kernel): accepted through `pearl` under
-  Core's `play`, with and without the declared record, from three first challenges.
+  Core's `play`, with and without the declared record, from three first challenges. At 16 tiles and 44 samples, depth
+  2,048: no sample over its bound, ε = 9.9371981%, so `sound_play_tenth` speaks of it; credited 30,144,511 of
+  33,554,432 multiply-accumulates. At depth 1,024 and 1,024 columns one honest tile is over its bound (a row's replayed
+  debit 240 against its cap 236): the per-row inert-work bound there leaves room for five flagged atom-words a row.
+  Such a tile is credited nothing and raises ε, here to 27.1405671%; that honest tiles keep the bound at a given rate
+  is the deployed assumption `HonestTileInertBoundRate`, not proved.
 
 ## (iii) How Verity uses it
 
