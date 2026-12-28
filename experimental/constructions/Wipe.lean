@@ -13,15 +13,15 @@ say is what a prover keeps: it answers from everything it was delivered, the fil
 
 ## (i) What is fixed before what
 
-1. The parameters and the session id (the graph's input).
-2. The attester draws its secret, a wire no one else reads. Counted: the network attester's start mark.
-   The attester sends the prover the fill; the prover acknowledges.
-3. Then the attester draws its coins, which name the k reads, and sends the verifier its commitment.
-4. Read by read the attester names a label and the prover answers. After a late answer it names
-   nothing more; a wrong answer in time is its abort.
-5. The attester sends the prover its record and signature, the prover relays both to the verifier,
-   (counted: the network attester sends the verifier its count of the span,) the attester sends the
-   verifier its openings, and the verifier checks (`accepts`).
+1. The parameters and the session id (the graph's input). The attester draws its secret, a wire no
+   one else reads (counted: the network attester marks the start), and sends the prover the fill; the
+   prover acknowledges.
+2. Then the attester draws its coins, which name the k reads, and sends the verifier its commitment.
+   Read by read it names a label and the prover answers. After a late answer it names nothing more; a
+   wrong answer in time is its abort.
+3. The attester sends the prover its record and signature, the prover relays both to the verifier
+   (counted: the network attester sends its count), the attester sends its openings, and the verifier
+   checks (`accepts`).
 
 `kept_before_coins`, over the runs of ONE prover as the devices' inputs vary, no assumption: the log
 through the acknowledgement is fixed by the secret and the start mark; it does not vary with the coins.
@@ -57,9 +57,8 @@ between its marks, and publishes `threshold` + e bits, certified (`counted_certi
     the counted link is the only way out); and `Joins`, that the prover a server is, accepted on the
     graph with no forgery, is accepted in the count.
   The headline is about one wipe, and says nothing of a tier not declared or of what follows.
-* By evaluation (`Honest.lean`, `Instance.lean`): honest runs accepted, counted or not; a wrong answer,
-  a late answer, an altered record, an untrusted key and a missing mark not accepted; an H200 filled
-  whole publishes 39,068,035,213 + e bits; onsite's list publishes all 2,048.
+* By evaluation (`Honest.lean`, `Instance.lean`): honest runs accepted, counted or not; a wrong, a late,
+  an altered, an untrusted and an unmarked one not; an H200 filled whole publishes 39,068,035,213 + e.
 
 ## (iii) How Verity uses it
 
@@ -69,9 +68,8 @@ hypothesis: a bound on the bits out; the deployed list measures none.
 
 Where the mathematical protocol differs from the deployed one: the session id is the graph's input
 (deployed: the verifier derives and sends it); the fill is one message (deployed: chunks); the record
-holds the times and the mark, and the attester's record turn tests every answer (deployed: a batch
-holds a wrong count and a digest, and each answer is tested at the next index); record and signature
-are relayed as two messages (deployed: one); the count reaches the verifier on the network attester's
-wire (deployed: in the evidence, tied to the attester's span by the composite); the ratio is declared
-and tested (deployed: the largest is computed). `Refines.lean` (the proofs package) ties the deployed
-check to `accepts`. `flow`, `play_turns`: a run of wired turns; ForcedReads' `chain` is its full wiring. -/
+holds the times and the mark, and the record turn tests every answer (deployed: a batch holds a wrong
+count and a digest, and each answer is tested at the next index); record and signature are relayed as
+two messages (deployed: one); the count reaches the verifier on the network attester's wire (deployed:
+in the evidence, tied to its span by the composite); the ratio is declared and tested (deployed: the
+largest is computed). `Refines.lean`, in the proofs package, ties the deployed check to `checks`. -/
