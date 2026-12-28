@@ -89,6 +89,11 @@ Headlines:
   uniform second challenge, Core's `play` of the strategy's own answers accepts and leaves the tiles that are not good
   at the challenge's salt more than `epsilon` of the tickets with probability at most `DELTA`, or `Rewound`, or
   `CoinCollision`; under `SampleUniform`.
+* `play_opened`: **one execution.** An accepted `play` of any strategy's answers is a run whose every asked tile was
+  opened and satisfies `TileEquation`, the deployed tile check's meaning written out. No probability.
+* `sound_play_joint`: the bound over both challenges drawn as the protocol draws them, the first uniform on 224 bytes:
+  an accepted run with more than `epsilon` of the tickets on tiles not good, no `Rewound`, and the run's own premises
+  (`OneOperand`, tickets, `SampleUniform`) has probability at most `DELTA`.
 * `sound_tied`: `sound` with the salt `Coins.saltAt` of the first challenge and the passes' fixed operands' root, or a
   collision among the messages hashed in checking the salt coin's openings (`CoinCollision`).
 * `sound_of_sampleUniform`: `sound` over a uniform second challenge of `L` bytes, under `SampleUniform`.
