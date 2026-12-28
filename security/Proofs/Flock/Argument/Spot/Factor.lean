@@ -5,8 +5,12 @@ import Proofs.Flock.Argument.Spot.Simulate
 /-!
 # A strategy of the composed graph as a stage-two message and session strategies
 
-Statements about ONE execution. `session_heard`: Core's run of Flock's session against a strategy writes the
-messages `ms` whenever each coins turn's coins are `ms`'s and the strategy's reply at each reply turn is `ms`'s.
+Statements about ONE execution, then the count. `session_heard`: Core's run of Flock's session against a strategy
+writes the messages `ms` whenever each coins turn's coins are `ms`'s and the strategy's reply at each reply turn is
+`ms`'s. `accepted_run`: an accepted run of the composed graph, message by message. `factored`: every strategy `τ` of
+the composed graph is the stage-two message `stageReply` and the session strategies `sessionOf`, which replay `τ` on
+a tape that holds what Flock's session has shown; a strategy reads no later coin (`reply_same`). What is asked of
+Core's `normalize` is `Projects`. `two_stage_core_table_strategy` is the count for every strategy.
 -/
 
 set_option autoImplicit false
@@ -428,7 +432,7 @@ theorem accepted_run {src : Interaction Ask "prover" "verifier" (Fin 1) Unit} {g
                   rw [cnt]
                   show ((some (((xs.drop 3).take turns.length).take j)).bind (·[k]?)) = coin k
                   rw [cz']
-                  simp [List.getElem?_take, kj, mat k (by omega), vz'])
+                  simp [kj, mat k (by omega), vz'])
           rw [← hL, (segL _ _ at_).2, np, List.take_append_of_le_length (by rw [kindsOf_length]; omega)] at rs
           show sessionOf g d τ x y (earlier turns (((xs.drop 3).take turns.length).take j) ++
             [((xs.drop 3).take turns.length).take j]) = _
@@ -499,5 +503,57 @@ theorem factored (witness : Ask "prover" Wit) (first second : Ask "verifier" Mes
   rw [session single]
   subst turns_eq
   exact (session_heard _ _ _ _ ω _ mlen each).symm
+
+/-! ## The count against any strategy, from what the normalized `spot` projects -/
+
+section Headline
+
+open Verity.Security.Sampled
+
+variable {Q : Type} {F : Q → Argued}
+
+open Classical in
+/-- **Two-stage SPOT over Flock against any strategy of Core's composed graph, at a registered table: a COUNT.**
+`two_stage_core_table_play` for every strategy `τ`, with `Factored` proved (`factored`): the stage-two message is
+`stageReply` and the session strategies are `sessionOf`. What is asked of the composed graph is `Projects` and
+`0 < n`. -/
+theorem two_stage_core_table_strategy {t : Table} {L : PortLayout (t.chain.circuit (2 * (t.population / 2)))}
+    {key : CircuitStatement (t.chain.circuit (2 * (t.population / 2))) rowCommitment → Q}
+    (registered : t.layout = .ok L) (ok : L.check = true) (sixteen : t.population / 2 = 16) [Fintype Q]
+    (reruns : ℕ) (positive : 1 ≤ reruns)
+    (one : ByteArray) (two : Fin (t.population / 2) → ByteArray)
+    (τ : Strategy)
+    {witness : Ask "prover" Wit} {first second : Ask "verifier" Message × ℕ} {wide : ℕ}
+    {stage : Wit → Fin (t.population / 2) → List (Fin (t.population / 2)) → Option Message}
+    {design : Message → Option ((m : Fin (t.population / 2) → ℕ) ×
+      SPOT.SamplingDesign (Fin (t.population / 2)) (Fin 2) m)}
+    {decode₁ : Message → Option (Fin (t.population / 2))} {decode₂ : Message → Option (Fin 2)}
+    {encode : Message → Message → Fin (t.population / 2) → Fin (t.population / 2) → ℕ → Option Message}
+    (widths : ℕ → ℕ) (turns : List Turn) (check : List Message → Bool) (n : ℕ)
+    (d : Message) (fixed : design d = some (layout t.chain (t.population / 2) (middle t)).design.sampler)
+    (msg₁ : Fin (t.population / 2) → Message) (msg₂ : Fin 2 → Message)
+    (read₁ : ∀ a, decode₁ (msg₁ a) = some a) (read₂ : ∀ r, decode₂ (msg₂ r) = some r)
+    {g : Rounds.Graph Ask 1}
+    (prepared : (normalize (spot witness first second wide stage design decode₁ decode₂ encode n
+      (fun _ => moves widths turns check) none)).graph = .ok g)
+    (pos : 0 < n)
+    (projects : Projects (normalize (spot witness first second wide stage design decode₁ decode₂ encode n
+      (fun _ => moves widths turns check) none)) first second turns
+      (Rounds.spotRequests design decode₁ decode₂ encode none))
+    (sel : Selects F key (middle t) one two)
+    (reads : ∀ (a : Fin (t.population / 2)) (r : Fin 2) (q : Message), encode d (stageReply g d τ (msg₁ a)) a a r.val = some q →
+      Reads (F (key (selected (layout t.chain (t.population / 2) (middle t)) one (two a) a r))).ops
+        (F (key (selected (layout t.chain (t.population / 2) (middle t)) one (two a) a r))).setting turns check q) :
+    BoundOn (prover one two turns fun a r => sessionOf g d τ (msg₁ a) (msg₂ r))
+      (reading (chain_of_table registered).1 (chain_of_table registered).2.1 sel) reruns
+      fun u =>
+        let k := key (selected (layout t.chain (t.population / 2) (middle t)) one (two u.1.1) u.1.1 u.1.2)
+        won g d τ (msg₁ u.1.1) (msg₂ u.1.2) (F k) (u.2.1 k) :=
+  two_stage_core_table_play registered ok sixteen reruns positive one two τ _ _ widths turns check n d fixed msg₁ msg₂
+    read₁ read₂ prepared
+    (factored witness first second wide stage design decode₁ decode₂ encode widths turns check pos prepared projects d
+      msg₁ msg₂ _ τ) sel reads
+
+end Headline
 
 end FlockArgument.Spot
