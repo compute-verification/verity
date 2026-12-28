@@ -2,6 +2,7 @@ import constructions.PearlPlus.Protocol
 import constructions.PearlPlus.Honest
 import constructions.PearlPlus.Count
 import constructions.PearlPlus.Sound
+import constructions.PearlPlus.Complete
 import constructions.PearlPlus.Headline
 import constructions.PearlPlus.Accounting
 import constructions.PearlPlus.Numbers
@@ -13,7 +14,7 @@ import constructions.PearlPlus.Open
 A prover commits salted matrix products in tiles; the verifier draws tiles by their tickets and
 recomputes them. The graph is Core's `Rounds.pouw` (`Protocol.lean`: `graph`): declaration, salt's
 challenge, ticket, sample's challenge, openings, check. The primitives are the fields of `Scheme`:
-the salt's derivation, the Merkle commitment, a tile's leaf, a call's layout, the tile's words (the
+the salt's derivation, the Merkle commitment with its domains, a tile's leaf, a call's layout, the tile's words (the
 salted and noised product over the scheme's ring), the per-row rules, the inert-work bound, and the
 sample's derivation. No law is assumed of any. Core's language lacks no primitive for this.
 
@@ -36,6 +37,9 @@ sample's derivation. No law is assumed of any. Core's language lacks no primitiv
   prover sent: its rows open under the call's root and the declared operand's root, the words are
   `S.product` of them at the salt, their digest opens at the tile's place under the transcript's
   root, and the per-row rules hold. Nothing about a tile not drawn.
+* `checks_of_equations` (`Complete.lean`). ONE execution, no assumption: the check of a ticket's
+  and openings' words passes whenever each drawn tile's equation holds. A refinement of a deployed
+  check, and an honest run, owe the equations alone.
 * `equation_binds`. ONE pair of openings: the same rows and the same bound, or a `Break` of the
   commitment, returned.
 * `Opened.equation`. A tile the prover opens at some sample has values behind the ticket's roots

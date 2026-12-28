@@ -17,7 +17,7 @@ def Opened (c1 : Message) (u : Nat) : Prop :=
   ∃ c2 ∈ sources, ∃ ticket openings T fs ws, σ [[c1]] = some ticket ∧
     σ [[c1], [c1, c2]] = some openings ∧ readTicket (dec S.width ticket) = some T ∧
     accepts S d c1 ticket c2 openings = true ∧ frames (dec S.width openings) = some fs ∧
-    (u, ws) ∈ (picks S T c2).zip fs ∧
+    (u, ws) ∈ (picks S T (unword c2)).zip fs ∧
     tileCheck S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u ws = some true
 
 variable {S σ d sources}
@@ -93,7 +93,7 @@ theorem draws_caught {c1 c2 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = som
   obtain ⟨T'', fs, hT'', hf, -, len, all⟩ := verdicts_some hv
   cases Option.some.inj (hT.symm.trans hT'')
   simp only [f2, Option.map_some, Option.getD_some, over, hv]
-  have few := caught (Opened S σ d sources c1) _ (picks S T c2) fs vs len (fun x m check =>
+  have few := caught (Opened S σ d sources c1) _ (picks S T (unword c2)) fs vs len (fun x m check =>
     ⟨c2, mem, ticket, os, T, fs, x.2, e1, f2, hT, yes, hf, m, check⟩) all
   rw [picks, hits_map] at few
   exact few

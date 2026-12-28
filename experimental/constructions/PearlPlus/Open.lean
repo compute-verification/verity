@@ -38,7 +38,7 @@ def SaltCollides (S : Scheme) (hash : List Nat → Nat) : Prop :=
 attribute [local irreducible] Toy.mix in
 /-- Toward them: both hold of the toy scheme and its hash. -/
 theorem Toy.breakCollides : BreakCollides Toy.scheme Toy.mix := by
-  rintro ⟨root, i, v, v', π, π', differ, h, h'⟩
+  rintro ⟨_, root, i, v, v', π, π', differ, h, h'⟩
   change (Toy.mix π == root && π[i]? == some (Toy.mix v)) = true at h
   change (Toy.mix π' == root && π'[i]? == some (Toy.mix v')) = true at h'
   simp only [Bool.and_eq_true, beq_iff_eq] at h h'
@@ -62,7 +62,7 @@ structure Servable (S : Scheme) (w : Work) (c1 : Message) : Prop where
     dec S.width m = (w.ticket S (S.salt (unword c1) (w.operands.map S.commit))).words
   openings : ∀ c2 m os, w.openings S c1 c2 = some m → m = enc S.width os → dec S.width m = os
   declared : ∀ call ∈ w.calls, call.1 < w.operands.length
-  opens : ∀ vs i v, vs[i]? = some v → S.opens (S.commit vs) i v (S.path vs i) = true
+  opens : ∀ domain vs i v, vs[i]? = some v → S.opens domain (S.commit vs) i v (S.path vs i) = true
   admissible : ∀ c g a b, (c, g, a, b) ∈ w.laid S →
     ∃ words, S.product (S.salt (unword c1) (w.operands.map S.commit)) (S.commit b) c.shape g
       (rowsAt a g.rows) (rowsAt b g.cols) = some words ∧ S.rule c.shape g words = true

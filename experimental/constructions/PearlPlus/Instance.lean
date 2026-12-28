@@ -16,7 +16,7 @@ def acceptedSources (σ : Rounds.Execution.Strategy) : Nat :=
 -- those whose three draws miss tile 0.
 #guard total scheme (work.ticket scheme 0) = 22
 #guard acceptedSources forged = 50
-#guard ((List.range 64).filter fun s => (picks scheme (work.ticket scheme 0) (word 32 s)).all (· != 0)).length = 50
+#guard ((List.range 64).filter fun s => (picks scheme (work.ticket scheme 0) s).all (· != 0)).length = 50
 
 -- Uniform tickets would miss tile 0 on 19^3 of 22^3 sequences, 41.2 sources of 64. The toy sampler is
 -- not uniform: on this event it is 9 sources away, and the headline holds of it with η no less.

@@ -89,10 +89,10 @@ private theorem mapM_mem {α β : Type} (f : α → Option β) : ∀ (l : List �
 theorem verdicts_some {ticket openings : Message} {vs : List Bool}
     (h : verdicts S d c1 ticket c2 openings = some vs) :
     ∃ T fs, readTicket (dec S.width ticket) = some T ∧ frames (dec S.width openings) = some fs ∧
-      0 < total S T ∧ fs.length = (picks S T c2).length ∧
-      ((picks S T c2).zip fs).mapM (fun x : Nat × List Nat =>
+      0 < total S T ∧ fs.length = (picks S T (unword c2)).length ∧
+      ((picks S T (unword c2)).zip fs).mapM (fun x : Nat × List Nat =>
         tileCheck S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T x.1 x.2) = some vs := by
-  unfold verdicts at h
+  unfold verdicts checks at h
   cases hT : readTicket (dec S.width ticket) with
   | none => simp [hT] at h
   | some T =>
@@ -139,7 +139,7 @@ theorem accepted (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
       ticketOf S saltBits sampleBits σ d c1 c2 = some ticket ∧
       readTicket (dec S.width ticket) = some T ∧ 0 < total S T ∧
       accepts S d c1 ticket c2 openings = true ∧
-      ∀ u ∈ picks S T c2, ∃ o inBound,
+      ∀ u ∈ picks S T (unword c2), ∃ o inBound,
         Equation S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o inBound := by
   rw [verdict_eq] at ok
   by_cases h1 : c1.length = saltBits
@@ -157,7 +157,7 @@ theorem accepted (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
           obtain ⟨T, fs, hT, -, pos, len, all⟩ := verdicts_some hv
           refine ⟨ticket, openings, T, rfl, rfl, by simp [ticketOf_eq, h1, e1], hT, pos, yes, fun u mem => ?_⟩
           obtain ⟨j, lt, rfl⟩ := List.getElem_of_mem mem
-          have at_ : ((picks S T c2)[j], fs[j]'(len ▸ lt)) ∈ (picks S T c2).zip fs := by
+          have at_ : ((picks S T (unword c2))[j], fs[j]'(len ▸ lt)) ∈ (picks S T (unword c2)).zip fs := by
             refine List.mem_iff_getElem.mpr ⟨j, by simp [len, lt], ?_⟩
             simp
           obtain ⟨b, hb⟩ := mapM_mem _ _ _ all _ at_
@@ -166,21 +166,22 @@ theorem accepted (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
       · simp [h1, e1, h2] at ok
   · simp [h1] at ok
 
-/-- A break of the commitment: one root and one position open to two values. -/
+/-- A break of the commitment: in one domain, one root and one position open to two values. -/
 def Break (S : Scheme) : Prop :=
-  ∃ root i v v' π π', v ≠ v' ∧ S.opens root i v π = true ∧ S.opens root i v' π' = true
+  ∃ domain root i v v' π π', v ≠ v' ∧ S.opens domain root i v π = true ∧ S.opens domain root i v' π' = true
 
-private theorem opensAll_same (root : Nat) : ∀ (is : List Nat) (os os' : List (List Nat × List Nat)),
-    opensAll S root is os = true → opensAll S root is os' = true →
+private theorem opensAll_same (domain : List Nat) (root : Nat) : ∀ (is : List Nat)
+    (os os' : List (List Nat × List Nat)),
+    opensAll S domain root is os = true → opensAll S domain root is os' = true →
     os.map (·.1) = os'.map (·.1) ∨ Break S
   | [], [], [], _, _ => .inl rfl
   | i :: is, (v, π) :: os, (v', π') :: os', h, h' => by
     simp only [opensAll, Bool.and_eq_true] at h h'
     by_cases same : v = v'
-    · rcases opensAll_same root is os os' h.2 h'.2 with eq | br
+    · rcases opensAll_same domain root is os os' h.2 h'.2 with eq | br
       · exact .inl (by simp [same, eq])
       · exact .inr br
-    · exact .inr ⟨root, i, v, v', π, π', same, h.1, h'.1⟩
+    · exact .inr ⟨domain, root, i, v, v', π, π', same, h.1, h'.1⟩
   | [], _ :: _, _, h, _ => by simp [opensAll] at h
   | [], [], _ :: _, _, h => by simp [opensAll] at h
   | _ :: _, [], _, h, _ => by simp [opensAll] at h
@@ -196,8 +197,8 @@ theorem equation_binds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o
   obtain ⟨c', g', rootB', words', ht', hr', ha', hb', hp', -, -, hw'⟩ := h'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (ht.symm.trans ht'))
   cases Option.some.inj (hr.symm.trans hr')
-  rcases opensAll_same c.rootA g.rows o.a o'.a ha ha' with ea | br
-  · rcases opensAll_same rootB g.cols o.b o'.b hb hb' with eb | br
+  rcases opensAll_same _ c.rootA g.rows o.a o'.a ha ha' with ea | br
+  · rcases opensAll_same _ rootB g.cols o.b o'.b hb hb' with eb | br
     · refine .inl ⟨ea, eb, ?_⟩
       rw [ea, eb] at hp
       cases Option.some.inj (hp.symm.trans hp')
