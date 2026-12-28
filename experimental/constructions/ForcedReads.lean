@@ -1,5 +1,6 @@
 import constructions.ForcedReads.Instance
-import constructions.ForcedReads.Decode
+import constructions.ForcedReads.Numbers
+import constructions.ForcedReads.Open
 
 /-! # Forced memory reads
 

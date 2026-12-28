@@ -1,48 +1,242 @@
-import constructions.ForcedReads.Headline
-import constructions.ForcedReads.Scripted
+import constructions.ForcedReads.Sound
+import constructions.ForcedReads.Count
 
-/-! The device as a prover of Core's graph, for any declared events: the strategy it induces on one
-    execution's memory and H, the messages of that strategy's run, and the join: if the run is accepted
-    and no collision is opened, every sampled read carries H of the encoding the read is of. -/
+/-! HEADER-DEVICE -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
-open Rounds Rounds.Execution Verity.PoUS Ideal
+open Rounds Rounds.Execution Verity.PoUS
 
-/-! The device as a prover of the graph. -/
+/-! The wire. -/
 
-/-- The permutation that exchanges two words. -/
-def swap (a b x : Nat) : Nat := if x = a then b else if x = b then a else x
+private theorem unword_bits (k : Nat) : ∀ x : Nat, unword ((List.range k).map x.testBit) = x % 2^k := by
+  induction k with
+  | zero => intro x; simp [unword,Nat.mod_one]
+  | succ k ih =>
+    intro x
+    have shift : (List.range k).map (x.testBit ∘ Nat.succ) = (List.range k).map (x/2).testBit :=
+      List.map_congr_left fun i _ => by simp [Nat.testBit_succ]
+    have low : (x.testBit 0).toNat = x % 2 := by
+      rw [Nat.testBit_zero]; rcases Nat.mod_two_eq_zero_or_one x with h | h <;> simp [h]
+    rw [List.range_succ_eq_map,List.map_cons,List.map_map,shift]
+    show 2 * unword ((List.range k).map (x/2).testBit) + (x.testBit 0).toNat = _
+    rw [ih,low,Nat.pow_succ,Nat.mul_comm (2^k),Nat.mod_mul]
+    omega
 
-theorem swap_swap (a b x : Nat) : swap a b (swap a b x) = x := by
-  unfold swap; repeat' split
-  all_goals simp_all
+theorem unword_word {w x : Nat} (lt : x < 2^w) : unword (word w x) = x := by
+  rw [word,unword_bits,Nat.mod_eq_of_lt lt]
+
+/-- A message the wire carries at width w: w is positive and every word is below 2^w. -/
+def Wire (w : Nat) (m : List Nat) : Prop := 0 < w ∧ ∀ x ∈ m, x < 2^w
+
+private theorem decN_enc (w : Nat) (pos : 0 < w) : ∀ (ws : List Nat) (f : Nat), (∀ x ∈ ws, x < 2^w) →
+    ws.length ≤ f → decN w f (enc w ws) = ws
+  | [], f, _, _ => by cases f <;> rfl
+  | x :: ws, f+1, small, le => by
+    have len : (word w x).length = w := by simp [word]
+    have e : enc w (x :: ws) = word w x ++ enc w ws := rfl
+    obtain ⟨b,bs,cons⟩ := List.exists_cons_of_ne_nil (l := word w x ++ enc w ws) fun h => by
+      have := congrArg List.length h
+      simp [len] at this
+      omega
+    have step : decN w (f+1) (b :: bs) = unword ((b :: bs).take w) :: decN w f ((b :: bs).drop w) := rfl
+    rw [e,cons,step,← cons,List.take_left' len,List.drop_left' len,unword_word (small x (by simp)),
+      decN_enc w pos ws f (fun y m => small y (by simp [m])) (by simpa using le)]
+
+/-- A message of w-bit words is read back as sent. -/
+theorem dec_enc {w : Nat} {ws : List Nat} (fit : Wire w ws) : dec w (enc w ws) = ws :=
+  decN_enc w fit.1 ws _ fit.2 (by
+    have : ∀ ws : List Nat, (enc w ws).length = w * ws.length := fun ws => by
+      induction ws with
+      | nil => rfl
+      | cons x ws ih => show (word w x ++ enc w ws).length = _; simp [word,ih,Nat.mul_succ]; omega
+    rw [this]
+    exact Nat.le_mul_of_pos_left _ fit.1)
+
+/-- The messages on the wire, each at its own width. -/
+def encs (wd : List Nat) (L : List (List Nat)) : List Message := L.mapIdx fun i m => enc (wd.getD i 0) m
+
+/-- Every message is one the wire carries at its width. -/
+def Fits (wd : List Nat) (L : List (List Nat)) : Prop := ∀ i m, L[i]? = some m → Wire (wd.getD i 0) m
+
+theorem length_encs (wd : List Nat) (L : List (List Nat)) : (encs wd L).length = L.length := by simp [encs]
+
+theorem encs_concat (wd : List Nat) (L : List (List Nat)) (m : List Nat) :
+    encs wd (L ++ [m]) = encs wd L ++ [enc (wd.getD L.length 0) m] := by simp [encs,List.mapIdx_append]
+
+/-- Messages that fit are read back as sent. -/
+theorem decs_encs {wd : List Nat} {L : List (List Nat)} (fits : Fits wd L) : decs wd (encs wd L) = L := by
+  apply List.ext_getElem?
+  intro i
+  simp only [decs,encs,List.getElem?_mapIdx,Option.map_map]
+  cases h : L[i]? with
+  | none => rfl
+  | some m => simpa using dec_enc (fits i m h)
+
+theorem Fits.concat {wd : List Nat} {L : List (List Nat)} {m : List Nat} (fits : Fits wd L)
+    (fit : Wire (wd.getD L.length 0) m) : Fits wd (L ++ [m]) := fun i m' at_ => by
+  by_cases lt : i < L.length
+  · exact fits i m' (by rwa [List.getElem?_append_left lt] at at_)
+  · rw [List.getElem?_append_right (by omega)] at at_
+    have : i = L.length := by
+      rcases Nat.lt_or_ge (i - L.length) 1 with h | h
+      · omega
+      · rw [List.getElem?_eq_none (by simpa using h)] at at_; cases at_
+    subst this
+    simp only [Nat.sub_self,List.getElem?_cons_zero,Option.some.injEq] at at_
+    exact at_ ▸ fit
 
 /-- The bits that hold a number below N: the least w ≥ 1 with N ≤ 2^w. -/
-def bits (N : Nat) : Nat := (N-1).log2 + 1
+def width (N : Nat) : Nat := (N-1).log2 + 1
 
-theorem le_bits (N : Nat) : N ≤ 2^(bits N) := by
+theorem le_width (N : Nat) : N ≤ 2^(width N) := by
   have := Nat.lt_log2_self (n := N-1)
-  unfold bits; omega
+  unfold width; omega
 
-/-- A k-bit value travels in k bits. -/
-theorem bits_two_pow {k : Nat} (pos : 0 < k) : bits (2^k) = k := by
-  have one : 1 ≤ 2^(k-1) := Nat.pow_pos (by decide)
-  have two : 2^k = 2 * 2^(k-1) := by rw [← Nat.pow_succ']; congr 1; omega
-  have : (2^k - 1).log2 = k - 1 := (Nat.log2_eq_iff (by omega)).mpr ⟨by omega,by
-    rw [show k - 1 + 1 = k by omega]; omega⟩
-  unfold bits; omega
-
-theorem fits_bits {N x : Nat} (lt : x < N) : Wire (bits N) [x] :=
+theorem fits_width {N x : Nat} (lt : x < N) : Wire (width N) [x] :=
   ⟨Nat.succ_pos _,fun y mem => by
-    rw [List.mem_singleton.mp mem]; exact Nat.lt_of_lt_of_le lt (le_bits N)⟩
+    rw [List.mem_singleton.mp mem]; exact Nat.lt_of_lt_of_le lt (le_width N)⟩
 
 /-- A commitment of C bits: any function, cut to C bits. -/
 def cut (C : Nat) (commit : Nat → Nat → Nat) (B salt : Nat) : Nat := commit B salt % 2^C
 
-theorem fits_cut (C : Nat) (ws : List Nat) : Wire (bits (2^C)) (ws.map (· % 2^C)) :=
+theorem fits_cut (C : Nat) (ws : List Nat) : Wire (width (2^C)) (ws.map (· % 2^C)) :=
   ⟨Nat.succ_pos _,fun y mem => by
     obtain ⟨x,_,rfl⟩ := List.mem_map.mp mem
-    exact Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.pow_pos (by decide))) (le_bits _)⟩
+    exact Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.pow_pos (by decide))) (le_width _)⟩
+
+/-- **The widths**: the least that hold a block's index below N, a key and a seed below R, a digest
+    below D and a sample coin below `coins`, with commitments of C bits and words opened of O bits. -/
+def wire (N R D C O coins : Nat) : Widths :=
+  { index := width N, commitment := width (2^C), key := width R, seed := width R, digest := width D, coin := width coins,
+    opening := width (2^O) }
+
+/-! A prover that answers from the messages so far, and its run. -/
+
+/-- The strategy that sends `answer` of the words of every message so far, each message at its width. -/
+def scripted (wd : List Nat) (answer : List (List Nat) → List Nat) : Strategy :=
+  fun d => d.getLast?.bind fun xs => some (encAt wd xs.tail (answer (decs wd xs.tail)))
+
+/-- The messages L follow the messages `pre` in the run, for turns given as (the prover's?, its width):
+    each prover's message is `answer` of those before it, each coin is the verifier's next, and the wire
+    carries each at its width. -/
+def Follows (answer : List (List Nat) → List Nat) (ω : Nat → Nat) :
+    List (List Nat) → Nat → List (Bool × Nat) → List (List Nat) → Prop
+  | _, _, [], [] => True
+  | pre, k, (true,w) :: bs, m :: L => answer pre = m ∧ Wire w m ∧ Follows answer ω (pre ++ [m]) k bs L
+  | pre, k, (false,w) :: bs, m :: L => m = [ω k] ∧ Wire w m ∧ Follows answer ω (pre ++ [m]) (k+1) bs L
+  | _, _, _, _ => False
+
+/-- The turns of a run with their widths. -/
+def wturns (W : Widths) (events : List Event) : List (Bool × Nat) :=
+  events.flatMap (fun e => e.turns.zip (e.widths W)) ++ [(false,W.coin),(true,W.opening)]
+
+theorem wturns_fst (W : Widths) (events : List Event) : (wturns W events).map Prod.fst = turns events := by
+  simp only [wturns,turns,List.map_append,List.map_flatMap]
+  congr 1
+  induction events with
+  | nil => rfl
+  | cons e es ih => rw [List.flatMap_cons,List.flatMap_cons,ih]; cases e <;> rfl
+
+theorem wturns_snd (W : Widths) (events : List Event) : (wturns W events).map Prod.snd = widths W events := by
+  simp only [wturns,widths,List.map_append,List.map_flatMap]
+  congr 1
+  induction events with
+  | nil => rfl
+  | cons e es ih => rw [List.flatMap_cons,List.flatMap_cons,ih]; cases e <;> rfl
+
+private theorem drop_cons {A : Type} {l : List A} {k : Nat} {a : A} {r : List A} (d : A) (h : l.drop k = a :: r) :
+    l.getD k d = a ∧ l.drop (k+1) = r := by
+  refine ⟨?_,by rw [← List.drop_drop,h]; rfl⟩
+  have : (l.drop k)[0]? = l[k]? := by rw [List.getElem?_drop]; rfl
+  rw [List.getD_eq_getElem?_getD,← this,h]; rfl
+
+theorem Follows.fits {wd : List Nat} {answer : List (List Nat) → List Nat} {ω : Nat → Nat} : ∀ {bs : List (Bool × Nat)}
+    {pre L : List (List Nat)} {k : Nat}, Follows answer ω pre k bs L → wd.drop pre.length = bs.map Prod.snd →
+    Fits wd pre → Fits wd (pre ++ L)
+  | [], _, [], _, _, _, fits => by simpa using fits
+  | [], _, _ :: _, _, a, _, _ => a.elim
+  | (true,_) :: _, _, [], _, a, _, _ => a.elim
+  | (false,_) :: _, _, [], _, a, _, _ => a.elim
+  | (true,w) :: _, pre, m :: L, _, a, at_, fits => by
+    obtain ⟨hw,rest⟩ := drop_cons 0 at_
+    have := Follows.fits a.2.2 (by simpa using rest) (fits.concat (hw ▸ a.2.1))
+    rwa [List.append_assoc] at this
+  | (false,w) :: _, pre, m :: L, _, a, at_, fits => by
+    obtain ⟨hw,rest⟩ := drop_cons 0 at_
+    have := Follows.fits a.2.2 (by simpa using rest) (fits.concat (hw ▸ a.2.1))
+    rwa [List.append_assoc] at this
+
+private theorem mapM_some {A : Type} : ∀ l : List A, (l.map some).mapM id = some l
+  | [] => rfl
+  | a :: l => by simp [List.mapM_cons,mapM_some l]
+
+/-- **The run of a scripted prover.** If L follows, the log's messages are L, as sent. One execution. -/
+theorem follows_said (S : Scheme) (events : List Event) (answer : List (List Nat) → List Nat) (ω : Nat → Nat) :
+    ∀ (bs : List (Bool × Nat)) (L pre : List (List Nat)) (h : Log), h.length = pre.length →
+      (widths S.widths events).drop pre.length = bs.map Prod.snd →
+      said h = (encs (widths S.widths events) pre).map some →
+      Fits (widths S.widths events) pre →
+      Follows answer ω pre (nextTurn h "verifier") bs L →
+      said ((moves S events (bs.map Prod.fst)).foldl
+          (turn (scripted (widths S.widths events) answer) "prover" (coins ω)) h) =
+        (encs (widths S.widths events) (pre ++ L)).map some
+  | [], [], pre, h, _, _, inv, _, _ => by simpa [moves] using inv
+  | [], _ :: _, _, _, _, _, _, _, f => f.elim
+  | (true,_) :: _, [], _, _, _, _, _, _, f => f.elim
+  | (false,_) :: _, [], _, _, _, _, _, _, f => f.elim
+  | (true,w) :: bs, m :: L, pre, h, len, at_, inv, fits, f => by
+    obtain ⟨hw,rest⟩ := drop_cons 0 at_
+    have args : (some [] :: said h).mapM id = some ([] :: encs (widths S.widths events) pre) := by
+      rw [inv]; exact mapM_some ([] :: encs (widths S.widths events) pre)
+    have rep : reply (scripted (widths S.widths events) answer) "prover" (coins ω) h (proverTurn S events "prover") =
+        some (enc ((widths S.widths events).getD pre.length 0) m) := by
+      simp [reply,StateT.run,record_fst,args,proverTurn,scripted,decs_encs fits,f.1,encAt,length_encs]
+    have next := follows_said S events answer ω bs L (pre ++ [m])
+      (turn (scripted (widths S.widths events) answer) "prover" (coins ω) h (proverTurn S events "prover"))
+      (by simp [turn_eq,len]) (by simpa using rest)
+      (by rw [said_turn,rep,inv,encs_concat]; simp)
+      (fits.concat (hw ▸ f.2.1))
+      (by
+        have : nextTurn (turn (scripted (widths S.widths events) answer) "prover" (coins ω) h
+            (proverTurn S events "prover")) "verifier" = nextTurn h "verifier" := by
+          simp [turn_eq,nextTurn,List.countP_append,args,proverTurn]
+        rw [this]; exact f.2.2)
+    simpa [moves] using next
+  | (false,w) :: bs, m :: L, pre, h, len, at_, inv, fits, f => by
+    obtain ⟨hw,rest⟩ := drop_cons 0 at_
+    have args : (some [] :: said h).mapM id = some ([] :: encs (widths S.widths events) pre) := by
+      rw [inv]; exact mapM_some ([] :: encs (widths S.widths events) pre)
+    have rep : reply (scripted (widths S.widths events) answer) "prover" (coins ω) h
+        (coinTurn (widths S.widths events) "verifier") =
+        some (enc ((widths S.widths events).getD pre.length 0) m) := by
+      simp [reply,StateT.run,record_fst,args,coinTurn,Action.respond,PrivateInput.respond,coins,f.1,enc,word,
+        Functor.map,len]
+    have next := follows_said S events answer ω bs L (pre ++ [m])
+      (turn (scripted (widths S.widths events) answer) "prover" (coins ω) h (coinTurn (widths S.widths events) "verifier"))
+      (by simp [turn_eq,len]) (by simpa using rest)
+      (by rw [said_turn,rep,inv,encs_concat]; simp)
+      (fits.concat (hw ▸ f.2.1))
+      (by
+        have : nextTurn (turn (scripted (widths S.widths events) answer) "prover" (coins ω) h
+            (coinTurn (widths S.widths events) "verifier")) "verifier" = nextTurn h "verifier" + 1 := by
+          simp [turn_eq,nextTurn,List.countP_append,args,coinTurn]
+        rw [this]; exact f.2.2)
+    simpa [moves] using next
+
+/-- **An accepted run of a scripted prover passes the check on its script.** One execution. -/
+theorem scripted_accepted (S : Scheme) (events : List Event) (answer : List (List Nat) → List Nat)
+    (ω : Nat → Nat) (L : List (List Nat)) (follows : Follows answer ω [] 0 (wturns S.widths events) L)
+    (ok : verdict S events (scripted (widths S.widths events) answer) ω = some [true]) :
+    accepts S events L = true := by
+  obtain ⟨ms,said,pass⟩ := accepted S events (scripted (widths S.widths events) answer) ω ok
+  have run := follows_said S events answer ω (wturns S.widths events) L [] [] rfl
+    (by simp [wturns_snd]) rfl (fun i m h => by simp at h) follows
+  have fits : Fits (widths S.widths events) L := by
+    simpa using follows.fits (wd := widths S.widths events) (by simp [wturns_snd]) (fun i m h => by simp at h)
+  rw [wturns_fst] at run
+  rw [transcript,logAt,List.take_length,run,List.nil_append,mapM_some] at said
+  rw [← Option.some.inj said,decs_encs fits] at pass
+  exact pass
 
 /-! The declared events and the keys they put each read under. -/
 
@@ -86,11 +280,11 @@ theorem firstUnder_read (events : List Event) (blk : Nat → Nat) {R r : Nat} (l
     exact ⟨by simpa using m,by simpa using p.1,by simpa using p.2⟩
 
 theorem firstUnder_fits (events : List Event) (blk : Nat → Nat) (R j k : Nat) :
-    Wire (bits R) [firstUnder events blk R j k] := by
+    Wire (width R) [firstUnder events blk R j k] := by
   unfold firstUnder
   cases h : (List.range R).find? (fun r => blk r == j && keyUnder events blk r == k) with
   | none => exact ⟨Nat.succ_pos _,fun y mem => by rw [List.mem_singleton.mp mem]; exact Nat.pow_pos (by decide)⟩
-  | some r0 => exact fits_bits (by simpa using List.mem_range.mp (List.mem_of_find?_eq_some h))
+  | some r0 => exact fits_width (by simpa using List.mem_range.mp (List.mem_of_find?_eq_some h))
 
 /-- Reads of one block under one key are of one encoding. -/
 def Agrees {R Q : Nat} (events : List Event) (blk : Nat → Nat) (E : Fin R → Fin Q) : Prop :=
@@ -233,15 +427,28 @@ theorem view_script (rest : List (List Nat)) : ∀ (es : List Event) (st : Keys)
           {v0 with reads := v0.reads ++ [⟨blk st.2.length,c',κ (blk st.2.length) u,st.2.length,d st.2.length⟩]}
           v rest' data keys ?_ parsed
         simp [track,hl,scriptReads,List.mapIdx_concat,reads,data _ _ hc]
+
 end
 
 /-! The device. -/
 
-/-- **The widths**: the least that hold a block's index below N, a key and a seed below R, a digest
-    below D and a sample coin below `coins`, with commitments of C bits and words opened of O bits. -/
-def wire (N R D C O coins : Nat) : Widths :=
-  { index := bits N, commitment := bits (2^C), key := bits R, seed := bits R, digest := bits D, coin := bits coins,
-    opening := bits (2^O) }
+/-- A call of the device in a pass: a load, a forward call on a part of a block, or H at a read. -/
+abbrev Asked (Load n k Q : Nat) := (Fin Load ⊕ Fin n × Fin k) ⊕ Fin n × Fin Q
+
+def isLoad {Load n k Q : Nat} : Asked Load n k Q → Bool
+  | .inl (.inl _) => true
+  | _ => false
+
+def isForward {Load n k Q : Nat} : Asked Load n k Q → Bool
+  | .inl (.inr _) => true
+  | _ => false
+
+/-- The permutation that exchanges two words. -/
+def swap (a b x : Nat) : Nat := if x = a then b else if x = b then a else x
+
+theorem swap_swap (a b x : Nat) : swap a b (swap a b x) = x := by
+  unfold swap; repeat' split
+  all_goals simp_all
 
 /-- The words opened hold a collision of the commitment with a read's block's committed data: a data
     word other than the block's and a salt that commit to the block's commitment. -/
@@ -251,18 +458,22 @@ def collides (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (blk : Nat
 
 section
 variable {R Q D k Load space b : Nat}
-variable (seen : (Fin R → Fin Q) → Fin (2^space)) (load : (Fin R → Fin Q) → Fin Load → Fin (2^b))
+variable (held : (Fin R → Fin Q) → Fin (2^space)) (load : (Fin R → Fin Q) → Fin Load → Fin (2^b))
   (part : Fin Q → Fin k → Fin (2^b)) (H0 : Fin R × Fin Q → Fin D)
   (ask : Fin (2^space) → Had (2^b) (Fin R × Fin Q) D → Asked Load R k Q)
   (out : Fin (2^space) → Had (2^b) (Fin R × Fin Q) D → Fin R → Fin D) (t : Nat)
-  (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (reveal : Pass R Q D → Nat → List Nat) (samples : Nat)
+  (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (reveal : Oracles R Q D → Nat → List Nat) (samples : Nat)
   (events : List Event) (blk : Nat → Nat) (N C O : Nat)
+
+/-- The device's calls in a pass, in order: `Traffic`'s device, with H. -/
+def deviceCalls (x : Oracles R Q D) : List (Asked Load R k Q) :=
+  calls (ask (held x.1)) (Sum.elim (load x.1) fun c => part (x.1 c.1) c.2) (hashAt x.1 x.2 H0) t ([],[])
 
 /-- **The scheme of an execution**: what the verifier checks with. H is the execution's (`hashAt`: at
     read r's seed and the encoding E r the digest v r, elsewhere H0); the codec at the key that is the
     word r is a permutation that carries the committed data of read r's block to E r (the one point of
     the key's permutation that the check touches; a transposition holds the rest). -/
-def schemeOf (W : Widths) (w : Pass R Q D) : Scheme where
+def schemeOf (W : Widths) (w : Oracles R Q D) : Scheme where
   codec :=
     { encode := fun σ B => if h : σ < R then swap (data (blk σ)) (w.1 ⟨σ,h⟩) B else B
       decode := fun σ E => if h : σ < R then swap (data (blk σ)) (w.1 ⟨σ,h⟩) E else E
@@ -275,23 +486,23 @@ def schemeOf (W : Widths) (w : Pass R Q D) : Scheme where
 
 /-- The digest the device sends for read r: its output after its t calls against the execution's
     memory and H. -/
-def sent (w : Pass R Q D) (r : Nat) : Nat :=
+def sent (w : Oracles R Q D) (r : Nat) : Nat :=
   if h : r < R then
-    (out (seen w.1) (final seen (fun E => Sum.elim (load E) fun c => part (E c.1) c.2) H0 ask t w) ⟨r,h⟩).val
+    (out (held w.1) (endState held (fun E => Sum.elim (load E) fun c => part (E c.1) c.2) H0 ask t w) ⟨r,h⟩).val
   else 0
 
-theorem fits_sent (w : Pass R Q D) (r : Nat) : Wire (bits D) [sent seen load part H0 ask out t w r] := by
+theorem fits_sent (w : Oracles R Q D) (r : Nat) : Wire (width D) [sent held load part H0 ask out t w r] := by
   unfold sent; split
-  · exact fits_bits (Fin.is_lt _)
+  · exact fits_width (Fin.is_lt _)
   · refine ⟨Nat.succ_pos _,fun y mem => ?_⟩
     rw [List.mem_singleton.mp mem]; exact Nat.pow_pos (by decide)
 
 /-- **The strategy a device induces** on an execution's memory and H: it commits to each block's data
     in C bits, names block `blk r` at read r and answers with the device's digest, and after the sample
     coin sends any words (`reveal`, any function of the execution and the coin), O bits each. -/
-def induced (w : Pass R Q D) : Strategy :=
+def induced (w : Oracles R Q D) : Strategy :=
   scripted (widths (wire N R D C O (R^samples)) events)
-    (nextMessage (fun j => cut C commit (data j) (salt j)) (sent seen load part H0 ask out t w) blk
+    (nextMessage (fun j => cut C commit (data j) (salt j)) (sent held load part H0 ask out t w) blk
       (fun coin => (reveal w coin).map (· % 2^O)) events 0)
 
 /-- The verifier's coins in an execution: each key (`firstUnder`), each read's seed (its number), then
@@ -302,9 +513,9 @@ def coinsOf (R coin i : Nat) : Nat := (coinWords (firstUnder events blk R) blk e
     against the strategy the device induces on the execution x = ((E, v), coin), under the execution's
     coins and with the execution's scheme, gives the verdict accept; and the words opened hold no
     collision of the commitment. -/
-def acceptedNoCollision (x : Pass R Q D × Nat) : Bool :=
+def acceptedNoCollision (x : Oracles R Q D × Nat) : Bool :=
   decide (verdict (schemeOf H0 data (cut C commit) samples blk (wire N R D C O (R^samples)) x.1) events
-      (induced seen load part H0 ask out t data salt commit reveal samples events blk N C O x.1)
+      (induced held load part H0 ask out t data salt commit reveal samples events blk N C O x.1)
       (coinsOf events blk R x.2) = some [true]) &&
     !collides data salt (cut C commit) blk R ((reveal x.1 x.2).map (· % 2^O))
 
@@ -313,19 +524,19 @@ def acceptedNoCollision (x : Pass R Q D × Nat) : Bool :=
     execution, its coin below R^samples, its memory agreeing on the reads of one block under one key.
     No assumption: the events have R reads, of blocks below N; the wire carries every value at
     `wire`'s widths; the break returned is the collision. -/
-theorem join (reads : events.count .read = R) (inside : ∀ r, r < R → blk r < N) (x : Pass R Q D × Nat)
+theorem join (reads : events.count .read = R) (inside : ∀ r, r < R → blk r < N) (x : Oracles R Q D × Nat)
     (below : x.2 < R^samples) (agrees : Agrees events blk x.1.1)
-    (ok : acceptedNoCollision seen load part H0 ask out t data salt commit reveal samples events blk N C O x = true)
+    (ok : acceptedNoCollision held load part H0 ask out t data salt commit reveal samples events blk N C O x = true)
     (i : Fin R) (mem : i.val ∈ uniform samples x.2 R) :
-    right seen (fun E => Sum.elim (load E) fun c => part (E c.1) c.2) H0 ask out t x.1 i = true := by
+    digestRight held (fun E => Sum.elim (load E) fun c => part (E c.1) c.2) H0 ask out t x.1 i = true := by
   simp only [acceptedNoCollision,Bool.and_eq_true,decide_eq_true_eq,Bool.not_eq_true'] at ok
   obtain ⟨run,free⟩ := ok
   have follows := follows_events (W := wire N R D C O (R^samples)) (R := R)
-    (fun j => cut C commit (data j) (salt j)) (firstUnder events blk R) (sent seen load part H0 ask out t x.1) blk
+    (fun j => cut C commit (data j) (salt j)) (firstUnder events blk R) (sent held load part H0 ask out t x.1) blk
     _ (coinsOf events blk R x.2) (fun coin => (reveal x.1 coin).map (· % 2^O)) x.2
     (fun j => fits_cut C [commit (data j) (salt j)]) (firstUnder_fits events blk R)
-    (fun r lt => fits_bits (inside r lt)) (fun r lt => fits_bits lt) (fits_sent seen load part H0 ask out t x.1)
-    (fits_bits below) (fits_cut O _) events ([],[]) [] 0 (fun _ => rfl) (fun i => by simp [coinsOf])
+    (fun r lt => fits_width (inside r lt)) (fun r lt => fits_width lt) (fits_sent held load part H0 ask out t x.1)
+    (fits_width below) (fits_cut O _) events ([],[]) [] 0 (fun _ => rfl) (fun i => by simp [coinsOf])
     (by simp [reads])
   have acc := scripted_accepted _ _ _ _ _ follows run
   obtain ⟨v,coin,ws,parsed,opens⟩ := accepts_opened _ _ _ acc
@@ -348,7 +559,7 @@ theorem join (reads : events.count .read = R) (inside : ∀ r, r < R → blk r <
       agrees _ _ sameB sameK
     simp only [schemeOf,sent,i.is_lt,lt,↓reduceDIte,sameB,swap,↓reduceIte,one,Fin.eta,Fin.is_lt,and_self,
       hashAt] at h
-    simp only [right,beq_iff_eq]
+    simp only [digestRight,beq_iff_eq]
     exact Fin.ext h
   · have : collides data salt (cut C commit) blk R ((reveal x.1 x.2).map (· % 2^O)) = true := by
       simp only [collides,List.any_eq_true,Bool.and_eq_true,bne_iff_ne,beq_iff_eq]
@@ -356,30 +567,6 @@ theorem join (reads : events.count .read = R) (inside : ∀ r, r < R → blk r <
     rw [this] at free
     cases free
 
-/-- **The headline.** A COUNT over executions x = ((E, v), coin). -/
-theorem headline_events (stores : List (Fin R → Fin Q)) (unique : stores.Nodup) {c' a s B : Nat} (F e : Nat)
-    (reads : events.count .read = R) (inside : ∀ r, r < R → blk r < N) (agree : ∀ E ∈ stores, Agrees events blk E)
-    (work : ∀ x, (passCalls seen load part H0 ask t x).countP isForward ≤ F)
-    (word : R*Q+1 ≤ 2^c') (steps : t+1 ≤ 2^a) (whole : 2^B ≤ stores.length) (some : 0 < D) (pos : 0 < b) :
-    ((stores.flatMap fun E => (tables R D).map (Prod.mk E)).flatMap fun w =>
-        (List.range (R^samples)).map (Prod.mk w)).countP (fun x =>
-          acceptedNoCollision seen load part H0 ask out t data salt commit reveal samples events blk N C O x && decide
-          (b * (passCalls seen load part H0 ask t x.1).countP isLoad <
-            B - space - b*F - (a*R + c'*e + s))) * (D * 2^s) ≤
-      ((R-(e+1))^samples * (D * 2^s) + (D + R * 2^s) * R^samples) * (stores.length * D^R) := by
-  refine Nat.le_trans (Nat.mul_le_mul_right _ (List.countP_mono_left fun x mem ok => ?_))
-    (headline seen load part H0 ask out t stores unique samples F e
-      (fun x => decide (Agrees events blk x.1.1) &&
-        acceptedNoCollision seen load part H0 ask out t data salt commit reveal samples events blk N C O x)
-      (fun x below ok => by
-        simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
-        exact join seen load part H0 ask out t data salt commit reveal samples events blk N C O reads inside x below
-          ok.1 ok.2)
-      work word steps whole some pos)
-  simp only [List.mem_flatMap,List.mem_map] at mem
-  obtain ⟨w,⟨E,inE,v,-,rfl⟩,coin,-,rfl⟩ := mem
-  simp only [Bool.and_eq_true,decide_eq_true_eq] at ok ⊢
-  exact ⟨⟨agree E inE,ok.1⟩,ok.2⟩
-
 end
+
 end Verity.ForcedReads

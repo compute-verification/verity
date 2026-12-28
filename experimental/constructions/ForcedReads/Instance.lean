@@ -1,4 +1,4 @@
-import constructions.ForcedReads.Device
+import constructions.ForcedReads.Headline
 
 /-! Runs by evaluation: blocks under the toy codec and H, and devices, each run as the strategy it
     induces on Core's graph. A pass; a re-key between two reads of a block; reads in an order with a
@@ -6,7 +6,7 @@ import constructions.ForcedReads.Device
     devices that do less are accepted only on the coins that miss what they lack. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads.Toy
-open Rounds.Execution Ideal
+open Rounds.Execution
 
 def data (j : Nat) : Nat := 100 + 7 * j
 def salt (j : Nat) : Nat := 5 + j
@@ -19,7 +19,7 @@ def H (w : Fin R × Fin 256) : Fin 65521 := ⟨hash w.1 w.2,Nat.mod_lt _ (by dec
 def memory (events : List Event) (blk : Nat → Nat) : Fin R → Fin 256 := fun r =>
   ⟨(sloth 2).encode (firstUnder events blk R (blk r) (keyUnder events blk r)) (data (blk r)) % 256,
     Nat.mod_lt _ (by decide)⟩
-def execution (events : List Event) (blk : Nat → Nat) : Pass R 256 65521 :=
+def execution (events : List Event) (blk : Nat → Nat) : Oracles R 256 65521 :=
   (memory events blk,fun r => H (r,memory events blk r))
 
 /-- A load brings the encoding of one read (8 bits); a forward call recomputes one. -/
@@ -27,7 +27,7 @@ def load (E : Fin R → Fin 256) (r : Fin R) : Fin (2^8) := E r
 def part (E : Fin 256) (_ : Fin 1) : Fin (2^8) := E
 
 /-- The openings of the two sampled reads, from the whole memory: what the audit's prover sends. -/
-def reveal (blk : Nat → Nat) (w : Pass R 256 65521) (coin : Nat) : List Nat :=
+def reveal (blk : Nat → Nat) (w : Oracles R 256 65521) (coin : Nat) : List Nat :=
   (uniform 2 coin R).flatMap fun r => [data (blk r),salt (blk r),(w.1 (Fin.ofNat R r)).val]
 
 abbrev Has (R : Nat) := Had (2^8) (Fin R × Fin 256) 65521
@@ -45,8 +45,8 @@ def run {space : Nat} (events : List Event) (blk : Nat → Nat) (held : (Fin R �
     (ask : Fin (2^space) → Has R → Asked R R 1 256) (t coin : Nat) : Bool × Nat × Nat :=
   (acceptedNoCollision held load part H ask (fun _ => digest) t data salt commit (reveal blk) 2 events blk R 64 64
       (execution events blk,coin),
-    (passCalls held load part H ask t (execution events blk)).countP isLoad,
-    (passCalls held load part H ask t (execution events blk)).countP isForward)
+    (deviceCalls held load part H ask t (execution events blk)).countP isLoad,
+    (deviceCalls held load part H ask t (execution events blk)).countP isForward)
 
 /-- Holds nothing; loads every read's encoding (or recomputes it with a forward call), then hashes them. -/
 def loader (forward : Bool) (_ : Fin (2^0)) (had : Has R) : Asked R R 1 256 :=
@@ -94,5 +94,24 @@ def order (r : Nat) : Nat := if r = 1 then 0 else 1
 #guard decide (Agrees repeated order (memory (R := 3) repeated order))
 -- Holding nothing and loading the encodings the reads are of: accepted on all 9 sample coins.
 #guard (List.range 9).all fun coin => run (R := 3) repeated order (fun _ => 0) (loader false) 6 coin = (true,3,0)
+
+/-! A digest fixed before the seed, for the toy H. -/
+
+/-- The toy H sends the 251 seeds below p to distinct digests, for every encoding. -/
+theorem hash_spread (E h : Nat) : (List.range p).countP (fun s => hash s E = h) ≤ 1 :=
+  count_le_one _ _ List.nodup_range fun a ma b mb pa pb => by
+    have la := List.mem_range.mp ma
+    have lb := List.mem_range.mp mb
+    have eq : hash a E = hash b E := (of_decide_eq_true pa).trans (of_decide_eq_true pb).symm
+    unfold hash at eq
+    generalize E * 40503 + 1 = c at eq
+    unfold p at la lb
+    omega
+
+/-- `digest_before_seed` for the toy: a digest fixed before the seed passes for at most one of the
+    251 seeds. -/
+theorem digest_fixed (r : Read) (B salt h : Nat) :
+    (List.range p).countP (fun s => decide (({r with seed := s, digest := h} : Read).Holds scheme B salt)) ≤ 1 :=
+  digest_before_seed scheme _ 1 hash_spread r B salt h
 
 end Verity.ForcedReads.Toy

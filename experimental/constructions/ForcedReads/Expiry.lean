@@ -151,46 +151,4 @@ def stacker : Strategy := fun d => d.getLast?.bind fun xs =>
 
 end Toy
 
-/-- What a codec must give for the order to matter: under different keys, a block's encodings differ. -/
-def KeySeparating {Seed Block Enc : Type} (c : Codec Seed Block Enc) (same : Seed → Seed → Prop) : Prop :=
-  ∀ B σ τ, c.encode σ B = c.encode τ B → same σ τ
-
-/-- **Data fixed before a key is that key's encoding of a fixed block for at most one key.** Over the
-    keys of a set (a sequence without repeats): for data D and a block B that do not vary with the key,
-    at most one key σ has Encode(σ, B) = D. A count over executions that differ in one key: the
-    probability under a uniform key is at most one over the number of keys. It needs the codec to
-    separate keys. -/
-theorem carries_at_most_once {Block Enc : Type} [DecidableEq Enc] (c : Codec Nat Block Enc)
-    (sep : KeySeparating c Eq) (keys : List Nat) (distinct : keys.Nodup) (D : Enc) (B : Block) :
-    keys.countP (fun σ => c.encode σ B = D) ≤ 1 := by
-  induction keys with
-  | nil => simp
-  | cons σ rest ih =>
-    obtain ⟨fresh,distinct⟩ := List.nodup_cons.mp distinct
-    rw [List.countP_cons]
-    by_cases hit : c.encode σ B = D
-    · have none : rest.countP (fun τ => c.encode τ B = D) = 0 := by
-        rw [List.countP_eq_zero]
-        intro τ mem eq
-        simp only [decide_eq_true_eq] at eq
-        exact fresh (sep B σ τ (hit.trans eq.symm) ▸ mem)
-      simp [none,hit]
-    · have := ih distinct
-      simp [hit]; omega
-
-/-- The toy Sloth separates keys that differ modulo p. -/
-theorem Toy.sloth_separates (r : Nat) : KeySeparating (Toy.sloth r) (fun σ τ => σ % Toy.p = τ % Toy.p) := by
-  intro B σ τ eq
-  have lt : ∀ ρ, (B % Toy.p + ρ) % Toy.p < Toy.p := fun ρ => Nat.mod_lt _ (by decide)
-  have a := Toy.undo_iter r _ (lt σ)
-  have b := Toy.undo_iter r _ (lt τ)
-  have la := Toy.iter_root_lt r _ (lt σ)
-  have lb := Toy.iter_root_lt r _ (lt τ)
-  change B / Toy.p * Toy.p + Toy.iter Toy.root r ((B % Toy.p + σ) % Toy.p) =
-    B / Toy.p * Toy.p + Toy.iter Toy.root r ((B % Toy.p + τ) % Toy.p) at eq
-  have same : Toy.iter Toy.root r ((B % Toy.p + σ) % Toy.p) = Toy.iter Toy.root r ((B % Toy.p + τ) % Toy.p) := by
-    omega
-  rw [same,b] at a
-  unfold Toy.p at *; omega
-
 end Verity.ForcedReads
