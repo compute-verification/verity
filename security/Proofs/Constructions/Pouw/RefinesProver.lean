@@ -10,13 +10,40 @@ deployed boundary) induces a library strategy (`lift`) at each declaration: deli
 library's words of the tiles the sample draws (`openingWords`). `lift_accepts` (ONE execution): at the same two
 challenges, a deployed accept in scope is a library accept of `lift τ d` at `wired`, the deployed scheme reading the
 library's challenges as the deployed boundary reads its own, or one of three collisions is returned. `deployed_count`
-(COUNT): `sound`'s bound on the deployed runs of any prover τ in scope.
+(COUNT): `sound`'s bound on the counted runs of any prover τ. `deployed_count_each` (COUNT): the same where the
+declaration and the prover depend on the first challenge, since `sound` bounds each first challenge on its own.
 
-Kinds of side condition. Returned: the collisions of `AcceptedRun.salt_declared` (`Collides`), fixed by the first
-challenge and the ticket, before the sample. Canonical decoding: the library's words fit its width (`Fits`).
-Scope: a declared version-2 record, one retained pass, tickets with weight (`InScope`). Nothing about τ's computation.
-Idealized: the deployed sample within η of uniform (`Within`), at `wired`'s sample, which is the deployed `drawKey` of
-the sample's bytes on the run's commitment and its streams: a hash of the second challenge, not drawn.
+## The orders
+
+The library graph and the deployed graph are one order: the declaration d, an input that reaches the verifier's turns
+only; the first challenge c1; the ticket, the prover's reply to [c1]; the second challenge c2; the openings, its reply
+to [c1, c2]; the check. The library's check computes the salt from c1 and d, the deployed boundary derives the salt
+coin's commitment from c1 and the check holds the salt the passes state to it (`AcceptedRun.salt_declared`).
+
+The lists' run (`RunSpec.spec`) has two runs an epoch, and a list holds only the second (`RunSpec.afterServing`).
+Before serving: the verifier flips its fresh bytes in private and sends their commitment, which its device keeps; the
+prover sends the fixed operands' root; the verifier opens the salt coin after `epochOpenRoot` of that root. After
+serving: the verifier sends the kept commitment; the prover's device sends the run's commitment, the retained passes'
+manifests, each carrying the salt coin's opening; the verifier flips fresh bytes, sends their commitment and opens them
+after `runCommitment` of the passes; the prover's device claims the opened tiles over their bound; one `MatmulSpec`
+run a matrix multiplication sends the prover's files, with no coin; the verifier's bit is `RunSpec.check`.
+
+What differs from the deployed graph, by name: the declaration is the root, sent after the salt coin's commitment and
+before its opening, so it may depend on the commitment (`deployed_count_each` covers that), and the operands under the
+root are the record's, tied to it up to a fold collision; the salt coin reaches the prover at its opening and its
+manifests relay it, where the deployed boundary hands the prover c1; the two runs are joined by the commitment the
+verifier's device keeps; the sample is the deployed `drawKey` of the fresh bytes on the run's commitment and its
+streams, a hash of the second challenge, which `Within` idealizes at η; and the claim of the tiles over their bound is
+a message of its own after the sample, which an accepted run fixes from the openings. Not established here: that a
+prover of the lists' run induces a prover of the deployed graph with the same accepted runs.
+
+## Side conditions, by kind
+
+Returned: the collisions of `AcceptedRun.salt_declared` (`Collides`), fixed by the first challenge and the ticket,
+before the sample. Canonical decoding: the library's words fit its width (`Fits`). Scope: a declared version-2 record,
+one retained pass, tickets with weight (`InScope`). Nothing about τ's computation. Idealized: the deployed sample
+within η of uniform (`Within`), at `wired`'s sample. Widening to several passes needs `refines` beyond one retained
+pass and a ticket of several passes' words.
 -/
 
 set_option autoImplicit false
@@ -178,29 +205,38 @@ theorem lift_accepts (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Rounds.
 
 /-! ## The count -/
 
+/-- **A counted run**: the deployed graph accepts it in scope, its words fit the width, it returns no collision, and the
+wrong tiles of the induced strategy hold at least `num x / den` of the tickets, x the run's draws over the bound. -/
+def Counted (saltBits sampleBits : ℕ) (sources : List Message) (num : ℕ → ℕ) (den : ℕ) (τ : Rounds.Execution.Strategy)
+    (d : Message) (ω : Message × Message) : Prop :=
+  deployedVerdict P select saltBits sampleBits τ d ω.1 ω.2 = some [true] ∧
+    (∀ tk, τ [[ω.1]] = some tk → InScope select d ω.1 tk ∧ ¬Collides ω.1 tk) ∧
+    Fits width (declWords select d) ∧
+    (∀ tk, τ [[ω.1]] = some tk → Fits width (ticketWords select d ω.1 tk)) ∧
+    (∀ tk os, τ [[ω.1]] = some tk → τ [[ω.1], [ω.1, ω.2]] = some os →
+      Fits width (openingWords width P.draws P select d ω.1 tk ω.2 os)) ∧
+    Short (wired width P.draws saltBits sampleBits) (lift width P.draws P select τ d) (liftDecl width select d)
+      sources num den ω.1 ω.2
+
+/-- The sample idealized at the induced ticket of every first challenge of `C1`. -/
+def WithinAt (saltBits sampleBits : ℕ) (sources : List Message) (η : ℕ) (τ : Rounds.Execution.Strategy) (d c1 : Message) :
+    Prop :=
+  ∀ ticket T, lift width P.draws P select τ d [[c1]] = some ticket → readTicket (dec width ticket) = some T →
+    Within (fun c2 => (wired width P.draws saltBits sampleBits).sample (unword c2) T.words
+      (total (wired width P.draws saltBits sampleBits) T)) P.draws sources (total (wired width P.draws saltBits sampleBits) T) η
+
 /-- **Pearl+ for any prover of the deployed graph.** COUNT over every first challenge of `C1` and every sample source
-of `sources`, for any ONE prover τ of the deployed graph and any declaration d: the runs the deployed graph accepts in
-scope, whose words fit the width, that return no collision, and in which the wrong tiles of the induced strategy hold
-at least `num x / den` of the tickets, x the run's draws over the bound, are at most `cap` of den^t for each first
-challenge, and η sources for each. Idealized: the deployed sample, read on the library's wire (`wired`), within η of
-uniform at every total the induced ticket lays out (`Within`). -/
+of `sources`, for any ONE prover τ of the deployed graph and any declaration d: the counted runs (`Counted`: accepted
+by the deployed graph in scope, words that fit the width, no returned collision, and the wrong tiles of the induced
+strategy holding at least `num x / den` of the tickets, x the run's draws over the bound) are at most `cap` of den^t
+for each first challenge, and η sources for each. Idealized: the deployed sample, read on the library's wire
+(`wired`), within η of uniform at every total the induced ticket lays out (`WithinAt`). -/
 theorem deployed_count (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Rounds.Execution.Strategy) (d : Message)
     (C1 sources : List Message) (η : ℕ) (num : ℕ → ℕ) (den cap : ℕ)
-    (within : ∀ c1 ∈ C1, ∀ ticket T, lift width P.draws P select τ d [[c1]] = some ticket →
-      readTicket (dec width ticket) = some T →
-      Within (fun c2 => (wired width P.draws saltBits sampleBits).sample (unword c2) T.words
-        (total (wired width P.draws saltBits sampleBits) T)) P.draws sources
-        (total (wired width P.draws saltBits sampleBits) T) η)
+    (within : ∀ c1 ∈ C1, WithinAt width P select saltBits sampleBits sources η τ d c1)
     (small : ∀ x, num x ≤ den → miss den (num x) P.draws x ≤ cap) :
     hits (C1.flatMap fun c1 => sources.map (Prod.mk c1))
-        (fun ω => deployedVerdict P select saltBits sampleBits τ d ω.1 ω.2 = some [true] ∧
-          (∀ tk, τ [[ω.1]] = some tk → InScope select d ω.1 tk ∧ ¬Collides ω.1 tk) ∧
-          Fits width (declWords select d) ∧
-          (∀ tk, τ [[ω.1]] = some tk → Fits width (ticketWords select d ω.1 tk)) ∧
-          (∀ tk os, τ [[ω.1]] = some tk → τ [[ω.1], [ω.1, ω.2]] = some os →
-            Fits width (openingWords width P.draws P select d ω.1 tk ω.2 os)) ∧
-          Short (wired width P.draws saltBits sampleBits) (lift width P.draws P select τ d) (liftDecl width select d)
-            sources num den ω.1 ω.2) * den ^ P.draws ≤
+        (Counted width P select saltBits sampleBits sources num den τ d) * den ^ P.draws ≤
       C1.length * (cap * sources.length + η * den ^ P.draws) := by
   refine Nat.le_trans (Nat.mul_le_mul_right _ (hits.mono_mem _ fun ω _ h => ?_))
     (_root_.Constructions.PearlPlus.sound (S := wired width P.draws saltBits sampleBits)
@@ -212,5 +248,33 @@ theorem deployed_count (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Round
     (fun tk e => (scope tk e).1) fd ft fo with yes | ⟨tk, e, coll⟩
   · exact yes
   · exact absurd coll (scope tk e).2
+
+private theorem sum_mul_le {α : Type} (f : α → ℕ) (K B : ℕ) :
+    ∀ l : List α, (∀ a ∈ l, f a * K ≤ B) → (l.map f).sum * K ≤ l.length * B
+  | [], _ => by simp
+  | a :: l, h => by
+    have ha := h a List.mem_cons_self
+    have hl := sum_mul_le f K B l fun b m => h b (List.mem_cons_of_mem _ m)
+    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.add_mul, Nat.succ_mul]
+    omega
+
+/-- **The same count where the declaration and the prover depend on the first challenge.** COUNT over every first
+challenge of `C1` and every sample source of `sources`: for any family of provers `T c1` and declarations `D c1` of the
+deployed graph, as when the deployed prover states the fixed operands' root after seeing the salt coin's commitment,
+the counted runs are at most `cap` of den^t for each first challenge, and η sources for each. Idealized as
+`deployed_count`. -/
+theorem deployed_count_each (saltBits sampleBits : ℕ) (pos : 0 < width) (T : Message → Rounds.Execution.Strategy)
+    (D : Message → Message) (C1 sources : List Message) (η : ℕ) (num : ℕ → ℕ) (den cap : ℕ)
+    (within : ∀ c1 ∈ C1, WithinAt width P select saltBits sampleBits sources η (T c1) (D c1) c1)
+    (small : ∀ x, num x ≤ den → miss den (num x) P.draws x ≤ cap) :
+    hits (C1.flatMap fun c1 => sources.map (Prod.mk c1))
+        (fun ω => Counted width P select saltBits sampleBits sources num den (T ω.1) (D ω.1) ω) * den ^ P.draws ≤
+      C1.length * (cap * sources.length + η * den ^ P.draws) := by
+  rw [hits.rows]
+  refine sum_mul_le _ _ _ C1 fun c1 m => ?_
+  have h := deployed_count width P select saltBits sampleBits pos (T c1) (D c1) [c1] sources η num den cap
+    (fun c m' => by rw [List.mem_singleton.mp m']; exact within c1 m) small
+  rw [hits.rows] at h
+  simpa using h
 
 end Verity.Constructions.Pouw.Refines
