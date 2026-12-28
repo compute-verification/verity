@@ -189,9 +189,6 @@ def RunCompleteWith (o : Ops) (s : Setting) (valid : Wit → Prop) (honest : Wit
     (first : Rounds.Message) (δ : ℝ) : Prop :=
   ∀ z, valid z → ∀ x, 1 - δ ≤ Claims.Pr (acceptsWith o s (honest z x) first)
 
-theorem runComplete_eq_with :
-    RunComplete s valid honest first δ = RunCompleteWith Verity.Flock.Plain.ops s valid honest first δ := rfl
-
 /-- **Completeness at the run of the profile `o` from the coins the honest prover is refused on.** If the run against
 the honest replies is accepted at every live coin vector outside `refused`, and `refused` has probability at most `δ`,
 the run is complete within `δ`. Every run counts: a refusal or an abort is a run that is not accepted. -/

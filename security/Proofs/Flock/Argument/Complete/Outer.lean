@@ -17,8 +17,6 @@ after the six elements of `r_skip`: the round at index 1 of the repetition's str
 * `coinRead_ofFn`: that reading is the record's wire's (`recordWire`, which `Record.decode` reads of the record,
   `Run/Record.lean`): the prover and the verifier read one field element off the same 128 bits, and the reading is a
   bijection of a 128-bit block (`element`).
-* `repRounds_coin`: the coin the verifier's replay is handed for round `k` of a repetition, element `i`, is
-  `coinRead` of the message after that round.
 * `outerOne`: an element `i < m - 13` of the coins after round 1 of a repetition reads as one.
 * `pr_outerOne_le`: its probability over the live coins is at most `2 (m - 13) / 2^128`.
 -/
@@ -130,20 +128,6 @@ theorem coinRead_none (i : ℕ) : coinRead none i = 0 := by
   rw [u64OfLE_past _ _ (by simp [bytesOf]), u64OfLE_past _ _ (by simp [bytesOf])]
   rfl
 
-/-- **The coin the verifier's replay is handed is the coin the honest prover read.** Round `k` of the repetition
-read off the messages from position `p` (`repRounds`, the stream `Flock.verify`'s transcript squeezes) holds, as
-its element `i`, `coinRead` of the message after that round. -/
-theorem repRounds_coin (dg : ByteArray → ByteArray) (mPts : ℕ) (get : ℕ → Option Message) (L : List ℕ) (p k : ℕ)
-    (hk : k < L.length) (c : Fin (128 * L[k]) → Bool) (hc : get (p + 2 * k + 1) = some (List.ofFn c)) (i : ℕ)
-    (hi : i < L[k]) :
-    ((repRounds dg (recordWire mPts) get L p)[k]'(by rw [repRounds_length]; exact hk)).coins[i]! =
-      coinRead (get (p + 2 * k + 1)) i := by
-  rw [repRounds_getElem dg (recordWire mPts) get L p k hk, hc, bitsOf_ofFn]
-  have := coinRead_ofFn mPts L[k] c ⟨i, hi⟩
-  simp only [roundOf]
-  rw [getElem!_pos _ i (by simpa using hi), Array.getElem_ofFn]
-  exact this.symm
-
 /-! ## The event and its probability -/
 
 /-- **A zerocheck outer coin is one**: some element `i < m - 13` of the coins after round 1 of a repetition (the
@@ -153,21 +137,6 @@ are the message at position `6 + 2 (r |plan| + 1)`. -/
 def outerOne (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) : Prop :=
   ∃ p ∈ (List.range 2).flatMap fun r => (List.range (t.m - 13)).map fun i => (r, i),
     coinRead (RoundCoins.message (rounds s) ω.2 (p.1 * s.schedule.plan.length + 1)) p.2 = 1
-
-/-- **The event at the run's messages**: the coins after round `j` are the message Core's provider hands the
-verifier at position `6 + 2 j`. -/
-theorem outerOne_iff (s : Setting) (t : _root_.Flock.Stmt) (first : Message) (ω : Live s) :
-    outerOne s t ω ↔ ∃ r < 2, ∃ i < t.m - 13,
-      coinRead (coinAt s first ω (6 + 2 * (r * s.schedule.plan.length + 1))) i = 1 := by
-  have hpos : ∀ j, coinAt s first ω (6 + 2 * j) = RoundCoins.message (rounds s) ω.2 j := fun j => by
-    simp only [coinAt, show ¬ (6 + 2 * j = 1) by omega, show ¬ (6 + 2 * j = 3) by omega, ↓reduceIte,
-      show 6 ≤ 6 + 2 * j ∧ (6 + 2 * j) % 2 = 0 by omega, and_self, show (6 + 2 * j - 6) / 2 = j by omega]
-  simp only [outerOne, List.mem_flatMap, List.mem_map, List.mem_range, hpos]
-  constructor
-  · rintro ⟨_, ⟨r, hr, i, hi, rfl⟩, h⟩
-    exact ⟨r, hr, i, hi, h⟩
-  · rintro ⟨r, hr, i, hi, h⟩
-    exact ⟨(r, i), ⟨r, hr, i, hi, rfl⟩, h⟩
 
 theorem Pr_snd' {α β : Type} [Fintype α] [Fintype β] [Nonempty α] (p : β → Prop) :
     Claims.Pr (fun x : α × β => p x.2) = Claims.Pr p :=

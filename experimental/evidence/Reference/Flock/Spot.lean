@@ -25,9 +25,6 @@ def baseRoundsWith (o : Ops) (next : Nat) (_samples statement : List Nat)
 def baseRounds (next : Nat) (samples statement : List Nat) : Rounds.Protocol Ask :=
   inlined% r.baseRoundsWith Plain.ops next samples statement r.decision
 
-theorem baseRounds_with (next : Nat) (samples statement : List Nat) :
-    r.baseRounds next samples statement = r.baseRoundsWith Plain.ops next samples statement := rfl
-
 /-- The prover's stage-one commitment, then Core's SPOT. The prover's
     stage-two commitment is its reply at position 2. The first challenge
     has the bytes that select one block; the second is one bit. -/
@@ -39,8 +36,6 @@ def protocolWith (o : Ops)
       (fun x _ => some x) ++ base 4 [1,3] [0,1,2,3]
 
 def protocol : Rounds.Protocol Ask := inlined% r.protocolWith Plain.ops r.baseRounds
-
-theorem protocol_with : r.protocol = r.protocolWith Plain.ops := rfl
 
 section Laws
 

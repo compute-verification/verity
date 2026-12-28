@@ -12,7 +12,6 @@ The honest session at a built setting (`Built`), at every witness, tape and live
 * `honest_reps`: it is the level-0 commitment, the extra claims at the link points and two repetitions' runs
   (`honestRep`), each of which returns; its files are their proofs' encodings.
 * `session_sends`: it sends the link message and one body per round of the schedule.
-* `session_root`: its link message holds the committed root.
 
 None of them reads the statement: they hold at every witness.
 -/
@@ -249,11 +248,6 @@ theorem session_root_eq : (honestSession sha512 s t w ρ ω).root = some (honest
   simp only [Option.bind_some]
   rw [FlockComplete.linkOf_linkBody (by simp) (by simp) (by simpa using (root_size B w ρ).2) (by simp)]
   rfl
-
-/-- **The honest session's link message holds the committed root**. -/
-theorem session_root :
-    ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s),
-      (honestSession sha512 s t w ρ ω).root = some (honestRoot t w ρ) := fun w _ ρ ω => session_root_eq B w ρ ω
 
 /-! ## The proofs' fields -/
 
