@@ -109,11 +109,11 @@ theorem fits_cut (C : Nat) (ws : List Nat) : Wire (width (2^C)) (ws.map (· % 2^
     obtain ⟨x,_,rfl⟩ := List.mem_map.mp mem
     exact Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.pow_pos (by decide))) (le_width _)⟩
 
-/-- **The widths**: the least that hold a block's index below N, a key below `keys`, a seed below R,
+/-- **The widths**: the least that hold a block's index below N, a key below `keys`, a seed below Z,
     a digest below D and a sample coin below `coins` (a coin of w bits: 2^w), with commitments of C
     bits and words opened of O bits. -/
-def wire (N keys R D C O coins : Nat) : Widths :=
-  { index := width N, commitment := width (2^C), key := width keys, seed := width R, digest := width D, coin := width coins,
+def wire (N keys Z D C O coins : Nat) : Widths :=
+  { index := width N, commitment := width (2^C), key := width keys, seed := width Z, digest := width D, coin := width coins,
     opening := width (2^O) }
 
 /-! A prover that answers from the messages so far, and its run. -/
@@ -397,24 +397,24 @@ def writeAt : List Event → Nat → Nat
 
 /-! The messages of a prover that commits at the write that draws key number u with the word `c u`,
     names block `blk r` at read r and answers it `d r`, when block j's key number k is the word `κ j k`
-    and read r's seed is r. -/
+    and read r's seed is the word `sd r`. -/
 
 section
-variable (c : Nat → Nat) (κ : Nat → Nat → Nat) (d : Nat → Nat) (blk : Nat → Nat)
+variable (c : Nat → Nat) (κ : Nat → Nat → Nat) (d : Nat → Nat) (blk : Nat → Nat) (sd : Nat → Nat)
 
 /-- The events' messages, in order. -/
 def script : List Event → Keys → List (List Nat)
   | [], _ => []
   | .write j :: es, st => [c st.1.length] :: [κ j st.1.length] :: script es (track blk st (.write j))
   | .rekey j :: es, st => [κ j st.1.length] :: script es (track blk st (.rekey j))
-  | .read :: es, st => [blk st.2.length] :: [st.2.length] :: [d st.2.length] :: script es (track blk st .read)
+  | .read :: es, st => [blk st.2.length] :: [sd st.2.length] :: [d st.2.length] :: script es (track blk st .read)
 
 /-- The verifier's coins among them: the keys and the seeds. -/
 def coinWords : List Event → Keys → List Nat
   | [], _ => []
   | .write j :: es, st => κ j st.1.length :: coinWords es (track blk st (.write j))
   | .rekey j :: es, st => κ j st.1.length :: coinWords es (track blk st (.rekey j))
-  | .read :: es, st => st.2.length :: coinWords es (track blk st .read)
+  | .read :: es, st => sd st.2.length :: coinWords es (track blk st .read)
 
 /-- The prover's next message, from the events left, the number of reads before them and the messages
     since: a commitment, a read's index or its digest, and after the sample coin `reveal` of it. -/
@@ -432,14 +432,14 @@ def nextMessage (reveal : Nat → List Nat) : List Event → Nat → Nat → Lis
     and then the sample coin, when the wire carries every word. -/
 theorem follows_events {W : Widths} {R : Nat} (f : List (List Nat) → List Nat) (ω : Nat → Nat)
     (reveal : Nat → List Nat) (coin : Nat) (wc : ∀ j, Wire W.commitment [c j]) (wk : ∀ j k, Wire W.key [κ j k])
-    (wi : ∀ r, r < R → Wire W.index [blk r]) (ws : ∀ r, r < R → Wire W.seed [r]) (wd : ∀ r, Wire W.digest [d r])
+    (wi : ∀ r, r < R → Wire W.index [blk r]) (ws : ∀ r, r < R → Wire W.seed [sd r]) (wd : ∀ r, Wire W.digest [d r])
     (wn : Wire W.coin [coin]) (wo : Wire W.opening (reveal coin)) :
     ∀ (es : List Event) (st : Keys) (pre : List (List Nat)) (k : Nat),
       (∀ x, f (pre ++ x) = nextMessage c d blk reveal es st.1.length st.2.length x) →
-      (∀ i, ω (k+i) = (coinWords κ blk es st ++ [coin]).getD i 0) →
+      (∀ i, ω (k+i) = (coinWords κ blk sd es st ++ [coin]).getD i 0) →
       st.2.length + es.count .read ≤ R →
       Follows f ω pre k (es.flatMap (fun e => e.turns.zip (e.widths W)) ++ [(false,W.coin),(true,W.opening)])
-        (script c κ d blk es st ++ [[coin],reveal coin])
+        (script c κ d blk sd es st ++ [[coin],reveal coin])
   | [], st, pre, k, next, coins, _ => by
     have c0 := coins 0
     have n1 := next [[coin]]
@@ -468,28 +468,28 @@ theorem follows_events {W : Widths} {R : Nat} (f : List (List Nat) → List Nat)
     have lt : st.2.length < R := by simp at le; omega
     have c0 := coins 0
     have n0 := next []
-    have n2 := next [[blk st.2.length],[st.2.length]]
+    have n2 := next [[blk st.2.length],[sd st.2.length]]
     simp [coinWords] at c0
     simp [nextMessage] at n0 n2
     refine ⟨n0,wi _ lt,by rw [c0],ws _ lt,by simpa using n2,wd _,?_⟩
     exact follows_events f ω reveal coin wc wk wi ws wd wn wo es (track blk st .read) _ (k+1)
-      (fun x => by simpa [nextMessage,track] using next ([blk st.2.length] :: [st.2.length] :: [d st.2.length] :: x))
+      (fun x => by simpa [nextMessage,track] using next ([blk st.2.length] :: [sd st.2.length] :: [d st.2.length] :: x))
       (fun i => by simpa [coinWords,Nat.add_assoc,Nat.add_comm 1] using coins (i+1))
       (by simp [track] at le ⊢; omega)
 
 /-- The reads the verifier sees in the script: read r of block `blk r`, under the commitment of the
-    write its key is a key of (`orig`) and the key it is under, with seed r and the digest `d r`. -/
+    write its key is a key of (`orig`) and the key it is under, with seed `sd r` and the digest `d r`. -/
 def scriptReads (orig : Nat → Nat) (under : List Nat) : List Read :=
-  under.mapIdx fun r u => ⟨blk r,c (orig u),κ (blk r) u,r,d r⟩
+  under.mapIdx fun r u => ⟨blk r,c (orig u),κ (blk r) u,sd r,d r⟩
 
 /-- If the script's messages parse, the reads are those. ONE execution. -/
 theorem view_script (rest : List (List Nat)) : ∀ (es : List Event) (st : Keys) (o : List Nat) (v0 v : View)
     (rest' : List (List Nat)), o.length = st.1.length →
     (∀ j x, v0.data.lookup j = some x → ∃ u, st.1.lookup j = some u ∧ u < o.length ∧ x = c (o.getD u 0)) →
     (∀ j, v0.keys.lookup j = (st.1.lookup j).map (κ j)) →
-    v0.reads = scriptReads c κ d blk (fun u => (origins es st.1 o).getD u 0) st.2 →
-    view es (script c κ d blk es st ++ rest) v0 = some (v,rest') →
-    rest' = rest ∧ v.reads = scriptReads c κ d blk (fun u => (origins es st.1 o).getD u 0) (es.foldl (track blk) st).2
+    v0.reads = scriptReads c κ d blk sd (fun u => (origins es st.1 o).getD u 0) st.2 →
+    view es (script c κ d blk sd es st ++ rest) v0 = some (v,rest') →
+    rest' = rest ∧ v.reads = scriptReads c κ d blk sd (fun u => (origins es st.1 o).getD u 0) (es.foldl (track blk) st).2
   | [], st, o, v0, v, rest', _, _, _, reads, parsed => by
     simp only [script,List.nil_append,view,Option.some.injEq,Prod.mk.injEq] at parsed
     exact ⟨parsed.2.symm,parsed.1 ▸ reads⟩
@@ -549,7 +549,7 @@ theorem view_script (rest : List (List Nat)) : ∀ (es : List Event) (st : Keys)
         obtain ⟨u',at_,lt,eq⟩ := data _ _ hc
         rw [hl] at at_; cases at_
         refine view_script rest es (track blk st .read) o
-          {v0 with reads := v0.reads ++ [⟨blk st.2.length,c',κ (blk st.2.length) u,st.2.length,d st.2.length⟩]}
+          {v0 with reads := v0.reads ++ [⟨blk st.2.length,c',κ (blk st.2.length) u,sd st.2.length,d st.2.length⟩]}
           v rest' len data keys ?_ parsed
         have og := origins_getD es st.1 o lt
         simp only [List.getD_eq_getElem?_getD] at og

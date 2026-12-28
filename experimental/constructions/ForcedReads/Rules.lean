@@ -15,39 +15,37 @@ open Verity.PoUS
 
 /-- Two memories take the same steps until p words are out, if until then the device's calls about
     the memory are answered alike and the reads it has named are of slots that hold the same word. -/
-theorem same_prefix {n q r D R : Nat} {Call : Type} (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n)
-    (ask : Had r R q D → Step Call R q) (tells tells' : Call → Fin r) (M M' : Fin n → Fin q) (v : Fin R → Fin D)
-    (H0 : Fin R × Fin q → Fin D) (p : Nat)
+theorem same_prefix {n q r D R Z : Nat} {Call : Type} (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n)
+    (ask : Had r R Z q D → Step Call Z q) (tells tells' : Call → Fin r) (M M' : Fin n → Fin q) (v : Fin R → Fin D)
+    (z : Fin R → Fin Z) (H0 : Fin Z × Fin q → Fin D) (p : Nat)
     (calls : ∀ g x, g.sent.length < p → ask g = .inl x → tells x = tells' x)
     (named : ∀ (i : Fin R) (j : Nat), pos i + 1 < p → M (slot i j) = M' (slot i j)) :
-    ∀ (t : Nat) (g : Had r R q D), (play ask tells (hashAt pos slot (M,v) H0) t g).sent.take p =
-      (play ask tells' (hashAt pos slot (M',v) H0) t g).sent.take p := by
+    ∀ (t : Nat) (g : Had r R Z q D), (play ask tells (hashAt pos slot (M,v) z H0) t g).sent.take p =
+      (play ask tells' (hashAt pos slot (M',v) z H0) t g).sent.take p := by
   intro t
   induction t with
   | zero => exact fun _ => rfl
   | succ t ih =>
     intro g
     by_cases lt : g.sent.length < p
-    · have same : step ask tells (hashAt pos slot (M,v) H0) g = step ask tells' (hashAt pos slot (M',v) H0) g := by
+    · have same : step ask tells (hashAt pos slot (M,v) z H0) g = step ask tells' (hashAt pos slot (M',v) z H0) g := by
         cases hk : ask g with
         | inl x => simp [step,hk,calls g x lt hk]
         | inr y =>
           cases y with
           | inr w => simp [step,hk]
           | inl c =>
-            have : hashAt pos slot (M,v) H0 g.sent c = hashAt pos slot (M',v) H0 g.sent c := by
+            have : hashAt pos slot (M,v) z H0 g.sent c = hashAt pos slot (M',v) z H0 g.sent c := by
               obtain ⟨c1,c2⟩ := c
               unfold hashAt
-              cases hs : g.sent[pos c1]? with
+              cases hr : resolve pos z g.sent c1 with
               | none => rfl
-              | some j =>
-                obtain ⟨len,_⟩ := List.getElem?_eq_some_iff.mp hs
-                simp [named c1 j (by omega)]
+              | some i => simp [named i _ (by have := (resolve_some hr).1; omega)]
             simp [step,hk,this]
       rw [play,play,same]
       exact ih _
-    · obtain ⟨_,_,s,eq,_⟩ := grows ask tells (hashAt pos slot (M,v) H0) (t+1) g
-      obtain ⟨_,_,s',eq',_⟩ := grows ask tells' (hashAt pos slot (M',v) H0) (t+1) g
+    · obtain ⟨_,_,s,eq,_⟩ := grows ask tells (hashAt pos slot (M,v) z H0) (t+1) g
+      obtain ⟨_,_,s',eq',_⟩ := grows ask tells' (hashAt pos slot (M',v) z H0) (t+1) g
       rw [eq,eq',List.take_append_of_le_length (by omega),List.take_append_of_le_length (by omega)]
 
 /-! The keys drawn when a device has put out so many words. -/
@@ -168,15 +166,15 @@ theorem keyUnder_before {events : List Event} (starts : events.head? ≠ some .r
       simp only [track,List.length_cons,List.length_nil] at this; omega
 
 section
-variable {N n R Q D k Load space b : Nat}
-variable (dev : Device (N*n) R Q D k Load space b) (H0 : Fin R × Fin Q → Fin D) (events : List Event) (slots : 0 < N*n)
+variable {N n R Z Q D k Load space b : Nat}
+variable (dev : Device (N*n) R Z Q D k Load space b) (z : Fin R → Fin Z) (H0 : Fin Z × Fin Q → Fin D) (events : List Event) (slots : 0 < N*n)
 
 /-- **The memory holds a pair's word only once the pair's key is drawn** (hardware). What the device
     holds when the run starts, and what a load or a forward call tells it, do not vary with the words
     of the pairs whose keys are not drawn when it has put out the words it has. -/
 def Device.Causal : Prop :=
   (∀ M M', (∀ σ : Fin (N*n), σ.val % n < keysBy events 0 → M σ = M' σ) → dev.held M = dev.held M') ∧
-  ∀ M M' (g : Had (2^b) R Q D) call, (∀ σ : Fin (N*n), σ.val % n < keysBy events g.sent.length → M σ = M' σ) →
+  ∀ M M' (g : Had (2^b) R Z Q D) call, (∀ σ : Fin (N*n), σ.val % n < keysBy events g.sent.length → M σ = M' σ) →
     dev.tells M call = dev.tells M' call
 
 /-- **Data is fixed before its key.** The data and salt a device puts out at a write do not vary with
@@ -187,13 +185,14 @@ def Device.Causal : Prop :=
 theorem data_before_key (causal : dev.Causal events) (reads : events.count .read = R) (room : keyCount events ≤ n)
     (starts : events.head? ≠ some .read) {u : Nat} (wk : writeKey events u = true) (M M' : Fin (N*n) → Fin Q)
     (v : Fin R → Fin D) (same : ∀ σ : Fin (N*n), σ.val % n < u → M σ = M' σ) :
-    dataAt dev H0 events slots (M,v) u = dataAt dev H0 events slots (M',v) u ∧
-      saltAt dev H0 events slots (M,v) u = saltAt dev H0 events slots (M',v) u := by
+    dataAt dev z H0 events slots (M,v) u = dataAt dev z H0 events slots (M',v) u ∧
+      saltAt dev z H0 events slots (M,v) u = saltAt dev z H0 events slots (M',v) u := by
   have pn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at slots
   have held : dev.held M = dev.held M' := causal.1 M M' fun σ lt =>
     same σ (Nat.lt_of_lt_of_le lt (keysBy_write events u 0 wk (Nat.zero_le _)))
-  have pre := same_prefix (posOf events) (slotOf events slots) (dev.next (dev.held M)) (dev.tells M) (dev.tells M')
-    M M' v H0 (writeAt events u + 2)
+  have pre := same_prefix (posOf events) (slotOf events slots)
+    (fun g => dev.next (dev.held M) g (seen (posOf events) z g.sent.length)) (dev.tells M) (dev.tells M')
+    M M' v z H0 (writeAt events u + 2)
     (fun g x lt _ => causal.2 M M' g x fun σ drawn =>
       same σ (Nat.lt_of_lt_of_le drawn (keysBy_write events u _ wk (by omega))))
     (fun i j lt => same _ (by
@@ -206,8 +205,8 @@ theorem data_before_key (causal : dev.Causal events) (reads : events.count .read
       unfold slotWord
       rwa [Nat.mul_add_mod_self_right,Nat.mod_mod,Nat.mod_eq_of_lt small]))
     dev.steps {}
-  have at_ : ∀ k, k < writeAt events u + 2 → (dev.ends H0 events slots (M,v)).sent.getD k 0 =
-      (dev.ends H0 events slots (M',v)).sent.getD k 0 := fun k lt => by
+  have at_ : ∀ k, k < writeAt events u + 2 → (dev.ends z H0 events slots (M,v)).sent.getD k 0 =
+      (dev.ends z H0 events slots (M',v)).sent.getD k 0 := fun k lt => by
     have := congrArg (fun l => l[k]?) pre
     simp only [List.getElem?_take,lt,↓reduceIte] at this
     simp only [Device.ends,endState,List.getD_eq_getElem?_getD]
@@ -247,12 +246,12 @@ theorem credited_data_before_keys (es : Timed) (sorted : es.Pairwise fun a b => 
       (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) ∧
       σ.val % n = keyCount ((es.map (·.2)).take b))
     {x d a : Nat} (credited : Credited P es x t) (dx : dataTime es x t = some d) (at_ : es[a]? = some (d,Event.write x)) :
-    dataAt dev H0 (es.map (·.2)) slots (M,v) (keyCount ((es.map (·.2)).take a)) =
-        dataAt dev H0 (es.map (·.2)) slots (M',v) (keyCount ((es.map (·.2)).take a)) ∧
-      saltAt dev H0 (es.map (·.2)) slots (M,v) (keyCount ((es.map (·.2)).take a)) =
-        saltAt dev H0 (es.map (·.2)) slots (M',v) (keyCount ((es.map (·.2)).take a)) := by
+    dataAt dev z H0 (es.map (·.2)) slots (M,v) (keyCount ((es.map (·.2)).take a)) =
+        dataAt dev z H0 (es.map (·.2)) slots (M',v) (keyCount ((es.map (·.2)).take a)) ∧
+      saltAt dev z H0 (es.map (·.2)) slots (M,v) (keyCount ((es.map (·.2)).take a)) =
+        saltAt dev z H0 (es.map (·.2)) slots (M',v) (keyCount ((es.map (·.2)).take a)) := by
   have wr : (es.map (·.2))[a]? = some (Event.write x) := by simp [at_]
-  refine data_before_key dev H0 _ slots causal reads room starts (writeKey_take _ a x wr) M M' v fun σ lt => ?_
+  refine data_before_key dev z H0 _ slots causal reads room starts (writeKey_take _ a x wr) M M' v fun σ lt => ?_
   refine Classical.byContradiction fun ne => ?_
   obtain ⟨y,mem,k,b,ky,hb,slot⟩ := differ σ ne
   have dk := data_before_keys r1 le x credited y mem d k dx ky

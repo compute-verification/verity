@@ -171,6 +171,56 @@ theorem fiber : ∀ {n : Nat} (P : (Fin n → Fin D) → Bool) (i : Fin n),
       · rw [List.length_finRange]
         exact Nat.mul_le_mul_right D (Nat.mul_div_le ..)
 
+theorem count_mem_le {A : Type} [DecidableEq A] (l : List A) (nodup : l.Nodup) : ∀ C : List A,
+    l.countP (fun a => decide (a ∈ C)) ≤ C.length
+  | [] => by simp
+  | c :: C => by
+    have ih := count_mem_le l nodup C
+    have one : l.countP (fun a => a == c) ≤ 1 := count_le_one _ l nodup fun a _ b _ pa pb => by
+      rw [beq_iff_eq.mp pa,beq_iff_eq.mp pb]
+    have := count_or (fun a => a == c) (fun a => decide (a ∈ C)) l
+    refine Nat.le_trans (List.countP_mono_left fun a _ h => ?_) (Nat.le_trans this (by simp; omega))
+    simpa using h
+
+/-- **One coordinate, few values.** An event that, the other coordinates fixed, holds for at most t
+    values of coordinate i holds for at most a share t/D of the sequences. -/
+theorem fiber_many : ∀ {n : Nat} (P : (Fin n → Fin D) → Bool) (i : Fin n) (t : Nat),
+    (∀ u : Fin n → Fin D, ∃ C : List (Fin D), C.length ≤ t ∧ ∀ v, P v = true → (∀ j, j ≠ i → u j = v j) → v i ∈ C) →
+    (tables n D).countP P * D ≤ t * (tables n D).length
+  | 0, _, i, _, _ => i.elim0
+  | n+1, P, i, t, few => by
+    rw [tables,length_product,List.length_finRange]
+    cases i using Fin.cases with
+    | zero =>
+      have rows := count_rows (fun (v : Fin n → Fin D) (a : Fin D) => (Fin.cases a v : Fin (n+1) → Fin D)) P
+        (List.finRange D) t (tables n D) fun v _ => by
+          by_cases some : Nonempty (Fin D)
+          rotate_left
+          · rw [List.countP_eq_zero.mpr fun a _ => absurd ⟨a⟩ some]; exact Nat.zero_le _
+          obtain ⟨a0⟩ := some
+          obtain ⟨C,len,all⟩ := few (Fin.cases a0 v)
+          refine Nat.le_trans (List.countP_mono_left fun a _ pa => ?_)
+            (Nat.le_trans (count_mem_le _ (List.nodup_finRange _) C) len)
+          have := all _ pa fun j ne => by cases j using Fin.cases <;> simp at ne ⊢
+          simpa using this
+      calc _ ≤ (tables n D).length * t * D := Nat.mul_le_mul_right D rows
+        _ = _ := by ac_rfl
+    | succ i =>
+      have cols := count_cols (fun (v : Fin n → Fin D) (a : Fin D) => (Fin.cases a v : Fin (n+1) → Fin D)) P
+        (tables n D) (t * (tables n D).length / D) (List.finRange D) fun a _ => by
+          refine (Nat.le_div_iff_mul_le a.pos).mpr (fiber_many (fun v => P (Fin.cases a v)) i t fun u => ?_)
+          obtain ⟨C,len,all⟩ := few (Fin.cases a u)
+          refine ⟨C,len,fun v pv off => ?_⟩
+          have := all _ pv fun j ne => by
+            cases j using Fin.cases with
+            | zero => rfl
+            | succ j => exact off j fun eq => ne (congrArg Fin.succ eq)
+          simpa using this
+      rw [List.length_finRange] at cols
+      calc _ ≤ D * (t * (tables n D).length / D) * D := Nat.mul_le_mul_right D cols
+        _ ≤ t * (tables n D).length * D := Nat.mul_le_mul_right D (Nat.mul_div_le ..)
+        _ = _ := by ac_rfl
+
 theorem nodup_tables : ∀ n D : Nat, (tables n D).Nodup
   | 0, _ => by simp [tables]
   | n+1, D => by
