@@ -10,8 +10,6 @@ designated session id and trusted memory-challenger keys; its commitment is setu
 the challenger's row-digest table, the signed session, and setup's commitment and `C*`. It accepts exactly when
 setup accepts `C*` and publishes the commitment, and the composed check accepts the session
 (`verify_iff`); it then publishes `certify` of the point.
-
-The decoder tie is `Decoder.lean`'s.
 -/
 
 set_option autoImplicit false

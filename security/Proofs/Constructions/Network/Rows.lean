@@ -6,7 +6,7 @@ import Proofs.Properties.Hash.Lms
 # Network accounting: the rows check, which the relay runs
 
 `rowsCheck` (`network-rows`, `verity/network-rows/v1`): its accept (`rows_accepts_iff`), what that means of the traffic
-(`RowsRelation`, `rows_sound`), and how far that is `Relation` (`rows_explained`). The umbrella has the account.
+(`RowsRelation`, `rows_sound`), and how far that is `Relation` (`rows_explained`). `RowsComplete.lean` has what it leaves open.
 -/
 
 set_option autoImplicit false

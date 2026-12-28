@@ -146,9 +146,9 @@ def IndexCoin {ΩW ΩQ : Type} (P : Audits ΩW ΩQ) : Prop :=
 /-- **What `Instantiates` asks once the sample is drawn (open).** Wherever the coin draws `I` and the period is certified,
 the strategy's ring-model answers at `I` are the ring code's blocks there. `Certified` gives that the recorded answers are
 `C*`'s blocks at the recorded indices; what remains is that `τ`'s answers are the recorded ones, and that `C*`'s block
-read as 16,448 bits is the ring code's block under the coin's primitive. `Decoder.decodeIsModel` gives the second at
-`φ = id` with the code's SHA-512 keys; taking the primitive uniform in their place is the instantiation proper, which no
-theorem gives. -/
+read as 16,448 bits is the ring code's block under the coin's primitive. The second at `φ = id` with the
+code's SHA-512 keys is the deployed tree's `DecodeIsModel`, a stated `Prop`; taking the primitive uniform in their place
+is the instantiation proper, which no theorem gives. -/
 def AnswersAreCode {ΩW ΩQ : Type} (P : Audits ΩW ΩQ) (τ : Strategy ΩW ΩQ) : Prop :=
   ∀ (o : ΩW × ΩQ) x I v, Drawn P.sid x I v → P.Certified (o.1, o.2, x) →
     P.answers τ o x I = List.ofFn fun j => (sch.enc (P.W o) x.1 ()).2 (I j)
