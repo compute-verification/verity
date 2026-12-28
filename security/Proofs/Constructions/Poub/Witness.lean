@@ -5,22 +5,9 @@ import Proofs.Constructions.Poub.Rank
 /-!
 # PoUB (P2): the premises hold together
 
-`premises_hold`: every premise `present_bound` takes, of the run and of the sketch model, holds at once with an accepted
-outcome, on `Accept.Presentable` alone. It is a witness that the premises don't exclude each other, no useful prover:
-
-* the run: the log of `accepted_case` at the coins it was released, over a store of two zero units, and none at any other;
-* the device: chips that hold the store and tag both units, and a key that is the outcome's own, so `SketchHashRandom` holds
-  at any error. The deployed key is a fixed function's, for which that premise is false at a small error: it is the
-  random-oracle model's;
-* the rank tail: `2^-95`, proved (`sketchRank_p2`);
-* the binding term: 0, since the prover leaves one log on one value of the coins and an empty one on every other, and an empty
-  log shows no row. A prover accepted on many values is not covered.
-
-`error_at_witness`: `error` at those values, and at P2's `Q = 2^80`, is under `2^-14`.
-
-`Presentable` is open: the check reads a root's and a window's openings line by `Lean.Json.parse`, whose functions are
-`partial`, so the kernel holds them opaque and no proof can say what any line parses to. Every other step of the accept is
-proved.
+`premises_hold`: every premise of `present_bound` holds at once with an accepted outcome, on `Accept.Presentable` alone, which
+is open: `Lean.Json.parse` is opaque to the kernel. It is no useful prover: its key is the outcome's own, so
+`SketchHashRandom` holds at any error, and its log is accepted on one value of the coins, so the binding term is 0.
 -/
 
 set_option autoImplicit false

@@ -4,10 +4,8 @@ import Proofs.Constructions.Merkle
 /-!
 # PoUS's tree binds: two accepted paths to one index, or a SHA-512 collision
 
-`P2.Registration.checkPath` checks a block on PoUS's root with `PousVerifier.Merkle.verifyPath` over `packageLeaf`.
-`store_bind`: two blocks with accepted paths at one index under one root are one block, or two of the strings the two
-checks hash (`pathHashed`: the row, the leaf, each node) are an explicit SHA-512 collision. Leaves and nodes are separated
-by their first byte, `0x00` and `0x01`.
+`store_bind`: two blocks with accepted paths at one index under one root are one block, or two of the strings the two checks
+hash (`pathHashed`) collide.
 -/
 
 set_option autoImplicit false

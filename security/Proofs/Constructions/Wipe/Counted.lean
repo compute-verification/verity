@@ -6,13 +6,9 @@ import Proofs.Constructions.Wipe.Sound
 # The counted wipe
 
 `verity/wipe/counted/v0` (`WipeProtocol.checkCounted`), the form of the wipe that can certify, which only the development
-composite `onsite-counted` runs, beside the network attester's count over the wipe's span.
-
-* `counted_accepts_iff`: its accept is an accept of `check`, with a count and a start mark, publishing `certify` at the count.
-* `counted_session_or_break`, `counted_span`: what it establishes alone, and beside an accepted span.
-* `counted_erasure`, **conditional** on `Model`: what a certified accept means.
-* `egress_saturated`, `survivorBound_misses_counted`: why the deployed theorems on the count do not reach it.
-* `informative_iff`, `list_says_nothing`, `measured_bound`, `smallest_informative`: what the published number says.
+composite `onsite-counted` runs. `counted_session_or_break`: what its accept establishes. `counted_erasure`, on `Model`: what
+a certified accept means. `egress_saturated`: why the deployed theorems on the count do not reach it. `list_says_nothing`,
+`measured_bound`: what the published number says.
 -/
 
 set_option autoImplicit false
@@ -131,8 +127,7 @@ structure Counter {κ : Type} (q : NetworkVerifier.Span.Params) (d : MarkDevice 
   once : MarksOnce d
 
 /-- **An accepted counted wipe beside an accepted span, tied**: the published egress is the count over the wipe's own span, or
-the span shows a collision or a forgery. `wipe_of_span` is stated on the uncounted check, whose published egress is always the
-saturated count, so there its bound in bits says nothing; here it is taken at the count. -/
+the span shows a collision or a forgery. -/
 theorem counted_span {κ : Type} {q : NetworkVerifier.Span.Params} {d : MarkDevice κ} {salt : Mark → ByteArray}
     (counter : Counter q d salt) (ok : counted.check p c e = .accept out prof) {s : StreamedWipe.Signed}
     (signed : e.signed = some s)
@@ -170,36 +165,27 @@ def Unbroken {κ : Type} (pp : WipeSpec.Params) (q : NetworkVerifier.Span.Params
     ¬ Collides (MarkString q d salt x.marks.1) (MarkString q d salt x.marks.1) ∧ ¬ Forged q d salt x.marks.1
 
 /-- **Everything the bound assumes of the machines**, on the coins `o`: the memory attesters `dev`, the network attester `d` on
-the server's link, and the server `P`, which holds `M` bits when the fill ends and has sent out `E`.
-
-* `counter`: the network attester's device.
-* `started`: the start mark a session of this wipe signs is the hash of a certificate that network attester gave for the wipe's
-  start message. So the two attesters are the ones on this server's wipe. The composite ties the mark to the span's
-  certificate, which is not the device's word.
-* `uses`: the memory attester uses the coins' key and reads, which are uniform and which the server does not know.
-* `onlyWayOut`, **the bridge from the count to the game**: where the span between the session's marks is counted and the
-  device sent at most `E` bits in it, the server's answers are `P`'s, a function of its `M` bits, of `E` bits and of the reads
-  so far. The count is of bits one link sent; the game's `E` is all the outside holds. It says: nothing of the prior content
-  was outside before the wipe; the fill and reads fall between the two marks; the link is the server's only way out, the
-  memory attester's own link relaying nothing; every tier is in `M`; and what the link sent, its timing included, is told in
-  as many bits as were sent. -/
+the server's link, and the server `P`, which holds `M` bits when the fill ends and has sent out `E`. -/
 structure Model {q κ M E : ℕ} {ι : Type} (pp : WipeSpec.Params) (session : ByteArray) (key : Bits κ → ByteArray)
     (sp : NetworkVerifier.Span.Params) (dev : SignedWipeParty) (d : MarkDevice ι) (salt : Mark → ByteArray)
     (P : Prover pp.wipe.labels pp.wipe.k 512 q M E) (o : Coins pp q κ) : Prop where
+  /-- Trust in the network attester's device. -/
   counter : Counter sp d salt
+  /-- The start mark a session of this wipe signs is the hash of a certificate that network attester gave. -/
   started : ∀ pk ∈ pp.trusted, ∀ r ∈ dev.wipes pk, r.commitment = WipeSpec.commitment pp session →
     r.startMark.size = StreamedWipe.MARK_BYTES → ∃ a ∈ d.marks,
       a.message = StreamedWipe.startMessage (WipeSpec.commitment pp session) ∧ Flock.Sha512.hash a.certificate = r.startMark
+  /-- Trust in the memory attester: it uses the coins' key and reads, which the server does not know. -/
   uses : ∀ pk ∈ pp.trusted, ∀ r ∈ dev.wipes pk, r.commitment = WipeSpec.commitment pp session →
     ∃ t, r = runOf pp session key o t
+  /-- The counted link is the server's only way out: with at most `E` bits sent on it between the marks, the answers are
+  `P`'s. Every tier is in `M`, and nothing of the prior content was outside before the wipe. -/
   onlyWayOut : ∀ s t n mib, s.publicKey ∈ pp.trusted → runOf pp session key o t ∈ dev.wipes s.publicKey →
     s.startMark = t.startMark → s.batches = (runOf pp session key o t).recorded.batches →
     SpanCounted marks d (WipeSpec.commitment pp session) s n mib → n.sentBits d ≤ E → (runOf pp session key o t).Plays P o.1.1
 
-/-- **What a certified accept means.** Under `Model` on every coin, the probability that both checks accept, tied, with a
-certified bound of at most `foreignBits + E` published and no break, while the server still recovers all `q` bits of its uniform
-prior content, is at most `2^-128` plus the labels' PRF advantage, once `q` is at least that bound. So at `E` the published
-egress, content past the published `foreign_bits` survives with no more than that probability. It is one wipe's. -/
+/-- **What a certified accept means.** Under `Model`, both checks accept, tied, with no break and at most `foreignBits + E`
+published, while `q ≥ foreignBits + E` prior bits are recovered, with probability at most `2^-128` + the PRF advantage. -/
 theorem counted_erasure {pp : WipeSpec.Params} {session : ByteArray} {q κ M E : ℕ} {ι : Type} {key : Bits κ → ByteArray}
     {sp : NetworkVerifier.Span.Params} {dev : Coins pp q κ → SignedWipeParty} {d : Coins pp q κ → MarkDevice ι}
     {salt : Coins pp q κ → Mark → ByteArray} {P : Prover pp.wipe.labels pp.wipe.k 512 q M E}
@@ -235,9 +221,8 @@ theorem counted_erasure {pp : WipeSpec.Params} {session : ByteArray} {q κ M E :
 
 /-! ## Findings: what the published number says -/
 
-/-- **`check` always publishes the saturated count**, whatever the evidence gives. So in the deployed `wipeCountTied`, which takes
-an accept of `check`, the tie of the count to the published egress holds of every count, and its bound in bits, which is for an
-egress below the saturated one, says nothing. -/
+/-- **`check` always publishes the saturated count**, whatever the evidence gives. So the bound in bits of the deployed
+`wipeCountTied`, which is for an egress below it, says nothing. -/
 theorem egress_saturated (ok : WipeProtocol.protocol.check p c e = .accept out prof) :
     out.egressMib = StreamedWipe.EGRESS_MAX_UNITS ∧ ¬ out.egressMib < StreamedWipe.EGRESS_MAX_UNITS ∧
       ∀ b : ℤ, StreamedWipe.egressUnits b ≤ out.egressMib := by
@@ -297,9 +282,8 @@ theorem list_says_nothing :
     shortest s = 1760 ∧ x.certified = true ∧ x.foreignBits = 8390279 ∧ x.memoryBits = 2048 := by
   decide +kernel
 
-/-- **At the network attester's default schedule** (`defaultSchedule`, phases of a minute) the shortest span, three phases,
-costs 36 MiB. The measured wipe of 1 GiB then certifies 676,680,845 of 8,589,934,592 bits, about 8%, and an H200's 141 GiB at
-2,906 reads 39,370,025,101 of 1,211,180,777,472, about 3%. -/
+/-- **At the network attester's default schedule** the shortest span costs 36 MiB. The measured wipe of 1 GiB then certifies
+676,680,845 of 8,589,934,592 bits, and an H200's 141 GiB at 2,906 reads 39,370,025,101 of 1,211,180,777,472. -/
 theorem measured_bound :
     let s := NetworkVerifier.Period.defaultSchedule
     let x := WipeProtocol.certify measuredParams (StreamedWipe.egressUnits (shortest s))

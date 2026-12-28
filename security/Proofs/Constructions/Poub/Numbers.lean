@@ -4,18 +4,9 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 /-!
 # PoUB, the pooled bound at concrete parameters
 
-`Sample.pooled n U d δ` is the most wrong receipts the pooled bound leaves to a session of `n` windows, window `t` of
-`U_t` receipts drawing `d_t = min(s, U_t)` of them, at `δ`; `sampling_play`'s event is that an accepted run has more.
-Its budget is `S·share S δ` at `S = Σ_t d_t` samples, `share S δ = 1 − δ^(1/S)` (`budget_eq`).
-
-* Any sizes (`pooled_le_log`): the bound is at most `ln(1/δ)/s` of the session's receipts, whatever sizes the prover
-  picks; one large window can take almost all of it, so this is also the most one window's share can be.
-* Equal sizes (`pooled_even`): exactly `n·U·min(1 − s/U, share (n·s) δ)`.
-
-The numbers are at the deployed session (six windows, `s` = 1,024, `δ = 2^-40`) and at other `s`, which the deployed
-check refuses (`P2Session.SESSION` pins 1,024): those say only what the bound would be. Each is kernel-checked: a
-power of a rational compared with `2^-40` in natural numbers, and `ln 2` bracketed by `Real.log_two_gt_d9`,
-`Real.log_two_lt_d9`.
+`Sample.pooled n U d δ` is the most wrong receipts the pooled bound leaves to a session: at most `ln(1/δ)/s` of them whatever
+sizes the prover picks (`pooled_le_log`), and `n·U·min(1 − s/U, share (n·s) δ)` at equal sizes (`pooled_even`). The numbers
+are at the deployed session, and at other `s`, which the deployed check refuses.
 -/
 
 set_option autoImplicit false
@@ -206,9 +197,8 @@ theorem anyShare_deployed : (270760 / 10000000 : ℝ) < anyShare 1024 DELTA ∧ 
   have u := Real.log_two_lt_d9
   refine ⟨by linarith, by linarith, by linarith⟩
 
-/-- **The fraction by window size**, all six windows of `U` receipts at the deployed session: 0 at `U` = 1,024 (every
-receipt sampled), and `share 6144 DELTA` (`share_deployed`) at `U` = 2^14, 2^20 and `2^64 − 1`, the most a window
-holds (`Session.RECEIPT_LIMIT` = 2^64 bounds it strictly). -/
+/-- **The fraction by window size**, all six windows of `U` receipts at the deployed session: 0 at `U` = 1,024, and
+`share 6144 DELTA` at `U` = 2^14, 2^20 and `2^64 − 1`, the most a window holds. -/
 theorem pooled_deployed :
     pooled 6 (fun _ => 1024) (fun _ => 1024) DELTA = 0 ∧
     pooled 6 (fun _ => 2 ^ 14) (fun _ => 1024) DELTA = 6 * 2 ^ 14 * share 6144 DELTA ∧

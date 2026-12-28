@@ -5,9 +5,7 @@ import Proofs.Flock.Bridge.QsRows.FirstReads
 /-!
 # PoUB (P2): the check accepts an honest log
 
-`accept_ok`: a signed log of `windows_ok`'s requests that `verify` accepts, on `Presentable` alone. Its pieces are the
-replay's loop (`replay_ok`), whole coins (`coins_ok`), a request that restates the session (`request_ok`), the draw on zero
-coins (`sample_four`), a decoded line for each request (`line_of`) and a signature under some key (`signed`).
+`accept_ok`: some signed log is accepted by `verify`, on the one open premise `Presentable`.
 -/
 
 set_option autoImplicit false

@@ -3,11 +3,8 @@ import Proofs.Constructions.Poub.Replay
 /-!
 # PoUB (P2): the real verifier
 
-`verify` is the deployed compiled check, unchanged (`P2Protocol.check`), which onsite Verity runs on PoUB's case.
-`verify_iff` unfolds it; `relation_of_accept` says what an accept establishes (`Relation`), and `accept_of_relation` that
-nothing less is accepted.
-
-What the replay of a log keeps, on which the forward direction rests, is `Replay.lean`.
+`verify` is the deployed compiled check, unchanged (`P2Protocol.check`). `relation_of_accept` says what an accept establishes
+(`Relation`), and `accept_of_relation` that nothing less is accepted.
 -/
 
 set_option autoImplicit false

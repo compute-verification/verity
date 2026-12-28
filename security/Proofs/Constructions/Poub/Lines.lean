@@ -6,12 +6,8 @@ import Proofs.Flock.Soundness.Discharge.Hidden.CanonOk
 /-!
 # PoUB (P2): the attester's log is decoded
 
-Every line of the log the graph's attester keeps (`logOf`) is what the deployed line parser (`P2Protocol.lineOf`)
-returns on the value it was printed from, and that value's objects hold their keys in order (`decoded_logOf`), whatever
-the prover sends. Each line's value is an object built by `Json.mkObj` from members whose keys ascend, as the parser's
-`keys` asks; its values are hex strings (`hexJ`, which `unhex` reads back: `Flock.Hex.unhex_hexOf`), whole numbers
-(`natJ` of a `Nat`), fixed strings, null and one such object, the event. No size, range or form of a message enters:
-the coins and the openings are any bytes, the roots any lines, the clock readings any numbers.
+`decoded_logOf`: every line the graph's attester logs is what `P2Protocol.lineOf` returns on the value it was printed from,
+whose objects hold their keys in order, whatever the prover sends.
 -/
 
 set_option autoImplicit false
@@ -251,9 +247,8 @@ theorem decoded_rootLine (t i now : Nat) (l : ByteArray) : IsDecoded (rootLine t
 theorem decoded_openLine (t : Nat) (l : ByteArray) : IsDecoded (openLine t l) :=
   decoded_line (plain_openings t l) (opOf_openings t l)
 
-/-- **The attester's log is decoded**, whatever the prover sends: every line `logOf` builds, from any challenges, roots,
-closing coins, openings and readings, is what `P2Protocol.lineOf` returns on a value whose objects hold their keys in
-order. -/
+/-- **The attester's log is decoded**, whatever the prover sends: every line is what `P2Protocol.lineOf` returns on a value
+whose objects hold their keys in order. -/
 theorem decoded_logOf (ch : List ByteArray) (roots : List (List ByteArray)) (coins opens : List ByteArray)
     (z : Measurement) : Decoded (logOf ch roots coins opens z) := by
   intro l hl

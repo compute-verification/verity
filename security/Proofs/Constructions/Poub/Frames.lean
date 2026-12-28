@@ -4,9 +4,8 @@ import Proofs.Flock.Bytes
 /-!
 # PoUB, the byte boundary read back
 
-`bytes?` reads back the bits `bitsOf` writes (`bytes?_bitsOf`), and `frames?` the strings `frame` writes, each shorter
-than `2^64` bytes (`frames?_frame`). So `Boundary.bytes` reads a framed list back from its message (`coins_frame`,
-`openings_frame`), and a list of lists framed twice (`roots_frame`).
+`Boundary.bytes` reads a framed list back from its message (`coins_frame`, `openings_frame`, `roots_frame`), each string
+shorter than `2^64` bytes.
 -/
 
 set_option autoImplicit false

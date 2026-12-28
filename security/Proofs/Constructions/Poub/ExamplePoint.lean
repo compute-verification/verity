@@ -4,19 +4,9 @@ import Proofs.Constructions.Poub.Numbers
 /-!
 # PoUB, an honest run with receipts left unsampled
 
-`Example.lean`'s honest prover over a store of sixteen units (64 blocks), every pass reading all sixteen, with the
-number of passes chosen per window (`counts`): five windows of four passes and a last of 80, so 64 receipts in each of
-the first five and 1,280 in the last, 1,600 in all. The check opens `min(1,024, U_t)` a window: every receipt of the
-first five and 1,024 of the last's 1,280, so 256 receipts are never opened. The deployed check accepts the attester's
-log of the run (`evidenceOf`, the log the graph's run makes) and credits 1,565 receipts: the pooled bound
-(`Pooled.pooled`) charges 35. The check is by evaluation (`#guard`), as `Example.lean`'s; `pooled_run` is the proved
-bound at exactly these sizes. The graph's run through Core's interpreter is `Example.lean`'s, at the smallest session:
-here its messages, bit lists, carry the openings' 17 MB a bit to a list cell, and its check would run twice.
-
-What stops a larger run: the evaluation's time, in Lean's interpreter. Each receipt is a sketch, 16 ±1 dot products
-with the unit's 8,224 bytes, which the prover computes once for each receipt and the check again for each one it
-opens, and each pass derives its 16 sign rows from SHA-512. The check opens 1,344 receipts here; six windows of one
-size past 1,024, where the pooled share is 0.45% (`sampling_play_even`), would open 6,144.
+Five windows of 64 receipts and one of 1,280, of which 256 are never opened. The deployed check accepts the attester's log by
+evaluation (`#guard`) and credits 1,565 of the 1,600; `pooled_run` proves the pooled bound at these sizes. It is a root of its
+own: the evaluation takes minutes, one sketch a receipt in Lean's interpreter.
 -/
 
 set_option autoImplicit false
@@ -122,10 +112,8 @@ def credited : Option Nat :=
 #guard credited == some (1565 * P2.UNIT_BYTES)
 
 open ResourceAccounting.Remote.Sample in
-/-- **The pooled bound at this run's sizes, at `2^-40`, is under 34.31 receipts** of its 1,600: the first five windows
-are opened whole, and the last's share is at most the budget over its 1,024 samples, `1,280/1,024 · B` with
-`B = 1,344·(1 − 2^(-40/1,344)) ≤ 27.4432`. `sampling_play` at `δ = 2^-40` then bounds by `2^-40` plus the binding term the
-probability that an accepted run of these sizes, holding no break, has 35 or more wrong receipts. -/
+/-- **The pooled bound at this run's sizes, at `2^-40`, is under 34.31 receipts** of its 1,600: an accepted run of these
+sizes has 35 or more wrong with probability at most `2^-40` plus the binding term (`sampling_play`). -/
 theorem pooled_run : pooled 6 sizes (fun t => min 1024 (sizes t)) Numbers.DELTA ≤ 3431 / 100 := by
   have hsh : Numbers.share 1344 Numbers.DELTA ≤ 20419 / 1000000 := by
     simpa using Numbers.share_le (S := 1344) (δ := Numbers.DELTA) (y := ((20419 : ℕ) : ℝ) / (1000000 : ℕ))
