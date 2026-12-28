@@ -76,4 +76,27 @@ theorem shvzk_of_masked_fitted_play {p : Plain.Profile} {sample : Lean.Json} {s 
     (fun sim eq => by subst eq; rfl)
     (hK hδ w0)
 
+/-- **Within `2^-128` under `hash-derived-key`**, on Core's execution: `shvzk_of_masked_fitted_key` with the view
+Core's log of `play`. -/
+theorem shvzk_of_masked_fitted_key_play (hKey : FlockSoundness.Assumptions.Zk.HashDerivedKeyHm96)
+    {p : Plain.Profile} {sample : Lean.Json} {s : Setting} (h : Verity.Flock.Masked.fitted p sample = .ok s)
+    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
+    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))
+        (_root_.Flock.norm s.sample), y.x.st = t ∧
+        ∀ w0 : Witness (tabZk y.table t).S.m,
+        Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
+          (fun _ w x => Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w (windowZk.tape x)))
+          (fun c : Message × Live s => c)
+          (fun σ c _ => viewPlay s σ c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
+          (· = fun u => messagesOf <$> simZk (readingZk s t y.table) w0 u)
+          (StatClose ((2 : ℝ≥0∞) ^ (-128 : ℤ))) := by
+  obtain ⟨t, hs, y, hy, hK⟩ := shvzk_of_masked_fitted_key hKey h hT hc
+  refine ⟨t, hs, y, hy, fun w0 => ?_⟩
+  exact Security.SHVZK.execution messagesOf
+    (fun _ w x c => viewPlay_honest sha512 w (windowZk.tape x) c.1 c.2)
+    (fun a b close => close.map messagesOf)
+    (fun sim eq => by subst eq; rfl)
+    (hK w0)
+
 end FlockArgument.Masked
