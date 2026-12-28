@@ -1,12 +1,12 @@
 import constructions.ForcedReads.Scripted
 import constructions.ForcedReads.Encoding
 
-/-! The staged device as a prover of Core's graph, for any declared events.
+/-! The staged device, for any declared events.
 
-    A device (any functions: what it holds, and each step from what it has) induces a `Strategy` on
-    one execution's memory and H: the blocks its reads name and its digests are the words it sent; the
-    data and salts it commits to are its writer's, fixed before the pass, or the words it sent. The join: if the run is accepted and no collision is opened, every
-    sampled read carries the right digest. -/
+    A device (any functions: what it holds, and each step from what it has) puts out, on one
+    execution's memory and H, the blocks its reads name and its digests; the data and salts it commits
+    to are its writer's, fixed before the pass, or the words it put out. `hashOf` is H as the verifier
+    checks a pass with it. `Join` runs the devices of the passes as one strategy on Core's graph. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Rounds Rounds.Execution Verity.PoUS
@@ -134,10 +134,8 @@ def sent (x : Oracles (N*n) Q R D) (r : Nat) : Nat := (dev.ends z H0 events slot
 def dataAt (x : Oracles (N*n) Q R D) (u : Nat) : Nat := dev.dataWord events x.1 (dev.ends z H0 events slots x).sent u
 def saltAt (x : Oracles (N*n) Q R D) (u : Nat) : Nat := dev.saltWord events x.1 (dev.ends z H0 events slots x).sent u
 
-/-- The key read i is under, and the data and salt it is under: those of the write its key is a key of. -/
+/-- The key read i is under. -/
 def keyRead (x : Oracles (N*n) Q R D) (i : Nat) : Nat := keyUnder events (named dev z H0 events slots x) i
-def dataOf (x : Oracles (N*n) Q R D) (i : Nat) : Nat := dataAt dev z H0 events slots x (origin events (keyRead dev z H0 events slots x i))
-def saltOf (x : Oracles (N*n) Q R D) (i : Nat) : Nat := saltAt dev z H0 events slots x (origin events (keyRead dev z H0 events slots x i))
 
 /-- Read r's seed, as a word. -/
 def seedOf (r : Nat) : Nat := if h : r < R then (z ⟨r,h⟩).val else 0
@@ -148,118 +146,6 @@ def hashOf (x : Oracles (N*n) Q R D) (c : Fin Z × Fin Q) : Fin D :=
   match (List.finRange R).find? fun i => z i == c.1 with
   | some i => if c.2 = x.1 ((dev.ends z H0 events slots x).slot (posOf events) (slotOf events slots) i) then x.2 i else H0 c
   | none => H0 c
-
-/-- **The scheme of an execution**: what the verifier checks with. H is `hashOf`. The codec at the
-    key of a slot is a permutation that carries the data the device committed to, at the write the
-    slot's key is a key of, to the memory's word there (the one point of the key's permutation that
-    the check touches; a transposition holds the rest). -/
-def schemeOf (W : Widths) (x : Oracles (N*n) Q R D) : Scheme where
-  codec :=
-    { encode := fun σ B => if h : σ < N*n then swap (dataAt dev z H0 events slots x (origin events (σ % n))) (x.1 ⟨σ,h⟩) B else B
-      decode := fun σ E => if h : σ < N*n then swap (dataAt dev z H0 events slots x (origin events (σ % n))) (x.1 ⟨σ,h⟩) E else E
-      decode_encode := fun σ B => by split <;> simp [swap_swap]
-      encode_decode := fun σ E => by split <;> simp [swap_swap] }
-  hash s w := if h : s < Z ∧ w < Q then (hashOf dev z H0 events slots x (⟨s,h.1⟩,⟨w,h.2⟩)).val else 0
-  commit := commit
-  sample := uniform samples
-  widths := W
-
-/-- **The strategy a staged device induces** on an execution's memory and H: at each write it commits, in C
-    bits, to the data and salt the device put out; at read r it names the block and answers with the digest that the device
-    sent, each chosen from what the device had then; and after the sample coin it sends any words
-    (`reveal`, any function of the execution and the coin), O bits each. -/
-def induced (x : Oracles (N*n) Q R D) : Strategy :=
-  scripted (widths (wire N (N*n) Z D C O coins) events)
-    (nextMessage (fun u => cut C commit (dataAt dev z H0 events slots x u) (saltAt dev z H0 events slots x u))
-      (sent dev z H0 events slots x) (named dev z H0 events slots x) (fun coin => (reveal x coin).map (· % 2^O)) events 0 0)
-
-/-- The verifier's coins in an execution: each key (its slot's word), each read's seed, then the
-    sample coin. -/
-def coinsOf (x : Oracles (N*n) Q R D) (coin i : Nat) : Nat :=
-  (coinWords (slotWord N n) (named dev z H0 events slots x) (seedOf z) events ([],[]) ++ [coin]).getD i 0
-
-/-- **The run is accepted and no collision is opened.** Core's graph for the declared events, run
-    against the strategy the device induces on the execution x = ((M, v), coin), under the execution's
-    coins and with the execution's scheme, gives the verdict accept; and the words opened hold no
-    collision of the commitment. -/
-def acceptedNoCollision (x : Oracles (N*n) Q R D × Nat) : Bool :=
-  decide (verdict (schemeOf dev z H0 (cut C commit) samples events slots (wire N (N*n) Z D C O coins) x.1) events
-      (induced dev z H0 commit reveal coins events C O slots x.1)
-      (coinsOf dev z H0 events slots x.1 x.2) = some [true]) &&
-    !collides (dataOf dev z H0 events slots x.1) (saltOf dev z H0 events slots x.1) (cut C commit) R
-      ((reveal x.1 x.2).map (· % 2^O))
-
-/-- **The join.** If the run of the induced strategy is accepted and no collision is opened, every
-    sampled read carries the device's digest, and that digest is H of the encoding of the slot the
-    read names. ONE execution, its coin below `coins`, the reads' seeds distinct. No assumption: the
-    events have R reads and at most n writes and re-keys; the wire carries every value at `wire`'s
-    widths; the break returned is the collision. -/
-theorem join (reads : events.count .read = R) (room : keyCount events ≤ n) (distinct : Function.Injective z)
-    (x : Oracles (N*n) Q R D × Nat)
-    (below : x.2 < coins) (ok : acceptedNoCollision dev z H0 commit reveal samples coins events C O slots x = true)
-    (i : Fin R) (mem : i.val ∈ uniform samples x.2 R) :
-    dev.right z H0 events slots x.1 i = true := by
-  simp only [acceptedNoCollision,Bool.and_eq_true,decide_eq_true_eq,Bool.not_eq_true'] at ok
-  obtain ⟨run,free⟩ := ok
-  have pN : 0 < N := Nat.pos_of_ne_zero fun h => by simp [h] at slots
-  have pn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at slots
-  have pD : 0 < D := (x.1.2 i).pos
-  have follows := follows_events (W := wire N (N*n) Z D C O coins) (R := R)
-    (fun u => cut C commit (dataAt dev z H0 events slots x.1 u) (saltAt dev z H0 events slots x.1 u)) (slotWord N n)
-    (sent dev z H0 events slots x.1) (named dev z H0 events slots x.1) (seedOf z)
-    _ (coinsOf dev z H0 events slots x.1 x.2) (fun coin => (reveal x.1 coin).map (· % 2^O)) x.2
-    (fun u => fits_cut C [commit _ _]) (fun j k => fits_width (slotWord_lt slots j k))
-    (fun r _ => fits_width (Nat.mod_lt _ pN)) (fun r lt => fits_width (by simp [seedOf,lt]))
-    (fun r => fits_width (Nat.mod_lt _ pD))
-    (fits_width below) (fits_cut O _) events ([],[]) [] 0 (fun _ => rfl) (fun i => by simp [coinsOf])
-    (by simp [reads])
-  have acc := scripted_accepted _ _ _ _ _ follows run
-  obtain ⟨v,coin,ws,parsed,opens⟩ := accepts_opened _ _ _ acc
-  obtain ⟨rest,seenReads⟩ := view_script _ _ _ (named dev z H0 events slots x.1) (seedOf z) _ events ([],[]) [] {} v _ rfl
-    (by simp) (by simp) (by simp [scriptReads]) parsed
-  cases rest
-  have len : (events.foldl (track (named dev z H0 events slots x.1)) ([],[])).2.length = R := by
-    rw [length_tracked]; simpa using reads
-  rw [seenReads,scriptReads,List.length_mapIdx,len] at opens
-  obtain ⟨r,B,s,E,at_,checks,memB,memS⟩ := opened_checks _ _ _ _ opens i.val mem
-  have under : (events.foldl (track (named dev z H0 events slots x.1)) ([],[])).2[i.val]? =
-      some (keyUnder events (named dev z H0 events slots x.1) i.val) := by
-    unfold keyUnder
-    rw [List.getElem?_eq_getElem (by rw [len]; exact i.is_lt)]; rfl
-  simp only [List.getElem?_mapIdx,under,Option.map_some,Option.some.injEq] at at_
-  subst at_
-  obtain ⟨⟨cm,h⟩,-⟩ := (Read.checks_iff _ _ _ _ _).mp checks
-  by_cases e : B = dataOf dev z H0 events slots x.1 i.val
-  · subst e
-    have key : keyUnder events (named dev z H0 events slots x.1) i.val =
-        keyUnder events (fun _ => named dev z H0 events slots x.1 i.val) i.val := keyUnder_congr _ _ _ _ rfl
-    have slot : (dev.ends z H0 events slots x.1).slot (posOf events) (slotOf events slots) i =
-        ⟨slotWord N n (named dev z H0 events slots x.1 i.val) (keyUnder events (named dev z H0 events slots x.1) i.val),
-          slotWord_lt slots _ _⟩ := by
-      apply Fin.ext
-      simp only [Had.slot,slotOf,posOf,key,named,slotWord,Nat.mod_mod]
-    have keyMod : slotWord N n (named dev z H0 events slots x.1 i.val)
-        (keyUnder events (named dev z H0 events slots x.1) i.val) % n =
-        keyUnder events (named dev z H0 events slots x.1) i.val := by
-      have := keyUnder_lt events (named dev z H0 events slots x.1) i.val pn room
-      unfold slotWord
-      rw [Nat.mul_add_mod_self_right,Nat.mod_mod,Nat.mod_eq_of_lt this]
-    have first : (List.finRange R).find? (fun i' => z i' == z i) = some i := by
-      cases f : (List.finRange R).find? (fun i' => z i' == z i) with
-      | none => exact absurd (by simp) (List.find?_eq_none.mp f i (List.mem_finRange i))
-      | some i' =>
-        have := List.find?_some f
-        rw [distinct (beq_iff_eq.mp this)]
-    simp only [schemeOf,hashOf,seedOf,slotWord_lt slots,↓reduceDIte,keyMod,dataOf,keyRead,swap,↓reduceIte,i.is_lt,
-      Fin.is_lt,and_self,Fin.eta,first,slot] at h
-    simp only [Device.right,digestRight,decide_eq_true_eq]
-    exact h
-  · have : collides (dataOf dev z H0 events slots x.1) (saltOf dev z H0 events slots x.1) (cut C commit) R
-        ((reveal x.1 x.2).map (· % 2^O)) = true := by
-      simp only [collides,List.any_eq_true,Bool.and_eq_true,bne_iff_ne,beq_iff_eq]
-      exact ⟨i.val,List.mem_range.mpr i.is_lt,B,memB,s,memS,e,cm.symm⟩
-    rw [this] at free
-    cases free
 
 end
 

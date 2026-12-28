@@ -175,14 +175,16 @@ def picked (r : Nat) : Nat := if r = 0 then 0 else (memory (N := 2) (n := 2) 0).
 
 abbrev Wide := Fin (2^64)
 
-def HWide (w : Fin 2 × Wide) : Fin 65521 := ⟨hash w.1 w.2,Nat.mod_lt _ (by decide)⟩
+def HWide {Z : Nat} (w : Fin Z × Wide) : Fin 65521 := ⟨hash w.1 w.2,Nat.mod_lt _ (by decide)⟩
 
-/-- An execution: block 0's encoding is w0 (slot 0) and block 1's is w1 (slot 3). -/
-def stacked (w0 w1 : Wide) : Oracles (2*2) (2^64) 2 65521 :=
-  (fun σ => if σ = 3 then w1 else if σ = 0 then w0 else 0,fun r => HWide (r,if r = 1 then w1 else w0))
+/-- An execution: block 0's encoding is w0 (slot 0) and block 1's is w1 (slot 3); the reads' seeds are sd. -/
+def stackedOn {Z : Nat} (sd : Fin 2 → Fin Z) (w0 w1 : Wide) : Oracles (2*2) (2^64) 2 65521 :=
+  (fun σ => if σ = 3 then w1 else if σ = 0 then w0 else 0,fun r => HWide (sd r,if r = 1 then w1 else w0))
+def stacked (w0 w1 : Wide) : Oracles (2*2) (2^64) 2 65521 := stackedOn seeds w0 w1
 
-/-- The stacker: its writer's data for block 1 is the word in slot 0; it decodes slot 3. -/
-def stackDecoder : Device (2*2) 2 2 (2^64) 65521 1 (2*2) 0 64 where
+/-- The stacker: its writer's data for block 1 is the word in slot 0; it decodes slot 3. Its events are
+    the two writes, restated when the pass is not the first, and two reads, whose seeds are sd. -/
+def stackDecoderOn {Z : Nat} (sd : Fin 2 → Fin Z) : Device (2*2) 2 Z (2^64) 65521 1 (2*2) 0 64 where
   held _ := 0
   load M σ := M σ
   part E _ := E
@@ -193,15 +195,16 @@ def stackDecoder : Device (2*2) 2 2 (2^64) 65521 1 (2*2) 0 64 where
     | 4, 0, _, _ => .inl (.inl 3)
     | 4, _, 0, _ => .inl (.inr (.inr (3,E1)))
     | 4, _, _, _ => .inr (.inr 0)
-    | 5, _, _, 0 => .inr (.inl (0,E0))
+    | 5, _, _, 0 => .inr (.inl (sd 0,E0))
     | 5, _, _, _ => .inr (.inr ((had.hashed[0]?.map (·.2.val)).getD 0))
     | 6, _, _, _ => .inr (.inr 1)
-    | 7, _, _, 1 => .inr (.inl (1,E1))
+    | 7, _, _, 1 => .inr (.inl (sd 1,E1))
     | 7, _, _, _ => .inr (.inr ((had.hashed[1]?.map (·.2.val)).getD 0))
     | _, _, _, _ => .inr (.inr 0)
   steps := 12
   prior M u := if u = 0 then some (data 0,salt 0) else some ((M 0).val,salt 1)
   opens := [3]
+def stackDecoder : Device (2*2) 2 2 (2^64) 65521 1 (2*2) 0 64 := stackDecoderOn seeds
 
 /-- The openings: read 0's data, salt and encoding, and read 1's, whose data is block 0's encoding. -/
 def stackedReveal (x : Oracles (2*2) (2^64) 2 65521) (coin : Nat) : List Nat :=
@@ -216,10 +219,38 @@ def stackedReveal (x : Oracles (2*2) (2^64) 2 65521) (coin : Nat) : List Nat :=
   (deviceCalls stackDecoder seeds HWide pass (by decide) x).countP isLoad == 1 &&
   pairsNamed (posOf pass) (slotOf (R := 2) pass (show 0 < 2*2 by decide)) (fun _ => true)
     (stackDecoder.ends seeds HWide pass (by decide) x) == 2 &&
-  shortPass stackDecoder seeds HWide commit stackedReveal 2 (2^2) pass 96 64 (by decide) (fun _ => true) 64 0 4 0 40 (x,coin) &&
+  shortPass stackDecoder seeds HWide 2 pass (by decide) (fun _ => true) 64 0 4 0 40 (x,coin) &&
   !early seeds (stackDecoder.ends seeds HWide pass (by decide) x) && !clash (seeds (R := 2))
 -- What the decode of the credited pair returns varies with the word in slot 0, a word in use.
 #guard stackDecoder.decodes pass (stacked 5 9).1 [0,0,0,0] 3 ≠ stackDecoder.decodes pass (stacked 6 9).1 [0,0,0,0] 3
+
+/-! The stacker over two passes of Core's graph: the first writes the two blocks and reads them, the
+    second reads them again. ONE strategy; the device of each pass carries nothing in and loads block
+    1's encoding again: 64 bits loaded a pass for two credited pairs named, and the run is accepted
+    on every pair of sample coins with no collision opened. -/
+
+def twoStacked : List (List Event) := [pass,[.read,.read]]
+def seedsOf (p : Nat) (i : Fin 2) : Fin 4 := Fin.ofNat 4 (2 * p + i.val)
+
+/-- The two passes of the stacker's execution, with their sample coins. -/
+def stackedPasses (w0 w1 : Wide) (c0 c1 : Nat) : List (Stage 2 2 2 4 (2^64) 65521 1 (2*2) 0 64) :=
+  [⟨stackDecoderOn (seedsOf 0),seedsOf 0,(stackedOn (seedsOf 0) w0 w1).2,c0,stackedReveal⟩,
+   ⟨stackDecoderOn (seedsOf 1),seedsOf 1,(stackedOn (seedsOf 1) w0 w1).2,c1,stackedReveal⟩]
+
+#guard (List.range 2).map (upTo twoStacked) = [pass,pass]
+#guard [(0,1),(12345678901234567890,7),(2^64-1,2^63)].all fun w => (List.range 4).all fun c0 => (List.range 4).all fun c1 =>
+  let w0 : Wide := Fin.ofNat _ w.1
+  let w1 : Wide := Fin.ofNat _ w.2
+  let M := (stacked w0 w1).1
+  let sts := stackedPasses w0 w1 c0 c1
+  runAccepted M HWide commit 2 (2^2) twoStacked sts 96 64 (by decide) &&
+  (List.range 2).all fun p => sts[p]?.all fun st =>
+    !opensCollision M HWide commit twoStacked sts 96 64 (by decide) p st &&
+    (deviceCalls st.dev st.z HWide (upTo twoStacked p) (by decide) (M,st.v)).countP isLoad == 1 &&
+    pairsNamed (posOf (upTo twoStacked p)) (slotOf (R := 2) (upTo twoStacked p) (show 0 < 2*2 by decide)) (fun _ => true)
+      (st.dev.ends st.z HWide (upTo twoStacked p) (by decide) (M,st.v)) == 2 &&
+    loadsFew st.dev st.z HWide (upTo twoStacked p) (by decide) (fun _ => true) 64 0 4 0 40 (M,st.v) &&
+    !early st.z (st.dev.ends st.z HWide (upTo twoStacked p) (by decide) (M,st.v)) && !clash st.z
 
 end Verity.ForcedReads.Toy
 namespace Verity.ForcedReads.Toy

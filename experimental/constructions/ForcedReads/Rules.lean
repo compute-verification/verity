@@ -265,7 +265,7 @@ private theorem agree_before_credit (es : Timed) (sorted : es.Pairwise fun a b =
     executions whose memories differ only at pairs under keys in use at a time t. For every block
     credited at t (R2: its data has been committed for P), the data and salt of the write that
     committed it are the same on both, the writer's or the device's. ONE pair of executions. Hardware:
-    `Causal`. Without R2 the conclusion fails (`Toy.stackDecoder`). -/
+    `Causal`. Without R2 the conclusion fails (`Toy.stackDecoderOn`). -/
 theorem credited_data_before_keys (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {P T t : Nat}
     (r1 : KeysExpire es P T) (le : t ≤ T) (causal : dev.Causal (es.map (·.2)))
     (reads : (es.map (·.2)).count .read = R) (room : keyCount (es.map (·.2)) ≤ n)
