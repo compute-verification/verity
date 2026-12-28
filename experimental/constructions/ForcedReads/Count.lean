@@ -268,315 +268,76 @@ theorem carries_at_most_once {Block Enc : Type} [DecidableEq Enc] (c : Codec Nat
     keys.countP (fun σ => c.encode σ B = D) ≤ 1 :=
   count_le_one _ keys distinct fun σ _ τ _ a b =>
     sep B σ τ ((of_decide_eq_true a).trans (of_decide_eq_true b).symm)
+/-! The family is whole: words fixed at some slots leave every word at the others. -/
 
-/-! The device's calls in a pass, and H at each read's fresh seed. -/
+/-- A memory agrees with words fixed at some of the slots. -/
+def agrees (known : Fin n → Option (Fin q)) (M : Fin n → Fin q) : Bool :=
+  (List.finRange n).all fun s => match known s with
+    | some w => w == M s
+    | none => true
 
-/-- What the device has after some calls: the memory's answers, and the words it hashed with their
-    digests. A word is what H is called on: a read with an encoding. -/
-abbrev Had (r : Nat) (W : Type) (D : Nat) := List (Fin r) × List (W × Fin D)
+/-- The number of slots at which a word is fixed. -/
+def defined (known : Fin n → Option (Fin q)) : Nat := (List.finRange n).countP fun s => (known s).isSome
 
-/-- One call: about the memory (left) or to H (right), chosen from what the device has. -/
-def step (ask : Had r W D → Call ⊕ W) (tells : Call → Fin r) (H : W → Fin D) (g : Had r W D) :
-    Had r W D :=
-  match ask g with
-  | .inl x => (g.1 ++ [tells x],g.2)
-  | .inr y => (g.1,g.2 ++ [(y,H y)])
+/-- **A whole family**: the memories that agree with words fixed at m slots are at most a share q^-m
+    of the family. The idealized codec: under each key the encoding of a block's data is a uniform
+    word, independent of the other keys' (`whole_tables`). -/
+def Whole (family : List (Fin n → Fin q)) : Prop :=
+  ∀ known, family.countP (agrees known) * q^(defined known) ≤ family.length
 
-def play (ask : Had r W D → Call ⊕ W) (tells : Call → Fin r) (H : W → Fin D) :
-    Nat → Had r W D → Had r W D
-  | 0, g => g
-  | t+1, g => play ask tells H t (step ask tells H g)
+theorem count_product {A B C : Type} (f : A → B → C) (P : C → Bool) (p : A → Bool) (p' : B → Bool)
+    (ys : List B) (both : ∀ a b, P (f a b) = (p a && p' b)) : ∀ xs : List A,
+    (xs.flatMap fun a => ys.map (f a)).countP P = xs.countP p * ys.countP p' := by
+  intro xs
+  induction xs with
+  | nil => simp
+  | cons a xs ih =>
+    simp only [List.flatMap_cons,List.countP_append,List.countP_map,List.countP_cons,Function.comp_def,both,ih]
+    cases p a <;> simp [Nat.add_mul,Nat.add_comm]
 
-theorem kept (ask : Had r W D → Call ⊕ W) (tells : Call → Fin r) (H : W → Fin D) :
-    ∀ (t : Nat) (g : Had r W D) (c : W × Fin D), c ∈ g.2 → c ∈ (play ask tells H t g).2 := by
-  intro t
-  induction t with
-  | zero => exact fun _ _ m => m
-  | succ t ih =>
-    intro g c m
-    refine ih _ c ?_
-    unfold step
-    split <;> simp [m]
+/-- **Every sequence of n words is a whole family.** -/
+theorem whole_tables : ∀ n q : Nat, Whole (tables n q)
+  | 0, q => fun known => by simp [tables,defined]; split <;> omega
+  | n+1, q => fun known => by
+    have ih := whole_tables n q fun s => known s.succ
+    have count := count_product (fun (v : Fin n → Fin q) (a : Fin q) => (Fin.cases a v : Fin (n+1) → Fin q))
+      (agrees known) (agrees fun s => known s.succ)
+      (fun a => match known 0 with
+        | some w => w == a
+        | none => true) (List.finRange q)
+      (fun v a => by simp [agrees,List.finRange_succ,List.all_map,Function.comp_def,Bool.and_comm]) (tables n q)
+    have parts : defined known = (if (known 0).isSome then 1 else 0) + defined fun s => known s.succ := by
+      simp only [defined,List.finRange_succ,List.countP_cons,List.countP_map,Function.comp_def]
+      omega
+    rw [tables,count,length_product,List.length_finRange,parts]
+    rw [length_tables] at ih ⊢
+    cases h : known 0 with
+    | none =>
+      simp only [Option.isSome_none,Bool.false_eq_true,↓reduceIte,Nat.zero_add,List.countP_true,List.length_finRange]
+      calc _ = (tables n q).countP (agrees fun s => known s.succ) * q^(defined fun s => known s.succ) * q := by ac_rfl
+        _ ≤ q^n * q := Nat.mul_le_mul_right q ih
+    | some w =>
+      have one : (List.finRange q).countP (fun a => w == a) ≤ 1 :=
+        count_le_one _ _ (List.nodup_finRange q) fun a _ b _ pa pb => by
+          rw [← beq_iff_eq.mp pa,← beq_iff_eq.mp pb]
+      simp only [Option.isSome_some,↓reduceIte,Nat.pow_add,Nat.pow_one]
+      calc _ ≤ (tables n q).countP (agrees fun s => known s.succ) * 1 * (q * q^(defined fun s => known s.succ)) :=
+            Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ one)
+        _ = (tables n q).countP (agrees fun s => known s.succ) * q^(defined fun s => known s.succ) * q := by
+            rw [Nat.mul_one]; ac_rfl
+        _ ≤ q^n * q := Nat.mul_le_mul_right q ih
 
-/-- A device that never hashes the word x makes the same calls whatever H is at x. -/
-theorem unasked [DecidableEq W] (ask : Had r W D → Call ⊕ W) (tells : Call → Fin r) (H0 : W → Fin D) (x : W)
-    (v : Fin D) : ∀ (t : Nat) (g : Had r W D), x ∉ (play ask tells H0 t g).2.map Prod.fst →
-      play ask tells (fun y => if y = x then v else H0 y) t g = play ask tells H0 t g := by
-  intro t
-  induction t with
-  | zero => exact fun _ _ => rfl
-  | succ t ih =>
-    intro g miss
-    have same : step ask tells (fun y => if y = x then v else H0 y) g = step ask tells H0 g := by
-      unfold step
-      cases h : ask g with
-      | inl _ => rfl
-      | inr y =>
-        have : y ≠ x := fun eq => miss (List.mem_map.mpr ⟨(y,H0 y),
-          kept ask tells H0 t _ _ (by simp [step,h]),eq⟩)
-        simp [this]
-    rw [play,same]
-    exact ih _ miss
-
-/-- H in an execution: at read i and its encoding E i the digest v i, elsewhere H0, fixed outside every count. -/
-def hashAt (E : Fin n → Fin q) (v : Fin n → Fin D) (H0 : Fin n × Fin q → Fin D) (w : Fin n × Fin q) : Fin D :=
-  if w.2 = E w.1 then v w.1 else H0 w
-
-theorem grows {W : Type} (ask : Had r W D → Call ⊕ W) (tells : Call → Fin r) (H : W → Fin D) :
-    ∀ (t : Nat) (g : Had r W D), ∃ s, (play ask tells H t g).2 = g.2 ++ s ∧ s.length ≤ t := by
-  intro t
-  induction t with
-  | zero => exact fun g => ⟨[],by simp [play],Nat.le_refl _⟩
-  | succ t ih =>
-    intro g
-    obtain ⟨s,eq,len⟩ := ih (step ask tells H g)
-    rw [play,eq]
-    cases h : ask g with
-    | inl x => exact ⟨s,by simp [step,h],by omega⟩
-    | inr w => exact ⟨(w,H w) :: s,by simp [step,h],by simp; omega⟩
-
-/-- The device's calls, in order. -/
-def calls {W : Type} (ask : Had r W D → Call ⊕ W) (tells : Call → Fin r) (H : W → Fin D) :
-    Nat → Had r W D → List (Call ⊕ W)
-  | 0, _ => []
-  | t+1, g => ask g :: calls ask tells H t (step ask tells H g)
-
-/-- The memory's answers the device ends with are one for each of its calls to the memory. -/
-theorem answers_calls {W : Type} (ask : Had r W D → Call ⊕ W) (tells : Call → Fin r) (H : W → Fin D) :
-    ∀ (t : Nat) (g : Had r W D),
-      (play ask tells H t g).1.length = g.1.length + (calls ask tells H t g).countP Sum.isLeft := by
-  intro t
-  induction t with
-  | zero => exact fun _ => rfl
-  | succ t ih =>
-    intro g
-    rw [play,ih,calls,List.countP_cons]
-    cases h : ask g <;> simp [step,h] <;> omega
-
-/-- H's answer with no memory: read i's encoding is recognized by its place among the words hashed. -/
-def guess (hit : Fin n → Nat) (v : Fin n → Fin D) (H0 : Fin n × Fin q → Fin D)
-    (g : Had r (Fin n × Fin q) D) (w : Fin n × Fin q) : Fin D :=
-  if (g.2.map Prod.fst ++ [w])[hit w.1]? = some w then v w.1 else H0 w
-
-/-- The device's calls with no memory: the memory's answers are read from a list. -/
-def rerun (ask : Had r (Fin n × Fin q) D → Call ⊕ Fin n × Fin q) (H0 : Fin n × Fin q → Fin D)
-    (v : Fin n → Fin D) (hit : Fin n → Nat) :
-    Nat → List (Fin r) → Had r (Fin n × Fin q) D → Had r (Fin n × Fin q) D
-  | 0, _, g => g
-  | t+1, p, g =>
-    match ask g with
-    | .inl _ =>
-      match p with
-      | a :: p => rerun ask H0 v hit t p (g.1 ++ [a],g.2)
-      | [] => g
-    | .inr w => rerun ask H0 v hit t p (g.1,g.2 ++ [(w,guess hit v H0 g w)])
-
-/-- The device's calls are its calls with no memory, on the memory's answers and, for each read, the
-    place of its encoding among the words hashed. -/
-theorem reruns (ask : Had r (Fin n × Fin q) D → Call ⊕ Fin n × Fin q) (tells : Call → Fin r)
-    (E : Fin n → Fin q) (v : Fin n → Fin D) (H0 : Fin n × Fin q → Fin D) (F : Had r (Fin n × Fin q) D) :
-    ∀ (t : Nat) (g : Had r (Fin n × Fin q) D), play ask tells (hashAt E v H0) t g = F →
-      ∃ p, g.1 ++ p = F.1 ∧ ∀ z, rerun ask H0 v (fun i => (F.2.map Prod.fst).idxOf (i,E i)) t (p ++ z) g = F := by
-  intro t
-  induction t with
-  | zero => exact fun g eq => ⟨[],by simp [← eq,play],fun _ => eq⟩
-  | succ t ih =>
-    intro g eq
-    rw [play] at eq
-    cases h : ask g with
-    | inl x =>
-      obtain ⟨p,len,run⟩ := ih _ eq
-      simp only [step,h] at len run
-      exact ⟨tells x :: p,by simpa using len,fun z => by simpa only [rerun,h,List.cons_append] using run z⟩
-    | inr w =>
-      obtain ⟨s,pre,_⟩ := grows ask tells (hashAt E v H0) t (step ask tells (hashAt E v H0) g)
-      obtain ⟨p,len,run⟩ := ih _ eq
-      rw [eq] at pre
-      simp only [step,h] at len run pre
-      have same : guess (fun i => (F.2.map Prod.fst).idxOf (i,E i)) v H0 g w = hashAt E v H0 w := by
-        have words : F.2.map Prod.fst = (g.2.map Prod.fst ++ [w]) ++ s.map Prod.fst := by simp [pre]
-        unfold guess hashAt
-        generalize F.2.map Prod.fst = L at words
-        subst words
-        congr 1
-        apply propext
-        constructor
-        · intro at_
-          have lt : ((g.2.map Prod.fst ++ [w]) ++ s.map Prod.fst).idxOf (w.1,E w.1) <
-              (g.2.map Prod.fst ++ [w]).length := by
-            apply Nat.lt_of_not_le
-            intro le
-            rw [List.getElem?_eq_none le] at at_
-            cases at_
-          have inL : ((g.2.map Prod.fst ++ [w]) ++ s.map Prod.fst).idxOf (w.1,E w.1) <
-              ((g.2.map Prod.fst ++ [w]) ++ s.map Prod.fst).length := by
-            rw [List.length_append]; omega
-          have got : ((g.2.map Prod.fst ++ [w]) ++ s.map Prod.fst)[
-              ((g.2.map Prod.fst ++ [w]) ++ s.map Prod.fst).idxOf (w.1,E w.1)]? = some (w.1,E w.1) := by
-            rw [List.getElem?_eq_getElem inL,List.getElem_idxOf inL]
-          rw [List.getElem?_append_left lt,at_] at got
-          exact congrArg Prod.snd (Option.some.inj got)
-        · intro hit
-          have x : w = (w.1,E w.1) := Prod.ext rfl hit
-          have mem : (w.1,E w.1) ∈ g.2.map Prod.fst ++ [w] := by rw [← x]; simp
-          have lt := List.idxOf_lt_length_of_mem mem
-          show (g.2.map Prod.fst ++ [w])[((g.2.map Prod.fst ++ [w]) ++ s.map Prod.fst).idxOf (w.1,E w.1)]? = some w
-          have idx : ((g.2.map Prod.fst ++ [w]) ++ s.map Prod.fst).idxOf (w.1,E w.1) =
-              (g.2.map Prod.fst ++ [w]).idxOf (w.1,E w.1) := by rw [List.idxOf_append]; simp only [mem,↓reduceIte]
-          rw [idx,List.getElem?_eq_getElem lt,List.getElem_idxOf lt,← x]
-      rw [← same] at run
-      exact ⟨p,len,fun z => by simpa only [rerun,h] using run z⟩
-
-/-- An execution's oracles: its memory E (the encoding each read is of) and the digests v of those
-    encodings at the reads' fresh seeds. -/
-abbrev Oracles (n q D : Nat) := (Fin n → Fin q) × (Fin n → Fin D)
-
-/-- What the device has after its t calls. -/
-def endState (held : (Fin n → Fin q) → Fin N) (tells : (Fin n → Fin q) → Call → Fin r)
-    (H0 : Fin n × Fin q → Fin D) (ask : Fin N → Had r (Fin n × Fin q) D → Call ⊕ Fin n × Fin q) (t : Nat)
-    (x : Oracles n q D) : Had r (Fin n × Fin q) D :=
-  play (ask (held x.1)) (tells x.1) (hashAt x.1 x.2 H0) t ([],[])
-
-/-- A digest for read i that is right though read i's encoding was never hashed at read i: the other
-    digests fixed, that holds for at most one value of v i. -/
-theorem guessed (held : (Fin n → Fin q) → Fin N) (tells : (Fin n → Fin q) → Call → Fin r)
-    (H0 : Fin n × Fin q → Fin D) (ask : Fin N → Had r (Fin n × Fin q) D → Call ⊕ Fin n × Fin q)
-    (out : Fin N → Had r (Fin n × Fin q) D → Fin n → Fin D) (t : Nat) (E : Fin n → Fin q) (i : Fin n)
-    (u v : Fin n → Fin D)
-    (missU : (i,E i) ∉ (endState held tells H0 ask t (E,u)).2.map Prod.fst)
-    (rightU : out (held E) (endState held tells H0 ask t (E,u)) i = u i)
-    (rightV : out (held E) (endState held tells H0 ask t (E,v)) i = v i)
-    (off : ∀ j, j ≠ i → u j = v j) : u = v := by
-  have patch : hashAt E v H0 = fun y => if y = (i,E i) then v i else hashAt E u H0 y := by
-    funext y
-    unfold hashAt
-    by_cases at_ : y = (i,E i)
-    · subst at_; simp
-    · by_cases hit : y.2 = E y.1
-      · have ne : y.1 ≠ i := fun eq => at_ (Prod.ext eq (by rw [hit,eq]))
-        simp [at_,hit,off y.1 ne]
-      · simp [at_,hit]
-  have same : endState held tells H0 ask t (E,v) = endState held tells H0 ask t (E,u) := by
-    unfold endState
-    rw [patch]
-    exact unasked _ _ _ _ _ t _ missU
-  funext j
-  by_cases eq : j = i
-  · rw [eq,← rightU,← rightV,same]
-  · exact off j eq
-
-/-- The device's digest for read i is the right one: H of the encoding read i is of. -/
-def digestRight (held : (Fin n → Fin q) → Fin N) (tells : (Fin n → Fin q) → Call → Fin r)
-    (H0 : Fin n × Fin q → Fin D) (ask : Fin N → Had r (Fin n × Fin q) D → Call ⊕ Fin n × Fin q)
-    (out : Fin N → Had r (Fin n × Fin q) D → Fin n → Fin D) (t : Nat) (x : Oracles n q D) (i : Fin n) : Bool :=
-  out (held x.1) (endState held tells H0 ask t x) i == x.2 i
-
-theorem high_mono {e : Nat} {p p' : Fin n → Bool} (sub : ∀ i, p i = true → p' i = true)
-    (h : high e p = true) : high e p' = true := by
-  unfold high at *
-  have := List.countP_mono_left (l := List.finRange n) fun i _ => sub i
-  simp only [decide_eq_true_eq] at *
-  omega
-
-/-- **Right digests need the encodings.** A COUNT over the memories of a family and the D^n sequences
-    of digests: a device that holds one of N values and makes t calls, to the memory or to H, makes at
-    most T calls to the memory and answers all but e reads with the right digest on at most
-    D^n·N·r^T·(t+1)^n·(n·q+1)^e + n·#memories·D^(n−1) executions. The first term counts a device that
-    knows the encodings (`advised`), with log2 (t+1) bits a read for the place of its encoding among the
-    words hashed; the second is a share n/D: a right digest of an encoding never hashed at its read, one
-    digest in D for each read. Idealized: the codec's permutation (the family) and H a random function
-    at each read's fresh seed; nothing about the device but its numbers of calls. -/
-theorem digests_need_encodings (family : List (Fin n → Fin q)) (unique : family.Nodup)
-    (held : (Fin n → Fin q) → Fin N) (tells : (Fin n → Fin q) → Call → Fin r) (H0 : Fin n × Fin q → Fin D)
-    (ask : Fin N → Had r (Fin n × Fin q) D → Call ⊕ Fin n × Fin q)
-    (out : Fin N → Had r (Fin n × Fin q) D → Fin n → Fin D) (T t e : Nat) (pos : 0 < r) (some : 0 < D) :
-    (family.flatMap fun E => (tables n D).map (Prod.mk E)).countP (fun x =>
-        decide ((endState held tells H0 ask t x).1.length ≤ T) && high e (digestRight held tells H0 ask out t x)) * D ≤
-      (N * (r^T * (t+1)^n) * (n*q+1)^e * D + n * family.length) * D^n := by
-  let words (x : Oracles n q D) := (endState held tells H0 ask t x).2.map Prod.fst
-  let bad (i : Fin n) (x : Oracles n q D) : Bool :=
-    !decide ((i,x.1 i) ∈ words x) && digestRight held tells H0 ask out t x i
-  let enc (x : Oracles n q D) : Bool :=
-    decide ((endState held tells H0 ask t x).1.length ≤ T) && high e fun i => decide ((i,x.1 i) ∈ words x)
-  have guesses : ∀ i : Fin n, (family.flatMap fun E => (tables n D).map (Prod.mk E)).countP (bad i) ≤
-      family.length * (D^n / D) := fun i => count_rows _ _ _ _ _ fun E _ => by
-    refine (Nat.le_div_iff_mul_le some).mpr ?_
-    rw [← length_tables]
-    refine fiber _ i fun u v pu pv off => ?_
-    simp only [bad,digestRight,Bool.and_eq_true,Bool.not_eq_true',decide_eq_false_iff_not,beq_iff_eq] at pu pv
-    exact guessed held tells H0 ask out t E i u v pu.1 pu.2 pv.2 off
-  have encodings : (family.flatMap fun E => (tables n D).map (Prod.mk E)).countP enc ≤
-      (tables n D).length * (N * (r^T * (t+1)^n) * (n*q+1)^e) := count_cols _ _ _ _ _ fun v _ => by
-    match family, unique with
-    | [], _ => simp
-    | E0 :: rest, unique =>
-      let hitOf (E : Fin n → Fin q) (i : Fin n) : Nat := (words (E,v)).idxOf (i,E i)
-      let advice (E : Fin n → Fin q) : List (Fin r) × List (Fin (t+1)) :=
-        (((endState held tells H0 ask t (E,v)).1 ++
-            List.replicate (T - (endState held tells H0 ask t (E,v)).1.length) (⟨0,pos⟩ : Fin r)).take T,
-          List.ofFn fun i => (⟨min (hitOf E i) t,by omega⟩ : Fin (t+1)))
-      let predict (k : Fin N) (a : List (Fin r) × List (Fin (t+1))) (i : Fin n) : Fin q :=
-        match ((rerun (ask k) H0 v (fun j => (a.2[j.val]?.map Fin.val).getD 0) t a.1 ([],[])).2.map
-          Prod.fst)[(a.2[i.val]?.map Fin.val).getD 0]? with
-        | .some w => w.2
-        | .none => E0 i
-      have count := (advised (E0 :: rest) unique held advice
-        ((lists r T).flatMap fun p => (lists (t+1) n).map (Prod.mk p))
-        (fun E => List.mem_flatMap.mpr ⟨_,mem_lists _ (by simp; omega),
-          List.mem_map_of_mem (mem_lists _ (by simp))⟩) predict e).1
-      rw [length_product,length_lists,length_lists] at count
-      refine Nat.le_trans (List.countP_mono_left fun E _ ok => ?_) count
-      simp only [enc,Bool.and_eq_true,decide_eq_true_eq] at ok
-      refine high_mono (fun i mem => ?_) ok.2
-      obtain ⟨p,len,run⟩ := reruns (ask (held E)) (tells E) E v H0 _ t ([],[]) rfl
-      obtain ⟨s,pre,short⟩ := grows (ask (held E)) (tells E) (hashAt E v H0) t ([],[])
-      have hits : (fun j : Fin n => ((advice E).2[j.val]?.map Fin.val).getD 0) = hitOf E := by
-        funext j
-        have le : hitOf E j ≤ t := Nat.le_trans List.idxOf_le_length (by
-          show ((endState held tells H0 ask t (E,v)).2.map Prod.fst).length ≤ t
-          unfold endState; rw [pre]; simpa using short)
-        simp [advice,Nat.min_eq_left le]
-      have first : (advice E).1 = p ++ List.replicate (T - p.length) ⟨0,pos⟩ := by
-        have : p = (endState held tells H0 ask t (E,v)).1 := by simpa [endState] using len
-        subst this
-        exact List.take_of_length_le (by simp; omega)
-      have mem : (i,E i) ∈ words (E,v) := by simpa using mem
-      have lt := List.idxOf_lt_length_of_mem mem
-      have at_ : (words (E,v))[hitOf E i]? = .some (i,E i) := by
-        rw [List.getElem?_eq_getElem lt,List.getElem_idxOf lt]
-      have hi : ((advice E).2[i.val]?.map Fin.val).getD 0 = hitOf E i := congrFun hits i
-      show (predict (held E) (advice E) i == E i) = true
-      simp only [predict,hits,first,hi]
-      rw [show rerun (ask (held E)) H0 v (hitOf E) t (p ++ List.replicate (T - p.length) ⟨0,pos⟩) ([],[]) =
-        endState held tells H0 ask t (E,v) from run _]
-      rw [show ((endState held tells H0 ask t (E,v)).2.map Prod.fst)[hitOf E i]? = .some (i,E i) from at_]
-      simp
-  have cover : ∀ x, (decide ((endState held tells H0 ask t x).1.length ≤ T) &&
-      high e (digestRight held tells H0 ask out t x)) = true → (((List.finRange n).any fun i => bad i x) || enc x) = true := by
-    intro x ok
-    simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
-    cases any : (List.finRange n).any fun i => bad i x with
-    | true => rfl
-    | false =>
-      simp only [enc,Bool.false_or,Bool.and_eq_true,decide_eq_true_eq]
-      refine ⟨ok.1,high_mono (fun i yes => ?_) ok.2⟩
-      have := (List.any_eq_false.mp any) i (List.mem_finRange i)
-      simpa [bad,yes] using this
-  have guessesAll := count_any bad _ _ guesses (List.finRange n)
-  have total := Nat.le_trans (List.countP_mono_left fun x _ => cover x)
-    (count_or (fun x => (List.finRange n).any fun i => bad i x) enc
-      (family.flatMap fun E => (tables n D).map (Prod.mk E)))
-  rw [List.length_finRange] at guessesAll
-  rw [length_tables] at encodings
-  have div := Nat.div_mul_le_self (D^n) D
-  generalize List.countP _ _ = G at total
-  generalize List.countP _ _ = A at total guessesAll
-  generalize List.countP enc _ = Z at total encodings
-  generalize N * (r^T * (t+1)^n) * (n*q+1)^e = C at *
-  calc G * D ≤ (n * (family.length * (D^n / D)) + D^n * C) * D :=
-        Nat.mul_le_mul_right D (by omega)
-    _ = n * family.length * (D^n / D * D) + C * D * D^n := by rw [Nat.add_mul]; congr 1 <;> ac_rfl
-    _ ≤ n * family.length * D^n + C * D * D^n := Nat.add_le_add_right (Nat.mul_le_mul_left _ div) _
-    _ = (C * D + n * family.length) * D^n := by rw [Nat.add_mul,Nat.add_comm]
+/-- A slot is counted for a read only once: the slots that a failing read names are at most the
+    failing reads. -/
+theorem count_image {A B : Type} [DecidableEq B] (f : A → B) (bad : A → Bool) (m : List B) (nodup : m.Nodup) :
+    ∀ l : List A, m.countP (fun s => l.any fun i => f i == s && bad i) ≤ l.countP bad
+  | [] => by simp
+  | i :: l => by
+    have ih := count_image f bad m nodup l
+    have one : m.countP (fun s => f i == s) ≤ 1 := count_le_one _ m nodup fun a _ b _ pa pb => by
+      rw [← beq_iff_eq.mp pa,← beq_iff_eq.mp pb]
+    have := count_or (fun s => f i == s && bad i) (fun s => l.any fun i => f i == s && bad i) m
+    simp only [List.any_cons,List.countP_cons]
+    cases h : bad i <;> simp [h] at this ⊢ <;> omega
 
 end Verity.ForcedReads
