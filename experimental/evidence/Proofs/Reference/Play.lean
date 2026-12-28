@@ -1,5 +1,5 @@
 import security.Proofs.Protocols.Indexed
-import security.Definitions.Causality
+import security.Proofs.Causality
 
 /-! A prover that answers from what it has been delivered, on Core's
     execution: the reply table it induces, the run of that table, and
@@ -277,6 +277,110 @@ theorem fixed {Ω : Type} (inputs : Ω → Nat → Provider I Id) (g : Dataflow 
   rw [show (delivered p ((σ.play p (inputs u) g (x u)).run []).2).take (k+1) = _ from same]
 
 end Strategy
+
+/-- The second computation repeats the first wherever the first stays
+    inside the log `L`, and the first only appends. -/
+private structure Along (L : Log) (w w' : StateM Log X) : Prop where
+  grows : ∀ h, h <+: (w.run h).2
+  same : ∀ h, (w.run h).2 <+: L → w'.run h = w.run h
+
+private theorem Along.pure {L : Log} (x : X) : Along L (pure x) (pure x) :=
+  ⟨fun _ => List.prefix_refl _,fun _ _ => rfl⟩
+
+private theorem Along.bind {L : Log} {w w' : StateM Log X} {f f' : X → StateM Log Y} (a : Along L w w')
+    (b : ∀ x, Along L (f x) (f' x)) : Along L (w >>= f) (w' >>= f') where
+  grows h := (a.grows h).trans ((b _).grows _)
+  same h inside := by
+    have first : w'.run h = w.run h := a.same h (((b _).grows _).trans inside)
+    change (f' (w'.run h).1).run (w'.run h).2 = (f (w.run h).1).run (w.run h).2
+    rw [first]
+    exact (b _).same _ inside
+
+private theorem along_iterate {L : Log} {S : Type} {n : Nat}
+    {f f' : Fin n → (S ⊕ X → Option Message) → StateM Log (S ⊕ Y → Option Message)}
+    (ok : ∀ i x, Along L (f i x) (f' i x)) (x : Dataflow.Batch S n X → Option Message) :
+    Along L (Dataflow.iterateM f x) (Dataflow.iterateM f' x) := by
+  induction n with
+  | zero => exact Along.pure _
+  | succ n ih =>
+    simp only [Dataflow.iterateM]
+    exact (ok 0 _).bind fun _ => (ih (fun i => ok i.succ) _).bind fun _ => Along.pure _
+
+/-- **A table that holds a strategy's replies along its own run is that
+    strategy's run.** Wherever Core's run of the table `a` reaches a turn
+    of the prover, the entry it reads is `σ` on what the log has delivered
+    to the prover up to that turn. -/
+theorem play_eq_strategy (a : Answers I) (σ : Strategy) (g : Dataflow (Action I) WireFn X Y)
+    (x : X → Option Message)
+    (table : ∀ (h : Log) (i : Nat) (xs : List Message) (y : Option Message),
+      h ++ [.turn i a.prover (some xs) y] <+: ((play a g x).run []).2 →
+        a.reply (nextTurn h a.prover) = σ (delivered a.prover h ++ [xs])) :
+    (play a g x).run [] = (σ.play a.prover a.input g x).run [] := by
+  have step : ∀ {n : Nat} (op : Action I n) (args : Option (List Message)),
+      Along ((play a g x).run []).2 (record a op args) (σ.record a.prover a.input op args) := fun op args =>
+    { grows := fun h => List.prefix_append _ _
+      same := fun h inside => by
+        have key : (args.bind fun xs => if op.party == a.prover then σ (delivered a.prover h ++ [xs])
+            else op.respond (a.input (nextTurn h op.party)) xs) = answer a (nextTurn h op.party) op args := by
+          rcases args with _ | xs
+          · rfl
+          · by_cases c : op.party = a.prover
+            · have := table h (nextTurn h op.party) xs (answer a (nextTurn h op.party) op (some xs)) (by
+                rw [← c]; exact inside)
+              simp [answer,c,this]
+            · simp [answer,c]
+        change (_,h ++ [.turn _ op.party args _]) = (answer _ _ op args,h ++ [.turn _ op.party args (answer _ _ op args)])
+        rw [key] }
+  have all : ∀ {X Y : Type} (k : Dataflow (Action I) WireFn X Y) (z : X → Option Message),
+      Along ((play a g x).run []).2 (play a k z) (σ.play a.prover a.input k z) := by
+    intro X Y k z
+    unfold play Strategy.play interactFlow
+    induction k with
+    | ret => exact Along.pure _
+    | apply op args rest ih =>
+      simp only [Dataflow.foldM]
+      exact (step _ _).bind fun _ => ih _
+    | letMany f args rest ih =>
+      simp only [Dataflow.foldM,localResults]
+      split <;> exact (Along.pure _).bind fun _ => ih _
+    | cond b t e rest it ie ih =>
+      simp only [Dataflow.foldM,branch]
+      refine Along.bind (Along.bind ⟨fun h => List.prefix_append _ _,fun _ _ => rfl⟩ fun _ => ?_) fun _ => ih _
+      cases selectorBit (z b) with
+      | none => exact Along.pure _
+      | some v => cases v <;> first | exact it z | exact ie z
+    | loop body args rest it ih =>
+      simp only [Dataflow.foldM]
+      exact (along_iterate it _).bind fun _ => ih _
+  exact ((all g x).same [] (List.prefix_refl _)).symm
+
+/-- **A family of tables fixed by the deliveries is one strategy.** Over a
+    family of runs with one prover, if entry k of each table is fixed by
+    what its run delivered to the prover at its reached turns up to the
+    k-th, then one strategy has every run of the family as its run. -/
+theorem exists_strategy {Ω : Type} (a : Ω → Answers I) (p : Party) (prover : ∀ ω, (a ω).prover = p)
+    (g : Dataflow (Action I) WireFn X Y) (x : Ω → X → Option Message)
+    (causal : ∀ k, (fun ω => (delivered p ((play (a ω) g (x ω)).run []).2).take (k+1)) ⟶[∞,0]
+      (fun ω => (a ω).reply k)) :
+    ∃ σ : Strategy, ∀ ω, (play (a ω) g (x ω)).run [] = (σ.play p (a ω).input g (x ω)).run [] := by
+  have factor := fun k => (causal k).factor
+  refine ⟨fun d => (factor (d.length - 1)).choose d,fun ω => ?_⟩
+  have table : ∀ (h : Log) (i : Nat) (xs : List Message) (y : Option Message),
+      h ++ [.turn i (a ω).prover (some xs) y] <+: ((play (a ω) g (x ω)).run []).2 →
+        (a ω).reply (nextTurn h (a ω).prover) =
+          (factor ((delivered (a ω).prover h ++ [xs]).length - 1)).choose (delivered (a ω).prover h ++ [xs]) := by
+    intro h i xs y inside
+    rw [prover ω] at inside ⊢
+    obtain ⟨t,eq⟩ := inside
+    have len : (delivered p h ++ [xs]).length - 1 = nextTurn h p := by simp [length_delivered]
+    have one : delivered p [.turn i p (some xs) y] = [xs] := by simp [delivered]
+    have took : (delivered p ((play (a ω) g (x ω)).run []).2).take (nextTurn h p + 1) = delivered p h ++ [xs] := by
+      rw [← eq,Strategy.delivered_append,Strategy.delivered_append,one,List.take_append_of_le_length (by simp [length_delivered])]
+      exact List.take_of_length_le (by simp [length_delivered])
+    rw [len,← took]
+    exact (factor (nextTurn h p)).choose_spec ω
+  have run := play_eq_strategy (a ω) (fun d => (factor (d.length - 1)).choose d) g (x ω) table
+  rwa [prover ω] at run
 
 /-- `Played` holds a turn's reply to the table at the index the log
     carries, and that index to nothing: it admits a log no run produces.
