@@ -58,7 +58,8 @@ private theorem hits_digits (B : Nat) (G : Nat → Prop) : ∀ s : Nat,
         have := h j (Nat.lt_of_succ_lt_succ lt)
         rwa [Nat.pow_succ,Nat.mul_comm (B ^ j),← Nat.div_div_eq_div_mul]
 
-private theorem unword_word : ∀ (w c : Nat), c < 2 ^ w → unword (word w c) = c
+/-- A word read back, when it fits its width. -/
+theorem unword_word : ∀ (w c : Nat), c < 2 ^ w → unword (word w c) = c
   | 0, c, lt => by simp at lt; subst lt; rfl
   | w+1, c, lt => by
     have ih := unword_word w (c / 2) (by rw [Nat.div_lt_iff_lt_mul (by decide)]; rwa [Nat.pow_succ] at lt)
@@ -81,7 +82,7 @@ theorem digits_fair (S : Scheme) (D : Session) (B a b p q num den : Nat) (sample
     (per : ∀ U w, D.samples < U → U ≤ D.cap → a * U < b * w → w ≤ U → q * ((U - w) * (B / U + 1)) ≤ p * B)
     (pow : p ^ D.samples * den ≤ num * q ^ D.samples) (pos : 0 < q) :
     Fair S D (List.range (B ^ D.samples)) a b num den := by
-  intro U cap bad many
+  intro U cap bad _ many
   have left : hits (List.range U) (fun u => ¬bad u) + hits (List.range U) bad ≤ U := by
     have := hits_exclusive (List.range U) (fun u => ¬bad u) bad fun u h => h.1 h.2
     have := hits_le_length (List.range U) fun u => ¬bad u ∨ bad u
