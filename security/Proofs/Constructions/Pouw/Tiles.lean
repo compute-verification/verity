@@ -61,10 +61,27 @@ def AcceptedRun.Published (r : AcceptedRun B P select) {passes : List Pass} {t :
   Publishes r.input r.opener r.decoded.plan n ∧
     r.decoded.plan.picks = List.ofFn fun j => tileOf (tickets passes) (c j)
 
-/-- **The record's part**: a run whose assembled window record states version 2 has each fixed operand one. -/
-theorem AcceptedRun.oneOperand (r : AcceptedRun B P select) {w : Lean.Json} (hw : r.input.tie = some w)
+/-- The assembled record states the version its declared part states. -/
+theorem wVersion_windowOf (w : Lean.Json) (coins : EpochCoins) (manifests : List Lean.Json) (rounds : Option (List ℕ)) :
+    wVersion (windowOf w coins manifests rounds) = wVersion w := by
+  have h : get? (windowOf w coins manifests rounds) "window" = some ((get? w "window").getD .null) := by
+    unfold windowOf
+    first
+      | rfl
+      | (simp [get?, Lean.Json.mkObj]; done)
+      | (simp [get?, Lean.Json.mkObj, Std.TreeMap.Raw.get?_insert]; done)
+  unfold wVersion
+  rw [h]
+  cases get? w "window" <;> rfl
+
+/-- **The declaration's part**: a run whose declaration's record states version 2 has each fixed operand one, at the
+root the declaration registers. -/
+theorem AcceptedRun.oneOperand (r : AcceptedRun B P select) {w : Lean.Json} (hw : r.declared.window = some w)
     (version : wVersion w = .ok W_VERSION) : OneOperand r.passes :=
-  oneOperand_of_tie r.decoded.planned hw version
+  oneOperand_of_tie r.decoded.planned
+    (show r.input.tie = some (windowOf w r.decoded.coins r.decoded.manifests r.declared.rounds) by
+      simp [AcceptedRun.input, inputOf, hw])
+    ((wVersion_windowOf ..).trans version)
 
 /-- **The published number, for any set of runs with one ticket.** `runs` are one prover's accepted runs at one
 declaration and one salt, and `r₀` any one of them, its fixed operands one each. Over a uniform sample, a run publishes

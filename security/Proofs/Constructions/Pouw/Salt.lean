@@ -264,7 +264,7 @@ def WeightsDeclared : Prop :=
     PouwCommit.weightsRoot (declaredRoots declared) = .ok p.weightsRoot
 
 /-- **Soundness, the salt a function of the declaration and the first challenge alone**, under `WeightsDeclared`. Scope:
-a declaration whose record, as assembled, states version 2; one retained pass; a run not of record (the graph gives no
+a declaration whose record states version 2; one retained pass; a run not of record (the graph gives no
 coin record). The one-pass restriction enters only through `WeightsDeclared`: with several passes each keys the salt by
 its own operands' root. `wr` is the root of the operands the declaration registers, `x` the salt `Coins.saltAt` of the
 challenge at `wr`; the fixed operands are one each by the record (`AcceptedRun.oneOperand`), so nothing here is the
@@ -273,7 +273,7 @@ prover's choice. Kinds of assumption: none on the strategy's computation; two ex
 theorem sound_of_weightsDeclared (declared : WeightsDeclared) (H : Q → R) (s : S) (σ : Strategy) (d salt : Message)
     {r₀ : AcceptedRun Boundary.bytes P select} (h₀ : σ.runs d salt r₀) (served : P.testInstance = false) {k : Coins}
     (hk : (bytes? salt).bind Coins.ofChallenge? = some k) {w : Lean.Json} (hw : r₀.declared.window = some w)
-    (version : wVersion (windowOf w r₀.decoded.coins r₀.decoded.manifests r₀.declared.rounds) = .ok W_VERSION)
+    (version : wVersion w = .ok W_VERSION)
     {p : Pass} (one : r₀.passes = [p]) {wr : ByteArray} (hwr : PouwCommit.weightsRoot (declaredRoots w) = .ok wr) :
     (∃ x, k.saltAt wr = .ok x ∧
       pr (fun c : Sample r₀.passes P.draws => ∃ (r : AcceptedRun Boundary.bytes P select) (n : ℕ), σ.runs d salt r ∧
@@ -285,8 +285,9 @@ theorem sound_of_weightsDeclared (declared : WeightsDeclared) (H : Q → R) (s :
   have tie : r₀.input.tie = some (windowOf w r₀.decoded.coins r₀.decoded.manifests r₀.declared.rounds) := by
     simp [AcceptedRun.input, inputOf, hw]
   have e : wr = p.weightsRoot :=
-    Except.ok.inj (hwr.symm.trans (declared r₀.input r₀.decoded.plan w p r₀.decoded.planned tie version one))
-  rcases sound_tied H s σ d salt h₀ (r₀.oneOperand tie version) served hk with ⟨x, hx, h⟩ | rest
+    Except.ok.inj (hwr.symm.trans (declared r₀.input r₀.decoded.plan w p r₀.decoded.planned tie
+      ((wVersion_windowOf ..).trans version) one))
+  rcases sound_tied H s σ d salt h₀ (r₀.oneOperand hw version) served hk with ⟨x, hx, h⟩ | rest
   · exact .inl ⟨x, e ▸ hx p (one ▸ List.mem_singleton_self p), h⟩
   · exact .inr rest
 
