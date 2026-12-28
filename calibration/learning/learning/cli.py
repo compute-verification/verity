@@ -1,5 +1,8 @@
 """Usage: verity calibrate learning COMMAND [ARGS]
 
+Measure local complexity on CPU
+  local              Minimize total input bits and capped block count on one trace
+
 Measure learning on enwik8
   fit                Train a JAX learner on enwik8 and measure development perplexity
   frontier           Measure one unrestricted pre-training recipe
@@ -45,7 +48,9 @@ def main(argv=None):
         from .experiments.jax_training import fit
 
         return fit(args)
-    if command == "frontier":
+    if command == "local":
+        from . import local as action
+    elif command == "frontier":
         from .experiments import frontier as action
     elif command == "continuation":
         from .experiments import continuation as action
