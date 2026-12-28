@@ -1,10 +1,12 @@
 import constructions.Network.Honest
+import constructions.Network.Sound
 import constructions.Network.Count
 
-/-! A period of two windows by evaluation, under two sessions of the attester's key, and K at a
-    schedule of 9,600 connections of at most 4,096 cells. -/
+/-! A period of two windows by evaluation, under two sessions of the attester's key; the breaks of runs
+    of the graph, honest and forged; and K at a schedule of 9,600 connections of at most 4,096 cells. -/
 set_option autoImplicit false
 namespace Constructions.Network.Toy
+open Rounds Rounds.Execution
 
 /-- Key 5 signs windows 3 and 4 in session 2; key 6 signs from window 5 on in session 9. The period
     is windows 4 and 5. -/
@@ -42,6 +44,31 @@ def answers (d : Declaration scheme) : Answers scheme :=
 
 -- A period that starts before the first entry's stretch.
 #guard !accepts { two with first := 2 } declaration report (answers declaration)
+
+/-- The entry of `params`. -/
+def key : Entry scheme := ⟨5, 2, 3⟩
+
+/-- The device of the graph's honest run: it saw `traffic` and signed the report's rows and records. -/
+def device : Device scheme where
+  issued _ := [.rows (key.stamp .ingress 4) 0 traffic.1, .rows (key.stamp .egress 4) 0 traffic.2] ++
+    [.ingress, .egress, .fails].map fun d => .record (key.stamp d 4) 8
+  seen st := if st.end = .ingress then traffic.1 else traffic.2
+
+/-- The verdict of a run in which `σ` plays the attester, and for ingress and egress the break its report
+    gives, as whether it holds. -/
+def attesterRun (σ : Strategy) : Option Message × Option (List (Option Bool)) :=
+  let out := (σ.play "attester" (inputs traffic) protocol nofun).run []
+  (out.1 (), match out.2 with
+    | .turn _ _ _ (some report) :: _ => (wire.report report).map fun r => r.flatMap fun x =>
+        (x.rows.zip [.ingress, .egress]).map fun (ρ, d) =>
+          (device.broken params key 4 d ρ).map (·.holds device params)
+    | _ => none)
+
+-- The attester's own report is accepted and gives no break.
+#guard attesterRun (fun _ => some (observe traffic)) = (some [true], some [none, none])
+
+-- A report of other ingress rows under the attester's key is accepted, and its signature is a break that holds.
+#guard attesterRun (fun _ => some (observe ([[false, false], [], [true]], traffic.2))) = (some [true], some [some true, none])
 
 -- K with no window's term: 13 bits a connection, for the schedules and again for the lengths.
 #guard K (List.replicate 9600 4096) 0 [] = 249600
