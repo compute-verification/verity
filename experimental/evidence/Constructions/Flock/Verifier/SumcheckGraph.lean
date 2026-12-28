@@ -176,10 +176,4 @@ theorem sumcheck_names (h : Held v.Value) (st : Reducing) : Flow.names (sumcheck
   simp only [sumcheckFlow,split,names_bind,names_ret,names_rounds _ _ _ _ _ _ fun _ => round_names v _ _,
     Step.unary,Step.binary,Step.ternary,Step.quaternary,Step.const,List.append_assoc,List.cons_append,List.nil_append]
 
-theorem sumcheck_count (h : Held v.Value) (st : Reducing) :
-    (Flow.names (sumcheckFlow v h st)).length = 25 + 6*(st.m - 6) + 6*(st.kLog - 6) := by
-  rw [sumcheck_names]
-  simp [roundNames]
-  omega
-
 end Verity.Flock.Argument.Verifier

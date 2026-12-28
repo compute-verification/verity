@@ -30,21 +30,6 @@ theorem steps_run (step : Nat → σ → StateT τ m σ) (n : Nat) (s : σ) (t :
     simp only [List.foldlM_cons,StateT.run_bind]
     exact bind_congr fun p => ih p.1 p.2
 
-omit [LawfulMonad m] in
-theorem steps_congr (n : Nat) (s : σ) (f g : Nat → σ → m σ) (same : ∀ i s, i < n → f i s = g i s) :
-    steps f n s = steps g n s := by
-  unfold steps
-  have : ∀ l : List Nat, (∀ i ∈ l, i < n) → ∀ s, l.foldlM (fun s i => f i s) s = l.foldlM (fun s i => g i s) s := by
-    intro l
-    induction l with
-    | nil => intros; rfl
-    | cons i l ih =>
-      intro below s
-      simp only [List.foldlM_cons]
-      rw [same i s (below i (by simp))]
-      exact bind_congr fun s => ih (fun i h => below i (by simp [h])) s
-  exact this _ (by simp) s
-
 /-- A fold whose states correspond under `f` step by step. -/
 theorem steps_map {ρ : Type} (f : σ → ρ) (n : Nat) (s : σ) (g : Nat → σ → m σ) (h : Nat → ρ → m ρ)
     (same : ∀ i s, h i (f s) = f <$> g i s) : steps h n (f s) = f <$> steps g n s := by
@@ -54,6 +39,28 @@ theorem steps_map {ρ : Type} (f : σ → ρ) (n : Nat) (s : σ) (g : Nat → σ
   | cons i l ih =>
     simp only [List.foldlM_cons,same,map_eq_pure_bind,bind_assoc,pure_bind]
     exact bind_congr fun s => by rw [ih s,map_eq_pure_bind]
+
+/-- A `for` whose state keeps, beside that of a fold, what the position fixes. -/
+theorem forIn_follow {ρ : Type} (f : Nat → σ → ρ) (n : Nat) (s : σ) (body : Nat → ρ → m (ForInStep ρ))
+    (step : Nat → σ → m σ)
+    (each : ∀ i s, i < n → body i (f i s) = (fun s => ForInStep.yield (f (i+1) s)) <$> step i s) :
+    forIn [0:n] (f 0 s) body = f n <$> steps step n s := by
+  rw [Std.Legacy.Range.forIn_eq_forIn_range',steps]
+  simp only [Std.Legacy.Range.size,Nat.sub_zero,Nat.add_sub_cancel,Nat.div_one]
+  suffices ∀ j k s, k + j = n → forIn (List.range' k j) (f k s) body =
+      f n <$> (List.range' k j).foldlM (fun s i => step i s) s from this n 0 s (by omega)
+  intro j
+  induction j with
+  | zero => intro k s e; simp at e; simp [e]
+  | succ j ih =>
+    intro k s e
+    simp only [List.range'_succ,List.forIn_cons,List.foldlM_cons,each k s (by omega),map_eq_pure_bind,bind_assoc,pure_bind]
+    exact bind_congr fun s => by rw [ih (k+1) s (by omega),map_eq_pure_bind]
+
+/-- A fold of pure steps is a value. -/
+theorem steps_pure (g : Nat → σ → σ) (n : Nat) (s : σ) :
+    steps (m := m) (fun i s => pure (g i s)) n s = pure ((List.range' 0 n).foldl (fun s i => g i s) s) := by
+  simp [steps]
 
 variable {S X V : Type}
 
