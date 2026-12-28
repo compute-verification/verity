@@ -2,14 +2,10 @@ import Proofs.Flock.Argument.Masked.Sources.Reads
 import Proofs.Flock.Argument.Masked.Sources.Guards
 
 /-!
-# `SrcPiopZ`: the PIOP's values in the source at our table
+# The PIOP's values in the source
 
-`SrcPiopZ` (`Masked/Point.lean`) is the deployed `Claims.ZKMal.Masked.PiopSrcE` at one `ZkTab` of `t`, Core's coins
-and the window's cell. The deployed proof (`piopSrcE`: `src_r1ab` … `src_fc`, `src_lc0`, `src_lc1`, `src_zp`, `src_sv`)
-reads its x-free facts about the model (`Composed.honestAt_r1ab` …, `Replay.Zc.r1ab_eq`, `Replay.Lc.msg_lcMsg`,
-`zrT_lcV`, `switchVec_shat`, `ZkTables.zOf_maskW`) at the deployed instance; here they are read at ours.
-
-The model's reads are `Masked/Sources/Reads.lean`'s.
+`srcPiopZ`: before a round with no refusal seen, the source's masked values are the honest zerocheck's and lincheck's
+messages plus the honest pads, and its switched vectors are the honest trace's.
 -/
 
 namespace FlockArgument.Masked
@@ -25,8 +21,6 @@ set_option synthInstance.maxSize 100000
 set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view's and the randomness's product types
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
-
-/-! ## The zerocheck's fields -/
 
 section Zc
 
@@ -147,14 +141,12 @@ theorem srcZ_fc :
 
 end Zc
 
-/-! ## The lincheck's fields -/
-
 section Lc
 
 variable (hc : CtxZ s t) {z : ZkHidden.ZkTab t} (c : Message × Live s)
   (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
 
-/-- **The model's honest lincheck message is `lcMsg` at Core's coins** (the deployed `lcH_exe`). -/
+/-- The model's honest lincheck message is `lcMsg` at Core's coins. -/
 theorem lcH_zk (tr : FlockComplete.Trace) (i : ℕ) :
     Composed.lcH z.table t (czZk s t z.table c) r (zwZ s t z c w cell) i =
       Composed.Lincheck.lcMsg (2 ^ z.table.S.kLog)
@@ -177,8 +169,7 @@ theorem lcH_zk (tr : FlockComplete.Trace) (i : ℕ) :
 
 include hc
 
-/-- **The model's honest lincheck message is the prover's** at Core's coins, wherever the circuit fold returns `full`
-(the deployed `lcH_msg`). -/
+/-- The model's honest lincheck message is the prover's at Core's coins, wherever the circuit fold returns `full`. -/
 theorem lcH_msgZ {full : Array _root_.Flock.F128}
     (hfold : t.circuitFold.fold ((lcZ s t z c r).ca 0)
       (_root_.Flock.skipWeights (FlockComplete.Replay.Zc.out z.table.S.m (zcZ s c r) (trZ t w cell)).z)
@@ -255,15 +246,13 @@ theorem srcZ_zp {i : ℕ} (hi : i < 64) :
 
 end Lc
 
-/-! ## The ring switch's field -/
-
 section Sv
 
 variable (hc : CtxZ s t) {z : ZkHidden.ZkTab t} (c : Message × Live s)
   (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
 
-/-- **The source's masked claim `2r + k`'s switched vector is the view's `ŝ`**, where rep `r`'s opening check passes:
-at an admitted coin vector every `ŝ` is sent, and at a refused one `abort` keeps those whose rank check passed. -/
+/-- The source's switched vector of masked claim `2r + k` is the view's `ŝ`, where repetition `r`'s opening check
+passes. -/
 theorem srcZk_sv_masked {k : ℕ} (hk2 : k < 2)
     (h4 : 2 * r.val + k < ((tabZk z.table t).T (czZk s t z.table c)).tab.nC)
     (hpass : FlockSoundness.ZK.Session.passes (fun _ : Fin 1 => (tabCZ s t z c).tab) (fun _ => (tabCZ s t z c).rep) 0 r .opening) :
@@ -286,7 +275,7 @@ theorem srcZk_sv_masked {k : ℕ} (hk2 : k < 2)
       exact ite_eq_left hcl
     rw [hs]
 
-/-- **The source's region claim `k − 2`'s switched vector is the view's**, unguarded. -/
+/-- The source's switched vector of region claim `k − 2` is the view's, at every coin. -/
 theorem srcZk_sv_region {k : ℕ} (hk2 : ¬ k < 2) (hkr : k - 2 < ((tabZk z.table t).T (czZk s t z.table c)).tab.nR) :
     ((srcZk s t z c w cell 0).rep r.val).sv k =
       Array.ofFn fun v => FlockLevel3.GF128.val ((vZk s t z c w cell).sReg ⟨k - 2, hkr⟩ v) := by
@@ -299,8 +288,8 @@ theorem srcZk_sv_region {k : ℕ} (hk2 : ¬ k < 2) (hkr : k - 2 < ((tabZk z.tabl
 
 include hc
 
-/-- **Masked claim `2r + k`'s `ŝ` is the honest trace's switched vector** of a claim whose point past its first
-coordinate is the rank check's point `2r + k` (the deployed `sv_masked`). -/
+/-- Masked claim `2r + k`'s `ŝ` is the honest trace's switched vector of a claim whose point past its first coordinate
+is the rank check's point `2r + k`. -/
 theorem sv_maskedZ (hm7 : 7 ≤ t.m) (k : ℕ) (h4 : 2 * r.val + k < _root_.Flock.Zk.RANK_POINTS)
     (cl : _root_.Flock.Claim) (hx6 : cl.x.size = t.m - 6)
     (hpt : Composed.pointsOf ((czZk s t z.table c).rest : Composed.RestOf z.table t) ⟨2 * r.val + k, h4⟩ =
@@ -325,8 +314,8 @@ theorem sv_maskedZ (hm7 : 7 ≤ t.m) (k : ℕ) (h4 : 2 * r.val + k < _root_.Floc
       (fun y => FlockSoundness.Refine.fOf (Composed.eqWord (Composed.pointsOf ((czZk s t z.table c).rest :
         Composed.RestOf z.table t) ⟨2 * r.val + k, h4⟩) y)) ⟨v, hv128⟩).symm
 
-/-- **Region claim `i`'s `ŝ` is the honest trace's switched vector** of a claim whose point past its first coordinate is
-the region's point at the link (the deployed `sv_region`). -/
+/-- Region claim `i`'s `ŝ` is the honest trace's switched vector of a claim whose point past its first coordinate is the
+region's point at the link. -/
 theorem sv_regionZ (hm7 : 7 ≤ t.m) (i : Fin (2 * t.regions.size)) (cl : _root_.Flock.Claim)
     (hx6 : cl.x.size = t.m - 6)
     (hpt : (cl.x.extract 1).toList = Composed.regionPtOf t
@@ -359,10 +348,8 @@ theorem sv_regionZ (hm7 : 7 ≤ t.m) (i : Fin (2 * t.regions.size)) (cl : _root_
       rw [dite_eq_left (show 128 * y.val + v < 2 ^ (tabZk z.table t).S.m from (FlockSoundness.addr128 hm7 y ⟨v, hv128⟩).isLt)]
       exact congrArg (fun b : ZMod 2 => ((b.val : ℕ) : 𝔽)) hz
 
-/-- **`PiopSrc`'s ring-switch field at our source** (the deployed `src_sv_abc`, `src_sv`): wherever repetition `r`'s
-ring-switch body `k` is sent before round `n` with no refusal seen, switched vector `k` is the honest trace's of claim
-`k`: the zerocheck's and lincheck's claims at Core's coins (their rank check seen, so passed: `passesZ_of`), then the
-statement's extra claims at the link's points. -/
+/-- Wherever repetition `r`'s ring-switch body `k` is sent before round `n` with no refusal seen, the source's switched
+vector `k` is the honest trace's of claim `k`. -/
 theorem srcZ_sv {n : ℕ} (hn : ¬ RefBeforeZ s t c.2 n) {extras : Array _root_.Flock.Claim}
     (he : t.extraClaims (ptsLZ s c.2) = .ok extras) :
     ∀ k < (_root_.Flock.abcClaims t.m t.c.kLog
@@ -429,12 +416,7 @@ theorem srcZ_sv {n : ℕ} (hn : ¬ RefBeforeZ s t c.2 n) {extras : Array _root_.
 
 end Sv
 
-/-! ## `SrcPiopZ` -/
-
-/-- **`SrcPiopZ`**: the deployed `piopSrcE` at our table. The table has at least `14` variables (`m ≥ 25` at a `--zk` schedule), and repetition `r`'s source is at Core's
-coins from its first round `repAt s r` (`PiopSrc`): its masked values are the honest prover's messages at the
-zerocheck's and lincheck's indices plus the honest pads, and its switched vectors are the honest trace's wherever they
-are sent before `n`. -/
+/-- The source holds the honest PIOP's values. -/
 theorem srcPiopZ (z : ZkHidden.ZkTab t) : SrcPiopZ s t z := by
   intro hc w _ c cell n hn r extras he
   obtain ⟨h25, -⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range z.hz

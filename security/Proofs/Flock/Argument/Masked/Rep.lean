@@ -6,14 +6,9 @@ import Proofs.Flock.Claims.Complete.ZkTables.Accepts
 /-!
 # The masked verifier accepts a returned honest repetition
 
-From the deployed masked completeness's table-level theorems (`FlockComplete.ZkTables`), at one table and its trace
-(`TableT`), at any session, coins and link points:
-
-* `tableT_of_traced`: a statement in either mode's scope with a schedule and a witness that satisfies it is such a table.
-* `rep_shaped`, `rep_fields`: the returned proof's shape, its cap, parameters and pads' root.
-* `rep_accepts`: `Zk.verifyRepWith` accepts the returned proof's file, at any recorded session that holds the
-  repetition's rounds, the link points and the committed root.
-* `file_size_le`: the file is at most the frame the executable computes for it (`Masked.proofBytes`).
+`rep_accepts`: `Zk.verifyRepWith` accepts the file of a proof the honest repetition returned at good coins, on any
+recorded session that holds its rounds, the link points and the committed root. `file_size_le`: that file fits the frame
+the executable computes.
 -/
 
 namespace FlockArgument.Masked
@@ -22,10 +17,8 @@ open _root_.Flock Transcript FlockComplete FlockDeploy FlockComplete.ZkTables Fl
 open FlockSoundness.Refine FlockSoundness.Discharge.ZkExec
 open FlockSoundness.Discharge (ZkView.encZk ZkView.Shaped)
 
-/-! ## The table -/
-
-/-- **A masked statement and a satisfying witness's trace are a table of the deployed completeness**: at `m` from 25 to
-35, a witness that satisfies the statement (`Traced`) satisfies the parsed statement of this table alone. -/
+/-- A masked statement and a satisfying witness's trace are a table of the deployed completeness, for sizes from 25 to
+35. -/
 theorem tableT_of_traced {tg : Tags} {s : Verity.Flock.Argument.Setting} {t : _root_.Flock.Stmt} (B : Stated tg s t)
     (hpin : HmRow.pinnedCount t.c.metaJ = 0) (h1 : 25 ≤ t.m) (h2 : t.m ≤ 35) {w : Claims.Flock.Wit}
     (hw : Traced t w) : TableT t (traceOf t w.hid.toArray 0) := by
@@ -50,8 +43,6 @@ theorem tableT_of_traced {tg : Tags} {s : Verity.Flock.Argument.Setting} {t : _r
   rw [← hA, ← hB] at this
   exact this
 
-/-! ## A returned repetition -/
-
 section Rep
 
 variable {H : Hash.Msg → Hash.Msg} {st : _root_.Flock.Stmt} {tr : Trace} {ω : TapeZk} {d : ByteArray} {k : ℕ}
@@ -59,15 +50,15 @@ variable {H : Hash.Msg → Hash.Msg} {st : _root_.Flock.Stmt} {tr : Trace} {ω :
   {ic : InnerCommit} {prior : Array (List F128)} {ws : List ℕ} {l l' : Array Hash.Msg} {p : Zk.ZkProof}
   {t' : Transcript}
 
-/-- **A returned masked proof has its shape.** -/
+/-- A returned masked proof has its shape. -/
 theorem rep_shaped (h64 : Claims.Out64 H) (hT : TableT st tr) (hin : RepIn H st tr ω 0 v cm pts e rep ic)
     (hx : e.size ≤ 2048) (hgo : (repT H r st tr ω 0 d v cm e rep ic prior ws).go l = (.ok (p, t'), l')) :
     ZkView.Shaped (shapeZk (Setup.ofCircuit st) v.1 e.size) p := by
   have h := shapeRest H L0.proverShape h64 st tr hT ω 0 d r v cm pts e rep ic hin hx prior ws
   exact h l (p, t') l' hgo
 
-/-- **A returned masked repetition's proof opens the committed cap, names the pinned parameters and carries its pads'
-root**, and it records a masked repetition's rounds, each with its bytes. -/
+/-- A returned masked repetition's proof opens the committed cap, names the pinned parameters and carries its pads'
+root, and it records a masked repetition's rounds, each with its bytes. -/
 theorem rep_fields (h64 : Claims.Out64 H) (hT : TableT st tr) (hin : RepIn H st tr ω 0 v cm pts e rep ic)
     (hrep : rep < 2) (hgo : (repT H r st tr ω 0 d v cm e rep ic prior ws).go l = (.ok (p, t'), l')) :
     p.proof.cap = cm.cap ∧ p.proof.params = pcsParams (Setup.ofCircuit st).merkle v.1 ∧ p.inner.root = ic.root ∧
@@ -84,8 +75,8 @@ theorem rep_fields (h64 : Claims.Out64 H) (hT : TableT st tr) (hin : RepIn H st 
   have hR : t'.rounds.toList = rs := by simpa [Transcript.init] using hrs
   exact ⟨h1, h2, h3, h4, bs, hl, hR ▸ hrec⟩
 
-/-- **`Zk.verifyRepWith` accepts a returned masked repetition's file**: at good coins, at any recorded session `sess`
-whose stream of this repetition is the prover's rounds, whose link points are `pts` and whose root is the committed one. -/
+/-- `Zk.verifyRepWith` accepts a returned masked repetition's file: at good coins, on any recorded session whose stream
+of this repetition is the prover's rounds, whose link points are `pts` and whose root is the committed one. -/
 theorem rep_accepts (h64 : Claims.Out64 H) (hT : TableT st tr) (hin : RepIn H st tr ω 0 v cm pts e rep ic)
     (hx : e.size ≤ 2048) (hrep : rep < 2) (hl : 0 < l.size) (hco : CoinsT st v e r l.size)
     {spec : SessionSpec} (hd : d = (spec.domain spec.tables[0]! rep).toUTF8)
@@ -101,7 +92,6 @@ theorem rep_accepts (h64 : Claims.Out64 H) (hT : TableT st tr) (hin : RepIn H st
   have hdec := FlockSoundness.Discharge.ZkView.decode_encode _ _ hS
   obtain ⟨w, hwf, hrw, hmat, hsat, htr, -, -⟩ := hT.model
   have hm : 14 ≤ (Setup.ofCircuit st).m := by have := hT.1; show 14 ≤ st.m; omega
-  -- the recorded rounds carry the prover's
   have hbytes : ∀ j (hj : j < t'.rounds.size), ∃ c, t'.rounds[j].bytes = some c := fun j hj => by
     obtain ⟨b, -, c, hc, -⟩ := recs_get hrec j (by simpa using hj)
     exact ⟨c, by simpa using hc⟩
@@ -111,7 +101,6 @@ theorem rep_accepts (h64 : Claims.Out64 H) (hT : TableT st tr) (hin : RepIn H st
     rw [hrounds]
     simp [hj]
   have hAg : Agrees stream.rounds t'.rounds 0 := fun j hj _ => hcar j hj
-  -- the replay
   have hgo' := hgo
   unfold repT at hgo'
   obtain ⟨R, rp₀, t₁₀, hre, C, hC⟩ := Ret.go (repPZk_replay _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) hgo'
@@ -130,7 +119,6 @@ theorem rep_accepts (h64 : Claims.Out64 H) (hT : TableT st tr) (hin : RepIn H st
     exact ⟨by rw [hc]; rfl, hcar j hj'⟩
   obtain ⟨u₁, hY, -⟩ := replayWith_xfer With.std (Hashes.ofSha512 (Claims.hOf H) : Hashes V) _ _ _ _ _ _ _ _ hcarry hre
   rw [← hir] at hY
-  -- the ring switch
   obtain ⟨ht₁, hcl⟩ := replayWith_ret (Hashes.ofSha512 (Claims.hOf H) : Hashes V) (Setup.ofCircuit st) hm
     (Zk.PadLayout.new (Setup.ofCircuit st).m (Setup.ofCircuit st).kLog v.1.k0) p.proof p.inner.root stream.rounds 0 _
     _ _ hY
@@ -150,7 +138,6 @@ theorem rep_accepts (h64 : Claims.Out64 H) (hT : TableT st tr) (hin : RepIn H st
   obtain ⟨sw, hW⟩ := rs_of (hs := (Hashes.ofSha512 (Claims.hOf H) : Hashes V)) (st := Setup.ofCircuit st) (hk := rfl)
     (h₀ := rfl) (hs₀ := rfl) (hR := hAg.of_prefix hpre) (hcl := hcl) (hsw := hsw) (hX := hX)
   rw [← ht₁] at hW
-  -- Ligerito, the lane constraints and the inner proof
   obtain ⟨lg, hG⟩ := ligeritoRest H L0.verifier h64 st tr hT ω 0 d r v cm pts e rep ic hin hrep prior ws l p t' l' hl
     hco hgo _ hAg _ hY _ hW
   obtain ⟨ho, hch⟩ := zkLigeritoWith_rec _ _ _ _ _ _ _ _ (t' := lg.2) (rc := lg.1) hG
@@ -160,7 +147,6 @@ theorem rep_accepts (h64 : Claims.Out64 H) (hT : TableT st tr) (hin : RepIn H st
     (msgs := p.level0) ho hch (by simp only [Zk.PadLayout.new, shapeZk] at hmsg ⊢; omega)
   obtain ⟨u, hN⟩ := innerRest H L0.verifier h64 st tr hT ω 0 d r v cm pts e rep ic hin hrep prior ws l p t' l' hl
     hco hgo _ hAg _ hY _ hW _ hG _ hL
-  -- every round is consumed
   have hK : (u.2.k != stream.rounds.size) = false := by
     obtain ⟨h25, -, hsm, hk0, -, hdim, hlv, -, -⟩ := zk_schedule_seams _ st.m v.1 v.2 hin.schedule
     obtain ⟨hn7, h2, -⟩ := hdim
@@ -181,9 +167,7 @@ theorem rep_accepts (h64 : Claims.Out64 H) (hT : TableT st tr) (hin : RepIn H st
   · rw [hroot, hcap, bne, bytes_beq_self]
     rfl
 
-/-! ## The file's length -/
-
-/-- **The inner proof's bytes** are the ones the executable counts (`Masked.innerBytes`). -/
+/-- The inner proof takes at most the bytes the executable counts. -/
 theorem inner_size_le (h64 : ∀ b, (Claims.hOf H b).size = 64) (lay : Zk.PadLayout) {ic : InnerCommit}
     (hic : innerCommitP (Hashes.ofSha512 (Claims.hOf H) : Hashes V) (padsOf ω 0 rep lay) (ω.innerSalt 0 rep) = .ok ic)
     (cons : Array (String × Zk.Lin)) (cs : InZ.Challenges)
@@ -210,9 +194,7 @@ theorem inner_size_le (h64 : ∀ b, (Claims.hOf H b).size = 64) (lay : Zk.PadLay
     simp only [Zk.Q, Zk.TAU_SALT_BYTES]
     omega
 
-/-- **A returned masked repetition's file is at most the bytes the executable counts** for its shape
-(`Masked.proofBytes`): the commitment and the masked PIOP (`wProofZk_size_le`), level 0's hiding messages
-(`wLevel0_size`) and the inner proof (`inner_size_le`). -/
+/-- A returned masked repetition's file takes at most the bytes the executable counts for its shape. -/
 theorem file_size_le (h64 : Claims.Out64 H) (hT : TableT st tr) (hin : RepIn H st tr ω 0 v cm pts e rep ic)
     (hx : e.size ≤ 2048) (hgo : (repT H r st tr ω 0 d v cm e rep ic prior ws).go l = (.ok (p, t'), l')) :
     (ZkView.encZk (shapeZk (Setup.ofCircuit st) v.1 e.size) p).size ≤
@@ -221,7 +203,6 @@ theorem file_size_le (h64 : Claims.Out64 H) (hT : TableT st tr) (hin : RepIn H s
     g13, hsalt, hpath, g14⟩ := rep_shaped h64 hT hin hx hgo
   have hw := wProofZk_size_le (shapeZk (Setup.ofCircuit st) v.1 e.size) p.proof hcap h1ab h1c hrounds hlr hzp hrs
     hrs128 ⟨g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14⟩
-  -- the padding coefficients and the inner proof, in closed form
   have h25 := hT.1
   have h35 := hT.2.1
   have hmerk : (Setup.ofCircuit st).merkle = MerkleScheme.hm96Sha512 := hT.2.2.1

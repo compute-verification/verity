@@ -7,27 +7,10 @@ import Proofs.Flock.Argument.Masked.Setup
 import evidence.Reference.Flock.Session
 
 /-!
-# Completeness of the masked argument at Core's run
+# The honest masked prover, and the coins it is refused on
 
-The masked (`--zk`) Flock argument as Core's rounds run it (`Rounds.Protocol.interact (Masked.protocol s)`), at a setting
-`Masked.fitted` builds.
-
-* `honestReplyZk`: the honest masked reply function, `honestReplyWith` at the deployed pure masked session
-  `FlockComplete.sessionSZk` on the masked tape `FlockComplete.TapeZk`, run at the witness with its mask slot set from
-  the tape (`FlockComplete.ZkTables.maskW`), as the deployed `honestPR` does; `causal_masked`: that session is causal.
-* `traced_maskW`: **the masked witness satisfies the statement where the witness does**: no constraint, pin or region of
-  what `Masked.setup` returns reads the mask slot.
-* `RefusedZk`: the live coins the honest masked prover is refused on, read off Core's coins (`liveCoin`, the element
-  of an answer the session reads): a zerocheck outer coin one, an inner-proof `β` zero, level 0's pair `ρ` dependent, or
-  the mask slot's rank checks refusing; the deployed `FlockComplete.BadZk` at Core's coins.
-* `pr_refusedZk_le`: **its probability is at most `δZk t`**, proved. The live coins are the deployed verifier's coin
-  vectors truncated to the coins Core draws (`toLive`, of fibres of one size: `pr_toLive`), so each term is the deployed
-  one (`pr_slot_le`, `pr_slot_eq_le`, `pr_rho_le`, the mask-rank bound `MaskRank.maskRankBound`).
-* `refusedZk_guards`: what that bound takes of the setting (`CountsFit`, `RankReads`) holds at every one `Masked.fitted`
-  builds, from the plan's form (`plan_of_setting`) and the setup's layout.
-
-Masked completeness itself, for the honest prover that refuses an outer coin `1`, is `Masked/Accepts.lean`'s
-`complete_of_masked_fitted`.
+`honestReplyZk` is the deployed pure masked session as a reply function. `pr_refusedZk_le`: the live coins the honest
+prover is refused on (`RefusedZk`) have probability at most `δZk t`.
 -/
 
 namespace FlockArgument.Masked
@@ -36,22 +19,14 @@ open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy
 open Rounds (Message History)
 open _root_.Flock (F128)
 
-/-! ## The honest masked prover -/
-
-/-- **The honest masked reply function** for the setting `s` and its statement `t`, on the witness `w`, the nonce `ρ.1`
-and the masked tape `ρ.2`: `honestReplyWith` at the deployed pure masked session `FlockComplete.sessionSZk` (the program
-`sessionPZk` of `flock-circuit --zk`, answered by `answers xs`), on `w` with the table's mask slot set to the tape's mask
-words `ρ.2.mask` (`maskW`; the session itself never reads them, and `w`'s own slot is not sent). Its sends are the link message, then each round's body,
-the pads root inside the first round's; it stops (sends nothing) at coins its rank check or inner proof refuses, so the run
-is not accepted there. -/
+/-- The pure masked session's reply function, on the witness `w` with its mask slot set from the tape, the nonce `ρ.1`
+and the masked tape `ρ.2`. It sends nothing after coins its rank check or inner proof refuses. -/
 def honestReplyZk (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (ρ : ByteArray × FlockComplete.TapeZk) : Rounds.Reply Ask :=
   honestReplyWith (fun A => FlockComplete.sessionSZk H A s.spec #[t]
     (FlockComplete.ZkTables.maskW #[t] w ρ.2.mask) ρ.2) s ρ.1
 
-/-- **Setting the mask slot keeps the statement**: at what `Masked.setup` returns for the plain tag class and one table, a
-witness satisfying `t` (`Traced`) satisfies it with the mask slot set to any words. The table has an isolated mask slot
-(`maskedTable_of_setup`, `Composed.maskIsolated_of_layout`), the deployed `maskFree_relation` at one table. -/
+/-- A witness that satisfies the statement satisfies it with the mask slot set to any words. -/
 theorem traced_maskW {p : Plain.Profile} {sample : Lean.Json} {spec : _root_.Flock.SessionSpec} {t : _root_.Flock.Stmt}
     (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1) (ht : Verity.Flock.Masked.setup p sample = .ok (spec, t))
     {w : Claims.Flock.Wit} (hw : Traced t w) (μ : ℕ → ℕ → _root_.Flock.F128) :
@@ -66,8 +41,7 @@ theorem traced_maskW {p : Plain.Profile} {sample : Lean.Json} {spec : _root_.Flo
     (FlockSoundness.Discharge.Composed.maskIsolated_of_layout t wf
       (FlockSoundness.Discharge.Composed.maskLayout_of hM.1 hM.2)) _ h _ rfl
 
-/-- **The pure masked session is causal**: its whole run reads only the answers to its sends, and its `k`-th send only the
-`k` answers before it. -/
+/-- The pure masked session is causal. -/
 theorem causal_masked (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (ω : FlockComplete.TapeZk) : Causal fun A => FlockComplete.sessionSZk H A s.spec #[t] w ω :=
   causal_of_sim (x := (FlockComplete.sessionPZk FlockComplete.asks FlockComplete.Hashes.pi s.spec (tabsOf #[t])
@@ -79,9 +53,8 @@ theorem causal_masked (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Floc
       rw [h2]
       simpa using h1.symm
 
-/-- **What `Masked.verify` checks of a setting that `Masked.setup` does not**: `Served`'s fields at the masked tags and
-`zk := true`, and the two checks the masked verifier adds: the port roots' (`PortRoots.checkOf`) and the files' form
-(`KsScope.checkOf`). -/
+/-- What `Masked.verify` checks of a setting that `Masked.setup` does not: `Served`'s fields at the masked tags, and the
+files' form and port roots. -/
 structure ServedZk (s : Setting) : Prop where
   scope : _root_.Flock.ProvedScope.checkOf
     (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
@@ -96,7 +69,7 @@ structure ServedZk (s : Setting) : Prop where
   ports : _root_.Flock.PortRoots.checkOf
     (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
       s.profile.files.tables) (Verity.Flock.Masked.tags s.profile.files) s.profile.files.publicFile = .ok ()
-  /-- The files are in the form the sampled audit covers: `KsScope.checkOf`, which `verify --zk` runs after its kernel. -/
+  /-- The files are in the form the sampled audit covers. -/
   form : _root_.Flock.KsScope.checkOf
     (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
       s.profile.files.tables) (Verity.Flock.Masked.tags s.profile.files) s.profile.files.publicFile
@@ -105,32 +78,28 @@ structure ServedZk (s : Setting) : Prop where
   domain : Printable (Verity.Flock.Masked.tags s.profile.files).domainPrefix
   sample : PrintableJson s.sample
 
-/-- **The masked completeness error at one table** of `t.m` variables, over `2^128`: `2·(m − 13)` zerocheck outer coins
-equal to one (two repetitions); `2` inner-proof coins `β = 0`; `2·2` for level 0's pair coins `ρ` (two repetitions, two
-each); `4·m` for the table's mask-rank checks. At `m ≥ 13` it is `(6m − 20)/2^128`. -/
+/-- The masked completeness error at one table of `t.m` variables: `2·(m − 13)` zerocheck outer coins equal to one, `2`
+inner-proof coins `β = 0`, `4` for level 0's pair coins `ρ` and `4·m` for the mask-rank checks, over `2^128`. -/
 noncomputable def δZk (t : _root_.Flock.Stmt) : ℝ :=
   ((2 * (t.m - 13) + 2 + 2 * 2 + 4 * t.m : ℕ) : ℝ) / 2 ^ 128
 
-/-! ## Core's coins as the deployed verifier's -/
-
-/-- **The coin counts of Core's answers**: the link points' `2·mPts` elements, then each round's. `Live s` is
-`CoinBits (answerCounts s)`. -/
+/-- The coin counts of Core's answers: the link points' `2·mPts` elements, then each round's. -/
 def answerCounts (s : Setting) : List ℕ := 2 * s.spec.mPts :: (rounds s).map (·.2)
 
 /-- The coins an answer draws, `0` past the last. -/
 def countAt (s : Setting) (j : ℕ) : ℕ := (answerCounts s).getD j 0
 
-/-- **Element `e` of answer `j`**, as the honest session reads it (`liveAnswers`, `FlockComplete.coinOf`). -/
+/-- Element `e` of answer `j`, as the honest session reads it. -/
 def liveCoin (s : Setting) (ω : Live s) (j e : ℕ) : F128 := FlockComplete.coinOf (liveAnswers s ω j) e
 
 /-- An element of the field as the executable's word. -/
 def wordOf (x : FlockLevel3.GF128) : F128 := x
 
-/-- The first `n` elements of a deployed coin, as Core's bits (`recordWire`'s encoding). -/
+/-- The first `n` elements of a deployed coin, as Core's bits. -/
 noncomputable def coinBits (n : ℕ) (c : Coin) : Fin (128 * n) → Bool :=
   ((recordWire 0).coins n).symm fun i => FlockLevel3.GF128.of (c.at i.val)
 
-/-- **A deployed coin vector truncated to the counts `L`**: answer `j` the first `L[j]` elements of coin `j`. -/
+/-- A deployed coin vector truncated to the counts `L`: answer `j` is the first `L[j]` elements of coin `j`. -/
 noncomputable def truncL : (L : List ℕ) → (Fin L.length → Coin) → CoinBits L
   | [], _ => ()
   | n :: L, r => (coinBits n (r 0), truncL L (Fin.tail r))
@@ -141,7 +110,7 @@ def CoinBits.msg : (L : List ℕ) → CoinBits L → ℕ → Option Message
   | _ :: _, b, 0 => some (List.ofFn b.1)
   | _ :: L, b, j + 1 => CoinBits.msg L b.2 j
 
-/-- **The deployed coin vector `r` read as Core's live coins**: each answer the first elements of its coin. -/
+/-- The deployed coin vector `r` read as Core's live coins: each answer is the first elements of its coin. -/
 noncomputable def toLive (s : Setting) (r : Fin (answerCounts s).length → Coin) : Live s := truncL (answerCounts s) r
 
 theorem message_eq_msg : ∀ (L : List (Fin 2 × ℕ)) (ω : RoundCoins L) (j : ℕ),
@@ -168,8 +137,7 @@ theorem coinRead_truncL : ∀ (L : List ℕ) (r : Fin L.length → Coin) (j : �
   | n :: _, r, 0, _, _, he => coinRead_coinBits n (r 0) he
   | _ :: L, r, j + 1, hj, _, he => coinRead_truncL L (Fin.tail r) j (by simpa using hj) he
 
-/-- **Core reads a deployed coin vector's elements**: where `j` is an answer and `e` one of its coins, element `e` of
-answer `j` of `toLive s r` is element `e` of coin `j`. -/
+/-- Element `e` of answer `j` of `toLive s r` is element `e` of coin `j`. -/
 theorem liveCoin_toLive (s : Setting) (r : Fin (answerCounts s).length → Coin) {j e : ℕ}
     (hj : j < (answerCounts s).length) (he : e < countAt s j) :
     liveCoin s (toLive s r) j e = (Claims.coinSeq r j).at e := by
@@ -180,12 +148,10 @@ theorem liveCoin_toLive (s : Setting) (r : Fin (answerCounts s).length → Coin)
   refine (coinRead_truncL (answerCounts s) r j hj he').trans ?_
   simp [Claims.coinSeq, hj]
 
-/-! ## The truncation keeps the uniform law -/
-
 /-- The elements of a coin the truncation to `n` drops. -/
 abbrev Dropped (n : ℕ) : Type := Fin (65536 - n) → FlockLevel3.GF128
 
-/-- **A coin is its first `n` elements and the rest**, for `n ≤ 65536`. -/
+/-- A coin is its first `n` elements and the rest, for `n ≤ 65536`. -/
 noncomputable def splitCoin (n : ℕ) (hn : n ≤ 65536) : Coin ≃ (Fin (128 * n) → Bool) × Dropped n where
   toFun c := (coinBits n c, fun k => FlockLevel3.GF128.of (c ⟨n + k.val, by omega⟩))
   invFun p i := wordOf (if h : i.val < n then (recordWire 0).coins n p.1 ⟨i.val, h⟩ else p.2 ⟨i.val - n, by omega⟩)
@@ -224,7 +190,7 @@ instance DroppedL.instNonempty : (L : List ℕ) → Nonempty (DroppedL L)
   | [] => ⟨()⟩
   | _ :: L => let ⟨x⟩ := DroppedL.instNonempty L; ⟨(fun _ => 0, x)⟩
 
-/-- **A coin vector is its truncation to the counts `L` and what that drops**, for counts at most `65536`. -/
+/-- A coin vector is its truncation to the counts `L` and what that drops, for counts at most `65536`. -/
 noncomputable def splitL : (L : List ℕ) → (∀ c ∈ L, c ≤ 65536) → (Fin L.length → Coin) ≃ CoinBits L × DroppedL L
   | [], _ =>
     { toFun := fun _ => ((), ())
@@ -243,12 +209,11 @@ theorem splitL_fst : ∀ (L : List ℕ) (h : ∀ c ∈ L, c ≤ 65536) (r : Fin 
     show (coinBits n (r 0), (splitL L _ (Fin.tail r)).1) = (coinBits n (r 0), truncL L (Fin.tail r))
     rw [splitL_fst L]
 
-/-- **Core's live coins draw at most a deployed coin per answer.** -/
+/-- Every answer of Core draws at most a deployed coin's `65536` elements. -/
 def CountsFit (s : Setting) : Prop := ∀ c ∈ answerCounts s, c ≤ 65536
 
-/-- **The live coins are the deployed coin vectors in law**: where every answer draws at most `65536` elements, an
-event of Core's live coins has the probability, over the deployed verifier's uniform coin vectors, of the event at their
-truncation. -/
+/-- An event of Core's live coins has the probability, over the deployed verifier's uniform coin vectors, of the event
+at their truncation. -/
 theorem pr_toLive {s : Setting} (hfit : CountsFit s) (E : Live s → Prop) :
     Claims.Pr E = Claims.Pr (fun r : Fin (answerCounts s).length → Coin => E (toLive s r)) := by
   have e1 : Claims.Pr (fun r : Fin (answerCounts s).length → Coin => E (toLive s r)) =
@@ -260,64 +225,56 @@ theorem pr_toLive {s : Setting} (hfit : CountsFit s) (E : Live s → Prop) :
   rw [e1]
   exact (Claims.Pr_fst (α := CoinBits (answerCounts s)) (β := DroppedL (answerCounts s)) E).symm
 
-/-! ## The refused coins -/
-
 /-- The answer of repetition `q`'s first round. -/
 def repAt (s : Setting) (q : ℕ) : ℕ := 1 + q * s.schedule.plan.length
 
-/-- Level 0's pair `ρ` in a repetition: Ligerito's round `k₀ + 2`, after the replay and the ring switch. -/
+/-- The round of level 0's pair `ρ` in a repetition: Ligerito's round `k₀ + 2`, after the replay and the ring switch. -/
 def rhoOff (s : Setting) (t : _root_.Flock.Stmt) : Option ℕ :=
   match _root_.Flock.Zk.schedule t.wideLeaf t.m with
   | .ok (sch, _) => some (FlockComplete.piopRoundsZk s.spec t + (sch.k0 + 2))
   | .error _ => none
 
-/-- The inner proof's `β` in a repetition: its round `2`, after Ligerito's `k₀ + 7 + 11·R` rounds. -/
+/-- The round of the inner proof's `β` in a repetition: its round `2`, after Ligerito's `k₀ + 7 + 11·R` rounds. -/
 def betaOff (s : Setting) (t : _root_.Flock.Stmt) : Option ℕ :=
   match _root_.Flock.Zk.schedule t.wideLeaf t.m with
   | .ok (sch, _) => some (FlockComplete.piopRoundsZk s.spec t + (sch.k0 + 7 + 11 * (sch.levels.size - 1)) + 2)
   | .error _ => none
 
-/-- **A zerocheck outer coin is one** (the verifier's `(1 + r)⁻¹` is `0`): element `i < m − 13` of repetition `q`'s
+/-- Some zerocheck outer coin is one, where the verifier's `(1 + r)⁻¹` is `0`: an element `i < m − 13` of a repetition's
 second round. -/
 def OuterOneZk (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) : Prop :=
   ∃ q < 2, ∃ i < t.m - 13, i < countAt s (repAt s q + 1) ∧ liveCoin s ω (repAt s q + 1) i = 1
 
-/-- **An inner-proof `β` is zero**, at which the prover sends no `Y`. -/
+/-- Some repetition's inner-proof `β` is zero, at which the prover sends no `Y`. -/
 def BetaZeroZk (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) : Prop :=
   ∃ q < 2, ∃ b, betaOff s t = some b ∧ repAt s q + b < (answerCounts s).length ∧ 0 < countAt s (repAt s q + b) ∧
     liveCoin s ω (repAt s q + b) 0 = 0
 
-/-- **Level 0's pair `ρ₀, ρ₁` is dependent** (`FlockComplete.rhoDep` at Core's coins). -/
+/-- Some repetition's level-0 pair `ρ₀, ρ₁` is dependent. -/
 def RhoDepZk (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) : Prop :=
   ∃ q < 2, ∃ a, rhoOff s t = some a ∧ repAt s q + a + 1 < (answerCounts s).length ∧
     1 < countAt s (repAt s q + a) ∧ 1 < countAt s (repAt s q + a + 1) ∧
     liveCoin s ω (repAt s q + a) 0 * liveCoin s ω (repAt s q + a + 1) 1 +
       liveCoin s ω (repAt s q + a) 1 * liveCoin s ω (repAt s q + a + 1) 0 = 0
 
-/-- **The rounds the rank check reads hold its coins**, at both repetitions: the second round's `m − 13` outer coins and
-one coin at each of the `m − 6` rounds from the fourth and the `k_log − 6` from `m − 1`, both repetitions' first
-`m + k_log` rounds within the run, repetition `1`'s after repetition `0`'s, and the layout the rank bound reads
-(`MaskRank.LayoutOk`). Decidable, and a fact of the schedule. -/
+/-- The rounds the mask rank check reads hold its coins, at both repetitions: a decidable fact of the schedule. -/
 def RankReads (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
   FlockComplete.MaskRank.LayoutOk t ∧ repAt s 0 + (t.m + t.c.kLog) ≤ repAt s 1 ∧
     repAt s 1 + (t.m + t.c.kLog) ≤ (answerCounts s).length ∧
     ∀ q < 2, t.m - 13 ≤ countAt s (repAt s q + 1) ∧ (∀ j < t.m - 6, 0 < countAt s (repAt s q + 3 + j)) ∧
       ∀ j < t.c.kLog - 6, 0 < countAt s (repAt s q + (5 + (t.m - 6) + j))
 
-/-- **The mask slot's rank checks refuse** at Core's coins: the four claim points both repetitions' rounds give
-(`MaskRank.claimPoints`) do not have full rank over the mask slot's words. -/
+/-- The mask slot's rank checks refuse: the claim points of both repetitions do not have full rank over the mask slot's
+words. -/
 def RankBadZk (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) : Prop :=
   FlockComplete.MaskRank.maskRankOk
     (FlockComplete.MaskRank.claimPoints t.m t.c.kLog (fun j e => liveCoin s ω (repAt s 0 + j) e) ++
       FlockComplete.MaskRank.claimPoints t.m t.c.kLog (fun j e => liveCoin s ω (repAt s 1 + j) e))
     (FlockSoundness.Discharge.Composed.maskWordsOf t) = false
 
-/-- **The live coins the honest masked prover is refused on**: a zerocheck outer
-coin one, an inner-proof `β` zero, level 0's pair dependent, or the rank checks refusing. -/
+/-- The live coins the honest masked prover is refused on. -/
 def RefusedZk (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) : Prop :=
   OuterOneZk s t ω ∨ BetaZeroZk s t ω ∨ RhoDepZk s t ω ∨ RankBadZk s t ω
-
-/-! ## Their probability -/
 
 section Bound
 
@@ -379,8 +336,8 @@ theorem pr_rho_le : Claims.Pr (fun r : Fin (answerCounts s).length → Coin => R
       exact hd
     · simp [L]
 
-/-- **The claim points read only the coins the rank check reads**: the second round's first `m − 13` elements and the
-first element of each round from the fourth to the `m + k_log − 6`-th. -/
+/-- The claim points read only the second round's first `m − 13` elements and the first element of each round from the
+fourth to the `m + k_log − 6`-th. -/
 theorem claimPoints_congr (m kLog : ℕ) {f g : ℕ → ℕ → F128}
     (h1 : ∀ i < m - 13, f 1 i = g 1 i) (h3 : ∀ j < m - 6, f (3 + j) 0 = g (3 + j) 0)
     (h5 : ∀ j < kLog - 6, f (5 + (m - 6) + j) 0 = g (5 + (m - 6) + j) 0) :
@@ -421,8 +378,7 @@ theorem pr_rank_le (hR : RankReads s t) : Claims.Pr (fun r : Fin (answerCounts s
   rw [hbad]
   exact Bool.false_ne_true
 
-/-- **The honest masked prover is refused with probability at most `δZk t`** over Core's live coins, at a
-setting whose counts fit and whose rounds the rank check reads (`refusedZk_guards`: every one `Masked.fitted` builds). -/
+/-- The honest masked prover is refused with probability at most `δZk t` over the live coins. -/
 theorem pr_refusedZk_le (hG : CountsFit s ∧ RankReads s t) : Claims.Pr (RefusedZk s t) ≤ δZk t := by
   rw [pr_toLive hG.1]
   have ho := pr_outer_le (s := s) (t := t)
@@ -437,8 +393,6 @@ theorem pr_refusedZk_le (hG : CountsFit s ∧ RankReads s t) : Claims.Pr (Refuse
   ring
 
 end Bound
-
-/-! ## The plan of a masked setting -/
 
 section Plan
 
@@ -461,7 +415,7 @@ theorem tailOk_all (wide : Bool) : ∀ m, 25 ≤ m → m ≤ 35 → tailOk wide 
   intro m h1 h2
   cases wide <;> interval_cases m <;> decide +kernel
 
-/-- **The plan of a masked repetition**, no round dropped: the replay's rounds, seven coins a claim, the claims' batching
+/-- The plan of a masked repetition, no round dropped: the replay's rounds, seven coins a claim, the claims' batching
 and the tail. -/
 def planZk (t : _root_.Flock.Stmt) (sch : _root_.Flock.Schedule) (claims : ℕ) : List ℕ :=
   (_root_.Flock.ZkServer.Session.replayCoins t.m t.c.kLog).toList ++ (List.replicate claims 7 ++ claims :: (tailCoins sch).toList)
@@ -470,7 +424,7 @@ theorem replayCoins_toList (m kLog : ℕ) : (_root_.Flock.ZkServer.Session.repla
     [6, m - 13, 1] ++ (List.replicate (m - 6) 1 ++ ([1, 1] ++ (List.replicate (kLog - 6) 1 ++ [1]))) := by
   simp [_root_.Flock.ZkServer.Session.replayCoins]
 
-/-- **The tail's facts at a `--zk` schedule** (`tailOk`). -/
+/-- The tail of a schedule `Zk.schedule` returns has at least six rounds, each of between one and `65536` elements. -/
 theorem tail_ok {wide : Bool} {m : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
     (hs : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) :
     (∀ c ∈ tailCoins sch, 1 ≤ c ∧ c ≤ 65536) ∧ 6 ≤ (tailCoins sch).size := by
@@ -506,7 +460,7 @@ theorem repCoins_ok {t : _root_.Flock.Stmt} {claims : ℕ} {plan : Array ℕ} (h
   intro c hc'
   simpa using planZk_ne_zero hs hc c hc'
 
-/-- **What a built masked setting gives of its plan.** -/
+/-- A masked setting has a size from 25 to 35, and its plan is `planZk` at its statement's schedule. -/
 theorem plan_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
     (h : Verity.Flock.Masked.setting p sample bound = .ok s)
     (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
@@ -545,7 +499,8 @@ theorem countAt_rep {q : ℕ} (hq : q < 2) {k : ℕ} (hk : k < s.schedule.plan.l
   · rw [Nat.zero_mul, Nat.zero_add, List.getD_append _ _ _ _ hk]
   · rw [Nat.one_mul, List.getD_append_right _ _ _ _ (by omega), Nat.add_sub_cancel_left]
 
-/-- **The guards of `RefusedZk` hold at every setting `Masked.fitted` builds** of the plain tag class and one table. -/
+/-- The guards of `pr_refusedZk_le` hold at every setting `Masked.fitted` builds of the circuit profile's tag class and
+one table. -/
 theorem refusedZk_guards {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
@@ -600,10 +555,7 @@ theorem refusedZk_guards {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
 
 end Plan
 
-/-! ## Completeness -/
-
-/-- **A fitted masked session sets up its statement**: `Masked.fitted` runs `Masked.setup` first, on its own profile and
-sample. -/
+/-- `Masked.fitted` runs `Masked.setup` on its own profile and sample. -/
 theorem setup_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) := by

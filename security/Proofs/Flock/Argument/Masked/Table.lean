@@ -9,15 +9,8 @@ import evidence.Reference.Flock.Session
 /-!
 # The masked table of what masked setup returns
 
-Masked setup is `Stmt.setupHidden` at the `--zk` inputs (`zkInputs`: the `--zk` tags, which change only the identity,
-and the `--zk` coin tree), followed by `Zk.shapeOk`. From those two accepts, `maskedTable_of_setupHidden` gives the
-deployed masked table of the statement (`SampleSetupZKH.table`, with the pads code `Zk.verify` reads), over the statement
-the plain chain reads (`stmtOf t wf (regionsOf t)`), with a mask slot Δ and the regions avoid (`MaskSlot`) and at Flock
-ZK's parameters (`TabZK.M1`, so its bound is at most `2^-203` by `TabZK.bound_le_m1`). `Masked/Setup.lean` reads it at
-the executable's `Masked.setup` (`maskedTable_of_setup`).
-
-`MaskRankOk`, the rank of the mask slot's weights at the claim points, is a property of the coins: the honest prover
-refuses the coins where it fails (`Admits`), and soundness does not read it.
+`maskedTable_of_setupHidden`: from the accepts of `Stmt.setupHidden` at the `--zk` inputs and of `Zk.shapeOk`, the
+deployed masked table over the statement Flock's chain reads, with a mask slot and at Flock ZK's parameters.
 -/
 
 namespace FlockArgument.Masked
@@ -30,9 +23,7 @@ local notation "𝔽" => FlockLevel3.GF128
 
 variable {n mPts : ℕ} {I : Exec.Inputs} {S : Finset (Fin n)} {d : Lean.Json}
 
-/-- **A hidden-output `--zk` sample's masked table is at Flock ZK's parameters**: `Zk.schedule`'s schedule and `t_pad`
-are Flock ZK's (`schedule_m1`), setupHidden's `checkInRange` bounds `k_log`, the region count and `m_pts`, and the inner
-code's length and radius are those of `SampleSetupZK.tabAt_M1`. -/
+/-- A hidden-output `--zk` sample's masked table is at Flock ZK's parameters. -/
 theorem tableZKH_M1 (y : SampleSetupZKH I mPts S d) : y.table.M1 := by
   have hs := Hidden.setupHidden_spec' y.x.h
   obtain ⟨hk, hR, hp⟩ := (checkInRange_ok _ _ _).1 hs.inRange
@@ -56,9 +47,8 @@ theorem tableZKH_M1 (y : SampleSetupZKH I mPts S d) : y.table.M1 := by
   rw [hb]
   exact Nat.pow_le_pow_right (by norm_num) hb13
 
-/-- **Masked setup gives the masked table.** Where `setupHidden` accepts the `--zk` inputs at a sample `d` and its
-statement `t` passes `Zk.shapeOk`, at untyped tags: the deployed masked table of `t`'s sample setup is over
-`stmtOf t wf (regionsOf t)`, `t` has a mask slot Δ and the regions avoid, and the table is at Flock ZK's parameters. -/
+/-- The masked table of a statement `setupHidden` accepts and `Zk.shapeOk` passes is over that statement, has a mask
+slot that Δ and the regions avoid, and is at Flock ZK's parameters. -/
 theorem maskedTable_of_setupHidden (ht : I.tags.typed = false) {t : Stmt}
     (h : Stmt.setupHidden (zkTags I) I.circuitFile I.publicFile (zkCoins I) I.tables (some d) I.partition I.program =
       .ok t)
@@ -77,7 +67,7 @@ theorem maskedTable_of_setupHidden (ht : I.tags.typed = false) {t : Stmt}
   exact ⟨y, rfl, ⟨maskSetup_of_setupHidden ht' h, FailClosed.avoidsMask_of_shapeOk x.wf.2 hz⟩, tableZKH_M1 y, rfl⟩
 
 set_option maxHeartbeats 2000000 in
-/-- **`Refusals.setup` at `--zk` passes `Zk.shapeOk` on every table it returns.** -/
+/-- `Refusals.setup` at `--zk` passes `Zk.shapeOk` on every table it returns. -/
 theorem shapeOk_of_setup {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins}
     {tables : List (String × ByteArray)} {count : ℕ} {sample partition : Option Lean.Json}
     {program : Option ByteArray} {plainTables : Bool} {spec : SessionSpec} {sts : Array Stmt}

@@ -6,8 +6,7 @@ import Proofs.Flock.Soundness.Discharge.ZkExec.Verify
 # The coins of an accepted masked repetition's rounds
 
 `rep_counts_of_accept`: where `Zk.verifyRep` accepts a repetition on rounds that kept their bytes, round `k` drew the
-`k`-th count of the masked plan (`planZk`). The verifier's run emitted the repetition's frames (`zk_rep_emitted`), each
-round closing on a squeeze of its own count, and the frames' squeezes are the plan's (`sqs_repFrames`).
+`k`-th count of the masked plan.
 -/
 
 namespace FlockArgument.Masked
@@ -43,7 +42,7 @@ theorem sqs_append (a b : List Frame) : sqs (a ++ b) = sqs a ++ sqs b := by
   | nil => rfl
   | cons f a ih => cases f <;> simp [sqs, ih]
 
-/-- **The chunks of a list of frames close on its squeezes**, in order; a squeeze of no coins closes none. -/
+/-- The chunks of a list of frames close on its squeezes, in order; a squeeze of no coins closes none. -/
 theorem chunks_sqs : ∀ fs : List Frame, (chunks fs).1.map closing = ((sqs fs).filter (· != 0)).map some := by
   intro fs
   induction fs with
@@ -69,7 +68,7 @@ theorem chunks_sqs : ∀ fs : List Frame, (chunks fs).1.map closing = ((sqs fs).
       · simp [chunks, closes, sqs, hn, ih, closing]
     | _ => exact (open_ rfl).trans ih
 
-/-- **The rounds of an emitted run draw its frames' squeezes.** -/
+/-- The rounds of an emitted run draw its frames' squeezes. -/
 theorem emitted_counts {t t' : _root_.Flock.Transcript} {fs : List Frame} (h : Emitted t t' fs) (h0 : t.k = 0)
     (hk : t'.k = t.rounds.size) : t.rounds.toList.map (·.n) = (sqs fs).filter (· != 0) := by
   have hlen : (chunks fs).1.length = t.rounds.size := by have := h.k; omega
@@ -89,8 +88,6 @@ theorem emitted_counts {t t' : _root_.Flock.Transcript} {fs : List Frame} (h : E
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi', Option.getD_some] at e
   rw [e, h0, Nat.zero_add, getElem!_pos t.rounds i hi] at this
   simpa [closing] using this
-
-/-! ## The frames' squeezes -/
 
 theorem sqs_kFr (m : _root_.Flock.F256 × _root_.Flock.F256) : sqs (kFr m) = [] := rfl
 
@@ -169,7 +166,7 @@ theorem flatMap_const {α β : Type} (x : β) : ∀ l : List α, l.flatMap (fun 
   | [] => rfl
   | _ :: l => by rw [List.flatMap_cons, flatMap_const x l]; rfl
 
-/-- **The frames of a masked repetition squeeze the masked plan.** -/
+/-- The frames of a masked repetition squeeze the masked plan. -/
 theorem sqs_repFrames (t : _root_.Flock.Stmt) {sch : _root_.Flock.Schedule} {tPad : ℕ}
     (h : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad)) (dom : ByteArray) (n : ℕ)
     (zp : _root_.Flock.Zk.ZkProof) (T : _root_.Flock.F128) :
@@ -182,7 +179,7 @@ theorem sqs_repFrames (t : _root_.Flock.Stmt) {sch : _root_.Flock.Schedule} {tPa
   simp only [flatMap_const, List.length_range']
   simp [zcHeadZ, Setup.ofCircuit, sqs_nil, sqs_sq, sqs_label, sqs_one, sqs_vec, sqs_bytes]
 
-/-- **An accepted masked repetition's rounds draw the masked plan**, where they kept their bytes. -/
+/-- An accepted masked repetition's rounds draw the masked plan, where they kept their bytes. -/
 theorem rep_counts_of_accept {spec : SessionSpec} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {tPad : ℕ}
     (hsch : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad)) {sess : RunRecord} {i r : ℕ}
     {bytes c : ByteArray} {stream : StreamRec} {e : Array _root_.Flock.Claim}

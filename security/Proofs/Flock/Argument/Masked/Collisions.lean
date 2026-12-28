@@ -5,18 +5,8 @@ import Proofs.Flock.Soundness.Discharge.ZkLink.StrictZ
 /-!
 # The masked table's prover terms as collision finders
 
-The masked counterpart of `Table/Collisions.lean`. The masked knowledge error (`Masked.knowledgeError`) depends on the
-prover `σ` through five quantities of its play after the cap: `advRSZ` at each rep and level (two continuations open
-a level's position differently at its cap), `advPadsSZ` and `advTauSZ` at each rep (the same at the pads root and
-the `τ` commitment), `adv₀SZ` (two runs open a level-0 position differently) and `Pr[SelfClashZ]` (one run opens a
-position twice differently). Each is at most the probability `found` that a finder built from `σ` outputs a collision of
-the Merkle hash, under any hashes: the finders are the deployed ones (`advRSFinderZ`, `advPadsSFinderZ`,
-`advTauSFinderZ`, `adv₀SFinderZ`, `selfSFinderZ`), which `StrictZ.lean` bounds under `SHA512CRStrict`; here no
-assumption on the hash is made.
-
-* `advRZ_le_found`, `advPadsZ_le_found`, `advTauZ_le_found`, `adv₀Z_le_found`, `selfClashZ_le_found`: the
-  reductions;
-* `knowledgeError_le_found`: `Masked.knowledgeError` with every prover term replaced by its finder's.
+`knowledgeError_le_found`: the masked knowledge error with every prover term replaced by the probability that a named
+finder, built from the prover, outputs a collision of the Merkle hash. No assumption on the hash.
 -/
 
 namespace FlockArgument.Masked
@@ -32,7 +22,8 @@ section Session
 variable (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts)
   (pre post : List ((Fin 2 → Fin mPts → F) → Game (OutZC F D Sl))) (cap₀ : Cap D)
 
-/-- **`advRSZ` is at most its finder's collision probability**, at every rep and level. -/
+/-- The probability that two continuations open a position of level `ℓ` of repetition `r` differently is at most its
+finder's. -/
 theorem advRZ_le_found (r ℓ : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
     advRSZ A Hs T pre post cap₀ r ℓ σ ≤ found Hs.H (advRSFinderZ A Hs T pre post cap₀ r ℓ σ) :=
   (forkE_capAcc_le Hs T (plurSZ Hs T pre.length) (slotOf r ℓ + 4) pre.length r ℓ
@@ -43,7 +34,7 @@ theorem advRZ_le_found (r ℓ : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZ
     (fun _ x _ h => opRZ_conflict_collision (x := (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC)) h)
     (lockSessZ A Hs T pre post default cap₀) (pushStrat A Hs T cap₀ pre post σ))
 
-/-- **`advPadsSZ` is at most its finder's collision probability**, at every rep. -/
+/-- The probability that two continuations open repetition `r`'s pads differently is at most its finder's. -/
 theorem advPadsZ_le_found (r : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
     advPadsSZ A Hs T pre post cap₀ r σ ≤ found Hs.H (advPadsSFinderZ A Hs T pre post cap₀ r σ) :=
   forkE_conflict_le Hs.H (plurSZ Hs T pre.length) r
@@ -52,7 +43,7 @@ theorem advPadsZ_le_found (r : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC
     (fun _ x _ h => opPadsAtZ_conflict_collision (x := (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC)) h)
     (lockSessZ A Hs T pre post default cap₀) (pushStrat A Hs T cap₀ pre post σ)
 
-/-- **`advTauSZ` is at most its finder's collision probability**, at every rep. -/
+/-- The probability that two continuations open repetition `r`'s `τ` differently is at most its finder's. -/
 theorem advTauZ_le_found (r : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
     advTauSZ A Hs T pre post cap₀ r σ ≤ found Hs.H (advTauSFinderZ A Hs T pre post cap₀ r σ) :=
   forkE_conflict_le Hs.H (plurSZ Hs T pre.length) (2 + r)
@@ -62,7 +53,7 @@ theorem advTauZ_le_found (r : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC 
     (lockSessZ A Hs T pre post default cap₀) (pushStrat A Hs T cap₀ pre post σ)
 
 omit [Fintype K] in
-/-- **`adv₀SZ` is at most its finder's collision probability.** -/
+/-- The probability that two runs open a level-0 position differently is at most its finder's. -/
 theorem adv₀Z_le_found (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
     adv₀SZ A Hs T pre post cap₀ σ ≤ found Hs.H (adv₀SFinderZ A Hs T pre post cap₀ σ) :=
   expect₂_conflict_le Hs.H (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ
@@ -71,7 +62,7 @@ theorem adv₀Z_le_found (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap
     fun x _ h => op₀Z_conflict_collision (x := (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC)) h
 
 omit [Fintype K] in
-/-- **`Pr[SelfClashZ]` is at most its finder's collision probability.** -/
+/-- The probability that one run opens a position twice differently is at most its finder's. -/
 theorem selfClashZ_le_found (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
     expect (ind fun outs : List (OutZC F D Sl) => SelfClashZ Hs T (outs.getD pre.length dfltOutZC))
       (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ ≤ found Hs.H (selfSFinderZ A Hs T pre post cap₀ σ) :=
@@ -81,10 +72,7 @@ theorem selfClashZ_le_found (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T 
 
 end Session
 
-/-- **The masked table's knowledge error, every prover term a finder's collision probability.** At a strategy `σ`
-of the masked table and `runs ≥ 1` reruns, the error is at most the table's bound, the square-root terms of each
-rep's level caps, pads root and `τ` commitment, the self-clash and `runs` times the level-0 term, each at the deployed
-finder built from `σ`'s play after its cap, and `2^{logLen₀}/(e·runs)`. -/
+/-- The masked knowledge error with every prover term replaced by its finder's collision probability. -/
 theorem knowledgeError_le_found (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) (runs : ℕ)
     (σ : Strategy (maskedTable A Hs T)) :
     knowledgeError A Hs T runs σ ≤
@@ -107,7 +95,6 @@ theorem knowledgeError_le_found (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK 
     (selfClashZ_le_found A Hs T [] [] (σ.1 0) σ.2))
     (add_le_add (mul_le_mul_of_nonneg_left (adv₀Z_le_found A Hs T [] [] (σ.1 0) σ.2) (by positivity)) le_rfl)
 
-/-- The masked knowledge error is no negative number. -/
 theorem knowledgeError_nonneg (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) (runs : ℕ)
     (σ : Strategy (maskedTable A Hs T)) : 0 ≤ knowledgeError A Hs T runs σ := by
   have h0 : 0 ≤ adv₀SZ A Hs T [] [] (σ.1 0) σ.2 := by

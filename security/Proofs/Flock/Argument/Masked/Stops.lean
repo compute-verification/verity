@@ -5,15 +5,10 @@ import Proofs.Flock.Claims.Complete.ZkTables.Pass
 import Proofs.Flock.Argument.Masked.Stops.Cut
 
 /-!
-# The stopped runs' prefixes and the throws (`PrefixZ`, `StopZ`)
+# The stopped runs' prefixes and the throws
 
-* `prefixZ`: a run's body `i ≤ n` is the run stopped after round `n`'s: the reading's session for `n` at most Core's
-  `N` rounds (`sessionCut_cut_agree`, from `CutPrefix.repCut_cut_agree`), the honest session at every `n`
-  (`PrefixAgree.sessionPZk_agree`), and past `N` wholly (`SendsFitZk`).
-* `stop_of_checks`: a session that throws at each repetition's failing check sends no body past a seen throw and
-  does not return. `hon_stop` is it at the honest session (the deployed `sessionPZk_rank_stop`, `_rho_stop`,
-  `_beta_stop` at Core's answers), `cutStopZ` at the reading's (`CutThrow.sessionCut_rank_stop`, `_rho_stop`,
-  `_beta_stop`, `Stops/Cut.lean`), and `stopZ` is `StopZ` from both.
+`prefixZ`: a run's early bodies are those of its run stopped at a later round. `stopZ`: where Core's coins before round
+`i` show a throw, neither session sends body `i`, and neither returns.
 -/
 
 namespace FlockArgument.Masked
@@ -29,8 +24,6 @@ set_option synthInstance.maxHeartbeats 1000000
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-! ## What the coupling gives -/
-
 theorem couple_getElem? {α : Type} {n : ℕ} {a b : Except String α × Array Hash.Msg} (h : Couple n a b) {i : ℕ}
     (hi : i ≤ n) : a.2[i]? = b.2[i]? := by
   rcases h with ⟨rfl, -⟩ | ⟨-, hs, bs, hbs⟩
@@ -45,10 +38,8 @@ theorem couple_eq_of_size {α : Type} {n : ℕ} {a b : Except String α × Array
     simp only [Array.size_append] at this
     omega
 
-/-! ## The headline's setting's facts -/
-
-/-- **What `CtxZ` gives the sessions**: one table of `25 ≤ m ≤ 35`, `6 ≤ k_log` and at most 1,024 regions, two link
-points of at most 64 coordinates, and the honest session's send count (`SendsFitZk`). -/
+/-- What a fitted masked setting gives the sessions: one table of `25 ≤ m ≤ 35`, `6 ≤ k_log` and at most 1,024 regions,
+two link points of at most 64 coordinates, and the honest session's send count. -/
 theorem ctx_facts (hc : CtxZ s t) :
     s.spec.tables.size = 1 ∧ s.spec.points = 2 ∧ s.spec.mPts ≤ 64 ∧ 25 ≤ t.m ∧ t.m ≤ 35 ∧
       t.regions.size ≤ 1024 ∧ 6 ≤ t.c.kLog ∧ SendsFitZk s t := by
@@ -65,8 +56,6 @@ theorem ctx_facts (hc : CtxZ s t) :
   rw [S.mPts]
   exact hm
 
-/-! ## The honest session -/
-
 theorem honRun_go (c : Rounds.Message × Live s) (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) :
     honRun s t c w cell = (FlockComplete.sessionPZk (FlockComplete.asksS (liveAnswers s c.2))
       Claims.ZKMal.Masked.hsE s.spec (FlockDeploy.tabsOf #[t]) (FlockComplete.MaskRank.masksOf #[t])
@@ -74,7 +63,7 @@ theorem honRun_go (c : Rounds.Message × Live s) (w : Claims.Flock.Wit) (cell : 
   unfold honRun FlockComplete.sessionSZk
   rw [FlockDeploy.hOf_sha512]
 
-/-- **The honest session and its run stopped after round `n ≥ 1` are coupled at `n`.** -/
+/-- The honest session and its run stopped after round `n ≥ 1` are coupled at `n`. -/
 theorem honest_couple (hc : CtxZ s t) (c : Rounds.Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) {n : ℕ} (hn : 0 < n) :
     Couple n (honRun s t c w cell) (runZ s t c w cell n) := by
@@ -87,15 +76,13 @@ theorem honest_couple (hc : CtxZ s t) (c : Rounds.Message × Live s) (w : Claims
     (fun j hj => by obtain rfl : j = 0 := by simpa using hj
                     exact hreg)
 
-/-! ## The reading's session -/
-
 section CutWalk
 
 variable (coin : ℕ → ℕ → _root_.Flock.F128) {n N : ℕ} (hnN : n ≤ N)
 
 include hnN
 
-/-- **The link keeps the coupling**: below `n` both answer with `coin`, and at `n` the stopped run throws. -/
+/-- The link keeps the coupling: below `n` both answer with `coin`, and at `n` the stopped run throws. -/
 theorem link_cut_agree (a b : Array ByteArray) :
     (agreeS n).R ((FlockComplete.asksCut coin N).link a b) ((FlockComplete.asksCut coin n).link a b) := by
   refine ⟨fun l => ⟨#[FlockDeploy.linkBody a.toList b.toList], ?_⟩, fun l hl => ?_⟩
@@ -115,7 +102,7 @@ theorem link_cut_agree (a b : Array ByteArray) :
     · simp only [hn, ↓reduceIte, show ¬ N ≤ l.size by omega]
       exact .inl ⟨rfl, by simp; omega⟩
 
-/-- **The reading's session stopped at body `n` is coupled with the one stopped at `N ≥ n`.** -/
+/-- The reading's session stopped at body `n` is coupled with the one stopped at `N ≥ n`. -/
 theorem sessionCut_cut_agree (spec : _root_.Flock.SessionSpec) (tabs : Array Setup) (words : Array (List ℕ))
     (src : ℕ → FlockComplete.TabSrc) :
     (agreeS n).R (FlockComplete.sessionCut (FlockComplete.asksCut coin N) Claims.ZKMal.Masked.hsE spec tabs words src)
@@ -131,8 +118,7 @@ theorem sessionCut_cut_agree (spec : _root_.Flock.SessionSpec) (tabs : Array Set
 
 end CutWalk
 
-/-- **Body `0` of the honest session is its run stopped at round `0`'s**: the link's body, after the quiet schedules
-and commitments. -/
+/-- Body `0` of the honest session is its run stopped at round `0`'s. -/
 theorem honest_zero (hc : CtxZ s t) (c : Rounds.Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) : (honRun s t c w cell).2[0]? = (runZ s t c w cell 0).2[0]? := by
   obtain ⟨htab, hp, -, h1, h2, hreg, -, -⟩ := ctx_facts hc
@@ -180,7 +166,7 @@ theorem honest_zero (hc : CtxZ s t) (c : Rounds.Message × Live s) (w : Claims.F
       rw [hbs]
       simp
 
-/-- **`PrefixZ` holds.** -/
+/-- A run's early bodies are its stopped run's. -/
 theorem prefixZ (z : ZkHidden.ZkTab t) : PrefixZ s t z := by
   intro hc w hw c cell n i
   refine ⟨fun hin hnN => ?_, fun h => ?_⟩
@@ -205,9 +191,7 @@ theorem prefixZ (z : ZkHidden.ZkTab t) : PrefixZ s t z := by
       · exact couple_getElem? hC h
       · rw [couple_eq_of_size hC (by omega)]
 
-/-! ## The honest session's throws -/
-
-/-- **A repetition's deployed rounds are the plan's.** -/
+/-- A repetition's deployed rounds are the plan's. -/
 theorem repRounds_eq (hc : CtxZ s t) : FlockDeploy.repRounds true s.spec t = s.schedule.plan.length := by
   obtain ⟨p, sample, h, hT, hcnt, ht⟩ := hc
   obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
@@ -223,7 +207,7 @@ theorem repRounds_eq (hc : CtxZ s t) : FlockDeploy.repRounds true s.spec t = s.s
   simp
   omega
 
-/-- **Repetition `q`'s first answer** is the deployed rep `q`'s first coin. -/
+/-- Repetition `q`'s first answer is the deployed repetition `q`'s first coin. -/
 theorem repStart_eq (hc : CtxZ s t) {q : ℕ} (hq : q < 2) : FlockComplete.repStartZk s.spec #[t] q = repAt s q := by
   have := repRounds_eq hc
   interval_cases q
@@ -239,10 +223,8 @@ theorem ptsAt_eq (hc : CtxZ s t) (ω : Live s) {q : ℕ} (hq : q < 2) :
 theorem masksOf_one : (FlockComplete.MaskRank.masksOf #[t])[0]! = Composed.maskWordsOf t := by
   simp [FlockComplete.MaskRank.masksOf]
 
-/-- **A session that throws at each repetition's failing check throws where Core's coins before round `i` show a
-throw**, having sent at most `i` bodies: its rank check's, pair's and `β`'s throws each within the sends that check's
-round leaves (the deployed `sessionPZk_rank_stop`, `_rho_stop`, `_beta_stop` for the honest session, and
-`CutThrow.sessionCut_rank_stop`, `_rho_stop`, `_beta_stop` for the reading's). -/
+/-- A session that throws at each repetition's failing check, within the sends that check's round leaves, throws where
+Core's coins before round `i` show a throw, having sent at most `i` bodies. -/
 theorem stop_of_checks (hc : CtxZ s t) (ω : Live s) {R : Except String (String × Array ByteArray)}
     {L : Array Hash.Msg}
     (hrank : ∀ q < 2, FlockComplete.MaskRank.maskRankOk
@@ -310,7 +292,7 @@ theorem stop_of_checks (hc : CtxZ s t) (ω : Live s) {R : Except String (String 
       refine ⟨he, le_trans hL ?_⟩
       interval_cases q <;> simp [hst] at hi ⊢ <;> omega
 
-/-- **The honest session throws where Core's coins before round `i` show a throw**, having sent no body `i`. -/
+/-- The honest session throws where Core's coins before round `i` show a throw, having sent no body `i`. -/
 theorem hon_stop (hc : CtxZ s t) (c : Rounds.Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) {i : ℕ} (hT : ThrownZ s t c.2 i) :
     (honRun s t c w cell).2[i]? = none ∧ (honRun s t c w cell).1.toOption = none := by
@@ -333,23 +315,19 @@ theorem hon_stop (hc : CtxZ s t) (c : Rounds.Message × Live s) (w : Claims.Floc
       s.spec #[t] _ _ _ hspec hsts (q := q) (by simpa using hq) hz hbad e) hT
   exact ⟨Array.getElem?_eq_none (by omega), rfl⟩
 
-/-! ## `StopZ` from the reading's throws -/
-
-/-- **The reading's session throws where Core's coins before round `i` show a throw**, having sent no body `i`: the
-cut's `piopCut` (`rankCheckP`), `ligeritoCut` (`rhoIndependent`) and `innerCut` (`β`) make the session's checks on the
-same coins. -/
+/-- The reading's session throws where Core's coins before round `i` show a throw, having sent no body `i`. -/
 def CutStopZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   CtxZ s t → ∀ w, Traced t w → ∀ (c : Rounds.Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (i : ℕ),
     ThrownZ s t c.2 i → (cutRun s t z c w cell).2[i]? = none ∧ (cutRun s t z c w cell).1.toOption = none
 
-/-- **`StopZ` from the reading's throws**, the honest session's from the deployed stops (`hon_stop`). -/
+/-- `StopZ` from the reading's throws. -/
 theorem stopZ_of_cut {z : ZkHidden.ZkTab t} (h : CutStopZ s t z) : StopZ s t z := by
   intro hc w hw c cell i hT
   obtain ⟨h1, h3⟩ := h hc w hw c cell i hT
   obtain ⟨h2, h4⟩ := hon_stop hc c w cell hT
   exact ⟨h1, h2, h3, h4⟩
 
-/-- **The headline's table is well formed and its slots fold** (`StmtWF`, `SlotOk`), from the masked setup alone. -/
+/-- The statement is well formed and its slots fold. -/
 theorem stmt_ctx (hc : CtxZ s t) : ∀ j (hj : j < (#[t] : Array _root_.Flock.Stmt).size),
     FlockSoundness.Refine.StmtWF (#[t] : Array _root_.Flock.Stmt)[j] ∧
       ∀ r ∈ (#[t] : Array _root_.Flock.Stmt)[j].c.ranges.toList,
@@ -365,7 +343,7 @@ theorem stmt_ctx (hc : CtxZ s t) : ∀ j (hj : j < (#[t] : Array _root_.Flock.St
     (FlockSoundness.Discharge.Hidden.setupHidden_spec' hst).parse
   exact FlockComplete.JsonRT.hm_check_kinds h
 
-/-- **Core's rounds leave room for both repetitions' sends.** -/
+/-- Core's rounds leave room for both repetitions' sends. -/
 theorem repStart_room (hc : CtxZ s t) :
     FlockComplete.repStartZk s.spec #[t] (2 * (#[t] : Array _root_.Flock.Stmt).size) ≤ (answerCounts s).length := by
   have h1 := repStart_eq hc (q := 1) (by decide)
@@ -375,8 +353,7 @@ theorem repStart_room (hc : CtxZ s t) :
   simp [repAt, answerCounts, rounds, hr]
   omega
 
-/-- **The reading's session throws where Core's coins before round `i` show a throw**, having sent no body `i`
-(`stop_of_checks` at the cut's throws, `CutThrow.sessionCut_rank_stop`, `_rho_stop`, `_beta_stop`). -/
+/-- The reading's session throws at a seen throw. -/
 theorem cutStopZ (z : ZkHidden.ZkTab t) : CutStopZ s t z := by
   intro hc w hw c cell i hT
   obtain ⟨htab, -, -, -, -, -, -, -⟩ := ctx_facts hc
@@ -399,7 +376,7 @@ theorem cutStopZ (z : ZkHidden.ZkTab t) : CutStopZ s t z := by
       e) hT
   exact ⟨Array.getElem?_eq_none (by omega), rfl⟩
 
-/-- **`StopZ` holds.** -/
+/-- Neither session goes past a seen throw. -/
 theorem stopZ (z : ZkHidden.ZkTab t) : StopZ s t z := stopZ_of_cut (cutStopZ z)
 
 end FlockArgument.Masked
