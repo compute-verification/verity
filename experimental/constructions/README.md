@@ -23,7 +23,8 @@ In reading order, each with one job and a header of two to five lines saying wha
   general declaration (special cases are its values, not theorems of their own), and its parameter point.
 - `Name/Numbers.lean`: the cost model as a bound and its values. `Name/Instance.lean`: runs by
   evaluation, honest and cheating. `Name/Open.lean`: each open item as a `Prop`, with what is proved
-  toward it. A further file only for a question of the construction's own (`ForcedReads/Expiry.lean`).
+  toward it. A further file only for a question of the construction's own (`ForcedReads/Expiry.lean`, and
+  `ForcedReads/Staged.lean`, the device whose steps fall between the run's messages).
 
 Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One
 namespace. A definition or theorem stays only while a final statement, the entry or an instance reads

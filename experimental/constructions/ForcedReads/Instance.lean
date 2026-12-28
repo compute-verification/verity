@@ -1,9 +1,10 @@
 import constructions.ForcedReads.Headline
 
-/-! Runs by evaluation: blocks under the toy codec and H, and devices, each run as the strategy it
-    induces on Core's graph. A pass; a re-key between two reads of a block; reads in an order with a
-    repeat. Devices that hold, load or recompute the encodings are accepted on every sample coin;
-    devices that do less are accepted only on the coins that miss what they lack. -/
+/-! Runs by evaluation: blocks under the toy codec and H, and staged devices, each run as the strategy
+    it induces on Core's graph. A pass; a re-key between two reads of a block; reads in an order with a
+    repeat; an order the device picks from what it loaded. Devices that hold, load or recompute the
+    encodings are accepted on every sample coin; devices that do less are accepted only on the coins
+    that miss what they lack. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads.Toy
 open Rounds.Execution
@@ -11,88 +12,135 @@ open Rounds.Execution
 def data (j : Nat) : Nat := 100 + 7 * j
 def salt (j : Nat) : Nat := 5 + j
 
-variable {R : Nat} [NeZero R]
+variable {N n R : Nat} [NeZero R]
 
-/-- The execution: the encoding each read is of (its block's data under the toy codec at the read's
-    key) and H at every read, the toy stand-in. -/
+/-- The slot of the (block, key) pair that read r is of, when the reads name the blocks `blk`. -/
+def slotAt (slots : 0 < N*n) (events : List Event) (blk : Nat → Nat) (r : Nat) : Fin (N*n) :=
+  ⟨slotWord N n (blk r) (keyUnder events blk r),slotWord_lt slots _ _⟩
+
+/-- The execution: at each slot the encoding of its block's data under the toy codec at the slot's
+    key, and H at every read, the toy stand-in. -/
 def H (w : Fin R × Fin 256) : Fin 65521 := ⟨hash w.1 w.2,Nat.mod_lt _ (by decide)⟩
-def memory (events : List Event) (blk : Nat → Nat) : Fin R → Fin 256 := fun r =>
-  ⟨(sloth 2).encode (firstUnder events blk R (blk r) (keyUnder events blk r)) (data (blk r)) % 256,
-    Nat.mod_lt _ (by decide)⟩
-def execution (events : List Event) (blk : Nat → Nat) : Oracles R 256 65521 :=
-  (memory events blk,fun r => H (r,memory events blk r))
+def memory : Fin (N*n) → Fin 256 := fun σ => ⟨(sloth 2).encode σ (data (σ / n)) % 256,Nat.mod_lt _ (by decide)⟩
+def execution (slots : 0 < N*n) (events : List Event) (blk : Nat → Nat) : Oracles (N*n) 256 R 65521 :=
+  (memory,fun r => H (r,memory (slotAt slots events blk r)))
 
 /-- The openings of the two sampled reads, from the whole memory: what the audit's prover sends. -/
-def reveal (blk : Nat → Nat) (w : Oracles R 256 65521) (coin : Nat) : List Nat :=
-  (uniform 2 coin R).flatMap fun r => [data (blk r),salt (blk r),(w.1 (Fin.ofNat R r)).val]
+def reveal (slots : 0 < N*n) (events : List Event) (blk : Nat → Nat) (w : Oracles (N*n) 256 R 65521) (coin : Nat) :
+    List Nat :=
+  (uniform 2 coin R).flatMap fun r => [data (blk r),salt (blk r),(w.1 (slotAt slots events blk r)).val]
 
-abbrev Has (R : Nat) := Had (2^8) (Fin R × Fin 256) 65521
+abbrev Has (R : Nat) := Had (2^8) R 256 65521
 
 /-- Hash the given word, for the read whose number is the number of words hashed so far. -/
-def hashNext (had : Has R) (word : Nat) : Asked R R 1 256 :=
-  .inr (Fin.ofNat R had.2.length,⟨word % 256,Nat.mod_lt _ (by decide)⟩)
+def hashNext {m : Nat} (had : Has R) (word : Nat) : Asked m m 1 R 256 :=
+  .inr (.inl (Fin.ofNat R had.hashed.length,⟨word % 256,Nat.mod_lt _ (by decide)⟩))
 
-/-- A device from what it holds, its calls and their number: a load brings the encoding of one read
-    (8 bits), a forward call recomputes one, and read r is answered with the r-th digest got from H. -/
-def device {space : Nat} (held : (Fin R → Fin 256) → Fin (2^space)) (ask : Fin (2^space) → Has R → Asked R R 1 256)
-    (calls : Nat) : Device R 256 65521 1 R space 8 :=
-  ⟨held,fun E r => E r,fun E _ => E,ask,fun _ had r => (had.2[r.val]?.map Prod.snd).getD ⟨0,by decide⟩,calls⟩
+/-- A device from what it holds, its calls and their number, and the order `blk` of its reads: a load
+    brings a slot's encoding (8 bits), a forward call recomputes one; after its calls it sends, for
+    each read in turn, the read's block and the digest it got from H for it. -/
+def device {space : Nat} (blk : Nat → Nat) (held : (Fin (N*n) → Fin 256) → Fin (2^space))
+    (ask : Fin (2^space) → Has R → Asked (N*n) (N*n) 1 R 256) (calls : Nat) :
+    Device (N*n) R 256 65521 1 (N*n) space 8 :=
+  ⟨held,fun M σ => M σ,fun E _ => E,
+    fun h had => if had.answers.length + had.hashed.length < calls then ask h had
+      else .inr (.inr (if had.sent.length % 2 = 0 then blk (had.sent.length / 2)
+        else (had.hashed[had.sent.length / 2]?.map (·.2.val)).getD 0)),
+    calls + 2 * R⟩
 
 /-- Whether the run of the strategy the device induces is accepted with no collision opened, and the
-    device's loads and forward calls. Two reads are sampled. -/
-def run {space : Nat} (events : List Event) (blk : Nat → Nat) (held : (Fin R → Fin 256) → Fin (2^space))
-    (ask : Fin (2^space) → Has R → Asked R R 1 256) (t coin : Nat) : Bool × Nat × Nat :=
-  (acceptedNoCollision (device held ask t) H data salt commit (reveal blk) 2 events blk R 64 64
-      (execution events blk,coin),
-    (deviceCalls (device held ask t) H (execution events blk)).countP isLoad,
-    (deviceCalls (device held ask t) H (execution events blk)).countP isForward)
+    device's loads and forward calls. Two reads are sampled, by a coin below R^2. -/
+def run {space : Nat} (N n : Nat) (slots : 0 < N*n) (events : List Event) (blk : Nat → Nat)
+    (held : (Fin (N*n) → Fin 256) → Fin (2^space)) (ask : Fin (2^space) → Has R → Asked (N*n) (N*n) 1 R 256)
+    (t coin : Nat) : Bool × Nat × Nat :=
+  (acceptedNoCollision (device blk held ask t) H data salt commit (reveal slots events blk) 2 (R^2) events 64 64 slots
+      (execution slots events blk,coin),
+    (deviceCalls (device blk held ask t) H events slots (execution slots events blk)).countP isLoad,
+    (deviceCalls (device blk held ask t) H events slots (execution slots events blk)).countP isForward)
 
-/-- Holds nothing; loads every read's encoding (or recomputes it with a forward call), then hashes them. -/
-def loader (forward : Bool) (_ : Fin (2^0)) (had : Has R) : Asked R R 1 256 :=
-  if h : had.1.length < R then .inl (if forward then .inr (⟨had.1.length,h⟩,0) else .inl ⟨had.1.length,h⟩)
-  else hashNext had (had.1[had.2.length]?.map Fin.val |>.getD 0)
+/-- Holds nothing; loads the encoding each read is of (or recomputes it with a forward call), then hashes them. -/
+def loader (slots : 0 < N*n) (events : List Event) (blk : Nat → Nat) (forward : Bool) (_ : Fin (2^0)) (had : Has R) :
+    Asked (N*n) (N*n) 1 R 256 :=
+  if had.answers.length < R then
+    .inl (if forward then .inr (slotAt slots events blk had.answers.length,0) else .inl (slotAt slots events blk had.answers.length))
+  else hashNext had (had.answers[had.hashed.length]?.map Fin.val |>.getD 0)
 
-/-! A pass: two blocks written, each read once. B = 16 bits of encodings. -/
+/-! A pass: two blocks written, each read once: slots 0 and 3 of the four. 16 bits of encodings. -/
 
 def pass : List Event := [.write 0,.write 1,.read,.read]
 
 -- Accepted on every sample coin: 16 bits held; or 16 bits loaded; or 16 bits of forward answers (b·F = 8·2).
-#guard run (R := 2) (space := 16) pass id (fun E => ⟨((E 0).val + 256 * (E 1).val) % 2^16,Nat.mod_lt _ (by decide)⟩)
-  (fun held had => hashNext had (held.val / 256^had.2.length)) 2 0 = (true,0,0)
-#guard (List.range 4).all fun coin => run (R := 2) pass id (fun _ => 0) (loader false) 4 coin = (true,2,0)
-#guard (List.range 4).all fun coin => run (R := 2) pass id (fun _ => 0) (loader true) 4 coin = (true,0,2)
+#guard run (R := 2) (space := 16) 2 2 (by decide) pass id
+  (fun M => ⟨((M 0).val + 256 * (M 3).val) % 2^16,Nat.mod_lt _ (by decide)⟩)
+  (fun held had => hashNext had (held.val / 256^had.hashed.length)) 2 0 = (true,0,0)
+#guard (List.range 4).all fun coin =>
+  run (R := 2) 2 2 (by decide) pass id (fun _ => 0) (loader (by decide) pass id false) 4 coin = (true,2,0)
+#guard (List.range 4).all fun coin =>
+  run (R := 2) 2 2 (by decide) pass id (fun _ => 0) (loader (by decide) pass id true) 4 coin = (true,0,2)
 -- Fewer bits. Holding nothing and calling nothing: rejected on every coin. Holding block 0's encoding
 -- only (8 bits) and guessing read 1: accepted only on the coin that samples read 0 twice, a share
 -- (1 − 1/2)^2 of the coins (e = 0).
-#guard (List.range 4).all fun coin => run (R := 2) (space := 0) pass id (fun _ => 0) (fun _ had => hashNext had 0) 0 coin = (false,0,0)
-#guard (List.range 4).map (fun coin => (run (R := 2) (space := 8) pass id (fun E => E 0)
+#guard (List.range 4).all fun coin =>
+  run (R := 2) (space := 0) 2 2 (by decide) pass id (fun _ => 0) (fun _ had => hashNext had 0) 0 coin = (false,0,0)
+#guard (List.range 4).map (fun coin => (run (R := 2) (space := 8) 2 2 (by decide) pass id (fun M => M 0)
   (fun held had => hashNext had held.val) 1 coin).1) = [true,false,false,false]
 
 /-! Across a re-key: both blocks read, block 1 re-keyed and read again. The three reads are under three
-    keys, so they are of three encodings, 24 bits: a re-keyed block read again forces more. -/
+    keys, so they name three slots, 24 bits: a re-keyed block read again forces more. -/
 
 def rekeyed : List Event := [.write 0,.write 1,.read,.read,.rekey 1,.read]
 def twice (r : Nat) : Nat := if r = 0 then 0 else 1
 
 #guard (List.range 3).map (keyUnder rekeyed twice) = [0,1,2]
 -- Holding nothing and loading the three encodings: accepted on all 9 sample coins.
-#guard (List.range 9).all fun coin => run (R := 3) rekeyed twice (fun _ => 0) (loader false) 6 coin = (true,3,0)
+#guard (List.range 9).all fun coin =>
+  run (R := 3) 2 3 (by decide) rekeyed twice (fun _ => 0) (loader (by decide) rekeyed twice false) 6 coin = (true,3,0)
 -- Loading the two first encodings only and answering the re-keyed block's second read with its old
 -- encoding: accepted only on the 4 coins of 9 that never sample that read, (1 − 1/3)^2.
-#guard ((List.range 9).filter fun coin => (run (R := 3) (space := 0) rekeyed twice (fun _ => 0)
-  (fun _ had => if h : had.1.length < 2 then .inl (.inl ⟨had.1.length,by omega⟩)
-    else hashNext had (had.1[had.2.length % 2]?.map Fin.val |>.getD 0)) 5 coin).1).length = 4
+#guard ((List.range 9).filter fun coin => (run (R := 3) (space := 0) 2 3 (by decide) rekeyed twice (fun _ => 0)
+  (fun _ had => if had.answers.length < 2 then .inl (.inl (slotAt (by decide) rekeyed twice had.answers.length))
+    else hashNext had (had.answers[had.hashed.length % 2]?.map Fin.val |>.getD 0)) 5 coin).1).length = 4
 
-/-! Reads in an order the prover picks: two blocks written, three reads, of blocks 1, 0, 1. The two
-    reads of block 1 are under one key, so of one encoding: 16 bits. -/
+/-! Reads that repeat: two blocks written, three reads, of blocks 1, 0, 1. The two reads of block 1
+    are under one key, so they name one slot: two distinct slots, 16 bits. -/
 
 def repeated : List Event := [.write 0,.write 1,.read,.read,.read]
 def order (r : Nat) : Nat := if r = 1 then 0 else 1
 
 #guard (List.range 3).map (keyUnder repeated order) = [1,0,1]
-#guard decide (Agrees repeated order (memory (R := 3) repeated order))
+#guard pairsNamed (slotOf (R := 3) repeated (show 0 < 2*2 by decide))
+  ((device order (fun _ => (0 : Fin (2^0))) (loader (show 0 < 2*2 by decide) repeated order false) 6).ends H repeated
+    (show 0 < 2*2 by decide) (execution (show 0 < 2*2 by decide) repeated order)) = 2
 -- Holding nothing and loading the encodings the reads are of: accepted on all 9 sample coins.
-#guard (List.range 9).all fun coin => run (R := 3) repeated order (fun _ => 0) (loader false) 6 coin = (true,3,0)
+#guard (List.range 9).all fun coin =>
+  run (R := 3) 2 2 (by decide) repeated order (fun _ => 0) (loader (by decide) repeated order false) 6 coin = (true,3,0)
+
+/-! An order the device picks from what it has seen: it names block 0, loads its encoding, hashes it
+    and sends the digest; then it names the block that the loaded word's low bit says, and loads and
+    hashes that one. The count covers it: its steps are chosen from what it has. -/
+
+def picker : Device (2*2) 2 256 65521 1 (2*2) 0 8 :=
+  ⟨fun _ => 0,fun M σ => M σ,fun E _ => E,
+    fun _ had =>
+      let second := (had.answers[0]?.map Fin.val).getD 0 % 2
+      match had.sent.length, had.answers.length, had.hashed.length with
+      | 0, _, _ => .inr (.inr 0)
+      | 1, 0, _ => .inl (.inl 0)
+      | 1, _, 0 => .inr (.inl (0,(had.answers[0]?).getD 0))
+      | 1, _, _ => .inr (.inr ((had.hashed[0]?.map (·.2.val)).getD 0))
+      | 2, _, _ => .inr (.inr second)
+      | 3, 1, _ => .inl (.inl (Fin.ofNat (2*2) (3 * second)))
+      | 3, _, 1 => .inr (.inl (1,(had.answers[1]?).getD 0))
+      | _, _, _ => .inr (.inr ((had.hashed[1]?.map (·.2.val)).getD 0)),
+    8⟩
+
+/-- The order the picker follows on the toy memory. -/
+def picked (r : Nat) : Nat := if r = 0 then 0 else (memory (N := 2) (n := 2) 0).val % 2
+
+#guard (List.range 4).all fun coin =>
+  acceptedNoCollision picker H data salt commit (reveal (by decide) pass picked) 2 (2^2) pass 64 64 (by decide)
+    (execution (by decide) pass picked,coin)
+#guard (deviceCalls picker H pass (by decide) (execution (R := 2) (by decide) pass picked)).countP isLoad = 2
 
 /-! A digest fixed before the seed, for the toy H. -/
 
