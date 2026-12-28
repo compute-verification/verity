@@ -1,4 +1,5 @@
 import Proofs.Constructions.Pouw.Tied
+import Proofs.Constructions.Pouw.Graph
 
 /-!
 # PoUW, what a version-2 window record holds a run to
@@ -12,16 +13,6 @@ namespace Verity.Constructions.Pouw
 
 open PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
 open Lean (Json)
-
-/-- A record's entry of value `v`, where that is a string with a tie's prefix. -/
-def tieKeyOf (v : Option Json) (e : Json) : Option (String × Json) :=
-  match v with
-  | some (.str v) => if TIE_PREFIXES.any (fun t => v.startsWith t) then some (v, e) else none
-  | _ => none
-
-/-- A record's entry as `tieOf` reads it: its value, where that is a string with a tie's prefix. -/
-def tieKey (e : Json) : Option (String × Json) :=
-  tieKeyOf (match e with | .obj _ => get? e "value" | _ => none) e
 
 /-- An entry's field as `tieOf` compares it. -/
 def heldField (e : Json) (k : String) : Json :=
