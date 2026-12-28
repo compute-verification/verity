@@ -59,23 +59,25 @@ def Boundary.timely (B : Boundary) (clock : ℕ × ℕ) : List Message → Bool
         decide (clock.2 ≤ clock.1 + D.params.point.limitNs)
   | _ => false
 
-/-- The verifier's test: the deployed check accepts the decoded declaration and evidence. -/
+/-- The verifier's test: Core's conjunction of the attester's bits is true, and the deployed check accepts the decoded
+declaration and evidence. -/
 def Boundary.accepts (B : Boundary) : List Message → Bool
-  | [d, e] => (B.declaration d).any fun D => (B.evidence e).any fun e => accepted (verify D.params D.setup e)
+  | [d, b, e] => b == [true] && (B.declaration d).any fun D => (B.evidence e).any fun e => accepted (verify D.params D.setup e)
   | _ => false
 
 variable {I : Inputs} {X : Type}
 
-/-- **PoUS**: Core's timed probes between the attester's commitment to its addresses and the relay of its record. -/
+/-- **PoUS**: Core's timed probes between the attester's commitment to its addresses and the relay of its record. The
+verifier's last test reads the declaration, Core's verdict on the probes and the evidence. -/
 def graph (B : Boundary) (k : ℕ) (p w v : Party) (witness : I p X) (header record : I w Message)
     (address : Fin k → I w Message × ℕ) (clock : Fin k → I w (ℕ × ℕ)) (read : X → Message → Option Message)
     (relay : X → Message → Message → Option Message) : Graph I 1 :=
   .step (.source w header id) #v[] <|
   ((Rounds.pous p w v k witness address clock read fun _ => B.timely).rewire fun _ => (0 : Fin 2)).plug <|
-  Dataflow.rewire (f := Sum.inl) <|
+  Dataflow.rewire (f := fun i : Fin 3 => if h : i.val < 2 then Sum.inl ⟨i.val, h⟩ else Sum.inr ()) <|
   .step ⟨w, .ask record, fun r _ => some r⟩ #v[1] <|
-  .step (.reply₂ p witness relay) #v[1, 2] <|
-  .step (.test v B.accepts) #v[0, 3] (.ret fun _ => 4)
+  .step (.reply₂ p witness relay) #v[1, 3] <|
+  .step (.test v B.accepts) #v[0, 2, 4] (.ret fun _ => 5)
 
 /-! ## One probe -/
 
@@ -156,14 +158,17 @@ theorem played_bodies {a : Answers I} {X Y : Type} : ∀ {n : ℕ}
 every earlier probe are over, and the two conjunctions follow the last. -/
 theorem pous_played {Y : Type} {p w v : Party} {k : ℕ} {witness : I p X} {address : Fin k → I w Message × ℕ}
     {clock : Fin k → I w Y} {read : X → Message → Option Message} {timely : Fin k → Y → List Message → Bool}
-    {a : Answers I} (hp : p = a.prover) (hw : w ≠ a.prover) {d : Message} {h : Log} {out : Unit → Option Message}
+    {a : Answers I} (hp : p = a.prover) (hw : w ≠ a.prover) (hv : v ≠ a.prover) {d : Message} {h : Log}
+    {out : Unit → Option Message}
     (ran : Played a (Rounds.pous p w v k witness address clock read timely) (fun _ => some d) h out) :
     ∃ (q : Fin k → Probe Y) (n : Fin k → Fin 3 → ℕ) (i j : ℕ) (all : Option Message),
       h = (List.ofFn fun i => (q i).log p w d (n i)).flatten ++
         [.turn i w ((List.ofFn fun i => (q i).passed).mapM id) all, .turn j v ([all].mapM id) (out ())] ∧
-      ∀ i, (q i).From a (address i) (clock i) (timely i) d (n i) := by
+      (∀ i, (q i).From a (address i) (clock i) (timely i) d (n i)) ∧
+      all = ((List.ofFn fun i => (q i).passed).mapM id).bind andBits ∧ out () = all.bind fun x => andBits [x] := by
   subst hp
   have hwb : (w == a.prover) = false := beq_eq_false_iff_ne.mpr hw
+  have hvb : (v == a.prover) = false := beq_eq_false_iff_ne.mpr hv
   unfold Rounds.pous at ran
   obtain ⟨l, t, z, rfl, body, last⟩ := Played.plug ran
   clear ran
@@ -205,15 +210,24 @@ theorem pous_played {Y : Type} {p w v : Party} {k : ℕ} {witness : I p X} {addr
       · exact ⟨fun _ hm => by cases hm; exact ⟨e0, ‹_›⟩, fun _ hr => by cases hr; exact ⟨rfl, h1⟩,
           fun _ hy => ⟨rfl, hy⟩, rfl⟩
   have hs := fun i => (one i).choose_spec.choose_spec
-  refine ⟨fun i => (one i).choose, fun i => (one i).choose_spec.choose, i, j, answer a i (Action.all w (n := k))
-    ((List.ofFn fun i => (one i).choose.passed).mapM id), ?_, fun i => (hs i).2.2⟩
   have e1 : List.ofFn l = List.ofFn fun i => (one i).choose.log a.prover w d (one i).choose_spec.choose :=
     congrArg _ (funext fun i => (hs i).1)
   have e2 : List.ofFn ((Sum.elim (fun _ => some d) z : Fin 1 ⊕ (Fin k × Unit) → Option Message) ∘
       fun i => Sum.inr (i, ())) = List.ofFn fun i => (one i).choose.passed :=
     congrArg _ (funext fun i => (hs i).2.1)
-  rw [List.append_nil, e1, ← e2]
-  rfl
+  refine ⟨fun i => (one i).choose, fun i => (one i).choose_spec.choose, i, j, answer a i (Action.all w (n := k))
+    ((List.ofFn fun i => (one i).choose.passed).mapM id), ?_, fun i => (hs i).2.2, ?_, ?_⟩
+  · rw [List.append_nil, e1, ← e2]
+    rfl
+  · simp [answer, hwb, Action.all, Action.respond, PrivateInput.respond]
+    rfl
+  · simp [answer, hwb, hvb, Action.all, Action.respond, PrivateInput.respond, e2]
+    generalize (List.ofFn fun i => (one i).choose.passed).mapM (m := Option) id = M
+    cases M with
+    | none => rfl
+    | some xs =>
+      show ((andBits xs).bind fun d => some [d]).bind andBits = (andBits xs).bind fun x => andBits [x]
+      cases andBits xs <;> rfl
 
 /-! ## The whole run -/
 
@@ -228,13 +242,13 @@ structure Transcript (k : ℕ) where
 /-- The run's deliveries, `n` and `i` its turn numbers. The prover's turn in probe `j` reads address `j`; the header,
 which commits to the later addresses, reaches it only at its last turn. -/
 def Transcript.log {k : ℕ} (t : Transcript k) (p w v : Party) (n : Fin k → Fin 3 → ℕ) (i : Fin 6 → ℕ)
-    (all bit : Option Message) : Log :=
+    (all : Option Message) : Log :=
   .turn (i 0) w (some []) (some t.header) ::
     ((List.ofFn fun j => (t.probes j).log p w t.declaration (n j)).flatten ++
-      [.turn (i 1) w ((List.ofFn fun j => (t.probes j).passed).mapM id) all, .turn (i 2) v ([all].mapM id) bit,
+      [.turn (i 1) w ((List.ofFn fun j => (t.probes j).passed).mapM id) all, .turn (i 2) v ([all].mapM id) (some [true]),
        .turn (i 3) w (some [t.header]) (some t.record),
        .turn (i 4) p (some [t.header, t.record]) (some t.evidence),
-       .turn (i 5) v (some [t.declaration, t.evidence]) (some [true])])
+       .turn (i 5) v (some [t.declaration, [true], t.evidence]) (some [true])])
 
 /-- The deployed check accepted the run's declaration and evidence, as `D` and `e`. -/
 structure Transcript.Checked {k : ℕ} (t : Transcript k) (B : Boundary) (D : Declaration) (e : RunProtocol.Evidence) :
@@ -243,13 +257,52 @@ structure Transcript.Checked {k : ℕ} (t : Transcript k) (B : Boundary) (D : De
   evidence : B.evidence t.evidence = some e
   accept : verify D.params D.setup e = .accept (RunProtocol.certify D.params.point) D.params.point
 
-theorem Boundary.checked {B : Boundary} {k : ℕ} {t : Transcript k}
-    (h : B.accepts [t.declaration, t.evidence] = true) : ∃ D e, t.Checked B D e := by
+theorem Boundary.checked {B : Boundary} {k : ℕ} {t : Transcript k} {b : Message}
+    (h : B.accepts [t.declaration, b, t.evidence] = true) : b = [true] ∧ ∃ D e, t.Checked B D e := by
+  obtain ⟨hb, h⟩ := Bool.and_eq_true_iff.1 h
+  refine ⟨beq_iff_eq.1 hb, ?_⟩
   obtain ⟨D, hD, h⟩ := (Option.any_eq_true _ _).1 h
   obtain ⟨e, he, h⟩ := (Option.any_eq_true _ _).1 h
   obtain ⟨out, prof, h⟩ := accepted_iff.1 h
   obtain ⟨-, rfl, rfl⟩ := (verify_iff _ _ _ _ _).1 h
   exact ⟨D, e, hD, he, h⟩
+
+theorem mapM_some {α : Type} : ∀ {l : List (Option α)} {xs : List α}, l.mapM id = some xs → l = xs.map some
+  | [], xs, h => by cases h; rfl
+  | x :: l, xs, h => by
+    cases x with
+    | none => simp at h
+    | some x =>
+      obtain ⟨ys, hy, rfl⟩ : ∃ ys, l.mapM id = some ys ∧ xs = x :: ys := by
+        simp only [List.mapM_cons, id] at h
+        cases hl : l.mapM id <;> simp_all
+      simp [mapM_some hy]
+
+/-- Core's conjunction is true only when every probe passed. -/
+theorem passed_of_andBits {k : ℕ} {q : Fin k → Option Message}
+    (h : (((List.ofFn q).mapM id).bind andBits).bind (fun x => andBits [x]) = some [true]) :
+    (∀ j, q j = some [true]) ∧ ((List.ofFn q).mapM id).bind andBits = some [true] := by
+  have and1 : ∀ {xs : List Message}, andBits xs = some [true] → ∀ x ∈ xs, x = [true] := by
+    intro xs hx x hm
+    unfold andBits at hx
+    split at hx
+    · simp only [Option.some.injEq, List.cons.injEq, and_true, Bool.and_eq_true, Bool.not_eq_true',
+        List.isEmpty_eq_false_iff, List.all_eq_true, beq_iff_eq] at hx
+      exact hx.2 x hm
+    · cases hx
+  cases hb : ((List.ofFn q).mapM id).bind andBits with
+  | none => rw [hb] at h; cases h
+  | some b =>
+    rw [hb] at h
+    have hb1 : b = [true] := and1 h b (by simp)
+    subst hb1
+    obtain ⟨xs, hxs, hand⟩ := Option.bind_eq_some_iff.1 hb
+    have e := mapM_some hxs
+    refine ⟨fun j => ?_, rfl⟩
+    have hj : (List.ofFn q)[j.val]? = some (q j) := by simp
+    rw [e, List.getElem?_map] at hj
+    obtain ⟨x, hx, hqx⟩ := Option.map_eq_some_iff.1 hj
+    rw [← hqx, and1 hand x (List.mem_of_getElem? hx)]
 
 /-- **An accepted run of the graph is an accepted run of PoUS**, against any prover: its messages went out in the order
 of `Transcript.log`, the attester's are its own inputs and the others the prover's replies, and the deployed check
@@ -260,10 +313,10 @@ theorem pous_accepted {B : Boundary} {k : ℕ} {p w v : Party} {witness : I p X}
     (hv : v ≠ a.prover) {d : Message} {h : Log} {out : Unit → Option Message}
     (ran : Played a (graph B k p w v witness header record address clock read relay) (fun _ => some d) h out)
     (yes : out () = some [true]) :
-    ∃ (t : Transcript k) (n : Fin k → Fin 3 → ℕ) (i : Fin 6 → ℕ) (all bit : Option Message),
-      t.declaration = d ∧ h = t.log p w v n i all bit ∧ a.input (i 0) header = some t.header ∧
+    ∃ (t : Transcript k) (n : Fin k → Fin 3 → ℕ) (i : Fin 6 → ℕ),
+      t.declaration = d ∧ h = t.log p w v n i (some [true]) ∧ a.input (i 0) header = some t.header ∧
       (∀ j, (t.probes j).From a (address j) (clock j) B.timely d (n j)) ∧ a.input (i 3) record = some t.record ∧
-      a.reply (i 4) = some t.evidence ∧ ∃ D e, t.Checked B D e := by
+      a.reply (i 4) = some t.evidence ∧ (∀ j, (t.probes j).passed = some [true]) ∧ ∃ D e, t.Checked B D e := by
   subst hp
   have hwb : (w == a.prover) = false := beq_eq_false_iff_ne.mpr hw
   have hvb : (v == a.prover) = false := beq_eq_false_iff_ne.mpr hv
@@ -273,8 +326,9 @@ theorem pous_accepted {B : Boundary} {k : ℕ} {p w v : Party} {witness : I p X}
   obtain ⟨l, t1, z, rfl, probes, rest⟩ := Played.plug r0
   have probes : Played a (Rounds.pous a.prover w v k witness address clock read fun _ => B.timely) (fun _ => some d) l z :=
     Played.rewire.mp probes
-  obtain ⟨q, n, i1, i2, all, rfl, hq⟩ := pous_played rfl hw probes
+  obtain ⟨q, n, i1, i2, all, rfl, hq, hall, hout⟩ := pous_played rfl hw hv probes
   obtain ⟨i3, t3, rfl, r3⟩ := played_step (Played.rewire.mp rest)
+  generalize hb : z () = b at r3
   generalize h3 : answer a i3 _ _ = m3 at r3
   obtain ⟨i4, t4, rfl, r4⟩ := played_step r3
   generalize h4 : answer a i4 _ _ = m4 at r4
@@ -288,9 +342,18 @@ theorem pous_accepted {B : Boundary} {k : ℕ} {p w v : Party} {witness : I p X}
     simp [answer, hvb, hwb, Action.test, Action.source, Action.reply₂, Action.ofFn, Action.respond,
       PrivateInput.respond] at h0 h3 h4 h5
   rename_i hd rc ev
+  cases b with
+  | none => rw [hb] at h5; cases h5
+  | some bm =>
+  rw [hb] at h5
   change some [_] = some [true] at h5
-  have ok : B.accepts [d, ev] = true := by simpa using h5
-  exact ⟨⟨d, hd, q, rc, ev⟩, rfl, n, fun | 0 => i0 | 1 => i1 | 2 => i2 | 3 => i3 | 4 => i4 | 5 => i5,
-    ⟨all, z (), rfl⟩, h0, hq, h3, h4, Boundary.checked ok⟩
+  obtain ⟨rfl, ok⟩ := Boundary.checked (t := ⟨d, hd, q, rc, ev⟩) (by simpa using h5)
+  have hz : (((List.ofFn fun i => (q i).passed).mapM id).bind andBits).bind (fun x => andBits [x]) = some [true] := by
+    rw [← hall, ← hout, hb]
+  have hp := passed_of_andBits hz
+  refine ⟨⟨d, hd, q, rc, ev⟩, rfl, n, fun | 0 => i0 | 1 => i1 | 2 => i2 | 3 => i3 | 4 => i4 | 5 => i5, ?_, h0, hq, h3,
+    h4, hp.1, ok⟩
+  rw [hall, hp.2, hb]
+  rfl
 
 end Verity.Constructions.Pous
