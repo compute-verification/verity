@@ -32,9 +32,8 @@ although the device loads fewer than B − space − b·F − (a·n + c'·e + s)
 (1 − (e+1)/n)^t + n/D + 2^-s. B: the credited encodings' bits; b·F: bits of forward answers;
 a = log2 of the device's calls, a block; c' = a block's bits + log2 n + 1, a missed block. By kind:
 - idealized primitive, the codec's permutation (the family has 2^B members), error 2^-s; proved for one
-  point of each key's permutation and data that does not vary with the keys in use (`keyed_whole`), which
-  is what (i) gives for credited blocks; argued, not proved: that the rest of a uniform permutation
-  tells no more. A stacked block is not free (`determined`);
+  point of each key's permutation and data fixed before the keys in use (`keyed_whole`, from (i));
+  argued, not proved: the rest of a uniform permutation tells no more. Stacking: `determined`;
 - idealized primitive, H a random function at each read's fresh seed, error n/D (`pass_hashed`);
 - no assumption, the uniform sample of t reads, error (1 − (e+1)/n)^t (`sampled`); a read not opened is
   bounded through this and nothing else. A break returned: a collision opened (`collides`);
@@ -42,9 +41,9 @@ a = log2 of the device's calls, a block; c' = a block's bits + log2 n + 1, a mis
   forward calls fit in a pass (`work`). Every strategy is induced by some device with unbounded calls;
 - no hypothesis on the wire: any n and D, commitments of any C bits, opened words of any O bits; the
   widths are the least that hold the values (`wire`). The coin is counted uniform below n^t, which is
-  every string of the coin's turn when n is a power of two (otherwise: item 6).
+  every string of the coin's turn when n is a power of two (otherwise: item 5).
 ONE execution (`join`): if that run is accepted with no collision opened, every sampled read carries
-the device's digest, and it is H of the block's encoding. Runs by evaluation: `Instance`.
+the device's digest, H of the block's encoding. Runs by evaluation: `Instance`.
 THE PARAMETER POINT (`valley_joined`), a COUNT, the headline's value with nothing evaluated: at most
 3·2^20 blocks of K bits, 256-bit digests, 4096·128 reads opened, a device of under 2^40 calls, e = 767,
 s = 128: the share is at most 2^-126. ONE execution off it, arithmetic: the bits not loaded are at most
@@ -61,12 +60,9 @@ between them and read again, one coin over the n + m reads: the same bound with 
 old and the new encodings' bits (`rekey_whole`): a re-keyed block read again does force more.
 - ONE execution, any strategy, no assumption: every read the coin opens carries H(seed, Encode(key, B))
   for data B its commitment opens to (`run_fixes_digests`), one B or a collision (`same_data_or_collision`).
-- COUNT over a read's seed, error c/#seeds, c a property of H: a digest fixed before the seed
-  (`digest_before_seed`). COUNT over a key, error 1/#keys, for a key-separating codec (a `Prop` of the
-  codec, proved for the toy): no credited block carries another's encoding (`carries_at_most_once`).
-- COUNT, one read, both primitives idealized: answered share at most 1 − (e+1)/n·(1 − 2^-s) + 1/D when
-  space + a·n + c·e + s ≤ n·log2 q (`region_ideal`). ONE execution of a policy, hardware (a chip of c
-  blocks): reads force `credit` loads (`credit_le_loads`).
+- COUNTs with their own errors: a digest fixed before the seed (`digest_before_seed`, c/#seeds); no
+  credited block carries another's encoding (`carries_at_most_once`, 1/#keys, a `Prop` of the codec);
+  one read with both primitives idealized (`region_ideal`).
 
 ## (iii) How Verity would use it
 
@@ -86,8 +82,8 @@ exact statements:
 3. Across a re-key the count lets `seen` and pass one's loads depend on the new encodings (more than a
    device can do); each pass with its own sample coin, and a period of many re-keys, are not stated.
 4. Core's correction code costs (n·q+1)^e where C(n,e)·q^e would do (`repair`, `supply` are private).
-5. `Region` for a concrete codec; time is not in the model, and no codec exists at 4.5 to 10 s.
-6. The coin when n is not a power of two: for a coin of w bits read modulo n^t, the count over all 2^w
+   `Region` for a concrete codec; time is not in the model, and no codec exists at 4.5 to 10 s.
+5. The coin when n is not a power of two: for a coin of w bits read modulo n^t, the count over all 2^w
    strings is at most ⌊2^w/n^t⌋ times the headline's count plus n^t executions a memory and digests: a
    share n^t/2^w more. Argued, not proved. The graph takes the events as declared, since Core lacks a
    loop whose length a party decides during the run. -/
