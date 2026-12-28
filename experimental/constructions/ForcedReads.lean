@@ -1,4 +1,4 @@
-import constructions.ForcedReads.Headline
+import constructions.ForcedReads.Instance
 
 /-! # Forced memory reads
 
