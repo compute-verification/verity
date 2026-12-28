@@ -269,21 +269,21 @@ theorem pass {Call : Type} (stores : List (Fin n → Fin q)) (unique : stores.No
     (fun _ => mem_lists _ (length_run ..)) out e).1
   rwa [length_lists] at this
 
-/-- **A pass in bits**: with k parts of b bits a block and C forward calls in the pass, if
-    space + b·C + c'·e + s ≤ B the pass answers all but e blocks on at most a share 2^-s of the
-    memories. So off that share, a pass that answers all but e blocks has
-    n·k·b < space + b·C + c'·e + s: the blocks neither held nor missed cost k calls each, an encode. -/
-theorem pass_share {Q k : Nat} (stores : List (Fin n → Fin Q)) (unique : stores.Nodup)
-    {space b c' s B : Nat} (seen : (Fin n → Fin Q) → Fin (2^space)) (part : Fin Q → Fin k → Fin (2^b))
-    (ask : Fin (2^space) → List (Fin (2^b)) → Fin n × Fin k)
-    (out : Fin (2^space) → List (Fin (2^b)) → Fin n → Fin Q) (C e : Nat) (word : n*Q+1 ≤ 2^c')
+/-- **A pass in bits**: C calls in the pass, each answered by b bits, any function of the call and the
+    whole memory (a forward call on a part of b bits is one). If space + b·C + c'·e + s ≤ B the pass
+    answers all but e blocks on at most a share 2^-s of the memories. So off that share, a pass that
+    answers all but e blocks has B < space + b·C + c'·e + s. -/
+theorem pass_share {Call : Type} (stores : List (Fin n → Fin q)) (unique : stores.Nodup)
+    {space b c' s B : Nat} (seen : (Fin n → Fin q) → Fin (2^space))
+    (view : (Fin n → Fin q) → Call → Fin (2^b)) (ask : Fin (2^space) → List (Fin (2^b)) → Call)
+    (out : Fin (2^space) → List (Fin (2^b)) → Fin n → Fin q) (C e : Nat) (word : n*q+1 ≤ 2^c')
     (sum : space + b*C + c'*e + s ≤ B) (whole : 2^B ≤ stores.length) :
     stores.countP (fun E => high e fun i =>
-      out (seen E) (run (ask (seen E)) (fun x => part (E x.1) x.2) C) i == E i) * 2^s ≤ stores.length := by
+      out (seen E) (run (ask (seen E)) (view E) C) i == E i) * 2^s ≤ stores.length := by
   have := bits (k := 1) (Nat.le_refl (2^space)) (Nat.le_of_eq (Nat.pow_mul 2 b C).symm) word
     (by omega : space + b*C*1 + c'*e + s ≤ B) whole
   rw [Nat.pow_one] at this
-  exact Nat.le_trans (Nat.mul_le_mul_right _ (pass stores unique seen _ ask out C e)) this
+  exact Nat.le_trans (Nat.mul_le_mul_right _ (pass stores unique seen view ask out C e)) this
 
 /-- **What a pass costs.** Off the share 2^-s of `pass_share`, a pass that answers all but e of n
     blocks of `block` bits with `held` blocks' bits retained and `calls` bits of forward answers has

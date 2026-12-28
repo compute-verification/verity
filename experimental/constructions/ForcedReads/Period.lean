@@ -117,6 +117,25 @@ theorem period (n c young : Nat) (steps : Steps) (chip : List Nat) (le : chip.le
   have := pass c steps chip le valid once traffic encodes split
   exact ⟨by omega,encodes_share n encodes work E T a b cost budget,dynamic⟩
 
+/-- **The period statement with the permutation idealized and no model of the chip**, in bits. Memory
+    of n blocks of K bits, `young` of them not credited. A pass over the m credited blocks answers all
+    but e of them; off the share 2^-s of `Ideal.pass_traffic` that is `short`: their bits are below
+    the bits the device held, those loaded, those of forward answers and the slack c'·e + s. Then the
+    bits not loaded are at most space + forward + young·K + slack, with forward/(n·K) ≤ β·T/E and
+    young/n ≤ s·y; `Numbers.valleys` at n·K, `forward` and young·K gives the values. By kind: `short`
+    is the idealized permutation with the device of `Traffic`, a hardware hypothesis (it holds `space`
+    bits when the pass starts and learns of the memory only by loads and forward calls); `cost` defines
+    E, the work of forward calls for all memory; `budget` is the compute share; `dynamic` the
+    workload's. A count over executions through `short`. -/
+theorem period_ideal (n m young K space loaded forward slack work E T a b sa sb ya yb : Nat)
+    (credited : m + young = n) (short : m * K < space + loaded + forward + slack)
+    (cost : forward * E ≤ work * (n * K)) (budget : work * b ≤ a * T)
+    (dynamic : young * sb * yb ≤ sa * ya * n) :
+    n * K < loaded + space + forward + young * K + slack ∧ forward * E * b ≤ a * T * (n * K) ∧
+      young * sb * yb ≤ sa * ya * n := by
+  subst credited
+  exact ⟨by rw [Nat.add_mul]; omega,encodes_share ((m + young) * K) forward work E T a b cost budget,dynamic⟩
+
 namespace Numbers
 
 /-- **The note's formula is the bound's value**: with β = 1, s = 1/4, exact lifetime L (so y is
