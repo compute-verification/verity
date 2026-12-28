@@ -46,7 +46,8 @@ The run is P declared passes, each closed by its own sample coin, which opens t 
   - no assumption: the sample of t reads, error (1 − (e+1)/R)^t·(1 + R^t/coins) a pass (`sampled_any`);
   - a break returned: a collision of the commitment opened (`opensCollision`);
   - on the data (`fixed`): a decode of a credited pair returns the same over the family; a pair of
-    `opens` not credited (young) may vary, counted by Y;
+    `opens` not credited (young) may vary, counted by Y (the stacker with its decoded pair young is
+    not short, `Toy.stacker_writer`; an honest device decoding a young pair is accepted, `youngHonest`);
   - on the prover's form, not its computation (`YoungWriter`): at a young pair the writer's data are
     K-bit words, and whether a write is the writer's does not vary with M.
 - THE RULES (`under_rules`), ONE family: under both rules and `Causal` (`history_causal`), the memories
