@@ -48,15 +48,16 @@ variable {Q B C Blind : Type} {Op' : ℕ → Type} {width : ℕ} {D : CircuitDes
 
 /-- **How a selected block is a Flock statement.** After the challenges `cs`, the block `b` is proved by the instance
 at `key cs b`; its statement about the circuit has the ports `ports cs b`, a function of the challenges; and a witness
-of the instance's table statement that holds gives one of the block's statement that holds. -/
+of the instance's table statement that holds gives, where `witness` reads it, one of the block's statement that
+holds. `Total` says it is read at every selected block. -/
 structure Statements (F : Q → Argued) (K : _root_.Spot.Blocks D B) (commit : Commitment Blind width)
     (eval : ∀ {n}, Op' n → Bits n → Bool) (C : Type) where
   key : List C → B → Q
   ports : List C → B → Ports D.Gate width
   witness : ∀ cs b, ((F (key cs b)).table.statement (F (key cs b)).ports).Witness →
-    (⟨K.gates b, ports cs b⟩ : CircuitStatement D commit).Witness
-  holds : ∀ cs b w, ((F (key cs b)).table.statement (F (key cs b)).ports).Holds Op.eval w →
-    CircuitStatement.Holds _ eval (witness cs b w)
+    Option (⟨K.gates b, ports cs b⟩ : CircuitStatement D commit).Witness
+  holds : ∀ cs b w a, ((F (key cs b)).table.statement (F (key cs b)).ports).Holds Op.eval w →
+    witness cs b w = some a → CircuitStatement.Holds _ eval a
 
 variable {F : Q → Argued} {K : _root_.Spot.Blocks D B} {commit : Commitment Blind width}
   {eval : ∀ {n}, Op' n → Bits n → Bool}
@@ -73,14 +74,19 @@ noncomputable def Statements.extracted (S : Statements F K commit eval C)
     (((F (S.key u.1 b)).extractor reruns positive (u.2.2 (S.key u.1 b))).extract fun c =>
       runAtWith (F (S.key u.1 b)).ops (F (S.key u.1 b)).setting (F (S.key u.1 b)).first (σ u.1 b u.2.1) c).bind
       fun w => if ((F (S.key u.1 b)).table.statement (F (S.key u.1 b)).ports).Holds Op.eval w then
-        some (S.witness u.1 b w) else none
+        S.witness u.1 b w else none
   holds u b a found := by
     obtain ⟨w, -, hw⟩ := Option.bind_eq_some_iff.mp found
     split at hw
-    · next ok =>
-      cases hw
-      exact S.holds u.1 b w ok
+    · next ok => exact S.holds u.1 b w a ok hw
     · cases hw
+
+/-- At every selected block of every sequence of challenges, a witness of the instance's table statement that holds
+is read as a witness of the block's statement. -/
+def Statements.Total (S : Statements F K commit eval C) (d : _root_.Spot.Design C B) (coins : List (List C)) :
+    Prop :=
+  ∀ cs ∈ _root_.Spot.runs coins, ∀ sel, d.selected cs = some sel → ∀ b ∈ sel, ∀ w,
+    ((F (S.key cs b)).table.statement (F (S.key cs b)).ports).Holds Op.eval w → (S.witness cs b w).isSome = true
 
 open Classical in
 /-- **ONE execution: what an accepted run holds.** For every sequence of challenges and all coins and seeds, an
@@ -109,7 +115,9 @@ bounds Flock's knowledge error there over every such prover, the points at which
 extracted are at most `⌊e · |Ω|⌋`. -/
 theorem leaf_count [Fintype Q] (S : Statements F K commit eval C)
     (σ : List C → B → Argued.Coins F → Rounds.Reply Ask) (reruns : ℕ) (positive : 1 ≤ reruns) (cs : List C) (b : B)
-    (blind : ∀ ω r, σ cs b (Function.update ω (S.key cs b) r) = σ cs b ω) (e : ℝ)
+    (blind : ∀ ω r, σ cs b (Function.update ω (S.key cs b) r) = σ cs b ω)
+    (total : ∀ w, ((F (S.key cs b)).table.statement (F (S.key cs b)).ports).Holds Op.eval w →
+      (S.witness cs b w).isSome = true) (e : ℝ)
     (knows : ∀ ω, (F (S.key cs b)).bound reruns (σ cs b ω) ≤ e) :
     hits (trials (id : Argued.Coins F × Argued.Seed F reruns → _)) (S.Fails σ reruns positive cs b) ≤
       ⌊e * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊ := by
@@ -121,9 +129,12 @@ theorem leaf_count [Fintype Q] (S : Statements F K commit eval C)
   simp only [id, Statements.Fails, Statements.extracted, Argued.run, blind, Function.update_self]
   refine propext (and_congr Iff.rfl ?_)
   constructor
-  · intro none ⟨w, found, ok⟩
-    rw [found] at none
-    simp [ok] at none
+  · intro gone ⟨w, found, ok⟩
+    rw [found] at gone
+    have unread : S.witness cs b w = none := by simpa [ok] using gone
+    have read := total w ok
+    rw [unread] at read
+    cases read
   · intro none
     cases found : ((F (S.key cs b)).extractor reruns positive r.2).extract fun c =>
         runAtWith (F (S.key cs b)).ops (F (S.key cs b)).setting (F (S.key cs b)).first (σ cs b c₀) c with
@@ -143,7 +154,7 @@ at most `⌊e · |Ω|⌋` summed over the selected blocks of every sequence of c
 theorem lost_count [Fintype Q] (S : Statements F K commit eval C)
     (σ : List C → B → Argued.Coins F → Rounds.Reply Ask) (reruns : ℕ) (positive : 1 ≤ reruns)
     (accepted : List C × (Argued.Coins F × Argued.Seed F reruns) → Prop)
-    (leaves : Leaves d S coins σ accepted)
+    (leaves : Leaves d S coins σ accepted) (total : S.Total d coins)
     (e : List C → B → ℝ) (knows : ∀ cs b ω, (F (S.key cs b)).bound reruns (σ cs b ω) ≤ e cs b) :
     hits (_root_.Spot.joint coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _)))
         (fun u => accepted u ∧ (S.extracted σ reruns positive).lost d u) ≤
@@ -161,7 +172,8 @@ theorem lost_count [Fintype Q] (S : Statements F K commit eval C)
   | some s =>
     have each : ∀ b ∈ s, hits (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
         (S.Fails σ reruns positive cs b) ≤ ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊ :=
-      fun b hb => leaf_count S σ reruns positive cs b (leaves.blind cs mem s sel b hb) (e cs b) (knows cs b)
+      fun b hb => leaf_count S σ reruns positive cs b (leaves.blind cs mem s sel b hb) (total cs mem s sel b hb) (e cs b)
+        (knows cs b)
     refine Nat.le_trans (hits.mono_mem _ fun t _ yes => ?_) (hits.union _ s _ _ each)
     obtain ⟨s', found, runs'⟩ := leaves.run cs mem t yes.1
     obtain rfl : s = s' := Option.some.inj (sel.symm.trans found)
@@ -186,7 +198,7 @@ theorem spot_flock_count [Fintype Q] (coverage : _root_.Spot.Coverage d K.kid co
     (ported : _root_.Spot.Ported d K (S.extracted σ reruns positive) coins)
     (few : _root_.Spot.Few table ((S.extracted σ reruns positive).value d) (trials id) ref coins)
     (accepted : List C × (Argued.Coins F × Argued.Seed F reruns) → Prop)
-    (leaves : Leaves d S coins σ accepted)
+    (leaves : Leaves d S coins σ accepted) (total : S.Total d coins)
     (e : List C → B → ℝ) (knows : ∀ cs b ω, (F (S.key cs b)).bound reruns (σ cs b ω) ≤ e cs b) :
     let x := S.extracted σ reruns positive
     let runs := _root_.Spot.joint coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
@@ -201,8 +213,8 @@ theorem spot_flock_count [Fintype Q] (coverage : _root_.Spot.Coverage d K.kid co
           lost + twofold + β) ∧
       lost ≤ ((_root_.Spot.runs coins).map fun cs => (((d.selected cs).getD []).map fun b =>
         ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum :=
-  have total := _root_.Spot.sound_circuit coverage refined T ported (trials id) few accepted
-  ⟨total.1, total.2.1, total.2.2, lost_count S σ reruns positive accepted leaves e knows⟩
+  have sound := _root_.Spot.sound_circuit coverage refined T ported (trials id) few accepted
+  ⟨sound.1, sound.2.1, sound.2.2, lost_count S σ reruns positive accepted leaves total e knows⟩
 
 end Spot
 

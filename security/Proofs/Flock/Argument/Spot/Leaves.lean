@@ -284,7 +284,7 @@ stage's set, under the live coins and the extractor's seed of every statement, e
 when Core's run of the graph against `τ` returns the verdict one, on the challenges written as the messages `msg` and
 each copy's session reading the coins of its block's statement.
 
-Given a design with `Spot.Coverage` `m` whose selected blocks refine (`Spot.Refined`), and `Requests`, the three
+Given a design with `Spot.Coverage` `m` whose selected blocks refine (`Spot.Refined`), `Requests` and `Total`, the three
 conclusions of `Spot.sound_circuit` hold of what Flock's extractor returns: with `β` the runs that depart from a
 reference, `β²` is at most the entries times the pairs of runs that share an entry and exhibit two values for it;
 the runs accepted with a selected block unexplained are at most `lost + twofold + β`; and either the blocks incorrect
@@ -304,7 +304,7 @@ theorem spot_flock [Fintype Q] (coverage : _root_.Spot.Coverage dz K.kid coins h
     (check : List Message → Bool) (n : ℕ) {g : Graph Ask 1}
     (prepared : (normalize (_root_.Spot.spot witness ss select n fun _ => moves widths turns check)).graph = .ok g)
     (τ : Strategy) (d : Message) (msg : C → Message) (full : coins.length = ss.length)
-    (S : Statements F K commit eval C)
+    (S : Statements F K commit eval C) (total : S.Total dz coins)
     (requests : Requests dz S coins select d (fun cs => headMessages (stageKinds ss)
       (fun k => (cs.map msg)[k]?.getD []) (headReply g d τ (cs.map msg)) 0 0) turns check)
     (reruns : ℕ) (positive : 1 ≤ reruns)
@@ -330,6 +330,6 @@ theorem spot_flock [Fintype Q] (coverage : _root_.Spot.Coverage dz K.kid coins h
       lost ≤ ((_root_.Spot.runs coins).map fun cs => (((dz.selected cs).getD []).map fun b =>
         ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum :=
   spot_flock_count coverage refined S _ reruns positive T ported few _
-    (leaves witness ss select widths turns check n prepared τ d msg full S requests reruns) e knows
+    (leaves witness ss select widths turns check n prepared τ d msg full S requests reruns) total e knows
 
 end FlockArgument.Spot
