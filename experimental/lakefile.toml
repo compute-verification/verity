@@ -17,3 +17,8 @@ globs = ["verity.+", "security.Definitions.+"]
 [[lean_lib]]
 name = "ExperimentalClaims"
 globs = ["security.Properties.+", "security.Proofs.+", "legacy.+"]
+
+# One construction, built on its own: forced memory reads.
+[[lean_lib]]
+name = "ForcedReads"
+globs = ["constructions.ForcedReads", "constructions.ForcedReads.+"]
