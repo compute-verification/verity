@@ -344,22 +344,18 @@ $$
 
 After discarding at most $\delta+\epsilon$ draws, each remaining joint success costs at most $T-L$ input bits. Hypothesis 3 gives the bound **$\delta+\epsilon+\eta$**. Subtracting emissions as well would charge deliveries twice. A bound on NANDs and tests alone supplies no delivery budget.
 
-[Examples](Proofs/Examples/InputComplexity.lean) show the difference. Two copies negate one visible bit and guess a hidden bit. With $T=16$ and $L=3$, the theorem allows 13 input bits. The exact minimum for two successes on four draws is four bits. Separately, two strategies return the same answer at the minimum total cost of nine. One reads one bit and the other reads four.
+[Examples](Proofs/Examples/InputComplexity.lean) show the difference. Two copies negate one visible bit and guess a hidden bit. With $T=17$ and $L=3$, the theorem allows 14 input bits. The exact minimum for two successes on four draws is four bits. Separately, two strategies return the same answer at the minimum total cost of nine. One reads one bit and the other reads four.
 
-### Why input order matters
+### How do copies communicate?
 
-Consider a table of $n$ bits. Choose the table uniformly and, independently, choose one of $n+2$ equally likely queries. The first $n$ select a single bit with a one-hot mask. The last two use an empty selection and ask for the supplied default, either zero or one. The answer is one bit.
+Each copy runs $F$ on its inputs. It emits an answer fragment and a sequence of addressed messages. A sender at position $i$ reaches $j>i$ by emitting the offset $j-i-1$ and a payload. The [address costs](Proofs/InputComplexity/Delivery.lean) $2\lfloor\log_2(j-i)\rfloor+1$ emitted bits. The payload counts as input at the destination. Copies can [compute destinations](Proofs/Examples/InputComplexity.lean) or receive them through paid inputs. The delivery rule fixes the order, including repeated sends to one destination.
 
-The [lookup example](Proofs/Examples/Lookup.lean) places each input bit on its own port and adds one empty final port. The two layouts differ by a fixed permutation depending only on $n$.
+**Can the data come before the query?** In the [lookup example](Proofs/Examples/Lookup.lean), a query selects one table bit with a one-hot mask, or selects no bit and asks for the supplied default. Each bit has its own port. The two layouts differ by a fixed permutation.
 
-* **Default first, then each bit beside its mask bit.** Carry the current answer forward, replacing it whenever the mask selects a bit. One fixed program succeeds on every draw within $(9,7,18n+12,13n+8)$. The proof uses [Executes.foldl](Proofs/InputComplexity.lean) to add up the cost of the updates. Including the initial inputs and advice, `paired_realizes` proves the representation required for transfer with $T=28n+19$.
-* **All data first, then the mask and default.** Any program correct on every draw requires $n \le c_{\mathrm{loc}}(c_{\mathrm{loc}}-1)/2$. Increasing the total work or input budgets cannot remove this restriction.
+* **Default first, then alternating data and mask bits.** Pass the current answer to the next copy, replacing it whenever the mask selects a bit. One program works for every table size $n$ within $(10,7,20n+13,13n+8)$.
+* **All data first, then mask and default.** For a 512-bit table, each data copy receives the same 19-bit encoding of offset 511 in its advice. It reads 29 bits including the nine-bit advice length and the data bit. It sends its bit 512 positions ahead to the corresponding mask copy. The mask copies pass along whether a bit was selected and its value. The default copy emits the answer. Every copy uses at most 27 work units and reads at most 29 bits.
 
-**Why?** Cut the sequence immediately after the data. For any table answered correctly on all queries, the two default queries rule out emitting an answer bit before the cut. Different such tables must leave different pending messages, since some query distinguishes them. Under the [delivery rule](Definitions/README.md#input-complexity-of-a-task), the last sender before the cut spends at least one bit on the length of its answer. The previous sender also pays for one intervening destination, and so on. At local work limit nine, [Executes.cut](Proofs/InputComplexity/Cut.lean) bounds the combined encoding of the pending messages by $8+7+\cdots+1=36$ bits.
-
-With 43 data bits, fewer than $2^{37}$ of the $2^{43}$ tables can therefore be answered perfectly. Each remaining table loses at least one of 45 queries. The failure probability exceeds $7/320$ even with unlimited input and total work.
-
-By `no_uniform_bound`, no fixed increase in local work covers these permutations at every table size. This is a restriction of ordered delivery. A transfer proof must justify the input layout for the prover it models. If the prover can choose a fixed permutation, a hardness bound must cover that choice. Moving a future challenge ahead of a commitment can invalidate the forced-work bound.
+Both bounds hold on every draw. The [proofs](Proofs/Examples/Lookup.lean) give one fixed advice vector per size and layout. They establish upper bounds for these programs. A transfer argument still has to justify the input layout, the order in which challenges become available and the cost of expressing both tasks through $F$.
 
 ## Protocol guarantees
 

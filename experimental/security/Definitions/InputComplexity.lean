@@ -10,12 +10,27 @@ def bits (xs : List Word) := (xs.map List.length).sum
 
 def frame (x : Word) : Word := number x.length ++ x
 
-/-- Append in sender order. Position zero here is the next copy.
-    Empty positions permit skipping a recipient and a later send can fill them. -/
-def deliver : List Word → List Word → List Word
-  | [], ys => ys
-  | xs, [] => xs
-  | x :: xs, y :: ys => (x ++ y) :: deliver xs ys
+/-- A sender gives the number of positions to skip, then a payload.
+    Zero addresses the next position. The same binary code frames lengths. -/
+abbrev Delivery := Nat × Word
+
+def packet (m : Delivery) := number m.1 ++ frame m.2
+
+def emission (out : Word) (msgs : List Delivery) := frame out ++ msgs.flatMap packet
+
+/-- Pending inboxes in increasing order. Each gap is relative to the
+    preceding inbox, starting just after the current copy. -/
+def enqueue (skip : Nat) (msg : Word) : List Delivery → List Delivery
+  | [] => [(skip,msg)]
+  | (d,x) :: xs =>
+    if skip < d then (skip,msg) :: (d-skip-1,x) :: xs
+    else if skip = d then (d,x ++ msg) :: xs
+    else (d,x) :: enqueue (skip-d-1) msg xs
+
+def deliver (pending msgs : List Delivery) :=
+  msgs.foldl (fun q m => enqueue m.1 m.2 q) pending
+
+def contiguous (xs : List Word) : List Delivery := xs.map (0, ·)
 
 /-- Work c and input bits k. Local bounds apply to each copy separately. -/
 structure Cost where
@@ -51,25 +66,24 @@ def Result.prepend (rest : Result) (x out : Word) (h : Snapshot BitOp) : Result 
   ⟨out ++ rest.output, rest.cost.prepend h.2.work x.length,
    h.2.operations + h.2.choices.length + rest.compute⟩
 
-/-- Each copy emits a framed contribution to the answer, then one framed
-    payload per destination in order. It sees only its accumulated inbox.
-    Ending with pending deliveries or choosing the schedule externally is impossible. -/
-inductive Executes (F : Description) : List Word → Result → Prop where
+/-- A copy sees only its accumulated input. Its emitted bits specify
+    its answer contribution and every outgoing address and payload.
+    The gap locates the copy in the queue and is never an input to F. -/
+inductive Executes (F : Description) : List Delivery → Result → Prop where
   | done : Executes F [] .empty
-  | step {x : Word} {pending : List Word} {h : Snapshot BitOp}
-      {out : Word} {messages : List Word} {rest : Result}
+  | step {gap : Nat} {x : Word} {pending : List Delivery} {h : Snapshot BitOp}
+      {out : Word} {messages : List Delivery} {rest : Result}
       (ran : F.run x = some h)
-      (sent : h.2.sent = (out :: messages).flatMap frame)
+      (sent : h.2.sent = emission out messages)
       (next : Executes F (deliver pending messages) rest) :
-      Executes F (x :: pending) (rest.prepend x out h)
+      Executes F ((gap,x) :: pending) (rest.prepend x out h)
 
-/-- The task specifies its input ports. Each gets a fixed advice string
-    (possibly empty), then the external bits for that port. Later copies
-    can also start from messages alone. -/
-def initial (z x : List Word) := deliver (z.map frame) x
+/-- Every initial port gets an advice frame followed by its external bits.
+    Positions, instructions and other private parameters can be supplied here. -/
+def initial (z x : List Word) := List.zipWith (fun a b => frame a ++ b) z x
 
 def Run (F : Description) (z x : List Word) (r : Result) : Prop :=
-  z.length = x.length ∧ Executes F (initial z x) r
+  z.length = x.length ∧ Executes F (contiguous (initial z x)) r
 
 variable {W : Type}
 

@@ -26,11 +26,11 @@ Each draw supplies nine labels. Score an answer as correct if it gives the three
 | $F$ | $c_{\mathrm{loc}}=26$ | $c_{\mathrm{loc}}=28$ | $c_{\mathrm{loc}}=29$ |
 |---|---|---|---|
 | `whole` | 10 | 10 | 10 |
-| `choice` | `null` | 21 | 13 |
+| `choice` | `null` | `null` | 13 |
 
 * **Why 10?** `whole` takes nine labels and one bit encoding empty advice. Its scan uses six NANDs per group. Sending three predictions and their length costs eight more units, for 26 work.
-* **Why 21?** The one-bit advice and its length cost four bits in total. At $c_{\mathrm{loc}}=28$, `choice` can fit the first group and send a two-bit tag and the remaining six labels to another copy. The copies use 28 and 19 work. Their inputs cost $13+8=21$ bits.
-* **Why 13?** At $c_{\mathrm{loc}}=29$, changing the advice selects one copy. Three tests, eighteen NANDs and eight output bits fit. There is no second delivery.
+* **Why 13?** At $c_{\mathrm{loc}}=29$, `choice` reads a four-bit advice frame and nine labels. Three tests, eighteen NANDs and eight emitted bits fit in one copy.
+* **Why does 28 fail?** The split strategy fits the first group and forwards a two-bit tag and six labels. The first copy uses three tests, six NANDs, four bits for its answer, one bit to address the next copy and fifteen bits for the framed payload. That also costs 29 work. The two copies together read $13+8=21$ bits.
 
 Try relaxing the target. With empty advice, `choice` predicts the first label of each group. This works on six of the eight triples, hence $6^3=216$ datasets. The following prints 10 and then `null`.
 
@@ -64,8 +64,8 @@ By default the local input cap is the total input cap. The total work cap is tha
 Edit [Task.lean](Task.lean). The scorer can accept several answers on one draw.
 
 1. Choose `draws`, the information `x` a learner gets on each draw, the Boolean predicate `success` and the target `t` before searching. A draw can include labels withheld from `x`. Repeated draws increase their weight.
-2. Write $F$ as a [`Program.Description`](../../experimental/verity/circuits/ProgramCode.lean). Use `read` for inputs, `reply` for a final contribution and `emit` for a contribution followed by messages. Each field needs a length. The [delivery rule](../../experimental/security/Definitions/README.md#input-complexity-of-a-task) determines recipients and order. Do not select a program separately for each draw.
-3. Specify `x` as one list of input strings per draw. For a single port carrying a word `w`, return `[w]`. For an empty input at that port, return `[[]]`. An empty list starts zero copies. Keep port assignment fixed across strategies. To test sensitivity, rerun the same task with a fixed permutation of the ports and report it separately. [A lookup example](../../experimental/security/README.md#why-input-order-matters) shows why order alone can matter.
+2. Write $F$ as a [`Program.Description`](../../experimental/verity/circuits/ProgramCode.lean). Use `read` for inputs, `reply` for a final contribution and `emit` for a contribution followed by messages. Prefix each message with `header d` for the number of positions to skip, then `header n` for the payload length. The [delivery rule](../../experimental/security/Definitions/README.md#input-complexity-of-a-task) determines recipients and order. Do not select a program separately for each draw.
+3. Specify `x` as one list of input strings per draw. For a single port carrying a word `w`, return `[w]`. For an empty input at that port, return `[[]]`. An empty list starts zero copies. Keep port assignment fixed across strategies. To test sensitivity, rerun the same task with a fixed permutation of the ports and report it separately. [A lookup example](../../experimental/security/README.md#how-do-copies-communicate) shows how to use addresses when the data come first.
 4. Pass `minimumThrough F ⟨cLoc,kLoc,cTot,kTot⟩ draws x success t` the four limits. Update the program names, population size and CLI defaults in [task.py](learning/task.py) and [the tests](../../tests/calibration/learning/test_task.py). Start small. Advice enumeration is exponential in the total input limit minus the shortest external input length.
 
 [Lean proves](../../experimental/security/Proofs/InputComplexity/Search.lean) that this returns the least total input in the [profile](../../experimental/security/Definitions/InputComplexity.lean) within the supplied limits. The command evaluates the algorithm. The theorem does not certify a choice of training objective or the numerical result of an external process.

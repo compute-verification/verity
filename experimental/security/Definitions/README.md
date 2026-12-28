@@ -51,16 +51,18 @@ The [CPU example](../../../calibration/learning/README.md#local-complexity-of-on
 Fix the following before sampling.
 
 1. A program $F = U(p,\cdot)$. The [description](../../verity/circuits/ProgramCode.lean) $p$ fixes code, wiring and constants shared by every copy. It may include baseline weights. Each copy pays for the work it executes. Holding $p$ fixed excludes its description length from the comparison. Choosing $p$ separately for each answer would allow hardcoding.
-2. A finite list of draws, with repetitions for weights. On draw $w$, the rule $x(w)$ supplies a string to each input port. Specify the layout as part of the experiment. Giving the ports a precomputed answer would change the problem. Even a [fixed permutation](../README.md#why-input-order-matters) can change the attainable budgets.
+2. A finite list of draws, with repetitions for weights. On draw $w$, the rule $x(w)$ supplies a string to each input port. Specify the layout as part of the experiment. Giving the ports a precomputed answer would change the problem. When comparing [two layouts](../README.md#how-do-copies-communicate), specify which permutations the prover can use and what they cost.
 3. A task $Q(w,y)$ and a required number $t$ of successes. The answer $y$ may include results kept private by the prover.
 
 **What can vary?** Choose one vector of advice strings before the draw, one string per port. It must work across draws. Extra code must reach copies as input to a program capable of interpreting it. Choices of wiring beyond those fixed in $F$ must be computed or supplied as bits. The execution has no other source of instructions.
 
-1. Each initial copy receives its advice length, its advice and its external bits. Additional copies can start from messages alone.
-2. Each copy reads its entire input and emits its contribution to $y$, followed by payloads for successive future copies. Each field starts with its [encoded length](../../verity/circuits/ProgramCode.lean). An empty payload skips a position. Later sends can fill it. Append payloads to inboxes and concatenate contributions to $y$ in sender order.
-3. Finish when no inboxes remain. A failed or unfinished execution earns no success.
+1. Number the input ports consecutively. Each starts a copy with the length of its advice, its advice and its external bits. To give a copy its position, supply it in those bits or in a message.
+2. Run the least remaining position $i$. The copy reads its accumulated input and emits its contribution to $y$, followed by zero or more pairs $(d,m)$. Append $m$ to the input at position $i+1+d$, creating the destination if necessary. Each offset is relative to the sender. Deliveries to the same position concatenate in emission order.
+3. Concatenate the answer contributions in execution order. Finish when no inboxes remain. A failed or unfinished execution earns no success.
 
-**What does it cost?** For copy $i$, let $c_i$ count executed NANDs, reached tests and emitted bits, including lengths. Let $k_i$ count every input bit, including advice frames, external inputs and deliveries. Multiple uses inside one copy add no input. Delivering the same string to two copies charges both.
+The [encoding](InputComplexity.lean) prefixes the answer and each payload with its length. Offsets and lengths use the same [binary code](../../verity/circuits/ProgramCode.lean). The [routing proof](../Proofs/InputComplexity/Delivery.lean) gives the contents of each inbox and the exact cost of each address. The receiving copy sees only the concatenated bits. A protocol that needs the sender, lengths or other metadata must put them in the payload.
+
+**What does it cost?** For copy $i$, let $c_i$ count executed NANDs, reached tests and emitted bits, including offsets and lengths. The queue implements the delivery rule. Its runtime and physical transmission costs are outside this measure. Let $k_i$ count every input bit, including advice frames, external inputs and deliveries. Multiple uses inside one copy add no input. Delivering the same string to two copies charges both.
 
 $$
 (c_{\mathrm{loc}}, k_{\mathrm{loc}}, c_{\mathrm{tot}}, k_{\mathrm{tot}})

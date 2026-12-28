@@ -8,16 +8,37 @@ open Program Verity.InputComplexity
 private def emit (wires : List Nat) : Body :=
   wires.foldr Body.output (.result [])
 
+/-- Only the addresses depend on b. Two deliveries to distinct positions
+    determine the order of the answer bits. The address bit and its negation
+    are emitted by the same computation as the payloads. -/
+private def swap : Description :=
+  let sender : Body := .nand 2 2 (emit [0, 1,2,0, 1,1,0,1,0, 1,3,0, 1,1,0,1,1])
+  let recipient := emit [1,0,0,2]
+  ⟨[(3,sender),(3,recipient)], .input (.input (.cond 2 0 1 [0,1,3] (.result [])))⟩
+
+theorem computed_destinations (b : Bool) :
+    Run swap [[]] [[b]] ⟨[b,!b],⟨19,2,29,6⟩,4⟩ :=
+  ((runWithin_iff (b := .limits 19 6)).mp (by cases b <;> decide +kernel)).1
+
+/-- Skipped positions need no placeholder copies. A repeated destination
+    receives both payloads, including when a nearer one is inserted later. -/
+theorem sparse_delivery :
+    deliver [] [(10^9,[true]),(1,[true]),(10^9,[false])] =
+      [(1,[true]),(10^9-2,[true,false])] := by decide +kernel
+
+theorem truncated_address :
+    runWithin ⟨[],.input (emit [0,1])⟩ (.limits 10 4) [[]] [[]] = none := by decide +kernel
+
 /-- On [0,b], send [1,b] to the next copy. On [1,b],
     answer [!b,b]. Both use the same two-bit input format. -/
 private def F : Description :=
-  ⟨[(3, emit [0,1,1,0,1,2]), (3, .nand 1 2 (emit [1,1,0,3,2]))],
+  ⟨[(3, emit [0,0,1,1,0,1,2]), (3, .nand 1 2 (emit [1,1,0,3,2]))],
     .input (.input (.cond 2 0 1 [0,1,3] (.result [])))⟩
 
-private def result (b : Bool) : Result := ⟨[!b,b],⟨7,2,14,4⟩,3⟩
+private def result (b : Bool) : Result := ⟨[!b,b],⟨8,2,15,4⟩,3⟩
 
 theorem two_copies (b : Bool) : Run F [[]] [[b]] (result b) :=
-  ((runWithin_iff (b := .limits 7 4)).mp (by cases b <;> decide +kernel)).1
+  ((runWithin_iff (b := .limits 8 4)).mp (by cases b <;> decide +kernel)).1
 
 /-- Longer advice would leave unread bits. -/
 private theorem only {z : List Word} {b : Bool} {r : Result} (h : Run F z [[b]] r) :
@@ -30,7 +51,7 @@ private theorem only {z : List Word} {b : Bool} {r : Result} (h : Run F z [[b]] 
     have no : F.run (frame (u :: us) ++ [b]) = none := by
       simp only [frame,List.length_cons,number,List.cons_append]
       cases e : us.length / 2 <;> simp only [number,List.cons_append] <;> apply extra
-    have run : Executes F [frame (u :: us) ++ [b]] r := h.2
+    have run : Executes F [(0,frame (u :: us) ++ [b])] r := h.2
     cases run with
     | step ran _ _ => rw [no] at ran; contradiction
 
@@ -43,7 +64,7 @@ private def R (w : Bool × Bool) (y : Word) := y.head? = some (!w.1)
 private def guess (w : Bool × Bool) (y : Word) := y[1]? == some w.2
 private def Q (w : Bool × Bool) (y : Word) := guess w y = true
 
-private theorem forced : ¬Solves F draws x R 1 (fun r => r.cost.cLoc ≤ 7 ∧ r.compute < 3) := by
+private theorem forced : ¬Solves F draws x R 1 (fun r => r.cost.cLoc ≤ 8 ∧ r.compute < 3) := by
   rintro ⟨z,h⟩
   have no : 1 ≤ hits draws (fun _ => False) := by
     refine Nat.le_trans h (hits.mono _ ?_)
@@ -56,7 +77,7 @@ private theorem half : hits draws (fun w => Q w (answer w)) = 2 := by
   rw [hits.count draws (fun w => w.1 == w.2) (by simp [Q,guess,answer])]
   decide
 
-private theorem hard : ¬IC_le F 7 draws x Q 3 13 := by
+private theorem hard : ¬IC_le F 8 draws x Q 3 14 := by
   rintro ⟨z,h⟩
   have three : 3 ≤ hits draws (fun w => Q w (answer w)) := by
     refine Nat.le_trans h (hits.mono _ ?_)
@@ -65,14 +86,14 @@ private theorem hard : ¬IC_le F 7 draws x Q 3 13 := by
     exact solved
   rw [half] at three; contradiction
 
-private theorem model : Realizes F 7 x (fun _ => True ∧ True) answer 16 := by
-  exact ⟨[[]],fun w _ => ⟨result w.1,two_copies w.1,rfl,by simp [bits,initial,deliver,result,frame,number,x]⟩⟩
+private theorem model : Realizes F 8 x (fun _ => True ∧ True) answer 17 := by
+  exact ⟨[[]],fun w _ => ⟨result w.1,two_copies w.1,rfl,by simp [bits,initial,result,frame,number,x]⟩⟩
 
 private theorem account : Security.Sound (fun _ => True) (id : Bool × Bool → _)
     (fun _ => ¬True) (fun ev => hits draws ev ≤ 0) := by
   simp [Security.Sound,hits,draws]
 
-theorem attainable : IC_le F 7 draws x Q 2 (16-3) := by
+theorem attainable : IC_le F 8 draws x Q 2 (17-3) := by
   apply transfer (N := 3) (R := R) (target := fun _ => True) (ε := 0) account model
     (fun _ _ _ => rfl) forced
   simp [half]
@@ -81,9 +102,9 @@ theorem excluded : hits draws (fun w => True ∧ Q w (answer w)) ≤ 0 + 0 + 2 :
   excludes (R := R) (target := fun _ => True) (N := 3) (ε := 0) (η := 2) account model
     (fun _ _ _ => rfl) forced hard
 
-/-- The transfer gives an upper bound of 13. The exact threshold is four,
+/-- The transfer gives an upper bound of 14. The exact threshold is four,
     including two bits delivered internally. -/
-theorem exact_inputs : IC_le F 7 draws x Q 2 4 ∧ ¬IC_le F 7 draws x Q 1 3 := by
+theorem exact_inputs : IC_le F 8 draws x Q 2 4 ∧ ¬IC_le F 8 draws x Q 1 3 := by
   unfold Q
   rw [IC_le_iff, IC_le_iff, ← search_iff, ← search_iff]
   decide +kernel
@@ -110,8 +131,8 @@ theorem optimal :
   intro z r run
   obtain ⟨z,rfl⟩ := List.length_eq_one_iff.mp run.1
   match z with
-  | [] => rw [Run.deterministic run compute_it]; simp [bits,initial,deliver,frame,number]
-  | [b] => rw [Run.deterministic run (supply_it b)]; simp [bits,initial,deliver,frame,number]
+  | [] => rw [Run.deterministic run compute_it]; simp [bits,initial,frame,number]
+  | [b] => rw [Run.deterministic run (supply_it b)]; simp [bits,initial,frame,number]
   | a :: b :: t =>
     have extra (i j k l : Bool) (v : Word) :
         choice.run (true :: i :: j :: k :: l :: v) = none := by rfl
@@ -121,7 +142,7 @@ theorem optimal :
       · apply extra
       · rename_i i
         cases h : i / 2 <;> simp only [number,List.cons_append] <;> apply extra
-    have ran : Executes choice [frame (a :: b :: t) ++ []] r := run.2
+    have ran : Executes choice [(0,frame (a :: b :: t) ++ [])] r := run.2
     cases ran with
     | step ran _ _ => rw [no] at ran; contradiction
 
@@ -166,9 +187,9 @@ theorem identity (bs : Word) :
       cases b <;> exact ⟨_,rfl,by decide +kernel,by decide +kernel⟩
     obtain ⟨h,ran,send,work⟩ := step
     refine ⟨r.prepend [false,b] [b] h,⟨by simp,?_⟩,by simp [Result.prepend,out],?_⟩
-    · simp only [initial,List.map_cons,deliver,show frame [] = [false] by simp [frame,number],List.cons_append,List.nil_append]
-      apply Executes.step (messages := []) (out := [b]) ran (by simpa using send)
-      rw [deliver_nil]
+    · simp only [initial,List.zipWith_cons_cons,contiguous,List.map_cons,show frame [] = [false] by simp [frame,number],List.cons_append,List.nil_append]
+      apply Executes.step (messages := []) (out := [b]) ran (by simpa [emission] using send)
+
       exact run
     · simp only [Cost.fits,Result.prepend,Cost.prepend,work,List.length_cons,List.length_nil] at bounds ⊢
       omega
