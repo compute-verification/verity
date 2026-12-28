@@ -19,8 +19,8 @@ named device; or a `Prop` still to be proved.
 | PoUS, `Constructions/Pous.lean` | proof of useful space, with the P2 encoding | Core's `Rounds.pous`, `Pous/Graph.lean` | `pous_accepted`, `strategy_one_memory` (one execution, or a collision) | `Pous/Honest.lean` |
 | PoUB, `Constructions/Poub.lean` | proof of useful bandwidth | Core's `Rounds.poub`, `Poub/Graph.lean` | `poub_accepted` (one execution); `sampling_play`, `credited_play` | `Poub/Example.lean` |
 | Network, `Constructions/Network.lean` | network accounting, by signed records | Core's `Rounds.network`, `Network/Graph.lean` | `network_accepted`, `attested_sound` (one execution, on trust in the device) | `Network/Example.lean` |
-| Policy, `Constructions/Policy.lean` | the inference-only policy check | none yet | `sound`, `accepts_iff` (no coin, error 0) | `satisfiable` |
-| Registration, `Constructions/Registration.lean` | the registration log check | none yet | `sound`, `head_binds`; `registeredAtSetup` gives Core's premise | none |
+| Policy, `Constructions/Policy.lean` | the inference-only policy check | `declaredPolicy`, Core's `Rounds.policyCheck`, `Policy/Graph.lean` | `play_accepted`, then `sound`, `accepts_iff` (no coin, error 0) | `satisfiable`; one accepted and one rejected run by evaluation |
+| Registration, `Constructions/Registration.lean` | the registration log check | none yet: it needs a graph with the log and the declaration as two inputs | `sound`, `head_binds`; `registeredAtSetup` gives Core's premise | none |
 | Wipe, `Constructions/Wipe.lean` | the memory attester's wipe | none yet: its messages come from three parties | `relation_or_break`; `erasure` on stated premises | `complete`, `premises_hold` |
 
 Composition is function application: SPOT takes an argument and a sampling design, and knows nothing of Flock. Core's

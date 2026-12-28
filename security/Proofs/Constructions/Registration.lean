@@ -6,58 +6,71 @@ import Proofs.Constructions.Registration.Setup
 import Proofs.Constructions.Registration.Encode
 
 /-!
-# Registration: the deployed check of a registration log (`Core.Registration.check`)
+# Registration: the check of a registration log (`Core.Registration.check`)
 
-## Reader's map
+The developer registers its hardware, its values θ, a compiler and each day's circuit in a log, a sequence of entries
+each of which names the digest of the one before. The check (`accepted`) reads the whole log and the auditor's figures.
+No configuration runs it: neither list has it, and only tests call its executable `core-registration`.
 
-The check against the model's relation (`Verity.Registration.Valid`, `Complete`) and Core's
-(`Security.RegisteredAtSetup`). Every error is 0.
+## (i) What is fixed before what
 
-* `Relation.lean`: `Holds`, the relation, and `Facts`, what theorems read of a valid log (`facts`). `holds_iff_facts` is
-  how `Facts` differs from the deployed `View.Holds`: only on onsite boundary links that state they are unmediated.
-* `Verifier.lean`: `accepted`, the deployed check, and `denote`, the model's log of a deployed one.
-* `Sound.lean`, `Complete.lean`: the theorems below.
-* `Setup.lean`: Core's premise `Security.RegisteredAtSetup` for accepted logs (`registeredAtSetup_of` and its two
-  instances). The check is not yet a graph in Core's language.
-* `Encode.lean`: the format. An entry's canonical JSON determines the entry (`encodes`), and so a head names one log.
+1. The auditor's figures and keys (`Auditor`) and which of the two composites is checked, remote or onsite.
+2. The log, all of it the developer's choice: site, information and declaration entries. Its head is the digest of the
+   last.
 
-Headlines:
+Nothing is drawn. The check sees one finished log, so it does not show that one entry was made before any other event, a
+challenge included: a digest orders the entries among themselves, not in time.
 
-* `sound`: an accepted log's denotation satisfies `Holds`, and the view a protocol reads is the model's.
-* `complete`: a log that satisfies `Holds` and registers no configuration item is accepted.
-* `facts`: a valid log's view holds `Facts`, and the log is chained. The deployed `RegistrationSound` asks `View.Holds`
-  in place of `Facts`, and is false: `not_registrationSound` is a valid onsite log of one host whose uplink states it is
-  unmediated.
-* `head_binds`: two accepted logs with one head are one, or a string one of them hashes collides with one of the other's.
-* `registeredAtSetup`: Core's `RegisteredAtSetup` for runs that share a log's head. `Security.RegisteredAtSetup.agree`
-  then gives that two references to one entry read one value. `registeredAtSetup_of_message`: the same for runs whose
-  message carries the whole log, without `HeadBinds`.
+## (ii) What acceptance establishes
 
-The auditor's figures and keys are public inputs. A builder's compiler is the one its digest names (`compiler`), and
-that this compiler has the registered cap (`Properties.Registration.Caps`) is not checked and not used here.
+Every line has error 0 and none is a probability. The first four are about ONE execution, the rest about two or more.
 
-Imported from the deployed tree: the check, the model (`Definitions.Core.Site`, `Definitions.Registration.View`),
-the site entry's refinement (`Properties.Site.entryValid`, `complete_iff`) and the facts of valid logs
-(`Proofs.Core.Site`).
+* `sound`: the log, read in the model (`denote`), satisfies `Holds`: every entry is valid after those before it, and the
+  registered site is complete against the auditor's figures. The view a protocol reads is the model's. No assumption.
+* `facts`: a valid log's view holds `Facts` (devices known to the auditor within its tolerance, boundary links covered,
+  each value and each day registered once), and its entries are chained. No assumption.
+* `complete`: a log that satisfies `Holds` and registers no configuration item (`Modelled`) is accepted. No assumption,
+  under digests that name the log's things (`Names`), which every accepted log has (`names_of_ran`).
+* `roots_logged`: every gate Policy takes as registered lies under a root of the accepted log. Hypothesis:
+  `DocketLogged`, that the docket's first record registers only what the log does, a `Prop` still to be proved.
+* `head_binds`: two accepted logs with one head are the same log, or an explicit break, two different strings they hash
+  with one SHA-512 digest. No other assumption (`encodes`: an entry's text determines it).
+* `registeredAtSetup`: runs whose logs share a head read one table of registered values. Hypotheses: `clean`, that the
+  explicit break of `head_binds` is absent among them; and `reads`, that each run's registered gates hold their entries,
+  a `Prop` still to be proved. `registeredAtSetup_of_message` needs no `clean`, for runs whose message holds the whole
+  log.
 
-## Assumptions
+No idealized primitive, trusted device or restriction on the adversary's computation is used.
 
-| Name | Taken by | Status |
-|---|---|---|
-| `HeadBinds`: one head names one log, or two hashed strings collide | `registeredAtSetup` | proved (`head_binds`) |
-| `clean`: no two of the runs that share a head have logs that collide under SHA-512 (`Collides`) | `registeredAtSetup` | conditional |
-| `reads`: a run's registered gates hold their entries | both `registeredAtSetup` | conditional; Policy's `registered_of_opened` for the values |
-| `Names`: the model's digests name the log's things | `complete` | proved for every accepted log (`names_of_ran`) |
-| `DocketLogged`: Policy's docket registers what the log does | `roots_logged` | open: no deployed check compares them |
+What acceptance does not establish: that the registered hardware exists or is all there is; that the auditor's figures
+are the hardware's; that a builder's compiler has the registered cap (`Properties.Registration.Caps`); or that the
+values Policy reads are the log's (`DocketLogged`).
 
-## For Core
+## (iii) How Verity uses it
 
-* **No configuration runs this check**: neither remote's list nor onsite's has it, and only tests call its executable.
-* **The check `DocketLogged` needs.** Policy's docket is its own parameter `log` followed by its commitment, the run's
-  record. The deployed list fills that parameter from its statement (`Core.Remote.policyTakes`), and no list runs the
-  registration check, so nothing ties it to a log `accepted` took. In Core's period the place is the policy's verdict
-  (`Rounds.policyCheck`), which reads the declaration alone. That verdict would also have to depend on the round that carries
-  the accepted log, sent before the first challenge, and check, for each entry of the docket's first record, that the log's
-  view holds a θ entry with its value and root. `DocketLogged` is what that comparison decides, and `roots_logged` what it
-  buys.
+`Setup.lean` proves Core's premise `Security.RegisteredAtSetup` for accepted logs. `Security.RegisteredAtSetup.agree`
+then gives that two references to one entry, in any two runs with that setup, read one value. The first missing
+hypothesis is `reads`; Policy's `registered_of_opened` is the step that would give it, from openings. For the run Policy
+checks, `DocketLogged` is missing too: Policy reads its values from a docket, which the deployed lists take from the
+prover's statement (`Core.Remote.policyTakes`), and no deployed check compares that docket with a log.
+
+The check is not yet a graph. It needs one of Core's with two inputs, `Graph I 2`:
+* Input 0 is the whole log, sent by the developer at setup. Input 1 is a period's declaration, sent after it. Both come
+  before the first challenge of any child. The head alone is not enough: the check folds the entries.
+* One turn of the verifier's, a `test` on both. It decodes the log and asks `accepted`; decodes the declaration as
+  Policy's case and asks its check; and, for each value `V` under root `R` that the docket's first record registers,
+  looks in the log's view for a θ entry with that `V` and `R`. That comparison is `DocketLogged`, which has no
+  executable form yet.
+* `Rounds.policyCheck` lacks the first input: its test reads the declaration alone, and `Rounds.period` hands each child
+  only that one message. Without changing Core, the declaration can carry the log and `policyCheck`'s test can do all of
+  this. Setup is then the log read out of the declaration, and `registeredAtSetup_of` takes it so.
+
+## Findings
+
+* The deployed `RegistrationSound` is false (`not_registrationSound`): it asks that every onsite boundary link be
+  certified, and a valid log may instead state why no certifier splits a link. `holds_iff_facts`: that is the only
+  difference between the deployed `View.Holds` and `Facts`.
+
+Files: `Relation` (`Holds`, `Facts`), `Verifier` (`accepted`, `denote`), `Sound`, `Complete`, `Encode` (`encodes`,
+`head_binds`), `Setup`.
 -/
