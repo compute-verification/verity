@@ -3,8 +3,9 @@ import Proofs.Constructions.Pouw.Strategy
 /-!
 # PoUW, the second challenge: from a uniform source to the sample
 
-The second challenge is the source of the sample's key. `SampleUniform` names the step from uniform source bytes to a
-uniform sample of tickets, and `sound_of_sampleUniform` is `sound` over a uniform second challenge under it.
+The second challenge is the source of the sample's key. `SampleWithin` names the distance `η` of the sample a uniform
+source gives from a uniform sample of tickets, and `sound_of_sampleWithin` is `sound` over a uniform second challenge,
+at `DELTA + η`.
 -/
 
 set_option autoImplicit false
@@ -16,23 +17,31 @@ open PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
 open _root_.Pouw (pr)
 open _root_.Pouw.PearlPlus.Sample
 
-/-- **The sample is uniform.** Over a uniform source of `L` bytes, the tickets the check draws for `passes` (the key
-`drawKey` of the source on the run's commitment, then SHA-512's stream `("u", j)` of the key for sample `j`, numbered by
-`uniformOn`) are distributed as `t` independent uniform tickets: every event of the sample is at most as likely as under
-them. **The model**: the streams of a key derived from a uniform source are independent uniform bytes, which nothing
-proves of SHA-512: an idealized primitive, exact of no concrete hash, and no restriction on the prover. **Proved**:
-uniform stream bytes number uniform tickets (`coinBytesGiveUniformTickets`). The interaction could supply real uniform
-bits instead: were the second challenge the `t` streams' `sampleBytes` bytes themselves, `coinBytesGiveUniformTickets`
-alone would give uniform tickets, with no assumption. The deployed function that would change is `draw` (`Run.lean:136`,
-called at `Check.lean:152`), which reads each sample's bytes from a stream of the key (`drawKey`, `Run.lean:133`); and
-the challenge's length would depend on the tickets, which the ticket fixes. -/
-def SampleUniform (passes : List Pass) (t L : ℕ) : Prop :=
+/-- **The sample is within `η` of uniform.** Over a uniform source of `L` bytes, the tickets the check draws for
+`passes` (the key `drawKey` of the source on the run's commitment, then SHA-512's stream `("u", j)` of the key for
+sample `j`, numbered by `uniformOn`) are within `η` of `t` independent uniform tickets: every event of the sample is at
+most `η` likelier than under them. `η` is the distance of the SHA-512-derived sample from uniform at these tickets, a
+number nothing here bounds: the idealization of the hash is an explicit error term, not a hypothesis. `η = 0` is the
+ideal stream, exact of no concrete hash; `η = 1` holds of every hash (`sampleWithin_one`). Uniform stream bytes number
+uniform tickets exactly (`coinBytesGiveUniformTickets`, proved), so `η` is the streams' distance from uniform bytes.
+The interaction could remove `η`: were the second challenge the `t` streams' `sampleBytes` bytes themselves,
+`coinBytesGiveUniformTickets` alone would give uniform tickets. The deployed function that would change is `draw`
+(`Run.lean:136`, called at `Check.lean:152`), which reads each sample's bytes from a stream of the key (`drawKey`,
+`Run.lean:133`); and the challenge's length would depend on the tickets, which the ticket fixes. -/
+def SampleWithin (passes : List Pass) (t L : ℕ) (η : ℝ) : Prop :=
   ∀ E : Sample passes t → Prop,
     pr (fun src : Fin L → Fin 256 => ∃ (key : ByteArray) (c : Sample passes t),
         PouwVerifier.PearlPlus.drawKey (Properties.Spot.bytesOf src) (runCommitment passes) = .ok key ∧
         (∀ j, FlockSoundness.Randomness.uniformOn (ticketTotal (tickets passes))
           (FlockSoundness.Randomness.stream key [.str "u", .int j.1] (sampleBytes (tickets passes))) =
-            some (finSigmaFinEquiv (c j)).val) ∧ E c) ≤ pr E
+            some (finSigmaFinEquiv (c j)).val) ∧ E c) ≤ pr E + η
+
+/-- Every sample is within 1 of uniform: the premise can hold. -/
+theorem sampleWithin_one (passes : List Pass) (t L : ℕ) : SampleWithin passes t L 1 := fun E =>
+  (_root_.Pouw.pr_le_one _).trans (le_add_of_nonneg_left (_root_.Pouw.pr_nonneg E))
+
+theorem SampleWithin.mono {passes : List Pass} {t L : ℕ} {η η' : ℝ} (h : SampleWithin passes t L η) (le : η ≤ η') :
+    SampleWithin passes t L η' := fun E => (h E).trans (by linarith)
 
 /-- An accepted answer's sample is the one its source's key numbers. -/
 theorem numbered {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} {passes : List Pass}
@@ -55,18 +64,19 @@ theorem numbered {i : Input} {opener : ℕ → ℕ → Except String TileOpening
 
 variable {B : Boundary} {P : Params} {select : Message → Option Declaration} {Q R S : Type}
 
-/-- **Soundness over a uniform second challenge**, under `SampleUniform`: for every strategy, declaration and salt, over a
-uniform source of `L` bytes, an accepted run on that source leaves the tiles that are not good more than `epsilon` of
-the tickets with probability at most `DELTA`, or two of the strategy's openings collide. -/
-theorem sound_of_sampleUniform (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r₀ : AcceptedRun B P select}
-    (h₀ : σ.runs d salt r₀) (one : OneOperand r₀.passes) (served : P.testInstance = false) {L : ℕ}
-    (uniform : SampleUniform r₀.passes P.draws L) (ticketed : ticketTotal (tickets r₀.passes) ≠ 0) :
+/-- **Soundness over a uniform second challenge**, the hash's distance from uniform an error term: for every strategy,
+declaration and salt, and every `η` with the sample within `η` of uniform (`SampleWithin`), over a uniform source of `L`
+bytes an accepted run on that source leaves the tiles that are not good more than `epsilon` of the tickets with
+probability at most `DELTA + η`, or two of the strategy's openings collide. -/
+theorem sound_of_sampleWithin (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r₀ : AcceptedRun B P select}
+    (h₀ : σ.runs d salt r₀) (one : OneOperand r₀.passes) (served : P.testInstance = false) {L : ℕ} {η : ℝ}
+    (within : SampleWithin r₀.passes P.draws L η) (ticketed : ticketTotal (tickets r₀.passes) ≠ 0) :
     pr (fun src : Fin L → Fin 256 => ∃ r : AcceptedRun B P select, σ.runs d salt r ∧
         r.decoded.source = Properties.Spot.bytesOf src ∧
-        ¬ TicketShare r₀.passes (σ.notGood d salt H s r₀) (epsilon P.draws r.over DELTA)) ≤ (DELTA : ℝ) ∨
+        ¬ TicketShare r₀.passes (σ.notGood d salt H s r₀) (epsilon P.draws r.over DELTA)) ≤ (DELTA : ℝ) + η ∨
       Rewound (σ.table d salt r₀) := by
   rcases sound H s σ d salt h₀ one served with h | rew
-  · refine .inl (le_trans (_root_.Pouw.pr_mono ?_) ((uniform _).trans h))
+  · refine .inl (le_trans (_root_.Pouw.pr_mono ?_) ((within _).trans (by linarith)))
     rintro src ⟨r, hr, hsrc, hn⟩
     have hp : r.decoded.plan.passes = r₀.passes :=
       (σ.ticketFirst (B := B) (P := P) (select := select) d salt).passes hr h₀
