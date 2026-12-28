@@ -70,7 +70,9 @@ globs = ["evidence.Constructions.Flock.Statement", "evidence.Constructions.Flock
   # the numbered reference run and the bridge from graph execution to it, which only proofs read
   "evidence.Reference.Round", "evidence.Reference.Schedule", "evidence.Proofs.Reference.Schedule",
   "evidence.Proofs.Reference.Interact", "evidence.Proofs.Reference.Bridge",
-  "evidence.Reference.Flock.Rounds", "evidence.Reference.Flock.Session", "evidence.Reference.Flock.Spot"]
+  "evidence.Reference.Flock.Rounds", "evidence.Reference.Flock.Session", "evidence.Reference.Flock.Spot",
+  # a prover answering from its deliveries, which the constructions' strategy theorems read
+  "evidence.Proofs.Reference.Play"]
 
 [[lean_lib]]
 name = "Proofs"
