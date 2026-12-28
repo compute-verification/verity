@@ -1,4 +1,5 @@
 import constructions.ForcedReads.Join
+import constructions.ForcedReads.Earlier
 import security.Definitions.Complexity
 
 /-! What is open, with exact statements, and what is proved toward each.
@@ -7,7 +8,7 @@ import security.Definitions.Complexity
     `Search`: decode calls against the true inverse of a key's permutation, where the headline answers
     a decode away from the pair's word by a function fixed outside the count; the reduction to it is
     proved (`decoded_true`). `YoungDecodes`: a decode of a block not yet credited. `OtherSeeds`: H at the
-    seed of an earlier pass's read. The other open items are prose in the entry. -/
+    seed of an earlier pass's read, reduced to a load (`charged_run`). The other open items are prose in the entry. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Verity.Security Verity.Accounting Verity.PoUS
@@ -254,27 +255,32 @@ def YoungDecodes {n q N r D R Z : Nat} {Call : Type} (family : List (Fin n → F
 
 /-! H at the seed of another pass's read. -/
 
-/-- **Open: every pass's device is answered by the run's H.** ONE execution: every answer every pass's
-    device got from H is the value of `hashRun`, the one function the verifier checks the run with.
-    Proved off the seed events `runShort` counts, but at the seed of an earlier pass's read
-    (`answers_are_hashRun`): a later read's seed is not drawn yet, and it is one an earlier device
-    called H at on a share at most R·P·2^a/Z a pass, counted in `headline`. At an earlier read's seed
-    the count's device is answered by H0, fixed outside the count, where `hashRun` is that read's
-    digest at the word of that read's slot. The device has that seed and digest (they are among what
-    came before the pass), so the run's H there tells it one thing more than H0, whether its word is
-    that read's encoding: a test of a guessed K-bit word against a digest it carried. In the count
-    that bit is a load: a load is any function of the whole memory, so a device that makes one load
-    for each such call, and reads the bit, takes the steps of a device answered by the run's H. So
-    `headline` covers a device that queries H at earlier seeds when each such query is counted among
-    its loads, b bits a query; argued, by that substitution of steps, not a theorem. The theorem to
-    prove: for every device and earlier passes h there is a device of the same `held`, `steps` and
-    `opens`, with one more value of `Load` for each (earlier read, word), whose run against H0 has
-    the `sent` words and the answers of the first's run against `hashRun`, and whose loads are the
-    first's and its H calls at earlier reads' seeds. Caller: `headline`. -/
-def OtherSeeds {N n R Z Q D k Load space b : Nat} (M : Fin (N*n) → Fin Q) (H0 : Fin Z × Fin Q → Fin D)
-    (passes : List (List Event)) (sts : List (Stage N n R Z Q D k Load space b)) (slots : 0 < N*n) : Prop :=
-  ∀ (p : Nat) (st : Stage N n R Z Q D k Load space b), sts[p]? = some st →
-    ∀ e ∈ (st.dev.ends st.z H0 (upTo passes p) slots (M,st.v)).hashed,
-      e.2 = hashRun M H0 passes sts slots e.1.2
+/-- **Open: every pass's device is answered by the run's H.** In the count a device's calls at an
+    earlier pass's read's seed are answered by H0, where the run's H (`hashRun`) is that read's digest
+    at the word of that read's slot. Proved: such a call costs one load of b bits. The device
+    `charged` (`Device.charged`, of the same `held`, `steps`, `opens`, one more value of `Load` for
+    each (earlier read, word)) is a device the headline counts; answered by H0 there, it puts out the
+    words, gets the decode answers and makes the forward calls of `dev` answered there by the run's H
+    (`hashEarlier`), and loads as often as `dev` loads and calls H at an earlier read's seed
+    (`charged_run`); that answer is the read's digest at its slot's word and H0 off it
+    (`charged_answer`). So the headline covers a device that queries H at earlier seeds, each query
+    charged as a load of b bits. The original form (the count's device answered by `hashRun`) is
+    false: there the count's device is answered by H0. Still to prove, ONE execution: with sd, sl, dg
+    the seeds, slots named and digests of the reads of the passes before p, first match first
+    (`table`), and pass p's device `charged` in the run `sts'`, every answer `dev` gets run against
+    `hashEarlier` is `hashRun` of `sts'`, under the seed hypotheses of `answers_are_hashRun`: at an
+    earlier seed by `charged_answer` and `table`; elsewhere `answers_are_hashOf` for that run.
+    Caller: `headline`, with `charged` in place of `dev`. -/
+def OtherSeeds {N n R Z Q D k Load space b J : Nat} (M : Fin (N*n) → Fin Q) (H0 : Fin Z × Fin Q → Fin D)
+    (passes : List (List Event)) (sts' : List (Stage N n R Z Q D k (Load + J*Q) space b)) (slots : 0 < N*n)
+    (p : Nat) (st : Stage N n R Z Q D k Load space b) (sd : Fin J → Fin Z) (sl : Fin J → Fin (N*n)) (dg : Fin J → Fin D) : Prop :=
+  sts'[p]? = some ⟨st.dev.charged sd sl dg H0 (posOf (upTo passes p)),st.z,st.v,st.coin,st.reveal⟩ →
+  Function.Injective st.z →
+  early st.z (st.dev.endsEarlier sd sl dg H0 st.z (upTo passes p) slots (M,st.v)) = false →
+  (∀ q st', p < q → sts'[q]? = some st' → ∀ j,
+    ∀ e ∈ (st.dev.endsEarlier sd sl dg H0 st.z (upTo passes p) slots (M,st.v)).hashed, st'.z j ≠ e.1.2.1) →
+  (table : ∀ c j, earlierAt sd c = some j → hashRun M H0 passes sts' slots c = if c.2 = M (sl j) then dg j else H0 c) →
+  ∀ e ∈ (st.dev.endsEarlier sd sl dg H0 st.z (upTo passes p) slots (M,st.v)).hashed,
+    e.2 = hashRun M H0 passes sts' slots e.1.2
 
 end Verity.ForcedReads
