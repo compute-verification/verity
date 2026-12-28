@@ -20,7 +20,12 @@ open _root_.Pouw.PearlPlus.Sample
 `drawKey` of the source on the run's commitment, then SHA-512's stream `("u", j)` of the key for sample `j`, numbered by
 `uniformOn`) are distributed as `t` independent uniform tickets: every event of the sample is at most as likely as under
 them. **The model**: the streams of a key derived from a uniform source are independent uniform bytes, which nothing
-proves of SHA-512. **Proved**: uniform stream bytes number uniform tickets (`coinBytesGiveUniformTickets`). -/
+proves of SHA-512: an idealized primitive, exact of no concrete hash, and no restriction on the prover. **Proved**:
+uniform stream bytes number uniform tickets (`coinBytesGiveUniformTickets`). The interaction could supply real uniform
+bits instead: were the second challenge the `t` streams' `sampleBytes` bytes themselves, `coinBytesGiveUniformTickets`
+alone would give uniform tickets, with no assumption. The deployed function that would change is `draw` (`Run.lean:136`,
+called at `Check.lean:152`), which reads each sample's bytes from a stream of the key (`drawKey`, `Run.lean:133`); and
+the challenge's length would depend on the tickets, which the ticket fixes. -/
 def SampleUniform (passes : List Pass) (t L : ℕ) : Prop :=
   ∀ E : Sample passes t → Prop,
     pr (fun src : Fin L → Fin 256 => ∃ (key : ByteArray) (c : Sample passes t),

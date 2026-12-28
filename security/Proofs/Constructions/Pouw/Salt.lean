@@ -249,4 +249,45 @@ theorem sound_tied (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r�
     · exact .inr (.inl rew)
   · exact .inr (.inr col)
 
+/-! ## The salt as a function of the declaration and the first challenge -/
+
+/-- **The lemma not proved: a version-2 record's fixed operands are the one retained pass's.** For every input whose
+window record is assembled from `declared` and states version 2, and whose plan has one pass: the fixed operands' root
+of the pairs `declared` registers (`declaredRoots`) is the pass's. It would follow from `tieOf`, which holds every
+operand a pass reads to its registered entry and refuses a registered operand no pass reads (`Tie.lean:170` to
+`Tie.lean:183`), and from `load`, which folds the pass's own operands. With several passes it holds only up to a collision
+of two salts' streams or two folds. `pearl-prove` evaluates it on the honest run with its record. -/
+def WeightsDeclared : Prop :=
+  ∀ (i : Input) (pl : Plan) (declared : Lean.Json) (p : Pass), plan i = .ok pl →
+    i.tie = some (windowOf declared i.coins i.manifests i.rounds) →
+    wVersion (windowOf declared i.coins i.manifests i.rounds) = .ok W_VERSION → pl.passes = [p] →
+    PouwCommit.weightsRoot (declaredRoots declared) = .ok p.weightsRoot
+
+/-- **Soundness, the salt a function of the declaration and the first challenge alone**, under `WeightsDeclared`. Scope:
+a declaration whose record, as assembled, states version 2; one retained pass; a run not of record (the graph gives no
+coin record). The one-pass restriction enters only through `WeightsDeclared`: with several passes each keys the salt by
+its own operands' root. `wr` is the root of the operands the declaration registers, `x` the salt `Coins.saltAt` of the
+challenge at `wr`; the fixed operands are one each by the record (`AcceptedRun.oneOperand`), so nothing here is the
+prover's choice. Kinds of assumption: none on the strategy's computation; two exhibited collisions (`Rewound`,
+`CoinCollision`); the sample is uniform tickets (see `SampleUniform` for a uniform source). -/
+theorem sound_of_weightsDeclared (declared : WeightsDeclared) (H : Q → R) (s : S) (σ : Strategy) (d salt : Message)
+    {r₀ : AcceptedRun Boundary.bytes P select} (h₀ : σ.runs d salt r₀) (served : P.testInstance = false) {k : Coins}
+    (hk : (bytes? salt).bind Coins.ofChallenge? = some k) {w : Lean.Json} (hw : r₀.declared.window = some w)
+    (version : wVersion (windowOf w r₀.decoded.coins r₀.decoded.manifests r₀.declared.rounds) = .ok W_VERSION)
+    {p : Pass} (one : r₀.passes = [p]) {wr : ByteArray} (hwr : PouwCommit.weightsRoot (declaredRoots w) = .ok wr) :
+    (∃ x, k.saltAt wr = .ok x ∧
+      pr (fun c : Sample r₀.passes P.draws => ∃ (r : AcceptedRun Boundary.bytes P select) (n : ℕ), σ.runs d salt r ∧
+        r.Published c n ∧
+        ¬ TicketShare r₀.passes (badTiles (fun _ : S => _root_.Pouw.PearlPlus.Bridge.bytesNat x) (runRoot r₀.passes) H s
+          r₀.passes (σ.table d salt r₀).workload (σ.table d salt r₀).trace) (epsilon P.draws r.over DELTA)) ≤
+        (DELTA : ℝ)) ∨
+      Rewound (σ.table d salt r₀) ∨ ∃ p ∈ r₀.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot) := by
+  have tie : r₀.input.tie = some (windowOf w r₀.decoded.coins r₀.decoded.manifests r₀.declared.rounds) := by
+    simp [AcceptedRun.input, inputOf, hw]
+  have e : wr = p.weightsRoot :=
+    Except.ok.inj (hwr.symm.trans (declared r₀.input r₀.decoded.plan w p r₀.decoded.planned tie version one))
+  rcases sound_tied H s σ d salt h₀ (r₀.oneOperand tie version) served hk with ⟨x, hx, h⟩ | rest
+  · exact .inl ⟨x, e ▸ hx p (one ▸ List.mem_singleton_self p), h⟩
+  · exact .inr rest
+
 end Verity.Constructions.Pouw

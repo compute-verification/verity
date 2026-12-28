@@ -77,6 +77,18 @@ def windowOf (declared : Json) (coins : EpochCoins) (manifests : List Json) (rou
   Json.mkObj [("format", (get? declared "format").getD .null), ("window", (get? declared "window").getD .null),
     ("registered", .arr (calls.toArray ++ own))]
 
+/-- The (operand, root) pairs a record's declared part registers: its `pearl-b/{id}` entries' ids and roots. -/
+def declaredRoots (declared : Json) : List (Nat × ByteArray) :=
+  match get? declared "registered" with
+  | some (.arr es) => es.toList.filterMap fun e =>
+    match get? e "value", get? e "root" with
+    | some (.str v), some (.str r) =>
+      if v.startsWith "pearl-b/" then
+        ((v.splitOn "/")[1]?.bind (·.toNat?)).map fun id => (id, (PouwCommit.pyFromHex r).toOption.getD .empty)
+      else none
+    | _, _ => none
+  | _ => []
+
 /-- The deployed check's input: its parameters, the declaration's fields, the salt's coins, the ticket's manifests and
 the sample's source, the window record assembled from the declaration's part (`windowOf`). -/
 def inputOf (P : Params) (s : Declaration) (coins : EpochCoins) (manifests : List Json) (source : ByteArray) : Input :=

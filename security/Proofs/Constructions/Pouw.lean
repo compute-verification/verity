@@ -82,7 +82,22 @@ Headlines:
 * `sound_tied`: `sound` with the salt `Coins.saltAt` of the first challenge and the passes' fixed operands' root, or a
   collision among the messages hashed in checking the salt coin's openings (`CoinCollision`).
 * `sound_of_sampleUniform`: `sound` over a uniform second challenge of `L` bytes, under `SampleUniform`.
+* `sound_of_weightsDeclared`: `sound_tied` for a declaration with a version-2 record and one retained pass, the salt a
+  function of the declaration and the first challenge alone, under `WeightsDeclared`.
 * `sound_credit`: the scalar summary of `sound`, the bound on the published number (`CreditClaim`).
+
+What each headline for the graph rests on, by kind:
+
+* no assumption, of every prover and every transcript: `pearl_accepted`, `AcceptedRun.salt_tied`'s and `sound`'s
+  statements as disjunctions;
+* an exhibited collision, a disjunct and not an assumption: `Rewound` (two of the strategy's openings) in `sound`, and
+  `CoinCollision` (the salt coin's openings) in `salt_tied` and `sound_tied`;
+* an idealized primitive: `SampleUniform`, in `sound_of_sampleUniform` alone; `sound` itself is over uniform tickets;
+* a lemma about the deployed check not proved here, taken as a named hypothesis: `WeightsDeclared`, in
+  `sound_of_weightsDeclared`, evaluated on the honest run with its record by `pearl-prove`; and the numbering of the
+  log's turns, in `Strategy.runs_of_ordered`;
+* a conjecture on the cost of computations: none is stated here;
+* a restriction on the prover's computation: none. `sound` is for every `Strategy`.
 
 Two forms of the bound. `published_good` takes a trace τ behind the roots as given (`Committed`). `published_answers` needs
 none: the run's commitment is sent before the sample's coin is flipped (`RunSpec.afterOrder`: `RUN` at place 1,
@@ -197,10 +212,8 @@ What no check establishes:
   read (`Load.lean:277`); `tieOf` holds the union of the passes' operands to W's `pearl-b/` entries (`Tie.lean:170`); and
   the passes share the salt (`Check.lean:162`), each keyed by its own root. So every pass reads all of W's operands unless
   two salts' streams or two folds of roots collide. The lemma that would make the salt a function of the declaration and
-  the challenge alone: *for every input `i`, plan `pl`, record `w` and pass `p`, if `plan i = .ok pl`, `i.tie = some w`,
-  `wVersion w = .ok W_VERSION` and `p ∈ pl.passes`, then `p.weightsRoot` is `PouwCommit.weightsRoot` of the pairs
-  (operand, root) of `w`'s `pearl-b/` entries, or such a collision exists*. Its caller would be `sound_tied`, at
-  `p.weightsRoot`. For one pass no collision enters.
+  the challenge alone is `WeightsDeclared` (`Salt.lean`), stated for one retained pass, where no collision enters, and
+  taken as a hypothesis by `sound_of_weightsDeclared`.
 
 ## What the prover chooses
 

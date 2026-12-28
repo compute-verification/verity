@@ -50,6 +50,12 @@ def main (args : List String) : IO Unit := do
       recordedVerdict d first challenge ticket (source 0) evidence ofRecord
     let a ← run first false
     say s!"with its record, {(a.tie.map (·.tables)).getD 0} values tied, operands untied {(a.tie.bind (·.weights)).isSome}" a
+    let same ← timed "operands' root" fun _ => do
+      let .arr manifests ← Core.canonicalJson ticket | throw "the ticket is a list"
+      match load (← epoch challenge).1 manifests[0]! with
+      | .ok p => pure ((PouwCommit.weightsRoot (declaredRoots first)).toOption == some p.weightsRoot)
+      | .error r => throw r.reason
+    IO.println s!"the root of the operands the declaration registers is the pass's: {same}"
     say "of record" (← run first true)
     if args.contains "graph" then
       let message := bits ((Flock.canon first).toOption.getD "").toUTF8
