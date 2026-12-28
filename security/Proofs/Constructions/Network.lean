@@ -7,7 +7,6 @@ import Proofs.Constructions.Network.Complete
 import Proofs.Constructions.Network.RowsComplete
 import Proofs.Constructions.Network.Span
 import Proofs.Constructions.Network.SpanSound
-import Proofs.Constructions.Network.Adapter
 
 /-!
 # Network accounting
