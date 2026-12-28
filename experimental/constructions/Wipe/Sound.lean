@@ -295,4 +295,16 @@ theorem kept_before_coins :
     simp [early,cnt,step,Strategy.record,StateT.run,turn,Action.respond,PrivateInput.respond,Device.inputs,
       secret,mark,NETWORK,ATTESTER,PROVER]
 
+/-- **A wipe that is not counted certifies nothing**, whatever the run: it publishes every declared
+    bit of memory as what may survive, since no attester counts what the server sent out. -/
+theorem uncounted_certifies_nothing (uncounted : P.counted = false) (egress : Option Nat) :
+    published P egress = ⟨false, memoryBits P⟩ := by
+  simp [published,uncounted]
+
+/-- **What the counted wipe adds**: with the network attester's count e and a ratio that samples, an
+    accept publishes a certified bound, `threshold` + e bits. -/
+theorem counted_certifies (counted : P.counted = true) (ratio : 0 < P.ratio) (reads : 0 < P.reads)
+    (sampled : samples P.ratio P.reads = true) (e : Nat) : published P (some e) = ⟨true, threshold P + e⟩ := by
+  simp [published,counted,ratio,reads,sampled]
+
 end Constructions.Wipe
