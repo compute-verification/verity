@@ -84,6 +84,16 @@ def circuit (h : History Op n) : CircuitDescription Op where
   outputCount := h.outputs.length
   output := h.outputs.get
 
+/-- No executed primitive disappears during unrolling. Branch selection
+    and copying are separate from the count of computed gates. -/
+def operations : {k : Nat} → History Op k → Nat
+  | _, .start _ => 0
+  | _, .input h _ _ | _, .emit h _ => h.operations
+  | _, .apply h _ _ _ => h.operations + 1
+
+/-- One bit per gate, including inputs, in execution order. -/
+def trace (h : History Op n) : List Bool := List.ofFn h.value
+
 def inputs (h : History Op n) : Bits n :=
   fun i => if h.circuit.computed i then false else h.value i
 

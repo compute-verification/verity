@@ -24,13 +24,6 @@ theorem Extends.trans {k} {h : History Op n} {t : History Op m} {z : History Op 
   ⟨Nat.le_trans a.size b.size,fun i => (b.gates (i.castLE a.size)).trans (a.gates i),
     fun i => (b.values (i.castLE a.size)).trans (a.values i),a.messages.trans b.messages⟩
 
-/-- No executed primitive disappears during unrolling. Branch selection
-    and copying are separate from the count of computed gates. -/
-def operations : {k : Nat} → History Op k → Nat
-  | _, .start _ => 0
-  | _, .input h _ _ | _, .emit h _ => h.operations
-  | _, .apply h _ _ _ => h.operations + 1
-
 private def isOperation : {i : Nat} → Gate Op i → Bool
   | _, .input => false
   | _, .apply .. => true
@@ -88,11 +81,7 @@ def advance (q : State eval) (e : Event) : Option (State eval) :=
   | .receive s next, .deliver t b =>
     if s = t then some (ready eval next (q.history.input t b) (q.history.take eval q.valid t b))
     else none
-  | .send i next, .transmit => some (ready eval next (q.history.emit i) (by
-      intro g
-      have v := q.valid g
-      simp only [CircuitDescription.correctAt,History.circuit,History.gate,History.value] at v ⊢
-      cases e : q.history.gate g <;> rw [e] at v <;> exact v))
+  | .send i next, .transmit => some (ready eval next (q.history.emit i) (q.history.transmit eval q.valid i))
   | _, _ => none
 
 def run (q : State eval) (events : List Event) := events.foldlM advance q

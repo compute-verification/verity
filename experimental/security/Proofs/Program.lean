@@ -57,6 +57,13 @@ theorem calculate (h : History Op n) (ok : Valid eval h) (op : Op a) (args : Fin
     rw [snoc_old]
   | cast i => exact earlier eval ok (by simp [gate]) (by simp [value]) i
 
+theorem transmit (h : History Op n) (ok : Valid eval h) (i : Fin n) :
+    Valid eval (h.emit i) := by
+  intro g
+  have v := ok g
+  simp only [CircuitDescription.correctAt,circuit,gate,value] at v ⊢
+  cases e : h.gate g <;> rw [e] at v <;> exact v
+
 theorem evaluates (h : History Op n) (ok : Valid eval h) :
     h.circuit.evaluate eval h.inputs = h.value :=
   h.circuit.evaluate_eq eval h.inputs h.value ok fun i hi => by simp [inputs,hi]
