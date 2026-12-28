@@ -12,7 +12,7 @@ It differs from the modelled prover in this:
 * the rank check is `Frame.maskRank`: `FlockArgument.Prover.maskRank_iff`;
 * the products `A·z` and `B·z` are `mulSparse`: `traceFast_eq`, where no column lies in two ranges, which it checks;
 * the session runs once, on coins fixed in advance, and its messages are laid out as `msgsOfRun` does: `runAt_once` for
-  Flock with masking and VEIL, no theorem for plain Flock;
+  Flock with masking and VEIL, `run_entries` for plain Flock where the session ran;
 * the session's record text, which Core's run does not read, is empty. -/
 
 open Flock Verity Verity.Flock Verity.Flock.Argument
