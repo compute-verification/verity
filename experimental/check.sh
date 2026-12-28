@@ -92,7 +92,7 @@ esac
 argument=(security/Definitions/Argument security/Definitions/Protocols/{Circuit,Sampled,Layout})
 relation=(security/Proofs/{Argument,Counting} security/Proofs/Protocols/{Circuit,Embedding,Reference,Sampled})
 # An argument's run is its graph executed against any handler.
-execution=(security/Properties/Argument)
+execution=(security/Properties/Argument security/Proofs/Protocols/Indexed)
 # The numbered loop is private to the proofs. The bridge reads a graph's
 # execution through it, and Flock's turns are its first instance.
 bridge=(evidence/Proofs/Reference/{Interact,Bridge})
