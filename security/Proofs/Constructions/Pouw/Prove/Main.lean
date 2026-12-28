@@ -3,9 +3,9 @@ import Proofs.Constructions.Pouw.Prove.Play
 /-!
 # The two runs, evaluated
 
-The deployed check evaluated on the prover's bytes, not a kernel proof. From `security/Proofs`, after building this module:
+The deployed check evaluated on the prover's bytes, not a kernel proof. From `security/Proofs`:
 
-    lake env lean --run Constructions/Pouw/Prove/Main.lean K DRAWS [graph] [wrong]
+    lake exe pearl-prove K DRAWS [graph] [wrong]
 
 K is the call's depth: 1,024 or more, or 256, the one lesser depth the served scheme takes.
 -/
@@ -42,12 +42,14 @@ def main (args : List String) : IO Unit := do
   IO.println s!"ticket {ticket.size} bytes, openings {evidence.size} bytes"
   say "honest, m = 16, n = 64" (← timed "check" fun _ => verdict d challenge ticket (source 0) evidence)
   if args.contains "graph" then
-    let out ← timed "graph" fun _ => .ok (played d ⟨one, tapes, challenge⟩ (source 0))
+    let out ← timed "graph" fun _ => .ok (played d ⟨one, tapes⟩ challenge (source 0))
     IO.println s!"graph's output: {out}"
   if args.contains "wrong" then
     let two ← timed "workload" fun _ => workload 16 k 128
     for (label, edit) in [("honest, n = 128", id), ("one word of tile 1 wrong", flipped)] do
-      let (c, passes) ← timed "retained" fun _ => retained edit d two tapes challenge
+      let (c, passes) ← timed "retained" fun _ => do
+        let c ← epoch challenge
+        pure (c.1, ← retained edit d two tapes c)
       let ticket ← timed "ticket" fun _ => Prove.ticket passes
       for i in [0:4] do
         let evidence ← timed "openings" fun _ => openings d c passes (source i)

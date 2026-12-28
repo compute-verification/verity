@@ -33,17 +33,17 @@ def tapes : Tapes where
   operands := tape "operands' secret".toUTF8
   passes s := tape ("pass secret ".toUTF8 ++ be8 s)
 
-/-- The challenge: any 448 bytes. -/
-def challenge : ByteArray := stream "challenge".toUTF8 [] COINS_BYTES
+/-- The verifier's first message: any 224 bytes. -/
+def challenge : ByteArray := stream "challenge".toUTF8 [] CHALLENGE_BYTES
 
-/-- The sample's source numbered `i`: any 32 bytes. -/
+/-- The sample's source numbered `i`: any 32 bytes, the width the deployed verifier draws. -/
 def source (i : Nat) : ByteArray := stream "sample".toUTF8 [.int i] 32
 
 /-- The deployed check on a run's bytes, as its verdict. -/
 def verdict (d : Declared) (challenge ticket sample evidence : ByteArray) : Except String RunAnswer := do
   let .arr manifests ← Core.canonicalJson ticket | throw "the ticket is a list"
   let input : Input :=
-    { coins := (← coins challenge).1, manifests := manifests.toList, draws := d.draws, source := some sample,
+    { coins := (← epoch challenge).1, manifests := manifests.toList, draws := d.draws, source := some sample,
       testInstance := d.scheme != {} }
   let blobs ← unframed evidence
   let e ← Protocol.evidenceOf blobs[0]!

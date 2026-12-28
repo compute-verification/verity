@@ -30,7 +30,7 @@ def digests (p : Pass) : List ByteArray :=
   [p.salt, p.weightsRoot, p.transcriptRoot, p.recordsRoot] ++ p.weightRoots.map (·.2) ++ p.rootsA ++ p.yRoots.map (·.getD .empty)
 
 #guard
-  match retained id declared one zeros challenge with
+  match coins challenge >>= fun c => do pure (c.1, ← retained id declared one zeros c) with
   | .error _ => false
   | .ok (c, passes) =>
     c.root == honestCoins.root && match passes with

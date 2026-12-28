@@ -23,16 +23,15 @@ namespace Verity.Constructions.Pouw.Prove
 open PouwCommit PouwVerifier.PearlPlus
 open Lean (Json)
 
-/-- The run's passes under the challenge, with each call's product changed by `edit`: the identity for the honest prover. -/
-def retained (edit : Computed → Computed) (d : Declared) (w : Workload) (t : Tapes) (challenge : ByteArray) :
-    Except String (CoinCommitment × List Retained) := do
-  let (commitment, opens) ← coins challenge
+/-- The run's passes under the epoch's coins, with each call's product changed by `edit`: the identity for the honest prover. -/
+def retained (edit : Computed → Computed) (d : Declared) (w : Workload) (t : Tapes)
+    (coins : CoinCommitment × (ByteArray → CoinOpening)) : Except String (List Retained) := do
+  let (commitment, opens) := coins
   let bs ← operands w t.operands
   let opening := opens bs.root
   let salt ← saltOf commitment opening.coin bs.root
   let calls ← multiply d w bs salt
-  let passes ← calls.zipIdx.mapM fun (cs, s) => retain d bs commitment opening salt (cs.map edit) (t.passes s)
-  pure (commitment, passes)
+  calls.zipIdx.mapM fun (cs, s) => retain d bs commitment opening salt (cs.map edit) (t.passes s)
 
 /-- The ticket: the canonical JSON list of the passes' manifests. -/
 def ticket (passes : List Retained) : Except String ByteArray := do
@@ -68,11 +67,11 @@ def openings (d : Declared) (commitment : CoinCommitment) (passes : List Retaine
 
 /-- **The prover's first answer**: the ticket for the challenge. -/
 def commit (d : Declared) (w : Workload) (t : Tapes) (challenge : ByteArray) : Except String ByteArray := do
-  ticket (← retained id d w t challenge).2
+  ticket (← retained id d w t (← epoch challenge))
 
 /-- **The prover's second answer**: the openings of the tiles the sample names, under the ticket `commit` gives. -/
 def open_ (d : Declared) (w : Workload) (t : Tapes) (challenge sample : ByteArray) : Except String ByteArray := do
-  let (c, passes) ← retained id d w t challenge
-  openings d c passes sample
+  let coins ← epoch challenge
+  openings d coins.1 (← retained id d w t coins) sample
 
 end Verity.Constructions.Pouw.Prove
