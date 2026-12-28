@@ -417,4 +417,24 @@ theorem credited_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b 
     (Finset.univ.filter fun κ : CoinString => Overcredits p c P κ.coins).card * 2 ^ 40 ≤ Fintype.card CoinString :=
   count_strings _ (fun _ _ h => overcredits_congr h) _ fun extra => pooled_words decoded p P extra
 
+set_option linter.constructorNameAsVariable false in
+open Classical in
+/-- **The deployed credit on the evidence the prover relays.** COUNT over the attester's coins, for any one prover and any
+evidence `e κ` it relays: the strings on which the deployed check accepts it, its close is not broken, and it credits
+more than 8,224 bytes for each answered receipt of the session it replays to, are at most `2^-40` of all. `Signs`: the
+attester's device signs its own log and nothing else under the session's key. -/
+theorem relayed_credited_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
+    (P : Prover) (e : CoinString → P2Protocol.Evidence) (S : CoinString → Closes)
+    (hd : ∀ κ, Verity.Constructions.Poub.Decoded (e κ).log) (hS : ∀ κ : CoinString, Signs p c P κ.coins (S κ)) :
+    (Finset.univ.filter fun κ : CoinString => ¬ CloseBreak p c (S κ) (e κ) ∧ ∃ out prof s,
+      verify p c (e κ) = .accept out prof ∧ P2Protocol.replay p c (e κ) = .ok s ∧
+        P2.UNIT_BYTES * answers c p.notBeforeNs P κ.coins s < out.qBytes).card * 2 ^ 40 ≤ Fintype.card CoinString := by
+  refine le_trans (Nat.mul_le_mul_right _ (Finset.card_le_card fun κ h => ?_)) (credited_point decoded p P)
+  rw [Finset.mem_filter] at h ⊢
+  refine ⟨@Finset.mem_univ _ _ κ, ?_⟩
+  obtain ⟨-, hb, out, prof, s, ok, hs, over'⟩ := h
+  obtain ⟨x, acc, hk⟩ := kept_of_close (hS κ) (hd κ) ok hb
+  obtain rfl := replay_kept acc.1 hk hs
+  exact ⟨x, acc.1, e κ, out, prof, hk, ok, over'⟩
+
 end Verity.Constructions.Poub.Library
