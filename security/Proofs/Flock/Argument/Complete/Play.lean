@@ -4,9 +4,8 @@ import Proofs.Flock.Argument.Play
 /-!
 # Completeness of Flock on Core's execution
 
-`complete_of_fitted` with the run taken from Core's `Rounds.Execution.play` of the session's graph. The honest prover
-is `honestReply` as a function of the messages delivered to its turn (`honestArgs`): in the session each of its turns is
-delivered every earlier message, so their number is the turn's position.
+`complete_of_fitted_play`: a probability over the live coins that Core's `play` of the session's graph, against the
+honest prover, returns the verdict one.
 -/
 
 namespace FlockArgument
@@ -20,8 +19,7 @@ open Rounds.Execution (Strategy)
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-- **The honest prover as a function of the messages delivered to its turn**: `honestReply` at the position their
-number names. -/
+/-- The honest prover as a function of the messages delivered to its turn, whose number is the turn's position. -/
 def honestArgs (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (ρ : ByteArray × Tape) (xs : List Message) : Option Message :=
   match honestReply H s t w ρ xs.length ⟨"prover", [], .none, fun _ _ => none, false⟩ xs with
@@ -36,10 +34,8 @@ theorem playAt_honest (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : B
   rw [accepts_eq_with, acceptsWith, ← runAtWith_args _ s first ω fun _ _ => rfl]
   exact playAtWith_accepted _ s first _ ω
 
-/-- **Completeness of the plain argument on Core's execution.** `complete_of_fitted` with the run Core's `play`: on
-every witness that satisfies the statement `t` the setup returned and at every tape, Core's run of the session's
-graph against the table the honest prover induces returns the verdict one with probability at least
-`1 - 2 (m - 13) / 2^128` over the live coins. -/
+/-- Completeness of Flock on Core's execution, over the live coins, on every witness that satisfies the statement and at
+every tape. No assumption; `PlanAgrees` and `Served` are decidable. -/
 theorem complete_of_fitted_play {p : Plain.Profile} {sample : Json} {s : Setting} (h : fitted p sample = .ok s)
     (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hserved : Served s) :
     ∃ t, Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
