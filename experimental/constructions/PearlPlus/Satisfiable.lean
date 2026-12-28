@@ -180,4 +180,54 @@ theorem satisfiable : ∃ (S : Scheme) (saltBits sampleBits : Nat) (σ : Strateg
   simp only [messages, List.length_map, List.length_range, Uniform.C1]
   decide
 
+theorem nodup_seqs (W : Nat) : ∀ t, (seqs W t).Nodup
+  | 0 => by simp [seqs]
+  | t+1 => by
+    refine List.pairwise_flatMap.mpr ⟨fun n _ => (nodup_seqs W t).map _ fun a a' ne e => ne (List.cons.inj e).2,
+      List.nodup_range.imp fun {n n'} ne x mx y my e => ?_⟩
+    obtain ⟨a, -, rfl⟩ := List.mem_map.mp mx
+    obtain ⟨a', -, rfl⟩ := List.mem_map.mp my
+    exact ne (List.cons.inj e).1
+
+/-- **`SampleUniform` is false**, of every scheme, at any draw and any sources: one source's sample is hit
+    once, which at more tickets than sources is already above its share. The prover picks the ticket and with
+    it the total, so η is 0 for some provers (`satisfiable`) and for no scheme against all of them. -/
+theorem sampleUniform_false (S : Scheme) (t : Nat) (pos : 0 < t) (sources : List Message) (some : sources ≠ []) :
+    ¬SampleUniform S t sources := fun uniform => by
+  obtain ⟨c, mem⟩ := List.exists_mem_of_ne_nil _ some
+  have at_ := uniform [] (sources.length + 1) (Nat.succ_pos _)
+    (fun s => s = S.sample (unword c) [] (sources.length + 1))
+  have hit : 0 < hits sources (fun c2 => S.sample (unword c2) [] (sources.length + 1) =
+      S.sample (unword c) [] (sources.length + 1)) :=
+    List.countP_pos_iff.mpr ⟨c, mem, by simp⟩
+  have once : hits (seqs (sources.length + 1) t) (fun s => s = S.sample (unword c) [] (sources.length + 1)) ≤ 1 := by
+    unfold hits
+    rw [List.countP_eq_length_filter]
+    exact List.Nodup.length_le_of_subset ((nodup_seqs _ t).sublist List.filter_sublist) (l₂ := [S.sample (unword c) [] (sources.length + 1)])
+      fun s m => by simpa using (List.mem_filter.mp m).2
+  have wide : sources.length + 1 ≤ (sources.length + 1) ^ t := Nat.le_self_pow (Nat.ne_of_gt pos) _
+  have low := Nat.le_mul_of_pos_left ((sources.length + 1) ^ t) hit
+  have high := Nat.mul_le_mul_right sources.length once
+  simp only [Nat.zero_mul, Nat.add_zero, Nat.one_mul] at at_ high
+  have at_ : _ ≤ _ := at_
+  omega
+
+/-- **`Direct` holds**: tickets that are the source's own digits, k bits each, under a ticket of 2^k tickets. -/
+theorem direct (k t : Nat) : Direct k t := by
+  have same : ∀ (t c : Nat), ((List.range t).map fun j => c / 2 ^ (k * j) % 2 ^ k) = digits (2 ^ k) t c := by
+    intro t
+    induction t with
+    | zero => intro c; rfl
+    | succ t ih =>
+      intro c
+      rw [List.range_succ_eq_map, List.map_cons, List.map_map, digits, ← ih (c / 2 ^ k)]
+      simp only [Nat.mul_zero, Nat.pow_zero, Nat.div_one]
+      congr 1
+      refine List.map_congr_left fun j _ => ?_
+      simp only [Function.comp_apply, Nat.mul_succ, Nat.div_div_eq_div_mul, ← Nat.pow_add, Nat.add_comm k]
+  intro E
+  simp only [same]
+  rw [Nat.pow_mul, digits_uniform, List.length_range]
+  simp
+
 end Constructions.PearlPlus
