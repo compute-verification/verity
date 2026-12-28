@@ -1,4 +1,4 @@
-import constructions.PoUS.Numbers
+import constructions.PoUS.Open
 
 /-! # Proof of useful space
 
