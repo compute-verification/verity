@@ -147,9 +147,8 @@ def treeOut : OpenWire → Option Unit
   | .next => some ()
   | _ => none
 
-/-- After level a's lane rounds: commit to level a + 1, sample it twice, and
-    answer level a's queries. -/
-def riseFlow {O : Type} (sch : _root_.Flock.Schedule) (a : Nat) (rest : Flow Kind.type OpenWire O) :
+/-- Commit to level a + 1's table, and send its cap. -/
+def commitFlow {O : Type} (sch : _root_.Flock.Schedule) (a : Nat) (rest : Flow Kind.type OpenWire O) :
     Flow Kind.type OpenWire O :=
   let lv := lvl sch (a + 1)
   Flow.bind .table (.unary "table" .words .elements fun (w : Array F256) => pure (tableOf w)) #v[.word] <|
@@ -157,15 +156,25 @@ def riseFlow {O : Type} (sch : _root_.Flock.Schedule) (a : Nat) (rest : Flow Kin
   Flow.bind .salt (.unary "level salts" .layers .files fun (ss : Array (Array ByteArray)) => pure ss[a + 1]!) #v[.salts] <|
   Flow.sub (treeFlow ms lv.cap lv.d) treeReadsO treeOut <|
   Flow.bind .sent (.binary "send cap" .committed .sent .sent fun (cm : Committed) (s : Sent) => pure (s.cap cm.cap))
-    #v[.next,.sent] <|
-  Flow.rounds (n := 2) (fun _ => sampleFlow (remaining sch a)) frontReads frontCarry frontLeaves <|
-  askFlow ms (lvl sch a) <|
-  joinFlow <|
+    #v[.next,.sent] rest
+
+/-- Keep the new level's commitment and the old level's openings. -/
+def recordFlow {O : Type} (rest : Flow Kind.type OpenWire O) : Flow Kind.type OpenWire O :=
   Flow.bind .caps (.binary "add cap" .layers .committed .layers fun (cs : Array (Array ByteArray)) (cm : Committed) =>
     pure (cs.push cm.cap)) #v[.caps,.next] <|
   Flow.bind .proofs (.binary "add proof" .proofs .openings .proofs fun (ps : Array LevelProof) (o : LevelProof) =>
     pure (ps.push o)) #v[.proofs,.opened] <|
   Flow.bind .held (.unary "held" .committed .committed fun (cm : Committed) => pure cm) #v[.next] rest
+
+/-- After level a's lane rounds: commit to level a + 1, sample it twice, and
+    answer level a's queries. -/
+def riseFlow {O : Type} (sch : _root_.Flock.Schedule) (a : Nat) (rest : Flow Kind.type OpenWire O) :
+    Flow Kind.type OpenWire O :=
+  commitFlow ms sch a <|
+  Flow.rounds (n := 2) (fun _ => sampleFlow (remaining sch a)) frontReads frontCarry frontLeaves <|
+  askFlow ms (lvl sch a) <|
+  joinFlow <|
+  recordFlow rest
 end Parts
 
 section Level
