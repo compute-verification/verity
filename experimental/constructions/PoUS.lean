@@ -1,4 +1,5 @@
 import constructions.PoUS.Sound
+import constructions.PoUS.Count
 
 /-! # Proof of useful space
 
