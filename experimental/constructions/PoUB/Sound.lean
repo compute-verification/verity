@@ -69,7 +69,7 @@ theorem store_or_break (S : Scheme) (D : Session) (store : Nat → Nat)
 
 /-! Fixed before. A message is a function of the attester's coins before it. -/
 
-private theorem length_turn (σ : Strategy) (ω : Nat → Nat) (h : Log) (a : ∀ n, Action Ask n) :
+theorem length_turn (σ : Strategy) (ω : Nat → Nat) (h : Log) (a : ∀ n, Action Ask n) :
     (turn σ "prover" (coins ω) h a).length = h.length + 1 := by simp [turn_eq]
 
 private theorem turns_fixed (S : Scheme) (σ : Strategy) (u w : Nat → Nat) :
@@ -109,7 +109,7 @@ theorem fixed_before (S : Scheme) (D : Session) (σ : Strategy) (m : Nat) :
   simp only [List.length_nil,Nat.zero_add,List.length_take] at lt
   exact congrFun same ⟨coinNo i,by unfold coinNo; omega⟩
 
-private theorem said_fold (σ : Strategy) (ω : Nat → Nat) : ∀ (as : List (∀ n, Action Ask n)) (h : Log),
+theorem said_fold (σ : Strategy) (ω : Nat → Nat) : ∀ (as : List (∀ n, Action Ask n)) (h : Log),
     ∃ l, said (as.foldl (turn σ "prover" (coins ω)) h) = said h ++ l ∧ l.length = as.length
   | [], h => ⟨[],by simp,rfl⟩
   | a :: as, h => by
@@ -157,5 +157,96 @@ theorem words_fixed (S : Scheme) (D : Session) (σ : Strategy) (u w : Nat → Na
   have at_ : ∀ ω, (transcript S D σ ω)[i]? = (said (logAt S D σ ω (i+1)))[i]? := fun ω => by
     rw [← transcript_take,List.getElem?_take_of_lt (Nat.lt_succ_self i)]
   rw [words_getD,words_getD,at_ u,at_ w,log]
+
+/-! The closing coin the verifier reads is the attester's. -/
+
+theorem length_logAt (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :
+    (logAt S D σ ω m).length = min m (4 * D.windows + 2) := by
+  unfold logAt moves
+  have : ∀ (as : List (∀ n, Action Ask n)) (h : Log),
+      (as.foldl (turn σ "prover" (coins ω)) h).length = h.length + as.length := by
+    intro as
+    induction as with
+    | nil => intro h; rfl
+    | cons a as ih => intro h; rw [List.foldl_cons,ih,length_turn]; simp; omega
+  rw [this]
+  simp [kinds]
+
+theorem length_said_logAt (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :
+    (said (logAt S D σ ω m)).length = min m (4 * D.windows + 2) := by
+  obtain ⟨l,eq,len⟩ := said_fold σ ω (moves S "prover" "attester" ((kinds D.windows).take m)) []
+  unfold logAt
+  rw [eq]
+  simp [said,len,moves,kinds]
+
+/-- What the verifier reads of a coin: its low bits, as many as the coin's width. -/
+def read (S : Scheme) (c : Nat) : Nat := unword (word S.coinWidth c)
+
+private theorem head_dec_word (w c : Nat) : (dec w (word w c)).headD 0 = unword (word w c) := by
+  cases w with
+  | zero => rfl
+  | succ w =>
+    have len : (word (w+1) c).length = w+1 := by simp [word]
+    unfold dec
+    rw [len]
+    generalize eq : word (w+1) c = m at len
+    cases m with
+    | nil => cases len
+    | cons b m =>
+      simp only [decN,List.headD_cons]
+      rw [List.take_of_length_le (by rw [len]; exact Nat.le_refl _)]
+
+private theorem mapM_take {A : Type} : ∀ (xs : List (Option A)) (ms : List A) (m : Nat),
+    xs.mapM id = some ms → (xs.take m).mapM id = some (ms.take m)
+  | _, _, 0, _ => by simp
+  | [], ms, _+1, all => by simp at all; simp [all]
+  | none :: _, _, _+1, all => by simp at all
+  | some x :: xs, ms, m+1, all => by
+    cases rest : xs.mapM id with
+    | none => simp [List.mapM_cons,rest] at all
+    | some ms' =>
+      simp [List.mapM_cons,rest] at all
+      subst all
+      simp [List.mapM_cons,mapM_take xs ms' m rest]
+
+/-- **A window's closing coin, as an accepted run's verifier reads it, is the attester's coin
+    numbered 2t + 2.** ONE execution, any strategy. -/
+theorem closing_coin (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat)
+    (ok : verdict S D σ ω = some [true]) {t : Nat} (lt : t < D.windows) :
+    (window D (words S D σ ω) t).coin = read S (ω (2 * t + 2)) := by
+  obtain ⟨⟨ms,all⟩,-⟩ := accepted S D σ ω ok
+  show ((words S D σ ω).getD (closingIx t) []).headD 0 = _
+  have kind : (kinds D.windows)[4 * t + 3]? = some .coin := by
+    unfold kinds
+    rw [List.getElem?_map,List.getElem?_range (by omega)]
+    simp only [Option.map_some,kindAt]
+    split
+    · omega
+    · split
+      · omega
+      · rfl
+  have step : logAt S D σ ω (4 * t + 4) =
+      turn σ "prover" (coins ω) (logAt S D σ ω (4 * t + 3)) (Kind.action S "prover" "attester" .coin) := by
+    unfold logAt moves
+    rw [List.take_add_one,kind]
+    simp
+  have len := length_logAt S D σ ω (4 * t + 3)
+  have slen := length_said_logAt S D σ ω (4 * t + 3)
+  rw [Nat.min_eq_left (by omega)] at len slen
+  have args : (some [] :: said (logAt S D σ ω (4 * t + 3))).mapM id = some ([] :: ms.take (4 * t + 3)) := by
+    rw [← transcript_take,List.mapM_cons,mapM_take _ ms _ all]
+    rfl
+  have msg : (transcript S D σ ω)[4 * t + 3]? = some (some (word S.coinWidth (ω (2 * t + 2)))) := by
+    rw [← List.getElem?_take_of_lt (Nat.lt_succ_self _),transcript_take,step,said_turn,
+      List.getElem?_append_right (by omega),slen,Nat.sub_self]
+    have wd : widthAt S (4 * t + 3) = S.coinWidth := by unfold widthAt; split <;> first | rfl | omega
+    have no : coinNo (4 * t + 3) = 2 * t + 2 := by unfold coinNo; omega
+    simp [reply,StateT.run,record_fst,args,len,Kind.action,Action.respond,PrivateInput.respond,coins,wd,no,word]
+    change Option.bind (some _) _ = _
+    simp
+  rw [closingIx,words_getD,msg]
+  have wd : widthAt S (4 * t + 3) = S.coinWidth := by unfold widthAt; split <;> first | rfl | omega
+  rw [wd]
+  exact head_dec_word _ _
 
 end Constructions.PoUB
