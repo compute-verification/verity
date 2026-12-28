@@ -29,9 +29,8 @@ def Opened (w : StreamedWipe.Params) (v : View) (reads : ℕ) : Prop :=
     ∀ j (h : j < v.openings.size), v.openings[j].j = j ∧ Flock.SessionCoins.verify v.session v.coins.root v.coins.key
       w.labels w.k j v.openings[j].index v.openings[j].salt v.openings[j].path = true
 
-/-- **The attester ran it**: the holder of the session's key ran the wipe `c` itself, recorded what `s` says, and every
-one of its `k` reads was answered with its label, within the deadline on the attester's clock, after the fill
-(`WipeRun.Accepted`). -/
+/-- **The attester ran it**: the holder of the session's key ran the wipe `c`, recorded what `s` says, and every read was
+answered with its label within the deadline, after the fill (`WipeRun.Accepted`). -/
 def Ran (dev : SignedWipeParty) (c : StreamedWipe.Commitment) (s : StreamedWipe.Signed) : Prop :=
   ∃ r ∈ dev.wipes s.publicKey, r.commitment = c ∧ r.startMark = s.startMark ∧ r.fillStartNs = s.fillStartNs ∧
     r.fillEndNs = s.fillEndNs ∧ r.recorded.batches = s.batches ∧ r.Accepted

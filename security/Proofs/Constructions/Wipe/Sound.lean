@@ -5,10 +5,9 @@ import Proofs.Properties.Pous.Wipe
 /-!
 # The wipe: soundness
 
-* `relation_or_break`, **unconditional**: an accept of the last round establishes the relation, or an explicit break.
-* `erasure`, **conditional** on `Faithful`: the server cannot pass and keep more than the published formula's bits.
-* `erasure_needs_prf`: the labels' PRF advantage in that bound cannot be dropped.
-* Findings: `certifies_nothing`, `survivorBound_vacuous`, `list_threshold`.
+`relation_or_break`, no assumption: an accept of the last round establishes the relation, or an explicit break. `erasure`, on
+`Faithful`: the server cannot pass and keep more than the published formula's bits; its PRF term cannot be dropped
+(`erasure_needs_prf`). `certifies_nothing`, `survivorBound_vacuous`, `list_threshold`: how little the list's accept says.
 -/
 
 set_option autoImplicit false
@@ -62,11 +61,8 @@ def runOf (pp : WipeSpec.Params) (session : ByteArray) {q κ : ℕ} (key : Bits 
     (t : Trace) : WipeRun :=
   ⟨WipeSpec.commitment pp session, key o.2, t.salt, o.1.2, t.startMark, t.fillStartNs, t.fillEndNs, t.observed⟩
 
-/-- **The device model.** On every coin, each wipe of this session run under a trusted key has the coins' key and reads
-(the attester is faithful, and its reads are uniform and independent of the fill), and the server's answers in it are the
-prover `P`'s: a function of the `M` bits it holds when the fill ends, the `E` bits it sent out by then and the reads so
-far. So `M` counts every tier, `E` every bit out, and no label reaches the server's side another way. It says nothing of
-sessions the attester did not run: a signature on one is a `Break`. `premises_hold` is an instance. -/
+/-- **The device model.** Each wipe of this session run under a trusted key has the coins' key and reads, and the server's
+answers are `P`'s: a function of its `M` bits when the fill ends (every tier), the `E` it sent out, and the reads so far. -/
 def Faithful (pp : WipeSpec.Params) (session : ByteArray) {q κ M E : ℕ} (key : Bits κ → ByteArray)
     (dev : Coins pp q κ → SignedWipeParty) (P : Prover pp.wipe.labels pp.wipe.k 512 q M E) : Prop :=
   ∀ o, ∀ pk ∈ pp.trusted, ∀ r ∈ (dev o).wipes pk, r.commitment = WipeSpec.commitment pp session →
@@ -92,13 +88,8 @@ theorem keeps_le {pp : WipeSpec.Params} {session : ByteArray} {q κ M E : ℕ} {
   obtain ⟨t, accepted, plays⟩ := ran o holds
   exact ⟨accepted.2.2.2.2.2 P o.1.1 plays, keeps⟩
 
-/-- **A wiped server keeps little.** Under the device model, for every prover and every held messages as a function of
-the coins: the probability that the last round accepts, with no break of the run's data, while the server still recovers
-all `q` bits of its uniform prior content, is at most `2^-128` plus the labels' PRF advantage, once `q` is at least the
-check's own formula at the session's `k` (`foreignBits`: the labels it can miss unseen, and the memory past the fill)
-plus the egress `E`. The bound is one wipe's. Two inputs are unpriced: nothing in the list measures `E`, so its accept alone
-gives no erasure bound (the deployed route to it is `wipeCountTied`, for the counted wipe, which is not in the list), and the key and reads are taken uniform where the code derives
-them by SHA-512. -/
+/-- **A wiped server keeps little.** On `Faithful`: accepted with no break while `q ≥ foreignBits + E` uniform prior bits are
+recovered, with probability at most `2^-128` + the labels' PRF advantage. Nothing in the list measures `E`. -/
 theorem erasure {pp : WipeSpec.Params} {session : ByteArray} {q κ M E : ℕ} {key : Bits κ → ByteArray}
     {dev : Coins pp q κ → SignedWipeParty} {P : Prover pp.wipe.labels pp.wipe.k 512 q M E}
     (faithful : Faithful pp session key dev P) (valid : pp.wipe.check = .ok ())
@@ -116,9 +107,8 @@ theorem erasure {pp : WipeSpec.Params} {session : ByteArray} {q κ M E : ℕ} {k
   obtain ⟨t, rfl, plays⟩ := faithful o _ trusted r hr hc
   exact ⟨t, accepted, plays⟩
 
-/-- **The PRF term cannot be dropped**: a server that finds the `κ`-bit key from the labels keeps all `q` bits of its
-prior content in `q + κ` bits and always passes. So `erasure` is security only against servers for which the labels'
-advantage is small, which is an assumption about computation (`prf/sha-512`), nowhere proved. -/
+/-- **The PRF term cannot be dropped**: a server that finds the `κ`-bit key from the labels keeps all `q` prior bits in
+`q + κ` bits and always passes. -/
 theorem erasure_needs_prf {N k b q κ : ℕ} (hN : 0 < N) (prf : Bits κ → Fin N → Bits b) :
     ∃ P : Prover N k b q (q + κ) 0, winReal prf P = 1 := by
   classical

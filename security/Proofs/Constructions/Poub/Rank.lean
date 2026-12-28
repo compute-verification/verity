@@ -10,10 +10,9 @@ import Proofs.Poub.Bandwidth.Chip
 /-!
 # The sketch's rank tail, proved at `2^-95`
 
-`sketchRank_p2`: `SketchRank 16 257 12` at `2^-95`, the figure `timing.sign_rank_at_most` evaluates (`2^-95.2491`), by its own
-route. Sign changes make a 16 × 32 sign matrix's first row and column `+1`; its rank over `ℚ` is then over the rank over `F2`
-of the other 15 × 31 bits (`rank_bits_lt`), which are uniform. Those of rank at most 10 have a left kernel with at least
-9,999,360 independent 5-tuples, and each tuple is in the left kernel of `2^310` matrices (`low_rank_two`).
+`sketchRank_p2`: `SketchRank 16 257 12` at `2^-95`. Sign changes make a sign matrix's first row and column `+1`; its rank over
+`ℚ` is then over the rank over `F2` of the other bits (`rank_bits_lt`), and those of low rank are counted by their left
+kernels (`low_rank_two`).
 -/
 
 set_option autoImplicit false

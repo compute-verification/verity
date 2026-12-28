@@ -5,27 +5,9 @@ import Proofs.Poub.RemoteHeld.Binding
 /-!
 # PoUB: the receipts' binding term, bounded, for any strategy on Core's `play`
 
-`sampling_play` leaves the receipts' binding term, a quantity of the strategy. Here it is bounded.
-
-* **The fork form at any draw** (`binding_le`, `binding_le_cr`). The proof for the keyed draw
-  (`ResourceAccounting.SecurityProofs.Remote.ReceiptsBindingOfFork`) reads the draw at two steps only: every opened set
-  lies in `L_t`, and holds at most `s_t` receipts. With the draw `O` a parameter and those two as hypotheses, the
-  binding term is at most `Σ_t √(|L_t|·k_t·(fork_t + split_t))`, the split counted only where both openings are
-  accepted (`SplitShown`), which is all the argument uses. The draw the check makes meets both (`openings_spec`), so
-  `rawBindingBound : RawBindingBound`.
-* **No split on the graph** (`shown_fixed`, `splitShown_graph`). On the graph the prover's first turn is delivered the
-  seed alone and answers with every window's roots; the closing coins are delivered to its second turn. A `Strategy`
-  reads only what was delivered, so every window's record is a function of the seed (`window_fixed`), and a receipt
-  accepted at two values of the closing coins has one verifier, root and rank. This is the graph's order of delivery,
-  no assumption on the prover. The deployed session's order (window `t`'s coins before window `t + 1`'s roots) is not
-  covered: there window `t`'s roots would have to be shown fixed by its cut.
-* **The bound** (`binding_graph`, `binding_graph_fork`). For every strategy, with `U_t` a bound on window `t`'s receipts
-  at every outcome, the binding term is at most `Σ_t √(U_t·1,024·fork_t)`, and under claim `cr/sha-512` at window `t`'s
-  fork finder, at `q_t` SHA-512 calls, at most `Σ_t √(U_t·1,024)·q_t/2^256.5`. `U_t ≤ 2^64 − 1` always
-  (`size_le_most`). The claim at a finder fails only where two runs exhibit a collision (`strictBirthday_of_no_find`).
-* **The headlines** (`sampling_play_bound`, `sampling_play_even_bound`, `credited_play_bound`): `Play.lean`'s three at
-  the deployed session, the binding term replaced by that sum; and as numbers (`term_le`, `sum_le`, `binding_numbers`,
-  `error_most`).
+A receipt accepted at two values of the closing coins has one verifier, root and rank (`shown_fixed`): the graph delivers the
+coins after every root, so the deployed session's order is not covered. `binding_graph`: so the binding term is at most
+`Σ_t √(U_t·1,024)·q_t/2^256.5`, on `cr/sha-512` at each window's fork finder. `sampling_play_bound` is the headline.
 -/
 
 set_option autoImplicit false
@@ -41,9 +23,8 @@ variable {n κ : ℕ} {X : Type}
 
 /-! ## The fork form, at any draw -/
 
-/-- **Window `t`'s roots split under two accepted openings**: some receipt the window opens in `ω` and in its
-continuation on `ζ` is accepted in both, at a verifier, root or rank that differs between them. `Receipts.Split` without
-the two acceptances. -/
+/-- **Window `t`'s roots split under two accepted openings**: some receipt opened in `ω` and in its continuation on `ζ` is
+accepted in both, at a verifier, root or rank that differs. -/
 def SplitShown (R : Receipts n κ X) (O : Fin n → SampleCoins n κ X → Finset ℕ) (t : Fin n)
     (ω ζ : SampleCoins n κ X) : Prop :=
   ∃ p ∈ O t ω, p ∈ O t (cont t ω ζ) ∧
@@ -155,9 +136,8 @@ theorem prob_splitShown [Fintype X] (R : Receipts n κ X) (O : Fin n → SampleC
   unfold prob Claims.prUniform
   simp
 
-/-- **Fixed roots, in the fork form, at any draw**: with no split under two accepted openings the binding term is at
-most `Σ_t √(|L_t|·k_t·fork_t)`, `fork_t` the chance that two runs from window `t`'s cut hash a SHA-512 collision between
-the checks of one receipt's two openings. No hash is assumed. -/
+/-- **Fixed roots, in the fork form, at any draw**: at most `Σ_t √(|L_t|·k_t·fork_t)`, `fork_t` the chance that two runs from
+window `t`'s cut hash a SHA-512 collision between one receipt's two openings. No hash is assumed. -/
 theorem binding_le_fork [Fintype X] (R : Receipts n κ X) (O : Fin n → SampleCoins n κ X → Finset ℕ)
     (L : Fin n → Finset ℕ) (k : Fin n → ℕ) (hL : ∀ t ω, O t ω ⊆ L t) (hk : ∀ t ω, (O t ω).card ≤ k t)
     (hF : ∀ t ω ζ, ¬ SplitShown R O t ω ζ) :
@@ -179,9 +159,8 @@ theorem binding_le_fixed [Fintype X] [Nonempty X] (R : Receipts n κ X) (O : Fin
   rw [prob_splitShown R O t (hF t), add_zero, Real.sqrt_mul (by positivity), Real.sqrt_div (by positivity),
     Real.sqrt_sq (by positivity), h2, mul_div_assoc]
 
-/-- **The claim fails only on an exhibited collision**: where no two runs from window `t`'s cut hash two different
-messages of one digest between the checks of one receipt's two openings, the window's fork finder meets
-`cr/sha-512` at every cost. -/
+/-- **The claim fails only on an exhibited collision**: where no two runs from window `t`'s cut find one, the window's fork
+finder meets `cr/sha-512` at every cost. -/
 theorem strictBirthday_of_no_find [Fintype X] [Nonempty X] (R : Receipts n κ X)
     (O : Fin n → SampleCoins n κ X → Finset ℕ) (t : Fin n) (q : ℕ) (h : ∀ ω ζ uv, ¬ R.Finds O t ω ζ uv) :
     Claims.StrictBirthday (fun u => (R.hash u).bytes) (R.finder O t q) := by
@@ -334,9 +313,8 @@ theorem splitShown_graph (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c
 
 /-! ## The binding term, bounded -/
 
-/-- **The receipts' binding term of every prover on the graph**: at most `Σ_t √(U_t·1,024)·q_t/2^256.5`, where `U_t`
-bounds window `t`'s receipts at every outcome and window `t`'s fork finder, at `q_t` SHA-512 calls, meets claim
-`cr/sha-512`. -/
+/-- **The binding term of every prover on the graph** is at most `Σ_t √(U_t·1,024)·q_t/2^256.5`: `U_t` bounds window `t`'s
+receipts, and its fork finder, at `q_t` SHA-512 calls, meets claim `cr/sha-512`. -/
 theorem binding_graph [Fintype X'] [Nonempty X'] (σ : Prover) (B : Boundary) (p : P2Protocol.Params)
     (c : P2Protocol.Commitment) (z : Measurement) (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message)
     (blocks : Nat → ByteArray) (U q : Fin 6 → ℕ)
@@ -358,9 +336,8 @@ theorem binding_graph [Fintype X'] [Nonempty X'] (σ : Prover) (B : Boundary) (p
     (fun t ω ζ => splitShown_graph σ B p c z seedOf coinMsg _ t ω ζ)
   simpa using h
 
-/-- **The same with no hypothesis on SHA-512**, the break returned as a term: the binding term of every prover on the
-graph is at most `Σ_t √(U_t·1,024·fork_t)`, `fork_t` the chance that two runs of the prover and the check from window
-`t`'s cut hash a SHA-512 collision between the checks of one receipt's two openings (`Receipts.fork`). -/
+/-- **The same with no hypothesis on SHA-512**: at most `Σ_t √(U_t·1,024·fork_t)`, `fork_t` the chance that two runs from
+window `t`'s cut hash a collision between one receipt's two openings. -/
 theorem binding_graph_fork [Fintype X'] (σ : Prover) (B : Boundary) (p : P2Protocol.Params)
     (c : P2Protocol.Commitment) (z : Measurement) (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message)
     (blocks : Nat → ByteArray) (U : Fin 6 → ℕ)
@@ -411,9 +388,8 @@ theorem sum_le {U q : Fin 6 → ℕ} {U₀ q₀ k : ℕ} (hU : ∀ t, U t ≤ U�
   simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
   ring
 
-/-- **The binding bound at the deployed session, as numbers**: a window's term `√(U·1,024)·q/2^256.5` is at most
-`2^-k`, so six windows' at most `6·2^-k` (`sum_le`). Rows: `U = 2^14`, `2^20`, and `2^64 − 1`, the most receipts the
-check admits in a window; columns: `q = 2^64`, `2^80`, `2^100` SHA-512 calls. -/
+/-- **The binding bound at the deployed session, as numbers**, for one window. Rows: `U = 2^14`, `2^20` and `2^64 − 1`
+receipts; columns: `q = 2^64`, `2^80`, `2^100` SHA-512 calls. -/
 theorem binding_numbers :
     (√(((2 ^ 14 : ℕ) : ℝ) * 1024) * (2 ^ 64 : ℕ) / 2 ^ (256.5 : ℝ) ≤ 1 / 2 ^ 180 ∧
       √(((2 ^ 14 : ℕ) : ℝ) * 1024) * (2 ^ 80 : ℕ) / 2 ^ (256.5 : ℝ) ≤ 1 / 2 ^ 164 ∧
@@ -437,23 +413,7 @@ theorem error_most (q : Fin 6 → ℕ) (hq : ∀ t, q t ≤ 2 ^ 100) :
 variable {I : Inputs} {X : Type}
 
 /-- **At the deployed session, against every strategy: an accepted run has at most 2.71% of its receipts wrong, but for
-`2^-40 + Σ_t √(U_t·1,024)·q_t/2^256.5`.** A probability over the attester's coins (its challenges and closing coins),
-about Core's `play` of any `Strategy`: `sampling_play_point` with the binding term bounded (`binding_graph`).
-
-`U_t` is the session's bound on window `t`'s receipts: a number no outcome's window `t` exceeds (`hU`), not one
-record's count. With none known it is `2^64 − 1`, which the check enforces (`size_le_most`). A prover that picks unequal
-windows pays each window's own term.
-
-Hypotheses, by kind. `hq` is the one cryptographic hypothesis, an explicit break returned as an advantage term: claim
-`cr/sha-512` (`Claims.StrictBirthday`) at window `t`'s fork finder (`Receipts.finder`), the SHA-512 collision finder
-built from the strategy. On two values of the coins that share everything before window `t`'s closing coins it runs
-the strategy and the check twice, and for a receipt both runs open it outputs two different messages of one digest
-among what the two openings' checks hashed. Its cost `q_t` is the SHA-512 calls of those two runs: the prover's hash
-budget, a parameter. The claim puts its chance at most `q_t²/2^513`. The rest are `sampling_play_point`'s: the graph's
-parties and inputs (no assumption), `stored` (a fact of PoUS's setup), `faithful` (trust in the attester device),
-and the breaks `StoreBreak`, `CloseBreak`, returned in the event. No idealized
-primitive and no restriction on the prover's computation enters. That no window's roots split is no hypothesis: it is
-the graph's order of delivery (`shown_fixed`). -/
+`2^-40 + Σ_t √(U_t·1,024)·q_t/2^256.5`**, over the attester's coins. `hq`: `cr/sha-512` at each window's fork finder. -/
 theorem sampling_play_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Execution.Strategy) (B : Boundary) {p : P2Protocol.Params}
     {c : P2Protocol.Commitment} {a v : Party} {witness : I "prover" X} {seedIn : I a Message × Nat}
     {sampleIn : I a Message} {measurement : I a Measurement} {receipt : X → Message → Option Message}
@@ -482,9 +442,8 @@ theorem sampling_play_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Execution.St
     (p := p) (c := c) (receipt := receipt) (opening := opening) stored faithful).trans
     (add_le_add le_rfl (binding_graph (Prover.ofStrategy σ) B p c z seedOf coinMsg blocks U q hU hq))
 
-/-- **Six windows of one size: at most 0.4502511% wrong**, but for `2^-40 + Σ_t √(W_t·1,024)·q_t/2^256.5`:
-`sampling_play_even` with the binding term bounded. `W_t` is the session's bound on window `t`'s receipts; the
-hypotheses are `sampling_play_bound`'s. -/
+/-- **Six windows of one size: at most 0.4502511% wrong**, but for `2^-40 + Σ_t √(W_t·1,024)·q_t/2^256.5`, `W_t` a bound on
+window `t`'s receipts. The hypotheses are `sampling_play_bound`'s. -/
 theorem sampling_play_even_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Execution.Strategy) (B : Boundary) {p : P2Protocol.Params}
     {c : P2Protocol.Commitment} {a v : Party} {witness : I "prover" X} {seedIn : I a Message × Nat}
     {sampleIn : I a Message} {measurement : I a Measurement} {receipt : X → Message → Option Message}
@@ -517,8 +476,7 @@ theorem sampling_play_even_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Executi
     (add_le_add le_rfl (binding_graph (Prover.ofStrategy σ) B p c z seedOf coinMsg blocks W q hU' hq))
 
 /-- **The credit: at most 8,224 bytes for each correct receipt, and at least 97.29% of the receipts correct**, but for
-`2·(2^-40 + Σ_t √(U_t·1,024)·q_t/2^256.5)`: `credited_play_point` with the binding term bounded. The hypotheses are
-`sampling_play_bound`'s. -/
+`2·(2^-40 + Σ_t √(U_t·1,024)·q_t/2^256.5)`. The hypotheses are `sampling_play_bound`'s. -/
 theorem credited_play_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Execution.Strategy) (B : Boundary) {p : P2Protocol.Params}
     {c : P2Protocol.Commitment} {a v : Party} {witness : I "prover" X} {seedIn : I a Message × Nat}
     {sampleIn : I a Message} {measurement : I a Measurement} {receipt : X → Message → Option Message}

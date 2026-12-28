@@ -12,14 +12,9 @@ import Properties.Verity.Sha512
 /-!
 # PoUB (P2): soundness
 
-* (a) **unconditional**: `relation_of_accept` (`Verifier.lean`), and here `store_receipt`: against a store under the
-  registered root every opened receipt is the store's unit's, or the log holds a `StoreBreak`, a SHA-512 collision; `leaf_accepts`: the
-  code's receipt-leaf check is the hash area's `RowLeaf.accepts` at SHA-512.
-* (b) **conditional** on `Stored`, `LiveRun`, `Decoded` and a `Faithful` challenger, off a `CloseBreak`:
-  `sampling`, `pooledSampleRaw` at the model `run` defined from the strategy, its premises `Live` (`run_live`) and `RefusedRaw` (`refused`) proved and
-  `Counted` not needed; `credited_bound`, the same for the bytes `certify` publishes.
-* (c) **conditional**, the deployed tree's drafted result with its premises named: `sketch`.
-* (d) `error`, the sum of the two; `published`, what `certify` states; `published_lt_sketch`, what it leaves out.
+`store_receipt` (one execution): an opened receipt is the store's unit's, or the log holds a `StoreBreak`. `sampling`,
+`credited_bound` (probabilities, off a `CloseBreak`): on `Stored`, `LiveRun`, `Decoded` and a `Faithful` attester. `sketch`:
+the credited units were present, on the idealized and device premises it names. `error` is the sum of the two.
 -/
 
 set_option autoImplicit false
@@ -595,7 +590,7 @@ theorem credit_uncharged (held : P2Session.Held) (sm : Session.Summary) :
 open ResourceAccounting.Remote.Held ResourceAccounting.Remote.Held.Assumptions ResourceAccounting.Remote.Sketch
   ResourceAccounting.Remote.Sketch.Assumptions ResourceAccounting.Assumptions ResourceAccounting.Guarantees.Remote in
 /-- **A correct receipt's unit was present** (deployed, marked drafted there): in node memory or on a chip during its pass, but
-for the sketch term, in the model of a prover of `Q` SHA-512 compressions. Its premises are the umbrella's table's. -/
+for the sketch term, in the model of a prover of `Q` SHA-512 compressions. -/
 theorem sketch {β Hs : Type} [Fintype β] [Fintype Hs] {P N S L q Q : ℕ} {G qtot : Fin P → ℕ} {ε : ℝ}
     {A : ResourceAccounting.Remote.Sketch.Run β Hs P N 257 512 S L q 16 G} {T : Trace (Outcome β Hs N 257)}
     (hε : 0 ≤ ε) (passes : T.passes ≤ P) (rank : SketchRank 16 257 12 (ENNReal.ofReal ε))

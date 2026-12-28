@@ -3,11 +3,8 @@ import Proofs.Constructions.Poub.Compose
 /-!
 # PoUB (P2): completeness
 
-* `complete`: the check accepts exactly the logs that meet the relation, their coins whole.
-* `Honest`: an honest prover's whole session over a store of eight blocks, accepted by `verify` itself in the `#guard`
-  below. A `#guard` evaluates; it is no theorem.
-* `HonestAccepted`: general completeness, **open, and not provable of the check as it is written**: see
-  `Accept.Presentable` (`AcceptSession.lean`), on which `Accept.accept_ok` is one case of it.
+`complete`: the check accepts exactly the logs that meet the relation, their coins whole. `HonestAccepted`, open: an honest
+log exists on every request; `Accept.accept_ok` is one case of it, on `Accept.Presentable`.
 -/
 
 set_option autoImplicit false
@@ -132,9 +129,8 @@ private def credited (runs : Array (Int × Int)) : Except String Nat := do
   | .reject why => throw why
   | .undecided why => throw why
 
-/-! The check itself accepts an honest run: 24 receipts (six windows of four one-unit passes), every one sampled, none
-charged wrong. Its plan is one of the store's two units: a partial plan is accepted, so an accept is no claim of
-coverage. -/
+/-! The check accepts an honest run by evaluation: 24 receipts, every one sampled. Its plan is one of the store's two
+units, so an accept is no claim of coverage. -/
 #guard (credited #[(0, 1)]).toOption == some (24 * P2.UNIT_BYTES)
 
 end Honest

@@ -6,55 +6,12 @@ import evidence.Proofs.Reference.Helpers
 import verity.protocols.Encoding
 
 /-!
-# PoUB, the algorithm: P2 as Core's proof-of-useful-bandwidth graph
+# PoUB: P2 on Core's proof-of-useful-bandwidth graph
 
-P2 is `Rounds.poub` with the deployed check as the attester's test. Its six steps, in Core's order:
-
-    seed     = attester.challenge()                         -- the six windows' challenges
-    receipt  = prover.reply(seed)                           -- every pass's root line, window by window
-    position = attester.reply(sample)                       -- the six windows' closing coins
-    opening  = prover.reply(seed, position)                 -- each window's openings line
-    pass     = attester.test(measurement, declaration, seed, receipt, position, opening)
-    verdict  = verifier.all(pass)
-
-The declaration is the graph's input: the auditor's params and the held registration and plan (`select`). The attester's
-test rebuilds the session's log from the messages and its own readings (`Measurement`: its clock at each event and its
-signature on the close), and runs `verify`, the deployed `P2Protocol.check`, on it (`Boundary.accepts`). `p2_accepted`:
-an accepted run of the graph, against any prover, is a transcript on which the deployed check accepted the decoded values;
-`p2_relation` adds what `relation_of_accept` says of them.
-
-Who sends what, having seen what: the attester sends the seed having read the declaration; the prover sends the receipt
-having read the seed, and the opening having read the seed and the position (not its own receipt); the attester sends the
-position from its sample alone, and runs the test on every message and its measurement; the verifier sees only the
-test's bit. The prover's witness, which holds the store, is fixed before the seed.
-
-## The boundary's changes
-
-Where the graph's order of messages is not what the deployed check and its live parties assume:
-
-* **B1, the challenges in one message.** The seed carries all six windows' challenges, before the first root. In the
-  deployed session window `t`'s challenge is released at window `t − 1`'s boundary (`Session.boundary`,
-  `Verifier.withCoin`), at least a window's length after the one before: the graph's prover holds every challenge when it
-  sends its first root, so here the graph gives the prover more information than the deployed order.
-* **B2, the closing coins after every root.** The position carries all six windows' closing coins, after the receipt. The
-  deployed check takes window `t`'s close before window `t + 1`'s roots, and the live attester sends it there, after
-  window `t + 1`'s first root (`p2_parties.py`, `_rooted`, `_close`): the deployed prover may choose window `t + 1`'s roots
-  knowing window `t`'s sample; the graph's can't, so here the graph gives the prover less information, and what is proved
-  on the graph (`liveRun`, `sampling_graph`) does not cover the deployed order.
-* **B3, many seeds from one challenge.** Pass `i`'s seed is `SHA-512(SEED_DOMAIN ‖ c_t ‖ i ‖ root_(t, i−1))` (`Poub.seed`,
-  `WindowRecord.seedOf`), the root before the window's first pass the previous window's last or the registration's digest
-  (`State.record`): the check derives each pass's seed from the challenge and roots the prover sent after it.
-* **B4, coins for positions.** Core's position is the attester's reply on its sample; here it is the closing coins
-  themselves, from which the check draws (`receiptSample`). The live attester sends the drawn positions (`_close`).
-* **B5, a signed log for the interaction.** The deployed check reads the memory attester's signed log (`closeRefusal`,
-  `replay`); here the attester keeps that log of the graph's messages (`logOf`) and signs it with its device
-  (`Measurement.sign`), its closes after every window's roots (`logOf`'s order, which the check accepts: `Example.lean`).
-* **B6, the clock at the test.** The check reads each event's clock reading from the log (`Session.receive`'s `late`,
-  `Session.close`'s final-or-past-deadline, `Session.boundary`'s window length). Here they are the attester's measurement
-  at its test, which nothing in the graph ties to when each message arrived: the graph does not express that a message
-  arrived before the next was released, such as a window's roots before the next challenge or before the deadline.
-* **B7, the session declared.** The prover's request, which the check holds to `P2Session.SESSION`, and the trusted keys
-  are the declaration's, not messages.
+`p2` is `Rounds.poub` with the deployed check, run on the attester's signed log of the messages, as its test. `p2_accepted`:
+an accepted run, against any prover, is a transcript whose case the deployed check accepts. The graph sends all six
+challenges first and all closing coins after the last root, where the deployed session releases them window by window: what
+is proved on the graph does not cover that order, nor tie a clock reading to a message's arrival.
 -/
 
 set_option autoImplicit false
@@ -222,9 +179,8 @@ def Transcript.log (t : Transcript) (p a v : Party) (i : Fin 6 → Nat) : Log :=
    .turn (i 4) a (some [t.declaration, t.seed, t.receipt, t.position, t.opening]) (some [true]),
    .turn (i 5) v (some [[true]]) (some [true])]
 
-/-- **An accepted run of `Rounds.poub` is its five messages**, against any prover: the seed is the attester's input at its
-width, the position its reply on its sample, the receipt and the opening the prover's replies, and the attester's test
-holds of them at its measurement. -/
+/-- **An accepted run of `Rounds.poub` is its five messages**, against any prover, and the attester's test holds of them at
+its measurement. -/
 theorem poub_accepted {Y Z : Type} {p a v : Party} {witness : I p X} {seed : I a Message × Nat} {sample : I a Y}
     {measurement : I a Z} {receipt : X → Message → Option Message} {position : Y → Message → Message → Option Message}
     {opening : X → Message → Message → Option Message} {pass : Z → List Message → Bool} {ans : Answers I}
@@ -275,9 +231,8 @@ theorem poub_accepted {Y Z : Type} {p a v : Party} {witness : I p X} {seed : I a
     y, e2, h2, h3, z, e4, hpass⟩
   simp [Transcript.log, Action.challenge, Action.reply, Action.reply₂, Action.ofFn, Action.all, hpass]
 
-/-- **An accepted run of the graph is an accepted case of P2**, against any prover: the attester's coins and measurement,
-the prover's two replies, the declaration `select` reads, the boundary's reading of each message, and the deployed check's
-accept of the log the attester kept of them. -/
+/-- **An accepted run of the graph is an accepted case of P2**, against any prover: the deployed check accepts the log the
+attester kept of its messages. -/
 theorem p2_accepted {B : Boundary} {select : Message → Option (P2Protocol.Params × P2Protocol.Commitment)}
     {p a v : Party} {witness : I p X} {seed : I a Message × Nat} {sample : I a Message} {measurement : I a Measurement}
     {receipt : X → Message → Option Message} {opening : X → Message → Message → Option Message} {ans : Answers I}
