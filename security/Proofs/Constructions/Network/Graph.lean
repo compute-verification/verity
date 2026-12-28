@@ -12,6 +12,10 @@ import security.Proofs.Protocols.Execution
 The graph is `Rounds.network` and its test the deployed records check (`NetworkVerifier.Records.protocol.check`). The check's parameters `p` (the
 links, the grids, the windows, the attester's key and session) are the verifier's own, fixed before the declaration.
 `Boundary` reads each message as the value the check takes, and `attested_accepted` says what an accepted run is.
+
+The deployed check takes the opening, the declared frames and clock syncs, as evidence beside the records, at check time: its
+accept does not establish that the declaration was fixed before the traffic. The graph fixes the declaration before the
+report. No event of the graph marks when the traffic happened, so an accepted run does not establish it either.
 -/
 
 set_option autoImplicit false

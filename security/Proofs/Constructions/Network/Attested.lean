@@ -5,7 +5,8 @@ import Proofs.Constructions.Network.Sound
 # Network accounting: what an accepted run of the graph establishes
 
 Each theorem is one of `Sound.lean`'s at the values `attested_accepted` finds in the run. The attester is `Device p`: what
-it saw of the unit, and the records its key signed. Its truthfulness is `Device.Honest`, a premise.
+it saw of the unit, and the records its key signed. Its truthfulness is `Device.Honest`, a premise. So is that every
+published record is signed (`AllCertified`): the check accepts unsigned records, and acceptance does not give it.
 
 Two cases of who delivers the report:
 
