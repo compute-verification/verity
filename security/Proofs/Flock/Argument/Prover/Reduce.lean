@@ -39,68 +39,56 @@ theorem forIn_follow_bind {m : Type → Type} [Monad m] [LawfulMonad m] {σ ρ �
   rw [forIn_follow (fun _ => f) n s body step each, map_eq_pure_bind, bind_assoc]
   simp only [pure_bind]
 
+theorem lift_ok {α β : Type} (a : α) (k : α → PM C β) : (liftM (Except.ok a : V α) : PM C α) >>= k = k a := rfl
+
+theorem lift_bind {α β : Type} (x : V α) (k : α → β) :
+    (liftM (x >>= fun a => pure (k a)) : PM C β) = liftM x >>= fun a => pure (k a) := by
+  cases x <;> rfl
+
+/-- The program's rounds, then its end, are a text's loop, whose state is `f` of theirs, then the text's end. -/
+theorem steps_as {T ρ β : Type} (f : Rounds T → ρ) {n : Nat} {s : Rounds T} {body : Nat → ρ → PM C (ForInStep ρ)}
+    {step : Nat → Rounds T → PM C (Rounds T)} {K : ρ → PM C β} {K' : Rounds T → PM C β}
+    (each : ∀ i s, body i (f s) = (fun s => ForInStep.yield (f s)) <$> step i s) (last : ∀ s, K (f s) = K' s) :
+    steps step n s >>= K' = forIn [0:n] (f s) body >>= K := by
+  rw [forIn_follow_bind f n s body step K fun i s _ => each i s]
+  exact bind_congr fun s => (last s).symm
+
+/-- **One proof for every deployed text of the reduce phase.** Step by step it is `zerocheck` or `lincheck` as `Sends`
+sends it, its loop's state `f` of the program's rounds. -/
+macro "reads_as " f:term : tactic => `(tactic| (
+  simp only [zerocheck, Verity.Flock.Argument.Prover.lincheck, bindStatement, outerPoint, firstCoin, finals, lincheckCoins,
+    lincheckTables, lastCoin, sampleP_eq, sumF_eq, skipHat_eq, foldLow_eq, lift_bind, map_eq_pure_bind,
+    bind_assoc, pure_bind]
+  repeat refine bind_congr fun _ => ?_
+  -- a refused fold of the circuit ends both; past it, the loop
+  try (split <;> rename_i fold <;> rw [fold]; rotate_left; rfl; rw [lift_ok])
+  symm
+  refine steps_as (T := Array F128 × Array F128) $f (fun i s => ?_) fun s => ?_
+  · simp only [Sumcheck.round, Verity.Flock.Argument.Prover.challenge, zerocheckRounds, lincheckRounds, map_eq_pure_bind,
+      bind_assoc, pure_bind] <;> rfl
+  · rfl))
+
 theorem zerocheckP_eq (st : Reducing) (cap : ByteArray) (tr : FlockComplete.Trace) :
     FlockComplete.zerocheckP (asksOf ch) st.m st.digest cap tr = zerocheck ch clear st none cap (tableOf tr) := by
-  unfold FlockComplete.zerocheckP zerocheck bindStatement outerPoint firstCoin finals
-  simp only [sampleP_eq, sumF_eq, skipHat_eq, foldLow_eq, bind_assoc, pure_bind]
-  refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ =>
-    bind_congr fun x => bind_congr fun _ => bind_congr fun _ => bind_congr fun z => ?_
-  refine (forIn_follow_bind (fun s => (s.1.1,s.1.2,s.2.2,s.2.1)) _ (zerocheckTables st (tableOf tr) z,#[],#[]) _
-    (Sumcheck.round ch clear (zerocheckRounds st.m) (pinned ++ x)) _ fun i s _ => ?_).trans ?_
-  · simp only [Sumcheck.round, Verity.Flock.Argument.Prover.challenge, zerocheckRounds, map_eq_pure_bind, bind_assoc,
-      pure_bind]
-  · rfl
+  unfold FlockComplete.zerocheckP
+  reads_as (fun s => (s.1.1,s.1.2,s.2.2,s.2.1))
 
 theorem lincheckP_eq (st : Reducing) (tr : FlockComplete.Trace) (zc : ZcOut) :
     FlockComplete.lincheckP (asksOf ch) st.fold st.m tr zc = Verity.Flock.Argument.Prover.lincheck ch clear st (tableOf tr) zc := by
-  unfold FlockComplete.lincheckP Verity.Flock.Argument.Prover.lincheck lincheckCoins lincheckTables lastCoin
-  simp only [sampleP_eq, sumF_eq, bind_assoc, pure_bind]
-  refine bind_congr fun _ => bind_congr fun alpha => bind_congr fun beta => ?_
-  cases h : st.fold.fold alpha (skipWeights zc.z) (zc.rho.extract 0 (st.fold.kLog - 6)) with
-  | error e => rfl
-  | ok full =>
-    refine (forIn_follow_bind (fun s => (s.1.1,s.1.2,s.2.2,s.2.1)) _ ((full.modify st.fold.pin (· + beta),
-      (Array.range (2 ^ st.fold.kLog)).map fun col =>
-        sumF (eqTable (zc.rho.extract (st.fold.kLog - 6) (st.m - 6))).size fun o =>
-          if tr.z[col + 2 ^ st.fold.kLog * o]! then (eqTable (zc.rho.extract (st.fold.kLog - 6) (st.m - 6)))[o]! else 0),
-      #[],#[]) _ (Sumcheck.round ch clear lincheckRounds zc.rRest) _ fun i s _ => ?_).trans ?_
-    · simp only [Sumcheck.round, Verity.Flock.Argument.Prover.challenge, lincheckRounds, map_eq_pure_bind, bind_assoc,
-        pure_bind]
-    · rfl
+  unfold FlockComplete.lincheckP
+  reads_as (fun s => (s.1.1,s.1.2,s.2.2,s.2.1))
 
 theorem zerocheckPZk_eq (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (h : Array F128)
     (tr : FlockComplete.Trace) :
     FlockComplete.zerocheckPZk (asksOf ch) st.m st.digest cap root lay h tr =
       zerocheck ch (behind lay h) st (some root) cap (tableOf tr) := by
-  unfold FlockComplete.zerocheckPZk zerocheck bindStatement outerPoint firstCoin finals
-  simp only [sampleP_eq, sumF_eq, skipHat_eq, foldLow_eq, bind_assoc, pure_bind]
-  refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ =>
-    bind_congr fun _ => bind_congr fun _ => bind_congr fun x => bind_congr fun _ => bind_congr fun _ =>
-    bind_congr fun z => ?_
-  refine (forIn_follow_bind (fun s => (s.1.1,s.1.2,s.2.2,s.2.1)) _ (zerocheckTables st (tableOf tr) z,#[],#[]) _
-    (Sumcheck.round ch (behind lay h) (zerocheckRounds st.m) (pinned ++ x)) _ fun i s _ => ?_).trans ?_
-  · simp only [Sumcheck.round, Verity.Flock.Argument.Prover.challenge, zerocheckRounds, map_eq_pure_bind, bind_assoc,
-      pure_bind]
-    rfl
-  · rfl
+  unfold FlockComplete.zerocheckPZk
+  reads_as (fun s => (s.1.1,s.1.2,s.2.2,s.2.1))
 
 theorem lincheckPZk_eq (st : Reducing) (lay : Zk.PadLayout) (h : Array F128) (tr : FlockComplete.Trace) (zc : ZcOut) :
     FlockComplete.lincheckPZk (asksOf ch) st.fold st.m lay h tr zc = Verity.Flock.Argument.Prover.lincheck ch (behind lay h) st (tableOf tr) zc := by
-  unfold FlockComplete.lincheckPZk Verity.Flock.Argument.Prover.lincheck lincheckCoins lincheckTables lastCoin
-  simp only [sampleP_eq, sumF_eq, bind_assoc, pure_bind]
-  refine bind_congr fun _ => bind_congr fun alpha => bind_congr fun beta => ?_
-  cases e : st.fold.fold alpha (skipWeights zc.z) (zc.rho.extract 0 (st.fold.kLog - 6)) with
-  | error e => rfl
-  | ok full =>
-    refine (forIn_follow_bind (fun s => (s.1.1,s.1.2,s.2.2,s.2.1)) _ ((full.modify st.fold.pin (· + beta),
-      (Array.range (2 ^ st.fold.kLog)).map fun col =>
-        sumF (eqTable (zc.rho.extract (st.fold.kLog - 6) (st.m - 6))).size fun o =>
-          if tr.z[col + 2 ^ st.fold.kLog * o]! then (eqTable (zc.rho.extract (st.fold.kLog - 6) (st.m - 6)))[o]! else 0),
-      #[],#[]) _ (Sumcheck.round ch (behind lay h) lincheckRounds zc.rRest) _ fun i s _ => ?_).trans ?_
-    · simp only [Sumcheck.round, Verity.Flock.Argument.Prover.challenge, lincheckRounds, map_eq_pure_bind, bind_assoc,
-        pure_bind]
-      rfl
-    · rfl
+  unfold FlockComplete.lincheckPZk
+  reads_as (fun s => (s.1.1,s.1.2,s.2.2,s.2.1))
 
 /-- The deployed model's plain reduce phase, as `repP` runs it. -/
 def plainStage (st : Reducing) (cap : ByteArray) (tr : FlockComplete.Trace) : PM C Reduced := do

@@ -1,4 +1,5 @@
 import evidence.Constructions.Flock.Verifier.Variant
+import evidence.Constructions.Flows.Talk
 
 /-! The sumchecks as a Core dataflow, one graph for both variants. The
     zerocheck and the lincheck are one round body at two arguments, run as
@@ -10,7 +11,7 @@ open _root_.Flock.Transcript
 open Verity.Local
 
 inductive ReduceWire where
-  | transcript | proof | drawn | pair | coordinates | z | point | claim | first | second | third | coins | folds
+  | transcript | proof | pair | coordinates | z | point | claim | first | second | third | coins | folds
   | comb | skip | zerocheck | lincheck | constraints | reduced
   deriving DecidableEq
 
@@ -20,23 +21,22 @@ inductive Running where
   deriving DecidableEq
 
 inductive RoundWire where
-  | claim | point | transcript | proof | coordinates | message | drawn | coin
+  | claim | point | transcript | proof | coordinates | message | coin
   deriving DecidableEq
 
 variable (v : Variant)
 
-/-- Take a drawn result apart: its value on w, the transcript after it on t. -/
-def split {I O : Type} [DecidableEq I] (name : String) (d k : Kind) (value : d.type v → k.type v)
-    (after : d.type v → Transcript) (drawn w t : I) (rest : Flow (Kind.type v) I O) : Flow (Kind.type v) I O :=
-  Flow.bind w (.unary name d k fun x => pure (value x)) #v[drawn] <|
-  Flow.bind t (.unary "transcript" d .transcript fun x => pure (after x)) #v[drawn] rest
+/-- What a draw leaves: its value, and the transcript after it. -/
+@[reducible] def oneDrawn : Drawn (Kind.type v) := ⟨.drawnElement,.element,.transcript,Prod.fst,Prod.snd,"transcript"⟩
+@[reducible] def manyDrawn : Drawn (Kind.type v) := ⟨.drawnElements,.elements,.transcript,Prod.fst,Prod.snd,"transcript"⟩
+@[reducible] def pairDrawn : Drawn (Kind.type v) := ⟨.drawnMessage,.message,.transcript,Prod.fst,Prod.snd,"transcript"⟩
 
 /-- Round i: read its message, send it, draw the coin, move the claim. -/
 def roundFlow (s : Sumcheck v.Value) (i : Nat) : Flow (Kind.type v) RoundWire Running :=
   Flow.bind .message (.unary "round message" .proof .message fun (p : v.Proof) => pure (s.message (v.inner p) i)) #v[.proof] <|
-  Flow.bind .drawn (.binary "round coin" .message .transcript .drawnElement fun (g : F128 × F128) (t : Transcript) =>
-    (challenge g).run t) #v[.message,.transcript] <|
-  split v "coin" .drawnElement .element Prod.fst Prod.snd .drawn .coin .transcript <|
+  Flow.bind2 (oneDrawn v) .coin .transcript "coin"
+    (.binary "round coin" .message .transcript .drawnElement fun (g : F128 × F128) (t : Transcript) =>
+      (challenge g).run t) #v[.message,.transcript] <|
   Flow.bind .claim (.quaternary "round claim" .elements .value .message .element .value
     fun (cs : Array F128) (a : v.Value) (g : F128 × F128) (r : F128) => pure (s.next i cs a g r))
     #v[.coordinates,.claim,.message,.coin] <|
@@ -62,7 +62,7 @@ theorem round_eval (truth : Val (Kind.type v) → Option Bool) (s : Sumcheck v.V
     (hp : x .proof = ⟨.proof,p⟩) (hc : x .coordinates = ⟨.elements,coordinates⟩) :
     Flow.eval truth (roundFlow v s i) (Sum.elim (running v now) x ∘ roundReads) =
       running v <$> (s.round coordinates (v.inner p) i now.1).run now.2 := by
-  evaluate [roundFlow,split,roundReads,running,Sum.elim_inl,Sum.elim_inr,hp,hc,Sumcheck.round,StateT.run_bind,StateT.run_pure]
+  evaluate [roundFlow,Flow.eval_bind2,roundReads,running,Sum.elim_inl,Sum.elim_inr,hp,hc,Sumcheck.round,StateT.run_bind,StateT.run_pure]
   refine bind_congr fun d => congrArg Except.ok ?_
   funext w
   cases w <;> rfl
@@ -92,12 +92,11 @@ def settled (r : Reduced v.Value × Transcript) : Settled → Val (Kind.type v)
 def sumcheckFlow (h : Held v.Value) (st : Reducing) : Flow (Kind.type v) ReduceWire Settled :=
   Flow.bind .transcript (.binary "bind statement" .proof .transcript .transcript fun (p : v.Proof) (t : Transcript) =>
     (·.2) <$> (bindStatement st (v.pads p) (v.inner p)).run t) #v[.proof,.transcript] <|
-  Flow.bind .drawn (.unary "outer point" .transcript .drawnElements fun (t : Transcript) => (outerPoint st).run t)
-    #v[.transcript] <|
-  split v "coordinates" .drawnElements .elements Prod.fst Prod.snd .drawn .coordinates .transcript <|
-  Flow.bind .drawn (.binary "first coin" .proof .transcript .drawnElement fun (p : v.Proof) (t : Transcript) =>
-    (firstCoin (v.inner p)).run t) #v[.proof,.transcript] <|
-  split v "z" .drawnElement .element Prod.fst Prod.snd .drawn .z .transcript <|
+  Flow.bind2 (manyDrawn v) .coordinates .transcript "coordinates"
+    (.unary "outer point" .transcript .drawnElements fun (t : Transcript) => (outerPoint st).run t) #v[.transcript] <|
+  Flow.bind2 (oneDrawn v) .z .transcript "z"
+    (.binary "first coin" .proof .transcript .drawnElement fun (p : v.Proof) (t : Transcript) =>
+      (firstCoin (v.inner p)).run t) #v[.proof,.transcript] <|
   Flow.bind .first (.binary "c at z" .proof .element .constraints fun (p : v.Proof) (z : F128) =>
     h.tie .cEval (valueC h (v.inner p) z) (finalC h (v.inner p))) #v[.proof,.z] <|
   Flow.bind .claim (.binary "zerocheck claim" .proof .element .value fun (p : v.Proof) (z : F128) =>
@@ -106,9 +105,9 @@ def sumcheckFlow (h : Held v.Value) (st : Reducing) : Flow (Kind.type v) ReduceW
   Flow.rounds (n := st.m - 6) (fun i => roundFlow v (zerocheckRounds h) i.val) roundReads zerocheckCarry zerocheckLeaves <|
   Flow.bind .second (.binary "zerocheck final" .proof .value .constraints fun (p : v.Proof) (claim : v.Value) =>
     h.tie .zerocheckFinal claim (h.product (v.inner p).zerocheck.finalA (v.inner p).zerocheck.finalB)) #v[.proof,.claim] <|
-  Flow.bind .drawn (.binary "lincheck coins" .proof .transcript .drawnMessage fun (p : v.Proof) (t : Transcript) =>
-    (lincheckCoins (v.inner p)).run t) #v[.proof,.transcript] <|
-  split v "alpha, beta" .drawnMessage .message Prod.fst Prod.snd .drawn .coins .transcript <|
+  Flow.bind2 (pairDrawn v) .coins .transcript "alpha, beta"
+    (.binary "lincheck coins" .proof .transcript .drawnMessage fun (p : v.Proof) (t : Transcript) =>
+      (lincheckCoins (v.inner p)).run t) #v[.proof,.transcript] <|
   Flow.bind .claim (.binary "lincheck claim" .proof .message .value fun (p : v.Proof) (coins : F128 × F128) =>
     pure (lincheckClaim h (v.inner p) coins)) #v[.proof,.coins] <|
   Flow.bind .folds (.const "no coins" .elements (pure #[])) #v[] <|
@@ -119,9 +118,9 @@ def sumcheckFlow (h : Held v.Value) (st : Reducing) : Flow (Kind.type v) ReduceW
   Flow.bind .third (.ternary "lincheck final" .proof .value .elements .constraints
     fun (p : v.Proof) (claim : v.Value) (comb : Array F128) =>
       h.tie .lincheckFinal claim (h.combine comb (partials h (v.inner p)))) #v[.proof,.claim,.comb] <|
-  Flow.bind .drawn (.binary "last coin" .proof .transcript .drawnElement fun (p : v.Proof) (t : Transcript) =>
-    (lastCoin (v.inner p)).run t) #v[.proof,.transcript] <|
-  split v "skip" .drawnElement .element Prod.fst Prod.snd .drawn .skip .transcript <|
+  Flow.bind2 (oneDrawn v) .skip .transcript "skip"
+    (.binary "last coin" .proof .transcript .drawnElement fun (p : v.Proof) (t : Transcript) =>
+      (lastCoin (v.inner p)).run t) #v[.proof,.transcript] <|
   Flow.bind .zerocheck (.ternary "zerocheck point" .element .elements .elements .zerocheckPoint
     fun (z : F128) (rs : Array F128) (cs : Array F128) => pure (ZerocheckPoint.mk z rs cs)) #v[.z,.point,.coordinates] <|
   Flow.bind .lincheck (.binary "lincheck point" .element .elements .lincheckPoint
@@ -142,19 +141,19 @@ theorem sumcheckFlow_eval (truth : Val (Kind.type v) → Option Bool) (h : Held 
     (ht : x .transcript = ⟨.transcript,t⟩) :
     Flow.eval truth (sumcheckFlow v h st) x = settled v <$> (sumchecks h st (v.pads p) (v.inner p)).run t := by
   unfold sumcheckFlow sumchecks
-  evaluate [split,hp,ht,StateT.run_bind,steps_run,lift_run]
+  evaluate [Flow.eval_bind2,hp,ht,StateT.run_bind,steps_run,lift_run]
   refine bind_congr fun t1 => bind_congr fun outer => bind_congr fun z => bind_congr fun first => ?_
   rw [Flow.eval_rounds truth (running v) (fun i s => ((zerocheckRounds h).round outer.1 (v.inner p) i s.1).run s.2)
     _ _ _ _ _ _ ((zerocheckClaim h (v.inner p) z.1,#[]),z.2) (by funext w; cases w <;> rfl)
     (fun i s => by exact round_eval v truth _ _ p outer.1 s _ hp rfl)]
   refine bind_congr fun zc => ?_
-  evaluate [split,hp,zerocheckLeaves,running]
+  evaluate [Flow.eval_bind2,hp,zerocheckLeaves,running]
   refine bind_congr fun second => bind_congr fun coins => ?_
   rw [Flow.eval_rounds truth (running v) (fun i s => ((lincheckRounds h).round outer.1 (v.inner p) i s.1).run s.2)
     _ _ _ _ _ _ ((lincheckClaim h (v.inner p) coins.1,#[]),coins.2) (by funext w; cases w <;> rfl)
     (fun i s => by exact round_eval v truth _ _ p outer.1 s _ hp rfl)]
   refine bind_congr fun lc => ?_
-  evaluate [split,hp,zerocheckLeaves,lincheckLeaves,running,StateT.run_pure]
+  evaluate [Flow.eval_bind2,hp,zerocheckLeaves,lincheckLeaves,running,StateT.run_pure]
   refine bind_congr fun comb => bind_congr fun third => bind_congr fun skip => congrArg Except.ok ?_
   funext w
   cases w <;> rfl
@@ -163,7 +162,7 @@ theorem sumcheckFlow_eval (truth : Val (Kind.type v) → Option Bool) (h : Held 
 def roundNames : List String := ["round message","round coin","coin","transcript","round claim","extend point"]
 
 theorem round_names (s : Sumcheck v.Value) (i : Nat) : Flow.names (roundFlow v s i) = roundNames := by
-  simp only [roundFlow,split,names_bind,names_ret,roundNames,Step.unary,Step.binary,Step.quaternary]
+  simp only [roundFlow,Flow.bind2,names_bind,names_ret,roundNames,Step.unary,Step.binary,Step.quaternary]
 
 /-- The sumchecks' work: 25 steps, and 6 a round. -/
 theorem sumcheck_names (h : Held v.Value) (st : Reducing) : Flow.names (sumcheckFlow v h st) =
@@ -173,7 +172,7 @@ theorem sumcheck_names (h : Held v.Value) (st : Reducing) : Flow.names (sumcheck
     (List.replicate (st.kLog - 6) roundNames).flatten ++
     ["folded circuit","lincheck final","last coin","skip","transcript","zerocheck point","lincheck point",
       "constraints","reduced"] := by
-  simp only [sumcheckFlow,split,names_bind,names_ret,names_rounds _ _ _ _ _ _ fun _ => round_names v _ _,
+  simp only [sumcheckFlow,Flow.bind2,names_bind,names_ret,names_rounds _ _ _ _ _ _ fun _ => round_names v _ _,
     Step.unary,Step.binary,Step.ternary,Step.quaternary,Step.const,List.append_assoc,List.cons_append,List.nil_append]
 
 end Verity.Flock.Argument.Verifier
