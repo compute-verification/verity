@@ -34,27 +34,25 @@ theorem pinStmt_wf : StmtWF pinStmt where
   pin := by decide
   slots := fun r hr => by simp [pinStmt] at hr
 
+theorem dCnt_pin (i c : ℕ) : dCnt #[(0, 0)] i c = if i = 0 ∧ c = 0 then 1 else 0 := by
+  rcases Nat.eq_zero_or_pos i with rfl | hi
+  · rcases Nat.eq_zero_or_pos c with rfl | hc
+    · rfl
+    · simp [dCnt, List.count_cons, hc.ne, hc.ne']
+  · simp [dCnt, List.count_cons, hi.ne, hi.ne']
+
+theorem rangeCnt_pin (side : _root_.Flock.Kind → ℕ → ℕ → ℕ) (i c : ℕ) :
+    rangeCnt side pinStmt.c.ranges.toList i c = 0 := rfl
+
 theorem matA_pin (i c : ℕ) : matA pinStmt i c = if i = 0 ∧ c = 0 then 1 else 0 := by
-  unfold matA dCnt rangeCnt
-  simp only [pinStmt]
-  by_cases h : i = 0 ∧ c = 0
-  · obtain ⟨rfl, rfl⟩ := h; decide
-  · rw [if_neg h]
-    have : ([(0, 0)] : List (ℕ × ℕ)).count (i, c) = 0 := by
-      simp only [List.count_singleton', beq_iff_eq, Prod.mk.injEq]
-      split_ifs with h' <;> [exact absurd ⟨h'.1.symm, h'.2.symm⟩ h; rfl]
-    simp [lastCover, this]
+  unfold matA
+  rw [rangeCnt_pin, show pinStmt.da = #[(0, 0)] from rfl, dCnt_pin]
+  split <;> simp
 
 theorem matB_pin (i c : ℕ) : matB pinStmt i c = if i = 0 ∧ c = 0 then 1 else 0 := by
-  unfold matB dCnt rangeCnt
-  simp only [pinStmt]
-  by_cases h : i = 0 ∧ c = 0
-  · obtain ⟨rfl, rfl⟩ := h; decide
-  · rw [if_neg h]
-    have : ([(0, 0)] : List (ℕ × ℕ)).count (i, c) = 0 := by
-      simp only [List.count_singleton', beq_iff_eq, Prod.mk.injEq]
-      split_ifs with h' <;> [exact absurd ⟨h'.1.symm, h'.2.symm⟩ h; rfl]
-    simp [lastCover, this]
+  unfold matB
+  rw [rangeCnt_pin, show pinStmt.db = #[(0, 0)] from rfl, dCnt_pin]
+  split <;> simp
 
 /-- **The relation admits a witness**: the pin alone satisfies `pinStmt`. -/
 theorem traced_pinStmt : Traced pinStmt pinWit := by
@@ -75,7 +73,7 @@ theorem traced_pinStmt : Traced pinStmt pinWit := by
       M.mulVec (S.block (_root_.Flock.Readable.zOf 1 pinWit 0 pinStmt.m) o) i = if i.val = 0 then 1 else 0 := by
     intro o i M hM
     simp only [Matrix.mulVec, dotProduct, hM, hz]
-    have h0 : (0 : ℕ) < 2 ^ S.kLog := Nat.pos_pow_of_pos _ (by norm_num)
+    have h0 : (0 : ℕ) < 2 ^ S.kLog := Nat.two_pow_pos _
     rw [Finset.sum_eq_single ⟨0, h0⟩]
     · by_cases hi : i.val = 0 <;> simp [hi]
     · intro b _ hb
@@ -83,14 +81,15 @@ theorem traced_pinStmt : Traced pinStmt pinWit := by
       simp [this]
     · simp
   refine ⟨fun o i => ?_, fun o => ?_, fun R hR => ?_⟩
-  · rw [hmul o i S.A₀ (fun a b => by simp only [hS, stmtOf]; exact matA_pin a b),
-      hmul o i S.B₀ (fun a b => by simp only [hS, stmtOf]; exact matB_pin a b), hz]
+  · rw [hmul o i S.A₀ (fun a b => matA_pin a.val b.val), hmul o i S.B₀ (fun a b => matB_pin a.val b.val), hz]
     by_cases hi : i.val = 0 <;> simp [hi]
   · rw [hz]; rfl
-  · simp [hS, stmtOf, regionsOf, pinStmt] at hR
+  · change R ∈ ([] : List _) at hR
+    cases hR
 
 /-- **`Traced` reads no tag**: a statement under other tags has the same witnesses. -/
 theorem traced_tags (t : _root_.Flock.Stmt) (tg : _root_.Flock.Tags) (w : Claims.Flock.Wit) :
-    Traced { t with tags := tg } w ↔ Traced t w := Iff.rfl
+    Traced { t with tags := tg } w ↔ Traced t w :=
+  ⟨fun ⟨wf, h⟩ => ⟨⟨wf.1, wf.2, wf.3, wf.4⟩, h⟩, fun ⟨wf, h⟩ => ⟨⟨wf.1, wf.2, wf.3, wf.4⟩, h⟩⟩
 
 end FlockArgument.Witness

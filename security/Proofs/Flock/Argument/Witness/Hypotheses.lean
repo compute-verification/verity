@@ -36,7 +36,7 @@ theorem setup_det {spec' : _root_.Flock.SessionSpec} {t' : _root_.Flock.Stmt}
     spec' = spec ∧ t' = t := by
   have := h'.symm.trans h
   obtain ⟨h1, h2⟩ := Prod.mk.inj (Except.ok.inj this)
-  exact ⟨h1.symm, h2.symm⟩
+  exact ⟨h1, h2⟩
 
 /-- **The masked soundness and knowledge-soundness headlines' hypotheses hold at every frame length**, at the setting
 `Masked.setup`'s accept builds, and its setup returns `t` there. -/
@@ -73,7 +73,7 @@ theorem masked_shvzk_at (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
     ∃ s, Verity.Flock.Masked.fitted p sample = .ok s ∧ s.spec = spec ∧
       ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))
         (_root_.Flock.norm s.sample), y.x.st = t ∧
-        ∀ {δ : ℝ≥0∞}, Claims.Hm96Hiding ZkView.My ZkView.saltHash δ → ∀ w0 : Witness (tabZk y.table t).S.m,
+        ∀ {δ : ℝ≥0∞}, Claims.Hm96Hiding ZkView.My ZkView.saltHash δ → ∀ w0 : FlockSoundness.Model.Witness (tabZk y.table t).S.m,
         Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
           (fun _ w x => Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w (windowZk.tape x)))
           (fun c : Message × Live s => c)
