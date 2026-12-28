@@ -8,6 +8,7 @@ import constructions.PearlPlus.Accounting
 import constructions.PearlPlus.Numbers
 import constructions.PearlPlus.Instance
 import constructions.PearlPlus.Open
+import constructions.PearlPlus.Breaks
 import constructions.PearlPlus.Accepted
 
 /-! # Pearl+, which implements proof of useful work
@@ -34,14 +35,18 @@ assumed of any. Core's language lacks no primitive for this.
 * `honestRunAccepted` (`Accepted.lean`). ONE execution of the honest prover: accepted for every
   servable work (`Servable`, with its rows in range) at every scheme whose sample draws below the
   total (`SampleBelow`); the toy scheme's is `Toy.honestRunAccepted`.
-* `equation_binds`: two openings agree or a `Break` of the commitment is returned.
+* `equation_binds`: two openings of a tile agree, or `bindPair` of the two, the first row they
+  open differently, is a collision of the commitment (`Pair.Collides`), returned. `Breaks.lean`, by
+  evaluation at a 2-bit leaf hash: one opening twice returns none; 1 against 5 returns a collision.
 * `sound`, the headline. COUNT over both challenges, any ONE prover: the runs accepted while the
   wrong tiles hold at least num x / den of the tickets, x the run's draws over the bound, are at
   most `cap`/den^t of the runs and η sources for each first challenge. Idealized primitive:
   `S.sample` within η of uniform (`Within`). No break and no other hypothesis. `sound_tenth`: at 44
   draws and one tenth, 1/100 and η.
-* `Open.lean`: `SampleUniform` (η = 0), `Direct`, and the reductions of a `Break` and of a shared
-  salt to a collision of the hash (proved of the toy scheme).
+* `Open.lean`: the reductions of a collision of the commitment and of a shared salt to a collision
+  of the hash, each by an explicit extractor (proved of the toy scheme), and `within_all`: the only η
+  true of every sample is `sources.length`. η = 0 at every total is false of every scheme
+  (`sample_not_uniform`); `Direct`, tickets that are the source's digits, holds (`direct`).
 
 ## (iii) The deployed check (`security/Proofs/Constructions/Pouw/Refines*.lean`)
 
