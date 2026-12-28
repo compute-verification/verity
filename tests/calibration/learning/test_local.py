@@ -8,7 +8,9 @@ import unittest
 from itertools import combinations, product
 from pathlib import Path
 
-from learning.local import Leaf, blocks, evaluate, learn, measure, number, optimum, programs
+from learning.local import (
+    Leaf, blocks, evaluate, learn, majority, measure, number, optimum, programs,
+)
 
 
 def brute(length, options, c, k):
@@ -43,45 +45,45 @@ class Local(unittest.TestCase):
             expected = "".join(
                 str(int(g.count("1") >= 2)) for g in (labels[:3], labels[3:])
             )
-            self.assertEqual(trace[-2:], expected)
+            self.assertEqual("".join(trace[i] for i in majority(2)[1]), expected)
             self.assertLessEqual(task["errors_after"], task["errors_before"])
             f = dict(programs(len(trace)))["replay"]
             a = next(blocks(f, trace))
-            self.assertEqual((a.x, a.work, a.mask), ("0" + labels, 33, 65535))
+            self.assertEqual((a.x, a.work, a.mask), ("0" + labels, 43, (1 << 20) - 1))
 
     def test_budget_and_corruption(self):
         trace, _ = learn("101")
-        self.assertEqual(trace, "011010111")
-        f = dict(programs(9))["replay"]
-        rows = list(measure(trace, "replay", f, [20, 21], [7, 3]))
+        self.assertEqual(trace, "01101101101")
+        f = dict(programs(11))["replay"]
+        rows = list(measure(trace, "replay", f, [25, 26], [8, 3]))
         self.assertEqual(
             [(r["total_bits"], r["blocks"]) for r in rows],
-            [(13, 2), (13, None), (4, 1), (4, None)],
+            [(15, 2), (15, None), (4, 1), (4, None)],
         )
-        for i in (0, 1, 5, 6, 7, 8):
+        for i in (0, 1, 5, 6, 7, 8, 9, 10):
             altered = trace[:i] + str(1 - int(trace[i])) + trace[i + 1 :]
             self.assertEqual(len(list(blocks(f, altered))), 2)
 
     def test_same_prediction_different_traces(self):
-        # Swap OR and AND and reverse the corresponding selection.
-        other = ((2, 1, 3), (2, 3, 0), (4, 5, 6), (7,))
-        f = dict(programs(9))["replay"]
+        # Reverse the two inversions. The OR of a and b is unchanged.
+        other = ((2, 3), (3, 3), (2, 2), (6, 7), (4, 8), (5, 9))
+        f = dict(programs(11))["replay"]
         for labels in map("".join, product("01", repeat=3)):
             a, _ = learn(labels)
             b = evaluate(labels, other)
             self.assertEqual(a[-1], b[-1])
             if labels == "101":
-                self.assertEqual(b, "011011011")
-                rows = list(measure(b, "replay", f, [18, 21], iter([7])))
+                self.assertEqual(b, "01101110101")
+                rows = list(measure(b, "replay", f, [20, 26], iter([8])))
                 self.assertEqual([(r["total_bits"], r["blocks"]) for r in rows],
-                                 [(13, 2), (13, 2)])
+                                 [(15, 2), (15, 2)])
 
     def test_overlap(self):
         # Only an overlapping cover works. The first leaf reuses one bit
-        # over two separated spans. The other computes both NAND and copy.
+        # over two separated spans. The other computes a NAND.
         f = {
             "0": Leaf(1, ((0, (2,)), (2, (2,)))),
-            "1": Leaf(1, ((1, (4, 2)),), ((2, 2), (3,))),
+            "1": Leaf(1, ((1, (3, 2)),), ((2, 2),)),
         }
         options = list(blocks(f, "101"))
         self.assertEqual([b.mask for b in options], [5, 6])
@@ -101,6 +103,9 @@ class Local(unittest.TestCase):
         for labels in ("", "10", "012"):
             with self.assertRaises(ValueError):
                 learn(labels)
+        for invalid in ((0,), (0, 1, 0), (1, 2)):
+            with self.assertRaises(ValueError):
+                evaluate("", [invalid])
         self.assertEqual(optimum(0, [], 0, 0), (0, ()))
         constant = list(blocks({"": Leaf(0, ((0, (1,)),))}, "1"))
         self.assertEqual(optimum(1, constant, 5, 0)[0], 1)

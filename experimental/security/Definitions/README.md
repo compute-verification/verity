@@ -17,7 +17,7 @@ In Lean, `one i r C d` means that child $i$ returned one in run $r$ with computa
 
 ## What ran?
 
-[Computation](Computation.lean) pairs the unrolled circuit with a bit for each input gate, including values delivered during the interaction. Output references identify the bits sent, in order. Two input gates carrying the same bit remain distinct. Claims about where a bit came from require the corresponding program history or protocol evidence. Given the gate semantics, [trace_eq](../Proofs/Program.lean) characterizes $\tau_C$ as the unique assignment that agrees on the inputs and satisfies every gate equation.
+[Computation](Computation.lean) records the unrolled circuit, the bit at each input gate and the ordered references tested by conditionals. Inputs include bits delivered during the interaction. Output references identify the bits sent, in order. Two input gates carrying the same bit remain distinct. Claims about where a bit came from require the corresponding program history or protocol evidence. Given the gate semantics, [trace_eq](../Proofs/Program.lean) characterizes $\tau_C$ as the unique assignment that agrees on the inputs and satisfies every gate equation.
 
 [Period](../Properties/Period.lean) obtains $C$ by replaying $P$ on its inputs, coins and local deliveries. A positive verdict without a matching replay consumes soundness error. [The full claim](../Proofs/Period.lean) also requires that the experiment reproduce every realizable outcome.
 
@@ -27,7 +27,7 @@ For the declared circuit $\hat C$, the [SPOT argument](../README.md#3-spot) uses
 
 ## Local complexity of one trace
 
-Fix a [Boolean program](Boolean.lean) $F$ before choosing $C$. It may include a baseline model. For a bit string $y$, define
+Fix a [NAND program](../../verity/circuits/ProgramCode.lean) $F$ before choosing $C$. It may include a baseline model. For a bit string $y$, define
 
 $$
 K_F^c(y)=\min\{ |x| : F(x)=y,\ \mathrm{cost}(F,x)\le c\}.
@@ -42,9 +42,9 @@ The [CPU example](../../../calibration/learning/README.md#local-complexity-of-on
 
 [Lean](LocalComplexity.lean) uses `K_le`, `sumK_le` and `N_le` for finite upper bounds. The minima use `none` for infinity. [N_le_iff](../Proofs/LocalComplexity.lean) gives the block formulation. A cover by at most $n$ blocks under cap $k$ implies $\Sigma K_F^c(\tau)\le nk$ and $|\tau|\le nc$. The converse can fail. [Two further lemmas](../Proofs/LocalComplexity.lean) let us combine bounds on subsets of the same trace and solve for the least feasible input cap. [One two-bit trace](../Proofs/Examples/LocalComplexity.lean) has $\Sigma K=3$ and $N=2$ at $c=8$ and $k=2$, yet no cover at $k=1$.
 
-**What counts?** For each block, $F$ starts with the same two constants and consumes exactly its own $x$. It receives no position, block index or previous result. Repeated inputs count each time. The output for one block lists maximal consecutive spans in increasing order. Each span gives the absolute zero-based starting position, length and literal values. The integers use [self-delimiting binary](LocalComplexity.lean). There is no end-of-input test. Excess or missing input makes the run undefined.
+**What counts?** For each block, $F$ starts with the same two constants and consumes exactly its own $x$. It receives no position, block index or previous result. Repeated inputs count each time. The output for one block lists maximal consecutive spans in increasing order. Each span gives the absolute zero-based starting position, length and literal values. The integers use [self-delimiting binary](../../verity/circuits/ProgramCode.lean). There is no end-of-input test. Excess or missing input makes the run undefined.
 
-**Work.** NAND, selection and copy cost one gate each. A branch or emitted bit adds a copy gate in `Boolean.run`. [Lean proves](../Proofs/Boolean.lean) agreement with circuit evaluation and the computed gate count. In an interactive execution, a send points to an existing gate and a branch selects a continuation. An upper bound for $F$ must account for its own output format and work, even when reproducing that execution's trace.
+**Work.** Charge one unit per executed NAND, reached conditional and emitted bit. The trace contains input gates and computed gates. A test or output references an existing gate. [Lean proves](../Proofs/LocalComplexity.lean) that evaluating the recorded circuit recovers the trace and outputs, and that its computed gate count plus the number of tests and outputs gives exactly this work. The [binary description](../../verity/circuits/ProgramCode.lean) fixes wiring and control flow. Its length is separate from the varying input length $|x|$. [K_le_iff_U](../Proofs/LocalComplexity.lean) proves that a bound on $K$ is equivalent to running those program bits through $U$ and measuring work and outputs on the resulting computation.
 
 ## Recovery across a family of runs
 

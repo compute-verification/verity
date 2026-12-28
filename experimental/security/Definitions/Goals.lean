@@ -37,7 +37,7 @@ def EfficientlyDecidable (target : C → Prop) (efficient : (C → Bool) → Pro
 /-- P and all of z are fixed before drawing r. The interaction determines
     both b and C. Use the same honest implementation for usefulness and
     privacy. The simulator receives neither w nor z. -/
-def Secure {Workload Prover Input : Type}
+def Secure {Workload Input : Type} {Prover : Type _}
     (feasible : C → Prop) (permitted : Workload → C → Prop) (target prohibited : C → Prop)
     (efficientTest : (C → Bool) → Prop) (supported : Workload → Input → Prop)
     (run : Prover → Input → Run → Outcome C) (implements : Workload → Prover → Prop)

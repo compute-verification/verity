@@ -1,39 +1,43 @@
-import verity.Dataflow
+import verity.circuits.Program
 import verity.circuits.Repeat
 
 set_option autoImplicit false
 namespace Verity.Dataflow
-variable {Op : Nat → Type} {n m : Nat}
+open Program (BitOp)
+variable {n m : Nat}
 
-/-- Emit in dependency order. The first n positions are primary inputs. -/
-private abbrev Gates (Op : Nat → Type) := Array (Σ k, Op k × (Fin k → Nat))
+/-- The first n wires are inputs. Append pairs of NAND operands in dependency order. -/
+private abbrev Gates := Array (Nat × Nat)
 
-private def emit (n : Nat) {k : Nat} (op : Op k) (args : Fin k → Nat) :
-    StateT (Gates Op) Option Nat := fun gates =>
-  some (n + gates.size, gates.push ⟨k, op, args⟩)
+private def nand (n a b : Nat) : StateM Gates Nat :=
+  fun gates => (n + gates.size, gates.push (a,b))
 
-/-- A fixed circuit evaluates both arms. The supplied ternary gate must
-    select its second or third input according to its first input. -/
-private def select (n : Nat) (mux : Option (Op 3)) {k : Nat} (b : Nat)
-    (yes no : Unit → StateT (Gates Op) Option (Fin k → Nat)) :
-    StateT (Gates Op) Option (Fin k → Nat) := do
+private def emit (n : Nat) : ∀ {k}, BitOp k → (Fin k → Nat) → StateM Gates Nat
+  | _, .nand, xs => nand n (xs 0) (xs 1)
+
+/-- A fixed circuit includes both arms. Invert the selector once and
+    spend three more NANDs per selected wire. -/
+private def select (n : Nat) {k : Nat} (b : Nat)
+    (yes no : Unit → StateM Gates (Fin k → Nat)) : StateM Gates (Fin k → Nat) := do
   let t ← yes ()
   let f ← no ()
+  if k = 0 then return t
+  let neg ← nand n b b
   let start := n + (← get).size
   for i in List.finRange k do
-    let some gate := mux | failure
-    let _ ← emit n gate (fun j => match j.val with | 0 => b | 1 => t i | _ => f i)
-  return fun i => start + i.val
+    let x ← nand n b (t i)
+    let y ← nand n neg (f i)
+    let _ ← nand n x y
+  return fun i => start + 3 * i.val + 2
 
-/-- Reify a fixed graph. Check the final wire numbering when converting
-    to bounded indices. Every emitted operation has a path, including both arms of a choice. -/
-def circuit (p : Dataflow Op GatesOnly (Fin n) (Fin m)) (mux : Option (Op 3) := none) : Option (CircuitDescription Op) := do
-  let (outs, gates) ← (p.foldM (emit n) (fun h => h.elim) (fun _ => select n mux) Fin.val).run #[]
-  let row := fun i : Fin gates.size => gates[i]
-  if ok : (∀ (i : Fin gates.size) (j : Fin (row i).1), (row i).2.2 j < n + i.val) ∧
+/-- Lower a bit graph with no interactive ports to a fixed NAND circuit. -/
+def circuit (p : Dataflow BitOp GatesOnly (Fin n) (Fin m)) : Option (CircuitDescription BitOp) := do
+  let (outs, gates) := (p.foldM (emit n) (fun h => h.elim) (fun _ => select n) Fin.val).run #[]
+  let src (i : Fin gates.size) (j : Fin 2) := if j == 0 then gates[i].1 else gates[i].2
+  if ok : (∀ (i : Fin gates.size) j, src i j < n + i.val) ∧
       (∀ j, outs j < n + gates.size) then
-    return Repeat.ofOperations (u := n) (arity := fun i => (row i).1)
-      (fun i => (row i).2.1) (fun i j => ⟨(row i).2.2 j, ok.1 i j⟩) (fun j => ⟨outs j, ok.2 j⟩)
+    return Repeat.ofOperations (u := n) (count := gates.size) (arity := fun _ => 2)
+      (fun _ => .nand) (fun i j => ⟨src i j, ok.1 i j⟩) (fun j => ⟨outs j, ok.2 j⟩)
   else none
 
 end Verity.Dataflow

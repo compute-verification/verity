@@ -39,6 +39,7 @@ namespace History
 theorem sends (h : History Op n) : h.outputs.map h.value = h.sent := by
   induction h with
   | start => rfl
+  | test h i ih => exact ih
   | emit h i ih => simp [outputs,value,sent,ih]
   | input h _ _ ih | apply h _ _ _ ih =>
     rw [outputs,List.map_map,value,sent]
@@ -80,6 +81,11 @@ theorem calculate (h : History Op n) (ok : Valid eval h) (op : Op a) (args : Fin
     change h.value (args j) = snoc (motive := fun _ => Bool) (eval op (h.value ∘ args)) h.value (args j).castSucc
     rw [snoc_old]
   | cast i => exact earlier eval ok (by simp [gate]) (by simp [value]) i
+
+theorem test_valid (h : History Op n) (ok : Valid eval h) (i : Fin n) :
+    Valid eval (h.test i) := by
+  intro g
+  simpa only [CircuitDescription.correctAt,circuit,gate,value,outputs] using ok g
 
 theorem transmit (h : History Op n) (ok : Valid eval h) (i : Fin n) :
     Valid eval (h.emit i) := by
