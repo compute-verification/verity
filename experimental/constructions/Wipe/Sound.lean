@@ -275,7 +275,7 @@ theorem accepted_attested (ok : verdict S P σ PROVER d session = some [true]) :
     obtain ⟨xs,reads,made⟩ := Option.bind_eq_some_iff.mp made
     have made : recorded S P (d.fillEnd, d.times) xs = some record := made
     refine ⟨xs,record,rr,rs,reads,made,?_⟩
-    simp only [accepts,Option.any_eq_true,Bool.and_eq_true,List.any_eq_true] at acc
+    simp only [accepts,checks,Option.any_eq_true,Bool.and_eq_true,List.any_eq_true] at acc
     obtain ⟨r,read,⟨⟨⟨pk,mem,signed⟩,passes⟩,-⟩,-⟩ := acc
     by_cases same : rr = record
     · subst same
