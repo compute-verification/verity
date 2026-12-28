@@ -14,10 +14,6 @@ abbrev Reply (I : Inputs) := Nat → Round I → List Message → Except String 
 def Follows (v : Party) (reply : Reply I) : Prop :=
   ∀ i (r : Round I), r.party = v → ∃ provide : Provider I (Except String), reply i r = r.respond provide
 
-/-- Core's `run` is the experiment in which every party follows. -/
-theorem run_follows (v : Party) (provide : Provider I (Except String)) :
-    Follows v fun _ (r : Round I) xs => r.respond provide xs := fun _ _ _ => ⟨provide,rfl⟩
-
 /-- A schedule is valid when every round reads only earlier positions. -/
 theorem Protocol.valid_iff (g : Protocol I) (k : Nat) :
     g.valid k = true ↔ ∀ i r, g[i]? = some r → ∀ j ∈ r.dependencies, j < k + i := by
