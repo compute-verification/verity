@@ -100,7 +100,7 @@ open Rounds.Execution
 /-- The blocks the reads of a run name, in order. -/
 def readsOf (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : Option (List Nat) := do
   let ms ← (transcript S events σ ω).mapM id
-  let (v,_) ← view events (ms.map dec) {}
+  let (v,_) ← view events (decs (widths S.widths events) ms) {}
   return v.reads.map (·.index)
 
 -- The honest toy run reads blocks 0, 1, 0. On a chip of one block, as one window, its credit is one load.

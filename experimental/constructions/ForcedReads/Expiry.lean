@@ -142,10 +142,10 @@ namespace Toy
 
 /-- A prover whose second block's data is the first block's encoding under the key it has just seen. -/
 def stacker : Strategy := fun d => d.getLast?.bind fun xs =>
-  let ms := xs.tail.map dec
+  let ms := xs.tail.map (dec 64)
   let σ₀ := (ms[1]?.bind List.head?).getD 0
   let stack : Plan := {plan with data := fun k => if k = 1 then scheme.codec.encode σ₀ (plan.data 0) else plan.data k}
-  (honest scheme stack [.write 0,.write 1,.read,.read] ms {}).map enc
+  (honest scheme stack [.write 0,.write 1,.read,.read] ms {}).map (enc 64)
 
 #guard verdict scheme [.write 0,.write 1,.read,.read] stacker coin = some [true]
 

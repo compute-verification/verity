@@ -83,7 +83,7 @@ variable (seen : (Fin (n+m) → Fin Q) → Fin (2^space)) (load : (Fin (n+m) →
   (ask : Fin (2^space) → Had (2^b) (Fin (n+m) × Fin Q) D → Asked Load (n+m) k Q)
   (out : Fin (2^space) → Had (2^b) (Fin (n+m) × Fin Q) D → Fin (n+m) → Fin D) (t : Nat)
   (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (reveal : Pass (n+m) Q D → Nat → List Nat) (samples : Nat)
-  (R : Nat → Nat)
+  (R : Nat → Nat) (C O : Nat)
 
 /-- The device's next message across the two passes: as in one pass; then, after the new keys, for the
     j-th re-keyed block its index and, after the seed, the device's digest; then any words. -/
@@ -94,7 +94,7 @@ def rekeyAnswer (w : Pass (n+m) Q D) (ms : List (List Nat)) : List Nat :=
   else if ms.length < 5*n + 4*m then
     if (ms.length - 5*n - m) % 3 = 0 then [R ((ms.length - 5*n - m)/3)]
     else [sent seen load part H0 ask out t w (n + (ms.length - 5*n - m)/3)]
-  else (reveal w ((ms.getLast?.bind List.head?).getD 0)).map (· % 2^64)
+  else (reveal w ((ms.getLast?.bind List.head?).getD 0)).map (· % 2^O)
 
 /-- The messages of the induced strategy's run. -/
 def rekeyScript (w : Pass (n+m) Q D) (coin : Nat) : List (List Nat) :=
@@ -102,44 +102,45 @@ def rekeyScript (w : Pass (n+m) Q D) (coin : Nat) : List (List Nat) :=
     (List.range n).flatMap (fun i => [[i],[i],[sent seen load part H0 ask out t w i]]) ++
     (List.range m).flatMap (fun j => [[n + j]]) ++
     (List.range m).flatMap (fun j => [[R j],[n + j],[sent seen load part H0 ask out t w (n + j)]]) ++
-    [[coin],(reveal w coin).map (· % 2^64)]
+    [[coin],(reveal w coin).map (· % 2^O)]
 
-private theorem turns_rekey : turns (rekeyEvents n m R) = ((List.range n).flatMap fun _ => [true,false]) ++
-    ((List.range n).flatMap fun _ => [true,false,true]) ++ ((List.range m).flatMap fun _ => [false]) ++
-    ((List.range m).flatMap fun _ => [true,false,true]) ++ [false,true] := by
-  simp [turns,rekeyEvents,passEvents,List.flatMap_append,List.flatMap_map,Event.turns]
+private theorem wturns_rekey (W : Widths) : wturns W (rekeyEvents n m R) =
+    ((List.range n).flatMap fun _ => [(true,W.commitment),(false,W.key)]) ++
+    ((List.range n).flatMap fun _ => [(true,W.index),(false,W.seed),(true,W.digest)]) ++
+    ((List.range m).flatMap fun _ => [(false,W.key)]) ++
+    ((List.range m).flatMap fun _ => [(true,W.index),(false,W.seed),(true,W.digest)]) ++
+    [(false,W.coin),(true,W.opening)] := by
+  simp [wturns,rekeyEvents,passEvents,List.flatMap_append,List.flatMap_map,Event.turns,Event.widths]
 
-theorem follows_rekey (w : Pass (n+m) Q D) (coin : Nat) (indices : n + m ≤ 2^64) (digests : D ≤ 2^64)
-    (commitments : ∀ j, j < n → commit (data j) (salt j) < 2^64) (coins : coin < 2^64)
-    (inside : ∀ j, j < m → R j < n) :
-    Follows (rekeyAnswer seen load part H0 ask out t data salt commit reveal R w) (rekeyCoins n m coin) [] 0
-      (turns (rekeyEvents n m R)) (rekeyScript seen load part H0 ask out t data salt commit reveal R w coin) := by
-  have lenW := length_rounds (fun j => [[commit (data j) (salt j)],[j]]) 2 (fun _ => rfl)
+theorem follows_rekey (w : Pass (n+m) Q D) (coin N : Nat) (coins : coin < N) (inside : ∀ j, j < m → R j < n) :
+    Follows (rekeyAnswer seen load part H0 ask out t data salt (cut C commit) reveal R O w) (rekeyCoins n m coin) [] 0
+      (wturns (wire (n+m) D C O N) (rekeyEvents n m R))
+      (rekeyScript seen load part H0 ask out t data salt (cut C commit) reveal R O w coin) := by
+  have lenW := length_rounds (fun j => [[cut C commit (data j) (salt j)],[j]]) 2 (fun _ => rfl)
   have lenR := length_rounds (fun i => [[i],[i],[sent seen load part H0 ask out t w i]]) 3 (fun _ => rfl)
   have lenK := length_rounds (fun j => [[n + j]]) 1 (fun _ => rfl)
   have lenS := length_rounds (fun j => [[R j],[n + j],[sent seen load part H0 ask out t w (n + j)]]) 3 (fun _ => rfl)
-  have sentLt : ∀ i, sent seen load part H0 ask out t w i < 2^64 := fun i => by
-    unfold sent; split
-    · exact Nat.lt_of_lt_of_le (Fin.is_lt _) digests
-    · exact Nat.pow_pos (by decide)
-  rw [turns_rekey,rekeyScript]
+  have wC : ∀ B s, Wire (bits (2^C)) [cut C commit B s] := fun B s => fits_cut C [commit B s]
+  have wD := fits_sent seen load part H0 ask out t w
+  have wI : ∀ i, i < n + m → Wire (bits (n+m)) [i] := fun i lt => fits_bits lt
+  rw [wturns_rekey,rekeyScript]
   refine ((((Follows.loop _ _ _ _ n fun i lt => ?_).append (Follows.loop _ _ _ _ n fun i lt => ?_)).append
     (Follows.loop _ _ _ _ m fun j lt => ?_)).append (Follows.loop _ _ _ _ m fun j lt => ?_)).append ?_
   · have e : 2 * i / 2 = i := by omega
-    simp [Follows,rekeyAnswer,lenW,rekeyCoins,lt,Nat.mul_comm i 2,e,commitments i lt,show 2*i < 2*n by omega]
-    omega
-  · simp [Follows,rekeyAnswer,lenW,lenR,rekeyCoins,count_rounds]
+    simp [Follows,rekeyAnswer,lenW,rekeyCoins,lt,Nat.mul_comm i 2,e,show 2*i < 2*n by omega,
+      coinsIn_cons,coinsIn_nil,wire,wC,wI i (by omega)]
+  · simp [Follows,rekeyAnswer,lenW,lenR,rekeyCoins,count_rounds,coinsIn_cons,coinsIn_nil,wire,wD,
+      wI i (by omega)]
     simp [show ¬ n*2 + i*3 < 2*n by omega,show n*2 + i*3 < 5*n by omega,
       show (n*2 + i*3 - 2*n) % 3 = 0 by omega,show (n*2 + i*3 - 2*n)/3 = i by omega,
       show ¬ n + i < n by omega,show n + i < 2*n by omega,show ¬ n*2 + (i*3 + 2) < 2*n by omega,
       show n*2 + (i*3 + 2) < 5*n by omega,show ¬ (n*2 + (i*3 + 2) - 2*n) % 3 = 0 by omega,
       show (n*2 + (i*3 + 2) - 2*n)/3 = i by omega]
-    exact ⟨Nat.lt_of_lt_of_le (show i < n + m by omega) (by simpa using indices),by simpa using sentLt i⟩
-  · simp [Follows,rekeyCoins,count_rounds]
+  · simp [Follows,rekeyCoins,count_rounds,coinsIn_cons,coinsIn_nil,coinsIn_append,wire,wI (n + j) (by omega)]
     simp [show ¬ n + n + j < n by omega,show ¬ n + n + j < 2*n by omega,show n + n + j < 2*n + m by omega,
       show n + n + j - n = n + j by omega]
-    exact Nat.lt_of_lt_of_le (show n + j < n + m by omega) (by simpa using indices)
-  · simp [Follows,rekeyAnswer,lenW,lenR,lenK,lenS,rekeyCoins,count_rounds]
+  · simp [Follows,rekeyAnswer,lenW,lenR,lenK,lenS,rekeyCoins,count_rounds,coinsIn_cons,coinsIn_nil,coinsIn_append,
+      wire,wD,wI (n + j) (by omega),wI (R j) (by have := inside j lt; omega)]
     simp [show ¬ n*2 + (n*3 + (m + j*3)) < 2*n by omega,show ¬ n*2 + (n*3 + (m + j*3)) < 5*n by omega,
       show n*2 + (n*3 + (m + j*3)) < 5*n + 4*m by omega,
       show (n*2 + (n*3 + (m + j*3)) - 5*n - m) % 3 = 0 by omega,
@@ -150,44 +151,44 @@ theorem follows_rekey (w : Pass (n+m) Q D) (coin : Nat) (indices : n + m ≤ 2^6
       show ¬ n*2 + (n*3 + (m + (j*3 + 2))) < 2*n by omega,show ¬ n*2 + (n*3 + (m + (j*3 + 2))) < 5*n by omega,
       show n*2 + (n*3 + (m + (j*3 + 2))) < 5*n + 4*m by omega,
       show ¬ (n*2 + (n*3 + (m + (j*3 + 2))) - 5*n - m) % 3 = 0 by omega,
-      show (n*2 + (n*3 + (m + (j*3 + 2))) - 5*n - m)/3 = j by omega,sentLt]
-    have h1 := inside j lt
-    have h2 : n + m ≤ 18446744073709551616 := by simpa using indices
-    omega
-  · simp [Follows,rekeyAnswer,lenW,lenR,lenK,lenS,rekeyCoins,count_rounds]
+      show (n*2 + (n*3 + (m + (j*3 + 2))) - 5*n - m)/3 = j by omega]
+  · simp [Follows,rekeyAnswer,lenW,lenR,lenK,lenS,rekeyCoins,count_rounds,coinsIn_cons,coinsIn_nil,coinsIn_append,
+      wire,fits_bits coins,fits_cut]
     simp [show ¬ n + (n + (m + m)) < n by omega,show ¬ n + (n + (m + m)) < 2*n by omega,
       show ¬ n + (n + (m + m)) < 2*n + m by omega,show ¬ n + (n + (m + m)) < 2*n + 2*m by omega,
       show ¬ n*2 + (n*3 + (m + (m*3 + 1))) < 2*n by omega,show ¬ n*2 + (n*3 + (m + (m*3 + 1))) < 5*n by omega,
       show ¬ n*2 + (n*3 + (m + (m*3 + 1))) < 5*n + 4*m by omega]
-    exact ⟨by simpa using coins,fun a _ => Nat.mod_lt _ (by decide)⟩
 
 /-- **The headline's `accept` across a re-key**: the run of Core's graph for the two passes' events
-    against the strategy the device induces is accepted, and the words opened hold no collision. -/
+    against the strategy the device induces is accepted, and the words opened hold no collision. The
+    widths are `wire`'s for n + m reads. -/
 def rekeyPasses (x : Pass (n+m) Q D × Nat) : Bool :=
-  decide (x.2 < 2^64) &&
-    decide (verdict (schemeOf H0 data commit samples (blockOf n R) x.1) (rekeyEvents n m R)
-      (scripted (rekeyAnswer seen load part H0 ask out t data salt commit reveal R x.1))
+  decide (verdict (schemeOf H0 data (cut C commit) samples (blockOf n R) (wire (n+m) D C O ((n+m)^samples)) x.1)
+      (rekeyEvents n m R)
+      (scripted (widths (wire (n+m) D C O ((n+m)^samples)) (rekeyEvents n m R))
+        (rekeyAnswer seen load part H0 ask out t data salt (cut C commit) reveal R O x.1))
       (rekeyCoins n m x.2) = some [true]) &&
-    !collides data salt commit (blockOf n R) (n+m) ((reveal x.1 x.2).map (· % 2^64))
+    !collides data salt (cut C commit) (blockOf n R) (n+m) ((reveal x.1 x.2).map (· % 2^O))
 
-/-- **The join across a re-key.** ONE execution; the break returned is the collision. -/
-theorem rekey_join (indices : n + m ≤ 2^64) (digests : D ≤ 2^64)
-    (commitments : ∀ j, j < n → commit (data j) (salt j) < 2^64) (inside : ∀ j, j < m → R j < n)
-    (inj : ∀ a b, a < m → b < m → R a = R b → a = b) (x : Pass (n+m) Q D × Nat)
-    (ok : rekeyPasses seen load part H0 ask out t data salt commit reveal samples R x = true) (i : Fin (n+m))
+/-- **The join across a re-key.** ONE execution with its coin below (n+m)^samples; the break returned
+    is the collision. `inside` and `inj` are of the declared events: the re-keyed blocks are distinct
+    blocks of the n. -/
+theorem rekey_join (inside : ∀ j, j < m → R j < n)
+    (inj : ∀ a b, a < m → b < m → R a = R b → a = b) (x : Pass (n+m) Q D × Nat) (below : x.2 < (n+m)^samples)
+    (ok : rekeyPasses seen load part H0 ask out t data salt commit reveal samples R C O x = true) (i : Fin (n+m))
     (mem : i.val ∈ uniform samples x.2 (n+m)) :
     right seen (fun E => Sum.elim (load E) fun c => part (E c.1) c.2) H0 ask out t x.1 i = true := by
   simp only [rekeyPasses,Bool.and_eq_true,decide_eq_true_eq,Bool.not_eq_true'] at ok
-  obtain ⟨⟨coin,run⟩,free⟩ := ok
-  have acc := scripted_accepted _ _ _ _ _ (follows_rekey seen load part H0 ask out t data salt commit reveal R
-    x.1 x.2 indices digests commitments coin inside) run
-  rw [rekeyScript,accepts_rekey _ (fun j => commit (data j) (salt j)) _ R n m _ _ inside inj] at acc
-  exact join_opened seen load part H0 ask out t data salt commit samples (blockOf n R) x.1 x.2 _ acc free i mem
+  obtain ⟨run,free⟩ := ok
+  have acc := scripted_accepted _ _ _ _ _ (follows_rekey seen load part H0 ask out t data salt commit reveal R C O
+    x.1 x.2 ((n+m)^samples) below inside) run
+  rw [rekeyScript,accepts_rekey _ (fun j => cut C commit (data j) (salt j)) _ R n m _ _ inside inj] at acc
+  exact join_opened seen load part H0 ask out t data salt (cut C commit) samples (blockOf n R) _ x.1 x.2 _ acc free i mem
 
 /-- **Two passes across a re-key force the old and the new encodings' traffic.** A COUNT over
     executions x = ((E, v), coin): E a memory of the family of n + m encodings (the n blocks' under their
     first keys, then the m re-keyed blocks' under their new keys), v the digests at the n + m reads'
-    fresh seeds, the sample coin below (n+m)^samples ≤ 2^64, drawn after both passes over all n + m
+    fresh seeds, the sample coin below (n+m)^samples, drawn after both passes over all n + m
     reads. Each is one run of Core's graph for `rekeyEvents` against the strategy the device induces.
     The device is one device through both passes: it holds `seen E` when pass one starts (the count
     even lets that depend on the new encodings), makes t calls in all, in any order, and keeps
@@ -200,19 +201,18 @@ theorem rekey_join (indices : n + m ≤ 2^64) (digests : D ≤ 2^64)
     events. Hypotheses as in `headline_joined`; `whole` for the n + m encodings is `keyed_whole` at
     n + m keys (`rekey_whole`): given the data, the new encodings are as free as the old. -/
 theorem headline_rekey (stores : List (Fin (n+m) → Fin Q)) (unique : stores.Nodup) {c' a s B : Nat} (F e : Nat)
-    (indices : n + m ≤ 2^64) (digests : D ≤ 2^64) (commitments : ∀ j, j < n → commit (data j) (salt j) < 2^64)
     (inside : ∀ j, j < m → R j < n) (inj : ∀ a b, a < m → b < m → R a = R b → a = b)
     (work : ∀ x, (passCalls seen load part H0 ask t x).countP isForward ≤ F)
     (word : (n+m)*Q+1 ≤ 2^c') (steps : t+1 ≤ 2^a) (whole : 2^B ≤ stores.length) (some : 0 < D) (pos : 0 < b) :
     ((stores.flatMap fun E => (tables (n+m) D).map (Prod.mk E)).flatMap fun w =>
         (List.range ((n+m)^samples)).map (Prod.mk w)).countP (fun x =>
-          rekeyPasses seen load part H0 ask out t data salt commit reveal samples R x && decide
+          rekeyPasses seen load part H0 ask out t data salt commit reveal samples R C O x && decide
           (b * (passCalls seen load part H0 ask t x.1).countP isLoad <
             B - space - b*F - (a*(n+m) + c'*e + s))) * (D * 2^s) ≤
       (((n+m)-(e+1))^samples * (D * 2^s) + (D + (n+m) * 2^s) * (n+m)^samples) * (stores.length * D^(n+m)) :=
   headline seen load part H0 ask out t stores unique samples F e _
-    (rekey_join seen load part H0 ask out t data salt commit reveal samples R indices digests commitments
-      inside inj) work word steps whole some pos
+    (rekey_join seen load part H0 ask out t data salt commit reveal samples R C O inside inj)
+    work word steps whole some pos
 
 end
 

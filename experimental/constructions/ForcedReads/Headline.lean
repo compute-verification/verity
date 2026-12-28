@@ -77,7 +77,7 @@ theorem view_append (rest : List (List Nat)) (events : List Event) (ms : List (L
     read's relation holds, the check passes, for some openings sent after the coin, on at most
     (n − (e+1))^t of the n^t sample coins. The reads the coin does not pick are bounded through this
     count and nothing else. A count over the sample coin; no assumption. The coin is a number below
-    n^t; the graph's coin turn carries 64 bits, so it runs this sample only while n^t ≤ 2^64. -/
+    n^t; the graph's coin turn carries it when its width (`Widths.coin`) holds n^t. -/
 theorem sample_catches (S : Scheme) (t : Nat) (sample : S.sample = uniform t) (events : List Event)
     (ms : List (List Nat)) (v : View) (parsed : view events ms {} = some (v,[])) (e : Nat)
     (many : e < hits (List.range v.reads.length) fun i =>
@@ -102,7 +102,7 @@ theorem sample_catches (S : Scheme) (t : Nat) (sample : S.sample = uniform t) (e
     that the block's commitment opens to. ONE execution; no assumption. -/
 theorem run_fixes_digests (S : Scheme) (events : List Event) (σ : Rounds.Execution.Strategy) (ω : Nat → Nat)
     (ok : verdict S events σ ω = some [true]) : ∃ ms v coin ws,
-      (transcript S events σ ω).mapM id = some ms ∧ view events (ms.map dec) {} = some (v,[[coin],ws]) ∧
+      (transcript S events σ ω).mapM id = some ms ∧ view events (decs (widths S.widths events) ms) {} = some (v,[[coin],ws]) ∧
       ∀ i ∈ S.sample coin v.reads.length, ∃ r B salt, v.reads[i]? = some r ∧
         r.commitment = S.commit B salt ∧ r.digest = S.hash r.seed (S.codec.encode r.key B) := by
   obtain ⟨ms,said,pass⟩ := accepted S events σ ω ok
@@ -199,7 +199,7 @@ def passCalls (x : Pass n Q D) : List (Asked Load n k Q) :=
     memory only by loads and forward calls); `work`, at most F forward calls fit in a pass.
     No assumption: the sample (`sampled`, error (1 − (e+1)/n)^samples); the reads not opened are
     bounded only through it.
-    A `Prop` still to be proved, `join`: on every execution, if the run is accepted, every sampled read
+    A `Prop` still to be proved, `join`: on every execution counted, if the run is accepted, every sampled read
     carries the digest the device sent and that digest is H of the block's encoding. It is what joins
     the strategy of `Sound` to this device, and holds when the transcript's digests are the device's,
     read i names block i, and no commitment is opened to two data (`run_fixes_digests`,
@@ -207,7 +207,7 @@ def passCalls (x : Pass n Q D) : List (Asked Load n k Q) :=
     is another's encoding is not free (`determined`). -/
 theorem headline (stores : List (Fin n → Fin Q)) (unique : stores.Nodup) {c' a s B : Nat}
     (samples F e : Nat) (accept : Pass n Q D × Nat → Bool)
-    (join : ∀ x, accept x = true → ∀ i : Fin n, i.val ∈ uniform samples x.2 n →
+    (join : ∀ x, x.2 < n^samples → accept x = true → ∀ i : Fin n, i.val ∈ uniform samples x.2 n →
       right seen (fun E => Sum.elim (load E) fun c => part (E c.1) c.2) H0 ask out t x.1 i = true)
     (work : ∀ x, (passCalls seen load part H0 ask t x).countP isForward ≤ F)
     (word : n*Q+1 ≤ 2^c') (steps : t+1 ≤ 2^a) (whole : 2^B ≤ stores.length) (some : 0 < D) (pos : 0 < b) :
@@ -249,11 +249,11 @@ theorem headline (stores : List (Fin n → Fin Q)) (unique : stores.Nodup) {c' a
       simp only [high,decide_eq_false_iff_not] at this
       simp only [bad,Fin.is_lt,↓reduceDIte,Fin.eta]
       omega
-    refine Nat.le_trans (List.countP_mono_left fun coin _ ok => ?_) (sampled n bad e many samples)
+    refine Nat.le_trans (List.countP_mono_left fun coin below ok => ?_) (sampled n bad e many samples)
     simp only [Bool.and_eq_true] at ok
     refine List.all_eq_true.mpr fun j mem => ?_
     by_cases h : j < n
-    · simpa [bad,h] using join (w,coin) ok.1 ⟨j,h⟩ mem
+    · simpa [bad,h] using join (w,coin) (List.mem_range.mp below) ok.1 ⟨j,h⟩ mem
     · simp [bad,h]
   have first := split (List.range (n^samples)) (fun x : Pass n Q D × Nat => accept x && decide
     (b * (passCalls seen load part H0 ask t x.1).countP isLoad < B - space - b*F - (a*n + c'*e + s)))
@@ -317,7 +317,7 @@ theorem valley_errors {m k Load space b K : Nat} (le : m ≤ 3 * 2^20)
     (out : Fin (2^space) → Had (2^b) (Fin m × Fin (2^K)) (2^256) → Fin m → Fin (2^256)) (t : Nat)
     (stores : List (Fin m → Fin (2^K))) (unique : stores.Nodup) (F : Nat)
     (accept : Pass m (2^K) (2^256) × Nat → Bool)
-    (join : ∀ x, accept x = true → ∀ i : Fin m, i.val ∈ uniform (4096*128) x.2 m →
+    (join : ∀ x, x.2 < m^(4096*128) → accept x = true → ∀ i : Fin m, i.val ∈ uniform (4096*128) x.2 m →
       right seen (fun E => Sum.elim (load E) fun c => part (E c.1) c.2) H0 ask out t x.1 i = true)
     (work : ∀ x, (passCalls seen load part H0 ask t x).countP isForward ≤ F)
     (steps : t+1 ≤ 2^40) (whole : 2^(m*K) ≤ stores.length) (pos : 0 < b) :

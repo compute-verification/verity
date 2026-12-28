@@ -11,13 +11,29 @@ set_option autoImplicit false
 namespace Verity.ForcedReads
 open Rounds
 
-/-- What a deployment fixes: the codec, the function H of a read, the commitment, and which reads a
-    sample coin opens (out of the given number of reads). Words are natural numbers. -/
+/-- The width in bits of each kind of word on the wire: a read's index, a commitment, a key, a seed, a
+    digest, the sample coin, and a word of the openings (data, salt, encoding). -/
+structure Widths where
+  index : Nat
+  commitment : Nat
+  key : Nat
+  seed : Nat
+  digest : Nat
+  coin : Nat
+  opening : Nat
+
+/-- Every word w bits. -/
+def Widths.all (w : Nat) : Widths := ⟨w,w,w,w,w,w,w⟩
+
+/-- What a deployment fixes: the codec, the function H of a read, the commitment, which reads a
+    sample coin opens (out of the given number of reads), and the widths of the words on the wire.
+    Words are natural numbers. -/
 structure Scheme where
   codec : Codec Nat Nat Nat
   hash : Nat → Nat → Nat
   commit : Nat → Nat → Nat
   sample : Nat → Nat → List Nat
+  widths : Widths
 
 /-- One event of the execution phase. A write commits block j's data and draws its key; a re-key draws
     a fresh key for block j; a read names its block itself. -/
@@ -35,6 +51,15 @@ def Event.turns : Event → List Bool
 
 /-- The messages of a run in order: the events', then the sample coin and the openings. -/
 def turns (events : List Event) : List Bool := events.flatMap Event.turns ++ [false,true]
+
+/-- The width of the words of each message of an event. -/
+def Event.widths (W : Widths) : Event → List Nat
+  | .write _ => [W.commitment,W.key]
+  | .rekey _ => [W.key]
+  | .read => [W.index,W.seed,W.digest]
+
+/-- The width of the words of each message of a run, in order. -/
+def widths (W : Widths) (events : List Event) : List Nat := events.flatMap (Event.widths W) ++ [W.coin,W.opening]
 
 /-- A read as the verifier sees it: the block named, that block's commitment and key in use when the
     index was sent, the read's seed, and the digest sent. -/
@@ -101,15 +126,21 @@ def accepts (S : Scheme) (events : List Event) (ms : List (List Nat)) : Bool :=
   | some (v,[[coin],ws]) => opened S v.reads (S.sample coin v.reads.length) ws
   | _ => false
 
-/-- Words on the wire: 64 bits each, low bit first. -/
-def word (n : Nat) : Message := (List.range 64).map n.testBit
+/-- Words on the wire: w bits each, low bit first; a message is words of one width. -/
+def word (w n : Nat) : Message := (List.range w).map n.testBit
 def unword (bs : Message) : Nat := bs.foldr (fun b n => 2 * n + b.toNat) 0
-def enc (ws : List Nat) : Message := ws.flatMap word
-def decN : Nat → Message → List Nat
+def enc (w : Nat) (ws : List Nat) : Message := ws.flatMap (word w)
+def decN (w : Nat) : Nat → Message → List Nat
   | 0, _ => []
   | _+1, [] => []
-  | f+1, m => unword (m.take 64) :: decN f (m.drop 64)
-def dec (m : Message) : List Nat := decN m.length m
+  | f+1, m => unword (m.take w) :: decN w f (m.drop w)
+def dec (w : Nat) (m : Message) : List Nat := decN w m.length m
+
+/-- The words of the messages so far, each read at its own width (`wd`: the width of each message). -/
+def decs (wd : List Nat) (ms : List Message) : List (List Nat) := ms.mapIdx fun i m => dec (wd.getD i 0) m
+
+/-- The words of the message after `pre`, on the wire. -/
+def encAt (wd : List Nat) (pre : List Message) (ws : List Nat) : Message := enc (wd.getD pre.length 0) ws
 
 /-- The honest prover's private input: the data and salt of each write and the block of each read, by
     their order among the writes and among the reads. -/
@@ -147,7 +178,7 @@ def honest (S : Scheme) (plan : Plan) : List Event → List (List Nat) → Held 
 
 /-- The private inputs: the verifier's coins and the honest prover's plan. -/
 inductive Ask : Inputs where
-  | coin (v : Party) : Ask v Message
+  | coin (v : Party) (width : Nat) : Ask v Message
   | plan (p : Party) : Ask p Plan
 
 /-- A chain of turns in which each reads every earlier message. Wire 0 is the graph's input. -/
@@ -157,15 +188,18 @@ def chain {I : Inputs} : (k : Nat) → List (∀ n, Action I n) → Dataflow (Ac
 
 /-- A message of the prover: the honest one. An arbitrary prover replaces it. -/
 def proverTurn (S : Scheme) (events : List Event) (p : Party) (n : Nat) : Action Ask n :=
-  ⟨p,.ask (.plan p),fun plan xs => (honest S plan events (xs.tail.map dec) {}).map enc⟩
+  ⟨p,.ask (.plan p),fun plan xs => (honest S plan events (decs (widths S.widths events) xs.tail) {}).map
+    (encAt (widths S.widths events) xs.tail)⟩
 
-/-- A coin of the verifier: 64 fresh bits. -/
-def coinTurn (v : Party) (n : Nat) : Action Ask n :=
-  ⟨v,.ask (.coin v),fun bits _ => if bits.length = 64 then some bits else none⟩
+/-- A coin of the verifier: fresh bits, as many as the width of the message it is (the turn reads the
+    n − 1 messages before it). -/
+def coinTurn (wd : List Nat) (v : Party) (n : Nat) : Action Ask n :=
+  ⟨v,.ask (.coin v (wd.getD (n-1) 0)),fun bits _ => if bits.length = wd.getD (n-1) 0 then some bits else none⟩
 
 /-- **The protocol as a graph**: the events' messages, the sample coin, the openings, the verdict. -/
 def graph (S : Scheme) (events : List Event) (p v : Party) : Graph Ask 1 :=
-  chain 0 ((turns events).map (fun prover => if prover then proverTurn S events p else coinTurn v) ++
-    [fun _ => .test v fun xs => accepts S events (xs.tail.map dec)])
+  chain 0 ((turns events).map (fun prover => if prover then proverTurn S events p
+      else coinTurn (widths S.widths events) v) ++
+    [fun _ => .test v fun xs => accepts S events (decs (widths S.widths events) xs.tail)])
 
 end Verity.ForcedReads

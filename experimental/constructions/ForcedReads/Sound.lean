@@ -103,7 +103,8 @@ theorem length_said_turns (σ : Strategy) (p : Party) (input : Nat → Provider 
 
 /-- The protocol's turns before the verdict, for a sequence of senders. -/
 def moves (S : Scheme) (events : List Event) (senders : List Bool) : List (∀ n, Action Ask n) :=
-  senders.map fun prover => if prover then proverTurn S events "prover" else coinTurn "verifier"
+  senders.map fun prover => if prover then proverTurn S events "prover"
+    else coinTurn (widths S.widths events) "verifier"
 
 /-- The log of a strategy's run after its first m messages. -/
 def logAt (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
@@ -117,18 +118,18 @@ def transcript (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → 
     assumption. -/
 theorem accepted (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S events σ ω = some [true]) :
-    ∃ ms, (transcript S events σ ω).mapM id = some ms ∧ accepts S events (ms.map dec) = true := by
+    ∃ ms, (transcript S events σ ω).mapM id = some ms ∧ accepts S events (decs (widths S.widths events) ms) = true := by
   have run := (play_eq_turns σ "prover" (coins ω) (moves S events (turns events) ++
-    [fun _ => .test "verifier" fun xs => accepts S events (xs.tail.map dec)])).2
+    [fun _ => .test "verifier" fun xs => accepts S events (decs (widths S.widths events) xs.tail)])).2
   rw [show verdict S events σ ω = _ from run,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn] at ok
   have len := length_said_turns σ "prover" (coins ω) (moves S events (turns events)) []
   have at_ : (some [] :: (said ((moves S events (turns events)).foldl (turn σ "prover" (coins ω)) []) ++
       [reply σ "prover" (coins ω) ((moves S events (turns events)).foldl (turn σ "prover" (coins ω)) [])
-        fun _ => .test "verifier" fun xs => accepts S events (xs.tail.map dec)]))[
+        fun _ => .test "verifier" fun xs => accepts S events (decs (widths S.widths events) xs.tail)]))[
       (moves S events (turns events) ++ [fun _ => Action.test (I := Ask) "verifier" fun xs =>
-        accepts S events (xs.tail.map dec)]).length]? = some (reply σ "prover" (coins ω)
+        accepts S events (decs (widths S.widths events) xs.tail)]).length]? = some (reply σ "prover" (coins ω)
         ((moves S events (turns events)).foldl (turn σ "prover" (coins ω)) [])
-        fun _ => .test "verifier" fun xs => accepts S events (xs.tail.map dec)) := by
+        fun _ => .test "verifier" fun xs => accepts S events (decs (widths S.widths events) xs.tail)) := by
     have len' : (said ((moves S events (turns events)).foldl (turn σ "prover" (coins ω)) [])).length =
         (moves S events (turns events)).length := by simpa [said] using len
     rw [List.length_append,List.length_singleton,List.getElem?_cons_succ,
@@ -144,7 +145,7 @@ theorem accepted (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat �
   | some ms =>
     refine ⟨ms,rfl,?_⟩
     simp [StateT.run,all,record_fst,Action.test,Action.respond,PrivateInput.respond] at ok
-    change some [accepts S events (ms.map dec)] = some [true] at ok
+    change some [accepts S events (decs (widths S.widths events) ms)] = some [true] at ok
     simpa using ok
 
 private theorem opened_holds (S : Scheme) (reads : List Read) : ∀ (ts ws : List Nat),
@@ -219,8 +220,8 @@ private theorem turns_fixed (S : Scheme) (events : List Event) (σ : Strategy) (
         (show "prover" ≠ "verifier" by decide)] at lt
       simpa using lt
     case false =>
-      have e : turn σ "prover" (coins u) h (coinTurn "verifier") =
-          turn σ "prover" (coins w) h (coinTurn "verifier") := by
+      have e : turn σ "prover" (coins u) h (coinTurn (widths S.widths events) "verifier") =
+          turn σ "prover" (coins w) h (coinTurn (widths S.widths events) "verifier") := by
         have := same (nextTurn h "verifier") (by simp)
         simp [turn_eq,reply,StateT.run,record_fst,coinTurn,Action.respond,PrivateInput.respond,coins,this]
       rw [e]
@@ -228,9 +229,9 @@ private theorem turns_fixed (S : Scheme) (events : List Event) (σ : Strategy) (
       intro i lt
       apply same
       rw [turn_eq] at lt
-      have := nextTurn_le h (.turn (nextTurn h (coinTurn "verifier" (h.length + 1)).party)
-        (coinTurn "verifier" (h.length + 1)).party ((some [] :: said h).mapM id)
-        (reply σ "prover" (coins w) h (coinTurn "verifier"))) "verifier"
+      have := nextTurn_le h (.turn (nextTurn h (coinTurn (widths S.widths events) "verifier" (h.length + 1)).party)
+        (coinTurn (widths S.widths events) "verifier" (h.length + 1)).party ((some [] :: said h).mapM id)
+        (reply σ "prover" (coins w) h (coinTurn (widths S.widths events) "verifier"))) "verifier"
       simp only [List.count_cons_self]
       omega
 

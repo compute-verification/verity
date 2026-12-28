@@ -8,12 +8,13 @@ open Rounds Rounds.Execution
 
 /-- The verifier's coins by its turn's number, and no plan: the prover is the strategy. -/
 def coins (ω : Nat → Nat) (i : Nat) : Provider Ask Id := fun
-  | .coin _ => some (word (ω i))
+  | .coin _ w => some (word w (ω i))
   | .plan _ => none
 
 /-- The honest prover as a strategy: it answers from the messages of its latest turn. -/
 def honestStrategy (S : Scheme) (events : List Event) (plan : Plan) : Strategy :=
-  fun d => d.getLast?.bind fun xs => (honest S plan events (xs.tail.map dec) {}).map enc
+  fun d => d.getLast?.bind fun xs => (honest S plan events (decs (widths S.widths events) xs.tail) {}).map
+    (encAt (widths S.widths events) xs.tail)
 
 /-- The verdict of a strategy's run under the given coins. -/
 def verdict (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
@@ -22,7 +23,7 @@ def verdict (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat
 namespace Toy
 
 /-- Toy parameters: two square roots, and a sample of one read. -/
-def scheme : Scheme := ⟨sloth 2,hash,commit,fun coin n => if n = 0 then [] else [coin % n]⟩
+def scheme : Scheme := ⟨sloth 2,hash,commit,fun coin n => if n = 0 then [] else [coin % n],.all 64⟩
 
 /-- Two blocks written, one re-keyed, three reads. -/
 def events : List Event := [.write 0,.write 1,.read,.rekey 0,.read,.read]
@@ -36,7 +37,7 @@ def coin (i : Nat) : Nat := 7919 * (i + 1) + 13
 
 -- A prover that sends a fixed digest at each read is rejected.
 #guard verdict scheme events (fun d => (honestStrategy scheme events plan d).map fun m =>
-    if d.length = 4 ∨ d.length = 6 ∨ d.length = 8 then word 0 else m) coin = some [false]
+    if d.length = 4 ∨ d.length = 6 ∨ d.length = 8 then word 64 0 else m) coin = some [false]
 
 -- A run that names a block never written is not accepted: the honest prover has nothing to send and aborts.
 #guard verdict scheme events (honestStrategy scheme events {plan with index := fun _ => 9}) coin = none

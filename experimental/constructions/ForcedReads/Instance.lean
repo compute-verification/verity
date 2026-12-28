@@ -39,7 +39,7 @@ def hashNext (had : Has) (word : Nat) : Call :=
 /-- Whether the run of the strategy the device induces is accepted, and its loads and forward calls. -/
 def run {space : Nat} (seen : (Fin 2 → Fin 256) → Fin (2^space)) (ask : Fin (2^space) → Has → Call) (t coin : Nat) :
     Bool × Nat × Nat :=
-  (passes seen load part H ask (fun held => digest held.val) t data salt commit reveal 2 (pass,coin),
+  (passes seen load part H ask (fun held => digest held.val) t data salt commit reveal 2 64 64 (pass,coin),
     (passCalls seen load part H ask t pass).countP isLoad,(passCalls seen load part H ask t pass).countP isForward)
 
 /-- Holds both encodings (16 bits) and hashes them. -/
@@ -64,12 +64,13 @@ def guesser (coin : Nat) : Bool × Nat × Nat := run (space := 0) (fun _ => ⟨0
 /-- Holds block 0's encoding only (8 bits), hashes it, and guesses read 1. -/
 def half (coin : Nat) : Bool × Nat × Nat := run (space := 8) (fun E => E 0) (fun held had => hashNext had held.val) 1 coin
 
--- The run itself: Core's graph against the induced strategy gives the verdict accept.
-#guard verdict (schemeOf H data commit 2 (fun i => i) pass) (passEvents 2)
+-- The run itself: Core's graph against the induced strategy gives the verdict accept. The wire's words
+-- are 1 bit for an index, a key or a seed, 16 for a digest, 2 for the coin, 64 for a commitment or an opening.
+#guard verdict (schemeOf H data (cut 64 commit) 2 (fun i => i) (wire 2 65521 64 64 (2^2)) pass) (passEvents 2)
   (induced (space := 0) (fun _ => ⟨0,by decide⟩) load part H
     (fun _ had => if h : had.1.length < 2 then .inl (.inl ⟨had.1.length,h⟩)
       else hashNext had (had.1[had.2.length]?.map Fin.val |>.getD 0))
-    (fun held => digest held.val) 4 data salt commit reveal pass) (coinsOf 2 3) = some [true]
+    (fun held => digest held.val) 4 data salt commit reveal 2 64 64 pass) (coinsOf 2 3) = some [true]
 
 -- B = 16 bits of encodings. Accepted on every sample coin: 16 bits held; or 16 bits loaded; or 16 bits
 -- of forward answers (b·F = 8·2).
@@ -96,7 +97,7 @@ def reveal3 (w : Pass 3 256 65521) (coin : Nat) : List Nat :=
 def rerun {space : Nat} (seen : (Fin 3 → Fin 256) → Fin (2^space))
     (ask : Fin (2^space) → Had (2^8) (Fin 3 × Fin 256) 65521 → Asked 3 3 1 256) (t coin : Nat) : Bool × Nat :=
   (rekeyPasses (n := 2) (m := 1) seen (fun E j => E j) part H3 ask
-      (fun _ had i => (had.2[i.val]?.map Prod.snd).getD ⟨0,by decide⟩) t data salt commit reveal3 2 (fun _ => 1)
+      (fun _ had i => (had.2[i.val]?.map Prod.snd).getD ⟨0,by decide⟩) t data salt commit reveal3 2 (fun _ => 1) 64 64
       ((memory3,fun i => H3 (i,memory3 i)),coin),
     (passCalls seen (fun E j => E j) part H3 ask t (memory3,fun i => H3 (i,memory3 i))).countP isLoad)
 
