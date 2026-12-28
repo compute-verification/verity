@@ -237,7 +237,7 @@ private theorem keyCount_take : ∀ (es : List Event) (a b x : Nat), a < b → e
     at the write that committed it. So over the executions that share the words of the pairs not in
     use (`whole_fixed`: a family whole on the pairs in use) the credited data is fixed: decoding a
     credited encoding tells nothing of a word in use. ONE pair of executions. Hardware: `Causal`.
-    Without either rule the conclusion fails (`Toy.stacker`). -/
+    Without R2 the conclusion fails (`Toy.stackerDevice`). -/
 theorem credited_data_before_keys (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {P T t : Nat}
     (r1 : KeysExpire es P T) (le : t ≤ T) (causal : dev.Causal (es.map (·.2)))
     (reads : (es.map (·.2)).count .read = R) (room : keyCount (es.map (·.2)) ≤ n)
