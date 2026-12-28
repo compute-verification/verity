@@ -550,14 +550,7 @@ theorem refusedZk_guards {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
     CountsFit s ∧ RankReads s t := by
-  have hset : ∃ b, Verity.Flock.Masked.setting p sample b = .ok s := by
-    unfold Verity.Flock.Masked.fitted fittedWith at h
-    obtain ⟨⟨spec, t⟩, -, h⟩ := FlockSoundness.except_bind_ok h
-    dsimp only at h
-    split at h
-    case isFalse => cases h
-    exact ⟨_, h⟩
-  obtain ⟨b, hset⟩ := hset
+  obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
   obtain ⟨sch, tPad, -, h1, h2, hp, h5, h6⟩ := plan_of_setting hset ht
   obtain ⟨hst, hspec, hz⟩ := masked_setupHidden hT hc ht
   have S := Hidden.setupHidden_spec' hst
@@ -614,17 +607,7 @@ sample. -/
 theorem setup_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) := by
-  unfold Verity.Flock.Masked.fitted fittedWith at h
-  obtain ⟨⟨spec, t⟩, hs, h⟩ := FlockSoundness.except_bind_ok h
-  dsimp only at h
-  split at h
-  case isFalse => cases h
-  unfold settingWith at h
-  obtain ⟨⟨spec', t'⟩, hs', h⟩ := FlockSoundness.except_bind_ok h
-  obtain ⟨hello, -, h⟩ := FlockSoundness.except_bind_ok h
-  split at h
-  · obtain rfl := Except.ok.inj h
-    exact ⟨t', hs'⟩
-  · cases h
+  obtain ⟨-, -, -, -, t, ht, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
+  exact ⟨t, ht⟩
 
 end FlockArgument.Masked

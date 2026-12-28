@@ -233,14 +233,7 @@ theorem points_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
     s.schedule.points = 2 ∧ s.schedule.mPts = s.spec.mPts := by
-  have hset : ∃ b, Verity.Flock.Masked.setting p sample b = .ok s := by
-    unfold Verity.Flock.Masked.fitted fittedWith at h
-    obtain ⟨⟨spec, t⟩, -, h⟩ := FlockSoundness.except_bind_ok h
-    dsimp only at h
-    split at h
-    case isFalse => cases h
-    exact ⟨_, h⟩
-  obtain ⟨b, hset⟩ := hset
+  obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
   obtain ⟨-, -, -, -, -, -, -, hpts, hmw, -⟩ := settingWith_ok Verity.Flock.Masked.ops hset
   have hspec := (masked_setupHidden hT hc hs).2.1
   refine ⟨?_, hmw⟩

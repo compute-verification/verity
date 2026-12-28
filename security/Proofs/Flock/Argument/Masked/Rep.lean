@@ -24,19 +24,6 @@ open FlockSoundness.Discharge (ZkView.encZk ZkView.Shaped)
 
 /-! ## The table -/
 
-/-- The statement's placed matrices are the model's, in either mode. -/
-theorem matrices_of {tg : Tags} {s : Verity.Flock.Argument.Setting} {t : _root_.Flock.Stmt} (B : Stated tg s t)
-    (hpin : HmRow.pinnedCount t.c.metaJ = 0) :
-    ∀ a b : Fin (2 ^ t.c.kLog), FlockLevel3.placedA t a b = matA t a.val b.val ∧
-      FlockLevel3.placedB t a b = matB t a.val b.val := by
-  have S := FlockSoundness.Discharge.Hidden.setupHidden_spec' B.hidden
-  have hC := FlockSoundness.Discharge.Hidden.committed_of_commit S.parse
-  have hW := hC.netWidths B.tags.untyped
-  have hK := hC.netKinds B.tags.untyped
-  have L := FlockSoundness.Discharge.Hidden.hidden_layout' B.tags.untyped B.hidden hpin
-  exact fun a b => ⟨FlockSoundness.Discharge.Integrate.placedA_eqW hW hK L S.leaf a b,
-    FlockSoundness.Discharge.Integrate.placedB_eqW hW hK L S.leaf a b⟩
-
 /-- **A masked statement and a satisfying witness's trace are a table of the deployed completeness**: at `m` from 25 to
 35, a witness that satisfies the statement (`Traced`) satisfies the parsed statement of this table alone. -/
 theorem tableT_of_traced {tg : Tags} {s : Verity.Flock.Argument.Setting} {t : _root_.Flock.Stmt} (B : Stated tg s t)

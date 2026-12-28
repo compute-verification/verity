@@ -252,20 +252,6 @@ def sessZk (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) (src : ℕ → Fl
   (FlockComplete.sessionCut (FlockComplete.asksCut (liveCoin s ω) (answerCounts s).length)
     Claims.ZKMal.Masked.hsE s.spec (FlockDeploy.tabsOf #[t]) (FlockComplete.MaskRank.masksOf #[t]) src).go #[]
 
-/-- **Each position's message from the nonce and a session's run**: `honestReplyWith`'s, at a run fixed in advance. -/
-def msgsOfRun (s : Setting) (nonce : ByteArray) (run : Session) (p : ℕ) : Option Message :=
-  let frames := 5 + 2 * (2 * s.schedule.plan.length)
-  if p = 0 then some (ofBytes (FlockComplete.fitBytes 32 nonce))
-  else if p = 2 then
-    ((run.2[0]?.bind fun body => linkOf (0 :: body)).bind fun link => link.1[0]?).map ofBytes
-  else if p = 4 then some (ofBytes ⟨Array.replicate (16 * s.spec.points) 0⟩)
-  else if p < frames then run.2[1 + (p - 5) / 2]?.map fun body => ofBytes (Claims.ofMsg body)
-  else match run.1 with
-    | .ok (_, proofs) =>
-      (Verity.Flock.encodeProof s.schedule.bound s.profile.files.tags.table (p - frames)
-        (proofs.getD (p - frames) .empty)).map List.ofFn
-    | .error _ => none
-
 /-- **The concrete message reading** at Core's coins `c`, the nonce `n` and the table's output `o`: the honest reply's
 layout (`msgsOfRun`) of the masked session answered by Core's coins on the source `o` gives (`sessZk`, `srcOf`). -/
 noncomputable def msgsZk (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) (c : Message × Live s) (n : Nonce)
@@ -392,14 +378,7 @@ theorem nPreZk_le_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Settin
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
     nPreZk t ≤ 2 ^ 64 := by
-  have hset : ∃ b, Verity.Flock.Masked.setting p sample b = .ok s := by
-    unfold Verity.Flock.Masked.fitted fittedWith at h
-    obtain ⟨⟨spec, t⟩, -, h⟩ := FlockSoundness.except_bind_ok h
-    dsimp only at h
-    split at h
-    case isFalse => cases h
-    exact ⟨_, h⟩
-  obtain ⟨b, hset⟩ := hset
+  obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
   obtain ⟨-, -, -, h1, h2, -⟩ := plan_of_setting hset hs
   obtain ⟨-, -, -, -, -, -, hwf, -⟩ := maskedTable_of_setup (n := 0) hT hc hs
   exact nPreZk_le h1 h2 hwf.hk

@@ -54,20 +54,8 @@ theorem stated_of_masked {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ}
 theorem masked_pinned (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1)
     (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
     _root_.Flock.HmRow.pinnedCount t.c.metaJ = 0 := by
-  unfold Verity.Flock.Masked.setup Plain.setupWith at ht
-  obtain ⟨⟨spec', sts⟩, hs, h⟩ := FlockSoundness.except_bind_ok ht
-  have hh : (Verity.Flock.Masked.tags s.profile.files).hiddenOutputs = true := hT.hidden
-  have hm : (Verity.Flock.Masked.tags s.profile.files).hm96Rows = true := hT.hm96
-  have hr := setupTables_of_setup hh hm hs
-  obtain ⟨t', -, rfl, rfl⟩ := setupHidden_of_setup hh hm hc hs
-  have key : ∀ b : Bool, (if b = true then (pure (t'.spec, t') : V (_root_.Flock.SessionSpec × _root_.Flock.Stmt))
-      else (throw "different proof dimensions" : V PUnit) >>= fun _ => pure (t'.spec, t')) = .ok (s.spec, t) →
-      (t'.spec, t') = (s.spec, t) := fun b hb => by
-    cases b
-    · cases hb
-    · exact Except.ok.inj hb
-  obtain ⟨-, rfl⟩ := Prod.mk.inj (key _ h)
-  exact FlockSoundness.Discharge.HiddenExec.setupTables_pinnedH hh hr 0 (by simp)
+  have ok := setupWith_ok (masked_tags hT).hidden (masked_tags hT).hm96 hc ht
+  exact FlockSoundness.Discharge.HiddenExec.setupTables_pinnedH (masked_tags hT).hidden ok.1 0 (by simp)
 
 /-! ## The honest session at Core's coins -/
 

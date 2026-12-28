@@ -23,14 +23,6 @@ open Rounds (Message History)
 
 variable {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
 
-/-- Core's run of the masked graph against a strategy returns the verdict one exactly when the numbered masked run
-against its numbered reply is accepted. -/
-theorem playAt_accepted (first : Message) (σ : Rounds.Execution.Strategy) (ω : Live s) :
-    (playAtWith Verity.Flock.Masked.ops s first σ ω).1 () = some [true] ↔
-      Accepted s (runAtWith Verity.Flock.Masked.ops s first (numbered (remembered s.schedule.turns σ)) ω) := by
-  rw [playAtWith_remembered]
-  exact playAtWith_accepted _ s first _ ω
-
 /-- **Soundness of the masked argument on Core's execution.** `sound_of_masked_setting` for any prover `σ`, a
 function of everything delivered to its turns so far, with the run Core's `play` of the masked session's graph. -/
 theorem sound_of_masked_setting_play (h : Verity.Flock.Masked.setting p sample bound = .ok s)
@@ -48,7 +40,7 @@ theorem sound_of_masked_setting_play (h : Verity.Flock.Masked.setting p sample b
                     (strategy (numbered (remembered s.schedule.turns σ)) first) := by
   obtain ⟨t, hs, y, hy, hM, hM1, strategy, sound⟩ := sound_of_masked_setting (n := n) h hT hc hgood
   refine ⟨t, hs, y, hy, hM, hM1, strategy, fun tb l htab hl σ first hno K hK => ?_⟩
-  simp only [playAt_accepted]
+  simp only [playAtWith_accepts]
   exact sound tb l htab hl _ first hno K hK
 
 open Classical in
@@ -78,26 +70,8 @@ theorem knowledge_sound_of_masked_setting_play (h : Verity.Flock.Masked.setting 
   refine ⟨t, hs, y, hy, hM, hM1, fun tb l htab hl => ?_⟩
   obtain ⟨strategy, ks⟩ := know tb l htab hl
   refine ⟨strategy, fun reruns hK => ?_⟩
-  have numberedRun : ∀ (σ : Rounds.Execution.Strategy) (first : Message) (ω : Live s),
-      (recorded (playAtWith Verity.Flock.Masked.ops s first σ ω)).map (·.2) =
-        runAtWith Verity.Flock.Masked.ops s first (numbered (remembered s.schedule.turns σ)) ω := fun σ first ω => by
-    rw [playAtWith_remembered, recorded_playAtWith, runAtWith_of_graph, numbered_argued]
-  exact Security.KnowledgeSound.execution
-    (φ := ((fun Pv first => numbered (remembered s.schedule.turns (Pv first))) :
-      (Message → Rounds.Execution.Strategy) → Message → Rounds.Reply Ask))
-    (f := fun r => (recorded r).map (·.2))
-    (run := fun (Pv : Message → Rounds.Reply Ask) (c : Message → Live s) (first : Message) =>
-      runAtWith Verity.Flock.Masked.ops s first (Pv first) (c first))
-    (run' := fun (Pv : Message → Rounds.Execution.Strategy) (c : Message → Live s) (first : Message) =>
-      playAtWith Verity.Flock.Masked.ops s first (Pv first) (c first))
-    (accepts' := fun _ run => run.1 () = some [true])
-    (efficient' := fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-    (hrun := fun (Pv : Message → Rounds.Execution.Strategy) (c : Message → Live s) (first : Message) =>
-      numberedRun (Pv first) first (c first))
-    (hacc := fun (Pv : Message → Rounds.Execution.Strategy) (c : Message → Live s) (first : Message) =>
-      playAt_accepted first (Pv first) (c first))
-    (heff := fun Ex hEx x seed oracle => by rw [Security.Extractor.reruns_comap]; exact hEx x seed _)
-    (ks reruns hK)
+  have := knowledge_play Verity.Flock.Masked.ops (ks reruns hK)
+  exact this
 
 end Sound
 
@@ -117,32 +91,15 @@ noncomputable def honestArgsZk (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _r
   | .ok y => y
   | .error _ => none
 
-theorem numbered_honestZk (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.TapeZk)
-    (i : ℕ) (r : Rounds.Round Ask) (xs : List Message) (party : r.party = "prover") (len : xs.length = i) :
-    numbered (honestArgsZk H s t w ρ) i r xs = honestReplyZkR H s t w ρ i r xs := by
-  subst len
-  unfold numbered honestArgsZk honestReplyZkR
-  simp only [party, ↓reduceIte]
-  by_cases stops : StopsAt s t (answers xs) xs.length
-  · simp only [stops, ↓reduceIte]
-  · simp only [stops, ↓reduceIte]
-    rfl
-
 /-- The numbered masked run against the honest prover read from its arguments is the run against
 `honestReplyZkR`. -/
 theorem runAt_honestZk (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.TapeZk)
     (first : Message) (ω : Live s) :
     runAtWith Verity.Flock.Masked.ops s first (numbered (honestArgsZk H s t w ρ)) ω =
-      runAtWith Verity.Flock.Masked.ops s first (honestReplyZkR H s t w ρ) ω := by
-  unfold runAtWith
-  refine Rounds.interact_congr fun i r xs at_ len => ?_
-  unfold live
-  by_cases hv : r.party = "verifier"
-  · simp only [hv, ↓reduceIte]
-  · simp only [hv, ↓reduceIte]
-    rcases argument_round at_ with v | ⟨party, deps⟩
-    · exact absurd v hv
-    · exact numbered_honestZk H w ρ i r xs party (len.trans deps)
+      runAtWith Verity.Flock.Masked.ops s first (honestReplyZkR H s t w ρ) ω :=
+  runAtWith_args _ s first ω fun r xs => by
+    unfold honestArgsZk honestReplyZkR
+    split_ifs <;> rfl
 
 /-- **Completeness of the masked argument on Core's execution.** `complete_of_masked_fitted` with the run Core's
 `play`: on every witness that satisfies the statement and at every tape, Core's run of the masked session's graph

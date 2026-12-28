@@ -15,6 +15,8 @@ open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy
 open FlockSoundness FlockSoundness.Discharge FlockSoundness.Discharge.Composed FlockSoundness.Discharge.ZkEveryCoin
 open FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge.ZkSession
 open Rounds (Message History)
+open private eqAt_congr_fin' extract_one_get fold_gv mk_val_eq
+  from Proofs.Flock.Claims.ZK.SimLig
 
 set_option synthInstance.maxSize 100000
 set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view's and the randomness's product types
@@ -124,13 +126,13 @@ theorem openB_basisZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live
     show FlockSoundness.Refine.fOf (liveCoin s c.2 (L + k.val) i.val) = _
     rw [hL, show repAt s r.val + 3 + (t.m - 6) + 3 + (t.c.kLog - 6) + k.val =
       repAt s r.val + (6 + (t.m - 6) + (t.c.kLog - 6) + k.val) by omega]
-  · refine eqAt_congr_finZ' (by rw [hmL]; rfl) _ _ (fun i ha hb => ?_) y
+  · refine eqAt_congr_fin' (by rw [hmL]; rfl) _ _ (fun i ha hb => ?_) y
     show FlockSoundness.Refine.fOf ((A ++ extras)[k.val]!.x.extract 1 (A ++ extras)[k.val]!.x.size)[i]! =
       Composed.claimX z.table t (czZk s t z.table c) r k.val ⟨i, hb⟩
     have hb' : i + 1 < t.m - 6 := by
       have : z.table.S.m = t.m := rfl
       omega
-    rw [extract_one_getZ _ (by rw [hx6 _ hk]; exact hb')]
+    rw [extract_one_get _ (by rw [hx6 _ hk]; exact hb')]
     rcases Nat.lt_or_ge k.val 2 with hk2 | hk2
     · rw [FlockComplete.Replay.get_left (show k.val < A.size by rw [hA2]; exact hk2)]
       unfold Composed.claimX
@@ -194,7 +196,7 @@ theorem laneF_tabSZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.F
   have hsz : (tabLZ t w cell).size = 2 ^ (t.m - 7) := by
     unfold tabLZ
     rw [FlockComplete.JsonRT.packed_size, hmL]
-  refine fold_gvZ (by omega) _ _ _ _ (fun _ => rfl) (fun _ => rfl) (laneCh_chSZ z c r)
+  refine fold_gv (by omega) _ _ _ _ (fun _ => rfl) (fun _ => rfl) (laneCh_chSZ z c r)
     ((FlockComplete.Replay.Lg.embedF_size _).trans hsz) fun y hy => ?_
   show FlockLevel3.embed (Composed.wordOf (zwZ s t z c w cell) y) =
     FlockComplete.Replay.Lg.gv (FlockComplete.embedF (tabLZ t w cell)) y
@@ -230,7 +232,7 @@ theorem laneB_wSZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
   have hesz : (_root_.Flock.eqTable (FlockComplete.LigLock.zS (liveCoin s c.2) (p0Z s t r.val) z.sch.n)).size =
       2 ^ (t.m - 7) := by
     rw [FlockLevel3.eqTable_size, hzs]
-  refine fold_gvZ (by omega) _ _ _ _ (fun _ => rfl) (fun _ => rfl) (laneCh_chSZ z c r)
+  refine fold_gv (by omega) _ _ _ _ (fun _ => rfl) (fun _ => rfl) (laneCh_chSZ z c r)
     ((FlockComplete.Replay.Lg.addScaled_size _ _ _).trans ((FlockComplete.Replay.Lg.embedF_size _).trans hbsz))
     fun y hy => ?_
   show Composed.laneB0 z.table t (czZk s t z.table c) r y =
@@ -317,8 +319,8 @@ theorem ligMsgZ (z : ZkHidden.ZkTab t) : LigMsgZ s t z := by
   unfold FlockComplete.LigLock.mmOf FlockComplete.maskMsg
   rw [srcZk_masked_pad z c w cell r (hk 0 (by omega)), srcZk_masked_pad z c w cell r (hk 1 (by omega)),
     srcZk_masked_pad z c w cell r (hk 2 (by omega)), srcZk_masked_pad z c w cell r (hk 3 (by omega))]
-  exact Prod.ext (congrArg (· + (⟨_, _⟩ : _root_.Flock.F256)) (mk_val_eqZ (e1.trans q1)))
-    (congrArg (· + (⟨_, _⟩ : _root_.Flock.F256)) (mk_val_eqZ (e2.trans q2)))
+  exact Prod.ext (congrArg (· + (⟨_, _⟩ : _root_.Flock.F256)) (mk_val_eq (e1.trans q1)))
+    (congrArg (· + (⟨_, _⟩ : _root_.Flock.F256)) (mk_val_eq (e2.trans q2)))
 
 /-- **Level 0's pair's sums at Core's coins**: the folded weight's products with the cell's extra lanes, plus their pads
 (the deployed `ligSumsE`). -/
@@ -353,7 +355,7 @@ theorem ligSumsZ (z : ZkHidden.ZkTab t) : LigSumsZ s t z := by
               ((maskTape cell).extra 0 e))) := by
     intro i e he'
     subst he'
-    apply mk_val_eqZ
+    apply mk_val_eq
     rw [layZ_eq]
     refine (Composed.honestAt_lgE z.table t (czZk s t z.table c) r (zwZ s t z c w cell) _ i).trans ?_
     rw [FlockComplete.Replay.gOf_dotK, hwsz]

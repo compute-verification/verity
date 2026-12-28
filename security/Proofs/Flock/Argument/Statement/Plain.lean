@@ -25,20 +25,20 @@ open Flock FlockSoundness FlockSoundness.Discharge FlockSoundness.Refine
 open Lean (Json)
 
 set_option maxHeartbeats 2000000 in
-/-- **The table `Refusals.setup` returns is `Stmt.setupHidden`'s statement.** -/
-theorem setupHidden_of_setup {tags : Tags} {cf pf compB : ByteArray} {coins : Flock.Coins}
+/-- **What `Refusals.setup` accepts is the deployed verifier's `Stmt.setupTables`'s**, in either mode. -/
+theorem setupTables_of_setup {tags : Tags} {cf pf compB : ByteArray} {coins : Flock.Coins}
     {tables : List (String × ByteArray)} {count : ℕ} {sample partition : Option Json} {program : Option ByteArray}
     {work : Option (ℕ × Array (String × ℕ × ℕ))} {stratified : Option ℕ}
     {closure : Option (Std.HashMap ℕ (Array ℕ))} {registered : Option (Array Registered.Port)}
     {identifier : Option String} {known : Array (String × Array (Array ℕ × ByteArray))} {params : Array String}
     {bound : Array RegBound.Bound} {declared : Option (Array (String × String))} {inner : V Unit}
     {recursive links : Array Stmt → V Unit} {zk plainTables : Bool} {spec : SessionSpec} {sts : Array Stmt}
-    (hh : tags.hiddenOutputs = true) (hm : tags.hm96Rows = true) (hc : count ≤ 1)
+    (hh : tags.hiddenOutputs = true) (hm : tags.hm96Rows = true)
     (h : Refusals.setup TemplateQuery.Desc.parse Program.decode zk plainTables (ProvedScope.circuitOf tags cf tables)
       tags cf pf compB coins tables count sample partition program work stratified closure registered none identifier
       known params bound declared inner recursive links = .ok (spec, sts)) :
-    ∃ st, Stmt.setupHidden tags cf pf coins tables sample partition program = .ok st ∧ sts = #[st] ∧
-      spec = st.spec := by
+    Stmt.setupTables tags cf pf coins count tables sample partition program work stratified closure =
+      .ok (spec, sts) := by
   unfold Refusals.setup at h
   split at h
   swap
@@ -66,32 +66,63 @@ theorem setupHidden_of_setup {tags : Tags} {cf pf compB : ByteArray} {coins : Fl
   obtain ⟨_, _, hb⟩ := ebind_ok hb
   obtain ⟨_, _, hb⟩ := ebind_ok hb
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj hb)
-  rw [← Stmt.setupTablesOf_eq_by, show ProvedScope.circuitOf tags cf tables = HmOut.parseCommit tags cf tables by
+  rwa [← Stmt.setupTablesOf_eq_by, show ProvedScope.circuitOf tags cf tables = HmOut.parseCommit tags cf tables by
     unfold ProvedScope.circuitOf; rw [ite_eq_left hh], ← Stmt.setupTables_eq] at ht
-  rcases HiddenExec.setupTables_okHP hh ht with ⟨-, st, hst, hspec, hsts⟩ | ⟨hlt, -⟩
+
+/-- **The table `Refusals.setup` returns is `Stmt.setupHidden`'s statement.** -/
+theorem setupHidden_of_setup {tags : Tags} {cf pf compB : ByteArray} {coins : Flock.Coins}
+    {tables : List (String × ByteArray)} {count : ℕ} {sample partition : Option Json} {program : Option ByteArray}
+    {work : Option (ℕ × Array (String × ℕ × ℕ))} {stratified : Option ℕ}
+    {closure : Option (Std.HashMap ℕ (Array ℕ))} {registered : Option (Array Registered.Port)}
+    {identifier : Option String} {known : Array (String × Array (Array ℕ × ByteArray))} {params : Array String}
+    {bound : Array RegBound.Bound} {declared : Option (Array (String × String))} {inner : V Unit}
+    {recursive links : Array Stmt → V Unit} {zk plainTables : Bool} {spec : SessionSpec} {sts : Array Stmt}
+    (hh : tags.hiddenOutputs = true) (hm : tags.hm96Rows = true) (hc : count ≤ 1)
+    (h : Refusals.setup TemplateQuery.Desc.parse Program.decode zk plainTables (ProvedScope.circuitOf tags cf tables)
+      tags cf pf compB coins tables count sample partition program work stratified closure registered none identifier
+      known params bound declared inner recursive links = .ok (spec, sts)) :
+    ∃ st, Stmt.setupHidden tags cf pf coins tables sample partition program = .ok st ∧ sts = #[st] ∧
+      spec = st.spec := by
+  rcases HiddenExec.setupTables_okHP hh (setupTables_of_setup hh hm h) with ⟨-, st, hst, hspec, hsts⟩ | ⟨hlt, -⟩
   · exact ⟨st, hst, hsts, hspec⟩
   · omega
 
+/-- Setup's last check returns what it was given. -/
+theorem dimensions_ok {b : Bool} {a a' : SessionSpec × Stmt}
+    (h : (if b = true then (pure a : V (SessionSpec × Stmt))
+      else (throw "different proof dimensions" : V PUnit) >>= fun _ => pure a) = .ok a') : a = a' := by
+  cases b
+  · cases h
+  · exact Except.ok.inj h
+
 variable {p : Verity.Flock.Plain.Profile} {sample : Json} {spec : SessionSpec} {t : Stmt}
 
-/-- **The table `Plain.setup` returns is `Stmt.setupHidden`'s statement**, on the profile's files and the
-sample, rebuilt, for tags with hidden outputs and `hm96` rows and one table. -/
+/-- **What setup returns in either mode**, on the profile's files, the keyed coin tree of its table and the sample,
+rebuilt, for tags with hidden outputs and `hm96` rows and one table: the session and table of the deployed verifier's
+`Stmt.setupTables`, and `Stmt.setupHidden`'s statement. -/
+theorem setupWith_ok {zk : Bool} {tg : _root_.Flock.Witness.Inputs → Tags}
+    (hh : (tg p.files).hiddenOutputs = true) (hm : (tg p.files).hm96Rows = true) (hc : p.files.count ≤ 1)
+    (h : Verity.Flock.Plain.setupWith zk tg p sample = .ok (spec, t)) :
+    Stmt.setupTables (tg p.files) p.files.circuitFile p.files.publicFile (.tree (Zk.coinSpec #[p.files.tags.table]))
+        p.files.count p.files.tables (some (norm sample)) p.files.partition p.files.program none none none =
+          .ok (spec, #[t]) ∧
+      Stmt.setupHidden (tg p.files) p.files.circuitFile p.files.publicFile
+        (.tree (Zk.coinSpec #[p.files.tags.table])) p.files.tables (some (norm sample)) p.files.partition
+        p.files.program = .ok t ∧ spec = t.spec := by
+  unfold Verity.Flock.Plain.setupWith at h
+  obtain ⟨⟨spec', sts⟩, hs, h⟩ := except_bind_ok h
+  have hr := setupTables_of_setup hh hm hs
+  obtain ⟨st, hst, rfl, rfl⟩ := setupHidden_of_setup hh hm hc hs
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (dimensions_ok h)
+  exact ⟨hr, hst, rfl⟩
+
+/-- **The table `Plain.setup` returns is `Stmt.setupHidden`'s statement** (`setupWith_ok`). -/
 theorem setupHidden_of_plain (hh : p.files.tags.hiddenOutputs = true) (hm : p.files.tags.hm96Rows = true)
     (hc : p.files.count ≤ 1) (h : Verity.Flock.Plain.setup p sample = .ok (spec, t)) :
     Stmt.setupHidden p.files.tags p.files.circuitFile p.files.publicFile
         (.tree (Zk.coinSpec #[p.files.tags.table])) p.files.tables (some (norm sample)) p.files.partition
-        p.files.program = .ok t ∧ spec = t.spec := by
-  unfold Verity.Flock.Plain.setup at h
-  obtain ⟨⟨spec', sts⟩, hs, h⟩ := except_bind_ok h
-  obtain ⟨st, hst, rfl, rfl⟩ := setupHidden_of_setup hh hm hc hs
-  have key : ∀ b : Bool, (if b = true then (pure (st.spec, st) : V (SessionSpec × Stmt))
-      else (throw "different proof dimensions" : V PUnit) >>= fun _ => pure (st.spec, st)) = .ok (spec, t) →
-      (st.spec, st) = (spec, t) := fun b hb => by
-    cases b
-    · cases hb
-    · exact Except.ok.inj hb
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (key _ h)
-  exact ⟨hst, rfl⟩
+        p.files.program = .ok t ∧ spec = t.spec :=
+  (setupWith_ok (zk := false) (tg := fun i => i.tags) hh hm hc h).2
 
 /-- **The accepted table is well formed.** -/
 theorem plain_wf (hh : p.files.tags.hiddenOutputs = true) (hm : p.files.tags.hm96Rows = true)

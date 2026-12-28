@@ -298,7 +298,7 @@ theorem accepts_honest_verify (hp : s.schedule.points = 2) (hw : s.schedule.mPts
     accepts s (honestReply H s t w ρ) first ω ↔
       ∃ text, record s (honestBytes H s t w ρ first ω) (honestSession H s t w ρ ω).files = .ok text ∧
         Plain.verify s.profile s.sample text (honestSession H s t w ρ ω).files = .ok () := by
-  rw [accepts_eq_with, honestReply_eq_with]
+  rw [accepts_eq_with, honestReply]
   exact acceptsWith_honest_verify Verity.Flock.Plain.ops (causal_plain H s t w ρ.2) hp hw hfirst hran
 
 end Plain

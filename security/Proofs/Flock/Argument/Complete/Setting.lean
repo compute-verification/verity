@@ -70,7 +70,8 @@ theorem complete_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : �
   have hran := session_ran B hfit hz x ω
   refine (accepts_honest_verify hp2 hw hfirst hran).2 ?_
   obtain ⟨text, hrec, hk⟩ := kernel_accepts B hserved hz x hfirst hω
-  exact ⟨text, hrec, verify_of (sample_reads B z x first ω text hrec) hs hk
-    (after_accepts B hserved (record_canonical B hserved z hz x first hfirst ω text hrec))⟩
+  refine ⟨text, hrec, (Plain.verify_eq _ _ _ _).trans ?_⟩
+  exact verifyWith_of (setup := Plain.setupWith false fun i => i.tags) (sample_reads B z x first ω text hrec) hs hk
+    (after_accepts B hserved (record_canonical B hserved z hz x first hfirst ω text hrec))
 
 end FlockArgument

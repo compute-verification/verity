@@ -67,21 +67,6 @@ theorem read_transfer {st st' : Stmt} (hc : st'.c = st.c) {t : Table} (h : read 
   obtain rfl := Except.ok.inj h
   rfl
 
-set_option maxHeartbeats 4000000 in
-/-- What a sampled statement's public file records of the sample: the population it was drawn from, and as many
-instances as the sample proves. -/
-theorem drawn_fields {c : Circuit} {pub pub' : Public} {d : Lean.Json} (h : HmRow.drawn c pub d = .ok pub') :
-    pub'.population = some (pub.n, pub.digests, pub.outputs) ∧
-      ∃ D, Draw.UnitSample.ofJson d = .ok D ∧ pub'.n = D.proved.size := by
-  unfold HmRow.drawn at h
-  dsimp only at h
-  simp only [Refine.throw_bind'] at h
-  repeat' walk_step
-  all_goals
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    exact ⟨rfl, _, ‹Draw.UnitSample.ofJson d = Except.ok _›, rfl⟩
-
 /-- **The public file of a statement set up at the one-unit subset sample**, with no shared rows: everything
 `read_transfer` asks of it, the unit inside the population, and a 128-byte digest per port. -/
 theorem subset_public {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
@@ -95,28 +80,19 @@ theorem subset_public {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {t
       ∀ x ∈ st.pub.digests, x.size = 128 := by
   obtain ⟨pop, hl, hd⟩ := HiddenExec.setupHidden_sampled hs
   have hdr : HmRow.drawn { st.c with outPorts := #[] } pop (norm (Verity.Flock.Plain.subset n #[h])) = .ok st.pub := hd
-  obtain ⟨population, D, hof, size⟩ := drawn_fields hdr
-  have hn : D.population = n := Except.ok.inj ((ofJson_population hof).symm.trans (subset_population n h))
-  obtain ⟨⟨a', ha', hm'⟩, hcl, -⟩ := Composed.ofJson_shape hof
-  obtain ⟨a'', ha'', hm''⟩ := subset_units n h
-  rw [ha''] at ha'
-  cases ha'
-  have units : D.units = #[h] := Except.ok.inj (hm'.symm.trans hm'')
-  have closure := hcl (subset_closure n h)
-  have proved : D.proved = #[h] := by
-    rw [Draw.UnitSample.proved, closure, units]
-    rfl
-  have hpn : pop.n = n := (drawn_population hof hdr).symm.trans hn
+  obtain ⟨D, hof, drawnFrom, population, size, shared, digestsOf⟩ := drawn_spec hdr
+  obtain ⟨hn, closure, units, proved⟩ := subset_decoded hof
+  have hpn : pop.n = n := drawnFrom.symm.trans hn
   have lt : h < n := by
     rw [← hn]
     exact (Layout.ofJson_lt hof).1 h (by rw [units]; simp)
-  have none := drawn_tables hdr plain
-  obtain ⟨nl, hnl, hdig⟩ := loadPublic_slices (loadPublic_row hl) none
-  have body := loadPublic_size (loadPublic_row hl) none hnl
+  have none := shared.1 plain
+  obtain ⟨nl, hnl, hdig⟩ := loadPublic_slices (FlockComplete.JsonRT.hmOut_loadPublic hl) none
+  have body := loadPublic_size (FlockComplete.JsonRT.hmOut_loadPublic hl) none hnl
   have full : 128 * (pop.n * st.c.ports.size) ≤ (pf.extract (nl + 1) pf.size).size := by
     rw [body]
     exact Nat.le_add_right _ _
-  have digests := drawn_digests hof none hdr
+  have digests := digestsOf none
   rw [proved] at digests
   simp only [List.foldl_toArray', List.foldl_cons, List.foldl_nil, Array.empty_append] at digests
   have room : h * st.c.ports.size + st.c.ports.size ≤ pop.n * st.c.ports.size := by
@@ -124,7 +100,7 @@ theorem subset_public {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {t
     exact Nat.mul_le_mul_right _ lt
   have total : pop.digests.size = pop.n * st.c.ports.size := by rw [hdig]; simp
   refine ⟨_, _, D, hpn ▸ population, ?_, hof, closure, hn, units, ?_, lt, ?_, fun x hx => ?_⟩
-  · simp only [J.get, FlockComplete.JsonRT.unitSample_of (loadPublic_row hl) hd]
+  · simp only [J.get, FlockComplete.JsonRT.unitSample_of (FlockComplete.JsonRT.hmOut_loadPublic hl) hd]
   · rw [(HiddenExec.setupHidden_n hs).1, size, proved]
     rfl
   · rw [digests, Array.size_extract, total]

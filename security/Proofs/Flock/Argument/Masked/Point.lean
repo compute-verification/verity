@@ -365,16 +365,8 @@ theorem msgsOfRun_parts (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.s
   · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
       ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
     rw [hB (1 + (5 + 2 * j - 5) / 2) fun q hq h hI => hs ⟨q, hq, by simp only [outerPos]; omega, hI⟩]
-  · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-      ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
-    have e := hF (hfin (by omega))
-    rcases R with ⟨r1, r2⟩
-    rcases S with ⟨s1, s2⟩
-    dsimp only at e ⊢
-    cases r1 <;> cases s1 <;> simp only [Except.toOption, reduceCtorEq, Option.some.injEq] at e ⊢
-    subst e
-    rfl
-  · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+  all_goals
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
       ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
     have e := hF (hfin (by omega))
     rcases R with ⟨r1, r2⟩
@@ -417,14 +409,7 @@ it). -/
 theorem plan_two_of_fitted {p : Plain.Profile} {sample : Lean.Json}
     (h : Verity.Flock.Masked.fitted p sample = .ok s)
     (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) : 2 ≤ s.schedule.plan.length := by
-  have hset : ∃ b, Verity.Flock.Masked.setting p sample b = .ok s := by
-    unfold Verity.Flock.Masked.fitted fittedWith at h
-    obtain ⟨⟨spec, t⟩, -, h⟩ := FlockSoundness.except_bind_ok h
-    dsimp only at h
-    split at h
-    case isFalse => cases h
-    exact ⟨_, h⟩
-  obtain ⟨b, hset⟩ := hset
+  obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
   obtain ⟨sch, tPad, -, -, -, hplan, -⟩ := plan_of_setting hset hs
   rw [hplan]
   simp [planZk, replayCoins_toList]

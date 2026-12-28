@@ -1,4 +1,5 @@
 import Proofs.Flock.Argument.Masked.Sources.Model
+import Proofs.Flock.Claims.ZK.SimCommit
 
 /-!
 # The commitments from the source's leaves, at our table (`SrcCommitZ`)
@@ -16,6 +17,7 @@ open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy
 open FlockSoundness FlockSoundness.Discharge FlockSoundness.Discharge.Composed FlockSoundness.Discharge.ZkEveryCoin
 open FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge.ZkSession
 open Rounds (Message History)
+open private commit0Cut_eq padsTreeCut_eq from Proofs.Flock.Claims.ZK.SimCommit
 
 local notation "𝔽" => FlockLevel3.GF128
 
@@ -188,88 +190,6 @@ section Trees
 
 open _root_.Flock FlockComplete
 
-/- Copies of private deployed lemmas; delete when the deployed ones are public: `hm96Ops_leafZ`, `ofSha512_sha512Z`,
-`leafWith_ofSha512Z`, `commit0Cut_eqZ` and `padsTreeCut_eqZ` are `Claims/ZK/SimCommit.lean`'s private `hm96Ops_leaf`,
-`ofSha512_sha512`, `leafWith_ofSha512`, `commit0Cut_eq` and `padsTreeCut_eq`. -/
-
-/-- `hm96-sha512/v1`'s leaf through SHA-512 is a pure value of `PS`. -/
-theorem hm96Ops_leafZ (row : Array F128) (salt : ByteArray) :
-    (MerkleScheme.hm96Sha512.opsWith (Hashes.ofSha512 Sha512.hash : Hashes PS)).leaf row salt =
-      pure (MerkleScheme.hm96Sha512.leaf row salt) := rfl
-
-theorem ofSha512_sha512Z (b : ByteArray) :
-    (Hashes.ofSha512 Sha512.hash : Hashes PS).sha512 b = pure (Sha512.hash b) := rfl
-
-theorem leafWith_ofSha512Z (x salt : ByteArray) :
-    Hm96.Default512.leafWith (Hashes.ofSha512 Sha512.hash : Hashes PS) x salt = pure (Hm96.Default512.leaf x salt) :=
-  rfl
-
-/-- **Level 0's tree from its leaves is the prover's** but its rows and salts: where the source's leaf at each tree
-position is `hm96-sha512/v1`'s leaf of row `q` under salt `q`, and its rows and salts are empty. -/
-theorem commit0Cut_eqZ (lv : Level) (src : TabSrc) (rows : Array (Array F128)) (salt : ℕ → ByteArray)
-    (hsz : rows.size = 2 ^ lv.d)
-    (hleaf : ∀ q < 2 ^ lv.d, src.leaf0 q = MerkleScheme.hm96Sha512.leaf rows[q]! (fitBytes 192 (salt q)))
-    (hrow : ∀ q, src.row0 q = #[]) (hsalt : ∀ q, src.salt0 q = ByteArray.empty) :
-    commit0Cut (Hashes.ofSha512 Sha512.hash : Hashes PS) MerkleScheme.hm96Sha512 lv src =
-      eraseC <$> commitRowsP (Hashes.ofSha512 Sha512.hash) MerkleScheme.hm96Sha512 lv rows salt := by
-  have hL : (Array.range (2 ^ lv.d)).map src.leaf0 = (Array.range (2 ^ lv.d)).map fun q =>
-      MerkleScheme.hm96Sha512.leaf rows[q]!
-        ((Array.range (2 ^ lv.d)).map fun q => fitBytes MerkleScheme.hm96Sha512.saltBytes (salt q))[q]! :=
-    Array.map_inj_left.2 fun q hq => by
-      rw [hleaf q (Array.mem_range.1 hq), FlockSoundness.Refine.getElem!_range_map _ (Array.mem_range.1 hq)]
-      rfl
-  have hR : (Array.range (2 ^ lv.d)).map src.row0 = rows.map fun _ => #[] :=
-    Array.ext (by simp [hsz]) fun i _ _ => by simp [hrow]
-  have hS : (Array.range (2 ^ lv.d)).map src.salt0 =
-      ((Array.range (2 ^ lv.d)).map fun q => fitBytes MerkleScheme.hm96Sha512.saltBytes (salt q)).map
-        fun _ => ByteArray.empty :=
-    Array.ext (by simp) fun i _ _ => by simp [hsalt]
-  unfold commit0Cut commitRowsP
-  simp only [hm96Ops_leafZ, Array.mapM_pure, pure_bind, _root_.map_bind, map_pure, hL, hR, hS]
-  refine _root_.bind_congr fun _ => ?_
-  rfl
-
-/-- **A rep's pads tree from its leaves is the prover's** but its columns and salts: where the source's pads leaf at
-each of the `n` tree positions is the leaf of the codes of `h ‖ pad_h` and `μ ‖ pad_μ` there under salt `j`, and its
-columns and salts are zero and empty. -/
-theorem padsTreeCut_eqZ (src : RepSrc) (p : PadsZk) (salt : ℕ → ByteArray) {n : ℕ}
-    (hn : n = (p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ Zk.INNER_LOG_INV_RATE)
-    (hleaf : ∀ j < n, src.padLeaf j = Hm96.Default512.leaf (Sha512.hash ((Zk.codeAt (p.h ++ p.padH) j).toBytes ++
-      (Zk.codeAt (p.mu ++ p.padMu) j).toBytes)) (fitBytes 192 (salt j)))
-    (hch : ∀ j, src.ch j = 0) (hcm : ∀ j, src.cm j = 0) (hps : ∀ j, src.padSalt j = ByteArray.empty) :
-    padsTreeCut (Hashes.ofSha512 Sha512.hash : Hashes PS) n src =
-      eraseIC <$> innerCommitP (Hashes.ofSha512 Sha512.hash) p salt := by
-  subst hn
-  have hL : (Array.range ((p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ Zk.INNER_LOG_INV_RATE)).map src.padLeaf =
-      (Array.range ((p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ Zk.INNER_LOG_INV_RATE)).map fun j =>
-        Hm96.Default512.leaf (Sha512.hash
-          (((Array.range ((p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ Zk.INNER_LOG_INV_RATE)).map
-              (Zk.codeAt (p.h ++ p.padH)))[j]!.toBytes ++
-            ((Array.range ((p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ Zk.INNER_LOG_INV_RATE)).map
-              (Zk.codeAt (p.mu ++ p.padMu)))[j]!.toBytes))
-          ((Array.range ((p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ Zk.INNER_LOG_INV_RATE)).map
-            fun j => fitBytes 192 (salt j))[j]! :=
-    Array.map_inj_left.2 fun j hj => by
-      have hj' := Array.mem_range.1 hj
-      rw [hleaf j hj', FlockSoundness.Refine.getElem!_range_map _ hj', FlockSoundness.Refine.getElem!_range_map _ hj',
-        FlockSoundness.Refine.getElem!_range_map _ hj']
-  have hC : (Array.range ((p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ Zk.INNER_LOG_INV_RATE)).map src.ch =
-      ((Array.range ((p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ Zk.INNER_LOG_INV_RATE)).map
-        (Zk.codeAt (p.h ++ p.padH))).map fun _ => 0 :=
-    Array.ext (by simp) fun i _ _ => by simp [hch]
-  have hM : (Array.range ((p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ Zk.INNER_LOG_INV_RATE)).map src.cm =
-      ((Array.range ((p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ Zk.INNER_LOG_INV_RATE)).map
-        (Zk.codeAt (p.mu ++ p.padMu))).map fun _ => 0 :=
-    Array.ext (by simp) fun i _ _ => by simp [hcm]
-  have hP : (Array.range ((p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ Zk.INNER_LOG_INV_RATE)).map src.padSalt =
-      ((Array.range ((p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ Zk.INNER_LOG_INV_RATE)).map
-        fun j => fitBytes 192 (salt j)).map fun _ => ByteArray.empty :=
-    Array.ext (by simp) fun i _ _ => by simp [hps]
-  unfold padsTreeCut innerCommitP
-  simp only [ofSha512_sha512Z, leafWith_ofSha512Z, pure_bind, Array.mapM_pure, _root_.map_bind, map_pure, hL, hC, hM, hP]
-  refine _root_.bind_congr fun _ => ?_
-  rfl
-
 /-- **A commitment from a source, its rows and salts erased, is the commitment from the source with no rows and salts.** -/
 theorem eraseC_commit0Cut (ms : MerkleScheme) (lv : Level) (src : TabSrc) :
     eraseC <$> commit0Cut (Hashes.ofSha512 Sha512.hash : Hashes PS) ms lv src =
@@ -309,7 +229,7 @@ theorem merkle_ctxZ (hc : CtxZ s t) : (stZ t).merkle = _root_.Flock.MerkleScheme
   exact FlockSoundness.Discharge.Hidden.setupHidden_hm96 hl hst
 
 /-- **`SrcCommitZ`**: the source's leaves are the honest prover's (`leaf0Z`, `padExeZ`), and a tree is a function of
-its leaves (`commit0Cut_eqZ`, `padsTreeCut_eqZ`). -/
+its leaves (`commit0Cut_eq`, `padsTreeCut_eq`). -/
 theorem srcCommitZ (z : ZkHidden.ZkTab t) : SrcCommitZ s t z := by
   intro hc w _ c cell l
   have hms := merkle_ctxZ hc
@@ -320,7 +240,7 @@ theorem srcCommitZ (z : ZkHidden.ZkTab t) : SrcCommitZ s t z := by
     rw [eraseC_commit0Cut, hms]
     unfold FlockComplete.commitPZk
     obtain ⟨-, -, -, -, hd, -⟩ := tabZ_z z
-    refine commit0Cut_eqZ _ _ _ _ (by simp [FlockComplete.encodeRowsZk]) (fun q hq => ?_) (fun _ => rfl)
+    refine commit0Cut_eq _ _ _ _ (by simp [FlockComplete.encodeRowsZk]) (fun q hq => ?_) (fun _ => rfl)
       (fun _ => rfl)
     exact leaf0Z z c w cell hq
   · congr 1
@@ -335,7 +255,7 @@ theorem srcCommitZ (z : ZkHidden.ZkTab t) : SrcCommitZ s t z := by
     have hlay : layZ t z = _root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0 := by
       unfold layZ
       rw [hm, hk]
-    refine padsTreeCut_eqZ _ _ _ (by rw [Array.size_append, FlockComplete.padsOf_size, hpH])
+    refine padsTreeCut_eq _ _ _ (by rw [Array.size_append, FlockComplete.padsOf_size, hpH])
       (fun q hq => ?_) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
     have hq' : q < (tabZk z.table t).z.nQ + (tabZk z.table t).z.nPU := by
       rw [hNq]

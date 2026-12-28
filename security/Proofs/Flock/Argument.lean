@@ -32,12 +32,10 @@ import Proofs.Flock.Argument.Statement.Plain
 import Proofs.Flock.Argument.Statement.Premises
 import Proofs.Flock.Argument.Statement.Tabled
 import Proofs.Flock.Argument.Statement.Shape
-import Proofs.Flock.Argument.Statement.Unshared
 import Proofs.Flock.Argument.Statement.Registered
 import Proofs.Flock.Argument.Complete.Reply
 import Proofs.Flock.Argument.Complete.Run
 import Proofs.Flock.Argument.Complete.Frames
-import Proofs.Flock.Argument.Complete.Setup
 import Proofs.Flock.Argument.Complete.Outer
 import Proofs.Flock.Argument.Complete.Honest
 import Proofs.Flock.Argument.Complete.Decision
@@ -167,11 +165,10 @@ turn's arguments (`graphOf_strategy`). No construction or statement above reads 
 * `Statement/`: the executable's statement. `Plain.setup`'s accept gives the table and ports the executable
   reads (`Statement.table`, `Table.ports`), placed in the table game's statement with rows that open, and the
   table the verifier sets up for a selected child of a registration: that it has one (`Statement/Tabled.lean`)
-  and the size its circuit fixes (`Statement/Shape.lean`). An accepted run's statement has no shared rows
-  (`Statement/Unshared.lean`).
+  and the size its circuit fixes (`Statement/Shape.lean`).
 * `Complete/`: the honest prover of the game through the simulation, the honest reply function of Core's
-  rounds, the proof frames it writes read back (`Complete/Frames.lean`) and the setup it shares with the verifier
-  (`Complete/Setup.lean`). At Core's run: the coins the honest prover is refused on and their bound
+  rounds and the proof frames it writes read back (`Complete/Frames.lean`). The setup it shares with the verifier is
+  `setupWith_ok` (`Statement/Plain.lean`). At Core's run: the coins the honest prover is refused on and their bound
   (`Complete/Outer.lean`), Core's run against the honest reply read as the verifier's decision on the honest
   messages (`Complete/Honest.lean`) and as `Plain.verify` on the record written from them
   (`Complete/Decision.lean`), and the honest session's two repetitions unrolled (`Complete/Reps.lean`).
