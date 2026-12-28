@@ -6,7 +6,9 @@ import security.Definitions.Argument
     Completeness pulls back along a witness map. Knowledge soundness pushes
     forward along one: a construction proves it once, for the relation its
     extractor reaches, and reads every other relation through
-    `KnowledgeSound.map`, within the same bound and with the same reruns. -/
+    `KnowledgeSound.map`, within the same bound and with the same reruns.
+    It also moves to any other execution whose transcripts read back as
+    the first one's (`KnowledgeSound.execution`). -/
 set_option autoImplicit false
 namespace Verity.Security
 
@@ -27,6 +29,21 @@ theorem reruns_mapOutput (oracle : C → T) (g : Option W → Option W') :
     ∀ E : Extractor C T W, (E.mapOutput g).reruns oracle = E.reruns oracle
   | output _ => rfl
   | rerun c next => congrArg (· + 1) (reruns_mapOutput oracle g (next (oracle c)))
+
+/-- The extractor that reads each transcript through `f`. -/
+def comap {T' : Type} (f : T' → T) : Extractor C T W → Extractor C T' W
+  | output w => output w
+  | rerun c next => rerun c fun t => (next (f t)).comap f
+
+theorem extract_comap {T' : Type} (oracle : C → T') (f : T' → T) :
+    ∀ E : Extractor C T W, (E.comap f).extract oracle = E.extract fun c => f (oracle c)
+  | output _ => rfl
+  | rerun c next => extract_comap oracle f (next (f (oracle c)))
+
+theorem reruns_comap {T' : Type} (oracle : C → T') (f : T' → T) :
+    ∀ E : Extractor C T W, (E.comap f).reruns oracle = E.reruns fun c => f (oracle c)
+  | output _ => rfl
+  | rerun c next => congrArg (· + 1) (reruns_comap oracle f (next (f (oracle c))))
 
 end Extractor
 
@@ -58,5 +75,46 @@ theorem KnowledgeSound.map {relation : Statement → Witness → Prop}
   show Extractor.extract _ ((E x r.2).mapOutput _) = some w'
   rw [Extractor.extract_mapOutput, hw]
   exact hw'
+
+/-- Knowledge soundness at another execution of the same argument: one
+    whose transcript, read through `f`, is the first execution's against
+    the prover `φ P`. The extractor reads its reruns through `f`. -/
+theorem KnowledgeSound.execution {Prover' : Type u} {Transcript' : Type}
+    {relation : Statement → Witness → Prop} {verifier : Coins → Verifier}
+    {run : Prover → Verifier → Statement → Transcript} {accepts : Statement → Transcript → Prop}
+    {efficient : (Statement → Seed → Extractor Coins Transcript Witness) → Prop}
+    {within : Prover → Statement → (Coins × Seed → Prop) → Prop}
+    (φ : Prover' → Prover) (f : Transcript' → Transcript)
+    {run' : Prover' → Verifier → Statement → Transcript'} {accepts' : Statement → Transcript' → Prop}
+    {efficient' : (Statement → Seed → Extractor Coins Transcript' Witness) → Prop}
+    (hrun : ∀ P V x, f (run' P V x) = run (φ P) V x)
+    (hacc : ∀ x t, accepts' x t ↔ accepts x (f t))
+    (heff : ∀ E, efficient E → efficient' fun x s => (E x s).comap f)
+    (h : KnowledgeSound relation verifier run accepts efficient within) :
+    KnowledgeSound relation verifier run' accepts' efficient' fun P => within (φ P) := by
+  obtain ⟨E, hE, hs⟩ := h
+  refine ⟨_, heff E hE, fun P x => ?_⟩
+  unfold Sound
+  simp only [hacc, hrun, Extractor.extract_comap]
+  exact hs (φ P) x
+
+/-- Completeness at another execution whose acceptance reads back as the
+    first one's on the honest prover's run. -/
+theorem Complete.execution {Prover' : Type u} {Transcript' Tape : Type}
+    {relation : Statement → Witness → Prop} {honest : Statement → Witness → Tape → Prover}
+    {verifier : Coins → Verifier} {run : Prover → Verifier → Statement → Transcript}
+    {accepts : Statement → Transcript → Prop}
+    {within : Statement → Witness → (Tape × Coins → Prop) → Prop}
+    {honest' : Statement → Witness → Tape → Prover'} {run' : Prover' → Verifier → Statement → Transcript'}
+    {accepts' : Statement → Transcript' → Prop}
+    (same : ∀ x w ρ V, accepts' x (run' (honest' x w ρ) V x) ↔ accepts x (run (honest x w ρ) V x))
+    (h : Complete relation honest verifier run accepts within) :
+    Complete relation honest' verifier run' accepts' within := by
+  intro x w rel
+  have event : (fun r : Tape × Coins => ¬accepts' x (run' (honest' x w r.1) (verifier r.2) x)) =
+      fun r => ¬accepts x (run (honest x w r.1) (verifier r.2) x) := by
+    funext r
+    rw [same]
+  exact event ▸ h x w rel
 
 end Verity.Security

@@ -161,7 +161,7 @@ theorem across_coverage : ¬ Coverage across [()] [false,true] both ⟨0,1⟩ :=
   have zero := List.countP_eq_zero.mp (Nat.eq_zero_of_le_zero bound)
   apply zero ((),true) (by simp)
   apply decide_eq_true
-  change ∀ i ∈ ([⟨false,1⟩,⟨true,1⟩] : List (Partition.Child (fun _ : Bool => 2))), i.2 ≠ 0
+  change ∀ i ∈ ([⟨false,1⟩,⟨true,1⟩] : List (SPOT.Partition.Child (fun _ : Bool => 2))), i.2 ≠ 0
   simp
 
 open Verity.SPOT

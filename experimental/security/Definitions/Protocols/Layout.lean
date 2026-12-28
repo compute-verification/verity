@@ -55,7 +55,7 @@ variable {Op : Nat → Type}
 
 structure PortLayout (D : CircuitDescription Op) extends PortShape where
   /-- the child that computes or supplies the gate -/
-  owner : D.Gate → Option (Partition.Child fun _ : Fin blocks => children)
+  owner : D.Gate → Option (SPOT.Partition.Child fun _ : Fin blocks => children)
   one : Fin blocks → List (Port D.Gate)
   two : Fin blocks → List (Port D.Gate)
   /-- the slot of the port that lists the gate -/
@@ -65,7 +65,7 @@ namespace PortLayout
 variable {D : CircuitDescription Op} (L : PortLayout D) {width : Nat}
 
 /-- The blocks and their children as one partition of the gates. -/
-abbrev partition : Partition D.Gate (Fin L.blocks) := ⟨fun _ => L.children, L.owner⟩
+abbrev partition : SPOT.Partition D.Gate (Fin L.blocks) := ⟨fun _ => L.children, L.owner⟩
 
 def child (j : Fin L.blocks) (k : Fin L.children) : D.Gate → Prop := L.partition.child j k
 
@@ -119,7 +119,7 @@ theorem commitments (ok : L.sized = true) {α : Type} (f : α → Bits width) (o
 
 /-! ## The checks -/
 
-def covers (c : Option (Partition.Child fun _ : Fin L.blocks => L.children)) (g : D.Gate) : Bool :=
+def covers (c : Option (SPOT.Partition.Child fun _ : Fin L.blocks => L.children)) (g : D.Gate) : Bool :=
   match c with
   | none => true
   | some ⟨j,k⟩ => (L.listed j k).any (·.gates.contains g)

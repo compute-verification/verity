@@ -1,4 +1,5 @@
 import Commitments.FV3
+import security.Properties.Argument
 import evidence.Constructions.Flock.Session
 import evidence.Constructions.Flock.Statement
 import evidence.Constructions.Flock.Spot
@@ -89,17 +90,19 @@ def provider (sent : Sent) {p : Rounds.Party} {α : Type} : Ask p α → Except 
   | .reply i => pure sent[i]?.join
   | .coins i => pure sent[i]?.join
 
-/-- Core's `run` with the recorded answers. -/
-def play (g : Rounds.Protocol Ask) (sent : Sent) : V Rounds.History := g.run (provider sent)
+/-- The graph's execution in which every party follows on the recorded
+    answers: its result and the record of every message. -/
+def play (g : Rounds.Graph Ask 0) (sent : Sent) : V (Option Rounds.Message × Rounds.Record) :=
+  g.interact (fun _ a xs => a.respond (provider sent) xs) Fin.elim0
 
-/-- A protocol that ends in one verdict, and the verifier's decision behind it. -/
+/-- A graph whose result is one verdict, and the verifier's decision behind it. -/
 structure Checked where
-  protocol : Rounds.Protocol Ask
-  /-- the position of the verdict -/
+  graph : Rounds.Graph Ask 0
+  /-- the position of the verdict in the record -/
   last : Nat
   decision : List Rounds.Message → V Unit
 
-/-- The two profiles of Flock at Core's rounds. -/
+/-- The two profiles of Flock at Core's graph. -/
 inductive Mode where
   | plain | masked
 
@@ -108,17 +111,17 @@ def Mode.setting : Mode → Plain.Profile → Json → V Setting
   | .masked => Masked.fitted
 
 def Mode.flock (m : Mode) (s : Setting) : Checked :=
-  let (protocol,decision) := match m with
-    | .plain => (protocol s,decision s)
-    | .masked => (Masked.protocol s,Masked.decision s)
-  ⟨protocol,s.schedule.turns.length,decision⟩
+  let (graph,decision) := match m with
+    | .plain => (graph s,decision s)
+    | .masked => (Masked.graph s,Masked.decision s)
+  ⟨graph,s.schedule.turns.length,decision⟩
 
 /-- Two-stage SPOT whose child this profile decides. -/
 def Mode.twoStageOf (m : Mode) (r : Registered) : Checked :=
-  let (protocol,decision) := match m with
-    | .plain => (r.protocol,r.decision)
-    | .masked => (r.protocolWith Masked.ops,fun ms => r.decisionWith Masked.ops ms)
-  ⟨protocol,r.last,decision⟩
+  let (graph,decision) := match m with
+    | .plain => (r.graph,r.decision)
+    | .masked => (r.graphWith Masked.ops,fun ms => r.decisionWith Masked.ops ms)
+  ⟨graph,r.last,decision⟩
 
 def Mode.ops : Mode → Ops
   | .plain => Plain.ops
@@ -133,9 +136,7 @@ def Mode.settingOf (m : Mode) (f : Files) (ids : Array Nat) : V Setting := prepa
 
 /-- The labelled output of the run. None is an absent verdict. -/
 def Checked.run (c : Checked) (sent : Sent) : V (Option Rounds.Message) := do
-  let h ← play c.protocol sent
-  unless c.protocol.outputs == [c.last] do throw "expected one output"
-  return h[c.last]?.join
+  return (← play c.graph sent).1
 
 def Checked.why (c : Checked) (sent : Sent) : String := match sent.toList.mapM id with
   | none => "a message is absent"
@@ -229,7 +230,6 @@ def load (mode : Mode) (stage session : System.FilePath) : IO Session := do
   let (theirs,ids) ← sampled session
   let s ← timed "setup" fun _ => get (mode.settingOf f ids)
   let (proofs,m) ← messagesOf s session theirs
-  need (mode.flock s).protocol.valid "the schedule is not valid"
   within (← get (Json.parse (← get (record s m proofs)))) theirs |> get
   return ⟨mode,f,ids,s,m,send m⟩
 
@@ -248,7 +248,7 @@ def honest (x : Session) : IO Unit := do
   IO.println "absent  a coin-tree key drawn with its last bit, which the round does not take: the verifier sets it to zero"
   timed "omissions" fun _ => do
     for i in [0:x.sent.size] do
-      let h ← get (play (x.mode.flock s).protocol (x.sent.set! i none))
+      let (_,h) ← get (play (x.mode.flock s).graph (x.sent.set! i none))
       need ((h.extract i h.size).all (·.isNone) && (h.extract 0 i).all (·.isSome)) s!"omitted message {i}"
   IO.println s!"absent  every one of the {x.sent.size} messages omitted in turn, coins included"
 
@@ -519,7 +519,7 @@ def replayed (x : Session) (again : System.FilePath) : IO Unit := do
     ((x.sent.set! last other[last]!).set! (last+1) other[last+1]!)
 
 /-- A plain and a masked proof of one statement, each given to the other's
-    verifier: the proof alone in Core's rounds, then the whole session. -/
+    verifier: the proof alone in Core's graph, then the whole session. -/
 def crossed (x : Session) (plainSession : System.FilePath) : IO Unit := do
   let (theirs,ids) ← sampled plainSession
   need (ids == x.ids) "the plain session's sample"
@@ -678,7 +678,6 @@ def layout (f : Files) : IO Unit := do
 def spot (x : Session) : IO Unit := do
   let r ← registered x.mode x.files
   let spot := x.mode.twoStageOf r
-  need r.protocol.valid "the schedule is not valid"
   need (r.schedule == x.setting.schedule) "one instance has another interaction than sixteen"
   layout x.files
   let one : ByteArray := (List.range (4*r.blocks)).foldl (fun b _ => b ++ filler) .empty
@@ -695,8 +694,8 @@ def spot (x : Session) : IO Unit := do
   unheard "SPOT: a second challenge of two bits" spot (sent.set! 3 (some [false,true]))
     "SPOT: the second challenge selects no child"
   for k in [0:sent.size] do
-    let h ← get (play r.protocol (sent.set! k none))
-    need (h[r.last]?.join == none) s!"omitted position {k}"
+    let (verdict,_) ← get (play r.graph (sent.set! k none))
+    need (verdict == none) s!"omitted position {k}"
   IO.println s!"absent  SPOT: each of the {sent.size} messages omitted in turn: the two commitments, the two challenges and every message of Flock"
 
 /-- The statement Flock's own setup reads from the verifier's public file
@@ -801,8 +800,8 @@ def twoStage (mode : Mode) (dir out : System.FilePath) (i j : Nat) : IO Unit := 
     (sent.set! 0 (some (ofBytes (swap (4*i) (entry (4*i+1)) |> fun b =>
       b.extract 0 (128*(4*i+1)) ++ entry (4*i) ++ b.extract (128*(4*i+2)) b.size)))) false "opening: ring-switch claim"
   for k in [0:sent.size] do
-    let h ← get (play r.protocol (sent.set! k none))
-    need (h[r.last]?.join == none) s!"omitted position {k}"
+    let (verdict,_) ← get (play r.graph (sent.set! k none))
+    need (verdict == none) s!"omitted position {k}"
   IO.println s!"absent  SPOT: each of the {sent.size} messages omitted in turn"
 
 /-- Check the pinned relation on known openings. The witness covers the

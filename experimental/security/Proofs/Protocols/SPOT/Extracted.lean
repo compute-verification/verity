@@ -28,7 +28,7 @@ namespace Verity.SPOT.Table
 variable {A R B Q : Type} (s : SPOT.Table A R B)
 
 /-- The partition that gives each gate its child, or none. -/
-abbrev partition {G : Type} (assign : G → Option s.Child) : Partition G B := ⟨s.children, assign⟩
+abbrev partition {G : Type} (assign : G → Option s.Child) : SPOT.Partition G B := ⟨s.children, assign⟩
 
 /-- Every pair of challenges under every outcome of the further randomness. -/
 def joint (trials : List Q) : List ((A × R) × Q) :=

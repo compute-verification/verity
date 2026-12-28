@@ -1,6 +1,6 @@
 import Proofs.Flock.Argument.Complete.Conditions
 import Proofs.Flock.Recursive.Witness
-import evidence.Constructions.Flock.Zk
+import evidence.Reference.Flock.Session
 import Proofs.Flock.Claims.Complete.ZkTables.Accepts
 
 /-!

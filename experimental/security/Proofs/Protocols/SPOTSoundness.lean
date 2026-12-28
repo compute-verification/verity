@@ -34,9 +34,9 @@ theorem Names.operation {u groups width m : Nat} {arity : Fin (groups * width) �
     (out : Fin m → Fin (u + groups * width))
     (b : Fin groups) (k : Fin width) (key : Fin (u + groups * width) → K)
     (decode : Message → Option (Statement (Repeat.ofOperations op src out) K))
-    {msg : Message} (h : decode msg = some ([(Partition.index b k).val],key)) :
+    {msg : Message} (h : decode msg = some ([(SPOT.Partition.index b k).val],key)) :
     Names (Repeat.ofOperations op src out) decode msg ((Repeat.grouped u groups width).child b k) key := by
-  obtain ⟨query,gate⟩ := Repeat.addresses op src out (Partition.index b k)
+  obtain ⟨query,gate⟩ := Repeat.addresses op src out (SPOT.Partition.index b k)
   refine ⟨_,_,_,h,query,fun g => beq_iff_eq.trans (Repeat.grouped_child b k g).symm,?_⟩
   intro g edge
   refine ⟨?_,rfl⟩
@@ -143,7 +143,7 @@ private theorem threshold {W T : Type} (samples : List W) (coins : List T)
       simp only [hits] at small
       rw [Nat.zero_mul]; omega
 
-variable {part : Partition D.Gate B} {s : SPOT.SamplingDesign A R part.children}
+variable {part : SPOT.Partition D.Gate B} {s : SPOT.SamplingDesign A R part.children}
     {firsts : List A} {seconds : List R} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
     {opens : K → Bool → Prop}
 

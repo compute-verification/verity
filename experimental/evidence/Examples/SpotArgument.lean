@@ -88,7 +88,7 @@ theorem follows (τ : (chain n).Trace) (g : (chain n).Gate) :
 theorem edge (inside : (chain n).Gate → Prop) (g : (chain n).Gate) : (chain n).boundary inside g ↔
     (inside g ∧ g.val = 0) ∨ (¬inside g ∧ ∃ h : (chain n).Gate, inside h ∧ g.val + 1 = h.val) ∨
       (inside g ∧ (g.val = n ∨ ∃ h : (chain n).Gate, ¬inside h ∧ g.val + 1 = h.val)) := by
-  simp only [CircuitDescription.boundary, CircuitDescription.enters, reads, raw, last, or_assoc]
+  simp only [CircuitDescription.boundary, CircuitDescription.enters, CircuitDescription.exits, reads, raw, last, or_assoc]
 
 /-- The commitment binds a port of one gate: its commitment fixes the
     gate's bit. -/
@@ -210,12 +210,12 @@ abbrev child : Fin 2 → two.Gate → Prop := (plan.partition assign).child ()
 
 theorem claims (k : Fin 2) (g : two.Gate) : child k g ↔ g.val = k.val + 1 := by
   revert k g
-  unfold child Partition.child
+  unfold child SPOT.Partition.child
   decide
 
 theorem inside (g : two.Gate) : parent g ↔ g.val ≠ 0 := by
   revert g
-  unfold parent Partition.parent Partition.child
+  unfold parent SPOT.Partition.parent SPOT.Partition.child
   decide
 
 /-- Stage one commits to the input and the output, stage two to the

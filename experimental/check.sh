@@ -90,16 +90,25 @@ esac
 # The argument lane sits on top of Core: the generic argument properties,
 # the relation for one circuit against commitments, and SPOT over it.
 argument=(security/Definitions/Argument security/Definitions/Protocols/{Circuit,Sampled,Layout})
-relation=(security/Proofs/{Argument,Counting,Interact,Play} security/Proofs/Protocols/{Circuit,Embedding,Reference,Sampled})
+relation=(security/Proofs/{Argument,Counting} security/Proofs/Protocols/{Circuit,Embedding,Reference,Sampled})
+# An argument's run is its graph executed against any handler.
+execution=(security/Properties/Argument)
+# The numbered loop is private to the proofs. The bridge reads a graph's
+# execution through it, and Flock's turns are its first instance.
+bridge=(evidence/Proofs/Reference/{Interact,Bridge})
+turns=(evidence/Constructions/Flock/Rounds evidence/Reference/Flock/Rounds)
 sampled=(security/Proofs/Protocols/SPOT/{Extracted,Sound,Layout})
 instances=(evidence/Examples/{Circuit,SpotArgument,SpotHiding})
 case "${1:-}" in
   --definitions) modules+=("${argument[@]}") ;;
-  --review) modules+=("${argument[@]}" "${relation[@]}") ;;
-  --security) modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}") ;;
-  --accounting) modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}" "${instances[@]}")
-    files+=("${sampled[@]/%/.lean}" "${instances[@]/%/.lean}") ;;
-  --proofs|"") modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}" "${instances[@]}") ;;
+  --review) modules+=("${argument[@]}" "${execution[@]}" "${relation[@]}") ;;
+  --security) modules+=("${argument[@]}" "${execution[@]}" "${relation[@]}" "${sampled[@]}") ;;
+  --accounting) modules+=("${argument[@]}" "${execution[@]}" "${relation[@]}" "${sampled[@]}" "${instances[@]}"
+      "${bridge[@]}" "${turns[@]}")
+    files+=("${sampled[@]/%/.lean}" "${instances[@]/%/.lean}" "${turns[@]/%/.lean}") ;;
+  --proofs|"") modules+=("${argument[@]}" "${execution[@]}" "${relation[@]}" "${sampled[@]}" "${instances[@]}"
+      "${bridge[@]}" "${turns[@]}")
+    files+=("${turns[@]/%/.lean}") ;;
 esac
 diff -u <(printf '%s\n' "${files[@]}" | sort) <(printf '%s.lean\n' "${modules[@]}" | sort)
 sources=()

@@ -182,7 +182,7 @@ private def weighted (weights : List Nat) (expected : Nat) : Except String Unit 
   let s : SPOT.SamplingDesign (Fin 1000000) (Fin 2) p.children :=
     .joint (fun b => [b]) (fun b k => some [⟨b,k⟩])
   let ms := s.statements 999999 1 fun b k => do
-    let leaf ← d.query [(Partition.index b (width := 2) k).val]
+    let leaf ← d.query [(SPOT.Partition.index b (width := 2) k).val]
     return [leaf.inputs.map Fin.val == [1999999],leaf.outputs.map Fin.val == [2000000]]
   ms == some [[true,true]]
 

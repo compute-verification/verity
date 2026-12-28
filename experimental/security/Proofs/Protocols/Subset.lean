@@ -44,19 +44,19 @@ private theorem choose_mono {x y : Nat} (le : x ≤ y) (k : Nat) :
     | zero => simp [choose]
     | succ k => simp [choose]
 
-def pool (n : B → Nat) (bs : List B) : List (Partition.Child n) :=
+def pool (n : B → Nat) (bs : List B) : List (SPOT.Partition.Child n) :=
   bs.flatMap fun b => (List.finRange (n b)).map (Sigma.mk b)
 
 /-- At least one unavailable choice per incorrect selected parent.
     The witness can be different for each first challenge. -/
-private theorem remaining (bs : List B) (M : B → Bool) (good : Partition.Child n → Bool)
+private theorem remaining (bs : List B) (M : B → Bool) (good : SPOT.Partition.Child n → Bool)
     (forced : ∀ b ∈ bs, M b = true → ∃ k, good ⟨b,k⟩ = false) :
     (pool n bs).countP good + bs.countP M ≤ (pool n bs).length := by
   induction bs with
   | nil => simp [pool]
   | cons b bs ih =>
     specialize ih (fun i h => forced i (by simp [h]))
-    let row := (List.finRange (n b)).map (fun k => (⟨b,k⟩ : Partition.Child n))
+    let row := (List.finRange (n b)).map (fun k => (⟨b,k⟩ : SPOT.Partition.Child n))
     have upper : row.countP good ≤ row.length := List.countP_le_length
     have split : pool n (b::bs) = row ++ pool n bs := by simp [row,pool]
     rw [split,List.countP_append,List.length_append,List.countP_cons]
@@ -93,7 +93,7 @@ theorem UniformSubset.bound {s : SamplingDesign A R n} {a : A} {rs : List R} {k 
   classical
   intro N
   obtain ⟨c,perm⟩ := law
-  let good := fun i : Partition.Child n => decide (¬bad i.1 i.2)
+  let good := fun i : SPOT.Partition.Child n => decide (¬bad i.1 i.2)
   have left : hits rs (fun r => Selected s (a,r) (fun b j => ¬bad b j)) =
       (rs.filterMap (s.stageTwo a)).countP (·.all good) := by
     rw [List.countP_filterMap]

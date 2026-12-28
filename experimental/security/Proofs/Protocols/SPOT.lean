@@ -128,7 +128,7 @@ theorem selected_of_statements {A R B : Type} {n : B → Nat} (s : SamplingDesig
   unfold Security.Selected
   rw [hx]
   intro i hi
-  have mem := List.mem_map_of_mem (f := fun i : Partition.Child n => encode i.1 i.2) hi
+  have mem := List.mem_map_of_mem (f := fun i : SPOT.Partition.Child n => encode i.1 i.2) hi
   rw [enc] at mem
   obtain ⟨msg,hm,he⟩ := List.mem_map.mp mem
   exact sound i.1 (s.selected_parent _ _ _ hx i hi) i.2 msg he.symm (all msg hm)
@@ -433,7 +433,7 @@ theorem private_sampling {X D : Type} {Block Reply : X → Type}
 /-- One gate assignment gives the parent and child blocks. Coverage
     depends only on the sampler. No extra cover or disjointness premise. -/
 theorem Coverage.two_stage {Op : Nat → Type} {D : CircuitDescription Op}
-    (p : Partition D.Gate B) {sampler : SPOT.SamplingDesign A R p.children}
+    (p : SPOT.Partition D.Gate B) {sampler : SPOT.SamplingDesign A R p.children}
     {as : List A} {rs : List R} (coverage : Coverage sampler as rs harmful ε)
     (eval : ∀ {n}, Op n → Bits n → Bool)
     (io : D.PartialTrace) (next : A → B → D.PartialTrace)

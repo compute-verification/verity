@@ -4,7 +4,7 @@ import Proofs.Flock.Claims.Complete.Zk.Coins
 import Proofs.Flock.Claims.Complete.Zk.RankDeployed
 import Proofs.Flock.Claims.Complete.Zk.Layout
 import Proofs.Flock.Argument.Masked.Setup
-import evidence.Constructions.Flock.Zk
+import evidence.Reference.Flock.Session
 
 /-!
 # Completeness of the masked argument at Core's run

@@ -266,7 +266,7 @@ theorem adaptive (c : Closeness Dist) {εB εC n : Nat}
     (efficientC : (X × (C₁ → S₁) → Dist (C₁ × C₂)) → Prop)
     (hides : Hiding (Value := {xw : X × W // valid xw.1 xw.2} × (C₁ → S₁)) (fun v => (v.1.1.1, v.2))
       (fun v ρ => h.commitments v.1.1.1 v.1.1.2 v.2 ρ) stages efficientC (c.close εC)) :
-    Private (Auditor := (C₁ → S₁) × (C₁ → C₂ → S₂))
+    Simulated (Auditor := (C₁ → S₁) × (C₁ → C₂ → S₂))
       (fun v (u : X × Coins) (w : W) =>
         (fun ρ => play d baseRun (h.prover d honest u.1 w ρ) ⟨v.1, v.2, fun _ _ => baseVerifier u.2⟩ u.1) <$> tapes)
       (fun u w => valid u.1 w)

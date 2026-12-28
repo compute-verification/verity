@@ -1,3 +1,4 @@
+import evidence.Reference.Flock.Spot
 import Proofs.Flock.Argument.Composed
 import Proofs.Flock.Argument.Run.Interact
 import Proofs.Flock.Argument.Statement.Shape
