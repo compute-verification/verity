@@ -77,33 +77,89 @@ import Proofs.Flock.Argument.Masked.Law
 import Proofs.Flock.Argument.Masked.Point
 
 /-!
-# Flock at Core's run: the reader's map
+# Flock on Core's execution
 
-What is proved about the plain Flock argument at Core's run, from the table game up to the setting `Session.setting`
-builds. Core's run is the execution of the session's graph against any handler (`Rounds.Graph.interact` on
-`Session.graph`). The proofs read it as the numbered loop on the session's rounds (`Rounds.Protocol.interact` on
-`protocol s`, which no construction or public statement reads), and the bridge shows the two are one run
-(`graphRunAtWith_eq`, from `Rounds.Graph.interact_closed`). A statement below is on the numbered run unless its name
-ends in `_graph`.
+Flock is an interactive argument for one statement of the executable verifier: a circuit table and its ports. A reader
+starts here. Masked Flock's entry is `Masked/PlayZk.lean`.
 
-* `Run/Graph.lean`: the run at graph execution. `graphRunAtWith` executes a profile's graph against the handler in
-  which the verifier follows on its live coins and every other action is the prover's (`liveG`). It is `runAtWith`
-  against the numbered reply the handler is, with the verdict read off (`graphRunAtWith_eq`), and it accepts exactly
-  when that run does (`accepted_graph`, `acceptsG_eq`).
-* `Play.lean`: the headlines on Core's execution (`Rounds.Execution.play`), with no handler in their statements and
-  the prover any `Rounds.Execution.Strategy`: `sound_of_setting_play` and `knowledge_sound_of_setting_play`, from
-  their `_graph` counterparts through `Rounds.Execution.interact_play` and `graphOf_strategy`. This file and the
-  two graph files are roots of their own, which this module does not import.
-* `TwoStage/Play.lean`: the two-stage run's headlines on Core's execution for any strategy (`two_stage_run_play`,
-  `two_stage_run_25_play`, `two_stage_run_unexplained_play`), a root of its own.
-* `Complete/Play.lean`: completeness on Core's execution (`complete_of_fitted_play`), with the honest prover read
-  from its turn's arguments (`honestArgs`); a root of its own.
-* `Masked/Play.lean`, `Masked/PlayZk.lean`: the masked headlines on Core's execution (`sound_of_masked_setting_play`,
-  `knowledge_sound_of_masked_setting_play`, `complete_of_masked_fitted_play`, `shvzk_of_masked_fitted_play` with the
-  view Core's log), roots of their own.
-* `Graph.lean`: the headlines at graph execution, each from its numbered counterpart: `sound_of_setting_graph` and
-  `knowledge_sound_of_setting_graph` (through `Security.KnowledgeSound.execution`: the extractor reruns the graph and
-  reads each run's record).
+## What is fixed, and what the prover chooses
+
+* Fixed before any coin: the setting `s` (`Session.setting p sample bound = .ok s`: the profile's files, the sample,
+  the frame length). Setup fixes from it the statement `t`, the session's turns and its graph `graphWith Plain.ops s`.
+  The prover is fixed too: a `Rounds.Execution.Strategy σ`, a function from the sequence of everything delivered to its
+  turns so far to its next message or a refusal.
+* The verifier's first message `first` (the coin tree's root and key) is a parameter of every statement. Its live
+  coins `ω : Live s` are uniform, one draw an execution.
+* In an execution the prover chooses nothing but σ's values: its message at a turn is σ of what was delivered up to
+  that turn, so it reads no later coin (`Rounds.Execution.Strategy.fixed`). The execution is `playAt s first σ ω`:
+  Core's `Rounds.Execution.play` of the graph against the reply table σ induces.
+
+## What acceptance establishes
+
+Each statement is about `play`, for every σ. Each takes `PlainTags` and one table (`count ≤ 1`), read off the
+profile:
+no assumption. τ is the table game's strategy the prover gives.
+
+* **Soundness**, `sound_of_setting_play` (`Play.lean`), a probability over ω: on a statement with no witness the
+  execution returns the verdict one with probability at most `soundError H512 enc512 leaf512 τ` =
+  `epsMinus τ + √(2^logLen₀·2q₀·adv₀L τ)`. Hypothesis: `Claims.Json.Good s.sample`, a decidable property of
+  the
+  sample: no assumption. The error's prover terms are probabilities that named finders output a SHA-512 collision
+  (`soundError_le_found`): an explicit break, and no assumption on the hash in the theorem.
+* **Knowledge soundness**, `knowledge_sound_of_setting_play` (`Play.lean`), a probability over ω and the coins of
+  `K ≥ 1` reruns: the extractor reruns `play`, reads each execution's log, and fails to return a witness of an
+  accepted execution with probability at most `knowledgeError … τ K` = `epsMinus τ + (K·adv₀L τ +
+  2^logLen₀/(e·K))`.
+  Hypotheses: `Good` as above; `PlanAgrees`, decidable, evaluated in the kernel at one size (`planAgrees_25_22_8`)
+  and the caller's to check elsewhere. The prover terms are collision finders' (`knowledgeError_le_found`): an
+  explicit break.
+* **Completeness**, `complete_of_fitted_play` (`Complete/Play.lean`), a probability over ω: at a setting
+  `Session.fitted` builds, on every witness that satisfies `t` (`Traced`) and every tape, the execution against the
+  honest strategy (`honestArgs`) returns the verdict one with probability at least `1 - 2 (m - 13) / 2^128`.
+  Hypotheses: `PlanAgrees` and `Served`, both decidable, and the first message's length: no assumption.
+* **Two-stage SPOT over Flock**, `two_stage_run_play` (`TwoStage/Play.lean`), a probability over the registered
+  execution's coins (`Registered.Coins`): the execution of `Registered.graph` returns the verdict one while the harm
+  holds of what the extractor returns with probability at most `31/32` plus the average of the fibres' slack.
+  `two_stage_run_unexplained_play` is the failed-extraction half; `two_stage_run_25_play` gives numbers where every
+  selected statement is `At25` and the finders are below `κ`. Hypotheses: `Fits`, of which `Total` and `Unshared` are
+  **hypotheses still to be proved**, `Registers` is the registration's and `PlanAgrees` is decidable; the layout's
+  accept and check (`accepted`, `ok`), runs of the executable. The pair term of `_25_play` has no reduction to a
+  finder: still to be proved.
+
+No plain statement uses an idealized primitive.
+
+## How Verity uses it
+
+The Lean application is `two_stage_run_play`: the sampled argument's two-stage bound
+(`Verity.Security.Sampled.two_stage_sound`, `experimental/security/Proofs/Protocols/SPOT/Sound.lean`) with Flock as its
+base argument, at the registered protocol's graph. Core's two-stage SPOT (`Verity.Security.Coverage.sound`,
+`experimental/security/Proofs/Protocols/SPOTSoundness.lean`) is not instantiated with Flock. As far as this chain
+knows, that needs Flock's session as an `Interaction` from one request message to one verdict (here the graph is closed
+and the setting is a Lean parameter), and `BaseSound`: a count, with no prover term, of the coin values at which a
+false request is accepted through `replay` (here: a probability with the prover's collision-finder terms).
+
+## Not established
+
+* Zero knowledge of Flock: it has none. Masked Flock has the special honest-verifier form only.
+* A kernel-checked witness that the hypotheses hold together at a fitted setting: `setting`'s accept, `Served` and the
+  circuit file's parse are evaluated by running them. Runtime evidence only.
+* Error terms in σ: they read the prover as the numbered reply `numbered (remembered s.schedule.turns σ)`.
+* `Fits.Total`, `Fits.Unshared` and the pair term's finder, above.
+
+## The proofs' internal form
+
+Each statement above is derived from one on the numbered loop (`Rounds.Protocol.interact` on `protocol s`):
+`sound_of_setting`, `knowledge_sound_of_setting` (`Headline.lean`), `complete_of_fitted` (`Complete/Conditions.lean`),
+`two_stage_run` (`TwoStage/Run.lean`). The numbered run is the graph's against a handler (`graphRunAtWith_eq`), a
+handler's run is Core's `play` (`Rounds.Execution.interact_play`), and in the session a strategy is a function of its
+turn's arguments (`graphOf_strategy`, `twoStage_strategy`). No construction or statement above reads the numbered loop.
+
+## Files
+
+* `Play.lean`, `Complete/Play.lean`, `TwoStage/Play.lean`, `Masked/Play.lean`, `Masked/PlayZk.lean`: the statements on
+  Core's execution. With `Graph.lean` and `Run/Graph.lean` (the run of a graph against a handler: `liveG`,
+  `graphRunAtWith`, `accepted_graph`, `sound_of_setting_graph`, `knowledge_sound_of_setting_graph`) they are roots of
+  their own, which this module does not import.
 
 * `Table/`: one compiled table game under a leaf scheme. Its soundness (`sound`), its extractor and knowledge
   soundness (`rerun_sound`, `knowledge_sound`), one extractor for a family of statements, the errors' prover
@@ -134,7 +190,7 @@ ends in `_graph`.
   executable's later refusals take (`Served`), the first an inequality on sizes and the second decidable. For a
   session whose frame length the executable computes from the circuit (`Session.fitted`), `complete_of_fitted` drops
   the first (`Complete/Conditions.lean`).
-* `Headline.lean`: the theorems a reader starts from, below.
+* `Headline.lean`: soundness and knowledge soundness on the numbered run.
 * `TwoStage.lean`: two-stage SPOT over Flock at Core's run, with the instances and their selection as
   hypotheses. An instance is any profile's (`Argued`: its setting, table, ports, knowledge error and knowledge
   soundness at `runAtWith`), so `Selects`, `BoundOn`, `Bound` and `two_stage_table` are stated once; the plain one is
@@ -216,63 +272,4 @@ ends in `_graph`.
   `Masked/Assemble.lean`, `Masked/Final*`): the four parts (`sessionZ`, `prefixZ`, `stopZ`, `finZ`) and the headline
   `shvzk_of_masked_fitted` (and `_key`). Its module docstring lists what the headline does not say. This file does not
   import it.
-
-The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
-
-* `sound_of_setting`: Core's run is accepted on a statement with no witness with probability at most the table
-  game's `soundError`. It takes the plain circuit profile's tag class (`PlainTags`), one table
-  (`count ≤ 1`) and a printable sample (`Claims.Json.Good`; `good_subset` for a sample `Plain.subset` writes,
-  and `sound_of_subset_setting` drops it for a sample that decodes as a subset).
-* `knowledge_sound_of_setting`: `Security.KnowledgeSound` at Core's run with the table game's `knowledgeError`.
-  It takes the same three, `reruns ≥ 1`, and `PlanAgrees`, a decidable fact of the statement's shape
-  (`planAgrees_25_22_8` is one).
-* `instance_of_setting`: every field `Instance` (`TwoStage.lean`) asks of one selected statement, under the
-  same three, with the simulation under `PlanAgrees`.
-* `Premises.selects` (`Statement/Registered.lean`): every field of `Selects` (`TwoStage.lean`) for the setting
-  the verifier sets up for a selected child, against a registered table of the same tags, circuit file and
-  tables whose layout the verifier accepts.
-* `two_stage_table` (`TwoStage.lean`): SPOT's two-stage bound over Flock at a registered table whose layout the
-  verifier accepts and checks, of sixteen pairs. It takes the instances and `Selects` as hypotheses.
-* `two_stage_registered` (`Composed.lean`): the same bound with both discharged by the two theorems above. It
-  takes the executable's accepts for the registered table and for each selected statement, each child on the
-  registered table's tags, circuit file and tables, `PlanAgrees`, sixteen pairs, the layout's check and
-  `reruns ≥ 1`; the family of children is the caller's.
-* `two_stage_run` (`TwoStage/Run.lean`): the bound at the registered protocol's own run. Over the run's uniform
-  coins (`Registered.Coins`), for ANY reply function, the run ends with the verdict one while the harm holds of
-  what the extractor returns with probability at most `31/32` and the average of the fibres' slack. A run that
-  throws, omits a message or sends a malformed one is in the space and is not accepted. It takes nothing of
-  the prover and nothing of sampling; of the registration it takes `Fits` (`TwoStage/Registered.lean`), two
-  of whose statements are **not proved** (`Total`, `Unshared`) and one is a decidable `PlanAgrees`, and the
-  layout's accept and check.
-  `two_stage_run_unexplained` is the failed-extraction half (the verdict one with a needed block the extracted
-  traces do not explain), and `two_stage_run_25` the bound in numbers where every selected statement is
-  `At25` and the finders are below `κ` (`Numbers.lean`); its pair term has no reduction to a finder yet.
-* `complete_of_setting` (`Complete/Setting.lean`): completeness. On every witness that satisfies the table's
-  statement, Core's run against the honest replies (`honestReply`) is accepted except with probability
-  `2 (m - 13) / 2^128` over the live coins. It takes the plain profile's tags, one table, `PlanAgrees`, `FramesFit`,
-  `Served` and a first message of its turn's length.
-
-* `complete_of_masked_fitted` (`Masked/Accepts.lean`): masked completeness at Core's run within
-  `δZk t = (2 (m − 13) + 2 + 4 + 4m)/2^128`, for a setting `Masked.fitted` builds at the plain profile's tag class and
-  one table that passes the checks `Masked.verify` makes and `Masked.setup` does not (`ServedZk`).
-* `Masked.shvzk_of_masked_fitted` (`Masked/Shvzk.lean`): masked SHVZK at Core's run within `2·nPreZk t·δ`, at every `δ`
-  at which hm96 hides at the pinned key, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`) and
-  the one simulator `simZk (readingZk s t y.table) w0` at the public sample setup's table.
-  `Masked.shvzk_of_masked_fitted_key`: within `2^-128` under `hash-derived-key`. The pinned key's own gap is not bounded
-  here, so the first has no number without that premise. Not shown: that the deployed prover's frames are
-  `honestReplyZkR`'s, and, in Lean, that a fitted setting with a satisfying witness exists.
-
-No headline takes a hypothesis on the circuit, a hash or a codec: collisions enter through the errors' terms.
-
-**The headlines, plain and masked.** Each at a setting the profile builds (`setting`, `Masked.setting`; `fitted`,
-`Masked.fitted` for completeness and SHVZK), the plain tag class, one table; σ is the strategy the run's prover
-gives, `K ≥ 1` the reruns.
-
-| Headline | Plain (`Plain.ops`) | Masked (`Masked.ops`, `--zk`) |
-|---|---|---|
-| Soundness | `sound_of_setting`; error `soundError H512 enc512 leaf512 σ` = `epsMinus σ + √(2^logLen₀·2q₀·adv₀L σ)`; no premise | `Masked.sound_of_masked_setting`; error `Masked.knowledgeError execArith hs512 y.table K σ` at every `K`; no premise |
-| Knowledge soundness | `knowledge_sound_of_setting`; error `knowledgeError … σ K` = `epsMinus σ + (K·adv₀L σ + 2^logLen₀/(e·K))`; premise `PlanAgrees` (decidable; `planAgrees_25_22_8`) | `Masked.knowledge_sound_of_masked_setting`; error `Masked.knowledgeError … K σ` = `epsSZ σ + K·adv₀SZ σ + 2^logLen₀/(e·K)`, `Tz.bound ≤ 2^-203`; no premise (`planAgreesZ`) |
-| Completeness | `complete_of_fitted`; error `2·(m − 13)/2^128`; premises `PlanAgrees`, `Served` (decidable) | `complete_of_masked_fitted`, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`); error `δZk t`; premise `ServedZk` (the checks `Masked.verify` makes and `Masked.setup` does not) |
-| SHVZK | none: the plain run is not zero knowledge | `Masked.shvzk_of_masked_fitted_key` (`Masked/Shvzk.lean`), for the honest prover that refuses an outer coin `1` (`honestReplyZkR`); error `2^-128`; premise `hash-derived-key` (`shvzk_of_masked_fitted`: `2·nPreZk t·δ` where hm96 hides at `δ`); the prover is the analysis's session, not shown equal to the deployed one |
-| Two-stage SPOT | `two_stage_run`; bound `31/32 + avg_{ρ,φ} slack`; premises `Fits` (`Total`, `Unshared` open; `Registers`; `PlanAgrees`), `accepted`, `ok` | not stated at the registered run: the masked instance (`Masked.Child.argued`) and the chain to `two_stage_table` are profile-generic (`Argued`); the registered run (`TwoStage/*`: `Child`, `Fits`, `Registered.protocol`) and `Selects` from the registration (`selects_registered`) read the plain profile |
 -/
