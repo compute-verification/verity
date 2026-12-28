@@ -60,7 +60,7 @@ a = log2 of the steps a pass; #opens: the pairs decoded; K·e: the reads missed.
 - no assumption, the sample of t reads, error (1 − (e+1)/R)^t·(1 + R^t/coins) a pass (`sampled_any`),
   the only bound on a read not opened. A break returned: a collision opened (`opensCollision`);
 - on the data (`fixed`): in each pass, a decode of a credited pair returns the same over the family;
-- a restriction on the device (`YoungWriter`): an uncredited pair of `opens` holds K-bit writer's data.
+- on the prover's form (`YoungWriter`): writer's data at an uncredited pair of `opens` are K-bit words.
 THE JOIN (`join_passes`), ONE execution, no assumption: if the run is accepted, then in every pass
 that opens no collision and whose seeds are distinct and no earlier read's, every sampled read carries
 the pass's device's digest, H of the encoding the read is of. So a short run has a short pass

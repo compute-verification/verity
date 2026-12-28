@@ -136,20 +136,20 @@ private theorem given_seeds (family : List (Fin (N*n) → Fin Q)) (credit : Fin 
       _ = (2^K)^(d-e) := Nat.pow_mul ..
       _ ≤ Q^(d-e) := Nat.pow_le_pow_left word _
   have hashed := digests_need_encodings family credit (fun σ => credit σ || decide (σ ∈ dev.opens))
-    (fun σ => decide (σ ∈ dev.opens) && !credit σ) whole (fun _ h => by simp [h])
-    (fun _ h => by simp only [Bool.and_eq_true,decide_eq_true_eq] at h; simp [h.1])
-    (fun _ h => by simp only [Bool.and_eq_true,Bool.not_eq_true'] at h; exact h.2) (posOf events) (slotOf events slots)
+    (dev.young events family credit) whole (fun _ h => by simp [h])
+    (fun _ h => by simp only [Device.young,Bool.and_eq_true,decide_eq_true_eq] at h; simp [h.1.1])
+    (fun _ h => by simp only [Device.young,Bool.and_eq_true,Bool.not_eq_true'] at h; exact h.1.2)
+    (posOf events) (slotOf events slots)
     dev.held dev.tells decodeOf (dev.decodes events) dev.away dev.opens (fun M sent σ no => by simp [Device.decodes,no])
     (fun M m M' m' sent σ hy => by
-      by_cases hc : credit σ = true
-      · exact fixed M m M' m' sent σ hc
-      · have : σ ∉ dev.opens := fun o => by simp [o,hc] at hy
-        simp [Device.decodes,this])
+      cases hc : credit σ
+      · exact old_fixed dev events writer m m' sent hc hy
+      · exact fixed M m M' m' sent σ hc)
     (fun M m sent σ B hy hB => young_bounded dev events writer word m hy hB)
     (fun M _ M' _ sent σ _ => young_ready dev events M M' sent σ)
     (fun M m sent sent' σ B B' hy hB hB' => young_stable dev events writer m hy hB hB')
     z H0 dev.next fit T dev.steps e (2^s) (Nat.pow_pos (by decide)) digests small
-  have ys := Nat.le_trans (opens_le dev.opens fun σ => decide (σ ∈ dev.opens) && !credit σ) opened
+  have ys := Nat.le_trans (opens_le dev.opens (dev.young events family credit)) opened
   replace hashed := Nat.le_trans hashed (Nat.mul_le_mul_right _ (Nat.add_le_add_right
     (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.succ_le_succ ys))) _))
   rw [List.length_range,length_product,length_tables] at first
@@ -180,7 +180,7 @@ private theorem with_seeds {G G1 G2 G3 Dp Zc X LD W coins RR Rt : Nat} (tot : G 
     least #opens. The family is whole on the credited pairs and those of `opens` (`whole`). `fixed`: what
     a decode of a credited pair returns does not vary over the family (`under_rules` gives it and
     `whole` under both resealing rules; without them the count fails, `Toy.stackDecoderOn`); a pair of
-    `opens` not credited is young: its data may vary, and is the writer's (`YoungWriter`). -/
+    `opens` not credited may vary (`YoungWriter`: the writer's data are K-bit words). -/
 theorem pass (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool)
     (whole : Whole (fun σ => credit σ || decide (σ ∈ dev.opens)) family)
     (fixed : ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit σ = true → dev.decodes events M sent σ = dev.decodes events M' sent σ)
@@ -410,8 +410,8 @@ theorem run_short (M : Fin (N*n) → Fin Q) (ys : List (Pass R Z D)) (lens : ys.
     No assumption: the sample, error (1 − (e+1)/R)^samples·(1 + R^samples/coins) a pass. A break
     returned: a collision of the commitment opened. On the data, `fixed`: in each pass, what a decode
     of a credited pair of `opens` returns does not vary over the family; `under_rules` derives it, and
-    `whole`, from both resealing rules. A restriction on the device, not a hardware bound
-    (`YoungWriter`): a pair of `opens` not credited holds K-bit data its writer wrote before the pass. Proof: a short run has a short pass (`run_short`, ONE execution); fix
+    `whole`, from both resealing rules. On the prover's form (`YoungWriter`): the writer's data at a
+    pair of `opens` not credited are K-bit words, and whether a write is the writer's does not vary. Proof: a short run has a short pass (`run_short`, ONE execution); fix
     what came before a pass, count the pass (`pass`), sum (`passes_count`). -/
 theorem headline (family : List (Fin (N*n) → Fin Q))
     (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
