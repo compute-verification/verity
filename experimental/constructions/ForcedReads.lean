@@ -1,6 +1,6 @@
 import constructions.ForcedReads.Instance
 import constructions.ForcedReads.Numbers
-import constructions.ForcedReads.Earlier
+import constructions.ForcedReads.Charged
 import constructions.ForcedReads.Open
 import constructions.ForcedReads.Runs
 import constructions.ForcedReads.Valley
@@ -13,7 +13,7 @@ E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s
 The run is P passes, each closed by its own sample coin, which opens some of its reads; P, each pass's
 events and the widths are declared. The audit wants traffic in every pass. Order: Codec, Protocol, Honest,
 Expiry, Sound, Count, Staged, Encoding, Scripted, Device, Rules, Seeds, Join, Writers, Passes, Headline,
-Runs, Earlier, Valley, Numbers, Instance, Open.
+Runs, Earlier, Charged, Valley, Numbers, Instance, Open.
 
 ## (i) What is fixed before what
 
@@ -85,10 +85,10 @@ most `space` + 3.05% of memory at K = 2^18, E = 4.5 s, period 18 s (`valley_bits
 
 A developer declares P and the events; the memory audit credits, each pass, K·(credited pairs read) −
 space − b·F − slack bits of traffic (`period_forces`, `Numbers.valleys`). Open:
-1. `OtherSeeds`: at an earlier read's seed the count's device is answered by H0. Proved: such a call
-   costs one load of b bits: `charged`, a device the headline counts, takes the steps of a device
-   answered there by the run's H, with one load per such call (`charged_run`, `charged_answer`; ONE
-   execution). Open: that its answers are then `hashRun` of the run with `charged` in pass p.
+1. Earlier seeds, proved (`headline_charged`, a COUNT): the headline's count for a device that also
+   queries H at earlier passes' reads' seeds, answered there by the run's H, each such query a load of
+   b bits: the bound unchanged, Load grows by P·R·Q values, F counts the forward calls so answered; its
+   answers are then `hashRun` (`charged_answers`, ONE execution, off the seed events).
 2. Decode. (a) `YoungDecodes`: a decode of a block not yet credited is a load here, K bits charged; to
    prove, for data that is a word: it pays for itself. (b) `Search`: t decode calls name a key's hidden
    word on a share at most t/(q − t) (`decoded_true`), for the true inverse.

@@ -1,4 +1,4 @@
-import evidence.Constructions.Flock.Verifier.QueriesGraph
+import evidence.Constructions.Flock.Verifier.SettleGraph
 
 /-! The opening as a Core dataflow: level 0's lane rounds and queries, a loop
     over the levels above, then the final check. Plain and masked Flock run
@@ -123,6 +123,18 @@ theorem sum_lanes (tPad r : Nat) (p : v.Proof) (lv : Level) : foldedLanes (v.hid
   unfold foldedLanes Variant.hide Variant.sumLanes
   cases v.blinding <;> rfl
 
+def settleReads : SettleWire → OpeningWire
+  | .proof => .proof
+  | .switched => .switched
+  | .lanes => .lanes
+  | .levels => .levels
+  | .live => .live
+  | _ => .unit
+
+def settleLeaves : OpeningWire → Option Unit
+  | .opened => some ()
+  | _ => none
+
 /-- The opening of repetition r at the batched claim. -/
 def openingFlow (ms : MerkleScheme) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     Flow (Kind.type v) OpeningWire Unit :=
@@ -142,12 +154,31 @@ def openingFlow (ms : MerkleScheme) (sch : _root_.Flock.Schedule × Nat) (r : Na
   batchSum v "batch" (fun p e q => batch p e (sch.1.n - sch.1.k0) 0 q) <|
   Flow.bind .levels (.const "no levels" .levels (pure #[])) #v[] <|
   Flow.rounds (n := sch.1.levels.size - 1) (fun i => levelsFlow v ms sch.1 i.val) levelReads levelCarry levelLeaves <|
-  Flow.bind .opened (.quinary "final check" .proof .switched .lanes .levels .live .opened
-    fun (p : v.Proof) (sw : (F128 × Array Switched) × Transcript) (l : Lanes) (ls : Array (Array F256))
-      (s : LState × Transcript) =>
-      (fun d => (d.1.1,d.2)) <$> go (settle sch.1 sw.1.1 (ligeritoOf v p) (basis sw.1.2) l ls) s)
-    #v[.proof,.switched,.lanes,.levels,.live] <|
+  Flow.sub (settleFlow v sch.1) settleReads settleLeaves <|
   .ret fun _ => .opened
+
+/-- The state an accepted opening brings to its final check. -/
+theorem opening_records (hide : Option Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128) (t : Transcript)
+    (p : LigeritoProof) (cap : Array ByteArray) (rows : LevelProof) (lanes : Nat) (width : Array F128 → Nat)
+    (sum : Lanes → Queries × F256 → F256)
+    {first lanesLeft next left batched levels}
+    (h₁ : go (firstSample p sch.n) (openingInit T,t) = .ok first)
+    (h₂ : go (steps (fun j => laneRound hide p (j + 1 == sch.k0)) sch.k0 (#[],(0,0))) (after_ first) = .ok lanesLeft)
+    (h₃ : go (nextLevel p p.recursiveCaps[0]! (remaining sch 0) 0) (after_ lanesLeft) = .ok next)
+    (h₄ : go (queries ms p (lvl sch 0) cap rows lanes width lanesLeft.1.1.1) (after_ next) = .ok left)
+    (h₅ : go (batch p (sum lanesLeft.1.1 left.1.1) (sch.n - sch.k0) 0 left.1.1.1) (after_ left) = .ok batched)
+    (h₆ : go (steps (levelRound ms sch p) (sch.levels.size - 1) #[]) (after_ batched) = .ok levels) :
+    Recorded sch levels.1.2 := by
+  refine recorded sch T _ ?_
+  have a := records_first p _ sch.n first h₁
+  have b := records_quiet _ (fun _ _ _ => records_lane p _ hide _ _) _ _ _ h₂
+  have c := records_next p _ _ _ _ _ h₃
+  have d := records_queries p _ ms _ _ _ _ _ _ _ h₄
+  have e := records_batch p _ _ _ _ _ _ h₅
+  have f := records_steps _ _ _ _ (fun i levels s below => records_level p s ms sch i below levels) _ _ h₆
+  rw [queries_count p _ _ _ _ _ _ _ _ _ h₄] at e
+  have all := ((((a.trans b).trans c).trans d).trans e).trans f
+  simpa using all
 
 theorem openingFlow_eval (ms : MerkleScheme) (sch : _root_.Flock.Schedule × Nat) (r : Nat) (p : v.Proof)
     (sw : (F128 × Array Switched) × Transcript) (x : OpeningWire → Val (Kind.type v))
@@ -165,20 +196,25 @@ theorem openingFlow_eval (ms : MerkleScheme) (sch : _root_.Flock.Schedule × Nat
   unfold openingBody
   simp only [go_bind,row_lanes,sum_lanes]
   evaluate [advance,hp,hs]
-  refine bind_congr fun t => bind_congr fun s => ?_
+  refine bind_congr fun t => bind_congr_ok fun s h₁ => ?_
   refine (lanes_eval v (truth v) _ sch.1.k0 _ _ p (after_ s) _ (by exact hp) (by rfl)).trans ?_
-  refine bind_congr fun lanes => ?_
+  refine bind_congr_ok fun lanes h₂ => ?_
   evaluate [openLevel,batchSum,Flow.eval_sub,laneLeaves,laneWires,hp]
-  refine bind_congr fun s => ?_
+  refine bind_congr_ok fun s h₃ => ?_
   rw [queries_eval v ms _ _ _ p (after_ s) _ _ lanes.1.1 _ (by exact hp) (by rfl) (by rfl) (by rfl) (by rfl)]
   evaluate [queriedLeaves,queried,laneLeaves,laneWires,hp]
-  refine bind_congr fun q => bind_congr fun b => ?_
+  refine bind_congr_ok fun q h₄ => bind_congr_ok fun b h₅ => ?_
   refine (Flow.eval_rounds (truth v) (levelWires v)
     (fun i r => go (levelRound ms sch.1 (ligeritoOf v p) i r.1.1) (after_ r)) _ _ _ _ _ _ ((#[],(after_ b).1),(after_ b).2)
     (by funext w; cases w <;> rfl) (fun i r => by exact level_step v ms sch.1 _ p r _ hp)).trans ?_
   rw [go_steps]
-  refine bind_congr fun ls => ?_
-  evaluate [levelLeaves,levelWires,queriedLeaves,queried,laneLeaves,laneWires,hp,hs]
+  refine bind_congr_ok fun ls h₆ => ?_
+  rw [← go_steps] at h₆
+  have held := opening_records (v.hide sch.2 r p) ms sch.1 sw.1.1 t.2 (ligeritoOf v p) _ _ _ _
+    (fun l q => withHidden (v.hide sch.2 r p) (lvl sch.1 0) (ligeritoOf v p).initialProof l.2 q.1 q.2) h₁ h₂ h₃ h₄ h₅ h₆
+  rw [Flow.eval_sub,settleFlow_eval v (truth v) _ (after_ ls) ls.1.1 sch.1 p sw lanes.1.1 held (by exact hp) (by exact hs)
+    (by rfl) (by rfl) (by rfl)]
+  evaluate [settleLeaves]
   rfl
 
 end Verity.Flock.Argument.Verifier

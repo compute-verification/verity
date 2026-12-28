@@ -13,6 +13,14 @@ open _root_.Flock
 open _root_.Flock.Transcript (TM)
 open Lean (Json)
 
+/-- What the inner proof is about: where the pads sit, the proof, and the
+    constraints it settles together. -/
+structure Closing (Proof Value : Type) where
+  layout : Setup → _root_.Flock.Schedule → _root_.Flock.Zk.PadLayout
+  inner : Proof → _root_.Flock.Zk.InnerProof
+  constraints : Setup → _root_.Flock.Schedule → Proof → Reduced Value → _root_.Flock.Zk.L0Rec →
+    V (Array (String × _root_.Flock.Zk.Lin))
+
 /-- Where plain and masked Flock differ in the decision. -/
 structure Variant where
   zk : Bool
@@ -42,7 +50,17 @@ structure Variant where
   claimed : Value → Claim → Array F128 → F128
   /-- the messages that hide the opening's level 0, when it is hidden -/
   blinding : Option (Proof → _root_.Flock.Zk.Level0Msgs)
-  close : Setup → _root_.Flock.Schedule → Proof → Reduced Value → _root_.Flock.Zk.L0Rec → TM Unit
+  /-- the inner proof that ends a masked repetition -/
+  closing : Option (Closing Proof Value)
+
+/-- The end of a repetition. -/
+def Variant.close (v : Variant) (st : Setup) (sch : _root_.Flock.Schedule) (p : v.Proof) (r : Reduced v.Value)
+    (rec : _root_.Flock.Zk.L0Rec) : TM Unit :=
+  match v.closing with
+  | none => pure ()
+  | some c => do
+    let cs ← liftM (c.constraints st sch p r rec)
+    _root_.Flock.Zk.verifyInner (c.layout st sch) (c.inner p) (v.inner p).zerocheck.finalC cs
 
 instance (v : Variant) : Inhabited v.Value := v.inhabited
 
@@ -63,6 +81,10 @@ inductive Kind where
   | claim | switches
   -- the opening's wires: its state and transcript, and what its rounds draw
   | live | lanes | queries | sum | levels | openings | drawnLanes | drawnQueries
+  -- the final check's wires
+  | words | folded | sample | rowClaim
+  -- the inner proof's wires
+  | inner | forms | form
   deriving DecidableEq, Repr
 
 /-- The type of the values on a wire of each kind. A drawn result
@@ -105,6 +127,13 @@ inductive Kind where
   | .openings => LevelProof
   | .drawnLanes => (Lanes × LState) × Transcript
   | .drawnQueries => (Queries × LState) × Transcript
+  | .words => Array F256
+  | .folded => Array F256 × F256
+  | .sample => OodCtx
+  | .rowClaim => ConsCtx
+  | .inner => _root_.Flock.Zk.InnerProof
+  | .forms => Array (String × _root_.Flock.Zk.Lin)
+  | .form => _root_.Flock.Zk.Lin
 
 /-- What a conditional reads on its test wire. -/
 def truth (v : Variant) : Verity.Local.Val (Kind.type v) → Option Bool
@@ -133,6 +162,6 @@ def truth (v : Variant) : Verity.Local.Val (Kind.type v) → Option Bool
   held := fun _ _ => clear
   claimed := fun x _ _ => x
   blinding := none
-  close := fun _ _ _ _ _ => pure ()
+  closing := none
 
 end Verity.Flock.Argument.Verifier
