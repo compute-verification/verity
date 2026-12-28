@@ -115,13 +115,27 @@ theorem protocol_absent {reply : Rounds.Reply Ask} {h : Rounds.History} (honest 
   · left; simp; omega
   · right; omega
 
+/-- The registered run's graph is the chain of `step`s. -/
+theorem graphWith_steps (o : Ops) (decision : List Rounds.Message → V Unit) :
+    r.graphWith o decision =
+      (readAt [] (fun _ h => nomatch h) ⟨"prover",.ask (.reply 0),fun m _ => some m⟩ <|
+      readAt [0] (fun _ h => by simp at h; omega)
+        (Rounds.Action.challenge "verifier" (.coins 1, 8 * SPOT.challengeBytes r.blocks 1)) <|
+      readAt [1] (fun _ h => by simp at h; omega) (Rounds.Action.reply "prover" (.reply 2) fun x _ => some x) <|
+      readAt [2] (fun _ h => by simp at h; omega) (Rounds.Action.challenge "verifier" (.coins 3, 1)) <|
+      r.baseWith o decision) := by
+  unfold graphWith Registered.baseWith
+  simp only [turnsWired_eq,readWired_eq]
+  exact Rounds.rewire_id _
+
 /-- The graph of the registered run is scheduled to its numbered protocol. -/
 theorem graphWith_scheduled (o : Ops) (decision : List Rounds.Message → V Unit) :
     Rounds.schedule (r.graphWith o decision) (fun a => a) 0 id =
       some ((r.protocolWith o fun next samples statement => r.baseRoundsWith o next samples statement decision).unmark,
         fun _ => r.last) := by
+  rw [graphWith_steps]
   apply Rounds.schedule_of_flat
-  unfold graphWith Registered.baseWith
+  unfold Registered.baseWith
   have turns := turnsFrom_scheduled (fun ms => (decision ms).isOk) [0,1,2,3] 4 (fun a h => by simp at h; omega) 0
     r.schedule.turns
   rw [scheduleFlat_readAt,scheduleFlat_readAt,scheduleFlat_readAt,scheduleFlat_readAt]

@@ -94,6 +94,17 @@ theorem turnsWired_eq (check : List Rounds.Message → Bool) (seen : List Nat) (
     rw [ih]
     rfl
 
+/-- One action with its wires named once is the `step`, renamed. -/
+theorem readWired_eq {I : Inputs} {k : Nat} {S O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
+    (a : Action I deps.length) (w : Fin k → S) (rest : Dataflow (Action I) WireFn (Fin (k+1)) O) :
+    readWired deps early a w (rest.rewire (wired w)) = (readAt deps early a rest).rewire w := by
+  have next : (Sum.map w (id : Unit → Unit) ∘ fun j : Fin (k+1) => if h : j.val < k then Sum.inl ⟨j.val,h⟩ else Sum.inr ()) =
+      wired w := by
+    funext j; unfold wired; simp only [Function.comp]; split <;> rfl
+  unfold readAt readWired Dataflow.step
+  simp only [Dataflow.rewire,rewire_rewire,next]
+  rfl
+
 /-- The graph of Rounds is the chain of `step`s. -/
 theorem graphOf_steps (turns : List Turn) (check : List Rounds.Message → Bool) :
     graphOf turns check = turnsFrom [] 0 (fun _ h => nomatch h) 0 turns (closing check) := by
