@@ -129,6 +129,16 @@ theorem fiber : ∀ {n : Nat} (P : (Fin n → Fin D) → Bool) (i : Fin n),
       · rw [List.length_finRange]
         exact Nat.mul_le_mul_right D (Nat.mul_div_le ..)
 
+theorem nodup_tables : ∀ n D : Nat, (tables n D).Nodup
+  | 0, _ => by simp [tables]
+  | n+1, D => by
+    refine List.pairwise_flatMap.mpr ⟨fun v _ => ?_,(nodup_tables n D).imp fun {u v} ne x mx y my eq => ?_⟩
+    · refine (List.nodup_finRange D).map _ fun a b ne eq => ne ?_
+      simpa using congrFun eq 0
+    · obtain ⟨a,_,rfl⟩ := List.mem_map.mp mx
+      obtain ⟨b,_,rfl⟩ := List.mem_map.mp my
+      exact ne (funext fun j => by simpa using congrFun eq j.succ)
+
 /-- H in a pass: at read i and block i's encoding the digest v i, elsewhere H0. -/
 def hashAt (E : Fin n → Fin q) (v : Fin n → Fin D) (H0 : Fin n × Fin q → Fin D) (w : Fin n × Fin q) : Fin D :=
   if w.2 = E w.1 then v w.1 else H0 w
@@ -145,6 +155,24 @@ theorem grows {W : Type} (ask : Had r W D → Call ⊕ W) (view : Call → Fin r
     cases h : ask g with
     | inl x => exact ⟨s,by simp [step,h],by omega⟩
     | inr w => exact ⟨(w,H w) :: s,by simp [step,h],by simp; omega⟩
+
+/-- The calls of a run, in order. -/
+def calls {W : Type} (ask : Had r W D → Call ⊕ W) (view : Call → Fin r) (H : W → Fin D) :
+    Nat → Had r W D → List (Call ⊕ W)
+  | 0, _ => []
+  | t+1, g => ask g :: calls ask view H t (step ask view H g)
+
+/-- The memory's answers a run ends with are one for each of its calls to the memory. -/
+theorem answers_calls {W : Type} (ask : Had r W D → Call ⊕ W) (view : Call → Fin r) (H : W → Fin D) :
+    ∀ (t : Nat) (g : Had r W D),
+      (play ask view H t g).1.length = g.1.length + (calls ask view H t g).countP Sum.isLeft := by
+  intro t
+  induction t with
+  | zero => exact fun _ => rfl
+  | succ t ih =>
+    intro g
+    rw [play,ih,calls,List.countP_cons]
+    cases h : ask g <;> simp [step,h] <;> omega
 
 /-- H's answer with no memory: block i's encoding is recognized as the `hit i`-th word hashed. -/
 def guess (hit : Fin n → Nat) (v : Fin n → Fin D) (H0 : Fin n × Fin q → Fin D)
