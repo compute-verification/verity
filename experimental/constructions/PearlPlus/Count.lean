@@ -32,7 +32,7 @@ private theorem hits_congr {R : Type} (l : List R) {a c : R → Prop} (same : �
     hits l a = hits l c :=
   Nat.le_antisymm (hits.mono_mem l fun w m => (same w m).mp) (hits.mono_mem l fun w m => (same w m).mpr)
 
-private theorem hits_map {A R : Type} (l : List A) (f : A → R) (event : R → Prop) :
+theorem hits_map {A R : Type} (l : List A) (f : A → R) (event : R → Prop) :
     hits (l.map f) event = hits l fun a => event (f a) := by
   unfold hits
   rw [List.countP_map]
