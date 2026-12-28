@@ -18,7 +18,7 @@ def honest (x : X) (ss : List (Stage I v X)) (base : Strategy) : Strategy := fun
 
 namespace Toy
 
-/-- The verifier's coins by its turn's number. The prover's input is the strategy's own. -/
+/-- The verifier's coins by its turn's number. The prover's private input is its own. -/
 def coins (ω : Nat → Bool) (i : Nat) : Provider Ask Id := fun
   | .coin => some [ω i]
   | .work => none

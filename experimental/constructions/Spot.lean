@@ -30,8 +30,8 @@ elsewhere, so it reads the first k challenges; `bad h b`: b is not locally corre
 
 * `stage_calls` (`Calls.lean`). ONE execution, no assumption. An accepted replay of `spot` over any
   stages calls the base argument on exactly `select (d :: ms)`, on the rest of the transcript.
-* `forced`. ONE execution, no assumption. A selected incorrect block has an incorrect child (Core's
-  `refinement_iff` once for each depth), for blocks that are the disjoint union of their children.
+* `forced`. ONE execution, no assumption. A selected incorrect block has an incorrect child: Core's
+  `refinement_iff`, once for each depth.
 * `explained`. ONE execution, any prover. On a run that reads no entry two ways and departs from no
   reference, each witness extracted for a selected block reads its ports as the block's trace does.
 * `Coverage`, `Coverage.cons`, `coverage_core`. COUNT over the sequences of challenges, a property
@@ -49,17 +49,20 @@ elsewhere, so it reads the first k challenges; `bad h b`: b is not locally corre
   that exhibit two values for one entry) are collisions, an explicit break the theorem returns. No
   binding is assumed. A reference is any that few runs depart from (`Few`); the value the fewest
   depart from is one (`reference_few`, no assumption), and it reads no later challenge.
-  Hypotheses: `Coverage`; and three checks on the layout that say nothing of the prover: `Refined`,
-  `Ported` (each boundary gate of a selected block is in a port), `Tables` (a gate lies in one
-  entry; a port committed after i challenges holds no gate on the boundary of an ancestor above
-  depth i). `sound` (`Sound.lean`) is the same count for abstract `bad`, with `forced` and
-  `explains` as hypotheses. Any prover: `accepted` and `x` are any functions of the run.
+  Hypotheses: `Coverage`, and three checks on the layout that say nothing of the prover.
+  `Refined`: each block selected before the last stage is the disjoint union of its children.
+  `Ported`: each gate on the boundary of a selected block is in a port of its statement.
+  `Tables`: a gate lies in one committed entry, and a port committed after i challenges holds no
+  gate on the boundary of an ancestor above depth i.
+  `Instance.lean` (`Tree`): at a layout of three depths all four hold together, coverage 1/8.
+  `sound` (`Sound.lean`) is the same count for abstract `bad`, with `forced` and `explains` as
+  hypotheses. Any prover: `accepted` and `x` are any functions of the run.
 * `Honest.lean`, `Instance.lean`: the honest prover as a function of what it has seen, accepted
   by evaluation; verdicts by evaluation at no stage and at one, two and three.
 
 ## (iii) For Core
 
-Core's two-stage statements, word for word, are values (`Core.lean`, `Calls.lean`):
+Core's statements for two challenges, word for word, are values (`Core.lean`, `Calls.lean`):
 `Sampled.two_stage_extracted` and `Sampled.two_stage_sound` (`two_stage_extracted`,
 `two_stage_sound`), `Rounds.Normalize.spot_calls` (`spot_calls`), `Rounds.spot` (`spot_core`, `rfl`).
 
