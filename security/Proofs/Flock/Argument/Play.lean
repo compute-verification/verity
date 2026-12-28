@@ -91,22 +91,51 @@ private theorem sound_last {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
   rw [← event]
   exact sound (argued f) first hno
 
-/-- One run on Core's execution: the result and the log of `play` of the table `σ` induces on the run's coins. -/
-def playAt (s : Setting) (first : Message) (σ : Strategy) (ω : Live s) :
+/-- One run of a profile's graph on Core's execution: the result and the log of `play` of the table `σ` induces on
+the run's coins. -/
+def playAtWith (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (σ : Strategy) (ω : Live s) :
     (Unit → Option Message) × Rounds.Log :=
   (Rounds.Execution.play
-    (σ.answers "prover" (fun _ => coins s first ω) (graphWith Verity.Flock.Plain.ops s)
-      (some ∘ Fin.elim0))
-    (graphWith Verity.Flock.Plain.ops s) (some ∘ Fin.elim0)).run []
+    (σ.answers "prover" (fun _ => coins s first ω) (graphWith o s) (some ∘ Fin.elim0))
+    (graphWith o s) (some ∘ Fin.elim0)).run []
+
+/-- The plain graph's run. -/
+def playAt (s : Setting) (first : Message) (σ : Strategy) (ω : Live s) :
+    (Unit → Option Message) × Rounds.Log :=
+  playAtWith Verity.Flock.Plain.ops s first σ ω
 
 /-- The record a handler's run keeps, read off Core's run: every turn's result in order. -/
 def recorded (r : (Unit → Option Message) × Rounds.Log) : Except String (Option Message × Rounds.Record) :=
   .ok (r.1 (), Array.ofFn (some ∘ Fin.elim0) ++ (Rounds.Execution.results r.2).toArray)
 
-theorem recorded_playAt (s : Setting) (first : Message) (f : List Message → Option Message) (ω : Live s) :
-    recorded (playAt s first (Strategy.last f) ω) = graphRunAt s first (argued f) ω := by
-  unfold recorded playAt graphRunAt graphRunAtWith
+theorem recorded_playAtWith (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message)
+    (f : List Message → Option Message) (ω : Live s) :
+    recorded (playAtWith o s first (Strategy.last f) ω) = graphRunAtWith o s first (argued f) ω := by
+  unfold recorded playAtWith graphRunAtWith
   rw [Rounds.Execution.interact_play (liveG_argued s f first ω), Strategy.play_answers]
+
+theorem recorded_playAt (s : Setting) (first : Message) (f : List Message → Option Message) (ω : Live s) :
+    recorded (playAt s first (Strategy.last f) ω) = graphRunAt s first (argued f) ω :=
+  recorded_playAtWith _ s first f ω
+
+/-- Core's run against a prover that answers from its arguments returns the verdict one exactly when the numbered run
+against its numbered reply is accepted. -/
+theorem playAtWith_accepted (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message)
+    (f : List Message → Option Message) (ω : Live s) :
+    (playAtWith o s first (Strategy.last f) ω).1 () = some [true] ↔ acceptsWith o s (numbered f) first ω := by
+  have graph := accepted_graph o s first (argued f) ω
+  rw [numbered_argued] at graph
+  refine Iff.trans ?_ graph
+  rw [← recorded_playAtWith]
+  simp [Rounds.Accepted, recorded]
+
+/-- In a profile's graph a strategy's run is the run of the prover that answers from its turn's arguments. -/
+theorem playAtWith_remembered (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (σ : Strategy)
+    (ω : Live s) :
+    playAtWith o s first σ ω = playAtWith o s first (Strategy.last (remembered s.schedule.turns σ)) ω := by
+  unfold playAtWith
+  rw [Strategy.play_answers, Strategy.play_answers]
+  exact graphOf_strategy s.schedule.turns _ σ _ _
 
 /-- Knowledge soundness for provers that answer from their turn's arguments: the prover a
 function of the messages delivered to its turn, the run Core's `play` of the table it induces and acceptance that run's
@@ -154,10 +183,8 @@ private theorem knowledge_last {p : Verity.Flock.Plain.Profile} {sample : Lean.J
 
 /-- In the session's graph a strategy's run is the run of the prover that answers from its turn's arguments. -/
 theorem playAt_remembered (s : Setting) (first : Message) (σ : Strategy) (ω : Live s) :
-    playAt s first σ ω = playAt s first (Strategy.last (remembered s.schedule.turns σ)) ω := by
-  unfold playAt
-  rw [Strategy.play_answers, Strategy.play_answers]
-  exact graphOf_strategy s.schedule.turns _ σ _ _
+    playAt s first σ ω = playAt s first (Strategy.last (remembered s.schedule.turns σ)) ω :=
+  playAtWith_remembered _ s first σ ω
 
 /-- **Soundness of the plain argument on Core's execution.** For every prover `σ`, a function of everything delivered
 to its turns so far, Core's run of the session's graph against the table `σ` induces returns the verdict one, on a

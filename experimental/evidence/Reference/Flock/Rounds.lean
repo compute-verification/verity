@@ -252,4 +252,26 @@ theorem graph_interact {m : Type → Type} [Monad m] [LawfulMonad m] [MonadExcep
           pure (h[turns.length]?.join,h)) :=
   Graph.interact_closed _ (graph_scheduled turns check) reply
 
+/-- A round of the numbered argument is the verifier's, or the prover's
+    at a position that reads every earlier message. -/
+theorem argument_round {i : Nat} {r : Round Ask} (at_ : (argument turns check)[i]? = some r) :
+    r.party = "verifier" ∨ (r.party = "prover" ∧ r.dependencies.length = i) := by
+  unfold argument interaction interactionFrom at at_
+  by_cases lt : i < turns.length
+  · rw [List.getElem?_append_left (by simpa using lt)] at at_
+    have here : turns[i]? = some turns[i] := List.getElem?_eq_getElem lt
+    simp only [List.getElem?_map,List.getElem?_zipIdx,Nat.zero_add,here,Option.map_some,Option.some.injEq] at at_
+    rw [← at_]
+    cases turns[i] with
+    | coins => exact .inl rfl
+    | reply => exact .inr ⟨rfl,by simp [Turn.round]⟩
+  · rw [List.getElem?_append_right (by simpa using Nat.le_of_not_lt lt)] at at_
+    simp only [List.length_map,List.length_zipIdx] at at_
+    cases e : i - turns.length with
+    | zero =>
+      rw [e] at at_
+      obtain rfl : verdict "verifier" (List.range turns.length) check = r := by simpa using at_
+      exact .inl rfl
+    | succ n => rw [e] at at_; simp at at_
+
 end Verity.Flock.Argument

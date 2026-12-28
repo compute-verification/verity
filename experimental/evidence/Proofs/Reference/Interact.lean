@@ -207,4 +207,58 @@ theorem valid_verdict (v : Party) (args : List Nat) (check : List Message → Bo
     Protocol.valid ([verdict v args check] : Protocol I) n = args.all (· < n) := by
   simp [Protocol.valid, verdict]
 
+private theorem mapM_length {α β : Type} {f : α → Option β} : ∀ {l : List α} {ys : List β}, l.mapM f = some ys →
+    ys.length = l.length
+  | [], ys, h => by cases h; rfl
+  | a :: l, ys, h => by
+    rw [List.mapM_cons] at h
+    cases ha : f a with
+    | none => simp [ha] at h
+    | some b =>
+      cases hl : l.mapM f with
+      | none => simp [ha,hl] at h
+      | some zs =>
+        simp [ha,hl] at h
+        subst h
+        simp [mapM_length hl]
+
+private theorem fold_congr {reply reply' : Reply I} : ∀ (g : Protocol I) (h : History),
+    (∀ (j : Nat) (r : Round I) (xs : List Message), g[j]? = some r → xs.length = r.dependencies.length →
+      reply (h.size + j) r xs = reply' (h.size + j) r xs) →
+    g.foldlM (Protocol.step reply) h = g.foldlM (Protocol.step reply') h
+  | [], _, _ => rfl
+  | r :: g, h, same => by
+    have first : Protocol.step reply h r = Protocol.step reply' h r := by
+      unfold Protocol.step Round.dispatch
+      cases args : r.dependencies.mapM fun i => h[i]?.join with
+      | none => rfl
+      | some xs =>
+        have := same 0 r xs rfl (mapM_length args)
+        simp only [Nat.add_zero] at this
+        simp only [this]
+    rw [List.foldlM_cons,List.foldlM_cons,first]
+    cases next : Protocol.step reply' h r with
+    | error e => rfl
+    | ok m =>
+      have size : m.size = h.size + 1 := by
+        unfold Protocol.step at next
+        cases out : r.dispatch (reply' h.size r) (fun i => h[i]?.join) with
+        | error e => simp [out,bind,Except.bind] at next
+        | ok x =>
+          simp only [out,bind,Except.bind,pure,Except.pure,Except.ok.injEq] at next
+          rw [← next,Array.size_push]
+      exact fold_congr g m fun j q xs at_ len => by
+        have := same (j+1) q xs (by simpa using at_) len
+        rwa [size,Nat.add_assoc,Nat.add_comm 1 j]
+
+/-- **The numbered loop reads a reply only where it can be asked**: at a
+    round's own position, on as many arguments as the round reads. Two
+    reply functions that agree there have the same run. -/
+theorem interact_congr {g : Protocol I} {reply reply' : Reply I}
+    (same : ∀ (i : Nat) (r : Round I) (xs : List Message), g[i]? = some r → xs.length = r.dependencies.length →
+      reply i r xs = reply' i r xs) :
+    Protocol.interact g reply = Protocol.interact g reply' := by
+  unfold Protocol.interact
+  rw [fold_congr g #[] fun j r xs at_ len => by simpa using same j r xs at_ len]
+
 end Rounds

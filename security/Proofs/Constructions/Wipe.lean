@@ -3,7 +3,7 @@ import Proofs.Constructions.Wipe.Codec
 import Proofs.Constructions.Wipe.Verifier
 import Proofs.Constructions.Wipe.Sound
 import Proofs.Constructions.Wipe.Complete
-import Proofs.Constructions.Wipe.Adapter
+import Proofs.Constructions.Wipe.Listed
 
 /-!
 # The wipe
@@ -18,8 +18,9 @@ what it held before cannot hold all the labels, so it misses a read. The wipe is
 * `Relation.lean`: what an accept establishes: a session of the verifier's own wipe under a trusted key (`Relation`), its
   coins opened (`Opened`), run by the attester with every read answered and in time (`Ran`); and `Break`.
 * `Codec.lean`: the decoders read back what the rounds write, from the bytes.
-* `Verifier.lean`: `verify`, the last round of the wipe's run **as the list runs it** (`Core.listed`), and `verify_iff`.
-* `Sound.lean`, `Complete.lean`: the theorems below. `Adapter.lean`: the only file of the list's wipe that reads Core.
+* `Verifier.lean`: `verify`, the last round of the wipe's run **as the list runs it** (`listed`), and `verify_iff`.
+* `Sound.lean`, `Complete.lean`: the theorems below. `Listed.lean`: what onsite's list runs (`listed`). No file here reads
+  Core's rounds.
 
 **A second verifier, the counted wipe** (`verity/wipe/counted/v0`), is the form that can certify, reading an egress count from
 the network attester. Only the development composite `onsite-counted` runs it. This file does not import it, because with the
@@ -28,7 +29,7 @@ network's span check it passes the limit on mappings; `Proofs.Constructions.Wipe
 
 * `Counted.lean`: its accept, its certified bound, and what the published number says.
 * `CountedComplete.lean`: the bound's premises hold together with both accepts.
-* `Composite.lean`: what an accept of `onsite-counted` gives it, from the bytes, and its place in Core's period.
+* `Composite.lean`: what an accept of `onsite-counted` gives it, from the bytes.
 
 Headlines:
 
@@ -40,7 +41,6 @@ Headlines:
 * `attester_is_run`: the attester the list runs, whose rounds are Lean, is the device model's, and signs its message.
 * `complete`: the last round accepts every honest case, from its bytes. `premises_hold`: one such wipe meets
   `erasure`'s premises on every coin, under the deployed signature scheme.
-* `Core.sound_of_run`: `relation_or_break` for an accepted run of Core's period with this check as an accounting child.
 
 Headlines of the counted wipe:
 
@@ -53,7 +53,7 @@ Headlines of the counted wipe:
   the published `foreign_bits`.
 * `model_holds`: its premises hold together with both accepts, on every coin, with no premise left.
 * `Composite.composite_accepts` (**unconditional**): `onsite-counted`'s accept gives both accepts and all of `Tied`, and one
-  registered link on the wiped host besides the memory attesters'. `Composite.sound_of_run`: the same in Core's period.
+  registered link on the wiped host besides the memory attesters'.
 * `list_says_nothing`, `measured_bound`, `smallest_informative`: at the list's toy parameters a certified bound is 8,390,279 bits
   of a memory of 2,048; at the default schedule a wipe of 1 GiB certifies about 8% of it, and one of under 39,470,400 bytes,
   at 2,152 reads, nothing.
@@ -105,7 +105,7 @@ What looks wrong (recorded, not fixed; the first three are theorems), of the lis
 * **The list's parameters bound little** (`list_threshold`): at 4 labels and 3 reads, 1,671 of 2,048 bits may survive.
 * **The openings tie to nothing the relation uses.** They show the attester committed to its reads before asking them, but
   the check does not compare them with the signed session, whose digests hide the indices.
-* **Core has no rounds for this.** `sound_of_run` reads one report of one party, while the wipe's messages come from three.
+* **Core has no rounds for this.** The wipe's messages come from three parties, and no graph of Core's has that shape.
 
 Of the counted wipe:
 

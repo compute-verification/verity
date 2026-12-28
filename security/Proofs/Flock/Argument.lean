@@ -94,6 +94,13 @@ ends in `_graph`.
   the prover any `Rounds.Execution.Strategy`: `sound_of_setting_play` and `knowledge_sound_of_setting_play`, from
   their `_graph` counterparts through `Rounds.Execution.interact_play` and `graphOf_strategy`. This file and the
   two graph files are roots of their own, which this module does not import.
+* `TwoStage/Play.lean`: the two-stage run's headlines on Core's execution for any strategy (`two_stage_run_play`,
+  `two_stage_run_25_play`, `two_stage_run_unexplained_play`), a root of its own.
+* `Complete/Play.lean`: completeness on Core's execution (`complete_of_fitted_play`), with the honest prover read
+  from its turn's arguments (`honestArgs`); a root of its own.
+* `Masked/Play.lean`, `Masked/PlayZk.lean`: the masked headlines on Core's execution (`sound_of_masked_setting_play`,
+  `knowledge_sound_of_masked_setting_play`, `complete_of_masked_fitted_play`, `shvzk_of_masked_fitted_play` with the
+  view Core's log), roots of their own.
 * `Graph.lean`: the headlines at graph execution, each from its numbered counterpart: `sound_of_setting_graph` and
   `knowledge_sound_of_setting_graph` (through `Security.KnowledgeSound.execution`: the extractor reruns the graph and
   reads each run's record).
