@@ -4,6 +4,7 @@ import constructions.ForcedReads.Charged
 import constructions.ForcedReads.Open
 import constructions.ForcedReads.Runs
 import constructions.ForcedReads.Valley
+import constructions.ForcedReads.Figures
 import constructions.ForcedReads.Writers
 import constructions.ForcedReads.Young
 
@@ -78,6 +79,11 @@ K = 2^18 bits), digests and seeds of 256 bits, t = 4096·128 reads sampled, unde
 most `space` + 3.05% of memory, at an encode of 4.5 s, a pass of 67 ms and a re-key period of 18 s
 (11% at the 32 s encode of `codec_32_seconds_bits`). The memory audit credits each pass K·d − space −
 b·F − slack bits (`period_forces`, `Numbers.valleys`).
+In a reader's units, one statement each (`figure_3_05`, `figure_11`): 96 GiB of memory, at most 2^64
+passes, 2^19 reads sampled and at most 2^19 pairs decoded a pass; short runs at most 2^-62 of all
+executions; in any other accepted pass the bits not loaded are at most `space` and 3.05% of memory (4.5 s
+encode), 11% (32 s). Not: 96.95% loaded whatever `space` (`not_without_space`); 3.05% at the 32 s codec
+(`not_3_05_at_32_seconds`).
 Do not conclude: that a real codec or hash meets the idealizations (no codec encodes in 4.5 to 10 s);
 that time is bounded (the model counts loads and calls, not seconds); that P or the events are chosen by
 the run (Core lacks a loop whose length a party decides: they are declared); that `space` is small.
@@ -89,4 +95,4 @@ idealized primitive's error (t calls name a hidden word on a share at most t/(q 
 `decoded_true` adds to the count; evaluated at q = 4 and nonzero there (`Toy.search4`).
 Proved, no longer open: H at earlier seeds (`headline_charged`) and decodes of young pairs (`headline`).
 Order: Codec, Protocol, Honest, Expiry, Sound, Count, Staged, Encoding, Digests, Scripted, Device, Rules,
-Seeds, Join, Writers, Passes, Headline, Runs, Young, Earlier, Charged, Valley, Numbers, Instance, Open. -/
+Seeds, Join, Writers, Passes, Headline, Runs, Young, Earlier, Charged, Valley, Numbers, Figures, Instance, Open. -/
