@@ -298,10 +298,12 @@ def Agrees {R Q : Nat} (events : List Event) (blk : Nat → Nat) (E : Fin R → 
 instance {R Q : Nat} (events : List Event) (blk : Nat → Nat) (E : Fin R → Fin Q) : Decidable (Agrees events blk E) := by
   unfold Agrees; infer_instance
 
-/-- When no two reads name one block (a pass), every memory agrees. -/
-theorem agrees_of_once {R Q : Nat} (events : List Event) (blk : Nat → Nat)
-    (once : ∀ r r', r < R → r' < R → blk r = blk r' → r = r') (E : Fin R → Fin Q) : Agrees events blk E :=
-  fun r r' same _ => congrArg E (Fin.ext (once _ _ r.is_lt r'.is_lt same))
+/-- When no two reads are of one block under one key, every memory agrees: a pass, where no two reads
+    name one block, or each block re-keyed between its reads. -/
+theorem agrees_of_distinct {R Q : Nat} (events : List Event) (blk : Nat → Nat)
+    (distinct : ∀ r r', r < R → r' < R → blk r = blk r' → keyUnder events blk r = keyUnder events blk r' → r = r')
+    (E : Fin R → Fin Q) : Agrees events blk E :=
+  fun r r' same under => congrArg E (Fin.ext (distinct _ _ r.is_lt r'.is_lt same under))
 
 /-! The messages of a prover that commits to block j with the word `c j`, names block `blk r` at read
     r and answers it `d r`, when block j's key number k is the word `κ j k` and read r's seed is r. -/
@@ -461,20 +463,36 @@ def collides (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (blk : Nat
   (List.range R).any fun i => ws.any fun B => ws.any fun s =>
     B != data (blk i) && commit B s == commit (data (blk i)) (salt (blk i))
 
+/-- A device: any functions. It holds `held E`, one of 2^space values, when the run starts. It makes
+    `calls` calls, each chosen from what it has (`ask`): a load, which brings b bits, any function of
+    the whole memory; a forward call, which recomputes a part of an encoding; or H. It answers every
+    read from what it has then (`digests`). -/
+structure Device (R Q D k Load space b : Nat) where
+  held : (Fin R → Fin Q) → Fin (2^space)
+  load : (Fin R → Fin Q) → Fin Load → Fin (2^b)
+  part : Fin Q → Fin k → Fin (2^b)
+  ask : Fin (2^space) → Had (2^b) (Fin R × Fin Q) D → Asked Load R k Q
+  digests : Fin (2^space) → Had (2^b) (Fin R × Fin Q) D → Fin R → Fin D
+  calls : Nat
+
 section
 variable {R Q D k Load space b : Nat}
-variable (held : (Fin R → Fin Q) → Fin (2^space)) (load : (Fin R → Fin Q) → Fin Load → Fin (2^b))
-  (part : Fin Q → Fin k → Fin (2^b)) (H0 : Fin R × Fin Q → Fin D)
-  (ask : Fin (2^space) → Had (2^b) (Fin R × Fin Q) D → Asked Load R k Q)
-  (out : Fin (2^space) → Had (2^b) (Fin R × Fin Q) D → Fin R → Fin D) (t : Nat)
+variable (dev : Device R Q D k Load space b) (H0 : Fin R × Fin Q → Fin D)
   (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (reveal : Oracles R Q D → Nat → List Nat) (samples : Nat)
   (events : List Event) (blk : Nat → Nat) (N C O : Nat)
 
-/-- The device's calls on an execution, in order. A load brings b bits, any function of the whole
-    memory; a forward call recomputes a part of an encoding. The device learns of the memory by these
-    alone: a hardware hypothesis, and the only one. -/
+/-- What the memory tells a call: a load's b bits or a forward call's part. The device learns of the
+    memory by these alone: a hardware hypothesis, and the only one. -/
+def Device.tells (E : Fin R → Fin Q) : Fin Load ⊕ Fin R × Fin k → Fin (2^b) :=
+  Sum.elim (dev.load E) fun c => dev.part (E c.1) c.2
+
+/-- The device's calls on an execution, in order. -/
 def deviceCalls (x : Oracles R Q D) : List (Asked Load R k Q) :=
-  calls (ask (held x.1)) (Sum.elim (load x.1) fun c => part (x.1 c.1) c.2) (hashAt x.1 x.2 H0) t ([],[])
+  calls (dev.ask (dev.held x.1)) (dev.tells x.1) (hashAt x.1 x.2 H0) dev.calls ([],[])
+
+/-- The device's digest for read i is the right one: H of the encoding read i is of. -/
+def Device.right (x : Oracles R Q D) (i : Fin R) : Bool :=
+  digestRight dev.held dev.tells H0 dev.ask dev.digests dev.calls x i
 
 /-- **The scheme of an execution**: what the verifier checks with. H is the execution's (`hashAt`: at
     read r's seed and the encoding E r the digest v r, elsewhere H0); the codec at the key that is the
@@ -494,11 +512,10 @@ def schemeOf (W : Widths) (w : Oracles R Q D) : Scheme where
 /-- The digest the device sends for read r: its output after its t calls against the execution's
     memory and H. -/
 def sent (w : Oracles R Q D) (r : Nat) : Nat :=
-  if h : r < R then
-    (out (held w.1) (endState held (fun E => Sum.elim (load E) fun c => part (E c.1) c.2) H0 ask t w) ⟨r,h⟩).val
+  if h : r < R then (dev.digests (dev.held w.1) (endState dev.held dev.tells H0 dev.ask dev.calls w) ⟨r,h⟩).val
   else 0
 
-theorem fits_sent (w : Oracles R Q D) (r : Nat) : Wire (width D) [sent held load part H0 ask out t w r] := by
+theorem fits_sent (w : Oracles R Q D) (r : Nat) : Wire (width D) [sent dev H0 w r] := by
   unfold sent; split
   · exact fits_width (Fin.is_lt _)
   · refine ⟨Nat.succ_pos _,fun y mem => ?_⟩
@@ -509,7 +526,7 @@ theorem fits_sent (w : Oracles R Q D) (r : Nat) : Wire (width D) [sent held load
     coin sends any words (`reveal`, any function of the execution and the coin), O bits each. -/
 def induced (w : Oracles R Q D) : Strategy :=
   scripted (widths (wire N R D C O (R^samples)) events)
-    (nextMessage (fun j => cut C commit (data j) (salt j)) (sent held load part H0 ask out t w) blk
+    (nextMessage (fun j => cut C commit (data j) (salt j)) (sent dev H0 w) blk
       (fun coin => (reveal w coin).map (· % 2^O)) events 0)
 
 /-- The verifier's coins in an execution: each key (`firstUnder`), each read's seed (its number), then
@@ -522,7 +539,7 @@ def coinsOf (R coin i : Nat) : Nat := (coinWords (firstUnder events blk R) blk e
     collision of the commitment. -/
 def acceptedNoCollision (x : Oracles R Q D × Nat) : Bool :=
   decide (verdict (schemeOf H0 data (cut C commit) samples blk (wire N R D C O (R^samples)) x.1) events
-      (induced held load part H0 ask out t data salt commit reveal samples events blk N C O x.1)
+      (induced dev H0 data salt commit reveal samples events blk N C O x.1)
       (coinsOf events blk R x.2) = some [true]) &&
     !collides data salt (cut C commit) blk R ((reveal x.1 x.2).map (· % 2^O))
 
@@ -533,16 +550,16 @@ def acceptedNoCollision (x : Oracles R Q D × Nat) : Bool :=
     `wire`'s widths; the break returned is the collision. -/
 theorem join (reads : events.count .read = R) (inside : ∀ r, r < R → blk r < N) (x : Oracles R Q D × Nat)
     (below : x.2 < R^samples) (agrees : Agrees events blk x.1.1)
-    (ok : acceptedNoCollision held load part H0 ask out t data salt commit reveal samples events blk N C O x = true)
+    (ok : acceptedNoCollision dev H0 data salt commit reveal samples events blk N C O x = true)
     (i : Fin R) (mem : i.val ∈ uniform samples x.2 R) :
-    digestRight held (fun E => Sum.elim (load E) fun c => part (E c.1) c.2) H0 ask out t x.1 i = true := by
+    dev.right H0 x.1 i = true := by
   simp only [acceptedNoCollision,Bool.and_eq_true,decide_eq_true_eq,Bool.not_eq_true'] at ok
   obtain ⟨run,free⟩ := ok
   have follows := follows_events (W := wire N R D C O (R^samples)) (R := R)
-    (fun j => cut C commit (data j) (salt j)) (firstUnder events blk R) (sent held load part H0 ask out t x.1) blk
+    (fun j => cut C commit (data j) (salt j)) (firstUnder events blk R) (sent dev H0 x.1) blk
     _ (coinsOf events blk R x.2) (fun coin => (reveal x.1 coin).map (· % 2^O)) x.2
     (fun j => fits_cut C [commit (data j) (salt j)]) (firstUnder_fits events blk R)
-    (fun r lt => fits_width (inside r lt)) (fun r lt => fits_width lt) (fits_sent held load part H0 ask out t x.1)
+    (fun r lt => fits_width (inside r lt)) (fun r lt => fits_width lt) (fits_sent dev H0 x.1)
     (fits_width below) (fits_cut O _) events ([],[]) [] 0 (fun _ => rfl) (fun i => by simp [coinsOf])
     (by simp [reads])
   have acc := scripted_accepted _ _ _ _ _ follows run
@@ -566,7 +583,7 @@ theorem join (reads : events.count .read = R) (inside : ∀ r, r < R → blk r <
       agrees _ _ sameB sameK
     simp only [schemeOf,sent,i.is_lt,lt,↓reduceDIte,sameB,swap,↓reduceIte,one,Fin.eta,Fin.is_lt,and_self,
       hashAt] at h
-    simp only [digestRight,beq_iff_eq]
+    simp only [Device.right,digestRight,beq_iff_eq]
     exact Fin.ext h
   · have : collides data salt (cut C commit) blk R ((reveal x.1 x.2).map (· % 2^O)) = true := by
       simp only [collides,List.any_eq_true,Bool.and_eq_true,bne_iff_ne,beq_iff_eq]

@@ -43,7 +43,7 @@ c' = a block's bits + log2 R + 1, a missed read. By kind:
 - hardware: the device learns of the memory only by loads and forward calls (`deviceCalls`); at most F
   forward calls fit in the run. Every strategy is induced by some device with unbounded calls;
 - declared: reads of one block under one key (`keyUnder`) are of one encoding (`Agrees`), which is
-  nothing to show when no two reads name one block (`agrees_of_once`). Any R, D and widths that hold
+  nothing to show when no two reads name one block (`agrees_of_distinct`). Any R, D and widths that hold
   the values (`wire`); the coin is uniform below R^t, every string when R is a power of two (item 5).
 THE PARAMETER POINT (`valley`), a COUNT, the headline's value with nothing evaluated: at most 3·2^20
 reads of K-bit blocks, 256-bit digests, 4096·128 reads opened, a device of under 2^40 calls, e = 767,

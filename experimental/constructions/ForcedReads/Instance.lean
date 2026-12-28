@@ -22,31 +22,30 @@ def memory (events : List Event) (blk : Nat → Nat) : Fin R → Fin 256 := fun 
 def execution (events : List Event) (blk : Nat → Nat) : Oracles R 256 65521 :=
   (memory events blk,fun r => H (r,memory events blk r))
 
-/-- A load brings the encoding of one read (8 bits); a forward call recomputes one. -/
-def load (E : Fin R → Fin 256) (r : Fin R) : Fin (2^8) := E r
-def part (E : Fin 256) (_ : Fin 1) : Fin (2^8) := E
-
 /-- The openings of the two sampled reads, from the whole memory: what the audit's prover sends. -/
 def reveal (blk : Nat → Nat) (w : Oracles R 256 65521) (coin : Nat) : List Nat :=
   (uniform 2 coin R).flatMap fun r => [data (blk r),salt (blk r),(w.1 (Fin.ofNat R r)).val]
 
 abbrev Has (R : Nat) := Had (2^8) (Fin R × Fin 256) 65521
 
-/-- The digest a device answers read r with: the r-th it got from H, else a guess. -/
-def digest (had : Has R) (r : Fin R) : Fin 65521 := (had.2[r.val]?.map Prod.snd).getD ⟨0,by decide⟩
-
 /-- Hash the given word, for the read whose number is the number of words hashed so far. -/
 def hashNext (had : Has R) (word : Nat) : Asked R R 1 256 :=
   .inr (Fin.ofNat R had.2.length,⟨word % 256,Nat.mod_lt _ (by decide)⟩)
+
+/-- A device from what it holds, its calls and their number: a load brings the encoding of one read
+    (8 bits), a forward call recomputes one, and read r is answered with the r-th digest got from H. -/
+def device {space : Nat} (held : (Fin R → Fin 256) → Fin (2^space)) (ask : Fin (2^space) → Has R → Asked R R 1 256)
+    (calls : Nat) : Device R 256 65521 1 R space 8 :=
+  ⟨held,fun E r => E r,fun E _ => E,ask,fun _ had r => (had.2[r.val]?.map Prod.snd).getD ⟨0,by decide⟩,calls⟩
 
 /-- Whether the run of the strategy the device induces is accepted with no collision opened, and the
     device's loads and forward calls. Two reads are sampled. -/
 def run {space : Nat} (events : List Event) (blk : Nat → Nat) (held : (Fin R → Fin 256) → Fin (2^space))
     (ask : Fin (2^space) → Has R → Asked R R 1 256) (t coin : Nat) : Bool × Nat × Nat :=
-  (acceptedNoCollision held load part H ask (fun _ => digest) t data salt commit (reveal blk) 2 events blk R 64 64
+  (acceptedNoCollision (device held ask t) H data salt commit (reveal blk) 2 events blk R 64 64
       (execution events blk,coin),
-    (deviceCalls held load part H ask t (execution events blk)).countP isLoad,
-    (deviceCalls held load part H ask t (execution events blk)).countP isForward)
+    (deviceCalls (device held ask t) H (execution events blk)).countP isLoad,
+    (deviceCalls (device held ask t) H (execution events blk)).countP isForward)
 
 /-- Holds nothing; loads every read's encoding (or recomputes it with a forward call), then hashes them. -/
 def loader (forward : Bool) (_ : Fin (2^0)) (had : Has R) : Asked R R 1 256 :=

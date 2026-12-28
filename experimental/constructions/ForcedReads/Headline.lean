@@ -45,10 +45,7 @@ private theorem join_counts {G A S P c C D M m p W : Nat} (first : G ≤ A*S + P
 
 section
 variable {R Q D k Load space b : Nat}
-variable (held : (Fin R → Fin Q) → Fin (2^space)) (load : (Fin R → Fin Q) → Fin Load → Fin (2^b))
-  (part : Fin Q → Fin k → Fin (2^b)) (H0 : Fin R × Fin Q → Fin D)
-  (ask : Fin (2^space) → Had (2^b) (Fin R × Fin Q) D → Asked Load R k Q)
-  (out : Fin (2^space) → Had (2^b) (Fin R × Fin Q) D → Fin R → Fin D) (t : Nat)
+variable (dev : Device R Q D k Load space b) (H0 : Fin R × Fin Q → Fin D)
   (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (reveal : Oracles R Q D → Nat → List Nat) (samples : Nat)
   (events : List Event) (blk : Nat → Nat) (N C O : Nat)
 
@@ -60,43 +57,41 @@ variable (held : (Fin R → Fin Q) → Fin (2^space)) (load : (Fin R → Fin Q) 
 theorem device_count (family : List (Fin R → Fin Q)) (unique : family.Nodup) {c' a s B : Nat}
     (samples F e : Nat) (accept : Oracles R Q D × Nat → Bool)
     (join : ∀ x, x.2 < R^samples → accept x = true → ∀ i : Fin R, i.val ∈ uniform samples x.2 R →
-      digestRight held (fun E => Sum.elim (load E) fun c => part (E c.1) c.2) H0 ask out t x.1 i = true)
-    (work : ∀ x, (deviceCalls held load part H0 ask t x).countP isForward ≤ F)
-    (word : R*Q+1 ≤ 2^c') (steps : t+1 ≤ 2^a) (members : 2^B ≤ family.length) (some : 0 < D) (pos : 0 < b) :
+      dev.right H0 x.1 i = true)
+    (work : ∀ x, (deviceCalls dev H0 x).countP isForward ≤ F)
+    (word : R*Q+1 ≤ 2^c') (steps : dev.calls+1 ≤ 2^a) (members : 2^B ≤ family.length) (some : 0 < D) (pos : 0 < b) :
     ((family.flatMap fun E => (tables R D).map (Prod.mk E)).flatMap fun w =>
         (List.range (R^samples)).map (Prod.mk w)).countP (fun x => accept x && decide
-          (b * (deviceCalls held load part H0 ask t x.1).countP isLoad <
+          (b * (deviceCalls dev H0 x.1).countP isLoad <
             B - space - b*F - (a*R + c'*e + s))) * (D * 2^s) ≤
       ((R-(e+1))^samples * (D * 2^s) + (D + R * 2^s) * R^samples) * (family.length * D^R) := by
-  let tells (E : Fin R → Fin Q) : Fin Load ⊕ Fin R × Fin k → Fin (2^b) :=
-    Sum.elim (load E) fun c => part (E c.1) c.2
   let T := (B - space - (a*R + c'*e + s)) / b
   let low (w : Oracles R Q D) : Bool :=
-    decide ((endState held tells H0 ask t w).1.length ≤ T) && high e (digestRight held tells H0 ask out t w)
+    decide ((endState dev.held dev.tells H0 dev.ask dev.calls w).1.length ≤ T) && high e (dev.right H0 w)
   by_cases fit : space + (a*R + c'*e + s) ≤ B
   rotate_left
   · rw [List.countP_eq_zero.mpr fun x _ => by simp; intro _; omega,Nat.zero_mul]
     exact Nat.zero_le _
   have rare : ∀ w, low w = false → (List.range (R^samples)).countP (fun coin => accept (w,coin) && decide
-      (b * (deviceCalls held load part H0 ask t w).countP isLoad < B - space - b*F - (a*R + c'*e + s))) ≤
+      (b * (deviceCalls dev H0 w).countP isLoad < B - space - b*F - (a*R + c'*e + s))) ≤
       (R-(e+1))^samples := by
     intro w no
-    by_cases thr : b * (deviceCalls held load part H0 ask t w).countP isLoad < B - space - b*F - (a*R + c'*e + s)
+    by_cases thr : b * (deviceCalls dev H0 w).countP isLoad < B - space - b*F - (a*R + c'*e + s)
     rotate_left
     · rw [List.countP_eq_zero.mpr fun x _ => by simp [thr]]
       exact Nat.zero_le _
-    have len : (endState held tells H0 ask t w).1.length ≤ T := by
-      have calls : (endState held tells H0 ask t w).1.length =
-          (deviceCalls held load part H0 ask t w).countP Sum.isLeft :=
-        (answers_calls (ask (held w.1)) (tells w.1) (hashAt w.1 w.2 H0) t ([],[])).trans (Nat.zero_add _)
+    have len : (endState dev.held dev.tells H0 dev.ask dev.calls w).1.length ≤ T := by
+      have calls : (endState dev.held dev.tells H0 dev.ask dev.calls w).1.length =
+          (deviceCalls dev H0 w).countP Sum.isLeft :=
+        (answers_calls (dev.ask (dev.held w.1)) (dev.tells w.1) (hashAt w.1 w.2 H0) dev.calls ([],[])).trans (Nat.zero_add _)
       have fw := Nat.mul_le_mul_left b (work w)
       refine (Nat.le_div_iff_mul_le pos).mpr ?_
       rw [calls,kinds,Nat.mul_comm,Nat.mul_add]
       omega
-    let bad (j : Nat) : Bool := if h : j < R then !digestRight held tells H0 ask out t w ⟨j,h⟩ else false
+    let bad (j : Nat) : Bool := if h : j < R then !dev.right H0 w ⟨j,h⟩ else false
     have many : e < (List.range R).countP bad := by
-      have total := count_not (digestRight held tells H0 ask out t w) (List.finRange R)
-      have : high e (digestRight held tells H0 ask out t w) = false := by simpa [low,len] using no
+      have total := count_not (dev.right H0 w) (List.finRange R)
+      have : high e (dev.right H0 w) = false := by simpa [low,len] using no
       rw [range_fin,List.length_finRange] at *
       simp only [high,decide_eq_false_iff_not] at this
       simp only [bad,Fin.is_lt,↓reduceDIte,Fin.eta]
@@ -108,11 +103,11 @@ theorem device_count (family : List (Fin R → Fin Q)) (unique : family.Nodup) {
     · simpa [bad,h] using join (w,coin) (List.mem_range.mp below) ok.1 ⟨j,h⟩ mem
     · simp [bad,h]
   have first := split (List.range (R^samples)) (fun x : Oracles R Q D × Nat => accept x && decide
-    (b * (deviceCalls held load part H0 ask t x.1).countP isLoad < B - space - b*F - (a*R + c'*e + s)))
+    (b * (deviceCalls dev H0 x.1).countP isLoad < B - space - b*F - (a*R + c'*e + s)))
     low _ rare (family.flatMap fun E => (tables R D).map (Prod.mk E))
-  have hashed := digests_need_encodings family unique held tells H0 ask out T t e (Nat.pow_pos (by decide)) some
-  have small : 2^space * ((2^b)^T * (t+1)^R) * (R*Q+1)^e * 2^s ≤ family.length := by
-    have := family_exceeds (N := 2^space * (2^b)^T) (M := t+1) (k := R) (e := e) (s := s)
+  have hashed := digests_need_encodings family unique dev.held dev.tells H0 dev.ask dev.digests T dev.calls e (Nat.pow_pos (by decide)) some
+  have small : 2^space * ((2^b)^T * (dev.calls+1)^R) * (R*Q+1)^e * 2^s ≤ family.length := by
+    have := family_exceeds (N := 2^space * (2^b)^T) (M := dev.calls+1) (k := R) (e := e) (s := s)
       (Nat.le_of_eq (by rw [← Nat.pow_mul,← Nat.pow_add] : 2^space * (2^b)^T = 2^(space + b*T))) steps word
       (by
         have := Nat.mul_div_le (B - space - (a*R + c'*e + s)) b
@@ -129,7 +124,7 @@ theorem device_count (family : List (Fin R → Fin Q)) (unique : family.Nodup) {
     under one key are of one encoding (`agree`); v the digests of those encodings at the reads' fresh
     seeds; the sample coin, uniform below R^samples. Each is one run of Core's graph for the events
     against the strategy the device induces (`induced`). The device is any functions: it holds
-    `held E`, one of 2^space values, when the run starts, makes t calls in any order (loads, forward
+    `dev.held E`, one of 2^space values, when the run starts, makes t calls in any order (loads, forward
     calls, H) and sends a digest for every read. The executions whose run is accepted with no collision
     opened, although the device loads fewer than B − space − b·F − (a·R + c'·e + s) bits, are at most
     a share (1 − (e+1)/R)^samples + R/D + 2^-s of all. B: the bits of the encodings of the distinct
@@ -143,21 +138,21 @@ theorem device_count (family : List (Fin R → Fin Q)) (unique : family.Nodup) {
     at most F forward calls fit in the run (`work`). -/
 theorem headline (family : List (Fin R → Fin Q)) (unique : family.Nodup) {c' a s B : Nat} (F e : Nat)
     (reads : events.count .read = R) (inside : ∀ r, r < R → blk r < N) (agree : ∀ E ∈ family, Agrees events blk E)
-    (work : ∀ x, (deviceCalls held load part H0 ask t x).countP isForward ≤ F)
-    (word : R*Q+1 ≤ 2^c') (steps : t+1 ≤ 2^a) (members : 2^B ≤ family.length) (some : 0 < D) (pos : 0 < b) :
+    (work : ∀ x, (deviceCalls dev H0 x).countP isForward ≤ F)
+    (word : R*Q+1 ≤ 2^c') (steps : dev.calls+1 ≤ 2^a) (members : 2^B ≤ family.length) (some : 0 < D) (pos : 0 < b) :
     ((family.flatMap fun E => (tables R D).map (Prod.mk E)).flatMap fun w =>
         (List.range (R^samples)).map (Prod.mk w)).countP (fun x =>
-          acceptedNoCollision held load part H0 ask out t data salt commit reveal samples events blk N C O x && decide
-          (b * (deviceCalls held load part H0 ask t x.1).countP isLoad <
+          acceptedNoCollision dev H0 data salt commit reveal samples events blk N C O x && decide
+          (b * (deviceCalls dev H0 x.1).countP isLoad <
             B - space - b*F - (a*R + c'*e + s))) * (D * 2^s) ≤
       ((R-(e+1))^samples * (D * 2^s) + (D + R * 2^s) * R^samples) * (family.length * D^R) := by
   refine Nat.le_trans (Nat.mul_le_mul_right _ (List.countP_mono_left fun x mem ok => ?_))
-    (device_count held load part H0 ask out t family unique samples F e
+    (device_count dev H0 family unique samples F e
       (fun x => decide (Agrees events blk x.1.1) &&
-        acceptedNoCollision held load part H0 ask out t data salt commit reveal samples events blk N C O x)
+        acceptedNoCollision dev H0 data salt commit reveal samples events blk N C O x)
       (fun x below ok => by
         simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
-        exact join held load part H0 ask out t data salt commit reveal samples events blk N C O reads inside x below
+        exact join dev H0 data salt commit reveal samples events blk N C O reads inside x below
           ok.1 ok.2)
       work word steps members some pos)
   simp only [List.mem_flatMap,List.mem_map] at mem
@@ -230,21 +225,17 @@ private theorem thin {m c k j t : Nat} (reads : t = k*j) (share : c*k ≤ m*(k-1
     loads fewer than B − space − b·F − (40·R + (K + 23)·767 + 128) bits, are at most a share 2^-126:
     2^-128 for the sample, R/2^256 for H and 2^-128 for the permutation. Hypotheses as in `headline`. -/
 theorem valley {R k Load space b K B : Nat} (le : R ≤ 3 * 2^20)
-    (held : (Fin R → Fin (2^K)) → Fin (2^space))
-    (load : (Fin R → Fin (2^K)) → Fin Load → Fin (2^b)) (part : Fin (2^K) → Fin k → Fin (2^b))
-    (H0 : Fin R × Fin (2^K) → Fin (2^256))
-    (ask : Fin (2^space) → Had (2^b) (Fin R × Fin (2^K)) (2^256) → Asked Load R k (2^K))
-    (out : Fin (2^space) → Had (2^b) (Fin R × Fin (2^K)) (2^256) → Fin R → Fin (2^256)) (t : Nat)
+    (dev : Device R (2^K) (2^256) k Load space b) (H0 : Fin R × Fin (2^K) → Fin (2^256))
     (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (reveal : Oracles R (2^K) (2^256) → Nat → List Nat)
     (events : List Event) (blk : Nat → Nat) (N C O : Nat)
     (family : List (Fin R → Fin (2^K))) (unique : family.Nodup) (F : Nat)
     (reads : events.count .read = R) (inside : ∀ r, r < R → blk r < N) (agree : ∀ E ∈ family, Agrees events blk E)
-    (work : ∀ x, (deviceCalls held load part H0 ask t x).countP isForward ≤ F)
-    (steps : t+1 ≤ 2^40) (members : 2^B ≤ family.length) (pos : 0 < b) :
+    (work : ∀ x, (deviceCalls dev H0 x).countP isForward ≤ F)
+    (steps : dev.calls+1 ≤ 2^40) (members : 2^B ≤ family.length) (pos : 0 < b) :
     ((family.flatMap fun E => (tables R (2^256)).map (Prod.mk E)).flatMap fun w =>
         (List.range (R^(4096*128))).map (Prod.mk w)).countP (fun x =>
-          acceptedNoCollision held load part H0 ask out t data salt commit reveal (4096*128) events blk N C O x &&
-          decide (b * (deviceCalls held load part H0 ask t x.1).countP isLoad <
+          acceptedNoCollision dev H0 data salt commit reveal (4096*128) events blk N C O x &&
+          decide (b * (deviceCalls dev H0 x.1).countP isLoad <
             B - space - b*F - (40*R + (22+K+1)*767 + 128))) * 2^126 ≤
       R^(4096*128) * (family.length * (2^256)^R) := by
   have word : R * 2^K + 1 ≤ 2^(22+K+1) := Nat.le_trans
@@ -253,7 +244,7 @@ theorem valley {R k Load space b K B : Nat} (le : R ≤ 3 * 2^20)
   obtain ⟨S,samples⟩ : ∃ S, S = 4096*128 := ⟨_,rfl⟩
   have sample : (R-(767+1))^S * 2^128 ≤ R^S := thin (k := 4096) samples (by omega) half (by decide)
   rw [← samples]
-  exact errors (headline held load part H0 ask out t data salt commit reveal S events blk N C O family unique F 767
+  exact errors (headline dev H0 data salt commit reveal S events blk N C O family unique F 767
       reads inside agree work word steps members (Nat.pow_pos (by decide)) pos) sample
     (Nat.le_trans (Nat.mul_le_mul_right _ (Nat.le_trans le (by decide) : R ≤ 2^128))
       (by rw [← Nat.pow_add]; exact Nat.le_refl _))
