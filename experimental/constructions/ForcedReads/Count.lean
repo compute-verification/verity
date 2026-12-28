@@ -278,11 +278,12 @@ def agrees (known : Fin n → Option (Fin q)) (M : Fin n → Fin q) : Bool :=
 /-- The number of slots at which a word is fixed. -/
 def defined (known : Fin n → Option (Fin q)) : Nat := (List.finRange n).countP fun s => (known s).isSome
 
-/-- **A whole family**: the memories that agree with words fixed at m slots are at most a share q^-m
-    of the family. The idealized codec: under each key the encoding of a block's data is a uniform
-    word, independent of the other keys' (`whole_tables`). -/
-def Whole (family : List (Fin n → Fin q)) : Prop :=
-  ∀ known, family.countP (agrees known) * q^(defined known) ≤ family.length
+/-- **A family whole on some slots** (`credit`): the memories that agree with words fixed at m of
+    those slots are at most a share q^-m of the family. The idealized codec: under each of those keys
+    the encoding of a block's data is a uniform word, independent of the other slots' words
+    (`whole_tables`, `whole_fixed`). -/
+def Whole (credit : Fin n → Bool) (family : List (Fin n → Fin q)) : Prop :=
+  ∀ known, (∀ s, credit s = false → known s = none) → family.countP (agrees known) * q^(defined known) ≤ family.length
 
 theorem count_product {A B C : Type} (f : A → B → C) (P : C → Bool) (p : A → Bool) (p' : B → Bool)
     (ys : List B) (both : ∀ a b, P (f a b) = (p a && p' b)) : ∀ xs : List A,
@@ -294,11 +295,12 @@ theorem count_product {A B C : Type} (f : A → B → C) (P : C → Bool) (p : A
     simp only [List.flatMap_cons,List.countP_append,List.countP_map,List.countP_cons,Function.comp_def,both,ih]
     cases p a <;> simp [Nat.add_mul,Nat.add_comm]
 
-/-- **Every sequence of n words is a whole family.** -/
-theorem whole_tables : ∀ n q : Nat, Whole (tables n q)
-  | 0, q => fun known => by simp [tables,defined]; split <;> omega
-  | n+1, q => fun known => by
-    have ih := whole_tables n q fun s => known s.succ
+/-- The sequences of n words that agree with words fixed at m slots are a share q^-m of all. -/
+theorem count_agrees : ∀ (n q : Nat) (known : Fin n → Option (Fin q)),
+    (tables n q).countP (agrees known) * q^(defined known) = q^n
+  | 0, q, known => by simp [tables,defined,agrees]
+  | n+1, q, known => by
+    have ih := count_agrees n q fun s => known s.succ
     have count := count_product (fun (v : Fin n → Fin q) (a : Fin q) => (Fin.cases a v : Fin (n+1) → Fin q))
       (agrees known) (agrees fun s => known s.succ)
       (fun a => match known 0 with
@@ -308,23 +310,71 @@ theorem whole_tables : ∀ n q : Nat, Whole (tables n q)
     have parts : defined known = (if (known 0).isSome then 1 else 0) + defined fun s => known s.succ := by
       simp only [defined,List.finRange_succ,List.countP_cons,List.countP_map,Function.comp_def]
       omega
-    rw [tables,count,length_product,List.length_finRange,parts]
-    rw [length_tables] at ih ⊢
+    rw [tables,count,parts]
     cases h : known 0 with
     | none =>
       simp only [Option.isSome_none,Bool.false_eq_true,↓reduceIte,Nat.zero_add,List.countP_true,List.length_finRange]
-      calc _ = (tables n q).countP (agrees fun s => known s.succ) * q^(defined fun s => known s.succ) * q := by ac_rfl
-        _ ≤ q^n * q := Nat.mul_le_mul_right q ih
+      rw [Nat.pow_succ,← ih]; ac_rfl
     | some w =>
-      have one : (List.finRange q).countP (fun a => w == a) ≤ 1 :=
-        count_le_one _ _ (List.nodup_finRange q) fun a _ b _ pa pb => by
-          rw [← beq_iff_eq.mp pa,← beq_iff_eq.mp pb]
-      simp only [Option.isSome_some,↓reduceIte,Nat.pow_add,Nat.pow_one]
-      calc _ ≤ (tables n q).countP (agrees fun s => known s.succ) * 1 * (q * q^(defined fun s => known s.succ)) :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ one)
-        _ = (tables n q).countP (agrees fun s => known s.succ) * q^(defined fun s => known s.succ) * q := by
-            rw [Nat.mul_one]; ac_rfl
-        _ ≤ q^n * q := Nat.mul_le_mul_right q ih
+      have one : (List.finRange q).countP (fun a => w == a) = 1 :=
+        Nat.le_antisymm (count_le_one _ _ (List.nodup_finRange q) fun a _ b _ pa pb => by
+          rw [← beq_iff_eq.mp pa,← beq_iff_eq.mp pb])
+          (List.countP_pos_iff.mpr ⟨w,List.mem_finRange w,by simp⟩)
+      simp only [Option.isSome_some,↓reduceIte,Nat.pow_add,Nat.pow_one,one]
+      rw [Nat.mul_one,← ih]; ac_rfl
+
+/-- **Every sequence of n words is a family whole on every slot.** -/
+theorem whole_tables (n q : Nat) (credit : Fin n → Bool) : Whole credit (tables n q) := fun known _ => by
+  rw [count_agrees,length_tables]; exact Nat.le_refl _
+
+private theorem count_parts {A : Type} (p p1 p2 : A → Bool) (or : ∀ a, p a = (p1 a || p2 a))
+    (not : ∀ a, p1 a = true → p2 a = false) : ∀ l : List A, l.countP p = l.countP p1 + l.countP p2
+  | [] => rfl
+  | a :: l => by
+    have ih := count_parts p p1 p2 or not l
+    have := not a
+    simp only [List.countP_cons,or a,ih]
+    cases h1 : p1 a <;> cases h2 : p2 a <;> simp_all <;> omega
+
+/-- **The words off some slots fixed, the family is whole on those slots.** The sequences of n words
+    that hold the words ω at the slots not credited are a family whole on the credited slots: the
+    count given every word that is not credited. -/
+theorem whole_fixed (n q : Nat) (credit : Fin n → Bool) (ω : Fin n → Fin q) :
+    Whole credit ((tables n q).filter fun M => agrees (fun s => if credit s then none else some (ω s)) M) := by
+  intro known off
+  let fixed : Fin n → Option (Fin q) := fun s => if credit s then none else some (ω s)
+  let both : Fin n → Option (Fin q) := fun s => if credit s then known s else some (ω s)
+  have sub : ((tables n q).filter (agrees fixed)).countP (agrees known) ≤ (tables n q).countP (agrees both) := by
+    rw [List.countP_filter]
+    refine List.countP_mono_left fun M _ ok => ?_
+    simp only [Bool.and_eq_true,agrees,List.all_eq_true] at ok ⊢
+    intro s ms
+    have a := ok.1 s ms
+    have b := ok.2 s ms
+    simp only [both,fixed] at b ⊢
+    cases hc : credit s
+    · simpa [hc] using b
+    · simpa [hc] using a
+  have sum : defined both = defined known + defined fixed := by
+    refine count_parts _ _ _ (fun s => ?_) (fun s h => ?_) _
+    · simp only [both,fixed]; cases hc : credit s <;> simp [off s,hc]
+    · simp only [fixed]; cases hc : credit s
+      · rw [off s hc] at h; cases h
+      · simp
+  have qpos : 0 < q^(defined fixed) := by
+    rcases Nat.eq_zero_or_pos q with rfl | qp
+    · have : defined fixed = 0 := List.countP_eq_zero.mpr fun s _ => (ω s).elim0
+      rw [this]; exact Nat.one_pos
+    · exact Nat.pow_pos qp
+  have one := count_agrees n q both
+  have two := count_agrees n q fixed
+  show _ ≤ ((tables n q).filter (agrees fixed)).length
+  rw [← List.countP_eq_length_filter]
+  refine Nat.le_of_mul_le_mul_right ?_ qpos
+  calc ((tables n q).filter (agrees fixed)).countP (agrees known) * q^(defined known) * q^(defined fixed)
+      ≤ (tables n q).countP (agrees both) * q^(defined both) := by
+        rw [sum,Nat.pow_add,Nat.mul_assoc]; exact Nat.mul_le_mul_right _ sub
+    _ = (tables n q).countP (agrees fixed) * q^(defined fixed) := by rw [one,two]
 
 /-- A slot is counted for a read only once: the slots that a failing read names are at most the
     failing reads. -/

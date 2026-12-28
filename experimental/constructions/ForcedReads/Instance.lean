@@ -119,7 +119,7 @@ def repeated : List Event := [.write 0,.write 1,.read,.read,.read]
 def order (r : Nat) : Nat := if r = 1 then 0 else 1
 
 #guard (List.range 3).map (keyUnder repeated order) = [1,0,1]
-#guard pairsNamed (posOf repeated) (slotOf (R := 3) repeated (show 0 < 2*2 by decide))
+#guard pairsNamed (posOf repeated) (slotOf (R := 3) repeated (show 0 < 2*2 by decide)) (fun _ => true)
   ((device repeated order (fun _ => (0 : Fin (2^0))) (loader (show 0 < 2*2 by decide) repeated order false) 6).ends H repeated
     (show 0 < 2*2 by decide) (execution (show 0 < 2*2 by decide) repeated order)) = 2
 -- Holding nothing and loading the encodings the reads are of: accepted on all 9 sample coins.
