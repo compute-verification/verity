@@ -3,7 +3,7 @@ import Proofs.Constructions.Pouw.Strategy
 /-!
 # PoUW, the salt is tied to the first challenge
 
-The first challenge is the verifier's randomness for the epoch's coins (`Coins`). `load` holds every pass's salt to the
+The first challenge is the verifier's randomness for the epoch's salt coin (`Coins.ofChallenge?`). `load` holds every pass's salt to the
 stream of the salt coin its manifest opens against the commitment (`load_salt`), and the commitment opens to one coin
 (`Properties.Pouw.Commit.coinBinding`). So in an accepted run every pass's salt is `PouwCommit.saltOf` of the challenge's
 commitment, the challenge's salt coin and the pass's fixed operands' root, or two messages hashed in checking the coin's
@@ -148,9 +148,9 @@ def CoinCollision (epoch : ℕ) (o o' : CoinOpening) : Prop :=
   ∃ x ∈ coinHashed epoch (LABELS.idxOf "salt") o, ∃ y ∈ coinHashed epoch (LABELS.idxOf "salt") o',
     x ≠ y ∧ Flock.Sha512.hash x = Flock.Sha512.hash y
 
-theorem Coins.sizes {b : ByteArray} {k : Coins} (h : Coins.ofBytes? b = some k) :
+theorem Coins.sizes {b : ByteArray} {k : Coins} (h : Coins.split? b = some k) :
     k.salt.size = 32 ∧ k.saltHiding.size = 192 := by
-  unfold Coins.ofBytes? at h
+  unfold Coins.split? at h
   split at h
   · cases h
     constructor <;> simp only [ByteArray.size_extract] <;> omega
@@ -194,24 +194,28 @@ variable {P : Params} {select : Message → Option Declaration}
 
 /-- The coins a run's first challenge gives, and the commitment the check read. -/
 theorem AcceptedRun.coins (r : AcceptedRun Boundary.bytes P select) :
-    ∃ k, (bytes? r.transcript.salt).bind Coins.ofBytes? = some k ∧ r.decoded.coins = .inproc (k.commitment 0) := by
+    ∃ k, (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k ∧ r.decoded.coins = .inproc (k.commitment 0) := by
   have h := r.decoded.salt_eq
   cases hb : bytes? r.transcript.salt with
   | none => simp [Boundary.bytes, hb] at h
   | some b =>
-    cases hk : Coins.ofBytes? b with
+    cases hk : Coins.ofChallenge? b with
     | none => simp [Boundary.bytes, hb, hk] at h
     | some k => exact ⟨k, by simp [hk], by simpa [Boundary.bytes, hb, hk] using h.symm⟩
 
 /-- **The salt is tied to the first challenge.** In an accepted run every pass's salt is `saltAt` of the challenge's
 coins and the pass's fixed operands' root, or two messages hashed in checking the salt coin's openings collide. -/
 theorem AcceptedRun.salt_tied (r : AcceptedRun Boundary.bytes P select) {k : Coins}
-    (hk : (bytes? r.transcript.salt).bind Coins.ofBytes? = some k) :
+    (hk : (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k) :
     (∀ p ∈ r.passes, k.saltAt p.weightsRoot = .ok p.salt) ∨
       ∃ p ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot) := by
   obtain ⟨k', hk', hc⟩ := r.coins
   cases Option.some.inj (hk.symm.trans hk')
   obtain ⟨b, hb, hkb⟩ := Option.bind_eq_some_iff.1 hk
+  unfold Coins.ofChallenge? at hkb
+  split at hkb
+  swap
+  · cases hkb
   obtain ⟨h32, h192⟩ := Coins.sizes hkb
   by_cases col : ∃ p ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)
   · exact .inr col
@@ -230,7 +234,7 @@ than `epsilon` of the tickets with probability at most `DELTA`; or two of the st
 messages hashed in checking the salt coin's openings collide. -/
 theorem sound_tied (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r₀ : AcceptedRun Boundary.bytes P select}
     (h₀ : σ.runs d salt r₀) (one : OneOperand r₀.passes) (served : P.testInstance = false) {k : Coins}
-    (hk : (bytes? salt).bind Coins.ofBytes? = some k) :
+    (hk : (bytes? salt).bind Coins.ofChallenge? = some k) :
     (∃ x, (∀ p ∈ r₀.passes, k.saltAt p.weightsRoot = .ok x) ∧
       pr (fun c : Sample r₀.passes P.draws => ∃ (r : AcceptedRun Boundary.bytes P select) (n : ℕ), σ.runs d salt r ∧
         r.Published c n ∧

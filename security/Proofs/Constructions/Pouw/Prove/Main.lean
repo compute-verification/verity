@@ -1,0 +1,75 @@
+import Proofs.Constructions.Pouw.Prove.Play
+
+/-!
+# The two runs, evaluated
+
+The deployed check evaluated on the prover's bytes, not a kernel proof. From `security/Proofs`:
+
+    lake exe pearl-prove K DRAWS [graph] [record] [wrong]
+
+K is the call's depth: 1,024 or more, or 256, the one lesser depth the served scheme takes.
+-/
+
+set_option autoImplicit false
+
+namespace Verity.Constructions.Pouw.Prove
+
+open PouwCommit PouwVerifier.PearlPlus
+
+def say (label : String) (a : RunAnswer) : IO Unit := do
+  let work := match a.work with
+    | some c => s!"credited {c.credited} of {c.macs} MACs, {c.creditedTiles} tiles, over their bound {c.overInertBoundDraws}"
+    | none => "no work"
+  IO.println s!"{label}: accept {a.accept}, {work}{(a.reason.map (", " ++ ·)).getD ""}"
+
+/-- `x` evaluated, and how long it took. -/
+def timed {α : Type} (label : String) (x : Unit → Except String α) : IO α := do
+  let t ← IO.monoMsNow
+  match x () with
+  | .ok a => do
+    let a ← pure a
+    IO.println s!"{label}: {(← IO.monoMsNow) - t} ms"
+    pure a
+  | .error e => throw (IO.userError s!"{label}: {e}")
+
+def main (args : List String) : IO Unit := do
+  let k := (args[0]?.bind (·.toNat?)).getD 1024
+  let draws := (args[1]?.bind (·.toNat?)).getD 1
+  let d : Declared := { draws }
+  let one ← timed "workload" fun _ => workload 16 k 64
+  let ticket ← timed "commit" fun _ => commit d one tapes challenge
+  let evidence ← timed "open" fun _ => open_ d one tapes challenge (source 0)
+  IO.println s!"ticket {ticket.size} bytes, openings {evidence.size} bytes"
+  say "honest, m = 16, n = 64" (← timed "check" fun _ => verdict d challenge ticket (source 0) evidence)
+  if args.contains "graph" then
+    let out ← timed "graph" fun _ => .ok (played d ⟨one, tapes⟩ challenge (source 0))
+    IO.println s!"graph's output: {out}"
+  if args.contains "record" then
+    let first ← timed "declaration" fun _ => declaration one tapes
+    let ticket ← timed "ticket with entries" fun _ => commitRecorded d one tapes challenge
+    let run (first : Lean.Json) (ofRecord : Bool) := timed "check" fun _ =>
+      recordedVerdict d first challenge ticket (source 0) evidence ofRecord
+    let a ← run first false
+    say s!"with its record, {(a.tie.map (·.tables)).getD 0} values tied, operands untied {(a.tie.bind (·.weights)).isSome}" a
+    say "of record" (← run first true)
+    let other ← timed "declaration" fun _ => do
+      declaration (← workload 16 k 64) { tapes with operands := tape "other".toUTF8 }
+    say "another commitment to the operand declared" (← run other false)
+    let calls ← timed "check" fun _ => do
+      verdict d challenge (← commit d one tapes challenge) (source 0) evidence (some first)
+    say "the declaration's part alone" calls
+  if args.contains "wrong" then
+    let two ← timed "workload" fun _ => workload 16 k 128
+    for (label, edit) in [("honest, n = 128", id), ("one word of tile 1 wrong", flipped)] do
+      let (c, passes) ← timed "retained" fun _ => do
+        let c ← epoch challenge
+        pure (c.1, ← retained edit d two tapes c)
+      let ticket ← timed "ticket" fun _ => Prove.ticket passes
+      for i in [0:4] do
+        let evidence ← timed "openings" fun _ => openings d c passes (source i)
+        let a ← timed "check" fun _ => verdict d challenge ticket (source i) evidence
+        say s!"{label}, sample {i} on tiles {(a.plan.map (·.picks.map (·.2))).getD []}" a
+
+end Verity.Constructions.Pouw.Prove
+
+def main (args : List String) : IO Unit := Verity.Constructions.Pouw.Prove.main args

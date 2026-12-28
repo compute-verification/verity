@@ -2,6 +2,7 @@ import verity.protocols.accounting.compute.PoUW
 import security.Proofs.Protocols.Execution
 import verity.protocols.Encoding
 import PouwPearlPlus.Protocol
+import Proofs.Constructions.Pouw.Coins
 
 /-!
 # PoUW, the algorithm: Pearl+ as Core's proof-of-useful-work graph
@@ -121,45 +122,20 @@ def frames? (b : ByteArray) : Option (List ByteArray) :=
       else none
   go (b.size + 1) 0
 
-/-- **The verifier's randomness for an epoch's two coins**, in the order the deployed in-process challenger reads it
-(`verifier/coins.py`, `Challenger`: for each label of `LABELS`, the coin's 32 bytes, then its leaf's 192 hiding bytes):
-the salt coin, then the sampling coin. -/
-structure Coins where
-  salt : ByteArray
-  saltHiding : ByteArray
-  draw : ByteArray
-  drawHiding : ByteArray
+/-- **The deployed boundary.** The first challenge is the verifier's 224 uniform bytes for epoch 0's salt coin and its
+hiding bytes (`Coins.ofChallenge?`), from which the boundary derives the coin commitment the deployed check reads; the
+prover, holding the challenge, forms the salt coin's opening its manifests carry (`Coins.opening`). The ticket is the
+canonical JSON list of the retained passes' manifests, the sample the source of the sample's key, and the openings the
+deployed evidence (`Protocol.evidenceOf`) followed by the blobs it names (`Protocol.opener`).
 
-/-- The 448 bytes of a first challenge, split. -/
-def Coins.ofBytes? (b : ByteArray) : Option Coins :=
-  if b.size = 448 then some ⟨b.extract 0 32, b.extract 32 224, b.extract 224 256, b.extract 256 448⟩ else none
-
-/-- The sampling coin's leaf of the coin tree, the salt coin's opening's one sibling. -/
-def Coins.sibling (k : Coins) (epoch : Nat) : ByteArray :=
-  (PouwCommit.coinDomain epoch).leaf 1 PouwCommit.SCHEME (PouwCommit.leafValue k.draw k.drawHiding)
-
-/-- The epoch's coin commitment, as the challenger publishes it: the coin tree's root over the two coins' leaves. -/
-def Coins.commitment (k : Coins) (epoch : Nat) : PouwCommit.CoinCommitment :=
-  ⟨epoch, (PouwCommit.coinDomain epoch).node 0 0
-    ((PouwCommit.coinDomain epoch).leaf 0 PouwCommit.SCHEME (PouwCommit.leafValue k.salt k.saltHiding)) (k.sibling epoch)⟩
-
-/-- The salt coin's opening after `after`, which a prover holding the challenge forms. -/
-def Coins.opening (k : Coins) (epoch : Nat) (after : ByteArray) : PouwCommit.CoinOpening :=
-  ⟨epoch, "salt", after, k.salt, k.saltHiding, [k.sibling epoch]⟩
-
-/-- **The deployed boundary.** The first challenge is the verifier's randomness for epoch 0's coins (`Coins`), from which
-the boundary derives the coin commitment the deployed check reads; the prover, holding the challenge, forms the salt
-coin's opening its manifests carry (`Coins.opening`). The ticket is the canonical JSON list of the retained passes'
-manifests, the sample the source of the sample's key, and the openings the deployed evidence (`Protocol.evidenceOf`)
-followed by the blobs it names (`Protocol.opener`).
-
-**A change to the protocol's boundary, by name: the challenge reveals the coins.** The deployed challenger publishes the
-commitment and opens the salt coin after the fixed operands' root; here the prover reads both coins at the first
-challenge. The check and the bytes a prover sends do not change. Revealing the sampling coin is harmless on this path:
-with no coin record held and no verdict of record, the sample's key is `drawKey` of the source the second challenge gives
-(`afterTie`, `Check.lean`: `i.source` where `i.held` is `none`), and `PouwCommit.drawCoin` is not called. -/
+**A change to the protocol's boundary, by name: the challenge reveals the salt coin.** The deployed challenger
+publishes the commitment and opens the salt coin after the fixed operands' root; here the prover reads the salt coin at
+the first challenge. The check and the bytes a prover sends do not change. The sampling coin's leaf is of zero bytes: no
+Pearl+ run opens it, since with no coin record held and no verdict of record the sample's key is `drawKey` of the source
+the second challenge gives (`afterTie`, `Check.lean`: `i.source` where `i.held` is `none`), and `PouwCommit.drawCoin` is
+not called. -/
 def Boundary.bytes : Boundary where
-  coins m := do some (.inproc ((← Coins.ofBytes? (← bytes? m)).commitment 0))
+  coins m := do some (.inproc ((← Coins.ofChallenge? (← bytes? m)).commitment 0))
   manifests m := do
     match ← (Core.canonicalJson (← bytes? m)).toOption with
     | .arr ms => if ms.isEmpty then none else some ms.toList

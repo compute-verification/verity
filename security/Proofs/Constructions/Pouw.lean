@@ -39,10 +39,12 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 * `Caught.lean`: the tiles that are not good hold at most the published ε of the tickets (`ticketShare_answers`).
 * `Strategy.lean`: one prover across the challenges (`Strategy`), that its runs at one salt share the ticket
   (`Strategy.ticketFirst`), the good tiles (`Strategy.good`) and `sound`.
-* `Salt.lean` (a root of its own, not imported here): the first challenge is the coins' randomness, and an accepted
+* `Coins.lean`: the coins of a first challenge, their commitment and the salt coin's opening.
+* `Prove.lean`, `Prove/`: the honest prover, and its credited run through the graph (`Prove.played`).
+* `Salt.lean` (a root of its own, not imported here): the first challenge is the salt coin's randomness, and an accepted
   run's salt is a function of it and the fixed operands' root (`AcceptedRun.salt_tied`, `sound_tied`).
 * `Sample.lean` (a root of its own): the second challenge, `SampleUniform` and `sound_of_sampleUniform`.
-* `Example.lean`: an honest run of the graph, accepted by evaluation, and `sound_credit_of_ticketFirst`'s hypotheses met
+* `Example.lean`: the test instance under the check, by evaluation, and `sound_credit_of_ticketFirst`'s hypotheses met
   together.
 
 Headlines:
@@ -150,15 +152,17 @@ accepted run with `Committed` exists is `honest_committed`, from the open `Hones
 
 ## The challenges
 
-**The first challenge is the coins.** `Boundary.bytes` reads the first message as the verifier's 448 uniform bytes for
-epoch 0's coins, in the order the deployed in-process challenger reads them (`verifier/coins.py:140`: for the salt coin
-then the sampling coin, 32 bytes of coin and 192 of hiding), and derives the coin commitment the check reads
-(`Coins.commitment`). The prover, holding the challenge, forms the salt coin's opening its manifests carry
-(`Coins.opening`, accepted by `coinReason`: `Coins.opens`). **This changes the protocol's boundary: the challenge
-reveals both coins**, where the deployed challenger publishes the commitment and opens the salt coin later. The check
-and the bytes a prover sends are the deployed ones. Revealing the sampling coin is harmless here: with no coin record
-held and no verdict of record, the sample's source is the input's (`Check.lean:140`), its key `drawKey` of that source
-(`Check.lean:149`), and `PouwCommit.drawCoin` is not called.
+**The first challenge is the salt coin.** `Boundary.bytes` reads the first message as the verifier's 224 uniform bytes
+for epoch 0's salt coin and its hiding bytes, the first half of what the deployed in-process challenger reads
+(`verifier/coins.py:140`), and derives the coin commitment the check reads, the sampling coin's leaf from zero bytes
+(`Coins.ofChallenge?`, `Coins.commitment`; `Coins.lean`, the one definition the honest prover uses too). The prover,
+holding the challenge, forms the salt coin's opening its manifests carry (`Coins.opening`, accepted by `coinReason`:
+`Coins.opens`). **This changes the protocol's boundary: the challenge reveals the salt coin**, where the deployed
+challenger publishes the commitment and opens the salt coin later. The check and the bytes a prover sends are the
+deployed ones. No Pearl+ run opens the sampling coin: with no coin record held and no verdict of record, the sample's
+source is the input's (`Check.lean:140`), its key `drawKey` of that source (`Check.lean:149`), and `PouwCommit.drawCoin`
+is not called. So `sound` is about accepted runs that are not of record; what the deployed check adds for a verdict of
+record is not modelled.
 
 **The salt is tied** (`AcceptedRun.salt_tied`). `load` requires the manifest's salt to be `epochSalt` of an opening
 against the commitment after the pass's fixed operands' root (`Load.lean:283`; `load_salt`), and a commitment opens to one
