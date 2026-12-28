@@ -47,7 +47,7 @@ theorem accepted_holds (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → 
     (ok : verdict S D σ ω = some [true]) {t : Nat} (lt : t < D.windows) :
     ∀ u ∈ sampled S D t (window D (words S D σ ω) t), ∃ r data,
       receiptAt S D t (window D (words S D σ ω) t) u = some r ∧ r.Holds S D data :=
-  (window_holds (accepts_window (accepted S D σ ω ok) lt)).2.2
+  (window_holds (accepts_window (accepted S D σ ω ok).2 lt)).2.2
 
 /-- A break of the store's commitment: two data on one root at one unit. -/
 def StoreBreak (S : Scheme) (D : Session) : Prop :=
@@ -59,7 +59,7 @@ def StoreBreak (S : Scheme) (D : Session) : Prop :=
 theorem store_or_break (S : Scheme) (D : Session) (store : Nat → Nat)
     (stored : ∀ g, ∃ π, S.inStore D.storeRoot g (store g) π = true) {r : Receipt} {data : Nat}
     (holds : r.Holds S D data) :
-    (∃ π, S.inPass r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed (store r.unit))) π = true) ∨
+    (∃ π, S.inPass r.seed r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed (store r.unit))) π = true) ∨
       StoreBreak S D := by
   obtain ⟨⟨π,a⟩,b⟩ := holds
   obtain ⟨π',c⟩ := stored r.unit
@@ -67,78 +67,64 @@ theorem store_or_break (S : Scheme) (D : Session) (store : Nat → Nat)
   · exact .inl (same ▸ b)
   · exact .inr ⟨r.unit,data,store r.unit,π,π',same,a,c⟩
 
+/-- A break of a pass's commitment: two receipts on one root at one position under one seed. -/
+def PassBreak (S : Scheme) : Prop :=
+  ∃ seed root p y y' π π', y ≠ y' ∧ S.inPass seed root p y π = true ∧ S.inPass seed root p y' π' = true
+
+/-- **One receipt at a position, or the pass's commitment is broken.** Two data that a receipt holds
+    of give the same receipt value, or the two openings of the pass's root are a break, returned. -/
+theorem pass_or_break (S : Scheme) (D : Session) {r : Receipt} {d d' : Nat} (a : r.Holds S D d)
+    (b : r.Holds S D d') :
+    S.receipt r.seed r.unit (S.sketch r.seed d) = S.receipt r.seed r.unit (S.sketch r.seed d') ∨ PassBreak S := by
+  obtain ⟨-,π,x⟩ := a
+  obtain ⟨-,π',y⟩ := b
+  by_cases same : S.receipt r.seed r.unit (S.sketch r.seed d) = S.receipt r.seed r.unit (S.sketch r.seed d')
+  · exact .inl same
+  · exact .inr ⟨r.seed,r.root,r.position,_,_,π,π',same,x,y⟩
+
 /-! Fixed before. A message is a function of the attester's coins before it. -/
 
-/-- The attester's turns among the first m messages. -/
-def coinsBefore (n m : Nat) : Nat := ((kinds n).take m).countP (· != .prover)
+theorem length_turn (σ : Strategy) (ω : Nat → Nat) (h : Log) (a : ∀ n, Action Ask n) :
+    (turn σ "prover" (coins ω) h a).length = h.length + 1 := by simp [turn_eq]
 
-private theorem nextTurn_other (h : Log) (i : Nat) (r q : Party) (args : Option (List Message))
-    (y : Option Message) (ne : r ≠ q) : nextTurn (h ++ [.turn i r args y]) q = nextTurn h q := by
-  cases args <;> simp [nextTurn,List.countP_append,ne]
-
-private theorem nextTurn_le (h : Log) (e : Delivery) (q : Party) : nextTurn (h ++ [e]) q ≤ nextTurn h q + 1 := by
-  unfold nextTurn
-  rw [List.countP_append]
-  exact Nat.add_le_add_left List.countP_le_length _
-
-private theorem turns_fixed (S : Scheme) (D : Session) (σ : Strategy) (u w : Nat → Nat) :
-    ∀ (ks : List Kind) (h : Log), (∀ i, i < nextTurn h "attester" + ks.countP (· != .prover) → u i = w i) →
-      (moves S D "prover" "attester" ks).foldl (turn σ "prover" (coins u)) h =
-        (moves S D "prover" "attester" ks).foldl (turn σ "prover" (coins w)) h := by
+private theorem turns_fixed (S : Scheme) (σ : Strategy) (u w : Nat → Nat) :
+    ∀ (ks : List Kind) (h : Log), (∀ i, i < h.length + ks.length → u (coinNo i) = w (coinNo i)) →
+      (moves S "prover" "attester" ks).foldl (turn σ "prover" (coins u)) h =
+        (moves S "prover" "attester" ks).foldl (turn σ "prover" (coins w)) h := by
   intro ks
   induction ks with
   | nil => intro _ _; rfl
   | cons k ks ih =>
     intro h same
     simp only [moves,List.map_cons,List.foldl_cons]
-    have e : turn σ "prover" (coins u) h (Kind.action S D "prover" "attester" k) =
-        turn σ "prover" (coins w) h (Kind.action S D "prover" "attester" k) := by
+    have e : turn σ "prover" (coins u) h (Kind.action S "prover" "attester" k) =
+        turn σ "prover" (coins w) h (Kind.action S "prover" "attester" k) := by
       cases k with
       | prover => simp [turn_eq,reply,StateT.run,record_fst,Kind.action]
       | close => simp [turn_eq,reply,StateT.run,record_fst,Kind.action,Action.respond,PrivateInput.respond]
       | coin =>
-        have := same (nextTurn h "attester") (by simp)
+        have := same h.length (by simp)
         simp [turn_eq,reply,StateT.run,record_fst,Kind.action,Action.respond,PrivateInput.respond,coins,this]
     rw [e]
     apply ih
     intro i lt
     apply same
-    rw [turn_eq] at lt
-    cases k with
-    | prover =>
-      have := nextTurn_other h (nextTurn h (Kind.action S D "prover" "attester" .prover (h.length + 1)).party)
-        "prover" "attester" ((some [] :: said h).mapM id)
-        (reply σ "prover" (coins w) h (Kind.action S D "prover" "attester" .prover)) (by decide)
-      have c : (Kind.prover :: ks).countP (· != .prover) = ks.countP (· != .prover) := by simp
-      rw [c]
-      change i < nextTurn (h ++ [.turn _ "prover" _ _]) "attester" + _ at lt
-      omega
-    | close =>
-      have := nextTurn_le h (.turn (nextTurn h (Kind.action S D "prover" "attester" .close (h.length + 1)).party)
-        (Kind.action S D "prover" "attester" .close (h.length + 1)).party ((some [] :: said h).mapM id)
-        (reply σ "prover" (coins w) h (Kind.action S D "prover" "attester" .close))) "attester"
-      have c : (Kind.close :: ks).countP (· != .prover) = ks.countP (· != .prover) + 1 := by simp
-      rw [c]
-      omega
-    | coin =>
-      have := nextTurn_le h (.turn (nextTurn h (Kind.action S D "prover" "attester" .coin (h.length + 1)).party)
-        (Kind.action S D "prover" "attester" .coin (h.length + 1)).party ((some [] :: said h).mapM id)
-        (reply σ "prover" (coins w) h (Kind.action S D "prover" "attester" .coin))) "attester"
-      have c : (Kind.coin :: ks).countP (· != .prover) = ks.countP (· != .prover) + 1 := by simp
-      rw [c]
-      omega
+    rw [length_turn] at lt
+    simp only [List.length_cons]
+    omega
 
-/-- **The first m messages are fixed by the attester's coins among them.** Over the executions of one
-    strategy as the coins vary; derived from the run of the graph; no assumption. -/
+/-- **The first m messages are fixed by the attester's coins among them**: the coins numbered up to
+    m/2. Over the executions of one strategy as the coins vary; derived from the run of the graph;
+    no assumption. -/
 theorem fixed_before (S : Scheme) (D : Session) (σ : Strategy) (m : Nat) :
-    (fun (ω : Nat → Nat) (i : Fin (coinsBefore D.windows m)) => ω i) ⟶[∞,0] (fun ω => logAt S D σ ω m) := by
+    (fun (ω : Nat → Nat) (j : Fin (m/2 + 1)) => ω j) ⟶[∞,0] (fun ω => logAt S D σ ω m) := by
   intro u w same
   apply turns_fixed
   intro i lt
-  simp [nextTurn] at lt
-  exact congrFun same ⟨i,lt⟩
+  simp only [List.length_nil,Nat.zero_add,List.length_take] at lt
+  exact congrFun same ⟨coinNo i,by unfold coinNo; omega⟩
 
-private theorem said_fold (σ : Strategy) (ω : Nat → Nat) : ∀ (as : List (∀ n, Action Ask n)) (h : Log),
+theorem said_fold (σ : Strategy) (ω : Nat → Nat) : ∀ (as : List (∀ n, Action Ask n)) (h : Log),
     ∃ l, said (as.foldl (turn σ "prover" (coins ω)) h) = said h ++ l ∧ l.length = as.length
   | [], h => ⟨[],by simp,rfl⟩
   | a :: as, h => by
@@ -153,9 +139,9 @@ theorem transcript_take (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat →
   unfold transcript logAt moves
   rw [List.take_length]
   conv => lhs; rw [← List.take_append_drop m (kinds D.windows),List.map_append,List.foldl_append]
-  obtain ⟨l,eq,len⟩ := said_fold σ ω (((kinds D.windows).take m).map (Kind.action S D "prover" "attester")) []
-  obtain ⟨l',eq',len'⟩ := said_fold σ ω (((kinds D.windows).drop m).map (Kind.action S D "prover" "attester"))
-    ((((kinds D.windows).take m).map (Kind.action S D "prover" "attester")).foldl (turn σ "prover" (coins ω)) [])
+  obtain ⟨l,eq,len⟩ := said_fold σ ω (((kinds D.windows).take m).map (Kind.action S "prover" "attester")) []
+  obtain ⟨l',eq',len'⟩ := said_fold σ ω (((kinds D.windows).drop m).map (Kind.action S "prover" "attester"))
+    ((((kinds D.windows).take m).map (Kind.action S "prover" "attester")).foldl (turn σ "prover" (coins ω)) [])
   rw [eq',eq]
   have nil : said [] = [] := rfl
   rw [nil,List.nil_append]
@@ -169,7 +155,7 @@ theorem transcript_take (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat →
 
 /-- The words of message i of a run. -/
 theorem words_getD (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) (i : Nat) :
-    (words S D σ ω).getD i [] = dec (widthAt S D i) (((transcript S D σ ω)[i]?).join.getD []) := by
+    (words S D σ ω).getD i [] = dec (widthAt S i) (((transcript S D σ ω)[i]?).join.getD []) := by
   unfold words decs
   rw [List.getD_eq_getElem?_getD,List.getElem?_mapIdx,List.getElem?_map]
   cases (transcript S D σ ω)[i]? with
@@ -177,14 +163,105 @@ theorem words_getD (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat)
   | some y => cases y <;> rfl
 
 /-- **The words of a message are fixed by the attester's coins up to it.** Two coin sequences that
-    agree on the attester's turns among the first i + 1 messages give message i the same words. -/
+    agree on the coins numbered up to (i + 1)/2 give message i the same words. -/
 theorem words_fixed (S : Scheme) (D : Session) (σ : Strategy) (u w : Nat → Nat) (i : Nat)
-    (same : ∀ j, j < coinsBefore D.windows (i+1) → u j = w j) :
+    (same : ∀ j, 2 * j ≤ i + 1 → u j = w j) :
     (words S D σ u).getD i [] = (words S D σ w).getD i [] := by
   have log : logAt S D σ u (i+1) = logAt S D σ w (i+1) :=
-    fixed_before S D σ (i+1) (funext fun j => same j j.2)
+    fixed_before S D σ (i+1) (funext fun j => same j (by have := j.2; omega))
   have at_ : ∀ ω, (transcript S D σ ω)[i]? = (said (logAt S D σ ω (i+1)))[i]? := fun ω => by
     rw [← transcript_take,List.getElem?_take_of_lt (Nat.lt_succ_self i)]
   rw [words_getD,words_getD,at_ u,at_ w,log]
+
+/-! The closing coin the verifier reads is the attester's. -/
+
+theorem length_logAt (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :
+    (logAt S D σ ω m).length = min m (4 * D.windows + 2) := by
+  unfold logAt moves
+  have : ∀ (as : List (∀ n, Action Ask n)) (h : Log),
+      (as.foldl (turn σ "prover" (coins ω)) h).length = h.length + as.length := by
+    intro as
+    induction as with
+    | nil => intro h; rfl
+    | cons a as ih => intro h; rw [List.foldl_cons,ih,length_turn]; simp; omega
+  rw [this]
+  simp [kinds]
+
+theorem length_said_logAt (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :
+    (said (logAt S D σ ω m)).length = min m (4 * D.windows + 2) := by
+  obtain ⟨l,eq,len⟩ := said_fold σ ω (moves S "prover" "attester" ((kinds D.windows).take m)) []
+  unfold logAt
+  rw [eq]
+  simp [said,len,moves,kinds]
+
+/-- What the verifier reads of a coin: its low bits, as many as the coin's width. -/
+def read (S : Scheme) (c : Nat) : Nat := unword (word S.coinWidth c)
+
+private theorem head_dec_word (w c : Nat) : (dec w (word w c)).headD 0 = unword (word w c) := by
+  cases w with
+  | zero => rfl
+  | succ w =>
+    have len : (word (w+1) c).length = w+1 := by simp [word]
+    unfold dec
+    rw [len]
+    generalize eq : word (w+1) c = m at len
+    cases m with
+    | nil => cases len
+    | cons b m =>
+      simp only [decN,List.headD_cons]
+      rw [List.take_of_length_le (by rw [len]; exact Nat.le_refl _)]
+
+private theorem mapM_take {A : Type} : ∀ (xs : List (Option A)) (ms : List A) (m : Nat),
+    xs.mapM id = some ms → (xs.take m).mapM id = some (ms.take m)
+  | _, _, 0, _ => by simp
+  | [], ms, _+1, all => by simp at all; simp [all]
+  | none :: _, _, _+1, all => by simp at all
+  | some x :: xs, ms, m+1, all => by
+    cases rest : xs.mapM id with
+    | none => simp [List.mapM_cons,rest] at all
+    | some ms' =>
+      simp [List.mapM_cons,rest] at all
+      subst all
+      simp [List.mapM_cons,mapM_take xs ms' m rest]
+
+/-- **A window's closing coin, as an accepted run's verifier reads it, is the attester's coin
+    numbered 2t + 2.** ONE execution, any strategy. -/
+theorem closing_coin (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat)
+    (ok : verdict S D σ ω = some [true]) {t : Nat} (lt : t < D.windows) :
+    (window D (words S D σ ω) t).coin = read S (ω (2 * t + 2)) := by
+  obtain ⟨⟨ms,all⟩,-⟩ := accepted S D σ ω ok
+  show ((words S D σ ω).getD (closingIx t) []).headD 0 = _
+  have kind : (kinds D.windows)[4 * t + 3]? = some .coin := by
+    unfold kinds
+    rw [List.getElem?_map,List.getElem?_range (by omega)]
+    simp only [Option.map_some,kindAt]
+    split
+    · omega
+    · split
+      · omega
+      · rfl
+  have step : logAt S D σ ω (4 * t + 4) =
+      turn σ "prover" (coins ω) (logAt S D σ ω (4 * t + 3)) (Kind.action S "prover" "attester" .coin) := by
+    unfold logAt moves
+    rw [List.take_add_one,kind]
+    simp
+  have len := length_logAt S D σ ω (4 * t + 3)
+  have slen := length_said_logAt S D σ ω (4 * t + 3)
+  rw [Nat.min_eq_left (by omega)] at len slen
+  have args : (some [] :: said (logAt S D σ ω (4 * t + 3))).mapM id = some ([] :: ms.take (4 * t + 3)) := by
+    rw [← transcript_take,List.mapM_cons,mapM_take _ ms _ all]
+    rfl
+  have msg : (transcript S D σ ω)[4 * t + 3]? = some (some (word S.coinWidth (ω (2 * t + 2)))) := by
+    rw [← List.getElem?_take_of_lt (Nat.lt_succ_self _),transcript_take,step,said_turn,
+      List.getElem?_append_right (by omega),slen,Nat.sub_self]
+    have wd : widthAt S (4 * t + 3) = S.coinWidth := by unfold widthAt; split <;> first | rfl | omega
+    have no : coinNo (4 * t + 3) = 2 * t + 2 := by unfold coinNo; omega
+    simp [reply,StateT.run,record_fst,args,len,Kind.action,Action.respond,PrivateInput.respond,coins,wd,no,word]
+    change Option.bind (some _) _ = _
+    simp
+  rw [closingIx,words_getD,msg]
+  have wd : widthAt S (4 * t + 3) = S.coinWidth := by unfold widthAt; split <;> first | rfl | omega
+  rw [wd]
+  exact head_dec_word _ _
 
 end Constructions.PoUB
