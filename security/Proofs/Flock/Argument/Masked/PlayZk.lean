@@ -2,12 +2,70 @@ import Proofs.Flock.Argument.Masked.Shvzk
 import Proofs.Flock.Argument.Masked.Play
 
 /-!
-# Zero knowledge of masked Flock on Core's execution
+# Masked Flock on Core's execution
 
-`shvzk_of_masked_fitted` with the view taken from Core's log. The view is every turn's result in the log of Core's
-`play` of the masked session's graph, in order (`viewPlay`): what the verifier is delivered at its verdict turn, which
-reads every earlier message, beside its own coins, which are the public input. The simulator is the numbered one's,
-its history read as that list (`messagesOf`).
+Masked Flock is Flock at the masked profile (`Masked.ops`, the executable's `--zk`): the same session with a mask slot
+in the table, so that what the verifier is sent can be simulated. A reader of masked Flock starts here; plain Flock's
+entry is `Flock/Argument.lean`.
+
+## What is fixed, and what the prover chooses
+
+As for Flock. Fixed before any coin: the setting `s` (`Masked.setting p sample bound = .ok s`), from which masked
+setup fixes the statement `t` and the graph `graphWith Masked.ops s`, and the prover, a `Rounds.Execution.Strategy σ`.
+The verifier's first message `first` is a parameter and its live coins `ω : Live s` are uniform. The execution is
+`playAtWith Masked.ops s first σ ω`, Core's `Rounds.Execution.play` of the graph against the reply table σ induces.
+
+## What acceptance establishes
+
+Each statement is about `play`. Each takes `PlainTags` and one table (`count ≤ 1`): no assumption. τ is the masked
+table game's strategy the prover gives.
+
+* **Soundness**, `sound_of_masked_setting_play` (`Masked/Play.lean`), for every σ, a probability over ω: on a
+  statement with no witness the execution returns the verdict one with probability at most
+  `Masked.knowledgeError execArith hs512 y.table K τ` = `epsSZ τ + K·adv₀SZ τ + 2^logLen₀/(e·K)`, at every `K ≥
+  1`.
+  Hypothesis: `Claims.Json.Good s.sample`, decidable: no assumption. The prover terms are probabilities that named
+  finders output a SHA-512 collision (`Masked.knowledgeError_le_found`): an explicit break.
+* **Knowledge soundness**, `knowledge_sound_of_masked_setting_play` (`Masked/Play.lean`), for every σ, a probability
+  over ω and the coins of `K ≥ 1` reruns: the extractor reruns `play`, reads each execution's log, and fails with
+  probability at most the same error. Hypothesis: `Good`. The masked plan agrees with the game at every such setting
+  (`planAgreesZ`), so there is no plan hypothesis.
+* **Completeness**, `complete_of_masked_fitted_play` (`Masked/Play.lean`), a probability over ω: at a setting
+  `Masked.fitted` builds, on every witness that satisfies `t` and every tape, the execution against the honest
+  strategy (`honestArgsZk`: the honest prover that sends nothing once a repetition's outer coins hold a `1`) returns
+  the verdict one with probability at least `1 - δZk t`, `δZk t = (2 (m − 13) + 2 + 4 + 4m)/2^128`. Hypothesis:
+  `ServedZk`, the checks `Masked.verify` makes and `Masked.setup` does not: no assumption.
+* **Special honest-verifier zero knowledge**, `shvzk_of_masked_fitted_play` (this file), about the distribution of
+  one execution's view over the honest prover's tape, at each fixed first message and coins. The view is the
+  verifier's (`viewPlay`): the sequence of every turn's result in Core's log, an absent one included, which its
+  verdict turn is delivered in full; its own coins are the public input. One simulator, given the coins and no
+  witness (`simZk (readingZk s t y.table) w0`, read through `messagesOf`), is within statistical distance
+  `2·nPreZk t·δ` of it on every witness that satisfies `t`. Hypothesis: `Claims.Hm96Hiding ZkView.My
+  ZkView.saltHash δ`,
+  that hm96 hides at `δ` at the pinned key: **a hypothesis still to be proved**, with no number here.
+  `shvzk_of_masked_fitted_key_play`: within `2^-128` under the named assumption `hash-derived-key`
+  (`Assumptions.Zk.HashDerivedKeyHm96`), an assumption on the primitive.
+
+## How Verity uses it
+
+No Lean application reads these statements yet. The masked instance of a selected statement (`Masked.Child.argued`,
+`Composed.lean`) is ready for the two-stage bound, but the two-stage statement at the registered protocol's execution
+is proved for the plain profile only (`two_stage_run_play`). The first missing piece is that run at `Masked.ops`.
+
+## Not established
+
+* Zero knowledge against a verifier that departs from the protocol, or whose coins are not given in advance.
+* That the deployed prover's frames are the honest strategy's, and, in Lean, that a fitted setting with a satisfying
+  witness exists. Runtime evidence only.
+* A bound on the pinned key's own gap: without `hash-derived-key` the zero-knowledge statement has no number.
+* Error terms in σ: they read the prover as the numbered reply `numbered (remembered s.schedule.turns σ)`.
+
+## The proofs' internal form
+
+Each statement is derived from one on the numbered loop: `sound_of_masked_setting`,
+`knowledge_sound_of_masked_setting` (`Masked/Headline.lean`), `complete_of_masked_fitted` (`Masked/Accepts.lean`),
+`shvzk_of_masked_fitted` and `_key` (`Masked/Shvzk.lean`), by `Rounds.Execution.interact_play`, `graphOf_strategy`
+and, for the view, `viewPlay_honest`.
 -/
 
 set_option autoImplicit false
