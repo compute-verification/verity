@@ -47,8 +47,9 @@ the device's digest, and it is H of the block's encoding. Runs by evaluation: `I
 ACROSS A RE-KEY (`headline_rekey`), a COUNT: both passes of one device, the m blocks of a set re-keyed
 between them and read again, one coin over the n + m reads: the same bound with n + m for n and B the
 old and the new encodings' bits (B₁ + B_R: a block not re-keyed forces nothing twice; `rekey_whole`).
-The parameter point: at 3·2^20 blocks of 2^18 bits, 256-bit digests, 4096·128 reads opened and
-s = 128 the share is at most 2^-126 (`valley_errors`), and off it the bits not loaded are at most
+The parameter point, of the device's count (`headline`, which takes `join` as a hypothesis: these
+sizes are past the 64-bit wire, item 6): at 3·2^20 blocks of 2^18 bits, 256-bit digests, 4096·128 reads
+opened and s = 128 the share is at most 2^-126 (`valley_errors`), and off it the bits not loaded are at most
 `space` + 3.05% of memory at E = 4.5 s, P = 18 s, 5-minute data (`valley_bits`); no codec has that E, and
 for the 32 s codec it is 11% (`codec_32_seconds_bits`).
 - ONE execution, any strategy, no assumption: every read the coin opens carries H(seed, Encode(key, B))
