@@ -39,14 +39,7 @@ theorem slotsZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (r : ℕ) :
     repAt s r + 14 ≤ rankSlotZ s t r ∧ rankSlotZ s t r + 3 ≤ repAt s r + (rhoOff s t).getD 0 ∧
       (rhoOff s t).getD 0 + 2 ≤ (betaOff s t).getD 0 ∧ repAt s 0 + (betaOff s t).getD 0 + 2 ≤ repAt s 1 := by
   obtain ⟨p, sample, h, -, -, hs⟩ := hc
-  have hset : ∃ b, Verity.Flock.Masked.setting p sample b = .ok s := by
-    unfold Verity.Flock.Masked.fitted fittedWith at h
-    obtain ⟨⟨spec, t⟩, -, h⟩ := FlockSoundness.except_bind_ok h
-    dsimp only at h
-    split at h
-    case isFalse => cases h
-    exact ⟨_, h⟩
-  obtain ⟨b, hset⟩ := hset
+  obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
   obtain ⟨sch, tPad, hz, -, -, hplan, -⟩ := plan_of_setting hset hs
   obtain ⟨h25, h35⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range hz
   have hk6 : 6 ≤ t.c.kLog := z.wf.1.hk6

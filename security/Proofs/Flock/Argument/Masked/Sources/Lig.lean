@@ -20,6 +20,8 @@ open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy
 open FlockSoundness FlockSoundness.Discharge FlockSoundness.Discharge.Composed FlockSoundness.Discharge.ZkEveryCoin
 open FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge.ZkSession
 open Rounds (Message History)
+open private val_eq_of eqAt_congr_fin kVal_eq_of gOf_foldl_smul fitBytes_fit192
+  from Proofs.Flock.Claims.ZK.SimLig
 
 local notation "𝔽" => FlockLevel3.GF128
 
@@ -206,105 +208,6 @@ theorem srcLigZ_of_fields {z : ZkHidden.ZkTab t} (hood : LigOodZ s t z) (hmsg : 
     SrcLigZ s t z :=
   srcLigZ_of (ligHypZ_of hood hmsg hsum hy1 hybar hsalt)
 
-/-! ## Copies of private deployed lemmas
-
-`Claims/ZK/SimLig.lean` keeps these private, so they are restated here, each at its deployed statement. -/
-
-section Copies
-
-/-- An equation in the field read as one between its values (the deployed `val_eq_of`). -/
-theorem val_eq_ofZ {a : FlockLevel3.GF128} {b : _root_.Flock.F128} (h : a = FlockLevel3.GF128.of b) :
-    FlockLevel3.GF128.val a = b := by
-  rw [h]
-  rfl
-
-/-- `eqAt` at points of equal dimension and coordinates (the deployed `eqAt_congr_fin`). -/
-theorem eqAt_congr_finZ {a b : ℕ} (h : a = b) (p : Fin a → FlockLevel3.GF128) (q : Fin b → FlockLevel3.GF128)
-    (hpq : ∀ i (ha : i < a) (hb : i < b), p ⟨i, ha⟩ = q ⟨i, hb⟩) (y : ℕ) :
-    FlockSoundness.Model.eqAt p y = FlockLevel3.eqAt q y := by
-  subst h
-  have : p = q := funext fun i => hpq i.val i.isLt i.isLt
-  subst this
-  rfl
-
-/-- An equation in the extension field read as one between its values (the deployed `kVal_eq_of`). -/
-theorem kVal_eq_ofZ {a : FlockLevel3.GF256} {b : _root_.Flock.F256} (h : a = FlockSoundness.Refine.gOf b) :
-    Claims.ZKMal.Masked.kVal a = b := by
-  rw [h]
-  rfl
-
-/-- A fold of scaled additions read in the field (the deployed `gOf_foldl_smul`). -/
-theorem gOf_foldl_smulZ (E : Array _root_.Flock.F256) (lp : ℕ → _root_.Flock.F128) :
-    ∀ (L : List ℕ) (a : _root_.Flock.F256),
-      FlockSoundness.Refine.gOf (L.foldl (fun acc l => acc + (E[l]!).smul (lp l)) a) =
-        FlockSoundness.Refine.gOf a + (L.map fun l =>
-          FlockSoundness.Refine.gOf E[l]! * FlockLevel3.embed (FlockSoundness.Refine.fOf (lp l))).sum
-  | [], a => by simp
-  | l :: L, a => by
-    rw [List.foldl_cons, gOf_foldl_smulZ E lp L, FlockSoundness.Refine.gOf_add, FlockSoundness.Refine.gOf_smul,
-      List.map_cons, List.sum_cons, add_assoc]
-
-/-- Fitting a salt to 192 bytes after `fit192` is fitting it (the deployed `fitBytes_fit192`). -/
-theorem fitBytes_fit192Z (b : ByteArray) :
-    FlockComplete.fitBytes 192 (Claims.ZKMal.Masked.fit192 b) = FlockComplete.fitBytes 192 b := by
-  rw [Claims.ZKMal.Masked.fitBytes_of_size (Claims.ZKMal.Masked.LigPf.fit192_size b)]
-  unfold Claims.ZKMal.Masked.fit192 FlockComplete.fitBytes
-  rw [show 192 - min 192 b.size = 192 - b.size by omega]
-
-/-- Past its first coordinate, entry `i` of a point is entry `i + 1` (the deployed `extract_one_get`). -/
-theorem extract_one_getZ (a : Array _root_.Flock.F128) {i : ℕ} (hi : i + 1 < a.size) :
-    (a.extract 1 a.size)[i]! = a[i + 1]! := by
-  rw [getElem!_pos _ i (by rw [Array.size_extract]; omega), Array.getElem_extract,
-    ← getElem!_pos a (1 + i) (by omega), Nat.add_comm]
-
-/-- `eqAt` at points of equal dimension and coordinates (the deployed `eqAt_congr_fin'`). -/
-theorem eqAt_congr_finZ' {a b : ℕ} (h : a = b) (p : Fin a → FlockLevel3.GF128) (q : Fin b → FlockLevel3.GF128)
-    (hpq : ∀ i (ha : i < a) (hb : i < b), p ⟨i, ha⟩ = q ⟨i, hb⟩) (y : ℕ) :
-    FlockSoundness.Model.eqAt p y = FlockSoundness.Model.eqAt q y := by
-  subst h
-  have : p = q := funext fun i => hpq i.val i.isLt i.isLt
-  subst this
-  rfl
-
-/-- **Folds that agree on their entries** (the deployed `fold_gv`): tables folded by `foldLo` at `t i` and arrays folded
-by `foldK` at `ch i`, equal on the first `2^M` entries and at each of the first `k ≤ M` challenges, agree on the first
-`2^(M − i)` entries after `i ≤ k` folds. -/
-theorem fold_gvZ {M k : ℕ} (hk : k ≤ M) (u : ℕ → ℕ → FlockLevel3.GF256) (a : ℕ → Array _root_.Flock.F256)
-    (t : ℕ → FlockLevel3.GF256) (ch : ℕ → _root_.Flock.F256)
-    (hu : ∀ i, u (i + 1) = FlockSoundness.foldLo (t i) (u i)) (ha : ∀ i, a (i + 1) = FlockComplete.foldK (ch i) (a i))
-    (ht : ∀ i < k, t i = FlockSoundness.Refine.gOf (ch i)) (hsz : (a 0).size = 2 ^ M)
-    (h0 : ∀ y < 2 ^ M, u 0 y = FlockComplete.Replay.Lg.gv (a 0) y) :
-    ∀ i ≤ k, (a i).size = 2 ^ (M - i) ∧ ∀ y < 2 ^ (M - i), u i y = FlockComplete.Replay.Lg.gv (a i) y := by
-  intro i
-  induction i with
-  | zero =>
-    intro _
-    rw [Nat.sub_zero]
-    exact ⟨hsz, h0⟩
-  | succ i ih =>
-    intro hi
-    obtain ⟨hs, hu'⟩ := ih (by omega)
-    have hp : 2 ^ (M - i) = 2 * 2 ^ (M - (i + 1)) := by
-      rw [← pow_succ']
-      congr 1
-      omega
-    refine ⟨by rw [ha, FlockComplete.Replay.Lg.foldK_size, hs, hp]; omega, fun y hy => ?_⟩
-    rw [hu, ha, FlockComplete.Replay.Lg.gv_foldK _ _ (by rw [hs, hp]; omega), ← ht i (by omega)]
-    unfold FlockSoundness.foldLo
-    rw [hu' (2 * y) (by omega), hu' (2 * y + 1) (by omega)]
-
-/-- **Two limbs read as one element** (the deployed `mk_val_eq`): where the model's element of limbs `a`, `b` is `R`'s,
-`R` is the pair of the limbs' values. -/
-theorem mk_val_eqZ {a b : FlockLevel3.GF128} {R : _root_.Flock.F256}
-    (h : FlockSoundness.execArith.ofLimbs a b = FlockSoundness.Refine.gOf R) :
-    (⟨FlockLevel3.GF128.val a, FlockLevel3.GF128.val b⟩ : _root_.Flock.F256) = R := by
-  have e : FlockLevel3.GF256.of ⟨FlockLevel3.GF128.val a, FlockLevel3.GF128.val b⟩ = FlockSoundness.Refine.gOf R := by
-    rw [FlockLevel3.ofLimbs, ← h, FlockSoundness.Discharge.ZkExec.ofLimbs_eq]
-    rfl
-  exact congrArg Claims.ZKMal.Masked.kVal e
-
-end Copies
-
 /-! ## The coins after the PIOP -/
 
 /-- **Element `e` of repetition `q`'s round `f` after its PIOP** is Core's coin at round `p0Z s t q + f sch`. -/
@@ -331,7 +234,7 @@ theorem eqAt_oodPointZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2
     simp [FlockComplete.LigLock.zS]
     omega
   rw [FlockLevel3.eqTable_eqAt _ _ (by rw [hzs]; exact hy)]
-  refine eqAt_congr_finZ hzs.symm _ _ (fun i ha hb => ?_) y
+  refine eqAt_congr_fin hzs.symm _ _ (fun i ha hb => ?_) y
   unfold Composed.oodPoint
   rw [dite_eq_left ⟨h0, by omega⟩]
   have hi : i < z.sch.n := by omega
@@ -369,7 +272,7 @@ theorem ligOodZ (z : ZkHidden.ZkTab t) : LigOodZ s t z := by
   have hsz : (tabLZ t w cell).size = 2 ^ (z.table.S.m - 7) := by
     unfold tabLZ
     rw [FlockComplete.JsonRT.packed_size, hmL, hm]
-  apply val_eq_ofZ
+  apply val_eq_of
   simp only [FlockComplete.mleF]
   rw [FlockComplete.Replay.Zc.of_sumF, hsz]
   refine Finset.sum_congr rfl fun y hy => ?_
@@ -464,9 +367,9 @@ theorem ligYbarZ (z : ZkHidden.ZkTab t) : LigYbarZ s t z := by
     simp only [Array.size_map, Array.size_range] at h2
     have hi : i < (tabZk z.table t).z.tpad := by rw [htp]; exact h2
     rw [Array.getElem_ofFn, Array.getElem_map, Array.getElem_range]
-    apply kVal_eq_ofZ
+    apply kVal_eq_of
     refine (tab_ybarZ z c r _ _ _).trans ?_
-    rw [gOf_foldl_smulZ, FlockSoundness.Refine.gOf_add, FlockSoundness.Refine.gOf_smul,
+    rw [gOf_foldl_smul, FlockSoundness.Refine.gOf_add, FlockSoundness.Refine.gOf_smul,
       FlockSoundness.Refine.gOf_smul, FlockLevel3.list_sum_range]
     refine (add_comm _ _).trans (congrArg₂ (· + ·) ?_ ?_)
     · have e0 := (lanes_cellZ z c cell).2.2 r 0 ⟨i, hi⟩
@@ -572,7 +475,7 @@ theorem ligY1Z (z : ZkHidden.ZkTab t) : LigY1Z s t z := by
     simp only [Array.size_map, Array.size_range, htsz] at h2
     have hi : i < (tabZk z.table t).z.L := by rw [hL']; exact h2
     rw [Array.getElem_ofFn, Array.getElem_map, Array.getElem_range]
-    apply kVal_eq_ofZ
+    apply kVal_eq_of
     refine (tab_y1Z z c _ _ _ r ⟨i, hi⟩).trans ?_
     rw [FlockSoundness.Refine.gOf_add, FlockSoundness.Refine.gOf_add, FlockSoundness.Refine.gOf_smul,
       FlockSoundness.Refine.gOf_smul, add_assoc]
@@ -665,6 +568,6 @@ theorem ligSaltZ (z : ZkHidden.ZkTab t) : LigSaltZ s t z := by
     rfl
   unfold srcLZ
   rw [srcZk_hiSalt z c w cell r hS, Claims.ZKMal.Masked.LigPf.blobSalt_saltBlob hat, saltHi_readZ z c cell r hat, hms]
-  exact fitBytes_fit192Z _
+  exact fitBytes_fit192 _
 
 end FlockArgument.Masked

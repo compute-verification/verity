@@ -21,7 +21,7 @@ rounds (`Run/Session.lean`), for every prover `reply` and every first message of
 2. **Leaves.** `Hm96 t`, a hypothesis of `decodes` alone: the statement's leaves are `hm96-sha512/v1`, so the
    game is the table's at the leaf scheme `Refine.leaf512`, with the salts the proof files hold in the openings'
    message. The deployed `verify_refines_hm96` gives each repetition's run and the salted paths' verdict, and
-   `verify_cap` that the root the prover sent before any coin is the cap those paths verify against. A statement
+   `verify_cap_hm96` that the root the prover sent before any coin is the cap those paths verify against. A statement
    under unsalted leaves has no crossing here.
 3. **Coins.** `accepts_out` and `Draws.pr_out`: the live coins are the play's draws, each read once through a
    bijection, so the play has the live session's distribution. The verifier's first message is no draw.
@@ -50,7 +50,7 @@ namespace FlockArgument
 open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model
 open _root_.Flock (SessionSpec Setup RunRecord StreamRec Proof MerkleScheme decodeProof PT_LOCAL)
 open Rounds (Message History Protocol mapM_get)
-open FlockSoundness.Discharge.Exec (capOfRoot capOfRoot_eq)
+open FlockSoundness.Discharge.Exec (capOfRoot verify_cap_hm96)
 
 local notation "𝔽" => FlockLevel3.GF128
 
@@ -235,28 +235,6 @@ def TapesDecode (sc : Scope s t sch m k0 l₀ l₁ rest ext) (dec : ℕ → Byte
       (st.rounds.toList.map (·.coins)) pend →
     Game.PlaysT (sc.rep o.pts r) (repTape dec one fin o r) pend
 
-/-- **The accepted proof's cap is the one the root concatenates** (S16), for a scheme of 64-byte digests. -/
-theorem verify_cap (spec : SessionSpec) (st : Setup) (S : Model.Statement) (hm : 13 ≤ S.m)
-    (hmS : st.m = S.m) (hkS : st.kLog = S.kLog) (hfold : FoldRealizes st.fold S) (hd : st.merkle.digestLen = 64)
-    (extra : RunRecord → List (Model.Claim 𝔽 S.m)) (record : String) (proofs : Array ByteArray)
-    (hext : ∀ sess, Flock.Record.decode spec record = .ok sess → ExtraRealizes st S sess.points (extra sess))
-    (h : Flock.verify spec #[st] record proofs = .ok ()) :
-    ∃ (sess : RunRecord) (sch : Flock.Schedule) (p₀ : Proof),
-      Flock.Record.decode spec record = .ok sess ∧ Flock.fast100 st.m = some sch ∧
-      decodeProof (shapeOf st sch (extra sess).length) proofs[0]! = .ok p₀ ∧
-      capDig p₀.cap = capOfRoot sess.rootB[0]! := by
-  obtain ⟨sess, sch, c, hsess, hf, h0, -⟩ := verify_one_ok h
-  have h15 : 15 ≤ S.m := by have := exec_fast100_ge hf; omega
-  obtain ⟨hdim, hsm⟩ := fast100_dims st.m sch hf
-  have hlv : ∀ i < sch.levels.size, LevelSeam (sch.levels.getD i default) := fun i hi =>
-    fast100_level st.m sch hf _ (by unfold Array.getD; rw [dite_eq_left hi]; exact Array.getElem_mem hi)
-  have hα1 : ∀ i < sch.levels.size, Accounting.ceilLog2 (sch.levels.getD i default).q ≠ 1 := fun i hi =>
-    fast100_alpha st.m sch hf _ (by unfold Array.getD; rw [dite_eq_left hi]; exact Array.getElem_mem hi)
-  obtain ⟨-, p₀, -, hp₀, hc₀, hroot, -, hw₀, -⟩ := rep_refines (D := Dig) spec st S hm h15 sch hmS hkS hfold
-    (extra sess) sess (hext sess hsess) hdim hlv hα1 (hsm.trans hmS) (decode_roundsWF hsess) 0 0 _ _ h0
-  rw [hd] at hw₀
-  exact ⟨sess, sch, p₀, hsess, hf, hp₀, (capOfRoot_eq hw₀ (hc₀.symm.trans (bytes_eq_of_beq hroot))).symm⟩
-
 variable {dec : ℕ → ByteArray → List Game.Msg} {one : ℕ → Bool} {fin : Fin 2 → Array ByteArray → List Game.Msg}
 
 /-- **The decoder is right on verified outcomes**: the deployed transfer's premise (`Decodes`) at the setting's
@@ -279,9 +257,8 @@ theorem decodes (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hleaf : Hm96 t) (h
       o.proofs hext hver
   obtain rfl := Except.ok.inj (hsess.symm.trans hsess')
   obtain rfl := Option.some.inj (sc.schedule.symm.trans hf)
-  obtain ⟨sess'', sch'', p₀', hsess'', hf'', hp₀', hcap⟩ := verify_cap s.spec (Setup.ofCircuit t) sc.statement sc.m_ge
-    rfl rfl (ofCircuit_fold t sc.wf _) (by rw [show (Setup.ofCircuit t).merkle = t.merkle from rfl, hms]; rfl) _ text
-    o.proofs hext hver
+  obtain ⟨sess'', sch'', p₀', hsess'', hf'', hp₀', hcap⟩ := verify_cap_hm96 s.spec (Setup.ofCircuit t) sc.statement
+    sc.m_ge rfl rfl (ofCircuit_fold t sc.wf _) hms _ text o.proofs hext hver
   obtain rfl := Except.ok.inj (hsess.symm.trans hsess'')
   obtain rfl := Option.some.inj (sc.schedule.symm.trans hf'')
   obtain rfl := Except.ok.inj (hp₀.symm.trans hp₀')

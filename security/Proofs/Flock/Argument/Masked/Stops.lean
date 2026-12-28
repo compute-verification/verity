@@ -53,14 +53,7 @@ theorem ctx_facts (hc : CtxZ s t) :
     s.spec.tables.size = 1 ∧ s.spec.points = 2 ∧ s.spec.mPts ≤ 64 ∧ 25 ≤ t.m ∧ t.m ≤ 35 ∧
       t.regions.size ≤ 1024 ∧ 6 ≤ t.c.kLog ∧ SendsFitZk s t := by
   obtain ⟨p, sample, h, hT, hcnt, ht⟩ := hc
-  have hset : ∃ b, Verity.Flock.Masked.setting p sample b = .ok s := by
-    unfold Verity.Flock.Masked.fitted fittedWith at h
-    obtain ⟨⟨spec, t⟩, -, h⟩ := FlockSoundness.except_bind_ok h
-    dsimp only at h
-    split at h
-    case isFalse => cases h
-    exact ⟨_, h⟩
-  obtain ⟨b, hset⟩ := hset
+  obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
   obtain ⟨sch, tPad, -, h1, h2, -, -, -⟩ := plan_of_setting hset ht
   obtain ⟨hst, hspec, -⟩ := masked_setupHidden hT hcnt ht
   have S := FlockSoundness.Discharge.Hidden.setupHidden_spec' hst
@@ -217,14 +210,7 @@ theorem prefixZ (z : ZkHidden.ZkTab t) : PrefixZ s t z := by
 /-- **A repetition's deployed rounds are the plan's.** -/
 theorem repRounds_eq (hc : CtxZ s t) : FlockDeploy.repRounds true s.spec t = s.schedule.plan.length := by
   obtain ⟨p, sample, h, hT, hcnt, ht⟩ := hc
-  have hset : ∃ b, Verity.Flock.Masked.setting p sample b = .ok s := by
-    unfold Verity.Flock.Masked.fitted fittedWith at h
-    obtain ⟨⟨spec, t⟩, -, h⟩ := FlockSoundness.except_bind_ok h
-    dsimp only at h
-    split at h
-    case isFalse => cases h
-    exact ⟨_, h⟩
-  obtain ⟨b, hset⟩ := hset
+  obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
   obtain ⟨sch, tPad, hz, h1, h2, hplan, -, -⟩ := plan_of_setting hset ht
   have hk6 := (ctx_facts ⟨p, sample, h, hT, hcnt, ht⟩).2.2.2.2.2.2.1
   have hL := ligCoinsSeam_all t.wideLeaf t.m h1 h2

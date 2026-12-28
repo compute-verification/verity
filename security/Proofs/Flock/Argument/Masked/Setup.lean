@@ -43,13 +43,7 @@ theorem masked_setupHidden (hT : PlainTags p.files.tags) (hc : p.files.count ≤
   have hm : (Verity.Flock.Masked.tags p.files).hm96Rows = true := hT.hm96
   have hz := shapeOk_of_setup hs
   obtain ⟨st, hst, rfl, rfl⟩ := setupHidden_of_setup hh hm hc hs
-  have key : ∀ b : Bool, (if b = true then (pure (st.spec, st) : V (SessionSpec × Stmt))
-      else (throw "different proof dimensions" : V PUnit) >>= fun _ => pure (st.spec, st)) = .ok (spec, t) →
-      (st.spec, st) = (spec, t) := fun b hb => by
-    cases b
-    · cases hb
-    · exact Except.ok.inj hb
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (key _ h)
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (dimensions_ok (a := (st.spec, st)) h)
   refine ⟨?_, rfl, by simpa using hz⟩
   rw [zkCoins_toExec hc]
   exact hst

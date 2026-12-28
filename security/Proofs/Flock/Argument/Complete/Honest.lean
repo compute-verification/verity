@@ -301,7 +301,7 @@ theorem honestReplyWith_at (hcausal : Causal sess) (hp : s.schedule.points = 2) 
     honestReplyWith sess s nonce p r xs = .ok (honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) p) := by
   have hN := rounds_length (s := s)
   have hans := answers_eq (first := first) hxs
-  unfold honestReplyWith
+  unfold honestReplyWith msgsOfRun
   dsimp only
   congr 1
   rcases reply_position hp hw ht with rfl | rfl | rfl | ⟨j, hj, rfl⟩ | rfl | rfl

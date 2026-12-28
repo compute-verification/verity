@@ -47,18 +47,6 @@ theorem check_of_verify {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {r
   obtain ⟨_, scope, -⟩ := except_bind_ok h
   exact scope
 
-/-- A sampled statement has shared rows only when its population has. -/
-theorem drawn_unshared {c : Circuit} {pub pub' : Public} {d : Lean.Json} (h : HmRow.drawn c pub d = .ok pub')
-    (ht : pub.tables = none) : pub'.tables = none := by
-  unfold HmRow.drawn at h
-  dsimp only at h
-  simp only [Refine.throw_bind'] at h
-  repeat' walk_step
-  all_goals
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    simp [ht]
-
 /-- **The statement of an accepted run has no shared rows**: where `Plain.verify` accepts some record and proofs
 for a profile's sample, the statement `Plain.setup` returns for it has none. -/
 theorem unshared_of_verify {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : SessionSpec} {t : Stmt}
@@ -73,6 +61,7 @@ theorem unshared_of_verify {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
   unfold ProvedScope.publicOf at loaded
   rw [ite_eq_left tags.hidden, loaded'] at loaded
   obtain rfl := Except.ok.inj loaded
-  exact drawn_unshared drawn none
+  obtain ⟨-, -, -, -, -, shared, -⟩ := drawn_spec drawn
+  exact shared.2 none
 
 end FlockArgument

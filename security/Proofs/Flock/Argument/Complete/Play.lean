@@ -28,36 +28,12 @@ def honestArgs (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt)
   | .ok y => y
   | .error _ => none
 
-theorem numbered_honest (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (i : ℕ)
-    (r : Rounds.Round Ask) (xs : List Message) (party : r.party = "prover") (len : xs.length = i) :
-    numbered (honestArgs H s t w ρ) i r xs = honestReply H s t w ρ i r xs := by
-  subst len
-  unfold numbered
-  simp only [party, ↓reduceIte]
-  rfl
-
-/-- The numbered run against the honest prover read from its arguments is the run against `honestReply`. -/
-theorem runAt_honest (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (first : Message)
-    (ω : Live s) :
-    runAt s first (numbered (honestArgs H s t w ρ)) ω = runAt s first (honestReply H s t w ρ) ω := by
-  rw [runAt_eq]
-  unfold runAtWith
-  refine Rounds.interact_congr fun i r xs at_ len => ?_
-  unfold live
-  by_cases hv : r.party = "verifier"
-  · simp only [hv, ↓reduceIte]
-  · simp only [hv, ↓reduceIte]
-    rcases argument_round at_ with v | ⟨party, deps⟩
-    · exact absurd v hv
-    · exact numbered_honest H w ρ i r xs party (len.trans deps)
-
 /-- Core's run against the honest prover returns the verdict one exactly when the numbered run is accepted. -/
 theorem playAt_honest (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (first : Message)
     (ω : Live s) :
     (playAt s first (Strategy.last (honestArgs H s t w ρ)) ω).1 () = some [true] ↔
       accepts s (honestReply H s t w ρ) first ω := by
-  unfold accepts
-  rw [← runAt_honest, runAt_eq]
+  rw [accepts_eq_with, acceptsWith, ← runAtWith_args _ s first ω fun _ _ => rfl]
   exact playAtWith_accepted _ s first _ ω
 
 /-- **Completeness of the plain argument on Core's execution.** `complete_of_fitted` with the run Core's `play`: on

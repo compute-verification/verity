@@ -204,19 +204,32 @@ theorem loadPublic_row {tags : Tags} {c : Circuit} {f : ByteArray} {pop : Public
 theorem subset_population (n h : ℕ) :
     J.nat (norm (Verity.Flock.Plain.subset n #[h])) "population" "unit_draw" = .ok n := rfl
 
-theorem subset_units (n h : ℕ) :
-    ∃ a, J.arr (norm (Verity.Flock.Plain.subset n #[h])) "units" "unit_draw" = .ok a ∧
-      a.mapM (J.asNat · "U2: a drawn unit") = .ok #[h] := by
-  refine ⟨#[Lean.toJson h], ?_, by rw [Array.mapM_eq_mapM_toList]; rfl⟩
-  have e : (Lean.toJson #[h] : Lean.Json) = .arr #[Lean.toJson h] := by
+/-- The one-unit subset sample's canonical text is its fields' in order. -/
+private theorem subset_norm (n h : ℕ) : norm (Verity.Flock.Plain.subset n #[h]) =
+    norm (Lean.Json.mkObj [("k", Lean.toJson (1 : ℕ)), ("law", .str "subset"), ("population", Lean.toJson n),
+      ("units", .arr #[Lean.toJson h])]) := by
+  unfold Verity.Flock.Plain.subset
+  rw [show (Lean.toJson #[h] : Lean.Json) = .arr #[Lean.toJson h] by
     show Lean.Json.arr (#[h].map Lean.toJson) = _
-    simp
-  have : norm (Verity.Flock.Plain.subset n #[h]) = norm (Lean.Json.mkObj [("k", Lean.toJson (1 : ℕ)),
-      ("law", .str "subset"), ("population", Lean.toJson n), ("units", .arr #[Lean.toJson h])]) := by
-    unfold Verity.Flock.Plain.subset
-    rw [e]
+    simp]
+  rfl
+
+/-- **What the one-unit subset sample decodes to**: its population, no closure, and the one unit, drawn and proved. -/
+theorem subset_decoded {n h : ℕ} {D : Draw.UnitSample}
+    (hof : Draw.UnitSample.ofJson (norm (Verity.Flock.Plain.subset n #[h])) = .ok D) :
+    D.population = n ∧ D.closure = #[] ∧ D.units = #[h] ∧ D.proved = #[h] := by
+  obtain ⟨⟨a, ha, hm⟩, hcl, -⟩ := Composed.ofJson_shape hof
+  have ha' : J.arr (norm (Verity.Flock.Plain.subset n #[h])) "units" "unit_draw" = .ok #[Lean.toJson h] := by
+    rw [subset_norm]
     rfl
-  rw [this]
+  rw [ha'] at ha
+  cases ha
+  have hu : D.units = #[h] := by
+    rw [Array.mapM_eq_mapM_toList] at hm
+    exact (Except.ok.inj hm).symm
+  have hc : D.closure = #[] := hcl (by rw [subset_norm]; rfl)
+  refine ⟨Except.ok.inj ((ofJson_population hof).symm.trans (subset_population n h)), hc, hu, ?_⟩
+  rw [Draw.UnitSample.proved, hc, hu]
   rfl
 
 /-- **The table of a statement set up at the one-unit subset sample claims that unit**: its instances are
@@ -233,33 +246,19 @@ theorem table_subset {tags : Tags} {cf pf : ByteArray} {coins : Coins} {tables :
     simp only [J.get, hu] at hg
     exact (Except.ok.inj hg).symm
   subst hdraw
-  have hn : sample.population = n :=
-    Except.ok.inj ((ofJson_population hof).symm.trans (subset_population n h))
-  obtain ⟨⟨a', ha', hm'⟩, -, -⟩ := Composed.ofJson_shape hof
-  obtain ⟨a'', ha'', hm''⟩ := subset_units n h
-  rw [ha''] at ha'
-  cases ha'
-  have hun : sample.units = #[h] := Except.ok.inj (hm'.symm.trans hm'')
+  obtain ⟨hn, -, hun, -⟩ := subset_decoded hof
   exact ⟨htp.trans (hp.symm.trans hn), by rw [hti, hun], htc⟩
 
-theorem subset_closure (n h : ℕ) :
-    (norm (Verity.Flock.Plain.subset n #[h])).getObjVal? "closure" = .error "property not found: closure" := by
-  have e : (Lean.toJson #[h] : Lean.Json) = .arr #[Lean.toJson h] := by
-    show Lean.Json.arr (#[h].map Lean.toJson) = _
-    simp
-  have : norm (Verity.Flock.Plain.subset n #[h]) = norm (Lean.Json.mkObj [("k", Lean.toJson (1 : ℕ)),
-      ("law", .str "subset"), ("population", Lean.toJson n), ("units", .arr #[Lean.toJson h])]) := by
-    unfold Verity.Flock.Plain.subset
-    rw [e]
-    rfl
-  rw [this]
-  rfl
-
 set_option maxHeartbeats 4000000 in
-/-- The digests of a sampled statement with no shared rows are its sampled units' rows of the population's. -/
-theorem drawn_digests {c : Circuit} {pub pub' : Public} {d : Lean.Json} {D : Draw.UnitSample}
-    (hof : Draw.UnitSample.ofJson d = .ok D) (ht : pub.tables = none) (h : HmRow.drawn c pub d = .ok pub') :
-    pub'.digests = D.proved.foldl (fun acc u => acc ++ pub.digests.extract (u * c.ports.size) (u * c.ports.size + c.ports.size)) #[] := by
+/-- **What a sampled statement's public file holds**: the sample was drawn from the registered file's instances, which the
+file records with as many instances as the sample proves; it has shared rows exactly when its population has; and with
+none its digests are its sampled units' rows of the population's. -/
+theorem drawn_spec {c : Circuit} {pub pub' : Public} {d : Lean.Json} (h : HmRow.drawn c pub d = .ok pub') :
+    ∃ D, Draw.UnitSample.ofJson d = .ok D ∧ D.population = pub.n ∧
+      pub'.population = some (pub.n, pub.digests, pub.outputs) ∧ pub'.n = D.proved.size ∧
+      (pub'.tables = none ↔ pub.tables = none) ∧
+      (pub.tables = none → pub'.digests = D.proved.foldl (fun acc u =>
+        acc ++ pub.digests.extract (u * c.ports.size) (u * c.ports.size + c.ports.size)) #[]) := by
   unfold HmRow.drawn at h
   dsimp only at h
   simp only [Refine.throw_bind'] at h
@@ -267,24 +266,9 @@ theorem drawn_digests {c : Circuit} {pub pub' : Public} {d : Lean.Json} {D : Dra
   all_goals
     simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h
-    dsimp only
-    have hd := ‹Draw.UnitSample.ofJson d = Except.ok _›
-    rw [hof] at hd
-    cases hd
-    simp [ht]
-
-set_option maxHeartbeats 4000000 in
-/-- A sampled statement has shared rows when its population has. -/
-theorem drawn_tables {c : Circuit} {pub pub' : Public} {d : Lean.Json} (h : HmRow.drawn c pub d = .ok pub')
-    (ht : pub'.tables = none) : pub.tables = none := by
-  unfold HmRow.drawn at h
-  dsimp only at h
-  simp only [Refine.throw_bind'] at h
-  repeat' walk_step
-  all_goals
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    simpa using ht
+    have hc := ‹¬(_ || _) = true›
+    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, not_not] at hc
+    exact ⟨_, ‹Draw.UnitSample.ofJson d = Except.ok _›, hc.1, rfl, rfl, by simp, fun ht => by simp [ht]⟩
 
 /-- The digests of a loaded public file with no shared rows are the 128-byte slices of its body, a row of
 every instance in turn. -/
@@ -310,22 +294,6 @@ theorem loadPublic_slices {tags : Tags} {c : Circuit} {f : ByteArray} {pop : Pub
        simp only [pure, Except.pure, Except.ok.injEq] at hp
        rw [ht] at hp
        cases hp)
-
-set_option maxHeartbeats 4000000 in
-/-- A sample is drawn from a population of the registered file's instances. -/
-theorem drawn_population {c : Circuit} {pub pub' : Public} {d : Lean.Json} {D : Draw.UnitSample}
-    (hof : Draw.UnitSample.ofJson d = .ok D) (h : HmRow.drawn c pub d = .ok pub') : D.population = pub.n := by
-  unfold HmRow.drawn at h
-  dsimp only at h
-  simp only [Refine.throw_bind'] at h
-  repeat' walk_step
-  all_goals
-    have hd := ‹Draw.UnitSample.ofJson d = Except.ok _›
-    rw [hof] at hd
-    cases hd
-    have hc := ‹¬(_ || _) = true›
-    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, not_not] at hc
-    exact hc.1
 
 /-- Row `j` of unit `h` among the slices of three-row units. -/
 theorem slices_getD (f : ℕ → ByteArray) {n h j : ℕ} (hh : h < n) (hj : j < 3) :
@@ -379,27 +347,20 @@ theorem table_rows {tags : Tags} {cf pf : ByteArray} {coins : Coins} {tables : L
     simp only [J.get, FlockComplete.JsonRT.unitSample_of (loadPublic_row hl) hd] at hg
     exact (Except.ok.inj hg).symm
   subst hdraw
-  obtain ⟨⟨a', ha', hm'⟩, hcl, -⟩ := Composed.ofJson_shape hof
-  obtain ⟨a'', ha'', hm''⟩ := subset_units n h
-  rw [ha''] at ha'
-  cases ha'
-  have hun : sample.units = #[h] := Except.ok.inj (hm'.symm.trans hm'')
-  have hpr : sample.proved = #[h] := by
-    rw [Draw.UnitSample.proved, hcl (subset_closure n h), hun]
-    rfl
+  obtain ⟨hpop, -, hun, hpr⟩ := subset_decoded hof
   have hdr : HmRow.drawn { st.c with outPorts := #[] } pop (norm (Verity.Flock.Plain.subset n #[h])) = .ok st.pub := hd
-  have hnone := drawn_tables hdr hnone'
+  obtain ⟨D, hof', hpn, -, -, hshared, hdigests⟩ := drawn_spec hdr
+  obtain rfl := Except.ok.inj (hof.symm.trans hof')
+  have hnone := hshared.1 hnone'
+  rw [hpop] at hpn
   obtain ⟨nl, hnl, hdig⟩ := loadPublic_slices (loadPublic_row hl) hnone
-  have hpn : pop.n = n := by
-    rw [← drawn_population hof hdr]
-    exact Except.ok.inj ((ofJson_population hof).symm.trans (subset_population n h))
   have hlt : h < n := by
-    rw [← hpn, ← drawn_population hof hdr]
+    rw [← hpop]
     exact (Layout.ofJson_lt hof).1 h (by rw [hun]; simp)
   have hsize := loadPublic_size (loadPublic_row hl) hnone hnl
-  rw [hpn] at hsize hdig
+  rw [← hpn] at hsize hdig
   refine ⟨nl, hnl, hlt, by simpa [Circuit.outWords] using hsize, ?_⟩
-  rw [htc, drawn_digests hof hnone hdr, hpr, ← hdig]
+  rw [htc, hdigests hnone, hpr, ← hdig]
   simp
 
 end FlockArgument
