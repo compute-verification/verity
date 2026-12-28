@@ -29,130 +29,8 @@ def tileTickets (r : UnitRecord) (den : ℕ) (rows cols : List ℕ) : ℕ :=
 
 /-- **`load` holds a pass to its commitment's count of tiles** (`Load.lean`'s last refusal). -/
 theorem load_count {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load coins man = .ok p) :
-    p.tileCount = p.count := by
-  unfold load at h
-  obtain ⟨u0, hman, h⟩ := bind_ok h
-  cases hd : passesDistinct [man] with
-  | some w => simp [throwRefusal, hd] at h
-  | none =>
-  rw [throwRefusal.eq_def, hd] at h
-  obtain ⟨scheme, hsch, h⟩ := bind_ok h
-  obtain ⟨mj, hmj, h⟩ := bind_ok h
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder at h
-  split at h
-  case h_2 => cases h
-  rename_i usA
-  obtain ⟨us, hus, h⟩ := bind_ok h
-  cases hus
-  dsimp (config := { zeta := false, zetaDelta := true }) only at h
-  obtain ⟨matmuls, hmm, h⟩ := bind_ok h
-  obtain ⟨wj, hwj, h⟩ := bind_ok h
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder at h
-  split at h
-  case h_2 => cases h
-  rename_i kv
-  obtain ⟨weights, hweights, h⟩ := bind_ok h
-  cases hweights
-  dsimp (config := { zeta := false, zetaDelta := true }) only at h
-  obtain ⟨roots, hroots, h⟩ := bind_ok h
-  split at h
-  case h_2 => cases h
-  rename_i openingJ hoj
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder cj lv jo at h
-  generalize hb : lv = b at h
-  obtain ⟨opening, h⟩ : ∃ opening, jo opening = .ok p := by
-    split at h
-    all_goals (split at h; rotate_left; cases h; obtain ⟨o', ho', h⟩ := bind_ok h; cases ho'; exact ⟨_, h⟩)
-  dsimp (config := { zeta := false }) only [jo] at h
-  simp (config := { zeta := false }) only [hb] at h
-  generalize hc : cj = co at h
-  cases co with
-  | none => cases h
-  | some claimedJ =>
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder jc at h
-  obtain ⟨claimed, h⟩ : ∃ claimed, jc claimed = .ok p := by
-    split at h
-    all_goals (split at h; rotate_left; cases h; obtain ⟨o', ho', h⟩ := bind_ok h; cases ho'; exact ⟨_, h⟩)
-  dsimp (config := { zeta := false }) only [jc] at h
-  extract_lets -underBinder same jsame at h
-  split at h
-  · cases h
-  dsimp (config := { zeta := false }) only [jsame] at h
-  extract_lets -underBinder jw at h
-  split at h
-  · cases h
-  dsimp (config := { zeta := false }) only [jw] at h
-  extract_lets -underBinder ws jws at h
-  split at h
-  · cases h
-  dsimp (config := { zeta := false }) only [jws] at h
-  extract_lets -underBinder jwr at h
-  obtain ⟨weightsRoot, hwr, h⟩ : ∃ r, PouwCommit.weightsRoot roots = .ok r ∧ jwr r = .ok p := by
-    split at h
-    · rename_i hw
-      obtain ⟨o', ho', h⟩ := bind_ok h
-      cases ho'
-      exact ⟨_, hw, h⟩
-    · cases h
-  dsimp (config := { zeta := false }) only [jwr] at h
-  extract_lets -underBinder jsalt at h
-  obtain ⟨salt, hsalt, h⟩ : ∃ s, (∀ c, coins = .inproc c → ∃ o, epochSalt c o weightsRoot = .ok (.ok s)) ∧
-      jsalt s = .ok p := by
-    split at h
-    all_goals first
-      | cases h
-      | (split at h <;> first
-          | cases h
-          | (rename_i hes
-             obtain ⟨o', ho', h⟩ := bind_ok h
-             cases ho'
-             exact ⟨_, (fun c hc => by first | (cases hc; exact ⟨_, hes⟩) | (cases hc)), h⟩))
-  dsimp (config := { zeta := false }) only [jsalt] at h
-  extract_lets -underBinder jsl at h
-  split at h
-  · cases h
-  dsimp (config := { zeta := false }) only [jsl] at h
-  extract_lets -underBinder wj at h
-  obtain ⟨records, hrecords, h⟩ := bind_ok h
-  obtain ⟨splits, hsplits, h⟩ := bind_ok h
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder jcr at h
-  split at h
-  · cases h
-  rename_i hcr
-  dsimp (config := { zeta := false }) only [jcr] at h
-  obtain ⟨pubj, hpubj, h⟩ := bind_ok h
-  obtain ⟨published, hpub, h⟩ := bind_ok h
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder jrr at h
-  split at h
-  · cases h
-  rename_i hroot
-  dsimp (config := { zeta := false }) only [jrr] at h
-  obtain ⟨u0, hy, h⟩ := bind_ok h
-  obtain ⟨rootsA, hrootsA, h⟩ := bind_ok h
-  obtain ⟨c, hc, h⟩ := bind_ok h
-  obtain ⟨rootj, hrootj, h⟩ := bind_ok h
-  obtain ⟨root, hroot', h⟩ := bind_ok h
-  obtain ⟨countj, hcountj, h⟩ := bind_ok h
-  try dsimp (config := { zeta := false }) only at h
-  split at h
-  case h_2 => cases h
-  rename_i count hcount
-  obtain ⟨yRoots, hyRoots, h⟩ := bind_ok h
-  obtain ⟨u1, hdomain, h⟩ := bind_ok h
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder pp at h
-  split at h
-  · cases h
-  rename_i hne
-  have hp : pp = p := Except.ok.inj h
-  subst hp
-  simpa using hne
+    p.tileCount = p.count :=
+  (load_ok h).count
 
 /-- `Pass.tile?`'s loop as a recursion over the records with their places, from the id `b` the first one starts at. -/
 def tileGo (G : UnitRecord → List (List ℕ × List ℕ)) (tid : ℕ) : List (UnitRecord × ℕ) → ℕ → Option (ℕ × List ℕ × List ℕ)
@@ -238,13 +116,8 @@ theorem tile?_mem {p : Pass} {tid pos : ℕ} {rows cols : List ℕ} (h : p.tile?
   rw [getElem!_def, hr]
   exact List.mem_of_getElem? hr
 
-theorem foldl_add {α : Type} (f : α → ℕ) : ∀ (l : List α) (a : ℕ),
-    l.foldl (fun n x => n + f x) a = a + (l.map f).sum
-  | [], a => by simp
-  | x :: l, a => by rw [List.foldl_cons, foldl_add f l, List.map_cons, List.sum_cons]; omega
-
 theorem tileCount_cells (p : Pass) : (cellsOf p).length = p.tileCount := by
-  rw [Pass.tileCount, foldl_add, cellsOf, List.length_flatMap]
+  rw [Pass.tileCount, _root_.Pouw.PearlPlus.Bridge.NoiseProofs.foldl_add, cellsOf, List.length_flatMap]
   simp only [List.length_map, Nat.zero_add]
   rw [show (fun a : UnitRecord × ℕ => (p.scheme.tiles a.1.matmul.m a.1.matmul.n).length) =
     (fun r => (p.scheme.tiles r.matmul.m r.matmul.n).length) ∘ Prod.fst from rfl, ← List.map_map, List.zipIdx_map_fst]
@@ -351,7 +224,7 @@ theorem ids_range {α β : Type} (G : α → List β) (O : List ℕ) : ∀ (rs :
 
 theorem sum_lengths (p : Pass) :
     (p.records.map fun r => (p.scheme.tiles r.matmul.m r.matmul.n).length).sum = (cellsOf p).length := by
-  rw [tileCount_cells, Pass.tileCount, foldl_add, Nat.zero_add]
+  rw [tileCount_cells, Pass.tileCount, _root_.Pouw.PearlPlus.Bridge.NoiseProofs.foldl_add, Nat.zero_add]
 
 theorem wsAt_fst (p : Pass) (i : ℕ) :
     (wsAt p i).map (·.1) = (List.range (cellsOf p).length).map (Prod.mk i) := by
