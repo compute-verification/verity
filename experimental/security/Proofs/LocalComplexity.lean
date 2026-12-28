@@ -1,7 +1,24 @@
 import security.Definitions.LocalComplexity
-import security.Proofs.Boolean
+import security.Proofs.Unroll
 
 set_option autoImplicit false
+namespace Verity.Program
+/-- The same execution gives the actual circuit, trace, replies and work. -/
+theorem Description.circuit {p : Description}
+    {x : List Bool} {h : Snapshot BitOp}
+    (ok : p.run x = some h) :
+    h.2.trace = List.ofFn (h.2.assigned.trace BitOp.eval) ∧
+    h.2.sent = List.ofFn (h.2.assigned.trace BitOp.eval ∘ h.2.circuit.output) ∧
+    h.2.work = h.2.assigned.work := by
+  unfold Description.run at ok
+  split at ok
+  · contradiction
+  have valid := closed_valid ok
+  exact ⟨congrArg List.ofFn (h.2.evaluates _ valid).symm,
+    (h.2.execution _ valid).symm, h.2.work_eq⟩
+
+end Verity.Program
+
 namespace Verity.LocalComplexity
 open Program
 
@@ -77,11 +94,26 @@ private theorem payload (p : List Span) : (positions p).length ≤ (encode p).le
     simp only [positions,encode,List.flatMap_cons,List.length_append,List.length_range'] at *
     omega
 
-variable {F : Boolean} {τ y : List Bool} {c k n b m : Nat} {S T : List Nat} {ps qs : Cover}
+variable {F : Description} {τ y : List Bool} {c k n b m : Nat} {S T : List Nat} {ps qs : Cover}
+
+/-- Fix the program bits once. The varying input pays k, while the
+    computation recorded by the executor must meet the work bound c. -/
+theorem K_le_iff_U : K_le F c y k ↔
+    ∃ x : List Bool, x.length ≤ k ∧ ∃ h, U F.encode x = some h ∧
+      h.2.assigned.work ≤ c ∧
+      List.ofFn (h.2.assigned.trace BitOp.eval ∘ h.2.circuit.output) = y := by
+  simp only [U_encode]
+  constructor
+  · rintro ⟨x,bits,h,ok,cost,out⟩
+    obtain ⟨_,sent,work⟩ := Description.circuit ok
+    exact ⟨x,bits,h,ok,work ▸ cost,sent.symm.trans out⟩
+  · rintro ⟨x,bits,h,ok,cost,out⟩
+    obtain ⟨_,sent,work⟩ := Description.circuit ok
+    exact ⟨x,bits,h,ok,work.symm ▸ cost,sent.trans out⟩
 
 theorem K_le.output (h : K_le F c y k) : y.length ≤ c := by
-  obtain ⟨_,_,⟨_,_⟩,ok,work,rfl⟩ := h
-  exact Nat.le_trans (Boolean.valid ok).2 work
+  obtain ⟨_,_,⟨_,_⟩,_,work,rfl⟩ := h
+  exact Nat.le_trans (Nat.le_add_left _ _) work
 
 /-- Every requested gate occurs with its evaluated value in some block. -/
 theorem Covers.value {Op : Nat → Type} {C : CircuitDescription Op} {v : C.Trace}
@@ -207,7 +239,7 @@ theorem N_bounds (h : N F c k τ = some n) :
   obtain ⟨b,eq,le⟩ := minimum_le total
   exact ⟨b,eq,le,work⟩
 
-theorem empty (F : Boolean) (c k : Nat) : N F c k [] = some 0 ∧ sumK F c [] = some 0 := by
+theorem empty (F : Description) (c k : Nat) : N F c k [] = some 0 ∧ sumK F c [] = some 0 := by
   have nil : Covers F c [] (List.range 0) [] := by simp [Covers]
   exact ⟨minimum_some.mpr ⟨⟨[],nil,by simp,by simp⟩,fun _ _ => Nat.zero_le _⟩,
     minimum_some.mpr ⟨⟨[],nil,by simp⟩,fun _ _ => Nat.zero_le _⟩⟩

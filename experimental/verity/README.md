@@ -26,14 +26,27 @@ Each check takes one message and returns one result. It can contain many parties
 
 A protocol can use `letMany` when several consumers need different parts of one result. For example, SPOT prepares a list once. The capacity check reads its length and each proof reads its own statement. Putting the same function inside several callbacks would run it separately in each callback. A [wire function](protocols/Dataflow.lean) can read only the supplied inputs. It cannot request randomness, obtain private input or send a message. Circuit graphs use `GatesOnly` so every computation has to be expressed as gates.
 
+### Bit programs
+
+A [program](circuits/Program.lean) is a dataflow graph. Inputs supply bits, NAND computes a new bit, `cond` chooses a continuation, and `scan` applies a body to a fixed number of items. Outputs refer to earlier wires. The [executable examples](../security/Proofs/Examples/Scan.lean) include parity, sharing a computed bit and reusing a scan body.
+
+1. **Describe.** A compact [description](circuits/ProgramCode.lean) names wires by index. Definitions can use earlier definitions, with index zero naming the most recent. A scan names its body once, supplies initial carry wires, and reads consecutive groups of items. The first results update the carry. Remaining results are collected in order. Empty carry gives a map.
+2. **Link.** `Description.link` checks wire indices, branch results, arities and scan ranges, then returns a graph. The main body starts with the constants zero and one and emits its outputs explicitly. `U p x` takes the binary description and input separately. `U_encode` proves that encoding a description and passing it to `U` gives exactly `Description.run`, including failures.
+3. **Run.** `start` folds the graph, pausing at each input or output. An interactive run resumes on a matching event. A closed run supplies only external input and consumes it exactly. Both record the same kind of history. [Lean proves](../security/Proofs/Unroll.lean) that earlier gates, choices and messages survive resumption.
+
+The program bits include constants specified by the program, wiring and loop counts. For [local complexity](../security/Definitions/README.md#local-complexity-of-one-trace), fix the description before measuring any input. Each NAND, reached conditional and output bit costs one unit. Parsing, linking and traversing static wiring have no separate charge. This is a logical work model. Estimating interpreter or hardware overhead requires calibration.
+
+### What a conditional costs
+
 Consider [choosing between two computations](../evidence/Examples/Rounds/Dataflow.lean) when one private input is unavailable. The interpretation of `cond` matters.
 
-* [Fixed circuit](circuits/Dataflow.lean). Emit both arms and a selector gate for each output. Charge for both arms. For total Boolean operations, selecting after evaluation yields the same bits as evaluating the chosen arm.
+* [Program](circuits/Program.lean). Execute only the chosen arm. Record which wire controlled the choice. Returning a wire twice reuses its value.
+* [Fixed circuit](circuits/Dataflow.lean). Emit both arms. Selecting $m>0$ wires uses $1+3m$ additional NANDs, sharing the inverted selector. An empty result needs no selection gates.
 * [Protocol](runtime/Runtime.lean). Deliver the one-bit decision to the parties in either arm. Only the chosen arm makes requests. A missing or malformed selector disables both arms. Independent work continues. The caller supplies the delivery callback. It sees the decision and must respect its recipient list.
 
 For a loop of at most $n$ iterations, `repeatWhen` takes one enable bit per position. If the intended count is $k$, the caller checks $k \le n$ and derives each bit as $i < k$. The [composition laws](../security/Proofs/Dataflow.lean) prove the resulting Boolean state equals $k$ iterations. If the prover supplies the bits, the verifier still needs to check their relationship to the claimed count. In a protocol, observing these decisions can reveal $k$.
 
-The security model quantifies over [arbitrary prover programs](../security/Definitions/Computation.lean). A developer may implement the prover independently of these constructors.
+The security model quantifies over [prover graphs](circuits/Program.lean) for a supplied gate basis. The fixed reference program for local complexity uses NAND. A protocol action may still call a high-level Lean function. Counting actions says nothing about its NAND cost.
 
 ## How parties compose
 

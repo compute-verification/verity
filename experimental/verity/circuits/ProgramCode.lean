@@ -1,0 +1,294 @@
+import verity.circuits.Program
+
+set_option autoImplicit false
+namespace Verity.Program
+private abbrev Graph := Dataflow (Node BitOp) GatesOnly
+
+/-! A program is a finite sequence of definitions and a main expression.
+Each definition can use only earlier ones. Definition 0 is the nearest.
+Within a definition, number wires from zero starting with the parameters.
+Main starts with the two constants. Input and output cross the external interface.
+Each result list only specifies the internal output wires of a definition. -/
+inductive Body where
+  | result (wires : List Nat)
+  | input (k : Body)
+  | nand (i j : Nat) (k : Body)
+  | cond (test yes no : Nat) (args : List Nat) (k : Body)
+  | output (i : Nat) (k : Body)
+  | scan (count body : Nat) (init : List Nat) (base : Nat) (k : Body)
+  deriving Repr, DecidableEq
+
+structure Description where
+  defs : List (Nat × Body)
+  main : Body
+  deriving Repr, DecidableEq
+
+private abbrev Fragment (n : Nat) := Σ r, Graph (Fin n) (Fin r)
+private abbrev Table := List (Σ n, Fragment n)
+
+private def ref (n i : Nat) : Option (Fin n) :=
+  if h : i < n then some ⟨i,h⟩ else none
+
+private def refs (n : Nat) (xs : List Nat) : Option (Fin xs.length → Fin n) :=
+  if h : ∀ i : Fin xs.length, xs.get i < n then some fun i => ⟨_,h i⟩ else none
+
+private def getDef (d : Table) (index n : Nat) : Option (Fragment n) := do
+  let ⟨a,p⟩ ← d[index]?
+  if h : a = n then some (h ▸ p) else none
+
+private def splitIndex {t b : Nat} (i : Fin (t*b)) : Fin t × Fin b :=
+  have pos : 0 < b := by
+    by_cases h : b = 0
+    · subst b
+      have h' := i.isLt
+      simp at h'
+    · omega
+  (⟨_,(Nat.div_lt_iff_lt_mul pos).mpr i.isLt⟩,⟨_,Nat.mod_lt i.val pos⟩)
+
+/-- The first s operands are the carry. The other a operands come
+    from consecutive groups beginning at base. The first s results
+    form the next carry. Collect all b remaining results per iteration. -/
+private def uniform {n s a b : Nat} (t base : Nat) (init : Fin s → Fin n)
+    (fits : base + t*a ≤ n) (body : Graph (Fin (s+a)) (Fin (s+b))) :
+    Graph (Fin n) (Fin (s+t*b)) :=
+  let step : Graph (Fin s ⊕ Fin a) (Fin s ⊕ Fin b) :=
+    (body.rewire (Fin.addCases Sum.inl Sum.inr)).pipe
+      (.ret (Sum.elim (Fin.castAdd b) (Fin.natAdd s)))
+  let item : Fin t × Fin a → Fin n := fun (i,j) =>
+    ⟨base + (i.val*a + j.val), by
+      have h := Nat.mul_le_mul_right a i.isLt
+      rw [Nat.succ_mul] at h
+      omega⟩
+  ((step.scan t).rewire (Sum.elim init item)).pipe
+    (.ret (Fin.addCases Sum.inl (fun j => .inr (splitIndex j))))
+
+private def loop (d : Table) (n t id : Nat) (args : List Nat) (base : Nat) :
+    Option (Fragment n) := do
+  let ⟨a,r,body⟩ ← d[id]?
+  let some init := refs n args | none
+  let s := args.length
+  if fits : s ≤ a ∧ s ≤ r ∧ base + t*(a-s) ≤ n then
+    have e : s + (a-s) = a := by omega
+    have f : s + (r-s) = r := by omega
+    let g := (body.rewire (Fin.cast e.symm)).pipe (.ret (Fin.cast f))
+    return ⟨_, uniform t base init fits.2.2 g⟩
+  else none
+
+private def Body.link (d : Table) : Body → (n : Nat) → Option (Fragment n)
+  | .result xs, n => do
+    let some w := refs n xs | none
+    return ⟨_, .ret w⟩
+  | .input k, n => do
+    let ⟨o,q⟩ ← k.link d (n+1)
+    return ⟨o,Program.input .external q⟩
+  | .nand i j k, n => do
+    let ⟨o,q⟩ ← k.link d (n+1)
+    let some i := ref n i | none
+    let some j := ref n j | none
+    return ⟨o,Dataflow.step (.gate .nand) #v[i,j] q⟩
+  | .output i k, n => do
+    let ⟨o,q⟩ ← k.link d n
+    let some a := ref n i | none
+    return ⟨o,Program.output a q⟩
+  | .cond i yes no args k, n => do
+    let ⟨a,t⟩ ← getDef d yes args.length
+    let ⟨b,f⟩ ← getDef d no args.length
+    let some w := refs n args | none
+    let some j := ref n i | none
+    let ⟨o,q⟩ ← k.link d (n+a)
+    if h : a = b then
+      return ⟨o,.cond j (t.rewire w) ((f.rewire w).pipe (.ret (Fin.cast h)))
+        (q.rewire (Fin.addCases Sum.inl Sum.inr))⟩
+    else none
+  | .scan count body init base k, n => do
+    let ⟨a,p⟩ ← loop d n count body init base
+    let ⟨o,q⟩ ← k.link d (n+a)
+    return ⟨o,p.append q⟩
+
+def Description.link (p : Description) : Option (Program BitOp 2) := do
+  let d ← p.defs.foldlM (init := ([] : Table)) fun table (n,code) => do
+    return ⟨n,← code.link table n⟩ :: table
+  let ⟨o,g⟩ ← p.main.link d 2
+  if h : o = 0 then return g.pipe (.ret (Fin.cast h.symm)) else none
+
+
+def Description.run (p : Description) (x : List Bool) :=
+  match p.link with
+  | none => none
+  | some g => closed g x
+
+/-- Self-delimiting base two. Zero ends the word. For n+1, emit the
+    low bit of n after a continuation bit and recurse on n / 2. -/
+def number : Nat → List Bool
+  | 0 => [false]
+  | n+1 => true :: (n % 2 == 1) :: number (n / 2)
+
+/-! A concrete prefix code. Each instruction uses three tag bits.
+    Each integer uses the existing self-delimiting code for wire indices and trace positions.
+    Each variable-length list has a continuation bit per entry and a stop bit. -/
+abbrev Word := List Bool
+
+private def numbers : List Nat → Word
+  | [] => [false]
+  | i :: is => true :: (number i ++ numbers is)
+
+def Body.bits : Body → Word
+  | .result xs => false :: false :: false :: numbers xs
+  | .input k => false :: false :: true :: k.bits
+  | .nand i j k => false :: true :: true :: (number i ++ number j ++ k.bits)
+  | .cond i y z xs k => true :: false :: true ::
+      (number i ++ number y ++ number z ++ numbers xs ++ k.bits)
+  | .output i k => true :: true :: false :: (number i ++ k.bits)
+  | .scan t b init base k => true :: true :: true ::
+      (number t ++ number b ++ numbers init ++ number base ++ k.bits)
+
+namespace Description
+
+def encode (p : Description) : Word :=
+  p.defs.foldr (fun (a,d) s => true :: (number a ++ d.bits ++ s)) (false :: p.main.bits)
+
+private def num : Word → Option (Nat × Word)
+  | false :: s => some (0,s)
+  | true :: bit :: s => do
+    let (n,s) ← num s
+    return (2*n + (if bit then 1 else 0) + 1,s)
+  | _ => none
+
+private def numsAux : Nat → Word → Option (List Nat × Word)
+  | _+1, false :: s => some ([],s)
+  | f+1, true :: s => do
+    let (n,s) ← num s
+    let (ns,s) ← numsAux f s
+    return (n :: ns,s)
+  | _, _ => none
+
+private def nums (s : Word) := numsAux s.length s
+
+private def parseAux : Nat → Word → Option (Body × Word)
+  | 0, _ => none
+  | f+1, s => do
+    match s with
+    | false :: false :: false :: s =>
+      let (xs,s) ← nums s
+      return (.result xs,s)
+    | false :: false :: true :: s =>
+      let (k,s) ← parseAux f s
+      return (.input k,s)
+    | false :: true :: true :: s =>
+      let (i,s) ← num s
+      let (j,s) ← num s
+      let (k,s) ← parseAux f s
+      return (.nand i j k,s)
+    | true :: false :: true :: s =>
+      let (i,s) ← num s
+      let (y,s) ← num s
+      let (z,s) ← num s
+      let (xs,s) ← nums s
+      let (k,s) ← parseAux f s
+      return (.cond i y z xs k,s)
+    | true :: true :: false :: s =>
+      let (i,s) ← num s
+      let (k,s) ← parseAux f s
+      return (.output i k,s)
+    | true :: true :: true :: s =>
+      let (t,s) ← num s
+      let (b,s) ← num s
+      let (init,s) ← nums s
+      let (base,s) ← num s
+      let (k,s) ← parseAux f s
+      return (.scan t b init base k,s)
+    | _ => none
+
+private def parseCode (s : Word) := parseAux s.length s
+
+private def parseDefs : Nat → Word → Option (Description × Word)
+  | f+1, true :: s => do
+    let (a,s) ← num s
+    let (d,s) ← parseCode s
+    let (p,s) ← parseDefs f s
+    return (⟨(a,d) :: p.defs,p.main⟩,s)
+  | _+1, false :: s => do
+    let (k,s) ← parseCode s
+    return (⟨[],k⟩,s)
+  | _, _ => none
+
+def parse (s : Word) := parseDefs s.length s
+
+private theorem num_ok (i : Nat) (s : Word) : num (number i ++ s) = some (i,s) := by
+  induction i using Nat.strongRecOn with
+  | ind i ih =>
+    cases i with
+    | zero => simp [number,num]
+    | succ n =>
+      simp [number, num, ih (n/2) (by omega)]
+      split <;> omega
+
+private theorem nums_ok (ns : List Nat) (s : Word) :
+    nums (numbers ns ++ s) = some (ns,s) := by
+  suffices ∀ f, (numbers ns).length ≤ f → numsAux f (numbers ns ++ s) = some (ns,s) from
+    this _ (by simp)
+  induction ns with
+  | nil => intro f h; cases f <;> simp_all [numsAux, numbers]
+  | cons i ns ih =>
+    intro f h
+    simp [numbers] at h
+    cases f with
+    | zero => omega
+    | succ f => simp [numbers, numsAux, List.append_assoc, num_ok, ih f (by omega)]
+
+private theorem code_ok (p : Body) (s : Word) :
+    parseCode (p.bits ++ s) = some (p,s) := by
+  suffices ∀ f, p.bits.length ≤ f → parseAux f (p.bits ++ s) = some (p,s) from
+    this _ (by simp)
+  induction p with
+  | result xs =>
+    intro f h
+    cases f <;> simp_all [Body.bits, parseAux, nums_ok]
+  | _ =>
+    rename_i ih
+    intro f h
+    simp [Body.bits] at h
+    cases f with
+    | zero => omega
+    | succ f =>
+      simp [Body.bits, parseAux, List.append_assoc, num_ok, nums_ok, ih f (by omega)]
+
+theorem parse_encode (p : Description) (s : Word) :
+    parse (encode p ++ s) = some (p,s) := by
+  suffices ∀ f, (encode p).length ≤ f → parseDefs f (encode p ++ s) = some (p,s) from
+    this _ (by simp)
+  rcases p with ⟨ds,k⟩
+  induction ds with
+  | nil =>
+    intro f h
+    cases f <;> simp_all [encode, parseDefs, code_ok]
+  | cons d ds ih =>
+    rcases d with ⟨a,body⟩
+    intro f h
+    simp [encode] at h
+    cases f with
+    | zero => omega
+    | succ f =>
+      have step := ih f (by simp [encode]; omega)
+      simp [encode] at step
+      simp [encode,parseDefs,List.append_assoc,num_ok,code_ok,step]
+
+theorem unique_split {p q : Description} {x y : Word}
+    (h : encode p ++ x = encode q ++ y) : p = q ∧ x = y := by
+  have eq := parse_encode p x
+  rw [h,parse_encode] at eq
+  exact Prod.mk.inj (Option.some.inj eq.symm)
+
+end Description
+
+/-- Execute a closed program given its exact binary description. -/
+def U (p x : Word) : Option (Snapshot BitOp) := do
+  let (src,[]) ← Description.parse p | none
+  src.run x
+
+theorem U_encode (p : Description) (x : Word) : U p.encode x = p.run x := by
+  have h := Description.parse_encode p []
+  simp only [List.append_nil] at h
+  simp [U,h]
+
+end Verity.Program

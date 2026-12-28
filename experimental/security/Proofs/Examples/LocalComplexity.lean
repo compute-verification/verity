@@ -4,17 +4,16 @@ set_option autoImplicit false
 namespace Verity.Example.LocalComplexity
 open Program Verity.LocalComplexity
 
-private def selectTwice : Boolean :=
-  .receive .external (.compute .nand (fun _ => 2)
-    (.compute .select (fun i => if i == 0 then 2 else if i == 1 then 3 else 1)
-      (.send 4 (.send 4 .halt))))
+private def sharedResult : Description :=
+  ⟨[(2,.result [0]), (2,.result [1])],
+    .input (.nand 2 2 (.cond 2 1 0 [3,1] (.output 4 (.output 4 (.result [])))))⟩
 
-/-- The NAND and selection each cost one gate. Two reads share the
-    selected bit, while both outputs are charged. -/
+/-- One NAND, one conditional and two outputs. Neither control flow
+    nor repeated output adds a gate to the realized circuit. -/
 theorem shared :
-    ((selectTwice.run [true]).map fun t => (t.2.trace,t.2.sent,t.2.operations)) =
-      some ([false,true,true,false,false,false,false],[false,false],4) ∧
-    ((selectTwice.run [false]).map fun t => t.2.sent) = some [true,true] := by decide
+    ((sharedResult.run [true]).map fun t => (t.2.trace,t.2.sent,t.2.work)) =
+      some ([false,true,true,false],[false,false],4) ∧
+    ((sharedResult.run [false]).map fun t => t.2.sent) = some [true,true] := by decide
 
 private def left : List Span := [⟨0,[false]⟩]
 private def right : List Span := [⟨1,[true]⟩]
@@ -30,14 +29,15 @@ theorem malformed : ¬valid τ (left ++ right) ∧ ¬valid τ (left ++ left) ∧
     ¬valid τ [⟨1,[false]⟩] ∧ ¬valid τ [⟨2,[true]⟩] ∧ ¬valid τ [⟨0,[]⟩] := by
   simp [valid,left,right,τ,List.extract]
 
-private def write {n : Nat} (rest : Program BitOp (n+2)) : List Bool → Program BitOp (n+2)
+private def write (rest : Body) : List Bool → Body
   | [] => rest
-  | v :: vs => .send (if v then 1 else 0) (write rest vs)
+  | v :: vs => .output (if v then 1 else 0) (write rest vs)
 
 /-- Input 0 emits position zero with value false. Input 1d emits
     position one with value d. The address and length count as output. -/
-private def F : Boolean :=
-  .receive .external (.branch 2 (.receive .external (write (.send 3 .halt) b)) (write .halt a))
+private def F : Description :=
+  ⟨[(2,.input (write (.output 2 (.result [])) b)), (2,write (.result []) a)],
+    .input (.cond 2 1 0 [0,1] (.result []))⟩
 
 private theorem first : valid τ left ∧ K_le F 8 (encode left) 1 := by
   refine ⟨by simp [valid,τ,left,List.extract],?_⟩
@@ -55,23 +55,32 @@ theorem two_blocks : N_le F 8 2 τ 2 := by
   · exact ⟨[(right,2)],⟨by decide,by simpa using second⟩,by simp,by decide⟩
   · decide
 
+private def report (x : List Bool) :=
+  (F.run x).map fun t => (t.2.work, t.2.sent)
+
+private theorem report_spec (x : List Bool) : report x =
+    match x with
+    | [false] => some (6,a)
+    | [true,d] => some (8,b ++ [d])
+    | _ => none := by
+  match x with
+  | [] | [true] | false :: _ :: _ | true :: _ :: _ :: _ | [false] | [true,_] => rfl
+
 private theorem choices {p : List Span} {c k : Nat} (h : K_le F c (encode p) k) :
     (positions p = [0] ∧ 1 ≤ k ∧ 6 ≤ c) ∨ (positions p = [1] ∧ 2 ≤ k ∧ 8 ≤ c) := by
   obtain ⟨x,bits,t,ok,cost,out⟩ := h
+  have eq := report_spec x
+  rw [report,ok,Option.map_some,out] at eq
   match x with
-  | [] | [true] | false :: _ :: _ | true :: _ :: _ :: _ =>
-    change none = some t at ok
-    contradiction
+  | [] | [true] | false :: _ :: _ | true :: _ :: _ :: _ => contradiction
   | [false] =>
-    rw [show F.run [false] = some ((F.run [false]).get (by decide)) from rfl] at ok
-    cases Option.some.inj ok
-    rw [encode_injective (out.symm.trans format.1.symm)]
-    exact .inl ⟨rfl,bits,cost⟩
+    obtain ⟨work,word⟩ := Prod.mk.inj (Option.some.inj eq)
+    rw [encode_injective (word.trans format.1.symm)]
+    exact .inl ⟨rfl,bits,work ▸ cost⟩
   | [true,d] =>
-    rw [show F.run [true,d] = some ((F.run [true,d]).get (by rfl)) from rfl] at ok
-    cases Option.some.inj ok
-    rw [encode_injective (out.symm.trans (format.2 d).symm)]
-    exact .inr ⟨rfl,bits,cost⟩
+    obtain ⟨work,word⟩ := Prod.mk.inj (Option.some.inj eq)
+    rw [encode_injective (word.trans (format.2 d).symm)]
+    exact .inr ⟨rfl,bits,work ▸ cost⟩
 
 private theorem necessary {ps : Cover} {c : Nat} (h : Covers F c τ (List.range τ.length) ps) :
     3 ≤ (ps.map Prod.snd).sum ∧ 2 ≤ ps.length ∧ 8 ≤ c ∧ ∃ q ∈ ps, 2 ≤ q.2 := by
