@@ -69,14 +69,25 @@ def shapeOf (v : Variant) (st : Setup) (sch : _root_.Flock.Schedule) (extras : A
   { m := st.m, kLog := st.kLog, claims := 2 + extras.size, sched := sch, hashLen := st.merkle.digestLen,
     saltLen := v.saltLen st }
 
+/-- The two claims the sumchecks leave about the table, before the statement's own. -/
+def sumcheckClaims (v : Variant) (st : Setup) (p : v.Proof) (r : Reduced v.Value) : Array Claim :=
+  let zc : ZcOut := { z := r.zerocheck.z, rho := r.zerocheck.rounds, rRest := r.zerocheck.coordinates, vA := 0, vB := 0, vC := 0 }
+  let lc : LcOut := { w := 0, rPrime := r.lincheck.skip, rIn := r.lincheck.rounds }
+  let claims := abcClaims st.m st.kLog zc lc
+  #[{ claims[0]! with value := v.claimed r.w claims[0]! (v.inner p).ringSwitches[0]! },
+    { claims[1]! with value := v.claimed r.c claims[1]! (v.inner p).ringSwitches[1]! }]
+
+def startOf (spec : SessionSpec) (r : Nat) (stream : StreamRec) : Transcript :=
+  Transcript.init stream.rounds (spec.domain spec.tables[0]! r).toUTF8
+
 def consumed (spec : SessionSpec) (r : Nat) (stream : StreamRec) (tr : Transcript) : V Unit :=
   if tr.k != stream.rounds.size then
     throw s!"S15/R2: {repName spec r}: {stream.rounds.size - tr.k} recorded rounds were never consumed"
   else pure ()
 
 def rootOk (v : Variant) (spec : SessionSpec) (r : Nat) (p : v.Proof) (sess : RunRecord) : V ByteArray :=
-  if (v.cap p).foldl (· ++ ·) ByteArray.empty != sess.rootB[0]! then
+  if (v.inner p).cap.foldl (· ++ ·) ByteArray.empty != sess.rootB[0]! then
     throw s!"S16/R1: {repName spec r}: the proof's cap is not the committed root_B"
-  else pure ((v.cap p).foldl (· ++ ·) ByteArray.empty)
+  else pure ((v.inner p).cap.foldl (· ++ ·) ByteArray.empty)
 
 end Verity.Flock.Argument.Verifier

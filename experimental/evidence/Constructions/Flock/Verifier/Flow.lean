@@ -45,6 +45,12 @@ def ternary (name : String) (a₁ a₂ a₃ b : K)
   ⟨name,fun x => do
     let u ← (x 0).as a₁; let v ← (x 1).as a₂; let w ← (x 2).as a₃; Sigma.mk b <$> f u v w⟩
 
+def quaternary (name : String) (a₁ a₂ a₃ a₄ b : K)
+    (f : ty a₁ → ty a₂ → ty a₃ → ty a₄ → Except String (ty b)) : Step ty 4 :=
+  ⟨name,fun x => do
+    let u ← (x 0).as a₁; let v ← (x 1).as a₂; let w ← (x 2).as a₃; let z ← (x 3).as a₄
+    Sigma.mk b <$> f u v w z⟩
+
 end Step
 end Kinds
 
@@ -52,13 +58,17 @@ theorem ok_bind {ε α β : Type} (a : α) (f : α → Except ε β) : (Except.o
 theorem error_bind {ε α β : Type} (e : ε) (f : α → Except ε β) : (Except.error e >>= f) = .error e := rfl
 
 section Arguments
-variable {α : Type} (a b c : α)
+variable {α : Type} (a b c d : α)
 @[simp] theorem get_one : (#v[a]).get 0 = a := rfl
 @[simp] theorem get_two_first : (#v[a,b]).get 0 = a := rfl
 @[simp] theorem get_two_second : (#v[a,b]).get 1 = b := rfl
 @[simp] theorem get_three_first : (#v[a,b,c]).get 0 = a := rfl
 @[simp] theorem get_three_second : (#v[a,b,c]).get 1 = b := rfl
 @[simp] theorem get_three_third : (#v[a,b,c]).get 2 = c := rfl
+@[simp] theorem get_four_first : (#v[a,b,c,d]).get 0 = a := rfl
+@[simp] theorem get_four_second : (#v[a,b,c,d]).get 1 = b := rfl
+@[simp] theorem get_four_third : (#v[a,b,c,d]).get 2 = c := rfl
+@[simp] theorem get_four_fourth : (#v[a,b,c,d]).get 3 = d := rfl
 end Arguments
 
 /-- A local computation: Core's dataflow over named steps. Every computation
@@ -133,7 +143,58 @@ theorem Flow.eval_loop [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool
   simp only [Function.comp_apply]
   split <;> rfl
 
+/-- Run a graph on the wires `reads` names and bind its results where `out`
+    says. The graph's own wires stay inside it. -/
+def Flow.sub {J R : Type} (p : Flow ty J R) (reads : J → I) (out : I → Option R)
+    (rest : Flow ty I O) : Flow ty I O :=
+  (p.rewire reads).plug (rest.rewire fun i => match out i with
+    | some r => .inr r
+    | none => .inl i)
+
+theorem Flow.eval_sub {J R : Type} (truth : Val ty → Option Bool) (p : Flow ty J R) (reads : J → I)
+    (out : I → Option R) (rest : Flow ty I O) (x : I → Val ty) :
+    Flow.eval truth (Flow.sub p reads out rest) x =
+      Flow.eval truth p (x ∘ reads) >>= fun y =>
+        Flow.eval truth rest fun i => match out i with
+          | some r => y r
+          | none => x i := by
+  simp only [Flow.sub,Flow.eval,Dataflow.foldM_plug,Dataflow.foldM_rewire]
+  congr 1
+  funext y
+  congr 1
+  funext i
+  simp only [Function.comp_apply]
+  split <;> rfl
+
+/-- Rewrite a graph's evaluation to the sequence of its steps, down to the
+    next loop or subgraph. The arguments are the wires' values. -/
+macro "evaluate" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
+  `(tactic| simp only [Flow.eval_bind,Flow.eval_ret,Step.const,Step.unary,Step.binary,Step.ternary,Step.quaternary,
+    Function.comp_def,bound,Val.as_mk,get_one,get_two_first,get_two_second,get_three_first,get_three_second,
+    get_three_third,get_four_first,get_four_second,get_four_third,get_four_fourth,reduceCtorEq,↓reduceIte,
+    bind_assoc,pure_bind,map_eq_pure_bind,$args,*])
+
 /-- The names of the steps, in the order the graph lists them. -/
 def Flow.names (p : Flow ty I O) : List String := p.operations.map fun s => s.2.name
+
+section Names
+theorem operations_plug {Op : Nat → Type _} {W : Nat → Type → Type} {I J O : Type} (p : Dataflow Op W I J)
+    (q : Dataflow Op W (I ⊕ J) O) : (p.plug q).operations = p.operations ++ q.operations := by
+  induction p generalizing O <;> simp_all [Dataflow.plug,Dataflow.operations,Dataflow.operations_rewire]
+
+theorem operations_pipe {Op : Nat → Type _} {W : Nat → Type → Type} {I J O : Type} (p : Dataflow Op W I J)
+    (q : Dataflow Op W J O) : (p.pipe q).operations = p.operations ++ q.operations := by
+  induction p <;> simp_all [Dataflow.pipe,Dataflow.operations,Dataflow.operations_rewire]
+
+theorem names_ret (refs : O → I) : Flow.names (Dataflow.ret refs : Flow ty I O) = [] := rfl
+
+theorem names_bind [DecidableEq I] {n : Nat} (w : I) (s : Step ty n) (args : Vector I n) (rest : Flow ty I O) :
+    Flow.names (Flow.bind w s args rest) = s.name :: Flow.names rest := by
+  simp [Flow.names,Flow.bind,Dataflow.operations,Dataflow.operations_rewire]
+
+theorem names_sub {J R : Type} (p : Flow ty J R) (reads : J → I) (out : I → Option R) (rest : Flow ty I O) :
+    Flow.names (Flow.sub p reads out rest) = Flow.names p ++ Flow.names rest := by
+  simp [Flow.names,Flow.sub,operations_plug,Dataflow.operations_rewire]
+end Names
 
 end Verity.Local

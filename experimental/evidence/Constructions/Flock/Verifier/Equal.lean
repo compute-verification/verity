@@ -13,8 +13,10 @@ variable (v : Variant)
 /-- The work of one repetition, as Core lists a graph's operations. -/
 theorem rep_names (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     Flow.names (rep v spec st sch r) =
-      ["stream","link claims","decode","admit","sumchecks","ring switch","opening","close","consumed","root"] := by
-  simp [Flow.names,rep,Flow.bind,Dataflow.operations,Dataflow.operations_rewire,Step.unary,Step.binary,Step.ternary]
+      ["stream","link claims","decode","admit","start"] ++ Flow.names (sumcheckFlow v (v.held st sch.1) (v.reducing st)) ++
+      ["claims","ring switch","opening","close","consumed","root"] := by
+  simp only [rep,names_bind,names_sub,names_ret,Step.unary,Step.binary,Step.ternary,List.cons_append,
+    List.nil_append]
 
 /-- One repetition's check as the steps in sequence. -/
 def repCheck (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat)
@@ -23,8 +25,8 @@ def repCheck (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × N
   let extras ← st.extra sess.points
   let p ← v.decode (shapeOf v st sch.1 extras) files[r]!
   v.admit st sch.1 p
-  let red ← (v.reduce st sch.1 p).run (Transcript.init stream.rounds (spec.domain spec.tables[0]! r).toUTF8)
-  let sw ← (ringSwitch st.m (v.claims st p red.1 ++ extras) (v.switches p)).run red.2
+  let red ← (sumchecks (v.held st sch.1) (v.reducing st) (v.pads p) (v.inner p)).run (startOf spec r stream)
+  let sw ← (ringSwitch st.m (sumcheckClaims v st p red.1 ++ extras) (v.inner p).ringSwitches).run red.2
   let op ← (v.opening st sch r p sw.1).run sw.2
   let tr ← (·.2) <$> (v.close st sch.1 p red.1 op.1).run op.2
   consumed spec r stream tr
@@ -35,9 +37,10 @@ theorem rep_eval (truth : Val (Kind.type v) → Option Bool) (spec : SessionSpec
     (x : RepWire → Val (Kind.type v)) (hs : x .session = ⟨.session,sess⟩) (hf : x .files = ⟨.files,files⟩) :
     Flow.eval truth (rep v spec st sch r) x =
       (fun cap _ => (⟨.bytes,cap⟩ : Val (Kind.type v))) <$> repCheck v spec st sch r sess files := by
-  simp only [rep,Flow.eval_bind,Flow.eval_ret,Step.unary,Step.binary,Step.ternary,Function.comp_def,
-    bound,hs,hf,Val.as_mk,repCheck,get_one,get_two_first,get_two_second,get_three_first,get_three_second,
-    get_three_third,reduceCtorEq,↓reduceIte,bind_assoc,pure_bind,map_eq_pure_bind]
+  evaluate [rep,repCheck,Flow.eval_sub,hs,hf]
+  refine bind_congr fun stream => bind_congr fun extras => bind_congr fun p => bind_congr fun _ => ?_
+  rw [sumcheckFlow_eval v truth _ _ p (startOf spec r stream) _ rfl rfl]
+  evaluate [hs,sumcheckLeaves,settled]
   rfl
 
 theorem item_eval {X Y : Type} (truth : Val (Kind.type v) → Option Bool) (p : Flow (Kind.type v) X Y)
@@ -70,12 +73,9 @@ theorem session_eval {O : Type} (truth : Val (Kind.type v) → Option Bool) (spe
   unfold session sessionCheck
   cases h : v.schedule st with
   | error e =>
-    simp only [Flow.eval_bind,Step.unary,Step.const,Function.comp_def,bound,hr,Val.as_mk,get_one,
-      reduceCtorEq,↓reduceIte,bind_assoc,pure_bind,map_eq_pure_bind,error_bind]
+    evaluate [hr,error_bind]
   | ok sch =>
-    simp only [Flow.eval_bind,Flow.eval_loop,Step.unary,Step.binary,Step.const,Function.comp_def,bound,hr,hp,Val.as_mk,get_one,
-      get_two_first,get_two_second,ok_bind,
-      reduceCtorEq,↓reduceIte,bind_assoc,pure_bind,map_eq_pure_bind]
+    evaluate [Flow.eval_loop,hr,hp,ok_bind]
     refine bind_congr fun _ => bind_congr fun _ => bind_congr fun sess => bind_congr fun _ => bind_congr fun _ =>
       bind_congr fun _ => bind_congr fun _ => ?_
     simp only [Dataflow.iterateM,item_eval,Function.comp_def,Sum.elim_inr,bind_assoc,pure_bind]
@@ -99,12 +99,11 @@ def decisionCheck (s : Setting) (messages : List Rounds.Message) : V Unit := do
 theorem decide_eq_check (s : Setting) (messages : List Rounds.Message) :
     decide v s messages = decisionCheck v s messages := by
   unfold decide decision decisionCheck
-  simp only [Flow.eval_bind,Step.unary,Step.binary,Function.comp_def,bound,start,Val.as_mk,get_one,
-    get_two_first,get_two_second,reduceCtorEq,↓reduceIte,bind_assoc,pure_bind,map_eq_pure_bind]
+  evaluate [start]
   refine bind_congr fun m => bind_congr fun proofs => bind_congr fun text => bind_congr fun _ => ?_
   cases h : Plain.setupWith v.zk v.tags s.profile s.sample with
   | error e =>
-    simp only [Flow.eval_bind,Step.const,map_eq_pure_bind,error_bind]
+    simp only [Flow.eval_bind,error_bind]
   | ok r =>
     obtain ⟨spec,t⟩ := r
     simp only [ok_bind]

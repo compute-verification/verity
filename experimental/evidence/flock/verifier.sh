@@ -10,14 +10,23 @@ trap 'rm -rf "$work"' EXIT
 (cd "$verifier" && lake build Flock.RecVStar Flock.Refusals Flock.ZkServer.Coins Flock.WitnessZk Flock.With.Verify \
   Flock.PortRoots Flock.ZkServer.SessionPlan | tail -1)
 export LEAN_PATH="$work:$(find "$ref/verity" -path '*/.lake/build/lib/lean' -type d | paste -sd:)"
-check() {
-  local m
+# One make rule per module, from its imports, so independent modules compile together.
+rule() {
+  local m deps=
+  [[ -z "${seen[$1]:-}" ]] || return 0
+  seen[$1]=1
   for m in $(sed -n 's/^import \(\(verity\|security\|evidence\)\.[^ ]*\).*/\1/p' "${1//.//}.lean"); do
-    [[ -f "$work/${m//.//}.olean" ]] || check "$m"
+    deps+=" $work/${m//.//}.olean"
+    rule "$m"
   done
   mkdir -p "$work/$(dirname "${1//.//}")"
-  lean -DwarningAsError=true -o "$work/${1//.//}.olean" "${1//.//}.lean"
+  printf '%s:%s\n\tlean -DwarningAsError=true -o $@ %s\n' "$work/${1//.//}.olean" "$deps" "${1//.//}.lean" >> "$work/rules"
 }
-modules=(evidence.Constructions.Flock.Verifier.{Flow,Variant,Steps,Decision,Equal,PlainEqual,MaskedEqual,MerklePath})
-for m in "${modules[@]}"; do check "$m"; done
+declare -A seen
+modules=(evidence.Constructions.Flock.Verifier.{Flow,Carry,Held,Sumchecks,PlainSumchecks,MaskedSumchecks,Variant,Steps,\
+SumcheckGraph,Decision,Equal,PlainEqual,MaskedEqual,MerklePath})
+for m in "${modules[@]}"; do rule "$m"; done
+oleans=("${modules[@]//.//}")
+oleans=("${oleans[@]/%/.olean}")
+make -s -j"$(nproc)" -f "$work/rules" "${oleans[@]/#/$work/}"
 bash audit.sh "${modules[@]}"

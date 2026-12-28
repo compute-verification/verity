@@ -8,11 +8,6 @@ namespace Verity.Flock.Argument.Verifier
 open _root_.Flock
 open Lean (Json)
 
-/-- The two masked claims with the ring switch's checks as their values. -/
-def maskedClaims (zp : _root_.Flock.Zk.ZkProof) (rp : _root_.Flock.Zk.Replayed) : Array Claim :=
-  #[{ rp.claims[0]! with value := _root_.Flock.Zk.claimCheck rp.claims[0]! zp.proof.ringSwitches[0]! },
-    { rp.claims[1]! with value := _root_.Flock.Zk.claimCheck rp.claims[1]! zp.proof.ringSwitches[1]! }]
-
 @[reducible] def masked : Variant where
   zk := true
   tags := Masked.tags
@@ -27,16 +22,18 @@ def maskedClaims (zp : _root_.Flock.Zk.ZkProof) (rp : _root_.Flock.Zk.Replayed) 
     if zp.proof.params != pcsParams st.merkle sch then
       throw "R7/F2: the proof's PCS parameters are not the pinned fast100 parameters"
     if zp.inner.root.size != 64 then throw "zk: the pads' root is not 64 bytes"
-  cap := fun zp => zp.proof.cap
-  Reduced := _root_.Flock.Zk.Replayed
+  inner := fun zp => zp.proof
+  pads := fun zp => some zp.inner.root
+  reducing := maskedReducing
+  Value := _root_.Flock.Zk.Lin
+  inhabited := inferInstance
+  held := fun st sch => behind (_root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0)
+  claimed := fun _ claim s => _root_.Flock.Zk.claimCheck claim s
   Opened := _root_.Flock.Zk.L0Rec
-  reduce := fun st sch zp =>
-    _root_.Flock.Zk.replay st (_root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0) zp.proof zp.inner.root
-  claims := fun _ zp rp => maskedClaims zp rp
-  switches := fun zp => zp.proof.ringSwitches
   opening := fun st sch r zp sw =>
     _root_.Flock.Zk.ligerito st.merkle sch.1 sw.1 zp.proof.cap zp.proof.ligerito (basis sw.2) ⟨sch.2,r,zp.level0⟩
-  close := fun st sch zp rp rec => do
+  close := fun st sch zp red rec => do
+    let rp := red.replayed st.m st.kLog
     let lay := _root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0
     let lg ← match _root_.Flock.Zk.ligeritoConstraints lay rec zp.proof.ligerito zp.level0 with
       | .ok v => pure v
@@ -61,7 +58,7 @@ theorem masked_rep (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedul
     · rfl
     · split
       · rfl
-      · simp only [StateT.run_bind,bind_assoc,pure_bind,map_eq_pure_bind]
+      · simp only [StateT.run_bind,masked_sumchecks,bind_assoc,pure_bind,map_eq_pure_bind]
         refine bind_congr fun rp => bind_congr fun sw => bind_congr fun op => ?_
         rfl
   · rename_i none

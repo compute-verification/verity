@@ -25,8 +25,9 @@ theorem plain_rep (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule
     refine bind_congr fun extras => bind_congr fun p => ?_
     split
     · rfl
-    · simp only [StateT.run_bind,StateT.run_pure,bind_assoc,pure_bind,map_eq_pure_bind]
-      refine bind_congr fun zc => bind_congr fun lc => bind_congr fun sw => bind_congr fun op => ?_
+    · simp only [StateT.run_bind,bind_assoc,pure_bind,map_eq_pure_bind]
+      rw [plain_sumchecks_run st p _ _ fun _ _ _ _ => rfl]
+      refine bind_congr fun red => bind_congr fun sw => bind_congr fun op => ?_
       rfl
   · rename_i none
     cases h : Array.find? (fun x => x.name == toString spec.tables[0]! ++ toString "/rep" ++ toString r) sess.streams with
