@@ -87,13 +87,13 @@ theorem fitS_asks {coin : ℕ → ℕ → F128} {resp : ℕ → Hash.Msg} (hr : 
         (l.push (FlockDeploy.linkBody a.toList b.toList)) := rfl
     rw [e]
     refine ⟨by simp, fun h => ?_⟩
-    rw [e', if_neg (by simp at h; omega), hr]
+    rw [e', ite_eq_right (by simp at h; omega), hr]
     rfl
   round c l := by
     have e : ((asksS resp).round c).go l = (.ok (coinOf (resp l.size)), l.push (Claims.toMsg c)) := rfl
     rw [e]
     refine ⟨by simp, fun h => ?_⟩
-    rw [ZkServer.Finish.asksCut_round_fw, if_neg (by simp at h; omega), hr]
+    rw [ZkServer.Finish.asksCut_round_fw, ite_eq_right (by simp at h; omega), hr]
 
 section Rel
 
@@ -208,6 +208,7 @@ section Eq
 
 variable {M : Type → Type} [Monad M] [LawfulMonad M] [MonadExceptOf String M] [MonadLiftT V M]
 
+omit [MonadLiftT V M] in
 theorem rankStop_false : (rankStop (fun _ => false) : TMW M Unit) = pure () := by
   apply StateT.ext
   intro s
@@ -371,9 +372,9 @@ theorem piopAt_same_cut (stop : Array Round → Bool) (coin : ℕ → ℕ → F1
   have hsz : ∀ c ∈ abcClaims st.m st.kLog zc lc ++ extras, c.x.size = st.m - 6 := by
     intro c hc
     rcases Array.mem_append.1 hc with hc | hc
-    · have hρs : zc.rho.size = st.m - 6 := by rw [hρ]; simp [Zc.out, pushes]
-      have hrs : zc.rRest.size = st.m - 6 := by rw [hr]; simp [Zc.out, Zc.Challenges.r, pinned]; omega
-      have his : lc.rIn.size = st.kLog - 6 := by rw [hi, hkL]; simp [pushes]
+    · have hρs : zc.rho.size = st.m - 6 := by rw [hρ]; exact pushes_size _ _
+      have hrs : zc.rRest.size = st.m - 6 := by rw [hr]; simp [Zc.Challenges.r, pinned]; omega
+      have his : lc.rIn.size = st.kLog - 6 := by rw [hi, hkL, Array.size_reverse, pushes_size]
       simp only [abcClaims, List.mem_toArray, List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl
       · simp [his, hρs]; omega
@@ -415,9 +416,13 @@ theorem piopAt_same (stop : Array Round → Bool) (resp : ℕ → Hash.Msg) (st 
   have h1 := fun n => (piopAt_rel (fitS n) (fitS_asks hr n) stop st lay (packed tr st.m)
     (fun i => vals[i]! + h[i]!) cap root extras t l).2
   have h2 := fun n => (piopPZk_rel (fitS n) (fitS_asks hr n) st lay h tr cap root extras prior words t l).2
-  have := piopAt_same_cut stop (fun k => coinOf (resp k)) (max _ _) st lay h tr vals cap root extras prior words
+  obtain ⟨n, hn, hn'⟩ : ∃ n,
+      ((piopAt stop (asksS resp) st lay (packed tr st.m) (fun i => vals[i]! + h[i]!) cap root extras t).go l).2.size ≤ n ∧
+        ((piopPZk (asksS resp) st lay h tr cap root extras prior words t).go l).2.size ≤ n :=
+    ⟨max _ _, le_max_left _ _, le_max_right _ _⟩
+  have := piopAt_same_cut stop (fun k => coinOf (resp k)) n st lay h tr vals cap root extras prior words
     hm hk hk6 hkL hx hs t l hv
-  rw [StateT.run, StateT.run, h1 _ (le_max_left _ _), h2 _ (le_max_right _ _)] at this
+  rw [StateT.run, StateT.run, h1 n hn, h2 n hn'] at this
   exact this
 
 /-! ## The rep -/
@@ -503,7 +508,7 @@ theorem repFwAt_same (resp : ℕ → Hash.Msg) {st : Flock.Stmt} {tr : Trace} (h
     (fun e f => rfl), hpads, repPZk_piop]
   unfold repAtC
   have hx : ∀ c ∈ e, c.x.size = (Setup.ofCircuit st).m - 6 := fun c hc =>
-    ZkTables.claims_xsize' st hkm (by omega) tr (Zc.coinsAt resp l.size)
+    claims_xsize' st hkm (by omega) tr (Zc.coinsAt resp l.size)
       (ZkTables.lcCoinsR resp (Setup.ofCircuit st) l.size) pts e he c (Array.mem_append.2 (.inr hc))
   refine Same.bindT (piopAt_same stop resp (Setup.ofCircuit st) lay (padsOf tape i rep lay).h tr vals _ _ e prior
     words (show 14 ≤ st.m by omega) hkm hk6 rfl hx hs _ l hh) ?_
@@ -525,15 +530,17 @@ theorem repFwAt_same (resp : ℕ → Hash.Msg) {st : Flock.Stmt} {tr : Trace} (h
   have hrun : ((SimInner.innerPre (asksS resp) (Hashes.ofSha512 Sha512.hash) (Setup.ofCircuit st) v.1 v.2 rep dom tr
       (packed tr (Setup.ofCircuit st).m) cm0.toC e (padsOf tape i rep lay) ic.toC (tape.extra i) (tape.lanePad i)
       (tape.salt i rep) (tape.nonce i rep) prior words).run (Transcript.init #[] dom)).go l =
-      (.ok ((zp.finalC, _, zl, rp.cons ++ #[("ring switch ab", rp.abValue.addConst (Zk.claimCheck rp.claims[0]! ss[0]!)),
-        ("ring switch c", rp.cValue.addConst (Zk.claimCheck rp.claims[1]! ss[1]!))] ++ lgc), t₅), l₅) := by
+      (.ok ((zp.finalC,
+        ({ cap := cm0.toC.cap, params := pcsParams (Setup.ofCircuit st).merkle v.1, zerocheck := zp,
+           lincheck := lp, ringSwitches := ss, ligerito := eraseL lg } : Proof), zl,
+        rp.cons ++ #[("ring switch ab", rp.abValue.addConst (Zk.claimCheck rp.claims[0]! ss[0]!)),
+          ("ring switch c", rp.cValue.addConst (Zk.claimCheck rp.claims[1]! ss[1]!))] ++ lgc), t₅), l₅) := by
     unfold SimInner.innerPre
     rw [bind_go e₁]
     dsimp only
-    rw [bind_go (show _ = (Except.ok ((eraseL lg, zl, rec), t₃), l₃) by rw [bind_go e₂]; rfl)]
+    rw [bind_go e₂, pure_bind]
     dsimp only
     rw [bind_go (ZkTables.get_go _ _)]
-    dsimp only
     rw [ZkServer.Finish.replay_eraseL', bind_go e₄]
     dsimp only
     rw [ZkServer.Finish.ligeritoConstraints_eraseL', bind_go e₅]
