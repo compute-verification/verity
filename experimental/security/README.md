@@ -4,7 +4,7 @@ Could a prover produce convincing evidence for a permitted workload while doing 
 
 Fix the set $\mathcal E$ we want the verifier to enforce before the prover chooses a declaration. The argument has two parts.
 
-1. **Enforcement.** For any feasible prover, bound the probability that $\langle P,V\rangle=1$ while the actual computation lies outside $\mathcal E$.
+1. **Enforcement.** For every feasible prover and input, bound the probability that the verifier accepts while the actual computation lies outside $\mathcal E$.
 2. **Exclusion.** Show that no feasible computation in $\mathcal E$ is prohibited. The [same error bound](Proofs/Composition.lean) then applies to a positive verdict on prohibited work.
 
 The [period theorem](Proofs/Period.lean) gives a conditional enforcement bound. Each check contributes a relation between the actual computation and one shared declaration. Together, the relations must imply membership in $\mathcal E$ for every declaration allowed by policy. A deployment must justify that implication, the component errors and the connection to the prover program.
@@ -15,26 +15,34 @@ The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had 
 
 ## Computational model
 
+Fix the protocol and its public parameters. Choose the prover program $P$ and its input $x$ before drawing the verifier's random tape $r$. Write
+
+$$
+(b,C)=\langle P(x),V(r)\rangle.
+$$
+
+The verifier returns $b$. For the security analysis, unroll what $P$ did in that interaction and assign each input gate the bit it received. Call this $C$. The verifier need never see $C$.
+
 | Symbol | Meaning |
 |---|---|
-| $P,V$ | The prover and verifier. Fix $P$ and its initial input $x$ before the random draws. |
-| $\langle P,V\rangle=1$ | A positive verdict at the chosen verifier decision |
-| $\rho$ | The actual computation through that decision, including initial state, inputs and work for Verity |
-| $C=C(\rho)$ | The circuit obtained by unrolling the executed path of $P$ |
-| $\tau=\tau(\rho)$ | Its evaluated trace, with one bit $\tau(g)$ per gate $g$, including inputs |
+| $P,V$ | The developer’s entire program and the verifier |
+| $x$ | Initial values and a fixed sequence of external inputs, delivered in order |
+| $b$ | The verdict. One means acceptance, zero means rejection. A run can end without a verdict. |
+| $C$ | The [actual circuit](Definitions/Computation.lean) through the decision, including work for Verity and unused gates |
+| $\tau_C$ | The unique evaluation of $C$, abbreviated $\tau$ when $C$ is clear |
 | $\hat C,\hat\tau$ | The declared circuit (`D` in Lean) and the partial assignment of gate values fixed at this stage |
 | $\theta$ | Values designated at registration |
 | $\mathcal H,\mathcal C_+(w),\mathcal C_-$ | Feasible computations, permitted computations for workload $w$, and prohibited computations |
 | $d$ | The message supplied to the policy, proof and accounting checks |
 | $\mathcal E$ | The enforced set, fixed before interaction |
 
-**What ran.** The [prover program](Definitions/Computation.lean) starts with public and private inputs, registered values, prior state and randomness. It can receive external inputs, messages, fresh random bits and challenges over time. It branches on available bits. A send selects an existing bit. [Unrolling](Proofs/Unroll.lean) records each executed operation, even one whose output is never sent. An input can change which branch runs and hence the wiring of $C$.
+**What can vary?** $P$ can branch on earlier inputs, private coins and messages it receives. A challenge sent to $P$ contributes input gates to $C$ when it arrives. The verifier’s private tape stays with the verifier. Even with $P$ and $x$ fixed, two runs can differ in the values of the input gates and in which gates execute. For a randomized prover, probabilities also include its independent private tape. In a multiparty period, $r$ includes the draws for the verifier and attesters. [The experiment](Properties/Period.lean) samples the two tapes independently. Freshness of each challenge given earlier observations is a separate requirement.
 
 **Which block?** A block $S$ selects gates of a specified circuit. SPOT checks blocks of $\hat C$. Hardware claims select gates of $C$ by device and time. A cover groups positions of $\tau$ into blocks that may overlap. Identifying any two of these selections requires a separate argument.
 
 **Which complexity question?** For [one trace](Definitions/README.md#local-complexity-of-one-trace), fix the reference program $F$. Ask how many input bits it needs to produce each block's addressed values within $c$ gates. For [a family of runs](#how-to-read-a-resource-claim), ask whether one circuit can recover $Y$ from $X$ and $k$ extra bits on every run. We write $K_F^c$ for the first question and $X\xrightarrow{c,k}Y$ for the second.
 
-**What was declared.** A fixed decoder maps advice to $\hat C$ and the references the protocols need. The declaration can grow across periods. A commitment can fix a value in $\hat\tau$ without revealing it to the verifier. These values may be inconsistent with the equations of $\hat C$. A proof about $\hat C$ needs an explicit relation to $C$ before it constrains actual work.
+**What was declared?** A declaration may specify a program and unrolling advice that fixes its control flow. The checks use the resulting circuit $\hat C$ and the references they need. A commitment can fix a value in $\hat\tau$ without revealing it. Such values can violate the equations of $\hat C$. A proof about $\hat C$ needs an explicit relation to $C$ before it constrains actual work.
 
 **Where and when.** A [placement](Definitions/Models/Hardware.lean) assigns each gate a device and a tick. A wire records a use. A *pebbling* records the copies held at the start of each tick and the ordered deliveries during it. A gate may read only available values. Recomputation uses a new gate. Two deliveries of the same bit count twice.
 
@@ -42,13 +50,13 @@ Select a [block of the actual circuit](Proofs/Accounting/Blocks.lean) by devices
 
 ### One period
 
-Fix a [period graph](../verity/protocols/Verity.lean). A [run](Properties/Execution.lean) follows the chosen branches and records the actual deliveries. The final verdict must come from the verifier and match the graph output. The prover can remember earlier information across children. [Replay](Proofs/PROGRAM.md) checks its replies against one program $P$ given its own arguments, control signals and private inputs. The verifier need never see $P$ or those inputs. Later messages preserve the [earlier prefix](Proofs/Computation.lean). Reusing a proof in a later period requires agreement on the [wiring and values](../verity/circuits/Growth.lean) it used.
+Fix a [period graph](../verity/protocols/Verity.lean). The last verifier action must agree with the graph output. [Replay](Proofs/PROGRAM.md) checks all prover replies against one $P$ using its own inputs, coins, control signals and received messages. Each party advances its own input sequence when called. A private action by another party cannot advance it. Later messages preserve the [earlier prefix](Proofs/Computation.lean). Reusing a proof in a later period requires agreement on the [wiring and values](../verity/circuits/Growth.lean) it used.
 
 **Which statement did each check verify?** [Lean recovers](Proofs/Protocols/Composition.lean) the common declaration and a log for each check. Replaying each log uses the verifier and attester inputs from the original run. If two checks select the same commitment from the same message, they refer to one commitment. [Binding](Proofs/Protocols/Commitment.lean) then gives one partial assignment of values to the commitments and positions in scope. A position without a valid opening remains unspecified. The [SPOT lemma](Proofs/Protocols/SPOT.lean) needs openings only for the block's inputs and outputs. The construction must justify the selection, the timing and the binding assumption.
 
 ## Security goals
 
-The [four sets](Definitions/Goals.lean) classify the same computation $\rho$. [Period](Properties/Period.lean) represents it by $(C,\tau)$. [Lean verifies](Proofs/Period.lean) that listing these gate values in order gives exactly the trace of the replayed execution. Claims about timing or actual deliveries need further evidence. A claim comparing several inputs must specify the family and what stays fixed across it. For every supported workload $w$ require
+The [four sets](Definitions/Goals.lean) classify the same $C$, so two runs with identical wiring and different input values can have different classifications. [Lean proves](Proofs/Period.lean) that $\tau_C$ gives exactly the gate values of the replayed execution. Timing and physical transfers require further evidence. For every supported workload $w$ require
 
 $$
 \mathcal H\cap\mathcal C_+(w)\subseteq\mathcal H\cap\mathcal E
@@ -57,29 +65,29 @@ $$
 
 The enforced set can include computations that are neither explicitly permitted nor prohibited. We require an efficient test for membership given the actual computation. The verifier sees only its own inputs and messages. It establishes membership indirectly through the [protocol relations](#composition).
 
-**Soundness.** For every prover program $P$ and input $x$ with every continuation feasible,
+**Soundness.** For every $P,x$ such that $C\in\mathcal H$ on every possible draw,
 
 $$
-\Pr\big[\langle P,V\rangle=1 \ \land\ \rho\notin\mathcal E\big]\le\delta.
+\Pr\big[b=1 \ \land\ C\notin\mathcal E\big]\le\delta.
 $$
 
 The probability includes refusals and aborts. The prover may choose its declaration, partition and sampling design privately. The same $\mathcal E$ and bound apply to every prover, including one that chooses adaptively from the information available at each round.
 
-**Completeness and usefulness.** Choose one implementation $P_w$ per supported workload. For every supported input $x$ it must be feasible on every continuation and satisfy
+**Completeness and usefulness.** Choose one implementation $P_w$ per supported workload. For every supported input $x$, take $(b,C)$ from the interaction with $P_w(x)$. Require $C\in\mathcal H$ on every possible draw and
 
 $$
-\Pr\big[\langle P_w,V\rangle=1 \ \land\ \rho\in\mathcal C_+(w)\big]\ge 1-\eta.
+\Pr\big[b=1 \ \land\ C\in\mathcal C_+(w)\big]\ge 1-\eta.
 $$
 
 The [permitted set](Definitions/Models/Inference.lean) can specify both the requested result and resource limits. Support is fixed before the run. A failed run on a supported input still counts.
 
-**Privacy.** Write $x=(u,z)$, with public information $u$ (including the security parameter) and private input $z$. For every efficient auditor $V^*$, including a malicious one, there must be one efficient simulator $S_{V^*}$ such that for all supported workloads and inputs,
+**Privacy.** For every efficient auditor $V^*$, including a malicious one, there must be one efficient simulator $S_{V^*}$ such that for all supported workloads $w$ and inputs $x$,
 
 $$
-\mathrm{View}_{V^*}(P_w(u,z))\ \approx\ S_{V^*}(u).
+\mathrm{View}_{V^*}(P_w(x))\ \approx\ S_{V^*}().
 $$
 
-Use the same $P_w$ as in usefulness. The view includes everything the auditor observes, including the verdict, observable timing and aborts. The simulator must generate those observations from $u$ alone. It must work across workloads, even on inputs for which a run can fail. There is no privacy guarantee for prohibited workloads.
+Use the same $P_w$ as in usefulness. The simulator knows the fixed protocol parameters. It must simulate everything the auditor observes, including the verdict, visible timing and aborts, without being given $w$, $x$ or the verdict. There is no privacy guarantee for prohibited workloads.
 
 The experiment specifies the distributions, the efficiency bounds and whether indistinguishability is computational or statistical. The [four-chain example](../evidence/README.md#private-declarations) uses a fixed verifier and an ideal checker. The [recursion theorem](#privacy-through-recursion) covers adaptive auditors in a two-party message model. Privacy of a deployed period remains open.
 
@@ -103,12 +111,12 @@ Call the two-party protocol supplied to recursion **normal** if it has these fiv
    $$
 
 3. **Causal order.** The prover has fixed $m_0,\ldots,m_{i-1}$ before it learns $r_i$. When a commitment stands in for a message, the verifier must receive it first and the proof must establish [binding](Definitions/Protocols/Commitment.lean) for the interpretation used later.
-4. **Deterministic verdict.** One public procedure computes $b$ from the public inputs and the preceding messages. Any external report it relies on must be authenticated.
+4. **Deterministic verdict.** One public procedure computes $b$ from the fixed parameters and preceding messages. Any external report it relies on must be authenticated.
 5. **Bounded verification.** Public parameters bound the encoded transcript length and the work needed to compute the verdict. A construction must specify how it handles oversized and malformed messages within its budget.
 
 ### Families of inner protocols
 
-For each public input $u$, choose **one verifier** and **one enforced set** $\mathcal E$ before the prover supplies any private input $z$. A construction can describe a different list of rounds $I_u(z)$ for each declaration and partition. The verification procedure must derive the required checks from the choices fixed in this run. It can do so inside a proof whose witness includes the private declaration.
+Fix **one verifier** and **one enforced set** $\mathcal E$ across all prover inputs. A private choice of declaration and partition can change which rounds run. The verifier must check the rules for the choices fixed in this run. It can do so inside a proof whose witness includes the private declaration.
 
 A [bounded interaction](../verity/protocols/Dataflow.lean) can choose branches and iteration counts from earlier messages. Public parameters bound both arms and every loop. Private choices can affect the next step through a prover reply. Both inner parties may see the full preceding transcript. Keep an independent attester outside this transformation.
 
@@ -155,11 +163,11 @@ The [matrix SPOT example](../evidence/Examples/Rounds/Period.lean) has schedule 
 
 The inner prover can reveal its entire declaration to the inner verifier. The auditor sees a different interaction. First it receives commitments and sends challenges. Then it verifies an outer proof that the commitments open to an accepting inner transcript.
 
-The [relation checked inside the proof](Proofs/Protocols/Conceal.lean) has two inputs. The public statement contains the public inputs, the commitments and the challenges actually issued. The private witness contains the corresponding replies and commitment randomness. For a normalized graph, `check_graph` identifies the exact opening check passed to the outer proof. `relation_iff` says exactly when this relation holds. The openings must reconstruct a transcript with the required widths and padding, and the original argument must accept its active messages. Establishing this relation from the outer verifier’s verdict requires a sound proof system.
+The [relation checked inside the proof](Proofs/Protocols/Conceal.lean) has two inputs. The public statement contains the fixed inputs of the inner argument, the commitments and the challenges actually issued. The private witness contains the corresponding replies and commitment randomness. For a normalized graph, `check_graph` identifies the exact opening check passed to the outer proof. `relation_iff` says exactly when this relation holds. The openings must reconstruct a transcript with the required widths and padding, and the original argument must accept its active messages. Establishing this relation from the outer verifier’s verdict requires a sound proof system.
 
-**What can the auditor learn?** The [experiment](Properties/Recursion.lean) runs the composed graph. With its auxiliary input and random tape fixed, the auditor chooses each reply from its local history and newly delivered messages. Its view includes its own arguments and replies, skips and the branch choices delivered to it. The global tape index is hidden. A deployment must also account for any observable timing, attester traffic or other side information.
+**What can the auditor learn?** The [experiment](Properties/Recursion.lean) runs the composed graph. With its auxiliary input and random tape fixed, the auditor chooses each reply from its local history and newly delivered messages. Its view includes its own arguments and replies, skips and the branch choices delivered to it. Only reached prover actions advance the prover’s private tape. A deployment must also account for any observable timing, attester traffic or other side information.
 
-**How to obtain one simulator.** The [composition theorem](Proofs/Protocols/Privacy.lean) builds a simulator that needs only the public input. It samples the visible commitments, runs the auditor to obtain its challenges, then simulates the continuation, including any skips. To compare the result with a real run, the argument proceeds in reverse order.
+**How to obtain one simulator.** The [composition theorem](Proofs/Protocols/Privacy.lean) builds one simulator for each auditor. It samples the visible commitments, runs the auditor to obtain its challenges, then simulates the continuation, including any skips. To compare the result with a real run, the argument proceeds in reverse order.
 
 1. **Simulate the proof.** Fix the first phase. Varying the outer random tape must leave that phase unchanged. Give the outer simulator the auditor’s state and the public statement or an indication that it is incomplete. On a true statement, require zero knowledge for the continuation. When an input is missing or an opening is invalid, justify the simulation separately. Even a skipped verifier turn is observable.
 2. **Simulate the commitments.** Replace the first phase by its public simulation, then continue with the same outer simulator. Hiding must cover the whole first phase against adaptive challenges, including the number and lengths of commitments and whether the statement was completed. Tests of that phase must include running the simulated continuation and testing its result.
@@ -177,14 +185,14 @@ $$
 
 ## Composition
 
-Let $d$ be the **message** the declaration protocol outputs. The verifier may see the declared circuit in full, or just a commitment. For each proof or accounting check $i$, write $R_i(\rho,d)$ for the claim it establishes about the actual computation and that message.
+Let $d$ be the **message** the declaration protocol outputs. The verifier may see the declared circuit in full, or just a commitment. For each proof or accounting check $i$, write $R_i(C,d)$ for the claim it establishes about the actual computation and that message.
 
 **What does one message guarantee?** The [policy obligation](Definitions/Composition.lean) is
 
 $$
-\forall \rho\in\mathcal H,\ \forall d,\qquad
-\mathrm{policy}(d)=1\ \land\ \bigwedge_i R_i(\rho,d)
-\quad\Longrightarrow\quad \rho\in\mathcal E.
+\forall C\in\mathcal H,\ \forall d,\qquad
+\mathrm{policy}(d)=1\ \land\ \bigwedge_i R_i(C,d)
+\quad\Longrightarrow\quad C\in\mathcal E.
 $$
 
 [Lean proves](Proofs/Composition.lean) that we can equivalently collect the feasible computations for which **one allowed message satisfies every claim** and check that this collection lies in $\mathcal E$. Different messages can justify different subsets of that fixed set. Usefulness separately requires that each supported workload can pass.
@@ -194,21 +202,23 @@ The protocol designer proves the implication. At runtime the verifier checks the
 **Which private values must agree?** Suppose SPOT and PoUW both refer to a vector of outputs. Write $z$ for the data they must share, including which outputs those are and their values. Each check can prove its own relation
 
 $$
-R_i(\rho,d)\iff \exists z,\ \mathrm{Opens}(d,z)\land Q_i(\rho,z).
+R_i(C,d)\iff \exists z,\ \mathrm{Opens}(d,z)\land Q_i(C,z).
 $$
 
-If each opening of $d$ gives the same $z$, [Lean proves](Proofs/Protocols/Commitment.lean) that all these checks together establish $\exists z,\ \mathrm{Opens}(d,z)\land\forall i,\ Q_i(\rho,z)$ for any nonempty group of checks. Each $Q_i$ can still use its own proof witnesses. Without agreement, one check could use one vector and another check a different vector. In that case prove a joint claim or establish agreement separately. A construction using computational binding must bound the probability of inconsistent openings and include it in the error analysis.
+If each opening of $d$ gives the same $z$, [Lean proves](Proofs/Protocols/Commitment.lean) that all these checks together establish $\exists z,\ \mathrm{Opens}(d,z)\land\forall i,\ Q_i(C,z)$ for any nonempty group of checks. Each $Q_i$ can still use its own proof witnesses. Without agreement, one check could use one vector and another check a different vector. In that case prove a joint claim or establish agreement separately. A construction using computational binding must bound the probability of inconsistent openings and include it in the error analysis.
 
 **Which periods does the theorem cover?** Every graph built by [`period`](../verity/protocols/Verity.lean), including local computations, loops and message-dependent branches. [The projection laws](Proofs/Protocols/Dataflow.lean) cover wiring, sequencing and loop expansion for each party. A general correspondence between connected channels and the graph interpreter remains open.
 
-[`Execution.accepted`](Proofs/Protocols/Composition.lean) starts from one accepting execution. Its log splits into the declaration, the interleaved checks and the final verifier action. Every check has an ordered subsequence of the middle log. Together these subsequences account for the whole middle log with multiplicity. Each child approved the same declaration $d$ that passed policy. Agreement on its private contents still requires the opening argument above.
+[`Execution.accepted`](Proofs/Protocols/Composition.lean) splits the record of an accepting interaction into the declaration, the interleaved checks and the final verifier action. Each child uses the deliveries from that same run, retaining their original indices for each party. No party receives the full record. Each child approved the same declaration $d$ that passed policy. Agreement on private contents still requires the opening argument above.
 
-**What can make the final decision incorrect?** For each child $i$, let $\delta_i$ bound the probability that its own verdict is one and a matching replay violates $R_i(\rho,d)$. Count this event even if a sibling aborts. Let $\delta_{\mathrm{replay}}$ bound the probability of a positive final verdict with no matching replay of the prover program.
+**Which replies count?** The [finite experiment](Properties/Period.lean) describes prover replies by a candidate table and checks them against $P$. For the full security claim, a construction must prove that whenever any table replays on the same draw, the chosen table yields that same verdict and actual circuit. [An example](Proofs/Examples/Program.lean) shows why an arbitrary table of aborts fails this requirement.
+
+**What can make the final decision incorrect?** For each child $i$, let $\delta_i$ bound the probability that its own verdict is one and a matching replay violates $R_i(C,d)$. Count this event even if a sibling aborts. Let $\delta_{\mathrm{replay}}$ bound the probability of a positive final verdict with no matching replay of the prover program.
 
 Under feasibility and the policy obligation, [`period_sound`](Proofs/Period.lean) gives
 
 $$
-\Pr\big[\langle P,V\rangle=1\ \land\ (\text{no matching replay}\ \lor\ \rho\notin\mathcal E)\big]
+\Pr\big[b=1\ \land\ (\text{no matching replay}\ \lor\ C\notin\mathcal E)\big]
 \le \delta_{\mathrm{replay}}+\sum_i\delta_i.
 $$
 
@@ -397,7 +407,7 @@ The verifier can sample two public random strings without knowing how many block
 Eligibility requires coverage under the verifier's distribution of **raw challenges**, including their multiplicities. Let $G(d)$ mean that $d$ has an eligible opening $x$ for which $M(x)$ is harmless. For each fixed first message, [`private_sampling`](Proofs/Protocols/SPOT.lean) gives
 
 $$
-\Pr[\langle P,V\rangle=1\ \land\ \neg G(d)]\le\epsilon+\Pr[\text{exception}].
+\Pr[b=1\ \land\ \neg G(d)]\le\epsilon+\Pr[\text{exception}].
 $$
 
 The proof assumes unique [openings](Definitions/Protocols/Commitment.lean) for the evidence used outside the exceptional event. A concrete protocol must justify that assumption across challenges and bound the probability of failures of binding, extraction or the checks. This theorem concerns soundness. [Simulating the verifier's observations](../evidence/README.md#private-declarations) is a separate obligation.
@@ -460,7 +470,7 @@ $$
 (X,\hat Z_{J(M)})\xrightarrow{c+n-m,\,0}\tau
 $$
 
-except with bounded error. Specifically, the probability of $\langle P,V\rangle=1$ together with failure of this arrow is at most $\epsilon$ plus the SPOT and PoUW errors. No independence between these errors is needed. For a target of $u$ gates it suffices to choose $m$ so that $c+(n-m)\le u$.
+except with bounded error. Specifically, the probability of $b=1$ together with failure of this arrow is at most $\epsilon$ plus the SPOT and PoUW errors. No independence between these errors is needed. For a target of $u$ gates it suffices to choose $m$ so that $c+(n-m)\le u$.
 
 **Where to follow the proof.** [`Compute.coverage_of_build`](Proofs/Accounting/Compute/Sampling.lean) derives coverage from a successful construction of the compute check. [`Coverage.two_stage`](Proofs/Protocols/SPOT.lean) applies it to the partition and the local correctness guarantee of the sampled proofs. [`Compute.accounting`](Proofs/Accounting/Compute/Sampling.lean) takes that conclusion and the two premises above. Only the first step depends on this particular numerical test.
 
@@ -638,7 +648,7 @@ The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward proj
 | Can the sampling design stay private? | [Coverage for every group assignment](Proofs/Accounting/Compute/Sampling.lean) and [an ideal checker for four chains](../evidence/README.md#private-declarations) | Binding, proving the private selection and simulating the resulting verifier view for the real construction |
 | What do memory checks imply? | [Space and traffic bounds](Proofs/Accounting/Memory.lean) and a [timed receipt example](../evidence/Proofs/Accounting/Consequences.lean) under explicit observation and hardware assumptions | Evidence that the attester establishes [timely reads](Definitions/Protocols/PoUS.lean), receipt timing and the limits on outside help |
 | Does the training example exclude efficient learners? | [Conditional exclusion and soundness](Proofs/Training/Enwik8.lean) | Operand hardness, faithful task model, packing and transfer from joint evidence. Extending a tensor-only gate bound also requires universality |
-| Can the same prover satisfy usefulness and privacy? | [Usefulness and privacy obligations](Definitions/Goals.lean) in the [period argument](Proofs/Period.lean) | A feasible implementation, its usefulness bound and a simulator using only public inputs |
+| Can the same prover satisfy usefulness and privacy? | [Usefulness and privacy obligations](Definitions/Goals.lean) in the [period argument](Proofs/Period.lean) | A feasible implementation, its usefulness bound and a simulator that works across all supported workloads and inputs |
 
 Review [Definitions](Definitions/README.md) for the mathematical claims and [Properties](Properties) for statements about the implementation. [Proofs](Proofs) derives the general guarantees. [Proofs for concrete examples](../evidence/Proofs) use a specific store, matrix or link. With Lean 4.34.0, run these checks from [experimental](../README.md).
 

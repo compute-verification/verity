@@ -67,7 +67,7 @@ The two formulas concern different challenges and deadlines. Their probabilities
 
 ## 4. Combine the constraints
 
-The same record satisfies both upper bounds. Take their minimum. Give the decoder its extra f bits. For runs with ⟨P,V⟩ = 1 that meet all the physical and attribution conditions, record the following.
+The same record satisfies both upper bounds. Take their minimum. Give the decoder its extra f bits. For accepting runs that meet all the physical and attribution conditions, record the following.
 
 * The computed values together with the extra bits use at most B + f bits.
 * Another 24 bits recover the rest of the store.
@@ -76,7 +76,7 @@ The same record satisfies both upper bounds. Take their minimum. Give the decode
 This encoding recovers the whole trial. Comparing it to the original 64 + 2d bits gives the joint bound.
 
     B = min(G, G − u + r + kn, s + 32 + 192t + h)
-    Pr[⟨P,V⟩ = 1 and learning succeeds] ≤ δ + min(1, 2^(B + f − d − 40))
+    Pr[acceptance and learning succeeds] ≤ δ + min(1, 2^(B + f − d − 40))
 
 Here δ is the fraction of all trials with verdict one outside the common covered event. The Lean theorems use integer counts throughout. They retain refusals in the denominator. No independence between the checks is assumed.
 

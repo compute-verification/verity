@@ -112,7 +112,7 @@ For supported declarations (13 bits with four zero outputs), the simulator sampl
 | Rotate the second challenge by zero or two places | All 16 rules based on the first challenge give 14 positive pairs. Choosing after the second challenge gives 16. |
 | Move one incorrect output from chain zero to chain one | Both give 15 positive pairs. The first challenge selects chain zero and the verdict is zero on one pair in the first case and none in the second. |
 
-The last row explains why the privacy theorem specifies its request class. The verdict has the same distribution in both cases. The joint distributions of challenges and verdicts differ. A single simulator with the same public inputs cannot reproduce both.
+The last row explains why the privacy theorem specifies its request class. The verdict has the same distribution in both cases. The joint distributions of challenges and verdicts differ. One simulator for that auditor cannot reproduce both.
 
 ## Exchange examples and integration checks
 

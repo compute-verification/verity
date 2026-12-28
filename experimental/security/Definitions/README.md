@@ -1,23 +1,25 @@
 # Verity security definitions
 
-Use the [shared notation](../README.md#computational-model). [Goals](Goals.lean) classifies the actual computation $\rho$ using four sets fixed before interaction. Within the feasible set $\mathcal H$, the enforced set $\mathcal E$ must contain every permitted computation in $\mathcal C_+(w)$ and exclude every prohibited computation in $\mathcal C_-$. Membership in $\mathcal E$ must be efficiently decidable given the full computation.
+Use the [shared notation](../README.md#computational-model). Write $(b,C)=\langle P(x),V(r)\rangle$. The verifier returns $b$. [Goals](Goals.lean) classifies $C$ using four sets fixed before interaction. Within the feasible set $\mathcal H$, the enforced set $\mathcal E$ must contain every permitted computation in $\mathcal C_+(w)$ and exclude every prohibited computation in $\mathcal C_-$. Membership in $\mathcal E$ must be efficiently decidable given the full computation.
 
-* **Soundness** bounds the joint event $\langle P,V\rangle=1$ and $\rho\notin\mathcal E$ for every feasible prover and input. [Exclusion](../Proofs/Composition.lean) transfers that bound to prohibited computation.
+* **Soundness** bounds the joint event $b=1$ and $C\notin\mathcal E$ for every feasible prover and input. [Exclusion](../Proofs/Composition.lean) transfers that bound to prohibited computation.
 * **Completeness and usefulness** require one feasible implementation per workload. On each supported input, the same run must yield a positive verdict and a permitted computation except for the stated error.
-* **Privacy** requires one efficient simulator per efficient, possibly malicious auditor. It receives only the public inputs and reproduces the auditor's full view across the same implementations and supported inputs. The verdict and any observable failure are part of the view. Prohibited workloads have no privacy guarantee.
+* **Privacy** requires one efficient simulator per efficient, possibly malicious auditor. It must reproduce the auditor's view across all supported workloads and inputs without being told which one ran. The verdict and any observable failure are part of the view. Prohibited workloads have no privacy guarantee.
 
-[Composition](Composition.lean) uses a single declaration message $d$. For a check $i$, the claim $R_i(\rho,d)$ relates that message to the actual computation. [SufficientFor](Composition.lean) expresses the obligation for each allowed message. Together these obligations require
+[Composition](Composition.lean) uses a single declaration message $d$. For a check $i$, the claim $R_i(C,d)$ relates that message to the actual computation. [SufficientFor](Composition.lean) expresses the obligation for each allowed message. Together these obligations require
 
 $$
-\forall \rho\in\mathcal H,\ \forall d,\qquad
-\mathrm{policy}(d)=1\ \land\ \bigwedge_i R_i(\rho,d)\ \Longrightarrow\ \rho\in\mathcal E.
+\forall C\in\mathcal H,\ \forall d,\qquad
+\mathrm{policy}(d)=1\ \land\ \bigwedge_i R_i(C,d)\ \Longrightarrow\ C\in\mathcal E.
 $$
 
-In Lean, `one i r ρ d` means that child $i$ returned one in run $r$ with computation $\rho$ and message $d$. The [period proof](../Proofs/Period.lean) reads $d$ from the transcript. When checks rely on the same private values, their [openings must agree](../Proofs/Protocols/Commitment.lean). The [period theorem](../README.md#composition) explains which errors to count. [Finite](Finite.lean) counts every run, including aborts.
+In Lean, `one i r C d` means that child $i$ returned one in run $r$ with computation $C$ and message $d$. The [period proof](../Proofs/Period.lean) reads $d$ from the transcript. When checks rely on the same private values, their [openings must agree](../Proofs/Protocols/Commitment.lean). The [period theorem](../README.md#composition) explains which errors to count. [Finite](Finite.lean) counts every run, including aborts.
 
 ## What ran?
 
-[Computation](Computation.lean) unrolls $P$ on its initial inputs and the deliveries and send opportunities it receives. At a period boundary the program may still be waiting for input. [Period](../Properties/Period.lean) represents $\rho$ by the pair $(C,\tau)$ when replay succeeds. Each gate contributes one bit to $\tau$. Output references record which bits were sent and in what order.
+[Computation](Computation.lean) pairs the unrolled circuit with a bit for each input gate, including values delivered during the interaction. Output references identify the bits sent, in order. Two input gates carrying the same bit remain distinct. Claims about where a bit came from require the corresponding program history or protocol evidence. Given the gate semantics, [trace_eq](../Proofs/Program.lean) characterizes $\tau_C$ as the unique assignment that agrees on the inputs and satisfies every gate equation.
+
+[Period](../Properties/Period.lean) obtains $C$ by replaying $P$ on its inputs, coins and local deliveries. A positive verdict without a matching replay consumes soundness error. [The full claim](../Proofs/Period.lean) also requires that the experiment reproduce every realizable outcome.
 
 For the declared circuit $\hat C$, the [SPOT argument](../README.md#3-spot) uses a partial assignment $\hat\tau$ of values fixed at a given stage. The verifier may see only commitments to these values.
 
@@ -25,7 +27,7 @@ For the declared circuit $\hat C$, the [SPOT argument](../README.md#3-spot) uses
 
 ## Local complexity of one trace
 
-Fix a [Boolean program](Boolean.lean) $F$ before choosing $\rho$. It may include a baseline model. For a bit string $z$, define
+Fix a [Boolean program](Boolean.lean) $F$ before choosing $C$. It may include a baseline model. For a bit string $z$, define
 
 $$
 K_F^c(z)=\min\{ |x| : F(x)=z,\ \mathrm{cost}(F,x)\le c\}.

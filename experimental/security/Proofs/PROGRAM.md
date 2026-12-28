@@ -1,6 +1,6 @@
 # From one program to many circuits
 
-Fix $P$ and its initial input $x$ before the experiment. Write $\rho$ for the computation through the chosen verifier decision, $C(\rho)$ for the unrolled circuit and $\tau(\rho)$ for its gate values. The verifier sees the declaration message $d$, which may hide $\hat C$.
+Fix $P$ and $x$ before the random draws. Write $(b,C)=\langle P(x),V(r)\rangle$ for the verdict and the actual circuit through that decision. The verifier sees the declaration message $d$, which may hide $\hat C$.
 
 [Program](Program.lean) gives a bounded mathematical model of a prover with Boolean values and a supplied gate basis. P can read a bit, apply an operation to earlier gates, branch on an earlier bit, send a bit or stop. A bounded loop can be expanded to this syntax. The price of interpreting code on hardware remains a separate question. No reference prover function is imposed on P.
 
@@ -8,22 +8,22 @@ Fix $P$ and its initial input $x$ before the experiment. Write $\rho$ for the co
 
 | When | Bits available to P |
 |---|---|
-| Before the first round | The public inputs, registered values available here, prior state, private inputs and local random bits supplied to this implementation. |
+| Before the first round | Constants, registered values, prior state and private inputs from $x$, then the first batch of private coins. |
 | When the router contacts P | A choice if P participates in either arm, or a signal that its action ran or was skipped. A reached action receives the routed arguments in order. |
-| At that invocation | Any new external inputs and private coins that the experiment supplies at this position. |
+| At reached prover turn $i$, starting at zero | External batch $i$ from $x$ and private coin batch $i+1$. |
 | During a send | P selects every outgoing bit from the gates already available. |
 
-[Replay](../Properties/Computation.lean) projects [one execution](../Properties/Execution.lean) onto P. Each candidate reply replaces a prover action. The other parties run their own functions. A single program must reproduce every reached reply, in order, and can remember inputs across children. The experiment uses the length of the executed prefix to look up fresh inputs and replies. It never gives that index to the program. A local calculation consumes no input from this tape. A skipped action delivers a control bit and makes no private request.
+Fix the entire external sequence in advance. The prover can adapt to messages it receives. [Replay](../Properties/Computation.lean) projects [one execution](../Properties/Execution.lean) onto $P$. The graph runs the other parties and uses candidate replies for $P$. A single program must reproduce every reached reply, in order, and may remember earlier turns across checks. A reached action consumes one batch even if it aborts. A skip delivers a control bit. Skips, choices and other parties’ actions consume no prover batch.
 
 For the bit program, an abort is `0`. A message begins with `1`, carries each bit $b$ as `1b`, and ends with `0`. A skipped round emits nothing. The [uniqueness proof](Computation.lean) prevents reassigning bits between adjacent replies. This convention governs replay only. Physical traffic requires separate evidence.
 
-[Realizes](../Properties/Computation.lean) checks a prefix through a decision. Full replay also requires the program to halt. [Lean proves](Computation.lean) that later messages and aborts leave an earlier replay unchanged. Two realized prefixes of the same run give growing circuits. The [period theorem](Period.lean) charges a positive verdict without a matching replay separately. All runs stay in the denominator.
+[Realizes](../Properties/Computation.lean) checks a prefix through a decision. Full replay also requires the program to halt. [Lean proves](Computation.lean) that later messages and aborts leave an earlier replay unchanged. Two realized prefixes of the same run give growing circuits. The [period theorem](Period.lean) charges a positive verdict without a matching replay separately. All runs stay in the denominator. In the full [period experiment](../Properties/Period.lean), `Experiment.Faithful` requires that every candidate table that replays for the same program, inputs and draw give the chosen verdict and assigned circuit. This prevents a table of aborts from suppressing a realizable acceptance.
 
 Two facts connect those messages to accounting. [`published`](Period.lean) locates each bit of a reached prover reply at an output of the actual circuit for that same history. [`Realizes.fixed`](Computation.lean) compares two runs of one program. If the initial inputs, incoming events and send schedule agree through a fixed-width reply at the same offset, the reply agrees too. The later challenges and the rest of the two circuits can differ.
 
-[Unroll](Unroll.lean) adds one gate per initial or delivered bit and one per executed primitive. Even unused computations remain. Sending records a gate as an output, including repeated uses. Branching selects a continuation. The branch decision itself contributes no primitive to this count. Lean proves that evaluating $C(\rho)$ on its input gates yields $\tau(\rho)$ and reproduces the sends. A shared prefix fixes the earlier gates, their values and the sends up to that cut, even when later paths have different lengths. Continue from the earlier state to model another period.
+[Unroll](Unroll.lean) adds one gate per initial or delivered bit and one per executed primitive. Even unused computations remain. Sending records a gate as an output, including repeated uses. Branching selects a continuation. The branch decision itself contributes no primitive to this count. Lean proves that evaluating $C$ gives every recorded gate value and reproduces the sends. A shared prefix fixes the earlier gates, their values and the sends up to that cut, even when later paths have different lengths. Continue from the earlier state to model another period.
 
-**The experiment supplies provenance and freshness.** A tag alone cannot prove registration, independence or isolation. Before a fresh sample, fix P, earlier local inputs and the entire available history. Vary the sample with the specified distribution, including failed runs. An interactive environment may respond to already released information. Its earlier deliveries must respect the same cut. [The examples](Examples/Program.lean) check that a program waiting to read a challenge can echo it only after its release. A setup bit correlated with the future challenge still permits a perfect guess. Round order does not by itself specify physical clock ticks.
+**Randomness.** The experiment pairs every prover tape with every joint verifier and attester tape. Repeated entries count with multiplicity. A fresh challenge must also have its claimed distribution conditional on the information already available to $P$. The [examples](Examples/Program.lean) compare guessing with echoing a delivered challenge. Inserting a private attester action leaves the fixed guess experiment unchanged. Timing in physical clock ticks requires a separate argument.
 
 ## Where accounting changes
 

@@ -47,7 +47,7 @@ Whitepaper §5.2 · Compute notes · [Proofs of exact trace cost](Accounting/Com
 
 ## What the Pearl+ checker establishes
 
-For $\langle P,V\rangle=1$ in the reference run, [requested_tile](../../evidence/Constructions/Accounting/PearlPlus.lean) follows each tile on the verifier's list through three checks.
+On acceptance in the reference run, [requested_tile](../../evidence/Constructions/Accounting/PearlPlus.lean) follows each tile on the verifier's list through three checks.
 
 1. **Operands.** The selected A rows and B columns open at the prescribed positions against the pass's roots. The verifier recomputes the formed products $\tilde C$ and the peeled words $U$ from the opened data and the pass's salt.
 2. **Transcript.** The tile opens against the transcript root. Its digest covers both arrays. Within each row, each chunk of up to 32 columns contains the $\tilde C$ words followed by the $U$ words. Each word occupies four little-endian bytes. For payload byte $i$ starting at zero, [byte_in_segment](../../evidence/Constructions/Accounting/PearlPlus.lean) gives segment $\lfloor i/1024\rfloor$ and byte $128 + (i \bmod 1024)$ in that hash input. The first 128 bytes encode the segment header.
@@ -61,7 +61,7 @@ The uncredited rule can retain an over-bound tile with zero credit. The checks a
 
 Let $r$ be the run commitment. Take a snapshot $Q$ of the hash inputs seen by the time $r$ is fixed, before the sampling challenge. Include preprocessing, prior periods and helpers. This is a mathematical history. The protocol need not transmit it.
 
-**What Lean proves.** For $\langle P,V\rangle=1$, [requested_segments](../../evidence/Constructions/Accounting/PearlPlusMaterialization.lean) gives the following alternative for each requested tile, for any $Q$.
+**What Lean proves.** On acceptance, [requested_segments](../../evidence/Constructions/Accounting/PearlPlusMaterialization.lean) gives the following alternative for each requested tile, for any $Q$.
 
 * Every segment of the checked payload, with its header, occurs in $Q$.
 * A message checked along this path is absent from $Q$, yet its hash matches a target fixed by $r$ and $Q$.
@@ -82,7 +82,7 @@ The earlier [Merkle extraction proof](../../../security/Proofs/Pouw/MerkleExtrac
 
 | Source | Conclusion and limit |
 |---|---|
-| [Isolated node statement](https://github.com/compute-verification/verity/blob/deb9699bba99c6c99dd9986227089e8e3c20f118/security/Definitions/Pouw/Guarantees/PouwWork.lean) | Given detection, luck, a [conjectured work floor](https://github.com/compute-verification/verity/blob/deb9699bba99c6c99dd9986227089e8e3c20f118/security/Definitions/Pouw/Assumptions/PouwFloor.lean) and no incoming help, the probability of ⟨P,V⟩ = 1 together with less than the stated amount of work outside a marking is bounded by the sum of three errors. The statement concerns the total on the node. |
+| [Isolated node statement](https://github.com/compute-verification/verity/blob/deb9699bba99c6c99dd9986227089e8e3c20f118/security/Definitions/Pouw/Guarantees/PouwWork.lean) | Given detection, luck, a [conjectured work floor](https://github.com/compute-verification/verity/blob/deb9699bba99c6c99dd9986227089e8e3c20f118/security/Definitions/Pouw/Assumptions/PouwFloor.lean) and no incoming help, the probability of acceptance together with less than the stated amount of work outside a marking is bounded by the sum of three errors. The statement concerns the total on the node. |
 | [Pearl-C system statement](https://github.com/compute-verification/verity/blob/deb9699bba99c6c99dd9986227089e8e3c20f118/security/Definitions/System/Accounting/Compute/Pouw.lean) | Its separate machine game uses an explicit premise tying charged work to gates in the declared window. It provides no identification of their functions across data. |
 
 These are source readings at the linked revision. The [served path](https://github.com/compute-verification/verity/blob/deb9699bba99c6c99dd9986227089e8e3c20f118/verity/protocols/accounting/compute/pouw/README.md#L3-L17) also needs independent assurance that the relevant commitment predates release of the salt. In particular, do not infer that all operands, later choices of Ĉ or all the prover's inputs are fixed by the commitment to B.
