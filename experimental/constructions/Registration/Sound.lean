@@ -111,7 +111,7 @@ theorem accepted (σ : Strategy) {prover v : Party} (hv : v ≠ prover) {input :
   obtain ⟨es, read, ok⟩ := Option.bind_eq_some_iff.mp seen
   exact ⟨es, h, s, read, (accepts_iff.mp ok).1, (accepts_iff.mp ok).2, seen, cited⟩
 
-/-! ## Core's premise -/
+/-! ## Core's hypothesis -/
 
 section Setup
 open Verity.Security

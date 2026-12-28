@@ -4,61 +4,67 @@ import constructions.Wipe.Instance
 
 The memory attester fills a server's memory with n labels, then asks for k of them at random, one at a
 time, each due within a deadline on its clock, and signs its record. A server that kept much of what
-it held before cannot hold them all. ONE graph of Core's (`graph`): the prover, the verifier and the
-memory attester, a trusted device; the network attester too when the wipe is counted
-(`Params.counted`). Each turn reads only the wires it names.
+it held before cannot hold them all. The graph (`graph`) has the prover, the verifier and the memory
+attester, and the network attester too when the wipe is counted (`Params.counted`). Each turn reads
+only the wires it names. The primitives are the fields of `Scheme`; no law is assumed of any.
 
-## (i) What is fixed before what
+## (i) What the prover has to solve
 
-1. The parameters and the session id (the graph's input). The attester draws its secret, a wire no
-   one else reads (counted: the network attester marks the start), and sends the prover the fill; the
-   prover acknowledges. What the prover holds is now fixed: by the secret and the start mark, not the
-   coins (`kept_before_coins`, the runs of ONE prover as the devices' inputs vary, no assumption).
-2. The attester draws its coins, which name the k reads, and sends the verifier its commitment. Read
-   by read it names a label and the prover, which still chooses each answer, answers. After a late
-   answer the attester names nothing more; a wrong answer in time is its abort.
-3. The attester sends the prover its record and signature, the prover relays both to the verifier
-   (counted: the network attester sends its count), the attester sends its openings, and the verifier
-   checks (`accepts`).
+Fixed before each challenge:
+* Before the coins that name the reads: the parameters, the session id, and everything the prover
+  holds when the fill ends. That is fixed by the attester's secret and the start mark, not by the
+  coins (`kept_before_coins`: ONE prover as the devices' inputs vary, no assumption).
+* Before read j: the replies to the earlier reads.
+
+Still the prover's choice:
+* During the fill: what it keeps of its prior content and of the labels, and what it sends out.
+* After each read: its reply. A late reply ends the reads; a wrong one in time is the attester's abort.
+* After the record: which record and signature it relays to the verifier.
 
 ## (ii) What acceptance establishes
 
-* `accepted_attested`, ONE execution, any prover, any inputs of the devices. Accepted, no read was late
-  on the attester's clock and every read was answered with its label (`Attested`), or the prover
-  relayed in this run another record than the attester's, with a signature that verifies under a
-  trusted key (`Forged`). No hypothesis; the break is returned.
-* `joins`, ONE execution, the prover any server (`Server.strategy`): accepted, it is accepted in the
-  count on the attester's labels and reads, or it relayed a forgery. No assumption; labels of `bits`
-  bits, reads among the labels, below 2^64.
-* THE HEADLINE, `erasure`, COUNT over runs of the graph, one for each (prior content, k reads, table of
-  labels), each uniform. A counted accept with the count e publishes f = `threshold` + e bits. For any
-  server that holds its declared memory and e bits sent out when the fill ends, and had one of at least
-  2^f prior contents: the runs accepted, with no forgery, after which it recovers its prior content are
-  a share at most 2^-128. Its hypotheses, by kind:
-  - break returned: a forgery (`Forged`) in the run, whose probability nothing here bounds;
-  - idealized primitive, the labels' function as a uniform table (`Scheme.ideal`): error the PRF
-    advantage a wipe of `Scheme.label`, which nothing bounds and which cannot be dropped;
-  - idealized primitive, the reads' derivation from the coins (`Scheme.index`) as uniform reads: its
-    error is not stated;
-  - trust in the devices: the memory attester's secret, coins and clock, the network attester's count;
-  - hardware bound: every tier is declared, every bit sent out is counted, and within the deadline the
-    server answers from what it held when the fill ended (`Server`).
-  No `Prop` is left to prove. It is of one wipe, and says nothing of an undeclared tier or of later.
-* By evaluation (`Honest.lean`, `Instance.lean`): honest runs accepted, counted or not; a wrong, a late,
-  an altered, an untrusted and an unmarked one not. An H200 filled whole publishes 39,068,035,213 + e.
+* `accepted_attested`. ONE execution, any prover, any inputs of the devices. Break returned: a forgery.
+  No read was late on the attester's clock and every read was answered with its label (`Attested`), or
+  the prover relayed another record than the attester's with a signature that verifies under a trusted
+  key (`Forged`).
+* `joins`. ONE execution, the prover any server (`Server.strategy`), labels of `bits` bits and reads
+  among the labels, below 2^64. Break returned: a forgery. An accepted run is one the count counts.
+* `erasure`, the headline. COUNT, any server (`Server`), at most 2^64 labels. Counted over: the prior
+  contents (a family of at least 2^f), the k reads and the table of labels, each uniform. An accept
+  with the count e publishes f = `threshold` + e bits. The runs accepted, with no forgery, after which
+  the server recovers its prior content are at most a share 2^-128.
+  - Primitive idealized: the labels' function, as a uniform table (`Scheme.ideal`). Error: the PRF
+    advantage against `Scheme.label`, once a wipe, which nothing here bounds.
+  - Primitive idealized: the reads' derivation from the coins (`Scheme.index`), as uniform reads.
+    Its error is not stated.
+  - Break returned: the forgery, whose probability nothing here bounds.
+  - Trust in a device: the memory attester's secret, coins and clock; the network attester's count.
+  - Hardware bound: every tier of memory is declared, every bit sent out is counted, and within the
+    deadline the server answers from what it held when the fill ended.
+* `uncounted_certifies_nothing`, `counted_certifies`. No assumption: an accept that is not counted
+  publishes every declared bit as what may survive, certified false; a counted one whose ratio
+  samples publishes the certified bound f.
 
-The deployed accept (`counted := false`) certifies no bound on what survives: it publishes every declared
-bit (`uncounted_certifies_nothing`), since no attester counts the bits out. It certifies the session:
-`accepted_attested`. Only the counted wipe publishes a certified bound (`counted_certifies`).
+Not established:
+* Anything about an undeclared tier, or about memory after the wipe.
 
 ## (iii) How Verity uses it
 
 A later protocol (proof of useful space, forced reads) would start from memory that holds at most f
-bits of what was there before. No theorem of Core's reads it yet. First missing hypothesis: a bound on
-the bits out; the deployed list measures none.
+bits of what was there before. No theorem of Core reads it yet. First missing hypothesis: a bound on
+the bits sent out, which the deployed list does not measure.
 
-`Refines.lean`, in the proofs package, ties the deployed check to `accepts` (`refines`, ONE execution, no
-assumption), and its published formula to `threshold` (`counted_publishes`). It ties the verifier's check
-alone: the deployed rounds are not this graph's. There the verifier derives and sends the session id, the
-fill comes in chunks, each answer is tested at the next index, record and signature are one message, and
-the count is in the evidence. -/
+The deployed check (`security/Proofs/Constructions/Wipe/Refines.lean`):
+* `refines`. ONE execution, no assumption: where it accepts, `accepts` accepts the run's messages.
+  The converse is false. `counted_publishes`: the deployed formula is `threshold`.
+* Missing: a theorem that makes a deployed prover a prover of `graph`. In the deployed rounds the
+  verifier sends the session id, the fill comes in chunks, each answer is tested at the next index,
+  record and signature are one message, and the count is in the evidence.
+
+Parameter points (`Instance.lean`, by evaluation):
+* An H200 filled whole, counted: 2,365,587,456 labels of 512 bits, 2,906 reads. An accept publishes
+  39,068,035,213 + e bits.
+* The deployed list, not counted: 4 labels of 512 bits, 3 reads. An accept publishes all 2,048 bits.
+
+Do not conclude: that a deployed accept bounds what survives. It is not counted, so it certifies the
+session alone (`accepted_attested`). -/

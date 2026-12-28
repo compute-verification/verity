@@ -18,9 +18,8 @@ theorem within_all {Src : Type} (draw : Src → List Nat) (t : Nat) (sources : L
   Nat.le_trans (Nat.mul_le_mul_right _ List.countP_le_length) (Nat.le_add_left _ _)
 
 /-- **Open: the verifier supplies the tickets.** Were the second challenge the t tickets themselves,
-    k bits each, under a ticket of 2^k tickets, the sample would be uniform with no error. Pearl+
-    does not run this way: its sample is derived from the source by a hash, and a ticket's total is
-    the prover's. -/
+    k bits each, under a ticket of 2^k tickets, the sample would be uniform. Pearl+ derives its sample
+    by a hash instead, and a ticket's total is the prover's. -/
 def Direct (k t : Nat) : Prop :=
   Within (fun c : Nat => (List.range t).map fun j => c / 2 ^ (k * j) % 2 ^ k) t (List.range (2 ^ (k * t)))
     (2 ^ k) 0
@@ -53,10 +52,9 @@ theorem Toy.saltCollides : SaltCollides Toy.scheme Toy.mix := by
   refine ⟨coin :: roots, coin :: roots', fun e => differ ?_, same⟩
   injection e
 
-/-- What an honest prover's work must satisfy to be served: its messages survive the wire, each
-    call's operand is declared, the commitment opens what it commits, every tile's rows are rows of
-    its call's matrices, every tile's product is defined and keeps the rules, and the ticket has
-    tickets. -/
+/-- What an honest prover's work must satisfy to be served: its messages survive the wire, its operands
+    are declared, the commitment opens what it commits, every tile's product is defined and keeps the
+    rules, and the ticket has tickets. -/
 structure Servable (S : Scheme) (w : Work) (c1 : Message) : Prop where
   declaration : dec S.width (w.declaration S) = w.operands.map S.commit
   ticket : ∀ m, w.form S c1 = some m →
@@ -70,10 +68,8 @@ structure Servable (S : Scheme) (w : Work) (c1 : Message) : Prop where
       (rowsAt a g.rows) (rowsAt b g.cols) = some words ∧ S.rule c.shape g words = true
   ticketed : 0 < total S (w.ticket S (S.salt (unword c1) (w.operands.map S.commit)))
 
-/-- **An honest run is accepted**, for every servable work and both challenges at their widths.
-    Proved where the sample draws below the total (`Accepted.lean`: `honestRunAccepted`). That
-    admissible rows keep the product defined on the deployed arithmetic is `Servable.admissible`,
-    a premise of the work. -/
+/-- **An honest run is accepted**, for every servable work and both challenges at their widths. Proved
+    where the sample draws below the total (`honestRunAccepted`). -/
 def HonestRunAccepted (S : Scheme) (saltBits sampleBits : Nat) : Prop :=
   ∀ (w : Work) (c1 c2 : Message), c1.length = saltBits → c2.length = sampleBits → Servable S w c1 →
     verdict S saltBits sampleBits (honest S w) (w.declaration S) c1 c2 = some [true]

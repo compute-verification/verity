@@ -78,10 +78,9 @@ theorem possibilities.sequence {O : Type} (view : W → Nat → O) : ∀ (counts
       simpa [Nat.add_assoc, Nat.add_comm 1 i] using this
     exact (first.pair rest).map (fun y => y.1 :: y.2) fun w _ => by simp [List.range'_succ]
 
-/-- **What K bounds.** COUNT over the executions of E. If the secret is fixed by the schedule of
-    cells, the connections' lengths, the state the period starts from and each window's observation,
-    and these take at most, in order, Π (cap + 1), Π (cap + 1), 2^start and each window's count of
-    values, then the secret takes at most 2^K values. -/
+/-- **What K bounds.** COUNT over the executions of E. If the secret is fixed by the schedule, the
+    lengths, the starting state and each window's observation, and these take at most Π (cap + 1),
+    Π (cap + 1), 2^start and each window's count of values, the secret takes at most 2^K values. -/
 theorem leak {Z A B Q O : Type} [Nonempty Z] (secret : W → Z) (schedule : W → A) (lengths : W → B) (state : W → Q)
     (window : W → Nat → O) (cells : List Nat) (start : Nat) (units : List Terms)
     (schedules : possibilities E schedule (product (cells.map (· + 1))))

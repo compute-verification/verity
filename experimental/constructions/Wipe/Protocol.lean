@@ -1,13 +1,8 @@
 import verity.protocols.Composition
 
-/-! The memory attester's wipe: the messages, the verifier's check, and the protocol as one graph of
-    Core's with its three parties (a fourth, the network attester, when the wipe is counted).
-
-    Core lacks no primitive for the wipe's messages: a wire only the attester's turns read is its
-    secret, an empty index is the stop after a late answer, an abort is its refusal of a wrong one,
-    and its clock is a private input. A turn here reads the wires it names, the graph's input and
-    earlier messages (`flow`); ForcedReads' `chain`, where every turn reads everything, would hand the
-    prover the attester's secret. -/
+/-! The messages, the verifier's check, and the protocol as one graph of Core's, which lacks no
+    primitive for it. Each turn reads only the wires it names (`flow`): a chain in which every turn reads
+    everything would hand the prover the attester's secret. -/
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds
@@ -18,10 +13,9 @@ open Verity Rounds
 def word (w n : Nat) : Message := (List.range w).map n.testBit
 def unword (bs : Message) : Nat := bs.foldr (fun b n => 2 * n + b.toNat) 0
 
-/-- What a deployment fixes. `label key i`: the labels' function. `index coins n j`: the label read j
-    names, among n. `commit`, `opening`, `opens`: the attester's commitment to its coins under the
-    session id, its opening of the first m reads, and the verifier's test of one. `sign`, `verify`:
-    the attester's signature of a session's record. No law is used: a theorem returns the break. -/
+/-- What a deployment fixes: the labels' function, the label read j names among n, the attester's
+    commitment to its coins with its opening of the first m reads and the test of one, and its signature
+    of a session's record. No law is assumed: a theorem returns the break. -/
 structure Scheme where
   label : Message → Nat → Message
   index : Message → Nat → Nat → Nat

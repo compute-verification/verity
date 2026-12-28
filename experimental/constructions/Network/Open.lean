@@ -8,29 +8,23 @@ open Verity.Accounting
 
 variable {S : Scheme} {W : Type}
 
-/-- **The answers are the audits' verdicts.** ONE execution. The check reads each answer's verdict
-    and the digest of the registration it is for, and verifies neither: `audited` is acceptance by
-    the audit's own verifier, a protocol of its own. The caller is every use of a window's terms in
-    K: its sets of incorrect proof blocks are the audit's. Proved toward it: nothing; a composition
-    that runs the audits supplies it. -/
+/-- **The answers are the audits' verdicts, to prove.** ONE execution. The check reads each answer's
+    verdict and verifies nothing: `audited` is acceptance by the audit's own verifier. Its caller is every
+    use of a window's terms in K. -/
 def Audited (audited : S.Reg → Prop) (p : Params S) (d : Declaration S) (r : List (Phase S)) (a : Answers S) : Prop :=
   accepts p d r a = true → ∀ reg, reg ∈ d.windows ++ d.audits → audited reg
 
-/-- **The secret is fixed by what K counts.** A statement about a family of executions E with one
-    covert sender behind the link, whose client's view decodes `secret`: the secret is fixed by the
-    schedule of cells, the connections' lengths, the state the period starts from and each window's
-    observation. It rests on the attester's rows being the link's cells (`Device.Honest`,
-    `Device.Observes`), on each window's audited circuit reading the rows its registration names
-    (`ingress` gives the names), and on the audit's soundness for what the circuit computes from them. -/
+/-- **The secret is fixed by what K counts, to prove.** Over a family E of executions with one covert
+    sender behind the link. It rests on the attester's rows being the link's cells, on each window's
+    audited circuit reading the rows its registration names, and on the audit's soundness. -/
 def Explained {Z A B Q O : Type} (E : W → Prop) (secret : W → Z) (schedule : W → A) (lengths : W → B)
     (state : W → Q) (window : W → Nat → O) (windows : Nat) : Prop :=
   ∀ u v, E u → E v → schedule u = schedule v → lengths u = lengths v → state u = state v →
     (∀ i, i < windows → window u i = window v i) → secret u = secret v
 
-/-- **The published terms are at least the run's.** Each view takes at most its term's count of
-    values over E: the schedules and the lengths within the cells' caps, the starting state within
-    its width, and each window's observation within its terms (free inputs, sets of incorrect proof
-    blocks at the audit's δ, the bits those can set, jitter patterns). -/
+/-- **The published terms are at least the run's, to prove.** Over E, each view takes at most its term's
+    count of values: the schedules and the lengths within the caps, the starting state within its width,
+    each window's observation within its terms. -/
 structure Counted {A B Q O : Type} (E : W → Prop) (schedule : W → A) (lengths : W → B) (state : W → Q)
     (window : W → Nat → O) (cells : List Nat) (start : Nat) (units : List Terms) : Prop where
   schedules : possibilities E schedule (product (cells.map (· + 1)))
@@ -47,12 +41,9 @@ theorem secrets {Z A B Q O : Type} [Nonempty Z] {E : W → Prop} {secret : W →
   leak secret schedule lengths state window cells start units counted.schedules counted.lengths counted.starts
     counted.each explained
 
-/-- **The error of one window.** COUNT over the audit's coins `runs`: the runs in which window i is
-    accepted and its observation is outside its terms are at most the share num/den of all runs.
-    The share is the sampled audit's: its δ and knowledge error, and the collisions of the
-    extraction and of the attester's openings. The proof is `window_error`
-    (`security/Proofs/Constructions/Network/Leak.lean`), a probability there; the caller is
-    `Counted.each`, whose E is the runs outside this event. -/
+/-- **The error of one window, to prove.** COUNT over the audit's coins `runs`: window i is accepted and
+    its observation is outside its terms in at most a share num/den of the runs, the sampled audit's own.
+    Its caller is `Counted.each`, whose E is the runs outside this event. -/
 def WindowError {R : Type} (runs : List R) (accepted outside : R → Prop) (num den : Nat) : Prop :=
   Verity.hits runs (fun w => accepted w ∧ outside w) * den ≤ num * runs.length
 

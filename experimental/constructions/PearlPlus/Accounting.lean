@@ -1,8 +1,8 @@
 import constructions.PearlPlus.Headline
 import security.Properties.Compute
 
-/-! How Verity uses Pearl+: the sampling premise of Core's accounting theorem
-    (`Verity.Compute.accounting`, its hypothesis `spot`), supplied at each first challenge. -/
+/-! How Verity uses Pearl+: the sampling hypothesis of Core's accounting theorem
+    (`Verity.Compute.accounting`, `spot`), supplied at each first challenge. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Rounds Rounds.Execution Verity Verity.Compute
@@ -12,13 +12,10 @@ variable {S : Scheme} (saltBits sampleBits : Nat) {σ : Strategy} {d : Message} 
 /-- The tickets of a ticket as Core's positions: each needs its own tile. -/
 def positions (S : Scheme) (T : Ticket) : Batch Nat Nat := ⟨List.range (total S T), fun n => [owner (weights S T) n]⟩
 
-/-- **Core's sampling premise, at one first challenge.** COUNT over the sample sources. With the
-    tickets as positions, the tiles as blocks and the wrong tiles excluded (`M`, true exactly on the
-    tiles the prover opens at no sample), either at least m tickets survive, or the runs accepted
-    with no draw over the bound are at most ((den − num)/den)^t of the sources and those of
-    `spotError`, when m survivors of the tickets leave a share num/den of them wrong. This is the
-    hypothesis `spot` of `Verity.Compute.accounting` with the sources as its seeds. Idealized: the
-    sample, within the sources of `spotError` of uniform. -/
+/-- **Core's sampling hypothesis, at one first challenge**: `spot` of `Verity.Compute.accounting`, with
+    the sources as its seeds. COUNT over the sample sources: at least m tickets survive, or the runs
+    accepted with no draw over the bound are at most ((den − num)/den)^t of the sources and those of
+    `spotError`. Primitive idealized: the sample, within the sources of `spotError` of uniform. -/
 theorem accounting_spot {c1 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = some ticket)
     (hT : readTicket (dec S.width ticket) = some T) (t num den m : Nat) (spotError : Message → Prop)
     (within : Within (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) (hits sources spotError))

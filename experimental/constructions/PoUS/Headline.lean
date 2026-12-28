@@ -36,15 +36,10 @@ theorem geom_le (n : Nat) : ∀ k, geom n k ≤ (n+1)^k
     rw [geom,Nat.pow_succ,Nat.mul_comm ((n+1)^k),Nat.succ_mul,Nat.add_comm]
     exact Nat.add_le_add (Nat.mul_le_mul_left _ (geom_le n k)) (Nat.pow_pos (Nat.succ_pos n))
 
-/-- **THE HEADLINE.** COUNT over a family of memories, each once, and every sequence of k addresses,
-    each fresh and uniform; the payload and the salt are fixed and may be known to the device. Before
-    each probe the device retains S bits (any function of the memory and the addresses so far); between
-    the probe's address and the deadline it obtains at most g bits (any function of the memory and the
-    addresses); it replies by any function. Against a family of at least
-    2^(S + n·g + e·c + 2·a·k + s) memories of n words below q, with n·q + 1 ≤ 2^c and n + 1 ≤ 2^a: the
-    (memory, addresses) pairs on which the attester's test passes every probe with no collision of the
-    digest are at most a share (1 − (e+1)/n)^k + 2^-s / n^k of all pairs. The clock readings are any
-    function of the execution. One fresh address is k = 1. -/
+/-- **The headline.** COUNT over a family of memories, each once, and every sequence of k addresses,
+    each uniform: the pairs on which the attester's test passes every probe with no collision of the
+    digest are at most a share (1 − (e+1)/n)^k + 2^-s/n^k. Hardware bound: S bits retained before each
+    probe, at most g bits obtained before its deadline. `large` holds only with the codec idealized. -/
 theorem headline (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ) (g c a e s k : Nat)
     (limit : ∀ pre i, possibilities (fun _ : Memory n q => True) (fun M => (D pre).got M i) (2^g))
     (code : n*q+1 ≤ 2^c) (addr : n+1 ≤ 2^a) (worlds : List (Memory n q)) (unique : worlds.Nodup)

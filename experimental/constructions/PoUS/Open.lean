@@ -8,11 +8,10 @@ open Verity Verity.Accounting Verity.PoUS
 
 variable {n q S : Nat} {Γ : Type}
 
-/-! 1. The bound for THIS encoding. A payload and a salt have one encoded memory (`one_memory`), so the
-    family the headline counts over has one member and its `large` fails: no count over memories says
-    anything about the deployed encoding. What would is a statement about one memory and the devices
-    a stated machine can be within the deadline. Core has no machine, so the set of devices is a
-    parameter here; it is a restriction on the adversary's computation and belongs in no headline. -/
+/-! 1. The bound for this implementation. With the encoding a function the headline's family is one
+    memory, and its `large` fails. What is needed is about one memory and the devices a stated machine
+    can be within the deadline. Core has no machine, so that set is a parameter: a restriction on what
+    the prover computes, which belongs in no headline. -/
 
 /-- To prove, for the deployed encoding's memory M of a payload under a salt and the set `feasible` of
     devices that retain S bits and that a stated machine runs between an address and the deadline:

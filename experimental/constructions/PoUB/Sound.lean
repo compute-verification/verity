@@ -1,10 +1,9 @@
 import constructions.PoUB.Run
 import security.Definitions.Causality
 
-/-! What acceptance establishes for any strategy. ONE execution: every sampled receipt of every
-    window is opened to data on the store's root whose receipt is on its pass's root, and the data is
-    the store's or a break of the store's commitment is exhibited. Over the executions of one
-    strategy: each message is fixed by the attester's coins before it. No assumption. -/
+/-! What acceptance establishes for any prover. ONE execution: every sampled receipt is opened, to the
+    store's data or a break of its commitment. Over the executions of one prover: each message is fixed
+    by the attester's coins before it. No assumption. -/
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Verity.Security Rounds Rounds.Execution
@@ -39,10 +38,8 @@ theorem window_holds {S : Scheme} {D : Session} {t : Nat} {w : Window} (ok : win
   simp only [windowOk,Bool.and_eq_true,decide_eq_true_eq] at ok
   exact ⟨ok.1.1,ok.1.2,opened_holds S D _ _ _ ok.2⟩
 
-/-- **What an accepted run holds.** ONE execution, any strategy, no assumption. In every window,
-    each receipt its closing coin samples is `receipt seed unit (sketch seed data)` on its pass's
-    root, for data on the store's root at the unit the plan names; the seed is of the window's
-    challenge, the pass and the root sent before the pass's. -/
+/-- **What an accepted run holds.** ONE execution, any prover; no assumption. Each receipt a window's
+    closing coin samples is on its pass's root, for data on the store's root at the plan's unit. -/
 theorem accepted_holds (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S D σ ω = some [true]) {t : Nat} (lt : t < D.windows) :
     ∀ u ∈ sampled S D t (window D (words S D σ ω) t), ∃ r data,
@@ -113,9 +110,8 @@ private theorem turns_fixed (S : Scheme) (σ : Strategy) (u w : Nat → Nat) :
     simp only [List.length_cons]
     omega
 
-/-- **The first m messages are fixed by the attester's coins among them**: the coins numbered up to
-    m/2. Over the executions of one strategy as the coins vary; derived from the run of the graph;
-    no assumption. -/
+/-- **The first m messages are fixed by the attester's coins among them**, those numbered up to m/2.
+    Over the executions of one prover as the coins vary; no assumption. -/
 theorem fixed_before (S : Scheme) (D : Session) (σ : Strategy) (m : Nat) :
     (fun (ω : Nat → Nat) (j : Fin (m/2 + 1)) => ω j) ⟶[∞,0] (fun ω => logAt S D σ ω m) := by
   intro u w same
@@ -225,7 +221,7 @@ private theorem mapM_take {A : Type} : ∀ (xs : List (Option A)) (ms : List A) 
       simp [List.mapM_cons,mapM_take xs ms' m rest]
 
 /-- **A window's closing coin, as an accepted run's verifier reads it, is the attester's coin
-    numbered 2t + 2.** ONE execution, any strategy. -/
+    numbered 2t + 2.** ONE execution, any prover. -/
 theorem closing_coin (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S D σ ω = some [true]) {t : Nat} (lt : t < D.windows) :
     (window D (words S D σ ω) t).coin = read S (ω (2 * t + 2)) := by

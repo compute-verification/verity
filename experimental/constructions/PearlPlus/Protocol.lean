@@ -1,11 +1,7 @@
 import verity.protocols.accounting.compute.PoUW
 
-/-! Pearl+, which implements proof of useful work: the messages, the verifier's check, and the protocol
-    as Core's graph `Rounds.pouw`.
-
-    A prover commits salted matrix products in tiles; the verifier draws tiles by their tickets and
-    recomputes them. Core's language lacks no primitive for this form. As `Rounds.pouw` stands, the
-    declaration reaches the verifier's turns only. -/
+/-! The messages, the verifier's check, and the protocol as Core's graph `Rounds.pouw`, which lacks
+    nothing for this form. The declaration reaches the verifier's turns only. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Rounds
@@ -138,11 +134,9 @@ def opensAll (S : Scheme) (domain : List Nat) (root : Nat) : List Nat → List (
   | i :: is, (v, π) :: os => S.opens domain root i v π && opensAll S domain root is os
   | _, _ => false
 
-/-- **The equation of a tile.** Tile u of the ticket belongs to a call whose fixed operand the
-    declaration registers under `rootB`; the opened rows of A open at the tile's positions under the
-    call's root and those of B under `rootB`; the words are the product of the opened rows under the
-    salt; their digest, with the blind, opens at u under the transcript's root; the words keep the
-    per-row rules; and `inBound` says whether the tile's inert work is within its bound. -/
+/-- **The equation of a tile.** The opened rows of A and of B open at tile u's positions under the call's
+    root and the declared root; the digest of their salted product opens at u under the transcript's
+    root; the words keep the per-row rules; `inBound` says whether the inert work is within its bound. -/
 def Equation (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) (o : Opening)
     (inBound : Bool) : Prop :=
   ∃ c g rootB words, (tiles S T)[u]? = some (c, g) ∧ roots[c.operand]? = some rootB ∧

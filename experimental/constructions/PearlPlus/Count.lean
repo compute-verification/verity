@@ -173,19 +173,16 @@ theorem greatest {R : Type} (d : R → Nat) (ok : R → Prop) : ∀ runs : List 
           · exact absurd ⟨s, ms, gs⟩ later⟩
       · exact absurd ⟨r, m, good⟩ later
 
-/-- **The sample is within η of uniform**, at W tickets: over the listed sources, every event of the t
-    tickets drawn holds on at most η sources more than its share of the sequences of t tickets. The
-    function that draws the tickets from the source is the idealized primitive, and η its error term:
-    η = 0 is a sample uniform over the sequences, and η the number of sources holds of every function. -/
+/-- **The sample is within η of uniform**, at W tickets: every event of the t tickets drawn holds on at
+    most η sources more than its share of the sequences of t tickets. η = 0 is a uniform sample; η the
+    number of sources holds of every function. -/
 def Within {Src : Type} (draw : Src → List Nat) (t : Nat) (sources : List Src) (W η : Nat) : Prop :=
   ∀ E : List Nat → Prop, hits sources (fun c => E (draw c)) * W ^ t ≤
     hits (seqs W t) E * sources.length + η * W ^ t
 
-/-- **The sampling argument.** COUNT over the sources. Fix W > 0 tickets and a set of wrong tickets
-    (`bad`), before the source is drawn. Let each source's run, when it is one of those counted (`ok`),
-    land on wrong tickets at most `over` times (`caught`). Then the counted runs whose own share
-    `num over / den` the wrong tickets reach are at most `cap` of den^t and η sources, where `cap`
-    bounds the misses at every share of the schedule. Idealized: the sample (`Within`), error η. -/
+/-- **The sampling argument.** COUNT over the sources, for a set of wrong tickets fixed before them. The
+    counted runs (`ok`) that land on wrong tickets at most `over` times, while the wrong tickets reach
+    `num over / den`, are at most `cap` of den^t and η sources. Primitive idealized: the sample. -/
 theorem sampled {Src : Type} (draw : Src → List Nat) (t : Nat) (sources : List Src) (W η : Nat)
     (positive : 0 < W) (within : Within draw t sources W η) (bad : Nat → Prop)
     (ok : Src → Prop) (over : Src → Nat) (caught : ∀ c ∈ sources, ok c → hits (draw c) bad ≤ over c)
