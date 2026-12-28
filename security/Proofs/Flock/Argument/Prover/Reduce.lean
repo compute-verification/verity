@@ -2,7 +2,7 @@ import evidence.Constructions.Flock.Prover.ReduceGraph
 import Proofs.Flock.Claims.Complete.Zk.Piop
 
 /-!
-# The reduce stage is the deployed prover model's
+# The reduce phase is the deployed prover model's
 
 `reduce` (`evidence/Constructions/Flock/Prover/Reduce.lean`) at `clear` is plain Flock's honest zerocheck and lincheck
 (`FlockComplete.zerocheckP`, `lincheckP`), and at `behind lay h` masked Flock's (`zerocheckPZk`, `lincheckPZk`), each run
@@ -102,13 +102,13 @@ theorem lincheckPZk_eq (st : Reducing) (lay : Zk.PadLayout) (h : Array F128) (tr
       rfl
     · rfl
 
-/-- The deployed model's plain reduce stage, as `repP` runs it. -/
+/-- The deployed model's plain reduce phase, as `repP` runs it. -/
 def plainStage (st : Reducing) (cap : ByteArray) (tr : FlockComplete.Trace) : PM C Reduced := do
   let (zp, zc) ← FlockComplete.zerocheckP (asksOf ch) st.m st.digest cap tr
   let (lp, lc) ← FlockComplete.lincheckP (asksOf ch) st.fold st.m tr zc
   return ⟨zp, lp, zc, lc⟩
 
-/-- The deployed model's masked reduce stage, as `repPZk` runs it. -/
+/-- The deployed model's masked reduce phase, as `repPZk` runs it. -/
 def maskedStage (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (h : Array F128)
     (tr : FlockComplete.Trace) : PM C Reduced := do
   let (zp, zc) ← FlockComplete.zerocheckPZk (asksOf ch) st.m st.digest cap root lay h tr
@@ -124,14 +124,14 @@ theorem maskedStage_eq (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayou
     maskedStage ch st cap root lay h tr = reduce ch (behind lay h) st (some root) cap (tableOf tr) := by
   simp only [maskedStage, reduce, zerocheckPZk_eq, lincheckPZk_eq]
 
-/-- **Plain Flock's honest reduce stage is the graph at `clear`.** -/
+/-- **Plain Flock's honest reduce phase is the graph at `clear`.** -/
 theorem plain_reduceFlow (truth : Verity.Local.Val (Kind.type C) → Option Bool) (st : Reducing) (cap : ByteArray)
     (tr : FlockComplete.Trace) (s : Talk C) (x : ReduceWire → Verity.Local.Val (Kind.type C))
     (hr : x .table = ⟨.table, tableOf tr⟩) (hs : x .talk = ⟨.talk, s⟩) :
     Verity.Local.Flow.eval truth (reduceFlow ch clear st none cap) x = settled <$> go (plainStage ch st cap tr) s := by
   rw [plainStage_eq, reduceFlow_eval ch clear truth st none cap (tableOf tr) s x hr hs]
 
-/-- **Masked Flock's honest reduce stage is the same graph at `behind lay h`.** -/
+/-- **Masked Flock's honest reduce phase is the same graph at `behind lay h`.** -/
 theorem masked_reduceFlow (truth : Verity.Local.Val (Kind.type C) → Option Bool) (st : Reducing) (cap root : ByteArray)
     (lay : Zk.PadLayout) (h : Array F128) (tr : FlockComplete.Trace) (s : Talk C)
     (x : ReduceWire → Verity.Local.Val (Kind.type C)) (hr : x .table = ⟨.table, tableOf tr⟩) (hs : x .talk = ⟨.talk, s⟩) :

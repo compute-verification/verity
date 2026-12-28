@@ -11,15 +11,15 @@ open Verifier (lvl remaining)
 
 variable (ms : MerkleScheme) (tape : Tape)
 
-theorem lane_eval (last : Bool) (f : Front) (x : OpenWire → Val Kind.type) (ht : x .tape = ⟨.tape,tape⟩) :
+theorem lane_eval (last : Bool) (f : Front) (x : OpenWire → Val OpenKind.type) (ht : x .tape = ⟨.tape,tape⟩) :
     Flow.eval truth (laneFlow last) (Sum.elim (fronted f) x ∘ frontReads) = .ok (fronted (lane tape last f)) := by
   evaluate [laneFlow,drawFlow,sendFlow,frontReads,fronted,Sum.elim_inl,Sum.elim_inr,ht]
   refine congrArg Except.ok ?_
   funext w
   cases w <;> rfl
 
-theorem lanes_eval {O : Type} (n : Nat) (last : Nat → Bool) (rest : Flow Kind.type OpenWire O) (f : Front)
-    (x : OpenWire → Val Kind.type) (ht : x .tape = ⟨.tape,tape⟩) (start : x ∘ frontCarry = fronted f) :
+theorem lanes_eval {O : Type} (n : Nat) (last : Nat → Bool) (rest : Flow OpenKind.type OpenWire O) (f : Front)
+    (x : OpenWire → Val OpenKind.type) (ht : x .tape = ⟨.tape,tape⟩) (start : x ∘ frontCarry = fronted f) :
     Flow.eval truth (lanesFlow n last rest) x =
       Flow.eval truth rest fun i => match frontLeaves i with
         | some c => fronted (lanes tape n last f) c
@@ -31,7 +31,7 @@ theorem lanes_eval {O : Type} (n : Nat) (last : Nat → Bool) (rest : Flow Kind.
   funext i
   cases i <;> rfl
 
-theorem sample_eval (dim : Nat) (g : Array F128) (f : Front) (x : OpenWire → Val Kind.type) (ht : x .tape = ⟨.tape,tape⟩)
+theorem sample_eval (dim : Nat) (g : Array F128) (f : Front) (x : OpenWire → Val OpenKind.type) (ht : x .tape = ⟨.tape,tape⟩)
     (hg : x .table = ⟨.elements,g⟩) :
     Flow.eval truth (sampleFlow dim) (Sum.elim (fronted f) x ∘ frontReads) = .ok (fronted (sampled tape g dim f)) := by
   evaluate [sampleFlow,drawFlow,sendFlow,nonceFlow,frontReads,fronted,Sum.elim_inl,Sum.elim_inr,ht,hg]
@@ -39,8 +39,8 @@ theorem sample_eval (dim : Nat) (g : Array F128) (f : Front) (x : OpenWire → V
   funext w
   cases w <;> rfl
 
-theorem samples_eval {O : Type} (n dim : Nat) (g : Array F128) (rest : Flow Kind.type OpenWire O) (f : Front)
-    (x : OpenWire → Val Kind.type) (ht : x .tape = ⟨.tape,tape⟩) (hg : x .table = ⟨.elements,g⟩)
+theorem samples_eval {O : Type} (n dim : Nat) (g : Array F128) (rest : Flow OpenKind.type OpenWire O) (f : Front)
+    (x : OpenWire → Val OpenKind.type) (ht : x .tape = ⟨.tape,tape⟩) (hg : x .table = ⟨.elements,g⟩)
     (start : x ∘ frontCarry = fronted f) :
     Flow.eval truth (Flow.rounds (n := n) (fun _ => sampleFlow dim) frontReads frontCarry frontLeaves rest) x =
       Flow.eval truth rest fun i => match frontLeaves i with
@@ -53,18 +53,18 @@ theorem samples_eval {O : Type} (n dim : Nat) (g : Array F128) (rest : Flow Kind
   cases i <;> rfl
 
 /-- y is x but on the wires listed. -/
-def Kept (y x : OpenWire → Val Kind.type) (ws : List OpenWire) : Prop := ∀ w, w ∉ ws → y w = x w
+def Kept (y x : OpenWire → Val OpenKind.type) (ws : List OpenWire) : Prop := ∀ w, w ∉ ws → y w = x w
 
-theorem Kept.trans {z y x : OpenWire → Val Kind.type} {a b c : List OpenWire} (h₁ : Kept z y a) (h₂ : Kept y x b)
+theorem Kept.trans {z y x : OpenWire → Val OpenKind.type} {a b c : List OpenWire} (h₁ : Kept z y a) (h₂ : Kept y x b)
     (sub : ∀ w, w ∈ a ∨ w ∈ b → w ∈ c) : Kept z x c :=
   fun w h => (h₁ w fun m => h (sub w (.inl m))).trans (h₂ w fun m => h (sub w (.inr m)))
 
-theorem Kept.get {y x : OpenWire → Val Kind.type} {ws : List OpenWire} (h : Kept y x ws) (w : OpenWire)
+theorem Kept.get {y x : OpenWire → Val OpenKind.type} {ws : List OpenWire} (h : Kept y x ws) (w : OpenWire)
     (out : decide (w ∈ ws) = false := by rfl) : y w = x w := h w (by simpa using out)
 
-theorem ask_eval {O : Type} (lv : Level) (rest : Flow Kind.type OpenWire O) (cm : Committed) (s : Sent)
-    (x : OpenWire → Val Kind.type) (ht : x .tape = ⟨.tape,tape⟩) (hc : x .held = ⟨.committed,cm⟩)
-    (hs : x .sent = ⟨.sent,s⟩) (k : V (O → Val Kind.type))
+theorem ask_eval {O : Type} (lv : Level) (rest : Flow OpenKind.type OpenWire O) (cm : Committed) (s : Sent)
+    (x : OpenWire → Val OpenKind.type) (ht : x .tape = ⟨.tape,tape⟩) (hc : x .held = ⟨.committed,cm⟩)
+    (hs : x .sent = ⟨.sent,s⟩) (k : V (O → Val OpenKind.type))
     (same : ∀ y, y .opened = ⟨.openings,(asked ms tape lv cm s).opened⟩ →
       y .rowWeight = ⟨.elements,(asked ms tape lv cm s).weight⟩ → y .sent = ⟨.sent,(asked ms tape lv cm s).sent⟩ →
       Kept y x [.opened,.rowWeight,.sent,.drawn,.coin,.positions,.alpha] → Flow.eval truth rest y = k) :
@@ -75,10 +75,10 @@ theorem ask_eval {O : Type} (lv : Level) (rest : Flow Kind.type OpenWire O) (cm 
   refine same _ (by simp [bound,asked]) (by simp [bound,asked]) (by simp [bound,asked]) fun w h => ?_
   cases w <;> simp_all [bound]
 
-theorem join_eval {O : Type} (rest : Flow Kind.type OpenWire O) (g v : Array F128) (f : Front)
-    (x : OpenWire → Val Kind.type) (ht : x .tape = ⟨.tape,tape⟩) (hg : x .table = ⟨.elements,g⟩)
+theorem join_eval {O : Type} (rest : Flow OpenKind.type OpenWire O) (g v : Array F128) (f : Front)
+    (x : OpenWire → Val OpenKind.type) (ht : x .tape = ⟨.tape,tape⟩) (hg : x .table = ⟨.elements,g⟩)
     (hv : x .rowWeight = ⟨.elements,v⟩) (hw : x .weight = ⟨.words,f.weight⟩) (hs : x .sent = ⟨.sent,f.sent⟩)
-    (k : V (O → Val Kind.type))
+    (k : V (O → Val OpenKind.type))
     (same : ∀ y, y .weight = ⟨.words,(joined tape g v f).weight⟩ → y .sent = ⟨.sent,(joined tape g v f).sent⟩ →
       Kept y x [.weight,.sent,.more,.message,.drawn,.b] → Flow.eval truth rest y = k) :
     Flow.eval truth (joinFlow rest) x = k := by
@@ -87,9 +87,9 @@ theorem join_eval {O : Type} (rest : Flow Kind.type OpenWire O) (g v : Array F12
   cases w <;> simp_all [bound]
 
 theorem commit_eval {O : Type} (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (a : Nat)
-    (rest : Flow Kind.type OpenWire O) (s : Standing) (x : OpenWire → Val Kind.type)
+    (rest : Flow OpenKind.type OpenWire O) (s : Standing) (x : OpenWire → Val OpenKind.type)
     (hw : x .word = ⟨.words,s.front.word⟩) (hs : x .salts = ⟨.layers,salts⟩) (hn : x .sent = ⟨.sent,s.front.sent⟩)
-    (k : V (O → Val Kind.type))
+    (k : V (O → Val OpenKind.type))
     (same : ∀ y, y .table = ⟨.elements,tableOf s.front.word⟩ → y .next = ⟨.committed,nextOf ms sch salts a s⟩ →
       y .sent = ⟨.sent,s.front.sent.cap (nextOf ms sch salts a s).cap⟩ →
       Kept y x [.table,.codeRows,.salt,.next,.sent] → Flow.eval truth rest y = k) :
@@ -105,9 +105,9 @@ theorem commit_eval {O : Type} (sch : _root_.Flock.Schedule) (salts : Array (Arr
     fun w h => ?_
   cases w <;> simp_all [bound,treeOut,codeOut]
 
-theorem samples_kept {O : Type} (n dim : Nat) (g : Array F128) (rest : Flow Kind.type OpenWire O) (f : Front)
-    (x : OpenWire → Val Kind.type) (ht : x .tape = ⟨.tape,tape⟩) (hg : x .table = ⟨.elements,g⟩)
-    (start : x ∘ frontCarry = fronted f) (k : V (O → Val Kind.type))
+theorem samples_kept {O : Type} (n dim : Nat) (g : Array F128) (rest : Flow OpenKind.type OpenWire O) (f : Front)
+    (x : OpenWire → Val OpenKind.type) (ht : x .tape = ⟨.tape,tape⟩) (hg : x .table = ⟨.elements,g⟩)
+    (start : x ∘ frontCarry = fronted f) (k : V (O → Val OpenKind.type))
     (same : ∀ y, (∀ w, y (frontCarry w) = fronted ((List.range' 0 n).foldl (fun f _ => sampled tape g dim f) f) w) →
       Kept y x [.word,.weight,.sent] → Flow.eval truth rest y = k) :
     Flow.eval truth (Flow.rounds (n := n) (fun _ => sampleFlow dim) frontReads frontCarry frontLeaves rest) x = k := by
@@ -115,10 +115,10 @@ theorem samples_kept {O : Type} (n dim : Nat) (g : Array F128) (rest : Flow Kind
   refine same _ (fun w => by cases w <;> rfl) fun w h => ?_
   cases w <;> simp_all [frontLeaves]
 
-theorem record_eval {O : Type} (rest : Flow Kind.type OpenWire O) (caps : Array (Array ByteArray))
-    (proofs : Array LevelProof) (next : Committed) (o : LevelProof) (x : OpenWire → Val Kind.type)
+theorem record_eval {O : Type} (rest : Flow OpenKind.type OpenWire O) (caps : Array (Array ByteArray))
+    (proofs : Array LevelProof) (next : Committed) (o : LevelProof) (x : OpenWire → Val OpenKind.type)
     (hc : x .caps = ⟨.layers,caps⟩) (hp : x .proofs = ⟨.proofs,proofs⟩) (hn : x .next = ⟨.committed,next⟩)
-    (ho : x .opened = ⟨.openings,o⟩) (k : V (O → Val Kind.type))
+    (ho : x .opened = ⟨.openings,o⟩) (k : V (O → Val OpenKind.type))
     (same : ∀ y, y .caps = ⟨.layers,caps.push next.cap⟩ → y .proofs = ⟨.proofs,proofs.push o⟩ →
       y .held = ⟨.committed,next⟩ → Kept y x [.caps,.proofs,.held] → Flow.eval truth rest y = k) :
     Flow.eval truth (recordFlow rest) x = k := by
@@ -132,8 +132,8 @@ def riseBinds : List OpenWire :=
     .caps,.proofs,.held]
 
 theorem rise_eval {O : Type} (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (a : Nat)
-    (rest : Flow Kind.type OpenWire O) (s : Standing) (x : OpenWire → Val Kind.type) (ht : x .tape = ⟨.tape,tape⟩)
-    (hs : x .salts = ⟨.layers,salts⟩) (hl : ∀ w, x (levelCarry w) = standing s w) (k : V (O → Val Kind.type))
+    (rest : Flow OpenKind.type OpenWire O) (s : Standing) (x : OpenWire → Val OpenKind.type) (ht : x .tape = ⟨.tape,tape⟩)
+    (hs : x .salts = ⟨.layers,salts⟩) (hl : ∀ w, x (levelCarry w) = standing s w) (k : V (O → Val OpenKind.type))
     (same : ∀ y, (∀ w, y (levelCarry w) = standing (rise ms sch tape salts a s) w) → Kept y x riseBinds →
       Flow.eval truth rest y = k) :
     Flow.eval truth (riseFlow ms sch a rest) x = k := by
@@ -171,7 +171,7 @@ theorem rise_eval {O : Type} (sch : _root_.Flock.Schedule) (salts : Array (Array
 
 /-- **One level of the prover is its pure step**, at every size. -/
 theorem level_eval (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (i : Nat) (s : Standing)
-    (x : OpenWire → Val Kind.type) (ht : x .tape = ⟨.tape,tape⟩) (hs : x .salts = ⟨.layers,salts⟩) :
+    (x : OpenWire → Val OpenKind.type) (ht : x .tape = ⟨.tape,tape⟩) (hs : x .salts = ⟨.layers,salts⟩) :
     Flow.eval truth (levelFlow ms sch i) (Sum.elim (standing s) x ∘ levelReads) =
       .ok (standing (level ms sch tape salts i s)) := by
   unfold levelFlow
@@ -185,7 +185,7 @@ theorem level_eval (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray
   exact h w
 
 theorem levels_eval {O : Type} (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (n : Nat)
-    (rest : Flow Kind.type OpenWire O) (s : Standing) (x : OpenWire → Val Kind.type) (ht : x .tape = ⟨.tape,tape⟩)
+    (rest : Flow OpenKind.type OpenWire O) (s : Standing) (x : OpenWire → Val OpenKind.type) (ht : x .tape = ⟨.tape,tape⟩)
     (hs : x .salts = ⟨.layers,salts⟩) (start : x ∘ levelCarry = standing s) :
     Flow.eval truth (Flow.rounds (n := n) (fun i => levelFlow ms sch i.val) levelReads levelCarry levelLeaves rest) x =
       Flow.eval truth rest fun i => match levelLeaves i with
@@ -197,9 +197,9 @@ theorem levels_eval {O : Type} (sch : _root_.Flock.Schedule) (salts : Array (Arr
   funext i
   cases i <;> rfl
 
-theorem last_eval {O : Type} (lv : Level) (rest : Flow Kind.type OpenWire O) (s : Standing) (x : OpenWire → Val Kind.type)
+theorem last_eval {O : Type} (lv : Level) (rest : Flow OpenKind.type OpenWire O) (s : Standing) (x : OpenWire → Val OpenKind.type)
     (ht : x .tape = ⟨.tape,tape⟩) (hh : x .held = ⟨.committed,s.held⟩) (start : x ∘ frontCarry = fronted s.front)
-    (k : V (O → Val Kind.type))
+    (k : V (O → Val OpenKind.type))
     (same : ∀ y, y .final = ⟨.final,(lastLevel ms lv tape s).1⟩ → y .sent = ⟨.sent,(lastLevel ms lv tape s).2⟩ →
       Kept y x [.word,.weight,.sent,.yr,.opened,.rowWeight,.drawn,.coin,.positions,.alpha,.b,.final] →
       Flow.eval truth rest y = k) :
@@ -207,17 +207,17 @@ theorem last_eval {O : Type} (lv : Level) (rest : Flow Kind.type OpenWire O) (s 
   unfold lastFlow
   rw [lanes_eval tape 4 _ _ s.front _ ht start]
   evaluate [frontLeaves,fronted]
-  refine ask_eval ms tape lv _ s.held ((split (lanes tape 4 (fun _ => false) s.front).word).foldl
+  refine ask_eval ms tape lv _ s.held ((halves (lanes tape 4 (fun _ => false) s.front).word).foldl
     (fun s x => s.put (absorbF x)) (lanes tape 4 (fun _ => false) s.front).sent) _ (by simp [bound,frontLeaves,ht])
     (by simp [bound,frontLeaves,hh]) (by simp [bound]) _ fun y o r n k₁ => ?_
-  evaluate [nonceFlow,drawFlow,n,(k₁.get .tape).trans (by simp [bound,frontLeaves,ht] : _ = (⟨.tape,tape⟩ : Val Kind.type)),
-    (k₁.get .yr).trans (by simp [bound] : _ = (⟨.elements,split (lanes tape 4 (fun _ => false) s.front).word⟩ : Val Kind.type)),o]
+  evaluate [nonceFlow,drawFlow,n,(k₁.get .tape).trans (by simp [bound,frontLeaves,ht] : _ = (⟨.tape,tape⟩ : Val OpenKind.type)),
+    (k₁.get .yr).trans (by simp [bound] : _ = (⟨.elements,halves (lanes tape 4 (fun _ => false) s.front).word⟩ : Val OpenKind.type)),o]
   refine same _ (by simp [bound,lastLevel]) (by simp [bound,lastLevel]) fun w h => ?_
   cases w <;> simp at h <;> simp only [bound,reduceCtorEq,↓reduceIte] <;> rw [k₁ _ (by simp)] <;> try simp [frontLeaves,bound]
 
 /-- **The prover's opening graph is its pure opening**, at every schedule. -/
 theorem opening_eval (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (T : F128) (cm : Committed)
-    (g basis : Array F128) (t : Transcript) (x : OpenWire → Val Kind.type) (ht : x .tape = ⟨.tape,tape⟩)
+    (g basis : Array F128) (t : Transcript) (x : OpenWire → Val OpenKind.type) (ht : x .tape = ⟨.tape,tape⟩)
     (hn : x .sent = ⟨.sent,{ transcript := t }⟩) (hT : x .statement = ⟨.element,T⟩) (hh : x .held = ⟨.committed,cm⟩)
     (hg : x .table = ⟨.elements,g⟩) (hb : x .basis = ⟨.elements,basis⟩) (hs : x .salts = ⟨.layers,salts⟩) :
     Flow.eval truth (openingFlow ms sch) x = .ok fun

@@ -42,7 +42,7 @@ def level0 : V Committed := do
   let cm ← Flow.eval truth (treeFlow ms lv.cap lv.d) fun
     | .rows => rows ()
     | _ => ⟨.files,salts[0]!⟩
-  (cm ()).as Kind.committed
+  (cm ()).as OpenKind.committed
 
 def proved : V (LigeritoProof × Committed × Transcript) := do
   let cm ← level0
@@ -55,8 +55,8 @@ def proved : V (LigeritoProof × Committed × Transcript) := do
     | .basis => ⟨.elements,basis⟩
     | .salts => ⟨.layers,salts⟩
     | _ => ⟨.elements,#[]⟩
-  let p ← (out .proof).as Kind.opening
-  let s ← (out .sent).as Kind.sent
+  let p ← (out .proof).as OpenKind.opening
+  let s ← (out .sent).as OpenKind.sent
   return (p,cm,s.transcript)
 
 /-- The verifier's opening, replaying the rounds the prover's sends recorded. -/

@@ -3,7 +3,7 @@ import Proofs.Flock.Claims.ZK.CutSession
 import Flock.ZkServer.Finish
 
 /-!
-# The cut prover's reduce stage is the same program
+# The cut prover's reduce phase is the same program
 
 The simulator's cut prover (`FlockComplete.zerocheckCut`, `lincheckCut`) sends given masked values `mk` at their pad
 indices and holds no trace, and so does the ZK server's copy (`Flock.ZkServer.Finish.zerocheckFw`,

@@ -26,7 +26,7 @@ def roundMessage (word weight : Array F256) : F256 × F256 :=
      acc + (word[2 * k]! + word[2 * k + 1]!) * (weight[2 * k]! + weight[2 * k + 1]!)) 0)
 
 /-- A word as a table over the small field, the two coordinates of each entry side by side. -/
-def split (word : Array F256) : Array F128 := word.foldl (fun acc v => (acc.push v.c0).push v.c1) #[]
+def halves (word : Array F256) : Array F128 := word.foldl (fun acc v => (acc.push v.c0).push v.c1) #[]
 
 /-- The weight on a split word. -/
 def lifted (weight : Array F256) : Array F256 :=
@@ -95,7 +95,7 @@ structure Front where
 def lane (tape : Tape) (last : Bool) (f : Front) : Front :=
   let d := f.sent.draw tape 2 2
   let r : F256 := ⟨d.1.getD 0 0,d.1.getD 1 0⟩
-  let word := if last then embedded (split (fold r f.word)) else fold r f.word
+  let word := if last then embedded (halves (fold r f.word)) else fold r f.word
   let weight := if last then lifted (fold r f.weight) else fold r f.weight
   ⟨word,weight,d.2.send (roundMessage word weight)⟩
 
@@ -168,7 +168,7 @@ def level (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array Byte
     word before any split. -/
 def lastLevel (lv : Level) (tape : Tape) (s : Standing) : FinalProof × Sent :=
   let f := lanes tape 4 (fun _ => false) s.front
-  let yr := split f.word
+  let yr := halves f.word
   let q := asked ms tape lv s.held (yr.foldl (fun s x => s.put (absorbF x)) f.sent)
   (⟨yr,q.opened.rows,q.opened.siblings,q.opened.salts⟩,(q.sent.claimNonce.draw tape 1 1).2)
 
