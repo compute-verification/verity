@@ -219,13 +219,14 @@ theorem called_share {Call : Type} (stores : List (Fin n → Fin q)) (unique : s
     (bits (Nat.le_refl (2^space)) answers word sum whole) le
 
 /-- **B. Inverse calls after the seed.** The decode is idealized with the permutation: on a block's
-    encoding it returns the block, and on any other word a value fixed outside the count, so a call
-    (j, y) tells the prover one bit, whether y = E_j. With t such calls the reads answered number at
-    most (n − (e+1))·#memories + (e+1)·N·(2^t)^n·(n·q+1)^e: a decode call is charged as one retained bit a
-    block (`called_share` with a = t). It is not free: a prover holding all but log2 t bits of each
-    encoding answers every read with t calls, so its price is between log2 t and t bits a block. A count over executions. Hypothesis: the idealized permutation with this
-    decode; for a uniform permutation the value off the encoding is a decode of the same permutation,
-    and that it tells no more is not proved here. -/
+    encoding it returns the block, and on any other word a value fixed outside the count, so a call on
+    block j and word y tells the prover one bit, whether y = E_j. With t such calls the reads answered
+    are bounded as in `called` with r = 2: a decode call is charged as one retained bit a block
+    (`called_share` with a = t). It is not free: a prover holding all but log2 t bits of each encoding
+    answers every read with t calls, so its price is between log2 t and t bits a block. A count over
+    executions. Hypothesis: the idealized permutation with this decode; for a uniform permutation the
+    value off the encoding is a decode of the same permutation, and that it tells no more is not proved
+    here. -/
 theorem decoded (stores : List (Fin n → Fin q)) (unique : stores.Nodup) (seen : (Fin n → Fin q) → Fin N)
     (ask : Fin N → Fin n → List (Fin 2) → Fin n × Fin q) (out : Fin N → Fin n → List (Fin 2) → Fin q)
     (t e : Nat) :
@@ -283,6 +284,16 @@ theorem pass_share {Q k : Nat} (stores : List (Fin n → Fin Q)) (unique : store
     (by omega : space + b*C*1 + c'*e + s ≤ B) whole
   rw [Nat.pow_one] at this
   exact Nat.le_trans (Nat.mul_le_mul_right _ (pass stores unique seen _ ask out C e)) this
+
+/-- **What a pass costs.** Off the share 2^-s of `pass_share`, a pass that answers all but e of n
+    blocks of `block` bits with `held` blocks' bits retained and `calls` bits of forward answers has
+    n·block < held·block + calls + c'·e + s. Then the blocks answered and not held, n − held − e, each
+    cost a block's bits of forward answers, an encode, up to log2 n + 1 bits a missed block and s. -/
+theorem encodes_cost {n held e block calls c' s : Nat}
+    (short : n*block < held*block + calls + c'*e + s) :
+    (n - held - e) * block ≤ calls + (c' - block) * e + s := by
+  rw [Nat.sub_mul,Nat.sub_mul,Nat.sub_mul,Nat.mul_comm block e]
+  omega
 
 /-- 2^a blocks of b-bit words: a correction is a + b + 1 bits. -/
 theorem word_bits (a b : Nat) : 2^a * 2^b + 1 ≤ 2^(a+b+1) := by

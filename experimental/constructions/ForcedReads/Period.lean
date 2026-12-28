@@ -15,9 +15,13 @@ namespace Verity.ForcedReads
 /-- **Loads that are not encodes are traffic.** A policy whose loads are `traffic` from memory and
     `encodes` by encoding, with at most `work` spent on encodes of at least w each, moves at least the
     credit less work/w blocks from memory. One execution of a policy. Hypotheses: Credit's model (a
-    hardware hypothesis) and `cost`, that a load that is not traffic costs w: the instance of `Region`
-    at `space` 0 for the one block, where under `wordwise` less than a block's work answers a share of
-    1/guess. `Region` is about one read; its use across the loads of a period is assumed here. -/
+    hardware hypothesis) and `cost`, that a load that is not traffic costs w. With the codec's
+    permutation idealized, `cost` for one pass is `Ideal.pass_share` with `Ideal.encodes_cost`: off a
+    share 2^-s of the memories, the blocks a pass answers and does not hold each cost an encode's
+    forward calls, the pass's calls being shared among its reads. Still assumed in its use here: that
+    what the chip and the memory hold when the pass starts is the retained value of that count; that a
+    read answers with the encoding (for its digest, `Ideal.hashed` is about one read); that no key
+    changes within the pass; and, for a concrete codec, `Region`. -/
 theorem traffic_of_credit (c : Nat) (windows : List Steps) (chip : List Nat) (le : chip.length ≤ c)
     (valid : Valid c windows.flatten) (traffic encodes w work : Nat)
     (split : (loaded chip windows.flatten).length = traffic + encodes) (cost : encodes * w ≤ work)
@@ -73,8 +77,9 @@ theorem period_at_least (n rekeys work E P a b : Nat) (pos : 0 < n) (all : n ≤
 /-- **The period statement.** Memory of n blocks, of which `young` are not credited; a pass reads each
     credited block once on a chip of c. The blocks not forced through memory traffic number at most
     encodes + young + c, where encodes/n ≤ β·T/E and young/n ≤ s·y as hypotheses give them. One
-    execution of a policy. By kind: Credit's model is a hardware hypothesis; `cost` rests on `Region`
-    (a `Prop` still to be proved) used across a period; `budget` is the cheater's compute share, a
+    execution of a policy. By kind: Credit's model is a hardware hypothesis; `cost` is as in
+    `traffic_of_credit` (proved a pass at a time with the permutation idealized, a `Prop` still to be
+    proved for a concrete codec); `budget` is the cheater's compute share, a
     hardware hypothesis; `dynamic` is the workload's declared dynamic share s = sa/sb and young share
     y = ya/yb of it. -/
 theorem period (n c young : Nat) (steps : Steps) (chip : List Nat) (le : chip.length ≤ c)
