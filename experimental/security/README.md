@@ -9,25 +9,21 @@ Fix the set $\mathcal E$ we want the verifier to enforce before the prover choos
 
 The [period theorem](Proofs/Period.lean) gives a conditional enforcement bound. Each check contributes a relation between the actual computation and one shared declaration. Together, the relations must imply membership in $\mathcal E$ for every declaration allowed by policy. A deployment must justify that implication, the component errors and the connection to the prover program.
 
-The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had to store and what it had to transfer. The [training argument](#what-counts-as-training) derives a sufficient condition for exclusion. The [status table](#status-of-the-argument) lists the outstanding assumptions.
+The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had to store and what it had to transfer. The [training arguments](#what-counts-as-training) give separate conditions for excluding a successful run and for excluding a learner across starts. The [status table](#status-of-the-argument) lists the outstanding assumptions.
 
 **What Lean connects to the implementation.** For [one period](../verity/protocols/Verity.lean), [Lean derives](Proofs/Protocols/Composition.lean) the policy decision and each child verdict from the final decision. The [period theorem](Proofs/Period.lean) uses error bounds for those results in the combined run. A proof for a protocol run alone still needs to justify its use in that setting.
 
 ## Computational model
 
-Fix the protocol and its public parameters. Choose the prover program $P$ and its input $x$ before drawing the verifier's random tape $r$. Write
+Fix the protocol, its public parameters, the prover program $P$ and its external input $z$. Draw the verifier's random tape $r$. Write $\langle P(z),V(r)\rangle=1$ when the verifier accepts.
 
-$$
-(b,C)=\langle P(x),V(r)\rangle.
-$$
-
-The verifier returns $b$. For the security analysis, unroll what $P$ did in that interaction and assign each input gate the bit it received. Call this $C$. The verifier need never see $C$.
+In that same run, unroll the operations performed by $P$ through the decision and assign each input gate the bit it actually received. Call this computation $C$. The [Lean experiment](Definitions/Goals.lean) records both the verdict and $C$ for analysis. Only the verdict is a protocol output.
 
 | Symbol | Meaning |
 |---|---|
 | $P,V$ | The developer’s entire program and the verifier |
-| $x$ | Initial values and a fixed sequence of external inputs, delivered in order |
-| $b$ | The verdict. One means acceptance, zero means rejection. A run can end without a verdict. |
+| $z$ | Initial values and a fixed sequence of external inputs, delivered in order |
+| $b$ | The verdict $\langle P(z),V(r)\rangle$. One means acceptance, zero means rejection. A run can end without a verdict. |
 | $C$ | The [actual circuit](Definitions/Computation.lean) through the decision, including work for Verity and unused gates |
 | $\tau_C$ | The unique evaluation of $C$, abbreviated $\tau$ when $C$ is clear |
 | $\hat C,\hat\tau$ | The declared circuit (`D` in Lean) and the partial assignment of gate values fixed at this stage |
@@ -36,7 +32,7 @@ The verifier returns $b$. For the security analysis, unroll what $P$ did in that
 | $d$ | The message supplied to the policy, proof and accounting checks |
 | $\mathcal E$ | The enforced set, fixed before interaction |
 
-**What can vary?** $P$ can branch on earlier inputs, private coins and messages it receives. A challenge sent to $P$ contributes input gates to $C$ when it arrives. The verifier’s private tape stays with the verifier. Even with $P$ and $x$ fixed, two runs can differ in the values of the input gates and in which gates execute. For a randomized prover, probabilities also include its independent private tape. In a multiparty period, $r$ includes the draws for the verifier and attesters. [The experiment](Properties/Period.lean) samples the two tapes independently. Freshness of each challenge given earlier observations is a separate requirement.
+**What can vary?** $P$ can branch on earlier inputs, private coins and messages it receives. A challenge sent to $P$ contributes input gates to $C$ when it arrives. Even with $P$ and $z$ fixed, two runs can differ in the values of the input gates and in which gates execute. For a randomized prover, probabilities also include its independent private tape. In a multiparty period, $r$ includes the draws for the verifier and attesters. [The experiment](Properties/Period.lean) samples the two tapes independently. Freshness of each challenge given earlier observations is a separate requirement.
 
 **Which block?** A block $S$ selects gates of a specified circuit. SPOT checks blocks of $\hat C$. Hardware claims select gates of $C$ by device and time. A cover groups positions of $\tau$ into blocks that may overlap. Identifying any two of these selections requires a separate argument.
 
@@ -65,29 +61,29 @@ $$
 
 The enforced set can include computations that are neither explicitly permitted nor prohibited. We require an efficient test for membership given the actual computation. The verifier sees only its own inputs and messages. It establishes membership indirectly through the [protocol relations](#composition).
 
-**Soundness.** For every $P,x$ such that $C\in\mathcal H$ on every possible draw,
+**Soundness.** For every $P,z$ such that $C\in\mathcal H$ on every possible draw,
 
 $$
-\Pr\big[b=1 \ \land\ C\notin\mathcal E\big]\le\delta.
+\Pr_r\big[\langle P(z),V(r)\rangle=1 \ \land\ C\notin\mathcal E\big]\le\delta.
 $$
 
 The probability includes refusals and aborts. The prover may choose its declaration, partition and sampling design privately. The same $\mathcal E$ and bound apply to every prover, including one that chooses adaptively from the information available at each round.
 
-**Completeness and usefulness.** Choose one implementation $P_w$ per supported workload. For every supported input $x$, take $(b,C)$ from the interaction with $P_w(x)$. Require $C\in\mathcal H$ on every possible draw and
+**Completeness and usefulness.** Choose one implementation $P_w$ per supported workload. For every supported input $z$, let $C$ be the computation of $P_w(z)$ in this interaction. Require $C\in\mathcal H$ on every possible draw and
 
 $$
-\Pr\big[b=1 \ \land\ C\in\mathcal C_+(w)\big]\ge 1-\eta.
+\Pr_r\big[\langle P_w(z),V(r)\rangle=1 \ \land\ C\in\mathcal C_+(w)\big]\ge 1-\eta.
 $$
 
 The [permitted set](Definitions/Models/Inference.lean) can specify both the requested result and resource limits. Support is fixed before the run. A failed run on a supported input still counts.
 
-**Privacy.** For every efficient auditor $V^*$, including a malicious one, there must be one efficient simulator $S_{V^*}$ such that for all supported workloads $w$ and inputs $x$,
+**Privacy.** For every efficient auditor $V^*$, including a malicious one, there must be one efficient simulator $S_{V^*}$ such that for all supported workloads $w$ and inputs $z$,
 
 $$
-\mathrm{View}_{V^*}(P_w(x))\ \approx\ S_{V^*}().
+\mathrm{View}_{V^*}(P_w(z))\ \approx\ S_{V^*}().
 $$
 
-Use the same $P_w$ as in usefulness. The simulator knows the fixed protocol parameters. It must simulate everything the auditor observes, including the verdict, visible timing and aborts, without being given $w$, $x$ or the verdict. There is no privacy guarantee for prohibited workloads.
+Use the same $P_w$ as in usefulness. The simulator knows the fixed protocol parameters. It must simulate everything the auditor observes, including the verdict, visible timing and aborts, without being given $w$, $z$ or the verdict. There is no privacy guarantee for prohibited workloads.
 
 The experiment specifies the distributions, the efficiency bounds and whether indistinguishability is computational or statistical. The [four-chain example](../evidence/README.md#private-declarations) uses a fixed verifier and an ideal checker. The [recursion theorem](#privacy-through-recursion) covers adaptive auditors in a two-party message model. Privacy of a deployed period remains open.
 
@@ -540,14 +536,27 @@ Read $\tau[L]$ in order, including repeated bits. The encoding uses the common d
 
 **How much more computation does it take to improve a model under an inference policy?** Fix the improvement we care about and compare the cheapest way to achieve it with and without the policy.
 
-One possible [local complexity](Definitions/README.md#local-complexity-of-one-trace) conjecture says that every feasible computation reaching the target requires $B_F^c(\tau)>nk$ input bits. If the checks imply $N_F^{c,k}(\tau)\le n$, this excludes the target. The conjecture and the implication from the checks are both open.
+### Local complexity of one trace
 
-The following [training model](Definitions/Models/Training.lean) instead tests a fixed learner over a family of starts. A lower bound for that family does not establish a lower bound for each trace.
+Fix a reference program $F$, a budget $c$ for each block and a learning target. For example, the target could be a held-out loss for a model produced in this run. Define $\mathcal C_-$ by the target and any overall resource limit. This lets us test a claim about successful computations without assuming it in the definition of success.
 
-For example, give a learner a checkpoint and new text. Score the model it returns on held-out text. Fix the information available to the learner in advance, excluding the evaluation text and precomputed solutions. Write $T(C)$ if one fixed learner circuit $C$ meets the target across the prescribed starts. Let $|C|$ count its computed Boolean gates. At a budget of $G_{\max}$ gates, the [prohibited set](Definitions/Models/Training.lean) is
+For the trace $\tau$ of the actual computation, a block is a set of positions. Run $F$ afresh on input $x$ to produce those positions and their values. Minimize the total length of the inputs needed to cover the trace, allowing overlap. This is [cumulative local complexity](Definitions/README.md#local-complexity-of-one-trace), $\Sigma K_F^c(\tau)$. The [CPU experiment](../../calibration/learning/README.md#local-complexity-of-one-trace) computes it for small fixed programs.
+
+Two independent premises would suffice for exclusion.
+
+1. **Protocol transfer.** Every feasible $C\in\mathcal E$ admits a cover by at most $n$ blocks, each using at most $k$ input bits. Equivalently, $N_F^{c,k}(\tau)\le n$.
+2. **Learning conjecture.** Every feasible $C\in\mathcal C_-$ requires $\Sigma K_F^c(\tau)>nk$.
+
+The first premise gives $\Sigma K_F^c(\tau)\le nk$. [`LocalComplexity.excludes`](Proofs/LocalComplexity.lean) derives disjointness on feasible computations. [`Sound.excludes`](Proofs/Composition.lean) then transfers the enforcement error bound. Both premises are open. A successful run with a cheaper cover would refute the second premise for those parameters. Failing to find one leaves it open.
+
+### A learner across a family of starts
+
+The [enwik8 study](Definitions/Models/Enwik8.lean) asks whether one fixed learner $A$ succeeds across several starting checkpoints. Its [training model](Definitions/Models/Training.lean) uses recovery across inputs. A bound for that family alone implies no lower bound on $\Sigma K$ for a single trace.
+
+Give $A$ a checkpoint and new text. Score the model it returns on held-out text. Fix the information available before evaluation, excluding evaluation text and precomputed solutions. Write $T(A)$ for success across the prescribed starts and $|A|$ for its computed Boolean gates. At a budget of $G_{\max}$ gates the study prohibits learners in
 
 $$
-\mathcal C_-(G_{\max})=\{C\mid T(C)\ \land\ |C|\le G_{\max}\}.
+\{A\mid T(A)\ \land\ |A|\le G_{\max}\}.
 $$
 
 To demonstrate a cost increase, we need an unconstrained learner that succeeds within $G_{\max}$ and an argument excluding **every** learner within $G_{\max}$ under the policy. A lower bound for one optimizer would leave open the possibility of a cheaper algorithm.
@@ -564,8 +573,8 @@ Here $f\in\mathcal L$ and each $\pi_j$ selects coordinates. Composition permits 
 **[Universality conjecture](Definitions/Models/Training.lean).** Fix the task $T$, the enforced set $\mathcal E$, the tensor class $\mathcal M$ and a factor $\gamma\ge 1$. Every successful enforced circuit admits a successful tensor circuit under the same policy at most $\gamma$ times as large.
 
 $$
-\forall C\in\mathcal E,\quad T(C)\implies
-\exists C'\in\mathcal E\cap\mathcal M,\quad T(C')\land |C'|\le\gamma |C|.
+\forall A\in\mathcal E,\quad T(A)\implies
+\exists A'\in\mathcal E\cap\mathcal M,\quad T(A')\land |A'|\le\gamma |A|.
 $$
 
 The replacement may return a different predictor. At $\gamma=1$ it costs no more than the original. A counterexample must rule out **every** successful enforced tensor replacement within that cost.
@@ -647,7 +656,8 @@ The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward proj
 | What does padding preserve? | [Online replay on the same declaration](Proofs/Protocols/Normalize.lean) and [soundness with independent coins](Proofs/Protocols/Padding.lean) | [Simulation cost](#the-cost-of-padding) in the chosen prover model, honest input availability and observable aborts |
 | Can the sampling design stay private? | [Coverage for every group assignment](Proofs/Accounting/Compute/Sampling.lean) and [an ideal checker for four chains](../evidence/README.md#private-declarations) | Binding, proving the private selection and simulating the resulting verifier view for the real construction |
 | What do memory checks imply? | [Space and traffic bounds](Proofs/Accounting/Memory.lean) and a [timed receipt example](../evidence/Proofs/Accounting/Consequences.lean) under explicit observation and hardware assumptions | Evidence that the attester establishes [timely reads](Definitions/Protocols/PoUS.lean), receipt timing and the limits on outside help |
-| Does the training example exclude efficient learners? | [Conditional exclusion and soundness](Proofs/Training/Enwik8.lean) | Operand hardness, faithful task model, packing and transfer from joint evidence. Extending a tensor-only gate bound also requires universality |
+| Does a local complexity bound exclude a successful run? | [Conditional exclusion](Proofs/LocalComplexity.lean) for the same $F,c$ and trace | A lower bound for successful runs and a cover guarantee from the checks |
+| Does the enwik8 example exclude efficient learners? | [Conditional exclusion and soundness](Proofs/Training/Enwik8.lean) | Operand hardness, faithful task model, packing and transfer from joint evidence. Extending a tensor-only gate bound also requires universality |
 | Can the same prover satisfy usefulness and privacy? | [Usefulness and privacy obligations](Definitions/Goals.lean) in the [period argument](Proofs/Period.lean) | A feasible implementation, its usefulness bound and a simulator that works across all supported workloads and inputs |
 
 Review [Definitions](Definitions/README.md) for the mathematical claims and [Properties](Properties) for statements about the implementation. [Proofs](Proofs) derives the general guarantees. [Proofs for concrete examples](../evidence/Proofs) use a specific store, matrix or link. With Lean 4.34.0, run these checks from [experimental](../README.md).

@@ -1,6 +1,6 @@
 # From one program to many circuits
 
-Fix $P$ and $x$ before the random draws. Write $(b,C)=\langle P(x),V(r)\rangle$ for the verdict and the actual circuit through that decision. The verifier sees the declaration message $d$, which may hide $\hat C$.
+Fix $P$ and $z$ before the random draws. Write $\langle P(z),V(r)\rangle=1$ for acceptance. Let $C$ be the actual circuit through that decision. The verifier sees the declaration message $d$, which may hide $\hat C$.
 
 [Program](Program.lean) gives a bounded mathematical model of a prover with Boolean values and a supplied gate basis. P can read a bit, apply an operation to earlier gates, branch on an earlier bit, send a bit or stop. A bounded loop can be expanded to this syntax. The price of interpreting code on hardware remains a separate question. No reference prover function is imposed on P.
 
@@ -8,9 +8,9 @@ Fix $P$ and $x$ before the random draws. Write $(b,C)=\langle P(x),V(r)\rangle$ 
 
 | When | Bits available to P |
 |---|---|
-| Before the first round | Constants, registered values, prior state and private inputs from $x$, then the first batch of private coins. |
+| Before the first round | Constants, registered values, prior state and private inputs from $z$, then the first batch of private coins. |
 | When the router contacts P | A choice if P participates in either arm, or a signal that its action ran or was skipped. A reached action receives the routed arguments in order. |
-| At reached prover turn $i$, starting at zero | External batch $i$ from $x$ and private coin batch $i+1$. |
+| At reached prover turn $i$, starting at zero | External batch $i$ from $z$ and private coin batch $i+1$. |
 | During a send | P selects every outgoing bit from the gates already available. |
 
 Fix the entire external sequence in advance. The prover can adapt to messages it receives. [Replay](../Properties/Computation.lean) projects [one execution](../Properties/Execution.lean) onto $P$. The graph runs the other parties and uses candidate replies for $P$. A single program must reproduce every reached reply, in order, and may remember earlier turns across checks. A reached action consumes one batch even if it aborts. A skip delivers a control bit. Skips, choices and other parties’ actions consume no prover batch.

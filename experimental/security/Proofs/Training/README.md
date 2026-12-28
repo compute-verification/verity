@@ -1,13 +1,9 @@
 # Training proofs
 
-Start with [what counts as training](../../README.md#what-counts-as-training).
-Security owns the [task and cost definitions](../../Definitions/Models/Training.lean).
-The [all-operand conjecture](Conjecture.md) concerns weights, activations
-and running sums jointly. This directory proves implications of the assumption.
-This is a claim about [one circuit across a family](../../Definitions/README.md#recovery-across-a-family-of-runs).
-The [experiment](../../../../calibration/learning/README.md) tests its premises.
-A claim about [$K_F^c$ on one trace](../../Definitions/README.md#local-complexity-of-one-trace)
-requires separate evidence.
+[Security](../../README.md#what-counts-as-training) distinguishes two questions.
+
+1. **One actual trace.** [`LocalComplexity.excludes`](../LocalComplexity.lean) compares a proposed lower bound on cumulative local complexity with a cover derived from enforcement. [Run a small example](../../../../calibration/learning/README.md#local-complexity-of-one-trace) to vary the reference program and budgets.
+2. **One learner across starts.** The files here study the [task](../../Definitions/Models/Training.lean) and [all-operand conjecture](Conjecture.md) about jointly recovering weights, activations and running sums. The [enwik8 experiment](../../../../calibration/learning/PROTOCOL.md#the-enwik8-continuation-experiment) tests these premises. Evidence for this question cannot establish the first on its own.
 
 | Question | Lean entry point |
 |---|---|

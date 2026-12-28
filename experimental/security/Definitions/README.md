@@ -1,6 +1,6 @@
 # Verity security definitions
 
-Use the [shared notation](../README.md#computational-model). Write $(b,C)=\langle P(x),V(r)\rangle$. The verifier returns $b$. [Goals](Goals.lean) classifies $C$ using four sets fixed before interaction. Within the feasible set $\mathcal H$, the enforced set $\mathcal E$ must contain every permitted computation in $\mathcal C_+(w)$ and exclude every prohibited computation in $\mathcal C_-$. Membership in $\mathcal E$ must be efficiently decidable given the full computation.
+Use the [shared notation](../README.md#computational-model). Write $b=\langle P(z),V(r)\rangle$ for the verdict. The analysis uses the actual computation $C$ from that same run. [Goals](Goals.lean) classifies $C$ using four sets fixed before interaction. Within the feasible set $\mathcal H$, the enforced set $\mathcal E$ must contain every permitted computation in $\mathcal C_+(w)$ and exclude every prohibited computation in $\mathcal C_-$. Membership in $\mathcal E$ must be efficiently decidable given the full computation.
 
 * **Soundness** bounds the joint event $b=1$ and $C\notin\mathcal E$ for every feasible prover and input. [Exclusion](../Proofs/Composition.lean) transfers that bound to prohibited computation.
 * **Completeness and usefulness** require one feasible implementation per workload. On each supported input, the same run must yield a positive verdict and a permitted computation except for the stated error.
@@ -27,18 +27,20 @@ For the declared circuit $\hat C$, the [SPOT argument](../README.md#3-spot) uses
 
 ## Local complexity of one trace
 
-Fix a [Boolean program](Boolean.lean) $F$ before choosing $C$. It may include a baseline model. For a bit string $z$, define
+Fix a [Boolean program](Boolean.lean) $F$ before choosing $C$. It may include a baseline model. For a bit string $y$, define
 
 $$
-K_F^c(z)=\min\{ |x| : F(x)=z,\ \mathrm{cost}(F,x)\le c\}.
+K_F^c(y)=\min\{ |x| : F(x)=y,\ \mathrm{cost}(F,x)\le c\}.
 $$
 
 A block $S$ selects positions in $\tau$. Write $K_F^c(\tau|_S)$ for the cost in input bits of producing both those positions and their values. A cover $S_1,\ldots,S_m$ includes every position at least once. Set $b_i=K_F^c(\tau|_{S_i})$.
 
-1. **Total input.** $B_F^c(\tau)$ minimizes $\sum_i b_i$ over covers.
+1. **Cumulative local complexity.** $\Sigma K_F^c(\tau)=\min_{\mathrm{covers}}\sum_i b_i$. There is no cap on an individual input.
 2. **Block count.** $N_F^{c,k}(\tau)$ minimizes $m$ over covers with every $b_i\le k$.
 
-[Lean](LocalComplexity.lean) uses `K_le`, `B_le` and `N_le` for finite upper bounds. The minima use `none` for infinity. [N_le_iff](../Proofs/LocalComplexity.lean) gives the block formulation. A cover by at most $n$ blocks under cap $k$ implies $B_F^c(\tau)\le nk$ and $|\tau|\le nc$. The converse can fail. [Two further lemmas](../Proofs/LocalComplexity.lean) let us combine bounds on subsets of the same trace and solve for the least feasible input cap. [One two-bit trace](../Proofs/Examples/LocalComplexity.lean) has $B=3$ and $N=2$ at $c=8$ and $k=2$, yet no cover at $k=1$.
+The [CPU example](../../../calibration/learning/README.md#local-complexity-of-one-trace) reports $\Sigma K$ as `total_bits` and $N$ as `blocks`. A cover minimizing one quantity can fail to minimize the other.
+
+[Lean](LocalComplexity.lean) uses `K_le`, `sumK_le` and `N_le` for finite upper bounds. The minima use `none` for infinity. [N_le_iff](../Proofs/LocalComplexity.lean) gives the block formulation. A cover by at most $n$ blocks under cap $k$ implies $\Sigma K_F^c(\tau)\le nk$ and $|\tau|\le nc$. The converse can fail. [Two further lemmas](../Proofs/LocalComplexity.lean) let us combine bounds on subsets of the same trace and solve for the least feasible input cap. [One two-bit trace](../Proofs/Examples/LocalComplexity.lean) has $\Sigma K=3$ and $N=2$ at $c=8$ and $k=2$, yet no cover at $k=1$.
 
 **What counts?** For each block, $F$ starts with the same two constants and consumes exactly its own $x$. It receives no position, block index or previous result. Repeated inputs count each time. The output for one block lists maximal consecutive spans in increasing order. Each span gives the absolute zero-based starting position, length and literal values. The integers use [self-delimiting binary](LocalComplexity.lean). There is no end-of-input test. Excess or missing input makes the run undefined.
 
@@ -67,7 +69,7 @@ In Lean, `X ⟶[eval, Ω, c, k] Y` specifies the gate basis, comparison family, 
 
 Write `X ⟶[eval, Ω, c] Y` for direct wiring with zero extra bits. The equivalence with the explicit zero budget is `no_message`. Write `X ↛[eval, Ω, c, k] Y` for the negation.
 
-Restricting $\Omega$ preserves a decoder. With free constants, [a singleton](../Proofs/Complexity.lean) always admits a zero-gate decoder with no extra input. The decoder can wire each output to a constant. In $K_F^c(z)$ the program is fixed before choosing $z$, so that shortcut is unavailable in general.
+Restricting $\Omega$ preserves a decoder. With free constants, [a singleton](../Proofs/Complexity.lean) always admits a zero-gate decoder with no extra input. The decoder can wire each output to a constant. In $K_F^c(y)$ the program is fixed before choosing $y$, so that shortcut is unavailable in general.
 
 The unrestricted arrow `X ⟶[∞,0] Y` compares all runs in its domain and requires no encoding. Use the subtype of runs in $\Omega$ to compare the same family. A bounded decoder with zero extra bits implies this arrow. The converse would require assumptions about the available gates and inputs.
 

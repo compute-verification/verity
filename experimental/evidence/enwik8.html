@@ -54,7 +54,7 @@ tr.active{background:#e5ebe2;font-weight:bold}td:last-child{color:#08644f}td.no{
 <p id="bridge"></p>
 <p>One comparison circuit must reproduce the learner’s predictions on all eight starts. Each hard operand collection used in the proof must satisfy the reuse and visibility bounds. No measurement here establishes those premises.</p>
 <details><summary>How does this relate to the verifier?</summary>
-<p>In (b, C) = ⟨P(x), V(r)⟩, b is the verdict and C is the actual circuit with its input values. Its wiring may vary across runs. The comparison circuit must work across starts. Proving that connection remains open.</p>
+<p>The verifier returns b = ⟨P(z), V(r)⟩. The analysis uses C, the actual circuit with its input values. Its wiring may vary across runs. The comparison circuit must work across starts. Proving that connection remains open.</p>
 <p>With the gap and all premises, the probability that b = 1 and C performs prohibited training is at most the sum of the component errors. This tool has no verified component error estimates. It cannot certify security or inference support.</p>
 <p>Lean uses β = ½, G = 158,208,556,321,997 and a reconstruction budget of 536,700,000,000,000 gates. Smaller blocks fit that budget. Other hardness settings or larger blocks require a separate argument.</p></details></section>
 </div></div></main>
