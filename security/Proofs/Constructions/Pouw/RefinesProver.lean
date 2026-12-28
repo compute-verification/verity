@@ -6,7 +6,7 @@ import Proofs.Constructions.Pouw.RefinesProverWire
 `deployed_sound` counts library strategies on the library's wire, and refines the deployed check on the words of each
 accepted run. Here any prover τ of the deployed graph (`deployedGraph`: `Rounds.pouw` with the deployed check on the
 deployed boundary) induces a library strategy (`lift`) at each declaration: delivered the first challenge, it reads
-τ's ticket and sends the library's words of its pass (`ticketOf`); delivered both, it reads τ's openings and sends the
+τ's ticket and sends the library's words of its passes (`ticketOf`); delivered both, it reads τ's openings and sends the
 library's words of the tiles the sample draws (`openingWords`). `lift_accepts` (ONE execution): at the same two
 challenges, a deployed accept in scope is a library accept of `lift τ d` at `wired`, the deployed scheme reading the
 library's challenges as the deployed boundary reads its own, or one of three collisions is returned. `deployed_count`
@@ -41,9 +41,8 @@ prover of the lists' run induces a prover of the deployed graph with the same ac
 
 Returned: the collisions of `AcceptedRun.salt_declared` (`Collides`), fixed by the first challenge and the ticket,
 before the sample. Canonical decoding: the library's words fit its width (`Fits`). Scope: a declared version-2 record,
-one retained pass, tickets with weight (`InScope`). Nothing about τ's computation. Idealized: the deployed sample
-within η of uniform (`Within`), at `wired`'s sample. Widening to several passes needs `refines` beyond one retained
-pass and a ticket of several passes' words.
+any number of retained passes, tickets with weight (`InScope`). Nothing about τ's computation. Idealized: the
+deployed sample within η of uniform (`Within`), at `wired`'s sample.
 -/
 
 set_option autoImplicit false
@@ -72,12 +71,11 @@ def passesAt (c1 ticket : Message) : Option (List Pass) := do
 /-- The library's declaration: the operands the record registers. -/
 def declWords (d : Message) : Option (List ℕ) := (windowAt select d).map fun w => rootsOf (declaredRoots w)
 
-/-- The library's ticket: the words of the lone retained pass. -/
+/-- The library's ticket: the words of the retained passes. -/
 noncomputable def ticketWords (d c1 ticket : Message) : Option (List ℕ) := do
   let w ← windowAt select d
-  match ← passesAt c1 ticket with
-  | [p] => some (ticketOf (declaredRoots w) p).words
-  | _ => none
+  let ps ← passesAt c1 ticket
+  some (ticketOf (declaredRoots w) ps).words
 
 /-- The library's openings: the deployed openings of the tiles the library's sample draws, as words. -/
 noncomputable def openingWords (d c1 ticket c2 openings : Message) : Option (List ℕ) := do
@@ -88,10 +86,10 @@ noncomputable def openingWords (d c1 ticket c2 openings : Message) : Option (Lis
   let src ← Boundary.bytes.source c2
   let op ← Boundary.bytes.opener openings
   let pl ← (plan (inputOf P s coins ms src)).toOption
-  match pl.passes with
-  | [p] => some (unframes (((picks (deployed width t) (ticketOf (declaredRoots w) p) (code src)).map fun tid =>
-      openingOf ((op ms pl 0 tid).toOption.getD default)).map Opening.words))
-  | _ => none
+  some (unframes (((picks (deployed width t) (ticketOf (declaredRoots w) pl.passes) (code src)).map fun u =>
+    openingOf (match slot pl.passes u with
+      | some x => (op ms pl x.1 x.2).toOption.getD default
+      | none => default)).map Opening.words))
 
 /-- The library's declaration message. -/
 def liftDecl (d : Message) : Message := ((declWords select d).map (enc width)).getD []
@@ -106,10 +104,10 @@ noncomputable def lift (τ : Rounds.Execution.Strategy) (d : Message) : Rounds.E
 
 /-! ## The side conditions -/
 
-/-- **Scope**: the declaration states a version-2 record and the ticket one retained pass whose tickets hold weight. -/
+/-- **Scope**: the declaration states a version-2 record and the ticket's retained passes have tickets with weight. -/
 def InScope (d c1 ticket : Message) : Prop :=
-  ∃ w p, windowAt select d = some w ∧ wVersion w = .ok W_VERSION ∧ passesAt c1 ticket = some [p] ∧
-    ticketTotal (tickets [p]) ≠ 0
+  ∃ w ps, windowAt select d = some w ∧ wVersion w = .ok W_VERSION ∧ passesAt c1 ticket = some ps ∧
+    ticketTotal (tickets ps) ≠ 0
 
 /-- **Canonical decoding**: the words fit the library's width. -/
 def Fits (o : Option (List ℕ)) : Prop := ∀ ws, o = some ws → ∀ x ∈ ws, x < 2 ^ width
@@ -117,9 +115,10 @@ def Fits (o : Option (List ℕ)) : Prop := ∀ ws, o = some ws → ∀ x ∈ ws,
 /-- **A returned collision**, fixed by the first challenge and the ticket: of the salt coin's opening, of the salt, or
 of the fold of the operands' roots (`AcceptedRun.salt_declared`). -/
 def Collides (c1 ticket : Message) : Prop :=
-  ∃ c k p, bytes? c1 = some c ∧ Coins.ofChallenge? c = some k ∧ passesAt c1 ticket = some [p] ∧
-    ((∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)) ∨ SaltCollision k p.weightsRoot p.weightsRoot ∨
-      FoldCollision p.weightRoots p.weightRoots)
+  ∃ c k ps, bytes? c1 = some c ∧ Coins.ofChallenge? c = some k ∧ passesAt c1 ticket = some ps ∧
+    ((∃ p ∈ ps, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)) ∨
+      (∃ p ∈ ps, ∃ q ∈ ps, SaltCollision k p.weightsRoot q.weightsRoot) ∨
+      ∃ p ∈ ps, ∃ q ∈ ps, FoldCollision p.weightRoots q.weightRoots)
 
 /-! ## One execution -/
 
@@ -140,17 +139,16 @@ theorem passesAt_run (r : AcceptedRun Boundary.bytes P select) :
   exact congrArg Except.toOption hm
 
 theorem openingWords_run (r : AcceptedRun Boundary.bytes P select) {w : Lean.Json} (hw : r.declared.window = some w)
-    (p : Pass) (one : r.passes = [p]) :
+    :
     openingWords width t P select r.transcript.declaration r.transcript.salt r.transcript.ticket r.transcript.sample
-      r.transcript.openings = some (openingsOf width t r (declaredRoots w) p (code r.decoded.source)) := by
-  have hp : r.decoded.plan.passes = [p] := one
+      r.transcript.openings = some (openingsOf width t r (declaredRoots w) (code r.decoded.source)) := by
   simp only [openingWords, r.selected, hw, r.decoded.salt_eq, r.decoded.ticket_eq, r.decoded.sample_eq,
-    r.decoded.openings_eq, r.decoded.planned, Option.bind_eq_bind, Option.bind_some, Except.toOption, hp]
+    r.decoded.openings_eq, r.decoded.planned, Option.bind_eq_bind, Option.bind_some, Except.toOption]
   rfl
 
 /-- **A deployed accept is a library accept of the induced strategy.** ONE execution, for any prover τ of the deployed
 graph, any declaration d and any two challenges: if the deployed graph's run accepts, the declaration states a
-version-2 record and the ticket one retained pass whose tickets hold weight, and the library's words fit its width,
+version-2 record and the ticket's retained passes have tickets with weight, and the library's words fit its width,
 then the library graph's run of `lift τ d` at `wired`, on the library declaration and the same two challenges,
 accepts; or a collision fixed by the first challenge and the ticket is returned. No hypothesis on τ. -/
 theorem lift_accepts (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Rounds.Execution.Strategy) (d c1 c2 : Message)
@@ -180,20 +178,21 @@ theorem lift_accepts (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Rounds.
   obtain ⟨s, hs, acc⟩ := (Option.any_eq_true _ _).1 (show (select d).any _ = true from ok)
   obtain ⟨D⟩ := Boundary.decoded acc
   let r : AcceptedRun Boundary.bytes P select := ⟨⟨d, c1, tk, c2, os⟩, s, hs, D⟩
-  obtain ⟨w, p, hw, version, hpass, hW⟩ := scope tk e1
+  obtain ⟨w, ps, hw, version, hpass, hW⟩ := scope tk e1
   have hw' : r.declared.window = some w := by simpa [windowAt, hs] using hw
-  have one : r.passes = [p] := Option.some.inj ((passesAt_run P select r).symm.trans hpass)
+  have hps : r.passes = ps := Option.some.inj ((passesAt_run P select r).symm.trans hpass)
+  subst hps
   obtain ⟨c, k, hc, hk⟩ := coins_bytes D.salt_eq
-  rcases refines_declared width r hc hk hw' version p one hW with yes | coll
+  rcases refines_declared width r hc hk hw' version hW with yes | coll
   swap
-  · exact .inr ⟨tk, rfl, c, k, p, hc, hk, hpass, coll⟩
+  · exact .inr ⟨tk, rfl, c, k, r.passes, hc, hk, hpass, coll⟩
   refine .inl ?_
   have hd : declWords select d = some (rootsOf (declaredRoots w)) := by simp [declWords, hw]
-  have ht : ticketWords select d c1 tk = some (ticketOf (declaredRoots w) p).words := by
+  have ht : ticketWords select d c1 tk = some (ticketOf (declaredRoots w) r.passes).words := by
     simp [ticketWords, hw, hpass]
   have ho : openingWords width P.draws P select d c1 tk c2 os =
-      some (openingsOf width P.draws r (declaredRoots w) p (code D.source)) :=
-    openingWords_run width P.draws P select r hw' p one
+      some (openingsOf width P.draws r (declaredRoots w) (code D.source)) :=
+    openingWords_run width P.draws P select r hw'
   have hsrc : bytes? c2 = some D.source := D.sample_eq
   rw [verdict_eq]
   simp only [h1, h2, ite_true, lift, e1, e2, Option.bind_some, ht, ho, Option.map_some]
