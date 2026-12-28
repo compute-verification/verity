@@ -199,17 +199,22 @@ def answer : List Message → Option Message
   | [fill, index] => some (if index.isEmpty then [] else (fill.drop (unword index * P.bits)).take P.bits)
   | _ => none
 
-/-- Read j. The attester names a label: nothing once an earlier read was late, and its abort if the
-    answer before was not its label. The prover answers with the label, from the fill it kept. -/
-def readTurns (j : Nat) : List (Turn Ask) :=
-  [turn ATTESTER (.ask .clock) ([.at 1, .at (4 + shift P)] ++ if j = 0 then [] else [.back 0]) fun clock xs =>
-      match xs with
-      | secret :: coins :: prev =>
-        if (clock.2.take j).any (late P) then some []
-        else if prev.all (· == S.label secret (S.index coins P.labels (j-1)))
-          then some (word 64 (S.index coins P.labels j)) else none
-      | _ => none,
-   turn PROVER .none [.at (2 + shift P), .back 0] fun _ => answer P]
+/-- Read j, its index. The attester names a label: nothing once an earlier read was late, and its
+    abort if the answer before was not its label. -/
+def nameTurn (j : Nat) : Turn Ask :=
+  turn ATTESTER (.ask .clock) ([.at 1, .at (4 + shift P)] ++ if j = 0 then [] else [.back 0]) fun clock xs =>
+    match xs with
+    | secret :: coins :: prev =>
+      if (clock.2.take j).any (late P) then some []
+      else if prev.all (· == S.label secret (S.index coins P.labels (j-1)))
+        then some (word 64 (S.index coins P.labels j)) else none
+    | _ => none
+
+/-- A read's answer: the prover's, from the fill it kept. -/
+def answerTurn : Turn Ask := turn PROVER .none [.at (2 + shift P), .back 0] fun _ => answer P
+
+/-- Read j: the attester names a label and the prover answers with it. -/
+def readTurns (j : Nat) : List (Turn Ask) := [nameTurn S P j, answerTurn P]
 
 /-- The turns through the prover's acknowledgement. The graph's input is the session id. The attester
     draws its secret (no one reads it); when counted, the network attester marks the start; the

@@ -150,10 +150,19 @@ def Attested (clock : Nat × List (Nat × Nat)) : List Message → Prop
     lateRead P clock.2 = none ∧ answered S P secret coins (if P.counted then rest.tail else rest) = true
   | _ => False
 
-/-- **A forgery**: a signature that verifies under a trusted key on a record of this session other
-    than the one the attester signed. -/
-def Forged (record relayed signature : Message) : Prop :=
-  relayed ≠ record ∧ ∃ pk ∈ P.trusted, S.verify pk session relayed signature = true
+/-- What the verifier's check is delivered: the session id, the commitment, the record and signature
+    the prover relayed, the openings, and the count when there is one. -/
+def verdictReads : Option (List Message) :=
+  args (some session) ((closing S P).foldl (step σ PROVER d.inputs (some session))
+    (step σ PROVER d.inputs (some session) (before σ S P d session) (recordTurn S P))) (verdictTurn S P)
+
+/-- **A forgery, made in this run**: the record and signature the prover relayed to the verifier, on a
+    record of this session other than the one the attester signed, verify under a trusted key. -/
+def Forged : Prop :=
+  ∃ xs record s c relayed signature rest, recordReads σ S P d session = some xs ∧
+    recorded S P (d.fillEnd, d.times) xs = some record ∧
+    verdictReads σ S P d session = some (s :: c :: relayed :: signature :: rest) ∧
+    relayed ≠ record ∧ ∃ pk ∈ P.trusted, S.verify pk session relayed signature = true
 
 theorem last_reply (ts : List (Turn I)) (t : Turn I) (h : Log) :
     (x :: said ((ts ++ [t]).foldl (step σ p input x) h)).getLast?.join = reply σ p input x (ts.foldl (step σ p input x) h) t := by
@@ -161,14 +170,12 @@ theorem last_reply (ts : List (Turn I)) (t : Turn I) (h : Log) :
   rfl
 
 theorem accepted_checked (ok : verdict S P σ PROVER d session = some [true]) :
-    ∃ xs, args (some session) ((closing S P).foldl (step σ PROVER d.inputs (some session))
-        (step σ PROVER d.inputs (some session) (before σ S P d session) (recordTurn S P))) (verdictTurn S P) = some xs ∧
-      accepts S P xs = true := by
+    ∃ xs, verdictReads σ S P d session = some xs ∧ accepts S P xs = true := by
   unfold verdict graph at ok
   rw [play_turns,turns,show opening S P ++ recordTurn S P :: closing S P ++ [verdictTurn S P] =
       (opening S P ++ recordTurn S P :: closing S P) ++ [verdictTurn S P] by simp,last_reply,
     reply_other _ _ _ _ _ _ (by rfl),List.foldl_append,List.foldl_cons] at ok
-  unfold before
+  unfold verdictReads before
   generalize args (some session) ((closing S P).foldl (step σ PROVER d.inputs (some session))
       (step σ PROVER d.inputs (some session) ((opening S P).foldl (step σ PROVER d.inputs (some session)) [])
         (recordTurn S P))) (verdictTurn S P) = a at ok ⊢
@@ -223,17 +230,16 @@ theorem singleton_some {α : Type} {a : Option α} : ∀ {zs : List α}, [a] = z
 
 /-- **An accepted wipe is the attester's, or a forgery.** ONE execution of Core's graph, any prover,
     any private inputs of the devices; the break is returned. If the run is accepted, the attester's
-    record turn was delivered its secret, its coins and the prover's answers and made a record; and
-    either on those and its clock no read was late and every read was answered with its label, or the
-    prover relayed another record with a signature that verifies under a trusted key. -/
+    record turn was delivered its secret, its coins and the prover's answers; and either on those and
+    its clock no read was late and every read was answered with its label, or the prover relayed, in
+    this run, another record than the attester's with a signature that verifies under a trusted key. -/
 theorem accepted_attested (ok : verdict S P σ PROVER d session = some [true]) :
-    ∃ xs record relayed signature, recordReads σ S P d session = some xs ∧
-      recorded S P (d.fillEnd, d.times) xs = some record ∧
-      (Attested S P (d.fillEnd, d.times) xs ∨ Forged S P session record relayed signature) := by
+    ∃ xs, recordReads σ S P d session = some xs ∧
+      (Attested S P (d.fillEnd, d.times) xs ∨ Forged σ S P d session) := by
   obtain ⟨ys,del,acc⟩ := accepted_checked σ S P d session ok
   have eq := mapM_some _ _ del
-  match ys, acc, eq with
-  | s' :: c :: rr :: rs :: op :: rest, acc, eq =>
+  match ys, del, acc, eq with
+  | s' :: c :: rr :: rs :: op :: rest, del, acc, eq =>
     have relayed : ∃ record, reply σ PROVER d.inputs (some session) (before σ S P d session) (recordTurn S P) =
         some record ∧ s' = session := by
       cases cnt : P.counted
@@ -274,13 +280,13 @@ theorem accepted_attested (ok : verdict S P σ PROVER d session = some [true]) :
     rw [reply_other _ _ _ _ _ _ (by rfl)] at made
     obtain ⟨xs,reads,made⟩ := Option.bind_eq_some_iff.mp made
     have made : recorded S P (d.fillEnd, d.times) xs = some record := made
-    refine ⟨xs,record,rr,rs,reads,made,?_⟩
+    refine ⟨xs,reads,?_⟩
     simp only [accepts,checks,Option.any_eq_true,Bool.and_eq_true,List.any_eq_true] at acc
     obtain ⟨r,read,⟨⟨⟨pk,mem,signed⟩,passes⟩,-⟩,-⟩ := acc
     by_cases same : rr = record
     · subst same
       exact .inl (recorded_complete S P made read (by simp [Record.passes] at passes; exact passes.1.1.1))
-    · exact .inr ⟨same,pk,mem,signed⟩
+    · exact .inr ⟨xs,record,_,_,rr,rs,_,reads,made,del,same,pk,mem,signed⟩
 
 /-- **What the prover holds when the fill ends is fixed before the reads' coins.** Over the runs of
     one prover as the devices' private inputs vary: the log through the prover's acknowledgement of
