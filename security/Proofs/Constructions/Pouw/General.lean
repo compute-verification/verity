@@ -20,7 +20,7 @@ set_option autoImplicit false
 namespace Verity.Constructions.Pouw
 
 open Rounds Rounds.Execution
-open PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
+open PouwCommit PouwVerifier.PearlPlus PouwVerifier.PearlPlus.Words Properties.Pouw.PearlPlus
 open _root_.Pouw (pr)
 open _root_.Pouw.PearlPlus.Sample
 
@@ -58,6 +58,63 @@ theorem runs_of_general {X : Type} {p v : Party} {witness : I p X} {saltIn sampl
   · simpa [Strategy.ofGeneral, es] using r0.symm.trans ht
   · simpa [Strategy.ofGeneral, es, ec] using r1.symm.trans ho
 
+/-! ## One execution -/
+
+/-- **The equation an opened tile satisfies**, written out (the deployed `TileAcceptMeans`, at the pass's own noise).
+The tile is the verifier's own enumeration's (`tile?`: record `pos`, rows, columns); the opened A rows, B rows and leaf
+are at those positions and open against the call's A root, the fixed operand's root and the pass's transcript root; the
+words formed from the opened rows under the pass's salt and the fixed operand's SHA-512 noise (`formed`) hash to the
+opened leaf; the rows keep the per-row rules; the replayed inert work is within its bound (`bound = none`) or over it
+(`bound = some why`, a tile credited nothing); and where the call commits y, the opened y rows open against its root
+and are the words' unscale. -/
+def TileEquation (p : Pass) (tid : ℕ) (o : TileOpening) (bound : Option String) : Prop :=
+  ∃ pos rows cols ops ch, p.tile? tid = some (pos, rows, cols) ∧
+    let r := p.records[pos]!
+    let u := r.matmul
+    o.a.map (·.position) = rows ∧ o.b.map (·.position) = cols ∧ o.leaf.position = tid ∧
+    o.a.all (opens (rowsDomain (activationBinding p.salt u.index) u.index u.m HM96 false) p.rootsA[pos]! ROW_SCHEMA) ∧
+    o.b.all (opens (rowsDomain (weightBinding u.weight) (-2) u.n HM96 false)
+      ((p.weightRoots.lookup u.weight).getD ByteArray.empty) ROW_SCHEMA) ∧
+    opens (transcriptDomain p.salt p.weightsRoot p.count HM96) p.transcriptRoot TILE_SCHEMA o.leaf ∧
+    formed p (noiseOf p tid) rows cols u o = .ok (ops, ch) ∧ leaf ch = openedValue o.leaf.value ∧
+    Rule.rowsFailure r rows cols ops = none ∧ Rule.inertBoundCheck p.scheme r rows cols ops = .ok bound ∧
+    ∀ yRoot, p.yRoots[pos]! = some yRoot → ∃ ys, o.y = .ok ys ∧
+      ys.map (·.position) = rows.filter (· < r.realRows) ∧
+      ys.all (opens (rowsDomain (yBinding p.salt u.index) u.index r.realRows HM96 false) yRoot ROW_SCHEMA) ∧
+      Rule.yReason rows cols ops ch (ys.map fun y => words32 (openedValue y.value)) = none
+
+/-- **One accepted run, no probability.** Every tile the run's plan asks for (the sample's tiles, then each pass's
+exclusion tiles) was opened, and its opening satisfies `TileEquation` at the run's own passes. It says nothing of a tile
+the run did not open. -/
+theorem AcceptedRun.opened (r : AcceptedRun B P select) :
+    ∀ pi tid, (pi, tid) ∈ r.decoded.plan.todo → ∃ p o bound, r.passes[pi]? = some p ∧ r.opener pi tid = .ok o ∧
+      TileEquation p tid o bound := by
+  intro pi tid hm
+  obtain ⟨pl, hpl, -, hall⟩ := accept_checks r.input r.opener r.decoded.accept
+  cases Except.ok.inj (hpl.symm.trans r.decoded.planned)
+  obtain ⟨p, o, hp, ho, hacc, -⟩ := hall pi tid hm
+  rcases hacc with h | ⟨why, h⟩
+  · exact ⟨p, o, none, hp, ho, tileAcceptMeans p (noiseOf p tid) tid o none h⟩
+  · exact ⟨p, o, some why, hp, ho, tileAcceptMeans p (noiseOf p tid) tid o (some why) h⟩
+
+/-- **One execution of any prover of Core's execution.** If Core's `play` of a general strategy's own answers on
+`pearl` accepts, then the run is five messages the deployed check accepts (`r`), its ticket and openings are the
+strategy's replies to what it was delivered, and every tile its plan asks for satisfies `TileEquation`. No sample space
+and no other run enter. -/
+theorem play_opened {X : Type} {p v : Party} {witness : I p X} {saltIn sampleIn : I v Message × ℕ}
+    {commit : X → Message → Option Message} {open_ : X → Message → Message → Option Message}
+    {input : ℕ → Provider I Id} {d salt sample : Message} (σ : Rounds.Execution.Strategy) (hv : v ≠ p)
+    (hs : ∀ j, input j saltIn.1 = some salt) (hc : ∀ j, input j sampleIn.1 = some sample)
+    (yes : ((play (σ.answers p input (pearl B P select p v witness saltIn sampleIn commit open_) fun _ => some d)
+      (pearl B P select p v witness saltIn sampleIn commit open_) fun _ => some d).run []).1 () = some [true]) :
+    ∃ r : AcceptedRun B P select, r.transcript.declaration = d ∧ r.transcript.salt = salt ∧
+      r.transcript.sample = sample ∧ σ [[salt]] = some r.transcript.ticket ∧
+      σ [[salt], [salt, sample]] = some r.transcript.openings ∧
+      ∀ pi tid, (pi, tid) ∈ r.decoded.plan.todo → ∃ q o bound, r.passes[pi]? = some q ∧ r.opener pi tid = .ok o ∧
+        TileEquation q tid o bound := by
+  obtain ⟨r, ⟨hd, hsalt, ht, ho⟩, hsm⟩ := runs_of_general σ hv hs hc yes
+  exact ⟨r, hd, hsalt, hsm, ht, hsm ▸ ho, r.opened⟩
+
 variable {Q R S : Type}
 
 /-- **Pearl+ is sound against every prover of Core's execution.** Fix any general strategy `σ` for the prover on
@@ -67,6 +124,11 @@ of the first challenge at every pass's fixed operands' root, such that over a se
 probability is at most `DELTA` (1/100) that Core's `play` of `σ`'s own answers accepts and the run leaves the tiles
 that are not good at `x` more than `epsilon` of the tickets; or two of `σ`'s openings collide (`Rewound`); or two
 messages hashed in checking the salt coin's openings collide (`CoinCollision`).
+
+This is about the family of `σ`'s runs at the first challenge, not one run: the tiles "not good" are fixed by `σ`'s
+replies over all samples (`Strategy.good`), and the probability is over the sample. What one accepted run shows by
+itself is `play_opened`. It is not established that the values behind the ticket were computed before the sample was
+seen: the bound holds equally of a prover that forms each sampled tile's opening on demand.
 
 `H` and `s` are unused, as in `sound`: a tile's noise is SHA-512's at the salt `x`, not an oracle's. It holds at every
 first challenge, so over a uniform one. Kinds of assumption: no restriction on `σ`'s computation; the

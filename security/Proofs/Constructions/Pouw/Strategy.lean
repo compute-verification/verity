@@ -50,7 +50,17 @@ abbrev table : Answers r₀.passes P.draws :=
 
 /-- **The good tiles**, of the tiles the ticket lays out: those at which `GoodCell` holds of the values the strategy's
 openings show. A function of the declaration, the salt, the ticket `σ.commit d salt` (through `r₀.passes`) and
-`σ.opening d salt`: no sample enters it. -/
+`σ.opening d salt`: no sample enters it.
+
+**A property of the family of runs, not of one run.** The values are read off the strategy's replies over all samples
+at the fixed declaration, salt and ticket: for each tile that some accepted reply opens, one such opening is chosen
+(`Answers.opening`), and the tile's rows and words are that opening's (`Answers.workload`, `Answers.trace`); a tile no
+accepted reply opens has none and is not good. So "good" speaks of what the strategy would open. It is a value the
+ticket fixes per tile only up to an exhibited collision: another accepted opening of the same tile shows the same values
+or two messages hashed in checking them collide (`answer_good`, the disjunct `Rewound`).
+
+**Not established**: that those values were computed, or held, before the sample was seen. The statements hold equally
+of a prover that forms each sampled tile's opening on demand from stored operands. -/
 def good : Set _root_.Pouw.PearlPlus.Sample.Cell :=
   {c | c ∈ cells r₀.passes ∧ GoodCell (fun _ : S => runSalt r₀.passes) (runRoot r₀.passes) H s r₀.passes
     (σ.table d salt r₀).workload (σ.table d salt r₀).trace c}
