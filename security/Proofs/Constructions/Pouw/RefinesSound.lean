@@ -5,11 +5,11 @@ import constructions.PearlPlus.Headline
 # PoUW, the library's soundness at the deployed scheme
 
 `deployed_sound` is the library's headline `sound` at `deployed width P.draws`, beside the refinement of every deployed
-accepted run of any number of retained passes. Kinds of hypothesis: the sampler idealized with error η (`within`); no break of the
-commitment and no restriction on the prover's computation; the collisions of `AcceptedRun.salt_declared` returned, not
-assumed away; the scope a run of any number of retained passes whose tickets hold weight. Not established: that the deployed prover's runs
-are runs of a library strategy on the library's wire (the count is over library strategies, the refinement over the
-deployed runs' words); a bound on η; that the salted products are jointly hard, which is Core's question.
+accepted run of any number of retained passes. Kinds of hypothesis: the sampler idealized with error η (`within`); no
+break of the commitment and no restriction on the prover's computation; the collisions of `AcceptedRun.salt_declared`
+returned, each data of the run, not assumed away; the scope a run whose tickets hold weight. The count is over library
+strategies; `RefinesProver.lean` (`deployed_count`) counts the runs of any prover of the deployed graph. Not
+established: a bound on η; that the salted products are jointly hard, which is Core's question.
 -/
 
 set_option autoImplicit false
@@ -43,7 +43,7 @@ theorem deployed_sound (width : ℕ) {P : Params} {select : Rounds.Message → O
       ticketTotal (tickets r.passes) ≠ 0 →
       (checks (deployed width P.draws) (rootsOf (declaredRoots w)) (code c) (ticketOf (declaredRoots w) r.passes).words
           (code r.decoded.source) (openingsOf width P.draws r (declaredRoots w) (code r.decoded.source))).isSome ∨
-        (∃ p ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)) ∨
+        r.CoinBreak k ∨
         (∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∨
         ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots :=
   ⟨_root_.Constructions.PearlPlus.sound saltBits sampleBits C1 P.draws η num den cap within small,

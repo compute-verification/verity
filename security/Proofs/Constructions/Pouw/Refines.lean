@@ -556,7 +556,7 @@ theorem refines_declared (r : AcceptedRun Boundary.bytes P select) {c : ByteArra
     (_root_.Constructions.PearlPlus.checks (deployed width P.draws) (rootsOf (declaredRoots w)) (code c)
       (ticketOf (declaredRoots w) r.passes).words (code r.decoded.source)
       (openingsOf width P.draws r (declaredRoots w) (code r.decoded.source))).isSome ∨
-      (∃ p ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)) ∨
+      r.CoinBreak k ∨
       (∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∨
       ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots := by
   rcases r.salt_declared (k := k) (by rw [hc]; exact hk) hw version with ok | col

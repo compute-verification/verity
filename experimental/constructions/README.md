@@ -14,7 +14,7 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 | Library | Implements | Headline | Hypotheses of the headline | Deployed check |
 |---|---|---|---|---|
 | `Spot` | SPOT, any number of stages, over any base argument | `sound_circuit` (COUNT); `stage_calls` (ONE) | none beyond the leaf interface `Extracted` and the design's `Coverage` | joined to Flock in `security/Proofs/Flock/Argument/Spot/` |
-| `PearlPlus` | proof of useful work | `sound` (COUNT over both challenges); `sound_tenth` at 44 draws | primitive idealized: the sample, error η (`Within`) | `Pouw/Refines.lean` `refines_declared`, `Pouw/RefinesSound.lean` `deployed_sound` |
+| `PearlPlus` | proof of useful work | `sound` (COUNT over both challenges); `sound_tenth` at 44 draws; `satisfiable` at η = 0 | primitive idealized: the sample, error η (`Within`) | `Pouw/Refines.lean` `refines_declared` (any number of passes; break of this run returned), `Pouw/RefinesSound.lean` `deployed_sound`, `Pouw/RefinesProver.lean` `deployed_count` (any prover of the deployed graph) |
 | `PoUB` | proof of useful bandwidth | `headline` (COUNT over the attester's coins); `point` with no hypothesis left | primitive idealized: the sampler (`Fair`, proved for the digit sampler and for the deployed one) | `Poub/RefinesDecoded.lean` `refines_decoded`, `Poub/RefinesSampler.lean` `samplerFair`, `deployed_headline` |
 | `ForcedReads` | forced memory reads with resealing | `headline_rules` (COUNT over every memory and each pass's coins, under the resealing rules); `headline`, `valley`, `figure_3_05`, `figure_11` | primitives idealized: the codec (`decodable`) and H, each with its error; hardware bound (`hard`, `work`, `count`); enforced by the protocol: the declared schedule, `expire`, `waits`, `current`; a write carries one K-bit block | none: a new construction |
 | `PoUS` | proof of useful space | `headline` (COUNT over memories and addresses); `valley` | primitive idealized: the codec; hardware bound (bits retained, bits obtained before the deadline); collision returned. Not established for the deployed codec: see the entry | `Pous/Refines.lean` `refines` |
@@ -23,7 +23,7 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 | `Registration` | the registration log | `head_binds` (ONE pair of logs) | collision returned | `Registration/Refines.lean` `refines_iff` |
 | `Policy` | the policy check | `check_iff` (ONE); `core` | none (`check_iff`); `Security.Registered`, still to be proved (`core`) | `Policy/Refines.lean` `refines_iff` |
 
-For `PearlPlus` and `PoUB` no theorem yet makes a deployed prover a prover of the library's graph.
+For `PoUB` no theorem yet makes a deployed prover a prover of the library's graph.
 
 Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Flock/Argument/`
 and their verifier as one dataflow for both is `evidence/Constructions/Flock/Verifier/`.

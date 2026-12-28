@@ -112,11 +112,12 @@ def InScope (d c1 ticket : Message) : Prop :=
 /-- **Canonical decoding**: the words fit the library's width. -/
 def Fits (o : Option (List ℕ)) : Prop := ∀ ws, o = some ws → ∀ x ∈ ws, x < 2 ^ width
 
-/-- **A returned collision**, fixed by the first challenge and the ticket: of the salt coin's opening, of the salt, or
-of the fold of the operands' roots (`AcceptedRun.salt_declared`). -/
+/-- **A returned collision**, data of the first challenge and the ticket: of the salt coin's opening the ticket's
+manifests state (`CoinBreak`), of the salt, or of the fold of the operands' roots (`AcceptedRun.salt_declared`). -/
 def Collides (c1 ticket : Message) : Prop :=
   ∃ c k ps, bytes? c1 = some c ∧ Coins.ofChallenge? c = some k ∧ passesAt c1 ticket = some ps ∧
-    ((∃ p ∈ ps, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)) ∨
+    ((∃ coins ms, Boundary.bytes.coins c1 = some coins ∧ Boundary.bytes.manifests ticket = some ms ∧
+        CoinBreak coins ms k) ∨
       (∃ p ∈ ps, ∃ q ∈ ps, SaltCollision k p.weightsRoot q.weightsRoot) ∨
       ∃ p ∈ ps, ∃ q ∈ ps, FoldCollision p.weightRoots q.weightRoots)
 
@@ -185,7 +186,11 @@ theorem lift_accepts (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Rounds.
   obtain ⟨c, k, hc, hk⟩ := coins_bytes D.salt_eq
   rcases refines_declared width r hc hk hw' version hW with yes | coll
   swap
-  · exact .inr ⟨tk, rfl, c, k, r.passes, hc, hk, hpass, coll⟩
+  · refine .inr ⟨tk, rfl, c, k, r.passes, hc, hk, hpass, ?_⟩
+    rcases coll with h | h | h
+    · exact .inl ⟨_, _, D.salt_eq, D.ticket_eq, h⟩
+    · exact .inr (.inl h)
+    · exact .inr (.inr h)
   refine .inl ?_
   have hd : declWords select d = some (rootsOf (declaredRoots w)) := by simp [declWords, hw]
   have ht : ticketWords select d c1 tk = some (ticketOf (declaredRoots w) r.passes).words := by
