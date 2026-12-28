@@ -195,4 +195,23 @@ theorem reduceFlow_eval (truth : Val (Kind.type C) → Option Bool) (st : Reduci
   funext w
   cases w <;> rfl
 
+/-- One round's steps, whichever sumcheck it is of. -/
+def roundNames : List String :=
+  ["round message","send","round coin","coin","talk","fold","extend point","record message"]
+
+theorem round_names (s : Sumcheck (Array F128 × Array F128)) (i : Nat) :
+    Flow.names (roundFlow ch send s i) = roundNames := by
+  simp only [roundFlow,split,names_bind,names_ret,roundNames,Step.unary,Step.binary]
+
+/-- The reduce stage's work: 33 steps, and 8 a round. -/
+theorem reduce_names (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) :
+    Flow.names (reduceFlow ch send st pads cap) =
+    ["bind statement","outer point","coordinates","talk","first rows","send rows","first coin","z","talk","c at z",
+      "tables at z","no coins","no messages"] ++ (List.replicate (st.m - 6) roundNames).flatten ++
+    ["finals","send finals","absorb finals","zerocheck proof","zerocheck point","lincheck coins","alpha, beta","talk",
+      "circuit fold","no coins","no messages"] ++ (List.replicate (st.fold.kLog - 6) roundNames).flatten ++
+    ["send partials","last coin","r'","talk","lincheck proof","lincheck point","reduced"] := by
+  simp only [reduceFlow,split,names_bind,names_ret,names_rounds _ _ _ _ _ _ fun _ => round_names ch send _ _,
+    Step.unary,Step.binary,Step.ternary,Step.quaternary,Step.quinary,Step.const,List.append_assoc,List.cons_append,List.nil_append]
+
 end Verity.Flock.Argument.Prover
