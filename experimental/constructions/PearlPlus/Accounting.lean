@@ -21,7 +21,7 @@ def positions (S : Scheme) (T : Ticket) : Batch Nat Nat := ⟨List.range (total 
     sample, within the sources of `spotError` of uniform. -/
 theorem accounting_spot {c1 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = some ticket)
     (hT : readTicket (dec S.width ticket) = some T) (t num den m : Nat) (spotError : Message → Prop)
-    (within : Within (fun c2 => S.sample (unword c2) (total S T)) t sources (total S T) (hits sources spotError))
+    (within : Within (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) (hits sources spotError))
     (positiveDen : 0 < den)
     (share : num * total S T ≤ (total S T + 1 - m) * den) (M : Nat → Bool)
     (excluded : ∀ u, M u = true ↔ ¬Opened S σ d sources c1 u) :
@@ -45,7 +45,7 @@ theorem accounting_spot {c1 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = som
         have less : (PoUW.credited (positions S T).positions (positions S T).needs M).length < m := harm
         rw [survivors] at less
         exact Nat.le_trans share (Nat.mul_le_mul_right _ (by omega))
-      have bound := sampled (fun c2 => S.sample (unword c2) (total S T)) t sources (total S T)
+      have bound := sampled (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T)
         (hits sources spotError) positive within (wrong S σ d sources c1 T)
         (fun c2 => verdict S saltBits sampleBits σ d c1 c2 = some [true])
         (fun c2 => ((σ [[c1], [c1, c2]]).map (over S d c1 ticket c2)).getD 0)
