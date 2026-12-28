@@ -1,18 +1,41 @@
 import Proofs.Constructions.Binding
 
 /-!
-# The constructions: seven deployed checks, each against what its accept means
+# The constructions
 
-A construction is one deployed verifier, unchanged, with a relation, a soundness theorem, a completeness theorem and an
-adapter to Core. Its files are `Relation`, `Verifier`, `Sound`, `Complete` and `Adapter`; only `Adapter` reads Core's
-runtime. Policy is the one exception, since its relation is Core's own (`Security.Within`). Its umbrella holds a reader's map,
-its assumptions and what it found for Core. An assumption is **proved** (or a break of it is an explicit witness the theorem
-returns), **conditional** (a hypothesis a theorem takes), or **open** (a stated `Prop` still to be proved).
+A construction is one protocol, written as a graph in Core's language, together with what its acceptance establishes.
+The file at the top of each package is its entry. An entry says what is fixed before each challenge and what the prover
+still chooses; what acceptance establishes, with its error and every assumption; and how Verity uses that, by a Lean
+application or by naming the first hypothesis that is missing. A statement is about **one execution** (no probability)
+or about a **distribution** over executions, and says which. A hypothesis is one of: none; an explicit break that the
+theorem returns (a hash collision, a forged signature); an idealized primitive, named, with its error term; trust in a
+named device; or a `Prop` still to be proved.
+
+| Construction | Implements | Graph | What acceptance establishes, against any prover strategy | Honest accepted run |
+|---|---|---|---|---|
+| Flock, `Proofs/Flock/Argument.lean` | an argument that one circuit is locally correct against commitments to its inputs and outputs | `graphWith Plain.ops`, `Flock/Argument/Graph.lean` | `sound_of_setting_play`, `knowledge_sound_of_setting_play`, `two_stage_run_play`; `complete_of_fitted_play` | the fixture run, `experimental/evidence/flock/argument.sh`, outside the kernel |
+| masked Flock, `Proofs/Flock/Argument/Masked/Play.lean` | Flock with the verifier's view simulated for an honest verifier | `graphWith Masked.ops` | `sound_of_masked_setting_play`, `knowledge_sound_of_masked_setting_play`, `complete_of_masked_fitted_play`; `shvzk_of_masked_fitted_play` | none: the masked schedule starts at 2^25 rows |
+| Pearl+, `Constructions/Pouw.lean` | proof of useful work | `pearl`, `Pouw/Graph.lean` | `play_opened` (one execution); `sound_play`, `sound_play_joint` (at most 1/100 + η) | `pearl-prove`, `Pouw/Prove/` |
+| PoUS, `Constructions/Pous.lean` | proof of useful space, with the P2 encoding | Core's `Rounds.pous`, `Pous/Graph.lean` | `pous_accepted`, `strategy_one_memory` (one execution, or a collision) | `Pous/Honest.lean` |
+| PoUB, `Constructions/Poub.lean` | proof of useful bandwidth | Core's `Rounds.poub`, `Poub/Graph.lean` | `poub_accepted` (one execution); `sampling_play`, `credited_play` | `Poub/Example.lean` |
+| Network, `Constructions/Network.lean` | network accounting, by signed records | Core's `Rounds.network`, `Network/Graph.lean` | `network_accepted`, `attested_sound` (one execution, on trust in the device) | `Network/Example.lean` |
+| Policy, `Constructions/Policy.lean` | the inference-only policy check | none yet | `sound`, `accepts_iff` (no coin, error 0) | `satisfiable` |
+| Registration, `Constructions/Registration.lean` | the registration log check | none yet | `sound`, `head_binds`; `registeredAtSetup` gives Core's premise | none |
+| Wipe, `Constructions/Wipe.lean` | the memory attester's wipe | none yet: its messages come from three parties | `relation_or_break`; `erasure` on stated premises | `complete`, `premises_hold` |
+
+Composition is function application: SPOT takes an argument and a sampling design, and knows nothing of Flock. Core's
+two-stage SPOT is not yet applied to Flock or masked Flock here; `two_stage_run_play` is Flock inside a fixed layout of
+16 blocks of two.
 
 This file imports only what the packages share. Each package is a root of the library and builds by name
 (`lake build Proofs.Constructions.Policy`, and so on); no file imports them all. Lean maps every imported file, and one
 that imports all the packages sits within one percent of Linux's default limit on mappings (`vm.max_map_count`, 65,530),
 because the deployed definitions import all of Mathlib (`Definitions/Core/Interaction.lean` and four others).
+
+## Every deployed check, by the configuration that runs it
+
+The table above is the constructions as graphs. The one below is the inventory of deployed verifiers behind them,
+including the variants no configuration runs; "open" is a stated `Prop` still to be proved.
 
 | Construction | Executable verifier | Run by which configuration | JSON the check reads | Relation | Soundness, and its error | Completeness | Open |
 |---|---|---|---|---|---|---|---|

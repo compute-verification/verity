@@ -73,13 +73,16 @@ theorem registered_windowOf (declared : Json) (coins : EpochCoins) (manifests : 
     | (simp [get?, Lean.Json.mkObj]; done)
     | (simp [get?, Lean.Json.mkObj, Std.TreeMap.Raw.get?_insert]; done)
 
-/-- **A one-pass, one-operand run tied to a version-2 record: its operand is the declaration's.** The pass's every
-record reads the operand `a`, which the pass commits under the root `x` and no other. -/
-theorem declared_operand {i : Input} {pl : Plan} {declared : Json} {p : Pass} {a : ℕ} {x : ByteArray}
+/-- **A one-pass run tied to a version-2 record: its operands are the declaration's.** Every operand a record of the
+pass reads is registered by the declared part under the pass's root for it, and every operand the declared part
+registers is read by a record of the pass. -/
+theorem declared_operands {i : Input} {pl : Plan} {declared : Json} {p : Pass}
     (hpl : plan i = .ok pl) (htie : i.tie = some (windowOf declared i.coins i.manifests i.rounds))
-    (version : wVersion declared = .ok W_VERSION) (one : pl.passes = [p])
-    (reads : ∀ u ∈ p.records, u.matmul.weight = a) (called : p.records ≠ []) (root : p.weightRoots = [(a, x)]) :
-    Declares declared a x := by
+    (version : wVersion declared = .ok W_VERSION) (one : pl.passes = [p]) :
+    (∀ u ∈ p.records, ∃ e, (declaredTied declared).lookup s!"pearl-b/{u.matmul.weight}" = some e ∧
+      get? e "root" = some (.str (hex (rootB p u.matmul.weight)))) ∧
+    ∀ kv ∈ declaredTied declared, kv.1.startsWith "pearl-b/" = true →
+      ∃ r ∈ p.records, kv.1 = s!"pearl-b/{r.matmul.weight}" := by
   obtain ⟨t, ht⟩ := plan_tied hpl htie
   obtain ⟨t', ht, -⟩ := bind_ok ht
   obtain ⟨es, want, hreg, hwant, hE, hW⟩ := tieOf_holds ((wVersion_windowOf ..).trans version) t' ht
@@ -103,30 +106,29 @@ theorem declared_operand {i : Input} {pl : Plan} {declared : Json} {p : Pass} {a
   have hss := (go_length _ _ _ hcalls).trans ((List.length_map _).symm.trans (congrArg List.length hsnd))
   have hzip : ∀ sp ∈ (i.rounds.getD (List.range (i.manifests.zip pl.passes).length)).zip pl.passes, sp.2 = p :=
     fun sp hsp => List.mem_singleton.1 (one ▸ (List.of_mem_zip hsp).2)
-  obtain ⟨u, hu⟩ := List.exists_mem_of_ne_nil _ called
   have h0 : 0 < pl.passes.length := by rw [one]; simp
   have hm := List.mem_of_getElem? (List.getElem?_zip_eq_some (z := (_, pl.passes[0])).2
     ⟨List.getElem?_eq_getElem (hss ▸ h0), List.getElem?_eq_getElem h0⟩)
   have hp0 : pl.passes[0] = p := by simp [one]
   rw [hp0] at hm
-  have hmem := List.mem_map_of_mem (f := (·.matmul)) hu
-  obtain ⟨u', hu'⟩ := Option.isSome_iff_exists.1 ((List.find?_isSome (p := (·.weight == u.matmul.weight))).2
-    ⟨_, hmem, beq_self_eq_true _⟩)
-  obtain ⟨x', hx', hroot, -⟩ := tieWeights_holds hout _ hm u hu u' hu'
-  rw [reads u hu] at hx' hroot
-  have hrb : rootB p a = x := by simp [rootB, root]
-  rw [hrb] at hroot
-  obtain ⟨e, hgot, hf⟩ := hW _ (List.mem_append_right _ (mem_of_lookup hx'))
-  have hnone : ((windowCalls i.coins i.manifests i.rounds).filterMap tieKey).lookup s!"pearl-b/{a}" = none := by
-    cases hl : ((windowCalls i.coins i.manifests i.rounds).filterMap tieKey).lookup s!"pearl-b/{a}" with
-    | none => rfl
-    | some v =>
-      have := hcallsGot _ (mem_of_lookup hl)
-      rw [operand_named] at this
-      cases this
-  rw [List.lookup_append, hnone] at hgot
-  refine ⟨⟨e, by simpa [declaredTied] using hgot, ?_⟩, fun kv hkv hsw => ?_⟩
-  · have h := hf _ (mem_of_lookup hroot)
+  refine ⟨fun u hu => ?_, fun kv hkv hsw => ?_⟩
+  · have hmem := List.mem_map_of_mem (f := (·.matmul)) hu
+    obtain ⟨u', hu'⟩ := Option.isSome_iff_exists.1 ((List.find?_isSome (p := (·.weight == u.matmul.weight))).2
+      ⟨_, hmem, beq_self_eq_true _⟩)
+    obtain ⟨x', hx', hroot, -⟩ := tieWeights_holds hout _ hm u hu u' hu'
+    obtain ⟨e, hgot, hf⟩ := hW _ (List.mem_append_right _ (mem_of_lookup hx'))
+    have hnone : ((windowCalls i.coins i.manifests i.rounds).filterMap tieKey).lookup
+        s!"pearl-b/{u.matmul.weight}" = none := by
+      cases hl : ((windowCalls i.coins i.manifests i.rounds).filterMap tieKey).lookup
+          s!"pearl-b/{u.matmul.weight}" with
+      | none => rfl
+      | some v =>
+        have := hcallsGot _ (mem_of_lookup hl)
+        rw [operand_named] at this
+        cases this
+    rw [List.lookup_append, hnone] at hgot
+    refine ⟨e, by simpa [declaredTied] using hgot, ?_⟩
+    have h := hf _ (mem_of_lookup hroot)
     cases hj : get? e "root" with
     | none => simp [heldField, hj, Want.holds, fieldIs] at h
     | some j =>
@@ -140,8 +142,106 @@ theorem declared_operand {i : Input} {pl : Plan} {declared : Json} {p : Pass} {a
         cases this
       · obtain ⟨sp, hsp, r, hr, e⟩ := tieWeights_named hout _ hin
         rw [hzip sp hsp] at hr
-        rw [e, reads r hr]
+        exact ⟨r, hr, e⟩
     · rw [not_call_of_operand hsw] at hc
       cases hc
+
+/-- **A one-pass, one-operand run tied to a version-2 record: its operand is the declaration's.** The pass's every
+record reads the operand `a`, which the pass commits under the root `x` and no other. -/
+theorem declared_operand {i : Input} {pl : Plan} {declared : Json} {p : Pass} {a : ℕ} {x : ByteArray}
+    (hpl : plan i = .ok pl) (htie : i.tie = some (windowOf declared i.coins i.manifests i.rounds))
+    (version : wVersion declared = .ok W_VERSION) (one : pl.passes = [p])
+    (reads : ∀ u ∈ p.records, u.matmul.weight = a) (called : p.records ≠ []) (root : p.weightRoots = [(a, x)]) :
+    Declares declared a x := by
+  obtain ⟨h1, h2⟩ := declared_operands hpl htie version one
+  obtain ⟨u, hu⟩ := List.exists_mem_of_ne_nil _ called
+  obtain ⟨e, he, hr⟩ := h1 u hu
+  rw [reads u hu] at he hr
+  have hrb : rootB p a = x := by simp [rootB, root]
+  rw [hrb] at hr
+  refine ⟨⟨e, he, hr⟩, fun kv hkv hsw => ?_⟩
+  obtain ⟨r, hr', e'⟩ := h2 kv hkv hsw
+  rw [e', reads r hr']
+/-! ## Several operands -/
+
+theorem mem_of_lookup_nat {β : Type} : ∀ {l : List (ℕ × β)} {k : ℕ} {v : β}, l.lookup k = some v → (k, v) ∈ l
+  | [], _, _, h => by simp at h
+  | (k', v') :: l, k, v, h => by
+    rw [List.lookup_cons] at h
+    split at h
+    · rename_i hk
+      cases h
+      rw [beq_iff_eq.1 hk]
+      exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (mem_of_lookup_nat h)
+
+theorem lookup_of_mem {β : Type} : ∀ {l : List (ℕ × β)} {k : ℕ} {v : β}, (k, v) ∈ l → (l.map (·.1)).Nodup →
+    l.lookup k = some v
+  | (k', v') :: l, k, v, h, hd => by
+    rw [List.map_cons, List.nodup_cons] at hd
+    rw [List.lookup_cons]
+    rcases List.mem_cons.1 h with e | ht
+    · cases e
+      simp
+    · have hne : (k == k') = false := by
+        rw [beq_eq_false_iff_ne]
+        intro hkk
+        exact hd.1 (List.mem_map.2 ⟨(k, v), ht, hkk⟩)
+      rw [hne]
+      exact lookup_of_mem ht hd.2
+
+/-- The declared part registers the fixed operand `a` under the root `x`. -/
+def Registers (declared : Json) (a : ℕ) (x : ByteArray) : Prop :=
+  ∃ e, (declaredTied declared).lookup s!"pearl-b/{a}" = some e ∧ get? e "root" = some (.str (hex x))
+
+/-- **The operands a one-pass run commits are exactly those its declaration registers**, each under the registered
+root: the pass states a root for each operand a record reads and for no other, each once. -/
+theorem mem_weightRoots_iff {i : Input} {pl : Plan} {declared : Json} {p : Pass}
+    (hpl : plan i = .ok pl) (htie : i.tie = some (windowOf declared i.coins i.manifests i.rounds))
+    (version : wVersion declared = .ok W_VERSION) (one : pl.passes = [p])
+    (read : ∀ ax ∈ p.weightRoots, ∃ u ∈ p.records, u.matmul.weight = ax.1)
+    (committed : ∀ u ∈ p.records, (p.weightRoots.lookup u.matmul.weight).isSome)
+    (distinct : (p.weightRoots.map (·.1)).Nodup) (a : ℕ) (x : ByteArray) :
+    (a, x) ∈ p.weightRoots ↔ Registers declared a x := by
+  obtain ⟨h1, h2⟩ := declared_operands hpl htie version one
+  have fwd : ∀ a x, (a, x) ∈ p.weightRoots → Registers declared a x := fun a x hax => by
+    obtain ⟨u, hu, hw⟩ := read _ hax
+    obtain ⟨e, he, hr⟩ := h1 u hu
+    have hw' : u.matmul.weight = a := hw
+    rw [hw'] at he hr
+    have hrb : rootB p a = x := by simp [rootB, lookup_of_mem hax distinct]
+    rw [hrb] at hr
+    exact ⟨e, he, hr⟩
+  refine ⟨fwd a x, fun ⟨e, he, hr⟩ => ?_⟩
+  obtain ⟨r, hr', hk⟩ := h2 _ (mem_of_lookup he) (operand_named a)
+  obtain rfl := operand_inj hk
+  obtain ⟨x₀, hx₀⟩ := Option.isSome_iff_exists.1 (committed r hr')
+  have hmem := mem_of_lookup_nat hx₀
+  obtain ⟨e₀, he₀, hr₀⟩ := fwd _ _ hmem
+  cases he.symm.trans he₀
+  have := hr.symm.trans hr₀
+  simp only [Option.some.injEq, Json.str.injEq] at this
+  rw [hex_inj this]
+  exact hmem
+
+/-- The fixed operands' root reads the stated roots as a set: it is one for two lists of the same roots, each operand
+once. -/
+theorem weightsRoot_perm {l l' : List (ℕ × ByteArray)} (hp : l.Perm l') (hd : (l.map (·.1)).Nodup) :
+    PouwCommit.weightsRoot l = PouwCommit.weightsRoot l' := by
+  have strict : ∀ m : List (ℕ × ByteArray), (m.map (·.1)).Nodup →
+      (m.mergeSort fun a b => decide (a.1 ≤ b.1)).Pairwise fun a b => a.1 < b.1 := fun m hm => by
+    have hle := List.pairwise_mergeSort (le := fun a b : ℕ × ByteArray => decide (a.1 ≤ b.1))
+      (fun a b c h h' => by simp at h h' ⊢; omega) (fun a b => by simp; omega) m
+    have hnd : ((m.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.1)).Nodup :=
+      ((List.mergeSort_perm m _).map (·.1)).nodup_iff.2 hm
+    have hne : (m.mergeSort fun a b => decide (a.1 ≤ b.1)).Pairwise fun a b => a.1 ≠ b.1 :=
+      List.pairwise_map.1 hnd
+    exact (hle.and hne).imp fun ⟨h, h'⟩ => lt_of_le_of_ne (by simpa using h) h'
+  have hsort : (l.mergeSort fun a b => decide (a.1 ≤ b.1)) = l'.mergeSort fun a b => decide (a.1 ≤ b.1) :=
+    List.Perm.eq_of_pairwise (fun a b _ _ h h' => absurd h (Nat.lt_asymm h')) (strict l hd)
+      (strict l' ((hp.map (·.1)).nodup_iff.1 hd))
+      ((List.mergeSort_perm l _).trans (hp.trans (List.mergeSort_perm l' _).symm))
+  unfold PouwCommit.weightsRoot PouwCommit.foldRoots
+  simp only [hsort]
 
 end Verity.Constructions.Pouw

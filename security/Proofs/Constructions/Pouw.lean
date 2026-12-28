@@ -48,6 +48,8 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
   `Strategy` on `pearl` (`Strategy.ofGeneral`, `runs_of_general`), and `sound_play`, the bound for all of them.
 * `Declared.lean`, `Weights.lean`: what the deployed `tieOf` accepts of a version-2 record (`tieOf_holds`), and that a
   one-pass, one-operand run's operand is the one its declaration registers (`declared_operand`, `Declares.unique`).
+* `Numbers.lean` (a root of its own): the deployed ε at 1, 3, 44 and 90 samples, by kernel evaluation; `sound_play_tenth`
+  (`General.lean`) is the joint bound at 44 samples with the number substituted.
 * `Ordered.lean` (a root of its own): in a log of `play`, the ticket's turn is the prover's first and the openings' its
   second (`turns_of_indexed`).
 * `Example.lean`: the test instance under the check, by evaluation, and `sound_credit_of_ticketFirst`'s hypotheses met
@@ -225,11 +227,14 @@ What no check establishes:
   the operand is committed once, at the declaration, and the ticket reuses that commitment. `tieOf` ignores, and does not
   refuse, a registered value of any other prefix (`Tie.lean:162`). An honest run with its record declared is accepted
   through the graph with positive credit, by the compiled `pearl-prove` (`Prove.played`).
-* **The fixed operands' root is the declaration's, proved for one pass committing one operand**
-  (`weightsRoot_of_declaration`). A pass's root folds the operands its own calls read (`Load.lean:277`); `tieOf` holds
-  the union of the passes' operands to W's `pearl-b/` entries (`Tie.lean:170`); and the passes share the salt
-  (`Check.lean:162`), each keyed by its own root. With several passes or operands the same holds only up to a collision
-  of two salts' streams or two folds of roots, and is not proved here.
+* **The fixed operands' root is the declaration's, proved for one pass** of any number of operands
+  (`weightsRoot_of_declaration_operands`, `salt_of_declaration_operands`; for one operand
+  `weightsRoot_of_declaration`). A pass's root folds the operands its own calls read (`Load.lean:277`) in the operands'
+  order, so it is one for the same roots stated in any order (`weightsRoot_perm`). With several passes, `tieOf` holds
+  only the union of the passes' operands to W's `pearl-b/` entries (`Tie.lean:170`), and the passes share the salt
+  (`Check.lean:162`), each keyed by its own root: that each pass reads all of W's operands then follows only up to two
+  collisions not named here, of `saltOf` at two different roots under one coin, and of the fold of two different sets
+  of roots. Not proved.
 
 ## What the prover chooses
 
