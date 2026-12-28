@@ -87,13 +87,18 @@ theorem before_eq : before σ S P d session =
   rw [before,opening,List.foldl_append]; rfl
 
 private theorem pure_id {α : Type} (a : α) : (pure a : Id α) = a := rfl
+private theorem bind_id {α β : Type} (a : Id α) (f : α → Id β) : a >>= f = f a := rfl
 
-theorem opened_said (z : Z) :
-    said (opened (V.strategy P z) S P d session) = firstWords S P d session ∧
-      delivered PROVER (opened (V.strategy P z) S P d session) =
-        [[session, (List.range P.labels).flatMap (S.label d.secret)]] := by
-  rcases P with ⟨_,_,_,_,_,c,_,_⟩
-  cases c <;> exact ⟨rfl,rfl⟩
+/-- The attester's fill. -/
+def filled : Message := (List.range P.labels).flatMap (S.label d.secret)
+
+theorem opened_said (ack : σ [[session, filled S P d]] = some []) :
+    said (opened σ S P d session) = firstWords S P d session ∧
+      delivered PROVER (opened σ S P d session) = [[session, filled S P d]] := by
+  have ack : σ [[session, (List.range P.labels).flatMap (S.label d.secret)]] = some [] := ack
+  cases c : P.counted <;>
+    simp [opened,early,turn,step,Strategy.record,StateT.run,args,said,pick,delivered,ATTESTER,NETWORK,PROVER,c,
+      Action.respond,PrivateInput.respond,Device.inputs,firstWords,filled,nextTurn,ack,pure_id,bind_id]
 
 /-- The label read j names, and its index. -/
 def named (j : Nat) : Nat := S.index d.coins P.labels j
@@ -119,20 +124,16 @@ theorem words_wires (j : Nat) : pick (some session :: words S P d session j) (.a
   refine ⟨pick_at _ _ _ ?_,pick_at _ _ _ ?_,pick_at _ _ _ ?_⟩ <;>
     cases cnt : P.counted <;> simp [words,firstWords,shift,cnt]
 
-/-- One read, when none was late before it and what follows it says its label. -/
-theorem read_step (z : Z) (h : Log) (j : Nat) (lt : j < P.reads)
-    (width : ∀ i, (S.label d.secret i).length = P.bits) (small : named S P d j < 2^64)
-    (timely : (d.times.take j).any (late P) = false)
-    (spoken : said h = words S P d session j)
-    (heard : delivered PROVER h = [session, (List.range P.labels).flatMap (S.label d.secret)] ::
-      (List.range j).map fun i => [(List.range P.labels).flatMap (S.label d.secret), word 64 (named S P d i)])
-    (small' : ∀ i < j, named S P d i < 2^64) :
-    let h' := (readTurns S P j).foldl (step (V.strategy P z) PROVER d.inputs (some session)) h
-    let a := V.answer (V.fill z ((List.range P.labels).map (S.label d.secret))) ((List.range j).map (named S P d))
-      (named S P d j)
-    said h' = words S P d session j ++ [some (word 64 (named S P d j)), some a] ∧
-      delivered PROVER h' = [session, (List.range P.labels).flatMap (S.label d.secret)] ::
-        (List.range (j+1)).map fun i => [(List.range P.labels).flatMap (S.label d.secret), word 64 (named S P d i)] := by
+/-- What the prover is delivered through read j: the session id and the fill, then the fill and each index. -/
+def heard (j : Nat) : List (List Message) :=
+  [session, filled S P d] :: (List.range j).map fun i => [filled S P d, word 64 (named S P d i)]
+
+/-- One read, when none was late before it and what follows it says its label: any prover. -/
+theorem read_step (h : Log) (j : Nat) (timely : (d.times.take j).any (late P) = false)
+    (spoken : said h = words S P d session j) (told : delivered PROVER h = heard S P d session j) :
+    let h' := (readTurns S P j).foldl (step σ PROVER d.inputs (some session)) h
+    said h' = words S P d session j ++ [some (word 64 (named S P d j)), σ (heard S P d session (j+1))] ∧
+      delivered PROVER h' = heard S P d session (j+1) := by
   obtain ⟨w1,w2,w4⟩ := words_wires S P d session j
   have prev : args (some session) h (nameTurn S P j) =
       some (d.secret :: d.coins :: if j = 0 then [] else [S.label d.secret (named S P d (j-1))]) := by
@@ -143,7 +144,7 @@ theorem read_step (z : Z) (h : Log) (j : Nat) (lt : j < P.reads)
           some (S.label d.secret (named S P d i)) := by
         rw [words_succ,pick_suffix _ _ _ 0 (by simp)]; simp
       simp [args,nameTurn,turn,spoken,w1,w4,last]
-  have asked : reply (V.strategy P z) PROVER d.inputs (some session) h (nameTurn S P j) =
+  have asked : reply σ PROVER d.inputs (some session) h (nameTurn S P j) =
       some (word 64 (named S P d j)) := by
     rw [reply_other _ _ _ _ _ _ (by rfl),prev]
     change (if (d.times.take j).any (late P) then some [] else if
@@ -151,34 +152,41 @@ theorem read_step (z : Z) (h : Log) (j : Nat) (lt : j < P.reads)
         (· == S.label d.secret (S.index d.coins P.labels (j-1)))
       then some (word 64 (S.index d.coins P.labels j)) else none) = _
     by_cases zero : j = 0 <;> simp [timely,zero,named]
-  have one : said (step (V.strategy P z) PROVER d.inputs (some session) h (nameTurn S P j)) =
+  have one : said (step σ PROVER d.inputs (some session) h (nameTurn S P j)) =
       words S P d session j ++ [some (word 64 (named S P d j))] := by rw [said_step,asked,spoken]
-  have same : delivered PROVER (step (V.strategy P z) PROVER d.inputs (some session) h (nameTurn S P j)) =
+  have same : delivered PROVER (step σ PROVER d.inputs (some session) h (nameTurn S P j)) =
       delivered PROVER h := by
     rw [delivered_step _ _ _ _ _ _ _ prev]; simp [nameTurn,turn,ATTESTER,PROVER]
-  have got : args (some session) (step (V.strategy P z) PROVER d.inputs (some session) h (nameTurn S P j))
-      (answerTurn P) = some [(List.range P.labels).flatMap (S.label d.secret), word 64 (named S P d j)] := by
+  have got : args (some session) (step σ PROVER d.inputs (some session) h (nameTurn S P j))
+      (answerTurn P) = some [filled S P d, word 64 (named S P d j)] := by
     have fill : pick (some session :: (words S P d session j ++ [some (word 64 (named S P d j))])) (.at (2 + shift P)) =
-        some ((List.range P.labels).flatMap (S.label d.secret)) := by
+        some (filled S P d) := by
       refine pick_at _ _ _ ?_
-      cases cnt : P.counted <;> simp [words,firstWords,shift,cnt]
+      cases cnt : P.counted <;> simp [words,firstWords,shift,cnt,filled]
     have index : pick (some session :: (words S P d session j ++ [some (word 64 (named S P d j))])) (.back 0) =
         some (word 64 (named S P d j)) := by
       rw [pick_suffix _ _ _ 0 (by simp)]; simp
     simp [args,answerTurn,turn,one,fill,index]
   dsimp only
-  have run : (readTurns S P j).foldl (step (V.strategy P z) PROVER d.inputs (some session)) h =
-    step (V.strategy P z) PROVER d.inputs (some session)
-      (step (V.strategy P z) PROVER d.inputs (some session) h (nameTurn S P j)) (answerTurn P) := rfl
+  have run : (readTurns S P j).foldl (step σ PROVER d.inputs (some session)) h =
+    step σ PROVER d.inputs (some session)
+      (step σ PROVER d.inputs (some session) h (nameTurn S P j)) (answerTurn P) := rfl
   rw [run]
   constructor
-  · rw [said_step,one,reply_self _ _ _ _ _ _ (by rfl),got,same,heard]
-    have indices : ((List.range j).map fun i => unword (word 64 (named S P d i))) = (List.range j).map (named S P d) :=
-      List.map_congr_left fun i mem => unword_word 64 _ (small' i (List.mem_range.mp mem))
-    simp [Server.strategy,table_labels P _ width,unword_word 64 _ small,Function.comp_def,indices,
-      Nat.succ_le_of_lt lt]
-  · rw [delivered_step _ _ _ _ _ _ _ got,same,heard]
-    simp [answerTurn,turn,List.range_succ]
+  · rw [said_step,one,reply_self _ _ _ _ _ _ (by rfl),got,same,told]
+    simp [heard,List.range_succ]
+  · rw [delivered_step _ _ _ _ _ _ _ got,same,told]
+    simp [answerTurn,turn,heard,List.range_succ]
+
+/-- What the server a strategy is replies to what it is delivered at read j: its answer to the index named. -/
+theorem Server.replies (z : Z) (j : Nat) (lt : j < P.reads) (width : ∀ i, (S.label d.secret i).length = P.bits)
+    (small : ∀ i ≤ j, named S P d i < 2^64) : V.strategy P z (heard S P d session (j+1)) =
+      some (V.answer (V.fill z ((List.range P.labels).map (S.label d.secret))) ((List.range j).map (named S P d))
+        (named S P d j)) := by
+  have indices : ((List.range j).map fun i => unword (word 64 (named S P d i))) = (List.range j).map (named S P d) :=
+    List.map_congr_left fun i mem => unword_word 64 _ (small i (Nat.le_of_lt (List.mem_range.mp mem)))
+  simp [Server.strategy,heard,filled,table_labels P _ width,List.range_succ,unword_word 64 _ (small j (Nat.le_refl j)),
+    Function.comp_def,indices,Nat.succ_le_of_lt lt]
 
 theorem pick_prefix (a : Option Message) (h h' : List (Option Message)) (pre : h <+: h') (i : Nat) (y : Option Message)
     (at_ : h[i]? = some y) : pick (a :: h') (.at (i+1)) = y := by
@@ -201,7 +209,7 @@ theorem joins (z : Z) (width : ∀ i, (S.label d.secret i).length = P.bits)
   -- the attester's secret and coins, and the answers its record turn read
   have first : words S P d session 0 <+: said (before (V.strategy P z) S P d session) := by
     rw [before_eq]
-    have := (opened_said V S P d session z).1
+    have := (opened_said (V.strategy P z) S P d session rfl).1
     simpa [words,this] using said_prefix (V.strategy P z) PROVER d.inputs (some session)
       ((List.range P.reads).flatMap (readTurns S P)) (opened (V.strategy P z) S P d session)
   have secret : pick (some session :: said (before (V.strategy P z) S P d session)) (.at 1) = some d.secret :=
@@ -260,21 +268,20 @@ theorem joins (z : Z) (width : ∀ i, (S.label d.secret i).length = P.bits)
       let h := ((List.range j).flatMap (readTurns S P)).foldl (step (V.strategy P z) PROVER d.inputs (some session))
         (opened (V.strategy P z) S P d session)
       said h = words S P d session j ∧
-      delivered PROVER h = [session, (List.range P.labels).flatMap (S.label d.secret)] ::
-        ((List.range j).map fun i => [(List.range P.labels).flatMap (S.label d.secret), word 64 (named S P d i)]) ∧
+      delivered PROVER h = heard S P d session j ∧
       ∀ i < j, V.answer (V.fill z ((List.range P.labels).map (S.label d.secret))) ((List.range i).map (named S P d))
         (named S P d i) = S.label d.secret (named S P d i) := by
     intro j
     induction j with
     | zero =>
       intro _
-      obtain ⟨s,h⟩ := opened_said V S P d session z
-      exact ⟨by simpa [words] using s,by simpa using h,by simp⟩
+      obtain ⟨s,h⟩ := opened_said (V.strategy P z) S P d session rfl
+      exact ⟨by simpa [words] using s,by simpa [Constructions.Wipe.heard] using h,by simp⟩
     | succ j ih =>
       intro le
       obtain ⟨spoken,heard,past⟩ := ih (by omega)
-      have next := read_step V S P d session z _ j le width (small j le) (early j (by omega)) spoken heard
-        fun i lt => small i (by omega)
+      have next := read_step (V.strategy P z) S P d session _ j (early j (by omega)) spoken heard
+      rw [V.replies S P d session z j le width fun i lt => small i (by omega)] at next
       simp only [← List.foldl_append] at next
       have grow : (List.range j).flatMap (readTurns S P) ++ readTurns S P j =
           (List.range (j+1)).flatMap (readTurns S P) := by simp [List.range_succ]
