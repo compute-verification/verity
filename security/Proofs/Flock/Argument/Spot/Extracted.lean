@@ -11,8 +11,8 @@ relation is assumed; runs that read a committed entry two ways are counted and e
 
 The prover is the stage-two message for each first challenge and one `Strategy` for each pair of challenges: a function
 of everything delivered to its turns of Flock's session. The design selects one child for each pair of challenges, so
-a run holds one session. The challenges are written as the messages `msg₁` and `msg₂`: one way of filling the bits of
-a challenge message that the decoders do not read.
+a run holds one session. The challenges are written as the messages `msg₁` and `msg₂`: one way of filling the bits
+of a challenge message that the decoders do not read.
 -/
 
 set_option autoImplicit false
@@ -137,6 +137,59 @@ theorem two_stage_core_table {t : Table} {L : PortLayout (t.chain.circuit (2 * (
   Bound.on (two_stage_table registered ok sixteen reruns positive (prover one two turns σ) sel) fun u hu =>
     accepted_of_spot (s := (layout t.chain (t.population / 2) (middle t)).design)
       (j := ⟨u.1.1, u.1.2⟩) _ _ _ (σ u.1.1 u.1.2) _ fixed (read₁ _) (read₂ _) rfl (reads u.1.1 u.1.2) hu
+
+open Classical in
+/-- **Two-stage SPOT over plain Flock on Core's `spot`, from the executable's accepts and the registration: a
+COUNT.** `two_stage_core_table` with every instance what the executable accepted of a selected statement (`Child`) and
+`Selects` discharged from the registration `r` (`two_stage_registered`). What is still asked of Core's request is
+`Reads`: the setting of the selected child has the turns of `moves`, and `check` on the request decides as plain
+Flock's decision for that setting does. -/
+theorem two_stage_core_registered (C : Q → Child) (R : Child)
+    {L : PortLayout (R.table.chain.circuit (2 * (R.table.population / 2)))}
+    {key : CircuitStatement (R.table.chain.circuit (2 * (R.table.population / 2))) rowCommitment → Q}
+    (accepted : R.table.layout = .ok L) (ok : L.check = true) (sixteen : R.table.population / 2 = 16) [Fintype Q]
+    (reruns : ℕ) (positive : 1 ≤ reruns)
+    (one : ByteArray) (two : Fin (R.table.population / 2) → ByteArray)
+    (σ : Fin (R.table.population / 2) → Fin 2 → Strategy)
+    (r : Verity.Flock.Argument.Registered) (size : r.blocks = R.table.population / 2)
+    (registered : ∀ (a i : Fin (R.table.population / 2)) (k : Fin 2),
+      ∃ (i' : Fin r.shape.blocks) (k' : Fin r.shape.children), i'.val = i.val ∧ k'.val = k.val ∧
+        r.setting one (two a) i' k' =
+          .ok (C (key (selected (layout R.table.chain (R.table.population / 2) (middle R.table)) one (two a) i
+            k))).setting)
+    (same : ∀ q, (C q).setting.profile.files.tags = R.setting.profile.files.tags ∧
+      (C q).setting.profile.files.circuitFile = R.setting.profile.files.circuitFile ∧
+      (C q).setting.profile.files.tables = R.setting.profile.files.tables)
+    {witness : Ask "prover" Wit} {first second : Ask "verifier" Message × ℕ} {wide : ℕ}
+    {stage : Wit → Fin (R.table.population / 2) → List (Fin (R.table.population / 2)) → Option Message}
+    {design : Message → Option ((m : Fin (R.table.population / 2) → ℕ) ×
+      SPOT.SamplingDesign (Fin (R.table.population / 2)) (Fin 2) m)}
+    {decode₁ : Message → Option (Fin (R.table.population / 2))} {decode₂ : Message → Option (Fin 2)}
+    {encode : Message → Message → Fin (R.table.population / 2) → Fin (R.table.population / 2) → ℕ → Option Message}
+    (widths : ℕ → ℕ) (turns : List Turn) (check : List Message → Bool) (n : ℕ)
+    (d : Message)
+    (fixed : design d = some (layout R.table.chain (R.table.population / 2) (middle R.table)).design.sampler)
+    (msg₁ : Fin (R.table.population / 2) → Message) (msg₂ : Fin 2 → Message)
+    (read₁ : ∀ a, decode₁ (msg₁ a) = some a) (read₂ : ∀ r, decode₂ (msg₂ r) = some r)
+    (reply : Fin (R.table.population / 2) → Message)
+    (reads : ∀ (a : Fin (R.table.population / 2)) (k : Fin 2) (q : Message),
+      encode d (reply a) a a k.val = some q →
+      Reads Verity.Flock.Plain.ops
+        (C (key (selected (layout R.table.chain (R.table.population / 2) (middle R.table)) one (two a) a k))).setting
+        turns check q) :
+    BoundOn (F := fun q => (C q).instance.argued) (prover one two turns σ)
+      (reading (chain_of_table accepted).1 (chain_of_table accepted).2.1
+        (selects_registered C R accepted r size registered same)) reruns
+      fun u =>
+        let k := key (selected (layout R.table.chain (R.table.population / 2) (middle R.table)) one (two u.1.1) u.1.1
+          u.1.2)
+        (replay (spot witness first second wide stage design decode₁ decode₂ encode n
+            (fun _ => moves widths turns check) none) (fun _ => d)).run
+          ((some first, msg₁ u.1.1) :: (none, reply u.1.1) :: (some second, msg₂ u.1.2) ::
+            heard Verity.Flock.Plain.ops (C k).setting (C k).first (σ u.1.1 u.1.2) (u.2.1 k)) =
+          some (fun _ => [true], []) :=
+  two_stage_core_table accepted ok sixteen reruns positive one two σ widths turns check n d fixed msg₁ msg₂ read₁
+    read₂ reply (selects_registered C R accepted r size registered same) reads
 
 end Layout
 

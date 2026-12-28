@@ -20,8 +20,8 @@ open Rounds.Execution (Strategy results)
 
 /-- **ONE run: Core's replay of `moves` on the run's transcript accepts only an accepted run.** If Core's replay of
 `moves` on the request `q` returns the verdict one on the transcript of Core's run of the profile's graph against `σ`,
-and `check` on `q` decides as the profile's decision for `s` does, the numbered run of that profile against the reply `σ` is in that graph
-ends with the verdict one. -/
+and `check` on `q` decides as the profile's decision for `s` does, the numbered run of that profile against the reply
+`σ` is in that graph ends with the verdict one. -/
 theorem accepted_of_replay (o : Verity.Flock.Argument.Ops) (s : Setting) (widths : ℕ → ℕ)
     (check : List Message → Bool) (first : Message) (σ : Strategy) (ω : Live s) (q : Message)
     (reads : ∀ ms, check (q :: ms) = true → (decisionWith o s ms).isOk = true)
