@@ -1,4 +1,4 @@
-import constructions.ForcedReads.Numbers
+import constructions.ForcedReads.Period
 
 /-! # Forced memory reads
 
@@ -52,9 +52,14 @@ E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s
 
 ## (iii) How Verity would use it
 
-A developer declares the events and the chip's capacity; an accepted period reports, for the reads of
-credited blocks, `credit` loads, each one block of memory traffic or one encode. The parameter point
-is `Numbers`: free = T/E + (1/4)·min(1, 4E/L), 1.3% at E = 10 s for 25-minute data, 3.0% at 4.5 s for
-5-minute data. The first missing hypothesis is `Region` for the deployed codec and H; the second is the
-hardware hypothesis of `Credit`; the third is a codec at 4.5 to 10 s an encode, which does not exist.
+A developer declares the events and the chip's capacity c. The period statement (`period`): of n
+blocks of memory, read once a pass, those not forced through memory traffic number at most
+encodes + young + c, with encodes/n ≤ β·T/E (`encodes_share`) and young/n ≤ s·y; y = min(1, P/L) for
+data that lives exactly L (`young_ages`), and P ≥ E/g (`period_at_least`). ONE execution of a policy.
+Hypotheses by kind: Credit's model and the cheater's compute share β are hardware hypotheses; that a
+load which is not traffic costs an encode is `Region` at no retained space, a `Prop` still to be
+proved, used across a period; s, y and L are the workload's. The note's formula is this bound's value
+(`Numbers.free_bounds`), and its valleys follow (`Numbers.valleys`): under 1.35% at E = 10 s for
+25-minute data, 3.05% at 4.5 s for 5-minute data. Not covered: reads of young blocks, the honest
+prover's overhead, and c/n. No codec exists at 4.5 to 10 s an encode.
 The graph takes the events as declared: Core lacks a loop whose length a party decides during the run. -/

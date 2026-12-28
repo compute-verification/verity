@@ -53,7 +53,7 @@ def after (chip : List Nat) : Steps → List Nat
   | [] => chip
   | (_,next) :: rest => after next rest
 
-private theorem length_le_of_subset : ∀ {l L : List Nat}, l.Nodup → (∀ x ∈ l, x ∈ L) → l.length ≤ L.length
+theorem length_le_of_subset : ∀ {l L : List Nat}, l.Nodup → (∀ x ∈ l, x ∈ L) → l.length ≤ L.length
   | [], _, _, _ => Nat.zero_le _
   | a :: l, L, nodup, sub => by
     obtain ⟨fresh,nodup⟩ := List.nodup_cons.mp nodup
