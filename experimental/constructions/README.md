@@ -1,7 +1,8 @@
 # Constructions
 
 One library per construction, so that many can be tried. Each depends only on Core (this package) and on
-`Common/`, holds no Mathlib, imports no other construction, and builds in seconds. `ForcedReads/` was the first; copy its shape.
+`Common/`, holds no Mathlib, imports no other construction, and builds in seconds. `ForcedReads/` was the first;
+copy its shape.
 
 ## The constructions
 
@@ -61,7 +62,9 @@ of Core's, and its run against any prover; `Count.lean` counts over products, se
 the digits of a number as a uniform sample; `Commit.lean` a commitment opened at a position and an
 attester's signature. **A library defines only what is specific to its construction.** What Core or
 `Common/` has is used from there, under its name; what a second library comes to need moves to `Common/`,
-and the first one's copy goes.
+and the first one's copy goes. `duplicates.py`, which `check.sh` runs, refuses a definition, a proof
+or a theorem's statement that stands in two of Core, `Common/` and the libraries, bound names aside, and a
+name of `Common/`'s defined again. Its `UNPORTED` lists the libraries still to be ported.
 
 Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One
 namespace, `Constructions.Name` (module `constructions.Name`). A definition or theorem stays only while a final statement, the entry or an instance reads
@@ -100,5 +103,5 @@ Add one `[[lean_lib]]` named `Name` to `lakefile.toml` (globs `constructions.Nam
 constructions/check.sh Name
 ~~~
 
-It builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
+It refuses duplicates, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
 name it checks every construction.
