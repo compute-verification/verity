@@ -61,6 +61,10 @@ assumed of any. Core's language lacks no primitive for this.
 * `converse_tile` (`RefinesConverse.lean`): where a call commits no y, `Equation` within its bound
   at `deployed` gives the deployed `TileEquation` on the opening read back. `converse_fails_y`: where
   a call commits y, openings with the same library words differ in the deployed verdict.
+* `deployed_honestRunAccepted` (`RefinesHonest.lean`): `honestRunAccepted` at `deployed` with any
+  `commit` and `path` (its sample draws below the total, `deployed_sampleBelow`). It says nothing
+  yet: `deployed_unservable`, no work is `Servable` there, since `Servable.opens` asks for every
+  domain and the deployed check opens under its three trees' only.
 * `deployed_sound` (`RefinesSound.lean`): `sound` at `deployed`, beside `refines_declared`.
 * `accounting_spot` (`Accounting.lean`) is the hypothesis `spot` of `Verity.Compute.accounting` at
   each first challenge; its `full` and `pouw` need the equations read as gates of a circuit.
@@ -83,6 +87,7 @@ assumed of any. Core's language lacks no primitive for this.
 * `deployed_sound` counts library strategies on the library's wire; that the deployed prover's runs
   are such runs is not stated, and the refinement is on words, not on the wire's bits.
 * That the salted products are jointly hard, and that the opened values were computed before the
-  sample, are not claimed: they are Core's questions. `HonestRunAccepted` at `deployed` is not
-  claimed: its `commit` and `path` are not the deployed prover's; the deployed honest run is the
+  sample, are not claimed: they are Core's questions. `HonestRunAccepted` at `deployed` holds
+  and is vacuous (`deployed_unservable`): `Scheme.commit` takes no domain, and the deployed `hm96`
+  root of a call's rows is bound to its salt, index and size. The deployed honest run is the
   executable `pearl-prove`'s. -/
