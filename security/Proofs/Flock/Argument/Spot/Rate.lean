@@ -55,21 +55,21 @@ def TableRate [Fintype Q] (q₀ : Q) (sound : ∀ w j a,
     (design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)) (decode₁ : Message → Option A)
     (turns : List Turn) (g : Graph Ask 1) (τ : Strategy) (d : Message) (msg₁ : A → Message) (msg₂ : R → Message)
     (reruns : ℕ) (positive : 1 ≤ reruns) (κ : ℝ) : Prop :=
-  let dz := _root_.Spot.ofCore s.design
-  let coins := _root_.Spot.coreCoins s
+  let dz := Constructions.Spot.ofCore s.design
+  let coins := Constructions.Spot.coreCoins s
   let S := coreStatements (assign := assign) (commit := commit) kq q₀ ports wit sound
-  let table := _root_.Spot.coreTable (R := R) T.one T.two
-  let x := S.extracted (leafProver g d τ (_root_.Spot.coreStages first second wide stage design decode₁) turns
+  let table := Constructions.Spot.coreTable (R := R) T.one T.two
+  let x := S.extracted (leafProver g d τ (Constructions.Spot.coreStages first second wide stage design decode₁) turns
     (Sum.elim msg₁ msg₂) S dz) reruns positive
-  let ref := _root_.Spot.reference (x.value dz) (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
+  let ref := Constructions.Spot.reference (x.value dz) (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
   let accepted := fun u : List (A ⊕ R) × (Argued.Coins F × Argued.Seed F reruns) =>
     wins g d τ turns (u.1.map (Sum.elim msg₁ msg₂)) (leafCoins S dz u.1 u.2.1)
-  let runs := _root_.Spot.joint coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
-  let β := hits runs (_root_.Spot.Strays table (x.value dz) ref coins [])
-  β * β ≤ (_root_.Spot.slots table coins []).length *
-      ((_root_.Spot.slots table coins []).map (_root_.Spot.colliding (x.value dz) (trials id))).sum ∧
+  let runs := Constructions.Spot.joint coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
+  let β := hits runs (Constructions.Spot.Strays table (x.value dz) ref coins [])
+  β * β ≤ (Constructions.Spot.slots table coins []).length *
+      ((Constructions.Spot.slots table coins []).map (Constructions.Spot.colliding (x.value dz) (trials id))).sum ∧
     hits runs (x.twofold dz table) = 0 ∧
-    (¬harmful (fun b => decide (_root_.Spot.bad table ref coins (_root_.Spot.coreBlocks s assign) eval []
+    (¬harmful (fun b => decide (Constructions.Spot.bad table ref coins (Constructions.Spot.coreBlocks s assign) eval []
         (.inl b))) ∨
       (hits runs accepted : ℝ) / runs.length ≤ (δ.numerator : ℝ) / δ.denominator + κ + (β : ℝ) / runs.length)
 
@@ -107,24 +107,24 @@ theorem TableCount.rate [Fintype Q] {q₀ : Q} {sound : ∀ w j a,
   unfold TableRate
   intro dz coins S table x ref accepted runs β
   obtain ⟨small, -, survive, charged⟩ := count
-  have short : ∀ cs ∈ _root_.Spot.runs coins, ((dz.selected cs).getD []).length ≤ 1 := by
+  have short : ∀ cs ∈ Constructions.Spot.runs coins, ((dz.selected cs).getD []).length ≤ 1 := by
     intro cs mem
-    obtain ⟨a, r, rfl⟩ := _root_.Spot.mem_runs_core mem
+    obtain ⟨a, r, rfl⟩ := Constructions.Spot.mem_runs_core mem
     have one : dz.selected [.inl a, .inr r] = some ((s.selected (a, r)).map Sum.inr) := rfl
     rw [one]
     simpa using single (a, r)
   have none : hits runs (x.twofold dz table) = 0 := hits.zero _ fun u mem => by
     obtain ⟨t, ht, at_⟩ := List.mem_flatMap.mp mem
     obtain ⟨q, -, rfl⟩ := List.mem_map.mp at_
-    exact _root_.Spot.Extracted.not_twofold x dz (short t ht)
+    exact Constructions.Spot.Extracted.not_twofold x dz (short t ht)
   refine ⟨small, none, survive.imp id fun le => ?_⟩
   rw [none] at le
   have N := trials_length (id : Argued.Coins F × Argued.Seed F reruns → _)
-  have pairs : (_root_.Spot.runs coins).length = s.pairs.length := by
-    rw [_root_.Spot.runs_core, List.length_map]
+  have pairs : (Constructions.Spot.runs coins).length = s.pairs.length := by
+    rw [Constructions.Spot.runs_core, List.length_map]
   have size : runs.length = s.pairs.length * Fintype.card (Argued.Coins F × Argued.Seed F reruns) := by
-    rw [_root_.Spot.joint_length, pairs, N]
-  have joint := _root_.Spot.allowance_joint δ coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
+    rw [Constructions.Spot.joint_length, pairs, N]
+  have joint := Constructions.Spot.allowance_joint δ coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
   rw [pairs] at joint
   have lost := charged.trans (sum_le_length _ _ _ short)
   rw [pairs] at lost
@@ -211,9 +211,9 @@ theorem rate_registered_25 (C : Q → Child) (R : Child)
       (C ((registeredStatements C R accepted q₀ one two r size registered same).key cs c)).instance.scope.table.FindersBelow
         H512 enc512 leaf512
         ((C ((registeredStatements C R accepted q₀ one two r size registered same).key cs c)).instance.simulates.strategy
-          (leafProver g d τ (_root_.Spot.coreStages first second wide stage design decode₁) turns
+          (leafProver g d τ (Constructions.Spot.coreStages first second wide stage design decode₁) turns
             (Sum.elim msg₁ msg₂) (registeredStatements C R accepted q₀ one two r size registered same)
-            (_root_.Spot.ofCore (layout R.table.chain (R.table.population / 2) (middle R.table)).design.design)
+            (Constructions.Spot.ofCore (layout R.table.chain (R.table.population / 2) (middle R.table)).design.design)
             cs c ω)) κ) :
     TableRate (F := fun q => (C q).instance.argued)
       (kq := fun w j => key ((Verity.Flock.Argument.design

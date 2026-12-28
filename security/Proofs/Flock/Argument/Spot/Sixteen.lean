@@ -90,9 +90,9 @@ theorem spot_flock_registered (C : Q → Child) (R : Child)
           () one a (two a) k ⟨a, k⟩))).setting turns check q)
     (κ : ℝ) (knows : ∀ cs b ω,
       (C ((registeredStatements C R accepted q₀ one two r size registered same).key cs b)).instance.argued.bound
-        reruns (leafProver g d τ (_root_.Spot.coreStages first second wide stage design decode₁) turns
+        reruns (leafProver g d τ (Constructions.Spot.coreStages first second wide stage design decode₁) turns
           (Sum.elim msg₁ msg₂) (registeredStatements C R accepted q₀ one two r size registered same)
-          (_root_.Spot.ofCore (layout R.table.chain (R.table.population / 2) (middle R.table)).design.design)
+          (Constructions.Spot.ofCore (layout R.table.chain (R.table.population / 2) (middle R.table)).design.design)
           cs b ω) ≤ κ) :
     TableCount (F := fun q => (C q).instance.argued)
       (kq := fun w j => key ((Verity.Flock.Argument.design

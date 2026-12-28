@@ -9,7 +9,7 @@ import verity.protocols.proof.Normalize
     its statement. The declaration is a string of bits and a statement is one bit, true when correct.
     Each challenge is one bit and keeps one half of the bits still selected. -/
 set_option autoImplicit false
-namespace Spot.Toy
+namespace Constructions.Spot.Toy
 open Verity Rounds
 
 inductive Ask : Inputs where
@@ -65,7 +65,7 @@ def cheating : Message := [true, true, false, true, true, true, true, true]
 -- A reply of the wrong width is rejected.
 #guard !verdict [inner, closing] [honest, [false], [], [true]]
 
-end Spot.Toy
+end Constructions.Spot.Toy
 
 /-! ## A layout of three depths
 
@@ -73,7 +73,7 @@ end Spot.Toy
     starts with the path. Each challenge is one bit and selects one child of the block selected
     before, so three challenges select one gate. Every leaf's gate is committed with the
     declaration, as one entry. -/
-namespace Spot.Tree
+namespace Constructions.Spot.Tree
 open Verity Verity.Security
 
 def D : CircuitDescription fun _ => Unit := ⟨8, fun _ => .input, 0, Fin.elim0, .empty⟩
@@ -269,4 +269,4 @@ example (trials : List Unit) (accepted : List Bool × Unit → Prop) :=
   sound_circuit coverage refined tables ported trials
     (reference_few table (extracted.value design) trials coins) accepted
 
-end Spot.Tree
+end Constructions.Spot.Tree

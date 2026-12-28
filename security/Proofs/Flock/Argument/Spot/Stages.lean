@@ -22,18 +22,18 @@ open Verity Rounds Rounds.Normalize Rounds.Normalized Verity.Flock.Argument
 variable {I : Inputs} {p v : Party} {X : Type}
 
 /-- The turns of the stages: each challenge, then its reply where the stage has one. -/
-def stageKinds : List (_root_.Spot.Stage I v X) → List (Kind I v)
+def stageKinds : List (Constructions.Spot.Stage I v X) → List (Kind I v)
   | [] => []
   | ⟨c, none⟩ :: rest => some c :: stageKinds rest
   | ⟨c, some _⟩ :: rest => some c :: none :: stageKinds rest
 
-theorem scope_stages : ∀ (ss : List (_root_.Spot.Stage I v X)) (i : Nat),
-    _root_.Spot.scope ss i = i + (stageKinds ss).length
+theorem scope_stages : ∀ (ss : List (Constructions.Spot.Stage I v X)) (i : Nat),
+    Constructions.Spot.scope ss i = i + (stageKinds ss).length
   | [], _ => rfl
   | ⟨_, none⟩ :: rest, i => by
-    rw [_root_.Spot.scope, scope_stages rest, stageKinds, List.length_cons]; omega
+    rw [Constructions.Spot.scope, scope_stages rest, stageKinds, List.length_cons]; omega
   | ⟨_, some _⟩ :: rest, i => by
-    rw [_root_.Spot.scope, scope_stages rest, stageKinds, List.length_cons, List.length_cons]; omega
+    rw [Constructions.Spot.scope, scope_stages rest, stageKinds, List.length_cons, List.length_cons]; omega
 
 /-- The scope after one more message, when every wire is its position of the transcript. -/
 theorem wire_snoc {i : Nat} (x : Fin i → Normalize.Wire) (hx : ∀ j, x j = fun xs => xs[j.val]?.getD [])
@@ -51,17 +51,17 @@ theorem wire_snoc {i : Nat} (x : Fin i → Normalize.Wire) (hx : ∀ j, x j = fu
 /-- **The slots of the stages**, from position `i` with wire `j` position `j` of the transcript: one slot for each
 challenge and each reply, active while the fragment is, and every wire they leave is its position. -/
 theorem reserves_stages (input : Option (List Message)) (witness : I p X) (active : List Message → Bool) :
-    ∀ (ss : List (_root_.Spot.Stage I v X)) (i : Nat) (latest : Fin i) (x : Fin i → Normalize.Wire),
+    ∀ (ss : List (Constructions.Spot.Stage I v X)) (i : Nat) (latest : Fin i) (x : Fin i → Normalize.Wire),
       (∀ j, x j = fun xs => xs[j.val]?.getD []) →
-      ∃ out : Fin (_root_.Spot.scope ss i) → Normalize.Wire,
-        Reserves (fold input (_root_.Spot.stages witness ss i latest) x) active i out
+      ∃ out : Fin (Constructions.Spot.scope ss i) → Normalize.Wire,
+        Reserves (fold input (Constructions.Spot.stages witness ss i latest) x) active i out
           ((stageKinds ss).map fun c => (c, active)) ∧ ∀ j, out j = fun xs => xs[j.val]?.getD []
   | [], i, latest, x, hx => ⟨x ∘ id, reserves_ret input id x, hx⟩
   | ⟨c, none⟩ :: rest, i, latest, x, hx => by
     obtain ⟨out, h, ho⟩ := reserves_stages input witness active rest (i + 1) (Fin.last i) _ (wire_snoc x hx)
     refine ⟨out, ?_, ho⟩
     show Reserves (fold input (.step (.challenge c) #v[latest]
-      (_root_.Spot.stages witness rest (i + 1) (Fin.last i))) x) active i out _
+      (Constructions.Spot.stages witness rest (i + 1) (Fin.last i))) x) active i out _
     unfold Dataflow.step
     exact reserves_apply input (reserves_challenge input c _) (reserves_rewire input h)
   | ⟨c, some r⟩ :: rest, i, latest, x, hx => by
@@ -69,8 +69,8 @@ theorem reserves_stages (input : Option (List Message)) (witness : I p X) (activ
       (wire_snoc _ (wire_snoc x hx))
     refine ⟨out, ?_, ho⟩
     show Reserves (fold input (.step (.challenge c) #v[latest] <|
-      .step (.reply r.width witness fun x xs => r.message x (List.ofFn xs)) (_root_.Spot.wires (i + 1)) <|
-        _root_.Spot.stages witness rest (i + 1 + 1) (Fin.last (i + 1))) x) active i out _
+      .step (.reply r.width witness fun x xs => r.message x (List.ofFn xs)) (Constructions.Spot.wires (i + 1)) <|
+        Constructions.Spot.stages witness rest (i + 1 + 1) (Fin.last (i + 1))) x) active i out _
     unfold Dataflow.step
     exact reserves_apply input (reserves_challenge input c _) (reserves_rewire input
       (reserves_apply input (reserves_reply input _ _ _ _) (reserves_rewire input h)))
@@ -86,7 +86,7 @@ theorem reserves_check (input : Option (List Message)) {S : Type} {m : Nat} {hea
     (E : Fin capacity → (List Message → Bool) → List (View I v))
     (each : ∀ (i : Fin capacity) (y : Fin 1 → Normalize.Wire) (act : List Message → Bool) (k : Nat),
       ∃ out, Reserves (fold input (argument i) y) act k out (E i act)) :
-    ∃ out, Reserves (fold input (head.plug ((_root_.Spot.check select capacity argument).rewire Sum.inr)) x) active k
+    ∃ out, Reserves (fold input (head.plug ((Constructions.Spot.check select capacity argument).rewire Sum.inr)) x) active k
       out (held ++ (List.finRange capacity).flatMap fun i => E i fun xs =>
         (active xs && Move.controls capacity
           ((select fun j => wires j (xs.take (k + held.length))).map List.length) none == [true]) &&
@@ -94,7 +94,7 @@ theorem reserves_check (input : Option (List Message)) {S : Type} {m : Nat} {hea
           ((select fun j => wires j (xs.take (k + held.length))).map List.length) (some i) == [true]) := by
   obtain ⟨o, h⟩ := reserves_map input (id : Fin m → Fin m) select argument [true] E each wires active
     (k + held.length)
-  unfold _root_.Spot.check
+  unfold Constructions.Spot.check
   exact ⟨_, Reserves.of_eq (reserves_plug input first (reserves_rewire input (f := Sum.inr)
     (reserves_plug input h (reserves_apply input (reserves_compute input _ _) (reserves_ret input _ _)))))
     (by simp only [List.append_nil]; rfl)⟩
@@ -110,13 +110,13 @@ def leafActive (h : Nat) (select : List Message → Option (List Message)) (capa
 
 /-- **The slots of the normalized SPOT** over any stages and any argument whose copies' views `E i` depend on when
 the copy is active alone: the stages' slots, always active, then each copy's, active by `leafActive`. -/
-theorem reserves_spot (input : Option (List Message)) (witness : I p X) (ss : List (_root_.Spot.Stage I v X))
+theorem reserves_spot (input : Option (List Message)) (witness : I p X) (ss : List (Constructions.Spot.Stage I v X))
     (select : List Message → Option (List Message)) (capacity : Nat)
     (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1))
     (E : Fin capacity → (List Message → Bool) → List (View I v))
     (each : ∀ (i : Fin capacity) (y : Fin 1 → Normalize.Wire) (act : List Message → Bool) (k : Nat),
       ∃ out, Reserves (fold input (argument i) y) act k out (E i act)) :
-    ∃ out, Reserves (fold input (_root_.Spot.spot witness ss select capacity argument)
+    ∃ out, Reserves (fold input (Constructions.Spot.spot witness ss select capacity argument)
         fun i xs => xs[i.val]?.getD []) (fun _ => true) 1 out
       (((stageKinds ss).map fun c => (c, fun _ => true)) ++ (List.finRange capacity).flatMap fun i =>
         E i (leafActive (stageKinds ss).length select capacity i)) := by
@@ -128,7 +128,7 @@ theorem reserves_spot (input : Option (List Message)) (witness : I p X) (ss : Li
   have scope := scope_stages ss 1
   simp only [List.length_map]
   unfold leafActive
-  generalize _root_.Spot.scope ss 1 = m at scope
+  generalize Constructions.Spot.scope ss 1 = m at scope
   subst scope
   rfl
 
@@ -251,10 +251,10 @@ theorem reserves_turns (input : Option (List Message)) (widths : Nat → Nat) (c
 variable {Wit : Type}
 
 /-- The slots of the normalized SPOT over Flock's session, as `project` reads them. -/
-theorem views_spot (witness : Ask "prover" Wit) (ss : List (_root_.Spot.Stage Ask "verifier" Wit))
+theorem views_spot (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
     (check : List Message → Bool) (n : Nat) :
-    (normalize (_root_.Spot.spot witness ss select n fun _ => moves widths turns check)).slots.map view =
+    (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).slots.map view =
       ((stageKinds ss).map fun c => (c, fun _ => true)) ++ (List.finRange n).flatMap fun i =>
         (kindsOf 0 turns).map fun c => (c, leafActive (stageKinds ss).length select n i) := by
   obtain ⟨out, em⟩ := reserves_spot none witness ss select n (fun _ => moves widths turns check)
@@ -263,10 +263,10 @@ theorem views_spot (witness : Ask "prover" Wit) (ss : List (_root_.Spot.Stage As
   exact slots_view _ em
 
 /-- The length of a canonical padded transcript: the declaration, the head's messages, and every copy's. -/
-theorem length_spot (witness : Ask "prover" Wit) (ss : List (_root_.Spot.Stage Ask "verifier" Wit))
+theorem length_spot (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
     (check : List Message → Bool) (n : Nat) {d : Message} {xs : List Message}
-    (canonical : (normalize (_root_.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
+    (canonical : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
       (d :: xs) = true) :
     xs.length = (stageKinds ss).length + n * turns.length := by
   have len := length_of_canonical _ (views_spot witness ss select widths turns check n) canonical
@@ -278,13 +278,13 @@ theorem length_spot (witness : Ask "prover" Wit) (ss : List (_root_.Spot.Stage A
 a canonical padded transcript `d :: xs` whose head messages select the requests `qs`, at most the capacity, the
 head's messages with their turns, then the entries of each requested copy's messages in order. A computation of
 Core's `normalize`. -/
-theorem project_spot (witness : Ask "prover" Wit) (ss : List (_root_.Spot.Stage Ask "verifier" Wit))
+theorem project_spot (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
     (check : List Message → Bool) (n : Nat) {d : Message} {xs : List Message}
-    (canonical : (normalize (_root_.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
+    (canonical : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
       (d :: xs) = true)
     {qs : List Message} (asked : select (d :: xs.take (stageKinds ss).length) = some qs) (fits : qs.length ≤ n) :
-    (normalize (_root_.Spot.spot witness ss select n fun _ => moves widths turns check)).project (d :: xs) =
+    (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).project (d :: xs) =
       (stageKinds ss).zip (xs.take (stageKinds ss).length) ++
         leafEntries turns (d :: xs) (1 + (stageKinds ss).length) qs.length := by
   have len := length_spot witness ss select widths turns check n canonical

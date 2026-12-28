@@ -8,7 +8,7 @@ import security.Proofs.Protocols.SPOT.Extracted
     A block of depth k is sampled by challenge k+1. Its reference trace is its parent's on the
     parent's boundary and the tables' elsewhere, so it is fixed by the first k challenges. -/
 set_option autoImplicit false
-namespace Spot
+namespace Constructions.Spot
 open Verity Verity.Security
 variable {C B Q : Type} {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescription Op}
 
@@ -403,4 +403,4 @@ theorem sound_circuit (coverage : Coverage d K.kid coins harmful n) (refined : R
     omega
 
 end Count
-end Spot
+end Constructions.Spot
