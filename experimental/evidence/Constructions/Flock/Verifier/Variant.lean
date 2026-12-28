@@ -13,13 +13,14 @@ open _root_.Flock
 open _root_.Flock.Transcript (TM)
 open Lean (Json)
 
-/-- What the inner proof is about: where the pads sit, the proof, and the
-    constraints it settles together. -/
+/-- What the inner proof is about: where the pads sit, the proof, the
+    constraints of the sumchecks and the ring switch, and the messages of
+    level 0's lane phase, whose constraints are the last. -/
 structure Closing (Proof Value : Type) where
   layout : Setup → _root_.Flock.Schedule → _root_.Flock.Zk.PadLayout
   inner : Proof → _root_.Flock.Zk.InnerProof
-  constraints : Setup → _root_.Flock.Schedule → Proof → Reduced Value → _root_.Flock.Zk.L0Rec →
-    V (Array (String × _root_.Flock.Zk.Lin))
+  constraints : Setup → _root_.Flock.Schedule → Proof → Reduced Value → Array (String × _root_.Flock.Zk.Lin)
+  level0 : Proof → _root_.Flock.Zk.Level0Msgs
 
 /-- Where plain and masked Flock differ in the decision. -/
 structure Variant where
@@ -59,8 +60,9 @@ def Variant.close (v : Variant) (st : Setup) (sch : _root_.Flock.Schedule) (p : 
   match v.closing with
   | none => pure ()
   | some c => do
-    let cs ← liftM (c.constraints st sch p r rec)
-    _root_.Flock.Zk.verifyInner (c.layout st sch) (c.inner p) (v.inner p).zerocheck.finalC cs
+    let lanes ← liftM (_root_.Flock.Zk.ligeritoConstraints (c.layout st sch) rec (v.inner p).ligerito (c.level0 p))
+    _root_.Flock.Zk.verifyInner (c.layout st sch) (c.inner p) (v.inner p).zerocheck.finalC
+      (c.constraints st sch p r ++ lanes)
 
 instance (v : Variant) : Inhabited v.Value := v.inhabited
 
@@ -84,7 +86,7 @@ inductive Kind where
   -- the final check's wires
   | words | folded | sample | rowClaim
   -- the inner proof's wires
-  | inner | forms | form
+  | inner | forms | form | lane
   deriving DecidableEq, Repr
 
 /-- The type of the values on a wire of each kind. A drawn result
@@ -134,6 +136,7 @@ inductive Kind where
   | .inner => _root_.Flock.Zk.InnerProof
   | .forms => Array (String × _root_.Flock.Zk.Lin)
   | .form => _root_.Flock.Zk.Lin
+  | .lane => _root_.Flock.Zk.Lin2
 
 /-- What a conditional reads on its test wire. -/
 def truth (v : Variant) : Verity.Local.Val (Kind.type v) → Option Bool

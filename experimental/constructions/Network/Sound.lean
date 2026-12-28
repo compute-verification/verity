@@ -182,10 +182,9 @@ theorem windowsFrom_at {p : Params S} (regs : List S.Reg) : ∀ (w : Nat) (xs : 
       obtain ⟨x', a', hx, ha, hw⟩ := ih (w + 1) xs as ok.2 i reg (by simpa using at_)
       exact ⟨x', a', by simpa using hx, by simpa using ha, by rw [show w + (i + 1) = w + 1 + i by omega]; exact hw⟩
 
-/-- **What an accepted period holds of each window's traffic.** For the window's registration: the
-    window picks a listed entry, the report has rows for ingress and for egress, and for each the
-    attester signed, under that entry's key and session and that window, rows whose commitment the
-    registration names under the window's domain; or a break. ONE execution; error 0. -/
+/-- **What an accepted period holds of each window's traffic.** ONE execution, error 0; a break is
+    returned. For ingress and for egress the attester signed, under the window's entry, rows whose
+    commitment the window's registration names under the window's domain. -/
 theorem attested (D : Device S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {a : Answers S}
     (ok : accepts p d r a = true) {i : Nat} {reg : S.Reg} (at_ : d.windows[i]? = some reg) :
     ∃ e x ri ro, entryAt p (p.first + i) = some e ∧ r[i]? = some x ∧ x.rows = [ri, ro] ∧

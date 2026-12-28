@@ -1,18 +1,9 @@
 import verity.protocols.Composition
 
-/-! Proof of useful bandwidth by sketch receipts: the messages, the verifier's check, and the protocol
-    as one graph of Core's.
-
-    A session is a declared number of windows over one registered store. In window t the attester
-    releases a challenge, the prover sends one root for each pass it claims (it picks how many), the
-    attester releases the next window's challenge and then the window's closing coin, and the prover
-    opens the receipts the coin samples. The attester closes the log; the verifier decides. Every
-    window has the same four messages, so the last is followed by a challenge that nothing reads.
-
-    Core's `Rounds.poub` is one window (seed, receipt, position, opening, test) and returns only its
-    bit. What Core lacks is a window that takes the previous window's last root and the coins so far
-    as inputs and returns its own last root, so that windows compose in sequence. The graph here is
-    a chain of turns in which each reads every earlier message. -/
+/-! The messages, the verifier's check, and the protocol as one graph of Core's: a chain of turns in
+    which each reads every earlier message. Every window has the same four messages, so a challenge that
+    nothing reads follows the last. Core's `Rounds.poub` is one window and returns only its bit; it lacks
+    a window that takes the previous one's last root and returns its own. -/
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Rounds

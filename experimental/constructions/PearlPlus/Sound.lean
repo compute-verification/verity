@@ -1,19 +1,18 @@
 import constructions.PearlPlus.Honest
 import security.Definitions.Causality
 
-/-! What acceptance establishes for any prover, on Core's execution. ONE execution throughout, and no
-    assumption: the run against any strategy in closed form, what is fixed before each challenge, the
-    equations of the drawn tiles, and the one break returned, of the commitment. -/
+/-! What acceptance establishes for any prover, on Core's execution. ONE execution throughout; no
+    assumption. The run in closed form, what is fixed before each challenge, the equations of the drawn
+    tiles, and the one break returned, of the commitment. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Rounds Rounds.Execution Verity.Security
 
 variable (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d c1 c2 : Message)
 
-/-- **The run of the graph against any prover.** The prover is delivered the first challenge and
-    replies with the ticket; it is then delivered both challenges and replies with the openings; the
-    verdict is the check of the five messages. A challenge of the wrong width or a missing reply ends
-    the run with no verdict. -/
+/-- **The run of the graph against any prover**, in closed form: the ticket replies to the first
+    challenge, the openings to both, and the verdict is the check of the five messages. A challenge of
+    the wrong width or a missing reply ends the run with no verdict. -/
 theorem verdict_eq : verdict S saltBits sampleBits σ d c1 c2 =
     if c1.length = saltBits then (σ [[c1]]).bind fun ticket =>
       if c2.length = sampleBits then (σ [[c1], [c1, c2]]).bind fun openings =>
@@ -57,9 +56,7 @@ theorem ticketOf_eq : ticketOf S saltBits sampleBits σ d c1 c2 =
   · simp [h1]
 
 /-- **The ticket is fixed before the sample.** Over the runs of one prover as the two challenges vary,
-    the ticket read off the run's log is fixed by the first challenge alone. With it are fixed the
-    tiles it lays out, their tickets, and the salt, which the check computes from the first challenge
-    and the declaration. The openings may depend on both challenges. -/
+    the ticket read off the run's log is fixed by the first challenge alone. -/
 theorem ticket_fixed : FixedBy (fun ω : Message × Message => ω.1)
     (fun ω => ticketOf S saltBits sampleBits σ d ω.1 ω.2) := by
   intro u v same
@@ -129,11 +126,9 @@ theorem tileCheck_equation {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat
             exact ⟨o, c, g, rootB, words, ht, hr, ok.1.1.1, ok.1.1.2, hp, ok.1.2, ok.2, Option.some.inj h⟩
           · cases h
 
-/-- **What an accepted run holds.** ONE execution, any prover; no assumption. The ticket is the
-    prover's reply to the first challenge and the openings its reply to both; the ticket parses and
-    has tickets; and every tile the sample draws satisfies its equation, at the salt of the first
-    challenge and the declared roots, on an opening the prover sent. It says nothing of a tile the
-    sample did not draw. -/
+/-- **What an accepted run holds.** ONE execution, any prover; no assumption. Every tile the sample
+    draws satisfies its equation, at the salt of the first challenge and the declared roots, on an
+    opening the prover sent. It says nothing of a tile not drawn. -/
 theorem accepted (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
     ∃ ticket openings T, σ [[c1]] = some ticket ∧ σ [[c1], [c1, c2]] = some openings ∧
       ticketOf S saltBits sampleBits σ d c1 c2 = some ticket ∧

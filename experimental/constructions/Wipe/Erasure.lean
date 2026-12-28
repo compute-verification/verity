@@ -231,12 +231,9 @@ theorem length_runs (zs : List Z) (N k b : Nat) : (runs zs N k b).length = zs.le
     rw [List.flatMap_cons,List.length_append,ih,length_product,length_seqs,length_tables,List.length_range,
       List.length_cons,Nat.succ_mul,Nat.add_comm]
 
-/-- **The erasure count.** COUNT over the executions (z, c, L): prior content, reads and table of
-    labels, each uniform; the labels' function idealized as the table. For any server whose state when
-    the fill ends, inside and sent out, is one of `kept`, and any g: the executions in which every
-    read is answered with its label and the prior content is recovered are at most
-    (prior contents)·(tables)·g^k, the reads that all land among g labels, plus
-    k·N^k·2^N·#kept·(tables of N − g − 1 labels), a set of g + 1 labels answered at some read. -/
+/-- **The erasure count.** COUNT over prior contents, reads and tables of labels, each uniform. The
+    executions in which every read is answered with its label and the prior content is recovered are at
+    most those whose reads all land among g labels, plus those with g + 1 labels answered at one read. -/
 theorem erasure_count (zs : List Z) (unique : zs.Nodup) (kept : List K) (holds : ∀ z L, V.fill z L ∈ kept)
     (N k b g : Nat) :
     hits (runs zs N k b) (fun w => V.Accepted w.1.1 w.2 w.1.2 ∧ V.Keeps w.1.1 w.2 w.1.2) ≤

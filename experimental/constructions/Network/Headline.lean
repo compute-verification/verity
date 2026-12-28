@@ -2,7 +2,7 @@ import constructions.Network.Sound
 import security.Proofs.Protocols.Network
 
 /-! The headline: the bits that entered the devices behind the attested link are the rows the
-    report's roots commit, which the declaration names. It is the `payload` premise of Core's
+    report's roots commit, which the declaration names. It is the `payload` hypothesis of Core's
     `Verity.Pebbling.coverage`, with the report's ingress roots as the network record. -/
 set_option autoImplicit false
 namespace Constructions.Network
@@ -25,11 +25,9 @@ def roots (r : List (Phase S)) : List (Option S.Word) := r.map fun x => x.rows.h
 
 variable {devices : L → Prop} {space : L → Nat} {rate : L → L → Nat} {a b : L}
 
-/-- **The ingress of one window.** On an accepted period, with the attester's device trusted, its rows
-    the link's bits, and the link the only route into the devices that fits the rates: the report's
-    ingress root of the window is the commitment of rows the declaration names under the window's
-    domain, and row j is the bits that entered the devices at its tick; or a break. ONE execution,
-    error 0. -/
+/-- **The ingress of one window.** ONE execution, error 0; a break is returned. Trust in the attester's
+    device, and hardware: the report's ingress root of the window commits rows the declaration names,
+    and row j is the bits that entered the devices at its tick. -/
 theorem ingress (D : Device S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {x : Answers S}
     (ok : accepts p d r x = true) (honest : D.Honest) {q : Pebbling pl} {τ : C.Trace}
     {tick : Stamp S.Word → Nat → Nat} {T : Nat} (observes : D.Observes q τ a b tick T)
@@ -46,11 +44,9 @@ theorem ingress (D : Device S) {p : Params S} {d : Declaration S} {r : List (Pha
   refine ⟨rs, commits, named, fun j lt => ?_⟩
   rw [honest _ _ _ _ issued, observes _ rfl j lt, q.ingress devices τ fits cut rfl]
 
-/-- **Headline: the report's ingress roots fix the ingress payload.** Over a family of accepted
-    periods under one set of parameters, each with a trusted device whose rows are the link's bits:
-    two periods whose reports hold the same ingress roots received the same bits at every tick of
-    every window; or a break in one of them, or two different sequences of rows with one commitment.
-    ONE pair of executions, error 0. -/
+/-- **The headline: the report's ingress roots fix the ingress payload.** ONE pair of executions, error
+    0, under the hypotheses of `ingress`. Two accepted periods with the same ingress roots received the
+    same bits at every tick of every window; or a break in one, or two rows with one commitment. -/
 theorem payload {W : Type} (E : W → Prop) (p : Params S) (d : W → Declaration S) (r : W → List (Phase S))
     (x : W → Answers S) (D : W → Device S) (run : W → Pebbling pl) (τ : W → C.Trace)
     (tick : Stamp S.Word → Nat → Nat) (T : Nat)

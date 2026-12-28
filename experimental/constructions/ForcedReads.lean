@@ -4,7 +4,9 @@ import constructions.ForcedReads.Charged
 import constructions.ForcedReads.Open
 import constructions.ForcedReads.Runs
 import constructions.ForcedReads.Valley
+import constructions.ForcedReads.Figures
 import constructions.ForcedReads.Writers
+import constructions.ForcedReads.Young
 
 /-! # Forced memory reads
 
@@ -48,8 +50,11 @@ The run is P declared passes, each closed by its own sample coin, which opens t 
   - on the data (`fixed`): a decode of a credited pair returns the same over the family; a pair of
     `opens` not credited (young) may vary, counted by Y (the stacker with its decoded pair young is
     not short, `Toy.stacker_writer`; an honest device decoding a young pair is accepted, `youngHonest`);
-  - on the prover's form, not its computation (`YoungWriter`): at a young pair the writer's data are
-    K-bit words, and whether a write is the writer's does not vary with M.
+  - a restriction on what earlier passes put out (`YoungWriter`): at a young pair the writer's data are
+    K-bit words (`YoungData`), and whether a write is the writer's does not vary with M. The second
+    half holds of the run's writer (`youngWriter_of_run`); the first does not follow from the rules or
+    `Causal`: a writer whose young block's data is two credited encodings at once is accepted and
+    short (`Toy.wide_not_writer`, evaluated). A write that takes a K-bit block would remove it.
 - THE RULES (`under_rules`), ONE family: under both rules and `Causal` (`history_causal`), the memories
   given the words under keys no longer in use are whole on the credited and decoded pairs and give
   `fixed`, when the credited pairs and the decoded ones not credited are in use, and each credited
@@ -74,11 +79,20 @@ K = 2^18 bits), digests and seeds of 256 bits, t = 4096·128 reads sampled, unde
 most `space` + 3.05% of memory, at an encode of 4.5 s, a pass of 67 ms and a re-key period of 18 s
 (11% at the 32 s encode of `codec_32_seconds_bits`). The memory audit credits each pass K·d − space −
 b·F − slack bits (`period_forces`, `Numbers.valleys`).
+In a reader's units, one statement each (`figure_3_05`, `figure_11`): 96 GiB of memory, at most 2^64
+passes, 2^19 reads sampled and at most 2^19 pairs decoded a pass; short runs at most 2^-62 of all
+executions; in any other accepted pass the bits not loaded are at most `space` and 3.05% of memory (4.5 s
+encode), 11% (32 s). Not: 96.95% loaded whatever `space` (`not_without_space`); 3.05% at the 32 s codec
+(`not_3_05_at_32_seconds`).
 Do not conclude: that a real codec or hash meets the idealizations (no codec encodes in 4.5 to 10 s);
 that time is bounded (the model counts loads and calls, not seconds); that P or the events are chosen by
 the run (Core lacks a loop whose length a party decides: they are declared); that `space` is small.
-Open (`Open.lean`): `Region`, the count for a concrete codec and H, where work is gates; `Search`, decode
-calls against the true inverse (`decoded_true`: t calls name a hidden word on a share at most t/(q − t)).
+Open (`Open.lean`), each by kind and neither a hypothesis of the headline: `Region`, the count for a
+concrete codec and H, where work is gates, a property of a concrete primitive (an explicit circuit lower
+bound) that the headline replaces by its two named idealizations; it holds at no bound below 1/#runs at
+`space` the digest's width (`region_floor`). `Search`, decode calls against the true inverse, an
+idealized primitive's error (t calls name a hidden word on a share at most t/(q − t)), which
+`decoded_true` adds to the count; evaluated at q = 4 and nonzero there (`Toy.search4`).
 Proved, no longer open: H at earlier seeds (`headline_charged`) and decodes of young pairs (`headline`).
 Order: Codec, Protocol, Honest, Expiry, Sound, Count, Staged, Encoding, Digests, Scripted, Device, Rules,
-Seeds, Join, Writers, Passes, Headline, Runs, Earlier, Charged, Valley, Numbers, Instance, Open. -/
+Seeds, Join, Writers, Passes, Headline, Runs, Young, Earlier, Charged, Valley, Numbers, Figures, Instance, Open. -/

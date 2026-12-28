@@ -30,10 +30,9 @@ private theorem gather (a b c d e X : Nat) :
     2^a * (X * (2^b * (2^c * 2^d))) * 2^e = X * 2^(a + (b + (c + d)) + e) := by
   rw [Nat.pow_add 2 _ e,Nat.pow_add 2 a,Nat.pow_add 2 b,Nat.pow_add 2 c]; ac_rfl
 
-/-- **The erasure share.** COUNT over the executions (z, c, L), each uniform. Let an accept with the
-    count e publish f certified bits. A server that holds its declared memory and e bits sent out
-    when the fill ends, and had one of at least 2^f prior contents, answers every read with its label
-    and recovers its prior content in a share at most 2^-128 of them. -/
+/-- **The erasure share.** COUNT over the executions (z, c, L), each uniform. A server that holds its
+    declared memory and e bits sent out when the fill ends, and had one of at least 2^f prior contents,
+    answers every read and recovers its prior content in a share at most 2^-128 of them. -/
 theorem erasure_share (P : Params) (e f : Nat) (publishes : published P (some e) = ⟨true, f⟩)
     (zs : List Z) (unique : zs.Nodup) (large : 2^f ≤ zs.length) (kept : List K)
     (holds : ∀ z L, V.fill z L ∈ kept) (room : kept.length ≤ 2^(memoryBits P + e)) :
@@ -104,13 +103,10 @@ theorem erasure_share (P : Params) (e f : Nat) (publishes : published P (some e)
 def Scheme.ideal (S : Scheme) (bits : Nat) (c : List Nat) (L : List Message) : Scheme :=
   {S with label := fun _ i => L.getD i (word bits 0), index := fun _ _ j => c.getD j 0}
 
-/-- **The headline: a wipe erases.** COUNT over runs of Core's graph, one for each execution (z, c, L)
-    of prior content, reads and table of labels, each uniform; any devices in each (`d`), any
-    signature scheme and commitment. Let an accept with the count e publish f certified bits. The
-    prover is any server that holds its declared memory and e bits sent out when the fill ends, and
-    had one of at least 2^f prior contents. The runs that are accepted, in which the prover relays no
-    forgery, and after which it recovers its prior content, are a share at most 2^-128. Idealized: the
-    labels' function and the derivation of the reads (`Scheme.ideal`). -/
+/-- **The headline.** COUNT over runs of Core's graph, one for each prior content, reads and table of
+    labels, each uniform; any devices. An accept publishes f certified bits. The runs accepted with no
+    forgery, after which a server with one of at least 2^f prior contents recovers it, are at most a
+    share 2^-128. Primitives idealized: the labels' function and the reads' derivation. -/
 theorem erasure (S : Scheme) (P : Params) (session : Message) (d : (Z × List Nat) × List Message → Device)
     (e f : Nat) (publishes : published P (some e) = ⟨true, f⟩) (addressed : P.labels ≤ 2^64)
     (zs : List Z) (unique : zs.Nodup) (large : 2^f ≤ zs.length) (kept : List K)

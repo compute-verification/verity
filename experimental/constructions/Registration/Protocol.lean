@@ -1,13 +1,8 @@
 import verity.protocols.Dataflow
 
-/-! The registration log check: the log, the verifier's fold of it, and the protocol as one graph
-    of Core's with two inputs, the log and a period's declaration.
-
-    A log is a sequence of entries, each naming the digest of the one before. The entries' own
-    rules (the Site's, the registered values') and how bits spell a log are parameters, gathered
-    with the hash in `Scheme`: the deployed ones belong to the refinement. Core's language lacks
-    nothing for the graph: `Graph I 2` is one turn of the verifier's on both inputs. What Core lacks
-    is a caller: `Rounds.period` hands each child the declaration alone. -/
+/-! The log, the verifier's fold of it, and the protocol as one graph of Core's with two inputs, the log
+    and a period's declaration. The entries' rules and how bits spell a log are parameters (`Scheme`).
+    Core lacks a caller: `Rounds.period` hands each child the declaration alone. -/
 set_option autoImplicit false
 namespace Constructions.Registration
 open Verity Rounds

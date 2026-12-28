@@ -312,6 +312,74 @@ def honestReveal (x : Oracles (2*2) (2^64) 2 65521) (coin : Nat) : List Nat :=
   (deviceCalls youngHonest seeds HWide pass (by decide) x).countP isLoad == 2 &&
   !shortPass youngHonest seeds HWide 2 pass (by decide) notThree 64 0 4 0 40 (x,coin)
 
+/-! A young pair whose data is wider than a block: why `YoungWriter` asks for K-bit data. Three blocks
+    are written; the reads name blocks 0 and 1 (slots 0 and 4), both credited; slot 8, block 2's pair,
+    is of `opens` and not credited. Its writer's data is block 0's encoding plus 2^64 times block 1's: it
+    varies only with words under keys drawn before its own, as `Causal` allows, and no credited pair is
+    decoded, so `fixed` holds. A device that carries nothing loads slot 8 (64 bits), decodes it and
+    answers both reads: accepted on every sample coin, with 64 bits loaded for two credited pairs, under
+    the headline's threshold of 2·64 − (4·(2+1) + 40) = 76 bits at Y = 1, on executions whose three
+    words are any words. What fails is the K-bit half of `YoungWriter` alone (`wide_not_writer`). -/
+
+def wide3 : List Event := [.write 0,.write 1,.write 2,.read,.read]
+
+def wideOn (w0 w1 w2 : Wide) : Oracles (3*3) (2^64) 2 65521 :=
+  (fun σ => if σ = 0 then w0 else if σ = 4 then w1 else if σ = 8 then w2 else 0,
+   fun r => HWide (seeds r,if r = 1 then w1 else w0))
+
+/-- The wide writer's device: its writer's data for block 2 is the two credited encodings at once. -/
+def wideDecoder : Device (3*3) 2 2 (2^64) 65521 1 (3*3) 0 64 where
+  held _ := 0
+  load M σ := M σ
+  part E _ := E
+  next _ had _ :=
+    let E8 : Wide := (had.answers[0]?).getD 0
+    let B : Nat := (had.decoded[0]?.map (·.2)).getD 0
+    match had.sent.length, had.answers.length, had.decoded.length, had.hashed.length with
+    | 6, 0, _, _ => .inl (.inl 8)
+    | 6, _, 0, _ => .inl (.inr (.inr (8,E8)))
+    | 6, _, _, _ => .inr (.inr 0)
+    | 7, _, _, 0 => .inr (.inl (seeds 0,Fin.ofNat _ (B % 2^64)))
+    | 7, _, _, _ => .inr (.inr ((had.hashed[0]?.map (·.2.val)).getD 0))
+    | 8, _, _, _ => .inr (.inr 1)
+    | 9, _, _, 1 => .inr (.inl (seeds 1,Fin.ofNat _ (B / 2^64)))
+    | 9, _, _, _ => .inr (.inr ((had.hashed[1]?.map (·.2.val)).getD 0))
+    | _, _, _, _ => .inr (.inr 0)
+  steps := 14
+  prior M u := if u < 2 then some (data u,salt u) else some ((M 0).val + 2^64 * (M 4).val,salt 2)
+  opens := [8]
+
+def wideReveal (x : Oracles (3*3) (2^64) 2 65521) (coin : Nat) : List Nat :=
+  (uniform 2 coin 2).flatMap fun r => if r = 0 then [data 0,salt 0,(x.1 0).val] else [data 1,salt 1,(x.1 4).val]
+
+def notEight (σ : Fin (3*3)) : Bool := σ.val != 8
+
+#guard [(0,1,2),(1,0,5),(12345678901234567890,7,9),(2^64-1,2^63,1)].all fun w => (List.range 4).all fun coin =>
+  let x := wideOn (Fin.ofNat _ w.1) (Fin.ofNat _ w.2.1) (Fin.ofNat _ w.2.2)
+  acceptedNoCollision wideDecoder seeds HWide commit wideReveal 2 (2^2) wide3 96 64 (by decide) (x,coin) &&
+  (deviceCalls wideDecoder seeds HWide wide3 (by decide) x).countP isLoad == 1 &&
+  wideDecoder.young wide3 [x.1] notEight 8 &&
+  pairsNamed (posOf wide3) (slotOf (R := 2) wide3 (show 0 < 3*3 by decide)) notEight
+    (wideDecoder.ends seeds HWide wide3 (by decide) x) == 2 &&
+  shortPass wideDecoder seeds HWide 2 wide3 (by decide) notEight 64 0 4 0 40 (x,coin) &&
+  !early seeds (wideDecoder.ends seeds HWide wide3 (by decide) x) && !clash (seeds (R := 2))
+
+/-- **The wide writer is not a `YoungWriter`**, on any family holding a memory with a nonzero word in
+    slot 4; everything else the headline asks of a pass holds of it (evaluated above). -/
+theorem wide_not_writer (family : List (Fin (3*3) → Wide)) (M : Fin (3*3) → Wide) (m : M ∈ family)
+    (nz : (M 4).val ≠ 0) : ¬ YoungWriter wideDecoder wide3 family notEight 64 := by
+  intro w
+  have o : origin wide3 ((8 : Fin (3*3)).val % 3) = 2 := by decide
+  rcases w 8 (by decide) (by decide) with none | all
+  · have := none M m
+    simp [wideDecoder,o] at this
+  · obtain ⟨p,hp,lt⟩ := all M m
+    simp only [wideDecoder,o,Nat.lt_irrefl,↓reduceIte,Option.some.injEq] at hp
+    subst hp
+    have : 2^64 ≤ 2^64 * (M 4).val := Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero nz)
+    simp at lt
+    omega
+
 end Constructions.ForcedReads.Toy
 namespace Constructions.ForcedReads.Toy
 open Verity

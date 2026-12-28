@@ -38,7 +38,7 @@ example {Z K : Type} (V : Server Z K) (S : Scheme) (session : Message)
 -- The list's parameters counted would bound little: 1,671 of 2,048 bits before the egress.
 #guard threshold listed = 1671
 
--- The server a strategy is, at the toy parameters: one that holds the fill whole is accepted.
+-- A server as the prover, at the toy parameters: one that holds the fill whole is accepted.
 def whole : Server Unit (List Message) := ⟨fun _ L => L, fun L _ i => L.getD i [], fun _ _ => ()⟩
 
 #guard verdict Toy.scheme Toy.params (whole.strategy Toy.params ()) PROVER Toy.device Toy.session = some [true]
