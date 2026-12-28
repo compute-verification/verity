@@ -34,7 +34,7 @@ def linkOf (link : String) : End → String × Direction
 
 /-- **The deployed primitives**, for one link under one schedule. A word is a byte string. `commit` is the attester's
 commitment to a window's rows, which no check computes: any function. -/
-def deployed (lms : Lms.Params) (link : String) (s : Schedule) (commit : List (List Bool) → ByteArray) : Scheme where
+@[reducible] def deployed (lms : Lms.Params) (link : String) (s : Schedule) (commit : List (List Bool) → ByteArray) : Scheme where
   Word := ByteArray
   Key := ByteArray
   Sig := ByteArray
@@ -55,8 +55,7 @@ def deployed (lms : Lms.Params) (link : String) (s : Schedule) (commit : List (L
     (entries "roots" ++ entries "registered").any fun e =>
       NetworkVerifier.ScanOk.named "root" (Flock.hexOf root) e && NetworkVerifier.ScanOk.named "domain" (Flock.hexOf dom) e
 
-open _root_.Constructions.Network (Entry Declaration Certificate Rows Phase Answer Answers certified held answered
-  window windowsFrom audits accepts)
+open _root_.Constructions.Network (Entry Declaration Certificate Rows Phase Answer Answers windowsFrom accepts)
 
 variable (commit : List (List Bool) → ByteArray)
 
@@ -179,6 +178,125 @@ theorem windowFacts {pub : Public} {prof : Profile} (hform : p.form = .rows s sd
         | error er => simp [h0, h1, bind, Except.bind] at hloop
         | ok v1 =>
           exact ⟨⟨k0, k1, k2, hk, hcert⟩, ⟨r0, r1, hr, h0, h1⟩, hhold, ⟨va.1, va.2, vf, hans, hfacts, hunits⟩⟩
+
+/-- **The rows clause.** A rows registration the deployed check accepts for a direction and a window, and which the
+window's registration holds, passes the library's `held` under the entry the window picks. -/
+theorem held_of_rowsCheck {w : ℕ} {dir : End} (hdir : dir = .ingress ∨ dir = .egress) {r : NetworkVerifier.Period.Rows}
+    {reg : Lean.Json} (h : rowsCheck p s sd w (Refines.linkOf p.link dir).2 r = .ok ()) (hh : holds reg r = true) :
+    ∃ e, NetworkVerifier.Period.entryAt p w = some e ∧
+      _root_.Constructions.Network.held (params commit p s sd) ⟨e.key, e.session, e.start⟩ w reg dir ⟨r.root, r.wiring, r.signature⟩ = true := by
+  have hl : (Refines.linkOf p.link dir).1 = p.link := by rcases hdir with rfl | rfl <;> rfl
+  unfold rowsCheck at h
+  simp only [bind, Except.bind, pure, Except.pure, refuse] at h
+  repeat' split at h
+  all_goals try cases h
+  rename_i _ e he _ _ _ _ _ dom hdom hdomeq _ hd hhead hdig hcert
+  refine ⟨e, he, ?_⟩
+  have signed := verify_of_certifiesOn (commit := commit) (s := s) (d := dir) he (by rw [hl]; exact hcert)
+  have head : (deployed p.lms p.link s commit).head ⟨e.session, dir, w - e.start⟩ sd r.wiring r.root = r.digest := by
+    simp only [deployed, hdom, hhead, Except.toOption, Option.getD]
+    exact (Properties.Certifier.CheckProofs.ba_beq.mp hdig).symm
+  have named : (deployed p.lms p.link s commit).names reg r.root
+      ((deployed p.lms p.link s commit).domain ⟨e.session, dir, w - e.start⟩ sd) = true := by
+    simp only [hdom, Except.toOption, Option.getD, ← beq_iff_eq.mp hdomeq]
+    exact hh
+  show ((deployed p.lms p.link s commit).verify e.key ⟨e.session, dir, w - e.start⟩
+      ((deployed p.lms p.link s commit).head ⟨e.session, dir, w - e.start⟩ sd r.wiring r.root) r.signature &&
+    (deployed p.lms p.link s commit).names reg r.root
+      ((deployed p.lms p.link s commit).domain ⟨e.session, dir, w - e.start⟩ sd)) = true
+  rw [head, signed, named]
+  rfl
+
+theorem answered_digest {what : String} {reg : Lean.Json} {a : Core.Answer} {y : Core.Integrity × Lean.Json}
+    (h : NetworkVerifier.Period.answered what reg a = .ok y) : a.digest = (Flock.WindowRecord.digest reg).toOption := by
+  unfold NetworkVerifier.Period.answered at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  · rename_i hne
+    simp at hne
+    exact hne.2
+
+/-- **The answer clause.** An answer the deployed check reads as accepted for a registration passes the library's
+`answered`, with the units the deployed check reads where the library asks for them. -/
+theorem answered_of {what : String} {reg : Lean.Json} {a : Core.Answer} {prof : Core.Integrity} {pub : Lean.Json}
+    {f : Facts} (hans : NetworkVerifier.Period.answered what reg a = .ok (prof, pub))
+    (hfacts : factsOf what reg prof pub = .ok f) :
+    _root_.Constructions.Network.answered reg (some f.units) (answerOf commit p s what reg a) = true ∧
+      _root_.Constructions.Network.answered reg none (answerOf commit p s what reg a) = true := by
+  have dg := answered_digest hans
+  have acc := answered_accept hans
+  simp [_root_.Constructions.Network.answered, answerOf, hans, hfacts, dg, acc]
+
+theorem window_of_facts {w : ℕ} {reg : Lean.Json} {x : ExecutionPhase} (F : WindowFacts p s sd w reg x) :
+    _root_.Constructions.Network.window (params commit p s sd) w reg (phase commit p s x)
+      (answerOf commit p s s!"window {w}" reg x.answer) = true := by
+  obtain ⟨k0, k1, k2, hk, c0, c1, c2⟩ := F.certificates
+  obtain ⟨r0, r1, hr, h0, h1⟩ := F.rows
+  obtain ⟨prof, pub, f, hans, hfacts, hunits⟩ := F.answer
+  have hold := F.holds
+  rw [hr] at hold
+  simp at hold
+  obtain ⟨e, he, held0⟩ := held_of_rowsCheck (commit := commit) (dir := .ingress) (.inl rfl) h0 hold.1
+  obtain ⟨e', he', held1⟩ := held_of_rowsCheck (commit := commit) (dir := .egress) (.inr rfl) h1 hold.2
+  obtain rfl : e' = e := Option.some.inj (he'.symm.trans he)
+  have v0 := verify_of_certifiesOn (commit := commit) (s := s) (d := .ingress) he c0
+  have v1 := verify_of_certifiesOn (commit := commit) (s := s) (d := .egress) he c1
+  have v2 := verify_of_certifiesOn (commit := commit) (s := s) (d := .fails) he c2
+  have ans := (answered_of (commit := commit) (p := p) (s := s) hans hfacts).1
+  rw [hunits] at ans
+  simp only [_root_.Constructions.Network.window, entryAt_params, he, Option.map_some, Option.any_some, phase, hk, hr,
+    List.map_cons, List.map_nil, Bool.and_eq_true]
+  exact ⟨⟨⟨⟨v0, v1⟩, v2⟩, held0, held1⟩, ans⟩
+
+theorem windows_of_facts : ∀ (regs : List Lean.Json) (xs : List ExecutionPhase) (w : ℕ), regs.length = xs.length →
+    (∀ i reg x, regs[i]? = some reg → xs[i]? = some x → WindowFacts p s sd (w + i) reg x) →
+      windowsFrom (params commit p s sd) w regs (xs.map (phase commit p s)) (windowAnswers commit p s w regs xs) = true
+  | [], [], _, _, _ => rfl
+  | [], _ :: _, _, len, _ => by cases len
+  | _ :: _, [], _, len, _ => by cases len
+  | reg :: regs, x :: xs, w, len, facts => by
+    simp only [List.map_cons, windowAnswers, windowsFrom, Bool.and_eq_true]
+    refine ⟨window_of_facts (by simpa using facts 0 reg x rfl rfl),
+      windows_of_facts regs xs (w + 1) (by simpa using len) fun i r y hr hy => ?_⟩
+    have := facts (i + 1) r y (by simpa using hr) (by simpa using hy)
+    rwa [show w + (i + 1) = w + 1 + i by omega] at this
+
+theorem audits_of_facts : ∀ (regs : List Lean.Json) (xs : List Core.Answer) (i : ℕ), regs.length = xs.length →
+    (∀ j reg x, regs[j]? = some reg → xs[j]? = some x → ∃ f, AuditFacts (i + j) reg x f) →
+      _root_.Constructions.Network.audits regs (auditAnswers commit p s i regs xs) = true
+  | [], [], _, _, _ => rfl
+  | [], _ :: _, _, len, _ => by cases len
+  | _ :: _, [], _, len, _ => by cases len
+  | reg :: regs, x :: xs, i, len, facts => by
+    obtain ⟨f, prof, pub, hans, hfacts⟩ := facts 0 reg x rfl rfl
+    simp only [auditAnswers, _root_.Constructions.Network.audits, Bool.and_eq_true]
+    refine ⟨(answered_of (commit := commit) (p := p) (s := s) hans hfacts).2,
+      audits_of_facts regs xs (i + 1) (by simpa using len) fun j r y hr hy => ?_⟩
+    have := facts (j + 1) r y (by simpa using hr) (by simpa using hy)
+    rwa [show i + (j + 1) = i + 1 + j by omega] at this
+
+/-- **The deployed period check refines the library's.** Where the deployed check accepts, the library's check accepts
+the decoded parameters, declaration, report and answers, under the deployed primitives. -/
+theorem refines {pub : Public} {prof : Profile} (hform : p.form = .rows s sd scan)
+    (h : periodCheck p c e = .accept pub prof) :
+    accepts (params commit p s sd) (declaration commit p s c) (e.windows.toList.map (phase commit p s))
+      (answers commit p s c e) = true := by
+  obtain ⟨⟨hw, ha, hew, hea⟩, -⟩ := period_accepts_iff.mp ⟨pub, prof, h⟩
+  obtain ⟨-, -, -, -, has, -⟩ := check_rows hform h
+  simp only [accepts, declaration, answers, params, Bool.and_eq_true, beq_iff_eq, Array.length_toList]
+  refine ⟨⟨hw, windows_of_facts _ _ _ (by simp [hew]) fun i reg x hreg hx => ?_⟩,
+    audits_of_facts _ _ 0 (by simp [hea]) fun j reg x hreg hx => ?_⟩
+  · exact windowFacts hform h (by simpa using hreg) (by simpa using hx)
+  · have hreg' : c.audits[j]? = some reg := by simpa using hreg
+    have hx' : e.audits[j]? = some x := by simpa using hx
+    have lt : j < p.audits.size := by
+      have := (Array.getElem?_eq_some_iff.mp hreg').1
+      omega
+    obtain ⟨f, hf⟩ := findingOf_none (has _ (Array.mem_of_getElem? (auditChecks_getElem?
+      (Array.getElem?_eq_getElem lt) hreg' hx')))
+    exact ⟨f, by simpa using auditCheck_facts hf⟩
 
 end Refines
 
