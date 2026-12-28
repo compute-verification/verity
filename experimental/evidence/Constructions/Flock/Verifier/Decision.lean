@@ -1,4 +1,5 @@
 import evidence.Constructions.Flock.Verifier.Steps
+import evidence.Constructions.Flock.Verifier.SumcheckGraph
 
 /-! The verifier's decision as one Core dataflow, for plain and masked Flock:
     the frames, the record, the statement, the session's checks, one body
@@ -13,7 +14,7 @@ open Lean (Json)
 
 /-- The wires of one repetition's check. -/
 inductive RepWire where
-  | session | files | stream | extras | proof | unit | reduced | switched | opened | transcript | cap
+  | session | files | stream | extras | claims | proof | unit | reduced | switched | opened | transcript | cap
   deriving DecidableEq
 
 /-- The wires of the decision. -/
@@ -22,6 +23,17 @@ inductive Wire where
   deriving DecidableEq
 
 variable (v : Variant)
+
+/-- The sumchecks read the proof and the transcript. Their other wires are
+    bound before they are read. -/
+def sumcheckReads : ReduceWire → RepWire
+  | .transcript => .transcript
+  | _ => .proof
+
+def sumcheckLeaves : RepWire → Option Settled
+  | .reduced => some .reduced
+  | .transcript => some .transcript
+  | _ => none
 
 /-- Repetition r of the one table: decode its proof file, replay its coins
     through the sumchecks, the ring switch and the opening, and return the
@@ -33,16 +45,19 @@ def rep (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (
   Flow.bind .proof (.binary "decode" .claims .files .proof
     fun (extras : Array Claim) (files : Array ByteArray) => v.decode (shapeOf v st sch.1 extras) files[r]!) #v[.extras,.files] <|
   Flow.bind .unit (.unary "admit" .proof .unit (v.admit st sch.1)) #v[.proof] <|
-  Flow.bind .reduced (.binary "sumchecks" .stream .proof .reduced fun (stream : StreamRec) (p : v.Proof) =>
-    (v.reduce st sch.1 p).run (Transcript.init stream.rounds (spec.domain spec.tables[0]! r).toUTF8))
-    #v[.stream,.proof] <|
-  Flow.bind .switched (.ternary "ring switch" .claims .proof .reduced .switched
-    fun (extras : Array Claim) (p : v.Proof) (red : v.Reduced × Transcript) =>
-    (ringSwitch st.m (v.claims st p red.1 ++ extras) (v.switches p)).run red.2) #v[.extras,.proof,.reduced] <|
+  Flow.bind .transcript (.unary "start" .stream .transcript fun (stream : StreamRec) => pure (startOf spec r stream))
+    #v[.stream] <|
+  Flow.sub (sumcheckFlow v (v.held st sch.1) (v.reducing st)) sumcheckReads sumcheckLeaves <|
+  Flow.bind .claims (.ternary "claims" .claims .proof .reduced .claims
+    fun (extras : Array Claim) (p : v.Proof) (red : Reduced v.Value) => pure (sumcheckClaims v st p red ++ extras))
+    #v[.extras,.proof,.reduced] <|
+  Flow.bind .switched (.ternary "ring switch" .claims .proof .transcript .switched
+    fun (claims : Array Claim) (p : v.Proof) (t : Transcript) =>
+    (ringSwitch st.m claims (v.inner p).ringSwitches).run t) #v[.claims,.proof,.transcript] <|
   Flow.bind .opened (.binary "opening" .proof .switched .opened fun (p : v.Proof) (sw : (F128 × Array Switched) × Transcript) =>
     (v.opening st sch r p sw.1).run sw.2) #v[.proof,.switched] <|
-  Flow.bind .transcript (.ternary "close" .proof .reduced .opened .transcript fun (p : v.Proof) (red : v.Reduced × Transcript) (op : v.Opened × Transcript) =>
-    (·.2) <$> (v.close st sch.1 p red.1 op.1).run op.2) #v[.proof,.reduced,.opened] <|
+  Flow.bind .transcript (.ternary "close" .proof .reduced .opened .transcript fun (p : v.Proof) (red : Reduced v.Value) (op : v.Opened × Transcript) =>
+    (·.2) <$> (v.close st sch.1 p red op.1).run op.2) #v[.proof,.reduced,.opened] <|
   Flow.bind .unit (.binary "consumed" .stream .transcript .unit (consumed spec r)) #v[.stream,.transcript] <|
   Flow.bind .cap (.binary "root" .proof .session .bytes (rootOk v spec r)) #v[.proof,.session] <|
   .ret fun _ => .cap

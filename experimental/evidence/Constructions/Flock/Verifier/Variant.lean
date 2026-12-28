@@ -1,5 +1,6 @@
 import evidence.Constructions.Flock.Session
-import evidence.Constructions.Flock.Verifier.Flow
+import evidence.Constructions.Flock.Verifier.PlainSumchecks
+import evidence.Constructions.Flock.Verifier.MaskedSumchecks
 
 /-! What the verifier's decision is made of: the kinds of its wires, and the
     places where plain and masked Flock differ, as one record of arguments.
@@ -25,25 +26,36 @@ structure Variant where
   decode : Shape → ByteArray → V Proof
   /-- refusals on the decoded proof, before any coin is replayed -/
   admit : Setup → _root_.Flock.Schedule → Proof → V Unit
-  cap : Proof → Array ByteArray
-  /-- what the sumchecks leave: the claims about the committed table -/
-  Reduced : Type
+  /-- the proof in plain Flock's form: masked Flock's holds one, its values masked -/
+  inner : Proof → _root_.Flock.Proof
+  /-- the pads' root, absorbed with the statement -/
+  pads : Proof → Option ByteArray
+  /-- the statement as the sumchecks read it -/
+  reducing : Setup → Reducing
+  /-- a number of the proof as the verifier holds it -/
+  Value : Type
+  inhabited : Inhabited Value
+  held : Setup → _root_.Flock.Schedule → Held Value
+  /-- the value of a sumcheck's claim that the ring switch opens -/
+  claimed : Value → Claim → Array F128 → F128
   /-- what the opening leaves -/
   Opened : Type
-  reduce : Setup → _root_.Flock.Schedule → Proof → TM Reduced
-  /-- the claims the ring switch opens, before the statement's own -/
-  claims : Setup → Proof → Reduced → Array Claim
-  switches : Proof → Array (Array F128)
   /-- the opening of repetition r at the batched claim -/
   opening : Setup → _root_.Flock.Schedule × Nat → Nat → Proof → F128 × Array Switched → TM Opened
-  close : Setup → _root_.Flock.Schedule → Proof → Reduced → Opened → TM Unit
+  close : Setup → _root_.Flock.Schedule → Proof → Reduced Value → Opened → TM Unit
+
+instance (v : Variant) : Inhabited v.Value := v.inhabited
 
 inductive Kind where
   | messages | files | bytes | text | unit | session | stream | claims | proof | transcript
   | reduced | switched | opened
+  -- the sumchecks' wires
+  | element | elements | message | value | constraints | zerocheckPoint | lincheckPoint
+  -- a drawn result, and the transcript after it
+  | drawnElement | drawnElements | drawnMessage
   deriving DecidableEq, Repr
 
-/-- The type of the values on a wire of each kind. A sumcheck's result
+/-- The type of the values on a wire of each kind. A drawn result
     travels with the transcript it left. -/
 @[reducible] def Kind.type (v : Variant) : Kind → Type
   | .messages => List Rounds.Message
@@ -56,9 +68,19 @@ inductive Kind where
   | .claims => Array Claim
   | .proof => v.Proof
   | .transcript => Transcript
-  | .reduced => v.Reduced × Transcript
+  | .reduced => Reduced v.Value
   | .switched => (F128 × Array Switched) × Transcript
   | .opened => v.Opened × Transcript
+  | .element => F128
+  | .elements => Array F128
+  | .message => F128 × F128
+  | .value => v.Value
+  | .constraints => Array (String × v.Value)
+  | .zerocheckPoint => ZerocheckPoint
+  | .lincheckPoint => LincheckPoint
+  | .drawnElement => F128 × Transcript
+  | .drawnElements => Array F128 × Transcript
+  | .drawnMessage => (F128 × F128) × Transcript
 
 @[reducible] def plain : Variant where
   zk := false
@@ -74,15 +96,14 @@ inductive Kind where
   admit := fun st sch p =>
     if p.params != pcsParams st.merkle sch then throw "R7/F2: the proof's PCS parameters are not the pinned fast100 parameters"
     else pure ()
-  cap := fun p => p.cap
-  Reduced := ZcOut × LcOut
+  inner := id
+  pads := fun _ => none
+  reducing := plainReducing
+  Value := F128
+  inhabited := inferInstance
+  held := fun _ _ => clear
+  claimed := fun x _ _ => x
   Opened := Unit
-  reduce := fun st _ p => do
-    let zc ← bindAndZerocheck st.m st.digest (p.cap.foldl (· ++ ·) ByteArray.empty) p.zerocheck
-    let lc ← lincheck st.fold zc p.lincheck
-    return (zc,lc)
-  claims := fun st _ r => abcClaims st.m st.kLog r.1 r.2
-  switches := fun p => p.ringSwitches
   opening := fun st sch _ p sw => ligerito st.merkle sch.1 sw.1 p.cap p.ligerito (basis sw.2)
   close := fun _ _ _ _ _ => pure ()
 
