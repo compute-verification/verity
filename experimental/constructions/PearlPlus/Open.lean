@@ -9,7 +9,7 @@ open Rounds Rounds.Execution Verity
     uniform, at every total. Exact of no sample derived by a hash; the headline takes the distance η
     as its error term instead, and nothing here bounds η for a concrete hash. -/
 def SampleUniform (S : Scheme) (t : Nat) (sources : List Message) : Prop :=
-  ∀ W, 0 < W → Within (fun c2 => S.sample (unword c2) W) t sources W 0
+  ∀ ticket W, 0 < W → Within (fun c2 => S.sample (unword c2) ticket W) t sources W 0
 
 /-- Toward it: every sample is within all the sources of uniform. This is an error of one: at
     η = `sources.length` the headline says nothing. -/

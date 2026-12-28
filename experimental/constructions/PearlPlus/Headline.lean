@@ -84,7 +84,7 @@ private theorem caught (G : Nat → Prop) (f : Nat × List Nat → Option Bool) 
 theorem draws_caught {c1 c2 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = some ticket)
     (hT : readTicket (dec S.width ticket) = some T) (mem : c2 ∈ sources)
     (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
-    hits (S.sample (unword c2) (total S T)) (wrong S σ d sources c1 T) ≤
+    hits (S.sample (unword c2) T.words (total S T)) (wrong S σ d sources c1 T) ≤
       ((σ [[c1], [c1, c2]]).map (over S d c1 ticket c2)).getD 0 := by
   obtain ⟨tk, os, T', f1, f2, -, hT', -, yes, -⟩ := accepted saltBits sampleBits σ ok
   cases Option.some.inj (e1.symm.trans f1)
@@ -109,7 +109,7 @@ theorem draws_caught {c1 c2 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = som
     break: nothing here needs the commitment to bind. -/
 theorem sound (C1 : List Message) (t η : Nat) (num : Nat → Nat) (den cap : Nat)
     (within : ∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (dec S.width ticket) = some T →
-      Within (fun c2 => S.sample (unword c2) (total S T)) t sources (total S T) η)
+      Within (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) η)
     (small : ∀ x, num x ≤ den → miss den (num x) t x ≤ cap) :
     hits (C1.flatMap fun c1 => sources.map (Prod.mk c1))
         (fun ω => verdict S saltBits sampleBits σ d ω.1 ω.2 = some [true] ∧
@@ -137,7 +137,7 @@ theorem sound (C1 : List Message) (t η : Nat) (num : Nat → Nat) (den cap : Na
       simp
     | some T =>
       by_cases positive : 0 < total S T
-      · have bound := sampled (fun c2 => S.sample (unword c2) (total S T)) t sources (total S T) η positive
+      · have bound := sampled (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) η positive
           (within c1 mem ticket T e1 hT) (wrong S σ d sources c1 T)
           (fun c2 => verdict S saltBits sampleBits σ d c1 c2 = some [true])
           (fun c2 => ((σ [[c1], [c1, c2]]).map (over S d c1 ticket c2)).getD 0)

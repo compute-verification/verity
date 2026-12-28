@@ -28,7 +28,8 @@ structure Tile where
     * `product salt rootB shape tile a b`: the tile's words, the salted and noised product of the opened
       rows over the scheme's ring; none when the rows are inadmissible.
     * `rule`, `within`: the per-row rules on a tile's words, and the bound on its inert work.
-    * `sample source tickets`: the tickets drawn, each below `tickets`, from the second challenge.
+    * `sample source ticket tickets`: the tickets drawn, each below `tickets`, from the second
+      challenge and the ticket's words.
 
     No law is assumed of any of them. -/
 structure Scheme where
@@ -43,7 +44,7 @@ structure Scheme where
   product : Nat → Nat → List Nat → Tile → List (List Nat) → List (List Nat) → Option Words
   rule : List Nat → Tile → Words → Bool
   within : List Nat → Tile → Words → Bool
-  sample : Nat → Nat → List Nat
+  sample : Nat → List Nat → Nat → List Nat
 
 /-- One matrix product of the ticket: which fixed operand it reads, by its place in the declaration, the
     root of its activation rows, and its shape. -/
@@ -165,7 +166,7 @@ def tileCheck (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat
 
 /-- The tiles the sample draws under a ticket, from the source of the second challenge. -/
 def picks (S : Scheme) (T : Ticket) (source : Nat) : List Nat :=
-  (S.sample source (total S T)).map (owner (weights S T))
+  (S.sample source T.words (total S T)).map (owner (weights S T))
 
 /-- The verifier's reading of a run, on the words of its messages: for each ticket drawn, in order,
     whether its tile is within its bound; none when the check fails. The salt is the scheme's, of the

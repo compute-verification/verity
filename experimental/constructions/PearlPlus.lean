@@ -76,7 +76,10 @@ the opened rows (`declared` = the committed words, `z` = the product). Neither i
   prover's openings show over all samples, or returned two colliding openings. Here a tile is opened
   when the prover opens it correctly at some sample; uniqueness is `equation_binds`, apart.
 * **The check computes the salt** from the declaration and the first challenge. The deployed check
-  reads a salt the ticket states and ties it through a coin's opening; that tie is the refinement's.
+  reads a salt the ticket states and ties it through a coin's opening; that tie is the refinement's
+  (`security/Proofs/Constructions/Pouw/Refines.lean`: `refines_tile`, the deployed tile check gives
+  `Equation` under the scheme of the deployed primitives; `refines_declared`, a deployed accept of
+  one retained pass gives `checks` on the words read from it, or a returned collision).
 * **One bit.** The check accepts whatever the draws over the bound; the published share is the
   schedule `num` of the headline. Retained passes, excluded rows and committed outputs y are not
   in this form.

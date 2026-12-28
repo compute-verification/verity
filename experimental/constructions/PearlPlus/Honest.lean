@@ -58,7 +58,7 @@ def scheme : Scheme where
   product salt rootB _ g a b := product salt rootB g a b
   rule _ _ ws := ws.all (· < 65536)
   within _ _ ws := decide (ws.count 0 * 4 ≤ ws.length)
-  sample source tickets := (List.range 3).map fun j => mix [source, j] % tickets
+  sample source _ tickets := (List.range 3).map fun j => mix [source, j] % tickets
 
 /-- One fixed operand of four rows, and two calls on it: 4 by 4 at depth 3, and 2 by 4 at depth 5. -/
 def work : Work where

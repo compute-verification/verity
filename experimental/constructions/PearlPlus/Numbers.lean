@@ -34,7 +34,7 @@ private theorem scale (P Q h L n η : Nat) (positive : 0 < P) (key : Q * 100 ≤
 theorem sound_tenth (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d : Message)
     (C1 sources : List Message) (η : Nat)
     (within : ∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (dec S.width ticket) = some T →
-      Within (fun c2 => S.sample (unword c2) (total S T)) 44 sources (total S T) η) :
+      Within (fun c2 => S.sample (unword c2) T.words (total S T)) 44 sources (total S T) η) :
     hits (C1.flatMap fun c1 => sources.map (Prod.mk c1))
         (fun ω => verdict S saltBits sampleBits σ d ω.1 ω.2 = some [true] ∧
           Short S σ d sources (fun x => if x = 0 then 1 else 11) 10 ω.1 ω.2) * 100 ≤
