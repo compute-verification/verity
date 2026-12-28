@@ -256,9 +256,12 @@ theorem charged_answers (pos : 0 < b) (M : Fin (N*n) → Fin Q) {ys : List (Pass
     charged devices'. A COUNT over executions; the headline's hypotheses, on `dev`. -/
 theorem headline_charged (commit : Nat → Nat → Nat) (samples coins C O : Nat)
     (credit : List (Pass R Z D) → Fin (N*n) → Bool) (K F a e s : Nat)
-    (family : List (Fin (N*n) → Fin Q)) (whole : ∀ h, Whole (credit h) family)
-    (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family,
-      (dev h).decodes (upTo events h.length) M = (dev h).decodes (upTo events h.length) M')
+    (family : List (Fin (N*n) → Fin Q))
+    (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
+    (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
+      (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
+    (writer : ∀ h, YoungWriter (dev h) (upTo events h.length) family (credit h) K)
+    (Y : Nat) (opened : ∀ h, (dev h).opens.length ≤ Y)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (work : ∀ h z x, (callsEarlier (dev h) (histSeeds events h) (histSlots events dev H0 slots digests h)
       (histDigests events digests h) H0 z (upTo events h.length) slots x).countP isForward ≤ F)
@@ -267,10 +270,12 @@ theorem headline_charged (commit : Nat → Nat → Nat) (samples coins C O : Nat
         runShort events (chargedFam events dev H0 slots digests) H0 commit reveal samples coins C O slots credit
           K F a e s w.1 w.2) * (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
-        (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * D + R * 2^s) * coins) * Z +
+        (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
           (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) :=
   headline events (chargedFam events dev H0 slots digests) H0 commit reveal samples coins C O slots credit K F a e s
-    family whole (fun h M m M' m' => by rw [chargedFam_eq]; exact fixed h M m M' m') reads room
+    family (fun h => by rw [chargedFam_eq]; exact whole h)
+    (fun h M m M' m' => by rw [chargedFam_eq]; exact fixed h M m M' m')
+    (fun h => by rw [chargedFam_eq]; exact writer h) Y (fun h => by rw [chargedFam_eq]; exact opened h) reads room
     (fun h z x => by
       rw [chargedFam_eq,(charged_run (dev h) _ _ _ H0 z (upTo events h.length) slots x).2.2.2]
       exact work h z x)

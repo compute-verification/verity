@@ -99,6 +99,47 @@ def Device.decodes (M : Fin (N*n) → Fin Q) (sent : List Nat) (σ : Fin (N*n)) 
   if σ ∈ dev.opens ∧ σ.val % n < keysBy events sent.length then
     some (dev.dataWord events M sent (origin events (σ.val % n))) else none
 
+/-- **Young pairs hold the writer's data.** Each pair of `opens` not credited ("young") holds, on every
+    memory of the family, data the writer wrote before the pass, of K bits. A restriction on the device
+    and its writer, not a hardware bound: a pair written in the pass is not decoded unless credited. -/
+def YoungWriter (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool) (K : Nat) : Prop :=
+  ∀ M ∈ family, ∀ σ ∈ dev.opens, credit σ = false → ∃ p, dev.prior M (origin events (σ.val % n)) = some p ∧ p.1 < 2^K
+
+theorem young_bounded {family : List (Fin (N*n) → Fin Q)} {credit : Fin (N*n) → Bool} {K : Nat}
+    (writer : YoungWriter dev events family credit K) (word : 2^K ≤ Q) {M : Fin (N*n) → Fin Q} (m : M ∈ family)
+    {sent : List Nat} {σ : Fin (N*n)} {B : Nat} (hy : (decide (σ ∈ dev.opens) && !credit σ) = true)
+    (hB : dev.decodes events M sent σ = some B) : B < Q := by
+  simp only [Bool.and_eq_true,decide_eq_true_eq,Bool.not_eq_true'] at hy
+  obtain ⟨p,hp,lt⟩ := writer M m σ hy.1 hy.2
+  unfold Device.decodes at hB
+  split at hB
+  · simp only [Device.dataWord,hp,Option.some.injEq] at hB; omega
+  · cases hB
+
+theorem young_stable {family : List (Fin (N*n) → Fin Q)} {credit : Fin (N*n) → Bool} {K : Nat}
+    (writer : YoungWriter dev events family credit K) {M : Fin (N*n) → Fin Q} (m : M ∈ family)
+    {sent sent' : List Nat} {σ : Fin (N*n)} {B B' : Nat} (hy : (decide (σ ∈ dev.opens) && !credit σ) = true)
+    (hB : dev.decodes events M sent σ = some B) (hB' : dev.decodes events M sent' σ = some B') : B = B' := by
+  simp only [Bool.and_eq_true,decide_eq_true_eq,Bool.not_eq_true'] at hy
+  obtain ⟨p,hp,_⟩ := writer M m σ hy.1 hy.2
+  unfold Device.decodes at hB hB'
+  split at hB <;> split at hB'
+  · simp only [Device.dataWord,hp,Option.some.injEq] at hB hB'; omega
+  all_goals cases hB <;> cases hB'
+
+/-- Whether a decode returns depends on the words out alone. -/
+theorem young_ready (M M' : Fin (N*n) → Fin Q) (sent : List Nat) (σ : Fin (N*n)) :
+    (dev.decodes events M sent σ).isSome = (dev.decodes events M' sent σ).isSome := by
+  unfold Device.decodes
+  split <;> rfl
+
+/-- The slots of a list, counted once each, are at most its length. -/
+theorem opens_le {m : Nat} (l : List (Fin m)) (p : Fin m → Bool) :
+    (List.finRange m).countP (fun σ => decide (σ ∈ l) && p σ) ≤ l.length := by
+  refine Nat.le_trans (List.countP_mono_left fun σ _ h => by simp only [Bool.and_eq_true] at h; exact h.1) ?_
+  rw [List.countP_eq_length_filter]
+  exact List.Nodup.length_le_of_subset ((List.nodup_finRange m).filter _) fun σ h => by simpa using h
+
 /-- The decode oracle of an execution. -/
 def Device.decs (M : Fin (N*n) → Fin Q) :
     List Nat → Fin Load ⊕ (Fin (N*n) × Fin k) ⊕ (Fin (N*n) × Fin Q) → Option ((Nat × Fin Q) × Nat) :=

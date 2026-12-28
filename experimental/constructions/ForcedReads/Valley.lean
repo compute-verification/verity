@@ -56,12 +56,12 @@ private theorem total {A c f p Y : Nat} (y : Y = A * (A * c)) :
     evaluated: P passes, each of any declared events with at most 3·2^20 reads of K-bit blocks (96 GiB
     is 3·2^20 blocks of K = 2^18 bits), 256-bit digests and seeds, 4096·128 reads opened by the pass's
     sample coin of any range that holds R^(4096·128), a staged device of fewer than 2^40 steps a pass,
-    e = 767 reads missed (one in 4096 of all), s = 152. A COUNT over executions: those on which some
+    e = 767 reads missed (one in 4096 of all), s = 170, at most 2^19 pairs a pass among `opens`. A COUNT over executions: those on which some
     pass is short (accepted with no collision opened although the device loads in it fewer than
-    K·d − space − b·F − (40·(R + #opens) + K·767 + 152) bits, d the credited pairs the pass's reads name; or its
+    K·d − space − b·F − (40·(R + #opens) + K·767 + 170) bits, d the credited pairs the pass's reads name; or its
     seeds clash, repeat or are called early, in the pass or an earlier one) are at most a share
     P·2^-126; a pass: 2^-127 for the sample and its coin's range, R/2^256 for H's digests,
-    (R+1)·2^-152 for the permutation and R·P·(2^40 + R)/2^256, at most 2^-129, for the seeds. Hypotheses as in `headline`. -/
+    (R+1)·(2^19+1)·2^-170, under 2^-129, for the permutation and R·P·(2^40 + R)/2^256, at most 2^-129, for the seeds. Hypotheses as in `headline`. -/
 theorem valley {N n R k Load space b K : Nat} (le : R ≤ 3 * 2^20) (events : List (List Event))
     (few : events.length ≤ 2^64)
     (dev : List (Pass R (2^256) (2^256)) → Device (N*n) R (2^256) (2^K) (2^256) k Load space b)
@@ -69,22 +69,24 @@ theorem valley {N n R k Load space b K : Nat} (le : R ≤ 3 * 2^20) (events : Li
     (reveal : List (Pass R (2^256) (2^256)) → Oracles (N*n) (2^K) R (2^256) → Nat → List Nat)
     (coins C O : Nat) (slots : 0 < N*n)
     (family : List (Fin (N*n) → Fin (2^K))) (credit : List (Pass R (2^256) (2^256)) → Fin (N*n) → Bool)
-    (whole : ∀ h, Whole (credit h) family)
-    (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family,
-      (dev h).decodes (upTo events h.length) M = (dev h).decodes (upTo events h.length) M') (F : Nat)
+    (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
+    (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
+      (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
+    (writer : ∀ h, YoungWriter (dev h) (upTo events h.length) family (credit h) K)
+    (opened : ∀ h, (dev h).opens.length ≤ 2^19) (F : Nat)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
     (count : ∀ h, (dev h).steps+1 ≤ 2^40) (wide : R^(4096*128) ≤ coins) (pos : 0 < b) :
     (family.flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)).countP (fun w =>
-        runShort events dev H0 commit reveal (4096*128) coins C O slots credit K F 40 767 152 w.1 w.2) * 2^126 ≤
+        runShort events dev H0 commit reveal (4096*128) coins C O slots credit K F 40 767 170 w.1 w.2) * 2^126 ≤
       events.length * (family.length * ((2^256)^R * ((2^256)^R * coins))^events.length) := by
   obtain ⟨S,samples⟩ : ∃ S, S = 4096*128 := ⟨_,rfl⟩
   rw [← samples] at wide ⊢
-  have h := headline events dev H0 commit reveal S coins C O slots credit K F 40 767 152 family whole fixed
-    reads room work (Nat.le_refl _) count (Nat.pow_pos (by decide)) pos
+  have h := headline events dev H0 commit reveal S coins C O slots credit K F 40 767 170 family whole fixed writer
+    (2^19) opened reads room work (Nat.le_refl _) count (Nat.pow_pos (by decide)) pos
   generalize events.length = P at h few ⊢
   rcases P with _ | P
-  · have dp : 0 < 2^256 * 2^152 * 2^256 :=
+  · have dp : 0 < 2^256 * 2^170 * 2^256 :=
       Nat.mul_pos (Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.pow_pos (by decide))) (Nat.pow_pos (by decide))
     rcases Nat.mul_eq_zero.mp (Nat.le_zero.mp (by rw [Nat.zero_mul,Nat.zero_mul] at h; exact h)) with zero | zero
     · rw [zero]; simp
@@ -102,11 +104,11 @@ theorem valley {N n R k Load space b K : Nat} (le : R ≤ 3 * 2^20) (events : Li
           Nat.add_le_add (Nat.mul_le_mul (Nat.mul_le_mul_right _ r) few) (Nat.mul_le_mul (Nat.mul_le_mul r r) few)
       _ ≤ 2^127 := by decide +kernel
   generalize hY : ((2^256)^R * ((2^256)^R * coins)) = Y at h ⊢
-  have shaped : ∀ G NUM : Nat, G * (2^256 * 2^152 * 2^256) ≤ (P+1) * (Y^(P+1-1) * NUM) * (family.length * (2^256)^R * (2^256)^R) →
-      G * (2^256 * 2^152 * 2^256) ≤ NUM * ((P+1) * Y^P * family.length * (2^256)^R * (2^256)^R) := fun G NUM h =>
+  have shaped : ∀ G NUM : Nat, G * (2^256 * 2^170 * 2^256) ≤ (P+1) * (Y^(P+1-1) * NUM) * (family.length * (2^256)^R * (2^256)^R) →
+      G * (2^256 * 2^170 * 2^256) ≤ NUM * ((P+1) * Y^P * family.length * (2^256)^R * (2^256)^R) := fun G NUM h =>
     Nat.le_trans h (Nat.le_of_eq (by rw [Nat.add_sub_cancel]; ac_rfl))
   have := errors (shaped _ _ h) ranged
-    (Nat.le_trans (Nat.mul_le_mul_right _ (by omega : R+1 ≤ 2^23)) (by decide))
+    (Nat.le_trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega : R+1 ≤ 3*2^20+1))) (by decide +kernel))
     (Nat.le_trans (Nat.mul_le_mul_right _ (Nat.le_trans le (by decide) : R ≤ 2^120)) (by decide))
     (Nat.le_trans (Nat.mul_le_mul_right _ calls) (show 2^127 * (4 * 2^126) ≤ 2^256 by decide +kernel))
     (Nat.pow_pos (by decide)) (Nat.pow_pos (by decide)) (Nat.pow_pos (by decide))

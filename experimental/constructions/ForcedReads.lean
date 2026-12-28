@@ -46,20 +46,21 @@ name, the executions on which the run is accepted, no collision of the commitmen
 SOME pass the device loads fewer than K·d − space − b·F − (a·(R + #opens) + K·e + s) bits, or a pass's
 seeds clash, repeat an earlier pass's or are called, in the pass or an earlier one, before their read
 is named (`runShort`) are at most a share
-P·[(1 − (e+1)/R)^t·(1 + R^t/coins) + R/D + (R+1)·2^-s + R·P·(2^a + R)/Z]. b·F: bits of forward answers;
+P·[(1 − (e+1)/R)^t·(1 + R^t/coins) + R/D + (R+1)·(Y+1)·2^-s + R·P·(2^a + R)/Z], Y ≥ #opens. b·F: bits of forward answers;
 a = log2 of the steps a pass; #opens: the pairs decoded; K·e: the reads missed. By kind:
 - hardware: the state outside the audited memory is `space` bits at each pass boundary; the device
   learns of the memory only by loads, decode calls and at most F forward calls a pass;
 - idealized primitive, the codec's permutation: the family is whole on the credited pairs (`Whole`:
   words fixed at m of them leave a share 2^-Km), and a decode call away from the pair's word is answered
-  by a function fixed outside the count; error (R+1)·2^-s a pass; argued: the rest tells no more (iii.2);
+  by a function fixed outside the count; error (R+1)·(Y+1)·2^-s a pass; argued: the rest tells no more (iii.2);
 - idealized primitive, H a random function: R/D for its digests (`digests_need_encodings`) and
   R·P·(2^a + R)/Z for its seeds (`early_rare`, `clash_rare`, `reused_rare`), a pass; off them a device's
   answers are the verifier's H but at an earlier pass's read's seed (`answers_are_hashRun`, its seed
   hypothesis no call before: `later_of_calledBefore`; iii.1);
 - no assumption, the sample of t reads, error (1 − (e+1)/R)^t·(1 + R^t/coins) a pass (`sampled_any`),
   the only bound on a read not opened. A break returned: a collision opened (`opensCollision`);
-- on the data (`fixed`): in each pass, a decode of a pair of `opens` returns the same over the family.
+- on the data (`fixed`): in each pass, a decode of a credited pair returns the same over the family;
+- a restriction on the device (`YoungWriter`): an uncredited pair of `opens` holds K-bit writer's data.
 THE JOIN (`join_passes`), ONE execution, no assumption: if the run is accepted, then in every pass
 that opens no collision and whose seeds are distinct and no earlier read's, every sampled read carries
 the pass's device's digest, H of the encoding the read is of. So a short run has a short pass
@@ -78,7 +79,7 @@ the count's decode call returns the data the run's codec carries to the pair's w
 not ask `RunWriter`: without it, do not read its decode call as the inverse of the verifier's codec.
 THE PARAMETER POINT (`valley`), a COUNT, the headline's value: P ≤ 2^64 passes of at most 3·2^20 reads
 of K-bit blocks, 256-bit digests and seeds, 4096·128 reads opened and under 2^40 steps a pass, e = 767,
-s = 152: a share at most P·2^-126. ONE execution off it, arithmetic: in a pass the bits not loaded are at
+s = 170, at most 2^19 pairs in `opens`: a share at most P·2^-126. ONE execution off it, arithmetic: in a pass the bits not loaded are at
 most `space` + 3.05% of memory at K = 2^18, E = 4.5 s, period 18 s (`valley_bits`; 11% at 32 s; no such codec).
 
 ## (iii) How Verity would use it
@@ -89,10 +90,7 @@ space − b·F − slack bits of traffic (`period_forces`, `Numbers.valleys`). O
    queries H at earlier passes' reads' seeds, answered there by the run's H, each such query a load of
    b bits: the bound unchanged, Load grows by P·R·Q values, F counts the forward calls so answered; its
    answers are then `hashRun` (`charged_answers`, ONE execution, off the seed events).
-2. Decode. (a) Young slots, proved as a count, not yet in the headline: `digests_need_encodings` counts a
-   device that decodes slots whose data varies over the family (`young`: live, not credited, a word,
-   returning or not alike, the same whatever is out) at (R+1)·(Y+1) in place of R+1, Y the young slots
-   it may decode, budget unchanged. `pass` still asks `fixed` of every pair of `opens` (Y = 0).
+2. Decode. (a) Young pairs are in the headline: `fixed` is asked of credited pairs only.
    (b) `Search`: t decode calls name a key's hidden
    word on a share at most t/(q − t) (`decoded_true`), for the true inverse.
 3. `Region` for a concrete codec; time is not in the model, and no codec exists at 4.5 to 10 s. Core

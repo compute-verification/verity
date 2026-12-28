@@ -362,11 +362,10 @@ theorem Whole.mono {m q : Nat} {live credit : Fin m → Bool} {family : List (Fi
     that do not decrease and keys that expire (R1) up to a horizon; t is a time of the pass. `inuse`:
     pairs under keys in use at t. The family: every memory that holds the given words ω at the pairs
     not in use (the words under keys drawn and replaced before; every word under a key in use is
-    counted, a block's not yet credited too). If the credited pairs are in use, and each pair the
-    device decodes is of a block credited at t (R2), then the family is whole on the credited pairs
-    and what a decode returns does not vary over it: `headline`'s `whole` and `fixed`. A credited
-    block's pair under a key no longer in use decodes to a constant too, its word being given; a
-    block not yet credited is not among `opens`: what the device learns by decoding one is a load.
+    counted, a block's not yet credited too). If the credited pairs are in use, each credited pair the
+    device decodes is of a block credited at t (R2), and each pair it decodes but is not credited is
+    in use, then the family is whole on the credited and decoded pairs and what a decode of a credited
+    pair returns does not vary over it: `headline`'s `whole` and `fixed`.
     Hardware: `Causal`, of which only the writer's part is read: what the device carries into the
     pass may vary with every word under a key drawn before it, in use or not (`before`; in a run,
     `run_causal`). Idealized: the codec's permutation (`whole_fixed`). -/
@@ -376,13 +375,18 @@ theorem under_rules (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {
     (used : ∀ σ : Fin (N*n), inuse σ = true → ∃ y ∈ blocks es, ∃ k b, keyTime es y t = some k ∧
       (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) ∧
       σ.val % n = keyCount ((es.map (·.2)).take b))
-    (decoded : ∀ σ ∈ dev.opens, ∃ x d a, Credited P es x t ∧ dataTime es x t = some d ∧
-      es[a]? = some (d,Event.write x) ∧ origin (es.map (·.2)) (σ.val % n) = keyCount ((es.map (·.2)).take a)) :
-    Whole credit ((tables (N*n) Q).filter fun M => agrees (fun s => if inuse s then none else some (ω s)) M) ∧
+    (decoded : ∀ σ ∈ dev.opens, credit σ = true → ∃ x d a, Credited P es x t ∧ dataTime es x t = some d ∧
+      es[a]? = some (d,Event.write x) ∧ origin (es.map (·.2)) (σ.val % n) = keyCount ((es.map (·.2)).take a))
+    (young : ∀ σ ∈ dev.opens, credit σ = false → inuse σ = true) :
+    Whole (fun σ => credit σ || decide (σ ∈ dev.opens))
+      ((tables (N*n) Q).filter fun M => agrees (fun s => if inuse s then none else some (ω s)) M) ∧
     ∀ M ∈ (tables (N*n) Q).filter fun M => agrees (fun s => if inuse s then none else some (ω s)) M,
       ∀ M' ∈ (tables (N*n) Q).filter fun M => agrees (fun s => if inuse s then none else some (ω s)) M,
-        dev.decodes (es.map (·.2)) M = dev.decodes (es.map (·.2)) M' := by
-  refine ⟨(whole_fixed (N*n) Q inuse ω).mono sub,fun M mem M' mem' => ?_⟩
+        ∀ sent σ, credit σ = true → dev.decodes (es.map (·.2)) M sent σ = dev.decodes (es.map (·.2)) M' sent σ := by
+  refine ⟨(whole_fixed (N*n) Q inuse ω).mono fun σ h => ?_,fun M mem M' mem' => ?_⟩
+  · cases hc : credit σ
+    · simp only [hc,Bool.false_or,decide_eq_true_eq] at h; exact young σ h hc
+    · exact sub σ hc
   have old : ∀ (A : Fin (N*n) → Fin Q), A ∈ (tables (N*n) Q).filter (fun M =>
       agrees (fun s => if inuse s then none else some (ω s)) M) → ∀ σ, inuse σ = false → A σ = ω σ := fun A m σ no => by
     have := List.all_eq_true.mp (List.mem_filter.mp m).2 σ (List.mem_finRange σ)
@@ -394,11 +398,11 @@ theorem under_rules (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {
     cases h : inuse σ
     · exact absurd ((old M mem σ h).trans (old M' mem' σ h).symm) ne
     · rfl)
-  funext sent σ
+  intro sent σ hc
   unfold Device.decodes
   split
   · next h =>
-    obtain ⟨x,d,a,credited,dx,at_,orig⟩ := decoded σ h.1
+    obtain ⟨x,d,a,credited,dx,at_,orig⟩ := decoded σ h.1 hc
     have := causal.2 M M' (origin (es.map (·.2)) (σ.val % n)) fun σ' lt =>
       agree_before_credit es sorted r1 le M M' differ credited dx at_ σ' (orig ▸ lt)
     simp only [Device.dataWord,this]

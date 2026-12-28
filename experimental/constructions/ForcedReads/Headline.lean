@@ -63,9 +63,11 @@ def shortPass (credit : Fin (N*n) → Bool) (K F a e s : Nat) (x : Oracles (N*n)
 
 /-- The headline's count for one sequence of distinct seeds: over the memories, the digests and the
     sample coin. -/
-private theorem given_seeds (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool) (whole : Whole credit family)
-    (fixed : ∀ M ∈ family, ∀ M' ∈ family, dev.decodes events M = dev.decodes events M')
-    {K a s : Nat} (F e : Nat) (work : ∀ x, (deviceCalls dev z H0 events slots x).countP isForward ≤ F)
+private theorem given_seeds (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool)
+    (whole : Whole (fun σ => credit σ || decide (σ ∈ dev.opens)) family)
+    (fixed : ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit σ = true → dev.decodes events M sent σ = dev.decodes events M' sent σ)
+    {K a s : Nat} (writer : YoungWriter dev events family credit K) {Y : Nat} (opened : dev.opens.length ≤ Y)
+    (F e : Nat) (work : ∀ x, (deviceCalls dev z H0 events slots x).countP isForward ≤ F)
     (word : 2^K ≤ Q) (count : dev.steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b) :
     ((family.flatMap fun M => (tables R D).map (Prod.mk M)).flatMap fun w =>
         (List.range coins).map (Prod.mk w)).countP (fun x =>
@@ -73,7 +75,7 @@ private theorem given_seeds (family : List (Fin (N*n) → Fin Q)) (credit : Fin 
           decide (b * (deviceCalls dev z H0 events slots x.1).countP isLoad <
             K * pairsNamed (posOf events) (slotOf events slots) credit (dev.ends z H0 events slots x.1) -
               space - b*F - (a*(R + dev.opens.length) + K*e + s))) * (D * 2^s) ≤
-      ((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * D + R * 2^s) * coins) *
+      ((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) *
         (family.length * D^R) := by
   let pn (w : Oracles (N*n) Q R D) := pairsNamed (posOf events) (slotOf events slots) credit (dev.ends z H0 events slots w)
   let T (d : Nat) := (K*d - space - (a*(R + dev.opens.length) + K*e + s)) / b
@@ -133,13 +135,23 @@ private theorem given_seeds (family : List (Fin (N*n) → Fin Q)) (credit : Fin 
         omega)
       _ = (2^K)^(d-e) := Nat.pow_mul ..
       _ ≤ Q^(d-e) := Nat.pow_le_pow_left word _
-  have hashed := digests_need_encodings family credit credit (fun _ => false) whole (fun _ h => h) (fun _ h => by cases h)
-    (fun _ h => by cases h) (posOf events) (slotOf events slots) dev.held dev.tells
-    decodeOf (dev.decodes events) dev.away dev.opens (fun M sent σ no => by simp [Device.decodes,no])
-    (fun M m M' m' sent σ _ => by rw [fixed M m M' m']) (fun _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ h => by cases h)
-    (fun _ _ _ _ _ _ _ h => by cases h) z H0 dev.next fit T dev.steps e (2^s) (Nat.pow_pos (by decide)) digests small
-  rw [show (List.finRange (N*n)).countP (fun σ => decide (σ ∈ dev.opens) && false) = 0 by simp,Nat.zero_add,
-    Nat.mul_one] at hashed
+  have hashed := digests_need_encodings family credit (fun σ => credit σ || decide (σ ∈ dev.opens))
+    (fun σ => decide (σ ∈ dev.opens) && !credit σ) whole (fun _ h => by simp [h])
+    (fun _ h => by simp only [Bool.and_eq_true,decide_eq_true_eq] at h; simp [h.1])
+    (fun _ h => by simp only [Bool.and_eq_true,Bool.not_eq_true'] at h; exact h.2) (posOf events) (slotOf events slots)
+    dev.held dev.tells decodeOf (dev.decodes events) dev.away dev.opens (fun M sent σ no => by simp [Device.decodes,no])
+    (fun M m M' m' sent σ hy => by
+      by_cases hc : credit σ = true
+      · exact fixed M m M' m' sent σ hc
+      · have : σ ∉ dev.opens := fun o => by simp [o,hc] at hy
+        simp [Device.decodes,this])
+    (fun M m sent σ B hy hB => young_bounded dev events writer word m hy hB)
+    (fun M _ M' _ sent σ _ => young_ready dev events M M' sent σ)
+    (fun M m sent sent' σ B B' hy hB hB' => young_stable dev events writer m hy hB hB')
+    z H0 dev.next fit T dev.steps e (2^s) (Nat.pow_pos (by decide)) digests small
+  have ys := Nat.le_trans (opens_le dev.opens fun σ => decide (σ ∈ dev.opens) && !credit σ) opened
+  replace hashed := Nat.le_trans hashed (Nat.mul_le_mul_right _ (Nat.add_le_add_right
+    (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.succ_le_succ ys))) _))
   rw [List.length_range,length_product,length_tables] at first
   exact join_counts first hashed
 
@@ -164,17 +176,20 @@ private theorem with_seeds {G G1 G2 G3 Dp Zc X LD W coins RR Rt : Nat} (tot : G 
     each read's seed and encoding; the sample coin, uniform below `coins`. The executions on which the
     pass is short (`shortPass`: every sampled read carries the right digest although the device loads
     few bits, or the seeds clash or are called early) are at most a share
-    (1 − (e+1)/R)^samples·(1 + R^samples/coins) + R/D + (R+1)·2^-s + R·(steps + R)/Z of all.
-    `fixed`: what a decode returns does not vary over the family (`under_rules` gives it under both
-    resealing rules; without it the count fails, `Toy.stackDecoderOn`). -/
-theorem pass (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool) (whole : Whole credit family)
-    (fixed : ∀ M ∈ family, ∀ M' ∈ family, dev.decodes events M = dev.decodes events M')
-    {K a s : Nat} (F e : Nat) (work : ∀ z x, (deviceCalls dev z H0 events slots x).countP isForward ≤ F)
+    (1 − (e+1)/R)^samples·(1 + R^samples/coins) + R/D + (R+1)·(Y+1)·2^-s + R·(steps + R)/Z of all, Y at
+    least #opens. The family is whole on the credited pairs and those of `opens` (`whole`). `fixed`: what
+    a decode of a credited pair returns does not vary over the family (`under_rules` gives it and
+    `whole` under both resealing rules; without them the count fails, `Toy.stackDecoderOn`); a pair of
+    `opens` not credited is young: its data may vary, and is the writer's (`YoungWriter`). -/
+theorem pass (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool)
+    (whole : Whole (fun σ => credit σ || decide (σ ∈ dev.opens)) family)
+    (fixed : ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit σ = true → dev.decodes events M sent σ = dev.decodes events M' sent σ)
+    {K a s : Nat} (writer : YoungWriter dev events family credit K) {Y : Nat} (opened : dev.opens.length ≤ Y) (F e : Nat) (work : ∀ z x, (deviceCalls dev z H0 events slots x).countP isForward ≤ F)
     (word : 2^K ≤ Q) (count : dev.steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b) :
     ((tables R Z).flatMap fun z => (((family.flatMap fun M => (tables R D).map (Prod.mk M)).flatMap fun w =>
         (List.range coins).map (Prod.mk w))).map (Prod.mk z)).countP (fun x =>
           shortPass dev x.1 H0 samples events slots credit K F a e s x.2) * (D * 2^s * Z) ≤
-      (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * D + R * 2^s) * coins) * Z +
+      (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
         (R * dev.steps + R * R) * (D * 2^s) * coins) * (family.length * D^R * Z^R) := by
   simp only [shortPass,loadsFew]
   rcases Nat.eq_zero_or_pos Z with rfl | zpos
@@ -189,11 +204,11 @@ theorem pass (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool)
     simp only [inner]; rw [length_product,length_product,length_tables,List.length_range]
   have dp : 0 < D * 2^s := Nat.mul_pos digests (Nat.pow_pos (by decide))
   have one := count_rows (fun (z : Fin R → Fin Z) y => (z,y)) (fun x => !clash x.1 && E x) inner
-    (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * D + R * 2^s) * coins) *
+    (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) *
       (family.length * D^R) / (D * 2^s)) (tables R Z) fun z _ => by
     cases hc : clash z
     · exact (Nat.le_div_iff_mul_le dp).mpr (by
-        simpa [hc,E] using given_seeds dev z H0 samples coins events slots family credit whole fixed F e
+        simpa [hc,E] using given_seeds dev z H0 samples coins events slots family credit whole fixed writer opened F e
           (work z) word count digests pos)
     · simp [hc]
   have two := count_cols (fun (z : Fin R → Fin Z) y => (z,y)) (fun x => clash x.1) (tables R Z)
@@ -210,7 +225,7 @@ theorem pass (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool)
   rw [length_tables] at one two three
   rw [size] at two three
   refine with_seeds tot ?_ ?_ ?_
-  · calc _ ≤ Z^R * (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * D + R * 2^s) * coins) *
+  · calc _ ≤ Z^R * (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) *
           (family.length * D^R) / (D * 2^s)) * (D * 2^s) := Nat.mul_le_mul_right _ one
       _ ≤ _ := by rw [Nat.mul_assoc]; exact Nat.mul_le_mul_left _ (Nat.div_mul_le_self ..)
   · calc _ ≤ family.length * D^R * coins * (R * R * Z^R / Z) * Z := Nat.mul_le_mul_right _ two
@@ -381,36 +396,41 @@ theorem run_short (M : Fin (N*n) → Fin Q) (ys : List (Pass R Z D)) (lens : ys.
     K·d − space − b·F − (a·(R + #opens) + K·e + s) bits, d the distinct credited pairs the pass's reads
     name; or a pass's seeds clash, repeat an earlier pass's, or are called, in the pass or an earlier
     one, before their read is named) are at most a share
-    P·[(1 − (e+1)/R)^samples·(1 + R^samples/coins) + R/D + (R+1)·2^-s + R·P·(2^a + R)/Z]. On every
+    P·[(1 − (e+1)/R)^samples·(1 + R^samples/coins) + R/D + (R+1)·(Y+1)·2^-s + R·P·(2^a + R)/Z], Y at least
+    #opens of every pass. On every
     other execution an accepted run that opens no collision loads at least K·d − … bits in every pass.
     By kind. Hardware: the state outside the audited memory is `space` bits at each pass boundary; the
     device learns of the memory only by loads, decode calls and at most F forward calls a pass (`work`);
     it takes fewer than 2^a steps a pass. Idealized primitive, the codec's permutation: the family is
-    whole on the credited pairs (`whole`), and a decode call away from the pair's word is answered by a
-    function fixed outside the count; error (R+1)·2^-s a pass. Idealized primitive, H a random
+    whole on the credited pairs and those of `opens` (`whole`), and a decode call away from the pair's
+    word is answered by a function fixed outside the count; error (R+1)·(Y+1)·2^-s a pass. Idealized primitive, H a random
     function: R/D for its digests and R·P·(2^a + R)/Z for its seeds, a pass; in a pass the device's
     calls at an earlier pass's seed are answered by H0, fixed outside the count (`headline_charged`: the
     count for a device answered there by the run's H, each such call a load).
     No assumption: the sample, error (1 − (e+1)/R)^samples·(1 + R^samples/coins) a pass. A break
     returned: a collision of the commitment opened. On the data, `fixed`: in each pass, what a decode
-    of a pair of `opens` returns does not vary over the family; `under_rules` derives it, and `whole`,
-    from both resealing rules. Proof: a short run has a short pass (`run_short`, ONE execution); fix
+    of a credited pair of `opens` returns does not vary over the family; `under_rules` derives it, and
+    `whole`, from both resealing rules. A restriction on the device, not a hardware bound
+    (`YoungWriter`): a pair of `opens` not credited holds K-bit data its writer wrote before the pass. Proof: a short run has a short pass (`run_short`, ONE execution); fix
     what came before a pass, count the pass (`pass`), sum (`passes_count`). -/
-theorem headline (family : List (Fin (N*n) → Fin Q)) (whole : ∀ h, Whole (credit h) family)
-    (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family,
-      (dev h).decodes (upTo events h.length) M = (dev h).decodes (upTo events h.length) M')
+theorem headline (family : List (Fin (N*n) → Fin Q))
+    (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
+    (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
+      (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
+    (writer : ∀ h, YoungWriter (dev h) (upTo events h.length) family (credit h) K)
+    (Y : Nat) (opened : ∀ h, (dev h).opens.length ≤ Y)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
     (word : 2^K ≤ Q) (count : ∀ h, (dev h).steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b) :
     (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP (fun w =>
         runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2) * (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
-        (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * D + R * 2^s) * coins) * Z +
+        (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
           (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) := by
   rcases Nat.eq_zero_or_pos (D * 2^s * Z) with z0 | dpos
   · rw [z0]; exact Nat.zero_le _
   have zpos : 0 < Z := Nat.pos_of_ne_zero fun h => by simp [h] at dpos
-  generalize hnum : ((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * D + R * 2^s) * coins) * Z +
+  generalize hnum : ((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
     (R * 2^a + R * R) * (D * 2^s) * coins = NUM
   generalize hP : events.length = P
   let bad (h : List (Pass R Z D)) (M : Fin (N*n) → Fin Q) (y : Pass R Z D) : Bool :=
@@ -421,7 +441,7 @@ theorem headline (family : List (Fin (N*n) → Fin Q)) (whole : ∀ h, Whole (cr
         ((w.1,w.2.2.1),w.2.2.2)) ≤ NUM * (family.length * D^R * Z^R) / (D * 2^s * Z) := fun h => by
     refine (Nat.le_div_iff_mul_le dpos).mpr ?_
     have one := pass (dev h) H0 samples coins (upTo events h.length) slots family (credit h) (whole h)
-      (fixed h) (K := K) (s := s) F e (work h) word (count h) digests pos
+      (fixed h) (s := s) (writer h) (opened h) F e (work h) word (count h) digests pos
     have order := reorder (tables R Z) family (tables R D) coins fun z M v c =>
       shortPass (dev h) z H0 samples (upTo events h.length) slots (credit h) K F a e s ((M,v),c)
     refine Nat.le_trans (Nat.le_of_eq (congrArg (· * (D * 2^s * Z)) order)) (Nat.le_trans one
@@ -494,7 +514,7 @@ theorem headline (family : List (Fin (N*n) → Fin Q)) (whole : ∀ h, Whole (cr
       (Nat.le_trans (Nat.div_mul_le_self ..) (Nat.le_of_eq (by rw [Nat.add_sub_cancel]; ac_rfl)))
       (Nat.le_trans (Nat.div_mul_le_self ..) (Nat.le_of_eq (by rw [Nat.add_sub_cancel]; ac_rfl)))
   have num : NUM + (R * R * P + R * 2^a * P) * (D * 2^s) * coins =
-      ((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * D + R * 2^s) * coins) * Z +
+      ((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
         (R * 2^a * (P+1) + R * R * (P+1)) * (D * 2^s) * coins := by
     rw [← hnum,Nat.mul_succ (R*R) P,Nat.mul_succ (R*2^a) P,Nat.add_assoc,← Nat.add_mul,← Nat.add_mul]
     congr 3; omega
