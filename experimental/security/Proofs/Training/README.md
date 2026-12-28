@@ -1,15 +1,14 @@
 # Training proofs
 
-Start with [what counts as training](../../README.md#what-counts-as-training).
-Security owns the [task and cost definitions](../../Definitions/Models/Training.lean).
-The [all-operand conjecture](Conjecture.md) concerns weights, activations
-and running sums jointly. This directory proves implications of the assumption.
-The [experiment](../../../../calibration/learning/README.md) tests its premises.
+[Security](../../README.md#what-counts-as-training) distinguishes two questions.
+
+1. **One actual trace.** [`LocalComplexity.excludes`](../LocalComplexity.lean) compares a proposed lower bound on cumulative local complexity with a cover derived from enforcement. [Run a small example](../../../../calibration/learning/README.md#local-complexity-of-one-trace) to vary the reference program and budgets.
+2. **One learner across starts.** The files here study the [task](../../Definitions/Models/Training.lean) and [all-operand conjecture](Conjecture.md) about jointly recovering weights, activations and running sums. The [enwik8 experiment](../../../../calibration/learning/PROTOCOL.md#the-enwik8-continuation-experiment) tests these premises. Evidence for this question cannot establish the first on its own.
 
 | Question | Lean entry point |
 |---|---|
-| Does X determine Y? What can a decoder compute with advice? | [Reconstruction](Reconstruction.lean) links the arrows to [causality](../../Definitions/Computation.lean) and [complexity](../../Definitions/Complexity.lean). |
-| How does a proposed floor rule out training? | [Frontier](Frontier.lean) proves a general exclusion rule and the [exact negation](Frontier.lean) of the [enwik8 trial](../../Definitions/Models/Enwik8.lean). |
+| What can one circuit recover across the family of starts? | [Reconstruction](Reconstruction.lean) links the arrows to [causality](../../Definitions/Causality.lean) and [complexity](../../Definitions/Complexity.lean). |
+| How does a proposed floor rule out training? | [Frontier](Frontier.lean) proves a general exclusion rule and the [exact negation](Frontier.lean) of the [enwik8 study](../../Definitions/Models/Enwik8.lean). |
 | What if some operands are jointly hard on every subset? | [Bound](Bound.lean), [Cost](Cost.lean) and [Rate](Rate.lean) derive the gate bound below. |
 | Is there a task with a proved floor? | [Prediction](PREDICTION.md) uses a finite label task. [Bounds](../../../evidence/Proofs/Training/Bounds.lean) counts possibilities conditional on a store. Its hypotheses differ from the enwik8 conjecture. |
 
@@ -23,21 +22,21 @@ source once. A MAC can also cross a block boundary.
 [Bound.lean](Bound.lean) uses the shared policy and training definitions. Its policy_cost takes the
 local price bound as a premise. [Cost.lean](Cost.lean) proves that premise
 from a decoder and hardness. It works at one local budget c. The task supplies a
-success predicate and a family E on which reconstruction must work. Set X to the free
+success predicate and a family $\Omega$ on which recovery must work. Set X to the free
 information for reconstruction, including training data. The policy exempts
 only its registered inputs, which must be available in X. Every statement
-concerns the same circuit and fixed input wiring over E. The task, numerical
+concerns the same circuit and fixed input wiring over $\Omega$. The task, numerical
 MAC decomposition and its annotation of each gate by its operand words are
 supplied by the caller. No learning law is assumed globally.
 
 * Hardness gives a selected set U covering at least G computational gates.
   Every subset S requires at least β times its distinct source count in
-  advice at work c, with β = p/q. This uses the exact decoder on E (δ = 0).
-* This already implies β V ≤ α N under the occupied rate α. Here V sums
+  extra bits at work c, with β = p/q. This uses the exact decoder on $\Omega$ (δ = 0).
+* This already implies $\beta v\le\alpha|\hat C|$ under the occupied rate α. Here v sums
   distinct source bits in the fully visible selected words in each block,
   counting repeated uses only once there. The proof in [Rate.lean](Rate.lean)
   (visible_cost) works for any choice of such words per block. The missing
-  step is a lower bound on V from G that holds for all allowed layouts.
+  step is a lower bound on v from G that holds for all allowed layouts.
 * Packed is one sufficient hypothesis. Each block chooses a subset S of U
   visible in full. Its selected work touching S is bounded by r times the
   number of distinct source bits of S. The remaining selected work in that
@@ -49,12 +48,14 @@ supplied by the caller. No learning law is assumed globally.
 The uniform policy gives β G ≤ β L + r n k for n blocks with at most k
 imports each (blocks). The occupied rate α = a/b gives
 
-    β (G − L) ≤ r α N
+$$
+\beta(G-L)\le r\alpha|\hat C|.
+$$
 
-where N counts occupied Boolean gates in the declaration ([Rate.lean](Rate.lean),
+Here $|\hat C|$ counts computed Boolean gates in the declaration ([Rate.lean](Rate.lean),
 occupied_cost). The integer statements cross-multiply the rates. Use
 positive denominators and positive r and α when dividing. The bound matters
-only when it excludes a candidate N, with G evaluated at that N. Charging
+only when it excludes a candidate gate count, with G evaluated at that count. Charging
 every partial block as c gates would give a different result.
 
 [Reuse.lean](../Examples/Reuse.lean) checks an explicit GF(2) circuit. A six-term dot

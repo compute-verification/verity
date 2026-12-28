@@ -24,6 +24,7 @@ def fits (E : Run → Prop) (available : Run → Index → Bool) (y : Run → Ou
 end
 
 namespace Complexity
+
 def joint {W I J : Type} (x : W → I → Bool) (r : W → J → Bool) (w : W) :=
   Sum.elim (x w) (r w)
 
@@ -35,14 +36,6 @@ variable {Op : Nat → Type} {Run I J L O : Type} {c r k a p n m : Nat}
     gets a gate budget here. The block theorem charges actual imports. -/
 def Possible (X : Run → I → Bool) (Y : Run → J → Bool) (work bits : Nat) : Prop :=
   ∃ message : Run → Fin bits → Bool, fits eval E (joint X message) Y work
-
-def Requires (X : Run → I → Bool) (Y : Run → J → Bool) (work price : Nat) : Prop :=
-  ∀ bits, Possible eval E X Y work bits → price ≤ bits
-
-/-- Least number of extra bits at a fixed work budget. The optimality
-    theorem proves existence by sending the raw tuple. -/
-noncomputable def K (X : Run → I → Bool) (Y : Run → Fin n → Bool) (c : Nat) : Nat :=
-  Classical.epsilon fun k => Possible eval E X Y c k ∧ Requires eval E X Y c k
 
 end Complexity
 

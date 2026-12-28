@@ -1,7 +1,7 @@
 # Shared by the CPU examples. The caller owns the temporary work directory.
 export LEAN_PATH="$work:$(find "$ref/verity" -path '*/.lake/build/lib/lean' -type d | paste -sd:)"
 # Common dependencies of the four native examples, in Lean import order.
-core=(verity/protocols/{Message,Encoding,Round} evidence/legacy/{Spec,Composition,Verity,Local,Runtime}
+core=(verity/protocols/{Message,Encoding} evidence/legacy/{Spec,Composition,Verity,Local,Runtime}
   verity/circuits/{Description,Query,Partition} verity/protocols/proof/Sampling)
 accounting=(evidence/legacy/{Attestation,PoUS,PoUB})
 compile() {

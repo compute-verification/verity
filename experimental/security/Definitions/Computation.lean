@@ -7,18 +7,41 @@ import verity.protocols.Message
 set_option autoImplicit false
 namespace Verity
 
+abbrev CircuitDescription.InputGate {Op : Nat → Type} (D : CircuitDescription Op) :=
+  {g : D.Gate // D.computed g = false}
+
+/-- The actual circuit C. Assign bits only to input gates, including
+    deliveries during the interaction. All other values follow by evaluation. -/
+structure Computation (Op : Nat → Type) where
+  circuit : CircuitDescription Op
+  input : circuit.InputGate → Bool
+
+def Computation.trace {Op : Nat → Type} (C : Computation Op)
+    (eval : ∀ {k}, Op k → Bits k → Bool) : C.circuit.Trace :=
+  C.circuit.evaluate eval fun g =>
+    if h : C.circuit.computed g = false then C.input ⟨g,h⟩ else false
+
 namespace Program
 
 /-- Inputs present before the first round. Registration is provenance,
     with agreement to be checked separately. -/
 inductive Initial where
-  | publicInput | registered | prior | privateInput | randomness
+  | constant | registered | prior | privateInput
   deriving DecidableEq, Repr
 
-/-- Additional bits enter one at a time. A normal message records its
-    sender. A challenge supplies public randomness. -/
+/-- The full input z is fixed before the interaction. Batch i is delivered
+    at P's i-th reached turn, counting from zero. -/
+structure Input (n : Nat) where
+  initial : Fin n → Initial × Bool
+  external : Nat → List Bool := fun _ => []
+
+/-- Batch zero precedes the interaction. Batch i+1 accompanies turn i. -/
+abbrev Coins := Nat → List Bool
+
+/-- Additional bits enter one at a time. Graph execution distinguishes
+    control signals from the contents of routed messages. -/
 inductive Source where
-  | external | randomness | message (fromParty : String) | challenge
+  | external | randomness | control | routed | message (fromParty : String) | challenge
   deriving DecidableEq
 
 inductive Event where
@@ -84,8 +107,18 @@ def circuit (h : History Op n) : CircuitDescription Op where
   outputCount := h.outputs.length
   output := h.outputs.get
 
-def inputs (h : History Op n) : Bits n :=
-  fun i => if h.circuit.computed i then false else h.value i
+/-- Count each applied gate once. An emit records an output reference.
+    Boolean.unroll also applies a copy gate per branch and output. -/
+def operations : {k : Nat} → History Op k → Nat
+  | _, .start _ => 0
+  | _, .input h _ _ | _, .emit h _ => h.operations
+  | _, .apply h _ _ _ => h.operations + 1
+
+/-- One bit per gate, including inputs, in execution order. -/
+def trace (h : History Op n) : List Bool := List.ofFn h.value
+
+def assigned (h : History Op n) : Computation Op :=
+  ⟨h.circuit,fun i => h.value i.val⟩
 
 def Valid (eval : ∀ {k}, Op k → Bits k → Bool) (h : History Op n) :=
   ∀ i, h.circuit.correctAt eval h.value i

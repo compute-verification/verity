@@ -4,13 +4,15 @@ Start with [one period](verity/protocols/Verity.lean). The prover sends one mess
 
 | Directory | What to read |
 |---|---|
-| [verity/](verity/README.md) | [Shared circuit and protocol language](verity/README.md#what-circuits-and-protocols-share), [rounds](verity/protocols/Round.lean) and [party execution](verity/runtime/Runtime.lean) |
+| [verity/](verity/README.md) | [Shared circuit and protocol language](verity/README.md#what-circuits-and-protocols-share), [actions](verity/protocols/Dataflow.lean) and [party execution](verity/runtime/Runtime.lean) |
 | [security/](security/README.md) | The [definitions](security/Definitions/README.md), statements about the implementation and general proofs |
 | [evidence/](evidence/README.md) | Executable examples, proofs about concrete inputs and integration checks |
 
 To follow one run, start with the [four-party period](evidence/Examples/Rounds/Period.lean) and its [recorded inputs](evidence/Examples/Rounds/Run.lean). The [agreement proof](evidence/Examples/Agreement.lean) traces the verifier's decision back to the messages each check used. The [accounting proof](evidence/Examples/Accounting.lean) locates the replies in the unrolled prover circuit under a matching replay. These examples use transparent openings and supplied measurements.
 
 For [proof of useful space](security/README.md#5-pous) and [proof of useful bandwidth](security/README.md#6-poub), compare the assumptions there with the [timed challenges](verity/protocols/accounting/memory/PoUS.lean) and [bandwidth protocol](verity/protocols/accounting/memory/PoUB.lean).
+
+**Extending training calibration?** Start with [one trace](../calibration/learning/README.md#local-complexity-of-one-trace). From the repository root, run `python calibration/learning/run.py local` with Python 3.12 alone. It measures the minimum total input $\Sigma K$ and minimum capped block count $N$ for fixed programs. The [enwik8 experiments](../calibration/learning/PROTOCOL.md#the-enwik8-continuation-experiment) study a separate conjecture about a family of runs.
 
 **Reviewing the overall claim?** [Study.sound](security/Proofs/Training/Enwik8.lean) gives a **conditional** end-to-end bound for [one training target](security/README.md#which-efficient-learners-does-this-exclude). Check the training conjecture, numerical inequality, feasibility, component errors and `transfer` premise. It takes the component claims as arguments. Deriving transfer from the actual protocols, including memory accounting, remains open.
 
@@ -20,13 +22,15 @@ For [proof of useful space](security/README.md#5-pous) and [proof of useful band
 2. [Circuit composition](verity/circuits/Composition.lean). Which checks can we express as one circuit with known outputs? A commitment circuit can expose commitments to the inputs and outputs of a sampled block.
 3. [Protocol composition](verity/protocols/Verity.lean) and [the relations each protocol contributes](security/Definitions/README.md). Composition rewrites references to earlier messages. Each round keeps its own private input request.
 
-**What the verifier result means.** Whenever Core can lower the [period graph](verity/protocols/Verity.lean) to rounds, [Lean proves](security/Proofs/Protocols/Composition.lean) that a positive decision requires policy, the proof and every accounting check to approve the same declaration in that run. For a [normalized argument](security/Proofs/Protocols/Normalize.lean), removing unused messages gives an accepting transcript for the original argument. The [period theorem](security/Proofs/Period.lean) combines the [component error bounds](security/README.md#composition) once each is justified in the combined run.
+**How it runs.** The [runtime](verity/runtime/Runtime.lean) interprets the same graph end to end or at one party at a time. [The four-party example](evidence/Examples/Rounds/Run.lean) exercises both paths. The [security experiment](security/Properties/Execution.lean) interprets the graph with arbitrary prover replies and records the actual deliveries.
+
+**What the verifier result means.** For each [period graph](verity/protocols/Verity.lean) built by Verity, [Lean proves](security/Proofs/Protocols/Composition.lean) that a positive decision requires policy, the proof and every accounting check to approve the same declaration in that run. For a [normalized argument](security/Proofs/Protocols/Normalize.lean), removing unused messages gives an accepting transcript for the original argument. The [period theorem](security/Proofs/Period.lean) combines the [component error bounds](security/README.md#composition) once each is justified in the combined run.
 
 For two-stage SPOT, [start with the conditional bound](security/README.md#what-follows-from-acceptance). [The Lean theorem](security/Proofs/Protocols/SPOTSoundness.lean) takes an abstract base argument and counts the challenge bits the verifier actually sends. [The worked example](security/Proofs/Examples/SPOT.lean) follows one weighted design from the compute check to a tight bound of three acceptances in four runs. It states exactly what the runtime must supply to use this bound in a period.
 
 ## The argument
 
-A prover program receives inputs and messages. Unrolling it on those inputs gives the actual circuit $C_P$ and trace $\tau$. The prover declares a circuit $\hat C$. As the protocols run, they fix values at selected gates of $\hat C$. All the checks refer to one actual computation and the [same declaration message](security/README.md#composition). A claim about private values must specify how the message binds them. [Composition](security/Definitions/Composition.lean) combines their error bounds when every feasible computation satisfying the claims for an allowed message lies in the fixed enforced set $\mathcal E$. Excluding prohibited computations from $\mathcal H\cap\mathcal E$ gives the same bound for prohibited work.
+Write $\langle P(z),V(r)\rangle=1$ when the verifier accepts. Only the verdict is returned. The [actual circuit](security/README.md#computational-model) $C$ records the executed path of the prover, including work for Verity, with its input values. Evaluating $C$ gives the trace $\tau$. The prover declares a circuit $\hat C$. As the protocols run, they fix values at selected gates of $\hat C$. All the checks refer to one actual computation and the [same declaration message](security/README.md#composition). A claim about private values must specify how the message binds them. [Composition](security/Definitions/Composition.lean) combines their error bounds when every feasible computation satisfying the claims for an allowed message lies in the fixed enforced set $\mathcal E$. Excluding prohibited computations from $\mathcal H\cap\mathcal E$ gives the same bound for prohibited work.
 
 For any resource claim, ask three questions.
 

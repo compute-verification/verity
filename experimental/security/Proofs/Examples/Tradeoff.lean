@@ -225,20 +225,14 @@ theorem alternatives :
 
 /-- The exact joint price across all eight inputs. More than two
     receiver gates cannot save the last bit. -/
-theorem frontier (c : Nat) :
-    Complexity.K eval (fun _ => True) salts target c = max 1 (3-c) := by
-  let k := Complexity.K eval (fun _ => True) salts target c
-  have decoder : salts ⟶[eval, (fun _ => True), c, k] target :=
-    (Complexity.K_le eval _).mp (Nat.le_refl _)
-  have lower := price decoder
-  have nonzero := information.at_every_budget decoder
-  let d : Fin 3 := ⟨2-c,by omega⟩
-  have upper : k ≤ d.val + 1 := (Complexity.K_le eval _).mpr
-    (Complexity.relax eval _ (X := salts) (Y := target) (k := d.val+1)
-      (c := 2-d.val) (attainable d) (by dsimp [d]; omega) (Nat.le_refl _))
-  change k = _
-  dsimp [d] at upper
-  omega
+theorem frontier (c k : Nat) :
+    (salts ⟶[eval, (fun _ => True), c, k] target) ↔ 1 ≤ k ∧ 3 ≤ c + k := by
+  constructor
+  · exact fun h => ⟨information.at_every_budget h,price h⟩
+  · rintro ⟨bits,total⟩
+    let d : Fin 3 := ⟨2-c,by omega⟩
+    exact Complexity.relax eval _ (X := salts) (Y := target) (k := d.val+1)
+      (c := 2-d.val) (attainable d) (by dsimp [d]; omega) (by dsimp [d]; omega)
 
 /-- Both schedules fit the model with one operation per tick and one
     bit per tick on the sole incoming link. -/

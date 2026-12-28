@@ -25,7 +25,7 @@ The policy caps each block at c operations. Charging a full c units per block re
 
 In the [finite task](TRAINING.md), the two halves of the data are independent d-bit strings. Their XOR is the desired linear model. Correctly predicting more than 75% of the test queries uniquely determines this answer. Each free input to the comparison circuit may be any fixed function of one half. Producing the exported linear weights is charged to training. If the predictor can retain the whole dataset and compute later, [a perfect predictor](../../../evidence/Proofs/Examples/Controls.lean) can defer that work.
 
-Write g = u+h for residual gates, b = r+kn for useful bits, m for the log₂ bound on the common record, and a for the remaining store ambiguity in bits. The store has 64 independent bits. For success with ⟨P,V⟩ = 1 on more than half the original trials plus the larger of the two exception fractions, [Lean proves](../../../evidence/Proofs/Training/Transfer.lean)
+Write g = u+h for residual gates, b = r+kn for useful bits, m for the log₂ bound on the common record, and a for the remaining store ambiguity in bits. The store has 64 independent bits. For joint success and acceptance on more than half the original trials plus the larger of the two exception fractions, [Lean proves](../../../evidence/Proofs/Training/Transfer.lean)
 
     d ≤ g + b                  64 + d ≤ m + a
 

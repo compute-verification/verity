@@ -18,6 +18,12 @@ def incorrect {Op : Nat → Type} {B : Type} (D : CircuitDescription Op)
     (block : B → D.Gate → Prop) (b : B) : Prop :=
   ¬ LocallyCorrect D eval io (block b)
 
+/-- The union of the outputs of the blocks marked in M. A gate counts
+    once, including when several other blocks read it. -/
+def incorrectOutputs {Op : Nat → Type} {B : Type} (D : CircuitDescription Op)
+    (block : B → D.Gate → Prop) (M : B → Bool) (g : D.Gate) : Prop :=
+  ∃ b, M b = true ∧ D.exits (block b) g
+
 /-- A single assignment agrees with each sampled input and output and
     satisfies every sampled equation. The sampler may repeat a block. -/
 def Sampled {I B T : Type} (ids : I → B) (opens correct : B → T → Prop) : Prop :=

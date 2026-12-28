@@ -43,7 +43,6 @@ def lowerBound (task : U → Prop) (size : U → Nat) (shape : U → Prop) (G : 
 end Verity.Learning
 
 namespace Verity.Learning.Training
-open Complexity
 section
 variable {Op : Nat → Type} {Run T : Type} (d : CircuitDescription Op)
 
@@ -61,12 +60,12 @@ variable {Op : Nat → Type} {Run T : Type}
   (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (E : Run → Prop)
   (X : Run → T → Bool) (d : CircuitDescription Op) (x : Run → d.Trace)
 
-/-- E selects the reconstruction domain. X includes the prior and training data.
-    A rate p/q is encoded by cross multiplication, with q positive. -/
+/-- On the fixed family E, any circuit recovering these operand bits
+    from X and k extra bits within c gates must pay the rate p/q. -/
 def Joint (c p q : Nat) (U : Words d) : Prop :=
-  ∀ S : Words d, S ⊆ U →
-    p * (bits d S).length ≤
-      q * K eval E X (fun w => d.evaluate eval (x w) ∘ (bits d S).get) c
+  ∀ S : Words d, S ⊆ U → ∀ k,
+    (X ⟶[eval, E, c, k] (fun w => d.evaluate eval (x w) ∘ (bits d S).get)) →
+    p * (bits d S).length ≤ q * k
 
 /-- The study fixes pass and the reconstruction domain E. Only the one budget
     consumed by the application is needed from the joint hardness curve. -/

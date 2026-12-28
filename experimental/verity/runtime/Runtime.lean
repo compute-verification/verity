@@ -1,77 +1,122 @@
-import verity.protocols.Round
+import verity.protocols.Dataflow
 
+set_option autoImplicit false
 namespace Rounds
-variable {I : Inputs}
-
-namespace Protocol
-
-/-- Project without supplying any private data. Keep the original message indices. -/
-def project (g : Protocol I) (p : Party) :=
-  g.zipIdx.filter fun (r,_) => r.party == p
-
-/-- Messages released to p through round i, including earlier local results. -/
-def known (g : Protocol I) (p : Party) (i : Nat) : List Nat :=
-  ((g.project p).flatMap fun (r,j) =>
-    if j < i then r.dependencies ++ [j] else if j == i then r.dependencies else []).eraseDups
-
-end Protocol
+open Verity
+universe u
+variable {Op : Nat → Type u} {I : Inputs} {X Y : Type} {m : Type → Type} [Monad m]
 
 /-- The provider is invoked once per reached request. It can sample fresh
     randomness or read a clock. An unavailable input aborts this branch. -/
 abbrev Provider (I : Inputs) (m : Type → Type) := ∀ {p α}, I p α → m (Option α)
 
-variable {m : Type → Type} [Monad m]
+/-- An endpoint can supply only its own private inputs. -/
+abbrev LocalProvider (I : Inputs) (p : Party) (m : Type → Type) :=
+  ∀ {α}, I p α → m (Option α)
 
-def Round.respond (r : Round I) (provide : Provider I m) (xs : List Message) :
-    m (Option Message) := do
-  match r with
-  | ⟨_,_,.none,f,_⟩ => return f () xs
-  | ⟨_,_,.ask request,f,_⟩ => return (← provide request).bind (fun x => f x xs)
-  | ⟨_,_,.whenActive request active,f,_⟩ =>
+def PrivateInput.respond {p : Party} {α : Type} (input : PrivateInput I p α)
+    (provide : LocalProvider I p m) (f : α → List Message → Option Message)
+    (xs : List Message) : m (Option Message) :=
+  match input, f with
+  | .none, f => pure <| f () xs
+  | .ask request, f => do return (← provide request).bind (fun x => f x xs)
+  | .whenActive request active, f => do
     if active xs then return (← provide request).bind (fun x => f (some x) xs)
-    else return f none xs
+    else return f Option.none xs
 
-def Round.dispatch (r : Round I) (reply : List Message → m (Option Message))
-    (read : Nat → Option Message) : m (Option Message) := do
-  let some xs := r.dependencies.mapM read | return none
-  reply xs
+def Action.respond {n : Nat} (a : Action I n) (provide : LocalProvider I a.party m)
+    (xs : List Message) : m (Option Message) :=
+  a.privateInput.respond provide a.function xs
 
-def Round.run (r : Round I) (provide : Provider I m) (read : Nat → Option Message) :=
-  r.dispatch (r.respond provide) read
+/-- One turn on a party's own channel. A missing delivery skips the turn.
+    A reached turn always returns a reply, including an explicit abort. -/
+structure Channel (m : Type → Type) where
+  receive : (arity : Nat) → m (Option (Vector Message arity))
+  send : Option Message → m Unit
+  choose : m (Option Bool)
 
-/-- Reindexing preserves the whole action, including the request and
-    whether it is reached. Each execution may still draw fresh bits. -/
-theorem Round.run_reindex (r : Round I) (provide : Provider I m) (f : Nat → Nat)
-    {before after : Nat → Option Message}
-    (h : ∀ i ∈ r.dependencies, after (f i) = before i) :
-    (r.reindex f).run provide after = r.run provide before := by
-  have same := r.read_eq (f := after ∘ f) (g := before) h
-  obtain ⟨_,_,req,_,_⟩ := r
-  cases req <;>
-    simp only [run, dispatch, respond, reindex, List.mapM_map, same]
+def Action.runAt {n : Nat} (a : Action I n) (p : Party) (supply : LocalProvider I p m)
+    (port : Channel m) : m Unit := do
+  if h : a.party = p then
+    let some xs ← port.receive n | return
+    port.send (← a.respond (h.symm ▸ supply) xs.toList)
 
-namespace Protocol
-def step (reply : Nat → Round I → List Message → m (Option Message))
-    (h : History) (r : Round I) : m History := do
-  let msg ← r.dispatch (reply h.size r) (fun i => h[i]?.join)
-  return h.push msg
+/-- A selector is a one-bit message. A malformed or unavailable one
+    disables both arms. Its descendants receive missing results. -/
+def selectorBit : Option Message → Option Bool
+  | some [b] => some b
+  | _ => none
 
-variable [MonadExceptOf String m]
+/-- Routing and projection agree on who needs each control decision. -/
+def participants (action : ∀ {n}, Op n → Action I n) (ops : List (Σ n, Op n)) : List Party :=
+  (ops.map fun op => (action op.2).party).eraseDups
 
-/-- A single loop for reference execution and security experiments.
-    Only reached rounds can request a reply. -/
-def interact (g : Protocol I) (reply : Nat → Round I → List Message → m (Option Message)) :
-    m History := do
-  unless g.valid do throw "input must precede its use"
-  g.foldlM (step reply) #[]
+/-- A party in either arm needs to know whether it acts. The caller
+    delivers just the decision to these parties, including on failure.
+    No one is added merely for appearing before or after the choice. -/
+def branch (action : ∀ {n}, Op n → Action I n)
+    (deliver : List Party → Option Bool → m Unit) {k : Nat}
+    (arms : Unit → List (Σ n, Op n)) (test : Option Message)
+    (yes no : Unit → m (Fin k → Option Message)) : m (Fin k → Option Message) := do
+  let b := selectorBit test
+  deliver (participants action (arms ())) b
+  match b with
+  | some true => yes ()
+  | some false => no ()
+  | none => return fun _ => none
 
-def run (g : Protocol I) (provide : Provider I m) : m History :=
-  g.interact fun _ r xs => r.respond provide xs
+/-- Materialize the result before any consumer runs. A missing input
+    suppresses all outputs just as it suppresses a single round. -/
+def localResults {n : Nat} {k : Type} (f : WireFn n k) (args : Fin n → Option Message) :
+    m (Thunk (k → Option Message)) := do
+  let some xs := (Vector.ofFn args).mapM id | return .pure fun _ => none
+  let values := f xs.get
+  return .pure (some ∘ values.get)
 
-def results (g : Protocol I) (provide : Provider I m) : m (List (Option Message)) := do
-  let h ← g.run provide
-  return g.outputs.map fun i => h[i]?.join
+/-- Project by interpreting the same control flow with no message store.
+    Remote actions and local expressions require no endpoint traffic.
+    Only parties that could act in an arm receive its decision. -/
+def runParty (g : Dataflow (Action I) WireFn X Y) (p : Party)
+    (supply : LocalProvider I p m) (port : Channel m) : m Unit := do
+  let _ ← g.foldM (V := Unit)
+    (fun a _ => a.runAt p supply port)
+    (fun _ _ => pure (.pure fun _ => ()))
+    (fun arms _ yes no => do
+      if (participants (fun a => a) (arms ())).contains p then
+        match ← port.choose with
+        | some true => return ← yes ()
+        | some false => return ← no ()
+        | none => pure fun _ => ()
+      else pure fun _ => ())
+    (fun _ => ())
 
-end Protocol
+/-- The graph owns the wiring. The handler gets just this action and its
+    ordered arguments. A missing dependency suppresses the request. -/
+def interactFlow {W : Nat → Type → Type} (p : Dataflow Op W X Y) (action : ∀ {n}, Op n → Action I n)
+    (reply : ∀ {n}, Action I n → Option (List Message) → m (Option Message))
+    (deliver : List Party → Option Bool → m Unit) (x : X → Option Message)
+    (localOp : ∀ {n k}, W n k → WireFn n k := by exact fun f => f) : m (Y → Option Message) :=
+  p.foldM (fun op args => reply (action op) ((List.ofFn args).mapM id))
+    (fun f => localResults (localOp f)) (branch action deliver) x
+
+/-- Connect party channels, including skips. Only an actual delivery may
+    yield a reply. The router supplies no private inputs. It evaluates
+    local bindings and sees their arguments, so its state is private
+    to the implementation. Do not expose it as a public transcript. -/
+def route (g : Dataflow (Action I) WireFn X Y)
+    (turn : Party → Option (List Message) → m (Option Message))
+    (deliver : List Party → Option Bool → m Unit) (x : X → Option Message) :
+    m (Y → Option Message) :=
+  interactFlow g (fun a => a) (fun a xs => do
+    let answer ← turn a.party xs
+    return if xs.isSome then answer else none) deliver x
+
+def runFlow {W : Nat → Type → Type} (p : Dataflow Op W X Y) (action : ∀ {n}, Op n → Action I n)
+    (provide : Provider I m) (deliver : List Party → Option Bool → m Unit)
+    (x : X → Option Message)
+    (localOp : ∀ {n k}, W n k → WireFn n k := by exact fun f => f) : m (Y → Option Message) :=
+  interactFlow p action (fun a xs => match xs with
+    | none => pure none
+    | some values => a.respond provide values) deliver x localOp
 
 end Rounds

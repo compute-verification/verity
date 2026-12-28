@@ -1,9 +1,9 @@
 import evidence.Constructions.Flock.Session
 import evidence.Constructions.Subset
 import verity.protocols.proof.SPOT
-import verity.protocols.proof.Normalize
-import verity.runtime.Dataflow
-import verity.runtime.Fixed
+import evidence.Examples.Rounds.Disclosure
+import evidence.Examples.Rounds.Parties
+import verity.runtime.Runtime
 
 /-! CPU replay of the plain Flock fixture. Each stage-one block groups two
 independent instances. Omit one pair, then sample sixteen of the thirty
@@ -163,33 +163,57 @@ def main (args : List String) : IO Unit := do
   let n := answers.size
   let graph := exampleGraph setting root rows
   let fixed := normalize graph
-  let wire := fixed.protocol
+  let rounds := fixed.slots.length + 1
   let sent := #[some root,some [true,true,false,true],some (childRoot rows (design.stageOne 11)),some (second sample)] ++ answers
   let challengeWidths := fixed.challenges.map Prod.snd
   Playback.need (challengeWidths == [4,8 * SPOT.challengeBytes 30 16] ++
-    setting.schedule.coinTurns.map Prod.snd && wire.length == 4+n+1) "changed Flock schedule"
-  IO.eprintln s!"Checked the normalized schedule of {wire.length} rounds"
+    setting.schedule.coinTurns.map Prod.snd && rounds == 4+n+1) "changed Flock schedule"
+  IO.eprintln s!"Checked the normalized schedule of {rounds} rounds"
   let out ← IO.ofExcept (runFlow graph Move.action (Playback.provider sent) (fun _ _ => pure ()) Fin.elim0)
   Playback.need (out () == some [true]) "direct Flock verdict"
   IO.eprintln s!"Direct SPOT over Flock passed, {n} Flock messages"
-  let h ← IO.ofExcept (runFixed graph (Playback.provider sent) Fin.elim0)
+  let .ok scheduled := fixed.graph | throw (IO.userError "normalized graph")
+  let checked ← IO.ofExcept (runFlow scheduled (fun op => op) (Playback.provider sent)
+    (fun _ _ => throw "unresolved branch") Fin.elim0)
+  Playback.need (checked () == some [true]) "normalized graph verdict"
+  IO.eprintln "Normalized graph over Flock passed"
+  -- The transparent test sends each opening back to the verifier.
+  -- Fresh request indices after the recording supply empty test randomness.
+  let .ok hidden := fixed.conceal (fun i => .reply (sent.size+i)) (fun _ m _ => m)
+    | throw (IO.userError "concealing Flock")
+  let .ok wrapped := hidden.recurse (Rounds.Examples.discloseGraph "prover" "verifier")
+    | throw (IO.userError "outer graph")
+  let provided := sent ++ Array.replicate (hidden.privateSize / 2) (some [])
+  let result ← IO.ofExcept (runFlow wrapped (fun op => op) (Playback.provider provided)
+    (fun _ _ => throw "unresolved branch") Fin.elim0)
+  Playback.need (result () == some [true]) "transparent recursive verdict"
+  IO.eprintln "Transparent recursion over Flock passed"
+  let separate ← Rounds.Examples.separate wrapped
+    (fun request => IO.ofExcept (Playback.provider provided request)) Fin.elim0
+  Playback.need (separate () == result ()) "separate recursive parties"
+  IO.eprintln "Separate prover and verifier agreed with transparent recursion"
+  let .ok transcript := fixed.transcript | throw (IO.userError "normalized transcript")
+  let messages ← IO.ofExcept (runFlow transcript id (Playback.provider sent)
+    (fun _ _ => throw "unresolved branch") Fin.elim0)
+  let h := Array.ofFn messages
   let actual := (h.extract 4 (4+n)).toList.mapM id
-  Playback.need (h.extract 0 4 == sent.extract 0 4 && h.back? == some (some [true]) &&
+  Playback.need (h.extract 0 4 == sent.extract 0 4 &&
     actual.bind (decode setting.schedule.turns.toArray) == answers.toList.mapM id)
-    "normalized run changed messages or verdict"
+    "normalized run changed messages"
   IO.eprintln s!"Normalized replay matched all messages and {challengeWidths.length} challenges"
-  let check := fun m => (runFixed graph (Playback.provider m) Fin.elim0).toOption.bind (·.back?.join) == some [false]
-  Playback.need (check (sent.modify 2 (·.map fun m => m.modify 0 (!·)))) "changed stage-two commitment"
+  let check := fun m => (runFlow wrapped (fun op => op) (Playback.provider m)
+    (fun _ _ => throw "unresolved branch") Fin.elim0).toOption.bind (· ()) == some [false]
+  Playback.need (check (provided.modify 2 (·.map fun m => m.modify 0 (!·)))) "changed stage-two commitment"
   IO.eprintln "Refused a changed stage-two commitment"
   -- Both tapes have the required width. Every all-ones word is
   -- rejected for a population of 30. The all-zeros tape selects 0..15.
   let tape := fun bit => List.replicate (8 * SPOT.challengeBytes 30 16) bit
   let sampleFrom := fun bit => (toBytes (tape bit)).bind (design.stageTwo 11)
-  Playback.need ((sampleFrom true).isNone && check (sent.set! 3 (some (tape true))))
+  Playback.need ((sampleFrom true).isNone && check (provided.set! 3 (some (tape true))))
     "exhausted stage-two sample"
   IO.eprintln "Refused an exhausted stage-two sample"
-  Playback.need ((sampleFrom false).isSome && check (sent.set! 3 (some (tape false))))
+  Playback.need ((sampleFrom false).isSome && check (provided.set! 3 (some (tape false))))
     "different stage-two sample"
   IO.eprintln "Refused a different stage-two sample"
-  Playback.need (check (sent.modify (3+n) (·.map fun m => m.modify 256 (!·)))) "altered Flock proof frame"
+  Playback.need (check (provided.modify (3+n) (·.map fun m => m.modify 256 (!·)))) "altered Flock proof frame"
   IO.println "Refused a changed proof frame"

@@ -9,6 +9,14 @@ namespace Verity.Security
 variable {Run C D I : Type} {runs : List Run} {one : Run → Prop}
   {actual : Run → C} {prohibited : C → Prop} {δ η : Nat}
 
+/-- A shared input has one meaning, regardless of how many children use it. -/
+theorem Proves.at_input {S : Type}
+    {req : Option S} {R : S → Prop} {one : Prop} {s : S}
+    (h : Proves req R one) (read : req = some s) (yes : one) : R s := by
+  obtain ⟨_,eq,ok⟩ := h yes
+  cases Option.some.inj (eq.symm.trans read)
+  exact ok
+
 /-- The exact set condition on the policy. A verifier may implement a
     stricter check. Usefulness needs a supported choice for each workload. -/
 theorem sufficient_iff (feasible target : C → Prop)

@@ -1,3 +1,4 @@
+import evidence.Examples.Rounds.Disclosure
 import evidence.Examples.Rounds.Matrix
 import evidence.Examples.Rounds.Composition
 import verity.protocols.accounting.Attestation
@@ -60,9 +61,6 @@ def combinedGraph (argument := proofGraph) (publish := roots) := do
 def combined (argument := proofGraph) (publish := roots) :=
   (combinedGraph argument publish).bind lower
 
-theorem issued : VerifierRounds proof "V" [(.stageOne,2),(.stageTwo,1)] :=
-  ⟨rfl,rfl,_,_,rfl⟩
-
 theorem workIssued (tiles : List (Fin 4)) :
     VerifierRounds ((lower (work tiles)).toOption.get (by rfl)) "V" [(.salt,8),(.tile,2)] :=
   ⟨rfl,rfl,_,_,rfl⟩
@@ -76,8 +74,10 @@ example : ¬VerifierRounds ((lower registration).toOption.get (by rfl)) "V" [(.s
   have same := congrArg (fun rs => rs.head?.map asksRegistration) ok.2.1
   exact (by decide : some true ≠ some false) same
 
-def wrapped :=
-  (conceal "P" "V" proof issued .blind (fun i m _ => (i == 0) :: m) 1).bind
-    fun a => recurse a (disclose "P" "V")
+def wrapped : Except String (Graph Input 1) := do
+  let check := fun xs => [onStatement readCommitments checkFrames (List.ofFn xs)]
+  let inner := proofBody.pipe (.apply (.compute check) id (.ret Sum.inr))
+  let hidden ← (normalize inner).conceal .blind (fun i m _ => (i == 0) :: m)
+  hidden.recurse (discloseGraph "P" "V")
 
 end Rounds.Examples.Matrix

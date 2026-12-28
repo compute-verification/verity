@@ -15,9 +15,11 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/src"
 git -C .. archive "$revision" experimental/{security/Proofs/Interact,evidence/Constructions/Flock/{Rounds,Session}}.lean |
   tar -x -C "$work/src" --strip-components=1
+# The pinned comparison lemma uses the numbered reference semantics.
+sed -i 's/^import verity.runtime.Runtime$/import evidence.Reference.Round/' "$work/src/security/Proofs/Interact.lean"
 cp evidence/flock/Normalize.lean "$work/src/Run.lean"
-for m in verity/{Dataflow,circuits/Partition,protocols/{Message,Encoding,Round,Dataflow,proof/{Recursion,Normalize,Sampling,SPOT}},runtime/{Runtime,Dataflow,Fixed}} \
-  evidence/Constructions/{Subset,Flock/{Frames,Inlined,Plain}}; do compile "$m"; done
+for m in verity/{Dataflow,circuits/Partition,protocols/{Message,Encoding,Dataflow,Composition,proof/{Normalize,Recursion,Sampling,SPOT}},runtime/Runtime} evidence/Reference/Round \
+  evidence/Examples/Rounds/{Disclosure,Parties} evidence/Constructions/{Subset,Flock/{Frames,Plain}}; do compile "$m"; done
 (
   cd "$work/src"
   for m in security/Proofs/Interact evidence/Constructions/Flock/{Rounds,Session} Run; do compile "$m"; done

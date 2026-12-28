@@ -1,10 +1,52 @@
 # Training calibration
 
-**How much does an inference restriction increase the cost of reaching a specified perplexity?**
-A policy could make the usual training algorithm expensive while leaving a cheaper one untouched.
-We search for that cheaper learner. [Security defines training and states the conjecture](../../experimental/security/README.md#what-counts-as-training).
+**Can a learner reach a target loss while keeping the cumulative local complexity of its computation low?** Start with one trace below. The [enwik8 study](PROTOCOL.md#the-enwik8-continuation-experiment) asks a separate question about one learner across multiple checkpoints. [Security](../../experimental/security/README.md#what-counts-as-training) states both arguments and their open premises.
 
-## Measure progress at a fixed task
+## Local complexity of one trace
+
+From the repository root, with Python 3.12 alone, run
+
+~~~sh
+python calibration/learning/run.py local
+~~~
+
+The learner starts by predicting zero. It fits one constant prediction by majority vote on the labels `101`, reducing the training errors from two to one. Its entire trace has nine bits. In order these are two constants, three labels, the AND and OR of the first two labels, a selection by the third label and the emitted prediction. This example tests accounting. It measures no held-out improvement.
+
+Fix a Boolean program $F$ before seeing the trace $\tau$. A block selects positions in $\tau$. Starting from scratch with input $x$, $F$ must emit both the positions and their correct values within $c$ gates. Cover every position at least once. The [definitions](../../experimental/security/Definitions/README.md#local-complexity-of-one-trace) give two separate optimizations.
+
+| JSON field | Minimum over covers |
+|---|---|
+| `total_bits` | $\Sigma K_F^c(\tau)$, the sum of input lengths. Independent of $k$. |
+| `blocks` | $N_F^{c,k}(\tau)$, the number of blocks when each input has at most $k$ bits. |
+
+A `null` means no cover meets that objective's constraints for this $F$. Every program has its own set of possible outputs. Keep the same $F$ for every block and for all runs compared under that program.
+
+With the default $k=7$, each entry below is the pair `(total_bits, blocks)`.
+
+| $F$ | $c=16$ | $c=18$ | $c=21$ |
+|---|---|---|---|
+| `literal` | (13, 2) | (10, 2) | (10, 2) |
+| `replay` | (13, 2) | (13, 2) | (4, 1) |
+
+**Check the arithmetic.** Both default programs read one selector bit to emit the whole trace, or two to emit its first five or last four bits. Each selector bit costs one branch gate. The whole block emits eight bits for its starting position and length, then nine values.
+
+* `literal` reads all nine values. The whole block takes ten input bits and eighteen gates. With $k=7$ it must use the two halves, even though the minimum total remains ten at $c=18$.
+* `replay` reads the three labels and computes the three selections. It can reuse the prediction wire when emitting the last bit. The whole block takes four input bits and twenty-one gates. At $c=18$ only the two literal halves fit, costing seven plus six input bits.
+
+Change the number of groups of three labels, or sweep the programs and budgets. Each group gets a separate prediction. The output is one JSON object per setting.
+
+~~~sh
+python calibration/learning/run.py local --labels 101001 --program literal replay --c 24 33 --k 5 7 12
+PYTHONPATH=calibration/learning python -m unittest discover -s tests/calibration/learning -p test_local.py
+~~~
+
+[Extend the experiment](PROTOCOL.md#local-complexity) to another trace or program. [The implementation](learning/local.py) solves finite examples exactly for its supported programs. A cheap cover can disprove a proposed lower bound on a successful run. A high cost for a few learners cannot establish one.
+
+## Learning across starting checkpoints
+
+How much does an inference restriction increase the cost of reaching a specified perplexity? A policy could make the usual training algorithm expensive while leaving a cheaper one untouched. The following JAX experiments search for that cheaper learner and test joint operand hardness. Their matrix counts and replay bounds do not measure $\Sigma K$.
+
+### Measure progress at a fixed task
 
 Estimate the **unconstrained pre-training frontier** by varying the architecture,
 optimizer and schedule at matched compute budgets. At each budget take the lowest

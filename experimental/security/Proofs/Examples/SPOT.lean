@@ -1,3 +1,4 @@
+import security.Proofs.Accounting.Declared
 import security.Proofs.Accounting.Compute.Sampling
 import verity.protocols.Verity
 import security.Proofs.Protocols.SPOTSoundness
@@ -54,6 +55,63 @@ theorem overlap :
     change t (1 : Fin 3) = (t (0 : Fin 3) ^^ t (0 : Fin 3)) at a
     change some true = some (t (1 : Fin 3)) at b
     cases e : t (0 : Fin 3) <;> simp [e] at a <;> simp [a] at b
+
+namespace Outputs
+open Accounting
+
+-- Expose both XOR results, each in its own block. Each honest bit is zero.
+private abbrev D : CircuitDescription Op := { d with outputCount := 2, output := Fin.succ }
+private abbrev blocks (b : Fin 3) (g : D.Gate) := g = b
+private def mark (j : Fin 3) (b : Fin 3) := b == j
+private def M (w : Fin 3) := mark (if w = 2 then 2 else 1)
+private def io (w : Fin 3) (g : D.Gate) := some (w != 0 && g == w)
+private def out (w : Fin 3) (i : Fin 2) := w == i.succ
+
+theorem width (j : Fin 3) (hj : j ≠ 0) :
+    hits (List.finRange D.size) (incorrectOutputs D blocks (mark j)) = 1 := by
+  rw [hits.count _ (fun g => g == j)]
+  · revert hj; revert j; decide
+  intro g
+  simp only [incorrectOutputs,mark,beq_iff_eq,CircuitDescription.exits,blocks]
+  refine ⟨fun ⟨b,f,e,_⟩ => e.trans f,fun h => ⟨j,rfl,h,.inl ?_⟩⟩
+  subst g
+  match j with
+  | ⟨0,_⟩ => contradiction
+  | ⟨1,_⟩ => exact ⟨0,rfl⟩
+  | ⟨2,_⟩ => exact ⟨1,rfl⟩
+
+/-- Each allowed set permits changing one bit. Choosing which bit gives
+    three possible tuples (00, 10, 01). A bound of two would be false. -/
+theorem choices :
+    possibilities (fun _ => True) out 4 ∧ ¬ possibilities (fun _ => True) out 2 := by
+  have cap := exfiltration D blocks eval (fun g => ⟨g,rfl⟩)
+    (fun i j _ h k => h.symm.trans k) (E := fun _ => True) io M [mark 1,mark 2]
+  constructor
+  · have h := cap (by intro w _; simp [M]; split <;> simp) (by
+      intro w _ b bad
+      refine Classical.byContradiction fun h => bad ?_
+      refine ⟨fun g => (io w g).getD false,fun _ _ => rfl,?_⟩
+      intro g hg
+      change g = b at hg
+      subst g
+      revert h
+      clear bad
+      match b, w with
+      | ⟨0,_⟩,_ => exact fun _ => trivial
+      | ⟨1,_⟩,⟨0,_⟩ | ⟨1,_⟩,⟨1,_⟩ | ⟨1,_⟩,⟨2,_⟩
+      | ⟨2,_⟩,⟨0,_⟩ | ⟨2,_⟩,⟨1,_⟩ | ⟨2,_⟩,⟨2,_⟩ => simp [M,mark,CircuitDescription.correctAt,io,D,d,eval])
+      (by intro u v _ _; revert u v; decide) out (by intro w _; revert w; decide)
+    simp only [List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,width 1 (by decide),width 2 (by decide)] at h
+    exact h
+  · intro h
+    have bound := h.count [0,1,2] (by decide) (by
+      intro u v _ _ eq
+      exact (by decide : ∀ a b, out a 0 = out b 0 → out a 1 = out b 1 → a = b)
+        u v (congrFun eq 0) (congrFun eq 1))
+    rw [hits.count _ (fun _ => true) (by simp)] at bound
+    exact (by decide : ¬ 3 ≤ 2) bound
+
+end Outputs
 
 -- Each parent has two children. Both designs sample every child with
 -- probability 1/2. They differ when both parents are incorrect.
@@ -317,22 +375,20 @@ theorem exact_bound : accepted testArg = 3 := by
 /-- When the period supplies the same declaration and the four possible
     challenge pairs after each prefix, other checks can only reduce the
     number of positive verdicts. The alignment premise is explicit. -/
-theorem period_upper {g : Protocol Input} {decl : Graph Input 0} {policy : Message → Bool}
+theorem period_upper {g : Graph Input 0} {decl : Graph Input 0} {policy : Message → Bool}
     {child : Graph Input 1} {accounts : List (Graph Input 1)} {n : Nat}
-    (ready : Graph.ofRounds 1 (normalize (proof testArg)).protocol = .ok child)
-    (built : (period "V" decl policy child accounts).bind lower = .ok g)
+    (ready : (normalize (proof testArg)).graph = .ok child)
+    (built : (period "V" decl policy child accounts)= .ok g)
     {H : Type} (prefixes : List H) (prover : Program Op n)
     (input : H × ((Message × Message) × Unit) → RunInputs Input n)
-    (aligned : ∀ l : Rounds.Layout g "V" decl (policyCheck "V" policy :: child :: accounts),
-      ∀ h ∈ prefixes, ∀ w ∈ runs, ∀ m,
-        Program.play g "P" (input (h,w)).input (input (h,w)).reply = .ok m →
-        consistent (· = ([],messages w)) (projected (normalize (proof testArg)) l m)) :
+    (aligned : ∀ h ∈ prefixes, ∀ w ∈ runs, ∀ x log,
+      Selected (input (h,w)) "P" "V" g decl policy child accounts x log →
+      consistent (· = ([],messages w)) (projected (normalize (proof testArg)) log)) :
     hits (prefixes.flatMap fun h => runs.map (Prod.mk h))
-      (fun z => (observe eval g "P" "V" 0 prover (input z)).verdict = some true) ≤
+      (fun z => (observe eval g "P" "V" prover (input z)).verdict = some true) ≤
       prefixes.length * 3 := by
-  obtain ⟨l⟩ := period_layout built
-  have h := period_bound (proof testArg) ready l eval prover prefixes runs input
-    (fun _ => []) (fun _ => True) (fun _ => messages) (aligned l)
+  have h := period_bound (proof testArg) ready built eval prover prefixes runs input
+    (fun _ => []) (fun _ => True) (fun _ => messages) aligned
     (limit := 3) (fun _ _ _ _ => upper testArg checked)
   simpa using h
 

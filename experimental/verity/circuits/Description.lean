@@ -51,10 +51,13 @@ def enters (inside : d.Gate → Prop) (g : d.Gate) : Prop :=
   (inside g ∧ d.computed g = false) ∨
   (¬inside g ∧ ∃ h, inside h ∧ g ∈ d.sources h)
 
+/-- Circuit outputs in the block and values used outside it. -/
+def exits (inside : d.Gate → Prop) (g : d.Gate) : Prop :=
+  inside g ∧ ((∃ i, d.output i = g) ∨ ∃ h, ¬inside h ∧ g ∈ d.sources h)
+
 /-- A wire crossing a block boundary names the same gate on both sides. -/
 def boundary (inside : d.Gate → Prop) (g : d.Gate) : Prop :=
-  d.enters inside g ∨
-  (inside g ∧ ((∃ i, d.output i = g) ∨ ∃ h, ¬inside h ∧ g ∈ d.sources h))
+  d.enters inside g ∨ d.exits inside g
 
 def agrees (fixed : d.PartialTrace) (τ : d.Trace) : Prop :=
   ∀ g v, fixed g = some v → τ g = v

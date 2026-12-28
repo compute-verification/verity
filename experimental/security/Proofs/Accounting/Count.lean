@@ -25,27 +25,34 @@ theorem possibilities.map (h : possibilities E f n) (read : A → B)
 section
 variable {I Y : Type} {index : W → I} {out : W → Y} {N M : Nat}
 
-/-- Each choice permits its own description of the result. -/
+/-- Each choice permits its own set of observations. Charge the choice
+    itself by taking the union, even if the sets have different sizes. -/
+theorem possibilities.sum_choices (labels : List I) (used : ∀ w, E w → index w ∈ labels)
+    (cost : I → Nat)
+    (each : ∀ i, possibilities (fun w => E w ∧ index w = i) out (cost i)) :
+    possibilities E out (labels.map cost).sum := by
+  let codes := fun i => (each i).choose
+  have size (xs : List I) : (xs.flatMap codes).length ≤ (xs.map cost).sum := by
+    induction xs with
+    | nil => simp
+    | cons i xs ih =>
+      rw [List.flatMap_cons,List.length_append,List.map_cons,List.sum_cons]
+      exact Nat.add_le_add (each i).choose_spec.1 ih
+  exact ⟨labels.flatMap codes,size labels,fun w hw => List.mem_flatMap.mpr
+    ⟨_,used w hw,(each (index w)).choose_spec.2 w ⟨hw,rfl⟩⟩⟩
+
 theorem possibilities.by_choice (choices : possibilities E index N)
     (each : ∀ i, (∃ w, E w ∧ index w = i) →
       possibilities (fun w => E w ∧ index w = i) out M) :
     possibilities E out (N*M) := by
-  classical
   obtain ⟨labels,bound,used⟩ := choices
-  have localCap (i : I) : possibilities (fun w => E w ∧ index w = i) out M := by
+  have fixed (i : I) : possibilities (fun w => E w ∧ index w = i) out M := by
     by_cases hit : ∃ w, E w ∧ index w = i
     · exact each i hit
     · exact ⟨[],Nat.zero_le _,fun w hw => False.elim (hit ⟨w,hw⟩)⟩
-  let codes := fun i => (localCap i).choose
-  have size (xs : List I) : (xs.flatMap codes).length ≤ xs.length * M := by
-    induction xs with
-    | nil => simp
-    | cons i xs ih =>
-      rw [List.flatMap_cons,List.length_append,List.length_cons,Nat.succ_mul,Nat.add_comm _ M]
-      exact Nat.add_le_add (localCap i).choose_spec.1 ih
-  exact ⟨labels.flatMap codes,Nat.le_trans (size labels) (Nat.mul_le_mul_right M bound),
-    fun w hw => List.mem_flatMap.mpr
-      ⟨_,used w hw,(localCap (index w)).choose_spec.2 w ⟨hw,rfl⟩⟩⟩
+  obtain ⟨xs,len,mem⟩ := possibilities.sum_choices labels used (fun _ => M) fixed
+  refine ⟨xs,Nat.le_trans len ?_,mem⟩
+  simpa only [List.map_const',List.sum_replicate_nat] using Nat.mul_le_mul_right M bound
 end
 
 theorem patterns (E : W → Prop) (v : W → Fin m → A) (budget : Nat)

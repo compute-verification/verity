@@ -7,12 +7,12 @@ what a protocol would have to establish to use it.
 Suppose a successful training circuit has a collection of operands touching
 at least $G$ gates of MAC work. At a fixed decoder budget $c$, every subset
 costs at least $\beta$ extra bits per distinct source bit. We want a lower
-bound on $N$, the number of occupied Boolean gates.
+bound on $|C|$, the number of computed Boolean gates of the learner.
 
 ## What the proof needs
 
 1. **Materialization.** Identify the selected operands visible in each block.
-   Count each source bit once within a block. Let $V$ be the sum of these
+   Count each source bit once within a block. Let $v$ be the sum of these
    counts. If the protocol measures a declared circuit $\hat C$, justify
    the correspondence with the actual learner $C$ over the full input domain.
 2. **Causality.** Show that every exempt input to the block is supplied by the
@@ -20,14 +20,14 @@ bound on $N$, the number of occupied Boolean gates.
    inputs. Charge all other inputs, including those from incorrect blocks.
 3. **Complexity.** A block of at most $c$ gates is a decoder for everything
    visible in it. If it pays at most $\alpha$ imported bits per occupied gate,
-   [the sum of the local bounds](Rate.lean) gives $\beta V\le\alpha N$.
+   [the sum of the local bounds](Rate.lean) gives $\beta v\le\alpha |C|$.
 
 The remaining step is a **packing bound**. Let $r$ bound the selected work
 per visible source bit, allowing $L$ exceptional gates across all blocks.
-Then $G\le rV+L$. For $r,\alpha>0$,
+Then $G\le rv+L$. For $r,\alpha>0$,
 
 $$
-N\ge\frac{\beta(G-L)}{r\alpha}.
+|C|\ge\frac{\beta(G-L)}{r\alpha}.
 $$
 
 [Lean proves the implication](README.md#from-selected-operand-hardness-to-a-gate-lower-bound).
@@ -38,15 +38,15 @@ demonstrate why a bound on exceptions is necessary.
 
 ## From a cost bound to a verdict
 
-If $N$ counts declared gates, a separate transfer must bound $N$ in terms of
+If the proof counts gates of $\hat C$, a separate transfer must bound $|\hat C|$ in terms of
 actual cost. If the policy grants a fixed import allowance per block, the proof
 bounds the number of blocks. A charge for full blocks then bounds provisioned
 capacity. Neither step follows from training success alone.
 
-Once accounting implies a cost floor for the actual learner above budget $B$,
+Once accounting implies a cost floor for the actual learner above budget $G_{\max}$,
 a positive verdict on prohibited computation requires some accounting claim to
 fail. [The general implication](Frontier.lean) counts these
-errors on the original trials, including refusals. The verifier's randomness
+errors over all runs, including refusals. The verifier's randomness
 and the learning task's starting checkpoints play different roles.
 
 The [dense matrix calculation](../../../../calibration/learning/learning/witnesses/README.md)

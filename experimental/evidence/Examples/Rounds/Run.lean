@@ -41,22 +41,13 @@ private def supply (x : Recording) : Provider Input (Except String) :=
 private def resultIs (g : Protocol Input) (x : Recording) (b : Bool) :=
   (g.results (supply x)).toOption == some [some [b]]
 
--- Compare the graph with the single verifier output of the flat runtime.
-private def agrees (graph : Graph Input 0) (g : Protocol Input) (x : Recording) : Bool :=
-  let direct := runFlow graph (fun op => op) (supply x) (fun _ _ => throw "unexpected choice") Fin.elim0
-  match direct, g.results (supply x) with
-  | .ok out, .ok [verdict] => out () == verdict
-  | _, _ => false
+private def evaluate (graph : Graph Input 0) (x : Recording) :=
+  (runFlow graph (fun op => op) (supply x) (fun _ _ => throw "unexpected choice") Fin.elim0).map (· ())
 
--- Execute each party's projection and compare the complete history.
-private def projects (g : Protocol Input) : Bool := Id.run do
-  let actions := ["P","V","A","N"].flatMap g.project
-  let mut h : History := #[]
-  for (r,i) in actions.mergeSort (fun a b => a.2 ≤ b.2) do
-    if i != h.size then return false
-    let .ok msg := r.run (supply {}) (fun j => h[j]?.join) | return false
-    h := h.push msg
-  return (g.run (supply {})).toOption == some h
+-- The parties produce replies online. Neither path needs a history.
+private def projects (graph : Graph Input 0) (x : Recording) : IO Bool := do
+  let out ← separate graph (fun request => IO.ofExcept (supply x request)) Fin.elim0
+  return (evaluate graph x).toOption == some (out ())
 
 private def samples (ok : Recording → Bool) : Bool :=
   (List.finRange 4).all fun i => [false,true].all fun b =>
@@ -77,18 +68,18 @@ private def check (label : String) (ok : Bool) : IO Unit := do
 
 private def changedOutput (x : Store.Data) := (roots x).modify 128 (!·)
 
-private def exercise (label : String) (argument : Graph Input 1) (g : Protocol Input) : IO Unit := do
+private def exercise (label : String) (argument : Graph Input 1) : IO Unit := do
   let .ok graph := combinedGraph argument | throw (IO.userError "period graph")
-  check s!"{label} graph" (agrees graph g {} && agrees graph g {clock := Store.lateReceipt})
-  check s!"{label} projection" (projects g)
-  check s!"{label} honest samples" (samples fun x => resultIs g x true)
+  for x in [{}, {clock := Store.lateRead}, {network := fun _ => []}] do
+    check s!"{label} projection" (← projects graph x)
+  check s!"{label} honest samples" (samples fun x => (evaluate graph x).toOption == some (some [true]))
   -- Change Y[0] and the corresponding network recording. Either sample
   -- can catch the change. An unsampled change can survive.
-  let .ok altered := combined argument changedOutput | throw (IO.userError "changed output build")
+  let .ok altered := combinedGraph argument changedOutput | throw (IO.userError "changed output build")
   let d := (unpack 192 (changedOutput data)).getD (fun _ => false)
   check s!"{label} changed result" (samples fun x =>
     let checked := x.tile == 0 || (x.stageOne == 0 && x.stageTwo)
-    resultIs altered {x with network := Link.expected d} (!checked))
+    (evaluate altered {x with network := Link.expected d}).toOption == some (some [!checked]))
   IO.println s!"Round {label} passed projection, 64 honest runs and 64 changed-result cases"
 
 def _root_.main : IO Unit := do
@@ -97,11 +88,9 @@ def _root_.main : IO Unit := do
   Rounds.Examples.Declaration.exercise
   Rounds.Examples.Private.exercise
   let .ok g := combined | throw (IO.userError "direct build")
-  let .ok f := wrapped | throw (IO.userError "recursion")
-  let .ok recursive := Graph.ofRounds 1 f | throw (IO.userError "recursive graph")
-  let .ok q := combined recursive | throw (IO.userError "recursive build")
-  exercise "direct" proofGraph g
-  exercise "recursive" recursive q
+  let .ok recursive := wrapped | throw (IO.userError "recursive graph")
+  exercise "direct" proofGraph
+  exercise "recursive" recursive
 
   -- Same proof and PoUW checks. A changed dependency map alone
   -- invalidates accounting, even when it names the same set of tiles.
@@ -156,16 +145,21 @@ def _root_.main : IO Unit := do
     let broken := proof.modify 3 (fun _ => ⟨"P",[1,3],.none,fun _ _ => frame,false⟩)
     let .ok graph := (Graph.ofRounds 1 broken).bind (fun a => combinedGraph a) | throw (IO.userError "broken proof graph")
     let .ok branch := lower graph | throw (IO.userError "broken proof schedule")
-    check "aborted graph" (agrees graph branch {})
+    check "aborted graph" (← projects graph {})
     let replies ← IO.ofExcept (branch.run (supply {}))
     let verdict := frame.map fun _ => [false]
     check "independent branches" (
+      (evaluate graph {}).toOption == some verdict &&
       [1,8,11,19,22,24,31,33,34,35].all (fun i => replies[i]?.join == some [true]) &&
       replies[21]? == some verdict && replies[36]? == some verdict)
 
-  let .ok both := g.followedBy q | throw (IO.userError "two periods")
-  check "fresh measurement each period" (
-    ((both.results twoPeriods).run false).toOption == some ([some [true],some [false]],true))
+  let .ok first := combinedGraph | throw (IO.userError "period one")
+  let .ok second := combinedGraph recursive | throw (IO.userError "period two")
+  let both := first.plug ((second.rewire Sum.inl).plug (.ret fun b : Bool =>
+    if b then .inr () else .inl (.inr ())))
+  let run := runFlow both (fun a => a) twoPeriods (fun _ _ => throw "unexpected choice") Fin.elim0
+  let .ok (answers,true) := run.run false | throw (IO.userError "missing observation")
+  check "fresh measurement each period" (answers false == some [true] && answers true == some [false])
   IO.println "Round passed routing, accounting, sampling, abort and two-period checks"
 
 end Rounds.Examples.Matrix

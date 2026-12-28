@@ -14,16 +14,6 @@ def spotStages {Op : Nat → Type u} (first : Op 1) (commit : Op 2) (second : Op
 
 variable {I : Inputs} {X A R B : Type}
 
-/-- The three rounds before any base proofs in a fixed schedule.
-    The declaration already occupies position zero. -/
-def spotPrefix (p v : Party) (witness : I p X) (first second : I v Message × Nat)
-    (commit : X → Message → Option Message) : Protocol I :=
-  let stages := spotStages (Op := fun n => (Fin n → Nat) → Round I)
-    (fun ids => challenge v (List.ofFn ids) first)
-    (fun ids => reply p witness (ids 1) commit)
-    (fun ids => challenge v (List.ofFn ids) second)
-  (scheduleFlat stages (fun op => op) 1 id).get (by rfl) |>.1
-
 /-- Prepare the exact requests for the base argument. Batching never
     changes the selection. Failure and a successful empty list differ. -/
 def packStatements (batchWidth : Option Nat) (ms : List Message) : Option (List Message) :=

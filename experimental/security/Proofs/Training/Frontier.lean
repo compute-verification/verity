@@ -53,19 +53,6 @@ variable {Op : Nat → Type} {A W I : Type} {n : Nat} (s : Study Op A W I n)
 def values (a : A) (S : Words (s.code a)) (w : W) :=
   s.trace a w ∘ (bits (s.code a) S).get
 
-/-- One cheap joint decoder contradicts hardness for this subset.
-    Constants are already included in the supplied input bits. -/
-theorem cheap_iff (a : A) (S : Words (s.code a)) :
-    (∃ k, 2 * k < (bits (s.code a) S).length ∧
-      (s.given ⟶[s.eval, (fun _ => True), budget, k] s.values a S)) ↔
-    2 * Complexity.K s.eval (fun _ => True) s.given (s.values a S) budget <
-      (bits (s.code a) S).length := by
-  simp only [← Complexity.K_le]
-  constructor
-  · rintro ⟨k, small, costs⟩
-    exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 costs) small
-  · exact fun small => ⟨_, small, Nat.le_refl _⟩
-
 /-- Exact negation. One passing learner suffices. Every collection big
     enough to witness the conjecture must admit a cheap subset. The subset
     and decoder may depend on the collection, but not on the input. -/
@@ -78,7 +65,8 @@ theorem red_iff : ¬s.conjecture ↔
           (s.given ⟶[s.eval, (fun _ => True), budget, k] s.values a S) := by
   classical
   simp only [conjecture, Hardness, Joint, Classical.not_forall, exists_prop,
-    not_exists, not_and, Nat.not_le, Nat.one_mul, s.cheap_iff]
+    not_exists, not_and, Nat.not_le, Nat.one_mul]
+  simp only [and_comm]
   rfl
 
 end Verity.Learning.Enwik8.Study

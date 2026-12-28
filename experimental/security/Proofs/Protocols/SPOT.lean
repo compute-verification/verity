@@ -160,7 +160,7 @@ variable {Op : Nat → Type} {B I : Type} (D : CircuitDescription Op)
 
 /-- Given the same block inputs, computing a gate or copying its correct
     value yields the same assignment. This also verifies the copied gates. -/
-private theorem agree_inside (inside : D.Gate → Prop) (a w : D.Trace)
+theorem agree_inside (inside : D.Gate → Prop) (a w : D.Trace)
     (inputs : ∀ g, D.enters inside g → a g = w g)
     (step : ∀ g, inside g → D.correctAt eval a g ∨ a g = w g)
     (valid : ∀ g, inside g → D.correctAt eval w g)
