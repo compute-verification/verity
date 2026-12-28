@@ -28,7 +28,7 @@ named device; or a `Prop` still to be proved.
 Composition is function application: SPOT takes an argument and a sampling design, and knows nothing of Flock. Core's
 two-stage SPOT takes Flock's session as its argument in `Flock/Argument/Spot/`: `two_stage_core` bounds the runs Core's
 replay of `spot` accepts, in extraction form. Core's `Coverage.sound` does not apply as stated: it assumes the opening
-relation binding, which is false of all openings of a hash commitment (`Spot/Chain.lean`, `not_binding`).
+relation binding, which is false of all openings of a hash commitment (`Spot/NotBinding.lean`, `not_binding`).
 
 This file imports only what the packages share. Each package is a root of the library and builds by name
 (`lake build Proofs.Constructions.Policy`, and so on); no file imports them all. Lean maps every imported file, and one
