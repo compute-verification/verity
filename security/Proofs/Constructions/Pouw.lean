@@ -227,11 +227,14 @@ What no check establishes:
   the operand is committed once, at the declaration, and the ticket reuses that commitment. `tieOf` ignores, and does not
   refuse, a registered value of any other prefix (`Tie.lean:162`). An honest run with its record declared is accepted
   through the graph with positive credit, by the compiled `pearl-prove` (`Prove.played`).
-* **The fixed operands' root is the declaration's, proved for one pass committing one operand**
-  (`weightsRoot_of_declaration`). A pass's root folds the operands its own calls read (`Load.lean:277`); `tieOf` holds
-  the union of the passes' operands to W's `pearl-b/` entries (`Tie.lean:170`); and the passes share the salt
-  (`Check.lean:162`), each keyed by its own root. With several passes or operands the same holds only up to a collision
-  of two salts' streams or two folds of roots, and is not proved here.
+* **The fixed operands' root is the declaration's, proved for one pass** of any number of operands
+  (`weightsRoot_of_declaration_operands`, `salt_of_declaration_operands`; for one operand
+  `weightsRoot_of_declaration`). A pass's root folds the operands its own calls read (`Load.lean:277`) in the operands'
+  order, so it is one for the same roots stated in any order (`weightsRoot_perm`). With several passes, `tieOf` holds
+  only the union of the passes' operands to W's `pearl-b/` entries (`Tie.lean:170`), and the passes share the salt
+  (`Check.lean:162`), each keyed by its own root: that each pass reads all of W's operands then follows only up to two
+  collisions not named here, of `saltOf` at two different roots under one coin, and of the fold of two different sets
+  of roots. Not proved.
 
 ## What the prover chooses
 
