@@ -15,44 +15,47 @@ set_option autoImplicit false
 namespace Constructions.PoUS
 open Rounds Verity
 
-/-- What a deployment fixes and the checks compute. A word is a natural number. `decode salt address
-    word` is the payload word a memory word holds, `digest` commits to a memory word and `commit` to a
-    payload. The checks use no law of them: what a law would exclude, the theorems return. -/
-structure Scheme where
+/-- What a deployment fixes and the checks compute, over any type of values (natural numbers on the
+    wire below). `decode salt address word` is the payload word a memory word holds, `digest` commits
+    to a memory word, and `opens c W` says that the commitment c opens to the payload W. The checks use
+    no law of them: what a law would exclude, the theorems return. -/
+structure Scheme (α : Type) where
   blocks : Nat
   probes : Nat
   /-- The most the attester's clock may advance between an address and its reply. -/
   limit : Nat
-  decode : Nat → Nat → Nat → Option Nat
-  digest : Nat → Nat
-  commit : List Nat → Nat
+  decode : α → Nat → α → Option α
+  digest : α → α
+  opens : α → List α → Bool
   /-- The width in bits of a word on the wire. -/
   width : Nat
 
+variable {α : Type} [DecidableEq α]
+
 /-- The payload a memory holds under a salt: each word decoded at its address. -/
-def payload (S : Scheme) (salt : Nat) (M : List Nat) : Option (List Nat) :=
+def payload (S : Scheme α) (salt : α) (M : List α) : Option (List α) :=
   (M.mapIdx fun i x => S.decode salt i x).mapM id
 
-/-- The setup check: the memory has the declared number of words and decodes to a payload whose
-    commitment is the declared one. -/
-def setupOk (S : Scheme) (c salt : Nat) (M : List Nat) : Bool :=
-  M.length == S.blocks && (payload S salt M).any fun W => S.commit W == c
+/-- The setup check: the memory has the declared number of words and decodes to a payload that the
+    declared commitment opens to. -/
+def setupOk (S : Scheme α) (c salt : α) (M : List α) : Bool :=
+  M.length == S.blocks && (payload S salt M).any (S.opens c)
 
 /-- The attester's test of one probe, on its two clock readings (at the address, at the reply): the
-    reply has the digest published for the address, and came within the limit. It holds the digests,
-    not the memory. -/
-def probeOk (S : Scheme) (table : List Nat) (address reply : Nat) (clock : Nat × Nat) : Bool :=
+    reply has the digest of the memory's word at the address, and came within the limit. It holds the
+    digests, not the memory. -/
+def probeOk (S : Scheme α) (table : List α) (address : Nat) (reply : α) (clock : Nat × Nat) : Bool :=
   table[address]? == some (S.digest reply) && decide (clock.1 ≤ clock.2) && decide (clock.2 ≤ clock.1 + S.limit)
 
 /-- One probe as the checks read it. -/
-structure Probe where
+structure Probe (α : Type) where
   address : Nat
-  reply : Nat
+  reply : α
   clock : Nat × Nat
 
 /-- **The check**, on the values of a whole run: setup, the declared number of probes, each probe's
     test against the digests of the memory setup accepted. -/
-def checks (S : Scheme) (c salt : Nat) (M : List Nat) (ps : List Probe) : Bool :=
+def checks (S : Scheme α) (c salt : α) (M : List α) (ps : List (Probe α)) : Bool :=
   setupOk S c salt M && ps.length == S.probes &&
     ps.all fun p => probeOk S (M.map S.digest) p.address p.reply p.clock
 
@@ -69,19 +72,19 @@ def decN (w : Nat) : Nat → Message → List Nat
 def dec (w : Nat) (m : Message) : List Nat := decN w m.length m
 
 /-- The verifier's setup turn: it goes on only with a memory that passes the setup check. -/
-def admit (S : Scheme) : List (List Nat) → Option Message
+def admit (S : Scheme Nat) : List (List Nat) → Option Message
   | [[c], salt :: M] => if setupOk S c salt M then some [true] else none
   | _ => none
 
 /-- The attester's bit: its test of the probe that the last two messages are, against the digests of
     the memory setup accepted. The test reads that memory through its digests alone. -/
-def timely (S : Scheme) (clock : Nat × Nat) (ms : List (List Nat)) : Bool :=
+def timely (S : Scheme Nat) (clock : Nat × Nat) (ms : List (List Nat)) : Bool :=
   match ms[1]?, ms[ms.length - 2]?, ms[ms.length - 1]? with
   | some (_ :: M), some [a], some [r] => probeOk S (M.map S.digest) a r clock
   | _, _, _ => false
 
 /-- The verifier's verdict: every probe's bit is there and true. -/
-def verdict (S : Scheme) (ms : List (List Nat)) : Bool :=
+def verdict (S : Scheme Nat) (ms : List (List Nat)) : Bool :=
   ms.length == 3 + 3 * S.probes && (List.range S.probes).all fun j => ms[5 + 3 * j]? == some [1]
 
 /-- **The honest prover**: its next message after the messages so far. It holds the salt and the
@@ -105,34 +108,34 @@ def chain {I : Inputs} : (k : Nat) → List (∀ n, Action I n) → Dataflow (Ac
   | k, a :: as => .step (a (k+1)) (Vector.ofFn id) (chain (k+1) as)
 
 /-- A message of the prover: the honest one. An arbitrary prover replaces it. -/
-def proverTurn (S : Scheme) (p : Party) (n : Nat) : Action Ask n :=
+def proverTurn (S : Scheme Nat) (p : Party) (n : Nat) : Action Ask n :=
   ⟨p,.ask (.store p),fun st xs => (honest st.1 st.2 (xs.map (dec S.width))).map (enc S.width)⟩
 
-def admitTurn (S : Scheme) (v : Party) (n : Nat) : Action Ask n :=
+def admitTurn (S : Scheme Nat) (v : Party) (n : Nat) : Action Ask n :=
   ⟨v,.none,fun _ xs => admit S (xs.map (dec S.width))⟩
 
 /-- The attester's address: a fresh word. -/
-def addressTurn (S : Scheme) (a : Party) (n : Nat) : Action Ask n :=
+def addressTurn (S : Scheme Nat) (a : Party) (n : Nat) : Action Ask n :=
   ⟨a,.ask (.address a),fun bits _ => if bits.length = S.width then some bits else none⟩
 
 /-- The attester reads its clock once the reply is there, and sends its bit. -/
-def testTurn (S : Scheme) (a : Party) (n : Nat) : Action Ask n :=
+def testTurn (S : Scheme Nat) (a : Party) (n : Nat) : Action Ask n :=
   ⟨a,.ask (.clock a),fun clock xs => some [timely S clock (xs.map (dec S.width))]⟩
 
 /-- The turns before the verdict: setup, its check, the probes. -/
-def turns (S : Scheme) (p a v : Party) : List (∀ n, Action Ask n) :=
+def turns (S : Scheme Nat) (p a v : Party) : List (∀ n, Action Ask n) :=
   [proverTurn S p,admitTurn S v] ++
     (List.replicate S.probes [addressTurn S a,proverTurn S p,testTurn S a]).flatten
 
 /-- **The protocol as a graph**: setup, the probes one after another, the verdict. -/
-def graph (S : Scheme) (p a v : Party) : Graph Ask 1 :=
+def graph (S : Scheme Nat) (p a v : Party) : Graph Ask 1 :=
   chain 0 (turns S p a v ++ [fun _ => .test v fun xs => verdict S (xs.map (dec S.width))])
 
 /-- Core's own graph of the probes (`Rounds.pous`), at this library's messages: the memory's digests
     are its input, each reply reads its address alone, and the attester's and the verifier's
     conjunctions close it. It holds no setup. `graph` is the setup and then these probes, with every
     turn reading all the earlier messages. -/
-def coreProbes (S : Scheme) (p a v : Party) : Graph Ask 1 :=
+def coreProbes (S : Scheme Nat) (p a v : Party) : Graph Ask 1 :=
   Rounds.pous p a v S.probes (.store p) (fun _ => (.address a,S.width)) (fun _ => .clock a)
     (fun st m => match dec S.width m with
       | [i] => st.2[i]?.map fun x => enc S.width [x]
