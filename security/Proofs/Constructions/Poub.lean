@@ -11,7 +11,9 @@ import Proofs.Constructions.Poub.AcceptSession
 import Proofs.Constructions.Poub.AcceptLog
 import Proofs.Constructions.Poub.Rank
 import Proofs.Constructions.Poub.Witness
-import Proofs.Constructions.Poub.Adapter
+import Proofs.Constructions.Poub.Graph
+import Proofs.Constructions.Poub.Strategy
+import Proofs.Constructions.Poub.Example
 
 /-!
 # PoUB, proof of useful bandwidth
