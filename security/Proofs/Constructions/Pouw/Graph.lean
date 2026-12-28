@@ -59,10 +59,32 @@ def registered (value : String) (e : TieEntry) : Json :=
   Json.mkObj (("value", .str value) ::
     e.map fun (k, x) => (k, match x with | .str s => .str s | .nat n => .num ⟨n, 0⟩))
 
+/-- A record's entry of value `v`, where that is a string with a tie's prefix. -/
+def tieKeyOf (v : Option Json) (e : Json) : Option (String × Json) :=
+  match v with
+  | some (.str v) => if TIE_PREFIXES.any (fun t => v.startsWith t) then some (v, e) else none
+  | _ => none
+
+/-- A record's entry as `tieOf` reads it: its value, where that is a string with a tie's prefix. -/
+def tieKey (e : Json) : Option (String × Json) :=
+  tieKeyOf (match e with | .obj _ => get? e "value" | _ => none) e
+
+/-- The calls' entries the boundary computes: the deployed `tieEntries` on the ticket's manifests as loaded under the
+coins, less any that `tieOf` would read as a fixed operand's. -/
+def windowCalls (coins : EpochCoins) (manifests : List Json) (rounds : Option (List Nat)) : List Json :=
+  (((do
+    let passes ← manifests.mapM fun m => (load coins m).toOption.map (m, ·)
+    (tieEntries passes rounds false).toOption).getD []).map fun (v, e) => registered v e).filter fun e =>
+      !((tieKey e).any fun (kv : String × Json) => kv.1.startsWith "pearl-b/")
+
+/-- The entries a declaration's record registers. -/
+def declaredEntries (declared : Json) : Array Json :=
+  match get? declared "registered" with | some (.arr es) => es | _ => #[]
+
 /-- **The window record the check reads, assembled by the boundary.** The declaration carries the record's header and
 its fixed operands' entries (`pearl-b/`), all free of the salt. The calls' entries (`pearl-a/`, `pearl-y/`) are computed
-here by the deployed `tieEntries` from the ticket's manifests, loaded under the coins; nothing the ticket sends is read
-as an entry.
+here by the deployed `tieEntries` from the ticket's manifests, loaded under the coins (`windowCalls`); nothing the
+ticket sends is read as an entry, and no computed entry as a fixed operand's.
 
 **A change to the protocol's boundary, by name: the record is assembled.** A call's entry hashes the salt and holds the
 ticket's roots (`Tie.lean:140`, `Tie.lean:141`), so no record with calls precedes the first challenge; and `tieOf`
@@ -70,24 +92,8 @@ ticket's roots (`Tie.lean:140`, `Tie.lean:141`), so no record with calls precede
 operand first stated after the salt. The deployed record's header also holds the salt; this one omits it, and its digest
 is not the deployed record's. -/
 def windowOf (declared : Json) (coins : EpochCoins) (manifests : List Json) (rounds : Option (List Nat)) : Json :=
-  let calls : List Json := ((do
-    let passes ← manifests.mapM fun m => (load coins m).toOption.map (m, ·)
-    (tieEntries passes rounds false).toOption).getD []).map fun (v, e) => registered v e
-  let own := match get? declared "registered" with | some (.arr es) => es | _ => #[]
   Json.mkObj [("format", (get? declared "format").getD .null), ("window", (get? declared "window").getD .null),
-    ("registered", .arr (calls.toArray ++ own))]
-
-/-- The (operand, root) pairs a record's declared part registers: its `pearl-b/{id}` entries' ids and roots. -/
-def declaredRoots (declared : Json) : List (Nat × ByteArray) :=
-  match get? declared "registered" with
-  | some (.arr es) => es.toList.filterMap fun e =>
-    match get? e "value", get? e "root" with
-    | some (.str v), some (.str r) =>
-      if v.startsWith "pearl-b/" then
-        ((v.splitOn "/")[1]?.bind (·.toNat?)).map fun id => (id, (PouwCommit.pyFromHex r).toOption.getD .empty)
-      else none
-    | _, _ => none
-  | _ => []
+    ("registered", .arr ((windowCalls coins manifests rounds).toArray ++ declaredEntries declared))]
 
 /-- The deployed check's input: its parameters, the declaration's fields, the salt's coins, the ticket's manifests and
 the sample's source, the window record assembled from the declaration's part (`windowOf`). -/

@@ -46,6 +46,8 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 * `Sample.lean` (a root of its own): the second challenge, `SampleUniform` and `sound_of_sampleUniform`.
 * `General.lean` (a root of its own): every prover of Core's execution (`Rounds.Execution.Strategy`) is a Pearl+
   `Strategy` on `pearl` (`Strategy.ofGeneral`, `runs_of_general`), and `sound_play`, the bound for all of them.
+* `Declared.lean`, `Weights.lean`: what the deployed `tieOf` accepts of a version-2 record (`tieOf_holds`), and that a
+  one-pass, one-operand run's operand is the one its declaration registers (`declared_operand`, `Declares.unique`).
 * `Ordered.lean` (a root of its own): in a log of `play`, the ticket's turn is the prover's first and the openings' its
   second (`turns_of_indexed`).
 * `Example.lean`: the test instance under the check, by evaluation, and `sound_credit_of_ticketFirst`'s hypotheses met
@@ -90,8 +92,10 @@ Headlines:
 * `sound_tied`: `sound` with the salt `Coins.saltAt` of the first challenge and the passes' fixed operands' root, or a
   collision among the messages hashed in checking the salt coin's openings (`CoinCollision`).
 * `sound_of_sampleUniform`: `sound` over a uniform second challenge of `L` bytes, under `SampleUniform`.
-* `sound_of_weightsDeclared`: `sound_tied` for a declaration with a version-2 record and one retained pass, the salt a
-  function of the declaration and the first challenge alone, under `WeightsDeclared`.
+* `salt_of_declaration`: two accepted runs at one first challenge whose declarations hold the same version-2 record,
+  each of one pass committing one fixed operand (`OneOperandPass`), have the same salt, or `CoinCollision`: the salt is a
+  function of the declaration and the first challenge. From `weightsRoot_of_declaration`, which reads the deployed
+  `tieOf` and `load` (`Declared.lean`, `Weights.lean`).
 * `sound_credit`: the scalar summary of `sound`, the bound on the published number (`CreditClaim`).
 
 What each headline for the graph rests on, by kind:
@@ -101,8 +105,6 @@ What each headline for the graph rests on, by kind:
 * an exhibited collision, a disjunct and not an assumption: `Rewound` (two of the strategy's openings) in `sound`, and
   `CoinCollision` (the salt coin's openings) in `salt_tied` and `sound_tied`;
 * an idealized primitive: `SampleUniform`, in `sound_of_sampleUniform` alone; `sound` itself is over uniform tickets;
-* a lemma about the deployed check not proved here, taken as a named hypothesis: `WeightsDeclared`, in
-  `sound_of_weightsDeclared`, evaluated on the honest run with its record by `pearl-prove`;
 * a conjecture on the cost of computations: none is stated here;
 * a restriction on the prover's computation: none. `sound` is for every `Strategy`.
 
@@ -215,12 +217,11 @@ What no check establishes:
   the operand is committed once, at the declaration, and the ticket reuses that commitment. `tieOf` ignores, and does not
   refuse, a registered value of any other prefix (`Tie.lean:162`). An honest run with its record declared is accepted
   through the graph with positive credit, by the compiled `pearl-prove` (`Prove.played`).
-* **That the fixed operands' root is the declaration's is not proved.** A pass's root folds the operands its own calls
-  read (`Load.lean:277`); `tieOf` holds the union of the passes' operands to W's `pearl-b/` entries (`Tie.lean:170`); and
-  the passes share the salt (`Check.lean:162`), each keyed by its own root. So every pass reads all of W's operands unless
-  two salts' streams or two folds of roots collide. The lemma that would make the salt a function of the declaration and
-  the challenge alone is `WeightsDeclared` (`Salt.lean`), stated for one retained pass, where no collision enters, and
-  taken as a hypothesis by `sound_of_weightsDeclared`.
+* **The fixed operands' root is the declaration's, proved for one pass committing one operand**
+  (`weightsRoot_of_declaration`). A pass's root folds the operands its own calls read (`Load.lean:277`); `tieOf` holds
+  the union of the passes' operands to W's `pearl-b/` entries (`Tie.lean:170`); and the passes share the salt
+  (`Check.lean:162`), each keyed by its own root. With several passes or operands the same holds only up to a collision
+  of two salts' streams or two folds of roots, and is not proved here.
 
 ## What the prover chooses
 
