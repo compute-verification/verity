@@ -144,7 +144,7 @@ PYTHONPATH=calibration/learning python -m unittest discover -s tests/calibration
 PYTHONPATH=calibration/learning python tests/calibration/learning/lean_local.py
 ~~~
 
-The check compares every wire and prediction of the three-group learner with `whole` on all 512 datasets. It accounts for the extra advice bit on input and the length prefix on output. For each of the six rows in the table above, Lean proves that the selected covers attain the reported input and block budgets. These are upper bounds. The [Python tests](../../tests/calibration/learning/test_local.py) independently enumerate covers on small examples to check minimality.
+The check compares every wire and prediction of the three-group learner with `whole` on all 512 datasets. It accounts for the advice frame and output length. On the same 512 draws it checks that `triple` gives the same predictions at exactly $(10,4,30,12)$. For each of the six rows in the table above, Lean proves that the selected covers attain the reported input and block budgets. These are upper bounds. The [Python tests](../../tests/calibration/learning/test_local.py) independently enumerate covers on small examples to check minimality.
 
 **Supply a new computation**
 
@@ -195,5 +195,12 @@ For the built-in `repeat` program, a leading bit selects literal data or one rep
 ## Matrix experiments
 
 The [enwik8 study](PROTOCOL.md) measures perplexity and compute at matched starting checkpoints. Its [JAX programs and commands](learning/experiments/README.md) test the [all-operand conjecture](../../experimental/security/Proofs/Training/Conjecture.md). Tensor counts and replay estimates cannot be entered as `ic`, $\Sigma K$ or $N$.
+
+**Full learning test suite.** Use a full checkout with Python 3.12, Lean 4.34.0, JAX 0.8.1 and Optax 0.2.6. The matrix tests also read the repository’s Python `verity/` library and `calibration/hardware/cards/`. The two small examples above need neither JAX nor Optax.
+
+~~~sh
+JAX_PLATFORMS=cpu PYTHONPATH=.:calibration/learning:library/ml:library/circuits:integrations/jax \
+  python -m unittest discover -s tests/calibration/learning
+~~~
 
 See [Security](../../experimental/security/README.md#what-counts-as-training) for the conditions under which each measurement could support an exclusion argument.
