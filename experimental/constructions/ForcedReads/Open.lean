@@ -277,18 +277,22 @@ def OtherSeeds {N n R Z Q D k Load space b : Nat} (M : Fin (N*n) → Fin Q) (H0 
 /-! The writer across passes. -/
 
 /-- **Open: the count's decode is the run's codec.** ONE execution: in every pass, what a decode call
-    returns at a pair's word (`Device.decodes`: the data the pass's writer or device has for the write
-    the pair's key is a key of) is the data the run's codec carries to that word (`schemeRun`: the data
-    of the device of the pass that made the write). `headline` is proved without it: where it fails,
-    the count's decode call is not the inverse of the codec the verifier checks with. To prove: it
-    holds when, for each key number u that a write drew before pass p, pass p's writer gives
-    `prior M u = some (dataRun u, saltRun u)`; that needs `origin (upTo passes p) u = origin
-    passes.flatten u` for each key u drawn by the end of pass p. A writer may be any function, so this
-    restricts no device: it says which writer a run's pass has. Its caller is `headline`, in its `fixed`. -/
+    made when the device has put out some of its words returns at a pair's word (`Device.decodes`: the
+    data the pass's writer or device has for the write the pair's key is a key of) is the data the
+    run's codec carries to that word (`schemeRun`: the data of the device of the pass that made the
+    write). `headline` is proved without it: where it fails, the count's decode call is not the inverse
+    of the codec the verifier checks with. To prove: it holds when, for each key number u that a write
+    drew before pass p, pass p's writer gives `prior M u = some (dataRun u, saltRun u)`. That needs
+    `origin (upTo passes p) u = origin passes.flatten u` for each key u drawn by the end of pass p (by
+    `origins_append` and `track_writes`), that `passOf` is the pass of a key, and, for a write of the
+    pass itself, that its data is out once a key of it is drawn (`keysBy` against `writeAt`). A writer
+    may be any function, so this restricts no device: it says which writer a run's pass has. Its
+    caller is `headline`, in its `fixed`. -/
 def WritersAgree {N n R Z Q D k Load space b : Nat} (M : Fin (N*n) → Fin Q) (H0 : Fin Z × Fin Q → Fin D)
     (passes : List (List Event)) (sts : List (Stage N n R Z Q D k Load space b)) (slots : 0 < N*n) : Prop :=
   ∀ (p : Nat) (st : Stage N n R Z Q D k Load space b), sts[p]? = some st →
-    ∀ (sent : List Nat) (σ : Fin (N*n)) (B : Nat), st.dev.decodes (upTo passes p) M sent σ = some B →
+    ∀ (sent : List Nat) (σ : Fin (N*n)) (B : Nat), sent <+: (st.dev.ends st.z H0 (upTo passes p) slots (M,st.v)).sent →
+      st.dev.decodes (upTo passes p) M sent σ = some B →
       B = dataRun M H0 passes sts slots (origin passes.flatten (σ.val % n))
 
 end Verity.ForcedReads
