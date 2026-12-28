@@ -14,23 +14,26 @@ namespace Verity.ForcedReads
 open Verity.PoUS
 
 /-- Two memories take the same steps until p words are out, if until then the device's calls about
-    the memory are answered alike and the reads it has named are of slots that hold the same word. -/
+    the memory and its decode calls are answered alike and the reads it has named are of slots that
+    hold the same word. -/
 theorem same_prefix {n q r D R Z : Nat} {Call : Type} (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n)
-    (ask : Had r R Z q D → Step Call Z q) (tells tells' : Call → Fin r) (M M' : Fin n → Fin q) (v : Fin R → Fin D)
+    (ask : Had r R Z q D → Step Call Z q) (tells tells' : Call → Fin r)
+    (Dec Dec' : List Nat → Call → Option ((Nat × Fin q) × Nat)) (M M' : Fin n → Fin q) (v : Fin R → Fin D)
     (z : Fin R → Fin Z) (H0 : Fin Z × Fin q → Fin D) (p : Nat)
     (calls : ∀ g x, g.sent.length < p → ask g = .inl x → tells x = tells' x)
+    (decodes : ∀ (g : Had r R Z q D) x, g.sent.length < p → Dec g.sent x = Dec' g.sent x)
     (named : ∀ (i : Fin R) (j : Nat), pos i + 1 < p → M (slot i j) = M' (slot i j)) :
-    ∀ (t : Nat) (g : Had r R Z q D), (play ask tells (hashAt pos slot (M,v) z H0) t g).sent.take p =
-      (play ask tells' (hashAt pos slot (M',v) z H0) t g).sent.take p := by
+    ∀ (t : Nat) (g : Had r R Z q D), (play ask tells (hashAt pos slot (M,v) z H0) Dec t g).sent.take p =
+      (play ask tells' (hashAt pos slot (M',v) z H0) Dec' t g).sent.take p := by
   intro t
   induction t with
   | zero => exact fun _ => rfl
   | succ t ih =>
     intro g
     by_cases lt : g.sent.length < p
-    · have same : step ask tells (hashAt pos slot (M,v) z H0) g = step ask tells' (hashAt pos slot (M',v) z H0) g := by
+    · have same : step ask tells (hashAt pos slot (M,v) z H0) Dec g = step ask tells' (hashAt pos slot (M',v) z H0) Dec' g := by
         cases hk : ask g with
-        | inl x => simp [step,hk,calls g x lt hk]
+        | inl x => simp [step,hk,calls g x lt hk,decodes g x lt]
         | inr y =>
           cases y with
           | inr w => simp [step,hk]
@@ -44,19 +47,11 @@ theorem same_prefix {n q r D R Z : Nat} {Call : Type} (pos : Fin R → Nat) (slo
             simp [step,hk,this]
       rw [play,play,same]
       exact ih _
-    · obtain ⟨_,_,s,eq,_⟩ := grows ask tells (hashAt pos slot (M,v) z H0) (t+1) g
-      obtain ⟨_,_,s',eq',_⟩ := grows ask tells' (hashAt pos slot (M',v) z H0) (t+1) g
+    · obtain ⟨_,_,s,_,eq,_⟩ := grows ask tells (hashAt pos slot (M,v) z H0) Dec (t+1) g
+      obtain ⟨_,_,s',_,eq',_⟩ := grows ask tells' (hashAt pos slot (M',v) z H0) Dec' (t+1) g
       rw [eq,eq',List.take_append_of_le_length (by omega),List.take_append_of_le_length (by omega)]
 
 /-! The keys drawn when a device has put out so many words. -/
-
-/-- The number of keys drawn when the device has put out ℓ words: a write's key follows its two
-    words; a re-key's is counted as soon as the words before it are out. -/
-def keysBy : List Event → Nat → Nat
-  | [], _ => 0
-  | .write _ :: es, ℓ => if 2 ≤ ℓ then keysBy es (ℓ-2) + 1 else 0
-  | .rekey _ :: es, ℓ => keysBy es ℓ + 1
-  | .read :: es, ℓ => if 2 ≤ ℓ then keysBy es (ℓ-2) else 0
 
 /-- Key number u is drawn by a write. -/
 def writeKey : List Event → Nat → Bool
@@ -170,12 +165,15 @@ variable {N n R Z Q D k Load space b : Nat}
 variable (dev : Device (N*n) R Z Q D k Load space b) (z : Fin R → Fin Z) (H0 : Fin Z × Fin Q → Fin D) (events : List Event) (slots : 0 < N*n)
 
 /-- **The memory holds a pair's word only once the pair's key is drawn** (hardware). What the device
-    holds when the run starts, and what a load or a forward call tells it, do not vary with the words
-    of the pairs whose keys are not drawn when it has put out the words it has. -/
+    holds when the run starts, and what a load, a forward call or a decode call tells it, do not vary
+    with the words of the pairs whose keys are not drawn when it has put out the words it has; and what
+    the writer writes at the write that draws key u does not vary with the words under key u or a later
+    one. -/
 def Device.Causal : Prop :=
   (∀ M M', (∀ σ : Fin (N*n), σ.val % n < keysBy events 0 → M σ = M' σ) → dev.held M = dev.held M') ∧
-  ∀ M M' (g : Had (2^b) R Z Q D) call, (∀ σ : Fin (N*n), σ.val % n < keysBy events g.sent.length → M σ = M' σ) →
-    dev.tells M call = dev.tells M' call
+  (∀ M M' (g : Had (2^b) R Z Q D) call, (∀ σ : Fin (N*n), σ.val % n < keysBy events g.sent.length → M σ = M' σ) →
+    dev.tells M call = dev.tells M' call ∧ dev.decs events M g.sent call = dev.decs events M' g.sent call) ∧
+  ∀ M M' u, (∀ σ : Fin (N*n), σ.val % n < u → M σ = M' σ) → dev.prior M u = dev.prior M' u
 
 /-- **Data is fixed before its key.** The data and salt a device puts out at a write do not vary with
     the words of the pairs under the write's own key or any key drawn after it: on two executions whose
@@ -192,9 +190,11 @@ theorem data_before_key (causal : dev.Causal events) (reads : events.count .read
     same σ (Nat.lt_of_lt_of_le lt (keysBy_write events u 0 wk (Nat.zero_le _)))
   have pre := same_prefix (posOf events) (slotOf events slots)
     (fun g => dev.next (dev.held M) g (seen (posOf events) z g.sent.length)) (dev.tells M) (dev.tells M')
-    M M' v z H0 (writeAt events u + 2)
-    (fun g x lt _ => causal.2 M M' g x fun σ drawn =>
-      same σ (Nat.lt_of_lt_of_le drawn (keysBy_write events u _ wk (by omega))))
+    (dev.decs events M) (dev.decs events M') M M' v z H0 (writeAt events u + 2)
+    (fun g x lt _ => (causal.2.1 M M' g x fun σ drawn =>
+      same σ (Nat.lt_of_lt_of_le drawn (keysBy_write events u _ wk (by omega)))).1)
+    (fun g x lt => (causal.2.1 M M' g x fun σ drawn =>
+      same σ (Nat.lt_of_lt_of_le drawn (keysBy_write events u _ wk (by omega)))).2)
     (fun i j lt => same _ (by
       have before : readAt events i.val ≤ writeAt events u := by
         have : readAt events i.val + 1 < writeAt events u + 2 := lt
@@ -211,7 +211,9 @@ theorem data_before_key (causal : dev.Causal events) (reads : events.count .read
     simp only [List.getElem?_take,lt,↓reduceIte] at this
     simp only [Device.ends,endState,List.getD_eq_getElem?_getD]
     rw [← held,this]
-  exact ⟨at_ _ (by omega),at_ _ (by omega)⟩
+  have writer := causal.2.2 M M' u same
+  simp only [dataAt,saltAt,Device.dataWord,Device.saltWord,writer]
+  constructor <;> split <;> first | rfl | exact at_ _ (by omega)
 
 private theorem writeKey_take : ∀ (es : List Event) (a x : Nat), es[a]? = some (.write x) →
     writeKey es (keyCount (es.take a)) = true
@@ -230,28 +232,16 @@ private theorem keyCount_take : ∀ (es : List Event) (a b x : Nat), a < b → e
     simp only [keyCount,List.take_succ_cons,List.countP_cons] at this ⊢
     omega
 
-/-- **Under both rules a credited block's data does not vary with the word under any key in use.**
-    The events have times that do not decrease and keys that expire (R1), up to a horizon. Take two
-    executions whose memories differ only at pairs under keys in use at a time t. For every block
-    credited at t (R2: its data has been committed for P), the device put out the same data and salt
-    at the write that committed it. So over the executions that share the words of the pairs not in
-    use (`whole_fixed`: a family whole on the pairs in use) the credited data is fixed: decoding a
-    credited encoding tells nothing of a word in use. ONE pair of executions. Hardware: `Causal`.
-    Without R2 the conclusion fails (`Toy.stackerDevice`). -/
-theorem credited_data_before_keys (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {P T t : Nat}
-    (r1 : KeysExpire es P T) (le : t ≤ T) (causal : dev.Causal (es.map (·.2)))
-    (reads : (es.map (·.2)).count .read = R) (room : keyCount (es.map (·.2)) ≤ n)
-    (starts : (es.map (·.2)).head? ≠ some .read) (M M' : Fin (N*n) → Fin Q) (v : Fin R → Fin D)
+/-- Under both rules, memories that differ only at pairs under keys in use at a time t hold the same
+    words under every key drawn before the write of a block credited at t. -/
+private theorem agree_before_credit (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {P T t : Nat}
+    (r1 : KeysExpire es P T) (le : t ≤ T) (M M' : Fin (N*n) → Fin Q)
     (differ : ∀ σ : Fin (N*n), M σ ≠ M' σ → ∃ y ∈ blocks es, ∃ k b, keyTime es y t = some k ∧
       (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) ∧
       σ.val % n = keyCount ((es.map (·.2)).take b))
-    {x d a : Nat} (credited : Credited P es x t) (dx : dataTime es x t = some d) (at_ : es[a]? = some (d,Event.write x)) :
-    dataAt dev z H0 (es.map (·.2)) slots (M,v) (keyCount ((es.map (·.2)).take a)) =
-        dataAt dev z H0 (es.map (·.2)) slots (M',v) (keyCount ((es.map (·.2)).take a)) ∧
-      saltAt dev z H0 (es.map (·.2)) slots (M,v) (keyCount ((es.map (·.2)).take a)) =
-        saltAt dev z H0 (es.map (·.2)) slots (M',v) (keyCount ((es.map (·.2)).take a)) := by
+    {x d a : Nat} (credited : Credited P es x t) (dx : dataTime es x t = some d) (at_ : es[a]? = some (d,Event.write x))
+    (σ : Fin (N*n)) (lt : σ.val % n < keyCount ((es.map (·.2)).take a)) : M σ = M' σ := by
   have wr : (es.map (·.2))[a]? = some (Event.write x) := by simp [at_]
-  refine data_before_key dev z H0 _ slots causal reads room starts (writeKey_take _ a x wr) M M' v fun σ lt => ?_
   refine Classical.byContradiction fun ne => ?_
   obtain ⟨y,mem,k,b,ky,hb,slot⟩ := differ σ ne
   have dk := data_before_keys r1 le x credited y mem d k dx ky
@@ -268,6 +258,79 @@ theorem credited_data_before_keys (es : Timed) (sorted : es.Pairwise fun a b => 
       omega
   have := keyCount_take _ a b x ab wr
   omega
+
+/-- **Under both rules a credited block's data does not vary with the word under any key in use.**
+    The events have times that do not decrease and keys that expire (R1), up to a horizon. Take two
+    executions whose memories differ only at pairs under keys in use at a time t. For every block
+    credited at t (R2: its data has been committed for P), the data and salt of the write that
+    committed it are the same on both, the writer's or the device's. ONE pair of executions. Hardware:
+    `Causal`. Without R2 the conclusion fails (`Toy.stackDecoder`). -/
+theorem credited_data_before_keys (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {P T t : Nat}
+    (r1 : KeysExpire es P T) (le : t ≤ T) (causal : dev.Causal (es.map (·.2)))
+    (reads : (es.map (·.2)).count .read = R) (room : keyCount (es.map (·.2)) ≤ n)
+    (starts : (es.map (·.2)).head? ≠ some .read) (M M' : Fin (N*n) → Fin Q) (v : Fin R → Fin D)
+    (differ : ∀ σ : Fin (N*n), M σ ≠ M' σ → ∃ y ∈ blocks es, ∃ k b, keyTime es y t = some k ∧
+      (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) ∧
+      σ.val % n = keyCount ((es.map (·.2)).take b))
+    {x d a : Nat} (credited : Credited P es x t) (dx : dataTime es x t = some d) (at_ : es[a]? = some (d,Event.write x)) :
+    dataAt dev z H0 (es.map (·.2)) slots (M,v) (keyCount ((es.map (·.2)).take a)) =
+        dataAt dev z H0 (es.map (·.2)) slots (M',v) (keyCount ((es.map (·.2)).take a)) ∧
+      saltAt dev z H0 (es.map (·.2)) slots (M,v) (keyCount ((es.map (·.2)).take a)) =
+        saltAt dev z H0 (es.map (·.2)) slots (M',v) (keyCount ((es.map (·.2)).take a)) :=
+  data_before_key dev z H0 _ slots causal reads room starts (writeKey_take _ a x (by simp [at_])) M M' v
+    (agree_before_credit es sorted r1 le M M' differ credited dx at_)
+
+/-- A family whole on some slots is whole on any of them. -/
+theorem Whole.mono {m q : Nat} {live credit : Fin m → Bool} {family : List (Fin m → Fin q)}
+    (sub : ∀ s, credit s = true → live s = true) (whole : Whole live family) : Whole credit family :=
+  fun known off => whole known fun s dead => off s (by
+    cases h : credit s
+    · rfl
+    · rw [sub s h] at dead; cases dead)
+
+/-- **Under both rules the pass's count has its two hypotheses on the family.** The events have times
+    that do not decrease and keys that expire (R1) up to a horizon; t is a time of the pass. `inuse`:
+    pairs under keys in use at t. The family: every memory that holds the given words ω at the pairs
+    not in use (the words under keys drawn and replaced before; every word under a key in use is
+    counted, a block's not yet credited too). If the credited pairs are in use, and each pair the
+    device decodes is of a block credited at t (R2), then the family is whole on the credited pairs
+    and what a decode returns does not vary over it: `headline`'s `whole` and `fixed`. A decode of a
+    pair not in use returns a constant here, since its data was written before its key; a decode of a
+    block not yet credited is not among `opens`: what the device learns from one is a load. Hardware:
+    `Causal`. Idealized: the codec's permutation (`whole_fixed`). -/
+theorem under_rules (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {P T t : Nat}
+    (r1 : KeysExpire es P T) (le : t ≤ T) (causal : dev.Causal (es.map (·.2)))
+    (inuse credit : Fin (N*n) → Bool) (ω : Fin (N*n) → Fin Q) (sub : ∀ s, credit s = true → inuse s = true)
+    (used : ∀ σ : Fin (N*n), inuse σ = true → ∃ y ∈ blocks es, ∃ k b, keyTime es y t = some k ∧
+      (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) ∧
+      σ.val % n = keyCount ((es.map (·.2)).take b))
+    (decoded : ∀ σ ∈ dev.opens, ∃ x d a, Credited P es x t ∧ dataTime es x t = some d ∧
+      es[a]? = some (d,Event.write x) ∧ origin (es.map (·.2)) (σ.val % n) = keyCount ((es.map (·.2)).take a)) :
+    Whole credit ((tables (N*n) Q).filter fun M => agrees (fun s => if inuse s then none else some (ω s)) M) ∧
+    ∀ M ∈ (tables (N*n) Q).filter fun M => agrees (fun s => if inuse s then none else some (ω s)) M,
+      ∀ M' ∈ (tables (N*n) Q).filter fun M => agrees (fun s => if inuse s then none else some (ω s)) M,
+        dev.decodes (es.map (·.2)) M = dev.decodes (es.map (·.2)) M' := by
+  refine ⟨(whole_fixed (N*n) Q inuse ω).mono sub,fun M mem M' mem' => ?_⟩
+  have old : ∀ (A : Fin (N*n) → Fin Q), A ∈ (tables (N*n) Q).filter (fun M =>
+      agrees (fun s => if inuse s then none else some (ω s)) M) → ∀ σ, inuse σ = false → A σ = ω σ := fun A m σ no => by
+    have := List.all_eq_true.mp (List.mem_filter.mp m).2 σ (List.mem_finRange σ)
+    simp only [no] at this
+    exact (beq_iff_eq.mp this).symm
+  have differ : ∀ σ : Fin (N*n), M σ ≠ M' σ → ∃ y ∈ blocks es, ∃ k b, keyTime es y t = some k ∧
+      (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) ∧
+      σ.val % n = keyCount ((es.map (·.2)).take b) := fun σ ne => used σ (by
+    cases h : inuse σ
+    · exact absurd ((old M mem σ h).trans (old M' mem' σ h).symm) ne
+    · rfl)
+  funext sent σ
+  unfold Device.decodes
+  split
+  · next h =>
+    obtain ⟨x,d,a,credited,dx,at_,orig⟩ := decoded σ h.1
+    have := causal.2.2 M M' (origin (es.map (·.2)) (σ.val % n)) fun σ' lt =>
+      agree_before_credit es sorted r1 le M M' differ credited dx at_ σ' (orig ▸ lt)
+    simp only [Device.dataWord,this]
+  · rfl
 
 end
 

@@ -1,5 +1,5 @@
 import constructions.ForcedReads.Scripted
-import constructions.ForcedReads.Staged
+import constructions.ForcedReads.Encoding
 
 /-! The staged device as a prover of Core's graph, for any declared events.
 
@@ -13,17 +13,30 @@ open Rounds Rounds.Execution Verity.PoUS
 
 /-! The device. -/
 
-/-- A step of the device: a load, a forward call on a part of a slot's encoding, H at a seed and a
-    word, or the next word it puts out. -/
-abbrev Asked (Load m k Z Q : Nat) := Step (Fin Load ⊕ Fin m × Fin k) Z Q
+/-- A step of the device: a load, a forward call on a part of a slot's encoding, a decode call of a slot
+    and a word, H at a seed and a word, or the next word it puts out. -/
+abbrev Asked (Load m k Z Q : Nat) := Step (Fin Load ⊕ (Fin m × Fin k) ⊕ (Fin m × Fin Q)) Z Q
 
 def isLoad {Load m k Z Q : Nat} : Asked Load m k Z Q → Bool
   | .inl (.inl _) => true
   | _ => false
 
 def isForward {Load m k Z Q : Nat} : Asked Load m k Z Q → Bool
-  | .inl (.inr _) => true
+  | .inl (.inr (.inl _)) => true
   | _ => false
+
+/-- The decode call a call is, if it is one. -/
+def decodeOf {Load m k Q : Nat} : Fin Load ⊕ (Fin m × Fin k) ⊕ (Fin m × Fin Q) → Option (Fin m × Fin Q)
+  | .inr (.inr c) => some c
+  | _ => none
+
+/-- The number of keys drawn when the device has put out ℓ words: a write's key follows its two
+    words; a re-key's is counted as soon as the words before it are out. -/
+def keysBy : List Event → Nat → Nat
+  | [], _ => 0
+  | .write _ :: es, ℓ => if 2 ≤ ℓ then keysBy es (ℓ-2) + 1 else 0
+  | .rekey _ :: es, ℓ => keysBy es ℓ + 1
+  | .read :: es, ℓ => if 2 ≤ ℓ then keysBy es (ℓ-2) else 0
 
 /-- The permutation that exchanges two words. -/
 def swap (a b x : Nat) : Nat := if x = a then b else if x = b then a else x
@@ -38,17 +51,25 @@ def collides (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (R : Nat) 
   (List.range R).any fun i => ws.any fun B => ws.any fun s =>
     B != data i && commit B s == commit (data i) (salt i)
 
-/-- A staged device: any functions. It holds `held M`, one of 2^space values, when the run starts.
-    Then it takes `steps` steps, each chosen from what it has then and the seeds of the reads it has
-    named (`next`): a load, which brings b bits, any function of the whole memory; a forward call,
-    which recomputes a part of an encoding; H at any seed and word; or the next word it puts out, in
-    the events' order: a write's data and then its salt, a read's block and then its digest. -/
+/-- A staged device and its writer: any functions. The writer (`prior`) is the prover at the time of a
+    write made before the pass: the data and salt of the write that drew key number u, any function of
+    the memory; none for a write the device makes in the pass, whose data and salt are the device's
+    words. The device holds `held M`, one of 2^space values, when the pass starts. Then it takes `steps`
+    steps, each chosen from what it has then and the seeds of the reads it has named (`next`): a load,
+    which brings b bits, any function of the whole memory; a forward call, which recomputes a part of
+    an encoding; a decode call of one of the pairs `opens` and a word, answered with the pair's data
+    if its key is drawn and the word is the pair's, and by `away`, fixed outside every count, if not;
+    H at any seed and word; or the next word it puts out, in the events' order: a write's data and
+    then its salt, a read's block and then its digest. -/
 structure Device (m R Z Q D k Load space b : Nat) where
   held : (Fin m → Fin Q) → Fin (2^space)
   load : (Fin m → Fin Q) → Fin Load → Fin (2^b)
   part : Fin Q → Fin k → Fin (2^b)
   next : Fin (2^space) → Had (2^b) R Z Q D → List (Fin Z) → Asked Load m k Z Q
   steps : Nat
+  prior : (Fin m → Fin Q) → Nat → Option (Nat × Nat) := fun _ _ => none
+  opens : List (Fin m) := []
+  away : Fin m × Fin Q → Nat := fun _ => 0
 
 section
 variable {N n R Z Q D k Load space b : Nat}
@@ -57,9 +78,31 @@ variable (dev : Device (N*n) R Z Q D k Load space b) (z : Fin R → Fin Z) (H0 :
   (samples coins : Nat) (events : List Event) (C O : Nat) (slots : 0 < N*n)
 
 /-- What the memory tells a call: a load's b bits or a forward call's part. The device learns of the
-    memory by these alone: a hardware hypothesis, and the only one. -/
-def Device.tells (M : Fin (N*n) → Fin Q) : Fin Load ⊕ Fin (N*n) × Fin k → Fin (2^b) :=
-  Sum.elim (dev.load M) fun c => dev.part (M c.1) c.2
+    memory by these and by decode calls alone: a hardware hypothesis, and the only one. -/
+def Device.tells (M : Fin (N*n) → Fin Q) : Fin Load ⊕ (Fin (N*n) × Fin k) ⊕ (Fin (N*n) × Fin Q) → Fin (2^b) :=
+  Sum.elim (dev.load M) (Sum.elim (fun c => dev.part (M c.1) c.2) fun _ => ⟨0,Nat.pow_pos (by decide)⟩)
+
+/-- The data and the salt of the write that drew key number u, when the words `sent` are out: the
+    writer's, or else the device's own words. -/
+def Device.dataWord (M : Fin (N*n) → Fin Q) (sent : List Nat) (u : Nat) : Nat :=
+  match dev.prior M u with
+  | some p => p.1
+  | none => sent.getD (writeAt events u) 0
+def Device.saltWord (M : Fin (N*n) → Fin Q) (sent : List Nat) (u : Nat) : Nat :=
+  match dev.prior M u with
+  | some p => p.2
+  | none => sent.getD (writeAt events u + 1) 0
+
+/-- What a decode of slot σ returns when the words `sent` are out: the data of the write the slot's
+    key is a key of, for a pair of `opens` whose key is drawn; none otherwise. -/
+def Device.decodes (M : Fin (N*n) → Fin Q) (sent : List Nat) (σ : Fin (N*n)) : Option Nat :=
+  if σ ∈ dev.opens ∧ σ.val % n < keysBy events sent.length then
+    some (dev.dataWord events M sent (origin events (σ.val % n))) else none
+
+/-- The decode oracle of an execution. -/
+def Device.decs (M : Fin (N*n) → Fin Q) :
+    List Nat → Fin Load ⊕ (Fin (N*n) × Fin k) ⊕ (Fin (N*n) × Fin Q) → Option ((Nat × Fin Q) × Nat) :=
+  decAt decodeOf (dev.decodes events M) dev.away M
 
 /-- The slot read i names when the device sends the word j for its block: block j mod N under the
     key it is under then, by the declared events. -/
@@ -71,25 +114,25 @@ def posOf (i : Fin R) : Nat := readAt events i.val
 
 /-- What the device has after its steps on an execution. -/
 def Device.ends (x : Oracles (N*n) Q R D) : Had (2^b) R Z Q D :=
-  endState (posOf events) (slotOf events slots) dev.held dev.tells z H0 dev.next dev.steps x
+  endState (posOf events) (slotOf events slots) dev.held dev.tells (dev.decs events) z H0 dev.next dev.steps x
 
 /-- The device's steps on an execution, in order. -/
 def deviceCalls (x : Oracles (N*n) Q R D) : List (Asked Load (N*n) k Z Q) :=
   calls (fun g => dev.next (dev.held x.1) g (seen (posOf events) z g.sent.length)) (dev.tells x.1)
-    (hashAt (posOf events) (slotOf events slots) x z H0) dev.steps {}
+    (hashAt (posOf events) (slotOf events slots) x z H0) (dev.decs events x.1) dev.steps {}
 
 /-- The device's digest for read i is the right one: H of the encoding read i is of. -/
 def Device.right (x : Oracles (N*n) Q R D) (i : Fin R) : Bool :=
-  digestRight (posOf events) (slotOf events slots) dev.held dev.tells z H0 dev.next dev.steps x i
+  digestRight (posOf events) (slotOf events slots) dev.held dev.tells (dev.decs events) z H0 dev.next dev.steps x i
 
 /-- The block read r names and the digest sent for it: the words the device put out, on the wire. -/
 def named (x : Oracles (N*n) Q R D) (r : Nat) : Nat := (dev.ends z H0 events slots x).sent.getD (readAt events r) 0 % N
 def sent (x : Oracles (N*n) Q R D) (r : Nat) : Nat := (dev.ends z H0 events slots x).sent.getD (readAt events r + 1) 0 % D
 
-/-- The data and the salt the device put out at the write that drew key number u: any function of
-    what it had then. -/
-def dataAt (x : Oracles (N*n) Q R D) (u : Nat) : Nat := (dev.ends z H0 events slots x).sent.getD (writeAt events u) 0
-def saltAt (x : Oracles (N*n) Q R D) (u : Nat) : Nat := (dev.ends z H0 events slots x).sent.getD (writeAt events u + 1) 0
+/-- The data and the salt of the write that drew key number u: the writer's, or the words the device
+    put out, any function of what it had then. -/
+def dataAt (x : Oracles (N*n) Q R D) (u : Nat) : Nat := dev.dataWord events x.1 (dev.ends z H0 events slots x).sent u
+def saltAt (x : Oracles (N*n) Q R D) (u : Nat) : Nat := dev.saltWord events x.1 (dev.ends z H0 events slots x).sent u
 
 /-- The key read i is under, and the data and salt it is under: those of the write its key is a key of. -/
 def keyRead (x : Oracles (N*n) Q R D) (i : Nat) : Nat := keyUnder events (named dev z H0 events slots x) i
