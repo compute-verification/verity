@@ -1,4 +1,5 @@
 import Proofs.Flock.Argument.Complete.Honest
+import evidence.Constructions.Flock.Challenge
 
 /-!
 # The verdict on the honest run
@@ -11,19 +12,6 @@ namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument
 open Rounds (Message)
-
-theorem toBytes_ofFn {n : ℕ} (c : Fin n → Bool) (h : n % 8 = 0) : toBytes (List.ofFn c) = some (bytesOfBits c) := by
-  have hsz : (List.ofFn c).toArray.size = n := by simp
-  unfold toBytes
-  dsimp only
-  rw [ite_eq_left (by rw [hsz]; exact h)]
-  congr 1
-  have e : (fun i : Fin (List.ofFn c).toArray.size => (List.ofFn c).toArray[i]) = fun i => c (Fin.cast hsz i) := by
-    funext i
-    simp only [Fin.getElem_fin, List.getElem_toArray, List.getElem_ofFn]
-    rfl
-  rw [e]
-  exact bytesOfBits_cast hsz c
 
 theorem toBytes_ofBytes (b : ByteArray) : toBytes (ofBytes b) = some b := by
   unfold ofBytes
