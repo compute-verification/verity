@@ -51,10 +51,12 @@ The [CPU example](../../../calibration/learning/README.md#local-complexity-of-on
 Fix a bit program $F$, a work limit $c$ per copy, a finite experiment and an input rule $x$. On draw $w$, the task $Q(w,y)$ judges the answer $y$. The program sees only $x(w)$ and its own fixed advice. Repeated draws carry their full weight.
 
 1. Choose one advice string $z$ before sampling. The first copy receives the length of $z$, then $z$ and $x(w)$.
-2. Each copy emits its contribution to $y$, followed by payloads for successive future copies. Each field starts with its [encoded length](../../verity/circuits/ProgramCode.lean). The first payload goes to the next copy, the second to the copy after that, and so on. An empty payload reserves a position and can cause a copy to run on empty input. Each recipient reads the concatenated payloads in sender order. Concatenate the answer fields in that same order.
+2. Each copy emits its contribution to $y$, followed by payloads for successive future copies. Each field starts with its [encoded length](../../verity/circuits/ProgramCode.lean). The first payload goes to the next copy, the second to the copy after that, and so on. An empty payload reserves a position for a later sender. If the inbox is still empty when its turn arrives, the run cannot succeed. The same deterministic program already consumed a nonempty first input. Each recipient reads the concatenated payloads in sender order. Concatenate the answer fields in that same order.
 3. Stop when no deliveries remain. Every copy must halt, consume its entire input and spend at most $c$ on NANDs, tests and emitted bits, including lengths. A failure earns no success.
 
 [IC_le](InputComplexity.lean) asks whether some fixed $z$ solves $Q$ on at least $t$ draws using at most $K$ total input bits **on each of those draws**. Count the first input and every delivered payload, including repeated deliveries. The [execution is deterministic](../Proofs/InputComplexity.lean) given $F,c,z,x(w)$. No external choice of wiring or stopping time is available.
+
+[Search](../Proofs/InputComplexity/Search.lean) computes this minimum through a specified budget. [The CPU example](../../../calibration/learning/README.md#input-complexity-of-a-task) uses `minimumThrough`. An unsuccessful bounded search leaves larger budgets open. The bound is exact even if a program could keep sending forever. Every successful copy consumes at least one bit, so $K$ total input bits suffice to limit the run to $K$ copies.
 
 This model supplies $x(w)$ all at once. Applying it to an interactive protocol requires justifying the input rule, including when challenges become available. The [transfer theorem](../README.md#from-forced-work-to-an-input-bound) uses a fixed choice of which results the two tasks inspect.
 
@@ -67,6 +69,8 @@ Fix a family of runs $\Omega$ and the available inputs $X$. In Lean, `E` often n
 | $X\xrightarrow{c,k}Y$ | One fixed circuit with at most $c$ computed gates recovers $Y$ using $X$ and $k$ extra bits per run. |
 | $X\xrightarrow{\infty,0}Y$ | [Equal $X$](Causality.lean) implies equal $Y$ across the family. Recovery is unrestricted, even for histories without a bit encoding. |
 | $X\not\xrightarrow{c,k}Y$ | No such circuit works on the whole family. |
+
+**Subtraction.** [Supplying required results](../Proofs/Complexity/Subtract.lean) can save gates, incoming bits or a combination of both. The [receiver example](../README.md#what-else-can-a-prover-do-while-answering-the-verifier) illustrates when that limits the number of private results.
 
 **Composition.** Fix the same gate basis and family $\Omega$ throughout. [Complexity.compose](../Proofs/Complexity.lean) proves
 

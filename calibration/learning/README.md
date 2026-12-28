@@ -1,10 +1,60 @@
 # Training calibration
 
-**Can a learner reach a target loss while keeping the cumulative local complexity of its computation low?** Start with one trace below. The [enwik8 study](PROTOCOL.md#the-enwik8-continuation-experiment) asks a separate question about one learner across multiple checkpoints. [Security](../../experimental/security/README.md#what-counts-as-training) states both arguments and their open premises.
+**How much information does a learner need to reach a fixed target, given a limit on local computation?** Start with a learner that fits one binary prediction to each group of three labels. The best prediction for each group is its majority. The two CPU experiments use the same learning rule and ask different questions.
+
+| Question | Command | What varies in the minimization? |
+|---|---|---|
+| How many input bits let copies of one program solve the task across datasets? | [`task`](#input-complexity-of-a-task) | One advice string fixed before seeing the data |
+| How many input bits reproduce the intermediate values on a particular run? | [`local`](#local-complexity-of-one-trace) | The blocks covering the trace and the input to each block |
+
+Fix the program $F$ and work limit $c$ before each comparison. Each executed NAND, conditional and emitted bit costs one unit. Repeat the measurement for other choices of $F,c$. A small value exhibits a cheap way to solve that problem. A large value for one $F$ does not rule out a different program.
+
+Run commands from the repository root. Neither CPU experiment requires a dataset, Python packages or a GPU. The [enwik8 experiments](#matrix-experiments) study a separate conjecture about recovering operands across starting checkpoints.
+
+## Input complexity of a task
+
+Use Python 3.12 and [Lean 4.34.0](../../experimental/lean-toolchain) on `PATH`. The command builds the Lean dependencies in a temporary directory. It prints one JSON object per setting.
+
+~~~sh
+python calibration/learning/run.py task
+~~~
+
+Each draw supplies nine labels. Score an answer as correct if it gives the three optimal predictions, in order. By default the same strategy must succeed on **all 512 datasets**. Every copy runs the same $F$ with at most $c$ work. The first receives the advice length, advice and labels. Later copies receive exactly what earlier copies send them.
+
+`ic` is the least total number of input bits sufficient on each of at least `t` successful draws. Count the entire first input and every subsequent delivery. Failed runs stay in the denominator. A `null` rules out every budget through `max_input` (default 21). Larger budgets remain open.
+
+| $F$ | $c=26$ | $c=28$ | $c=29$ |
+|---|---|---|---|
+| `whole` | 10 | 10 | 10 |
+| `choice` | `null` | 21 | 13 |
+
+* **Why 10?** `whole` takes nine labels and one bit encoding empty advice. Its scan uses six NANDs per group. Sending three predictions and their length costs eight more units, for 26 work.
+* **Why 21?** The one-bit advice and its length cost four bits in total. At $c=28$, `choice` can fit the first group and send a two-bit tag and the remaining six labels to another copy. The copies use 28 and 19 work. Their inputs cost $13+8=21$ bits.
+* **Why 13?** At $c=29$, changing the advice selects one copy. Three tests, eighteen NANDs and eight output bits fit. There is no second delivery.
+
+Try relaxing the target. With empty advice, `choice` predicts the first label of each group. This works on six of the eight triples, hence $6^3=216$ datasets. The following prints 10 and then `null`.
+
+~~~sh
+python calibration/learning/run.py task --program choice --c 9 --t 216 217 --max-input 10
+~~~
+
+### Change the task
+
+Edit [Task.lean](Task.lean). The scorer can accept several answers on one draw.
+
+1. Choose `draws`, the information `x` a learner gets on each draw (here `id`), the Boolean predicate `success` and the target `t` before searching. A draw can include labels withheld from `x`. Repeated draws increase their weight.
+2. Write $F$ as a [`Program.Description`](../../experimental/verity/circuits/ProgramCode.lean). Use `read` for inputs, `reply` for a final contribution and `emit` for a contribution followed by messages. Each field needs a length. The [delivery rule](../../experimental/security/Definitions/README.md#input-complexity-of-a-task) determines recipients and order. Do not select a program separately for each draw.
+3. Pass `minimumThrough F c K draws x success t` the largest input budget $K$ to search. For a new experiment, update the program names, population size and CLI defaults in [task.py](learning/task.py) and [the tests](../../tests/calibration/learning/test_task.py). Start small. Advice enumeration is exponential in $K$ minus the shortest task input length.
+
+[Lean proves](../../experimental/security/Proofs/InputComplexity/Search.lean) that the first feasible budget is the minimum in [`IC_le`](../../experimental/security/Definitions/InputComplexity.lean). The command evaluates the algorithm. The theorem does not certify a choice of training objective or the numerical result of an external process.
+
+~~~sh
+python -S -m unittest discover -s tests/calibration/learning -p test_task.py
+~~~
 
 ## Local complexity of one trace
 
-From the repository root, with Python 3.12 alone, run
+With Python 3.12 alone, run
 
 ~~~sh
 python calibration/learning/run.py local
@@ -40,283 +90,62 @@ python calibration/learning/run.py local --labels 101001 --program literal repla
 PYTHONPATH=calibration/learning python -m unittest discover -s tests/calibration/learning -p test_local.py
 ~~~
 
-[Extend the experiment](PROTOCOL.md#local-complexity) to another trace or program. [The implementation](learning/local.py) solves finite examples exactly for its supported programs. A cheap cover can disprove a proposed lower bound on a successful run. A high cost for a few learners cannot establish one.
+### Extend the trace experiment
 
-## Learning across starting checkpoints
-
-How much does an inference restriction increase the cost of reaching a specified perplexity? A policy could make the usual training algorithm expensive while leaving a cheaper one untouched. The following JAX experiments search for that cheaper learner and test joint operand hardness. Their matrix counts and replay bounds do not measure $\Sigma K$.
-
-### Measure progress at a fixed task
-
-Estimate the **unconstrained pre-training frontier** by varying the architecture,
-optimizer and schedule at matched compute budgets. At each budget take the lowest
-held-out byte perplexity we can replicate. A checkpoint's **equivalent pre-training
-compute** $E$ is the budget at which this frontier reaches its perplexity.
-
-$$
-\text{Effective compute gain}= E_{\rm final}/E_{\rm start}-1.
-$$
-
-The +10%, +100% and +1,000% tasks ask for the perplexity attainable at
-$1.1E_{\rm start}$, $2E_{\rm start}$ and $11E_{\rm start}$. Keep actual spending
-separate. A short continuation can close a gap left by a weak starting schedule.
-Repeat at equal pre-training cost with a [cooled start](PROTOCOL.md#starting-checkpoint-control).
-
-On enwik8 we screen eight recipes, replicate the best two and freeze the
-[frontier estimates](PROTOCOL.md#matched-reference-frontier-enwik8-jax-v2).
-Select a continuation on the search panel. Confirm it on eight fresh starts.
-Each of ten estimates must give at least seven hits. Leave comparisons outside
-the measured range unresolved when they could change the verdict.
-
-## Try to break the all-operand conjecture
-
-The [conjecture](../../experimental/security/README.md#the-all-operand-conjecture)
-requires a minimum amount of work on jointly hard weights, activations and
-running sums. To refute it, exhibit a successful learner and bound the work
-touched by every possible hard collection. A [replay from small adapter
-factors](../../experimental/security/Proofs/Training/Conjecture.md) can do this without enumerating subsets.
-
-### Inspect a program on CPU
-
-From the repository root after [installing the JAX training extra](../../integrations/jax/README.md), run
+[`learning/local.py`](learning/local.py) optimizes covers for a restricted family of programs. To cross-check it with the [Lean Boolean evaluator](../../experimental/verity/circuits/ProgramCode.lean) and [span encoding](../../experimental/security/Definitions/LocalComplexity.lean), put Lean 4.34.0 on PATH and run this from the repository root.
 
 ~~~sh
-out=$(mktemp -d)
-python calibration/learning/run.py build --output "$out/run" --lock lora-4x6,0.003,17 --lock scale-norm,0.01,27
-python calibration/learning/run.py replay-bound "$out/run"
+PYTHONPATH=calibration/learning python tests/calibration/learning/lean_local.py
 ~~~
 
-The first command captures a compact circuit description without data or a
-GPU. The second [bounds the work](PROTOCOL.md#test-joint-hardness) a jointly
-hard collection could touch. Compare `conditional_gate_cap` with `trial_floor`.
-A smaller cap is evidence against the conjecture **only if** the same circuit
-passes the task and the replay, source counts and reuse assumptions hold.
+**Supply a new computation**
 
-## Inspect a learning algorithm
-
-Start with [the JAX frontend](../../integrations/jax/README.md) and its installation
-commands. A [learner](learning/programs/functional.py) takes a scalar objective and
-an Optax transformation. It returns a function of the initial parameters and
-optimizer state, frozen inputs and a sequence of batches. A single scan returns
-the final state and the loss at each update. Both tracing and training call that
-function.
+1. Fix the learning task, success threshold, trace layout, candidate programs $F$ and grid of $c,k$ before evaluating the learner. Varying a public shape changes the program. Compare learners at matched shapes or charge the shape to the input.
+2. Record every gate value in execution order, including input gates and unused gates. For a closed [Boolean program](../../experimental/verity/circuits/ProgramCode.lean), include the two constants, every read and every executed NAND. A conditional or output uses an earlier wire. For an actual interactive prover use [its recorded trace](../../experimental/security/Proofs/Period.lean). The task score and trace must describe the same run.
+3. Pass a file containing one line of zeros and ones, with its predeclared bit length. For example, the following reproduces the eleven-bit example without running the learner.
 
 ~~~sh
-cd calibration/learning
-out=$(mktemp -d)
-python run.py structure full scale scale-norm-4bit spread gqa experts gru distill rollout --steps 128 --output "$out"
-python run.py structure full --width 4 --depth 1 --context 2 --batch 1 --steps 1024 --circuit --output "$out"
+dir=$(mktemp -d)
+printf '01101101101\n' > "$dir/trace"
+python calibration/learning/run.py local --trace "$dir/trace" --length 11 --program literal replay --c 20 26 --k 8
 ~~~
 
-The [recipes](learning/experiments/jax_training.py) compose a shared
-[byte decoder](learning/programs/decoder.py) with parameter updates, objectives
-and optimizers. Each JSON line in `evaluations.jsonl` indexes a compressed tensor
-graph. The graph retains one copy of each loop body and records its multiplicity.
+**Change the learner while holding $F$ fixed.** Swap the order of the two NANDs that invert the first two labels. This fits the same predictor on every triple. For `101`, two intermediate bits change. The [test](../../tests/calibration/learning/test_local.py) checks both programs. Try the second trace.
 
 ~~~sh
-python - "$out" <<'PY'
-import json, sys
-from pathlib import Path
-from learning import corpus
-from verity_jax import glue
-
-root = Path(sys.argv[1])
-run = next(r for r in map(json.loads, (root / "evaluations.jsonl").open()) if r["recipe"] == "scale")
-report = corpus.read(root, "jaxprs", run["graph"])
-product = next(n for n in report["nodes"] if "matrix" in n)
-print(product["matrix"], product["repeats"], glue(report, *product["inputs"]))
-PY
+printf '01101110101\n' > "$dir/other"
+python calibration/learning/run.py local --trace "$dir/other" --length 11 --program replay --c 26 --k 8
 ~~~
 
-**Circuit scope.** The second command compiles the indexed Transformer,
-including embedding lookup, causal attention, normalization, tanh GELU,
-cross-entropy, backpropagation, clipping and AdamW. The checkpoint, initial
-optimizer state and batches are inputs. The scan returns the final state and
-losses. At this tiny shape, 570 static sites describe 1,024 steps and
-297,084,022,784 Boolean gates. This is a count for the FP32 reference circuit.
-On one repeated-byte enwik8 update the reference and JAX losses both rounded
-to 5.5178432. The largest absolute output difference was $1.86\times10^{-8}$.
-The [numerical tests](../../tests/integrations/jax/test_learning.py) use synthetic inputs.
+The original trace needs four input bits and one block. The second needs fifteen input bits and two blocks. The whole-trace option in `replay` emits the inversion of the first label first, so the second trace requires both literal halves. Adding the other order to $F$ could change the answer. This sensitivity is why calibration must specify $F$ and test several implementations of the same task.
 
-Use `structure` alone to study tensor dependencies. For example, at width 32,
-depth 6, batch 2 and context 16, the dense and grouped-query decoders each
-use 8,454,144 MACs per update. The GRU uses 4,325,376 across 579 matrix calls,
-versus 111 calls for dense. A four-action rollout uses 30,457,344 MACs.
-These counts include backward products. They leave the cost of routing,
-normalization, optimizer arithmetic and other operations open.
+For a file, supply the task score separately. Keep traces and cover inputs private. The JAX `structure` command gives tensor dependencies and counts. A complete Boolean trace for that computation still requires evaluating its Boolean gates in a specified order. A list of tensor values, MAC operands or model outputs alone cannot substitute for it.
 
-**Training check.** With `REPO_RUN_DATA` set to the private development directory,
-run the following from this directory.
+**Add a reference program**
 
-~~~sh
-python run.py fit full scale scale-norm-4bit spread rollout --pretrain 128 --steps 32 --seed 0
+Each entry yielded by `programs(length)` specifies one finite $F$. A prefix of $x$ chooses a leaf by binary branching. The leaf consumes exactly its payload, evaluates its gates and sends the addressed values. Unused branches halt. There is no free block index.
+
+For example, add the following entry inside `programs` to let $F$ emit either a literal word or two copies of the same word. The only prior information is an even length. Run it with `--program twice` on an even-length input.
+
+~~~python
+if length and length % 2 == 0:
+    half = length // 2
+    refs = tuple(range(2, 2 + half))
+    yield "twice", {
+        "0": Leaf(length, ((0, tuple(range(2, 2 + length))),)),
+        "1": Leaf(half, ((0, refs + refs),)),
+    }
 ~~~
 
-Each recipe starts from the same dense AdamW checkpoint and fresh optimizer state.
-Pre-training uses the first 72 million bytes and continuation uses the next 18
-million. Reported byte perplexities use a fixed panel from the search half of
-validation. The JAX sampler and initialization differ from the historical
-PyTorch frontier. Recalibrate before assigning equivalent pre-training compute.
-The `enwik8-jax-v2` frontier and continuation records are versioned together.
-The pre-migration programs and measurement protocol are archived in
-[the previous checkout](https://github.com/compute-verification/verity/tree/a817d14ad5b/calibration/learning).
+* `Leaf(reads, spans, gates)` numbers constants zero and one as wires 0 and 1, followed by payload wires and then computed wires. Each gate takes a pair of references and computes NAND. Reuse a reference to share a result.
+* A span is an absolute start and a tuple of output wire indices. Use sorted, nonempty spans and merge adjacent spans. Different leaves may overlap. Each reached conditional, NAND and output bit costs one unit of work. The output includes the encoded start and length of every span.
+* Every payload wire must occur directly in at least one output position. This restriction makes the candidate input at a leaf unique if it exists. The solver reads off that candidate and checks **all** emitted values. It charges the selector and payload anew on every use. This supports a subset of Lean programs.
+* `blocks(F, trace)` enumerates every matching nonempty block. `optimum` tries every way to cover the first uncovered position and caches the residual problems. The worst case is exponential. It returns a cost and the selected blocks, or `None` for an impossible cover. Omitting leaves or pruning the search would turn the costs into upper bounds and make a failed search inconclusive.
 
-## Query full-sized training algorithms
+For the built-in `repeat` program, a leading bit selects literal data or one repeated bit for each block. Test a new $F$ on matching and mismatching traces, and compare the optimizer with [exhaustive enumeration](../../tests/calibration/learning/test_local.py). Keep $F$ fixed across those tests.
 
-The [ML library](../../library/ml/README.md) defines models and objectives.
-These commands trace abstract inputs, compile Boolean circuits and query the
-saved dataset on CPU. They require the [JAX installation](../../integrations/jax/README.md).
-Run from the repository root.
+## Matrix experiments
 
-~~~sh
-out=$(mktemp -d)
-python calibration/learning/run.py catalog llama405b deepseek-v3 deepseek-v3-all grpo --output "$out"
-python calibration/learning/run.py survey "$out" > "$out/survey.jsonl"
-~~~
+The [enwik8 study](PROTOCOL.md) measures perplexity and compute at matched starting checkpoints. Its [JAX programs and commands](learning/experiments/README.md) test the [all-operand conjecture](../../experimental/security/Proofs/Training/Conjecture.md). Tensor counts and replay estimates cannot be entered as `ic`, $\Sigma K$ or $N$.
 
-Use `--trace-only` to skip Boolean compilation and `--context` or `--batch`
-to vary a workload. All four defaults use FP32. Counts refer to the specified
-reference implementations. MACs include backward products. Glue includes
-all remaining Boolean computation, including optimizer steps and routing.
-
-| Construction | Workload | Boolean gates | MAC share | Glue share |
-|---|---|---:|---:|---:|
-| Llama 3 405B | 2,048 × 8,192 tokens | 2.783 × 10²³ | 99.842% | 0.158% |
-| DeepSeek-V3, gather expert weights | 1,536 × 4,096 tokens | 9.395 × 10²² | 11.876% | 88.124% |
-| DeepSeek-V3, evaluate every expert | same | 1.621 × 10²³ | 99.946% | 0.054% |
-| GRPO on Llama | 1 prompt, 4 completions, 2 epochs | 4.727 × 10¹⁹ | 99.785% | 0.215% |
-
-**Why routing matters.** Both MoE programs choose the same eight experts per token.
-The first selects weights by scanning the expert table. Its backward circuit
-adds each potential contribution to every row and selects the applicable result.
-The second computes all 256 expert outputs and mixes only the chosen ones.
-It uses **1.73 times as many gates** despite its much smaller glue fraction.
-Neither implements production sparse token dispatch. Their difference measures
-the implementation sensitivity of the proposed structural statistic.
-Even the Llama example misses a 99.9% threshold under these assumptions.
-
-## Query training as a dataset
-
-Save each construction once. Change the [metrics](learning/survey.py) and
-rerun just the last command. Each row identifies the shape, update rule,
-optimizer, graph and, when available, complete reference circuit.
-
-~~~sh
-out=$(mktemp -d)
-for opt in adamw plain; do
-  python run.py structure full scale spread --width 16 --depth 1 --context 8 --batch 2 --optimizer "$opt" --circuit --output "$out"
-done
-python run.py structure full --width 16 --depth 1 --context 8 --batch 16 --circuit --output "$out"
-python run.py survey "$out" > "$out/survey.jsonl"
-~~~
-
-**Boolean work.** For this compiler, the MAC part consists of the Boolean
-bodies of sequential fused multiply-adds inside classical dot products,
-including backward products. Glue is the complement in the entire update.
-The survey weights each body by execution multiplicity, checks the MAC count
-against the Jaxpr and reconciles the total with Verity. Wiring and constants
-cost zero. `glue_by_primitive` preserves the breakdown. A graph without a
-compiled circuit has no Boolean share. Projection-only builds omit glue.
-
-| Updated parameters | Glue with AdamW and clipping | Glue with plain SGD |
-|---|---:|---:|
-| All | 26.61% | 16.74% |
-| Input channel gains | 19.41% | 19.22% |
-| Rank-four adapters | 17.81% | 15.82% |
-
-One FP32 reference update, width 16, one layer, two sequences of eight
-bytes. Increasing only the batch to 16 reduced the dense AdamW glue share
-to 17.05% even as its absolute cost rose from 1.63 to 7.39 billion gates.
-A fixed threshold on MAC share would classify the same algorithm differently
-at different batch sizes.
-
-**Structure.** For each static product, trace both operands back to prior
-products, inputs or loop boundaries. Count distinct intervening tensor values
-(`largest_glue_cone` reports the maximum). `max_matrix_consumers` counts the
-largest number of such product sites sharing one intervening value. These
-overlapping sets describe dependencies, including free views. Never add their
-sizes to price the circuit. `max_broadcast` and `max_reduction` measure local
-expansion and reduction factors. None of these metrics proves hardness.
-
-Keep learning measurements separate. Compare perplexity or equivalent
-pre-training compute only for matched tasks, initialization, data, arithmetic,
-update schedule and evaluation panels. A structural trace by itself contains
-no observation of learning.
-
-## Where can learning happen?
-
-An **ML circuit** here is a Boolean circuit with a specified decomposition
-into classical matrix products and the remaining gates, called glue.
-Each product records its dimensions, scalar arithmetic, operand sources
-and accumulation order. Glue includes normalization, routing, optimizer
-state and any rollout computation. Count each gate once. A value can feed
-many products. This description alone imposes no hardness or cost on reuse.
-
-For example, one four-bit gain can change a whole column of activations.
-Given the incoming column and that gain, one multiplication per token
-reconstructs the column. Charging four new bits at every use would already
-overstate this decoder's needs by the number of tokens.
-
-**Candidate extension to the [joint conjecture](../../experimental/security/Proofs/Training/Conjecture.md).**
-Allow a selection of distinct operand words and glue output bits. Credit the
-union of MACs reading selected words and the glue gates producing selected
-bits, once each. Blue conjectures that every successful circuit in the
-specified budget admits a selection worth at least $158{,}208{,}556{,}321{,}997$
-Boolean gates such that for every nonempty subset $S$ of the selected words (each glue bit is a one-bit word),
-
-$$
-X \overset{c,k}{\nrightarrow} S
-\quad\text{whenever}\quad
-c=5.367\times10^{14},\qquad 2k<|S|.
-$$
-
-Here $|S|$ counts distinct bit sources and $X$ contains the permitted starting
-information. The arrow asks whether one decoder with at most $c$ gates and
-$k$ input bits of run-dependent advice reconstructs those sources on every
-allowed input. Red needs a passing circuit and a cheap subset for **every**
-selection reaching the floor. Group replay can rule out many selections
-at once. Crediting a gain's producing gates leaves its downstream uses
-uncredited unless their own operands qualify. This extension is a hypothesis.
-The current Lean claim and replay bounds cover forward projections only.
-
-### First paired test
-
-Four CPU starts on enwik8, width 32, six layers, 256 pre-training updates
-and eight continuation updates. The table reports the change in search
-bits per byte, final minus start. Uncertainty is the sample standard
-deviation across starts. Smaller is better.
-
-| Four-bit update | Forward advice bits per replay | Mean change | SD | Improved |
-|---|---:|---:|---:|---:|
-| Channel gains and normalization | 7,168 | −0.00989 | 0.00733 | 4/4 |
-| Same channels plus delayed matrix readout | 7,168 | +1.53296 | 2.51511 | 0/4 |
-| Rank-four adapters in six layers | 49,152 | −0.00745 | 0.01371 | 3/4 |
-
-All twelve final-batch checks reproduced the projection inputs and outputs
-byte for byte, both whole and in groups of two sequences. The advice
-describes the forward pass given the checkpoint, batch and fixed initialization.
-It excludes latent optimizer state. One readout run worsened by 5.30 bits
-per byte. Retest at a smaller matrix learning rate before generalizing.
-These results neither certify internal sums nor establish a task milestone.
-
-~~~sh
-for seed in 13 14 15 16; do
-  python run.py continuation search --seed "$seed" --width 32 --replay 2 \
-    --lock scale-norm-4bit,0.003,8 --lock readout-4bit,0.003,8 \
-    --lock lora-6x4-4bit,0.003,8
-done
-~~~
-
-## Run the experiment
-
-1. [Calibrate the frontier, train and score](PROTOCOL.md). Keep inputs and
-   captures private. Use `verity calibrate learning` with an installation from
-   this checkout, or invoke `python calibration/learning/run.py` directly.
-2. [Add a JAX program](PROTOCOL.md#one-program-several-questions).
-   Compare actual cost and gain. Search for decoders on the same circuit.
-3. [Price a matrix product](learning/witnesses/README.md#why-the-naive-bound-is-large).
-   Full joint word prices imply a **1,188,250×** naive matrix capacity bound.
-   The [mixed circuit case](learning/witnesses/README.md#unrestricted-gates) allows arbitrary reads of intermediate values.
-
-One counterexample settles a proposed bound. A failed search gives no lower
-bound. Freeze revised parameters before testing new program families and larger budgets.
+See [Security](../../experimental/security/README.md#what-counts-as-training) for the conditions under which each measurement could support an exclusion argument.

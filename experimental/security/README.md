@@ -9,7 +9,7 @@ Fix the set $\mathcal E$ we want the verifier to enforce before the prover choos
 
 The [period theorem](Proofs/Period.lean) gives a conditional enforcement bound. Each check contributes a relation between the actual computation and one shared declaration. Together, the relations must imply membership in $\mathcal E$ for every declaration allowed by policy. A deployment must justify that implication, the component errors and the connection to the prover program.
 
-The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had to store and what it had to transfer. The [training arguments](#what-counts-as-training) give separate conditions for excluding a successful run and for excluding a learner across starts. The [status table](#status-of-the-argument) lists the outstanding assumptions.
+The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had to store and what it had to transfer. The [learning arguments](#what-counts-as-training) separate success on one run from success across datasets or starts. The [status table](#status-of-the-argument) lists the outstanding assumptions.
 
 **What Lean connects to the implementation.** For [one period](../verity/protocols/Verity.lean), [Lean derives](Proofs/Protocols/Composition.lean) the policy decision and each child verdict from the final decision. The [period theorem](Proofs/Period.lean) uses error bounds for those results in the combined run. A proof for a protocol run alone still needs to justify its use in that setting.
 
@@ -24,7 +24,7 @@ In that same run, unroll the operations performed by $P$ through the decision an
 | $P,V$ | The developer’s entire program and the verifier |
 | $z$ | Initial values and a fixed sequence of external inputs, delivered in order |
 | $b$ | The verdict $\langle P(z),V(r)\rangle$. One means acceptance, zero means rejection. A run can end without a verdict. |
-| $C$ | The [actual circuit](Definitions/Computation.lean) through the decision, including work for Verity and unused gates |
+| $C$ | The [actual computation](Definitions/Computation.lean) through the decision, including its input values, control choices and unused results |
 | $\tau_C$ | The unique evaluation of $C$, abbreviated $\tau$ when $C$ is clear |
 | $\hat C,\hat\tau$ | The declared circuit (`D` in Lean) and the partial assignment of gate values fixed at this stage |
 | $\theta$ | Values designated at registration |
@@ -276,6 +276,44 @@ Each row needs its own upper bound. Excluding one pair alone cannot tell us whic
 
 **What if we locate only a receipt $Y$?** If $Y\xrightarrow{d,0}Z$, composition gives $A\xrightarrow{w+d,r}Z$. Any lower bound on the combined work must allow for those $d$ decoding gates. A circuit computing the receipt from $Z$ gives the arrow in the opposite direction.
 
+### What else can a prover do while answering the verifier?
+
+Forcing an expensive answer helps when that answer is **computationally expensive but informationally simple**. A price alone cannot distinguish a check that occupies a learner from one that gives it the weights it wanted.
+
+**A fixed receiver.** On a family of runs $E$, let $X$ be its local information. Allow $g$ one-bit gates and $k$ incoming bits. The sender can know the entire run. Let $Z$ include every result of interest, even private intermediate values. Suppose fixed positions of $Z$ supply $s$ required bits $Y$. As functions **on $E$**, those bits must be pairwise distinct and none may already be a wire of $X$.
+
+[Subtraction](Proofs/Complexity/Subtract.lean) then gives
+
+$$
+X\xrightarrow{g,k} Z
+\quad\Longrightarrow\quad
+(X,Y)\xrightarrow{u,b} Z,\qquad
+u\le g,\quad b\le k,\quad u+b+s\le g+k.
+$$
+
+Each required bit occupies a different gate or incoming wire. Supply it directly, redirect every use and keep the other results. This works even when the prover shares all intermediate work. If $(X,Y)$ takes at most $M$ joint values, then $Z$ takes at most $M\,2^{\min(k,g+k-s)}$ values. **The quantity $M$ matters.** A required bit can occupy a wire and still tell the receiver exactly what it wants to learn.
+
+**An equal-cost comparison.** [Lean checks](Proofs/Examples/Forced.lean) a [prediction task](Proofs/Training/Prediction.lean) with two independent uniform $n$-bit label vectors $a,b$. The receiver starts with $a$ and the constants. Test the learned predictor on all binary queries $q$ against the parity of $(a\oplus b)\land q$. Error strictly below one quarter identifies $a\oplus b$. Allow arbitrary postprocessing of the receiver's results and $a$.
+
+Both demands below have exact minimum $g+k=n$ for perfect correctness. At that budget the receiver can learn perfectly on its own by importing $n$ bits.
+
+| Required answer | Probability of both answering correctly and learning |
+|---|---|
+| $a\oplus b$ | One is achievable. Import the answer and use it for prediction. |
+| Bitwise complement of $a$ | At most $2^{-n}$ when the receiver answers correctly on more than half the draws. At most $2^{-\lceil n/2\rceil}$ with arbitrary refusals. |
+
+Why the difference? Over a majority of draws, all $n$ complements are distinct and new, yet the answer adds no information given $a$. Over fewer draws, some complements could already be input wires. With two bits the receiver can swap them, passing exactly when they differ, and use both imports for learning. This attains the second bound. More generally, if $p$ is the probability of answering correctly and $p_{\mathrm{both}}$ the probability of doing both, [`learning`](Proofs/Examples/Forced.lean) proves $p\,p_{\mathrm{both}}\le 2^{g+k-2n}$.
+
+**When the wiring changes.** Suppose at most $L$ choices of circuit, output positions and prediction rule can occur on accepted runs with correct answers. Let $\delta$ bound the fraction of draws accepted with incorrect answers or outside the receiver model. [`Forced.sound`](Proofs/Examples/Forced.lean) counts each choice over the original draws, even if selected using the data. With $g+k=n$,
+
+$$
+\Pr[\text{accept and learn}]\le\delta + L\,2^{-\lceil n/2\rceil}.
+$$
+
+Each choice must fix the whole receiver and readout for its subset. If $L$ is too large, the bound is vacuous. The choice can depend arbitrarily on the training labels.
+
+**Scope.** The theorem charges one unit per new distinct bit. It gives no credit for the full cost of producing a short digest or a matrix product. Applying it to an accelerator requires a model relating gate and import budgets to physical limits.
+
 ### From forced work to an input bound
 
 Suppose a prover has to solve $R$ and also wants to solve $Q$. Both tasks can inspect different parts of the same answer. Fix those parts and the input rule before sampling. The answer can include a private result.
@@ -296,7 +334,7 @@ $$
 
 **What would 100% buy?** Suppose the reference implementation spends $L$ on computation and $B$ on initial delivery and emissions, and $T=L+B$. Forcing all $L$ units of computation leaves at most $B$ bits for inputs and the answer together. Both tasks can reuse every value within a copy. A second copy pays for any values it receives.
 
-In the [two-copy example](Proofs/Examples/InputComplexity.lean), draw two independent bits and reveal the first. The forced task is to negate it. The other task is to guess the second. With $T=16$ and $L=3$, the theorem allows 13 input bits. The exact minimum for two successes on four draws is four bits. Two go to the first copy and two to the second. Seven bits of framing and two answer bits explain the slack.
+The [two-copy example](Proofs/Examples/InputComplexity.lean) illustrates the counting rule. Draw two independent bits and reveal the first. The forced task is to negate it. The other task is to guess the second. With $T=16$ and $L=3$, the theorem allows 13 input bits. The exact minimum for two successes on four draws is four bits. Two go to the first copy and two to the second. Seven bits of framing and two answer bits explain the slack. Guessing the hidden bit already limits success without a budget. The [equal-cost comparison above](#what-else-can-a-prover-do-while-answering-the-verifier) makes both tasks individually affordable.
 
 **What would fail?** Lean also checks two ways to return the same answer at the minimum total cost of nine. One uses a single input bit and the other uses four. Subtracting a lower bound on total cost would count some input bits twice. A budget for NANDs and tests alone gives no delivery allowance to subtract from.
 
@@ -562,118 +600,28 @@ Read $\tau[L]$ in order, including repeated bits. The encoding uses the common d
 
 ## What counts as training?
 
-**How much more computation does it take to improve a model under an inference policy?** Fix the improvement we care about and compare the cheapest way to achieve it with and without the policy.
+Fix the improvement of interest independently of the accounting rule. For instance, require a predictor that reaches a specified loss on held-out text. To show a slowdown, exhibit an unrestricted learner within budget and exclude **every** feasible learner at that budget under the policy. The following arguments have different subjects.
+
+### A task across datasets
+
+Fix what one learner sees, its scoring rule and the required number of successes. [Task input complexity](Definitions/README.md#input-complexity-of-a-task) asks how much input communicating copies of one program $F$ need to succeed that often. The [CPU experiment](../../calibration/learning/README.md#input-complexity-of-a-task) minimizes this budget on a finite task. With the [transfer premises](#from-forced-work-to-an-input-bound), a larger required budget excludes frequent joint success.
+
+The [fixed receiver example](#what-else-can-a-prover-do-while-answering-the-verifier) proves a bound directly for arbitrary receiver circuits in its model. It does not require a translation into copies of $F$.
 
 ### Local complexity of one trace
 
-Fix a reference program $F$, a budget $c$ for each block and a learning target. For example, the target could be a held-out loss for a model produced in this run. Define $\mathcal C_-$ by the target and any overall resource limit. This lets us test a claim about successful computations without assuming it in the definition of success.
+Classify a computation by what it achieves on that run. For the same $F,c$ and [actual trace](Definitions/README.md#local-complexity-of-one-trace), two independent premises would suffice.
 
-For the trace $\tau$ of the actual computation, a block is a set of positions. Run $F$ afresh on input $x$ to produce those positions and their values. Minimize the total length of the inputs needed to cover the trace, allowing overlap. This is [cumulative local complexity](Definitions/README.md#local-complexity-of-one-trace), $\Sigma K_F^c(\tau)$. The [CPU experiment](../../calibration/learning/README.md#local-complexity-of-one-trace) computes it for small fixed programs.
+1. Every feasible enforced computation admits a cover of at most $n$ blocks with at most $k$ input bits apiece. Hence $\Sigma K_F^c(\tau)\le nk$.
+2. Every feasible computation reaching the prohibited target has $\Sigma K_F^c(\tau)>nk$.
 
-Two independent premises would suffice for exclusion.
-
-1. **Protocol transfer.** Every feasible $C\in\mathcal E$ admits a cover by at most $n$ blocks, each using at most $k$ input bits. Equivalently, $N_F^{c,k}(\tau)\le n$.
-2. **Learning conjecture.** Every feasible $C\in\mathcal C_-$ requires $\Sigma K_F^c(\tau)>nk$.
-
-The first premise gives $\Sigma K_F^c(\tau)\le nk$. [`LocalComplexity.excludes`](Proofs/LocalComplexity.lean) derives disjointness on feasible computations. [`Sound.excludes`](Proofs/Composition.lean) then transfers the enforcement error bound. Both premises are open. A successful run with a cheaper cover would refute the second premise for those parameters. Failing to find one leaves it open.
-
-### A learner across a family of starts
-
-The [enwik8 study](Definitions/Models/Enwik8.lean) asks whether one fixed learner $A$ succeeds across several starting checkpoints. Its [training model](Definitions/Models/Training.lean) uses recovery across inputs. A bound for that family alone implies no lower bound on $\Sigma K$ for a single trace.
-
-Give $A$ a checkpoint and new text. Score the model it returns on held-out text. Fix the information available before evaluation, excluding evaluation text and precomputed solutions. Write $T(A)$ for success across the prescribed starts and $|A|$ for its computed Boolean gates. At a budget of $G_{\max}$ gates the study prohibits learners in
-
-$$
-\{A\mid T(A)\ \land\ |A|\le G_{\max}\}.
-$$
-
-To demonstrate a cost increase, we need an unconstrained learner that succeeds within $G_{\max}$ and an argument excluding **every** learner within $G_{\max}$ under the policy. A lower bound for one optimizer would leave open the possibility of a cheaper algorithm.
-
-### Tensor circuits and universality
-
-Fix a library $\mathcal L$ of scalar Boolean circuits, including their word types and gate costs. A **tensor circuit** is the Boolean circuit obtained by composing two operations over finite rectangular index sets.
-
-* **Map** applies one scalar circuit at every index $i$, producing $Y_i=f(X^1_{\pi_1(i)},\ldots,X^m_{\pi_m(i)})$.
-* **Fold** carries a state along an ordered axis $k$, starting from a specified initial state and computing $S_{i,k+1}=f(S_{i,k},X^1_{\pi_1(i,k)},\ldots,X^m_{\pi_m(i,k)})$.
-
-Here $f\in\mathcal L$ and each $\pi_j$ selects coordinates. Composition permits fixed reshapes, axis permutations, broadcasts, slices, concatenation and static repetition. Count every executed scalar circuit after unrolling. A view can reuse a source freely. Data-dependent selection must itself be computed. Channel gains $Y_{ij}=X_{ij}g_j$ are a map. Classical matrix multiplication is a fold with state $S_{ij,k}$ and inputs $A_{ik},B_{kj}$.
-
-**[Universality conjecture](Definitions/Models/Training.lean).** Fix the task $T$, the enforced set $\mathcal E$, the tensor class $\mathcal M$ and a factor $\gamma\ge 1$. Every successful enforced circuit admits a successful tensor circuit under the same policy at most $\gamma$ times as large.
-
-$$
-\forall A\in\mathcal E,\quad T(A)\implies
-\exists A'\in\mathcal E\cap\mathcal M,\quad T(A')\land |A'|\le\gamma |A|.
-$$
-
-The replacement may return a different predictor. At $\gamma=1$ it costs no more than the original. A counterexample must rule out **every** successful enforced tensor replacement within that cost.
-
-**[Proved consequence](Proofs/Models/Training.lean).** If every successful enforced tensor circuit costs at least $G_{\mathrm{tensor}}$ gates, every successful enforced circuit costs at least $G_{\mathrm{tensor}}/\gamma$. To exclude budget $G_{\max}$, it suffices that $G_{\mathrm{tensor}}>\gamma G_{\max}$. Lean takes tensor membership as a predicate and represents $\gamma=a/b$ exactly. Certifying membership for a particular compiler and estimating $\gamma$ remain open.
+[Lean derives exclusion](Proofs/LocalComplexity.lean) and [transfers the error bound](Proofs/Composition.lean). Both premises remain open. The [trace experiment](../../calibration/learning/README.md#local-complexity-of-one-trace) shows why a bound on solving a task alone cannot fix the trace cost. Reordering independent gates preserves the learned predictor and changes the cheapest cover.
 
 ### The all-operand conjecture
 
-Membership in $\mathcal M$ alone guarantees no hard operands. The following hypothesis concerns successful training in that class, independently of the enforced set. It counts MACs only. A learner that reaches the target through other tensor operations can challenge it.
+The [enwik8 study](Definitions/Models/Enwik8.lean) asks one learner to match the held-out perplexity attainable with 10% more equivalent pretraining compute. The [conjecture](Proofs/Training/Conjecture.md#the-all-operand-conjecture) concerns joint recovery of weights, activations and running sums across starts. It requires enough hard operands to account for $G$ gates at recovery rate $\beta$. The [packing assumption](Proofs/Training/Conjecture.md#how-much-work-fits-in-one-inference-block) limits reuse to $r$ gates per visible bit, allowing $L$ exceptions.
 
-Consider a layer with registered weights $W$. An inference block can read $W$ freely. After an update, a later block may need $W+\Delta W$. It can import the update, reconstruct it from low-rank factors if available, or repeat the computation that produced it. The matrix has the same size in all three cases.
-
-**How many bits must the block import if it has only $c$ gates to reconstruct what it needs?** In the [recovery problem](#how-to-read-a-resource-claim), give the decoder all original inputs $X$, including the checkpoint, training text, prescribed randomness and constants. The decoder can always try to repeat training, but doing so may exceed the gate budget.
-
-A multiply-accumulate operation (MAC) computes $wx+s$. Its weight $w$, activation $x$ and running sum $s$ can all carry information from previous updates. We price the three kinds of operands jointly to account for information they share.
-
-**[Conjecture](Definitions/Models/Training.lean).** Fix a reconstruction budget $c$, a work threshold $G$ and a rate $\beta>0$. Every successful tensor circuit has a collection $U$ of operand words satisfying two conditions.
-
-* **Coverage.** Call a gate covered if it implements a MAC that reads at least one word in $U$. At least $G$ distinct Boolean gates are covered.
-* **Recovery cost.** Let $b(S)$ count the distinct source bits of a subset $S$ of $U$. Every decoder that recovers $S$ exactly across all allowed inputs in at most $c$ gates needs at least $\beta b(S)$ extra bits.
-
-$$
-\forall S\subseteq U,\ \forall k,\qquad
-X\xrightarrow{c,k}S\quad\Longrightarrow\quad k\ge\beta b(S).
-$$
-
-We need the condition for **every subset** because a block may use only one slice of an updated matrix. That slice could be cheap to reconstruct even when the full matrix is expensive.
-
-### How much work fits in one inference block?
-
-**The block itself is a decoder.** Take a block $j$ of at most $c$ gates. Supply its registered inputs from $X$ and its $k_j$ other incoming bits as extra information. [Run the block](Proofs/Accounting/BlockCost.lean) and read off any collection $S_j$ of words in $U$ whose bits it reads or computes. The recovery condition gives
-
-$$
-X\xrightarrow{c,k_j}S_j \quad\Longrightarrow\quad b(S_j)\le k_j/\beta.
-$$
-
-To turn a bound on bits into a bound on work, we need to control [two effects](Proofs/Examples/Reuse.lean). A block may reuse one imported weight for thousands of MACs. Splitting a MAC can put some of its gates in a block that never sees a complete operand.
-
-**[Packing assumption](Proofs/Training/Bound.lean).** For every collection $U$ satisfying the recovery condition, suppose we can choose $S_j$ in each block so that MACs reading those words account for at most $r\,b(S_j)$ gates there. Allow at most $L$ of the covered gates to escape this count across all blocks.
-
-If $\sum_j k_j\le Q$, [summing over blocks](Proofs/Training/Cost.lean) shows that success requires
-
-$$
-G\le L+r\sum_j b(S_j)\le L+\frac{rQ}{\beta}.
-$$
-
-### Which efficient learners does this exclude?
-
-Apply the packing and recovery arguments to the tensor circuit. If their bounds depend on size, they must hold through $\gamma G_{\max}$ to exclude arbitrary circuits of size at most $G_{\max}$. Universality alone supplies no relation between a declaration and the actual computation.
-
-The existing [enwik8 proof](Proofs/Training/Enwik8.lean) takes a separate, direct route from the checked declaration $\hat C$ to a comparison learner. It assumes the following **protocol transfer**.
-
-> For every feasible learner within budget $G_{\max}$ satisfying all protocol relations together, there exists a learner in the same study that returns the same predictor on every scored start and satisfies the block, import and packing bounds above.
-
-This direct route applies hardness to the entire study class, so the comparison learner must belong to that class. The two learners may use different circuits. If the wiring of $C$ varies with the input, we still need one comparison learner that works across starts. Establishing this from the protocol relations remains open.
-
-Under these assumptions, a sufficient condition for exclusion is
-
-$$
-\beta(G-L)>rQ.
-$$
-
-A prohibited learner would yield an equally successful comparison learner, contradicting the bound above. The [composition theorem](#composition) then bounds the probability of a positive verdict on prohibited computation.
-
-For a [policy](#2-policy) allowing $n$ blocks with at most $k$ imports each, take $Q=nk$. This yields a minimum block count for success. Since blocks may be partially full, multiplying that count by $c$ can overstate the work required. A [gate bound](Proofs/Training/FRONTIER.md) follows if imports are limited in proportion to the gates actually used.
-
-### A concrete learning target
-
-The [enwik8 study](Definitions/Models/Enwik8.lean) asks a learner to match the held-out perplexity attainable with 10% more equivalent pretraining compute. The baseline is the least unconstrained compute needed to match the starting checkpoint's perplexity. The [experiment](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-jax-v2) specifies how to estimate that baseline and score the learner.
-
-The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward projection MACs. A learner that improves by changing normalization parameters could challenge this choice. The study sets $c=5.367\times10^{14}$ gates, $G$ to one percent of reference projection work and $\beta=1/2$. The [Lean theorem `Study.sound`](Proofs/Training/Enwik8.lean) therefore uses $L+2rQ<G$. It takes the soundness bound for the verifier’s target set as a premise. Under the transfer assumption, the same error bound applies to prohibited learners. The [calculator](../evidence/enwik8.html) explores this inequality. Its output is conditional on the assumptions above. It gives no estimate of elapsed training time.
+At most $Q$ imported bits then exclude success if $\beta(G-L)>rQ$. [`Study.sound`](Proofs/Training/Enwik8.lean) also assumes a [transfer to a comparison learner](Proofs/Training/Conjecture.md#which-efficient-learners-does-this-exclude) and soundness for the enforced set. These premises remain open. The [matrix experiments](../../calibration/learning/PROTOCOL.md) test the conjecture. The [calculator](../evidence/enwik8.html) evaluates the conditional inequality.
 
 ## Status of the argument
 
@@ -684,6 +632,7 @@ The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward proj
 | What does padding preserve? | [Online replay on the same declaration](Proofs/Protocols/Normalize.lean) and [soundness with independent coins](Proofs/Protocols/Padding.lean) | [Simulation cost](#the-cost-of-padding) in the chosen prover model, honest input availability and observable aborts |
 | Can the sampling design stay private? | [Coverage for every group assignment](Proofs/Accounting/Compute/Sampling.lean) and [an ideal checker for four chains](../evidence/README.md#private-declarations) | Binding, proving the private selection and simulating the resulting verifier view for the real construction |
 | What do memory checks imply? | [Space and traffic bounds](Proofs/Accounting/Memory.lean) and a [timed receipt example](../evidence/Proofs/Accounting/Consequences.lean) under explicit observation and hardware assumptions | Evidence that the attester establishes [timely reads](Definitions/Protocols/PoUS.lean), receipt timing and the limits on outside help |
+| What does the required answer reveal? | [Subtraction and the learning example](#what-else-can-a-prover-do-while-answering-the-verifier) for a fixed receiver | Joint credit beyond distinct bits and a physical cost model |
 | When does forced work limit another task? | [Input bound and exclusion](#from-forced-work-to-an-input-bound) for communicating copies of $F$ | A costed representation of the prover, the lower bound for the forced task and the input hardness of the other task |
 | Does a local complexity bound exclude a successful run? | [Conditional exclusion](Proofs/LocalComplexity.lean) for the same $F,c$ and trace | A lower bound for successful runs and a cover guarantee from the checks |
 | Does the enwik8 example exclude efficient learners? | [Conditional exclusion and soundness](Proofs/Training/Enwik8.lean) | Operand hardness, faithful task model, packing and transfer from joint evidence. Extending a tensor-only gate bound also requires universality |
