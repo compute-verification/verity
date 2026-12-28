@@ -1,7 +1,7 @@
 # Constructions
 
-One library per construction, so that many can be tried. Each depends only on Core (this package),
-holds no Mathlib, shares no Lean with another construction, and builds in
+One library per construction, so that many can be tried. Each depends only on Core (this package) and
+`Break`, holds no Mathlib, shares no other Lean with another construction, and builds in
 seconds. `ForcedReads/` was the first; copy its shape.
 
 ## The constructions
@@ -21,6 +21,7 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 | `Wipe` | the memory attester's wipe | `erasure` (COUNT over prior content, secret and coins) | primitives idealized: the labels and the reads' derivation, errors `ε_labels`, `ε_reads`; trust in both attesters (the count read is the device's); hardware bound; forgery returned | `Wipe/Refines.lean` `refines` (the uncounted check; converse false) |
 | `Network` | network accounting, the period check | `payload` (ONE execution, error 0); `payloads` (a pair of executions); `leak` (COUNT) | trust in the attester (`Device.Honest`); hardware bound (`Device.Observes`, `Fits`, `Mediated`); break returned: the forgery or collision this run's report exhibits (`Broken`) | `Network/Refines.lean` `refines` (rows form; converse false), `published_K` |
 | `Registration` | the registration log | `head_binds` (ONE pair of logs) | collision returned | `Registration/Refines.lean` `refines_iff` |
+| `Break` | shared by every library: a break returned as data and its finder | `Finder.count` (COUNT): accepted runs with a break ≤ the runs its finder succeeds on; `Finder.charge` | no assumption | `Finder.lean`: a finder of SHA-512 collisions is a `Claims.Finder`, its count `F.Pr H` |
 | `Policy` | the policy check | `check_iff` (ONE); `core` | none (`check_iff`); `Security.Registered`, still to be proved (`core`) | `Policy/Refines.lean` `refines_iff` |
 
 For `PoUB` no theorem yet makes a deployed prover a prover of the library's graph.

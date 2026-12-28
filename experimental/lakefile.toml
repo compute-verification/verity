@@ -62,3 +62,8 @@ globs = ["constructions.Registration", "constructions.Registration.+"]
 [[lean_lib]]
 name = "Policy"
 globs = ["constructions.Policy", "constructions.Policy.+"]
+
+# A break returned and its finder, shared by every construction.
+[[lean_lib]]
+name = "Break"
+globs = ["constructions.Break", "constructions.Break.+"]
