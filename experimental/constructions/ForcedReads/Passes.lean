@@ -5,7 +5,8 @@ import constructions.ForcedReads.Count
     of P passes on which it holds in some pass are at most P times that share (`passes_count`): fix
     what came before the pass, count the pass, sum. Every theorem is a COUNT over executions. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 
 theorem count_flat {A C : Type} (G : A → List C) (p : C → Bool) (c : Nat) : ∀ xs : List A,
     (∀ a ∈ xs, (G a).countP p ≤ c) → (xs.flatMap G).countP p ≤ xs.length * c
@@ -161,4 +162,4 @@ theorem reused_rare {R Z : Nat} (T : List (Fin Z)) :
     _ ≤ R * (T.length * (tables R Z).length) := Nat.mul_le_mul_left _ (Nat.div_mul_le_self ..)
     _ = _ := (Nat.mul_assoc ..).symm
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

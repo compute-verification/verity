@@ -10,7 +10,8 @@ import security.Proofs.Finite
     count of the memories a held value predicts. Every theorem
     is a COUNT over executions. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Verity.Accounting Verity.PoUS
 
 variable {n q N r D : Nat} {Call W : Type}
@@ -425,4 +426,4 @@ theorem count_image {A B : Type} [DecidableEq B] (f : A → B) (bad : A → Bool
     simp only [List.any_cons,List.countP_cons]
     cases h : bad i <;> simp [h] at this ⊢ <;> omega
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

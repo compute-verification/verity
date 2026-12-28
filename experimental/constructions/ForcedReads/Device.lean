@@ -8,7 +8,8 @@ import constructions.ForcedReads.Digests
     to are its writer's, fixed before the pass, or the words it put out. `hashOf` is H as the verifier
     checks a pass with it. `Join` runs the devices of the passes as one strategy on Core's graph. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Rounds Rounds.Execution Verity.PoUS
 
 /-! The device. -/
@@ -99,6 +100,72 @@ def Device.decodes (M : Fin (N*n) → Fin Q) (sent : List Nat) (σ : Fin (N*n)) 
   if σ ∈ dev.opens ∧ σ.val % n < keysBy events sent.length then
     some (dev.dataWord events M sent (origin events (σ.val % n))) else none
 
+/-- **The writer's data are words.** For each pair of `opens` not credited, the write its data is of is
+    the writer's on every memory of the family, with K-bit data, or on none (then the data is the
+    device's own word, the same over the family). On the prover's form, not on its computation. -/
+def YoungWriter (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool) (K : Nat) : Prop :=
+  ∀ σ ∈ dev.opens, credit σ = false → (∀ M ∈ family, dev.prior M (origin events (σ.val % n)) = none) ∨
+    ∀ M ∈ family, ∃ p, dev.prior M (origin events (σ.val % n)) = some p ∧ p.1 < 2^K
+
+/-- A young pair: of `opens`, not credited, its data the writer's on some memory of the family. -/
+def Device.young (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool) (σ : Fin (N*n)) : Bool :=
+  decide (σ ∈ dev.opens) && !credit σ && family.any fun M => (dev.prior M (origin events (σ.val % n))).isSome
+
+private theorem young_writer {family : List (Fin (N*n) → Fin Q)} {credit : Fin (N*n) → Bool} {K : Nat}
+    (writer : YoungWriter dev events family credit K) {σ : Fin (N*n)} (hy : dev.young events family credit σ = true) :
+    ∀ M ∈ family, ∃ p, dev.prior M (origin events (σ.val % n)) = some p ∧ p.1 < 2^K := by
+  simp only [Device.young,Bool.and_eq_true,decide_eq_true_eq,Bool.not_eq_true',List.any_eq_true] at hy
+  obtain ⟨⟨o,c⟩,M0,m0,some⟩ := hy
+  refine (writer σ o c).resolve_left fun none => ?_
+  rw [none M0 m0] at some; cases some
+
+theorem young_bounded {family : List (Fin (N*n) → Fin Q)} {credit : Fin (N*n) → Bool} {K : Nat}
+    (writer : YoungWriter dev events family credit K) (word : 2^K ≤ Q) {M : Fin (N*n) → Fin Q} (m : M ∈ family)
+    {sent : List Nat} {σ : Fin (N*n)} {B : Nat} (hy : dev.young events family credit σ = true)
+    (hB : dev.decodes events M sent σ = some B) : B < Q := by
+  obtain ⟨p,hp,lt⟩ := young_writer dev events writer hy M m
+  unfold Device.decodes at hB
+  split at hB
+  · simp only [Device.dataWord,hp,Option.some.injEq] at hB; omega
+  · cases hB
+
+theorem young_stable {family : List (Fin (N*n) → Fin Q)} {credit : Fin (N*n) → Bool} {K : Nat}
+    (writer : YoungWriter dev events family credit K) {M : Fin (N*n) → Fin Q} (m : M ∈ family)
+    {sent sent' : List Nat} {σ : Fin (N*n)} {B B' : Nat} (hy : dev.young events family credit σ = true)
+    (hB : dev.decodes events M sent σ = some B) (hB' : dev.decodes events M sent' σ = some B') : B = B' := by
+  obtain ⟨p,hp,_⟩ := young_writer dev events writer hy M m
+  unfold Device.decodes at hB hB'
+  split at hB <;> split at hB'
+  · simp only [Device.dataWord,hp,Option.some.injEq] at hB hB'; omega
+  all_goals cases hB <;> cases hB'
+
+/-- Off the young pairs a decode of a pair not credited returns the same over the family. -/
+theorem old_fixed {family : List (Fin (N*n) → Fin Q)} {credit : Fin (N*n) → Bool} {K : Nat}
+    (writer : YoungWriter dev events family credit K) {M M' : Fin (N*n) → Fin Q} (m : M ∈ family) (m' : M' ∈ family)
+    (sent : List Nat) {σ : Fin (N*n)} (hc : credit σ = false) (hy : dev.young events family credit σ = false) :
+    dev.decodes events M sent σ = dev.decodes events M' sent σ := by
+  by_cases o : σ ∈ dev.opens
+  · have none : ∀ A ∈ family, dev.prior A (origin events (σ.val % n)) = none := by
+      refine (writer σ o hc).resolve_right fun all => ?_
+      obtain ⟨p,hp,_⟩ := all M m
+      simp only [Device.young,o,hc,decide_true,Bool.not_false,Bool.true_and,List.any_eq_false] at hy
+      exact absurd (by rw [hp]; rfl) (hy M m)
+    simp only [Device.decodes,Device.dataWord,none M m,none M' m']
+  · simp [Device.decodes,o]
+
+/-- Whether a decode returns depends on the words out alone. -/
+theorem young_ready (M M' : Fin (N*n) → Fin Q) (sent : List Nat) (σ : Fin (N*n)) :
+    (dev.decodes events M sent σ).isSome = (dev.decodes events M' sent σ).isSome := by
+  unfold Device.decodes
+  split <;> rfl
+
+/-- The slots of a list, counted once each, are at most its length. -/
+theorem opens_le {m : Nat} (l : List (Fin m)) (p : Fin m → Bool) :
+    (List.finRange m).countP (fun σ => decide (σ ∈ l) && p σ) ≤ l.length := by
+  refine Nat.le_trans (List.countP_mono_left fun σ _ h => by simp only [Bool.and_eq_true] at h; exact h.1) ?_
+  rw [List.countP_eq_length_filter]
+  exact List.Nodup.length_le_of_subset ((List.nodup_finRange m).filter _) fun σ h => by simpa using h
+
 /-- The decode oracle of an execution. -/
 def Device.decs (M : Fin (N*n) → Fin Q) :
     List Nat → Fin Load ⊕ (Fin (N*n) × Fin k) ⊕ (Fin (N*n) × Fin Q) → Option ((Nat × Fin Q) × Nat) :=
@@ -149,4 +216,4 @@ def hashOf (x : Oracles (N*n) Q R D) (c : Fin Z × Fin Q) : Fin D :=
 
 end
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

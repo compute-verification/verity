@@ -6,7 +6,8 @@ import constructions.ForcedReads.Writers
     (`later_of_calledBefore`), and no pass's events begin with a read when the run's do not
     (`upTo_starts`). ONE execution, or one pair. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Verity.PoUS
 
 /-- No pass's events, as the count takes them, begin with a read when the run's events do not. -/
@@ -105,4 +106,4 @@ theorem later_of_calledBefore (M : Fin (N*n) → Fin Q) (ys : List (Pass R Z D))
 
 end
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

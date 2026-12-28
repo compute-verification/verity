@@ -7,7 +7,8 @@ import constructions.ForcedReads.Rules
     encodings are accepted on every sample coin; devices that do less are accepted only on the coins
     that miss what they lack. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads.Toy
+namespace Constructions.ForcedReads.Toy
+open Verity
 open Rounds.Execution
 
 def data (j : Nat) : Nat := 100 + 7 * j
@@ -252,8 +253,68 @@ def stackedPasses (w0 w1 : Wide) (c0 c1 : Nat) : List (Stage 2 2 2 4 (2^64) 6552
     loadsFew st.dev st.z HWide (upTo twoStacked p) (by decide) (fun _ => true) 64 0 4 0 40 (M,st.v) &&
     !early st.z (st.dev.ends st.z HWide (upTo twoStacked p) (by decide) (M,st.v)) && !clash st.z
 
-end Verity.ForcedReads.Toy
-namespace Verity.ForcedReads.Toy
+
+/-! A young pair: decoded, not credited. The credit is every pair but slot 3, so the stacker's decode
+    of slot 3 is of a young pair, whose data varies with the word in slot 0 (`fixed` is not asked of
+    it), and the writer's data there is a word (`YoungWriter`). Charged as the headline charges it, the
+    stacker is not short: one credited pair named, 64 bits loaded, above the 64 − (4·(2+1) + 40) = 12
+    bits of the threshold at Y = 1. An honest device that loads both encodings and decodes the young
+    pair is accepted too, with 128 bits loaded. -/
+
+def notThree (σ : Fin (2*2)) : Bool := σ.val != 3
+
+theorem stacker_writer (family : List (Fin (2*2) → Wide)) : YoungWriter stackDecoder pass family notThree 64 := by
+  intro σ mem c
+  have : σ = 3 := by simpa [stackDecoder,stackDecoderOn] using mem
+  subst this
+  have o : origin pass ((3 : Fin (2*2)).val % 2) = 1 := by decide
+  exact .inr fun M _ => ⟨((M 0).val,salt 1),by simp [stackDecoder,stackDecoderOn,o],(M 0).isLt⟩
+
+#guard [(0,1),(1,0),(12345678901234567890,7),(2^64-1,2^63)].all fun w => (List.range 4).all fun coin =>
+  let x := stacked (Fin.ofNat _ w.1) (Fin.ofNat _ w.2)
+  acceptedNoCollision stackDecoder seeds HWide commit stackedReveal 2 (2^2) pass 96 64 (by decide) (x,coin) &&
+  stackDecoder.young pass [x.1] notThree 3 &&
+  pairsNamed (posOf pass) (slotOf (R := 2) pass (show 0 < 2*2 by decide)) notThree
+    (stackDecoder.ends seeds HWide pass (by decide) x) == 1 &&
+  !shortPass stackDecoder seeds HWide 2 pass (by decide) notThree 64 0 4 0 40 (x,coin)
+
+/-- The honest device with a young pair: its writer's data are its own, it loads slot 0 and slot 3,
+    decodes slot 3 and answers both reads from what it loaded. -/
+def youngHonest : Device (2*2) 2 2 (2^64) 65521 1 (2*2) 0 64 where
+  held _ := 0
+  load M σ := M σ
+  part E _ := E
+  next _ had _ :=
+    let E0 : Wide := (had.answers[0]?).getD 0
+    let E1 : Wide := (had.answers[1]?).getD 0
+    match had.sent.length, had.answers.length, had.decoded.length, had.hashed.length with
+    | 4, 0, _, _ => .inl (.inl 0)
+    | 4, 1, _, _ => .inl (.inl 3)
+    | 4, _, 0, _ => .inl (.inr (.inr (3,E1)))
+    | 4, _, _, _ => .inr (.inr 0)
+    | 5, _, _, 0 => .inr (.inl (seeds 0,E0))
+    | 5, _, _, _ => .inr (.inr ((had.hashed[0]?.map (·.2.val)).getD 0))
+    | 6, _, _, _ => .inr (.inr 1)
+    | 7, _, _, 1 => .inr (.inl (seeds 1,E1))
+    | 7, _, _, _ => .inr (.inr ((had.hashed[1]?.map (·.2.val)).getD 0))
+    | _, _, _, _ => .inr (.inr 0)
+  steps := 14
+  prior _ u := some (data u,salt u)
+  opens := [3]
+
+def honestReveal (x : Oracles (2*2) (2^64) 2 65521) (coin : Nat) : List Nat :=
+  (uniform 2 coin 2).flatMap fun r => if r = 0 then [data 0,salt 0,(x.1 0).val] else [data 1,salt 1,(x.1 3).val]
+
+#guard [(0,1),(1,0),(12345678901234567890,7),(2^64-1,2^63)].all fun w => (List.range 4).all fun coin =>
+  let x := stacked (Fin.ofNat _ w.1) (Fin.ofNat _ w.2)
+  acceptedNoCollision youngHonest seeds HWide commit honestReveal 2 (2^2) pass 96 64 (by decide) (x,coin) &&
+  youngHonest.young pass [x.1] notThree 3 &&
+  (deviceCalls youngHonest seeds HWide pass (by decide) x).countP isLoad == 2 &&
+  !shortPass youngHonest seeds HWide 2 pass (by decide) notThree 64 0 4 0 40 (x,coin)
+
+end Constructions.ForcedReads.Toy
+namespace Constructions.ForcedReads.Toy
+open Verity
 
 /-! A digest fixed before the seed, for the toy H. -/
 
@@ -274,4 +335,4 @@ theorem digest_fixed (r : Read) (B salt h : Nat) :
     (List.range p).countP (fun s => decide (({r with seed := s, digest := h} : Read).Holds scheme B salt)) ≤ 1 :=
   digest_before_seed scheme _ 1 hash_spread r B salt h
 
-end Verity.ForcedReads.Toy
+end Constructions.ForcedReads.Toy

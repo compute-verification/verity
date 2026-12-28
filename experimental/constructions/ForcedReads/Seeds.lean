@@ -7,7 +7,8 @@ import constructions.ForcedReads.Device
     over the seeds), and on every other execution each answer the device got is the value of the one
     function the verifier checks with (`answers_are_hashOf`, ONE execution). -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Verity.PoUS
 
 section
@@ -231,4 +232,4 @@ theorem answers_are_hashOf (distinct : Function.Injective z) (x : Oracles (N*n) 
 
 end
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

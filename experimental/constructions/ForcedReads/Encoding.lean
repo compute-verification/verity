@@ -6,7 +6,8 @@ import constructions.ForcedReads.Staged
     at those slots. Every theorem is a COUNT over executions: the memories of a family and the reads'
     digests. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Verity.PoUS
 
 variable {n q N r D R Z : Nat} {Call : Type}
@@ -291,4 +292,4 @@ theorem two_parts {G G1 Z D Q' C R L W : Nat} (total : G ≤ G1 + Z) (g1 : G1 �
     _ ≤ R * L * Q' * W + C * L * W * D := Nat.add_le_add_right (Nat.mul_le_mul_left _ div) _
     _ = (C * D + R * Q') * (L * W) := by rw [Nat.add_mul,Nat.add_comm]; congr 1 <;> ac_rfl
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

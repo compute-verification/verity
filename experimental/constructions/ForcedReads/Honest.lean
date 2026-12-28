@@ -3,7 +3,8 @@ import security.Proofs.Protocols.Strategy
 
 /-! The honest prover as a strategy (`Rounds.Execution.Strategy`) on Core's execution, and runs by evaluation. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Rounds Rounds.Execution
 
 /-- The verifier's coins by its turn's number, and no plan: the prover is the strategy. -/
@@ -63,4 +64,4 @@ def twoPasses : List (List Event) := [events,[.rekey 1,.read,.read]]
     if d.length = 11 ∨ d.length = 13 then word 64 0 else m) coin = some [false]
 
 end Toy
-end Verity.ForcedReads
+end Constructions.ForcedReads

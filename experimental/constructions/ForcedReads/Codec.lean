@@ -3,7 +3,7 @@
     position. With it: a toy Sloth for runs, a variant whose seed enters last (why it must enter
     first), and what "separates keys" means of a codec. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
 
 structure Codec (Seed Block Enc : Type) where
   encode : Seed → Block → Enc
@@ -155,4 +155,4 @@ theorem Toy.sloth_separates (r : Nat) : KeySeparating (Toy.sloth r) (fun σ τ =
   rw [same,b] at a
   unfold Toy.p at *; omega
 
-end Verity.ForcedReads
+end Constructions.ForcedReads
