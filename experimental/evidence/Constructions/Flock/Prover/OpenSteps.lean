@@ -182,10 +182,14 @@ def begin_ (tape : Tape) (n : Nat) (T : F128) (cap : Array ByteArray) (g basis :
   let weight := batched (embedded basis) (embedded (eqTable z.1)) (b.1.getD 0 0)
   ⟨word,weight,b.2.send (roundMessage word weight)⟩
 
+/-- Level 0's queries, then the levels below the last, from the front its lane rounds leave. -/
+def climbedFrom (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array ByteArray)) (cm : Committed)
+    (f : Front) : Standing :=
+  (List.range' 0 (sch.levels.size - 2)).foldl (fun s i => level ms sch tape salts i s) (rise ms sch tape salts 0 ⟨f,cm,#[],#[]⟩)
+
 /-- Level 0's lanes and queries, then the levels below the last. -/
 def climbed (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array ByteArray)) (cm : Committed) (f : Front) : Standing :=
-  (List.range' 0 (sch.levels.size - 2)).foldl (fun s i => level ms sch tape salts i s)
-    (rise ms sch tape salts 0 ⟨lanes tape sch.k0 (fun j => j + 1 == sch.k0) f,cm,#[],#[]⟩)
+  climbedFrom ms sch tape salts cm (lanes tape sch.k0 (fun j => j + 1 == sch.k0) f)
 
 def proofOf (cm : Committed) (s : Standing) (last : FinalProof × Sent) : LigeritoProof where
   initialCap := cm.cap
@@ -199,11 +203,17 @@ def proofOf (cm : Committed) (s : Standing) (last : FinalProof × Sent) : Ligeri
   claimNonces := last.2.claimNonces
   consistencyNonces := last.2.consistencyNonces
 
-/-- The whole opening of the table g, committed as cm, for the claim Σ g · basis = T. -/
-def opening (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array ByteArray)) (T : F128) (cm : Committed)
-    (g basis : Array F128) (t : Transcript) : LigeritoProof × Transcript :=
-  let s := climbed ms sch tape salts cm (begin_ tape sch.n T cm.cap g basis t)
+/-- **The opening** of the table committed as cm, from the front level 0's start leaves after its lane rounds:
+    plain Flock's (`opening`) or masked Flock's (`OpenMasked`). -/
+def openFrom (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array ByteArray)) (cm : Committed) (f : Front) :
+    LigeritoProof × Transcript :=
+  let s := climbedFrom ms sch tape salts cm f
   let last := lastLevel ms (lvl sch (sch.levels.size - 1)) tape s
   (proofOf cm s last,last.2.transcript)
+
+/-- The whole plain opening of the table g, committed as cm, for the claim Σ g · basis = T. -/
+def opening (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array ByteArray)) (T : F128) (cm : Committed)
+    (g basis : Array F128) (t : Transcript) : LigeritoProof × Transcript :=
+  openFrom ms sch tape salts cm (lanes tape sch.k0 (fun j => j + 1 == sch.k0) (begin_ tape sch.n T cm.cap g basis t))
 
 end Verity.Flock.Argument.Prover

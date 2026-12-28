@@ -512,82 +512,44 @@ def startF : Front := ⟨embedded g, embedded basis, ((({ transcript := t } : Se
 /-- After level 0's lane rounds. -/
 def laned : Front := lanes tape sch.k0 (fun j => j + 1 == sch.k0) (begin_ tape sch.n T cm.cap g basis t)
 
-/-- After level 0's rise. -/
-def risen : Standing := rise ms sch tape salts 0 ⟨laned tape sch T cm g basis t, cm, #[], #[]⟩
+/-- After level 0's rise, from the front its lane rounds leave. -/
+def risen (f : Front) : Standing := rise ms sch tape salts 0 ⟨f, cm, #[], #[]⟩
 
 /-- Before the last level. -/
-def topped : Standing := climbedTo ms tape sch salts (risen ms tape sch salts T cm g basis t) (sch.levels.size - 2)
+def topped (f : Front) : Standing := climbedTo ms tape sch salts (risen ms tape sch salts cm f) (sch.levels.size - 2)
 
 /-- The last level's lane rounds. -/
-def lastLanes : Front := lanes tape 4 (fun _ => false) (topped ms tape sch salts T cm g basis t).front
+def lastLanes (f : Front) : Front := lanes tape 4 (fun _ => false) (topped ms tape sch salts cm f).front
 
 /-- Where the model ends: its tables split once more, which nothing reads. -/
-def endF : Front := ⟨embedded (split (lastLanes ms tape sch salts T cm g basis t).word),
-  lifted (lastLanes ms tape sch salts T cm g basis t).weight,
-  (lastLevel ms (lvl sch (sch.levels.size - 1)) tape (topped ms tape sch salts T cm g basis t)).2⟩
+def endF (f : Front) : Front := ⟨embedded (split (lastLanes ms tape sch salts cm f).word),
+  lifted (lastLanes ms tape sch salts cm f).weight,
+  (lastLevel ms (lvl sch (sch.levels.size - 1)) tape (topped ms tape sch salts cm f)).2⟩
 
 /-- Level 0's opening, as the model writes it. -/
-def opened0 : LevelProof :=
-  let s := (sampledOf ms sch tape salts 0 ⟨laned tape sch T cm g basis t, cm, #[], #[]⟩).sent
+def opened0 (f : Front) : LevelProof :=
+  let s := (sampledOf ms sch tape salts 0 ⟨f, cm, #[], #[]⟩).sent
   FlockComplete.openP ms cm.model (lvl sch 0) (positions (lvl sch 0) (coinsAt tape (lvl sch 0) s).1)
 
-/-- **The plain opening is the deployed prover model's.** Run in the pure session from a transcript at which `L + k` bodies
-have been sent (`k` its position), the modelled Ligerito prover returns `opening`'s proof at the live coins
-`cfOf resp L` and the salts fitted to the scheme, ends at its transcript, and keeps `L + k` bodies sent. -/
-theorem ligeritoP_opening (h : ByteArray → ByteArray) (hashed : Hashed h ms)
-    (levels : 2 ≤ sch.levels.size) (salt : ℕ → ℕ → ByteArray)
-    (l : Array Hash.Msg) (hl : l.size = L + t.k) :
-    ∃ l' : Array Hash.Msg,
-      l'.size = L + (opening ms sch (cfOf resp L) (fitted ms sch salt) T cm g basis t).2.k ∧
-      ((FlockComplete.ligeritoP (asksS resp) (Hashes.ofSha512 h) ms sch T cm.model g basis salt nonce).run t).go l =
-        (.ok (opening ms sch (cfOf resp L) (fitted ms sch salt) T cm g basis t), l') := by
-  unfold FlockComplete.ligeritoP
-  rw [absorb_go _ (fun t => ⟨_, Flock.RecAlgebra.label_eq _ t⟩), absorb_go _ (fun t => ⟨_, Flock.RecAlgebra.absorbF_eq _ t⟩),
-    absorb_go _ (fun t => ⟨_, Flock.RecAlgebra.absorbBytes_eq _ t⟩)]
-  simp only [mleF_eq, roundPoly_eq, embedF_eq, addScaled_eq, foldK_eq, splitK_eq, liftU_eq]
-  refine Does.run (L := L) (f := startF T cm g basis t) (f' := endF ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t)
-    (b := ((topped ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t).caps,
-      below (topped ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t),
-      (lastLevel ms (lvl sch (sch.levels.size - 1)) (cfOf resp L) (topped ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t)).1,
-      opened0 ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t))
-    (P := fun r => ∃ l' : Array Hash.Msg, l'.size = L + (opening ms sch (cfOf resp L) (fitted ms sch salt) T cm g basis t).2.k ∧
-      r = (.ok (opening ms sch (cfOf resp L) (fitted ms sch salt) T cm g basis t), l')) ?_ hl ?_
-  rotate_left
-  · intro l' hl'
-    refine ⟨l', hl', ?_⟩
-    obtain ⟨ps, hps⟩ := climbed_proofs ms (cfOf resp L) sch (fitted ms sch salt)
-      (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) _ rfl (sch.levels.size - 2)
-    have e0 : (topped ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t).proofs[0]! = opened0 ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t := by
-      rw [topped, hps, getElem!_pos _ 0 (by simp), Array.getElem_append_left (by simp)]
-      simp only [askedOf, asked_eq, List.getElem_toArray, List.getElem_cons_zero]
-      rfl
-    have ec : climbed ms sch (cfOf resp L) (fitted ms sch salt) cm (begin_ (cfOf resp L) sch.n T cm.cap g basis t) = (topped ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) :=
-      rfl
-    show (Except.ok (_, _), l') = (Except.ok (proofOf cm _ _, _), l')
-    rw [ec, proofOf, e0]
-    rfl
-  refine (Does.sampleVec resp _ _).bind (Does.value _ ?_)
-  refine (Does.powB nonce _).bind ((Does.sample resp _).bind ((Does.update _ _ rfl).bind ((Does.get _).bind
-    ((Does.sendMsg _ _).bind (Does.start (f' := begin_ (cfOf resp L) sch.n T cm.cap g basis t) rfl ?_)))))
-  refine (Does.loop (S := fun _ => PUnit.unit)
-    (C := fun j => lanes (cfOf resp L) j (fun j => j + 1 == sch.k0) (begin_ (cfOf resp L) sch.n T cm.cap g basis t))
-    _ _ fun j _ => by
-      exact ((challengeP_does resp _ _).bind (Does.pure _ (ForInStep.yield PUnit.unit))).to rfl (lanes_succ _ _ _ _).symm).bind ?_
-  refine (Does.get _).bind ?_
-  refine rise_does resp nonce ms hashed sch salt 0 (by omega) ⟨laned (cfOf resp L) sch T cm g basis t, cm, #[], #[]⟩ _ rfl _
-    rfl ?_
+/-- The model's run from the front level 0's lane rounds leave, to the end: the tail of `ligeritoP` and of
+`ligeritoPZk`, which are the same text. -/
+syntax "opening_tail" term : tactic
+set_option hygiene false in
+macro_rules
+  | `(tactic| opening_tail $f1) => `(tactic| (
+  refine rise_does resp nonce ms hashed sch salt 0 (by omega) ⟨$f1, cm, #[], #[]⟩ _ rfl _ rfl ?_
   refine (Does.loopTo (n := sch.levels.size - 2) (R := sch.levels.size - 1)
-    (C := fun i => (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) i).front)
+    (C := fun i => (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) i).front)
     (S := fun i => (remaining sch i,
-      (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) i).held.model,
-      (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) i).caps,
-      below (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) i),
+      (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) i).held.model,
+      (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) i).caps,
+      below (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) i),
       (default : FinalProof)))
-    (s := (remaining sch (sch.levels.size - 2), (topped ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t).held.model,
-      (topped ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t).caps,
-      below (topped ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t),
-      (lastLevel ms (lvl sch (sch.levels.size - 1)) (cfOf resp L) (topped ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t)).1))
-    (f := endF ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t)
+    (s := (remaining sch (sch.levels.size - 2), (topped ms (cfOf resp L) sch (fitted ms sch salt) cm $f1).held.model,
+      (topped ms (cfOf resp L) sch (fitted ms sch salt) cm $f1).caps,
+      below (topped ms (cfOf resp L) sch (fitted ms sch salt) cm $f1),
+      (lastLevel ms (lvl sch (sch.levels.size - 1)) (cfOf resp L) (topped ms (cfOf resp L) sch (fitted ms sch salt) cm $f1)).1))
+    (f := endF ms (cfOf resp L) sch (fitted ms sch salt) cm $f1)
     _ (by omega) _ ?h0 ?each ?top).bind ?fin
   case h0 =>
     simp [climbedTo, risen, rise, below]
@@ -595,10 +557,10 @@ theorem ligeritoP_opening (h : ByteArray → ByteArray) (hashed : Hashed h ms)
   case each =>
     intro j hj
     have hne : (j + 1 == sch.levels.size - 1) = false := by simp; omega
-    refine (Does.loopTo (n := 3) (R := 4) (C := fun k => lanes (cfOf resp L) k (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) j).front)
-      (S := fun _ => (#[] : Array F256)) (s := fold ⟨((lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) j).front).sent.draw (cfOf resp L) 2 2).1.getD 0 0, ((lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) j).front).sent.draw (cfOf resp L) 2 2).1.getD 1 0⟩ (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) j).front).word)
-      (f := ⟨(lane (cfOf resp L) true (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) j).front)).word, (lane (cfOf resp L) true (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) j).front)).weight,
-        (lane (cfOf resp L) (!(j + 1 == sch.levels.size - 1)) (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) j).front)).sent⟩) _ rfl _ rfl ?inner ?four).bind ?rest
+    refine (Does.loopTo (n := 3) (R := 4) (C := fun k => lanes (cfOf resp L) k (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) j).front)
+      (S := fun _ => (#[] : Array F256)) (s := fold ⟨((lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) j).front).sent.draw (cfOf resp L) 2 2).1.getD 0 0, ((lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) j).front).sent.draw (cfOf resp L) 2 2).1.getD 1 0⟩ (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) j).front).word)
+      (f := ⟨(lane (cfOf resp L) true (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) j).front)).word, (lane (cfOf resp L) true (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) j).front)).weight,
+        (lane (cfOf resp L) (!(j + 1 == sch.levels.size - 1)) (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) j).front)).sent⟩) _ rfl _ rfl ?inner ?four).bind ?rest
     case inner =>
       intro k hk
       refine Does.ite (fun hc => absurd hc (by simp; omega)) fun _ => ?_
@@ -612,26 +574,26 @@ theorem ligeritoP_opening (h : ByteArray → ByteArray) (hashed : Hashed h ms)
     case rest =>
       refine Does.ite (fun _ => ?_) (fun hc => absurd (by simp [hne]) hc)
       refine Does.start ?_ (rise_does resp nonce ms hashed sch salt (j + 1) (by omega)
-        { (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) j) with front := lanes (cfOf resp L) 4 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) j).front } _ ?_ _ rfl ?_)
+        { (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) j) with front := lanes (cfOf resp L) 4 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) j).front } _ ?_ _ rfl ?_)
       · rw [hne, lanes_succ]
         rfl
       · rw [lanes_succ]
         exact tableOf_embedded _
       refine (Does.pure _ _).to ?_ ?_
       · obtain ⟨ps, hps⟩ := climbed_proofs ms (cfOf resp L) sch (fitted ms sch salt)
-          (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) _ rfl j
+          (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) _ rfl j
         rw [climbedTo_succ, level, below_rise ms sch _ _ _
-          { (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) j) with front := lanes (cfOf resp L) 4 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) j).front } hps, remaining]
+          { (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) j) with front := lanes (cfOf resp L) 4 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) j).front } hps, remaining]
         dsimp only
         rfl
       · rw [climbedTo_succ]
         rfl
   case top =>
     have he : (sch.levels.size - 2 + 1 == sch.levels.size - 1) = true := by simp; omega
-    refine (Does.loopTo (n := 3) (R := 4) (C := fun k => lanes (cfOf resp L) k (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) (sch.levels.size - 2)).front)
-      (S := fun _ => (#[] : Array F256)) (s := fold ⟨((lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) (sch.levels.size - 2)).front).sent.draw (cfOf resp L) 2 2).1.getD 0 0, ((lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) (sch.levels.size - 2)).front).sent.draw (cfOf resp L) 2 2).1.getD 1 0⟩ (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) (sch.levels.size - 2)).front).word)
-      (f := ⟨(lane (cfOf resp L) true (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) (sch.levels.size - 2)).front)).word, (lane (cfOf resp L) true (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) (sch.levels.size - 2)).front)).weight,
-        (lane (cfOf resp L) (!(sch.levels.size - 2 + 1 == sch.levels.size - 1)) (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) T cm g basis t) (sch.levels.size - 2)).front)).sent⟩) _ rfl _ rfl ?inner ?four).bind ?rest
+    refine (Does.loopTo (n := 3) (R := 4) (C := fun k => lanes (cfOf resp L) k (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) (sch.levels.size - 2)).front)
+      (S := fun _ => (#[] : Array F256)) (s := fold ⟨((lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) (sch.levels.size - 2)).front).sent.draw (cfOf resp L) 2 2).1.getD 0 0, ((lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) (sch.levels.size - 2)).front).sent.draw (cfOf resp L) 2 2).1.getD 1 0⟩ (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) (sch.levels.size - 2)).front).word)
+      (f := ⟨(lane (cfOf resp L) true (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) (sch.levels.size - 2)).front)).word, (lane (cfOf resp L) true (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) (sch.levels.size - 2)).front)).weight,
+        (lane (cfOf resp L) (!(sch.levels.size - 2 + 1 == sch.levels.size - 1)) (lanes (cfOf resp L) 3 (fun j => j + 1 == 4) (climbedTo ms (cfOf resp L) sch (fitted ms sch salt) (risen ms (cfOf resp L) sch (fitted ms sch salt) cm $f1) (sch.levels.size - 2)).front)).sent⟩) _ rfl _ rfl ?inner ?four).bind ?rest
     case inner =>
       intro k hk
       refine Does.ite (fun hc => absurd hc (by simp; omega)) fun _ => ?_
@@ -654,7 +616,53 @@ theorem ligeritoP_opening (h : ByteArray → ByteArray) (hashed : Hashed h ms)
       · simp only [endF, lastLanes, topped, lanes_last, lastLevel_eq]
         rfl
   case fin =>
-    exact Does.pure _ _
+    exact Does.pure _ _))
+
+/-- **The plain opening is the deployed prover model's.** Run in the pure session from a transcript at which `L + k` bodies
+have been sent (`k` its position), the modelled Ligerito prover returns `opening`'s proof at the live coins
+`cfOf resp L` and the salts fitted to the scheme, ends at its transcript, and keeps `L + k` bodies sent. -/
+theorem ligeritoP_opening (h : ByteArray → ByteArray) (hashed : Hashed h ms)
+    (levels : 2 ≤ sch.levels.size) (salt : ℕ → ℕ → ByteArray)
+    (l : Array Hash.Msg) (hl : l.size = L + t.k) :
+    ∃ l' : Array Hash.Msg,
+      l'.size = L + (opening ms sch (cfOf resp L) (fitted ms sch salt) T cm g basis t).2.k ∧
+      ((FlockComplete.ligeritoP (asksS resp) (Hashes.ofSha512 h) ms sch T cm.model g basis salt nonce).run t).go l =
+        (.ok (opening ms sch (cfOf resp L) (fitted ms sch salt) T cm g basis t), l') := by
+  unfold FlockComplete.ligeritoP
+  rw [absorb_go _ (fun t => ⟨_, Flock.RecAlgebra.label_eq _ t⟩), absorb_go _ (fun t => ⟨_, Flock.RecAlgebra.absorbF_eq _ t⟩),
+    absorb_go _ (fun t => ⟨_, Flock.RecAlgebra.absorbBytes_eq _ t⟩)]
+  simp only [mleF_eq, roundPoly_eq, embedF_eq, addScaled_eq, foldK_eq, splitK_eq, liftU_eq]
+  refine Does.run (L := L) (f := startF T cm g basis t) (f' := endF ms (cfOf resp L) sch (fitted ms sch salt) cm (laned (cfOf resp L) sch T cm g basis t))
+    (b := ((topped ms (cfOf resp L) sch (fitted ms sch salt) cm (laned (cfOf resp L) sch T cm g basis t)).caps,
+      below (topped ms (cfOf resp L) sch (fitted ms sch salt) cm (laned (cfOf resp L) sch T cm g basis t)),
+      (lastLevel ms (lvl sch (sch.levels.size - 1)) (cfOf resp L) (topped ms (cfOf resp L) sch (fitted ms sch salt) cm (laned (cfOf resp L) sch T cm g basis t))).1,
+      opened0 ms (cfOf resp L) sch (fitted ms sch salt) cm (laned (cfOf resp L) sch T cm g basis t)))
+    (P := fun r => ∃ l' : Array Hash.Msg, l'.size = L + (opening ms sch (cfOf resp L) (fitted ms sch salt) T cm g basis t).2.k ∧
+      r = (.ok (opening ms sch (cfOf resp L) (fitted ms sch salt) T cm g basis t), l')) ?_ hl ?_
+  rotate_left
+  · intro l' hl'
+    refine ⟨l', hl', ?_⟩
+    obtain ⟨ps, hps⟩ := climbed_proofs ms (cfOf resp L) sch (fitted ms sch salt)
+      (risen ms (cfOf resp L) sch (fitted ms sch salt) cm (laned (cfOf resp L) sch T cm g basis t)) _ rfl (sch.levels.size - 2)
+    have e0 : (topped ms (cfOf resp L) sch (fitted ms sch salt) cm (laned (cfOf resp L) sch T cm g basis t)).proofs[0]! = opened0 ms (cfOf resp L) sch (fitted ms sch salt) cm (laned (cfOf resp L) sch T cm g basis t) := by
+      rw [topped, hps, getElem!_pos _ 0 (by simp), Array.getElem_append_left (by simp)]
+      simp only [askedOf, asked_eq, List.getElem_toArray, List.getElem_cons_zero]
+      rfl
+    have ec : climbedFrom ms sch (cfOf resp L) (fitted ms sch salt) cm
+        (lanes (cfOf resp L) sch.k0 (fun j => j + 1 == sch.k0) (begin_ (cfOf resp L) sch.n T cm.cap g basis t)) = (topped ms (cfOf resp L) sch (fitted ms sch salt) cm (laned (cfOf resp L) sch T cm g basis t)) :=
+      rfl
+    show (Except.ok (_, _), l') = (Except.ok (proofOf cm _ _, _), l')
+    rw [ec, proofOf, e0]
+    rfl
+  refine (Does.sampleVec resp _ _).bind (Does.value _ ?_)
+  refine (Does.powB nonce _).bind ((Does.sample resp _).bind ((Does.update _ _ rfl).bind ((Does.get _).bind
+    ((Does.sendMsg _ _).bind (Does.start (f' := begin_ (cfOf resp L) sch.n T cm.cap g basis t) rfl ?_)))))
+  refine (Does.loop (S := fun _ => PUnit.unit)
+    (C := fun j => lanes (cfOf resp L) j (fun j => j + 1 == sch.k0) (begin_ (cfOf resp L) sch.n T cm.cap g basis t))
+    _ _ fun j _ => by
+      exact ((challengeP_does resp _ _).bind (Does.pure _ (ForInStep.yield PUnit.unit))).to rfl (lanes_succ _ _ _ _).symm).bind ?_
+  refine (Does.get _).bind ?_
+  opening_tail (laned (cfOf resp L) sch T cm g basis t)
 end Whole
 
 end FlockArgument.Prover

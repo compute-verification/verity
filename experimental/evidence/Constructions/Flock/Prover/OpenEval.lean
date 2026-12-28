@@ -236,7 +236,7 @@ theorem opening_eval (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArr
     ((k₁.get .salts).trans (by simp [bound,hs])) (by funext w; exact h w)]
   refine last_eval ms tape _ _ (climbed ms sch tape salts cm (begin_ tape sch.n T cm.cap g basis t)) _
     (by simp [levelLeaves]; exact (k₁.get .tape).trans (by simp [bound,ht]))
-    (by simp [levelLeaves,standing,climbed]) (by funext w; cases w <;> simp [levelLeaves,frontCarry,standing,fronted,climbed])
+    (by simp [levelLeaves,standing,climbed,climbedFrom]) (by funext w; cases w <;> simp [levelLeaves,frontCarry,standing,fronted,climbed,climbedFrom])
     _ fun z f₂ n₂ k₂ => ?_
   have zc : z .cap = ⟨.files,cm.cap⟩ := by
     rw [k₂.get .cap]
@@ -245,13 +245,13 @@ theorem opening_eval (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArr
     simp [bound]
   have zcs : z .caps = ⟨.layers,(climbed ms sch tape salts cm (begin_ tape sch.n T cm.cap g basis t)).caps⟩ := by
     rw [k₂.get .caps]
-    simp [levelLeaves,standing,climbed]
+    simp [levelLeaves,standing,climbed,climbedFrom]
   have zps : z .proofs = ⟨.proofs,(climbed ms sch tape salts cm (begin_ tape sch.n T cm.cap g basis t)).proofs⟩ := by
     rw [k₂.get .proofs]
-    simp [levelLeaves,standing,climbed]
+    simp [levelLeaves,standing,climbed,climbedFrom]
   evaluate [zc,zcs,zps,f₂,n₂]
   refine congrArg Except.ok ?_
   funext w
-  cases w <;> simp [opening,proofOf,n₂]
+  cases w <;> simp [opening,openFrom,climbed,climbedFrom,proofOf,n₂]
 
 end Verity.Flock.Argument.Prover
