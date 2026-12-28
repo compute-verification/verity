@@ -48,9 +48,9 @@ are not checked; a closing coin is one word; a leaf's salt is part of its path.
   set is defined over the executions that share the coins before the window's closing coin; in the
   ONE execution that happened only the sampled receipts are shown. (b) "Not wrong" says the
   strategy gives a valid opening of that position at some coin; it does not say the value under
-  the pass's root there is unique. Uniqueness is a separate lemma that returns a collision of the
-  pass's commitment; it is not in this library, and the deployed package's form of it is
-  `binding_graph` (`Binding.lean`), with its term `6·2^-119` at `2^100` SHA-512 calls. (c) The
+  the pass's root there is unique. Uniqueness is `pass_or_break`, ONE execution, which returns a
+  collision of the pass's commitment; how often a strategy's continuations exhibit one is the
+  deployed package's `binding_graph` (`Binding.lean`: `6·2^-119` at `2^100` SHA-512 calls). (c) The
   error is paid once, at the first window with more than a/b wrong: `first_bad`, on `slice`.
 * `point`: the headline at the digit sampler, 1,024 samples, at most 2^32 receipts a window: more
   than 2.71% wrong in at most 2^-40 of the runs. `Fair` is proved for that sampler (`digits_fair`,

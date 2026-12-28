@@ -67,6 +67,21 @@ theorem store_or_break (S : Scheme) (D : Session) (store : Nat → Nat)
   · exact .inl (same ▸ b)
   · exact .inr ⟨r.unit,data,store r.unit,π,π',same,a,c⟩
 
+/-- A break of a pass's commitment: two receipts on one root at one position under one seed. -/
+def PassBreak (S : Scheme) : Prop :=
+  ∃ seed root p y y' π π', y ≠ y' ∧ S.inPass seed root p y π = true ∧ S.inPass seed root p y' π' = true
+
+/-- **One receipt at a position, or the pass's commitment is broken.** Two data that a receipt holds
+    of give the same receipt value, or the two openings of the pass's root are a break, returned. -/
+theorem pass_or_break (S : Scheme) (D : Session) {r : Receipt} {d d' : Nat} (a : r.Holds S D d)
+    (b : r.Holds S D d') :
+    S.receipt r.seed r.unit (S.sketch r.seed d) = S.receipt r.seed r.unit (S.sketch r.seed d') ∨ PassBreak S := by
+  obtain ⟨-,π,x⟩ := a
+  obtain ⟨-,π',y⟩ := b
+  by_cases same : S.receipt r.seed r.unit (S.sketch r.seed d) = S.receipt r.seed r.unit (S.sketch r.seed d')
+  · exact .inl same
+  · exact .inr ⟨r.seed,r.root,r.position,_,_,π,π',same,x,y⟩
+
 /-! Fixed before. A message is a function of the attester's coins before it. -/
 
 theorem length_turn (σ : Strategy) (ω : Nat → Nat) (h : Log) (a : ∀ n, Action Ask n) :
