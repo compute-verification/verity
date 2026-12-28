@@ -471,13 +471,13 @@ theorem accepted_inner {reply : Rounds.Reply Ask} {c : r.Coins} (acc : RunAccept
     simpa [Rounds.Round.dispatch, liveRun, roundOne] using sent0
   have s1 : get 1 = List.ofFn c.1 := by
     have := sent1
-    simp [Rounds.Round.dispatch, liveRun, Rounds.challenge, Rounds.Round.respond, provider, Registered.provide,
-      at0] at this
+    simp [Rounds.Round.dispatch, liveRun, Rounds.challenge, Rounds.Round.respond, Rounds.PrivateInput.respond, provider,
+      Registered.provide, at0, bind, Except.bind, pure, Except.pure] at this
     exact this.symm
   have s3 : get 3 = [c.2.1] := by
     have := sent3
-    simp [Rounds.Round.dispatch, liveRun, Rounds.challenge, Rounds.Round.respond, provider, Registered.provide,
-      at2] at this
+    simp [Rounds.Round.dispatch, liveRun, Rounds.challenge, Rounds.Round.respond, Rounds.PrivateInput.respond, provider,
+      Registered.provide, at2, bind, Except.bind, pure, Except.pure] at this
     exact this.symm
   have s2 : reply 2 roundTwo [get 1] = .ok (some (get 2)) := by
     have deps : roundTwo.dependencies = [1] := rfl

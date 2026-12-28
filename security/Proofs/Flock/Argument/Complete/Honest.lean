@@ -360,8 +360,8 @@ theorem respond_ok (first : Message) (ω : Live s) (r : Rounds.Round Ask) (xs : 
   | none => exact ⟨_, rfl⟩
   | ask request => cases request <;> exact ⟨_, rfl⟩
   | whenActive request active =>
-      unfold Rounds.Round.respond
-      cases request <;> by_cases h : active xs <;> simp [h, provide] <;> exact ⟨_, rfl⟩
+      cases request <;> by_cases h : active xs <;>
+        simp [Rounds.Round.respond, Rounds.PrivateInput.respond, h, provide, bind, Except.bind, pure, Except.pure]
 
 theorem fold_ok {reply : Rounds.Reply Ask} (hr : ∀ i r xs, ∃ o, reply i r xs = .ok o) :
     ∀ (g : Protocol Ask) (h : History), ∃ m, g.foldlM (Protocol.step reply) h = .ok m

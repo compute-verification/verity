@@ -78,7 +78,8 @@ theorem KnowledgeSound.map {relation : Statement → Witness → Prop}
 
 /-- Knowledge soundness at another execution of the same argument: one
     whose transcript, read through `f`, is the first execution's against
-    the prover `φ P`. The extractor reads its reruns through `f`. -/
+    the prover `φ P`, and which accepts when that one does. The extractor
+    reads its reruns through `f`. -/
 theorem KnowledgeSound.execution {Prover' : Type u} {Transcript' : Type}
     {relation : Statement → Witness → Prop} {verifier : Coins → Verifier}
     {run : Prover → Verifier → Statement → Transcript} {accepts : Statement → Transcript → Prop}
@@ -88,7 +89,7 @@ theorem KnowledgeSound.execution {Prover' : Type u} {Transcript' : Type}
     {run' : Prover' → Verifier → Statement → Transcript'} {accepts' : Statement → Transcript' → Prop}
     {efficient' : (Statement → Seed → Extractor Coins Transcript' Witness) → Prop}
     (hrun : ∀ P V x, f (run' P V x) = run (φ P) V x)
-    (hacc : ∀ x t, accepts' x t ↔ accepts x (f t))
+    (hacc : ∀ P V x, accepts' x (run' P V x) ↔ accepts x (run (φ P) V x))
     (heff : ∀ E, efficient E → efficient' fun x s => (E x s).comap f)
     (h : KnowledgeSound relation verifier run accepts efficient within) :
     KnowledgeSound relation verifier run' accepts' efficient' fun P => within (φ P) := by
