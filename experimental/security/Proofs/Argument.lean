@@ -118,4 +118,32 @@ theorem Complete.execution {Prover' : Type u} {Transcript' Tape : Type}
     rw [same]
   exact event ▸ h x w rel
 
+/-- Special honest-verifier zero knowledge at another execution of the
+    same argument: one whose transcript on the honest prover is the first
+    execution's read through `g`. The simulator's output is read through
+    `g` too, and closeness must survive that. -/
+theorem SHVZK.execution.{v} {Dist : Type → Type} [Functor Dist] [LawfulFunctor Dist] {Prover' : Type v}
+    {Transcript' Tape : Type} {relation : Statement → Witness → Prop} {honest : Statement → Witness → Tape → Prover}
+    {verifier : Coins → Verifier} {run : Prover → Verifier → Statement → Transcript} {tape : Dist Tape}
+    {efficient : (Statement × Coins → Dist Transcript) → Prop} {close : Dist Transcript → Dist Transcript → Prop}
+    {honest' : Statement → Witness → Tape → Prover'} {run' : Prover' → Verifier → Statement → Transcript'}
+    {efficient' : (Statement × Coins → Dist Transcript') → Prop}
+    {close' : Dist Transcript' → Dist Transcript' → Prop} (g : Transcript → Transcript')
+    (same : ∀ x w ρ V, run' (honest' x w ρ) V x = g (run (honest x w ρ) V x))
+    (hclose : ∀ a b, close a b → close' (g <$> a) (g <$> b))
+    (heff : ∀ sim, efficient sim → efficient' fun u => g <$> sim u)
+    (h : SHVZK relation honest verifier run tape efficient close) :
+    SHVZK relation honest' verifier run' tape efficient' close' := by
+  intro a
+  obtain ⟨sim,eff,cl⟩ := h a
+  refine ⟨fun u => g <$> sim u,heff sim eff,fun u w rel => ?_⟩
+  have moved := hclose _ _ (cl u w rel)
+  have read : (fun ρ => run' (honest' u.1 w ρ) (verifier u.2) u.1) <$> tape =
+      g <$> ((fun ρ => run (honest u.1 w ρ) (verifier u.2) u.1) <$> tape) := by
+    rw [← comp_map]
+    exact congrArg (· <$> tape) (funext fun ρ => same u.1 w ρ (verifier u.2))
+  change close' ((fun ρ => run' (honest' u.1 w ρ) (verifier u.2) u.1) <$> tape) _
+  rw [read]
+  exact moved
+
 end Verity.Security
