@@ -18,6 +18,6 @@ check() {
   mkdir -p "$work/$(dirname "${1//.//}")"
   lean -DwarningAsError=true -o "$work/${1//.//}.olean" "${1//.//}.lean"
 }
-modules=(evidence.Constructions.Flock.Verifier.{Flow,Variant,Steps,Decision,Equal,PlainEqual,MaskedEqual})
+modules=(evidence.Constructions.Flock.Verifier.{Flow,Variant,Steps,Decision,Equal,PlainEqual,MaskedEqual,MerklePath})
 for m in "${modules[@]}"; do check "$m"; done
 bash audit.sh "${modules[@]}"

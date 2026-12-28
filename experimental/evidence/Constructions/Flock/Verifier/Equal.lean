@@ -10,6 +10,12 @@ open Lean (Json)
 
 variable (v : Variant)
 
+/-- The work of one repetition, as Core lists a graph's operations. -/
+theorem rep_names (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
+    Flow.names (rep v spec st sch r) =
+      ["stream","link claims","decode","admit","sumchecks","ring switch","opening","close","consumed","root"] := by
+  simp [Flow.names,rep,Flow.bind,Dataflow.operations,Dataflow.operations_rewire,Step.unary,Step.binary,Step.ternary]
+
 /-- One repetition's check as the steps in sequence. -/
 def repCheck (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat)
     (sess : RunRecord) (files : Array ByteArray) : V ByteArray := do
