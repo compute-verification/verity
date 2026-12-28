@@ -65,6 +65,74 @@ theorem Turns.entries {a : Answers I} : ∀ {ks : List (Kind I v)} {pre : List (
       simp only [List.getElem?_cons_succ] at at_ is_
       simpa using each k e kind at_ is_
 
+theorem nextTurn_concat (h : Log) (i : Nat) (q q' : Party) (xs : List Message) (y : Option Message) :
+    nextTurn (h ++ [.turn i q (some xs) y]) q' = nextTurn h q' + if q = q' then 1 else 0 := by
+  by_cases same : q = q' <;> simp [nextTurn, List.countP_append, same]
+
+/-- **A run whose results are all present reaches every turn.** Turn `k` is in the log with its arguments and its
+result, and the parties' turn indices there count the replies and the challenges before it. -/
+theorem Turns.present {a : Answers I} (ne : p ≠ v) : ∀ {ks : List (Kind I v)} {pre : List (Option Message)}
+    {h seg : Log} {zs : List Message}, Turns a p v ks pre h seg (zs.map some) →
+    ∀ (k : Nat) (kind : Kind I v), ks[k]? = some kind →
+      ∃ (i : Nat) (args : List Message) (z : Message),
+        seg[k]? = some (.turn i (match kind with | none => p | some _ => v) (some args) (some z)) ∧
+          zs[k]? = some z ∧
+          nextTurn (h ++ seg.take k) p = nextTurn h p + (ks.take k).countP Option.isNone ∧
+          nextTurn (h ++ seg.take k) v = nextTurn h v + (ks.take k).countP Option.isSome
+  | [], _, _, _, _, _, k, kind, is_ => by simp at is_
+  | none :: ks, pre, h, seg, zs, one, k, kind, is_ => by
+    obtain ⟨extra, rest, more, rfl, vals, tail⟩ := one
+    cases zs with
+    | nil => simp at vals
+    | cons z zs =>
+      simp only [List.map_cons, List.cons.injEq] at vals
+      obtain ⟨reply, rfl⟩ := vals
+      obtain ⟨args, given, -⟩ := Option.bind_eq_some_iff.mp reply.symm
+      rw [given] at tail reply ⊢
+      have result := reply.symm
+      simp only [Option.bind_some] at result
+      cases k with
+      | zero =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at is_
+        subst is_
+        exact ⟨nextTurn h p, args, z, by simp [result], rfl, by simp, by simp⟩
+      | succ k =>
+        simp only [List.getElem?_cons_succ] at is_
+        obtain ⟨i, args', z', at_, val, np, nv⟩ := tail.present ne k kind is_
+        refine ⟨i, args', z', by simpa using at_, by simpa using val, ?_, ?_⟩
+        · rw [List.append_assoc, List.singleton_append, nextTurn_concat] at np
+          simp only [List.take_succ_cons, List.countP_cons]
+          rw [np]; simp <;> omega
+        · rw [List.append_assoc, List.singleton_append, nextTurn_concat] at nv
+          simp only [List.take_succ_cons, List.countP_cons]
+          rw [nv]; simp [ne]
+  | some slot :: ks, pre, h, seg, zs, one, k, kind, is_ => by
+    obtain ⟨rest, more, rfl, vals, tail⟩ := one
+    cases zs with
+    | nil => simp at vals
+    | cons z zs =>
+      simp only [List.map_cons, List.cons.injEq] at vals
+      obtain ⟨reply, rfl⟩ := vals
+      obtain ⟨args, given, -⟩ := Option.bind_eq_some_iff.mp reply.symm
+      rw [given] at tail reply ⊢
+      have result := reply.symm
+      simp only [Option.bind_some] at result
+      cases k with
+      | zero =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at is_
+        subst is_
+        exact ⟨nextTurn h v, args, z, by simp [result], rfl, by simp, by simp⟩
+      | succ k =>
+        simp only [List.getElem?_cons_succ] at is_
+        obtain ⟨i, args', z', at_, val, np, nv⟩ := tail.present ne k kind is_
+        refine ⟨i, args', z', by simpa using at_, by simpa using val, ?_, ?_⟩
+        · rw [List.append_assoc, List.singleton_append, nextTurn_concat] at np
+          simp only [List.take_succ_cons, List.countP_cons]
+          rw [np]; simp [Ne.symm ne]
+        · rw [List.append_assoc, List.singleton_append, nextTurn_concat] at nv
+          simp only [List.take_succ_cons, List.countP_cons]
+          rw [nv]; simp <;> omega
+
 /-- **A reached turn of the prover holds the strategy's reply** to what the log delivered to it before, with this
 turn's arguments last, in Core's run of the table the strategy induces. -/
 theorem obeyed_prefix {X Y : Type} (τ : Strategy) (p : Party) (input : Nat → Provider I Id)
