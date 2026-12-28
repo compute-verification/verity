@@ -295,10 +295,10 @@ theorem Whole.mono {m q : Nat} {live credit : Fin m → Bool} {family : List (Fi
     not in use (the words under keys drawn and replaced before; every word under a key in use is
     counted, a block's not yet credited too). If the credited pairs are in use, and each pair the
     device decodes is of a block credited at t (R2), then the family is whole on the credited pairs
-    and what a decode returns does not vary over it: `headline`'s `whole` and `fixed`. A decode of a
-    pair not in use returns a constant here, since its data was written before its key; a decode of a
-    block not yet credited is not among `opens`: what the device learns from one is a load. Hardware:
-    `Causal`. Idealized: the codec's permutation (`whole_fixed`). -/
+    and what a decode returns does not vary over it: `headline`'s `whole` and `fixed`. A credited
+    block's pair under a key no longer in use decodes to a constant too, its word being given; a
+    block not yet credited is not among `opens`: what the device learns by decoding one is a load.
+    Hardware: `Causal`. Idealized: the codec's permutation (`whole_fixed`). -/
 theorem under_rules (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {P T t : Nat}
     (r1 : KeysExpire es P T) (le : t ≤ T) (causal : dev.Causal (es.map (·.2)))
     (inuse credit : Fin (N*n) → Bool) (ω : Fin (N*n) → Fin Q) (sub : ∀ s, credit s = true → inuse s = true)
