@@ -117,30 +117,32 @@ no assumption. τ is the table game's strategy the prover gives.
   `Session.fitted` builds, on every witness that satisfies `t` (`Traced`) and every tape, the execution against the
   honest strategy (`honestArgs`) returns the verdict one with probability at least `1 - 2 (m - 13) / 2^128`.
   Hypotheses: `PlanAgrees` and `Served`, both decidable, and the first message's length: no assumption.
-* **Two-stage SPOT over Flock on Core's `spot`**, `two_stage_core_table_strategy` (`Spot/Factor.lean`), a COUNT
-  over both challenges, the selected instance's live coins and the extractor's seed, each point once. The prover is
-  any `Strategy τ` of the graph Core compiles from `Rounds.spot` with Flock's session (`moves`) for every request, and
-  the event is Core's `play` of that graph against τ returning the verdict one (`won`). The error terms read τ as
-  its stage-two message `stageReply` and its session strategies `sessionOf` (`factored`: τ reads no later coin,
-  `reply_same`). `BoundOn.rate_played` reads the count as a probability: where a block is incorrect at the extracted
-  stage-one trace, the average over the 32 pairs of challenges of the probability of the verdict one is at most
-  `31/32 + knowledge + pairTerm`; `BoundOn.unexplained_played` is the failed-extraction half, with no `31/32`. By
-  kind: `31/32` is Core's coverage of the sixteen-by-two layout, no assumption; `knowledge` is Flock's knowledge
-  error at each selected instance, whose prover terms are collision finders', an explicit break; `pairTerm` counts
-  the pairs of runs that read a committed entry two ways, each a collision the theorem returns
-  (`Extracted.unbound_collides`), with no finder reduction yet. **Props still to be proved**: `Projects` (what Core's
-  `normalize` of `spot` projects: the three stage messages, then the first argument's), `Reads` (Core's request is
-  read as the selected child's setting), `fixed`, `read₁` and `read₂` (the declaration's design and the decoders,
-  each challenge written as one message). One child is selected for each pair of challenges. The layout's accept and
-  check (`accepted`, `ok`) are runs of the executable.
+* **Two-stage SPOT over Flock on Core's `spot`**, `two_stage_core_registered_strategy` (`Spot/Projects.lean`), a
+  COUNT over both challenges, the selected instance's live coins and the extractor's seed, each point once. The
+  prover is any `Strategy τ` of the graph Core compiles from `Rounds.spot` with Flock's session (`moves`) for each of
+  `n ≥ 1` requests, and the event is Core's `play` of that graph against τ returning the verdict one (`won`). The
+  error terms read τ as its stage-two message `stageReply` and its session strategies `sessionOf` (`factored`: τ
+  reads no later coin, `reply_same`; what Core's `normalize` of `spot` projects is proved, `projects_spot`).
+  `rate_drawn` (`Spot/Drawn.lean`) reads the count as a probability over the two challenge messages as Core's coin
+  turns draw them, each uniform among the lists of its width: where a block is incorrect at the extracted stage-one
+  trace, the average over both messages of the probability of the verdict one is at most `31/32` plus the average
+  of `knowledge + pairTerm` over the bits the decoders do not read; `BoundOn.unexplained_played` is the
+  failed-extraction half at one filling, with no `31/32`. By kind: `31/32` is Core's coverage of the
+  sixteen-by-two layout, no assumption; `knowledge` is Flock's knowledge error at each selected instance, whose
+  prover terms are collision finders', an explicit break; `pairTerm` counts the pairs of runs that read a committed
+  entry two ways, each a collision the theorem returns (`Extracted.unbound_collides`), with no finder reduction yet.
+  **Props still to be proved** for concrete choices: `Reads` (Core's request is read as the selected child's
+  setting), `fixed`, `read₁` and `read₂` (the declaration's design and the decoders), and that each challenge
+  message is one block or child and one filling (`rate_drawn`'s `e₁`, `e₂`). One child is selected for each pair of
+  challenges. The layout's accept and check (`accepted`, `ok`) are runs of the executable.
 
 No plain statement uses an idealized primitive.
 
 ## How Verity uses it
 
-The Lean application is `two_stage_core_table_strategy`: Core's two-stage SPOT instantiated with Flock, on Core's
-`spot` and Core's execution. It is in extraction form and is not an instance of Core's `Coverage.sound`
-(`experimental/security/Proofs/Protocols/SPOTSoundness.lean`): that theorem assumes `Commitment.Binding` of the
+The Lean application is `two_stage_core_registered_strategy`: Core's two-stage SPOT instantiated with Flock, on
+Core's `spot` and Core's execution, against any strategy. It is in extraction form and is not an instance of Core's
+`Coverage.sound` (`experimental/security/Proofs/Protocols/SPOTSoundness.lean`): that theorem assumes `Commitment.Binding` of the
 relation a request's claim is read in, which is false of the opening relation of Flock's row commitment
 (`not_binding`, `Spot/NotBinding.lean`). `Coverage.sound` would give this statement as a corollary with four changes:
 `Binding opens` dropped for a relation exhibited run by run, the runs outside it charged; `read` taken as the
@@ -154,7 +156,7 @@ plurality over runs; `BaseSound` replaced by a knowledge count with an extractor
 * A kernel-checked witness that the hypotheses hold together at a fitted setting: `setting`'s accept, `Served` and the
   circuit file's parse are evaluated by running them. Runtime evidence only.
 * Error terms in σ: they read the prover as the numbered reply `numbered (remembered s.schedule.turns σ)`.
-* `Projects`, `Reads` and the pair term's finder, above; at the registered graph, `Fits.Total` and `Fits.Unshared`.
+* `Reads`, the decoders' Props and the pair term's finder, above; at the registered graph, `Fits.Total` and `Fits.Unshared`.
 
 ## The proofs' internal form
 
@@ -219,7 +221,9 @@ turn's arguments (`graphOf_strategy`, `twoStage_strategy`). No construction or s
   (`Factored`). `Delivery.lean`, `Prefix.lean`, `Simulate.lean`: any normalized graph, with nothing of Flock or SPOT:
   ONE run turn by turn (`graph_turns`), two runs agreeing as far as their replies (`play_prefix`), one strategy on two
   tapes (`reply_same`). `Shape.lean`: the turns of `spot` over `moves`. `Factor.lean`: `Factored` for every strategy,
-  and the count. `NotBinding.lean`: why the binding route is closed.
+  given `Projects`. `Slots.lean`: the slots Core's `normalize` reserves, fragment by fragment (`Reserves`), with
+  nothing of Flock or SPOT. `Projects.lean`: `Projects` proved (`projects_spot`), and the count for every strategy.
+  `Drawn.lean`: the rate over the challenge messages as drawn. `NotBinding.lean`: why the binding route is closed.
 * `Masked/Table.lean`: the masked table of what masked setup returns (`maskedTable_of_setupHidden`): over the
   statement this chain reads, with a mask slot (`MaskSlot`) and at Flock ZK's parameters (`TabZK.M1`).
 * The masked profile (`Masked.ops`) differs from the plain one in `Ops` alone, and the run's lemmas that read only
