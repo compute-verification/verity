@@ -33,8 +33,8 @@ Add one `[[lean_lib]]` named `Name` to `lakefile.toml` (globs `constructions.Nam
 `constructions.Name.+`). Then, from `experimental/`:
 
 ~~~text
-lake build Name
-LEAN_PATH=.lake/build/lib/lean ./audit.sh constructions.Name.Codec constructions.Name.Sound ...
+constructions/check.sh Name
 ~~~
 
-The audit accepts only Lean's three axioms. No `sorry`, no axiom.
+It builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
+name it checks every construction.
