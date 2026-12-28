@@ -56,11 +56,38 @@ private theorem count_reads (stores : List (Fin n → Fin q)) (P : (Fin n → Fi
     simp only [reads,List.map_cons,List.flatMap_cons,List.countP_append,List.countP_map] at ih ⊢
     rw [ih]; rfl
 
+/-- **The interface with Core.** The prover's answer to every address is a function of its retained
+    value, one of N, and of an advice, one of the values `advs`; both are any functions of the memory.
+    Then (1) the memories on which all but e addresses are answered number at most
+    N·#advs·(n·q+1)^e (Core's `Storage.space`), and (2) the reads answered, over the memories and the n
+    addresses, at most (n − (e+1))·#memories + (e+1)·N·#advs·(n·q+1)^e (Core's `Storage.fresh`). The
+    worlds are the memories; what Core calls seen is the retained value with the advice. -/
+theorem advised {A : Type} (stores : List (Fin n → Fin q)) (unique : stores.Nodup)
+    (seen : (Fin n → Fin q) → Fin N) (advice : (Fin n → Fin q) → A) (advs : List A)
+    (all : ∀ E, advice E ∈ advs) (predict : Fin N → A → Fin n → Fin q) (e : Nat) :
+    stores.countP (fun E => high e fun i => predict (seen E) (advice E) i == E i) ≤
+      N * advs.length * (n*q+1)^e ∧
+    (reads stores).countP (fun t => predict (seen t.1) (advice t.1) t.2 == t.1 t.2) ≤
+      (n-(e+1)) * stores.length + (e+1) * (N * advs.length * (n*q+1)^e) := by
+  let pass (w : (Fin n → Fin q) × Unit) (i : Fin n) : Bool := predict (seen w.1) (advice w.1) i == w.1 i
+  have limit : possibilities (fun w => high e (pass w) = true)
+      (fun w : (Fin n → Fin q) × Unit => (seen w.1,advice w.1)) (N * advs.length) :=
+    possibilities.pair ⟨List.finRange N,by simp,fun _ _ => List.mem_finRange _⟩
+      ⟨advs,Nat.le_refl _,fun _ _ => all _⟩
+  have nodup : (stores.map fun E => (E,())).Nodup :=
+    List.Pairwise.map _ (fun _ _ h eq => h (congrArg Prod.fst eq)) unique
+  have sound : Reads Prod.fst ((fun k : Fin N × A => predict k.1 k.2) ∘ fun w => (seen w.1,advice w.1)) pass :=
+    fun _ _ ok => beq_iff_eq.mp ok
+  have one := Storage.space _ nodup _ _ pass e sound limit (fun _ _ _ _ _ _ => rfl)
+  have two := Storage.fresh _ nodup _ _ pass e sound limit (fun _ _ _ _ _ _ => rfl)
+  rw [count_reads stores (fun E i => predict (seen E) (advice E) i == E i),List.length_map] at two
+  rw [List.countP_map] at one
+  exact ⟨one,two⟩
+
 /-- **Candidates.** A prover that names, for each retained value and address, at most m candidate
-    words: over the memories of a family and the n addresses, the reads whose word is among the
-    candidates number at most (n − (e+1))·#memories + (e+1)·N·m^n·(n·q+1)^e, for every e. It is Core's
-    `Storage.fresh` with worlds the memories, and seen the retained value with, for each address, which
-    candidate is right. A count over executions; no assumption beyond the family. -/
+    words: the reads whose word is among the candidates number at most
+    (n − (e+1))·#memories + (e+1)·N·m^n·(n·q+1)^e. The advice is which candidate is right, for each
+    address. -/
 theorem listed (stores : List (Fin n → Fin q)) (unique : stores.Nodup)
     (seen : (Fin n → Fin q) → Fin N) (cand : Fin N → Fin n → List (Fin q)) (m : Nat)
     (short : ∀ k i, (cand k i).length ≤ m) (e : Nat) :
@@ -72,32 +99,20 @@ theorem listed (stores : List (Fin n → Fin q)) (unique : stores.Nodup)
     have none : ∀ k i, cand k i = [] := fun k i => List.length_eq_zero_iff.mp (Nat.le_zero.mp (short k i))
     simp [none]
   | E0 :: rest, m+1 =>
-    let stores := E0 :: rest
     let pick (E : Fin n → Fin q) (i : Fin n) : Fin (m+1) :=
       if h : (cand (seen E) i).idxOf (E i) < m+1 then ⟨_,h⟩ else 0
-    let seen' (w : (Fin n → Fin q) × Unit) : Fin N × List (Fin (m+1)) := (seen w.1,List.ofFn (pick w.1))
-    let predict (k : Fin N × List (Fin (m+1))) (i : Fin n) : Fin q :=
-      match k.2[i.val]? with
-      | some a => (cand k.1 i)[a.val]?.getD (E0 i)
+    let predict (k : Fin N) (l : List (Fin (m+1))) (i : Fin n) : Fin q :=
+      match l[i.val]? with
+      | some a => (cand k i)[a.val]?.getD (E0 i)
       | none => E0 i
-    let pass (w : (Fin n → Fin q) × Unit) (i : Fin n) : Bool := (cand (seen w.1) i).contains (w.1 i)
-    have sound : Reads Prod.fst (predict ∘ seen') pass := by
-      intro w i ok
-      have mem : w.1 i ∈ cand (seen w.1) i := by simpa [pass] using ok
-      have lt := List.idxOf_lt_length_of_mem mem
-      have small : (cand (seen w.1) i).idxOf (w.1 i) < m+1 := Nat.lt_of_lt_of_le lt (short _ _)
-      simp [predict,seen',pick,small,List.getElem?_eq_getElem lt]
-    have limit : possibilities (fun w => high e (pass w) = true) seen' (N * (m+1)^n) := by
-      have a : possibilities (fun w => high e (pass w) = true) (fun w => seen w.1) N :=
-        ⟨List.finRange N,by simp,fun _ _ => List.mem_finRange _⟩
-      have b : possibilities (fun w => high e (pass w) = true)
-          (fun w : (Fin n → Fin q) × Unit => List.ofFn (pick w.1)) ((m+1)^n) :=
-        ⟨lists (m+1) n,Nat.le_of_eq (length_lists _ _),fun _ _ => mem_lists _ (by simp)⟩
-      exact a.pair b
-    have key := Storage.fresh (stores.map fun E => (E,())) (List.Pairwise.map _ (fun _ _ h eq => h (congrArg Prod.fst eq)) unique)
-      seen' predict pass e sound limit (fun _ _ _ _ _ _ => rfl)
-    rw [count_reads stores (fun E i => (cand (seen E) i).contains (E i)),List.length_map] at key
-    exact key
+    have := (advised (E0 :: rest) unique seen (fun E => List.ofFn (pick E)) (lists (m+1) n)
+      (fun _ => mem_lists _ (by simp)) predict e).2
+    rw [length_lists] at this
+    refine Nat.le_trans (List.countP_mono_left fun t _ ok => ?_) this
+    have mem : t.1 t.2 ∈ cand (seen t.1) t.2 := by simpa using ok
+    have lt := List.idxOf_lt_length_of_mem mem
+    have small : (cand (seen t.1) t.2).idxOf (t.1 t.2) < m+1 := Nat.lt_of_lt_of_le lt (short _ _)
+    simp [predict,pick,small,List.getElem?_eq_getElem lt]
 
 /-- **A. No call after the seed.** The prover retains one of N values, any function of the memory, and
     answers address i with `predict` of the retained value. Over the memories of a family and the n
@@ -163,13 +178,13 @@ theorem share {answered n e L C s : Nat} (count : answered ≤ (n-(e+1)) * L + (
 
 /-- Retained values at most 2^space, at most 2^a answers after the seed for a read, and a correction
     of at most 2^c values (c = log2 n + log2 q + 1): together below a family of 2^B memories by s bits. -/
-theorem bits {N M n q e space a c s B L : Nat} (retain : N ≤ 2^space) (answers : M ≤ 2^a)
-    (word : n*q+1 ≤ 2^c) (sum : space + a*n + c*e + s ≤ B) (whole : 2^B ≤ L) :
-    N * M^n * (n*q+1)^e * 2^s ≤ L :=
-  calc N * M^n * (n*q+1)^e * 2^s
-      ≤ 2^space * (2^a)^n * (2^c)^e * 2^s := Nat.mul_le_mul_right _ (Nat.mul_le_mul
-        (Nat.mul_le_mul retain (Nat.pow_le_pow_left answers n)) (Nat.pow_le_pow_left word e))
-    _ = 2^(space + a*n + c*e + s) := by simp only [← Nat.pow_mul,← Nat.pow_add]
+theorem bits {N M k n q e space a c s B L : Nat} (retain : N ≤ 2^space) (answers : M ≤ 2^a)
+    (word : n*q+1 ≤ 2^c) (sum : space + a*k + c*e + s ≤ B) (whole : 2^B ≤ L) :
+    N * M^k * (n*q+1)^e * 2^s ≤ L :=
+  calc N * M^k * (n*q+1)^e * 2^s
+      ≤ 2^space * (2^a)^k * (2^c)^e * 2^s := Nat.mul_le_mul_right _ (Nat.mul_le_mul
+        (Nat.mul_le_mul retain (Nat.pow_le_pow_left answers k)) (Nat.pow_le_pow_left word e))
+    _ = 2^(space + a*k + c*e + s) := by simp only [← Nat.pow_mul,← Nat.pow_add]
     _ ≤ L := Nat.le_trans (Nat.pow_le_pow_right (by decide) sum) whole
 
 /-- **A as a share.** Memory of 2^B equally likely contents (B = n·log2 q for the whole family) and a
@@ -185,8 +200,8 @@ theorem retained_share (stores : List (Fin n → Fin q)) (unique : stores.Nodup)
     (reads stores).countP (fun t => predict (seen t.1) t.2 == t.1 t.2) * 2^s +
       (e+1) * (2^s-1) * stores.length ≤ n * 2^s * stores.length :=
   share (retained stores unique seen predict e) (by
-    have := bits (M := 1) (a := 0) (n := n) (Nat.le_refl (2^space)) (Nat.le_refl _) word
-      (by omega : space + 0*n + c*e + s ≤ B) whole
+    have := bits (M := 1) (a := 0) (k := 0) (Nat.le_refl (2^space)) (Nat.le_refl _) word
+      (by omega : space + 0*0 + c*e + s ≤ B) whole
     simpa using this) le
 
 /-- **B and D as a share**: every bit of answer after the seed counts as a bit retained for every
@@ -202,6 +217,72 @@ theorem called_share {Call : Type} (stores : List (Fin n → Fin q)) (unique : s
       (e+1) * (2^s-1) * stores.length ≤ n * 2^s * stores.length :=
   share (called stores unique seen view ask out T e)
     (bits (Nat.le_refl (2^space)) answers word sum whole) le
+
+/-- **B. Inverse calls after the seed.** The decode is idealized with the permutation: on a block's
+    encoding it returns the block, and on any other word a value fixed outside the count, so a call
+    (j, y) tells the prover one bit, whether y = E_j. With t such calls the reads answered number at
+    most (n − (e+1))·#memories + (e+1)·N·(2^t)^n·(n·q+1)^e: a decode call is charged as one retained bit a
+    block (`called_share` with a = t). It is not free: a prover holding all but log2 t bits of each
+    encoding answers every read with t calls, so its price is between log2 t and t bits a block. A count over executions. Hypothesis: the idealized permutation with this
+    decode; for a uniform permutation the value off the encoding is a decode of the same permutation,
+    and that it tells no more is not proved here. -/
+theorem decoded (stores : List (Fin n → Fin q)) (unique : stores.Nodup) (seen : (Fin n → Fin q) → Fin N)
+    (ask : Fin N → Fin n → List (Fin 2) → Fin n × Fin q) (out : Fin N → Fin n → List (Fin 2) → Fin q)
+    (t e : Nat) :
+    (reads stores).countP (fun u => out (seen u.1) u.2
+        (run (ask (seen u.1) u.2) (fun c => if c.2 = u.1 c.1 then 1 else 0) t) == u.1 u.2) ≤
+      (n-(e+1)) * stores.length + (e+1) * (N * (2^t)^n * (n*q+1)^e) :=
+  called stores unique seen (fun E c => if c.2 = E c.1 then 1 else 0) ask out t e
+
+/-- **D. Blocks with parts.** A block is k parts of b bits, each its own forward call (a k-th of an
+    encode's work). After the seed the prover makes c forward calls, each returning a part of a block
+    of its choice, and must answer the whole block. If space + b·c·n + c'·e + s ≤ B (B = n·k·b bits of
+    encodings, 2^c' ≥ n·Q+1), the answered share is at most 1 − (e+1)/n · (1 − 2^-s): to answer every
+    read, the held share space/(n·k·b) and the recomputed share c/k reach one, up to (c' + s)/B. This
+    is the linear tradeoff, held + recomputed ≥ answered. `wordwise` (held / (1 − recomputed)) is
+    smaller, is what the prover that holds k − c parts of some blocks achieves, and has the same
+    boundary for answering every read; it is the bound to expect, and the count that gives it charges
+    the answers after the seed only for the blocks answered, where Core's `Storage.fresh` charges
+    them for every block. A count over executions. Hypothesis: the idealized permutation, a part. -/
+theorem parts {Q k : Nat} (stores : List (Fin n → Fin Q)) (unique : stores.Nodup) {space b c' s B : Nat}
+    (seen : (Fin n → Fin Q) → Fin (2^space)) (part : Fin Q → Fin k → Fin (2^b))
+    (ask : Fin (2^space) → Fin n → List (Fin (2^b)) → Fin n × Fin k)
+    (out : Fin (2^space) → Fin n → List (Fin (2^b)) → Fin Q) (c e : Nat) (word : n*Q+1 ≤ 2^c')
+    (sum : space + b*c*n + c'*e + s ≤ B) (whole : 2^B ≤ stores.length) (le : e+1 ≤ n) :
+    (reads stores).countP (fun u => out (seen u.1) u.2
+        (run (ask (seen u.1) u.2) (fun x => part (u.1 x.1) x.2) c) == u.1 u.2) * 2^s +
+      (e+1) * (2^s-1) * stores.length ≤ n * 2^s * stores.length :=
+  called_share stores unique seen (fun E x => part (E x.1) x.2) ask out c e
+    (Nat.le_of_eq (Nat.pow_mul 2 b c).symm) word sum whole le
+
+/-- **Many reads sharing work.** A pass reads every block once. The prover makes T calls in the whole
+    pass, adaptively, in any order with its answers, and its answers are functions of its retained value
+    and the calls' answers. The memories on which it answers all but e blocks number at most
+    N·r^T·(n·q+1)^e: the calls of a pass are charged once, not once a block. A count over executions. -/
+theorem pass {Call : Type} (stores : List (Fin n → Fin q)) (unique : stores.Nodup)
+    (seen : (Fin n → Fin q) → Fin N) (view : (Fin n → Fin q) → Call → Fin r)
+    (ask : Fin N → List (Fin r) → Call) (out : Fin N → List (Fin r) → Fin n → Fin q) (T e : Nat) :
+    stores.countP (fun E => high e fun i => out (seen E) (run (ask (seen E)) (view E) T) i == E i) ≤
+      N * r^T * (n*q+1)^e := by
+  have := (advised stores unique seen (fun E => run (ask (seen E)) (view E) T) (lists r T)
+    (fun _ => mem_lists _ (length_run ..)) out e).1
+  rwa [length_lists] at this
+
+/-- **A pass in bits**: with k parts of b bits a block and C forward calls in the pass, if
+    space + b·C + c'·e + s ≤ B the pass answers all but e blocks on at most a share 2^-s of the
+    memories. So off that share, a pass that answers all but e blocks has
+    n·k·b < space + b·C + c'·e + s: the blocks neither held nor missed cost k calls each, an encode. -/
+theorem pass_share {Q k : Nat} (stores : List (Fin n → Fin Q)) (unique : stores.Nodup)
+    {space b c' s B : Nat} (seen : (Fin n → Fin Q) → Fin (2^space)) (part : Fin Q → Fin k → Fin (2^b))
+    (ask : Fin (2^space) → List (Fin (2^b)) → Fin n × Fin k)
+    (out : Fin (2^space) → List (Fin (2^b)) → Fin n → Fin Q) (C e : Nat) (word : n*Q+1 ≤ 2^c')
+    (sum : space + b*C + c'*e + s ≤ B) (whole : 2^B ≤ stores.length) :
+    stores.countP (fun E => high e fun i =>
+      out (seen E) (run (ask (seen E)) (fun x => part (E x.1) x.2) C) i == E i) * 2^s ≤ stores.length := by
+  have := bits (k := 1) (Nat.le_refl (2^space)) (Nat.le_of_eq (Nat.pow_mul 2 b C).symm) word
+    (by omega : space + b*C*1 + c'*e + s ≤ B) whole
+  rw [Nat.pow_one] at this
+  exact Nat.le_trans (Nat.mul_le_mul_right _ (pass stores unique seen _ ask out C e)) this
 
 /-- 2^a blocks of b-bit words: a correction is a + b + 1 bits. -/
 theorem word_bits (a b : Nat) : 2^a * 2^b + 1 ≤ 2^(a+b+1) := by
