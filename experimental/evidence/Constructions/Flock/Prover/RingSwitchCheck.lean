@@ -106,7 +106,11 @@ def tells (send : Sends) (root : Option ByteArray) (full : Reduced → RankTest)
 
 #guard tells clear none (fun _ => none) clearAccepts
 #guard tells (behind lay pads) (some root) sees maskedAccepts
--- at points the rank test refuses, the prover stops
-#guard (rankCheck (some fun _ => true) #[] #[]).toBool && !(rankCheck (some fun _ => false) #[] #[]).toBool
+-- at points the rank test refuses, the prover stops at that step
+#guard match reduceP (behind lay pads) (some root) with
+  | .error _ => false
+  | .ok (r,s) => match switchP (behind lay pads) (some fun _ => false) honest r s with
+    | .ok _ => false
+    | .error e => e == "degenerate coins: the mask slot's weights are rank-deficient"
 
 end Verity.Flock.Argument.Prover.SwitchCheck

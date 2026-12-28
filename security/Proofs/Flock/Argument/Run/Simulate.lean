@@ -5,26 +5,9 @@ import Proofs.Flock.Argument.Run.Sound
 /-!
 # The code's runs are plays of the table game
 
-`simulates`: `Simulates` (`Run/Knowledge.lean`) at Core's session, so knowledge soundness at Core's run
-(`Run/AtSetting.lean`) has no simulation left to assume. The table game's strategy follows the prover
-round by round (`Run/Follow.lean`), with the live coins as its coins.
-
-* **`roundScript`**: one repetition's script. After a round's coins it holds the prover's next reply, decoded;
-  the coin as the tape has it is the round's coins read through the wire.
-* **`roundScript_coin`**: the tape's coin is the game's coin wherever the game reads it the standard way.
-* **`roundScript_tape`**: the script's tape is the deployed tape (`tapeFrom`) of the rounds the prover plays.
-* **`splitCoins`**, **`tailCoins`**: the live coins of the rounds as each repetition's coins, and
-  **`roundsOut_rep`**, **`roundsOut_tail`**: the live play's rounds are each repetition's rounds at its coins.
-* **`Reps`**: a table game of two repetitions on the run's rounds (the cap, the link points, the two repetitions
-  concurrently, the openings), and **`Reps.play`**, its play at any profile's protocol (`runAtWith o`). It sends the cap
-  the prover's root reads as, runs repetition 0 to its end and then repetition 1, and sends the openings the proof
-  files hold only after a play that fitted throughout on a complete run; otherwise `none` (`Reps.lastOpens`).
-* **`Reps.view`**, **`Reps.play_read`**: what the extractor reads of the play is one function of the run.
-* **`Reps.play_accepted`**: an accepted run is an accepted play, wherever the decoder is right (`Refine.Decodes`).
-* **`Reps.simulates`**: the two together, `Simulates`. `Play.sendCongr` and `Simulates.sendCongr` carry it to a game
-  equal to the table game after its first message.
-* The plain table is one (`Scope.reps`): **`tablePlay`** and **`simulates`**, from `decodes` (`Run/Sound.lean`).
-  The masked table is another (`Masked/Simulate.lean`).
+`Reps` is a table game of two repetitions on the run's rounds, and `Reps.play` the play any prover gives it, following
+the prover round by round on the live coins. `Reps.simulates`: this is a `Simulates`. `simulates` is its value at
+Flock's table; the masked table is the other instance.
 -/
 
 universe u
@@ -37,10 +20,8 @@ open Rounds (Message)
 
 local notation "𝔽" => FlockLevel3.GF128
 
-/-! ## One repetition's script -/
-
-/-- Where the prover is in a repetition: the position of its next reply, the messages before it, the round's
-index in the repetition, and the coins drawn so far, as messages. -/
+/-- Where the prover is in a repetition: the position of its next reply, the messages before it, the round's index in
+the repetition, and the coins drawn so far, as messages. -/
 structure RoundState where
   p : ℕ
   earlier : Option (List Message)
@@ -60,8 +41,8 @@ def roundSeg (st : RoundState) : List Msg :=
 def roundNext (st : RoundState) (n : ℕ) (bits : Fin (128 * n) → Bool) : RoundState :=
   ⟨st.p + 2, afterRound prover st.p st.earlier (List.ofFn bits), st.j + 1, st.seen ++ [List.ofFn bits]⟩
 
-/-- **One repetition's script**: after a round's coins, the next state, the prover's next reply decoded, and the
-coin as the tape has it (the round's coins, read through the wire). -/
+/-- One repetition's script: after a round's coins, the next state, the prover's next reply decoded, and the coins read
+through the wire. -/
 def roundScript : Script RoundState where
   after st n bits := (roundNext prover st n bits, roundSeg prover dec N (roundNext prover st n bits),
     coinMsg true (roundOf dg (bytesOf (replyTo prover st.p st.earlier)) n (w.coins n bits)))
@@ -94,7 +75,7 @@ theorem repEnd_seen : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L),
     rw [repEnd, repEnd_seen L]
     simp [roundNext, CoinBits.list]
 
-/-- **The tape's coin is the game's coin** wherever the game reads its coin the standard way through the wire. -/
+/-- The tape's coin is the game's coin wherever the game reads it the standard way through the wire. -/
 theorem roundScript_coin (st : RoundState) (n : ℕ) (bits : Fin (128 * n) → Bool) (C : Type)
     (e : (Fin (128 * n) → Bool) ≃ C) (h : Coding.Std w.coins n C e) (y : C)
     (hy : ((roundScript dg w prover dec N).after st n bits).2.2 = ⟨C, y⟩) : y = e bits := by
@@ -119,8 +100,8 @@ theorem roundScript_coin (st : RoundState) (n : ℕ) (bits : Fin (128 * n) → B
       unfold Coding.at
       rw [dite_eq_right fun h => h1 h.1]
 
-/-- **Each tape coin is read the standard way through the wire**: a coin of one element as that element, any other
-as its vector. -/
+/-- Each tape coin is read the standard way through the wire: a coin of one element as that element, any other as its
+vector. -/
 theorem roundScript_std (st : RoundState) (n : ℕ) (bits : Fin (128 * n) → Bool) :
     ∃ (C : Type) (e : (Fin (128 * n) → Bool) ≃ C), Coding.Std w.coins n C e ∧
       ∃ y : C, ((roundScript dg w prover dec N).after st n bits).2.2 = ⟨C, y⟩ := by
@@ -129,8 +110,8 @@ theorem roundScript_std (st : RoundState) (n : ℕ) (bits : Fin (128 * n) → Bo
     exact ⟨𝔽, Coding.one w.coins, Coding.std_one w.coins, _, coinMsg_one dg _ _⟩
   · exact ⟨Fin n → 𝔽, Coding.at w.coins n, Coding.std_at w.coins n, _, coinMsg_vec dg _ n _ true (by simp [h1])⟩
 
-/-- **The script's tape is the deployed tape of the rounds the prover plays**, for a repetition with as many
-rounds left as `L` has coins. -/
+/-- The script's tape is the deployed tape of the rounds the prover plays, for a repetition with as many rounds left as
+`L` has coins. -/
 theorem roundScript_tape : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L), st.j + L.length = N →
     (roundScript dg w prover dec N).tape L st (roundSeg prover dec N st) b =
       tapeFrom dec (fun _ => true) st.j (repRds dg w prover L st b)
@@ -149,9 +130,7 @@ theorem roundScript_tape : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L)
 
 end Script
 
-/-! ## The live coins as each repetition's coins -/
-
-/-- The coins of the rounds of repetition `r` over `A`, then of `M`: `A`'s coins and `M`'s. -/
+/-- The coins of the rounds of repetition `r` over `A`, then of `M`, as `A`'s coins and `M`'s. -/
 def splitCoins (r : Fin 2) : (A : List ℕ) → (M : List (Fin 2 × ℕ)) → RoundCoins (A.map (r, ·) ++ M) ≃ CoinBits A ×
     RoundCoins M
   | [], _ => (Equiv.punitProd _).symm
@@ -202,7 +181,7 @@ theorem addRounds_cons (acc : List Flock.Round × List Flock.Round) (r : Fin 2) 
 theorem addRounds_nil (acc : List Flock.Round × List Flock.Round) (r : Fin 2) : addRounds acc r [] = acc := by
   by_cases h : r = 0 <;> simp [addRounds, h]
 
-/-- **The live play's rounds over a repetition are the repetition's rounds at its coins.** -/
+/-- The live play's rounds over a repetition are the repetition's rounds at its coins. -/
 theorem roundsOut_rep (r : Fin 2) : ∀ (A : List ℕ) (M : List (Fin 2 × ℕ)) (st : RoundState)
     (acc : List Flock.Round × List Flock.Round) (ω : RoundCoins (A.map (r, ·) ++ M)),
     roundsOut dg w prover last (A.map (r, ·) ++ M) st.p st.earlier acc ω =
@@ -222,7 +201,7 @@ theorem roundsOut_rep (r : Fin 2) : ∀ (A : List ℕ) (M : List (Fin 2 × ℕ))
     rw [Equiv.symm_apply_apply]
     exact ih
 
-/-- **The live play's last repetition**: its rounds at its coins, and the proof files after them. -/
+/-- The live play's last repetition: its rounds at its coins, and the proof files after them. -/
 theorem roundsOut_tail (r : Fin 2) : ∀ (B : List ℕ) (st : RoundState) (acc : List Flock.Round × List Flock.Round)
     (ω : RoundCoins (B.map (r, ·))),
     roundsOut dg w prover last (B.map (r, ·)) st.p st.earlier acc ω =
@@ -242,18 +221,14 @@ theorem roundsOut_tail (r : Fin 2) : ∀ (B : List ℕ) (st : RoundState) (acc :
 
 end LiveRounds
 
-/-! ## A table game of two repetitions, played on the run -/
-
 section Reps
 
 open Rounds (History)
 
 variable {s : Setting}
 
-/-- **A table game of two repetitions on the run's rounds**: the prover's cap (`Cp`, read from the root by `capOf`), the
-link points, the two repetitions concurrently (`rep`), each drawing the plan's coins the standard way through the wire
-(`shape`), then the openings (`Op`, read from the proof files by `opens`; `none` opens nothing) and the output (`out`).
-The plain table and the masked table are two of them. -/
+/-- A table game of two repetitions on the run's rounds: the prover's cap, the link points, the two repetitions
+concurrently, each drawing the plan's coins, then the openings and the output. `none` opens nothing. -/
 structure Reps (s : Setting) (w : Wire s.spec.mPts) where
   P : Type
   Cp : Type
@@ -304,14 +279,14 @@ variable {w} (G : Reps s w)
 /-- The end of the table game: the openings, then the output. -/
 def tEnd (cap : G.Cp) (pend : G.P × G.P) : Game G.Out := .send G.Op fun os => .ret (G.out cap pend os)
 
-/-- **The table game**: the cap, the link points, the two repetitions concurrently, the openings. -/
+/-- The table game: the cap, the link points, the two repetitions concurrently, the openings. -/
 def game : Game G.Out :=
   .send G.Cp fun cap => .coin (Fin 2 → Fin s.spec.mPts → 𝔽) fun pts =>
     (Game.interleave (G.rep pts 0) (G.rep pts 1)).bind (G.tEnd cap)
 
 open Classical in
-/-- **The openings the strategy sends**: the ones the prover's proof files hold, if every message and coin fitted
-and the run of `o`'s protocol whose coins it has seen is complete; else `none`. -/
+/-- The openings the strategy sends: those the prover's proof files hold, if everything fitted and the run whose coins
+it has seen is complete; else `none`. -/
 noncomputable def lastOpens (st : RoundState) (ok : Bool) : G.Op :=
   if ok = true ∧ ∃ ω' : Live s, liveList ω' = st.seen ∧ AllArrived s (runAtWith o s first prover ω') then
     G.opens (lastProofs prover s st.p st.earlier)
@@ -340,8 +315,8 @@ noncomputable def repsPlay (cap : G.Cp) (pts : Fin 2 → Fin s.spec.mPts → �
       (roundSeg prover dec s.schedule.plan.length (firstState w prover first pts)) true
       fun pend₀ st ok₀ => G.rep1Play o dg dec prover first cap pts pend₀ st ok₀)
 
-/-- **The table game's play the code's prover gives**, on the live coins: the cap its root reads as, the link
-points, then each repetition following the prover round by round, and the openings (`lastOpens`). -/
+/-- The table game's play the code's prover gives, on the live coins: the cap its root reads as, the link points, each
+repetition following the prover round by round, and the openings. -/
 noncomputable def play : Play G.game (Live s) :=
   Play.send (k := fun cap => .coin (Fin 2 → Fin s.spec.mPts → 𝔽) fun pts =>
       (Game.interleave (G.rep pts 0) (G.rep pts 1)).bind (G.tEnd cap))
@@ -361,7 +336,7 @@ noncomputable def walk1 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (st : RoundSt
   walk (planScript dg w dec prover) (G.rep pts 1) (G.shape pts 1) (G.inh pts 1) st.restart
     (roundSeg prover dec s.schedule.plan.length st.restart) ok₀ c
 
-/-- **The play's output at the live coins**: the cap, where the play leaves each repetition, and the openings. -/
+/-- The play's output at the live coins: the cap, where the play leaves each repetition, and the openings. -/
 theorem play_out (ω : Live s) :
     (G.play o dg dec prover first).out ω =
       G.out (G.capOf (bytesOf (replyTo prover 2 (opening prover first))))
@@ -384,8 +359,6 @@ theorem play_out (ω : Live s) :
 
 end Reps
 
-/-! ## The play against the live outcome -/
-
 theorem repRds_congr (st st' : RoundState) (hp : st.p = st'.p) (he : st.earlier = st'.earlier) :
     ∀ (L : List ℕ) (b : CoinBits L), repRds dg w prover L st b = repRds dg w prover L st' b ∧
       (repEnd prover L st b).p = (repEnd prover L st' b).p ∧
@@ -396,8 +369,8 @@ theorem repRds_congr (st st' : RoundState) (hp : st.p = st'.p) (he : st.earlier 
       (by simp [roundNext, hp]) (by simp [roundNext, hp, he]) L b.2
     exact ⟨by simp only [repRds, hp, he, h1], h2, h3⟩
 
-/-- **The live play's outcome at the live coins**: the root, the link points, each repetition's rounds at its
-coins, and the proof files after them. -/
+/-- The live play's outcome at the live coins: the root, the link points, each repetition's rounds at its coins, and the
+proof files after them. -/
 theorem liveOut_eq (ω : Live s) :
     Draws.out _ _ (draws dg prover s w first) ω =
       ⟨bytesOf (replyTo prover 2 (opening prover first)), w.point ω.1,
@@ -450,7 +423,7 @@ theorem seen_eq (ω : Live s) :
   rw [show CoinBits.list ((rounds s).map (·.2)) ω.2 = _ from h1, h2]
   rfl
 
-/-- An accepted run of a profile's protocol is complete. -/
+/-- An accepted run is complete. -/
 theorem accepted_complete {ω : Live s}
     (hacc : Accepted s (runAtWith o s first prover ω)) : AllArrived s (runAtWith o s first prover ω) := by
   obtain ⟨h, ran, one⟩ := hacc
@@ -468,7 +441,7 @@ namespace Reps
 
 variable {w} (G : Reps s w)
 
-/-- A run of repetition 0 on the prover's rounds is where the play leaves it, fitting throughout. -/
+/-- If repetition 0 runs on the prover's rounds, the play leaves it where that run ends, fitting throughout. -/
 theorem walk0_of_playsT (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : CoinBits s.schedule.plan) (a : G.P)
     (h : PlaysT (G.rep pts 0) (tapeFrom dec (fun _ => true) 0
       (repRds dg w prover s.schedule.plan (firstState w prover first pts) c)) a) :
@@ -503,8 +476,8 @@ theorem playsT_of_walk1 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (st : RoundSt
     ← planScript_tape dg w dec prover _ rfl]
   exact walk_playsT _ _ _ _ _ _ _ _ h
 
-/-- **Where both repetitions run on the prover's rounds, the play's output** is theirs, with the openings
-`lastOpens` sends after a play that fitted. -/
+/-- Where both repetitions run on the prover's rounds, the play's output is theirs, with the openings sent after a play
+that fitted. -/
 theorem play_out_of_playsT (ω : Live s) (p0 p1 : G.P)
     (h0 : PlaysT (G.rep (w.point ω.1) 0) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan
         (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1)) p0)
@@ -558,9 +531,8 @@ theorem lastOpens_incomplete (ω : Live s) (hn : ¬ AllArrived s (runAtWith o s 
 variable {β : Type} (rd : G.Cp → G.Out → β) (nothing : β)
 
 open Classical in
-/-- **What the extractor reads of a run**: `nothing` unless the run ended with a message at every position and both
-repetitions run on its rounds; then `rd` of the output at the cap its root reads as and the openings its proof files
-hold. It is one function of the run, whoever the prover. -/
+/-- What the extractor reads of a run: `nothing` unless the run is complete and both repetitions run on its rounds; then
+`rd` of the output. It is one function of the run, whoever the prover. -/
 noncomputable def view (T : Except String History) : β :=
   match T with
   | .error _ => nothing
@@ -582,7 +554,7 @@ variable (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
 
 include hp hw hnone in
 open Classical in
-/-- **What the extractor reads of the play is what it reads of the run**, at every prover and all coins. -/
+/-- What the extractor reads of the play is what it reads of the run, at every prover and all coins. -/
 theorem play_read (ω : Live s) :
     rd (G.capOf (bytesOf (replyTo prover 2 (opening prover first)))) ((G.play o dg dec prover first).out ω) =
       G.view dg dec rd nothing (runAtWith o s first prover ω) := by
@@ -638,8 +610,8 @@ variable {V : LiveOut s.spec.mPts → Prop} {acc : G.Out → Prop}
   (hdec : Decodes G.out V acc G.opens dec (fun _ => true) (fun _ _ => []) G.capOf G.rep)
 
 include hV hdec in
-/-- **An accepted run is an accepted play**, where the decoder is right on the outcomes `V` holds of and an accepted
-run's outcome is one. -/
+/-- An accepted run is an accepted play, where the decoder is right on the outcomes `V` holds of and an accepted run's
+outcome is one. -/
 theorem play_accepted (ω : Live s) (hacc : Accepted s (runAtWith o s first prover ω)) :
     acc ((G.play o dg dec prover first).out ω) := by
   obtain ⟨pend, hp0, hp1, hok⟩ := hdec _ (hV prover ω hacc)
@@ -656,9 +628,7 @@ theorem play_accepted (ω : Live s) (hacc : Accepted s (runAtWith o s first prov
   exact hok
 
 include hV hdec in
-/-- **An accepted run's play fits throughout, so it takes no skip** (`Shape.skip`): both repetitions run on the
-prover's rounds, and the walk through them ends with every message and coin fitted. A walk that takes a skip ends
-unfitted (`walk_skip`, `walk_false`), so the accepted runs are plays of the repetitions along their unskipped paths. -/
+/-- An accepted run's play fits throughout, so it takes no skip. -/
 theorem accepted_fits (ω : Live s) (hacc : Accepted s (runAtWith o s first prover ω)) :
     (G.walk1 dg dec prover (w.point ω.1) (G.walk0 dg dec prover first (w.point ω.1) (planCoins s ω.2).1).2.1
       (G.walk0 dg dec prover first (w.point ω.1) (planCoins s ω.2).1).2.2 (planCoins s ω.2).2.1).2.2 = true := by
@@ -676,9 +646,7 @@ theorem accepted_fits (ω : Live s) (hacc : Accepted s (runAtWith o s first prov
   rw [G.walk1_of_playsT dg dec prover _ _ true _ _ hp1']
 
 include hp hw hnone hV hdec in
-/-- **Core's runs of `o`'s protocol are the plays of the table game** (`Simulates`), as far as `rd` of the output at
-the strategy's cap reads them: the strategy follows the prover round by round, the live coins are its play's coins, an
-accepted run is an accepted play, and what `rd` reads of the play is `view` of the run. -/
+/-- Core's runs of `o`'s protocol are the plays of the table game, as far as `rd` reads them. -/
 noncomputable def simulates :
     Simulates (runAtWith o s first) (Accepted s) G.game acc (fun σ out => rd σ.1 out) where
   strategy P := (G.play o dg dec P first).strategy
@@ -689,8 +657,7 @@ noncomputable def simulates :
 
 end Reps
 
-/-- A play of a game is a play of a game with the same first message and equal continuations; it sends the same first
-message. -/
+/-- A play of a game is a play of a game with the same first message and equal continuations. -/
 def Play.sendCongr {α M Ω : Type} {k k' : M → Game α} (h : ∀ m, k m = k' m) (P : Play (.send M k) Ω) :
     Play (.send M k') Ω :=
   Play.send P.strategy.1 ((⟨P.strategy.2, P.draws⟩ : Play (k P.strategy.1) Ω).cast (h _))
@@ -699,8 +666,7 @@ def Play.sendCongr {α M Ω : Type} {k k' : M → Game α} (h : ∀ m, k m = k' 
     (ω : Ω) : (Play.sendCongr h P).out ω = P.out ω :=
   Play.out_cast (h _) _ ω
 
-/-- **A simulation into a game is one into a game equal to it after its first message**, reading the same of the
-output at the first message. -/
+/-- A simulation into a game is one into a game equal to it after its first message. -/
 noncomputable def Simulates.sendCongr {α Ω T β M : Type} {Prover : Type u} {run : Prover → Ω → T}
     {accepts : T → Prop} {k k' : M → Game α} (h : ∀ m, k m = k' m) {accepted : α → Prop} {rd : M → α → β}
     (sim : Simulates run accepts (.send M k) accepted fun σ a => rd σ.1 a) :
@@ -717,8 +683,6 @@ noncomputable def Simulates.sendCongr {α Ω T β M : Type} {Prover : Type u} {r
     exact sim.accepted_of P ω hacc
 
 end Reps
-
-/-! ## The plain table -/
 
 section Table
 
@@ -745,20 +709,19 @@ variable (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) (sc : Scope s t s
   (dec : ℕ → ByteArray → List Msg) (prover : Rounds.Reply Ask) (first : Message)
   (hplan : repCoins sc.table.S.m sc.table.S.kLog sc.table.sch (2 * sc.table.S.regions.length + 2) = s.schedule.plan)
 
-/-- **Each repetition draws a prefix of the plan's coins**, each read the standard way through the wire. -/
+/-- Each repetition draws a prefix of the plan's coins, each read the standard way through the wire. -/
 noncomputable def Scope.repShape (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r : Fin 2) :
     Shape (Coding.Std w.coins) s.schedule.plan (sc.rep pts r) :=
   Shape.cast (by rw [extraClaims_length]; exact hplan)
     (shapeRepC w.coins execArith r.val sc.table.S sc.table.sch sc.table.hm
       (extraClaims sc.table.S PT_LOCAL s.spec.mPts pts))
 
-/-- **The plain repetitions take no skip.** -/
+/-- Flock's repetitions take no skip. -/
 theorem Scope.repShape_noSkip (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r : Fin 2) :
     Shape.NoSkip _ (sc.repShape w hplan pts r) :=
   Shape.cast_noSkip _ _ (shapeRepC_noSkip _ _ _ _ _ _ _)
 
-/-- **The setting's table as a table game of two repetitions** on the run: the compiled repetitions, the cap the
-root concatenates and the openings the proof files hold. -/
+/-- The setting's table as a table game of two repetitions on the run. -/
 noncomputable def Scope.reps : Reps s w where
   P := PendL 𝔽 Dig
   Cp := Cap Dig
@@ -773,8 +736,7 @@ noncomputable def Scope.reps : Reps s w where
   opens := sc.opens
   none := noOpens
 
-/-- **The table game's play the code's prover gives**, on the live coins: the cap its root concatenates, the
-link points, then each repetition following the prover round by round, and the openings (`Reps.lastOpens`). -/
+/-- The table game's play the code's prover gives, on the live coins. -/
 noncomputable def tablePlay : Play (sc.table.game H512 enc512 leaf512) (Live s) :=
   (sc.reps w hplan).play Verity.Flock.Plain.ops dg dec prover first
 
@@ -806,9 +768,7 @@ theorem op₀L_noOpens (cap cap' : Cap Dig) (pend : PendL 𝔽 Dig × PendL 𝔽
 variable (hread : RecordReads dg s w) (hleaf : Hm96 t)
   (htape : TapesDecode sc dec (fun _ => true) (fun _ _ => []))
 
-/-- **Core's runs are the plays of the setting's table game** (`Simulates`), as far as the extractor reads them:
-`Reps.simulates` at the plain table and the plain profile. It needs that the plan's coins are the game's (`hplan`),
-`RecordReads`, `hm96` leaves and `TapesDecode`. -/
+/-- Core's runs are the plays of the setting's table game, as far as the extractor reads them. -/
 noncomputable def simulates :
     Simulates (runAt s first) (Accepted s) (sc.table.game H512 enc512 leaf512) (·.accepted = true)
       (sc.table.openings H512 enc512 leaf512) :=

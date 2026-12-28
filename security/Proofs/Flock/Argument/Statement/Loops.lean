@@ -3,10 +3,7 @@ import Proofs.Flock.Soundness.ExecCheck
 /-!
 # Loops and traversals of the executable's monad, read back
 
-What a `forIn`, a `mapM` or a guard of `Flock.V` that returned says of its result: a loop as a fold
-(`forIn_list_fold`), a fold's invariant (`foldl_inv`, `foldl_size`), a guard that passed (`ite_else_throw`,
-`ite_then_throw`), a traversal's results (`mapM_mem`, `mapM_map`, `mapM_id_get`), and writes of a run of cells
-(`fold_set`, `forIn_set`).
+What a `forIn`, a `mapM` or a guard of `Flock.V` that returned says of its result.
 -/
 
 namespace FlockArgument
@@ -47,7 +44,6 @@ theorem mapM_id_length {α : Type} : ∀ {l : List (Option α)} {r : List α}, l
       · cases h
         exact congrArg (· + 1) (mapM_id_length hl)
 
-/-- An invariant of every step of a fold holds of the fold. -/
 theorem foldl_inv {α β : Type} {g : α → β → β} (Q : β → Prop) :
     ∀ (l : List α) (b : β), Q b → (∀ a ∈ l, ∀ s, Q s → Q (g a s)) → Q (l.foldl (fun s a => g a s) b)
   | [], _, hb, _ => hb
@@ -128,7 +124,6 @@ theorem forIn_set {α : Type} (v : ℕ → α) (c n : ℕ) (s : Array α) :
   simp [Std.Legacy.Range.size, List.range_eq_range']
   rfl
 
-/-- The pair of two arrays' entries at an index of both is in their zip. -/
 theorem mem_zip {α β : Type} [Inhabited α] [Inhabited β] (xs : Array α) (ys : Array β) {j : ℕ} (hx : j < xs.size)
     (hy : j < ys.size) : (xs[j]!, ys[j]!) ∈ (xs.zip ys).toList := by
   have hlen : j < (xs.zip ys).toList.length := by simp; omega

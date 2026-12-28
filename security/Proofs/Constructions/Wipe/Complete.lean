@@ -7,11 +7,8 @@ import Proofs.Properties.Pouw.Commit
 /-!
 # The wipe: completeness
 
-* `complete`: the last round accepts any honest case, from its bytes.
-* `attester_is_run`: what the attester's Lean functions in the list's rounds record and sign, when every read is answered
-  with its label in time, is a `WipeRun` of the device model with the round's own key and reads.
-* `premises_hold`: one honest wipe, at the deployed signature scheme, the last round accepts on every coin, whose attester and
-  server meet `Faithful`: `erasure`'s premises hold together with an accept.
+`complete`: the last round accepts any honest case, from its bytes. `premises_hold`: `erasure`'s premises hold together with
+an accept, at one honest wipe.
 -/
 
 set_option autoImplicit false
@@ -94,9 +91,8 @@ theorem coinIndex_lt {secret server session : ByteArray} {n j i : ℕ}
     exact uniform_lt (Nat.pos_of_ne_zero hn.2) hu
   · cases h
 
-/-- **The attester the list runs is the device model's.** Where the attester's own functions in the wipe's rounds draw the
-reads `idx`, and every answer it holds is its read's label, received in time on its clock, its records are those of a
-`WipeRun` with the round's key and reads, ended complete, and what its device is handed to sign is that run's message. -/
+/-- **The attester the list runs is the device model's.** Where every answer it holds is its read's label, received in time,
+its records are those of a `WipeRun` with the round's key and reads, and what its device signs is that run's message. -/
 theorem attester_is_run (pp : WipeSpec.Params) (held : Core.Held) (idx : ℕ → ℕ) (hk : 0 < pp.wipe.k)
     (draws : ∀ j < pp.wipe.k, WipeSpec.index pp j held = .ok (idx j))
     (right : ∀ j < pp.wipe.k, held.bytes (WipeSpec.readAt pp j + 1) = WipeSpec.label (WipeSpec.attesterKey pp held) (idx j))
@@ -277,10 +273,8 @@ theorem honest_recorded {pk : ByteArray} (o : Coins (honestParams pk) q κ) :
         omega)
   exact h
 
-/-- **The premises of `erasure` hold together with an accept.** For every key derivation and every amount `q` of prior
-content there are parameters, an attester and a server, both honest, such that on every coin the last round accepts and
-the relation holds. It is at an honest device, and shows `Faithful` of no
-deployed attester. -/
+/-- **The premises of `erasure` hold together with an accept**, for every key derivation and amount `q` of prior content, at an
+honest attester and server. It shows `Faithful` of no deployed attester. -/
 theorem premises_hold (q κ : ℕ) (key : Bits κ → ByteArray) : ∃ (pp : WipeSpec.Params) (x : Json)
     (h : Coins pp q κ → Core.Held) (dev : Coins pp q κ → SignedWipeParty)
     (P : _root_.Pous.StreamedWipe.Prover pp.wipe.labels pp.wipe.k 512 q (pp.wipe.labels * 512) 0),

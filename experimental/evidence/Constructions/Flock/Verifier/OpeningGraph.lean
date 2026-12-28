@@ -67,11 +67,6 @@ def levelWires (r : (Array (Array F256) × LState) × Transcript) : LevelCarry �
   | .levels => ⟨.levels,r.1.1⟩
   | .live => ⟨.live,after_ r⟩
 
-def levelReads : OpeningWire → LevelCarry ⊕ OpeningWire
-  | .levels => .inl .levels
-  | .live => .inl .live
-  | w => .inr w
-
 def levelCarry : LevelCarry → OpeningWire
   | .levels => .levels
   | .live => .live
@@ -83,7 +78,7 @@ def levelLeaves : OpeningWire → Option LevelCarry
 
 theorem level_step (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (i : Nat) (p : v.Proof)
     (r : (Array (Array F256) × LState) × Transcript) (x : OpeningWire → Val (Kind.type v)) (hp : x .proof = ⟨.proof,p⟩) :
-    Flow.eval (truth v) (levelsFlow v ms sch i) (Sum.elim (levelWires v r) x ∘ levelReads) =
+    Flow.eval (truth v) (levelsFlow v ms sch i) (Sum.elim (levelWires v r) x ∘ fed levelLeaves) =
       levelWires v <$> go (levelRound ms sch (ligeritoOf v p) i r.1.1) (after_ r) := by
   unfold levelsFlow levelRound fourLanes
   evaluate [go_bind,go_demand]
@@ -93,19 +88,19 @@ theorem level_step (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (i : Nat) (
   by_cases h : i + 1 < sch.levels.size - 1
   · simp only [h,↓reduceIte,openLevel,batchSum]
     rw [next_eval v _ _ _ _ p (after_ lanes) _ (by exact hp) (by rfl)]
-    evaluate [Flow.eval_sub,go_bind,go_demand,go_pure,levelReads,Sum.elim_inr,hp,laneLeaves,laneWires]
+    evaluate [Flow.eval_sub,go_bind,go_demand,go_pure,fed,levelLeaves,Sum.elim_inr,hp,laneLeaves,laneWires]
     refine bind_congr fun s => ?_
     rw [queries_eval v ms _ _ _ p (after_ s) _ _ lanes.1.1 _ (by exact hp) (by rfl) (by rfl) (by rfl) (by rfl)]
-    evaluate [queriedLeaves,queried,levelReads,Sum.elim_inl,Sum.elim_inr,hp,laneLeaves,laneWires,levelWires]
+    evaluate [queriedLeaves,queried,fed,levelLeaves,Sum.elim_inl,Sum.elim_inr,hp,laneLeaves,laneWires,levelWires]
     refine bind_congr fun q => bind_congr fun b => bind_congr fun _ => congrArg Except.ok ?_
     funext w
     cases w <;> rfl
   · simp only [h,↓reduceIte,openLevel,batchSum]
     rw [word_eval v _ _ p (after_ lanes) _ (by exact hp) (by rfl)]
-    evaluate [Flow.eval_sub,go_bind,go_demand,go_pure,levelReads,Sum.elim_inr,hp,laneLeaves,laneWires]
+    evaluate [Flow.eval_sub,go_bind,go_demand,go_pure,fed,levelLeaves,Sum.elim_inr,hp,laneLeaves,laneWires]
     refine bind_congr fun s => ?_
     rw [queries_eval v ms _ _ _ p (after_ s) _ _ lanes.1.1 _ (by exact hp) (by rfl) (by rfl) (by rfl) (by rfl)]
-    evaluate [queriedLeaves,queried,levelReads,Sum.elim_inl,Sum.elim_inr,hp,laneLeaves,laneWires,levelWires]
+    evaluate [queriedLeaves,queried,fed,levelLeaves,Sum.elim_inl,Sum.elim_inr,hp,laneLeaves,laneWires,levelWires]
     refine bind_congr fun q => bind_congr fun b => congrArg Except.ok ?_
     funext w
     cases w <;> rfl
@@ -137,10 +132,6 @@ def settleReads : SettleWire → OpeningWire
   | .live => .live
   | _ => .unit
 
-def settleLeaves : OpeningWire → Option Unit
-  | .opened => some ()
-  | _ => none
-
 /-- The opening of repetition r at the batched claim. -/
 def openingFlow (ms : MerkleScheme) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     Flow (Kind.type v) OpeningWire Unit :=
@@ -157,8 +148,8 @@ def openingFlow (ms : MerkleScheme) (sch : _root_.Flock.Schedule × Nat) (r : Na
   hiddenFlow v lv r <|
   batchSum v "batch" (fun p e q => batch p e (sch.1.n - sch.1.k0) 0 q) <|
   Flow.bind .levels (.const "no levels" .levels (pure #[])) #v[] <|
-  Flow.rounds (n := sch.1.levels.size - 1) (fun i => levelsFlow v ms sch.1 i.val) levelReads levelCarry levelLeaves <|
-  Flow.sub (settleFlow v sch.1) settleReads settleLeaves <|
+  Flow.rounds (n := sch.1.levels.size - 1) (fun i => levelsFlow v ms sch.1 i.val) (fed levelLeaves) levelCarry levelLeaves <|
+  Flow.sub (settleFlow v sch.1) settleReads (onto .opened) <|
   .ret fun _ => .opened
 
 /-- The state an accepted opening brings to its final check. -/
@@ -228,7 +219,7 @@ theorem openingFlow_eval (ms : MerkleScheme) (sch : _root_.Flock.Schedule × Nat
     (fun l q => withHidden (v.hide sch.2 r p) (lvl sch.1 0) (ligeritoOf v p).initialProof l.2 q.1 q.2) h₁ h₂ h₃ h₄ h₅ h₆
   rw [Flow.eval_sub,settleFlow_eval v (truth v) _ (after_ ls) ls.1.1 sch.1 p sw lanes.1.1 held (by exact y₁) (by exact y₂)
     (by exact y₃) (by rfl) (by rfl)]
-  evaluate [settleLeaves]
+  evaluate [onto]
   rfl
 
 end Verity.Flock.Argument.Verifier

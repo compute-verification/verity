@@ -3,11 +3,8 @@ import Proofs.Flock.Argument.Complete.Session
 /-!
 # The recorded rounds are the prover's
 
-`rounds_recorded`: read as a record's reader reads a round, each repetition's rounds in the honest run's messages are the
-rounds of the prover's transcript. A repetition's rounds are its sends, each with the coins of its answer
-(`JsonRT.repP_rec`), and round `k` draws the plan's `k`-th count of coins (`rep_counts`): the counts of the prover's
-closed forms (`Zc.tEnd`, `Lc.tEnd`, `Rs.tEnd`, `Lg.out`) are the table game's coins (`repCoins`), which `PlanAgrees` says
-are the plan.
+`rounds_recorded`: read as a record's reader reads a round, each repetition's rounds in the honest run's messages are
+the rounds of the prover's transcript. `rep_counts`: they draw the plan's coins.
 -/
 
 namespace FlockArgument
@@ -19,8 +16,6 @@ open FlockComplete.JsonRT (Rec RoundIs Recs roundRec)
 open FlockComplete.Replay
 open _root_.Flock (F128 F256 Transcript Claim ZcOut)
 open Rounds (Message)
-
-/-! ## The coins each round draws -/
 
 /-- How many coins each round of a transcript draws. -/
 def counts (t : Transcript) : List ℕ := t.rounds.toList.map (·.n)
@@ -42,7 +37,6 @@ theorem counts_zc_loop (m : ℕ) (cs : Zc.Challenges) (tr : Trace) (t : Transcri
     rw [counts_sq, counts_of _ _ (Zc.loopT m cs tr t i).k _ (Zc.loopT m cs tr t i).pending, counts_zc_loop m cs tr t i,
       List.append_assoc, List.replicate_succ']
 
-/-- The zerocheck draws `zerocheckCoins`. -/
 theorem counts_zc (m : ℕ) (digest cap : ByteArray) (cs : Zc.Challenges) (tr : Trace) (t : Transcript) :
     counts (Zc.tEnd m digest cap cs tr t) = counts t ++ zerocheckCoins m := by
   have h : counts (Zc.tEnd m digest cap cs tr t) = counts (Zc.loopT m cs tr (Zc.t₅ m digest cap cs tr t) (m - 6)) := rfl
@@ -64,7 +58,6 @@ theorem counts_lc_loop (c : _root_.Flock.CircuitFold) (m : ℕ) (tr : Trace) (zc
     rw [counts_sq, counts_of _ _ (Lc.loopT c m tr zc full cs t i).k _ (Lc.loopT c m tr zc full cs t i).pending,
       counts_lc_loop c m tr zc full cs t i, List.append_assoc, List.replicate_succ']
 
-/-- The lincheck draws `lincheckCoins`. -/
 theorem counts_lc (c : _root_.Flock.CircuitFold) (m : ℕ) (tr : Trace) (zc : ZcOut) (full : Array F128)
     (cs : Lc.Challenges) (t : Transcript) :
     counts (Lc.tEnd c m tr zc full cs t) = counts t ++ lincheckCoins c.kLog := by
@@ -81,7 +74,6 @@ theorem counts_rs_loop (tr : Trace) (claims : Array Claim) (cs : Rs.Challenges) 
       counts (Rs.loopT tr claims cs t i) from rfl, counts_rs_loop tr claims cs t i, List.append_assoc,
       List.replicate_succ']
 
-/-- The ring switch draws `openingCoins`. -/
 theorem counts_rs (tr : Trace) (claims : Array Claim) (cs : Rs.Challenges) (t : Transcript) :
     counts (Rs.tEnd tr claims cs t) = counts t ++ openingCoins claims.size := by
   rw [show counts (Rs.tEnd tr claims cs t) = _ from counts_sq _ _ _ _, counts_rs_loop]
@@ -156,7 +148,7 @@ theorem counts_lg (T : F128) (cap : Array ByteArray) (t : Transcript) (hL : 2 �
 
 end Lg
 
-/-- **The executable's Ligerito coins are the table game's**, at every size `fast100` schedules. -/
+/-- The executable's Ligerito coins are the table game's, at every size `fast100` schedules. -/
 theorem lgCounts_eq {m : ℕ} {a : FlockSoundness.Accounting.Schedule} {b : _root_.Flock.Schedule}
     (ha : FlockSoundness.Accounting.fast100 m = some a) (hb : _root_.Flock.fast100 m = some b) :
     lgCounts b = ligeritoCoins a := by
@@ -167,7 +159,7 @@ theorem lgCounts_eq {m : ℕ} {a : FlockSoundness.Accounting.Schedule} {b : _roo
 variable {s : Setting} {t : _root_.Flock.Stmt} (B : Built s t) (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (ω : Live s)
 include B
 
-/-- **Round `k` of a repetition draws the plan's `k`-th count of coins.** -/
+/-- Round `k` of a repetition draws the plan's `k`-th count of coins. -/
 theorem rep_counts (r : ℕ) : (honestRounds s t w ρ ω r).toList.map (·.n) = s.schedule.plan := by
   obtain ⟨t', h, hr⟩ := honestRep_ok B w ρ ω r
   have hm : 14 ≤ (_root_.Flock.Setup.ofCircuit t).m := by have := B.size.1; show 14 ≤ t.m; omega
@@ -186,8 +178,6 @@ theorem rep_counts (r : ℕ) : (honestRounds s t w ρ ω r).toList.map (·.n) = 
   simp only [repCoins, Array.size_append, _root_.Flock.abcClaims, List.size_toArray, List.length_cons, List.length_nil, hx]
   simp [counts, _root_.Flock.Transcript.init, _root_.Flock.Setup.ofCircuit, _root_.Flock.Stmt.circuitFold]
 
-/-! ## The rounds in the messages -/
-
 omit B in
 /-- Round `k` of rounds that are sends is send `k`, with the coins of its answer. -/
 theorem recs_get {resp : ℕ → Hash.Msg} : ∀ {i : ℕ} {rs : List _root_.Flock.Round} {bs : List Hash.Msg},
@@ -200,7 +190,7 @@ theorem recs_get {resp : ℕ → Hash.Msg} : ∀ {i : ℕ} {rs : List _root_.Flo
   | _, [], _ :: _, h, _, _ => h.elim
   | _, _ :: _, [], h, _, _ => h.elim
 
-/-- **Round `k` of repetition `r`** is the session's send `1 + (r |plan| + k)`, with the coins its answer holds. -/
+/-- Round `k` of repetition `r` is the session's send `1 + (r |plan| + k)`, with the coins its answer holds. -/
 theorem round_send {r : ℕ} (hr : r < 2) {k : ℕ} (hk : k < (honestRounds s t w ρ ω r).size) :
     ∃ b, (honestSession sha512 s t w ρ ω).2[1 + (r * s.schedule.plan.length + k)]? = some b ∧
       RoundIs (liveAnswers s ω) (1 + (r * s.schedule.plan.length + k)) b (honestRounds s t w ρ ω r)[k] := by
@@ -231,7 +221,7 @@ theorem round_send {r : ℕ} (hr : r < 2) {k : ℕ} (hk : k < (honestRounds s t 
   · exact hat
 
 omit B in
-/-- **The bytes of a run's round**: the session's send, then the coins its answer holds. -/
+/-- The bytes of a run's round: the session's send, then the coins its answer holds. -/
 theorem runByte_round {first : Message} {n : ByteArray} {run : Session} {j : ℕ} (hj : j < (rounds s).length) :
     runByte s first ω n run (5 + 2 * j) =
         bytesOf (run.2[1 + j]?.map fun body => ofBytes (Claims.ofMsg body)) ∧
@@ -244,8 +234,8 @@ theorem runByte_round {first : Message} {n : ByteArray} {run : Session} {j : ℕ
       ite_eq_right (by omega), ite_eq_right (by omega), coinAt_round]
 
 omit B in
-/-- **The recorded rounds are the prover's**, for any session's run: where the prover's rounds `R` of repetition `r` draw
-the plan's counts and round `k` is the session's send `1 + (r |plan| + k)` with the coins its answer holds. -/
+/-- The recorded rounds of repetition `r` are the prover's, for any session's run whose rounds `R` draw the plan's
+counts and are its sends `1 + (r |plan| + k)` with the coins of their answers. -/
 theorem recorded_of {first : Message} {n : ByteArray} {run : Session} {r : ℕ} (hr : r < 2)
     {R : Array _root_.Flock.Round} (hc : R.toList.map (·.n) = s.schedule.plan)
     (hsend : ∀ (k : ℕ) (hk : k < R.size), ∃ b, run.2[1 + (r * s.schedule.plan.length + k)]? = some b ∧
@@ -278,7 +268,7 @@ theorem recorded_of {first : Message} {n : ByteArray} {run : Session} {r : ℕ} 
   rw [show 1 + (r * s.schedule.plan.length + k) = r * s.schedule.plan.length + k + 1 by omega]
   rfl
 
-/-- **The recorded rounds are the prover's**. -/
+/-- The honest run's recorded rounds are the prover's. -/
 theorem rounds_recorded :
     ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ (ω : Live s), ∀ r < 2,
       (recordRounds s (honestBytes sha512 s t w ρ first ω) r).map

@@ -2,6 +2,7 @@ import evidence.Constructions.Flock.Verifier.Inner
 import evidence.Constructions.Flock.Verifier.LanePhase
 import evidence.Constructions.Flock.Verifier.MerkleCheck
 import evidence.Constructions.Flock.Verifier.SumcheckGraph
+import evidence.Constructions.Flows.Loops
 
 /-! The inner proof as a Core dataflow, after level 0's lane phase. The lane
     rounds and the columns are loops, and a column climbs the path a Merkle
@@ -16,7 +17,7 @@ open Verity.Local
 variable (v : Variant)
 
 inductive InnerWire where
-  | proof | reduced | opened | transcript | lane | inner | forms | unit | drawn | eps | gammas | form | beta | words | positions
+  | proof | reduced | opened | transcript | lane | inner | forms | unit | eps | gammas | form | beta | words | positions
   deriving DecidableEq
 
 /-- Column k: its position and values, the codeword's equation, its path. -/
@@ -47,14 +48,6 @@ def maskedLaneFlow (lay : PadLayout) (j : Nat) : Flow (Kind.type v) InnerWire Un
       pure (maskedLaneRound lay j (v.inner p).ligerito.messages[j]! o.1.challenges[j]! claim)) #v[.proof,.opened,.lane] <|
   .ret fun _ => .lane
 
-def maskedLaneReads : InnerWire → Unit ⊕ InnerWire
-  | .lane => .inl ()
-  | w => .inr w
-
-def maskedLaneLeaves : InnerWire → Option Unit
-  | .lane => some ()
-  | _ => none
-
 /-- The constraints, then the inner proof that they hold. -/
 def closeFlow (c : Closing v.Proof v.Value) (st : Setup) (sch : _root_.Flock.Schedule) :
     Flow (Kind.type v) InnerWire Unit :=
@@ -63,7 +56,7 @@ def closeFlow (c : Closing v.Proof v.Value) (st : Setup) (sch : _root_.Flock.Sch
     maskedLaneShape lay o.1 (v.inner p).ligerito) #v[.proof,.opened] <|
   Flow.bind .lane (.binary "lane claim" .proof .opened .lane fun (p : v.Proof) (o : L0Rec × Transcript) =>
     pure (maskedLaneClaim lay o.1 (v.inner p).ligerito)) #v[.proof,.opened] <|
-  Flow.rounds (n := lay.k0) (fun j => maskedLaneFlow v lay j.val) maskedLaneReads (fun _ => .lane) maskedLaneLeaves <|
+  Flow.fold (n := lay.k0) .lane (fun j => maskedLaneFlow v lay j.val) <|
   Flow.bind .forms (.ternary "lane end" .proof .opened .lane .forms
     fun (p : v.Proof) (o : L0Rec × Transcript) (claim : Lin2) => pure (maskedLaneEnd lay o.1 (c.level0 p) claim))
     #v[.proof,.opened,.lane] <|
@@ -72,25 +65,24 @@ def closeFlow (c : Closing v.Proof v.Value) (st : Setup) (sch : _root_.Flock.Sch
     #v[.proof,.reduced,.forms] <|
   Flow.bind .inner (.unary "inner proof" .proof .inner fun (p : v.Proof) => pure (c.inner p)) #v[.proof] <|
   Flow.bind .unit (.unary "inner shape" .inner .unit (innerShape lay)) #v[.inner] <|
-  Flow.bind .drawn (.binary "sacrifice coin" .proof .transcript .drawnElement fun (p : v.Proof) (t : Transcript) =>
-    (sacrificeCoin (v.inner p).zerocheck.finalC).run t) #v[.proof,.transcript] <|
-  split v "epsilon" .drawnElement .element Prod.fst Prod.snd .drawn .eps .transcript <|
+  Flow.bind2 (oneDrawn v) .eps .transcript "epsilon"
+    (.binary "sacrifice coin" .proof .transcript .drawnElement fun (p : v.Proof) (t : Transcript) =>
+      (sacrificeCoin (v.inner p).zerocheck.finalC).run t) #v[.proof,.transcript] <|
   Flow.bind .forms (.ternary "triple" .forms .element .inner .forms
     fun (cs : Array (String × Lin)) (eps : F128) (pr : InnerProof) =>
       pure (cs ++ _root_.Flock.Zk.triple lay eps pr.rho pr.sigma)) #v[.forms,.eps,.inner] <|
-  Flow.bind .drawn (.ternary "batching coins" .inner .forms .transcript .drawnElements
-    fun (pr : InnerProof) (cs : Array (String × Lin)) (t : Transcript) => (batchCoins pr cs).run t)
-    #v[.inner,.forms,.transcript] <|
-  split v "gamma" .drawnElements .elements Prod.fst Prod.snd .drawn .gammas .transcript <|
+  Flow.bind2 (manyDrawn v) .gammas .transcript "gamma"
+    (.ternary "batching coins" .inner .forms .transcript .drawnElements
+      fun (pr : InnerProof) (cs : Array (String × Lin)) (t : Transcript) => (batchCoins pr cs).run t) #v[.inner,.forms,.transcript] <|
   Flow.bind .form (.binary "batched constraint" .forms .elements .form
     fun (cs : Array (String × Lin)) (gammas : Array F128) => pure (batched lay cs gammas)) #v[.forms,.gammas] <|
-  Flow.bind .drawn (.binary "tau coin" .inner .transcript .drawnElement fun (pr : InnerProof) (t : Transcript) =>
-    (tauCoin pr).run t) #v[.inner,.transcript] <|
-  split v "beta" .drawnElement .element Prod.fst Prod.snd .drawn .beta .transcript <|
+  Flow.bind2 (oneDrawn v) .beta .transcript "beta"
+    (.binary "tau coin" .inner .transcript .drawnElement fun (pr : InnerProof) (t : Transcript) =>
+      (tauCoin pr).run t) #v[.inner,.transcript] <|
   Flow.bind .unit (.unary "beta nonzero" .element .unit tauCoinOk) #v[.beta] <|
-  Flow.bind .drawn (.binary "column coins" .inner .transcript .drawnElements fun (pr : InnerProof) (t : Transcript) =>
-    (columnCoins pr).run t) #v[.inner,.transcript] <|
-  split v "column words" .drawnElements .elements Prod.fst Prod.snd .drawn .words .transcript <|
+  Flow.bind2 (manyDrawn v) .words .transcript "column words"
+    (.binary "column coins" .inner .transcript .drawnElements fun (pr : InnerProof) (t : Transcript) =>
+      (columnCoins pr).run t) #v[.inner,.transcript] <|
   Flow.bind .positions (.unary "columns" .elements .indices fun (ws : Array F128) => pure (columns lay ws)) #v[.words] <|
   Flow.bind .unit (.unary "tau" .inner .unit tauOk) #v[.inner] <|
   Flow.bind .unit (.ternary "batched equation" .inner .form .element .unit batchOk) #v[.inner,.form,.beta] <|
@@ -130,15 +122,15 @@ theorem closeFlow_eval (c : Closing v.Proof v.Value) (closing : v.closing = some
       (fun d _ => (⟨.transcript,d.2⟩ : Val (Kind.type v))) <$> (v.close st sch p r o.1).run t := by
   unfold Variant.close
   simp only [closing,verifyInner_eq,innerProof,ligeritoConstraints_eq,lanePhase]
-  evaluate [closeFlow,split,hp,hr,ho,ht,StateT.run_bind,steps_run,lift_run]
+  evaluate [closeFlow,Flow.eval_bind2,hp,hr,ho,ht,StateT.run_bind,steps_run,lift_run]
   refine bind_congr fun _ => ?_
-  rw [Flow.eval_rounds (truth v) (fun (claim : Lin2) (_ : Unit) => (⟨.lane,claim⟩ : Val (Kind.type v)))
+  rw [Flow.eval_fold (truth v) InnerWire.lane .lane
     (fun j claim => pure (maskedLaneRound (c.layout st sch) j (v.inner p).ligerito.messages[j]! o.1.challenges[j]! claim))
-    _ _ _ _ _ _ (maskedLaneClaim (c.layout st sch) o.1 (v.inner p).ligerito) (by rfl)
+    _ _ _ (maskedLaneClaim (c.layout st sch) o.1 (v.inner p).ligerito) (by rfl)
     (fun j claim => by
-      evaluate [maskedLaneFlow,maskedLaneReads,Sum.elim_inl,Sum.elim_inr,hp,ho]
+      evaluate [maskedLaneFlow,hp,ho]
       rfl)]
-  evaluate [maskedLaneLeaves,split,hp,hr,ho,ht,StateT.run_bind,steps_run,lift_run]
+  evaluate [Flow.eval_bind2,hp,hr,ho,ht,StateT.run_bind,steps_run,lift_run]
   refine bind_congr fun _ => bind_congr fun _ => bind_congr fun eps => bind_congr fun gammas => bind_congr fun beta =>
     bind_congr fun _ => bind_congr fun ws => bind_congr fun _ => bind_congr fun _ => ?_
   let step : Nat → Unit → V Unit := fun k _ => columnCheck (c.layout st sch) (c.inner p) beta.1 (columns (c.layout st sch) ws.1) k

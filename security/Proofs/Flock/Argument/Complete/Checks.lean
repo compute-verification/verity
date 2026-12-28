@@ -3,8 +3,8 @@ import Proofs.Flock.Argument.Complete.Session
 /-!
 # The verifier's checks around a repetition
 
-`sess_checks`: the session read of the honest record passes the checks `Flock.verify` makes before any repetition.
-`rep_decodes`: each repetition's encoded proof decodes to it at the verifier's shape.
+`sess_checks`: the session read of the honest record passes the checks before any repetition. `rep_decodes`: each
+repetition's encoded proof decodes to it.
 -/
 
 namespace FlockArgument
@@ -19,7 +19,7 @@ variable {s : Setting} {t : _root_.Flock.Stmt} (B : Built s t)
 include B
 
 omit B in
-/-- **The checks of a kernel before any repetition pass**, in either mode, on a session recorded with two proof files. -/
+/-- The checks before any repetition pass, in either mode, on a session recorded with two proof files. -/
 theorem sess_checks_of {tg : _root_.Flock.Tags} (B : Stated tg s t) (m : Array ByteArray) (p0 p1 : ByteArray) :
     let sess := recordSess s m #[p0, p1]
     let files : Array ByteArray := #[p0, p1]
@@ -49,7 +49,7 @@ theorem sess_checks_of {tg : _root_.Flock.Tags} (B : Stated tg s t) (m : Array B
       List.map_nil, List.find?_toArray]
     rcases hq with rfl | rfl <;> simp
 
-/-- **`Flock.verify`'s checks before any repetition pass**. -/
+/-- `Flock.verify`'s checks before any repetition pass on the honest session. -/
 theorem sess_checks :
     ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ ω : Live s,
       let sess := honestSess s t w ρ ω first
@@ -63,7 +63,7 @@ theorem sess_checks :
             some (_root_.Flock.hexOf (FlockComplete.dgOf s.spec _root_.Flock.Sha512.hash q.2))) = false :=
   fun _ _ _ _ _ _ => sess_checks_of B.stated _ _ _
 
-/-- **Each repetition's proof fits the verifier's shape.** -/
+/-- Each repetition's proof fits the verifier's shape. -/
 theorem proof_shaped (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (ω : Live s) (r : ℕ) :
     FlockVBridge.Family.ProofShaped (FlockComplete.shapeOf (_root_.Flock.Setup.ofCircuit t) (levelsOf t)
       (honestExtras s t ω).size) (honestProof s t w ρ ω r) := by
@@ -106,7 +106,7 @@ theorem proof_shaped (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (ω : Live 
     (fileBound_lt (le_trans hsp (FlockVBridge.Family.fast100_file _ _ B.levels).2.1) hm
       (by show t.c.kLog ≤ 35; omega) (by show 2 + (honestExtras s t ω).size ≤ 2050; omega)), hp⟩
 
-/-- **Each repetition's encoded proof decodes to it**. -/
+/-- Each repetition's encoded proof decodes to it. -/
 theorem rep_decodes :
     ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ∀ r < 2,
       let shape := FlockComplete.shapeOf (_root_.Flock.Setup.ofCircuit t) (levelsOf t) (honestExtras s t ω).size

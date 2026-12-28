@@ -4,14 +4,10 @@ import Proofs.Flock.Recursive.Witness
 import evidence.Reference.Flock.Session
 
 /-!
-# What the masked executable's setup and setting accept
+# What the masked executable's setup and decision accept
 
-`Masked.setup` is `Plain.setupWith true Masked.tags`: `Refusals.setup` at `zk = true` under the `--zk` identity's tags.
-Where it accepts a profile of the plain tag class with one table, its statement is `Stmt.setupHidden`'s at the `--zk`
-inputs of the profile's files (`Recursion.Witness.toExec`, read by `zkTags`, `zkCoins`) and passes `Zk.shapeOk`
-(`masked_setupHidden`), so `maskedTable_of_setupHidden` gives its deployed masked table (`maskedTable_of_setup`, item 1
-of `Masked/Plan.lean`). `masked_verify`: the masked verifier accepts only where `Zk.verify` accepts at masked setup's
-statement, and with `decisionWith_verify` the masked decision is `verify --zk` (`decisionIsZkVerify`, item 2).
+`maskedTable_of_setup`: masked setup gives the deployed masked table. `decisionIsZkVerify`: the masked decision accepts
+only where `Zk.verify` does.
 -/
 
 namespace FlockArgument.Masked
@@ -24,14 +20,14 @@ open Rounds (Message)
 
 variable {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : SessionSpec} {t : Stmt}
 
-/-- **The coins masked setup reads are `verify --zk`'s** for one table. -/
+/-- The coins masked setup reads are `verify --zk`'s, for one table. -/
 theorem zkCoins_toExec (hc : p.files.count ≤ 1) :
     zkCoins (Recursion.Witness.toExec p.files) = .tree (_root_.Flock.Zk.coinSpec #[p.files.tags.table]) := by
   unfold zkCoins _root_.Flock.Tags.tableNames
   exact congrArg (fun a => _root_.Flock.Coins.tree (_root_.Flock.Zk.coinSpec a)) (ite_eq_left hc)
 
-/-- **Masked setup's statement is `Stmt.setupHidden`'s at the `--zk` inputs, and passes `Zk.shapeOk`**, for a
-profile of the plain tag class with one table; its session is its statement's. -/
+/-- Masked setup's statement is `Stmt.setupHidden`'s at the `--zk` inputs and passes `Zk.shapeOk`, for a profile of the
+circuit profile's tag class with one table; its session is its statement's. -/
 theorem masked_setupHidden (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
     (h : Verity.Flock.Masked.setup p sample = .ok (spec, t)) :
     Stmt.setupHidden (zkTags (Recursion.Witness.toExec p.files)) p.files.circuitFile p.files.publicFile
@@ -48,7 +44,7 @@ theorem masked_setupHidden (hT : PlainTags p.files.tags) (hc : p.files.count ≤
   rw [zkCoins_toExec hc]
   exact hst
 
-/-- **Item 1: masked setup gives the deployed masked table** (`Plan.MaskedTableOfSetup`). -/
+/-- Masked setup gives the deployed masked table. -/
 theorem maskedTable_of_setup : Plan.MaskedTableOfSetup := by
   intro n p sample spec t hT hc h
   obtain ⟨hst, rfl, hz⟩ := masked_setupHidden hT hc h
@@ -56,7 +52,7 @@ theorem maskedTable_of_setup : Plan.MaskedTableOfSetup := by
     (mPts := t.spec.mPts) hT.untyped hst hz rfl
   exact ⟨rfl, hz, y, hy, hM, hM1, _, hS⟩
 
-/-- **The masked verifier accepts only where `Zk.verify` does**, at masked setup's statement. -/
+/-- The masked verifier accepts only where `Zk.verify` does, at masked setup's statement. -/
 theorem masked_verify {text : String} {proofs : Array ByteArray}
     (h : Verity.Flock.Masked.verify p sample text proofs = .ok ()) :
     ∃ spec t, Verity.Flock.Masked.setup p sample = .ok (spec, t) ∧
@@ -64,7 +60,7 @@ theorem masked_verify {text : String} {proofs : Array ByteArray}
   unfold Verity.Flock.Masked.verify at h
   exact verifyWith_ok h
 
-/-- **Item 2: the masked decision is `verify --zk`** (`Plan.DecisionIsZkVerify`). -/
+/-- The masked decision accepts only where `Zk.verify` does. -/
 theorem decisionIsZkVerify : Plan.DecisionIsZkVerify := by
   intro p sample bound s hs ms hd
   obtain ⟨t, -, hsu, -⟩ := settingWith_ok Verity.Flock.Masked.ops hs

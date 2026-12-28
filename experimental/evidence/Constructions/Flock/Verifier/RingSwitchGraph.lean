@@ -1,4 +1,5 @@
 import evidence.Constructions.Flock.Verifier.SumcheckGraph
+import evidence.Constructions.Flows.Loops
 
 /-! The ring switch as a Core loop over the claims. Each round tests one
     claim against the proof's slices and draws its seven coins; one more
@@ -12,7 +13,7 @@ open Verity.Local
 variable (v : Variant)
 
 inductive SwitchWire where
-  | claims | proof | transcript | unit | betas | points | drawn | gamma | switched
+  | claims | proof | transcript | unit | betas | points | gamma | switched
   | claim | slices | coins | beta
   deriving DecidableEq
 
@@ -66,9 +67,8 @@ def claimFlow (k : Nat) : Flow (Kind.type v) SwitchWire SwitchCarry :=
   Flow.bind .transcript (.binary "absorb slices" .elements .transcript .transcript fun (s : Array F128) (t : Transcript) =>
     (·.2) <$> (absorbSlices s).run t) #v[.slices,.transcript] <|
   Flow.bind .unit (.binary "slice equation" .claim .elements .unit (sliceEquation k)) #v[.claim,.slices] <|
-  Flow.bind .drawn (.unary "switch coins" .transcript .drawnElements fun (t : Transcript) => (sampleVec 7).run t)
-    #v[.transcript] <|
-  split v "coins" .drawnElements .elements Prod.fst Prod.snd .drawn .coins .transcript <|
+  Flow.bind2 (manyDrawn v) .coins .transcript "coins"
+    (.unary "switch coins" .transcript .drawnElements fun (t : Transcript) => (sampleVec 7).run t) #v[.transcript] <|
   Flow.bind .beta (.binary "transposed value" .elements .elements .element
     fun (coins s : Array F128) => pure (transposed coins s)) #v[.coins,.slices] <|
   Flow.bind .betas (.binary "extend values" .elements .element .elements
@@ -82,12 +82,6 @@ def switchWires (s : (Array F128 × Array (Array F128 × Array F128)) × Transcr
   | .betas => ⟨.elements,s.1.1⟩
   | .points => ⟨.switches,s.1.2⟩
   | .transcript => ⟨.transcript,s.2⟩
-
-def switchReads : SwitchWire → SwitchCarry ⊕ SwitchWire
-  | .betas => .inl .betas
-  | .points => .inl .points
-  | .transcript => .inl .transcript
-  | w => .inr w
 
 def switchCarry : SwitchCarry → SwitchWire
   | .betas => .betas
@@ -103,9 +97,9 @@ def switchLeaves : SwitchWire → Option SwitchCarry
 theorem claim_eval (t : Val (Kind.type v) → Option Bool) (k : Nat) (claims : Array Claim) (p : v.Proof)
     (s : (Array F128 × Array (Array F128 × Array F128)) × Transcript) (x : SwitchWire → Val (Kind.type v))
     (hc : x .claims = ⟨.claims,claims⟩) (hp : x .proof = ⟨.proof,p⟩) :
-    Flow.eval t (claimFlow v k) (Sum.elim (switchWires v s) x ∘ switchReads) =
+    Flow.eval t (claimFlow v k) (Sum.elim (switchWires v s) x ∘ fed switchLeaves) =
       switchWires v <$> (switchStep claims (v.inner p).ringSwitches k s.1).run s.2 := by
-  evaluate [claimFlow,split,switchReads,switchWires,Sum.elim_inl,Sum.elim_inr,hc,hp,switchStep,StateT.run_bind,
+  evaluate [claimFlow,Flow.eval_bind2,fed,switchLeaves,switchWires,Sum.elim_inl,Sum.elim_inr,hc,hp,switchStep,StateT.run_bind,
     StateT.run_pure,lift_run]
   refine bind_congr fun _ => bind_congr fun _ => bind_congr fun coins => congrArg Except.ok ?_
   funext w
@@ -117,10 +111,9 @@ def ringSwitchFlow (n : Nat) : Flow (Kind.type v) SwitchWire Unit :=
     (·.2) <$> (label "flock-pcs-open-batch-v0").run t) #v[.transcript] <|
   Flow.bind .betas (.const "no values" .elements (pure #[])) #v[] <|
   Flow.bind .points (.const "no points" .switches (pure #[])) #v[] <|
-  Flow.rounds (n := n) (fun k => claimFlow v k.val) switchReads switchCarry switchLeaves <|
-  Flow.bind .drawn (.unary "batching coins" .transcript .drawnElements fun (t : Transcript) => (sampleVec n).run t)
-    #v[.transcript] <|
-  split v "gamma" .drawnElements .elements Prod.fst Prod.snd .drawn .gamma .transcript <|
+  Flow.rounds (n := n) (fun k => claimFlow v k.val) (fed switchLeaves) switchCarry switchLeaves <|
+  Flow.bind2 (manyDrawn v) .gamma .transcript "gamma"
+    (.unary "batching coins" .transcript .drawnElements fun (t : Transcript) => (sampleVec n).run t) #v[.transcript] <|
   Flow.bind .switched (.quaternary "batched claim" .elements .elements .switches .transcript .switched
     fun (gamma betas : Array F128) (ps : Array (Array F128 × Array F128)) (t : Transcript) =>
       pure (switchedBy n gamma betas ps,t)) #v[.gamma,.betas,.points,.transcript] <|
@@ -139,7 +132,7 @@ theorem ringSwitchFlow_eval (truth : Val (Kind.type v) → Option Bool) (m n : N
     (fun k s => (switchStep claims (v.inner p).ringSwitches k s.1).run s.2) _ _ _ _ _ _ ((#[],#[]),t.2)
     (by funext w; cases w <;> rfl) (fun k s => by exact claim_eval v truth _ claims p s _ hc hp)).trans ?_
   refine bind_congr fun now => ?_
-  evaluate [split,switchLeaves,switchWires]
+  evaluate [Flow.eval_bind2,switchLeaves,switchWires]
   rfl
 
 end Verity.Flock.Argument.Verifier

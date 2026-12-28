@@ -4,16 +4,9 @@ import Proofs.Constructions.Poub.Sound
 /-!
 # PoUB, one prover across the challenges
 
-A prover is one `Prover`: what it holds is fixed before any coin, so its roots are a function of the seed message, and its
-openings a function of the seed and the closing coins. Its case at a seed and coins is `caseOf`: the log the attester
-keeps of its run, under the attester's close. Every line before the first close is fixed by the seed alone.
-
-`liveRun`: so every window of an accepted case is the same at every value of the closing coins, for every prover. `LiveRun`
-is a premise `sampling` takes of the strategy, as a model assumption; for a prover on the graph it is a theorem, and
-`sampling_graph`, `credited_graph` are `sampling`, `credited_bound` without it. It holds because the graph sends every
-closing coin after the last root (the boundary's change B2). The deployed session releases window `t`'s coins before
-window `t + 1`'s roots; `LiveRun` asks only that window `t` not read its own coins or a later window's, which this file
-doesn't show of that order.
+A `Prover`'s roots are a function of the seed message, and its openings of the seed and the closing coins. So every window of
+an accepted case is the same at every value of the closing coins (`liveRun`), and `sampling_graph`, `credited_graph` are
+`sampling`, `credited_bound` without that premise. It rests on the graph's order, not the deployed session's.
 -/
 
 set_option autoImplicit false
@@ -41,9 +34,8 @@ def Prover.caseOf (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P2Pr
   evidenceOf p c ((B.challenges seed).getD []) ((B.roots ((σ.roots seed).getD [])).getD []) ((B.coins coins).getD [])
     ((B.openings ((σ.openings seed coins).getD [])).getD []) z
 
-/-- An accepted run of the graph against a prover is its case at the seed and the coins the attester drew, accepted by
-the deployed check, where the log numbers the prover's turns as the interpreter does (`ordered`): Core's `Played` reads
-the index of a turn from the log and holds it to nothing. -/
+/-- An accepted run of the graph against a prover is its case at the attester's seed and coins, accepted by the deployed
+check, where the log numbers the prover's turns as the interpreter does (`ordered`). -/
 theorem Prover.accepted {I : Inputs} {X : Type} (σ : Prover) {B : Boundary} {p : P2Protocol.Params}
     {c : P2Protocol.Commitment} {a v : Party} {witness : I "prover" X} {seedIn : I a Message × Nat}
     {sampleIn : I a Message} {measurement : I a Measurement} {receipt : X → Message → Option Message}
@@ -283,9 +275,8 @@ theorem liveRun (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P2Prot
   simp only [Prover.strategy, h1] at hs
   exact window_fixed σ B p c z _ hs hs' t
 
-/-- **The sampling bound for every prover on the graph**: over the attester's coins, its log is accepted, holds no break
-of the store's root or of the close, and has more wrong receipts than the pooled bound at `δ`, with probability at most
-`δ` plus the receipts' binding term. `sampling` with `LiveRun` discharged. -/
+/-- **The sampling bound for every prover on the graph**: accepted, with no break and more wrong receipts than the pooled bound
+at `δ`, with probability at most `δ` plus the binding term. -/
 theorem sampling_graph [Fintype X] (σ : Prover) (B : Boundary) {p : P2Protocol.Params} {c : P2Protocol.Commitment}
     (z : Measurement) (seedOf : X → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) {blocks : Nat → ByteArray}
     {Ch : SampleCoins 6 κ X → Closes} (hs : Stored c.held.reg blocks)
@@ -322,9 +313,8 @@ theorem receipt_of_sketch {reg : P2.Registration} {seed u u' : ByteArray} (g : N
     receiptOf reg seed g u = receiptOf reg seed g u' := by
   simp only [receiptOf, h]
 
-/-- **The check reads the prover only through its two messages**: two provers that send the same roots on a seed and the
-same openings on it and the coins have the same case, so the same verdict and the same published output. Where the
-sketches were computed, and on which device, is in neither message. -/
+/-- **The check reads the prover only through its two messages**: two provers that send the same ones have the same case.
+On which device the sketches were computed is in neither. -/
 theorem caseOf_eq {σ τ : Prover} (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
     {seed coins : Message} (h1 : σ.roots seed = τ.roots seed) (h2 : σ.openings seed coins = τ.openings seed coins) :
     σ.caseOf B p c z seed coins = τ.caseOf B p c z seed coins := by

@@ -159,7 +159,7 @@ theorem piopPZk_eq (st : Setup) (lay : Zk.PadLayout) (h : Array F128) (tr : Floc
       let r ← reduce ch (behind lay h) (maskedReducing st) (some root) cap (tableOf tr)
       let s ← switchPhase ch (behind lay h) (maskedReducing st) (deployedTest words) prior (tableOf tr) r extras
       return (r.zerocheck, r.lincheck, s)) := by
-  simp only [← maskedSwitch_eq, ← maskedStage_eq, maskedStage, maskedSwitch, bind_assoc, pure_bind]
+  simp only [← maskedSwitch_eq, ← maskedPhase_eq, maskedPhase, maskedSwitch, bind_assoc, pure_bind]
   rfl
 
 /-- **The simulator's is the same program**, on any trace. -/

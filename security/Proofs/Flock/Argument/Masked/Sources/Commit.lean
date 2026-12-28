@@ -2,13 +2,10 @@ import Proofs.Flock.Argument.Masked.Sources.Model
 import Proofs.Flock.Claims.ZK.SimCommit
 
 /-!
-# The commitments from the source's leaves, at our table (`SrcCommitZ`)
+# The commitments from the source's leaves
 
-The model's output keeps its pre-final leaves whole, admitted or not (`cutZk_leaves`), and they are the executable's
-leaves of the model's columns under the cell's salts (`viewExe_leaves`), so level 0's leaf at each tree position is the
-honest prover's (`leaf0Z`, from `Sources/Model.lean`'s reading), and so is each pads leaf (`padLeafC_cutZk`, `padExeZ`);
-a tree is a function of its leaves, so the two commitments agree but what only the final message reads (`srcCommitZ`,
-the deployed `simCommit` at our table).
+`srcCommitZ`: the model's output keeps its leaves whole, at refused coins too, and they are the honest prover's, so the
+commitments built from them agree with the honest ones but for what only the final message reads.
 -/
 
 namespace FlockArgument.Masked
@@ -26,9 +23,7 @@ set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view'
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-! ## The model's output keeps its leaves -/
-
-/-- **The model's output as a cut**: the view with every guarded message sent at an admitted coin, the abort else. -/
+/-- The model's output as a cut: the view with every guarded message sent at an admitted coin, the abort else. -/
 noncomputable def cutZk (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) :
     ((tabZk z.table t).T (czZk s t z.table c)).tab.Cut :=
@@ -36,7 +31,7 @@ noncomputable def cutZk (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTa
   | .inl v => Claims.ZKMal.Masked.viewCut v
   | .inr cut => cut
 
-/-- **The source's level-0 leaves are the model's cut's**, by tree position. -/
+/-- The source's level-0 leaves are the model's cut's, by tree position. -/
 theorem srcZk_leaf0 (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) :
     (srcZk s t z c w cell 0).leaf0 = leafAtC z.table t (czZk s t z.table c) (cutZk s t z c w cell) := by
@@ -44,7 +39,7 @@ theorem srcZk_leaf0 (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.F
   generalize oZk s t z c w cell = o
   cases o <;> rfl
 
-/-- **The source's pads leaves are the model's cut's**, by tree position. -/
+/-- The source's pads leaves are the model's cut's, by tree position. -/
 theorem srcZk_padLeaf (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
     ((srcZk s t z c w cell 0).rep r.val).padLeaf = padLeafC z.table t (czZk s t z.table c) (cutZk s t z c w cell) r := by
@@ -68,8 +63,7 @@ theorem srcZk_padLeaf (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims
     rw [dite_eq_left r.isLt]
     simp only [repSrcC, Fin.eta]
 
-/-- **The model's cut keeps the real view's leaves**, admitted or not (`viewCut`, `Table.cut` keep `leaves0` and
-`leavesP` whole). -/
+/-- The model's cut keeps the real view's leaves, admitted or not. -/
 theorem cutZk_leaves (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) :
     (cutZk s t z c w cell).leaves0 =
@@ -85,7 +79,7 @@ theorem cutZk_leaves (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.
   · rw [ite_eq_right hA]
     exact ⟨rfl, rfl⟩
 
-/-- **The real view's leaves at the cell's reading** are the executable's leaves (`Masked.viewPre_viewExe`). -/
+/-- The real view's leaves at the cell's reading are the executable's leaves. -/
 theorem viewExe_leaves (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) :
     (((tabZk z.table t).T (czZk s t z.table c)).viewExe (witZk z.table t w) (cellRandZk z c cell).1
@@ -103,8 +97,8 @@ theorem viewExe_leaves (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claim
     (readZ z cell).1 (readZ z cell).2.1 (readZ z cell).2.2
   exact ⟨congrArg (·.leaves0) h, congrArg (·.leavesP) h⟩
 
-/-- **The model's level-0 leaf at tree position `q`** is the executable's leaf of the model's column there, under the
-cell's salt there (`Masked.viewPre_viewExe`). -/
+/-- The model's level-0 leaf at tree position `q` is the executable's leaf of the model's column there, under the cell's
+salt there. -/
 theorem leafAtC_cutZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) {q : ℕ} (hq : q < (tabZk z.table t).z.nS + (tabZk z.table t).z.nU) :
     leafAtC z.table t (czZk s t z.table c) (cutZk s t z c w cell) q =
@@ -125,8 +119,7 @@ theorem leafAtC_cutZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims
   · have e : T.s0 (.inr u) = ⟨q, hq⟩ := by rw [← h, Equiv.apply_symm_apply]
     simp only [e]
 
-/-- **The model's level-0 column at tree position `q`, as a row, is the honest prover's** (the deployed `row0_exe`, at
-one table): `encodeRowsZk`'s row `q` of the honest packed table with `maskTape cell`'s extra lanes and paddings. -/
+/-- The model's level-0 column at tree position `q`, as a row, is the honest prover's row. -/
 theorem row0Z (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (q : Fin ((tabZk z.table t).z.nS + (tabZk z.table t).z.nU)) :
     ZkView.row0 (((tabZk z.table t).T (czZk s t z.table c)).col0At (witZk z.table t w) (readZ z cell).1 q) =
@@ -148,9 +141,7 @@ theorem row0Z (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.W
       ∑ k, (readZ z cell).1.2.1.2.2 r i k * Composed.gAt (lv0Z z).cols q.val k = _
     simp only [hext, hextPad]
 
-/-- **The model's level-0 leaf at tree position `q` is the honest prover's** (the deployed `exeOf_inl`, at one table):
-`hm96-sha512/v1`'s leaf of `encodeRowsZk`'s row `q` of the honest packed table under `maskTape cell`'s level-0 salt
-`q`, at every coin (`row0Z`, `salt0_readZ`). -/
+/-- The model's level-0 leaf at tree position `q` is the honest prover's, at every coin. -/
 theorem leaf0Z (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) {q : ℕ} (hq : q < 2 ^ (lv0Z z).d) :
     (srcZk s t z c w cell 0).leaf0 q =
@@ -166,8 +157,8 @@ theorem leaf0Z (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.
       (ZkView.saltBytes ((readZ z cell).2.1 (.inl ⟨q, hq'⟩))) = _
   rw [row0Z, salt0_readZ]
 
-/-- **The model's pads leaf at tree position `q`** is the executable's leaf of the model's pads column there, under the
-cell's salt there (`Masked.viewPre_viewExe`). -/
+/-- The model's pads leaf at tree position `q` is the executable's leaf of the model's pads column there, under the
+cell's salt there. -/
 theorem padLeafC_cutZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) {q : ℕ}
     (hq : q < (tabZk z.table t).z.nQ + (tabZk z.table t).z.nPU) :
@@ -184,13 +175,11 @@ theorem padLeafC_cutZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claim
       rw [← h, Equiv.apply_symm_apply]
     simp only [ZkView.Coined.preWith, e]
 
-/-! ## The trees from the leaves -/
-
 section Trees
 
 open _root_.Flock FlockComplete
 
-/-- **A commitment from a source, its rows and salts erased, is the commitment from the source with no rows and salts.** -/
+/-- A commitment from a source, its rows and salts erased, is the commitment from the source with no rows and salts. -/
 theorem eraseC_commit0Cut (ms : MerkleScheme) (lv : Level) (src : TabSrc) :
     eraseC <$> commit0Cut (Hashes.ofSha512 Sha512.hash : Hashes PS) ms lv src =
       commit0Cut (Hashes.ofSha512 Sha512.hash : Hashes PS) ms lv
@@ -203,7 +192,7 @@ theorem eraseC_commit0Cut (ms : MerkleScheme) (lv : Level) (src : TabSrc) :
   simp only [eraseC, Array.map_map]
   rfl
 
-/-- **A pads commitment from a source, its columns and salts erased, is the commitment from the source with none.** -/
+/-- A pads commitment from a source, its columns and salts erased, is the commitment from the source with none. -/
 theorem eraseIC_padsTreeCut (n : ℕ) (src : RepSrc) :
     eraseIC <$> padsTreeCut (Hashes.ofSha512 Sha512.hash : Hashes PS) n src =
       padsTreeCut (Hashes.ofSha512 Sha512.hash : Hashes PS) n
@@ -218,9 +207,7 @@ theorem eraseIC_padsTreeCut (n : ℕ) (src : RepSrc) :
 
 end Trees
 
-/-! ## `SrcCommitZ` -/
-
-/-- **The headline's table commits with `hm96-sha512/v1`.** -/
+/-- The table commits with `hm96-sha512/v1`. -/
 theorem merkle_ctxZ (hc : CtxZ s t) : (stZ t).merkle = _root_.Flock.MerkleScheme.hm96Sha512 := by
   obtain ⟨p, sample, h, hT, hcnt, hs⟩ := hc
   obtain ⟨hst, -, -⟩ := masked_setupHidden hT hcnt hs
@@ -228,8 +215,7 @@ theorem merkle_ctxZ (hc : CtxZ s t) : (stZ t).merkle = _root_.Flock.MerkleScheme
   rw [stZ_setup]
   exact FlockSoundness.Discharge.Hidden.setupHidden_hm96 hl hst
 
-/-- **`SrcCommitZ`**: the source's leaves are the honest prover's (`leaf0Z`, `padExeZ`), and a tree is a function of
-its leaves (`commit0Cut_eq`, `padsTreeCut_eq`). -/
+/-- The commitments built from the source's leaves agree with the honest ones but for their rows, columns and salts. -/
 theorem srcCommitZ (z : ZkHidden.ZkTab t) : SrcCommitZ s t z := by
   intro hc w _ c cell l
   have hms := merkle_ctxZ hc

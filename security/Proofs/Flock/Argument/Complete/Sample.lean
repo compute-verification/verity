@@ -3,8 +3,7 @@ import Proofs.Flock.Argument.Complete.Built
 /-!
 # The honest record's sample is the setting's
 
-`sample_reads`: the record's canonical text parses to a value alike the one written, whose `unit_draw` is the
-setting's sample, and alike values have one canonical text (`Plain.sameSample_iff`).
+`record_sample`: the sample read back from any record Core's verifier writes compares equal to the setting's.
 -/
 
 namespace FlockArgument
@@ -18,7 +17,7 @@ open Rounds (Message)
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-- **A record's sample compares equal to the setting's**, for any record Core's verifier writes. -/
+/-- A record's sample compares equal to the setting's, for any record Core's verifier writes. -/
 theorem record_sample {tg : _root_.Flock.Tags} (B : Stated tg s t) {m files : Array ByteArray} {text : String}
     (h : record s m files = .ok text) :
     Plain.sameSample (_root_.Flock.Witness.recordDraw text) (some (_root_.Flock.norm s.sample)) = true := by
@@ -49,7 +48,6 @@ theorem record_sample {tg : _root_.Flock.Tags} (B : Stated tg s t) {m files : Ar
   refine (Plain.sameSample_iff _ _).2 (.inr ⟨_, _, x, hr, rfl, ?_, hx⟩)
   rw [← canon_same _ _ (same_norm hgd), ← canon_same _ _ hds, canon_same _ _ (same_norm B.good), hx]
 
-/-- **The honest record's sample compares equal to the setting's.** -/
 theorem sample_reads (B : Built s t) :
     ∀ (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (first : Message) (ω : Live s) (text : String),
       honestRecord s t w ρ ω first = .ok text →

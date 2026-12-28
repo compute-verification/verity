@@ -1,12 +1,10 @@
 import Proofs.Flock.Argument.Masked.Sources.Lig
 
 /-!
-# `SrcLigZ`: level 0's lane rounds at our table
+# Level 0's lane rounds in the source
 
-The two of `SrcLigZ`'s six values that read the opening's basis, `LigMsgZ` and `LigSumsZ`, as the deployed `ligMsgE`,
-`ligSumsE` are proved: the model's batched basis is the basis of the PIOP's switched vectors (`openB_basisZ`), so its
-lane tables are `tabS` and `wS` on their entries (`laneF_tabSZ`, `laneB_wSZ`) and each lane message is their round
-polynomial (`laneMsg_roundPolyZ`). `srcLigZ`: `SrcLigZ` from the six.
+`srcLigZ`: the source holds level 0's opening's values. The two proved here read the opening's basis: the lane messages
+(`ligMsgZ`) and the pair's sums (`ligSumsZ`).
 -/
 
 namespace FlockArgument.Masked
@@ -23,11 +21,7 @@ set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view'
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-! ## The opening's basis -/
-
-/-- **The opening's basis at Core's coins** is the basis of the PIOP's switched vectors (`basisZ`): term by term, the
-ring switch's `γ` and `rpp` coins are Core's at the repetition's rounds, and the claims' points past their first
-coordinate are the model's (`abTail`, `cTail`, `extras_ptZ`) (the deployed `openB_basis`). -/
+/-- The model's batched basis at Core's coins is the basis of the PIOP's switched vectors. -/
 theorem openB_basisZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) {extras : Array _root_.Flock.Claim}
     (he : (stZ t).extra (ptsLZ s c.2) = .ok extras) (y : ℕ) (hy : y < 2 ^ (t.m - 7)) :
@@ -166,9 +160,7 @@ theorem openB_basisZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live
       congr 1
       omega
 
-/-! ## Level 0's lane rounds -/
-
-/-- **The model's lane challenges are `chS`'s** at Core's coins from `p0Z`. -/
+/-- The model's lane challenges are `chS`'s at Core's coins from `p0Z`. -/
 theorem laneCh_chSZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
     ∀ i < z.sch.k0, Composed.laneCh z.table t (czZk s t z.table c) r i =
       FlockSoundness.Refine.gOf (FlockComplete.LigLock.chS (liveCoin s c.2) (p0Z s t r.val) i) := by
@@ -179,7 +171,7 @@ theorem laneCh_chSZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
     rw [lane_czZk z c r i h]
   · exact absurd hi h
 
-/-- **The model's lane tables `f` are `tabS`'s**, from the packed honest trace. -/
+/-- The model's lane tables `f` are `tabS`'s, from the packed honest trace. -/
 theorem laneF_tabSZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
     ∀ i ≤ z.sch.k0,
@@ -206,8 +198,7 @@ theorem laneF_tabSZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.F
   rw [hmL]
   exact FlockComplete.wordOf_packed _ _ (zwZ_trace z c w cell) hy hM7
 
-/-- **The model's lane bases `B` are `wS`'s**, from the basis plus the out-of-domain term (`openB_basisZ`,
-`eqAt_oodPointZ`). -/
+/-- The model's lane bases `B` are `wS`'s, from the basis plus the out-of-domain term. -/
 theorem laneB_wSZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) {extras : Array _root_.Flock.Claim}
     (he : (stZ t).extra (ptsLZ s c.2) = .ok extras) :
@@ -252,8 +243,8 @@ theorem laneB_wSZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
   · show FlockSoundness.Refine.fOf (ligCoin s t c.2 r.val (fun _ => 1) 0) = _
     rw [ligCoin_p0Z z]
 
-/-- **Lane round `i`'s message at Core's coins**: the model's (`Composed.laneMsg`) is the round polynomial of `tabS`
-and `wS` after the first `i` lane challenges. -/
+/-- The model's message in lane round `i` is the round polynomial of `tabS` and `wS` after the first `i` lane
+challenges. -/
 theorem laneMsg_roundPolyZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) {extras : Array _root_.Flock.Claim}
     (he : (stZ t).extra (ptsLZ s c.2) = .ok extras) (i : ℕ) (hi : i < z.sch.k0) :
@@ -296,10 +287,7 @@ theorem laneMsg_roundPolyZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message �
     rw [hF (2 * y) (by omega), hF (2 * y + 1) (by omega), hB (2 * y) (by omega), hB (2 * y + 1) (by omega),
       add_comm (FlockComplete.Replay.Lg.gv _ (2 * y + 1)), add_comm (FlockComplete.Replay.Lg.gv _ (2 * y + 1))]
 
-/-! ## `LigMsgZ` and `LigSumsZ` -/
-
-/-- **Level 0's lane messages at Core's coins**: each masked message is the round polynomial of `tabS` and `wS` plus its
-pads (the deployed `ligMsgE`). -/
+/-- Level 0's lane messages hold in the source. -/
 theorem ligMsgZ (z : ZkHidden.ZkTab t) : LigMsgZ s t z := by
   intro hc w hw c cell n hn r extras he i hi
   have hk0 : z.table.sch.k0 = z.sch.k0 := rfl
@@ -322,8 +310,7 @@ theorem ligMsgZ (z : ZkHidden.ZkTab t) : LigMsgZ s t z := by
   exact Prod.ext (congrArg (· + (⟨_, _⟩ : _root_.Flock.F256)) (mk_val_eq (e1.trans q1)))
     (congrArg (· + (⟨_, _⟩ : _root_.Flock.F256)) (mk_val_eq (e2.trans q2)))
 
-/-- **Level 0's pair's sums at Core's coins**: the folded weight's products with the cell's extra lanes, plus their pads
-(the deployed `ligSumsE`). -/
+/-- Level 0's pair's sums hold in the source. -/
 theorem ligSumsZ (z : ZkHidden.ZkTab t) : LigSumsZ s t z := by
   intro hc w hw c cell n hn r extras he
   dsimp only
@@ -375,9 +362,7 @@ theorem ligSumsZ (z : ZkHidden.ZkTab t) : LigSumsZ s t z := by
     srcZk_masked_pad z c w cell r (hk 1 (by omega) 1 (by omega))]
   exact ⟨congrArg (· + (⟨_, _⟩ : _root_.Flock.F256)) k0', congrArg (· + (⟨_, _⟩ : _root_.Flock.F256)) k1'⟩
 
-/-! ## `SrcLigZ` -/
-
-/-- **`SrcLigZ`**: the six values of level 0's opening at Core's coins. -/
+/-- The source holds what the honest level-0 opening computes. -/
 theorem srcLigZ (z : ZkHidden.ZkTab t) : SrcLigZ s t z :=
   srcLigZ_of_fields (ligOodZ z) (ligMsgZ z) (ligSumsZ z) (ligY1Z z) (ligYbarZ z) (ligSaltZ z)
 

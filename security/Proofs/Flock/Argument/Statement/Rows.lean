@@ -4,17 +4,8 @@ import Proofs.Flock.Recursive.InnerRows
 /-!
 # A row of the accepted statement opens its public commitment
 
-The hashing half of `RowsOpen` (`Statement/Executable.lean`), for the statement `st` that `Stmt.setupHidden` accepts.
-`row_commitment`: in a satisfying witness, the executable's row commitment (`rowCommitment`) of the bits at
-row `q`'s message columns of instance `k`, under the bits at the row's salt columns, is the instance's public
-digest of that row. It is the deployed `unit_commit`, read in the executable's bytes (`bytesOfBits_data`,
-`commitString_data`).
-
-What `RowsOpen` needs beyond this is which bits a port of the executable's table reads: `PortsRead`, that
-each port is one row of one instance, its gates carrying the bits at the row's message columns. `rowsOpen` is
-`RowsOpen` from it, and `portsRead` is `PortsRead` for the ports `Table.ports` returns (`ports_mem`,
-`port_gates`): an input port by `input_read`, the output port by `OutputRead`, which `Statement/Output.lean`
-proves.
+`rowsOpen`: the rows of a placed table open where its ports read their rows (`PortsRead`), and `portsRead` says that the
+ports `Table.ports` returns do, given the output port's trace (`OutputRead`, proved in `Statement/Output.lean`).
 -/
 
 namespace FlockArgument
@@ -22,7 +13,7 @@ namespace FlockArgument
 open Flock FlockLevel3 FlockSoundness FlockSoundness.Model FlockSoundness.Discharge
 open Verity Verity.Flock.Argument
 
-/-- **The executable's bytes of a bit string are the deployed bytes**: byte `j`'s bit `t` is bit `8 j + t`. -/
+/-- The executable's bytes of a bit string are the deployed bytes: byte `j`'s bit `t` is bit `8 j + t`. -/
 theorem bytesOfBits_data {n N : ℕ} (hn : n = 8 * N) (b : Bits n) :
     (bytesOfBits b).data.toList =
       List.ofFn fun j : Fin N => Binding.byteOf fun t => b ⟨8 * j.val + t.val, by omega⟩ := by
@@ -56,7 +47,7 @@ theorem bytesOf_bits (f : ℕ → Bool) {n N : ℕ} (hn : n = 8 * N) (col : ℕ 
 variable {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
   {draw partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt}
 
-/-- **Word rows are rows the hidden statement's row lemmas cover.** -/
+/-- Word rows are rows the hidden statement's row lemmas cover. -/
 theorem rowsFitS (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words) :
@@ -66,9 +57,8 @@ theorem rowsFitS (ht : tags.typed = false) (hi : tags.isTmpl = false)
   have hw := P.portWords p hp (hv1 p hp).1
   exact ⟨P.v1Segs p hp (hv1 p hp).1, (hv1 p hp).2, by omega, by omega⟩
 
-/-- **A row opens its public commitment.** In a satisfying witness of the accepted statement, the
-executable's commitment of the bits at row `q`'s message columns of instance `k`, under the bits at its salt
-columns, is the public digest of row `q` of instance `k`. -/
+/-- In a satisfying witness of the accepted statement, the executable's commitment of the bits at row `q`'s message
+columns of instance `k`, under the bits at its salt columns, is the public digest of row `q` of instance `k`. -/
 theorem row_commitment (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words)
@@ -104,10 +94,8 @@ theorem row_commitment (ht : tags.typed = false) (hi : tags.isTmpl = false)
   rw [Nat.mul_div_cancel_left _ (by decide), Refine.data_append, hpad.1, (hv1 _ hp).1]
   rfl
 
-/-- **What the ports of a statement read**, for a table placed in the accepted statement: every port is one
-row `q` of one instance `k` of the public file, with that row's public digest as its commitment; in every
-satisfying witness its gates carry the bits at the row's message columns, and its salt addresses the bits at
-the row's salt columns. -/
+/-- Every port is one row of one instance, with that row's public digest as its commitment; in every satisfying witness
+its gates and salt addresses carry the bits at the row's message and salt columns. -/
 def PortsRead (L : FlockSoundness.Layout st) {t : Table} (p : Placed t (L.model (Refine.regionsOf st)))
     (l : Security.Ports t.circuit.Gate 1024)
     (salt : Fin l.length → Fin 1536 → Fin (2 ^ (L.model (Refine.regionsOf st)).m)) : Prop :=
@@ -121,7 +109,7 @@ def PortsRead (L : FlockSoundness.Layout st) {t : Table} (p : Placed t (L.model 
           ∀ j, FlockSoundness.bit (z (salt i j)) = Hm.chunkBit (L.model (Refine.regionsOf st)) z ⟨k / st.c.g, ho⟩
             (Hm.saltCol st.c (k % st.c.g) q (j.val / 8) (j.val % 8))
 
-/-- **The rows open where the ports read their rows**: `RowsOpen` from `PortsRead`, by `row_commitment`. -/
+/-- The rows open where the ports read their rows. -/
 theorem rowsOpen (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words)
@@ -135,8 +123,7 @@ theorem rowsOpen (ht : tags.typed = false) (hi : tags.isTmpl = false)
   rw [hdig]
   exact row_commitment ht hi h hv1 L hz hk hq ho _ hlen _ _ hval hsalt
 
-/-- **An input port's gates carry its row's message bits.** For the table placed in the accepted statement,
-the trace at bit `j` of row `q` (not the last) of the table's `k`-th instance is the block's bit at the row's
+/-- The trace at bit `j` of row `q` (not the last) of the table's `k`-th instance is the block's bit at the row's
 message column. -/
 theorem input_read (hparse : HmRow.parse tags cf tables = .ok st.c) (ht : st.c.tmpl = none)
     {L : FlockSoundness.Layout st} {regs : List (Model.Region st.c.kLog (st.m - st.c.kLog))} {t : Table}
@@ -149,7 +136,6 @@ theorem input_read (hparse : HmRow.parse tags cf tables = .ok st.c) (ht : st.c.t
     (placed ht hp.reads hin).trace z gt =
       Hm.chunkBit (L.model regs) z ⟨k / st.c.g, ho⟩ (Typed.msgCol st.c (k % st.c.g) q (j / 8) (j % 8)) := by
   have hq' : q < st.c.ports.size := by omega
-  -- the row's words are among the input positions
   have hwords : (Typed.starts st.c)[q]! + st.c.ports[q]!.words ≤
       Array.foldl (fun a p => a + p.words) 0 st.c.ports.pop := by
     rw [pop_words, Layout.starts_get st.c hq', getElem!_pos st.c.ports q hq']
@@ -182,9 +168,7 @@ theorem input_read (hparse : HmRow.parse tags cf tables = .ok st.c) (ht : st.c.t
   · exact Fin.ext (by rw [Fin.val_ofNat]; exact Nat.mod_eq_of_lt ho)
   · exact Fin.ext (by rw [Fin.val_ofNat, hcol]; exact Nat.mod_eq_of_lt hlt)
 
-/-! ## The statement's ports -/
-
-/-- **A port of the statement is a row of an instance, with the commitment at its place.** -/
+/-- A port of the statement is a row of an instance, with the commitment at its place. -/
 theorem ports_mem {t : Table} {l : Security.Ports t.circuit.Gate 1024} (h : t.ports = .ok l) :
     ∀ e ∈ l, ∃ k p port, ∃ hk : k < t.ids.length, p < t.rows.length ∧ t.port t.ids[k] p = .ok port ∧
       e = (port, rowBits 1024 (t.commitments.getD (k * t.rows.length + p) .empty)) := by
@@ -220,7 +204,7 @@ theorem ports_mem {t : Table} {l : Security.Ports t.circuit.Gate 1024} (h : t.po
   · exact key _ _ h1 he
   · exact key _ _ h2 he
 
-/-- **A port's gates are its row's positions, placed in its instance.** -/
+/-- A port's gates are its row's positions, placed in its instance. -/
 theorem port_gates {t : Table} {h p : ℕ} {port : Security.Port t.circuit.Gate} (hport : t.port h p = .ok port) :
     ∃ r, t.rows[p]? = some r ∧ port.gates.map Fin.val = r.gates.map (t.wiring.place h) := by
   unfold Table.port at hport
@@ -234,10 +218,8 @@ theorem port_gates {t : Table} {h p : ℕ} {port : Security.Port t.circuit.Gate}
     rfl
   · cases hxy
 
-/-- **The output port's gates carry the output row's message bits**: in every satisfying witness, the
-trace at position `j` of the last row of the table's `k`-th instance is the block's bit at that row's
-message column. This is the copies from the unit's output columns to the output row's words
-(`outputRead`). -/
+/-- In every satisfying witness, the trace at position `j` of the last row of the table's `k`-th instance is the block's
+bit at that row's message column. -/
 def OutputRead (L : FlockSoundness.Layout st) {t : Table} (p : Placed t (L.model (Refine.regionsOf st))) : Prop :=
   ∀ z : Witness (L.model (Refine.regionsOf st)).m, (L.model (Refine.regionsOf st)).Satisfies z →
     ∀ k (hk : k < t.ids.length) (ho : k / st.c.g < 2 ^ (L.model (Refine.regionsOf st)).nbl) r,
@@ -246,9 +228,8 @@ def OutputRead (L : FlockSoundness.Layout st) {t : Table} (p : Placed t (L.model
           p.trace z gt = Hm.chunkBit (L.model (Refine.regionsOf st)) z ⟨k / st.c.g, ho⟩
             (Typed.msgCol st.c (k % st.c.g) (st.c.ports.size - 1) (j / 8) (j % 8))
 
-/-- **The ports of the executable's statement read their rows**: for the table `table` returns on an
-accepted statement and the ports `Table.ports` returns of it, salt addresses exist under which every port
-reads one row of one instance, given the output port's trace (`OutputRead`). -/
+/-- For the table `table` returns on an accepted statement and the ports `Table.ports` returns of it, salt addresses
+exist under which every port reads one row of one instance, given the output port's trace. -/
 theorem portsRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words)

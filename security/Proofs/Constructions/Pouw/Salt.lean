@@ -20,11 +20,15 @@ open PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus Properties.Pouw
 open _root_.Pouw (pr)
 open _root_.Pouw.PearlPlus.Sample
 
+/-- The salt coin's opening a manifest states. -/
+def saltOpening (man : Lean.Json) : Option CoinOpening :=
+  (get? man "salt_opening").bind fun j => (CoinOpening.ofJson j).toOption
+
 /-- **`load` ties a pass's salt to the epoch's salt coin**: under an in-process challenger's commitment `c`, the pass's
 salt is `epochSalt` of an opening against `c` after the pass's fixed operands' root, which is the fold of the roots the
 pass states. -/
 theorem load_salt {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load coins man = .ok p) :
-    (∀ c, coins = .inproc c → ∃ o, epochSalt c o p.weightsRoot = .ok (.ok p.salt)) ∧
+    (∀ c, coins = .inproc c → ∃ o, saltOpening man = some o ∧ epochSalt c o p.weightsRoot = .ok (.ok p.salt)) ∧
       PouwCommit.weightsRoot p.weightRoots = .ok p.weightsRoot := by
   unfold load at h
   obtain ⟨u0, hman, h⟩ := bind_ok h
@@ -59,9 +63,14 @@ theorem load_salt {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load co
   try dsimp (config := { zeta := false }) only at h
   extract_lets -underBinder cj lv jo at h
   generalize hb : lv = b at h
-  obtain ⟨opening, h⟩ : ∃ opening, jo opening = .ok p := by
+  obtain ⟨opening, hop, h⟩ : ∃ opening, (∀ o, opening = Sum.inl o → saltOpening man = some o) ∧
+      jo opening = .ok p := by
     split at h
-    all_goals (split at h; rotate_left; cases h; obtain ⟨o', ho', h⟩ := bind_ok h; cases ho'; exact ⟨_, h⟩)
+    all_goals
+      split at h; rotate_left; cases h; rename_i hj
+      obtain ⟨o', ho', h⟩ := bind_ok h
+      cases ho'
+      exact ⟨_, fun o e => (by first | (cases e; simp [saltOpening, hoj, hj, Except.toOption]) | cases e), h⟩
   dsimp (config := { zeta := false }) only [jo] at h
   simp (config := { zeta := false }) only [hb] at h
   generalize hc : cj = co at h
@@ -96,8 +105,8 @@ theorem load_salt {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load co
     · cases h
   dsimp (config := { zeta := false }) only [jwr] at h
   extract_lets -underBinder jsalt at h
-  obtain ⟨salt, hsalt, h⟩ : ∃ s, (∀ c, coins = .inproc c → ∃ o, epochSalt c o weightsRoot = .ok (.ok s)) ∧
-      jsalt s = .ok p := by
+  obtain ⟨salt, hsalt, h⟩ : ∃ s, (∀ c, coins = .inproc c → ∃ o, saltOpening man = some o ∧
+      epochSalt c o weightsRoot = .ok (.ok s)) ∧ jsalt s = .ok p := by
     split at h
     all_goals first
       | cases h
@@ -106,7 +115,7 @@ theorem load_salt {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load co
           | (rename_i hes
              obtain ⟨o', ho', h⟩ := bind_ok h
              cases ho'
-             exact ⟨_, (fun c hc => by first | (cases hc; exact ⟨_, hes⟩) | (cases hc)), h⟩))
+             exact ⟨_, (fun c hc => by first | (cases hc; exact ⟨_, hop _ rfl, hes⟩) | (cases hc)), h⟩))
   dsimp (config := { zeta := false }) only [jsalt] at h
   extract_lets -underBinder jsl at h
   split at h
@@ -188,15 +197,26 @@ def Coins.saltAt (k : Coins) (weightsRoot : ByteArray) : Except String ByteArray
 
 theorem load_salt_tied {k : Coins} (h32 : k.salt.size = 32) (h192 : k.saltHiding.size = 192) {man : Lean.Json}
     {p : Pass} (h : load (.inproc (k.commitment 0)) man = .ok p) :
-    k.saltAt p.weightsRoot = .ok p.salt ∨ ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot) := by
-  obtain ⟨o, ho⟩ := (load_salt h).1 _ rfl
+    k.saltAt p.weightsRoot = .ok p.salt ∨ ∃ o, saltOpening man = some o ∧ CoinCollision 0 o (k.opening 0 p.weightsRoot) := by
+  obtain ⟨o, hso, ho⟩ := (load_salt h).1 _ rfl
   obtain ⟨hopen, hs⟩ := epochSaltAccepts _ _ _ _ ho
   rcases coinBinding _ o (k.opening 0 p.weightsRoot) "salt" _ _ (coinAccepts_complete _ _ _ _ hopen)
     (k.opens 0 _ h32 h192) with e | col
   · exact .inl (by rw [Coins.saltAt, ← show o.coin = k.salt from e]; exact hs)
-  · exact .inr ⟨o, (show CoinCollision 0 o _ from col)⟩
+  · exact .inr ⟨o, hso, (show CoinCollision 0 o _ from col)⟩
+
+/-- **A break of the salt coin, data of the run**: a manifest of `ms` loads under `coins` to a pass, and the salt
+coin's opening that manifest states (`saltOpening`) and the challenge's opening of the coin after the pass's fixed
+operands' root hash two different messages to one SHA-512 digest (`CoinCollision`). The manifest, its pass and its
+opening are the run's: nothing in it is chosen. -/
+def CoinBreak (coins : EpochCoins) (ms : List Lean.Json) (k : Coins) : Prop :=
+  ∃ man ∈ ms, ∃ p o, load coins man = .ok p ∧ saltOpening man = some o ∧ CoinCollision 0 o (k.opening 0 p.weightsRoot)
 
 variable {P : Params} {select : Message → Option Declaration}
+
+/-- The run's break of the salt coin (`CoinBreak` of its coins and manifests). -/
+def AcceptedRun.CoinBreak {B : Boundary} (r : AcceptedRun B P select) (k : Coins) : Prop :=
+  Verity.Constructions.Pouw.CoinBreak r.decoded.coins r.decoded.manifests k
 
 /-- The coins a run's first challenge gives, and the commitment the check read. -/
 theorem AcceptedRun.coins (r : AcceptedRun Boundary.bytes P select) :
@@ -213,8 +233,7 @@ theorem AcceptedRun.coins (r : AcceptedRun Boundary.bytes P select) :
 coins and the pass's fixed operands' root, or two messages hashed in checking the salt coin's openings collide. -/
 theorem AcceptedRun.salt_tied (r : AcceptedRun Boundary.bytes P select) {k : Coins}
     (hk : (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k) :
-    (∀ p ∈ r.passes, k.saltAt p.weightsRoot = .ok p.salt) ∨
-      ∃ p ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot) := by
+    (∀ p ∈ r.passes, k.saltAt p.weightsRoot = .ok p.salt) ∨ r.CoinBreak k := by
   obtain ⟨k', hk', hc⟩ := r.coins
   cases Option.some.inj (hk.symm.trans hk')
   obtain ⟨b, hb, hkb⟩ := Option.bind_eq_some_iff.1 hk
@@ -223,13 +242,13 @@ theorem AcceptedRun.salt_tied (r : AcceptedRun Boundary.bytes P select) {k : Coi
   swap
   · cases hkb
   obtain ⟨h32, h192⟩ := Coins.sizes hkb
-  by_cases col : ∃ p ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)
+  by_cases col : r.CoinBreak k
   · exact .inr col
   refine .inl fun p hp => ?_
   have hload := (planMeans _ _ r.decoded.planned).2.1
-  obtain ⟨man, -, hman⟩ := mapM_ok_mem hload p hp
-  have hman : load (.inproc (k.commitment 0)) man = .ok p := hc ▸ hman
-  exact (load_salt_tied h32 h192 hman).resolve_right fun ⟨o, h⟩ => col ⟨p, hp, o, h⟩
+  obtain ⟨man, hm, hman₀⟩ := mapM_ok_mem hload p hp
+  have hman : load (.inproc (k.commitment 0)) man = .ok p := hc ▸ hman₀
+  exact (load_salt_tied h32 h192 hman).resolve_right fun ⟨o, hso, h⟩ => col ⟨man, hm, p, o, hman₀, hso, h⟩
 
 variable {Q R S : Type}
 
@@ -246,7 +265,7 @@ theorem sound_tied (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r�
         r.Published c n ∧
         ¬ TicketShare r₀.passes (badTiles (fun _ : S => _root_.Pouw.PearlPlus.Bridge.bytesNat x) (runRoot r₀.passes) H s r₀.passes
           (σ.table d salt r₀).workload (σ.table d salt r₀).trace) (epsilon P.draws r.over DELTA)) ≤ (DELTA : ℝ)) ∨
-      Rewound (σ.table d salt r₀) ∨ ∃ p ∈ r₀.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot) := by
+      Rewound (σ.table d salt r₀) ∨ r₀.CoinBreak k := by
   rcases r₀.salt_tied (h₀.2.1 ▸ hk) with tied | col
   · rcases sound H s σ d salt h₀ one served with h | rew
     · refine .inl ⟨r₀.passes[0]!.salt, fun p hp => ?_, h⟩
@@ -309,8 +328,7 @@ theorem salt_of_declaration {r r' : AcceptedRun Boundary.bytes P select} {k : Co
     (hw : r.declared.window = some w) (hw' : r'.declared.window = some w) (version : wVersion w = .ok W_VERSION)
     {p p' : Pass} {a a' : ℕ} {x x' : ByteArray} (h : OneOperandPass r.passes p a x)
     (h' : OneOperandPass r'.passes p' a' x') :
-    p.salt = p'.salt ∨ (∃ q ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 q.weightsRoot)) ∨
-      ∃ q ∈ r'.passes, ∃ o, CoinCollision 0 o (k.opening 0 q.weightsRoot) := by
+    p.salt = p'.salt ∨ r.CoinBreak k ∨ r'.CoinBreak k := by
   rcases r.salt_tied hk with tied | col
   · rcases r'.salt_tied hk' with tied' | col'
     · have e := tied p (by rw [h.one]; exact List.mem_singleton_self p)
@@ -364,8 +382,7 @@ theorem salt_of_declaration_operands {r r' : AcceptedRun Boundary.bytes P select
     (hk' : (bytes? r'.transcript.salt).bind Coins.ofChallenge? = some k) {w : Lean.Json}
     (hw : r.declared.window = some w) (hw' : r'.declared.window = some w) (version : wVersion w = .ok W_VERSION)
     {p p' : Pass} (h : OperandsPass r.passes p) (h' : OperandsPass r'.passes p') :
-    p.salt = p'.salt ∨ (∃ q ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 q.weightsRoot)) ∨
-      ∃ q ∈ r'.passes, ∃ o, CoinCollision 0 o (k.opening 0 q.weightsRoot) := by
+    p.salt = p'.salt ∨ r.CoinBreak k ∨ r'.CoinBreak k := by
   rcases r.salt_tied hk with tied | col
   · rcases r'.salt_tied hk' with tied' | col'
     · have e := tied p (by rw [h.one]; exact List.mem_singleton_self p)

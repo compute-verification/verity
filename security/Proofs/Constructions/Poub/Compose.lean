@@ -4,15 +4,9 @@ import Definitions.Poub.Guarantees.RemoteBinding
 /-!
 # PoUB (P2): the credited bytes' units were present
 
-`present_bound` puts the sampling bound and the sketch bound on one probability space: `Outcome`, the sketch model's,
-whose prover's coins are taken to include the challenger's six closing coins. No independence is assumed beyond that
-model's own: its coins, its store and what SHA-512 is read over are uniform and independent there, and `SketchHashRandom`,
-taken at these coins, says that the sign keys at the prover's seeds are uniform given the closing coins too.
-
-The store is random in the sketch model and fixed in `sampling`, so `sampling` is applied at each store `D` and the bound
-averaged; that is why `Stored`, `LiveRun`, `Faithful` and the binding bound are asked at every store. A uniform store
-is an idealized primitive: PoUS's P2 encoding of the payload taken as uniform bytes, as `SketchBoundP2` takes it, with no
-error term for the difference.
+`present_bound` puts the sampling bound and the sketch bound on one probability space (`Joint`): a uniform store, the
+attester's coins, and SHA-512 idealized (`SketchHashRandom`). The sampling bound holds at each store and is averaged, so its
+premises are asked at every store.
 -/
 
 set_option autoImplicit false
@@ -270,8 +264,7 @@ theorem good_le_reads [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
   obtain ⟨τ, h1, h2, h3⟩ := hall j (Finset.mem_range.1 hj) g (Finset.mem_inter.1 hg).2
   exact Finset.mem_inter.2 ⟨hg, Finset.mem_biUnion.2 ⟨τ, Finset.mem_Ico.2 ⟨h1, h2⟩, h3⟩⟩
 
-/-- **The credited bytes' units were present, for the run**, but for `error`. Each premise once, in the umbrella's table. They are
-at 16 sign rows, so a registration of 64 meets `receipted` only vacuously. -/
+/-- **The credited bytes' units were present, for the run**, but for `error`. At 16 sign rows, so a registration of 64 meets `receipted` only vacuously. -/
 theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Protocol.Params}
     {c : Data N 257 0 Sector → P2Protocol.Commitment} {tail : Data N 257 0 Sector → ℕ → ByteArray}
     {A : Joint B Hs κ N → P2Protocol.Evidence} {M : Memory (Joint B Hs κ N) N} {bind ε : ℝ} {S L q Q : ℕ}

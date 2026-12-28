@@ -2,11 +2,9 @@ import Proofs.Flock.Argument.Table.Game
 import Proofs.Core.Game.Rerun
 
 /-!
-# Ordinary soundness of one plain Flock table
+# Soundness of one Flock table
 
-`Game.SoundAt` at one table (`PlainTable`), one statement, one leaf scheme and one strategy `σ`: over one play of
-`σ`, the verifier accepts while no witness satisfies the statement with probability at most `ε_sound(σ)`
-(`PlainTable.soundError`). The statement is fixed; nothing here quantifies over statements.
+`sound`: a probability over the coins of one play, at a fixed statement.
 -/
 
 namespace FlockArgument
@@ -17,8 +15,8 @@ variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K
 variable {D Sl : Type} [Inhabited D]
 
 open Classical in
-/-- **Ordinary soundness of one plain Flock table**, at a fixed statement and any leaf scheme: over one play of a
-prover `σ`, the verifier accepts a statement no witness satisfies with probability at most `ε_sound(σ)`. -/
+/-- For any prover, at a fixed statement that no witness satisfies and under any leaf scheme, one play is accepted with
+probability at most the soundness error. -/
 theorem sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (σ : Strategy (I.game H E Lf)) :
     SoundAt (I.game H E Lf) σ (fun out => out.accepted = true) I.S (fun S => ∀ z : Witness S.m, ¬ S.Satisfies z)

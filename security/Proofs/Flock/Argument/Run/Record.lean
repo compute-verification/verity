@@ -8,17 +8,8 @@ import Proofs.Flock.Soundness.Discharge.Exec.VerifyK
 /-!
 # The record reads back
 
-`recordReads`: `RecordReads` (`Run/Sound.lean`) at the record's own wire and digest. Whatever messages a session
-holds, the record `record s` writes from their bytes decodes only to a session that holds them. It is a fact of
-the writer, the canonical JSON round trip and `Record.decode`, with no hash assumption, for a setting of one table
-whose sample is a printable value (`Good`: every object a well-formed tree, every number an integer).
-
-* **`recordWire`**: the bits of a coin as field elements. An element is sixteen bytes, least significant byte and bit
-  first; the record writes its hexadecimal digits from the most significant one, and `Record.decode` reads those.
-* **`recordL`**: the record as a value, with `record s` its canonical text (`record_eq`).
-* **`read_fields`**, **`read_root`**, **`read_pts`**, **`read_stream`**: what `Record.decode` reads of that text
-  (`decode_ok`, through `parse_canon`) is the root at position 2, the link points at 3 and each round's bytes and
-  coins at its two positions.
+`recordReads`: the record `record s` writes from a session's messages decodes only to a session that holds them, for a
+setting of one table whose sample is a printable value. No assumption on the hash.
 -/
 
 namespace FlockArgument
@@ -29,8 +20,6 @@ open _root_.Flock (hexOf unhex f128OfHex F128)
 open Rounds (Message)
 
 local notation "𝔽" => FlockLevel3.GF128
-
-/-! ## The wire -/
 
 /-- The element sixteen bytes write, most significant byte first: what `f128OfHex` reads of their hexadecimal. -/
 def f128OfBytes (b : ByteArray) : F128 := (f128OfHex (hexOf b)).toOption.getD default
@@ -73,7 +62,6 @@ theorem elementOf_surjective : Function.Surjective elementOf := by
   rw [Array.reverse_reverse, f128OfBytes_be8]
   rfl
 
-/-- 128 bits are one field element. -/
 noncomputable def element : (Fin 128 → Bool) ≃ 𝔽 :=
   Equiv.ofBijective elementOf ((Fintype.bijective_iff_surjective_and_card _).2 ⟨elementOf_surjective, by
     rw [card_F]
@@ -107,8 +95,8 @@ theorem elements_apply (n : ℕ) (c : Fin (128 * n) → Bool) (i : Fin n) :
   funext j
   exact blocks_apply n c i j
 
-/-- **The record's wire**: element `i` of a round's coins is bits `128 i` to `128 i + 127`, and coordinate `t` of
-link point `k` is element `mPts k + t` of the link coin. -/
+/-- The record's wire: element `i` of a round's coins is bits `128 i` to `128 i + 127`, and coordinate `t` of link point
+`k` is element `mPts k + t` of the link coin. -/
 noncomputable def recordWire (mPts : ℕ) : Wire mPts where
   coins := elements
   point := (elements (2 * mPts)).trans
@@ -130,8 +118,6 @@ theorem wire_point (mPts : ℕ) (c : Fin (128 * (2 * mPts)) → Bool) (k : Fin 2
   apply Fin.ext
   simp [finProdFinEquiv, Nat.add_comm]
 
-/-! ## The bytes of a message -/
-
 /-- Bit `j` of byte `p` of a bit string's bytes is its bit `8 p + j`. -/
 theorem bytesOfBits_bit {n : ℕ} (b : Bits n) {p : ℕ} (hp : p < (bytesOfBits b).size) {j : ℕ} (hj : j < 8) :
     (bytesOfBits b)[p].toBitVec.getLsbD j = if h : p * 8 + j < n then b ⟨_, h⟩ else false := by
@@ -149,7 +135,7 @@ theorem toBytes_eq {msg : Message} {B : ByteArray} (h : toBytes msg = some B) :
   rename_i hwhole
   exact ⟨hwhole, (Option.some.inj h).symm⟩
 
-/-- **Sixteen bytes of a message carry the element its bits there carry.** -/
+/-- Sixteen bytes of a message carry the element its bits there carry. -/
 theorem elementOf_bits {msg : Message} {B : ByteArray} (hB : toBytes msg = some B) {i : ℕ}
     (hi : 16 * i + 16 ≤ B.size) :
     elementOf (fun j : Fin 128 => msg.getD (128 * i + j.val) false) =
@@ -173,8 +159,6 @@ theorem elementOf_bits {msg : Message} {B : ByteArray} (hB : toBytes msg = some 
     rfl
   unfold elementOf
   rw [key]
-
-/-! ## The record as a value -/
 
 section Value
 
@@ -236,7 +220,6 @@ def recordL (proofs : Array ByteArray) (hello : String) : List (String × Json) 
       .mkObj [("stream", .str s!"{s.profile.files.tags.table}/rep{r}"), ("sha512", hexJ (Sha512.hash b))])),
     ("streams", .arr (#[0, 1].map fun r => Json.mkObj (streamL s m r))), ("unit_draw", s.sample)]
 
-/-- `record s` is the canonical text of `recordL`. -/
 theorem record_eq (proofs : Array ByteArray) :
     record s m proofs =
       canon (s.hello.setObjVal! "coins"
@@ -320,8 +303,6 @@ theorem f128s_elementsJ (b : ByteArray) :
 
 end Value
 
-/-! ## The record read back -/
-
 section Read
 
 open Lean (Json)
@@ -340,8 +321,6 @@ theorem chunk_extract {B : ByteArray} {a e i : ℕ} (he : e ≤ B.size) (h : 16 
     chunk (B.extract (16 * a) e) i = chunk B (a + i) := by
   unfold chunk
   rw [extract_extract' he h, Nat.mul_add, Nat.add_assoc]
-
-/-! ### The rounds of one repetition -/
 
 section Rounds
 
@@ -385,8 +364,6 @@ theorem readRounds_session (s : Setting) (w : Wire s.spec.mPts) :
   simp [readRounds]
 
 end Rounds
-
-/-! ### What the decoder reads -/
 
 /-- The record's link and streams as the decoder reads them. -/
 theorem read_fields {m : Array ByteArray} {proofs : Array ByteArray} {text : String} {sess : RunRecord}
@@ -596,8 +573,7 @@ theorem read_stream {get : ℕ → Option Message} {messages : List Message} {m 
     simp only [Schedule.place]; omega]
   exact hrk
 
-/-- **The record reads back** at the record's wire and digest: `RecordReads`, for a setting of one table whose
-sample is a printable value. -/
+/-- The record reads back at its own wire and digest, for a setting of one table whose sample is a printable value. -/
 theorem recordReads (hgood : Good s.sample) (htab : s.spec.tables = #[s.profile.files.tags.table]) :
     RecordReads s.spec.dg s (recordWire s.spec.mPts) := by
   intro get messages m proofs text sess arrived whole written decoded

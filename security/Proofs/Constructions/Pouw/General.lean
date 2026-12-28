@@ -127,7 +127,7 @@ accepted run of `σ` there, on a served instance whose fixed operands are one ea
 of the first challenge at every pass's fixed operands' root, such that over a second challenge of `L` uniform bytes the
 probability is at most `DELTA + η` (`DELTA` 1/100, `η` the sample's distance from uniform, `SampleWithin`) that Core's `play` of `σ`'s own answers accepts and the run leaves the tiles
 that are not good at `x` more than `epsilon` of the tickets; or two of `σ`'s openings collide (`Rewound`); or two
-messages hashed in checking the salt coin's openings collide (`CoinCollision`).
+messages hashed in checking the salt coin's openings collide (`CoinBreak`: the opening a manifest of the run states).
 
 This is about the family of `σ`'s runs at the first challenge, not one run: the tiles "not good" are fixed by `σ`'s
 replies over all samples (`Strategy.good`), and the probability is over the sample. What one accepted run shows by
@@ -159,7 +159,7 @@ theorem sound_play (σ : Rounds.Execution.Strategy) {X : Type} {p v : Party} {wi
           r₀.passes ((Strategy.ofGeneral σ).table d salt r₀).workload ((Strategy.ofGeneral σ).table d salt r₀).trace)
           (epsilon P.draws r.over DELTA)) ≤ (DELTA : ℝ) + η) ∨
       Rewound ((Strategy.ofGeneral σ).table d salt r₀) ∨
-      ∃ q ∈ r₀.passes, ∃ o, CoinCollision 0 o (k.opening 0 q.weightsRoot) := by
+      r₀.CoinBreak k := by
   rcases r₀.salt_tied (h₀.2.1 ▸ hk) with tied | col
   · rcases sound_of_sampleWithin noOracle () (Strategy.ofGeneral σ) d salt h₀ one served within ticketed with h | rew
     · refine .inl ⟨r₀.passes[0]!.salt, fun q hq => ?_, le_trans (_root_.Pouw.pr_mono ?_) h⟩
@@ -343,7 +343,7 @@ challenge's bytes in place of the run's own: for one strategy and one declaratio
 probability is at most `DELTA + η` that the strategy has an accepted run `r` on the two challenges which leaves the
 tiles that are not good at `challengeSalt w` of the first challenge more than `epsilon` of the tickets, and which
 exhibits no collision: none among the strategy's openings (`Rewound`), none in checking the salt coin's openings
-(`CoinCollision`), no two passes' different fixed operands' roots with one salt (`SaltCollision`), no two passes'
+(`CoinBreak`), no two passes' different fixed operands' roots with one salt (`SaltCollision`), no two passes'
 different sets of roots with one fold (`FoldCollision`). The run's own conditions stay inside the event: its tickets are
 not all zero, and its sample is within `η` of uniform (`SampleWithin`). `OneOperand` is no longer a condition: the
 record gives it. -/
@@ -364,7 +364,7 @@ theorem sound_play_joint_declared (σ : Rounds.Execution.Strategy) (d : Message)
           (epsilon P.draws r.over DELTA) ∧
         ¬ Rewound ((Strategy.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r) ∧
         (∀ k, Coins.ofChallenge? (Properties.Spot.bytesOf cs.1) = some k →
-          (¬ ∃ p ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)) ∧
+          ¬ r.CoinBreak k ∧
             ¬ ∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∧
         ¬ ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots) ≤ (DELTA : ℝ) + η := by
   refine le_trans (_root_.Pouw.pr_mono ?_) (sound_play_joint (select := select) σ d L hη served)

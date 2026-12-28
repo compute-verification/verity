@@ -168,10 +168,61 @@ def Waited (P : Nat) (es : Timed) (t : Nat) {m : Nat} (n : Nat) (σ : Fin m) : P
   ∃ x d a, Credited P es x t ∧ dataTime es x t = some d ∧ es[a]? = some (d,Event.write x) ∧
     origin (es.map (·.2)) (σ.val % n) = keyCount ((es.map (·.2)).take a)
 
+/-- Key number u is in use at t: the key of a block's latest write or re-key at or before t. -/
+def inUse (es : Timed) (t u : Nat) : Bool :=
+  (List.range es.length).any fun b => match es[b]? with
+    | some (k,.write y) | some (k,.rekey y) =>
+      (blocks es).contains y && keyTime es y t == some k && u == keyCount ((es.map (·.2)).take b)
+    | _ => false
+
+/-- Key number u is a key of a write whose data has been committed for P at t, the data its block
+    holds at t. -/
+def waited (P : Nat) (es : Timed) (t u : Nat) : Bool :=
+  (List.range es.length).any fun a => match es[a]? with
+    | some (d,.write x) => dataTime es x t == some d && decide (d + P ≤ t) && origin (es.map (·.2)) u == keyCount ((es.map (·.2)).take a)
+    | _ => false
+
+/-- **The verifier's credit, from the declared schedule**: in pass p, pair σ is credited when its key is
+    in use at the pass's time and is a key of a write whose data has been committed for P. -/
+def declaredCredit (P n : Nat) (sched : Nat → Timed) (time : Nat → Nat) (p : Nat) {m : Nat} (σ : Fin m) : Bool :=
+  inUse (sched p) (time p) (σ.val % n) && waited P (sched p) (time p) (σ.val % n)
+
+theorem inUse_current {es : Timed} {t n m : Nat} {σ : Fin m} (h : inUse es t (σ.val % n) = true) : Current es t n σ := by
+  simp only [inUse,List.any_eq_true,List.mem_range] at h
+  obtain ⟨b,_,hb⟩ := h
+  split at hb
+  · next k y e =>
+    simp only [Bool.and_eq_true,beq_iff_eq,List.contains_iff_mem] at hb
+    exact ⟨y,hb.1.1,k,b,hb.1.2,.inl e,hb.2⟩
+  · next k y e =>
+    simp only [Bool.and_eq_true,beq_iff_eq,List.contains_iff_mem] at hb
+    exact ⟨y,hb.1.1,k,b,hb.1.2,.inr e,hb.2⟩
+  · cases hb
+
+theorem waited_waits {P : Nat} {es : Timed} {t n m : Nat} {σ : Fin m} (h : waited P es t (σ.val % n) = true) :
+    Waited P es t n σ := by
+  simp only [waited,List.any_eq_true,List.mem_range] at h
+  obtain ⟨a,_,ha⟩ := h
+  split at ha
+  · next d x e =>
+    simp only [Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at ha
+    exact ⟨x,d,a,⟨d,ha.1.1,ha.1.2⟩,ha.1.1,e,ha.2⟩
+  · cases ha
+
+/-- `current`, of the declared credit. ONE schedule; no assumption. -/
+theorem declared_current {P n : Nat} (sched : Nat → Timed) (time : Nat → Nat) (p : Nat) {m : Nat} (σ : Fin m)
+    (c : declaredCredit P n sched time p σ = true) : Current (sched p) (time p) n σ :=
+  inUse_current (Bool.and_eq_true _ _ ▸ c).1
+
+/-- `waits`, of the declared credit. ONE schedule; no assumption. -/
+theorem declared_waits {P n : Nat} (sched : Nat → Timed) (time : Nat → Nat) (p : Nat) {m : Nat} (σ : Fin m)
+    (c : declaredCredit P n sched time p σ = true) : Waited P (sched p) (time p) n σ :=
+  waited_waits (Bool.and_eq_true _ _ ▸ c).2
+
 section
 variable {N n R Z Q D k Load space b : Nat}
 
-/-- **The headline under the resealing rules.** The headline's count, over every memory (each word
+/-- **The headline under the resealing rules, for any credit of pairs in use that waited.** The headline's count, over every memory (each word
     uniform) and each pass's coins, with `whole` and `fixed` derived (`under_rules`) and the writer's
     part of `Causal` and `Timed` derived from the run (`history_causal`, `timed_of_run`).
     The protocol: each pass's events have declared times (`sched`, `time`), and its credit is the
@@ -184,7 +235,7 @@ variable {N n R Z Q D k Load space b : Nat}
     (`writer`), which restricts no device. Idealized primitive, the codec: a uniform permutation per
     key, whose decode calls answered with a pair's data are of pairs in use (`decodable`), at most Y a
     pass; any other decode call is answered by `away`. Idealized primitive, H: as in `headline`. -/
-theorem headline_rules (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) R Z Q D k Load space b)
+theorem headline_credited (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) R Z Q D k Load space b)
     (H0 : Fin Z × Fin Q → Fin D) (commit : Nat → Nat → Nat)
     (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat) (samples coins C O : Nat) (slots : 0 < N*n)
     (credit : Nat → Fin (N*n) → Bool) (K F a e s : Nat)
@@ -230,6 +281,44 @@ theorem headline_rules (events : List (List Event)) (dev : List (Pass R Z D) →
         (count h) digests pos
       exact Nat.le_trans this (Nat.le_of_eq (by ac_rfl))
   exact Nat.le_trans each (Nat.le_of_eq (by ac_rfl))
+
+/-- **The headline under the resealing rules.** The headline's count, over every memory (each word
+    uniform) and each pass's coins, the verifier crediting from the declared schedule
+    (`declaredCredit`: a pair whose key is in use at the pass's time and whose data has been committed
+    for P). The protocol: each pass's events have declared times (`sched`, `time`, `scheduled`,
+    `sorted`, `horizon`) and the declared re-keys meet R1 (`expire`: up to the horizon T every key in
+    use was drawn less than P ago). Hardware: `Hardware` of each pass's device (`hard`: what it
+    carries in varies only with the words under keys drawn before the pass, and what a load or forward
+    call made when so many words are out tells it only with the words under keys drawn by then), at
+    most F forward calls (`work`), fewer than 2^a steps a pass (`count`). No assumption: each pass's
+    writer is the run's (`writer`), which restricts no device. Idealized primitive, the codec: a
+    uniform permutation per key, whose decode calls answered with a pair's data are of pairs in use
+    (`decodable`), at most Y a pass; any other decode call is answered by `away`. Idealized primitive,
+    H: as in `headline`. COUNT. -/
+theorem headline_rules (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) R Z Q D k Load space b)
+    (H0 : Fin Z × Fin Q → Fin D) (commit : Nat → Nat → Nat)
+    (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat) (samples coins C O : Nat) (slots : 0 < N*n)
+    (K F a e s : Nat)
+    (sched : Nat → Timed) (scheduled : ∀ p, (sched p).map (·.2) = upTo events p)
+    (sorted : ∀ p, (sched p).Pairwise fun x y => x.1 ≤ y.1) {P T : Nat} (time : Nat → Nat) (horizon : ∀ p, time p ≤ T)
+    (expire : ∀ p, KeysExpire (sched p) P T)
+    (hard : ∀ h, (dev h).Hardware (upTo events h.length) (keyCount (events.take h.length).flatten))
+    (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
+    (count : ∀ h, (dev h).steps+1 ≤ 2^a)
+    (writer : ∀ ys, RunWriter H0 events (stagesOf dev reveal ys) slots)
+    (decodable : ∀ h, ∀ σ ∈ (dev h).opens, Current (sched h.length) (time h.length) n σ)
+    (Y : Nat) (opened : ∀ h, (dev h).opens.length ≤ Y)
+    (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
+    (starts : events.flatten.head? ≠ some .read) (word : 2^K ≤ Q) (seeds : 0 < Z) (digests : 0 < D) (pos : 0 < b) :
+    ((tables (N*n) Q).flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP (fun w =>
+        runShort events dev H0 commit reveal samples coins C O slots (fun h => declaredCredit P n sched time h.length) K F a e s
+          w.1 w.2) * (D * 2^s * Z) ≤
+      events.length * ((Z^R * (D^R * coins))^(events.length-1) *
+        (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
+          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * ((tables (N*n) Q).length * D^R * Z^R) :=
+  headline_credited events dev H0 commit reveal samples coins C O slots (fun p σ => declaredCredit P n sched time p σ) K F a e s sched
+    scheduled sorted time horizon expire (fun p σ => declared_current sched time p σ) (fun p σ => declared_waits sched time p σ) hard work count writer
+    decodable Y opened reads room starts word seeds digests pos
 
 end
 

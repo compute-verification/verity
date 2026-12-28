@@ -8,18 +8,9 @@ import Properties.Spot.Draw
 /-!
 # PoUB: the deployed check and the library's
 
-The library (`experimental/constructions/PoUB`, namespace `Constructions.PoUB`) states the protocol over words, with
-its primitives a `Scheme`. `scheme` is that structure at the deployed primitives: `Poub.seed`, the sketch and receipt
-of `P2`, the store's path check on a unit's four blocks, a pass's leaf check, and the proof layer's draw. A word is the
-code of a deployed value (`code`, `uncode`).
-
-* `opens_holds`, `checks_opens`: a receipt opens in the deployed sense (`Opens`) exactly when the library's check of it
-  passes at `scheme` (`Receipt.checks`), so a receipt that opens holds (`Receipt.Holds`).
-* `accept_holds`: where the deployed check accepts, every receipt every window's coins sample holds in the library's
-  sense, under the seed, root and plan the replayed session has for its pass.
-* `RefinesSession.lean`: the same for the whole check on the decoded messages (`refines`), for a canonical plan.
-* `RefinesDecoded.lean`: a decoded commitment's plan is canonical.
-* `RefinesSampler.lean`: the deployed draw is `Fair`, and the library's headline at the deployed scheme and session.
+`scheme` is the library's primitives (`experimental/constructions/PoUB`) at the deployed ones, a word the code of a deployed
+value. `opens_checks`, `checks_opens`: a receipt opens in the deployed sense exactly when the library's check passes there.
+`accept_holds`: where the deployed check accepts, every sampled receipt holds in the library's sense.
 -/
 
 set_option autoImplicit false
@@ -87,10 +78,8 @@ theorem draws_ok {word U s read : ℕ} {us : Array ℕ}
   rw [h]
 
 open Classical in
-/-- **The library's primitives at the deployed ones**, for a store's registration and a pass's plan. The close is not
-instantiated: the deployed close signs the log's canonical lines, clock readings included, which the library's messages
-do not hold (`P2Protocol.closeRefusal`, in `Relation`). A closing coin is the bytes a close releases, as one word. A
-draw that runs out samples a receipt that does not exist, so its window fails as the deployed session does. -/
+/-- **The library's primitives at the deployed ones.** `closes` is not instantiated: the deployed close signs lines, clock
+readings included, that the library's messages lack. A draw that runs out samples a receipt that does not exist. -/
 noncomputable def scheme (reg : P2.Registration) (plan : Plan) (width : ℕ) : PoUB.Scheme where
   seed c i prev := code (Poub.seed (uncode c) i (uncode prev))
   sketch seed data :=
@@ -155,9 +144,8 @@ theorem checks_opens {reg : P2.Registration} {plan : Plan} (D : PoUB.Session) (h
   obtain ⟨⟨hsize, hstored⟩, ⟨hsalt, hleaf⟩, hrec⟩ := ok
   exact ⟨⟨rfl, rfl⟩, hsize, hstored, hsalt, hleaf, hrec⟩
 
-/-- **Where the deployed check accepts, every sampled receipt holds in the library's sense.** For each of the six
-windows: the coins its close released draw its sample, the log presents an opening for each drawn receipt, and each
-holds at the deployed primitives, under its pass's seed, root and plan as the replayed session has them. -/
+/-- **Where the deployed check accepts, every sampled receipt holds in the library's sense**: the log presents an opening for
+each receipt a close's coins draw, and it holds under its pass's seed, root and plan. -/
 theorem accept_holds {p : P2Protocol.Params} {c : P2Protocol.Commitment} {e : P2Protocol.Evidence}
     {out : P2Protocol.Public} {prof : Lean.Json} (ok : verify p c e = .accept out prof) (D : PoUB.Session)
     (hD : D.storeRoot = code c.held.reg.root) (width : ℕ) :

@@ -5,10 +5,8 @@ import Proofs.Core.QSort
 /-!
 # PoUB (P2): an honest session, accepted
 
-The six windows of a session whose passes each read one unit of a store of two, run through the replay's own steps with no
-SHA-512 evaluated: every hash is read by its size alone. `Open`, `Ended` are the invariant between requests; `receive_ok`,
-`boundary_ok`, `sampled_ok` are its steps; `windows_ok` is the session. The one premise is `Presentable`: the check's JSON
-reader (`P2Session.messageOf`, over the opaque `Lean.Json.parse`) has a line for each root and each window's openings.
+`windows_ok`: a session's six windows, run through the replay's own steps, reading every hash by its size alone. The one
+premise is `Presentable`: the check's JSON reader has a line for each root and each window's openings.
 -/
 
 set_option autoImplicit false

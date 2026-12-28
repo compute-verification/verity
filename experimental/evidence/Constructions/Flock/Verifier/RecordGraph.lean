@@ -19,11 +19,11 @@ variable (c k e : Kind) (empty : Kind.type v k) (push : Kind.type v k → Kind.t
 
 /-- Decode a JSON list item by item. The items are on wire `from_`, and
     `first` is what an item reads besides. `item i` decodes the i-th. -/
-def listFlow (usual : Nat) (work : Nat → Nat) (item : Nat → Flow (Kind.type v) PartWire Unit) :
+def listFlow (usual : Nat) (item : Nat → Flow (Kind.type v) PartWire Unit) :
     Flow (Kind.type v) PartWire Unit :=
   Flow.bind .count (.unary "size" .jsons .index fun (xs : Array Json) => pure xs.size) #v[.from_] <|
   Flow.bind .list (.const "no items" k (pure empty)) #v[] <|
-  upToFlow v k usual (fun i => work i + 1)
+  upToFlow v k usual
     (.quaternary "surplus" .jsons c .index k k fun (xs : Array Json) a n s => surplus (nextItem (f a) push xs) usual n s)
     #v[.from_,.first,.count,.list]
     (fun i =>
@@ -32,39 +32,31 @@ def listFlow (usual : Nat) (work : Nat → Nat) (item : Nat → Flow (Kind.type 
       .ret fun _ => .list) <|
   .ret fun _ => .list
 
-theorem listFlow_eval (usual : Nat) (work : Nat → Nat) (item : Nat → Flow (Kind.type v) PartWire Unit)
+theorem listFlow_eval (usual : Nat) (item : Nat → Flow (Kind.type v) PartWire Unit)
     (xs : Array Json) (a : Kind.type v c) (x : PartWire → Val (Kind.type v)) (hx : x .from_ = ⟨.jsons,xs⟩) (ha : x .first = ⟨c,a⟩)
     (each : ∀ i y, y .from_ = ⟨.jsons,xs⟩ → y .first = ⟨c,a⟩ →
       Flow.eval (truth v) (item i) y = (fun b _ => ⟨e,b⟩) <$> f a i xs[i]!) :
-    Flow.eval (truth v) (listFlow v c k e empty push f usual work item) x =
+    Flow.eval (truth v) (listFlow v c k e empty push f usual item) x =
       (fun s _ => (⟨k,s⟩ : Val (Kind.type v))) <$> steps (nextItem (f a) push xs) xs.size empty := by
   evaluate [listFlow,hx]
-  rw [upToFlow_eval v k usual _ _ _ (nextItem (f a) push xs) _ _ xs.size empty _ (by rfl) (by rfl)]
+  rw [upToFlow_eval v k usual _ _ _ _ (nextItem (f a) push xs) xs.size empty _ (by rfl) (by rfl)]
   · evaluate []
     rfl
-  · intro i s y h same
-    rw [Flow.eval_sub,each i (y ∘ id) ((same .from_ (by decide) (by decide)).trans hx)
-      ((same .first (by decide) (by decide)).trans ha)]
-    evaluate [onto,h,nextItem]
+  · intro i s b
+    rw [Flow.eval_sub,each i _ (by exact hx) (by exact ha)]
+    evaluate [onto,nextItem]
     rfl
-  · intro s y h same
-    simp only [Function.comp_def,get_four_first,get_four_second,get_four_third,get_four_fourth,h,
-      same .count (by decide) (by decide),same .from_ (by decide) (by decide),same .first (by decide) (by decide),hx,ha,
-      bound,reduceCtorEq,↓reduceIte,Val.as_mk,pure_bind,map_eq_pure_bind]
+  · intro s
+    evaluate [hx,ha]
 
-theorem listFlow_work (usual : Nat) (work : Nat → Nat) (item : Nat → Flow (Kind.type v) PartWire Unit)
+theorem listFlow_work (usual : Nat) {item : Nat → Flow (Kind.type v) PartWire Unit} {work : Nat → Nat}
     (each : ∀ i, workOf (item i) = work i ∧ Even (item i)) :
-    workOf (listFlow v c k e empty push f usual work item) = 3 + ((List.finRange usual).map fun i => work i.val + 2).sum ∧
-      Even (listFlow v c k e empty push f usual work item) := by
-  have := upToFlow_work v k usual (fun i => work i + 1)
-    (.quaternary "surplus" .jsons c .index k k fun (xs : Array Json) a n s => surplus (nextItem (f a) push xs) usual n s)
-    #v[.from_,.first,.count,.list]
-    (fun i =>
-      Flow.sub (item i) id (onto .got) <|
-      Flow.bind .list (.binary "append" k e k fun s x => pure (push s x)) #v[.list,.got] <|
-      .ret fun _ => .list) (.ret fun _ => .list) fun i => by
-        simp only [work_sub,work_bind,work_ret,even_sub,even_bind,even_ret,each,and_self]
-  simp only [listFlow,work_bind,even_bind,this,work_ret,even_ret,and_true,Nat.add_assoc,Nat.reduceAdd]
+    workOf (listFlow v c k e empty push f usual item) = 3 + ((List.finRange usual).map fun i => work i.val + 2).sum ∧
+      Even (listFlow v c k e empty push f usual item) := by
+  simp only [listFlow,upToFlow,work_bind,even_bind]
+  rw [(Flow.loopUpTo_work _ _ _ _ _ _ _ _ _ _ fun i => by simp only [even_sub,even_bind,even_ret,each,and_self]).1,
+    (Flow.loopUpTo_work _ _ _ _ _ _ _ _ _ _ fun i => by simp only [even_sub,even_bind,even_ret,each,and_self]).2]
+  simp only [work_sub,work_bind,work_ret,even_ret,each,and_true,Nat.add_assoc,Nat.reduceAdd]
   omega
 end Lists
 
@@ -85,19 +77,19 @@ theorem oneStep_work (name : String) (e : Kind) (f : Json → V (Kind.type v e))
 
 /-- A list of field elements in hexadecimal. -/
 def elementsFlow (n : Nat) : Flow (Kind.type v) PartWire Unit :=
-  listFlow v .unit .elements .element #[] Array.push (fun _ _ => element) n (fun _ => 1)
+  listFlow v .unit .elements .element #[] Array.push (fun _ _ => element) n
     (oneStep v "element" .element element)
 
 theorem elementsFlow_eval (n : Nat) (xs : Array Json) (x : PartWire → Val (Kind.type v)) (hx : x .from_ = ⟨.jsons,xs⟩)
     (hu : x .first = ⟨.unit,()⟩) :
     Flow.eval (truth v) (elementsFlow v n) x = (fun s _ => (⟨.elements,s⟩ : Val (Kind.type v))) <$> xs.mapM element := by
-  rw [elementsFlow,listFlow_eval v .unit .elements .element _ _ _ n _ _ xs () x hx hu,map_steps]
+  rw [elementsFlow,listFlow_eval v .unit .elements .element _ _ _ n _ xs () x hx hu,map_steps]
   exact fun i y h _ => oneStep_eval v _ .element element i xs y h
 
 def elementsWork (n : Nat) : Nat := 3 + n*3
 
 theorem elementsFlow_work (n : Nat) : workOf (elementsFlow v n) = elementsWork n ∧ Even (elementsFlow v n) := by
-  have := listFlow_work v .unit .elements .element #[] Array.push (fun _ _ => element) n (fun _ => 1) _
+  have := listFlow_work v .unit .elements .element #[] Array.push (fun _ _ => element) n
     (oneStep_work v "element" .element element)
   rwa [work_same _ _ fun _ => rfl] at this
 
@@ -118,13 +110,13 @@ theorem pointItem_work (coordinates i : Nat) :
 /-- The link points, each a list of coordinates. -/
 def pointsFlow (points coordinates : Nat) : Flow (Kind.type v) PartWire Unit :=
   listFlow v .unit .rows .elements #[] Array.push (fun _ _ => linkPoint) points
-    (fun _ => 1 + elementsWork coordinates) (pointItem v coordinates)
+    (pointItem v coordinates)
 
 theorem pointsFlow_eval (points coordinates : Nat) (xs : Array Json) (x : PartWire → Val (Kind.type v))
     (hx : x .from_ = ⟨.jsons,xs⟩) (hu : x .first = ⟨.unit,()⟩) :
     Flow.eval (truth v) (pointsFlow v points coordinates) x = (fun s _ => (⟨.rows,s⟩ : Val (Kind.type v))) <$>
       xs.mapM linkPoint := by
-  rw [pointsFlow,listFlow_eval v .unit .rows .elements _ _ _ points _ _ xs () x hx hu,map_steps]
+  rw [pointsFlow,listFlow_eval v .unit .rows .elements _ _ _ points _ xs () x hx hu,map_steps]
   intro i y h u
   evaluate [pointItem,linkPoint,h]
   refine bind_congr fun items => ?_
@@ -136,8 +128,8 @@ def pointsWork (points coordinates : Nat) : Nat := 3 + points*(1 + elementsWork 
 
 theorem pointsFlow_work (points coordinates : Nat) :
     workOf (pointsFlow v points coordinates) = pointsWork points coordinates ∧ Even (pointsFlow v points coordinates) := by
-  have := listFlow_work v .unit .rows .elements #[] Array.push (fun _ _ => linkPoint) points _ (pointItem v coordinates)
-    fun i => pointItem_work v coordinates i
+  have := listFlow_work v .unit .rows .elements #[] Array.push (fun _ _ => linkPoint) points
+    (pointItem_work v coordinates)
   rwa [work_same _ _ fun _ => rfl] at this
 
 /-- The wires of one round's decoding. -/
@@ -194,14 +186,14 @@ def roundItem (spec : SessionSpec) (plan : List Nat) (k : Nat) : Flow (Kind.type
 
 /-- A stream's rounds: `plan` lists the coins of each. -/
 def roundsFlow (spec : SessionSpec) (plan : List Nat) : Flow (Kind.type v) PartWire Unit :=
-  listFlow v .text .rounds .round #[] Array.push (roundOf spec) plan.length (fun k => 8 + elementsWork (plan.getD k 0))
+  listFlow v .text .rounds .round #[] Array.push (roundOf spec) plan.length
     (roundItem v spec plan)
 
 theorem roundsFlow_eval (spec : SessionSpec) (plan : List Nat) (rs : Array Json) (name : String)
     (x : PartWire → Val (Kind.type v)) (hr : x .from_ = ⟨.jsons,rs⟩) (hn : x .first = ⟨.text,name⟩) :
     Flow.eval (truth v) (roundsFlow v spec plan) x =
       (fun s _ => (⟨.rounds,s⟩ : Val (Kind.type v))) <$> rs.mapIdxM (roundOf spec name) := by
-  rw [roundsFlow,listFlow_eval v .text .rounds .round _ _ _ _ _ _ rs name x hr hn,mapIdx_steps]
+  rw [roundsFlow,listFlow_eval v .text .rounds .round _ _ _ _ _ rs name x hr hn,mapIdx_steps]
   intro k y h n
   rw [roundItem,Flow.eval_sub,recordRoundFlow_eval v spec k _ rs name _ (by exact h) (by exact n)]
   evaluate [onto]
@@ -212,7 +204,7 @@ def roundsWork (plan : List Nat) : Nat :=
 
 theorem roundsFlow_work (spec : SessionSpec) (plan : List Nat) :
     workOf (roundsFlow v spec plan) = roundsWork plan ∧ Even (roundsFlow v spec plan) :=
-  listFlow_work v .text .rounds .round _ _ _ _ _ _ fun k => by
+  listFlow_work v .text .rounds .round _ _ _ _ (work := fun k => 8 + elementsWork (plan.getD k 0)) fun k => by
     simp only [roundItem,work_sub,work_ret,even_sub,even_ret,recordRoundFlow_work,and_self,Nat.add_zero]
 
 /-- The wires of one stream's decoding. -/
@@ -239,14 +231,14 @@ def streamItem (spec : SessionSpec) (plan : List Nat) (i : Nat) : Flow (Kind.typ
 
 /-- The record's streams, one for each repetition of the tables. -/
 def streamsFlow (spec : SessionSpec) (streams : Nat) (plan : List Nat) : Flow (Kind.type v) PartWire Unit :=
-  listFlow v .unit .streams .stream #[] Array.push (fun _ _ => streamIn spec) streams (fun _ => 4 + roundsWork plan)
+  listFlow v .unit .streams .stream #[] Array.push (fun _ _ => streamIn spec) streams
     (streamItem v spec plan)
 
 theorem streamsFlow_eval (spec : SessionSpec) (streams : Nat) (plan : List Nat) (ss : Array Json)
     (x : PartWire → Val (Kind.type v)) (hs : x .from_ = ⟨.jsons,ss⟩) (hu : x .first = ⟨.unit,()⟩) :
     Flow.eval (truth v) (streamsFlow v spec streams plan) x =
       (fun s _ => (⟨.streams,s⟩ : Val (Kind.type v))) <$> ss.mapM (streamIn spec) := by
-  rw [streamsFlow,listFlow_eval v .unit .streams .stream _ _ _ _ _ _ ss () x hs hu,map_steps]
+  rw [streamsFlow,listFlow_eval v .unit .streams .stream _ _ _ _ _ ss () x hs hu,map_steps]
   intro i y h _
   rw [streamItem,Flow.eval_sub]
   evaluate [streamFlow,streamIn,h]
@@ -260,26 +252,26 @@ def streamsWork (streams : Nat) (plan : List Nat) : Nat := 3 + streams*(4 + roun
 theorem streamsFlow_work (spec : SessionSpec) (streams : Nat) (plan : List Nat) :
     workOf (streamsFlow v spec streams plan) = streamsWork streams plan ∧ Even (streamsFlow v spec streams plan) := by
   have := listFlow_work v .unit .streams .stream #[] Array.push (fun _ _ => streamIn spec) streams
-    (fun _ => 4 + roundsWork plan) (streamItem v spec plan) fun i => by
+    (item := streamItem v spec plan) (work := fun _ => 4 + roundsWork plan) fun i => by
       simp only [streamItem,streamFlow,work_bind,work_sub,work_ret,even_bind,even_sub,even_ret,roundsFlow_work,and_self,and_true]
       omega
   rwa [work_same _ _ fun _ => rfl] at this
 
 /-- The digests of the proof files, one for each stream. -/
 def digestsFlow (spec : SessionSpec) (streams : Nat) : Flow (Kind.type v) PartWire Unit :=
-  listFlow v .unit .digests .digest #[] Array.push (fun _ _ => proofDigest spec) streams (fun _ => 1)
+  listFlow v .unit .digests .digest #[] Array.push (fun _ _ => proofDigest spec) streams
     (oneStep v "proof digest" .digest (proofDigest spec))
 
 theorem digestsFlow_eval (spec : SessionSpec) (streams : Nat) (ps : Array Json) (x : PartWire → Val (Kind.type v))
     (hp : x .from_ = ⟨.jsons,ps⟩) (hu : x .first = ⟨.unit,()⟩) :
     Flow.eval (truth v) (digestsFlow v spec streams) x =
       (fun s _ => (⟨.digests,s⟩ : Val (Kind.type v))) <$> ps.mapM (proofDigest spec) := by
-  rw [digestsFlow,listFlow_eval v .unit .digests .digest _ _ _ _ _ _ ps () x hp hu,map_steps]
+  rw [digestsFlow,listFlow_eval v .unit .digests .digest _ _ _ _ _ ps () x hp hu,map_steps]
   exact fun i y h _ => oneStep_eval v _ .digest (proofDigest spec) i ps y h
 
 theorem digestsFlow_work (spec : SessionSpec) (streams : Nat) :
     workOf (digestsFlow v spec streams) = 3 + streams*3 ∧ Even (digestsFlow v spec streams) := by
-  have := listFlow_work v .unit .digests .digest #[] Array.push (fun _ _ => proofDigest spec) streams (fun _ => 1) _
+  have := listFlow_work v .unit .digests .digest #[] Array.push (fun _ _ => proofDigest spec) streams
     (oneStep_work v "proof digest" .digest (proofDigest spec))
   rwa [work_same _ _ fun _ => rfl] at this
 
@@ -297,9 +289,7 @@ def tableFlow (t : String) : Flow (Kind.type v) PartWire Unit :=
     test against wire `first`. -/
 def tablesFlow (tables : Array String) : Flow (Kind.type v) PartWire Unit :=
   Flow.bind .list (.const "no tables" .files (pure #[])) #v[] <|
-  Flow.rounds (S := Unit) (n := tables.size)
-    (fun i => tableFlow v value test tables[i.val]!)
-    (fun | .list => .inl () | w => .inr w) (fun _ => .list) (onto .list) <|
+  Flow.fold (n := tables.size) .list (fun i => tableFlow v value test tables[i.val]!) <|
   .ret fun _ => .list
 
 theorem tablesFlow_eval (tables : Array String) (a b : Json) (x : PartWire → Val (Kind.type v)) (ha : x .from_ = ⟨.json,a⟩)
@@ -308,17 +298,14 @@ theorem tablesFlow_eval (tables : Array String) (a b : Json) (x : PartWire → V
       tables.mapM (fun t => (do let p ← value t a; test t b p; pure p : V ByteArray)) := by
   rw [map_steps]
   evaluate [tablesFlow]
-  rw [Flow.eval_rounds (truth v) (fun s (_ : Unit) => (⟨.files,s⟩ : Val (Kind.type v)))
-    (nextItem (fun _ t => do let p ← value t a; test t b p; pure p) Array.push tables) _ _ _ _ _ _ #[] (by rfl)]
-  · evaluate [onto]
-    rfl
-  · intro i s
-    evaluate [tableFlow,nextItem,ha,hb,Sum.elim_inr,Sum.elim_inl]
-    rfl
+  refine (Flow.eval_fold (truth v) PartWire.list .files (nextItem (fun _ t => do let p ← value t a; test t b p; pure p) Array.push
+    tables) _ _ _ #[] (by rfl) fun i s => ?_).trans (by evaluate []; rfl)
+  evaluate [tableFlow,nextItem,ha,hb]
+  rfl
 
 theorem tablesFlow_work (tables : Array String) :
     workOf (tablesFlow v value test tables) = 1 + tables.size*3 ∧ Even (tablesFlow v value test tables) := by
-  simp only [tablesFlow,tableFlow,work_bind,work_rounds,work_ret,even_bind,even_rounds,even_ret,implies_true,and_self,
+  simp only [tablesFlow,Flow.fold,tableFlow,work_bind,work_rounds,work_ret,even_bind,even_rounds,even_ret,implies_true,and_self,
     work_same _ _ fun _ => rfl,Nat.add_zero,Nat.reduceAdd]
 end Tables
 

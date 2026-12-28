@@ -6,24 +6,16 @@ import Proofs.Flock.Argument.Run.Interact
 /-!
 # Core's run against the honest replies
 
-`honestReply` keeps no state: at each position it reruns the pure session `FlockComplete.sessionS` on the coins
-the earlier messages hold. This module reads Core's run against it as one run of that session at the run's coins.
-
-* `PI.sim_congr`, `PI.sim_getElem?`, `sessionS_congr`, `sessionS_getElem?`: **the session is causal in its
-  answers.** Its `n`-th send reads only the answers before it, and its whole run only the answers to its sends.
-* `liveAnswers`: the answers the live coins give the session: the link points' bytes, then each round's.
-* `Delivered`, `Ran`: what the plumbing needs of the session's run at those answers: it returns, it sent the link
-  message and one body per round of `rounds s`, and the link message holds a root (`Delivered`); and both proof files
-  fit their frames.
-* `honestAt`: the message at each position of the honest run.
-* `run_honest`: Core's run against the honest replies ends, and holds `honestAt` at every position.
+`honestReply` keeps no state: at each position it reruns the pure session on the coins the earlier messages hold. A
+session that reads an answer only after its send (`Causal`) then runs once: `acceptsWith_honest_iff` says that Core's
+run is accepted exactly when the decision accepts the one session's messages.
 -/
 
 namespace FlockComplete
 
 open Flock FlockDeploy
 
-/-- **A program's run reads only the answers to its sends.** -/
+/-- A program's run reads only the answers to its sends. -/
 theorem PI.sim_congr {α : Type} (H : Hash.Msg → Hash.Msg) : ∀ (x : PI α) (i : ℕ) (resp resp' : ℕ → Hash.Msg),
     (∀ k, i ≤ k → k < i + (x.sim H resp i).1.length → resp k = resp' k) → x.sim H resp i = x.sim H resp' i := by
   intro x
@@ -38,7 +30,7 @@ theorem PI.sim_congr {α : Type} (H : Hash.Msg → Hash.Msg) : ∀ (x : PI α) (
     simp only [PI.sim]
     rw [← h0, e]
 
-/-- **A program's `n`-th send reads only the `n` answers before it.** -/
+/-- A program's `n`-th send reads only the `n` answers before it. -/
 theorem PI.sim_getElem? {α : Type} (H : Hash.Msg → Hash.Msg) : ∀ (x : PI α) (i n : ℕ) (resp resp' : ℕ → Hash.Msg),
     (∀ k, i ≤ k → k < i + n → resp k = resp' k) → (x.sim H resp i).1[n]? = (x.sim H resp' i).1[n]? := by
   intro x
@@ -65,7 +57,7 @@ theorem sessionS_sim (H : Hash.Msg → Hash.Msg) (resp : ℕ → Hash.Msg) (spec
   rw [h2]
   simpa using h1
 
-/-- **The pure session reads only the answers to its sends.** -/
+/-- The pure session reads only the answers to its sends. -/
 theorem sessionS_congr (H : Hash.Msg → Hash.Msg) {A A' : ℕ → Hash.Msg} (spec : SessionSpec) (sts : Array Flock.Stmt)
     (w : Claims.Flock.Wit) (ω : Tape) (h : ∀ k, k < (sessionS H A spec sts w ω).2.size → A k = A' k) :
     sessionS H A spec sts w ω = sessionS H A' spec sts w ω := by
@@ -76,7 +68,7 @@ theorem sessionS_congr (H : Hash.Msg → Hash.Msg) {A A' : ℕ → Hash.Msg} (sp
   have e3 := List.map_injective_iff.2 (List.cons_injective (a := (0 : UInt8))) e1
   exact Prod.ext e2 (Array.ext' e3)
 
-/-- **The pure session's `n`-th send reads only the `n` answers before it.** -/
+/-- The pure session's `n`-th send reads only the `n` answers before it. -/
 theorem sessionS_getElem? (H : Hash.Msg → Hash.Msg) {A A' : ℕ → Hash.Msg} (spec : SessionSpec) (sts : Array Flock.Stmt)
     (w : Claims.Flock.Wit) (ω : Tape) (n : ℕ) (h : ∀ k, k < n → A k = A' k) :
     (sessionS H A spec sts w ω).2[n]? = (sessionS H A' spec sts w ω).2[n]? := by
@@ -93,10 +85,8 @@ namespace FlockArgument
 open Verity Verity.Flock.Argument FlockDeploy
 open Rounds (Message History Protocol interact_entry)
 
-/-! ## The honest run's messages -/
-
-/-- **The answers the live coins give the session**: the link points' bytes, then the bytes of the coins after
-each round of `rounds s`; empty past the last round. -/
+/-- The answers the live coins give the session: the link points' bytes, then the bytes of the coins after each round;
+empty past the last round. -/
 def liveAnswers (s : Setting) (ω : Live s) : ℕ → Hash.Msg
   | 0 => Claims.toMsg (bytesOf (some (List.ofFn ω.1)))
   | j + 1 => Claims.toMsg (bytesOf (RoundCoins.message (rounds s) ω.2 j))
@@ -118,20 +108,19 @@ def Session.root (run : Session) : Option ByteArray :=
 def Session.frame (s : Setting) (run : Session) (r : ℕ) : Option Message :=
   (Verity.Flock.encodeProof s.schedule.bound s.profile.files.tags.table r (run.proofs.getD r .empty)).map List.ofFn
 
-/-- **What the honest session delivers**: it returns its record and proof files, it sent the link message and one
-body per round of `rounds s`, and the link message holds a root. -/
+/-- The session returns its record and proof files, sent the link message and one body per round, and its link message
+holds a root. -/
 structure Delivered (s : Setting) (run : Session) : Prop where
   ok : ∃ record proofs, run.1 = .ok (record, proofs)
   sends : run.2.size = 1 + (rounds s).length
   root : run.root.isSome = true
 
-/-- **What the run's plumbing needs of the honest session**: what it delivers, and each proof file fits its frame,
-which is a property of the setting's frame length and not of the session. -/
+/-- The session delivers, and each proof file fits its frame, a property of the setting's frame length. -/
 structure Ran (s : Setting) (run : Session) : Prop extends Delivered s run where
   frames : ∀ r, r < 2 → (run.frame s r).isSome = true
 
-/-- **The message at each position of the honest run**, for the nonce and the session's run: the nonce, `first`,
-the root, the link points, the link values (zeros), each round's body and coins, and the two proof frames. -/
+/-- The message at each position of the honest run: the nonce, `first`, the root, the link points, the link values
+(zeros), each round's body and coins, and the two proof frames. -/
 def honestAt (s : Setting) (first : Message) (ω : Live s) (nonce : ByteArray) (run : Session) (i : ℕ) :
     Option Message :=
   if i % 2 = 0 then
@@ -162,7 +151,7 @@ theorem message_ofFn : ∀ (L : List (Fin 2 × ℕ)) (ω : RoundCoins L) (j : �
   | _ :: _, ω, 0, _ => ⟨ω.1, rfl⟩
   | _ :: L, ω, j + 1, hj => message_ofFn L ω.2 j (by simpa using hj)
 
-/-- **Where the schedule has a reply.** -/
+/-- Where the schedule has a reply. -/
 theorem reply_position (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {p : ℕ}
     (ht : s.schedule.turns[p]? = some .reply) :
     p = 0 ∨ p = 2 ∨ p = 4 ∨ (∃ j, j < (rounds s).length ∧ p = 5 + 2 * j) ∨ p = 5 + 2 * (rounds s).length ∨
@@ -186,7 +175,7 @@ theorem reply_position (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.sp
         cases this
     · omega
 
-/-- **Where the schedule draws coins, and how many bits.** -/
+/-- Where the schedule draws coins, and how many bits. -/
 theorem coins_position (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {p b : ℕ}
     (ht : s.schedule.turns[p]? = some (.coins b)) :
     (p = 1 ∧ b = 8 * 320 - 1) ∨ (p = 3 ∧ b = 128 * (2 * s.spec.mPts)) ∨
@@ -226,7 +215,7 @@ section Run
 
 variable {n : ByteArray} {run : Session} {first : Message} {ω : Live s}
 
-/-- **Every position of the honest run holds a message**, where the session ran and `first` has its length. -/
+/-- Every position of the honest run holds a message, where the session ran and `first` has its length. -/
 theorem honestMsg_isSome (hran : Ran s run) {i : ℕ} (hi : i < s.schedule.turns.length) :
     ∃ x, honestAt s first ω n run i = some x := by
   rw [turns_length] at hi
@@ -267,16 +256,16 @@ theorem honestMsg_isSome (hran : Ran s run) {i : ℕ} (hi : i < s.schedule.turns
     have hlt : 1 + (i - 5) / 2 < run.2.size := by rw [hran.sends]; omega
     exact ⟨_, by rw [Array.getElem?_eq_getElem hlt]; rfl⟩
 
-/-- **A session program reads an answer only after its send**: its whole run reads only the answers to its sends, and
-its `k`-th send only the `k` answers before it. -/
+/-- A session program reads an answer only after its send: its whole run reads only the answers to its sends, and its
+`k`-th send only the `k` answers before it. -/
 structure Causal (sess : (ℕ → Hash.Msg) → Session) : Prop where
   whole : ∀ A A', (∀ k, k < (sess A).2.size → A k = A' k) → sess A = sess A'
   sends : ∀ A A' (k : ℕ), (∀ j, j < k → A j = A' j) → (sess A).2[k]? = (sess A').2[k]?
 
 variable {sess : (ℕ → Hash.Msg) → Session} {nonce : ByteArray}
 
-/-- **The earlier messages hold the answers the session has had**: the answers `honestReply` reads off the
-messages before position `p` are the live coins' answers, at every answer whose position is before `p`. -/
+/-- The answers read off the messages before position `p` are the live coins' answers, at every answer whose position is
+before `p`. -/
 theorem answers_eq {xs : List Message} {p : ℕ}
     (hxs : ∀ j, j < p → xs[j]? = honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) j) (hp : p ≤ 6 + 2 * (rounds s).length) :
     ∀ k, (k = 0 → 3 < p) → (∀ j, k = j + 1 → 6 + 2 * j < p) → answers xs k = liveAnswers s ω k
@@ -292,8 +281,7 @@ theorem answers_eq {xs : List Message} {p : ℕ}
       rw [ite_eq_left (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), coinAt_round]
       rfl
 
-/-- **The honest reply at a reply's position is the honest run's message there**, to the honest run's earlier
-messages. -/
+/-- The honest reply at a reply's position, to the honest run's earlier messages, is the honest run's message there. -/
 theorem honestReplyWith_at (hcausal : Causal sess) (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
     (hran : Ran s (sess (liveAnswers s ω))) {xs : List Message} {p : ℕ} (r : Rounds.Round Ask)
     (ht : s.schedule.turns[p]? = some .reply) (hlen : xs.length = p)
@@ -342,8 +330,6 @@ theorem honestReplyWith_at (hcausal : Causal sess) (hp : s.schedule.points = 2) 
     obtain ⟨record, proofs, hok⟩ := hran.ok
     simp only [Session.frame, Session.proofs, hok]
 
-/-! ## The run -/
-
 theorem respond_ok (first : Message) (ω : Live s) (r : Rounds.Round Ask) (xs : List Message) :
     ∃ o, r.respond (provide s first ω) xs = .ok o := by
   obtain ⟨party, deps, input, f, out⟩ := r
@@ -370,7 +356,7 @@ theorem fold_ok {reply : Rounds.Reply Ask} (hr : ∀ i r xs, ∃ o, reply i r xs
       rw [hx]
       exact fold_ok hr g x
 
-/-- **Core's run against a prover that never throws ends.** -/
+/-- Core's run against a prover that never throws ends. -/
 theorem runAtWith_ok (o : Ops) (prover : Rounds.Reply Ask) (hprover : ∀ i r xs, ∃ o, prover i r xs = .ok o) (first : Message)
     (ω : Live s) : ∃ h, runAtWith o s first prover ω = .ok h := by
   have hv : (protocolWith o s).valid = true := argument_valid
@@ -389,8 +375,8 @@ def msgsBefore (sess : (ℕ → Hash.Msg) → Session) (s : Setting) (nonce : By
     (ω : Live s) (k : ℕ) : List Message :=
   (List.range k).map fun i => (honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) i).getD []
 
-/-- **Core's run against the honest replies holds the honest messages**, where the session ran and `first` has
-the length of its turn. -/
+/-- Core's run against the honest replies holds the honest messages, where the session ran and `first` has the length of
+its turn. -/
 theorem run_entries (o : Ops) (hcausal : Causal sess) (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
     (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (sess (liveAnswers s ω))) {h : History}
     (ran : runAtWith o s first (honestReplyWith sess s nonce) ω = .ok h) :
@@ -463,14 +449,13 @@ theorem run_entries (o : Ops) (hcausal : Causal sess) (hp : s.schedule.points = 
           coinAt_round, hc]
         simp
 
-/-- **The honest run's messages**, in order. -/
+/-- The honest run's messages, in order. -/
 def msgsOf (sess : (ℕ → Hash.Msg) → Session) (s : Setting) (nonce : ByteArray) (first : Message)
     (ω : Live s) : List Message :=
   msgsBefore sess s nonce first ω s.schedule.turns.length
 
-/-- **Core's run against a session's replies is accepted exactly when the profile's decision accepts its
-messages**,
-where the session ran and `first` has the length of its turn. -/
+/-- Core's run against a session's replies is accepted exactly when the profile's decision accepts its messages, where
+the session ran and `first` has the length of its turn. -/
 theorem acceptsWith_honest_iff (o : Ops) (hcausal : Causal sess) (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
     (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (sess (liveAnswers s ω))) :
     acceptsWith o s (honestReplyWith sess s nonce) first ω ↔ (decisionWith o s (msgsOf sess s nonce first ω)).isOk = true := by
@@ -500,20 +485,17 @@ theorem acceptsWith_honest_iff (o : Ops) (hcausal : Causal sess) (hp : s.schedul
 
 end Run
 
-/-! ## The plain session's run -/
-
 section Plain
 
 variable {H : Hash.Msg → Hash.Msg} {t : _root_.Flock.Stmt} {w : Claims.Flock.Wit} {ρ : ByteArray × FlockComplete.Tape}
   {first : Message} {ω : Live s}
 
-/-- **The honest session at the run's coins.** -/
+/-- Flock's honest session at the run's coins. -/
 def honestSession (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (ρ : ByteArray × FlockComplete.Tape) (ω : Live s) : Session :=
   FlockComplete.sessionS H (liveAnswers s ω) s.spec #[t] w ρ.2
 
-/-- **A session that is a program's run is causal**: its sends are the program's, each of tag `0`, and its result the
-program's. -/
+/-- A session that is a program's run is causal. -/
 theorem causal_of_sim {α : Type} {x : FlockComplete.PI α} (H : Hash.Msg → Hash.Msg)
     {sess : (ℕ → Hash.Msg) → Except String (String × Array ByteArray) × Array Hash.Msg}
     {g : α → Except String (String × Array ByteArray)}
@@ -535,7 +517,7 @@ theorem causal_of_sim {α : Type} {x : FlockComplete.PI α} (H : Hash.Msg → Ha
     simp only [List.getElem?_map, Array.getElem?_toList] at e
     exact Option.map_injective (List.cons_injective (a := (0 : UInt8))) e
 
-/-- The plain session is causal. -/
+/-- Flock's honest session is causal. -/
 theorem causal_plain (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (ω : FlockComplete.Tape) : Causal fun A => FlockComplete.sessionS H A s.spec #[t] w ω where
   whole _ _ h := FlockComplete.sessionS_congr H s.spec #[t] w ω h

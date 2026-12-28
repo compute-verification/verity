@@ -3,16 +3,8 @@ import Proofs.Flock.Argument.Masked.Complete
 /-!
 # The honest masked prover, refusing an outer coin `1`
 
-* `honestReplyZkR`: **the honest masked prover**: the pure session's replies (`honestReplyZk`), sending nothing from the
-  first position after a repetition's second round is answered with a zerocheck outer coin `1` (`StopsAt`, read off the
-  history), as the deployed prover does.
-* `reached_reply`: on a history Core's run reaches before a prover's round, against any prover that never throws, the
-  round is a reply turn, the history has its position's length, and every answer before it is Core's.
-* `stopsAt_reached`: there the refusal is a function of Core's coins alone (`StopsAt` at `liveAnswers`).
-* `points_of_fitted`: a fitted setting's two link points and `mPts`, which the two above take.
-* `runAt_honestReplyZkR`: **outside `OuterOneZk`** (no repetition's outer coins hold a `1`) Core's run against
-  `honestReplyZkR` is its run against `honestReplyZk`, history and verdict, by `fold_congr`: two reply functions whose
-  steps agree on every history one's run reaches give one run.
+`honestReplyZkR` is the pure session's replies, stopping after an outer coin `1` as the deployed prover does.
+`runAt_honestReplyZkR`: where no outer coin is `1`, Core's run against it is its run against the pure session.
 -/
 
 namespace FlockArgument.Masked
@@ -22,17 +14,14 @@ open Rounds (Message History)
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-! ## The refusal -/
-
-/-- **Repetition `q`'s zerocheck outer coins hold a `1`** in the answers `A`: element `i < m − 13` of its second round's
-answer, `OuterOneZk`'s disjunct at `q` read off any answers. -/
+/-- Repetition `q`'s zerocheck outer coins hold a `1` in the answers `A`. -/
 def OuterIn (s : Setting) (t : _root_.Flock.Stmt) (A : ℕ → Hash.Msg) (q : ℕ) : Prop :=
   ∃ i < t.m - 13, i < countAt s (repAt s q + 1) ∧ FlockComplete.coinOf (A (repAt s q + 1)) i = 1
 
-/-- The position of repetition `q`'s second round's answer in Core's run (answer `j ≥ 1` at `4 + 2j`). -/
+/-- The position of repetition `q`'s second round's answer in Core's run. -/
 def outerPos (s : Setting) (q : ℕ) : ℕ := 4 + 2 * (repAt s q + 1)
 
-/-- **The prover has stopped by position `p`**: a repetition's outer coins, answered before `p`, hold a `1`. -/
+/-- The prover has stopped by position `p`: a repetition's outer coins, answered before `p`, hold a `1`. -/
 def StopsAt (s : Setting) (t : _root_.Flock.Stmt) (A : ℕ → Hash.Msg) (p : ℕ) : Prop :=
   ∃ q < 2, outerPos s q < p ∧ OuterIn s t A q
 
@@ -45,26 +34,13 @@ theorem not_stopsAt_live {ω : Live s} (h : ¬ OuterOneZk s t ω) (p : ℕ) : ¬
   fun ⟨q, hq, _, hi⟩ => h ((outerOneZk_iff s t ω).2 ⟨q, hq, hi⟩)
 
 open Classical in
-/-- **The honest masked prover**: `honestReplyZk`, sending nothing from the first position after a repetition's second
-round answered with a zerocheck outer coin `1` (`StopsAt`, read off the history: the coins Core's run has answered).
-
-It is the deployed prover's refusal: the frame stops as it takes a round's coins in the algebraic phase at an outer coin
-`r_e = 1` (`Claims/ZK/FrameOuter.lean`, `Loop.answer_outer`, the frame's `Masker.answer`, upstream's
-`zk_veil::Masking::refuse_outer`), before it sends anything that reads the coin, so the deployed prover's next send is
-none, as here; the deployed Lean frame is a loop over deployed statements and coin vectors, not a function of Core's
-history, so the refusal is restated here at Core's positions.
-
-The refusal is what makes the run zero knowledge, not an optimisation: the pure session (`sessionSZk`) does not refuse
-at an outer coin `1`; it goes on to the inner proof, where the residual round's `(1 + r)⁻¹` is `0` and the honest pads
-miss the batched constraint by a witness-dependent amount, so whether it stops there (`innerP`'s check), and what it
-sends if not, depends on the witness. Outside `OuterOneZk` it is `honestReplyZk` (`runAt_honestReplyZkR`). -/
+/-- The honest masked prover sends nothing once a repetition's outer coins hold a `1`. Zero knowledge needs this: at
+such a coin the pure session's next message, or its stop, depends on the witness. -/
 noncomputable def honestReplyZkR (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (ρ : ByteArray × FlockComplete.TapeZk) : Rounds.Reply Ask := fun p a xs =>
   if StopsAt s t (answers xs) p then .ok none else honestReplyZk H s t w ρ p a xs
 
-/-! ## Core's run, reached history by reached history -/
-
-/-- **Two reply functions whose steps agree on every history the second's run reaches give one fold.** -/
+/-- Two reply functions whose steps agree on every history the second's run reaches give one fold. -/
 theorem fold_congr (P Q : Rounds.Reply Ask) : ∀ (g : Rounds.Protocol Ask) (h : History),
     (∀ k (hk : k < g.length) (h' : History), (g.take k).foldlM (Rounds.Protocol.step Q) h = .ok h' →
       Rounds.Protocol.step P h' g[k] = Rounds.Protocol.step Q h' g[k]) →
@@ -87,9 +63,8 @@ def ansPos : ℕ → ℕ
   | 0 => 3
   | j + 1 => 6 + 2 * j
 
-/-- **A prover's round on a history Core's run reaches**, against a prover that never throws: the round is a reply turn
-at its position, the history has that many entries, and every answer before it is Core's (`entry_coins` on the whole
-run, `fold_ok`). -/
+/-- On a history Core's run reaches before a prover's round, against a prover that never throws, the round is a reply
+turn at its position, the history has that many entries, and every answer before it is Core's. -/
 theorem reached_reply (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {P : Rounds.Reply Ask}
     (hP : ∀ i r xs, ∃ o, P i r xs = .ok o) {first : Message} {ω : Live s} {k : ℕ}
     (hk : k < (protocolWith Verity.Flock.Masked.ops s).length) {h' : History}
@@ -186,8 +161,8 @@ theorem stopsAt_congr {A A' : ℕ → Hash.Msg} {k : ℕ} (h : ∀ j, ansPos j <
   · rintro ⟨q, hq, hpos, i, hi, hc, h1⟩
     exact ⟨q, hq, hpos, i, hi, hc, by rw [e q hpos]; exact h1⟩
 
-/-- **The refusal is a function of the public coins**: on a history Core's run reaches before a prover's round `k`,
-`StopsAt` at the answers it holds is `StopsAt` at Core's answers. -/
+/-- The refusal is a function of the public coins: on a reached history, `StopsAt` at the answers it holds is `StopsAt`
+at Core's answers. -/
 theorem stopsAt_reached (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {P : Rounds.Reply Ask}
     (hP : ∀ i r xs, ∃ o, P i r xs = .ok o) {first : Message} {ω : Live s} {k : ℕ}
     (hk : k < (protocolWith Verity.Flock.Masked.ops s).length) {h' : History}
@@ -199,10 +174,8 @@ theorem stopsAt_reached (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.s
     StopsAt s t (answers xs) k ↔ StopsAt s t (liveAnswers s ω) k :=
   stopsAt_congr (reached_reply hp hw hP hk hf hd hv).2.2.2
 
-/-- **Outside `OuterOneZk` the two honest provers have one run**: at coins `ω` at which no repetition's outer coins hold
-a `1`, Core's run of `Masked.protocol s` against `honestReplyZkR` is its run against `honestReplyZk` (its whole history,
-the verdict included): at every history the run against `honestReplyZk` reaches, `StopsAt` is false at the answers it
-holds (`stopsAt_reached`, `not_stopsAt_live`), so every step agrees (`fold_congr`). -/
+/-- Where no repetition's outer coins hold a `1`, Core's run against the honest masked prover is its run against the
+pure session, history and verdict. -/
 theorem runAt_honestReplyZkR (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
     (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.TapeZk) (first : Message)
     {ω : Live s} (hω : ¬ OuterOneZk s t ω) :
@@ -227,8 +200,7 @@ theorem runAt_honestReplyZkR (hp : s.schedule.points = 2) (hw : s.schedule.mPts 
       unfold honestReplyZkR
       rw [hsz, ite_eq_right hs]
 
-/-- A fitted masked setting has two link points and the spec's `mPts` (`settingWith_ok`, `masked_setupHidden`): the
-`hp` and `hw` of `reached_reply` and `runAt_honestReplyZkR`. -/
+/-- A fitted masked setting has two link points and the spec's `mPts`. -/
 theorem points_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :

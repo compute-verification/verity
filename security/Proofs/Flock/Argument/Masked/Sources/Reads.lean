@@ -4,17 +4,9 @@ import Proofs.Flock.Argument.Masked.Accepts
 /-!
 # The model's coins and tables read Core's coins and the honest trace
 
-What the source-value statements (`SrcPiopZ`, `SrcLigZ`, `SrcInnerZ`) read of the table model at our table, Core's
-coins and the window's cell, the deployed `PiopSrcVals`', `PiopSrcLc`'s and `SimLig`'s instance lemmas at our table:
-
-* `srcZk_masked`, `srcZk_masked_pad`: the source's masked value is the model's view's in both branches of `outExe`
-  (`abort` keeps `masked`), so `Composed.honestAt` plus the honest pad (the deployed `srcE_masked`, `srcE_masked_pad`).
-* `rF_czZk`, `rhoF_czZk`, `rhoF_outZ`, `tsF_lcZ`: `czZk`'s zerocheck and lincheck coins are `zcCoins`, `lcCoins` at
-  Core's coins from the repetition's first round (the deployed `rF_czExe`, `rhoF_czExe`, `rhoF_out`, `tsF_lc`).
-* `trZ_bits`, `bitsZ_z`, `zcH_zk`: the model's tables are the honest trace's bits, so its honest zerocheck is the
-  executable's (the deployed `trsE_bits`, `bits_z`, `zcH_exe`).
-
-The cell's reading is `Sources/Model.lean`'s (`readPadsZ`, `readMaskZ`).
+What the source-value statements read of the table model at Core's coins and the window's cell: the source's masked
+value is the clear value plus the honest pad (`srcZk_masked_pad`), the model's zerocheck and lincheck coins are Core's,
+and its tables are the honest trace's bits (`trZ_bits`).
 -/
 
 namespace FlockArgument.Masked
@@ -31,17 +23,13 @@ set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view'
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-! ## The source's masked values -/
-
-/-- **The model's view at the cell**: `viewExe` at the model witness and the cell's reading, the view both branches of
-`outExe` are read off. -/
+/-- The model's view at the model witness and the cell's reading. -/
 noncomputable abbrev vZk (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) : ((tabZk z.table t).T (czZk s t z.table c)).tab.View :=
   ((tabZk z.table t).T (czZk s t z.table c)).viewExe (witZk z.table t w) (cellRandZk z c cell).1
     (cellRandZk z c cell).2
 
-/-- **The source's masked value** at an index `k < n_E` is the model's view's, at an admitted coin vector and at a
-refused one (`abort` keeps every masked value). -/
+/-- The source's masked value at an index `k < n_E` is the view's, at an admitted coin vector and at a refused one. -/
 theorem srcZk_masked (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) {k : ℕ}
     (hk : k < ((tabZk z.table t).T (czZk s t z.table c)).tab.nE) :
@@ -53,15 +41,12 @@ theorem srcZk_masked (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.
   · simp only [srcOf, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte, repSrcC, hk]
     rfl
 
-/-! ## The table the view masks -/
-
 /-- The table the model's view masks: `w`'s share with the reading's mask words. -/
 noncomputable abbrev zwZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) : Witness (tabZk z.table t).S.m :=
   Composed.zWith t (witZk z.table t w) (cellRandZk z c cell).1.1
 
-/-- **The source's masked value is the clear value plus its pad**, below `n_E`: the view's masked value is
-`Composed.honestAt` at the table `zwZ` and the reading's extra lanes, plus the reading's pad. -/
+/-- The source's masked value below `n_E` is the clear value plus the reading's pad. -/
 theorem srcZk_masked_honest (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) {k : ℕ}
     (hk : k < ((tabZk z.table t).T (czZk s t z.table c)).tab.nE) :
@@ -69,8 +54,6 @@ theorem srcZk_masked_honest (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : 
       FlockLevel3.GF128.val (Composed.honestAt z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
         ((cellRandZk z c cell).1.2.1.2.1 r) k + ((cellRandZk z c cell).1.2.2.1 r).1 ⟨k, hk⟩) :=
   srcZk_masked z c w cell r hk
-
-/-! ## The coins -/
 
 /-- Repetition `r`'s zerocheck coins at Core's coins, from its first round. -/
 noncomputable abbrev zcZ (s : Setting) (c : Message × Live s) (r : Fin 2) : FlockComplete.Replay.Zc.Challenges :=
@@ -81,7 +64,7 @@ noncomputable abbrev lcZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkT
     FlockComplete.Replay.Lc.Challenges :=
   FlockComplete.lcCoins (liveCoin s c.2) (repAt s r.val + 3 + (z.table.S.m - 6)) (z.table.S.kLog - 6)
 
-/-- **The model's zerocheck vector is Core's**: the pinned coordinates, then repetition `r`'s second round. -/
+/-- The model's zerocheck vector is Core's: the pinned coordinates, then repetition `r`'s second round. -/
 theorem rF_czZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
     Composed.rF z.table t (czZk s t z.table c) r = (zcZ s c r).r z.table.S.m := by
   show _root_.Flock.pinned ++ Array.ofFn (fun i : Fin (t.m - 13) => repCoin s c.2 r.val 1 i.val) =
@@ -93,16 +76,14 @@ theorem rF_czZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
   · simp only [Array.getElem_ofFn, Array.getElem_map, Array.getElem_range]
     rfl
 
-/-- **The model's residual coins are Core's**, element `0` of repetition `r`'s rounds `3 …`. -/
+/-- The model's residual coins are Core's, element `0` of repetition `r`'s rounds `3 …`. -/
 theorem rhoF_czZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
     ∀ k < z.table.S.m - 6, (Composed.rhoF z.table t (czZk s t z.table c) r)[k]! = (zcZ s c r).ρ k := fun k hk => by
   unfold Composed.rhoF
   rw [getElem!_pos _ k (by rw [Array.size_ofFn]; exact hk), Array.getElem_ofFn]
   exact congrArg (fun q => liveCoin s c.2 q 0) (Nat.add_assoc (repAt s r.val) 3 k).symm
 
-/-! ## The trace -/
-
-/-- **The setting's placed matrices are the model's** (`matrices_of`, from the masked setup's statement alone). -/
+/-- The setting's placed matrices are the model's. -/
 theorem matrices_ctx (hc : CtxZ s t) :
     ∀ a b : Fin (2 ^ t.c.kLog), FlockLevel3.placedA t a b = matA t a.val b.val ∧
       FlockLevel3.placedB t a b = matB t a.val b.val := by
@@ -118,9 +99,7 @@ theorem matrices_ctx (hc : CtxZ s t) :
   exact fun a b => ⟨FlockSoundness.Discharge.Integrate.placedA_eqW hW hK L S.leaf a b,
     FlockSoundness.Discharge.Integrate.placedB_eqW hW hK L S.leaf a b⟩
 
-/-- **The model's tables are the honest trace's bits**: at the table the view masks (`zwZ`, the witness masked from
-the cell, `readMaskZ`), the `A·z`, `B·z` and `z` tables are the bits of the trace of `maskWZ` (`trace_bits`), each
-`0` past `2^m` (the deployed `trsE_bits`). -/
+/-- The model's `A·z`, `B·z` and `z` tables are the bits of the trace of the witness masked from the cell. -/
 theorem trZ_bits (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) :
     FlockComplete.Replay.Zc.bitF (trZ t w cell).az = Composed.aT z.table (zwZ s t z c w cell) ∧
@@ -159,15 +138,12 @@ theorem trZ_bits (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
   · unfold Composed.cT
     exact dite_eq_right hi
 
-/-! ## The masked values below `h_ab` -/
-
 /-- The one table's pad layout is the model's. -/
 theorem layZ_eq (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : layZ t z = Composed.layOf z.table t := by
   rw [layZ, stZ_setup]
   rfl
 
-/-- **The source's masked value below `h_ab`** is the clear value plus the honest pad (`padsZ`, `readPadsZ`)
-(the deployed `srcE_masked_pad`). -/
+/-- The source's masked value below `h_ab` is the clear value plus the honest pad. -/
 theorem srcZk_masked_pad (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) {k : ℕ} (hk : k < (layZ t z).hab) :
     ((srcZk s t z c w cell 0).rep r.val).masked k =
@@ -186,14 +162,14 @@ theorem srcZk_masked_pad (z : ZkHidden.ZkTab t) (c : Message × Live s)
     FlockComplete.padsOf_get (maskTape cell) 0 r.val (layZ t z) k (by omega) (by omega) (by omega)]
   rfl
 
-/-- **The model's residual coins are the zerocheck's output `ρ`** at Core's coins (the deployed `rhoF_out`). -/
+/-- The model's residual coins are the zerocheck's output `ρ` at Core's coins. -/
 theorem rhoF_outZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) (tr : FlockComplete.Trace) :
     Composed.rhoF z.table t (czZk s t z.table c) r =
       (FlockComplete.Replay.Zc.out z.table.S.m (zcZ s c r) tr).rho := by
   show _ = FlockComplete.Replay.pushes (zcZ s c r).ρ (z.table.S.m - 6)
   exact Claims.ZKMal.Masked.arr_eq_pushes (by unfold Composed.rhoF; exact Array.size_ofFn) (rhoF_czZk z c r)
 
-/-- **The model's round coins are the lincheck's** (`lcCoins`) at Core's coins (the deployed `tsF_lc`). -/
+/-- The model's round coins are the lincheck's at Core's coins. -/
 theorem tsF_lcZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
     Composed.tsF z.table t (czZk s t z.table c) r =
       FlockComplete.Replay.pushes (lcZ s t z c r).τ (z.table.S.kLog - 6) := by
@@ -204,10 +180,8 @@ theorem tsF_lcZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
     liveCoin s c.2 (repAt s r.val + 3 + (z.table.S.m - 6) + 2 + k) 0
   exact congrArg (fun q => liveCoin s c.2 q 0) (by show _ = repAt s r.val + 3 + (t.m - 6) + 2 + k; omega)
 
-/-! ## The table's extra claims -/
-
-/-- **The table's extra claims at the link's points**: two per region, claim `i` with `m − 6` coordinates and, past its
-first, region `i / 2`'s point at link point `i % 2` of Core's coins (the deployed `extras_pt`). -/
+/-- The table's extra claims are two per region: claim `i` has `m − 6` coordinates and, past its first, region `i / 2`'s
+point at link point `i % 2` of Core's coins. -/
 theorem extras_ptZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
     {extras : Array _root_.Flock.Claim} (he : t.extraClaims (ptsLZ s c.2) = .ok extras) :
     extras.size = t.regions.size * 2 ∧ ∀ (i : ℕ) (hi : i < 2 * t.regions.size),
@@ -260,10 +234,7 @@ theorem extras_ptZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s
   · rw [hxe, Claims.ZKMal.Masked.extract_six_one]
     rfl
 
-/-! ## The view's table -/
-
-/-- **The view's table is the honest trace's `z`**: at address `a`, the table `zwZ` the view masks is the bit the trace
-of the witness masked from the cell holds there (`readMaskZ`, `zOf_tracesOf`; the deployed `zwL_trace`). -/
+/-- The table the view masks holds the bits of the honest trace's `z`. -/
 theorem zwZ_trace (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) : ∀ a : Fin (2 ^ z.table.S.m),
     zwZ s t z c w cell a = _root_.Flock.Readable.toZ (trZ t w cell).z[a.val]! := fun a => by
@@ -271,16 +242,13 @@ theorem zwZ_trace (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flo
   rw [readMaskZ z c cell w]
   exact zOf_tracesOf (maskWZ t w cell) a
 
-/-! ## The honest zerocheck and the witness bits -/
-
 section Bits
 
 variable (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
   (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
 
 include hc in
-/-- **The model's honest zerocheck is the executable's**: `Zerocheck.honest` on the honest trace's bits, at Core's
-zerocheck vector (`trZ_bits`, `rF_czZk`; the deployed `zcH_exe`). -/
+/-- The model's honest zerocheck is the executable's on the honest trace's bits, at Core's coins. -/
 theorem zcH_zk :
     Composed.zcH z.table t (czZk s t z.table c) r (zwZ s t z c w cell) =
       Composed.Zerocheck.honest (z.table.S.m - 6)
@@ -292,7 +260,7 @@ theorem zcH_zk :
   rw [← ha, ← hb, ← hz, rF_czZk z c r]
 
 include hc in
-/-- The honest trace's `z` bits are the view's table's (`trZ_bits`; the deployed `bits_z`). -/
+/-- The honest trace's `z` bits are the view's table's. -/
 theorem bitsZ_z : ∀ a : Fin (2 ^ z.table.S.m),
     FlockComplete.Replay.Zc.bitF (trZ t w cell).z a.val = ((zwZ s t z c w cell a).val : 𝔽) := fun a => by
   rw [(trZ_bits hc z c w cell).2.2]

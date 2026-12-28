@@ -6,19 +6,9 @@ import Proofs.Flock.Claims.ZK.FramePass
 /-!
 # The coins the honest prover is refused on
 
-The plain verifier's zerocheck divides by `1 + r` at each outer coin `r` (`bindAndZerocheck`,
-`verity/protocols/proof/flock/verifier/Flock/Piop.lean:128`: `g0 := (claim + req * g1) * (1 + req).inv`, `req` an
-element of `pinned ++ rOuter`). At `r = 1` the executable's inverse is `0⁻¹ = 0` and the honest round polynomial
-fails the final check. `rOuter` is the second squeeze of a repetition, `sampleVec (m - 13)` (`Piop.lean:114`),
-after the six elements of `r_skip`: the round at index 1 of the repetition's stream, for `m > 13`.
-
-* `coinRead`: element `i` of a coin message as the honest prover reads it (`answers`, then
-  `FlockComplete.coinOf`): bytes `16 i` to `16 i + 15`, two little-endian words.
-* `coinRead_ofFn`: that reading is the record's wire's (`recordWire`, which `Record.decode` reads of the record,
-  `Run/Record.lean`): the prover and the verifier read one field element off the same 128 bits, and the reading is a
-  bijection of a 128-bit block (`element`).
-* `outerOne`: an element `i < m - 13` of the coins after round 1 of a repetition reads as one.
-* `pr_outerOne_le`: its probability over the live coins is at most `2 (m - 13) / 2^128`.
+The verifier's zerocheck divides by `1 + r` at each outer coin `r`, and at `r = 1` the executable's inverse is zero, so
+the honest prover is refused there. `pr_outerOne_le`: some outer coin is one (`outerOne`) with probability at most
+`2 (m - 13) / 2^128` over the live coins.
 -/
 
 namespace FlockArgument
@@ -30,8 +20,8 @@ open Rounds (Message)
 
 local notation "𝔽" => FlockLevel3.GF128
 
-/-- **Element `i` of a coin message as the honest prover reads it**: `FlockComplete.coinOf` of the message's
-bytes, zero where the message is absent, not whole bytes, or shorter than `16 i + 16` bytes. -/
+/-- Element `i` of a coin message as the honest prover reads it, zero where the message is absent, not whole bytes, or
+too short. -/
 def coinRead (msg : Option Message) (i : ℕ) : F128 := FlockComplete.coinOf (Claims.toMsg (bytesOf msg)) i
 
 theorem u64OfLE_past (b : ByteArray) (o : ℕ) (ho : b.size ≤ o) : u64OfLE b o = 0 := by
@@ -78,13 +68,12 @@ theorem reverse_be8 (B : ByteArray) (i : ℕ) (hi : 16 * i + 16 ≤ B.size) :
   simp only [hlen]
   interval_cases k <;> rfl
 
-/-- **Sixteen bytes read as two little-endian words are the element the record writes of them.** -/
+/-- Sixteen bytes read as two little-endian words are the element the record writes of them. -/
 theorem f128OfBytes_reverse (B : ByteArray) (i : ℕ) (hi : 16 * i + 16 ≤ B.size) :
     f128OfBytes ⟨(B.extract (16 * i) (16 * i + 16)).data.reverse⟩ = FlockComplete.coinOf (Claims.toMsg B) i := by
   rw [reverse_be8 B i hi, f128OfBytes_be8]
 
-/-- **The prover and the verifier read one element off a coin's bits**: `coinRead` of a round's coins is the
-record's wire, `recordWire`. -/
+/-- The prover and the verifier read one element off a coin's bits. -/
 theorem coinRead_ofFn (mPts n : ℕ) (c : Fin (128 * n) → Bool) (i : Fin n) :
     GF128.of (coinRead (some (List.ofFn c)) i.val) = (recordWire mPts).coins n c i := by
   have hlen : (List.ofFn c).length % 8 = 0 := by rw [List.length_ofFn]; omega
@@ -119,19 +108,13 @@ theorem coinRead_past (n : ℕ) (c : Fin (128 * n) → Bool) {i : ℕ} (hi : n �
   rw [u64OfLE_past _ _ (by omega), u64OfLE_past _ _ (by omega)]
   rfl
 
-/-- An absent coin message reads as zero. -/
 theorem coinRead_none (i : ℕ) : coinRead none i = 0 := by
   unfold coinRead FlockComplete.coinOf
   show (⟨u64OfLE (bytesOf none) _, u64OfLE (bytesOf none) _⟩ : F128) = 0
   rw [u64OfLE_past _ _ (by simp [bytesOf]), u64OfLE_past _ _ (by simp [bytesOf])]
   rfl
 
-/-! ## The event and its probability -/
-
-/-- **A zerocheck outer coin is one**: some element `i < m - 13` of the coins after round 1 of a repetition (the
-verifier's `rOuter`, `Piop.lean:114`; round 0 is `r_skip`) reads as one, where the verifier's `(1 + r)⁻¹`
-(`Piop.lean:128`) is `0`. Repetition `r`'s round 1 is the round at index `r |plan| + 1` of `rounds s`, whose coins
-are the message at position `6 + 2 (r |plan| + 1)`. -/
+/-- Some element `i < m - 13` of the coins after round 1 of a repetition, the zerocheck's outer point, reads as one. -/
 def outerOne (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) : Prop :=
   ∃ p ∈ (List.range 2).flatMap fun r => (List.range (t.m - 13)).map fun i => (r, i),
     coinRead (RoundCoins.message (rounds s) ω.2 (p.1 * s.schedule.plan.length + 1)) p.2 = 1
@@ -140,7 +123,7 @@ theorem Pr_snd' {α β : Type} [Fintype α] [Fintype β] [Nonempty α] (p : β �
     Claims.Pr (fun x : α × β => p x.2) = Claims.Pr p :=
   (FlockComplete.Pr_equiv (Equiv.prodComm α β) (fun x : β × α => p x.1)).trans (Claims.Pr_fst p)
 
-/-- **An element of a round's uniform coins reads as one with probability at most `2^-128`.** -/
+/-- An element of a round's uniform coins reads as one with probability at most `2^-128`. -/
 theorem pr_coinRead_le (n i : ℕ) :
     Claims.Pr (fun c : Fin (128 * n) → Bool => coinRead (some (List.ofFn c)) i = 1) ≤ 1 / 2 ^ 128 := by
   by_cases hi : i < n
@@ -159,8 +142,7 @@ theorem pr_coinRead_le (n i : ℕ) :
       decide
     · rw [Claims.Pr_false]; positivity
 
-/-- **An element of the coins after a round reads as one with probability at most `2^-128`**, at any round and
-element. -/
+/-- An element of the coins after a round reads as one with probability at most `2^-128`, at any round and element. -/
 theorem pr_message_le (i : ℕ) : ∀ (L : List (Fin 2 × ℕ)) (j : ℕ),
     Claims.Pr (fun ω : RoundCoins L => coinRead (RoundCoins.message L ω j) i = 1) ≤ 1 / 2 ^ 128
   | [], j => by
@@ -179,8 +161,8 @@ theorem pr_message_le (i : ℕ) : ∀ (L : List (Fin 2 × ℕ)) (j : ℕ),
         (Pr_snd' (α := Fin (128 * r.2) → Bool) (β := RoundCoins L) fun ω => coinRead (RoundCoins.message L ω j) i = 1)
         (pr_message_le i L j)
 
-/-- **The coin bound**: over the uniform live coins, a zerocheck outer coin is one with probability at most
-`2 (m - 13) / 2^128`: two repetitions, `m - 13` elements each. -/
+/-- Over the live coins, a zerocheck outer coin is one with probability at most `2 (m - 13) / 2^128`: two repetitions,
+`m - 13` elements each. -/
 theorem pr_outerOne_le (s : Setting) (t : _root_.Flock.Stmt) :
     Claims.Pr (outerOne s t) ≤ 2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128 := by
   have h1 := FlockComplete.Pr_exists_le (fun (p : ℕ × ℕ) (ω : Live s) =>

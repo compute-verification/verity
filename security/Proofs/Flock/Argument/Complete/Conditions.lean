@@ -2,18 +2,10 @@ import Proofs.Flock.Argument.Complete.Setting
 import Batteries.Tactic.OpenPrivate
 
 /-!
-# The conditions on a setting are computations
+# Completeness of Flock for a fitted session
 
-Two premises of completeness at Core's run are the setting's own, and each is discharged at a concrete setting by
-evaluation:
-
-* `framesFit_of_size`: the honest proof files fit the frames (`FramesFit`) where `frameSize`, a number read off the
-  setting and its statement, is at most the frame length. A file's length depends on the shape alone, but for its
-  parameters, which take at most 41 bytes.
-* `complete_of_fitted`: a session `Session.fitted` builds has frames of that length (`framesFit_of_fitted`), so its
-  completeness takes no premise on them.
-* `Decidable (Served s)`: every field is an equality of computed values or a check of finitely many characters, and the
-  sample's is `asciiJ` (`asciiJ_iff`).
+`complete_of_fitted`: the executable computes the frame length from the circuit, so nothing is asked of the frames. The
+remaining condition on the setting, `Served`, is decidable.
 -/
 
 namespace FlockArgument
@@ -28,9 +20,7 @@ open private word header from evidence.Constructions.Flock.Frames
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-! ## The frames -/
-
-/-- **The bytes a frame needs**: a tag byte, the table's name, the repetition and the two lengths in four bytes each, and
+/-- The bytes a frame needs: a tag byte, the table's name, the repetition and the two lengths in four bytes each, and
 the proof file at the statement's shape. -/
 def frameSize (s : Setting) (t : _root_.Flock.Stmt) : ℕ :=
   13 + s.profile.files.tags.table.toUTF8.size +
@@ -40,8 +30,8 @@ def frameSize (s : Setting) (t : _root_.Flock.Stmt) : ℕ :=
 theorem word_size (x : ℕ) : (word x).size = 4 := by
   simp [word, ByteArray.size]
 
-/-- **A proof file fits its frame** where the frame's tag, the table's name, four words and the file are at most the
-schedule's length, itself under `2^32`. -/
+/-- A proof file fits its frame where the frame's tag, the table's name, three four-byte words and the file are at most
+the schedule's length, itself under `2^32`. -/
 theorem frame_fits {run : Session} {r : ℕ} (hr : r < 2)
     (h : 13 + s.profile.files.tags.table.toUTF8.size + (run.proofs.getD r .empty).size ≤ s.schedule.bound)
     (hb : s.schedule.bound < 2 ^ 32) : (run.frame s r).isSome = true := by
@@ -70,8 +60,7 @@ theorem frame_fits {run : Session} {r : ℕ} (hr : r < 2)
   rw [guard, ite_eq_left hg]
   rfl
 
-/-- **The honest proof files fit frames of at least `frameSize` bytes**, on every witness, tape and coins. The frame
-writes its lengths in four bytes, so its own is under `2^32`. -/
+/-- The honest proof files fit frames of at least `frameSize` bytes, on every witness, tape and coins. -/
 theorem framesFit_of_size (B : Built s t) (h : frameSize s t ≤ s.schedule.bound) (hb : s.schedule.bound < 2 ^ 32) :
     FramesFit s t := by
   intro w hw ρ ω r hr
@@ -85,8 +74,6 @@ theorem framesFit_of_size (B : Built s t) (h : frameSize s t ≤ s.schedule.boun
   rw [hfile] at hle
   exact frame_fits hr (by unfold frameSize at h; omega) hb
 
-/-! ## A session whose frames are its circuit's -/
-
 theorem levelBytes_eq (H : ℕ) (sl : Option ℕ) (l : _root_.Flock.Level) (w : ℕ) :
     levelBytes H sl l w = FlockVBridge.Family.levelSize H sl l w := by
   unfold levelBytes FlockVBridge.Family.levelSize FlockVBridge.Family.saltsSize
@@ -96,13 +83,13 @@ theorem proofBytes_eq (sh : _root_.Flock.Shape) : proofBytes sh = FlockVBridge.F
   simp only [proofBytes, FlockVBridge.Family.fileBound, FlockVBridge.Family.schedPart, levelBytes_eq]
   ring
 
-/-- **The executable's frame length is the one the honest files need.** -/
+/-- The executable's frame length is the one the honest files need. -/
 theorem frameBytes_eq (s : Setting) (t : _root_.Flock.Stmt) : frameBytes s.profile s.spec t = frameSize s t := by
   unfold frameBytes frameSize
   rw [proofBytes_eq]
   rfl
 
-/-- **A mode's fitted session is `settingWith`'s at its statement's frame length.** -/
+/-- A mode's fitted session is `settingWith`'s at its statement's frame length. -/
 theorem settingWith_of_fitted (o : Verity.Flock.Argument.Ops) {p : Plain.Profile} {sample : Json} {s : Setting}
     (h : fittedWith o p sample = .ok s) :
     ∃ bound, settingWith o p sample bound = .ok s ∧ s.schedule.bound = bound ∧ bound < 2 ^ 32 ∧
@@ -120,23 +107,22 @@ theorem settingWith_of_fitted (o : Verity.Flock.Argument.Ops) {p : Plain.Profile
   refine ⟨_, hset, hbound, hlt, t, by rw [hp, hsm]; exact hs, ?_⟩
   rw [hp]
 
-/-- **A fitted session is `Session.setting`'s at its statement's frame length.** -/
+/-- A fitted session is `Session.setting`'s at its statement's frame length. -/
 theorem setting_of_fitted {p : Plain.Profile} {sample : Json} {s : Setting} (h : fitted p sample = .ok s) :
     ∃ bound, setting p sample bound = .ok s ∧ s.schedule.bound = bound ∧ bound < 2 ^ 32 ∧
       ∃ t, Plain.setup s.profile s.sample = .ok (s.spec, t) ∧ bound = frameSize s t := by
   obtain ⟨bound, h1, h2, h3, t, h4, h5⟩ := settingWith_of_fitted Plain.ops h
   exact ⟨bound, h1, h2, h3, t, h4, h5.trans (frameBytes_eq s t)⟩
 
-/-- **A fitted session's frames hold the honest proof files.** -/
+/-- A fitted session's frames hold the honest proof files. -/
 theorem framesFit_of_fitted {p : Plain.Profile} {sample : Json} (h : fitted p sample = .ok s) (B : Built s t) :
     FramesFit s t := by
   obtain ⟨bound, -, hb, hlt, t', hs, he⟩ := setting_of_fitted h
   obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs.symm.trans B.setup))).2
   exact framesFit_of_size B (by rw [hb, he]) (by rw [hb]; exact hlt)
 
-/-- **Completeness of the plain argument at Core's run, for a fitted session** (`complete_of_setting`): the executable
-computes the frame length from the circuit, so nothing is asked of the frames. The other premises and who discharges
-them are `complete_of_setting`'s. -/
+/-- Completeness of Flock at Core's run, for a fitted session: a probability over the live coins, on every witness of
+the statement and every tape. No assumption; `PlanAgrees` and `Served` are decidable. -/
 theorem complete_of_fitted {p : Plain.Profile} {sample : Json} {s : Setting} (h : fitted p sample = .ok s)
     (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hserved : Served s) :
     ∃ t, Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
@@ -148,8 +134,6 @@ theorem complete_of_fitted {p : Plain.Profile} {sample : Json} {s : Setting} (h 
   obtain ⟨t', hs', hC⟩ := complete_of_setting hset hT hc hserved
   obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs'.symm.trans hs))).2
   exact ⟨t', hs', fun ha => hC ha (framesFit_of_fitted h (hB ha))⟩
-
-/-! ## The sample -/
 
 /-- A tree's sizes are right and its sides balanced. -/
 def balancedB : Impl String (fun _ => Json) → Bool
@@ -165,7 +149,7 @@ theorem balancedB_iff (t : Impl String (fun _ => Json)) : balancedB t = true ↔
     simp only [balancedB, Bool.and_eq_true, decide_eq_true_eq, ihl, ihr]
     exact ⟨fun ⟨⟨⟨a, b⟩, c⟩, d⟩ => .inner a b c d, fun h => by cases h with | inner a b c d => exact ⟨⟨⟨a, b⟩, c⟩, d⟩⟩
 
-/-- **A map's tree is well formed where it is balanced and its keys ascend.** -/
+/-- A map's tree is well formed where it is balanced and its keys ascend. -/
 theorem wf_iff (t : Impl String (fun _ => Json)) :
     (⟨⟨t⟩⟩ : Std.TreeMap.Raw String Json compare).WF ↔
       balancedB t = true ∧ (Impl.Const.toList t).Pairwise fun a b => compare a.1 b.1 = .lt := by
@@ -173,7 +157,7 @@ theorem wf_iff (t : Impl String (fun _ => Json)) :
   exact ⟨fun h => ⟨h.out.out.balanced, h.out.out.ordered⟩, fun ⟨hb, ho⟩ => ⟨⟨.wf hb ho⟩⟩⟩
 
 mutual
-/-- **Whether a JSON value is of printable ASCII** (`PrintableJson`). -/
+/-- Whether a JSON value is of printable ASCII. -/
 def asciiJ : Json → Bool
   | .null => true
   | .bool _ => true
@@ -245,7 +229,6 @@ theorem asciiJ_sound : ∀ (n : ℕ) (j : Json), sizeOf j < n → asciiJ j = tru
       dsimp only at hlt
       omega
 
-/-- **`asciiJ` decides `PrintableJson`.** -/
 theorem asciiJ_iff (j : Json) : asciiJ j = true ↔ PrintableJson j := by
   refine ⟨asciiJ_sound _ j (Nat.lt_succ_self _), fun h => ?_⟩
   induction h with
@@ -268,7 +251,6 @@ theorem asciiJ_iff (j : Json) : asciiJ j = true ↔ PrintableJson j := by
 
 instance (j : Json) : Decidable (PrintableJson j) := decidable_of_iff _ (asciiJ_iff j)
 
-/-- **Whether `Plain.verify`'s own checks take a setting is decidable.** -/
 instance (s : Setting) : Decidable (Served s) :=
   decidable_of_iff (_ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _)
     ⟨fun ⟨a, b, c, d, e, f, g⟩ => ⟨a, b, c, d, e, f, g⟩, fun ⟨a, b, c, d, e, f, g⟩ => ⟨a, b, c, d, e, f, g⟩⟩

@@ -4,14 +4,8 @@ import Proofs.Flock.Argument.Masked.LiveCoins
 /-!
 # The model's checks at Core's coins
 
-The table model (`tabZk z.table t` at `czZk`) guards each repetition's messages by three checks (`Session.guard`: the
-rank check, `W^r` bijective, `β ≠ 0`), and the honest session by the same checks read off Core's coins (`ThrownZ`).
-`passesZ_of`: where Core's coins show no refusal before round `n` (`RefBeforeZ`), every check whose round is before `n`
-passes in the model, and so does every check before it in the session's order (`Session.passes`). The deployed
-`famPasses_of` (`Claims/ZK/SentE.lean`) at our table.
-
-* `guardSlotZ`: the round by which a check is seen: the rank check's, the round after the pair's second coin, the round
-  after `β`'s. `slotsZ`: in a repetition they come in that order, and repetition `0`'s come before repetition `1`'s.
+The table model guards each repetition's messages by three checks: the mask rank, the pair `ρ`, `β ≠ 0`. `passesZ_of`:
+where Core's coins show no refusal before round `n`, every check whose round is before `n` passes in the model.
 -/
 
 namespace FlockArgument.Masked
@@ -26,15 +20,15 @@ set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view'
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-- **The round by which repetition `r`'s phase-`p` check is seen**: its rank check's round, the round after its pair's
+/-- The round by which repetition `r`'s phase-`p` check is seen: its rank check's round, the round after its pair's
 second coin, the round after its `β`'s. -/
 def guardSlotZ (s : Setting) (t : _root_.Flock.Stmt) (r : ℕ) : Session.Phase → ℕ
   | .opening => rankSlotZ s t r
   | .restart => repAt s r + (rhoOff s t).getD 0 + 2
   | .inner => repAt s r + (betaOff s t).getD 0 + 1
 
-/-- **The slots in order**: in a repetition, its rank check after `14` rounds, its pair after the rank check, `β` after
-the pair; and repetition `0`'s `β` before repetition `1` starts. -/
+/-- In a repetition the rank check is seen after `14` rounds, then the pair, then `β`; and repetition `0`'s `β` is seen
+before repetition `1` starts. -/
 theorem slotsZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (r : ℕ) :
     repAt s r + 14 ≤ rankSlotZ s t r ∧ rankSlotZ s t r + 3 ≤ repAt s r + (rhoOff s t).getD 0 ∧
       (rhoOff s t).getD 0 + 2 ≤ (betaOff s t).getD 0 ∧ repAt s 0 + (betaOff s t).getD 0 + 2 ≤ repAt s 1 := by
@@ -57,8 +51,7 @@ theorem slotsZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (r : ℕ) :
   unfold FlockComplete.piopRoundsZk
   omega
 
-/-- **The slots follow the session's order**: a check at an earlier position (`Session.pos`) is seen by an earlier
-round. -/
+/-- A check at an earlier position in the session's order is seen by an earlier round. -/
 theorem guardSlotZ_mono (hc : CtxZ s t) (z : ZkHidden.ZkTab t) {r r' : Fin 2} {p p' : Session.Phase}
     (h : Session.pos (0 : Fin 1) r' p' ≤ Session.pos (0 : Fin 1) r p) :
     guardSlotZ s t r'.val p' ≤ guardSlotZ s t r.val p := by
@@ -74,17 +67,15 @@ theorem guardSlotZ_mono (hc : CtxZ s t) (z : ZkHidden.ZkTab t) {r r' : Fin 2} {p
 noncomputable abbrev tabCZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s) :=
   (tabZk z.table t).T (czZk s t z.table c)
 
-/-- **The model's claim points are Core's**: claim `k`'s point at `czZk` is the `k`-th of both repetitions' claim
-points at Core's coins (`pointsOf_reads`). -/
+/-- The model's claim points are both repetitions' claim points at Core's coins. -/
 theorem pointsOf_czZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (k : Fin _root_.Flock.Zk.RANK_POINTS) :
     Composed.pointsOf ((czZk s t z.table c).rest : Composed.RestOf z.table t) k =
       (ptsZ s t c.2 0 ++ ptsZ s t c.2 1)[k.val]! :=
   Claims.ZKMal.Masked.pointsOf_reads _ (fun r n e => liveCoin s c.2 (repAt s r + n) e) (fun _ => rfl) (fun _ => rfl)
     (fun _ => rfl) k
 
-/-- **A check whose round is seen passes**: where Core's coins show no refusal before round `n`, the model's check of
-repetition `r`'s phase `p` passes once its slot is before `n` (a failing rank check, a dependent pair or a zero `β`
-would be a throw, `ThrownZ`). -/
+/-- Where Core's coins show no refusal before round `n`, the model's check of repetition `r`'s phase `p` passes once its
+slot is before `n`. -/
 theorem guardZ_of (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) {n : ℕ}
     (hn : ¬ RefBeforeZ s t c.2 n) (r : Fin 2) (p : Session.Phase) (h : guardSlotZ s t r.val p ≤ n) :
     Session.guard (fun _ : Fin 1 => (tabCZ s t z c).tab) (fun _ => (tabCZ s t z c).rep) 0 r p := by
@@ -140,8 +131,7 @@ theorem guardZ_of (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
         by rw [betaOff_eq (s := s) z.hz]; rfl, by omega, Bool.eq_true_of_not_eq_false hb⟩)⟩)
     exact Composed.fOf_ne_zero hb
 
-/-- **Every check up to a seen slot passes** (`Session.passes`): the earlier checks' slots are earlier
-(`guardSlotZ_mono`). The deployed `famPasses_of` at our table. -/
+/-- Every check up to a seen slot passes. -/
 theorem passesZ_of (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) {n : ℕ}
     (hn : ¬ RefBeforeZ s t c.2 n) (r : Fin 2) (p : Session.Phase) (h : guardSlotZ s t r.val p ≤ n) :
     Session.passes (fun _ : Fin 1 => (tabCZ s t z c).tab) (fun _ => (tabCZ s t z c).rep) 0 r p := by

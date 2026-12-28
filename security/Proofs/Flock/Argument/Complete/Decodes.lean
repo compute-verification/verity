@@ -5,15 +5,8 @@ import Proofs.Flock.Claims.Complete.Zk.Json.Decode
 /-!
 # The honest record decodes
 
-`record_decodes`: `Record.decode` reads Core's record of the honest run as the session its messages' bytes hold
-(`honestSess`). The record Core's verifier writes is, field by field and up to the order of
-keys, a deployed session's record (`JsonRT.recordList`) beside a coin tree (`record_same`), and on printable ASCII both
-are one text, so the deployed reader's proof (`JsonRT.decodeZk_ofFields`) reads it. What is new is the `Hello` with the
-run's nonce (`checkHello_at`) and the coin tree's root and key as the first message carries them (`checkRecord_at`), at
-which the masked record holds zeros.
-
-* `elementsJ_eq`: the record writes a message's elements as the honest prover reads them.
-* `pushed_eq`: the bytes the link digest covers are the messages' own.
+`record_decodes`: `Record.decode` reads the record Core's verifier writes of the honest run as the session its messages'
+bytes hold (`honestSess`), for a setting whose names and sample are printable ASCII.
 -/
 
 namespace FlockArgument
@@ -27,8 +20,6 @@ open Claims.Json (Same)
 open Lean (Json)
 open Rounds (Message)
 open private chunk roundL linkL from Proofs.Flock.Argument.Run.Record
-
-/-! ## Alike objects -/
 
 /-- Two objects of distinct keys with alike values at the same keys are alike, whatever the order they list them in. -/
 theorem same_mkObj {l₁ l₂ : List (String × Json)} (h₁ : Distinct l₁) (h₂ : Distinct l₂)
@@ -52,8 +43,6 @@ theorem same_mkObj {l₁ l₂ : List (String × Json)} (h₁ : Distinct l₁) (h
     obtain rfl := Option.some.inj hb
     exact hs
 
-/-! ## Elements and bytes -/
-
 /-- An element's record text is its sixteen bytes', most significant first. -/
 theorem hexJ_chunk {B : ByteArray} {i : ℕ} (hi : 16 * i + 16 ≤ B.size) :
     hexJ (chunk B i) = f128J (coinOf (Claims.toMsg B) i) := by
@@ -63,7 +52,7 @@ theorem hexJ_chunk {B : ByteArray} {i : ℕ} (hi : 16 * i + 16 ≤ B.size) :
   apply String.toList_inj.1
   rw [toHex_toList, hexOf_toList]
 
-/-- **The record writes a message's elements as the honest prover reads them.** -/
+/-- The record writes a message's elements as the honest prover reads them. -/
 theorem elementsJ_eq {B : ByteArray} {n : ℕ} (hB : B.size = 16 * n) :
     elementsJ B = .arr (((Array.range n).map (coinOf (Claims.toMsg B))).map f128J) := by
   unfold elementsJ
@@ -108,7 +97,7 @@ theorem toBytes_coinOf {B : ByteArray} {i : ℕ} (hi : 16 * i + 16 ≤ B.size) :
   rw [le64_u64OfLE (by omega), le64_u64OfLE (by omega), ByteArray.extract_append_extract]
   congr 1 <;> omega
 
-/-- **Elements pushed are the bytes they were read from.** -/
+/-- Elements pushed are the bytes they were read from. -/
 theorem pushed_eq (B : ByteArray) (a : ℕ) (acc : ByteArray) : ∀ n, 16 * (a + n) ≤ B.size →
     ((Array.range n).map fun j => coinOf (Claims.toMsg B) (a + j)).foldl _root_.Flock.F128.pushBytes acc =
       acc ++ B.extract (16 * a) (16 * (a + n))
@@ -121,8 +110,6 @@ theorem pushed_eq (B : ByteArray) (a : ℕ) (acc : ByteArray) : ∀ n, 16 * (a +
     show _ ++ (coinOf (Claims.toMsg B) (a + n)).toBytes = _
     rw [toBytes_coinOf (by omega), ByteArray.append_assoc, ByteArray.extract_append_extract]
     congr 2 <;> omega
-
-/-! ## The `Hello` with the run's nonce -/
 
 theorem hd_hex : ∀ n < 16, ((hd n).isDigit || (decide ('a' ≤ hd n) && decide (hd n ≤ 'f'))) = true := by decide
 
@@ -184,7 +171,7 @@ theorem good_helloAt {x : String} (y : String) (h : Claims.Json.Good (helloAt (.
   · rename_i hne
     exact hg k v (by rw [Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_insert hm, ite_eq_right hne]; exact hv)
 
-/-- **The verifier's check of the `Hello` returns the nonce put in it**, for a nonce of 64 hexadecimal digits. -/
+/-- The verifier's check of the `Hello` returns the nonce put in it, for a nonce of 64 hexadecimal digits. -/
 theorem checkHello_at {x hello : String} (hx : _root_.Flock.CoinTree.isHex 64 x = true)
     (hg : Claims.Json.Good (helloAt (.obj m) x)) (hc : canon (helloAt (.obj m) x) = .ok hello) :
     _root_.Flock.CoinTree.checkHello (.obj m) hello = .ok x := by
@@ -208,8 +195,6 @@ theorem checkHello_at {x hello : String} (hx : _root_.Flock.CoinTree.isHex 64 x 
   rfl
 
 end Hello
-
-/-! ## The coin tree as the first message carries it -/
 
 /-- The record's coin tree, at the bytes of the first message and the nonce. -/
 def treeL (s : Setting) (root key nonce : ByteArray) : List (String × Json) :=
@@ -235,8 +220,8 @@ theorem hexOf_get (b : ByteArray) (i : ℕ) (hi : i < b.size) (d : Char) :
   rw [hexOf_toList, List.getD_eq_getElem?_getD, key _ i (by simpa using hi)]
   rfl
 
-/-- **The verifier's check of the record's coin tree returns**, at a 32-byte nonce, a 64-byte root and a 256-byte key
-whose last bit is clear. -/
+/-- The verifier's check of the record's coin tree returns, at a 32-byte nonce, a 64-byte root and a 256-byte key whose
+last bit is clear. -/
 theorem checkRecord_at (s : Setting) {root key nonce : ByteArray} (hr : root.size = 64) (hk : key.size = 256)
     (hbit : ∀ h : 255 < key.size, key[255].toNat < 128) {cj : Json}
     (hs : Same (.mkObj (treeL s root key nonce)) cj) :
@@ -280,8 +265,6 @@ theorem checkRecord_at (s : Setting) {root key nonce : ByteArray} (hr : root.siz
   simp only [hb, Bool.not_true, Bool.false_eq_true, ite_false]
   exact ⟨_, rfl⟩
 
-/-! ## Core's record is a deployed session's, beside the coin tree -/
-
 section Record
 
 variable {s : Setting} {t : _root_.Flock.Stmt} {tg : _root_.Flock.Tags} (B : Stated tg s t)
@@ -308,7 +291,7 @@ theorem dg_eq (hello : String) (h : ByteArray → ByteArray) (b : ByteArray) :
   rw [show (plainSpec s hello).sha512Digests = true from digests B]
   rfl
 
-/-- What a record's bytes need for its elements to be whole: the messages' sizes, as their turns give them. -/
+/-- The messages' sizes, as their turns give them, at which the record's elements are whole. -/
 structure Whole (s : Setting) (m : Array ByteArray) : Prop where
   points : (m.getD 3 .empty).size = 16 * (2 * s.spec.mPts)
   values : m.getD 4 .empty = ⟨Array.replicate 32 0⟩
@@ -444,7 +427,7 @@ theorem linked_eq : lbOf (plainSpec s hello) #[m.getD 2 .empty] (ptsOf s.spec (c
   rw [hy, ByteArray.append_assoc (a := (plainSpec s hello).sigma ++ m.getD 2 .empty), hx]
   rfl
 
-/-- **Core's record is a deployed session's record beside the coin tree**, up to the order of keys and the sample's. -/
+/-- Core's record is a deployed session's record beside the coin tree, up to the order of keys. -/
 theorem record_same (hu : s.spec.unitSample = some (_root_.Flock.norm s.sample)) (p0 p1 : ByteArray) :
     Same (.mkObj (recordL s m #[p0, p1] hello))
       (.mkObj (recordList (plainSpec s hello) _root_.Flock.Sha512.hash #[m.getD 2 .empty]
@@ -509,8 +492,6 @@ theorem record_same (hu : s.spec.unitSample = some (_root_.Flock.norm s.sample))
 
 end Record
 
-/-! ## The honest run's messages -/
-
 section Honest
 
 variable {s : Setting} {t : _root_.Flock.Stmt} {tg : _root_.Flock.Tags} (B : Stated tg s t) {n : ByteArray} {run : Session}
@@ -532,7 +513,7 @@ theorem run_first : (runBytes s first ω n run).getD 1 .empty = bytesOf (some (f
   rfl
 
 include hfirst in
-/-- **The first message's bytes are a 64-byte root and a 256-byte key whose last bit is clear.** -/
+/-- The first message's bytes are a 64-byte root and a 256-byte key whose last bit is clear. -/
 theorem first_key : (bytesOf (some (first ++ [false]))).size = 320 ∧
     ∀ h : 319 < (bytesOf (some (first ++ [false]))).size, (bytesOf (some (first ++ [false])))[319].toNat < 128 := by
   have hl : (first ++ [false]).length = 8 * 320 := by rw [List.length_append, hfirst]; rfl
@@ -551,7 +532,7 @@ theorem first_key : (bytesOf (some (first ++ [false]))).size = 320 ∧
   exact key _ this
 
 include B in
-/-- **A run's messages are whole**, of their turns' sizes. -/
+/-- A run's messages have their turns' sizes. -/
 theorem run_whole : Whole s (runBytes s first ω n run) := by
   have hturn := turns_length (s := s)
   refine ⟨?_, ?_, fun r hr k hk => ?_⟩
@@ -574,7 +555,7 @@ theorem run_whole : Whole s (runBytes s first ω n run) := by
       (runByte_round ω hj).2, hc, bytesOf_size (n := 16 * ((rounds s)[r * s.schedule.plan.length + k]).2)
         (by rw [List.length_ofFn]; ring), hget]
 
-/-- **A recorded repetition has a round, each of 1 to 65,536 coins**, where the plan has one and its counts are. -/
+/-- A recorded repetition has a round, each of 1 to 65,536 coins, where the plan has one and its counts are. -/
 theorem recorded_ok {m : Array ByteArray} (h0 : 0 < s.schedule.plan.length)
     (hn : ∀ c ∈ s.schedule.plan, 1 ≤ c ∧ c ≤ 65536) (r : ℕ) :
     0 < (recordRounds s m r).size ∧ ∀ x ∈ recordRounds s m r, 1 ≤ x.n ∧ x.n ≤ 65536 ∧ x.coins.size = x.n := by
@@ -588,9 +569,8 @@ theorem recorded_ok {m : Array ByteArray} (h0 : 0 < s.schedule.plan.length)
     omega
 
 include B hfirst in
-/-- **The record of a session's run decodes** as the session its messages hold (`recordSess`), in either mode: for a
-setting whose names and sample are printable ASCII, a 32-byte nonce, a non-empty root in the session's link message and
-a plan of rounds of 1 to 65,536 coins. -/
+/-- The record of a session's run decodes as the session its messages hold, in either mode: for a setting whose names
+and sample are printable ASCII, a 32-byte nonce, a non-empty root and a plan of rounds of 1 to 65,536 coins. -/
 theorem record_decodes_run (V : Written tg s) (hsize : n.size = 32) {b : ByteArray} (hb : run.root = some b)
     (hpos : 0 < b.size) (hp0 : 0 < s.schedule.plan.length) (hpn : ∀ c ∈ s.schedule.plan, 1 ≤ c ∧ c ≤ 65536)
     (p0 p1 : ByteArray) :
@@ -607,12 +587,10 @@ theorem record_decodes_run (V : Written tg s) (hsize : n.size = 32) {b : ByteArr
   generalize runBytes s first ω n run = m at *
   obtain ⟨own, kvs, hown, hm, hkv, hco, hg⟩ := B.hello_obj
   obtain ⟨hU, hsample⟩ := B.sample_ok
-  -- the `Hello`
   have hg' := good_helloAt hm hkv hco (hexOf (m.getD 0 .empty)) hg
   obtain ⟨hello, hc, -⟩ := canon_ok _ hg'
   have hnonce : _root_.Flock.CoinTree.isHex 64 (hexOf (m.getD 0 .empty)) = true := isHex_hexOf (by
     rw [h0, hsize])
-  -- the text
   have hp := printable_recordL B V m #[p0, p1] (canon_printable hc)
   have hs := record_same B W hello hU p0 p1
   have hgR := hs.good (good_recordL s m #[p0, p1] hello B.good)
@@ -624,7 +602,6 @@ theorem record_decodes_run (V : Written tg s) (hsize : n.size = 32) {b : ByteArr
   rw [hwrite, FlockComplete.printJ_same hs]
   show _root_.Flock.Record.decode s.spec _ = _
   rw [← _root_.Flock.With.decodeWith_std]
-  -- the coin tree
   obtain ⟨j, hj, hjs⟩ := parse_print _ hgR
   have hdist : Distinct (recordList (plainSpec s hello) _root_.Flock.Sha512.hash #[m.getD 2 .empty]
       (ptsOf s.spec (coinOf (Claims.toMsg (m.getD 3 .empty)))) #[recordRounds s m 0, recordRounds s m 1] #[p0, p1] ++
@@ -660,14 +637,13 @@ theorem record_decodes_run (V : Written tg s) (hsize : n.size = 32) {b : ByteArr
     · exact hrec 0
     · exact hrec 1
 
-/-- A nonce is 32 bytes. -/
 theorem fitBytes_size (b : ByteArray) : (FlockComplete.fitBytes 32 b).size = 32 := by
   unfold FlockComplete.fitBytes
   rw [ByteArray.size_append, ByteArray.size_extract]
   simp only [ByteArray.size, Array.size_replicate]
   omega
 
-/-- **The plain plan has a round, each of 1 to 65,536 coins.** -/
+/-- Flock's plan has a round, each of 1 to 65,536 coins. -/
 theorem plan_ok (B : Built s t) (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (ω : Live s) :
     0 < s.schedule.plan.length ∧ ∀ c ∈ s.schedule.plan, 1 ≤ c ∧ c ≤ 65536 := by
   obtain ⟨t', h, hrr⟩ := honestRep_ok B w ρ ω 0
@@ -691,8 +667,8 @@ theorem plan_ok (B : Built s t) (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) 
     have := hok.2 y (Array.mem_toList_iff.1 hy)
     omega
 
-/-- **The honest record decodes** as the session its messages hold, for a setting whose
-names and sample are printable ASCII. -/
+/-- The honest record decodes as the session its messages hold, for a setting whose names and sample are printable
+ASCII. -/
 theorem record_decodes (B : Built s t) (V : Served s) :
     ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ ω : Live s,
       (honestRecord s t w ρ ω first >>= _root_.Flock.Record.decode s.spec) = .ok (honestSess s t w ρ ω first) :=

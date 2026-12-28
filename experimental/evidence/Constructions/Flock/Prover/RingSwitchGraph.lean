@@ -14,7 +14,7 @@ open Verity.Flock.Argument.Verifier (Reducing transposed switchedBy)
 variable {C : Type} (ch : Channel C) (send : Sends)
 
 inductive SwitchWire where
-  | talk | table | reduced | extras | prior | own | unit | claims | vectors | betas | points | drawn | gamma | switched
+  | talk | table | reduced | extras | prior | own | unit | claims | vectors | betas | points | gamma | switched
   | claim | vector | sent | coins | beta
   deriving DecidableEq
 
@@ -29,12 +29,12 @@ def claimFlow (k : Nat) : Flow (Kind.type C) SwitchWire Switching :=
   Flow.bind .vector (.binary "switched vector" .table .claim .elements fun (tr : Table) (c : Claim) =>
     pure (switchVec tr c)) #v[.table,.claim] <|
   Flow.bind .sent (.unary "send vector" .elements .elements fun (s : Array F128) => pure (send.vector k s)) #v[.vector] <|
-  Flow.bind .drawn (.binary "switch coins" .elements .talk .drawnElements fun (s : Array F128) (a : Talk C) =>
+  Flow.bind2 manyDrawn .coins .talk "coins"
+    (.binary "switch coins" .elements .talk .drawnElements fun (s : Array F128) (a : Talk C) =>
     go (switchCoins ch s) a) #v[.sent,.talk] <|
-  split "coins" .drawnElements .elements (fun r => r.1.1) after_ .drawn .coins .talk <|
   Flow.bind .beta (.binary "transposed value" .elements .elements .element fun (coins s : Array F128) =>
     pure (transposed coins s)) #v[.coins,.sent] <|
-  Flow.bind .vectors (.binary "record vector" .vectors .elements .vectors fun (ss : Array (Array F128))
+  Flow.bind .vectors (.binary "record vector" .rows .elements .rows fun (ss : Array (Array F128))
     (s : Array F128) => pure (ss.push s)) #v[.vectors,.sent] <|
   Flow.bind .betas (.binary "extend values" .elements .element .elements fun (bs : Array F128) (b : F128) =>
     pure (bs.push b)) #v[.betas,.beta] <|
@@ -44,17 +44,10 @@ def claimFlow (k : Nat) : Flow (Kind.type C) SwitchWire Switching :=
   .ret fun | .vectors => .vectors | .betas => .betas | .points => .points | .talk => .talk
 
 def switching (r : (Switches × Transcript) × C) : Switching → Val (Kind.type C)
-  | .vectors => ⟨.vectors,r.1.1.1⟩
+  | .vectors => ⟨.rows,r.1.1.1⟩
   | .betas => ⟨.elements,r.1.1.2.1⟩
   | .points => ⟨.switches,r.1.1.2.2⟩
   | .talk => ⟨.talk,after_ r⟩
-
-def switchReads : SwitchWire → Switching ⊕ SwitchWire
-  | .vectors => .inl .vectors
-  | .betas => .inl .betas
-  | .points => .inl .points
-  | .talk => .inl .talk
-  | w => .inr w
 
 def switchCarry : Switching → SwitchWire
   | .vectors => .vectors | .betas => .betas | .points => .points | .talk => .talk
@@ -65,9 +58,9 @@ def switchLeaves : SwitchWire → Option Switching
 theorem claim_eval (truth : Val (Kind.type C) → Option Bool) (k : Nat) (tr : Table) (claims : Array Claim)
     (now : (Switches × Transcript) × C) (x : SwitchWire → Val (Kind.type C)) (hr : x .table = ⟨.table,tr⟩)
     (hc : x .claims = ⟨.claims,claims⟩) :
-    Flow.eval truth (claimFlow ch send k) (Sum.elim (switching now) x ∘ switchReads) =
+    Flow.eval truth (claimFlow ch send k) (Sum.elim (switching now) x ∘ fed switchLeaves) =
       switching <$> go (switchClaim ch send tr claims k now.1.1) (after_ now) := by
-  evaluate [claimFlow,split,switchReads,switching,Sum.elim_inl,Sum.elim_inr,hr,hc,switchClaim,go_bind,go_pure]
+  evaluate [claimFlow,Flow.eval_bind2,fed,switchLeaves,switching,Sum.elim_inl,Sum.elim_inr,hr,hc,switchClaim,go_bind,go_pure]
   refine bind_congr fun d => congrArg Except.ok ?_
   funext w
   cases w <;> rfl
@@ -92,14 +85,13 @@ def switchFlow (st : Reducing) (full : RankTest) (links : Nat) : Flow (Kind.type
     pure (claimsOf st r extras)) #v[.reduced,.extras] <|
   Flow.bind .talk (.unary "batch label" .talk .talk fun (a : Talk C) =>
     after_ <$> go (liftTM (label "flock-pcs-open-batch-v0")) a) #v[.talk] <|
-  Flow.bind .vectors (.const "no vectors" .vectors (pure #[])) #v[] <|
+  Flow.bind .vectors (.const "no vectors" .rows (pure #[])) #v[] <|
   Flow.bind .betas (.const "no values" .elements (pure #[])) #v[] <|
   Flow.bind .points (.const "no points" .switches (pure #[])) #v[] <|
-  Flow.rounds (n := 2 + links) (fun k => claimFlow ch send k.val) switchReads switchCarry switchLeaves <|
-  Flow.bind .drawn (.unary "batching coins" .talk .drawnElements fun (a : Talk C) => go (sampleVec ch (2 + links)) a)
-    #v[.talk] <|
-  split "gamma" .drawnElements .elements (fun r => r.1.1) after_ .drawn .gamma .talk <|
-  Flow.bind .switched (.quaternary "batched claim" .vectors .elements .elements .switches .switched
+  Flow.rounds (n := 2 + links) (fun k => claimFlow ch send k.val) (fed switchLeaves) switchCarry switchLeaves <|
+  Flow.bind2 manyDrawn .gamma .talk "gamma"
+    (.unary "batching coins" .talk .drawnElements fun (a : Talk C) => go (sampleVec ch (2 + links)) a) #v[.talk] <|
+  Flow.bind .switched (.quaternary "batched claim" .rows .elements .elements .switches .switched
     fun (ss : Array (Array F128)) (gamma betas : Array F128) (ps : Array (Array F128 × Array F128)) =>
       pure (ss,switchedBy (2 + links) gamma betas ps)) #v[.vectors,.gamma,.betas,.points] <|
   .ret fun | .switched => .switched | .talk => .talk
@@ -123,7 +115,7 @@ theorem switchFlow_eval (truth : Val (Kind.type C) → Option Bool) (st : Reduci
     _ _ _ _ _ _ (((#[],#[],#[]),t.1.2),t.2) (by funext w; cases w <;> rfl)
     (fun k r' => claim_eval ch send truth _ tr _ r' _ (by exact ht) rfl)]
   refine bind_congr fun now => ?_
-  evaluate [split,switchLeaves,switching,go_bind,go_pure]
+  evaluate [Flow.eval_bind2,switchLeaves,switching,go_bind,go_pure]
   refine bind_congr fun gamma => congrArg Except.ok ?_
   funext w
   cases w <;> rfl
@@ -134,13 +126,13 @@ def claimNames : List String :=
     "extend values","extend points"]
 
 theorem claim_names (k : Nat) : Flow.names (claimFlow ch send k) = claimNames := by
-  simp only [claimFlow,split,names_bind,names_ret,claimNames,Step.unary,Step.binary,Step.ternary]
+  simp only [claimFlow,Flow.bind2,names_bind,names_ret,claimNames,Step.unary,Step.binary,Step.ternary]
 
 theorem switch_names (st : Reducing) (full : RankTest) (links : Nat) :
     Flow.names (switchFlow ch send st full links) =
     ["claim points","rank check","claims","batch label","no vectors","no values","no points"] ++
     (List.replicate (2 + links) claimNames).flatten ++ ["batching coins","gamma","talk","batched claim"] := by
-  simp only [switchFlow,split,names_bind,names_ret,names_rounds _ _ _ _ _ _ fun _ => claim_names ch send _,
+  simp only [switchFlow,Flow.bind2,names_bind,names_ret,names_rounds _ _ _ _ _ _ fun _ => claim_names ch send _,
     Step.unary,Step.binary,Step.quaternary,Step.const,List.cons_append,List.nil_append]
 
 /-- **The phase's work**: 11 steps, and 10 a claim. -/

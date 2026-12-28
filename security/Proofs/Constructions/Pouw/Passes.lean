@@ -349,18 +349,19 @@ theorem AcceptedRun.stated {B : Boundary} (r : AcceptedRun B P select) : ∀ p �
 /-- **Every retained pass's salt is the declaration's and the first challenge's.** In an accepted run of any number
 of passes whose declaration holds a version-2 record `w`, every pass commits exactly the fixed operands `w` registers,
 under the registered roots, and its salt is `declaredSalt` of the challenge's coins and `w`; or the run exhibits one
-of three collisions: two messages hashed in checking the salt coin's openings (`CoinCollision`, SHA-512); two passes'
-different fixed operands' roots with one salt (`SaltCollision`, `saltOf`); two passes' different sets of roots with one
-fold (`FoldCollision`, `weightsRoot`). One execution; nothing is assumed of the prover or the run. -/
+of three collisions, each data of the run: the salt coin's opening a manifest of the run states colliding with the
+challenge's (`CoinBreak`, SHA-512); two passes' different fixed operands' roots with one salt (`SaltCollision`,
+`saltOf`); two passes' different sets of roots with one fold (`FoldCollision`, `weightsRoot`). One execution; nothing
+is assumed of the prover or the run. -/
 theorem AcceptedRun.salt_declared (r : AcceptedRun Boundary.bytes P select) {k : Coins}
     (hk : (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k) {w : Json}
     (hw : r.declared.window = some w) (version : wVersion w = .ok W_VERSION) :
     (∀ p ∈ r.passes, p.weightRoots.Perm (declaredRoots w) ∧ declaredSalt k w = .ok p.salt) ∨
-      (∃ p ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)) ∨
+      r.CoinBreak k ∨
       (∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∨
       ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots := by
   have stated := r.stated
-  by_cases c1 : ∃ p ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)
+  by_cases c1 : r.CoinBreak k
   · exact .inr (.inl c1)
   by_cases c2 : ∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot
   · exact .inr (.inr (.inl c2))
@@ -422,7 +423,7 @@ theorem salt_of_declaration_passes {r r' : AcceptedRun Boundary.bytes P select} 
     (hw : r.declared.window = some w) (hw' : r'.declared.window = some w) (version : wVersion w = .ok W_VERSION) :
     (∀ p ∈ r.passes, ∀ p' ∈ r'.passes, p.salt = p'.salt) ∨
       ∃ ρ : AcceptedRun Boundary.bytes P select, (ρ = r ∨ ρ = r') ∧
-        ((∃ p ∈ ρ.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)) ∨
+        (ρ.CoinBreak k ∨
           (∃ p ∈ ρ.passes, ∃ q ∈ ρ.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∨
           ∃ p ∈ ρ.passes, ∃ q ∈ ρ.passes, FoldCollision p.weightRoots q.weightRoots) := by
   rcases r.salt_declared hk hw version with h | col
