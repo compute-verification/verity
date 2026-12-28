@@ -33,11 +33,12 @@ Where the graph's order of messages is not what the deployed check and its live 
 * **B1, the challenges in one message.** The seed carries all six windows' challenges, before the first root. In the
   deployed session window `t`'s challenge is released at window `t − 1`'s boundary (`Session.boundary`,
   `Verifier.withCoin`), at least a window's length after the one before: the graph's prover holds every challenge when it
-  sends its first root.
+  sends its first root, so here the graph gives the prover more information than the deployed order.
 * **B2, the closing coins after every root.** The position carries all six windows' closing coins, after the receipt. The
   deployed check takes window `t`'s close before window `t + 1`'s roots, and the live attester sends it there, after
   window `t + 1`'s first root (`p2_parties.py`, `_rooted`, `_close`): the deployed prover may choose window `t + 1`'s roots
-  knowing window `t`'s sample; the graph's can't. `liveRun` rests on this.
+  knowing window `t`'s sample; the graph's can't, so here the graph gives the prover less information, and what is proved
+  on the graph (`liveRun`, `sampling_graph`) does not cover the deployed order.
 * **B3, many seeds from one challenge.** Pass `i`'s seed is `SHA-512(SEED_DOMAIN ‖ c_t ‖ i ‖ root_(t, i−1))` (`Poub.seed`,
   `WindowRecord.seedOf`), the root before the window's first pass the previous window's last or the registration's digest
   (`State.record`): the check derives each pass's seed from the challenge and roots the prover sent after it.
@@ -48,7 +49,8 @@ Where the graph's order of messages is not what the deployed check and its live 
   (`Measurement.sign`), its closes after every window's roots (`logOf`'s order, which the check accepts: `Example.lean`).
 * **B6, the clock at the test.** The check reads each event's clock reading from the log (`Session.receive`'s `late`,
   `Session.close`'s final-or-past-deadline, `Session.boundary`'s window length). Here they are the attester's measurement
-  at its test, which nothing in the graph ties to when each message arrived.
+  at its test, which nothing in the graph ties to when each message arrived: the graph does not express that a message
+  arrived before the next was released, such as a window's roots before the next challenge or before the deadline.
 * **B7, the session declared.** The prover's request, which the check holds to `P2Session.SESSION`, and the trusted keys
   are the declaration's, not messages.
 -/
