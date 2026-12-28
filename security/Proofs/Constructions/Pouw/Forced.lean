@@ -148,24 +148,57 @@ theorem AcceptedRun.oneOperand (r : AcceptedRun B select) {w : Lean.Json} (hw : 
     (version : wVersion w = .ok W_VERSION) : OneOperand r.passes :=
   oneOperand_of_tie r.decoded.planned hw version
 
+/-! ## The solved set -/
+
+section Solved
+
+variable {Q R S : Type} (H : Q → R) (s : S) (passes : List Pass) (U : _root_.Pouw.PearlC.Workload)
+  (τ : _root_.Pouw.PearlC.Trace)
+
+/-- A problem is solved by the values `U`, `τ`: its tile is good at them (`GoodCell`). -/
+def Problem.Solved (q : Problem) : Prop :=
+  GoodCell (fun _ : S => runSalt passes) (runRoot passes) H s passes U τ q.tile
+
+open Classical in
+/-- **The solved problems**: those of the passes' problems the values solve. -/
+noncomputable def solved : List Problem :=
+  ((cells passes).filter fun c => GoodCell (fun _ : S => runSalt passes) (runRoot passes) H s passes U τ c).map Problem.mk
+
+theorem mem_solved {q : Problem} (h : q ∈ solved H s passes U τ) : q.tile ∈ cells passes ∧ q.Solved H s passes U τ := by
+  obtain ⟨c, hc, rfl⟩ := List.mem_map.1 h
+  have := List.mem_filter.1 hc
+  exact ⟨this.1, by simpa [Problem.Solved] using this.2⟩
+
+/-- The scalar summary of a set of problems: the number `n` is at most `1 − 1/400` of their multiply-accumulates. -/
+def Covers (set : List Problem) (n : ℕ) : Prop :=
+  (n : ℚ) ≤ (1 - share) * (set.map fun q => (cellMacs q.tile : ℚ)).sum
+
+theorem covers_solved {n : ℕ} :
+    Covers (solved H s passes U τ) n ↔ CreditClaim (fun _ : S => runSalt passes) (runRoot passes) H s passes U τ n := by
+  simp [Covers, solved, CreditClaim, List.map_map, Function.comp_def]
+
+end Solved
+
 /-- **The scalar summary, for any set of runs with one ticket.** Fix a prover, the declaration and the salt, and let the sample vary: `runs` are its
-accepted runs. With `r₀` any one of them, its fixed operands one each (`OneOperand`), the problems are `r₀.problems`, the values behind
-the ticket are those all the runs' openings show (`Answers.workload`, `Answers.trace`), and a problem is solved when its
-tile is good at them (`GoodCell`). Over a uniform sample, a run publishes more than `1 − 1/400` of the solved problems'
-multiply-accumulates with probability at most `DELTA` (1/100), or two of the prover's openings collide (`Rewound`). -/
+accepted runs. With `r₀` any one of them, its fixed operands one each (`OneOperand`), there is a set of problems, fixed
+by the values behind the ticket and so before the sample, each a problem of the ticket and solved at those values, such
+that over a uniform sample a run publishes a number the set does not cover with probability at most `DELTA` (1/100), or
+two of the prover's openings collide (`Rewound`). -/
 theorem forced_of_ticketFirst {Q R S : Type} (H : Q → R) (s : S) (first : TicketFirst runs) {r₀ : AcceptedRun B select} (h₀ : runs r₀)
     (one : OneOperand r₀.passes) :
-    pr (fun c : Sample r₀.passes r₀.statement.draws => ∃ r n, runs r ∧ r.Published c n ∧
-        ¬ CreditClaim (fun _ : S => runSalt r₀.passes) (runRoot r₀.passes) H s r₀.passes
-          (answers runs r₀.passes r₀.statement.draws).workload (answers runs r₀.passes r₀.statement.draws).trace n) ≤
-        (DELTA : ℝ) ∨
-      Rewound (answers runs r₀.passes r₀.statement.draws) := by
-  refine (published_answers (answers runs r₀.passes r₀.statement.draws) H s ?_).imp_left
+    ∃ set : List Problem,
+      (∀ q ∈ set, q ∈ r₀.problems ∧ q.Solved H s r₀.passes (answers runs r₀.passes r₀.statement.draws).workload
+        (answers runs r₀.passes r₀.statement.draws).trace) ∧
+      (pr (fun c : Sample r₀.passes r₀.statement.draws => ∃ r n, runs r ∧ r.Published c n ∧ ¬ Covers set n) ≤
+          (DELTA : ℝ) ∨
+        Rewound (answers runs r₀.passes r₀.statement.draws)) := by
+  refine ⟨solved H s r₀.passes _ _, fun q hq => ⟨List.mem_map.2 ⟨q.tile, (mem_solved H s _ _ _ hq).1, rfl⟩,
+    (mem_solved H s _ _ _ hq).2⟩, ?_⟩
+  refine (published_answers (answers runs r₀.passes r₀.statement.draws) H s fun _ _ _ _ _ _ _ => one).imp_left
     (le_trans (_root_.Pouw.pr_mono ?_))
-  · exact fun _ _ _ _ _ _ _ => one
-  · rintro c ⟨r, n, hr, ⟨hpub, hpicks⟩, hn⟩
-    exact ⟨n, r.input, r.opener, ⟨r, hr, rfl, rfl⟩,
-      ⟨r.decoded.plan, r.decoded.planned, congrArg Statement.draws (first.statement hr h₀), first.passes hr h₀, hpub, hpicks⟩,
-      hn⟩
+  rintro c ⟨r, n, hr, ⟨hpub, hpicks⟩, hn⟩
+  exact ⟨n, r.input, r.opener, ⟨r, hr, rfl, rfl⟩,
+    ⟨r.decoded.plan, r.decoded.planned, congrArg Statement.draws (first.statement hr h₀), first.passes hr h₀, hpub, hpicks⟩,
+    fun h => hn ((covers_solved H s _ _ _).2 h)⟩
 
 end Verity.Constructions.Pouw

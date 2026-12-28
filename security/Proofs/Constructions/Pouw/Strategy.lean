@@ -71,14 +71,9 @@ variable {Q R S : Type} (H : Q → R) (s : S) (r₀ : AcceptedRun B select)
 abbrev table : Answers r₀.passes r₀.statement.draws :=
   Pouw.answers (σ.runs (B := B) (select := select) d salt) r₀.passes r₀.statement.draws
 
-/-- **A solved problem**: its tile is good at the values all of the strategy's openings show. -/
-def Solved (c : Problem) : Prop :=
-  GoodCell (fun _ : S => runSalt r₀.passes) (runRoot r₀.passes) H s r₀.passes (σ.table d salt r₀).workload
-    (σ.table d salt r₀).trace c.tile
-
 /-- **The solved set**, of the problems the ticket poses. It is a function of the strategy, the declaration and the salt:
 no sample enters it. -/
-def solved : Set Problem := {c | c ∈ r₀.problems ∧ σ.Solved d salt H s r₀ c}
+def solved : Set Problem := {c | c ∈ r₀.problems ∧ c.Solved H s r₀.passes (σ.table d salt r₀).workload (σ.table d salt r₀).trace}
 
 /-- The unsolved problems, by their positions among the tickets. -/
 noncomputable def unsolved : Finset ℕ :=
@@ -89,7 +84,7 @@ theorem mem_unsolved {u : ℕ} :
     u ∈ σ.unsolved d salt H s r₀ ↔ ∃ c, r₀.problems[u]? = some c ∧ c ∉ σ.solved d salt H s r₀ := by
   classical
   simp only [unsolved, badTiles, Finset.mem_filter, Finset.mem_range, AcceptedRun.problems, List.getElem?_map, solved,
-    Set.mem_setOf_eq, Solved, Option.map_eq_some_iff, List.mem_map]
+    Set.mem_setOf_eq, Problem.Solved, Option.map_eq_some_iff, List.mem_map]
   constructor
   · rintro ⟨-, c, hc, hbad⟩
     exact ⟨⟨c⟩, ⟨c, hc, rfl⟩, fun h => hbad h.2⟩
@@ -122,14 +117,17 @@ theorem forced (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r₀ : 
     ⟨r.decoded.plan, r.decoded.planned, congrArg Statement.draws (first.statement hr h₀), first.passes hr h₀, hpub,
       hpicks⟩, (congrArg Statement.testInstance (first.statement hr h₀)).trans served, r.decoded.planned, hn⟩
 
-/-- **The scalar summary** of `forced`: the published number exceeds `1 − 1/400` of the solved problems'
-multiply-accumulates with probability at most `DELTA`, or two of the strategy's openings collide. -/
+/-- **The scalar summary** of `forced`: a set of the ticket's problems, each solved at the values the strategy's openings
+show, covers the published number (`Covers`: it is at most `1 − 1/400` of the set's multiply-accumulates) but with
+probability at most `DELTA`, or two of the strategy's openings collide. -/
 theorem forced_credit (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r₀ : AcceptedRun B select}
     (h₀ : σ.runs d salt r₀) (one : OneOperand r₀.passes) :
-    pr (fun c : Sample r₀.passes r₀.statement.draws => ∃ (r : AcceptedRun B select) (n : ℕ), σ.runs d salt r ∧ r.Published c n ∧
-        ¬ CreditClaim (fun _ : S => runSalt r₀.passes) (runRoot r₀.passes) H s r₀.passes (σ.table d salt r₀).workload
-          (σ.table d salt r₀).trace n) ≤ (DELTA : ℝ) ∨
-      Rewound (σ.table d salt r₀) :=
+    ∃ set : List Problem,
+      (∀ q ∈ set, q ∈ r₀.problems ∧
+        q.Solved H s r₀.passes (σ.table d salt r₀).workload (σ.table d salt r₀).trace) ∧
+      (pr (fun c : Sample r₀.passes r₀.statement.draws => ∃ (r : AcceptedRun B select) (n : ℕ),
+          σ.runs d salt r ∧ r.Published c n ∧ ¬ Covers set n) ≤ (DELTA : ℝ) ∨
+        Rewound (σ.table d salt r₀)) :=
   forced_of_ticketFirst H s (σ.ticketFirst d salt) h₀ one
 
 end Verity.Constructions.Pouw
