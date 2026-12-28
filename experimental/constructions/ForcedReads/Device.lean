@@ -102,7 +102,8 @@ def Device.decodes (M : Fin (N*n) → Fin Q) (sent : List Nat) (σ : Fin (N*n)) 
 
 /-- **The writer's data are words.** For each pair of `opens` not credited, the write its data is of is
     the writer's on every memory of the family, with K-bit data, or on none (then the data is the
-    device's own word, the same over the family). On the prover's form, not on its computation. -/
+    device's own word, the same over the family). The first half holds of the run's writer
+    (`timed_of_run`); the K-bit half (`YoungData`) restricts what earlier passes put out. -/
 def YoungWriter (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool) (K : Nat) : Prop :=
   ∀ σ ∈ dev.opens, credit σ = false → (∀ M ∈ family, dev.prior M (origin events (σ.val % n)) = none) ∨
     ∀ M ∈ family, ∃ p, dev.prior M (origin events (σ.val % n)) = some p ∧ p.1 < 2^K
