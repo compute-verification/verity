@@ -96,6 +96,8 @@ ends in `_graph`.
   two graph files are roots of their own, which this module does not import.
 * `TwoStage/Play.lean`: the two-stage run's headlines on Core's execution for any strategy (`two_stage_run_play`,
   `two_stage_run_25_play`, `two_stage_run_unexplained_play`), a root of its own.
+* `Complete/Play.lean`: completeness on Core's execution (`complete_of_fitted_play`), with the honest prover read
+  from its turn's arguments (`honestArgs`); a root of its own.
 * `Graph.lean`: the headlines at graph execution, each from its numbered counterpart: `sound_of_setting_graph` and
   `knowledge_sound_of_setting_graph` (through `Security.KnowledgeSound.execution`: the extractor reruns the graph and
   reads each run's record).
