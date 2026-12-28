@@ -1,8 +1,7 @@
 # Constructions
 
-One library per construction, so that many can be tried. Each depends only on Core (this package),
-holds no Mathlib, shares no Lean with another construction, and builds in
-seconds. `ForcedReads/` was the first; copy its shape.
+One library per construction, so that many can be tried. Each depends only on Core (this package) and on
+`Common/`, holds no Mathlib, imports no other construction, and builds in seconds. `ForcedReads/` was the first; copy its shape.
 
 ## The constructions
 
@@ -55,6 +54,14 @@ In reading order, each with one job and a header of two to five lines saying wha
   count over a run of passes; `Pass.lean`, one pass counted; `Runs.lean`, the headline's hypotheses read off the run; `Resealed.lean`, the headline under the resealing rules; `Earlier.lean`, H at an earlier
   pass's seed charged as a load; `Charged.lean`, the headline for a device answered there by the run's H; `Writers.lean`, the writer of a pass in a run;
   `Point.lean`, the parameter point; `Complete.lean`, the honest device accepted at every size; `Satisfiable.lean`, the hypotheses holding together; `Figures.lean`, its figures in a reader's units).
+
+`Common/` is no construction: it holds what two or more of them need and Core lacks, each stated once.
+`Words.lean` is numbers on the wire and what is read back; `Chain.lean` turns one after another as a graph
+of Core's, and its run against any prover; `Count.lean` counts over products, sequences and functions, and
+the digits of a number as a uniform sample; `Commit.lean` a commitment opened at a position and an
+attester's signature. **A library defines only what is specific to its construction.** What Core or
+`Common/` has is used from there, under its name; what a second library comes to need moves to `Common/`,
+and the first one's copy goes.
 
 Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One
 namespace, `Constructions.Name` (module `constructions.Name`). A definition or theorem stays only while a final statement, the entry or an instance reads
