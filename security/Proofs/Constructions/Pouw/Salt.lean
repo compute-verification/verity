@@ -20,9 +20,11 @@ open _root_.Pouw (pr)
 open _root_.Pouw.PearlPlus.Sample
 
 /-- **`load` ties a pass's salt to the epoch's salt coin**: under an in-process challenger's commitment `c`, the pass's
-salt is `epochSalt` of an opening against `c` after the pass's fixed operands' root. -/
+salt is `epochSalt` of an opening against `c` after the pass's fixed operands' root, which is the fold of the roots the
+pass states. -/
 theorem load_salt {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load coins man = .ok p) :
-    ∀ c, coins = .inproc c → ∃ o, epochSalt c o p.weightsRoot = .ok (.ok p.salt) := by
+    (∀ c, coins = .inproc c → ∃ o, epochSalt c o p.weightsRoot = .ok (.ok p.salt)) ∧
+      PouwCommit.weightsRoot p.weightRoots = .ok p.weightsRoot := by
   unfold load at h
   obtain ⟨u0, hman, h⟩ := bind_ok h
   cases hd : passesDistinct [man] with
@@ -84,9 +86,12 @@ theorem load_salt {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load co
   · cases h
   dsimp (config := { zeta := false }) only [jws] at h
   extract_lets -underBinder jwr at h
-  obtain ⟨weightsRoot, h⟩ : ∃ r, jwr r = .ok p := by
+  obtain ⟨weightsRoot, hwr, h⟩ : ∃ r, PouwCommit.weightsRoot roots = .ok r ∧ jwr r = .ok p := by
     split at h
-    · obtain ⟨o', ho', h⟩ := bind_ok h; cases ho'; exact ⟨_, h⟩
+    · rename_i hw
+      obtain ⟨o', ho', h⟩ := bind_ok h
+      cases ho'
+      exact ⟨_, hw, h⟩
     · cases h
   dsimp (config := { zeta := false }) only [jwr] at h
   extract_lets -underBinder jsalt at h
@@ -141,7 +146,7 @@ theorem load_salt {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load co
   · cases h
   have hp : pp = p := Except.ok.inj h
   subst hp
-  exact hsalt
+  exact ⟨hsalt, hwr⟩
 
 /-- Two different messages with one SHA-512 digest, each hashed in checking an opening of an epoch's salt coin. -/
 def CoinCollision (epoch : ℕ) (o o' : CoinOpening) : Prop :=
@@ -183,7 +188,7 @@ def Coins.saltAt (k : Coins) (weightsRoot : ByteArray) : Except String ByteArray
 theorem load_salt_tied {k : Coins} (h32 : k.salt.size = 32) (h192 : k.saltHiding.size = 192) {man : Lean.Json}
     {p : Pass} (h : load (.inproc (k.commitment 0)) man = .ok p) :
     k.saltAt p.weightsRoot = .ok p.salt ∨ ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot) := by
-  obtain ⟨o, ho⟩ := load_salt h _ rfl
+  obtain ⟨o, ho⟩ := (load_salt h).1 _ rfl
   obtain ⟨hopen, hs⟩ := epochSaltAccepts _ _ _ _ ho
   rcases coinBinding _ o (k.opening 0 p.weightsRoot) "salt" _ _ (coinAccepts_complete _ _ _ _ hopen)
     (k.opens 0 _ h32 h192) with e | col
