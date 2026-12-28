@@ -74,9 +74,31 @@ def turnsFrom (seen : List Nat) (start : Nat) (earlier : ∀ a ∈ seen, a < sta
 def closing (check : List Rounds.Message → Bool) (k : Nat) : Dataflow (Action Ask) WireFn (Fin k) Unit :=
   readAt (List.range k) (fun _ h => List.mem_range.mp h) (.test "verifier" check) (.ret fun _ => Fin.last k)
 
+/-- The wires of the next scope: the earlier ones, then the new result. -/
+def wired {S : Type} {k : Nat} (w : Fin k → S) (j : Fin (k+1)) : S ⊕ Unit :=
+  if h : j.val < k then .inl (w ⟨j.val,h⟩) else .inr ()
+
+/-- `readAt` in any scope: `w` names the earlier results there. -/
+def readWired {I : Inputs} {k : Nat} {S O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
+    (a : Action I deps.length) (w : Fin k → S) (rest : Dataflow (Action I) WireFn (S ⊕ Unit) O) :
+    Dataflow (Action I) WireFn S O :=
+  let args : Vector (Fin k) deps.length := ⟨(deps.attach.map fun j => (⟨j.1,early j.1 j.2⟩ : Fin k)).toArray,by simp⟩
+  .apply a (fun j => w (args.get j)) rest
+
+/-- `turnsFrom` closed by `closing check`, as the same graph built with
+    each wire named once: a wire read costs its depth, where a chain of
+    `step`s renames the whole continuation at every step. -/
+def turnsWired (seen : List Nat) (start : Nat) (earlier : ∀ a ∈ seen, a < start) (check : List Rounds.Message → Bool) :
+    (i : Nat) → {S : Type} → (Fin (start+i) → S) → List Turn → Dataflow (Action Ask) WireFn S Unit
+  | i, _, w, [] =>
+    readWired (List.range (start+i)) (fun _ h => List.mem_range.mp h) (.test "verifier" check) w (.ret fun _ => .inr ())
+  | i, _, w, t :: ts =>
+    readWired (t.reads seen start i) (t.reads_lt earlier i) (t.action start i) w
+      (turnsWired seen start earlier check (i+1) (wired w) ts)
+
 /-- The turns, then one verdict over all their messages. -/
 def graphOf (turns : List Turn) (check : List Rounds.Message → Bool) : Graph Ask 0 :=
-  turnsFrom [] 0 (fun _ h => nomatch h) 0 turns (closing check)
+  turnsWired [] 0 (fun _ h => nomatch h) check 0 (fun j => j) turns
 
 /-- Byte strings travel least significant bit first, as Core encodes them. -/
 def ofBytes (b : ByteArray) : Rounds.Message := List.ofFn (bitsOfBytes b)
