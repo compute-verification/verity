@@ -5,48 +5,62 @@ import Proofs.Constructions.Policy.Complete
 import Proofs.Constructions.Policy.Witness
 
 /-!
-# Policy: the deployed inference-only check (`verity/inference-only/v0`) against Core's policy
+# Policy: the inference-only check (`verity/inference-only/v0`)
 
-## Reader's map
+The developer declares a circuit and divides its gates into inference blocks. The check
+(`InferenceOnlyVerifier.Protocol.check`, here `accepts`) accepts where each block has at most `gamma` gates and reads at
+most `num / den` fresh bits a gate, a fresh bit being one from outside the block that is not registered. Remote's and
+onsite's lists both run it.
 
-The check flips no coin, and every error is 0.
+## (i) What is fixed before what
 
-* `Relation.lean`: `Statement.Holds`, and its executable form (`holds_iff`). The relation is Core's own definition,
-  `Security.Within`, and `Verifier.lean` states it of a circuit in Core's gate language, so these two files import Core's
-  definitions. No file here reads Core's rounds: the check is not yet a graph in Core's language.
-* `Verifier.lean`: `accepts`, the deployed check; `describe`, a one-bit circuit in Core's gate language, which computes
-  what the circuit does (`evaluate_describe`); and `statement`, the statement of a registered circuit, bit by bit.
-* `Sound.lean`, `Complete.lean`: the theorems below.
-* `Witness.lean`: `satisfiable`, on the Program that `DecodeOne.lean` decodes in the kernel.
+1. The auditor's limits (`Limits`): `gamma` and `num / den`, which the check reads, and `width`, which only the analysis
+   reads.
+2. Everything else is the prover's, in one case: the docket of earlier registration records, the Program and its
+   parameters (the lists take these three from the prover's statement), the run's own record, the division (`owner`),
+   and the inputs it calls registered (`theta`) with the records that registered them (`provenance`).
 
-Headlines, for a case the check accepts and a registered circuit `d` it declares (`declared`: there is one):
+Nothing is drawn: the check flips no coin, so every line below has error 0.
 
-* `sound`: `d` satisfies the relation at its declared division, with at most `gamma * width` operations and
-  `num * gamma / den` fresh bits a block.
-* `policy_true`: Core's executable policy holds of it, the hypothesis `ok` of `Security.policy`.
-* `core`: the conclusion of Core's `Security.policy`, each free source holding setup's registered value.
-* `roots`: every gate taken as registered lies under a root the docket's first record registers.
-* `accepts_iff`: on a case in the check's form, accept is exactly `Complies`. `complete` is the honest half.
-* `satisfiable`: an accepted case at which every premise of `sound` holds, on a Program of one gate.
+## (ii) What acceptance establishes
 
-Not claimed: that the actual computation is the declared circuit, which is SPOT's and the accounting's; and the operations of
-`d`, which this check, reading gates, widths and wires alone, does not fix (`LaysOut`).
+Every line is about ONE execution; none is a probability.
 
-Imported from the deployed tree: the check and its theorems (`ProtocolAccepts`, `DescAgrees`, `DescReports`, `Decodes`,
-`ThetaProvenance`), the bit-level expansion (`ExpandSize`) and the commitments (`Hash.StringCommitment`).
+* `declared`: the case declares a registered circuit `d` (`Declares`): the Program lays out its gates and wires, `theta`
+  names its registered gates and `owner` its blocks. No assumption.
+* `sound`: every such `d` satisfies the relation `Statement.Holds`, which is Core's `Security.Within`: a block has at
+  most `gamma * width` operations, and reads at most `num * gamma / den` bits that are neither its own nor registered
+  inputs. `policy_true` is the same as Core's executable policy. Two hypotheses. `Limits.FixedIn`: the case carries the
+  auditor's limits; no assumption where the verifier supplies them. The gates of `d` have at most `width` bits: a `Prop`
+  still to be proved for each circuit, decidable, which the check does not test.
+* `roots`: every gate taken as registered lies under a root that the docket's first record registers. No assumption.
+* `accepts_iff`: on a case in the check's form (`Formed`, decidable), it accepts exactly when the division meets the
+  limits (`Complies`); `complete` is the honest half. No assumption but `FixedIn`.
+* `core`: besides `sound`, each registered input a block reads holds the value registered at setup. Hypotheses:
+  `sound`'s; `Opened`, that setup's and the run's values open the registered roots, a `Prop` still to be proved (it is
+  the proof layer's); and `StringCommitment.Binds`, which `Hash.SecurityProofs.rowTree_binds` proves of the deployed
+  trees up to an explicit break, a collision, which `Opened` takes to be absent.
+* `satisfiable`: an accepted case at which every hypothesis of `sound` holds, with a Program of one gate.
 
-## Assumptions
+No idealized primitive, trusted device or restriction on the adversary's computation is used.
 
-| Name | Taken by | Status |
-|---|---|---|
-| `Limits.FixedIn`: `gamma`, `num / den` are the auditor's, fixed before the run | `sound`, `complete` | conditional; without it accept says nothing (`vacuous`) |
-| `wide`: every gate of `d` is at most `width` bits | `sound` | conditional, `Decidable`; `width` is the auditor's too |
-| `Declares`: the Program lays out `d`, with the declared θ and division | all | proved to have an instance (`declared`) |
-| `Opened`: setup's and the run's values open the registered roots, with no collision | `core` | conditional on the proof layer |
-| `S.Binds H`: the root commitment binds | `core` | proved for the deployed trees up to a named collision (`Hash.SecurityProofs.rowTree_binds`) |
-| `Formed`: the record names the Program and the check gives a verdict | `complete` | conditional, `Decidable` |
+What acceptance does not establish: that the machine computed the declared circuit (that is SPOT's and the
+accounting's); what the operations of `d` are, since the check reads gates, widths and wires alone (`LaysOut`); or that
+the docket is a validated registration log (`Registration.DocketLogged`, still to be proved).
 
-## For Core
+## (iii) How Verity uses it
 
-* Nothing ties the docket to a validated registration log (`Registration.DocketLogged`, open).
+`core` applies Core's `Security.policy`: its hypothesis `ok` is `policy_true`, and its hypothesis `pinned` is
+`registered_of_opened`. The first missing hypothesis is `Opened`: no theorem here gets it from an accepted proof. The
+check is not yet a graph in Core's protocol language.
+
+## Findings
+
+* At limits read off the division itself every division of every circuit complies (`vacuous`), so accept says nothing
+  unless the auditor fixed the limits before the run.
+* The deployed `gamma` counts word-level gates and the relation counts bit operations, hence the factor `width`. The
+  fresh input is in bits in both.
+
+Files: `Relation`, `Verifier` (`accepts`, `describe`, `statement`), `Sound`, `Complete`, `Witness` (`satisfiable`),
+`DecodeOne` (its Program, decoded in the kernel).
 -/
