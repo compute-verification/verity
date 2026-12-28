@@ -220,4 +220,45 @@ theorem go_calls : ∀ (ss : List ℕ) (passes : List (Json × Pass)) (out : Lis
     · exact hc kv h
     · exact ih kv h
 
+/-- **Every fixed operand's entry `tieWeights` wants is named by an operand some pass's record reads.** -/
+theorem tieWeights_named {ps : List (ℕ × Pass)} {out : List (String × TieEntry)} (h : tieWeights ps = .ok out) :
+    ∀ kv ∈ out, ∃ sp ∈ ps, ∃ r ∈ sp.2.records, kv.1 = s!"pearl-b/{r.matmul.weight}" := by
+  unfold tieWeights at h
+  obtain ⟨out', h, he⟩ := bind_ok h
+  cases he
+  have := forIn_ok_through (fun L (out : List (String × TieEntry)) =>
+    ∀ kv ∈ out, ∃ sp ∈ L, ∃ r ∈ sp.2.records, kv.1 = s!"pearl-b/{r.matmul.weight}") _ (by
+      rintro L ⟨s, p⟩ g st hL hst
+      dsimp only at hst
+      obtain ⟨g', hin, hst⟩ := bind_ok hst
+      cases hst
+      have hJ := forIn_ok_through (fun (_ : List ℕ) (g' : List (String × TieEntry)) =>
+        ∀ kv ∈ g', (∃ sp ∈ L, ∃ r ∈ sp.2.records, kv.1 = s!"pearl-b/{r.matmul.weight}") ∨
+          ∃ r ∈ p.records, kv.1 = s!"pearl-b/{r.matmul.weight}") _ (by
+          rintro D w o st h1 hst
+          split at hst
+          case h_2 hn =>
+            cases hst
+            exact ⟨_, rfl, h1⟩
+          case h_1 u hu =>
+          obtain ⟨d, -, hst⟩ := bind_ok hst
+          split at hst
+          · cases hst
+            refine ⟨_, rfl, fun kv hkv => ?_⟩
+            rcases List.mem_append.1 hkv with hkv | hkv
+            · exact h1 kv hkv
+            · obtain rfl := List.mem_singleton.1 hkv
+              obtain ⟨r, hr, rfl⟩ := List.mem_map.1 (List.mem_of_find?_eq_some hu)
+              have hw : r.matmul.weight = w := by simpa using List.find?_some hu
+              exact .inr ⟨r, hr, by rw [hw]⟩
+          · split at hst
+            · cases hst
+            cases hst
+            exact ⟨_, rfl, h1⟩) _ [] g g' hin (fun kv hkv => .inl (hL kv hkv))
+      refine ⟨_, rfl, fun kv hkv => ?_⟩
+      rcases hJ kv hkv with ⟨sp, hsp, hr⟩ | ⟨r, hr, e⟩
+      · exact ⟨sp, List.mem_append_left _ hsp, hr⟩
+      · exact ⟨(s, p), List.mem_append_right _ (List.mem_singleton_self _), r, hr, e⟩) ps [] [] out h (by simp)
+  simpa using this
+
 end Verity.Constructions.Pouw
