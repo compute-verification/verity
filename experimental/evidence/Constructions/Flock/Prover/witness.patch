@@ -1,0 +1,35 @@
+--- a/src/bin/flock-circuit.rs
++++ b/src/bin/flock-circuit.rs
+@@ -1219,6 +1219,7 @@
+ fn prove_cpu(st: &Stmt, wt: WitData, lig: LigeritoProfile, hook: Hook<'_>, ch: &mut LiveChallenger) -> (Vec<u8>, Value) {
+     #[allow(irrefutable_let_patterns)]
+     let WitData::Host((z, a, b, zl)) = wt else { panic!("the CPU prover takes a host witness") };
++    write_witness(z.as_ref());
+     let tp = Instant::now();
+     let (proof, commitment) = prove_fast_ligerito_from_witness_extra(
+         &st.r1cs, &pcs_of(st, lig), z, a, b, zl, &st.circuit,
+@@ -2434,6 +2435,16 @@
+     }, round, hook, &mut worker_wait())
+ }
+ 
++/// Writes the packed witness to the file `WITNESS_OUT` names, once.
++fn write_witness(z: &[F128]) {
++    if let Ok(p) = std::env::var("WITNESS_OUT") {
++        if !std::path::Path::new(&p).exists() {
++            let b: Vec<u8> = z.iter().flat_map(|x| [x.lo.to_le_bytes(), x.hi.to_le_bytes()].concat()).collect();
++            std::fs::write(p, b).unwrap();
++        }
++    }
++}
++
+ /// M1's CPU prover: upstream's prover under the masking challenger (or, with `FC_ZK_FRAMED`, under a [`Framer`] whose rounds are
+ /// replayed into it, as the device's are), then [`zk_finish`], or [`zk_finish_fw`] under the ZK server.
+ #[allow(clippy::too_many_arguments)]
+@@ -2441,6 +2452,7 @@
+                 zk_server: &Option<Arc<Mutex<ZkServer>>>) -> Result<(Vec<u8>, Value), String> {
+     #[allow(irrefutable_let_patterns)]
+     let WitData::Host((z, a, b, zl)) = wt.clone() else { panic!("M1's CPU prover takes a host witness") };
++    write_witness(z.as_ref());
+     let tp = Instant::now();
+     let (mut mch, sent) = zk_masking(st, ByRef(ch), zk);
+     if let Some(g) = zk_server {

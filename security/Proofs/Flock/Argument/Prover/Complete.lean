@@ -27,7 +27,7 @@ theorem accepts_honestReplyFw {s : Setting} {t : _root_.Flock.Stmt} (hc : CtxZ s
   rw [runAt_honestReplyFw hc hms hT ρ hh first ω]
 
 /-- **Completeness for the deployed masked prover**: at a fitted masked setting, the plain tag class, one table and a
-served profile, on every witness that satisfies the statement, at every tape and first message of its turn's length, Core's
+served statement, on every witness that satisfies the statement, at every tape and first message of its turn's length, Core's
 run against the deployed prover is accepted but with probability at most `δZk t` over the live coins. -/
 theorem complete_of_deployed_masked {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)

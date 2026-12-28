@@ -57,13 +57,27 @@ def mulSparse (st : Flock.Stmt) (row : Kind → (ℕ → Bool) → ℕ → Bool)
       let sl := 2 ^ rg.slotLog
       let j0 := a % nb / sl * sl
       let off := a / nb * nb + j0
-      row rg.kind (fun c => decide (c < sl) && decide (j0 + c < nb) && z[off + c]!) (a % nb % sl)
+      row rg.kind (fun c => decide (c < sl) && decide (j0 + c < nb) && z.getD (off + c) false) (a % nb % sl)
   ((List.range (z.size / nb + 1)).flatMap fun o => delta.toList.map (o, ·)).foldl (fun out q =>
-    if q.2.1 < nb ∧ q.2.2 < nb ∧ z[q.1 * nb + q.2.2]! then out.modify (q.1 * nb + q.2.1) (!·) else out) base
+    if q.2.1 < nb ∧ q.2.2 < nb ∧ z.getD (q.1 * nb + q.2.2) false then out.modify (q.1 * nb + q.2.1) (!·) else out) base
 
 /-- No column lies in two of the ranges. -/
 def disjointRanges (rs : List Range) : Prop :=
   rs.Pairwise fun r r' => ∀ c, covers r c → ¬ covers r' c
+
+/-- The ranges' spans don't overlap, decidably. -/
+def rangesApart (rs : List Range) : Bool :=
+  decide (rs.Pairwise fun r r' => (r.pos0 + r.count) * 2 ^ r.slotLog ≤ r'.pos0 * 2 ^ r'.slotLog ∨
+    (r'.pos0 + r'.count) * 2 ^ r'.slotLog ≤ r.pos0 * 2 ^ r.slotLog)
+
+theorem disjoint_of_apart {rs : List Range} (h : rangesApart rs = true) : disjointRanges rs := by
+  refine (of_decide_eq_true h).imp fun {r r'} hd c h1 h2 => ?_
+  have p : ∀ k : ℕ, 0 < 2 ^ k := fun k => by positivity
+  have a1 := (Nat.le_div_iff_mul_le (p _)).1 h1.1
+  have b1 := (Nat.div_lt_iff_lt_mul (p _)).1 h1.2
+  have a2 := (Nat.le_div_iff_mul_le (p _)).1 h2.1
+  have b2 := (Nat.div_lt_iff_lt_mul (p _)).1 h2.2
+  omega
 
 /-! ## Parities -/
 
@@ -389,9 +403,10 @@ theorem mulSparse_eq {st : Flock.Stmt} (hd : disjointRanges st.c.ranges.toList) 
     {row : Kind → (ℕ → Bool) → ℕ → Bool} (he : RowIs entry row) (delta : Array (ℕ × ℕ)) (z : Array Bool) :
     mulSparse st row delta z =
       FlockComplete.mulBlocks (fun r j => decide (rangesEntry st entry r j + deltaEntry delta r j = 1)) st.c.kLog z := by
+  have hz : ∀ i, z.getD i false = z[i]! := fun i => by simp [Array.getD_eq_getD_getElem?, getElem!_def]; cases z[i]? <;> rfl
   have hs1 : (mulSparse st row delta z).size = z.size := by
     unfold mulSparse
-    dsimp only
+    simp only [hz]
     rw [toggle_size (C := fun q : ℕ × ℕ × ℕ => q.2.1 < 2 ^ st.c.kLog ∧ q.2.2 < 2 ^ st.c.kLog ∧
       z[q.1 * 2 ^ st.c.kLog + q.2.2]! = true) (idx := fun q => q.1 * 2 ^ st.c.kLog + q.2.1)]
     simp
@@ -406,7 +421,7 @@ theorem mulSparse_eq {st : Flock.Stmt} (hd : disjointRanges st.c.ranges.toList) 
   rw [delta_sum delta.toList (a % 2 ^ st.c.kLog) (2 ^ st.c.kLog) fun j => z[a / 2 ^ st.c.kLog * 2 ^ st.c.kLog + j]!]
   have hnb : 0 < 2 ^ st.c.kLog := by positivity
   unfold mulSparse
-  dsimp only
+  simp only [hz]
   set nb := 2 ^ st.c.kLog with hnbd
   rw [toggle_get (C := fun q : ℕ × ℕ × ℕ => q.2.1 < nb ∧ q.2.2 < nb ∧ z[q.1 * nb + q.2.2]! = true)
     (idx := fun q => q.1 * nb + q.2.1) _ _ (by simpa using ha)]

@@ -1,5 +1,6 @@
 import WP.ZkSession
 import WP.Session
+import WP.Sparse
 import Flock.ZkServer.Drive
 import evidence.Constructions.Flock.Zk
 
@@ -9,9 +10,9 @@ It differs from the modelled prover in this:
 
 * a level's rows are the FFT's (`Finish.rowsOf`, `Link.rows`): `commitP_eq`, `commitPZk_eq`;
 * the rank check is `Frame.maskRank`: `FlockArgument.Prover.maskRank_iff`;
-* the products `A·z` and `B·z` are `mulPlaced`, not `mulBlocks`: no theorem yet, and it refuses lookup slots and
-  overlapping ranges;
-* the session runs once, on coins fixed in advance, and its messages are laid out as `msgsOfRun` does;
+* the products `A·z` and `B·z` are `mulSparse`: `traceFast_eq`, where no column lies in two ranges, which it checks;
+* the session runs once, on coins fixed in advance, and its messages are laid out as `msgsOfRun` does: `runAt_once` for
+  Flock with masking and VEIL, no theorem for plain Flock;
 * the session's record text, which Core's run does not read, is empty. -/
 
 open Flock Verity Verity.Flock Verity.Flock.Argument
@@ -23,34 +24,6 @@ instance : MonadLift V (EIO String) := ⟨fun x => match x with | .ok a => pure 
 def liftV {α : Type} (x : V α) : IO α := IO.ofExcept x
 
 def bitsOf (b : ByteArray) : Array Bool := (Array.range (8 * b.size)).map fun i => (b[i / 8]!).toNat.testBit (i % 8)
-
-/-- One level-0 matrix times `z`, slot by slot: the placed local matrices, then Δ's pairs. The ranges must be disjoint. -/
-def mulPlaced (st : Stmt) (side : Net → Sparse) (comp : Sparse) (delta : Array (Nat × Nat)) (z : Array Bool) : Array Bool :=
-  Id.run do
-  let nb := 2 ^ st.c.kLog
-  let mut out := Array.replicate z.size false
-  for o in [0:z.size / nb] do
-    for rg in st.c.ranges do
-      let m? : Option Sparse := match rg.kind with
-        | .mask => none
-        | .comp => some comp
-        | .net n => some (side (st.c.nets.getD n default).2)
-      for s in [0:rg.count] do
-        let base := o * nb + rg.slot s
-        match m? with
-        | none => for i in [0:2 ^ rg.slotLog] do out := out.set! (base + i) z[base + i]!
-        | some m =>
-          for i in [0:m.rows] do
-            let mut acc := false
-            for t in [0:m.len[i]!] do acc := acc ^^ z[base + m.col i t]!
-            out := out.set! (base + i) acc
-    for (r, j) in delta do
-      if z[o * nb + j]! then out := out.set! (o * nb + r) (!out[o * nb + r]!)
-  return out
-
-def disjoint (st : Stmt) : Bool :=
-  let rs := st.c.ranges.map fun r => (r.start, r.start + r.count * 2 ^ r.slotLog)
-  (List.range rs.size).all fun i => (List.range i).all fun j => rs[i]!.2 ≤ rs[j]!.1 || rs[j]!.2 ≤ rs[i]!.1
 
 def rnd (n : Nat) : IO ByteArray := do
   let mut b := ByteArray.empty
@@ -88,8 +61,7 @@ def main (args : List String) : IO UInt32 := do
   let (spec, t) ← liftV (ops.setup p s.sample)
   let st := Setup.ofCircuit t
   tick s!"setting: m {t.m} kLog {t.c.kLog} blocks {2 ^ t.nbl} regions {t.regions.size} rounds a rep {s.schedule.plan.length} frame bytes {s.schedule.bound}"
-  unless disjoint t do throw (IO.userError "ranges overlap")
-  if t.c.nets.any (·.2.lookup.isSome) then throw (IO.userError "lookup slot: not handled here")
+  unless FlockArgument.Prover.rangesApart t.c.ranges.toList do throw (IO.userError "ranges overlap")
   -- the witness, its mask slot redrawn from the tape
   let gb ← IO.FS.readBinFile (← arg "--witness")
   unless 8 * gb.size == 2 ^ t.m do throw (IO.userError "witness size")
@@ -100,8 +72,8 @@ def main (args : List String) : IO UInt32 := do
     let mu ← words slot.size
     for k in [0:slot.size] do
       for v in [0:128] do z := z.set! (128 * slot.word t.c.kLog k + v) (mu[k]!.bit v)
-  let az := mulPlaced t (·.a) t.leaf.comp.a t.da z
-  let bz := mulPlaced t (·.b) t.leaf.comp.b t.db z
+  let az := FlockArgument.Prover.mulSparse t (FlockArgument.Prover.slotRowA t) t.da z
+  let bz := FlockArgument.Prover.mulSparse t (FlockArgument.Prover.slotRowB t) t.db z
   let sat := (List.range z.size).all fun k => (az[k]! && bz[k]!) == z[k]!
   tick s!"trace: {z.size} addresses, a·b = z: {sat}"
   if let some d := Witness.argOf args "--ab" then
