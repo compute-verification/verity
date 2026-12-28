@@ -3,7 +3,7 @@ import Proofs.Constructions.Pouw.Sample
 import Proofs.Constructions.Pouw.Salt
 import Proofs.Constructions.Pouw.Passes
 import Proofs.Constructions.Pouw.Numbers
-import evidence.Proofs.Reference.Play
+import security.Proofs.Protocols.Strategy
 
 /-!
 # PoUW, every prover of Core's execution

@@ -2,7 +2,7 @@ import CoreProtocol.Cli
 import InferenceOnlyVerifier.Protocol
 import Proofs.Constructions.Policy.DecodeOne
 import Proofs.Constructions.Policy.Sound
-import evidence.Proofs.Reference.Play
+import security.Proofs.Protocols.Strategy
 import verity.protocols.Encoding
 import verity.protocols.Verity
 

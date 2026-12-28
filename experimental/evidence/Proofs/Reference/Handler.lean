@@ -1,5 +1,5 @@
 import security.Properties.Argument
-import evidence.Proofs.Reference.Play
+import security.Proofs.Protocols.Strategy
 
 /-! A handler's run of a graph, read on Core's execution: against a
     prover that answers from its arguments, with every other party
