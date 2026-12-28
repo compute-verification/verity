@@ -27,3 +27,38 @@ globs = ["constructions.ForcedReads", "constructions.ForcedReads.+"]
 [[lean_lib]]
 name = "Spot"
 globs = ["constructions.Spot", "constructions.Spot.+"]
+
+# Pearl+, which implements proof of useful work, built on its own.
+[[lean_lib]]
+name = "PearlPlus"
+globs = ["constructions.PearlPlus", "constructions.PearlPlus.+"]
+
+# Proof of useful space, built on its own.
+[[lean_lib]]
+name = "PoUS"
+globs = ["constructions.PoUS", "constructions.PoUS.+"]
+
+# Proof of useful bandwidth, by sketch receipts, built on its own.
+[[lean_lib]]
+name = "PoUB"
+globs = ["constructions.PoUB", "constructions.PoUB.+"]
+
+# Network accounting, by attested records, built on its own.
+[[lean_lib]]
+name = "Network"
+globs = ["constructions.Network", "constructions.Network.+"]
+
+# The memory attester's wipe, built on its own.
+[[lean_lib]]
+name = "Wipe"
+globs = ["constructions.Wipe", "constructions.Wipe.+"]
+
+# The registration log check, built on its own.
+[[lean_lib]]
+name = "Registration"
+globs = ["constructions.Registration", "constructions.Registration.+"]
+
+# The inference-only policy check, built on its own.
+[[lean_lib]]
+name = "Policy"
+globs = ["constructions.Policy", "constructions.Policy.+"]

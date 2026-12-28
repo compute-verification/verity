@@ -31,7 +31,7 @@ In reading order, each with one job and a header of two to five lines saying wha
   count over a run of passes).
 
 Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One
-namespace. A definition or theorem stays only while a final statement, the entry or an instance reads
+namespace, `Constructions.Name` (module `constructions.Name`). A definition or theorem stays only while a final statement, the entry or an instance reads
 it. A docstring says what the statement means in one or two lines, in the present tense.
 ## The entry
 
