@@ -9,13 +9,9 @@ import evidence.Constructions.Flock.Plain
 /-!
 # The executable's table of a statement set up at a sample
 
-For a statement `Stmt.setupHidden` sets up and the table the executable reads of it. `table_reads`: the
-table's instances are the units of the sample in the statement's header, of the sample's population, its
-commitments are the statement's digests, and the statement has no shared rows. `table_ports`: it has a row
-per port. `table_shape`: the wiring and the rows are read from the circuit alone, so two statements of one
-circuit give the same. At the executable's own one-unit subset sample, `table_subset`: the table claims that
-unit alone; `table_rows`: its commitments are that unit's 128-byte slices of the public file's body, which
-holds a commitment per instance and port.
+`table_shape`: the wiring and rows are read from the circuit alone. `table_reads`: the instances are the sample's units
+and the commitments the statement's digests. `table_subset` and `table_rows`: at a one-unit subset sample, the table
+claims that unit alone, and its commitments are that unit's slices of the public file's body.
 -/
 
 namespace FlockArgument
@@ -34,8 +30,7 @@ theorem read_of_table {st : Stmt} {t : Table} (h : table st = .ok t) : Table.rea
   · cases h; exact hr
   · cases h
 
-/-- **Two statements of one circuit give tables of one wiring and one list of rows**: `Table.read` reads both
-from the circuit alone. -/
+/-- Two statements of one circuit give tables of one wiring and the same rows. -/
 theorem read_shape {st st' : Stmt} (hc : st'.c = st.c) {t t' : Table}
     (h : Verity.Flock.Argument.Table.read st = .ok t) (h' : Verity.Flock.Argument.Table.read st' = .ok t') :
     t.wiring = t'.wiring ∧ t.rows = t'.rows := by
@@ -93,9 +88,8 @@ theorem table_shape {st st' : Stmt} (hc : st'.c = st.c) {t t' : Table} (h : Veri
 open FlockLevel3 FlockSoundness.Discharge.Aliased
 open Verity.Flock.Argument.Table (read)
 
-/-- **What a table the executable parses takes of the statement's public file**: the population the file was
-sampled from, the units of the sample in its header as the claimed instances, and its digests as the
-commitments. -/
+/-- What a table takes of the statement's public file: the population the file was sampled from, the units of the sample
+in its header as the claimed instances, and its digests as the commitments. -/
 theorem table_reads {st : Stmt} {t : Table} (h : table st = .ok t) :
     ∃ population a b draw sample, st.pub.population = some (population, a, b) ∧
       J.get st.pub.header "unit_draw" "public file" = .ok draw ∧ Draw.UnitSample.ofJson draw = .ok sample ∧
@@ -129,7 +123,7 @@ theorem table_reads {st : Stmt} {t : Table} (h : table st = .ok t) :
   simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hc5
   exact ⟨population, a, b, draw, sample, rfl, hdraw, hsample, hc1.1.2, rfl, rfl, rfl, hc5.2⟩
 
-/-- **A table the executable parses has a row per port of the statement's circuit.** -/
+/-- A table the executable parses has a row per port of the statement's circuit. -/
 theorem table_ports {st : Stmt} {t : Table} (h : table st = .ok t) : t.rows.length = st.c.ports.size := by
   replace h := read_of_table h
   unfold Table.read at h
@@ -201,7 +195,7 @@ private theorem subset_norm (n h : ℕ) : norm (Verity.Flock.Plain.subset n #[h]
     simp]
   rfl
 
-/-- **What the one-unit subset sample decodes to**: its population, no closure, and the one unit, drawn and proved. -/
+/-- What the one-unit subset sample decodes to: its population, no closure, and the one unit, drawn and proved. -/
 theorem subset_decoded {n h : ℕ} {D : Draw.UnitSample}
     (hof : Draw.UnitSample.ofJson (norm (Verity.Flock.Plain.subset n #[h])) = .ok D) :
     D.population = n ∧ D.closure = #[] ∧ D.units = #[h] ∧ D.proved = #[h] := by
@@ -219,8 +213,7 @@ theorem subset_decoded {n h : ℕ} {D : Draw.UnitSample}
   rw [Draw.UnitSample.proved, hc, hu]
   rfl
 
-/-- **The table of a statement set up at the one-unit subset sample claims that unit**: its instances are
-`[h]` and its population is the sample's. -/
+/-- The table of a statement set up at the one-unit subset sample claims that unit alone, of the sample's population. -/
 theorem table_subset {tags : Tags} {cf pf : ByteArray} {coins : Coins} {tables : List (String × ByteArray)}
     {partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt} {t : Table} {n h : ℕ}
     (hs : Stmt.setupHidden tags cf pf coins tables (some (norm (Verity.Flock.Plain.subset n #[h]))) partition
@@ -237,9 +230,8 @@ theorem table_subset {tags : Tags} {cf pf : ByteArray} {coins : Coins} {tables :
   exact ⟨htp.trans (hp.symm.trans hn), by rw [hti, hun], htc⟩
 
 set_option maxHeartbeats 4000000 in
-/-- **What a sampled statement's public file holds**: the sample was drawn from the registered file's instances, which the
-file records with as many instances as the sample proves; it has shared rows exactly when its population has; and with
-none its digests are its sampled units' rows of the population's. -/
+/-- What a sampled statement's public file holds: as many instances as the sample proves, and, when it has no shared
+rows, its sampled units' rows of the population's digests. -/
 theorem drawn_spec {c : Circuit} {pub pub' : Public} {d : Lean.Json} (h : HmRow.drawn c pub d = .ok pub') :
     ∃ D, Draw.UnitSample.ofJson d = .ok D ∧ D.population = pub.n ∧
       pub'.population = some (pub.n, pub.digests, pub.outputs) ∧ pub'.n = D.proved.size ∧
@@ -257,8 +249,8 @@ theorem drawn_spec {c : Circuit} {pub pub' : Public} {d : Lean.Json} (h : HmRow.
     simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, not_not] at hc
     exact ⟨_, ‹Draw.UnitSample.ofJson d = Except.ok _›, hc.1, rfl, rfl, by simp, fun ht => by simp [ht]⟩
 
-/-- The digests of a loaded public file with no shared rows are the 128-byte slices of its body, a row of
-every instance in turn. -/
+/-- The digests of a loaded public file with no shared rows are the 128-byte slices of its body, a row of every instance
+in turn. -/
 theorem loadPublic_slices {tags : Tags} {c : Circuit} {f : ByteArray} {pop : Public}
     (h : HmRow.loadPublic tags c f = .ok pop) (ht : pop.tables = none) :
     ∃ nl, findByte f 10 = some nl ∧
@@ -315,9 +307,8 @@ theorem loadPublic_size {tags : Tags} {c : Circuit} {f : ByteArray} {pop : Publi
        rw [ht] at hp
        cases hp)
 
-/-- **The commitments of the table of a statement set up at the one-unit subset sample**: the 128-byte slices
-of the file's body, after its header line, that are unit `h`'s rows. The body is `n` instances of a
-128-byte commitment per port. -/
+/-- The commitments of the table at the one-unit subset sample are unit `h`'s rows of the file's body, which is `n`
+instances of a 128-byte commitment per port. -/
 theorem table_rows {tags : Tags} {cf pf : ByteArray} {coins : Coins} {tables : List (String × ByteArray)}
     {partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt} {t : Table} {n h : ℕ}
     (hs : Stmt.setupHidden tags cf pf coins tables (some (norm (Verity.Flock.Plain.subset n #[h]))) partition

@@ -7,15 +7,9 @@ import evidence.Constructions.Flock.Reading
 /-!
 # The table of a selected child, from the verifier's own setup
 
-The fields of `Selects` for the statement the verifier sets up for a selected child (`Registered.setting`),
-from the setup-level facts of `Statement/Sample.lean`. `Premises.selected`: the child's table has population
-`2 * blocks`, claims instance `2i + k` alone, and its three digests are the commitments the registration
-selects for the child from the two commitment messages. `Premises.same_circuit` and `rows_of_registered`:
-it has the wiring and the three rows of a registered table of the same circuit file. `Premises.selects`
-states every field for one child.
-
-`Registered.file` checks that the rows it is given and the registration's filler are 128-byte commitments,
-which places an instance's rows in the file's body (`file_slices`).
+`Premises.selects`: the table of the statement the verifier sets up for child `k` of block `i` claims instance `2i + k`
+alone, has the registered circuit's wiring and rows, and its three digests are the commitments the registration selects
+for the child from the two commitment messages.
 -/
 
 set_option autoImplicit false
@@ -25,8 +19,7 @@ namespace FlockArgument
 open Flock FlockLevel3 FlockSoundness FlockSoundness.Discharge FlockSoundness.Discharge.Aliased
 open Verity.Flock.Argument (Table table)
 
-/-- **`Selects.wiring` and `Selects.rows` between two runs of one circuit file**: the tables of two settings
-with the same tags, circuit file and tables have the same wiring and rows. -/
+/-- The tables of two settings with the same tags, circuit file and tables have the same wiring and rows. -/
 theorem Premises.same_circuit {s s' : Verity.Flock.Argument.Setting} {t t' : Stmt} {tb tb' : Table}
     {l : Verity.Security.Ports tb.circuit.Gate 1024} {l' : Verity.Security.Ports tb'.circuit.Gate 1024}
     {sch sch' : _root_.Flock.Schedule} {m k0 m' k0' : ℕ} {l₀ l₁ l₀' l₁' : Accounting.Level}
@@ -43,8 +36,8 @@ theorem Premises.same_circuit {s s' : Verity.Flock.Argument.Setting} {t t' : Stm
   rw [tags, circuit, tables] at h
   exact table_shape (Except.ok.inj (h'.symm.trans h)) P.table P'.table
 
-/-- **`Selects.wiring` and `Selects.rows` at a registered table**: a table with the wiring and rows of a table
-whose layout the verifier accepts has its chain's wiring, and its rows are the chain's three. -/
+/-- A table with the wiring and rows of a table whose layout the verifier accepts has its chain's wiring, and its rows
+are the chain's three. -/
 theorem rows_of_registered {t tb : Table} {L : Verity.Security.Sampled.PortLayout (t.chain.circuit (2 * (t.population / 2)))}
     (registered : t.layout = .ok L) (wiring : tb.wiring = t.wiring) (rows : tb.rows = t.rows) :
     tb.wiring = t.chain.wiring ∧
@@ -55,9 +48,8 @@ theorem rows_of_registered {t tb : Table} {L : Verity.Security.Sampled.PortLayou
   rw [rows, hr]
   rfl
 
-/-- **The digests the chain's table gives a child are the commitments the registration selects for it**
-from the two commitment messages, as bits. The two functions are `first` and `second` of
-`evidence.Constructions.Flock.Binding` at the chain's layout, which this module cannot import. -/
+/-- The digests the chain's table gives a child are, as bits, the commitments the registration selects for it from the
+two commitment messages. -/
 theorem table_selected (c : Verity.Flock.Argument.Chain) (r₁ : List ℕ) {blocks : ℕ} (stageOne stageTwo : ByteArray)
     (i : Fin blocks) (k : Fin 2) :
     (c.table r₁ i k (fun j q => Verity.Flock.Argument.rowBits 1024 (Verity.Flock.Argument.entry stageOne (4 * j.val + q)))
@@ -112,8 +104,8 @@ theorem concat_extract (w : ℕ) : ∀ (cs : List ByteArray) (h : ℕ) (hh : h <
       rw [this, ByteArray.empty_append]
       simp
 
-/-- **The slices of the file the registration writes for an instance are the rows it was given**: when the
-file's body, after byte `nl`, has the length of `2 * blocks` instances of three 128-byte rows. -/
+/-- The slices of the file the registration writes for an instance are the rows it was given, when the file's body,
+after byte `nl`, has the length of `2 * blocks` instances of three 128-byte rows. -/
 theorem file_slices {r : Verity.Flock.Argument.Registered} {h : ℕ} {rows : List ByteArray} {pub : ByteArray}
     (hf : r.file h rows = .ok pub) (hh : h < 2 * r.blocks) (three : r.rows.size = 3) {nl : ℕ}
     (size : (pub.extract (nl + 1) pub.size).size = 384 * (2 * r.blocks)) (j : ℕ) (hj : j < 3) :
@@ -167,8 +159,8 @@ theorem file_slices {r : Verity.Flock.Argument.Registered} {h : ℕ} {rows : Lis
   rw [← hcat, concat_extract 128 rows j (by omega) sz']
   simp [List.getD_eq_getElem?_getD, show j < rows.length by omega]
 
-/-- **The table of a run's statement at a one-unit subset sample**: it claims that unit alone, of the sample's
-population, and its commitments are that unit's 128-byte slices of the public file's body. -/
+/-- The table of a run's statement at a one-unit subset sample claims that unit alone, of the sample's population, and
+its commitments are that unit's 128-byte slices of the public file's body. -/
 theorem Premises.child {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Table}
     {l : Verity.Security.Ports tb.circuit.Gate 1024} {sch : _root_.Flock.Schedule} {m k0 : ℕ}
     {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext n h : ℕ}
@@ -186,11 +178,8 @@ theorem Premises.child {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Tabl
   obtain ⟨hp, hi, -⟩ := table_subset hst P.table
   exact ⟨hp, hi, table_rows hst P.table⟩
 
-/-- **`Selects.population`, `Selects.ids` and `Selects.commitments` at a registered child**: the table of the
-statement the verifier sets up for child `k` of block `i` has population `2 * blocks` and claims instance
-`2i + k` alone; and when the table has three rows, its three digests are the commitments the registration
-selects for the child from the two commitment messages, which as bits are the digests of the chain's table
-(`table_selected`). -/
+/-- The table the verifier sets up for child `k` of block `i` claims instance `2i + k` alone; when it has three rows,
+its digests are the commitments the registration selects for the child. -/
 theorem Premises.selected {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
     {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Table}
     {l : Verity.Security.Ports tb.circuit.Gate 1024} {sch : _root_.Flock.Schedule} {m k0 : ℕ}
@@ -217,11 +206,8 @@ theorem Premises.selected {r : Verity.Flock.Argument.Registered} {stageOne stage
   rw [hc, slices_getD _ hlt hj]
   exact file_slices written hlt three (by rw [hsize]; omega) j hj
 
-/-- **The fields of `Selects` at a registered child.** For the statement the verifier sets up for child `k`
-of block `i`, and a registered table of the same tags, circuit file and tables whose layout the verifier
-accepts: the child's table has the registered chain's wiring and three rows, population `2 * blocks`, claims
-instance `2i + k` alone, its ports are the ones read from it, and its three digests are the chain's table's
-at the two commitment messages. -/
+/-- The table the verifier sets up for child `k` of block `i` has the registered chain's wiring and three rows, claims
+instance `2i + k` alone, and its digests are the chain's table's at the two commitment messages. -/
 theorem Premises.selects {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
     {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s s' : Verity.Flock.Argument.Setting} {t t' : Stmt}
     {tb tb' : Table} {l : Verity.Security.Ports tb.circuit.Gate 1024}

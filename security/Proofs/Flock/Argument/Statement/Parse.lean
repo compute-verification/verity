@@ -5,18 +5,8 @@ import Proofs.Flock.Soundness.Discharge.Integrate.Accepted
 /-!
 # What the executable's table reads, from its parse
 
-`Reads t st (leafSource st.c)` (`Statement/Placement.lean`) for every table `t` the executable's `table` returns on a
-statement `st`.
-
-`Table.read` fills each unit's input rows by a loop over the unit's input ports and its leaves: a leaf on
-row word `x` writes position `1 + 16 x + t` at bit `t` of its port (`sourceStep`), and every leaf is on one.
-`fold_sources` is the loop's invariant, and `source_get` reads the finished array as `leafSource`. The unit
-has one input group, so the loop's ports are all of them, and an input row outside them is empty in the
-unit net (`Parsed.empty`), which `Table.read` refuses otherwise.
-
-`placed_of_table` is `Placed` from the two accepts, `Stmt.setupHidden`'s and `table`'s, which
-`TableAccepted` bundles; its rows are plain word rows of `16 · words` bits (`TableAccepted.v1`, with
-`rowPorts_bits`).
+`parsed_of_table`: what a table the executable parses holds of its statement (`Parsed`). `placed_of_table` places that
+table in the statement, from the two accepts `TableAccepted` bundles.
 -/
 
 namespace FlockArgument
@@ -26,10 +16,8 @@ open FlockSoundness.Discharge.HiddenExec (leafPort port_mem)
 open Verity.Flock.Argument (Table table)
 open Verity.Flock.Argument.Table (read)
 
-/-! ## The source loop -/
-
-/-- **One leaf's step of the executable's source loop**: a leaf on row word `x` writes position
-`1 + 16 x + t` at bit `t` of its port, and a zero leaf nothing. -/
+/-- One leaf's step of the executable's source loop: a leaf on row word `x` writes position `1 + 16 x + t` at bit `t` of
+its port, and a zero leaf nothing. -/
 def sourceStep (s : Array (Option ℕ)) (x : (ℕ × ℕ) × ℤ) : Array (Option ℕ) :=
   if 0 ≤ x.2 then (List.range 16).foldl (fun s t => s.set! (x.1.1 + t) (some (1 + 16 * x.2.toNat + t))) s else s
 
@@ -48,8 +36,8 @@ theorem sourceStep_spec (s : Array (Option ℕ)) (x : (ℕ × ℕ) × ℤ) :
   · rw [ite_eq_right hl]
     exact ⟨rfl, fun r => by rw [ite_eq_right (fun h' => hl h'.1)]⟩
 
-/-- **The source loop's invariant.** After the first `k` ports, bit `t` of port `p` holds its leaf's
-position where `p < k` and the leaf is on a row word, and every other cell nothing. -/
+/-- The source loop's invariant: after the first `k` ports, bit `t` of port `p` holds its leaf's position where `p < k`
+and the leaf is on a row word, and every other cell nothing. -/
 theorem fold_sources (leaves : Array (ℕ × ℕ)) (li : Array ℤ) (N : ℕ) (hsz : li.size = leaves.size)
     (hinj : ∀ p p' t t', p < leaves.size → p' < leaves.size → t < 16 → t' < 16 →
       leaves[p]!.1 + t = leaves[p']!.1 + t' → p = p' ∧ t = t') (k : ℕ) (hk : k ≤ leaves.size) :
@@ -100,7 +88,7 @@ theorem leaves_size (C : CheckFacts c) (h1 : c.unit.inGroups.size = 1) {u : ℕ}
   rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hlt, Option.getD_some, ← getElem!_pos c.leavesIn _ hlt,
     C.leaves.2 _ hu, leafPorts h1]
 
-/-- **The finished source loop holds `leafSource`**: the unit's input row `r` reads its leaf's position. -/
+/-- The finished source loop holds `leafSource`: the unit's input row `r` reads its leaf's position. -/
 theorem source_get (C : CheckFacts c) (h1 : c.unit.inGroups.size = 1) (hnd : (portBits c.unit.inGroups).Nodup)
     {u r : ℕ} (hu : u < c.upv) (hr : r < c.unit.inWords * 128) :
     (((portCols c.unit.inGroups).zip (c.leavesIn.getD u #[])).toList.foldl sourceStep
@@ -149,12 +137,11 @@ theorem fold_rows (l : List Port) (acc : List Verity.Flock.Argument.Row) (s : �
     rw [List.foldl_cons, ih, List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
     simp [Function.comp_def, List.take_succ_cons, Nat.add_assoc]
 
-/-- **The unit's returned words are rows it computes**: its output group starts at or past its input rows. -/
+/-- The unit's output group starts at or past its input rows, so a returned word is no input of the unit. -/
 def OutputsComputed (c : Circuit) : Prop := c.unit.inWords ≤ (c.unit.outGroups.getD 0 default).col
 
-/-- **What a table the executable parses holds of its statement**: what it reads of the circuit (`Reads`),
-a unit with one input group, distinct instances, one per instance of the statement, leaves that are row
-words, as many input positions as the bits of the rows before the last, and no free input bit. -/
+/-- What a table the executable parses holds of its statement: what it reads of the circuit, a unit with one input
+group, distinct instances, one per instance of the statement, and the fields below. -/
 structure Parsed (t : Table) (st : Stmt) : Prop where
   reads : Reads t st (leafSource st.c)
   group : st.c.unit.inGroups.size = 1
@@ -188,7 +175,7 @@ structure Parsed (t : Table) (st : Stmt) : Prop where
   commitments : t.commitments = st.pub.digests.toList ∧ st.pub.tables = none ∧
     st.pub.digests.size = st.n * st.c.ports.size
 
-/-- **The executable's `table`, read back.** -/
+/-- What the executable's `table` accepts is `Parsed`. -/
 theorem parsed_of_table {st : Stmt} (C : CheckFacts st.c) (hnd : (portBits st.c.unit.inGroups).Nodup)
     (hn : st.n ≤ st.c.g * 2 ^ (st.m - st.c.kLog)) {t : Table} (h : table st = .ok t) : Parsed t st := by
   have hnodup := Verity.Flock.Argument.table_nodup h
@@ -238,7 +225,6 @@ theorem parsed_of_table {st : Stmt} (C : CheckFacts st.c) (hnd : (portBits st.c.
   have hfsz : found.size = out.words := by
     rw [hfold]
     exact (foldl_size (fun u s => foldl_size (fun x s => by simp) _ _) _ _).trans Array.size_replicate
-  -- every word the loop found is a returned word of a unit, below the unit's constant
   let Q : Array (Option ℕ) → Prop := fun s => ∀ w v, s[w]? = some (some v) → ∃ u j, u < st.c.upv ∧
       j < (portCols st.c.unit.outGroups).size ∧ j < (st.c.leavesOut.getD u #[]).size ∧
       (portCols st.c.unit.outGroups)[j]!.2 = 16 ∧ (st.c.leavesOut.getD u #[])[j]! = w ∧
@@ -287,7 +273,6 @@ theorem parsed_of_table {st : Stmt} (C : CheckFacts st.c) (hnd : (portBits st.c.
     rw [Array.eq_empty_of_size_eq_zero h0] at hback
     cases hback
   have h1 : st.c.unit.inGroups.size = 1 := hc2.2
-  -- the source loop
   rw [Std.Legacy.Range.forIn_eq_forIn_range'] at hsrc
   obtain ⟨hleaf, hsrc⟩ := forIn_list_push
     (g := fun u => ((portCols st.c.unit.inGroups).zip (st.c.leavesIn.getD u #[])).toList.foldl sourceStep
@@ -448,8 +433,7 @@ theorem parsed_of_table {st : Stmt} (C : CheckFacts st.c) (hnd : (portBits st.c.
 variable {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
   {draw partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt}
 
-/-- **Word rows' output rows are the rows the hidden statement's lemmas cover**: one unsegmented row per
-output port, of whole SHA-512 blocks. -/
+/-- One unsegmented output row per output port, of whole SHA-512 blocks. -/
 theorem outRowsS (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words) :
@@ -462,7 +446,7 @@ theorem outRowsS (ht : tags.typed = false) (hi : tags.isTmpl = false)
   have hmem := getD_mem_toList (d := default) (hj j hj').1
   exact ⟨hu _ hmem, (hv1 _ hmem).2, by omega, by omega⟩
 
-/-- **The table the executable parses of an accepted statement**, with the statement's nonempty block. -/
+/-- The table the executable parses of an accepted statement is `Parsed`, and the statement's block is not empty. -/
 theorem parsed_of_setupHidden (ht : tags.typed = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     {t : Table} (htab : table st = .ok t) : 0 < st.c.g ∧ Parsed t st := by
@@ -479,8 +463,7 @@ theorem parsed_of_setupHidden (ht : tags.typed = false)
   have hnd := unit_nodup Lf
   exact ⟨hg, parsed_of_table C hnd hn htab⟩
 
-/-- **The executable's table is placed in the statement it was set up from**: `table` returned `t` on the
-statement `st` that `Stmt.setupHidden` returned at untyped, flat tags, for word rows (`hv1`). -/
+/-- The executable's table, placed in the statement it was set up from, at untyped, flat tags and word rows. -/
 noncomputable def placed_of_table (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words)
@@ -490,7 +473,7 @@ noncomputable def placed_of_table (ht : tags.typed = false) (hi : tags.isTmpl = 
   placed_of_setupHidden ht hi h (outRowsS ht hi h hv1) hp.group
     (leavesInRows (fun p hp => (hv1 p hp).2) hp.leaves) hp.empty L regs hp.reads
 
-/-- **The accepted statement has the layout the placement reads**, for word rows. -/
+/-- The accepted statement has the layout the placement reads, for word rows. -/
 theorem layout_of_setupHidden (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words) :
@@ -498,8 +481,7 @@ theorem layout_of_setupHidden (ht : tags.typed = false) (hi : tags.isTmpl = fals
   Hidden.hidden_layout ht h (Hidden.unpinned_of_v1
     (HiddenExec.parse_untyped ht (HiddenExec.setupHidden_parseC hi h)).2 fun p hp => (hv1 p hp).1)
 
-/-- **A plain row holds sixteen bits a word**: `HmRow.rowPorts` builds a `sha512/row/v1` port with no
-length of its own. -/
+/-- A row of the first version holds sixteen bits a word. -/
 theorem rowPorts_bits {mj : Lean.Json} {typed : Bool} {ports : Array Port}
     (h : HmRow.rowPorts mj typed = .ok ports) : ∀ p ∈ ports.toList, p.v2 = false → p.bits = 16 * p.words := by
   unfold HmRow.rowPorts at h
@@ -554,8 +536,8 @@ theorem rowPorts_bits {mj : Lean.Json} {typed : Bool} {ports : Array Port}
     cases hf
     cases hv
 
-/-- **What the executable accepted of one table**: `Stmt.setupHidden` returned `st` at untyped, flat tags
-and `table` returned `t` on it. -/
+/-- What the executable accepted of one table: `Stmt.setupHidden` returned `st` at untyped, flat tags and `table`
+returned `t` on it. -/
 structure TableAccepted (tags : Tags) (cf pf : ByteArray) (coins : Flock.Coins)
     (tables : List (String × ByteArray)) (draw partition : Option Lean.Json) (program : Option ByteArray)
     (st : Stmt) (t : Table) : Prop where
@@ -564,7 +546,7 @@ structure TableAccepted (tags : Tags) (cf pf : ByteArray) (coins : Flock.Coins)
   setup : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st
   table : table st = .ok t
 
-/-- **The rows of an accepted table are plain word rows**, sixteen bits a word. -/
+/-- The rows of an accepted table are word rows of the first version, sixteen bits a word. -/
 theorem TableAccepted.v1 {t : Table} (a : TableAccepted tags cf pf coins tables draw partition program st t) :
     ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words := fun p hp => by
   have hv := (parsed_of_setupHidden a.untyped a.setup a.table).2.v1 p hp

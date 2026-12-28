@@ -7,20 +7,9 @@ import Proofs.Flock.Soundness.Discharge.Layout.KeyProg
 /-!
 # The executable's table is placed in the statement `Stmt.setupHidden` accepts
 
-`Statement/Placement.lean`'s hypotheses on a layout, for the statement `st` that `Stmt.setupHidden` returns at untyped,
-flat tags and no public inputs, the form the executable sets its table up in.
-
-* `leafSource c u r`: the input position unit `u`'s input row `r` copies, bit `t` of a leaf on row word `x`
-  being position `1 + 16 x + t`; `inputColumn c g p`: the block column of input position `p` of template
-  instance `g`, its row word's message bit in the rows' SHA-512 slots.
-* `inputsCopy`: `InputsCopy` at these, from Δ's copies into the leaf ports (`copyAt_blockH`) and the
-  forced-zero rows (`zeroPos_blockH`).
-* `placed_of_setupHidden`: `Placed t (L.model regs)` for the accepted statement.
-
-Three conditions on the circuit are hypotheses here, all facts of a table the executable parses
-(`Statement/Parse.lean`): the unit has one input group, so no input is cut from a wire (`inGroups.size = 1`);
-every leaf's word lies inside its row (`LeavesInRows`); and the unit net's input rows outside its ports are
-empty (`PaddingEmpty`), so that no input bit is free (`placed_padding`).
+`placed_of_setupHidden`, at untyped, flat tags and no public inputs. It asks three things of the circuit, each a fact of
+a table the executable parses: the unit has one input group, every leaf's word lies inside its row (`LeavesInRows`), and
+no input bit is free (`PaddingEmpty`).
 -/
 
 namespace FlockArgument
@@ -49,7 +38,7 @@ theorem starts_apart (c : Circuit) {a b : ℕ} (hab : a < b) (hb : b < c.ports.s
     exact List.take_sublist _ _
   exact List.Sublist.sum_le_sum (hsub.map _) fun _ _ => Nat.zero_le _
 
-/-- **The row holding a word is the one whose words span it.** -/
+/-- The row holding a word is the one whose words span it. -/
 theorem wordPort_eq (c : Circuit) {q x : ℕ} (hq : q < c.ports.size) (hlo : (Typed.starts c)[q]! ≤ x)
     (hhi : x < (Typed.starts c)[q]! + c.ports[q]!.words) : wordPort c x = q := by
   have hx : x < c.inWords := by
@@ -70,8 +59,8 @@ theorem wordPort_eq (c : Circuit) {q x : ℕ} (hq : q < c.ports.size) (hlo : (Ty
   · have := starts_apart c h hq'
     omega
 
-/-- **The input position a unit's input row copies**: bit `t` of a leaf on row word `x` is position
-`1 + 16 x + t`; the rows outside the ports have none. -/
+/-- The input position a unit's input row copies: bit `t` of a leaf on row word `x` is position `1 + 16 x + t`; the rows
+outside the ports have none. -/
 def leafSource (c : Circuit) (u r : ℕ) : Option ℕ :=
   if r ∈ portBits c.unit.inGroups then
     if 0 ≤ (c.leavesIn.getD u #[])[portOf (portCols c.unit.inGroups) r]! then
@@ -80,13 +69,13 @@ def leafSource (c : Circuit) (u r : ℕ) : Option ℕ :=
     else none
   else none
 
-/-- **The block column of an input position** of template instance `g`: its row word's message bit. -/
+/-- The block column of an input position of template instance `g`: its row word's message bit. -/
 def inputColumn (c : Circuit) (g p : ℕ) : ℕ :=
   Typed.msgCol c g (wordPort c ((p - 1) / 16))
     (2 * ((p - 1) / 16 - (Typed.starts c)[wordPort c ((p - 1) / 16)]!) + (p - 1) % 16 / 8) ((p - 1) % 16 % 8)
 
-/-- **Every leaf's word lies inside its row**: the row holding it is a row of the circuit, and holds each
-of the word's sixteen bits. -/
+/-- Every leaf's word lies inside its row: the row holding it is a row of the circuit, and holds each of the word's
+sixteen bits. -/
 def LeavesInRows (c : Circuit) : Prop :=
   ∀ u < c.upv, ∀ j < (c.unit.inGroups.getD 0 default).bits.size, 0 ≤ (c.leavesIn.getD u #[])[j]! → ∀ t < 16,
     wordPort c ((c.leavesIn.getD u #[])[j]!).toNat < c.ports.size ∧
@@ -102,8 +91,8 @@ theorem leafPorts {c : Circuit} (h1 : c.unit.inGroups.size = 1) :
   rw [hgs]
   simpa using congrArg List.length (portCols_single g)
 
-/-- **A leaf bit's key is its source's message bit**, or the zero where it has no source, for a unit with
-only leaf inputs. -/
+/-- A leaf bit's key is its source's message bit, or the zero where it has no source, for a unit with only leaf
+inputs. -/
 theorem srcKey_source {c : Circuit} (C : CheckFacts c) (h1 : c.unit.inGroups.size = 1)
     (hnd : (portBits c.unit.inGroups).Nodup) (hrows : LeavesInRows c) {u r : ℕ} (hu : u < c.upv)
     (hr : r < c.unit.inWords * WORD) (hm : r ∈ portBits c.unit.inGroups) :
@@ -141,8 +130,8 @@ theorem srcKey_source {c : Circuit} (C : CheckFacts c) (h1 : c.unit.inGroups.siz
         omega
       rw [e, Nat.mul_add_div (by decide), Nat.div_eq_of_lt ht16, Nat.add_zero, Nat.mul_add_mod, Nat.mod_eq_of_lt ht16]
 
-/-- **Leaves on word rows lie inside their rows**: every row holds all sixteen bits of each of its words, and
-every leaf's word is one of the rows' words. -/
+/-- If every row holds all sixteen bits of each of its words and every leaf's word is one of the rows' words, leaves lie
+inside their rows. -/
 theorem leavesInRows {c : Circuit} (hw : ∀ p ∈ c.ports.toList, p.bits = 16 * p.words)
     (hl : ∀ u < c.upv, ∀ j < (c.unit.inGroups.getD 0 default).bits.size, 0 ≤ (c.leavesIn.getD u #[])[j]! →
       ((c.leavesIn.getD u #[])[j]!).toNat < c.inWords) : LeavesInRows c := by
@@ -156,12 +145,11 @@ theorem leavesInRows {c : Circuit} (hw : ∀ p ∈ c.ports.toList, p.bits = 16 *
 variable {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
   {draw partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt}
 
-/-- **The unit net's input rows outside its ports are empty**: no free input bit. -/
+/-- The unit net's input rows outside its ports are empty: no input bit is free. -/
 def PaddingEmpty (c : Circuit) : Prop :=
   0 < c.upv → ∀ r < c.unit.inWords * WORD, r < c.unit.constPos → r ∉ portBits c.unit.inGroups →
     c.unit.a.row r = #[] ∧ c.unit.b.row r = #[]
 
-/-- An empty row has no entries. -/
 theorem sparseEntry_empty {m : Sparse} {r : ℕ} (h : m.row r = #[]) (j : ℕ) : sparseEntry m r j = 0 := by
   have hlen : m.len[r]! = 0 := by
     have := congrArg Array.size h
@@ -172,8 +160,7 @@ theorem sparseEntry_empty {m : Sparse} {r : ℕ} (h : m.row r = #[]) (j : ℕ) :
   rw [hlen]
   simp
 
-/-- **Δ adds nothing at a unit slot's input row outside the ports**, for a unit with only leaf inputs: its
-pairs are at slot constants, the rows' bits, leaf bits and wired port bits. -/
+/-- Δ adds nothing at a unit slot's input row outside the ports, for a unit with only leaf inputs. -/
 theorem delta_padding {st : Stmt} (L : FlockSoundness.Layout st) (F : UnitFacts tags st)
     (h1 : st.c.unit.inGroups.size = 1) {s₀ r : ℕ} (hs₀ : s₀ < st.c.unitRange.count)
     (hr : r < st.c.unit.inWords * WORD) (hm : r ∉ portBits st.c.unit.inGroups) (j : ℕ) :
@@ -248,8 +235,8 @@ theorem delta_padding {st : Stmt} (L : FlockSoundness.Layout st) (F : UnitFacts 
         (q := (portCols (st.c.nets.getD w.dst.1 default).2.inGroups).getD w.dst.2.2 default)
         (by rw [Layout.getD_portCols hp]; exact getElem_mem_toList' hp) (List.mem_range.1 htt) hs₀ hb hfst
 
-/-- **The block rows at a unit slot's input row outside the ports are zero**, in `A` and in `B`, where the
-unit net's rows there are empty. -/
+/-- The block rows at a unit slot's input row outside the ports are zero, in `A` and in `B`, where the unit net's rows
+there are empty. -/
 theorem placed_padding {st : Stmt} (L : FlockSoundness.Layout st) (F : UnitFacts tags st)
     (h1 : st.c.unit.inGroups.size = 1) (hflat : st.c.tmpl = none) (hempty : PaddingEmpty st.c) {s₀ r : ℕ}
     (hs₀ : s₀ < st.c.unitRange.count) (hr : r < st.c.unit.inWords * WORD)
@@ -280,8 +267,8 @@ theorem placed_padding {st : Stmt} (L : FlockSoundness.Layout st) (F : UnitFacts
       rfl
     · rfl
 
-/-- **The unit inputs of the accepted statement carry their sources**: a leaf bit its row word's message
-bit, a zero leaf's bit and a row outside the ports zero. -/
+/-- The unit inputs of the accepted statement carry their sources: a leaf bit its row word's message bit, a zero leaf's
+bit and a row outside the ports zero. -/
 theorem inputsCopy (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hout : Hidden.Any.OutRowsS st.c) (h1 : st.c.unit.inGroups.size = 1) (hrows : LeavesInRows st.c)
@@ -302,7 +289,6 @@ theorem inputsCopy (ht : tags.typed = false) (hi : tags.isTmpl = false)
       rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hr]
     have hdiv : (u * (st.c.unit.inWords * WORD) + r) / (st.c.unit.inWords * WORD) = u := by
       rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by omega), Nat.div_eq_of_lt hr, Nat.zero_add]
-    -- the copy position of the stacked input is the slot's input's
     have hpos : ∀ (s off : ℕ) (hs : s < st.c.unitRange.count), s = g * st.c.upv + u → off = r →
         copyAt Lf regs F hs off = copyAt Lf regs F hs₀ r := by
       rintro _ _ _ rfl rfl; rfl
@@ -336,8 +322,8 @@ theorem inputsCopy (ht : tags.typed = false) (hi : tags.isTmpl = false)
     rw [show leafSource st.c u r = none by unfold leafSource; rw [ite_eq_right hm], hZ.block_eq hz o]
     rfl
 
-/-- **The executable's table is placed in the statement `Stmt.setupHidden` accepts**, at untyped, flat tags
-and no public inputs, for a unit with only leaf inputs whose leaves lie inside their rows. -/
+/-- The executable's table, placed in the statement `Stmt.setupHidden` accepts, at untyped, flat tags and no public
+inputs, for a unit with only leaf inputs whose leaves lie inside their rows. -/
 noncomputable def placed_of_setupHidden (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hout : Hidden.Any.OutRowsS st.c) (h1 : st.c.unit.inGroups.size = 1) (hrows : LeavesInRows st.c)
