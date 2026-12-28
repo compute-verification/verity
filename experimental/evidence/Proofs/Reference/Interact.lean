@@ -1,8 +1,8 @@
-import verity.runtime.Runtime
+import evidence.Reference.Round
 
-/-! Laws of Core's one loop, `Protocol.interact`, for any replies. A reply
+/-! Laws of the numbered loop, `Protocol.interact`, for any replies. A reply
     of none is an absent message. A reply that throws ends the run with no
-    history. -/
+    history. Proofs read a graph's run through them (`Graph.interact_closed`). -/
 set_option autoImplicit false
 namespace Rounds
 variable {I : Inputs} {check : List Message → Bool}

@@ -46,7 +46,7 @@ variable {Op : Nat → Type} {n : Nat}
     {h : Σ k, History Op k}
 
 theorem Realizes.path (ok : Realizes eval P z coins rs cut h) :
-    (∃ q : State eval, run (start eval P z.initial) (events (rs.take cut) z.external coins) = some q ∧
+    (∃ q : State Op, run (start eval P z.initial) (events (rs.take cut) z.external coins) = some q ∧
       (⟨_,q.history⟩ : Σ k, History Op k) = h) ∧
     h.2.sent = (rs.take cut).flatMap Turn.outgoing := by
   have played := ok
@@ -58,15 +58,15 @@ theorem Realizes.path (ok : Realizes eval P z coins rs cut h) :
   · split at played
     · rename_i actual good
       cases Option.some.inj played
-      exact ⟨execute_path eval P z.initial _ actual,eq_of_beq good⟩
+      exact ⟨execute_path P z.initial _ actual,eq_of_beq good⟩
     · contradiction
   · contradiction
 
 theorem Realizes.outputs (ok : Realizes eval P z coins rs cut h) :
     List.ofFn (h.2.assigned.trace eval ∘ h.2.assigned.circuit.output) =
       (rs.take cut).flatMap Turn.outgoing := by
-  obtain ⟨⟨q,_,rfl⟩,same⟩ := ok.path
-  exact (execution q).trans same
+  obtain ⟨⟨q,ran,rfl⟩,same⟩ := ok.path
+  exact (q.history.execution eval ((start_safe P z.initial).run ran).1.valid).trans same
 
 /-- A data bit in a framed reply selects an output of the actual circuit.
     The offset counts all earlier transmissions, including aborts. -/
@@ -139,7 +139,7 @@ theorem Realizes.grows {stop : Nat} {later : Σ k, History Op k}
   rw [List.take_take,Nat.min_eq_left order] at earlier
   obtain ⟨_,eq⟩ := events_prefix earlier z.external coins
   rw [← eq,resume,first] at last
-  exact preserves last
+  exact (((start_safe P z.initial).run first).1.run last).2.1
 
 /-- Compare two transcripts of the same program. All transmissions up
     to a shared local input prefix agree, regardless of future traffic. -/
@@ -158,7 +158,7 @@ theorem Realizes.before {other : List Turn} {cut' : Nat} {later : Σ k, History 
   obtain ⟨⟨_,a2,rfl⟩,b2⟩ := r.path
   rw [← hu] at a1
   rw [← hv,← initial] at a2
-  obtain ⟨mid,h,_,_⟩ := causal_prefix a1 a2
+  obtain ⟨mid,h,_,_⟩ := causal_prefix (start_safe P z.initial) a1 a2
   dsimp only at b1 b2
   rw [← b1,← b2,Program.before h a1,Program.before h a2]
 

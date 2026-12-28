@@ -52,23 +52,38 @@ open Program
 /-- P has x before it gets the challenge bits. It computes both
     outputs of the fixed arithmetic fragment and sends one of them. -/
 def prover : Program Op 1 :=
-  .receive .challenge (.receive .challenge (
-    .compute .add (fun i => if i = 0 then 0 else 1) (
-    .compute .mul (fun i => if i = 0 then 3 else 2) (
-    .compute .add (fun i => if i = 0 then 4 else 2) (
-    .branch 0 (.send 5 .halt) (.send 4 .halt))))))
+  .apply (.input .challenge) Fin.elim0 <|
+  .apply (.input .challenge) Fin.elim0 <|
+  .apply (.gate .add) (fun i => if i = 0 then .inl (.inl 0) else .inl (.inr ())) <|
+  .apply (.gate .mul) (fun i => if i = 0 then .inr () else .inl (.inr ())) <|
+  .apply (.gate .add) (fun i => if i = 0 then .inr () else .inl (.inl (.inr ()))) <|
+  .cond (.inl (.inl (.inl (.inl (.inl 0)))))
+    (.apply .output (fun _ => .inr ()) (.ret Fin.elim0))
+    (.apply .output (fun _ => .inl (.inr ())) (.ret Fin.elim0))
+    (.ret Sum.inr)
 
-private def finish (x s t : Bool) : State eval :=
-  let first : History Op 1 := .start (fun _ => (.privateInput,x))
-  let inputs := (first.input .challenge s).input .challenge t
-  let a := inputs.apply .add (fun i => if i = 0 then 0 else 1) (x ^^ s)
-  let b := a.apply .mul (fun i => if i = 0 then 3 else 2) ((x ^^ s) && t)
-  let c := b.apply .add (fun i => if i = 0 then 4 else 2) (((x ^^ s) && t) ^^ t)
-  ⟨6,c.emit (if x then 5 else 4),by
-    intro g
-    match g with
-    | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ => trivial
-    | ⟨3,_⟩ | ⟨4,_⟩ | ⟨5,_⟩ => rfl, .halt⟩
+private theorem ports {n : Nat} {op : Op 2} {a b : Fin 2 → Fin n}
+    (first : a 0 = b 0) (second : a 1 = b 1) : Gate.apply op a = Gate.apply op b := by
+  apply congrArg
+  funext i
+  match i with
+  | ⟨0,_⟩ => exact first
+  | ⟨1,_⟩ => exact second
+
+private def completed (x s t : Bool) (a : Fin 2 → Fin 3) (b : Fin 2 → Fin 4)
+    (c : Fin 2 → Fin 5) : State Op :=
+  let h : History Op 1 := .start (fun _ => (.privateInput,x))
+  let h := (h.input .challenge s).input .challenge t
+  let h := h.apply .add a (x ^^ s)
+  let h := h.apply .mul b ((x ^^ s) && t)
+  let h := h.apply .add c (((x ^^ s) && t) ^^ t)
+  .done ⟨6,(h.test 0).emit (if x then 5 else 4)⟩
+
+private theorem path (x s t : Bool) :
+    ∃ a b c, run (start eval prover (fun _ => (.privateInput,x)))
+        [.deliver .challenge s,.deliver .challenge t,.transmit] = some (completed x s t a b c) ∧
+      (a 0 = 0 ∧ a 1 = 1) ∧ (b 0 = 3 ∧ b 1 = 2) ∧ (c 0 = 4 ∧ c 1 = 2) := by
+  cases x <;> exact ⟨_,_,_,rfl,⟨rfl,rfl⟩,⟨rfl,rfl⟩,⟨rfl,rfl⟩⟩
 
 /-- Only the output selection changes. The actual gate definitions
     and trace are exactly the ones priced below. -/
@@ -81,13 +96,16 @@ theorem sent (x s t : Bool) :
       ∃ e : q.size = actual.size, ∀ g : actual.Gate,
         q.history.gate (g.cast e.symm) = actual.gate g ∧
         q.history.value (g.cast e.symm) = τ (x,s,t) g := by
-  refine ⟨finish x s t,?_,rfl,rfl,?_,?_,rfl,?_⟩
+  obtain ⟨a,b,c,h,ha,hb,hc⟩ := path x s t
+  refine ⟨_,h,rfl,rfl,?_,?_,rfl,?_⟩
+  · cases x <;> cases s <;> cases t <;> rfl
   · cases x <;> rfl
-  all_goals first
-    | (intro g
-       match g with
-       | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ | ⟨4,_⟩ | ⟨5,_⟩ => exact ⟨rfl,rfl⟩)
-    | (cases x <;> cases s <;> cases t <;> rfl)
+  intro g
+  match g with
+  | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ => exact ⟨rfl,rfl⟩
+  | ⟨3,_⟩ => exact ⟨ports ha.1 ha.2,rfl⟩
+  | ⟨4,_⟩ => exact ⟨ports hb.1 hb.2,rfl⟩
+  | ⟨5,_⟩ => exact ⟨ports hc.1 hc.2,rfl⟩
 
 /-- A uniform source for each fixed x need not give a uniform source
     when x varies, even if the actual circuit has the same gates. -/

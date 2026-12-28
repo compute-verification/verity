@@ -1,4 +1,4 @@
-import security.Proofs.Interact
+import evidence.Proofs.Reference.Interact
 
 /-!
 # A run from its entries

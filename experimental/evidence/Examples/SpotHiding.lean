@@ -1,6 +1,6 @@
 import security.Proofs.Protocols.Sampled
 import verity.protocols.proof.SPOT
-import verity.runtime.Runtime
+import security.Properties.Argument
 
 /-! SPOT's zero knowledge on two negations of one private bit. Stage one
     commits to the input and the output, stage two to the middle gate, and
@@ -190,7 +190,7 @@ theorem independent_chosen (selected : (Bool × Bool) × Bool → List Unit) :
 /-- **`Sampled.adaptive` on this protocol.** For every way of choosing
     the first sample from the stage-one commitments and the negation from
     all three, the view is simulated exactly from the base coins alone. -/
-theorem adaptive : Private (Auditor := (Bool × Bool → Bool) × (Bool × Bool → Bool → Fin 2))
+theorem adaptive : Simulated (Auditor := (Bool × Bool → Bool) × (Bool × Bool → Bool → Fin 2))
     (fun v (u : Unit × Unit) (w : Bool) =>
       (fun ρ => play chosen baseRun (flipped.prover chosen baseHonest u.1 w ρ)
         ⟨v.1, v.2, fun _ _ => ()⟩ u.1) <$> tapes)
@@ -252,12 +252,12 @@ theorem given_commitments :
     (n := 1) (fun _ _ _ => Nat.le_refl 1) stages tapes (fun _ _ _ => independent)
   exact ⟨sim, fun u w => close u w trivial⟩
 
-/-! ## In Core's rounds
+/-! ## As a Core graph
 
-    The same protocol as rounds: the prover's stage-one commitments, then
-    Core's `spotPrefix`, the base argument's message and the verdict. Run
-    through `Protocol.run`, the messages the verifier has read when it
-    decides are exactly the transcript of `Sampled.run`. -/
+    The same protocol as a graph: the prover's stage-one commitments, the
+    two challenges around its stage-two commitment, the base argument's
+    message and the verdict. Executed with every party following, the
+    record the verdict reads is exactly the transcript of `Sampled.run`. -/
 namespace Core
 open Rounds
 
@@ -275,38 +275,36 @@ def check : List Message → Bool
   | [[a, b], _, [c], [k], [m]] => if k then (c ^^ b ^^ m) else (a ^^ c ^^ m)
   | _ => false
 
-/-- The base argument's message, which reads the samples, then the
-    verdict over the statement's messages and that message. -/
-def base (next : Nat) (samples statement : List Nat) : Protocol Ask :=
-  [⟨"prover", samples, .ask .secret, fun x ms => some [baseHonest
+/-- The base argument's message reads the two samples. The verdict reads
+    the statement's four messages and that message. -/
+def graph : Graph Ask 0 :=
+  .step ⟨"prover", .ask .secret, fun x _ => some [mask x.1 x.2.1.1, mask x.1 x.2.1.2]⟩ #v[] <|
+  .step (Action.challenge "verifier" (.first, 0)) #v[0] <|
+  .step (Action.reply "prover" .secret fun x _ => some [mask (!x.1) x.2.2]) #v[1] <|
+  .step (Action.challenge "verifier" (.second, 1)) #v[2] <|
+  .step ⟨"prover", .ask .secret, fun x ms => some [baseHonest
       ((design (C := Bool)).statement () ((honest mask).first () x.1 x.2.1) () ((honest mask).second () x.1 x.2.1 () x.2.2)
         (sampled ms) ())
-      ((honest mask).witness () x.1 x.2.1 () x.2.2 (sampled ms) ()) ()], false⟩,
-   verdict "verifier" (statement ++ [next]) check]
-
-def protocol : Protocol Ask :=
-  ⟨"prover", [], .ask .secret, fun x _ => some [mask x.1 x.2.1.1, mask x.1 x.2.1.2], false⟩ ::
-    spotPrefix "prover" "verifier" .secret (.first, 0) (.second, 1) (fun x _ => some [mask (!x.1) x.2.2]) ++
-      base 4 [1, 3] [0, 1, 2, 3]
-
-/-- The verifier's view when it decides: both stages of commitments, its
-    two samples and the base argument's message. -/
-theorem known : protocol.known "verifier" 5 = [0, 1, 2, 3, 4] := by decide
+      ((honest mask).witness () x.1 x.2.1 () x.2.2 (sampled ms) ()) ()]⟩ #v[1,3] <|
+  .step (Action.test "verifier" check) #v[0,1,2,3,4] <|
+  .ret fun _ => 5
 
 def provider (x : Bool × (Bool × Bool) × Bool) (k : Bool) : Provider Ask (Except String) := fun
   | .secret => pure (some x)
   | .first => pure (some [])
   | .second => pure (some [k])
 
-/-- A transcript as the messages of the rounds. -/
-def messages (t : Transcript (Bool × Bool) Unit Bool (Fin 2) Bool) : History :=
+/-- A transcript as the messages of the record. -/
+def messages (t : Transcript (Bool × Bool) Unit Bool (Fin 2) Bool) : Record :=
   #[some [t.first.1, t.first.2], some [], some [t.second], some [t.sample₂.val == 1], some t.proofs]
 
-/-- Core's runtime on the honest prover gives the transcript of
-    `Sampled.run`, then a positive verdict. -/
-theorem runs (w a b c k : Bool) : protocol.run (provider (w, (a, b), c) k) =
-    .ok ((messages (run design baseRun ((honest mask).prover design baseHonest () w ((a, b), c, fun _ => ()))
-      (verifier (fun _ : Unit => ()) ((), (if k then 1 else 0), ())) ())).push (some [true])) := by
+/-- The graph's execution on the honest prover records the transcript of
+    `Sampled.run`, then a positive verdict, which is its result. -/
+theorem runs (w a b c k : Bool) :
+    graph.interact (fun _ op xs => op.respond (provider (w, (a, b), c) k) xs) Fin.elim0 =
+    .ok (some [true],
+      (messages (run design baseRun ((honest mask).prover design baseHonest () w ((a, b), c, fun _ => ()))
+        (verifier (fun _ : Unit => ()) ((), (if k then 1 else 0), ())) ())).push (some [true])) := by
   cases w <;> cases a <;> cases b <;> cases c <;> cases k <;> rfl
 
 end Core

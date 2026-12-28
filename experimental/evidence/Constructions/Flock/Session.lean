@@ -61,7 +61,7 @@ def frameBytes (p : Plain.Profile) (spec : SessionSpec) (t : Stmt) : Nat :=
   13 + p.files.tags.table.toUTF8.size + proofBytes
     (repFileShape (Setup.ofCircuit t) ((fast100 t.m).getD default) (spec.points*t.regions.size))
 
-/-- What a profile of Flock is at Core's rounds: the operations in which the
+/-- What a profile of Flock is at Core's graph: the operations in which the
     plain and the masked one differ. -/
 structure Ops where
   setup : Plain.Profile → Json → V (SessionSpec × Stmt)
@@ -87,7 +87,7 @@ def setting (p : Plain.Profile) (sample : Json) (bound : Nat) : V Setting :=
 theorem setting_eq : setting = settingWith Plain.ops := rfl
 
 /-- The setting whose proof frames are as long as its circuit's proofs need.
-    Core's rounds fix every message's length before the interaction, so a
+    The graph's actions fix every message's length before the interaction, so a
     proof is sent in a frame of fixed length and padded to it. The length is
     the circuit's and the number of sampled blocks', not the witness's. -/
 def fittedWith (o : Ops) (p : Plain.Profile) (sample : Json)
@@ -198,14 +198,14 @@ def decision (s : Setting) (messages : List Rounds.Message) : V Unit := inlined%
 
 theorem decision_eq : decision = decisionWith Plain.ops := rfl
 
-/-- One statement's interaction, then a verdict, as a Core protocol. -/
-def protocolWith (o : Ops) (s : Setting) (decision : Setting → List Rounds.Message → V Unit := decisionWith o) :
-    Rounds.Protocol Ask := argument s.schedule.turns fun ms => (decision s ms).isOk
+/-- One statement's interaction, then a verdict, as a Core graph. -/
+def graphWith (o : Ops) (s : Setting) (decision : Setting → List Rounds.Message → V Unit := decisionWith o) :
+    Rounds.Graph Ask 0 := graphOf s.schedule.turns fun ms => (decision s ms).isOk
 
-/-- Flock for one statement as a Core protocol. -/
-def protocol (s : Setting) : Rounds.Protocol Ask := inlined% protocolWith Plain.ops s decision
+/-- Flock for one statement as a Core graph. -/
+def graph (s : Setting) : Rounds.Graph Ask 0 := inlined% graphWith Plain.ops s decision
 
-theorem protocol_eq (s : Setting) : protocol s = protocolWith Plain.ops s := rfl
+theorem graph_eq (s : Setting) : graph s = graphWith Plain.ops s := rfl
 
 section Laws
 variable {s : Setting}
@@ -260,28 +260,6 @@ theorem decision_ok {messages : List Rounds.Message} (h : (decision s messages).
     obtain ⟨text,written,e⟩ := bind_ok e
     obtain ⟨spec,t,ready,verified⟩ := verify_ok e
     exact ⟨m,proofs,text,spec,t,parsed,written,ready,verified⟩
-
-/-- Any prover: its replies are arbitrary and the verifier follows the
-    protocol. A verdict of one means every message arrived and Flock's
-    verifier accepted them. -/
-theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
-    (ran : Rounds.Protocol.interact (protocol s) reply = .ok h)
-    (one : h[s.schedule.turns.length]?.join = some [true]) :
-    ∃ messages, (List.range s.schedule.turns.length).mapM (fun i => h[i]?.join) = some messages ∧
-      Accepts s messages := by
-  unfold protocol argument at ran
-  rw [← interaction_length (turns := s.schedule.turns) [] 0] at ran one ⊢
-  obtain ⟨messages,arrived,ok⟩ := (Rounds.verdict_one_of honest ran).mp one
-  exact ⟨messages,arrived,decision_ok ok⟩
-
-/-- One omitted reply or one missing coin leaves the verdict absent. -/
-theorem protocol_absent {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
-    (ran : Rounds.Protocol.interact (protocol s) reply = .ok h)
-    {i : Nat} (lt : i < s.schedule.turns.length) (omitted : h[i]?.join = none) :
-    h[s.schedule.turns.length]?.join = none := by
-  unfold protocol argument at ran
-  rw [← interaction_length (turns := s.schedule.turns) [] 0] at ran lt ⊢
-  exact Rounds.verdict_absent_of honest ran (List.mem_range.mpr lt) omitted
 
 end Laws
 end Verity.Flock.Argument

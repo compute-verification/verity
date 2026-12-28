@@ -1,7 +1,7 @@
 import Proofs.Flock.Argument.Run.GameCoins
 import Proofs.Flock.Soundness.Refine.LiveSim
-import evidence.Constructions.Flock.Session
-import security.Proofs.Interact
+import evidence.Reference.Flock.Session
+import evidence.Proofs.Reference.Interact
 
 /-!
 # Core's run of the Flock rounds is a play of the live table

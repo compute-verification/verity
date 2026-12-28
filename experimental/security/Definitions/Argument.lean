@@ -2,9 +2,9 @@ import security.Definitions.Goals
 
 /-! Properties of an argument for a relation between statements and witnesses.
     `run P V x` is the transcript when prover P meets verifier V on statement x,
-    and `verifier c` is the honest verifier with public coins c. A protocol
-    supplies `run` (Core's rounds run through `Protocol.interact`), so none of these
-    properties fixes an execution model or a construction. Each experiment
+    and `verifier c` is the honest verifier with public coins c. A construction
+    supplies `run` from the execution of its graph (`Rounds.Graph.interact`), so
+    none of these properties names a construction. Each experiment
     supplies its own trials and bounds. As in Goals, soundness-type properties
     bound an event on a run, and privacy compares two distributions. -/
 set_option autoImplicit false
@@ -31,8 +31,8 @@ end Extractor
 
 universe u
 variable {Statement Witness Verifier Coins Tape Seed Transcript : Type}
--- A prover may live in any universe: an arbitrary reply function of a
--- round-based protocol quantifies over the protocol's round type.
+-- A prover may live in any universe: an arbitrary handler of a graph's
+-- actions quantifies over the actions' types.
 variable {Prover : Type u}
 
 /-- On each related pair, the honest prover with randomness ρ convinces
@@ -59,6 +59,22 @@ def KnowledgeSound (relation : Statement → Witness → Prop) (verifier : Coins
       (fun r => (E x r.2).extract fun c => run P (verifier c) x)
       (fun w => ¬∃ w', w = some w' ∧ relation x w') (within P x)
 
+/-- Simulation from a public input. One simulator per auditor reproduces
+    its view of every supported secret from the public input alone. With the
+    public input fixed this is Core's `Private`. -/
+def Simulated {Auditor Public Secret View : Type} {Dist : Type → Type}
+    (real : Auditor → Public → Secret → Dist View) (supported : Public → Secret → Prop)
+    (efficient : (Public → Dist View) → Prop) (close : Dist View → Dist View → Prop) : Prop :=
+  ∀ a, ∃ sim : Public → Dist View, efficient sim ∧
+    ∀ u x, supported u x → close (real a u x) (sim u)
+
+theorem Simulated.private {Auditor Public Secret View : Type} {Dist : Type → Type}
+    {real : Auditor → Public → Secret → Dist View} {supported : Public → Secret → Prop}
+    {efficient : (Public → Dist View) → Prop} {close : Dist View → Dist View → Prop}
+    (simulated : Simulated real supported efficient close) (u : Public) :
+    Private (fun a x => real a u x) (supported u) (fun d => ∃ sim, efficient sim ∧ d = sim u) close :=
+  fun a => (simulated a).elim fun sim ok => ⟨sim u,⟨sim,ok.1,rfl⟩,ok.2 u⟩
+
 /-- Special honest-verifier zero knowledge. Given the statement and the
     honest verifier's coins in advance, one simulator reproduces the
     distribution of transcripts over the honest prover's randomness.
@@ -68,7 +84,7 @@ def SHVZK {Dist : Type → Type} [Functor Dist] (relation : Statement → Witnes
     (run : Prover → Verifier → Statement → Transcript) (tape : Dist Tape)
     (efficient : (Statement × Coins → Dist Transcript) → Prop)
     (close : Dist Transcript → Dist Transcript → Prop) : Prop :=
-  Private (Auditor := Unit)
+  Simulated (Auditor := Unit)
     (fun _ (u : Statement × Coins) (w : Witness) =>
       (fun ρ => run (honest u.1 w ρ) (verifier u.2) u.1) <$> tape)
     (fun u w => relation u.1 w) efficient close

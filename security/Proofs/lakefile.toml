@@ -66,12 +66,17 @@ globs = ["evidence.Constructions.Flock.Statement", "evidence.Constructions.Flock
   "evidence.Constructions.Flock.Rounds", "evidence.Constructions.Flock.Session", "evidence.Constructions.Subset",
   "evidence.Constructions.Flock.Spot", "evidence.Constructions.Flock.Reading", "evidence.Constructions.Flock.Binding",
   "evidence.Constructions.Flock.Challenge", "evidence.Constructions.Flock.Zk",
-  "evidence.Constructions.Flock.Inlined", "evidence.Proofs.Reference.Play"]
+  "evidence.Constructions.Flock.Inlined",
+  # the numbered reference run and the bridge from graph execution to it, which only proofs read
+  "evidence.Reference.Round", "evidence.Reference.Schedule", "evidence.Proofs.Reference.Schedule",
+  "evidence.Proofs.Reference.Interact", "evidence.Proofs.Reference.Bridge", "evidence.Proofs.Reference.Play", "evidence.Proofs.Reference.Handler",
+  "evidence.Reference.Flock.Rounds", "evidence.Reference.Flock.Session", "evidence.Reference.Flock.Spot",
+  "evidence.Reference.Flock.Play"]
 
 [[lean_lib]]
 name = "Proofs"
 roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowdown", "Proofs.Pous", "Proofs.Pouw",
-  "Proofs.Certifier", "Proofs.Flock", "Proofs.Flock.Argument", "Proofs.Flock.Argument.Masked.Stops",
+  "Proofs.Certifier", "Proofs.Flock", "Proofs.Flock.Argument", "Proofs.Flock.Argument.Run.Graph", "Proofs.Flock.Argument.Graph", "Proofs.Flock.Argument.Play", "Proofs.Flock.Argument.Masked.Stops",
   "Proofs.Flock.Argument.Masked.Sources.Model",
   "Proofs.Flock.Argument.Masked.Sources.Commit",
   "Proofs.Flock.Argument.Masked.Sources.Guards",
@@ -85,7 +90,7 @@ roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "
   "Proofs.Flock.Argument.Masked.Final.L0",
   "Proofs.Flock.Argument.Masked.Final.Pads",
   "Proofs.Flock.Argument.Masked.Shvzk",
-  "Proofs.Constructions", "Proofs.Constructions.Merkle", "Proofs.Constructions.Policy", "Proofs.Constructions.Registration", "Proofs.Constructions.Pous", "Proofs.Constructions.Pouw", "Proofs.Constructions.Pouw.Salt", "Proofs.Constructions.Pouw.Sample", "Proofs.Constructions.Pouw.Ordered", "Proofs.Constructions.Pouw.Declared", "Proofs.Constructions.Pouw.General", "Proofs.Constructions.Pouw.Prove.Play", "Proofs.Constructions.Pouw.Prove.Recorded", "Proofs.Constructions.Poub", "Proofs.Constructions.Network", "Proofs.Constructions.Wipe",
+  "Proofs.Constructions", "Proofs.Constructions.Merkle", "Proofs.Constructions.Policy", "Proofs.Constructions.Registration", "Proofs.Constructions.Pous", "Proofs.Constructions.Pouw", "Proofs.Constructions.Pouw.Salt", "Proofs.Constructions.Pouw.Sample", "Proofs.Constructions.Pouw.Ordered", "Proofs.Constructions.Pouw.General", "Proofs.Constructions.Pouw.Declared", "Proofs.Constructions.Pous.Graph", "Proofs.Constructions.Pous.Runs", "Proofs.Constructions.Pous.Algorithm", "Proofs.Constructions.Pous.Honest", "Proofs.Constructions.Pous.Strategy", "Proofs.Constructions.Poub.Graph", "Proofs.Constructions.Poub.Strategy", "Proofs.Constructions.Poub.Example", "Proofs.Constructions.Poub.Play", "Proofs.Constructions.Network.Graph", "Proofs.Constructions.Network.Attested", "Proofs.Constructions.Network.Premises", "Proofs.Constructions.Network.Example", "Proofs.Constructions.Pouw.Prove.Play", "Proofs.Constructions.Pouw.Prove.Recorded", "Proofs.Constructions.Poub", "Proofs.Constructions.Network", "Proofs.Constructions.Wipe",
   "Proofs.ResourceAccounting", "Proofs.Poub", "Proofs.Compose", "Proofs.Registration",
   "Proofs.Hash", "Proofs.Spot", "Proofs.WeightSecurity", "Proofs.Model", "Proofs.System",
   "Proofs.Flock.SpotFlock.AddressFacts.Row", "Proofs.Flock.SpotFlock.AddressFacts.RowRead",

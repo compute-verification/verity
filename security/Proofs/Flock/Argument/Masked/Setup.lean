@@ -1,7 +1,7 @@
 import Proofs.Flock.Argument.Masked.Plan
 import Proofs.Flock.Argument.Run.Ops
 import Proofs.Flock.Recursive.Witness
-import evidence.Constructions.Flock.Zk
+import evidence.Reference.Flock.Session
 
 /-!
 # What the masked executable's setup and setting accept

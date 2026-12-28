@@ -68,8 +68,8 @@ def setting (p : Plain.Profile) (sample : Json) (bound : Nat) : V Setting := set
 def fitted (p : Plain.Profile) (sample : Json) : V Setting := fittedWith ops p sample
 def decision (s : Setting) (messages : List Rounds.Message) : V Unit := decisionWith ops s messages
 
-/-- Masked Flock for one statement as a Core protocol. -/
-def protocol (s : Setting) : Rounds.Protocol Ask := protocolWith ops s
+/-- Masked Flock for one statement as a Core graph. -/
+def graph (s : Setting) : Rounds.Graph Ask 0 := graphWith ops s
 
 end Masked
 end Verity.Flock

@@ -118,12 +118,12 @@ private def flock (profile : Plain.Profile) (schedule : Schedule) : Graph (Fin 1
     (.compute fun xs => [verify profile schedule (xs 0) (List.ofFn fun i => xs i.succ)])
     (Fin.cases (.inl 0) fun i => .inr (.inr (i,()))) (.ret fun _ => .inr ())
 
-private def partition := Partition.uniform 16 2
+private def partition := SPOT.Partition.uniform 16 2
 private def design := SPOT.omitOne 16 2 16
 
 private def childRoot (rows : ByteArray) (parents : List (Fin 16)) : Message :=
   let bytes := parents.foldl (fun acc b =>
-    let i := (Partition.index b (0 : Fin 2)).val
+    let i := (SPOT.Partition.index b (0 : Fin 2)).val
     acc ++ rows.extract (384*i) (384*(i+partition.children b))) ByteArray.empty
   ofBytes (_root_.Flock.Sha512.hash bytes)
 
@@ -136,7 +136,7 @@ private def exampleGraph (s : Setting) (root : Message)
     fun (b : Fin 16) (k : Nat) => do
       guard (expected == t)
       if h : k < partition.children b then
-        let i := Partition.index b (⟨k,h⟩ : Fin 2)
+        let i := SPOT.Partition.index b (⟨k,h⟩ : Fin 2)
         return ofBytes ⟨#[i.val.toUInt8]⟩
       else none
   let proof : Graph (Fin 1) Unit :=

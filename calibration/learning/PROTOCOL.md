@@ -2,7 +2,7 @@
 
 ## Local complexity
 
-[Run the CPU example](README.md#local-complexity-of-one-trace) before extending [`learning/local.py`](learning/local.py). It needs only Python 3.12. To cross-check the example with the [Lean Boolean evaluator](../../experimental/security/Definitions/Boolean.lean) and [span encoding](../../experimental/security/Definitions/LocalComplexity.lean), put Lean 4.34.0 on PATH and run this from the repository root.
+[Run the CPU example](README.md#local-complexity-of-one-trace) before extending [`learning/local.py`](learning/local.py). It needs only Python 3.12. To cross-check the example with the [Lean Boolean evaluator](../../experimental/verity/circuits/ProgramCode.lean) and [span encoding](../../experimental/security/Definitions/LocalComplexity.lean), put Lean 4.34.0 on PATH and run this from the repository root.
 
 ~~~sh
 PYTHONPATH=calibration/learning python tests/calibration/learning/lean_local.py
@@ -11,23 +11,23 @@ PYTHONPATH=calibration/learning python tests/calibration/learning/lean_local.py
 ### Supply a new computation
 
 1. Fix the learning task, success threshold, trace layout, candidate programs $F$ and grid of $c,k$ before evaluating the learner. Varying a public shape changes the program. Compare learners at matched shapes or charge the shape to the input.
-2. Record every gate value in execution order, including input gates and unused gates. For a closed [Boolean program](../../experimental/security/Definitions/Boolean.lean), include the two constants, every read, computed gate, branch copy and emitted copy. For an actual interactive prover use [its recorded trace](../../experimental/security/Proofs/Period.lean). The task score and trace must describe the same run.
-3. Pass a file containing one line of zeros and ones, with its predeclared bit length. For example, the following reproduces the nine-bit example without running the learner.
+2. Record every gate value in execution order, including input gates and unused gates. For a closed [Boolean program](../../experimental/verity/circuits/ProgramCode.lean), include the two constants, every read and every executed NAND. A conditional or output uses an earlier wire. For an actual interactive prover use [its recorded trace](../../experimental/security/Proofs/Period.lean). The task score and trace must describe the same run.
+3. Pass a file containing one line of zeros and ones, with its predeclared bit length. For example, the following reproduces the eleven-bit example without running the learner.
 
 ~~~sh
 dir=$(mktemp -d)
-printf '011010111\n' > "$dir/trace"
-python calibration/learning/run.py local --trace "$dir/trace" --length 9 --program literal replay --c 18 21 --k 7
+printf '01101101101\n' > "$dir/trace"
+python calibration/learning/run.py local --trace "$dir/trace" --length 11 --program literal replay --c 20 26 --k 8
 ~~~
 
-**Change the learner while holding $F$ fixed.** Compute OR before AND and swap the two arguments selected by the third label. This fits the same predictor on every triple. For `101`, two intermediate bits change. The [test](../../tests/calibration/learning/test_local.py) checks both programs. Try the second trace.
+**Change the learner while holding $F$ fixed.** Swap the order of the two NANDs that invert the first two labels. This fits the same predictor on every triple. For `101`, two intermediate bits change. The [test](../../tests/calibration/learning/test_local.py) checks both programs. Try the second trace.
 
 ~~~sh
-printf '011011011\n' > "$dir/other"
-python calibration/learning/run.py local --trace "$dir/other" --length 9 --program replay --c 21 --k 7
+printf '01101110101\n' > "$dir/other"
+python calibration/learning/run.py local --trace "$dir/other" --length 11 --program replay --c 26 --k 8
 ~~~
 
-The original trace needs four input bits and one block. The second needs thirteen input bits and two blocks. The whole-trace option in `replay` emits AND first, so the second trace requires both literal halves. Adding the other order to $F$ could change the answer. This sensitivity is why calibration must specify $F$ and test several implementations of the same task.
+The original trace needs four input bits and one block. The second needs fifteen input bits and two blocks. The whole-trace option in `replay` emits the inversion of the first label first, so the second trace requires both literal halves. Adding the other order to $F$ could change the answer. This sensitivity is why calibration must specify $F$ and test several implementations of the same task.
 
 For a file, supply the task score separately. Keep traces and cover inputs private. The JAX `structure` command gives tensor dependencies and counts. A complete Boolean trace for that computation still requires evaluating its Boolean gates in a specified order. A list of tensor values, MAC operands or model outputs alone cannot substitute for it.
 
@@ -47,8 +47,8 @@ if length and length % 2 == 0:
     }
 ~~~
 
-* `Leaf(reads, spans, gates)` numbers constants zero and one as wires 0 and 1, followed by payload wires and then computed wires. Tuples of one, two or three references implement copy, NAND or selection in condition, true, false order.
-* A span is an absolute start and a tuple of output wire indices. Use sorted, nonempty spans and merge adjacent spans. Different leaves may overlap. Each branch, gate and output bit costs one operation. The output includes the encoded start and length of every span.
+* `Leaf(reads, spans, gates)` numbers constants zero and one as wires 0 and 1, followed by payload wires and then computed wires. Each gate takes a pair of references and computes NAND. Reuse a reference to share a result.
+* A span is an absolute start and a tuple of output wire indices. Use sorted, nonempty spans and merge adjacent spans. Different leaves may overlap. Each reached conditional, NAND and output bit costs one unit of work. The output includes the encoded start and length of every span.
 * Every payload wire must occur directly in at least one output position. This restriction makes the candidate input at a leaf unique if it exists. The solver reads off that candidate and checks **all** emitted values. It charges the selector and payload anew on every use. This supports a subset of Lean programs.
 * `blocks(F, trace)` enumerates every matching nonempty block. `optimum` tries every way to cover the first uncovered position and caches the residual problems. The worst case is exponential. It returns a cost and the selected blocks, or `None` for an impossible cover. Omitting leaves or pruning the search would turn the costs into upper bounds and make a failed search inconclusive.
 

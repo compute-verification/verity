@@ -4,7 +4,7 @@ import Proofs.Flock.Soundness.Discharge.ZkLink.M1
 import Proofs.Flock.Soundness.Discharge.FailClosed.Mask
 import Proofs.Flock.Claims.ZK.MaskedTables
 import Proofs.Flock.Argument.Statement.Premises
-import evidence.Constructions.Flock.Zk
+import evidence.Reference.Flock.Session
 
 /-!
 # The masked table of what masked setup returns

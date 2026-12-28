@@ -8,21 +8,21 @@ export LEAN_PATH="$work"
 lean --version
 # The only shared inputs to the mathematical statements are data types, sampling designs
 # and circuit evaluation. No scheduler, executable verifier or proof file.
-basis=(verity/circuits/Partition verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/Description)
-definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Boolean,Causality,Correspondence,Complexity,LocalComplexity}
+basis=(verity/Dataflow verity/circuits/Partition verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/{Description,Program,ProgramCode})
+definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity,LocalComplexity}
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,Recursion,Commitment,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 reference=(evidence/Reference/{Round,Schedule,Recursion,Fixed})
 comparisons=(evidence/Proofs/Reference/{Schedule,Fixed,Challenges,Padding,Conceal,Matrix})
 properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Compute,Recursion})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Boolean,Correspondence,Complexity,LocalComplexity,Finite,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Correspondence,Complexity,LocalComplexity,Finite,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Dataflow,Composition,Verity,proof/SPOT,proof/Normalize,proof/Recursion}
   verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/Runtime)
-implementation=("${basis[@]}" verity/Dataflow verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Dataflow,Codec}
+implementation=("${basis[@]}" verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Dataflow,Codec}
   verity/protocols/{Encoding,policy/Inference} "${rounds[@]}"
   verity/protocols/accounting/compute/{PoUW,Compute})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
@@ -31,7 +31,7 @@ roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Parties,Dataflow,Composi
 accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
   security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8})
-examples=(security/Proofs/Examples/{Boolean,LocalComplexity,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving})
+examples=(security/Proofs/Examples/{Boolean,LocalComplexity,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving})
 measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Proofs/Accounting/{Bandwidth,Sketch,Window,Release,Traffic,Network,Consequences,Memory,Fixed,Enforced,Payload,Receiver}
   evidence/Examples/Accounting)
@@ -90,16 +90,25 @@ esac
 # The argument lane sits on top of Core: the generic argument properties,
 # the relation for one circuit against commitments, and SPOT over it.
 argument=(security/Definitions/Argument security/Definitions/Protocols/{Circuit,Sampled,Layout})
-relation=(security/Proofs/{Argument,Counting,Interact,Play} security/Proofs/Protocols/{Circuit,Embedding,Reference,Sampled})
+relation=(security/Proofs/{Argument,Counting} security/Proofs/Protocols/{Circuit,Embedding,Reference,Sampled})
+# An argument's run is its graph executed against any handler.
+execution=(security/Properties/Argument security/Proofs/Protocols/Indexed)
+# The numbered loop is private to the proofs. The bridge reads a graph's
+# execution through it, and Flock's turns are its first instance.
+bridge=(evidence/Proofs/Reference/{Interact,Bridge,Play,Handler})
+turns=(evidence/Constructions/Flock/Rounds evidence/Reference/Flock/Rounds evidence/Reference/Flock/Play)
 sampled=(security/Proofs/Protocols/SPOT/{Extracted,Sound,Layout})
 instances=(evidence/Examples/{Circuit,SpotArgument,SpotHiding})
 case "${1:-}" in
   --definitions) modules+=("${argument[@]}") ;;
-  --review) modules+=("${argument[@]}" "${relation[@]}") ;;
-  --security) modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}") ;;
-  --accounting) modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}" "${instances[@]}")
-    files+=("${sampled[@]/%/.lean}" "${instances[@]/%/.lean}") ;;
-  --proofs|"") modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}" "${instances[@]}") ;;
+  --review) modules+=("${argument[@]}" "${execution[@]}" "${relation[@]}") ;;
+  --security) modules+=("${argument[@]}" "${execution[@]}" "${relation[@]}" "${sampled[@]}") ;;
+  --accounting) modules+=("${argument[@]}" "${execution[@]}" "${relation[@]}" "${sampled[@]}" "${instances[@]}"
+      "${bridge[@]}" "${turns[@]}")
+    files+=("${sampled[@]/%/.lean}" "${instances[@]/%/.lean}" "${turns[@]/%/.lean}") ;;
+  --proofs|"") modules+=("${argument[@]}" "${execution[@]}" "${relation[@]}" "${sampled[@]}" "${instances[@]}"
+      "${bridge[@]}" "${turns[@]}")
+    files+=("${turns[@]/%/.lean}") ;;
 esac
 diff -u <(printf '%s\n' "${files[@]}" | sort) <(printf '%s.lean\n' "${modules[@]}" | sort)
 sources=()

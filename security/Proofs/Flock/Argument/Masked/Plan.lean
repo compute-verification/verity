@@ -1,7 +1,7 @@
 import Proofs.Flock.Argument.Masked.Table
 import Proofs.Flock.Argument.Masked.Knowledge
 import Proofs.Flock.Recursive.Witness
-import evidence.Constructions.Flock.Zk
+import evidence.Reference.Flock.Session
 
 /-!
 # The masked argument at Core's run: the statements to be proved

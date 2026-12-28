@@ -37,8 +37,8 @@ trap 'rm -rf "$work"' EXIT
 . evidence/native.sh
 # What the executable links, in import order: Core's modules, then the lane's.
 lane=(evidence/Constructions/Flock/{Rounds,Session,Statement,Spot,Zk})
-for m in verity/protocols/{Message,Encoding,Round} verity/Dataflow verity/protocols/Dataflow verity/circuits/{Description,Partition} \
-    verity/runtime/Runtime security/Proofs/Interact security/Definitions/Protocols/{Circuit,Layout} \
+for m in verity/protocols/{Message,Encoding} verity/Dataflow verity/protocols/Dataflow verity/circuits/{Description,Partition} \
+    verity/runtime/Runtime security/Properties/Argument security/Definitions/Protocols/{Circuit,Layout} \
     verity/protocols/proof/{Sampling,SPOT} \
     evidence/Constructions/{Subset,Flock/Frames,Flock/Inlined,Flock/Plain} "${lane[@]}"; do
   compile "$m"
@@ -56,7 +56,10 @@ check() {
 check evidence.Constructions.Flock.Binding
 check evidence.Constructions.Flock.Reading
 check evidence.Constructions.Flock.Challenge
-bash audit.sh "${lane[@]//\//.}" evidence.Constructions.Flock.{Binding,Reading,Challenge} Reference Argument
+# The numbered run the proofs read, and the graphs' execution through it.
+check evidence.Reference.Flock.Spot
+bash audit.sh "${lane[@]//\//.}" evidence.Constructions.Flock.{Binding,Reading,Challenge} \
+  evidence.Proofs.Reference.Bridge evidence.Reference.Flock.{Rounds,Session,Spot} Reference Argument
 link_run Argument
 # Four proofs of children for two-stage SPOT over a stage, and its job. A
 # third argument --zk makes them masked.

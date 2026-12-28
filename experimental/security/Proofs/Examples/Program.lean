@@ -26,11 +26,11 @@ private def guessing (visible coin : Bool) : Rounds.Graph Requests 0 :=
     if visible then .step ⟨"P",.none,fun _ _ => some [false]⟩ #v[0] finish
     else .step ⟨"P",.none,fun _ _ => some [false]⟩ #v[] finish
 
-private def guess : Program Op 3 := .receive .control (.send 1 (.send 1 (.send 2 (.send 0 .halt))))
+private def guess : Program Op 3 := input .control (output 1 (output 1 (output 2 (output 0 done))))
 private def receiveBit {n : Nat} (rest : Program Op (n+4)) : Program Op n :=
-  .receive .routed (.receive .routed (.receive .routed (.receive .routed rest)))
+  input .routed (input .routed (input .routed (input .routed rest)))
 private def echo : Program Op 3 :=
-  .receive .control (receiveBit (.send 1 (.send 1 (.send 6 (.send 0 .halt)))))
+  input .control (receiveBit (output 1 (output 1 (output 6 (output 0 done)))))
 
 private def inspect (g : Rounds.Graph Requests 0) (P : Program Op 3)
     (t : Properties.RunInputs Requests 3) :=
@@ -76,9 +76,9 @@ private def hiddenCoin (extra : Bool) : Rounds.Graph Draw 0 :=
   else g
 
 private def maskedGuess : Program Op 3 :=
-  .receive .control (.receive .external (.receive .randomness
-    (.compute .add (fun i => if i == 0 then 4 else 5)
-      (.send 1 (.send 1 (.send 6 (.send 0 .halt)))))))
+  input .control (input .external (input .randomness
+    (.step (.gate .add) #v[4,5]
+      (output 1 (output 1 (output 6 (output 0 done)))))))
 
 private def guesses : Properties.Experiment Draw Op 3 where
   prover := [false,true].map fun b i => if i == 1 then [b] else []
@@ -112,9 +112,9 @@ theorem aborts_cannot_replace_replies :
 #guard
   let verdict := fun q xs => Rounds.Graph.source (I := Requests) q (some xs) id
   let t := experiment true (fun _ => some [true])
-  (inspect (verdict "V" [true,true]) .halt t).1 == none &&
-    (inspect (verdict "P" [true]) .halt t).1 == none &&
-    (Properties.observe eval (verdict "V" [true]) "V" "V" .halt t).verdict == none
+  (inspect (verdict "V" [true,true]) done t).1 == none &&
+    (inspect (verdict "P" [true]) done t).1 == none &&
+    (Properties.observe eval (verdict "V" [true]) "V" "V" done t).verdict == none
 
 /-- One fixed input bit and one random bit precede the first reply. -/
 theorem fresh (a b : Bool) :
@@ -134,9 +134,9 @@ theorem fresh (a b : Bool) :
     .step ⟨"P",.none,fun _ _ => none⟩ #v[] <|
     .step ⟨"P",.none,fun _ _ => none⟩ #v[0] <|
     .step (.test "V" fun _ => true) #v[] (.ret fun _ => 2)
-  let stop : Program Op 3 := .receive .control (.send 0 (.receive .control .halt))
-  let empty : Program Op 3 := .receive .control (.send 1 (.send 0
-    (.receive .control (.receive .routed (.receive .routed (.send 0 .halt))))))
+  let stop : Program Op 3 := input .control (output 0 (input .control done))
+  let empty : Program Op 3 := input .control (output 1 (output 0
+    (input .control (input .routed (input .routed (output 0 done))))))
   inspect g stop (experiment false (fun _ => none)) == (some true,some 1) &&
     inspect g empty (experiment false (fun i => if i == 0 then some [] else none)) ==
       (some true,some 3) &&
@@ -159,9 +159,9 @@ private def combined (report : Option Bool) : Except String (Rounds.Graph Reques
 
 -- The prover receives both the routed declaration and the fresh challenge.
 private def two : Program Op 3 :=
-  .receive .control (.send 1 (.send 1 (.send 2 (.send 0 <|
-    .receive .control (receiveBit (receiveBit <|
-      .send 1 (.send 1 (.send 11 (.send 0 <| .receive .control (.send 0 (.receive .control .halt)))))))))))
+  input .control (output 1 (output 1 (output 2 (output 0 <|
+    input .control (receiveBit (receiveBit <|
+      output 1 (output 1 (output 11 (output 0 <| input .control (output 0 (input .control done)))))))))))
 
 #guard Id.run do
   let .ok a := combined (some true) | return false
@@ -193,8 +193,8 @@ private def branchCheck : Rounds.Graph Requests 1 :=
 /-- One program, one constant operand used twice. The private selector
     chooses the operation. Neither instruction has the selector as a wire. -/
 def chooseOp : Program Op 2 :=
-  .branch 0 (.compute .mul (fun _ => 1) (.send 2 .halt))
-            (.compute .add (fun _ => 1) (.send 2 .halt))
+  branch 0 (.step (.gate .mul) #v[1,1] (output 2 done))
+            (.step (.gate .add) #v[1,1] (output 2 done))
 
 def given (b : Bool) : Fin 2 → Initial × Bool :=
   fun i => if i = 0 then (.privateInput,b) else (.constant,true)
@@ -222,8 +222,8 @@ theorem charge_control : (fun b => (operands b,b)) ⟶[∞,0] result :=
     varies with the input stream. The stream then determines the reply
     even though the final arithmetic operands alone do not. -/
 private def receiveOp : Program Op 1 :=
-  .receive .external (.branch 1 (.compute .mul (fun _ => 0) (.send 2 .halt))
-                                 (.compute .add (fun _ => 0) (.send 2 .halt)))
+  input .external (branch 1 (.step (.gate .mul) #v[0,0] (output 2 done))
+                                 (.step (.gate .add) #v[0,0] (output 2 done)))
 
 theorem received (b : Bool) :
     (run (start eval receiveOp (constantBit true)) [.deliver .external b,.transmit]).map

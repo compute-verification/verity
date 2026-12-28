@@ -2,7 +2,12 @@
 
 A [circuit description](Description.lean) lists gates in dependency order. A gate either receives an input or applies an operation to earlier gate outputs. The operation family fixes the available operations and their arities. Verity uses Boolean values. The trace assigns a bit to each gate. [Evaluation](Evaluation.lean) proves that the input bits fix the correct trace for a given gate evaluator.
 
-[Dataflow](../README.md#what-circuits-and-protocols-share) builds finite graphs from scoped references. Its [circuit conversion](Dataflow.lean) emits operations in dependency order and checks every address. A conditional emits both arms and one selector gate per output. The caller supplies the ternary selector and its semantics.
+[Dataflow](../README.md#what-circuits-and-protocols-share) builds finite graphs from scoped references. There are two ways to obtain a circuit from a bit graph.
+
+* [Execute a program](Program.lean) with its inputs. The history contains only reached operations. A conditional records a reference to the tested bit and executes one arm.
+* [Compile a fixed circuit](Dataflow.lean) for all inputs. A conditional emits both arms. One inverted selector serves every output, each of which costs three additional NANDs.
+
+[Program descriptions](ProgramCode.lean) encode NANDs, input and output ports, conditionals and scans. They name wires and reusable bodies. The [circuit codec](Codec.lean) below encodes the resulting gates explicitly.
 
 ## What a proof exposes
 
@@ -14,7 +19,7 @@ For a circuit and a requested output vector, `Satisfiable` asks whether any inpu
 
 A circuit description gives each gate its operation and ordered sources. Its optional `parts` tree groups selected operations and outputs. A [query](Query.lean) chooses a child at each level and must end at a leaf. Core checks the selection and derives its external inputs from the wires, retaining every repeated read. The author supplies no input list or custom lookup procedure.
 
-The compiler, map and scan use [one layout](Repeat.lean). With $u$ primary inputs, operation $j$ has path `[j]` and result gate $u+j$. A query returns its operands in port order and that result, even if the enclosing circuit never returns it. For example, in a [conditional with three inputs](../../evidence/Examples/Rounds/Dataflow.lean), the two arms produce gates 3 and 4. The selector at path `[2]` reads gates 0, 3 and 4 and produces gate 5.
+The compiler, map and scan use [one layout](Repeat.lean). With $u$ primary inputs, operation $j$ has path `[j]` and result gate $u+j$. A query returns its operands in port order and that result, even if the enclosing circuit never returns it. For example, in a [conditional with three inputs](../../evidence/Examples/Rounds/Dataflow.lean), the two arms produce gates 3 and 4. Path `[2]` reads gate 0 twice to compute its inverse at gate 5. Paths `[3]` and `[4]` produce gates 6 and 7. The final NAND at `[5]` combines them into gate 8.
 
 [Appending](Growth.lean) puts the earlier circuit under `[0]` and the later one under `[1]`. For instance, in [Projection](../../evidence/Examples/Projection.lean), `[1,0]` and `[1,1]` are distinct products whose right inputs refer to the same gates. Changing a sampling partition leaves those references alone.
 

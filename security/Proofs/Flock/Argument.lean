@@ -79,8 +79,24 @@ import Proofs.Flock.Argument.Masked.Point
 /-!
 # Flock at Core's run: the reader's map
 
-What is proved about the plain Flock argument as Core's rounds run it (`Rounds.Protocol.interact` on
-`Session.protocol`), from the table game up to the setting `Session.setting` builds.
+What is proved about the plain Flock argument at Core's run, from the table game up to the setting `Session.setting`
+builds. Core's run is the execution of the session's graph against any handler (`Rounds.Graph.interact` on
+`Session.graph`). The proofs read it as the numbered loop on the session's rounds (`Rounds.Protocol.interact` on
+`protocol s`, which no construction or public statement reads), and the bridge shows the two are one run
+(`graphRunAtWith_eq`, from `Rounds.Graph.interact_closed`). A statement below is on the numbered run unless its name
+ends in `_graph`.
+
+* `Run/Graph.lean`: the run at graph execution. `graphRunAtWith` executes a profile's graph against the handler in
+  which the verifier follows on its live coins and every other action is the prover's (`liveG`). It is `runAtWith`
+  against the numbered reply the handler is, with the verdict read off (`graphRunAtWith_eq`), and it accepts exactly
+  when that run does (`accepted_graph`, `acceptsG_eq`).
+* `Play.lean`: the headlines on Core's execution (`Rounds.Execution.play`), with no handler in their statements and
+  the prover any `Rounds.Execution.Strategy`: `sound_of_setting_play` and `knowledge_sound_of_setting_play`, from
+  their `_graph` counterparts through `Rounds.Execution.interact_play` and `graphOf_strategy`. This file and the
+  two graph files are roots of their own, which this module does not import.
+* `Graph.lean`: the headlines at graph execution, each from its numbered counterpart: `sound_of_setting_graph` and
+  `knowledge_sound_of_setting_graph` (through `Security.KnowledgeSound.execution`: the extractor reruns the graph and
+  reads each run's record).
 
 * `Table/`: one compiled table game under a leaf scheme. Its soundness (`sound`), its extractor and knowledge
   soundness (`rerun_sound`, `knowledge_sound`), one extractor for a family of statements, the errors' prover
