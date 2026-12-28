@@ -2,12 +2,11 @@ import Proofs.Flock.Argument.Spot.Heard
 import security.Proofs.Protocols.SPOTExecution
 
 /-!
-# What ONE accepted replay of Core's SPOT establishes of Flock's run
+# An accepted replay of Flock's session is an accepted run of Flock
 
-Statements about ONE execution. Core's two-stage SPOT (`Rounds.spot`) with `moves` for every request, replayed on a
-transcript whose part after the three stage messages is what Core's run of a profile's graph against one strategy
-writes (`heard`): if the replay returns the verdict one and the two challenges select one child, the request for that
-child was encoded, and Flock's numbered run for it is accepted.
+Statements about ONE execution. `accepted_of_replay`: Core's replay of `moves` on the transcript of Core's run of a
+profile's graph accepts only an accepted run. `requests_single`: the requests of Core's `spotRequests` at a pair of
+challenges that selects one child. `Reads`: what ties a request to a Flock setting.
 -/
 
 set_option autoImplicit false
@@ -78,61 +77,11 @@ theorem requests_single {s : SPOT.Table A R B}
   cases same
   exact ⟨q, encoded, rfl⟩
 
-/-- **ONE transcript: an accepted replay of Core's SPOT that selects one child runs its request first.** If Core's
-replay of `spot` (no batching) returns the verdict one, the declaration's design is the table `s`, the two challenge
-messages decode to `a` and `r`, and those select the one child `j`, then the request of `j` was encoded as some `q`,
-and the first argument's replay on `q` returns the verdict one on the transcript after the three stage messages. -/
-theorem spot_single {p v : Rounds.Party} {I : Rounds.Inputs} {s : SPOT.Table A R B} {witness : I p Wit}
-    {first second : I v Message × ℕ} {width : ℕ} {commit : Wit → A → List B → Option Message}
-    {design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)}
-    {decode₁ : Message → Option A} {decode₂ : Message → Option R}
-    {encode : Message → Message → A → B → ℕ → Option Message}
-    {argument : Fin n → Rounds.Interaction I p v (Fin 1) (Fin 1)}
-    {d x t y : Message} {ts : Rounds.Normalize.Transcript I v} {a : A} {r : R} {j : s.Child}
-    (fixed : design d = some s.sampler) (first_read : decode₁ x = some a) (second_read : decode₂ y = some r)
-    (single : s.selected (a, r) = [j])
-    (yes : (replay (spot witness first second width commit design decode₁ decode₂ encode n argument none)
-      (fun _ => d)).run ((some first, x) :: (none, t) :: (some second, y) :: ts) = some (fun _ => [true], [])) :
-    ∃ (pos : 0 < n) (q : Message) (rest : Rounds.Normalize.Transcript I v),
-      encode d t a j.1 j.2.val = some q ∧
-        (replay (argument ⟨0, pos⟩) (fun _ => q)).run ts = some (fun _ => [true], rest) := by
-  obtain ⟨qs, asked, fits, cut, start, -, steps⟩ := spot_calls yes
-  obtain ⟨q, encoded, rfl⟩ := requests_single fixed first_read second_read single asked
-  have pos : 0 < n := fits
-  have step := steps ⟨0, pos⟩
-  simp only [List.getElem?_cons_zero] at step
-  exact ⟨pos, q, _, encoded, start ▸ step⟩
-
 /-- What ties Core's request `q` to a Flock setting: the setting has the turns every request has, and `check` on `q`
 decides as the profile's decision for the setting does. -/
 structure Reads (o : Verity.Flock.Argument.Ops) (s : Setting) (turns : List Turn) (check : List Message → Bool)
     (q : Message) : Prop where
   turns_eq : s.schedule.turns = turns
   decides : ∀ ms, check (q :: ms) = true → (decisionWith o s ms).isOk = true
-
-/-- **ONE execution: an accepted replay of Core's SPOT over `moves` is an accepted run of Flock.** Core's replay of
-`spot` with `moves` for every request returns the verdict one on the three stage messages followed by the transcript
-of Core's run of a profile's graph against `σ` on the coins `φ` and `ω`; the challenges select the one child `j`; the
-request of `j`, however it is encoded, is read as the setting `st` (`Reads`). Then the numbered run of the profile for
-`st` against the reply `σ` ends with the verdict one. Nothing is assumed of `σ`. -/
-theorem accepted_of_spot {s : SPOT.Table A R B} {witness : Ask "prover" Wit}
-    {first second : Ask "verifier" Message × ℕ} {width : ℕ} {commit : Wit → A → List B → Option Message}
-    {design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)}
-    {decode₁ : Message → Option A} {decode₂ : Message → Option R}
-    {encode : Message → Message → A → B → ℕ → Option Message}
-    {widths : ℕ → ℕ} {turns : List Turn} {check : List Message → Bool}
-    {d x t y : Message} {a : A} {r : R} {j : s.Child}
-    (o : Verity.Flock.Argument.Ops) (st : Setting) (φ : Message) (σ : Strategy) (ω : Live st)
-    (fixed : design d = some s.sampler) (first_read : decode₁ x = some a) (second_read : decode₂ y = some r)
-    (single : s.selected (a, r) = [j])
-    (reads : ∀ q, encode d t a j.1 j.2.val = some q → Reads o st turns check q)
-    (yes : (replay (spot witness first second width commit design decode₁ decode₂ encode n
-        (fun _ => moves widths turns check) none) (fun _ => d)).run
-      ((some first, x) :: (none, t) :: (some second, y) :: heard o st φ σ ω) = some (fun _ => [true], [])) :
-    Accepted st (runAtWith o st φ (numbered (remembered turns σ)) ω) := by
-  obtain ⟨-, q, rest, encoded, ran⟩ := spot_single fixed first_read second_read single yes
-  obtain ⟨turns_eq, decides⟩ := reads q encoded
-  subst turns_eq
-  exact accepted_of_replay o st widths check φ σ ω q decides ran
 
 end FlockArgument.Spot

@@ -22,13 +22,14 @@ named device; or a `Prop` still to be proved.
 | Policy, `Constructions/Policy.lean` | the inference-only policy check | `declaredPolicy`, Core's `Rounds.policyCheck`, `Policy/Graph.lean` | `play_accepted`, then `sound`, `accepts_iff` (no coin, error 0) | `satisfiable`; one accepted and one rejected run by evaluation |
 | Registration, `Constructions/Registration.lean` | the registration log check | none yet: it needs a graph with the log and the declaration as two inputs | `sound`, `head_binds`; `registeredAtSetup` gives Core's premise | none |
 | Wipe, `Constructions/Wipe.lean` | the memory attester's wipe | none yet: its messages come from three parties | `relation_or_break`; `erasure` on stated premises | `complete`, `premises_hold` |
-| SPOT over Flock, `Proofs/Flock/Argument/Spot/Extracted.lean` | two-stage SPOT with Flock as its argument | Core's `Rounds.spot` with `moves` (`Spot/Interaction.lean`) for every request | `two_stage_core_registered` (a count over both challenges, the coins and the extractor's seed): coverage 31/32 at sixteen blocks of two, Flock's knowledge error, and collisions returned; `Reads` of Core's request still to be proved | none on Core's graph; `argument.sh` runs the registered two-stage session |
+| SPOT over Flock, `Proofs/Flock/Argument/Spot/Leaves.lean` | SPOT over any sequence of stages with Flock as its argument | `Spot.spot` with `moves` (`Spot/Interaction.lean`) for every request; Core's `Rounds.spot` at `Spot.coreStages` | `spot_flock` (a count over every sequence of challenges, the coins and the extractor's seed, against any prover): one minus the design's coverage, Flock's knowledge count, and collisions returned; `spot_flock_registered`: 31/32 at sixteen blocks of two; `Reads` of Core's request still to be proved | none on Core's graph; `argument.sh` runs the registered session |
 | Forced memory reads, `experimental/constructions/ForcedReads.lean` | memory traffic forced by keyed reads (its own library, no Mathlib) | `ForcedReads.graph`, for any declared events | `headline` (a count over runs against the strategy a device induces, the codec's permutation and H idealized); `valley`: a share of at most `2^-126` | `ForcedReads/Honest.lean`, `Instance.lean` |
 
-Composition is function application: SPOT takes an argument and a sampling design, and knows nothing of Flock. Core's
-two-stage SPOT takes Flock's session as its argument in `Flock/Argument/Spot/`: `two_stage_core` bounds the runs Core's
-replay of `spot` accepts, in extraction form. Core's `Coverage.sound` does not apply as stated: it assumes the opening
-relation binding, which is false of all openings of a hash commitment (`Spot/NotBinding.lean`, `not_binding`).
+Composition is function application: SPOT takes an argument and a sampling design, and knows nothing of Flock.
+`Spot.spot` takes Flock's session as its argument in `Flock/Argument/Spot/`: `spot_flock` bounds the runs Core's
+`play` of the composed graph accepts, in extraction form. Core's `Coverage.sound` does not apply as stated: it
+assumes the opening relation binding, which is false of all openings of a hash commitment (`Spot/NotBinding.lean`,
+`not_binding`).
 
 This file imports only what the packages share. Each package is a root of the library and builds by name
 (`lake build Proofs.Constructions.Policy`, and so on); no file imports them all. Lean maps every imported file, and one

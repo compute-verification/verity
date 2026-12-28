@@ -3,7 +3,7 @@ import evidence.Constructions.Flock.Rounds
 /-!
 # Flock as a base argument of Core's SPOT
 
-Core's two-stage SPOT takes its base argument as an `Rounds.Interaction` from one request message to one verdict
+SPOT takes its base argument as an `Rounds.Interaction` from one request message to one verdict
 (`experimental/verity/protocols/proof/SPOT.lean`). `moves` is Flock's session in that form: the same turns in the same
 order as `graphOf`, with the request on wire `0`, each of the prover's replies held to a public width in bits, and the
 verdict a public computation on the request and every message. The statement is whatever `check` reads off the

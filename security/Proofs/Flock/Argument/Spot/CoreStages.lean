@@ -157,6 +157,136 @@ theorem spot_flock_core [Fintype Q] {harmful : (B → Bool) → Prop} {δ : Erro
       reads)
     reruns positive T ported few e knows
 
+/-! ## Every layout check discharged at a table -/
+
+section Table
+
+variable (kq : A × R → s.Child → Q) (q₀ : Q) (ports : A × R → s.Child → Ports D.Gate width)
+  (wit : ∀ w j, ((F (kq w j)).table.statement (F (kq w j)).ports).Witness →
+    (⟨(s.partition assign).child j.1 j.2, ports w j⟩ : CircuitStatement D commit).Witness)
+  (sound : ∀ w j a, ((F (kq w j)).table.statement (F (kq w j)).ports).Holds Op.eval a →
+    CircuitStatement.Holds _ eval (wit w j a))
+
+/-- The instance of a selected child of the table, by the stages' challenges and blocks. -/
+def coreKey : List (A ⊕ R) → B ⊕ s.Child → Q
+  | [.inl a, .inr r], .inr j => kq (a, r) j
+  | _, _ => q₀
+
+/-- Core's ports with no witness: what `Spot.coreExtracted` reads the ports of. -/
+def portsOnly : Sampled.Extracted s Unit D assign commit eval :=
+  ⟨ports, fun _ _ _ => none, fun _ _ _ _ h => nomatch h⟩
+
+/-- **A table's children as Flock statements**: the child `j` selected by the challenges `a`, `r` is proved by the
+instance at `kq (a, r) j`, with the ports `ports (a, r) j` and the witness map `wit`. -/
+def coreStatements : Statements F (_root_.Spot.coreBlocks s assign) commit eval (A ⊕ R) where
+  key := coreKey kq q₀
+  ports := (_root_.Spot.coreExtracted (portsOnly (assign := assign) (commit := commit) (eval := eval) ports)).ports
+  witness cs b := match cs, b with
+    | [.inl a, .inr r], .inr j => fun w => some (wit (a, r) j w)
+    | _, _ => fun _ => none
+  holds cs b := match cs, b with
+    | [.inl a, .inr r], .inr j => fun w c h found => by
+      cases found
+      exact sound (a, r) j w h
+    | [.inl _, .inr _], .inl _ => fun _ _ _ h => nomatch h
+    | [], _ => fun _ _ _ h => nomatch h
+    | [.inl _], _ => fun _ _ _ h => nomatch h
+    | [.inr _], _ => fun _ _ _ h => nomatch h
+    | .inr _ :: _ :: _, _ => fun _ _ _ h => nomatch h
+    | .inl _ :: .inl _ :: _, _ => fun _ _ _ h => nomatch h
+    | .inl _ :: .inr _ :: _ :: _, .inl _ => fun _ _ _ h => nomatch h
+    | .inl _ :: .inr _ :: _ :: _, .inr _ => fun _ _ _ h => nomatch h
+
+/-- Every selected child's witness is read. -/
+theorem total_core :
+    (coreStatements kq q₀ ports wit sound).Total (_root_.Spot.ofCore s.design) (_root_.Spot.coreCoins s) := by
+  intro cs mem sel selected b hb w _
+  obtain ⟨a, r, rfl⟩ := _root_.Spot.mem_runs_core mem
+  cases selected
+  obtain ⟨j, -, rfl⟩ := List.mem_map.mp hb
+  rfl
+
+variable {kq q₀ ports wit sound}
+
+open Classical in
+/-- **The count of SPOT over Flock at Core's stages and a table**, as `spot_flock_table` concludes it. With `β` the
+runs that depart from a reference, `lost` the runs accepted with no witness extracted and `twofold` the runs that read
+an entry two ways: `β²` is at most the entries times the pairs of runs that share an entry and exhibit two values;
+the runs accepted with a selected child unexplained are at most `lost + twofold + β`; either the parents incorrect at
+the declaration's reference trace are not harmful, or the accepted runs are at most `δ`'s allowance of the pairs of
+challenges for each trial and the same three terms; and `lost` is at most `⌊e · |Ω|⌋` for each pair of challenges. -/
+def TableCount [Fintype Q] (q₀ : Q) (sound : ∀ w j a,
+      ((F (kq w j)).table.statement (F (kq w j)).ports).Holds Op.eval a → CircuitStatement.Holds _ eval (wit w j a))
+    (harmful : (B → Bool) → Prop) (δ : ErrorRate) (T : Sampled.Tables s D assign ports)
+    (first second : Ask "verifier" Message × ℕ) (wide : ℕ) (stage : Wit → A → List B → Option Message)
+    (design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)) (decode₁ : Message → Option A)
+    (turns : List Turn) (g : Graph Ask 1) (τ : Strategy) (d : Message) (msg₁ : A → Message) (msg₂ : R → Message)
+    (reruns : ℕ) (positive : 1 ≤ reruns) (e : List (A ⊕ R) → B ⊕ s.Child → ℝ) : Prop :=
+  let dz := _root_.Spot.ofCore s.design
+  let coins := _root_.Spot.coreCoins s
+  let S := coreStatements (assign := assign) (commit := commit) kq q₀ ports wit sound
+  let table := _root_.Spot.coreTable (R := R) T.one T.two
+  let x := S.extracted (leafProver g d τ (_root_.Spot.coreStages first second wide stage design decode₁) turns
+    (Sum.elim msg₁ msg₂) S dz) reruns positive
+  let ref := _root_.Spot.reference (x.value dz) (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
+  let accepted := fun u : List (A ⊕ R) × (Argued.Coins F × Argued.Seed F reruns) =>
+    wins g d τ turns (u.1.map (Sum.elim msg₁ msg₂)) (leafCoins S dz u.1 u.2.1)
+  let runs := _root_.Spot.joint coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
+  let β := hits runs (_root_.Spot.Strays table (x.value dz) ref coins [])
+  let lost := hits runs fun u => accepted u ∧ x.lost dz u
+  let twofold := hits runs (x.twofold dz table)
+  β * β ≤ (_root_.Spot.slots table coins []).length *
+      ((_root_.Spot.slots table coins []).map (_root_.Spot.colliding (x.value dz) (trials id))).sum ∧
+    hits runs (fun u => accepted u ∧ _root_.Spot.Unexplained dz (_root_.Spot.coreBlocks s assign) x table ref
+      coins u.1) ≤ lost + twofold + β ∧
+    (¬harmful (fun b => decide (_root_.Spot.bad table ref coins (_root_.Spot.coreBlocks s assign) eval []
+        (.inl b))) ∨
+      hits runs accepted ≤ δ.allowance (s.first.flatMap fun a => s.second.map (Prod.mk a)).length *
+        (trials (id : Argued.Coins F × Argued.Seed F reruns → _)).length + lost + twofold + β) ∧
+    lost ≤ ((_root_.Spot.runs coins).map fun cs => (((dz.selected cs).getD []).map fun b =>
+      ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum
+
+open Classical in
+/-- **SPOT over Flock at Core's stages, with every layout check discharged from Core's: a COUNT against any prover
+of Core's composed graph.** `spot_flock_core` at the statements `coreStatements`, where the hypotheses of `spot_flock`
+that are checks of the layout hold together: `Spot.Refined` (`Spot.refined_core`), `Spot.Tables` and `Spot.Ported`
+(from Core's `Tables` and `Ported` of the same ports, `Spot.tables_core` and `Spot.ported_core`), `Requests`
+(`requests_core`), `Total` (`total_core`) and `Spot.Few` at the library's reference (`Spot.reference_few`). What is
+left: Core's `Coverage`, `Tables` and `Ported` of the table, `Reads` of each request, and the bound `e` on Flock's
+knowledge error. -/
+theorem spot_flock_table [Fintype Q] {harmful : (B → Bool) → Prop} {δ : ErrorRate}
+    (coverage : Security.Coverage s.design s.first s.second harmful δ)
+    (T : Sampled.Tables s D assign ports) (ported : Sampled.Ported s D assign ports)
+    (witness : Ask "prover" Wit) (first second : Ask "verifier" Message × ℕ) (wide : ℕ)
+    (stage : Wit → A → List B → Option Message)
+    {design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)}
+    {decode₁ : Message → Option A} {decode₂ : Message → Option R}
+    {encode : Message → Message → A → B → ℕ → Option Message}
+    (widths : ℕ → ℕ) (turns : List Turn) (check : List Message → Bool) (n : ℕ) {g : Graph Ask 1}
+    (prepared : (normalize (Rounds.spot witness first second wide stage design decode₁ decode₂ encode n
+      (fun _ => moves widths turns check) none)).graph = .ok g)
+    (τ : Strategy) (d : Message) (fixed : design d = some s.sampler) (msg₁ : A → Message) (msg₂ : R → Message)
+    (read₁ : ∀ a, decode₁ (msg₁ a) = some a) (read₂ : ∀ r, decode₂ (msg₂ r) = some r)
+    (child : A × R → s.Child) (single : ∀ w, s.selected w = [child w])
+    (reads : ∀ (a : A) (r : R) (q : Message),
+      encode d (headReply g d τ [msg₁ a, msg₂ r] 0) a (child (a, r)).1 (child (a, r)).2.val = some q →
+      Reads (F (kq (a, r) (child (a, r)))).ops (F (kq (a, r) (child (a, r)))).setting turns check q)
+    (reruns : ℕ) (positive : 1 ≤ reruns) (e : List (A ⊕ R) → B ⊕ s.Child → ℝ)
+    (knows : ∀ cs b ω, (F (coreKey kq q₀ cs b)).bound reruns (leafProver g d τ
+      (_root_.Spot.coreStages first second wide stage design decode₁) turns (Sum.elim msg₁ msg₂)
+      (coreStatements kq q₀ ports wit sound) (_root_.Spot.ofCore s.design) cs b ω) ≤ e cs b) :
+    TableCount q₀ sound harmful δ T first second wide stage design decode₁ turns g τ d msg₁ msg₂ reruns positive
+      e := by
+  unfold TableCount
+  exact
+    have t := _root_.Spot.tables_core (portsOnly (assign := assign) (commit := commit) (eval := eval) ports) T
+    have p := _root_.Spot.ported_core (portsOnly (assign := assign) (commit := commit) (eval := eval) ports) ported
+    spot_flock_core coverage witness first second wide stage widths turns check n prepared τ d fixed msg₁ msg₂ read₁
+      read₂ child single (coreStatements kq q₀ ports wit sound) (total_core kq q₀ ports wit sound) reads reruns positive
+      ⟨t.separate, t.shared⟩ p (_root_.Spot.reference_few _ _ _ _) e knows
+
+end Table
+
 /-! ## Sixteen blocks of two children
 
 The design of a layout `L` with sixteen blocks of two children is a value of the table above: each pair of challenges

@@ -7,15 +7,63 @@ import constructions.Spot.Calls
 /-!
 # Flock as the base argument of SPOT, for any sequence of stages
 
-`spot_flock`: the COUNT of `Spot.sound_circuit` for any prover of the graph Core compiles from
-`Spot.spot witness ss select capacity (fun _ => moves widths turns check)`, for any list of stages `ss` and any
-`select`, with the runs accepted with no witness extracted bounded by Flock's knowledge count summed over the
-selected blocks. The statement names no number of stages.
+`spot_flock` is the one theorem. Its statement names no number of stages.
 
-* `Requests`: what ties the requests `select` reads off the head's messages to the design's selected blocks and to
-  Flock's settings (`Reads`). Left to whoever instantiates the stages.
-* `leaves`: ONE execution. `Leaves` for any prover of the composed graph: an accepted run is, for each selected
-  block in order, an accepted run of Flock against that block's session prover (`sessionOf`).
+## What is fixed before each stage's challenge
+
+The graph is the one Core compiles from `Spot.spot witness ss select n (fun _ => moves widths turns check)`
+(`experimental/constructions/Spot/Protocol.lean`): any list of stages `ss`, any `select`, Flock's session for each of
+`n` requests. The declaration is fixed before the first challenge. The prover is any `Rounds.Execution.Strategy` of
+that graph, a function of everything delivered to its turns. Each of its replies is fixed by the challenges before it
+(`read_run`, from `reply_same`): the head's replies are `headReply`, and the session of the `j`-th request is played
+by `sessionOf`, the prover replayed on the head's challenges, the coins of the requests before `j` and the session's
+own earlier coins. So after each challenge the prover still chooses its later replies and its sessions.
+
+## What acceptance establishes
+
+A COUNT over every sequence of challenges, one from each stage's set, under the live coins and the extractor's seed
+of every statement, each point once. A run is accepted when Core's `play` of the graph returns the verdict one
+(`wins`). With `β` the runs that depart from a reference, `lost` the runs accepted with no witness extracted, and
+`twofold` the runs whose own witnesses read one committed entry two ways:
+
+* `β²` is at most the entries times the ordered pairs of runs that share an entry and exhibit two values for it;
+* the runs accepted with a selected block unexplained are at most `lost + twofold + β`;
+* either the blocks incorrect at the declaration's reference trace are not harmful, or the accepted runs are at most
+  `m` for each trial and `lost + twofold + β`, `m` the design's `Spot.Coverage`;
+* `lost` is at most `⌊e cs b · |Ω|⌋` summed over the selected blocks `b` of every sequence of challenges `cs`.
+
+The error is one minus the coverage, Flock's knowledge count and the collisions, each once for all the stages.
+
+## Hypotheses, by kind
+
+* None on the prover, and no binding of a commitment: collisions are returned as runs (`twofold`, `β`).
+* An idealized primitive or a restriction on the prover's computation: none in this statement. They enter only
+  through `e`, a bound on Flock's knowledge error at a block's instance over every session prover (`knows`).
+* Props left to whoever instantiates the stages: `Requests` (the requests `select` reads off the head's messages
+  are one for each selected block, two selected blocks have two statements, and each request is read as its
+  instance's setting, `Reads`); the `Statements` with `Total` (each selected block's instance, ports and witness
+  map); `Spot.Coverage`, `Spot.Refined`, `Spot.Tables` and `Spot.Ported` of the design; `Spot.Few`, which
+  `Spot.reference_few` gives at the library's reference; and `knows`.
+* `spot_flock_table` (`CoreStages.lean`) discharges `Refined`, `Tables`, `Ported`, `Requests`, `Total` and `Few`
+  together at Core's stages from Core's checks of a table, and `spot_flock_registered` (`Sixteen.lean`) at a
+  registered table of sixteen blocks of two, at the rate 31 of 32. There the conclusion is stated in this form and
+  not as Core's `Extracted.Bounded`: `Statements.extracted` is not identified with `Spot.coreExtracted` of a Core
+  `Extracted`. What stays a Prop there: `Reads`, the decoders (`fixed`, `read₁`, `read₂`), and `knows`.
+
+## The parts
+
+* `leaves`: ONE execution. An accepted run is, for each selected block in order, an accepted run of Flock against
+  that block's session prover (`Leaves`), from `session_run`, `project_spot` and `Spot.stage_calls`.
+* `spot_flock_count` (`Leaf.lean`): the COUNT from `Leaves`, Flock's extractor and `Spot.sound_circuit`.
+
+## For Core to adopt
+
+`checkStatements` after any number of messages (`Spot.check`); `spot` taking the stages and `select`; `Design`,
+`Forced` and `Coverage` for the two-level design; `mapped`, `plugged`, `wired`, `computed` and `returned` of
+`SPOTExecution.lean` public, and `invoked` for `check`; `foldM_plug` and `foldM_rewire` for a monad in any universe;
+beside `normalize`, the slots of a list of stages and of `check` (`reserves_stages`, `reserves_check`) and one
+accepted run read turn by turn (`read_run`), which name no Flock; `Calls` as "copy `j` consumes its slice"; and an
+`Extracted` built from a witness map on the selected blocks alone.
 -/
 
 set_option autoImplicit false

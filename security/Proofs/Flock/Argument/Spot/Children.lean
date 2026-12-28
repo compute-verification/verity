@@ -1,17 +1,17 @@
-import Proofs.Flock.Argument.TwoStage
+import Proofs.Flock.Argument.Spot.Chain
 import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Statement.Registered
 import Proofs.Flock.Argument.Masked.Headline
 import Proofs.Flock.Argument.Masked.Collisions
 
 /-!
-# Two-stage SPOT over Flock, with every instance from the executable's accepts
+# Flock's instances from the executable's accepts
 
 `Child` is what the executable accepted of one selected statement: `Session.setting`'s accept at the plain
 circuit profile's tag class, a printable sample, the table and the ports. `Child.instance` is the `Instance`
-of `TwoStage.lean` it gives (`premises_of_setting`), with no field assumed. `good_of_registered` gives
-`Child.good` for a registered child; `selects_registered` gives `Selects` at these instances from the
-registration (`Premises.selects`), and `two_stage_registered` is `two_stage_table` with `Selects` discharged.
+(`Spot/Argued.lean`) it gives (`premises_of_setting`), with no field assumed. `good_of_registered` gives
+`Child.good` for a registered child; `selects_registered` gives `Selects` (`Spot/Chain.lean`) at these instances
+from the registration (`Premises.selects`). `Masked.Child` is the masked instance.
 -/
 
 set_option autoImplicit false
@@ -107,32 +107,6 @@ theorem selects_registered {blocks : ℕ} (R : Child)
       (stageTwo a) i' k'))).premises
     have S := Premises.selects h P P' (same _).1 (same _).2.1 (same _).2.2 accepted
   exacts [S.1, S.2.1, S.2.2.1, S.2.2.2.1, S.2.2.2.2.1, S.2.2.2.2.2]
-
-/-- **Two-stage SPOT over Flock at a registered table, from the executable's accepts and the registration.**
-The verifier accepts the registered table's layout `L`, `L.check` passes, the table has sixteen pairs of
-instances; `R` and each `D q` are what the executable accepted of the registered table and of the selected
-statements (`Child`: the plain tag class, one table, a printable sample, the table's and the ports' accepts,
-the decidable `PlanAgrees`); each selected key's setting is the one the registration `r` sets up for that
-child, on the registered table's tags, circuit file and tables. Then for every prover: `Bound`. Nothing is assumed of a wiring, a row, a commitment or a run. -/
-theorem two_stage_registered (R : Child)
-    {L : PortLayout (R.table.chain.circuit (2 * (R.table.population / 2)))}
-    {key : CircuitStatement (R.table.chain.circuit (2 * (R.table.population / 2))) rowCommitment → Q}
-    (accepted : R.table.layout = .ok L) (ok : L.check = true) (sixteen : R.table.population / 2 = 16) [Fintype Q]
-    (reruns : ℕ) (positive : 1 ≤ reruns)
-    (p : Prover ByteArray (Fin (R.table.population / 2)) ByteArray (Fin 2)
-      (layout R.table.chain (R.table.population / 2) (middle R.table)).design.Child (Rounds.Reply Ask))
-    (r : Verity.Flock.Argument.Registered) (size : r.blocks = R.table.population / 2)
-    (registered : ∀ (a i : Fin (R.table.population / 2)) (k : Fin 2),
-      ∃ (i' : Fin r.shape.blocks) (k' : Fin r.shape.children), i'.val = i.val ∧ k'.val = k.val ∧
-        r.setting p.first (p.second a) i' k' =
-          .ok (D (key (selected (layout R.table.chain (R.table.population / 2) (middle R.table)) p.first
-            (p.second a) i k))).setting)
-    (same : ∀ q, (D q).setting.profile.files.tags = R.setting.profile.files.tags ∧
-      (D q).setting.profile.files.circuitFile = R.setting.profile.files.circuitFile ∧
-      (D q).setting.profile.files.tables = R.setting.profile.files.tables) :
-    Bound p (reading (chain_of_table accepted).1 (chain_of_table accepted).2.1
-      (selects_registered D R accepted r size registered same)) reruns :=
-  two_stage_table accepted ok sixteen reruns positive p _
 
 end Layout
 

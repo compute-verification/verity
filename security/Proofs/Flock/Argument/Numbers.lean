@@ -1,5 +1,5 @@
 import Proofs.Flock.Argument.Headline
-import Proofs.Flock.Argument.TwoStage
+import Proofs.Flock.Argument.Spot.Chain
 import Proofs.Flock.Argument.Table.Collisions
 import Proofs.Flock.Argument.Table.Numbers
 
@@ -16,7 +16,7 @@ import Proofs.Flock.Argument.Table.Numbers
   (`sound_of_setting_25`, `knowledge_sound_of_setting_25`), under `At25` of the statement the setup returns,
   a decidable condition on its `m`, its circuit's `kLog`, its number of regions and its `mPts`. That `m = 25`
   is not a consequence of `PlanAgrees`, which holds at other sizes too.
-* Two-stage SPOT: the last section.
+* A design that selects one child for each pair of challenges: the last section.
 -/
 
 set_option autoImplicit false
@@ -285,27 +285,18 @@ theorem knowledge_sound_of_setting_25 {p : Verity.Flock.Plain.Profile} {sample :
 
 end Setting
 
-/-! ## Two-stage SPOT
+/-! ## A design that selects one child
 
-`Bound` (`TwoStage.lean`) is Core's `Extracted.Bounded` at the chain's layout: the accepted runs are at most
-the coverage's allowance, the runs charged to the argument, the runs unbound alone and `β`. Here: the runs
-unbound alone are none at a design that selects one child (`alone_eq_zero`, `design_single`), the layout of
-`blocks` pairs has `5·blocks` entries (`chain_entries`: 80 at sixteen), and the count that remains
-(`accepted_le`, `accepted_rate`).
+For Core's `Extracted` at a table whose pairs of challenges each select one child: the runs unbound alone are none
+(`alone_eq_zero`, `design_single`), the layout of `blocks` pairs has `5·blocks` entries (`chain_entries`: 80 at
+sixteen), and the count that remains (`accepted_le`, `accepted_rate`). `Instance.error_le_25` bounds Flock's
+knowledge error at an instance for every prover, which is the bound `e` of `spot_flock`.
 
-`Extracted.pairs` counts ordered pairs of runs of the joint experiment that read one entry two ways: over the
-stage-one entries, pairs of any two runs; over the stage-two entries, pairs of two runs under one first
-sample. `Extracted.unbound_collides` makes each a collision of `rowCommitment`. No theorem bounds the count.
-
-OPEN, the lemma that would: for the extracted `y` of `Bound` at a prover `p` and `reruns`,
-`∃ Fd : Finder Pair, (y.pairs trials one two : ℝ) ≤ 80 · (s.joint trials).length ^ 2 · found H512 Fd`,
-where `Fd` plays the prover's runs for two points of the joint experiment, extracts from both, and outputs
-the two openings of the first entry they read two ways. Its caller is `accepted_rate`, in place of `pairs`.
-It needs the extractor's reruns as plays of one game (`Simulates` gives each run, not the pair) and that a
-collision of `rowCommitment` is a collision of SHA-512 (`IsColl H512`).
+`Extracted.pairs` counts ordered pairs of runs of the joint experiment that read one entry two ways.
+`Extracted.unbound_collides` makes each a collision of `rowCommitment`. No theorem bounds the count.
 -/
 
-section TwoStage
+section Single
 
 open Verity.Security Verity.Security.Sampled Verity.SPOT Verity.Flock.Argument
 
@@ -371,7 +362,7 @@ theorem chain_entries (c : Chain) (rows : List (List ℕ)) (blocks : ℕ)
   omega
 
 open Classical in
-/-- **The accepted runs of two-stage SPOT at rate 31 of 32 and one selected child**, when the incorrect
+/-- **The accepted runs of SPOT at Core's stages at rate 31 of 32 and one selected child**, when the incorrect
 blocks are harmful: at most `31/32` of the runs, the runs charged to the argument, and the square root of
 the entries times `pairs`. -/
 theorem accepted_le {x : Extracted s Q' D' assign commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
@@ -447,19 +438,13 @@ theorem accepted_rate {x : Extracted s Q' D' assign commit eval} (single : ∀ w
   exact this
 
 /-- **The list term of the knowledge error at `m = 25` is below `1/32` above `32·2^13/e` reruns**: the
-two-stage bound is below one only if the children's knowledge errors average below `1/32`. -/
+bound is below one only if the children's knowledge errors average below `1/32`. -/
 theorem list_term_lt {K : ℝ} (h : 32 * 2 ^ 13 / Real.exp 1 < K) : (2 : ℝ) ^ 13 / (Real.exp 1 * K) < 1 / 32 := by
   have he : 0 < Real.exp 1 := Real.exp_pos 1
   have hK : 0 < K := lt_trans (by positivity) h
   rw [div_lt_iff₀ (by positivity)]
   rw [div_lt_iff₀ he] at h
   nlinarith
-
-/-! ### At `BoundOn`
-
-`BoundOn p read reruns acc` gives an extractor `E` and `Extracted.Bounded` of `read.extracted E …` at the
-accepting event `acc`; `Bound` is its instance at the abstract run's acceptance. `BoundOn.rate` keeps that `E`
-and reads the `Bounded` it comes with as a rate, at sixteen pairs. -/
 
 section AtBound
 
@@ -516,202 +501,8 @@ theorem Instance.error_le_25 {G : Q → Instance} (q : Q) (prover : Rounds.Reply
   exact knowledgeError_le_25 H512 enc512 leaf512 (G q).scope.table _ ((G q).scope.at25 h25).1
     ((G q).scope.at25 h25).2 hκ b
 
-section Accessed
-
-variable [Fintype Q] {reruns : ℕ}
-  {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
-  {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) (layout c blocks r₁).owner
-      rowCommitment Op.eval
-    (fun st => Argued.Related F (key st))
-    (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
-  {acc : (Fin blocks × Fin 2) × (Argued.Coins F × Argued.Seed F reruns) → Prop}
-
-open Classical
-
-/-- **The knowledge errors of a `BoundOn`**: the average over the pairs of samples of the selected child's
-knowledge error (`Argued.error`), at sixteen blocks. -/
-noncomputable def BoundOn.knowledge (_ : BoundOn p read reruns acc) : ℝ :=
-  1 / 32 * ((layout c blocks r₁).design.pairs.map fun w => (((layout c blocks r₁).design.selected w).map fun j =>
-    Argued.error F reruns (key ((design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
-      (p.base w.1 w.2 j)).sum).sum
-
-/-- **The pair term of a `BoundOn`**: `√(80 · pairs) / (32 · |Ω|)`, `pairs` the pairs of trials that together
-are unbound at an entry, for what the extractor returns. No finder reduction bounds it yet. -/
-noncomputable def BoundOn.pairTerm (h : BoundOn p read reruns acc) : ℝ :=
-  Real.sqrt (80 * h.extracted.pairs (trials id)
-      ((layout c blocks r₁).first (Verity.Flock.Argument.first (layout c blocks r₁) p.first))
-      (fun i => (layout c blocks r₁).second (second (layout c blocks r₁) p.second i) i)) /
-    (32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns))
-
-/-- **What a `BoundOn` adds to `31/32`**: its knowledge errors and its pair term. -/
-noncomputable def BoundOn.slack (h : BoundOn p read reruns acc) : ℝ := h.knowledge + h.pairTerm
-
-theorem BoundOn.pairTerm_nonneg (h : BoundOn p read reruns acc) : 0 ≤ h.pairTerm := by
-  unfold BoundOn.pairTerm
-  positivity
-
-theorem BoundOn.knowledge_nonneg (h : BoundOn p read reruns acc) : 0 ≤ h.knowledge := by
-  unfold BoundOn.knowledge
-  refine mul_nonneg (by norm_num) (List.sum_nonneg fun x hx => ?_)
-  obtain ⟨w, -, rfl⟩ := List.mem_map.mp hx
-  refine List.sum_nonneg fun y hy => ?_
-  obtain ⟨j, -, rfl⟩ := List.mem_map.mp hy
-  exact Argued.error_nonneg _ _ _ _
-
-theorem BoundOn.slack_nonneg (h : BoundOn p read reruns acc) : 0 ≤ h.slack :=
-  add_nonneg h.knowledge_nonneg h.pairTerm_nonneg
-
-/-- **`BoundOn` as a rate, at sixteen pairs.** If a block is incorrect at the stage-one trace its extractor
-returns (`BoundOn.harm`), the joint experiment's `32·|Ω|` runs are accepted at a rate of at most `31/32`, plus
-the average over the 32 pairs of samples of the selected child's knowledge error, plus `√(80·pairs)/(32·|Ω|)`. -/
-theorem BoundOn.rate (sixteen : blocks = 16) (h : BoundOn p read reruns acc) (harm : h.harm) :
-    (hits ((layout c blocks r₁).design.joint (trials id)) acc : ℝ) /
-        (32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns)) ≤ 31 / 32 + h.slack := by
-  have hB := (Classical.choose_spec h).2
-  refine (show (let L := layout c blocks r₁
-      let y := read.extracted (Classical.choose h) fun w j ω =>
-        Argued.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-      1 ≤ L.bad (fun b => decide (incorrect (c.circuit (2 * blocks)) Op.eval
-          (fun g => some (y.first (trials id) (L.first (Verity.Flock.Argument.first L p.first)) g)) L.parent b)) →
-        (hits (L.design.joint (trials id)) acc : ℝ) /
-            (32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns)) ≤
-          31 / 32 +
-            (1 / 32 * (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
-              Argued.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-                (p.base w.1 w.2 j)).sum).sum +
-            Real.sqrt (80 * y.pairs (trials id) (L.first (Verity.Flock.Argument.first L p.first))
-              (fun i => L.second (second L p.second i) i)) /
-              (32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns)))) from ?_) harm
-  intro L y harm
-  rw [← add_assoc]
-  subst sixteen
-  have hN : 0 < Fintype.card (Argued.Coins F × Argued.Seed F reruns) := Fintype.card_pos
-  have hpairs : L.design.pairs.length = 32 := by
-    simp [SPOT.Table.pairs, PortLayout.design, L, Chain.layout]
-    rfl
-  have hn : (L.design.joint (trials (Ω := Argued.Coins F × Argued.Seed F reruns) id)).length = 32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns) := by
-    rw [SPOT.Table.joint_length, hpairs,
-      trials_length (Ω := Argued.Coins F × Argued.Seed F reruns) id]
-  have hent := chain_entries c [(List.range c.first).map (· + 1), r₁, c.out.toList] 16
-    (Verity.Flock.Argument.first L p.first) (fun i => second L p.second i)
-  have hK := floors_le L.design.pairs L.design.selected
-    (fun w j => Argued.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-      (p.base w.1 w.2 j))
-    (Fintype.card (Argued.Coins F × Argued.Seed F reruns) : ℝ) (Nat.cast_nonneg _)
-    (fun w j => Argued.error_nonneg _ _ _ _)
-  have hr := accepted_rate (design_single L) hB harm (by rw [hn]; omega)
-  rw [hn] at hr
-  have e80 : ((List.length ((layout c 16 r₁).first (Verity.Flock.Argument.first (layout c 16 r₁) p.first)) +
-      (List.map (fun i => List.length ((layout c 16 r₁).second (second (layout c 16 r₁) p.second i) i))
-        L.design.first).sum : ℕ) : ℝ) = 80 := by exact_mod_cast hent
-  rw [e80] at hr
-  simp only [Nat.cast_mul, Nat.cast_ofNat] at hr
-  have hpos : (0 : ℝ) < 32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns) := by
-    have : (0 : ℝ) < Fintype.card (Argued.Coins F × Argued.Seed F reruns) := by exact_mod_cast hN
-    positivity
-  refine hr.trans (add_le_add (add_le_add le_rfl ?_) le_rfl)
-  rw [div_le_iff₀ hpos]
-  calc _ ≤ _ := hK
-    _ = _ := by ring
-
-/-- **A pair of samples has a needed block the extracted traces do not explain**: for a selected child, no
-witness of its statement holds and reads as the stage-one trace extracted over all trials and the stage-two
-trace extracted under the pair's block. It reads no trial. -/
-def BoundOn.unexplainedAt (h : BoundOn p read reruns acc) (w : Fin blocks × Fin 2) : Prop :=
-  ∃ j ∈ (layout c blocks r₁).design.selected w, ¬Explained (c.circuit (2 * blocks)) Op.eval rowCommitment
-    (layout c blocks r₁).owner h.extracted.ports
-    (h.extracted.first (trials id)
-      ((layout c blocks r₁).first (Verity.Flock.Argument.first (layout c blocks r₁) p.first)))
-    (h.extracted.second (trials id)
-      ((layout c blocks r₁).first (Verity.Flock.Argument.first (layout c blocks r₁) p.first))
-      (fun i => (layout c blocks r₁).second (second (layout c blocks r₁) p.second i) i)) w j
-
-/-- **`BoundOn` on failed extraction, as a rate at sixteen pairs.** The joint experiment's `32·|Ω|` runs are
-accepted with a needed block unexplained by what the extractor returns at a rate of at most the knowledge
-errors and the pair term: no `31/32`. -/
-theorem BoundOn.unexplained_rate (sixteen : blocks = 16) (h : BoundOn p read reruns acc) :
-    (hits ((layout c blocks r₁).design.joint (trials id)) (fun u => acc u ∧ h.unexplainedAt u.1) : ℝ) /
-        (32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns)) ≤ h.slack := by
-  have hB := (Classical.choose_spec h).2
-  refine (show (let L := layout c blocks r₁
-      let y := read.extracted (Classical.choose h) fun w j ω =>
-        Argued.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-      ((y.unexplained (trials id) (L.first (Verity.Flock.Argument.first L p.first))
-          (fun i => L.second (second L p.second i) i) acc : ℕ) : ℝ) /
-            (32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns)) ≤
-          1 / 32 * (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
-              Argued.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-                (p.base w.1 w.2 j)).sum).sum +
-            Real.sqrt (80 * y.pairs (trials id) (L.first (Verity.Flock.Argument.first L p.first))
-              (fun i => L.second (second L p.second i) i)) /
-              (32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns))) from ?_)
-  intro L y
-  subst sixteen
-  have hN : 0 < Fintype.card (Argued.Coins F × Argued.Seed F reruns) := Fintype.card_pos
-  have hent := chain_entries c [(List.range c.first).map (· + 1), r₁, c.out.toList] 16
-    (Verity.Flock.Argument.first L p.first) (fun i => second L p.second i)
-  have hK := floors_le L.design.pairs L.design.selected
-    (fun w j => Argued.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-      (p.base w.1 w.2 j))
-    (Fintype.card (Argued.Coins F × Argued.Seed F reruns) : ℝ) (Nat.cast_nonneg _)
-    (fun w j => Argued.error_nonneg _ _ _ _)
-  have hu := unexplained_le (design_single L) hB
-  have e80 : ((List.length ((layout c 16 r₁).first (Verity.Flock.Argument.first (layout c 16 r₁) p.first)) +
-      (List.map (fun i => List.length ((layout c 16 r₁).second (second (layout c 16 r₁) p.second i) i))
-        L.design.first).sum : ℕ) : ℝ) = 80 := by exact_mod_cast hent
-  rw [e80] at hu
-  have hpos : (0 : ℝ) < 32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns) := by
-    have : (0 : ℝ) < Fintype.card (Argued.Coins F × Argued.Seed F reruns) := by exact_mod_cast hN
-    positivity
-  rw [div_le_iff₀ hpos, add_mul, div_mul_cancel₀ _ hpos.ne']
-  calc _ ≤ _ := hu
-    _ ≤ _ := by
-      refine add_le_add (hK.trans_eq ?_) le_rfl
-      ring
-
-/-- **The knowledge errors for children at `m = 25`**, at `reruns = 2^(13+b)`: every instance's statement is
-`At25` and its finders are below `κ` at every prover. They are then at most
-`2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b`. With `κ = 0` this is below `1/32` from `b = 6`. -/
-theorem BoundOn.knowledge_25 {b : ℕ} (hre : reruns = 2 ^ (13 + b)) (sixteen : blocks = 16)
-    (h : BoundOn p read reruns acc) {G : Q → Instance} (hG : F = fun q => (G q).argued)
-    (h25 : ∀ q, At25 (G q).stmt) {κ : ℝ}
-    (hκ : ∀ q prover,
-      (G q).scope.table.FindersBelow H512 enc512 leaf512 ((G q).simulates.strategy prover) κ) :
-    h.knowledge ≤ (2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b) := by
-  subst hG
-  unfold BoundOn.knowledge
-  subst sixteen
-  have hpairs : (layout c 16 r₁).design.pairs.length = 32 := by
-    simp [SPOT.Table.pairs, PortLayout.design, Chain.layout]
-    rfl
-  have := sums_le (layout c 16 r₁).design.pairs (layout c 16 r₁).design.selected
-    (fun w j => Argued.error (fun q => (G q).argued) reruns (key ((design (layout c 16 r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
-      (p.base w.1 w.2 j)) _ (fun w => by simp [SPOT.Table.selected, PortLayout.design])
-    (fun w j => Instance.error_le_25 _ _ (h25 _) (hκ _ _) b hre)
-  rw [hpairs] at this
-  push_cast at this
-  linarith
-
-/-- **`BoundOn` as a rate for children at `m = 25`**: `BoundOn.rate` with `BoundOn.knowledge_25`. The rate is at
-most `31/32 + (2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b) + √(80·pairs)/(32·|Ω|)`. -/
-theorem BoundOn.rate_25 {b : ℕ} (hre : reruns = 2 ^ (13 + b)) (sixteen : blocks = 16)
-    (h : BoundOn p read reruns acc) (harm : h.harm) {G : Q → Instance} (hG : F = fun q => (G q).argued)
-    (h25 : ∀ q, At25 (G q).stmt) {κ : ℝ}
-    (hκ : ∀ q prover,
-      (G q).scope.table.FindersBelow H512 enc512 leaf512 ((G q).simulates.strategy prover) κ) :
-    (hits ((layout c blocks r₁).design.joint (trials id)) acc : ℝ) /
-        (32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns)) ≤
-      31 / 32 + ((2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) +
-        h.pairTerm := by
-  have := h.rate sixteen harm
-  have k := h.knowledge_25 hre sixteen hG h25 hκ
-  unfold BoundOn.slack at this
-  linarith
-
-end Accessed
-
 end AtBound
 
-end TwoStage
+end Single
 
 end FlockArgument

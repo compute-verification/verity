@@ -56,10 +56,7 @@ import Proofs.Flock.Argument.Complete.Conditions
 import Proofs.Flock.Argument.Complete.Setting
 import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Numbers
-import Proofs.Flock.Argument.Composed
-import Proofs.Flock.Argument.TwoStage.Registered
-import Proofs.Flock.Argument.TwoStage.Fibre
-import Proofs.Flock.Argument.TwoStage.Run
+import Proofs.Flock.Argument.Spot.Sixteen
 import Proofs.Flock.Argument.Masked.Table
 import Proofs.Flock.Argument.Masked.Headline
 import Proofs.Flock.Argument.Masked.TableCoins
@@ -117,38 +114,25 @@ no assumption. τ is the table game's strategy the prover gives.
   `Session.fitted` builds, on every witness that satisfies `t` (`Traced`) and every tape, the execution against the
   honest strategy (`honestArgs`) returns the verdict one with probability at least `1 - 2 (m - 13) / 2^128`.
   Hypotheses: `PlanAgrees` and `Served`, both decidable, and the first message's length: no assumption.
-* **Two-stage SPOT over Flock on Core's `spot`**, `two_stage_core_registered_strategy` (`Spot/Projects.lean`), a
-  COUNT over both challenges, the selected instance's live coins and the extractor's seed, each point once. The
-  prover is any `Strategy τ` of the graph Core compiles from `Rounds.spot` with Flock's session (`moves`) for each of
-  `n ≥ 1` requests, and the event is Core's `play` of that graph against τ returning the verdict one (`won`). The
-  error terms read τ as its stage-two message `stageReply` and its session strategies `sessionOf` (`factored`: τ
-  reads no later coin, `reply_same`; what Core's `normalize` of `spot` projects is proved, `projects_spot`).
-  `rate_drawn` (`Spot/Drawn.lean`) reads the count as a probability over the two challenge messages as Core's coin
-  turns draw them, each uniform among the lists of its width: where a block is incorrect at the extracted stage-one
-  trace, the average over both messages of the probability of the verdict one is at most `31/32` plus the average
-  of `knowledge + pairTerm` over the bits the decoders do not read; `BoundOn.unexplained_played` is the
-  failed-extraction half at one filling, with no `31/32`. By kind: `31/32` is Core's coverage of the
-  sixteen-by-two layout, no assumption; `knowledge` is Flock's knowledge error at each selected instance, whose
-  prover terms are collision finders', an explicit break; `pairTerm` counts the pairs of runs that read a committed
-  entry two ways, each a collision the theorem returns (`Extracted.unbound_collides`), with no finder reduction yet.
-  **Props still to be proved** for concrete choices: `Reads` (Core's request is read as the selected child's
-  setting), `fixed`, `read₁` and `read₂` (the declaration's design and the decoders), and that each challenge
-  message is one block or child and one filling (`rate_drawn`'s `e₁`, `e₂`). One child is selected for each pair of
-  challenges. The layout's accept and check (`accepted`, `ok`) are runs of the executable.
+* **SPOT over Flock, for any sequence of stages**, `spot_flock` (`Spot/Leaves.lean`, whose header is the entry):
+  a COUNT over every sequence of challenges, one from each stage's set, under the live coins and the extractor's seed
+  of every statement, each point once. The prover is any prover of the graph Core compiles from `Spot.spot` over
+  Flock's session (`moves`), and the event is Core's `play` of that graph returning the verdict one. The error is
+  one minus the design's coverage, Flock's knowledge count summed over the selected blocks, and the collisions the
+  theorem returns as runs, each once for all the stages. `spot_flock_registered` (`Spot/Sixteen.lean`) is its value
+  at Core's stages and a registered table of sixteen blocks of two, at the rate 31 of 32. **Props still to be
+  proved** for concrete choices: `Reads` (Core's request is read as the selected child's setting), `fixed`, `read₁`
+  and `read₂` (the declaration's design and the decoders). The layout's accept and check are runs of the executable.
 
 No plain statement uses an idealized primitive.
 
 ## How Verity uses it
 
-The Lean application is `two_stage_core_registered_strategy`: Core's two-stage SPOT instantiated with Flock, on
-Core's `spot` and Core's execution, against any strategy. It is in extraction form and is not an instance of Core's
-`Coverage.sound` (`experimental/security/Proofs/Protocols/SPOTSoundness.lean`): that theorem assumes `Commitment.Binding` of the
+The Lean application is `spot_flock_registered`: SPOT instantiated with Flock at Core's stages, on Core's `spot` and
+Core's execution, against any prover. It is in extraction form and is not an instance of Core's `Coverage.sound`
+(`experimental/security/Proofs/Protocols/SPOTSoundness.lean`): that theorem assumes `Commitment.Binding` of the
 relation a request's claim is read in, which is false of the opening relation of Flock's row commitment
-(`not_binding`, `Spot/NotBinding.lean`). `Coverage.sound` would give this statement as a corollary with four changes:
-`Binding opens` dropped for a relation exhibited run by run, the runs outside it charged; `read` taken as the
-plurality over runs; `BaseSound` replaced by a knowledge count with an extractor; and the bound additive.
-`two_stage_run_play` (`TwoStage/Play.lean`) is the corresponding bound at the executable registered graph
-(`Registered.graph`), a probability over that run's own coins, under `Fits`.
+(`not_binding`, `Spot/NotBinding.lean`).
 
 ## Not established
 
@@ -156,19 +140,19 @@ plurality over runs; `BaseSound` replaced by a knowledge count with an extractor
 * A kernel-checked witness that the hypotheses hold together at a fitted setting: `setting`'s accept, `Served` and the
   circuit file's parse are evaluated by running them. Runtime evidence only.
 * Error terms in σ: they read the prover as the numbered reply `numbered (remembered s.schedule.turns σ)`.
-* `Reads`, the decoders' Props and the pair term's finder, above; at the registered graph, `Fits.Total` and `Fits.Unshared`.
+* `Reads`, the decoders' Props and a finder reduction for the collisions the count returns.
 
 ## The proofs' internal form
 
 Each statement above is derived from one on the numbered loop (`Rounds.Protocol.interact` on `protocol s`):
-`sound_of_setting`, `knowledge_sound_of_setting` (`Headline.lean`), `complete_of_fitted` (`Complete/Conditions.lean`),
-`two_stage_run` (`TwoStage/Run.lean`). The numbered run is the graph's against a handler (`graphRunAtWith_eq`), a
+`sound_of_setting`, `knowledge_sound_of_setting` (`Headline.lean`), `complete_of_fitted` (`Complete/Conditions.lean`).
+The numbered run is the graph's against a handler (`graphRunAtWith_eq`), a
 handler's run is Core's `play` (`Rounds.Execution.interact_play`), and in the session a strategy is a function of its
-turn's arguments (`graphOf_strategy`, `twoStage_strategy`). No construction or statement above reads the numbered loop.
+turn's arguments (`graphOf_strategy`). No construction or statement above reads the numbered loop.
 
 ## Files
 
-* `Play.lean`, `Complete/Play.lean`, `TwoStage/Play.lean`, `Masked/Play.lean`, `Masked/PlayZk.lean`: the statements on
+* `Play.lean`, `Complete/Play.lean`, `Masked/Play.lean`, `Masked/PlayZk.lean`: the statements on
   Core's execution. With `Graph.lean` and `Run/Graph.lean` (the run of a graph against a handler: `liveG`,
   `graphRunAtWith`, `accepted_graph`, `sound_of_setting_graph`, `knowledge_sound_of_setting_graph`) they are roots of
   their own, which this module does not import.
@@ -203,27 +187,14 @@ turn's arguments (`graphOf_strategy`, `twoStage_strategy`). No construction or s
   session whose frame length the executable computes from the circuit (`Session.fitted`), `complete_of_fitted` drops
   the first (`Complete/Conditions.lean`).
 * `Headline.lean`: soundness and knowledge soundness on the numbered run.
-* `TwoStage.lean`: two-stage SPOT over Flock at Core's run, with the instances and their selection as
-  hypotheses. An instance is any profile's (`Argued`: its setting, table, ports, knowledge error and knowledge
-  soundness at `runAtWith`), so `Selects`, `BoundOn`, `Bound` and `two_stage_table` are stated once; the plain one is
-  `Instance.argued`. `Composed.lean` discharges both from the executable's accepts, and gives the masked instance
-  (`Masked.Child.argued`, from `simulatesZk` and `planAgreesZ`, with no plan premise).
-* `TwoStage/Registered.lean`: Core's run of the registered two-stage protocol against one reply function, what
-  an accepted run of it holds (`accepted_inner`), and what is taken of the registration (`Fits`).
-* `TwoStage/Fibre.lean`: the two-stage prover a reply is at each value of the first challenge's unread bits,
-  and the bound of the registered run's verdict in one such fibre (`two_stage_fibre`).
-* `TwoStage/Run.lean`: the registered run over its own uniform coins, the average of the fibres
-  (`two_stage_run`, `two_stage_run_25`, `two_stage_run_unexplained`).
-* `Spot/`: Flock under Core's `spot`, roots of their own. `Interaction.lean`: Flock's session as the argument of
-  one request (`moves`). `Replay.lean`, `Heard.lean`, `Accepted.lean`: ONE accepted replay of `spot` is an accepted
-  run of Flock for the selected child. `Extracted.lean`: the counts, the event Core's replay. `Strategy.lean`: the
-  counts and rates, the event Core's `play` against a strategy that is a stage-two message and session strategies
-  (`Factored`). `Delivery.lean`, `Prefix.lean`, `Simulate.lean`: any normalized graph, with nothing of Flock or SPOT:
-  ONE run turn by turn (`graph_turns`), two runs agreeing as far as their replies (`play_prefix`), one strategy on two
-  tapes (`reply_same`). `Shape.lean`: the turns of `spot` over `moves`. `Factor.lean`: `Factored` for every strategy,
-  given `Projects`. `Slots.lean`: the slots Core's `normalize` reserves, fragment by fragment (`Reserves`), with
-  nothing of Flock or SPOT. `Projects.lean`: `Projects` proved (`projects_spot`), and the count for every strategy.
-  `Drawn.lean`: the rate over the challenge messages as drawn. `NotBinding.lean`: why the binding route is closed.
+* `Spot/`: Flock as the base argument of SPOT, roots of their own; `Spot/Leaves.lean`'s header is the entry.
+  `Interaction.lean`: Flock's session as the argument of one request (`moves`). `Argued.lean`: one statement as SPOT
+  reads it (`Argued`: its setting, table, ports, knowledge error and knowledge soundness at `runAtWith`).
+  `Delivery.lean`, `Prefix.lean`, `Simulate.lean`, `Run.lean`, `Slots.lean`: any normalized graph, with nothing of
+  Flock or SPOT. `Stages.lean`, `Session.lean`, `Written.lean`, `Replay.lean`, `Heard.lean`, `Accepted.lean`: ONE
+  execution of `Spot.spot` over `moves`. `Leaf.lean`, `Leaves.lean`: the count. `CoreStages.lean`, `Chain.lean`,
+  `Children.lean`, `Sixteen.lean`: its values at Core's stages and at a registered table of sixteen blocks of two,
+  with the masked instance (`Masked.Child.argued`). `NotBinding.lean`: why the binding route is closed.
 * `Masked/Table.lean`: the masked table of what masked setup returns (`maskedTable_of_setupHidden`): over the
   statement this chain reads, with a mask slot (`MaskSlot`) and at Flock ZK's parameters (`TabZK.M1`).
 * The masked profile (`Masked.ops`) differs from the plain one in `Ops` alone, and the run's lemmas that read only

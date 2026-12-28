@@ -137,7 +137,7 @@ def KnowsAt (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (tb 
         (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
         (fun prover _ ev => Claims.Pr ev ≤ error reruns prover)
 
-/-- **One selected statement at a profile, as two-stage SPOT reads it**: the profile, its setting and the verifier's
+/-- **One selected statement at a profile, as SPOT reads it**: the profile, its setting and the verifier's
 first message, the executable's table and ports, and Flock's knowledge error there (`bound`) with its knowledge soundness at
 Core's run. `Instance.argued` is the plain one; `Masked.Child.argued` the masked one. -/
 structure Argued where
@@ -150,7 +150,7 @@ structure Argued where
   nonneg : ∀ reruns prover, 0 ≤ bound reruns prover
   sound : KnowsAt ops setting first table ports bound
 
-/-- **The plain instance as two-stage SPOT reads it**: Core's run of `Plain.ops`, the table game's knowledge error at
+/-- **The plain instance as SPOT reads it**: Core's run of `Plain.ops`, the table game's knowledge error at
 the strategy the simulation gives (`session_knowledge_sound`). -/
 noncomputable def Instance.argued (I : Instance) : Argued where
   ops := Verity.Flock.Plain.ops
