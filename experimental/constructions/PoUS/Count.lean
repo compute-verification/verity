@@ -2,13 +2,13 @@ import security.Proofs.Accounting.Space
 
 /-! The count: the device, and how many memories it can answer at nearly every address.
 
-    A COUNT over (memory, address): the memories of a family, each once, and every address. The payload
-    and the salt are fixed outside the count and may be known to the device; the family is what the
-    encoding leaves undetermined (one member once the encoding is a function: `Whole.lean`'s
-    idealization makes it large). Three things are kept apart: the MEMORY M; the STATE the device
-    retains before the address, `keep M`, any function of the memory with S bits; and what it OBTAINS
-    between the address and the deadline, `got M i`, any function of the memory and the address with
-    at most G values. Its reply is any function of the state, the address and what it obtained.
+    The memories counted are a family, each once. The payload and the salt are fixed outside the count
+    and may be known to the device; the family is what the encoding leaves undetermined, which is one
+    memory once the encoding is a function (the entry names the idealization that makes it large).
+    Three things are kept apart: the MEMORY M; the STATE the device retains before the address,
+    `keep M`, any function of the memory with S bits; and what it OBTAINS between the address and the
+    deadline, `got M i`, any function of the memory and the address with at most G values. Its reply
+    is any function of the state, the address and what it obtained.
 
     This file imports Core's count (`Verity.Storage.space`) and nothing of the protocol. -/
 set_option autoImplicit false

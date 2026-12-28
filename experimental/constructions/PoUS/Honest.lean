@@ -12,7 +12,6 @@ open Rounds Rounds.Execution
     encoded memory. -/
 structure Encoder {α : Type} (S : Scheme α) where
   encode : α → Nat → α → α
-  decode_encode : ∀ salt i x, S.decode salt i (encode salt i x) = some x
   encode_decode : ∀ salt i c x, S.decode salt i c = some x → encode salt i x = c
 
 /-- The encoded memory of a payload under a salt. -/
@@ -47,7 +46,7 @@ def scheme : Scheme Nat :=
     fun x => (x * x + 11) % 1000003,fun c W => commit W == c,32⟩
 
 def encoder : Encoder scheme :=
-  ⟨fun salt i x => x + pad salt i,fun salt i x => by simp [scheme],fun salt i c x h => by
+  ⟨fun salt i x => x + pad salt i,fun salt i c x h => by
     simp only [scheme] at h
     split at h
     · cases h; omega
