@@ -4,6 +4,7 @@ import constructions.PoUB.Run
 import constructions.PoUB.Sound
 import constructions.PoUB.Count
 import constructions.PoUB.Headline
+import constructions.PoUB.Breaks
 import constructions.PoUB.Numbers
 import constructions.PoUB.Open
 
@@ -29,18 +30,28 @@ Still the prover's choice:
 
 ## (ii) What acceptance establishes
 
-* `accepted_holds`. ONE execution, any prover. No assumption. Every receipt a closing coin samples is
-  opened: data on the store's root at the plan's unit, whose `receipt seed unit (sketch seed data)`
-  is on the pass's root. `closing_coin`: the coin the verifier reads is the attester's.
-* `store_or_break`, `pass_or_break`. ONE execution. Break returned: the opened data is the store's
-  unit, and a position holds one receipt, or two openings of one position are returned.
-* `headline`. COUNT, any ONE prover, any window sizes up to the cap. Counted over: the attester's
-  coins, each uniform on its listed values. The runs accepted while more than a/b of the session's
-  receipts are wrong are at most a share num/den of the runs, paid once for the session. A receipt
-  is wrong when the prover opens it at no value of its window's closing coin (`Shown`, `wrong`): that
-  is a property of the prover and the earlier coins, not of what one run shows.
-  Primitive idealized: the sampler, `Fair` (more than a/b of a window wrong is missed at no more than
-  num/den of the closing coins). Nothing is assumed of a hash, a signature or the prover's cost.
+* `accepted_holds`. ONE execution, no assumption. Every receipt a closing coin samples is opened:
+  data on the store's root at the plan's unit, whose `receipt seed unit (sketch seed data)` is on
+  the pass's root. A receipt binds the sketch of the data under the seed, and no more of the data.
+* `store_or_break`. ONE execution, any store with a path for each unit: each sampled receipt's
+  opening in the run's openings message is the store's datum, or `storePair` of the run, that opening
+  beside the store's, is a collision of the store's commitment (`StorePair.Collides`), returned.
+  `closing_coin`: the sampling coin is the attester's.
+* `headline`. COUNT over the attester's coins, any ONE strategy, any window sizes up to the cap: the
+  runs accepted while more than a/b of the session's receipts are wrong are at most num/den of the
+  runs. A receipt is wrong when the strategy shows it at no value of its window's closing coin
+  (`Shown`, `wrong`). (a) The set is defined over the executions that share the coins before the
+  window's closing coin; in the ONE execution that happened only the sampled receipts are shown.
+  (b) "Not wrong" says the strategy gives a valid opening of that position at some coin; it does not
+  say the value under the pass's root there is unique. Uniqueness is `continuations_or_break`
+  (`Breaks.lean`): two continuations of one strategy at two closing coins open a receipt to one
+  value, or `continuationPair`, their two openings, is a collision of the pass's commitment,
+  returned; how often a strategy's continuations exhibit one is the deployed package's `binding_graph` (`Binding.lean`: `6·2^-119` at `2^100` SHA-512
+  calls). (c) The error is paid once, at the first window with more than a/b wrong: `first_bad`.
+* `Pooled` (`Open.lean`, a `Prop`): the count that charges every window, as the deployed credit does.
+* `Honest.lean`, by evaluation: an honest run accepted; wrong data, too few passes, an abort not.
+* `Breaks.lean`, by evaluation, a store digest of 2 bits: an honest run's pairs are no collision
+  (`honest_none`); a prover holding 1007 for 1003 is accepted and its pair collides (`cheat_collides`).
 * `point`. The headline with no hypothesis left, at the digit sampler (`digits_fair` proves `Fair`).
 
 Not established:
