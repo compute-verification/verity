@@ -8,14 +8,14 @@ set_option autoImplicit false
 namespace Verity.Example.Programs
 open Program Binary
 
-private def publicBit (b : Bool) : Fin 1 → Initial × Bool := fun _ => (.publicInput,b)
+private def constantBit (b : Bool) : Fin 1 → Initial × Bool := fun _ => (.constant,b)
 private abbrev Requests : Rounds.Inputs := fun _ α => Option α
 private def inputs (b : Bool) : Fin 3 → Initial × Bool :=
   fun i => (.privateInput,if i == 2 then b else i == 1)
 
 private def experiment (b : Bool) (reply : Nat → Option Rounds.Message) :
     Properties.RunInputs Requests 3 :=
-  ⟨inputs b, fun _ => [], fun _ {_ _} request => request, reply⟩
+  ⟨{initial := inputs b}, fun _ => [], fun _ {_ _} request => request, reply⟩
 
 -- The reference function always sends zero. The arbitrary program
 -- can send its own input or echo a bit it has received.
@@ -35,7 +35,7 @@ private def echo : Program Op 3 :=
 private def inspect (g : Rounds.Graph Requests 0) (P : Program Op 3)
     (t : Properties.RunInputs Requests 3) :=
   let o := Properties.observe eval g "P" "V" P t
-  (o.verdict,o.actual.map fun c => c.1.outputCount)
+  (o.verdict,o.actual.map fun c => c.circuit.outputCount)
 
 /-- The coin is always earlier in the schedule. Only a dependency makes
     it available. Accurate timing alone cannot exclude correlated setup. -/
@@ -51,6 +51,63 @@ theorem timing (b : Bool) :
 #guard inspect (guessing false true) guess (experiment false (fun _ => some [true])) ==
   (some true,none)
 
+-- Hold P and x fixed. Gate 6 is the delivered challenge, also used as
+-- the data bit in the reply. Both challenge values use the same wiring.
+#guard [false,true].all fun b => Id.run do
+  let t := experiment false (fun _ => some [b])
+  let some C := (Properties.observe eval (guessing true b) "P" "V" echo t).actual
+    | return false
+  let some g := Program.replySource C.circuit 0 (0 : Fin 1) | return false
+  if hg : C.circuit.computed g = false then
+    return g.val == 6 && C.input ⟨g,hg⟩ == b && C.trace eval g == b
+  return false
+
+-- A fixed external bit and an independent prover coin determine the guess.
+-- Inserting a private attester action must not advance either party's tape.
+private abbrev Draw : Rounds.Inputs := fun _ α => Bool → α
+
+private def hiddenCoin (extra : Bool) : Rounds.Graph Draw 0 :=
+  let g : Rounds.Graph Draw 0 :=
+    .step (.source "V" (id : Bool → Bool) fun b => [b]) #v[] <|
+    .step ⟨"P",.none,fun _ _ => none⟩ #v[] <|
+    .step (.test "V" fun xs => xs[0]? == xs[1]?) #v[0,1] (.ret fun _ => 2)
+  if extra then (Rounds.Graph.source "A" (id : Bool → Bool) fun b => [b]).plug
+    (g.rewire (fun i => Fin.elim0 i))
+  else g
+
+private def maskedGuess : Program Op 3 :=
+  .receive .control (.receive .external (.receive .randomness
+    (.compute .add (fun i => if i == 0 then 4 else 5)
+      (.send 1 (.send 1 (.send 6 (.send 0 .halt)))))))
+
+private def guesses : Properties.Experiment Draw Op 3 where
+  prover := [false,true].map fun b i => if i == 1 then [b] else []
+  others := [false,true].map fun b i {_ _} request => some (request (i == 0 && b))
+  nonempty := ⟨by simp,by simp⟩
+  reply := fun _ x r i => some [xor ((x.external i).headD false) (r.1.val == 1)]
+
+private def fixedInput (b : Bool) : Program.Input 3 :=
+  { initial := inputs false, external := fun i => if i == 0 then [b] else [] }
+
+theorem fixed_guess (extra b : Bool) :
+    let results := guesses.runs.map fun r =>
+      let t := guesses.inputs maskedGuess (fixedInput b) r
+      Properties.observe eval (hiddenCoin extra) "P" "V" maskedGuess t
+    results.length = 4 ∧ results.all (·.actual.isSome) = true ∧
+      results.countP (·.verdict == some true) = 2 := by
+  cases extra <;> cases b <;> exact ⟨rfl,rfl,rfl⟩
+
+/-- Checking only successful replays would allow a table of aborts to
+    conceal an accepting execution. Faithfulness rules out that table. -/
+theorem aborts_cannot_replace_replies :
+    let e : Properties.Experiment Draw Op 3 := {guesses with reply := fun _ _ _ _ => none}
+    ¬ e.Faithful eval (hiddenCoin false) "P" "V" := by
+  intro e faithful
+  have eq := faithful maskedGuess (fixedInput false) (⟨0,by decide⟩,⟨0,by decide⟩)
+    (fun _ => some [false]) (by rfl)
+  have : (none : Option Bool) = some true := congrArg Security.Outcome.verdict eq
+  contradiction
+
 -- Only a final verifier bit can certify a period.
 #guard
   let verdict := fun q xs => Rounds.Graph.source (I := Requests) q (some xs) id
@@ -59,16 +116,15 @@ theorem timing (b : Bool) :
     (inspect (verdict "P" [true]) .halt t).1 == none &&
     (Properties.observe eval (verdict "V" [true]) "V" "V" .halt t).verdict == none
 
-/-- The two environment bits precede the first attempted reply. -/
+/-- One fixed input bit and one random bit precede the first reply. -/
 theorem fresh (a b : Bool) :
     let g := guessing false (xor a b)
     let out := fun _ : Nat => some [xor a b]
-    let P : Program Op 3 := .receive .control (.receive .external (.receive .randomness
-      (.compute .add (fun i => if i == 0 then 4 else 5)
-        (.send 1 (.send 1 (.send 6 (.send 0 .halt)))))))
+    let P := maskedGuess
     let t := experiment false out
-    inspect g P {t with fresh := fun _ => [.external a,.coin b]} = (some true,some 4) ∧
-    inspect g P {t with fresh := fun _ => [.external a,.external b]} = (some true,none) := by
+    let x : Program.Input 3 := { t.x with external := fun _ => [a] }
+    inspect g P {t with x, coins := fun i => if i == 1 then [b] else []} = (some true,some 4) ∧
+    inspect g P {t with x := {x with external := fun _ => [a,b]}} = (some true,none) := by
   cases a <;> cases b <;> exact ⟨rfl,rfl⟩
 
 -- A skipped dependent round cannot reconsume an input. An independent
@@ -112,13 +168,12 @@ private def two : Program Op 3 :=
   let .ok no := combined (some false) | return false
   let .ok absent := combined none | return false
   let both := a.plug (no.rewire fun i => Fin.elim0 i)
-  let size := ((experiment true (fun _ => some [true])).run "P" a).2.length
-  let t := experiment true (fun i => if i < size then some [true] else none)
+  let t := experiment true (fun i => if i < 2 then some [true] else none)
   return inspect a two t == (some true,some 8) &&
     inspect no two t == (some false,some 8) &&
     inspect absent two t == (none,some 8) &&
     inspect both two t == (none,some 9) &&
-    inspect both two {t with initial := inputs false} == (none,none)
+    inspect both two {t with x := {initial := inputs false}} == (none,none)
 
 /-- The two branches occupy different numbers of actual turns. Both can
     appear as checks in a period. No schedule is supplied by the caller. -/
@@ -142,13 +197,13 @@ def chooseOp : Program Op 2 :=
             (.compute .add (fun _ => 1) (.send 2 .halt))
 
 def given (b : Bool) : Fin 2 → Initial × Bool :=
-  fun i => if i = 0 then (.privateInput,b) else (.publicInput,true)
+  fun i => if i = 0 then (.privateInput,b) else (.constant,true)
 
 def path (b : Bool) := start eval chooseOp (given b)
 def result (b : Bool) :=
   (run (path b) [.transmit]).map (fun q => q.history.sent)
 
-def operands (b : Bool) := ((unroll (path b)).sources ⟨2,by cases b <;> decide⟩).map (path b).history.value
+def operands (b : Bool) := ((unroll (path b)).circuit.sources ⟨2,by cases b <;> decide⟩).map (path b).history.value
 
 theorem same_resources (b : Bool) :
     (path b).history.operations = 1 ∧ operands b = [true,true] ∧
@@ -171,7 +226,7 @@ private def receiveOp : Program Op 1 :=
                                  (.compute .add (fun _ => 0) (.send 2 .halt)))
 
 theorem received (b : Bool) :
-    (run (start eval receiveOp (publicBit true)) [.deliver .external b,.transmit]).map
+    (run (start eval receiveOp (constantBit true)) [.deliver .external b,.transmit]).map
       (fun q => q.history.sent) = some [b] := by
   cases b <;> rfl
 

@@ -39,16 +39,16 @@ theorem challenge_issued (key : I v Message) (args : Option (List Message))
     replies after the challenge is needed. -/
 theorem publicCoins_iff {Run H : Type} (runs : List Run) (before : Run → Option H)
     (key : I v Message) (width : Nat) (args : Run → Option (List Message))
-    (a : Run → Rounds.Execution.Answers I) (time : Run → Nat)
+    (a : Run → Rounds.Execution.Answers I) (index : Run → Nat)
     (diff : ∀ w, v ≠ (a w).prover) (reached : ∀ w, (before w).isSome = (args w).isSome) :
-    PublicCoins runs width before (fun w => Rounds.Execution.answer (a w) (time w) (.challenge v (key,width)) (args w)) ↔
-    PublicCoins runs width before (fun w => (a w).input (time w) key) := by
+    PublicCoins runs width before (fun w => Rounds.Execution.answer (a w) (index w) (.challenge v (key,width)) (args w)) ↔
+    PublicCoins runs width before (fun w => (a w).input (index w) key) := by
   unfold PublicCoins
   apply forall_congr'; intro h
   apply forall_congr'; intro r
   have same : (fun w => before w = some h ∧
-      Rounds.Execution.answer (a w) (time w) (.challenge v (key,width)) (args w) = some (List.ofFn r)) =
-      (fun w => before w = some h ∧ (a w).input (time w) key = some (List.ofFn r)) := by
+      Rounds.Execution.answer (a w) (index w) (.challenge v (key,width)) (args w) = some (List.ofFn r)) =
+      (fun w => before w = some h ∧ (a w).input (index w) key = some (List.ofFn r)) := by
     funext w
     apply propext
     rw [challenge_issued _ _ _ (diff w)]

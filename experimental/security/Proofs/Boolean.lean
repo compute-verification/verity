@@ -41,12 +41,12 @@ private theorem unroll_valid (p : Program BitOp n) (wire : Fin n → Fin m)
 
 theorem valid (ok : f.run x = some ⟨j,t⟩) :
     t.Valid BitOp.eval ∧ t.sent.length ≤ t.operations :=
-  unroll_valid f id (.start fun i => (.publicInput, i == 1)) (fun _ => trivial)
+  unroll_valid f id (.start fun i => (.constant, i == 1)) (fun _ => trivial)
     (Nat.le_refl 0) ok
 
 theorem circuit (ok : f.run x = some ⟨j,t⟩) :
-    t.trace = List.ofFn (t.circuit.evaluate BitOp.eval t.inputs) ∧
-    t.sent = List.ofFn (t.circuit.evaluate BitOp.eval t.inputs ∘ t.circuit.output) ∧
+    t.trace = List.ofFn (t.assigned.trace BitOp.eval) ∧
+    t.sent = List.ofFn (t.assigned.trace BitOp.eval ∘ t.circuit.output) ∧
     t.operations = t.circuit.computedGates.length :=
   ⟨congrArg List.ofFn (t.evaluates _ (valid ok).1).symm,
     (t.execution _ (valid ok).1).symm, t.count.symm⟩

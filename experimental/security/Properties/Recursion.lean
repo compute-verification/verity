@@ -5,7 +5,8 @@ import verity.runtime.Runtime
 
 /-! Fix the auditor's auxiliary input and coins in its algorithm. It sees
     the local channel, including skips and choices, with the newest event
-    first. The global tape position is private to the experiment. -/
+    first. In this two-party experiment only reached prover actions
+    advance the prover tape. -/
 set_option autoImplicit false
 namespace Rounds.Recursion
 open Verity
@@ -26,16 +27,16 @@ def observe (v : Party) (audit : Auditor) (supply : Supply I)
   fun (i,log) =>
     if op.party == v then
       match args with
-      | none => (none,i+1,.skip :: log)
+      | none => (none,i,.skip :: log)
       | some xs =>
         let m := audit log xs
-        (m,i+1,.action xs m :: log)
-    else (args.bind fun xs => op.respond (supply i) xs, i+1,log)
+        (m,i,.action xs m :: log)
+    else (args.bind fun xs => op.respond (supply i) xs, i + args.isSome.toNat, log)
 
 def run (v : Party) (g : Dataflow (Action I) WireFn X Y) (audit : Auditor) (supply : Supply I)
     (start : State X) : State Y :=
   (interactFlow g (fun op => op) (observe v audit supply)
-    (fun ps b (i,log) => ((),i+1,if ps.contains v then .choice b :: log else log)) start.1).run start.2
+    (fun ps b (i,log) => ((),i,if ps.contains v then .choice b :: log else log)) start.1).run start.2
 
 abbrev PrefixView := View × Option (List Message)
 abbrev Prefix (a : Graph.Concealed I p v n) := State (Fin a.publicSize ⊕ Fin a.privateSize)

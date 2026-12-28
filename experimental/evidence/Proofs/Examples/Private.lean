@@ -136,19 +136,19 @@ theorem complete (x : Request) (ok : eligible x.val = true) (w : Nat × Nat) (me
     positive x.val honest w :=
   (decision _ _ _).mpr ⟨_,rfl,(honest_check x w mem).trans ok⟩
 
-def simulate (_ : Unit) := pairs.map fun w =>
+def simulate := pairs.map fun w =>
   some [some [],some (bits 2 w.1),some [],some (bits 2 w.2),some [true],some [true]]
 
 /-- For the fixed verifier and the ideal checker, simulate the entire
     verifier view without the declaration, the sampled indices or the verdict. -/
-theorem privacy (efficient : (Unit → List (Option (List (Option Message)))) → Prop)
+theorem privacy (efficient : List (Option (List (Option Message))) → Prop)
     (small : efficient simulate) :
     Security.Private (Dist := List)
-      (fun (_ _ : Unit) (x : Request) => pairs.map fun w => (run x.val honest w).map view)
-      (fun _ x => eligible x.val = true) efficient List.Perm := by
+      (fun (_ : Unit) (x : Request) => pairs.map fun w => (run x.val honest w).map view)
+      (fun x => eligible x.val = true) efficient List.Perm := by
   intro _
   refine ⟨simulate,small,?_⟩
-  intro u x ok
+  intro x ok
   apply List.Perm.of_eq
   apply List.map_congr_left
   intro w mem

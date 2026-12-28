@@ -75,28 +75,30 @@ private theorem local_pure {n : Nat} {K : Type} (f : WireFn n K) :
   split <;> rfl
 
 private theorem observed (audit : Auditor) (x : Bool) (r : Masks) :
-    (actual audit x r).2 = (7,[.action [[x ^^ r.1]] (audit [] [[x ^^ r.1]])]) := by
+    (actual audit x r).2.2 = [.action [[x ^^ r.1]] (audit [] [[x ^^ r.1]])] := by
   simp only [actual,run,interactFlow,local_pure]
   cases x <;> with_unfolding_all rfl
 
+-- Compare the seven message slots directly. The private turn count
+-- depends on the challenge and is irrelevant to the auditor.
+set_option maxHeartbeats 550000 in
 private theorem issued (audit : Auditor) (x : Bool) (r : Masks) :
-    actual audit x r = after x r (audit [] [[x ^^ r.1]]) := by
-  apply Prod.ext
-  · funext z
-    cases z with
-    | inl i =>
-      change Fin 3 at i
-      match i with
-      | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ => with_unfolding_all rfl
-    | inr i =>
-      change Fin 4 at i
-      match i with
-      | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ => with_unfolding_all rfl
-  · rw [observed,after,observed]
+    (actual audit x r).1 = (after x r (audit [] [[x ^^ r.1]])).1 := by
+  funext z
+  cases z with
+  | inl i =>
+    change Fin 3 at i
+    match i with
+    | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ => with_unfolding_all rfl
+  | inr i =>
+    change Fin 4 at i
+    match i with
+    | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ => with_unfolding_all rfl
 
 private theorem hidden (audit : Auditor) (x : Bool) (r : Masks) :
     prefixView a (actual audit x r) = fake audit (x ^^ r.1,x ^^ r.2) := by
-  rw [issued]
+  unfold prefixView
+  rw [observed,issued]
   unfold fake
   dsimp only
   cases audit [] [[x ^^ r.1]] <;> cases x <;> with_unfolding_all rfl
@@ -124,8 +126,9 @@ private def finish (audit : Auditor) (h : PrefixView) (_ : Unit) : View :=
 private def opened (x : Bool) (r : Masks) := [[x],[r.1],[x],[r.2]]
 private def statement (x : Bool) (r : Masks) (m : Message) := [[x ^^ r.1],m,[x ^^ r.2]]
 
-private theorem report (audit : Auditor) (x : Bool) (r : Masks) (m : Message) :
-    (run "V" (outer a.publicSize a.privateSize a.check) audit (give x r) (after x r (some m))).2.2 =
+private theorem report (i : Nat) (audit : Auditor) (x : Bool) (r : Masks) (m : Message) :
+    (run "V" (outer a.publicSize a.privateSize a.check) audit (give x r)
+        ((after x r (some m)).1,i,[.action [[x ^^ r.1]] (some m)])).2.2 =
       step audit [.action [[x ^^ r.1]] (some m)] (statement x r m)
         (a.check (statement x r m) (opened x r)) := by
   cases x <;> with_unfolding_all rfl
@@ -147,7 +150,8 @@ private theorem answer (x : Bool) (r : Masks) (m : Message) :
 private theorem last (audit : Auditor) (x : Bool) (r : Masks) :
     (run "V" (outer a.publicSize a.privateSize a.check) audit (give x r) (actual audit x r)).2.2 =
       finish audit (prefixView a (actual audit x r)) () := by
-  rw [hidden,issued]
+  have fields (s : Prefix a) : s = (s.1,s.2.1,s.2.2) := rfl
+  rw [hidden,fields (actual audit x r),issued,observed]
   unfold fake
   dsimp only
   cases audit [] [[x ^^ r.1]] with
@@ -169,27 +173,27 @@ private theorem continuation (audit : Auditor) (x : Bool) (r : Masks) :
 
 private theorem composed : a.recurse outer = .ok protocol := by rfl
 
-def simulate (audit : Auditor) (_ : Unit) :=
+def simulate (audit : Auditor) :=
   (tapes.map (fake audit)).flatMap fun h => [()].map (finish audit h)
 
 /-- Every adaptive auditor, including one sending a malformed string
     or aborting in response to the first commitment. As in the top-level
     definition, efficiency of the displayed simulator is a separate premise. -/
-theorem private_bit {A : Type} (auditor : A → Auditor) (efficient : (Unit → List View) → Prop)
+theorem private_bit {A : Type} (auditor : A → Auditor) (efficient : List View → Prop)
     (small : ∀ i, efficient (simulate (auditor i))) :
     Private (Dist := List)
-      (fun audit (_ : Unit) (x : Bool) =>
+      (fun audit (x : Bool) =>
         views "V" protocol (auditor audit) (Fin.elim0 : Fin 0 → Message)
           tapes [()] (fun r _ => give x r))
-      (fun _ _ => True) efficient (Close (fun _ => True) 0) := by
+      (fun _ => True) efficient (Close (fun _ => True) 0) := by
   refine private_recurse (a := a) (outer := outer) (g := protocol) composed
-    (fun i (_ : Unit) => auditor i) (fun _ (_ : Bool) => True) (fun _ => Fin.elim0) tapes [()] (fun _ x => give x)
-    (fun _ x r _ => give x r) (fun _ => True) (fun _ => True) efficient 0 0
-    (fun i _ => tapes.map (fake (auditor i))) (fun i _ => finish (auditor i)) small
-    (by intros; trivial) (by intros; rfl) (fun i _ x _ => masks (auditor i) x)
+    auditor (fun _ : Bool => True) Fin.elim0 tapes [()] give
+    (fun x r _ => give x r) (fun _ => True) (fun _ => True) efficient 0 0
+    (fun i => tapes.map (fake (auditor i))) (fun i => finish (auditor i)) small
+    (by intros; trivial) (by intros; rfl) (fun i x _ => masks (auditor i) x)
     ?_ ?_
   all_goals
-    intro i u x _ r _ _
+    intro i x _ r _ _
     dsimp only
     exact continuation (auditor i) x r
 
@@ -197,7 +201,7 @@ theorem private_bit {A : Type} (auditor : A → Auditor) (efficient : (Unit → 
 -- padding. The two secrets are then distinguishable just by counting turns.
 private def interrupted (x : Bool) : Nat :=
   let prover : Masks → Supply Input := fun r i {_ _} q =>
-    if i == 4 then none else give x r i q
+    if i == 3 then none else give x r i q
   let logs := views "V" protocol (fun _ _ => some [true])
     (Fin.elim0 : Fin 0 → Message) tapes [()] (fun r _ => prover r)
   logs.countP (fun log => log.countP (fun | .action .. => true | _ => false) == 2)

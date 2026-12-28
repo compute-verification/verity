@@ -49,8 +49,9 @@ private theorem action (a : Answers I) {n : Nat} (op : Action I n) (args : Optio
     Exact (record a op args) (read a op args) := by
   constructor
   · intro h
-    refine ⟨[.turn h.length op.party args (answer a h.length op args)],rfl,?_⟩
-    intro tail; simp [read,record,StateT.run,guard]
+    let i := nextTurn h op.party
+    refine ⟨[.turn i op.party args (answer a i op args)],rfl,?_⟩
+    intro tail; simp [read,record,StateT.run,guard,i]
   · rintro (_|⟨_|_⟩) x tail eq <;> simp [read,StateT.run,guard] at eq
     split at eq <;> simp [failure] at eq
     obtain ⟨rfl,rfl⟩ := eq

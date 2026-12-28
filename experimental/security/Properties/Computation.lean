@@ -8,14 +8,6 @@ set_option autoImplicit false
 namespace Verity.Program
 open Rounds (Party)
 
-inductive Fresh where
-  | external (bit : Bool)
-  | coin (bit : Bool)
-
-def Fresh.event : Fresh → Event
-  | .external b => .deliver .external b
-  | .coin b => .deliver .randomness b
-
 /-- Encode one reply for the bit program. End markers prevent two adjacent
     replies from being repartitioned using later information. This is an
     encoding for replay, independent of the transport. -/
@@ -44,14 +36,20 @@ def turn (p : Party) : Rounds.Delivery → Turn
 
 def turns (p : Party) (log : Rounds.Log) := log.map (turn p)
 
-def events (rs : List Turn) (fresh : Nat → List Fresh) :=
-  rs.zipIdx.flatMap fun (r,i) =>
-    if r.outgoing.isEmpty then r.incoming
-    else r.incoming ++ (fresh i).map Fresh.event ++ List.replicate r.outgoing.length Event.transmit
+/-- Only a reached prover action consumes a batch. An abort sends a
+    frame and counts as a turn. A skip or a routing choice does not. -/
+def turnEvents (external : Nat → List Bool) (coins : Coins) : Nat → List Turn → List Event
+  | _, [] => []
+  | i, r :: rs =>
+    r.incoming ++ if r.outgoing.isEmpty then turnEvents external coins i rs
+    else (external i).map (.deliver .external) ++ (coins (i+1)).map (.deliver .randomness) ++
+      List.replicate r.outgoing.length .transmit ++ turnEvents external coins (i+1) rs
+
+def events (rs : List Turn) (external : Nat → List Bool) (coins : Coins) :=
+  (coins 0).map (.deliver .randomness) ++ turnEvents external coins 0 rs
 
 variable {Op : Nat → Type} {n : Nat} (eval : ∀ {k}, Op k → Bits k → Bool)
-    (P : Program Op n) (initial : Fin n → Initial × Bool) (fresh : Nat → List Fresh)
-    (rs : List Turn)
+    (P : Program Op n) (x : Input n) (coins : Coins) (rs : List Turn)
 
 /-- At a decision P may be waiting to send or receive. A complete replay
     additionally requires P to halt. A send never supplies the answer. -/
@@ -59,11 +57,11 @@ def replay (before : Option Nat := none) : Option (Σ k, History Op k) :=
   let cut := before.getD rs.length
   if cut ≤ rs.length then
     let rs := rs.take cut
-    (execute eval before.isNone P (.start initial) (events rs fresh)).filter fun h =>
+    (execute eval before.isNone P (.start x.initial) (events rs x.external coins)).filter fun h =>
       h.2.sent == rs.flatMap Turn.outgoing
   else none
 
 def Realizes (cut : Nat) (h : Σ k, History Op k) : Prop :=
-  replay eval P initial fresh rs (some cut) = some h
+  replay eval P x coins rs (some cut) = some h
 
 end Verity.Program

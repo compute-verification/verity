@@ -8,24 +8,33 @@ set_option autoImplicit false
 namespace Verity.Properties
 open Rounds (Inputs Party)
 
-/-- Representation of the realized computation ρ for one period.
-    C records the gates and ordered output references, τ their values. -/
-abbrev Computation (Op : Nat → Type) := (C : CircuitDescription Op) × C.Trace
-
-/-- The experiment supplies inputs, verifier and attester randomness, and
-    candidate prover packets. Replay checks the latter against P. -/
+/-- A single sample. The verifier and attesters answer their own requests.
+    The candidate prover replies have to replay against P on x and its coins. -/
 structure RunInputs (I : Inputs) (n : Nat) where
-  initial : Fin n → Program.Initial × Bool
-  fresh : Nat → List Program.Fresh
+  x : Program.Input n
+  coins : Program.Coins
   input : Nat → Rounds.Provider I Id
   reply : Nat → Option Rounds.Message
 
-structure Observation (Op : Nat → Type) where
-  verdict : Option Bool := none
-  actual : Option (Computation Op) := none
+/-- Cross the prover's random tapes with those of the other parties.
+    Repetitions encode weights. Neither table depends on P or x. -/
+structure Experiment (I : Inputs) (Op : Nat → Type) (n : Nat) where
+  prover : List Program.Coins
+  others : List (Nat → Rounds.Provider I Id)
+  nonempty : prover ≠ [] ∧ others ≠ []
+  reply : Program Op n → Program.Input n →
+    Fin prover.length × Fin others.length → Nat → Option Rounds.Message
 
 variable {I : Inputs} {n : Nat} {Op : Nat → Type}
     (eval : ∀ {k}, Op k → Bits k → Bool)
+
+def Experiment.runs (e : Experiment I Op n) :=
+  (List.finRange e.prover.length).flatMap fun i =>
+    (List.finRange e.others.length).map (Prod.mk i)
+
+def Experiment.inputs (e : Experiment I Op n) (P : Program Op n) (x : Program.Input n)
+    (r : Fin e.prover.length × Fin e.others.length) : RunInputs I n :=
+  ⟨x,e.prover.get r.1,e.others.get r.2,e.reply P x r⟩
 
 def RunInputs.answers (t : RunInputs I n) (p : Party) : Rounds.Execution.Answers I :=
   ⟨p,t.input,t.reply⟩
@@ -47,11 +56,18 @@ def decision (p v : Party) (out : Unit → Option Rounds.Message) (log : Rounds.
 
 /-- Count every run. Program replay cannot change the verdict. -/
 def observe (a : Rounds.Graph I 0) (p v : Party)
-    (P : Program Op n) (t : RunInputs I n) : Observation Op :=
+    (P : Program Op n) (t : RunInputs I n) : Security.Outcome (Option (Computation Op)) :=
   let (out,log) := t.run p a
-  let h := Program.replay eval P t.initial t.fresh (Program.turns p log) (some log.length)
-  ⟨decision p v out log, h.map fun h =>
-    ⟨h.2.circuit, h.2.circuit.evaluate eval h.2.inputs⟩⟩
+  let h := Program.replay eval P t.x t.coins (Program.turns p log) (some log.length)
+  ⟨decision p v out log, h.map fun h => h.2.assigned⟩
+
+/-- Candidate replies are a way to describe an interaction. A table cannot
+    suppress a realizable outcome by supplying an abort or changing a reply. -/
+def Experiment.Faithful (e : Experiment I Op n) (a : Rounds.Graph I 0) (p v : Party) :=
+  ∀ P x r reply,
+    let t := e.inputs P x r
+    let candidate := observe eval a p v P {t with reply}
+    candidate.actual.isSome → observe eval a p v P t = candidate
 
 /-- Require a witness for permission. For soundness, charge even an
     unexplained positive verdict. A failed replay cannot excuse it. -/
@@ -63,20 +79,21 @@ def consistent {A : Type} (p : A → Prop) (value : Option A) :=
 
 /-- Missing replay supplies no witness for membership in 𝓔. A positive
     verdict in that case consumes soundness error even when 𝓔 is universal. -/
-def AtPeriod {Workload Public Input Seed Auditor View : Type} {Dist : Type → Type}
+def AtPeriod {Workload Auditor View : Type} {Dist : Type → Type}
     (a : Rounds.Graph I 0) (p v : Party)
-    (runs : List Seed) (inputs : Program Op n → Public × Input → Seed → RunInputs I n)
+    (e : Experiment I Op n)
     (feasible : Computation Op → Prop) (permitted : Workload → Computation Op → Prop)
     (target prohibited : Computation Op → Prop) (efficientTest : (Computation Op → Bool) → Prop)
-    (supported : Workload → Public × Input → Prop)
+    (supported : Workload → Program.Input n → Prop)
     (implements : Workload → Program Op n → Prop) (δ η : Nat)
-    (real : Auditor → Program Op n → Public × Input → Dist View)
-    (efficient : (Public → Dist View) → Prop) (close : Dist View → Dist View → Prop) : Prop :=
-  let run := fun P x r => observe eval a p v P (inputs P x r)
+    (real : Auditor → Program Op n → Program.Input n → Dist View)
+    (efficient : Dist View → Prop) (close : Dist View → Dist View → Prop) : Prop :=
+  let runs := e.runs
+  let run := fun P x r => observe eval a p v P (e.inputs P x r)
+  e.Faithful eval a p v ∧
   Security.Secure (consistent feasible) (fun w => witnessed (permitted w))
     (witnessed target) (witnessed prohibited) (fun test => efficientTest (test ∘ some))
-    supported (fun P x r => (run P x r).verdict = some true) (fun P x r => (run P x r).actual)
-    implements (fun event => hits runs event ≤ δ) (fun event => hits runs event ≤ η)
+    supported run implements (fun event => hits runs event ≤ δ) (fun event => hits runs event ≤ η)
     real efficient close
 
 end Verity.Properties

@@ -1,6 +1,30 @@
 import verity.circuits.Evaluation
 import security.Definitions.Computation
 import verity.circuits.Query
+namespace Verity.Computation
+variable {Op : Nat → Type} (C : Computation Op) (eval : ∀ {k}, Op k → Bits k → Bool)
+
+theorem trace_input (g : C.circuit.InputGate) : C.trace eval g = C.input g := by
+  unfold trace
+  rw [CircuitDescription.evaluate_input _ _ _ _ g.property, dite_eq_left g.property]
+
+/-- A gate assignment is the actual trace exactly when it agrees on
+    inputs and satisfies every gate equation. -/
+theorem trace_eq (τ : C.circuit.Trace) :
+    C.trace eval = τ ↔
+      (∀ g : C.circuit.InputGate, τ g = C.input g) ∧
+      (∀ g, C.circuit.correctAt eval τ g) := by
+  constructor
+  · rintro rfl
+    exact ⟨C.trace_input eval,C.circuit.evaluate_correct eval _⟩
+  · rintro ⟨inputs,correct⟩
+    apply C.circuit.evaluate_eq eval _ τ correct
+    intro g hg
+    rw [dite_eq_left hg]
+    exact (inputs ⟨g,hg⟩).symm
+
+end Verity.Computation
+
 namespace Verity.Program
 variable {Op : Nat → Type} {n a : Nat}
 @[simp] theorem snoc_old {motive : Fin (n+1) → Type} {last old} (i : Fin n) :
@@ -65,12 +89,12 @@ theorem transmit (h : History Op n) (ok : Valid eval h) (i : Fin n) :
   cases e : h.gate g <;> rw [e] at v <;> exact v
 
 theorem evaluates (h : History Op n) (ok : Valid eval h) :
-    h.circuit.evaluate eval h.inputs = h.value :=
-  h.circuit.evaluate_eq eval h.inputs h.value ok fun i hi => by simp [inputs,hi]
+    h.assigned.trace eval = h.value :=
+  (h.assigned.trace_eq eval h.value).2 ⟨fun _ => rfl,ok⟩
 
 /-- Ordered output bits of the unrolling reproduce the actual sends. -/
 theorem execution (h : History Op n) (ok : Valid eval h) :
-    List.ofFn (h.circuit.evaluate eval h.inputs ∘ h.circuit.output) = h.sent := by
+    List.ofFn (h.assigned.trace eval ∘ h.circuit.output) = h.sent := by
   rw [evaluates eval h ok]
   change List.ofFn (h.value ∘ h.outputs.get) = h.sent
   rw [← List.map_ofFn]

@@ -16,13 +16,13 @@ open Rounds.Execution
 /-- The gate values used in a period claim are exactly the trace of
     the same prover execution, in the order used for local complexity. -/
 theorem recorded {a : Rounds.Graph I 0} {p v : Party}
-    (P : Program Op n) (t : RunInputs I n) {ρ : Computation Op}
-    (known : (observe eval a p v P t).actual = some ρ) :
+    (P : Program Op n) (t : RunInputs I n) {C : Computation Op}
+    (known : (observe eval a p v P t).actual = some C) :
     let log := (t.run p a).2
-    ∃ h, Program.Realizes eval P t.initial t.fresh (Program.turns p log) log.length h ∧
-      ρ = ⟨h.2.circuit,h.2.circuit.evaluate eval h.2.inputs⟩ ∧ List.ofFn ρ.2 = h.2.trace := by
+    ∃ h, Program.Realizes eval P t.x t.coins (Program.turns p log) log.length h ∧
+      C = h.2.assigned ∧ List.ofFn (C.trace eval) = h.2.trace := by
   obtain ⟨h,played,rfl⟩ := Option.map_eq_some_iff.mp known
-  have ok : Program.Realizes eval P t.initial t.fresh (Program.turns p (t.run p a).2)
+  have ok : Program.Realizes eval P t.x t.coins (Program.turns p (t.run p a).2)
       (t.run p a).2.length h := played
   refine ⟨h,ok,rfl,?_⟩
   obtain ⟨q,_,rfl⟩ := ok.path.1
@@ -35,7 +35,7 @@ theorem published {a : Rounds.Graph I 0} {p v : Party}
     (known : (observe eval a p v P t).actual = some c)
     {r i width : Nat} {x : Bits width} {xs : List Rounds.Message}
     (msg : (t.run p a).2[r]? = some (.turn i p (some xs) (some (List.ofFn x)))) :
-    Materialized c.2 x (Program.replySource c.1
+    Materialized (c.trace eval) x (Program.replySource c.circuit
       (((Program.turns p (t.run p a).2).take r).flatMap Program.Turn.outgoing).length) := by
   obtain ⟨h,ok,rfl,_⟩ := recorded eval P t known
   apply ok.materialized (List.getElem?_eq_some_iff.mp msg).choose
@@ -127,33 +127,33 @@ theorem family_bound {W B : Type} {width : Nat}
 
 /-- Supply period_sound for each feasible prover and input. Usefulness
     and privacy must hold for the same honest implementation. -/
-theorem secure_at_period {Workload Public Input Seed Auditor View : Type} {Dist : Type → Type}
+theorem secure_at_period {Workload Auditor View : Type} {Dist : Type → Type}
     (a : Rounds.Graph I 0) (p v : Party)
-    (runs : List Seed) (inputs : Program Op n → Public × Input → Seed → RunInputs I n)
+    (e : Experiment I Op n) (faithful : e.Faithful eval a p v)
     (feasible : Computation Op → Prop) (permitted : Workload → Computation Op → Prop)
     (target prohibited : Computation Op → Prop) (efficientTest : (Computation Op → Bool) → Prop)
-    (supported : Workload → Public × Input → Prop)
+    (supported : Workload → Program.Input n → Prop)
     (implements : Workload → Program Op n → Prop)
-    (real : Auditor → Program Op n → Public × Input → Dist View)
-    (efficient : (Public → Dist View) → Prop) (close : Dist View → Dist View → Prop)
+    (real : Auditor → Program Op n → Program.Input n → Dist View)
+    (efficient : Dist View → Prop) (close : Dist View → Dist View → Prop)
     (δ η : Nat) (decides : EfficientlyDecidable target efficientTest)
     (includePermitted : ∀ w c, feasible c → permitted w c → target c)
     (exclude : ∀ c, feasible c → target c → ¬prohibited c)
     (honest : Workload → Program Op n) (implementation : ∀ w, implements w (honest w))
-    (privacy : Private (fun a u (r : Workload × Input) => real a (honest r.1) (u,r.2))
-      (fun u r => supported r.1 (u,r.2)) efficient close) :
-    let run := fun P x r => observe eval a p v P (inputs P x r)
+    (privacy : Private (fun audit (s : Workload × Program.Input n) => real audit (honest s.1) s.2)
+      (fun s => supported s.1 s.2) efficient close) :
+    let runs := e.runs
+    let run := fun P x r => observe eval a p v P (e.inputs P x r)
     let fits := fun P x => ∀ r, consistent feasible (run P x r).actual
     (∀ P x, fits P x → Sound (fun r => (run P x r).verdict = some true)
       (fun r => (run P x r).actual) (fun o => ¬witnessed target o)
       (fun event => hits runs event ≤ δ)) →
-    (∀ w x, supported w x → fits (honest w) x ∧ hits runs (fun r =>
-      ¬ ((run (honest w) x r).verdict = some true ∧
-        witnessed (permitted w) (run (honest w) x r).actual)) ≤ η) →
-    AtPeriod eval a p v runs inputs feasible permitted target prohibited efficientTest
+    (∀ w x, supported w x → fits (honest w) x ∧
+      Useful (run (honest w) x) (witnessed (permitted w)) (fun event => hits runs event ≤ η)) →
+    AtPeriod eval a p v e feasible permitted target prohibited efficientTest
       supported implements δ η real efficient close := by
-  intro run fits bound useful
-  refine ⟨?_,?_,?_,bound,honest,fun w => ⟨implementation w,useful w⟩,privacy⟩
+  intro runs run fits bound useful
+  refine ⟨faithful,?_,?_,?_,bound,honest,fun w => ⟨implementation w,useful w⟩,privacy⟩
   · obtain ⟨test,fast,spec⟩ := decides
     refine ⟨fun o => o.any test,fast,?_⟩
     intro o

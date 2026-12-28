@@ -52,12 +52,11 @@ def fixtureDecision (a : Rounds.Protocol I) (p v : Party) (i : Nat) : Option Nat
 /-- Interpret the designated output of the actual run. Even a positive
     verdict without a matching program remains in the experiment. -/
 def fixtureObserve (eval : ∀ {k}, Op k → Bits k → Bool) (a : Rounds.Protocol I) (p v : Party) (i : Nat)
-    (P : Program Op n) (t : RunInputs I n) : Observation Op := Id.run do
-  let some j := fixtureDecision a p v i | return {}
-  let .ok m := Program.play a p t.input t.reply | return {}
-  let h := Program.replay eval P t.initial t.fresh (Program.numberedTurns a p m) (some (j+1))
-  return ⟨bit (m[j]?.join), h.map fun h =>
-    ⟨h.2.circuit, h.2.circuit.evaluate eval h.2.inputs⟩⟩
+    (P : Program Op n) (t : RunInputs I n) : Security.Outcome (Option (Computation Op)) := Id.run do
+  let some j := fixtureDecision a p v i | return ⟨none,none⟩
+  let .ok m := Program.play a p t.input t.reply | return ⟨none,none⟩
+  let h := Program.replay eval P t.x t.coins (Program.numberedTurns a p m) (some (j+1))
+  return ⟨bit (m[j]?.join), h.map fun h => h.2.assigned⟩
 
 private theorem read_true {ids : List Nat} {read : Nat → Option Rounds.Message}
     {xs : List Rounds.Message} (ok : ids.mapM read = some xs)
@@ -278,8 +277,8 @@ theorem replayed {a : Rounds.Protocol I} {p v : Party} {i j : Nat}
     (which : fixtureDecision a p v i = some j)
     (played : Program.play a p t.input t.reply = .ok m)
     (known : (fixtureObserve eval a p v i P t).actual = some c) :
-    ∃ h, Program.Realizes eval P t.initial t.fresh (Program.numberedTurns a p m) (j+1) h ∧
-      c = ⟨h.2.circuit,h.2.circuit.evaluate eval h.2.inputs⟩ := by
+    ∃ h, Program.Realizes eval P t.x t.coins (Program.numberedTurns a p m) (j+1) h ∧
+      c = h.2.assigned := by
   simp only [fixtureObserve,which,played,Id.run] at known
   obtain ⟨h,path,rfl⟩ := Option.map_eq_some_iff.mp known
   exact ⟨h,path,rfl⟩
@@ -294,7 +293,7 @@ theorem fixturePublished {a : Rounds.Protocol I} {p v : Party} {i j : Nat}
     {r width : Nat} {x : Bits width} (lt : r ≤ j)
     (owner : a[r]?.map Rounds.Round.party = some p)
     (msg : m[r]?.join = some (List.ofFn x)) :
-    Materialized c.2 x (Program.replySource c.1
+    Materialized (c.trace eval) x (Program.replySource c.circuit
       (((Program.numberedTurns a p m).take r).flatMap Program.Turn.outgoing).length) := by
   obtain ⟨h,ok,rfl⟩ := replayed eval P t which played known
   obtain ⟨_,atRound,party⟩ := Option.map_eq_some_iff.mp owner

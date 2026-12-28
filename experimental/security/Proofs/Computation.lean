@@ -32,21 +32,21 @@ theorem frame_unique {a b : Option Rounds.Message} {s t : List Bool}
 
 /-- An earlier decision is unchanged by any later messages or aborts. -/
 theorem replay_before {Op : Nat → Type} {n : Nat} (eval : ∀ {k}, Op k → Bits k → Bool)
-    (P : Program Op n) (initial : Fin n → Initial × Bool) (fresh : Nat → List Fresh)
+    (P : Program Op n) (x : Input n) (coins : Coins)
     (rs later : List Turn) (cut : Nat) (bound : cut ≤ rs.length) :
-    replay eval P initial fresh (rs ++ later) (some cut) =
-      replay eval P initial fresh rs (some cut) := by
+    replay eval P x coins (rs ++ later) (some cut) =
+      replay eval P x coins rs (some cut) := by
   have big : cut ≤ (rs ++ later).length := by simp; omega
   simp only [replay,Option.getD,big,bound,ite_true,List.take_append_of_le_length bound]
 
 variable {Op : Nat → Type} {n : Nat}
     {eval : ∀ {k}, Op k → Bits k → Bool}
-    {P : Program Op n} {initial : Fin n → Initial × Bool} {fresh : Nat → List Fresh}
+    {P : Program Op n} {x : Input n} {coins : Coins}
     {rs : List Turn} {cut : Nat}
     {h : Σ k, History Op k}
 
-theorem Realizes.path (ok : Realizes eval P initial fresh rs cut h) :
-    (∃ q : State eval, run (start eval P initial) (events (rs.take cut) fresh) = some q ∧
+theorem Realizes.path (ok : Realizes eval P x coins rs cut h) :
+    (∃ q : State eval, run (start eval P x.initial) (events (rs.take cut) x.external coins) = some q ∧
       (⟨_,q.history⟩ : Σ k, History Op k) = h) ∧
     h.2.sent = (rs.take cut).flatMap Turn.outgoing := by
   have played := ok
@@ -58,12 +58,12 @@ theorem Realizes.path (ok : Realizes eval P initial fresh rs cut h) :
   · split at played
     · rename_i actual good
       cases Option.some.inj played
-      exact ⟨execute_path eval P initial _ actual,eq_of_beq good⟩
+      exact ⟨execute_path eval P x.initial _ actual,eq_of_beq good⟩
     · contradiction
   · contradiction
 
-theorem Realizes.outputs (ok : Realizes eval P initial fresh rs cut h) :
-    List.ofFn (h.2.circuit.evaluate eval h.2.inputs ∘ h.2.circuit.output) =
+theorem Realizes.outputs (ok : Realizes eval P x coins rs cut h) :
+    List.ofFn (h.2.assigned.trace eval ∘ h.2.assigned.circuit.output) =
       (rs.take cut).flatMap Turn.outgoing := by
   obtain ⟨⟨q,_,rfl⟩,same⟩ := ok.path
   exact (execution q).trans same
@@ -94,11 +94,11 @@ private theorem split_turn {α : Type} {xs : List α} {j : Nat} {x : α}
 
 /-- The source is given by the send position, independently of the bit.
     It may be an input, a repeated output, or different on another run. -/
-theorem Realizes.materialized (ok : Realizes eval P initial fresh rs cut h)
+theorem Realizes.materialized (ok : Realizes eval P x coins rs cut h)
     {j width : Nat} {x : Bits width} (lt : j < cut)
     (sent : ((rs)[j]?).map Turn.outgoing = some (frame (some (List.ofFn x)))) :
-    Materialized (h.2.circuit.evaluate eval h.2.inputs) x
-      (replySource h.2.circuit ((rs.take j).flatMap Turn.outgoing).length) := by
+    Materialized (h.2.assigned.trace eval) x
+      (replySource h.2.assigned.circuit ((rs.take j).flatMap Turn.outgoing).length) := by
   obtain ⟨r,atIndex,out⟩ := Option.map_eq_some_iff.mp sent
   have stream := ok.outputs
   rw [split_turn atIndex lt,List.flatMap_append,List.flatMap_cons,out] at stream
@@ -109,31 +109,47 @@ theorem Realizes.materialized (ok : Realizes eval P initial fresh rs cut h)
   rw [List.cons_append,List.getElem?_cons_succ,data_bit _ _ _ (by simp),
     List.getElem?_ofFn,dite_eq_left i.isLt]
 
+/-- The prover sees an increasing prefix as the interaction proceeds. -/
+theorem events_prefix {rs ts : List Turn} (sub : rs <+: ts)
+    (external : Nat → List Bool) (coins : Coins) :
+    events rs external coins <+: events ts external coins := by
+  obtain ⟨rest,rfl⟩ := sub
+  have aux (i : Nat) : turnEvents external coins i rs <+: turnEvents external coins i (rs ++ rest) := by
+    induction rs generalizing i with
+    | nil => exact List.nil_prefix
+    | cons r rs ih =>
+      simp only [List.cons_append,turnEvents]
+      split
+      · obtain ⟨tail,eq⟩ := ih i
+        exact ⟨tail,by rw [← eq,List.append_assoc]⟩
+      · obtain ⟨tail,eq⟩ := ih (i+1)
+        exact ⟨tail,by simp only [← eq,List.append_assoc]⟩
+  obtain ⟨tail,eq⟩ := aux 0
+  exact ⟨tail,by rw [events,events,← eq,List.append_assoc]⟩
+
 /-- Replaying two decisions of the same protocol can only extend the
     earlier circuit. Its gates, values and sends survive unchanged. -/
 theorem Realizes.grows {stop : Nat} {later : Σ k, History Op k}
-    (l : Realizes eval P initial fresh rs cut h)
-    (r : Realizes eval P initial fresh rs stop later) (order : cut ≤ stop) :
+    (l : Realizes eval P x coins rs cut h)
+    (r : Realizes eval P x coins rs stop later) (order : cut ≤ stop) :
     h.2.Extends later.2 := by
   obtain ⟨⟨_,first,rfl⟩,_⟩ := l.path
   obtain ⟨⟨_,last,rfl⟩,_⟩ := r.path
   have earlier := List.take_prefix cut (rs.take stop)
   rw [List.take_take,Nat.min_eq_left order] at earlier
-  obtain ⟨rest,hrest⟩ := earlier
-  rw [← hrest, events, List.zipIdx_append, List.flatMap_append, resume] at last
-  unfold events at first
-  rw [first] at last
+  obtain ⟨_,eq⟩ := events_prefix earlier x.external coins
+  rw [← eq,resume,first] at last
   exact preserves last
 
 /-- Compare two transcripts of the same program. All transmissions up
     to a shared local input prefix agree, regardless of future traffic. -/
 theorem Realizes.before {other : List Turn} {cut' : Nat} {later : Σ k, History Op k}
-    {fresh' : Nat → List Fresh}
-    (l : Realizes eval P initial fresh rs cut h)
-    (r : Realizes eval P initial fresh' other cut' later)
-    (past : List Event)
-    (left : past <+: events (rs.take cut) fresh)
-    (right : past <+: events (other.take cut') fresh') :
+    {x' : Input n} {coins' : Coins}
+    (l : Realizes eval P x coins rs cut h)
+    (r : Realizes eval P x' coins' other cut' later)
+    (initial : x.initial = x'.initial) (past : List Event)
+    (left : past <+: events (rs.take cut) x.external coins)
+    (right : past <+: events (other.take cut') x'.external coins') :
     ((rs.take cut).flatMap Turn.outgoing).take (sends past) =
     ((other.take cut').flatMap Turn.outgoing).take (sends past) := by
   obtain ⟨u,hu⟩ := left
@@ -141,7 +157,7 @@ theorem Realizes.before {other : List Turn} {cut' : Nat} {later : Σ k, History 
   obtain ⟨⟨_,a1,rfl⟩,b1⟩ := l.path
   obtain ⟨⟨_,a2,rfl⟩,b2⟩ := r.path
   rw [← hu] at a1
-  rw [← hv] at a2
+  rw [← hv,← initial] at a2
   obtain ⟨mid,h,_,_⟩ := causal_prefix a1 a2
   dsimp only at b1 b2
   rw [← b1,← b2,Program.before h a1,Program.before h a2]
@@ -150,61 +166,65 @@ end Verity.Program
 
 namespace Verity.Program
 
-private theorem sent_at_least (rs : List Turn) (fresh : Nat → List Fresh) :
-    (rs.flatMap Turn.outgoing).length ≤ sends (events rs fresh) := by
+private theorem sent_at_least (rs : List Turn) (external : Nat → List Bool) (coins : Coins) :
+    (rs.flatMap Turn.outgoing).length ≤ sends (events rs external coins) := by
   have add (xs ys) : sends (xs ++ ys) = sends xs + sends ys := by
     induction xs with
     | nil => simp [sends]
     | cons x xs ih => cases x <;> simp [sends,ih,Nat.add_right_comm]
   have many (k) : sends (List.replicate k .transmit) = k := by
     induction k <;> simp_all [List.replicate_succ,sends]
-  rw [← List.zipIdx_map_fst 0 rs,List.flatMap_map,List.zipIdx_map_fst,events]
-  generalize rs.zipIdx = xs
-  induction xs with
-  | nil => exact Nat.le_refl 0
-  | cons x xs ih =>
-    simp only [List.flatMap_cons,List.length_append,add]
-    split
-    · rename_i empty
-      rw [List.isEmpty_iff.mp empty]
-      exact Nat.add_le_add (Nat.zero_le _) ih
-    · rw [add,add,many]
-      exact Nat.add_le_add (Nat.le_add_left _ _) ih
+  have bound (i : Nat) : (rs.flatMap Turn.outgoing).length ≤ sends (turnEvents external coins i rs) := by
+    induction rs generalizing i with
+    | nil => exact Nat.le_refl _
+    | cons r rs ih =>
+      simp only [List.flatMap_cons,List.length_append,turnEvents,add]
+      split
+      · rename_i empty
+        rw [List.isEmpty_iff.mp empty,List.length_nil,Nat.zero_add]
+        exact Nat.le_trans (ih i) (Nat.le_add_left _ _)
+      · simp only [add,many]
+        have := ih (i+1)
+        omega
+  rw [events,add]
+  exact Nat.le_trans (bound 0) (Nat.le_add_left _ _)
 
-private theorem take_sent {rs : List Turn} (fresh : Nat → List Fresh) {k stop : Nat}
-    (le : k ≤ stop) :
-    events (rs.take k) fresh <+: events (rs.take stop) fresh ∧
+private theorem take_sent {rs : List Turn} (external : Nat → List Bool) (coins : Coins)
+    {k stop : Nat} (le : k ≤ stop) :
+    events (rs.take k) external coins <+: events (rs.take stop) external coins ∧
     ((rs.take k).flatMap Turn.outgoing) <+: ((rs.take stop).flatMap Turn.outgoing) := by
   have sub := List.take_prefix k (rs.take stop)
   rw [List.take_take,Nat.min_eq_left le] at sub
+  refine ⟨events_prefix sub external coins,?_⟩
   obtain ⟨rest,eq⟩ := sub
-  rw [← eq,events,events,List.zipIdx_append,List.flatMap_append,List.flatMap_append]
-  exact ⟨⟨_,rfl⟩,⟨_,rfl⟩⟩
+  rw [← eq,List.flatMap_append]
+  exact List.prefix_append _ _
 
 variable {Op : Nat → Type} {n : Nat}
     {eval : ∀ {k}, Op k → Bits k → Bool} {P : Program Op n}
-    {initial : Fin n → Initial × Bool} {fresh fresh' : Nat → List Fresh}
+    {x x' : Input n} {coins coins' : Coins}
     {rs other : List Turn} {cut cut' : Nat} {h later : Σ k, History Op k}
 
 /-- Compare successful fixed-width replies after the same local events.
     The event list includes the lengths of earlier replies, never their
     contents. No equality of subsequent inputs or circuits is required. -/
-theorem Realizes.fixed (l : Realizes eval P initial fresh rs cut h)
-    (r : Realizes eval P initial fresh' other cut' later)
-    {j : Nat} {x y : Rounds.Message} (lt : j < cut) (lt' : j < cut')
-    (left : ((rs)[j]?).map Turn.outgoing = some (frame (some x)))
-    (right : ((other)[j]?).map Turn.outgoing = some (frame (some y)))
+theorem Realizes.fixed (l : Realizes eval P x coins rs cut h)
+    (r : Realizes eval P x' coins' other cut' later)
+    (initial : x.initial = x'.initial)
+    {j : Nat} {a b : Rounds.Message} (lt : j < cut) (lt' : j < cut')
+    (left : ((rs)[j]?).map Turn.outgoing = some (frame (some a)))
+    (right : ((other)[j]?).map Turn.outgoing = some (frame (some b)))
     (offset : ((rs.take j).flatMap Turn.outgoing).length =
       ((other.take j).flatMap Turn.outgoing).length)
-    (width : x.length = y.length)
-    (same : events (rs.take (j+1)) fresh =
-      events (other.take (j+1)) fresh') : x = y := by
+    (width : a.length = b.length)
+    (same : events (rs.take (j+1)) x.external coins =
+      events (other.take (j+1)) x'.external coins') : a = b := by
   obtain ⟨_,li,lo⟩ := Option.map_eq_some_iff.mp left
   obtain ⟨_,ri,ro⟩ := Option.map_eq_some_iff.mp right
-  obtain ⟨a₁,b₁⟩ := take_sent (rs := rs) fresh (k := j+1) lt
-  obtain ⟨a₂,b₂⟩ := take_sent (rs := other) fresh' (k := j+1) lt'
-  have eq := l.before r _ a₁ (same.symm ▸ a₂)
-  have le := sent_at_least (rs.take (j+1)) fresh
+  obtain ⟨a₁,b₁⟩ := take_sent (rs := rs) x.external coins (k := j+1) lt
+  obtain ⟨a₂,b₂⟩ := take_sent (rs := other) x'.external coins' (k := j+1) lt'
+  have eq := l.before r initial _ a₁ (same.symm ▸ a₂)
+  have le := sent_at_least (rs.take (j+1)) x.external coins
   rw [List.take_add_one,li] at b₁
   rw [List.take_add_one,ri] at b₂
   simp only [Option.toList_some,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,
@@ -215,10 +235,10 @@ theorem Realizes.fixed (l : Realizes eval P initial fresh rs cut h)
   have e := List.prefix_iff_eq_take.mp b₁
   have f := List.prefix_iff_eq_take.mp b₂
   have shorter := congrArg (List.take
-    (((rs.take j).flatMap Turn.outgoing) ++ frame (some x)).length) eq
+    (((rs.take j).flatMap Turn.outgoing) ++ frame (some a)).length) eq
   rw [List.take_take,Nat.min_eq_left le,List.take_take,Nat.min_eq_left le,← e] at shorter
-  have widths : (((rs.take j).flatMap Turn.outgoing) ++ frame (some x)).length =
-      (((other.take j).flatMap Turn.outgoing) ++ frame (some y)).length := by
+  have widths : (((rs.take j).flatMap Turn.outgoing) ++ frame (some a)).length =
+      (((other.take j).flatMap Turn.outgoing) ++ frame (some b)).length := by
     simp only [List.length_append,offset,frame_length,width]
   rw [widths,← f] at shorter
   have g := List.append_inj_right shorter offset

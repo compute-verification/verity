@@ -72,40 +72,40 @@ theorem run_pipe {X Y Z : Type} (a : Verity.Dataflow (Action I) WireFn X Y)
 
 /-- The simulator must handle incomplete statements too. In particular
     a skipped outer action is observable on the verifier's channel. -/
-theorem private_recurse {A U X R T : Type} {a : Graph.Concealed I p v n}
+theorem private_recurse {A X R T : Type} {a : Graph.Concealed I p v n}
     {outer : Graph.Outer I} {g : Graph I n}
-    (built : a.recurse outer = .ok g) (auditor : A → U → Auditor) (supported : U → X → Prop)
-    (inputs : U → Fin n → Message) (rs : List R) (ts : List T)
-    (first : U → X → R → Supply I) (supply : U → X → R → T → Supply I)
+    (built : a.recurse outer = .ok g) (auditor : A → Auditor) (supported : X → Prop)
+    (inputs : Fin n → Message) (rs : List R) (ts : List T)
+    (first : X → R → Supply I) (supply : X → R → T → Supply I)
     (tests : (View → Bool) → Prop) (early : (PrefixView → Bool) → Prop)
-    (efficient : (U → List View) → Prop) (δ ε : Nat)
-    (fake : A → U → List PrefixView) (simulate : A → U → PrefixView → T → View)
-    (small : ∀ audit, efficient fun u => (fake audit u).flatMap fun h => ts.map (simulate audit u h))
-    (closed : ∀ audit u test, tests test → ∀ t ∈ ts, early (fun h => test (simulate audit u h t))) :
-    let before := fun audit u x r => run v a.body (auditor audit u) (first u x r) (start (inputs u))
-    let proof := fun audit u x r =>
+    (efficient : List View → Prop) (δ ε : Nat)
+    (fake : A → List PrefixView) (simulate : A → PrefixView → T → View)
+    (small : ∀ audit, efficient ((fake audit).flatMap fun h => ts.map (simulate audit h)))
+    (closed : ∀ audit test, tests test → ∀ t ∈ ts, early (fun h => test (simulate audit h t))) :
+    let before := fun audit x r => run v a.body (auditor audit) (first x r) (start inputs)
+    let proof := fun audit x r =>
       Close tests ε
-        (ts.map fun t => (run v (outer a.publicSize a.privateSize a.check) (auditor audit u)
-          (supply u x r t) (before audit u x r)).2.2)
-        (ts.map (simulate audit u (prefixView a (before audit u x r))))
-    (∀ audit u x, supported u x → ∀ r ∈ rs, ∀ t ∈ ts,
-      run v a.body (auditor audit u) (supply u x r t) (start (inputs u)) = before audit u x r) →
-    (∀ audit u x, supported u x →
-      Close early δ (rs.map fun r => prefixView a (before audit u x r)) (fake audit u)) →
-    (∀ audit u x, supported u x → ∀ r ∈ rs, ready a (before audit u x r) → proof audit u x r) →
-    (∀ audit u x, supported u x → ∀ r ∈ rs, ¬ready a (before audit u x r) → proof audit u x r) →
+        (ts.map fun t => (run v (outer a.publicSize a.privateSize a.check) (auditor audit)
+          (supply x r t) (before audit x r)).2.2)
+        (ts.map (simulate audit (prefixView a (before audit x r))))
+    (∀ audit x, supported x → ∀ r ∈ rs, ∀ t ∈ ts,
+      run v a.body (auditor audit) (supply x r t) (start inputs) = before audit x r) →
+    (∀ audit x, supported x →
+      Close early δ (rs.map fun r => prefixView a (before audit x r)) (fake audit)) →
+    (∀ audit x, supported x → ∀ r ∈ rs, ready a (before audit x r) → proof audit x r) →
+    (∀ audit x, supported x → ∀ r ∈ rs, ¬ready a (before audit x r) → proof audit x r) →
     Private (Dist := List)
-      (fun audit u x => views v g (auditor audit u) (inputs u) rs ts (supply u x))
+      (fun audit x => views v g (auditor audit) inputs rs ts (supply x))
       supported efficient (Close tests (rs.length * ε + ts.length * δ)) := by
   intro before proof stable hidden zk failure audit
   refine ⟨_,small audit,?_⟩
-  intro u x ok
-  have left : ∀ r ∈ rs, proof audit u x r := by
+  intro x ok
+  have left : ∀ r ∈ rs, proof audit x r := by
     intro r mem
-    by_cases h : ready a (before audit u x r)
-    · exact zk audit u x ok r mem h
-    · exact failure audit u x ok r mem h
-  have right := Close.continueWith ts (simulate audit u) (hidden audit u x ok) (closed audit u)
+    by_cases h : ready a (before audit x r)
+    · exact zk audit x ok r mem h
+    · exact failure audit x ok r mem h
+  have right := Close.continueWith ts (simulate audit) (hidden audit x ok) (closed audit)
   rw [List.flatMap_map] at right
   have eq : g = a.body.pipe (outer a.publicSize a.privateSize a.check) := by
     unfold Graph.Concealed.recurse at built
@@ -114,9 +114,9 @@ theorem private_recurse {A U X R T : Type} {a : Graph.Concealed I p v n}
     all_goals cases built; rfl
   rw [eq]
   have replace : views v (a.body.pipe (outer a.publicSize a.privateSize a.check))
-      (auditor audit u) (inputs u) rs ts (supply u x) =
+      (auditor audit) inputs rs ts (supply x) =
       rs.flatMap (fun r => ts.map fun t => (run v (outer a.publicSize a.privateSize a.check)
-        (auditor audit u) (supply u x r t) (before audit u x r)).2.2) := by
+        (auditor audit) (supply x r t) (before audit x r)).2.2) := by
     unfold views
     simp only [List.flatMap_def]
     apply congrArg List.flatten
@@ -124,7 +124,7 @@ theorem private_recurse {A U X R T : Type} {a : Graph.Concealed I p v n}
     intro r hr
     apply List.map_congr_left
     intro t ht
-    rw [run_pipe,stable audit u x ok r hr t ht]
+    rw [run_pipe,stable audit x ok r hr t ht]
   dsimp only
   rw [replace]
   exact (Close.average left).trans right

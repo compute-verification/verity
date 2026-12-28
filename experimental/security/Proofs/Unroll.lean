@@ -89,10 +89,10 @@ def run (q : State eval) (events : List Event) := events.foldlM advance q
 def State.finished (q : State eval) :=
   match q.pending with | .halt => true | _ => false
 
-def unroll (q : State eval) := q.history.circuit
+def unroll (q : State eval) := q.history.assigned
 
 theorem execution (q : State eval) :
-    List.ofFn ((unroll q).evaluate eval q.history.inputs ∘ (unroll q).output) = q.history.sent :=
+    List.ofFn ((unroll q).trace eval ∘ (unroll q).circuit.output) = q.history.sent :=
   q.history.execution eval q.valid
 
 theorem resume (q : State eval) (xs ys : List Event) :

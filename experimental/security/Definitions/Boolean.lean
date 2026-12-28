@@ -43,7 +43,7 @@ def unroll : {n m : Nat} → Program BitOp n → (Fin n → Fin m) → History B
 /-- Each external receive consumes one bit of x. No other inputs are
     available. Too many or too few bits makes the run undefined. -/
 def run (f : Boolean) (x : List Bool) :=
-  unroll f id (.start fun i => (.publicInput, i == 1)) x
+  unroll f id (.start fun i => (.constant, i == 1)) x
 
 end Boolean
 end Verity.Program

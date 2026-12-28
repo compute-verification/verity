@@ -1,9 +1,9 @@
 import security.Definitions.Boolean
 
-/- One computation ρ gives a gate trace τ. For a block S of positions,
+/- One actual circuit C gives a gate trace τ. For a block S of positions,
    write K_F^c(τ|S) for the input length needed to produce the addressed
    bits of S. B minimizes total input. N minimizes the number of blocks
-   with input cap k. Fix F before choosing ρ. -/
+   with input cap k. Fix F before choosing C. -/
 set_option autoImplicit false
 namespace Verity.LocalComplexity
 open Program
