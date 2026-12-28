@@ -78,8 +78,9 @@ receipts are correct. With the binding term bounded (`sampling_play_bound`, `sam
 `credited_play_bound`) it is `6·√(U·1,024)·q/2^256.5` for six windows of at most `U` receipts at `q` SHA-512 calls each:
 at most `6·2^-119` whatever sizes the prover picks at `q = 2^100` (`error_most`: the 2.71% bound holds but for
 `2^-40 + 6·2^-119`), `6·2^-155` at `q = 2^64`, and `6·2^-180` at `U = 2^14`, `q = 2^64` (`binding_numbers`). No strategy
-is exhibited at which every hypothesis holds on an accepted run: `Decoded` of the graph's log is not proved, and the
-claim at an honest run's finder says that SHA-512 has no collision among the messages its checks hash. An honest
+is exhibited at which every hypothesis holds on an accepted run: `Faithful` at the honest attester needs the position
+to read back across the byte boundary, which is not proved, and the claim at an honest run's finder says that SHA-512
+has no collision among the messages its checks hash. An honest
 run of 1,600 receipts, 256 never opened, is accepted by evaluation and credited 1,565 receipts' bytes; at its sizes the
 pooled bound is 34.31 receipts (`ExamplePoint.lean`, `pooled_run`).
 * `present_bound`, `sketch` (a probability). Each credited unit was in memory or on a chip during its pass. This rests
