@@ -17,6 +17,7 @@ reference=(evidence/Reference/{Round,Schedule,Recursion,Fixed})
 comparisons=(evidence/Proofs/Reference/{Schedule,Fixed,Challenges,Padding,Conceal,Matrix})
 properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Compute,Recursion})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Correspondence,Complexity,LocalComplexity,Finite,InputComplexity,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
+  security/Proofs/Accounting/Count security/Proofs/Complexity/{Trace,Subtract}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
@@ -28,10 +29,10 @@ implementation=("${basis[@]}" verity/circuits/{Evaluation,Query,Growth,Compositi
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})
 roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Parties,Dataflow,Composition,Disclosure,Batch,Matrix,Period,Declaration,Private,Run})
-accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
-  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory})
+accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Sampling}
+  security/Proofs/Accounting/{Cut,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8})
-examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving})
+examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving})
 measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Proofs/Accounting/{Bandwidth,Sketch,Window,Release,Traffic,Network,Consequences,Memory,Fixed,Enforced,Payload,Receiver}
   evidence/Examples/Accounting)
@@ -56,7 +57,7 @@ case "${1:-}" in
   --review|--security)
     modules=("${implementation[@]}" "${claims[@]}" "${workloads[@]}")
     files=(verity/**/*.lean security/Definitions/**/*.lean security/Properties/**/*.lean
-      security/Proofs/*.lean security/Proofs/{Models,Protocols}/*.lean)
+      security/Proofs/*.lean security/Proofs/{Models,Protocols,Complexity}/*.lean security/Proofs/Accounting/Count.lean)
     if [[ "$1" == --security ]]; then
       modules+=("${accounting[@]}" "${training[@]}" "${examples[@]}")
       files=(verity/**/*.lean security/**/*.lean)
@@ -67,7 +68,7 @@ case "${1:-}" in
       evidence/Constructions/Subset "${measurements[@]}")
     files=(verity/**/*.lean security/Definitions/*.lean security/Definitions/Protocols/*.lean
       security/Definitions/Models/Hardware.lean security/Properties/**/*.lean security/Proofs/*.lean
-      security/Proofs/Models/Hardware.lean security/Proofs/Protocols/*.lean security/Proofs/Accounting/**/*.lean
+      security/Proofs/Models/Hardware.lean security/Proofs/{Protocols,Complexity}/*.lean security/Proofs/Accounting/**/*.lean
       evidence/Constructions/*.lean evidence/Constructions/Flock/Frames.lean
       evidence/Reference/*.lean evidence/Proofs/Reference/*.lean evidence/Examples/{Agreement,Accounting}.lean evidence/Examples/{Matrix,Rounds}/*.lean evidence/Proofs/Accounting/*.lean)
     if [[ "${1:-}" != --accounting ]]; then

@@ -1,5 +1,5 @@
 import verity.circuits.Evaluation
-import security.Proofs.Accounting.Compute.Trace
+import security.Proofs.Complexity.Trace
 import evidence.Examples.Rounds.Matrix
 import security.Proofs.Examples.Boolean
 
@@ -100,9 +100,9 @@ def initial (w : Run) : Bool ⊕ Fin 3 → Bool := Sum.elim id (input w)
     To show it is new, it suffices to vary the salt at x = y = 0. -/
 theorem stable :
     let bits := fun (w : Run) => bit w.1.2 w.2
-    (PoUW.missing actual (fun _ => True) (fun w => Sum.elim (initial w) (bits w)) τ).length + 1 ≤
-      (PoUW.missing actual (fun _ => True) initial τ).length := by
-  apply PoUW.across_inputs actual _ _ _ _ (fun w => w.1 = (false,false))
+    (Complexity.missing actual (fun _ => True) (fun w => Sum.elim (initial w) (bits w)) τ).length + 1 ≤
+      (Complexity.missing actual (fun _ => True) initial τ).length := by
+  apply Complexity.across_inputs actual _ _ _ _ (fun w => w.1 = (false,false))
     (fun _ _ => trivial) [(Matrix.raw 0,0)]
   · intro j hj
     refine ⟨4,trivial,fun w _ => ?_⟩
@@ -121,12 +121,12 @@ theorem each (d : Data) {u : Nat} :
     (initial ⟶[eval, (fun w => w.1 = d), u] τ ↔ 1 ≤ u) ∧
     (available ⟶[eval, (fun w => w.1 = d), u] τ ↔ 0 ≤ u) := by
   constructor
-  · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [4] (by decide)
+  · apply Complexity.price actual _ _ _ eval (fun w _ => valid w) _ [4] (by decide)
     all_goals
       obtain ⟨x,y⟩ := d
       revert x y
       simp only [Prod.forall,Sum.exists] <;> decide
-  · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [] (by decide)
+  · apply Complexity.price actual _ _ _ eval (fun w _ => valid w) _ [] (by decide)
     all_goals
       obtain ⟨x,y⟩ := d
       revert x y
@@ -136,18 +136,18 @@ theorem operand {u : Nat} :
     (initial ⟶[eval, (fun w => w.1.1 = false), u] τ ↔ 2 ≤ u) ∧
     (available ⟶[eval, (fun w => w.1.1 = false), u] τ ↔ 1 ≤ u) := by
   constructor
-  · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [4,6] (by decide)
+  · apply Complexity.price actual _ _ _ eval (fun w _ => valid w) _ [4,6] (by decide)
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
-  · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [6] (by decide)
+  · apply Complexity.price actual _ _ _ eval (fun w _ => valid w) _ [6] (by decide)
     all_goals simp only [Prod.forall,Prod.exists,Sum.exists] <;> decide
 
 theorem joint {u : Nat} :
     (initial ⟶[eval, (fun _ => True), u] τ ↔ 3 ≤ u) ∧
     (available ⟶[eval, (fun _ => True), u] τ ↔ 2 ≤ u) := by
   constructor
-  · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [4,5,6] (by decide)
+  · apply Complexity.price actual _ _ _ eval (fun w _ => valid w) _ [4,5,6] (by decide)
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
-  · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [5,6] (by decide)
+  · apply Complexity.price actual _ _ _ eval (fun w _ => valid w) _ [5,6] (by decide)
     all_goals simp only [Prod.forall,Prod.exists,Sum.exists] <;> decide
 
 end Verity.Example.WorkInputs

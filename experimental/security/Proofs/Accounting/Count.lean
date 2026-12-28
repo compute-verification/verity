@@ -22,6 +22,15 @@ theorem possibilities.map (h : possibilities E f n) (read : A → B)
   obtain ⟨xs,b,mem⟩ := h
   exact ⟨xs.map read, by simpa using b, fun w ok => List.mem_map.mpr ⟨_,mem w ok,(same w ok).symm⟩⟩
 
+theorem possibilities.determines {K : Type} [Nonempty A] {seen : W → K} {out : W → A} {n : Nat}
+    (h : possibilities E seen n)
+    (fixed : ∀ u v, E u → E v → seen u = seen v → out u = out v) :
+    possibilities E out n := by
+  have localRule : (fun w : {w // E w} => seen w.val) ⟶[∞,0] (fun w => out w.val) :=
+    fun u v => fixed _ _ u.property v.property
+  obtain ⟨read,eq⟩ := localRule.factor
+  exact h.map read (fun w ok => eq ⟨w,ok⟩)
+
 section
 variable {I Y : Type} {index : W → I} {out : W → Y} {N M : Nat}
 

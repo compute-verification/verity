@@ -43,7 +43,7 @@ The [SPOT composition](Accounting/Compute/Sampling.lean) has two proofs. Choose 
 
 **Topology is a further claim.** Equal gate functions can have different predecessors. Inferring the physical inputs to an actual block requires a separate argument about its boundary. The replacement theorem makes no such assumption. It constructs an alternative computation.
 
-Whitepaper §5.2 · Compute notes · [Proofs of exact trace cost](Accounting/Compute/Trace.lean) · [Input variation](../../evidence/Proofs/Examples/WorkInputs.lean)
+Whitepaper §5.2 · Compute notes · [Proofs of exact trace cost](Complexity/Trace.lean) · [Input variation](../../evidence/Proofs/Examples/WorkInputs.lean)
 
 ## What the Pearl+ checker establishes
 
@@ -91,14 +91,14 @@ These are source readings at the linked revision. The [served path](https://gith
 
 Fix a family Ω of runs and one gate layout. Let τ be **all actual gate values**, X the raw inputs and any free constants, and T the additional tuple supplied to a comparison circuit. A bit position is a Boolean function on Ω. A fixed wire can be copied for free. Each computed bit costs one gate. An inversion costs a gate in this model.
 
-Write d(Ω,T) for the minimum gates needed by one circuit with fixed input and output wiring to recover τ from X and T on every run in Ω. [Lean proves](Accounting/Compute/Trace.lean) the following identities for evaluated Boolean circuits whose raw inputs are available.
+Write d(Ω,T) for the minimum gates needed by one circuit with fixed input and output wiring to recover τ from X and T on every run in Ω. [Lean proves](Complexity/Trace.lean) the following identities for evaluated Boolean circuits whose raw inputs are available.
 
     d(Ω,T) = number of distinct functions in τ missing from X and T
     d(Ω,∅) − d(Ω,T) = number of distinct functions in τ supplied by T but absent from X
 
 Each missing function needs a separate gate. Conversely, keep its earliest producer in C and redirect uses of its copies. This argument prices the **entire trace**. Applying that count to selected output bits alone could overlook hidden intermediate gates. It has no automatic conversion into GPU time or multiply-adds.
 
-The same proof gives an exact trade between arbitrary advice and gates in this model. [PoUW.trace_advice_iff](Accounting/Compute/Trace.lean) proves
+The same proof gives an exact trade between arbitrary advice and gates in this model. [Complexity.trace_advice_iff](Complexity/Trace.lean) proves
 
 $$
 X\xrightarrow{c,k}\tau \quad\Longleftrightarrow\quad X\xrightarrow{c+k,0}\tau.
@@ -158,7 +158,7 @@ This counts gates once, even if other parts of the protocol reuse them. It gives
 
 ## Applying the result to Training
 
-**A useful sufficient condition.** [PoUW.across_inputs](Accounting/Compute/Trace.lean) separates two obligations. First show that fixed actual positions supply the selected declared bits *throughout* the compared family. Then show that those bits are distinct functions and cannot be copied from raw inputs or constants. The second step can use just one subset, such as all salts for one fixed input. Its witnesses remain valid on the larger family. The first step cannot use that shortcut. [WorkInputs.stable](../../evidence/Proofs/Examples/WorkInputs.lean) proves the positive case.
+**A useful sufficient condition.** [Complexity.across_inputs](Complexity/Trace.lean) separates two obligations. First show that fixed actual positions supply the selected declared bits *throughout* the compared family. Then show that those bits are distinct functions and cannot be copied from raw inputs or constants. The second step can use just one subset, such as all salts for one fixed input. Its witnesses remain valid on the larger family. The first step cannot use that shortcut. [WorkInputs.stable](../../evidence/Proofs/Examples/WorkInputs.lean) proves the positive case.
 
 **The weaker condition consumed downstream.** Any one comparison circuit that recovers τ on the learner's whole family within u gates suffices. [Learning.trade_gates_for_bits](Training/Recovery.lean) combines it with a decoder for T using g gates and k advice bits. Supply the u computed bits of the comparison circuit as extra advice. This yields one decoder for τ using g gates and k + u advice bits. Projecting its outputs recovers any fixed collection of [training operands](Training/Conjecture.md) within the same budget. The training hypothesis stays separate.
 
