@@ -45,10 +45,61 @@ theorem schedule_of_flat (p : Dataflow Op WireFn X Y) (action : ∀ {k}, Op k �
   rw [unroll_of_flat p (fun op => (action op).wire) inputs (by rw [ok]; rfl)]
   exact ok
 
+theorem rewire_rewire (p : Dataflow Op W X Y) (f : X → Z) {K : Type} (g : Z → K) :
+    (p.rewire f).rewire g = p.rewire (g ∘ f) := by
+  have scope : ∀ {A B C U : Type} (f : A → B) (g : B → C),
+      (Sum.map g (id : U → U)) ∘ Sum.map f id = Sum.map (g ∘ f) id := by
+    intros; funext j; cases j <;> rfl
+  induction p generalizing Z K with
+  | ret refs => rfl
+  | apply op args rest ih => simp only [Dataflow.rewire,ih,scope]; rfl
+  | letMany h args rest ih => simp only [Dataflow.rewire,ih,scope]; rfl
+  | cond b t e rest it ie ih => simp only [Dataflow.rewire,it,ie,ih,scope]; rfl
+  | loop body args rest it ih => simp only [Dataflow.rewire,ih,scope]; rfl
+
+theorem rewire_id (p : Dataflow Op W X Y) : p.rewire id = p := by
+  have scope : ∀ {A U : Type}, Sum.map (id : A → A) (id : U → U) = id := by
+    intros; funext j; cases j <;> rfl
+  induction p with
+  | ret refs => rfl
+  | apply op args rest ih => simp only [Dataflow.rewire,scope,ih]; rfl
+  | letMany h args rest ih => simp only [Dataflow.rewire,scope,ih]; rfl
+  | cond b t e rest it ie ih => simp only [Dataflow.rewire,scope,it,ie,ih]; rfl
+  | loop body args rest it ih => simp only [Dataflow.rewire,scope,ih]; rfl
+
 end Rounds
 
 namespace Verity.Flock.Argument
 open Rounds
+
+/-- The graph with each wire named once is the chain of `step`s, renamed. -/
+theorem turnsWired_eq (check : List Rounds.Message → Bool) (seen : List Nat) (start : Nat)
+    (earlier : ∀ a ∈ seen, a < start) (i : Nat) {S : Type} (w : Fin (start+i) → S) (ts : List Turn) :
+    turnsWired seen start earlier check i w ts = (turnsFrom seen start earlier i ts (closing check)).rewire w := by
+  have next : ∀ {k : Nat} {S : Type} (w : Fin k → S),
+      (Sum.map w (id : Unit → Unit) ∘ fun j : Fin (k+1) => if h : j.val < k then Sum.inl ⟨j.val,h⟩ else Sum.inr ()) =
+        wired w := by
+    intros; funext j; unfold wired; simp only [Function.comp]; split <;> rfl
+  induction ts generalizing i S with
+  | nil =>
+    unfold turnsWired turnsFrom closing readAt readWired Dataflow.step
+    simp only [Dataflow.rewire]
+    congr 1
+    congr 1
+    funext j
+    simp
+  | cons t ts ih =>
+    unfold turnsWired turnsFrom readAt readWired Dataflow.step
+    simp only [Dataflow.rewire,rewire_rewire,next]
+    rw [ih]
+    rfl
+
+/-- The graph of Rounds is the chain of `step`s. -/
+theorem graphOf_steps (turns : List Turn) (check : List Rounds.Message → Bool) :
+    graphOf turns check = turnsFrom [] 0 (fun _ h => nomatch h) 0 turns (closing check) := by
+  unfold graphOf
+  rw [turnsWired_eq]
+  exact rewire_id _
 
 /-- One listed action is one round, then the rest. -/
 theorem scheduleFlat_readAt {I : Inputs} {k : Nat} {O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
@@ -164,10 +215,11 @@ theorem turnsFrom_scheduled (check : List Rounds.Message → Bool) (seen : List 
 theorem graph_scheduled (turns : List Turn) (check : List Rounds.Message → Bool) :
     schedule (graphOf turns check) (fun a => a) 0 id =
       some ((argument turns check).unmark,fun _ => turns.length) := by
+  rw [graphOf_steps]
   apply schedule_of_flat
   have ok := turnsFrom_scheduled check [] 0 (fun _ h => nomatch h) 0 turns
   simp only [Nat.zero_add] at ok
-  change scheduleFlat (graphOf turns check) _ 0 id = _ at ok
+  change scheduleFlat (turnsFrom [] 0 (fun _ h => nomatch h) 0 turns (closing check)) _ 0 id = _ at ok
   rw [ok]
   have same : ∀ ts : List Turn, ∀ i, ((ts.zipIdx i).map fun x => x.1.round [] 0 x.2).map
       (fun r : Round Ask => {r with output := false}) = (ts.zipIdx i).map fun x => x.1.round [] 0 x.2 := by
