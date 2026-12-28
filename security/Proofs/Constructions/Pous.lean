@@ -9,7 +9,6 @@ import Proofs.Constructions.Pous.Verdict
 import Proofs.Constructions.Pous.Timed
 import Proofs.Constructions.Pous.Signed
 import Proofs.Constructions.Pous.Ideal
-import Proofs.Constructions.Pous.Adapter
 
 /-!
 # PoUS, proof of useful space
