@@ -1,6 +1,7 @@
 import evidence.Constructions.Flock.Verifier.FramesGraph
 import evidence.Constructions.Flock.Verifier.RingSwitchGraph
 import evidence.Constructions.Flock.Verifier.OpeningGraph
+import evidence.Constructions.Flock.Verifier.InnerGraph
 
 /-! The verifier's decision as one Core dataflow, for plain and masked Flock:
     the frames, the record, the statement, the session's checks, one body
@@ -55,6 +56,23 @@ def openingLeaves : RepWire → Option Unit
   | .opened => some ()
   | _ => none
 
+def closeReads : InnerWire → RepWire
+  | .reduced => .reduced
+  | .opened => .opened
+  | .transcript => .transcript
+  | _ => .proof
+
+def closeLeaves : RepWire → Option Unit
+  | .transcript => some ()
+  | _ => none
+
+/-- The end of a repetition: masked Flock's inner proof, in plain Flock nothing. -/
+def ending {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest : Flow (Kind.type v) RepWire O) :
+    Flow (Kind.type v) RepWire O :=
+  match v.closing with
+  | none => rest
+  | some c => Flow.sub (closeFlow v c st sch) closeReads closeLeaves rest
+
 /-- Repetition r of the one table: decode its proof file, replay its coins
     through the sumchecks, the ring switch and the opening, and return the
     proof's root. The statement adds `links` claims to the sumchecks' two. -/
@@ -73,8 +91,9 @@ def rep (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Sche
     #v[.extras,.proof,.reduced] <|
   Flow.sub (ringSwitchFlow v (2 + links)) switchedReads switchedLeaves <|
   Flow.sub (openingFlow v st.merkle sch r) openingReads openingLeaves <|
-  Flow.bind .transcript (.ternary "close" .proof .reduced .opened .transcript fun (p : v.Proof) (red : Reduced v.Value) (op : _root_.Flock.Zk.L0Rec × Transcript) =>
-    (·.2) <$> (v.close st sch.1 p red op.1).run op.2) #v[.proof,.reduced,.opened] <|
+  Flow.bind .transcript (.unary "transcript" .opened .transcript fun (op : _root_.Flock.Zk.L0Rec × Transcript) => pure op.2)
+    #v[.opened] <|
+  ending v st sch.1 <|
   Flow.bind .unit (.binary "consumed" .stream .transcript .unit (consumed spec r)) #v[.stream,.transcript] <|
   Flow.bind .cap (.binary "root" .proof .session .bytes (rootOk v spec r)) #v[.proof,.session] <|
   .ret fun _ => .cap

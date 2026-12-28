@@ -134,11 +134,37 @@ theorem opening_work (ms : MerkleScheme) (sch : _root_.Flock.Schedule × Nat) (r
     levels_work]
   omega
 
-/-- One repetition: nine steps around its three subgraphs. -/
+/-- An opened column: 7 steps, and 4 a level of its path. -/
+theorem column_work (lay : _root_.Flock.Zk.PadLayout) (k : Nat) :
+    workOf (columnFlow v lay k) = 7 + 4*innerDepth lay := by
+  simp only [columnFlow,pathFlow,work_bind,work_ret,work_rounds,work_same _ _ fun _ => level_work v _ _]
+  omega
+
+/-- The inner proof: 21 steps, and its columns. -/
+theorem close_work (c : Closing v.Proof v.Value) (st : Setup) (sch : _root_.Flock.Schedule) :
+    workOf (closeFlow v c st sch) = 21 + _root_.Flock.Zk.Q*(7 + 4*innerDepth (c.layout st sch)) := by
+  simp only [closeFlow,split,work_bind,work_ret,work_rounds,work_same _ _ fun _ => column_work v _ _]
+  omega
+
+/-- The steps that end a repetition. -/
+def endingWork (st : Setup) (sch : _root_.Flock.Schedule) : Nat :=
+  match v.closing with
+  | none => 0
+  | some c => 21 + _root_.Flock.Zk.Q*(7 + 4*innerDepth (c.layout st sch))
+
+theorem ending_work {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest : Flow (Kind.type v) RepWire O) :
+    workOf (ending v st sch rest) = endingWork v st sch + workOf rest := by
+  unfold ending endingWork
+  split
+  · rename_i h; simp only [h,Nat.zero_add]
+  · rename_i h; simp only [h,work_sub,close_work]
+
+/-- One repetition: nine steps around its subgraphs. -/
 theorem rep_work (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     workOf (rep v links spec st sch r) = 9 + workOf (sumcheckFlow v (v.held st sch.1) (v.reducing st)) +
-      workOf (ringSwitchFlow v (2 + links)) + workOf (openingFlow v st.merkle sch r) := by
-  simp only [rep,work_bind,work_ret,work_sub]
+      workOf (ringSwitchFlow v (2 + links)) + workOf (openingFlow v st.merkle sch r) +
+      endingWork v st sch.1 := by
+  simp only [rep,ending_work,work_bind,work_ret,work_sub]
   omega
 
 end Verity.Flock.Argument.Verifier

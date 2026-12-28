@@ -30,17 +30,54 @@ open Lean (Json)
   held := fun st sch => behind (_root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0)
   claimed := fun _ claim s => _root_.Flock.Zk.claimCheck claim s
   blinding := some fun zp => zp.level0
-  close := fun st sch zp red rec => do
-    let rp := red.replayed st.m st.kLog
-    let lay := _root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0
-    let lg ← match _root_.Flock.Zk.ligeritoConstraints lay rec zp.proof.ligerito zp.level0 with
-      | .ok v => pure v
-      | .error e => throw e
-    _root_.Flock.Zk.verifyInner lay zp.inner zp.proof.zerocheck.finalC
-      (rp.cons ++ #[("ring switch ab",rp.abValue.addConst
+  closing := some {
+    layout := fun st sch => _root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0
+    inner := fun zp => zp.inner
+    constraints := fun st sch zp red rec => do
+      let rp := red.replayed st.m st.kLog
+      let lg ← _root_.Flock.Zk.ligeritoConstraints (_root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0) rec
+        zp.proof.ligerito zp.level0
+      return rp.cons ++ #[("ring switch ab",rp.abValue.addConst
           (_root_.Flock.Zk.claimCheck rp.claims[0]! zp.proof.ringSwitches[0]!)),
         ("ring switch c",rp.cValue.addConst
-          (_root_.Flock.Zk.claimCheck rp.claims[1]! zp.proof.ringSwitches[1]!))] ++ lg)
+          (_root_.Flock.Zk.claimCheck rp.claims[1]! zp.proof.ringSwitches[1]!))] ++ lg }
+
+open _root_.Flock.Transcript in
+theorem lift_through {α β : Type} (x : V α) (g : α → β) (k : β → TM Unit) :
+    (match x with
+      | .ok a => (pure a : TM α) >>= fun a => k (g a)
+      | .error e => (throw e : TM α) >>= fun a => k (g a)) =
+      liftM (x >>= fun a => pure (g a)) >>= k := by
+  cases x <;> rfl
+
+open _root_.Flock.Transcript in
+/-- The end of the deployed repetition: the opening's constraints beside the
+    sumchecks' and the ring switch's, then the inner proof. -/
+theorem masked_close (st : Setup) (sch : _root_.Flock.Schedule) (zp : _root_.Flock.Zk.ZkProof)
+    (red : Reduced _root_.Flock.Zk.Lin) (rec : _root_.Flock.Zk.L0Rec) :
+    (do
+      let rp := red.replayed st.m st.kLog
+      let lay := _root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0
+      let lg ← match _root_.Flock.Zk.ligeritoConstraints lay rec zp.proof.ligerito zp.level0 with
+        | .ok v => pure v
+        | .error e => throw e
+      _root_.Flock.Zk.verifyInner lay zp.inner zp.proof.zerocheck.finalC
+        (rp.cons ++ #[("ring switch ab",rp.abValue.addConst
+            (_root_.Flock.Zk.claimCheck rp.claims[0]! zp.proof.ringSwitches[0]!)),
+          ("ring switch c",rp.cValue.addConst
+            (_root_.Flock.Zk.claimCheck rp.claims[1]! zp.proof.ringSwitches[1]!))] ++ lg) : TM Unit) =
+      masked.close st sch zp red rec := by
+  let lay := _root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0
+  let rp := red.replayed st.m st.kLog
+  refine Eq.trans ?_ ((lift_through (_root_.Flock.Zk.ligeritoConstraints lay rec zp.proof.ligerito zp.level0)
+    (fun lg => rp.cons ++ #[("ring switch ab",rp.abValue.addConst
+        (_root_.Flock.Zk.claimCheck rp.claims[0]! zp.proof.ringSwitches[0]!)),
+      ("ring switch c",rp.cValue.addConst (_root_.Flock.Zk.claimCheck rp.claims[1]! zp.proof.ringSwitches[1]!))] ++ lg)
+    (_root_.Flock.Zk.verifyInner lay zp.inner zp.proof.zerocheck.finalC)).trans ?_)
+  · dsimp only [lay,rp]
+    cases _root_.Flock.Zk.ligeritoConstraints (_root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0) rec
+      zp.proof.ligerito zp.level0 <;> rfl
+  · rfl
 
 theorem masked_rep (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule) (pad r : Nat) (sess : RunRecord)
     (files : Array ByteArray) :
@@ -58,7 +95,7 @@ theorem masked_rep (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedul
       · rfl
       · simp only [StateT.run_bind,masked_sumchecks,masked_opening,bind_assoc,pure_bind,map_eq_pure_bind]
         refine bind_congr fun rp => bind_congr fun sw => bind_congr fun op => ?_
-        rfl
+        exact congrArg (fun x : _root_.Flock.Transcript.TM Unit => x.run op.2 >>= _) (masked_close st sch p rp.1 op.1)
   · rename_i none
     cases h : Array.find? (fun x => x.name == toString spec.tables[0]! ++ toString "/rep" ++ toString r) sess.streams with
     | none => rfl
