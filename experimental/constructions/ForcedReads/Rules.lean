@@ -282,7 +282,7 @@ theorem data_before_key {before : Nat} (causal : dev.Causal events before) (read
     simp only [Device.ends,endState,List.getD_eq_getElem?_getD]
     rw [← held,this]
   simp only [dataAt,saltAt,Device.dataWord,Device.saltWord,← writer,hp]
-  exact ⟨at_ _ (by omega),at_ _ (by omega)⟩
+  exact ⟨congrArg (· % Q) (at_ _ (by omega)),at_ _ (by omega)⟩
 
 private theorem writeKey_take : ∀ (es : List Event) (a x : Nat), es[a]? = some (.write x) →
     writeKey es (keyCount (es.take a)) = true

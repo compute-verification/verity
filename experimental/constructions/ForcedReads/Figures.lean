@@ -42,7 +42,7 @@ theorem figure_3_05 {N n R k Load space b : Nat} (le : R ≤ 3 * 2^20) (events :
     (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
     (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
       (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
-    (writer : ∀ h, YoungWriter (dev h) (upTo events h.length) family (credit h) (2^18))
+    (timed : ∀ h, (dev h).Timed)
     (opened : ∀ h, (dev h).opens.length ≤ 2^19) (F : Nat)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
@@ -55,7 +55,7 @@ theorem figure_3_05 {N n R k Load space b : Nat} (le : R ≤ 3 * 2^20) (events :
       b * F * 4500 ≤ 67 * (96 * 2^30 * 8) → young * 4 * 300000 ≤ 18000 * (3 * 2^20) →
       (96 * 2^30 * 8 - b * (deviceCalls (dev h) z H0 es slots x).countP isLoad - space) * 2000 ≤ 61 * (96 * 2^30 * 8) := by
   refine ⟨?_,fun h z es cr x young notFew blocks fw dyn => ?_⟩
-  · have v := valley le events few dev H0 commit reveal coins C O slots family credit whole fixed writer opened F
+  · have v := valley le events few dev H0 commit reveal coins C O slots family credit whole fixed timed opened F
       reads room work count (by simpa using wide) pos
     have len : (family.flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)).length =
         family.length * ((2^256)^R * ((2^256)^R * coins))^events.length := by
@@ -99,7 +99,7 @@ theorem figure_11 {N n R k Load space b : Nat} (le : R ≤ 3 * 2^20) (events : L
     (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
     (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
       (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
-    (writer : ∀ h, YoungWriter (dev h) (upTo events h.length) family (credit h) (2^18))
+    (timed : ∀ h, (dev h).Timed)
     (opened : ∀ h, (dev h).opens.length ≤ 2^19) (F : Nat)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
@@ -111,7 +111,7 @@ theorem figure_11 {N n R k Load space b : Nat} (le : R ≤ 3 * 2^20) (events : L
       pairsNamed (posOf es) (slotOf es slots) cr ((dev h).ends z H0 es slots x) + young = 3 * 2^20 →
       b * F * 32000 ≤ 67 * (96 * 2^30 * 8) → young * 4 * 300000 ≤ 128000 * (3 * 2^20) →
       (96 * 2^30 * 8 - b * (deviceCalls (dev h) z H0 es slots x).countP isLoad - space) * 100 ≤ 11 * (96 * 2^30 * 8) := by
-  refine ⟨(figure_3_05 le events few dev H0 commit reveal coins C O slots family credit whole fixed writer opened F reads room work count wide pos).1,fun h z es cr x young notFew blocks fw dyn => ?_⟩
+  refine ⟨(figure_3_05 le events few dev H0 commit reveal coins C O slots family credit whole fixed timed opened F reads room work count wide pos).1,fun h z es cr x young notFew blocks fw dyn => ?_⟩
   simp only [loadsFew,decide_eq_false_iff_not] at notFew
   have := unloaded le (opened h) notFew blocks (g := 32000) fw (by omega)
   omega

@@ -67,7 +67,7 @@ def shortPass (credit : Fin (N*n) → Bool) (K F a e s : Nat) (x : Oracles (N*n)
 private theorem given_seeds (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool)
     (whole : Whole (fun σ => credit σ || decide (σ ∈ dev.opens)) family)
     (fixed : ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit σ = true → dev.decodes events M sent σ = dev.decodes events M' sent σ)
-    {K a s : Nat} (writer : YoungWriter dev events family credit K) {Y : Nat} (opened : dev.opens.length ≤ Y)
+    {K a s : Nat} (timed : dev.Timed) {Y : Nat} (opened : dev.opens.length ≤ Y)
     (F e : Nat) (work : ∀ x, (deviceCalls dev z H0 events slots x).countP isForward ≤ F)
     (word : 2^K ≤ Q) (count : dev.steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b) :
     ((family.flatMap fun M => (tables R D).map (Prod.mk M)).flatMap fun w =>
@@ -144,11 +144,11 @@ private theorem given_seeds (family : List (Fin (N*n) → Fin Q)) (credit : Fin 
     dev.held dev.tells decodeOf (dev.decodes events) dev.away dev.opens (fun M sent σ no => by simp [Device.decodes,no])
     (fun M m M' m' sent σ hy => by
       cases hc : credit σ
-      · exact old_fixed dev events writer m m' sent hc hy
+      · exact old_fixed dev events m m' sent hc hy
       · exact fixed M m M' m' sent σ hc)
-    (fun M m sent σ B hy hB => young_bounded dev events writer word m hy hB)
+    (fun M m sent σ B hy hB => decodes_lt dev events hB)
     (fun M _ M' _ sent σ _ => young_ready dev events M M' sent σ)
-    (fun M m sent sent' σ B B' hy hB hB' => young_stable dev events writer m hy hB hB')
+    (fun M m sent sent' σ B B' hy hB hB' => young_stable dev events timed hy hB hB')
     z H0 dev.next fit T dev.steps e (2^s) (Nat.pow_pos (by decide)) digests small
   have ys := Nat.le_trans (opens_le dev.opens (dev.young events family credit)) opened
   replace hashed := Nat.le_trans hashed (Nat.mul_le_mul_right _ (Nat.add_le_add_right
@@ -181,11 +181,11 @@ private theorem with_seeds {G G1 G2 G3 Dp Zc X LD W coins RR Rt : Nat} (tot : G 
     least #opens. The family is whole on the credited pairs and those of `opens` (`whole`). `fixed`: what
     a decode of a credited pair returns does not vary over the family (`under_rules` gives it and
     `whole` under both resealing rules; without them the count fails, `Toy.stackDecoderOn`); a pair of
-    `opens` not credited may vary (`YoungWriter`: the writer's data are K-bit words). -/
+    `opens` not credited may vary; whether a write is the writer's does not vary with the memory (`timed`). -/
 theorem pass (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool)
     (whole : Whole (fun σ => credit σ || decide (σ ∈ dev.opens)) family)
     (fixed : ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit σ = true → dev.decodes events M sent σ = dev.decodes events M' sent σ)
-    {K a s : Nat} (writer : YoungWriter dev events family credit K) {Y : Nat} (opened : dev.opens.length ≤ Y) (F e : Nat) (work : ∀ z x, (deviceCalls dev z H0 events slots x).countP isForward ≤ F)
+    {K a s : Nat} (timed : dev.Timed) {Y : Nat} (opened : dev.opens.length ≤ Y) (F e : Nat) (work : ∀ z x, (deviceCalls dev z H0 events slots x).countP isForward ≤ F)
     (word : 2^K ≤ Q) (count : dev.steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b) :
     ((tables R Z).flatMap fun z => (((family.flatMap fun M => (tables R D).map (Prod.mk M)).flatMap fun w =>
         (List.range coins).map (Prod.mk w))).map (Prod.mk z)).countP (fun x =>
@@ -209,7 +209,7 @@ theorem pass (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool)
       (family.length * D^R) / (D * 2^s)) (tables R Z) fun z _ => by
     cases hc : clash z
     · exact (Nat.le_div_iff_mul_le dp).mpr (by
-        simpa [hc,E] using given_seeds dev z H0 samples coins events slots family credit whole fixed writer opened F e
+        simpa [hc,E] using given_seeds dev z H0 samples coins events slots family credit whole fixed timed opened F e
           (work z) word count digests pos)
     · simp [hc]
   have two := count_cols (fun (z : Fin R → Fin Z) y => (z,y)) (fun x => clash x.1) (tables R Z)
@@ -411,15 +411,13 @@ theorem run_short (M : Fin (N*n) → Fin Q) (ys : List (Pass R Z D)) (lens : ys.
     No assumption: the sample, error (1 − (e+1)/R)^samples·(1 + R^samples/coins) a pass. A break
     returned: a collision of the commitment opened. On the data, `fixed`: in each pass, what a decode
     of a credited pair of `opens` returns does not vary over the family; `under_rules` derives it, and
-    `whole`, from both resealing rules. On what earlier passes put out (`YoungWriter`): the writer's
-    data at a pair of `opens` not credited are K-bit words, and whether a write is the writer's does not
-    vary; the second half holds of the run's writer (`youngWriter_of_run`), the first is `YoungData`. Proof: a short run has a short pass (`run_short`, ONE execution); fix
+    `whole`, from both resealing rules. Of the writer, `timed`: whether a write is the writer's does not vary with the memory, which holds of the run's writer (`timed_of_run`). A write carries one block, a word below Q (`Device.dataWord`), so a decode of any pair returns a block (`decodes_lt`). Proof: a short run has a short pass (`run_short`, ONE execution); fix
     what came before a pass, count the pass (`pass`), sum (`passes_count`). -/
 theorem headline (family : List (Fin (N*n) → Fin Q))
     (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
     (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
       (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
-    (writer : ∀ h, YoungWriter (dev h) (upTo events h.length) family (credit h) K)
+    (timed : ∀ h, (dev h).Timed)
     (Y : Nat) (opened : ∀ h, (dev h).opens.length ≤ Y)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
@@ -443,7 +441,7 @@ theorem headline (family : List (Fin (N*n) → Fin Q))
         ((w.1,w.2.2.1),w.2.2.2)) ≤ NUM * (family.length * D^R * Z^R) / (D * 2^s * Z) := fun h => by
     refine (Nat.le_div_iff_mul_le dpos).mpr ?_
     have one := pass (dev h) H0 samples coins (upTo events h.length) slots family (credit h) (whole h)
-      (fixed h) (s := s) (writer h) (opened h) F e (work h) word (count h) digests pos
+      (fixed h) (s := s) (timed h) (opened h) F e (work h) word (count h) digests pos
     have order := reorder (tables R Z) family (tables R D) coins fun z M v c =>
       shortPass (dev h) z H0 samples (upTo events h.length) slots (credit h) K F a e s ((M,v),c)
     refine Nat.le_trans (Nat.le_of_eq (congrArg (· * (D * 2^s * Z)) order)) (Nat.le_trans one

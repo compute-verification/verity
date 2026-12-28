@@ -51,7 +51,7 @@ In reading order, each with one job and a header of two to five lines saying wha
   and `Rules.lean`, the resealing rules; `Staged.lean`, the device whose steps fall between the run's
   messages, and `Encoding.lean` and `Digests.lean`, its count; `Seeds.lean`, the reads' seeds counted; `Passes.lean`, the
   count over a run of passes; `Runs.lean`, the headline's hypotheses read off the run; `Earlier.lean`, H at an earlier
-  pass's seed charged as a load; `Charged.lean`, the headline for a device answered there by the run's H; `Writers.lean`, the writer of a pass in a run; `Young.lean`, `YoungWriter` split by kind;
+  pass's seed charged as a load; `Charged.lean`, the headline for a device answered there by the run's H; `Writers.lean`, the writer of a pass in a run;
   `Valley.lean`, the parameter point; `Figures.lean`, its figures in a reader's units).
 
 Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One

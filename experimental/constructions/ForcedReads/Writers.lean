@@ -205,6 +205,12 @@ theorem run_causal
       rw [this.1,this.2]
     · rfl⟩
 
+/-- A write's data in a run is a block: a word below Q, read modulo Q. -/
+theorem dataRun_mod (M : Fin (N*n) → Fin Q) (u : Nat) :
+    dataRun M H0 passes sts slots u % Q = dataRun M H0 passes sts slots u := by
+  unfold dataRun
+  cases sts[passOf passes u]? <;> simp [dataAt,Device.dataWord]
+
 /-- **The count's decode is the run's codec.** In every pass, what a decode call made when the device
     has put out some of its words returns at a pair's word (`Device.decodes`) is the data the run's
     codec carries to that word (`schemeRun`: the data of the device of the pass that made the write).
@@ -233,7 +239,7 @@ theorem writers_agree (M : Fin (N*n) → Fin Q) (writer : RunWriter H0 passes st
   simp only [Device.dataWord,writer p st at_ M o,wk,and_true,Option.some.injEq] at dec
   subst dec
   by_cases old : o < keyCount (passes.take p).flatten
-  · simp [old]
+  · simp [old,dataRun_mod]
   · have own : passOf passes o = p := passOf_eq passes ltp (by omega) (by rw [← keyCount_upTo_eq]; omega)
     have wk' : writeKey (upTo passes p) o = true := ((origin_upTo passes (by omega)).2).trans wk
     have out : writeAt (upTo passes p) o + 2 ≤ sent.length := by

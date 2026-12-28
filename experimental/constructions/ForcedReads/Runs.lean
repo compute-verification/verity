@@ -4,7 +4,7 @@ import constructions.ForcedReads.Writers
 /-! The headline's hypotheses read off the run of passes: each pass's device is `Causal` for every
     history (`history_causal`), the seed hypothesis of `answers_are_hashRun` is no call before
     (`later_of_calledBefore`), and no pass's events begin with a read when the run's do not
-    (`upTo_starts`). ONE execution, or one pair. -/
+    (`upTo_starts`), and each pass's device is `Timed` (`timed_of_run`). ONE execution, or one pair. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity
@@ -103,6 +103,26 @@ theorem later_of_calledBefore (M : Fin (N*n) → Fin Q) (ys : List (Pass R Z D))
   have hp : (ys.take q)[p]? = some ys[p] := by rw [List.getElem?_take_of_lt pq]; exact List.getElem?_eq_getElem lp
   rw [hp,List.take_take,Nat.min_eq_left (Nat.le_of_lt pq)]
   exact List.mem_map.mpr ⟨e,m,eq.symm⟩
+
+/-- **The run's writer is `Timed`.** ONE execution: a write is the writer's when it is of an earlier
+    pass, which the events say. -/
+theorem timed_of_runWriter (H0 : Fin Z × Fin Q → Fin D) (passes : List (List Event))
+    (sts : List (Stage N n R Z Q D k Load space b)) (slots : 0 < N*n) (writer : RunWriter H0 passes sts slots)
+    {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st) : st.dev.Timed := by
+  intro M M' u
+  rw [writer p st at_ M u,writer p st at_ M' u]
+  split <;> rfl
+
+/-- **Every pass's device of a run is `Timed`, for every history**, when in every execution each
+    pass's writer is the run's. ONE execution; no other assumption. -/
+theorem timed_of_run (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) R Z Q D k Load space b)
+    (H0 : Fin Z × Fin Q → Fin D) (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat)
+    (slots : 0 < N*n) (writer : ∀ ys, RunWriter H0 events (stagesOf dev reveal ys) slots) (zpos : 0 < Z)
+    (dpos : 0 < D) (h : List (Pass R Z D)) : (dev h).Timed := by
+  let y : Pass R Z D := (fun _ => ⟨0,zpos⟩,fun _ => ⟨0,dpos⟩,0)
+  have at_ : (stagesOf dev reveal (h ++ [y]))[h.length]? = some ⟨dev h,y.1,y.2.1,y.2.2,reveal h⟩ := by
+    simp [stagesOf]
+  exact timed_of_runWriter H0 events _ slots (writer _) at_
 
 end
 
