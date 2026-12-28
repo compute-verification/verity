@@ -48,10 +48,11 @@ def layout : List Nat → List Tile
     hashes. The inert-work bound: at most one word in four is zero. Three tickets are drawn. -/
 def scheme : Scheme where
   width := 32
+  Words := List Nat
   salt coin roots := mix (coin :: roots)
   commit vs := mix (vs.map mix)
   path vs _ := vs.map mix
-  opens root i v π := mix π == root && π[i]? == some (mix v)
+  opens _ root i v π := mix π == root && π[i]? == some (mix v)
   digest := mix
   layout := layout
   product salt rootB _ g a b := product salt rootB g a b
@@ -76,7 +77,7 @@ def c2 : Message := word 32 6
 
 -- The ticket lays out six tiles of 3, 3, 3, 3, 5 and 5 tickets; the sample draws tiles 3, 3 and 4.
 #guard weights scheme (work.ticket scheme 0) = [3, 3, 3, 3, 5, 5]
-#guard picks scheme (work.ticket scheme 0) c2 = [3, 3, 4]
+#guard picks scheme (work.ticket scheme 0) (unword c2) = [3, 3, 4]
 
 /-- A prover whose ticket commits a leaf that is not the digest of tile 0's words, and is honest
     otherwise. -/
@@ -86,13 +87,13 @@ def forged : Strategy := fun dl =>
   let T : Ticket := {work.ticket scheme salt with root := scheme.commit leaves}
   match dl with
   | [_] => some (enc 32 T.words)
-  | [_, [_, c2]] => ((picks scheme T c2).mapM fun u => (work.opening scheme salt u).map fun o =>
+  | [_, [_, c2]] => ((picks scheme T (unword c2)).mapM fun u => (work.opening scheme salt u).map fun o =>
       {o with path := scheme.path leaves u}.words).map fun os => enc 32 (unframes os)
   | _ => none
 
 -- It is accepted when the sample misses tile 0, and rejected when the sample draws it.
 #guard verdict scheme 32 32 forged d c1 c2 = some [true]
-#guard picks scheme (work.ticket scheme 0) (word 32 1) = [0, 0, 1]
+#guard picks scheme (work.ticket scheme 0) 1 = [0, 0, 1]
 #guard verdict scheme 32 32 forged d c1 (word 32 1) = some [false]
 
 -- A ticket on an operand the declaration does not register is rejected.

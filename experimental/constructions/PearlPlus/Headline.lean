@@ -17,7 +17,7 @@ def Opened (c1 : Message) (u : Nat) : Prop :=
   ∃ c2 ∈ sources, ∃ ticket openings T fs ws, σ [[c1]] = some ticket ∧
     σ [[c1], [c1, c2]] = some openings ∧ readTicket (dec S.width ticket) = some T ∧
     accepts S d c1 ticket c2 openings = true ∧ frames (dec S.width openings) = some fs ∧
-    (u, ws) ∈ (picks S T c2).zip fs ∧
+    (u, ws) ∈ (picks S T (unword c2)).zip fs ∧
     tileCheck S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u ws = some true
 
 variable {S σ d sources}
@@ -79,6 +79,25 @@ private theorem caught (G : Nat → Prop) (f : Nat × List Nat → Option Bool) 
           simp only [List.count_cons_self]
           omega
 
+/-- **The draws on wrong tiles are found over the bound.** ONE execution: in an accepted run, each
+    ticket drawn on a tile the prover opens at no sample is one of the run's draws over the bound. -/
+theorem draws_caught {c1 c2 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = some ticket)
+    (hT : readTicket (dec S.width ticket) = some T) (mem : c2 ∈ sources)
+    (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
+    hits (S.sample (unword c2) (total S T)) (wrong S σ d sources c1 T) ≤
+      ((σ [[c1], [c1, c2]]).map (over S d c1 ticket c2)).getD 0 := by
+  obtain ⟨tk, os, T', f1, f2, -, hT', -, yes, -⟩ := accepted saltBits sampleBits σ ok
+  cases Option.some.inj (e1.symm.trans f1)
+  cases Option.some.inj (hT.symm.trans hT')
+  obtain ⟨vs, hv⟩ := Option.isSome_iff_exists.mp yes
+  obtain ⟨T'', fs, hT'', hf, -, len, all⟩ := verdicts_some hv
+  cases Option.some.inj (hT.symm.trans hT'')
+  simp only [f2, Option.map_some, Option.getD_some, over, hv]
+  have few := caught (Opened S σ d sources c1) _ (picks S T (unword c2)) fs vs len (fun x m check =>
+    ⟨c2, mem, ticket, os, T, fs, x.2, e1, f2, hT, yes, hf, m, check⟩) all
+  rw [picks, hits_map] at few
+  exact few
+
 /-- **Pearl+ is sound, as a count over both challenges.** COUNT over every first challenge of `C1`
     and every sample source of `sources`, for any ONE prover σ and any declaration d. The runs that
     are accepted while the wrong tiles (`wrong`: the tiles σ opens correctly at no sample, a set fixed
@@ -122,18 +141,7 @@ theorem sound (C1 : List Message) (t η : Nat) (num : Nat → Nat) (den cap : Na
           (within c1 mem ticket T e1 hT) (wrong S σ d sources c1 T)
           (fun c2 => verdict S saltBits sampleBits σ d c1 c2 = some [true])
           (fun c2 => ((σ [[c1], [c1, c2]]).map (over S d c1 ticket c2)).getD 0)
-          (fun c2 m2 ok => by
-            obtain ⟨tk, os, T', f1, f2, -, hT', -, yes, -⟩ := accepted saltBits sampleBits σ ok
-            cases Option.some.inj (e1.symm.trans f1)
-            cases Option.some.inj (hT.symm.trans hT')
-            obtain ⟨vs, hv⟩ := Option.isSome_iff_exists.mp yes
-            obtain ⟨T'', fs, hT'', hf, -, len, all⟩ := verdicts_some hv
-            cases Option.some.inj (hT.symm.trans hT'')
-            simp only [f2, Option.map_some, Option.getD_some, over, hv]
-            have few := caught (Opened S σ d sources c1) _ (picks S T c2) fs vs len (fun x m check =>
-              ⟨c2, m2, ticket, os, T, fs, x.2, e1, f2, hT, yes, hf, m, check⟩) all
-            rw [picks, hits_map] at few
-            exact few)
+          (fun c2 m2 ok => draws_caught saltBits sampleBits e1 hT m2 ok)
           num den cap small
         refine Nat.le_trans (Nat.mul_le_mul_right _ (hits.mono_mem sources fun c2 _ h => ?_)) bound
         obtain ⟨ok, tk, os, T', f1, f2, hT', heavy⟩ := h
