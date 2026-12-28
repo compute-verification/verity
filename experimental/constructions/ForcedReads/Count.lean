@@ -2,14 +2,13 @@ import constructions.ForcedReads.Codec
 import security.Proofs.Accounting.Space
 import security.Proofs.Finite
 
-/-! The counting, with two primitives idealized: the codec's permutation and H.
+/-! The counting: sequences and their products, and the family of encoded memories.
 
-    The codec's permutation: for each key, Encode(key, ·) is a uniformly random permutation of the q
-    words, so under distinct keys the encodings are independent uniform words and the encoded memory E is
-    uniform over a family of sequences of words (a list without repetition). H: at each read's fresh
-    seed, a uniformly random function from words to D digests. The device is any functions: it holds
-    one of N values, any function of the memory, and then makes calls, to the memory or to H. Every
-    theorem is a COUNT over executions: the memories of the family and the digests of their encodings. -/
+    The codec's permutation is idealized: for each key, Encode(key, ·) is a uniformly random
+    permutation of the q words, so under distinct keys the encodings are independent uniform words and
+    the encoded memory is uniform over a whole family of sequences of words (`Whole`). With it: Core's
+    count of the memories a held value predicts, and what stacking does to the family. Every theorem
+    is a COUNT over executions. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Verity.Accounting Verity.PoUS
