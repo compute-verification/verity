@@ -3,19 +3,8 @@ import Proofs.Core.Game.Rerun
 /-!
 # One extractor for every statement
 
-`Security.KnowledgeSound` asks for one extractor before the prover and the statement. A table game's
-strategies and coins depend on its statement, so `knowledge_sound` is stated at one statement with
-`Statement := Unit`. This module gives the instance over a family of statements.
-
-* **The prover** is a strategy for every statement, `(x : X) → Pv x`; **the coins** are coins for every
-  statement, `(x : X) → Co x`; a run at `x` reads both at `x`. No run refuses: a prover has a strategy at
-  each statement, so no statement is mismatched.
-* `KnowledgeSound.family`: if every statement has an extractor of exactly `Kr` reruns with the bound
-  `within x`, one extractor serves them all. At `x` it runs `x`'s extractor on the seed's part for `x`,
-  and reruns on coins that are the chosen ones at `x` and arbitrary elsewhere (`Extractor.mapCoins`).
-  The bound at `x` is `within x` at the prover's strategy for `x`, whatever the coins and seed elsewhere.
-
-`Security.KnowledgeSound` itself needs no change.
+A table game's strategies and coins depend on its statement. `KnowledgeSound.family` turns an extractor at each
+statement into one extractor for a prover that has a strategy, and coins, at every statement.
 -/
 
 namespace Verity.Security
@@ -42,7 +31,8 @@ theorem reruns_mapCoins (φ : C → C') (oracle : C' → T) :
 end Extractor
 
 open Classical in
-/-- **One extractor for a family of statements**, from an extractor of exactly `Kr` reruns at each. -/
+/-- One extractor for a family of statements, from an extractor of exactly `Kr` reruns at each. The bound at `x` holds
+whatever the coins and the seed are at the other statements. -/
 theorem KnowledgeSound.family.{u} {X W T : Type} {Pv : X → Type u} {Co Sd : X → Type} [∀ x, Nonempty (Co x)] (R : X → W → Prop)
     (run : (x : X) → Pv x → Co x → T) (acc : X → T → Prop) (Kr : ℕ)
     (within : (x : X) → Pv x → (Co x × Sd x → Prop) → Prop)

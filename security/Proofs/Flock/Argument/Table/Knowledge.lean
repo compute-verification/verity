@@ -3,26 +3,12 @@ import Proofs.Flock.Argument.Table.Extract
 import Proofs.Core.Game.Rerun
 
 /-!
-# Knowledge soundness of one plain Flock table
+# Knowledge soundness of one Flock table
 
-`RerunSound` (`Proofs/Core/Game/Rerun.lean`) at one table's compiled game under any leaf scheme, and any relation read off the
-witnesses satisfying the table's statement. The extractor is named, and it is the one the bound is about.
-
-* **Statement.** One table statement `S` at the schedule `fast100 S.m`, fixed with its layout (`PlainTable`).
-  `Security.KnowledgeSound.family` (`Table/Family.lean`) gives one extractor over a family of statements.
-* **The extractor's answer** (`answer`). From the reruns' outputs it takes the level-0 table their openings fill under
-  the cap the first carries: at each position the row of the first opening that verifies from its leaf under its salt,
-  and zero elsewhere (`filledTable`, `openedTable`). It lists the messages near that table with a decoder meeting the
-  list-decoding spec (`DecodesWithin`; `listAll` meets it), takes the first whose packed witness satisfies the
-  statement (`decodeWitness`), and reads it through the caller's map `f`.
-* **The error**, for a prover `σ` and `K ≥ 1` reruns: `ε_know(σ, K) = ε_c⁻(σ) + K·adv₀(σ) + N₀/(e·K)`
-  (`PlainTable.knowledgeError`), with `N₀ = 2^{l₀.logLen}` the level-0 codeword length. `knowledge_sound_joint` is
-  the bound, `Extract.joint_tight` at the compiled bound for any level-0 table (`table_sound_compiled_of_tableL`).
-* `rerun_sound`: `RerunSound` of the game for `answer`. `knowledge_sound` is its `Security.KnowledgeSound`, for the
-  extractor `Extractor.rerunAll runs seed answer`. `answer_holds` is the step from a committed filled table to a witness.
-* **The assumptions** are `A.Correct`, the table's fields (the schedule `fast100`, `S.LinkLayout`) and that the
-  caller's map carries satisfying witnesses into its relation. None is on the hash or the leaf scheme, whose
-  collisions enter through `adv₀` and `ε_c⁻`'s rewinding terms.
+The extractor fills a level-0 table from the openings of `K` reruns, lists the messages near it and returns the first
+that satisfies the statement (`answer`). `rerun_sound` and `knowledge_sound` bound its failure by
+`PlainTable.knowledgeError`, a probability over the coins of the run and the reruns. No assumption on the hash or the
+leaf scheme: their collisions are terms of the error.
 -/
 
 namespace FlockArgument
@@ -32,16 +18,14 @@ open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundnes
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
 variable {D Sl : Type}
 
-/-! ## From a level-0 table to a witness -/
-
-/-- **The list-decoding spec**: the decoder lists every message whose encoding is within the level-0
-radius of the table. -/
+/-- The list-decoding requirement: `dec` lists every message whose encoding is within the level-0 radius of the
+table. -/
 def DecodesWithin (A : Arith F K) (sch : Schedule)
     (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) : Prop :=
   ∀ T M, M ∈ closeMsgs A sch T → M ∈ dec T
 
 open Classical in
-/-- A decoder that meets the spec: every message, filtered by distance. -/
+/-- A decoder that meets the requirement: every message, filtered by distance. -/
 noncomputable def listAll (A : Arith F K) (sch : Schedule) (T : Oracle F) :
     List (Message F sch.k0 sch.level₀.logCols) :=
   (Finset.univ.filter fun M => M ∈ closeMsgs A sch T).toList
@@ -53,14 +37,13 @@ theorem listAll_decodes (A : Arith F K) (sch : Schedule) : DecodesWithin A sch (
   simp [listAll, h]
 
 open Classical in
-/-- **The witness a list of candidate messages decodes to**: the packed witness of the first candidate that
-satisfies the statement. -/
+/-- The packed witness of the first candidate that satisfies the statement. -/
 noncomputable def decodeWitness (A : Arith F K) (S : Statement) (sch : Schedule)
     (cands : List (Message F sch.k0 sch.level₀.logCols)) : Option (Witness S.m) :=
   (cands.find? fun M => decide (S.Satisfies (wit A S sch M))).map fun M => wit A S sch M
 
 omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] in
-/-- **Candidates holding a satisfying message decode to a witness of the statement.** -/
+/-- If some candidate satisfies the statement, a satisfying witness is decoded. -/
 theorem decodeWitness_satisfies (A : Arith F K) (S : Statement) (sch : Schedule)
     (cands : List (Message F sch.k0 sch.level₀.logCols)) (h : ∃ M ∈ cands, S.Satisfies (wit A S sch M)) :
     ∃ z, decodeWitness A S sch cands = some z ∧ S.Satisfies z := by
@@ -76,21 +59,19 @@ theorem decodeWitness_satisfies (A : Arith F K) (S : Statement) (sch : Schedule)
   rw [hM']
   rfl
 
-/-! ## The extractor's answer -/
-
-/-- **The table the runs' openings fill** under the level-0 cap `cap₀`: at each level-0 position the row of the first
-opening a run made there that verifies from its leaf under its salt, and zero elsewhere. -/
+/-- The table the runs' openings fill under the level-0 cap `cap₀`: at each position the row of the first opening that
+verifies from its leaf under its salt, and zero where there is none. -/
 noncomputable def openedTable (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H)
     (sch : Schedule) (cap₀ : Cap D) (bs : List (OutCL F D Sl)) : Oracle F :=
   tabOf (lvOf sch 0).lanes (lvOf sch 0).logLen (Extract.firstTable (op₀L H E Lf sch cap₀) (fun _ _ => 0) bs)
 
-/-- The table the reruns' openings fill, under the level-0 cap the first transcript carries. -/
+/-- The table the reruns' openings fill, under the level-0 cap the first carries. -/
 noncomputable def filledTable (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H)
     (sch : Schedule) : List (OutCL F D Sl) → Option (Oracle F)
   | [] => none
   | b :: bs => some (openedTable H E Lf sch b.cap₀ (b :: bs))
 
-/-- **The extractor's answer**: the table the reruns fill, decoded to a witness of the statement, read through `f`. -/
+/-- The extractor's answer: the filled table, decoded to a witness of the statement and read through `f`. -/
 noncomputable def answer (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (Lf : Merkle.Leaf (List F) Sl D H) (S : Statement) (sch : Schedule)
     (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) {W : Type} (f : Witness S.m → W)
@@ -98,8 +79,8 @@ noncomputable def answer (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc 
   (filledTable H E Lf sch bs).bind fun T => (decodeWitness A S sch (dec T)).map f
 
 omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] in
-/-- **A committed table is extracted**: if the table that a first output `b` and further outputs `bs` fill under
-`b`'s cap is committed, `answer` returns a witness in any relation `f` carries the statement's witnesses into. -/
+/-- If the filled table is committed, `answer` returns a witness in any relation `f` carries the statement's witnesses
+into. -/
 theorem answer_holds (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (Lf : Merkle.Leaf (List F) Sl D H) (S : Statement) (sch : Schedule)
     (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) (hdec : DecodesWithin A sch dec) {W : Type}
@@ -120,14 +101,11 @@ theorem tableCmpL_cap (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (Li
   obtain ⟨pend, -, os, rfl⟩ := reaches_bind h
   rfl
 
-/-! ## The theorem -/
-
 variable [Inhabited D]
 
 open Classical in
-/-- **Knowledge soundness of one plain Flock table, joint form.** For every prover `σ` of the table's game, the
-probability that a fresh run accepts while the table that `reruns ≥ 1` independent reruns after the level-0 cap fill
-is uncommitted is at most `ε_know(σ, reruns)`. -/
+/-- For any prover, a fresh run accepts while the table that `reruns` independent reruns after the level-0 cap fill is
+uncommitted with probability at most the knowledge error. -/
 theorem knowledge_sound_joint {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (σ : Strategy (I.game H E Lf)) (reruns : ℕ)
     (hK : 1 ≤ reruns) :
@@ -159,10 +137,8 @@ theorem knowledge_sound_joint {A : Arith F K} (hA : A.Correct) (H : List UInt8 �
   unfold PlainTable.knowledgeError adv₀L
   simp only [lvOf, List.getD_cons_zero, Nat.cast_pow, Nat.cast_ofNat]
 
-/-- **The table's extractor is knowledge sound.** For any leaf scheme, any relation `R` that `f` carries every witness
-of the table's statement into, any decoder meeting the list-decoding spec and `runs ≥ 1`: over a fresh run and `runs`
-reruns of any prover `σ`, the verifier accepts while `answer` is no witness in `R` with probability at most
-`ε_know(σ, runs)`. -/
+/-- For any prover, over a fresh run and `runs` reruns, the verifier accepts while `answer` is no witness in `R` with
+probability at most the knowledge error. -/
 theorem rerun_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A)
     (dec : Oracle F → List (Message F I.sch.k0 I.sch.level₀.logCols)) (hdec : DecodesWithin A I.sch dec) {W : Type}
@@ -182,8 +158,8 @@ theorem rerun_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E :
   exact answer_holds A H E Lf I.S I.sch dec hdec R f hf _ _ (by rw [hcap]; exact hgood)
 
 open Classical in
-/-- **Knowledge soundness of one plain Flock table**, as `Verity.Security.KnowledgeSound` at a fixed statement
-(`Statement := Unit`), for the extractor `Extractor.rerunAll runs seed answer`. -/
+/-- Knowledge soundness of one Flock table at a fixed statement, for the extractor that reruns `runs` times and returns
+`answer`: a probability over the coins of the run and the reruns. -/
 theorem knowledge_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A)
     (dec : Oracle F → List (Message F I.sch.k0 I.sch.level₀.logCols)) (hdec : DecodesWithin A I.sch dec) {W : Type}
