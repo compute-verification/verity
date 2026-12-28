@@ -96,6 +96,22 @@ theorem mirror_liftM {x : V α} {s : Talk C} {v : α} {t : Transcript} {c : C}
   | error _ => cases h
   | ok a => cases h; exact ⟨rfl, rfl, rfl⟩
 
+theorem mirror_label (l : String) {s : Talk C} {v : Unit} {t : Transcript} {c : C}
+    (h : go (liftTM (label l) : PM C Unit) s = .ok ((v, t), c)) : Mirrors (label l) s.1 v t :=
+  (mirror_lift (fun p => p ++ header 2 0 l.toUTF8.size ++ padded l.toUTF8) h).1
+
+theorem mirror_absorbBytes (b : ByteArray) {s : Talk C} {v : Unit} {t : Transcript} {c : C}
+    (h : go (liftTM (absorbBytes b) : PM C Unit) s = .ok ((v, t), c)) : Mirrors (absorbBytes b) s.1 v t :=
+  (mirror_lift (fun p => p ++ header 5 0 b.size ++ padded b) h).1
+
+theorem mirror_absorbF (x : F128) {s : Talk C} {v : Unit} {t : Transcript} {c : C}
+    (h : go (liftTM (absorbF x) : PM C Unit) s = .ok ((v, t), c)) : Mirrors (absorbF x) s.1 v t :=
+  (mirror_lift (fun p => F128.pushBytes (p ++ header 3 1 1) x) h).1
+
+theorem mirror_absorbSlice (xs : Array F128) {s : Talk C} {v : Unit} {t : Transcript} {c : C}
+    (h : go (liftTM (absorbSlice xs) : PM C Unit) s = .ok ((v, t), c)) : Mirrors (absorbSlice xs) s.1 v t :=
+  (mirror_lift (fun p => xs.foldl F128.pushBytes (p ++ header 3 2 xs.size)) h).1
+
 /-- **A squeeze**: the prover records the round its coins answer, and the verifier, reading it, draws the same coins. -/
 theorem mirror_squeeze (kind : UInt8) (n : Nat) {s : Talk C} {v : Array F128} {t : Transcript} {c : C}
     (h : go (Verity.Flock.Argument.Prover.squeeze ch kind n) s = .ok ((v, t), c)) : Mirrors (Transcript.squeeze kind n) s.1 v t := by
@@ -125,6 +141,21 @@ theorem mirror_squeeze (kind : UInt8) (n : Nat) {s : Talk C} {v : Array F128} {t
       simp only [hn, ↓reduceIte, hget]
       have hc : framed ⟨R, s.1.k, s.1.pending⟩ kind n = framed s.1 kind n := rfl
       simp [hc, Round.answers, view]
+
+theorem squeeze_size (kind : UInt8) (n : Nat) {s : Talk C} {v : Array F128} {t : Transcript} {c : C}
+    (h : go (Verity.Flock.Argument.Prover.squeeze ch kind n) s = .ok ((v, t), c)) : v.size = n := by
+  unfold Verity.Flock.Argument.Prover.squeeze go at h
+  by_cases hn : n = 0
+  · subst hn
+    cases h
+    rfl
+  · simp only [hn, ↓reduceIte] at h
+    simp only [StateT.run] at h
+    change StateT.run (_ >>= _) s.2 = _ at h
+    rw [StateT.run_bind] at h
+    cases e : (ch.round (framed s.1 kind n)).run s.2 with
+    | error _ => rw [e] at h; cases h
+    | ok r => rw [e] at h; cases h; simp
 
 theorem mirror_sample {s : Talk C} {v : F128} {t : Transcript} {c : C}
     (h : go (Verity.Flock.Argument.Prover.sample ch) s = .ok ((v, t), c)) : Mirrors Transcript.sample s.1 v t := by
@@ -197,21 +228,21 @@ theorem push_get_eq {α : Type} [Inhabited α] (a : Array α) (x : α) : (a.push
 at them and send each round's message on the folded tables; and wherever the proof's messages are the ones sent, the
 verifier's rounds from the claim `x` read them at the same coins and end at its fold. -/
 theorem rounds_mirror (p : Prover.Sumcheck T) (send : Prover.Sends) (v : Verifier.Sumcheck A)
-    (coordinates : Array F128) (P : _root_.Flock.Proof) (tb : T) (x : A) :
+    (coordinates vcoords : Array F128) (P : _root_.Flock.Proof) (tb : T) (x : A) :
     ∀ n (s : Prover.Talk C) res t c,
       Prover.go (steps (p.round ch send coordinates) n (tb, #[], #[])) s = .ok ((res, t), c) →
       res.2.1.size = n ∧ res.2.2.size = n ∧ res.1 = track p.fold (fun i => res.2.1[i]!) tb n ∧
       (∀ i < n, res.2.2[i]! = sentAt send p i (p.message i coordinates (track p.fold (fun i => res.2.1[i]!) tb i))) ∧
       ((∀ i < n, v.message P i = res.2.2[i]!) →
-        Mirrors (steps (v.round coordinates P) n (x, #[])) s.1
-          (claimAt v coordinates P (fun i => res.2.1[i]!) x n, res.2.1) t)
+        Mirrors (steps (v.round vcoords P) n (x, #[])) s.1
+          (claimAt v vcoords P (fun i => res.2.1[i]!) x n, res.2.1) t)
   | 0, s, res, t, c, h => by
     obtain ⟨rfl, rfl, -⟩ := go_pure_ok h
     exact ⟨rfl, rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _), fun _ => Mirrors.pure _ _⟩
   | n + 1, s, res, t, c, h => by
     rw [steps_succ] at h
     obtain ⟨mid, h₁, h⟩ := go_bind_ok h
-    obtain ⟨hc, hm, htb, hmsg, hmir⟩ := rounds_mirror p send v coordinates P tb x n s _ _ _ h₁
+    obtain ⟨hc, hm, htb, hmsg, hmir⟩ := rounds_mirror p send v coordinates vcoords P tb x n s _ _ _ h₁
     unfold Prover.Sumcheck.round at h
     obtain ⟨r, h₂, h⟩ := go_bind_ok h
     obtain ⟨rfl, rfl, -⟩ := go_pure_ok h
@@ -236,10 +267,10 @@ theorem rounds_mirror (p : Prover.Sumcheck T) (send : Prover.Sends) (v : Verifie
       unfold Verifier.Sumcheck.round
       rw [hn]
       refine (mirror_challenge ch h₂).bind ?_
-      have e : claimAt v coordinates P (fun i => (mid.1.1.2.1.push r.1.1)[i]!) x (n + 1) =
-          v.next n coordinates (claimAt v coordinates P (fun i => mid.1.1.2.1[i]!) x n)
+      have e : claimAt v vcoords P (fun i => (mid.1.1.2.1.push r.1.1)[i]!) x (n + 1) =
+          v.next n vcoords (claimAt v vcoords P (fun i => mid.1.1.2.1[i]!) x n)
             (sentAt send p n (p.message n coordinates mid.1.1.1)) r.1.1 := by
-        rw [claimAt, hlast, claimAt_congr v coordinates P x n hρ, hn]
+        rw [claimAt, hlast, claimAt_congr v vcoords P x n hρ, hn]
       rw [e]
       exact Mirrors.pure _ _
 
