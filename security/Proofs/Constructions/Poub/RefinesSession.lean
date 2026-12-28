@@ -38,27 +38,8 @@ theorem Fixed.trans {a b c : State} (h : Fixed a b) (k : Fixed b c) : Fixed a c 
 theorem Planned.fixed {held : P2Session.Held} {s s' : State} (h : Planned held s) (k : Fixed s s') : Planned held s' :=
   ⟨k.1.trans h.1, fun u x hx => h.2 u x (k.2 u ▸ hx)⟩
 
-theorem plans_modify (ws : Array Win) (u v : ℕ) (f : Win → Win) (hf : ∀ w, (f w).plans = w.plans) :
-    (ws.modify u f)[v]!.plans = ws[v]!.plans := by
-  rw [get!_modify]
-  split
-  · exact hf _
-  · rfl
-
-theorem plans_push (ws : Array Win) (w : Win) (hw : w.plans = #[]) (v : ℕ) : (ws.push w)[v]!.plans = ws[v]!.plans := by
-  rcases Nat.lt_trichotomy v ws.size with h | rfl | h
-  · rw [getElem!_pos (ws.push w) v (by simp; omega), getElem!_pos ws v h, Array.getElem_push_lt h]
-  · rw [getElem!_neg ws ws.size (by omega), getElem!_pos (ws.push w) ws.size (by simp), Array.getElem_push_eq, hw]
-    rfl
-  · rw [getElem!_neg ws v (by omega), getElem!_neg (ws.push w) v (by simp; omega)]
-
-theorem fixed_fail (s : State) (t : ℕ) (f : Failure) (a : Option (ℕ × ℕ)) : Fixed s (s.fail t f a).2 := by
-  refine ⟨rfl, fun u => ?_⟩
-  unfold State.fail
-  dsimp only
-  split
-  · exact plans_modify _ _ _ _ fun _ => rfl
-  · rfl
+theorem fixed_fail (s : State) (t : ℕ) (f : Failure) (a : Option (ℕ × ℕ)) : Fixed s (s.fail t f a).2 :=
+  ⟨rfl, read_fail (·.plans) (fun _ _ => rfl) s t f a⟩
 
 theorem fixed_of_fail {s s' : State} {t : ℕ} {f : Failure} {a : Option (ℕ × ℕ)} {r : Session.Result}
     (h : s.fail t f a = (r, s')) : Fixed s s' := by
@@ -77,7 +58,7 @@ theorem fixed_start {s s' : State} {now : ℕ} {r : Session.Result} (he : start 
   all_goals cases he
   all_goals first
     | exact .refl _
-    | exact ⟨rfl, plans_push _ _ rfl⟩
+    | exact ⟨rfl, read_push (·.plans) _ _ rfl⟩
 
 theorem fixed_boundary {s s' : State} {now : ℕ} {r : Session.Result} (he : boundary s now = (r, s')) : Fixed s s' := by
   unfold boundary State.releaseCoin at he
@@ -86,16 +67,16 @@ theorem fixed_boundary {s s' : State} {now : ℕ} {r : Session.Result} (he : bou
   all_goals cases he
   all_goals first
     | exact .refl _
-    | exact ⟨rfl, fun u => plans_modify _ _ _ _ fun _ => rfl⟩
-    | exact ⟨rfl, fun u => (plans_push _ _ rfl u).trans (plans_modify _ _ _ _ fun _ => rfl)⟩
+    | exact ⟨rfl, fun u => read_modify (·.plans) _ _ _ _ fun _ => rfl⟩
+    | exact ⟨rfl, fun u => (read_push (·.plans) _ _ rfl u).trans (read_modify (·.plans) _ _ _ _ fun _ => rfl)⟩
 
 theorem fixed_close {s s' : State} {t : ℤ} {now : ℕ} {r : Session.Result} (he : Session.close s t now = .ok (r, s')) :
     Fixed s s' := by
-  have hf : Fixed s (finalAt s t.toNat) := ⟨rfl, fun u => plans_modify _ _ _ _ fun _ => rfl⟩
+  have hf : Fixed s (finalAt s t.toNat) := ⟨rfl, fun u => read_modify (·.plans) _ _ _ _ fun _ => rfl⟩
   rcases close_cases he with ⟨w, -, rfl⟩ | ⟨f, -, rfl⟩ | ⟨ds, -, -, -, -, -, -, rfl⟩
   · exact .refl _
   · exact hf.trans (fixed_fail _ _ _ _)
-  · exact hf.trans ⟨rfl, fun u => plans_modify _ _ _ _ fun _ => rfl⟩
+  · exact hf.trans ⟨rfl, fun u => read_modify (·.plans) _ _ _ _ fun _ => rfl⟩
 
 theorem fixed_verifyBy (s : State) (t : ℤ) (check : Array (ℕ × ℕ) → Verdict) : Fixed s (verifyBy s t check).2 := by
   generalize hs : verifyBy s t check = q
@@ -107,7 +88,7 @@ theorem fixed_verifyBy (s : State) (t : ℤ) (check : Array (ℕ × ℕ) → Ver
   all_goals first
     | exact .refl _
     | exact fixed_fail _ _ _ _
-    | exact ⟨rfl, fun u => plans_modify _ _ _ _ fun _ => rfl⟩
+    | exact ⟨rfl, fun u => read_modify (·.plans) _ _ _ _ fun _ => rfl⟩
 
 theorem fixed_verify (size : ℕ) (held : P2Session.Held) (s : State) (t : ℤ) (line : ByteArray) :
     Fixed s (P2Session.verify size held s t line).2 := by
@@ -152,7 +133,7 @@ theorem receive_plans {s s' : State} {t i : ℤ} {root : ByteArray} {runs : Arra
         · right; rw [← e₂]; assumption
       · exact .inl (k₂.2 u ▸ hx)
   split at he
-  · exact key s₁ ⟨rfl, fun u => plans_modify _ _ _ _ fun _ => rfl⟩ rfl he
+  · exact key s₁ ⟨rfl, fun u => read_modify (·.plans) _ _ _ _ fun _ => rfl⟩ rfl he
   · split at he
     · cases he; exact of_fixed (fixed_fail _ _ _ _)
     · exact key s₀ (.refl _) rfl he

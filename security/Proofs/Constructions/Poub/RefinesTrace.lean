@@ -151,37 +151,15 @@ theorem split_mid : ∀ t < 6, toRoots t ++ (toOpenings t).drop (toRoots t).leng
 /-- `s'` has every window's roots of `s`, but perhaps window `t`'s. -/
 def RootsBut (t : ℕ) (s s' : State) : Prop := ∀ u : ℕ, u ≠ t → s'.windows[u]!.roots = s.windows[u]!.roots
 
-theorem roots_modify (ws : Array Win) (u v : ℕ) (f : Win → Win) (hf : ∀ w, (f w).roots = w.roots) :
-    (ws.modify u f)[v]!.roots = ws[v]!.roots := by
-  rw [get!_modify]
-  split
-  · exact hf _
-  · rfl
-
-theorem roots_push (ws : Array Win) (w : Win) (hw : w.roots = #[]) (v : ℕ) : (ws.push w)[v]!.roots = ws[v]!.roots := by
-  rcases Nat.lt_trichotomy v ws.size with h | rfl | h
-  · rw [getElem!_pos (ws.push w) v (by simp; omega), getElem!_pos ws v h, Array.getElem_push_lt h]
-  · rw [getElem!_neg ws ws.size (by omega), getElem!_pos (ws.push w) ws.size (by simp), Array.getElem_push_eq, hw]
-    rfl
-  · rw [getElem!_neg ws v (by omega), getElem!_neg (ws.push w) v (by simp; omega)]
-
-theorem roots_fail (s : State) (t : ℕ) (f : Failure) (a : Option (ℕ × ℕ)) (u : ℕ) :
-    (s.fail t f a).2.windows[u]!.roots = s.windows[u]!.roots := by
-  unfold State.fail
-  dsimp only
-  split
-  · exact roots_modify _ _ _ _ fun _ => rfl
-  · rfl
-
 theorem roots_of_fail {s s' : State} {t : ℕ} {f : Failure} {a : Option (ℕ × ℕ)} {r : Session.Result}
     (h : s.fail t f a = (r, s')) (u : ℕ) : s'.windows[u]!.roots = s.windows[u]!.roots := by
-  have := roots_fail s t f a u
+  have := read_fail (·.roots) (fun _ _ => rfl) s t f a u
   rwa [h] at this
 
 theorem roots_p2fail (s : State) (u : ℕ) : (P2Session.fail s).2.windows[u]!.roots = s.windows[u]!.roots := by
   unfold P2Session.fail
   split
-  · exact roots_fail _ _ _ _ _
+  · exact read_fail (·.roots) (fun _ _ => rfl) _ _ _ _ _
   · rfl
 
 theorem roots_start {s s' : State} {now : ℕ} {r : Session.Result} (he : start s now = (r, s')) (u : ℕ) :
@@ -191,7 +169,7 @@ theorem roots_start {s s' : State} {now : ℕ} {r : Session.Result} (he : start 
   all_goals cases he
   all_goals first
     | rfl
-    | exact roots_push _ _ rfl _
+    | exact read_push (·.roots) _ _ rfl _
 
 theorem roots_boundary {s s' : State} {now : ℕ} {r : Session.Result} (he : boundary s now = (r, s')) (u : ℕ) :
     s'.windows[u]!.roots = s.windows[u]!.roots := by
@@ -201,8 +179,8 @@ theorem roots_boundary {s s' : State} {now : ℕ} {r : Session.Result} (he : bou
   all_goals cases he
   all_goals first
     | rfl
-    | exact roots_modify _ _ _ _ fun _ => rfl
-    | exact (roots_push _ _ rfl u).trans (roots_modify _ _ _ _ fun _ => rfl)
+    | exact read_modify (·.roots) _ _ _ _ fun _ => rfl
+    | exact (read_push (·.roots) _ _ rfl u).trans (read_modify (·.roots) _ _ _ _ fun _ => rfl)
 
 theorem roots_receive {s s' : State} {t : ℕ} {i : ℤ} {root : ByteArray} {runs : Option (Array (ℤ × ℤ))} {st : Option ℤ}
     {now : ℕ} {r : Session.Result} (he : receive s t i root runs none st now = (r, s')) : RootsBut t s s' := by
@@ -213,7 +191,7 @@ theorem roots_receive {s s' : State} {t : ℕ} {i : ℤ} {root : ByteArray} {run
   split at he
   · cases he; rfl
   split at he
-  · cases he; exact roots_fail _ _ _ _ _
+  · cases he; exact read_fail (·.roots) (fun _ _ => rfl) _ _ _ _ _
   change (have s := s; _) = _ at he
   extract_lets s₀ jp s₁ at he
   have key : ∀ s₂ : State, s₂.windows[u]!.roots = s.windows[u]!.roots → s₂.filling = t → jp () s₂ = (r, s') →
@@ -230,9 +208,9 @@ theorem roots_receive {s s' : State} {t : ℕ} {i : ℤ} {root : ByteArray} {run
       rw [get!_modify, ite_eq_right (fun h => hu (h.1.symm.trans e₂))]
       exact k₂
   split at he
-  · exact key s₁ (roots_modify _ _ _ _ fun _ => rfl) (Int.toNat_natCast t) he
+  · exact key s₁ (read_modify (·.roots) _ _ _ _ fun _ => rfl) (Int.toNat_natCast t) he
   · split at he
-    · cases he; exact roots_fail _ _ _ _ _
+    · cases he; exact read_fail (·.roots) (fun _ _ => rfl) _ _ _ _ _
     · rename_i hno
       refine key s₀ rfl ?_ he
       simp only [Bool.or_eq_true, not_or, bne_iff_ne, ne_eq, not_not] at hno
@@ -481,13 +459,6 @@ def windowsAfter (m : ℕ) : P2RunSpec.Kind → Option ℕ
 /-- What a request leaves of each window but its roots: the challenge and whether its boundary has passed. -/
 def edge (w : Win) : ByteArray × Option ℕ := (w.challenge, w.boundaryNs)
 
-theorem edge_modify (ws : Array Win) (u v : ℕ) (f : Win → Win) (hf : ∀ w, edge (f w) = edge w) :
-    edge (ws.modify u f)[v]! = edge ws[v]! := by
-  rw [get!_modify]
-  split
-  · exact hf _
-  · rfl
-
 /-- `s'` has `s`'s windows' edges, and has failed where `s` has. -/
 def EdgeKept (s s' : State) : Prop :=
   s'.windows.size = s.windows.size ∧ s'.params = s.params ∧ (s'.failed = none → s.failed = none) ∧
@@ -509,9 +480,7 @@ theorem edge_fail (s : State) (t : ℕ) (f : Failure) (a : Option (ℕ × ℕ)) 
   refine ⟨?_, rfl, fun h => ?_, fun u => ?_⟩
   · unfold State.fail; dsimp only; split <;> simp
   · unfold State.fail at h; simp at h
-  · unfold State.fail; dsimp only; split
-    · exact edge_modify _ _ _ _ fun _ => rfl
-    · rfl
+  · exact read_fail edge (fun _ _ => rfl) _ _ _ _ _
 
 theorem edge_of_fail {s s' : State} {t : ℕ} {f : Failure} {a : Option (ℕ × ℕ)} {r : Session.Result}
     (h : s.fail t f a = (r, s')) : EdgeKept s s' := by
@@ -543,9 +512,9 @@ theorem edge_receive {s s' : State} {t i : ℤ} {root : ByteArray} {runs : Optio
       | (with_reducible have k₃ := edge_of_fail hj
          exact k₂.trans k₃)
       | cases hj
-    all_goals exact k₂.trans ⟨by simp, rfl, id, fun u => edge_modify _ _ _ _ fun _ => rfl⟩
+    all_goals exact k₂.trans ⟨by simp, rfl, id, fun u => read_modify edge _ _ _ _ fun _ => rfl⟩
   split at he
-  · exact key s₁ ⟨by simp only [s₁, Array.size_modify]; rfl, rfl, id, fun u => edge_modify _ _ _ _ fun _ => rfl⟩ he
+  · exact key s₁ ⟨by simp only [s₁, Array.size_modify]; rfl, rfl, id, fun u => read_modify edge _ _ _ _ fun _ => rfl⟩ he
   · split at he
     · cases he; exact edge_fail _ _ _ _
     · exact key s₀ (.refl _) he
@@ -553,11 +522,11 @@ theorem edge_receive {s s' : State} {t i : ℤ} {root : ByteArray} {runs : Optio
 theorem edge_close {s s' : State} {t : ℤ} {now : ℕ} {r : Session.Result} (he : Session.close s t now = .ok (r, s')) :
     EdgeKept s s' := by
   have hf : EdgeKept s (finalAt s t.toNat) :=
-    ⟨by simp [finalAt], rfl, id, fun u => edge_modify _ _ _ _ fun _ => rfl⟩
+    ⟨by simp [finalAt], rfl, id, fun u => read_modify edge _ _ _ _ fun _ => rfl⟩
   rcases close_cases he with ⟨w, -, rfl⟩ | ⟨f, -, rfl⟩ | ⟨ds, -, -, -, -, -, -, rfl⟩
   · exact .refl _
   · exact hf.trans (edge_fail _ _ _ _)
-  · exact hf.trans ⟨by simp [sampleAt], rfl, id, fun u => edge_modify _ _ _ _ fun _ => rfl⟩
+  · exact hf.trans ⟨by simp [sampleAt], rfl, id, fun u => read_modify edge _ _ _ _ fun _ => rfl⟩
 
 theorem edge_verify (size : ℕ) (s : State) (t : ℤ) (line : ByteArray) :
     EdgeKept s (P2Session.verify size held s t line).2 := by
@@ -575,7 +544,7 @@ theorem edge_verify (size : ℕ) (s : State) (t : ℤ) (line : ByteArray) :
       | cases hs
     all_goals first
       | exact .refl _
-      | exact ⟨by simp, rfl, id, fun u => edge_modify _ _ _ _ fun _ => rfl⟩
+      | exact ⟨by simp, rfl, id, fun u => read_modify edge _ _ _ _ fun _ => rfl⟩
 
 theorem challenged_push {s : State} {m : ℕ} (hp : s.params.windows = 6) (h1 : s.windows.size = m)
     (h2 : ∀ u < m, s.windows[u]!.challenge = chop (κ.challenge u)) (h3 : ∀ u < m, s.windows[u]!.boundaryNs.isSome)

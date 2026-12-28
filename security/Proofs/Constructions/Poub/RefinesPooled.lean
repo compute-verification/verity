@@ -82,13 +82,6 @@ section
 
 variable (S : PoUB.Scheme) (D : PoUB.Session) (σ : Rounds.Execution.Strategy) (Cs : List (List ℕ)) (μ : ℕ → ℕ → ℝ)
 
-/-- **The sampler's miss share on the coins `C`**: a set of `w` of a window's `U` receipts, and every number from `U` on,
-is missed at no more than `μ U w` of them. -/
-def Misses (C : List ℕ) : Prop :=
-  ∀ U ≤ D.cap, ∀ bad : ℕ → Prop, (∀ u, U ≤ u → bad u) →
-    (Verity.hits C (fun c => ∀ u ∈ S.sample (PoUB.read S c) U D.samples, ¬ bad u) : ℝ) ≤
-      μ U (Verity.hits (List.range U) bad) * C.length
-
 /-- Window `t` of a run passes, on the coin the attester drew. -/
 def Passes (v : List ℕ) (t : ℕ) : Prop :=
   PoUB.windowOk S D t (PoUB.windowOf S D σ v t) = true ∧
@@ -227,67 +220,6 @@ theorem pooled_count (pos : ∀ U w, 0 ≤ μ U w) (long : Cs.length = 2 * D.win
   exact inv_anti₀ (Finset.prod_pos fun t ht => positive t (Finset.mem_range.1 ht)) small
 
 end
-
-/-! ## The deployed sampler's miss share -/
-
-/-- The miss share of the deployed draw: `d = min(1024, U)` distinct receipts, each of the `U - w` right ones. -/
-noncomputable def missShare (U w : ℕ) : ℝ :=
-  if min 1024 U ≤ U - w then (((U - w : ℕ) : ℝ) / U) ^ min 1024 U else 0
-
-theorem missShare_nonneg (U w : ℕ) : 0 ≤ missShare U w := by
-  unfold missShare
-  split <;> positivity
-
-theorem choose_le_share {U w : ℕ} (le : w ≤ U) :
-    ((U - w).choose (min 1024 U) : ℝ) / (U.choose (min 1024 U) : ℝ) ≤ missShare U w := by
-  unfold missShare
-  split
-  · rename_i h
-    rcases Nat.eq_zero_or_pos U with rfl | hU
-    · simp
-    · exact_mod_cast NNReal.coe_le_coe.2
-        (Spot.Sampling.SamplingDesign.choose_div_le_pow (n := U) (m := w) (k := min 1024 U) (min_le_right _ _) hU)
-  · rename_i h
-    rw [Nat.choose_eq_zero_of_lt (by omega)]
-    simp
-
-/-- **The deployed draw misses a set at no more than its miss share.** COUNT over the closing words; no assumption. -/
-theorem sampler_misses (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoUB.Session) (samples : D.samples = 1024) :
-    Misses (scheme reg plan width) D missShare closingWords := by
-  classical
-  intro U _ bad out
-  set W := (Finset.range U).filter bad with hW
-  rw [hits_range U, ← hW]
-  have hsub : W ⊆ Finset.range U := Finset.filter_subset _ _
-  have hle : W.card ≤ U := by simpa using Finset.card_le_card hsub
-  have hword : (2 : ℕ) ^ (8 * COIN) = 256 ^ COIN := by rw [pow_mul]; norm_num
-  let Q : ByteArray → Prop := fun b => ∃ us read,
-    Spot.Draw.sampleUnits (.subset (min 1024 U)) U b = .ok (us, read) ∧ ∀ u ∈ W, u ∉ us
-  have hmiss : Verity.hits closingWords
-      (fun n => ∀ u ∈ (scheme reg plan width).sample (PoUB.read (scheme reg plan width) n) U D.samples, ¬ bad u) ≤
-      Verity.hits (List.range (256 ^ COIN)) fun n => Q (coinOf n) := by
-    unfold closingWords
-    rw [hword]
-    refine PoUB.hits_mem _ _ _ fun n hn h => ?_
-    have hr : PoUB.read (scheme reg plan width) n = n :=
-      PoUB.unword_word (8 * COIN) n (hword ▸ List.mem_range.1 hn)
-    rw [hr, scheme_sample, samples] at h
-    cases hd : Spot.Draw.sampleUnits (.subset (min 1024 U)) U (coinOf n) with
-    | error w =>
-      have : draws n U 1024 = [U] := by unfold draws; rw [hd]
-      rw [this] at h
-      exact absurd (out U le_rfl) (h U (by simp))
-    | ok x =>
-      obtain ⟨us, read⟩ := x
-      rw [draws_ok hd] at h
-      exact ⟨us, read, hd, fun u hu hm => h u (by simpa using hm) (Finset.mem_filter.1 hu).2⟩
-  have hp : Claims.Pr (fun src : Fin COIN → Fin 256 => Q (Properties.Spot.bytesOf src)) ≤ missShare U W.card :=
-    ((Properties.Spot.SecurityProofs.one_bound U W hsub COIN).1 _ (min_le_right _ _)).trans (choose_le_share hle)
-  have hlen : closingWords.length = 256 ^ COIN := by unfold closingWords; rw [List.length_range, hword]
-  rw [hlen]
-  refine (Nat.cast_le.2 hmiss).trans ?_
-  rw [hits_words]
-  exact mul_le_mul_of_nonneg_right hp (Nat.cast_nonneg _)
 
 /-! ## The deployed credit -/
 

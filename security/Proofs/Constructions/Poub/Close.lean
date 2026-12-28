@@ -7,6 +7,7 @@ import Properties.Pous.MemoryAttester
 /-!
 # PoUB (P2): the close is the attester's, or a forgery or a collision
 
+`ops_of_close`: an accepted log's requests are those of a log the attester closed, or the log holds a `CloseBreak`.
 `coin_of_close`: a coin an accepted log releases at a window's close is the attester's, or the log holds a `CloseBreak`: an
 LMS forgery, or a SHA-512 collision between what the two closes hash. The close signs the lines' bytes; `Decode.lean` ties
 them to the requests the replay reads.
@@ -154,14 +155,12 @@ theorem close_ok {p : Params} {head : ByteArray} {e : Evidence} (h : closeRefusa
       rw [hm] at hv
       exact ⟨hI, m, by rw [P2Close.closeMessage, h2]; exact hm, σ, hσ, hv⟩
 
-/-- **A released coin is the challenger's, or the close is broken**: where the close test passes and the challenger is
-faithful under the close's key, every coin the log releases at a close is its coin, or there is a `CloseBreak`. -/
-theorem coin_of_close {p : Params} {c : Commitment} {e : Evidence} {S : Closes} {coins : Fin 6 → ByteArray}
-    (hd : Decoded e.log)
-    (hf : ∀ x ∈ S e.close.publicKey, Decoded x.2 ∧
-      ∀ (t : Fin 6) now coin, (∃ l ∈ x.2, l.op = .event (.close t now) (some coin)) → coin = coins t)
-    (hr : closeRefusal Lms.deployed p (headOf p c) e = none) (hb : ¬ CloseBreak p c S e) :
-    ∀ (t : Fin 6) coin, Released e t coin → coin = coins t := by
+/-- **An accepted log is one its key's signer closed, or the close is broken**: where the close test passes and every log
+closed under the close's key is of decoded lines, one of those logs has this log's requests, or there is a `CloseBreak`. -/
+theorem ops_of_close {p : Params} {c : Commitment} {e : Evidence} {S : Closes} (hd : Decoded e.log)
+    (hS : ∀ x ∈ S e.close.publicKey, Decoded x.2) (hr : closeRefusal Lms.deployed p (headOf p c) e = none)
+    (hb : ¬ CloseBreak p c S e) :
+    ∃ x ∈ S e.close.publicKey, e.log.toList.map (·.op) = x.2.toList.map (·.op) := by
   classical
   obtain ⟨htr, hlines, hchain, hI, m, hm, hv⟩ := close_ok hr
   have hs : ∃ x ∈ S e.close.publicKey, closeMessageOf (e.close.publicKey.extract 0 16) p.session x.1 x.2 = .ok m :=
@@ -178,17 +177,24 @@ theorem coin_of_close {p : Params} {c : Commitment} {e : Evidence} {S : Closes} 
   rotate_left
   · exact absurd (hc.mono (fun _ => .inl) fun _ => .inl) hnc
   obtain ⟨-, hl⟩ := List.cons.inj hl
-  intro t coin ⟨now, l, hl0, hop⟩
-  obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.1 hl0
-  have hlen : e.log.size = log'.size := by simpa using congrArg List.length hl
-  have hb' : e.log[i].bytes = log'[i].bytes := by
-    have := congrArg (·[i]?) hl
-    simp only [List.getElem?_map, Array.getElem?_toList, Array.getElem?_eq_getElem hi,
-      Array.getElem?_eq_getElem (hlen ▸ hi : i < log'.size), Option.map_some, Option.some.injEq] at this
-    exact this
-  obtain ⟨j, hs, hj⟩ := hd _ (Array.getElem_mem hi)
-  have hm2 := Array.getElem_mem (hlen ▸ hi : i < log'.size)
-  obtain ⟨j', hs', hj'⟩ := (hf _ hx).1 _ hm2
-  exact (hf _ hx).2 t now coin ⟨_, hm2, (op_of_bytes hs' hs hj' hj hb'.symm).trans hop⟩
+  refine ⟨_, hx, List.ext_getElem (by simpa using congrArg List.length hl) fun i h1 h2 => ?_⟩
+  have hb' := List.getElem_of_eq hl (by simpa using h1 : i < (e.log.toList.map (·.bytes)).length)
+  simp only [List.getElem_map] at hb' ⊢
+  obtain ⟨j, hs, hj⟩ := hd _ (Array.mem_toList_iff.1 (List.getElem_mem (by simpa using h1)))
+  obtain ⟨j', hs', hj'⟩ := hS _ hx _ (Array.mem_toList_iff.1 (List.getElem_mem (by simpa using h2)))
+  exact op_of_bytes hs hs' hj hj' hb'
+
+/-- **A released coin is the challenger's, or the close is broken**: where the close test passes and the challenger is
+faithful under the close's key, every coin the log releases at a close is its coin, or there is a `CloseBreak`. -/
+theorem coin_of_close {p : Params} {c : Commitment} {e : Evidence} {S : Closes} {coins : Fin 6 → ByteArray}
+    (hd : Decoded e.log)
+    (hf : ∀ x ∈ S e.close.publicKey, Decoded x.2 ∧
+      ∀ (t : Fin 6) now coin, (∃ l ∈ x.2, l.op = .event (.close t now) (some coin)) → coin = coins t)
+    (hr : closeRefusal Lms.deployed p (headOf p c) e = none) (hb : ¬ CloseBreak p c S e) :
+    ∀ (t : Fin 6) coin, Released e t coin → coin = coins t := by
+  obtain ⟨x, hx, ops⟩ := ops_of_close hd (fun x hx => (hf x hx).1) hr hb
+  intro t coin ⟨now, l, hl, hop⟩
+  obtain ⟨l', hl', e'⟩ := List.mem_map.1 (ops ▸ List.mem_map_of_mem (f := (·.op)) (Array.mem_toList_iff.2 hl))
+  exact (hf x hx).2 t now coin ⟨l', Array.mem_toList_iff.1 hl', e'.trans hop⟩
 
 end Verity.Constructions.Poub

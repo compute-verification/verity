@@ -4,6 +4,7 @@ import Proofs.Poub.RemoteHeld.RawSample
 import Proofs.Poub.RemoteHeld.SketchP2
 import Proofs.Properties.Poub.Remote.Bisect
 import Proofs.Properties.Poub.Remote.Pooled
+import Proofs.Properties.Poub.Remote.Sample
 import Proofs.Flock.Bridge.Spec.Hm96
 import Proofs.Flock.Bridge.Spec.Row
 import Proofs.Flock.Soundness.Discharge.Exec.SamplingDesignSample
@@ -202,6 +203,38 @@ theorem leaf_accepts {seed : ByteArray} {plan : Plan} {root : ByteArray} {q : Na
   · show (bs o.leafSalt).length = _
     rw [bs_length, hs]; rfl
 
+/-! ## What a request leaves of the windows -/
+
+section
+
+variable {α : Type} (g : Win → α)
+
+/-- What `g` reads of the windows stays where the window changed keeps it. -/
+theorem read_modify (ws : Array Win) (u v : Nat) (f : Win → Win) (hf : ∀ w, g (f w) = g w) :
+    g (ws.modify u f)[v]! = g ws[v]! := by
+  rw [get!_modify]
+  split
+  · exact hf _
+  · rfl
+
+/-- What `g` reads of the windows stays where the window added reads as no window does. -/
+theorem read_push (ws : Array Win) (w : Win) (hw : g w = g default) (v : Nat) : g (ws.push w)[v]! = g ws[v]! := by
+  rcases Nat.lt_trichotomy v ws.size with h | rfl | h
+  · rw [getElem!_pos (ws.push w) v (by simp; omega), getElem!_pos ws v h, Array.getElem_push_lt h]
+  · rw [getElem!_neg ws ws.size (by omega), getElem!_pos (ws.push w) ws.size (by simp), Array.getElem_push_eq, hw]
+  · rw [getElem!_neg ws v (by omega), getElem!_neg (ws.push w) v (by simp; omega)]
+
+/-- A refusal changes a window's verdict alone. -/
+theorem read_fail (hg : ∀ w v, g { w with verdict := v } = g w) (s : Session.State) (t : Nat) (f : Failure)
+    (a : Option (Nat × Nat)) (u : Nat) : g (s.fail t f a).2.windows[u]! = g s.windows[u]! := by
+  unfold State.fail
+  dsimp only
+  split
+  · exact read_modify g _ _ _ _ fun _ => hg _ _
+  · rfl
+
+end
+
 /-! ## (b) The sampling bound for the run -/
 
 /-- The pass and position of receipt `u` of a window whose passes have lengths `ls`, as `receiptSample` places it. -/
@@ -220,7 +253,8 @@ def Shown (reg : P2.Registration) (e : P2Protocol.Evidence) (s : Session.State) 
   (∃ os, Presented e t os ∧ o ∈ os) ∧ Opens reg ((s.record t).seedOf (place (lengths s t) u).1)
     (s.record t).passes[(place (lengths s t) u).1]! (place (lengths s t) u).1 (place (lengths s t) u).2 o
 
-/-- A prover's strategy: the signed log it leaves at each value of the coins. -/
+/-- A prover's strategy: the signed log it leaves at each value of the coins. Not Core's `Strategy`, which answers messages:
+this is what any play leaves, so the sampling bound needs no message order beyond `LiveRun`. -/
 abbrev Strategy (κ : Nat) (X : Type) := SampleCoins 6 κ X → P2Protocol.Evidence
 
 variable {κ m : Nat} {X : Type} {p : P2Protocol.Params} {c : P2Protocol.Commitment} {blocks : Nat → ByteArray}
@@ -385,26 +419,8 @@ theorem leaf_small {leaf y : ByteArray} {q n : Nat} (h : leafReceipt leaf q n = 
 
 /-- The draw's units are of its population. -/
 theorem sample_lt {k n : Nat} {src : ByteArray} {us : Array Nat} {read u : Nat}
-    (h : Spot.Draw.sampleUnits (.subset k) n src = .ok (us, read)) (hu : u ∈ us) : u < n := by
-  unfold Spot.Draw.sampleUnits at h
-  cases hw : (Flock.Draw.drawWith (fun _ need => Spot.Draw.take src need) (.subset k) n).run 0 with
-  | error w => rw [hw] at h; cases h
-  | ok x =>
-    obtain ⟨_ | d, r⟩ := x <;> rw [hw] at h <;> cases h
-    unfold Flock.Draw.drawWith at hw
-    dsimp only at hw
-    rw [StateT.run_bind] at hw
-    cases ho : (Flock.Draw.onWith (fun need => Spot.Draw.take src need) (2 * k * Flock.Draw.width n + 64)
-        (Flock.Draw.subset k n)).run 0 with
-    | error w => rw [ho] at hw; cases hw
-    | ok y =>
-      obtain ⟨v, r'⟩ := y
-      obtain ⟨_, D, rfl, -, -, -, hD, -⟩ := Properties.Spot.SecurityProofs.onWith_take src _ (by omega) _ 0 _ _ ho
-      rw [ho] at hw
-      cases hw
-      obtain ⟨π, hk, hπ, hm⟩ := FlockSoundness.Discharge.Exec.subset_spec hD
-      obtain ⟨i, hi, rfl⟩ := (hm u).1 hu
-      exact hπ i (by omega)
+    (h : Spot.Draw.sampleUnits (.subset k) n src = .ok (us, read)) (hu : u ∈ us) : u < n :=
+  (sampleUnits_subset_spec h).2.2 u (Array.mem_toList_iff.2 hu)
 
 /-- **An audited window's draw opens**: the coins its close released draw its receipts, one or more, each `Shown`. -/
 theorem Audited.shown {e : P2Protocol.Evidence} {s : Session.State} {t : Nat} (h : Audited c.held.reg e s t) :

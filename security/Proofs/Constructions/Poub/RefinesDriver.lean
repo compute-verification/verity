@@ -36,7 +36,8 @@ structure Coins where
   close : ℕ → ByteArray
 
 /-- **Any deployed prover**: its next line, from every line the attester has sent it. `clock` is the attester's clock at
-the next event it logs: when a message arrives is the prover's to choose, so it is any function of the same lines. -/
+the next event it logs: when a message arrives is the prover's to choose, so it is any function of the same lines. Not
+Core's `Strategy`, which has no clock; `induce` makes it one. -/
 structure Prover where
   reply : List ByteArray → ByteArray
   clock : List ByteArray → ℕ
