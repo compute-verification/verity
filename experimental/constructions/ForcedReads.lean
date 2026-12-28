@@ -8,6 +8,7 @@ import constructions.ForcedReads.Valley
 import constructions.ForcedReads.Figures
 import constructions.ForcedReads.Writers
 import constructions.ForcedReads.Complete
+import constructions.ForcedReads.Satisfiable
 
 /-! # Forced memory reads
 
