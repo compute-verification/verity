@@ -52,8 +52,18 @@ values Policy reads are the log's (`DocketLogged`).
 then gives that two references to one entry, in any two runs with that setup, read one value. The first missing
 hypothesis is `reads`; Policy's `registered_of_opened` is the step that would give it, from openings. For the run Policy
 checks, `DocketLogged` is missing too: Policy reads its values from a docket, which the deployed lists take from the
-prover's statement (`Core.Remote.policyTakes`), and no deployed check compares that docket with a log. The check is not
-yet a graph.
+prover's statement (`Core.Remote.policyTakes`), and no deployed check compares that docket with a log.
+
+The check is not yet a graph. It needs one of Core's with two inputs, `Graph I 2`:
+* Input 0 is the whole log, sent by the developer at setup. Input 1 is a period's declaration, sent after it. Both come
+  before the first challenge of any child. The head alone is not enough: the check folds the entries.
+* One turn of the verifier's, a `test` on both. It decodes the log and asks `accepted`; decodes the declaration as
+  Policy's case and asks its check; and, for each value `V` under root `R` that the docket's first record registers,
+  looks in the log's view for a θ entry with that `V` and `R`. That comparison is `DocketLogged`, which has no
+  executable form yet.
+* `Rounds.policyCheck` lacks the first input: its test reads the declaration alone, and `Rounds.period` hands each child
+  only that one message. Without changing Core, the declaration can carry the log and `policyCheck`'s test can do all of
+  this. Setup is then the log read out of the declaration, and `registeredAtSetup_of` takes it so.
 
 ## Findings
 

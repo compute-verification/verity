@@ -62,8 +62,21 @@ memory is empty; that a tier not declared was wiped; or anything after the one w
 ## (iii) How Verity uses it
 
 No theorem of Core's reads these results. The first missing hypothesis is a bound on the server's egress `E`: the list
-measures none, and the counted wipe needs `onlyWayOut`, that the one counted link is the only way out. The check is not
-yet a graph.
+measures none, and the counted wipe needs `onlyWayOut`, that the one counted link is the only way out.
+
+The check is not yet a graph. It has three parties: the prover, the memory attester and the verifier. `Rounds.pous` is
+closest: with the fill as its input 0, its probes are the wipe's reads, each a challenge, a reply and a timed test by
+the attester. It lacks:
+* two turns before the probes: the attester sends the fill, and the prover receives and acknowledges it. `pous` shows
+  its input 0 to the attester alone;
+* the messages `verify` reads: the attester's commitment before the first read, its signed record to the prover, the
+  evidence the prover relays, the attester's openings, and the verifier's test on them. In `pous` the attester's bit
+  goes straight to the verifier, unsigned;
+* a stop after a late answer: `pous` sends every challenge;
+* any limit on what the prover keeps. Core's `Strategy` answers from everything it was delivered, the fill included, so
+  one passes every read whatever else it keeps. The server's half of `Faithful` would have to restrict the strategies.
+
+The counted wipe also needs a fourth party, the network attester, whose two marks enclose the fill and the reads.
 
 ## Findings
 
