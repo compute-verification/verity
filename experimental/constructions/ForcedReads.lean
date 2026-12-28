@@ -1,6 +1,7 @@
 import constructions.ForcedReads.Instance
 import constructions.ForcedReads.Numbers
 import constructions.ForcedReads.Open
+import constructions.ForcedReads.Valley
 import constructions.ForcedReads.Writers
 
 /-! # Forced memory reads
@@ -10,7 +11,7 @@ E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s
 The run is P passes, each closed by its own sample coin, which opens some of its reads; P, each pass's
 events and the widths are declared. The audit wants traffic in every pass. Order: Codec, Protocol, Honest,
 Expiry, Sound, Count, Staged, Encoding, Scripted, Device, Rules, Seeds, Join, Writers, Passes, Headline,
-Numbers, Instance, Open.
+Valley, Numbers, Instance, Open.
 
 ## (i) What is fixed before what
 
@@ -42,8 +43,9 @@ salt, a read's block or digest; earlier writes and re-keys are restated at the h
 `upTo`); it keeps all it gets until the pass ends. With d the distinct credited pairs a pass's reads
 name, the executions on which the run is accepted, no collision of the commitment opened, although in
 SOME pass the device loads fewer than K·d − space − b·F − (a·(R + #opens) + K·e + s) bits, or a pass's
-seeds clash, repeat an earlier pass's or are called before their read is named (`runShort`) are at most a share
-P·[(1 − (e+1)/R)^t·(1 + R^t/coins) + R/D + (R+1)·2^-s + R·(2^a + R·P)/Z]. b·F: bits of forward answers;
+seeds clash, repeat an earlier pass's or are called, in the pass or an earlier one, before their read
+is named (`runShort`) are at most a share
+P·[(1 − (e+1)/R)^t·(1 + R^t/coins) + R/D + (R+1)·2^-s + R·P·(2^a + R)/Z]. b·F: bits of forward answers;
 a = log2 of the steps a pass; #opens: the pairs decoded; K·e: the reads missed. By kind:
 - hardware: the state outside the audited memory is `space` bits at each pass boundary; the device
   learns of the memory only by loads, decode calls and at most F forward calls a pass;
@@ -51,8 +53,8 @@ a = log2 of the steps a pass; #opens: the pairs decoded; K·e: the reads missed.
   words fixed at m of them leave a share 2^-Km), and a decode call away from the pair's word is answered
   by a function fixed outside the count; error (R+1)·2^-s a pass; argued: the rest tells no more (iii.2);
 - idealized primitive, H a random function: R/D for its digests (`digests_need_encodings`) and
-  R·(2^a + R·P)/Z for its seeds (`early_rare`, `clash_rare`, `reused_rare`), a pass; off them a device's
-  answers at a seed of no other pass's read are the verifier's H (`answers_are_hashRun`; else iii.1);
+  R·P·(2^a + R)/Z for its seeds (`early_rare`, `clash_rare`, `reused_rare`), a pass; off them a device's
+  answers are the verifier's H but at an earlier pass's read's seed (`answers_are_hashRun`; iii.1);
 - no assumption, the sample of t reads, error (1 − (e+1)/R)^t·(1 + R^t/coins) a pass (`sampled_any`),
   the only bound on a read not opened. A break returned: a collision opened (`opensCollision`);
 - on the data (`fixed`): in each pass, a decode of a pair of `opens` returns the same over the family.
@@ -81,9 +83,9 @@ most `space` + 3.05% of memory at K = 2^18, E = 4.5 s, period 18 s (`valley_bits
 
 A developer declares P and the events; the memory audit credits, each pass, K·(credited pairs read) −
 space − b·F − slack bits of traffic (`period_forces`, `Numbers.valleys`). Open:
-1. `OtherSeeds`: at another pass's seed a device is answered by H0, where the run's H is that read's
-   digest at its encoding. At an earlier seed the run's H would tell it whether a guessed word is that
-   encoding; the count covers that only as a load, b bits a query (argued). A later seed: not counted.
+1. `OtherSeeds`: at an earlier pass's seed a device is answered by H0, where the run's H is that
+   read's digest at its encoding: the run's H would tell it whether a guessed word is that encoding;
+   the count covers that only as a load, b bits a query (argued, not proved; statement in `Open`).
 2. Decode. (a) `YoungDecodes`: a decode of a block not yet credited is a load here, K bits charged; to
    prove, for data that is a word: it pays for itself. (b) `Search`: t decode calls name a key's hidden
    word on a share at most t/(q − t) (`decoded_true`), for the true inverse.
