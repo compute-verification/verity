@@ -141,6 +141,7 @@ theorem sessionFw_same {host : ℕ → ℕ → ℕ → Array F128} {stop : ℕ �
     have hm : (Array.mapM (fun st => (monadLift (Zk.schedule st.wideLeaf st.m) : PS (Schedule × Nat)))
         #[Setup.ofCircuit st]) = (fun v => #[v]) <$> (monadLift (Zk.schedule st.wideLeaf st.m) : PS _) := by
       simp [Setup.ofCircuit]
+      rfl
     rw [hm, map_eq_pure_bind] at e₀
     obtain ⟨v, l₁, e1, e2⟩ := JsonRT.go_bind_ok e₀
     rw [JsonRT.monadLift_go] at e1
@@ -170,17 +171,19 @@ theorem sessionFw_same {host : ℕ → ℕ → ℕ → Array F128} {stop : ℕ �
       ZkServer.Finish.commit0 ((#[v] : Array (Schedule × ℕ))[i]!.1.levels.getD 0 default)
         (#[v] : Array (Schedule × ℕ))[i]!.2 (linkIn tape (#[Setup.ofCircuit st] : Array Setup)[i]!
           (#[packed tr (Setup.ofCircuit st).m] : Array (Array F128))[i]! i)) = #[cm] := by
+    rw [show Array.range (#[Setup.ofCircuit st] : Array Setup).size = #[0] from rfl]
     simp [hcm]
-  rw [hcmF]
+  have hroot : (#[cm] : Array ZkServer.Finish.Commit).map (fun c => ZkServer.Finish.flat c.cap) =
+      (#[cm.toC] : Array Commit).map fun c => flat c.cap := by
+    simp [ZkServer.Finish.flat_eq, ZkServer.Finish.Commit.toC_cap]
+  rw [hcmF, hroot]
   refine Same.bind (.of_eq rfl) fun c1 l₀ e₁ _ => ?_
   have hl₀ : l₀.size = 1 := by
-    have e : ((asksFw resp).link (#[cm].map fun c => ZkServer.Finish.flat c.cap)
-      ((#[Setup.ofCircuit st] : Array Setup).map fun _ => ByteArray.empty)).go #[] =
-      (.ok (coinOf (resp 0)), #[].push (linkBody [ZkServer.Finish.flat cm.cap] [ByteArray.empty])) := rfl
+    have e : ∀ a b, ((asksFw resp).link a b).go #[] =
+      (.ok (coinOf (resp 0)), #[].push (linkBody a.toList b.toList)) := fun _ _ => rfl
     rw [e] at e₁
     rw [← (Prod.mk.inj e₁).2]
     rfl
-  dsimp only
   set pts := (Array.range spec.points).map fun p => (Array.range spec.mPts).map fun j => c1 (p * spec.mPts + j)
     with hpts
   have hptsz : pts.size = spec.points := by simp [hpts]
@@ -237,34 +240,54 @@ theorem sessionFw_same {host : ℕ → ℕ → ℕ → Array F128} {stop : ℕ �
     constructor
     · refine Same.bind (.refl _) fun e l₁ he _ => ?_
       rw [JsonRT.monadLift_go] at he
-      obtain ⟨he, rfl⟩ := Prod.mk.inj he
+      have hx := (Prod.mk.inj he).1
+      obtain rfl := (Prod.mk.inj he).2
+      clear he
       refine SameR.bind (innerCommitP_sameR _ _ _) fun ic ic' l₂ hic hic' hR => ?_
-      have hl₂ : l₂ = l := ZkTables.Still.go (ZkTables.Still.of_pureS (innerCommitP_pureS _ _ _)) hic'
+      have hl₂ : l₂ = l := JsonRT.Still.go (JsonRT.Still.of_pureS (JsonRT.innerCommitP_pureS _ _ _)) hic'
       subst hl₂ hR
       rw [show ∀ {β : Type} (f : Array Hash.Msg → PS β), ((get : PS _) >>= f).go l₂ = (f l₂).go l₂ from fun _ => rfl]
-      refine Same.bind (repFwAt_same resp hT hv (stop 0 (priorOf (Setup.ofCircuit st) s.1 q)) q _ cm pts hptm e he tape 0
+      refine Same.bind (repFwAt_same resp hT hv (stop 0 (priorOf (Setup.ofCircuit st) s.1 q)) q _ cm pts hptm e hx tape 0
         _ (padsFw_toC ..) ic (priorOf (Setup.ofCircuit st) s.1 q) words[0]! _ l₂ (by rw [hl]; exact hc1 q hq)
         (hs _) (hh v hv q _)) fun pt l₃ _ _ => ?_
       exact .of_eq rfl
     · intro s' l' h
-      obtain ⟨e, l₁, he, h⟩ := JsonRT.go_bind_ok h
+      obtain ⟨e, l₁, he, hA⟩ := JsonRT.go_bind_ok h
       rw [JsonRT.monadLift_go] at he
-      obtain ⟨he, rfl⟩ := Prod.mk.inj he
-      obtain ⟨ic, l₂, hic, h⟩ := JsonRT.go_bind_ok h
-      have hl₂ : l₂ = l := ZkTables.Still.go (ZkTables.Still.of_pureS (innerCommitP_pureS _ _ _)) hic
+      have hx := (Prod.mk.inj he).1
+      obtain rfl := (Prod.mk.inj he).2
+      clear he
+      obtain ⟨ic, l₂, hic, hB⟩ := JsonRT.go_bind_ok (y := (innerCommitP (Hashes.ofSha512 Sha512.hash)
+        (padsOf tape 0 q (Zk.PadLayout.new (Setup.ofCircuit st).m (Setup.ofCircuit st).kLog v.1.k0))
+        (tape.innerSalt 0 q) : PS InnerCommit)) hA
+      have hl₂ : l₂ = l := JsonRT.Still.go (JsonRT.Still.of_pureS (JsonRT.innerCommitP_pureS _ _ _)) hic
       subst hl₂
-      obtain ⟨⟨p, t⟩, l₃, hr, h⟩ := JsonRT.go_bind_ok h
-      simp only [JsonRT.go_pure, Prod.mk.injEq, Except.ok.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      refine ⟨⟨_, rfl⟩, ?_⟩
+      obtain ⟨⟨p, t⟩, l₃, hr, hC⟩ := JsonRT.go_bind_ok (y := (repPZk (asksS resp) (Hashes.ofSha512 Sha512.hash)
+        (Setup.ofCircuit st) v.1 v.2 q (spec.domain spec.tables[0]! q).toUTF8 tr (packed tr (Setup.ofCircuit st).m)
+        cm.toC e (padsOf tape 0 q (Zk.PadLayout.new (Setup.ofCircuit st).m (Setup.ofCircuit st).kLog v.1.k0)) ic
+        (tape.extra 0) (tape.lanePad 0) (tape.salt 0 q) (tape.nonce 0 q) (priorOf (Setup.ofCircuit st) s.1 q)
+        words[0]!).run (Transcript.init #[] (spec.domain spec.tables[0]! q).toUTF8)) hB
+      dsimp only at hC
+      rw [JsonRT.go_pure] at hC
+      obtain ⟨h₁, h₂⟩ := Prod.mk.inj hC
+      refine ⟨⟨_, (Except.ok.inj h₁).symm⟩, ?_⟩
+      rw [← h₂]
       rw [ZkTables.repStart_succ, ← hl, show (#[st] : Array Flock.Stmt)[q / 2]! = st by interval_cases q <;> rfl]
-      exact repPZk_ends (spec := spec) hv hk6 hptsz he hr
+      exact repPZk_ends (spec := spec) hv hk6 hptsz hx hr
   rw [JsonRT.repStreams_one ht, ← Array.forIn_toList, ← Array.forIn_toList]
   refine Same.bind ?_ fun b l' _ _ => .of_eq rfl
-  simp only [List.forIn_cons, List.forIn_nil]
-  refine Same.bind (body 0 (by decide) (#[], #[]) l₀ (by rw [hl₀]; simp [repStartZk])).1 fun s₁ l₁ _ h₁ => ?_
-  obtain ⟨⟨b₁, rfl⟩, hl₁⟩ := (body 0 (by decide) (#[], #[]) l₀ (by rw [hl₀]; simp [repStartZk])).2 _ _ h₁
-  dsimp only
+  have h1 : ∀ {α : Type} [Inhabited α] (a : α), (#[a] : Array α)[0]! = a := fun _ => rfl
+  have htb : (Array.range (#[Setup.ofCircuit st] : Array Setup).size).map (fun i =>
+      packed (#[tr] : Array Trace)[i]! (#[Setup.ofCircuit st] : Array Setup)[i]!.m) =
+      #[packed tr (Setup.ofCircuit st).m] := by
+    rw [show Array.range (#[Setup.ofCircuit st] : Array Setup).size = #[0] from rfl]
+    simp
+  simp only [List.forIn_cons, List.forIn_nil, htb, h1]
+  have hl0 : l₀.size = repStartZk spec #[st] 0 := by rw [hl₀]; simp [repStartZk]
+  obtain ⟨b0, k0⟩ := body 0 (by decide) (#[], #[]) l₀ hl0
+  refine Same.bind b0 fun s₁ l₁ _ h₁ => ?_
+  obtain ⟨⟨b₁, hb₁⟩, hl₁⟩ := k0 _ _ h₁
+  subst hb₁
   refine Same.bind (body 1 (by decide) b₁ l₁ hl₁).1 fun s₂ l₂ _ h₂ => ?_
   exact .refl _
 

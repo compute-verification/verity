@@ -151,7 +151,7 @@ theorem tableM_traceW (hc : CtxZ s t) {w : Claims.Flock.Wit} (hw : Traced t w) (
   obtain ⟨p, sample, h, hT, hcnt, hs⟩ := hc
   obtain ⟨-, -, y, hy, hM, -⟩ := maskedTable_of_setup (n := 0) hT hcnt hs
   obtain ⟨hst, -, hzk⟩ := masked_setupHidden hT hcnt hs
-  obtain ⟨z, -⟩ := tableIdZ_of_sample y hy hzk hM.1 (setupHidden_whole hst) ⟨w, hw⟩
+  obtain ⟨z, -⟩ := tableIdZ_of_sample y hy hzk hM.1 (FlockSoundness.Discharge.Composed.setupHidden_whole hst) ⟨w, hw⟩
   exact tableM_of_ctx ⟨p, sample, h, hT, hcnt, hs⟩ z (traced_maskW hT hcnt hs hw ω.mask)
 
 /-- **The deployed prover sends the modelled honest prover's message** at a prover's position, on answers that are Core's
@@ -164,7 +164,7 @@ theorem msgFw_eq (hc : CtxZ s t) (hp : s.schedule.points = 2) (hw : s.schedule.m
     (hA : ∀ j, ansPos j < k → A j = liveAnswers s ω j) :
     msgFw host ms s t w ρ A k = msgZkR s t w ρ A k := by
   obtain ⟨htb, -, -, -, -, -, -, hfit⟩ := ctx_facts hc
-  have hbef : ∀ j, ansPos j < k → A j = beforeP A k j := fun j hj => by unfold beforeP; rw [if_pos hj]
+  have hbef : ∀ j, ansPos j < k → A j = beforeP A k j := fun j hj => by unfold beforeP; rw [ite_eq_left hj]
   by_cases hs : StopsAt s t A k
   · unfold msgFw msgZkR
     rw [ite_eq_left hs, ite_eq_left hs]
@@ -182,7 +182,9 @@ theorem msgFw_eq (hc : CtxZ s t) (hp : s.schedule.points = 2) (hw : s.schedule.m
   unfold FlockComplete.sessionSZk
   rw [hOf_sha512, show tabsOf #[t] = #[_root_.Flock.Setup.ofCircuit t] by simp [tabsOf],
     show FlockComplete.tracesOf #[t] (FlockComplete.ZkTables.maskW #[t] w ρ.2.mask) = #[traceW t w ρ.2] by
-      simp [FlockComplete.tracesOf, traceW]]
+      unfold FlockComplete.tracesOf
+      rw [show Array.range (#[t] : Array _root_.Flock.Stmt).size = #[0] from rfl]
+      simp [traceW]]
   refine sessionFw_same (beforeP A k) htab (tableM_traceW hc hT ρ.2) hmp _ ρ.2 (fun q hq i hi h1 => ?_)
     (fun prior R => ?_) fun v hv r L => hh v hv _ r L
   · rw [repStart_eq hc hq] at h1
@@ -196,7 +198,7 @@ theorem msgFw_eq (hc : CtxZ s t) (hp : s.schedule.points = 2) (hw : s.schedule.m
         rw [show FlockComplete.coinOf (liveAnswers s ω (repAt s q + 1)) i = 0 from h0] at h1
         exact absurd h1 (by decide)
     · unfold beforeP at h1
-      rw [if_neg hj, coinOf_past (by simp)] at h1
+      rw [ite_eq_right hj, coinOf_past (by simp)] at h1
       exact absurd h1 (by decide)
   · rw [masksOf_one, frameStop_eq, Claims.ZKServer.Rank.words_maskSlot hms]
 
