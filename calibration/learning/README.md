@@ -52,6 +52,30 @@ Edit [Task.lean](Task.lean). The scorer can accept several answers on one draw.
 python -S -m unittest discover -s tests/calibration/learning -p test_task.py
 ~~~
 
+**Try a different task without editing the CLI.** Hide a single label. The learner receives only a one-bit guess as advice, preceded by its three-bit length. It returns that guess on every draw. The two possible inputs differ only in the final bit. Either guess wins once, and neither wins twice. If advice could change with the draw, it would win both times.
+
+~~~sh
+PYTHONPATH=calibration/learning python -S - <<'PY'
+from learning.lean import checked
+with checked("security.Proofs.InputComplexity.Search") as lean:
+    lean("--stdin", source="""
+import security.Proofs.InputComplexity.Search
+open Verity.Program Verity.InputComplexity
+
+def guess : Description :=
+  ⟨[], Nat.repeat Body.input 4 ([1,0,0,5].foldr Body.output (.result []))⟩
+
+def cost (t : Nat) :=
+  minimumThrough guess 4 4 [false,true] (fun _ => []) (fun w y => y == [w]) t
+
+#guard cost 1 == some 4
+#guard cost 2 == none
+""")
+PY
+~~~
+
+The first two wires are the constants 0 and 1. The fourth input lands on wire 5. The output references `[1,0,0,5]` send the encoded length of one bit followed by its value. Replace `guess`, the two draws and the scoring rule to test a new hypothesis.
+
 ## Local complexity of one trace
 
 With Python 3.12 alone, run
