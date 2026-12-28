@@ -101,16 +101,35 @@ theorem refines_of {log : Log} {x : String × State} (ok : accepts (deployed A c
   obtain ⟨⟨-, rfl⟩, -⟩ := (accepts_iff.1 ok).imp_left fold_iff.1
   exact refines_iff.2 ok
 
+/-- The library's break at the deployed primitives is a SHA-512 collision among the strings the two logs hash. -/
+theorem collides_of {log log' : Log}
+    (h : _root_.Constructions.Registration.Collides (deployed A c cited read) log log') :
+    Collides (hashed c log) (hashed c log') := by
+  obtain ⟨x, hx, y, hy, ne, eq⟩ := h
+  exact ⟨x, y, hx, hy, ne, hexOf_inj eq⟩
+
+theorem fold_of_accepted {log : Log} {s : State} (ok : accepted A c log = some s) :
+    fold (deployed A c cited read) log = some (s.head, s) :=
+  (accepts_iff.1 (refines_iff.1 ok)).1
+
 /-- **A head names one log**, from the library's `head_binds`: two logs one auditor accepts with one head are one log,
 or two different strings they hash have one SHA-512 digest. -/
 theorem head_binds_of_library {log log' : Log} {s s' : State} (ok : accepted A c log = some s)
     (ok' : accepted A c log' = some s') (heads : s.head = s'.head) :
-    log = log' ∨ Collides (hashed c log) (hashed c log') := by
-  have f := (accepts_iff.1 ((refines_iff (cited := fun _ _ => true) (read := fun _ => none)).1 ok)).1
-  have f' := (accepts_iff.1 ((refines_iff (cited := fun _ _ => true) (read := fun _ => none)).1 ok')).1
-  refine (_root_.Constructions.Registration.head_binds f (heads ▸ f')).imp_right ?_
-  rintro ⟨x, hx, y, hy, ne, eq⟩
-  exact ⟨x, y, hx, hy, ne, hexOf_inj eq⟩
+    log = log' ∨ Collides (hashed c log) (hashed c log') :=
+  (_root_.Constructions.Registration.head_binds (R := deployed A c (fun _ _ => true) fun _ => none)
+    (fold_of_accepted ok) (heads ▸ fold_of_accepted ok')).imp_right collides_of
+
+/-- **Core's `RegisteredAtSetup` for accepted logs, with the head as setup**, from the library's `registeredAtSetup`. -/
+theorem registeredAtSetup_of_library {W : Type} {Gate : W → Type} {log : W → Log} {s : W → State} {one : W → Prop}
+    {ref : ∀ w, Gate w → Option String} {values : ∀ w, Gate w → Option Core.Registration.Theta}
+    (ok : ∀ w, accepted A c (log w) = some (s w))
+    (clean : ∀ u v, (s u).head = (s v).head → ¬ Collides (hashed c (log u)) (hashed c (log v)))
+    (reads : ∀ w, one w → Security.Registered (s w).view.value? (ref w) (values w)) :
+    Security.RegisteredAtSetup (fun w => (s w).head) (fun w => (s w).view.value?) one ref values :=
+  _root_.Constructions.Registration.registeredAtSetup (R := deployed A c (fun _ _ => true) fun _ => none)
+    (fun s : State => s.view.value?) (fun w => fold_of_accepted (ok w))
+    (fun u v same h => clean u v same (collides_of h)) reads
 
 /-! ## What a declaration cites -/
 
