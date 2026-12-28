@@ -1,4 +1,4 @@
-import constructions.PoUS.Protocol
+import constructions.PoUS.Sound
 
 /-! # Proof of useful space
 
