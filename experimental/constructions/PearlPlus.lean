@@ -47,12 +47,14 @@ assumed of any. Core's language lacks no primitive for this.
 
 * `deployed width t`: every field the deployed function, the sample included (`drawSample`: the
   deployed `drawKey` on the run's commitment, then its streams; a tile's tickets the deployed
-  `tickets` of a lone pass). The deployed sample is keyed on `runCommitment`, which the ticket's
-  words lack, so there the ticket's root word carries it beside the transcript root (`rootPair`).
+  `tickets` of the run). The run's passes are one ticket, their calls in order; its root word
+  carries the run's commitment, which the deployed sample is keyed on, and each pass's transcript
+  root and count (`runRoot`); a tile's place names its pass and id (`slot`).
 * `refines_tile`: the deployed tile check's meaning gives `Equation`. `drawn_of_run`: the library
-  draws the tiles the deployed plan opened. `refines_declared`: an accepted deployed run of one
-  retained pass on a version-2 record is accepted by `checks` on the words read from it, or one of
-  three collisions (coin, salt, fold) is returned; no hypothesis on the deployed code.
+  draws the tiles the deployed plan opened. `refines_declared`: an accepted deployed run of any
+  number of retained passes on a version-2 record is accepted by `checks` on the words read from
+  it, or one of three collisions (coin on a pass, salt or fold on a pair of passes) is returned;
+  no hypothesis on the deployed code.
 * `deployed_sound` (`RefinesSound.lean`): `sound` at `deployed`, beside `refines_declared`.
 * `accounting_spot` (`Accounting.lean`) is the hypothesis `spot` of `Verity.Compute.accounting` at
   each first challenge; its `full` and `pouw` need the equations read as gates of a circuit.
@@ -67,8 +69,8 @@ assumed of any. Core's language lacks no primitive for this.
 
 ## What a reader must not conclude
 
-* One retained pass only: several passes, exclusion tiles, committed outputs y and the converse
-  (a library accept giving the deployed tile verdict) are outside `refines_declared`.
+* Exclusion tiles, committed outputs y and the converse (a library accept giving the deployed tile
+  verdict) are outside `refines_declared`.
 * The sample is idealized: η bounds nothing for SHA-512; `η = sources` always holds and says nothing.
 * `deployed_sound` counts library strategies on the library's wire; that the deployed prover's runs
   are such runs is not stated, and the refinement is on words, not on the wire's bits.

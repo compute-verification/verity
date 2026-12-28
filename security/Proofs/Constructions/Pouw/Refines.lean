@@ -9,17 +9,17 @@ import constructions.PearlPlus.Complete
 `deployed`: its commitment is the deployed `hm96-sha512` opening check under the deployed domains, its salt the
 deployed `saltOf` at the fold of the declared roots, its words the deployed `encode` and `checked`, its rules
 `Rule.rowsFailure` and `Rule.inertBoundCheck`. `refines_tile` is one tile: the deployed tile check's meaning
-(`TileEquation`) gives the library's `Equation` on the tile's words. `refines` is one run of one retained pass: the
-library's check accepts the words read from the messages the deployed check accepted.
+(`TileEquation`) gives the library's `Equation` on the tile's words. `refines` is one run of any number of retained
+passes: the library's check accepts the words read from the messages the deployed check accepted.
 
-`deployed width t` is every deployed function, the sample included: a tile's tickets are the deployed `tickets` of a
-lone pass (the shape carries the pass's denominator), and the draw is the deployed key (`drawKey` of the source on the
-run's commitment) and streams. The deployed sample is keyed on `runCommitment`, which reads the records root and the
-salt; the library's sample reads only the ticket's words, so the ticket's root word carries the commitment beside the
-transcript root (`rootPair`). `drawn_of_run`: the tiles the library draws are those the deployed plan opened.
-`refines_declared` is the refinement with no hypothesis on the deployed code (`RefinesCells.lean`: `enumerated`,
-`load_count`, the tickets); its scope is one retained pass whose tickets hold weight. The bits of the library's wire
-are not read: the statement is on words.
+`deployed width t` is every deployed function, the sample included: a tile's tickets are the deployed `tickets` of the
+run (the shape carries the run's denominator), and the draw is the deployed key (`drawKey` of the source on the run's
+commitment) and streams. The run's passes are one library ticket: its calls are every pass's in order, and its root
+word carries the run's commitment, which the deployed sample is keyed on, and each pass's transcript root and count
+(`runRoot`); a tile's place among the ticket's tiles names its pass and its id there (`slot`). `drawn_of_run`: the
+tiles the library draws are those the deployed plan opened. `refines_declared` is the refinement with no hypothesis on
+the deployed code (`RefinesCells.lean`: `enumerated`, `load_count`, the tickets); its scope is a run whose tickets hold
+weight. The bits of the library's wire are not read: the statement is on words.
 -/
 
 set_option autoImplicit false
@@ -79,24 +79,31 @@ def recordOf (shape : List ℕ) : Option (PouwVerifier.PearlPlus.Scheme × UnitR
     recordOf (shapeOf s r den) = some (s, r, den) := by
   simp [recordOf, shapeOf, _root_.Constructions.PearlPlus.frames_unframes]
 
-/-- The ticket's root word: the pass's transcript root and the run's commitment, which the sample is keyed on. -/
-def rootPair (transcript commitment : ByteArray) : ℕ := Encodable.encode [natsOf transcript, natsOf commitment]
-
-def transcriptOf (n : ℕ) : ByteArray :=
-  match Encodable.decode (α := List (List ℕ)) n with
-  | some [x, _] => bytesOf x
-  | _ => .empty
+/-- The ticket's root word: the run's commitment, which the sample is keyed on, then each pass's transcript root and
+count of tiles. -/
+def runRoot (commitment : ByteArray) (es : List (ByteArray × ℕ)) : ℕ :=
+  Encodable.encode (natsOf commitment, es.map fun e => (natsOf e.1, e.2))
 
 def commitmentOf (n : ℕ) : ByteArray :=
-  match Encodable.decode (α := List (List ℕ)) n with
-  | some [_, y] => bytesOf y
-  | _ => .empty
+  match Encodable.decode (α := List ℕ × List (List ℕ × ℕ)) n with
+  | some (c, _) => bytesOf c
+  | none => .empty
 
-@[simp] theorem transcriptOf_rootPair (x y : ByteArray) : transcriptOf (rootPair x y) = x := by
-  simp [transcriptOf, rootPair, bytesOf_natsOf]
+def entriesOf (n : ℕ) : List (ByteArray × ℕ) :=
+  match Encodable.decode (α := List ℕ × List (List ℕ × ℕ)) n with
+  | some (_, es) => es.map fun e => (bytesOf e.1, e.2)
+  | none => []
 
-@[simp] theorem commitmentOf_rootPair (x y : ByteArray) : commitmentOf (rootPair x y) = y := by
-  simp [commitmentOf, rootPair, bytesOf_natsOf]
+@[simp] theorem commitmentOf_runRoot (c : ByteArray) (es : List (ByteArray × ℕ)) :
+    commitmentOf (runRoot c es) = c := by
+  simp [commitmentOf, runRoot, bytesOf_natsOf]
+
+@[simp] theorem entriesOf_runRoot (c : ByteArray) (es : List (ByteArray × ℕ)) : entriesOf (runRoot c es) = es := by
+  simp [entriesOf, runRoot, bytesOf_natsOf, Function.comp_def]
+
+/-- The transcript a place among the ticket's tiles is in, by the root word's counts, and the place in it. -/
+def entryAt (root i : ℕ) : Option ((ByteArray × ℕ) × ℕ) :=
+  (locate ((entriesOf root).map (·.2)) i).bind fun x => ((entriesOf root)[x.1]?).map fun e => (e, x.2)
 
 /-- The deployed sample on the library's words: the run's key `drawKey` of the source on the commitment the ticket's
 root carries, then sample `j`'s integer below the total from its stream `("u", j)` (`DrawIsOnItsStreams`). A stream
@@ -127,20 +134,22 @@ def opensWord (domain : List ℕ) (root i : ℕ) (v π : List ℕ) : Bool :=
     | some (_, r, _), some (_, x) => opens (rowsDomain (weightBinding r.matmul.weight) (-2) r.matmul.n HM96 false) x
         ROW_SCHEMA ⟨i, bytesOf v, π.map uncode⟩
     | _, _ => false
-  | 2 :: salt :: tiles :: roots =>
-    match v with
-    | digest :: opened =>
-      opens (transcriptDomain (uncode salt) ((PouwCommit.weightsRoot (operandsOf roots)).toOption.getD .empty) tiles HM96)
-        (transcriptOf root) TILE_SCHEMA ⟨i, bytesOf opened, π.map uncode⟩ &&
+  | 2 :: salt :: _ :: roots =>
+    match v, entryAt root i with
+    | digest :: opened, some ((transcript, count), tid) =>
+      opens (transcriptDomain (uncode salt) ((PouwCommit.weightsRoot (operandsOf roots)).toOption.getD .empty) count HM96)
+        transcript TILE_SCHEMA ⟨tid, bytesOf opened, π.map uncode⟩ &&
       decide (uncode digest = openedValue (bytesOf opened))
-    | [] => false
+    | _, _ => false
   | _ => false
 
-theorem opensWord_transcript (salt tiles : ℕ) (roots : List ℕ) (root i digest : ℕ) (opened π : List ℕ) :
+theorem opensWord_transcript (salt tiles : ℕ) (roots : List ℕ) {root i : ℕ} {transcript : ByteArray} {count tid : ℕ}
+    (h : entryAt root i = some ((transcript, count), tid)) (digest : ℕ) (opened π : List ℕ) :
     opensWord (2 :: salt :: tiles :: roots) root i (digest :: opened) π =
-      (opens (transcriptDomain (uncode salt) ((PouwCommit.weightsRoot (operandsOf roots)).toOption.getD .empty) tiles HM96)
-        (transcriptOf root) TILE_SCHEMA ⟨i, bytesOf opened, π.map uncode⟩ &&
-      decide (uncode digest = openedValue (bytesOf opened))) := rfl
+      (opens (transcriptDomain (uncode salt) ((PouwCommit.weightsRoot (operandsOf roots)).toOption.getD .empty) count HM96)
+        transcript TILE_SCHEMA ⟨tid, bytesOf opened, π.map uncode⟩ &&
+      decide (uncode digest = openedValue (bytesOf opened))) := by
+  simp only [opensWord, h]
 
 /-- **The deployed scheme**, at `width` bits a word on the library's wire and `t` draws. Every field is the deployed
 function; `commit` and `path`, the prover's, are not read by the check. -/
@@ -193,14 +202,16 @@ theorem placeOf_spec {declared : List (ℕ × ByteArray)} {e : ℕ × ByteArray}
 def operandAt (p : Pass) (r : UnitRecord) : ℕ × ByteArray :=
   (r.matmul.weight, (p.weightRoots.lookup r.matmul.weight).getD ByteArray.empty)
 
-/-- A record of the pass as the library's call. -/
-noncomputable def callOf (declared : List (ℕ × ByteArray)) (p : Pass) (rp : UnitRecord × ℕ) :
+/-- A record of a pass as the library's call, its tickets at the run's denominator `den`. -/
+noncomputable def callOf (declared : List (ℕ × ByteArray)) (den : ℕ) (p : Pass) (rp : UnitRecord × ℕ) :
     _root_.Constructions.PearlPlus.Call :=
-  ⟨placeOf declared (operandAt p rp.1), code p.rootsA[rp.2]!, shapeOf p.scheme rp.1 (denOf p)⟩
+  ⟨placeOf declared (operandAt p rp.1), code p.rootsA[rp.2]!, shapeOf p.scheme rp.1 den⟩
 
-/-- **The pass as the library's ticket**: the transcript's root with the run's commitment, and one call a record. -/
-noncomputable def ticketOf (declared : List (ℕ × ByteArray)) (p : Pass) : _root_.Constructions.PearlPlus.Ticket :=
-  ⟨rootPair p.transcriptRoot (runCommitment [p]), p.records.zipIdx.map (callOf declared p)⟩
+/-- **The run's passes as the library's ticket**: the root word of the run's commitment and each pass's transcript
+root and count, and one call a record, pass after pass. -/
+noncomputable def ticketOf (declared : List (ℕ × ByteArray)) (ps : List Pass) : _root_.Constructions.PearlPlus.Ticket :=
+  ⟨runRoot (runCommitment ps) (ps.map fun p => (p.transcriptRoot, p.count)),
+    ps.flatMap fun p => p.records.zipIdx.map (callOf declared (denOf ps) p)⟩
 
 /-- **A tile's opening as the library's**: each row its bytes and its path; the leaf's opened bytes are the blind. -/
 def openingOf (o : TileOpening) : _root_.Constructions.PearlPlus.Opening :=
@@ -222,15 +233,41 @@ theorem deployed_layout (s : PouwVerifier.PearlPlus.Scheme) (r : UnitRecord) (de
     | none => []) = _
   rw [recordOf_shapeOf]
 
-/-- The library lays the ticket out as the pass's tiles. -/
-theorem tiles_ticketOf (declared : List (ℕ × ByteArray)) (p : Pass) :
-    _root_.Constructions.PearlPlus.tiles (deployed width t) (ticketOf declared p) =
-      (cellsOf p).map fun x => (callOf declared p x.1, ⟨x.2.1, x.2.2, tileTickets x.1.1 (denOf p) x.2.1 x.2.2⟩) := by
-  simp only [_root_.Constructions.PearlPlus.tiles, ticketOf, cellsOf, List.flatMap_map, List.map_flatMap, List.map_map]
+/-- The library lays the ticket out as the passes' tiles, pass after pass. -/
+theorem tiles_ticketOf (declared : List (ℕ × ByteArray)) (ps : List Pass) :
+    _root_.Constructions.PearlPlus.tiles (deployed width t) (ticketOf declared ps) =
+      ps.flatMap fun p => (cellsOf p).map fun x =>
+        (callOf declared (denOf ps) p x.1, ⟨x.2.1, x.2.2, tileTickets x.1.1 (denOf ps) x.2.1 x.2.2⟩) := by
+  simp only [_root_.Constructions.PearlPlus.tiles, ticketOf, List.flatMap_assoc, List.flatMap_map]
+  refine List.flatMap_congr fun p _ => ?_
+  simp only [cellsOf, List.map_flatMap, List.map_map]
   refine List.flatMap_congr fun rp _ => ?_
-  show ((deployed width t).layout (shapeOf p.scheme rp.1 (denOf p))).map _ = _
+  show ((deployed width t).layout (shapeOf p.scheme rp.1 (denOf ps))).map _ = _
   rw [deployed_layout, List.map_map]
   rfl
+
+/-- The ticket's tile at a place is the tile of the pass and id `slot` names there. -/
+theorem tiles_slot (declared : List (ℕ × ByteArray)) {ps : List Pass} {u j tid : ℕ} {p : Pass}
+    {x : (UnitRecord × ℕ) × (List ℕ × List ℕ)} (hu : slot ps u = some (j, tid)) (hp : ps[j]? = some p)
+    (hx : (cellsOf p)[tid]? = some x) :
+    (_root_.Constructions.PearlPlus.tiles (deployed width t) (ticketOf declared ps))[u]? =
+      some (callOf declared (denOf ps) p x.1, ⟨x.2.1, x.2.2, tileTickets x.1.1 (denOf ps) x.2.1 x.2.2⟩) := by
+  rw [tiles_ticketOf, getElem?_flatMap_locate]
+  simp only [List.length_map]
+  rw [show locate (ps.map fun p => (cellsOf p).length) u = some (j, tid) from hu]
+  simp [hp, hx]
+
+/-- The root word places the ticket's tile `u` in the transcript of the pass `slot` names, at its id, where every
+pass counts its tiles. -/
+theorem entryAt_slot (declared : List (ℕ × ByteArray)) {ps : List Pass} {u j tid : ℕ} {p : Pass}
+    (hu : slot ps u = some (j, tid)) (hp : ps[j]? = some p) (counted : ∀ q ∈ ps, (cellsOf q).length = q.count) :
+    entryAt (ticketOf declared ps).root u = some ((p.transcriptRoot, p.count), tid) := by
+  have hc : (ps.map fun q => (q.transcriptRoot, q.count)).map (·.2) = ps.map fun q => (cellsOf q).length := by
+    rw [List.map_map]
+    exact List.map_congr_left fun q mq => (counted q mq).symm
+  simp only [entryAt, ticketOf, entriesOf_runRoot, hc]
+  rw [show locate (ps.map fun p => (cellsOf p).length) u = some (j, tid) from hu]
+  simp [hp]
 
 private theorem opensAll_map (S : _root_.Constructions.PearlPlus.Scheme) (domain : List ℕ) (root : ℕ)
     (f : LeafOpening → List ℕ × List ℕ) : ∀ os : List LeafOpening,
@@ -243,27 +280,29 @@ private theorem opensAll_map (S : _root_.Constructions.PearlPlus.Scheme) (domain
   simp [Function.comp_def]
 
 set_option maxHeartbeats 1000000 in
-/-- **One tile.** The deployed tile check's meaning gives the library's equation, on the pass read as a ticket and
-the opening read as words, with the deployed primitives: at the pass's salt, under the declaration's roots. It takes
-the deployed enumeration (`Enumerated`), that the declaration registers every record's fixed operand under the
-pass's root for it, that its fold is the pass's, and that the pass counts its tiles. ONE tile of one execution. -/
-theorem refines_tile {declared : List (ℕ × ByteArray)} {p : Pass} {tid : ℕ} {o : TileOpening}
-    {bound : Option String} (h : TileEquation p tid o bound) (enumerated : Enumerated p)
+/-- **One tile.** The deployed tile check's meaning, at tile `tid` of pass `j`, gives the library's equation at the
+ticket's tile `u` that `slot` places there, on the run's passes read as a ticket and the opening read as words, with
+the deployed primitives: at the pass's salt, under the declaration's roots. It takes that the declaration registers
+every record's fixed operand under the pass's root for it, that its fold is the pass's, and that every pass counts its
+tiles. ONE tile of one execution. -/
+theorem refines_tile {declared : List (ℕ × ByteArray)} {ps : List Pass} {j u tid : ℕ} {p : Pass} {o : TileOpening}
+    {bound : Option String} (hp : ps[j]? = some p) (hu : slot ps u = some (j, tid)) (h : TileEquation p tid o bound)
     (registered : ∀ pos rows cols, p.tile? tid = some (pos, rows, cols) → operandAt p p.records[pos]! ∈ declared)
-    (folded : PouwCommit.weightsRoot declared = .ok p.weightsRoot) (counted : (cellsOf p).length = p.count) :
+    (folded : PouwCommit.weightsRoot declared = .ok p.weightsRoot)
+    (counted : ∀ q ∈ ps, (cellsOf q).length = q.count) :
     _root_.Constructions.PearlPlus.Equation (deployed width t) (rootsOf declared) (code p.salt)
-      (ticketOf declared p) tid (openingOf o) bound.isNone := by
+      (ticketOf declared ps) u (openingOf o) bound.isNone := by
   obtain ⟨pos, rows, cols, ops, ch, htile, hrows, hcols, hpos, hoa, hob, hot, hf, hleaf, hrule, hbound, -⟩ := h
-  have cell := enumerated tid pos rows cols htile
+  have cell := enumerated p tid pos rows cols htile
   have mem := registered pos rows cols htile
-  refine ⟨callOf declared p (p.records[pos]!, pos),
-    ⟨rows, cols, tileTickets p.records[pos]! (denOf p) rows cols⟩, rootWord (operandAt p p.records[pos]!), (ops, ch),
+  refine ⟨callOf declared (denOf ps) p (p.records[pos]!, pos),
+    ⟨rows, cols, tileTickets p.records[pos]! (denOf ps) rows cols⟩, rootWord (operandAt p p.records[pos]!), (ops, ch),
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [tiles_ticketOf, List.getElem?_map, cell]; rfl
+  · exact tiles_slot width t declared hu hp cell
   · show (rootsOf declared)[placeOf declared (operandAt p p.records[pos]!)]? = _
     rw [rootsOf, List.getElem?_map, placeOf_spec mem]; rfl
   · have key : ∀ l : LeafOpening, (deployed width t).opens
-        (_root_.Constructions.PearlPlus.domainA (code p.salt) (callOf declared p (p.records[pos]!, pos)))
+        (_root_.Constructions.PearlPlus.domainA (code p.salt) (callOf declared (denOf ps) p (p.records[pos]!, pos)))
         (code p.rootsA[pos]!) l.position (natsOf l.value) (l.path.map code) =
         opens (rowsDomain (activationBinding p.salt p.records[pos]!.matmul.index) p.records[pos]!.matmul.index
           p.records[pos]!.matmul.m HM96 false) p.rootsA[pos]! ROW_SCHEMA l := by
@@ -273,13 +312,13 @@ theorem refines_tile {declared : List (ℕ × ByteArray)} {p : Pass} {tid : ℕ}
         uncode_code, bytesOf_natsOf, map_uncode_code]
     rw [← hrows]
     show _root_.Constructions.PearlPlus.opensAll (deployed width t)
-      (_root_.Constructions.PearlPlus.domainA (code p.salt) (callOf declared p (p.records[pos]!, pos)))
+      (_root_.Constructions.PearlPlus.domainA (code p.salt) (callOf declared (denOf ps) p (p.records[pos]!, pos)))
       (code p.rootsA[pos]!) (o.a.map (·.position)) (o.a.map fun l => (natsOf l.value, l.path.map code)) = true
     rw [opensAll_map]
     simp only [key]
     exact hoa
   · have key : ∀ l : LeafOpening, (deployed width t).opens
-        (_root_.Constructions.PearlPlus.domainB (callOf declared p (p.records[pos]!, pos)))
+        (_root_.Constructions.PearlPlus.domainB (callOf declared (denOf ps) p (p.records[pos]!, pos)))
         (rootWord (operandAt p p.records[pos]!)) l.position (natsOf l.value) (l.path.map code) =
         opens (rowsDomain (weightBinding p.records[pos]!.matmul.weight) (-2) p.records[pos]!.matmul.n HM96 false)
           ((List.lookup p.records[pos]!.matmul.weight p.weightRoots).getD ByteArray.empty) ROW_SCHEMA l := by
@@ -289,14 +328,14 @@ theorem refines_tile {declared : List (ℕ × ByteArray)} {p : Pass} {tid : ℕ}
         operandOfWord_rootWord, operandAt, bytesOf_natsOf, map_uncode_code]
     rw [← hcols]
     show _root_.Constructions.PearlPlus.opensAll (deployed width t)
-      (_root_.Constructions.PearlPlus.domainB (callOf declared p (p.records[pos]!, pos)))
+      (_root_.Constructions.PearlPlus.domainB (callOf declared (denOf ps) p (p.records[pos]!, pos)))
       (rootWord (operandAt p p.records[pos]!)) (o.b.map (·.position))
       (o.b.map fun l => (natsOf l.value, l.path.map code)) = true
     rw [opensAll_map]
     simp only [key]
     exact hob
   · simp only [formed, noiseOf, htile] at hf
-    show (match recordOf (shapeOf p.scheme p.records[pos]! (denOf p)), operandOfWord (rootWord (operandAt p p.records[pos]!)) with
+    show (match recordOf (shapeOf p.scheme p.records[pos]! (denOf ps)), operandOfWord (rootWord (operandAt p p.records[pos]!)) with
       | some (_, r, _), some (_, x) => (do
           let wn ← fixedNoise (uncode (code p.salt)) x r.matmul.k
           let ops ← encode (uncode (code p.salt)) x wn r.matmul.index r.matmul.k rows
@@ -309,17 +348,15 @@ theorem refines_tile {declared : List (ℕ × ByteArray)} {p : Pass} {tid : ℕ}
     rw [hf]; rfl
   · subst hpos
     rw [deployed_opens, deployed_digest]
-    simp only [_root_.Constructions.PearlPlus.domainT]
-    rw [tiles_ticketOf, List.length_map, counted]
-    simp only [ticketOf, openingOf]
-    rw [opensWord_transcript, rootsOf, operandsOf_map, folded, transcriptOf_rootPair, uncode_code, uncode_code,
-      bytesOf_natsOf, map_uncode_code, Bool.and_eq_true]
+    simp only [_root_.Constructions.PearlPlus.domainT, openingOf]
+    rw [opensWord_transcript _ _ _ (entryAt_slot declared hu hp counted), rootsOf, operandsOf_map, folded,
+      uncode_code, uncode_code, bytesOf_natsOf, map_uncode_code, Bool.and_eq_true]
     exact ⟨hot, decide_eq_true hleaf⟩
-  · show (match recordOf (shapeOf p.scheme p.records[pos]! (denOf p)) with
+  · show (match recordOf (shapeOf p.scheme p.records[pos]! (denOf ps)) with
       | some (_, r, _) => (Rule.rowsFailure r rows cols ops).isNone
       | none => false) = true
     simp only [recordOf_shapeOf, hrule]; rfl
-  · show (match recordOf (shapeOf p.scheme p.records[pos]! (denOf p)) with
+  · show (match recordOf (shapeOf p.scheme p.records[pos]! (denOf ps)) with
       | some (s, r, _) => (match Rule.inertBoundCheck s r rows cols ops with | .ok none => true | _ => false)
       | none => false) = bound.isNone
     simp only [recordOf_shapeOf, hbound]
@@ -327,13 +364,14 @@ theorem refines_tile {declared : List (ℕ × ByteArray)} {p : Pass} {tid : ℕ}
 
 /-! ## The sample -/
 
-theorem weights_ticketOf (declared : List (ℕ × ByteArray)) (p : Pass) :
-    _root_.Constructions.PearlPlus.weights (deployed width t) (ticketOf declared p) = (tickets [p]).map (·.2) := by
-  rw [tickets_weights, _root_.Constructions.PearlPlus.weights, tiles_ticketOf, List.map_map]
+theorem weights_ticketOf (declared : List (ℕ × ByteArray)) (ps : List Pass) :
+    _root_.Constructions.PearlPlus.weights (deployed width t) (ticketOf declared ps) = (tickets ps).map (·.2) := by
+  rw [tickets_weights, _root_.Constructions.PearlPlus.weights, tiles_ticketOf, List.map_flatMap]
+  simp only [List.map_map]
   rfl
 
-theorem total_ticketOf (declared : List (ℕ × ByteArray)) (p : Pass) :
-    _root_.Constructions.PearlPlus.total (deployed width t) (ticketOf declared p) = ticketTotal (tickets [p]) := by
+theorem total_ticketOf (declared : List (ℕ × ByteArray)) (ps : List Pass) :
+    _root_.Constructions.PearlPlus.total (deployed width t) (ticketOf declared ps) = ticketTotal (tickets ps) := by
   rw [_root_.Constructions.PearlPlus.total, weights_ticketOf]
   rfl
 
@@ -342,17 +380,17 @@ theorem owner_pickIdx : ∀ (ws : List ℕ) (n : ℕ), _root_.Constructions.Pear
   | w :: ws, n => by
     simp only [_root_.Constructions.PearlPlus.owner, pickIdx, owner_pickIdx ws]
 
-/-- The library's sample at `deployed`, on a lone pass's ticket and the source `src`: sample `j` is the integer of
-stream `("u", j)` of the run's key. -/
-theorem drawSample_ticketOf (declared : List (ℕ × ByteArray)) (p : Pass) (src key : ByteArray)
-    (hkey : PouwVerifier.PearlPlus.drawKey src (runCommitment [p]) = .ok key) :
-    (deployed width t).sample (code src) (ticketOf declared p).words
-        (_root_.Constructions.PearlPlus.total (deployed width t) (ticketOf declared p)) =
-      (List.range t).map fun j => (FlockSoundness.Randomness.uniformOn (ticketTotal (tickets [p]))
-        (FlockSoundness.Randomness.stream key [.str "u", .int j] (sampleBytes (tickets [p])))).getD 0 := by
+/-- The library's sample at `deployed`, on the run's ticket and the source `src`: sample `j` is the integer of stream
+`("u", j)` of the run's key. -/
+theorem drawSample_ticketOf (declared : List (ℕ × ByteArray)) (ps : List Pass) (src key : ByteArray)
+    (hkey : PouwVerifier.PearlPlus.drawKey src (runCommitment ps) = .ok key) :
+    (deployed width t).sample (code src) (ticketOf declared ps).words
+        (_root_.Constructions.PearlPlus.total (deployed width t) (ticketOf declared ps)) =
+      (List.range t).map fun j => (FlockSoundness.Randomness.uniformOn (ticketTotal (tickets ps))
+        (FlockSoundness.Randomness.stream key [.str "u", .int j] (sampleBytes (tickets ps)))).getD 0 := by
   show drawSample t _ _ _ = _
   rw [drawSample, _root_.Constructions.PearlPlus.readTicket_words, total_ticketOf]
-  simp only [ticketOf, commitmentOf_rootPair, uncode_code, hkey]
+  simp only [ticketOf, commitmentOf_runRoot, uncode_code, hkey]
   rfl
 
 private theorem mem_zip_map {α β : Type} (f : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map f) →
@@ -379,33 +417,36 @@ private theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] : ∀ (l : Lis
 
 variable {B : Boundary} {P : Params} {select : Rounds.Message → Option Declaration}
 
-/-- The openings a run sends for the tiles the library draws, as the library's words. -/
-noncomputable def openingsOf (r : AcceptedRun B P select) (declared : List (ℕ × ByteArray)) (p : Pass) (source : ℕ) :
-    List ℕ :=
-  _root_.Constructions.PearlPlus.unframes
-    (((_root_.Constructions.PearlPlus.picks (deployed width t) (ticketOf declared p) source).map fun tid =>
-      openingOf ((r.opener 0 tid).toOption.getD default)).map _root_.Constructions.PearlPlus.Opening.words)
+/-- The opening a run sends for the ticket's tile `u`: its pass's opening of the tile `slot` names. -/
+noncomputable def openingAt (r : AcceptedRun B P select) (u : ℕ) : TileOpening :=
+  match slot r.passes u with
+  | some x => (r.opener x.1 x.2).toOption.getD default
+  | none => default
 
-/-- **The library draws the tiles the deployed check drew.** In an accepted run of one retained pass whose tickets
-hold weight, every tile the library's sample at `deployed` draws, on the ticket read from the pass and the run's own
-source, is one the deployed plan opens. ONE execution. -/
-theorem drawn_of_run (r : AcceptedRun B P select) (p : Pass) (one : r.passes = [p]) (declared : List (ℕ × ByteArray))
-    (hW : ticketTotal (tickets [p]) ≠ 0) :
-    ∀ tid ∈ _root_.Constructions.PearlPlus.picks (deployed width P.draws) (ticketOf declared p)
-      (code r.decoded.source), (0, tid) ∈ r.decoded.plan.todo := by
+/-- The openings a run sends for the tiles the library draws, as the library's words. -/
+noncomputable def openingsOf (r : AcceptedRun B P select) (declared : List (ℕ × ByteArray)) (source : ℕ) : List ℕ :=
+  _root_.Constructions.PearlPlus.unframes
+    (((_root_.Constructions.PearlPlus.picks (deployed width t) (ticketOf declared r.passes) source).map fun u =>
+      openingOf (openingAt r u)).map _root_.Constructions.PearlPlus.Opening.words)
+
+/-- **The library draws the tiles the deployed check drew.** In an accepted run whose tickets hold weight, every tile
+the library's sample at `deployed` draws, on the ticket read from the run's passes and the run's own source, is at a
+place `slot` names a tile of, and that tile is one the deployed plan opens. ONE execution. -/
+theorem drawn_of_run (r : AcceptedRun B P select) (declared : List (ℕ × ByteArray))
+    (hW : ticketTotal (tickets r.passes) ≠ 0) :
+    ∀ u ∈ _root_.Constructions.PearlPlus.picks (deployed width P.draws) (ticketOf declared r.passes)
+      (code r.decoded.source), ∃ x, slot r.passes u = some x ∧ x ∈ r.decoded.plan.todo := by
   obtain ⟨-, -, -, -, hroot, -, hsrc, key, drawn, hkey, hdraw, htodo, -, -⟩ :=
     planMeans r.input r.decoded.plan r.decoded.planned
-  have hp : r.decoded.plan.passes = [p] := one
   have hs : r.decoded.plan.source = r.decoded.source :=
     Option.some.inj ((hsrc rfl).symm.trans rfl)
-  rw [hroot, hp, hs] at hkey
-  rw [hp] at hdraw htodo
-  change draw [p] key P.draws = _ at hdraw
-  have hd := drawIsOnItsStreams [p] key P.draws
+  rw [hroot, hs] at hkey
+  change draw r.passes key P.draws = _ at hdraw
+  have hd := drawIsOnItsStreams r.passes key P.draws
   rw [hdraw, ite_eq_right hW] at hd
   obtain ⟨hlen, hall⟩ := mapM_eq_some_iff.1 hd.symm
-  intro tid mem
-  rw [_root_.Constructions.PearlPlus.picks, drawSample_ticketOf width P.draws declared p _ key hkey] at mem
+  intro u mem
+  rw [_root_.Constructions.PearlPlus.picks, drawSample_ticketOf width P.draws declared r.passes _ key hkey] at mem
   obtain ⟨n, hn, rfl⟩ := List.mem_map.1 mem
   obtain ⟨j, hj, rfl⟩ := List.mem_map.1 hn
   have hj' : j < (List.range P.draws).length := by simpa using List.mem_range.1 hj
@@ -414,43 +455,53 @@ theorem drawn_of_run (r : AcceptedRun B P select) (p : Pass) (one : r.passes = [
   obtain ⟨x, hx, e⟩ := Option.bind_eq_some_iff.1 e
   split at e
   · rename_i lt
-    have ht := tileOf_ticketAt (tickets [p]) x lt
-    have hb := ticketAt_fst (tickets [p]) x lt
-    rw [ht, getElem!_pos _ _ (hb ▸ (ticketAt (tickets [p]) ⟨x, lt⟩).1.isLt), tickets_ids] at e
-    rw [htodo, todo]
+    have ht := tileOf_ticketAt (tickets r.passes) x lt
+    have hb := ticketAt_fst (tickets r.passes) x lt
+    have ulen : pickIdx ((tickets r.passes).map (·.2)) x < (tickets r.passes).length :=
+      hb ▸ (ticketAt (tickets r.passes) ⟨x, lt⟩).1.isLt
+    rw [ht, getElem!_pos (tickets r.passes) _ ulen] at e
+    have hid := tickets_ids r.passes _ ulen
     simp only [hx, Option.getD_some, weights_ticketOf, owner_pickIdx]
-    refine List.mem_flatMap.2 ⟨(p, 0), by simp, List.mem_append_left _ (List.mem_filter.2 ⟨?_, by simp⟩)⟩
-    rw [Option.some.inj e]
-    exact List.getElem_mem _
+    generalize ((tickets r.passes)[pickIdx ((tickets r.passes).map (·.2)) x]).1 = q at e hid
+    refine ⟨q, hid.symm, ?_⟩
+    obtain ⟨c, hc, -⟩ := locate_lt _ _ q hid.symm
+    rw [List.getElem?_map] at hc
+    obtain ⟨p, hp, -⟩ := Option.map_eq_some_iff.1 hc
+    have hq : q ∈ drawn := (Option.some.inj e) ▸ List.getElem_mem _
+    rw [htodo, todo]
+    exact List.mem_flatMap.2 ⟨(p, q.1), List.mem_zipIdx_iff_getElem?.2 hp,
+      List.mem_append_left _ (List.mem_filter.2 ⟨hq, by simp⟩)⟩
   · cases e
 
-
-/-- **The deployed check refines the library's**, for a run of one retained pass. If the deployed `check` accepted
-the run's bytes, the library's check accepts the words read from them: the declaration's operands, the ticket read
-from the pass, the openings read from the run's, under the scheme of the deployed primitives, at any coin whose salt
-is the pass's. ONE execution. It takes, of the deployed code, what is not proved here: the enumeration
-(`Enumerated`), that the declaration registers the operands the pass's tiles read, that its fold is the pass's, that
-the pass counts its tiles; and of the sample, which `deployed` does not instantiate, that the ticket has tickets and
-that every tile the library draws is one the deployed plan asked for (`drawn`). -/
-theorem refines (r : AcceptedRun B P select) (p : Pass) (one : r.passes = [p]) (declared : List (ℕ × ByteArray))
-    (coin source : ℕ) (salted : (deployed width t).salt coin (rootsOf declared) = code p.salt)
-    (enumerated : Enumerated p)
-    (registered : ∀ tid pos rows cols, p.tile? tid = some (pos, rows, cols) → operandAt p p.records[pos]! ∈ declared)
-    (folded : PouwCommit.weightsRoot declared = .ok p.weightsRoot) (counted : (cellsOf p).length = p.count)
-    (ticketed : 0 < _root_.Constructions.PearlPlus.total (deployed width t) (ticketOf declared p))
-    (drawn : ∀ tid ∈ _root_.Constructions.PearlPlus.picks (deployed width t) (ticketOf declared p) source,
-      (0, tid) ∈ r.decoded.plan.todo) :
+/-- **The deployed check refines the library's**, for a run of any number of retained passes. If the deployed `check`
+accepted the run's bytes, the library's check accepts the words read from them: the declaration's operands, the ticket
+read from the passes, the openings read from the run's, under the scheme of the deployed primitives, at any coin whose
+salt is every pass's. ONE execution. It takes, of the deployed code, what is not proved here: that the declaration
+registers the operands each pass's tiles read, that its fold is each pass's, that each pass counts its tiles; and of
+the sample, which `deployed` does not instantiate, that the ticket has tickets and that every tile the library draws
+is one the deployed plan asked for (`drawn`). -/
+theorem refines (r : AcceptedRun B P select) (declared : List (ℕ × ByteArray)) (coin source : ℕ)
+    (salted : ∀ p ∈ r.passes, (deployed width t).salt coin (rootsOf declared) = code p.salt)
+    (registered : ∀ p ∈ r.passes, ∀ tid pos rows cols, p.tile? tid = some (pos, rows, cols) →
+      operandAt p p.records[pos]! ∈ declared)
+    (folded : ∀ p ∈ r.passes, PouwCommit.weightsRoot declared = .ok p.weightsRoot)
+    (counted : ∀ p ∈ r.passes, (cellsOf p).length = p.count)
+    (ticketed : 0 < _root_.Constructions.PearlPlus.total (deployed width t) (ticketOf declared r.passes))
+    (drawn : ∀ u ∈ _root_.Constructions.PearlPlus.picks (deployed width t) (ticketOf declared r.passes) source,
+      ∃ x, slot r.passes u = some x ∧ x ∈ r.decoded.plan.todo) :
     (_root_.Constructions.PearlPlus.checks (deployed width t) (rootsOf declared) coin
-      (ticketOf declared p).words source (openingsOf width t r declared p source)).isSome := by
-  refine _root_.Constructions.PearlPlus.checks_of_equations (rootsOf declared) coin source (ticketOf declared p) _
-    ticketed (by simp) fun x mem => ?_
+      (ticketOf declared r.passes).words source (openingsOf width t r declared source)).isSome := by
+  refine _root_.Constructions.PearlPlus.checks_of_equations (rootsOf declared) coin source (ticketOf declared r.passes)
+    _ ticketed (by simp) fun x mem => ?_
   obtain ⟨at_, eq⟩ := mem_zip_map _ _ x mem
-  obtain ⟨q, o, bound, hq, ho, tile⟩ := r.opened 0 x.1 (drawn x.1 at_)
-  rw [one] at hq
-  cases Option.some.inj hq
+  obtain ⟨⟨j, tid⟩, hs, hm⟩ := drawn x.1 at_
+  obtain ⟨q, o, bound, hq, ho, tile⟩ := r.opened j tid hm
+  have mq : q ∈ r.passes := List.mem_of_getElem? hq
   refine ⟨bound.isNone, ?_⟩
-  rw [eq, ho, salted]
-  exact refines_tile width t tile enumerated (registered x.1) folded counted
+  rw [eq, openingAt, hs]
+  simp only [ho, Except.toOption, Option.getD_some]
+  rw [salted q mq]
+  exact refines_tile width t hq hs tile (registered q mq tid) (folded q mq) counted
 
 /-- **The salt the library computes is the pass's**, where the first challenge decodes to the coins `k` and the
 deployed `declaredSalt` of them and a record `w` is the pass's salt: the library's scheme, on the challenge's bytes as
@@ -466,50 +517,39 @@ theorem salted {c : ByteArray} {k : Coins} (hk : Coins.ofChallenge? c = some k) 
   unfold declaredSalt at hs
   rw [hs]; rfl
 
-/-- **The refinement on a declared version-2 record.** An accepted run of the deployed boundary, of one retained
-pass whose tickets hold weight, on a declaration whose record `w` states version 2: the library's check at
+/-- **The refinement on a declared version-2 record.** An accepted run of the deployed boundary, of any number of
+retained passes whose tickets hold weight, on a declaration whose record `w` states version 2: the library's check at
 `deployed width P.draws` accepts the words read from the run (`refines`), at the first challenge's bytes as its coin,
 the operands `w` registers as its declaration and the run's own source; or the run exhibits one of the three
-collisions of `AcceptedRun.salt_declared`, returned. No hypothesis on the deployed code: the salt, the enumeration,
-the count, the fold, the stated operands and the sample are each proved. ONE execution. -/
+collisions of `AcceptedRun.salt_declared`, returned: on one pass (the coin) or on a pair of the run's passes (the salt,
+the fold). Three kinds, whatever the number of passes. No hypothesis on the deployed code: the salt, the enumeration,
+the counts, the fold, the stated operands and the sample are each proved. ONE execution. -/
 theorem refines_declared (r : AcceptedRun Boundary.bytes P select) {c : ByteArray} {k : Coins}
     (hc : bytes? r.transcript.salt = some c) (hk : Coins.ofChallenge? c = some k) {w : Lean.Json}
-    (hw : r.declared.window = some w) (version : wVersion w = .ok W_VERSION) (p : Pass) (one : r.passes = [p])
-    (hW : ticketTotal (tickets [p]) ≠ 0) :
+    (hw : r.declared.window = some w) (version : wVersion w = .ok W_VERSION)
+    (hW : ticketTotal (tickets r.passes) ≠ 0) :
     (_root_.Constructions.PearlPlus.checks (deployed width P.draws) (rootsOf (declaredRoots w)) (code c)
-      (ticketOf (declaredRoots w) p).words (code r.decoded.source)
-      (openingsOf width P.draws r (declaredRoots w) p (code r.decoded.source))).isSome ∨
-      (∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)) ∨ SaltCollision k p.weightsRoot p.weightsRoot ∨
-      FoldCollision p.weightRoots p.weightRoots := by
-  have mem : p ∈ r.passes := by rw [one]; exact List.mem_singleton_self p
-  obtain ⟨man, -, hman⟩ := mapM_ok_mem (planMeans _ _ r.decoded.planned).2.1 p mem
-  have stated := r.stated p mem
-  rcases r.salt_declared (k := k) (by rw [hc]; exact hk) hw version with ok | coin | salt | fold
-  · obtain ⟨perm, hs⟩ := ok p mem
-    have folded : PouwCommit.weightsRoot (declaredRoots w) = .ok p.weightsRoot :=
-      (weightsRoot_perm perm stated.distinct).symm.trans (load_salt hman).2
-    have counted : (cellsOf p).length = p.count := (tileCount_cells p).trans (load_count hman)
-    have ticketed : 0 < _root_.Constructions.PearlPlus.total (deployed width P.draws) (ticketOf (declaredRoots w) p) := by
-      rw [total_ticketOf]; exact Nat.pos_of_ne_zero hW
-    refine .inl (refines width P.draws r p one _ _ _ (salted width P.draws hk hs) (enumerated p)
-      (fun tid pos rows cols ht => ?_) folded counted ticketed (drawn_of_run width r p one _ hW))
-    obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp (stated.committed _ (tile?_mem ht))
-    refine perm.mem_iff.mp ?_
-    rw [operandAt, hx]
-    exact lookup_mem _ _ _ hx
-  · obtain ⟨q, hq, o, h⟩ := coin
-    rw [one] at hq
-    cases List.mem_singleton.mp hq
-    exact .inr (.inl ⟨o, h⟩)
-  · obtain ⟨q, hq, q', hq', h⟩ := salt
-    rw [one] at hq hq'
-    cases List.mem_singleton.mp hq
-    cases List.mem_singleton.mp hq'
-    exact .inr (.inr (.inl h))
-  · obtain ⟨q, hq, q', hq', h⟩ := fold
-    rw [one] at hq hq'
-    cases List.mem_singleton.mp hq
-    cases List.mem_singleton.mp hq'
-    exact .inr (.inr (.inr h))
+      (ticketOf (declaredRoots w) r.passes).words (code r.decoded.source)
+      (openingsOf width P.draws r (declaredRoots w) (code r.decoded.source))).isSome ∨
+      (∃ p ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)) ∨
+      (∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∨
+      ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots := by
+  rcases r.salt_declared (k := k) (by rw [hc]; exact hk) hw version with ok | col
+  · have man : ∀ p ∈ r.passes, ∃ m, load r.input.coins m = .ok p := fun p mem => by
+      obtain ⟨m, -, hm⟩ := mapM_ok_mem (planMeans _ _ r.decoded.planned).2.1 p mem
+      exact ⟨m, hm⟩
+    refine .inl (refines width P.draws r _ _ _ (fun p mem => salted width P.draws hk (ok p mem).2)
+      (fun p mem tid pos rows cols ht => ?_) (fun p mem => ?_) (fun p mem => ?_) ?_ (drawn_of_run width r _ hW))
+    · have stated := r.stated p mem
+      obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp (stated.committed _ (tile?_mem ht))
+      refine (ok p mem).1.mem_iff.mp ?_
+      rw [operandAt, hx]
+      exact lookup_mem _ _ _ hx
+    · obtain ⟨m, hm⟩ := man p mem
+      exact (weightsRoot_perm (ok p mem).1 (r.stated p mem).distinct).symm.trans (load_salt hm).2
+    · obtain ⟨m, hm⟩ := man p mem
+      exact (tileCount_cells p).trans (load_count hm)
+    · rw [total_ticketOf]; exact Nat.pos_of_ne_zero hW
+  · exact .inr col
 
 end Verity.Constructions.Pouw.Refines
