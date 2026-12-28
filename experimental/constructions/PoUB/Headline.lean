@@ -36,11 +36,12 @@ noncomputable def wrong (S : Scheme) (D : Session) (σ : Strategy) (Cs : List (L
     (t : Nat) : Nat :=
   hits (List.range (receiptsOf S D σ v t)) fun u => ¬Shown S D σ (Cs.getD (2*t+2) []) v t u
 
-/-- **The sampler is fair on the coins C**, the idealization of the sampler the headline rests on:
+/-- **The sampler is fair on the coins C**, the property of the sampler the headline rests on:
     whatever set holds more than a/b of a window's U receipts, U at most the cap, the coins of C
-    whose sample misses the set are at most num/den of C. -/
+    whose sample misses the set are at most num/den of C. The set holds every number from U on: a
+    sample outside the window opens nothing, so a sampler that fails may answer one (`shown_lt`). -/
 def Fair (S : Scheme) (D : Session) (C : List Nat) (a b num den : Nat) : Prop :=
-  ∀ U ≤ D.cap, ∀ bad : Nat → Prop, a * U < b * hits (List.range U) bad →
+  ∀ U ≤ D.cap, ∀ bad : Nat → Prop, (∀ u, U ≤ u → bad u) → a * U < b * hits (List.range U) bad →
     hits C (fun c => ∀ u ∈ S.sample (read S c) U D.samples, ¬bad u) * den ≤ num * C.length
 
 theorem coinsOf_set_ne (v : List Nat) {j k : Nat} (c : Nat) (ne : j ≠ k) :
@@ -91,6 +92,27 @@ theorem wrong_set (S : Scheme) (D : Session) (σ : Strategy) (Cs : List (List Na
   refine congrArg (hits _) (funext fun u => ?_)
   rw [shown_set S D σ _ v c le]
 
+theorem place_lt : ∀ (ns : List Nat) (u : Nat) {x : Nat × Nat}, place ns u = some x → u < ns.sum
+  | [], _, _, h => by simp [place] at h
+  | n :: ns, u, _, h => by
+    simp only [place] at h
+    rw [List.sum_cons]
+    split at h
+    · omega
+    · obtain ⟨y,eq,-⟩ := Option.map_eq_some_iff.mp h
+      have := place_lt ns (u - n) eq
+      omega
+
+/-- A receipt that is shown is one of the window's. -/
+theorem shown_lt {S : Scheme} {D : Session} {σ : Strategy} {C : List Nat} {v : List Nat} {t u : Nat}
+    (h : Shown S D σ C v t u) : u < receiptsOf S D σ v t := by
+  obtain ⟨c,-,ok,mem⟩ := h
+  obtain ⟨r,-,eq,-⟩ := (window_holds ok).2.2 u mem
+  unfold receiptAt at eq
+  obtain ⟨x,at_,-⟩ := Option.bind_eq_some_iff.mp eq
+  have := place_lt _ _ at_
+  rwa [roots_set S D σ v c (Nat.le_refl t)] at this
+
 private theorem sums (a b : Nat) (f g : Nat → Nat) : ∀ l : List Nat, (∀ t ∈ l, b * g t ≤ a * f t) →
     b * (l.map g).sum ≤ a * (l.map f).sum
   | [], _ => by simp
@@ -105,7 +127,7 @@ private theorem sums (a b : Nat) (f g : Nat → Nat) : ∀ l : List Nat, (∀ t 
     closing coins (more than a/b of a window wrong is missed by at most num/den of the coins), then
     the runs that are accepted while more than a/b of all the session's receipts are wrong are at
     most num/den of the runs. The error is paid once for the session, at the first window with more
-    than a/b of its receipts wrong. Hypothesis: `Fair`, the sampler idealized; nothing else. -/
+    than a/b of its receipts wrong. Hypothesis: `Fair`, of the sampler; nothing else. -/
 theorem headline (S : Scheme) (D : Session) (σ : Strategy) (Cs : List (List Nat)) (a b num den : Nat)
     (long : Cs.length = 2 * D.windows + 1)
     (fair : ∀ t < D.windows, Fair S D (Cs.getD (2*t+2) []) a b num den) :
@@ -137,7 +159,8 @@ theorem headline (S : Scheme) (D : Session) (σ : Strategy) (Cs : List (List Nat
           rwa [show (window D (words S D σ (coinsOf (v.set (2*t+2) c₀))) t).roots = (windowOf S D σ v t).roots from
             roots_set S D σ v c₀ (Nat.le_refl t)] at this
         refine Nat.le_trans (Nat.mul_le_mul_right den (hits_mem _ _ _ fun c mc ok => ?_))
-          (fair t lt _ cap (fun u => ¬Shown S D σ (Cs.getD (2*t+2) []) v t u) bt)
+          (fair t lt _ cap (fun u => ¬Shown S D σ (Cs.getD (2*t+2) []) v t u)
+            (fun _ le h => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (shown_lt h) le)) bt)
         intro u mu
         refine not_not_intro ⟨c,mc,accepts_window (accepted S D σ _ ok).2 lt,?_⟩
         have coin : coinsOf (v.set (2*t+2) c) (2*t+2) = c := by
