@@ -7,7 +7,7 @@ import security.Proofs.Finite
     The codec's permutation is idealized: for each key, Encode(key, ·) is a uniformly random
     permutation of the q words, so under distinct keys the encodings are independent uniform words and
     the encoded memory is uniform over a whole family of sequences of words (`Whole`). With it: Core's
-    count of the memories a held value predicts, and what stacking does to the family. Every theorem
+    count of the memories a held value predicts. Every theorem
     is a COUNT over executions. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
@@ -291,22 +291,8 @@ theorem word_bits (a b : Nat) : 2^a * 2^b + 1 ≤ 2^(a+b+1) := by
   have := Nat.pow_pos (n := a+b) (show 0 < 2 by decide)
   omega
 
-/-! Stacking: a block whose data is another block's encoding. It is not free, and a key drawn after
-    the data makes it one key in many. -/
-
-/-- **Stacking shrinks the family.** A family of memories that is determined by m of its n coordinates
-    (the others are functions of those, as a block whose data is another block's encoding is) has at
-    most q^m members: the headline's B is then the m free blocks' bits, and only they are credited. -/
-theorem determined {m : Nat} (family : List (Fin n → Fin q)) (unique : family.Nodup)
-    (free : Fin m → Fin n)
-    (rest : ∀ E E', E ∈ family → E' ∈ family → (∀ a, E (free a) = E' (free a)) → E = E') :
-    family.length ≤ q^m := by
-  have h : possibilities (· ∈ family) (fun E : Fin n → Fin q => List.ofFn fun a => E (free a)) (q^m) :=
-    ⟨lists q m,Nat.le_of_eq (length_lists q m),fun _ _ => mem_lists _ (by simp)⟩
-  have := h.count family unique fun u v a b eq => rest u v a b fun x => by
-    have := congrArg (fun l => l[x.val]?) eq
-    simpa using this
-  rwa [hits,List.countP_eq_length_filter,List.filter_eq_self.mpr (by simp)] at this
+/-! Stacking: a block whose data is another block's encoding. A key drawn after the data makes it one
+    key in many. -/
 
 /-- **Data fixed before a key is that key's encoding of a fixed block for at most one key.** For data
     D and a block B that do not vary with the key, at most one key σ of a set has Encode(σ, B) = D. A
@@ -425,14 +411,6 @@ theorem whole_fixed (n q : Nat) (credit : Fin n → Bool) (ω : Fin n → Fin q)
       ≤ (tables n q).countP (agrees both) * q^(defined both) := by
         rw [sum,Nat.pow_add,Nat.mul_assoc]; exact Nat.mul_le_mul_right _ sub
     _ = (tables n q).countP (agrees fixed) * q^(defined fixed) := by rw [one,two]
-
-/-- The memories of that family hold the words ω at the slots not credited. -/
-theorem fixed_off_credit {credit : Fin n → Bool} {ω M : Fin n → Fin q}
-    (mem : M ∈ (tables n q).filter fun M => agrees (fun s => if credit s then none else some (ω s)) M)
-    (s : Fin n) (off : credit s = false) : M s = ω s := by
-  have := List.all_eq_true.mp (List.mem_filter.mp mem).2 s (List.mem_finRange s)
-  simp only [off,Bool.false_eq_true,↓reduceIte,beq_iff_eq] at this
-  exact this.symm
 
 /-- A slot is counted for a read only once: the slots that a failing read names are at most the
     failing reads. -/

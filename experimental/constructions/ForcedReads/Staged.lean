@@ -4,12 +4,12 @@ import constructions.ForcedReads.Count
 
     The memory M holds one word for each slot: a (block, key) pair's encoding. The device holds one of
     N values, any function of M, and then takes steps, each chosen from what it has and the seeds it
-    has seen: a call about the memory, a call to H at a seed and a word, a decode of a slot and a word,
-    or the next word it puts out. So the block a read names, and every call, may depend on everything
-    the device has seen. A read's seed is drawn when the read is named. H at the seed of a named read is
-    a random function: the read's digest at the encoding the read is of; a call at any other seed is
-    answered by a function fixed outside the count (`Seeds` counts the executions on which that is not
-    one function). A decode returns the slot's data at the slot's word. Every
+    has seen: a call about the memory, a decode call, a call to H at a seed and a word, or the next
+    word it puts out.
+    So the block a read names, and every call, may depend on everything the device has seen. A read's
+    seed is drawn when the read is named. H at the seed of a named read is a random function: the
+    read's digest at the encoding the read is of; a call at any other seed is answered by a function
+    fixed outside the count (`Seeds` counts the executions on which that is not one function). Every
     theorem is a COUNT over executions: the memories of a family and the reads' digests. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
@@ -22,16 +22,16 @@ variable {n q N r D R Z : Nat} {Call : Type}
 abbrev Hashed (R Z q : Nat) := Option (Fin R) × Fin Z × Fin q
 
 /-- What the device has after some steps: the memory's answers, the words it hashed with their
-    digests, the words it put out, and the words it decoded with what it got. -/
+    digests, the words it sent, and its decode calls (a slot and a word) with their answers. -/
 structure Had (r R Z q D : Nat) where
   answers : List (Fin r) := []
   hashed : List (Hashed R Z q × Fin D) := []
   sent : List Nat := []
   decoded : List ((Nat × Fin q) × Nat) := []
 
-/-- A step: a call about the memory, H at a seed and a word, the next word put out, or a decode of a
-    slot and a word. -/
-abbrev Step (Call : Type) (Z q : Nat) := Call ⊕ (Fin Z × Fin q) ⊕ Nat ⊕ (Nat × Fin q)
+/-- A step: a call about the memory (answered by the memory, or a decode call, answered by `Dec`), H at
+    a seed and a word, or the next word put out. -/
+abbrev Step (Call : Type) (Z q : Nat) := Call ⊕ (Fin Z × Fin q) ⊕ Nat
 
 /-- An execution's oracles: the memory M, a word for each slot, and for each read the digest v of
     the encoding it is of, at the read's fresh seed. -/
@@ -59,58 +59,62 @@ theorem resolve_some {pos : Fin R → Nat} {z : Fin R → Fin Z} {sent : List Na
   have := List.find?_some h
   simpa using this
 
-/-- A decode in an execution, of the slot c.1 and the word c.2, by a device that has put out `sent`.
-    If the slot's data is out and its key drawn (`wr` gives the data) and the word is the slot's: the
-    data. Otherwise ρ, fixed outside every count: the key's inverse permutation away from that point. -/
-def decAt (M : Fin n → Fin q) (wr : Nat → List Nat → Option Nat) (ρ : Nat × Fin q → Nat) (sent : List Nat)
-    (c : Nat × Fin q) : Nat :=
-  match wr c.1 sent with
-  | some B => if h : c.1 < n then (if c.2 = M ⟨c.1,h⟩ then B else ρ c) else ρ c
-  | none => ρ c
-
 def step (ask : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
-    (dec : List Nat → Nat × Fin q → Nat) (H : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D) (g : Had r R Z q D) : Had r R Z q D :=
+    (H : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D)
+    (Dec : List Nat → Call → Option ((Nat × Fin q) × Nat)) (g : Had r R Z q D) : Had r R Z q D :=
   match ask g with
-  | .inl x => {g with answers := g.answers ++ [tells x]}
+  | .inl x => match Dec g.sent x with
+    | some d => {g with decoded := g.decoded ++ [d]}
+    | none => {g with answers := g.answers ++ [tells x]}
   | .inr (.inl c) => {g with hashed := g.hashed ++ [H g.sent c]}
-  | .inr (.inr (.inl a)) => {g with sent := g.sent ++ [a]}
-  | .inr (.inr (.inr c)) => {g with decoded := g.decoded ++ [(c,dec g.sent c)]}
+  | .inr (.inr a) => {g with sent := g.sent ++ [a]}
 
 def play (ask : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
-    (dec : List Nat → Nat × Fin q → Nat) (H : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D) : Nat → Had r R Z q D → Had r R Z q D
+    (H : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D)
+    (Dec : List Nat → Call → Option ((Nat × Fin q) × Nat)) : Nat → Had r R Z q D → Had r R Z q D
   | 0, g => g
-  | t+1, g => play ask tells dec H t (step ask tells dec H g)
+  | t+1, g => play ask tells H Dec t (step ask tells H Dec g)
 
 theorem grows (ask : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
-    (dec : List Nat → Nat × Fin q → Nat) (H : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D) :
-    ∀ (t : Nat) (g : Had r R Z q D), ∃ a h s d,
-      play ask tells dec H t g = ⟨g.answers ++ a,g.hashed ++ h,g.sent ++ s,g.decoded ++ d⟩ ∧ h.length ≤ t ∧
-        d.length ≤ t := by
+    (H : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D)
+    (Dec : List Nat → Call → Option ((Nat × Fin q) × Nat)) : ∀ (t : Nat) (g : Had r R Z q D), ∃ a h s d,
+      play ask tells H Dec t g = ⟨g.answers ++ a,g.hashed ++ h,g.sent ++ s,g.decoded ++ d⟩ ∧ h.length ≤ t ∧ d.length ≤ t := by
   intro t
   induction t with
   | zero => exact fun g => ⟨[],[],[],[],by simp [play],Nat.le_refl _,Nat.le_refl _⟩
   | succ t ih =>
     intro g
-    obtain ⟨a,h,s,d,eq,len,lend⟩ := ih (step ask tells dec H g)
+    obtain ⟨a,h,s,d,eq,len,dl⟩ := ih (step ask tells H Dec g)
     rw [play,eq]
     cases hk : ask g with
-    | inl x => exact ⟨tells x :: a,h,s,d,by simp [step,hk],by omega,by omega⟩
+    | inl x =>
+      cases hd : Dec g.sent x with
+      | none => exact ⟨tells x :: a,h,s,d,by simp [step,hk,hd],by omega,by omega⟩
+      | some e => exact ⟨a,h,s,e :: d,by simp [step,hk,hd],by omega,by simp; omega⟩
     | inr y =>
-      rcases y with c | w | c
-      · exact ⟨a,H g.sent c :: h,s,d,by simp [step,hk],by simp; omega,by omega⟩
-      · exact ⟨a,h,w :: s,d,by simp [step,hk],by omega,by omega⟩
-      · exact ⟨a,h,s,(c,dec g.sent c) :: d,by simp [step,hk],by omega,by simp; omega⟩
+      cases y with
+      | inl c => exact ⟨a,H g.sent c :: h,s,d,by simp [step,hk],by simp; omega,by omega⟩
+      | inr w => exact ⟨a,h,w :: s,d,by simp [step,hk],by omega,by omega⟩
 
 /-- The device's steps, in order. -/
 def calls (ask : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
-    (dec : List Nat → Nat × Fin q → Nat) (H : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D) : Nat → Had r R Z q D → List (Step Call Z q)
+    (H : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D)
+    (Dec : List Nat → Call → Option ((Nat × Fin q) × Nat)) : Nat → Had r R Z q D → List (Step Call Z q)
   | 0, _ => []
-  | t+1, g => ask g :: calls ask tells dec H t (step ask tells dec H g)
+  | t+1, g => ask g :: calls ask tells H Dec t (step ask tells H Dec g)
 
-/-- The memory's answers the device ends with are one for each of its calls about the memory. -/
+/-- A step that the memory answers: a call about it that is no decode call. -/
+def answered (kind : Call → Bool) : Step Call Z q → Bool
+  | .inl x => !kind x
+  | _ => false
+
+/-- The memory's answers the device ends with are one for each of its calls that the memory answers. -/
 theorem answers_calls (ask : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
-    (dec : List Nat → Nat × Fin q → Nat) (H : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D) : ∀ (t : Nat) (g : Had r R Z q D),
-      (play ask tells dec H t g).answers.length = g.answers.length + (calls ask tells dec H t g).countP Sum.isLeft := by
+    (H : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D)
+    (Dec : List Nat → Call → Option ((Nat × Fin q) × Nat)) (kind : Call → Bool)
+    (kinds : ∀ sent x, (Dec sent x).isSome = kind x) : ∀ (t : Nat) (g : Had r R Z q D),
+      (play ask tells H Dec t g).answers.length =
+        g.answers.length + (calls ask tells H Dec t g).countP (answered (Z := Z) (q := q) kind) := by
   intro t
   induction t with
   | zero => exact fun _ => rfl
@@ -118,16 +122,20 @@ theorem answers_calls (ask : Had r R Z q D → Step Call Z q) (tells : Call → 
     intro g
     rw [play,ih,calls,List.countP_cons]
     cases hk : ask g with
-    | inl x => simp [step,hk]; omega
-    | inr y => rcases y with c | w | c <;> simp [step,hk]
+    | inl x =>
+      have := kinds g.sent x
+      cases hd : Dec g.sent x with
+      | none => rw [hd] at this; simp [step,hk,hd,answered,← this]; omega
+      | some e => rw [hd] at this; simp [step,hk,hd,answered,← this]
+    | inr y => cases y <;> simp [step,hk,answered]
 
 /-- What the device has after its t steps. Each step is chosen from what it holds, what it has, and
     the seeds it has seen. -/
 def endState (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (held : (Fin n → Fin q) → Fin N)
-    (tells : (Fin n → Fin q) → Call → Fin r) (wr : (Fin n → Fin q) → Nat → List Nat → Option Nat)
-    (ρ : Nat × Fin q → Nat) (z : Fin R → Fin Z) (H0 : Fin Z × Fin q → Fin D)
+    (tells : (Fin n → Fin q) → Call → Fin r) (dec : (Fin n → Fin q) → List Nat → Call → Option ((Nat × Fin q) × Nat))
+    (z : Fin R → Fin Z) (H0 : Fin Z × Fin q → Fin D)
     (ask : Fin N → Had r R Z q D → List (Fin Z) → Step Call Z q) (t : Nat) (x : Oracles n q R D) : Had r R Z q D :=
-  play (fun g => ask (held x.1) g (seen pos z g.sent.length)) (tells x.1) (decAt x.1 (wr x.1) ρ) (hashAt pos slot x z H0) t {}
+  play (fun g => ask (held x.1) g (seen pos z g.sent.length)) (tells x.1) (hashAt pos slot x z H0) (dec x.1) t {}
 
 /-- The slot read i names: that of the word the device sent for its block (0 when it sent none). -/
 def Had.slot (F : Had r R Z q D) (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (i : Fin R) : Fin n := slot i (F.sent.getD (pos i) 0)
@@ -144,34 +152,33 @@ def hashedAt (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (z : Fin R �
 
 /-- The digest the device sent for read i is the right one: H of the encoding read i is of. -/
 def digestRight (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (held : (Fin n → Fin q) → Fin N) (tells : (Fin n → Fin q) → Call → Fin r)
-    (wr : (Fin n → Fin q) → Nat → List Nat → Option Nat) (ρ : Nat × Fin q → Nat)
+    (dec : (Fin n → Fin q) → List Nat → Call → Option ((Nat × Fin q) × Nat))
     (z : Fin R → Fin Z) (H0 : Fin Z × Fin q → Fin D) (ask : Fin N → Had r R Z q D → List (Fin Z) → Step Call Z q) (t : Nat) (x : Oracles n q R D)
     (i : Fin R) : Bool :=
-  decide ((endState pos slot held tells wr ρ z H0 ask t x).sent.getD (pos i + 1) 0 % D = (x.2 i).val)
+  decide ((endState pos slot held tells dec z H0 ask t x).sent.getD (pos i + 1) 0 % D = (x.2 i).val)
 
 /-- A device that never hashes read i's encoding at read i's seed takes the same steps whatever the
     digest of read i is. -/
 theorem unasked (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (ask : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
-    (M : Fin n → Fin q) (u v : Fin R → Fin D) (wr : Nat → List Nat → Option Nat) (ρ : Nat × Fin q → Nat)
-    (z : Fin R → Fin Z) (H0 : Fin Z × Fin q → Fin D) (i : Fin R)
+    (Dec : List Nat → Call → Option ((Nat × Fin q) × Nat))
+    (M : Fin n → Fin q) (u v : Fin R → Fin D) (z : Fin R → Fin Z) (H0 : Fin Z × Fin q → Fin D) (i : Fin R)
     (off : ∀ j, j ≠ i → u j = v j) : ∀ (t : Nat) (g : Had r R Z q D),
-      hashedAt pos slot z M (play ask tells (decAt M wr ρ) (hashAt pos slot (M,u) z H0) t g) i = false →
-      play ask tells (decAt M wr ρ) (hashAt pos slot (M,v) z H0) t g = play ask tells (decAt M wr ρ) (hashAt pos slot (M,u) z H0) t g := by
+      hashedAt pos slot z M (play ask tells (hashAt pos slot (M,u) z H0) Dec t g) i = false →
+      play ask tells (hashAt pos slot (M,v) z H0) Dec t g = play ask tells (hashAt pos slot (M,u) z H0) Dec t g := by
   intro t
   induction t with
   | zero => exact fun _ _ => rfl
   | succ t ih =>
     intro g miss
     rw [play] at miss
-    have same : step ask tells (decAt M wr ρ) (hashAt pos slot (M,v) z H0) g = step ask tells (decAt M wr ρ) (hashAt pos slot (M,u) z H0) g := by
+    have same : step ask tells (hashAt pos slot (M,v) z H0) Dec g = step ask tells (hashAt pos slot (M,u) z H0) Dec g := by
       cases hk : ask g with
       | inl x => simp [step,hk]
       | inr y =>
-        rcases y with c | w | c
-        rotate_left
-        · simp [step,hk]
-        · simp [step,hk]
-        · have : hashAt pos slot (M,v) z H0 g.sent c = hashAt pos slot (M,u) z H0 g.sent c := by
+        cases y with
+        | inr w => simp [step,hk]
+        | inl c =>
+          have : hashAt pos slot (M,v) z H0 g.sent c = hashAt pos slot (M,u) z H0 g.sent c := by
             obtain ⟨c1,c2⟩ := c
             unfold hashAt
             cases hr : resolve pos z g.sent c1 with
@@ -182,8 +189,7 @@ theorem unasked (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (ask : Ha
               by_cases hit : c2 = M (slot i' (g.sent[pos i']?.getD 0))
               · by_cases ci : i' = i
                 · exfalso
-                  obtain ⟨a,h,s,_,eq,_⟩ := grows ask tells (decAt M wr ρ) (hashAt pos slot (M,u) z H0) t
-                    (step ask tells (decAt M wr ρ) (hashAt pos slot (M,u) z H0) g)
+                  obtain ⟨a,h,s,d,eq,_⟩ := grows ask tells (hashAt pos slot (M,u) z H0) Dec t (step ask tells (hashAt pos slot (M,u) z H0) Dec g)
                   rw [eq] at miss
                   subst ci hit
                   simp [hashedAt,target,Had.slot,Had.words,step,hk,hashAt,hr,List.getElem?_append_left named] at miss
@@ -196,15 +202,15 @@ theorem unasked (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (ask : Ha
 /-- A digest for read i that is right though the device never hashed read i's encoding at read i's
     seed: the other digests fixed, that holds for at most one value of v i. -/
 theorem guessed (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (held : (Fin n → Fin q) → Fin N) (tells : (Fin n → Fin q) → Call → Fin r)
-    (wr : (Fin n → Fin q) → Nat → List Nat → Option Nat) (ρ : Nat × Fin q → Nat)
+    (dec : (Fin n → Fin q) → List Nat → Call → Option ((Nat × Fin q) × Nat))
     (z : Fin R → Fin Z) (H0 : Fin Z × Fin q → Fin D) (ask : Fin N → Had r R Z q D → List (Fin Z) → Step Call Z q) (t : Nat) (M : Fin n → Fin q)
     (i : Fin R) (u v : Fin R → Fin D)
-    (missU : hashedAt pos slot z M (endState pos slot held tells wr ρ z H0 ask t (M,u)) i = false)
-    (rightU : digestRight pos slot held tells wr ρ z H0 ask t (M,u) i = true)
-    (rightV : digestRight pos slot held tells wr ρ z H0 ask t (M,v) i = true)
+    (missU : hashedAt pos slot z M (endState pos slot held tells dec z H0 ask t (M,u)) i = false)
+    (rightU : digestRight pos slot held tells dec z H0 ask t (M,u) i = true)
+    (rightV : digestRight pos slot held tells dec z H0 ask t (M,v) i = true)
     (off : ∀ j, j ≠ i → u j = v j) : u = v := by
-  have same : endState pos slot held tells wr ρ z H0 ask t (M,v) = endState pos slot held tells wr ρ z H0 ask t (M,u) :=
-    unasked pos slot _ _ M u v (wr M) ρ z H0 i off t {} missU
+  have same : endState pos slot held tells dec z H0 ask t (M,v) = endState pos slot held tells dec z H0 ask t (M,u) :=
+    unasked pos slot _ _ (dec M) M u v z H0 i off t {} missU
   funext j
   by_cases eq : j = i
   · subst eq
@@ -213,134 +219,15 @@ theorem guessed (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (held : (
     exact Fin.ext (rightU.symm.trans rightV)
   · exact off j eq
 
-/-! The encoding argument: what the device holds, the memory's answers and, for each read, the place
-    of its encoding among the words hashed fix the device's steps, and with them the slots the reads
-    name and the words at those slots. -/
-
-/-- The place of read i's encoding among the words hashed; their number when it is not among them. -/
-def place (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (z : Fin R → Fin Z) (M : Fin n → Fin q) (F : Had r R Z q D) (i : Fin R) : Nat :=
-  F.words.idxOf (target pos slot z M F i)
-
-private theorem idx_same {A : Type} [BEq A] [LawfulBEq A] {l l' : List A} (wg s s' : List A) (x y' : A)
-    (ws : l = wg ++ [x] ++ s) (ws' : l' = wg ++ [x] ++ s') (pl : l.idxOf x = l'.idxOf y') : y' = x := by
-  subst ws ws'
-  have mem : x ∈ wg ++ [x] := by simp
-  have lt := List.idxOf_lt_length_of_mem mem
-  have idx : ((wg ++ [x]) ++ s).idxOf x = (wg ++ [x]).idxOf x := by
-    rw [List.idxOf_append]; simp only [mem,↓reduceIte]
-  rw [idx] at pl
-  have lt' : ((wg ++ [x]) ++ s').idxOf y' < ((wg ++ [x]) ++ s').length := by
-    rw [← pl,List.length_append]; omega
-  have got : ((wg ++ [x]) ++ s')[((wg ++ [x]) ++ s').idxOf y']? = some x := by
-    rw [← pl,List.getElem?_append_left lt,List.getElem?_eq_getElem lt,List.getElem_idxOf lt]
-  rw [List.getElem?_eq_getElem lt',List.getElem_idxOf lt'] at got
-  exact Option.some.inj got
-
-private theorem hit_same (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (z : Fin R → Fin Z) (M M' : Fin n → Fin q) (F F' : Had r R Z q D)
-    (wg s s' : List (Hashed R Z q)) (i : Fin R) (σ : Fin n) (w : Fin q)
-    (sl : F.slot pos slot i = σ) (sl' : F'.slot pos slot i = σ)
-    (ws : F.words = wg ++ [(some i,z i,w)] ++ s) (ws' : F'.words = wg ++ [(some i,z i,w)] ++ s')
-    (pl : place pos slot z M F i = place pos slot z M' F' i) (hit : w = M σ) : w = M' σ := by
-  have tg : target pos slot z M F i = (some i,z i,w) := by simp [target,sl,hit]
-  have tg' : target pos slot z M' F' i = (some i,z i,M' σ) := by simp [target,sl']
-  unfold place at pl
-  rw [tg,tg'] at pl
-  simpa using (idx_same wg s s' _ _ ws ws' pl).symm
-
-/-- The slots and words the device decoded, in order. -/
-def Had.decodes (F : Had r R Z q D) : List (Nat × Fin q) := F.decoded.map Prod.fst
-
-/-- The place of slot σ's word among the words decoded at σ; their number when it is not among them. -/
-def placeD (M : Fin n → Fin q) (F : Had r R Z q D) (σ : Fin n) : Nat := F.decodes.idxOf (σ.val,M σ)
-
-/-- **Two memories with one code take the same steps.** If the device holds the same value on M and
-    M', the memory's answers are prefixes of one sequence P, each read's encoding has the same place
-    among the words hashed and each slot's word the same place among the words decoded, the device
-    ends with the same answers, words, digests and decoded data. -/
-theorem same_run (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (ask : Had r R Z q D → Step Call Z q) (tells tells' : Call → Fin r)
-    (M M' : Fin n → Fin q) (v : Fin R → Fin D) (wr : Nat → List Nat → Option Nat) (ρ : Nat × Fin q → Nat)
-    (z : Fin R → Fin Z) (H0 : Fin Z × Fin q → Fin D) (P : List (Fin r)) :
-    ∀ (t : Nat) (g : Had r R Z q D),
-      (∀ (k : Nat) a, (play ask tells (decAt M wr ρ) (hashAt pos slot (M,v) z H0) t g).answers[k]? = some a → P[k]? = some a) →
-      (∀ (k : Nat) a, (play ask tells' (decAt M' wr ρ) (hashAt pos slot (M',v) z H0) t g).answers[k]? = some a → P[k]? = some a) →
-      (∀ i, place pos slot z M (play ask tells (decAt M wr ρ) (hashAt pos slot (M,v) z H0) t g) i =
-        place pos slot z M' (play ask tells' (decAt M' wr ρ) (hashAt pos slot (M',v) z H0) t g) i) →
-      (∀ σ, placeD M (play ask tells (decAt M wr ρ) (hashAt pos slot (M,v) z H0) t g) σ =
-        placeD M' (play ask tells' (decAt M' wr ρ) (hashAt pos slot (M',v) z H0) t g) σ) →
-      play ask tells (decAt M wr ρ) (hashAt pos slot (M,v) z H0) t g =
-        play ask tells' (decAt M' wr ρ) (hashAt pos slot (M',v) z H0) t g := by
-  intro t
-  induction t with
-  | zero => exact fun _ _ _ _ _ => rfl
-  | succ t ih =>
-    intro g pa pa' pl pd
-    simp only [play] at pa pa' pl pd
-    have same : step ask tells (decAt M wr ρ) (hashAt pos slot (M,v) z H0) g =
-        step ask tells' (decAt M' wr ρ) (hashAt pos slot (M',v) z H0) g := by
-      obtain ⟨a,h,s,d,eq,_⟩ := grows ask tells (decAt M wr ρ) (hashAt pos slot (M,v) z H0) t
-        (step ask tells (decAt M wr ρ) (hashAt pos slot (M,v) z H0) g)
-      obtain ⟨a',h',s',d',eq',_⟩ := grows ask tells' (decAt M' wr ρ) (hashAt pos slot (M',v) z H0) t
-        (step ask tells' (decAt M' wr ρ) (hashAt pos slot (M',v) z H0) g)
-      rw [eq] at pa pl pd
-      rw [eq'] at pa' pl pd
-      cases hk : ask g with
-      | inl x =>
-        simp only [step,hk] at pa pa'
-        have one := pa g.answers.length (tells x) (by simp)
-        have two := pa' g.answers.length (tells' x) (by simp)
-        have : tells x = tells' x := Option.some.inj (one.symm.trans two)
-        simp [step,hk,this]
-      | inr y =>
-        rcases y with c | w | c
-        · have : hashAt pos slot (M,v) z H0 g.sent c = hashAt pos slot (M',v) z H0 g.sent c := by
-            obtain ⟨c1,c2⟩ := c
-            cases hr : resolve pos z g.sent c1 with
-            | none => simp [hashAt,hr]
-            | some i =>
-              obtain ⟨named,rfl⟩ := resolve_some hr
-              have both : c2 = M (slot i (g.sent[pos i]?.getD 0)) ↔ c2 = M' (slot i (g.sent[pos i]?.getD 0)) := by
-                simp only [step,hk] at pl
-                constructor
-                · exact hit_same pos slot z M M' _ _ (g.hashed.map Prod.fst) (h.map Prod.fst) (h'.map Prod.fst) i _ c2
-                    (by simp [Had.slot,List.getElem?_append_left named]) (by simp [Had.slot,List.getElem?_append_left named])
-                    (by simp [Had.words,hashAt,hr]) (by simp [Had.words,hashAt,hr]) (pl i)
-                · exact hit_same pos slot z M' M _ _ (g.hashed.map Prod.fst) (h'.map Prod.fst) (h.map Prod.fst) i _ c2
-                    (by simp [Had.slot,List.getElem?_append_left named]) (by simp [Had.slot,List.getElem?_append_left named])
-                    (by simp [Had.words,hashAt,hr]) (by simp [Had.words,hashAt,hr]) (pl i).symm
-              simp [hashAt,hr,both]
-          simp [step,hk,this]
-        · simp [step,hk]
-        · have : decAt M wr ρ g.sent c = decAt M' wr ρ g.sent c := by
-            obtain ⟨c1,c2⟩ := c
-            unfold decAt
-            cases wr c1 g.sent with
-            | none => rfl
-            | some B =>
-              by_cases lt : c1 < n
-              · have both : c2 = M ⟨c1,lt⟩ ↔ c2 = M' ⟨c1,lt⟩ := by
-                  simp only [step,hk] at pd
-                  constructor
-                  · intro hit
-                    have := idx_same (g.decoded.map Prod.fst) (d.map Prod.fst) (d'.map Prod.fst) (c1,c2) (c1,M' ⟨c1,lt⟩)
-                      (l := (g.decoded ++ [((c1,c2),decAt M wr ρ g.sent (c1,c2))] ++ d).map Prod.fst)
-                      (l' := (g.decoded ++ [((c1,c2),decAt M' wr ρ g.sent (c1,c2))] ++ d').map Prod.fst)
-                      (by simp) (by simp) (by
-                        have := pd ⟨c1,lt⟩
-                        simpa [placeD,Had.decodes,hit] using this)
-                    simpa using this.symm
-                  · intro hit
-                    have := idx_same (g.decoded.map Prod.fst) (d'.map Prod.fst) (d.map Prod.fst) (c1,c2) (c1,M ⟨c1,lt⟩)
-                      (l := (g.decoded ++ [((c1,c2),decAt M' wr ρ g.sent (c1,c2))] ++ d').map Prod.fst)
-                      (l' := (g.decoded ++ [((c1,c2),decAt M wr ρ g.sent (c1,c2))] ++ d).map Prod.fst)
-                      (by simp) (by simp) (by
-                        have := (pd ⟨c1,lt⟩).symm
-                        simpa [placeD,Had.decodes,hit] using this)
-                    simpa using this.symm
-                simp [lt,both]
-              · simp [lt]
-          simp [step,hk,this]
-    rw [play,play,← same]
-    rw [← same] at pa' pl pd
-    exact ih _ pa pa' pl pd
+/-- A decode call in an execution with the memory M, by a device that has put out `sent`. `kind` tells
+    a decode call, of a slot and a word, from a call the memory answers. It is answered with the slot's
+    data (`data sent σ`; none while the slot cannot be decoded) if the word is the slot's, and by D0,
+    fixed outside every count, if not: the inverse of the key's permutation, idealized away from the
+    one point the memory holds. -/
+def decAt (kind : Call → Option (Fin n × Fin q)) (data : List Nat → Fin n → Option Nat) (D0 : Fin n × Fin q → Nat)
+    (M : Fin n → Fin q) (sent : List Nat) (x : Call) : Option ((Nat × Fin q) × Nat) :=
+  (kind x).map fun c => ((c.1.val,c.2),match data sent c.1 with
+    | some B => if c.2 = M c.1 then B else D0 c
+    | none => D0 c)
 
 end Verity.ForcedReads

@@ -19,15 +19,15 @@ In reading order, each with one job and a header of two to five lines saying wha
 - `Name/Count.lean`: the counting over executions with the primitives idealized, about a device that is
   any functions. It imports the primitive and Core's counting, not the protocol.
 - `Name/Device.lean`: the device as a `Strategy` on Core's graph, and the join of its run to the count
-  (`ForcedReads/Events.lean` and `Scripted.lean` hold the declared events and the scripted prover whose
-  run the device's is).
+  (`ForcedReads/Scripted.lean` holds the scripted prover and its messages, which the device's run is).
 - `Name/Headline.lean`: the one headline, a COUNT over runs of Core's graph, stated once for the
   general declaration (special cases are its values, not theorems of their own), and its parameter point.
 - `Name/Numbers.lean`: the cost model as a bound and its values. `Name/Instance.lean`: runs by
   evaluation, honest and cheating. `Name/Open.lean`: each open item as a `Prop`, with what is proved
   toward it. A further file only for a question of the construction's own (`ForcedReads/Expiry.lean`
-  and `Rules.lean`, the resealing rules; `Staged.lean` and `Encodings.lean`, the device whose steps
-  fall between the run's messages and its count; `Seeds.lean`, the reads' seeds counted).
+  and `Rules.lean`, the resealing rules; `Staged.lean`, the device whose steps fall between the run's
+  messages, and `Encoding.lean`, its count; `Seeds.lean`, the reads' seeds counted; `Passes.lean`, the
+  count over a run of passes).
 
 Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One
 namespace. A definition or theorem stays only while a final statement, the entry or an instance reads

@@ -202,4 +202,55 @@ def graph (S : Scheme) (events : List Event) (p v : Party) : Graph Ask 1 :=
       else coinTurn (widths S.widths events) v) ++
     [fun _ => .test v fun xs => accepts S events (decs (widths S.widths events) xs.tail)])
 
+/-! A run of passes. Each pass is a sequence of events closed by its own sample coin and openings; the
+    blocks written and their keys carry over from pass to pass, the reads do not. One pass is `graph`. -/
+
+/-- The messages of a run of passes in order: each pass's events', then its sample coin and openings. -/
+def passTurns (passes : List (List Event)) : List Bool := passes.flatMap turns
+
+/-- The width of the words of each message of a run of passes. -/
+def passWidths (W : Widths) (passes : List (List Event)) : List Nat := passes.flatMap (widths W)
+
+/-- The verifier's check of a run of passes, on the words of every message in order: each pass's reads
+    are read under the commitments and keys the view holds then, and opened by the pass's own coin. -/
+def acceptsPasses (S : Scheme) : List (List Event) → List (List Nat) → View → Bool
+  | [], [], _ => true
+  | es :: rest, ms, v =>
+    match view es ms {v with reads := []} with
+    | some (v',[coin] :: ws :: ms') => opened S v'.reads (S.sample coin v'.reads.length) ws && acceptsPasses S rest ms' v'
+    | _ => false
+  | _, _, _ => false
+
+/-- **The honest prover over passes**: as `honest`, with a pass's close (`none`) between the passes'
+    events; after a close it keeps its blocks and starts the reads anew. -/
+def honestPasses (S : Scheme) (plan : Plan) : List (Option Event) → List (List Nat) → Held → Option (List Nat)
+  | some (.write _) :: _, [], h => some [S.commit (plan.data h.writes) (plan.salt h.writes)]
+  | some (.write j) :: es, _ :: [σ] :: ms, h => honestPasses S plan es ms
+      {h with blocks := (j,plan.data h.writes,plan.salt h.writes,σ) :: h.blocks, writes := h.writes + 1}
+  | some (.rekey j) :: es, [σ] :: ms, h => do
+    let (B,salt,_) ← h.blocks.lookup j
+    honestPasses S plan es ms {h with blocks := (j,B,salt,σ) :: h.blocks}
+  | some .read :: _, [], h => some [plan.index h.reads.length]
+  | some .read :: _, [[j],[s]], h => do
+    let (B,_,σ) ← h.blocks.lookup j
+    some [S.hash s (S.codec.encode σ B)]
+  | some .read :: es, [j] :: _ :: _ :: ms, h => do
+    let (B,salt,σ) ← h.blocks.lookup j
+    honestPasses S plan es ms {h with reads := h.reads ++ [(B,salt,S.codec.encode σ B)]}
+  | none :: _, [[coin]], h => ((S.sample coin h.reads.length).mapM fun t =>
+      h.reads[t]?.map fun (B,salt,E) => [B,salt,E]).map List.flatten
+  | none :: es, _ :: _ :: ms, h => honestPasses S plan es ms {h with reads := []}
+  | _, _, _ => none
+
+/-- The passes' events in one sequence, a close after each pass. -/
+def closed (passes : List (List Event)) : List (Option Event) := passes.flatMap fun es => es.map some ++ [none]
+
+/-- **The protocol over passes as a graph**: every pass's messages in order, then the verdict. -/
+def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Graph Ask 1 :=
+  chain 0 ((passTurns passes).map (fun prover => if prover then
+      (fun n => (⟨p,.ask (.plan p),fun plan xs => (honestPasses S plan (closed passes)
+        (decs (passWidths S.widths passes) xs.tail) {}).map (encAt (passWidths S.widths passes) xs.tail)⟩ : Action Ask n))
+      else coinTurn (passWidths S.widths passes) v) ++
+    [fun _ => .test v fun xs => acceptsPasses S passes (decs (passWidths S.widths passes) xs.tail) {}])
+
 end Verity.ForcedReads
