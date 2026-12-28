@@ -165,7 +165,8 @@ theorem two_stage_core_registered (C : Q → Child) (R : Child)
     {design : Message → Option ((m : Fin (R.table.population / 2) → ℕ) ×
       SPOT.SamplingDesign (Fin (R.table.population / 2)) (Fin 2) m)}
     {decode₁ : Message → Option (Fin (R.table.population / 2))} {decode₂ : Message → Option (Fin 2)}
-    {encode : Message → Message → Fin (R.table.population / 2) → Fin (R.table.population / 2) → ℕ → Option Message}
+    {encode : Message → Message → Fin (R.table.population / 2) → Fin (R.table.population / 2) → ℕ →
+      Option Message}
     (widths : ℕ → ℕ) (turns : List Turn) (check : List Message → Bool) (n : ℕ)
     (d : Message)
     (fixed : design d = some (layout R.table.chain (R.table.population / 2) (middle R.table)).design.sampler)
