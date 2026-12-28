@@ -67,7 +67,7 @@ def slotOf (i : Fin R) (j : Nat) : Fin (N*n) :=
   ⟨slotWord N n j (keyUnder events (fun _ => j % N) i.val),slotWord_lt slots _ _⟩
 
 /-- Where read i's block is among the words the device puts out. -/
-def posOf (i : Fin R) : Nat := readAt events i.val 0
+def posOf (i : Fin R) : Nat := readAt events i.val
 
 /-- What the device has after its steps on an execution. -/
 def Device.ends (x : Oracles (N*n) Q R D) : Had (2^b) R Q D :=
@@ -82,13 +82,13 @@ def Device.right (x : Oracles (N*n) Q R D) (i : Fin R) : Bool :=
   digestRight (posOf events) (slotOf events slots) dev.held dev.tells H0 dev.next dev.steps x i
 
 /-- The block read r names and the digest sent for it: the words the device put out, on the wire. -/
-def named (x : Oracles (N*n) Q R D) (r : Nat) : Nat := (dev.ends H0 events slots x).sent.getD (readAt events r 0) 0 % N
-def sent (x : Oracles (N*n) Q R D) (r : Nat) : Nat := (dev.ends H0 events slots x).sent.getD (readAt events r 0 + 1) 0 % D
+def named (x : Oracles (N*n) Q R D) (r : Nat) : Nat := (dev.ends H0 events slots x).sent.getD (readAt events r) 0 % N
+def sent (x : Oracles (N*n) Q R D) (r : Nat) : Nat := (dev.ends H0 events slots x).sent.getD (readAt events r + 1) 0 % D
 
 /-- The data and the salt the device put out at the write that drew key number u: any function of
     what it had then. -/
-def dataAt (x : Oracles (N*n) Q R D) (u : Nat) : Nat := (dev.ends H0 events slots x).sent.getD (writeAt events u 0) 0
-def saltAt (x : Oracles (N*n) Q R D) (u : Nat) : Nat := (dev.ends H0 events slots x).sent.getD (writeAt events u 0 + 1) 0
+def dataAt (x : Oracles (N*n) Q R D) (u : Nat) : Nat := (dev.ends H0 events slots x).sent.getD (writeAt events u) 0
+def saltAt (x : Oracles (N*n) Q R D) (u : Nat) : Nat := (dev.ends H0 events slots x).sent.getD (writeAt events u + 1) 0
 
 /-- The key read i is under, and the data and salt it is under: those of the write its key is a key of. -/
 def keyRead (x : Oracles (N*n) Q R D) (i : Nat) : Nat := keyUnder events (named dev H0 events slots x) i

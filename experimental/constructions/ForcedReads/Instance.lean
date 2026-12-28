@@ -1,4 +1,5 @@
 import constructions.ForcedReads.Headline
+import constructions.ForcedReads.Rules
 
 /-! Runs by evaluation: blocks under the toy codec and H, and staged devices, each run as the strategy
     it induces on Core's graph. A pass; a re-key between two reads of a block; reads in an order with a
@@ -156,6 +157,101 @@ def picked (r : Nat) : Nat := if r = 0 then 0 else (memory (N := 2) (n := 2) 0).
   acceptedNoCollision picker H commit (reveal (by decide) pass picked) 2 (2^2) pass 64 64 (by decide)
     (execution (by decide) pass picked,coin)
 #guard (deviceCalls picker H pass (by decide) (execution (R := 2) (by decide) pass picked)).countP isLoad = 2
+
+/-! Stacking, as a staged device: why the rules are needed. Block 1 is written after block 0's key is
+    drawn and is credited at once (no R2). The device loads block 0's encoding (64 bits) and puts it
+    out as block 1's data. Block 1's encoding is then a function `after` of block 0's that the device
+    can evaluate (here the toy codec at a fixed key), so the memories are not a whole family
+    (`stacked_not_whole`), and the device answers both reads from the one word it loaded: accepted on
+    every sample coin with 64 bits loaded for two pairs named, fewer than the headline's threshold,
+    which for a whole family is passed only on the headline's share of the executions. The data of
+    block 1 varies with the word under block 0's key in use, which `credited_data_before_keys`
+    excludes under both rules. -/
+
+abbrev Wide := Fin (2^64)
+
+def after (w : Wide) : Wide := ⟨(sloth 2).encode 7 w.val % 2^64,Nat.mod_lt _ (by decide)⟩
+
+def HWide (w : Fin 2 × Wide) : Fin 65521 := ⟨hash w.1 w.2,Nat.mod_lt _ (by decide)⟩
+
+/-- An execution of the stacked family: block 0's encoding is w, block 1's is `after w`. -/
+def stacked (w : Wide) : Oracles (2*2) (2^64) 2 65521 :=
+  (fun σ => if σ = 3 then after w else if σ = 0 then w else 0,fun r => HWide (r,if r = 1 then after w else w))
+
+def stackerDevice : Device (2*2) 2 (2^64) 65521 1 (2*2) 0 64 :=
+  ⟨fun _ => 0,fun M σ => M σ,fun E _ => E,
+    fun _ had =>
+      let E0 : Wide := (had.answers[0]?).getD 0
+      match had.sent.length, had.answers.length, had.hashed.length with
+      | 0, _, _ => .inr (.inr (data 0))
+      | 1, _, _ => .inr (.inr (salt 0))
+      | 2, 0, _ => .inl (.inl 0)
+      | 2, _, _ => .inr (.inr E0.val)
+      | 3, _, _ => .inr (.inr (salt 1))
+      | 4, _, _ => .inr (.inr 0)
+      | 5, _, 0 => .inr (.inl (0,E0))
+      | 5, _, _ => .inr (.inr ((had.hashed[0]?.map (·.2.val)).getD 0))
+      | 6, _, _ => .inr (.inr 1)
+      | 7, _, 1 => .inr (.inl (1,after E0))
+      | _, _, _ => .inr (.inr ((had.hashed[1]?.map (·.2.val)).getD 0)),
+    11⟩
+
+/-- The openings: read 0's data, salt and encoding, and read 1's, whose data is block 0's encoding. -/
+def stackedReveal (x : Oracles (2*2) (2^64) 2 65521) (coin : Nat) : List Nat :=
+  (uniform 2 coin 2).flatMap fun r => if r = 0 then [data 0,salt 0,(x.1 0).val] else [(x.1 0).val,salt 1,(x.1 3).val]
+
+-- Accepted on every sample coin, on each of these executions of the stacked family, with one load
+-- (64 bits) for two pairs named: fewer than the 2·64 − (4·2 + 40) = 80 bits of the headline at
+-- K = b = 64, space = F = e = 0, a = 4 (11 steps), s = 40.
+#guard [0,1,12345678901234567890,2^64-1].all fun w => (List.range 4).all fun coin =>
+  acceptedNoCollision stackerDevice HWide commit stackedReveal 2 (2^2) pass 96 64 (by decide) (stacked (Fin.ofNat _ w),coin) &&
+  (deviceCalls stackerDevice HWide pass (by decide) (stacked (Fin.ofNat _ w))).countP isLoad == 1 &&
+  pairsNamed (posOf pass) (slotOf (R := 2) pass (show 0 < 2*2 by decide)) (fun _ => true)
+    (stackerDevice.ends HWide pass (by decide) (stacked (Fin.ofNat _ w))) == 2 &&
+  decide (64 * 1 < 64 * 2 - 0 - 64 * 0 - (4 * 2 + 64 * 0 + 40))
+-- Its data for block 1 varies with the word under block 0's key.
+#guard dataAt stackerDevice HWide pass (by decide) (stacked 5) 1 ≠ dataAt stackerDevice HWide pass (by decide) (stacked 6) 1
+
+end Verity.ForcedReads.Toy
+namespace Verity.ForcedReads
+
+/-- **A stacked family is not whole.** Memories of four slots in which slot 3's word is a function of
+    slot 0's (a block whose data is another block's encoding) are at most q^3 (`determined`), so they
+    are not a family whole on every slot: the headline's hypothesis fails for them. -/
+theorem stacked_not_whole {q : Nat} (two : 2 ≤ q) (e : Fin q → Fin q) :
+    ¬ Whole (fun _ => true) ((tables 4 q).filter fun M => M 3 == e (M 0)) := by
+  intro whole
+  let zero : Fin q := ⟨0,by omega⟩
+  let known : Fin 4 → Option (Fin q) := fun s => if s = 0 then some zero else if s = 3 then some (e zero) else none
+  have few : ((tables 4 q).filter fun M => M 3 == e (M 0)).length ≤ q^3 :=
+    determined _ ((nodup_tables 4 q).filter _) (fun a : Fin 3 => a.castSucc) fun E E' m m' same => by
+      have h := beq_iff_eq.mp (List.mem_filter.mp m).2
+      have h' := beq_iff_eq.mp (List.mem_filter.mp m').2
+      funext s
+      match s with
+      | 0 => exact same 0
+      | 1 => exact same 1
+      | 2 => exact same 2
+      | 3 => rw [h,h']; exact congrArg e (same 0)
+  have all : (tables 4 q).countP (agrees known) ≤ ((tables 4 q).filter fun M => M 3 == e (M 0)).countP (agrees known) := by
+    rw [List.countP_filter]
+    refine List.countP_mono_left fun M _ ok => ?_
+    have at0 : (zero == M 0) = true := List.all_eq_true.mp ok 0 (List.mem_finRange _)
+    have at3 : (e zero == M 3) = true := List.all_eq_true.mp ok 3 (List.mem_finRange _)
+    simp [ok,← beq_iff_eq.mp at3,← beq_iff_eq.mp at0]
+  have count := count_agrees 4 q known
+  have defd : defined known = 2 := rfl
+  have := whole known (fun _ h => by cases h)
+  rw [defd] at this count
+  have q3 : q^4 ≤ q^3 := by
+    rw [← count]; exact Nat.le_trans (Nat.mul_le_mul_right _ all) (Nat.le_trans this few)
+  have : q^3 * 2 ≤ q^3 * q := Nat.mul_le_mul_left _ two
+  have pos : 0 < q^3 := Nat.pow_pos (by omega)
+  rw [Nat.pow_succ] at q3
+  omega
+
+end Verity.ForcedReads
+namespace Verity.ForcedReads.Toy
 
 /-! A digest fixed before the seed, for the toy H. -/
 

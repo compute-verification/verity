@@ -379,21 +379,21 @@ theorem origins_getD (es : List Event) (ks : List (Nat × Nat)) (o : List Nat) {
 
 /-- Where, among the words a device puts out (two for each write, its data and salt, and two for each
     read, its block and digest, in the events' order), read i's block is; its digest is the next. -/
-def readAt : List Event → Nat → Nat → Nat
-  | [], _, p => p
-  | .write _ :: es, i, p => readAt es i (p+2)
-  | .rekey _ :: es, i, p => readAt es i p
-  | .read :: _, 0, p => p
-  | .read :: es, i+1, p => readAt es i (p+2)
+def readAt : List Event → Nat → Nat
+  | [], _ => 0
+  | .write _ :: es, i => readAt es i + 2
+  | .rekey _ :: es, i => readAt es i
+  | .read :: _, 0 => 0
+  | .read :: es, i+1 => readAt es i + 2
 
 /-- Where the data of the write that drew key number u is; its salt is the next. -/
-def writeAt : List Event → Nat → Nat → Nat
-  | [], _, p => p
-  | .write _ :: _, 0, p => p
-  | .write _ :: es, u+1, p => writeAt es u (p+2)
-  | .rekey _ :: _, 0, p => p
-  | .rekey _ :: es, u+1, p => writeAt es u p
-  | .read :: es, u, p => writeAt es u (p+2)
+def writeAt : List Event → Nat → Nat
+  | [], _ => 0
+  | .write _ :: _, 0 => 0
+  | .write _ :: es, u+1 => writeAt es u + 2
+  | .rekey _ :: _, 0 => 0
+  | .rekey _ :: es, u+1 => writeAt es u
+  | .read :: es, u => writeAt es u + 2
 
 /-! The messages of a prover that commits at the write that draws key number u with the word `c u`,
     names block `blk r` at read r and answers it `d r`, when block j's key number k is the word `κ j k`
