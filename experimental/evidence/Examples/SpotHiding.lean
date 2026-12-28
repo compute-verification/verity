@@ -255,7 +255,7 @@ theorem given_commitments :
 /-! ## In Core's rounds
 
     The same protocol as rounds: the prover's stage-one commitments, then
-    Core's `spot` with the base argument's message and the verdict. Run
+    Core's `spotPrefix`, the base argument's message and the verdict. Run
     through `Protocol.run`, the messages the verifier has read when it
     decides are exactly the transcript of `Sampled.run`. -/
 namespace Core
@@ -286,7 +286,8 @@ def base (next : Nat) (samples statement : List Nat) : Protocol Ask :=
 
 def protocol : Protocol Ask :=
   ⟨"prover", [], .ask .secret, fun x _ => some [mask x.1 x.2.1.1, mask x.1 x.2.1.2], false⟩ ::
-    spot "prover" "verifier" .secret (.first, 0) (.second, 1) (fun x _ => some [mask (!x.1) x.2.2]) base
+    spotPrefix "prover" "verifier" .secret (.first, 0) (.second, 1) (fun x _ => some [mask (!x.1) x.2.2]) ++
+      base 4 [1, 3] [0, 1, 2, 3]
 
 /-- The verifier's view when it decides: both stages of commitments, its
     two samples and the base argument's message. -/

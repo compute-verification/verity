@@ -14,4 +14,11 @@ def PublicCoins {Run H : Type} (runs : List Run) (width : Nat)
     hits runs (fun w => before w = some h ∧ message w = some (List.ofFn r)) * 2^width =
     hits runs (fun w => before w = some h)
 
+/-- Compare equally weighted experiments of the same size. Each allowed
+    test can distinguish them by at most error outcomes, in either direction.
+    Include failures. Divide by the common size to get an advantage. -/
+def Close {X : Type} (allowed : (X → Bool) → Prop) (error : Nat) (xs ys : List X) : Prop :=
+  xs.length = ys.length ∧ ∀ test, allowed test →
+    xs.countP test ≤ ys.countP test + error ∧ ys.countP test ≤ xs.countP test + error
+
 end Verity.Security

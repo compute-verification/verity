@@ -1,3 +1,4 @@
+import verity.circuits.Partition
 import security.Definitions.Protocols.Circuit
 
 /-! A two-stage layout of a circuit. Every stage-one block has the same
@@ -54,7 +55,7 @@ variable {Op : Nat → Type}
 
 structure PortLayout (D : CircuitDescription Op) extends PortShape where
   /-- the child that computes or supplies the gate -/
-  owner : D.Gate → Option (Fin blocks × Fin children)
+  owner : D.Gate → Option (Partition.Child fun _ : Fin blocks => children)
   one : Fin blocks → List (Port D.Gate)
   two : Fin blocks → List (Port D.Gate)
   /-- the slot of the port that lists the gate -/
@@ -63,10 +64,13 @@ structure PortLayout (D : CircuitDescription Op) extends PortShape where
 namespace PortLayout
 variable {D : CircuitDescription Op} (L : PortLayout D) {width : Nat}
 
-def child (j : Fin L.blocks) (k : Fin L.children) (g : D.Gate) : Prop := L.owner g = some (j,k)
+/-- The blocks and their children as one partition of the gates. -/
+abbrev partition : Partition D.Gate (Fin L.blocks) := ⟨fun _ => L.children, L.owner⟩
+
+def child (j : Fin L.blocks) (k : Fin L.children) : D.Gate → Prop := L.partition.child j k
 
 /-- A stage-one block is its children together. -/
-def parent (j : Fin L.blocks) (g : D.Gate) : Prop := ∃ k, L.child j k g
+def parent (j : Fin L.blocks) : D.Gate → Prop := L.partition.parent j
 
 /-- The ports of a child, without commitments. -/
 def listed (j : Fin L.blocks) (k : Fin L.children) : List (Port D.Gate) :=
@@ -115,10 +119,10 @@ theorem commitments (ok : L.sized = true) {α : Type} (f : α → Bits width) (o
 
 /-! ## The checks -/
 
-def covers (c : Option (Fin L.blocks × Fin L.children)) (g : D.Gate) : Bool :=
+def covers (c : Option (Partition.Child fun _ : Fin L.blocks => L.children)) (g : D.Gate) : Bool :=
   match c with
   | none => true
-  | some (j,k) => (L.listed j k).any (·.gates.contains g)
+  | some ⟨j,k⟩ => (L.listed j k).any (·.gates.contains g)
 
 /-- Every gate on a child's boundary is in one of its ports: its primary
     inputs, what it reads from another child, what another child reads

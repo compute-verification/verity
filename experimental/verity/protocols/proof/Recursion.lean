@@ -1,5 +1,6 @@
 import verity.protocols.Round
 
+set_option autoImplicit false
 namespace Rounds
 variable {I : Inputs}
 
@@ -12,82 +13,132 @@ def VerifierRounds (g : Protocol I) (v : Party) (schedule : List (I v Message ×
   rounds = rounds.zipWith (fun r slot => challenge v r.dependencies slot) schedule ∧
   ∃ args check, g.getLast? = some (verdict v args check)
 
-/-- The outer verifier chooses its additional inputs and how to check its
-    proof. The inner check already has the verifier's actual transcript. -/
-abbrev Finish (I : Inputs) :=
-  List Nat → (List Message → (List Message → Bool) → Bool) → Round I
+/-- The outer argument proves check statement witness. Its prover can
+    read both lists. Its verifier can read only the statement. -/
+structure Concealed (I : Inputs) (p v : Party) (n : Nat) where
+  rounds : Protocol I
+  statement : List Nat
+  witness : List Nat
+  check : List Message → List Message → Bool
 
--- The privacy argument assumes perfect completeness of the inner protocol.
--- TODO: For imperfect completeness, determine when failures remain simulatable
--- even if a malicious auditor chooses challenges that make honest runs fail.
-def hide (p v : Party) (g : Protocol I) {schedule : List (I v Message × Nat)}
-    (_ : VerifierRounds g v schedule) (commit : Nat → Message → Message)
-    (argument : Nat → List Nat → List Nat → Finish I → Protocol I) (n := 0) :
-    Except String (Protocol I) := do
+namespace Recursion
+
+-- Each opening is two consecutive private messages, the reply and its coins.
+abbrev Commit := Nat → Message → Message → Message
+
+def reads (v : Party) (g : Protocol I) :=
+  (g.filter (·.party == v)).flatMap (·.dependencies)
+
+/-- Recover the inputs to the inner verdict. An unobserved local step
+    has no opening and its placeholder is never read by the verifier. -/
+def restore (v : Party) (seen : List Nat) (commit : Commit) :
+    Protocol I → Nat → Nat → List Message → List Message → Option (List Message)
+  | [] => fun _ _ s w => if s.isEmpty && w.isEmpty then some [] else none
+  | r :: rs => fun i k s w =>
+    if r.party != v && !seen.contains i then
+      (restore v seen commit rs (i+1) k s w).map ([] :: ·)
+    else match s with
+      | [] => none
+      | d :: rest =>
+        if r.party == v then (restore v seen commit rs (i+1) k rest w).map (d :: ·)
+        else match w with
+          | m :: coins :: openings =>
+            if commit k m coins == d then
+              (restore v seen commit rs (i+1) (k+1) rest openings).map (m :: ·)
+            else none
+          | _ => none
+
+def openTranscript (v : Party) (g : Protocol I) (n : Nat) (commit : Commit)
+    (publicData witness : List Message) : Option (List Message) := do
+  guard (n ≤ publicData.length)
+  let body ← restore v (reads v g) commit g.dropLast n 0 (publicData.drop n) witness
+  return publicData.take n ++ body
+
+def accepts (g : Protocol I) (xs : List Message) : Bool :=
+  match g.getLast? with
+  | some ⟨_,args,.none,f,_⟩ => (args.mapM (xs[·]?)).any fun ms => f () ms == some [true]
+  | _ => false
+
+def relation (v : Party) (g : Protocol I) (n : Nat) (commit : Commit)
+    (publicData witness : List Message) : Bool :=
+  (openTranscript v g n commit publicData witness).any (accepts g)
+
+private def route (p v : Party) (body : Protocol I) (seen inputs : List Nat)
+    (coins : Nat → I p Message) (commit : Commit) : Protocol I × List Nat × List Nat := Id.run do
+  let mut actual := inputs.toArray
+  let mut pending := inputs.reverse
+  let mut witness : List Nat := []
+  let mut statement := inputs.reverse
+  let mut steps : Protocol I := []
+  let mut next := inputs.length
+  for r in body do
+    let exposed := r.party == p && seen.contains actual.size
+    if r.party == v then
+      steps := {r with dependencies := pending.reverse} :: steps
+      pending := [next]
+    else
+      steps := r.reindex (fun j => actual[j]!) :: steps
+    actual := actual.push next
+    if exposed then
+      let k := witness.length / 2
+      let sample : Round I := ⟨p,[next],.ask (coins k),fun bits _ => some bits,false⟩
+      let send : Round I := ⟨p,[next,next+1],.none,fun _ xs =>
+        match xs with
+        | [m,bits] => some (commit k m bits)
+        | _ => none,false⟩
+      steps := send :: sample :: steps
+      witness := (next+1) :: next :: witness
+      next := next + 2
+      pending := next :: pending
+    if exposed || r.party == v then statement := next :: statement
+    next := next + 1
+  return (steps.reverse,statement.reverse,witness.reverse)
+
+end Recursion
+
+/-- Commit before releasing the next challenge. The randomness request
+    is private to the prover, including for a padded reply. The n inputs
+    are public. Put a private declaration in a prover reply instead. -/
+def conceal (p v : Party) (g : Protocol I) {schedule : List (I v Message × Nat)}
+    (_ : VerifierRounds g v schedule) (coins : Nat → I p Message)
+    (commit : Recursion.Commit) (n := 0) : Except String (Concealed I p v n) := do
   unless p != v && g.valid n do throw "invalid inner protocol"
-  let some decision := g.getLast? | throw "expected a final verdict"
-  if decision.party == v then
-    let body := g.dropLast
-    unless decision.output && body.all (fun r => !r.output && (r.party == p || r.party == v))
-      do throw "expected one two-party argument"
-    let reads := g.filter (·.party == v) |>.flatMap (·.dependencies)
-    let prefixIds := List.range n
-    unless prefixIds.all reads.contains do throw "unused statement input"
-    let mut actual := prefixIds.toArray
-    let mut pending := prefixIds.reverse
-    let mut replies : List Nat := []
-    let mut transcript := prefixIds.reverse
-    let mut steps : Protocol I := []
-    let mut next := n
-    for r in body do
-      -- A challenge ignores its arguments. Make it wait for the previous
-      -- challenge and every commitment since then, even when the original
-      -- verifier first consulted a reply at the final decision.
-      if r.party == v then
-        steps := {r with dependencies := pending.reverse} :: steps
-        pending := [next]
-      else
-        steps := r.reindex (fun j => actual[j]!) :: steps
-      let exposed := r.party == p && reads.contains actual.size
-      actual := actual.push next
-      if exposed then
-        let k := replies.length
-        replies := next :: replies
-        steps := ⟨p,[next],.none,fun _ xs => xs.head?.map (commit k),false⟩ :: steps
-        next := next + 1
-        pending := next :: pending
-      if exposed || r.party == v then transcript := next :: transcript
-      next := next + 1
-    let verify := fun (x : decision.α) (publicData witness : List Message) => Id.run do
-      let mut h : History := ((publicData.take n).map some).toArray
-      let mut k := 0
-      let mut j := n
-      for r in body do
-        if r.party == v then
-          h := h.push publicData[j]?
-          j := j+1
-        else if reads.contains h.size then
-          let some m := witness[k]? | return false
-          if publicData[j]? != some (commit k m) then return false
-          h := h.push (some m)
-          k := k+1
-          j := j+1
-        else
-          h := h.push none
-      return k == witness.length && j == publicData.length &&
-        decision.eval x (fun i => h[i]?.join) == some [true]
-    let statement := transcript.reverse
-    let finish : Finish I := fun extra check =>
-      { decision with
-        dependencies := statement ++ extra
-        function := fun x xs =>
-          some [check (xs.drop statement.length) (verify x (xs.take statement.length))] }
-    let tail := argument next replies.reverse statement finish
-    unless tail.valid next && tail.outputs.length == 1 && tail.all (fun r =>
-      (r.party == p || r.party == v) && (!r.output || (r.party == v && statement.isPrefixOf r.dependencies)) &&
-      r.dependencies.all (fun i => i >= next || (r.party == p && replies.contains i) ||
-        (r.party == v && statement.contains i))) do throw "invalid outer argument"
-    return steps.reverse ++ tail
-  else throw "expected a verifier output"
+  let body := g.dropLast
+  unless body.all (fun r => !r.output && (r.party == p || r.party == v))
+    do throw "expected one two-party argument"
+  let seen := Recursion.reads v g
+  let inputs := List.range n
+  unless inputs.all seen.contains do throw "unused statement input"
+  let routed := Recursion.route p v body seen inputs coins commit
+  return ⟨routed.1,routed.2.1,routed.2.2,Recursion.relation v g n commit⟩
+
+abbrev Outer (I : Inputs) :=
+  Nat → List Nat → List Nat → (List Message → List Message → Bool) → Protocol I
+
+def Concealed.proof {p v : Party} {n : Nat} (a : Concealed I p v n) (outer : Outer I) :=
+  outer (n + a.rounds.length) a.statement a.witness a.check
+
+/-- Every outer step waits for the public statement, directly or via
+    an earlier proof step. No opening goes directly to the verifier. -/
+def Concealed.scoped {p v : Party} {n : Nat} (a : Concealed I p v n) (r : Round I) : Bool :=
+  let next := n + a.rounds.length
+  (r.party == p || r.party == v) &&
+    (a.statement.isPrefixOf r.dependencies || r.dependencies.any (· >= next)) &&
+    r.dependencies.all (fun i => i >= next || a.statement.contains i ||
+      (r.party == p && a.witness.contains i))
+
+/-- Give the outer proof the public relation, its inputs and the prover's
+    openings. Require one final verifier verdict on this exact statement.
+    The proof system still has to establish soundness and zero knowledge. -/
+def recurse {p v : Party} {n : Nat} (a : Concealed I p v n)
+    (argument : Outer I) :
+    Except String (Protocol I) := do
+  let next := n + a.rounds.length
+  let tail := a.proof argument
+  unless tail.valid next && tail.dropLast.all (fun r => !r.output) &&
+    tail.getLast?.any (fun r => r.output && r.party == v && a.statement.isPrefixOf r.dependencies) &&
+    tail.all a.scoped
+    do throw "invalid outer argument"
+  return a.rounds ++ tail
 
 end Rounds

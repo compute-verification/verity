@@ -88,7 +88,7 @@ theorem fresh (a b : Bool) :
 private def combined (report : Option Bool) : Except String (Rounds.Protocol Requests) :=
   let proof : Rounds.Graph Requests 1 :=
     let stages := Rounds.spotStages (Op := Rounds.Action Requests)
-      (.challenge "V" (some [true],1)) (.reply "P" (some ()) fun _ xs => some xs)
+      (.challenge "V" (some [true],1)) (.reply₂ "P" (some ()) fun _ _ xs => some xs)
       (.challenge "V" (some [false],1))
     stages.plug (.apply (n := 4)
       (.test "V" fun xs => xs == [[true],[true],[true],[false]]) Sum.inr (.ret Sum.inr))

@@ -12,9 +12,17 @@ The [agreement proof](Examples/Agreement.lean) follows a positive decision throu
 
 ## One graph for a variable number of arguments
 
-[The batch test](Examples/Rounds/Batch.lean) uses the second SPOT sample to choose one or two statements. One needs one step and the other needs two. The fixed schedule reserves two steps for each. Across 20 cases the test also places the argument beside a network attester. It checks that the attester receives no sampling decisions, the live graph makes the same requests as the isolated argument, and the normalized argument retains its fixed challenges. Run `bash check.sh --rounds` to compare direct execution, normalization and transparent recursion. The test includes empty and excessive selections, changed responses and a forged padding bit. The argument is deliberately trivial.
+[The batch test](Examples/Rounds/Batch.lean) uses the second SPOT sample to choose one or two statements. One needs one step and the other needs two. The fixed schedule reserves two steps for each. Across 20 cases the test also places the argument beside a network attester. It checks that the attester receives no sampling decisions, the live graph makes the same requests as the isolated argument, and the normalized argument retains its fixed challenges. Run `bash check.sh --rounds` to compare direct execution, normalization and transparent recursion. It accepts a valid empty group and refuses an oversized selection. It also checks changed responses, a forged padding bit and two designs whose weights predict 6/8 and 2/8 positive outcomes. The argument is deliberately trivial.
 
-[The Flock test](flock/Normalize.lean) uses a different shape. It groups 32 instances into 16 stage-one blocks. The first challenge omits one pair. The second selects 16 of the remaining 30 instances for **one batched argument**. The plain Flock verifier derives its statement from those selected indices. The test compares every decoded message with the recording, then changes the sample and a proof frame separately.
+The weighted test builds both checks with [`computeWithSpot`](../verity/protocols/accounting/compute/Compute.lean). The first table reverses the challenge bit. Changing only the second table changes how often the incorrect child is checked. The test compares live SPOT and a normalized period on every pair. The work check only compares the nomination list. This isolates sampling from the PoUW construction.
+
+[Three small counterexamples](Proofs/Examples/Recursion.lean) explain the [conditions on padding](../security/README.md#families-of-inner-protocols). `padding_matters` shows why an unused challenge still needs randomness. `malformed_selector` gives a live abort and an explicit padded rejection. `independent_abort` gives a live acceptance and no padded verdict. Run `bash check.sh --proofs` to check them.
+
+[The Flock test](flock/Normalize.lean) uses the same [`spot`](../verity/protocols/proof/SPOT.lean) as the batch test. It groups 32 instances in pairs. The first challenge omits one pair. A [subset sampler](Constructions/Subset.lean) reads a 352-byte second challenge and selects 16 of the 30 remaining instances without replacement. Each statement identifies one instance in one byte. SPOT packs all 16 bytes into one statement for the plain Flock verifier. The test compares direct and normalized execution with the recorded replies. It also changes the stage-two commitment, sample and proof frame separately. A second challenge of 352 zero bytes selects a different valid subset. With 352 bytes of `0xff`, every candidate for the first of the 30 positions is rejected. The sampler runs out of bits, and the protocol refuses. This rules out perfect completeness for this particular fixed-width sampler under uniform random bits.
+
+**What does the recording establish?** It checks the wiring of the protocol and the recorded verdicts. [The general theorem](../security/README.md#what-follows-from-acceptance) gives a sampling term of $13/261$ for four or more incorrect pairs if the omitted pair is uniform and every possible 16-element subset has equal weight. Applying it here still requires the byte distribution proof, agreement on the committed inputs and outputs, and a soundness bound for the packed Flock statement.
+
+**How likely is exhaustion?** Assume independent uniform bits. There are 39 complete 72-bit words. At each attempt the population is between 15 and 30, so fewer than 30 of the $2^{72}$ words cause rejection. Even given the previous attempts, the rejection probability is below $2^{-67}$. Exhaustion requires at least 24 rejections. A union bound over fewer than $2^{39}$ choices of 24 positions gives a probability below $2^{-1569}$. This hand calculation concerns exhaustion only. The test checks the refusal itself.
 
 ```sh
 bash evidence/flock/normalize.sh "$VERITY_CHECKOUT"
@@ -22,7 +30,7 @@ bash evidence/flock/normalize.sh "$VERITY_CHECKOUT"
 
 Run from `experimental/` with Lean 4.34.0. The argument points to a checkout with the built plain Flock verifier and the fetched `tests/verity/protocols/proof/flock/prover/fixtures/plain-tree` fixture. The [script](flock/normalize.sh) reads three Lean sources from the local Git object for [the pinned Flock revision](https://github.com/compute-verification/verity/commit/21cdbf427e33f213bd51204155dafa60f1e5f151). Fetch that revision first if needed.
 
-The public parameters fix the number of turns, challenge widths and proof frame bounds. This example caps other Flock replies at 12 KiB and appends a one bit followed by zeros. An oversized reply fails. The recording supplies the prover replies and challenge bits. The two SPOT commitments are test digests of public rows.
+The public parameters fix the turns, challenge widths and proof frame bounds. Other replies have a 12 KiB limit and a one-bit delimiter followed by zeros. The recording supplies Flock replies and challenges. The two SPOT commitments are test digests of public rows. The test checks execution on this recording. A coverage claim for this sampler still requires a proof about the subset distribution and refusal probability.
 
 On this recording the 191 intermediate prover replies total 118,112 bytes. With one common ceiling their encoded length is $191(12\cdot 1024\cdot 8 + 1)$ bits. Including the two existing 655,360-byte proof frames, the encoded Flock replies contain **2.56 times** as many bits as the originals. This ratio excludes challenges, SPOT messages and the outer proof. It measures the choice of padding in this example.
 
@@ -34,7 +42,7 @@ The [two-stage SPOT example](Examples/Rounds/Declaration.lean) reserves rounds f
 
 The reference function `inner d` selects a list with two or four challenges. The padded list always requests 2, 3, 2 and 3 bits. [`padded_iff`](Proofs/Examples/Declaration.lean) compares the actual round loop on both lists for every declaration, arbitrary intermediate replies (including missing ones) and all challenges of those widths. The padded verdict is one exactly when the selected member returns one and any inactive reply is present and equal to seven zero bits.
 
-The executable also runs the padded list through `hide` with a transparent proof. It compares the three versions on changed outputs for every challenge pair in each row below. The test covers routing and replay. The [separate privacy example](#private-declarations) uses an ideal checker.
+The executable also runs the padded list through `conceal` and `recurse` with a transparent proof. It compares the three versions on changed outputs for every challenge pair in each row below. The test covers routing and replay. The [separate privacy example](#private-declarations) uses an ideal checker.
 
 **Uniform sampling.** Each repetition selects a chain uniformly, fixes its intermediate values, then selects one of its real gates uniformly. An incorrect chain of length $n$ has a change somewhere. At least $8/n$ of the 32 challenge pairs detect that change. Two incorrect chains are hardest to detect when they are the longest two.
 
@@ -68,6 +76,14 @@ The first row counts $28\cdot32$. In the second row, reusing the first challenge
 **What if the partition is private?** With two uniform selections, knowing there are twenty gates leaves both $(8,4,4,4)$ and $(8,8,2,2)$ possible. The former gives $29^2=841$, the latter $30^2=900$. The verifier needs evidence tying the bound to the partition and sampler actually used. Here the lengths are public. Padding can still reveal which replies are filler.
 
 `bash check.sh --rounds` checks the weighted counts by enumeration and runs the uniform and adjacent protocols. The [proofs](Proofs/Examples/Declaration.lean) cover the child comparison for arbitrary intermediate replies, the adjacent guarantee for every layout and a conditional bound for the padded schedule. The [prefix lemma](../security/Proofs/Conjunction.lean) preserves earlier replies for the same response function. These checks concern the declaration. Privacy and resource claims about the actual computation remain separate.
+
+## A verifier that chooses its challenges
+
+In the [one-bit example](Proofs/Examples/Privacy.lean) a private bit selects whether to send a second reply. The inactive branch supplies a zero. Two independent uniform bits mask the two replies. After seeing the first masked reply the verifier can send any bit string or stop.
+
+The simulator samples the two masked messages directly and runs that same verifier. When a challenge is present the last prover message says only whether its length was one. Lean checks the same distribution of observations for either private bit, for every such verifier, with simulator efficiency a separate premise. The mask is XOR and the prover reports its own check. This isolates privacy. Neither operation gives soundness.
+
+Withhold the input needed by the active second reply. The verifier now sees its final turn for all four masks on the inactive branch and for none on the active branch. That is why the [composition theorem](../security/README.md#privacy-through-recursion) includes observable failures in the commitment phase.
 
 ## Private declarations
 

@@ -5,6 +5,153 @@ import security.Proofs.Protocols.Commitment
 import security.Properties.SPOT
 
 set_option autoImplicit false
+namespace Verity.SPOT.Table
+open Rounds
+
+/-- All little-endian bit strings, in table order. -/
+def word : Nat → Nat → Message
+  | 0, _ => []
+  | n+1, i => decide (i % 2 = 1) :: word n (i / 2)
+
+def words (n : Nat) := (List.range (2^n)).map (word n)
+
+def rawPairs (m n : Nat) := (words m).flatMap fun a => (words n).map (Prod.mk a)
+
+private theorem word_index (n i : Nat) (h : i < 2^n) :
+    (word n i).length = n ∧
+    (word n i).foldr (fun b x => 2*x + b.toNat) 0 = i := by
+  induction n generalizing i with
+  | zero => simp [word]; omega
+  | succ n ih =>
+    rw [Nat.pow_succ] at h
+    have step := ih (i / 2) (by omega)
+    simp only [word,List.length_cons,step.1,List.foldr_cons,step.2,true_and]
+    rcases Nat.mod_two_eq_zero_or_one i with e|e <;> simp [e] <;> omega
+
+theorem lookup_words {X : Type} (xs : List X) {n : Nat} (size : xs.length = 2^n) :
+    (words n).map (lookup xs) = xs.map some := by
+  apply List.ext_getElem (by simp [words,size])
+  intro i h h'
+  have lt : i < 2^n := by simpa [words] using h
+  obtain ⟨len,index⟩ := word_index n i lt
+  simp only [words,List.getElem_map,List.getElem_range,lookup,len,size,ite_true,index]
+  exact List.getElem?_eq_getElem _
+
+/-- Count every raw pair, including repeated table entries. No assumption
+    that decoded challenges are distinct or even uniformly distributed. -/
+theorem decode_pairs {A R B : Type} (s : Table A R B) {m n : Nat}
+    (first : s.first.length = 2^m) (second : s.second.length = 2^n) :
+    (rawPairs m n).map (fun x => s.decode x.1 x.2) = s.pairs.map some := by
+  simp only [rawPairs,List.map_flatMap,List.map_map,Function.comp_def]
+  let combine := fun (a : Option A) (r : Option R) => do return (← a, ← r)
+  change (words m).flatMap (fun a =>
+    (words n).map (fun r => combine (lookup s.first a) (lookup s.second r))) = _
+  have e : ((words m).map (lookup s.first)).flatMap (fun a =>
+      ((words n).map (lookup s.second)).map (combine a)) = s.pairs.map some := by
+    rw [lookup_words _ first,lookup_words _ second]
+    simp only [List.flatMap_map,List.map_map,pairs,List.map_flatMap]
+    rfl
+  simpa only [List.flatMap_map,List.map_map,Function.comp_def] using e
+
+variable {A R B : Type} (s : Table A R B) (w : A × R)
+
+/-- The executable list and the two quantifiers used in coverage agree. -/
+theorem selected_iff (P : (b : B) → Fin (s.children b) → Prop) :
+    (∀ i ∈ s.selected w, P i.1 i.2) ↔
+    ∀ b ∈ s.stageOne w.1, ∀ k ∈ s.perParent w.1 w.2 b, P b k := by
+  simp only [selected,List.mem_flatMap,List.mem_map]
+  constructor
+  · exact fun h b hb k hk => h ⟨b,k⟩ ⟨b,hb,k,hk,rfl⟩
+  · rintro h _ ⟨b,hb,k,hk,rfl⟩
+    exact h b hb k hk
+
+end Verity.SPOT.Table
+
+namespace Verity.SPOT
+open Rounds
+
+/-- Batching preserves order, multiplicities and empty samples. -/
+theorem batch_injective {w : Nat} {xs ys : List Message} {m : Message}
+    (left : batch w xs = some m) (right : batch w ys = some m) : xs = ys := by
+  unfold batch at left right
+  split at left <;> try contradiction
+  split at right <;> try contradiction
+  rename_i hx hy
+  have eq := Option.some.inj (left.trans right.symm)
+  clear left right m
+  induction xs generalizing ys with
+  | nil =>
+    cases ys with
+    | nil => rfl
+    | cons y ys =>
+      have h := hy.2 y (by simp)
+      have := congrArg List.length eq
+      simp only [List.flatten_cons,List.length_append,List.flatten_nil,List.length_nil] at this
+      omega
+  | cons x xs ih =>
+    have h := hx.2 x (by simp)
+    cases ys with
+    | nil =>
+      have := congrArg List.length eq
+      simp only [List.flatten_cons,List.length_append,List.flatten_nil,List.length_nil] at this
+      omega
+    | cons y ys =>
+      have k := hy.2 y (by simp)
+      obtain ⟨rfl,tail⟩ := List.append_inj eq (h.trans k.symm)
+      exact congrArg (List.cons _) (ih ⟨hx.1,fun z hz => hx.2 _ (by simp [hz])⟩
+        ⟨hy.1,fun z hz => hy.2 _ (by simp [hz])⟩ tail)
+
+private theorem encode_iff {X : Type} (f : X → Option Message) (xs : List X) (ys : List Message) :
+    xs.mapM f = some ys ↔ xs.map f = ys.map some := by
+  induction xs generalizing ys with
+  | nil => cases ys <;> simp
+  | cons x xs ih =>
+    cases ys <;> cases h : f x <;>
+      simp [List.mapM_cons,h,Option.bind_eq_some_iff,ih] <;> exact and_comm
+
+namespace SamplingDesign
+
+theorem statements_iff {A R B : Type} {n : B → Nat} (s : SamplingDesign A R n)
+    (w : A × R) (encode : (b : B) → Fin (n b) → Option Message) (ms : List Message) :
+    s.statements w.1 w.2 encode = some ms ↔ Verity.Properties.Encodes s w encode ms := by
+  simp only [statements,Option.bind_eq_bind,Option.bind_eq_some_iff,encode_iff,Verity.Properties.Encodes]
+
+/-- Each sampled child has a statement that the argument checked. -/
+theorem selected_of_statements {A R B : Type} {n : B → Nat} (s : SamplingDesign A R n)
+    (w : A × R) (encode : (b : B) → Fin (n b) → Option Message)
+    (correct : (b : B) → Fin (n b) → Prop) (proved : Message → Prop)
+    {ms : List Message} (prep : s.statements w.1 w.2 encode = some ms)
+    (all : ∀ msg ∈ ms, proved msg)
+    (sound : ∀ b ∈ s.stageOne w.1, ∀ k msg, encode b k = some msg → proved msg → correct b k) :
+    Security.Selected s w correct := by
+  obtain ⟨xs,hx,enc⟩ := (s.statements_iff w encode ms).mp prep
+  unfold Security.Selected
+  rw [hx]
+  intro i hi
+  have mem := List.mem_map_of_mem (f := fun i : Partition.Child n => encode i.1 i.2) hi
+  rw [enc] at mem
+  obtain ⟨msg,hm,he⟩ := List.mem_map.mp mem
+  exact sound i.1 (s.selected_parent _ _ _ hx i hi) i.2 msg he.symm (all msg hm)
+
+end SamplingDesign
+
+/-- Any successful encoding of a sample fits the unbatched verifier.
+    No injectivity or totality assumption on the statement encoder. -/
+theorem Table.fits_statements {A R B : Type} {s : Table A R B} {capacity : Nat}
+    (fits : s.fits capacity) {a : A} {r : R} (ha : a ∈ s.first) (hr : r ∈ s.second)
+    {encode : (b : B) → Fin (s.children b) → Option Message} {ms : List Message}
+    (made : s.design.statements a r encode = some ms) :
+    0 < capacity ∧ ms.length ≤ capacity := by
+  obtain ⟨xs,selected,eq⟩ := (s.design.statements_iff (a,r) encode ms).mp made
+  change some (s.selected (a,r)) = some xs at selected
+  cases selected
+  have len := congrArg List.length eq
+  simp only [List.length_map] at len
+  simp only [Table.fits,Bool.and_eq_true_iff,decide_eq_true_eq,List.all_eq_true] at fits
+  exact ⟨fits.1,len ▸ fits.2 a ha r hr⟩
+
+end Verity.SPOT
+
 namespace Verity.Security
 
 section
@@ -203,31 +350,24 @@ theorem sampling {R B I : Type} (histories : List H) (coins : List R)
 
 end Verity.Security
 
-namespace Verity.Properties
-open Rounds
-
-theorem spot_order {I : Inputs} {X : Type} (p v : Party) (witness : I p X)
-    (first second : I v Rounds.Message × Nat) (commit : X → Rounds.Message → Option Rounds.Message)
-    (base : Nat → List Nat → List Nat → Rounds.Protocol I) :
-    SPOT p v (spot p v witness first second commit base) base := ⟨rfl,rfl⟩
-
-end Verity.Properties
-
 namespace Verity.Security
-variable {A R B : Type} {s : SPOT.SamplingDesign A R B}
-    {harmful : (B → Bool) → Prop} {ε : ErrorRate}
+variable {A R B : Type} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
 
-/-- The inventory of incorrect children can depend on a, never on r.
-    Charge failures of the local argument separately, on the same pairs. -/
-theorem Coverage.bound (coverage : Coverage s harmful ε) (M : B → Bool)
-    (bad : A → (b : B) → Fin (s.children b) → Prop)
-    (forced : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k)
+section
+variable {n : B → Nat} {sampler : SPOT.SamplingDesign A R n}
+  {as : List A} {rs : List R}
+
+/-- Charge local argument errors separately, on the same challenge pairs. -/
+theorem Coverage.bound (coverage : Coverage sampler as rs harmful ε) (M : B → Bool)
+    (bad : A → (b : B) → Fin (n b) → Prop)
+    (forced : ∀ a ∈ as, ∀ b ∈ sampler.stageOne a, M b = true → ∃ k, bad a b k)
     (one exception : A × R → Prop)
-    (checked : ∀ w, one w → ¬exception w → ∀ b ∈ s.stageOne w.1,
-      ∀ k ∈ s.stageTwo w.1 w.2 b, ¬bad w.1 b k) :
-    ¬harmful M ∨ hits s.pairs one ≤ ε.allowance s.pairs.length + hits s.pairs exception := by
+    (checked : ∀ w, one w → ¬exception w → Selected sampler w (fun b k => ¬bad w.1 b k)) :
+    let pairs := as.flatMap fun a => rs.map (Prod.mk a)
+    ¬harmful M ∨ hits pairs one ≤ ε.allowance pairs.length + hits pairs exception := by
+  intro pairs
   by_cases h : harmful M
-  · refine Or.inr (Nat.le_trans (hits.split s.pairs ?_)
+  · refine Or.inr (Nat.le_trans (hits.split pairs ?_)
       (Nat.add_le_add (coverage.2.2 M h bad forced) (Nat.le_refl _)))
     intro w yes
     by_cases err : exception w
@@ -235,21 +375,25 @@ theorem Coverage.bound (coverage : Coverage s harmful ε) (M : B → Bool)
     · exact .inl (checked w yes err)
   · exact Or.inl h
 
-/-- For a fixed declaration, bind the intermediate reply separately
-    under each first challenge. The argument may reveal its witness
-    only after the second challenge. -/
-theorem Coverage.openings {Y : Type} (coverage : Coverage s harmful ε)
+/-- The intermediate opening is fixed before the second challenge. -/
+theorem Coverage.openings {Y : Type} (coverage : Coverage sampler as rs harmful ε)
     (M : B → Bool) (lost : harmful M) {opens : A → Y → Prop}
     (binding : Commitment.Binding opens)
-    (correct : A → Y → (b : B) → Fin (s.children b) → Prop)
-    (forced : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∀ y, ∃ k, ¬correct a y b k) :
-    hits s.pairs (fun w => ∃ y, opens w.1 y ∧ Selected s correct w y) ≤
-      ε.allowance s.pairs.length := by
-  apply binding.count s.pairs Prod.fst (Selected s correct)
+    (correct : A → Y → (b : B) → Fin (n b) → Prop)
+    (forced : ∀ a ∈ as, ∀ b ∈ sampler.stageOne a, M b = true → ∀ y, ∃ k, ¬correct a y b k) :
+    let pairs := as.flatMap fun a => rs.map (Prod.mk a)
+    hits pairs (fun w => ∃ y, opens w.1 y ∧ Selected sampler w (correct w.1 y)) ≤
+      ε.allowance pairs.length := by
+  intro pairs
+  apply binding.count pairs Prod.fst (fun w y => Selected sampler w (correct w.1 y))
   intro read
   refine Nat.le_trans (hits.mono _ ?_) (coverage.2.2 M lost
     (fun a b k => ¬correct a (read a) b k) (fun a ha b hb h => forced a ha b hb h (read a)))
-  exact fun _ checks b hb k hk ne => ne (checks b hb k hk)
+  intro w checks
+  unfold Selected at checks ⊢
+  cases e : sampler.stageTwo w.1 w.2 <;> simp [e] at checks ⊢ <;> assumption
+
+end
 
 /-- Fix the public challenge distribution and the error limit. The
     circuit, block indices, sampling design and intermediate reply type
@@ -257,22 +401,24 @@ theorem Coverage.openings {Y : Type} (coverage : Coverage s harmful ε)
     this prefix. No independence between the exceptional events is used. -/
 theorem private_sampling {X D : Type} {Block Reply : X → Type}
     (pairs : List (A × R)) (error : ErrorRate)
-    (design : ∀ x, SPOT.SamplingDesign A R (Block x))
+    {children : ∀ x, Block x → Nat} (design : ∀ x, SPOT.SamplingDesign A R (children x))
+    (firsts : X → List A) (seconds : X → List R)
     (eligible : X → Prop) (harm : ∀ x, (Block x → Bool) → Prop) (M : ∀ x, Block x → Bool)
-    (correct : ∀ x, A → Reply x → (b : Block x) → Fin ((design x).children b) → Prop)
+    (correct : ∀ x, A → Reply x → (b : Block x) → Fin (children x b) → Prop)
     {opens : D → X → Prop} (d : D) (first : Commitment.Binding opens)
     {refines : ∀ x, A → Reply x → Prop} (second : ∀ x, Commitment.Binding (refines x))
     (certified : ∀ x, eligible x →
-      pairs.Perm (design x).pairs ∧ Coverage (design x) (harm x) error)
-    (forced : ∀ x, eligible x → ∀ a ∈ (design x).first, ∀ b ∈ (design x).stageOne a,
+      pairs.Perm ((firsts x).flatMap fun a => (seconds x).map (Prod.mk a)) ∧
+      Coverage (design x) (firsts x) (seconds x) (harm x) error)
+    (forced : ∀ x, eligible x → ∀ a ∈ firsts x, ∀ b ∈ (design x).stageOne a,
       M x b = true → ∀ y, ∃ k, ¬correct x a y b k)
     (one exception : A × R → Prop)
     (verified : ∀ w ∈ pairs, one w → ¬exception w →
-      ∃ x, opens d x ∧ eligible x ∧ ∃ y, refines x w.1 y ∧ Selected (design x) (correct x) w y) :
+      ∃ x, opens d x ∧ eligible x ∧ ∃ y, refines x w.1 y ∧ Selected (design x) w (correct x w.1 y)) :
     hits pairs (fun w => one w ∧ ¬∃ x, opens d x ∧ eligible x ∧ ¬harm x (M x)) ≤
       error.allowance pairs.length + hits pairs exception := by
   apply first.declaration d pairs one exception
-    (fun x w => eligible x ∧ ∃ y, refines x w.1 y ∧ Selected (design x) (correct x) w y)
+    (fun x w => eligible x ∧ ∃ y, refines x w.1 y ∧ Selected (design x) w (correct x w.1 y))
     (fun x _ => eligible x ∧ ¬harm x (M x)) verified
   intro x
   by_cases ok : eligible x
@@ -284,27 +430,31 @@ theorem private_sampling {X D : Type} {Block Reply : X → Type}
     · simp [hits,ok,lost]
   · simp [hits,ok]
 
-/-- Local correctness and the two commitment stages are independent of
-    the accounting rule. The partitions may have different sizes. -/
-theorem Coverage.two_stage {Op : Nat → Type} (coverage : Coverage s harmful ε)
-    (D : CircuitDescription Op) (eval : ∀ {n}, Op n → Bits n → Bool)
-    (io : D.PartialTrace) (parent : B → D.Gate → Prop)
-    (child : (b : B) → Fin (s.children b) → D.Gate → Prop)
-    (cover : ∀ b g, parent b g ↔ ∃ k, child b k g)
-    (apart : ∀ b k l g, child b k g → child b l g → k = l)
-    (next : A → B → D.PartialTrace)
-    (reuse : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, ∀ g, D.boundary (parent b) g → next a b g = io g)
-    (M : B → Bool) (marked : ∀ b, M b = true ↔ incorrect D eval io parent b)
+/-- One gate assignment gives the parent and child blocks. Coverage
+    depends only on the sampler. No extra cover or disjointness premise. -/
+theorem Coverage.two_stage {Op : Nat → Type} {D : CircuitDescription Op}
+    (p : Partition D.Gate B) {sampler : SPOT.SamplingDesign A R p.children}
+    {as : List A} {rs : List R} (coverage : Coverage sampler as rs harmful ε)
+    (eval : ∀ {n}, Op n → Bits n → Bool)
+    (io : D.PartialTrace) (next : A → B → D.PartialTrace)
+    (reuse : ∀ a ∈ as, ∀ b ∈ sampler.stageOne a, ∀ g,
+      D.boundary (p.parent b) g → next a b g = io g)
+    (M : B → Bool) (marked : ∀ b, M b = true ↔ incorrect D eval io p.parent b)
     (one exception : A × R → Prop)
-    (checked : ∀ w, one w → ¬exception w → ∀ b ∈ s.stageOne w.1,
-      ∀ k ∈ s.stageTwo w.1 w.2 b, LocallyCorrect D eval (next w.1 b) (child b k)) :
-    ¬harmful M ∨ hits s.pairs one ≤ ε.allowance s.pairs.length + hits s.pairs exception := by
-  apply coverage.bound M (fun a b k => incorrect D eval (next a b) (child b) k) _ one exception
-  · exact fun w yes clean b hb k hk bad => bad (checked w yes clean b hb k hk)
+    (checked : ∀ w, one w → ¬exception w →
+      Selected sampler w (fun b k => LocallyCorrect D eval (next w.1 b) (p.child b k))) :
+    let pairs := as.flatMap fun a => rs.map (Prod.mk a)
+    ¬harmful M ∨ hits pairs one ≤ ε.allowance pairs.length + hits pairs exception := by
+  apply coverage.bound M (fun a b k => incorrect D eval (next a b) (p.child b) k) _ one exception
+  · intro w yes clean
+    have h := checked w yes clean
+    unfold Selected at h ⊢
+    cases e : sampler.stageTwo w.1 w.2 <;> simp [incorrect,e] at h ⊢ <;> assumption
   intro a ha b hb lost
   apply Classical.byContradiction
   intro none
-  exact (marked b).mp lost ((refinement_iff D eval io (parent b) (child b) (cover b) (apart b)).mpr
+  exact (marked b).mp lost ((refinement_iff D eval io (p.parent b) (p.child b)
+    (fun _ => Iff.rfl) (p.disjoint b)).mpr
     ⟨next a b, reuse a ha b hb, fun k => Classical.byContradiction fun h => none ⟨k,h⟩⟩)
 
 end Verity.Security

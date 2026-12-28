@@ -36,7 +36,7 @@ private def commit (v r : Bool) : Bits 2 :=
 
 def statement := block.compose (commitments 2) (m := 2) id (by decide) (by
   intro i
-  simp [commitments, Repeat.map, Repeat.scan, Fin.castLE, show i.val < 4 by omega])
+  simp [commitments, Repeat.map, Repeat.scan, Repeat.ofOperations, Fin.castLE, show i.val < 4 by omega])
 
 -- The proof system sees a circuit and public outputs. Disclose the
 -- witness for testing. No knowledge of sampling, salts or commitments.

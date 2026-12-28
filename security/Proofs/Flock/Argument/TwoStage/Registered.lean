@@ -312,12 +312,12 @@ theorem selected_inj {c : Chain} {blocks : ℕ} {r₁ : List ℕ} (wf : c.wellFo
     show _ < 2 * blocks * c.wiring.stride
     exact Nat.mul_lt_mul_of_pos_right (by omega) stride
   have own : (layout c blocks r₁).child i k ⟨_, lt⟩ := by
-    show c.owner blocks ((2 * i.val + k.val) * c.wiring.stride) = some (i, k)
+    show c.owner blocks ((2 * i.val + k.val) * c.wiring.stride) = some ⟨i, k⟩
     unfold Chain.owner
     simp only [Nat.mul_div_cancel _ stride, Nat.mul_mod_left, Chain.borrowed, Nat.lt_irrefl, decide_false,
       Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     rw [dite_eq_left (by omega)]
-    exact congrArg some (Prod.ext (Fin.ext (by simp; omega)) (Fin.ext (by simp; omega)))
+    exact congrArg some (Sigma.ext (Fin.ext (by simp; omega)) (heq_of_eq (Fin.ext (by simp; omega))))
   have own' : (layout c blocks r₁).child i' k' ⟨_, lt⟩ := by
     have := congrArg (fun st => st.inside) h
     exact (congrFun this ⟨_, lt⟩).mp own

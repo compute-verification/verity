@@ -1,3 +1,4 @@
+import verity.protocols.proof.Sampling
 import Std.Data.HashMap
 
 namespace Verity.SPOT
@@ -34,5 +35,23 @@ def subset (population count : Nat) (challenge : ByteArray) : Option (Array Nat)
     swaps := swaps.insert j (swaps.getD i i)
     pos := next
   return selected.qsort (· < ·)
+
+/-- Sample k different children across all selected parents, each with
+    width children. Keep only the parents and the sampled positions.
+    The sampler never expands the circuit or enumerates challenge strings. -/
+def withoutReplacement {A B : Type} [DecidableEq B] (parents : A → List B)
+    (width k : Nat) : SamplingDesign A ByteArray (fun _ : B => width) :=
+  .joint parents fun a coins => do
+    let bs := (parents a).toArray
+    let positions ← subset (bs.size * width) k coins
+    positions.toList.mapM fun i => do
+      if h : 0 < width then
+        return ⟨← bs[i / width]?, ⟨i % width, Nat.mod_lt i h⟩⟩
+      else none
+
+/-- Omit one group, then sample a fixed-size subset of all remaining children. -/
+def omitOne (groups width k : Nat) :
+    SamplingDesign (Fin groups) ByteArray (Partition.uniform groups width).children :=
+  withoutReplacement (fun a => (List.finRange groups).erase a) width k
 
 end Verity.SPOT

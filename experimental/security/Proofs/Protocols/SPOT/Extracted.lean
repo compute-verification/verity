@@ -2,10 +2,14 @@ import security.Proofs.Protocols.Sampling
 import security.Proofs.Protocols.Circuit
 import security.Proofs.Protocols.Reference
 
-/-! Two-stage SPOT over the circuit argument, for any sampling design
-    with Core's `Coverage`, counted over the joint experiment: both
-    challenges and whatever further randomness a run has, such as the
-    argument's coins and an extractor's seed.
+/-! Two-stage SPOT over the circuit argument, for any `SPOT.Table` with
+    Core's `Coverage`, counted over the joint experiment: both challenges
+    and whatever further randomness a run has, such as the argument's coins
+    and an extractor's seed.
+
+    This is not a corollary of Core's `Coverage.sound`, which assumes
+    `Binding opens` and a `BaseSound` bound and concludes soundness only.
+    Here collisions are counted and failed extraction is charged.
 
     The references are fixed by the runs. Stage-one entries are fixed
     before the first challenge and stage-two entries given the first
@@ -20,15 +24,11 @@ import security.Proofs.Protocols.Reference
     worth, belong to the caller of `Coverage`. -/
 set_option autoImplicit false
 
-namespace Verity.SPOT.SamplingDesign
-variable {A R B Q : Type} (s : SPOT.SamplingDesign A R B)
+namespace Verity.SPOT.Table
+variable {A R B Q : Type} (s : SPOT.Table A R B)
 
-/-- A child of a stage-one block. -/
-abbrev Child := (b : B) × Fin (s.children b)
-
-/-- The children a pair of challenges selects, one base statement each. -/
-def selected (w : A × R) : List s.Child :=
-  (s.stageOne w.1).flatMap fun b => (s.stageTwo w.1 w.2 b).map (Sigma.mk b)
+/-- The partition that gives each gate its child, or none. -/
+abbrev partition {G : Type} (assign : G → Option s.Child) : Partition G B := ⟨s.children, assign⟩
 
 /-- Every pair of challenges under every outcome of the further randomness. -/
 def joint (trials : List Q) : List ((A × R) × Q) :=
@@ -60,7 +60,7 @@ theorem first_of_under {trials : List Q} {a : A} {u : (A × R) × Q} (mem : u �
   obtain ⟨r, -, rfl⟩ := List.mem_map.mp hu
   rfl
 
-end Verity.SPOT.SamplingDesign
+end Verity.SPOT.Table
 
 /-- The allowance of an experiment repeated T times covers T allowances. -/
 theorem Verity.ErrorRate.allowance_mul (ε : ErrorRate) (n T : Nat) : T * ε.allowance n ≤ ε.allowance (n * T) := by
@@ -86,35 +86,31 @@ noncomputable def refine (D : CircuitDescription Op) (parent : D.Gate → Prop) 
     are `ports w j`. Some witness of it reads every port as the references
     do: `first`, fixed before the first challenge, on the parent's
     boundary, and `second`, fixed given the first challenge, elsewhere. -/
-def Explained {s : SPOT.SamplingDesign A R B} (D : CircuitDescription Op) (eval : ∀ {n}, Op n → Bits n → Bool)
-    (commit : Commitment Blind width) (parent : B → D.Gate → Prop)
-    (child : s.Child → D.Gate → Prop) (ports : A × R → s.Child → Ports D.Gate width)
+def Explained {s : SPOT.Table A R B} (D : CircuitDescription Op) (eval : ∀ {n}, Op n → Bits n → Bool)
+    (commit : Commitment Blind width) (assign : D.Gate → Option s.Child)
+    (ports : A × R → s.Child → Ports D.Gate width)
     (first : D.Trace) (second : A → D.Trace) (w : A × R) (j : s.Child) : Prop :=
-  ∃ a : (⟨child j, ports w j⟩ : CircuitStatement D commit).Witness,
-    CircuitStatement.Holds _ eval a ∧ CircuitStatement.Reads _ a (refine D (parent j.1) first (second w.1))
+  ∃ a : (⟨(s.partition assign).child j.1 j.2, ports w j⟩ : CircuitStatement D commit).Witness,
+    CircuitStatement.Holds _ eval a ∧
+      CircuitStatement.Reads _ a (refine D ((s.partition assign).parent j.1) first (second w.1))
 
-/-- What the selection must satisfy for sampling to count: the children
-    partition each block, and every statement lists each gate on its
-    child's boundary in a port. -/
-structure Refinement (s : SPOT.SamplingDesign A R B) (D : CircuitDescription Op)
-    (parent : B → D.Gate → Prop) (child : s.Child → D.Gate → Prop)
-    (ports : A × R → s.Child → Ports D.Gate width) : Prop where
-  cover : ∀ b g, parent b g ↔ ∃ k, child ⟨b, k⟩ g
-  apart : ∀ b k l g, child ⟨b, k⟩ g → child ⟨b, l⟩ g → k = l
-  ported : ∀ w j g, D.boundary (child j) g → ∃ p ∈ ports w j, g ∈ p.1.gates
+/-- Every statement lists each gate on its child's boundary in a port. -/
+def Ported (s : SPOT.Table A R B) (D : CircuitDescription Op) (assign : D.Gate → Option s.Child)
+    (ports : A × R → s.Child → Ports D.Gate width) : Prop :=
+  ∀ w j g, D.boundary ((s.partition assign).child j.1 j.2) g → ∃ p ∈ ports w j, g ∈ p.1.gates
 
 /-- The committed entries. Those of `one` are fixed before the first
     challenge, those of `two a` given first challenge a. Within the table
     for one first challenge each gate lies in at most one entry, and a
     statement's port that carries a gate on its parent's boundary is an
     entry of `one`. -/
-structure Tables (s : SPOT.SamplingDesign A R B) (D : CircuitDescription Op) (parent : B → D.Gate → Prop)
+structure Tables (s : SPOT.Table A R B) (D : CircuitDescription Op) (assign : D.Gate → Option s.Child)
     (ports : A × R → s.Child → Ports D.Gate width) where
   one : List (Entry D.Gate width)
   two : A → List (Entry D.Gate width)
   separate : ∀ a, ∀ e ∈ one ++ two a, ∀ e' ∈ one ++ two a, ∀ g ∈ e.1.gates, g ∈ e'.1.gates → e = e'
   shared : ∀ w, ∀ j ∈ s.selected w, ∀ p ∈ ports w j,
-    p ∈ one ∨ p ∈ two w.1 ∧ ∀ g ∈ p.1.gates, ¬D.boundary (parent j.1) g
+    p ∈ one ∨ p ∈ two w.1 ∧ ∀ g ∈ p.1.gates, ¬D.boundary ((s.partition assign).parent j.1) g
 
 open Classical in
 /-- Two-stage SPOT over the circuit argument, on Core's
@@ -124,45 +120,43 @@ open Classical in
     selected child unexplained. With `harmful := b.harmful t` this is the
     `spot` hypothesis of Core's `Compute.accounting` at
     `pairs := s.joint trials`. -/
-theorem two_stage_argument {s : SPOT.SamplingDesign A R B} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
-    (coverage : Coverage s harmful ε) {D : CircuitDescription Op}
-    {parent : B → D.Gate → Prop} {child : s.Child → D.Gate → Prop}
-    {ports : A × R → s.Child → Ports D.Gate width} (ρ : Refinement s D parent child ports)
+theorem two_stage_argument {s : SPOT.Table A R B} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
+    (coverage : Coverage s.design s.first s.second harmful ε) {D : CircuitDescription Op}
+    {assign : D.Gate → Option s.Child} {ports : A × R → s.Child → Ports D.Gate width}
+    (ported : Ported s D assign ports)
     (eval : ∀ {n}, Op n → Bits n → Bool) (commit : Commitment Blind width)
     (first : D.Trace) (second : A → D.Trace) (trials : List Q) (one : (A × R) × Q → Prop) :
-    ¬harmful (fun b => decide (incorrect D eval (fun g => some (first g)) parent b)) ∨
+    ¬harmful (fun b => decide (incorrect D eval (fun g => some (first g)) (s.partition assign).parent b)) ∨
       hits (s.joint trials) one ≤ ε.allowance (s.joint trials).length +
         hits (s.joint trials) fun u => one u ∧ ∃ j ∈ s.selected u.1,
-          ¬Explained D eval commit parent child ports first second u.1 j := by
-  by_cases safe : ¬harmful (fun b => decide (incorrect D eval (fun g => some (first g)) parent b))
+          ¬Explained D eval commit assign ports first second u.1 j := by
+  by_cases safe : ¬harmful (fun b => decide (incorrect D eval (fun g => some (first g)) (s.partition assign).parent b))
   · exact .inl safe
   right
-  have each (q : Q) := (coverage.two_stage D eval (fun g => some (first g)) parent (fun b k => child ⟨b, k⟩)
-    ρ.cover ρ.apart (fun a b g => some (refine D (parent b) first (second a) g))
+  have each (q : Q) := (Coverage.two_stage (s.partition assign) coverage eval (fun g => some (first g))
+    (fun a b g => some (refine D ((s.partition assign).parent b) first (second a) g))
     (fun a _ b _ g edge => by simp [refine, edge]) _ (fun _ => decide_eq_true_iff) (fun w => one (w, q))
-    (fun w => one (w, q) ∧ ∃ j ∈ s.selected w, ¬Explained D eval commit parent child ports first second w j)
-    fun w accepted fine b hb k hk => by
-      have mem : (⟨b, k⟩ : s.Child) ∈ s.selected w :=
-        List.mem_flatMap.mpr ⟨b, hb, List.mem_map.mpr ⟨k, hk, rfl⟩⟩
-      obtain ⟨a, holds, reads⟩ := Classical.not_not.mp fun none => fine ⟨accepted, _, mem, none⟩
+    (fun w => one (w, q) ∧ ∃ j ∈ s.selected w, ¬Explained D eval commit assign ports first second w j)
+    fun w accepted fine j mem => by
+      obtain ⟨a, holds, reads⟩ := Classical.not_not.mp fun none => fine ⟨accepted, j, mem, none⟩
       refine holds.locally_correct reads fun g edge => ?_
-      obtain ⟨p, mem, inPort⟩ := ρ.ported w ⟨b, k⟩ g edge
+      obtain ⟨p, mem, inPort⟩ := ported w j g edge
       obtain ⟨i, rfl⟩ := List.get_of_mem mem
       exact ⟨i, inPort⟩).resolve_left safe
   refine Nat.le_trans ?_ (Nat.add_le_add_right
     (Nat.le_trans (ε.allowance_mul s.pairs.length trials.length) (Nat.le_of_eq (by rw [s.joint_length]))) _)
-  unfold SPOT.SamplingDesign.joint
+  unfold SPOT.Table.joint
   rw [hits.columns, hits.columns, ← sum_const, ← sum_add]
   exact sum_le _ fun q _ => each q
 
 /-- For each run and selected child, the statement SPOT selects and the
     witness the argument's extractor returned for it, or none when
     extraction failed. The statement depends on the samples alone. -/
-structure Extracted (s : SPOT.SamplingDesign A R B) (Q : Type) (D : CircuitDescription Op) (commit : Commitment Blind width)
+structure Extracted (s : SPOT.Table A R B) (Q : Type) (D : CircuitDescription Op)
+    (assign : D.Gate → Option s.Child) (commit : Commitment Blind width)
     (eval : ∀ {n}, Op n → Bits n → Bool) where
-  child : s.Child → D.Gate → Prop
   ports : A × R → s.Child → Ports D.Gate width
-  witness : ∀ (w : A × R) (_ : Q) j, Option (⟨child j, ports w j⟩ : CircuitStatement D commit).Witness
+  witness : ∀ (w : A × R) (_ : Q) j, Option (⟨(s.partition assign).child j.1 j.2, ports w j⟩ : CircuitStatement D commit).Witness
   holds : ∀ w r j a, witness w r j = some a → CircuitStatement.Holds _ eval a
 
 open Classical in
@@ -187,8 +181,9 @@ theorem table_at {D : CircuitDescription Op} {entries : List (Entry D.Gate width
   · next h => exact absurd ⟨e, he, hg⟩ h
 
 namespace Extracted
-variable {s : SPOT.SamplingDesign A R B} {D : CircuitDescription Op} {commit : Commitment Blind width}
-  {eval : ∀ {n}, Op n → Bits n → Bool} (x : Extracted s Q D commit eval)
+variable {s : SPOT.Table A R B} {D : CircuitDescription Op} {assign : D.Gate → Option s.Child}
+  {commit : Commitment Blind width}
+  {eval : ∀ {n}, Op n → Bits n → Bool} (x : Extracted s Q D assign commit eval)
 
 open Classical in
 /-- What the run's extracted witnesses read at one entry, one value per
@@ -246,10 +241,10 @@ noncomputable def alone (trials : List Q) (one : List (Entry D.Gate width)) (two
 
 /-- Accepted runs with a needed block that the extracted traces do not
     explain. -/
-noncomputable def unexplained (parent : B → D.Gate → Prop) (trials : List Q) (one : List (Entry D.Gate width))
+noncomputable def unexplained (trials : List Q) (one : List (Entry D.Gate width))
     (two : A → List (Entry D.Gate width)) (accepted : (A × R) × Q → Prop) : Nat :=
   hits (s.joint trials) fun u => accepted u ∧ ∃ j ∈ s.selected u.1,
-    ¬Explained D eval commit parent x.child x.ports (x.first trials one) (x.second trials one two) u.1 j
+    ¬Explained D eval commit assign x.ports (x.first trials one) (x.second trials one two) u.1 j
 
 open Classical in
 /-- **The conclusion of two-stage SPOT**, with K runs charged to the
@@ -258,12 +253,12 @@ open Classical in
     are not harmful, or the accepted runs are at most the allowance of the
     joint experiment and the same three terms. β² is at most the number of
     entries times `pairs`. -/
-def Bounded (parent : B → D.Gate → Prop) (harmful : (B → Bool) → Prop) (ε : ErrorRate) (trials : List Q) (one : List (Entry D.Gate width))
+def Bounded (harmful : (B → Bool) → Prop) (ε : ErrorRate) (trials : List Q) (one : List (Entry D.Gate width))
     (two : A → List (Entry D.Gate width)) (accepted : (A × R) × Q → Prop) (K : Nat) : Prop :=
   ∃ β : Nat,
     β * β ≤ (one.length + (s.first.map fun i => (two i).length).sum) * x.pairs trials one two ∧
-    x.unexplained parent trials one two accepted ≤ K + x.alone trials one two + β ∧
-    (¬harmful (fun b => decide (incorrect D eval (fun g => some (x.first trials one g)) parent b)) ∨
+    x.unexplained trials one two accepted ≤ K + x.alone trials one two + β ∧
+    (¬harmful (fun b => decide (incorrect D eval (fun g => some (x.first trials one g)) (s.partition assign).parent b)) ∨
       hits (s.joint trials) accepted ≤ ε.allowance (s.joint trials).length + K + x.alone trials one two + β)
 
 theorem mem_readings {u : (A × R) × Q} {e : Entry D.Gate width} {r : List Bool} :
@@ -337,11 +332,11 @@ theorem bound {trials : List Q} (binding : Commitment.Binding (x.shown (s.joint 
     none _ (fun u hu => by rw [s.joint_eq]; exact List.mem_flatMap.mpr ⟨i, hi, hu⟩) e]
 
 variable {x} in
-theorem Bounded.mono {parent : B → D.Gate → Prop} {harmful : (B → Bool) → Prop} {ε : ErrorRate} {trials : List Q}
+theorem Bounded.mono {harmful : (B → Bool) → Prop} {ε : ErrorRate} {trials : List Q}
     {one : List (Entry D.Gate width)} {two : A → List (Entry D.Gate width)}
     {accepted : (A × R) × Q → Prop} {K K' : Nat}
-    (h : x.Bounded parent harmful ε trials one two accepted K) (le : K ≤ K') :
-    x.Bounded parent harmful ε trials one two accepted K' := by
+    (h : x.Bounded harmful ε trials one two accepted K) (le : K ≤ K') :
+    x.Bounded harmful ε trials one two accepted K' := by
   obtain ⟨β, small, explained, survive⟩ := h
   refine ⟨β, small, by omega, ?_⟩
   rcases survive with enough | rare
@@ -353,13 +348,13 @@ open Classical in
 /-- On runs where what they exhibit is binding, only the runs charged to
     the argument remain. A deployment charges the runs outside the binding
     event separately, as `pairs` and `alone`. -/
-theorem Bounded.of_binding {parent : B → D.Gate → Prop} {harmful : (B → Bool) → Prop} {ε : ErrorRate} {trials : List Q}
+theorem Bounded.of_binding {harmful : (B → Bool) → Prop} {ε : ErrorRate} {trials : List Q}
     {one : List (Entry D.Gate width)} {two : A → List (Entry D.Gate width)}
     {accepted : (A × R) × Q → Prop} {K : Nat}
-    (h : x.Bounded parent harmful ε trials one two accepted K)
+    (h : x.Bounded harmful ε trials one two accepted K)
     (binding : Commitment.Binding (x.shown (s.joint trials))) :
-    x.unexplained parent trials one two accepted ≤ K ∧
-      (¬harmful (fun b => decide (incorrect D eval (fun g => some (x.first trials one g)) parent b)) ∨
+    x.unexplained trials one two accepted ≤ K ∧
+      (¬harmful (fun b => decide (incorrect D eval (fun g => some (x.first trials one g)) (s.partition assign).parent b)) ∨
         hits (s.joint trials) accepted ≤ ε.allowance (s.joint trials).length + K) := by
   obtain ⟨β, small, explained, survive⟩ := h
   obtain ⟨pairs, single⟩ := x.bound binding one two
@@ -434,9 +429,10 @@ private theorem departures_total {Pos E : Type} (positions : List Pos) (one : Li
   rw [split f, split c, size] at this
   exact this
 
-variable {s : SPOT.SamplingDesign A R B} {D : CircuitDescription Op} {commit : Commitment Blind width}
-  {eval : ∀ {n}, Op n → Bits n → Bool} {parent : B → D.Gate → Prop}
-  (x : Extracted s Q D commit eval) (T : Tables s D parent x.ports) (trials : List Q)
+variable {s : SPOT.Table A R B} {D : CircuitDescription Op} {assign : D.Gate → Option s.Child}
+  {commit : Commitment Blind width}
+  {eval : ∀ {n}, Op n → Bits n → Bool}
+  (x : Extracted s Q D assign commit eval) (T : Tables s D assign x.ports) (trials : List Q)
   (accepted : (A × R) × Q → Prop)
 
 /-- Two-stage SPOT over the circuit argument, binding charged to
@@ -448,7 +444,7 @@ variable {s : SPOT.SamplingDesign A R B} {D : CircuitDescription Op} {commit : C
 theorem two_stage_binding :
     ∃ β : Nat,
       β * β ≤ (T.one.length + (s.first.map fun i => (T.two i).length).sum) * x.pairs trials T.one T.two ∧
-      x.unexplained parent trials T.one T.two accepted ≤
+      x.unexplained trials T.one T.two accepted ≤
         x.lost trials accepted + x.alone trials T.one T.two + β := by
   let ref₁ e := mode (x.value e) (s.joint trials)
   let ref₂ i e := mode (x.value e) (s.under trials i)
@@ -470,7 +466,7 @@ theorem two_stage_binding :
   let late u := ∃ e ∈ T.two u.1.1, departs (x.value e) (ref₂ u.1.1 e) u
   -- Each run with an unexplained block is lost, unbound or departs.
   have cases : ∀ u, (accepted u ∧ ∃ j ∈ s.selected u.1,
-      ¬Explained D eval commit parent x.child x.ports first second u.1 j) →
+      ¬Explained D eval commit assign x.ports first second u.1 j) →
       lost u ∨ within u ∨ early u ∨ late u := by
     rintro u ⟨acc, j, hj, none⟩
     cases hw : x.witness u.1 u.2 j with
@@ -497,7 +493,7 @@ theorem two_stage_binding :
         refine congrArg some (Classical.byContradiction fun differ =>
           rest.1 ⟨e, inTable, r, _, ⟨u, List.mem_singleton_self u, List.mem_of_head? hr0⟩,
             ⟨u, List.mem_singleton_self u, hr⟩, differ⟩)
-      have agree : ∀ g ∈ e.1.gates, refine D (parent j.1) first (second u.1.1) g = a.trace g := by
+      have agree : ∀ g ∈ e.1.gates, refine D ((s.partition assign).parent j.1) first (second u.1.1) g = a.trace g := by
         intro g hg
         by_cases first_stage : e ∈ T.one
         · have hr₁e : ref₁ e = some (e.1.gates.map a.trace) := Classical.byContradiction fun ne =>
@@ -530,23 +526,24 @@ theorem two_stage_binding :
     rw [s.joint_eq, hits.flatMap]
     refine sum_le _ fun i _ => Nat.le_trans (hits.mono_mem _ fun u mem h => ?_)
       (hits.union _ _ _ _ fun _ _ => Nat.le_refl _)
-    rw [← SPOT.SamplingDesign.first_of_under mem]
+    rw [← SPOT.Table.first_of_under mem]
     exact h
   simp only [Nat.add_assoc]
   exact Nat.le_trans (hits.split _ cases) (Nat.add_le_add_left
     (Nat.le_trans (hits.split _ fun _ h => h) (Nat.add_le_add_left
       (Nat.le_trans (hits.split _ fun _ h => h) (Nat.add_le_add bound₁ bound₂)) _)) _)
 
-variable {harmful : (B → Bool) → Prop} {ε : ErrorRate} (coverage : Coverage s harmful ε)
-  (ρ : Refinement s D parent x.child x.ports)
-include coverage ρ
+variable {harmful : (B → Bool) → Prop} {ε : ErrorRate}
+  (coverage : Coverage s.design s.first s.second harmful ε)
+  (ported : Ported s D assign x.ports)
+include coverage ported
 
 /-- **Two-stage SPOT over extracted witnesses**: the conclusion, with
     the runs where extraction failed charged to the argument. -/
-theorem two_stage_extracted : x.Bounded parent harmful ε trials T.one T.two accepted (x.lost trials accepted) := by
+theorem two_stage_extracted : x.Bounded harmful ε trials T.one T.two accepted (x.lost trials accepted) := by
   obtain ⟨β, small, explained⟩ := two_stage_binding x T trials accepted
   refine ⟨β, small, explained, ?_⟩
-  rcases two_stage_argument coverage ρ eval commit (x.first trials T.one) (x.second trials T.one T.two) trials accepted
+  rcases two_stage_argument coverage ported eval commit (x.first trials T.one) (x.second trials T.one T.two) trials accepted
     with enough | rare
   · exact .inl enough
   · exact .inr (Nat.le_trans rare (Nat.le_trans (Nat.add_le_add_left explained _) (by omega)))

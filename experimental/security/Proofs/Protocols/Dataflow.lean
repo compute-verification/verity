@@ -26,25 +26,26 @@ end Rounds.Action
 
 namespace Verity.Dataflow
 universe u
-variable {Op : Nat → Type u} {I J K O S X Y V : Type}
+variable {Op : Nat → Type u} {W : Nat → Type → Type} {I J K O S X Y V : Type}
 
-private theorem operations_plug (p : Dataflow Op I J) (q : Dataflow Op (I ⊕ J) O) :
+private theorem operations_plug (p : Dataflow Op W I J) (q : Dataflow Op W (I ⊕ J) O) :
     (p.plug q).operations = p.operations ++ q.operations := by
   induction p <;> simp_all [plug,operations,operations_rewire]
 
-private theorem operations_unrollLoop {n : Nat} (body : Fin n → Dataflow Op (S ⊕ X) (S ⊕ Y)) :
+private theorem operations_unrollLoop {n : Nat} (body : Fin n → Dataflow Op W (S ⊕ X) (S ⊕ Y)) :
     (unrollLoop body).operations = (List.finRange n).flatMap (fun i => (body i).operations) := by
   induction n with
   | zero => simp [unrollLoop,operations]
   | succ n ih => simp [unrollLoop, operations_plug, operations_rewire, operations,
       List.finRange_succ, ih, List.flatMap_map]
 
-private theorem operations_unroll (p : Dataflow Op X Y) :
+private theorem operations_unroll (p : Dataflow Op W X Y) :
     p.unrollLoops.operations = p.operations := by
   induction p <;> simp_all [unrollLoops,operations,operations_plug,operations_rewire,operations_unrollLoop]
 
 variable {m : Type → Type} [Monad m] [LawfulMonad m]
     (perform : ∀ {n}, Op n → (Fin n → V) → m V)
+    (compute : ∀ {n k}, W n k → (Fin n → V) → m (Thunk (k → V)))
     (choose : ∀ {k : Nat}, (Unit → List (Σ n, Op n)) →
       V → (Unit → m (Fin k → V)) → (Unit → m (Fin k → V)) → m (Fin k → V))
 
@@ -52,8 +53,8 @@ private theorem precomp (f : J → V) (g : I → J) (h : K → J) :
     f ∘ Sum.elim g h = Sum.elim (fun i => f (g i)) (fun k => f (h k)) := by
   funext a; cases a <;> rfl
 
-private theorem foldM_unrollLoop {n : Nat} (p : Fin n → Dataflow Op (S ⊕ X) (S ⊕ Y)) (x : Batch S n X → V) :
-    (unrollLoop p).foldM perform choose x = iterateM (fun i => (p i).foldM perform choose) x := by
+private theorem foldM_unrollLoop {n : Nat} (p : Fin n → Dataflow Op W (S ⊕ X) (S ⊕ Y)) (x : Batch S n X → V) :
+    (unrollLoop p).foldM perform compute choose x = iterateM (fun i => (p i).foldM perform compute choose) x := by
   induction n with
   | zero =>
     simp only [unrollLoop,foldM,iterateM]
@@ -79,8 +80,8 @@ private theorem foldM_unrollLoop {n : Nat} (p : Fin n → Dataflow Op (S ⊕ X) 
     | inl s => rfl
     | inr z => obtain ⟨i,y⟩ := z; cases i using Fin.cases <;> rfl
 
-theorem foldM_unrollLoops (p : Dataflow Op X Y) (x : X → V) :
-    p.unrollLoops.foldM perform choose x = p.foldM perform choose x := by
+theorem foldM_unrollLoops (p : Dataflow Op W X Y) (x : X → V) :
+    p.unrollLoops.foldM perform compute choose x = p.foldM perform compute choose x := by
   induction p <;> simp_all only [unrollLoops,foldM,foldM_plug,foldM_rewire,foldM_unrollLoop,
     operations_unroll]
   case loop ih _ =>
@@ -94,7 +95,7 @@ namespace Rounds
 open Verity
 universe u
 variable {I : Inputs} {X Y : Type} {Op : Nat → Type u}
-  (p : Dataflow Op X Y) (action : ∀ {k}, Op k → Action I k)
+  (p : Dataflow Op WireFn X Y) (action : ∀ {k}, Op k → Action I k)
   {next : Nat} (inputs : X → Fin next) {g : Protocol I} {outs : Y → Nat}
 
 /-- All dependencies and results are in scope, including aliases to inputs. -/
@@ -105,7 +106,7 @@ private theorem scheduleFlat_valid (ok : scheduleFlat p (fun op => (action op).w
     simp [scheduleFlat] at ok
     obtain ⟨rfl,rfl⟩ := ok
     exact ⟨rfl,fun i => (inputs (refs i)).isLt⟩
-  | loop | cond => simp [scheduleFlat] at ok
+  | loop | cond | letMany => simp [scheduleFlat] at ok
   | apply op args rest ih =>
     simp only [scheduleFlat,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
     obtain ⟨⟨gs,ys⟩,h,e⟩ := ok
@@ -137,7 +138,7 @@ private theorem scheduleFlat_run (ok : scheduleFlat p (fun op => (action op).wir
     simp [scheduleFlat] at ok
     obtain ⟨rfl,rfl⟩ := ok
     simp [runFlow,Dataflow.foldM,Function.comp_def]
-  | loop | cond => simp [scheduleFlat] at ok
+  | loop | cond | letMany => simp [scheduleFlat] at ok
   | apply op args rest ih =>
     subst next
     simp only [scheduleFlat,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok

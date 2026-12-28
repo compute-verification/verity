@@ -2,7 +2,7 @@
 export LEAN_PATH="$work:$(find "$ref/verity" -path '*/.lake/build/lib/lean' -type d | paste -sd:)"
 # Common dependencies of the four native examples, in Lean import order.
 core=(verity/protocols/{Message,Encoding,Round} evidence/legacy/{Spec,Composition,Verity,Local,Runtime}
-  verity/circuits/{Description,Query})
+  verity/circuits/{Description,Query,Partition} verity/protocols/proof/Sampling)
 accounting=(evidence/legacy/{Attestation,PoUS,PoUB})
 compile() {
   mkdir -p "$work/$(dirname "$1")"

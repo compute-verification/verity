@@ -78,7 +78,7 @@ theorem check_iff (salt : Bits 8) (t : Fin 4) (τ : Trace) :
     have gate : circuit.gate g = .apply (.project t isRaw)
         (fun i => (Pearl.inputs t i).castLE h) := by
       have ht : index ⟨g.val - 8,by omega⟩ = t := Fin.ext idx
-      simp only [circuit,Repeat.map,Repeat.scan,dite_eq_right (Nat.not_lt.mpr h),ht,flag]
+      simp only [circuit,Repeat.map,Repeat.scan, Repeat.ofOperations,dite_eq_right (Nat.not_lt.mpr h),ht,flag]
       rfl
     unfold CircuitDescription.correctAt
     rw [gate]

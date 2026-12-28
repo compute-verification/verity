@@ -1,32 +1,35 @@
 import security.Proofs.Protocols.SPOT
 
 namespace Verity.Security
-open SPOT.SamplingDesign
+open SPOT.Table
 variable {Pos R Block : Type}
 
 /-- After seeing a, the prover may choose any relabelling of r that
     preserves its distribution. All children use the same relabelling. -/
-theorem Coverage.permute_second {s : SPOT.SamplingDesign Pos R Block}
-    {harm : (Block → Bool) → Prop} {ε : ErrorRate} (coverage : Coverage s harm ε)
-    (f : Pos → R → R) (law : ∀ a ∈ s.first, (s.second.map (f a)).Perm s.second) :
-    Coverage {s with stageTwo := fun a r => s.stageTwo a (f a r)} harm ε := by
+theorem Coverage.permute_second {n : Block → Nat} {s : SPOT.SamplingDesign Pos R n}
+    {first : List Pos} {second : List R} {harm : (Block → Bool) → Prop} {ε : ErrorRate}
+    (coverage : Coverage s first second harm ε)
+    (f : Pos → R → R) (law : ∀ a ∈ first, (second.map (f a)).Perm second) :
+    Coverage {s with
+      stageTwo := fun a r => s.stageTwo a (f a r)
+      selected_parent := fun a r => s.selected_parent a (f a r)} first second harm ε := by
   refine ⟨coverage.1,coverage.2.1,?_⟩
   intro M lost bad forced
   refine Nat.le_trans (Nat.le_of_eq ?_) (coverage.2.2 M lost bad forced)
-  unfold hits pairs
+  unfold hits
   rw [List.countP_flatMap,List.countP_flatMap]
   apply congrArg List.sum
   apply List.map_congr_left
   intro a ha
-  let p := fun r => ∀ b ∈ s.stageOne a, ∀ k ∈ s.stageTwo a r b, ¬bad a b k
+  let p := fun r => Selected s (a,r) (fun b k => ¬bad a b k)
   have eq := (law a ha).countP_eq (fun r => @decide (p r) (Classical.propDecidable _))
   rw [List.countP_map] at eq
   simp only [Function.comp_apply,List.countP_map]
   exact eq
 
-private theorem minimum (s : SPOT.SamplingDesign Pos R Block) {a b}
+private theorem minimum (s : SPOT.Table Pos R Block) {a b}
     (hb : b ∈ s.stageOne a) (k : Fin (s.children b)) :
-    minDetections s a ≤ s.second.countP (fun r => (s.stageTwo a r b).contains k) := by
+    minDetections s a ≤ s.second.countP (fun r => (s.perParent a r b).contains k) := by
   unfold minDetections
   cases h : (detectionCounts s a).min? with
   | none => exact Nat.zero_le _
@@ -62,67 +65,66 @@ private theorem count_rows (positions : List Pos) (coins : List R) (q : Pos → 
 
 /-- The first challenge may change which child is incorrect. Each
     affected row still rules out at least its minimum number of pairs. -/
-private theorem count_detections (s : SPOT.SamplingDesign Pos R Block) (M : Block → Bool)
+private theorem count_detections (s : SPOT.Table Pos R Block) (M : Block → Bool)
     (q : Pos → Nat)
     (detect : ∀ a, ∀ b ∈ s.stageOne a, ∀ k : Fin (s.children b),
-      q a ≤ s.second.countP fun r => (s.stageTwo a r b).contains k)
+      q a ≤ s.second.countP fun r => (s.perParent a r b).contains k)
     (bad : Pos → (b : Block) → Fin (s.children b) → Prop)
     (forced : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k) :
-    hits s.pairs (fun w => ∀ b ∈ s.stageOne w.1,
-      ∀ k ∈ s.stageTwo w.1 w.2 b, ¬bad w.1 b k) ≤
+    hits s.pairs (fun w => ∀ i ∈ s.selected w, ¬bad w.1 i.1 i.2) ≤
       s.first.length * s.second.length -
         ((s.first.filter (fun a => !(s.stageOne a).all fun b => !M b)).map q).sum := by
   classical
   let keep := fun i => (s.stageOne i).all fun b => !M b
-  let ok := fun w : Pos × R => ∀ b ∈ s.stageOne w.1, ∀ k ∈ s.stageTwo w.1 w.2 b, ¬bad w.1 b k
+  let ok := fun w : Pos × R => ∀ i ∈ s.selected w, ¬bad w.1 i.1 i.2
   have charge (a) (ha : a ∈ s.first) (outside : keep a ≠ true) :
       hits s.second (fun r => ok (a,r)) + q a ≤ s.second.length := by
     simp [keep] at outside
     obtain ⟨b,hb,mark⟩ := outside
     obtain ⟨k,hk⟩ := forced a ha b hb mark
-    let seen := fun r => (s.stageTwo a r b).contains k
+    let seen := fun r => (s.perParent a r b).contains k
     have le : hits s.second (fun r => ok (a,r)) ≤ s.second.countP (fun r => decide (¬seen r = true)) := by
       apply List.countP_mono_left
       intro r _ yes
       have h := @of_decide_eq_true (ok (a,r)) (Classical.propDecidable _) yes
-      exact decide_eq_true fun sel => h b hb k (by simpa [seen] using sel) hk
+      exact decide_eq_true fun sel => (s.selected_iff (a,r) (fun b k => ¬bad a b k)).mp h
+        b hb k (by simpa [seen] using sel) hk
     exact Nat.le_trans (Nat.add_le_add le (detect a b hb k))
       (Nat.le_of_eq (by rw [Nat.add_comm]; exact (List.length_eq_countP_add_countP seen).symm))
   have count := count_rows s.first s.second q keep ok charge
   exact Nat.le_sub_of_add_le count
 
-theorem undetected_bound (s : SPOT.SamplingDesign Pos R Block) (M : Block → Bool)
+theorem undetected_bound (s : SPOT.Table Pos R Block) (M : Block → Bool)
     (bad : Pos → (b : Block) → Fin (s.children b) → Prop)
     (forced : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k) :
-    hits s.pairs (fun w => ∀ b ∈ s.stageOne w.1,
-      ∀ k ∈ s.stageTwo w.1 w.2 b, ¬bad w.1 b k) ≤ s.undetected M :=
+    hits s.pairs (fun w => ∀ i ∈ s.selected w, ¬bad w.1 i.1 i.2) ≤ s.undetected M :=
   count_detections s M s.minDetections (fun _ _ hb => minimum s hb) bad forced
 
 /-- The lower bound q can be proved for a whole family without
     enumerating any private design's detection counts. -/
-theorem Coverage.of_lower_bound (s : SPOT.SamplingDesign Pos R Block) (harmful : (Block → Bool) → Prop)
+theorem Coverage.of_lower_bound (s : SPOT.Table Pos R Block) (harmful : (Block → Bool) → Prop)
     (ε : ErrorRate) (valid : ε.valid = true) (positive : 0 < s.first.length * s.second.length)
     (q : Pos → Nat)
     (detect : ∀ a, ∀ b ∈ s.stageOne a, ∀ k : Fin (s.children b),
-      q a ≤ s.second.countP fun r => (s.stageTwo a r b).contains k)
+      q a ≤ s.second.countP fun r => (s.perParent a r b).contains k)
     (bound : ∀ M, harmful M → s.first.length * s.second.length -
         ((s.first.filter (fun a => !(s.stageOne a).all fun b => !M b)).map q).sum ≤
         ε.allowance (s.first.length * s.second.length)) :
-    Coverage s harmful ε := by
+    Coverage s.design s.first s.second harmful ε := by
   have size : s.pairs.length = s.first.length * s.second.length := by
-    unfold SPOT.SamplingDesign.pairs
+    unfold SPOT.Table.pairs
     induction s.first with
     | nil => simp
     | cons a l ih => simp [ih,Nat.succ_mul,Nat.add_comm]
   refine ⟨valid,size.symm ▸ positive,?_⟩
   intro M h bad forced
-  rw [size]
+  rw [show (s.first.flatMap fun a => s.second.map (Prod.mk a)).length = _ from size]
   exact Nat.le_trans (count_detections s M q detect bad forced) (bound M h)
 
-theorem Coverage.of_counts (s : SPOT.SamplingDesign Pos R Block) (harmful : (Block → Bool) → Prop)
+theorem Coverage.of_counts (s : SPOT.Table Pos R Block) (harmful : (Block → Bool) → Prop)
     (ε : ErrorRate) (valid : ε.valid = true) (positive : 0 < s.first.length * s.second.length)
     (bound : ∀ M, harmful M → s.undetected M ≤ ε.allowance (s.first.length * s.second.length)) :
-    Coverage s harmful ε :=
+    Coverage s.design s.first s.second harmful ε :=
   Coverage.of_lower_bound s harmful ε valid positive s.minDetections (fun _ _ hb => minimum s hb) bound
 
 end Verity.Security

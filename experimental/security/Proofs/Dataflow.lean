@@ -3,23 +3,24 @@ import verity.Dataflow
 set_option autoImplicit false
 namespace Verity.Dataflow
 universe u
-variable {Op : Nat → Type u} {I J K O S X Y V : Type}
+variable {Op : Nat → Type u} {W : Nat → Type → Type} {I J K O S X Y V : Type}
     {m : Type → Type} [Monad m] [LawfulMonad m]
     (perform : ∀ {n}, Op n → (Fin n → V) → m V)
+    (compute : ∀ {n k}, W n k → (Fin n → V) → m (Thunk (k → V)))
     (choose : ∀ {k : Nat}, (Unit → List (Σ n, Op n)) →
       V → (Unit → m (Fin k → V)) → (Unit → m (Fin k → V)) → m (Fin k → V))
 
 omit [LawfulMonad m] in
-theorem operations_rewire (p : Dataflow Op I O) (f : I → J) :
+theorem operations_rewire (p : Dataflow Op W I O) (f : I → J) :
     (p.rewire f).operations = p.operations := by
   induction p generalizing J <;> simp_all [rewire,operations]
 
 omit [LawfulMonad m] in
-theorem foldM_rewire (p : Dataflow Op I O) (f : I → J) (x : J → V) :
-    (p.rewire f).foldM perform choose x = p.foldM perform choose (x ∘ f) := by
+theorem foldM_rewire (p : Dataflow Op W I O) (f : I → J) (x : J → V) :
+    (p.rewire f).foldM perform compute choose x = p.foldM perform compute choose (x ∘ f) := by
   induction p generalizing J with
   | ret refs => rfl
-  | apply op args rest ih =>
+  | apply op args rest ih | letMany op args rest ih =>
     simp only [rewire,foldM,ih]
     congr 1
     funext r
@@ -43,16 +44,16 @@ theorem foldM_rewire (p : Dataflow Op I O) (f : I → J) (x : J → V) :
     cases i <;> rfl
 
 /-- Connecting a child evaluates the parent once, including its effects. -/
-theorem foldM_plug (p : Dataflow Op I J) (q : Dataflow Op (I ⊕ J) O) (x : I → V) :
-    (p.plug q).foldM perform choose x =
-      (p.foldM perform choose x >>= fun y => q.foldM perform choose (Sum.elim x y)) := by
+theorem foldM_plug (p : Dataflow Op W I J) (q : Dataflow Op W (I ⊕ J) O) (x : I → V) :
+    (p.plug q).foldM perform compute choose x =
+      (p.foldM perform compute choose x >>= fun y => q.foldM perform compute choose (Sum.elim x y)) := by
   induction p with
   | ret refs =>
     simp only [plug,foldM_rewire,foldM,pure_bind]
     congr 1
     funext i
     cases i <;> rfl
-  | apply op args rest ih =>
+  | apply op args rest ih | letMany op args rest ih =>
     simp only [plug,foldM,ih,foldM_rewire,bind_assoc]
     congr 1
     funext r
@@ -81,22 +82,23 @@ theorem foldM_plug (p : Dataflow Op I J) (q : Dataflow Op (I ⊕ J) O) (x : I �
     funext i
     cases i <;> rfl
 
-theorem foldM_scanIndexed {n : Nat} (p : Fin n → Dataflow Op (S ⊕ X) (S ⊕ Y))
+theorem foldM_scanIndexed {n : Nat} (p : Fin n → Dataflow Op W (S ⊕ X) (S ⊕ Y))
     (x : Batch S n X → V) :
-    (scanIndexed p).foldM perform choose x = iterateM (fun i => (p i).foldM perform choose) x := by
+    (scanIndexed p).foldM perform compute choose x = iterateM (fun i => (p i).foldM perform compute choose) x := by
   simp only [scanIndexed,foldM]
   have eq : ∀ y : Batch S n Y → V, Sum.elim x y ∘ Sum.inr = y := fun _ => rfl
   simp only [eq,Function.comp_id,bind_pure]
 
-theorem foldM_scan (p : Dataflow Op (S ⊕ X) (S ⊕ Y)) (n : Nat) (x : Batch S n X → V) :
-    (p.scan n).foldM perform choose x = iterateM (fun _ => p.foldM perform choose) x :=
-  foldM_scanIndexed perform choose (fun _ => p) x
+theorem foldM_scan (p : Dataflow Op W (S ⊕ X) (S ⊕ Y)) (n : Nat) (x : Batch S n X → V) :
+    (p.scan n).foldM perform compute choose x = iterateM (fun _ => p.foldM perform compute choose) x :=
+  foldM_scanIndexed perform compute choose (fun _ => p) x
 
 section Pure
 private theorem bind_id {α β : Type} (x : Id α) (f : α → Id β) : (x >>= f) = f x := rfl
 private theorem pure_id {α : Type} (x : α) : (pure x : Id α) = x := rfl
 
 variable (eval : ∀ {n}, Op n → (Fin n → V) → V)
+  (evalLocal : ∀ {n k}, W n k → (Fin n → V) → Thunk (k → V))
   (choose : ∀ {k : Nat}, (Unit → List (Σ n, Op n)) →
       V → (Unit → Fin k → V) → (Unit → Fin k → V) → (Fin k → V))
 
@@ -119,8 +121,8 @@ private theorem no_carry (f : (Empty ⊕ X → V) → (Empty ⊕ Y → V))
       rfl
 
 /-- Every output uses only the corresponding item's inputs. -/
-theorem foldM_map (p : Dataflow Op X Y) (n : Nat) (x : Fin n × X → V) (i : Fin n) (y : Y) :
-    (p.map n).foldM (m := Id) eval choose x (i,y) = p.foldM (m := Id) eval choose (fun a => x (i,a)) y := by
+theorem foldM_map (p : Dataflow Op W X Y) (n : Nat) (x : Fin n × X → V) (i : Fin n) (y : Y) :
+    (p.map n).foldM (m := Id) eval evalLocal choose x (i,y) = p.foldM (m := Id) eval evalLocal choose (fun a => x (i,a)) y := by
   simp only [bind_id,pure_id,map,mapIndexed,foldM_plug,foldM_rewire,foldM_scanIndexed,foldM,Function.comp_apply,
     Sum.elim_inr,no_carry,id_eq]
   rfl
@@ -131,13 +133,13 @@ section Bits
 variable (gate : ∀ {n}, Op n → (Fin n → Bool) → Bool)
 
 /-- Value semantics of a Boolean choice. -/
-def bits (p : Dataflow Op I O) (x : I → Bool) : O → Bool :=
-  p.foldM (m := Id) gate (fun _ b t f => if b then t () else f ()) x
+def bits (p : Dataflow Op GatesOnly I O) (x : I → Bool) : O → Bool :=
+  p.foldM (m := Id) gate (fun h => h.elim) (fun _ b t f => if b then t () else f ()) x
 
 /-- Interpret the arms as total circuits with a selector per output.
     Both arms contribute to circuit size. Only values are compared here. -/
-theorem mux_values (p : Dataflow Op I O) (x : I → Bool) :
-    p.bits gate x = p.foldM (m := Id) gate
+theorem mux_values (p : Dataflow Op GatesOnly I O) (x : I → Bool) :
+    p.bits gate x = p.foldM (m := Id) gate (fun h => h.elim)
       (fun _ b t f i => (b && t () i) || (!b && f () i)) x := by
   unfold bits
   congr 1
@@ -146,7 +148,7 @@ theorem mux_values (p : Dataflow Op I O) (x : I → Bool) :
 
 /-- A caller supplying a length must check its bound and derive these
     bits. Arbitrary independent enables have different semantics. -/
-theorem prefix_iterations {width : Nat} (p : Dataflow Op (Fin width) (Fin width))
+theorem prefix_iterations {width : Nat} (p : Dataflow Op GatesOnly (Fin width) (Fin width))
     (n k : Nat) (ok : k ≤ n) (x : Fin width → Bool) :
     (p.repeatWhen n).bits gate (Sum.elim x fun i => decide (i.val < k)) =
       Nat.repeat (p.bits gate) k x := by

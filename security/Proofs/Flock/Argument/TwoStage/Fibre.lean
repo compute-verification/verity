@@ -16,17 +16,17 @@ set_option autoImplicit false
 
 namespace Verity.Security.Sampled.Extracted
 
-variable {A R B Q : Type} {Op : Nat → Type} {Blind : Type} {width : Nat} {s : SPOT.SamplingDesign A R B}
-  {D : CircuitDescription Op} {commit : Commitment Blind width} {eval : ∀ {n}, Op n → Bits n → Bool}
-  {x : Extracted s Q D commit eval}
+variable {A R B Q : Type} {Op : Nat → Type} {Blind : Type} {width : Nat} {s : SPOT.Table A R B}
+  {D : CircuitDescription Op} {assign : D.Gate → Option s.Child} {commit : Commitment Blind width} {eval : ∀ {n}, Op n → Bits n → Bool}
+  {x : Extracted s Q D assign commit eval}
 
 /-- **`Bounded` holds of every event inside the accepting one.** Both of its counts are of runs the event
 holds on. Candidate for Core's `Extracted.lean`. -/
-theorem Bounded.of_accepted {parent : B → D.Gate → Prop} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
+theorem Bounded.of_accepted {harmful : (B → Bool) → Prop} {ε : ErrorRate}
     {trials : List Q} {one : List (Entry D.Gate width)} {two : A → List (Entry D.Gate width)}
     {accepted accepted' : (A × R) × Q → Prop} {K : Nat}
-    (h : x.Bounded parent harmful ε trials one two accepted K) (sub : ∀ u, accepted' u → accepted u) :
-    x.Bounded parent harmful ε trials one two accepted' K := by
+    (h : x.Bounded harmful ε trials one two accepted K) (sub : ∀ u, accepted' u → accepted u) :
+    x.Bounded harmful ε trials one two accepted' K := by
   obtain ⟨β, small, explained, survive⟩ := h
   exact ⟨β, small, Nat.le_trans (hits.mono _ fun u hu => ⟨sub u hu.1, hu.2⟩) explained,
     survive.imp id fun le => Nat.le_trans (hits.mono _ sub) le⟩
@@ -257,7 +257,8 @@ open Classical in
 /-- `Bound` holds of every event inside the abstract run's acceptance of the selected child. -/
 theorem Bound.on {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child
       (Rounds.Reply Ask)}
-    {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+    {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) (layout c blocks r₁).owner
+      rowCommitment Op.eval
       (fun st => Argued.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
     [Fintype Q] {reruns : ℕ} (h : Bound p read reruns)
@@ -271,7 +272,7 @@ theorem Bound.on {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c 
   refine ⟨E, exact, Extracted.Bounded.of_accepted bounded fun u hu => ?_⟩
   refine (accepts_run _ _ _ _ _ _).mpr fun j hj => ?_
   have hj' : j ∈ [(⟨u.1.1, u.1.2⟩ : (layout c blocks r₁).design.Child)] := by
-    simpa [design, PortLayout.design, SPOT.SamplingDesign.selected, verifier] using hj
+    simpa [design, PortLayout.design, SPOT.Table.selected, verifier] using hj
   obtain rfl := List.mem_singleton.mp hj'
   exact sub u hu
 

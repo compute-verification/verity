@@ -309,12 +309,13 @@ section TwoStage
 
 open Verity.Security Verity.Security.Sampled Verity.SPOT Verity.Flock.Argument
 
-variable {A' R' B' Q' Blind : Type} {Op' : ℕ → Type} {width : ℕ} {s : SPOT.SamplingDesign A' R' B'}
-  {D' : CircuitDescription Op'} {commit : Commitment Blind width} {eval : ∀ {n}, Op' n → Bits n → Bool}
+variable {A' R' B' Q' Blind : Type} {Op' : ℕ → Type} {width : ℕ} {s : SPOT.Table A' R' B'}
+  {D' : CircuitDescription Op'} {assign : D'.Gate → Option s.Child}
+  {commit : Commitment Blind width} {eval : ∀ {n}, Op' n → Bits n → Bool}
 
 /-- **No run is unbound alone at a design that selects one child or none**: a run then has one reading of
 an entry at most. -/
-theorem alone_eq_zero (x : Extracted s Q' D' commit eval) (single : ∀ w, (s.selected w).length ≤ 1)
+theorem alone_eq_zero (x : Extracted s Q' D' assign commit eval) (single : ∀ w, (s.selected w).length ≤ 1)
     (trials : List Q') (one : List (Entry D'.Gate width)) (two : A' → List (Entry D'.Gate width)) :
     x.alone trials one two = 0 := by
   refine hits.zero _ fun u _ ⟨e, _, v, v', ⟨u₁, h₁, hv⟩, ⟨u₂, h₂, hv'⟩, ne⟩ => ne ?_
@@ -340,7 +341,7 @@ theorem alone_eq_zero (x : Extracted s Q' D' commit eval) (single : ∀ w, (s.se
 /-- A layout's design selects one child. -/
 theorem design_single (L : PortLayout D') (w : Fin L.blocks × Fin L.children) :
     (L.design.selected w).length ≤ 1 := by
-  simp [SPOT.SamplingDesign.selected, PortLayout.design]
+  simp [SPOT.Table.selected, PortLayout.design]
 
 /-- **The chain's layout of `blocks` pairs has `5·blocks` entries**: four stage-one and one stage-two a
 block, the factor of `pairs` under `β²` in `Bounded`. -/
@@ -373,12 +374,12 @@ open Classical in
 /-- **The accepted runs of two-stage SPOT at rate 31 of 32 and one selected child**, when the incorrect
 blocks are harmful: at most `31/32` of the runs, the runs charged to the argument, and the square root of
 the entries times `pairs`. -/
-theorem accepted_le {x : Extracted s Q' D' commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
-    {parent : B' → D'.Gate → Prop} {harmful : (B' → Bool) → Prop} {trials : List Q'}
+theorem accepted_le {x : Extracted s Q' D' assign commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
+    {harmful : (B' → Bool) → Prop} {trials : List Q'}
     {one : List (Entry D'.Gate width)} {two : A' → List (Entry D'.Gate width)}
     {accepted : (A' × R') × Q' → Prop} {K : ℕ}
-    (h : x.Bounded parent harmful ⟨31, 32⟩ trials one two accepted K)
-    (harm : harmful (fun b => decide (incorrect D' eval (fun g => some (x.first trials one g)) parent b))) :
+    (h : x.Bounded harmful ⟨31, 32⟩ trials one two accepted K)
+    (harm : harmful (fun b => decide (incorrect D' eval (fun g => some (x.first trials one g)) (s.partition assign).parent b))) :
     (hits (s.joint trials) accepted : ℝ) ≤
       31 / 32 * (s.joint trials).length + K +
         Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) := by
@@ -400,12 +401,12 @@ theorem accepted_le {x : Extracted s Q' D' commit eval} (single : ∀ w, (s.sele
 
 /-- **The accepted runs with a needed block the extracted traces do not explain** are at most the runs charged
 to the argument and `√(entries·pairs)`, where every pair of challenges selects at most one child. -/
-theorem unexplained_le {x : Extracted s Q' D' commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
-    {parent : B' → D'.Gate → Prop} {harmful : (B' → Bool) → Prop} {trials : List Q'}
+theorem unexplained_le {x : Extracted s Q' D' assign commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
+    {harmful : (B' → Bool) → Prop} {trials : List Q'}
     {one : List (Entry D'.Gate width)} {two : A' → List (Entry D'.Gate width)}
     {accepted : (A' × R') × Q' → Prop} {K : ℕ}
-    (h : x.Bounded parent harmful ⟨31, 32⟩ trials one two accepted K) :
-    (x.unexplained parent trials one two accepted : ℝ) ≤
+    (h : x.Bounded harmful ⟨31, 32⟩ trials one two accepted K) :
+    (x.unexplained trials one two accepted : ℝ) ≤
       K + Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) := by
   obtain ⟨β, small, explained, -⟩ := h
   rw [alone_eq_zero x single] at explained
@@ -414,7 +415,7 @@ theorem unexplained_le {x : Extracted s Q' D' commit eval} (single : ∀ w, (s.s
     refine Real.le_sqrt_of_sq_le ?_
     rw [sq]
     exact_mod_cast small
-  have : (x.unexplained parent trials one two accepted : ℝ) ≤ K + 0 + β := by exact_mod_cast explained
+  have : (x.unexplained trials one two accepted : ℝ) ≤ K + 0 + β := by exact_mod_cast explained
   linarith
 
 open Classical in
@@ -422,12 +423,12 @@ open Classical in
 `31/32 + K/n + √(entries·pairs)/n` over its `n` runs. At sixteen pairs `n = 32·|Ω|`, the entries are 80
 and `K` is `⌊ε_know·|Ω|⌋` summed over the 32 pairs of samples, so `K/n` is at most the children's average
 knowledge error. -/
-theorem accepted_rate {x : Extracted s Q' D' commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
-    {parent : B' → D'.Gate → Prop} {harmful : (B' → Bool) → Prop} {trials : List Q'}
+theorem accepted_rate {x : Extracted s Q' D' assign commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
+    {harmful : (B' → Bool) → Prop} {trials : List Q'}
     {one : List (Entry D'.Gate width)} {two : A' → List (Entry D'.Gate width)}
     {accepted : (A' × R') × Q' → Prop} {K : ℕ}
-    (h : x.Bounded parent harmful ⟨31, 32⟩ trials one two accepted K)
-    (harm : harmful (fun b => decide (incorrect D' eval (fun g => some (x.first trials one g)) parent b)))
+    (h : x.Bounded harmful ⟨31, 32⟩ trials one two accepted K)
+    (harm : harmful (fun b => decide (incorrect D' eval (fun g => some (x.first trials one g)) (s.partition assign).parent b)))
     (runs : 0 < (s.joint trials).length) :
     (hits (s.joint trials) accepted : ℝ) / (s.joint trials).length ≤
       31 / 32 + K / (s.joint trials).length +
@@ -519,7 +520,8 @@ section Accessed
 
 variable [Fintype Q] {reruns : ℕ}
   {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
-  {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+  {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) (layout c blocks r₁).owner
+      rowCommitment Op.eval
     (fun st => Argued.Related F (key st))
     (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
   {acc : (Fin blocks × Fin 2) × (Argued.Coins F × Argued.Seed F reruns) → Prop}
@@ -585,10 +587,10 @@ theorem BoundOn.rate (sixteen : blocks = 16) (h : BoundOn p read reruns acc) (ha
   subst sixteen
   have hN : 0 < Fintype.card (Argued.Coins F × Argued.Seed F reruns) := Fintype.card_pos
   have hpairs : L.design.pairs.length = 32 := by
-    simp [SPOT.SamplingDesign.pairs, PortLayout.design, L, Chain.layout]
+    simp [SPOT.Table.pairs, PortLayout.design, L, Chain.layout]
     rfl
   have hn : (L.design.joint (trials (Ω := Argued.Coins F × Argued.Seed F reruns) id)).length = 32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns) := by
-    rw [SPOT.SamplingDesign.joint_length, hpairs,
+    rw [SPOT.Table.joint_length, hpairs,
       trials_length (Ω := Argued.Coins F × Argued.Seed F reruns) id]
   have hent := chain_entries c [(List.range c.first).map (· + 1), r₁, c.out.toList] 16
     (Verity.Flock.Argument.first L p.first) (fun i => second L p.second i)
@@ -617,7 +619,7 @@ witness of its statement holds and reads as the stage-one trace extracted over a
 trace extracted under the pair's block. It reads no trial. -/
 def BoundOn.unexplainedAt (h : BoundOn p read reruns acc) (w : Fin blocks × Fin 2) : Prop :=
   ∃ j ∈ (layout c blocks r₁).design.selected w, ¬Explained (c.circuit (2 * blocks)) Op.eval rowCommitment
-    (layout c blocks r₁).parent h.extracted.child h.extracted.ports
+    (layout c blocks r₁).owner h.extracted.ports
     (h.extracted.first (trials id)
       ((layout c blocks r₁).first (Verity.Flock.Argument.first (layout c blocks r₁) p.first)))
     (h.extracted.second (trials id)
@@ -634,7 +636,7 @@ theorem BoundOn.unexplained_rate (sixteen : blocks = 16) (h : BoundOn p read rer
   refine (show (let L := layout c blocks r₁
       let y := read.extracted (Classical.choose h) fun w j ω =>
         Argued.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-      ((y.unexplained L.parent (trials id) (L.first (Verity.Flock.Argument.first L p.first))
+      ((y.unexplained (trials id) (L.first (Verity.Flock.Argument.first L p.first))
           (fun i => L.second (second L p.second i) i) acc : ℕ) : ℝ) /
             (32 * Fintype.card (Argued.Coins F × Argued.Seed F reruns)) ≤
           1 / 32 * (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
@@ -680,11 +682,11 @@ theorem BoundOn.knowledge_25 {b : ℕ} (hre : reruns = 2 ^ (13 + b)) (sixteen : 
   unfold BoundOn.knowledge
   subst sixteen
   have hpairs : (layout c 16 r₁).design.pairs.length = 32 := by
-    simp [SPOT.SamplingDesign.pairs, PortLayout.design, Chain.layout]
+    simp [SPOT.Table.pairs, PortLayout.design, Chain.layout]
     rfl
   have := sums_le (layout c 16 r₁).design.pairs (layout c 16 r₁).design.selected
     (fun w j => Argued.error (fun q => (G q).argued) reruns (key ((design (layout c 16 r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
-      (p.base w.1 w.2 j)) _ (fun w => by simp [SPOT.SamplingDesign.selected, PortLayout.design])
+      (p.base w.1 w.2 j)) _ (fun w => by simp [SPOT.Table.selected, PortLayout.design])
     (fun w j => Instance.error_le_25 _ _ (h25 _) (hκ _ _) b hre)
   rw [hpairs] at this
   push_cast at this

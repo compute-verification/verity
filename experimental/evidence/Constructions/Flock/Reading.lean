@@ -261,7 +261,7 @@ theorem layout_child {rows : List (List Nat)} {blocks : Nat} {i : Fin blocks} {k
     {g : (c.circuit (2*blocks)).Gate} (own : (c.layout rows blocks).child i k g) :
     g.val / c.wiring.stride = 2*i.val + k.val ∧
       c.borrowed (2*i.val + k.val) (g.val % c.wiring.stride) = false := by
-  have owned : c.owner blocks g.val = some (i,k) := own
+  have owned : c.owner blocks g.val = some ⟨i,k⟩ := own
   unfold owner at owned
   dsimp only at owned
   split at owned

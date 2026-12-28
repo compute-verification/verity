@@ -23,6 +23,29 @@ theorem mono (runs : List Run) {a b : Run → Prop} (sub : ∀ w, a w → b w) :
   apply List.countP_mono_left
   simpa only [decide_eq_true_eq] using fun w (_ : w ∈ runs) => sub w
 
+/-- Count raw choices through a decoder. Distinct raw inputs that decode
+    to the same value keep their full multiplicity. -/
+theorem of_decode {A : Type} {raw : List Run} {values : List A} {decode : Run → Option A}
+    (law : raw.map decode = values.map some) {event : Run → Prop} {property : A → Prop}
+    (step : ∀ x ∈ raw, ∀ a ∈ values, decode x = some a → event x → property a) :
+    hits raw event ≤ hits values property := by
+  classical
+  let good := fun y : Option A => ∃ a, y = some a ∧ property a
+  have count : hits raw (fun x => good (decode x)) = hits values property := by
+    have h := congrArg (fun l => hits l good) law
+    simp only [hits,List.countP_map] at h
+    refine h.trans ?_
+    apply List.countP_congr
+    intro a _
+    simp [good]
+  rw [← count,restrict raw event]
+  refine mono _ ?_
+  rintro x ⟨hx,yes⟩
+  have m := List.mem_map_of_mem (f := decode) hx
+  rw [law] at m
+  obtain ⟨a,ha,eq⟩ := List.mem_map.mp m
+  exact ⟨a,eq.symm,step x hx a ha eq.symm yes⟩
+
 theorem split (runs : List Run) {a b c : Run → Prop} (cover : ∀ w, a w → b w ∨ c w) :
     hits runs a ≤ hits runs b + hits runs c := by
   apply Nat.le_trans (mono runs cover)

@@ -27,7 +27,7 @@ This module takes the instances and `Selects` as hypotheses and does not import 
 joins the two: `instance_of_setting` fills `Instance`, `Premises.selects` fills `Selects` (`selects_registered`),
 and `two_stage_registered` is `two_stage_table` with neither as a hypothesis.
 
-Core's sampling design is `Verity.SPOT.SamplingDesign`; the deployed tree's `Verity.SamplingDesign`
+Core's sampling design is `Verity.SPOT.SamplingDesign`, given here by a `Verity.SPOT.Table`; the deployed tree's `Verity.SamplingDesign`
 (`Definitions.Core.Draw`) is another definition, and this package's environment holds both.
 -/
 
@@ -231,15 +231,15 @@ coin vectors, each point once. Then `Extracted.Bounded` holds of what Flock's ex
 charged to the argument is, for each pair of samples and selected child, `⌊ε_know · |Ω|⌋` at the child's
 statement and prover, `Ω` the coins and seeds. `read` says how a statement of a Flock table is a statement
 about one child of the circuit `D`. -/
-theorem two_stage_sound {s : SPOT.SamplingDesign A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
-    (coverage : Coverage s harmful δ) {Q : Type} [Fintype Q] (F : Q → Argued) (reruns : ℕ)
-    (positive : 1 ≤ reruns) (key : S → Q) {D : CircuitDescription Op'} {eval : ∀ {n}, Op' n → Bits n → Bool}
+theorem two_stage_sound {s : SPOT.Table A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
+    (coverage : Coverage s.design s.first s.second harmful δ) {Q : Type} [Fintype Q] (F : Q → Argued) (reruns : ℕ)
+    (positive : 1 ≤ reruns) (key : S → Q) {D : CircuitDescription Op'} {assign : D.Gate → Option s.Child}
+    {eval : ∀ {n}, Op' n → Bits n → Bool}
     {commit : Commitment Blind width} (d : Design X C₁ A C₂ R s.Child S) (x : X)
     (needs : ∀ a r, d.selected x a r = s.selected (a, r)) (p : Prover C₁ A C₂ R s.Child (Rounds.Reply Ask))
-    (read : Reading s D commit eval (fun st => Argued.Related F (key st)) fun w j =>
+    (read : Reading s D assign commit eval (fun st => Argued.Related F (key st)) fun w j =>
       d.statement x p.first w.1 (p.second w.1) w.2 j)
-    {parent : B → D.Gate → Prop} (ρ : Refinement s D parent read.child read.ports)
-    (tables : Tables s D parent read.ports) :
+    (ported : Ported s D assign read.ports) (tables : Tables s D assign read.ports) :
     ∃ E : S → Argued.Seed F reruns → Extractor (Argued.Coins F) (Except String History) (Argued.Witness F),
       (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
       let y := read.extracted E fun w j ω =>
@@ -247,13 +247,13 @@ theorem two_stage_sound {s : SPOT.SamplingDesign A R B} {harmful : (B → Bool) 
       let accepted := fun u : (A × R) × (Argued.Coins F × Argued.Seed F reruns) =>
         Sampled.accepts d (fun st out => Accepted (F (key st)).setting out) x
           (Sampled.run d (fun prover ω st => Argued.run F prover ω (key st)) p (verifier id (u.1.1, u.1.2, u.2.1)) x)
-      y.Bounded parent harmful δ (trials id) tables.one tables.two accepted
+      y.Bounded harmful δ (trials id) tables.one tables.two accepted
         (s.pairs.map fun w => ((s.selected w).map fun j =>
           ⌊Argued.error F reruns (key (d.statement x p.first w.1 (p.second w.1) w.2 j)) (p.base w.1 w.2 j) *
             Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum :=
   Sampled.two_stage_sound coverage (Argued.knowledge_sound F key reruns positive) d x needs p
     (fun _ _ _ _ event bound => hits_le_of_pr id event bound)
-    read ρ tables
+    read ported tables
 
 /-! ## At a chain's layout -/
 
@@ -368,10 +368,10 @@ variable {F key}
 into the chain, with the same salts. -/
 def reading (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < c.wiring.stride) {stageOne : ByteArray}
     {stageTwo : Fin blocks → ByteArray} (sel : Selects F key r₁ stageOne stageTwo) :
-    Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+    Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) (layout c blocks r₁).owner
+      rowCommitment Op.eval
       (fun st => Argued.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () stageOne w.1 (stageTwo w.1) w.2 j) where
-  child j := (layout c blocks r₁).child j.1 j.2
   ports w j := (layout c blocks r₁).ports (Verity.Flock.Argument.first (layout c blocks r₁) stageOne)
     (second (layout c blocks r₁) stageTwo w.1) j.1 j.2
   witness _ j a := ⟨c.lift (retrace a.2.trace) (2 * j.1.val + j.2.val),
@@ -392,7 +392,8 @@ event `accepted`: the harm is one incorrect block or more at the extracted stage
 is 31 of 32, and `⌊ε_know · |Ω|⌋` is charged to the argument for each pair of samples and selected child, at
 the child's instance and the prover's reply function for it. -/
 def BoundOn (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask))
-    (read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+    (read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) (layout c blocks r₁).owner
+      rowCommitment Op.eval
       (fun st => Argued.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
     [Fintype Q] (reruns : ℕ)
@@ -403,7 +404,7 @@ def BoundOn (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c block
     let L := layout c blocks r₁
     let y := read.extracted E fun w j ω =>
       Argued.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-    y.Bounded L.parent (fun M => 1 ≤ L.bad M) ⟨31, 32⟩ (trials id)
+    y.Bounded (fun M => 1 ≤ L.bad M) ⟨31, 32⟩ (trials id)
       (L.first (Verity.Flock.Argument.first L p.first)) (fun i => L.second (second L p.second i) i) accepted
       (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
         ⌊Argued.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
@@ -413,7 +414,8 @@ def BoundOn (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c block
 /-- **What two-stage SPOT over Flock concludes at a chain's layout**, for a prover and `reruns` reruns:
 `BoundOn` of the abstract run's acceptance, that every selected child's run of Core's rounds is accepted. -/
 def Bound (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask))
-    (read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+    (read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) (layout c blocks r₁).owner
+      rowCommitment Op.eval
       (fun st => Argued.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
     [Fintype Q] (reruns : ℕ) : Prop :=
@@ -425,7 +427,8 @@ def Bound (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks 
 section Accessors
 
 variable {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
-  {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+  {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) (layout c blocks r₁).owner
+      rowCommitment Op.eval
       (fun st => Argued.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
   [Fintype Q] {reruns : ℕ}
@@ -442,7 +445,7 @@ noncomputable def BoundOn.extractor (h : BoundOn p read reruns acc) :
 /-- What the extractor returns on each trial, for each selected child. -/
 noncomputable def BoundOn.extracted (h : BoundOn p read reruns acc) :
     Extracted (layout c blocks r₁).design (Argued.Coins F × Argued.Seed F reruns) (c.circuit (2 * blocks))
-      rowCommitment Op.eval :=
+      (layout c blocks r₁).owner rowCommitment Op.eval :=
   read.extracted h.extractor fun w j ω => Argued.run F (p.base w.1 w.2 j) ω
     (key ((design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
 
@@ -472,7 +475,7 @@ theorem two_stage_chain (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < 
     (sel : Selects F key r₁ p.first p.second) : Bound p (reading wf small sel) reruns :=
   two_stage_sound ((layout c blocks r₁).coverage_pairs sixteen rfl) F reruns positive key
     (design (layout c blocks r₁)) () (fun _ _ => rfl) p (reading wf small sel)
-    ((layout c blocks r₁).refinement (Verity.Flock.Argument.first _ p.first) (second _ p.second) ok)
+    ((layout c blocks r₁).ported_ports (Verity.Flock.Argument.first _ p.first) (second _ p.second) ok)
     ((layout c blocks r₁).tables (Verity.Flock.Argument.first _ p.first) (second _ p.second) ok)
 
 /-! ## At a registered table -/

@@ -1,7 +1,7 @@
 import evidence.Constructions.Subset
 import evidence.Examples.Rounds.Period
 import security.Proofs.Protocols.Recursion
-import verity.protocols.proof.Normalize
+import security.Proofs.Protocols.Padding
 import verity.runtime.Dataflow
 
 /-! The matrix SPOT prefix. Fix all prover inputs and randomness. The
@@ -14,9 +14,13 @@ open Verity Verity.Matrix Verity.Security
 private abbrev Coins := Fin 4 × Fin 2
 
 private def supplyCoins (w : Coins) : Provider Input Id
-  | _, _, .stageOne => some (List.ofFn (sampleBits w.1))
+  | _, _, .stageOne => some (firstBits w.1)
   | _, _, .stageTwo => some [w.2 == 1]
   | _, _, _ => none
+
+theorem sampleIdentity : ∀ i : Fin 4, ∀ j : Fin 2,
+    design.decode (firstBits i) [j == 1] = some (i,j) ∧ selected (firstBits i) = some i := by
+  decide
 
 theorem firstCoins (d : Message) :
     PublicCoins design.pairs 2 (fun _ => some ())
@@ -25,9 +29,9 @@ theorem firstCoins (d : Message) :
     (fun _ _ => some d) supplyCoins (by intros; rfl)).mpr
   intro _ r
   change hits design.pairs (fun w => some () = some () ∧
-      some (List.ofFn (sampleBits w.1)) = some (List.ofFn r)) * 2^2 =
+      some (firstBits w.1) = some (List.ofFn r)) * 2^2 =
     hits design.pairs (fun _ => some () = some ())
-  rw [hits.count _ (fun w => List.ofFn (sampleBits w.1) == List.ofFn r) (by simp),
+  rw [hits.count _ (fun w => firstBits w.1 == List.ofFn r) (by simp),
     hits.count _ (fun _ => true) (by simp)]
   have repr : List.ofFn r = [r 0,r 1] := rfl
   rw [repr]
@@ -93,25 +97,27 @@ theorem frameWidths {xs : List Message}
     | some z =>
       simp only [root,Option.any_some] at ok
       unfold checkFrames at ok
-      simp only [Id.run,selected,bind,Option.bind,pure] at ok
       split at ok <;> try contradiction
       rename_i a t b u w
-      cases ea : unpack 2 a with
-      | none => simp [ea] at ok
-      | some a' =>
-        cases et : unpack 16 t with
-        | none => simp [et,ea] at ok; split at ok <;> contradiction
-        | some t' =>
-          have full : ∀ y ∈ [u,w], (unpack 256 y).isSome := by
-            intro y mem
-            apply Classical.byContradiction; intro missing
-            have e : unpack 256 y = none := by simpa using missing
-            simp only [List.mem_cons,List.not_mem_nil,or_false] at mem
-            rcases mem with rfl | rfl <;>
-              simp [ea,et,e] at ok <;> split at ok <;> contradiction
-          obtain ⟨_,eu⟩ := Option.isSome_iff_exists.mp (full u (by simp))
-          obtain ⟨_,ew⟩ := Option.isSome_iff_exists.mp (full w (by simp))
-          simp [width root,width ea,width et,width eu,width ew]
+      split at ok <;> try contradiction
+      rename_i i mid picked
+      simp only [bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at picked
+      obtain ⟨i,hi,mid,et,rfl,rfl⟩ := picked
+      have ea : (unpack 2 a).isSome := by
+        cases e : unpack 2 a with
+        | none => simp [selected,e] at hi
+        | some => rfl
+      obtain ⟨_,ea⟩ := Option.isSome_iff_exists.mp ea
+      have full : ∀ y ∈ [u,w], (unpack 256 y).isSome := by
+        intro y mem
+        apply Classical.byContradiction; intro missing
+        have e : unpack 256 y = none := by simpa using missing
+        simp only [List.mem_cons,List.not_mem_nil,or_false] at mem
+        rcases mem with rfl | rfl <;>
+          simp [e] at ok
+      obtain ⟨_,eu⟩ := Option.isSome_iff_exists.mp (full u (by simp))
+      obtain ⟨_,ew⟩ := Option.isSome_iff_exists.mp (full w (by simp))
+      simp [width root,width ea,width et,width eu,width ew]
 
 end Rounds.Examples.Matrix
 
@@ -140,6 +146,92 @@ theorem independent_abort :
       (fun out => out ())) = .ok (some [true]) ∧
     (normalize independent).protocol.results answer = .ok [none] :=
   ⟨rfl,rfl⟩
+
+-- Both arms request the same bit key. The statement chooses the arm
+-- before either bit arrives. The reserved slots get independent bits.
+namespace Selection
+open Verity Verity.Security
+
+private def src : Interaction Data "P" "V" (Fin 1) Unit :=
+  .cond (k := 1) 0
+    (.apply (n := 0) (.challenge (.bit,1)) Fin.elim0 (.ret fun _ => .inr ()))
+    (.apply (n := 0) (.challenge (.bit,1)) Fin.elim0 (.ret fun _ => .inr ()))
+    (.ret fun _ => .inr 0)
+private def a := normalize src
+
+-- A malformed selector disables the live branch. Both padded
+-- challenges still run and the verifier explicitly rejects.
+theorem malformed_selector :
+    let give : Provider Data Id := fun {_ _} req => match req with
+      | .bit => some [true]
+    let live := runFlow src Move.action give (fun _ _ => pure ()) (fun _ => some [])
+    let padded := a.protocol.foldlM (Protocol.step (fun _ r => r.respond give)) #[some []]
+    live.run () = none ∧ padded.run.back? = some (some [false]) := by
+  with_unfolding_all exact ⟨rfl,rfl⟩
+
+private abbrev W := Bool × Bool
+private def runs : List W := [(false,false),(false,true),(true,false),(true,true)]
+private def msgs (b : Bool) (w : W) : List Message := [[b],[w.1],[w.2]]
+private def side (_ : Nat) (_ : W) := ()
+
+theorem projected (b : Bool) (w : W) : a.projectedCoins (msgs b w) = [if b then [w.1] else [w.2]] := by
+  cases b <;> with_unfolding_all rfl
+
+-- A challenge is selected even if the run stops just before it arrives.
+theorem before_release :
+    a.locate 1 0 [[true]] = some 1 ∧ a.locate 1 0 [[false]] = none ∧
+    a.locate 1 0 [[false],[true]] = some 2 := by
+  with_unfolding_all exact ⟨rfl,rfl,rfl⟩
+
+theorem uniform (b : Bool) : PublicCoins runs 1 (a.selected 1 0 (msgs b) side)
+    (fun w => (a.projectedCoins (msgs b w))[0]?) := by
+  apply Normalized.publicCoins
+  intro i prior r
+  rw [hits.count _ (fun w => (a.before 1 (msgs b) side i w == some prior) &&
+        ((msgs b w)[i]? == some (List.ofFn r))) (by simp),
+      hits.count _ (fun w => a.before 1 (msgs b) side i w == some prior) (by simp),
+      show List.ofFn r = [r 0] by rfl]
+  match i with
+  | 0 => rfl
+  | 1 =>
+    change (runs.countP (fun w => (some ([[b]],()) == some prior) && ([w.1] == [r 0]))) * 2 ^ 1 =
+      runs.countP (fun _ => some ([[b]],()) == some prior)
+    cases r 0 <;> cases (some ([[b]],()) == some prior) <;> decide
+  | 2 =>
+    change (runs.countP (fun w => (some ([[b],[w.1]],()) == some prior) && ([w.2] == [r 0]))) * 2 ^ 1 =
+      runs.countP (fun w => some ([[b],[w.1]],()) == some prior)
+    simp only [runs,List.countP_cons,List.countP_nil]
+    cases r 0 <;> cases (some ([[b],[true]],()) == some prior) <;>
+      cases (some ([[b],[false]],()) == some prior) <;> decide
+  | k+3 =>
+    have no : ∀ w, a.before 1 (msgs b) side (k+3) w = none := by
+      intro w
+      cases k with
+      | zero => with_unfolding_all rfl
+      | succ k => simp [Normalized.before, msgs,show ¬ k.succ + 3 ≤ 3 by omega]
+    simp [no]
+
+-- On the false arm the first challenge is padding. A prover can
+-- still see it and abort when it is zero. Always substituting zero
+-- for unused challenges would lose every accepting transcript.
+private def withReply := normalize (src.plug <|
+  .apply (n := 0) (.reply 1 .bit fun x _ => some x) Fin.elim0 (.ret fun _ => .inr ()))
+
+private def respond (xs : List Message) : Option Message :=
+  if xs[1]? == some [true] then some [true] else none
+
+private def accepts (rs ds : Normalized.Tape) : Bool :=
+  (Normalized.fill respond withReply.slots [[false]] rs ds).any fun xs =>
+    withReply.decide xs
+
+theorem padding_matters :
+    let ts := Normalized.tapes (fun _ => [[false],[true]]) withReply.slots
+    ts.countP (fun rs => accepts rs rs) = 2 ∧
+    ts.countP (fun rs => accepts rs [[false],[false]]) = 0 ∧
+    ts.countP (fun rs => accepts rs [[true],[false]]) = 4 := by
+  with_unfolding_all exact ⟨rfl,rfl,rfl⟩
+
+end Selection
 
 open Verity Verity.Security in
 /-- If two independent bits are available and we keep the first when

@@ -72,6 +72,7 @@ def roots (x : Store.Data) : Message :=
 /-- Requests in this example. The type fixes both who can ask and
     exactly what a successful answer contains. -/
 inductive Input : Inputs where
+  | blind (i : Nat) : Input "P" Message
   | witness : Input "P" Store.Data
   | registration : Input "V" Registration
   | stageOne : Input "V" Message
@@ -96,15 +97,23 @@ def batch : Compute.Batch (Fin 4) (Fin 4) :=
 
 def design := batch.uniform 2
 
+-- The separate PoUW tile request uses Matrix.sampleBits in network order.
+def firstBits (i : Fin 4) : Message := (List.ofFn (sampleBits i)).reverse
+
 -- Each of the four first-stage samples selects one tile, then one of
 -- the two multiply-adds. Both sides read the same row of the design.
 def selected (a : Message) : Option (Fin 4) := do
-  let [i] := design.stageOne (first (← unpack 2 a)) | none
+  let bits ← unpack 2 a
+  let entry ← SPOT.Table.lookup design.first (List.ofFn bits)
+  let [i] := design.stageOne entry | none
   return i
 
+-- This design selects exactly one child. Use the whole selection,
+-- including its parent, so a larger sample cannot be silently truncated.
 private def lastChild (i : Fin 4) (b : Bool) : Bool :=
-  let k := (design.stageTwo i (if b then 1 else 0) i).head (by simp [design,Compute.Batch.uniform])
-  k.val == 1
+  let sample := design.selected (i, if b then 1 else 0)
+  have single : sample.length = 1 := by cases b <;> rfl
+  (sample[0]'(by omega)).2.val == 1
 
 def right (reg : Registration) : Message :=
   List.ofFn (pack fun i => Vector.ofFn (reg i)).get
@@ -143,7 +152,7 @@ def checkFrames (root : Commitments) (args : List Message) : Bool := Id.run do
 -- This two-frame encoding belongs to the transparent example alone.
 def proofGraph : Graph Input 1 :=
   let stages := spotStages (Op := Action Input) (.challenge "V" (.stageOne,2))
-    (.reply "P" .witness intermediate) (.challenge "V" (.stageTwo,1))
+    (.reply₂ "P" .witness fun x _ => intermediate x) (.challenge "V" (.stageTwo,1))
   let frames : Graph Input 4 :=
     .step ⟨"P",.ask .witness,frame 0⟩ #v[1,3] <|
     .step ⟨"P",.ask .witness,frame 1⟩ #v[1,3] <|
@@ -178,11 +187,11 @@ def checkWork (tiles : List (Fin 4)) (root : Commitments) (args : List Message) 
 def work (tiles : List (Fin 4)) : Graph Input 1 :=
   pouw "P" "V" .witness (.salt,8) (.tile,2) form (opening tiles) (onStatement readCommitments (checkWork tiles))
 
-def recognise (d : Message) (s : SPOT.SamplingDesign (Fin 4) (Fin 2) (Fin 4)) : Bool :=
+def recognise (d : Message) (s : SPOT.Table (Fin 4) (Fin 2) (Fin 4)) : Bool :=
   (readCommitments d).isSome && validTiles s.first && s.first == design.first &&
     s.second == design.second && s.first.all fun i =>
       s.stageOne i == [i] && s.children i == 2 && s.second.all fun r =>
-        (s.stageTwo i r i).map Fin.val == (design.stageTwo i r i).map Fin.val
+        (s.perParent i r i).map Fin.val == (design.perParent i r i).map Fin.val
 
 -- Three survivors. Two lost positions force detection on two of eight pairs.
 def target : Compute.Target := ⟨3,⟨3,4⟩⟩
@@ -201,7 +210,7 @@ def compute := computeAccounting "V" work recognise design target
     !(build {design with second := []} target).toOption.isSome &&
     !(build {design with first := [0,0,2,3]} target).toOption.isSome &&
     !(build {design with stageOne := fun _ => []} target).toOption.isSome &&
-    !(build {design with children := fun _ => 2, stageTwo := fun _ _ _ => [0,0]} target).toOption.isSome &&
+    !(build {design with children := fun _ => 2, perParent := fun _ _ _ => [0,0]} target).toOption.isSome &&
     !(computeAccounting (I := Input) "V" (fun _ => .ret fun _ => 0) recognise design target).toOption.isSome
 
 end Rounds.Examples.Matrix

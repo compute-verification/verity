@@ -15,7 +15,7 @@ def network {S : Type} (attester v : Party) (input : I attester X) (observe : X 
 def memoryAccounting (a v : Party) (input : I a X) (store : X → Message)
     (space bandwidth : Graph I 1) (same : List Message → Bool) : Except String (Graph I 1) := do
   let probes ← parallelChecks v [space,bandwidth]
-  let tests : Verity.Dataflow (Action I) (Fin 2) (Fin 2) := probes.rewire fun _ => 1
+  let tests : Verity.Dataflow (Action I) WireFn (Fin 2) (Fin 2) := probes.rewire fun _ => 1
   return .step (.source a input store) #v[] <|
     tests.append <|
     .step (.test v same) #v[0,1] <|

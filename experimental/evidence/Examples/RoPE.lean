@@ -34,8 +34,8 @@ private theorem layout (h : Fin 32) (w : Fin 64) :
     (fun a => (operand j a).castLE (by change 4096 ≤ 6144; decide)) = source h w := by
   let j : Fin 2048 := ⟨64 * h.val + w.val,by omega⟩
   have out : gate h 2 w = Repeat.result 4096 j := by ext; simp [gate,Repeat.result,j]; omega
-  have eq := (Repeat.addresses (u := 4096) rotation
-    (fun j a => (operand j a).castLE (by omega)) j).2
+  have eq := (Repeat.addresses (u := 4096) (arity := fun _ => 4) rotation
+    (fun j a => (operand j a).castLE (by omega)) (Repeat.result 4096) j).2
   refine ⟨?_,?_⟩
   · have atGate (g : Fin 6144) (e : g = Repeat.result 4096 j) (le : 4096 ≤ g.val) :
         circuit.gate g = .apply (rotation j) (fun a => (operand j a).castLE le) := by
