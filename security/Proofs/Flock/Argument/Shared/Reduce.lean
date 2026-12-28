@@ -64,6 +64,7 @@ theorem map_ok {α β : Type} {f : α → β} {x : TM α} {t t' : Transcript} {b
   obtain ⟨rfl, rfl⟩ := pure_ok h₂
   exact ⟨a, h₁, rfl⟩
 
+omit [Inhabited A] in
 /-- `n` rounds of a sumcheck consume rounds `base + a, …` and return the fold at their first coins. -/
 theorem rounds_ok (s : Sumcheck A) (coordinates : Array F128) (p : Proof) :
     ∀ (n a base : ℕ) (x : A × Array F128) (t t' : Transcript) (out : A × Array F128), t.k = base + a →
@@ -113,6 +114,7 @@ theorem bindStatement_bind {st : Reducing} {pads : Option ByteArray} {p : Proof}
 
 end Peel
 
+omit [Inhabited A] in
 /-- The coins a fold pushes. -/
 theorem foldRounds_snd (s : Sumcheck A) (coordinates : Array F128) (p : Proof) (c : ℕ → F128) (x : A) :
     ∀ n, (foldRounds s coordinates p c n x).2 = ((List.range n).map c).toArray

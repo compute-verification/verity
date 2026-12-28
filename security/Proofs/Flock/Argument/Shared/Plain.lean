@@ -9,8 +9,8 @@ import Proofs.Flock.Soundness.Discharge.Composed.Inner.ZerocheckReplay
 transcript's (`zAt`, `rOuterAt`, `rhoAt`, as the masked replay names them), the transcript is
 `6 + (m − 6) + (k_log − 6)` rounds on, and the two zerocheck equations hold at those coins: `P_c(z) = final_c` and
 `Zerocheck.claim … = final_a · final_b`, the clear checks `replay_rows_zero` reads (`hC`, `hF`). Proved by
-`plain_sumchecks` and `sumchecks_ok` at `clear`; the deployed text writes some products in another order, so
-`plain_sumchecks` reads the field's two laws (`f128_comm`, `f128_assoc`).
+`plain_sumchecks` and `sumchecks_ok` at `clear`; `plain_sumchecks` is where the
+field's two laws are read.
 -/
 
 set_option autoImplicit false
@@ -51,19 +51,19 @@ theorem plain_zerocheck (st : Setup) (p : Proof) (hm : 14 ≤ st.m) {t t' : Tran
       dot (lagrange nodesL den6Inv (zAt t)) p.zerocheck.round1c = p.zerocheck.finalC ∧
       Zerocheck.claim p.zerocheck (pinned ++ rOuterAt t) (rhoAt t (st.m - 6)) (zAt t) (st.m - 6) =
         p.zerocheck.finalA * p.zerocheck.finalB := by
-  rw [plain_sumchecks f128_comm f128_assoc] at h
+  rw [FlockArgument.plain_sumchecks] at h
   obtain ⟨r, hr, he⟩ := map_ok h
   obtain ⟨hr', hk', first, second, comb, third, h1, h2, -, -, rfl⟩ := sumchecks_ok clear _ _ p hm hr
   have e1 : valueC clear p (coin t 2) = finalC clear p := by
     cases hb : (valueC clear p (coin t 2) == finalC clear p) with
     | true => exact eq_of_beq hb
-    | false => revert h1; simp only [clear, hb, Bool.false_eq_true, if_false]; intro h1; cases h1
+    | false => revert h1; simp only [clear, hb, Bool.false_eq_true, ite_false]; intro h1; cases h1
   have e2 : (zerocheckAt clear st.m p t).1 = p.zerocheck.finalA * p.zerocheck.finalB := by
     have h2' : clear.tie .zerocheckFinal (zerocheckAt clear st.m p t).1
         (p.zerocheck.finalA * p.zerocheck.finalB) = .ok second := h2
     cases hb : ((zerocheckAt clear st.m p t).1 == p.zerocheck.finalA * p.zerocheck.finalB) with
     | true => exact eq_of_beq hb
-    | false => revert h2'; simp only [clear, hb, Bool.false_eq_true, if_false]; intro h2'; cases h2'
+    | false => revert h2'; simp only [clear, hb, Bool.false_eq_true, ite_false]; intro h2'; cases h2'
   simp only [Reduced.plain, reduced, Prod.mk.injEq] at he
   obtain ⟨rfl, -⟩ := he
   exact ⟨hr', hk', rfl, rfl, foldRounds_snd .., e1, (zerocheckAt_clear st.m p t).symm.trans e2⟩
