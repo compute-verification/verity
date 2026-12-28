@@ -54,6 +54,18 @@ try many roots (through its leaf salts) for the next seed it prefers. After the 
   says the same for the bytes credited, at `2^-40` plus the binding term. Hypotheses: `Stored` (a fact of PoUS's setup),
   `Faithful` (trust in the attester device), `Decoded` of the attester's log (still to be proved), and a small binding
   term (still to be proved: `RawBindingBound`).
+
+At a parameter point (`Numbers.lean`; `sampling_play_point`, `sampling_play_even`, `credited_play_point` in `Play.lean`;
+each a probability over the closing coins, with `sampling_play`'s hypotheses and no other). At the session the check
+pins, six windows of `min(1024, U_t)` samples at `δ = 2^-40`: an accepted run with more than 2.71% of its receipts wrong
+has probability at most `2^-40` plus the binding term, whatever sizes the prover picks (`ln(2^40)/1,024`: one window
+holding nearly every receipt takes the whole budget); with six windows of one size `U ≥ 1,024`, more than 0.4502511%
+(at `U` = 1,024 every receipt is opened and the share is 0). The share would fall under 10%, 5% and 1% at 44, 91 and 460
+samples a window for equal sizes, and the 2.71% figure at 278, 555 and 2,773; the check admits only 1,024. The credit:
+but for `2·(2^-40 +` the binding term`)`, it is at most 8,224 bytes for each correct receipt and at least 97.29% of the
+receipts are correct. Nothing bounds the binding term at any point, so none of these is yet a number below 1. An honest
+run of 1,600 receipts, 256 never opened, is accepted by evaluation and credited 1,565 receipts' bytes; at its sizes the
+pooled bound is 34.31 receipts (`ExamplePoint.lean`, `pooled_run`).
 * `present_bound`, `sketch` (a probability). Each credited unit was in memory or on a chip during its pass. This rests
   on an idealized primitive (`SketchHashRandom`, SHA-512 as a random oracle), a uniform store, and a restriction on the
   kind of computation (`Present`, `Receipted`, `KeyBudget`: devices that store sectors verbatim). It is no headline.
@@ -74,6 +86,8 @@ which this check does not read.
 
 Files: `Verifier` (the check, `relation_of_accept`), `Relation`, `Tree`, `Close`, `Decode`, `Replay`, `Sound`,
 `Compose`, `Rank`, `Complete`, `AcceptSession`, `AcceptLog`, `Witness` (the earlier analysis); `Graph`, `Strategy`,
-`Play` (the graph, a strategy on it); `Example` (an honest run through `play`, accepted by evaluation; its declaration
-is not decoded from bytes, and its attester's key is computed from the signature).
+`Play` (the graph, a strategy on it); `Numbers` (the pooled bound at concrete parameters); `Example` (an honest run
+through `play`, accepted by evaluation; its declaration is not decoded from bytes, and its attester's key is computed
+from the signature); `ExamplePoint` (one with receipts left unopened, a lake root of its own: its evaluation takes
+minutes).
 -/
