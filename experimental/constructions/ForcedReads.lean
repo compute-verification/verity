@@ -12,7 +12,7 @@ A prover commits to blocks; the verifier keys each with a fresh seed σ and the 
 E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s, E). Blocks are re-keyed.
 The run is P passes, each closed by its own sample coin, which opens some of its reads; P, each pass's
 events and the widths are declared. The audit wants traffic in every pass. Order: Codec, Protocol, Honest,
-Expiry, Sound, Count, Staged, Encoding, Scripted, Device, Rules, Seeds, Join, Writers, Passes, Headline,
+Expiry, Sound, Count, Staged, Encoding, Digests, Scripted, Device, Rules, Seeds, Join, Writers, Passes, Headline,
 Runs, Earlier, Charged, Valley, Numbers, Instance, Open.
 
 ## (i) What is fixed before what
