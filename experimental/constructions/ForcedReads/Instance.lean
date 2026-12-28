@@ -256,19 +256,12 @@ def stackedPasses (w0 w1 : Wide) (c0 c1 : Nat) : List (Stage 2 2 2 4 (2^64) 6552
 
 /-! A young pair: decoded, not credited. The credit is every pair but slot 3, so the stacker's decode
     of slot 3 is of a young pair, whose data varies with the word in slot 0 (`fixed` is not asked of
-    it), and the writer's data there is a word (`YoungWriter`). Charged as the headline charges it, the
+    it). Charged as the headline charges it, the
     stacker is not short: one credited pair named, 64 bits loaded, above the 64 − (4·(2+1) + 40) = 12
     bits of the threshold at Y = 1. An honest device that loads both encodings and decodes the young
     pair is accepted too, with 128 bits loaded. -/
 
 def notThree (σ : Fin (2*2)) : Bool := σ.val != 3
-
-theorem stacker_writer (family : List (Fin (2*2) → Wide)) : YoungWriter stackDecoder pass family notThree 64 := by
-  intro σ mem c
-  have : σ = 3 := by simpa [stackDecoder,stackDecoderOn] using mem
-  subst this
-  have o : origin pass ((3 : Fin (2*2)).val % 2) = 1 := by decide
-  exact .inr fun M _ => ⟨((M 0).val,salt 1),by simp [stackDecoder,stackDecoderOn,o],(M 0).isLt⟩
 
 #guard [(0,1),(1,0),(12345678901234567890,7),(2^64-1,2^63)].all fun w => (List.range 4).all fun coin =>
   let x := stacked (Fin.ofNat _ w.1) (Fin.ofNat _ w.2)
@@ -312,14 +305,12 @@ def honestReveal (x : Oracles (2*2) (2^64) 2 65521) (coin : Nat) : List Nat :=
   (deviceCalls youngHonest seeds HWide pass (by decide) x).countP isLoad == 2 &&
   !shortPass youngHonest seeds HWide 2 pass (by decide) notThree 64 0 4 0 40 (x,coin)
 
-/-! A young pair whose data is wider than a block: why `YoungWriter` asks for K-bit data. Three blocks
-    are written; the reads name blocks 0 and 1 (slots 0 and 4), both credited; slot 8, block 2's pair,
-    is of `opens` and not credited. Its writer's data is block 0's encoding plus 2^64 times block 1's: it
-    varies only with words under keys drawn before its own, as `Causal` allows, and no credited pair is
-    decoded, so `fixed` holds. A device that carries nothing loads slot 8 (64 bits), decodes it and
-    answers both reads: accepted on every sample coin, with 64 bits loaded for two credited pairs, under
-    the headline's threshold of 2·64 − (4·(2+1) + 40) = 76 bits at Y = 1, on executions whose three
-    words are any words. What fails is the K-bit half of `YoungWriter` alone (`wide_not_writer`). -/
+/-! A young pair written with data wider than a block. Three blocks are written; the reads name blocks
+    0 and 1 (slots 0 and 4), both credited; slot 8, block 2's pair, is of `opens` and not credited. Its
+    writer puts out block 0's encoding plus 2^64 times block 1's. A write carries one block, a word
+    below Q = 2^64 (`Device.dataWord`), so the decode of slot 8 returns block 0's encoding alone, and
+    a device that carries nothing, loads slot 8, decodes it and answers both reads from it is rejected
+    on every sample coin that opens read 1, when block 1's encoding is not 0. -/
 
 def wide3 : List Event := [.write 0,.write 1,.write 2,.read,.read]
 
@@ -354,31 +345,12 @@ def wideReveal (x : Oracles (3*3) (2^64) 2 65521) (coin : Nat) : List Nat :=
 
 def notEight (σ : Fin (3*3)) : Bool := σ.val != 8
 
-#guard [(0,1,2),(1,0,5),(12345678901234567890,7,9),(2^64-1,2^63,1)].all fun w => (List.range 4).all fun coin =>
+#guard [(0,1,2),(12345678901234567890,7,9),(2^64-1,2^63,1)].all fun w =>
   let x := wideOn (Fin.ofNat _ w.1) (Fin.ofNat _ w.2.1) (Fin.ofNat _ w.2.2)
-  acceptedNoCollision wideDecoder seeds HWide commit wideReveal 2 (2^2) wide3 96 64 (by decide) (x,coin) &&
+  wideDecoder.decodes wide3 x.1 [0,0,0,0,0,0] 8 == some w.1 &&
   (deviceCalls wideDecoder seeds HWide wide3 (by decide) x).countP isLoad == 1 &&
-  wideDecoder.young wide3 [x.1] notEight 8 &&
-  pairsNamed (posOf wide3) (slotOf (R := 2) wide3 (show 0 < 3*3 by decide)) notEight
-    (wideDecoder.ends seeds HWide wide3 (by decide) x) == 2 &&
-  shortPass wideDecoder seeds HWide 2 wide3 (by decide) notEight 64 0 4 0 40 (x,coin) &&
-  !early seeds (wideDecoder.ends seeds HWide wide3 (by decide) x) && !clash (seeds (R := 2))
-
-/-- **The wide writer is not a `YoungWriter`**, on any family holding a memory with a nonzero word in
-    slot 4; everything else the headline asks of a pass holds of it (evaluated above). -/
-theorem wide_not_writer (family : List (Fin (3*3) → Wide)) (M : Fin (3*3) → Wide) (m : M ∈ family)
-    (nz : (M 4).val ≠ 0) : ¬ YoungWriter wideDecoder wide3 family notEight 64 := by
-  intro w
-  have o : origin wide3 ((8 : Fin (3*3)).val % 3) = 2 := by decide
-  rcases w 8 (by decide) (by decide) with none | all
-  · have := none M m
-    simp [wideDecoder,o] at this
-  · obtain ⟨p,hp,lt⟩ := all M m
-    simp only [wideDecoder,o,Nat.lt_irrefl,↓reduceIte,Option.some.injEq] at hp
-    subst hp
-    have : 2^64 ≤ 2^64 * (M 4).val := Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero nz)
-    simp at lt
-    omega
+  [1,2,3].all fun coin =>
+    !acceptedNoCollision wideDecoder seeds HWide commit wideReveal 2 (2^2) wide3 96 64 (by decide) (x,coin)
 
 end Constructions.ForcedReads.Toy
 namespace Constructions.ForcedReads.Toy
