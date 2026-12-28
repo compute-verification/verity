@@ -48,6 +48,12 @@ theorem table_default {entries : List (Entry D.Gate width)} {r : Entry D.Gate wi
   · next h => exact absurd h.choose_spec.2 (none _ h.choose_spec.1)
   · rfl
 
+theorem table_listed {entries : List (Entry D.Gate width)} {r : Entry D.Gate width → Option (List Bool)}
+    {default default' : D.Trace} {g : D.Gate} (some : ∃ e ∈ entries, g ∈ e.1.gates) :
+    Sampled.table entries r default g = Sampled.table entries r default' g := by
+  unfold Sampled.table
+  rw [dite_eq_left some, dite_eq_left some]
+
 section Trace
 variable (table : List C → List (Entry D.Gate width))
   (ref : List C → List (List C) → Entry D.Gate width → Option (List Bool)) (coins : List (List C))
@@ -329,7 +335,7 @@ variable {d : Design C B} {K : Blocks D B} {commit : Commitment Blind width}
     accepted runs are at most n for each trial and the same three terms. -/
 theorem sound_circuit (coverage : Coverage d K.kid coins harmful n) (refined : Refined d K coins.length)
     (T : Tables d K x table coins) (ported : Ported d K x coins) (trials : List Q)
-    (few : Few (x.value d) trials ref) (accepted : List C × Q → Prop) :
+    (few : Few table (x.value d) trials ref coins) (accepted : List C × Q → Prop) :
     let β := hits (joint coins trials) (Strays table (x.value d) ref coins [])
     let lost := hits (joint coins trials) fun u => accepted u ∧ x.lost d u
     let twofold := hits (joint coins trials) (x.twofold d table)

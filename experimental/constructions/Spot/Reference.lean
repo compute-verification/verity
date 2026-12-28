@@ -36,7 +36,7 @@ theorem joint_length (coins : List (List C)) (trials : List Q) :
   simp only [List.length_flatMap, List.length_map]
   exact sum_const _ _
 
-private theorem sum_flatMap {I J : Type} (l : List I) (f : I → List J) (g : J → Nat) :
+theorem sum_flatMap {I J : Type} (l : List I) (f : I → List J) (g : J → Nat) :
     ((l.flatMap f).map g).sum = (l.map fun i => ((f i).map g).sum).sum := by
   induction l with
   | nil => rfl
@@ -76,11 +76,13 @@ noncomputable def colliding (s : (List C × List (List C)) × E) : Nat :=
 
 /-- COUNT. Few runs depart from each reference: the square of their number is at most the number of
     ordered pairs of runs that share the entry and exhibit two values for it. -/
-def Few : Prop :=
-  ∀ s, departing value trials ref s * departing value trials ref s ≤ colliding value trials s
+def Few (coins : List (List C)) : Prop :=
+  ∀ s ∈ slots table coins [],
+    departing value trials ref s * departing value trials ref s ≤ colliding value trials s
 
 /-- COUNT, no assumption. The value the fewest runs depart from is such a reference. -/
-theorem reference_few : Few value trials (reference value trials) := fun _ => mode_departs _ _
+theorem reference_few (coins : List (List C)) : Few table value trials (reference value trials) coins :=
+  fun _ _ => mode_departs _ _
 
 /-- COUNT. The runs that stray number at most the departures summed over the entries. -/
 theorem strays_le (rest : List (List C)) (h : List C) :
@@ -107,12 +109,12 @@ theorem strays_le (rest : List (List C)) (h : List C) :
 
 /-- COUNT. The square of the number of runs that stray is at most the number of entries times the
     colliding pairs summed over the entries. -/
-theorem strays_collide (few : Few value trials ref) (coins : List (List C)) :
+theorem strays_collide (coins : List (List C)) (few : Few table value trials ref coins) :
     hits (joint coins trials) (Strays table value ref coins []) *
         hits (joint coins trials) (Strays table value ref coins []) ≤
       (slots table coins []).length * ((slots table coins []).map (colliding value trials)).sum :=
   Nat.le_trans (Nat.mul_le_mul (strays_le table value trials ref coins []) (strays_le table value trials ref coins []))
-    (Nat.le_trans (sum_mul_sum_le _ _) (Nat.mul_le_mul_left _ (sum_le _ fun s _ => few s)))
+    (Nat.le_trans (sum_mul_sum_le _ _) (Nat.mul_le_mul_left _ (sum_le _ fun s mem => few s mem)))
 
 variable {table value ref} in
 /-- ONE execution. A run that departs from the reference of an entry committed after some of its

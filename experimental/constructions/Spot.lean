@@ -3,6 +3,7 @@ import constructions.Spot.Design
 import constructions.Spot.Reference
 import constructions.Spot.Sound
 import constructions.Spot.Circuit
+import constructions.Spot.Core
 import constructions.Spot.Instance
 import constructions.Spot.Open
 

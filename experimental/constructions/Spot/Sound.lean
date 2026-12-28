@@ -44,7 +44,7 @@ variable (table : List C → List E) (value : E → List C × Q → Option V) (t
     accepted runs are at most n for each trial, the accepted runs in `exception`, and β. Each term is
     paid once for all the stages. -/
 theorem sound (coverage : Coverage d kid coins harmful n) (bad : List C → B → Prop)
-    (forced : Forced d kid coins.length bad) (few : Few value trials ref)
+    (forced : Forced d kid coins.length bad) (few : Few table value trials ref coins)
     (accepted exception : List C × Q → Prop)
     (explains : ∀ u ∈ joint coins trials, accepted u → ¬exception u →
       ¬Strays table value ref coins [] u → Clean d bad u.1) :
@@ -52,7 +52,7 @@ theorem sound (coverage : Coverage d kid coins harmful n) (bad : List C → B �
     β * β ≤ (slots table coins []).length * ((slots table coins []).map (colliding value trials)).sum ∧
       (¬harmful (bad []) ∨ hits (joint coins trials) accepted ≤
         n * trials.length + hits (joint coins trials) (fun u => accepted u ∧ exception u) + β) := by
-  refine ⟨strays_collide table value trials ref few coins, ?_⟩
+  refine ⟨strays_collide table value trials ref coins few, ?_⟩
   rcases coverage.bound bad forced trials accepted
       (fun u => (accepted u ∧ exception u) ∨ Strays table value ref coins [] u)
       (fun u mem yes none => explains u mem yes (fun e => none (.inl ⟨yes, e⟩)) fun s => none (.inr s))
