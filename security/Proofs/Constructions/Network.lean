@@ -38,7 +38,7 @@ it takes the declared frames and syncs beside the records, at check time.
 
 ## (ii) What acceptance establishes
 
-Every line but `window_error` is about ONE execution; no coin is drawn. An "explicit break" is two different named strings
+Every line is about ONE execution, but `secrets_le` (a set of runs, one for each secret) and `window_error` (a probability). An "explicit break" is two different named strings
 of the run with one SHA-512 digest. "Trust" is a hypothesis on the attester's device.
 
 * `attested_accepted`: the deployed check accepted the values decoded from the run's own two messages. No assumption.
@@ -61,8 +61,8 @@ The related checks, none an instance of this graph, for none compares traffic wi
   accepted window is good is still to be proved (`Run.AcceptedHeld`). `window_error`: a PROBABILITY, for one window, that it
   accepts and the leak relation fails at the extracted witness, over the prover's, verifier's and extractor's coins; it takes
   the same hypotheses but `Run.Registers` and `Run.Counted`, and that the statement is in scope (`ScopeAcc`).
-* Span (`span_accepts_iff`): two authentic marks, and certificates for each phase between them and a tail. No assumption. `span_sound`:
-  those phases were recorded complete, or an explicit break. Trust: `SpanDevice.Honest`, `SpanDevice.Unforged`.
+* Span (`span_accepts_iff`): two authentic marks, and certificates for each phase between them and a tail. No assumption.
+  `span_sound`: those phases were recorded complete, or an explicit break. Trust: `SpanDevice.Honest`, `SpanDevice.Unforged`.
 * Rows (`rows_sound`): the traffic is some allowed lane schedule's, or an explicit break. Trust: `RowsDevice.Honest`,
   `Device.Unforged`. The relay runs it (`relay_check.py`), and accepts also where its executable is absent.
 
