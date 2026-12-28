@@ -132,14 +132,14 @@ theorem sim_step {g' g : Had r R Z q D} (sim : Sim kind extra f a0 d0 A rs S g' 
       refine ⟨fun L e ℓ le => ?_,rfl,by rw [dec]⟩
       obtain ⟨r1,r2⟩ := run L e ℓ le
       rw [r1]
-      simp only [rstep,r2,ha,hk,↓reduceDIte,← dec,prefix_getD e.2.2.2]
+      simp only [rstep,r2,hk,↓reduceDIte,← dec,prefix_getD e.2.2.2]
     | none =>
       have hk : kind x = false := by rw [← kinds g.sent x,hd]; rfl
       simp only [hd] at run ⊢
       refine ⟨fun L e ℓ le => ?_,rfl,dec⟩
       obtain ⟨r1,r2⟩ := run L e ℓ le
       rw [r1]
-      simp only [rstep,r2,ha,hk,Bool.false_eq_true,↓reduceDIte,prefix_getD e.1,lifted,List.length_append,
+      simp only [rstep,r2,hk,Bool.false_eq_true,↓reduceDIte,prefix_getD e.1,lifted,List.length_append,
         List.length_singleton]
   | inr y =>
     cases y with
@@ -150,19 +150,19 @@ theorem sim_step {g' g : Had r R Z q D} (sim : Sim kind extra f a0 d0 A rs S g' 
         refine ⟨fun L e ℓ le => ?_,sent,dec⟩
         obtain ⟨r1,r2⟩ := run L e ℓ le
         rw [r1]
-        simp only [rstep,r2,ha,hx,prefix_getD e.1,fresh,List.length_append,List.length_singleton]
+        simp only [rstep,r2,hx,prefix_getD e.1,fresh,List.length_append,List.length_singleton]
       | none =>
         simp only [ha,tr,hx,withExtra] at run ⊢
         refine ⟨fun L e ℓ le => ?_,sent,dec⟩
         obtain ⟨r1,r2⟩ := run L e ℓ le
         rw [r1]
-        simp only [rstep,r2,ha,hx,prefix_getD e.2.1,sent,List.length_append,List.length_singleton]
+        simp only [rstep,r2,hx,prefix_getD e.2.1,sent,List.length_append,List.length_singleton]
     | inr w =>
       simp only [ha,tr] at run ⊢
       refine ⟨fun L e ℓ le => ?_,by rw [sent],dec⟩
       obtain ⟨r1,r2⟩ := run L e ℓ le
       rw [r1]
-      simp only [rstep,r2,ha]
+      simp only [rstep,r2]
       rw [← sent,prefix_getD e.2.2.1]
 
 include rsS lifted fresh decLift decNew kinds in
@@ -204,7 +204,7 @@ private theorem zip_filterMap {R Z : Nat} (pos : Fin R → Nat) (z : Fin R → F
   | [] => rfl
   | i :: l => by
     have := zip_filterMap pos z ℓ' l
-    by_cases h : pos i < ℓ' <;> simp [h,List.filter_cons,this]
+    by_cases h : pos i < ℓ' <;> simp [h,this]
 
 theorem restrict_seen {R Z : Nat} (pos : Fin R → Nat) (z : Fin R → Fin Z) (ℓ ℓ' : Nat) (le : ℓ' ≤ ℓ) :
     restrict pos ℓ (seen pos z ℓ) ℓ' = seen pos z ℓ' := by
@@ -216,11 +216,11 @@ theorem restrict_seen {R Z : Nat} (pos : Fin R → Nat) (z : Fin R → Fin Z) (�
 
 section
 variable {m R Z Q D k Load space b J : Nat}
-variable (dev : Device m R Z Q D k Load space b) (sd : Fin J → Fin Z) (sl : Fin J → Fin m) (dg : Fin J → Fin D)
+variable (dev : Device m R Z Q D k Load space b) (sd : Fin J → Option (Fin Z)) (sl : (Fin m → Fin Q) → Fin J → Fin m) (dg : Fin J → Fin D)
   (H0 : Fin Z × Fin Q → Fin D) (pos : Fin R → Nat)
 
 /-- The earlier read a seed is a seed of, the first, if any. -/
-def earlierAt (c : Fin Z × Fin Q) : Option (Fin J) := (List.finRange J).find? fun j => sd j == c.1
+def earlierAt (c : Fin Z × Fin Q) : Option (Fin J) := (List.finRange J).find? fun j => sd j == some c.1
 
 def earlierCall (c : Fin Z × Fin Q) : Option (Fin J × Fin Q) := (earlierAt sd c).map fun j => (j,c.2)
 
@@ -251,7 +251,7 @@ def bitOf (t : Bool) : Fin (2^b) := if t then ⟨1 % 2^b,Nat.mod_lt _ (Nat.pow_p
 def Device.charged : Device m R Z Q D k (Load + J*Q) space b where
   held := dev.held
   load M i := if h : i.val < Load then dev.load M ⟨i.val,h⟩ else
-    bitOf (decide (((i.val - Load) % Q) = (M (sl ⟨(i.val - Load) / Q,
+    bitOf (decide (((i.val - Load) % Q) = (M (sl M ⟨(i.val - Load) / Q,
       (Nat.div_lt_iff_lt_mul (Nat.pos_of_ne_zero fun h0 => by subst h0; simp at h)).mpr
         (by have := i.isLt; omega)⟩)).val))
   part := dev.part
@@ -294,7 +294,7 @@ end
 
 section
 variable {N n R Z Q D k Load space b J : Nat}
-variable (dev : Device (N*n) R Z Q D k Load space b) (sd : Fin J → Fin Z) (sl : Fin J → Fin (N*n)) (dg : Fin J → Fin D)
+variable (dev : Device (N*n) R Z Q D k Load space b) (sd : Fin J → Option (Fin Z)) (sl : (Fin (N*n) → Fin Q) → Fin J → Fin (N*n)) (dg : Fin J → Fin D)
   (H0 : Fin Z × Fin Q → Fin D) (z : Fin R → Fin Z) (events : List Event) (slots : 0 < N*n)
 
 /-- H of a pass whose device is answered at the seeds `sd` of earlier reads by the run's H: their
@@ -372,7 +372,7 @@ theorem charged_run (x : Oracles (N*n) Q R D) :
     H0 if not: from `charged`'s load, one bit. ONE execution; b > 0. -/
 theorem charged_answer (pos : 0 < b) (x : Oracles (N*n) Q R D) (sent : List Nat) (c : Fin Z × Fin Q) {j : Fin J}
     (at_ : earlierAt sd c = some j) :
-    hashEarlier dev sd sl dg H0 z events slots x sent c = ((none,c),if c.2 = x.1 (sl j) then dg j else H0 c) := by
+    hashEarlier dev sd sl dg H0 z events slots x sent c = ((none,c),if c.2 = x.1 (sl x.1 j) then dg j else H0 c) := by
   have q0 : 0 < Q := Nat.lt_of_le_of_lt (Nat.zero_le _) c.2.isLt
   have div : (j.val * Q + c.2.val) / Q = j.val := by
     rw [Nat.add_comm,Nat.add_mul_div_right _ _ q0,Nat.div_eq_of_lt c.2.isLt,Nat.zero_add]
@@ -381,10 +381,10 @@ theorem charged_answer (pos : 0 < b) (x : Oracles (N*n) Q R D) (sent : List Nat)
   have one : 1 % 2^b = 1 := Nat.mod_eq_of_lt (Nat.one_lt_two_pow (Nat.pos_iff_ne_zero.mp pos))
   simp only [hashEarlier,withExtra,earlierCall,at_,Option.map_some,earlierAnswer,Device.tells,Device.charged,newLoad,
     Sum.elim_inl,Nat.add_sub_cancel_left,Nat.not_lt.mpr (Nat.le_add_right Load _),↓reduceDIte,div,md]
-  by_cases hw : c.2 = x.1 (sl j)
-  · have : c.2.val = (x.1 (sl ⟨j.val,by omega⟩)).val := by rw [hw]
+  by_cases hw : c.2 = x.1 (sl x.1 j)
+  · have : c.2.val = (x.1 (sl x.1 ⟨j.val,by omega⟩)).val := by rw [hw]
     simp [hw,bitOf,one]
-  · have : ¬ c.2.val = (x.1 (sl ⟨j.val,by omega⟩)).val := fun h => hw (Fin.ext h)
+  · have : ¬ c.2.val = (x.1 (sl x.1 ⟨j.val,by omega⟩)).val := fun h => hw (Fin.ext h)
     simp [hw,this,bitOf]
 
 end
