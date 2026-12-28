@@ -234,10 +234,10 @@ theorem exists_list {α : Type} (P : Nat → α → Prop) : ∀ k : Nat, (∀ j,
     accepts them with the run's probes; each probe's address and clock reading are inputs of the
     attester, the address sent before the reply, and its reply is the prover's on the messages before
     it. -/
-theorem accepted (S : Scheme) (σ : Strategy) (d : Message) (input : Nat → Provider Ask Id)
+theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat → Provider Ask Id)
     (ok : ((σ.play "prover" input (graph S "prover" "attester" "verifier") (fun _ => some d)).run []).1 () =
       some [true]) :
-    ∃ (c salt : Nat) (M : List Nat) (ps : List Probe) (ms : List Message) (setup : Message),
+    ∃ (c salt : Nat) (M : List Nat) (ps : List (Probe Nat)) (ms : List Message) (setup : Message),
       dec S.width d = [c] ∧ σ [[d]] = some setup ∧ dec S.width setup = salt :: M ∧ checks S c salt M ps = true ∧
       ∀ j (lt : j < ps.length),
         (∃ i bits, input i (.address "attester") = some bits ∧ ms[2+3*j]? = some bits ∧
@@ -276,7 +276,7 @@ theorem accepted (S : Scheme) (σ : Strategy) (d : Message) (input : Nat → Pro
   rename_i setup
   -- the verdict
   simp only [verdict,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,List.mem_range] at chk
-  have probe : ∀ j, j < S.probes → ∃ q : Probe, probeOk S (M.map S.digest) q.address q.reply q.clock = true ∧
+  have probe : ∀ j, j < S.probes → ∃ q : Probe Nat, probeOk S (M.map S.digest) q.address q.reply q.clock = true ∧
       (∃ i bits, input i (.address "attester") = some bits ∧ ms[2+3*j]? = some bits ∧
         dec S.width bits = [q.address]) ∧
       (∃ i, input i (.clock "attester") = some q.clock) ∧
@@ -350,12 +350,12 @@ theorem accepted (S : Scheme) (σ : Strategy) (d : Message) (input : Nat → Pro
 /-! What the check establishes, and what is fixed before the addresses. -/
 
 /-- **What the check establishes.** ONE execution; no assumption. The memory has the declared number of
-    words and decodes to a payload with the declared commitment; and each probe's reply came within
+    words and decodes to a payload that the declared commitment opens to; and each probe's reply came within
     the limit on the attester's clock and is the memory's word at the address, or the two are returned
     as a collision of the digest. -/
-theorem checks_sound (S : Scheme) (c salt : Nat) (M : List Nat) (ps : List Probe)
+theorem checks_sound {α : Type} [DecidableEq α] (S : Scheme α) (c salt : α) (M : List α) (ps : List (Probe α))
     (ok : checks S c salt M ps = true) :
-    M.length = S.blocks ∧ ps.length = S.probes ∧ (∃ W, payload S salt M = some W ∧ S.commit W = c) ∧
+    M.length = S.blocks ∧ ps.length = S.probes ∧ (∃ W, payload S salt M = some W ∧ S.opens c W = true) ∧
     ∀ q ∈ ps, q.clock.1 ≤ q.clock.2 ∧ q.clock.2 ≤ q.clock.1 + S.limit ∧
       ∃ x, M[q.address]? = some x ∧ (x = q.reply ∨ (x ≠ q.reply ∧ S.digest x = S.digest q.reply)) := by
   simp only [checks,setupOk,Bool.and_eq_true,beq_iff_eq,List.all_eq_true] at ok
@@ -375,7 +375,8 @@ theorem checks_sound (S : Scheme) (c salt : Nat) (M : List Nat) (ps : List Probe
 
 /-- **A payload and a salt have ONE encoded memory**: a memory that decodes to the payload is its
     encoding. -/
-theorem one_memory {S : Scheme} (E : Encoder S) (salt : Nat) (M W : List Nat) (h : payload S salt M = some W) :
+theorem one_memory {α : Type} {S : Scheme α} (E : Encoder S) (salt : α) (M W : List α)
+    (h : payload S salt M = some W) :
     M = E.memory salt W := by
   have eq := mapM_some _ _ h
   apply List.ext_getElem?
@@ -400,7 +401,7 @@ theorem foldl_append (acts : List (∀ n, Action I n)) : ∀ h : Log, ∃ t, act
     of one prover as the attester's inputs vary, the prover's first message is its reply to the
     declaration alone; no assumption. Each later reply is fixed by what the prover has been delivered
     up to it (`Rounds.Execution.Strategy.fixed`), the address of its probe last. -/
-theorem setup_fixed {Ω : Type} (inputs : Ω → Nat → Provider Ask Id) (S : Scheme) (σ : Strategy) (d : Message) :
+theorem setup_fixed {Ω : Type} (inputs : Ω → Nat → Provider Ask Id) (S : Scheme Nat) (σ : Strategy) (d : Message) :
     (fun (_ : Ω) => ()) ⟶[∞,0] fun ω =>
       (σ.answers "prover" (inputs ω) (graph S "prover" "attester" "verifier") (fun _ => some d)).reply 0 := by
   have first : ∀ input : Nat → Provider Ask Id,
