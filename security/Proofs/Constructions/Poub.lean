@@ -15,6 +15,7 @@ import Proofs.Constructions.Poub.Graph
 import Proofs.Constructions.Poub.Strategy
 import Proofs.Constructions.Poub.Example
 import Proofs.Constructions.Poub.Play
+import Proofs.Constructions.Poub.Binding
 
 /-!
 # PoUB, proof of useful bandwidth (P2)
@@ -52,8 +53,17 @@ try many roots (through its leaf salts) for the next seed it prefers. After the 
 * `sampling_play` (a probability over the closing coins, for every Core `Strategy` on `play`). The run is accepted with
   more wrong receipts than the pooled bound at `δ` with probability at most `δ` plus the binding term. `credited_play`
   says the same for the bytes credited, at `2^-40` plus the binding term. Hypotheses: `Stored` (a fact of PoUS's setup),
-  `Faithful` (trust in the attester device), `Decoded` of the attester's log (still to be proved), and a small binding
-  term (still to be proved: `RawBindingBound`).
+  `Faithful` (trust in the attester device) and `Decoded` of the attester's log (still to be proved).
+* `binding_graph`, `shown_fixed` (`Binding.lean`; a probability over the closing coins, for every strategy). The binding
+  term is at most `Σ_t √(U_t·1,024)·q_t/2^256.5`, `U_t` the session's bound on window `t`'s receipts: a number no
+  outcome's window exceeds, `2^64 − 1` if none is known, which the check enforces. A prover that picks unequal windows
+  pays each window's own term. One hypothesis, an explicit break returned as an advantage term: claim `cr/sha-512` at
+  window `t`'s fork finder, the SHA-512 collision finder built from the strategy, which runs the strategy and the check
+  on two values of the closing coins from window `t`'s on and costs `q_t` SHA-512 calls, the prover's hash budget.
+  Without the claim the term is `Σ_t √(U_t·1,024·fork_t)`, `fork_t` the chance those two runs exhibit a collision
+  (`binding_graph_fork`). That a window's roots don't split between two values of the closing coins is no assumption:
+  the graph delivers every closing coin after the last root. The deployed order is not covered. `rawBindingBound`
+  proves `RawBindingBound`, for any session, with the split left in.
 
 At a parameter point (`Numbers.lean`; `sampling_play_point`, `sampling_play_even`, `credited_play_point` in `Play.lean`;
 each a probability over the closing coins, with `sampling_play`'s hypotheses and no other). At the session the check
@@ -63,7 +73,12 @@ holding nearly every receipt takes the whole budget); with six windows of one si
 (at `U` = 1,024 every receipt is opened and the share is 0). The share would fall under 10%, 5% and 1% at 44, 91 and 460
 samples a window for equal sizes, and the 2.71% figure at 278, 555 and 2,773; the check admits only 1,024. The credit:
 but for `2·(2^-40 +` the binding term`)`, it is at most 8,224 bytes for each correct receipt and at least 97.29% of the
-receipts are correct. Nothing bounds the binding term at any point, so none of these is yet a number below 1. An honest
+receipts are correct. With the binding term bounded (`sampling_play_bound`, `sampling_play_even_bound`,
+`credited_play_bound`) it is `6·√(U·1,024)·q/2^256.5` for six windows of at most `U` receipts at `q` SHA-512 calls each:
+at most `6·2^-119` whatever sizes the prover picks at `q = 2^100` (`error_most`: the 2.71% bound holds but for
+`2^-40 + 6·2^-119`), `6·2^-155` at `q = 2^64`, and `6·2^-180` at `U = 2^14`, `q = 2^64` (`binding_numbers`). No strategy
+is exhibited at which every hypothesis holds on an accepted run: `Decoded` of the graph's log is not proved, and the
+claim at an honest run's finder says that SHA-512 has no collision among the messages its checks hash. An honest
 run of 1,600 receipts, 256 never opened, is accepted by evaluation and credited 1,565 receipts' bytes; at its sizes the
 pooled bound is 34.31 receipts (`ExamplePoint.lean`, `pooled_run`).
 * `present_bound`, `sketch` (a probability). Each credited unit was in memory or on a chip during its pass. This rests
@@ -71,7 +86,7 @@ pooled bound is 34.31 receipts (`ExamplePoint.lean`, `pooled_run`).
   kind of computation (`Present`, `Receipted`, `KeyBudget`: devices that store sectors verbatim). It is no headline.
 
 What acceptance does not establish. It does not show that any bytes crossed a particular interface; that needs a
-hardware argument. It does not show on which device a sketch was computed: the check reads only the prover's messages
+hardware argument (`ReadsCharged` is an open `Prop`). It does not show on which device a sketch was computed: the check reads only the prover's messages
 (`caseOf_eq`), so a second device holding `C*` can compute the sketches. The sketch's 512 bits per unit per pass (at 16
 rows) limit only a counting argument over what the receipts determine; they say nothing about the cost of computing a
 sketch, which is Core's to state.
@@ -86,7 +101,7 @@ which this check does not read.
 
 Files: `Verifier` (the check, `relation_of_accept`), `Relation`, `Tree`, `Close`, `Decode`, `Replay`, `Sound`,
 `Compose`, `Rank`, `Complete`, `AcceptSession`, `AcceptLog`, `Witness` (the earlier analysis); `Graph`, `Strategy`,
-`Play` (the graph, a strategy on it); `Numbers` (the pooled bound at concrete parameters); `Example` (an honest run
+`Play` (the graph, a strategy on it); `Binding` (the binding term, bounded); `Numbers` (the pooled bound at concrete parameters); `Example` (an honest run
 through `play`, accepted by evaluation; its declaration is not decoded from bytes, and its attester's key is computed
 from the signature); `ExamplePoint` (one with receipts left unopened, a lake root of its own: its evaluation takes
 minutes).

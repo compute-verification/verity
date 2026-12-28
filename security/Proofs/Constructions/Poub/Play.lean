@@ -190,8 +190,8 @@ still to be proved (`Decoded`). The breaks are returned, not assumed: `StoreBrea
 not the store's, a SHA-512 collision) and `CloseBreak` (a close not the attester's, an LMS forgery or a SHA-512
 collision) are in the event. The binding term, `(receipts …).binding (openings …)`, is the probability that a window
 opens a receipt whose row differs from the one its root holds over the continuations: it is a quantity of the
-strategy, not a hypothesis, and nothing here bounds it; `RawBindingBound` (`Compose.lean`), a `Prop` still to be proved,
-would bound it by a birthday term in SHA-512's queries. No idealized primitive and no restriction on the kind of
+strategy, not a hypothesis, and nothing here bounds it; `Binding.lean` does (`sampling_play_bound`), by a birthday
+term in SHA-512's calls. No idealized primitive and no restriction on the kind of
 computation the prover performs enters. -/
 theorem sampling_play_point [Fintype X'] (σ : Rounds.Execution.Strategy) (B : Boundary) {p : P2Protocol.Params}
     {c : P2Protocol.Commitment} {a v : Party} {witness : I "prover" X} {seedIn : I a Message × Nat}
