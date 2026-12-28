@@ -55,7 +55,6 @@ import Proofs.Flock.Argument.Complete.Assembly
 import Proofs.Flock.Argument.Complete.Conditions
 import Proofs.Flock.Argument.Complete.Setting
 import Proofs.Flock.Argument.Headline
-import Proofs.Flock.Argument.Graph
 import Proofs.Flock.Argument.Numbers
 import Proofs.Flock.Argument.Composed
 import Proofs.Flock.Argument.TwoStage.Registered
@@ -91,6 +90,9 @@ ends in `_graph`.
   which the verifier follows on its live coins and every other action is the prover's (`liveG`). It is `runAtWith`
   against the numbered reply the handler is, with the verdict read off (`graphRunAtWith_eq`), and it accepts exactly
   when that run does (`accepted_graph`, `acceptsG_eq`).
+* `Play.lean`: soundness on Core's execution (`Rounds.Execution.play`), with no handler in its statement:
+  `sound_of_setting_play`, from `sound_of_setting_graph` through `Rounds.Execution.accepted_iff_play`. This file and the
+  two graph files are roots of their own, which this module does not import.
 * `Graph.lean`: the headlines at graph execution, each from its numbered counterpart: `sound_of_setting_graph` and
   `knowledge_sound_of_setting_graph` (through `Security.KnowledgeSound.execution`: the extractor reruns the graph and
   reads each run's record).
