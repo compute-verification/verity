@@ -4,6 +4,28 @@ One library per construction, so that many can be tried. Each depends only on Co
 holds no Mathlib, shares no Lean with another construction, and builds in
 seconds. `ForcedReads/` is the first; copy its shape.
 
+## The constructions
+
+Each row: the library, what it implements, its headline, the hypotheses of that headline by kind, and
+the theorem tying it to the deployed check (`security/Proofs/Constructions/…/Refines.lean`, in the
+Mathlib package). The entry at the top of each `Name.lean` is the place to read; this table only
+points. "ONE" is a statement about one execution, "COUNT" a count over executions.
+
+| Library | Implements | Headline | Hypotheses of the headline | Deployed check |
+|---|---|---|---|---|
+| `Spot` | SPOT, any number of stages, over any base argument | `sound_circuit` (COUNT); `stage_calls` (ONE) | none beyond the leaf interface `Extracted` and the design's `Coverage` | joined to Flock in `security/Proofs/Flock/Argument/Spot/` |
+| `PearlPlus` | proof of useful work | `sound` (COUNT over salt and sample; `sound_tenth` at 44 draws) | sampler idealized with error η (`Within`); collisions returned | `Pouw/Refines.lean` `refines_declared`, `Pouw/RefinesSound.lean` `deployed_sound` (one pass; no theorem yet makes a deployed prover a prover of the library's graph) |
+| `PoUB` | proof of useful bandwidth, sketch receipts | `headline` (COUNT over the attester's coins); `point` with no hypothesis | sampler `Fair` (proved for the digit sampler and, in the refinement, for the deployed one) | `Poub/RefinesDecoded.lean` `refines_decoded`, `Poub/RefinesSampler.lean` `samplerFair`, `deployed_headline` (same caveat as Pearl+) |
+| `ForcedReads` | forced memory reads with resealing | `headline` (COUNT over memory and each pass's coins); `valley`, `valley_bits` | codec a uniform permutation and H idealized, each named with its error; hardware bound on the device; resealing rules; `YoungDecodes` open | none: a new construction |
+| `PoUS` | proof of useful space | `headline` (COUNT over memory and addresses); `valley` | family of memories with the codec idealized; hardware bound (bits retained, bits obtained before the deadline). Applies to no deployed point: see the entry | `Pous/Refines.lean` `refines` (breaks returned) |
+| `Wipe` | the memory attester's wipe | `erasure` (COUNT over runs of the graph) | labels and the reads' derivation idealized; hardware bound on the device; trust in the attester; forgery returned | `Wipe/Refines.lean` `refines` (the uncounted check; converse false) |
+| `Network` | network accounting, the period check | `payload` (a pair of executions, error 0); `leak` (COUNT) | trust in the device (`Honest`), hardware (`Observes`, `Fits`, `Mediated`); forgery returned | `Network/Refines.lean` `refines` (rows form; converse false) |
+| `Registration` | the registration log | `head_binds` (ONE; or a collision) | none | `Registration/Refines.lean` `refines_iff` |
+| `Policy` | the policy check | `check_iff`, `core` (ONE) | none | `Policy/Refines.lean` `refines_iff` |
+
+Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Flock/Argument/`
+and their verifier as one dataflow for both is `evidence/Constructions/Flock/Verifier/`.
+
 ## The files
 
 In reading order, each with one job and a header of two to five lines saying what it is for:
@@ -28,11 +50,14 @@ In reading order, each with one job and a header of two to five lines saying wha
   toward it. A further file only for a question of the construction's own (`ForcedReads/Expiry.lean`
   and `Rules.lean`, the resealing rules; `Staged.lean`, the device whose steps fall between the run's
   messages, and `Encoding.lean`, its count; `Seeds.lean`, the reads' seeds counted; `Passes.lean`, the
-  count over a run of passes).
+  count over a run of passes; `Runs.lean`, the headline's hypotheses read off the run; `Earlier.lean`, H at an earlier
+  pass's seed charged as a load; `Writers.lean`, the writer of a pass in a run;
+  `Valley.lean`, the parameter point).
 
 Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One
 namespace, `Constructions.Name` (module `constructions.Name`). A definition or theorem stays only while a final statement, the entry or an instance reads
 it. A docstring says what the statement means in one or two lines, in the present tense.
+
 ## The entry
 
 At most about 70 lines, in three parts: (i) what is fixed before what, and what the prover can still

@@ -101,7 +101,10 @@ open Verity.InputComplexity in
   | some t, some h =>
     h.2.trace == t.2.trace.take 2 ++ frame [] ++ t.2.trace.drop 2 &&
     h.2.sent == frame t.2.sent && Learning.success x t.2.sent &&
-    h.2.work == t.2.work + (number t.2.sent.length).length
+    h.2.work == t.2.work + (number t.2.sent.length).length &&
+    match runWithin Learning.triple ⟨10,4,30,12⟩ [[],[],[]] (Learning.triples x) with
+    | some r => r.output == t.2.sent && decide (r.cost = ⟨10,4,30,12⟩)
+    | none => false
   | _, _ => false
 """
     gates, outputs = majority(1)
@@ -145,7 +148,7 @@ def main():
         print(
             f"Lean proved {source.count('example :')} cover bounds at the reported costs"
         )
-        print("Lean checked all 512 datasets against the task program")
+        print("Lean checked all 512 datasets against both input layouts")
         print(f"Lean checked {source.count('#guard') - 1} traces and block executions")
 
 

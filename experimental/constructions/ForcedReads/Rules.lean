@@ -4,8 +4,9 @@ import constructions.ForcedReads.Device
 
     The data of a block is written before the block's key is drawn: by the writer, before the pass, or
     by the device, after whatever it has loaded. The memory holds a pair's word only once the pair's
-    key is drawn (`Device.Causal`, hardware). Then the data of a write does not vary with the words
-    under its own key or any later one (`data_before_key`), under both rules the data of every credited
+    key is drawn (`Device.Hardware`): a device carries into a pass any function of the words under
+    the keys drawn before it. Then the data of a write does not vary with the words under its own key
+    or any later one (`data_before_key`), under both rules the data of every credited
     block does not vary with the word under any key in use (`credited_data_before_keys`), and the
     family of memories given the words under keys no longer in use has the two properties the pass's
     count asks of it (`under_rules`). The first two are about ONE pair of executions that differ in
@@ -165,14 +166,21 @@ section
 variable {N n R Z Q D k Load space b : Nat}
 variable (dev : Device (N*n) R Z Q D k Load space b) (z : Fin R → Fin Z) (H0 : Fin Z × Fin Q → Fin D) (events : List Event) (slots : 0 < N*n)
 
-/-- **The memory holds a pair's word only once the pair's key is drawn** (hardware). What the device
-    holds when the run starts, and what a load or a forward call tells it, do not vary with the words
-    of the pairs whose keys are not drawn when it has put out the words it has; and what the writer
-    writes at the write that draws key u does not vary with the words under key u or a later one. -/
-def Device.Causal : Prop :=
-  (∀ M M', (∀ σ : Fin (N*n), σ.val % n < keysBy events 0 → M σ = M' σ) → dev.held M = dev.held M') ∧
-  (∀ M M' (g : Had (2^b) R Z Q D) call, (∀ σ : Fin (N*n), σ.val % n < keysBy events g.sent.length → M σ = M' σ) →
-    dev.tells M call = dev.tells M' call) ∧
+/-- **The memory holds a pair's word only once the pair's key is drawn** (hardware). `before`: the keys
+    drawn before the pass. What the device carries into the pass varies only with the words under
+    those keys, any of them, in use or not; and what a load or a forward call tells it varies only
+    with those and the words under the keys of the pass drawn when it has put out the words it has. -/
+def Device.Hardware (before : Nat) : Prop :=
+  (∀ M M', (∀ σ : Fin (N*n), σ.val % n < before → M σ = M' σ) → dev.held M = dev.held M') ∧
+  ∀ M M' (g : Had (2^b) R Z Q D) call,
+    (∀ σ : Fin (N*n), σ.val % n < max before (keysBy events g.sent.length) → M σ = M' σ) →
+    dev.tells M call = dev.tells M' call
+
+/-- `Hardware`, and the same of the writer: what it writes at the write that draws key u does not vary
+    with the words under key u or a later one. In a run of passes whose writers are the run's, the
+    second follows from the first of the earlier passes (`run_causal`). -/
+def Device.Causal (before : Nat) : Prop :=
+  dev.Hardware events before ∧
   ∀ M M' u, (∀ σ : Fin (N*n), σ.val % n < u → M σ = M' σ) → dev.prior M u = dev.prior M' u
 
 private theorem origins_le : ∀ (es : List Event) (ks : List (Nat × Nat)) (o : List Nat),
@@ -213,7 +221,7 @@ theorem origin_le (events : List Event) (u : Nat) : origin events u ≤ u :=
 
 /-- Under `Causal`, what a decode call returns does not vary with the words of the pairs whose keys
     are not drawn: the pair's key is drawn, and its data was written no later. -/
-theorem Device.Causal.decs (causal : dev.Causal events) (M M' : Fin (N*n) → Fin Q) (sent : List Nat)
+theorem Device.Causal.decs {before : Nat} (causal : dev.Causal events before) (M M' : Fin (N*n) → Fin Q) (sent : List Nat)
     (call : Fin Load ⊕ (Fin (N*n) × Fin k) ⊕ (Fin (N*n) × Fin Q))
     (same : ∀ σ : Fin (N*n), σ.val % n < keysBy events sent.length → M σ = M' σ) :
     dev.decs events M sent call = dev.decs events M' sent call := by
@@ -223,29 +231,37 @@ theorem Device.Causal.decs (causal : dev.Causal events) (M M' : Fin (N*n) → Fi
   | some c =>
     simp only [Option.map_some,Option.some.injEq,Prod.mk.injEq,true_and,Device.decodes]
     by_cases h : c.1 ∈ dev.opens ∧ c.1.val % n < keysBy events sent.length
-    · have writer := causal.2.2 M M' (origin events (c.1.val % n)) fun σ lt =>
+    · have writer := causal.2 M M' (origin events (c.1.val % n)) fun σ lt =>
         same σ (Nat.lt_of_lt_of_le lt (Nat.le_trans (origin_le events _) (Nat.le_of_lt h.2)))
       simp only [h,and_self,↓reduceIte,Device.dataWord,writer,same c.1 h.2]
     · simp only [h,↓reduceIte]
 
-/-- **Data is fixed before its key.** The data and salt a device puts out at a write do not vary with
-    the words of the pairs under the write's own key or any key drawn after it: on two executions whose
-    memories hold the same words under every earlier key, they are the same. So the word under each
-    key is still uniform given the data it encodes. ONE pair of executions. Hardware: `Causal`. No
-    other assumption: the events have R reads and at most n keys, and do not begin with a read. -/
-theorem data_before_key (causal : dev.Causal events) (reads : events.count .read = R) (room : keyCount events ≤ n)
-    (starts : events.head? ≠ some .read) {u : Nat} (wk : writeKey events u = true) (M M' : Fin (N*n) → Fin Q)
+/-- **Data is fixed before its key.** The data and salt of a write, the writer's or the words the
+    device puts out, do not vary with the words of the pairs under the write's own key or any key
+    drawn after it: on two executions whose memories hold the same words under every earlier key,
+    they are the same. So the word under each key is still uniform given the data it encodes. The
+    device may carry into the pass any function of the words under the keys drawn before it
+    (`before`); `own`: a write that is not the writer's is a write of the pass. ONE pair of
+    executions. Hardware: `Causal`. No other assumption: the events have R reads and at most n keys,
+    and do not begin with a read. -/
+theorem data_before_key {before : Nat} (causal : dev.Causal events before) (reads : events.count .read = R)
+    (room : keyCount events ≤ n) (starts : events.head? ≠ some .read) {u : Nat} (wk : writeKey events u = true)
+    (M M' : Fin (N*n) → Fin Q) (own : dev.prior M u = none → before ≤ u)
     (v : Fin R → Fin D) (same : ∀ σ : Fin (N*n), σ.val % n < u → M σ = M' σ) :
     dataAt dev z H0 events slots (M,v) u = dataAt dev z H0 events slots (M',v) u ∧
       saltAt dev z H0 events slots (M,v) u = saltAt dev z H0 events slots (M',v) u := by
+  have writer := causal.2 M M' u same
+  cases hp : dev.prior M u with
+  | some pr => simp only [dataAt,saltAt,Device.dataWord,Device.saltWord,← writer,hp,and_self]
+  | none =>
+  have le := own hp
   have pn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at slots
-  have held : dev.held M = dev.held M' := causal.1 M M' fun σ lt =>
-    same σ (Nat.lt_of_lt_of_le lt (keysBy_write events u 0 wk (Nat.zero_le _)))
+  have held : dev.held M = dev.held M' := causal.1.1 M M' fun σ lt => same σ (Nat.lt_of_lt_of_le lt le)
   have pre := same_prefix (posOf events) (slotOf events slots)
     (fun g => dev.next (dev.held M) g (seen (posOf events) z g.sent.length)) (dev.tells M) (dev.tells M')
     (dev.decs events M) (dev.decs events M') M M' v z H0 (writeAt events u + 2)
-    (fun g x lt _ => causal.2.1 M M' g x fun σ drawn =>
-      same σ (Nat.lt_of_lt_of_le drawn (keysBy_write events u _ wk (by omega))))
+    (fun g x lt _ => causal.1.2 M M' g x fun σ drawn =>
+      same σ (Nat.lt_of_lt_of_le drawn (Nat.max_le.mpr ⟨le,keysBy_write events u _ wk (by omega)⟩)))
     (fun g x lt => causal.decs dev events M M' g.sent x fun σ drawn =>
       same σ (Nat.lt_of_lt_of_le drawn (keysBy_write events u _ wk (by omega))))
     (fun i j lt => same _ (by
@@ -264,9 +280,8 @@ theorem data_before_key (causal : dev.Causal events) (reads : events.count .read
     simp only [List.getElem?_take,lt,↓reduceIte] at this
     simp only [Device.ends,endState,List.getD_eq_getElem?_getD]
     rw [← held,this]
-  have writer := causal.2.2 M M' u same
-  simp only [dataAt,saltAt,Device.dataWord,Device.saltWord,writer]
-  constructor <;> split <;> first | rfl | exact at_ _ (by omega)
+  simp only [dataAt,saltAt,Device.dataWord,Device.saltWord,← writer,hp]
+  exact ⟨at_ _ (by omega),at_ _ (by omega)⟩
 
 private theorem writeKey_take : ∀ (es : List Event) (a x : Nat), es[a]? = some (.write x) →
     writeKey es (keyCount (es.take a)) = true
@@ -316,21 +331,23 @@ private theorem agree_before_credit (es : Timed) (sorted : es.Pairwise fun a b =
     The events have times that do not decrease and keys that expire (R1), up to a horizon. Take two
     executions whose memories differ only at pairs under keys in use at a time t. For every block
     credited at t (R2: its data has been committed for P), the data and salt of the write that
-    committed it are the same on both, the writer's or the device's. ONE pair of executions. Hardware:
-    `Causal`. Without R2 the conclusion fails (`Toy.stackDecoderOn`). -/
+    committed it are the same on both, the writer's or the device's, whatever the device carried into
+    the pass of the words under the keys drawn before it. ONE pair of executions. Hardware: `Causal`.
+    Without R2 the conclusion fails (`Toy.stackDecoderOn`). -/
 theorem credited_data_before_keys (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {P T t : Nat}
-    (r1 : KeysExpire es P T) (le : t ≤ T) (causal : dev.Causal (es.map (·.2)))
+    (r1 : KeysExpire es P T) (le : t ≤ T) {before : Nat} (causal : dev.Causal (es.map (·.2)) before)
     (reads : (es.map (·.2)).count .read = R) (room : keyCount (es.map (·.2)) ≤ n)
     (starts : (es.map (·.2)).head? ≠ some .read) (M M' : Fin (N*n) → Fin Q) (v : Fin R → Fin D)
     (differ : ∀ σ : Fin (N*n), M σ ≠ M' σ → ∃ y ∈ blocks es, ∃ k b, keyTime es y t = some k ∧
       (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) ∧
       σ.val % n = keyCount ((es.map (·.2)).take b))
-    {x d a : Nat} (credited : Credited P es x t) (dx : dataTime es x t = some d) (at_ : es[a]? = some (d,Event.write x)) :
+    {x d a : Nat} (credited : Credited P es x t) (dx : dataTime es x t = some d) (at_ : es[a]? = some (d,Event.write x))
+    (own : dev.prior M (keyCount ((es.map (·.2)).take a)) = none → before ≤ keyCount ((es.map (·.2)).take a)) :
     dataAt dev z H0 (es.map (·.2)) slots (M,v) (keyCount ((es.map (·.2)).take a)) =
         dataAt dev z H0 (es.map (·.2)) slots (M',v) (keyCount ((es.map (·.2)).take a)) ∧
       saltAt dev z H0 (es.map (·.2)) slots (M,v) (keyCount ((es.map (·.2)).take a)) =
         saltAt dev z H0 (es.map (·.2)) slots (M',v) (keyCount ((es.map (·.2)).take a)) :=
-  data_before_key dev z H0 _ slots causal reads room starts (writeKey_take _ a x (by simp [at_])) M M' v
+  data_before_key dev z H0 _ slots causal reads room starts (writeKey_take _ a x (by simp [at_])) M M' own v
     (agree_before_credit es sorted r1 le M M' differ credited dx at_)
 
 /-- A family whole on some slots is whole on any of them. -/
@@ -350,9 +367,11 @@ theorem Whole.mono {m q : Nat} {live credit : Fin m → Bool} {family : List (Fi
     and what a decode returns does not vary over it: `headline`'s `whole` and `fixed`. A credited
     block's pair under a key no longer in use decodes to a constant too, its word being given; a
     block not yet credited is not among `opens`: what the device learns by decoding one is a load.
-    Hardware: `Causal`. Idealized: the codec's permutation (`whole_fixed`). -/
+    Hardware: `Causal`, of which only the writer's part is read: what the device carries into the
+    pass may vary with every word under a key drawn before it, in use or not (`before`; in a run,
+    `run_causal`). Idealized: the codec's permutation (`whole_fixed`). -/
 theorem under_rules (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {P T t : Nat}
-    (r1 : KeysExpire es P T) (le : t ≤ T) (causal : dev.Causal (es.map (·.2)))
+    (r1 : KeysExpire es P T) (le : t ≤ T) {before : Nat} (causal : dev.Causal (es.map (·.2)) before)
     (inuse credit : Fin (N*n) → Bool) (ω : Fin (N*n) → Fin Q) (sub : ∀ s, credit s = true → inuse s = true)
     (used : ∀ σ : Fin (N*n), inuse σ = true → ∃ y ∈ blocks es, ∃ k b, keyTime es y t = some k ∧
       (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) ∧
@@ -380,7 +399,7 @@ theorem under_rules (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {
   split
   · next h =>
     obtain ⟨x,d,a,credited,dx,at_,orig⟩ := decoded σ h.1
-    have := causal.2.2 M M' (origin (es.map (·.2)) (σ.val % n)) fun σ' lt =>
+    have := causal.2 M M' (origin (es.map (·.2)) (σ.val % n)) fun σ' lt =>
       agree_before_credit es sorted r1 le M M' differ credited dx at_ σ' (orig ▸ lt)
     simp only [Device.dataWord,this]
   · rfl

@@ -17,6 +17,8 @@ import Proofs.Constructions.Poub.Strategy
 import Proofs.Constructions.Poub.Example
 import Proofs.Constructions.Poub.Play
 import Proofs.Constructions.Poub.Binding
+import Proofs.Constructions.Poub.Frames
+import Proofs.Constructions.Poub.Exhibit
 
 /-!
 # PoUB, proof of useful bandwidth (P2)
@@ -77,12 +79,15 @@ but for `2·(2^-40 +` the binding term`)`, it is at most 8,224 bytes for each co
 receipts are correct. With the binding term bounded (`sampling_play_bound`, `sampling_play_even_bound`,
 `credited_play_bound`) it is `6·√(U·1,024)·q/2^256.5` for six windows of at most `U` receipts at `q` SHA-512 calls each:
 at most `6·2^-119` whatever sizes the prover picks at `q = 2^100` (`error_most`: the 2.71% bound holds but for
-`2^-40 + 6·2^-119`), `6·2^-155` at `q = 2^64`, and `6·2^-180` at `U = 2^14`, `q = 2^64` (`binding_numbers`). No strategy
-is exhibited at which every hypothesis holds on an accepted run: `Faithful` at the honest attester needs the position
-to read back across the byte boundary, which is not proved, and the claim at an honest run's finder says that SHA-512
-has no collision among the messages its checks hash. An honest
-run of 1,600 receipts, 256 never opened, is accepted by evaluation and credited 1,565 receipts' bytes; at its sizes the
-pooled bound is 34.31 receipts (`ExamplePoint.lean`, `pooled_run`).
+`2^-40 + 6·2^-119`), `6·2^-155` at `q = 2^64`, and `6·2^-180` at `U = 2^14`, `q = 2^64` (`binding_numbers`). At the
+honest prover every hypothesis but the claim is proved (`honest_point`, `Exhibit.lean`; a probability over the
+attester's coins): the store is on its root, the attester's one close at each outcome carries its closing coins, read
+back across the byte boundary (`Frames.lean`: `bytes?_bitsOf`, `frames?_frame`), and its windows' bound is `2^64 − 1`.
+Its `play` is accepted at one outcome (`example_outcome`, then a `#guard`: one execution, by evaluation), so the bound
+is not vacuous there. The claim stays an explicit break: at the honest prover it says SHA-512 has no collision among the
+messages the checks hash. What remains: the deployed order of delivery (B2), a cost model tying `q` to the prover, and
+`ReadsCharged`. An honest run of 1,600 receipts, 256 never opened, is accepted by evaluation and credited 1,565
+receipts' bytes; at its sizes the pooled bound is 34.31 receipts (`ExamplePoint.lean`, `pooled_run`).
 * `present_bound`, `sketch` (a probability). Each credited unit was in memory or on a chip during its pass. This rests
   on an idealized primitive (`SketchHashRandom`, SHA-512 as a random oracle), a uniform store, and a restriction on the
   kind of computation (`Present`, `Receipted`, `KeyBudget`: devices that store sectors verbatim). It is no headline.
@@ -103,8 +108,9 @@ which this check does not read.
 
 Files: `Verifier` (the check, `relation_of_accept`), `Relation`, `Tree`, `Close`, `Decode`, `Replay`, `Sound`,
 `Compose`, `Rank`, `Complete`, `AcceptSession`, `AcceptLog`, `Witness` (the earlier analysis); `Graph`, `Strategy`,
-`Lines` (its log decoded), `Play` (the graph, a strategy on it); `Binding` (the binding term, bounded); `Numbers` (the pooled bound at concrete parameters); `Example` (an honest run
-through `play`, accepted by evaluation; its declaration is not decoded from bytes, and its attester's key is computed
-from the signature); `ExamplePoint` (one with receipts left unopened, a lake root of its own: its evaluation takes
-minutes).
+`Lines` (its log decoded), `Play` (the graph, a strategy on it); `Binding` (the binding term, bounded); `Frames` (the
+byte boundary read back); `Exhibit` (the honest prover, every hypothesis but the claim proved, and its run accepted by
+evaluation); `Numbers` (the pooled bound at concrete parameters); `Example` (an honest run through `play`, accepted by
+evaluation; its declaration is not decoded from bytes, and its attester's key is computed from the signature);
+`ExamplePoint` (one with receipts left unopened, a lake root of its own: its evaluation takes minutes).
 -/

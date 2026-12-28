@@ -14,38 +14,40 @@ private def F : Description :=
   ⟨[(3, emit [0,1,1,0,1,2]), (3, .nand 1 2 (emit [1,1,0,3,2]))],
     .input (.input (.cond 2 0 1 [0,1,3] (.result [])))⟩
 
-private def result (b : Bool) : Result := ⟨[!b,b],4,3,14⟩
+private def result (b : Bool) : Result := ⟨[!b,b],⟨7,2,14,4⟩,3⟩
 
-theorem two_copies (b : Bool) : Run F 7 [] [b] (result b) :=
-  ((runWithin_iff (K := 4)).mp (by cases b <;> decide +kernel)).1
+theorem two_copies (b : Bool) : Run F [[]] [[b]] (result b) :=
+  ((runWithin_iff (b := .limits 7 4)).mp (by cases b <;> decide +kernel)).1
 
 /-- Longer advice would leave unread bits. -/
-private theorem only {z : Word} {b : Bool} {r : Result} (h : Run F 7 z [b] r) :
+private theorem only {z : List Word} {b : Bool} {r : Result} (h : Run F z [[b]] r) :
     r = result b := by
+  obtain ⟨z,rfl⟩ := List.length_eq_one_iff.mp h.1
   cases z with
-  | nil => exact Executes.deterministic h (two_copies b)
+  | nil => exact Run.deterministic h (two_copies b)
   | cons u us =>
     have extra (a d : Bool) (t : Word) : F.run (true :: a :: d :: t) = none := by rfl
     have no : F.run (frame (u :: us) ++ [b]) = none := by
       simp only [frame,List.length_cons,number,List.cons_append]
       cases e : us.length / 2 <;> simp only [number,List.cons_append] <;> apply extra
-    cases h with
-    | step ran _ _ _ => rw [no] at ran; contradiction
+    have run : Executes F [frame (u :: us) ++ [b]] r := h.2
+    cases run with
+    | step ran _ _ => rw [no] at ran; contradiction
 
 /-- The first bit is available. The second is hidden. -/
 private def draws : List (Bool × Bool) :=
   [(false,false), (false,true), (true,false), (true,true)]
-private def x (w : Bool × Bool) : Word := [w.1]
+private def x (w : Bool × Bool) : List Word := [[w.1]]
 private def answer (w : Bool × Bool) : Word := [!w.1, w.1]
 private def R (w : Bool × Bool) (y : Word) := y.head? = some (!w.1)
 private def guess (w : Bool × Bool) (y : Word) := y[1]? == some w.2
 private def Q (w : Bool × Bool) (y : Word) := guess w y = true
 
-private theorem forced : ¬Solves F 7 draws x R 1 (fun r => r.compute < 3) := by
+private theorem forced : ¬Solves F draws x R 1 (fun r => r.cost.cLoc ≤ 7 ∧ r.compute < 3) := by
   rintro ⟨z,h⟩
   have no : 1 ≤ hits draws (fun _ => False) := by
     refine Nat.le_trans h (hits.mono _ ?_)
-    rintro w ⟨r,run,low,_⟩
+    rintro w ⟨r,run,⟨_,low⟩,_⟩
     rw [only run] at low
     exact Nat.lt_irrefl 3 low
   simp [hits,draws] at no
@@ -64,7 +66,7 @@ private theorem hard : ¬IC_le F 7 draws x Q 3 13 := by
   rw [half] at three; contradiction
 
 private theorem model : Realizes F 7 x (fun _ => True ∧ True) answer 16 := by
-  exact ⟨[],fun w _ => ⟨result w.1,two_copies w.1,rfl,by simp [result,frame,number,x]⟩⟩
+  exact ⟨[[]],fun w _ => ⟨result w.1,two_copies w.1,rfl,by simp [bits,initial,deliver,result,frame,number,x]⟩⟩
 
 private theorem account : Security.Sound (fun _ => True) (id : Bool × Bool → _)
     (fun _ => ¬True) (fun ev => hits draws ev ≤ 0) := by
@@ -83,7 +85,7 @@ theorem excluded : hits draws (fun w => True ∧ Q w (answer w)) ≤ 0 + 0 + 2 :
     including two bits delivered internally. -/
 theorem exact_inputs : IC_le F 7 draws x Q 2 4 ∧ ¬IC_le F 7 draws x Q 1 3 := by
   unfold Q
-  rw [← search_iff, ← search_iff]
+  rw [IC_le_iff, IC_le_iff, ← search_iff, ← search_iff]
   decide +kernel
 
 /- A lower bound on total cost alone is insufficient. The very same
@@ -93,22 +95,23 @@ private def choice : Description :=
     (2, .input (.input (.input (emit [1,0,0,4]))))],
     .input (.cond 2 0 1 [0,1] (.result []))⟩
 
-private theorem compute_it : Run choice 8 [] [] ⟨[true],1,4,8⟩ :=
-  ((runWithin_iff (K := 1)).mp (by decide +kernel)).1
+private theorem compute_it : Run choice [[]] [[]] ⟨[true],⟨8,1,8,1⟩,4⟩ :=
+  ((runWithin_iff (b := .limits 8 1)).mp (by decide +kernel)).1
 
-private theorem supply_it (b : Bool) : Run choice 8 [b] [] ⟨[b],4,1,5⟩ :=
-  ((runWithin_iff (K := 4)).mp (by cases b <;> decide +kernel)).1
+private theorem supply_it (b : Bool) : Run choice [[b]] [[]] ⟨[b],⟨5,4,5,4⟩,1⟩ :=
+  ((runWithin_iff (b := .limits 8 4)).mp (by cases b <;> decide +kernel)).1
 
 /-- Every successful execution costs nine including initial delivery.
     Even exact optimality leaves a choice of one or four input bits. -/
 theorem optimal :
-    (∀ z r, Run choice 8 z [] r → r.work + (frame z).length = 9) ∧
-    Run choice 8 [] [] ⟨[true],1,4,8⟩ ∧ Run choice 8 [true] [] ⟨[true],4,1,5⟩ := by
+    (∀ z r, Run choice z [[]] r → r.cost.cTot + bits (initial z [[]]) = 9) ∧
+    Run choice [[]] [[]] ⟨[true],⟨8,1,8,1⟩,4⟩ ∧ Run choice [[true]] [[]] ⟨[true],⟨5,4,5,4⟩,1⟩ := by
   refine ⟨?_,compute_it,supply_it true⟩
   intro z r run
+  obtain ⟨z,rfl⟩ := List.length_eq_one_iff.mp run.1
   match z with
-  | [] => rw [Executes.deterministic run compute_it]; simp [frame,number]
-  | [b] => rw [Executes.deterministic run (supply_it b)]; simp [frame,number]
+  | [] => rw [Run.deterministic run compute_it]; simp [bits,initial,deliver,frame,number]
+  | [b] => rw [Run.deterministic run (supply_it b)]; simp [bits,initial,deliver,frame,number]
   | a :: b :: t =>
     have extra (i j k l : Bool) (v : Word) :
         choice.run (true :: i :: j :: k :: l :: v) = none := by rfl
@@ -118,19 +121,88 @@ theorem optimal :
       · apply extra
       · rename_i i
         cases h : i / 2 <;> simp only [number,List.cons_append] <;> apply extra
-    cases run with
-    | step ran _ _ _ => rw [no] at ran; contradiction
+    have ran : Executes choice [frame (a :: b :: t) ++ []] r := run.2
+    cases ran with
+    | step ran _ _ => rw [no] at ran; contradiction
 
 /-- Picking advice after the draw would let the program answer either
     way on an empty task input. No fixed advice can do this. -/
 theorem order_matters :
-    (∀ b, ∃ z r, Run choice 8 z [] r ∧ r.output = [b]) ∧
-    ¬(∃ z, ∀ b, ∃ r, Run choice 8 z [] r ∧ r.output = [b]) := by
-  refine ⟨fun b => ⟨[b],_,supply_it b,rfl⟩,?_⟩
+    (∀ b, ∃ z r, Run choice z [[]] r ∧ r.output = [b]) ∧
+    ¬(∃ z, ∀ b, ∃ r, Run choice z [[]] r ∧ r.output = [b]) := by
+  refine ⟨fun b => ⟨[[b]],_,supply_it b,rfl⟩,?_⟩
   rintro ⟨z,h⟩
   obtain ⟨_,a,ha⟩ := h false
   obtain ⟨_,b,hb⟩ := h true
-  rw [Executes.deterministic a b,hb] at ha
+  rw [Run.deterministic a b,hb] at ha
   contradiction
+
+private def left (_ : Unit) (y : Word) := y[0]? == some false
+private def right (_ : Unit) (y : Word) := y[1]? == some false
+private def pair (_ : Unit) : List Word := [[],[]]
+
+/-- Each of two independent outputs can be made false for five input
+    bits. Achieving both requires supplying advice to both ports. -/
+theorem separate_budgets :
+    profile choice [()] pair (fun w y => left w y = true) 1 (.limits 8 5) ∧
+    profile choice [()] pair (fun w y => right w y = true) 1 (.limits 8 5) ∧
+    ¬profile choice [()] pair (fun w y => (left w y && right w y) = true) 1 (.limits 8 7) ∧
+    profile choice [()] pair (fun w y => (left w y && right w y) = true) 1 (.limits 8 8) := by
+  rw [← search_iff,← search_iff,← search_iff,← search_iff]
+  decide +kernel
+
+/-- One arbitrary-length input, supplied one bit per port. Each copy
+    reads an empty advice frame and a bit, then emits the framed bit. -/
+private def bitCopy : Description := ⟨[],.input (.input (emit [1,0,0,3]))⟩
+
+theorem identity (bs : Word) :
+    ∃ r, Run bitCopy (bs.map fun _ => []) (bs.map fun b => [b]) r ∧
+      r.output = bs ∧ r.cost.fits ⟨4,2,4*bs.length,2*bs.length⟩ := by
+  induction bs with
+  | nil => exact ⟨.empty,⟨rfl,.done⟩,rfl,by simp [Cost.fits,Result.empty]⟩
+  | cons b bs ih =>
+    obtain ⟨r,⟨_,run⟩,out,bounds⟩ := ih
+    have step : ∃ h, bitCopy.run [false,b] = some h ∧ h.2.sent = frame [b] ∧ h.2.work = 4 := by
+      cases b <;> exact ⟨_,rfl,by decide +kernel,by decide +kernel⟩
+    obtain ⟨h,ran,send,work⟩ := step
+    refine ⟨r.prepend [false,b] [b] h,⟨by simp,?_⟩,by simp [Result.prepend,out],?_⟩
+    · simp only [initial,List.map_cons,deliver,show frame [] = [false] by simp [frame,number],List.cons_append,List.nil_append]
+      apply Executes.step (messages := []) (out := [b]) ran (by simpa using send)
+      have eq (p : List Word) : deliver p [] = p := by cases p <;> rfl
+      rw [eq]
+      exact run
+    · simp only [Cost.fits,Result.prepend,Cost.prepend,work,List.length_cons,List.length_nil] at bounds ⊢
+      omega
+
+/-- One draw does more work, the other reads more bits. -/
+private def trade : Description :=
+  ⟨[(2,.nand 0 0 (emit [1,0,0,2])), (2,.input (emit [1,0,0,2]))],
+    .input (.input (.cond 3 0 1 [0,1] (.result [])))⟩
+
+private def data (w : Bool) : List Word := if w then [[true,true]] else [[false]]
+private def yes (_ : Bool) (y : Word) : Bool := y == [true]
+
+/-- One strategy succeeds twice under a per-draw constraint, even though
+    neither of the two fixed budgets covers both draws. -/
+theorem varying_costs :
+    let a : Cost := ⟨6,2,6,2⟩
+    let b : Cost := ⟨5,3,5,3⟩
+    Solves trade [false,true] data (fun w y => yes w y = true) 2
+      (fun r => r.cost.fits a ∨ r.cost.fits b) ∧
+    ¬profile trade [false,true] data (fun w y => yes w y = true) 2 a ∧
+    ¬profile trade [false,true] data (fun w y => yes w y = true) 2 b := by
+  intro a b
+  refine ⟨⟨[[]],?_⟩,by rw [← search_iff]; decide +kernel,by rw [← search_iff]; decide +kernel⟩
+  have all : 2 ≤ hits [false,true] (fun _ => True) := by simp [hits]
+  apply Nat.le_trans all
+  apply hits.mono
+  intro w _
+  cases w
+  · obtain ⟨ok,fits⟩ := (runWithin_iff (F := trade) (b := a) (z := [[]])
+      (x := data false) (r := ⟨[true],a,2⟩)).mp (by decide +kernel)
+    exact ⟨_,ok,.inl fits,rfl⟩
+  · obtain ⟨ok,fits⟩ := (runWithin_iff (F := trade) (b := b) (z := [[]])
+      (x := data true) (r := ⟨[true],b,1⟩)).mp (by decide +kernel)
+    exact ⟨_,ok,.inr fits,rfl⟩
 
 end Verity.Example.InputComplexity
