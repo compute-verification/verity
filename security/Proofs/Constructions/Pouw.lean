@@ -6,7 +6,10 @@ import Proofs.Constructions.Pouw.Complete
 import Proofs.Constructions.Pouw.Tied
 import Proofs.Constructions.Pouw.Published
 import Proofs.Constructions.Pouw.Runs
-import Proofs.Constructions.Pouw.Adapter
+import Proofs.Constructions.Pouw.Graph
+import Proofs.Constructions.Pouw.Forced
+import Proofs.Constructions.Pouw.Conjectures
+import Proofs.Constructions.Pouw.Example
 
 /-!
 # PoUW, the served scheme Pearl+
@@ -28,7 +31,12 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 * `Extract.lean`: the values behind a run's own openings (`workloadOf`, `traceOf`), and `accept_good` without `Committed`.
 * `Complete.lean`: when an honest run is accepted. That one is, a one-tile run, is the deployed kernel check
   `Properties.Pouw.PearlPlus.acceptMeans_drawn` (`Witnesses.lean`), not re-proved here.
-* `Adapter.lean`: the only file that reads Core.
+* `Graph.lean`: the algorithm as Core's graph `Rounds.pouw`, the deployed `check` its test (`pearl`), and an accepted run
+  of it against any prover as its five messages in order (`pearl_accepted`). The only file that reads Core's rounds.
+* `Forced.lean`: the problems a ticket poses under a salt (`Problem`: inputs, shared values, outputs, the stage each is
+  fixed at), and that the values behind the ticket solve them (`forced`).
+* `Conjectures.lean`: what is not proved, stated: `JointHard` and `CommitmentMaterialized`.
+* `Example.lean`: an honest run of the graph, accepted by evaluation, and `forced`'s hypotheses met together.
 
 Headlines:
 
@@ -56,7 +64,11 @@ Headlines:
   least its MACs. `published_cost_coins`: the same over uniform bytes of the run's streams.
 * `accept_of_tiles`: a planned run whose requested tiles all pass, or are over their bound where the run's rule leaves such
   tiles uncredited, is accepted.
-* `sound_of_run`: `opened_good` for an accepted run of Core's period with this check as an accounting child.
+* `forced`: **the headline for Core's graph.** One prover, the declaration and the salt fixed, the sample uniform: a run
+  of `pearl` publishes more than `1 − 1/400` of the solved problems' MACs with probability at most `DELTA`, or two of the
+  prover's openings collide (`Rewound`). It takes `TicketFirst`, that the prover's ticket is one across the samples, and
+  `OneOperand`, which a window record at version 2 in the declaration gives (`AcceptedRun.oneOperand`). It holds at each
+  salt; how the ticket varies with the salt does not enter.
 
 Two forms of the bound. `published_good` takes a trace τ behind the roots as given (`Committed`). `published_answers` needs
 none: the run's commitment is sent before the sample's coin is flipped (`RunSpec.afterOrder`: `RUN` at place 1,
@@ -85,7 +97,9 @@ doesn't tie the game's count of tiles over the bound to the verifier's.
 | `Committed`: the values behind the roots | `accept_good`, `published_*` | conditional; not needed for one run's requested tiles (`opened_good`) |
 | `OneOperand`: one root and one `n` per fixed operand | `opened_good`, `committed_or_unbound` | proved for a run tied to a W at version 2 (`oneOperand_of_tie`), so for the lists' runs with one; else conditional, on the public manifests |
 | binding before the coins: the gap between `opened_good` and `published_good` | `published_good`, `published_cost`, as `Committed` | a break is an explicit witness in `published_answers`, `published_runs` (`Rewound`); else only `committed_or_unbound`: `Committed`, or an explicit collision of chosen openings |
-| the passes are one across the samples | `published_answers`, `published_runs` | by the run's order: `RUN` before `SAMPLE_FLIP`; that it makes the decoded passes equal is not a theorem |
+| the passes are one across the samples | `published_answers`, `published_runs` | for the lists, by the run's order: `RUN` before `SAMPLE_FLIP`; that it makes the decoded passes equal is not a theorem. For the graph, proved from one ticket (`TicketFirst.passes`) |
+| `TicketFirst`: one prover's ticket is one across the samples | `forced` | conditional: the graph sends the ticket before it draws the sample; that a `Program`'s reply is fixed by what it has read is Core's |
+| `JointHard`, `CommitmentMaterialized` | no theorem | open: stated in `Conjectures.lean` |
 | the run's SHA-512 streams number a uniform sample (`coinStreams`) | `published_*_coins`; `published_runs`, `published_answers` over the sample | conditional: the model, and the only step from the run to it |
 | `CostAssumption`: TT_OUT(1/400) per tile, rev1 | `published_cost` | conditional, **reported refuted** |
 | `AdmissibleForms`: admissible words never overflow | an honest prover, for `accept_of_tiles` | open |
@@ -122,9 +136,22 @@ accepted run with `Committed` exists is `honest_committed`, from the open `Hones
 
 ## For Core
 
-Core's `accounting` is not instantiated for Pearl+. It would need the good tiles' words to be values the priced machine computed,
-at positions fixed across a family of runs and by the deadline, and a bound on the rest of the machine's trace. Nothing deployed
-gives either, and `published_cost` implies neither: it bounds a cost model's total and names no circuit.
+`forced` is about the values behind the ticket, not the prover's computation: it supplies no hypothesis of
+`Verity.Compute.accounting` or `accounting_of_matches`. `CommitmentMaterialized` is the `Matches` they need, at the gates
+before the ticket; `JointHard` is the lower bound a price would rest on.
+
+What Core's language lacks for Pearl+:
+
+* a reply fixed by what its party has read: no statement gives `TicketFirst` of a `Program`'s runs that differ in a later
+  challenge alone;
+* a coin committed before a message and opened after it: the deployed salt is the opening of the epoch's coin commitment
+  at the fixed operands' root, so `Boundary.bytes` reads the salt's message as that commitment, and `Action.challenge`'s
+  uniform bits are not the salt itself;
+* a challenge that is not uniform bits: the sample is tickets drawn by SHA-512 streams of the coin (`coinStreams`);
+* a result beside the verdict bit: the check publishes a number and ε, and `Rounds.pouw`'s test returns one bit;
+* positions fixed by the prover: `Rounds.computeAccounting` takes the positions with the sampling table, before the run,
+  and Pearl+'s tiles and tickets are the ticket's;
+* a turn in a numbered scope (`played_step`), and a message as framed bytes (`bytes?`, `frames?`).
 
 What looks wrong in the executable (recorded, not fixed):
 
