@@ -1,8 +1,8 @@
 import security.Proofs.InputComplexity
 
-/-! Finite search for task input complexity. A budget of K input bits
-    also bounds the number of copies. The first copy has to read the
-    frame of z, so this same F cannot finish on an empty inbox. -/
+/-! Exact membership in the task profile. Enumerate the entire advice
+    vector as one string of frames. Total input bounds both its length
+    and the number of copies in a successful execution. -/
 set_option autoImplicit false
 namespace Verity.InputComplexity
 open Program
@@ -55,7 +55,7 @@ private theorem decode_iff {s : Word} {xs : List Word} :
     simp
 
 private def execute (run : Word → Option (Snapshot BitOp)) (c : Nat) : Nat → List Word → Option Result
-  | _, [] => some ⟨[],0,0,0⟩
+  | _, [] => some .empty
   | 0, _ => none
   | fuel+1, x :: pending => do
     let h ← run x
@@ -64,15 +64,16 @@ private def execute (run : Word → Option (Snapshot BitOp)) (c : Nat) : Nat →
     let rest ← execute run c fuel (deliver pending msgs)
     return rest.prepend x out h
 
-variable {F : Description} {c K : Nat} {r : Result}
+variable {F : Description} {c : Nat} {r : Result}
 
 private theorem sound {f : Nat} {pending : List Word}
-    (ok : execute F.run c f pending = some r) : Executes F c pending r := by
+    (ok : execute F.run c f pending = some r) :
+    Executes F pending r ∧ r.cost.cLoc ≤ c := by
   induction f generalizing pending r with
-  | zero => cases pending <;> simp [execute] at ok; exact ok ▸ .done
+  | zero => cases pending <;> simp [execute] at ok; exact ok ▸ ⟨.done,Nat.zero_le _⟩
   | succ f ih =>
     cases pending with
-    | nil => simp [execute] at ok; exact ok ▸ .done
+    | nil => simp [execute] at ok; exact ok ▸ ⟨.done,Nat.zero_le _⟩
     | cons x xs =>
       rw [execute] at ok
       cases a : F.run x with
@@ -87,39 +88,27 @@ private theorem sound {f : Nat} {pending : List Word}
             | cons out msgs =>
               simp [a,b,d,guard,Option.bind_eq_some_iff] at ok
               obtain ⟨rest,run,rfl⟩ := ok
-              exact .step a b (decode_iff.mp d) (ih run)
+              obtain ⟨next,cap⟩ := ih run
+              exact ⟨.step a (decode_iff.mp d) next, Nat.max_le.mpr ⟨b,cap⟩⟩
         · simp [a,b,guard,failure] at ok
 
-private theorem needs_input {x : Word} {h : Snapshot BitOp}
-    (run : F.run x = some h) (ne : x ≠ []) : F.run [] = none := by
-  suffices ∀ q : State BitOp, q.feed x = some h → q.feed [] = none by
-    unfold Description.run at *
-    split at run
-    · contradiction
-    · exact this _ run
-  intro q
-  induction q with
-  | done => cases x <;> simp_all [State.feed]
-  | input _ src _ _ => cases src <;> intro <;> rfl
-  | output _ _ ih => exact ih ()
-  | invalid => intro; rfl
-
 private theorem complete {pending : List Word} (noEmpty : F.run [] = none)
-    (ok : Executes F c pending r) {f : Nat} (fits : r.inputs ≤ f) :
+    (ok : Executes F pending r) (cap : r.cost.cLoc ≤ c) {f : Nat} (fits : r.cost.kTot ≤ f) :
     execute F.run c f pending = some r := by
   induction ok generalizing f with
   | done => cases f <;> rfl
-  | @step x xs h out msgs rest ran small sent _ ih =>
+  | @step x xs h out msgs rest ran sent _ ih =>
+    obtain ⟨small,cap⟩ := Nat.max_le.mp (show max h.2.work rest.cost.cLoc ≤ c from cap)
     have pos : 0 < x.length := by
       cases x with
       | nil => rw [noEmpty] at ran; contradiction
       | cons => simp
-    change x.length + rest.inputs ≤ f at fits
+    change x.length + rest.cost.kTot ≤ f at fits
     cases f with
     | zero => omega
     | succ f =>
       have read := decode_iff.mpr sent
-      simp [execute,ran,small,guard,read,ih (f := f) (by omega)]
+      simp [execute,ran,small,guard,read,ih cap (f := f) (by omega)]
 
 /-- Link once for a whole experiment. Share the initial continuation.
     Feeding a new word always starts from the same empty history. -/
@@ -133,29 +122,31 @@ private theorem prepare_eq (F : Description) : prepare F = F.run := by
   unfold prepare Description.run
   cases F.link <;> rfl
 
-private def bounded (run : Word → Option (Snapshot BitOp)) (c K : Nat) (z x : Word) :
-    Option Result := do
-  let r ← execute run c K [frame z ++ x]
-  if r.inputs ≤ K then some r else none
+/-- The total input cap also supplies the execution fuel. -/
+def runWithin (F : Description) (b : Cost) (z x : List Word) : Option Result := do
+  guard (z.length = x.length)
+  let r ← execute (prepare F) b.cLoc b.kTot (initial z x)
+  if r.cost.fits b then some r else none
 
-/-- Count every inbox bit and stop at the requested total input bound. -/
-def runWithin (F : Description) (c K : Nat) := bounded (prepare F) c K
-
-theorem runWithin_iff {z x : Word} :
-    runWithin F c K z x = some r ↔ Run F c z x r ∧ r.inputs ≤ K := by
+theorem runWithin_iff {z x : List Word} {b : Cost} :
+    runWithin F b z x = some r ↔ Run F z x r ∧ r.cost.fits b := by
   constructor
   · intro h
-    simp only [runWithin,bounded,prepare_eq,bind,Option.bind_eq_some_iff,Option.ite_none_right_eq_some,Option.some.injEq] at h
-    obtain ⟨r,ok,le,rfl⟩ := h
-    exact ⟨sound ok,le⟩
-  · rintro ⟨ok,le⟩
-    have noEmpty : F.run [] = none := by
-      cases ok with
-      | step ran _ _ _ =>
-        apply needs_input ran
-        unfold frame
-        cases z.length <;> simp [number]
-    simp [runWithin,bounded,prepare_eq,complete noEmpty ok le,le]
+    simp only [runWithin,prepare_eq,guard,bind,Option.bind_eq_some_iff,
+      Option.ite_none_right_eq_some,Option.some.injEq] at h
+    obtain ⟨_,len,_,ok,cap,rfl⟩ := h
+    by_cases same : z.length = x.length
+    · exact ⟨⟨same,(sound ok).1⟩,cap⟩
+    · simp [same,failure] at len
+  · rintro ⟨ok,cap⟩
+    have run : execute F.run b.cLoc b.kTot (initial z x) = some r := by
+      rcases ok.empty_or_requires_input with empty | ne
+      · have valid := ok.2
+        rw [empty] at valid ⊢
+        cases valid
+        cases b.kTot <;> rfl
+      · exact complete ne ok.2 cap.1 cap.2.2.2
+    simp [runWithin,guard,ok.1,prepare_eq,run,cap]
 
 /-- Enumerate each binary string up to the indicated length. -/
 def words : Nat → List Word
@@ -176,11 +167,11 @@ private theorem listed {n : Nat} {z : Word} (fits : z.length ≤ n) : z ∈ word
 
 variable {W : Type}
 
-/-- Exclude advice that cannot fit any first inbox. This is independent
-    of task success and does not select advice separately on each draw. -/
-def candidates (runs : List W) (x : W → Word) (K : Nat) :=
-  let floor := runs.foldr (fun w n => min (x w).length n) K
-  (words (K-floor)).filter fun z => (frame z).length + floor ≤ K
+/-- Enumerate only enough bits to fill the capacity left by the smallest
+    external input. Decode before the draw. Each port gets its own frame. -/
+def candidates (runs : List W) (x : W → List Word) (K : Nat) :=
+  let floor := runs.foldr (fun w n => min (bits (x w)) n) K
+  (words (K-floor)).filterMap decode
 
 private def atLeast (p : W → Bool) : List W → Nat → Bool
   | _, 0 => true
@@ -198,39 +189,29 @@ private theorem atLeast_iff (p : W → Bool) (runs : List W) (t : Nat) :
       have le : ws.countP p ≤ ws.length := List.countP_le_length
       cases h : p w <;> simp [atLeast, h, ih] <;> omega
 
-private def wins (run : Word → Word → Option Result) (x : W → Word)
-    (Q : W → Word → Bool) (z : Word) (w : W) :=
-  match run z (x w) with
+private def wins (F : Description) (b : Cost) (x : W → List Word)
+    (Q : W → Word → Bool) (z : List Word) (w : W) :=
+  match runWithin F b z (x w) with
   | some r => Q w r.output
   | none => false
 
-def score (F : Description) (c K : Nat) (runs : List W) (x : W → Word)
-    (Q : W → Word → Bool) (z : Word) :=
-  runs.countP (wins (runWithin F c K) x Q z)
-
-/-- A Boolean test for IC ≤ K. One z must work on at least t draws. -/
-def search (F : Description) (c K : Nat) (runs : List W) (x : W → Word)
+/-- One fixed vector of advice must work on at least t draws. -/
+def search (F : Description) (b : Cost) (runs : List W) (x : W → List Word)
     (Q : W → Word → Bool) (t : Nat) : Bool :=
-  let run := runWithin F c K
-  t == 0 || (candidates runs x K).any fun z => atLeast (wins run x Q z) runs t
+  t == 0 || (candidates runs x b.kTot).any fun z => atLeast (wins F b x Q z) runs t
 
-theorem score_eq (F : Description) (c K : Nat) (runs : List W) (x : W → Word)
-    (Q : W → Word → Bool) (z : Word) :
-    score F c K runs x Q z = hits runs (fun w =>
-      ∃ r, Run F c z (x w) r ∧ r.inputs ≤ K ∧ Q w r.output = true) := by
-  symm
-  apply hits.count
-  intro w
-  simp only [← and_assoc,← runWithin_iff]
-  unfold wins
-  cases runWithin F c K z (x w) <;> simp
-
-theorem search_iff (F : Description) (c K : Nat) (runs : List W) (x : W → Word)
+theorem search_iff (F : Description) (b : Cost) (runs : List W) (x : W → List Word)
     (Q : W → Word → Bool) (t : Nat) :
-    search F c K runs x Q t = true ↔ IC_le F c runs x (fun w y => Q w y = true) t K := by
+    search F b runs x Q t = true ↔ profile F runs x (fun w y => Q w y = true) t b := by
   classical
-  have counting := score_eq F c K runs x Q
-  unfold score at counting
+  have counting (z : List Word) : runs.countP (wins F b x Q z) = hits runs (fun w =>
+      ∃ r, Run F z (x w) r ∧ r.cost.fits b ∧ Q w r.output = true) := by
+    symm
+    apply hits.count
+    intro w
+    simp only [← and_assoc,← runWithin_iff]
+    unfold wins
+    cases runWithin F b z (x w) <;> simp
   simp only [search,Bool.or_eq_true,beq_iff_eq,List.any_eq_true,atLeast_iff,counting]
   constructor
   · rintro (rfl | ⟨z,_,h⟩)
@@ -241,13 +222,9 @@ theorem search_iff (F : Description) (c K : Nat) (runs : List W) (x : W → Word
   · exact .inl ht
   refine .inr ⟨z,?_,h⟩
   obtain ⟨w,hw,win⟩ := List.countP_pos_iff.mp (Nat.lt_of_lt_of_le (Nat.pos_of_ne_zero ht) h)
-  obtain ⟨r,ok,le,_⟩ := of_decide_eq_true win
-  have cost : (frame z).length + (x w).length ≤ K := by
-    cases ok with
-    | step =>
-      simp only [Result.prepend,List.length_append] at le
-      omega
-  have floor : runs.foldr (fun u n => min (x u).length n) K ≤ (x w).length := by
+  obtain ⟨r,ok,cap,_⟩ := of_decide_eq_true win
+  have cost := Nat.le_trans ok.supplied cap.2.2.2
+  have floor : runs.foldr (fun u n => min (bits (x u)) n) b.kTot ≤ bits (x w) := by
     clear h counting
     induction runs with
     | nil => contradiction
@@ -256,20 +233,19 @@ theorem search_iff (F : Description) (c K : Nat) (runs : List W) (x : W → Word
       rcases List.mem_cons.mp hw with rfl | mem
       · exact Nat.min_le_left _ _
       exact Nat.le_trans (Nat.min_le_right _ _) (ih mem)
-  have size : z.length ≤ (frame z).length := by simp [frame]
-  exact List.mem_filter.mpr ⟨listed (by omega),decide_eq_true (by omega)⟩
+  exact List.mem_filterMap.mpr ⟨z.flatMap frame,listed (by omega),decode_iff.mpr rfl⟩
 
-/-- None rules out every budget through K, with no claim above that cap. -/
-def minimumThrough (F : Description) (c K : Nat) (runs : List W) (x : W → Word)
+/-- None rules out every budget through b.kTot, with no claim above that cap. -/
+def minimumThrough (F : Description) (b : Cost) (runs : List W) (x : W → List Word)
     (Q : W → Word → Bool) (t : Nat) :=
-  (List.range (K+1)).find? fun b => search F c b runs x Q t
+  (List.range (b.kTot+1)).find? fun k => search F { b with kTot := k } runs x Q t
 
-theorem minimumThrough_correct (F : Description) (c K : Nat) (runs : List W)
-    (x : W → Word) (Q : W → Word → Bool) (t : Nat) :
-    let feasible := IC_le F c runs x (fun w y => Q w y = true) t
-    match minimumThrough F c K runs x Q t with
-    | some b => b ≤ K ∧ feasible b ∧ ∀ a, a < b → ¬feasible a
-    | none => ∀ b, b ≤ K → ¬feasible b := by
+theorem minimumThrough_correct (F : Description) (b : Cost) (runs : List W)
+    (x : W → List Word) (Q : W → Word → Bool) (t : Nat) :
+    let feasible := fun k => profile F runs x (fun w y => Q w y = true) t { b with kTot := k }
+    match minimumThrough F b runs x Q t with
+    | some k => k ≤ b.kTot ∧ feasible k ∧ ∀ a, a < k → ¬feasible a
+    | none => ∀ k, k ≤ b.kTot → ¬feasible k := by
   dsimp only [minimumThrough]
   split
   · rename_i b h
