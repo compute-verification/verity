@@ -5,20 +5,11 @@ import Proofs.Flock.Argument.Statement.Premises
 import Proofs.Flock.Claims.JsonNorm
 
 /-!
-# What Core's run of one plain table takes, from the executable's accepts
+# Soundness and knowledge soundness of Flock at Core's run
 
-`Premises s t tb l …` is what the executable accepted of a setting before any run: `Plain.setup`'s accept at
-the plain circuit profile's tag class (`PlainTags`), `Statement.table`'s and `Table.ports`' accepts, the
-setting's schedule and the statement's `fast100` levels. From it: the setting's `Scope` (`Premises.scope`),
-`hm96-sha512/v1` leaves and retained rounds, the executable's table placed in the scope's statement (`Premises.placed`) and its rows opening
-(`Premises.opens`).
-
-`Premises.sound` and `Premises.knowledge_sound_family` are soundness and knowledge soundness at Core's run from
-these, through `sound_at_setting` and `knowledge_sound_family_at_setting` (`Run/AtSetting.lean`): both take a
-printable sample, knowledge soundness also a plan that is the game's coins. `sound_of_setting` and
-`knowledge_sound_of_setting` are the two for a setting `Session.setting` builds, with every hypothesis an accept, the tag class, the sample's form
-or the decidable `PlanAgrees`; `instance_of_setting` is what `Instance` (`TwoStage.lean`) asks of one selected
-statement.
+`sound_of_setting` and `knowledge_sound_of_setting`, probabilities over the live coins, for a setting `Session.setting`
+builds. Every hypothesis is an accept of the executable, the tag class, the sample's form or the decidable `PlanAgrees`;
+none is about the circuit, a hash or a codec.
 -/
 
 namespace FlockArgument
@@ -27,8 +18,8 @@ open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoun
 open _root_.Flock (SessionSpec MerkleScheme PT_LOCAL Tags)
 open Rounds (Message History)
 
-/-- **A setting `Session.setting` builds** holds `Plain.setup`'s accept on its profile and sample, its statement
-has a `fast100` schedule, and its own schedule has the session's points and width. -/
+/-- `setting` accepts the setup on its own profile and sample, its statement has a `fast100` schedule, and its own
+schedule has the session's points and width. -/
 theorem setting_schedule {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) :
     ∃ t sch, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧ _root_.Flock.fast100 t.m = some sch ∧
@@ -41,7 +32,7 @@ theorem setting_schedule {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {
   · rw [hf] at hr; cases hr
   · exact ⟨t, sch, hs, hf, hp, hw⟩
 
-/-- **A `fast100` schedule has two levels or more.** -/
+/-- A `fast100` schedule has two levels or more. -/
 theorem fast100_levels {m : ℕ} {sch : _root_.Flock.Schedule} (h : _root_.Flock.fast100 m = some sch) :
     ∃ l₀ l₁ rest, schedOf sch = ⟨(schedOf sch).m, (schedOf sch).k0, l₀ :: l₁ :: rest, (schedOf sch).ext⟩ := by
   have ha : Accounting.fast100 m = some (schedOf sch) := by
@@ -59,17 +50,17 @@ variable {s : Setting} {t : _root_.Flock.Stmt} {tb : Table} {l : Security.Ports 
   (P : Premises s t tb l sch m k0 l₀ l₁ rest ext)
 include P
 
-/-- **The setting's scope.** -/
+/-- The setting's scope. -/
 theorem scope : Scope s t sch m k0 l₀ l₁ rest ext :=
   have hl := plain_linkLayout P.tags.hidden P.tags.hm96 P.count P.setup
   { setup := P.setup, points := P.points, width := P.width, mPts := hl.1, schedule := P.schedule,
     levels := P.levels, wf := (plain_wf P.tags.hidden P.tags.hm96 P.count P.setup).1,
     regions := (plain_wf P.tags.hidden P.tags.hm96 P.count P.setup).2, layout := hl.2.2 }
 
-/-- **The statement's leaves are `hm96-sha512/v1`.** -/
+/-- The statement's leaves are `hm96-sha512/v1`. -/
 theorem hm96 : Hm96 t := plain_hm96 P.tags.hidden P.tags.hm96 P.count P.tags.leaf P.setup
 
-/-- **The session retains its rounds.** -/
+/-- The session retains its rounds. -/
 theorem retain : s.spec.retainRounds = true := by
   obtain ⟨hst, hspec⟩ := setupHidden_of_plain P.tags.hidden P.tags.hm96 P.count P.setup
   rw [hspec]
@@ -77,34 +68,32 @@ theorem retain : s.spec.retainRounds = true := by
   rw [HiddenExec.setupHidden_tags hst]
   exact P.tags.retain
 
-/-- **What the executable accepted of the table.** -/
+/-- What the executable accepted of the table. -/
 theorem accepted : TableAccepted s.profile.files.tags s.profile.files.circuitFile s.profile.files.publicFile
     (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table])) s.profile.files.tables
     (some (_root_.Flock.norm s.sample)) s.profile.files.partition s.profile.files.program t tb :=
   tableAccepted_of_plain P.tags.hidden P.tags.hm96 P.count P.tags.untyped P.tags.flat P.setup P.table
 
-/-- **The executable's table, placed in the scope's statement.** -/
+/-- The executable's table, placed in the scope's statement. -/
 noncomputable def placed : Placed tb P.scope.table.S := P.accepted.placed
 
-/-- **The rows open**, at some salt addresses. -/
+/-- The rows open, at some salt addresses. -/
 theorem opens : ∃ salt, RowsOpen P.placed l salt := P.accepted.opens P.ports
 
-/-- **The session names its one table.** -/
+/-- The session names its one table. -/
 theorem tables : s.spec.tables = #[s.profile.files.tags.table] := by
   obtain ⟨hst, hspec⟩ := setupHidden_of_plain P.tags.hidden P.tags.hm96 P.count P.setup
   rw [hspec]
   show #[t.tags.table] = _
   rw [HiddenExec.setupHidden_tags hst]
 
-/-- **The table game's strategy a prover of Core's run gives**, at the record's own wire and digest. -/
+/-- The table game's strategy a prover of Core's run gives, at the record's own wire and digest. -/
 noncomputable def strategy (prover : Rounds.Reply Ask) (first : Message) :
     Game.Strategy (P.scope.table.game H512 enc512 leaf512) :=
   P.scope.strategy s.spec.dg (recordWire s.spec.mPts) P.hm96 (tapesDecode P.scope P.hm96 P.retain) prover first
 
-/-- **Soundness at Core's run, from the executable's accepts.** For every prover and every first message, over
-the uniform live coins, Core's run is accepted while the executable's statement `tb.statement l` has no
-witness with probability at most `ε_sound(σ)`, for a sample that is a printable value (`Good`), which the
-record's round trip reads (`recordReads`). -/
+/-- For any prover and any first message, over the live coins, Core's run is accepted while the executable's statement
+has no witness with probability at most the soundness error. -/
 theorem sound (hgood : Claims.Json.Good s.sample) (prover : Rounds.Reply Ask) (first : Message)
     (hno : ¬∃ wit, (tb.statement l).Holds Op.eval wit) :
     Claims.Pr (accepts s prover first) ≤
@@ -113,8 +102,7 @@ theorem sound (hgood : Claims.Json.Good s.sample) (prover : Rounds.Reply Ask) (f
   exact sound_at_setting P.scope first hgood P.tables P.hm96 P.retain prover
     fun _ hz => hno ⟨_, P.placed.holds l salt hopen hz⟩
 
-/-- **Core's runs are plays of the table's game**, for a printable sample and a plan that is the game's coins:
-the simulation the knowledge theorem reruns. -/
+/-- Core's runs are plays of the table's game, for a printable sample and a plan that is the game's coins. -/
 noncomputable def simulates
     (hplan : repCoins P.scope.table.S.m P.scope.table.S.kLog P.scope.table.sch
       (2 * P.scope.table.S.regions.length + 2) = s.schedule.plan)
@@ -125,8 +113,7 @@ noncomputable def simulates
     (recordReads hgood P.tables) P.hm96 (tapesDecode P.scope P.hm96 P.retain)
 
 open Classical in
-/-- **Knowledge soundness at Core's run, one extractor for every first message**, as Core's
-`Security.KnowledgeSound` for the executable's statement: the verifier's first message is the statement. -/
+/-- Knowledge soundness at Core's run for the executable's statement, one extractor for every first message. -/
 theorem knowledge_sound_family
     (hplan : repCoins P.scope.table.S.m P.scope.table.S.kLog P.scope.table.sch
       (2 * P.scope.table.S.regions.length + 2) = s.schedule.plan)
@@ -149,8 +136,8 @@ theorem knowledge_sound_family
 
 end Premises
 
-/-- **The premises of a setting `Session.setting` builds**, at the plain profile's tag class: its statement,
-schedule and levels exist, and every table and ports the executable accepts of the statement give `Premises`. -/
+/-- The accepts of a setting `Session.setting` builds, at the circuit profile's tag class, give `Premises` for every
+table and ports the executable accepts of its statement. -/
 theorem premises_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) :
@@ -162,7 +149,7 @@ theorem premises_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json
   exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl' =>
     ⟨hT, hc, hs, hp.trans (plain_linkLayout hT.hidden hT.hm96 hc hs).2.1, hw, hf, hl, htab, hl'⟩⟩
 
-/-- **A subset sample the executable writes is a printable value.** -/
+/-- A subset sample the executable writes is a printable value. -/
 theorem good_subset (n : ℕ) (ids : Array ℕ) : Claims.Json.Good (Verity.Flock.Plain.subset n ids) := by
   refine FlockComplete.JsonRT.good_mkObj (by simp) ?_
   intro p hp
@@ -175,17 +162,8 @@ theorem good_subset (n : ℕ) (ids : Array ℕ) : Claims.Json.Good (Verity.Flock
     obtain ⟨k, -, rfl⟩ := Array.mem_map.1 hx
     exact FlockComplete.JsonRT.good_toJson k
 
-/-- **Soundness of the executable verifier at Core's run.** Hypotheses, all of them: `Session.setting` built
-the setting `s` from a profile and a sample (`h`); the profile's tags are the plain circuit profile's class
-(`hT`: hidden outputs, `hm96` rows under `hm96-sha512/v1` leaves, untyped, flat, retained rounds; `Tags.circuit`
-is one) and it has one table (`hc`); the sample is a printable JSON value (`hgood`): a sample `Plain.subset` writes is
-one (`good_subset`), and for any other it is the caller's obligation, since `Session.setting` takes any sample
-and refuses none for its form; `Statement.table` returned `tb` on the statement `t` the setup returned,
-and `Table.ports` returned `l` on it. Then for every prover and every first message of the verifier, if no
-witness satisfies the executable's statement `tb.statement l`, Core's run of the rounds is accepted with
-probability at most the table game's `soundError` at the strategy the prover gives (`Premises.strategy`),
-over the uniform live coins. `Table/Numbers.lean` bounds that error's terms at the schedule's parameters. No
-hypothesis is about the circuit, a hash or a codec. -/
+/-- Soundness of Flock at Core's run: if no witness satisfies the executable's statement, any prover's run is accepted
+with probability at most the table game's soundness error at the strategy it gives, over the live coins. -/
 theorem sound_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
@@ -200,16 +178,8 @@ theorem sound_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {
     (hP tb l htab hl).sound hgood prover first hno⟩⟩
 
 open Classical in
-/-- **Knowledge soundness of the executable verifier at Core's run.** Hypotheses, all of them: `Session.setting`
-built the setting `s` (`h`); the profile's tags are the plain circuit profile's class (`hT`) with one table
-(`hc`); the sample is a printable JSON value (`hgood`; `good_subset` for a sample `Plain.subset` writes);
-`Statement.table` returned `tb` on the statement the setup returned, and `Table.ports` returned `l` on it; the
-game's coins are the executable's drawing rounds (`PlanAgrees`, decidable; `planAgrees_25_22_8` at 25, 22, 8);
-and `reruns ≥ 1`. Then, as Core's `Security.KnowledgeSound` with the verifier's first message as the statement:
-one extractor, fixed before the prover, reruns Core's run `reruns` times, and at every first message the run is
-accepted while the extractor's answer is no witness of `tb.statement l` with probability at most the table
-game's `knowledgeError` at the strategy that follows the prover (`tablePlay`). No hypothesis is about the
-circuit, a hash, a codec or a simulation. -/
+/-- Knowledge soundness of Flock at Core's run, one extractor for every first message: a probability over the live coins
+and the coins of `reruns` reruns, at most the table game's knowledge error. -/
 theorem knowledge_sound_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
@@ -234,9 +204,8 @@ theorem knowledge_sound_of_setting {p : Verity.Flock.Plain.Profile} {sample : Le
   exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun ha reruns hK =>
     (hP tb l htab hl).knowledge_sound_family ((hP tb l htab hl).scope.plan_of_setting h ha) hgood reruns hK⟩⟩
 
-/-- **Every field `Instance` asks of one selected statement, on Flock's side**, for a setting `Session.setting`
-builds: the scope (`P.scope`), the executable's table placed in its statement (`P.placed`), salt addresses under
-which the rows open, and that Core's runs at any first message are plays of the table's game. -/
+/-- The scope, placed table, open rows and simulation a selected statement needs as the base argument of SPOT, for a
+setting `Session.setting` builds. -/
 theorem instance_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
