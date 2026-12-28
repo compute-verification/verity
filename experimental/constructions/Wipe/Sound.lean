@@ -169,22 +169,20 @@ theorem last_reply (ts : List (Turn I)) (t : Turn I) (h : Log) :
   rw [List.foldl_append,List.foldl_cons,List.foldl_nil,said_step,← List.cons_append,List.getLast?_concat]
   rfl
 
-theorem accepted_checked (ok : verdict S P σ PROVER d session = some [true]) :
-    ∃ xs, verdictReads σ S P d session = some xs ∧ accepts S P xs = true := by
-  unfold verdict graph at ok
+/-- The verdict is the verifier's check of what it is delivered. -/
+theorem verdict_checked : verdict S P σ PROVER d session =
+    (verdictReads σ S P d session).bind fun xs => some [accepts S P xs] := by
+  unfold verdict graph
   rw [play_turns,turns,show opening S P ++ recordTurn S P :: closing S P ++ [verdictTurn S P] =
       (opening S P ++ recordTurn S P :: closing S P) ++ [verdictTurn S P] by simp,last_reply,
-    reply_other _ _ _ _ _ _ (by rfl),List.foldl_append,List.foldl_cons] at ok
-  unfold verdictReads before
-  generalize args (some session) ((closing S P).foldl (step σ PROVER d.inputs (some session))
-      (step σ PROVER d.inputs (some session) ((opening S P).foldl (step σ PROVER d.inputs (some session)) [])
-        (recordTurn S P))) (verdictTurn S P) = a at ok ⊢
-  cases a with
-  | none => simp at ok
-  | some xs =>
-    refine ⟨xs,rfl,?_⟩
-    change some [accepts S P xs] = some [true] at ok
-    simpa using ok
+    reply_other _ _ _ _ _ _ (by rfl),List.foldl_append,List.foldl_cons]
+  rfl
+
+theorem accepted_checked (ok : verdict S P σ PROVER d session = some [true]) :
+    ∃ xs, verdictReads σ S P d session = some xs ∧ accepts S P xs = true := by
+  rw [verdict_checked] at ok
+  obtain ⟨xs,reads,ok⟩ := Option.bind_eq_some_iff.mp ok
+  exact ⟨xs,reads,by simpa using ok⟩
 
 theorem pick_suffix (a : Option Message) (pre suf : List (Option Message)) (d : Nat) (lt : d < suf.length) :
     pick (a :: (pre ++ suf)) (.back d) = (suf.reverse[d]?).join := by
