@@ -76,7 +76,8 @@ def nextLevel (p : LigeritoProof) (cap : Array ByteArray) (dim level : Nat) : LM
   oodIntro p dim level
   oodIntro p dim level
 
-def drawQueries (p : LigeritoProof) (lv : Level) : LM Queries := do
+/-- The queries' coins and the consistency coins, a nonce before each. -/
+def drawCoins (p : LigeritoProof) (lv : Level) : LM (Array F128 × Array F128) := do
   let st ← get
   let qnonce ← nonceFrom p.queryNonces st.qn "query"
   let cnonce ← nonceFrom p.consistencyNonces st.cn "consistency"
@@ -85,7 +86,11 @@ def drawQueries (p : LigeritoProof) (lv : Level) : LM Queries := do
   let coins ← lift (sampleVec lv.q)
   lift (pow cnonce)
   let alpha ← lift (sampleVec (Nat.log2 (lv.q - 1) + 1))
-  return (positions lv coins,alpha)
+  return (coins,alpha)
+
+def drawQueries (p : LigeritoProof) (lv : Level) : LM Queries := do
+  let coins ← drawCoins p lv
+  return (positions lv coins.1,coins.2)
 
 /-- The sum the queries enforce: each row folded by the lanes' coins over
     `width` lanes, then the rows by the consistency coins. -/
@@ -169,6 +174,10 @@ def finalWord (p : LigeritoProof) (ext : Nat) : LM Unit := do
   if p.finalProof.yr.size != 2 ^ (ext + 1) then throw "ligerito: |yr|"
   for w in p.finalProof.yr do lift (absorbF w)
 
+/-- The last level's rows are in the final proof. -/
+def finalOpenings (p : LigeritoProof) : LevelProof :=
+  ⟨p.finalProof.rows,p.finalProof.siblings,p.finalProof.salts⟩
+
 /-- Level i+1: four lane rounds, then either the next level's commitment or
     the last word, then the queries of this one. -/
 def levelRound (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (p : LigeritoProof) (i : Nat)
@@ -184,9 +193,8 @@ def levelRound (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (p : LigeritoPr
     demand (if ext + 1 < 4 then throw "ligerito: split_dim < lanes" else pure ())
   else
     finalWord p ext
-    let final : LevelProof := ⟨p.finalProof.rows,p.finalProof.siblings,p.finalProof.salts⟩
     let lv := lvl sch (sch.levels.size - 1)
-    let r ← queries ms p lv cap final (2 ^ lv.lanes) Array.size lanes.1
+    let r ← queries ms p lv cap (finalOpenings p) (2 ^ lv.lanes) Array.size lanes.1
     batchLast p r.2 ext (sch.levels.size - 1) r.1
   return levels.push lanes.1
 
@@ -237,6 +245,13 @@ def finalCheck {α : Type} (done : LState → LM α) (p : LigeritoProof)
       || st.cbn != p.claimNonces.size then throw "ligerito: leftover proof lists"
   done st
 
+/-- The final check, then the record of level 0 its constraints read. Level
+    0 has one out-of-domain sample, the first. -/
+def settle (sch : _root_.Flock.Schedule) (T : F128) (p : LigeritoProof) (basisAt : Array F256 → Nat → Array F256)
+    (lanes : Lanes) (levels : Array (Array F256)) : LM L0Rec :=
+  finalCheck (p := p) (basisAt := basisAt) (n := sch.n) (ext := lastSize sch) (initCh := lanes.1) (levels := levels) fun st =>
+    return { target := T, ood := #[((st.oods[0]!).beta, p.oodValues[0]!)], challenges := lanes.1, rho := lanes.2 }
+
 /-- The whole opening, from the first sample to the final check. -/
 def openingBody (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128) (cap : Array ByteArray) (p : LigeritoProof)
     (basisAt : Array F256 → Nat → Array F256) : LM L0Rec := do
@@ -247,9 +262,7 @@ def openingBody (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128) (ca
   let r ← queries ms p lv cap p.initialProof (2 ^ lv.lanes + extraLanes hide) (foldedLanes hide lv) lanes.1
   batch p (withHidden hide lv p.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
   let levels ← steps (levelRound ms sch p) (sch.levels.size - 1) #[]
-  -- level 0 has one out-of-domain sample, the first
-  finalCheck (p := p) (basisAt := basisAt) (n := sch.n) (ext := lastSize sch) (initCh := lanes.1) (levels := levels) fun st =>
-    return { target := T, ood := #[((st.oods[0]!).beta, p.oodValues[0]!)], challenges := lanes.1, rho := lanes.2 }
+  settle sch T p basisAt lanes levels
 
 def openingInit (T : F128) : LState := ⟨F256.ofF T, ⟨0, 0, 0⟩, 0, 0, 0, 0, 0, #[], #[]⟩
 

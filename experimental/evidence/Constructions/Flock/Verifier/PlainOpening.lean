@@ -47,7 +47,7 @@ theorem plain_text (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128) 
 theorem plain_body (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128) (cap : Array ByteArray)
     (p : LigeritoProof) (basisAt : Array F256 → Nat → Array F256) :
     plainBody ms sch cap p basisAt = (fun _ => ()) <$> openingBody none ms sch T cap p basisAt := by
-  unfold plainBody openingBody firstSample nextLevel batch
+  unfold plainBody openingBody firstSample nextLevel batch settle
   rw [lanes_eq]
   simp only [bind_assoc,pure_bind,map_eq_pure_bind,finalCheck_done,queryLevel_eq,Nat.add_zero,extraLanes,withHidden]
   have levels := levels_eq (fun _ => pure ()) ms sch p basisAt

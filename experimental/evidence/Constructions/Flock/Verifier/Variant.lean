@@ -1,6 +1,8 @@
 import evidence.Constructions.Flock.Session
 import evidence.Constructions.Flock.Verifier.PlainSumchecks
 import evidence.Constructions.Flock.Verifier.MaskedSumchecks
+import evidence.Constructions.Flock.Verifier.PlainOpening
+import evidence.Constructions.Flock.Verifier.MaskedOpening
 
 /-! What the verifier's decision is made of: the kinds of its wires, and the
     places where plain and masked Flock differ, as one record of arguments.
@@ -38,13 +40,15 @@ structure Variant where
   held : Setup → _root_.Flock.Schedule → Held Value
   /-- the value of a sumcheck's claim that the ring switch opens -/
   claimed : Value → Claim → Array F128 → F128
-  /-- what the opening leaves -/
-  Opened : Type
-  /-- the opening of repetition r at the batched claim -/
-  opening : Setup → _root_.Flock.Schedule × Nat → Nat → Proof → F128 × Array Switched → TM Opened
-  close : Setup → _root_.Flock.Schedule → Proof → Reduced Value → Opened → TM Unit
+  /-- the messages that hide the opening's level 0, when it is hidden -/
+  blinding : Option (Proof → _root_.Flock.Zk.Level0Msgs)
+  close : Setup → _root_.Flock.Schedule → Proof → Reduced Value → _root_.Flock.Zk.L0Rec → TM Unit
 
 instance (v : Variant) : Inhabited v.Value := v.inhabited
+
+/-- Repetition r's hiding of level 0, with t_pad coefficients a lane. -/
+def Variant.hide (v : Variant) (tPad r : Nat) (p : v.Proof) : Option _root_.Flock.Zk.Level0 :=
+  v.blinding.map fun msgs => ⟨tPad,r,msgs p⟩
 
 inductive Kind where
   | messages | files | bytes | text | unit | session | stream | claims | proof | transcript
@@ -55,6 +59,8 @@ inductive Kind where
   | drawnElement | drawnElements | drawnMessage
   -- the Merkle openings' wires
   | index | indices | bit | rows
+  -- the opening's wires: its state and transcript, and what its rounds draw
+  | live | lanes | queries | sum | levels | openings | drawnLanes | drawnQueries
   deriving DecidableEq, Repr
 
 /-- The type of the values on a wire of each kind. A drawn result
@@ -72,7 +78,7 @@ inductive Kind where
   | .transcript => Transcript
   | .reduced => Reduced v.Value
   | .switched => (F128 × Array Switched) × Transcript
-  | .opened => v.Opened × Transcript
+  | .opened => _root_.Flock.Zk.L0Rec × Transcript
   | .element => F128
   | .elements => Array F128
   | .message => F128 × F128
@@ -87,6 +93,14 @@ inductive Kind where
   | .indices => Array Nat
   | .bit => Bool
   | .rows => Array (Array F128)
+  | .live => LState × Transcript
+  | .lanes => Lanes
+  | .queries => Queries
+  | .sum => F256
+  | .levels => Array (Array F256)
+  | .openings => LevelProof
+  | .drawnLanes => (Lanes × LState) × Transcript
+  | .drawnQueries => (Queries × LState) × Transcript
 
 /-- What a conditional reads on its test wire. -/
 def truth (v : Variant) : Verity.Local.Val (Kind.type v) → Option Bool
@@ -114,8 +128,7 @@ def truth (v : Variant) : Verity.Local.Val (Kind.type v) → Option Bool
   inhabited := inferInstance
   held := fun _ _ => clear
   claimed := fun x _ _ => x
-  Opened := Unit
-  opening := fun st sch _ p sw => ligerito st.merkle sch.1 sw.1 p.cap p.ligerito (basis sw.2)
+  blinding := none
   close := fun _ _ _ _ _ => pure ()
 
 end Verity.Flock.Argument.Verifier

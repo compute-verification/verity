@@ -29,9 +29,7 @@ open Lean (Json)
   inhabited := inferInstance
   held := fun st sch => behind (_root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0)
   claimed := fun _ claim s => _root_.Flock.Zk.claimCheck claim s
-  Opened := _root_.Flock.Zk.L0Rec
-  opening := fun st sch r zp sw =>
-    _root_.Flock.Zk.ligerito st.merkle sch.1 sw.1 zp.proof.cap zp.proof.ligerito (basis sw.2) ⟨sch.2,r,zp.level0⟩
+  blinding := some fun zp => zp.level0
   close := fun st sch zp red rec => do
     let rp := red.replayed st.m st.kLog
     let lay := _root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0
@@ -58,7 +56,7 @@ theorem masked_rep (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedul
     · rfl
     · split
       · rfl
-      · simp only [StateT.run_bind,masked_sumchecks,bind_assoc,pure_bind,map_eq_pure_bind]
+      · simp only [StateT.run_bind,masked_sumchecks,masked_opening,bind_assoc,pure_bind,map_eq_pure_bind]
         refine bind_congr fun rp => bind_congr fun sw => bind_congr fun op => ?_
         rfl
   · rename_i none

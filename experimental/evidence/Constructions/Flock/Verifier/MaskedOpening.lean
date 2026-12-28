@@ -80,7 +80,7 @@ theorem queryLevel0_eq (zl : Level0) (ms : MerkleScheme) (p : LigeritoProof) (lv
     queryLevel0 ms p lv cap fold =
       (fun r => (r.1.1,r.1.2,r.2)) <$> queries ms p lv cap p.initialProof (2 ^ lv.lanes + EXTRA_LANES)
         (foldedLanes (some zl) lv) fold := by
-  unfold queryLevel0 queries drawQueries
+  unfold queryLevel0 queries drawQueries drawCoins
   have rows := rows_eq lv.q (foldedLanes (some zl) lv)
   simp only [foldedLanes] at rows ⊢
   simp only [bind_assoc,pure_bind,map_eq_pure_bind,rows]
@@ -102,7 +102,7 @@ theorem hidden_eq (zl : Level0) (lv : Level) (opened : LevelProof) (rho : F256 �
 theorem masked_body (zl : Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128) (cap : Array ByteArray)
     (p : LigeritoProof) (basisAt : Array F256 → Nat → Array F256) :
     maskedBody zl ms sch T cap p basisAt = openingBody (some zl) ms sch T cap p basisAt := by
-  unfold maskedBody openingBody firstSample nextLevel batch
+  unfold maskedBody openingBody firstSample nextLevel batch settle
   dsimp only
   rw [forIn_steps (m := LM) _ _ _ (fun j => laneRound (some zl) p (j + 1 == sch.k0)) (fun j s => by
     unfold laneRound blind

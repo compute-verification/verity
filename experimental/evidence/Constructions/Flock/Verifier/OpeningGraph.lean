@@ -1,0 +1,184 @@
+import evidence.Constructions.Flock.Verifier.QueriesGraph
+
+/-! The opening as a Core dataflow: level 0's lane rounds and queries, a loop
+    over the levels above, then the final check. Plain and masked Flock run
+    this graph; a hidden level 0 is `v.blinding`. -/
+set_option autoImplicit false
+namespace Verity.Flock.Argument.Verifier
+open _root_.Flock
+open _root_.Flock.Transcript
+open _root_.Flock.Zk (Level0 L0Rec)
+open Verity.Local
+
+variable (v : Variant)
+
+/-- What a level passes on: the coins of every level so far, and the state. -/
+inductive LevelCarry where
+  | levels | live
+  deriving DecidableEq
+
+def queriedLeaves : OpeningWire → Option Queried
+  | .queries => some .queries
+  | .sum => some .sum
+  | .live => some .live
+  | _ => none
+
+/-- One level's cap and rows, then its queries. -/
+def openLevel {O : Type} (ms : MerkleScheme) (lv : Level) (lanes : Nat) (width : Array F128 → Nat)
+    (cap : v.Proof → Array ByteArray) (rows : LigeritoProof → LevelProof) (rest : Flow (Kind.type v) OpeningWire O) :
+    Flow (Kind.type v) OpeningWire O :=
+  Flow.bind .cap (.unary "cap" .proof .files fun (p : v.Proof) => pure (cap p)) #v[.proof] <|
+  Flow.bind .openings (.unary "openings" .proof .openings fun (p : v.Proof) => pure (rows (ligeritoOf v p))) #v[.proof] <|
+  Flow.sub (queriesFlow v ms lv lanes width) id queriedLeaves rest
+
+/-- Batch the enforced sum into the claim. -/
+def batchSum {O : Type} (name : String) (x : LigeritoProof → F256 → Queries → LM Unit)
+    (rest : Flow (Kind.type v) OpeningWire O) : Flow (Kind.type v) OpeningWire O :=
+  Flow.bind .live (.quaternary name .proof .sum .queries .live .live
+    fun (p : v.Proof) (e : F256) (q : Queries) (s : LState × Transcript) => after_ <$> go (x (ligeritoOf v p) e q) s)
+    #v[.proof,.sum,.queries,.live] rest
+
+/-- Level i+1 of the schedule. -/
+def levelsFlow (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (i : Nat) : Flow (Kind.type v) OpeningWire LevelCarry :=
+  let ext := remaining sch i - 4
+  let R := sch.levels.size - 1
+  let last : Flow (Kind.type v) OpeningWire LevelCarry :=
+    Flow.bind .levels (.binary "extend levels" .levels .lanes .levels
+      fun (ls : Array (Array F256)) (l : Lanes) => pure (ls.push l.1)) #v[.levels,.lanes] <|
+    .ret fun | .levels => .levels | .live => .live
+  Flow.bind .unit (.const "variables left" .unit
+    (if remaining sch i < 4 then throw "ligerito: split_dim < k" else pure ())) #v[] <|
+  lanesFlow v (fun _ => none) 4 (fun _ => false) <|
+  if i + 1 < R then
+    advance v "next level" (fun p => nextLevel p p.recursiveCaps[i+1]! (ext + 1) (i + 1)) <|
+    openLevel v ms (lvl sch (i+1)) (2 ^ (lvl sch (i+1)).lanes) Array.size (fun p => (ligeritoOf v p).recursiveCaps[i]!)
+      (fun p => p.recursiveProofs[i]!) <|
+    batchSum v "batch" (fun p e q => batch p e ext (i + 1) q) <|
+    Flow.bind .unit (.const "lanes left" .unit
+      (if ext + 1 < 4 then throw "ligerito: split_dim < lanes" else pure ())) #v[] last
+  else
+    advance v "last word" (fun p => finalWord p ext) <|
+    openLevel v ms (lvl sch R) (2 ^ (lvl sch R).lanes) Array.size (fun p => (ligeritoOf v p).recursiveCaps[i]!)
+      finalOpenings <|
+    batchSum v "batch last" (fun p e q => batchLast p e ext R q) last
+
+def levelWires (r : (Array (Array F256) × LState) × Transcript) : LevelCarry → Val (Kind.type v)
+  | .levels => ⟨.levels,r.1.1⟩
+  | .live => ⟨.live,after_ r⟩
+
+def levelReads : OpeningWire → LevelCarry ⊕ OpeningWire
+  | .levels => .inl .levels
+  | .live => .inl .live
+  | w => .inr w
+
+def levelCarry : LevelCarry → OpeningWire
+  | .levels => .levels
+  | .live => .live
+
+def levelLeaves : OpeningWire → Option LevelCarry
+  | .levels => some .levels
+  | .live => some .live
+  | _ => none
+
+theorem level_step (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (i : Nat) (p : v.Proof)
+    (r : (Array (Array F256) × LState) × Transcript) (x : OpeningWire → Val (Kind.type v)) (hp : x .proof = ⟨.proof,p⟩) :
+    Flow.eval (truth v) (levelsFlow v ms sch i) (Sum.elim (levelWires v r) x ∘ levelReads) =
+      levelWires v <$> go (levelRound ms sch (ligeritoOf v p) i r.1.1) (after_ r) := by
+  unfold levelsFlow levelRound fourLanes
+  evaluate [go_bind,go_demand]
+  refine bind_congr fun _ => ?_
+  rw [lanes_eval v (truth v) _ 4 _ _ p (after_ r) _ (by exact hp) (by rfl)]
+  refine bind_congr fun lanes => ?_
+  by_cases h : i + 1 < sch.levels.size - 1
+  all_goals
+    simp only [h,↓reduceIte,advance,openLevel,batchSum]
+    evaluate [Flow.eval_sub,go_bind,go_demand,go_pure,levelReads,Sum.elim_inr,hp,laneLeaves,laneWires]
+    refine bind_congr fun s => ?_
+    rw [queries_eval v ms _ _ _ p (after_ s) _ _ lanes.1.1 _ (by exact hp) (by rfl) (by rfl) (by rfl) (by rfl)]
+    evaluate [queriedLeaves,queried,levelReads,Sum.elim_inl,Sum.elim_inr,hp,laneLeaves,laneWires,levelWires]
+    refine bind_congr fun q => bind_congr fun b => ?_
+  · refine bind_congr fun _ => congrArg Except.ok ?_
+    funext w
+    cases w <;> rfl
+  · refine congrArg Except.ok ?_
+    funext w
+    cases w <;> rfl
+
+/-- The lanes a hidden level 0 adds to its rows, and those its sum folds. -/
+def Variant.rowLanes (lv : Level) : Nat := 2 ^ lv.lanes + match v.blinding with
+  | none => 0
+  | some _ => _root_.Flock.Zk.EXTRA_LANES
+
+def Variant.sumLanes (lv : Level) (row : Array F128) : Nat := match v.blinding with
+  | none => row.size
+  | some _ => 2 ^ lv.lanes
+
+theorem row_lanes (tPad r : Nat) (p : v.Proof) (lv : Level) :
+    2 ^ lv.lanes + extraLanes (v.hide tPad r p) = v.rowLanes lv := by
+  unfold extraLanes Variant.hide Variant.rowLanes
+  cases v.blinding <;> rfl
+
+theorem sum_lanes (tPad r : Nat) (p : v.Proof) (lv : Level) : foldedLanes (v.hide tPad r p) lv = v.sumLanes lv := by
+  funext row
+  unfold foldedLanes Variant.hide Variant.sumLanes
+  cases v.blinding <;> rfl
+
+/-- The opening of repetition r at the batched claim. -/
+def openingFlow (ms : MerkleScheme) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
+    Flow (Kind.type v) OpeningWire Unit :=
+  let lv := lvl sch.1 0
+  let hide := v.hide sch.2 r
+  Flow.bind .live (.binary "opening start" .proof .switched .live
+    fun (p : v.Proof) (sw : (F128 × Array Switched) × Transcript) =>
+      (fun t => (openingInit sw.1.1,t.2)) <$> (openingStart (hide p) sw.1.1 (v.inner p).cap (ligeritoOf v p)).run sw.2)
+    #v[.proof,.switched] <|
+  advance v "first sample" (fun p => firstSample p sch.1.n) <|
+  lanesFlow v hide sch.1.k0 (fun j => j + 1 == sch.1.k0) <|
+  advance v "next level" (fun p => nextLevel p p.recursiveCaps[0]! (remaining sch.1 0) 0) <|
+  openLevel v ms lv (v.rowLanes lv) (v.sumLanes lv) (fun p => (v.inner p).cap) (fun p => p.initialProof) <|
+  Flow.bind .sum (.quaternary "hidden lanes" .proof .lanes .queries .sum .sum
+    fun (p : v.Proof) (l : Lanes) (q : Queries) (e : F256) =>
+      pure (withHidden (hide p) lv (ligeritoOf v p).initialProof l.2 q e)) #v[.proof,.lanes,.queries,.sum] <|
+  batchSum v "batch" (fun p e q => batch p e (sch.1.n - sch.1.k0) 0 q) <|
+  Flow.bind .levels (.const "no levels" .levels (pure #[])) #v[] <|
+  Flow.rounds (n := sch.1.levels.size - 1) (fun i => levelsFlow v ms sch.1 i.val) levelReads levelCarry levelLeaves <|
+  Flow.bind .opened (.quinary "final check" .proof .switched .lanes .levels .live .opened
+    fun (p : v.Proof) (sw : (F128 × Array Switched) × Transcript) (l : Lanes) (ls : Array (Array F256))
+      (s : LState × Transcript) =>
+      (fun d => (d.1.1,d.2)) <$> go (settle sch.1 sw.1.1 (ligeritoOf v p) (basis sw.1.2) l ls) s)
+    #v[.proof,.switched,.lanes,.levels,.live] <|
+  .ret fun _ => .opened
+
+theorem openingFlow_eval (ms : MerkleScheme) (sch : _root_.Flock.Schedule × Nat) (r : Nat) (p : v.Proof)
+    (sw : (F128 × Array Switched) × Transcript) (x : OpeningWire → Val (Kind.type v))
+    (hp : x .proof = ⟨.proof,p⟩) (hs : x .switched = ⟨.switched,sw⟩) :
+    Flow.eval (truth v) (openingFlow v ms sch r) x =
+      (fun o _ => (⟨.opened,o⟩ : Val (Kind.type v))) <$>
+        (opening (v.hide sch.2 r p) ms sch.1 sw.1.1 (v.inner p).cap (ligeritoOf v p) (basis sw.1.2)).run sw.2 := by
+  unfold openingFlow opening
+  have body : ∀ (x : LM L0Rec) (s : LState) (t : Transcript),
+      ((fun r => r.1) <$> x.run s : TM L0Rec).run t = (fun d => (d.1.1,d.2)) <$> go x (s,t) := by
+    intro x s t
+    simp only [go,StateT.run_map]
+  rw [StateT.run_bind]
+  simp only [body]
+  unfold openingBody
+  simp only [go_bind,row_lanes,sum_lanes]
+  evaluate [advance,hp,hs]
+  refine bind_congr fun t => bind_congr fun s => ?_
+  refine (lanes_eval v (truth v) _ sch.1.k0 _ _ p (after_ s) _ (by exact hp) (by rfl)).trans ?_
+  refine bind_congr fun lanes => ?_
+  evaluate [openLevel,batchSum,Flow.eval_sub,laneLeaves,laneWires,hp]
+  refine bind_congr fun s => ?_
+  rw [queries_eval v ms _ _ _ p (after_ s) _ _ lanes.1.1 _ (by exact hp) (by rfl) (by rfl) (by rfl) (by rfl)]
+  evaluate [queriedLeaves,queried,laneLeaves,laneWires,hp]
+  refine bind_congr fun q => bind_congr fun b => ?_
+  refine (Flow.eval_rounds (truth v) (levelWires v)
+    (fun i r => go (levelRound ms sch.1 (ligeritoOf v p) i r.1.1) (after_ r)) _ _ _ _ _ _ ((#[],(after_ b).1),(after_ b).2)
+    (by funext w; cases w <;> rfl) (fun i r => by exact level_step v ms sch.1 _ p r _ hp)).trans ?_
+  rw [go_steps]
+  refine bind_congr fun ls => ?_
+  evaluate [levelLeaves,levelWires,queriedLeaves,queried,laneLeaves,laneWires,hp,hs]
+  rfl
+
+end Verity.Flock.Argument.Verifier

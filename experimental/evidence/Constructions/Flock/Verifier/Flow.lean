@@ -51,6 +51,12 @@ def quaternary (name : String) (a₁ a₂ a₃ a₄ b : K)
     let u ← (x 0).as a₁; let v ← (x 1).as a₂; let w ← (x 2).as a₃; let z ← (x 3).as a₄
     Sigma.mk b <$> f u v w z⟩
 
+def quinary (name : String) (a₁ a₂ a₃ a₄ a₅ b : K)
+    (f : ty a₁ → ty a₂ → ty a₃ → ty a₄ → ty a₅ → Except String (ty b)) : Step ty 5 :=
+  ⟨name,fun x => do
+    let u ← (x 0).as a₁; let v ← (x 1).as a₂; let w ← (x 2).as a₃; let y ← (x 3).as a₄; let z ← (x 4).as a₅
+    Sigma.mk b <$> f u v w y z⟩
+
 end Step
 end Kinds
 
@@ -58,7 +64,7 @@ theorem ok_bind {ε α β : Type} (a : α) (f : α → Except ε β) : (Except.o
 theorem error_bind {ε α β : Type} (e : ε) (f : α → Except ε β) : (Except.error e >>= f) = .error e := rfl
 
 section Arguments
-variable {α : Type} (a b c d : α)
+variable {α : Type} (a b c d e : α)
 @[simp] theorem get_one : (#v[a]).get 0 = a := rfl
 @[simp] theorem get_two_first : (#v[a,b]).get 0 = a := rfl
 @[simp] theorem get_two_second : (#v[a,b]).get 1 = b := rfl
@@ -69,6 +75,11 @@ variable {α : Type} (a b c d : α)
 @[simp] theorem get_four_second : (#v[a,b,c,d]).get 1 = b := rfl
 @[simp] theorem get_four_third : (#v[a,b,c,d]).get 2 = c := rfl
 @[simp] theorem get_four_fourth : (#v[a,b,c,d]).get 3 = d := rfl
+@[simp] theorem get_five_first : (#v[a,b,c,d,e]).get 0 = a := rfl
+@[simp] theorem get_five_second : (#v[a,b,c,d,e]).get 1 = b := rfl
+@[simp] theorem get_five_third : (#v[a,b,c,d,e]).get 2 = c := rfl
+@[simp] theorem get_five_fourth : (#v[a,b,c,d,e]).get 3 = d := rfl
+@[simp] theorem get_five_fifth : (#v[a,b,c,d,e]).get 4 = e := rfl
 end Arguments
 
 /-- A local computation: Core's dataflow over named steps. Every computation
@@ -187,9 +198,10 @@ theorem Flow.eval_choose [DecidableEq I] (truth : Val ty → Option Bool) (w tes
 /-- Rewrite a graph's evaluation to the sequence of its steps, down to the
     next loop or subgraph. The arguments are the wires' values. -/
 macro "evaluate" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
-  `(tactic| simp only [Flow.eval_bind,Flow.eval_ret,Step.const,Step.unary,Step.binary,Step.ternary,Step.quaternary,
+  `(tactic| simp only [Flow.eval_bind,Flow.eval_ret,Step.const,Step.unary,Step.binary,Step.ternary,Step.quaternary,Step.quinary,
     Function.comp_def,bound,Val.as_mk,get_one,get_two_first,get_two_second,get_three_first,get_three_second,
-    get_three_third,get_four_first,get_four_second,get_four_third,get_four_fourth,reduceCtorEq,↓reduceIte,
+    get_three_third,get_four_first,get_four_second,get_four_third,get_four_fourth,
+    get_five_first,get_five_second,get_five_third,get_five_fourth,get_five_fifth,reduceCtorEq,↓reduceIte,
     bind_assoc,pure_bind,map_eq_pure_bind,$args,*])
 
 /-- The names of the steps, in the order the graph lists them. -/

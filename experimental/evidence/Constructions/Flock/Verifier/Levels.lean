@@ -98,7 +98,7 @@ theorem queryLevel_eq (ms : MerkleScheme) (p : LigeritoProof) (lv : Level) (cap 
     (fold : Array F256) :
     queryLevel ms p lv cap opened.rows opened.siblings opened.salts fold =
       (fun r => (r.1.1,r.1.2,r.2)) <$> queries ms p lv cap opened (2 ^ lv.lanes) Array.size fold := by
-  unfold queryLevel queries drawQueries
+  unfold queryLevel queries drawQueries drawCoins
   simp only [bind_assoc,pure_bind,map_eq_pure_bind,rows_eq]
   refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ =>
     bind_congr fun coins => bind_congr fun _ => bind_congr fun _ => ?_
@@ -126,7 +126,7 @@ theorem levels_eq {α : Type} (done : LState → LM α) (ms : MerkleScheme) (sch
     have now : held sch p i levels = (remaining sch i,p.recursiveCaps[i]!,levels,(held sch p i levels).2.2.2) := by
       simp [held,show min i (sch.levels.size - 1 - 1) = i by omega]
     rw [now]
-    unfold levelRound fourLanes nextLevel finalWord batch batchLast lvl
+    unfold levelRound fourLanes nextLevel finalWord batch batchLast lvl finalOpenings
     rw [lanes_eq]
     simp only [lm_throw,lm_refuse,ite_bind,bind_assoc,pure_bind,map_eq_pure_bind,queryLevel_eq,
       queryLevel_eq ms p _ _ ⟨p.finalProof.rows,p.finalProof.siblings,p.finalProof.salts⟩]

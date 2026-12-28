@@ -1,5 +1,5 @@
 import evidence.Constructions.Flock.Verifier.Steps
-import evidence.Constructions.Flock.Verifier.SumcheckGraph
+import evidence.Constructions.Flock.Verifier.OpeningGraph
 
 /-! The verifier's decision as one Core dataflow, for plain and masked Flock:
     the frames, the record, the statement, the session's checks, one body
@@ -35,6 +35,15 @@ def sumcheckLeaves : RepWire → Option Settled
   | .transcript => some .transcript
   | _ => none
 
+/-- The opening reads the proof and the switched claims. -/
+def openingReads : OpeningWire → RepWire
+  | .switched => .switched
+  | _ => .proof
+
+def openingLeaves : RepWire → Option Unit
+  | .opened => some ()
+  | _ => none
+
 /-- Repetition r of the one table: decode its proof file, replay its coins
     through the sumchecks, the ring switch and the opening, and return the
     proof's root. -/
@@ -54,9 +63,8 @@ def rep (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (
   Flow.bind .switched (.ternary "ring switch" .claims .proof .transcript .switched
     fun (claims : Array Claim) (p : v.Proof) (t : Transcript) =>
     (ringSwitch st.m claims (v.inner p).ringSwitches).run t) #v[.claims,.proof,.transcript] <|
-  Flow.bind .opened (.binary "opening" .proof .switched .opened fun (p : v.Proof) (sw : (F128 × Array Switched) × Transcript) =>
-    (v.opening st sch r p sw.1).run sw.2) #v[.proof,.switched] <|
-  Flow.bind .transcript (.ternary "close" .proof .reduced .opened .transcript fun (p : v.Proof) (red : Reduced v.Value) (op : v.Opened × Transcript) =>
+  Flow.sub (openingFlow v st.merkle sch r) openingReads openingLeaves <|
+  Flow.bind .transcript (.ternary "close" .proof .reduced .opened .transcript fun (p : v.Proof) (red : Reduced v.Value) (op : _root_.Flock.Zk.L0Rec × Transcript) =>
     (·.2) <$> (v.close st sch.1 p red op.1).run op.2) #v[.proof,.reduced,.opened] <|
   Flow.bind .unit (.binary "consumed" .stream .transcript .unit (consumed spec r)) #v[.stream,.transcript] <|
   Flow.bind .cap (.binary "root" .proof .session .bytes (rootOk v spec r)) #v[.proof,.session] <|
@@ -114,6 +122,6 @@ def start (messages : List Rounds.Message) : Wire → Val (Kind.type v)
 
 /-- Core's evaluation of the decision's graph: ok, or the refusal. -/
 def decide (s : Setting) (messages : List Rounds.Message) : V Unit :=
-  (fun _ => ()) <$> Flow.eval (fun _ => none) (decision v s) (start v messages)
+  (fun _ => ()) <$> Flow.eval (truth v) (decision v s) (start v messages)
 
 end Verity.Flock.Argument.Verifier
