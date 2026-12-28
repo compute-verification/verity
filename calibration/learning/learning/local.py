@@ -10,7 +10,7 @@ from . import require
 
 
 def number(n):
-    """LocalComplexity.number, least significant bit first after subtracting one."""
+    """Program.number, least significant bit first after subtracting one."""
     require(n >= 0, "negative position or length")
     if not n:
         return "0"
@@ -24,16 +24,9 @@ def evaluate(bits, gates):
     wires = [0, 1, *map(int, bits)]
     for gate in gates:
         require(all(0 <= i < len(wires) for i in gate), "unavailable wire")
-        match [wires[i] for i in gate]:
-            case [a]:
-                value = a
-            case [a, b]:
-                value = 1 - a * b
-            case [test, yes, no]:
-                value = yes if test else no
-            case _:
-                raise ValueError("expected copy, NAND or select")
-        wires.append(value)
+        require(len(gate) == 2, "a NAND needs two wires")
+        a, b = gate
+        wires.append(1 - wires[a] * wires[b])
     return "".join(map(str, wires))
 
 
@@ -134,24 +127,34 @@ def optimum(length, candidates, c, k=None):
 
 
 def majority(groups):
-    """Fit one binary prediction per group. Third label chooses OR versus AND."""
+    """Fit one binary prediction per group. Compute ab OR c(a OR b) with six NANDs."""
     gates, predictions = [], []
     for i in range(groups):
         a = 2 + 3 * i
         first = 2 + 3 * groups + len(gates)
-        gates.extend(((a, a + 1, 0), (a, 1, a + 1), (a + 2, first + 1, first)))
-        predictions.append(first + 2)
+        b, c = a + 1, a + 2
+        gates.extend(
+            (
+                (a, b),
+                (a, a),
+                (b, b),
+                (first + 1, first + 2),
+                (c, first + 3),
+                (first, first + 4),
+            )
+        )
+        predictions.append(first + 5)
     return tuple(gates), tuple(predictions)
 
 
 def learn(labels):
-    """The learner sends its predictions, adding one copy per output."""
+    """Output references reuse the prediction wires."""
     require(
         labels and len(labels) % 3 == 0 and set(labels) <= {"0", "1"},
         "provide one or more triples of binary labels",
     )
     gates, predictions = majority(len(labels) // 3)
-    trace = evaluate(labels, gates + tuple((i,) for i in predictions))
+    trace = evaluate(labels, gates)
     errors = sum(trace[predictions[i // 3]] != y for i, y in enumerate(labels))
     return trace, dict(errors_before=labels.count("1"), errors_after=errors)
 
@@ -178,12 +181,10 @@ def programs(length):
             },
         },
     )
-    groups, extra = divmod(length - 2, 7)
+    groups, extra = divmod(length - 2, 9)
     if groups > 0 and not extra:
-        gates, predictions = majority(groups)
-        # The emitted trace includes the learner's output copies. F may
-        # reuse a prediction wire to emit both copies of its value.
-        refs = (*range(2 + 6 * groups), *predictions)
+        gates, _ = majority(groups)
+        refs = tuple(range(length))
         yield "replay", {**literal, "0": Leaf(3 * groups, ((0, refs),), gates)}
 
 
@@ -221,10 +222,10 @@ def main(argv):
         "--program", nargs="+", help="fixed F names (literal, repeat or replay)"
     )
     parser.add_argument(
-        "--c", type=int, nargs="+", default=[16, 18, 21], help="gate budgets per block"
+        "--c", type=int, nargs="+", default=[17, 20, 26], help="work budgets per block"
     )
     parser.add_argument(
-        "--k", type=int, nargs="+", default=[7], help="input bit caps for N only"
+        "--k", type=int, nargs="+", default=[8], help="input bit caps for N only"
     )
     args = parser.parse_args(argv)
     if min(args.c + args.k) < 0:
@@ -233,7 +234,7 @@ def main(argv):
     if args.trace is None:
         if args.length is not None:
             parser.error("--length is only for --trace")
-        choices = dict(programs(2 + 7 * (len(args.labels) // 3)))
+        choices = dict(programs(2 + 9 * (len(args.labels) // 3)))
         try:
             trace, task = learn(args.labels)
         except ValueError as error:

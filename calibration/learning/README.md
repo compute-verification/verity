@@ -10,9 +10,9 @@ From the repository root, with Python 3.12 alone, run
 python calibration/learning/run.py local
 ~~~
 
-The learner starts by predicting zero. It fits one constant prediction by majority vote on the labels `101`, reducing the training errors from two to one. Its entire trace has nine bits. In order these are two constants, three labels, the AND and OR of the first two labels, a selection by the third label and the emitted prediction. This example tests accounting. It measures no held-out improvement.
+The learner starts by predicting zero. It fits one constant prediction by majority vote on the labels `101`, reducing the training errors from two to one. Its trace `01101101101` contains two constants, three labels and the six NAND results for $ab \lor c(a \lor b)$. The prediction is the last wire. Emitting it adds no trace bit. This example tests accounting. It measures no held-out improvement.
 
-Fix a Boolean program $F$ before seeing the trace $\tau$. A block selects positions in $\tau$. Starting from scratch with input $x$, $F$ must emit both the positions and their correct values within $c$ gates. Cover every position at least once. The [definitions](../../experimental/security/Definitions/README.md#local-complexity-of-one-trace) give two separate optimizations.
+Fix a Boolean program $F$ before seeing the trace $\tau$. A block selects positions in $\tau$. Starting from scratch with input $x$, $F$ must emit both the positions and their correct values within $c$ units of work. Cover every position at least once. The [definitions](../../experimental/security/Definitions/README.md#local-complexity-of-one-trace) give two separate optimizations.
 
 | JSON field | Minimum over covers |
 |---|---|
@@ -21,22 +21,22 @@ Fix a Boolean program $F$ before seeing the trace $\tau$. A block selects positi
 
 A `null` means no cover meets that objective's constraints for this $F$. Every program has its own set of possible outputs. Keep the same $F$ for every block and for all runs compared under that program.
 
-With the default $k=7$, each entry below is the pair `(total_bits, blocks)`.
+With the default $k=8$, each entry below is the pair `(total_bits, blocks)`.
 
-| $F$ | $c=16$ | $c=18$ | $c=21$ |
+| $F$ | $c=17$ | $c=20$ | $c=26$ |
 |---|---|---|---|
-| `literal` | (13, 2) | (10, 2) | (10, 2) |
-| `replay` | (13, 2) | (13, 2) | (4, 1) |
+| `literal` | (15, 2) | (12, 2) | (12, 2) |
+| `replay` | (15, 2) | (15, 2) | (4, 1) |
 
-**Check the arithmetic.** Both default programs read one selector bit to emit the whole trace, or two to emit its first five or last four bits. Each selector bit costs one branch gate. The whole block emits eight bits for its starting position and length, then nine values.
+**Check the arithmetic.** Each NAND, conditional and emitted bit costs one unit. Input `0` selects the whole trace. Prefixes `10` and `11` select literal halves of six and five bits. The halves cost $8+7=15$ input bits in total. Emitting the whole trace takes 19 outputs, including eight bits for the starting position and length.
 
-* `literal` reads all nine values. The whole block takes ten input bits and eighteen gates. With $k=7$ it must use the two halves, even though the minimum total remains ten at $c=18$.
-* `replay` reads the three labels and computes the three selections. It can reuse the prediction wire when emitting the last bit. The whole block takes four input bits and twenty-one gates. At $c=18$ only the two literal halves fit, costing seven plus six input bits.
+* `literal` reads all eleven values after the selector. The whole block takes twelve input bits and $1+19=20$ units of work. At $k=8$ the block count still requires two halves.
+* `replay` reads the three labels after the selector and recomputes the six NANDs. The whole block takes four input bits and $1+6+19=26$ units of work. Below that budget only the literal halves can cover the trace.
 
 Change the number of groups of three labels, or sweep the programs and budgets. Each group gets a separate prediction. The output is one JSON object per setting.
 
 ~~~sh
-python calibration/learning/run.py local --labels 101001 --program literal replay --c 24 33 --k 5 7 12
+python calibration/learning/run.py local --labels 101001 --program literal replay --c 26 31 43 --k 7 12
 PYTHONPATH=calibration/learning python -m unittest discover -s tests/calibration/learning -p test_local.py
 ~~~
 
