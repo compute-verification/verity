@@ -1,5 +1,6 @@
 import verity.protocols.accounting.compute.PoUW
 import security.Proofs.Protocols.Execution
+import evidence.Proofs.Reference.Helpers
 import verity.protocols.Encoding
 import PouwPearlPlus.Protocol
 import Proofs.Constructions.Pouw.Coins
@@ -216,25 +217,6 @@ def Transcript.log (t : Transcript) (p v : Party) (i : Fin 5 → Nat) : Log :=
    .turn (i 2) v (some [t.ticket]) (some t.sample),
    .turn (i 3) p (some [t.salt, t.sample]) (some t.openings),
    .turn (i 4) v (some [t.declaration, t.salt, t.ticket, t.sample, t.openings]) (some [true])]
-
-/-- A numbered step's turn: it reads its arguments in the scope, and the rest runs in the scope with its reply appended. -/
-theorem played_step {a : Answers I} {i n : Nat} {O : Type} {op : Action I n} {args : Vector (Fin i) n}
-    {rest : Dataflow (Action I) WireFn (Fin (i + 1)) O} {x : Fin i → Option Message} {h : Log}
-    {y : O → Option Message} (ran : Played a (Dataflow.step op args rest) x h y) :
-    ∃ j tail, h = .turn j op.party ((List.ofFn (x ∘ args.get)).mapM id)
-        (answer a j op ((List.ofFn (x ∘ args.get)).mapM id)) :: tail ∧
-      Played a rest (fun k => if lt : k.val < i then x ⟨k.val, lt⟩
-        else answer a j op ((List.ofFn (x ∘ args.get)).mapM id)) tail y := by
-  obtain ⟨j, tail, rfl, r⟩ := Played.step.mp ran
-  refine ⟨j, tail, rfl, ?_⟩
-  have r := Played.rewire.mp r
-  have e : ((Sum.elim x fun _ => answer a j op ((List.ofFn (x ∘ args.get)).mapM id)) ∘ fun k : Fin (i + 1) =>
-      if lt : k.val < i then Sum.inl ⟨k.val, lt⟩ else Sum.inr ()) = fun k => if lt : k.val < i then x ⟨k.val, lt⟩
-        else answer a j op ((List.ofFn (x ∘ args.get)).mapM id) := by
-    funext k
-    simp only [Function.comp]
-    split <;> rfl
-  exact e ▸ r
 
 /-- **An accepted run of `Rounds.pouw` is its five messages**, against any prover: the salt and the sample are the
 verifier's own inputs at their widths, the ticket and the openings the prover's replies, and the test holds of them. -/

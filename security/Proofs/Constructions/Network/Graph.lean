@@ -1,6 +1,7 @@
 import NetworkVerifier.Records
 import verity.protocols.accounting.Attestation
 import security.Proofs.Protocols.Execution
+import evidence.Proofs.Reference.Helpers
 
 /-!
 # Network accounting: the records check as Core's graph
@@ -74,25 +75,6 @@ def attested (B : Boundary) (p : Params) (attester v : Party) (input : I atteste
 the report. -/
 def deliveries (attester v : Party) (d report : Message) (i j : Nat) : Log :=
   [.turn i attester (some []) (some report), .turn j v (some [d, report]) (some [true])]
-
-/-- A numbered step's turn: it reads its arguments in the scope, and the rest runs in the scope with its reply appended. -/
-theorem played_step {a : Answers I} {i n : Nat} {O : Type} {op : Action I n} {args : Vector (Fin i) n}
-    {rest : Dataflow (Action I) WireFn (Fin (i + 1)) O} {x : Fin i → Option Message} {h : Log}
-    {y : O → Option Message} (ran : Played a (Dataflow.step op args rest) x h y) :
-    ∃ j tail, h = .turn j op.party ((List.ofFn (x ∘ args.get)).mapM id)
-        (answer a j op ((List.ofFn (x ∘ args.get)).mapM id)) :: tail ∧
-      Played a rest (fun k => if lt : k.val < i then x ⟨k.val, lt⟩
-        else answer a j op ((List.ofFn (x ∘ args.get)).mapM id)) tail y := by
-  obtain ⟨j, tail, rfl, r⟩ := Played.step.mp ran
-  refine ⟨j, tail, rfl, ?_⟩
-  have r := Played.rewire.mp r
-  have e : ((Sum.elim x fun _ => answer a j op ((List.ofFn (x ∘ args.get)).mapM id)) ∘ fun k : Fin (i + 1) =>
-      if lt : k.val < i then Sum.inl ⟨k.val, lt⟩ else Sum.inr ()) = fun k => if lt : k.val < i then x ⟨k.val, lt⟩
-        else answer a j op ((List.ofFn (x ∘ args.get)).mapM id) := by
-    funext k
-    simp only [Function.comp]
-    split <;> rfl
-  exact e ▸ r
 
 /-- Where the report comes from: `observe` of the attester's input, or, where the adversary answers for the attester, any
 message. -/
