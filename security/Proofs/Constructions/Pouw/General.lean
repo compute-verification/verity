@@ -1,6 +1,7 @@
 import Proofs.Constructions.Pouw.Ordered
 import Proofs.Constructions.Pouw.Sample
 import Proofs.Constructions.Pouw.Salt
+import Proofs.Constructions.Pouw.Passes
 import Proofs.Constructions.Pouw.Numbers
 import evidence.Proofs.Reference.Play
 
@@ -328,5 +329,68 @@ theorem bytes?_challenge (b : ByteArray) : bytes? (challenge b) = some b := by
   cases b
   simp [ByteArray.emptyWithCapacity]
   rfl
+
+/-! ## The salt as a function of the declaration and the first challenge -/
+
+/-- **The salt of a version-2 record `w` and a first challenge's bytes `c`**: `declaredSalt` of the coins `c` decodes
+to; empty where `c` is not 224 bytes or `w`'s declared roots have no fold or no salt. No message of the prover enters. -/
+def challengeSalt (w : Lean.Json) (c : ByteArray) : ByteArray :=
+  ((Coins.ofChallenge? c).bind fun k => (declaredSalt k w).toOption).getD ByteArray.empty
+
+/-- **Pearl+ over both challenges, at the salt the declaration and the first challenge fix.** `sound_play_joint` for a
+declaration `d` whose record `w` states version 2, with the tiles' salt the function `challengeSalt w` of the first
+challenge's bytes in place of the run's own: for one strategy and one declaration fixed before either challenge, the
+probability is at most `DELTA + η` that the strategy has an accepted run `r` on the two challenges which leaves the
+tiles that are not good at `challengeSalt w` of the first challenge more than `epsilon` of the tickets, and which
+exhibits no collision: none among the strategy's openings (`Rewound`), none in checking the salt coin's openings
+(`CoinCollision`), no two passes' different fixed operands' roots with one salt (`SaltCollision`), no two passes'
+different sets of roots with one fold (`FoldCollision`). The run's own conditions stay inside the event: every pass
+states the operands it reads (`OperandsStated`), its tickets are not all zero, and its sample is within `η` of uniform
+(`SampleWithin`). `OneOperand` is no longer a condition: the record gives it. -/
+theorem sound_play_joint_declared (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ) {η : ℝ}
+    (hη : 0 ≤ η) (served : P.testInstance = false) {D : Declaration} {w : Lean.Json} (hd : select d = some D)
+    (hw : D.window = some w) (version : wVersion w = .ok W_VERSION) :
+    pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
+      ∃ r : AcceptedRun Boundary.bytes P select,
+        (Strategy.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
+        r.decoded.source = Properties.Spot.bytesOf cs.2 ∧
+        (∀ p ∈ r.passes, OperandsStated p) ∧ SampleWithin r.passes P.draws L η ∧
+        ticketTotal (tickets r.passes) ≠ 0 ∧
+        ¬ TicketShare r.passes
+          (badTiles (fun _ : Unit => _root_.Pouw.PearlPlus.Bridge.bytesNat (challengeSalt w (Properties.Spot.bytesOf cs.1)))
+            (runRoot r.passes) noOracle () r.passes
+            ((Strategy.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r).workload
+            ((Strategy.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r).trace)
+          (epsilon P.draws r.over DELTA) ∧
+        ¬ Rewound ((Strategy.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r) ∧
+        (∀ k, Coins.ofChallenge? (Properties.Spot.bytesOf cs.1) = some k →
+          (¬ ∃ p ∈ r.passes, ∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)) ∧
+            ¬ ∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∧
+        ¬ ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots) ≤ (DELTA : ℝ) + η := by
+  refine le_trans (_root_.Pouw.pr_mono ?_) (sound_play_joint (select := select) σ d L hη served)
+  rintro cs ⟨r, hr, hsrc, stated, uni, tick, hbad, hrew, hcol, hfold⟩
+  have hw' : r.declared.window = some w := by
+    have h := r.selected
+    rw [hr.1, hd] at h
+    cases h
+    exact hw
+  obtain ⟨k, hk, -⟩ := r.coins
+  have hk' : Coins.ofChallenge? (Properties.Spot.bytesOf cs.1) = some k := by
+    rw [hr.2.1, bytes?_challenge] at hk
+    simpa using hk
+  obtain ⟨c1, c2⟩ := hcol k hk'
+  have all := (r.salt_declared hk hw' version stated).resolve_right (by
+    rintro (h | h | h)
+    exacts [c1 h, c2 h, hfold h])
+  have h0 : r.passes[0]! ∈ r.passes := by
+    cases hp : r.passes with
+    | nil =>
+      rw [hp] at tick
+      exact absurd rfl tick
+    | cons a l => simp
+  have hs : challengeSalt w (Properties.Spot.bytesOf cs.1) = r.passes[0]!.salt := by
+    simp [challengeSalt, hk', (all _ h0).2, Except.toOption]
+  rw [hs] at hbad
+  exact ⟨r, hr, hsrc, r.oneOperand hw' version, uni, tick, hbad, hrew⟩
 
 end Verity.Constructions.Pouw
