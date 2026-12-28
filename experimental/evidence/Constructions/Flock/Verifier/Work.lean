@@ -117,17 +117,20 @@ theorem column_work (lay : _root_.Flock.Zk.PadLayout) (k : Nat) :
   simp only [columnFlow,pathFlow,work_bind,work_ret,work_rounds,work_same _ _ fun _ => level_work v _ _]
   omega
 
-/-- The inner proof: 21 steps, and its columns. -/
+/-- The inner proof: 24 steps, one a lane round, and its columns. -/
 theorem close_work (c : Closing v.Proof v.Value) (st : Setup) (sch : _root_.Flock.Schedule) :
-    workOf (closeFlow v c st sch) = 21 + _root_.Flock.Zk.Q*(7 + 4*innerDepth (c.layout st sch)) := by
-  simp only [closeFlow,split,work_bind,work_ret,work_rounds,work_same _ _ fun _ => column_work v _ _]
+    workOf (closeFlow v c st sch) =
+      24 + (c.layout st sch).k0 + _root_.Flock.Zk.Q*(7 + 4*innerDepth (c.layout st sch)) := by
+  have lane : ∀ lay j, workOf (laneRoundFlow v lay j) = 1 := fun lay j => by simp only [laneRoundFlow,work_bind,work_ret]
+  simp only [closeFlow,split,work_bind,work_ret,work_rounds,work_same _ _ fun _ => column_work v _ _,
+    work_same _ _ fun _ => lane _ _]
   omega
 
 /-- The steps that end a repetition. -/
 def endingWork (st : Setup) (sch : _root_.Flock.Schedule) : Nat :=
   match v.closing with
   | none => 0
-  | some c => 21 + _root_.Flock.Zk.Q*(7 + 4*innerDepth (c.layout st sch))
+  | some c => 24 + (c.layout st sch).k0 + _root_.Flock.Zk.Q*(7 + 4*innerDepth (c.layout st sch))
 
 theorem ending_work {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest : Flow (Kind.type v) RepWire O) :
     workOf (ending v st sch rest) = endingWork v st sch + workOf rest := by

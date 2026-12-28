@@ -1,20 +1,22 @@
 import evidence.Constructions.Flock.Verifier.Inner
+import evidence.Constructions.Flock.Verifier.LanePhase
 import evidence.Constructions.Flock.Verifier.MerkleCheck
 import evidence.Constructions.Flock.Verifier.SumcheckGraph
 
-/-! The inner proof as a Core dataflow. Its columns are a loop, and a
-    column climbs the path a Merkle query climbs. -/
+/-! The inner proof as a Core dataflow, after level 0's lane phase. The lane
+    rounds and the columns are loops, and a column climbs the path a Merkle
+    query climbs. -/
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock
 open _root_.Flock.Transcript
-open _root_.Flock.Zk (Lin PadLayout InnerProof L0Rec Q)
+open _root_.Flock.Zk (Lin Lin2 PadLayout InnerProof L0Rec Q)
 open Verity.Local
 
 variable (v : Variant)
 
 inductive InnerWire where
-  | proof | reduced | opened | transcript | inner | forms | unit | drawn | eps | gammas | form | beta | words | positions
+  | proof | reduced | opened | transcript | lane | inner | forms | unit | drawn | eps | gammas | form | beta | words | positions
   deriving DecidableEq
 
 /-- Column k: its position and values, the codeword's equation, its path. -/
@@ -38,13 +40,36 @@ def columnReads : QueryWire → Empty ⊕ InnerWire
   | .positions => .inr .positions
   | _ => .inr .unit
 
+/-- Lane round j. -/
+def laneRoundFlow (lay : PadLayout) (j : Nat) : Flow (Kind.type v) InnerWire Unit :=
+  Flow.bind .lane (.ternary "lane round" .proof .opened .lane .lane
+    fun (p : v.Proof) (o : L0Rec × Transcript) (claim : Lin2) =>
+      pure (laneRound lay j (v.inner p).ligerito.messages[j]! o.1.challenges[j]! claim)) #v[.proof,.opened,.lane] <|
+  .ret fun _ => .lane
+
+def laneReads : InnerWire → Unit ⊕ InnerWire
+  | .lane => .inl ()
+  | w => .inr w
+
+def laneLeaves : InnerWire → Option Unit
+  | .lane => some ()
+  | _ => none
+
 /-- The constraints, then the inner proof that they hold. -/
 def closeFlow (c : Closing v.Proof v.Value) (st : Setup) (sch : _root_.Flock.Schedule) :
     Flow (Kind.type v) InnerWire Unit :=
   let lay := c.layout st sch
-  Flow.bind .forms (.ternary "constraints" .proof .reduced .opened .forms
-    fun (p : v.Proof) (r : Reduced v.Value) (o : L0Rec × Transcript) => c.constraints st sch p r o.1)
-    #v[.proof,.reduced,.opened] <|
+  Flow.bind .unit (.binary "lane record" .proof .opened .unit fun (p : v.Proof) (o : L0Rec × Transcript) =>
+    laneShape lay o.1 (v.inner p).ligerito) #v[.proof,.opened] <|
+  Flow.bind .lane (.binary "lane claim" .proof .opened .lane fun (p : v.Proof) (o : L0Rec × Transcript) =>
+    pure (laneClaim lay o.1 (v.inner p).ligerito)) #v[.proof,.opened] <|
+  Flow.rounds (n := lay.k0) (fun j => laneRoundFlow v lay j.val) laneReads (fun _ => .lane) laneLeaves <|
+  Flow.bind .forms (.ternary "lane end" .proof .opened .lane .forms
+    fun (p : v.Proof) (o : L0Rec × Transcript) (claim : Lin2) => pure (laneEnd lay o.1 (c.level0 p) claim))
+    #v[.proof,.opened,.lane] <|
+  Flow.bind .forms (.ternary "constraints" .proof .reduced .forms .forms
+    fun (p : v.Proof) (r : Reduced v.Value) (lanes : Array (String × Lin)) => pure (c.constraints st sch p r ++ lanes))
+    #v[.proof,.reduced,.forms] <|
   Flow.bind .inner (.unary "inner proof" .proof .inner fun (p : v.Proof) => pure (c.inner p)) #v[.proof] <|
   Flow.bind .unit (.unary "inner shape" .inner .unit (innerShape lay)) #v[.inner] <|
   Flow.bind .drawn (.binary "sacrifice coin" .proof .transcript .drawnElement fun (p : v.Proof) (t : Transcript) =>
@@ -104,9 +129,17 @@ theorem closeFlow_eval (c : Closing v.Proof v.Value) (closing : v.closing = some
     Flow.eval (truth v) (closeFlow v c st sch) x =
       (fun d _ => (⟨.transcript,d.2⟩ : Val (Kind.type v))) <$> (v.close st sch p r o.1).run t := by
   unfold Variant.close
-  simp only [closing,verifyInner_eq,innerProof]
+  simp only [closing,verifyInner_eq,innerProof,ligeritoConstraints_eq,lanePhase]
   evaluate [closeFlow,split,hp,hr,ho,ht,StateT.run_bind,steps_run,lift_run]
-  refine bind_congr fun cs => bind_congr fun _ => bind_congr fun eps => bind_congr fun gammas => bind_congr fun beta =>
+  refine bind_congr fun _ => ?_
+  rw [Flow.eval_rounds (truth v) (fun (claim : Lin2) (_ : Unit) => (⟨.lane,claim⟩ : Val (Kind.type v)))
+    (fun j claim => pure (laneRound (c.layout st sch) j (v.inner p).ligerito.messages[j]! o.1.challenges[j]! claim))
+    _ _ _ _ _ _ (laneClaim (c.layout st sch) o.1 (v.inner p).ligerito) (by rfl)
+    (fun j claim => by
+      evaluate [laneRoundFlow,laneReads,Sum.elim_inl,Sum.elim_inr,hp,ho]
+      rfl)]
+  evaluate [laneLeaves,split,hp,hr,ho,ht,StateT.run_bind,steps_run,lift_run]
+  refine bind_congr fun _ => bind_congr fun _ => bind_congr fun eps => bind_congr fun gammas => bind_congr fun beta =>
     bind_congr fun _ => bind_congr fun ws => bind_congr fun _ => bind_congr fun _ => ?_
   let step : Nat → Unit → V Unit := fun k _ => columnCheck (c.layout st sch) (c.inner p) beta.1 (columns (c.layout st sch) ws.1) k
   have still := steps_map (m := V) (fun u : Unit => (u,ws.2)) Q () step
