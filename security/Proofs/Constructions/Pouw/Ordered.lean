@@ -16,6 +16,16 @@ open Rounds Rounds.Execution
 
 variable {I : Inputs}
 
+/-- In an indexed log of Pearl+'s five turns, the ticket's turn is the prover's first and the openings' its second. -/
+theorem turns_of_indexed {p v : Party} (hv : v ≠ p) {h : Log} (ok : Rounds.Execution.Indexed h) (t : Transcript)
+    (i : Fin 5 → ℕ) (e : h = t.log p v i) : i 1 = 0 ∧ i 3 = 1 := by
+  subst e
+  have hvp : (v == p) = false := beq_eq_false_iff_ne.mpr hv
+  have h1 := ok 1 (i 1) p _ _ rfl
+  have h3 := ok 3 (i 3) p _ _ rfl
+  simp [Transcript.log, nextTurn, hvp] at h1 h3
+  exact ⟨h1, h3⟩
+
 /-- In an indexed log of Pearl+'s five turns, the ticket's turn is the prover's first and the openings' is not. -/
 theorem ordered_of_indexed {p v : Party} (hv : v ≠ p) {h : Log} (ok : Rounds.Execution.Indexed h) (t : Transcript) (i : Fin 5 → ℕ)
     (e : h = t.log p v i) : i 1 = 0 ∧ i 3 ≠ 0 := by

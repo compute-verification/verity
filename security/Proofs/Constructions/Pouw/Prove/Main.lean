@@ -5,7 +5,7 @@ import Proofs.Constructions.Pouw.Prove.Play
 
 The deployed check evaluated on the prover's bytes, not a kernel proof. From `security/Proofs`:
 
-    lake exe pearl-prove K DRAWS [graph] [record] [wrong]
+    lake exe pearl-prove K DRAWS [graph] [record] [wrong] [challenge=HEX]
 
 K is the call's depth: 1,024 or more, or 256, the one lesser depth the served scheme takes.
 -/
@@ -34,6 +34,13 @@ def timed {α : Type} (label : String) (x : Unit → Except String α) : IO α :
 
 def main (args : List String) : IO Unit := do
   let k := (args[0]?.bind (·.toNat?)).getD 1024
+  let challenge : ByteArray := match args.find? (·.startsWith "challenge=") with
+    | some a =>
+      let given := (a.splitOn "=")[1]?.getD ""
+      match PouwCommit.pyFromHex given with
+      | .ok b => if b.size == CHALLENGE_BYTES then b else FlockSoundness.Randomness.stream given.toUTF8 [] CHALLENGE_BYTES
+      | .error _ => FlockSoundness.Randomness.stream given.toUTF8 [] CHALLENGE_BYTES
+    | none => challenge
   let draws := (args[1]?.bind (·.toNat?)).getD 1
   let d : Declared := { draws }
   let one ← timed "workload" fun _ => workload 16 k 64

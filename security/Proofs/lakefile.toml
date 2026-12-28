@@ -66,7 +66,7 @@ globs = ["evidence.Constructions.Flock.Statement", "evidence.Constructions.Flock
   "evidence.Constructions.Flock.Rounds", "evidence.Constructions.Flock.Session", "evidence.Constructions.Subset",
   "evidence.Constructions.Flock.Spot", "evidence.Constructions.Flock.Reading", "evidence.Constructions.Flock.Binding",
   "evidence.Constructions.Flock.Challenge", "evidence.Constructions.Flock.Zk",
-  "evidence.Constructions.Flock.Inlined"]
+  "evidence.Constructions.Flock.Inlined", "evidence.Proofs.Reference.Play"]
 
 [[lean_lib]]
 name = "Proofs"
@@ -85,7 +85,7 @@ roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "
   "Proofs.Flock.Argument.Masked.Final.L0",
   "Proofs.Flock.Argument.Masked.Final.Pads",
   "Proofs.Flock.Argument.Masked.Shvzk",
-  "Proofs.Constructions", "Proofs.Constructions.Merkle", "Proofs.Constructions.Policy", "Proofs.Constructions.Registration", "Proofs.Constructions.Pous", "Proofs.Constructions.Pouw", "Proofs.Constructions.Pouw.Salt", "Proofs.Constructions.Pouw.Sample", "Proofs.Constructions.Pouw.Ordered", "Proofs.Constructions.Pouw.Prove.Play", "Proofs.Constructions.Pouw.Prove.Recorded", "Proofs.Constructions.Poub", "Proofs.Constructions.Network", "Proofs.Constructions.Wipe",
+  "Proofs.Constructions", "Proofs.Constructions.Merkle", "Proofs.Constructions.Policy", "Proofs.Constructions.Registration", "Proofs.Constructions.Pous", "Proofs.Constructions.Pouw", "Proofs.Constructions.Pouw.Salt", "Proofs.Constructions.Pouw.Sample", "Proofs.Constructions.Pouw.Ordered", "Proofs.Constructions.Pouw.General", "Proofs.Constructions.Pouw.Prove.Play", "Proofs.Constructions.Pouw.Prove.Recorded", "Proofs.Constructions.Poub", "Proofs.Constructions.Network", "Proofs.Constructions.Wipe",
   "Proofs.ResourceAccounting", "Proofs.Poub", "Proofs.Compose", "Proofs.Registration",
   "Proofs.Hash", "Proofs.Spot", "Proofs.WeightSecurity", "Proofs.Model", "Proofs.System",
   "Proofs.Flock.SpotFlock.AddressFacts.Row", "Proofs.Flock.SpotFlock.AddressFacts.RowRead",

@@ -44,6 +44,8 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 * `Salt.lean` (a root of its own, not imported here): the first challenge is the salt coin's randomness, and an accepted
   run's salt is a function of it and the fixed operands' root (`AcceptedRun.salt_tied`, `sound_tied`).
 * `Sample.lean` (a root of its own): the second challenge, `SampleUniform` and `sound_of_sampleUniform`.
+* `General.lean` (a root of its own): every prover of Core's execution (`Rounds.Execution.Strategy`) is a Pearl+
+  `Strategy` on `pearl` (`Strategy.ofGeneral`, `runs_of_general`), and `sound_play`, the bound for all of them.
 * `Ordered.lean` (a root of its own): an accepted run of the graph under Core's `play` against a strategy is one of the
   strategy's runs (`Strategy.runs_of_play`).
 * `Example.lean`: the test instance under the check, by evaluation, and `sound_credit_of_ticketFirst`'s hypotheses met
@@ -81,6 +83,10 @@ Headlines:
   probability at most `DELTA`, or two of the strategy's openings collide (`Rewound`). It takes `OneOperand`, which a
   window record at version 2 in the declaration gives (`AcceptedRun.oneOperand`), and no premise on the ticket. It holds
   at each salt; how the ticket varies with the salt does not enter.
+* `sound_play`: **the statement for Core.** For every general strategy, declaration and first challenge: over a
+  uniform second challenge, Core's `play` of the strategy's own answers accepts and leaves the tiles that are not good
+  at the challenge's salt more than `epsilon` of the tickets with probability at most `DELTA`, or `Rewound`, or
+  `CoinCollision`; under `SampleUniform`.
 * `sound_tied`: `sound` with the salt `Coins.saltAt` of the first challenge and the passes' fixed operands' root, or a
   collision among the messages hashed in checking the salt coin's openings (`CoinCollision`).
 * `sound_of_sampleUniform`: `sound` over a uniform second challenge of `L` bytes, under `SampleUniform`.
