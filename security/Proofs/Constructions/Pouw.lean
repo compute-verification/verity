@@ -39,6 +39,9 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 * `Caught.lean`: the tiles that are not good hold at most the published ε of the tickets (`ticketShare_answers`).
 * `Strategy.lean`: one prover across the challenges (`Strategy`), that its runs at one salt share the ticket
   (`Strategy.ticketFirst`), the good tiles (`Strategy.good`) and `sound`.
+* `Salt.lean` (a root of its own, not imported here): the first challenge is the coins' randomness, and an accepted
+  run's salt is a function of it and the fixed operands' root (`AcceptedRun.salt_tied`, `sound_tied`).
+* `Sample.lean` (a root of its own): the second challenge, `SampleUniform` and `sound_of_sampleUniform`.
 * `Example.lean`: an honest run of the graph, accepted by evaluation, and `sound_credit_of_ticketFirst`'s hypotheses met
   together.
 
@@ -74,6 +77,9 @@ Headlines:
   probability at most `DELTA`, or two of the strategy's openings collide (`Rewound`). It takes `OneOperand`, which a
   window record at version 2 in the declaration gives (`AcceptedRun.oneOperand`), and no premise on the ticket. It holds
   at each salt; how the ticket varies with the salt does not enter.
+* `sound_tied`: `sound` with the salt `Coins.saltAt` of the first challenge and the passes' fixed operands' root, or a
+  collision among the messages hashed in checking the salt coin's openings (`CoinCollision`).
+* `sound_of_sampleUniform`: `sound` over a uniform second challenge of `L` bytes, under `SampleUniform`.
 * `sound_credit`: the scalar summary of `sound`, the bound on the published number (`CreditClaim`).
 
 Two forms of the bound. `published_good` takes a trace τ behind the roots as given (`Committed`). `published_answers` needs
@@ -106,8 +112,8 @@ doesn't tie the game's count of tiles over the bound to the verifier's.
 | the passes are one across the samples | `published_answers`, `published_runs` | for the lists, by the run's order: `RUN` before `SAMPLE_FLIP`; that it makes the decoded passes equal is not a theorem. For the graph, proved from one ticket (`TicketFirst.passes`) |
 | `TicketFirst`: one prover's ticket is one across the samples | `sound_credit_of_ticketFirst` | proved of a `Strategy`'s runs at one declaration and salt (`Strategy.ticketFirst`), so `sound` takes none |
 | the log numbers the prover's turns as the interpreter does | `Strategy.runs_of_ordered` | conditional: `Played` holds a turn's index to nothing |
-| the salt is the challenge's | `sound`, at `runSalt` | open: see "The salt and the sample" |
-| the sample message's SHA-512 streams number a uniform sample | from the graph's sample to `sound`'s | conditional: the model (`coinStreams`) |
+| the salt is the first challenge's | `sound_tied` | proved (`AcceptedRun.salt_tied`), but for a collision in the coin tree (`CoinCollision`); that the fixed operands' root is the declaration's is not proved: see "The challenges" |
+| `SampleUniform`: a uniform source's key numbers a uniform sample | `sound_of_sampleUniform` | conditional: the model, that the key's SHA-512 streams are uniform bytes; the step from those to tickets is proved (`coinBytesGiveUniformTickets`). No witness: it is exact of no concrete hash |
 | the run's SHA-512 streams number a uniform sample (`coinStreams`) | `published_*_coins`; `published_runs`, `published_answers` over the sample | conditional: the model, and the only step from the run to it |
 | `CostAssumption`: TT_OUT(1/400) per tile, rev1 | `published_cost` | conditional, **reported refuted** |
 | `AdmissibleForms`: admissible words never overflow | an honest prover, for `accept_of_tiles` | open |
@@ -142,27 +148,51 @@ accepted run with `Committed` exists is `honest_committed`, from the open `Hones
 | the window package, `PouwWindow` | no protocol of its own: H1's checks read it, and Pearl+'s rounds take its coin labels (`SALT`, `DRAW`) and epoch rule | as the execution phase's record, Pearl+'s W tie (`tieOf`) | properties in `Properties/Pouw.lean`, no guarantee |
 | the commitment package, `PouwCommit` | not a check: Pearl+ and H1 both call it | not superseded | `Properties.Pouw.Commit`, of its functions |
 
-## The salt and the sample
+## The challenges
 
-The graph's salt message is the epoch's coin commitment (`Boundary.bytes.coins`), not the coin. The coin's opening is in
-the ticket's manifests. A pass's salt is the stream of the opened coin keyed by the commitment's epoch and root and the
-fixed operands' root (`PouwCommit.saltOf`), once the coin opens against the commitment at the salt's label
-(`PouwCommit.coinReason`, in `load`). So the salt is one for a commitment and a fixed operands' root, but for a collision
-in the coin's tree, and with a window record at version 2 the fixed operands' root is the declaration's. What no check
-establishes:
+**The first challenge is the coins.** `Boundary.bytes` reads the first message as the verifier's 448 uniform bytes for
+epoch 0's coins, in the order the deployed in-process challenger reads them (`verifier/coins.py:140`: for the salt coin
+then the sampling coin, 32 bytes of coin and 192 of hiding), and derives the coin commitment the check reads
+(`Coins.commitment`). The prover, holding the challenge, forms the salt coin's opening its manifests carry
+(`Coins.opening`, accepted by `coinReason`: `Coins.opens`). **This changes the protocol's boundary: the challenge
+reveals both coins**, where the deployed challenger publishes the commitment and opens the salt coin later. The check
+and the bytes a prover sends are the deployed ones. Revealing the sampling coin is harmless here: with no coin record
+held and no verdict of record, the sample's source is the input's (`Check.lean:140`), its key `drawKey` of that source
+(`Check.lean:149`), and `PouwCommit.drawCoin` is not called.
 
-* that the coin was opened after the fixed operands' root: `coinReason` compares the opening's `after` field, which the
-  coin's leaf does not bind, with the root the same manifest states. For a live session it is the ledger's signed open
-  (`liveSaltReason`), which the command line runs and `check` does not;
-* with no window record at version 2, that the fixed operands' root precedes the coin: a prover holding the coin picks
-  the root, so the salt;
-* in the graph, that the challenge is a commitment to a uniform coin the prover did not hold at the declaration, and a
-  turn at which the coin is opened. Uniform bits decode as no commitment, so `pearl Boundary.bytes` accepts no run on a
-  uniform challenge.
+**The salt is tied** (`AcceptedRun.salt_tied`). `load` requires the manifest's salt to be `epochSalt` of an opening
+against the commitment after the pass's fixed operands' root (`Load.lean:283`; `load_salt`), and a commitment opens to one
+salt coin but for a collision (`coinBinding`). So every pass's salt is `Coins.saltAt` of the challenge and the pass's
+fixed operands' root, and the passes share it (`Check.lean:162`).
 
-The sample message is the source of the sample's key (`drawKey`, on the run's commitment), whose SHA-512 streams number
-the tickets (`draw`). `sound` is over uniform tickets; the step from uniform source bytes to them is the model
-assumption `coinStreams`, and enters once, between the graph's sample and `sound`'s probability.
+**The second challenge is the sample's source**, independent of the first: Core's two challenges suffice. `sound` is
+over uniform tickets; `SampleUniform` is the step from a uniform source to them, and `sound_of_sampleUniform` its use.
+
+What no check establishes:
+
+* **The opening's `after` is bound by nothing.** `coinReason` compares `o.after` with the root the same manifest states
+  (`PouwCommit/Coins.lean:99`), and the coin's leaf is of the coin and its hiding bytes alone (`leafValue`,
+  `PouwCommit/Coins.lean:42`). For a live session the order is the ledger's signed open (`liveSaltReason`), which the
+  command line runs and `check` does not.
+* **With no window record at version 2 the prover picks the salt.** The fixed operands' root is the manifest's
+  (`Load.lean:248`, `Load.lean:279`), stated after the challenge, and a version-1 record ties no fixed operand
+  (`Tie.lean:168`, `tieEntries` with `weights := false`). `sound_tied` then holds at a salt the prover chose among as many
+  as it can commit operands.
+* **A window record at version 2 cannot precede the salt as a whole.** `tieOf` requires W to register, for every call,
+  entries whose `domain` hashes the salt and whose `root` is the ticket's (`Tie.lean:140`, `Tie.lean:141`). Only its
+  header and its `pearl-b/` entries are free of the salt. With W read from the declaration, as `Declaration.window` is,
+  an accepted run with a call needs a declaration that guessed the salt: **`sound` on a declaration with a version-2
+  record has no honest witness**, and `AcceptedRun.oneOperand` is used at none. The repair is at the boundary: the
+  declaration carries W's header and `pearl-b/` entries, the ticket the call entries, and the boundary assembles the W
+  the check reads. It is not made here.
+* **That the fixed operands' root is the declaration's is not proved.** A pass's root folds the operands its own calls
+  read (`Load.lean:277`); `tieOf` holds the union of the passes' operands to W's `pearl-b/` entries (`Tie.lean:170`); and
+  the passes share the salt (`Check.lean:162`), each keyed by its own root. So every pass reads all of W's operands unless
+  two salts' streams or two folds of roots collide. The lemma that would make the salt a function of the declaration and
+  the challenge alone: *for every input `i`, plan `pl`, record `w` and pass `p`, if `plan i = .ok pl`, `i.tie = some w`,
+  `wVersion w = .ok W_VERSION` and `p ∈ pl.passes`, then `p.weightsRoot` is `PouwCommit.weightsRoot` of the pairs
+  (operand, root) of `w`'s `pearl-b/` entries, or such a collision exists*. Its caller would be `sound_tied`, at
+  `p.weightsRoot`. For one pass no collision enters.
 
 ## What the prover chooses
 
@@ -194,9 +224,10 @@ What Core's language lacks for Pearl+:
   is the evidence: stated of functions of the delivered messages it is three lines, and `Strategy.runs_of_ordered` must
   take the numbering of the log as a premise to reach `Played`;
 * a coin committed before a message and opened after it: the deployed salt is the opening of the epoch's coin commitment
-  at the fixed operands' root, so `Boundary.bytes` reads the salt's message as that commitment, and `Action.challenge`'s
-  uniform bits are not the salt itself;
-* a challenge that is not uniform bits: the sample is tickets drawn by SHA-512 streams of the coin (`coinStreams`);
+  at the fixed operands' root. `Boundary.bytes` instead reads the challenge as the coins themselves, so the prover holds
+  the salt coin before it states the fixed operands' root;
+* a challenge that is not uniform bits: the sample is tickets drawn by SHA-512 streams of the source's key
+  (`SampleUniform`);
 * a result beside the verdict bit: the check publishes a number and ε, and `Rounds.pouw`'s test returns one bit;
 * positions fixed by the prover: `Rounds.computeAccounting` takes the positions with the sampling table, before the run,
   and Pearl+'s tiles and tickets are the ticket's;
