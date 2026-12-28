@@ -44,6 +44,8 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 * `Salt.lean` (a root of its own, not imported here): the first challenge is the salt coin's randomness, and an accepted
   run's salt is a function of it and the fixed operands' root (`AcceptedRun.salt_tied`, `sound_tied`).
 * `Sample.lean` (a root of its own): the second challenge, `SampleUniform` and `sound_of_sampleUniform`.
+* `Ordered.lean` (a root of its own): an accepted run of the graph under Core's `play` against a strategy is one of the
+  strategy's runs (`Strategy.runs_of_play`).
 * `Example.lean`: the test instance under the check, by evaluation, and `sound_credit_of_ticketFirst`'s hypotheses met
   together.
 
@@ -94,8 +96,7 @@ What each headline for the graph rests on, by kind:
   `CoinCollision` (the salt coin's openings) in `salt_tied` and `sound_tied`;
 * an idealized primitive: `SampleUniform`, in `sound_of_sampleUniform` alone; `sound` itself is over uniform tickets;
 * a lemma about the deployed check not proved here, taken as a named hypothesis: `WeightsDeclared`, in
-  `sound_of_weightsDeclared`, evaluated on the honest run with its record by `pearl-prove`; and the numbering of the
-  log's turns, in `Strategy.runs_of_ordered`;
+  `sound_of_weightsDeclared`, evaluated on the honest run with its record by `pearl-prove`;
 * a conjecture on the cost of computations: none is stated here;
 * a restriction on the prover's computation: none. `sound` is for every `Strategy`.
 
@@ -128,7 +129,7 @@ doesn't tie the game's count of tiles over the bound to the verifier's.
 | binding before the coins: the gap between `opened_good` and `published_good` | `published_good`, `published_cost`, as `Committed` | a break is an explicit witness in `published_answers`, `published_runs` (`Rewound`); else only `committed_or_unbound`: `Committed`, or an explicit collision of chosen openings |
 | the passes are one across the samples | `published_answers`, `published_runs` | for the lists, by the run's order: `RUN` before `SAMPLE_FLIP`; that it makes the decoded passes equal is not a theorem. For the graph, proved from one ticket (`TicketFirst.passes`) |
 | `TicketFirst`: one prover's ticket is one across the samples | `sound_credit_of_ticketFirst` | proved of a `Strategy`'s runs at one declaration and salt (`Strategy.ticketFirst`), so `sound` takes none |
-| the log numbers the prover's turns as the interpreter does | `Strategy.runs_of_ordered` | conditional: `Played` holds a turn's index to nothing |
+| the log numbers the prover's turns as the interpreter does | `Strategy.runs_of_ordered` | proved of `play` (`Strategy.runs_of_play`, `Ordered.lean`, from Core's `play_indexed`); `Played` alone holds a turn's index to nothing |
 | the salt is the first challenge's | `sound_tied` | proved (`AcceptedRun.salt_tied`), but for a collision in the coin tree (`CoinCollision`); that the fixed operands' root is the declaration's is not proved: see "The challenges" |
 | `SampleUniform`: a uniform source's key numbers a uniform sample | `sound_of_sampleUniform` | conditional: the model, that the key's SHA-512 streams are uniform bytes; the step from those to tickets is proved (`coinBytesGiveUniformTickets`). No witness: it is exact of no concrete hash |
 | the run's SHA-512 streams number a uniform sample (`coinStreams`) | `published_*_coins`; `published_runs`, `published_answers` over the sample | conditional: the model, and the only step from the run to it |
