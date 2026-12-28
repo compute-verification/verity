@@ -385,7 +385,8 @@ theorem run_short (M : Fin (N*n) → Fin Q) (ys : List (Pass R Z D)) (lens : ys.
     whole on the credited pairs (`whole`), and a decode call away from the pair's word is answered by a
     function fixed outside the count; error (R+1)·2^-s a pass. Idealized primitive, H a random
     function: R/D for its digests and R·P·(2^a + R)/Z for its seeds, a pass; in a pass the device's
-    calls at an earlier pass's seed are answered by H0, fixed outside the count (`Open`, `OtherSeeds`).
+    calls at an earlier pass's seed are answered by H0, fixed outside the count (`headline_charged`: the
+    count for a device answered there by the run's H, each such call a load).
     No assumption: the sample, error (1 − (e+1)/R)^samples·(1 + R^samples/coins) a pass. A break
     returned: a collision of the commitment opened. On the data, `fixed`: in each pass, what a decode
     of a pair of `opens` returns does not vary over the family; `under_rules` derives it, and `whole`,
