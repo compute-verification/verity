@@ -437,12 +437,46 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
     rw [this] at free
     cases free
 
+/-- At a seed of pass p that no earlier pass has, the run's H is pass p's. ONE execution. -/
+theorem hashRun_first {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st) (c : Fin Z × Fin Q)
+    {i : Fin R} (own : st.z i = c.1) (before : ∀ q st', q < p → sts[q]? = some st' → ∀ j, st'.z j ≠ c.1) :
+    hashRun M H0 passes sts slots c = hashOf st.dev st.z H0 (upTo passes p) slots (M,st.v) c := by
+  obtain ⟨ltp,eq⟩ := List.getElem?_eq_some_iff.mp at_
+  have pass : (sts.findIdx fun st' => (List.finRange R).any fun i' => st'.z i' == c.1) = p := by
+    refine (List.findIdx_eq ltp).mpr ⟨?_,fun q ltq => ?_⟩
+    · rw [eq]; exact List.any_eq_true.mpr ⟨i,List.mem_finRange i,by simp [own]⟩
+    · refine Bool.eq_false_iff.mpr fun yes => ?_
+      obtain ⟨j,_,hj⟩ := List.any_eq_true.mp yes
+      exact before q _ ltq (List.getElem?_eq_getElem _) j (beq_iff_eq.mp hj)
+  unfold hashRun
+  simp only [pass,at_]
+
+/-- At a seed no other pass has, the run's H is pass p's. ONE execution; no assumption. -/
+theorem hashRun_only {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st) (c : Fin Z × Fin Q)
+    (other : ∀ q st', q ≠ p → sts[q]? = some st' → ∀ j, st'.z j ≠ c.1) :
+    hashRun M H0 passes sts slots c = hashOf st.dev st.z H0 (upTo passes p) slots (M,st.v) c := by
+  obtain ⟨ltp,eq⟩ := List.getElem?_eq_some_iff.mp at_
+  by_cases own : ∃ i, st.z i = c.1
+  · obtain ⟨i,hi⟩ := own
+    exact hashRun_first M H0 passes sts slots at_ c hi fun q st' lt hq => other q st' (Nat.ne_of_lt lt) hq
+  · have no : (sts.findIdx fun st' => (List.finRange R).any fun i' => st'.z i' == c.1) = sts.length :=
+      List.findIdx_eq_length.mpr fun st' m' => Bool.eq_false_iff.mpr fun yes => by
+        obtain ⟨j,_,hj⟩ := List.any_eq_true.mp yes
+        obtain ⟨q,ltq,rfl⟩ := List.getElem_of_mem m'
+        by_cases qp : q = p
+        · subst qp; exact own ⟨j,by rw [← eq]; exact beq_iff_eq.mp hj⟩
+        · exact other q _ qp (List.getElem?_eq_getElem ltq) j (beq_iff_eq.mp hj)
+    have miss : (List.finRange R).find? (fun i => st.z i == c.1) = Option.none :=
+      List.find?_eq_none.mpr fun i _ hi => own ⟨i,beq_iff_eq.mp hi⟩
+    unfold hashRun
+    simp [no,hashOf,miss]
+
 /-- **H answered as one function over the passes.** On an execution on which pass p's seeds are
     distinct, its device made no early call and no later pass's read has a seed it called H at (the
     seed events `runShort` counts), every answer the device got from H is the value of `hashRun`, the
     function the verifier checks the run with, but at the seed of an earlier pass's read. ONE
-    execution; no assumption. At an earlier read's seed the device is answered by H0
-    (`Open`, `OtherSeeds`). -/
+    execution; no assumption. At an earlier read's seed the device is answered by H0; `charged`
+    answers it there by the run's H (`answers_are_hashRun_charged`). -/
 theorem answers_are_hashRun {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st)
     (distinct : Function.Injective st.z)
     (none : early st.z (st.dev.ends st.z H0 (upTo passes p) slots (M,st.v)) = false)
@@ -451,30 +485,9 @@ theorem answers_are_hashRun {p : Nat} {st : Stage N n R Z Q D k Load space b} (a
     ∀ e ∈ (st.dev.ends st.z H0 (upTo passes p) slots (M,st.v)).hashed,
       (∀ q st', q < p → sts[q]? = some st' → ∀ j, st'.z j ≠ e.1.2.1) → e.2 = hashRun M H0 passes sts slots e.1.2 := by
   intro e m earlier
-  have other : ∀ q st', q ≠ p → sts[q]? = some st' → ∀ j, st'.z j ≠ e.1.2.1 := fun q st' ne hq j =>
-    (Nat.lt_or_gt_of_ne ne).elim (fun lt => earlier q st' lt hq j) (fun gt => later q st' gt hq j e m)
-  rw [answers_are_hashOf st.dev st.z H0 (upTo passes p) slots distinct (M,st.v) none e m]
-  obtain ⟨ltp,eq⟩ := List.getElem?_eq_some_iff.mp at_
-  unfold hashRun
-  by_cases own : ∃ i, st.z i = e.1.2.1
-  · obtain ⟨i,hi⟩ := own
-    have pass : (sts.findIdx fun st' => (List.finRange R).any fun i' => st'.z i' == e.1.2.1) = p := by
-      refine (List.findIdx_eq ltp).mpr ⟨?_,fun q ltq => ?_⟩
-      · rw [eq]; exact List.any_eq_true.mpr ⟨i,List.mem_finRange i,by simp [hi]⟩
-      · refine Bool.eq_false_iff.mpr fun yes => ?_
-        obtain ⟨j,_,hj⟩ := List.any_eq_true.mp yes
-        exact other q _ (Nat.ne_of_lt ltq) (List.getElem?_eq_getElem _) j (beq_iff_eq.mp hj)
-    simp only [pass,at_]
-  · have no : (sts.findIdx fun st' => (List.finRange R).any fun i' => st'.z i' == e.1.2.1) = sts.length :=
-      List.findIdx_eq_length.mpr fun st' m' => Bool.eq_false_iff.mpr fun yes => by
-        obtain ⟨j,_,hj⟩ := List.any_eq_true.mp yes
-        obtain ⟨q,ltq,rfl⟩ := List.getElem_of_mem m'
-        by_cases qp : q = p
-        · subst qp; exact own ⟨j,by rw [← eq]; exact beq_iff_eq.mp hj⟩
-        · exact other q _ qp (List.getElem?_eq_getElem ltq) j (beq_iff_eq.mp hj)
-    have miss : (List.finRange R).find? (fun i => st.z i == e.1.2.1) = Option.none :=
-      List.find?_eq_none.mpr fun i _ hi => own ⟨i,beq_iff_eq.mp hi⟩
-    simp [no,hashOf,miss]
+  rw [answers_are_hashOf st.dev st.z H0 (upTo passes p) slots distinct (M,st.v) none e m,
+    hashRun_only M H0 passes sts slots at_ e.1.2 fun q st' ne hq j =>
+      (Nat.lt_or_gt_of_ne ne).elim (fun lt => earlier q st' lt hq j) (fun gt => later q st' gt hq j e m)]
 
 end
 

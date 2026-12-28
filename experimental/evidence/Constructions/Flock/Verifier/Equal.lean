@@ -15,8 +15,16 @@ variable (v : Variant)
 theorem rep_names (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     Flow.names (rep v links spec st sch r) =
       ["stream","link claims","decode","admit","start"] ++ Flow.names (sumcheckFlow v (v.held st sch.1) (v.reducing st)) ++
-      ["claims"] ++ Flow.names (ringSwitchFlow v (2 + links)) ++ Flow.names (openingFlow v st.merkle sch r) ++ ["close","consumed","root"] := by
-  simp only [rep,names_bind,names_sub,names_ret,Step.unary,Step.binary,Step.ternary,List.append_assoc,List.cons_append,
+      ["claims"] ++ Flow.names (ringSwitchFlow v (2 + links)) ++ Flow.names (openingFlow v st.merkle sch r) ++ ["transcript"] ++
+      (match v.closing with | none => [] | some c => Flow.names (closeFlow v c st sch.1)) ++ ["consumed","root"] := by
+  have last : ∀ {O : Type} (rest : Flow (Kind.type v) RepWire O), Flow.names (ending v st sch.1 rest) =
+      (match v.closing with | none => [] | some c => Flow.names (closeFlow v c st sch.1)) ++ Flow.names rest := by
+    intro O rest
+    unfold ending
+    cases v.closing with
+    | none => rfl
+    | some c => simp only [names_sub]
+  simp only [rep,last,names_bind,names_sub,names_ret,Step.unary,Step.binary,Step.ternary,List.append_assoc,List.cons_append,
     List.nil_append]
 
 /-- One repetition's check as the steps in sequence. -/
@@ -32,6 +40,31 @@ def repCheck (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × N
   let tr ← (·.2) <$> (v.close st sch.1 p red.1 op.1).run op.2
   consumed spec r stream tr
   rootOk v spec r p sess
+
+theorem ending_eval {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest : Flow (Kind.type v) RepWire O) (p : v.Proof)
+    (red : Reduced v.Value) (op : _root_.Flock.Zk.L0Rec × Transcript) (t : Transcript) (x : RepWire → Val (Kind.type v))
+    (hp : x .proof = ⟨.proof,p⟩) (hr : x .reduced = ⟨.reduced,red⟩) (ho : x .opened = ⟨.opened,op⟩)
+    (ht : x .transcript = ⟨.transcript,t⟩) :
+    Flow.eval (truth v) (ending v st sch rest) x =
+      (v.close st sch p red op.1).run t >>= fun d => Flow.eval (truth v) rest (bound x .transcript ⟨.transcript,d.2⟩) := by
+  unfold ending
+  split
+  · rename_i none
+    unfold Variant.close
+    simp only [none,StateT.run_pure,pure_bind]
+    congr 1
+    funext i
+    unfold bound
+    split
+    · rename_i h; rw [h,ht]
+    · rfl
+  · rename_i c closing
+    rw [Flow.eval_sub,closeFlow_eval v c closing st sch p red op t _ (by exact hp) (by exact hr) (by exact ho) (by exact ht)]
+    simp only [map_eq_pure_bind,bind_assoc,pure_bind]
+    refine bind_congr fun d => ?_
+    congr 1
+    funext i
+    cases i <;> rfl
 
 theorem rep_eval (links : Nat) (spec : SessionSpec) (st : Setup)
     (sch : _root_.Flock.Schedule × Nat) (r : Nat) (sess : RunRecord) (files : Array ByteArray)
@@ -49,6 +82,9 @@ theorem rep_eval (links : Nat) (spec : SessionSpec) (st : Setup)
   evaluate [Flow.eval_sub,hs,switchedLeaves,sumcheckLeaves,settled]
   refine bind_congr fun sw => ?_
   rw [openingFlow_eval v st.merkle sch r p sw _ (by rfl) (by rfl)]
+  evaluate [hs,openingLeaves,switchedLeaves,sumcheckLeaves,settled]
+  refine bind_congr fun op => ?_
+  rw [ending_eval v st sch.1 _ p red.1 op op.2 _ (by rfl) (by rfl) (by rfl) (by rfl)]
   evaluate [hs,openingLeaves,switchedLeaves,sumcheckLeaves,settled]
   rfl
 
