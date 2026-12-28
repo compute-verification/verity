@@ -42,8 +42,9 @@ figures are the hardware's.
 ## (iii) How Verity uses it
 
 `agree` is Core's `Security.RegisteredAtSetup.agree` applied to `registeredAtSetup`. The first
-missing hypothesis is `reads`, which is also the policy's `pinned`. Core has no caller for the
-graph: `Rounds.period` hands each child the declaration alone.
+missing hypothesis is `reads`, which is also the policy's `pinned`. The first missing piece on
+Core's side: `Rounds.period` hands each child the declaration alone, so nothing calls a graph of
+two inputs yet.
 
 Two changes from the deployed check, which reads the log alone: the declaration is a second input
 that `cited` compares with the log, and the entries' rules are the parameters `admit` and

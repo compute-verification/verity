@@ -20,10 +20,12 @@ open _root_.Constructions.Policy (Declared check check_iff)
 variable {p : Params} {c : Commitment} {e : Evidence} {l : Limits} {d : RegisteredCircuit}
 
 /-- **The declaration a registered circuit decodes to**: its gates and wires, its registered inputs, each gate's width,
-and its inference blocks, with one more block that holds the inputs. -/
+and its inference blocks, with one more block that holds the inputs. A gate is charged one operation, as the deployed
+check counts gates. -/
 def decoded (d : RegisteredCircuit) : Declared BitOp where
   circuit := describe d.D
   registered := fun b : Fin d.D.N => decide (b ∈ d.θ)
+  cost := fun _ => 1
   width := d.D.w
   blocks := d.n + 1
   blockOf := blockOf d.𝓘
@@ -32,6 +34,10 @@ def decoded (d : RegisteredCircuit) : Declared BitOp where
 def limits (l : Limits) : _root_.Constructions.Policy.Limits := ⟨l.gamma, l.num, l.den⟩
 
 /-- The block of the inputs computes nothing. -/
+theorem size_eq (j : Fin (d.n + 1)) : (decoded d).size j = ((decoded d).gates j).length := by
+  show (((decoded d).gates j).map fun _ => 1).sum = _
+  simp
+
 theorem last_gates : (decoded d).gates (Fin.last d.n) = [] := by
   refine List.eq_nil_iff_forall_not_mem.2 fun g hg => ?_
   obtain ⟨u, -, hj⟩ := (mem_block d.𝓘 g _).1 ((CircuitDescription.mem_blockGates ..).1 hg)
@@ -94,10 +100,10 @@ theorem check_iff_complies : check (limits l) (decoded d) = true ↔ 0 < l.den �
   rw [check_iff]
   refine and_congr_right fun _ => ⟨fun h u => ?_, fun h j => ?_⟩
   · have := h u.castSucc
-    rwa [gates_length, fresh_eq] at this
+    rwa [size_eq, gates_length, fresh_eq] at this
   · induction j using Fin.lastCases with
-    | last => simp [last_gates, last_fresh]
-    | cast u => rw [gates_length, fresh_eq]; exact h u
+    | last => simp [size_eq, last_gates, last_fresh]
+    | cast u => rw [size_eq, gates_length, fresh_eq]; exact h u
 
 /-- **The refinement.** Where the deployed check accepts at limits the auditor fixed, the library's check accepts the
 circuit the case declares. -/

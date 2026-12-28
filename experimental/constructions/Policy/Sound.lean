@@ -11,7 +11,7 @@ variable {Op : Nat → Type} {l : Limits} {c : Declared Op}
 
 /-- The check decides the limits: a positive denominator, and for every block the two bounds. -/
 theorem check_iff : check l c = true ↔ 0 < l.den ∧
-    ∀ j, (c.gates j).length ≤ l.gamma ∧ c.fresh j * l.den ≤ l.num * (c.gates j).length := by
+    ∀ j, c.size j ≤ l.gamma ∧ c.fresh j * l.den ≤ l.num * c.size j := by
   simp [check]
 
 private theorem length_le_sum {G : Type} (w : G → Nat) : ∀ xs : List G, (∀ g ∈ xs, 1 ≤ w g) →
@@ -23,21 +23,24 @@ private theorem length_le_sum {G : Type} (w : G → Nat) : ∀ xs : List G, (∀
     simp only [List.length_cons, List.map_cons, List.sum_cons]
     omega
 
-/-- **Core's executable policy holds of an accepted declaration**, where no gate's value is empty:
-    a block has at most `gamma` gates and at most `num * gamma / den` charged sources. This is the
-    hypothesis `ok` of Core's `Security.policy`. -/
-theorem policy_true (ok : check l c = true) (wide : ∀ g, 1 ≤ c.width g) :
+/-- **Core's executable policy holds of an accepted declaration**, where every gate is charged at
+    least one operation and no gate's value is empty: a block has at most `gamma` gates and at
+    most `num * gamma / den` charged sources. This is the hypothesis `ok` of Core's
+    `Security.policy`. -/
+theorem policy_true (ok : check l c = true) (charged : ∀ g, 1 ≤ c.cost g) (wide : ∀ g, 1 ≤ c.width g) :
     c.circuit.policy c.registered c.blockOf l.gamma (l.num * l.gamma / l.den) = true := by
   obtain ⟨pos, all⟩ := check_iff.mp ok
-  refine (c.circuit.policy_iff ..).mpr fun j => ⟨(all j).1, ?_⟩
+  have size : ∀ j, (c.gates j).length ≤ l.gamma := fun j =>
+    Nat.le_trans (length_le_sum c.cost _ fun g _ => charged g) (all j).1
+  refine (c.circuit.policy_iff ..).mpr fun j => ⟨size j, ?_⟩
   refine Nat.le_trans (length_le_sum c.width _ fun g _ => wide g) ((Nat.le_div_iff_mul_le pos).mpr ?_)
   exact Nat.le_trans (all j).2 (Nat.mul_le_mul_left _ (all j).1)
 
-/-- **The relation**: an accepted declaration, with no empty gate, satisfies Core's
+/-- **The relation**: an accepted declaration, under the same two hypotheses, satisfies Core's
     `Security.Within` at its declared division. -/
-theorem within (ok : check l c = true) (wide : ∀ g, 1 ≤ c.width g) :
+theorem within (ok : check l c = true) (charged : ∀ g, 1 ≤ c.cost g) (wide : ∀ g, 1 ≤ c.width g) :
     Security.Within c.circuit (fun g => c.registered g = true) c.blockOf l.gamma (l.num * l.gamma / l.den) :=
-  Properties.policy _ _ _ _ _ (policy_true ok wide)
+  Properties.policy _ _ _ _ _ (policy_true ok charged wide)
 
 variable {I : Inputs}
 
@@ -61,12 +64,12 @@ theorem accepted (σ : Strategy) {read : Message → Option (Declared Op)} {prov
     source a block reads is its own, one of at most `num * gamma / den` charged ones, or an input
     that holds its registered value. -/
 theorem core {X V : Type} {θ : X → V} {ref : c.circuit.Gate → Option X} {values : c.circuit.Gate → V}
-    (ok : check l c = true) (wide : ∀ g, 1 ≤ c.width g) (names : ∀ g, c.registered g = (ref g).isSome)
+    (ok : check l c = true) (charged : ∀ g, 1 ≤ c.cost g) (wide : ∀ g, 1 ≤ c.width g) (names : ∀ g, c.registered g = (ref g).isSome)
     (pinned : Security.Registered θ ref values) (j : Fin c.blocks) :
     (c.gates j).length ≤ l.gamma ∧
     ∃ charged : List c.circuit.Gate, charged.Nodup ∧ charged.length ≤ l.num * l.gamma / l.den ∧
       ∀ h ∈ c.gates j, ∀ g ∈ c.circuit.sources h, g ∈ c.gates j ∨ g ∈ charged ∨
         (c.circuit.computed g = false ∧ ∃ i, ref g = some i ∧ values g = θ i) :=
-  Security.policy c.blockOf pinned ((funext names : c.registered = _) ▸ policy_true ok wide) j
+  Security.policy c.blockOf pinned ((funext names : c.registered = _) ▸ policy_true ok charged wide) j
 
 end Constructions.Policy

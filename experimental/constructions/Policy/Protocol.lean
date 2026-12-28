@@ -12,18 +12,20 @@ set_option autoImplicit false
 namespace Constructions.Policy
 open Verity Rounds
 
-/-- The verifier's limits, fixed before the declaration: at most `gamma` gates in a block, and at
-    most `num / den` fresh bits for each of its gates. -/
+/-- The verifier's limits, fixed before the declaration: at most `gamma` operations in a block,
+    and at most `num / den` fresh bits for each of them. -/
 structure Limits where
   gamma : Nat
   num : Nat
   den : Nat
 
-/-- What a declaration declares: a circuit, the inputs taken as registered, the bits each gate's
-    value holds, and the division of the gates into blocks. -/
+/-- What a declaration declares: a circuit, the inputs taken as registered, the operations each
+    gate is charged as (`cost`), the bits its value holds (`width`), and the division of the gates
+    into blocks. One operation a gate and its width a gate are both values of `cost`. -/
 structure Declared (Op : Nat → Type) where
   circuit : CircuitDescription Op
   registered : circuit.Gate → Bool
+  cost : circuit.Gate → Nat
   width : circuit.Gate → Nat
   blocks : Nat
   blockOf : circuit.Gate → Fin blocks
@@ -34,16 +36,19 @@ variable {Op : Nat → Type}
 def Declared.gates (c : Declared Op) (j : Fin c.blocks) : List c.circuit.Gate :=
   c.circuit.blockGates c.blockOf j
 
+/-- The operations block j is charged: the costs of its gates. -/
+def Declared.size (c : Declared Op) (j : Fin c.blocks) : Nat := ((c.gates j).map c.cost).sum
+
 /-- The fresh bits block j reads: the widths of its distinct sources from outside it, registered
     inputs excepted (Core's `chargedSources`). -/
 def Declared.fresh (c : Declared Op) (j : Fin c.blocks) : Nat :=
   ((c.circuit.chargedSources c.registered c.blockOf j).map c.width).sum
 
-/-- **The verifier's check.** Every block has at most `gamma` gates and reads at most `num / den`
-    fresh bits for each of them. A rate with denominator 0 is refused. -/
+/-- **The verifier's check.** Every block is charged at most `gamma` operations and reads at most
+    `num / den` fresh bits for each of them. A rate with denominator 0 is refused. -/
 def check (l : Limits) (c : Declared Op) : Bool :=
   decide (0 < l.den) && (List.finRange c.blocks).all fun j =>
-    decide ((c.gates j).length ≤ l.gamma) && decide (c.fresh j * l.den ≤ l.num * (c.gates j).length)
+    decide (c.size j ≤ l.gamma) && decide (c.fresh j * l.den ≤ l.num * c.size j)
 
 /-- The test of a declaration: it spells a declared circuit that passes the check. -/
 def policy (read : Message → Option (Declared Op)) (l : Limits) (d : Message) : Bool :=
