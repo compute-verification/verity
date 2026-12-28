@@ -49,7 +49,7 @@ def events (rs : List Turn) (external : Nat → List Bool) (coins : Coins) :=
   (coins 0).map (.deliver .randomness) ++ turnEvents external coins 0 rs
 
 variable {Op : Nat → Type} {n : Nat} (eval : ∀ {k}, Op k → Bits k → Bool)
-    (P : Program Op n) (x : Input n) (coins : Coins) (rs : List Turn)
+    (P : Program Op n) (z : Input n) (coins : Coins) (rs : List Turn)
 
 /-- At a decision P may be waiting to send or receive. A complete replay
     additionally requires P to halt. A send never supplies the answer. -/
@@ -57,11 +57,11 @@ def replay (before : Option Nat := none) : Option (Σ k, History Op k) :=
   let cut := before.getD rs.length
   if cut ≤ rs.length then
     let rs := rs.take cut
-    (execute eval before.isNone P (.start x.initial) (events rs x.external coins)).filter fun h =>
+    (execute eval before.isNone P (.start z.initial) (events rs z.external coins)).filter fun h =>
       h.2.sent == rs.flatMap Turn.outgoing
   else none
 
 def Realizes (cut : Nat) (h : Σ k, History Op k) : Prop :=
-  replay eval P x coins rs (some cut) = some h
+  replay eval P z coins rs (some cut) = some h
 
 end Verity.Program

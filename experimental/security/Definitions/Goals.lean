@@ -4,8 +4,8 @@ set_option autoImplicit false
 namespace Verity.Security
 variable {Run C : Type}
 
-/-- (b, C) from one interaction. The verifier returns b. Only the
-    analysis uses C, the actual circuit with its input values. -/
+/-- The verdict and actual computation from the same run. Only the
+    verdict is a protocol output. The analysis classifies the computation. -/
 structure Outcome (C : Type) where
   verdict : Option Bool
   actual : C
@@ -34,9 +34,9 @@ def Private {Auditor X View : Type} {Dist : Type → Type}
 def EfficientlyDecidable (target : C → Prop) (efficient : (C → Bool) → Prop) :=
   ∃ test, efficient test ∧ ∀ c, test c = true ↔ target c
 
-/-- P and all of x are fixed before drawing r. The interaction determines
+/-- P and all of z are fixed before drawing r. The interaction determines
     both b and C. Use the same honest implementation for usefulness and
-    privacy. The simulator receives neither w nor x. -/
+    privacy. The simulator receives neither w nor z. -/
 def Secure {Workload Prover Input : Type}
     (feasible : C → Prop) (permitted : Workload → C → Prop) (target prohibited : C → Prop)
     (efficientTest : (C → Bool) → Prop) (supported : Workload → Input → Prop)
@@ -45,16 +45,16 @@ def Secure {Workload Prover Input : Type}
     {Auditor View : Type} {Dist : Type → Type}
     (real : Auditor → Prover → Input → Dist View)
     (efficient : Dist View → Prop) (close : Dist View → Dist View → Prop) : Prop :=
-  let fits := fun P x => ∀ r, feasible (run P x r).actual
+  let fits := fun P z => ∀ r, feasible (run P z r).actual
   EfficientlyDecidable target efficientTest ∧
   (∀ w c, feasible c → permitted w c → target c) ∧
   (∀ c, feasible c → target c → ¬prohibited c) ∧
-  (∀ P x, fits P x →
-    Sound (fun r => (run P x r).verdict = some true) (fun r => (run P x r).actual)
+  (∀ P z, fits P z →
+    Sound (fun r => (run P z r).verdict = some true) (fun r => (run P z r).actual)
       (fun c => ¬target c) withinδ) ∧
   ∃ honest : Workload → Prover,
-    (∀ w, implements w (honest w) ∧ ∀ x, supported w x →
-      fits (honest w) x ∧ Useful (run (honest w) x) (permitted w) withinη) ∧
+    (∀ w, implements w (honest w) ∧ ∀ z, supported w z →
+      fits (honest w) z ∧ Useful (run (honest w) z) (permitted w) withinη) ∧
     Private (fun a (s : Workload × Input) => real a (honest s.1) s.2)
       (fun s => supported s.1 s.2) efficient close
 

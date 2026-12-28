@@ -32,21 +32,21 @@ theorem frame_unique {a b : Option Rounds.Message} {s t : List Bool}
 
 /-- An earlier decision is unchanged by any later messages or aborts. -/
 theorem replay_before {Op : Nat → Type} {n : Nat} (eval : ∀ {k}, Op k → Bits k → Bool)
-    (P : Program Op n) (x : Input n) (coins : Coins)
+    (P : Program Op n) (z : Input n) (coins : Coins)
     (rs later : List Turn) (cut : Nat) (bound : cut ≤ rs.length) :
-    replay eval P x coins (rs ++ later) (some cut) =
-      replay eval P x coins rs (some cut) := by
+    replay eval P z coins (rs ++ later) (some cut) =
+      replay eval P z coins rs (some cut) := by
   have big : cut ≤ (rs ++ later).length := by simp; omega
   simp only [replay,Option.getD,big,bound,ite_true,List.take_append_of_le_length bound]
 
 variable {Op : Nat → Type} {n : Nat}
     {eval : ∀ {k}, Op k → Bits k → Bool}
-    {P : Program Op n} {x : Input n} {coins : Coins}
+    {P : Program Op n} {z : Input n} {coins : Coins}
     {rs : List Turn} {cut : Nat}
     {h : Σ k, History Op k}
 
-theorem Realizes.path (ok : Realizes eval P x coins rs cut h) :
-    (∃ q : State eval, run (start eval P x.initial) (events (rs.take cut) x.external coins) = some q ∧
+theorem Realizes.path (ok : Realizes eval P z coins rs cut h) :
+    (∃ q : State eval, run (start eval P z.initial) (events (rs.take cut) z.external coins) = some q ∧
       (⟨_,q.history⟩ : Σ k, History Op k) = h) ∧
     h.2.sent = (rs.take cut).flatMap Turn.outgoing := by
   have played := ok
@@ -58,11 +58,11 @@ theorem Realizes.path (ok : Realizes eval P x coins rs cut h) :
   · split at played
     · rename_i actual good
       cases Option.some.inj played
-      exact ⟨execute_path eval P x.initial _ actual,eq_of_beq good⟩
+      exact ⟨execute_path eval P z.initial _ actual,eq_of_beq good⟩
     · contradiction
   · contradiction
 
-theorem Realizes.outputs (ok : Realizes eval P x coins rs cut h) :
+theorem Realizes.outputs (ok : Realizes eval P z coins rs cut h) :
     List.ofFn (h.2.assigned.trace eval ∘ h.2.assigned.circuit.output) =
       (rs.take cut).flatMap Turn.outgoing := by
   obtain ⟨⟨q,_,rfl⟩,same⟩ := ok.path
@@ -94,7 +94,7 @@ private theorem split_turn {α : Type} {xs : List α} {j : Nat} {x : α}
 
 /-- The source is given by the send position, independently of the bit.
     It may be an input, a repeated output, or different on another run. -/
-theorem Realizes.materialized (ok : Realizes eval P x coins rs cut h)
+theorem Realizes.materialized (ok : Realizes eval P z coins rs cut h)
     {j width : Nat} {x : Bits width} (lt : j < cut)
     (sent : ((rs)[j]?).map Turn.outgoing = some (frame (some (List.ofFn x)))) :
     Materialized (h.2.assigned.trace eval) x
@@ -130,26 +130,26 @@ theorem events_prefix {rs ts : List Turn} (sub : rs <+: ts)
 /-- Replaying two decisions of the same protocol can only extend the
     earlier circuit. Its gates, values and sends survive unchanged. -/
 theorem Realizes.grows {stop : Nat} {later : Σ k, History Op k}
-    (l : Realizes eval P x coins rs cut h)
-    (r : Realizes eval P x coins rs stop later) (order : cut ≤ stop) :
+    (l : Realizes eval P z coins rs cut h)
+    (r : Realizes eval P z coins rs stop later) (order : cut ≤ stop) :
     h.2.Extends later.2 := by
   obtain ⟨⟨_,first,rfl⟩,_⟩ := l.path
   obtain ⟨⟨_,last,rfl⟩,_⟩ := r.path
   have earlier := List.take_prefix cut (rs.take stop)
   rw [List.take_take,Nat.min_eq_left order] at earlier
-  obtain ⟨_,eq⟩ := events_prefix earlier x.external coins
+  obtain ⟨_,eq⟩ := events_prefix earlier z.external coins
   rw [← eq,resume,first] at last
   exact preserves last
 
 /-- Compare two transcripts of the same program. All transmissions up
     to a shared local input prefix agree, regardless of future traffic. -/
 theorem Realizes.before {other : List Turn} {cut' : Nat} {later : Σ k, History Op k}
-    {x' : Input n} {coins' : Coins}
-    (l : Realizes eval P x coins rs cut h)
-    (r : Realizes eval P x' coins' other cut' later)
-    (initial : x.initial = x'.initial) (past : List Event)
-    (left : past <+: events (rs.take cut) x.external coins)
-    (right : past <+: events (other.take cut') x'.external coins') :
+    {z' : Input n} {coins' : Coins}
+    (l : Realizes eval P z coins rs cut h)
+    (r : Realizes eval P z' coins' other cut' later)
+    (initial : z.initial = z'.initial) (past : List Event)
+    (left : past <+: events (rs.take cut) z.external coins)
+    (right : past <+: events (other.take cut') z'.external coins') :
     ((rs.take cut).flatMap Turn.outgoing).take (sends past) =
     ((other.take cut').flatMap Turn.outgoing).take (sends past) := by
   obtain ⟨u,hu⟩ := left
@@ -202,29 +202,29 @@ private theorem take_sent {rs : List Turn} (external : Nat → List Bool) (coins
 
 variable {Op : Nat → Type} {n : Nat}
     {eval : ∀ {k}, Op k → Bits k → Bool} {P : Program Op n}
-    {x x' : Input n} {coins coins' : Coins}
+    {z z' : Input n} {coins coins' : Coins}
     {rs other : List Turn} {cut cut' : Nat} {h later : Σ k, History Op k}
 
 /-- Compare successful fixed-width replies after the same local events.
     The event list includes the lengths of earlier replies, never their
     contents. No equality of subsequent inputs or circuits is required. -/
-theorem Realizes.fixed (l : Realizes eval P x coins rs cut h)
-    (r : Realizes eval P x' coins' other cut' later)
-    (initial : x.initial = x'.initial)
+theorem Realizes.fixed (l : Realizes eval P z coins rs cut h)
+    (r : Realizes eval P z' coins' other cut' later)
+    (initial : z.initial = z'.initial)
     {j : Nat} {a b : Rounds.Message} (lt : j < cut) (lt' : j < cut')
     (left : ((rs)[j]?).map Turn.outgoing = some (frame (some a)))
     (right : ((other)[j]?).map Turn.outgoing = some (frame (some b)))
     (offset : ((rs.take j).flatMap Turn.outgoing).length =
       ((other.take j).flatMap Turn.outgoing).length)
     (width : a.length = b.length)
-    (same : events (rs.take (j+1)) x.external coins =
-      events (other.take (j+1)) x'.external coins') : a = b := by
+    (same : events (rs.take (j+1)) z.external coins =
+      events (other.take (j+1)) z'.external coins') : a = b := by
   obtain ⟨_,li,lo⟩ := Option.map_eq_some_iff.mp left
   obtain ⟨_,ri,ro⟩ := Option.map_eq_some_iff.mp right
-  obtain ⟨a₁,b₁⟩ := take_sent (rs := rs) x.external coins (k := j+1) lt
-  obtain ⟨a₂,b₂⟩ := take_sent (rs := other) x'.external coins' (k := j+1) lt'
+  obtain ⟨a₁,b₁⟩ := take_sent (rs := rs) z.external coins (k := j+1) lt
+  obtain ⟨a₂,b₂⟩ := take_sent (rs := other) z'.external coins' (k := j+1) lt'
   have eq := l.before r initial _ a₁ (same.symm ▸ a₂)
-  have le := sent_at_least (rs.take (j+1)) x.external coins
+  have le := sent_at_least (rs.take (j+1)) z.external coins
   rw [List.take_add_one,li] at b₁
   rw [List.take_add_one,ri] at b₂
   simp only [Option.toList_some,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,

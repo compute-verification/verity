@@ -89,9 +89,9 @@ private theorem necessary {ps : Cover} {c : Nat} (h : Covers F c τ (List.range 
         simp [List.sum_append] <;> omega
   · simp [l] at i
 
-theorem exact_costs : B F 8 τ = some 3 ∧ N F 8 2 τ = some 2 ∧
+theorem exact_costs : sumK F 8 τ = some 3 ∧ N F 8 2 τ = some 2 ∧
     N F 8 1 τ = none ∧ N F 7 2 τ = none := by
-  have total : B_le F 8 τ 3 := by
+  have total : sumK_le F 8 τ 3 := by
     refine ⟨[(left,1),(right,2)],⟨by decide,?_⟩,by decide⟩
     simpa using And.intro first second
   refine ⟨minimum_some.mpr ⟨total,?_⟩, minimum_some.mpr ⟨two_blocks,?_⟩,

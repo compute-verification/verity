@@ -9,15 +9,15 @@ namespace Verity.Properties
 open Rounds (Inputs Party)
 
 /-- A single sample. The verifier and attesters answer their own requests.
-    The candidate prover replies have to replay against P on x and its coins. -/
+    The candidate prover replies have to replay against P on z and its coins. -/
 structure RunInputs (I : Inputs) (n : Nat) where
-  x : Program.Input n
+  z : Program.Input n
   coins : Program.Coins
   input : Nat → Rounds.Provider I Id
   reply : Nat → Option Rounds.Message
 
 /-- Cross the prover's random tapes with those of the other parties.
-    Repetitions encode weights. Neither table depends on P or x. -/
+    Repetitions encode weights. Neither table depends on P or z. -/
 structure Experiment (I : Inputs) (Op : Nat → Type) (n : Nat) where
   prover : List Program.Coins
   others : List (Nat → Rounds.Provider I Id)
@@ -32,9 +32,9 @@ def Experiment.runs (e : Experiment I Op n) :=
   (List.finRange e.prover.length).flatMap fun i =>
     (List.finRange e.others.length).map (Prod.mk i)
 
-def Experiment.inputs (e : Experiment I Op n) (P : Program Op n) (x : Program.Input n)
+def Experiment.inputs (e : Experiment I Op n) (P : Program Op n) (z : Program.Input n)
     (r : Fin e.prover.length × Fin e.others.length) : RunInputs I n :=
-  ⟨x,e.prover.get r.1,e.others.get r.2,e.reply P x r⟩
+  ⟨z,e.prover.get r.1,e.others.get r.2,e.reply P z r⟩
 
 def RunInputs.answers (t : RunInputs I n) (p : Party) : Rounds.Execution.Answers I :=
   ⟨p,t.input,t.reply⟩
@@ -58,14 +58,14 @@ def decision (p v : Party) (out : Unit → Option Rounds.Message) (log : Rounds.
 def observe (a : Rounds.Graph I 0) (p v : Party)
     (P : Program Op n) (t : RunInputs I n) : Security.Outcome (Option (Computation Op)) :=
   let (out,log) := t.run p a
-  let h := Program.replay eval P t.x t.coins (Program.turns p log) (some log.length)
+  let h := Program.replay eval P t.z t.coins (Program.turns p log) (some log.length)
   ⟨decision p v out log, h.map fun h => h.2.assigned⟩
 
 /-- Candidate replies are a way to describe an interaction. A table cannot
     suppress a realizable outcome by supplying an abort or changing a reply. -/
 def Experiment.Faithful (e : Experiment I Op n) (a : Rounds.Graph I 0) (p v : Party) :=
-  ∀ P x r reply,
-    let t := e.inputs P x r
+  ∀ P z r reply,
+    let t := e.inputs P z r
     let candidate := observe eval a p v P {t with reply}
     candidate.actual.isSome → observe eval a p v P t = candidate
 
@@ -89,7 +89,7 @@ def AtPeriod {Workload Auditor View : Type} {Dist : Type → Type}
     (real : Auditor → Program Op n → Program.Input n → Dist View)
     (efficient : Dist View → Prop) (close : Dist View → Dist View → Prop) : Prop :=
   let runs := e.runs
-  let run := fun P x r => observe eval a p v P (e.inputs P x r)
+  let run := fun P z r => observe eval a p v P (e.inputs P z r)
   e.Faithful eval a p v ∧
   Security.Secure (consistent feasible) (fun w => witnessed (permitted w))
     (witnessed target) (witnessed prohibited) (fun test => efficientTest (test ∘ some))

@@ -133,7 +133,7 @@ theorem accounting (yes : (fixtureObserve eval direct "P" "V" 0 P t).verdict = s
 /-- Compare two continuations through the send at j. The event stream
     contains local deliveries, fresh inputs and transmit markers. -/
 def through (t : RunInputs Input n) (m : History) (j : Nat) :=
-  (t.x.initial, offset m j, Program.events ((Program.numberedTurns direct "P" m).take (j+1)) t.x.external t.coins)
+  (t.z.initial, offset m j, Program.events ((Program.numberedTurns direct "P" m).take (j+1)) t.z.external t.coins)
 
 theorem Checks.fixed {u : RunInputs Input n} {l : History} {e : Commitments}
     {c' : Computation Op} (left : Checks t m d) (right : Checks u l e)

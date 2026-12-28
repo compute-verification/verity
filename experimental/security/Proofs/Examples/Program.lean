@@ -51,7 +51,7 @@ theorem timing (b : Bool) :
 #guard inspect (guessing false true) guess (experiment false (fun _ => some [true])) ==
   (some true,none)
 
--- Hold P and x fixed. Gate 6 is the delivered challenge, also used as
+-- Hold P and z fixed. Gate 6 is the delivered challenge, also used as
 -- the data bit in the reply. Both challenge values use the same wiring.
 #guard [false,true].all fun b => Id.run do
   let t := experiment false (fun _ => some [b])
@@ -84,7 +84,7 @@ private def guesses : Properties.Experiment Draw Op 3 where
   prover := [false,true].map fun b i => if i == 1 then [b] else []
   others := [false,true].map fun b i {_ _} request => some (request (i == 0 && b))
   nonempty := ⟨by simp,by simp⟩
-  reply := fun _ x r i => some [xor ((x.external i).headD false) (r.1.val == 1)]
+  reply := fun _ z r i => some [xor ((z.external i).headD false) (r.1.val == 1)]
 
 private def fixedInput (b : Bool) : Program.Input 3 :=
   { initial := inputs false, external := fun i => if i == 0 then [b] else [] }
@@ -122,9 +122,9 @@ theorem fresh (a b : Bool) :
     let out := fun _ : Nat => some [xor a b]
     let P := maskedGuess
     let t := experiment false out
-    let x : Program.Input 3 := { t.x with external := fun _ => [a] }
-    inspect g P {t with x, coins := fun i => if i == 1 then [b] else []} = (some true,some 4) ∧
-    inspect g P {t with x := {x with external := fun _ => [a,b]}} = (some true,none) := by
+    let z : Program.Input 3 := { t.z with external := fun _ => [a] }
+    inspect g P {t with z, coins := fun i => if i == 1 then [b] else []} = (some true,some 4) ∧
+    inspect g P {t with z := {z with external := fun _ => [a,b]}} = (some true,none) := by
   cases a <;> cases b <;> exact ⟨rfl,rfl⟩
 
 -- A skipped dependent round cannot reconsume an input. An independent
@@ -173,7 +173,7 @@ private def two : Program Op 3 :=
     inspect no two t == (some false,some 8) &&
     inspect absent two t == (none,some 8) &&
     inspect both two t == (none,some 9) &&
-    inspect both two {t with x := {initial := inputs false}} == (none,none)
+    inspect both two {t with z := {initial := inputs false}} == (none,none)
 
 /-- The two branches occupy different numbers of actual turns. Both can
     appear as checks in a period. No schedule is supplied by the caller. -/

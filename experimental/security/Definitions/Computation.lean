@@ -29,7 +29,7 @@ inductive Initial where
   | constant | registered | prior | privateInput
   deriving DecidableEq, Repr
 
-/-- The full input x is fixed before the interaction. Batch i is delivered
+/-- The full input z is fixed before the interaction. Batch i is delivered
     at P's i-th reached turn, counting from zero. -/
 structure Input (n : Nat) where
   initial : Fin n → Initial × Bool

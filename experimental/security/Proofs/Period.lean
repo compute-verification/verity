@@ -19,10 +19,10 @@ theorem recorded {a : Rounds.Graph I 0} {p v : Party}
     (P : Program Op n) (t : RunInputs I n) {C : Computation Op}
     (known : (observe eval a p v P t).actual = some C) :
     let log := (t.run p a).2
-    ∃ h, Program.Realizes eval P t.x t.coins (Program.turns p log) log.length h ∧
+    ∃ h, Program.Realizes eval P t.z t.coins (Program.turns p log) log.length h ∧
       C = h.2.assigned ∧ List.ofFn (C.trace eval) = h.2.trace := by
   obtain ⟨h,played,rfl⟩ := Option.map_eq_some_iff.mp known
-  have ok : Program.Realizes eval P t.x t.coins (Program.turns p (t.run p a).2)
+  have ok : Program.Realizes eval P t.z t.coins (Program.turns p (t.run p a).2)
       (t.run p a).2.length h := played
   refine ⟨h,ok,rfl,?_⟩
   obtain ⟨q,_,rfl⟩ := ok.path.1
@@ -143,13 +143,13 @@ theorem secure_at_period {Workload Auditor View : Type} {Dist : Type → Type}
     (privacy : Private (fun audit (s : Workload × Program.Input n) => real audit (honest s.1) s.2)
       (fun s => supported s.1 s.2) efficient close) :
     let runs := e.runs
-    let run := fun P x r => observe eval a p v P (e.inputs P x r)
-    let fits := fun P x => ∀ r, consistent feasible (run P x r).actual
-    (∀ P x, fits P x → Sound (fun r => (run P x r).verdict = some true)
-      (fun r => (run P x r).actual) (fun o => ¬witnessed target o)
+    let run := fun P z r => observe eval a p v P (e.inputs P z r)
+    let fits := fun P z => ∀ r, consistent feasible (run P z r).actual
+    (∀ P z, fits P z → Sound (fun r => (run P z r).verdict = some true)
+      (fun r => (run P z r).actual) (fun o => ¬witnessed target o)
       (fun event => hits runs event ≤ δ)) →
-    (∀ w x, supported w x → fits (honest w) x ∧
-      Useful (run (honest w) x) (witnessed (permitted w)) (fun event => hits runs event ≤ η)) →
+    (∀ w z, supported w z → fits (honest w) z ∧
+      Useful (run (honest w) z) (witnessed (permitted w)) (fun event => hits runs event ≤ η)) →
     AtPeriod eval a p v e feasible permitted target prohibited efficientTest
       supported implements δ η real efficient close := by
   intro runs run fits bound useful
