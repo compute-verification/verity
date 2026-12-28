@@ -28,7 +28,7 @@ For two-stage SPOT, [start with the conditional bound](security/README.md#what-f
 
 ## The argument
 
-A prover program receives inputs and messages. Unrolling it on those inputs gives the actual circuit $C_P$ and trace $\tau$. The prover declares a circuit $\hat C$. As the protocols run, they fix values at selected gates of $\hat C$. All the checks refer to one actual computation and the [same declaration message](security/README.md#composition). A claim about private values must specify how the message binds them. [Composition](security/Definitions/Composition.lean) combines their error bounds when every feasible computation satisfying the claims for an allowed message lies in the fixed enforced set $\mathcal E$. Excluding prohibited computations from $\mathcal H\cap\mathcal E$ gives the same bound for prohibited work.
+Fix a prover $P$. Its [actual computation](security/README.md#computational-model) $\rho$ includes its inputs and work for Verity. Unrolling the executed path gives a circuit $C$ and its evaluated trace $\tau$. The prover declares a circuit $\hat C$. As the protocols run, they fix values at selected gates of $\hat C$. All the checks refer to one actual computation and the [same declaration message](security/README.md#composition). A claim about private values must specify how the message binds them. [Composition](security/Definitions/Composition.lean) combines their error bounds when every feasible computation satisfying the claims for an allowed message lies in the fixed enforced set $\mathcal E$. Excluding prohibited computations from $\mathcal H\cap\mathcal E$ gives the same bound for prohibited work.
 
 For any resource claim, ask three questions.
 

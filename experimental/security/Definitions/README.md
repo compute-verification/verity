@@ -1,23 +1,23 @@
 # Verity security definitions
 
-[Goals](Goals.lean) fixes four sets of actual computations before interaction. Within the feasible set $\mathcal H$, the enforced set $\mathcal E$ must contain every permitted computation in $\mathcal C_+(w)$ and exclude every prohibited computation in $\mathcal C_-$. Membership in $\mathcal E$ must be efficiently decidable given the full computation.
+Use the [shared notation](../README.md#computational-model). [Goals](Goals.lean) classifies the actual computation $\rho$ using four sets fixed before interaction. Within the feasible set $\mathcal H$, the enforced set $\mathcal E$ must contain every permitted computation in $\mathcal C_+(w)$ and exclude every prohibited computation in $\mathcal C_-$. Membership in $\mathcal E$ must be efficiently decidable given the full computation.
 
-* **Soundness** bounds the joint event $\langle P,V\rangle=1$ and $C_P\notin\mathcal E$ for every feasible prover and input. [Exclusion](../Proofs/Composition.lean) transfers that bound to prohibited computation.
+* **Soundness** bounds the joint event $\langle P,V\rangle=1$ and $\rho\notin\mathcal E$ for every feasible prover and input. [Exclusion](../Proofs/Composition.lean) transfers that bound to prohibited computation.
 * **Completeness and usefulness** require one feasible implementation per workload. On each supported input, the same run must yield a positive verdict and a permitted computation except for the stated error.
 * **Privacy** requires one efficient simulator per efficient, possibly malicious auditor. It receives only the public inputs and reproduces the auditor's full view across the same implementations and supported inputs. The verdict and any observable failure are part of the view. Prohibited workloads have no privacy guarantee.
 
-[Composition](Composition.lean) uses a single declaration message $d$. For a check $i$, the claim $R_i(C_P,d)$ relates that message to the actual computation. [SufficientFor](Composition.lean) expresses the obligation for each allowed message. Together these obligations require
+[Composition](Composition.lean) uses a single declaration message $d$. For a check $i$, the claim $R_i(\rho,d)$ relates that message to the actual computation. [SufficientFor](Composition.lean) expresses the obligation for each allowed message. Together these obligations require
 
 $$
-\forall C_P\in\mathcal H,\ \forall d,\qquad
-\mathrm{policy}(d)=1\ \land\ \bigwedge_i R_i(C_P,d)\ \Longrightarrow\ C_P\in\mathcal E.
+\forall \rho\in\mathcal H,\ \forall d,\qquad
+\mathrm{policy}(d)=1\ \land\ \bigwedge_i R_i(\rho,d)\ \Longrightarrow\ \rho\in\mathcal E.
 $$
 
-In Lean, `one i w c d` means that child $i$ returned one in run $w$ with actual computation $c$ and message $d$. The [period proof](../Proofs/Period.lean) reads $d$ from the transcript. When checks rely on the same private values, their [openings must agree](../Proofs/Protocols/Commitment.lean). The [period theorem](../README.md#composition) explains which errors to count. [Finite](Finite.lean) counts every run, including aborts.
+In Lean, `one i r ρ d` means that child $i$ returned one in run $r$ with computation $\rho$ and message $d$. The [period proof](../Proofs/Period.lean) reads $d$ from the transcript. When checks rely on the same private values, their [openings must agree](../Proofs/Protocols/Commitment.lean). The [period theorem](../README.md#composition) explains which errors to count. [Finite](Finite.lean) counts every run, including aborts.
 
 ## What ran?
 
-[Computation](Computation.lean) takes a prover program, its initial inputs and a sequence of deliveries and send opportunities. The program can branch on earlier values. Each executed operation adds a gate. At a period boundary, the program can be waiting for its next send or delivery. Unrolling through that boundary yields the actual circuit $C_P(x,\rho)$ and its evaluated trace $\tau$. Here $x$ collects the inputs and $\rho$ the random choices for the run. We write $C_P$ when these are understood and $C$ for a generic circuit. A send opportunity supplies no answer.
+[Computation](Computation.lean) unrolls $P$ on its initial inputs and the deliveries and send opportunities it receives. At a period boundary the program may still be waiting for input. [Period](../Properties/Period.lean) represents $\rho$ by the pair $(C,\tau)$ when replay succeeds. Each gate contributes one bit to $\tau$. Output references record which bits were sent and in what order.
 
 For the declared circuit $\hat C$, the [SPOT argument](../README.md#3-spot) uses a partial assignment $\hat\tau$ of values fixed at a given stage. The verifier may see only commitments to these values.
 
@@ -25,19 +25,26 @@ For the declared circuit $\hat C$, the [SPOT argument](../README.md#3-spot) uses
 
 ## Local complexity of one trace
 
-Fix a [Boolean program](Boolean.lean) $F$ before choosing the computation to study. Each call starts with the same two constants and consumes exactly its own input $x$. The program can read one bit at a time. A missing bit, an unused suffix or a request for another input source makes the call undefined. With no end-of-input test, no accepted input is a proper prefix of another.
+Fix a [Boolean program](Boolean.lean) $F$ before choosing $\rho$. It may include a baseline model. For a bit string $z$, define
 
-1. **Trace.** `History.trace` lists all gate values in execution order, including inputs. In a closed Boolean run, decisions and emitted bits each add a copy gate. Each NAND, explicit one-bit selection and copy costs one unit. Inputs and fixed wiring cost zero. [Lean proves](../Proofs/Boolean.lean) that evaluating the resulting circuit gives precisely the trace and output, and that work equals its computed gate count.
-2. **Cover.** Each call emits a list of maximal runs of consecutive values. Encode each run as its starting gate, bit count and literal bits. Both integers use [self-delimiting binary](LocalComplexity.lean). Positions are absolute and zero-based. Every position in the target must appear with the correct value. Calls may overlap. Count all input bits each time they are supplied.
-3. **Minima.** With at most $c$ units of work per call, [`K`](LocalComplexity.lean) minimizes input length for a specified output string. `B` minimizes total input over covers of the trace. `N` minimizes the number of calls subject to a per-call input cap $k$. Use `K_le`, `B_le` and `N_le` to state finite bounds. The numerical minima use `none` for infinity. These are mathematical definitions. Running a proposed cover gives upper bounds.
+$$
+K_F^c(z)=\min\{ |x| : F(x)=z,\ \mathrm{cost}(F,x)\le c\}.
+$$
 
-[The bounds](../Proofs/LocalComplexity.lean) give $B \le nk$ and $|\tau| \le nc$ for any feasible $n$ calls. `combine` adds call counts for two targets in the same trace. `cap_iff` relates a bound on $N$ to the minimum feasible $k$ at fixed $n$. [A two-bit example](../Proofs/Examples/LocalComplexity.lean) has $B=3$ and still cannot be covered by any number of one-bit calls.
+A block $S$ selects positions in $\tau$. Write $K_F^c(\tau|_S)$ for the cost in input bits of producing both those positions and their values. A cover $S_1,\ldots,S_m$ includes every position at least once. Set $b_i=K_F^c(\tau|_{S_i})$.
 
-**Scope.** This model uses finite branches and explicit selections. It leaves automatic charging of changed wires at control-flow joins open. The interactive prover records sends as references to existing gates. Applying the closed program's charging rule to that execution requires a separate argument.
+1. **Total input.** $B_F^c(\tau)$ minimizes $\sum_i b_i$ over covers.
+2. **Block count.** $N_F^{c,k}(\tau)$ minimizes $m$ over covers with every $b_i\le k$.
+
+[Lean](LocalComplexity.lean) uses `K_le`, `B_le` and `N_le` for finite upper bounds. The minima use `none` for infinity. [N_le_iff](../Proofs/LocalComplexity.lean) gives the block formulation. A cover by at most $n$ blocks under cap $k$ implies $B_F^c(\tau)\le nk$ and $|\tau|\le nc$. The converse can fail. [Two further lemmas](../Proofs/LocalComplexity.lean) let us combine bounds on subsets of the same trace and solve for the least feasible input cap. [One two-bit trace](../Proofs/Examples/LocalComplexity.lean) has $B=3$ and $N=2$ at $c=8$ and $k=2$, yet no cover at $k=1$.
+
+**What counts?** For each block, $F$ starts with the same two constants and consumes exactly its own $x$. It receives no position, block index or previous result. Repeated inputs count each time. The output for one block lists maximal consecutive spans in increasing order. Each span gives the absolute zero-based starting position, length and literal values. The integers use [self-delimiting binary](LocalComplexity.lean). There is no end-of-input test. Excess or missing input makes the run undefined.
+
+**Work.** NAND, selection and copy cost one gate each. A branch or emitted bit adds a copy gate in `Boolean.run`. [Lean proves](../Proofs/Boolean.lean) agreement with circuit evaluation and the computed gate count. In an interactive execution, a send points to an existing gate and a branch selects a continuation. An upper bound for $F$ must account for its own output format and work, even when reproducing that execution's trace.
 
 ## Recovery across a family of runs
 
-Fix a family of runs and the available inputs $X$. [Complexity](Complexity.lean) asks what it takes to recover the entire tuple $Y$.
+Fix a family of runs $\Omega$ and the available inputs $X$. In Lean, `E` often names the predicate selecting those runs. The enforced set $\mathcal E$ is a separate choice. [Complexity](Complexity.lean) asks what it takes to recover the entire tuple $Y$.
 
 | Statement | Meaning |
 |---|---|
@@ -58,7 +65,7 @@ In Lean, `X ⟶[eval, Ω, c, k] Y` specifies the gate basis, comparison family, 
 
 Write `X ⟶[eval, Ω, c] Y` for direct wiring with zero extra bits. The equivalence with the explicit zero budget is `no_message`. Write `X ↛[eval, Ω, c, k] Y` for the negation.
 
-Use $K_c(Y\mid X)$ only when a numerical minimum is needed. [Lean proves](../Proofs/Complexity.lean) that $K_c(Y\mid X)\le k$ exactly when the bounded arrow holds for finite tuples. Restricting $\Omega$ preserves a decoder. **A singleton with free constants always has zero cost** because each output can select one of two constants. Specify $\Omega$ before looking at the verdict.
+Restricting $\Omega$ preserves a decoder. With free constants, [a singleton](../Proofs/Complexity.lean) always admits a zero-gate decoder with no extra input. The decoder can wire each output to a constant. In $K_F^c(z)$ the program is fixed before choosing $z$, so that shortcut is unavailable in general.
 
 The unrestricted arrow `X ⟶[∞,0] Y` compares all runs in its domain and requires no encoding. Use the subtype of runs in $\Omega$ to compare the same family. A bounded decoder with zero extra bits implies this arrow. The converse would require assumptions about the available gates and inputs.
 
