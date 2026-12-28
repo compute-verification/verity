@@ -11,21 +11,22 @@ import constructions.ForcedReads.Ideal
 set_option autoImplicit false
 namespace Verity.ForcedReads.Ideal
 
-variable {n q N r D : Nat} {Call : Type}
+variable {n q N r D : Nat} {Call W : Type}
 
 /-- What the prover has after some calls: the answers about the memory, and the words it hashed with
-    their digests. -/
-abbrev Got (r q D : Nat) := List (Fin r) × List (Fin q × Fin D)
+    their digests. A word is what H is called on: an encoding, or in a pass a read with one. -/
+abbrev Had (r : Nat) (W : Type) (D : Nat) := List (Fin r) × List (W × Fin D)
+abbrev Got (r q D : Nat) := Had r (Fin q) D
 
 /-- One call: about the memory (left) or to H (right), chosen from what the prover has. -/
-def step (ask : Got r q D → Call ⊕ Fin q) (view : Call → Fin r) (H : Fin q → Fin D) (g : Got r q D) :
-    Got r q D :=
+def step (ask : Had r W D → Call ⊕ W) (view : Call → Fin r) (H : W → Fin D) (g : Had r W D) :
+    Had r W D :=
   match ask g with
   | .inl x => (g.1 ++ [view x],g.2)
   | .inr y => (g.1,g.2 ++ [(y,H y)])
 
-def play (ask : Got r q D → Call ⊕ Fin q) (view : Call → Fin r) (H : Fin q → Fin D) :
-    Nat → Got r q D → Got r q D
+def play (ask : Had r W D → Call ⊕ W) (view : Call → Fin r) (H : W → Fin D) :
+    Nat → Had r W D → Had r W D
   | 0, g => g
   | t+1, g => play ask view H t (step ask view H g)
 
@@ -73,8 +74,8 @@ theorem hashed_le (ask : Got r q D → Call ⊕ Fin q) (H : Fin q → Fin D) :
       | cons a p => simp only [replay,h]; exact Nat.le_trans (ih _ _) (by simp)
     | inr y => simp only [replay,h]; exact Nat.le_trans (ih _ _) (by simp; omega)
 
-theorem kept (ask : Got r q D → Call ⊕ Fin q) (view : Call → Fin r) (H : Fin q → Fin D) :
-    ∀ (t : Nat) (g : Got r q D) (c : Fin q × Fin D), c ∈ g.2 → c ∈ (play ask view H t g).2 := by
+theorem kept (ask : Had r W D → Call ⊕ W) (view : Call → Fin r) (H : W → Fin D) :
+    ∀ (t : Nat) (g : Had r W D) (c : W × Fin D), c ∈ g.2 → c ∈ (play ask view H t g).2 := by
   intro t
   induction t with
   | zero => exact fun _ _ m => m
@@ -85,8 +86,8 @@ theorem kept (ask : Got r q D → Call ⊕ Fin q) (view : Call → Fin r) (H : F
     split <;> simp [m]
 
 /-- A prover that never hashes the word x runs the same whatever H is at x. -/
-theorem unasked (ask : Got r q D → Call ⊕ Fin q) (view : Call → Fin r) (H0 : Fin q → Fin D) (x : Fin q)
-    (v : Fin D) : ∀ (t : Nat) (g : Got r q D), x ∉ (play ask view H0 t g).2.map Prod.fst →
+theorem unasked [DecidableEq W] (ask : Had r W D → Call ⊕ W) (view : Call → Fin r) (H0 : W → Fin D) (x : W)
+    (v : Fin D) : ∀ (t : Nat) (g : Had r W D), x ∉ (play ask view H0 t g).2.map Prod.fst →
       play ask view (fun y => if y = x then v else H0 y) t g = play ask view H0 t g := by
   intro t
   induction t with
@@ -111,7 +112,7 @@ private theorem length_flatMap_le {A B : Type} (f : A → List B) (c : Nat) (le 
   | nil => simp
   | cons a l ih => have := le a; simp only [List.flatMap_cons,List.length_append,List.length_cons,Nat.succ_mul]; omega
 
-private theorem split {A B : Type} (ys : List B) (P : A × B → Bool) (Q : A → Bool) (c : Nat)
+theorem split {A B : Type} (ys : List B) (P : A × B → Bool) (Q : A → Bool) (c : Nat)
     (rare : ∀ a, Q a = false → ys.countP (fun b => P (a,b)) ≤ c) : ∀ xs : List A,
     (xs.flatMap fun a => ys.map (Prod.mk a)).countP P ≤ xs.countP Q * ys.length + xs.length * c := by
   intro xs
