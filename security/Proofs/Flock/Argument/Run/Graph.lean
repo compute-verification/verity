@@ -28,10 +28,6 @@ def liveG (s : Setting) (prover : Handler Ask (Except String)) (first : Message)
     Handler Ask (Except String) :=
   fun i a xs => if a.party = "verifier" then a.respond (provide s first ω) xs else prover i a xs
 
-theorem liveG_follows (s : Setting) (prover : Handler Ask (Except String)) (first : Message) (ω : Live s) :
-    Handler.Follows "verifier" (liveG s prover first ω) := fun _ _ _ hr =>
-  ⟨provide s first ω, funext fun _ => ite_eq_left hr⟩
-
 /-- The numbered reply of a run's handler is the run's numbered reply. -/
 theorem liveG_numbered (s : Setting) (prover : Handler Ask (Except String)) (first : Message) (ω : Live s) :
     Handler.numbered (liveG s prover first ω) = live s (Handler.numbered prover) first ω := rfl
