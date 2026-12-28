@@ -258,16 +258,18 @@ def YoungDecodes {n q N r D R Z : Nat} {Call : Type} (family : List (Fin n → F
     device got from H is the value of `hashRun`, the one function the verifier checks the run with.
     Proved for the answers at a seed of no other pass's read, off the pass's own `clash` and `early`
     (`answers_are_hashRun`). At the seed of another pass's read the count's device is answered by H0,
-    fixed outside the count, where `hashRun` is that read's digest at the word of that read's slot. So
-    this fails on an execution in which a device calls H at an earlier read's seed and encoding, which
-    a device may do; and `headline` is about devices so answered. To prove, a COUNT: `headline` for
-    devices whose calls at another pass's seed are answered by `hashRun`. Argued, not proved: a call
-    at an earlier read's seed tells one bit (the word is that read's encoding), and a hit names a word
-    the device then has, so the code of `digests_need_encodings` gains the place of each hit among the
-    calls, a bits a hit; a call at a later read's seed is one of at most 2^a before that seed is drawn,
-    a share at most R·P·2^a/Z a pass by `early_rare`'s argument over the later pass's seeds. Its
-    caller is `headline`, whose reading "the device's H is the verifier's" then holds on every
-    execution it does not count. -/
+    fixed outside the count, where `hashRun` is that read's digest at the word of that read's slot.
+    An earlier read's seed: the device has the seed and the digest (they are among what came before
+    the pass), so the run's H there tells it one thing more than H0, whether its word is that read's
+    encoding: a test of a guessed K-bit word against a digest it carried. In the count that bit is a
+    load: a load is any function of the whole memory, so a device that makes one load for each such
+    call, and reads the bit, takes the steps of a device answered by the run's H. So `headline`
+    covers a device that queries H at earlier seeds when each such query is counted among its loads,
+    b bits a query; argued, by that substitution of steps, not a theorem (it needs the device run
+    against a second oracle). A later read's seed: not yet drawn; the calls of earlier passes are at
+    most 2^a a pass, so a later seed is one of them on a share at most R·P·2^a/Z a pass, by
+    `reused_rare` for the seeds called (to count: add that event to `runShort`; the set of seeds
+    called before a pass is a function of the memory and of the passes before it). Caller: `headline`. -/
 def OtherSeeds {N n R Z Q D k Load space b : Nat} (M : Fin (N*n) → Fin Q) (H0 : Fin Z × Fin Q → Fin D)
     (passes : List (List Event)) (sts : List (Stage N n R Z Q D k Load space b)) (slots : 0 < N*n) : Prop :=
   ∀ (p : Nat) (st : Stage N n R Z Q D k Load space b), sts[p]? = some st →

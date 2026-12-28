@@ -72,8 +72,9 @@ most `space` + 3.05% of memory at K = 2^18, E = 4.5 s, period 18 s (`valley_bits
 
 A developer declares P and the events; the memory audit credits, each pass, K·(credited pairs read) −
 space − b·F − slack bits of traffic (`period_forces`, `Numbers.valleys`). Open:
-1. `OtherSeeds`: at another pass's seed a device is answered by H0 where the run's H is that read's
-   digest at its encoding. To prove: the count for devices answered by the run's H.
+1. `OtherSeeds`: at another pass's seed a device is answered by H0, where the run's H is that read's
+   digest at its encoding. At an earlier seed the run's H would tell it whether a guessed word is that
+   encoding; the count covers that only as a load, b bits a query (argued). A later seed: not counted.
 2. Decode. (a) `YoungDecodes`: a decode of a block not yet credited is a load here, K bits charged; to
    prove, for data that is a word: it pays for itself. (b) `Search`: t decode calls name a key's hidden
    word on a share at most t/(q − t) (`decoded_true`), for the true inverse.
