@@ -8,6 +8,7 @@ import constructions.PearlPlus.Accounting
 import constructions.PearlPlus.Numbers
 import constructions.PearlPlus.Instance
 import constructions.PearlPlus.Open
+import constructions.PearlPlus.Accepted
 
 /-! # Pearl+, which implements proof of useful work
 
