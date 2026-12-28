@@ -16,10 +16,6 @@ variable {I : Inputs} {m : Type → Type} [Monad m]
 def Handler.numbered (reply : Handler I m) : Nat → Round I → List Message → m (Option Message) :=
   fun i r xs => reply (k := r.dependencies.length) i ⟨r.party,r.privateInput,r.function⟩ xs
 
-theorem Handler.numbered_follows {v : Party} {reply : Handler I (Except String)} (honest : Handler.Follows v reply) :
-    Rounds.Follows v (Handler.numbered reply) := fun i (r : Round I) own =>
-  honest i (k := r.dependencies.length) ⟨r.party,r.privateInput,r.function⟩ own
-
 omit [Monad m] in
 private theorem Handler.arity (reply : Handler I m) (i : Nat) {k k' : Nat} (e : k' = k) (a : Action I k) :
     reply (k := k') i ⟨a.party,a.privateInput,a.function⟩ = reply i a := by

@@ -17,7 +17,6 @@ the earlier messages hold. This module reads Core's run against it as one run of
   fit their frames.
 * `honestAt`: the message at each position of the honest run.
 * `run_honest`: Core's run against the honest replies ends, and holds `honestAt` at every position.
-* `accepts_honest_iff`: that run is accepted exactly when `decision` accepts those messages.
 -/
 
 set_option autoImplicit false
@@ -521,11 +520,6 @@ def honestSession (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.St
     (ρ : ByteArray × FlockComplete.Tape) (ω : Live s) : Session :=
   FlockComplete.sessionS H (liveAnswers s ω) s.spec #[t] w ρ.2
 
-/-- The honest run's message at a position. -/
-abbrev honestMsg (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
-    (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) (i : ℕ) : Option Message :=
-  honestAt s first ω (FlockComplete.fitBytes 32 ρ.1) (honestSession H s t w ρ ω) i
-
 /-- **A session that is a program's run is causal**: its sends are the program's, each of tag `0`, and its result the
 program's. -/
 theorem causal_of_sim {α : Type} {x : FlockComplete.PI α} (H : Hash.Msg → Hash.Msg)
@@ -559,16 +553,6 @@ theorem causal_plain (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock
 def honestMessages (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) : List Message :=
   msgsOf (fun A => FlockComplete.sessionS H A s.spec #[t] w ρ.2) s ρ.1 first ω
-
-/-- **Core's run against the honest replies is accepted exactly when `decision` accepts the honest messages**,
-where the session ran and `first` has the length of its turn. -/
-theorem accepts_honest_iff (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
-    (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (honestSession H s t w ρ ω)) :
-    accepts s (honestReply H s t w ρ) first ω ↔ (decision s (honestMessages H s t w ρ first ω)).isOk = true := by
-  have h := acceptsWith_honest_iff (first := first) (ω := ω) (nonce := ρ.1) Verity.Flock.Plain.ops
-    (causal_plain H s t w ρ.2) hp hw hfirst hran
-  rw [accepts_eq_with, honestReply_eq_with, Verity.Flock.Argument.decision_eq]
-  exact h
 
 end Plain
 

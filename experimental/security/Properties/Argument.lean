@@ -18,11 +18,6 @@ abbrev Record := Array (Option Message)
 abbrev Handler (I : Inputs) (m : Type → Type) :=
   ∀ {k : Nat}, Nat → Action I k → List Message → m (Option Message)
 
-/-- Party v's actions are answered by the graph's own functions, with some
-    provider for its private inputs. Every other action is arbitrary. -/
-def Handler.Follows (v : Party) (reply : Handler I m) : Prop :=
-  ∀ (i : Nat) {k : Nat} (a : Action I k), a.party = v → ∃ provide : Provider I m, reply i a = a.respond provide
-
 /-- Answer one action and record the result. An action with a missing
     argument is not reached: it asks nothing and records an absent result. -/
 def Handler.record (reply : Handler I m) {k : Nat} (a : Action I k) (xs : Option (List Message)) :

@@ -104,17 +104,6 @@ theorem frameBytes_eq (s : Setting) (t : _root_.Flock.Stmt) : frameBytes s.profi
   rw [proofBytes_eq]
   rfl
 
-/-- What a setting `Session.setting` builds holds of its inputs. -/
-theorem setting_inputs {p : Plain.Profile} {sample : Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) : s.profile = p ∧ s.sample = sample ∧ s.schedule.bound = bound := by
-  unfold setting at h
-  obtain ⟨⟨spec, t⟩, -, h⟩ := FlockSoundness.except_bind_ok h
-  obtain ⟨hello, -, h⟩ := FlockSoundness.except_bind_ok h
-  split at h
-  · obtain rfl := Except.ok.inj h
-    exact ⟨rfl, rfl, rfl⟩
-  · cases h
-
 /-- **A mode's fitted session is `settingWith`'s at its statement's frame length.** -/
 theorem settingWith_of_fitted (o : Verity.Flock.Argument.Ops) {p : Plain.Profile} {sample : Json} {s : Setting}
     (h : fittedWith o p sample = .ok s) :

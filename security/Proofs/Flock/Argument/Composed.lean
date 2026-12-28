@@ -67,10 +67,6 @@ theorem good_of_registered {r : Verity.Flock.Argument.Registered} {stageOne stag
   rw [hs]
   exact good_subset _ _
 
-theorem Child.instance_table (c : Child) : c.instance.table = c.table := rfl
-
-theorem Child.instance_setting (c : Child) : c.instance.setting = c.setting := rfl
-
 section Layout
 
 variable {Q : Type} (D : Q → Child)

@@ -67,26 +67,6 @@ theorem protocol_absent {reply : Rounds.Reply Ask} {h : Rounds.History} (honest 
   rw [← interaction_length (turns := s.schedule.turns) [] 0] at ran lt ⊢
   exact Rounds.verdict_absent_of honest ran (List.mem_range.mpr lt) omitted
 
-/-- Any prover, at graph execution: the handler is arbitrary but for the
-    verifier's actions. A verdict of one means every message arrived and
-    Flock's verifier accepted them. -/
-theorem graph_accepted {reply : Handler Ask (Except String)} {h : Rounds.Record}
-    (honest : Handler.Follows "verifier" reply)
-    (ran : (graph s).interact reply Fin.elim0 = .ok (some [true],h)) :
-    ∃ messages, (List.range s.schedule.turns.length).mapM (fun i => h[i]?.join) = some messages ∧
-      Accepts s messages := by
-  rw [graph_interact_protocol] at ran
-  obtain ⟨ran,one⟩ := ok_of_bind ran
-  exact protocol_accepted (Handler.numbered_follows honest) ran one.symm
-
-/-- One omitted reply or one missing coin leaves the verdict absent. -/
-theorem graph_absent {reply : Handler Ask (Except String)} {h : Rounds.Record} {out : Option Rounds.Message}
-    (honest : Handler.Follows "verifier" reply) (ran : (graph s).interact reply Fin.elim0 = .ok (out,h))
-    {i : Nat} (lt : i < s.schedule.turns.length) (omitted : h[i]?.join = none) : out = none := by
-  rw [graph_interact_protocol] at ran
-  obtain ⟨numbered,rfl⟩ := ok_of_bind ran
-  exact protocol_absent (Handler.numbered_follows honest) numbered lt omitted
-
 end Laws
 end Verity.Flock.Argument
 

@@ -421,10 +421,6 @@ theorem sessionZ_of {z : ZkHidden.ZkTab t} (hC : SrcCommitZ s t z) (hP : SrcPiop
   exact both_mono (both_of_nf (repZ_nf hP hL hI hc hw c cell hn ⟨k, hk⟩ dom h1 h2 hex l hl))
     fun _ _ _ h => ⟨h.1, False.elim⟩
 
-/-- **`AssembleZ`** (`sessionZ_of`). -/
-theorem assembleZ (z : ZkHidden.ZkTab t) : AssembleZ s t z :=
-  fun hC hP hL hI => sessionZ_of hC hP hL hI
-
 /-- **`SessionZ` from the three source parts**, the commitments' part proved (`srcCommitZ`). -/
 theorem sessionZ_of_sources (z : ZkHidden.ZkTab t) (hP : SrcPiopZ s t z) (hL : SrcLigZ s t z)
     (hI : SrcInnerZ s t z) : SessionZ s t z :=

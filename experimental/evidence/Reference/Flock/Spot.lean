@@ -25,9 +25,6 @@ def baseRoundsWith (o : Ops) (next : Nat) (_samples statement : List Nat)
 def baseRounds (next : Nat) (samples statement : List Nat) : Rounds.Protocol Ask :=
   inlined% r.baseRoundsWith Plain.ops next samples statement r.decision
 
-theorem baseRounds_with (next : Nat) (samples statement : List Nat) :
-    r.baseRounds next samples statement = r.baseRoundsWith Plain.ops next samples statement := rfl
-
 /-- The prover's stage-one commitment, then Core's SPOT. The prover's
     stage-two commitment is its reply at position 2. The first challenge
     has the bytes that select one block; the second is one bit. -/
@@ -39,8 +36,6 @@ def protocolWith (o : Ops)
       (fun x _ => some x) ++ base 4 [1,3] [0,1,2,3]
 
 def protocol : Rounds.Protocol Ask := inlined% r.protocolWith Plain.ops r.baseRounds
-
-theorem protocol_with : r.protocol = r.protocolWith Plain.ops := rfl
 
 section Laws
 
@@ -164,28 +159,6 @@ theorem graph_interact_protocol {m : Type → Type} [Monad m] [LawfulMonad m] [M
       (do let h ← r.protocol.interact (Handler.numbered reply)
           pure (h[r.last]?.join,h)) :=
   Rounds.Graph.interact_closed _ (r.graphWith_scheduled Plain.ops r.decision) reply
-
-/-- Any prover, at graph execution. A verdict of one means the two
-    commitments and the two challenges arrived, the challenges select block
-    i and child k, and Flock's verifier accepted Flock's messages for the
-    statement set up for that child alone. -/
-theorem graph_accepted {reply : Handler Ask (Except String)} {h : Rounds.Record}
-    (honest : Handler.Follows "verifier" reply) (ran : r.graph.interact reply Fin.elim0 = .ok (some [true],h)) :
-    ∃ d c m e rest stageOne first stageTwo i k s,
-      r.reads.mapM (fun i => h[i]?.join) = some (d :: c :: m :: e :: rest) ∧
-      toBytes d = some stageOne ∧ toBytes c = some first ∧ toBytes m = some stageTwo ∧
-      r.sample first e = .ok (i,k) ∧ r.setting stageOne stageTwo i k = .ok s ∧ Accepts s rest := by
-  rw [graph_interact_protocol] at ran
-  obtain ⟨ran,one⟩ := ok_of_bind ran
-  exact r.protocol_accepted (Handler.numbered_follows honest) ran one.symm
-
-/-- An omitted commitment, challenge or Flock message leaves no verdict. -/
-theorem graph_absent {reply : Handler Ask (Except String)} {h : Rounds.Record} {out : Option Rounds.Message}
-    (honest : Handler.Follows "verifier" reply) (ran : r.graph.interact reply Fin.elim0 = .ok (out,h))
-    {i : Nat} (lt : i < r.last) (omitted : h[i]?.join = none) : out = none := by
-  rw [graph_interact_protocol] at ran
-  obtain ⟨numbered,rfl⟩ := ok_of_bind ran
-  exact r.protocol_absent (Handler.numbered_follows honest) numbered lt omitted
 
 end Laws
 end Registered
