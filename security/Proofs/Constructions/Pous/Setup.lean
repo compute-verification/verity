@@ -15,7 +15,6 @@ verifier's salt `c`, and `C*`; on accept it publishes `⟨q.blocks, c.w, root, c
   store, whose setup holds while no session audits it under an empty key list.
 * `setup_complete`, from the open `AcceptsComplete`; `setup_certified`, an accept of the certified store under
   `PrimeP16448`, or a collision.
-* Its adapter to Core, `Core.setup_sound_of_run`, is `Adapter.lean`'s.
 -/
 
 set_option autoImplicit false

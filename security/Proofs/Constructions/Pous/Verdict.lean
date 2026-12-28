@@ -16,7 +16,6 @@ list runs `verdict` inside the run check, at the setup's table (`verify_verdict`
   `verdict_certified`: the certified session's verdict accepts, with no premise.
 * `verify_verdict`: the run check's accept holds the verdict's. `verdict_not_run`: not conversely, at the certified
   session, whose verdict accepts at a store no setup accepts.
-* Its adapter to Core, `Core.verdict_sound_of_run`, is `Adapter.lean`'s.
 -/
 
 set_option autoImplicit false

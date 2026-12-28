@@ -17,7 +17,6 @@ publishes `{"accepted", …}` with the StorageProfile. No configuration runs it:
   whoever wrote the document. The two share the per-answer statement, `C*`'s leaf at the challenged index and within
   the limit (`LeafAnswered`): `timed_leafAnswered` is the timed audit's instance, `run_leafAnswered` the run check's.
 * `TimedConverse` (open): an accept of every document meeting the relation. `timed_complete` is its caller.
-* Its adapter to Core, `Core.timed_sound_of_run`, is `Adapter.lean`'s.
 -/
 
 set_option autoImplicit false

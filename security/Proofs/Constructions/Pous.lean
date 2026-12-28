@@ -38,9 +38,11 @@ graph is `Rounds.pous` with the deployed `RunProtocol.check` as its final test (
   every address sequence.
 * `Honest.lean` (one execution, by evaluation): an honest run is accepted and `OnlySession` holds of it; a wrong block
   and a late reply are refused.
-* `storage` (a probability over executions: `1% + 2^-128` an audit, at `Run.DEPLOYED`): still to be proved:
-  `P2RingAuditSecure` (a conjecture, in the ring model), `Instantiates` (`AnswersAreCode`); trust in the hardware:
-  `DeviceModel`; trust in the attester; arithmetic: the charge.
+* `storage` (a probability over executions: `1% + 2^-128` an audit, at `Run.DEPLOYED`): a restriction on the prover's
+  computation, not acceptable in a headline: the prover is a `Strategy` whose answers are programs of the ring model
+  (key queries and ring operations on the primitive only), the setting of `P2RingAuditSecure`; still to be proved:
+  `P2RingAuditSecure` (a conjecture), `Instantiates` (`AnswersAreCode`); trust in the hardware: `DeviceModel`'s time and
+  state bounds; trust in the attester; arithmetic: the charge.
 * `idealPermutations` (a probability over executions; an idealized primitive: ideal permutations, `m1p`, not P2).
 
 Acceptance establishes nothing about how many bits the prover retained, nor about what it could compute or receive
@@ -49,11 +51,11 @@ one `C*`, so the set of worlds it counts over has one element (`IdealKeys` and `
 idealizations, not consequences of acceptance).
 
 **The missing claim.** For every payload and salt, every `S`, `Q`, `L`, `R`, and every prover whose retained state is at
-most `S` bits and which, between receiving an address drawn uniformly and the deadline, makes at most `Q` key queries and
-`L` ring operations and receives at most `R` bits: the probability over the address that it replies with `C*`'s block
-there is at most a stated `ε(S, Q, L, R)`. Separately, the hardware statement that turns the deadline into those bounds:
-a device answering within `Δ + RTT` on the attester's clock performs at most `Q` queries and `L` operations and receives at
-most `R` bits in that interval (`DeviceModel`'s form).
+most `S` bits and which, between receiving an address drawn uniformly and the deadline, performs at most `T` steps of any
+computation on a stated machine and receives at most `R` bits: the probability over the address that it replies with
+`C*`'s block there is at most a stated `ε(S, T, R)`. Separately, the hardware statement that turns the deadline into
+those bounds: a device answering within `Δ + RTT` on the attester's clock performs at most `T` steps and receives at most
+`R` bits in that interval (`DeviceModel` states the time half for ring-model programs only).
 
 ## (iii) How Verity uses it
 
