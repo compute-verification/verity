@@ -68,15 +68,16 @@ globs = ["evidence.Constructions.Flock.Statement", "evidence.Constructions.Flock
   "evidence.Constructions.Flock.Challenge", "evidence.Constructions.Flock.Zk",
   "evidence.Constructions.Flock.Inlined",
   # the numbered reference run and the bridge from graph execution to it, which only proofs read
+  # (`evidence.Proofs.Reference.Play` is the experimental package's own library `ExperimentalStrategy`)
   "evidence.Reference.Round", "evidence.Reference.Schedule", "evidence.Proofs.Reference.Schedule",
-  "evidence.Proofs.Reference.Interact", "evidence.Proofs.Reference.Bridge", "evidence.Proofs.Reference.Play", "evidence.Proofs.Reference.Handler", "evidence.Proofs.Reference.Helpers",
+  "evidence.Proofs.Reference.Interact", "evidence.Proofs.Reference.Bridge", "evidence.Proofs.Reference.Handler", "evidence.Proofs.Reference.Helpers",
   "evidence.Reference.Flock.Rounds", "evidence.Reference.Flock.Session", "evidence.Reference.Flock.Spot",
   "evidence.Reference.Flock.Play"]
 
 [[lean_lib]]
 name = "Proofs"
 roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowdown", "Proofs.Pous", "Proofs.Pouw",
-  "Proofs.Certifier", "Proofs.Flock", "Proofs.Flock.Argument", "Proofs.Flock.Argument.Run.Graph", "Proofs.Flock.Argument.Graph", "Proofs.Flock.Argument.Play", "Proofs.Flock.Argument.TwoStage.Play", "Proofs.Flock.Argument.Complete.Play", "Proofs.Flock.Argument.Masked.Play", "Proofs.Flock.Argument.Masked.PlayZk", "Proofs.Flock.Argument.Spot.Interaction", "Proofs.Flock.Argument.Masked.Stops",
+  "Proofs.Certifier", "Proofs.Flock", "Proofs.Flock.Argument", "Proofs.Flock.Argument.Run.Graph", "Proofs.Flock.Argument.Graph", "Proofs.Flock.Argument.Play", "Proofs.Flock.Argument.TwoStage.Play", "Proofs.Flock.Argument.Complete.Play", "Proofs.Flock.Argument.Masked.Play", "Proofs.Flock.Argument.Masked.PlayZk", "Proofs.Flock.Argument.Spot.Interaction", "Proofs.Flock.Argument.Spot.Replay", "Proofs.Flock.Argument.Masked.Stops",
   "Proofs.Flock.Argument.Masked.Sources.Model",
   "Proofs.Flock.Argument.Masked.Sources.Commit",
   "Proofs.Flock.Argument.Masked.Sources.Guards",
