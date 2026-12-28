@@ -1,3 +1,6 @@
+import constructions.ForcedReads.Sound
+import constructions.ForcedReads.Credit
+
 /-! The parameter point: the cost model of resealing over exact fractions, and its values.
 
     free = β·T/E + s·min(1, E/(g·L)): the share of memory a cheater keeps free, where E is the time to
@@ -70,3 +73,17 @@ set_option maxRecDepth 100000 in
 theorem measured_at_90 : Rounds 1000 28 90 6400 457000 ∧ OnGrid 90 457000 6400 := by unfold OnGrid; decide
 
 end Verity.ForcedReads.Numbers
+
+namespace Verity.ForcedReads
+
+/-- The blocks the reads of a run name, in order. -/
+def readsOf (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : Option (List Nat) := do
+  let ms ← (transcript S events σ ω).mapM id
+  let (v,_) ← view events (ms.map dec) {}
+  return v.reads.map (·.index)
+
+-- The honest toy run reads blocks 0, 1, 0. On a chip of one block, as one window, its credit is one load.
+#guard readsOf Toy.scheme Toy.events (honestStrategy Toy.scheme Toy.events Toy.plan) Toy.coin = some [0,1,0]
+#guard credit 1 [[0,1,0]] = 1
+
+end Verity.ForcedReads

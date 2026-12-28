@@ -173,6 +173,14 @@ theorem accepts_holds (S : Scheme) (events : List Event) (ms : List (List Nat))
   · next v coin ws eq => exact ⟨v,coin,ws,eq,opened_holds S v.reads _ _ ok⟩
   · cases ok
 
+/-- **Two openings of a read hold the same data, or are a collision of the commitment.** One execution;
+    the break is returned. -/
+theorem same_data_or_collision (S : Scheme) (r : Read) (B salt B' salt' : Nat) (a : r.Holds S B salt)
+    (b : r.Holds S B' salt') : B = B' ∨ (B ≠ B' ∧ S.commit B salt = S.commit B' salt') := by
+  by_cases e : B = B'
+  · exact .inl e
+  · exact .inr ⟨e,a.1.symm.trans b.1⟩
+
 /-! Fixed before. A message is a function of the coins of the verifier's turns before it. -/
 
 theorem turn_eq (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (h : Log) (a : ∀ n, Action I n) :
