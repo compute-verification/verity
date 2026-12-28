@@ -32,7 +32,7 @@ roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Parties,Dataflow,Composi
 accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Sampling}
   security/Proofs/Accounting/{Cut,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8})
-examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving})
+examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Lookup,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving})
 measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Proofs/Accounting/{Bandwidth,Sketch,Window,Release,Traffic,Network,Consequences,Memory,Fixed,Enforced,Payload,Receiver}
   evidence/Examples/Accounting)

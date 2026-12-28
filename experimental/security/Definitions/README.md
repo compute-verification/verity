@@ -51,7 +51,7 @@ The [CPU example](../../../calibration/learning/README.md#local-complexity-of-on
 Fix the following before sampling.
 
 1. A program $F = U(p,\cdot)$. The [description](../../verity/circuits/ProgramCode.lean) $p$ fixes code, wiring and constants shared by every copy. It may include baseline weights. Each copy pays for the work it executes. Holding $p$ fixed excludes its description length from the comparison. Choosing $p$ separately for each answer would allow hardcoding.
-2. A finite list of draws, with repetitions for weights. On draw $w$, the rule $x(w)$ supplies a string to each input port. Specify the layout as part of the experiment. Giving the ports a precomputed answer would change the problem.
+2. A finite list of draws, with repetitions for weights. On draw $w$, the rule $x(w)$ supplies a string to each input port. Specify the layout as part of the experiment. Giving the ports a precomputed answer would change the problem. Even a [fixed permutation](../README.md#why-input-order-matters) can change the attainable budgets.
 3. A task $Q(w,y)$ and a required number $t$ of successes. The answer $y$ may include results kept private by the prover.
 
 **What can vary?** Choose one vector of advice strings before the draw, one string per port. It must work across draws. Extra code must reach copies as input to a program capable of interpreting it. Choices of wiring beyond those fixed in $F$ must be computed or supplied as bits. The execution has no other source of instructions.
