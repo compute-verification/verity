@@ -4,7 +4,7 @@
 
 | Question | Command | What varies in the minimization? |
 |---|---|---|
-| How many input bits let copies of one program solve the task across datasets? | [`task`](#input-complexity-of-a-task) | One advice string fixed before seeing the data |
+| How many input bits let copies of one program solve the task across datasets? | [`task`](#input-complexity-of-a-task) | One fixed advice string per input port |
 | How many input bits reproduce the intermediate values on a particular run? | [`local`](#local-complexity-of-one-trace) | The blocks covering the trace and the input to each block |
 
 Fix the program $F$ and work limit $c$ before each comparison. Each executed NAND, conditional and emitted bit costs one unit. Repeat the measurement for other choices of $F,c$. A small value exhibits a cheap way to solve that problem. A large value for one $F$ does not rule out a different program.
@@ -19,18 +19,18 @@ Use Python 3.12 and [Lean 4.34.0](../../experimental/lean-toolchain) on `PATH`. 
 python calibration/learning/run.py task
 ~~~
 
-Each draw supplies nine labels. Score an answer as correct if it gives the three optimal predictions, in order. By default the same strategy must succeed on **all 512 datasets**. Every copy runs the same $F$ with at most $c$ work. The first receives the advice length, advice and labels. Later copies receive exactly what earlier copies send them.
+Each draw supplies nine labels. Score an answer as correct if it gives the three optimal predictions, in order. By default the same strategy must succeed on **all 512 datasets**. Every copy runs the same $F$. The two default programs use one port for the nine labels. Each initial copy reads the length of its advice, the advice and its labels. Later deliveries count toward the recipient’s input.
 
-`ic` is the least total number of input bits sufficient on each of at least `t` successful draws. Count the entire first input and every subsequent delivery. Failed runs stay in the denominator. A `null` rules out every budget through `max_input` (default 21). Larger budgets remain open.
+`ic` is the least total number of input bits sufficient on each of at least `t` successful draws. Count all initial input bits and every subsequent delivery. Failed runs stay in the denominator. A `null` rules out every budget through `max_input` (default 21). Larger budgets remain open.
 
-| $F$ | $c=26$ | $c=28$ | $c=29$ |
+| $F$ | $c_{\mathrm{loc}}=26$ | $c_{\mathrm{loc}}=28$ | $c_{\mathrm{loc}}=29$ |
 |---|---|---|---|
 | `whole` | 10 | 10 | 10 |
 | `choice` | `null` | 21 | 13 |
 
 * **Why 10?** `whole` takes nine labels and one bit encoding empty advice. Its scan uses six NANDs per group. Sending three predictions and their length costs eight more units, for 26 work.
-* **Why 21?** The one-bit advice and its length cost four bits in total. At $c=28$, `choice` can fit the first group and send a two-bit tag and the remaining six labels to another copy. The copies use 28 and 19 work. Their inputs cost $13+8=21$ bits.
-* **Why 13?** At $c=29$, changing the advice selects one copy. Three tests, eighteen NANDs and eight output bits fit. There is no second delivery.
+* **Why 21?** The one-bit advice and its length cost four bits in total. At $c_{\mathrm{loc}}=28$, `choice` can fit the first group and send a two-bit tag and the remaining six labels to another copy. The copies use 28 and 19 work. Their inputs cost $13+8=21$ bits.
+* **Why 13?** At $c_{\mathrm{loc}}=29$, changing the advice selects one copy. Three tests, eighteen NANDs and eight output bits fit. There is no second delivery.
 
 Try relaxing the target. With empty advice, `choice` predicts the first label of each group. This works on six of the eight triples, hence $6^3=216$ datasets. The following prints 10 and then `null`.
 
@@ -38,15 +38,37 @@ Try relaxing the target. With empty advice, `choice` predicts the first label of
 python calibration/learning/run.py task --program choice --c 9 --t 216 217 --max-input 10
 ~~~
 
+### Vary all four limits
+
+Run one copy per group. Each of the three input ports gets three labels and a one-bit empty advice frame.
+
+~~~sh
+python calibration/learning/run.py task --program triple --c-loc 10 --k-loc 4 --c-tot 30 --k-tot 12
+~~~
+
+The result is `"ic":12`. Each copy evaluates six NANDs and sends one prediction with a three-bit length. The [profile](../../experimental/security/Definitions/README.md#input-complexity-of-a-task) records the four limits together.
+
+| Limit | CLI | JSON | Three copies |
+|---|---|---|---|
+| Work per copy | `--c-loc` or `--c` | `c` | 10 |
+| Input bits per copy | `--k-loc` | `k_loc` | 4 |
+| Total work | `--c-tot` | `c_tot` | 30 |
+| Total input bits searched | `--k-tot` or `--max-input` | `max_input` | 12 |
+
+Lower any one limit by one and the result becomes `null`. The `whole` example spends less total work and takes fewer total input bits, but needs more of both per copy. The two programs receive different layouts of the same nine labels. Neither result is a lower bound over other choices of $F$ or other layouts.
+
+By default the local input cap is the total input cap. The total work cap is that input cap times the local work limit. [Lean proves](../../experimental/security/Proofs/InputComplexity.lean) these defaults impose no additional restriction.
+
 ### Change the task
 
 Edit [Task.lean](Task.lean). The scorer can accept several answers on one draw.
 
-1. Choose `draws`, the information `x` a learner gets on each draw (here `id`), the Boolean predicate `success` and the target `t` before searching. A draw can include labels withheld from `x`. Repeated draws increase their weight.
+1. Choose `draws`, the information `x` a learner gets on each draw, the Boolean predicate `success` and the target `t` before searching. A draw can include labels withheld from `x`. Repeated draws increase their weight.
 2. Write $F$ as a [`Program.Description`](../../experimental/verity/circuits/ProgramCode.lean). Use `read` for inputs, `reply` for a final contribution and `emit` for a contribution followed by messages. Each field needs a length. The [delivery rule](../../experimental/security/Definitions/README.md#input-complexity-of-a-task) determines recipients and order. Do not select a program separately for each draw.
-3. Pass `minimumThrough F c K draws x success t` the largest input budget $K$ to search. For a new experiment, update the program names, population size and CLI defaults in [task.py](learning/task.py) and [the tests](../../tests/calibration/learning/test_task.py). Start small. Advice enumeration is exponential in $K$ minus the shortest task input length.
+3. Specify `x` as one list of input strings per draw. For a single port carrying a word `w`, return `[w]`. For an empty input at that port, return `[[]]`. An empty list starts zero copies. Keep port assignment fixed across strategies.
+4. Pass `minimumThrough F ⟨cLoc,kLoc,cTot,kTot⟩ draws x success t` the four limits. Update the program names, population size and CLI defaults in [task.py](learning/task.py) and [the tests](../../tests/calibration/learning/test_task.py). Start small. Advice enumeration is exponential in the total input limit minus the shortest external input length.
 
-[Lean proves](../../experimental/security/Proofs/InputComplexity/Search.lean) that the first feasible budget is the minimum in [`IC_le`](../../experimental/security/Definitions/InputComplexity.lean). The command evaluates the algorithm. The theorem does not certify a choice of training objective or the numerical result of an external process.
+[Lean proves](../../experimental/security/Proofs/InputComplexity/Search.lean) that this returns the least total input in the [profile](../../experimental/security/Definitions/InputComplexity.lean) within the supplied limits. The command evaluates the algorithm. The theorem does not certify a choice of training objective or the numerical result of an external process.
 
 ~~~sh
 python -S -m unittest discover -s tests/calibration/learning -p test_task.py
@@ -66,7 +88,7 @@ def guess : Description :=
   ⟨[], Nat.repeat Body.input 4 ([1,0,0,5].foldr Body.output (.result []))⟩
 
 def cost (t : Nat) :=
-  minimumThrough guess 4 4 [false,true] (fun _ => []) (fun w y => y == [w]) t
+  minimumThrough guess (.limits 4 4) [false,true] (fun _ => [[]]) (fun w y => y == [w]) t
 
 #guard cost 1 == some 4
 #guard cost 2 == none

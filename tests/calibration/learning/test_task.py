@@ -37,11 +37,34 @@ class Task(unittest.TestCase):
             ideal = exact[row["program"]][row["c"]]
             self.assertEqual(row["ic"], {0: 0, 216: 10, 512: ideal}[row["t"]])
 
+    @unittest.skipUnless(shutil.which("lean"), "put Lean 4.34.0 on PATH")
+    def test_three_ports(self):
+        for k_loc, c_tot, minimum in [(4, 30, 12), (3, 30, None), (4, 29, None)]:
+            result = run(
+                "--program",
+                "triple",
+                "--c-loc",
+                "9",
+                "10",
+                "--k-tot",
+                "12",
+                "--k-loc",
+                str(k_loc),
+                "--c-tot",
+                str(c_tot),
+            )
+            low, high = map(json.loads, result.stdout.splitlines())
+            self.assertIsNone(low["ic"])
+            self.assertEqual(high["ic"], minimum)
+            self.assertEqual((high["k_loc"], high["c_tot"]), (k_loc, c_tot))
+
     def test_rejects_invalid_experiments(self):
         for args in [
             ("--c", "-1"),
             ("--t", "513"),
             ("--max-input", "-2"),
+            ("--k-loc", "-1"),
+            ("--c-tot", "-1"),
             ("--program", "new"),
         ]:
             with self.subTest(args=args):
