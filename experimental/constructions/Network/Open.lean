@@ -48,10 +48,12 @@ theorem secrets {Z A B Q O : Type} [Nonempty Z] {E : W → Prop} {secret : W →
     counted.each explained
 
 /-- **The error of one window.** COUNT over the audit's coins `runs`: the runs in which window i is
-    accepted and its observation is outside its terms are at most `bound`. It is the sampled audit's
-    count (coverage at δ, the argument's knowledge error, collisions), which this library does not
-    import; the caller is `Counted.each`, whose E is the runs outside this event. -/
-def WindowError {R : Type} (runs : List R) (accepted outside : R → Prop) (bound : Nat) : Prop :=
-  Verity.hits runs (fun w => accepted w ∧ outside w) ≤ bound
+    accepted and its observation is outside its terms are at most the share num/den of all runs.
+    The share is the sampled audit's: its δ and knowledge error, and the collisions of the
+    extraction and of the attester's openings. The proof is `window_error`
+    (`security/Proofs/Constructions/Network/Leak.lean`), a probability there; the caller is
+    `Counted.each`, whose E is the runs outside this event. -/
+def WindowError {R : Type} (runs : List R) (accepted outside : R → Prop) (num den : Nat) : Prop :=
+  Verity.hits runs (fun w => accepted w ∧ outside w) * den ≤ num * runs.length
 
 end Constructions.Network
