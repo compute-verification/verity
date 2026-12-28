@@ -3,13 +3,11 @@ import constructions.Wipe.Instance
 /-! # The memory attester's wipe
 
 The memory attester fills a server's memory with n labels, then asks for k of them at random, one at a
-time, each due within a deadline on its clock, and signs its record of the session. A server that kept
-much of what it held before cannot hold them all. Order: Protocol, Honest, Sound, Count, Open, Instance.
-
-ONE graph of Core's (`graph`), three parties: the prover, the verifier and the memory attester, a
-trusted device; a fourth, the network attester, when the wipe is counted (`Params.counted`). Each turn
-reads only the wires it names. Core lacks no primitive for the messages. What Core's `Strategy` cannot
-say is what a prover keeps: it answers from everything it was delivered, the fill included (`honest`).
+time, each due within a deadline on its clock, and signs its record. A server that kept much of what
+it held before cannot hold them all. ONE graph of Core's (`graph`): the prover, the verifier and the
+memory attester, a trusted device; the network attester too when the wipe is counted
+(`Params.counted`). Each turn reads only the wires it names. Core lacks no primitive for the messages;
+its `Strategy` cannot say what a prover keeps: it answers from all it was delivered, the fill included.
 
 ## (i) What is fixed before what
 
@@ -23,23 +21,23 @@ say is what a prover keeps: it answers from everything it was delivered, the fil
    (counted: the network attester sends its count), the attester sends its openings, and the verifier
    checks (`accepts`).
 
-`kept_before_coins`, over the runs of ONE prover as the devices' inputs vary, no assumption: the log
-through the acknowledgement is fixed by the secret and the start mark; it does not vary with the coins.
-After each index the prover still chooses its answer, and at the end what it relays.
+`kept_before_coins`, the runs of ONE prover as the devices' inputs vary, no assumption: the log through
+the acknowledgement is fixed by the secret and the start mark, and does not vary with the coins.
 
 ## (ii) What acceptance establishes
 
-The deployed accept (`counted := false`) certifies nothing (`uncounted_certifies_nothing`): it publishes
-every declared bit as what may survive, since no attester counts what the server sent out. It does
-establish the session below. The counted wipe adds the network attester's count e of the bits out
-between its marks, and publishes `threshold` + e bits, certified (`counted_certifies`).
+The headline, `Erasure`, is a `Prop` NOT yet proved in this library; the old package proves it for the
+deployed form (`Verity.Constructions.Wipe.erasure`, on `PousStreamedWipe.win_count`). The deployed
+accept (`counted := false`) certifies nothing (`uncounted_certifies_nothing`): it publishes every
+declared bit as what may survive, since no attester counts the bits out; it establishes the session
+below. The counted wipe adds the network attester's count e, and publishes `threshold` + e bits,
+certified (`counted_certifies`).
 
 * `accepted_attested`, ONE execution of the graph, any prover, any private inputs of the devices. If
   the run is accepted, the attester made a record from its secret, its coins and the prover's answers,
   and either no read was late on its clock and every read was answered with its label (`Attested`), or
   the prover relayed another record with a signature that verifies under a trusted key (`Forged`).
-  Hypotheses: none; the break is returned. Trust in the memory attester is in the graph: its turns
-  follow it, its clock is its private input.
+  No hypothesis; the break is returned. The attester's turns follow the graph: trust in the device.
 * `compression`, COUNT over the worlds (prior content z, table of labels L), no assumption: for fixed
   reads, history and set T of labels, the worlds in which the server recovers z and answers all of T
   are at most (states it can hold when the fill ends)·(tables off T).
