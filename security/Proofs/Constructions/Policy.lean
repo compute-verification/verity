@@ -3,6 +3,7 @@ import Proofs.Constructions.Policy.Verifier
 import Proofs.Constructions.Policy.Sound
 import Proofs.Constructions.Policy.Complete
 import Proofs.Constructions.Policy.Witness
+import Proofs.Constructions.Policy.Graph
 
 /-!
 # Policy: the inference-only check (`verity/inference-only/v0`)
@@ -20,12 +21,15 @@ onsite's lists both run it.
    parameters (the lists take these three from the prover's statement), the run's own record, the division (`owner`),
    and the inputs it calls registered (`theta`) with the records that registered them (`provenance`).
 
-Nothing is drawn: the check flips no coin, so every line below has error 0.
+In the graph (`declaredPolicy`, Core's `Rounds.policyCheck`) all of 2 is the one declaration, its input, and the
+verifier takes the one turn. Nothing is drawn, so every line below has error 0.
 
 ## (ii) What acceptance establishes
 
 Every line is about ONE execution; none is a probability.
 
+* `play_accepted`: an accepted execution of the graph, against any strategy, read a declaration whose case the deployed
+  check accepts at the verifier's own limits, so `declared` and `sound` hold of it. No assumption but `sound`'s two.
 * `declared`: the case declares a registered circuit `d` (`Declares`): the Program lays out its gates and wires, `theta`
   names its registered gates and `owner` its blocks. No assumption.
 * `sound`: every such `d` satisfies the relation `Statement.Holds`, which is Core's `Security.Within`: a block has at
@@ -51,8 +55,9 @@ the docket is a validated registration log (`Registration.DocketLogged`, still t
 ## (iii) How Verity uses it
 
 `core` applies Core's `Security.policy`: its hypothesis `ok` is `policy_true`, and its hypothesis `pinned` is
-`registered_of_opened`. The first missing hypothesis is `Opened`: no theorem here gets it from an accepted proof. The
-check is not yet a graph in Core's protocol language.
+`registered_of_opened`. The first missing hypothesis is `Opened`: no theorem here gets it from an accepted proof. In
+Core's `Rounds.period` the verifier runs `policyCheck` on the period's declaration, beside the proof and the accounting;
+no theorem yet instantiates it with this test.
 
 ## Findings
 
@@ -62,5 +67,5 @@ check is not yet a graph in Core's protocol language.
   fresh input is in bits in both.
 
 Files: `Relation`, `Verifier` (`accepts`, `describe`, `statement`), `Sound`, `Complete`, `Witness` (`satisfiable`),
-`DecodeOne` (its Program, decoded in the kernel).
+`DecodeOne` (its Program, decoded in the kernel), `Graph` (the graph, and an accepted and a rejected run by evaluation).
 -/
