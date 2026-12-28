@@ -1,5 +1,4 @@
-import constructions.Wipe.Sound
-import constructions.Wipe.Count
+import constructions.Wipe.Join
 
 /-! What is open, each item an exact `Prop`, with where its proof lives or what is proved toward it. -/
 set_option autoImplicit false
@@ -34,36 +33,5 @@ def Erasure : Prop :=
     (∀ z L, V.fill z L ∈ kept) →
     hits (runs zs N k b) (fun w => V.Accepted w.1.1 w.2 w.1.2 ∧ V.Keeps w.1.1 w.2 w.1.2) ≤
       zs.length * (2^b)^N * g^k + k * (N^k * (2^N * (kept.length * (2^b)^(N - (g+1)))))
-
-/-- The labels of a fill, by index. -/
-def table (P : Params) (fill : Message) : List Message :=
-  (List.range P.labels).map fun i => (fill.drop (i * P.bits)).take P.bits
-
-/-- The prover a server with prior content z is, on Core's graph: it acknowledges the fill, answers
-    each index from what it holds when the fill ends and the indices so far, and relays the record
-    and the signature. Its turns are delivered the session id and the fill, then the fill and an index. -/
-def Server.strategy (P : Params) (z : Z) : Strategy := fun d =>
-  match d with
-  | [] => none
-  | first :: reads =>
-    let indices := reads.map fun xs => unword (xs.getD 1 [])
-    if reads.isEmpty then some []
-    else if reads.length ≤ P.reads then
-      some (V.answer (V.fill z (table P (first.getD 1 []))) indices.dropLast (indices.getLastD 0))
-    else d.getLast?.bind List.head?
-
-/-- **The join** (open). ONE execution of Core's graph against the prover a server is, with labels of
-    `bits` bits and reads among the labels below 2^64: if the run is accepted and no forgery is
-    relayed, the server is accepted on the table of the attester's labels and its reads. With it,
-    `Erasure` counts accepted runs of the graph. What is proved toward it: `accepted_attested`, for
-    any prover; what is missing is that the answers the record turn reads are this strategy's on the
-    fill and the indices of the run, by `play_turns` along the reads. -/
-def Joins : Prop :=
-  ∀ (S : Scheme) (P : Params) (Z K : Type) (V : Server Z K) (z : Z) (d : Device) (session : Message),
-    (∀ i, (S.label d.secret i).length = P.bits) → (∀ j, S.index d.coins P.labels j < min P.labels (2^64)) →
-    verdict S P (V.strategy P z) PROVER d session = some [true] →
-    (¬∃ record relayed signature, Forged S P session record relayed signature) →
-    V.Accepted z ((List.range P.labels).map (S.label d.secret))
-      ((List.range P.reads).map (S.index d.coins P.labels))
 
 end Constructions.Wipe

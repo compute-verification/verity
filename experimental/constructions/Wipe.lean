@@ -36,8 +36,12 @@ certified (`counted_certifies`).
 * `accepted_attested`, ONE execution of the graph, any prover, any private inputs of the devices. If
   the run is accepted, the attester made a record from its secret, its coins and the prover's answers,
   and either no read was late on its clock and every read was answered with its label (`Attested`), or
-  the prover relayed another record with a signature that verifies under a trusted key (`Forged`).
+  the prover relayed, in this run, another record with a signature that verifies under a trusted key
+  (`Forged`).
   No hypothesis; the break is returned. The attester's turns follow the graph: trust in the device.
+* `joins`, ONE execution of the graph, any server as its prover (`Server.strategy`): accepted, it is
+  accepted in the count on the attester's labels and reads, or it relayed a forgery (`Forged`). No
+  assumption; labels of `bits` bits, reads among the labels, below 2^64.
 * `compression`, COUNT over the worlds (prior content z, table of labels L), no assumption: for fixed
   reads, history and set T of labels, the worlds in which the server recovers z and answers all of T
   are at most (states it can hold when the fill ends)·(tables off T).
@@ -52,8 +56,7 @@ certified (`counted_certifies`).
     no error term stated;
   - trust in the memory attester (its secret, coins and clock) and, counted, in the network attester;
   - `Prop`s still to be proved, about the hardware: every tier is in M, every bit out in E (counted:
-    the counted link is the only way out); and `Joins`, that the prover a server is, accepted on the
-    graph with no forgery, is accepted in the count.
+    the counted link is the only way out).
   The headline is about one wipe, and says nothing of a tier not declared or of what follows.
 * By evaluation (`Honest.lean`, `Instance.lean`): honest runs accepted, counted or not; a wrong, a late,
   an altered, an untrusted and an unmarked one not; an H200 filled whole publishes 39,068,035,213 + e.
