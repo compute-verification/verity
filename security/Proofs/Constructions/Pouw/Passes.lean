@@ -189,7 +189,7 @@ theorem stated_of {us : List Json} {mms : List Matmul} {p : Pass} {F : Json × M
   obtain ⟨hlen, hall⟩ := hc
   have hsub : (mms.map (·.weight)).eraseDups ⊆ p.weightRoots.map (·.1) := fun a ha => by
     obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (hall a ha)
-    exact List.mem_map.2 ⟨_, mem_of_lookup_nat hx, rfl⟩
+    exact List.mem_map.2 ⟨_, mem_of_lookup hx, rfl⟩
   have hperm := (List.subperm_of_subset (nodup_eraseDups _ _ le_rfl) hsub).perm_of_length_le (by simp [hlen])
   refine ⟨fun ax hax => ?_, fun u hu => hall _ (List.mem_eraseDups.2
     (List.mem_map_of_mem (f := Matmul.weight) (hmap ▸ List.mem_map_of_mem (f := UnitRecord.matmul) hu))), hd⟩
@@ -399,7 +399,7 @@ theorem AcceptedRun.salt_declared (r : AcceptedRun Boundary.bytes P select) {k :
     obtain ⟨q, hq, u, hu, hname⟩ := h2 _ (mem_of_lookup he) (operand_named a)
     obtain rfl := operand_inj hname
     obtain ⟨x₀, hx₀⟩ := Option.isSome_iff_exists.1 ((stated q hq).committed u hu)
-    have hmem := mem_of_lookup_nat hx₀
+    have hmem := mem_of_lookup hx₀
     obtain ⟨e₀, he₀, hr₀⟩ := fwd q hq _ _ hmem
     cases he.symm.trans he₀
     have hsx := hr.symm.trans hr₀
