@@ -258,10 +258,10 @@ theorem slots_length (xs : List Message) : ∀ (turns : List Turn) (start : Nat)
     rw [List.zipIdx_cons, List.filterMap_cons]
     simp only [slot, kindsOf]
     by_cases lt : start < xs.length
-    · rw [if_pos lt, List.length_cons, slots_length xs turns (start + 1),
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true lt), List.length_cons, slots_length xs turns (start + 1),
         show xs.length - start = (xs.length - (start + 1)) + 1 by omega, List.take_succ_cons]
       simp
-    · rw [if_neg lt, slots_short (start + 1) turns (by omega), show xs.length - start = 0 by omega]
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false lt), slots_short (start + 1) turns (by omega), show xs.length - start = 0 by omega]
       simp
 
 theorem earlier_length (turns : List Turn) (xs : List Message) :
