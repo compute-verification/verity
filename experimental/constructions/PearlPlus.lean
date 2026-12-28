@@ -58,6 +58,9 @@ assumed of any. Core's language lacks no primitive for this.
 * `refines_excluded`, `refines_declared_excluded` (`RefinesForced.lean`): at every exclusion tile
   of every pass, which the deployed plan opens whatever the sample, `Equation` holds on the opening
   the run sent. `checks` opens only the sampled tiles, so it has no room for them.
+* `converse_tile` (`RefinesConverse.lean`): where a call commits no y, `Equation` within its bound
+  at `deployed` gives the deployed `TileEquation` on the opening read back. `converse_fails_y`: where
+  a call commits y, openings with the same library words differ in the deployed verdict.
 * `deployed_sound` (`RefinesSound.lean`): `sound` at `deployed`, beside `refines_declared`.
 * `accounting_spot` (`Accounting.lean`) is the hypothesis `spot` of `Verity.Compute.accounting` at
   each first challenge; its `full` and `pouw` need the equations read as gates of a circuit.
@@ -72,9 +75,10 @@ assumed of any. Core's language lacks no primitive for this.
 
 ## What a reader must not conclude
 
-* Committed outputs y and the converse (a library accept giving the deployed tile verdict) are
-  outside `refines_declared`: `Opening` has no y rows and `Equation` reads no fourth tree. The
-  exclusion tiles are in `Equation`, not in `checks`.
+* Committed outputs y are outside `refines_declared`: `Opening` has no y rows and `Equation` reads
+  no fourth tree. The exclusion tiles are in `Equation`, not in `checks`. The converse is of one
+  tile only: `within` is false both over the bound and where the bound check errs, and a run's
+  deployed check reads loading and records that `checks` does not.
 * The sample is idealized: η bounds nothing for SHA-512; `η = sources` always holds and says nothing.
 * `deployed_sound` counts library strategies on the library's wire; that the deployed prover's runs
   are such runs is not stated, and the refinement is on words, not on the wire's bits.
