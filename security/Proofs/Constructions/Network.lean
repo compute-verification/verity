@@ -7,7 +7,10 @@ import Proofs.Constructions.Network.Complete
 import Proofs.Constructions.Network.RowsComplete
 import Proofs.Constructions.Network.Span
 import Proofs.Constructions.Network.SpanSound
-import Proofs.Constructions.Network.Adapter
+import Proofs.Constructions.Network.Graph
+import Proofs.Constructions.Network.Attested
+import Proofs.Constructions.Network.Premises
+import Proofs.Constructions.Network.Example
 
 /-!
 # Network accounting
@@ -41,8 +44,12 @@ bucket by bucket, and signs each window's record.
 * `SpanSound.lean`: `span_sound`, `span_bits`, `complete_weaker`, `span_witness`, `count_is_capacity`.
 * `Leak.lean`: `secrets_le`, `accepted_secrets_le`, `window_error`, `default_floor`.
 * `Complete.lean`: `complete`, `witness`, `unsigned_accepted`, `period_witness`.
-* `Adapter.lean`: the only file that reads Core: `sound_of_run`, `rows_sound_of_run`, `carries`, `arrivals`,
-  `arrivals_length`.
+* `Graph.lean`: the records check as Core's graph `Rounds.network` (`attested`), and that an accepted run is an accept of the
+  deployed check on the run's own two messages (`attested_accepted`). It and `Example.lean` read no Mathlib.
+* `Attested.lean`: `sound`, `traffic` and `bits_out` for an accepted run of the graph: `attested_sound`,
+  `attested_sound_direct`, `attested_traffic`.
+* `Premises.lean`: the premises on the attester hold together: `premises_met`, `premises_met_run`.
+* `Example.lean`: an accepted and a rejected run of the graph, by evaluation.
 
 Headlines:
 
@@ -84,9 +91,9 @@ Headlines:
   `2^K`. `accepted_secrets_le` says it of accepted runs under the gap `Run.AcceptedHeld`. `window_error` is the
   probability, one window at a time, that the leak relation fails on an accept: `δ`, the proof system's error and two
   collision terms.
-* `Core.sound_of_run`: the same as `sound` for an accepted run of Core's period with this check as an accounting child,
-  on the declaration and the attester's message in that run's own history.
-* `rows_sound_of_run`: the same for the rows check, whose declaration states only its parameters.
+* `attested_sound`: the same as `sound` for an accepted run of the graph, on the declaration and the report of that run.
+  `attested_sound_direct`: where the attester delivers its own report, `Device.Signed` stands for `AllCertified` and
+  `Device.Unforged`.
 * `complete`: an honest signed unit is accepted by the records check. `rows_complete`: an attester that signs what it
   saw meets `rows_sound`'s premises, and the rows check accepts it where the rows audit passes. `two_runs` are two such
   runs, with no premise left.
@@ -138,8 +145,7 @@ the counting and leak theorems (`Proofs.Certifier`).
 | `SentWithinCapacity`, `MarksOnce`, the stamp is the device's code | `wipe_of_span` | conditional: the deployed tree's, on the device |
 | `SpanDevice.Honest`: `Device.Honest` on both egress records, and it certifies only complete ones | `span_sound` | conditional (`trusted-device`); `span_witness` meets it |
 | `Carries`: a complete record holds everything that left in its bucket | `span_bits` | conditional, on the device |
-| `Core.Observes`: the attester's rows are the link's bits, at its clock, padding included | `carries`, `arrivals` | open |
-| `Mediated`, `Fits` | `arrivals` | conditional: Core's premises on the hardware; no deployed check bears on them |
+| `Device.Signed`: the report holds only records the attester signed | `attested_sound_direct` | conditional (`trusted-device`); `premises_met_run` meets it, given the parameters digests |
 
 ## For Core
 
@@ -171,8 +177,7 @@ What looks wrong (recorded, not fixed):
   schedule, from the schedules' and the cells' terms alone, which are the same count taken twice.
 * **The published `eps` is the `δ` part only.** The knowledge error and the two collision terms of `window_error` are
   in no published number, as the check's docstring says.
-* **Core's count is the link's rate** (checked: `arrivals_length`): with padding on the wire each bucket delivers `r ·
-  8B` bits whatever was declared, so the declared frames lower no count of delivered bits.
-* **Core's `Rounds.network` has one message**, the attester's. The deployed run also needs the prover's opening or
-  answers, so the declaration must carry them (`select` in `Core.sound_of_run`).
+* **The records check does not establish that the declaration came before the traffic.** Its opening, the declared frames and
+  clock syncs, is evidence given beside the records at check time. The graph puts the opening in the declaration, before
+  the report, and holds no event for the traffic, so it says nothing of which came first either.
 -/
