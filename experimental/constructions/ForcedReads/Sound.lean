@@ -384,8 +384,9 @@ def bitsOf (width x : Nat) : Fin width → Bool := fun i => x.testBit i
     `bound space work` (a fraction, numerator first) of them. A probability over executions when `runs`
     lists keys, seeds and indices uniformly. A `Prop` still to be proved; for a codec and H that `eval`'s
     gates compute, a bound below one at work below an encode's is a lower bound on circuits for an
-    explicit function, so it will be had only with H or the codec's round as an idealized primitive
-    (Core's gates output one bit and include no such gate) or as an assumption. -/
+    explicit function. With the codec's permutation and H as idealized primitives the claim is
+    `Ideal.RegionIdeal`, which holds (`Ideal.region_ideal`); Core's gates output one bit and include no
+    such gate, so that statement counts calls, not gates. -/
 def Region {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (S : Scheme) (n width : Nat)
     (runs : List (ReadRun n)) (bound : Nat → Nat → Nat × Nat) : Prop :=
   ∀ (space work : Nat) (data : Fin n → Nat) (retain : (Fin n → Nat) → Fin space → Bool)
@@ -398,7 +399,9 @@ def Region {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bool) → Bo
 /-- The bound to expect of a codec that encodes a block of k bits word by word at `block` work, where
     recomputing a fraction of a block costs that fraction: a read is answered when the block's held
     fraction and the recomputed fraction reach one, so at work below a block's the answered share is at
-    most space·block / (n·k·(block − work)), plus a guess of one in `guess`. -/
+    most space·block / (n·k·(block − work)), plus a guess of one in `guess`. With the permutation
+    idealized the larger, linear bound is proved (`Ideal.parts`: held share plus recomputed share); the
+    two have the same boundary for answering every read. -/
 def wordwise (n k block guess : Nat) (space work : Nat) : Nat × Nat :=
   if work < block then (space * block * guess + n * k * (block - work),n * k * (block - work) * guess)
   else (1,1)

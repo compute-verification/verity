@@ -1,4 +1,4 @@
-import constructions.ForcedReads.Period
+import constructions.ForcedReads.Digest
 
 /-! # Forced memory reads
 
@@ -34,18 +34,26 @@ E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s
 - Probability over a key, error 1 / #keys, for a codec that separates keys (a `Prop` of the codec,
   proved for the toy): data fixed before a key is that key's encoding of a fixed block
   (`carries_at_most_once`). With (i): no credited block carries another block's encoding.
-- NOT established: that the prover held anything. Encode(σ, B) is a function of values the prover
-  knows, so no bound on retained bits is information-theoretic. The claim is `Region`: for every
-  `space` bits retained as a function of the keys and every circuit of at most `work` gates run after
-  the seed, the answered share of reads of a uniform block is at most `bound space work`. A `Prop`
-  still to be proved; for a concrete codec and H it is a lower bound on circuits for an explicit
-  function. It requires that the seed enter first: `Toy.late_shares_work` is a codec without that and
-  the prover that does one encode for all blocks. A state halfway through a seed-first encode is per
-  block and as large as the encoding, so holding it is dominated by holding the encoding. For a codec
-  that encodes word by word the bound to expect is `wordwise`: held share over one minus recomputed
-  share. `space_or_work` and `held_or_recomputed` consume the claim. `Region` bounds space (a share
-  of memory) for data chosen before the keys. For credited blocks that is what (i) gives; for young
-  blocks it fails (stacking), and they are the second term of the cost model.
+- Probability over the encodings, the read's address and H at the read's encoding, with two idealized
+  primitives: Encode(σ, ·) a uniformly random permutation for each key (so the n encodings are uniform
+  over all sequences of n words) and H a random function to D digests at a fresh seed. A prover that
+  retains `space` bits, any function of the encodings, and after the address makes t calls, at most T
+  about the memory with r answers each (a forward call on a part, a decode), r^T·t ≤ 2^a, answers a
+  share of reads at most 1 − (e+1)/n·(1 − 2^-s) + 1/D whenever space + a·n + c·e + s ≤ n·log2 q,
+  2^c ≥ n·q+1 (`Ideal.region_ideal`; answering the encoding itself: `Ideal.retained`, `called`,
+  `decoded`, `parts`). Retained bits and the bits answered after the seed must reach the encodings'
+  bits: held share + recomputed share ≥ answered share, a linear tradeoff; `wordwise` is the smaller
+  bound to expect. At 2^20 blocks of 2^10-bit words with half the bits retained the share is under
+  51.1% (`Ideal.realistic`); for short words Core's correction code makes the bound weak. A pass that
+  shares its calls among its reads: `Ideal.pass_share`.
+- NOT established: anything about a concrete codec. `Region` is the claim over circuits, a `Prop`
+  still to be proved; the idealized statement prices calls and is silent about computation that makes
+  none. It requires that the seed enter first (`Toy.late_shares_work`). A state halfway through an
+  encode is, for an encode that is a chain of calls, a call's answer: per block and as large as the
+  encoding, so holding it is holding the encoding. A decode off a block's encoding is idealized as
+  telling nothing (`Ideal.decoded`). The bound is on space for data chosen before the keys: for
+  credited blocks that is what (i) gives; for young blocks it fails (stacking), the second term of
+  the cost model.
 - In the model of `Credit` (a hardware hypothesis: the chip holds at most c blocks' encodings, and a
   read is computed from an encoding on the chip): a sequence of reads forces at least `credit` loads
   under every policy and every cut into windows (`credit_le_loads`). ONE execution of a policy. It
@@ -53,14 +61,15 @@ E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s
 
 ## (iii) How Verity would use it
 
-A developer declares the events and the chip's capacity c. The period statement (`period`): of n
-blocks of memory, read once a pass, those not forced through memory traffic number at most
-encodes + young + c, with encodes/n ≤ β·T/E (`encodes_share`) and young/n ≤ s·y; y = min(1, P/L) for
-data that lives exactly L (`young_ages`), and P ≥ E/g from R1 (`keys_expire_needs_period`). ONE execution of a policy.
+A developer declares the events and the chip's capacity c. The period statement (`period`): of n blocks
+of memory, read once a pass, those not forced through memory traffic number at most encodes + young + c,
+with encodes/n ≤ β·T/E (`encodes_share`) and young/n ≤ s·y; y = min(1, P/L) for data that lives exactly
+L (`young_ages`), and P ≥ E/g from R1 (`keys_expire_needs_period`). ONE execution of a policy.
 Hypotheses by kind: Credit's model and the cheater's compute share β are hardware hypotheses; that a
-load which is not traffic costs an encode is `Region` at no retained space, a `Prop` still to be
-proved, used across a period; s, y and L are the workload's. The note's formula is this bound's value
-(`Numbers.free_bounds`), and its valleys follow (`Numbers.valleys`): under 1.35% at E = 10 s for
-25-minute data, 3.05% at 4.5 s for 5-minute data. Not covered: reads of young blocks, the honest
-prover's overhead, and c/n. No codec exists at 4.5 to 10 s an encode.
+load which is not traffic costs an encode is `Ideal.pass_share` with the permutation idealized, a pass
+at a time, and `Region`, a `Prop` still to be proved, for a concrete codec; s, y and L are the
+workload's. The note's formula is this bound's value (`Numbers.free_bounds`), and its valleys follow
+(`Numbers.valleys`): under 1.35% at E = 10 s for 25-minute data, 3.05% at 4.5 s for 5-minute data. Not
+covered: reads of young blocks, the honest prover's overhead, and c/n. No codec exists at 4.5 to 10 s an
+encode.
 The graph takes the events as declared: Core lacks a loop whose length a party decides during the run. -/
