@@ -136,16 +136,26 @@ structure Standing where
 /-- A split word read back as the next level's table. -/
 def tableOf (word : Array F256) : Array F128 := word.map F256.c0
 
+/-- Level a + 1's commitment, of what level a's lane rounds leave. -/
+def nextOf (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (a : Nat) (s : Standing) : Committed :=
+  let lv := lvl sch (a + 1)
+  committed ms lv.cap lv.d (codeword lv (tableOf s.front.word)) salts[a + 1]!
+
+/-- Its cap sent, and two out-of-domain samples of its table. -/
+def sampledOf (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array ByteArray)) (a : Nat) (s : Standing) :
+    Front :=
+  (List.range' 0 2).foldl (fun f _ => sampled tape (tableOf s.front.word) (remaining sch a) f)
+    { s.front with sent := s.front.sent.cap (nextOf ms sch salts a s).cap }
+
+def askedOf (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array ByteArray)) (a : Nat) (s : Standing) : Asked :=
+  asked ms tape (lvl sch a) s.held (sampledOf ms sch tape salts a s).sent
+
 /-- After level a's lane rounds: commit to the next table, sample it twice
     out of the domain, and answer level a's queries. -/
 def rise (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array ByteArray)) (a : Nat) (s : Standing) : Standing :=
-  let g := tableOf s.front.word
-  let lv := lvl sch (a + 1)
-  let next := committed ms lv.cap lv.d (codeword lv g) salts[a + 1]!
-  let f : Front := { s.front with sent := s.front.sent.cap next.cap }
-  let f := (List.range' 0 2).foldl (fun f _ => sampled tape g (remaining sch a) f) f
-  let q := asked ms tape (lvl sch a) s.held f.sent
-  ⟨joined tape g q.weight { f with sent := q.sent },next,s.caps.push next.cap,s.proofs.push q.opened⟩
+  let q := askedOf ms sch tape salts a s
+  ⟨joined tape (tableOf s.front.word) q.weight { sampledOf ms sch tape salts a s with sent := q.sent },nextOf ms sch salts a s,
+    s.caps.push (nextOf ms sch salts a s).cap,s.proofs.push q.opened⟩
 
 def lanes (tape : Tape) (n : Nat) (last : Nat → Bool) (f : Front) : Front :=
   (List.range' 0 n).foldl (fun f j => lane tape (last j) f) f
