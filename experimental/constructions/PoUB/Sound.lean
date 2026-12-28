@@ -59,7 +59,7 @@ def StoreBreak (S : Scheme) (D : Session) : Prop :=
 theorem store_or_break (S : Scheme) (D : Session) (store : Nat → Nat)
     (stored : ∀ g, ∃ π, S.inStore D.storeRoot g (store g) π = true) {r : Receipt} {data : Nat}
     (holds : r.Holds S D data) :
-    (∃ π, S.inPass r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed (store r.unit))) π = true) ∨
+    (∃ π, S.inPass r.seed r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed (store r.unit))) π = true) ∨
       StoreBreak S D := by
   obtain ⟨⟨π,a⟩,b⟩ := holds
   obtain ⟨π',c⟩ := stored r.unit

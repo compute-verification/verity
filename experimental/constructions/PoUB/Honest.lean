@@ -73,7 +73,7 @@ def scheme : Scheme where
   sketch seed data := mix seed data
   receipt seed g σ := mix (mix seed g) σ
   inStore root g data _ := at_ root g == data
-  inPass root p y _ := at_ root p == y
+  inPass _ root p y _ := at_ root p == y
   sample := digits
   close log := (log.flatten.foldl mix 7)
   closes log tag := (log.flatten.foldl mix 7) == tag

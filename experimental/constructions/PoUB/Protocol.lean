@@ -19,8 +19,8 @@ open Verity Rounds
 
 /-- What a deployment fixes. Words are natural numbers. `seed challenge pass previousRoot` is a pass's
     seed; `sketch seed data` the sketch of a unit's data; `receipt seed unit sketch` the receipt;
-    `inStore root unit data path` and `inPass root position receipt path` check an opening of the
-    store's and of a pass's commitment; `sample coin receipts samples` is the positions a closing coin
+    `inStore root unit data path` and `inPass seed root position receipt path` check an opening of
+    the store's and of a pass's commitment, a pass's under its seed; `sample coin receipts samples` is the positions a closing coin
     draws; `close` is the attester's device on its log and `closes` the check of its tag. No law is
     assumed of any of them: the store's binding is returned as a break (`Sound.lean`) and the
     sampler's fairness is the headline's named hypothesis (`Headline.lean`). -/
@@ -29,7 +29,7 @@ structure Scheme where
   sketch : Nat → Nat → Nat
   receipt : Nat → Nat → Nat → Nat
   inStore : Nat → Nat → Nat → Nat → Bool
-  inPass : Nat → Nat → Nat → Nat → Bool
+  inPass : Nat → Nat → Nat → Nat → Nat → Bool
   sample : Nat → Nat → Nat → List Nat
   close : List (List Nat) → Nat
   closes : List (List Nat) → Nat → Bool
@@ -117,12 +117,12 @@ def receiptAt (S : Scheme) (D : Session) (t : Nat) (w : Window) (u : Nat) : Opti
     receipt of the unit's sketch under the pass's seed is on the pass's root at the position. -/
 def Receipt.Holds (S : Scheme) (D : Session) (r : Receipt) (data : Nat) : Prop :=
   (∃ path, S.inStore D.storeRoot r.unit data path = true) ∧
-  ∃ path, S.inPass r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed data)) path = true
+  ∃ path, S.inPass r.seed r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed data)) path = true
 
 /-- What the verifier computes on an opened receipt. -/
 def Receipt.checks (S : Scheme) (D : Session) (r : Receipt) (data storePath passPath : Nat) : Bool :=
   S.inStore D.storeRoot r.unit data storePath &&
-    S.inPass r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed data)) passPath
+    S.inPass r.seed r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed data)) passPath
 
 theorem Receipt.holds_of_checks {S : Scheme} {D : Session} {r : Receipt} {data sp pp : Nat}
     (ok : r.checks S D data sp pp = true) : r.Holds S D data := by
