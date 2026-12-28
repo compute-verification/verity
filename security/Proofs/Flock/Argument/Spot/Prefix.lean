@@ -3,10 +3,8 @@ import security.Proofs.Protocols.Strategy
 /-!
 # Two runs of one graph agree as far as their replies do
 
-A statement about TWO executions of one graph on the same inputs, against any two reply tables, on Core's execution.
-Nothing here is about Flock or SPOT. If the second run gives, entry by entry, the replies of a prefix `P` of the
-first run's log, then `P` is a prefix of the second run's log, and the entry after `P` is in both runs the same turn
-on the same arguments (`play_prefix`): what a party is delivered is fixed by the replies before it.
+TWO executions of one graph on the same inputs against two reply tables, on Core's execution; nothing about Flock or
+SPOT. What a party is delivered is fixed by the replies before it (`play_prefix`).
 -/
 
 set_option autoImplicit false
@@ -81,10 +79,8 @@ private theorem track_iterate {S : Type} {n : Nat}
     simp only [Dataflow.iterateM]
     exact (ok 0 _).bind fun _ => (ih (fun i => ok i.succ) _).bind fun _ => Track.pure _
 
-/-- **Two runs of one graph agree as far as their replies do.** `P` is a prefix of the log of Core's run of `g`
-against the table `a`. If the run against `a'` gives the replies of `P` (`agree`: an entry of its log at a place of
-`P`, for the same turn on the same arguments, is `P`'s entry), then `P` is a prefix of its log too, and the entry
-after `P` in the first run, if there is one, is in the second run the same turn on the same arguments. -/
+/-- **Two runs of one graph agree as far as their replies do.** If the run against `a'` gives the replies of a prefix
+`P` of the run against `a` (`agree`), `P` prefixes its log and the next entry is the same turn on the same arguments. -/
 theorem play_prefix (a a' : Answers I) (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) (P : Log)
     (inside : P <+: ((play a g x).run []).2)
     (agree : ∀ (h : Log) (e e' : Delivery), h ++ [e] <+: P → h ++ [e'] <+: ((play a' g x).run []).2 → Alike e e' →

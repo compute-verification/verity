@@ -5,11 +5,9 @@ import evidence.Reference.Flock.Play
 /-!
 # ONE accepted run of a compiled graph, read turn by turn
 
-`read_run`: for any source interaction, any prover of its compiled graph and any tape of the verifier's coins, a run
-that returns the verdict one has a canonical padded transcript with one message for each turn; the message at a
-challenge is the tape's coins at that challenge's index among the challenges, at their width; the message at a reply
-is the prover's reply at that reply's index among the replies, on any tape that agrees with the run's at every
-earlier challenge (`reply_same`: a prover reads no later coin). Nothing here names SPOT or Flock.
+`read_run`: for any source interaction, prover and tape of coins, an accepted run's canonical padded transcript holds
+the tape's coins at each challenge and the prover's reply at each reply, on any tape agreeing at every earlier challenge
+(`reply_same`).
 -/
 
 set_option autoImplicit false

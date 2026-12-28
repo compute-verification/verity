@@ -15,7 +15,7 @@ namespace FlockArgument.Spot
 
 open Verity Rounds Rounds.Execution Verity.Flock.Argument Verity.Security
 
-/-- One action of a graph with its wires named once, on a strategy's run. -/
+/-- One action of a graph with its wires named once, on a prover's run. -/
 theorem splay_readWired {I : Inputs} (σ : Strategy) (p : Party) (input : Nat → Provider I Id) {k : Nat}
     {S O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k) (act : Action I deps.length) (w : Fin k → S)
     (rest : Dataflow (Action I) WireFn (S ⊕ Unit) O) (x : S → Option Message) (h0 : Log) :
@@ -42,9 +42,8 @@ theorem results_concat (h : Log) (i : Nat) (q : Party) (args : Option (List Mess
     results (h ++ [.turn i q args y]) = results h ++ [y] := by
   simp [results]
 
-/-- **ONE run of Flock's turns against a strategy writes `ms`**, from position `i` on a log and a scope that hold
-`ms` up to `i`, whenever each coins turn's coins, at their width, and the strategy's reply at each reply turn are
-`ms`'s. The coins are `coin` at every one of the verifier's turns. -/
+/-- **ONE run of Flock's turns against a prover `σ` writes `ms`**, from position `i` on a log and scope holding `ms` up
+to `i`, whenever the coins `coin` at each coins turn and `σ`'s reply at each reply turn are `ms`'s. -/
 theorem session_results (turns : List Turn) (check : List Message → Bool) (σ : Strategy) (coin : Nat → Option Message)
     (input : Nat → Provider Ask Id) (coins : ∀ k i, input k (Ask.coins i) = coin i) (ms : List Message)
     (len : ms.length = turns.length)
@@ -146,8 +145,8 @@ theorem mapM_some {α β : Type} (f : α → Option β) (g : α → β) : ∀ l 
   | a :: l, h => by
     simp [List.mapM_cons, h a (by simp), mapM_some f g l fun b mem => h b (by simp [mem])]
 
-/-- **ONE run of a profile's graph against a strategy writes `ms`**: `heard` is `ms`'s entries whenever each coins
-turn's coins, at their width, and the strategy's reply at each reply turn are `ms`'s. -/
+/-- **ONE run of a profile's graph against a prover `σ` writes `ms`**: `heard` is `ms`'s entries whenever each coins
+turn's coins, at their width, and `σ`'s reply at each reply turn are `ms`'s. -/
 theorem session_heard (o : Verity.Flock.Argument.Ops) (s : Setting) (φ : Message) (σ : Strategy) (ω : Live s)
     (ms : List Message) (len : ms.length = s.schedule.turns.length)
     (each : ∀ (j : Nat) (t : Turn), s.schedule.turns[j]? = some t → match t with

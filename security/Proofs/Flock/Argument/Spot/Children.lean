@@ -7,11 +7,9 @@ import Proofs.Flock.Argument.Masked.Collisions
 /-!
 # Flock's instances from the executable's accepts
 
-`Child` is what the executable accepted of one selected statement: `Session.setting`'s accept at the plain
-circuit profile's tag class, a printable sample, the table and the ports. `Child.instance` is the `Instance`
-(`Spot/Argued.lean`) it gives (`premises_of_setting`), with no field assumed. `good_of_registered` gives
-`Child.good` for a registered child; `selects_registered` gives `Selects` (`Spot/Chain.lean`) at these instances
-from the registration (`Premises.selects`). `Masked.Child` is the masked instance.
+`Child` is what the executable accepted of one selected statement, and `Child.instance` the `Instance` it gives, with no
+field assumed; `selects_registered` gives `Selects` at these instances from the registration; `Masked.Child` is the
+masked instance.
 -/
 
 set_option autoImplicit false
@@ -78,10 +76,8 @@ theorem Child.premises (c : Child) :
   obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting c.built c.tags c.count
   exact ⟨t, sch, l₀, l₁, rest, ⟨hP c.table c.ports (c.read t hs) c.stated⟩⟩
 
-/-- **`Selects` at the executable's instances, from the registration.** `R` is what the executable accepted
-of the registered table `R.table`, whose layout the verifier accepts; each selected key's setting is the one
-the registration `r` sets up for that child, on the registered table's tags, circuit file and tables. No
-hypothesis is about a child's wiring, rows or commitments. -/
+/-- **`Selects` at the executable's instances, from the registration `r`**: each selected key's setting is the one `r`
+sets up for that child on `R.table`'s files; no hypothesis is on a child's wiring, rows or digests. -/
 theorem selects_registered {blocks : ℕ} (R : Child)
     {L : PortLayout (R.table.chain.circuit (2 * (R.table.population / 2)))} (accepted : R.table.layout = .ok L)
     {key : CircuitStatement (R.table.chain.circuit (2 * blocks)) rowCommitment → Q}
@@ -132,8 +128,8 @@ structure Child where
     Verity.Flock.Argument.table t = .ok table
   stated : table.ports = .ok ports
 
-/-- **A masked child's knowledge soundness**: at the masked table masked setup gives and the simulation into its
-game (`simulatesZk`), the masked knowledge error at the simulated strategy bounds Core's masked run. -/
+/-- **A masked child's knowledge soundness**: at the masked table and the simulation into its game (`simulatesZk`), the
+masked knowledge error at the simulated prover bounds Core's masked run. -/
 theorem Child.knows (c : Child) : ∃ error : ℕ → Rounds.Reply Ask → ℝ, (∀ reruns prover, 0 ≤ error reruns prover) ∧
     KnowsAt Verity.Flock.Masked.ops c.setting c.first c.table c.ports error ∧
     ∃ (y : SampleSetupZKH (Plan.zkIn c.setting) c.setting.spec.mPts (∅ : Finset (Fin 0))

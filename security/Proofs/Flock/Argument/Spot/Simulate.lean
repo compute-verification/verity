@@ -2,11 +2,10 @@ import Proofs.Flock.Argument.Spot.Delivery
 import Proofs.Flock.Argument.Spot.Prefix
 
 /-!
-# One strategy on two tapes of the verifier's inputs
+# One prover on two tapes of the verifier's inputs
 
-Statements about TWO executions of one normalized graph against one `Strategy`, on Core's execution. Nothing here is
-about Flock or SPOT. If the two tapes give the same coins at every challenge before a reply turn that the first run
-reaches, the strategy gives the same reply at that turn in both runs (`reply_same`): a strategy reads no later coin.
+TWO executions of one normalized graph against one `Strategy`; nothing about Flock or SPOT. A prover gives the same
+reply at a reached turn on two tapes that agree on every earlier challenge (`reply_same`): it reads no later coin.
 -/
 
 set_option autoImplicit false
@@ -160,8 +159,8 @@ theorem Turns.read_reply {a : Answers I} (ne : p ≠ v) {ks : List (Kind I v)} {
   simp only [List.nil_append, show nextTurn [] p = 0 from rfl, Nat.zero_add] at np
   exact ⟨i, args, z, at_, val, np⟩
 
-/-- **A reached turn of the prover holds the strategy's reply** to what the log delivered to it before, with this
-turn's arguments last, in Core's run of the table the strategy induces. -/
+/-- **A reached turn of the prover holds `τ`'s reply** to what the log delivered to it before, with this turn's
+arguments last, in Core's run of the table `τ` induces. -/
 theorem obeyed_prefix {X Y : Type} (τ : Strategy) (p : Party) (input : Nat → Provider I Id)
     (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) {h : Log} {i : Nat} {xs : List Message}
     {y : Option Message}
@@ -192,10 +191,8 @@ theorem prefix_of_at {L : Log} {m : Nat} {e : Delivery} (at_ : L[m]? = some e) :
   refine ⟨L.drop (m + 1), ?_⟩
   rw [List.append_assoc, List.singleton_append, List.getElem_cons_drop, List.take_append_drop]
 
-/-- **One strategy on two tapes gives the same reply while the coins agree.** ONE normalized graph, one strategy `τ`,
-the same inputs, and two tapes `input`, `input'` of the parties' private inputs. Entry `m` of the first run's log is a
-reached turn of the prover, and the two tapes give the same coins at every challenge among the turns before `m`. Then
-the reply at that turn's index in the table `τ` induces on the second tape is the first run's reply `y`. -/
+/-- **One prover on two tapes gives the same reply while the coins agree.** If entry `m` of the first run's log is a
+reached prover turn and `input`, `input'` agree on every earlier challenge, `τ` replies `y` there on `input'`. -/
 theorem reply_same (τ : Strategy) (other : v ≠ p) {n : Nat} (N : Normalized I p v n) {g : Graph I n}
     (prepared : N.graph = .ok g) (input input' : Nat → Provider I Id) (x : Fin n → Option Message)
     {m i : Nat} {xs : List Message} {y : Option Message}

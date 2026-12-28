@@ -6,11 +6,9 @@ import evidence.Constructions.Flock.Reading
 /-!
 # Why the binding route to Core's `Coverage.sound` is closed for Flock
 
-Core's `Coverage.sound` assumes `Commitment.Binding opens` of the relation `opens` in which a request's claim is read.
-For Flock that relation is the opening relation of its row commitment, bit by bit (`Opens rowCommitment`), and it is
-not binding (`not_binding`): the hypothesis is false there, so `Coverage.sound` over `moves` says nothing. The
-theorems on Core's `spot` are therefore in extraction form (`Spot/Extracted.lean`, `Spot/Strategy.lean`): no binding is
-assumed, and a run that reads a committed entry two ways is counted as a collision.
+`Coverage.sound` assumes `Commitment.Binding` of the relation a request's claim is read in, which for Flock is its row
+commitment's bitwise opening relation and is not binding (`not_binding`); so the theorems on Core's `spot` assume no
+binding and count a twofold read as a collision.
 -/
 
 set_option autoImplicit false
@@ -33,9 +31,8 @@ the key's commitment at its slot, and the tuple holds `z` at the key's index. -/
 def Opens (commit : Commitment Blind width) (k : BitKey width) (z : Bool) : Prop :=
   ∃ (v : Bits k.size) (r : Blind), commit k.slot v r = k.commitment ∧ ∃ h : k.index < k.size, v ⟨k.index, h⟩ = z
 
-/-- **The opening relation of Flock's row commitment is not binding.** Two different tuples of 1025 bits have one
-commitment under one salt, since a commitment is 1024 bits. So Core's `Commitment.Binding` holds of no `opens` that
-contains every opening. -/
+/-- **The opening relation of Flock's row commitment is not binding**: two different 1025-bit tuples share a 1024-bit
+commitment under one salt, so `Commitment.Binding` holds of no `opens` containing every opening. -/
 theorem not_binding : ¬Commitment.Binding (Opens rowCommitment) := by
   intro binding
   obtain ⟨x, y, ne, same⟩ := Fintype.exists_ne_map_eq_of_card_lt

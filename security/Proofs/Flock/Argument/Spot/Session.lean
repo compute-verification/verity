@@ -4,15 +4,9 @@ import Proofs.Flock.Argument.Spot.Stages
 /-!
 # An accepted run of SPOT over Flock, leaf by leaf
 
-Statements about ONE execution of the graph Core compiles from `Spot.spot` with Flock's session for every request,
-against any prover `τ` of that graph, for any sequence of stages.
-
-* `tapeOf`: the verifier's coins of one run, by its turn: the head's challenge messages, then each copy's coins.
-* `headReply`: the prover's reply at a head turn, on a tape that holds the head's challenges and nothing else.
-* `sessionOf`: the session prover of copy `j`, `τ` replayed on a tape that holds the head's challenges, the coins of
-  the copies before `j`, and what copy `j`'s session has shown.
-* `session_run`: an accepted run's padded transcript starts with the head's challenges and `τ`'s head replies, and
-  each copy's messages are its coins at each coins turn and its session prover's reply at each reply turn.
+ONE execution of the graph Core compiles from `Constructions.Spot.spot` with Flock's session for every request, against
+any prover `τ`, for any stages: `session_run` reads an accepted run as the head's challenges and replies (`tapeOf`,
+`headReply`), then each copy's coins and its session prover's replies (`sessionOf`).
 -/
 
 set_option autoImplicit false
@@ -98,36 +92,36 @@ end Copies
 
 variable {I : Inputs} {p v : Party} {X Wit : Type}
 
-theorem stageKinds_some : ∀ ss : List (_root_.Spot.Stage I v X), (stageKinds ss).countP Option.isSome = ss.length
+theorem stageKinds_some : ∀ ss : List (Constructions.Spot.Stage I v X), (stageKinds ss).countP Option.isSome = ss.length
   | [] => rfl
   | ⟨_, none⟩ :: rest => by simp [stageKinds, stageKinds_some rest]
   | ⟨_, some _⟩ :: rest => by simp [stageKinds, stageKinds_some rest]
 
-theorem kinds_stages (witness : I p X) : ∀ (ss : List (_root_.Spot.Stage I v X)) (i : Nat) (latest : Fin i),
-    kinds (_root_.Spot.stages witness ss i latest) = stageKinds ss
+theorem kinds_stages (witness : I p X) : ∀ (ss : List (Constructions.Spot.Stage I v X)) (i : Nat) (latest : Fin i),
+    kinds (Constructions.Spot.stages witness ss i latest) = stageKinds ss
   | [], _, _ => rfl
   | ⟨c, none⟩ :: rest, i, latest => by
-    show kinds (Dataflow.step (.challenge c) #v[latest] (_root_.Spot.stages witness rest (i + 1) (Fin.last i))) = _
+    show kinds (Dataflow.step (.challenge c) #v[latest] (Constructions.Spot.stages witness rest (i + 1) (Fin.last i))) = _
     unfold Dataflow.step
     rw [kinds_challenge, kinds_rewire, kinds_stages witness rest]
     rfl
   | ⟨c, some r⟩ :: rest, i, latest => by
     show kinds (Dataflow.step (.challenge c) #v[latest] <|
-      Dataflow.step (.reply r.width witness fun x xs => r.message x (List.ofFn xs)) (_root_.Spot.wires (i + 1)) <|
-        _root_.Spot.stages witness rest (i + 1 + 1) (Fin.last (i + 1))) = _
+      Dataflow.step (.reply r.width witness fun x xs => r.message x (List.ofFn xs)) (Constructions.Spot.wires (i + 1)) <|
+        Constructions.Spot.stages witness rest (i + 1 + 1) (Fin.last (i + 1))) = _
     unfold Dataflow.step
     rw [kinds_challenge, kinds_rewire, kinds_reply, kinds_rewire, kinds_stages witness rest]
     rfl
 
 /-- **The turns of SPOT over Flock's session**: the stages' turns, then Flock's turns once for each of the `n`
 copies of the argument. -/
-theorem kinds_spot_stages (witness : Ask "prover" Wit) (ss : List (_root_.Spot.Stage Ask "verifier" Wit))
+theorem kinds_spot_stages (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
     (check : List Message → Bool) (n : Nat) :
-    kinds (_root_.Spot.spot witness ss select n fun _ => moves widths turns check) =
+    kinds (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check) =
       stageKinds ss ++ (List.replicate n (kindsOf 0 turns)).flatten := by
   rw [← flatMap_const]
-  simp only [_root_.Spot.spot, _root_.Spot.check, Move.map, Move.enabled, Dataflow.scanIndexed,
+  simp only [Constructions.Spot.spot, Constructions.Spot.check, Move.map, Move.enabled, Dataflow.scanIndexed,
     kinds_plug, kinds_rewire, kinds_compute, kinds_reply, kinds_challenge, kinds_cond, kinds_loop, kinds_ret,
     kinds_letMany, moves, List.append_nil, List.nil_append, kinds_stages]
   rw [kinds_movesWired widths check turns 0]
@@ -193,9 +187,8 @@ theorem ask_is_coins (c : Ask "verifier" Message) : c = Ask.coins (asked c) := b
     | coins i => exact fun _ => HEq.rfl
   exact eq_of_heq (all c rfl)
 
-/-- The verifier's inputs of ONE run of the composed graph, by its turn: the head's challenge messages `heads` at
-its first turns, and at a later turn, in the copy that turn falls in when each copy has `c` coins turns, the coin
-that copy holds for the position asked. -/
+/-- The verifier's inputs of ONE run of the composed graph, by turn: the head's challenge messages `heads` first, then,
+in the copy a turn falls in when each copy has `c` coins turns, that copy's coin at the position asked. -/
 def tapeOf (heads : List Message) (c : Nat) (coin : Nat → Nat → Option Message) (turn : Nat) : Provider Ask Id
   | _, _, .reply _ => none
   | _, _, .coins i => if turn < heads.length then heads[turn]? else coin ((turn - heads.length) / c) i
@@ -270,10 +263,8 @@ theorem head_messages (chall reply : Nat → Message) : ∀ (ks : List (Kind I v
         rw [List.take_succ_cons, List.countP_cons, er] at this
         simpa using this)]
 
-/-- **The session prover of copy `j`** of the prover `τ` of the composed graph `g`, after the head's challenge
-messages `heads`: on the deliveries `D` of Flock's session, `τ`'s reply at its turn `base + (D.length - 1)` of the
-composed graph, on a tape that holds `heads`, the coins `coin` of the copies before `j`, and at copy `j` the
-session's messages the last delivery shows. It reads no coin of copy `j` or of a later copy. -/
+/-- **The session prover of copy `j`** of `τ` after `heads`: on the deliveries `D`, `τ`'s reply at `base + (D.length -
+1)` on a tape of `heads`, the earlier copies' coins and copy `j`'s shown messages; it reads no coin of `j` or later. -/
 def sessionOf (g : Graph Ask 1) (d : Message) (τ : Strategy) (heads : List Message) (c base : Nat)
     (coin : Nat → Nat → Option Message) (j : Nat) : Strategy := fun D =>
   (τ.answers "prover" (tapeOf heads c fun j' i => if j' < j then coin j' i else D.getLast?.bind (·[i]?)) g
@@ -295,24 +286,20 @@ theorem sessionOf_congr (g : Graph Ask 1) (d : Message) (τ : Strategy) (heads :
 
 /-! ## An accepted run, leaf by leaf -/
 
-/-- **ONE accepted run of SPOT over Flock's session, for any stages, read message by message.** `τ` is any prover of
-the graph Core compiles from `Spot.spot` with `moves` for each of `n` requests. If Core's run of that graph against
-`τ`, on the tape of the head's challenge messages `heads` and each copy's coins `coin`, returns the verdict one, its
-padded transcript `xs` is canonical and decided; its first messages are the head's challenges and `τ`'s head replies
-(`headReply`); and the messages of every copy `j`, one for each of Flock's turns, are copy `j`'s coins at each coins
-turn and its session prover's reply (`sessionOf`) at each reply turn. -/
-theorem session_run (witness : Ask "prover" Wit) (ss : List (_root_.Spot.Stage Ask "verifier" Wit))
+/-- **ONE accepted run of SPOT over Flock's session, message by message.** If the run against any prover `τ` returns
+one, its padded transcript is the head's challenges and `headReply`, then each copy's coins and `sessionOf` replies. -/
+theorem session_run (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
     (check : List Message → Bool) (n : Nat) {g : Graph Ask 1}
-    (prepared : (normalize (_root_.Spot.spot witness ss select n fun _ => moves widths turns check)).graph = .ok g)
+    (prepared : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).graph = .ok g)
     (τ : Strategy) (d : Message) (heads : List Message) (full : heads.length = ss.length)
     (coin : Nat → Nat → Option Message)
     (yes : ((play (τ.answers "prover" (tapeOf heads (coinTurns turns) coin) g fun _ => some d) g
       fun _ => some d).run []).1 () = some [true]) :
     ∃ xs : List Message,
-      (normalize (_root_.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical (d :: xs) =
+      (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical (d :: xs) =
         true ∧
-      (normalize (_root_.Spot.spot witness ss select n fun _ => moves widths turns check)).decide (d :: xs) =
+      (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).decide (d :: xs) =
         true ∧
       xs.take (stageKinds ss).length =
         headMessages (stageKinds ss) (fun k => heads[k]?.getD []) (headReply g d τ heads) 0 0 ∧

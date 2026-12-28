@@ -17,7 +17,7 @@ elab "core_private% " id:ident : term => do
   Lean.Meta.mkConstWithFreshMVarLevels
     (mkPrivateNameCore `security.Proofs.Protocols.SPOTExecution (`Rounds.Normalize ++ id.getId))
 
-namespace Spot
+namespace Constructions.Spot
 open Verity Rounds Rounds.Normalize Dataflow
 variable {I : Inputs} {p v : Party} {X Y Z : Type} {n : Nat}
 
@@ -194,4 +194,4 @@ theorem spot_calls {A R B : Type}
     (coreSelect design decode₁ decode₂ encode pack) argument d [x, t, y]
     [(some first,x), (none,t), (some second,y)] ts rfl yes
 
-end Spot
+end Constructions.Spot

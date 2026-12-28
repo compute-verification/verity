@@ -3,11 +3,9 @@ import evidence.Constructions.Flock.Rounds
 /-!
 # Flock as a base argument of Core's SPOT
 
-SPOT takes its base argument as an `Rounds.Interaction` from one request message to one verdict
-(`experimental/verity/protocols/proof/SPOT.lean`). `moves` is Flock's session in that form: the same turns in the same
-order as `graphOf`, with the request on wire `0`, each of the prover's replies held to a public width in bits, and the
-verdict a public computation on the request and every message. The statement is whatever `check` reads off the
-request; the turns and the widths are fixed for every request.
+`moves` is Flock's session as the `Rounds.Interaction` SPOT takes, from one request on wire `0` to one verdict:
+`graphOf`'s turns in order, each reply of a public width, and the verdict a public computation on the request and every
+message, which reads the statement off the request.
 -/
 
 set_option autoImplicit false
@@ -16,9 +14,8 @@ namespace Verity.Flock.Argument
 
 open Rounds
 
-/-- Flock's turns from position `i` in a scope whose wires `w` names: the request, then the `i` earlier messages. A
-reply reads all of them and is `widths i` bits; coins are their turn's width; the verdict is `check` on the request
-followed by every message. -/
+/-- Flock's turns from position `i`, the wires `w` naming the request and the `i` earlier messages: a reply reads them
+all and is `widths i` bits, coins their turn's width, and the verdict is `check` on all of them. -/
 def movesWired (widths : Nat → Nat) (check : List Rounds.Message → Bool) :
     (i : Nat) → {S : Type} → (Fin (1 + i) → S) → List Turn → Interaction Ask "prover" "verifier" S (Fin 1)
   | _, _, w, [] => .apply (.compute fun xs => [check (List.ofFn xs)]) w (.ret fun _ => .inr ())

@@ -8,7 +8,7 @@ import security.Proofs.Protocols.SPOT.Extracted
     prover's messages may depend on everything it has seen, and the sessions of the base argument on
     one another. -/
 set_option autoImplicit false
-namespace Spot
+namespace Constructions.Spot
 open Verity Verity.Security
 variable {C B Q E V : Type} {d : Design C B} {kid : B → B → Prop} {coins : List (List C)}
   {harmful : (B → Prop) → Prop} {n : Nat}
@@ -89,4 +89,4 @@ theorem sound_rate {δ : ErrorRate} (coverage : Coverage d kid coins harmful (δ
   have rate := allowance_joint δ coins trials
   exact ⟨total.1, total.2.imp id fun rare => by omega⟩
 
-end Spot
+end Constructions.Spot

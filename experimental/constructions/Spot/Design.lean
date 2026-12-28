@@ -7,7 +7,7 @@ import security.Proofs.Finite
     One type of blocks serves every depth and one type of challenges every stage. The stages are the
     sequence of their sets of challenges, each a list whose repetitions are weights. -/
 set_option autoImplicit false
-namespace Spot
+namespace Constructions.Spot
 open Verity
 variable {C B : Type}
 
@@ -187,4 +187,4 @@ theorem coverage_core {s : SPOT.SamplingDesign A R n} {first : List A} {second :
     | .inr ⟨_, k⟩, rfl => exact ⟨k, bad'⟩
 
 end Core
-end Spot
+end Constructions.Spot

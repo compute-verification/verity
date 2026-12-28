@@ -7,7 +7,7 @@ import verity.protocols.proof.SPOT
     parameters: SPOT reads neither. The stages are a build-time sequence, so Core's language needs no
     new primitive. -/
 set_option autoImplicit false
-namespace Spot
+namespace Constructions.Spot
 open Verity Rounds
 
 variable {I : Inputs} {p v : Party} {X : Type}
@@ -110,4 +110,4 @@ theorem spot_core (witness : I p X) (first second : I v Message × Nat)
         (coreSelect design readFirst readSecond encode batchWidth) capacity argument := rfl
 
 end Core
-end Spot
+end Constructions.Spot

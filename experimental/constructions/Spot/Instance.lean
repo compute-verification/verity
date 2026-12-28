@@ -9,7 +9,7 @@ import verity.protocols.proof.Normalize
     its statement. The declaration is a string of bits and a statement is one bit, true when correct.
     Each challenge is one bit and keeps one half of the bits still selected. -/
 set_option autoImplicit false
-namespace Spot.Toy
+namespace Constructions.Spot.Toy
 open Verity Rounds
 
 inductive Ask : Inputs where
@@ -65,7 +65,7 @@ def cheating : Message := [true, true, false, true, true, true, true, true]
 -- A reply of the wrong width is rejected.
 #guard !verdict [inner, closing] [honest, [false], [], [true]]
 
-end Spot.Toy
+end Constructions.Spot.Toy
 
 /-! ## A layout of three depths
 
@@ -73,7 +73,7 @@ end Spot.Toy
     starts with the path. Each challenge is one bit and selects one child of the block selected
     before, so three challenges select one gate. Every leaf's gate is committed with the
     declaration, as one entry. -/
-namespace Spot.Tree
+namespace Constructions.Spot.Tree
 open Verity Verity.Security
 
 def D : CircuitDescription fun _ => Unit := ⟨8, fun _ => .input, 0, Fin.elim0, .empty⟩
@@ -93,9 +93,10 @@ def coins : List (List Bool) := [[false, true], [false, true], [false, true]]
 def commit : Commitment Unit 1 := fun _ _ _ _ _ => false
 
 /-- The entry that commits the gates of a block. -/
-def entry (b : List Bool) : Entry D.Gate 1 := (⟨0, (List.finRange 8).filter fun g => decide (b <+: bits g)⟩, fun _ => false)
+def entry {width : Nat} (b : List Bool) : Entry D.Gate width :=
+  (⟨0, (List.finRange 8).filter fun g => decide (b <+: bits g)⟩, fun _ => false)
 
-def table : List Bool → List (Entry D.Gate 1)
+def table {width : Nat} : List Bool → List (Entry D.Gate width)
   | [] => (runs coins).map entry
   | _ => []
 
@@ -164,10 +165,16 @@ theorem refined : Refined design blocks coins.length := by
     obtain ⟨y, rfl⟩ := kid_eq kid''
     exact (List.prefix_of_prefix_length_le in' in'' (by simp)).eq_of_length (by simp)
 
-/-- Each gate lies in one committed entry, and each port is committed with the declaration. -/
-theorem tables : Tables design blocks extracted table coins where
+variable {Q Blind : Type} {width : Nat} {commit : Commitment Blind width} {eval : ∀ {n}, Unit → Bits n → Bool}
+
+/-- Each gate lies in one committed entry, and each port is committed with the declaration, for any design that
+    selects sequences of challenges and any extractor whose statements' ports are their blocks' entries. -/
+theorem tables_of {d : Design Bool (List Bool)} (x : Extracted Q blocks commit eval Bool)
+    (laid : ∀ cs b, x.ports cs b = [entry b])
+    (paths : ∀ cs ∈ runs coins, ∀ S, d.selected cs = some S → ∀ b ∈ S, b ∈ runs coins) :
+    Tables d blocks x table coins where
   separate cs _ e e' he he' g hg hg' := by
-    have leaf {e : Entry D.Gate 1} (listed : Listed table cs.dropLast e) : ∃ r ∈ runs coins, e = entry r := by
+    have leaf {e : Entry D.Gate width} (listed : Listed table cs.dropLast e) : ∃ r ∈ runs coins, e = entry r := by
       obtain ⟨i, -, mem⟩ := listed
       cases at_ : cs.dropLast.take i with
       | nil =>
@@ -182,17 +189,23 @@ theorem tables : Tables design blocks extracted table coins where
     rw [(List.prefix_of_prefix_length_le in' in_ (by rw [length_of_runs hr, length_of_runs hr']; exact Nat.le_refl _)).eq_of_length
       (by rw [length_of_runs hr, length_of_runs hr'])]
   shared cs mem S sel b hb p hp := by
-    cases sel
-    rw [List.mem_singleton.mp hb] at hp
+    rw [laid] at hp
     rw [List.mem_singleton.mp hp]
-    exact ⟨0, Nat.zero_le _, List.mem_map_of_mem mem, fun g _ m lt => absurd lt (Nat.not_lt_zero m)⟩
+    exact ⟨0, Nat.zero_le _, List.mem_map_of_mem (paths cs mem S sel b hb),
+      fun g _ m lt => absurd lt (Nat.not_lt_zero m)⟩
 
-/-- Each gate on the boundary of a selected block is in the block's port. -/
-theorem ported : Ported design blocks extracted coins := by
+theorem tables : Tables design blocks extracted table coins :=
+  tables_of extracted (fun _ _ => rfl) fun cs mem S sel b hb => by
+    cases sel
+    rw [List.mem_singleton.mp hb]
+    exact mem
+
+/-- Each gate on the boundary of a selected block is in the block's port, for any design and any extractor whose
+    statements' ports are their blocks' entries. -/
+theorem ported_of {d : Design Bool (List Bool)} (x : Extracted Q blocks commit eval Bool)
+    (laid : ∀ cs b, x.ports cs b = [entry b]) : Ported d blocks x coins := by
   intro cs _ S sel b hb g edge
-  cases sel
-  have := List.mem_singleton.mp hb
-  subst this
+  rw [laid]
   have inside : b <+: bits g := by
     rcases edge with (⟨h, -⟩ | ⟨-, k, -, src⟩) | ⟨h, -⟩
     · exact h
@@ -200,9 +213,60 @@ theorem ported : Ported design blocks extracted coins := by
     · exact h
   exact ⟨entry b, List.mem_singleton_self _, List.mem_filter.mpr ⟨List.mem_finRange g, decide_eq_true inside⟩⟩
 
+theorem ported : Ported design blocks extracted coins := ported_of extracted fun _ _ => rfl
+
+/-! ### Two leaves a run
+
+    The same stages, with the last selection both children of the block the first two challenges select: each run
+    selects two blocks, and the design agrees with `design` before the last stage. -/
+
+/-- After three challenges, both children of the block the first two select; before, the path. -/
+def pair : Design Bool (List Bool) :=
+  ⟨fun cs => some (if cs.length = 3 then [cs.dropLast ++ [false], cs.dropLast ++ [true]] else [cs])⟩
+
+theorem three_of_runs {cs : List Bool} (mem : cs ∈ runs coins) : ∃ c₁ c₂ c₃, cs = [c₁, c₂, c₃] := by
+  have three : cs.length = 3 := length_of_runs mem
+  match cs, three with
+  | [c₁, c₂, c₃], _ => exact ⟨c₁, c₂, c₃, rfl⟩
+  | [], h | [_], h | [_, _], h | _ :: _ :: _ :: _ :: _, h => simp at h
+
+theorem pair_short {h : List Bool} (short : h.length < 3) : pair.selected h = design.selected h := by
+  show some (if h.length = 3 then _ else _) = some [h]
+  rw [if_neg (by omega)]
+
+/-- COUNT. Coverage 1/8 at the design with two leaves a run: its last selection holds the path's block or its
+    sibling, and the block the first two challenges select has an incorrect child. -/
+theorem coverage_pair : Coverage pair blocks.kid coins (fun bad => ∃ c, bad [c]) 7 := by
+  intro bad harm forced
+  have forced' : Forced design blocks.kid coins.length bad := fun h c S short sel b hb isBad =>
+    forced h c S short (by rw [pair_short (by simp [coins] at short ⊢; omega)]; exact sel) b hb isBad
+  refine Nat.le_trans (hits.mono_mem _ fun cs mem clean => ?_) (coverage bad harm forced')
+  obtain ⟨S, sel, none⟩ := clean
+  obtain ⟨c₁, c₂, c₃, rfl⟩ := three_of_runs mem
+  cases sel
+  refine ⟨_, rfl, fun b hb isBad => ?_⟩
+  rw [List.mem_singleton.mp hb] at isBad
+  simp only [List.length_cons, List.length_nil, if_true] at none
+  cases c₃
+  · exact none _ List.mem_cons_self isBad
+  · exact none _ (List.mem_cons_of_mem _ List.mem_cons_self) isBad
+
+theorem refined_pair : Refined pair blocks coins.length := fun h c S short sel =>
+  refined h c S short (by rw [← pair_short (by simp [coins] at short ⊢; omega)]; exact sel)
+
+theorem paths_pair : ∀ cs ∈ runs coins, ∀ S, pair.selected cs = some S → ∀ b ∈ S, b ∈ runs coins := by
+  intro cs mem S sel b hb
+  obtain ⟨c₁, c₂, c₃, rfl⟩ := three_of_runs mem
+  cases sel
+  simp only [List.length_cons, List.length_nil, if_true] at hb
+  rcases List.mem_cons.mp hb with rfl | hb
+  · cases c₁ <;> cases c₂ <;> cases c₃ <;> decide
+  · rw [List.mem_singleton.mp hb]
+    cases c₁ <;> cases c₂ <;> cases c₃ <;> decide
+
 /-- The hypotheses of `sound_circuit` hold together at this layout, with the references the runs fix. -/
 example (trials : List Unit) (accepted : List Bool × Unit → Prop) :=
   sound_circuit coverage refined tables ported trials
     (reference_few table (extracted.value design) trials coins) accepted
 
-end Spot.Tree
+end Constructions.Spot.Tree

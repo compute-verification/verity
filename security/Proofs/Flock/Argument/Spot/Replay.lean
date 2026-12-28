@@ -127,9 +127,8 @@ theorem ofFn_wired {i : Nat} (w : Fin (1 + i) → S) (x : S → Rounds.Message) 
       subst at_end
       simp
 
-/-- `replay` of the turns from position `i`, on ONE transcript: it succeeds exactly when the transcript starts with one
-entry per turn, in order, each with its tag and width, and it then returns the verdict on the scope's messages followed
-by those and leaves what follows them. -/
+/-- `replay` of the turns from position `i` on ONE transcript succeeds exactly when it starts with one entry per turn,
+each of its tag and width, and returns the verdict on the scope's messages and those, leaving the rest. -/
 theorem replay_movesWired (widths : Nat → Nat) (check : List Rounds.Message → Bool) :
     ∀ (turns : List Turn) (i : Nat) {S : Type} (w : Fin (1 + i) → S) (x : S → Rounds.Message)
       (ts rest : Transcript Ask "verifier") (out : Fin 1 → Rounds.Message),
@@ -173,10 +172,8 @@ theorem replay_movesWired (widths : Nat → Nat) (check : List Rounds.Message �
         exact (replay_movesWired widths check turns (i + 1) (wired w) _ _ _ _).mpr
           ⟨ms, fits.2, rfl, by rw [ofFn_wired, List.append_assoc]; rfl⟩
 
-/-- **Core's replay of Flock's interaction, on ONE transcript.** `replay` of `moves` on the request `q` returns the
-verdict one and leaves `rest` exactly when the transcript is one entry per turn, in order, a reply untagged and
-`widths i` bits and coins tagged with their slot and of their width, followed by `rest`, and `check` holds of the
-request followed by those messages. -/
+/-- **Core's replay of Flock's interaction, on ONE transcript**: `replay` of `moves` on `q` returns one, leaving `rest`,
+exactly when the transcript is one entry per turn of its tag and width then `rest`, and `check` holds. -/
 theorem replay_moves (widths : Nat → Nat) (turns : List Turn) (check : List Rounds.Message → Bool)
     (q : Rounds.Message) (ts rest : Transcript Ask "verifier") :
     (replay (moves widths turns check) (fun _ => q)).run ts = some (fun _ => [true], rest) ↔
