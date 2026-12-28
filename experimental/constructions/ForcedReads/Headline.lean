@@ -411,8 +411,9 @@ theorem run_short (M : Fin (N*n) → Fin Q) (ys : List (Pass R Z D)) (lens : ys.
     No assumption: the sample, error (1 − (e+1)/R)^samples·(1 + R^samples/coins) a pass. A break
     returned: a collision of the commitment opened. On the data, `fixed`: in each pass, what a decode
     of a credited pair of `opens` returns does not vary over the family; `under_rules` derives it, and
-    `whole`, from both resealing rules. On the prover's form (`YoungWriter`): the writer's data at a
-    pair of `opens` not credited are K-bit words, and whether a write is the writer's does not vary. Proof: a short run has a short pass (`run_short`, ONE execution); fix
+    `whole`, from both resealing rules. On what earlier passes put out (`YoungWriter`): the writer's
+    data at a pair of `opens` not credited are K-bit words, and whether a write is the writer's does not
+    vary; the second half holds of the run's writer (`youngWriter_of_run`), the first is `YoungData`. Proof: a short run has a short pass (`run_short`, ONE execution); fix
     what came before a pass, count the pass (`pass`), sum (`passes_count`). -/
 theorem headline (family : List (Fin (N*n) → Fin Q))
     (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)

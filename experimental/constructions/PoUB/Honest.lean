@@ -1,18 +1,18 @@
 import constructions.PoUB.Protocol
 import security.Proofs.Protocols.Strategy
 
-/-! The honest prover as a strategy (`Rounds.Execution.Strategy`) on Core's execution, and an accepted
-    and a rejected run by evaluation at toy parameters. -/
+/-! The honest prover on Core's execution, and accepted and rejected runs by evaluation at toy
+    parameters. -/
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Rounds Rounds.Execution
 
-/-- The attester's coins by their number, and no program: the prover is the strategy. -/
+/-- The attester's coins by their number. The honest program is absent: the prover is a `Strategy`. -/
 def coins (ω : Nat → Nat) (_ : Nat) : Provider Ask Id := fun
   | .coin _ j w => some (word w (ω j))
   | .program _ => none
 
-/-- The verdict of a strategy's run under the given coins. -/
+/-- The verdict of a prover's run under the given coins. -/
 def verdict (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
   ((σ.play "prover" (coins ω) (graph S D "prover" "attester" "verifier") (fun _ => some [])).run []).1 ()
 
@@ -50,7 +50,7 @@ def honest (S : Scheme) (D : Session) (P : Holder) (ms : List (List Nat)) : Opti
       some [P.unit r.unit,P.storePath r.unit,P.passPath (receipts S D P t i r.seed) r.position]).map List.flatten
   else none
 
-/-- The honest prover as a strategy: it answers from the messages of its latest turn. -/
+/-- The honest prover, answering from the messages of its latest turn. -/
 def honestStrategy (S : Scheme) (D : Session) (P : Holder) : Strategy :=
   fun d => d.getLast?.bind fun xs => (honest S D P (decs S xs.tail)).map (enc (widthAt S xs.tail.length))
 

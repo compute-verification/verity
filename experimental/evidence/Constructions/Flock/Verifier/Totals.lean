@@ -45,7 +45,7 @@ theorem ending_even {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest 
   unfold ending
   split
   · rfl
-  · arms [closeFlow,columnFlow,pathFlow,level_even]
+  · arms [closeFlow,maskedLaneFlow,columnFlow,pathFlow,level_even]
 
 theorem rep_even (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     Even (rep v links spec st sch r) := by
@@ -69,8 +69,8 @@ structure Size where
   /-- the claims the statement adds to the sumchecks' two -/
   links : Nat
   schedule : _root_.Flock.Schedule
-  /-- the depth of the inner proof's tree, when there is one -/
-  inner : Option Nat
+  /-- the inner proof's lane rounds and its tree's depth, when there is one -/
+  inner : Option (Nat × Nat)
   /-- level 0 has lanes of its own -/
   hides : Bool
   /-- the steps of a proof file's decoding -/
@@ -88,7 +88,7 @@ def Size.opening (z : Size) : Nat :=
 def Size.closing (z : Size) : Nat :=
   match z.inner with
   | none => 0
-  | some depth => 21 + _root_.Flock.Zk.Q*(7 + 4*depth)
+  | some (lanes,depth) => 24 + lanes + _root_.Flock.Zk.Q*(7 + 4*depth)
 
 def Size.repetition (z : Size) : Nat :=
   9 + z.decoding + (25 + 6*(z.m - 6) + 6*(z.kLog - 6)) + (7 + 10*(2 + z.links)) + z.opening + z.closing
@@ -97,7 +97,7 @@ def Size.decision (z : Size) : Nat := 17 + z.reading + 2*z.repetition
 
 def sizeOf (st : Setup) (links : Nat) (sch : _root_.Flock.Schedule) (reading : Nat) : Size :=
   { m := (v.reducing st).m, kLog := (v.reducing st).kLog, links, schedule := sch,
-    inner := v.closing.map fun c => innerDepth (c.layout st sch), hides := v.blinding.isSome,
+    inner := v.closing.map fun c => ((c.layout st sch).k0,innerDepth (c.layout st sch)), hides := v.blinding.isSome,
     decoding := decodeWork v (shapeOf v st sch links), reading }
 
 /-- The shape of a proof file whose rows are salted, as `hm96-sha512` leaves are. -/
@@ -120,7 +120,7 @@ def plainSize (m kLog links : Nat) : Option Size :=
 
 def maskedSize (m kLog links : Nat) : Option Size :=
   match _root_.Flock.Zk.schedule false m, ZkServer.Session.repCoins false m kLog (2 + links) with
-  | .ok sch, .ok coins => some ⟨m,kLog,links,sch.1,some (innerDepth (_root_.Flock.Zk.PadLayout.new m kLog sch.1.k0)),true,
+  | .ok sch, .ok coins => some ⟨m,kLog,links,sch.1,some (sch.1.k0,innerDepth (_root_.Flock.Zk.PadLayout.new m kLog sch.1.k0)),true,
     (maskedLayout (salted m kLog links sch.1)).work + 2,recordSteps m kLog coins.toList⟩
   | _, _ => none
 
@@ -129,11 +129,11 @@ def maskedSize (m kLog links : Nat) : Option Size :=
   [some (100020,38367,5041),some (122838,43484,6167),some (116310,29229,7175)]
 -- Masked Flock has no schedule below m = 25.
 #guard [22,25,28].map (fun m => (maskedSize m 6 0).map fun z => (z.decision,z.decoding,z.reading)) =
-  [none,some (191114,65641,7787),some (163420,42172,8441)]
+  [none,some (191132,65641,7787),some (163434,42172,8441)]
 -- Each further kLog adds 46 steps, or 58 in masked Flock while the inner tree
 -- keeps its depth, 12 at these sizes. Each link adds 616.
 #guard [25,28].all fun m => (List.range' 6 17).all fun kLog => [0,3].all fun links =>
-  (maskedSize m kLog links).any fun z => z.inner = some 12 ∧
+  (maskedSize m kLog links).any fun z => z.inner.map (·.2) = some 12 ∧
     some (z.decision - 58*(kLog - 6) - 616*links) = (maskedSize m 6 0).map Size.decision
 #guard [22,25,28].all fun m => (plainSize m 20 3).map Size.decision = (plainSize m 6 0).map fun z => z.decision + 46*14 + 616*3
 

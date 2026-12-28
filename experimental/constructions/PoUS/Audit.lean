@@ -1,13 +1,8 @@
 import constructions.PoUS.Count
 
-/-! The count over an audit: k probes one after another, each at a fresh address, against a device
-    that may retain something new before each probe.
-
-    Before the probe that follows the addresses `pre`, the device is `D pre`: it retains S bits, any
-    function of the memory and of `pre`, and after the probe's address obtains one of at most G values.
-    A memory is high after `pre` when that device answers all but e addresses; `Count.lean` bounds
-    the memories that are high after one `pre`, and a memory that is high after no `pre` passes each
-    probe on at most n − (e+1) addresses. -/
+/-! The count over an audit: k probes, each at a fresh address, against a device that may retain
+    something new before each. A memory is high after the addresses `pre` when the device there answers
+    all but e addresses. `Count.lean` bounds those; any other passes each probe on at most n − (e+1). -/
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Verity Verity.Accounting Verity.Storage Verity.PoUS
@@ -129,11 +124,8 @@ theorem audit_of (e : Nat) (pass : Memory n q → List (Fin n) → Fin n → Boo
   exact Nat.add_le_add_left (Nat.mul_le_mul_left _ (highs_sum e pass worlds _ few k [])) _
 
 /-- **An audit of k probes.** COUNT over a family of memories, each once, and every sequence of k
-    addresses. Before each probe the device retains S bits, any function of the memory and the
-    addresses so far, and after the probe's address obtains one of at most G values; `pass` passes
-    only replies equal to the memory's word. The (memory, addresses) pairs on which all k probes pass
-    are at most (n − (e+1))^k for each memory, and n^k for each memory that is high after one of the
-    1 + n + … + n^(k−1) shorter address sequences. No assumption. -/
+    addresses; no assumption. The pairs on which all k probes pass are at most (n − (e+1))^k a memory,
+    and n^k for each memory that is high after one of the shorter address sequences. -/
 theorem audit (D : List (Fin n) → Device n q S Γ) (G : Nat)
     (limit : ∀ pre i, possibilities (fun _ : Memory n q => True) (fun M => (D pre).got M i) G)
     (worlds : List (Memory n q)) (unique : worlds.Nodup) (pass : Memory n q → List (Fin n) → Fin n → Bool)

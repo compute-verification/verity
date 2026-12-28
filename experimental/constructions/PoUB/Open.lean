@@ -11,18 +11,10 @@ open Verity
 def missShare (B s U w : Nat) : Nat × Nat :=
   if U ≤ s then (if w = 0 then 1 else 0,1) else (((U - w) * (B / U + 1)) ^ s,B ^ s)
 
-/-- **The pooled count.** COUNT over the attester's coins, for any ONE strategy, under the digit
-    sampler: the runs that are accepted while the product over the windows of their miss shares is
-    below num/den are at most num/den of the runs.
-
-    The headline charges the whole error to the first window with more than a/b wrong; this charges
-    every window, so that many windows each a little wrong are caught too. Its caller is the credit
-    the deployed check publishes, which subtracts the pooled bound from the receipts
-    (`P2Session.credit`); with six windows of one size it gives 0.4502511% where the headline gives
-    2.71%. The proof is the headline's with a product in place of the first bad window: `slice`
-    along each closing coin, weighted by the miss shares of the windows before it. The deployed
-    package proves it as a probability, with its binding term (`sampling`, `Sample.pooled`,
-    `Numbers.pooled_even`). -/
+/-- **The pooled count, to prove.** COUNT over the attester's coins, any ONE prover, the digit sampler:
+    the runs accepted while the product of the windows' miss shares is below num/den are at most
+    num/den of the runs. The headline charges only the first window with more than a/b wrong; this
+    charges every window, as the deployed credit does. -/
 def Pooled : Prop :=
   ∀ (S : Scheme) (D : Session) (σ : Rounds.Execution.Strategy) (Cs : List (List Nat)) (B num den : Nat),
     S.sample = digits B → (∀ c < B ^ D.samples, read S c = c) → Cs.length = 2 * D.windows + 1 →

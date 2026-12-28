@@ -1,15 +1,9 @@
 import constructions.PoUB.Sound
 import constructions.PoUB.Count
 
-/-! The headline: a COUNT over the attester's coins, for any ONE strategy. The runs that are accepted
-    while more than a share a/b of the session's receipts are wrong are at most a share num/den of
-    all, where num/den is what the sampler leaves to a window with more than a/b wrong.
-
-    A receipt is shown when, at some value of its window's closing coin, the strategy's window
-    passes and samples it: the strategy then exhibits data on the store's root whose receipt is on
-    the root it sent before the coin (`window_holds`). A receipt is wrong when it is shown at no value.
-    Whether it is shown does not read the closing coin, by construction, or any later coin, since
-    the run before a coin is fixed without it. -/
+/-! The headline: a COUNT over the attester's coins, for any ONE prover, of the runs accepted while
+    more than a/b of the session's receipts are wrong. Whether a receipt is wrong does not read its
+    window's closing coin, or any later one, since the run before a coin is fixed without it. -/
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Verity.Security Rounds Rounds.Execution
@@ -17,16 +11,16 @@ open Verity Verity.Security Rounds Rounds.Execution
 /-- The attester's coins as a sequence: coin j is its j-th entry. -/
 def coinsOf (v : List Nat) : Nat → Nat := fun j => v.getD j 0
 
-/-- Window t of a strategy's run. -/
+/-- Window t of a prover's run. -/
 def windowOf (S : Scheme) (D : Session) (σ : Strategy) (v : List Nat) (t : Nat) : Window :=
   window D (words S D σ (coinsOf v)) t
 
-/-- The receipts of window t of a run: those of the roots the strategy sent. -/
+/-- The receipts of window t of a run: those of the roots the prover sent. -/
 def receiptsOf (S : Scheme) (D : Session) (σ : Strategy) (v : List Nat) (t : Nat) : Nat :=
   size D t (windowOf S D σ v t).roots.length
 
-/-- **Receipt u of window t is shown**: at some value c of the window's closing coin (coin 2t + 2),
-    the rest of the coins as they are, the strategy's window passes and its sample holds u. -/
+/-- **Receipt u of window t is shown**: at some value of the window's closing coin (coin 2t + 2), the
+    other coins as they are, the prover's window passes and its sample holds u. -/
 def Shown (S : Scheme) (D : Session) (σ : Strategy) (C : List Nat) (v : List Nat) (t u : Nat) : Prop :=
   ∃ c ∈ C, windowOk S D t (windowOf S D σ (v.set (2*t+2) c) t) = true ∧
     u ∈ sampled S D t (windowOf S D σ (v.set (2*t+2) c) t)
@@ -36,10 +30,9 @@ noncomputable def wrong (S : Scheme) (D : Session) (σ : Strategy) (Cs : List (L
     (t : Nat) : Nat :=
   hits (List.range (receiptsOf S D σ v t)) fun u => ¬Shown S D σ (Cs.getD (2*t+2) []) v t u
 
-/-- **The sampler is fair on the coins C**, the property of the sampler the headline rests on:
-    whatever set holds more than a/b of a window's U receipts, U at most the cap, the coins of C
-    whose sample misses the set are at most num/den of C. The set holds every number from U on: a
-    sample outside the window opens nothing, so a sampler that fails may answer one (`shown_lt`). -/
+/-- **The sampler is fair on the coins C**: whatever set holds more than a/b of a window's U receipts,
+    the coins of C whose sample misses it are at most num/den of C. The set holds every number from U
+    on, so a sampler that fails may answer one: such a sample opens nothing (`shown_lt`). -/
 def Fair (S : Scheme) (D : Session) (C : List Nat) (a b num den : Nat) : Prop :=
   ∀ U ≤ D.cap, ∀ bad : Nat → Prop, (∀ u, U ≤ u → bad u) → a * U < b * hits (List.range U) bad →
     hits C (fun c => ∀ u ∈ S.sample (read S c) U D.samples, ¬bad u) * den ≤ num * C.length
@@ -122,12 +115,9 @@ private theorem sums (a b : Nat) (f g : Nat → Nat) : ∀ l : List Nat, (∀ t 
     simp only [List.map_cons,List.sum_cons,Nat.mul_add]
     exact Nat.add_le_add x y
 
-/-- **The headline.** COUNT over the attester's coins, every sequence with coin j from `Cs[j]`, for
-    any ONE strategy and any sizes of windows up to the cap. If the sampler is fair on each window's
-    closing coins (more than a/b of a window wrong is missed by at most num/den of the coins), then
-    the runs that are accepted while more than a/b of all the session's receipts are wrong are at
-    most num/den of the runs. The error is paid once for the session, at the first window with more
-    than a/b of its receipts wrong. Hypothesis: `Fair`, of the sampler; nothing else. -/
+/-- **The headline.** COUNT over the attester's coins, any ONE prover, any window sizes up to the cap:
+    the runs accepted while more than a/b of the session's receipts are wrong are at most num/den of the
+    runs. Primitive idealized: the sampler, `Fair` on each window's closing coins. -/
 theorem headline (S : Scheme) (D : Session) (σ : Strategy) (Cs : List (List Nat)) (a b num den : Nat)
     (long : Cs.length = 2 * D.windows + 1)
     (fair : ∀ t < D.windows, Fair S D (Cs.getD (2*t+2) []) a b num den) :

@@ -25,8 +25,9 @@ rule() {
 declare -A seen
 modules=(evidence.Constructions.Flock.Verifier.{Flow,Carry,Held,Sumchecks,PlainSumchecks,MaskedSumchecks,Variant,Steps,\
 SumcheckGraph,Decision,Equal,PlainEqual,MaskedEqual,MerklePath,\
-Layout,ProofLayout,OneEncoding,UpTo,LayoutGraph,RecordSteps,RecordGraph,MerkleCheck,Opening,Levels,PlainOpening,MaskedOpening,Positions,QueriesGraph,Settle,Recorded,SettleGraph,LevelEnds,OpeningGraph,Inner,InnerGraph,\
-LinkClaims,RingSwitchGraph,FramesGraph,Runs,Work,Totals})
+Layout,ProofLayout,OneEncoding,UpTo,LayoutGraph,RecordSteps,RecordGraph,MerkleCheck,Opening,Levels,PlainOpening,MaskedOpening,Positions,QueriesGraph,Settle,Recorded,SettleGraph,LevelEnds,OpeningGraph,Inner,LanePhase,InnerGraph,\
+LinkClaims,RingSwitchGraph,FramesGraph,Runs,Work,Totals} \
+evidence.Constructions.Flock.Prover.{Commit,CommitCheck,CommitAccepts,Open,OpenCheck,OpenSteps})
 for m in "${modules[@]}"; do rule "$m"; done
 oleans=("${modules[@]//.//}")
 oleans=("${oleans[@]/%/.olean}")

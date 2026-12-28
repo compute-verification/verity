@@ -186,10 +186,9 @@ theorem pick_prefix (a : Option Message) (h h' : List (Option Message)) (pre : h
   refine pick_at _ _ _ ?_
   rw [List.getElem?_cons_succ,List.getElem?_append_left (List.getElem?_eq_some_iff.mp at_).1,at_]
 
-/-- **The join.** ONE execution of Core's graph against the prover a server is, with labels of `bits`
-    bits and reads among the labels, below 2^64. If the run is accepted, every read was answered, on
-    the table of the attester's labels, with its label, so the server is accepted in the count; or the
-    prover relayed a forgery in this run. No assumption; the break is returned. -/
+/-- **The join.** ONE execution of Core's graph, the prover a server, labels of `bits` bits, reads among
+    the labels, below 2^64; no assumption. An accepted run is accepted in the count, on the attester's
+    labels and reads, or a forgery is returned. -/
 theorem joins (z : Z) (width : ∀ i, (S.label d.secret i).length = P.bits)
     (inside : ∀ j < P.reads, S.index d.coins P.labels j < min P.labels (2^64))
     (ok : verdict S P (V.strategy P z) PROVER d session = some [true]) :

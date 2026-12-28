@@ -41,14 +41,13 @@ def maskedEnd (file : ByteArray) (p : _root_.Flock.Zk.ZkProof) (stop : Nat) : V 
   closing := some {
     layout := fun st sch => _root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0
     inner := fun zp => zp.inner
-    constraints := fun st sch zp red rec => do
+    level0 := fun zp => zp.level0
+    constraints := fun st _ zp red =>
       let rp := red.replayed st.m st.kLog
-      let lg ← _root_.Flock.Zk.ligeritoConstraints (_root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0) rec
-        zp.proof.ligerito zp.level0
-      return rp.cons ++ #[("ring switch ab",rp.abValue.addConst
+      rp.cons ++ #[("ring switch ab",rp.abValue.addConst
           (_root_.Flock.Zk.claimCheck rp.claims[0]! zp.proof.ringSwitches[0]!)),
         ("ring switch c",rp.cValue.addConst
-          (_root_.Flock.Zk.claimCheck rp.claims[1]! zp.proof.ringSwitches[1]!))] ++ lg }
+          (_root_.Flock.Zk.claimCheck rp.claims[1]! zp.proof.ringSwitches[1]!))] }
 
 /-- Masked Flock's deployed decoder is its layout's. -/
 theorem masked_decode (sh : Shape) (file : ByteArray) : masked.decode sh file = _root_.Flock.Zk.decode sh file := by
@@ -72,14 +71,6 @@ theorem masked_decode_flow (sh : Shape) (file : ByteArray) (x : FileWire → Val
   rw [decode_flow masked sh file x h,masked_decode]
 
 open _root_.Flock.Transcript in
-theorem lift_through {α β : Type} (x : V α) (g : α → β) (k : β → TM Unit) :
-    (match x with
-      | .ok a => (pure a : TM α) >>= fun a => k (g a)
-      | .error e => (throw e : TM α) >>= fun a => k (g a)) =
-      liftM (x >>= fun a => pure (g a)) >>= k := by
-  cases x <;> rfl
-
-open _root_.Flock.Transcript in
 /-- The end of the deployed repetition: the opening's constraints beside the
     sumchecks' and the ring switch's, then the inner proof. -/
 theorem masked_close (st : Setup) (sch : _root_.Flock.Schedule) (zp : _root_.Flock.Zk.ZkProof)
@@ -96,17 +87,9 @@ theorem masked_close (st : Setup) (sch : _root_.Flock.Schedule) (zp : _root_.Flo
           ("ring switch c",rp.cValue.addConst
             (_root_.Flock.Zk.claimCheck rp.claims[1]! zp.proof.ringSwitches[1]!))] ++ lg) : TM Unit) =
       masked.close st sch zp red rec := by
-  let lay := _root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0
-  let rp := red.replayed st.m st.kLog
-  refine Eq.trans ?_ ((lift_through (_root_.Flock.Zk.ligeritoConstraints lay rec zp.proof.ligerito zp.level0)
-    (fun lg => rp.cons ++ #[("ring switch ab",rp.abValue.addConst
-        (_root_.Flock.Zk.claimCheck rp.claims[0]! zp.proof.ringSwitches[0]!)),
-      ("ring switch c",rp.cValue.addConst (_root_.Flock.Zk.claimCheck rp.claims[1]! zp.proof.ringSwitches[1]!))] ++ lg)
-    (_root_.Flock.Zk.verifyInner lay zp.inner zp.proof.zerocheck.finalC)).trans ?_)
-  · dsimp only [lay,rp]
-    cases _root_.Flock.Zk.ligeritoConstraints (_root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0) rec
-      zp.proof.ligerito zp.level0 <;> rfl
-  · rfl
+  dsimp only [Variant.close,masked]
+  cases _root_.Flock.Zk.ligeritoConstraints (_root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0) rec
+    zp.proof.ligerito zp.level0 <;> rfl
 
 theorem masked_rep (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule) (pad r : Nat) (sess : RunRecord)
     (files : Array ByteArray) :

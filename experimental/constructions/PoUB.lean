@@ -9,75 +9,66 @@ import constructions.PoUB.Open
 
 /-! # Proof of useful bandwidth, by sketch receipts
 
-The deployed construction (P2), in its small form: a pass sketches whole units of one registered
-store under a seed, and a sample of the receipts is opened. `ForcedReads`, the newer design, answers
-a read against a key drawn after the data is committed; the two share no Lean.
+In each pass the prover sketches units of one registered store under a seed and commits a receipt for
+each. A sample of the receipts is opened. The graph is one chain of turns (`Protocol.lean`: `graph`):
+the first challenge; for each window the pass roots, the next window's challenge, its closing coin,
+the openings; the memory attester's close; the verdict. The attester draws every challenge.
 
-## (i) What is fixed before what
+## (i) What the prover has to solve
 
-Fixed before any coin (`Session`, `Scheme`): the windows, the samples a window draws, the fewest
-passes and the most receipts of a window, the units each pass reads, the store's root, the root
-before the first pass, and the prover's strategy. The graph (`graph`) is one chain: the attester's
-first challenge; for each window t the prover's roots, one a pass (it picks how many), the
-attester's challenge for window t + 1, its closing coin, the prover's openings; then the attester's
-close and the verdict. Pass i's seed is `seed challenge i previousRoot`: only the challenge is a
-coin, and the prover chooses every later seed of the window through the roots it sends. After a
-closing coin it chooses the openings and everything later. `fixed_before`, `words_fixed` (the
-executions of ONE strategy as the coins vary, no assumption): the first m messages are fixed by the
-coins numbered up to m/2, so a window's roots are fixed before its closing coin.
+Fixed before each challenge:
+* Before the first: the declaration (`Session`: the windows, samples a window, fewest passes, most
+  receipts, units of each pass, store's root, first root), the primitives (`Scheme`), the prover.
+* Before a window's closing coin: the window's pass roots (`fixed_before`, `words_fixed`: any prover,
+  as the coins vary, no assumption).
 
-`Rounds.poub` is one window and returns only its bit, so it cannot express a window's last root
-feeding the next window's seed; hence a chain. Unlike the deployed session, every window has the same
-four messages, so a challenge that nothing reads follows the last; the attester's clock readings are
-not checked; a closing coin is one word; a leaf's salt is part of its path.
+Still the prover's choice:
+* After a window's challenge: the number of passes and their roots, one after another. Pass i's seed
+  is `seed challenge i previousRoot`, so the prover influences every seed after the first.
+* After the closing coin: the openings, and everything later.
 
 ## (ii) What acceptance establishes
 
-* `accepted_holds`. ONE execution, no assumption. Every receipt a closing coin samples is opened:
-  data on the store's root at the plan's unit, whose `receipt seed unit (sketch seed data)` is on
-  the pass's root. A receipt binds the sketch of the data under the seed, and no more of the data.
-* `store_or_break`. ONE execution, an explicit break: the data is the store's unit, or two data on
-  the store's root at one unit are returned. `closing_coin`: the sampling coin is the attester's.
-* `headline`. COUNT over the attester's coins, any ONE strategy, any window sizes up to the cap: the
-  runs accepted while more than a/b of the session's receipts are wrong are at most num/den of the
-  runs. A receipt is wrong when the strategy shows it at no value of its window's closing coin
-  (`Shown`, `wrong`). (a) The set is defined over the executions that share the coins before the
-  window's closing coin; in the ONE execution that happened only the sampled receipts are shown.
-  (b) "Not wrong" says the strategy gives a valid opening of that position at some coin; it does not
-  say the value under the pass's root there is unique. Uniqueness is `pass_or_break`, ONE execution,
-  which returns a collision of the pass's commitment; how often a strategy's continuations exhibit
-  one is the deployed package's `binding_graph` (`Binding.lean`: `6·2^-119` at `2^100` SHA-512
-  calls). (c) The error is paid once, at the first window with more than a/b wrong: `first_bad`.
-* `Pooled` (`Open.lean`, a `Prop`): the count that charges every window, as the deployed credit does.
-* `Honest.lean`, by evaluation: an honest run accepted; wrong data, too few passes, an abort not.
+* `accepted_holds`. ONE execution, any prover. No assumption. Every receipt a closing coin samples is
+  opened: data on the store's root at the plan's unit, whose `receipt seed unit (sketch seed data)`
+  is on the pass's root. `closing_coin`: the coin the verifier reads is the attester's.
+* `store_or_break`, `pass_or_break`. ONE execution. Break returned: the opened data is the store's
+  unit, and a position holds one receipt, or two openings of one position are returned.
+* `headline`. COUNT, any ONE prover, any window sizes up to the cap. Counted over: the attester's
+  coins, each uniform on its listed values. The runs accepted while more than a/b of the session's
+  receipts are wrong are at most a share num/den of the runs, paid once for the session. A receipt
+  is wrong when the prover opens it at no value of its window's closing coin (`Shown`, `wrong`): that
+  is a property of the prover and the earlier coins, not of what one run shows.
+  Primitive idealized: the sampler, `Fair` (more than a/b of a window wrong is missed at no more than
+  num/den of the closing coins). Nothing is assumed of a hash, a signature or the prover's cost.
+* `point`. The headline with no hypothesis left, at the digit sampler (`digits_fair` proves `Fair`).
 
-Its hypotheses, by kind. On the sampler, one: `Fair`, that a set of more than a/b of a window's
-receipts is missed at no more than num/den of the closing coins; a sample outside the window misses
-nothing. On hashes, signatures, clocks and the prover's cost: none, so nothing is said of them.
-* The digit sampler (`digits_fair`, `point`): `Fair` proved here, no hypothesis left. 1,024 samples,
-  at most 2^32 receipts a window: more than 2.71% wrong in at most 2^-40 of the runs.
-* The deployed sampler (`security/Proofs/Constructions/Poub/RefinesSampler.lean`): `samplerFair`
-  proves `Fair` for distinct receipts drawn from a close's 32,832 bytes, windows up to 2^64 − 1;
-  `deployed_headline` is the headline there, no hypothesis left, 2.71% and 2^-40 for the session.
-  The draw rejects, so no bias is added; one that runs out of bytes fails its window.
-
-The deployed check, one accepted log at a time (`Refines*.lean` there). `opens_checks`,
-`checks_opens`: its check of an opening is `Receipt.checks` at the deployed primitives, both ways.
-`refines`: where it accepts, `accepts` accepts the decoded messages, for a canonical plan, which the
-decoder ensures (`canonical_of_decoded`). `closes` is not instantiated: the deployed close signs
-lines, clock readings included, that these messages lack. No theorem makes a deployed prover a
-strategy of `graph`: that its roots were sent before the closing coin left is the attester's record,
-and the deployed check takes a window's openings after later coins too, which `graph` does not.
-
-Not established. A receipt binds a function of data at a time: that the unit's bytes crossed a
-particular interface needs a separate hardware argument. Forcing the sketches somewhere is not
-forcing them on a particular device: the check reads only messages. The sketch's width (512 bits)
-limits what a counting argument over the receipts can establish, and says nothing about the cost of
-computing a sketch. The number of hash calls q is a declared label with no cost model; no theorem
-here reads it.
+Not established:
+* That the bytes of a unit crossed a particular interface, or that a particular device made the
+  sketches: the check reads messages only.
+* The cost of a sketch. Its width bounds what a count over the receipts can show, not its price.
+* `Pooled` (`Open.lean`), a `Prop` still to be proved: the count that charges every window.
 
 ## (iii) How Verity uses it
 
-No theorem of Verity reads these yet. `Verity.PoUB.Requires` asks that the node's arrivals fix a
-target and that no shorter summary does. The first missing hypothesis is the arrivals: a certified
-record of the bytes that reached the node in each window, which this check does not read. -/
+First missing hypothesis: `Verity.PoUB.Requires` asks that the node's arrivals fix a target and that
+no shorter summary does. It needs a certified record of the bytes that reached the node in each
+window, which this check does not read. No theorem of Verity reads this library yet.
+
+The deployed check (`security/Proofs/Constructions/Poub`):
+* `refines_decoded`. ONE execution, no assumption: where it accepts, `accepts` accepts the decoded
+  messages. `opens_checks`, `checks_opens`: its check of an opening is `Receipt.checks`, both ways.
+* `samplerFair`, `deployed_headline`: `Fair` proved for the deployed sampler, and the headline there
+  with no hypothesis left.
+* Missing: a theorem that makes a deployed prover a prover of `graph`. That its roots were sent
+  before the closing coin left is the attester's record (trust in a device), and the deployed check
+  takes a window's openings after later coins too. `closes` is not instantiated: the deployed close
+  also signs clock readings.
+
+Parameter point (`point`, and `deployed_headline`): 1,024 samples a window. The runs accepted while
+more than 2.71% of the session's receipts are wrong are at most a share 2^-40 of the runs. `point` takes windows of
+at most 2^32 receipts.
+
+Do not conclude: that a receipt binds more of the data than its sketch, or that 2^-40 bounds a
+collision of a commitment, which is a break here and is priced in the deployed package
+(`error_most`: at most 6·2^-119 more, at 2^100 SHA-512 calls a window). -/

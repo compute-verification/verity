@@ -1,13 +1,9 @@
 import verity.protocols.Verity
 import verity.protocols.policy.Inference
 
-/-! The inference-only policy check: the declaration, the verifier's limits and its check, and the
-    protocol as Core's graph `Rounds.policyCheck`.
-
-    The declared circuit is Core's `CircuitDescription` with its registered gates and its division
-    into blocks. How a declaration's bits spell one (`read`) is a parameter: the deployed spelling
-    belongs to the refinement. Core's language lacks nothing: the graph is one turn of the
-    verifier's on its one input. -/
+/-! The declaration, the verifier's limits and its check, and the protocol as Core's graph
+    `Rounds.policyCheck`. The declared circuit is Core's `CircuitDescription` with its registered gates
+    and its division into blocks. How bits spell one (`read`) is a parameter. -/
 set_option autoImplicit false
 namespace Constructions.Policy
 open Verity Rounds

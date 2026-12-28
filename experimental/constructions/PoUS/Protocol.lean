@@ -1,24 +1,15 @@
 import verity.protocols.accounting.memory.PoUS
 
-/-! Proof of useful space: the messages, the checks as pure functions, and the protocol as one graph of
-    Core's.
-
-    Order: the declaration (the payload's commitment) is the graph's input; the prover sends its salt and
-    its memory; the verifier checks that the memory decodes to the declared payload; then, a probe at a
-    time, the attester draws an address, the prover replies, and the attester reads its clock and tests
-    the reply against the digest of the memory's word there, the commitment to the memory; the verifier
-    accepts when every test passed.
-
-    Core lacks time. The clock is the attester's private input, read once the reply is there: a message
-    of a trusted device. Nothing else is missing. -/
+/-! The messages, the checks as pure functions, and the protocol as one graph of Core's: a chain of
+    turns in which each reads every earlier message. Core lacks time only: the attester's clock is its
+    private input, read once the reply is there. -/
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Rounds Verity
 
-/-- What a deployment fixes and the checks compute, over any type of values (natural numbers on the
-    wire below). `decode salt address word` is the payload word a memory word holds, `digest` commits
-    to a memory word, and `opens c W` says that the commitment c opens to the payload W. The checks use
-    no law of them: what a law would exclude, the theorems return. -/
+/-- What a deployment fixes and the checks compute. `decode salt address word` is the payload word a
+    memory word holds, `digest` commits to a memory word, `opens c W` says the commitment c opens to the
+    payload W. No law is assumed: what a law would exclude, the theorems return. -/
 structure Scheme (α : Type) where
   blocks : Nat
   probes : Nat
@@ -131,10 +122,8 @@ def turns (S : Scheme Nat) (p a v : Party) : List (∀ n, Action Ask n) :=
 def graph (S : Scheme Nat) (p a v : Party) : Graph Ask 1 :=
   chain 0 (turns S p a v ++ [fun _ => .test v fun xs => verdict S (xs.map (dec S.width))])
 
-/-- Core's own graph of the probes (`Rounds.pous`), at this library's messages: the memory's digests
-    are its input, each reply reads its address alone, and the attester's and the verifier's
-    conjunctions close it. It holds no setup. `graph` is the setup and then these probes, with every
-    turn reading all the earlier messages. -/
+/-- Core's own graph of the probes (`Rounds.pous`) at this library's messages. It holds no setup: the
+    memory's digests are its input, and each reply reads its address alone. -/
 def coreProbes (S : Scheme Nat) (p a v : Party) : Graph Ask 1 :=
   Rounds.pous p a v S.probes (.store p) (fun _ => (.address a,S.width)) (fun _ => .clock a)
     (fun st m => match dec S.width m with

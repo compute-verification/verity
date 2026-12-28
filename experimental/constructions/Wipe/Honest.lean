@@ -2,7 +2,7 @@ import constructions.Wipe.Protocol
 import security.Proofs.Protocols.Strategy
 
 /-! The honest parties on Core's execution: the devices as providers of their private inputs, the
-    honest prover as a strategy, and runs by evaluation at toy parameters. -/
+    honest prover, and runs by evaluation at toy parameters. -/
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Rounds Rounds.Execution
@@ -26,7 +26,8 @@ def Device.inputs (d : Device) (_ : Nat) : Provider Ask Id := fun
   | .mark => some d.mark
   | .count => some d.egress
 
-/-- The verdict of a run on a session id: the party p plays the strategy, every other party the graph. -/
+/-- The verdict of a run on a session id: party p replies by σ, and every other party follows the
+    graph. -/
 def verdict (S : Scheme) (P : Params) (σ : Strategy) (p : Party) (d : Device) (session : Message) : Option Message :=
   ((σ.play p d.inputs (graph S P) (fun _ => some session)).run []).1 ()
 
@@ -58,7 +59,7 @@ def counted : Params := {params with counted := true}
 def device : Device := ⟨word 8 77, word 8 5, key, 100, [(100, 104), (110, 119), (120, 121)], word 8 9, 3⟩
 def session : Message := word 8 42
 
--- The graph's own run and the honest strategy's are accepted, counted or not.
+-- The honest run is accepted, as the graph's own program and as a `Strategy`, counted or not.
 #guard verdict scheme params (fun _ => none) "" device session = some [true]
 #guard verdict scheme params (honest params) PROVER device session = some [true]
 #guard verdict scheme counted (honest counted) PROVER device session = some [true]
