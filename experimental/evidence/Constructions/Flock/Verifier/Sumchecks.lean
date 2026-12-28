@@ -59,8 +59,8 @@ def zerocheckRounds : Sumcheck A where
   message := fun p i => p.zerocheck.rounds[i]!
   next := fun i coordinates claim g r =>
     let g1 := h.one g.1 (.zerocheck i 0)
-    let g0 := h.times (h.add claim (h.timesLeft coordinates[i]! g1)) (1 + coordinates[i]!).inv
-    h.add (h.add (h.times g0 (1 + r)) (h.times g1 r)) (h.timesTwice (h.one g.2 (.zerocheck i 1)) r (1 + r))
+    let g0 := h.times (h.add claim (h.times g1 coordinates[i]!)) (1 + coordinates[i]!).inv
+    h.add (h.add (h.times g0 (1 + r)) (h.times g1 r)) (h.times (h.one g.2 (.zerocheck i 1)) (r * (1 + r)))
 
 def lincheckRounds : Sumcheck A where
   message := fun p i => p.lincheck.rounds[i]!
@@ -68,7 +68,7 @@ def lincheckRounds : Sumcheck A where
     let q1 := h.one q.1 (.lincheck i 0)
     let qinf := h.one q.2 (.lincheck i 1)
     let e0 := h.add claim q1
-    h.add (h.add (h.timesTwice qinf r r) (h.times (h.add (h.add e0 q1) qinf) r)) e0
+    h.add (h.add (h.times qinf (r * r)) (h.times (h.add (h.add e0 q1) qinf) r)) e0
 
 /-- Bind the statement, and the pads' root when there is one. -/
 def bindStatement (st : Reducing) (pads : Option ByteArray) (p : _root_.Flock.Proof) : TM Unit := do
@@ -112,7 +112,7 @@ def lincheckCoins (p : _root_.Flock.Proof) : TM (F128 × F128) := do
   return (alpha,beta)
 
 def lincheckClaim (p : _root_.Flock.Proof) (coins : F128 × F128) : A :=
-  h.shift (h.add (h.timesLeft coins.1 (h.one p.zerocheck.finalA .finalA)) (h.one p.zerocheck.finalB .finalB)) coins.2
+  h.shift (h.add (h.times (h.one p.zerocheck.finalA .finalA) coins.1) (h.one p.zerocheck.finalB .finalB)) coins.2
 
 def foldedCircuit (st : Reducing) (z : F128) (point : Array F128) (coins : F128 × F128) (ts : Array F128) :
     V (Array F128) := do

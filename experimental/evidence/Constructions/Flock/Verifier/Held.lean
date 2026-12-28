@@ -18,9 +18,13 @@ inductive Slot where
 inductive Tie where
   | cEval | zerocheckFinal | lincheckFinal
 
-/-- The arithmetic of a held number. `timesLeft`, `timesTwice` and `times`
-    differ in the order the deployed texts write a product in, which matters
-    only until multiplication is proved commutative and associative. -/
+/-- Two laws of the field, proved in the Mathlib package. The clear text
+    writes some products in another order than the masked one, so plain
+    Flock's equality takes them as hypotheses. -/
+def Comm : Prop := ∀ a b : F128, a * b = b * a
+def Assoc : Prop := ∀ a b c : F128, a * b * c = a * (b * c)
+
+/-- The arithmetic of a held number. -/
 structure Held (A : Type) where
   one : F128 → Slot → A
   /-- 64 numbers sent together -/
@@ -28,10 +32,6 @@ structure Held (A : Type) where
   add : A → A → A
   /-- a · k -/
   times : A → F128 → A
-  /-- k · a -/
-  timesLeft : F128 → A → A
-  /-- a · j · k -/
-  timesTwice : A → F128 → F128 → A
   shift : A → F128 → A
   /-- Σ wᵢ aᵢ -/
   combine : Array F128 → Array A → A
@@ -55,8 +55,6 @@ def Tie.constraint : Tie → String
   row := fun xs _ => xs
   add := (· + ·)
   times := (· * ·)
-  timesLeft := (· * ·)
-  timesTwice := fun a j k => a * j * k
   shift := (· + ·)
   combine := dot
   product := (· * ·)
@@ -77,8 +75,6 @@ def Slot.pad (lay : _root_.Flock.Zk.PadLayout) : Slot → Nat
   row := fun xs s => (Array.range 64).map fun i => .masked xs[i]! ((s i).pad lay) lay.len
   add := .add
   times := .scale
-  timesLeft := fun k a => a.scale k
-  timesTwice := fun a j k => a.scale (j * k)
   shift := .addConst
   combine := fun ws xs => .combo ws xs lay.len
   -- a · b = a'b' + a' h_b + b' h_a + h_ab
