@@ -297,10 +297,10 @@ theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
   refine ⟨⟨⟨out, prof, hv⟩, hnb⟩, fun hall => ⟨hnb, hcb, out, prof, hv, lt_of_le_of_lt ?_ hq⟩⟩
   exact Nat.mul_le_mul_left _ (good_le_reads units live passes ⟨⟨out, prof, hv⟩, hnb⟩ hall)
 
-/-! ## Open: what stands between `present_bound` and a bound on bandwidth -/
+/-! ## What stands between `present_bound` and a bound on bandwidth -/
 
-/-- **The binding bound at the draw the check makes, open**: `ReceiptsBindingOfCR` at the raw draw. Its fork argument should carry
-over. It would leave `split_t` free, and it is no one run's collision finder: `held` compares rows over continuations. -/
+/-- **The binding bound at the draw the check makes**: `ReceiptsBindingOfCR` at the raw draw, proved in `Binding.lean`
+(`rawBindingBound`). It leaves `split_t` free, and its finder is no one run's: `held` compares rows over continuations. -/
 def RawBindingBound : Prop :=
   ∀ {n m : ℕ} {s : Fin n → ℕ} {κ : ℕ} {X : Type} [Fintype X] [Nonempty X] (D : Run n m s κ X) (R : Receipts n κ X)
     (L : Fin n → Finset ℕ) (q : Fin n → ℕ),
