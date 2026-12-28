@@ -14,25 +14,7 @@ inductive MerkleWire where
   | cap | positions | rows | siblings | salts | unit
   deriving DecidableEq
 
-inductive QueryWire where
-  | cap | positions | rows | siblings | salts | position | row | salt | digest | entry | unit
-  deriving DecidableEq
-
 def unopened (j : Nat) : String := s!"merkle: query {j} does not open to the cap"
-
-def pathReads : LevelWire → Climb ⊕ QueryWire
-  | .digest => .inl .digest
-  | .index => .inl .index
-  | _ => .inr .siblings
-
-/-- The climb starts at the leaf and the query's position. -/
-def pathCarry : Climb → QueryWire
-  | .digest => .digest
-  | .index => .position
-
-def pathLeaves : QueryWire → Option Climb
-  | .digest => some .digest
-  | _ => none
 
 /-- Query j: its row's leaf climbs w levels to its entry of the cap. -/
 def queryFlow (w lanes j : Nat) : Flow (Kind.type v) QueryWire Empty :=
@@ -43,7 +25,7 @@ def queryFlow (w lanes j : Nat) : Flow (Kind.type v) QueryWire Empty :=
     if row.size = lanes ∧ salt.size = ms.saltBytes then pure () else throw (unopened j)) #v[.row,.salt] <|
   Flow.bind .digest (.binary "leaf" .elements .bytes .bytes fun (row : Array F128) (salt : ByteArray) =>
     pure (ms.leaf row salt)) #v[.row,.salt] <|
-  Flow.rounds (n := w) (fun i => levelFlow v ms (j*w+i.val)) pathReads pathCarry pathLeaves <|
+  pathFlow v ms w (j*w) <|
   Flow.bind .entry (.binary "cap entry" .files .index .bytes fun (cap : Array ByteArray) (pos : Nat) =>
     pure (cap.getD (pos >>> w) .empty)) #v[.cap,.position] <|
   Flow.bind .unit (.binary "root" .bytes .bytes .unit fun (root entry : ByteArray) =>
@@ -96,13 +78,9 @@ theorem query_eval (cap : Array ByteArray) (c d lanes j n : Nat) (positions : Ar
   evaluate [queryFlow,hc,hp,hr,ht]
   by_cases a : rows[j]!.size = lanes ∧ (salts.getD j .empty).size = ms.saltBytes
   · simp only [a,and_self,↓reduceIte,pure_bind]
-    rw [Flow.eval_rounds (truth v) (climbing v) (fun i s => .ok (climbStep ms siblings[j*(d-c)+i]! s)) _ _ _ _ _ _
-      (ms.leaf rows[j]! (salts.getD j .empty),positions[j]!) (by funext w; cases w <;> rfl)
-      (fun i s => by exact level_eval v ms _ s siblings _ rfl rfl hs)]
-    obtain ⟨last,run⟩ := climb_steps ms (fun i => siblings[j*(d-c)+i]!) (d-c) 0
-      (ms.leaf rows[j]! (salts.getD j .empty),positions[j]!)
-    rw [steps,run,← list]
-    evaluate [ok_bind,pathLeaves,climbing,hc]
+    rw [path_eval v ms (d-c) (j*(d-c)) _ _ (ms.leaf rows[j]! (salts.getD j .empty)) positions[j]! siblings (by rfl) (by rfl)
+      (by exact hs),← list]
+    evaluate [hc]
     by_cases b : climb ms (ms.leaf rows[j]! (salts.getD j .empty)) positions[j]! (sibsOf siblings (d-c) j) =
       cap.getD (positions[j]! >>> (d-c)) .empty
     · simp only [opens,a,b,length,decide_true,Bool.and_self,↓reduceIte,pure_bind]

@@ -66,4 +66,46 @@ theorem climb_steps (siblings : Nat → ByteArray) (n k : Nat) (s : ByteArray ×
     simp only [List.range'_succ,List.foldlM_cons,List.map_cons,climb,ok_bind]
     exact ih (k+1) _
 
+/-- The wires of one opening: a query's of a Merkle check, or a column's of
+    the inner proof. -/
+inductive QueryWire where
+  | cap | positions | rows | siblings | salts | position | row | salt | digest | entry | unit
+  | inner | coin | pair
+  deriving DecidableEq
+
+def pathReads : LevelWire → Climb ⊕ QueryWire
+  | .digest => .inl .digest
+  | .index => .inl .index
+  | _ => .inr .siblings
+
+/-- The climb starts at the leaf and the query's position. -/
+def pathCarry : Climb → QueryWire
+  | .digest => .digest
+  | .index => .position
+
+def pathLeaves : QueryWire → Option Climb
+  | .digest => some .digest
+  | _ => none
+
+/-- Climb w levels from the leaf on the digest wire. The path starts at
+    place `first` of the siblings. -/
+def pathFlow {O : Type} (w first : Nat) (rest : Flow (Kind.type v) QueryWire O) : Flow (Kind.type v) QueryWire O :=
+  Flow.rounds (n := w) (fun i => levelFlow v ms (first+i.val)) pathReads pathCarry pathLeaves rest
+
+theorem path_eval {O : Type} (w first : Nat) (rest : Flow (Kind.type v) QueryWire O) (x : QueryWire → Val (Kind.type v))
+    (leaf : ByteArray) (position : Nat) (siblings : Array ByteArray) (hd : x .digest = ⟨.bytes,leaf⟩)
+    (hp : x .position = ⟨.index,position⟩) (hs : x .siblings = ⟨.files,siblings⟩) :
+    Flow.eval (truth v) (pathFlow v ms w first rest) x =
+      Flow.eval (truth v) rest (bound x .digest
+        ⟨.bytes,climb ms leaf position ((List.range' 0 w).map fun i => siblings[first+i]!)⟩) := by
+  unfold pathFlow
+  rw [Flow.eval_rounds (truth v) (climbing v) (fun i s => .ok (climbStep ms siblings[first+i]! s)) _ _ _ _ _ _
+    (leaf,position) (by funext w; cases w; exact hd; exact hp)
+    (fun i s => by exact level_eval v ms _ s siblings _ rfl rfl hs)]
+  obtain ⟨last,run⟩ := climb_steps ms (fun i => siblings[first+i]!) w 0 (leaf,position)
+  rw [steps,run,ok_bind]
+  congr 1
+  funext i
+  cases i <;> rfl
+
 end Verity.Flock.Argument.Verifier
