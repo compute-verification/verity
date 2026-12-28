@@ -66,10 +66,7 @@ theorem wVersion_windowOf (w : Lean.Json) (coins : EpochCoins) (manifests : List
     wVersion (windowOf w coins manifests rounds) = wVersion w := by
   have h : get? (windowOf w coins manifests rounds) "window" = some ((get? w "window").getD .null) := by
     unfold windowOf
-    first
-      | rfl
-      | (simp [get?, Lean.Json.mkObj]; done)
-      | (simp [get?, Lean.Json.mkObj, Std.TreeMap.Raw.get?_insert]; done)
+    rfl
   unfold wVersion
   rw [h]
   cases get? w "window" <;> rfl

@@ -68,10 +68,7 @@ theorem registered_windowOf (declared : Json) (coins : EpochCoins) (manifests : 
     get? (windowOf declared coins manifests rounds) "registered" =
       some (.arr ((windowCalls coins manifests rounds).toArray ++ declaredEntries declared)) := by
   unfold windowOf
-  first
-    | rfl
-    | (simp [get?, Lean.Json.mkObj]; done)
-    | (simp [get?, Lean.Json.mkObj, Std.TreeMap.Raw.get?_insert]; done)
+  rfl
 
 /-- **A run tied to a version-2 record: its passes' operands are the declaration's.** Every operand a record of a
 pass reads is registered by the declared part under that pass's root for it, and every operand the declared part
