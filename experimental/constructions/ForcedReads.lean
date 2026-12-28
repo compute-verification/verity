@@ -81,8 +81,12 @@ b·F − slack bits (`period_forces`, `Numbers.valleys`).
 Do not conclude: that a real codec or hash meets the idealizations (no codec encodes in 4.5 to 10 s);
 that time is bounded (the model counts loads and calls, not seconds); that P or the events are chosen by
 the run (Core lacks a loop whose length a party decides: they are declared); that `space` is small.
-Open (`Open.lean`): `Region`, the count for a concrete codec and H, where work is gates; `Search`, decode
-calls against the true inverse (`decoded_true`: t calls name a hidden word on a share at most t/(q − t)).
+Open (`Open.lean`), each by kind and neither a hypothesis of the headline: `Region`, the count for a
+concrete codec and H, where work is gates, a property of a concrete primitive (an explicit circuit lower
+bound) that the headline replaces by its two named idealizations; it holds at no bound below 1/#runs at
+`space` the digest's width (`region_floor`). `Search`, decode calls against the true inverse, an
+idealized primitive's error (t calls name a hidden word on a share at most t/(q − t)), which
+`decoded_true` adds to the count; evaluated at q = 4 and nonzero there (`Toy.search4`).
 Proved, no longer open: H at earlier seeds (`headline_charged`) and decodes of young pairs (`headline`).
 Order: Codec, Protocol, Honest, Expiry, Sound, Count, Staged, Encoding, Digests, Scripted, Device, Rules,
 Seeds, Join, Writers, Passes, Headline, Runs, Young, Earlier, Charged, Valley, Numbers, Instance, Open. -/
