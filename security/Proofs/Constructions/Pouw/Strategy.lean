@@ -85,8 +85,10 @@ not good (`Strategy.notGood`, fixed before the sample) more than `epsilon` of th
 run found over the bound, with probability at most `DELTA` (1/100), or two of the strategy's openings collide
 (`Rewound`). A tile is good (`GoodCell`) when its credited words are the salted product of its activation rows and its
 fixed operand's rows, its fixed rows pass the per-row rules, its inert work is within the bound and its record's
-declaration agrees with them. It holds of every strategy, with no restriction on its computation, and rests on no
-assumption: the alternative is a collision exhibited in the strategy's own openings. An accepted run with positive
+declaration agrees with them. `H` and `s` are the oracle and salt index of the game the deployed
+theorems are stated in, and are unused: a tile's noise is SHA-512's (`sha512Sem`), at the run's salt whatever `s` is,
+so goodness is the deployed one for every `H` and `s`. It holds of every strategy, with no restriction on its
+computation, and rests on no assumption: the alternative is a collision exhibited in the strategy's own openings. An accepted run with positive
 credit exists, with and without a declared record: the honest prover's `Prove.played`, evaluated by `pearl-prove`. -/
 theorem sound (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r₀ : AcceptedRun B P select}
     (h₀ : σ.runs d salt r₀) (one : OneOperand r₀.passes) (served : P.testInstance = false) :

@@ -68,7 +68,8 @@ probability is at most `DELTA` (1/100) that Core's `play` of `σ`'s own answers 
 that are not good at `x` more than `epsilon` of the tickets; or two of `σ`'s openings collide (`Rewound`); or two
 messages hashed in checking the salt coin's openings collide (`CoinCollision`).
 
-It holds at every first challenge, so over a uniform one. Kinds of assumption: no restriction on `σ`'s computation; the
+`H` and `s` are unused, as in `sound`: a tile's noise is SHA-512's at the salt `x`, not an oracle's. It holds at every
+first challenge, so over a uniform one. Kinds of assumption: no restriction on `σ`'s computation; the
 two collisions are exhibited, not assumed away; `SampleUniform` is an idealized primitive, and without it the same bound
 holds over uniform tickets (`sound_tied` at `Strategy.ofGeneral σ`). -/
 theorem sound_play (H : Q → R) (s : S) (σ : Rounds.Execution.Strategy) {X : Type} {p v : Party} {witness : I p X}

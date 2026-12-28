@@ -154,4 +154,70 @@ theorem tieOf_holds {w : Json} {passes : List (Json × Pass)} {rounds : Option (
       · obtain ⟨_, h', -⟩ := bind_ok hs
         cases h'
 
+/-! ## The values' names -/
+
+theorem operandPrefix : (toString "pearl-b/").toList = ['p', 'e', 'a', 'r', 'l', '-', 'b', '/'] := by rfl
+theorem activationPrefix : (toString "pearl-a/").toList = ['p', 'e', 'a', 'r', 'l', '-', 'a', '/'] := by rfl
+theorem outputPrefix : (toString "pearl-y/").toList = ['p', 'e', 'a', 'r', 'l', '-', 'y', '/'] := by rfl
+
+/-- A fixed operand's name names one operand. -/
+theorem operand_inj {a b : ℕ} (h : s!"pearl-b/{a}" = s!"pearl-b/{b}") : a = b := by
+  have h' : a.repr = b.repr := by simpa using h
+  have := congrArg String.toNat? h'
+  simpa [Nat.toNat?_repr] using this
+
+theorem operand_not_call (a : ℕ) : (TIE_CALLS.any fun t => (s!"pearl-b/{a}").startsWith t) = false := by
+  simp [TIE_CALLS, operandPrefix, List.cons_prefix_cons]
+
+theorem operand_tied (a : ℕ) : (TIE_PREFIXES.any fun t => (s!"pearl-b/{a}").startsWith t) = true := by
+  simp [TIE_PREFIXES, operandPrefix, List.cons_prefix_cons]
+
+theorem operand_named (a : ℕ) : (s!"pearl-b/{a}").startsWith "pearl-b/" = true := by
+  simp [operandPrefix]
+
+theorem activation_not_operand (s c : ℕ) : (s!"pearl-a/{s}/{c}").startsWith "pearl-b/" = false := by
+  simp [activationPrefix, List.cons_prefix_cons]
+
+theorem output_not_operand (s c : ℕ) : (s!"pearl-y/{s}/{c}").startsWith "pearl-b/" = false := by
+  simp [outputPrefix, List.cons_prefix_cons]
+
+/-- **No call's entry is named as a fixed operand's.** -/
+theorem go_calls : ∀ (ss : List ℕ) (passes : List (Json × Pass)) (out : List (String × TieEntry)),
+    tieEntries.go ss passes = .ok out → ∀ kv ∈ out, kv.1.startsWith "pearl-b/" = false
+  | [], [], out, h => by cases h; simp
+  | [], _ :: _, out, h => by cases h
+  | _ :: _, [], out, h => by cases h
+  | s :: rs, (man, p) :: ps, out, h => by
+    unfold tieEntries.go at h
+    dsimp (config := { zeta := false }) only at h
+    extract_lets -underBinder us out0 at h
+    obtain ⟨calls, hcalls, h⟩ := bind_ok h
+    obtain ⟨rest, hrest, h⟩ := bind_ok h
+    cases h
+    have ih := go_calls rs ps rest hrest
+    have hc : ∀ kv ∈ calls, kv.1.startsWith "pearl-b/" = false := by
+      have := forIn_ok_through (fun (_ : List (((UnitRecord × Json) × ℕ))) (o : List (String × TieEntry)) =>
+        ∀ kv ∈ o, kv.1.startsWith "pearl-b/" = false) _ (fun L x g st hI hs => ?_) _ [] _ calls hcalls (by simp [out0])
+      · exact this
+      · obtain ⟨⟨r, rec⟩, c⟩ := x
+        dsimp (config := { zeta := false }) only at hs
+        extract_lets -underBinder u at hs
+        split at hs
+        · obtain ⟨da, -, hs⟩ := bind_ok hs
+          obtain ⟨dy, -, hs⟩ := bind_ok hs
+          cases hs
+          refine ⟨_, rfl, fun kv hkv => ?_⟩
+          rcases List.mem_append.1 hkv with h | h
+          · exact hI kv h
+          · rcases List.mem_cons.1 h with rfl | h
+            · exact activation_not_operand s c
+            · obtain rfl := List.mem_singleton.1 h
+              exact output_not_operand s c
+        · obtain ⟨_, h', -⟩ := bind_ok hs
+          cases h'
+    intro kv hkv
+    rcases List.mem_append.1 hkv with h | h
+    · exact hc kv h
+    · exact ih kv h
+
 end Verity.Constructions.Pouw
