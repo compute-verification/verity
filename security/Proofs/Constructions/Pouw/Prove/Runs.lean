@@ -67,13 +67,12 @@ where
         at_ := at_ + 8 + n
     pure out
 
-/-- `verdict` on a ticket of `commitRecorded`, the record assembled from it and the declaration's part. -/
+/-- `verdict` with the window record the boundary assembles from the declaration's part (`windowOf`). -/
 def recordedVerdict (d : Declared) (declaration : Json) (challenge ticket sample evidence : ByteArray)
     (ofRecord : Bool := false) : Except String RunAnswer := do
-  let j ← Core.canonicalJson ticket
-  let (some manifests, some (.arr entries)) := (get? j "manifests", get? j "registered")
-    | throw "the ticket is manifests and entries"
-  verdict d challenge (← Flock.canon manifests).toUTF8 sample evidence (some (← assemble declaration entries)) ofRecord
+  let .arr manifests ← Core.canonicalJson ticket | throw "the ticket is a list"
+  verdict d challenge ticket sample evidence
+    (some (windowOf declaration (.inproc (← epoch challenge).1) manifests.toList none)) ofRecord
 
 /-- The product with the lowest bit of C̃'s word at (0, 64) flipped, the first word of the second tile. -/
 def flipped (c : Computed) : Computed :=

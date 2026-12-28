@@ -109,7 +109,7 @@ doesn't tie the game's count of tiles over the bound to the verifier's.
 | 64 × 64 tiles, no call in two records (`RunLayout`) | `accept_good`, `opened_good` | proved for a planned, served run (`served_tiles`, `indicesPlaced`) |
 | no collision (`¬ Break`) | `Ran`, so `published_*` | conditional: SHA-512 |
 | `Committed`: the values behind the roots | `accept_good`, `published_*` | conditional; not needed for one run's requested tiles (`opened_good`) |
-| `OneOperand`: one root and one `n` per fixed operand | `opened_good`, `committed_or_unbound` | proved for a run tied to a W at version 2 (`oneOperand_of_tie`), so for the lists' runs with one; else conditional, on the public manifests |
+| `OneOperand`: one root and one `n` per fixed operand | `opened_good`, `committed_or_unbound`, `sound` | proved for a run tied to a W at version 2 (`oneOperand_of_tie`; for the graph `AcceptedRun.oneOperand`, of the record the boundary assembles), so for the lists' runs with one; else conditional, on the public manifests |
 | binding before the coins: the gap between `opened_good` and `published_good` | `published_good`, `published_cost`, as `Committed` | a break is an explicit witness in `published_answers`, `published_runs` (`Rewound`); else only `committed_or_unbound`: `Committed`, or an explicit collision of chosen openings |
 | the passes are one across the samples | `published_answers`, `published_runs` | for the lists, by the run's order: `RUN` before `SAMPLE_FLIP`; that it makes the decoded passes equal is not a theorem. For the graph, proved from one ticket (`TicketFirst.passes`) |
 | `TicketFirst`: one prover's ticket is one across the samples | `sound_credit_of_ticketFirst` | proved of a `Strategy`'s runs at one declaration and salt (`Strategy.ticketFirst`), so `sound` takes none |
@@ -182,13 +182,17 @@ What no check establishes:
   (`Load.lean:248`, `Load.lean:279`), stated after the challenge, and a version-1 record ties no fixed operand
   (`Tie.lean:168`, `tieEntries` with `weights := false`). `sound_tied` then holds at a salt the prover chose among as many
   as it can commit operands.
-* **A window record at version 2 cannot precede the salt as a whole.** `tieOf` requires W to register, for every call,
-  entries whose `domain` hashes the salt and whose `root` is the ticket's (`Tie.lean:140`, `Tie.lean:141`). Only its
-  header and its `pearl-b/` entries are free of the salt. With W read from the declaration, as `Declaration.window` is,
-  an accepted run with a call needs a declaration that guessed the salt: **`sound` on a declaration with a version-2
-  record has no honest witness**, and `AcceptedRun.oneOperand` is used at none. The repair is at the boundary: the
-  declaration carries W's header and `pearl-b/` entries, the ticket the call entries, and the boundary assembles the W
-  the check reads. It is not made here.
+* **A window record at version 2 cannot precede the salt as a whole**, so the boundary assembles it (`windowOf`).
+  `tieOf` requires W to register, for every call, entries whose `domain` hashes the salt and whose `root` is the
+  ticket's (`Tie.lean:140`, `Tie.lean:141`); only its header and its `pearl-b/` entries are free of the salt. The
+  declaration carries those, and the boundary computes the calls' entries with the deployed `tieEntries` from the
+  ticket's manifests. Nothing the ticket sends is read as an entry: `tieOf` cannot tell who supplied one, and a record
+  joined from the ticket's entries accepts a fixed operand first stated after the salt. **This changes the protocol's
+  boundary**: the deployed record's header also holds the salt, so it cannot be declared before the challenge; this
+  one omits it, and its digest is not the deployed record's. A fixed operand's root includes its rows' hiding bytes, so
+  the operand is committed once, at the declaration, and the ticket reuses that commitment. `tieOf` ignores, and does not
+  refuse, a registered value of any other prefix (`Tie.lean:162`). An honest run with its record declared is accepted
+  through the graph with positive credit, by the compiled `pearl-prove` (`Prove.played`).
 * **That the fixed operands' root is the declaration's is not proved.** A pass's root folds the operands its own calls
   read (`Load.lean:277`); `tieOf` holds the union of the passes' operands to W's `pearl-b/` entries (`Tie.lean:170`); and
   the passes share the salt (`Check.lean:162`), each keyed by its own root. So every pass reads all of W's operands unless

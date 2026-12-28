@@ -61,9 +61,8 @@ def AcceptedRun.Published (r : AcceptedRun B P select) {passes : List Pass} {t :
   Publishes r.input r.opener r.decoded.plan n ∧
     r.decoded.plan.picks = List.ofFn fun j => tileOf (tickets passes) (c j)
 
-/-- **The declaration's part**: a run on a window record at version 2 has each fixed operand one, at the root W
-registers. -/
-theorem AcceptedRun.oneOperand (r : AcceptedRun B P select) {w : Lean.Json} (hw : r.declared.window = some w)
+/-- **The record's part**: a run whose assembled window record states version 2 has each fixed operand one. -/
+theorem AcceptedRun.oneOperand (r : AcceptedRun B P select) {w : Lean.Json} (hw : r.input.tie = some w)
     (version : wVersion w = .ok W_VERSION) : OneOperand r.passes :=
   oneOperand_of_tie r.decoded.planned hw version
 

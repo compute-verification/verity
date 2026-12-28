@@ -28,8 +28,8 @@ open Rounds Rounds.Execution
 open PouwVerifier.PearlPlus
 open Lean (Json)
 
-/-- What the check reads in the declaration: the window record W, which registers the fixed operands (none: the run's
-operands are declared nowhere, and its accept ties them to nothing), the rounds the passes are, the dropped rounds and
+/-- What the check reads in the declaration: the window record's declared part, its header and the entries that
+register the fixed operands (none: the run's operands are declared nowhere, and its accept ties them to nothing), the rounds the passes are, the dropped rounds and
 the window's class. -/
 structure Declaration where
   window : Option Json := none
@@ -54,11 +54,35 @@ structure Boundary where
   source : Message → Option ByteArray
   opener : Message → Option Opener
 
+/-- A registered value's entry, as a window record holds it. -/
+def registered (value : String) (e : TieEntry) : Json :=
+  Json.mkObj (("value", .str value) ::
+    e.map fun (k, x) => (k, match x with | .str s => .str s | .nat n => .num ⟨n, 0⟩))
+
+/-- **The window record the check reads, assembled by the boundary.** The declaration carries the record's header and
+its fixed operands' entries (`pearl-b/`), all free of the salt. The calls' entries (`pearl-a/`, `pearl-y/`) are computed
+here by the deployed `tieEntries` from the ticket's manifests, loaded under the coins; nothing the ticket sends is read
+as an entry.
+
+**A change to the protocol's boundary, by name: the record is assembled.** A call's entry hashes the salt and holds the
+ticket's roots (`Tie.lean:140`, `Tie.lean:141`), so no record with calls precedes the first challenge; and `tieOf`
+(`Tie.lean:158`) cannot tell who supplied an entry, so a record joined from entries the ticket sends would accept a fixed
+operand first stated after the salt. The deployed record's header also holds the salt; this one omits it, and its digest
+is not the deployed record's. -/
+def windowOf (declared : Json) (coins : EpochCoins) (manifests : List Json) (rounds : Option (List Nat)) : Json :=
+  let calls : List Json := ((do
+    let passes ← manifests.mapM fun m => (load coins m).toOption.map (m, ·)
+    (tieEntries passes rounds false).toOption).getD []).map fun (v, e) => registered v e
+  let own := match get? declared "registered" with | some (.arr es) => es | _ => #[]
+  Json.mkObj [("format", (get? declared "format").getD .null), ("window", (get? declared "window").getD .null),
+    ("registered", .arr (calls.toArray ++ own))]
+
 /-- The deployed check's input: its parameters, the declaration's fields, the salt's coins, the ticket's manifests and
-the sample's source. -/
+the sample's source, the window record assembled from the declaration's part (`windowOf`). -/
 def inputOf (P : Params) (s : Declaration) (coins : EpochCoins) (manifests : List Json) (source : ByteArray) : Input :=
-  { coins, manifests, draws := P.draws, source := some source, tie := s.window, load := s.load, rounds := s.rounds,
-    dropped := s.dropped, testInstance := P.testInstance }
+  { coins, manifests, draws := P.draws, source := some source,
+    tie := s.window.map (windowOf · coins manifests s.rounds), load := s.load, rounds := s.rounds, dropped := s.dropped,
+    testInstance := P.testInstance }
 
 /-- An accepted run's messages as the deployed check read them. -/
 structure Decoded (B : Boundary) (P : Params) (s : Declaration) (salt ticket sample openings : Message) where

@@ -46,12 +46,15 @@ def main (args : List String) : IO Unit := do
     IO.println s!"graph's output: {out}"
   if args.contains "record" then
     let first ← timed "declaration" fun _ => declaration one tapes
-    let ticket ← timed "ticket with entries" fun _ => commitRecorded d one tapes challenge
     let run (first : Lean.Json) (ofRecord : Bool) := timed "check" fun _ =>
       recordedVerdict d first challenge ticket (source 0) evidence ofRecord
     let a ← run first false
     say s!"with its record, {(a.tie.map (·.tables)).getD 0} values tied, operands untied {(a.tie.bind (·.weights)).isSome}" a
     say "of record" (← run first true)
+    if args.contains "graph" then
+      let message := bits ((Flock.canon first).toOption.getD "").toUTF8
+      let out ← timed "graph" fun _ => .ok (played d ⟨one, tapes⟩ challenge (source 0) message)
+      IO.println s!"graph's output, with its record declared: {out}"
     let other ← timed "declaration" fun _ => do
       declaration (← workload 16 k 64) { tapes with operands := tape "other".toUTF8 }
     say "another commitment to the operand declared" (← run other false)
