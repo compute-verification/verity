@@ -7,10 +7,9 @@ import Proofs.Constructions.Pouw.Tied
 import Proofs.Constructions.Pouw.Published
 import Proofs.Constructions.Pouw.Runs
 import Proofs.Constructions.Pouw.Graph
-import Proofs.Constructions.Pouw.Forced
+import Proofs.Constructions.Pouw.Tiles
 import Proofs.Constructions.Pouw.Caught
 import Proofs.Constructions.Pouw.Strategy
-import Proofs.Constructions.Pouw.Conjectures
 import Proofs.Constructions.Pouw.Example
 
 /-!
@@ -35,14 +34,13 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
   `Properties.Pouw.PearlPlus.acceptMeans_drawn` (`Witnesses.lean`), not re-proved here.
 * `Graph.lean`: the algorithm as Core's graph `Rounds.pouw`, the deployed `check` its test (`pearl`), and an accepted run
   of it against any prover as its five messages in order (`pearl_accepted`). The only file that reads Core's rounds.
-* `Forced.lean`: the problems a ticket poses under a salt (`Problem`: inputs, shared values, outputs, the stage each is
-  fixed at), and the scalar bound for any set of runs with one ticket (`forced_of_ticketFirst`).
-* `Caught.lean`: the tiles that are not good hold at most the published ε of the tickets (`covered_answers`).
+* `Tiles.lean`: one prover's accepted runs with one ticket (`TicketFirst`), and the bound on the published number for
+  any such set of runs (`sound_credit_of_ticketFirst`).
+* `Caught.lean`: the tiles that are not good hold at most the published ε of the tickets (`ticketShare_answers`).
 * `Strategy.lean`: one prover across the challenges (`Strategy`), that its runs at one salt share the ticket
-  (`Strategy.ticketFirst`), the solved set (`Strategy.solved`) and `forced`.
-* `Conjectures.lean`: what is not proved, stated: `JointHard`, `JointHardAdaptive` over what the prover chooses after the
-  salt (`Choice`), and `CommitmentMaterialized`.
-* `Example.lean`: an honest run of the graph, accepted by evaluation, and `forced_of_ticketFirst`'s hypotheses met together.
+  (`Strategy.ticketFirst`), the good tiles (`Strategy.good`) and `sound`.
+* `Example.lean`: an honest run of the graph, accepted by evaluation, and `sound_credit_of_ticketFirst`'s hypotheses met
+  together.
 
 Headlines:
 
@@ -70,13 +68,13 @@ Headlines:
   least its MACs. `published_cost_coins`: the same over uniform bytes of the run's streams.
 * `accept_of_tiles`: a planned run whose requested tiles all pass, or are over their bound where the run's rule leaves such
   tiles uncredited, is accepted.
-* `forced`: **the headline for Core's graph.** For every `Strategy`, declaration and salt, the sample uniform: the solved
-  problems are a set fixed before the sample (`Strategy.solved`), and an accepted run of `pearl` on a served instance
-  leaves the unsolved problems more than `epsilon` of the tickets, at that run's count of samples over the bound, with
+* `sound`: **the headline for Core's graph.** For every `Strategy`, declaration and salt, the sample uniform: the good
+  tiles are a set fixed before the sample (`Strategy.good`), and an accepted run of `pearl` on a served instance leaves
+  the tiles that are not good more than `epsilon` of the tickets, at that run's count of samples over the bound, with
   probability at most `DELTA`, or two of the strategy's openings collide (`Rewound`). It takes `OneOperand`, which a
   window record at version 2 in the declaration gives (`AcceptedRun.oneOperand`), and no premise on the ticket. It holds
   at each salt; how the ticket varies with the salt does not enter.
-* `forced_credit`: the scalar summary of `forced`, the bound on the published number.
+* `sound_credit`: the scalar summary of `sound`, the bound on the published number (`CreditClaim`).
 
 Two forms of the bound. `published_good` takes a trace τ behind the roots as given (`Committed`). `published_answers` needs
 none: the run's commitment is sent before the sample's coin is flipped (`RunSpec.afterOrder`: `RUN` at place 1,
@@ -106,11 +104,10 @@ doesn't tie the game's count of tiles over the bound to the verifier's.
 | `OneOperand`: one root and one `n` per fixed operand | `opened_good`, `committed_or_unbound` | proved for a run tied to a W at version 2 (`oneOperand_of_tie`), so for the lists' runs with one; else conditional, on the public manifests |
 | binding before the coins: the gap between `opened_good` and `published_good` | `published_good`, `published_cost`, as `Committed` | a break is an explicit witness in `published_answers`, `published_runs` (`Rewound`); else only `committed_or_unbound`: `Committed`, or an explicit collision of chosen openings |
 | the passes are one across the samples | `published_answers`, `published_runs` | for the lists, by the run's order: `RUN` before `SAMPLE_FLIP`; that it makes the decoded passes equal is not a theorem. For the graph, proved from one ticket (`TicketFirst.passes`) |
-| `TicketFirst`: one prover's ticket is one across the samples | `forced_of_ticketFirst` | proved of a `Strategy`'s runs at one declaration and salt (`Strategy.ticketFirst`), so `forced` takes none |
+| `TicketFirst`: one prover's ticket is one across the samples | `sound_credit_of_ticketFirst` | proved of a `Strategy`'s runs at one declaration and salt (`Strategy.ticketFirst`), so `sound` takes none |
 | the log numbers the prover's turns as the interpreter does | `Strategy.runs_of_ordered` | conditional: `Played` holds a turn's index to nothing |
-| the salt is the challenge's | `forced`, at `runSalt` | open: see "The salt and the sample" |
-| the sample message's SHA-512 streams number a uniform sample | from the graph's sample to `forced`'s | conditional: the model (`coinStreams`) |
-| `JointHard`, `CommitmentMaterialized` | no theorem | open: stated in `Conjectures.lean` |
+| the salt is the challenge's | `sound`, at `runSalt` | open: see "The salt and the sample" |
+| the sample message's SHA-512 streams number a uniform sample | from the graph's sample to `sound`'s | conditional: the model (`coinStreams`) |
 | the run's SHA-512 streams number a uniform sample (`coinStreams`) | `published_*_coins`; `published_runs`, `published_answers` over the sample | conditional: the model, and the only step from the run to it |
 | `CostAssumption`: TT_OUT(1/400) per tile, rev1 | `published_cost` | conditional, **reported refuted** |
 | `AdmissibleForms`: admissible words never overflow | an honest prover, for `accept_of_tiles` | open |
@@ -164,13 +161,14 @@ establishes:
   uniform challenge.
 
 The sample message is the source of the sample's key (`drawKey`, on the run's commitment), whose SHA-512 streams number
-the tickets (`draw`). `forced` is over uniform tickets; the step from uniform source bytes to them is the model
-assumption `coinStreams`, and enters once, between the graph's sample and `forced`'s probability.
+the tickets (`draw`). `sound` is over uniform tickets; the step from uniform source bytes to them is the model
+assumption `coinStreams`, and enters once, between the graph's sample and `sound`'s probability.
 
 ## What the prover chooses
 
 * **Before the salt, by the declaration**: with a window record at version 2, every fixed operand (its root and rows);
-  the rounds, the dropped rounds, the window's class and the number of samples. With none, no operand.
+  the rounds, the dropped rounds and the window's class. With none, no operand. The number of samples and the test flag
+  are the check's parameters (`Params`), declared by no message.
 * **With the ticket, after the salt**: which passes it retains; each call's shape and fixed operand; each record (real
   rows, kept width, the rows declared excluded, the rows given up), so the tiles' tickets; every activation row, tied to
   no earlier value and to no other call's output; the words' root and each call's y root; every leaf's hiding salt. With
@@ -185,9 +183,9 @@ the inert-work bound.
 
 ## For Core
 
-`forced` is about the values behind the ticket, not the prover's computation: it supplies no hypothesis of
-`Verity.Compute.accounting` or `accounting_of_matches`. `CommitmentMaterialized` is the `Matches` they need, at the gates
-before the ticket; `JointHard` is the lower bound a price would rest on.
+`sound` is about the values behind the ticket, not the prover's computation: it supplies no hypothesis of
+`Verity.Compute.accounting` or `accounting_of_matches`. Reading the tiles' equations as jointly hard computations, and
+the values behind the ticket as values of the prover's computation, is Core's layer and is not stated here.
 
 What Core's language lacks for Pearl+:
 

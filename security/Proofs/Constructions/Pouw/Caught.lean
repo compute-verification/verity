@@ -3,10 +3,10 @@ module
 public import Proofs.Constructions.Pouw.Published
 
 /-!
-# PoUW, the unsolved tiles' share of the tickets
+# PoUW, the share of the tickets on tiles that are not good
 
 `published_answers` bounds the published number. The statement under it is about a set: the tiles that are not good at the
-values one prover's answers show (`badTiles`), fixed before the sample. `covered_answers`: over a uniform sample, an
+values one prover's answers show (`badTiles`), fixed before the sample. `ticketShare_answers`: over a uniform sample, an
 accepted answer leaves that set more than the published ε of the tickets, ε taken at the answer's own count of samples the
 check found over the inert-work bound, with probability at most `DELTA`, or two answers collide.
 -/
@@ -24,7 +24,7 @@ open _root_.Pouw.PearlC _root_.Pouw.PearlPlus _root_.Pouw.PearlPlus.Bridge _root
 variable {Q R S : Type}
 
 /-- The tiles at the positions `bad` hold at most the share `ε` of the tickets. -/
-def Covered (passes : List Pass) (bad : Finset ℕ) (ε : ℚ) : Prop :=
+def TicketShare (passes : List Pass) (bad : Finset ℕ) (ε : ℚ) : Prop :=
   ∑ u ∈ bad, (weightsOf (tickets passes) u : ℝ) ≤
     (ε : ℝ) * ∑ u ∈ range (tickets passes).length, (weightsOf (tickets passes) u : ℝ)
 
@@ -77,11 +77,11 @@ variable {passes : List Pass} {t : ℕ}
 /-- **The tiles that are not good hold at most the published ε of the tickets**: over a uniform sample, one prover's
 accepted answer on a served instance leaves them more, at the values its answers show and at the answer's own count of
 samples over the bound, with probability at most `DELTA`, or two of its answers collide. -/
-theorem covered_answers (A : Answers passes t) (H : Q → R) (s : S)
+theorem ticketShare_answers (A : Answers passes t) (H : Q → R) (s : S)
     (hone : ∀ c i opener pl, A c i opener → plan i = .ok pl → pl.passes = passes → OneOperand passes) :
     pr (fun c => ∃ n i opener pl, A c i opener ∧ Drawn passes i opener c n ∧ i.testInstance = false ∧
         plan i = .ok pl ∧
-        ¬ Covered passes (badTiles (fun _ : S => runSalt passes) (runRoot passes) H s passes A.workload A.trace)
+        ¬ TicketShare passes (badTiles (fun _ : S => runSalt passes) (runRoot passes) H s passes A.workload A.trace)
           (epsilon t (overInertBoundDraws pl (replay pl opener)) DELTA)) ≤ (DELTA : ℝ) ∨
       Rewound A := by
   by_cases hr : Rewound A

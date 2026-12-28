@@ -1,4 +1,4 @@
-import Proofs.Constructions.Pouw.Forced
+import Proofs.Constructions.Pouw.Tiles
 import Properties.Pouw.PearlPlus.Witnesses
 import security.Properties.Execution
 
@@ -32,10 +32,10 @@ def boundary : Boundary :=
 
 def ticket : Message := ((Flock.canon (.arr #[testManifest])).toOption.map fun s => bits s.toUTF8).getD []
 def sample : Message := bits honestSource
-def statement : Statement := { draws := 1, testInstance := true }
+def params : Params := { draws := 1, testInstance := true }
 
 def graph : Graph Ask 1 :=
-  pearl boundary (fun _ => some statement) "prover" "verifier" .witness (.salt, 0) (.sample, sample.length)
+  pearl boundary params (fun _ => some {}) "prover" "verifier" .witness (.salt, 0) (.sample, sample.length)
     (fun _ _ => some ticket) (fun _ _ _ => some [])
 
 def provider : Provider Ask Id := fun q =>
@@ -51,13 +51,14 @@ def honest : Rounds.Execution.Answers Ask := ⟨"prover", fun _ => provider, fun
 #guard ((play honest graph fun _ => some []).run []).1 () == some [true]
 
 -- The test's own reading: the deployed check accepts the four messages, at one pass of one call, crediting 0.
-#guard boundary.accepts statement [[], ticket, sample, []]
+#guard boundary.accepts params {} [[], ticket, sample, []]
 #guard (plan testRun).toOption.map (fun pl => pl.passes.map (·.records.length)) == some [1]
 #guard (check testRun testOpener).work.map (·.credited) == some 0
 
-/-- **The hypotheses of `forced_of_ticketFirst` hold together** of any accepted run of one pass of one call, such as the one above: taken
-alone it is a prover's whole set of runs, and its one fixed operand is one. -/
-theorem forced_hypotheses {B : Boundary} {select : Message → Option Statement} (r₀ : AcceptedRun B select) {p : Pass}
+/-- **The hypotheses of `sound_credit_of_ticketFirst` hold together** of any accepted run of one pass of one call, such
+as the one above: taken alone it is a prover's whole set of runs, and its one fixed operand is one. -/
+theorem sound_hypotheses {B : Boundary} {P : Params} {select : Message → Option Declaration}
+    (r₀ : AcceptedRun B P select) {p : Pass}
     {u : UnitRecord} (hp : r₀.passes = [p]) (hu : p.records = [u]) :
     TicketFirst (· = r₀) ∧ (· = r₀) r₀ ∧ OneOperand r₀.passes := by
   refine ⟨fun r r' hr hr' => by subst hr hr'; exact ⟨rfl, rfl, rfl⟩, rfl, ?_⟩

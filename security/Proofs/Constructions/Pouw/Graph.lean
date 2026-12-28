@@ -12,10 +12,10 @@ Pearl+ is `Rounds.pouw` with the deployed check as its test. The order of the fi
     ticket   = prover.commit(salt)                       -- the retained passes' manifests
     sample   = verifier.challenge(after = ticket)
     openings = prover.open(salt, sample)
-    verifier.check(statement, salt, ticket, sample, openings)
+    verifier.check(declaration, salt, ticket, sample, openings)
 
-`Statement` is what the check reads in the declaration, `Boundary` how each message is the deployed check's value, and
-`accepts` the deployed `check` on them. `Transcript` is an accepted run's five messages, and `accepted` gives it from a run
+`Declaration` is what the check reads in the declaration, `Params` the check's own parameters, `Boundary` how each
+message is the deployed check's value, and `accepts` the deployed `check` on them. `Transcript` is an accepted run's five messages, and `accepted` gives it from a run
 of the graph against any prover.
 -/
 
@@ -27,14 +27,18 @@ open Rounds Rounds.Execution
 open PouwVerifier.PearlPlus
 open Lean (Json)
 
-/-- What the declaration states of a run: the window record W, which registers the fixed operands (none: the run's operands
-are declared nowhere, and its accept ties them to nothing), the rounds the passes are, the window's class, and the number
-of samples. -/
-structure Statement where
+/-- What the check reads in the declaration: the window record W, which registers the fixed operands (none: the run's
+operands are declared nowhere, and its accept ties them to nothing), the rounds the passes are, the dropped rounds and
+the window's class. -/
+structure Declaration where
   window : Option Json := none
   rounds : Option (List Nat) := none
   dropped : List Nat := []
   load : Option LoadClass := none
+
+/-- The check's own parameters, fixed with the graph and declared by no message: the number of samples, and whether the
+passes are read as a test instance's, which credits nothing. -/
+structure Params where
   draws : Nat
   testInstance : Bool := false
 
@@ -49,13 +53,14 @@ structure Boundary where
   source : Message → Option ByteArray
   opener : Message → Option Opener
 
-/-- The deployed check's input: the statement's fields, the salt's coins, the ticket's manifests and the sample's source. -/
-def inputOf (s : Statement) (coins : EpochCoins) (manifests : List Json) (source : ByteArray) : Input :=
-  { coins, manifests, draws := s.draws, source := some source, tie := s.window, load := s.load, rounds := s.rounds,
-    dropped := s.dropped, testInstance := s.testInstance }
+/-- The deployed check's input: its parameters, the declaration's fields, the salt's coins, the ticket's manifests and
+the sample's source. -/
+def inputOf (P : Params) (s : Declaration) (coins : EpochCoins) (manifests : List Json) (source : ByteArray) : Input :=
+  { coins, manifests, draws := P.draws, source := some source, tie := s.window, load := s.load, rounds := s.rounds,
+    dropped := s.dropped, testInstance := P.testInstance }
 
 /-- An accepted run's messages as the deployed check read them. -/
-structure Decoded (B : Boundary) (s : Statement) (salt ticket sample openings : Message) where
+structure Decoded (B : Boundary) (P : Params) (s : Declaration) (salt ticket sample openings : Message) where
   coins : EpochCoins
   manifests : List Json
   source : ByteArray
@@ -65,21 +70,22 @@ structure Decoded (B : Boundary) (s : Statement) (salt ticket sample openings : 
   ticket_eq : B.manifests ticket = some manifests
   sample_eq : B.source sample = some source
   openings_eq : B.opener openings = some opener
-  planned : PouwVerifier.PearlPlus.plan (inputOf s coins manifests source) = .ok plan
-  accept : (check (inputOf s coins manifests source) (opener manifests plan)).accept = true
+  planned : PouwVerifier.PearlPlus.plan (inputOf P s coins manifests source) = .ok plan
+  accept : (check (inputOf P s coins manifests source) (opener manifests plan)).accept = true
 
 /-- The verifier's test: the deployed `check` accepts the decoded messages. -/
-def Boundary.accepts (B : Boundary) (s : Statement) : List Message → Bool
+def Boundary.accepts (B : Boundary) (P : Params) (s : Declaration) : List Message → Bool
   | [salt, ticket, sample, openings] =>
     (B.coins salt).any fun c => (B.manifests ticket).any fun m => (B.source sample).any fun src =>
       (B.opener openings).any fun o =>
-        match plan (inputOf s c m src) with
-        | .ok pl => (check (inputOf s c m src) (o m pl)).accept
+        match plan (inputOf P s c m src) with
+        | .ok pl => (check (inputOf P s c m src) (o m pl)).accept
         | .error _ => false
   | _ => false
 
-theorem Boundary.decoded {B : Boundary} {s : Statement} {salt ticket sample openings : Message}
-    (h : B.accepts s [salt, ticket, sample, openings] = true) : Nonempty (Decoded B s salt ticket sample openings) := by
+theorem Boundary.decoded {B : Boundary} {P : Params} {s : Declaration} {salt ticket sample openings : Message}
+    (h : B.accepts P s [salt, ticket, sample, openings] = true) :
+    Nonempty (Decoded B P s salt ticket sample openings) := by
   obtain ⟨c, hc, h⟩ := (Option.any_eq_true _ _).1 h
   obtain ⟨m, hm, h⟩ := (Option.any_eq_true _ _).1 h
   obtain ⟨src, hs, h⟩ := (Option.any_eq_true _ _).1 h
@@ -136,11 +142,11 @@ def Boundary.bytes : Boundary where
 
 variable {I : Inputs} {X : Type}
 
-/-- **Pearl+**: Core's five steps, the test the deployed check on the statement `select` reads in the declaration. -/
-def pearl (B : Boundary) (select : Message → Option Statement) (p v : Party) (witness : I p X)
+/-- **Pearl+**: Core's five steps, the test the deployed check on what `select` reads in the declaration. -/
+def pearl (B : Boundary) (P : Params) (select : Message → Option Declaration) (p v : Party) (witness : I p X)
     (salt sample : I v Message × Nat) (commit : X → Message → Option Message)
     (open_ : X → Message → Message → Option Message) : Graph I 1 :=
-  Rounds.pouw p v witness salt sample commit open_ (onStatement select B.accepts)
+  Rounds.pouw p v witness salt sample commit open_ (onStatement select (B.accepts P))
 
 /-- The five messages of a run, in the order sent. -/
 structure Transcript where
@@ -221,19 +227,19 @@ theorem pouw_accepted {p v : Party} {witness : I p X} {salt sample : I v Message
   exact ⟨⟨d, s, tk, c, o⟩, rfl, (fun | 0 => i0 | 1 => i1 | 2 => i2 | 3 => i3 | 4 => i4), rfl, e0, ‹_›, h1, e2, ‹_›, h3,
     by simpa using h4⟩
 
-/-- An accepted run of Pearl+: its messages, the statement its declaration selects, and the check's reading of them. -/
-structure AcceptedRun (B : Boundary) (select : Message → Option Statement) where
+/-- An accepted run of Pearl+: its messages, what `select` reads in its declaration, and the check's reading of them. -/
+structure AcceptedRun (B : Boundary) (P : Params) (select : Message → Option Declaration) where
   transcript : Transcript
-  statement : Statement
-  stated : select transcript.declaration = some statement
-  decoded : Decoded B statement transcript.salt transcript.ticket transcript.sample transcript.openings
+  declared : Declaration
+  selected : select transcript.declaration = some declared
+  decoded : Decoded B P declared transcript.salt transcript.ticket transcript.sample transcript.openings
 
 namespace AcceptedRun
 
-variable {B : Boundary} {select : Message → Option Statement} (r : AcceptedRun B select)
+variable {B : Boundary} {P : Params} {select : Message → Option Declaration} (r : AcceptedRun B P select)
 
 /-- The deployed check's input and openings in the run. -/
-def input : Input := inputOf r.statement r.decoded.coins r.decoded.manifests r.decoded.source
+def input : Input := inputOf P r.declared r.decoded.coins r.decoded.manifests r.decoded.source
 def opener : Nat → Nat → Except String TileOpening := r.decoded.opener r.decoded.manifests r.decoded.plan
 
 /-- The retained passes the ticket commits, as the check loads them under the salt's coins. -/
@@ -242,13 +248,13 @@ def passes : List Pass := r.decoded.plan.passes
 end AcceptedRun
 
 /-- **An accepted run of the graph is an accepted run of Pearl+**, against any prover. -/
-theorem pearl_accepted {B : Boundary} {select : Message → Option Statement} {p v : Party} {witness : I p X}
+theorem pearl_accepted {B : Boundary} {P : Params} {select : Message → Option Declaration} {p v : Party} {witness : I p X}
     {salt sample : I v Message × Nat} {commit : X → Message → Option Message}
     {open_ : X → Message → Message → Option Message} {a : Answers I} (hp : p = a.prover) (hv : v ≠ a.prover)
     {d : Message} {h : Log} {out : Unit → Option Message}
-    (ran : Played a (pearl B select p v witness salt sample commit open_) (fun _ => some d) h out)
+    (ran : Played a (pearl B P select p v witness salt sample commit open_) (fun _ => some d) h out)
     (yes : out () = some [true]) :
-    ∃ (r : AcceptedRun B select) (i : Fin 5 → Nat), r.transcript.declaration = d ∧ h = r.transcript.log p v i ∧
+    ∃ (r : AcceptedRun B P select) (i : Fin 5 → Nat), r.transcript.declaration = d ∧ h = r.transcript.log p v i ∧
       a.input (i 0) salt.1 = some r.transcript.salt ∧ a.reply (i 1) = some r.transcript.ticket ∧
       a.input (i 2) sample.1 = some r.transcript.sample ∧ a.reply (i 3) = some r.transcript.openings := by
   obtain ⟨t, i, rfl, hh, hs, -, ht, hc, -, ho, ok⟩ := pouw_accepted hp hv ran yes
