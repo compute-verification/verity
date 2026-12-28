@@ -31,7 +31,10 @@ def reveal (slots : 0 < N*n) (events : List Event) (blk : Nat → Nat) (w : Orac
     List Nat :=
   (uniform 2 coin R).flatMap fun r => [data (blk r),salt (blk r),(w.1 (slotAt slots events blk r)).val]
 
-abbrev Has (R : Nat) := Had (2^8) R 256 65521
+abbrev Has (R : Nat) := Had (2^8) R R 256 65521
+
+/-- The toy seeds: read r's seed is r. -/
+def seeds : Fin R → Fin R := id
 
 /-- Hash the given word, for the read whose number is the number of words hashed so far. -/
 def hashNext {m : Nat} (had : Has R) (word : Nat) : Asked m m 1 R 256 :=
@@ -46,18 +49,20 @@ def outs : List Event → Nat → List (Nat ⊕ Nat × Bool)
   | .read :: es, r => .inr (r,false) :: .inr (r,true) :: outs es (r+1)
 
 /-- A device from what it holds, its calls and their number, and the order `blk` of its reads: a load
-    brings a slot's encoding (8 bits), a forward call recomputes one; after its calls it puts out, in
-    the events' order, each write's data and salt and each read's block and the digest it got from H. -/
+    brings a slot's encoding (8 bits), a forward call recomputes one. It puts out, in the events'
+    order, each write's data and salt and each read's block; before a read's digest it makes its calls
+    until it has hashed a word for that read (or has made them all), and puts out the digest it got. -/
 def device {space : Nat} (events : List Event) (blk : Nat → Nat) (held : (Fin (N*n) → Fin 256) → Fin (2^space))
     (ask : Fin (2^space) → Has R → Asked (N*n) (N*n) 1 R 256) (calls : Nat) :
-    Device (N*n) R 256 65521 1 (N*n) space 8 :=
+    Device (N*n) R R 256 65521 1 (N*n) space 8 :=
   ⟨held,fun M σ => M σ,fun E _ => E,
-    fun h had => if had.answers.length + had.hashed.length < calls then ask h had
-      else .inr (.inr (match (outs events 0)[had.sent.length]? with
-        | some (.inl w) => w
-        | some (.inr (r,false)) => blk r
-        | some (.inr (r,true)) => (had.hashed[r]?.map (·.2.val)).getD 0
-        | none => 0)),
+    fun h had _ => match (outs events 0)[had.sent.length]? with
+      | some (.inl w) => .inr (.inr w)
+      | some (.inr (r,false)) => .inr (.inr (blk r))
+      | some (.inr (r,true)) =>
+        if had.hashed.length ≤ r ∧ had.answers.length + had.hashed.length < calls then ask h had
+        else .inr (.inr ((had.hashed[r]?.map (·.2.val)).getD 0))
+      | none => .inr (.inr 0),
     calls + (outs events 0).length⟩
 
 /-- Whether the run of the strategy the device induces is accepted with no collision opened, and the
@@ -65,10 +70,10 @@ def device {space : Nat} (events : List Event) (blk : Nat → Nat) (held : (Fin 
 def run {space : Nat} (N n : Nat) (slots : 0 < N*n) (events : List Event) (blk : Nat → Nat)
     (held : (Fin (N*n) → Fin 256) → Fin (2^space)) (ask : Fin (2^space) → Has R → Asked (N*n) (N*n) 1 R 256)
     (t coin : Nat) : Bool × Nat × Nat :=
-  (acceptedNoCollision (device events blk held ask t) H commit (reveal slots events blk) 2 (R^2) events 64 64 slots
+  (acceptedNoCollision (device events blk held ask t) seeds H commit (reveal slots events blk) 2 (R^2) events 64 64 slots
       (execution slots events blk,coin),
-    (deviceCalls (device events blk held ask t) H events slots (execution slots events blk)).countP isLoad,
-    (deviceCalls (device events blk held ask t) H events slots (execution slots events blk)).countP isForward)
+    (deviceCalls (device events blk held ask t) seeds H events slots (execution slots events blk)).countP isLoad,
+    (deviceCalls (device events blk held ask t) seeds H events slots (execution slots events blk)).countP isForward)
 
 /-- Holds nothing; loads the encoding each read is of (or recomputes it with a forward call), then hashes them. -/
 def loader (slots : 0 < N*n) (events : List Event) (blk : Nat → Nat) (forward : Bool) (_ : Fin (2^0)) (had : Has R) :
@@ -121,7 +126,7 @@ def order (r : Nat) : Nat := if r = 1 then 0 else 1
 
 #guard (List.range 3).map (keyUnder repeated order) = [1,0,1]
 #guard pairsNamed (posOf repeated) (slotOf (R := 3) repeated (show 0 < 2*2 by decide)) (fun _ => true)
-  ((device repeated order (fun _ => (0 : Fin (2^0))) (loader (show 0 < 2*2 by decide) repeated order false) 6).ends H repeated
+  ((device repeated order (fun _ => (0 : Fin (2^0))) (loader (show 0 < 2*2 by decide) repeated order false) 6).ends seeds H repeated
     (show 0 < 2*2 by decide) (execution (show 0 < 2*2 by decide) repeated order)) = 2
 -- Holding nothing and loading the encodings the reads are of: accepted on all 9 sample coins.
 #guard (List.range 9).all fun coin =>
@@ -131,9 +136,9 @@ def order (r : Nat) : Nat := if r = 1 then 0 else 1
     and sends the digest; then it names the block that the loaded word's low bit says, and loads and
     hashes that one. The count covers it: its steps are chosen from what it has. -/
 
-def picker : Device (2*2) 2 256 65521 1 (2*2) 0 8 :=
+def picker : Device (2*2) 2 2 256 65521 1 (2*2) 0 8 :=
   ⟨fun _ => 0,fun M σ => M σ,fun E _ => E,
-    fun _ had =>
+    fun _ had _ =>
       let second := (had.answers[0]?.map Fin.val).getD 0 % 2
       match had.sent.length, had.answers.length, had.hashed.length with
       | 0, _, _ => .inr (.inr (data 0))
@@ -154,9 +159,9 @@ def picker : Device (2*2) 2 256 65521 1 (2*2) 0 8 :=
 def picked (r : Nat) : Nat := if r = 0 then 0 else (memory (N := 2) (n := 2) 0).val % 2
 
 #guard (List.range 4).all fun coin =>
-  acceptedNoCollision picker H commit (reveal (by decide) pass picked) 2 (2^2) pass 64 64 (by decide)
+  acceptedNoCollision picker seeds H commit (reveal (by decide) pass picked) 2 (2^2) pass 64 64 (by decide)
     (execution (by decide) pass picked,coin)
-#guard (deviceCalls picker H pass (by decide) (execution (R := 2) (by decide) pass picked)).countP isLoad = 2
+#guard (deviceCalls picker seeds H pass (by decide) (execution (R := 2) (by decide) pass picked)).countP isLoad = 2
 
 /-! Stacking, as a staged device: why the rules are needed. Block 1 is written after block 0's key is
     drawn and is credited at once (no R2). The device loads block 0's encoding (64 bits) and puts it
@@ -178,9 +183,9 @@ def HWide (w : Fin 2 × Wide) : Fin 65521 := ⟨hash w.1 w.2,Nat.mod_lt _ (by de
 def stacked (w : Wide) : Oracles (2*2) (2^64) 2 65521 :=
   (fun σ => if σ = 3 then after w else if σ = 0 then w else 0,fun r => HWide (r,if r = 1 then after w else w))
 
-def stackerDevice : Device (2*2) 2 (2^64) 65521 1 (2*2) 0 64 :=
+def stackerDevice : Device (2*2) 2 2 (2^64) 65521 1 (2*2) 0 64 :=
   ⟨fun _ => 0,fun M σ => M σ,fun E _ => E,
-    fun _ had =>
+    fun _ had _ =>
       let E0 : Wide := (had.answers[0]?).getD 0
       match had.sent.length, had.answers.length, had.hashed.length with
       | 0, _, _ => .inr (.inr (data 0))
@@ -202,15 +207,16 @@ def stackedReveal (x : Oracles (2*2) (2^64) 2 65521) (coin : Nat) : List Nat :=
 
 -- Accepted on every sample coin, on each of these executions of the stacked family, with one load
 -- (64 bits) for two pairs named: fewer than the 2·64 − (4·2 + 40) = 80 bits of the headline at
--- K = b = 64, space = F = e = 0, a = 4 (11 steps), s = 40.
+-- K = b = 64, space = F = e = 0, a = 4 (11 steps), s = 40; its seeds do not clash and it calls none early.
 #guard [0,1,12345678901234567890,2^64-1].all fun w => (List.range 4).all fun coin =>
-  acceptedNoCollision stackerDevice HWide commit stackedReveal 2 (2^2) pass 96 64 (by decide) (stacked (Fin.ofNat _ w),coin) &&
-  (deviceCalls stackerDevice HWide pass (by decide) (stacked (Fin.ofNat _ w))).countP isLoad == 1 &&
+  acceptedNoCollision stackerDevice seeds HWide commit stackedReveal 2 (2^2) pass 96 64 (by decide) (stacked (Fin.ofNat _ w),coin) &&
+  (deviceCalls stackerDevice seeds HWide pass (by decide) (stacked (Fin.ofNat _ w))).countP isLoad == 1 &&
   pairsNamed (posOf pass) (slotOf (R := 2) pass (show 0 < 2*2 by decide)) (fun _ => true)
-    (stackerDevice.ends HWide pass (by decide) (stacked (Fin.ofNat _ w))) == 2 &&
-  decide (64 * 1 < 64 * 2 - 0 - 64 * 0 - (4 * 2 + 64 * 0 + 40))
+    (stackerDevice.ends seeds HWide pass (by decide) (stacked (Fin.ofNat _ w))) == 2 &&
+  decide (64 * 1 < 64 * 2 - 0 - 64 * 0 - (4 * 2 + 64 * 0 + 40)) &&
+  !early seeds (stackerDevice.ends seeds HWide pass (by decide) (stacked (Fin.ofNat _ w))) && !clash (seeds (R := 2))
 -- Its data for block 1 varies with the word under block 0's key.
-#guard dataAt stackerDevice HWide pass (by decide) (stacked 5) 1 ≠ dataAt stackerDevice HWide pass (by decide) (stacked 6) 1
+#guard dataAt stackerDevice seeds HWide pass (by decide) (stacked 5) 1 ≠ dataAt stackerDevice seeds HWide pass (by decide) (stacked 6) 1
 
 end Verity.ForcedReads.Toy
 namespace Verity.ForcedReads
