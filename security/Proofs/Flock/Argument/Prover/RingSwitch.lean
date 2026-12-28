@@ -45,9 +45,9 @@ theorem ringSwitchCut_eq (send : Sends) (sv : Nat → Array F128) (tr : Table) (
     (same : ∀ k, send.vector k (switchVec tr claims[k]!) = sv k) :
     FlockComplete.ringSwitchCut (asksOf ch) sv claims = Verity.Flock.Argument.Prover.ringSwitch ch send tr claims := by
   unfold FlockComplete.ringSwitchCut Verity.Flock.Argument.Prover.ringSwitch
-  simp only [sampleVecP_eq, bind_assoc, pure_bind]
+  simp only [sampleVecP_eq]
   refine bind_congr fun _ => ?_
-  refine (forIn_follow_bind (fun s => (s.2.1,s.2.2,s.1)) _ (#[],#[],#[]) _
+  refine (forIn_follow_bind (fun s => s) _ (#[],#[],#[]) _
     (switchClaim ch send tr claims) _ fun k s _ => ?_).trans ?_
   · simp only [switchClaim, switchCoins, absorbSlices, same, map_eq_pure_bind, bind_assoc, pure_bind]
     rfl
@@ -192,6 +192,5 @@ theorem piopCut_eq (st : Setup) (lay : Zk.PadLayout) (src : FlockComplete.RepSrc
   rw [ringSwitchCut_eq ch (cutSending lay src.masked src.sv) src.sv tr _ fun _ => rfl,
     ringSwitch_points ch lay src.masked src.sv tr _ (claimsOf (maskedReducing st) ⟨z.1, l.1, z.2, l.2⟩ extras)
       (by simp [claimsOf, abcClaims]) (points z.2 l.2)]
-  rfl
 
 end FlockArgument.Prover
