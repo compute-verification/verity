@@ -1,14 +1,9 @@
 """Compile the example programs to Lean and check their costs and addressed bits."""
 
-import os
-import subprocess
-import tempfile
 from itertools import product
-from pathlib import Path
 
+from learning.lean import checked
 from learning.local import Leaf, blocks, learn, majority, number, programs
-
-ROOT = Path(__file__).resolve().parents[3] / "experimental"
 
 
 def bits(s):
@@ -93,30 +88,7 @@ def checks():
 
 
 def main():
-    with tempfile.TemporaryDirectory() as tmp:
-
-        def lean(*args, source=None):
-            subprocess.run(
-                ["lean", "-j1", "-DwarningAsError=true", *args],
-                check=True,
-                text=True,
-                input=source,
-                cwd=ROOT,
-                env=dict(os.environ, LEAN_PATH=tmp),
-            )
-
-        for name in (
-            "verity/circuits/Description",
-            "verity/protocols/Message",
-            "verity/Dataflow",
-            "verity/circuits/Program",
-            "verity/circuits/ProgramCode",
-            "security/Definitions/Computation",
-            "security/Definitions/LocalComplexity",
-        ):
-            out = Path(tmp) / (name + ".olean")
-            out.parent.mkdir(exist_ok=True, parents=True)
-            lean("-o", str(out), name + ".lean")
+    with checked("security.Definitions.LocalComplexity") as lean:
         source = "\n".join(checks())
         lean("--stdin", source=source)
         print(f"Lean checked {source.count('#guard')} traces and block executions")

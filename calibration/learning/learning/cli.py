@@ -1,9 +1,10 @@
 """Usage: verity calibrate learning COMMAND [ARGS]
 
-Measure local complexity on CPU
+Measure complexity on CPU
+  task               Minimize total input to copies of F across a finite task (Lean)
   local              Minimize total input bits and capped block count on one trace
 
-Measure learning on enwik8
+Separate matrix experiments on enwik8
   fit                Train a JAX learner on enwik8 and measure development perplexity
   frontier           Measure one unrestricted pre-training recipe
   continuation       Search or confirm a program on fresh starts
@@ -50,6 +51,8 @@ def main(argv=None):
         return fit(args)
     if command == "local":
         from . import local as action
+    elif command == "task":
+        from . import task as action
     elif command == "frontier":
         from .experiments import frontier as action
     elif command == "continuation":
