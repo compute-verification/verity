@@ -252,4 +252,45 @@ theorem knowledge_sound_of_setting_play {p : Verity.Flock.Plain.Profile} {sample
     (heff := fun Ex hEx x seed oracle => by rw [Security.Extractor.reruns_comap]; exact hEx x seed _)
     (ks ha reruns hK)
 
+/-- **Core's run, read as the numbered run.** Against any strategy the numbered run of the profile's protocol
+returns, its history is the results of Core's log in order, and Core's result is the entry after the turns. -/
+theorem playAtWith_numbered (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (σ : Strategy)
+    (ω : Live s) :
+    runAtWith o s first (numbered (remembered s.schedule.turns σ)) ω =
+        .ok (Rounds.Execution.results (playAtWith o s first σ ω).2).toArray ∧
+      (playAtWith o s first σ ω).1 () =
+        (Rounds.Execution.results (playAtWith o s first σ ω).2).toArray[s.schedule.turns.length]?.join := by
+  rw [playAtWith_remembered]
+  have written := recorded_playAtWith o s first (remembered s.schedule.turns σ) ω
+  rw [graphRunAtWith_eq, numbered_argued] at written
+  cases run : runAtWith o s first (numbered (remembered s.schedule.turns σ)) ω with
+  | error e => simp [run, recorded, Except.map] at written
+  | ok h =>
+    simp only [run, recorded, Except.map, Except.ok.injEq, Prod.mk.injEq] at written
+    have same : (Rounds.Execution.results
+        (playAtWith o s first (Strategy.last (remembered s.schedule.turns σ)) ω).2).toArray = h := by
+      simpa using written.2
+    rw [same]
+    exact ⟨rfl, written.1⟩
+
+/-- **What a verdict of one establishes**, for any strategy: every message of the session arrived, and Flock's
+verifier accepted them. The messages are the results of Core's log at the session's positions. -/
+theorem play_accepted {s : Setting} (first : Message) (σ : Strategy) (ω : Live s)
+    (one : (playAt s first σ ω).1 () = some [true]) :
+    ∃ messages, (List.range s.schedule.turns.length).mapM
+        (fun i => (Rounds.Execution.results (playAt s first σ ω).2)[i]?.join) = some messages ∧
+      Accepts s messages := by
+  obtain ⟨ran, out⟩ := playAtWith_numbered Verity.Flock.Plain.ops s first σ ω
+  have accepted := protocol_accepted (live_follows s _ first ω) ran (out ▸ one)
+  simpa [playAt] using accepted
+
+/-- One omitted reply or one missing coin leaves no verdict, for any strategy. -/
+theorem play_absent {s : Setting} (first : Message) (σ : Strategy) (ω : Live s) {i : ℕ}
+    (lt : i < s.schedule.turns.length)
+    (omitted : (Rounds.Execution.results (playAt s first σ ω).2)[i]?.join = none) :
+    (playAt s first σ ω).1 () = none := by
+  obtain ⟨ran, out⟩ := playAtWith_numbered Verity.Flock.Plain.ops s first σ ω
+  rw [show (playAt s first σ ω).1 () = _ from out]
+  exact protocol_absent (live_follows s _ first ω) ran lt (by simpa [playAt] using omitted)
+
 end FlockArgument
