@@ -3,7 +3,11 @@ import Proofs.Constructions.Pouw.Prove.Play
 /-!
 # The two runs, evaluated
 
-Compiled evaluation of the deployed check on the prover's bytes, not a kernel proof. It prints and does no proving.
+The deployed check evaluated on the prover's bytes, not a kernel proof. From `security/Proofs`, after building this module:
+
+    lake env lean --run Constructions/Pouw/Prove/Main.lean K DRAWS [graph] [wrong]
+
+K is the call's depth: 1,024 or more, or 256, the one lesser depth the served scheme takes.
 -/
 
 set_option autoImplicit false
