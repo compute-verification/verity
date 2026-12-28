@@ -179,12 +179,12 @@ theorem covers_solved {n : ℕ} :
 
 end Solved
 
-/-- **The forced problems are solved.** Fix a prover, the declaration and the salt, and let the sample vary: `runs` are its
+/-- **The scalar summary, for any set of runs with one ticket.** Fix a prover, the declaration and the salt, and let the sample vary: `runs` are its
 accepted runs. With `r₀` any one of them, its fixed operands one each (`OneOperand`), there is a set of problems, fixed
 by the values behind the ticket and so before the sample, each a problem of the ticket and solved at those values, such
 that over a uniform sample a run publishes a number the set does not cover with probability at most `DELTA` (1/100), or
 two of the prover's openings collide (`Rewound`). -/
-theorem forced {Q R S : Type} (H : Q → R) (s : S) (first : TicketFirst runs) {r₀ : AcceptedRun B select} (h₀ : runs r₀)
+theorem forced_of_ticketFirst {Q R S : Type} (H : Q → R) (s : S) (first : TicketFirst runs) {r₀ : AcceptedRun B select} (h₀ : runs r₀)
     (one : OneOperand r₀.passes) :
     ∃ set : List Problem,
       (∀ q ∈ set, q ∈ r₀.problems ∧ q.Solved H s r₀.passes (answers runs r₀.passes r₀.statement.draws).workload

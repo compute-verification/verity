@@ -8,6 +8,8 @@ import Proofs.Constructions.Pouw.Published
 import Proofs.Constructions.Pouw.Runs
 import Proofs.Constructions.Pouw.Graph
 import Proofs.Constructions.Pouw.Forced
+import Proofs.Constructions.Pouw.Caught
+import Proofs.Constructions.Pouw.Strategy
 import Proofs.Constructions.Pouw.Conjectures
 import Proofs.Constructions.Pouw.Example
 
@@ -34,9 +36,13 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 * `Graph.lean`: the algorithm as Core's graph `Rounds.pouw`, the deployed `check` its test (`pearl`), and an accepted run
   of it against any prover as its five messages in order (`pearl_accepted`). The only file that reads Core's rounds.
 * `Forced.lean`: the problems a ticket poses under a salt (`Problem`: inputs, shared values, outputs, the stage each is
-  fixed at), and that the values behind the ticket solve them (`forced`).
-* `Conjectures.lean`: what is not proved, stated: `JointHard` and `CommitmentMaterialized`.
-* `Example.lean`: an honest run of the graph, accepted by evaluation, and `forced`'s hypotheses met together.
+  fixed at), and the scalar bound for any set of runs with one ticket (`forced_of_ticketFirst`).
+* `Caught.lean`: the tiles that are not good hold at most the published ε of the tickets (`covered_answers`).
+* `Strategy.lean`: one prover across the challenges (`Strategy`), that its runs at one salt share the ticket
+  (`Strategy.ticketFirst`), the solved set (`Strategy.solved`) and `forced`.
+* `Conjectures.lean`: what is not proved, stated: `JointHard`, `JointHardAdaptive` over what the prover chooses after the
+  salt (`Choice`), and `CommitmentMaterialized`.
+* `Example.lean`: an honest run of the graph, accepted by evaluation, and `forced_of_ticketFirst`'s hypotheses met together.
 
 Headlines:
 
@@ -64,11 +70,13 @@ Headlines:
   least its MACs. `published_cost_coins`: the same over uniform bytes of the run's streams.
 * `accept_of_tiles`: a planned run whose requested tiles all pass, or are over their bound where the run's rule leaves such
   tiles uncredited, is accepted.
-* `forced`: **the headline for Core's graph.** One prover, the declaration and the salt fixed, the sample uniform: a run
-  of `pearl` publishes more than `1 − 1/400` of the solved problems' MACs with probability at most `DELTA`, or two of the
-  prover's openings collide (`Rewound`). It takes `TicketFirst`, that the prover's ticket is one across the samples, and
-  `OneOperand`, which a window record at version 2 in the declaration gives (`AcceptedRun.oneOperand`). It holds at each
-  salt; how the ticket varies with the salt does not enter.
+* `forced`: **the headline for Core's graph.** For every `Strategy`, declaration and salt, the sample uniform: the solved
+  problems are a set fixed before the sample (`Strategy.solved`), and an accepted run of `pearl` on a served instance
+  leaves the unsolved problems more than `epsilon` of the tickets, at that run's count of samples over the bound, with
+  probability at most `DELTA`, or two of the strategy's openings collide (`Rewound`). It takes `OneOperand`, which a
+  window record at version 2 in the declaration gives (`AcceptedRun.oneOperand`), and no premise on the ticket. It holds
+  at each salt; how the ticket varies with the salt does not enter.
+* `forced_credit`: the scalar summary of `forced`, the bound on the published number.
 
 Two forms of the bound. `published_good` takes a trace τ behind the roots as given (`Committed`). `published_answers` needs
 none: the run's commitment is sent before the sample's coin is flipped (`RunSpec.afterOrder`: `RUN` at place 1,
@@ -98,7 +106,10 @@ doesn't tie the game's count of tiles over the bound to the verifier's.
 | `OneOperand`: one root and one `n` per fixed operand | `opened_good`, `committed_or_unbound` | proved for a run tied to a W at version 2 (`oneOperand_of_tie`), so for the lists' runs with one; else conditional, on the public manifests |
 | binding before the coins: the gap between `opened_good` and `published_good` | `published_good`, `published_cost`, as `Committed` | a break is an explicit witness in `published_answers`, `published_runs` (`Rewound`); else only `committed_or_unbound`: `Committed`, or an explicit collision of chosen openings |
 | the passes are one across the samples | `published_answers`, `published_runs` | for the lists, by the run's order: `RUN` before `SAMPLE_FLIP`; that it makes the decoded passes equal is not a theorem. For the graph, proved from one ticket (`TicketFirst.passes`) |
-| `TicketFirst`: one prover's ticket is one across the samples | `forced` | conditional: the graph sends the ticket before it draws the sample; that a `Program`'s reply is fixed by what it has read is Core's |
+| `TicketFirst`: one prover's ticket is one across the samples | `forced_of_ticketFirst` | proved of a `Strategy`'s runs at one declaration and salt (`Strategy.ticketFirst`), so `forced` takes none |
+| the log numbers the prover's turns as the interpreter does | `Strategy.runs_of_ordered` | conditional: `Played` holds a turn's index to nothing |
+| the salt is the challenge's | `forced`, at `runSalt` | open: see "The salt and the sample" |
+| the sample message's SHA-512 streams number a uniform sample | from the graph's sample to `forced`'s | conditional: the model (`coinStreams`) |
 | `JointHard`, `CommitmentMaterialized` | no theorem | open: stated in `Conjectures.lean` |
 | the run's SHA-512 streams number a uniform sample (`coinStreams`) | `published_*_coins`; `published_runs`, `published_answers` over the sample | conditional: the model, and the only step from the run to it |
 | `CostAssumption`: TT_OUT(1/400) per tile, rev1 | `published_cost` | conditional, **reported refuted** |
@@ -134,6 +145,44 @@ accepted run with `Committed` exists is `honest_committed`, from the open `Hones
 | the window package, `PouwWindow` | no protocol of its own: H1's checks read it, and Pearl+'s rounds take its coin labels (`SALT`, `DRAW`) and epoch rule | as the execution phase's record, Pearl+'s W tie (`tieOf`) | properties in `Properties/Pouw.lean`, no guarantee |
 | the commitment package, `PouwCommit` | not a check: Pearl+ and H1 both call it | not superseded | `Properties.Pouw.Commit`, of its functions |
 
+## The salt and the sample
+
+The graph's salt message is the epoch's coin commitment (`Boundary.bytes.coins`), not the coin. The coin's opening is in
+the ticket's manifests. A pass's salt is the stream of the opened coin keyed by the commitment's epoch and root and the
+fixed operands' root (`PouwCommit.saltOf`), once the coin opens against the commitment at the salt's label
+(`PouwCommit.coinReason`, in `load`). So the salt is one for a commitment and a fixed operands' root, but for a collision
+in the coin's tree, and with a window record at version 2 the fixed operands' root is the declaration's. What no check
+establishes:
+
+* that the coin was opened after the fixed operands' root: `coinReason` compares the opening's `after` field, which the
+  coin's leaf does not bind, with the root the same manifest states. For a live session it is the ledger's signed open
+  (`liveSaltReason`), which the command line runs and `check` does not;
+* with no window record at version 2, that the fixed operands' root precedes the coin: a prover holding the coin picks
+  the root, so the salt;
+* in the graph, that the challenge is a commitment to a uniform coin the prover did not hold at the declaration, and a
+  turn at which the coin is opened. Uniform bits decode as no commitment, so `pearl Boundary.bytes` accepts no run on a
+  uniform challenge.
+
+The sample message is the source of the sample's key (`drawKey`, on the run's commitment), whose SHA-512 streams number
+the tickets (`draw`). `forced` is over uniform tickets; the step from uniform source bytes to them is the model
+assumption `coinStreams`, and enters once, between the graph's sample and `forced`'s probability.
+
+## What the prover chooses
+
+* **Before the salt, by the declaration**: with a window record at version 2, every fixed operand (its root and rows);
+  the rounds, the dropped rounds, the window's class and the number of samples. With none, no operand.
+* **With the ticket, after the salt**: which passes it retains; each call's shape and fixed operand; each record (real
+  rows, kept width, the rows declared excluded, the rows given up), so the tiles' tickets; every activation row, tied to
+  no earlier value and to no other call's output; the words' root and each call's y root; every leaf's hiding salt. With
+  no window record at version 2, the fixed operands and, through their root, the salt.
+* **By the openings, on the sampled tiles alone**: the opened rows are the committed ones, the words are the salted
+  product's, credited rows pass the per-row rules and excluded rows fail them, the inert work is within its bound or the
+  tile is credited nothing, and y is the words' unscale.
+
+The check compares no two activation rows or calls: repeated and low-rank activations are admitted. An activation row's
+noise is seeded by the row's own digest, so a prover may pick rows for their noise; the check charges that only through
+the inert-work bound.
+
 ## For Core
 
 `forced` is about the values behind the ticket, not the prover's computation: it supplies no hypothesis of
@@ -142,8 +191,10 @@ before the ticket; `JointHard` is the lower bound a price would rest on.
 
 What Core's language lacks for Pearl+:
 
-* a reply fixed by what its party has read: no statement gives `TicketFirst` of a `Program`'s runs that differ in a later
-  challenge alone;
+* a reply fixed by what its party has read: `Answers` is one run's table, indexed by a turn counter that `Played` reads
+  from the log, so nothing structural makes a reply depend only on what was delivered before it. `Strategy.ticketFirst`
+  is the evidence: stated of functions of the delivered messages it is three lines, and `Strategy.runs_of_ordered` must
+  take the numbering of the log as a premise to reach `Played`;
 * a coin committed before a message and opened after it: the deployed salt is the opening of the epoch's coin commitment
   at the fixed operands' root, so `Boundary.bytes` reads the salt's message as that commitment, and `Action.challenge`'s
   uniform bits are not the salt itself;

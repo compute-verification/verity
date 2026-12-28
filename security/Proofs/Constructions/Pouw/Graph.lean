@@ -91,9 +91,16 @@ theorem Boundary.decoded {B : Boundary} {s : Statement} {salt ticket sample open
 
 /-! ## The messages as the real prover's bytes -/
 
-/-- A message of whole bytes, each byte's first bit its least significant (`Verity.bytesOfBits`). -/
+/-- A message of whole bytes, each byte's first bit its least significant (`Verity.bytesOfBits`), read in one pass. -/
 def bytes? (m : Message) : Option ByteArray :=
-  if m.length % 8 = 0 then some (Verity.bytesOfBits fun i : Fin m.length => m[i]) else none
+  let bit (b : Bool) (i : Nat) : Nat := if b then 2 ^ i else 0
+  let rec go : List Bool → ByteArray → Option ByteArray
+    | [], acc => some acc
+    | b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest, acc =>
+      go rest (acc.push (UInt8.ofNat
+        (bit b0 0 + bit b1 1 + bit b2 2 + bit b3 3 + bit b4 4 + bit b5 5 + bit b6 6 + bit b7 7)))
+    | _, _ => none
+  go m (ByteArray.emptyWithCapacity (m.length / 8))
 
 /-- Byte strings in sequence, each after its length as eight big-endian bytes. -/
 def frames? (b : ByteArray) : Option (List ByteArray) :=
