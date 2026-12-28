@@ -1,5 +1,6 @@
 import Proofs.Constructions.Pous.Algorithm
 import security.Proofs.Protocols.Execution
+import evidence.Proofs.Reference.Helpers
 import Proofs.Constructions.Pous.Verifier
 
 /-!
@@ -29,25 +30,6 @@ structure Probe.From {Y : Type} (q : Probe Y) (a : Answers I) {w : Party} (addre
   reply : ∀ r, q.reply = some r → q.address.isSome ∧ a.reply (n 1) = some r
   clock : ∀ y, q.clock = some y → q.reply.isSome ∧ a.input (n 2) clock = some y
   passed : q.passed = q.clock.bind fun y => ([some d, q.address, q.reply].mapM id).map fun xs => [timely y xs]
-
-/-- A numbered step's turn: it reads its arguments in the scope, and the rest runs in the scope with its reply appended. -/
-theorem played_step {a : Answers I} {i n : ℕ} {O : Type} {op : Action I n} {args : Vector (Fin i) n}
-    {rest : Dataflow (Action I) WireFn (Fin (i + 1)) O} {x : Fin i → Option Message} {h : Log}
-    {y : O → Option Message} (ran : Played a (Dataflow.step op args rest) x h y) :
-    ∃ j tail, h = .turn j op.party ((List.ofFn (x ∘ args.get)).mapM id)
-        (answer a j op ((List.ofFn (x ∘ args.get)).mapM id)) :: tail ∧
-      Played a rest (fun k => if lt : k.val < i then x ⟨k.val, lt⟩
-        else answer a j op ((List.ofFn (x ∘ args.get)).mapM id)) tail y := by
-  obtain ⟨j, tail, rfl, r⟩ := Played.step.mp ran
-  refine ⟨j, tail, rfl, ?_⟩
-  have r := Played.rewire.mp r
-  have e : ((Sum.elim x fun _ => answer a j op ((List.ofFn (x ∘ args.get)).mapM id)) ∘ fun k : Fin (i + 1) =>
-      if lt : k.val < i then Sum.inl ⟨k.val, lt⟩ else Sum.inr ()) = fun k => if lt : k.val < i then x ⟨k.val, lt⟩
-        else answer a j op ((List.ofFn (x ∘ args.get)).mapM id) := by
-    funext k
-    simp only [Function.comp]
-    split <;> rfl
-  exact e ▸ r
 
 /-- Bodies that carry nothing run one after another, each on its own item, each with a log of its own. -/
 theorem played_bodies {a : Answers I} {X Y : Type} : ∀ {n : ℕ}

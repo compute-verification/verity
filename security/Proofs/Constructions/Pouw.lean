@@ -267,7 +267,7 @@ What Core's language lacks for Pearl+:
 * a result beside the verdict bit: the check publishes a number and ε, and `Rounds.pouw`'s test returns one bit;
 * positions fixed by the prover: `Rounds.computeAccounting` takes the positions with the sampling table, before the run,
   and Pearl+'s tiles and tickets are the ticket's;
-* a turn in a numbered scope (`played_step`), and a message as framed bytes (`bytes?`, `frames?`).
+* a turn in a numbered scope (`Rounds.Execution.played_step`), and a message as framed bytes (`bytes?`, `frames?`).
 
 What looks wrong in the executable (recorded, not fixed):
 
