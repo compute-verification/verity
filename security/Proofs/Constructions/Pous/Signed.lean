@@ -24,7 +24,6 @@ configuration runs it.
   setup record's message is a session's, or SHA-512 has a collision, so the forgery disjunct keeps its meaning.
 * `signed_leaves`: each round's row names `C*`'s leaf at its index, or two strings `C*`'s tree and the path hash
   collide (`Merkle.pathBinds`).
-* Its adapter to Core, `Core.signed_sound_of_run`, is `Adapter.lean`'s.
 -/
 
 set_option autoImplicit false

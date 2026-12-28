@@ -73,16 +73,16 @@ theorem registered_windowOf (declared : Json) (coins : EpochCoins) (manifests : 
     | (simp [get?, Lean.Json.mkObj]; done)
     | (simp [get?, Lean.Json.mkObj, Std.TreeMap.Raw.get?_insert]; done)
 
-/-- **A one-pass run tied to a version-2 record: its operands are the declaration's.** Every operand a record of the
-pass reads is registered by the declared part under the pass's root for it, and every operand the declared part
-registers is read by a record of the pass. -/
-theorem declared_operands {i : Input} {pl : Plan} {declared : Json} {p : Pass}
+/-- **A run tied to a version-2 record: its passes' operands are the declaration's.** Every operand a record of a
+pass reads is registered by the declared part under that pass's root for it, and every operand the declared part
+registers is read by a record of some pass. -/
+theorem declared_operands_passes {i : Input} {pl : Plan} {declared : Json}
     (hpl : plan i = .ok pl) (htie : i.tie = some (windowOf declared i.coins i.manifests i.rounds))
-    (version : wVersion declared = .ok W_VERSION) (one : pl.passes = [p]) :
-    (∀ u ∈ p.records, ∃ e, (declaredTied declared).lookup s!"pearl-b/{u.matmul.weight}" = some e ∧
+    (version : wVersion declared = .ok W_VERSION) :
+    (∀ p ∈ pl.passes, ∀ u ∈ p.records, ∃ e, (declaredTied declared).lookup s!"pearl-b/{u.matmul.weight}" = some e ∧
       get? e "root" = some (.str (hex (rootB p u.matmul.weight)))) ∧
     ∀ kv ∈ declaredTied declared, kv.1.startsWith "pearl-b/" = true →
-      ∃ r ∈ p.records, kv.1 = s!"pearl-b/{r.matmul.weight}" := by
+      ∃ p ∈ pl.passes, ∃ r ∈ p.records, kv.1 = s!"pearl-b/{r.matmul.weight}" := by
   obtain ⟨t, ht⟩ := plan_tied hpl htie
   obtain ⟨t', ht, -⟩ := bind_ok ht
   obtain ⟨es, want, hreg, hwant, hE, hW⟩ := tieOf_holds ((wVersion_windowOf ..).trans version) t' ht
@@ -104,15 +104,11 @@ theorem declared_operands {i : Input} {pl : Plan} {declared : Json} {p : Pass}
   have hsnd : (i.manifests.zip pl.passes).map (·.2) = pl.passes := List.map_snd_zip hlen.le
   rw [hsnd] at hout
   have hss := (go_length _ _ _ hcalls).trans ((List.length_map _).symm.trans (congrArg List.length hsnd))
-  have hzip : ∀ sp ∈ (i.rounds.getD (List.range (i.manifests.zip pl.passes).length)).zip pl.passes, sp.2 = p :=
-    fun sp hsp => List.mem_singleton.1 (one ▸ (List.of_mem_zip hsp).2)
-  have h0 : 0 < pl.passes.length := by rw [one]; simp
-  have hm := List.mem_of_getElem? (List.getElem?_zip_eq_some (z := (_, pl.passes[0])).2
-    ⟨List.getElem?_eq_getElem (hss ▸ h0), List.getElem?_eq_getElem h0⟩)
-  have hp0 : pl.passes[0] = p := by simp [one]
-  rw [hp0] at hm
-  refine ⟨fun u hu => ?_, fun kv hkv hsw => ?_⟩
-  · have hmem := List.mem_map_of_mem (f := (·.matmul)) hu
+  refine ⟨fun p hp u hu => ?_, fun kv hkv hsw => ?_⟩
+  · obtain ⟨a, ha, rfl⟩ := List.getElem_of_mem hp
+    have hm := List.mem_of_getElem? (List.getElem?_zip_eq_some (z := (_, pl.passes[a])).2
+      ⟨List.getElem?_eq_getElem (hss ▸ ha), List.getElem?_eq_getElem ha⟩)
+    have hmem := List.mem_map_of_mem (f := (·.matmul)) hu
     obtain ⟨u', hu'⟩ := Option.isSome_iff_exists.1 ((List.find?_isSome (p := (·.weight == u.matmul.weight))).2
       ⟨_, hmem, beq_self_eq_true _⟩)
     obtain ⟨x', hx', hroot, -⟩ := tieWeights_holds hout _ hm u hu u' hu'
@@ -141,10 +137,24 @@ theorem declared_operands {i : Input} {pl : Plan} {declared : Json} {p : Pass}
         rw [hsw] at this
         cases this
       · obtain ⟨sp, hsp, r, hr, e⟩ := tieWeights_named hout _ hin
-        rw [hzip sp hsp] at hr
-        exact ⟨r, hr, e⟩
+        exact ⟨sp.2, (List.of_mem_zip hsp).2, r, hr, e⟩
     · rw [not_call_of_operand hsw] at hc
       cases hc
+
+/-- **A one-pass run tied to a version-2 record: its operands are the declaration's.** -/
+theorem declared_operands {i : Input} {pl : Plan} {declared : Json} {p : Pass}
+    (hpl : plan i = .ok pl) (htie : i.tie = some (windowOf declared i.coins i.manifests i.rounds))
+    (version : wVersion declared = .ok W_VERSION) (one : pl.passes = [p]) :
+    (∀ u ∈ p.records, ∃ e, (declaredTied declared).lookup s!"pearl-b/{u.matmul.weight}" = some e ∧
+      get? e "root" = some (.str (hex (rootB p u.matmul.weight)))) ∧
+    ∀ kv ∈ declaredTied declared, kv.1.startsWith "pearl-b/" = true →
+      ∃ r ∈ p.records, kv.1 = s!"pearl-b/{r.matmul.weight}" := by
+  obtain ⟨h1, h2⟩ := declared_operands_passes hpl htie version
+  refine ⟨h1 p (by rw [one]; exact List.mem_singleton_self p), fun kv hkv hsw => ?_⟩
+  obtain ⟨q, hq, r, hr, e⟩ := h2 kv hkv hsw
+  rw [one] at hq
+  obtain rfl := List.mem_singleton.1 hq
+  exact ⟨r, hr, e⟩
 
 /-- **A one-pass, one-operand run tied to a version-2 record: its operand is the declaration's.** The pass's every
 record reads the operand `a`, which the pass commits under the root `x` and no other. -/

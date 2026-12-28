@@ -2,10 +2,12 @@ import Proofs.Constructions.Pous.Sound
 import Properties.Pous.EndToEnd
 
 /-!
-# PoUS's idealisations for an information count
+# PoUS's two premises for an information count
 
-`IdealKeys` and `QueryFree` are the two premises under which Core's information count applies to PoUS's store
-(`Core.fresh`, `Adapter.lean`), stated over the store alone, and what holds of them:
+`IdealKeys` and `QueryFree` are the two premises under which Core's information count (`Space.fresh`) applies to PoUS's
+store, stated over the store alone, and what holds of them. `IdealKeys` idealizes a primitive: the stores range over
+every primitive of the ring model in place of the code's SHA-512 keys. `QueryFree` is a restriction on the prover's
+computation: each answer is a function of its retained state alone, with no query after the address.
 
 * `idealKeys_exists`: `IdealKeys` is met at every payload.
 * `queryFree_all_iff`: `QueryFree` with every world passing holds exactly at a state of the whole store,
