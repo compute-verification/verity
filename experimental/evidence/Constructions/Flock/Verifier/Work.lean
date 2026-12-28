@@ -83,7 +83,7 @@ theorem level_work (ms : MerkleScheme) (i : Nat) : workOf (levelFlow v ms i) = 4
 
 /-- A query climbs w levels. -/
 theorem query_work (ms : MerkleScheme) (w lanes j : Nat) : workOf (queryFlow v ms w lanes j) = 7 + 4*w := by
-  simp only [queryFlow,work_bind,work_ret,work_rounds,work_same _ _ fun _ => level_work v ms _]
+  simp only [queryFlow,pathFlow,work_bind,work_ret,work_rounds,work_same _ _ fun _ => level_work v ms _]
   omega
 
 theorem merkle_work (ms : MerkleScheme) (c d lanes n : Nat) :
@@ -113,9 +113,20 @@ theorem levels_work (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (i : Nat) 
   simp only [levelsFlow,work_bind,lanes_work]
   split <;> simp only [advance,openLevel,batchSum,work_bind,work_ret,work_sub,queries_work] <;> omega
 
+/-- The final check: 8 steps, 4 a sample, 6 a level and 3 a query. -/
+theorem settle_work (sch : _root_.Flock.Schedule) : workOf (settleFlow v sch) =
+    8 + 4*oodCount sch + ((List.finRange (rowCount sch)).map fun c => 6 + 3*queryCount (lvl sch c.val)).sum := by
+  have sample : ∀ ext i, workOf (sampleFlow v ext i) = 4 := fun ext i => by simp only [sampleFlow,work_bind,work_ret]
+  have row : ∀ ext j, workOf (rowFlow v ext j) = 3 := fun ext j => by simp only [rowFlow,work_bind,work_ret]
+  have rows : ∀ ext n c, workOf (rowsFlow v ext n c) = 6 + 3*n := fun ext n c => by
+    simp only [rowsFlow,work_bind,work_ret,work_rounds,work_same _ _ fun _ => row _ _]
+    omega
+  simp only [settleFlow,work_bind,work_ret,work_rounds,work_same _ _ fun _ => sample _ _,rows]
+  omega
+
 /-- The opening: level 0, then the levels above. -/
 theorem opening_work (ms : MerkleScheme) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
-    workOf (openingFlow v ms sch r) = 10 + 3*sch.1.k0 + levelQueries (lvl sch.1 0) +
+    workOf (openingFlow v ms sch r) = 9 + workOf (settleFlow v sch.1) + 3*sch.1.k0 + levelQueries (lvl sch.1 0) +
       ((List.finRange (sch.1.levels.size - 1)).map fun i =>
         if i.val + 1 < sch.1.levels.size - 1 then 20 + levelQueries (lvl sch.1 (i.val+1))
         else 19 + levelQueries (lvl sch.1 (sch.1.levels.size - 1))).sum := by

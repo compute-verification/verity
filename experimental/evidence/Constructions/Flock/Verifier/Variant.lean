@@ -63,6 +63,8 @@ inductive Kind where
   | claim | switches
   -- the opening's wires: its state and transcript, and what its rounds draw
   | live | lanes | queries | sum | levels | openings | drawnLanes | drawnQueries
+  -- the final check's wires
+  | words | folded | sample | rowClaim
   deriving DecidableEq, Repr
 
 /-- The type of the values on a wire of each kind. A drawn result
@@ -105,6 +107,10 @@ inductive Kind where
   | .openings => LevelProof
   | .drawnLanes => (Lanes × LState) × Transcript
   | .drawnQueries => (Queries × LState) × Transcript
+  | .words => Array F256
+  | .folded => Array F256 × F256
+  | .sample => OodCtx
+  | .rowClaim => ConsCtx
 
 /-- What a conditional reads on its test wire. -/
 def truth (v : Variant) : Verity.Local.Val (Kind.type v) → Option Bool
