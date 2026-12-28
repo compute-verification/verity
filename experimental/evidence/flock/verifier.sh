@@ -23,11 +23,12 @@ rule() {
   printf '%s:%s\n\tlean -DwarningAsError=true -o $@ %s\n' "$work/${1//.//}.olean" "$deps" "${1//.//}.lean" >> "$work/rules"
 }
 declare -A seen
-modules=(evidence.Constructions.Flock.Verifier.{Flow,Carry,Held,Sumchecks,PlainSumchecks,MaskedSumchecks,Variant,Steps,\
+modules=(evidence.Constructions.Flows.{Talk,Loops,Frame} \
+evidence.Constructions.Flock.Verifier.{Flow,Carry,Held,Sumchecks,PlainSumchecks,MaskedSumchecks,Variant,Steps,\
 SumcheckGraph,Decision,Equal,PlainEqual,MaskedEqual,MerklePath,\
 Layout,ProofLayout,OneEncoding,UpTo,LayoutGraph,RecordSteps,RecordGraph,MerkleCheck,Opening,Levels,PlainOpening,MaskedOpening,Positions,QueriesGraph,Settle,Recorded,SettleGraph,LevelEnds,OpeningGraph,Inner,LanePhase,InnerGraph,\
 LinkClaims,RingSwitchGraph,FramesGraph,Runs,Work,Totals,Surplus} \
-evidence.Constructions.Flock.Prover.{Phases,Reduce,ReduceGraph,ReduceCheck,Commit,CommitCheck,CommitAccepts,Open,OpenCheck,OpenSteps,OpenEval,OpenAccepts})
+evidence.Constructions.Flock.Prover.{Phases,Reduce,Kinds,ReduceGraph,ReduceCheck,Commit,CommitCheck,CommitAccepts,Open,OpenCheck,OpenSteps,OpenEval,OpenAccepts})
 for m in "${modules[@]}"; do rule "$m"; done
 oleans=("${modules[@]//.//}")
 oleans=("${oleans[@]/%/.olean}")

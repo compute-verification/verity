@@ -41,90 +41,103 @@ def batched (weight more : Array F256) (b : F128) : Array F256 :=
 /-- A table's multilinear extension at z. -/
 def valueAt (g z : Array F128) : F128 :=
   let e := eqTable z
-  total g.size fun x => g[x]! * e[x]!
+  sumF g.size fun x => g[x]! * e[x]!
 
 /-- The weight of the sum a level's queries enforce. -/
 def rowWeight (cols : Nat) (positions : Array Nat) (alpha : Array F128) : Array F128 :=
   let ea := eqTable alpha
   let sv := svTable (cols + 1)
   let xs := positions.map fun p => novel sv p cols
-  (Array.range (2 ^ cols)).map fun c => total positions.size fun j => ea[j]! * (xs[j]!)[c]!
+  (Array.range (2 ^ cols)).map fun c => sumF positions.size fun j => ea[j]! * (xs[j]!)[c]!
 end Tables
 
 section Sending
-/-- The transcript after an action that only absorbs. -/
-def absorbed (x : TM Unit) (t : Transcript) : Transcript :=
-  match x t with
-  | .ok r => r.2
-  | .error _ => t
+variable {C : Type} (ch : Channel C)
 
-namespace Sent
-def put (x : TM Unit) (s : Sent) : Sent := { s with transcript := absorbed x s.transcript }
+/-- The opening's actions: the prover's, with the messages it has sent. -/
+abbrev OM (C : Type) := StateT Sent (StateT C V)
 
-def send (m : F256 × F256) (s : Sent) : Sent :=
-  put (absorbK m.2) (put (absorbK m.1) { s with messages := s.messages.push m })
-
-/-- An out-of-domain value. -/
-def value (y : F128) (s : Sent) : Sent := put (absorbF y) { s with oods := s.oods.push y }
-
-def cap (c : Array ByteArray) (s : Sent) : Sent := put (absorbBytes (c.foldl (· ++ ·) ByteArray.empty)) s
-
-/-- The one nonce the verifier accepts. -/
-def queryNonce (s : Sent) : Sent := put (pow 0) { s with queryNonces := s.queryNonces.push 0 }
-def consistencyNonce (s : Sent) : Sent := put (pow 0) { s with consistencyNonces := s.consistencyNonces.push 0 }
-def claimNonce (s : Sent) : Sent := put (pow 0) { s with claimNonces := s.claimNonces.push 0 }
+/-- An action on the transcript alone. -/
+def act {α : Type} (x : PM C α) : OM C α := fun s => do
+  let r ← x s.transcript
+  return (r.1,{ s with transcript := r.2 })
 
 /-- Send the framed bytes and take n coins of the live round. -/
-def draw (tape : Tape) (kind : UInt8) (n : Nat) (s : Sent) : Array F128 × Sent :=
-  let c := framed s.transcript kind n
-  if n = 0 then (#[],{ s with transcript := { s.transcript with pending := c } })
-  else
-    let coins := (Array.range n).map (tape s.transcript.k)
-    (coins,{ s with transcript := { s.transcript with pending := ByteArray.empty, k := s.transcript.k + 1, rounds := s.transcript.rounds.push ⟨n,ByteArray.empty,coins,some c⟩ } })
-end Sent
+def draw (kind : UInt8) (n : Nat) : OM C (Array F128) := act (squeeze ch kind n)
+
+def put (x : TM Unit) : OM C Unit := act (liftTM x)
+
+def sendMessage (m : F256 × F256) : OM C Unit := do
+  modify fun s => { s with messages := s.messages.push m }
+  put (absorbK m.1)
+  put (absorbK m.2)
+
+/-- An out-of-domain value. -/
+def sendValue (y : F128) : OM C Unit := do
+  modify fun s => { s with oods := s.oods.push y }
+  put (absorbF y)
+
+def sendCap (cap : Array ByteArray) : OM C Unit := put (absorbBytes (cap.foldl (· ++ ·) ByteArray.empty))
+
+/-- The one nonce the verifier accepts. -/
+def queryNonce : OM C Unit := do
+  modify fun s => { s with queryNonces := s.queryNonces.push 0 }
+  put (pow 0)
+
+def consistencyNonce : OM C Unit := do
+  modify fun s => { s with consistencyNonces := s.consistencyNonces.push 0 }
+  put (pow 0)
+
+def claimNonce : OM C Unit := do
+  modify fun s => { s with claimNonces := s.claimNonces.push 0 }
+  put (pow 0)
 end Sending
 
-/-- What the prover folds, and what it has sent. -/
+/-- What the prover folds together. -/
 structure Front where
   word : Array F256
   weight : Array F256
-  sent : Sent
 
-/-- One lane round: fold both tables at the live coin, split them after the
-    level's last round, and send the next round polynomial. -/
-def lane (tape : Tape) (last : Bool) (f : Front) : Front :=
-  let d := f.sent.draw tape 2 2
-  let r : F256 := ⟨d.1.getD 0 0,d.1.getD 1 0⟩
-  let word := if last then embedded (halves (fold r f.word)) else fold r f.word
-  let weight := if last then lifted (fold r f.weight) else fold r f.weight
-  ⟨word,weight,d.2.send (roundMessage word weight)⟩
+/-- The coin of a lane round. -/
+def coinOf (c : Array F128) : F256 := ⟨c.getD 0 0,c.getD 1 0⟩
+
+variable {C : Type} (ch : Channel C) (ms : MerkleScheme)
+
+/-- Both tables folded at the coin, and split after a level's last round. -/
+def foldWord (last : Bool) (c : Array F128) (w : Array F256) : Array F256 :=
+  if last then embedded (halves (fold (coinOf c) w)) else fold (coinOf c) w
+def foldWeight (last : Bool) (c : Array F128) (w : Array F256) : Array F256 :=
+  if last then lifted (fold (coinOf c) w) else fold (coinOf c) w
+
+/-- One lane round: draw the coin, fold, and send the next round polynomial. -/
+def lane (last : Bool) (f : Front) : OM C Front := do
+  let c ← draw ch 2 2
+  sendMessage (roundMessage (foldWord last c f.word) (foldWeight last c f.weight))
+  return ⟨foldWord last c f.word,foldWeight last c f.weight⟩
+
+def lanes (n : Nat) (last : Nat → Bool) (f : Front) : OM C Front := steps (fun j => lane ch (last j)) n f
+
+/-- Batch a claim of weight `more` on the table into the one kept, behind its message. -/
+def join (g : Array F128) (more : Array F256) (f : Front) : OM C Front := do
+  sendMessage (roundMessage (embedded g) more)
+  claimNonce
+  let b ← draw ch 1 1
+  return ⟨f.word,batched f.weight more (b.getD 0 0)⟩
 
 /-- One out-of-domain sample of a table, batched into the claim. -/
-def sampled (tape : Tape) (g : Array F128) (dim : Nat) (f : Front) : Front :=
-  let z := f.sent.draw tape 2 dim
-  let basis := embedded (eqTable z.1)
-  let b := (((z.2.value (valueAt g z.1)).send (roundMessage (embedded g) basis)).claimNonce).draw tape 1 1
-  ⟨f.word,batched f.weight basis (b.1.getD 0 0),b.2⟩
+def sampled (g : Array F128) (dim : Nat) (f : Front) : OM C Front := do
+  let z ← draw ch 2 dim
+  sendValue (valueAt g z)
+  join ch g (embedded (eqTable z)) f
 
-/-- What a level's queries leave: its openings, and the weight of the sum they enforce. -/
-structure Asked where
-  opened : LevelProof
-  weight : Array F128
-  sent : Sent
-
-variable (ms : MerkleScheme)
-
-def asked (tape : Tape) (lv : Level) (cm : Committed) (s : Sent) : Asked :=
-  let coins := s.queryNonce.draw tape 2 lv.q
-  let alpha := coins.2.consistencyNonce.draw tape 2 (Nat.log2 (lv.q - 1) + 1)
-  let ps := positions lv coins.1
-  ⟨openings ms cm (lv.d - lv.cap) (Verifier.queryCount lv) ps,rowWeight lv.cols ps alpha.1,alpha.2⟩
-
-/-- Batch the sum the queries enforce, on the next level's table. -/
-def joined (tape : Tape) (g v : Array F128) (f : Front) : Front :=
-  let more := lifted (embedded v)
-  let b := (f.sent.send (roundMessage (embedded g) more)).claimNonce.draw tape 1 1
-  ⟨f.word,batched f.weight more (b.1.getD 0 0),b.2⟩
+/-- A level's queries: its openings, and the weight of the sum they enforce. -/
+def asked (lv : Level) (cm : Committed) : OM C (LevelProof × Array F128) := do
+  queryNonce
+  let coins ← draw ch 2 lv.q
+  consistencyNonce
+  let alpha ← draw ch 2 (Nat.log2 (lv.q - 1) + 1)
+  return (openings ms cm (lv.d - lv.cap) (Verifier.queryCount lv) (positions lv coins),
+    rowWeight lv.cols (positions lv coins) alpha)
 
 /-- What a level passes up. -/
 structure Standing where
@@ -136,74 +149,72 @@ structure Standing where
 /-- A split word read back as the next level's table. -/
 def tableOf (word : Array F256) : Array F128 := word.map F256.c0
 
-/-- Level a + 1's commitment, of what level a's lane rounds leave. -/
-def nextOf (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (a : Nat) (s : Standing) : Committed :=
-  let lv := lvl sch (a + 1)
-  committed ms lv.cap lv.d (codeword lv (tableOf s.front.word)) salts[a + 1]!
+/-- The commitment to a level's table. -/
+def commitTo (lv : Level) (salts : Array ByteArray) (g : Array F128) : Committed :=
+  committed ms lv.cap lv.d (codeword lv g) salts
 
-/-- Its cap sent, and two out-of-domain samples of its table. -/
-def sampledOf (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array ByteArray)) (a : Nat) (s : Standing) :
-    Front :=
-  (List.range' 0 2).foldl (fun f _ => sampled tape (tableOf s.front.word) (remaining sch a) f)
-    { s.front with sent := s.front.sent.cap (nextOf ms sch salts a s).cap }
-
-def askedOf (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array ByteArray)) (a : Nat) (s : Standing) : Asked :=
-  asked ms tape (lvl sch a) s.held (sampledOf ms sch tape salts a s).sent
+variable (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray))
 
 /-- After level a's lane rounds: commit to the next table, sample it twice
-    out of the domain, and answer level a's queries. -/
-def rise (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array ByteArray)) (a : Nat) (s : Standing) : Standing :=
-  let q := askedOf ms sch tape salts a s
-  ⟨joined tape (tableOf s.front.word) q.weight { sampledOf ms sch tape salts a s with sent := q.sent },nextOf ms sch salts a s,
-    s.caps.push (nextOf ms sch salts a s).cap,s.proofs.push q.opened⟩
-
-def lanes (tape : Tape) (n : Nat) (last : Nat → Bool) (f : Front) : Front :=
-  (List.range' 0 n).foldl (fun f j => lane tape (last j) f) f
+    out of the domain, answer level a's queries and batch their sum. -/
+def rise (a : Nat) (s : Standing) : OM C Standing := do
+  let g := tableOf s.front.word
+  let cm := commitTo ms (lvl sch (a + 1)) salts[a + 1]! g
+  sendCap cm.cap
+  let f ← steps (fun _ => sampled ch g (remaining sch a)) 2 s.front
+  let q ← asked ch ms (lvl sch a) s.held
+  let f ← join ch g (lifted (embedded q.2)) f
+  return ⟨f,cm,s.caps.push cm.cap,s.proofs.push q.1⟩
 
 /-- Level i + 1, below the last. -/
-def level (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array ByteArray)) (i : Nat) (s : Standing) : Standing :=
-  rise ms sch tape salts (i + 1) { s with front := lanes tape 4 (fun j => j + 1 == 4) s.front }
+def level (i : Nat) (s : Standing) : OM C Standing := do
+  let f ← lanes ch 4 (fun j => j + 1 == 4) s.front
+  rise ch ms sch salts (i + 1) { s with front := f }
 
 /-- The last level sends the folded word itself. Its last message is of the
     word before any split. -/
-def lastLevel (lv : Level) (tape : Tape) (s : Standing) : FinalProof × Sent :=
-  let f := lanes tape 4 (fun _ => false) s.front
+def lastLevel (lv : Level) (s : Standing) : OM C FinalProof := do
+  let f ← lanes ch 4 (fun _ => false) s.front
   let yr := halves f.word
-  let q := asked ms tape lv s.held (yr.foldl (fun s x => s.put (absorbF x)) f.sent)
-  (⟨yr,q.opened.rows,q.opened.siblings,q.opened.salts⟩,(q.sent.claimNonce.draw tape 1 1).2)
+  put (yr.forM absorbF)
+  let q ← asked ch ms lv s.held
+  claimNonce
+  let _ ← draw ch 1 1
+  return ⟨yr,q.1.rows,q.1.siblings,q.1.salts⟩
 
 /-- The statement, and level 0's out-of-domain sample, which has no message. -/
-def begin_ (tape : Tape) (n : Nat) (T : F128) (cap : Array ByteArray) (g basis : Array F128) (t : Transcript) : Front :=
-  let s : Sent := { transcript := t }
-  let s := ((s.put (label "flock-ligerito-basis-f256-split-v0")).put (absorbF T)).cap cap
-  let z := s.draw tape 2 n
-  let b := (z.2.value (valueAt g z.1)).claimNonce.draw tape 1 1
-  let word := embedded g
-  let weight := batched (embedded basis) (embedded (eqTable z.1)) (b.1.getD 0 0)
-  ⟨word,weight,b.2.send (roundMessage word weight)⟩
+def begin_ (T : F128) (cap : Array ByteArray) (g basis : Array F128) : OM C Front := do
+  put (label "flock-ligerito-basis-f256-split-v0")
+  put (absorbF T)
+  sendCap cap
+  let z ← draw ch 2 sch.n
+  sendValue (valueAt g z)
+  claimNonce
+  let b ← draw ch 1 1
+  let f : Front := ⟨embedded g,batched (embedded basis) (embedded (eqTable z)) (b.getD 0 0)⟩
+  sendMessage (roundMessage f.word f.weight)
+  return f
 
-/-- Level 0's lanes and queries, then the levels below the last. -/
-def climbed (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array ByteArray)) (cm : Committed) (f : Front) : Standing :=
-  (List.range' 0 (sch.levels.size - 2)).foldl (fun s i => level ms sch tape salts i s)
-    (rise ms sch tape salts 0 ⟨lanes tape sch.k0 (fun j => j + 1 == sch.k0) f,cm,#[],#[]⟩)
-
-def proofOf (cm : Committed) (s : Standing) (last : FinalProof × Sent) : LigeritoProof where
-  initialCap := cm.cap
-  initialProof := s.proofs[0]!
-  recursiveCaps := s.caps
-  recursiveProofs := s.proofs.extract 1 s.proofs.size
-  finalProof := last.1
-  messages := last.2.messages
-  queryNonces := last.2.queryNonces
-  oodValues := last.2.oods
-  claimNonces := last.2.claimNonces
-  consistencyNonces := last.2.consistencyNonces
+def proofOf (cap : Array ByteArray) (caps : Array (Array ByteArray)) (proofs : Array LevelProof) (last : FinalProof)
+    (sent : Sent) : LigeritoProof where
+  initialCap := cap
+  initialProof := proofs[0]!
+  recursiveCaps := caps
+  recursiveProofs := proofs.extract 1 proofs.size
+  finalProof := last
+  messages := sent.messages
+  queryNonces := sent.queryNonces
+  oodValues := sent.oods
+  claimNonces := sent.claimNonces
+  consistencyNonces := sent.consistencyNonces
 
 /-- The whole opening of the table g, committed as cm, for the claim Σ g · basis = T. -/
-def opening (sch : _root_.Flock.Schedule) (tape : Tape) (salts : Array (Array ByteArray)) (T : F128) (cm : Committed)
-    (g basis : Array F128) (t : Transcript) : LigeritoProof × Transcript :=
-  let s := climbed ms sch tape salts cm (begin_ tape sch.n T cm.cap g basis t)
-  let last := lastLevel ms (lvl sch (sch.levels.size - 1)) tape s
-  (proofOf cm s last,last.2.transcript)
+def opening (T : F128) (cm : Committed) (g basis : Array F128) : OM C LigeritoProof := do
+  let f ← begin_ ch sch T cm.cap g basis
+  let f ← lanes ch sch.k0 (fun j => j + 1 == sch.k0) f
+  let s ← rise ch ms sch salts 0 ⟨f,cm,#[],#[]⟩
+  let s ← steps (level ch ms sch salts) (sch.levels.size - 2) s
+  let last ← lastLevel ch ms (lvl sch (sch.levels.size - 1)) s
+  return proofOf cm.cap s.caps s.proofs last (← get)
 
 end Verity.Flock.Argument.Prover
