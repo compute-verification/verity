@@ -5,6 +5,7 @@ import constructions.ForcedReads.Open
 import constructions.ForcedReads.Runs
 import constructions.ForcedReads.Valley
 import constructions.ForcedReads.Writers
+import constructions.ForcedReads.Young
 
 /-! # Forced memory reads
 
@@ -48,8 +49,11 @@ The run is P declared passes, each closed by its own sample coin, which opens t 
   - on the data (`fixed`): a decode of a credited pair returns the same over the family; a pair of
     `opens` not credited (young) may vary, counted by Y (the stacker with its decoded pair young is
     not short, `Toy.stacker_writer`; an honest device decoding a young pair is accepted, `youngHonest`);
-  - on the prover's form, not its computation (`YoungWriter`): at a young pair the writer's data are
-    K-bit words, and whether a write is the writer's does not vary with M.
+  - a restriction on what earlier passes put out (`YoungWriter`): at a young pair the writer's data are
+    K-bit words (`YoungData`), and whether a write is the writer's does not vary with M. The second
+    half holds of the run's writer (`youngWriter_of_run`); the first does not follow from the rules or
+    `Causal`: a writer whose young block's data is two credited encodings at once is accepted and
+    short (`Toy.wide_not_writer`, evaluated). A write that takes a K-bit block would remove it.
 - THE RULES (`under_rules`), ONE family: under both rules and `Causal` (`history_causal`), the memories
   given the words under keys no longer in use are whole on the credited and decoded pairs and give
   `fixed`, when the credited pairs and the decoded ones not credited are in use, and each credited
@@ -81,4 +85,4 @@ Open (`Open.lean`): `Region`, the count for a concrete codec and H, where work i
 calls against the true inverse (`decoded_true`: t calls name a hidden word on a share at most t/(q − t)).
 Proved, no longer open: H at earlier seeds (`headline_charged`) and decodes of young pairs (`headline`).
 Order: Codec, Protocol, Honest, Expiry, Sound, Count, Staged, Encoding, Digests, Scripted, Device, Rules,
-Seeds, Join, Writers, Passes, Headline, Runs, Earlier, Charged, Valley, Numbers, Instance, Open. -/
+Seeds, Join, Writers, Passes, Headline, Runs, Young, Earlier, Charged, Valley, Numbers, Instance, Open. -/
