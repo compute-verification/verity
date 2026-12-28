@@ -30,21 +30,6 @@ theorem steps_run (step : Nat → σ → StateT τ m σ) (n : Nat) (s : σ) (t :
     simp only [List.foldlM_cons,StateT.run_bind]
     exact bind_congr fun p => ih p.1 p.2
 
-omit [LawfulMonad m] in
-theorem steps_congr (n : Nat) (s : σ) (f g : Nat → σ → m σ) (same : ∀ i s, i < n → f i s = g i s) :
-    steps f n s = steps g n s := by
-  unfold steps
-  have : ∀ l : List Nat, (∀ i ∈ l, i < n) → ∀ s, l.foldlM (fun s i => f i s) s = l.foldlM (fun s i => g i s) s := by
-    intro l
-    induction l with
-    | nil => intros; rfl
-    | cons i l ih =>
-      intro below s
-      simp only [List.foldlM_cons]
-      rw [same i s (below i (by simp))]
-      exact bind_congr fun s => ih (fun i h => below i (by simp [h])) s
-  exact this _ (by simp) s
-
 /-- A fold whose states correspond under `f` step by step. -/
 theorem steps_map {ρ : Type} (f : σ → ρ) (n : Nat) (s : σ) (g : Nat → σ → m σ) (h : Nat → ρ → m ρ)
     (same : ∀ i s, h i (f s) = f <$> g i s) : steps h n (f s) = f <$> steps g n s := by
