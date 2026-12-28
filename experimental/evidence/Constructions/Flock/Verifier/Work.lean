@@ -121,7 +121,7 @@ theorem column_work (lay : _root_.Flock.Zk.PadLayout) (k : Nat) :
 theorem close_work (c : Closing v.Proof v.Value) (st : Setup) (sch : _root_.Flock.Schedule) :
     workOf (closeFlow v c st sch) =
       24 + (c.layout st sch).k0 + _root_.Flock.Zk.Q*(7 + 4*innerDepth (c.layout st sch)) := by
-  have lane : ∀ lay j, workOf (laneRoundFlow v lay j) = 1 := fun lay j => by simp only [laneRoundFlow,work_bind,work_ret]
+  have lane : ∀ lay j, workOf (maskedLaneFlow v lay j) = 1 := fun lay j => by simp only [maskedLaneFlow,work_bind,work_ret]
   simp only [closeFlow,split,work_bind,work_ret,work_rounds,work_same _ _ fun _ => column_work v _ _,
     work_same _ _ fun _ => lane _ _]
   omega

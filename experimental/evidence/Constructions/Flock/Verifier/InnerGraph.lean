@@ -41,17 +41,17 @@ def columnReads : QueryWire → Empty ⊕ InnerWire
   | _ => .inr .unit
 
 /-- Lane round j. -/
-def laneRoundFlow (lay : PadLayout) (j : Nat) : Flow (Kind.type v) InnerWire Unit :=
+def maskedLaneFlow (lay : PadLayout) (j : Nat) : Flow (Kind.type v) InnerWire Unit :=
   Flow.bind .lane (.ternary "lane round" .proof .opened .lane .lane
     fun (p : v.Proof) (o : L0Rec × Transcript) (claim : Lin2) =>
-      pure (laneRound lay j (v.inner p).ligerito.messages[j]! o.1.challenges[j]! claim)) #v[.proof,.opened,.lane] <|
+      pure (maskedLaneRound lay j (v.inner p).ligerito.messages[j]! o.1.challenges[j]! claim)) #v[.proof,.opened,.lane] <|
   .ret fun _ => .lane
 
-def laneReads : InnerWire → Unit ⊕ InnerWire
+def maskedLaneReads : InnerWire → Unit ⊕ InnerWire
   | .lane => .inl ()
   | w => .inr w
 
-def laneLeaves : InnerWire → Option Unit
+def maskedLaneLeaves : InnerWire → Option Unit
   | .lane => some ()
   | _ => none
 
@@ -60,12 +60,12 @@ def closeFlow (c : Closing v.Proof v.Value) (st : Setup) (sch : _root_.Flock.Sch
     Flow (Kind.type v) InnerWire Unit :=
   let lay := c.layout st sch
   Flow.bind .unit (.binary "lane record" .proof .opened .unit fun (p : v.Proof) (o : L0Rec × Transcript) =>
-    laneShape lay o.1 (v.inner p).ligerito) #v[.proof,.opened] <|
+    maskedLaneShape lay o.1 (v.inner p).ligerito) #v[.proof,.opened] <|
   Flow.bind .lane (.binary "lane claim" .proof .opened .lane fun (p : v.Proof) (o : L0Rec × Transcript) =>
-    pure (laneClaim lay o.1 (v.inner p).ligerito)) #v[.proof,.opened] <|
-  Flow.rounds (n := lay.k0) (fun j => laneRoundFlow v lay j.val) laneReads (fun _ => .lane) laneLeaves <|
+    pure (maskedLaneClaim lay o.1 (v.inner p).ligerito)) #v[.proof,.opened] <|
+  Flow.rounds (n := lay.k0) (fun j => maskedLaneFlow v lay j.val) maskedLaneReads (fun _ => .lane) maskedLaneLeaves <|
   Flow.bind .forms (.ternary "lane end" .proof .opened .lane .forms
-    fun (p : v.Proof) (o : L0Rec × Transcript) (claim : Lin2) => pure (laneEnd lay o.1 (c.level0 p) claim))
+    fun (p : v.Proof) (o : L0Rec × Transcript) (claim : Lin2) => pure (maskedLaneEnd lay o.1 (c.level0 p) claim))
     #v[.proof,.opened,.lane] <|
   Flow.bind .forms (.ternary "constraints" .proof .reduced .forms .forms
     fun (p : v.Proof) (r : Reduced v.Value) (lanes : Array (String × Lin)) => pure (c.constraints st sch p r ++ lanes))
@@ -133,12 +133,12 @@ theorem closeFlow_eval (c : Closing v.Proof v.Value) (closing : v.closing = some
   evaluate [closeFlow,split,hp,hr,ho,ht,StateT.run_bind,steps_run,lift_run]
   refine bind_congr fun _ => ?_
   rw [Flow.eval_rounds (truth v) (fun (claim : Lin2) (_ : Unit) => (⟨.lane,claim⟩ : Val (Kind.type v)))
-    (fun j claim => pure (laneRound (c.layout st sch) j (v.inner p).ligerito.messages[j]! o.1.challenges[j]! claim))
-    _ _ _ _ _ _ (laneClaim (c.layout st sch) o.1 (v.inner p).ligerito) (by rfl)
+    (fun j claim => pure (maskedLaneRound (c.layout st sch) j (v.inner p).ligerito.messages[j]! o.1.challenges[j]! claim))
+    _ _ _ _ _ _ (maskedLaneClaim (c.layout st sch) o.1 (v.inner p).ligerito) (by rfl)
     (fun j claim => by
-      evaluate [laneRoundFlow,laneReads,Sum.elim_inl,Sum.elim_inr,hp,ho]
+      evaluate [maskedLaneFlow,maskedLaneReads,Sum.elim_inl,Sum.elim_inr,hp,ho]
       rfl)]
-  evaluate [laneLeaves,split,hp,hr,ho,ht,StateT.run_bind,steps_run,lift_run]
+  evaluate [maskedLaneLeaves,split,hp,hr,ho,ht,StateT.run_bind,steps_run,lift_run]
   refine bind_congr fun _ => bind_congr fun _ => bind_congr fun eps => bind_congr fun gammas => bind_congr fun beta =>
     bind_congr fun _ => bind_congr fun ws => bind_congr fun _ => bind_congr fun _ => ?_
   let step : Nat → Unit → V Unit := fun k _ => columnCheck (c.layout st sch) (c.inner p) beta.1 (columns (c.layout st sch) ws.1) k

@@ -44,7 +44,7 @@ theorem ending_even {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest 
   unfold ending
   split
   · rfl
-  · arms [closeFlow,laneRoundFlow,columnFlow,pathFlow,level_even]
+  · arms [closeFlow,maskedLaneFlow,columnFlow,pathFlow,level_even]
 
 theorem rep_even (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     Even (rep v links spec st sch r) := by
@@ -108,7 +108,7 @@ def maskedSize (m kLog links : Nat) : Option Size :=
 -- tree keeps its depth, 12 at these sizes, and each link 20.
 #guard [22,25,28].map (fun m => (plainSize m 6 0).map Size.decision) = [some 18246,some 29704,some 50678]
 -- Masked Flock has no schedule below m = 25.
-#guard [22,25,28].map (fun m => (maskedSize m 6 0).map Size.decision) = [none,some 52046,some 70636]
+#guard [22,25,28].map (fun m => (maskedSize m 6 0).map Size.decision) = [none,some 52064,some 70650]
 #guard [25,28].all fun m => (List.range' 6 18).all fun kLog => [0,3].all fun links =>
   (maskedSize m kLog links).any fun z => z.inner.map (·.2) = some 12 ∧
     some (z.decision - 12*(kLog - 6) - 20*links) = (maskedSize m 6 0).map Size.decision
