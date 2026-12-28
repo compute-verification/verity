@@ -80,7 +80,7 @@ theorem KnowledgeSound.map {relation : Statement → Witness → Prop}
     whose transcript, read through `f`, is the first execution's against
     the prover `φ P`, and which accepts when that one does. The extractor
     reads its reruns through `f`. -/
-theorem KnowledgeSound.execution {Prover' : Type u} {Transcript' : Type}
+theorem KnowledgeSound.execution.{v} {Prover' : Type v} {Transcript' : Type}
     {relation : Statement → Witness → Prop} {verifier : Coins → Verifier}
     {run : Prover → Verifier → Statement → Transcript} {accepts : Statement → Transcript → Prop}
     {efficient : (Statement → Seed → Extractor Coins Transcript Witness) → Prop}
