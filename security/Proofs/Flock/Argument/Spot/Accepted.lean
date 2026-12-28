@@ -53,6 +53,31 @@ theorem accepted_of_replay (o : Verity.Flock.Argument.Ops) (s : Setting) (widths
 
 variable {A R B Wit : Type} {n : ℕ}
 
+/-- **The requests of a pair of challenges that selects one child.** If the declaration's design is the table `s`, the
+challenge messages decode to `a` and `r`, and those select the one child `j`, the requests Core prepares are the one
+request encoded for `j`. -/
+theorem requests_single {s : SPOT.Table A R B}
+    {design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)}
+    {decode₁ : Message → Option A} {decode₂ : Message → Option R}
+    {encode : Message → Message → A → B → ℕ → Option Message}
+    {d x t y : Message} {a : A} {r : R} {j : s.Child}
+    (fixed : design d = some s.sampler) (first_read : decode₁ x = some a) (second_read : decode₂ y = some r)
+    (single : s.selected (a, r) = [j]) {qs : List Message}
+    (asked : spotRequests design decode₁ decode₂ encode none d x t y = some qs) :
+    ∃ q, encode d t a j.1 j.2.val = some q ∧ qs = [q] := by
+  simp only [spotRequests, fixed, SPOT.Table.sampler, first_read, second_read] at asked
+  change (s.design.statements a r (fun b k => encode d t a b k.val)).bind (packStatements none) = some qs at asked
+  obtain ⟨ms, made, packed⟩ := Option.bind_eq_some_iff.mp asked
+  cases packed
+  have listed : s.design.statements a r (fun b k => encode d t a b k.val) =
+      (encode d t a j.1 j.2.val).bind fun q => some [q] := by
+    simp only [SPOT.SamplingDesign.statements, SPOT.Table.design, single]
+    cases encoded : encode d t a j.1 j.2.val <;> simp [encoded]
+  rw [listed] at made
+  obtain ⟨q, encoded, same⟩ := Option.bind_eq_some_iff.mp made
+  cases same
+  exact ⟨q, encoded, rfl⟩
+
 /-- **ONE transcript: an accepted replay of Core's SPOT that selects one child runs its request first.** If Core's
 replay of `spot` (no batching) returns the verdict one, the declaration's design is the table `s`, the two challenge
 messages decode to `a` and `r`, and those select the one child `j`, then the request of `j` was encoded as some `q`,
@@ -72,17 +97,7 @@ theorem spot_single {p v : Rounds.Party} {I : Rounds.Inputs} {s : SPOT.Table A R
       encode d t a j.1 j.2.val = some q ∧
         (replay (argument ⟨0, pos⟩) (fun _ => q)).run ts = some (fun _ => [true], rest) := by
   obtain ⟨qs, asked, fits, cut, start, -, steps⟩ := spot_calls yes
-  simp only [spotRequests, fixed, SPOT.Table.sampler, first_read, second_read] at asked
-  change (s.design.statements a r (fun b k => encode d t a b k.val)).bind (packStatements none) = some qs at asked
-  obtain ⟨ms, made, packed⟩ := Option.bind_eq_some_iff.mp asked
-  cases packed
-  have listed : s.design.statements a r (fun b k => encode d t a b k.val) =
-      (encode d t a j.1 j.2.val).bind fun q => some [q] := by
-    simp only [SPOT.SamplingDesign.statements, SPOT.Table.design, single]
-    cases encoded : encode d t a j.1 j.2.val <;> simp [encoded]
-  rw [listed] at made
-  obtain ⟨q, encoded, same⟩ := Option.bind_eq_some_iff.mp made
-  cases same
+  obtain ⟨q, encoded, rfl⟩ := requests_single fixed first_read second_read single asked
   have pos : 0 < n := fits
   have step := steps ⟨0, pos⟩
   simp only [List.getElem?_cons_zero] at step
