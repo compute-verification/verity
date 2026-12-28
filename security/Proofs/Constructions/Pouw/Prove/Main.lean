@@ -5,7 +5,7 @@ import Proofs.Constructions.Pouw.Prove.Play
 
 The deployed check evaluated on the prover's bytes, not a kernel proof. From `security/Proofs`:
 
-    lake exe pearl-prove K DRAWS [graph] [record] [wrong] [challenge=HEX]
+    lake exe pearl-prove K DRAWS [graph] [record] [wrong] [challenge=HEX] [m=ROWS] [n=COLUMNS]
 
 K is the call's depth: 1,024 or more, or 256, the one lesser depth the served scheme takes.
 -/
@@ -43,11 +43,18 @@ def main (args : List String) : IO Unit := do
     | none => challenge
   let draws := (args[1]?.bind (·.toNat?)).getD 1
   let d : Declared := { draws }
-  let one ← timed "workload" fun _ => workload 16 k 64
+  let size (name : String) (otherwise : Nat) : Nat :=
+    ((args.find? (·.startsWith (name ++ "="))).bind fun a => (a.splitOn "=")[1]?.bind (·.toNat?)).getD otherwise
+  let m := size "m" 16
+  let n := size "n" 64
+  let one ← timed "workload" fun _ => workload m k n
   let ticket ← timed "commit" fun _ => commit d one tapes challenge
   let evidence ← timed "open" fun _ => open_ d one tapes challenge (source 0)
   IO.println s!"ticket {ticket.size} bytes, openings {evidence.size} bytes"
-  say "honest, m = 16, n = 64" (← timed "check" fun _ => verdict d challenge ticket (source 0) evidence)
+  let honest ← timed "check" fun _ => verdict d challenge ticket (source 0) evidence
+  say s!"honest, m = {m}, n = {n}" honest
+  IO.println s!"{(honest.plan.map fun pl => (pl.passes.map (·.tileCount)).sum).getD 0} tiles, {draws} samples, {
+    (honest.plan.map (·.todo.length)).getD 0} tiles opened, epsilon {(honest.work.map (·.epsilon)).getD 0}"
   if args.contains "graph" then
     let out ← timed "graph" fun _ => .ok (played d ⟨one, tapes⟩ challenge (source 0))
     IO.println s!"graph's output: {out}"
