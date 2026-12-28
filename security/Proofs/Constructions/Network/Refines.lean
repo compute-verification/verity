@@ -1,4 +1,5 @@
 import constructions.Network.Protocol
+import constructions.Network.Count
 import Proofs.Constructions.Network.Verifier
 
 /-!
@@ -7,7 +8,8 @@ import Proofs.Constructions.Network.Verifier
 The library (`experimental/constructions/Network`) states the period check over a `Scheme` of primitives. Here the scheme
 is the deployed one (`deployed`: LMS over the certificate message, the cells head's tagged SHA-512, the rows' frame-v3
 domain, one-stage's registration digest) and the messages are the deployed check's values, read by `params`,
-`declaration`, `report` and `answers`. `refines`: where the deployed check accepts, the library's accepts.
+`declaration`, `phase` and `answers`. `refines`: where the deployed check accepts, the library's accepts. `published_K`:
+the `K` it then publishes is the library's `K` of the cells' caps, the period's start and each scan's terms.
 
 The converse does not hold. The deployed check also refuses on clauses the library does not carry: the scan's Program
 (`NetworkVerifier.ScanOk.named "program"`), the rows registrations' format fields and their signer's listing, the certificates' key
@@ -297,6 +299,40 @@ theorem refines {pub : Public} {prof : Profile} (hform : p.form = .rows s sd sca
     obtain ⟨f, hf⟩ := findingOf_none (has _ (Array.mem_of_getElem? (auditChecks_getElem?
       (Array.getElem?_eq_getElem lt) hreg' hx')))
     exact ⟨f, by simpa using auditCheck_facts hf⟩
+
+/-! ## The published count -/
+
+/-- A scan's terms in the library: the deployed ones with the counts whose logarithms those are, the sets of incorrect
+proof blocks and the jitter patterns. The triple is the scan's facts, its tied audits' free inputs and the entry bits. -/
+def termsOf (scan : Scan) (jitter : ℕ) (x : Facts × ℕ × ℕ) : _root_.Constructions.Network.Terms :=
+  ⟨scan.free + x.2.1, atMost x.1.units x.1.wrong, x.1.wrong * max scan.ingress scan.egress, jitter ^ scan.steps, x.2.2⟩
+
+theorem rowsTerms_K (facts : Array Facts) (scan : Scan) (scans : Array (Facts × ℕ × ℕ)) (cells : Array ℕ)
+    (jitter windows : ℕ) (charged : Array Facts) (start : ℕ) :
+    (rowsTerms facts scan scans cells jitter windows charged start).units =
+        scans.map (fun x => scan.terms x.1 x.2.1 x.2.2 jitter) ∧
+      (rowsTerms facts scan scans cells jitter windows charged start).K = _root_.Constructions.Network.K cells.toList start (scans.toList.map (termsOf scan jitter)) := by
+  refine ⟨rfl, ?_⟩
+  have sum : ∀ xs : Array ℕ, xs.foldl (· + ·) 0 = xs.toList.sum := fun xs => by
+    rw [← Array.foldl_toList, List.sum_eq_foldl]
+  simp only [Public.K, rowsTerms, capsTerm, sum, _root_.Constructions.Network.K, _root_.Constructions.Network.capsTerm,
+    Array.toList_map, List.map_map]
+  rfl
+
+/-- **The `K` an accepted period publishes is the library's**, of the cells' caps, the scan's start where the period is
+not the run's first, and one scan's terms for each unit it publishes. -/
+theorem published_K {pub : Public} {prof : Profile} (hform : p.form = .rows s sd scan)
+    (h : periodCheck p c e = .accept pub prof) :
+    ∃ scans : Array (Facts × ℕ × ℕ), pub.units = scans.map (fun x => scan.terms x.1 x.2.1 x.2.2 p.jitter) ∧
+      pub.K = _root_.Constructions.Network.K p.cells.toList (if p.first = 0 then 0 else scan.start)
+        (scans.toList.map (termsOf scan p.jitter)) := by
+  replace h : check p c e = .accept pub prof := h
+  unfold check at h
+  simp only [hform] at h
+  repeat' split at h
+  all_goals cases h
+  exact ⟨_, rowsTerms_K ((auditChecks p c e).filterMap (·.toOption)) scan _ p.cells p.jitter p.windows
+    ((Array.range (auditChecks p c e).size).filterMap (chargedOf p c (auditChecks p c e))) _⟩
 
 end Refines
 
