@@ -308,6 +308,22 @@ theorem commitment_before_later_coins (S : Scheme) (events : List Event) (σ : S
   rw [first,List.take_length_add_append,later,List.count_append,List.count_append]
   simp
 
+/-- **Under both rules, a credited block's commitment is fixed before every key in use.** For a
+    sequence whose times do not decrease, at any moment up to the horizon: the write that committed a
+    credited block x's data and the write or re-key that drew block y's key in use are events a and b
+    of the sequence, and in the run of any strategy the log up to and including x's commitment does
+    not vary with y's key (the first coin of event b) or any later coin. Over the executions of one
+    strategy; no assumption. -/
+theorem credited_commitment_before_key (S : Scheme) (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1)
+    (σ : Strategy) {P T t x y d k : Nat} (r1 : KeysExpire es P T) (le : t ≤ T) (credited : Credited P es x t)
+    (mem : y ∈ blocks es) (dx : dataTime es x t = some d) (ky : keyTime es y t = some k) :
+    ∃ a b : Nat, es[a]? = some (d,Event.write x) ∧
+      (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) ∧
+      (fun (ω : Nat → Nat) (i : Fin ((before (es.map (·.2)) b).count false)) => ω i) ⟶[∞,0]
+        (fun ω => logAt S (es.map (·.2)) σ ω ((before (es.map (·.2)) a).length + 1)) := by
+  obtain ⟨a,b,ab,ha,hb⟩ := write_before_key sorted dx ky (data_before_keys r1 le x credited y mem d k dx ky)
+  exact ⟨a,b,ha,hb,commitment_before_later_coins S _ σ a b x ab (by simp [List.getElem?_map,ha])⟩
+
 /-! Q1. A read alone. -/
 
 /-- **A digest fixed before the read's seed passes for few seeds.** Everything else in a read's

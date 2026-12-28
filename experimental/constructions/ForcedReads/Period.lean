@@ -70,6 +70,33 @@ theorem period_at_least (n rekeys work E P a b : Nat) (pos : 0 < n) (all : n ≤
   have : E ≤ work := Nat.le_of_mul_le_mul_left (by rwa [Nat.mul_comm work n] at this) pos
   exact Nat.le_trans (Nat.mul_le_mul_right b this) budget
 
+/-- The block an event draws a key for. -/
+def keyOf : Event → Option Nat
+  | .write j | .rekey j => some j
+  | .read => none
+
+/-- **R1 gives the re-keys.** If the keys expire up to t + P and every block was written by t, the
+    writes and re-keys at times in (t, t + P] number at least the blocks: `period_at_least`'s `all`. -/
+theorem rekeys_of_keys_expire {es : Timed} {P T t : Nat} (r1 : KeysExpire es P T) (le : t + P ≤ T)
+    (written : ∀ j ∈ blocks es, ∃ d, dataTime es j t = some d) :
+    (distinct (blocks es)).length ≤
+      (es.filterMap fun e => if t < e.1 ∧ e.1 ≤ t + P then keyOf e.2 else none).length := by
+  refine length_le_of_subset (nodup_distinct _) fun j m => ?_
+  have mem := mem_distinct.mp m
+  obtain ⟨d,dj⟩ := written j mem
+  obtain ⟨k,e,in_,is,lo,hi⟩ := rekeyed_within r1 le mem dj
+  refine List.mem_filterMap.mpr ⟨(k,e),in_,?_⟩
+  rcases is with rfl | rfl <;> simp [keyOf,lo,hi]
+
+/-- **An honest prover meets R1 only if P ≥ E/g**: with every block written by t and the keys expiring
+    up to t + P, the re-keys of that window cost at least an encode of all memory. -/
+theorem keys_expire_needs_period {es : Timed} {P T t : Nat} (r1 : KeysExpire es P T) (le : t + P ≤ T)
+    (written : ∀ j ∈ blocks es, ∃ d, dataTime es j t = some d) (work E a b : Nat)
+    (pos : 0 < (distinct (blocks es)).length)
+    (cost : (es.filterMap fun e => if t < e.1 ∧ e.1 ≤ t + P then keyOf e.2 else none).length * E ≤
+      work * (distinct (blocks es)).length) (budget : work * b ≤ a * P) : E * b ≤ a * P :=
+  period_at_least _ _ work E P a b pos (rekeys_of_keys_expire r1 le written) cost budget
+
 /-- **The period statement.** Memory of n blocks, of which `young` are not credited; a pass reads each
     credited block once on a chip of c. The blocks not forced through memory traffic number at most
     encodes + young + c, where encodes/n ≤ β·T/E and young/n ≤ s·y as hypotheses give them. One

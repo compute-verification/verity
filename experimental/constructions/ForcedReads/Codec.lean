@@ -95,7 +95,7 @@ def sloth (r : Nat) : Codec Nat Nat Nat where
     unfold p; omega
 
 /-- A stand-in for H in runs. It is no hash. -/
-def hash (s E : Nat) : Nat := (s * 2654435761 + E * 40503 + 1) % 4294967291
+def hash (s E : Nat) : Nat := (s + E * 40503 + 1) % 65521
 
 /-- A stand-in for the commitment in runs: binding for salts below 2^16, and not hiding. -/
 def commit (B salt : Nat) : Nat := B * 65536 + salt % 65536

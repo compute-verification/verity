@@ -107,4 +107,36 @@ def readsOf (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat
 #guard readsOf Toy.scheme Toy.events (honestStrategy Toy.scheme Toy.events Toy.plan) Toy.coin = some [0,1,0]
 #guard credit 1 [[0,1,0]] = 1
 
+private theorem count_le_one {α : Type} [DecidableEq α] (f : Nat → α) (h : α) : ∀ (l : List Nat), l.Nodup →
+    (∀ a ∈ l, ∀ b ∈ l, f a = f b → a = b) → l.countP (fun s => f s = h) ≤ 1
+  | [], _, _ => by simp
+  | a :: l, nodup, inj => by
+    obtain ⟨fresh,nodup⟩ := List.nodup_cons.mp nodup
+    have ih := count_le_one f h l nodup fun x mx y my => inj x (List.mem_cons_of_mem _ mx) y (List.mem_cons_of_mem _ my)
+    rw [List.countP_cons]
+    by_cases hit : f a = h
+    · have none : l.countP (fun s => f s = h) = 0 := by
+        rw [List.countP_eq_zero]
+        intro b mb eq
+        simp only [decide_eq_true_eq] at eq
+        exact fresh (inj a List.mem_cons_self b (List.mem_cons_of_mem _ mb) (hit.trans eq.symm) ▸ mb)
+      simp [none,hit]
+    · simp [hit]; omega
+
+/-- The toy H sends the 251 seeds below p to distinct digests, for every encoding. -/
+theorem Toy.hash_spread (E h : Nat) : (List.range Toy.p).countP (fun s => Toy.hash s E = h) ≤ 1 :=
+  count_le_one (fun s => Toy.hash s E) h _ List.nodup_range fun a ma b mb eq => by
+    have la := List.mem_range.mp ma
+    have lb := List.mem_range.mp mb
+    unfold Toy.hash at eq
+    generalize E * 40503 + 1 = c at eq
+    unfold Toy.p at la lb
+    omega
+
+/-- `digest_before_seed` for the toy: a digest fixed before the seed passes for at most one of the
+    251 seeds. -/
+theorem Toy.digest_fixed (r : Read) (B salt h : Nat) :
+    (List.range Toy.p).countP (fun s => decide (({r with seed := s, digest := h} : Read).Holds Toy.scheme B salt)) ≤ 1 :=
+  Verity.ForcedReads.digest_before_seed Toy.scheme _ 1 Toy.hash_spread r B salt h
+
 end Verity.ForcedReads

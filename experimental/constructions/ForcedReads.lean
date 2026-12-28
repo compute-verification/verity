@@ -13,8 +13,9 @@ E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s
   every later event (`commitment_before_later_coins`); a read's index, and with it the block's
   commitment and key in use, before the read's seed; the digest only after it.
 - Under both resealing rules, at every moment every credited block's data was committed before every
-  key in use was drawn (`data_before_keys`); without either rule a sequence violates it
-  (`without_keys_expire`, `without_new_data_waits`), and the stacking run is accepted (`Toy.stacker`).
+  key in use was drawn (`data_before_keys`), and in the run of any strategy its commitment is fixed
+  before that key's coin (`credited_commitment_before_key`). Without either rule a sequence violates
+  it (`without_keys_expire`, `without_new_data_waits`), and the stacking run is accepted (`Toy.stacker`).
 - After a block's key the prover can still choose: which blocks to read and when, the data of every
   later write (which can be an encoding it has seen: stacking), and what it retains. After a read's
   seed it can still compute anything; nothing here limits that computation.
@@ -55,7 +56,7 @@ E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s
 A developer declares the events and the chip's capacity c. The period statement (`period`): of n
 blocks of memory, read once a pass, those not forced through memory traffic number at most
 encodes + young + c, with encodes/n ≤ β·T/E (`encodes_share`) and young/n ≤ s·y; y = min(1, P/L) for
-data that lives exactly L (`young_ages`), and P ≥ E/g (`period_at_least`). ONE execution of a policy.
+data that lives exactly L (`young_ages`), and P ≥ E/g from R1 (`keys_expire_needs_period`). ONE execution of a policy.
 Hypotheses by kind: Credit's model and the cheater's compute share β are hardware hypotheses; that a
 load which is not traffic costs an encode is `Region` at no retained space, a `Prop` still to be
 proved, used across a period; s, y and L are the workload's. The note's formula is this bound's value
