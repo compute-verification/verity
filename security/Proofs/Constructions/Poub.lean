@@ -14,6 +14,7 @@ import Proofs.Constructions.Poub.Witness
 import Proofs.Constructions.Poub.Graph
 import Proofs.Constructions.Poub.Strategy
 import Proofs.Constructions.Poub.Example
+import Proofs.Constructions.Poub.Play
 
 /-!
 # PoUB, proof of useful bandwidth

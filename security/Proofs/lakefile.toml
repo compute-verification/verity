@@ -69,7 +69,7 @@ globs = ["evidence.Constructions.Flock.Statement", "evidence.Constructions.Flock
   "evidence.Constructions.Flock.Inlined",
   # the numbered reference run and the bridge from graph execution to it, which only proofs read
   "evidence.Reference.Round", "evidence.Reference.Schedule", "evidence.Proofs.Reference.Schedule",
-  "evidence.Proofs.Reference.Interact", "evidence.Proofs.Reference.Bridge",
+  "evidence.Proofs.Reference.Interact", "evidence.Proofs.Reference.Bridge", "evidence.Proofs.Reference.Play",
   "evidence.Reference.Flock.Rounds", "evidence.Reference.Flock.Session", "evidence.Reference.Flock.Spot"]
 
 [[lean_lib]]
@@ -89,7 +89,7 @@ roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "
   "Proofs.Flock.Argument.Masked.Final.L0",
   "Proofs.Flock.Argument.Masked.Final.Pads",
   "Proofs.Flock.Argument.Masked.Shvzk",
-  "Proofs.Constructions", "Proofs.Constructions.Merkle", "Proofs.Constructions.Policy", "Proofs.Constructions.Registration", "Proofs.Constructions.Pous", "Proofs.Constructions.Pouw", "Proofs.Constructions.Poub", "Proofs.Constructions.Poub.Graph", "Proofs.Constructions.Poub.Strategy", "Proofs.Constructions.Poub.Example", "Proofs.Constructions.Network", "Proofs.Constructions.Wipe",
+  "Proofs.Constructions", "Proofs.Constructions.Merkle", "Proofs.Constructions.Policy", "Proofs.Constructions.Registration", "Proofs.Constructions.Pous", "Proofs.Constructions.Pouw", "Proofs.Constructions.Poub", "Proofs.Constructions.Poub.Graph", "Proofs.Constructions.Poub.Strategy", "Proofs.Constructions.Poub.Example", "Proofs.Constructions.Poub.Play", "Proofs.Constructions.Network", "Proofs.Constructions.Wipe",
   "Proofs.ResourceAccounting", "Proofs.Poub", "Proofs.Compose", "Proofs.Registration",
   "Proofs.Hash", "Proofs.Spot", "Proofs.WeightSecurity", "Proofs.Model", "Proofs.System",
   "Proofs.Flock.SpotFlock.AddressFacts.Row", "Proofs.Flock.SpotFlock.AddressFacts.RowRead",
