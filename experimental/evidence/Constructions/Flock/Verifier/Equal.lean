@@ -14,7 +14,8 @@ variable (v : Variant)
 /-- The work of one repetition, as Core lists a graph's operations. -/
 theorem rep_names (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     Flow.names (rep v links spec st sch r) =
-      ["stream","link claims","decode","admit","start"] ++ Flow.names (sumcheckFlow v (v.held st sch.1) (v.reducing st)) ++
+      ["stream","link claims","proof file"] ++ Flow.names (decodeFlow v (shapeOf v st sch.1 links)) ++
+      ["admit","start"] ++ Flow.names (sumcheckFlow v (v.held st sch.1) (v.reducing st)) ++
       ["claims"] ++ Flow.names (ringSwitchFlow v (2 + links)) ++ Flow.names (openingFlow v st.merkle sch r) ++ ["transcript"] ++
       (match v.closing with | none => [] | some c => Flow.names (closeFlow v c st sch.1)) ++ ["consumed","root"] := by
   have last : ∀ {O : Type} (rest : Flow (Kind.type v) RepWire O), Flow.names (ending v st sch.1 rest) =
@@ -32,7 +33,7 @@ def repCheck (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × N
     (sess : RunRecord) (files : Array ByteArray) : V ByteArray := do
   let stream ← streamOf spec r sess
   let extras ← st.extra sess.points
-  let p ← v.decode (shapeOf v st sch.1 extras) files[r]!
+  let p ← v.decode (shapeOf v st sch.1 extras.size) files[r]!
   v.admit st sch.1 p
   let red ← (sumchecks (v.held st sch.1) (v.reducing st) (v.pads p) (v.inner p)).run (startOf spec r stream)
   let sw ← (ringSwitch st.m (sumcheckClaims v st p red.1 ++ extras) (v.inner p).ringSwitches).run red.2
@@ -73,7 +74,10 @@ theorem rep_eval (links : Nat) (spec : SessionSpec) (st : Setup)
     Flow.eval (truth v) (rep v links spec st sch r) x =
       (fun cap _ => (⟨.bytes,cap⟩ : Val (Kind.type v))) <$> repCheck v spec st sch r sess files := by
   evaluate [rep,repCheck,Flow.eval_sub,hs,hf]
-  refine bind_congr fun stream => bind_congr_ok fun extras linked => bind_congr fun p => bind_congr fun _ => ?_
+  refine bind_congr fun stream => bind_congr_ok fun extras linked => ?_
+  rw [decode_flow v _ files[r]! _ (by rfl),count extras linked]
+  evaluate [onto,hs,Flow.eval_sub]
+  refine bind_congr fun p => bind_congr fun _ => ?_
   rw [sumcheckFlow_eval v (truth v) _ _ p (startOf spec r stream) _ rfl rfl]
   evaluate [Flow.eval_sub,hs,sumcheckLeaves,settled]
   refine bind_congr fun red => ?_
@@ -102,20 +106,26 @@ def sessionCheck (spec : SessionSpec) (st : Setup) (record : String) (proofs : A
   let c1 ← repCheck v spec st sch 1 sess proofs
   sameCap spec c0 c1
 
-theorem session_eval {O : Type} (links : Nat) (spec : SessionSpec) (st : Setup)
+theorem session_eval {O : Type} (plan : List Nat) (links : Nat) (spec : SessionSpec) (st : Setup)
     (record : String) (proofs : Array ByteArray) (rest : Flow (Kind.type v) Wire O)
     (k : V (O → Val (Kind.type v))) (x : Wire → Val (Kind.type v))
     (hr : x .record = ⟨.text,record⟩) (hp : x .proofs = ⟨.files,proofs⟩)
     (count : ∀ sess, Record.decode spec record = .ok sess → ∀ e, st.extra sess.points = .ok e → e.size = links)
     (after : ∀ y, y .record = ⟨.text,record⟩ → Flow.eval (truth v) rest y = k) :
-    Flow.eval (truth v) (session v links spec st rest) x = sessionCheck v spec st record proofs >>= fun _ => k := by
+    Flow.eval (truth v) (session v plan links spec st rest) x = sessionCheck v spec st record proofs >>= fun _ => k := by
   unfold session sessionCheck
   cases h : v.schedule st with
   | error e =>
-    evaluate [hr,error_bind]
+    evaluate []
+    refine bind_congr fun _ => bind_congr fun _ => ?_
+    rw [Flow.eval_sub,record_flow v spec plan record _ (by exact hr)]
+    evaluate [onto,error_bind]
   | ok sch =>
-    evaluate [Flow.eval_loop,hr,hp,ok_bind]
-    refine bind_congr fun _ => bind_congr fun _ => bind_congr_ok fun sess read => bind_congr fun _ => bind_congr fun _ =>
+    evaluate []
+    refine bind_congr fun _ => bind_congr fun _ => ?_
+    rw [Flow.eval_sub,record_flow v spec plan record _ (by exact hr)]
+    evaluate [onto,Flow.eval_loop,hr,hp,ok_bind]
+    refine bind_congr_ok fun sess read => bind_congr fun _ => bind_congr fun _ =>
       bind_congr fun _ => bind_congr fun _ => ?_
     simp only [Dataflow.iterateM,item_eval,Function.comp_def,Sum.elim_inr,bind_assoc,pure_bind]
     rw [rep_eval v links spec st sch _ sess proofs _ (by simp [repReads]) (by simp [repReads,hp]) (count sess read),
@@ -149,7 +159,7 @@ theorem decide_eq_check (s : Setting) (messages : List Rounds.Message) :
   | ok r =>
     obtain ⟨spec,t⟩ := r
     simp only [ok_bind]
-    rw [session_eval v _ spec _ text proofs _
+    rw [session_eval v _ _ spec _ text proofs _
       (after v s.profile s.sample t text >>= fun u => pure fun _ => ⟨.unit,u⟩)]
     · simp only [bind_assoc,pure_bind]
       refine bind_congr fun _ => ?_

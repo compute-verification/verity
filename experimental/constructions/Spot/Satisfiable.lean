@@ -1,23 +1,23 @@
 import constructions.Spot.Instance
 
-/-! The hypotheses of `sound_circuit` hold together where a block is incorrect. At `Spot.Tree` every gate is
+/-! The hypotheses of `sound_circuit` hold together where a block is incorrect. At `Tree` every gate is
     an input, so no block is ever incorrect and the theorem's bound is never read (`Tree.never_harmful`).
     Here the same tree is over eight gates that compute the constant true, and the trace the prover
     commits is false at gate 2: the start is harmful, the prover is accepted wherever gate 2 is not
     drawn, 7 of 8 sequences of challenges, and the bound is 7. -/
 set_option autoImplicit false
-namespace Spot.Tree
+namespace Constructions.Spot.Tree
 open Verity Verity.Security
 
-/-- With input gates alone every block is locally correct, whatever is committed: at `Spot.Tree` the
+/-- With input gates alone every block is locally correct, whatever is committed: at `Tree` the
     conclusion's first branch, that the start is not harmful, always holds. -/
 theorem never_harmful (ref : List Bool → List (List Bool) → Entry D.Gate 1 → Option (List Bool)) :
     ¬∃ c, bad table ref coins blocks (fun _ _ => false) [] [c] := fun ⟨_, wrong⟩ =>
   wrong ⟨_, fun _ _ => rfl, fun _ _ => trivial⟩
 
-end Spot.Tree
+end Constructions.Spot.Tree
 
-namespace Spot.Marked
+namespace Constructions.Spot.Marked
 open Verity Verity.Security
 
 /-- Eight gates, each computing the constant true, all of them outputs. -/
@@ -122,9 +122,9 @@ theorem harmful : ∃ c, bad table ref Tree.coins blocks eval [] [c] := by
   revert this
   decide
 
-end Spot.Marked
+end Constructions.Spot.Marked
 
-namespace Spot
+namespace Constructions.Spot
 open Verity Verity.Security Marked
 
 private theorem marked_once (rs : List (List Bool)) (event : List Bool × Unit → Prop) (test : List Bool → Bool)
@@ -169,4 +169,4 @@ theorem satisfiable :
       rw [ite_eq_left ⟨length_of_runs ht, yes⟩] at none
       cases none
 
-end Spot
+end Constructions.Spot

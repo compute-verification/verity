@@ -5,9 +5,9 @@ import verity.protocols.proof.SPOT
 /-!
 # The turns of Core's `spot` over Flock's session
 
-The graph Core compiles from `Rounds.spot` with `moves` for every request has, in order: the first challenge, the
-stage-two reply, the second challenge, then for each of the `n` copies of the argument one turn for each of Flock's
-turns (`kinds_spot`). With `graph_turns` this is ONE run of the composed graph, turn by turn.
+`kinds_spot`: the graph Core compiles from `Rounds.spot` with `moves` for every request has the first challenge, the
+stage-two reply, the second challenge, then Flock's turns for each of `n` copies; with `graph_turns`, ONE run turn by
+turn.
 -/
 
 set_option autoImplicit false

@@ -9,7 +9,7 @@ import security.Proofs.Protocols.Reference
     once the challenges h are known (`table []` holds the declaration's), and `value e u` is what run u
     exhibits for entry e, if anything. -/
 set_option autoImplicit false
-namespace Spot
+namespace Constructions.Spot
 open Verity Verity.Security
 variable {C Q E V : Type}
 
@@ -140,4 +140,4 @@ theorem strays_of (rest : List (List C)) (h t : List C) (q : Q) (same : t.length
           (by simpa using departs)
         simpa using this
 
-end Spot
+end Constructions.Spot

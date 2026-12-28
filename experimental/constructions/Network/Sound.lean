@@ -2,7 +2,7 @@ import constructions.Network.Protocol
 import security.Proofs.Protocols.Strategy
 
 /-! What an accepted run establishes, for any prover: ONE execution, with the attester's device
-    named and each failure of a primitive returned as a break. -/
+    named and each failure of a primitive returned as a break computed from the run. -/
 set_option autoImplicit false
 namespace Constructions.Network
 open Rounds Rounds.Execution
@@ -117,50 +117,92 @@ def Issue.digest (schedule : S.Word) : Issue S → S.Word
   | .rows st wiring rs => S.head st schedule wiring (S.commit rs)
   | .record _ digest => digest
 
-/-- The attester's device: what it signed under each key, and the rows it saw at each stamp. -/
+/-- The attester's device: the transcript of what it signed under each key, and the rows it saw at each stamp. -/
 structure Device (S : Scheme) where
-  issued : S.Key → Issue S → Prop
+  issued : S.Key → List (Issue S)
   seen : Stamp S.Word → List (List Bool)
 
-/-- **A break**, exhibited: a signature that verifies under a listed key on a digest the attester did
-    not sign under that stamp; a record's digest the attester signed that is a rows head; or two
-    heads of one stamp with one digest. -/
-inductive Break (D : Device S) (p : Params S) : Prop where
-  | forged (e : Entry S) (st : Stamp S.Word) (dg : S.Word) (sig : S.Sig) (listed : e ∈ p.entries)
-      (verifies : S.verify e.key st dg sig = true)
-      (unsigned : ¬∃ x, D.issued e.key x ∧ x.stamp = st ∧ x.digest p.schedule = dg)
-  | crossed (e : Entry S) (st : Stamp S.Word) (wiring root : S.Word) (listed : e ∈ p.entries)
-      (signed : D.issued e.key (.record st (S.head st p.schedule wiring root)))
-  | collided (st : Stamp S.Word) (w r w' r' : S.Word)
-      (same : S.head st p.schedule w r = S.head st p.schedule w' r') (differ : ¬(w = w' ∧ r = r'))
+/-- It is over this digest under this stamp. -/
+def Issue.over (schedule : S.Word) (st : Stamp S.Word) (digest : S.Word) (x : Issue S) : Bool :=
+  x.stamp == st && x.digest schedule == digest
+
+/-- It is rows of this stamp with the wiring and the root of `ρ`. -/
+def Issue.commits (st : Stamp S.Word) (ρ : Rows S) : Issue S → Bool
+  | .rows st' wiring rs => st' == st && wiring == ρ.wiring && S.commit rs == ρ.root
+  | .record .. => false
+
+/-- **A break, as data**: a signature under a key on a digest; a rows head signed as a record's digest;
+    or two rows heads of one stamp. -/
+inductive Break (S : Scheme) where
+  | forged (key : S.Key) (st : Stamp S.Word) (digest : S.Word) (sig : S.Sig)
+  | crossed (key : S.Key) (st : Stamp S.Word) (wiring root : S.Word)
+  | collided (st : Stamp S.Word) (wiring root wiring' root' : S.Word)
+
+/-- The test that the data is a break: the signature verifies and its digest is not in the device's
+    transcript; the transcript has the record; the two heads differ and have one digest. -/
+def Break.holds (D : Device S) (p : Params S) : Break S → Bool
+  | .forged key st digest sig => S.verify key st digest sig && !(D.issued key).any (·.over p.schedule st digest)
+  | .crossed key st wiring root => (D.issued key).any fun
+    | .record st' digest => st' == st && digest == S.head st p.schedule wiring root
+    | .rows .. => false
+  | .collided st w r w' r' => S.head st p.schedule w r == S.head st p.schedule w' r' && !(w == w' && r == r')
+
+/-- **The break of these rows of the report**, computed from them and the device's transcript: none where
+    the device signed rows with their wiring and root; else what it signed on their head, beside them; else
+    their own signature. -/
+def Device.broken (D : Device S) (p : Params S) (e : Entry S) (w : Nat) (d : End) (ρ : Rows S) : Option (Break S) :=
+  let st := e.stamp d w
+  let digest := S.head st p.schedule ρ.wiring ρ.root
+  if (D.issued e.key).any (·.commits st ρ) then none else
+  match (D.issued e.key).find? (·.over p.schedule st digest) with
+  | none => some (.forged e.key st digest ρ.signature)
+  | some (.record ..) => some (.crossed e.key st ρ.wiring ρ.root)
+  | some (.rows _ wiring rows) => some (.collided st wiring (S.commit rows) ρ.wiring ρ.root)
+
+/-- These rows of the report give a break, and it holds. -/
+def Device.Broken (D : Device S) (p : Params S) (e : Entry S) (w : Nat) (d : End) (ρ : Rows S) : Prop :=
+  ∃ b, D.broken p e w d ρ = some b ∧ b.holds D p = true
 
 /-- The attester signed rows of this direction and window whose commitment is the root the
     registration names under that window's domain. -/
 def Attested (D : Device S) (p : Params S) (e : Entry S) (w : Nat) (reg : S.Reg) (d : End) (ρ : Rows S) : Prop :=
-  ∃ rows, D.issued e.key (.rows (e.stamp d w) ρ.wiring rows) ∧ S.commit rows = ρ.root ∧
+  ∃ rows, .rows (e.stamp d w) ρ.wiring rows ∈ D.issued e.key ∧ S.commit rows = ρ.root ∧
     S.names reg ρ.root (S.domain (e.stamp d w) p.schedule) = true
 
-/-- **The rows clause is the attester's signature of rows the registration names**, or a break. -/
-theorem held_attested (D : Device S) {p : Params S} {e : Entry S} (listed : e ∈ p.entries) {w : Nat} {reg : S.Reg}
-    {d : End} {ρ : Rows S} (ok : held p e w reg d ρ = true) : Break D p ∨ Attested D p e w reg d ρ := by
+/-- **The rows clause is the attester's signature of rows the registration names**, or the break these
+    rows give. -/
+theorem held_attested (D : Device S) {p : Params S} {e : Entry S} {w : Nat} {reg : S.Reg} {d : End} {ρ : Rows S}
+    (ok : held p e w reg d ρ = true) : D.Broken p e w d ρ ∨ Attested D p e w reg d ρ := by
   simp only [held, Bool.and_eq_true] at ok
-  refine Classical.byCases (fun signed : ∃ x, D.issued e.key x ∧ x.stamp = e.stamp d w ∧
-      x.digest p.schedule = S.head (e.stamp d w) p.schedule ρ.wiring ρ.root => ?_)
-    fun unsigned => .inl (.forged e _ _ _ listed ok.1 unsigned)
-  obtain ⟨x, issued, st, dg⟩ := signed
-  cases x with
-  | rows st' wiring rows =>
-    obtain rfl : st' = e.stamp d w := st
-    refine Classical.byCases (fun same : wiring = ρ.wiring ∧ S.commit rows = ρ.root => ?_)
-      fun differ => .inl (.collided (e.stamp d w) wiring (S.commit rows) ρ.wiring ρ.root dg differ)
-    exact .inr ⟨rows, same.1 ▸ issued, same.2, ok.2⟩
-  | record st' digest =>
-    obtain rfl : st' = e.stamp d w := st
-    obtain rfl : digest = S.head (e.stamp d w) p.schedule ρ.wiring ρ.root := dg
-    exact .inl (.crossed e _ _ _ listed issued)
-
-theorem entryAt_mem {p : Params S} {w : Nat} {e : Entry S} (at_ : entryAt p w = some e) : e ∈ p.entries :=
-  (List.mem_filter.mp (List.mem_of_getLast? at_)).1
+  unfold Device.Broken Device.broken
+  by_cases signed : (D.issued e.key).any (·.commits (e.stamp d w) ρ) = true
+  · obtain ⟨x, mem, is⟩ := List.any_eq_true.mp signed
+    cases x with
+    | record => cases is
+    | rows st wiring rows =>
+      simp only [Issue.commits, Bool.and_eq_true, beq_iff_eq] at is
+      obtain ⟨⟨rfl, rfl⟩, root⟩ := is
+      exact .inr ⟨rows, mem, root, ok.2⟩
+  · simp only [signed, Bool.false_eq_true, ↓reduceIte]
+    left
+    split
+    · next none =>
+      refine ⟨_, rfl, ?_⟩
+      simp only [Break.holds, ok.1, Bool.true_and, Bool.not_eq_true', List.any_eq_false]
+      exact List.find?_eq_none.mp none
+    · next st digest found =>
+      have is := List.find?_some found
+      simp only [Issue.over, Issue.stamp, Issue.digest, Bool.and_eq_true, beq_iff_eq] at is
+      refine ⟨_, rfl, List.any_eq_true.mpr ⟨_, List.mem_of_find?_eq_some found, ?_⟩⟩
+      simp [is.1, is.2]
+    · next st wiring rows found =>
+      have is := List.find?_some found
+      simp only [Issue.over, Issue.stamp, Issue.digest, Bool.and_eq_true, beq_iff_eq] at is
+      obtain ⟨rfl, same⟩ := is
+      refine ⟨_, rfl, ?_⟩
+      simp only [Break.holds, same, beq_self_eq_true, Bool.true_and, Bool.not_eq_true']
+      refine Bool.eq_false_iff.mpr fun eq => signed (List.any_eq_true.mpr ⟨_, List.mem_of_find?_eq_some found, ?_⟩)
+      simpa [Issue.commits] using eq
 
 theorem windowsFrom_at {p : Params S} (regs : List S.Reg) : ∀ (w : Nat) (xs : List (Phase S)) (as : List (Answer S)),
     windowsFrom p w regs xs as = true → ∀ (i : Nat) (reg : S.Reg), regs[i]? = some reg →
@@ -182,14 +224,15 @@ theorem windowsFrom_at {p : Params S} (regs : List S.Reg) : ∀ (w : Nat) (xs : 
       obtain ⟨x', a', hx, ha, hw⟩ := ih (w + 1) xs as ok.2 i reg (by simpa using at_)
       exact ⟨x', a', by simpa using hx, by simpa using ha, by rw [show w + (i + 1) = w + 1 + i by omega]; exact hw⟩
 
-/-- **What an accepted period holds of each window's traffic.** ONE execution, error 0; a break is
-    returned. For ingress and for egress the attester signed, under the window's entry, rows whose
-    commitment the window's registration names under the window's domain. -/
+/-- **What an accepted period holds of each window's traffic.** For the window's registration: the
+    window picks an entry, the report has rows for ingress and for egress, and for each the attester
+    signed, under that entry's key and session and that window, rows whose commitment the registration
+    names under the window's domain; or the report's rows give a break. ONE execution; error 0. -/
 theorem attested (D : Device S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {a : Answers S}
     (ok : accepts p d r a = true) {i : Nat} {reg : S.Reg} (at_ : d.windows[i]? = some reg) :
     ∃ e x ri ro, entryAt p (p.first + i) = some e ∧ r[i]? = some x ∧ x.rows = [ri, ro] ∧
-      (Break D p ∨ Attested D p e (p.first + i) reg .ingress ri) ∧
-      (Break D p ∨ Attested D p e (p.first + i) reg .egress ro) := by
+      (D.Broken p e (p.first + i) .ingress ri ∨ Attested D p e (p.first + i) reg .ingress ri) ∧
+      (D.Broken p e (p.first + i) .egress ro ∨ Attested D p e (p.first + i) reg .egress ro) := by
   simp only [accepts, Bool.and_eq_true] at ok
   obtain ⟨x, _, hx, _, win⟩ := windowsFrom_at _ _ _ _ ok.1.2 i reg at_
   simp only [window, Option.any_eq_true, Bool.and_eq_true] at win
@@ -197,7 +240,7 @@ theorem attested (D : Device S) {p : Params S} {d : Declaration S} {r : List (Ph
   split at rows
   · rename_i ri ro eq
     simp only [Bool.and_eq_true] at rows
-    exact ⟨e, x, ri, ro, he, hx, eq, held_attested D (entryAt_mem he) rows.1, held_attested D (entryAt_mem he) rows.2⟩
+    exact ⟨e, x, ri, ro, he, hx, eq, held_attested D rows.1, held_attested D rows.2⟩
   · cases rows
 
 end Constructions.Network

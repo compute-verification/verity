@@ -4,7 +4,7 @@ import security.Proofs.Protocols.Strategy
 /-! The honest prover of the stages as a function from what it has seen to its next message
     (`Rounds.Execution.Strategy`), on Core's execution, and accepted runs by evaluation. -/
 set_option autoImplicit false
-namespace Spot
+namespace Constructions.Spot
 open Verity Rounds Rounds.Execution
 variable {I : Inputs} {v : Party} {X : Type}
 
@@ -42,4 +42,4 @@ def prover (ss : List (Stage Ask "V" Unit)) : Strategy := Spot.honest () ss fun 
 #guard play [inner, inner, closing] (prover [inner, inner, closing]) cheating (fun _ => true) = some [true]
 
 end Toy
-end Spot
+end Constructions.Spot

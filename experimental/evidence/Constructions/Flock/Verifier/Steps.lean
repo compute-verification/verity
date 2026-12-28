@@ -65,8 +65,9 @@ def streamOf (spec : SessionSpec) (r : Nat) (sess : RunRecord) : V StreamRec :=
   | some stream => pure stream
   | none => throw s!"S11: no stream {repName spec r}"
 
-def shapeOf (v : Variant) (st : Setup) (sch : _root_.Flock.Schedule) (extras : Array Claim) : Shape :=
-  { m := st.m, kLog := st.kLog, claims := 2 + extras.size, sched := sch, hashLen := st.merkle.digestLen,
+/-- The shape of a proof file, of a statement that adds `links` claims. -/
+def shapeOf (v : Variant) (st : Setup) (sch : _root_.Flock.Schedule) (links : Nat) : Shape :=
+  { m := st.m, kLog := st.kLog, claims := 2 + links, sched := sch, hashLen := st.merkle.digestLen,
     saltLen := v.saltLen st }
 
 /-- The two claims the sumchecks leave about the table, before the statement's own. -/

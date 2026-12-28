@@ -7,63 +7,61 @@ import constructions.Spot.Calls
 /-!
 # Flock as the base argument of SPOT, for any sequence of stages
 
-`spot_flock` is the one theorem. Its statement names no number of stages.
+`spot_flock` is the one theorem; its statement names no number of stages. Its parts: `leaves` (ONE) and
+`spot_flock_count` (`Leaf.lean`, COUNT, from `Leaves`, Flock's extractor and `Constructions.Spot.sound_circuit`).
 
-## What is fixed before each stage's challenge
+## What is fixed before each challenge
 
-The graph is the one Core compiles from `Spot.spot witness ss select n (fun _ => moves widths turns check)`
-(`experimental/constructions/Spot/Protocol.lean`): any list of stages `ss`, any `select`, Flock's session for each of
+The graph is the one Core compiles from `Constructions.Spot.spot witness ss select n (fun _ => moves widths turns
+check)` (`experimental/constructions/Spot/Protocol.lean`): any stages `ss`, any `select`, Flock's session for each of
 `n` requests. The declaration is fixed before the first challenge. The prover is any `Rounds.Execution.Strategy` of
-that graph, a function of everything delivered to its turns. Each of its replies is fixed by the challenges before it
-(`read_run`, from `reply_same`): the head's replies are `headReply`, and the session of the `j`-th request is played
-by `sessionOf`, the prover replayed on the head's challenges, the coins of the requests before `j` and the session's
-own earlier coins. So after each challenge the prover still chooses its later replies and its sessions.
+that graph, a function of everything delivered to its turns, and each reply is fixed by the challenges before it
+(`read_run`, from `reply_same`): the head's replies are `headReply`, and the `j`-th request's session is played by
+`sessionOf`, the prover replayed on the head's challenges, the coins of the requests before `j` and the session's own
+earlier coins. After each challenge the prover still chooses its later replies and its sessions.
 
 ## What acceptance establishes
 
-A COUNT over every sequence of challenges, one from each stage's set, under the live coins and the extractor's seed
-of every statement, each point once. A run is accepted when Core's `play` of the graph returns the verdict one
-(`wins`). With `β` the runs that depart from a reference, `lost` the runs accepted with no witness extracted, and
-`twofold` the runs whose own witnesses read one committed entry two ways:
+Over every sequence of challenges `cs`, one from each stage's set, under the live coins and the extractor's seed of
+every statement, each point once; a run is accepted when Core's `play` returns the verdict one (`wins`). With `β` the
+runs that depart from a reference, `lost` the runs accepted with no witness extracted and `twofold` the runs whose
+witnesses read one committed entry two ways:
 
-* `β²` is at most the entries times the ordered pairs of runs that share an entry and exhibit two values for it;
-* the runs accepted with a selected block unexplained are at most `lost + twofold + β`;
-* either the blocks incorrect at the declaration's reference trace are not harmful, or the accepted runs are at most
-  `m` for each trial and `lost + twofold + β`, `m` the design's `Spot.Coverage`;
-* `lost` is at most `⌊e cs b · |Ω|⌋` summed over the selected blocks `b` of every sequence of challenges `cs`.
+* ONE (`leaves`): an accepted run is, for each selected block, an accepted run of Flock against that block's session
+  prover (`leafProver`), which reads none of the coins of the block's statement.
+* COUNT: `β²` is at most the entries times the ordered pairs of runs that share an entry and exhibit two values for it.
+* COUNT: the runs accepted with a selected block unexplained are at most `lost + twofold + β`.
+* COUNT: either the blocks incorrect at the declaration's reference trace are not harmful, or the accepted runs are at
+  most `m` for each trial plus `lost + twofold + β`, `m` the design's `Coverage`.
+* COUNT: `lost` is at most `⌊e cs b · |Ω|⌋` summed over the selected blocks `b` of every `cs`.
 
 The error is one minus the coverage, Flock's knowledge count and the collisions, each once for all the stages.
+Hypotheses: none on the prover and no binding of a commitment (collisions are returned as runs, `twofold` and `β`);
+no idealized primitive or restriction on computation, which enter only through `e`, a bound on Flock's knowledge
+error at the session provers the prover gives (`knows`); Props: `Requests` (one request per selected block, two
+blocks two statements, each request read as its instance's setting, `Reads`), the `Statements` with `Total`, the
+design's `Coverage`, `Refined`, `Tables` and `Ported`, `Few` (`reference_few` at the library's reference), and `knows`.
 
-## Hypotheses, by kind
+## How Verity would use it
 
-* None on the prover, and no binding of a commitment: collisions are returned as runs (`twofold`, `β`).
-* An idealized primitive or a restriction on the prover's computation: none in this statement. They enter only
-  through `e`, a bound on Flock's knowledge error at a block's instance over every session prover (`knows`).
-* Props left to whoever instantiates the stages: `Requests` (the requests `select` reads off the head's messages
-  are one for each selected block, two selected blocks have two statements, and each request is read as its
-  instance's setting, `Reads`); the `Statements` with `Total` (each selected block's instance, ports and witness
-  map); `Spot.Coverage`, `Spot.Refined`, `Spot.Tables` and `Spot.Ported` of the design; `Spot.Few`, which
-  `Spot.reference_few` gives at the library's reference; and `knows`.
-* `spot_flock_table` (`CoreStages.lean`) discharges `Refined`, `Tables`, `Ported`, `Requests`, `Total` and `Few`
-  together at Core's stages from Core's checks of a table, and `spot_flock_registered` (`Sixteen.lean`) at a
-  registered table of sixteen blocks of two, at the rate 31 of 32. There the conclusion is stated in this form and
-  not as Core's `Extracted.Bounded`: `Statements.extracted` is not identified with `Spot.coreExtracted` of a Core
-  `Extracted`. What stays a Prop there: `Reads`, the decoders (`fixed`, `read₁`, `read₂`), and `knows`.
-
-## The parts
-
-* `leaves`: ONE execution. An accepted run is, for each selected block in order, an accepted run of Flock against
-  that block's session prover (`Leaves`), from `session_run`, `project_spot` and `Spot.stage_calls`.
-* `spot_flock_count` (`Leaf.lean`): the COUNT from `Leaves`, Flock's extractor and `Spot.sound_circuit`.
-
-## For Core to adopt
-
-`checkStatements` after any number of messages (`Spot.check`); `spot` taking the stages and `select`; `Design`,
-`Forced` and `Coverage` for the two-level design; `mapped`, `plugged`, `wired`, `computed` and `returned` of
-`SPOTExecution.lean` public, and `invoked` for `check`; `foldM_plug` and `foldM_rewire` for a monad in any universe;
-beside `normalize`, the slots of a list of stages and of `check` (`reserves_stages`, `reserves_check`) and one
-accepted run read turn by turn (`read_run`), which name no Flock; `Calls` as "copy `j` consumes its slice"; and an
-`Extracted` built from a witness map on the selected blocks alone.
+* `spot_flock_table` (`CoreStages.lean`) discharges `Refined`, `Tables`, `Ported`, `Requests`, `Total` and `Few` at
+  Core's stages from Core's checks of a table, and `spot_flock_registered` (`Sixteen.lean`) holds at a registered
+  table of sixteen blocks of two at the rate 31 of 32, with `knows` taken only at the session provers the prover
+  gives. Left: `Reads`, the decoders (`fixed`, `read₁`, `read₂`) and `knows`. The conclusion is not Core's
+  `Extracted.Bounded`: `Statements.extracted` is not identified with `coreExtracted` of a Core `Extracted`.
+* `rate_registered_25` (`Rate.lean`): there, the share of accepted runs at `m = 25` is at most
+  `31/32 + knowledge25 κ b + β/runs`, with `twofold` zero, under `finders` (a restriction on the prover's
+  computation): the finders built from each session prover find a SHA-512 collision with probability at most `κ`.
+* `spot_flock_pair` (`Tree.lean`): three stages, two leaves a run, `Coverage` at 7 of 8, with `Refined`, `Tables`,
+  `Ported` and `Few` discharged; left: `Requests`, the `Statements` with `Total` and laid ports, and `knows`.
+* The first missing hypothesis is a proof, at the deployed table, of the registration and request Props
+  `rate_registered_25` takes (`registered`, `same`, `fixed`, `read₁`, `read₂`, `reads` and `At25` of each instance).
+* For Core to adopt: `checkStatements` after any number of messages (`Constructions.Spot.check`); `spot` taking the
+  stages and `select`; `Design`, `Forced` and `Coverage` for the two-level design; `mapped`, `plugged`, `wired`,
+  `computed` and `returned` of `SPOTExecution.lean` public, and `invoked` for `check`; `foldM_plug` and `foldM_rewire`
+  for a monad in any universe; beside `normalize`, the slots of stages and of `check` (`reserves_stages`,
+  `reserves_check`) and one accepted run read turn by turn (`read_run`); `Calls` as "copy `j` consumes its slice";
+  and an `Extracted` built from a witness map on the selected blocks alone.
 -/
 
 set_option autoImplicit false
@@ -80,27 +78,27 @@ section Transcript
 variable {I : Inputs} {p v : Party} {Wit : Type}
 
 /-- The verifier's transcript of the stages is their turns with the head's messages. -/
-theorem transcript_zip : ∀ (ss : List (_root_.Spot.Stage I v Wit)) (ms : List Message),
-    ms.length = (stageKinds ss).length → _root_.Spot.transcript ss ms = some ((stageKinds ss).zip ms)
+theorem transcript_zip : ∀ (ss : List (Constructions.Spot.Stage I v Wit)) (ms : List Message),
+    ms.length = (stageKinds ss).length → Constructions.Spot.transcript ss ms = some ((stageKinds ss).zip ms)
   | [], [], _ => rfl
   | [], _ :: _, len => absurd len (by simp [stageKinds])
   | ⟨c, none⟩ :: ss, [], len => absurd len (by simp [stageKinds])
   | ⟨c, none⟩ :: ss, x :: ms, len => by
-    rw [_root_.Spot.transcript, transcript_zip ss ms (by simpa [stageKinds] using len)]
+    rw [Constructions.Spot.transcript, transcript_zip ss ms (by simpa [stageKinds] using len)]
     rfl
   | ⟨c, some r⟩ :: ss, [], len => absurd len (by simp [stageKinds])
   | ⟨c, some r⟩ :: ss, [x], len => absurd len (by simp [stageKinds])
   | ⟨c, some r⟩ :: ss, x :: t :: ms, len => by
-    rw [_root_.Spot.transcript, transcript_zip ss ms (by simpa [stageKinds] using len)]
+    rw [Constructions.Spot.transcript, transcript_zip ss ms (by simpa [stageKinds] using len)]
     rfl
 
 /-- The projection of a canonical padded transcript starts with the head's messages. -/
-theorem project_head (witness : Ask "prover" Wit) (ss : List (_root_.Spot.Stage Ask "verifier" Wit))
+theorem project_head (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
     (check : List Message → Bool) (n : Nat) {d : Message} {xs : List Message}
-    (canonical : (normalize (_root_.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
+    (canonical : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
       (d :: xs) = true) :
-    ∃ tail, (normalize (_root_.Spot.spot witness ss select n fun _ => moves widths turns check)).project
+    ∃ tail, (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).project
       (d :: xs) = (stageKinds ss).zip (xs.take (stageKinds ss).length) ++ tail := by
   have len := length_spot witness ss select widths turns check n canonical
   rw [project_of_views _ (views_spot witness ss select widths turns check n), projectViews_append, List.length_map,
@@ -136,9 +134,8 @@ theorem call_entries (widths : Nat → Nat) (turns : List Turn) (check : List Me
   rw [same]
   exact ⟨fits, ok, split.2.symm⟩
 
-/-- **The calls of Flock's session on the entries of the copies' messages.** If the base argument's calls on the
-requests `qs` consume the entries of the first `qs.length` copies' messages, each copy's messages fit Flock's turns
-and pass `check` with that copy's request. -/
+/-- **The calls of Flock's session on the copies' entries.** If the base argument's calls on `qs` consume the first
+`qs.length` copies' entries, each copy's messages fit Flock's turns and pass `check` with its request. -/
 theorem calls_leaves (widths : Nat → Nat) (turns : List Turn) (check : List Message → Bool) {n : Nat}
     (ys : List Message) (start : Nat) (qs : List Message)
     (long : ∀ j, j < qs.length → ((ys.drop (start + j * turns.length)).take turns.length).length = turns.length)
@@ -181,12 +178,12 @@ end Transcript
 /-! ## What an accepted run holds -/
 
 variable {Q B C Blind Wit : Type} {Op' : ℕ → Type} {width : ℕ} {D : CircuitDescription Op'}
-  {F : Q → Argued} {K : _root_.Spot.Blocks D B} {commit : Commitment Blind width}
+  {F : Q → Argued} {K : Constructions.Spot.Blocks D B} {commit : Commitment Blind width}
   {eval : ∀ {n}, Op' n → Bits n → Bool}
 
 /-- The coins of copy `j` of Flock's session after the challenges `cs`: the live coins of the statement of the
 `j`-th selected block, by position. -/
-noncomputable def leafCoins (S : Statements F K commit eval C) (dz : _root_.Spot.Design C B) (cs : List C)
+noncomputable def leafCoins (S : Statements F K commit eval C) (dz : Constructions.Spot.Design C B) (cs : List C)
     (ω : Argued.Coins F) (j i : ℕ) : Option Message :=
   match ((dz.selected cs).getD [])[j]? with
   | some b => coinAt (F (S.key cs b)).setting (F (S.key cs b)).first (ω (S.key cs b)) i
@@ -203,25 +200,24 @@ open Classical in
 /-- **The session prover of a selected block**: the numbered reply the session prover (`sessionOf`) of the block's
 copy is, on the coins the earlier copies hold. -/
 noncomputable def leafProver (g : Graph Ask 1) (d : Message) (τ : Strategy)
-    (ss : List (_root_.Spot.Stage Ask "verifier" Wit)) (turns : List Turn) (msg : C → Message)
-    (S : Statements F K commit eval C) (dz : _root_.Spot.Design C B) (cs : List C) (b : B) (ω : Argued.Coins F) :
+    (ss : List (Constructions.Spot.Stage Ask "verifier" Wit)) (turns : List Turn) (msg : C → Message)
+    (S : Statements F K commit eval C) (dz : Constructions.Spot.Design C B) (cs : List C) (b : B) (ω : Argued.Coins F) :
     Rounds.Reply Ask :=
   numbered (remembered turns (sessionOf g d τ (cs.map msg) (coinTurns turns)
     ((stageKinds ss).countP Option.isNone +
       ((dz.selected cs).getD []).findIdx (fun b' => decide (b' = b)) * replyTurns turns)
     (leafCoins S dz cs ω) (((dz.selected cs).getD []).findIdx fun b' => decide (b' = b))))
 
-/-- **What ties the requests to the design and to Flock**, for every sequence of challenges `cs` with the head's
-messages `head cs`: the requests `select` reads are one for each selected block, in order; two selected blocks have
-two statements; and each request is read as the setting of its block's instance (`Reads`). -/
-structure Requests (dz : _root_.Spot.Design C B) (S : Statements F K commit eval C) (coins : List (List C))
+/-- **What ties the requests to the design and to Flock** after every `cs`: the requests `select` reads are one per
+selected block in order, two blocks have two statements, and each is read as its instance's setting (`Reads`). -/
+structure Requests (dz : Constructions.Spot.Design C B) (S : Statements F K commit eval C) (coins : List (List C))
     (select : List Message → Option (List Message)) (d : Message) (head : List C → List Message)
     (turns : List Turn) (check : List Message → Bool) : Prop where
-  listed : ∀ cs ∈ _root_.Spot.runs coins, ∀ qs, select (d :: head cs) = some qs →
+  listed : ∀ cs ∈ Constructions.Spot.runs coins, ∀ qs, select (d :: head cs) = some qs →
     ∃ sel, dz.selected cs = some sel ∧ qs.length = sel.length
-  apart : ∀ cs ∈ _root_.Spot.runs coins, ∀ sel, dz.selected cs = some sel → ∀ (j j' : ℕ) (b b' : B),
+  apart : ∀ cs ∈ Constructions.Spot.runs coins, ∀ sel, dz.selected cs = some sel → ∀ (j j' : ℕ) (b b' : B),
     sel[j]? = some b → sel[j']? = some b' → S.key cs b = S.key cs b' → j = j'
-  reads : ∀ cs ∈ _root_.Spot.runs coins, ∀ qs sel, select (d :: head cs) = some qs → dz.selected cs = some sel →
+  reads : ∀ cs ∈ Constructions.Spot.runs coins, ∀ qs sel, select (d :: head cs) = some qs → dz.selected cs = some sel →
     ∀ (j : ℕ) (q : Message) (b : B), qs[j]? = some q → sel[j]? = some b →
       Reads (F (S.key cs b)).ops (F (S.key cs b)).setting turns check q
 
@@ -236,16 +232,13 @@ theorem findIdx_at {sel : List B} {j : ℕ} {b : B} (at_ : sel[j]? = some b)
   exact apart _ _ (List.getElem?_eq_getElem found) (of_decide_eq_true is_)
 
 open Classical in
-/-- **ONE execution: what an accepted run of SPOT over Flock holds, for any prover of the composed graph and any
-sequence of stages.** `τ` is any prover of the graph Core compiles from `Spot.spot` with `moves` for each of `n`
-requests. With `Requests`, the event that Core's run of that graph against `τ` returns the verdict one has `Leaves`:
-it selects blocks, for each of them Core's run of Flock at the block's instance against the block's session prover
-(`leafProver`) is accepted, and that session prover reads none of the coins of the block's statement. -/
-theorem leaves (witness : Ask "prover" Wit) (ss : List (_root_.Spot.Stage Ask "verifier" Wit))
+/-- **ONE execution: an accepted run of SPOT over Flock, for any prover `τ` and any stages.** With `Requests` it has
+`Leaves`: for each selected block, Flock's run against `leafProver` accepts, and it reads none of the block's coins. -/
+theorem leaves (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : ℕ → ℕ) (turns : List Turn)
     (check : List Message → Bool) (n : ℕ) {g : Graph Ask 1}
-    (prepared : (normalize (_root_.Spot.spot witness ss select n fun _ => moves widths turns check)).graph = .ok g)
-    (τ : Strategy) (d : Message) (msg : C → Message) {dz : _root_.Spot.Design C B} {coins : List (List C)}
+    (prepared : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).graph = .ok g)
+    (τ : Strategy) (d : Message) (msg : C → Message) {dz : Constructions.Spot.Design C B} {coins : List (List C)}
     (full : coins.length = ss.length) (S : Statements F K commit eval C)
     (requests : Requests dz S coins select d (fun cs => headMessages (stageKinds ss)
       (fun k => (cs.map msg)[k]?.getD []) (headReply g d τ (cs.map msg)) 0 0) turns check) (reruns : ℕ) :
@@ -270,14 +263,14 @@ theorem leaves (witness : Ask "prover" Wit) (ss : List (_root_.Spot.Stage Ask "v
       rw [Function.update_of_ne ne]
   · intro cs mem t yes
     obtain ⟨xs, canonical, decided, head, leaf⟩ := session_run witness ss select widths turns check n prepared τ d
-      (cs.map msg) (by rw [List.length_map, _root_.Spot.length_of_runs mem, full]) (leafCoins S dz cs t.1) yes
+      (cs.map msg) (by rw [List.length_map, Constructions.Spot.length_of_runs mem, full]) (leafCoins S dz cs t.1) yes
     have done := Normalize.erase _ _ canonical decided
     rw [show (fun i : Fin 1 => (d :: xs)[i.val]?.getD []) = fun _ => d by
       funext i; rw [Subsingleton.elim i 0]; rfl] at done
     have len := length_spot witness ss select widths turns check n canonical
     obtain ⟨tail, shape⟩ := project_head witness ss select widths turns check n canonical
     rw [shape] at done
-    obtain ⟨qs, asked, calls⟩ := _root_.Spot.stage_calls witness ss select
+    obtain ⟨qs, asked, calls⟩ := Constructions.Spot.stage_calls witness ss select
       (fun _ : Fin n => moves widths turns check) d (xs.take (stageKinds ss).length) _ tail
       (transcript_zip ss _ (by rw [List.length_take, len]; omega)) done
     have fits : qs.length ≤ n := calls.1
@@ -318,64 +311,44 @@ theorem leaves (witness : Ask "prover" Wit) (ss : List (_root_.Spot.Stage Ask "v
 
 /-! ## The count -/
 
-variable {dz : _root_.Spot.Design C B} {coins : List (List C)} {harmful : (B → Prop) → Prop} {m : ℕ}
+variable {dz : Constructions.Spot.Design C B} {coins : List (List C)} {harmful : (B → Prop) → Prop} {m : ℕ}
   {table : List C → List (Verity.Security.Entry D.Gate width)}
   {ref : List C → List (List C) → Verity.Security.Entry D.Gate width → Option (List Bool)}
 
 open Classical in
-/-- **SPOT over Flock, for any sequence of stages: a COUNT against any prover of the composed graph.**
-
-The graph is the one Core compiles from `Spot.spot witness ss select n (fun _ => moves widths turns check)`: any
-stages `ss`, any `select`, Flock's session for each of `n` requests. The prover `τ` is any function of everything
-delivered to its turns of the whole composed run. The experiment is every sequence of challenges, one from each
-stage's set, under the live coins and the extractor's seed of every statement, each point once. A run is accepted
-when Core's run of the graph against `τ` returns the verdict one, on the challenges written as the messages `msg` and
-each copy's session reading the coins of its block's statement.
-
-Given a design with `Spot.Coverage` `m` whose selected blocks refine (`Spot.Refined`), `Requests` and `Total`, the three
-conclusions of `Spot.sound_circuit` hold of what Flock's extractor returns: with `β` the runs that depart from a
-reference, `β²` is at most the entries times the pairs of runs that share an entry and exhibit two values for it;
-the runs accepted with a selected block unexplained are at most `lost + twofold + β`; and either the blocks incorrect
-at the declaration's reference trace are not harmful, or the accepted runs are at most `m` for each trial and
-`lost + twofold + β`. And `lost`, the runs accepted with no witness extracted, is at most `⌊e cs b · |Ω|⌋` summed
-over the selected blocks `b` of every sequence of challenges `cs`, where `e cs b` bounds Flock's knowledge error at
-the block's instance over every session prover `τ` can be there: `τ` replayed on the head's challenges, the coins of
-the earlier copies and the session's own earlier coins.
-
-Error terms, each once for all the stages: `m` per trial (one minus the design's coverage), Flock's knowledge count
-(`lost`), and the collisions (`twofold` and `β`), which the theorem returns as runs. No binding of a commitment is
-assumed. -/
-theorem spot_flock [Fintype Q] (coverage : _root_.Spot.Coverage dz K.kid coins harmful m)
-    (refined : _root_.Spot.Refined dz K coins.length)
-    (witness : Ask "prover" Wit) (ss : List (_root_.Spot.Stage Ask "verifier" Wit))
+/-- **SPOT over Flock, for any stages: a COUNT against any prover `τ` of the composed graph.** Given `Coverage` `m`,
+`Refined`, `Requests`, `Total` and `knows`, the four COUNT lines of this file's entry hold. -/
+theorem spot_flock [Fintype Q] (coverage : Constructions.Spot.Coverage dz K.kid coins harmful m)
+    (refined : Constructions.Spot.Refined dz K coins.length)
+    (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : ℕ → ℕ) (turns : List Turn)
     (check : List Message → Bool) (n : ℕ) {g : Graph Ask 1}
-    (prepared : (normalize (_root_.Spot.spot witness ss select n fun _ => moves widths turns check)).graph = .ok g)
+    (prepared : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).graph = .ok g)
     (τ : Strategy) (d : Message) (msg : C → Message) (full : coins.length = ss.length)
     (S : Statements F K commit eval C) (total : S.Total dz coins)
     (requests : Requests dz S coins select d (fun cs => headMessages (stageKinds ss)
       (fun k => (cs.map msg)[k]?.getD []) (headReply g d τ (cs.map msg)) 0 0) turns check)
     (reruns : ℕ) (positive : 1 ≤ reruns)
-    (T : _root_.Spot.Tables dz K (S.extracted (leafProver g d τ ss turns msg S dz) reruns positive) table coins)
-    (ported : _root_.Spot.Ported dz K (S.extracted (leafProver g d τ ss turns msg S dz) reruns positive) coins)
-    (few : _root_.Spot.Few table ((S.extracted (leafProver g d τ ss turns msg S dz) reruns positive).value dz)
+    (T : Constructions.Spot.Tables dz K (S.extracted (leafProver g d τ ss turns msg S dz) reruns positive) table coins)
+    (ported : Constructions.Spot.Ported dz K (S.extracted (leafProver g d τ ss turns msg S dz) reruns positive) coins)
+    (few : Constructions.Spot.Few table ((S.extracted (leafProver g d τ ss turns msg S dz) reruns positive).value dz)
       (trials id) ref coins)
     (e : List C → B → ℝ)
     (knows : ∀ cs b ω, (F (S.key cs b)).bound reruns (leafProver g d τ ss turns msg S dz cs b ω) ≤ e cs b) :
     let x := S.extracted (leafProver g d τ ss turns msg S dz) reruns positive
     let accepted := fun u : List C × (Argued.Coins F × Argued.Seed F reruns) =>
       wins g d τ turns (u.1.map msg) (leafCoins S dz u.1 u.2.1)
-    let runs := _root_.Spot.joint coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
-    let β := hits runs (_root_.Spot.Strays table (x.value dz) ref coins [])
+    let runs := Constructions.Spot.joint coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
+    let β := hits runs (Constructions.Spot.Strays table (x.value dz) ref coins [])
     let lost := hits runs fun u => accepted u ∧ x.lost dz u
     let twofold := hits runs (x.twofold dz table)
-    β * β ≤ (_root_.Spot.slots table coins []).length *
-        ((_root_.Spot.slots table coins []).map (_root_.Spot.colliding (x.value dz) (trials id))).sum ∧
-      hits runs (fun u => accepted u ∧ _root_.Spot.Unexplained dz K x table ref coins u.1) ≤ lost + twofold + β ∧
-      (¬harmful (_root_.Spot.bad table ref coins K eval []) ∨
+    β * β ≤ (Constructions.Spot.slots table coins []).length *
+        ((Constructions.Spot.slots table coins []).map (Constructions.Spot.colliding (x.value dz) (trials id))).sum ∧
+      hits runs (fun u => accepted u ∧ Constructions.Spot.Unexplained dz K x table ref coins u.1) ≤ lost + twofold + β ∧
+      (¬harmful (Constructions.Spot.bad table ref coins K eval []) ∨
         hits runs accepted ≤ m * (trials (id : Argued.Coins F × Argued.Seed F reruns → _)).length +
           lost + twofold + β) ∧
-      lost ≤ ((_root_.Spot.runs coins).map fun cs => (((dz.selected cs).getD []).map fun b =>
+      lost ≤ ((Constructions.Spot.runs coins).map fun cs => (((dz.selected cs).getD []).map fun b =>
         ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum :=
   spot_flock_count coverage refined S _ reruns positive T ported few _
     (leaves witness ss select widths turns check n prepared τ d msg full S requests reruns) total e knows

@@ -261,7 +261,7 @@ theorem headline_charged (commit : Nat → Nat → Nat) (samples coins C O : Nat
     (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
     (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
       (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
-    (writer : ∀ h, YoungWriter (dev h) (upTo events h.length) family (credit h) K)
+    (timed : ∀ h, (dev h).Timed)
     (Y : Nat) (opened : ∀ h, (dev h).opens.length ≤ Y)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (work : ∀ h z x, (callsEarlier (dev h) (histSeeds events h) (histSlots events dev H0 slots digests h)
@@ -276,7 +276,7 @@ theorem headline_charged (commit : Nat → Nat → Nat) (samples coins C O : Nat
   headline events (chargedFam events dev H0 slots digests) H0 commit reveal samples coins C O slots credit K F a e s
     family (fun h => by rw [chargedFam_eq]; exact whole h)
     (fun h M m M' m' => by rw [chargedFam_eq]; exact fixed h M m M' m')
-    (fun h => by rw [chargedFam_eq]; exact writer h) Y (fun h => by rw [chargedFam_eq]; exact opened h) reads room
+    (fun h => by rw [chargedFam_eq]; exact timed h) Y (fun h => by rw [chargedFam_eq]; exact opened h) reads room
     (fun h z x => by
       rw [chargedFam_eq,(charged_run (dev h) _ _ _ H0 z (upTo events h.length) slots x).2.2.2]
       exact work h z x)

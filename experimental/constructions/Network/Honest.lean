@@ -119,7 +119,7 @@ def honest : Strategy := fun d => match d with
 /-- What the attester saw, and the verifier's coins. -/
 def inputs (rows : List (List Bool) × List (List Bool)) (_ : Nat) : Provider Ask Id := fun
   | .seen => some rows
-  | .work => none
+  | .work => some ()
   | .coin => some (List.replicate 8 true)
 
 def traffic : List (List Bool) × List (List Bool) := ([[true, false], [], [true]], [[false], [true, true]])

@@ -73,7 +73,7 @@ theorem valley {N n R k Load space b K : Nat} (le : R ≤ 3 * 2^20) (events : Li
     (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
     (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
       (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
-    (writer : ∀ h, YoungWriter (dev h) (upTo events h.length) family (credit h) K)
+    (timed : ∀ h, (dev h).Timed)
     (opened : ∀ h, (dev h).opens.length ≤ 2^19) (F : Nat)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
@@ -83,7 +83,7 @@ theorem valley {N n R k Load space b K : Nat} (le : R ≤ 3 * 2^20) (events : Li
       events.length * (family.length * ((2^256)^R * ((2^256)^R * coins))^events.length) := by
   obtain ⟨S,samples⟩ : ∃ S, S = 4096*128 := ⟨_,rfl⟩
   rw [← samples] at wide ⊢
-  have h := headline events dev H0 commit reveal S coins C O slots credit K F 40 767 170 family whole fixed writer
+  have h := headline events dev H0 commit reveal S coins C O slots credit K F 40 767 170 family whole fixed timed
     (2^19) opened reads room work (Nat.le_refl _) count (Nat.pow_pos (by decide)) pos
   generalize events.length = P at h few ⊢
   rcases P with _ | P

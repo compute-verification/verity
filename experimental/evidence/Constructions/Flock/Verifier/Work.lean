@@ -139,12 +139,14 @@ theorem ending_work {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest 
   · rename_i h; simp only [h,Nat.zero_add]
   · rename_i h; simp only [h,work_sub,close_work]
 
-/-- One repetition: nine steps around its subgraphs. -/
+/-- One repetition: nine steps around its subgraphs. A proof file's steps
+    are its layout's: one a read, whatever its width, and one to append an
+    item to its list. -/
 theorem rep_work (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
-    workOf (rep v links spec st sch r) = 9 + workOf (sumcheckFlow v (v.held st sch.1) (v.reducing st)) +
+    workOf (rep v links spec st sch r) = 9 + decodeWork v (shapeOf v st sch.1 links) + workOf (sumcheckFlow v (v.held st sch.1) (v.reducing st)) +
       workOf (ringSwitchFlow v (2 + links)) + workOf (openingFlow v st.merkle sch r) +
       endingWork v st sch.1 := by
-  simp only [rep,ending_work,work_bind,work_ret,work_sub]
+  simp only [rep,ending_work,work_bind,work_ret,work_sub,(decode_work v _).1]
   omega
 
 end Verity.Flock.Argument.Verifier

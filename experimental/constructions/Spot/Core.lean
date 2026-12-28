@@ -4,7 +4,7 @@ import security.Proofs.Protocols.SPOT.Sound
 /-! Core's two-stage statements as values of `sound_circuit`: Core's `two_stage_extracted` and
     `two_stage_sound`, with Core's own statements, proved from the theorem for any stages. -/
 set_option autoImplicit false
-namespace Spot
+namespace Constructions.Spot
 open Verity Verity.Security
 variable {A R B Q : Type} {Op : Nat → Type} {Blind : Type} {width : Nat}
 
@@ -378,4 +378,4 @@ theorem two_stage_sound {s : SPOT.Table A R B} {harmful : (B → Bool) → Prop}
     fun ⟨a, found, related⟩ => read.extracted_none E _ none ⟨a, found, related⟩⟩
 
 end Base
-end Spot
+end Constructions.Spot

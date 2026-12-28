@@ -20,6 +20,7 @@ structure Stamp (Word : Type) where
   session : Word
   «end» : End
   window : Nat
+  deriving DecidableEq
 
 /-- What a deployment fixes. Words are digests, roots and sessions; a registration is the prover's record
     of what a window's audited circuit reads. `head` is the digest of a rows head, `domain` a window's

@@ -3,11 +3,9 @@ import Proofs.Flock.Argument.Spot.Argued
 /-!
 # A chain's layout of sixteen pairs of instances, and Flock's tables for its children
 
-* `layout`: the layout of a chain of `blocks` pairs whose instances commit their first port, a row and their output.
-* `child_of_table`: a table of one instance read as a child of the chain.
-* `Selects`: that the instances are Flock's tables for the selected children of a chain's layout.
-* `reading`: a witness of an instance's table as a witness of the selected child's statement.
-* `chain_of_table`: a table whose layout the verifier accepts is a well-formed chain.
+The layout of a chain of pairs (`layout`), a one-instance table read as a child (`child_of_table`), the instances as
+Flock's tables for the selected children (`Selects`, `reading`), and an accepted layout as a well-formed chain
+(`chain_of_table`).
 -/
 
 set_option autoImplicit false
@@ -37,9 +35,8 @@ their output. -/
 abbrev layout : PortLayout (c.circuit (2 * blocks)) :=
   c.layout [(List.range c.first).map (· + 1), r₁, c.out.toList] blocks
 
-/-- **A table of one instance read as a child of the chain**: `Chain.child_holds` at a table whose wiring
-and population are the chain's, which claims the child's instance alone and lists its three rows under the
-commitments selected for the child. -/
+/-- **A table of one instance read as a child of the chain**: `Chain.child_holds` at a table of the chain's wiring and
+population that claims the child's instance alone, its three rows under the child's commitments. -/
 theorem child_of_table (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < c.wiring.stride) (i : Fin blocks)
     (k : Fin 2) (one : Fin blocks → ℕ → Bits 1024) (two : ℕ → Bits 1024) (tb : Table)
     (l : Ports tb.circuit.Gate 1024) (wiring : tb.wiring = c.wiring) (population : tb.population = 2 * blocks)
@@ -95,12 +92,8 @@ theorem table_gates (i : Fin blocks) (k : Fin 2) (one : Fin blocks → ℕ → B
 variable {Q : Type} (F : Q → Argued)
   (key : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Q)
 
-/-- **The instances are Flock's tables for the selected children.** For the two commitment messages of a
-prover, the instance at the key of the statement selected for child `k` of block `i` is a table of the
-chain's wiring, population and rows that claims instance `2i + k` alone, its ports are the ones the
-verifier reads from it, and its three digests are the commitments the statement selects. `Premises.selects`
-(`Statement/Registered.lean`) proves every field for the setting the verifier sets up for a selected child
-(`selects_registered`, `Composed.lean`). The driver's `sameStatement` executes the same facts on a session. -/
+/-- **The instances are Flock's tables for the selected children**: the instance of child `k` of block `i` is a table of
+the chain claiming instance `2i + k` alone, with the verifier's ports and the selected digests. -/
 structure Selects (r₁ : List ℕ) (stageOne : ByteArray) (stageTwo : Fin blocks → ByteArray) : Prop where
   /-- Executed by `sameStatement`: the table has the chain's wiring. -/
   wiring : ∀ (a i : Fin blocks) (k : Fin 2),
