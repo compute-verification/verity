@@ -6,6 +6,8 @@ seconds. `ForcedReads/` is the first; copy its shape.
 
 ## The files
 
+In reading order, each with one job and a header of two to five lines saying what it is for:
+
 - `Name.lean`: the umbrella. It imports the library and its docstring is the entry (below).
 - `Name/Codec.lean` (or whatever the construction's primitive is): what it is, its law, a toy instance.
 - `Name/Protocol.lean`: the messages and the verifier's check as pure functions, and the protocol as a
@@ -13,14 +15,24 @@ seconds. `ForcedReads/` is the first; copy its shape.
 - `Name/Honest.lean`: the honest prover as a `Strategy` (import `security.Proofs.Protocols.Strategy`); an
   accepted and a rejected run by `#guard`.
 - `Name/Sound.lean`: what acceptance establishes for any strategy on Core's execution, and which
-  values are fixed before which coins, derived from the run (`FixedBy`).
-- Further files for the construction's own questions, and `Name/Numbers.lean` for its parameter point.
-Ordinary functions over messages. No new execution model, protocol language or shared vocabulary.
+  values are fixed before which coins, derived from the run (`FixedBy`). ONE execution; no assumption.
+- `Name/Count.lean`: the counting over executions with the primitives idealized, about a device that is
+  any functions. It imports the primitive and Core's counting, not the protocol.
+- `Name/Device.lean`: the device as a `Strategy` on Core's graph, and the join of its run to the count.
+- `Name/Headline.lean`: the one headline, a COUNT over runs of Core's graph, stated once for the
+  general declaration (special cases are its values, not theorems of their own), and its parameter point.
+- `Name/Numbers.lean`: the cost model as a bound and its values. `Name/Instance.lean`: runs by
+  evaluation, honest and cheating. `Name/Open.lean`: each open item as a `Prop`, with what is proved
+  toward it. A further file only for a question of the construction's own (`ForcedReads/Expiry.lean`).
+
+Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One
+namespace. A definition or theorem stays only while a final statement, the entry or an instance reads
+it. A docstring says what the statement means in one or two lines, in the present tense.
 ## The entry
 
 At most about 70 lines, in three parts: (i) what is fixed before what, and what the prover can still
 choose after each challenge; (ii) what acceptance establishes, each line marked as about one execution
-or a probability over executions, with its error and its hypotheses; (iii) how Verity would use it, or
+or a COUNT over executions, with its error and its hypotheses; (iii) how Verity would use it, or
 the first missing hypothesis.
 
 A hypothesis is one of: no assumption; an explicit break the theorem returns; an idealized primitive,

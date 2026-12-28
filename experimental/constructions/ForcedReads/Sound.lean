@@ -1,10 +1,13 @@
 import constructions.ForcedReads.Expiry
 import security.Proofs.Dataflow
 import security.Definitions.Causality
-import security.Definitions.Complexity
-import security.Definitions.Finite
+import security.Proofs.Finite
 
-/-! What acceptance establishes for any prover, on Core's execution. -/
+/-! What acceptance establishes for any strategy, on Core's execution.
+
+    ONE execution: the run of the graph is its turns one after another, and an accepted run's messages
+    pass the check. Over the executions of one strategy as the coins vary: which messages are fixed
+    before which coin. Then the sample: a COUNT over the sample coin alone. No assumption anywhere. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Rounds Rounds.Execution Verity.Security
@@ -114,7 +117,7 @@ def logAt (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) 
 def transcript (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
   said (logAt S events σ ω (turns events).length)
 
-/-- **An accepted run's messages pass the verifier's check.** One execution, any strategy; no
+/-- **An accepted run's messages pass the verifier's check.** ONE execution, any strategy; no
     assumption. -/
 theorem accepted (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S events σ ω = some [true]) :
@@ -148,8 +151,20 @@ theorem accepted (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat �
     change some [accepts S events (decs (widths S.widths events) ms)] = some [true] at ok
     simpa using ok
 
-private theorem opened_holds (S : Scheme) (reads : List Read) : ∀ (ts ws : List Nat),
-    opened S reads ts ws = true → ∀ t ∈ ts, ∃ r B salt, reads[t]? = some r ∧ r.Holds S B salt := by
+/-- An accepted check parsed the messages into a view and passed the openings of its sampled reads. -/
+theorem accepts_opened (S : Scheme) (events : List Event) (ms : List (List Nat))
+    (ok : accepts S events ms = true) : ∃ v coin ws, view events ms {} = some (v,[[coin],ws]) ∧
+      opened S v.reads (S.sample coin v.reads.length) ws = true := by
+  unfold accepts at ok
+  split at ok
+  · next v coin ws eq => exact ⟨v,coin,ws,eq,ok⟩
+  · cases ok
+
+/-- Openings that pass: every sampled read is checked against a data word, a salt and an encoding
+    among the words opened. -/
+theorem opened_checks (S : Scheme) (reads : List Read) : ∀ (ts ws : List Nat),
+    opened S reads ts ws = true →
+    ∀ t ∈ ts, ∃ r B salt E, reads[t]? = some r ∧ r.checks S B salt E = true ∧ B ∈ ws ∧ salt ∈ ws := by
   intro ts
   induction ts with
   | nil => intro _ _ t mem; cases mem
@@ -161,20 +176,21 @@ private theorem opened_holds (S : Scheme) (reads : List Read) : ∀ (ts ws : Lis
       obtain ⟨⟨r,at_,checks⟩,rest⟩ := ok
       intro u mem
       rcases List.mem_cons.mp mem with rfl | mem
-      · exact ⟨r,B,salt,at_,((r.checks_iff S B salt E).mp checks).1⟩
-      · exact ih ws rest u mem
+      · exact ⟨r,B,salt,E,at_,checks,by simp,by simp⟩
+      · obtain ⟨r',B',s',E',h⟩ := ih ws rest u mem
+        exact ⟨r',B',s',E',h.1,h.2.1,by simp [h.2.2.1],by simp [h.2.2.2]⟩
 
 /-- **What the check establishes**: the messages parse into a view, and every read the sample coin
-    picks has an opening under which its relation holds. One execution; no assumption. -/
+    picks has an opening under which its relation holds. ONE execution; no assumption. -/
 theorem accepts_holds (S : Scheme) (events : List Event) (ms : List (List Nat))
     (ok : accepts S events ms = true) : ∃ v coin ws, view events ms {} = some (v,[[coin],ws]) ∧
       ∀ t ∈ S.sample coin v.reads.length, ∃ r B salt, v.reads[t]? = some r ∧ r.Holds S B salt := by
-  unfold accepts at ok
-  split at ok
-  · next v coin ws eq => exact ⟨v,coin,ws,eq,opened_holds S v.reads _ _ ok⟩
-  · cases ok
+  obtain ⟨v,coin,ws,eq,opens⟩ := accepts_opened S events ms ok
+  refine ⟨v,coin,ws,eq,fun t mem => ?_⟩
+  obtain ⟨r,B,salt,E,at_,checks,-⟩ := opened_checks S v.reads _ _ opens t mem
+  exact ⟨r,B,salt,at_,((r.checks_iff S B salt E).mp checks).1⟩
 
-/-- **Two openings of a read hold the same data, or are a collision of the commitment.** One execution;
+/-- **Two openings of a read hold the same data, or are a collision of the commitment.** ONE execution;
     the break is returned. -/
 theorem same_data_or_collision (S : Scheme) (r : Read) (B salt B' salt' : Nat) (a : r.Holds S B salt)
     (b : r.Holds S B' salt') : B = B' ∨ (B ≠ B' ∧ S.commit B salt = S.commit B' salt') := by
@@ -246,39 +262,6 @@ theorem fixed_before (S : Scheme) (events : List Event) (σ : Strategy) (m N : N
   simp [nextTurn] at lt
   exact congrFun same ⟨i,by omega⟩
 
-private theorem fold_take (σ : Strategy) (p : Party) (input : Nat → Provider I Id)
-    (acts : List (∀ n, Action I n)) : ∀ (h : Log) (m : Nat),
-    (acts.foldl (turn σ p input) h).take (h.length + m) = (acts.take m).foldl (turn σ p input) h := by
-  induction acts with
-  | nil => intro h m; simpa using List.take_of_length_le (Nat.le_add_right h.length m)
-  | cons a as ih =>
-    intro h m
-    cases m with
-    | zero =>
-      have len : (turn σ p input h a).length = h.length + 1 := by simp [turn_eq]
-      have := ih (turn σ p input h a) 0
-      simp only [Nat.add_zero,List.take_zero,List.foldl_nil] at this
-      simp only [Nat.add_zero,List.take_zero,List.foldl_nil,List.foldl_cons]
-      calc (as.foldl (turn σ p input) (turn σ p input h a)).take h.length
-          = ((as.foldl (turn σ p input) (turn σ p input h a)).take (turn σ p input h a).length).take h.length := by
-            rw [List.take_take,len,Nat.min_eq_left (by omega)]
-        _ = (turn σ p input h a).take h.length := by rw [this]
-        _ = h := by rw [turn_eq]; simp
-    | succ m =>
-      have := ih (turn σ p input h a) m
-      rw [turn_eq] at this
-      simp only [List.length_append,List.length_singleton] at this
-      rw [List.foldl_cons,List.take_succ_cons,List.foldl_cons,turn_eq,← this]
-      congr 1; omega
-
-/-- The log after m messages is the first m entries of the whole log. -/
-theorem logAt_take (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :
-    logAt S events σ ω m = (logAt S events σ ω (turns events).length).take m := by
-  have := fold_take σ "prover" (coins ω) (moves S events (turns events)) [] m
-  simp only [List.length_nil,Nat.zero_add] at this
-  unfold logAt
-  rw [List.take_length,this,moves,moves,List.map_take]
-
 /-- The messages before event a. -/
 def before (events : List Event) (a : Nat) : List Bool := (events.take a).flatMap Event.turns
 
@@ -325,7 +308,7 @@ theorem credited_commitment_before_key (S : Scheme) (es : Timed) (sorted : es.Pa
   obtain ⟨a,b,ab,ha,hb⟩ := write_before_key sorted dx ky (data_before_keys r1 le x credited y mem d k dx ky)
   exact ⟨a,b,ha,hb,commitment_before_later_coins S _ σ a b x ab (by simp [List.getElem?_map,ha])⟩
 
-/-! Q1. A read alone. -/
+/-! A read alone. -/
 
 /-- **A digest fixed before the read's seed passes for few seeds.** Everything else in a read's
     relation is fixed before its seed (`fixed_before`), so for a digest that is too, the relation holds
@@ -339,101 +322,102 @@ theorem digest_before_seed (S : Scheme) (seeds : List Nat) (c : Nat)
   Nat.le_trans (List.countP_mono_left fun _ _ ok =>
     decide_eq_true (of_decide_eq_true ok : Read.Holds S _ B salt).2.symm) (spread (S.codec.encode r.key B) h)
 
-/-- A codec whose seed enters last: r square roots of the block's residue, then the mask. -/
-def Toy.late (r : Nat) : Codec Nat Nat Nat where
-  encode σ B := B / Toy.p * Toy.p + (Toy.iter Toy.root r (B % Toy.p) + σ) % Toy.p
-  decode σ E := E / Toy.p * Toy.p + Toy.undo Toy.square r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p)
-  decode_encode σ B := by
-    have lt := Toy.iter_root_lt r (B % Toy.p) (Nat.mod_lt _ (by decide))
-    have back := Toy.undo_iter r (B % Toy.p) (Nat.mod_lt _ (by decide))
-    generalize Toy.iter Toy.root r (B % Toy.p) = a at lt back
-    have q : (B / Toy.p * Toy.p + (a + σ) % Toy.p) / Toy.p = B / Toy.p := by unfold Toy.p at *; omega
-    have m : ((B / Toy.p * Toy.p + (a + σ) % Toy.p) % Toy.p + Toy.p - σ % Toy.p) % Toy.p = a := by
-      unfold Toy.p at *; omega
-    show (B / Toy.p * Toy.p + (a + σ) % Toy.p) / Toy.p * Toy.p +
-      Toy.undo Toy.square r (((B / Toy.p * Toy.p + (a + σ) % Toy.p) % Toy.p + Toy.p - σ % Toy.p) % Toy.p) = B
-    rw [q,m,back]
-    unfold Toy.p; omega
-  encode_decode σ E := by
-    have lt := Toy.undo_square_lt r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p) (Nat.mod_lt _ (by decide))
-    have back := Toy.iter_undo r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p) (Nat.mod_lt _ (by decide))
-    generalize Toy.undo Toy.square r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p) = u at lt back
-    have q : (E / Toy.p * Toy.p + u) / Toy.p = E / Toy.p := by unfold Toy.p at *; omega
-    have m : (E / Toy.p * Toy.p + u) % Toy.p = u := by unfold Toy.p at *; omega
-    show (E / Toy.p * Toy.p + u) / Toy.p * Toy.p +
-      (Toy.iter Toy.root r ((E / Toy.p * Toy.p + u) % Toy.p) + σ) % Toy.p = E
-    rw [q,m,back]
-    unfold Toy.p; omega
+/-! The sample. -/
 
-/-- **Why the seed must enter first.** With the seed last, all the work of an encode is on a word that
-    does not depend on the key: a prover whose blocks hold the same data does that work once, holds the
-    one word, and gets any block's encoding under any key by one addition. In `Toy.sloth` the roots are
-    of a word the key has already masked. One execution; no assumption. -/
-theorem Toy.late_shares_work (r B : Nat) : ∃ word : Nat, ∀ σ,
-    (Toy.late r).encode σ B = B / Toy.p * Toy.p + (word + σ) % Toy.p :=
-  ⟨Toy.iter Toy.root r (B % Toy.p),fun _ => rfl⟩
+/-- A uniform sample of t reads out of n, with repetition: the coin's t digits in base n. -/
+def uniform : Nat → Nat → Nat → List Nat
+  | 0, _, _ => []
+  | t+1, coin, n => coin % n :: uniform t (coin / n) n
 
-/-- One read after the keys are drawn: every block's key, the read's seed, the block read. -/
-abbrev ReadRun (n : Nat) := (Fin n → Nat) × Nat × Fin n
+private theorem digits (n : Nat) (p p' : Nat → Bool) : ∀ m : Nat,
+    (List.range (m*n)).countP (fun c => p (c % n) && p' (c / n)) =
+      (List.range n).countP p * (List.range m).countP p' := by
+  intro m
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    have last : (List.range n).countP ((fun c => p (c % n) && p' (c / n)) ∘ fun j => m*n + j) =
+        (List.range n).countP fun j => p j && p' m := List.countP_congr fun j mem => by
+      have lt := List.mem_range.mp mem
+      have pos : 0 < n := by omega
+      simp [Nat.mod_eq_of_lt lt,Nat.mul_comm m n,Nat.mul_add_div pos,Nat.div_eq_of_lt lt]
+    rw [Nat.succ_mul,List.range_add,List.countP_append,ih,List.countP_map,last,List.range_succ,
+      List.countP_append,Nat.mul_add]
+    cases h : p' m <;> simp [h]
 
-def bitsOf (width x : Nat) : Fin width → Bool := fun i => x.testBit i
+theorem count_not {A : Type} (p : A → Bool) : ∀ l : List A,
+    l.countP (fun x => !p x) + l.countP p = l.length := by
+  intro l
+  induction l with
+  | nil => rfl
+  | cons x l ih => simp only [List.countP_cons,List.length_cons]; cases p x <;> simp <;> omega
 
-/-- **The missing claim, which defines the feasible region.** For every choice of the blocks' data, every
-    `space` bits retained as a function of the keys (all the prover saw before the read's seed that it
-    did not choose), and every circuit of at most `work` gates over the gates `eval` that reads the
-    retained bits, the seed and the index: the reads it answers, out of `runs`, number at most
-    `bound space work` (a fraction, numerator first) of them. A probability over executions when `runs`
-    lists keys, seeds and indices uniformly. A `Prop` still to be proved; for a codec and H that `eval`'s
-    gates compute, a bound below one at work below an encode's is a lower bound on circuits for an
-    explicit function. With the codec's permutation and H as idealized primitives the claim is
-    `Ideal.RegionIdeal`, which holds (`Ideal.region_ideal`); Core's gates output one bit and include no
-    such gate, so that statement counts calls, not gates. -/
-def Region {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (S : Scheme) (n width : Nat)
-    (runs : List (ReadRun n)) (bound : Nat → Nat → Nat × Nat) : Prop :=
-  ∀ (space work : Nat) (data : Fin n → Nat) (retain : (Fin n → Nat) → Fin space → Bool)
-    (E : ReadRun n → Prop),
-    fits eval E (Complexity.joint (fun r => retain r.1)
-        (fun r => Sum.elim (bitsOf width r.2.1) (bitsOf width r.2.2.val)))
-      (fun r => bitsOf width (S.hash r.2.1 (S.codec.encode (r.1 r.2.2) (data r.2.2)))) work →
-    hits runs E * (bound space work).2 ≤ (bound space work).1 * runs.length
+/-- **A sample misses e + 1 failing reads on few coins.** If more than e of n reads fail, the coins
+    whose t sampled reads all pass number at most (n − (e+1))^t of the n^t: a share at most
+    (1 − (e+1)/n)^t. A COUNT over the sample coin; no assumption. -/
+theorem sampled (n : Nat) (bad : Nat → Bool) (e : Nat) (many : e < (List.range n).countP bad) :
+    ∀ t : Nat, (List.range (n^t)).countP (fun coin => (uniform t coin n).all fun i => !bad i) ≤ (n-(e+1))^t
+  | 0 => by simp [uniform]
+  | t+1 => by
+    have good : (List.range n).countP (fun i => !bad i) ≤ n - (e+1) := by
+      have := count_not bad (List.range n)
+      rw [List.length_range] at this
+      omega
+    have := digits n (fun i => !bad i) (fun c => (uniform t c n).all fun i => !bad i) (n^t)
+    simp only [uniform,List.all_cons,Nat.pow_succ]
+    rw [this,Nat.mul_comm]
+    exact Nat.mul_le_mul (sampled n bad e many t) good
 
-/-- The bound to expect of a codec that encodes a block of k bits word by word at `block` work, where
-    recomputing a fraction of a block costs that fraction: a read is answered when the block's held
-    fraction and the recomputed fraction reach one, so at work below a block's the answered share is at
-    most space·block / (n·k·(block − work)), plus a guess of one in `guess`. With the permutation
-    idealized the larger, linear bound is proved (`Ideal.parts`: held share plus recomputed share); the
-    two have the same boundary for answering every read. -/
-def wordwise (n k block guess : Nat) (space work : Nat) : Nat × Nat :=
-  if work < block then (space * block * guess + n * k * (block - work),n * k * (block - work) * guess)
-  else (1,1)
+theorem view_append (rest : List (List Nat)) (events : List Event) (ms : List (List Nat)) (v0 v : View)
+    (parsed : view events ms v0 = some (v,[])) : view events (ms ++ rest) v0 = some (v,rest) := by
+  fun_induction view events ms v0 with
+  | case1 ms v0 => simp only [Option.some.injEq,Prod.mk.injEq] at parsed; simp [view,parsed.1,parsed.2]
+  | case2 j es c σ ms v0 ih => simpa [view] using ih parsed
+  | case3 j es σ ms v0 ih => simpa [view] using ih parsed
+  | case4 es j s h ms v0 ih =>
+    cases hc : v0.data.lookup j with
+    | none => simp [hc] at parsed
+    | some c =>
+      cases hk : v0.keys.lookup j with
+      | none => simp [hc,hk] at parsed
+      | some σ => simpa [view,hc,hk] using ih c σ (by simpa [hc,hk] using parsed)
+  | case5 => simp at parsed
 
-/-- **What consumes the claim**: a prover that answers every read lies in the region where the bound is
-    at least one. -/
-theorem space_or_work {Op : Nat → Type} {eval : ∀ {n}, Op n → (Fin n → Bool) → Bool} {S : Scheme}
-    {n width : Nat} {runs : List (ReadRun n)} {bound : Nat → Nat → Nat × Nat}
-    (region : Region eval S n width runs bound) (some : runs ≠ []) {space work : Nat}
-    (data : Fin n → Nat) (retain : (Fin n → Nat) → Fin space → Bool)
-    (all : fits eval (fun _ => True) (Complexity.joint (fun r => retain r.1)
-        (fun r => Sum.elim (bitsOf width r.2.1) (bitsOf width r.2.2.val)))
-      (fun r : ReadRun n => bitsOf width (S.hash r.2.1 (S.codec.encode (r.1 r.2.2) (data r.2.2)))) work) :
-    (bound space work).2 ≤ (bound space work).1 := by
-  have := region space work data retain (fun _ => True) all
-  have full : hits runs (fun _ : ReadRun n => True) = runs.length := by simp [hits]
-  rw [full,Nat.mul_comm] at this
-  exact Nat.le_of_mul_le_mul_right this (List.length_pos_iff.mpr some)
+/-- **The sample, on the verifier's check.** The events' messages ms are fixed before the sample coin
+    (`fixed_before`, for any strategy). If more than e of their n reads have no opening under which the
+    read's relation holds, the check passes, for some openings sent after the coin, on at most
+    (n − (e+1))^t of the n^t sample coins. The reads the coin does not pick are bounded through this
+    count and nothing else. A COUNT over the sample coin; no assumption. The coin is a number below
+    n^t; the graph's coin turn carries it when its width (`Widths.coin`) holds n^t. -/
+theorem sample_catches (S : Scheme) (t : Nat) (sample : S.sample = uniform t) (events : List Event)
+    (ms : List (List Nat)) (v : View) (parsed : view events ms {} = some (v,[])) (e : Nat)
+    (many : e < hits (List.range v.reads.length) fun i =>
+      ¬ ∃ r B salt, v.reads[i]? = some r ∧ r.Holds S B salt) :
+    hits (List.range (v.reads.length^t)) (fun coin => ∃ ws, accepts S events (ms ++ [[coin],ws]) = true) ≤
+      (v.reads.length - (e+1))^t := by
+  classical
+  let bad (i : Nat) : Bool := decide (¬ ∃ r B salt, v.reads[i]? = some r ∧ r.Holds S B salt)
+  have many' : e < (List.range v.reads.length).countP bad := by
+    rwa [hits.count _ bad fun i => by simp [bad]] at many
+  refine Nat.le_trans (hits.mono _ fun coin ⟨ws,ok⟩ => ?_) (Nat.le_trans (Nat.le_of_eq
+    (hits.count _ (fun coin => (uniform t coin v.reads.length).all fun i => !bad i) fun _ => Iff.rfl))
+    (sampled _ bad e many' t))
+  obtain ⟨v',coin',ws',eq,holds⟩ := accepts_holds S events _ ok
+  rw [view_append _ _ _ _ _ parsed] at eq
+  cases eq
+  rw [sample] at holds
+  exact List.all_eq_true.mpr fun i mem => by simpa [bad] using holds i mem
 
-/-- Under the word-by-word bound, answering every read with less than a block's work takes space: the
-    held share space / (n·k) and the recomputed share work / block reach one, up to the guess. -/
-theorem held_or_recomputed {Op : Nat → Type} {eval : ∀ {n}, Op n → (Fin n → Bool) → Bool} {S : Scheme}
-    {n width k block guess : Nat} {runs : List (ReadRun n)}
-    (region : Region eval S n width runs (wordwise n k block guess)) (some : runs ≠ []) {space work : Nat}
-    (data : Fin n → Nat) (retain : (Fin n → Nat) → Fin space → Bool)
-    (all : fits eval (fun _ => True) (Complexity.joint (fun r => retain r.1)
-        (fun r => Sum.elim (bitsOf width r.2.1) (bitsOf width r.2.2.val)))
-      (fun r : ReadRun n => bitsOf width (S.hash r.2.1 (S.codec.encode (r.1 r.2.2) (data r.2.2)))) work)
-    (less : work < block) :
-    n * k * (block - work) * guess ≤ space * block * guess + n * k * (block - work) := by
-  have := space_or_work region some data retain all
-  simpa [wordwise,less] using this
+/-- **What an accepted run fixes.** In an accepted run of any strategy, the messages parse into a
+    view, and every read the sample coin picks carries the digest H(seed, Encode(key, B)) of data B
+    that the block's commitment opens to. ONE execution; no assumption. -/
+theorem run_fixes_digests (S : Scheme) (events : List Event) (σ : Rounds.Execution.Strategy) (ω : Nat → Nat)
+    (ok : verdict S events σ ω = some [true]) : ∃ ms v coin ws,
+      (transcript S events σ ω).mapM id = some ms ∧ view events (decs (widths S.widths events) ms) {} = some (v,[[coin],ws]) ∧
+      ∀ i ∈ S.sample coin v.reads.length, ∃ r B salt, v.reads[i]? = some r ∧
+        r.commitment = S.commit B salt ∧ r.digest = S.hash r.seed (S.codec.encode r.key B) := by
+  obtain ⟨ms,said,pass⟩ := accepted S events σ ω ok
+  obtain ⟨v,coin,ws,eq,holds⟩ := accepts_holds S events _ pass
+  exact ⟨ms,v,coin,ws,said,eq,holds⟩
 
 end Verity.ForcedReads

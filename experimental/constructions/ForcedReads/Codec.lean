@@ -1,6 +1,7 @@
-/-! A codec: an encoding of a block under a seed, a bijection that decoding inverts, and a toy Sloth
-    for runs. A block is one word here. A block of k bits is a sequence of words, each encoded under the
-    block's key and its position; recomputing part of a block is then recomputing some of its words. -/
+/-! A codec: an encoding of a block under a seed, a bijection that decoding inverts. A block is one
+    word here; a block of k bits is a sequence of words, each encoded under the block's key and its
+    position. With it: a toy Sloth for runs, a variant whose seed enters last (why it must enter
+    first), and what "separates keys" means of a codec. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 
@@ -101,4 +102,57 @@ def hash (s E : Nat) : Nat := (s + E * 40503 + 1) % 65521
 def commit (B salt : Nat) : Nat := B * 65536 + salt % 65536
 
 end Toy
+/-- A codec whose seed enters last: r square roots of the block's residue, then the mask. -/
+def Toy.late (r : Nat) : Codec Nat Nat Nat where
+  encode σ B := B / Toy.p * Toy.p + (Toy.iter Toy.root r (B % Toy.p) + σ) % Toy.p
+  decode σ E := E / Toy.p * Toy.p + Toy.undo Toy.square r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p)
+  decode_encode σ B := by
+    have lt := Toy.iter_root_lt r (B % Toy.p) (Nat.mod_lt _ (by decide))
+    have back := Toy.undo_iter r (B % Toy.p) (Nat.mod_lt _ (by decide))
+    generalize Toy.iter Toy.root r (B % Toy.p) = a at lt back
+    have q : (B / Toy.p * Toy.p + (a + σ) % Toy.p) / Toy.p = B / Toy.p := by unfold Toy.p at *; omega
+    have m : ((B / Toy.p * Toy.p + (a + σ) % Toy.p) % Toy.p + Toy.p - σ % Toy.p) % Toy.p = a := by
+      unfold Toy.p at *; omega
+    show (B / Toy.p * Toy.p + (a + σ) % Toy.p) / Toy.p * Toy.p +
+      Toy.undo Toy.square r (((B / Toy.p * Toy.p + (a + σ) % Toy.p) % Toy.p + Toy.p - σ % Toy.p) % Toy.p) = B
+    rw [q,m,back]
+    unfold Toy.p; omega
+  encode_decode σ E := by
+    have lt := Toy.undo_square_lt r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p) (Nat.mod_lt _ (by decide))
+    have back := Toy.iter_undo r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p) (Nat.mod_lt _ (by decide))
+    generalize Toy.undo Toy.square r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p) = u at lt back
+    have q : (E / Toy.p * Toy.p + u) / Toy.p = E / Toy.p := by unfold Toy.p at *; omega
+    have m : (E / Toy.p * Toy.p + u) % Toy.p = u := by unfold Toy.p at *; omega
+    show (E / Toy.p * Toy.p + u) / Toy.p * Toy.p +
+      (Toy.iter Toy.root r ((E / Toy.p * Toy.p + u) % Toy.p) + σ) % Toy.p = E
+    rw [q,m,back]
+    unfold Toy.p; omega
+
+/-- **Why the seed must enter first.** With the seed last, all the work of an encode is on a word that
+    does not depend on the key: a prover whose blocks hold the same data does that work once, holds the
+    one word, and gets any block's encoding under any key by one addition. In `Toy.sloth` the roots are
+    of a word the key has already masked. ONE execution; no assumption. -/
+theorem Toy.late_shares_work (r B : Nat) : ∃ word : Nat, ∀ σ,
+    (Toy.late r).encode σ B = B / Toy.p * Toy.p + (word + σ) % Toy.p :=
+  ⟨Toy.iter Toy.root r (B % Toy.p),fun _ => rfl⟩
+
+/-- What a codec must give for the order to matter: under different keys, a block's encodings differ. -/
+def KeySeparating {Seed Block Enc : Type} (c : Codec Seed Block Enc) (same : Seed → Seed → Prop) : Prop :=
+  ∀ B σ τ, c.encode σ B = c.encode τ B → same σ τ
+
+/-- The toy Sloth separates keys that differ modulo p. -/
+theorem Toy.sloth_separates (r : Nat) : KeySeparating (Toy.sloth r) (fun σ τ => σ % Toy.p = τ % Toy.p) := by
+  intro B σ τ eq
+  have lt : ∀ ρ, (B % Toy.p + ρ) % Toy.p < Toy.p := fun ρ => Nat.mod_lt _ (by decide)
+  have a := Toy.undo_iter r _ (lt σ)
+  have b := Toy.undo_iter r _ (lt τ)
+  have la := Toy.iter_root_lt r _ (lt σ)
+  have lb := Toy.iter_root_lt r _ (lt τ)
+  change B / Toy.p * Toy.p + Toy.iter Toy.root r ((B % Toy.p + σ) % Toy.p) =
+    B / Toy.p * Toy.p + Toy.iter Toy.root r ((B % Toy.p + τ) % Toy.p) at eq
+  have same : Toy.iter Toy.root r ((B % Toy.p + σ) % Toy.p) = Toy.iter Toy.root r ((B % Toy.p + τ) % Toy.p) := by
+    omega
+  rw [same,b] at a
+  unfold Toy.p at *; omega
+
 end Verity.ForcedReads
