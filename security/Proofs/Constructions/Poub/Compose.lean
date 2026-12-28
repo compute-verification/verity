@@ -11,7 +11,8 @@ taken at these coins, says that the sign keys at the prover's seeds are uniform 
 
 The store is random in the sketch model and fixed in `sampling`, so `sampling` is applied at each store `D` and the bound
 averaged; that is why `Stored`, `LiveRun`, `Faithful` and the binding bound are asked at every store. A uniform store
-is the ideal model of PoUS's encoding, as `SketchBoundP2` has it.
+is an idealized primitive: PoUS's P2 encoding of the payload taken as uniform bytes, as `SketchBoundP2` takes it, with no
+error term for the difference.
 -/
 
 set_option autoImplicit false

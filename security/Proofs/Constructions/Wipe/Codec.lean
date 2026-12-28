@@ -2,6 +2,7 @@ import Batteries.Tactic.OpenPrivate
 import MemoryAttester.WipeSpec
 import Proofs.Core.CanonicalJson
 import Proofs.Constructions.Json
+import Proofs.Constructions.Lists
 import Proofs.Flock.Claims.Complete.Json.Decode
 import Proofs.Properties.Pous.Wipe
 
@@ -34,15 +35,6 @@ def Decodes (f : Json → V α) (enc : α → Json) (a : α) : Prop :=
 
 section
 variable {l : List (String × Json)} {j : Json} {k : String}
-
-theorem mem_of_lookup {v : Json} : ∀ {l : List (String × Json)}, l.lookup k = some v → (k, v) ∈ l
-  | [], h => nomatch h
-  | (k', v') :: l, h => by
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i e
-      cases h; cases eq_of_beq e; exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (mem_of_lookup h)
 
 theorem get_of (hs : Same (Json.mkObj l) j) (hd : Distinct l) (ctx : String) {v : Json} (hl : l.lookup k = some v) :
     ∃ v', J.get j k ctx = .ok v' ∧ Same v v' := by

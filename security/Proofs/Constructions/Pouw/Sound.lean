@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.Lists
 public import Proofs.Constructions.Pouw.Verifier
 public import Proofs.Constructions.Pouw.Sound.Fill
 public import Proofs.Constructions.Pouw.Sound.Placed
@@ -222,20 +223,6 @@ def Ran (passes : List Pass) (U : Workload) (τ : Trace) (ref : ℕ → ℕ → 
     (n : ℕ) : Prop :=
   ∃ i opener, Drawn passes i opener c n ∧ ¬ Break passes opener U τ ref
 
-theorem mapM_get {α β : Type} (F : α → Option β) : ∀ (xs : List α) (l : List β), xs.mapM F = some l →
-    l.length = xs.length ∧ ∀ j (hx : j < xs.length) (hj : j < l.length), F xs[j] = some l[j]
-  | [], l, h => by cases h; exact ⟨rfl, fun _ hx => absurd hx (Nat.not_lt_zero _)⟩
-  | a :: xs, l, h => by
-    rw [List.mapM_cons] at h
-    obtain ⟨b, hb, h⟩ := Option.bind_eq_some_iff.1 h
-    obtain ⟨bs, hbs, h⟩ := Option.bind_eq_some_iff.1 h
-    cases h
-    obtain ⟨h1, h2⟩ := mapM_get F xs bs hbs
-    refine ⟨congrArg (· + 1) h1, fun j hx hj => ?_⟩
-    cases j with
-    | zero => exact hb
-    | succ j => exact h2 j (Nat.lt_of_succ_lt_succ hx) (Nat.lt_of_succ_lt_succ hj)
-
 /-- **Every accepted run with tickets is drawn so**: its sample is the tickets numbered by the integers its key's SHA-512
 streams give. That those integers are uniform is the model's: `coinBytesGiveUniformTickets` proves it of uniform streams. -/
 theorem drawn_of_accept {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} (hpl : plan i = .ok pl)
@@ -248,13 +235,13 @@ theorem drawn_of_accept {i : Input} {opener : ℕ → ℕ → Except String Tile
   have hd := drawIsOnItsStreams pl.passes key i.draws
   rw [hdraw, ite_eq_right hW] at hd
   have hd := hd.symm
-  obtain ⟨hlen, hall⟩ := mapM_get _ _ _ hd
+  obtain ⟨hlen, hall⟩ := mapM_eq_some_iff.1 hd
   rw [List.length_range] at hlen
   have hj : ∀ j : Fin i.draws, ∃ c : Ticket (weightsOf (tickets pl.passes)) (tickets pl.passes).length,
       FlockSoundness.Randomness.uniformOn (ticketTotal (tickets pl.passes))
         (FlockSoundness.Randomness.stream key [.str "u", .int j.1] (sampleBytes (tickets pl.passes))) =
           some (finSigmaFinEquiv c).val ∧ drawn[j.1]'(by rw [hlen]; exact j.2) = tileOf (tickets pl.passes) c := fun j => by
-    have h := hall j.1 (by simp) (by rw [hlen]; exact j.2)
+    have h := hall j.1 (by simp)
     rw [List.getElem_range] at h
     obtain ⟨r, hr, h⟩ := Option.bind_eq_some_iff.1 h
     split at h

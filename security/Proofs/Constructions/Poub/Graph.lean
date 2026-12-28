@@ -1,4 +1,5 @@
 import Proofs.Constructions.Poub.Verifier
+import Proofs.Constructions.Pous.Algorithm
 import verity.protocols.accounting.memory.PoUB
 import security.Proofs.Protocols.Execution
 import evidence.Proofs.Reference.Helpers
@@ -63,6 +64,7 @@ namespace Verity.Constructions.Poub.InGraph
 open Rounds Rounds.Execution
 open _root_.Poub
 open Lean (Json)
+open Verity.Constructions.Pous (accepted accepted_iff)
 
 /-- What the attester reads from its own device at its test: its clock at the session's start, at root `i` of window `t`,
 at window `t`'s boundary and at its close; the key it signs with, and its signature on a close record. -/
@@ -137,13 +139,6 @@ def evidenceOf (p : P2Protocol.Params) (c : P2Protocol.Commitment) (ch : List By
   let log := logOf ch roots coins opens z
   let chain := P2Close.chainOf (#[P2Protocol.headOf p c] ++ log.map (·.bytes))
   ⟨log, ⟨z.key, log.size, chain, z.sign (P2Close.closeRecord log.size chain)⟩⟩
-
-def accepted : Core.Outcome P2Protocol.Public Json → Bool
-  | .accept .. => true
-  | _ => false
-
-theorem accepted_iff {o : Core.Outcome P2Protocol.Public Json} : accepted o = true ↔ ∃ out prof, o = .accept out prof := by
-  cases o <;> simp [accepted]
 
 /-- The attester's test on the four messages after the declaration: the deployed check accepts their log. -/
 def Boundary.accepts (B : Boundary) (z : Measurement) (dc : P2Protocol.Params × P2Protocol.Commitment) :

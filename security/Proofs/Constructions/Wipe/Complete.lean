@@ -1,3 +1,4 @@
+import Proofs.Constructions.Lists
 import Proofs.Constructions.Wipe.Sound
 import Proofs.Pous.StreamedWipe.Honest
 import Proofs.Properties.Pous.RunAccepts
@@ -93,12 +94,6 @@ theorem coinIndex_lt {secret server session : ByteArray} {n j i : ℕ}
     exact uniform_lt (Nat.pos_of_ne_zero hn.2) hu
   · cases h
 
-theorem mapM_range {β : Type} {k : ℕ} {F : ℕ → Flock.V β} {g : ℕ → β} (h : ∀ j < k, F j = .ok (g j)) :
-    (Array.range k).mapM F = .ok ((Array.range k).map g) := by
-  rw [Array.mapM_eq_mapM_toList, FlockComplete.JsonRT.list_mapM_ok_of F _ ((Array.range k).map g).toList (by simp)
-    fun j h₁ _ => by simpa using h j (by simpa using h₁)]
-  rfl
-
 /-- **The attester the list runs is the device model's.** Where the attester's own functions in the wipe's rounds draw the
 reads `idx`, and every answer it holds is its read's label, received in time on its clock, its records are those of a
 `WipeRun` with the round's key and reads, ended complete, and what its device is handed to sign is that run's message. -/
@@ -129,7 +124,8 @@ theorem attester_is_run (pp : WipeSpec.Params) (held : Core.Held) (idx : ℕ →
     rw [hrec]
     unfold WipeSpec.batches WipeSpec.revealed
     rw [late]
-    refine mapM_range fun j hj => ?_
+    refine mapM_range.2 ⟨by simp; rfl, fun j hj => ?_⟩
+    rw [Array.getElem_map, Array.getElem_range]
     simp only [draws j hj, right j hj, bind, Except.bind, beq_self_eq_true, ↓reduceIte]
     rfl
   refine ⟨r, rfl, rfl, fun _ => rfl, by rw [hrec], batches, fun m hm => ?_⟩

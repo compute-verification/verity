@@ -1,3 +1,4 @@
+import Proofs.Constructions.Lists
 import Proofs.Constructions.Pous.Algorithm
 import security.Proofs.Protocols.Execution
 import evidence.Proofs.Reference.Helpers
@@ -18,9 +19,6 @@ open Rounds Rounds.Execution
 open PousVerifier MemoryAttester
 
 variable {I : Inputs} {X : Type}
-
-theorem accepted_iff {P Q : Type} {o : Core.Outcome P Q} : accepted o = true ↔ ∃ x y, o = .accept x y := by
-  cases o <;> simp [accepted]
 
 /-- Where a probe's values come from: the address is the attester's own input at its width, the reply the prover's, made
 once the address is there, and the clock the attester's own reading, made once the reply is there. -/
@@ -154,17 +152,6 @@ theorem Boundary.checked {B : Boundary} {k : ℕ} {t : Transcript k} {b : Messag
   obtain ⟨-, rfl, rfl⟩ := (verify_iff _ _ _ _ _).1 h
   exact ⟨D, e, hD, he, h⟩
 
-theorem mapM_some {α : Type} : ∀ {l : List (Option α)} {xs : List α}, l.mapM id = some xs → l = xs.map some
-  | [], xs, h => by cases h; rfl
-  | x :: l, xs, h => by
-    cases x with
-    | none => simp at h
-    | some x =>
-      obtain ⟨ys, hy, rfl⟩ : ∃ ys, l.mapM id = some ys ∧ xs = x :: ys := by
-        simp only [List.mapM_cons, id] at h
-        cases hl : l.mapM id <;> simp_all
-      simp [mapM_some hy]
-
 /-- Core's conjunction is true only when every probe passed. -/
 theorem passed_of_andBits {k : ℕ} {q : Fin k → Option Message}
     (h : (((List.ofFn q).mapM id).bind andBits).bind (fun x => andBits [x]) = some [true]) :
@@ -184,12 +171,11 @@ theorem passed_of_andBits {k : ℕ} {q : Fin k → Option Message}
     have hb1 : b = [true] := and1 h b (by simp)
     subst hb1
     obtain ⟨xs, hxs, hand⟩ := Option.bind_eq_some_iff.1 hb
-    have e := mapM_some hxs
+    obtain ⟨hl, e⟩ := mapM_eq_some_iff.1 hxs
     refine ⟨fun j => ?_, rfl⟩
-    have hj : (List.ofFn q)[j.val]? = some (q j) := by simp
-    rw [e, List.getElem?_map] at hj
-    obtain ⟨x, hx, hqx⟩ := Option.map_eq_some_iff.1 hj
-    rw [← hqx, and1 hand x (List.mem_of_getElem? hx)]
+    have hj := e j.val (by simp)
+    rw [and1 hand _ (List.getElem_mem _)] at hj
+    simpa using hj
 
 /-- **An accepted run of the graph is an accepted run of PoUS**, against any prover: its messages went out in the order
 of `Transcript.log`, the attester's are its own inputs and the others the prover's replies, and the deployed check
