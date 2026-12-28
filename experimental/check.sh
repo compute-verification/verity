@@ -91,12 +91,12 @@ esac
 # The argument lane sits on top of Core: the generic argument properties,
 # the relation for one circuit against commitments, and SPOT over it.
 argument=(security/Definitions/Argument security/Definitions/Protocols/{Circuit,Sampled,Layout})
-relation=(security/Proofs/{Argument,Counting} security/Proofs/Protocols/{Circuit,Embedding,Reference,Sampled})
+relation=(security/Proofs/{Argument,Counting} security/Proofs/Protocols/{Circuit,Reference,Sampled})
 # An argument's run is its graph executed against any handler.
-execution=(security/Properties/Argument security/Proofs/Protocols/Indexed)
+execution=(security/Properties/Argument security/Proofs/Protocols/{Indexed,Strategy})
 # The numbered loop is private to the proofs. The bridge reads a graph's
 # execution through it, and Flock's turns are its first instance.
-bridge=(evidence/Proofs/Reference/{Interact,Bridge,Play,Handler,Helpers})
+bridge=(evidence/Proofs/Reference/{Interact,Bridge,Handler,Helpers})
 turns=(evidence/Constructions/Flock/Rounds evidence/Reference/Flock/Rounds evidence/Reference/Flock/Play)
 sampled=(security/Proofs/Protocols/SPOT/{Extracted,Sound,Layout})
 instances=(evidence/Examples/{Circuit,SpotArgument,SpotHiding})

@@ -1,6 +1,6 @@
 import Proofs.Constructions.Poub.Strategy
 import Proofs.Constructions.Poub.Numbers
-import evidence.Proofs.Reference.Play
+import security.Proofs.Protocols.Strategy
 
 /-!
 # PoUB, against any strategy, on Core's `play`
