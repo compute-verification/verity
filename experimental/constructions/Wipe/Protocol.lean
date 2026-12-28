@@ -206,42 +206,72 @@ def readTurns (j : Nat) : List (Turn Ask) :=
       | _ => none,
    turn PROVER .none [.at (2 + shift P), .back 0] fun _ => answer P]
 
-/-- **The wipe's turns.** The graph's input is the session id. The attester draws its secret (no one
-    reads it); when counted, the network attester marks the start; the attester sends the prover the
-    fill, every label; the prover acknowledges; the attester draws its coins (no one reads them) and
-    sends the verifier its commitment to them; the k reads; the attester sends the prover its record
-    and its signature, which the prover relays to the verifier; when counted, the network attester
-    sends the verifier its count; the attester sends the verifier its openings; the verifier checks. -/
-def turns : List (Turn Ask) :=
+/-- The turns through the prover's acknowledgement. The graph's input is the session id. The attester
+    draws its secret (no one reads it); when counted, the network attester marks the start; the
+    attester sends the prover the fill, every label; the prover acknowledges. -/
+def early : List (Turn Ask) :=
   [turn ATTESTER (.ask .secret) [] fun secret _ => some secret] ++
   (if P.counted then [turn NETWORK (.ask .mark) [.at 0] fun mark _ => some mark] else []) ++
   [turn ATTESTER .none [.at 1] fun _ xs => match xs with
       | [secret] => some ((List.range P.labels).flatMap (S.label secret))
       | _ => none,
-   turn PROVER .none [.at 0, .back 0] fun _ _ => some [],
-   turn ATTESTER (.ask .coins) [.back 0] fun coins _ => some coins,
+   turn PROVER .none [.at 0, .back 0] fun _ _ => some []]
+
+/-- The turns before the record: the early ones; then the attester draws its coins (no one reads
+    them) and sends the verifier its commitment to them; then the k reads. -/
+def opening : List (Turn Ask) :=
+  early S P ++
+  [turn ATTESTER (.ask .coins) [.back 0] fun coins _ => some coins,
    turn ATTESTER .none [.at 0, .back 0] fun _ xs => match xs with
       | [session, coins] => some (S.commit session coins)
       | _ => none] ++
-  (List.range P.reads).flatMap (readTurns S P) ++
-  [turn ATTESTER (.ask .clock) ([.at 1, .at (4 + shift P)] ++ (if P.counted then [.at 2] else []) ++
-      (List.range P.reads).map fun j => .at (7 + shift P + 2 * j)) fun clock xs => match xs with
-      | secret :: coins :: rest =>
-        if P.counted then attesterRecord S P secret coins (rest.headD []) rest.tail clock
-        else attesterRecord S P secret coins [] rest clock
-      | _ => none,
-   turn ATTESTER (.ask .key) [.at 0, .back 0] fun key xs => match xs with
-      | [session, record] => some (S.sign key session record)
-      | _ => none,
-   turn PROVER .none [.back 1] fun _ xs => xs.head?,
-   turn PROVER .none [.back 1] fun _ xs => xs.head?] ++
-  (if P.counted then [turn NETWORK (.ask .count) [.at 2, .back 3, .back 2] fun count xs =>
-      some (word 64 count ++ xs.headD [])] else []) ++
-  [turn ATTESTER .none [.at (4 + shift P), .back (3 + shift P)] fun _ xs => match xs with
-      | [coins, record] => (Record.read record).map fun r => S.opening coins r.times.length
-      | _ => none,
-   ⟨[.at 0, .at (5 + shift P), .back (2 + shift P), .back (1 + shift P), .back 0] ++
-      (if P.counted then [.back 1] else []), .test VERIFIER (accepts S P)⟩]
+  (List.range P.reads).flatMap (readTurns S P)
+
+/-- The attester's record, from what its record turn reads: its secret, its coins, the start mark
+    when the wipe is counted, and the k answers. -/
+def recorded (clock : Nat × List (Nat × Nat)) : List Message → Option Message
+  | secret :: coins :: rest =>
+    if P.counted then attesterRecord S P secret coins (rest.headD []) rest.tail clock
+    else attesterRecord S P secret coins [] rest clock
+  | _ => none
+
+/-- The attester sends the prover its record of the session. -/
+def recordTurn : Turn Ask :=
+  turn ATTESTER (.ask .clock) ([.at 1, .at (4 + shift P)] ++ (if P.counted then [.at 2] else []) ++
+    (List.range P.reads).map fun j => .at (7 + shift P + 2 * j)) (recorded S P)
+
+/-- The attester sends the prover its signature of the record. -/
+def signatureTurn : Turn Ask :=
+  turn ATTESTER (.ask .key) [.at 0, .back 0] fun key xs => match xs with
+    | [session, record] => some (S.sign key session record)
+    | _ => none
+
+/-- The prover relays to the verifier the message before the latest: the record, then the signature. -/
+def relayTurn : Turn Ask := turn PROVER .none [.back 1] fun _ xs => xs.head?
+
+/-- The network attester sends the verifier its count of the span that its start mark opens and the
+    record and signature close. -/
+def countTurn : Turn Ask :=
+  turn NETWORK (.ask .count) [.at 2, .back 3, .back 2] fun count xs => some (word 64 count ++ xs.headD [])
+
+/-- The attester sends the verifier its openings of the reads the record holds. -/
+def openingsTurn : Turn Ask :=
+  turn ATTESTER .none [.at (4 + shift P), .back (3 + shift P)] fun _ xs => match xs with
+    | [coins, record] => (Record.read record).map fun r => S.opening coins r.times.length
+    | _ => none
+
+/-- The verifier's check, on the session id, the commitment, the relayed record and signature, the
+    openings, and the count when there is one. -/
+def verdictTurn : Turn Ask :=
+  ⟨[.at 0, .at (5 + shift P), .back (2 + shift P), .back (1 + shift P), .back 0] ++
+    (if P.counted then [.back 1] else []), .test VERIFIER (accepts S P)⟩
+
+/-- The turns between the record and the verdict. -/
+def closing : List (Turn Ask) :=
+  [signatureTurn S, relayTurn, relayTurn] ++ (if P.counted then [countTurn] else []) ++ [openingsTurn S P]
+
+/-- **The wipe's turns**, in order. -/
+def turns : List (Turn Ask) := opening S P ++ recordTurn S P :: closing S P ++ [verdictTurn S P]
 
 /-- **The protocol as a graph.** -/
 def graph : Graph Ask 1 := flow 0 (turns S P)

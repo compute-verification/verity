@@ -1,4 +1,4 @@
-import constructions.Wipe.Honest
+import constructions.Wipe.Sound
 
 /-! # The memory attester's wipe
 
