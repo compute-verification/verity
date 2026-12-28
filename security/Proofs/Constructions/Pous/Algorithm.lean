@@ -2,6 +2,7 @@ import verity.protocols.accounting.memory.PoUS
 import verity.runtime.Runtime
 import security.Properties.Execution
 import PousVerifier.RunProtocol
+import Proofs.Constructions.Outcome
 
 /-!
 # PoUS, the algorithm: Core's timed probes between the attester's commitment and the relay of its record
@@ -31,14 +32,6 @@ structure Boundary where
   address : Message → Option Nat
   block : Message → Option ByteArray
   evidence : Message → Option RunProtocol.Evidence
-
-/-- An outcome's bit. -/
-def accepted {P Q : Type} : Core.Outcome P Q → Bool
-  | .accept .. => true
-  | _ => false
-
-theorem accepted_iff {P Q : Type} {o : Core.Outcome P Q} : accepted o = true ↔ ∃ x y, o = .accept x y := by
-  cases o <;> simp [accepted]
 
 /-- The attester's own test of a probe, on its two clock readings: the reply has a block's size and came by the
 declared limit. It holds no encoded memory, so it compares the reply with nothing. -/

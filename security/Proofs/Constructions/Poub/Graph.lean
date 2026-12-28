@@ -1,5 +1,5 @@
 import Proofs.Constructions.Poub.Verifier
-import Proofs.Constructions.Pous.Algorithm
+import Proofs.Constructions.Outcome
 import verity.protocols.accounting.memory.PoUB
 import security.Proofs.Protocols.Execution
 import evidence.Proofs.Reference.Helpers
@@ -64,7 +64,6 @@ namespace Verity.Constructions.Poub.InGraph
 open Rounds Rounds.Execution
 open _root_.Poub
 open Lean (Json)
-open Verity.Constructions.Pous (accepted accepted_iff)
 
 /-- What the attester reads from its own device at its test: its clock at the session's start, at root `i` of window `t`,
 at window `t`'s boundary and at its close; the key it signs with, and its signature on a close record. -/
