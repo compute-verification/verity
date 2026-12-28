@@ -7,7 +7,8 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3] / "experimental"
+LEARNING = Path(__file__).resolve().parents[1]
+ROOT = LEARNING.parents[1] / "experimental"
 
 
 @contextmanager
@@ -34,12 +35,13 @@ def checked(*modules):
             out = (Path(tmp) / path).with_suffix(".olean")
             if out.exists():
                 return
-            src = path.with_suffix(".lean")
-            for line in (ROOT / src).read_text().splitlines():
+            root = ROOT if path.parts[0] in ("verity", "security") else LEARNING
+            src = root / path.with_suffix(".lean")
+            for line in src.read_text().splitlines():
                 if line.startswith(("import verity.", "import security.")):
                     build(line.split()[1])
             out.parent.mkdir(exist_ok=True, parents=True)
-            lean("-o", str(out), str(src))
+            lean("-R", str(root), "-o", str(out), str(src))
 
         for module in modules:
             build(module)

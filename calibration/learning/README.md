@@ -122,6 +122,8 @@ PYTHONPATH=calibration/learning python -m unittest discover -s tests/calibration
 PYTHONPATH=calibration/learning python tests/calibration/learning/lean_local.py
 ~~~
 
+The check compares every wire and prediction of the three-group learner with `whole` on all 512 datasets. It accounts for the extra advice bit on input and the length prefix on output. For each of the six rows in the table above, Lean proves that the selected covers attain the reported input and block budgets. These are upper bounds. The [Python tests](../../tests/calibration/learning/test_local.py) independently enumerate covers on small examples to check minimality.
+
 **Supply a new computation**
 
 1. Fix the learning task, success threshold, trace layout, candidate programs $F$ and grid of $c,k$ before evaluating the learner. Varying a public shape changes the program. Compare learners at matched shapes or charge the shape to the input.

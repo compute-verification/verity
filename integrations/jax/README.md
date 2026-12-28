@@ -58,5 +58,5 @@ may reassociate reductions, fuse arithmetic or use other transcendental function
 Check numerical agreement separately. A successful translation gives no hardware
 correspondence guarantee.
 
-See [training calibration](../../calibration/learning/README.md#inspect-a-learning-algorithm)
+See [training calibration](../../calibration/learning/learning/experiments/README.md#inspect-a-learning-algorithm)
 for complete learning examples.
