@@ -7,9 +7,9 @@ set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Rounds Rounds.Execution
 
-/-- The attester's coins by its turn's number, and no program: the prover is the strategy. -/
-def coins (ω : Nat → Nat) (i : Nat) : Provider Ask Id := fun
-  | .coin _ w => some (word w (ω i))
+/-- The attester's coins by their number, and no program: the prover is the strategy. -/
+def coins (ω : Nat → Nat) (_ : Nat) : Provider Ask Id := fun
+  | .coin _ j w => some (word w (ω j))
   | .program _ => none
 
 /-- The verdict of a strategy's run under the given coins. -/
@@ -43,7 +43,7 @@ def honest (S : Scheme) (D : Session) (P : Holder) (ms : List (List Nat)) : Opti
   let t := (ms.length - 1) / 4
   let w := window D ms t
   if ms.length = rootsIx t then some (passRoots S D P t w.challenge P.passes 0 w.previous)
-  else if ms.length = openingsIx D.windows t then
+  else if ms.length = openingsIx t then
     ((S.sample w.coin (size D t w.roots.length) D.samples).mapM fun u => do
       let r ← receiptAt S D t w u
       let (i,_) ← place (lengths D t w.roots.length) u
@@ -52,7 +52,7 @@ def honest (S : Scheme) (D : Session) (P : Holder) (ms : List (List Nat)) : Opti
 
 /-- The honest prover as a strategy: it answers from the messages of its latest turn. -/
 def honestStrategy (S : Scheme) (D : Session) (P : Holder) : Strategy :=
-  fun d => d.getLast?.bind fun xs => (honest S D P (decs S D xs.tail)).map (enc (widthAt S D xs.tail.length))
+  fun d => d.getLast?.bind fun xs => (honest S D P (decs S xs.tail)).map (enc (widthAt S xs.tail.length))
 
 namespace Toy
 

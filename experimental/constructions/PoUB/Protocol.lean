@@ -6,7 +6,8 @@ import verity.protocols.Composition
     A session is a declared number of windows over one registered store. In window t the attester
     releases a challenge, the prover sends one root for each pass it claims (it picks how many), the
     attester releases the next window's challenge and then the window's closing coin, and the prover
-    opens the receipts the coin samples. The attester closes the log; the verifier decides.
+    opens the receipts the coin samples. The attester closes the log; the verifier decides. Every
+    window has the same four messages, so the last is followed by a challenge that nothing reads.
 
     Core's `Rounds.poub` is one window (seed, receipt, position, opening, test) and returns only its
     bit. What Core lacks is a window that takes the previous window's last root and the coins so far
@@ -48,12 +49,13 @@ structure Session where
   start : Nat
 
 /-! The messages in order: the first challenge; for each window its roots, the next window's
-    challenge (none after the last window), its closing coin, its openings; the attester's close. -/
+    challenge, its closing coin, its openings; the attester's close. Window t's challenge is message
+    0 or 4t − 2. -/
 
 def rootsIx (t : Nat) : Nat := 4 * t + 1
 def challengeIx (t : Nat) : Nat := 4 * t - 2
-def closingIx (n t : Nat) : Nat := if t + 1 < n then 4 * t + 3 else 4 * t + 2
-def openingsIx (n t : Nat) : Nat := closingIx n t + 1
+def closingIx (t : Nat) : Nat := 4 * t + 3
+def openingsIx (t : Nat) : Nat := 4 * t + 4
 
 /-- Who sends each message: the attester a coin, the prover, the attester its close. -/
 inductive Kind where
@@ -62,9 +64,11 @@ inductive Kind where
   | close
   deriving DecidableEq, Repr
 
-def kinds (n : Nat) : List Kind :=
-  .coin :: (List.range n).flatMap (fun t =>
-    if t + 1 < n then [.prover,.coin,.coin,.prover] else [.prover,.coin,.prover]) ++ [.close]
+/-- The sender of message i of a session of n windows. -/
+def kindAt (n i : Nat) : Kind :=
+  if i = 4 * n + 1 then .close else if i % 4 = 1 ∨ (i % 4 = 0 ∧ i ≠ 0) then .prover else .coin
+
+def kinds (n : Nat) : List Kind := (List.range (4 * n + 2)).map (kindAt n)
 
 /-- Window t as the verifier reads it from the words of every message: its challenge, the root before
     its first pass, its roots, its closing coin and its openings. -/
@@ -79,8 +83,8 @@ def window (D : Session) (ms : List (List Nat)) (t : Nat) : Window where
   challenge := (ms.getD (challengeIx t) []).headD 0
   previous := if t = 0 then D.start else (ms.getD (rootsIx (t-1)) []).getLastD D.start
   roots := ms.getD (rootsIx t) []
-  coin := (ms.getD (closingIx D.windows t) []).headD 0
-  openings := ms.getD (openingsIx D.windows t) []
+  coin := (ms.getD (closingIx t) []).headD 0
+  openings := ms.getD (openingsIx t) []
 
 /-- The number of receipts of each pass of window t when it has k passes. -/
 def lengths (D : Session) (t k : Nat) : List Nat := (List.range k).map fun i => (D.plan t i).length
@@ -141,7 +145,7 @@ def windowOk (S : Scheme) (D : Session) (t : Nat) (w : Window) : Bool :=
 /-- **The verifier's check**, on the words of every message in order: the attester's close is of the
     messages before it, and every window passes. -/
 def accepts (S : Scheme) (D : Session) (ms : List (List Nat)) : Bool :=
-  decide (ms.length = 4 * D.windows + 1) && S.closes ms.dropLast ((ms.getLast?.getD []).headD 0) &&
+  decide (ms.length = 4 * D.windows + 2) && S.closes ms.dropLast ((ms.getLast?.getD []).headD 0) &&
     (List.range D.windows).all fun t => windowOk S D t (window D ms t)
 
 /-! Words on the wire: w bits each, low bit first; a message is words of one width. -/
@@ -156,17 +160,19 @@ def decN (w : Nat) : Nat → Message → List Nat
 def dec (w : Nat) (m : Message) : List Nat := decN w m.length m
 
 /-- The width of the words of message i: a closing coin is one word of the coin's width. -/
-def widthAt (S : Scheme) (D : Session) (i : Nat) : Nat :=
-  if (List.range D.windows).any (fun t => closingIx D.windows t == i) then S.coinWidth else S.width
+def widthAt (S : Scheme) (i : Nat) : Nat := if i % 4 = 3 then S.coinWidth else S.width
 
 /-- The words of the messages so far, each read at its own width. -/
-def decs (S : Scheme) (D : Session) (ms : List Message) : List (List Nat) :=
-  ms.mapIdx fun i m => dec (widthAt S D i) m
+def decs (S : Scheme) (ms : List Message) : List (List Nat) :=
+  ms.mapIdx fun i m => dec (widthAt S i) m
 
-/-- The private inputs: the attester's coins, and the prover's program, its next message's words from
+/-- The number of the coin that message i is, among the attester's coins. -/
+def coinNo (i : Nat) : Nat := (i + 1) / 2
+
+/-- The private inputs: the attester's coins by their number, and the prover's program, its next message's words from
     the words of the messages so far. An arbitrary prover replaces the program. -/
 inductive Ask : Inputs where
-  | coin (a : Party) (width : Nat) : Ask a Message
+  | coin (a : Party) (number width : Nat) : Ask a Message
   | program (p : Party) : Ask p (List (List Nat) → Option (List Nat))
 
 /-- A chain of turns in which each reads every earlier message. Wire 0 is the graph's input. -/
@@ -177,19 +183,19 @@ def chain {I : Inputs} : (k : Nat) → List (∀ n, Action I n) → Dataflow (Ac
 /-- One turn: a coin is fresh bits of its message's width; the prover's message is its program's; the
     close is the attester's device on the words of every message so far. The turn reads the graph's
     input and the n − 1 messages before it. -/
-def Kind.action (S : Scheme) (D : Session) (p a : Party) : Kind → (n : Nat) → Action Ask n
-  | .coin, n => ⟨a,.ask (.coin a (widthAt S D (n-1))),fun bits _ =>
-      if bits.length = widthAt S D (n-1) then some bits else none⟩
+def Kind.action (S : Scheme) (p a : Party) : Kind → (n : Nat) → Action Ask n
+  | .coin, n => ⟨a,.ask (.coin a (coinNo (n-1)) (widthAt S (n-1))),fun bits _ =>
+      if bits.length = widthAt S (n-1) then some bits else none⟩
   | .prover, _ => ⟨p,.ask (.program p),fun f xs =>
-      (f (decs S D xs.tail)).map (enc (widthAt S D xs.tail.length))⟩
-  | .close, _ => ⟨a,.none,fun _ xs => some (enc S.width [S.close (decs S D xs.tail)])⟩
+      (f (decs S xs.tail)).map (enc (widthAt S xs.tail.length))⟩
+  | .close, _ => ⟨a,.none,fun _ xs => some (enc S.width [S.close (decs S xs.tail)])⟩
 
 /-- The turns before the verdict. -/
-def moves (S : Scheme) (D : Session) (p a : Party) (ks : List Kind) : List (∀ n, Action Ask n) :=
-  ks.map (Kind.action S D p a)
+def moves (S : Scheme) (p a : Party) (ks : List Kind) : List (∀ n, Action Ask n) :=
+  ks.map (Kind.action S p a)
 
 /-- **The protocol as a graph**: every message in order, then the verifier's verdict. -/
 def graph (S : Scheme) (D : Session) (p a v : Party) : Graph Ask 1 :=
-  chain 0 (moves S D p a (kinds D.windows) ++ [fun _ => .test v fun xs => accepts S D (decs S D xs.tail)])
+  chain 0 (moves S p a (kinds D.windows) ++ [fun _ => .test v fun xs => accepts S D (decs S xs.tail)])
 
 end Constructions.PoUB

@@ -90,7 +90,7 @@ theorem said_turn (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (h
 
 /-- The log after the first m messages of a strategy's run. -/
 def logAt (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
-  (moves S D "prover" "attester" ((kinds D.windows).take m)).foldl (turn σ "prover" (coins ω)) []
+  (moves S "prover" "attester" ((kinds D.windows).take m)).foldl (turn σ "prover" (coins ω)) []
 
 /-- The messages of a strategy's run, before the verdict; none where a party aborted. -/
 def transcript (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
@@ -98,16 +98,17 @@ def transcript (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) : L
 
 /-- The words of every message of a strategy's run, an aborted message's none. -/
 def words (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) : List (List Nat) :=
-  decs S D ((transcript S D σ ω).map fun m => m.getD [])
+  decs S ((transcript S D σ ω).map fun m => m.getD [])
 
 /-- **An accepted run's messages pass the verifier's check.** ONE execution, any strategy; no
     assumption. -/
 theorem accepted (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat)
-    (ok : verdict S D σ ω = some [true]) : accepts S D (words S D σ ω) = true := by
+    (ok : verdict S D σ ω = some [true]) :
+    (∃ ms, (transcript S D σ ω).mapM id = some ms) ∧ accepts S D (words S D σ ω) = true := by
   unfold verdict graph at ok
-  generalize acts : moves S D "prover" "attester" (kinds D.windows) = as at ok
+  generalize acts : moves S "prover" "attester" (kinds D.windows) = as at ok
   have run := (play_chain σ "prover" (coins ω) (as ++ [fun _ => .test "verifier" fun xs =>
-    accepts S D (decs S D xs.tail)]) 0 [] (fun _ => some []) rfl (by simp [said])).2
+    accepts S D (decs S xs.tail)]) 0 [] (fun _ => some []) rfl (by simp [said])).2
   rw [run,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn] at ok
   have len : ∀ (bs : List (∀ n, Action Ask n)) (h : Log),
       (said (bs.foldl (turn σ "prover" (coins ω)) h)).length = (said h).length + bs.length := by
@@ -117,9 +118,10 @@ theorem accepted (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat)
     | cons a bs ih => intro h; rw [List.foldl_cons,ih,said_turn]; simp; omega
   have len' : (said (as.foldl (turn σ "prover" (coins ω)) [])).length = as.length := by
     simpa [said] using len as []
-  have full : words S D σ ω = decs S D ((said (as.foldl (turn σ "prover" (coins ω)) [])).map fun m => m.getD []) := by
-    unfold words transcript logAt
+  have full : transcript S D σ ω = said (as.foldl (turn σ "prover" (coins ω)) []) := by
+    unfold transcript logAt
     rw [List.take_length,acts]
+  unfold words
   rw [full]
   generalize as.foldl (turn σ "prover" (coins ω)) [] = L at ok len' ⊢
   simp only [List.length_nil,Nat.zero_add,List.length_append,List.length_singleton,List.getElem?_cons_succ] at ok
@@ -144,8 +146,9 @@ theorem accepted (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat)
             subst all
             simp [ih ms' rest]
     rw [same]
+    refine ⟨⟨ms,rfl⟩,?_⟩
     simp [StateT.run,all,record_fst,Action.test,Action.respond,PrivateInput.respond] at ok
-    change some [accepts S D (decs S D ms)] = some [true] at ok
+    change some [accepts S D (decs S ms)] = some [true] at ok
     simpa using ok
 
 end Constructions.PoUB

@@ -2,6 +2,7 @@ import constructions.PoUB.Protocol
 import constructions.PoUB.Honest
 import constructions.PoUB.Run
 import constructions.PoUB.Sound
+import constructions.PoUB.Count
 
 /-! # Proof of useful bandwidth, by sketch receipts
 
