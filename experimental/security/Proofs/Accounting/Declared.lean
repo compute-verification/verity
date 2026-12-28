@@ -1,3 +1,4 @@
+import security.Proofs.Protocols.SPOT
 import verity.circuits.Evaluation
 import security.Proofs.Accounting.Compute.Block
 import verity.protocols.policy.Inference
@@ -6,6 +7,93 @@ import security.Proofs.Protocols.Registration
 set_option autoImplicit false
 namespace Verity.Accounting
 variable {Op : Nat → Type} {W J : Type} {n c k r : Nat}
+
+section
+open Security
+variable {B : Type} (D : CircuitDescription Op) (block : B → D.Gate → Prop)
+
+/-- Treat the outputs O of incorrect blocks as additional inputs. For a
+    fixed M, the remaining part of S reads at most |S ∩ O| extra bits. -/
+theorem infiltration (S : D.Gate → Prop) (M : B → Bool) :
+    let O := incorrectOutputs D block M
+    let width := hits (List.finRange D.size)
+    width (D.enters (fun g => S g ∧ ¬O g)) ≤
+      width (D.enters S) + width (fun g => S g ∧ O g) := by
+  apply hits.split
+  rintro g (⟨⟨inside,_⟩,input⟩ | ⟨outside,h,⟨inside,_⟩,src⟩)
+  · exact .inl (.inl ⟨inside,input⟩)
+  · by_cases hg : S g
+    · exact .inr ⟨hg,Classical.byContradiction fun keep => outside ⟨hg,keep⟩⟩
+    · exact .inl (.inr ⟨hg,h,inside,src⟩)
+
+variable (eval : ∀ {i}, Op i → Bits i → Bool)
+  (cover : ∀ g, ∃ b, block b g)
+  (apart : ∀ i j g, block i g → block j g → i = j)
+
+include cover apart in
+/-- Fix the declared circuit, partition and primary inputs. The choice
+    of M also carries information, so sum the bounds over allowed sets.
+    The conclusion concerns only the declared output tuple. -/
+theorem exfiltration {E : W → Prop} (io : W → D.PartialTrace)
+    (M : W → B → Bool) (allowed : List (B → Bool))
+    (used : ∀ w, E w → M w ∈ allowed)
+    (marked : ∀ w, E w → ∀ b, incorrect D eval (io w) block b → M w b = true)
+    (fixed : ∀ u v, E u → E v → ∀ g, D.computed g = false → io u g = io v g)
+    (out : W → Bits D.outputCount)
+    (read : ∀ w, E w → ∀ i, io w (D.output i) = some (out w i)) :
+    possibilities E out
+      (allowed.map fun m => 2 ^ hits (List.finRange D.size) (incorrectOutputs D block m)).sum := by
+  classical
+  apply possibilities.sum_choices allowed used
+  intro m
+  let O := incorrectOutputs D block m
+  let gates := (List.finRange D.size).filter (fun g => decide (O g))
+  let value := fun w (g : D.Gate) => (io w g).getD false
+  rw [hits,List.countP_eq_length_filter]
+  apply (bits _ (fun w => value w ∘ gates.get)).determines
+  rintro u v ⟨hu,mu⟩ ⟨hv,mv⟩ eq
+  have same (g) (hg : O g) : value u g = value v g := by
+    have mem : g ∈ gates := by simp [gates,hg]
+    obtain ⟨i,rfl⟩ := List.mem_iff_get.mp mem
+    exact congrFun eq i
+  let good := fun (b : {b // m b = false}) => block b.val
+  let keep := fun g => ∃ b, good b g
+  have removed (g) (h : ¬keep g) : ∃ j, m j = true ∧ block j g ∧
+      ∀ i, keep i → ¬block j i := by
+    obtain ⟨j,hj⟩ := cover g
+    cases f : m j
+    · exact absurd ⟨⟨j,f⟩,hj⟩ h
+    refine ⟨j,f,hj,?_⟩
+    rintro i ⟨l,hl⟩ hi
+    rw [apart j l.val i hi hl,l.property] at f
+    contradiction
+  have sound (w) (hw : E w) (mw : M w = m) : LocallyCorrect D eval (io w) keep := by
+    apply (refinement_iff D eval (io w) keep good (fun _ => Iff.rfl)
+      (fun i j g hi hj => Subtype.ext (apart _ _ g hi hj))).mpr
+    refine ⟨io w,fun _ _ => rfl,?_⟩
+    intro b
+    exact Classical.byContradiction fun bad =>
+      Bool.false_ne_true (b.property.symm.trans (mw ▸ marked w hw b.val bad))
+  obtain ⟨a,ea,va⟩ := sound u hu mu
+  obtain ⟨b,eb,vb⟩ := sound v hv mv
+  have input (g) (h : D.enters keep g) : a g = b g := by
+    rw [show a g = value u g by simp [value,ea g (.inl h)],
+        show b g = value v g by simp [value,eb g (.inl h)]]
+    rcases h with ⟨_,inp⟩ | ⟨outside,i,hi,src⟩
+    · simp [value,fixed u v hu hv g inp]
+    obtain ⟨j,bad,hj,away⟩ := removed g outside
+    exact same g ⟨j,bad,hj,.inr ⟨i,away i hi,src⟩⟩
+  funext i
+  have agree : value u (D.output i) = value v (D.output i) := by
+    by_cases h : keep (D.output i)
+    · have edge : D.exits keep (D.output i) := ⟨h,.inl ⟨i,rfl⟩⟩
+      simp only [value,ea _ (.inr edge),eb _ (.inr edge),Option.getD_some]
+      exact (agree_inside D eval keep a b input (fun g hg => .inl (va g hg)) vb _ h).1
+    obtain ⟨j,bad,hj,_⟩ := removed _ h
+    exact same _ ⟨j,bad,hj,.inl ⟨i,rfl⟩⟩
+  simpa [value,read u hu i,read v hv i] using agree
+
+end
 
 /-- One fixed registration. The same advice chooses the gate references
     and the positions to read. Repeated reads and new gate numbers cost

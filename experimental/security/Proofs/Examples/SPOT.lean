@@ -1,3 +1,4 @@
+import security.Proofs.Accounting.Declared
 import security.Proofs.Accounting.Compute.Sampling
 import verity.protocols.Verity
 import security.Proofs.Protocols.SPOTSoundness
@@ -54,6 +55,63 @@ theorem overlap :
     change t (1 : Fin 3) = (t (0 : Fin 3) ^^ t (0 : Fin 3)) at a
     change some true = some (t (1 : Fin 3)) at b
     cases e : t (0 : Fin 3) <;> simp [e] at a <;> simp [a] at b
+
+namespace Outputs
+open Accounting
+
+-- Expose both XOR results, each in its own block. Each honest bit is zero.
+private abbrev D : CircuitDescription Op := { d with outputCount := 2, output := Fin.succ }
+private abbrev blocks (b : Fin 3) (g : D.Gate) := g = b
+private def mark (j : Fin 3) (b : Fin 3) := b == j
+private def M (w : Fin 3) := mark (if w = 2 then 2 else 1)
+private def io (w : Fin 3) (g : D.Gate) := some (w != 0 && g == w)
+private def out (w : Fin 3) (i : Fin 2) := w == i.succ
+
+theorem width (j : Fin 3) (hj : j ≠ 0) :
+    hits (List.finRange D.size) (incorrectOutputs D blocks (mark j)) = 1 := by
+  rw [hits.count _ (fun g => g == j)]
+  · revert hj; revert j; decide
+  intro g
+  simp only [incorrectOutputs,mark,beq_iff_eq,CircuitDescription.exits,blocks]
+  refine ⟨fun ⟨b,f,e,_⟩ => e.trans f,fun h => ⟨j,rfl,h,.inl ?_⟩⟩
+  subst g
+  match j with
+  | ⟨0,_⟩ => contradiction
+  | ⟨1,_⟩ => exact ⟨0,rfl⟩
+  | ⟨2,_⟩ => exact ⟨1,rfl⟩
+
+/-- Each allowed set permits changing one bit. Choosing which bit gives
+    three possible tuples (00, 10, 01). A bound of two would be false. -/
+theorem choices :
+    possibilities (fun _ => True) out 4 ∧ ¬ possibilities (fun _ => True) out 2 := by
+  have cap := exfiltration D blocks eval (fun g => ⟨g,rfl⟩)
+    (fun i j _ h k => h.symm.trans k) (E := fun _ => True) io M [mark 1,mark 2]
+  constructor
+  · have h := cap (by intro w _; simp [M]; split <;> simp) (by
+      intro w _ b bad
+      refine Classical.byContradiction fun h => bad ?_
+      refine ⟨fun g => (io w g).getD false,fun _ _ => rfl,?_⟩
+      intro g hg
+      change g = b at hg
+      subst g
+      revert h
+      clear bad
+      match b, w with
+      | ⟨0,_⟩,_ => exact fun _ => trivial
+      | ⟨1,_⟩,⟨0,_⟩ | ⟨1,_⟩,⟨1,_⟩ | ⟨1,_⟩,⟨2,_⟩
+      | ⟨2,_⟩,⟨0,_⟩ | ⟨2,_⟩,⟨1,_⟩ | ⟨2,_⟩,⟨2,_⟩ => simp [M,mark,CircuitDescription.correctAt,io,D,d,eval])
+      (by intro u v _ _; revert u v; decide) out (by intro w _; revert w; decide)
+    simp only [List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,width 1 (by decide),width 2 (by decide)] at h
+    exact h
+  · intro h
+    have bound := h.count [0,1,2] (by decide) (by
+      intro u v _ _ eq
+      exact (by decide : ∀ a b, out a 0 = out b 0 → out a 1 = out b 1 → a = b)
+        u v (congrFun eq 0) (congrFun eq 1))
+    rw [hits.count _ (fun _ => true) (by simp)] at bound
+    exact (by decide : ¬ 3 ≤ 2) bound
+
+end Outputs
 
 -- Each parent has two children. Both designs sample every child with
 -- probability 1/2. They differ when both parents are incorrect.
