@@ -323,19 +323,76 @@ theorem forIn_array_bind_reach {α β γ : Type} (xs : Array α) (f : α → β 
       exact .inl ⟨b', l', by simpa using hI, h2⟩
     · cases h4
 
-/-- **Where a masked session ends**, at tables of `14 ≤ m` and `6 ≤ k_log`, one spec table per statement: every rep
-passed its refusals at its slots (`PassAt`), or the session stopped after reps `< k` passed theirs, either within rep
-`k`'s first `repStartZk k` sends or in rep `k`'s run (`RepRanAt`). Each rep that returns sent exactly its `repRounds`
-(`repPZk_exact`), so the next starts where `repStartZk` says. -/
-theorem sessionPZk_reach (resp : ℕ → Hash.Msg) (h : ByteArray → ByteArray) (spec : SessionSpec)
-    (sts : Array Flock.Stmt) (words : Array (List ℕ)) (trs : Array Trace) (tape : TapeZk)
-    (hspec : spec.tables.size = sts.size) (hsts : ∀ j (hj : j < sts.size), 14 ≤ sts[j].m ∧ 6 ≤ sts[j].c.kLog)
+/-- **A masked session from its parts**: the schedules, each table's level-0 commitment (`cmt`), the link, and for
+each rep its pads commitment (`icm`) and its run (`rep`), with the record of their rounds and proofs. -/
+def sessionParts {M : Type → Type} [Monad M] [MonadExceptOf String M] [MonadLiftT V M] (io : Asks M) (hs : Hashes M)
+    (spec : SessionSpec) (tabs : Array Setup)
+    (cmt : Array (Schedule × Nat) → Nat → M Commit) (icm : Array (Schedule × Nat) → Nat → Nat → M InnerCommit)
+    (rep : Array (Schedule × Nat) → Array Commit → Nat → Nat → ByteArray → Array Claim → InnerCommit →
+      Array (List F128) → M (Zk.ZkProof × Transcript)) : M (String × Array ByteArray) := do
+  let schs ← tabs.mapM fun st => (monadLift (Zk.schedule st.wideLeaf st.m) : M (Schedule × Nat))
+  let cms ← (Array.range tabs.size).mapM (cmt schs)
+  let rootB := cms.map fun c => flat c.cap
+  let c1 ← io.link rootB (tabs.map fun _ => ByteArray.empty)
+  let points := (Array.range spec.points).map fun p => (Array.range spec.mPts).map fun j => c1 (p * spec.mPts + j)
+  let mut streams : Array (Array Round) := #[]
+  let mut proofs : Array ByteArray := #[]
+  for (i, r, _) in spec.repStreams do
+    let st := tabs[i]!
+    let sch := schs[i]!.1
+    let extras ← (monadLift (st.extra points) : M _)
+    let ic ← icm schs i r
+    let dom := (spec.domain spec.tables[i]! r).toUTF8
+    let (p, t) ← rep schs cms i r dom extras ic (priorOf st streams r)
+    streams := streams.push t.rounds
+    proofs := proofs.push (FlockSoundness.Discharge.ZkView.encZk (shapeZk st sch extras.size) p)
+  let record ← recordJson hs spec rootB points streams proofs
+  return (record, proofs)
+
+/-- **The masked session is a session from its parts** (`sessionParts`). -/
+theorem sessionPZk_eq_of {M : Type → Type} [Monad M] [MonadExceptOf String M] [MonadLiftT V M] (io : Asks M)
+    (hs : Hashes M) (spec : SessionSpec) (tabs : Array Setup) (words : Array (List Nat)) (trs : Array Trace)
+    (tape : TapeZk) :
+    sessionPZk io hs spec tabs words trs tape = sessionParts io hs spec tabs
+      (fun schs i => commitPZk hs tabs[i]!.merkle (schs[i]!.1.levels.getD 0 default) schs[i]!.2
+        ((Array.range tabs.size).map fun i => packed trs[i]! tabs[i]!.m)[i]! (tape.extra i) (tape.lanePad i)
+        (tape.salt i 0 0))
+      (fun schs i r => innerCommitP hs (padsOf tape i r (Zk.PadLayout.new tabs[i]!.m tabs[i]!.kLog schs[i]!.1.k0))
+        (tape.innerSalt i r))
+      (fun schs cms i r dom extras ic prior => (repPZk io hs tabs[i]! schs[i]!.1 schs[i]!.2 r dom trs[i]!
+        ((Array.range tabs.size).map fun i => packed trs[i]! tabs[i]!.m)[i]! cms[i]! extras
+        (padsOf tape i r (Zk.PadLayout.new tabs[i]!.m tabs[i]!.kLog schs[i]!.1.k0)) ic (tape.extra i)
+        (tape.lanePad i) (tape.salt i r) (tape.nonce i r) prior words[i]!).run (Transcript.init #[] dom)) := rfl
+
+/-- **Where a session from its parts ends** (`sessionParts`), at tables of the statements, one spec table per statement,
+where the commitments send nothing, the link sends one message, and each rep's run from its first send returns at the
+next rep's first send with the claim points of its sends' coins and its refusals passed (`PassAt`), and where it
+throws, throws with `Ran`: every rep passed its refusals, or the session stopped after reps `< k` passed theirs, either
+within rep `k`'s first `repStartZk k` sends or with rep `k`'s run throwing (`Ran k`). -/
+theorem sessionParts_reach (io : Asks PS) (hs : Hashes PS) (resp : ℕ → Hash.Msg) (spec : SessionSpec)
+    (sts : Array Flock.Stmt) (words : Array (List ℕ))
+    (cmt : Array (Schedule × ℕ) → ℕ → PS Commit) (icm : Array (Schedule × ℕ) → ℕ → ℕ → PS InnerCommit)
+    (rep : Array (Schedule × ℕ) → Array Commit → ℕ → ℕ → ByteArray → Array Claim → InnerCommit →
+      Array (List F128) → PS (Zk.ZkProof × Transcript))
+    (Ran : ℕ → Array Hash.Msg → Prop) (hspec : spec.tables.size = sts.size)
+    (hcmt : ∀ schs i, Still (cmt schs i)) (hicm : ∀ schs i r, Still (icm schs i r))
+    (hlink : ∀ a b, ∃ c, (io.link a b).go #[] = (.ok c, #[linkBody a.toList b.toList]))
+    (hrep : ∀ (schs : Array (Schedule × ℕ)) (cms : Array Commit) (k : ℕ) (dom : ByteArray) (extras : Array Claim)
+      (ic : InnerCommit) (l : Array Hash.Msg) (R : Except String (Zk.ZkProof × Transcript)) (L : Array Hash.Msg),
+      (∀ i, i < sts.size → Zk.schedule sts[i]!.wideLeaf sts[i]!.m = .ok schs[i]!) → k < 2 * sts.size →
+      l.size = repStartZk spec sts k → extras.size = spec.points * sts[k / 2]!.regions.size →
+      (rep schs cms (k / 2) (k % 2) dom extras ic
+        (if k % 2 = 1 then ptsAt resp spec sts (k / 2) (k - 1) else #[])).go l = (R, L) →
+      (∀ p t, R = .ok (p, t) → L.size = repStartZk spec sts (k + 1) ∧
+          MaskRank.roundPoints sts[k / 2]!.m sts[k / 2]!.c.kLog t.rounds = ptsAt resp spec sts (k / 2) k ∧
+          PassAt resp spec sts words k) ∧
+        ∀ e, R = .error e → Ran k L)
     {R : Except String (String × Array ByteArray)} {L : Array Hash.Msg}
-    (hrun : (sessionPZk (asksS resp) (Hashes.ofSha512 h) spec (tabsOf sts) words trs tape).go #[] = (R, L)) :
+    (hrun : (sessionParts io hs spec (tabsOf sts) cmt icm rep).go #[] = (R, L)) :
     (∀ q < 2 * sts.size, PassAt resp spec sts words q) ∨
       (∃ e, R = .error e) ∧ ∃ k, (∀ q < k, PassAt resp spec sts words q) ∧
-        (L.size ≤ repStartZk spec sts k ∨ k < 2 * sts.size ∧ ∃ e, RepRanAt resp h spec sts words k (.error e) L) := by
-  unfold sessionPZk at hrun
+        (L.size ≤ repStartZk spec sts k ∨ k < 2 * sts.size ∧ Ran k L) := by
+  unfold sessionParts at hrun
   rcases go_bind_cases hrun with ⟨e, hA, rfl⟩ | ⟨schs, l1, hA, hrun⟩
   · have := Still.go (Still.mapM_array (fun a l => by rw [monadLift_go]) _) hA
     subst this
@@ -354,18 +411,17 @@ theorem sessionPZk_reach (resp : ℕ → Hash.Msg) (h : ByteArray → ByteArray)
     exact this
   dsimp only at hrun
   rcases go_bind_cases hrun with ⟨e, hB, rfl⟩ | ⟨cms, l2, hB, hrun⟩
-  · have := Still.go (Still.mapM_array (fun i => by
-      exact Still.of_pureS (commitPZk_pureS _ _ _ _ _ _ _ _)) _) hB
+  · have := Still.go (Still.mapM_array (hcmt schs) _) hB
     subst this
     exact .inr ⟨⟨e, rfl⟩, 0, fun q hq => absurd hq (Nat.not_lt_zero _), .inl (by simp)⟩
-  have hl2 := Still.go (Still.mapM_array (fun i => by
-    exact Still.of_pureS (commitPZk_pureS _ _ _ _ _ _ _ _)) _) hB
+  have hl2 := Still.go (Still.mapM_array (hcmt schs) _) hB
   subst hl2
+  obtain ⟨c, hc⟩ := hlink (cms.map fun c => flat c.cap) ((tabsOf sts).map fun _ => ByteArray.empty)
   rcases go_bind_cases hrun with ⟨e, hL, -⟩ | ⟨c₁, l₃, hL, hrun⟩
-  · rw [link_go] at hL
+  · rw [hc] at hL
     cases (Prod.mk.inj hL).1
-  rw [link_go] at hL
-  simp only [Prod.mk.injEq, Except.ok.injEq, Array.size_empty] at hL
+  rw [hc] at hL
+  simp only [Prod.mk.injEq, Except.ok.injEq] at hL
   obtain ⟨rfl, rfl⟩ := hL
   have hF := forIn_array_bind_reach _ _ _ (fun k (b : Array (Array Round) × Array ByteArray) (l : Array Hash.Msg) =>
       l.size = repStartZk spec sts k ∧
@@ -384,75 +440,31 @@ theorem sessionPZk_reach (resp : ℕ → Hash.Msg) (h : ByteArray → ByteArray)
     simp only [Prod.mk.injEq] at e1
     obtain ⟨hex, rfl⟩ := e1
     obtain ⟨ic, l₀, e0, e3⟩ := go_bind_ok e
-    rw [Still.go (Still.of_pureS (innerCommitP_pureS _ _ _)) e0] at e3
+    rw [Still.go (hicm _ _ _) e0] at e3
     obtain ⟨⟨pf, tr'⟩, l₂, e2, e⟩ := go_bind_ok e3
     simp only [go_pure, Prod.mk.injEq, Except.ok.injEq] at e
     obtain ⟨rfl, rfl⟩ := e
     rw [htab _ hi] at e2 hex
-    obtain ⟨hm, hk6⟩ := hsts (k / 2) hi
-    rw [← getElem!_pos sts (k / 2) hi] at hm hk6
-    obtain ⟨h25, -, hsm, hk0, -, hdim, hlv, -, -⟩ :=
-      FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ sts[k / 2]!.m schs[k / 2]!.1 schs[k / 2]!.2 (hv _ hi)
-    obtain ⟨hn7, h2, -, -, -, -, -⟩ := hdim
-    obtain ⟨hl₂, hrho, hb, -⟩ := repPZk_exact (sch := schs[k / 2]!.1) (hm := hm) (hn := by rw [hn7, hsm]; omega) (hk0 := hk0) (hL := h2)
-      (hq := fun i hi => (hlv i hi).q_ne_zero) (h := e2)
     have hx : extras.size = spec.points * sts[k / 2]!.regions.size := by
       rw [JsonRT.extraClaims_size hex]
       simp [Nat.mul_comm]
-    have hp : piopZk (Setup.ofCircuit sts[k / 2]!) extras = piopRoundsZk spec sts[k / 2]! := by
-      have e6 : (Setup.ofCircuit sts[k / 2]!).fold.kLog = sts[k / 2]!.c.kLog := rfl
-      have e7 : (Setup.ofCircuit sts[k / 2]!).m = sts[k / 2]!.m := rfl
-      unfold piopZk piopRoundsZk
-      rw [e6, e7, hx]
-      omega
-    have hrank := repPZk_rank (hm := hm) (hk := hk6) (hfk := rfl) (h := e2)
-    have hpts := repPZk_points (hm := hm) (hk := hk6) (h := e2) (hsz := by
-      have e6 : (Setup.ofCircuit sts[k / 2]!).fold.kLog = (Setup.ofCircuit sts[k / 2]!).kLog := rfl
-      rw [hl₂]
-      unfold piopZk
-      rw [e6]
-      omega)
-    refine ⟨_, rfl, ?_, ?_, fun q hq => ?_⟩
-    · rw [repStart_succ, ← repRoundsT_eq (hv _ hi) hx, hl₂, hl]
-      have e6 : (Setup.ofCircuit sts[k / 2]!).fold.kLog = sts[k / 2]!.c.kLog := rfl
-      have e7 : (Setup.ofCircuit sts[k / 2]!).m = sts[k / 2]!.m := rfl
-      unfold repRoundsT piopZk
-      rw [e6, e7, hx]
-      omega
+    have hpr : priorOf (Setup.ofCircuit sts[k / 2]!) ss (k % 2) =
+        if k % 2 = 1 then ptsAt resp spec sts (k / 2) (k - 1) else #[] := by
+      unfold priorOf
+      by_cases h1 : k % 2 = 1
+      · simp only [h1, ↓reduceIte]
+        exact hback h1
+      · simp only [h1, ↓reduceIte]
+    rw [hpr] at e2
+    obtain ⟨hsz, hpts, hpk⟩ := (hrep schs cms k _ extras ic l _ _ hv hk' hl hx e2).1 pf tr' rfl
+    refine ⟨_, rfl, hsz, ?_, fun q hq => ?_⟩
     · intro hk1
       dsimp only
       rw [show (k + 1) / 2 = k / 2 by omega, Array.back!_push, show k + 1 - 1 = k by omega]
-      unfold ptsAt
-      rw [← hl]
       exact hpts
     · rcases Nat.lt_succ_iff_lt_or_eq.1 hq with hq | rfl
       · exact hpass q hq
-      refine ⟨fun v hv' => ?_, ?_⟩
-      · rw [hv _ hi] at hv'
-        cases hv'
-        rw [← hl, ← hp]
-        refine ⟨?_, ?_⟩
-        · rw [show l.size + piopZk (Setup.ofCircuit sts[q / 2]!) extras + (schs[q / 2]!.1.k0 + 2) =
-              l.size + piopZk (Setup.ofCircuit sts[q / 2]!) extras + 2 + schs[q / 2]!.1.k0 by omega,
-            show l.size + piopZk (Setup.ofCircuit sts[q / 2]!) extras + 2 + schs[q / 2]!.1.k0 + 1 =
-              l.size + piopZk (Setup.ofCircuit sts[q / 2]!) extras + 3 + schs[q / 2]!.1.k0 by omega]
-          exact hrho
-        · exact hb
-      · have e8 : ptsAt resp spec sts (q / 2) q = MaskRank.claimPoints (Setup.ofCircuit sts[q / 2]!).m
-            (Setup.ofCircuit sts[q / 2]!).kLog fun j e => coinOf (resp (l.size + j)) e := by
-          unfold ptsAt
-          rw [← hl]
-          rfl
-        unfold priorOf at hrank
-        rw [e8]
-        by_cases h1 : q % 2 = 1
-        · have e7 : MaskRank.roundPoints (Setup.ofCircuit sts[q / 2]!).m (Setup.ofCircuit sts[q / 2]!).kLog
-              ss.back! = ptsAt resp spec sts (q / 2) (q - 1) := hback h1
-          simp only [h1, ↓reduceIte] at hrank ⊢
-          rw [e7] at hrank
-          exact hrank
-        · simp only [h1, ↓reduceIte] at hrank ⊢
-          exact hrank
+      · exact hpk
   rcases hF with ⟨⟨ss, ps⟩, l', hI, -⟩ | ⟨k, a, ⟨ss, ps⟩, l, e', ha, ⟨hl, hback, hpass⟩, e, rfl⟩
   · exact .inl fun q hq => hI.2.2 q (by rw [repStreams_size, hspec]; exact hq)
   refine .inr ⟨⟨e', rfl⟩, k, hpass, ?_⟩
@@ -468,9 +480,9 @@ theorem sessionPZk_reach (resp : ℕ → Hash.Msg) (h : ByteArray → ByteArray)
   simp only [Prod.mk.injEq] at e1
   obtain ⟨hex, rfl⟩ := e1
   rcases go_bind_cases e with ⟨_, e0, -⟩ | ⟨ic, l₀, e0, e3⟩
-  · rw [Still.go (Still.of_pureS (innerCommitP_pureS _ _ _)) e0, hl]
+  · rw [Still.go (hicm _ _ _) e0, hl]
     exact .inl le_rfl
-  rw [Still.go (Still.of_pureS (innerCommitP_pureS _ _ _)) e0] at e3
+  rw [Still.go (hicm _ _ _) e0] at e3
   rcases go_bind_cases e3 with ⟨e'', e2, -⟩ | ⟨⟨pf, tr'⟩, l₂, e2, e⟩
   · rw [htab _ hi] at e2 hex
     have hx : extras.size = spec.points * sts[k / 2]!.regions.size := by
@@ -484,8 +496,81 @@ theorem sessionPZk_reach (resp : ℕ → Hash.Msg) (h : ByteArray → ByteArray)
         exact hback h1
       · simp only [h1, ↓reduceIte]
     rw [hpr] at e2
-    exact .inr ⟨hk', e'', _, _, _, _, _, _, _, _, _, _, _, _, l, hv _ hi, hx, hl, e2⟩
+    exact .inr ⟨hk', (hrep schs cms k _ extras ic l _ _ hv hk' hl hx e2).2 e'' rfl⟩
   · simp only [go_pure, Prod.mk.injEq, reduceCtorEq, false_and] at e
+
+/-- **Where a masked session ends**, at tables of `14 ≤ m` and `6 ≤ k_log`, one spec table per statement: every rep
+passed its refusals at its slots (`PassAt`), or the session stopped after reps `< k` passed theirs, either within rep
+`k`'s first `repStartZk k` sends or in rep `k`'s run (`RepRanAt`). Each rep that returns sent exactly its `repRounds`
+(`repPZk_exact`), so the next starts where `repStartZk` says. -/
+theorem sessionPZk_reach (resp : ℕ → Hash.Msg) (h : ByteArray → ByteArray) (spec : SessionSpec)
+    (sts : Array Flock.Stmt) (words : Array (List ℕ)) (trs : Array Trace) (tape : TapeZk)
+    (hspec : spec.tables.size = sts.size) (hsts : ∀ j (hj : j < sts.size), 14 ≤ sts[j].m ∧ 6 ≤ sts[j].c.kLog)
+    {R : Except String (String × Array ByteArray)} {L : Array Hash.Msg}
+    (hrun : (sessionPZk (asksS resp) (Hashes.ofSha512 h) spec (tabsOf sts) words trs tape).go #[] = (R, L)) :
+    (∀ q < 2 * sts.size, PassAt resp spec sts words q) ∨
+      (∃ e, R = .error e) ∧ ∃ k, (∀ q < k, PassAt resp spec sts words q) ∧
+        (L.size ≤ repStartZk spec sts k ∨ k < 2 * sts.size ∧ ∃ e, RepRanAt resp h spec sts words k (.error e) L) := by
+  rw [sessionPZk_eq_of] at hrun
+  refine sessionParts_reach _ _ resp spec sts words _ _ _ (fun k L => ∃ e, RepRanAt resp h spec sts words k (.error e) L)
+    hspec (fun _ _ => Still.of_pureS (commitPZk_pureS _ _ _ _ _ _ _ _))
+    (fun _ _ _ => Still.of_pureS (innerCommitP_pureS _ _ _)) (fun a b => ⟨_, link_go resp a b #[]⟩) ?_ hrun
+  intro schs cms k dom extras ic l R' L' hv hk' hl hx e2
+  have hi : k / 2 < sts.size := by omega
+  have htab : (tabsOf sts)[k / 2]! = Setup.ofCircuit sts[k / 2]! := by
+    rw [getElem!_pos (tabsOf sts) (k / 2) (by rw [tabsOf_size]; omega), getElem!_pos sts (k / 2) hi]
+    simp [tabsOf]
+  rw [htab] at e2
+  refine ⟨fun pf tr' hR => ?_, fun e hR => ⟨e, schs[k / 2]!, extras, dom, _, _, _, _, ic, _, _, _, _, l, hv _ hi, hx,
+    hl, hR ▸ e2⟩⟩
+  subst hR
+  obtain ⟨hm, hk6⟩ := hsts (k / 2) hi
+  rw [← getElem!_pos sts (k / 2) hi] at hm hk6
+  obtain ⟨h25, -, hsm, hk0, -, hdim, hlv, -, -⟩ :=
+    FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ sts[k / 2]!.m schs[k / 2]!.1 schs[k / 2]!.2 (hv _ hi)
+  obtain ⟨hn7, h2, -, -, -, -, -⟩ := hdim
+  obtain ⟨hl₂, hrho, hb, -⟩ := repPZk_exact (sch := schs[k / 2]!.1) (hm := hm) (hn := by rw [hn7, hsm]; omega)
+    (hk0 := hk0) (hL := h2) (hq := fun i hi => (hlv i hi).q_ne_zero) (h := e2)
+  have hp : piopZk (Setup.ofCircuit sts[k / 2]!) extras = piopRoundsZk spec sts[k / 2]! := by
+    have e6 : (Setup.ofCircuit sts[k / 2]!).fold.kLog = sts[k / 2]!.c.kLog := rfl
+    have e7 : (Setup.ofCircuit sts[k / 2]!).m = sts[k / 2]!.m := rfl
+    unfold piopZk piopRoundsZk
+    rw [e6, e7, hx]
+    omega
+  have hrank := repPZk_rank (hm := hm) (hk := hk6) (hfk := rfl) (h := e2)
+  have hpts := repPZk_points (hm := hm) (hk := hk6) (h := e2) (hsz := by
+    have e6 : (Setup.ofCircuit sts[k / 2]!).fold.kLog = (Setup.ofCircuit sts[k / 2]!).kLog := rfl
+    rw [hl₂]
+    unfold piopZk
+    rw [e6]
+    omega)
+  refine ⟨?_, ?_, fun v hv' => ?_, ?_⟩
+  · rw [repStart_succ, ← repRoundsT_eq (hv _ hi) hx, hl₂, hl]
+    have e6 : (Setup.ofCircuit sts[k / 2]!).fold.kLog = sts[k / 2]!.c.kLog := rfl
+    have e7 : (Setup.ofCircuit sts[k / 2]!).m = sts[k / 2]!.m := rfl
+    unfold repRoundsT piopZk
+    rw [e6, e7, hx]
+    omega
+  · unfold ptsAt
+    rw [← hl]
+    exact hpts
+  · rw [hv _ hi] at hv'
+    cases hv'
+    rw [← hl, ← hp]
+    refine ⟨?_, ?_⟩
+    · rw [show l.size + piopZk (Setup.ofCircuit sts[k / 2]!) extras + (schs[k / 2]!.1.k0 + 2) =
+          l.size + piopZk (Setup.ofCircuit sts[k / 2]!) extras + 2 + schs[k / 2]!.1.k0 by omega,
+        show l.size + piopZk (Setup.ofCircuit sts[k / 2]!) extras + 2 + schs[k / 2]!.1.k0 + 1 =
+          l.size + piopZk (Setup.ofCircuit sts[k / 2]!) extras + 3 + schs[k / 2]!.1.k0 by omega]
+      exact hrho
+    · exact hb
+  · have e8 : ptsAt resp spec sts (k / 2) k = MaskRank.claimPoints (Setup.ofCircuit sts[k / 2]!).m
+        (Setup.ofCircuit sts[k / 2]!).kLog fun j e => coinOf (resp (l.size + j)) e := by
+      unfold ptsAt
+      rw [← hl]
+      rfl
+    rw [e8]
+    exact hrank
 
 /-- **A masked session that returns passed every rep's refusals at their slots** (`PassAt`), at tables of `14 ≤ m`
 and `6 ≤ k_log`, one spec table per statement (`sessionPZk_reach`). -/
@@ -521,6 +606,32 @@ theorem repRanAt_sends (resp : ℕ → Hash.Msg) (hsh : ByteArray → ByteArray)
   unfold repRoundsT
   omega
 
+/-- **A session stops at a rep that refuses**, from where it ends (`sessionParts_reach`'s conclusion) and a bound on the
+sends of each rep's throwing run (`Ran k L`, ending by rep `k + 1`'s first send): where rep `q` does not pass its
+refusals and its run, wherever it throws, throws within `n` sends of its first, the session throws within those
+sends. -/
+theorem stops_of_reach (resp : ℕ → Hash.Msg) (spec : SessionSpec) (sts : Array Flock.Stmt) (words : Array (List ℕ))
+    (Ran : ℕ → Array Hash.Msg → Prop) {R : Except String (String × Array ByteArray)} {L : Array Hash.Msg}
+    (hreach : (∀ q < 2 * sts.size, PassAt resp spec sts words q) ∨
+      (∃ e, R = .error e) ∧ ∃ k, (∀ q < k, PassAt resp spec sts words q) ∧
+        (L.size ≤ repStartZk spec sts k ∨ k < 2 * sts.size ∧ Ran k L))
+    (hsends : ∀ k < 2 * sts.size, ∀ L, Ran k L → L.size ≤ repStartZk spec sts (k + 1))
+    {q n : ℕ} (hq : q < 2 * sts.size) (hp : ¬ PassAt resp spec sts words q)
+    (hstop : ∀ L, Ran q L → L.size ≤ repStartZk spec sts q + n) :
+    (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q + n := by
+  rcases hreach with hall | ⟨hR, k, hpk, hL⟩
+  · exact absurd (hall q hq) hp
+  refine ⟨hR, ?_⟩
+  have hkq : k ≤ q := Nat.le_of_not_lt fun hlt => hp (hpk q hlt)
+  rcases hL with hL | ⟨hk, hran⟩
+  · have := repStart_mono spec sts hkq
+    omega
+  rcases Nat.lt_or_eq_of_le hkq with hlt | rfl
+  · have h1 := hsends k hk L hran
+    have h2 := repStart_mono spec sts (show k + 1 ≤ q by omega)
+    omega
+  · exact hstop L hran
+
 /-- **A masked session stops at a rep that refuses**: where rep `q` does not pass its refusals (`¬ PassAt q`) and its
 run, wherever it stops, stops within `n` sends of its first, the session stops within those sends. An earlier rep
 that stops stops before rep `q`'s first send (`repRanAt_sends`); a later one is not reached. -/
@@ -531,19 +642,10 @@ theorem sessionPZk_stops (resp : ℕ → Hash.Msg) (h : ByteArray → ByteArray)
     (hstop : ∀ e L, RepRanAt resp h spec sts words q (.error e) L → L.size ≤ repStartZk spec sts q + n)
     {R : Except String (String × Array ByteArray)} {L : Array Hash.Msg}
     (hrun : (sessionPZk (asksS resp) (Hashes.ofSha512 h) spec (tabsOf sts) words trs tape).go #[] = (R, L)) :
-    (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q + n := by
-  rcases sessionPZk_reach resp h spec sts words trs tape hspec hsts hrun with hall | ⟨hR, k, hpk, hL⟩
-  · exact absurd (hall q hq) hp
-  refine ⟨hR, ?_⟩
-  have hkq : k ≤ q := Nat.le_of_not_lt fun hlt => hp (hpk q hlt)
-  rcases hL with hL | ⟨hk, e, hran⟩
-  · have := repStart_mono spec sts hkq
-    omega
-  rcases Nat.lt_or_eq_of_le hkq with hlt | rfl
-  · have h1 := repRanAt_sends resp h spec sts words hsts hk hran
-    have h2 := repStart_mono spec sts (show k + 1 ≤ q by omega)
-    omega
-  · exact hstop e L hran
+    (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q + n :=
+  stops_of_reach resp spec sts words (fun k L => ∃ e, RepRanAt resp h spec sts words k (.error e) L)
+    (sessionPZk_reach resp h spec sts words trs tape hspec hsts hrun)
+    (fun _ hk _ ⟨_, hran⟩ => repRanAt_sends resp h spec sts words hsts hk hran) hq hp fun L ⟨e, hran⟩ => hstop e L hran
 
 theorem piopZk_ofCircuit {spec : SessionSpec} {st : Flock.Stmt} {extras : Array Claim} (hm : 6 ≤ st.m)
     (hk : 6 ≤ st.c.kLog) (hx : extras.size = spec.points * st.regions.size) :
