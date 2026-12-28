@@ -1,5 +1,5 @@
 import Lms.Sign
-import Proofs.Constructions.Network.Attested
+import Proofs.Constructions.Network.Graph
 import verity.protocols.Encoding
 
 /-!
@@ -36,7 +36,7 @@ def params : Params where
   windows := 1
   grid := ⟨1, 1, 1, 1, 1⟩
   ingressGrid := ⟨1, 1, 1, 1, 1⟩
-  syncSet := ⟨[0], [1], by decide, by decide, by simp, by simp, by simp⟩
+  syncSet := ⟨[0], [1], by decide, by decide, fun ρ h => by rw [List.mem_singleton.mp h]; decide, by simp, by simp⟩
   lms := ⟨8, 8, 1⟩
   key := (key.toOption.map (·.publicKey)).getD .empty
   session := ⟨Array.replicate 32 0⟩
@@ -90,7 +90,7 @@ def verdict (x : UInt8) : Option Message := ((play (answers x) graph fun _ => so
 /-- **The accepted run is one `attested_accepted` speaks of**, given the verdict the guard evaluates. -/
 theorem played_accepts (yes : verdict 0x61 = some [true]) :
     ∃ opening c report i j, Boundary.bytes.opening declaration = some opening ∧ Boundary.bytes.records report = some c ∧
-      (∃ pub prof, recordsCheck params c opening = .accept pub prof) ∧
+      (∃ pub prof, NetworkVerifier.Records.protocol.check params c opening = .accept pub prof) ∧
       ((play (answers 0x61) graph fun _ => some declaration).run []).2 =
         deliveries "attester" "verifier" declaration report i j ∧
       Sent (answers 0x61) "attester" .seen observe i report :=

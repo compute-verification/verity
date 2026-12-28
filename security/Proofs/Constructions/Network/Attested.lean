@@ -1,4 +1,5 @@
 import Proofs.Constructions.Network.Graph
+import Proofs.Constructions.Network.Sound
 
 /-!
 # Network accounting: what an accepted run of the graph establishes

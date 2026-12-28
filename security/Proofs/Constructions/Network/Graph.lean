@@ -1,4 +1,4 @@
-import Proofs.Constructions.Network.Sound
+import NetworkVerifier.Records
 import verity.protocols.accounting.Attestation
 import security.Proofs.Protocols.Execution
 
@@ -9,7 +9,7 @@ import security.Proofs.Protocols.Execution
     report      = attester.observe()                 -- it reads no message
     verifier.check(declaration, report)
 
-The graph is `Rounds.network` and its test the deployed records check (`recordsCheck`). The check's parameters `p` (the
+The graph is `Rounds.network` and its test the deployed records check (`NetworkVerifier.Records.protocol.check`). The check's parameters `p` (the
 links, the grids, the windows, the attester's key and session) are the verifier's own, fixed before the declaration.
 `Boundary` reads each message as the value the check takes, and `attested_accepted` says what an accepted run is.
 -/
@@ -20,7 +20,7 @@ namespace Verity.Constructions.Network
 
 open Rounds Rounds.Execution
 open NetworkVerifier.Check (Params)
-open NetworkVerifier.Records (ByteEvidence Commitment)
+open NetworkVerifier.Records (ByteEvidence Commitment protocol)
 
 /-- Each message of the graph as the deployed check's value: the declaration as the opening of the egress links, the
 report as the published records. -/
@@ -30,12 +30,12 @@ structure Boundary where
 
 /-- The deployed check accepts these records under this opening. -/
 def recordsAccept (p : Params) (opening : ByteEvidence) (c : Commitment) : Bool :=
-  match recordsCheck p c opening with
+  match protocol.check p c opening with
   | .accept .. => true
   | _ => false
 
 theorem recordsAccept_iff {p : Params} {opening : ByteEvidence} {c : Commitment} :
-    recordsAccept p opening c = true ↔ ∃ pub prof, recordsCheck p c opening = .accept pub prof := by
+    recordsAccept p opening c = true ↔ ∃ pub prof, protocol.check p c opening = .accept pub prof := by
   unfold recordsAccept
   split <;> simp_all
 
@@ -43,7 +43,7 @@ theorem recordsAccept_iff {p : Params} {opening : ByteEvidence} {c : Commitment}
 
 /-- A message of whole bytes, each byte's first bit its least significant (`Verity.bytesOfBits`), read in one pass. -/
 def bytes? (m : Message) : Option ByteArray :=
-  let bit (b : Bool) (i : ℕ) : ℕ := if b then 2 ^ i else 0
+  let bit (b : Bool) (i : Nat) : Nat := if b then 2 ^ i else 0
   let rec go : List Bool → ByteArray → Option ByteArray
     | [], acc => some acc
     | b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest, acc =>
@@ -68,11 +68,11 @@ def attested (B : Boundary) (p : Params) (attester v : Party) (input : I atteste
 
 /-- The run's deliveries: the attester sends its report having read no message, and the verifier reads the declaration and
 the report. -/
-def deliveries (attester v : Party) (d report : Message) (i j : ℕ) : Log :=
+def deliveries (attester v : Party) (d report : Message) (i j : Nat) : Log :=
   [.turn i attester (some []) (some report), .turn j v (some [d, report]) (some [true])]
 
 /-- A numbered step's turn: it reads its arguments in the scope, and the rest runs in the scope with its reply appended. -/
-theorem played_step {a : Answers I} {i n : ℕ} {O : Type} {op : Action I n} {args : Vector (Fin i) n}
+theorem played_step {a : Answers I} {i n : Nat} {O : Type} {op : Action I n} {args : Vector (Fin i) n}
     {rest : Dataflow (Action I) WireFn (Fin (i + 1)) O} {x : Fin i → Option Message} {h : Log}
     {y : O → Option Message} (ran : Played a (Dataflow.step op args rest) x h y) :
     ∃ j tail, h = .turn j op.party ((List.ofFn (x ∘ args.get)).mapM id)
@@ -92,7 +92,7 @@ theorem played_step {a : Answers I} {i n : ℕ} {O : Type} {op : Action I n} {ar
 
 /-- Where the report comes from: `observe` of the attester's input, or, where the adversary answers for the attester, any
 message. -/
-def Sent (a : Answers I) (attester : Party) (input : I attester X) (observe : X → Message) (i : ℕ) (report : Message) :
+def Sent (a : Answers I) (attester : Party) (input : I attester X) (observe : X → Message) (i : Nat) (report : Message) :
     Prop :=
   (attester ≠ a.prover → ∃ x, a.input i input = some x ∧ observe x = report) ∧
     (attester = a.prover → a.reply i = some report)
@@ -134,7 +134,7 @@ theorem attested_accepted {B : Boundary} {p : Params} {attester v : Party} {inpu
     {a : Answers I} (hv : v ≠ a.prover) {d : Message} {h : Log} {out : Unit → Option Message}
     (ran : Played a (attested B p attester v input observe) (fun _ => some d) h out) (yes : out () = some [true]) :
     ∃ opening c report i j, B.opening d = some opening ∧ B.records report = some c ∧
-      (∃ pub prof, recordsCheck p c opening = .accept pub prof) ∧ h = deliveries attester v d report i j ∧
+      (∃ pub prof, protocol.check p c opening = .accept pub prof) ∧ h = deliveries attester v d report i j ∧
       Sent a attester input observe i report := by
   obtain ⟨opening, report, i, j, hd, ok, hh, sent⟩ := network_accepted hv ran yes
   obtain ⟨c, hc, ok⟩ := (Option.any_eq_true _ _).1 ok
