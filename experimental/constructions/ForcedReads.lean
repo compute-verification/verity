@@ -21,12 +21,11 @@ Valley, Numbers, Instance, Open.
 - Under both resealing rules (keys expire; new data waits) every credited block's commitment is fixed
   before every key in use (`data_before_keys`, `credited_commitment_before_key`); without either rule a
   sequence violates it and the stacking run is accepted (`without_keys_expire`, `without_new_data_waits`).
-- ONE pair of executions of a run, hardware `Hardware` of each pass's device (it carries into its pass
-  any function of the words under the keys drawn before the pass; the memory tells it a pair's word
-  only once the pair's key is drawn), each pass's writer the run's (`RunWriter`): the data of every
-  write of the run does not vary with the words under its key or a later one (`run_data_before_key`),
-  nor, under both rules, a credited block's with the word under any key in use
-  (`credited_data_before_keys`).
+- ONE pair of executions of a run, hardware `Hardware` of each pass's device (it carries in any
+  function of the words under keys drawn before its pass; the memory tells it a pair's word only once
+  the pair's key is drawn), each pass's writer the run's (`RunWriter`): a write's data does not vary
+  with the words under its key or a later one (`run_data_before_key`), nor, under both rules, a
+  credited block's with the word under any key in use (`credited_data_before_keys`).
 
 ## (ii) What acceptance establishes
 
@@ -58,22 +57,22 @@ a = log2 of the steps a pass; #opens: the pairs decoded; K·e: the reads missed.
 - no assumption, the sample of t reads, error (1 − (e+1)/R)^t·(1 + R^t/coins) a pass (`sampled_any`),
   the only bound on a read not opened. A break returned: a collision opened (`opensCollision`);
 - on the data (`fixed`): in each pass, a decode of a pair of `opens` returns the same over the family.
-THE JOIN (`join_passes`), ONE execution of that run, no assumption: if it is accepted, then in every
-pass that opens no collision and whose seeds are distinct and no earlier read's, every read the pass's
-coin samples carries the pass's device's digest, H of the encoding the read is of. So a short run has a
-short pass (`run_short`), counted given all before it (`pass`, `passes_count`). Any strategy: an opened
-read carries H(seed, Encode(key, B)) for data B its commitment opens to (`passes_fix_digests`).
-THE RULES give `whole` and `fixed` (`under_rules`): under both rules, the writer's data fixed before
-its key (`Causal`; in a run from `Hardware` of each pass's device, `run_causal`), for the family of
-memories given the words under keys no longer in use, the credited pairs being in use and the decoded
-pairs of credited blocks; every word under a key in use is counted, a block's not yet credited too.
-The `space` bits carried into a pass may vary with every word under a key drawn before it, in use or
-not: no rule on what is carried across a pass is needed. THE WRITER (`writers_agree`), ONE execution:
-with each pass's writer the run's and no re-key of a block never written, the count's decode call
-returns at a pair's word the data the run's codec carries there; `headline` does not ask it.
-Without a rule the count fails: a writer puts block 0's encoding as block 1's data; each pass a device
-that carries nothing loads block 1's encoding, decodes it and answers both reads: two passes of Core's
-graph, accepted on every coin, K bits loaded a pass for two credited pairs (`Toy.stackedPasses`, evaluated).
+THE JOIN (`join_passes`), ONE execution, no assumption: if the run is accepted, then in every pass
+that opens no collision and whose seeds are distinct and no earlier read's, every sampled read carries
+the pass's device's digest, H of the encoding the read is of. So a short run has a short pass
+(`run_short`), counted given all before it (`pass`, `passes_count`). Any strategy: an opened read
+carries H(seed, Encode(key, B)) for data B its commitment opens to (`passes_fix_digests`).
+THE RULES give `whole` and `fixed` (`under_rules`): under both rules and `Causal` (in a run, `Hardware`
+of each pass's device: `run_causal`), for the family of memories given the words under keys no longer
+in use, the credited pairs being in use and the decoded pairs of credited blocks; every word under a
+key in use is counted. The `space` bits carried into a pass may vary with every word under a key
+drawn before it, in use or not: no rule on what is carried across a pass is needed. Without a rule
+the count fails: a writer puts block 0's encoding as block 1's data; each pass a device that carries
+nothing loads block 1's encoding, decodes it and answers both reads: two passes, accepted on every
+coin, K bits loaded a pass for two credited pairs (`Toy.stackedPasses`, evaluated).
+THE WRITER (`writers_agree`), ONE execution: with `RunWriter` and no re-key of a block never written,
+the count's decode call returns the data the run's codec carries to the pair's word. `headline` does
+not ask `RunWriter`: without it, do not read its decode call as the inverse of the verifier's codec.
 THE PARAMETER POINT (`valley`), a COUNT, the headline's value: P ≤ 2^64 passes of at most 3·2^20 reads
 of K-bit blocks, 256-bit digests and seeds, 4096·128 reads opened and under 2^40 steps a pass, e = 767,
 s = 152: a share at most P·2^-126. ONE execution off it, arithmetic: in a pass the bits not loaded are at
@@ -83,9 +82,9 @@ most `space` + 3.05% of memory at K = 2^18, E = 4.5 s, period 18 s (`valley_bits
 
 A developer declares P and the events; the memory audit credits, each pass, K·(credited pairs read) −
 space − b·F − slack bits of traffic (`period_forces`, `Numbers.valleys`). Open:
-1. `OtherSeeds`: at an earlier pass's seed a device is answered by H0, where the run's H is that
-   read's digest at its encoding: the run's H would tell it whether a guessed word is that encoding;
-   the count covers that only as a load, b bits a query (argued, not proved; statement in `Open`).
+1. `OtherSeeds`: at an earlier read's seed a device is answered by H0; the run's H would tell it
+   whether a guessed word is that read's encoding. Covered only as a load, b bits a query: argued,
+   not proved (the simulation to prove is stated in `Open`).
 2. Decode. (a) `YoungDecodes`: a decode of a block not yet credited is a load here, K bits charged; to
    prove, for data that is a word: it pays for itself. (b) `Search`: t decode calls name a key's hidden
    word on a share at most t/(q − t) (`decoded_true`), for the true inverse.
