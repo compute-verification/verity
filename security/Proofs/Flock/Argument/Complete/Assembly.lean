@@ -13,7 +13,7 @@ repetition's replay (`Complete/Replay.lean`):
   from the record.
 * `kernel_accepts`: `Flock.verify` accepts the honest record and proof files.
 * `after_accepts`: the refusals after it pass, from the record's canonical text and the setting's own checks (`Served`).
-* `verify_of`: `Plain.verify`'s accept from its four steps.
+* `verifyWith_of`: a mode's verifier's accept from its four steps.
 -/
 
 namespace FlockArgument
@@ -122,20 +122,6 @@ theorem kernel_accepts (B : Built s t) (V : Served s)
 
 /-! ## After the kernel -/
 
-/-- **The refusals after `Flock.verify` pass** on a record in its canonical text, for a setting whose own checks do. -/
-theorem after_accepts (B : Built s t) (V : Served s) {text : String}
-    (hc : _root_.Flock.RecordText.check text = .ok ()) : afterOf s.profile s.sample t text = .ok () := by
-  have hsize : _root_.Flock.ProvedScope.sizesOk false #[(_root_.Flock.Setup.ofCircuit t).m] = .ok () := by
-    have h22 : ¬ t.m < 22 := Nat.not_lt.2 B.size.1
-    simp [_root_.Flock.ProvedScope.sizesOk, _root_.Flock.ProvedScope.mMin, _root_.Flock.Setup.ofCircuit, h22]
-  have hform : _root_.Flock.ProvedScope.servedForm s.profile.files.tags
-      (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table])) = .ok () := by
-    simp [_root_.Flock.ProvedScope.servedForm, V.version, _root_.Flock.ProvedScope.coinsWhy]
-  unfold afterOf _root_.Flock.Refusals.after
-  dsimp only
-  rw [V.scope, hsize, V.held, V.bound, hc, hform]
-  rfl
-
 /-- The refusals a mode's verifier runs after its check, on a record (`Plain.verifyWith`'s last step). -/
 def afterWith (zk : Bool) (tags : _root_.Flock.Witness.Inputs → _root_.Flock.Tags)
     (files : V _root_.Flock.Circuit → _root_.Flock.Witness.Inputs → V Unit) (p : Plain.Profile) (sample : Lean.Json)
@@ -147,6 +133,22 @@ def afterWith (zk : Bool) (tags : _root_.Flock.Witness.Inputs → _root_.Flock.T
     zk false (tags i) i.tags #[(_root_.Flock.Setup.ofCircuit t).m] (some (_root_.Flock.norm sample)) (pure ())
     i.program parsed ks (i.program.map _root_.Flock.ProvedScope.programDigest) record (files ks i) zk i.publicFile
     i.count (some (.tree (_root_.Flock.Zk.coinSpec #[i.tags.table])))
+
+/-- **The refusals after `Flock.verify` pass** on a record in its canonical text, for a setting whose own checks do. -/
+theorem after_accepts (B : Built s t) (V : Served s) {text : String}
+    (hc : _root_.Flock.RecordText.check text = .ok ()) :
+    afterWith false (fun i => i.tags) (fun _ _ => pure ()) s.profile s.sample t text = .ok () := by
+  have hsize : _root_.Flock.ProvedScope.sizesOk false #[(_root_.Flock.Setup.ofCircuit t).m] = .ok () := by
+    have h22 : ¬ t.m < 22 := Nat.not_lt.2 B.size.1
+    simp [_root_.Flock.ProvedScope.sizesOk, _root_.Flock.ProvedScope.mMin, _root_.Flock.Setup.ofCircuit, h22]
+  have hform : _root_.Flock.ProvedScope.servedForm s.profile.files.tags
+      (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table])) = .ok () := by
+    simp [_root_.Flock.ProvedScope.servedForm, V.version, _root_.Flock.ProvedScope.coinsWhy]
+  unfold afterWith _root_.Flock.Refusals.after
+  dsimp only
+  rw [show _root_.Flock.ProvedScope.circuitOf s.profile.files.tags s.profile.files.circuitFile s.profile.files.tables =
+    parsedOf s.profile from rfl, V.scope, hsize, V.held, V.bound, hc, hform]
+  rfl
 
 /-- **A mode's verifier accepts when its four steps do**: the sample comparison, the setup, the mode's check and the
 refusals after it. -/
@@ -164,17 +166,5 @@ theorem verifyWith_of {zk : Bool} {tags : _root_.Flock.Witness.Inputs → _root_
   simp only [hs, bind, Except.bind, pure, Except.pure]
   rw [ite_eq_left hD, hK]
   exact hR
-
-/-- **`Plain.verify` accepts when its four steps do**: the sample comparison, the setup, `Flock.verify` and the
-refusals after it. -/
-theorem verify_of {p : Plain.Profile} {sample : Lean.Json} {record : String} {proofs : Array ByteArray}
-    {spec : _root_.Flock.SessionSpec} {t : _root_.Flock.Stmt}
-    (hD : Plain.sameSample (_root_.Flock.Witness.recordDraw record) (some (_root_.Flock.norm sample)) = true)
-    (hs : Plain.setup p sample = .ok (spec, t))
-    (hK : _root_.Flock.verify spec #[_root_.Flock.Setup.ofCircuit t] record proofs = .ok ())
-    (hR : afterOf p sample t record = .ok ()) :
-    Plain.verify p sample record proofs = .ok () := by
-  rw [Plain.verify_eq]
-  exact verifyWith_of (setup := Plain.setupWith false fun i => i.tags) hD hs hK hR
 
 end FlockArgument

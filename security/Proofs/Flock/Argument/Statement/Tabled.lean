@@ -87,8 +87,8 @@ theorem subset_public {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {t
     rw [← hn]
     exact (Layout.ofJson_lt hof).1 h (by rw [units]; simp)
   have none := shared.1 plain
-  obtain ⟨nl, hnl, hdig⟩ := loadPublic_slices (loadPublic_row hl) none
-  have body := loadPublic_size (loadPublic_row hl) none hnl
+  obtain ⟨nl, hnl, hdig⟩ := loadPublic_slices (FlockComplete.JsonRT.hmOut_loadPublic hl) none
+  have body := loadPublic_size (FlockComplete.JsonRT.hmOut_loadPublic hl) none hnl
   have full : 128 * (pop.n * st.c.ports.size) ≤ (pf.extract (nl + 1) pf.size).size := by
     rw [body]
     exact Nat.le_add_right _ _
@@ -100,7 +100,7 @@ theorem subset_public {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {t
     exact Nat.mul_le_mul_right _ lt
   have total : pop.digests.size = pop.n * st.c.ports.size := by rw [hdig]; simp
   refine ⟨_, _, D, hpn ▸ population, ?_, hof, closure, hn, units, ?_, lt, ?_, fun x hx => ?_⟩
-  · simp only [J.get, FlockComplete.JsonRT.unitSample_of (loadPublic_row hl) hd]
+  · simp only [J.get, FlockComplete.JsonRT.unitSample_of (FlockComplete.JsonRT.hmOut_loadPublic hl) hd]
   · rw [(HiddenExec.setupHidden_n hs).1, size, proved]
     rfl
   · rw [digests, Array.size_extract, total]

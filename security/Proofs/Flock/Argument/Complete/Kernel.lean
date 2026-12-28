@@ -124,17 +124,6 @@ structure Written (tags : _root_.Flock.Tags) (s : Setting) : Prop where
 
 theorem Served.written {s : Setting} (V : Served s) : Written s.profile.files.tags s := ⟨V.table, V.domain, V.sample⟩
 
-/-- The refusals `Plain.verify` runs after `Flock.verify`, on a record. -/
-def afterOf (p : Plain.Profile) (sample : Lean.Json) (t : _root_.Flock.Stmt) (record : String) : V Unit :=
-  let i := p.files
-  let parsed := parsedOf p
-  let ks := if i.tags.hiddenOutputs then parsed else _root_.Flock.HmOut.parse i.tags i.circuitFile i.tables
-  _root_.Flock.Refusals.after (_root_.Flock.ProvedScope.checkOf parsed i.tags false i.publicFile i.count false false)
-    false false i.tags i.tags #[(_root_.Flock.Setup.ofCircuit t).m] (some (_root_.Flock.norm sample)) (pure ())
-    i.program parsed ks
-    (i.program.map _root_.Flock.ProvedScope.programDigest) record (pure ()) false i.publicFile i.count
-    (some (.tree (_root_.Flock.Zk.coinSpec #[i.tags.table])))
-
 /-! ## The honest prover's objects -/
 
 /-- The statement's `fast100` schedule. -/

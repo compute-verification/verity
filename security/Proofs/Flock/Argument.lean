@@ -32,7 +32,6 @@ import Proofs.Flock.Argument.Statement.Plain
 import Proofs.Flock.Argument.Statement.Premises
 import Proofs.Flock.Argument.Statement.Tabled
 import Proofs.Flock.Argument.Statement.Shape
-import Proofs.Flock.Argument.Statement.Unshared
 import Proofs.Flock.Argument.Statement.Registered
 import Proofs.Flock.Argument.Complete.Reply
 import Proofs.Flock.Argument.Complete.Run
@@ -182,8 +181,7 @@ turn's arguments (`graphOf_strategy`, `twoStage_strategy`). No construction or s
 * `Statement/`: the executable's statement. `Plain.setup`'s accept gives the table and ports the executable
   reads (`Statement.table`, `Table.ports`), placed in the table game's statement with rows that open, and the
   table the verifier sets up for a selected child of a registration: that it has one (`Statement/Tabled.lean`)
-  and the size its circuit fixes (`Statement/Shape.lean`). An accepted run's statement has no shared rows
-  (`Statement/Unshared.lean`).
+  and the size its circuit fixes (`Statement/Shape.lean`).
 * `Complete/`: the honest prover of the game through the simulation, the honest reply function of Core's
   rounds and the proof frames it writes read back (`Complete/Frames.lean`). The setup it shares with the verifier is
   `setupWith_ok` (`Statement/Plain.lean`). At Core's run: the coins the honest prover is refused on and their bound

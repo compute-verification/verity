@@ -188,19 +188,6 @@ theorem ofJson_population {j : Lean.Json} {D : Draw.UnitSample} (h : Draw.UnitSa
     subst h
     assumption
 
-set_option maxHeartbeats 2000000 in
-/-- The public file `HmOut.loadPublic` returns is `HmRow.loadPublic`'s of the circuit with no output word. -/
-theorem loadPublic_row {tags : Tags} {c : Circuit} {f : ByteArray} {pop : Public}
-    (h : HmOut.loadPublic tags c f = .ok pop) : HmRow.loadPublic tags { c with outPorts := #[] } f = .ok pop := by
-  unfold HmOut.loadPublic at h
-  dsimp only at h
-  simp only [Refine.throw_bind'] at h
-  repeat' walk_step
-  all_goals
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    assumption
-
 theorem subset_population (n h : ℕ) :
     J.nat (norm (Verity.Flock.Plain.subset n #[h])) "population" "unit_draw" = .ok n := rfl
 
@@ -240,7 +227,7 @@ theorem table_subset {tags : Tags} {cf pf : ByteArray} {coins : Coins} {tables :
       program = .ok st)
     (ht : table st = .ok t) : t.population = n ∧ t.ids = [h] ∧ t.commitments = st.pub.digests.toList := by
   obtain ⟨pop, hl, hd⟩ := HiddenExec.setupHidden_sampled hs
-  have hu := FlockComplete.JsonRT.unitSample_of (loadPublic_row hl) hd
+  have hu := FlockComplete.JsonRT.unitSample_of (FlockComplete.JsonRT.hmOut_loadPublic hl) hd
   obtain ⟨population, a, b, draw, sample, -, hg, hof, hp, htp, hti, htc, -⟩ := table_reads ht
   have hdraw : draw = norm (Verity.Flock.Plain.subset n #[h]) := by
     simp only [J.get, hu] at hg
@@ -344,7 +331,7 @@ theorem table_rows {tags : Tags} {cf pf : ByteArray} {coins : Coins} {tables : L
   obtain ⟨pop, hl, hd⟩ := HiddenExec.setupHidden_sampled hs
   obtain ⟨population, a, b, draw, sample, -, hg, hof, -, -, -, htc, hnone'⟩ := table_reads ht
   have hdraw : draw = norm (Verity.Flock.Plain.subset n #[h]) := by
-    simp only [J.get, FlockComplete.JsonRT.unitSample_of (loadPublic_row hl) hd] at hg
+    simp only [J.get, FlockComplete.JsonRT.unitSample_of (FlockComplete.JsonRT.hmOut_loadPublic hl) hd] at hg
     exact (Except.ok.inj hg).symm
   subst hdraw
   obtain ⟨hpop, -, hun, hpr⟩ := subset_decoded hof
@@ -353,11 +340,11 @@ theorem table_rows {tags : Tags} {cf pf : ByteArray} {coins : Coins} {tables : L
   obtain rfl := Except.ok.inj (hof.symm.trans hof')
   have hnone := hshared.1 hnone'
   rw [hpop] at hpn
-  obtain ⟨nl, hnl, hdig⟩ := loadPublic_slices (loadPublic_row hl) hnone
+  obtain ⟨nl, hnl, hdig⟩ := loadPublic_slices (FlockComplete.JsonRT.hmOut_loadPublic hl) hnone
   have hlt : h < n := by
     rw [← hpop]
     exact (Layout.ofJson_lt hof).1 h (by rw [hun]; simp)
-  have hsize := loadPublic_size (loadPublic_row hl) hnone hnl
+  have hsize := loadPublic_size (FlockComplete.JsonRT.hmOut_loadPublic hl) hnone hnl
   rw [← hpn] at hsize hdig
   refine ⟨nl, hnl, hlt, by simpa [Circuit.outWords] using hsize, ?_⟩
   rw [htc, hdigests hnone, hpr, ← hdig]
