@@ -127,4 +127,49 @@ theorem satisfiable : ∃ (N n R Z Q D k Load space b : Nat) (events : List (Lis
     cases c
   simp only [Device.decodes,this,false_and,ite_false]
 
+/-- One pass over m blocks: each written, then m reads. -/
+def wholePass (m : Nat) : List Event := (List.range m).map Event.write ++ List.replicate m .read
+
+theorem wholePass_counts (m : Nat) : (wholePass m).count .read = m ∧ keyCount (wholePass m) = m := by
+  have none : ((List.range m).map Event.write).countP (· == .read) = 0 := by
+    rw [List.countP_map]
+    exact List.countP_eq_zero.mpr fun _ _ h => by simp at h
+  have all : ((List.range m).map Event.write).countP (· != .read) = m := by
+    rw [List.countP_map]
+    exact (List.countP_eq_length.mpr fun _ _ => by simp).trans List.length_range
+  constructor
+  · unfold wholePass
+    rw [List.count_append,List.count_replicate_self]
+    unfold List.count
+    rw [none,Nat.zero_add]
+  · unfold keyCount wholePass
+    rw [List.countP_append,all,List.countP_replicate]
+    simp
+
+/-- **The hypotheses of `valley` hold together at every size**, for one pass that writes m blocks and makes m
+    reads, over every memory and with every pair credited, for each device that decodes nothing, makes no
+    forward call and takes fewer than 2^40 steps. At m = 3·2^20, K = 2^18 and Z = D = 2^256 they are the
+    valley's own. No run is evaluated at that size: that one is accepted is not shown here. -/
+theorem valley_hypotheses {m K Z D k Load space b : Nat} (dev : Device (m*m) m Z (2^K) D k Load space b)
+    (plain : dev.opens = []) (never : ∀ h had s, isForward (dev.next h had s) = false) (steps : dev.steps + 1 ≤ 2^40)
+    (H0 : Fin Z × Fin (2^K) → Fin D) (slots : 0 < m*m) (samples : Nat) :
+    Whole (fun σ => true || decide (σ ∈ dev.opens)) (tables (m*m) (2^K)) ∧
+      (∀ es, ∀ M ∈ tables (m*m) (2^K), ∀ M' ∈ tables (m*m) (2^K), ∀ sent σ, dev.decodes es M sent σ = dev.decodes es M' sent σ) ∧
+      (∀ es, YoungWriter dev es (tables (m*m) (2^K)) (fun _ => true) K) ∧
+      dev.opens.length ≤ 2^19 ∧ (∀ es ∈ [wholePass m], es.count .read = m) ∧ keyCount [wholePass m].flatten ≤ m ∧
+      (∀ es z x, (deviceCalls dev z H0 es slots x).countP isForward ≤ 0) ∧
+      dev.steps + 1 ≤ 2^40 ∧ ∃ coins, m^samples ≤ coins := by
+  have writer : ∀ es, YoungWriter dev es (tables (m*m) (2^K)) (fun _ => true) K := fun es σ mem => by
+    rw [plain] at mem; cases mem
+  refine ⟨whole_tables _ _ _,fun es M _ M' _ sent σ => by simp [Device.decodes,plain],writer,
+    by rw [plain]; exact Nat.zero_le _,fun es mem => ?_,?_,fun es z x => no_forward dev never z H0 es slots x,steps,
+    _,Nat.le_refl _⟩
+  · rw [List.mem_singleton.mp mem]; exact (wholePass_counts m).1
+  · rw [List.flatten_singleton,(wholePass_counts m).2]; exact Nat.le_refl _
+
+/-- The valley's threshold is positive where the reads name all 3·2^20 pairs, for a device that carries up to
+    2^39 bits and decodes nothing: `valley` is not satisfied by a device merely because it loads nothing. -/
+theorem valley_threshold (space : Nat) (carried : space ≤ 2^39) :
+    space + (40*(3*2^20 + 0) + 2^18*767 + 170) < 2^18 * (3*2^20) := by omega
+
 end Constructions.ForcedReads
