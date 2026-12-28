@@ -29,6 +29,8 @@ The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had 
 
 **What ran.** The [prover program](Definitions/Computation.lean) starts with public and private inputs, registered values, prior state and randomness. It can receive external inputs, messages, fresh random bits and challenges over time. It branches on available bits. A send selects an existing bit. [Unrolling](Proofs/Unroll.lean) records each executed operation, even one whose output is never sent. An input can change which branch runs and hence the wiring of $C_P$.
 
+**How much information reproduces a trace?** [Local complexity](Definitions/README.md#local-complexity-of-one-trace) fixes one reference program $F$ and bounds the work of each independent call. The calls must reproduce every gate value together with its position. The resulting bounds concern one trace. The [resource claims](#how-to-read-a-resource-claim) also use a different question about one circuit working across a family of runs. The training argument below uses that family model.
+
 **What was declared.** A fixed decoder maps advice to $\hat C$ and the references the protocols need. The declaration can grow across periods. A commitment can fix a value in $\hat\tau$ without revealing it to the verifier. These values may be inconsistent with the equations of $\hat C$. A proof about $\hat C$ needs an explicit relation to $C_P$ before it constrains actual work.
 
 **Where and when.** A [placement](Definitions/Models/Hardware.lean) assigns each gate a device and a tick. A wire records a use. A *pebbling* records the copies held at the start of each tick and the ordered deliveries during it. A gate may read only available values. Recomputation uses a new gate. Two deliveries of the same bit count twice.

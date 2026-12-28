@@ -24,6 +24,12 @@ def fits (E : Run → Prop) (available : Run → Index → Bool) (y : Run → Ou
 end
 
 namespace Complexity
+
+open Classical in
+/-- The least feasible budget. No feasible budget gives infinity (none). -/
+noncomputable def minimum (p : Nat → Prop) : Option Nat :=
+  if ∃ b, p b then some (Classical.epsilon fun k => p k ∧ ∀ j, p j → k ≤ j) else none
+
 def joint {W I J : Type} (x : W → I → Bool) (r : W → J → Bool) (w : W) :=
   Sum.elim (x w) (r w)
 

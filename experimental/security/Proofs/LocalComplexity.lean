@@ -1,0 +1,148 @@
+import security.Definitions.LocalComplexity
+import security.Proofs.Boolean
+import security.Proofs.Complexity
+
+set_option autoImplicit false
+namespace Verity.LocalComplexity
+open Program
+
+private theorem number_unique {a b : Nat} {x y : List Bool}
+    (h : number a ++ x = number b ++ y) : a = b ∧ x = y := by
+  induction a using Nat.strongRecOn generalizing b with
+  | ind a ih =>
+    cases a <;> cases b <;> simp only [number,List.cons_append,List.nil_append,
+      List.cons.injEq, Bool.false_eq_true, Bool.true_eq_false, false_and,true_and] at h
+    · exact ⟨rfl,h⟩
+    · rename_i i j
+      obtain ⟨eq,tail⟩ := ih (i / 2) (by omega) h.2
+      have same : i % 2 = 1 ↔ j % 2 = 1 := by simpa using congrArg (· = true) h.1
+      exact ⟨by omega, tail⟩
+
+/-- Equality of the output bits fixes all positions, lengths and values. -/
+theorem encode_injective {p q : List Span} (h : encode p = encode q) : p = q := by
+  induction p generalizing q with
+  | nil =>
+    cases q with
+    | nil => rfl
+    | cons s _ => cases e : s.start <;> simp [encode,e,number] at h
+  | cons s p ih =>
+    cases q with
+    | nil => cases e : s.start <;> simp [encode,e,number] at h
+    | cons t q =>
+      simp only [encode,List.flatMap_cons,List.append_assoc] at h
+      obtain ⟨a,h⟩ := number_unique h
+      obtain ⟨l,h⟩ := number_unique h
+      obtain ⟨b,r⟩ := List.append_inj h l
+      have eq : s = t := by cases s; cases t; cases a; cases b; rfl
+      rw [eq,ih (q := q) (by simpa only [encode,List.append_assoc] using r)]
+
+private theorem payload (p : List Span) : (positions p).length ≤ (encode p).length := by
+  induction p with
+  | nil => exact Nat.le_refl _
+  | cons s p ih =>
+    simp only [positions,encode,List.flatMap_cons,List.length_append,List.length_range'] at *
+    omega
+
+variable {F : Boolean} {τ z : List Bool} {c k n b m : Nat} {S T : List Nat} {ps qs : Cover}
+
+theorem K_le.output (h : K_le F c z k) : z.length ≤ c := by
+  obtain ⟨_,_,⟨_,_⟩,ok,work,rfl⟩ := h
+  exact Nat.le_trans (Boolean.valid ok).2 work
+
+/-- Every requested gate occurs with its evaluated value in a call's output. -/
+theorem Covers.value {Op : Nat → Type} {C : CircuitDescription Op} {v : C.Trace}
+    (h : Covers F c (List.ofFn v) S ps) (g : C.Gate) (hg : g.val ∈ S) :
+    ∃ p ∈ ps, ∃ s ∈ p.1, ∃ i, g.val = s.start + i ∧ s.bits[i]? = some (v g) := by
+  obtain ⟨p,hp,atGate⟩ := List.mem_flatMap.mp (h.1 hg)
+  obtain ⟨s,hs,inside⟩ := List.mem_flatMap.mp atGate
+  obtain ⟨i,lt,addr⟩ := List.mem_range'.mp inside
+  rw [Nat.one_mul] at addr
+  refine ⟨p,hp,s,hs,i,addr,?_⟩
+  have matchBits := ((h.2 p hp).1.2 s hs).2
+  have bit := congrArg (fun bs => bs[i]?) matchBits.symm
+  simpa [List.extract,List.getElem?_take,lt,← addr,g.isLt] using bit
+
+theorem Covers.append (a : Covers F c τ S ps) (d : Covers F c τ T qs) :
+    Covers F c τ (S ++ T) (ps ++ qs) := by
+  constructor
+  · rw [List.flatMap_append]
+    intro i hi
+    exact List.mem_append.mpr ((List.mem_append.mp hi).imp (@a.1 i) (@d.1 i))
+  · intro p hp
+    exact (List.mem_append.mp hp).elim (a.2 p) (d.2 p)
+
+/-- Two bounds on the same trace combine even when their targets overlap. -/
+theorem combine (a : N_le_on F c k τ S m) (d : N_le_on F c k τ T n)
+    (all : List.range τ.length ⊆ S ++ T) : N_le F c k τ (m+n) := by
+  obtain ⟨ps,hp,bp,np⟩ := a
+  obtain ⟨qs,hq,bq,nq⟩ := d
+  have h := hp.append hq
+  refine ⟨ps ++ qs,⟨all.trans h.1,h.2⟩,?_,by rw [List.length_append]; omega⟩
+  intro p hpq
+  exact (List.mem_append.mp hpq).elim (bp p) (bq p)
+
+theorem K_le.mono (h : K_le F c z k) {c' k'} (work : c ≤ c') (bits : k ≤ k') :
+    K_le F c' z k' := by
+  obtain ⟨x,hx,t,ok,hc,out⟩ := h
+  exact ⟨x,Nat.le_trans hx bits,t,ok,Nat.le_trans hc work,out⟩
+
+theorem Covers.mono (h : Covers F c τ S ps) {c'} (work : c ≤ c') : Covers F c' τ S ps :=
+  ⟨h.1,fun p hp => ⟨(h.2 p hp).1,(h.2 p hp).2.mono work (Nat.le_refl _)⟩⟩
+
+theorem B_le.mono (h : B_le F c τ b) {c' b'} (work : c ≤ c') (bits : b ≤ b') :
+    B_le F c' τ b' := by
+  obtain ⟨ps,hp,bp⟩ := h
+  exact ⟨ps,hp.mono work,Nat.le_trans bp bits⟩
+
+theorem N_le.mono (h : N_le F c k τ n) {c' k' n'} (work : c ≤ c') (bits : k ≤ k')
+    (calls : n ≤ n') : N_le F c' k' τ n' := by
+  obtain ⟨ps,hp,bp,np⟩ := h
+  exact ⟨ps,hp.mono work,fun p h => Nat.le_trans (bp p h) bits,Nat.le_trans np calls⟩
+
+private theorem totals (h : ∀ p ∈ ps, valid τ p.1 ∧ K_le F c (encode p.1) p.2)
+    (cap : ∀ p ∈ ps, p.2 ≤ k) :
+    (ps.map Prod.snd).sum ≤ ps.length * k ∧
+    (ps.flatMap fun p => positions p.1).length ≤ ps.length * c := by
+  induction ps with
+  | nil => simp
+  | cons p ps ih =>
+    obtain ⟨hb,hw⟩ := ih (fun q hq => h q (by simp [hq])) (fun q hq => cap q (by simp [hq]))
+    have bits := cap p (by simp)
+    have output := Nat.le_trans (payload p.1) (h p (by simp)).2.output
+    simp only [List.map_cons,List.sum_cons,List.flatMap_cons,List.length_append,
+      List.length_cons,Nat.add_mul,Nat.one_mul]
+    omega
+
+/-- The multiplicative forms also cover zero budgets and empty traces. -/
+theorem N_le.bounds (h : N_le F c k τ n) :
+    B_le F c τ (n*k) ∧ τ.length ≤ n*c := by
+  obtain ⟨parts,cover,cap,count⟩ := h
+  have ⟨bits,output⟩ := totals cover.2 cap
+  have size := List.nodup_range.length_le_of_subset cover.1
+  rw [List.length_range] at size
+  exact ⟨⟨parts,cover,Nat.le_trans bits (Nat.mul_le_mul_right k count)⟩,
+    Nat.le_trans (Nat.le_trans size output) (Nat.mul_le_mul_right c count)⟩
+
+/-- A bound on the number of calls also answers the inverse question
+    about the smallest admissible per-call input cap. -/
+theorem cap_iff :
+    (∃ b, Complexity.minimum (fun j => N_le F c j τ n) = some b ∧ b ≤ k) ↔ N_le F c k τ n := by
+  constructor
+  · rintro ⟨b,eq,le⟩
+    have h : N_le F c b τ n := (Complexity.minimum_some.mp eq).1
+    exact h.mono (Nat.le_refl _) le (Nat.le_refl _)
+  · exact fun h => Complexity.minimum_le (p := fun j => N_le F c j τ n) h
+
+theorem N_bounds (h : N F c k τ = some n) :
+    ∃ b, B F c τ = some b ∧ b ≤ n*k ∧ τ.length ≤ n*c := by
+  have feasible : N_le F c k τ n := (Complexity.minimum_some.mp h).1
+  obtain ⟨total,work⟩ := feasible.bounds
+  obtain ⟨b,eq,le⟩ := Complexity.minimum_le total
+  exact ⟨b,eq,le,work⟩
+
+theorem empty (F : Boolean) (c k : Nat) : N F c k [] = some 0 ∧ B F c [] = some 0 := by
+  have nil : Covers F c [] (List.range 0) [] := by simp [Covers]
+  exact ⟨Complexity.minimum_some.mpr ⟨⟨[],nil,by simp,by simp⟩,fun _ _ => Nat.zero_le _⟩,
+    Complexity.minimum_some.mpr ⟨⟨[],nil,by simp⟩,fun _ _ => Nat.zero_le _⟩⟩
+
+end Verity.LocalComplexity

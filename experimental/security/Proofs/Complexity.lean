@@ -75,6 +75,31 @@ private theorem least {P : Nat → Prop} {b : Nat} (h : P b) :
       exact ih j lt pj
     · exact ⟨b,h,fun j pj => Nat.le_of_not_lt fun lt => l ⟨j,lt,pj⟩⟩
 
+theorem minimum_none {p : Nat → Prop} : minimum p = none ↔ ∀ b, ¬ p b := by
+  simp [minimum]
+
+theorem minimum_some {p : Nat → Prop} {b : Nat} :
+    minimum p = some b ↔ p b ∧ ∀ j, p j → b ≤ j := by
+  constructor
+  · intro h
+    unfold minimum at h
+    split at h
+    · rename_i possible
+      obtain ⟨_,feasible⟩ := possible
+      cases Option.some.inj h
+      exact Classical.epsilon_spec (least feasible)
+    · contradiction
+  · rintro ⟨ok,low⟩
+    have best := Classical.epsilon_spec (least ok)
+    exact (ite_eq_left (show ∃ j, p j from ⟨b,ok⟩)).trans
+      (congrArg some (Nat.le_antisymm (best.2 b ok) (low _ best.1)))
+
+theorem minimum_le {p : Nat → Prop} {b : Nat} (h : p b) :
+    ∃ j, minimum p = some j ∧ j ≤ b := by
+  cases eq : minimum p with
+  | none => exact (minimum_none.mp eq _ h).elim
+  | some j => exact ⟨j,rfl,(minimum_some.mp eq).2 _ h⟩
+
 variable {S : Run → Fin n → Bool} {U : Run → Fin m → Bool}
 
 theorem optimal :

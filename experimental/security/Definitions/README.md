@@ -23,7 +23,19 @@ For the declared circuit $\hat C$, the [SPOT argument](../README.md#3-spot) uses
 
 [Coverage](Protocols/SPOT.lean) bounds the probability that sampling succeeds and checks no incorrect child by $\epsilon$ whenever the set of incorrect stage-one blocks is harmful. This includes every possible choice of incorrect children made before the second challenge. The consumer defines harm. In [compute accounting](../Properties/Compute.lean), too few positions retain all their prerequisites. [Selected](Protocols/SPOT.lean) requires a successful selection and the stated property at every selected index. A [private declaration](../README.md#private-sampling-designs) must connect these two claims to the same design.
 
-## One notation for recovery
+## Local complexity of one trace
+
+Fix a [Boolean program](Boolean.lean) $F$ before choosing the computation to study. Each call starts with the same two constants and consumes exactly its own input $x$. The program can read one bit at a time. A missing bit, an unused suffix or a request for another input source makes the call undefined. With no end-of-input test, no accepted input is a proper prefix of another.
+
+1. **Trace.** `History.trace` lists all gate values in execution order, including inputs. In a closed Boolean run, decisions and emitted bits each add a copy gate. Each NAND, explicit one-bit selection and copy costs one unit. Inputs and fixed wiring cost zero. [Lean proves](../Proofs/Boolean.lean) that evaluating the resulting circuit gives precisely the trace and output, and that work equals its computed gate count.
+2. **Cover.** Each call emits a list of maximal runs of consecutive values. Encode each run as its starting gate, bit count and literal bits. Both integers use [self-delimiting binary](LocalComplexity.lean). Positions are absolute and zero-based. Every position in the target must appear with the correct value. Calls may overlap. Count all input bits each time they are supplied.
+3. **Minima.** With at most $c$ units of work per call, [`K`](LocalComplexity.lean) minimizes input length for a specified output string. `B` minimizes total input over covers of the trace. `N` minimizes the number of calls subject to a per-call input cap $k$. Use `K_le`, `B_le` and `N_le` to state finite bounds. The numerical minima use `none` for infinity. These are mathematical definitions. Running a proposed cover gives upper bounds.
+
+[The bounds](../Proofs/LocalComplexity.lean) give $B \le nk$ and $|\tau| \le nc$ for any feasible $n$ calls. `combine` adds call counts for two targets in the same trace. `cap_iff` relates a bound on $N$ to the minimum feasible $k$ at fixed $n$. [A two-bit example](../Proofs/Examples/LocalComplexity.lean) has $B=3$ and still cannot be covered by any number of one-bit calls.
+
+**Scope.** This model uses finite branches and explicit selections. It leaves automatic charging of changed wires at control-flow joins open. The interactive prover records sends as references to existing gates. Applying the closed program's charging rule to that execution requires a separate argument.
+
+## Recovery across a family of runs
 
 Fix a family of runs and the available inputs $X$. [Complexity](Complexity.lean) asks what it takes to recover the entire tuple $Y$.
 
