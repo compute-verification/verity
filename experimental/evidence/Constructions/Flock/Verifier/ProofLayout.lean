@@ -39,7 +39,8 @@ def zerocheckLayout : Layout .zerocheck :=
     fun (ab,c,rounds,x,y,z,_) => ⟨ab,c,rounds,x,y,z⟩
 
 def lincheckLayout : Layout .lincheck :=
-  Layout.into "lincheck" (exactly (sh.kLog - 6) "lincheck rounds" (f128 ⋆ f128) ⋆ exactly 64 "z_partial" f128 ⋆ none_ "matrix_evals" ⋆
+  Layout.into "lincheck"
+    (exactly (sh.kLog - 6) "lincheck rounds" (f128 ⋆ f128) ⋆ exactly 64 "z_partial" f128 ⋆ none_ "matrix_evals" ⋆
     none_ "lincheck grinding_nonces")
     fun (rounds,z,_,_) => ⟨rounds,z⟩
 

@@ -3,12 +3,14 @@ import evidence.Constructions.Flock.Verifier.RingSwitchGraph
 import evidence.Constructions.Flock.Verifier.OpeningGraph
 import evidence.Constructions.Flock.Verifier.InnerGraph
 import evidence.Constructions.Flock.Verifier.LayoutGraph
+import evidence.Constructions.Flock.Verifier.RecordGraph
 
 /-! The verifier's decision as one Core dataflow, for plain and masked Flock:
     the frames, the record, the statement, the session's checks, one body
     per repetition, the last tests. Each node is a step of Steps or a field
-    of the variant. The statement and the schedule read no message, so they
-    are known when the graph is built and fix its shape. -/
+    of the variant, the record's a step of RecordSteps, a proof file's a read.
+    The statement and the schedule read no message, so they are known when
+    the graph is built and fix its shape. -/
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock
@@ -111,12 +113,13 @@ def repRoots : Wire → Option (Dataflow.Batch Empty 2 Unit)
   | .cap1 => some (.inr (1,()))
   | _ => none
 
-/-- The session's checks on the record and the two proof files. -/
-def session {O : Type} (links : Nat) (spec : SessionSpec) (st : Setup) (rest : Flow (Kind.type v) Wire O) :
+/-- The session's checks on the record and the two proof files. `plan` lists
+    the coins of a repetition's rounds. -/
+def session {O : Type} (plan : List Nat) (links : Nat) (spec : SessionSpec) (st : Setup) (rest : Flow (Kind.type v) Wire O) :
     Flow (Kind.type v) Wire O :=
   Flow.bind .unit (.const "one table" .unit (oneTable spec st)) #v[] <|
   Flow.bind .unit (.const "coins" .unit (v.coins spec)) #v[] <|
-  Flow.bind .session (.unary "read record" .text .session (Record.decode spec)) #v[.record] <|
+  Flow.sub (recordFlow v spec plan) (fun _ => .record) (onto .session) <|
   Flow.bind .unit (.unary "publics" .session .unit (publicsOk st)) #v[.session] <|
   match v.schedule st with
   | .error e => Flow.bind .unit (.const "schedule" .unit (.error e)) #v[] rest
@@ -140,7 +143,7 @@ def decision (s : Setting) : Flow (Kind.type v) Wire Unit :=
   match Plain.setupWith v.zk v.tags s.profile s.sample with
   | .error e => Flow.bind .unit (.const "statement" .unit (.error e)) #v[] (.ret fun _ => .unit)
   | .ok (spec,t) =>
-    session v (t.regions.size*spec.points) spec (Setup.ofCircuit t) <|
+    session v s.schedule.plan (t.regions.size*spec.points) spec (Setup.ofCircuit t) <|
     Flow.bind .unit (.unary "after" .text .unit (after v s.profile s.sample t)) #v[.record] <|
     .ret fun _ => .unit
 

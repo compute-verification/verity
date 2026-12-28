@@ -1,5 +1,4 @@
-import evidence.Constructions.Flock.Verifier.Variant
-import evidence.Constructions.Flock.Verifier.Runs
+import evidence.Constructions.Flock.Verifier.UpTo
 
 /-! A layout as a Core dataflow: a step a read, a loop a list. A wire holds
     a part of the file with the reader after it, so each step takes one
@@ -10,124 +9,7 @@ open _root_.Flock
 open _root_.Flock.Reader (M)
 open Verity.Local
 
-section Bounded
-variable {m : Type → Type} [Monad m] [LawfulMonad m] {σ : Type}
-
-/-- The steps from `usual` up to n: none when a list is as long as usual. -/
-def surplus (step : Nat → σ → m σ) (usual n : Nat) (s : σ) : m σ :=
-  (List.range' usual (n - usual)).foldlM (fun s i => step i s) s
-
-/-- n steps are a fixed number of guarded ones, then the surplus. -/
-theorem steps_upTo (step : Nat → σ → m σ) (usual n : Nat) (s : σ) :
-    steps step n s = steps (fun i s => if i < n then step i s else pure s) usual s >>= surplus step usual n := by
-  unfold steps surplus
-  have low : ∀ (k : Nat) (s : σ), k ≤ n → (List.range' 0 k).foldlM (fun s i => if i < n then step i s else pure s) s =
-      (List.range' 0 k).foldlM (fun s i => step i s) s := by
-    intro k
-    induction k with
-    | zero => intro s _; rfl
-    | succ k ih =>
-      intro s le
-      rw [List.range'_1_concat,List.foldlM_append,List.foldlM_append,ih s (by omega)]
-      simp only [List.foldlM_cons,List.foldlM_nil,Nat.zero_add,show k < n by omega,↓reduceIte]
-  have high : ∀ (l : List Nat) (s : σ), (∀ i ∈ l, n ≤ i) →
-      l.foldlM (fun s i => if i < n then step i s else pure s) s = pure s := by
-    intro l
-    induction l with
-    | nil => intro s _; rfl
-    | cons i l ih =>
-      intro s h
-      rw [List.foldlM_cons,ite_eq_right (by have := h i (by simp); omega),pure_bind]
-      exact ih s fun i mem => h i (by simp [mem])
-  by_cases le : usual ≤ n
-  · rw [low usual s le,← List.foldlM_append]
-    congr 1
-    have := List.range'_append_1 (s := 0) (m := usual) (n := n - usual)
-    rw [Nat.zero_add] at this
-    rw [this]
-    congr 1
-    omega
-  · have split : List.range' 0 usual = List.range' 0 n ++ List.range' n (usual - n) := by
-      have := List.range'_append_1 (s := 0) (m := n) (n := usual - n)
-      rw [Nat.zero_add] at this
-      rw [this]
-      congr 1
-      omega
-    rw [split,List.foldlM_append,low n s (Nat.le_refl _),show n - usual = 0 by omega]
-    simp only [List.range'_zero,List.foldlM_nil]
-    rw [show (fun s => (List.range' n (usual - n)).foldlM (fun s i => if i < n then step i s else pure s) s) = pure from
-      funext fun s => high _ s fun i mem => (List.mem_range'_1.mp mem).1]
-    simp
-end Bounded
-
-/-- The wires of a layout's graph. -/
-inductive PartWire where
-  | from_ | first | second | bit | count | list | got
-  deriving DecidableEq
-
 variable (v : Variant)
-
-/-- The result of a subgraph is wire w. -/
-def onto {I : Type} [DecidableEq I] (w : I) (i : I) : Option Unit := if i = w then some () else none
-
-/-- w steps that change nothing. They fill a conditional's shorter arm, so
-    that how many steps run does not depend on the arm. -/
-def idle (k : Kind) : Nat → Flow (Kind.type v) PartWire Unit
-  | 0 => .ret fun _ => .list
-  | w+1 => Flow.bind .list (.unary "idle" k k pure) #v[.list] (idle k w)
-
-theorem idle_eval (k : Kind) (s : Kind.type v k) (w : Nat) (x : PartWire → Val (Kind.type v)) (hx : x .list = ⟨k,s⟩) :
-    Flow.eval (truth v) (idle v k w) x = .ok fun _ => ⟨k,s⟩ := by
-  induction w generalizing x with
-  | zero => simp only [idle,Flow.eval_ret,Function.comp_def,hx]
-  | succ w ih =>
-    evaluate [idle,hx]
-    exact ih _ (by rfl)
-
-/-- Repeat a body on wire `list` as often as wire `count` says: `usual`
-    guarded bodies, then what is left in one step. -/
-def upToFlow (k : Kind) (usual : Nat) (step : Nat → Kind.type v k → V (Kind.type v k)) (work : Nat)
-    (body : Nat → Flow (Kind.type v) PartWire Unit) (rest : Flow (Kind.type v) PartWire Unit) :
-    Flow (Kind.type v) PartWire Unit :=
-  Flow.rounds (S := Unit) (n := usual)
-    (fun i =>
-      Flow.bind .bit (.unary "one more" .index .bit fun n => pure (decide (i.val < n))) #v[.count] <|
-      Flow.choose .list .bit (body i.val) (idle v k work) <|
-      .ret fun _ => .list)
-    (fun | .list => .inl () | w => .inr w) (fun _ => .list) (onto .list) <|
-  Flow.bind .list (.binary "surplus" .index k k fun n s => surplus step usual n s) #v[.count,.list] rest
-
-theorem upToFlow_eval (k : Kind) (usual : Nat) (step : Nat → Kind.type v k → V (Kind.type v k)) (work : Nat)
-    (body : Nat → Flow (Kind.type v) PartWire Unit) (rest : Flow (Kind.type v) PartWire Unit) (n : Nat) (s : Kind.type v k)
-    (x : PartWire → Val (Kind.type v)) (hc : x .count = ⟨.index,n⟩) (hs : x .list = ⟨k,s⟩)
-    (each : ∀ i s (y : PartWire → Val (Kind.type v)), y .list = ⟨k,s⟩ → y .from_ = x .from_ →
-      Flow.eval (truth v) (body i) y = (fun s _ => ⟨k,s⟩) <$> step i s) :
-    Flow.eval (truth v) (upToFlow v k usual step work body rest) x =
-      steps step n s >>= fun s => Flow.eval (truth v) rest (bound x .list ⟨k,s⟩) := by
-  unfold upToFlow
-  rw [Flow.eval_rounds (truth v) (fun s (_ : Unit) => (⟨k,s⟩ : Val (Kind.type v)))
-    (fun i s => if i < n then step i s else pure s) _ _ _ _ _ _ s (by funext _; exact hs),steps_upTo step usual,bind_assoc]
-  · refine bind_congr fun s => ?_
-    simp only [Flow.eval_bind,Step.binary,Function.comp_def,get_two_first,get_two_second,onto,hc,reduceCtorEq,↓reduceIte,
-      Val.as_mk,pure_bind,map_eq_pure_bind,bind_assoc]
-    refine bind_congr fun s => ?_
-    congr 1
-    funext w
-    unfold bound
-    split
-    · rfl
-    · rename_i h; simp [h]
-  · intro i s
-    simp only [Flow.eval_bind,Step.unary,Function.comp_def,get_one,hc,Sum.elim_inr,Val.as_mk,pure_bind,map_eq_pure_bind]
-    rw [Flow.eval_choose _ _ _ _ _ _ _ (decide (i.val < n)) (by simp [bound,truth])]
-    by_cases more : i.val < n
-    · simp only [more,decide_true,↓reduceIte]
-      rw [each i.val s _ (by simp [bound]) (by simp [bound])]
-      simp only [map_eq_pure_bind,bind_assoc,pure_bind]
-      rfl
-    · simp only [more,decide_false,Bool.false_eq_true,↓reduceIte]
-      rw [idle_eval v k s _ _ (by simp [bound])]
-      rfl
 
 /-- One item more on the list. -/
 def pushed {a : Item} (xs : Item.type (.list a) × Reader) (x : a.type × Reader) : V (Item.type (.list a) × Reader) :=
@@ -182,7 +64,9 @@ def Layout.flow : {a : Item} → Layout a → (s : Item) → Flow (Kind.type v) 
     Flow.bind .first (.unary "length" (.part s) (.part .number) fun x => (lengthUpTo least what).run x.2) #v[.from_] <|
     Flow.bind .count (.unary "count" (.part .number) .index fun x => pure x.1) #v[.first] <|
     Flow.bind .list (.unary "no items" (.part .number) (.part (.list a)) fun x => pure (#[],x.2)) #v[.first] <|
-    upToFlow v (.part (.list a)) usual (fun _ xs => (oneMore item.run xs.1).run xs.2) (item.work + 1)
+    upToFlow v (.part (.list a)) usual (fun _ => item.work + 1)
+      (.binary "surplus" .index (.part (.list a)) (.part (.list a)) fun n xs =>
+        surplus (fun _ xs => (oneMore item.run xs.1).run xs.2) usual n xs) #v[.count,.list]
       (fun _ => appendFlow v a (item.flow (.list a))) <|
     .ret fun _ => .list
   | _, .blob, s =>
@@ -203,7 +87,8 @@ theorem append_eval {a : Item} (item : Layout a)
     (ih : ∀ (s : Item) (z : s.type × Reader) (x : PartWire → Val (Kind.type v)), x .from_ = ⟨.part s,z⟩ →
       Flow.eval (truth v) (item.flow v s) x = (fun y _ => (⟨.part a,y⟩ : Val (Kind.type v))) <$> item.run.run z.2)
     (xs : Item.type (.list a) × Reader) (y : PartWire → Val (Kind.type v)) (h : y .list = ⟨.part (.list a),xs⟩) :
-    Flow.eval (truth v) (appendFlow v a (item.flow v (.list a))) y = (fun s _ => ⟨.part (.list a),s⟩) <$> (oneMore item.run xs.1).run xs.2 := by
+    Flow.eval (truth v) (appendFlow v a (item.flow v (.list a))) y =
+      (fun s _ => ⟨.part (.list a),s⟩) <$> (oneMore item.run xs.1).run xs.2 := by
   rw [appendFlow,Flow.eval_sub,ih (.list a) xs _ (by exact h)]
   evaluate [onto,h,pushed,oneMore,StateT.run_bind,StateT.run_pure]
   rfl
@@ -248,28 +133,12 @@ theorem Layout.flow_eval {a : Item} (l : Layout a) (s : Item) (z : s.type × Rea
     rw [Layout.flow,Layout.run]
     evaluate [hx,StateT.run_bind,steps_run]
     refine bind_congr fun n => ?_
-    rw [upToFlow_eval v (.part (.list _)) usual (fun _ xs => (oneMore item.run xs.1).run xs.2) _ _ _ n.1 (#[],n.2) _
-      (by rfl) (by rfl) fun _ s y h _ => append_eval v item ih s y h]
+    rw [upToFlow_eval v (.part (.list _)) usual _ _ _ (fun _ xs => (oneMore item.run xs.1).run xs.2) _ _ n.1 (#[],n.2) _
+      (by rfl) (by rfl) (fun _ s y h _ => append_eval v item ih s y h) fun s y h same => by
+        simp only [Function.comp_def,get_two_first,get_two_second,h,same .count (by decide) (by decide),bound,reduceCtorEq,
+          ↓reduceIte,Val.as_mk,pure_bind,map_eq_pure_bind]]
     evaluate []
     rfl
-
-theorem idle_work (k : Kind) (w : Nat) : workOf (idle v k w) = w ∧ Even (idle v k w) := by
-  induction w with
-  | zero => exact ⟨rfl,trivial⟩
-  | succ w ih => exact ⟨by rw [idle,work_bind,ih.1,Nat.add_comm],by rw [idle,even_bind]; exact ih.2⟩
-
-theorem upToFlow_work (k : Kind) (usual : Nat) (step : Nat → Kind.type v k → V (Kind.type v k)) (work : Nat)
-    (body : Nat → Flow (Kind.type v) PartWire Unit) (rest : Flow (Kind.type v) PartWire Unit)
-    (each : ∀ i, workOf (body i) = work ∧ Even (body i)) :
-    workOf (upToFlow v k usual step work body rest) = 1 + usual*(work + 1) + workOf rest ∧
-      (Even (upToFlow v k usual step work body rest) ↔ Even rest) := by
-  constructor
-  · simp only [upToFlow,work_rounds,work_bind,work_choose,work_ret,(idle_work v _ _).1,(each _).1,Nat.max_self,
-      work_same _ _ fun _ => rfl]
-    simp only [Nat.add_zero,Nat.add_comm 1 work]
-    omega
-  · simp only [upToFlow,even_rounds,even_bind,even_choose,even_ret,idle_work,(each _).1,(each _).2,implies_true,and_self,
-      true_and]
 
 /-- A layout's graph runs as many steps as the layout says, whatever the file. -/
 theorem Layout.flow_work {a : Item} (l : Layout a) (s : Item) : workOf (l.flow v s) = l.work ∧ Even (l.flow v s) := by
@@ -282,14 +151,16 @@ theorem Layout.flow_work {a : Item} (l : Layout a) (s : Item) : workOf (l.flow v
     simp only [Layout.flow,Layout.work,work_sub,work_bind,work_ret,even_sub,even_bind,even_ret,ih,and_self]
   | option tag r => simp [Layout.flow,Layout.work,work_bind,work_choose,work_ret,even_bind,even_choose,even_ret]
   | list total short what item ih =>
-    simp only [Layout.flow,appendFlow,Layout.work,work_sub,work_bind,work_ret,work_rounds,even_rounds,even_sub,even_bind,even_ret,ih,
-      implies_true,and_self,Nat.add_zero]
+    simp only [Layout.flow,appendFlow,Layout.work,work_sub,work_bind,work_ret,work_rounds,even_rounds,even_sub,
+      even_bind,even_ret,ih,implies_true,and_self,Nat.add_zero]
   | @upTo a usual least what item ih =>
-    have := upToFlow_work v (.part (.list a)) usual (fun _ xs => (oneMore item.run xs.1).run xs.2) (item.work + 1)
+    have := upToFlow_work v (.part (.list a)) usual (fun _ => item.work + 1)
+      (.binary "surplus" .index (.part (.list a)) (.part (.list a)) fun n xs =>
+        surplus (fun _ xs => (oneMore item.run xs.1).run xs.2) usual n xs) #v[.count,.list]
       (fun _ => appendFlow v a (item.flow v (.list a))) (.ret fun _ => .list) fun _ => by
           simp only [appendFlow,work_sub,work_bind,work_ret,even_sub,even_bind,even_ret,ih,and_self]
     simp only [Layout.flow,Layout.work,work_bind,even_bind,this,work_ret,even_ret,and_true,
-      Nat.add_assoc,Nat.reduceAdd]
+      work_same _ _ fun _ => rfl,Nat.add_assoc,Nat.reduceAdd]
     omega
 
 /-- The wires of a proof file's decoding. -/

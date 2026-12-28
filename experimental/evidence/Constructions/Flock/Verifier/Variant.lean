@@ -97,6 +97,8 @@ inductive Kind where
   | inner | forms | form
   -- the proof file's wires: a part of it, and the reader after it
   | part (a : Item)
+  -- the record's wires
+  | json | jsons | retained | round | rounds | streams | digest | digests
   deriving DecidableEq, Repr
 
 /-- The type of the values on a wire of each kind. A drawn result
@@ -147,6 +149,14 @@ inductive Kind where
   | .forms => Array (String × _root_.Flock.Zk.Lin)
   | .form => _root_.Flock.Zk.Lin
   | .part a => a.type × Reader
+  | .json => Json
+  | .jsons => Array Json
+  | .retained => Option ByteArray
+  | .round => Round
+  | .rounds => Array Round
+  | .streams => Array StreamRec
+  | .digest => String × String
+  | .digests => Array (String × String)
 
 /-- What a conditional reads on its test wire. -/
 def truth (v : Variant) : Verity.Local.Val (Kind.type v) → Option Bool
