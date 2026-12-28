@@ -1,4 +1,5 @@
 import constructions.Spot.Reference
+import security.Proofs.Protocols.SPOT.Extracted
 
 /-! What acceptance establishes, counted over the runs of the stages: one theorem for every sequence
     of stages, any prover and any base argument.
@@ -63,5 +64,29 @@ theorem sound (coverage : Coverage d kid coins harmful n) (bad : List C → B �
         Strays table value ref coins [] u) (b := fun u => accepted u ∧ exception u)
         (c := Strays table value ref coins []) fun _ h => h
       omega))
+
+/-- COUNT. A coverage rate over the sequences of challenges is the same rate over the runs. -/
+theorem allowance_joint (δ : ErrorRate) (coins : List (List C)) (trials : List Q) :
+    δ.allowance (runs coins).length * trials.length ≤ δ.allowance (joint coins trials).length := by
+  rw [Nat.mul_comm, joint_length]
+  exact δ.allowance_mul _ _
+
+/-- **The rate form.** COUNT. With coverage at rate δ of the sequences of challenges, either the
+    start is not harmful, or the accepted runs are at most the share δ of all the runs, the accepted
+    runs in `exception`, and β. Divided by the number of runs: the share of accepted runs is at most
+    1 − coverage, the base argument's knowledge error and the share of runs that stray, whose square
+    is at most the number of entries times the share of colliding pairs. -/
+theorem sound_rate {δ : ErrorRate} (coverage : Coverage d kid coins harmful (δ.allowance (runs coins).length))
+    (bad : List C → B → Prop) (forced : Forced d kid coins.length bad) (few : Few table value trials ref coins)
+    (accepted exception : List C × Q → Prop)
+    (explains : ∀ u ∈ joint coins trials, accepted u → ¬exception u →
+      ¬Strays table value ref coins [] u → Clean d bad u.1) :
+    let β := hits (joint coins trials) (Strays table value ref coins [])
+    β * β ≤ (slots table coins []).length * ((slots table coins []).map (colliding value trials)).sum ∧
+      (¬harmful (bad []) ∨ hits (joint coins trials) accepted ≤ δ.allowance (joint coins trials).length +
+        hits (joint coins trials) (fun u => accepted u ∧ exception u) + β) := by
+  have total := sound table value trials ref coverage bad forced few accepted exception explains
+  have rate := allowance_joint δ coins trials
+  exact ⟨total.1, total.2.imp id fun rare => by omega⟩
 
 end Spot
