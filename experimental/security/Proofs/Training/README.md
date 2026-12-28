@@ -1,9 +1,10 @@
 # Training proofs
 
-[Security](../../README.md#what-counts-as-training) distinguishes two questions.
+[Security](../../README.md#what-counts-as-training) gives the three arguments and the assumptions each needs.
 
-1. **One actual trace.** [`LocalComplexity.excludes`](../LocalComplexity.lean) compares a proposed lower bound on cumulative local complexity with a cover derived from enforcement. [Run a small example](../../../../calibration/learning/README.md#local-complexity-of-one-trace) to vary the reference program and budgets.
-2. **One learner across starts.** The files here study the [task](../../Definitions/Models/Training.lean) and [all-operand conjecture](Conjecture.md) about jointly recovering weights, activations and running sums. The [enwik8 experiment](../../../../calibration/learning/PROTOCOL.md#the-enwik8-continuation-experiment) tests these premises. Evidence for this question cannot establish the first on its own.
+1. **One task.** [Communicating copies of a fixed program](../InputComplexity.lean) pay for their inputs, including deliveries. [The calibration](../../../../calibration/learning/README.md#input-complexity-of-a-task) runs the [verified search](../InputComplexity/Search.lean). For a separate fixed-receiver model, [Forced.learning](../Examples/Forced.lean) bounds joint success directly on the [diagonal prediction problem](Prediction.lean), including selective refusals.
+2. **One actual trace.** [`LocalComplexity.excludes`](../LocalComplexity.lean) compares a proposed lower bound on cumulative local complexity with a cover derived from enforcement. [Run a small example](../../../../calibration/learning/README.md#local-complexity-of-one-trace) to vary the reference program and budgets.
+3. **One learner across starts.** The files here study the [task](../../Definitions/Models/Training.lean) and [all-operand conjecture](Conjecture.md) about jointly recovering weights, activations and running sums. The [enwik8 experiment](../../../../calibration/learning/PROTOCOL.md#the-enwik8-continuation-experiment) tests these premises. Evidence for this question cannot establish the first on its own.
 
 | Question | Lean entry point |
 |---|---|

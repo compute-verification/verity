@@ -1,6 +1,6 @@
 import verity.circuits.Evaluation
 import security.Proofs.Accounting.Compute.Block
-import security.Proofs.Accounting.Compute.Trace
+import security.Proofs.Complexity.Trace
 import verity.circuits.Growth
 import verity.circuits.Repeat
 import security.Proofs.Examples.Salted

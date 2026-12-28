@@ -1,6 +1,6 @@
 import security.Proofs.Protocols.Memory
 import evidence.Proofs.Accounting.Sketch
-import security.Proofs.Accounting.Count
+import security.Proofs.Causality
 
 namespace Verity.Store
 open Accounting Security

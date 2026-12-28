@@ -1,62 +1,6 @@
-# Training experiments
+# The enwik8 continuation experiment
 
-## Local complexity
-
-[Run the CPU example](README.md#local-complexity-of-one-trace) before extending [`learning/local.py`](learning/local.py). It needs only Python 3.12. To cross-check the example with the [Lean Boolean evaluator](../../experimental/verity/circuits/ProgramCode.lean) and [span encoding](../../experimental/security/Definitions/LocalComplexity.lean), put Lean 4.34.0 on PATH and run this from the repository root.
-
-~~~sh
-PYTHONPATH=calibration/learning python tests/calibration/learning/lean_local.py
-~~~
-
-### Supply a new computation
-
-1. Fix the learning task, success threshold, trace layout, candidate programs $F$ and grid of $c,k$ before evaluating the learner. Varying a public shape changes the program. Compare learners at matched shapes or charge the shape to the input.
-2. Record every gate value in execution order, including input gates and unused gates. For a closed [Boolean program](../../experimental/verity/circuits/ProgramCode.lean), include the two constants, every read and every executed NAND. A conditional or output uses an earlier wire. For an actual interactive prover use [its recorded trace](../../experimental/security/Proofs/Period.lean). The task score and trace must describe the same run.
-3. Pass a file containing one line of zeros and ones, with its predeclared bit length. For example, the following reproduces the eleven-bit example without running the learner.
-
-~~~sh
-dir=$(mktemp -d)
-printf '01101101101\n' > "$dir/trace"
-python calibration/learning/run.py local --trace "$dir/trace" --length 11 --program literal replay --c 20 26 --k 8
-~~~
-
-**Change the learner while holding $F$ fixed.** Swap the order of the two NANDs that invert the first two labels. This fits the same predictor on every triple. For `101`, two intermediate bits change. The [test](../../tests/calibration/learning/test_local.py) checks both programs. Try the second trace.
-
-~~~sh
-printf '01101110101\n' > "$dir/other"
-python calibration/learning/run.py local --trace "$dir/other" --length 11 --program replay --c 26 --k 8
-~~~
-
-The original trace needs four input bits and one block. The second needs fifteen input bits and two blocks. The whole-trace option in `replay` emits the inversion of the first label first, so the second trace requires both literal halves. Adding the other order to $F$ could change the answer. This sensitivity is why calibration must specify $F$ and test several implementations of the same task.
-
-For a file, supply the task score separately. Keep traces and cover inputs private. The JAX `structure` command gives tensor dependencies and counts. A complete Boolean trace for that computation still requires evaluating its Boolean gates in a specified order. A list of tensor values, MAC operands or model outputs alone cannot substitute for it.
-
-### Add a reference program
-
-Each entry yielded by `programs(length)` specifies one finite $F$. A prefix of $x$ chooses a leaf by binary branching. The leaf consumes exactly its payload, evaluates its gates and sends the addressed values. Unused branches halt. There is no free block index.
-
-For example, add the following entry inside `programs` to let $F$ emit either a literal word or two copies of the same word. The only prior information is an even length. Run it with `--program twice` on an even-length input.
-
-~~~python
-if length and length % 2 == 0:
-    half = length // 2
-    refs = tuple(range(2, 2 + half))
-    yield "twice", {
-        "0": Leaf(length, ((0, tuple(range(2, 2 + length))),)),
-        "1": Leaf(half, ((0, refs + refs),)),
-    }
-~~~
-
-* `Leaf(reads, spans, gates)` numbers constants zero and one as wires 0 and 1, followed by payload wires and then computed wires. Each gate takes a pair of references and computes NAND. Reuse a reference to share a result.
-* A span is an absolute start and a tuple of output wire indices. Use sorted, nonempty spans and merge adjacent spans. Different leaves may overlap. Each reached conditional, NAND and output bit costs one unit of work. The output includes the encoded start and length of every span.
-* Every payload wire must occur directly in at least one output position. This restriction makes the candidate input at a leaf unique if it exists. The solver reads off that candidate and checks **all** emitted values. It charges the selector and payload anew on every use. This supports a subset of Lean programs.
-* `blocks(F, trace)` enumerates every matching nonempty block. `optimum` tries every way to cover the first uncovered position and caches the residual problems. The worst case is exponential. It returns a cost and the selected blocks, or `None` for an impossible cover. Omitting leaves or pruning the search would turn the costs into upper bounds and make a failed search inconclusive.
-
-For the built-in `repeat` program, a leading bit selects literal data or one repeated bit for each block. Test a new $F$ on matching and mismatching traces, and compare the optimizer with [exhaustive enumeration](../../tests/calibration/learning/test_local.py). Keep $F$ fixed across those tests.
-
-## The enwik8 continuation experiment
-
-[Research question and CPU example](README.md) · [Success and cost in Lean](../../experimental/security/README.md#what-counts-as-training)
+[Task and trace calibration](README.md) · [JAX programs and commands](learning/experiments/README.md) · [Success and cost in Lean](../../experimental/security/README.md#what-counts-as-training)
 
 | Stage | Command after `verity calibrate learning` | Next decision |
 |---|---|---|
@@ -412,7 +356,7 @@ piece and rates of 1/qw and 1/qa bits per gate for the two orientations.
 It reports a conditional upper bound on markable gates in those products
 using literal FP32 cuts. Change these assumptions without retraining.
 This extrapolation cannot certify actual ROCm gates, operand values or
-hardness. See [the reference circuit](README.md#inspect-a-learning-algorithm) for complete FP32 examples.
+hardness. See [the reference circuit](learning/experiments/README.md#inspect-a-learning-algorithm) for complete FP32 examples.
 
 ### Extend the experiment
 

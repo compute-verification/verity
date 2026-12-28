@@ -1,4 +1,5 @@
-import security.Proofs.Accounting.Compute.Trace
+import security.Proofs.Accounting.Compute.Conditional
+import security.Proofs.Complexity.Trace
 import security.Proofs.Examples.Boolean
 import security.Proofs.Unroll
 
@@ -121,28 +122,28 @@ theorem each (x : Bool) {u : Nat} :
     (initial ⟶[eval, (fun w => w.1 = x), u] τ ↔ (if x then 3 else 2) ≤ u) ∧
     (available ⟶[eval, (fun w => w.1 = x), u] τ ↔ (if x then 2 else 1) ≤ u) := by
   cases x <;> constructor
-  · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [4,5] (by decide)
+  · apply Complexity.price actual _ _ _ eval (fun w _ => valid w) _ [4,5] (by decide)
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
-  · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [5] (by decide)
+  · apply Complexity.price actual _ _ _ eval (fun w _ => valid w) _ [5] (by decide)
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
-  · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [3,4,5] (by decide)
+  · apply Complexity.price actual _ _ _ eval (fun w _ => valid w) _ [3,4,5] (by decide)
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
-  · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [3,4] (by decide)
+  · apply Complexity.price actual _ _ _ eval (fun w _ => valid w) _ [3,4] (by decide)
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
 
 theorem joint {u : Nat} :
     (initial ⟶[eval, (fun _ => True), u] τ ↔ 3 ≤ u) ∧
     (available ⟶[eval, (fun _ => True), u] τ ↔ 3 ≤ u) := by
   constructor
-  · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [3,4,5] (by decide)
+  · apply Complexity.price actual _ _ _ eval (fun w _ => valid w) _ [3,4,5] (by decide)
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
-  · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [3,4,5] (by decide)
+  · apply Complexity.price actual _ _ _ eval (fun w _ => valid w) _ [3,4,5] (by decide)
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
 
 /-- On this trace all splits of the same combined budget are equivalent. -/
 theorem trade {c k : Nat} :
     initial ⟶[eval, (fun _ => True), c, k] τ ↔ 3 ≤ c+k := by
-  rw [PoUW.trace_advice_iff actual _ _ _ (fun _ => .inl false) eval
+  rw [Complexity.trace_advice_iff actual _ _ _ (fun _ => .inl false) eval
     (fun w _ => valid w) (by simp only [Sum.exists,Prod.forall]; decide)]
   exact joint.1
 

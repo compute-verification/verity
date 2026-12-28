@@ -1,5 +1,5 @@
 import security.Proofs.Accounting.Compute.Block
-import security.Proofs.Accounting.Compute.Trace
+import security.Proofs.Complexity.Subtract
 import security.Proofs.Accounting.Probes
 
 /-! The receiver can use every arriving bit from the start and can
@@ -9,24 +9,6 @@ set_option autoImplicit false
 namespace Verity
 variable {Op : Nat → Type} {W I J : Type} {eval : ∀ {n}, Op n → Bits n → Bool}
   {E : W → Prop} {A : W → I → Bool} {Z : W → J → Bool}
-
-namespace Complexity
-
-/-- Every distinct bit function missing locally needs a delivery or
-    a computed gate. No independence or per-output cost assumption. -/
-theorem distinct (positions : List J) (different : DistinctOn E Z positions)
-    (missing : ∀ j ∈ positions, ¬∃ i, ∀ w, E w → A w i = Z w j)
-    {w r : Nat} (run : A ⟶[eval, E, w, r] Z) : positions.length ≤ w + r := by
-  obtain ⟨R,small⟩ := run
-  have bound := small.lower_except positions different
-    ((List.finRange r).map (Sum.inr : Fin r → I ⊕ Fin r)) (by
-      intro j hj i eq
-      cases i with
-      | inl a => exact (missing j hj ⟨a,eq⟩).elim
-      | inr b => exact List.mem_map_of_mem (List.mem_finRange b))
-  simpa using bound
-
-end Complexity
 
 /-- Local state and new local inputs must be available by fixed wires.
     Merely being determined by A would give away the cost of decoding.

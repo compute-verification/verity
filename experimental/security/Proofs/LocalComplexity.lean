@@ -2,23 +2,6 @@ import security.Definitions.LocalComplexity
 import security.Proofs.Unroll
 
 set_option autoImplicit false
-namespace Verity.Program
-/-- The same execution gives the actual circuit, trace, replies and work. -/
-theorem Description.circuit {p : Description}
-    {x : List Bool} {h : Snapshot BitOp}
-    (ok : p.run x = some h) :
-    h.2.trace = List.ofFn (h.2.assigned.trace BitOp.eval) ∧
-    h.2.sent = List.ofFn (h.2.assigned.trace BitOp.eval ∘ h.2.circuit.output) ∧
-    h.2.work = h.2.assigned.work := by
-  unfold Description.run at ok
-  split at ok
-  · contradiction
-  have valid := closed_valid ok
-  exact ⟨congrArg List.ofFn (h.2.evaluates _ valid).symm,
-    (h.2.execution _ valid).symm, h.2.work_eq⟩
-
-end Verity.Program
-
 namespace Verity.LocalComplexity
 open Program
 
@@ -57,18 +40,6 @@ theorem minimum_le {p : Nat → Prop} {b : Nat} (h : p b) :
   | none => exact (minimum_none.mp eq _ h).elim
   | some j => exact ⟨j,rfl,(minimum_some.mp eq).2 _ h⟩
 
-private theorem number_unique {a b : Nat} {x y : List Bool}
-    (h : number a ++ x = number b ++ y) : a = b ∧ x = y := by
-  induction a using Nat.strongRecOn generalizing b with
-  | ind a ih =>
-    cases a <;> cases b <;> simp only [number,List.cons_append,List.nil_append,
-      List.cons.injEq, Bool.false_eq_true, Bool.true_eq_false, false_and,true_and] at h
-    · exact ⟨rfl,h⟩
-    · rename_i i j
-      obtain ⟨eq,tail⟩ := ih (i / 2) (by omega) h.2
-      have same : i % 2 = 1 ↔ j % 2 = 1 := by simpa using congrArg (· = true) h.1
-      exact ⟨by omega, tail⟩
-
 /-- Equality of the output bits fixes all positions, lengths and values. -/
 theorem encode_injective {p q : List Span} (h : encode p = encode q) : p = q := by
   induction p generalizing q with
@@ -81,8 +52,8 @@ theorem encode_injective {p q : List Span} (h : encode p = encode q) : p = q := 
     | nil => cases e : s.start <;> simp [encode,e,number] at h
     | cons t q =>
       simp only [encode,List.flatMap_cons,List.append_assoc] at h
-      obtain ⟨a,h⟩ := number_unique h
-      obtain ⟨l,h⟩ := number_unique h
+      obtain ⟨a,h⟩ := Description.number_unique h
+      obtain ⟨l,h⟩ := Description.number_unique h
       obtain ⟨b,r⟩ := List.append_inj h l
       have eq : s = t := by cases s; cases t; cases a; cases b; rfl
       rw [eq,ih (q := q) (by simpa only [encode,List.append_assoc] using r)]

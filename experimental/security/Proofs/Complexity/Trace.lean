@@ -1,5 +1,5 @@
-import verity.circuits.Evaluation
-import security.Proofs.Accounting.Compute.Conditional
+import security.Proofs.Complexity
+import security.Proofs.Correspondence
 
 /-! Exact conditional cost of reproducing the whole evaluated trace.
     Count one gate per distinct bit function that is unavailable as a
@@ -61,7 +61,7 @@ theorem lower (small : available ⟶[eval, E, u] y) (positions : List O)
 
 end fits
 
-namespace PoUW
+namespace Complexity
 variable (C : CircuitDescription Op) (E : W → Prop) (available : W → I → Bool)
   (τ : W → C.Trace)
 
@@ -174,6 +174,21 @@ theorem trace_iff (wire : C.Gate → I) (eval : ∀ {a}, Op a → (Fin a → Boo
         (by simp [q,computed,compact,use])).trans ((source g).choose_spec fg use w hw)
   exact funext fun g => (good (rep g) (best g)).trans (same g w hw)
 
+/-- Count the missing functions even if an original input has been
+    removed. In this case their number alone need not suffice to replay. -/
+theorem missing_le {J : Type} (eval : ∀ {a}, Op a → (Fin a → Bool) → Bool)
+    {full : W → J → Bool} (recover : full ⟶[eval, E, u] τ)
+    (lost : List J)
+    (reuse : ∀ j, j ∉ lost → ∃ i, ∀ w, E w → available w i = full w j) :
+    (missing C E available τ).length ≤ u + lost.length := by
+  apply recover.lower_except _ (missing_distinct C E available τ)
+  intro g hg j same
+  apply Classical.byContradiction
+  intro out
+  obtain ⟨i,hi⟩ := reuse j out
+  exact ((mem_missing C E available τ g).mp hg).2
+    ⟨i,fun w hw => (hi w hw).trans (same w hw)⟩
+
 /-- Replacing all but k of a decoder's input wires costs at most k
     gates when recovering the entire trace. Every raw input must remain
     available. The same exceptional wires must work throughout E. -/
@@ -185,13 +200,7 @@ theorem drop_wires {J : Type} (wire : C.Gate → I) (eval : ∀ {a}, Op a → (F
     (reuse : ∀ j, j ∉ lost → ∃ i, ∀ w, E w → available w i = full w j) :
     available ⟶[eval, E, u + lost.length] τ := by
   rw [trace_iff C E available τ wire eval valid raw]
-  apply recover.lower_except _ (missing_distinct C E available τ)
-  intro g hg j same
-  apply Classical.byContradiction
-  intro out
-  obtain ⟨i,hi⟩ := reuse j out
-  exact ((mem_missing C E available τ g).mp hg).2
-    ⟨i,fun w hw => (hi w hw).trans (same w hw)⟩
+  exact missing_le C E available τ eval recover lost reuse
 
 /-- Separate the savings attributable to declared bits from the
     savings already available by removing duplicate or constant gates.
@@ -316,5 +325,5 @@ theorem price [Nonempty I] (eval : ∀ {a}, Op a → (Fin a → Bool) → Bool)
   rw [Nat.le_antisymm (uniq.length_le_of_subset fun g => (eq g).mp)
     (once.length_le_of_subset fun g => (eq g).mpr)]
 
-end PoUW
+end Complexity
 end Verity

@@ -35,7 +35,7 @@ Use `parameters()` for shapes. `init()` allocates real arrays and is intended
 only for small examples. Each stage stacks independently parameterized layers.
 A scan traverses the stack, then differentiation traverses it in reverse.
 The [JAX frontend](../../integrations/jax/README.md) translates the resulting
-program. [Training calibration](../../calibration/learning/README.md#query-full-sized-training-algorithms)
+program. [Training calibration](../../calibration/learning/learning/experiments/README.md#query-full-sized-training-algorithms)
 stores and measures it.
 
 ## Recipe assumptions

@@ -1,14 +1,9 @@
 """Compile the example programs to Lean and check their costs and addressed bits."""
 
-import os
-import subprocess
-import tempfile
 from itertools import product
-from pathlib import Path
 
-from learning.local import Leaf, blocks, learn, majority, number, programs
-
-ROOT = Path(__file__).resolve().parents[3] / "experimental"
+from learning.lean import checked
+from learning.local import Leaf, blocks, learn, majority, number, optimum, programs
 
 
 def bits(s):
@@ -51,9 +46,64 @@ def compile_tree(program):
     return f"⟨[{','.join(definitions)}],{main}⟩"
 
 
+def spans(trace, block):
+    """Recover maximal spans independently from the positions a block covers."""
+    out = []
+    i = 0
+    while i < len(trace):
+        start = i
+        while block.mask & (1 << i):
+            i += 1
+        if i > start:
+            out.append(f"⟨{start}, {bits(trace[start:i])}⟩")
+        i += 1
+    return "[" + ",".join(out) + "]"
+
+
+def check_cover(name, trace, candidates, c, k):
+    """Ask the kernel for a proof at the exact cost reported by the optimizer."""
+    cost, selected = optimum(len(trace), candidates, c, k)
+    claim = f"sumK_le check_{name} {c}" if k is None else f"N_le check_{name} {c} {k}"
+    yield f"example : {claim} {bits(trace)} {cost} := by"
+    entries = ",".join(f"({spans(trace, b)},{len(b.x)})" for b in selected)
+    price = "by decide" if k is None else "by simp, by decide"
+    yield f"  refine ⟨[{entries}], ⟨by decide +kernel, ?_⟩, {price}⟩"
+    yield "  simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]"
+    for i, b in enumerate(selected):
+        if i + 1 < len(selected):
+            yield "  refine ⟨?_, ?_⟩"
+        yield f"  · exact ⟨by simp [valid,List.extract], checked {bits(b.x)} (by decide) (by decide +kernel)⟩"
+
+
 def checks():
     yield "import security.Definitions.LocalComplexity"
+    yield "import Task"
     yield "open Verity.Program Verity.LocalComplexity"
+    gates, outputs = majority(3)
+    yield f"def straight : Description := ⟨[],{code(9, gates, outputs)}⟩"
+    # The task reads the empty advice frame after the two constants and
+    # sends a framed answer. Match every other wire, including unused ones.
+    yield """
+private theorem checked {F : Description} {c k : Nat} {y : Word} (x : Word)
+    (len : x.length ≤ k)
+    (run : (match F.run x with
+      | some h => h.2.work ≤ c && h.2.sent == y
+      | none => false) = true) : K_le F c y k := by
+  cases step : F.run x with
+  | none => simp [step] at run
+  | some h =>
+    simp [step] at run
+    exact ⟨x,len,h,step,run.1,run.2⟩
+
+open Verity.InputComplexity in
+#guard Learning.draws.length == 512 && Learning.draws.all fun x =>
+  match straight.run x, Learning.whole.run (frame [] ++ x) with
+  | some t, some h =>
+    h.2.trace == t.2.trace.take 2 ++ frame [] ++ t.2.trace.drop 2 &&
+    h.2.sent == frame t.2.sent && Learning.success x t.2.sent &&
+    h.2.work == t.2.work + (number t.2.sent.length).length
+  | _, _ => false
+"""
     gates, outputs = majority(1)
     yield f"def learner : Description := ⟨[],{code(3, gates, outputs)}⟩"
     cases = []
@@ -76,50 +126,27 @@ def checks():
         yield f"def check_{name} : Description := {compile_tree(f)}"
         for trace in traces:
             for b in blocks(f, trace):
-                # Recover the maximal spans from the selected positions independently.
-                spans = []
-                i = 0
-                while i < len(trace):
-                    start = i
-                    while b.mask & (1 << i):
-                        i += 1
-                    if i > start:
-                        spans.append(f"⟨{start}, {bits(trace[start:i])}⟩")
-                    i += 1
                 yield (
                     f"#guard ((U check_{name}.encode {bits(b.x)}).map fun t => "
-                    f"(t.2.work, t.2.sent)) == some ({b.work}, encode [{','.join(spans)}])"
+                    f"(t.2.work, t.2.sent)) == some ({b.work}, encode {spans(trace, b)})"
                 )
+        if name in ("literal", "replay"):
+            trace, _ = learn("101")
+            candidates = list(blocks(f, trace))
+            for c in (17, 20, 26):
+                for k in (None, 8):
+                    yield from check_cover(name, trace, candidates, c, k)
 
 
 def main():
-    with tempfile.TemporaryDirectory() as tmp:
-
-        def lean(*args, source=None):
-            subprocess.run(
-                ["lean", "-j1", "-DwarningAsError=true", *args],
-                check=True,
-                text=True,
-                input=source,
-                cwd=ROOT,
-                env=dict(os.environ, LEAN_PATH=tmp),
-            )
-
-        for name in (
-            "verity/circuits/Description",
-            "verity/protocols/Message",
-            "verity/Dataflow",
-            "verity/circuits/Program",
-            "verity/circuits/ProgramCode",
-            "security/Definitions/Computation",
-            "security/Definitions/LocalComplexity",
-        ):
-            out = Path(tmp) / (name + ".olean")
-            out.parent.mkdir(exist_ok=True, parents=True)
-            lean("-o", str(out), name + ".lean")
+    with checked("security.Definitions.LocalComplexity", "Task") as lean:
         source = "\n".join(checks())
         lean("--stdin", source=source)
-        print(f"Lean checked {source.count('#guard')} traces and block executions")
+        print(
+            f"Lean proved {source.count('example :')} cover bounds at the reported costs"
+        )
+        print("Lean checked all 512 datasets against the task program")
+        print(f"Lean checked {source.count('#guard') - 1} traces and block executions")
 
 
 if __name__ == "__main__":

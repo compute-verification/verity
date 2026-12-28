@@ -1,6 +1,7 @@
 import security.Properties.Compute
 import security.Proofs.Protocols.Sampling
-import security.Proofs.Accounting.Compute.Trace
+import security.Proofs.Accounting.Compute.Conditional
+import security.Proofs.Complexity.Trace
 
 /-! A design supplies SPOT's sample pairs. The family E used to price
     surviving positions is separate and must be justified for each claim. -/
@@ -176,7 +177,7 @@ theorem restrict_positions {W : Type} {c : Nat}
         List.countP_attach (p := fun i => ¬keep i)]
     omega
   rw [← size]
-  refine drop_wires C E _ τ Sum.inl eval valid ?_ full lost ?_
+  refine Complexity.drop_wires C E _ τ Sum.inl eval valid ?_ full lost ?_
   · exact fun g h => ⟨.inl g,fun w _ => by simp [given,inputs,h]⟩
   rintro (g|i) outside
   · exact ⟨.inl g,fun _ _ => rfl⟩
