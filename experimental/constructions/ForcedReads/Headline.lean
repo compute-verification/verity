@@ -133,9 +133,13 @@ private theorem given_seeds (family : List (Fin (N*n) → Fin Q)) (credit : Fin 
         omega)
       _ = (2^K)^(d-e) := Nat.pow_mul ..
       _ ≤ Q^(d-e) := Nat.pow_le_pow_left word _
-  have hashed := digests_need_encodings family credit whole (posOf events) (slotOf events slots) dev.held dev.tells
-    decodeOf (dev.decodes events) dev.away dev.opens (fun M sent σ no => by simp [Device.decodes,no]) fixed z H0
-    dev.next fit T dev.steps e (2^s) (Nat.pow_pos (by decide)) digests small
+  have hashed := digests_need_encodings family credit credit (fun _ => false) whole (fun _ h => h) (fun _ h => by cases h)
+    (fun _ h => by cases h) (posOf events) (slotOf events slots) dev.held dev.tells
+    decodeOf (dev.decodes events) dev.away dev.opens (fun M sent σ no => by simp [Device.decodes,no])
+    (fun M m M' m' sent σ _ => by rw [fixed M m M' m']) (fun _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ h => by cases h)
+    (fun _ _ _ _ _ _ _ h => by cases h) z H0 dev.next fit T dev.steps e (2^s) (Nat.pow_pos (by decide)) digests small
+  rw [show (List.finRange (N*n)).countP (fun σ => decide (σ ∈ dev.opens) && false) = 0 by simp,Nat.zero_add,
+    Nat.mul_one] at hashed
   rw [List.length_range,length_product,length_tables] at first
   exact join_counts first hashed
 

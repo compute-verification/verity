@@ -12,7 +12,7 @@ A prover commits to blocks; the verifier keys each with a fresh seed σ and the 
 E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s, E). Blocks are re-keyed.
 The run is P passes, each closed by its own sample coin, which opens some of its reads; P, each pass's
 events and the widths are declared. The audit wants traffic in every pass. Order: Codec, Protocol, Honest,
-Expiry, Sound, Count, Staged, Encoding, Scripted, Device, Rules, Seeds, Join, Writers, Passes, Headline,
+Expiry, Sound, Count, Staged, Encoding, Digests, Scripted, Device, Rules, Seeds, Join, Writers, Passes, Headline,
 Runs, Earlier, Charged, Valley, Numbers, Instance, Open.
 
 ## (i) What is fixed before what
@@ -89,8 +89,11 @@ space − b·F − slack bits of traffic (`period_forces`, `Numbers.valleys`). O
    queries H at earlier passes' reads' seeds, answered there by the run's H, each such query a load of
    b bits: the bound unchanged, Load grows by P·R·Q values, F counts the forward calls so answered; its
    answers are then `hashRun` (`charged_answers`, ONE execution, off the seed events).
-2. Decode. (a) `YoungDecodes`: a decode of a block not yet credited is a load here, K bits charged; to
-   prove, for data that is a word: it pays for itself. (b) `Search`: t decode calls name a key's hidden
+2. Decode. (a) Young slots, proved as a count, not yet in the headline: `digests_need_encodings` counts a
+   device that decodes slots whose data varies over the family (`young`: live, not credited, a word,
+   returning or not alike, the same whatever is out) at (R+1)·(Y+1) in place of R+1, Y the young slots
+   it may decode, budget unchanged. `pass` still asks `fixed` of every pair of `opens` (Y = 0).
+   (b) `Search`: t decode calls name a key's hidden
    word on a share at most t/(q − t) (`decoded_true`), for the true inverse.
 3. `Region` for a concrete codec; time is not in the model, and no codec exists at 4.5 to 10 s. Core
    lacks a loop whose length a party decides, so P and the events are declared. -/

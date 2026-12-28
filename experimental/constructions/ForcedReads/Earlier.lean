@@ -263,16 +263,6 @@ def Device.charged : Device m R Z Q D k (Load + J*Q) space b where
   opens := dev.opens
   away := dev.away
 
-private theorem count_or_disj {A : Type} (p q : A → Bool) (dis : ∀ a, p a = true → q a = false) :
-    ∀ l : List A, l.countP (fun a => p a || q a) = l.countP p + l.countP q
-  | [] => rfl
-  | a :: l => by
-    have := count_or_disj p q dis l
-    simp only [List.countP_cons,this]
-    cases hp : p a
-    · cases q a <;> simp <;> omega
-    · simp [dis a hp]; omega
-
 /-- The step of `dev` as `charged` takes it. -/
 def chargedStep : Asked Load m k Z Q → Asked (Load + J*Q) m k Z Q :=
   tr (earlierCall sd) liftCall (fun e => .inl (newLoad e))
