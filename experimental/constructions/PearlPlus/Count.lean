@@ -59,7 +59,7 @@ private theorem sum_two (bad : Nat → Prop) (f : Nat → Nat) (X Y : Nat) : ∀
     · rw [no n List.mem_cons_self h, hits_none n h, hits_one n h]
       simp only [Nat.add_mul, Nat.one_mul, Nat.zero_add]; omega
 
-private theorem hits_compl (bad : Nat → Prop) : ∀ l : List Nat,
+theorem hits_compl (bad : Nat → Prop) : ∀ l : List Nat,
     hits l bad + hits l (fun n => ¬bad n) = l.length
   | [] => by simp [hits]
   | n :: l => by
