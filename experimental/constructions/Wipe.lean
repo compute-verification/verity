@@ -1,4 +1,4 @@
-import constructions.Wipe.Protocol
+import constructions.Wipe.Honest
 
 /-! # The memory attester's wipe
 
