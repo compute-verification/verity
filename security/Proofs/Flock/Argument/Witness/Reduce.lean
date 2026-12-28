@@ -8,7 +8,7 @@ import Proofs.Flock.Claims.ZK.MaskedTables
 # A setting is built wherever its setup accepts
 
 The headlines start from a setting (`Session.setting`, `Masked.setting`, `Masked.fitted`). Here: a setting is
-built wherever the profile's setup accepts, so that the settings exist exactly where the setups accept.
+built wherever the setup of Flock, or of Flock with masking, accepts, so the settings exist exactly where the setups accept.
 
 * `settingWith_of`: `settingWith o` returns at a setup's accept, a `Hello` that parses and a round schedule.
 * `masked_setting_of_setup`, `masked_fitted_of_setup`: at the plain tag class and one table, `Masked.setup`'s
@@ -125,5 +125,25 @@ theorem masked_hypotheses_iff :
   · rintro ⟨p, sample, spec, t, w, hT, hc, hs, hf, hw⟩
     obtain ⟨s, h, hp, hsa, hsp⟩ := masked_fitted_of_setup hT hc hs hf
     exact ⟨p, sample, s, t, w, h, hp ▸ hT, hp ▸ hc, by rw [hp, hsa, hsp]; exact hs, hw⟩
+
+/-- **The plain headlines' hypotheses hold of some setting, with a witness of the same statement, exactly where
+`Plain.setup` accepts some files and sample** of the plain tag class and one table, at a statement whose rounds
+are the game's coins (`PlanAgrees`) and which a witness satisfies. The statement `t` is one on both sides: the
+one the setup returns. -/
+theorem plain_hypotheses_iff :
+    (∃ (p : Verity.Flock.Plain.Profile) (sample : Lean.Json) (bound : ℕ) (s : Setting) (t : Stmt)
+        (w : Claims.Flock.Wit),
+      setting p sample bound = .ok s ∧ PlainTags s.profile.files.tags ∧ s.profile.files.count ≤ 1 ∧
+        Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+        PlanAgrees t.m t.c.kLog (2 + s.spec.points * t.regions.size) ∧ Traced t w) ↔
+    ∃ (p : Verity.Flock.Plain.Profile) (sample : Lean.Json) (spec : SessionSpec) (t : Stmt) (w : Claims.Flock.Wit),
+      PlainTags p.files.tags ∧ p.files.count ≤ 1 ∧ Verity.Flock.Plain.setup p sample = .ok (spec, t) ∧
+        PlanAgrees t.m t.c.kLog (2 + spec.points * t.regions.size) ∧ Traced t w := by
+  constructor
+  · rintro ⟨p, sample, bound, s, t, w, -, hT, hc, hs, ha, hw⟩
+    exact ⟨s.profile, s.sample, s.spec, t, w, hT, hc, hs, ha, hw⟩
+  · rintro ⟨p, sample, spec, t, w, hT, hc, hs, ha, hw⟩
+    obtain ⟨s, h, hp, hsa, hsp, -⟩ := plain_setting_of_setup hT hc hs ha 0
+    exact ⟨p, sample, 0, s, t, w, h, hp ▸ hT, hp ▸ hc, by rw [hp, hsa, hsp]; exact hs, hsp ▸ ha, hw⟩
 
 end FlockArgument.Witness
