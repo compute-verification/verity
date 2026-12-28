@@ -89,7 +89,7 @@ roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "
   "Proofs.Flock.Argument.Masked.Final.L0",
   "Proofs.Flock.Argument.Masked.Final.Pads",
   "Proofs.Flock.Argument.Masked.Shvzk",
-  "Proofs.Constructions", "Proofs.Constructions.Merkle", "Proofs.Constructions.Policy", "Proofs.Constructions.Registration", "Proofs.Constructions.Pous", "Proofs.Constructions.Pous.Graph", "Proofs.Constructions.Pous.Runs", "Proofs.Constructions.Pous.Algorithm", "Proofs.Constructions.Pous.Honest", "Proofs.Constructions.Pouw", "Proofs.Constructions.Poub", "Proofs.Constructions.Network", "Proofs.Constructions.Wipe",
+  "Proofs.Constructions", "Proofs.Constructions.Merkle", "Proofs.Constructions.Policy", "Proofs.Constructions.Registration", "Proofs.Constructions.Pous", "Proofs.Constructions.Pous.Graph", "Proofs.Constructions.Pous.Runs", "Proofs.Constructions.Pous.Algorithm", "Proofs.Constructions.Pous.Honest", "Proofs.Constructions.Pous.Strategy", "Proofs.Constructions.Pouw", "Proofs.Constructions.Poub", "Proofs.Constructions.Network", "Proofs.Constructions.Wipe",
   "Proofs.ResourceAccounting", "Proofs.Poub", "Proofs.Compose", "Proofs.Registration",
   "Proofs.Hash", "Proofs.Spot", "Proofs.WeightSecurity", "Proofs.Model", "Proofs.System",
   "Proofs.Flock.SpotFlock.AddressFacts.Row", "Proofs.Flock.SpotFlock.AddressFacts.RowRead",
