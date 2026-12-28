@@ -165,4 +165,58 @@ theorem sound_play (H : Q → R) (s : S) (σ : Rounds.Execution.Strategy) {X : T
     · exact .inr (.inl rew)
   · exact .inr (.inr col)
 
+/-! ## Both challenges -/
+
+/-- The verifier's message of a challenge's bytes. -/
+def challenge (b : ByteArray) : Message := List.ofFn (Verity.bitsOfBytes b)
+
+/-- **Pearl+ over both challenges, drawn as the protocol draws them**: the first uniform on 224 bytes, then the
+sample's source uniform on `L` bytes, for one strategy and one declaration fixed before either. The probability is at
+most `DELTA` (1/100) that the strategy has an accepted run `r` on the two challenges which leaves the tiles that are not
+good at its salt more than `epsilon` of the tickets, with no collision among the strategy's openings at that first
+challenge (`Rewound`), on a run whose fixed operands are one each, whose tickets are not all zero, and whose sample is
+uniform (`SampleUniform`).
+
+The premises of the pointwise statement that depend on the first challenge are conditions on the run inside the
+event, since the passes, so the tickets, are the ticket's and vary with the first challenge. Nothing is claimed of first
+challenges at which they fail. The salt of `r` is one for the declaration and the first challenge, within the scope of
+`salt_of_declaration`. Averaging is `Pouw.pr_prod_le`. -/
+theorem sound_play_joint (H : Q → R) (s : S) (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ)
+    (served : P.testInstance = false) :
+    pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
+      ∃ r : AcceptedRun Boundary.bytes P select,
+        (Strategy.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
+        r.decoded.source = Properties.Spot.bytesOf cs.2 ∧
+        OneOperand r.passes ∧ SampleUniform r.passes P.draws L ∧ ticketTotal (tickets r.passes) ≠ 0 ∧
+        ¬ TicketShare r.passes ((Strategy.ofGeneral σ).notGood d (challenge (Properties.Spot.bytesOf cs.1)) H s r)
+          (epsilon P.draws r.over DELTA) ∧
+        ¬ Rewound ((Strategy.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r)) ≤ (DELTA : ℝ) := by
+  have hδ : (0 : ℝ) ≤ (DELTA : ℝ) := by
+    have : (0 : ℚ) ≤ DELTA := by decide
+    exact_mod_cast this
+  refine _root_.Pouw.pr_prod_le _ _ hδ fun ch => ?_
+  set salt := challenge (Properties.Spot.bytesOf ch) with hsalt
+  set τ := Strategy.ofGeneral σ with hτ
+  let Ψ : List Pass → ℕ → Prop := fun passes ov =>
+    TicketShare passes (badTiles (fun _ : S => runSalt passes) (runRoot passes) H s passes
+      (Pouw.answers (τ.runs (B := Boundary.bytes) (P := P) (select := select) d salt) passes P.draws).workload
+      (Pouw.answers (τ.runs (B := Boundary.bytes) (P := P) (select := select) d salt) passes P.draws).trace)
+      (epsilon P.draws ov DELTA)
+  by_cases hex : ∃ (src : Fin L → Fin 256) (r : AcceptedRun Boundary.bytes P select), τ.runs d salt r ∧
+      r.decoded.source = Properties.Spot.bytesOf src ∧ OneOperand r.passes ∧ SampleUniform r.passes P.draws L ∧
+      ticketTotal (tickets r.passes) ≠ 0 ∧ ¬ Ψ r.passes r.over ∧ ¬ Rewound (τ.table d salt r)
+  · obtain ⟨-, r₀, h₀, -, one, uni, tick, -, hrew⟩ := hex
+    rcases sound_of_sampleUniform H s τ d salt h₀ one served uni tick with h | rew
+    · refine le_trans (_root_.Pouw.pr_mono ?_) h
+      rintro src ⟨r, hr, hsrc, -, -, -, hbad, -⟩
+      have e : r.passes = r₀.passes := (τ.ticketFirst (B := Boundary.bytes) (P := P) (select := select) d salt).passes hr h₀
+      have hb : ¬ Ψ r.passes r.over := hbad
+      rw [e] at hb
+      exact ⟨r, hr, hsrc, hb⟩
+    · exact absurd rew hrew
+  · refine le_trans (_root_.Pouw.pr_mono (P' := fun _ => False) fun src h => hex ⟨src, h⟩) ?_
+    refine le_trans (le_of_eq ?_) hδ
+    unfold _root_.Pouw.pr Claims.Pr Claims.prUniform
+    simp
+
 end Verity.Constructions.Pouw
