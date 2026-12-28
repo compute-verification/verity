@@ -7,7 +7,34 @@ namespace Verity.InputComplexity
 open Program
 variable {F : Description} {pending : List Word} {r r' : Result}
 
-private theorem unique {xs ys : List Word} (same : xs.flatMap frame = ys.flatMap frame) :
+/-- Enumerate each binary string up to the indicated length. -/
+def words : Nat → List Word
+  | 0 => [[]]
+  | n+1 =>
+    let w := words n
+    [] :: (w.map (false :: ·) ++ w.map (true :: ·))
+
+theorem mem_words_of_length_le {n : Nat} {z : Word} (fits : z.length ≤ n) : z ∈ words n := by
+  induction n generalizing z with
+  | zero => simp [List.eq_nil_of_length_eq_zero (by omega : z.length = 0),words]
+  | succ n ih =>
+    cases z with
+    | nil => simp [words]
+    | cons b z =>
+      have h := ih (z := z) (by simpa using fits)
+      cases b <;> simp [words,h]
+
+theorem fields_le (msgs : List Word) : msgs.length ≤ (msgs.flatMap frame).length := by
+  induction msgs with
+  | nil => simp
+  | cons x xs ih =>
+    have nonempty : 0 < (number x.length).length := by cases x.length <;> simp [number]
+    simp only [List.flatMap_cons,frame,List.length_append,List.length_cons]
+    omega
+
+theorem deliver_nil (p : List Word) : deliver p [] = p := by cases p <;> rfl
+
+theorem frames_injective {xs ys : List Word} (same : xs.flatMap frame = ys.flatMap frame) :
     xs = ys := by
   induction xs generalizing ys with
   | nil =>
@@ -32,8 +59,37 @@ theorem Executes.deterministic (a : Executes F pending r)
     cases b with
     | step ran' sent' next =>
       obtain rfl := Option.some.inj (ran.symm.trans ran')
-      obtain ⟨rfl,rfl⟩ := List.cons.inj (unique (sent.symm.trans sent'))
+      obtain ⟨rfl,rfl⟩ := List.cons.inj (frames_injective (sent.symm.trans sent'))
       rw [ih next]
+
+/-- To simulate a fold it suffices to implement one update at the same
+    local limits in front of any continuation. Only the total costs add.
+    The caller must still show the prepared ports are initial z (x w)
+    with the same advice z throughout the experiment. -/
+theorem Executes.foldl {S I : Type} (F : Description) (step : S → I → S)
+    (ports : I → List Word) (carry : S → List Word) (answer : S → Word)
+    (last : List Word) (update : Cost) (endC endK : Nat)
+    (finish : ∀ s, ∃ r, Executes F (deliver last (carry s)) r ∧ r.output = answer s ∧
+      r.cost.fits {update with cTot := endC, kTot := endK})
+    (advance : ∀ s i tail r, Executes F (deliver tail (carry (step s i))) r →
+      r.cost.cLoc ≤ update.cLoc → r.cost.kLoc ≤ update.kLoc →
+      ∃ u, Executes F (deliver (ports i ++ tail) (carry s)) u ∧ u.output = r.output ∧
+        u.cost.fits {update with cTot := update.cTot + r.cost.cTot, kTot := update.kTot + r.cost.kTot})
+    (items : List I) (s : S) :
+    ∃ r, Executes F (deliver (items.flatMap ports ++ last) (carry s)) r ∧
+      r.output = answer (items.foldl step s) ∧
+      r.cost.fits {update with
+        cTot := update.cTot * items.length + endC
+        kTot := update.kTot * items.length + endK} := by
+  induction items generalizing s with
+  | nil => simpa using finish s
+  | cons i items ih =>
+    obtain ⟨r,run,eq,cap⟩ := ih (step s i)
+    obtain ⟨u,next,out,fits⟩ := advance s i _ r run cap.1 cap.2.1
+    rw [List.flatMap_cons,List.append_assoc]
+    refine ⟨u,next,out.trans eq,?_⟩
+    simp only [Cost.fits,List.length_cons,Nat.mul_succ] at fits cap ⊢
+    omega
 
 private theorem deliver_bits (xs ys : List Word) :
     bits (deliver xs ys) = bits xs + bits ys := by
@@ -175,6 +231,17 @@ theorem IC_le_iff {K : Nat} :
     exact ⟨r,run,run.limits cap le,q⟩
   · intro h
     exact Solves.mono h (fun _ _ => id) (fun _ a => ⟨a.1,a.2.2.2⟩)
+
+theorem Solves.all_iff :
+    Solves F runs x Q runs.length price ↔
+      ∃ z, ∀ w ∈ runs, ∃ r, Run F z (x w) r ∧ price r ∧ Q w r.output := by
+  classical
+  unfold Solves hits
+  apply exists_congr
+  intro z
+  rw [show ∀ (p : W → Bool), runs.length ≤ runs.countP p ↔ runs.countP p = runs.length from
+    fun _ => ⟨fun le => Nat.le_antisymm List.countP_le_length le,fun h => Nat.le_of_eq h.symm⟩, List.countP_eq_length]
+  simp
 
 theorem profile.upward {a b : Cost} (h : profile F runs x Q t a) (le : a.fits b) :
     profile F runs x Q t b := by

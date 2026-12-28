@@ -43,13 +43,7 @@ private theorem decode_iff {s : Word} {xs : List Word} :
     obtain ⟨ys,_,same,rfl⟩ := h
     exact same.symm
   · rintro rfl
-    have len : xs.length ≤ (xs.flatMap frame).length := by
-      induction xs with
-      | nil => simp
-      | cons x xs ih =>
-        have h : 0 < (number x.length).length := by cases x.length <;> simp [number]
-        simp only [List.flatMap_cons,frame,List.length_append,List.length_cons]
-        omega
+    have len := fields_le xs
     unfold decode
     rw [unpack_frames _ _ len]
     simp
@@ -148,23 +142,6 @@ theorem runWithin_iff {z x : List Word} {b : Cost} :
       · exact complete ne ok.2 cap.1 cap.2.2.2
     simp [runWithin,guard,ok.1,prepare_eq,run,cap]
 
-/-- Enumerate each binary string up to the indicated length. -/
-def words : Nat → List Word
-  | 0 => [[]]
-  | n+1 =>
-    let w := words n
-    [] :: (w.map (false :: ·) ++ w.map (true :: ·))
-
-private theorem listed {n : Nat} {z : Word} (fits : z.length ≤ n) : z ∈ words n := by
-  induction n generalizing z with
-  | zero => simp [List.eq_nil_of_length_eq_zero (by omega : z.length = 0),words]
-  | succ n ih =>
-    cases z with
-    | nil => simp [words]
-    | cons b z =>
-      have h := ih (z := z) (by simpa using fits)
-      cases b <;> simp [words,h]
-
 variable {W : Type}
 
 /-- Enumerate only enough bits to fill the capacity left by the smallest
@@ -233,7 +210,7 @@ theorem search_iff (F : Description) (b : Cost) (runs : List W) (x : W → List 
       rcases List.mem_cons.mp hw with rfl | mem
       · exact Nat.min_le_left _ _
       exact Nat.le_trans (Nat.min_le_right _ _) (ih mem)
-  exact List.mem_filterMap.mpr ⟨z.flatMap frame,listed (by omega),decode_iff.mpr rfl⟩
+  exact List.mem_filterMap.mpr ⟨z.flatMap frame,mem_words_of_length_le (by omega),decode_iff.mpr rfl⟩
 
 /-- None rules out every budget through b.kTot, with no claim above that cap. -/
 def minimumThrough (F : Description) (b : Cost) (runs : List W) (x : W → List Word)

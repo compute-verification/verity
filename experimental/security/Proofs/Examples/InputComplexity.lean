@@ -168,8 +168,7 @@ theorem identity (bs : Word) :
     refine ⟨r.prepend [false,b] [b] h,⟨by simp,?_⟩,by simp [Result.prepend,out],?_⟩
     · simp only [initial,List.map_cons,deliver,show frame [] = [false] by simp [frame,number],List.cons_append,List.nil_append]
       apply Executes.step (messages := []) (out := [b]) ran (by simpa using send)
-      have eq (p : List Word) : deliver p [] = p := by cases p <;> rfl
-      rw [eq]
+      rw [deliver_nil]
       exact run
     · simp only [Cost.fits,Result.prepend,Cost.prepend,work,List.length_cons,List.length_nil] at bounds ⊢
       omega
