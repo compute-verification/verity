@@ -133,6 +133,33 @@ theorem Turns.present {a : Answers I} (ne : p ≠ v) : ∀ {ks : List (Kind I v)
           simp only [List.take_succ_cons, List.countP_cons]
           rw [nv]; simp <;> omega
 
+/-- **A challenge of a run whose results are all present**, from the empty log: its result is the verifier's coins
+at its turn index, the number of challenges before it, at their width. -/
+theorem Turns.read_coins {a : Answers I} (ne : p ≠ v) {ks : List (Kind I v)} {pre : List (Option Message)}
+    {seg : Log} {zs : List Message} (run : Turns a p v ks pre [] seg (zs.map some)) {k : Nat}
+    {slot : I v Message × Nat} (is_ : ks[k]? = some (some slot)) :
+    ∃ z, zs[k]? = some z ∧
+      (a.input ((ks.take k).countP Option.isSome) slot.1 : Option Message).bind (Move.sized slot.2) = some z ∧
+      nextTurn (seg.take k) v = (ks.take k).countP Option.isSome := by
+  obtain ⟨i, args, z, at_, val, -, nv⟩ := run.present ne k (some slot) is_
+  obtain ⟨args', eq⟩ := (run.entries).2.2 k _ (some slot) at_ is_
+  injection eq with _ _ given result
+  subst given
+  simp only [List.nil_append, show nextTurn [] v = 0 from rfl, Nat.zero_add] at nv result
+  rw [nv] at result
+  exact ⟨z, val, result.symm, nv⟩
+
+/-- **A reply of a run whose results are all present**, from the empty log: its turn is reached, with the prover's
+turn index the number of replies before it. -/
+theorem Turns.read_reply {a : Answers I} (ne : p ≠ v) {ks : List (Kind I v)} {pre : List (Option Message)}
+    {seg : Log} {zs : List Message} (run : Turns a p v ks pre [] seg (zs.map some)) {k : Nat}
+    (is_ : ks[k]? = some none) :
+    ∃ (i : Nat) (args : List Message) (z : Message), seg[k]? = some (.turn i p (some args) (some z)) ∧
+      zs[k]? = some z ∧ nextTurn (seg.take k) p = (ks.take k).countP Option.isNone := by
+  obtain ⟨i, args, z, at_, val, np, -⟩ := run.present ne k none is_
+  simp only [List.nil_append, show nextTurn [] p = 0 from rfl, Nat.zero_add] at np
+  exact ⟨i, args, z, at_, val, np⟩
+
 /-- **A reached turn of the prover holds the strategy's reply** to what the log delivered to it before, with this
 turn's arguments last, in Core's run of the table the strategy induces. -/
 theorem obeyed_prefix {X Y : Type} (τ : Strategy) (p : Party) (input : Nat → Provider I Id)
