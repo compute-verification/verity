@@ -5,7 +5,7 @@ import security.Proofs.Finite
 set_option autoImplicit false
 namespace Verity.InputComplexity
 open Program
-variable {F : Description} {c : Nat} {pending : List Word} {r r' : Result}
+variable {F : Description} {pending : List Word} {r r' : Result}
 
 private theorem unique {xs ys : List Word} (same : xs.flatMap frame = ys.flatMap frame) :
     xs = ys := by
@@ -24,18 +24,16 @@ private theorem unique {xs ys : List Word} (same : xs.flatMap frame = ys.flatMap
       rw [ih eq]
 
 /-- Neither the recipients nor the number of copies can supply advice. -/
-theorem Executes.deterministic (a : Executes F c pending r)
-    (b : Executes F c pending r') : r = r' := by
+theorem Executes.deterministic (a : Executes F pending r)
+    (b : Executes F pending r') : r = r' := by
   induction a generalizing r' with
   | done => cases b; rfl
-  | step ran _ sent _ ih =>
+  | step ran sent _ ih =>
     cases b with
-    | step ran' _ sent' next =>
+    | step ran' sent' next =>
       obtain rfl := Option.some.inj (ran.symm.trans ran')
       obtain ⟨rfl,rfl⟩ := List.cons.inj (unique (sent.symm.trans sent'))
       rw [ih next]
-
-private def bits (xs : List Word) := (xs.map List.length).sum
 
 private theorem deliver_bits (xs ys : List Word) :
     bits (deliver xs ys) = bits xs + bits ys := by
@@ -58,63 +56,218 @@ private theorem payload (xs : List Word) : bits xs ≤ (xs.flatMap frame).length
 
 /-- Every internal bit is paid at its sender. A delivered bit counts once
     per receiving copy. A result bit cannot also pay for an internal bit. -/
-theorem Executes.conservation (ok : Executes F c pending r) :
-    r.compute + r.inputs + r.output.length ≤ r.work + (pending.map List.length).sum := by
+theorem Executes.conservation (ok : Executes F pending r) :
+    r.compute + r.cost.kTot + r.output.length ≤ r.cost.cTot + bits pending := by
   induction ok with
-  | done => simp
-  | @step x xs h out msgs rest _ _ sent _ ih =>
+  | done => simp [bits,Result.empty]
+  | @step x xs h out msgs rest _ sent _ ih =>
     have paid := payload (out :: msgs)
     rw [← sent] at paid
     have eq := deliver_bits xs msgs
-    simp only [bits,List.map_cons,List.sum_cons,List.length_append,Result.prepend,History.work] at eq paid ih ⊢
+    simp only [bits,List.map_cons,List.sum_cons,List.length_append,Result.prepend,Cost.prepend,History.work] at eq paid ih ⊢
     omega
 
-theorem Run.input_bound {z x : Word} {T N : Nat} (ok : Run F c z x r)
-    (fits : r.work + (frame z ++ x).length ≤ T) (forced : N ≤ r.compute) :
-    r.inputs + r.output.length ≤ T - N := by
-  have h := Executes.conservation ok
-  simp only [List.map_cons,List.sum_cons,List.map_nil,List.sum_nil,Nat.add_zero] at h
+/-- Each port pays the length of its own advice frame and input, even
+    when several ports receive equal strings. -/
+theorem Run.supplied {z x : List Word} (ok : Run F z x r) :
+    (z.flatMap frame).length + bits x ≤ r.cost.kTot := by
+  have len : (z.flatMap frame).length = bits (z.map frame) := by
+    clear ok
+    induction z with
+    | nil => rfl
+    | cons a as ih => simp only [List.flatMap_cons,List.length_append,List.map_cons,ih]; rfl
+  rw [len,← deliver_bits]
+  have run := ok.2
+  clear ok
+  unfold initial at run
+  generalize deliver (z.map frame) x = pending at run ⊢
+  induction run with
+  | done => exact Nat.zero_le _
+  | @step a as h _ msgs rest _ _ _ ih =>
+    rw [deliver_bits] at ih
+    change a.length + bits as ≤ a.length + rest.cost.kTot
+    omega
+
+theorem Run.deterministic {z x : List Word} (a : Run F z x r) (b : Run F z x r') :
+    r = r' := a.2.deterministic b.2
+
+private theorem needs_input {x : Word} {h : Snapshot BitOp}
+    (run : F.run x = some h) (ne : x ≠ []) : F.run [] = none := by
+  suffices ∀ q : State BitOp, q.feed x = some h → q.feed [] = none by
+    unfold Description.run at *
+    split at run
+    · contradiction
+    · exact this _ run
+  intro q
+  induction q with
+  | done => cases x <;> simp_all [State.feed]
+  | input _ src _ _ => cases src <;> intro <;> rfl
+  | output _ _ ih => exact ih ()
+  | invalid => intro; rfl
+
+/-- The initial advice frames ensure that a nonempty execution starts
+    with a nonempty inbox. Determinism then rules out silent copies. -/
+theorem Run.empty_or_requires_input {z x : List Word} (ok : Run F z x r) :
+    initial z x = [] ∨ F.run [] = none := by
+  obtain ⟨len,run⟩ := ok
+  cases z <;> cases x <;> simp only [List.length_cons,List.length_nil] at len
+  · exact .inl rfl
+  · contradiction
+  · contradiction
+  · rename_i a as b bs
+    change Executes F ((frame a ++ b) :: _) r at run
+    cases run with
+    | step ran _ _ =>
+      apply Or.inr
+      apply needs_input ran
+      cases ha : a.length <;> simp [frame,ha,number]
+
+private theorem Executes.limits {c : Nat} (ok : Executes F pending r)
+    (noEmpty : F.run [] = none) (cap : r.cost.cLoc ≤ c) :
+    r.cost.kLoc ≤ r.cost.kTot ∧ r.cost.cTot ≤ c*r.cost.kTot := by
+  induction ok with
+  | done => simp [Result.empty]
+  | @step x xs h out msgs rest ran sent _ ih =>
+    obtain ⟨small,cap⟩ := Nat.max_le.mp (show max h.2.work rest.cost.cLoc ≤ c from cap)
+    obtain ⟨k,bound⟩ := ih cap
+    have pos : 1 ≤ x.length := by
+      cases x with
+      | nil => rw [noEmpty] at ran; contradiction
+      | cons => simp
+    have enough := Nat.mul_le_mul_left c pos
+    simp only [Result.prepend,Cost.prepend,Nat.mul_add]
+    omega
+
+theorem Run.limits {z x : List Word} {c K : Nat} (ok : Run F z x r)
+    (cap : r.cost.cLoc ≤ c) (le : r.cost.kTot ≤ K) : r.cost.fits (.limits c K) := by
+  rcases ok.empty_or_requires_input with empty | ne
+  · have run := ok.2
+    rw [empty] at run
+    cases run
+    simp [Cost.fits,Result.empty,Cost.limits]
+  · obtain ⟨k,bound⟩ := ok.2.limits ne cap
+    exact ⟨cap,Nat.le_trans k le,Nat.le_trans bound (Nat.mul_le_mul_left _ le),le⟩
+
+theorem Run.input_bound {z x : List Word} {T N : Nat} (ok : Run F z x r)
+    (fits : r.cost.cTot + bits (initial z x) ≤ T) (forced : N ≤ r.compute) :
+    r.cost.kTot + r.output.length ≤ T - N := by
+  have h := ok.2.conservation
   omega
 
-variable {W A : Type} {runs : List W} {x out : W → Word} {R Q : W → Word → Prop}
-  {one : W → Prop} {actual : W → A} {target : A → Prop}
-  {T N δ ε η t : Nat}
+variable {W A : Type} {runs : List W} {x : W → List Word} {out : W → Word}
+  {R Q : W → Word → Prop} {one : W → Prop} {actual : W → A} {target : A → Prop}
+  {c T N δ ε η t : Nat} {price low residual : Result → Prop}
 
-/-- Pass the period's Sound bound as account. The representation and
-    the forced task are independent of Q. All counts use the same draws. -/
+theorem Solves.mono (h : Solves F runs x R t price)
+    (task : ∀ w y, R w y → Q w y) (weaken : ∀ r, price r → residual r) :
+    Solves F runs x Q t residual := by
+  obtain ⟨z,h⟩ := h
+  refine ⟨z,Nat.le_trans h (hits.mono _ ?_)⟩
+  rintro w ⟨r,run,p,q⟩
+  exact ⟨r,run,weaken r p,task w _ q⟩
+
+theorem IC_le_iff {K : Nat} :
+    IC_le F c runs x Q t K ↔ profile F runs x Q t (.limits c K) := by
+  constructor
+  · rintro ⟨z,h⟩
+    refine ⟨z,Nat.le_trans h (hits.mono _ ?_)⟩
+    rintro w ⟨r,run,⟨cap,le⟩,q⟩
+    exact ⟨r,run,run.limits cap le,q⟩
+  · intro h
+    exact Solves.mono h (fun _ _ => id) (fun _ a => ⟨a.1,a.2.2.2⟩)
+
+theorem profile.upward {a b : Cost} (h : profile F runs x Q t a) (le : a.fits b) :
+    profile F runs x Q t b := by
+  apply Solves.mono h (fun _ _ => id)
+  intro r fits
+  unfold Cost.fits at *
+  omega
+
+theorem profile.joint {b : Cost} (h : profile F runs x (fun w y => R w y ∧ Q w y) t b) :
+    profile F runs x R t b ∧ profile F runs x Q t b :=
+  ⟨Solves.mono h (fun _ _ => And.left) (fun _ => id),
+   Solves.mono h (fun _ _ => And.right) (fun _ => id)⟩
+
+/-- A representation may preserve just the two solutions. The same advice
+    must work throughout. price may allow different costs on different draws. -/
+theorem joint_of_sound
+    (account : Security.Sound one actual (fun a => ¬target a) (fun ev => hits runs ev ≤ δ))
+    (model : ∃ z, ∀ w, one w → target (actual w) → Q w (out w) →
+      ∃ r, Run F z (x w) r ∧ price r ∧ R w r.output ∧ Q w r.output)
+    (many : δ + t ≤ hits runs (fun w => one w ∧ Q w (out w))) :
+    Solves F runs x (fun w y => R w y ∧ Q w y) t price := by
+  obtain ⟨z,rep⟩ := model
+  let win := fun w => ∃ r, Run F z (x w) r ∧ price r ∧ R w r.output ∧ Q w r.output
+  have cover : hits runs (fun w => one w ∧ Q w (out w)) ≤
+      hits runs (fun w => one w ∧ ¬target (actual w)) + hits runs win := by
+    apply hits.split
+    rintro w ⟨yes,solved⟩
+    by_cases ok : target (actual w)
+    · exact .inr (rep w yes ok solved)
+    · exact .inl ⟨yes,ok⟩
+  change hits runs (fun w => one w ∧ ¬target (actual w)) ≤ δ at account
+  exact ⟨z,show t ≤ hits runs win by omega⟩
+
+/-- A common budget for all counted draws gives exclusion directly from
+    the joint profile. H classifies actual computations. The model must
+    supply a single representation of this feasible strategy. -/
+theorem profile.excludes {H : A → Prop} {b : Cost}
+    (feasible : ∀ w, H (actual w))
+    (account : Security.Sound one actual (fun a => ¬target a) (fun ev => hits runs ev ≤ δ))
+    (model : ∃ z, ∀ w, one w → H (actual w) → target (actual w) → Q w (out w) →
+      ∃ r, Run F z (x w) r ∧ r.cost.fits b ∧ R w r.output ∧ Q w r.output)
+    (hard : ¬profile F runs x (fun w y => R w y ∧ Q w y) (η+1) b) :
+    hits runs (fun w => one w ∧ Q w (out w)) ≤ δ + η := by
+  obtain ⟨z,rep⟩ := model
+  apply Nat.le_of_not_lt
+  intro many
+  apply hard
+  exact joint_of_sound (out := out) account ⟨z,fun w yes => rep w yes (feasible w)⟩ (by omega)
+
+/-- Split on each run's price before counting. No independence assumption. -/
+theorem Solves.split
+    (joint : Solves F runs x (fun w y => R w y ∧ Q w y) (ε + t) (fun r => low r ∨ residual r))
+    (forced : ¬Solves F runs x R (ε+1) low) :
+    Solves F runs x Q t residual := by
+  obtain ⟨z,h⟩ := joint
+  let cheap := fun w => ∃ r, Run F z (x w) r ∧ low r ∧ R w r.output
+  let win := fun w => ∃ r, Run F z (x w) r ∧ residual r ∧ Q w r.output
+  have few : hits runs cheap ≤ ε := Nat.le_of_not_lt fun more => forced ⟨z,more⟩
+  have bound : ε + t ≤ hits runs cheap + hits runs win := by
+    apply Nat.le_trans h
+    apply hits.split
+    rintro w ⟨r,run,lo | ok,a,b⟩
+    · exact .inl ⟨r,run,lo,a⟩
+    · exact .inr ⟨r,run,ok,b⟩
+  exact ⟨z,show t ≤ hits runs win by omega⟩
+
+/-- Specialize to a bound on total work plus initial delivery. Subtract only
+    NANDs and tests. Subtracting emissions too would charge a payload twice. -/
 theorem transfer
     (account : Security.Sound one actual (fun a => ¬target a) (fun ev => hits runs ev ≤ δ))
     (model : Realizes F c x (fun w => one w ∧ target (actual w)) out T)
     (correct : ∀ w, one w → target (actual w) → R w (out w))
-    (forced : ¬Solves F c runs x R (ε+1) (fun r => r.compute < N))
+    (forced : ¬Solves F runs x R (ε+1) (fun r => r.cost.cLoc ≤ c ∧ r.compute < N))
     (many : δ + ε + t ≤ hits runs (fun w => one w ∧ Q w (out w))) :
     IC_le F c runs x Q t (T-N) := by
-  obtain ⟨z,replay⟩ := model
-  let cheap := fun w => ∃ r, Run F c z (x w) r ∧ r.compute < N ∧ R w r.output
-  let win := fun w => ∃ r, Run F c z (x w) r ∧ r.inputs ≤ T-N ∧ Q w r.output
-  have few : hits runs cheap ≤ ε := Nat.le_of_not_lt fun h => forced ⟨z,h⟩
-  have cover : hits runs (fun w => one w ∧ Q w (out w)) ≤
-      hits runs (fun w => one w ∧ ¬target (actual w)) + hits runs (fun w => cheap w ∨ win w) := by
-    apply hits.split
-    rintro w ⟨yes,solved⟩
-    by_cases ok : target (actual w)
-    · obtain ⟨r,ran,eq,fits⟩ := replay w ⟨yes,ok⟩
-      apply Or.inr
-      by_cases low : r.compute < N
-      · exact .inl ⟨r,ran,low,eq.symm ▸ correct w yes ok⟩
-      · have bound := ran.input_bound fits (Nat.le_of_not_lt low)
-        exact .inr ⟨r,ran,by omega,eq.symm ▸ solved⟩
-    · exact .inl ⟨yes,ok⟩
-  have split := hits.split runs (a := fun w => cheap w ∨ win w) (b := cheap) (c := win) (fun _ => id)
-  change hits runs (fun w => one w ∧ ¬target (actual w)) ≤ δ at account
-  refine ⟨z, show t ≤ hits runs win from ?_⟩
-  omega
+  unfold IC_le
+  apply Solves.split _ forced
+  apply joint_of_sound account _ (out := out) (by omega)
+  obtain ⟨z,rep⟩ := model
+  refine ⟨z,?_⟩
+  intro w yes ok solved
+  obtain ⟨r,run,eq,cap,total⟩ := rep w ⟨yes,ok⟩
+  refine ⟨r,run,?_,eq.symm ▸ correct w yes ok,eq.symm ▸ solved⟩
+  by_cases cheap : r.compute < N
+  · exact .inl ⟨cap,cheap⟩
+  have bound := run.input_bound total (Nat.le_of_not_lt cheap)
+  exact .inr ⟨cap,by omega⟩
 
 theorem excludes
     (account : Security.Sound one actual (fun a => ¬target a) (fun ev => hits runs ev ≤ δ))
     (model : Realizes F c x (fun w => one w ∧ target (actual w)) out T)
     (correct : ∀ w, one w → target (actual w) → R w (out w))
-    (forced : ¬Solves F c runs x R (ε+1) (fun r => r.compute < N))
+    (forced : ¬Solves F runs x R (ε+1) (fun r => r.cost.cLoc ≤ c ∧ r.compute < N))
     (hard : ¬IC_le F c runs x Q (η+1) (T-N)) :
     hits runs (fun w => one w ∧ Q w (out w)) ≤ δ + ε + η := by
   exact Nat.le_of_not_lt fun many =>

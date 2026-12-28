@@ -48,17 +48,30 @@ The [CPU example](../../../calibration/learning/README.md#local-complexity-of-on
 
 ## Input complexity of a task
 
-Fix a bit program $F$, a work limit $c$ per copy, a finite experiment and an input rule $x$. On draw $w$, the task $Q(w,y)$ judges the answer $y$. The program sees only $x(w)$ and its own fixed advice. Repeated draws carry their full weight.
+Fix the following before sampling.
 
-1. Choose one advice string $z$ before sampling. The first copy receives the length of $z$, then $z$ and $x(w)$.
-2. Each copy emits its contribution to $y$, followed by payloads for successive future copies. Each field starts with its [encoded length](../../verity/circuits/ProgramCode.lean). The first payload goes to the next copy, the second to the copy after that, and so on. An empty payload reserves a position for a later sender. If the inbox is still empty when its turn arrives, the run cannot succeed. The same deterministic program already consumed a nonempty first input. Each recipient reads the concatenated payloads in sender order. Concatenate the answer fields in that same order.
-3. Stop when no deliveries remain. Every copy must halt, consume its entire input and spend at most $c$ on NANDs, tests and emitted bits, including lengths. A failure earns no success.
+1. A program $F = U(p,\cdot)$. The [description](../../verity/circuits/ProgramCode.lean) $p$ fixes code, wiring and constants shared by every copy. It may include baseline weights. Each copy pays for the work it executes. Holding $p$ fixed excludes its description length from the comparison. Choosing $p$ separately for each answer would allow hardcoding.
+2. A finite list of draws, with repetitions for weights. On draw $w$, the rule $x(w)$ supplies a string to each input port. Specify the layout as part of the experiment. Giving the ports a precomputed answer would change the problem.
+3. A task $Q(w,y)$ and a required number $t$ of successes. The answer $y$ may include results kept private by the prover.
 
-[IC_le](InputComplexity.lean) asks whether some fixed $z$ solves $Q$ on at least $t$ draws using at most $K$ total input bits **on each of those draws**. Count the first input and every delivered payload, including repeated deliveries. The [execution is deterministic](../Proofs/InputComplexity.lean) given $F,c,z,x(w)$. No external choice of wiring or stopping time is available.
+**What can vary?** Choose one vector of advice strings before the draw, one string per port. It must work across draws. Extra code must reach copies as input to a program capable of interpreting it. Choices of wiring beyond those fixed in $F$ must be computed or supplied as bits. The execution has no other source of instructions.
 
-[Search](../Proofs/InputComplexity/Search.lean) computes this minimum through a specified budget. [The CPU example](../../../calibration/learning/README.md#input-complexity-of-a-task) uses `minimumThrough`. An unsuccessful bounded search leaves larger budgets open. The bound is exact even if a program could keep sending forever. Every successful copy consumes at least one bit, so $K$ total input bits suffice to limit the run to $K$ copies.
+1. Each initial copy receives its advice length, its advice and its external bits. Additional copies can start from messages alone.
+2. Each copy reads its entire input and emits its contribution to $y$, followed by payloads for successive future copies. Each field starts with its [encoded length](../../verity/circuits/ProgramCode.lean). An empty payload skips a position. Later sends can fill it. Append payloads to inboxes and concatenate contributions to $y$ in sender order.
+3. Finish when no inboxes remain. A failed or unfinished execution earns no success.
 
-This model supplies $x(w)$ all at once. Applying it to an interactive protocol requires justifying the input rule, including when challenges become available. The [transfer theorem](../README.md#from-forced-work-to-an-input-bound) uses a fixed choice of which results the two tasks inspect.
+**What does it cost?** For copy $i$, let $c_i$ count executed NANDs, reached tests and emitted bits, including lengths. Let $k_i$ count every input bit, including advice frames, external inputs and deliveries. Multiple uses inside one copy add no input. Delivering the same string to two copies charges both.
+
+$$
+(c_{\mathrm{loc}}, k_{\mathrm{loc}}, c_{\mathrm{tot}}, k_{\mathrm{tot}})
+= (\max_i c_i, \max_i k_i, \sum_i c_i, \sum_i k_i).
+$$
+
+The [profile](InputComplexity.lean) contains a budget tuple if **one choice of advice** achieves $Q$ on at least $t$ draws with all four limits satisfied on each of those draws. Bounds apply to the same execution. Taking the best coordinate from each of several strategies can give an unattainable tuple.
+
+[IC_le](InputComplexity.lean) fixes only local work $c$ and total input $K$. This is [exactly](../Proofs/InputComplexity.lean) the profile test at $(c,K,cK,K)$. Every active copy on a successful run reads at least one bit, so there are at most $K$ copies. [Search](../Proofs/InputComplexity/Search.lean) uses this bound to decide membership at any finite tuple. The [CPU example](../../../calibration/learning/README.md#input-complexity-of-a-task) minimizes total input with the other three coordinates fixed.
+
+**Scope.** The input ports are supplied at the start. In the [transfer argument](../README.md#from-forced-work-to-an-input-bound), justify which information is available when. In particular, giving a copy future verifier challenges early can invalidate a forced-work bound.
 
 ## Recovery across a family of runs
 
