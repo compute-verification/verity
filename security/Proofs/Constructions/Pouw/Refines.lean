@@ -393,7 +393,7 @@ theorem drawSample_ticketOf (declared : List (ℕ × ByteArray)) (ps : List Pass
   simp only [ticketOf, commitmentOf_runRoot, uncode_code, hkey]
   rfl
 
-private theorem mem_zip_map {α β : Type} (f : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map f) →
+theorem mem_zip_map {α β : Type} (f : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map f) →
     x.1 ∈ l ∧ x.2 = f x.1
   | [], _, h => by simp at h
   | a :: l, x, h => by
@@ -402,7 +402,7 @@ private theorem mem_zip_map {α β : Type} (f : α → β) : ∀ (l : List α) (
     · exact ⟨List.mem_cons_self, rfl⟩
     · exact ⟨List.mem_cons_of_mem _ (mem_zip_map f l x h).1, (mem_zip_map f l x h).2⟩
 
-private theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] : ∀ (l : List (α × β)) (a : α) (b : β),
+theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] : ∀ (l : List (α × β)) (a : α) (b : β),
     l.lookup a = some b → (a, b) ∈ l
   | [], _, _, h => by simp at h
   | (a', b') :: l, a, b, h => by
@@ -517,6 +517,31 @@ theorem salted {c : ByteArray} {k : Coins} (hk : Coins.ofChallenge? c = some k) 
   unfold declaredSalt at hs
   rw [hs]; rfl
 
+/-- What `refines` takes of the deployed code, from an accepted run whose every pass commits the operands a version-2
+record `w` registers under its salt (`AcceptedRun.salt_declared`'s first case). ONE execution. -/
+theorem premises_declared (r : AcceptedRun Boundary.bytes P select) {c : ByteArray} {k : Coins}
+    (hk : Coins.ofChallenge? c = some k) {w : Lean.Json}
+    (ok : ∀ p ∈ r.passes, p.weightRoots.Perm (declaredRoots w) ∧ declaredSalt k w = .ok p.salt) :
+    (∀ p ∈ r.passes, (deployed width t).salt (code c) (rootsOf (declaredRoots w)) = code p.salt) ∧
+    (∀ p ∈ r.passes, ∀ tid pos rows cols, p.tile? tid = some (pos, rows, cols) →
+      operandAt p p.records[pos]! ∈ declaredRoots w) ∧
+    (∀ p ∈ r.passes, PouwCommit.weightsRoot (declaredRoots w) = .ok p.weightsRoot) ∧
+    (∀ p ∈ r.passes, (cellsOf p).length = p.count) := by
+  have man : ∀ p ∈ r.passes, ∃ m, load r.input.coins m = .ok p := fun p mem => by
+    obtain ⟨m, -, hm⟩ := mapM_ok_mem (planMeans _ _ r.decoded.planned).2.1 p mem
+    exact ⟨m, hm⟩
+  refine ⟨fun p mem => salted width t hk (ok p mem).2, fun p mem tid pos rows cols ht => ?_, fun p mem => ?_,
+    fun p mem => ?_⟩
+  · have stated := r.stated p mem
+    obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp (stated.committed _ (tile?_mem ht))
+    refine (ok p mem).1.mem_iff.mp ?_
+    rw [operandAt, hx]
+    exact lookup_mem _ _ _ hx
+  · obtain ⟨m, hm⟩ := man p mem
+    exact (weightsRoot_perm (ok p mem).1 (r.stated p mem).distinct).symm.trans (load_salt hm).2
+  · obtain ⟨m, hm⟩ := man p mem
+    exact (tileCount_cells p).trans (load_count hm)
+
 /-- **The refinement on a declared version-2 record.** An accepted run of the deployed boundary, of any number of
 retained passes whose tickets hold weight, on a declaration whose record `w` states version 2: the library's check at
 `deployed width P.draws` accepts the words read from the run (`refines`), at the first challenge's bytes as its coin,
@@ -535,21 +560,9 @@ theorem refines_declared (r : AcceptedRun Boundary.bytes P select) {c : ByteArra
       (∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∨
       ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots := by
   rcases r.salt_declared (k := k) (by rw [hc]; exact hk) hw version with ok | col
-  · have man : ∀ p ∈ r.passes, ∃ m, load r.input.coins m = .ok p := fun p mem => by
-      obtain ⟨m, -, hm⟩ := mapM_ok_mem (planMeans _ _ r.decoded.planned).2.1 p mem
-      exact ⟨m, hm⟩
-    refine .inl (refines width P.draws r _ _ _ (fun p mem => salted width P.draws hk (ok p mem).2)
-      (fun p mem tid pos rows cols ht => ?_) (fun p mem => ?_) (fun p mem => ?_) ?_ (drawn_of_run width r _ hW))
-    · have stated := r.stated p mem
-      obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp (stated.committed _ (tile?_mem ht))
-      refine (ok p mem).1.mem_iff.mp ?_
-      rw [operandAt, hx]
-      exact lookup_mem _ _ _ hx
-    · obtain ⟨m, hm⟩ := man p mem
-      exact (weightsRoot_perm (ok p mem).1 (r.stated p mem).distinct).symm.trans (load_salt hm).2
-    · obtain ⟨m, hm⟩ := man p mem
-      exact (tileCount_cells p).trans (load_count hm)
-    · rw [total_ticketOf]; exact Nat.pos_of_ne_zero hW
+  · obtain ⟨salted, registered, folded, counted⟩ := premises_declared width P.draws r hk ok
+    refine .inl (refines width P.draws r _ _ _ salted registered folded counted ?_ (drawn_of_run width r _ hW))
+    rw [total_ticketOf]; exact Nat.pos_of_ne_zero hW
   · exact .inr col
 
 end Verity.Constructions.Pouw.Refines

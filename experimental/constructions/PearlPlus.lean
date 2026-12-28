@@ -55,6 +55,9 @@ assumed of any. Core's language lacks no primitive for this.
   number of retained passes on a version-2 record is accepted by `checks` on the words read from
   it, or one of three collisions (coin on a pass, salt or fold on a pair of passes) is returned;
   no hypothesis on the deployed code.
+* `refines_excluded`, `refines_declared_excluded` (`RefinesForced.lean`): at every exclusion tile
+  of every pass, which the deployed plan opens whatever the sample, `Equation` holds on the opening
+  the run sent. `checks` opens only the sampled tiles, so it has no room for them.
 * `deployed_sound` (`RefinesSound.lean`): `sound` at `deployed`, beside `refines_declared`.
 * `accounting_spot` (`Accounting.lean`) is the hypothesis `spot` of `Verity.Compute.accounting` at
   each first challenge; its `full` and `pouw` need the equations read as gates of a circuit.
@@ -69,8 +72,9 @@ assumed of any. Core's language lacks no primitive for this.
 
 ## What a reader must not conclude
 
-* Exclusion tiles, committed outputs y and the converse (a library accept giving the deployed tile
-  verdict) are outside `refines_declared`.
+* Committed outputs y and the converse (a library accept giving the deployed tile verdict) are
+  outside `refines_declared`: `Opening` has no y rows and `Equation` reads no fourth tree. The
+  exclusion tiles are in `Equation`, not in `checks`.
 * The sample is idealized: η bounds nothing for SHA-512; `η = sources` always holds and says nothing.
 * `deployed_sound` counts library strategies on the library's wire; that the deployed prover's runs
   are such runs is not stated, and the refinement is on words, not on the wire's bits.
