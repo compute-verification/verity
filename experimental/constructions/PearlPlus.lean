@@ -9,6 +9,7 @@ import constructions.PearlPlus.Numbers
 import constructions.PearlPlus.Instance
 import constructions.PearlPlus.Open
 import constructions.PearlPlus.Accepted
+import constructions.PearlPlus.Uniform
 
 /-! # Pearl+, which implements proof of useful work
 
@@ -40,6 +41,9 @@ assumed of any. Core's language lacks no primitive for this.
   most `cap`/den^t of the runs and η sources for each first challenge. Idealized primitive:
   `S.sample` within η of uniform (`Within`). No break and no other hypothesis. `sound_tenth`: at 44
   draws and one tenth, 1/100 and η.
+* `within_digits` (`Uniform.lean`): `Within` at η = 0 holds of the source's t digits in base W
+  over the W^t sources below W^t, so `within` at η = 0 is not empty. `Direct`, the lowest digit
+  first, is not proved.
 * `Open.lean`: `SampleUniform` (η = 0), `Direct`, and the reductions of a `Break` and of a shared
   salt to a collision of the hash (proved of the toy scheme).
 
