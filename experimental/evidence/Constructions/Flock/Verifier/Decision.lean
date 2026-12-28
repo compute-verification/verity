@@ -1,4 +1,5 @@
-import evidence.Constructions.Flock.Verifier.Steps
+import evidence.Constructions.Flock.Verifier.FramesGraph
+import evidence.Constructions.Flock.Verifier.RingSwitchGraph
 import evidence.Constructions.Flock.Verifier.OpeningGraph
 
 /-! The verifier's decision as one Core dataflow, for plain and masked Flock:
@@ -35,6 +36,16 @@ def sumcheckLeaves : RepWire → Option Settled
   | .transcript => some .transcript
   | _ => none
 
+/-- The ring switch reads the claims, the proof and the transcript. -/
+def switchedReads : SwitchWire → RepWire
+  | .claims => .claims
+  | .transcript => .transcript
+  | _ => .proof
+
+def switchedLeaves : RepWire → Option Unit
+  | .switched => some ()
+  | _ => none
+
 /-- The opening reads the proof and the switched claims. -/
 def openingReads : OpeningWire → RepWire
   | .switched => .switched
@@ -46,8 +57,8 @@ def openingLeaves : RepWire → Option Unit
 
 /-- Repetition r of the one table: decode its proof file, replay its coins
     through the sumchecks, the ring switch and the opening, and return the
-    proof's root. -/
-def rep (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
+    proof's root. The statement adds `links` claims to the sumchecks' two. -/
+def rep (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     Flow (Kind.type v) RepWire Unit :=
   Flow.bind .stream (.unary "stream" .session .stream (streamOf spec r)) #v[.session] <|
   Flow.bind .extras (.unary "link claims" .session .claims fun (sess : RunRecord) => st.extra sess.points) #v[.session] <|
@@ -60,19 +71,13 @@ def rep (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (
   Flow.bind .claims (.ternary "claims" .claims .proof .reduced .claims
     fun (extras : Array Claim) (p : v.Proof) (red : Reduced v.Value) => pure (sumcheckClaims v st p red ++ extras))
     #v[.extras,.proof,.reduced] <|
-  Flow.bind .switched (.ternary "ring switch" .claims .proof .transcript .switched
-    fun (claims : Array Claim) (p : v.Proof) (t : Transcript) =>
-    (ringSwitch st.m claims (v.inner p).ringSwitches).run t) #v[.claims,.proof,.transcript] <|
+  Flow.sub (ringSwitchFlow v (2 + links)) switchedReads switchedLeaves <|
   Flow.sub (openingFlow v st.merkle sch r) openingReads openingLeaves <|
   Flow.bind .transcript (.ternary "close" .proof .reduced .opened .transcript fun (p : v.Proof) (red : Reduced v.Value) (op : _root_.Flock.Zk.L0Rec × Transcript) =>
     (·.2) <$> (v.close st sch.1 p red op.1).run op.2) #v[.proof,.reduced,.opened] <|
   Flow.bind .unit (.binary "consumed" .stream .transcript .unit (consumed spec r)) #v[.stream,.transcript] <|
   Flow.bind .cap (.binary "root" .proof .session .bytes (rootOk v spec r)) #v[.proof,.session] <|
   .ret fun _ => .cap
-
-/-- A body of a loop with no carry: it reads its own inputs alone. -/
-def item {X Y : Type} (p : Flow (Kind.type v) X Y) : Flow (Kind.type v) (Empty ⊕ X) (Empty ⊕ Y) :=
-  (p.rewire Sum.inr).pipe (.ret (Sum.elim Empty.elim id))
 
 /-- Each repetition reads the record and the proof files. Its other wires
     start at the unit wire and are bound before they are read. -/
@@ -87,7 +92,7 @@ def repRoots : Wire → Option (Dataflow.Batch Empty 2 Unit)
   | _ => none
 
 /-- The session's checks on the record and the two proof files. -/
-def session {O : Type} (spec : SessionSpec) (st : Setup) (rest : Flow (Kind.type v) Wire O) :
+def session {O : Type} (links : Nat) (spec : SessionSpec) (st : Setup) (rest : Flow (Kind.type v) Wire O) :
     Flow (Kind.type v) Wire O :=
   Flow.bind .unit (.const "one table" .unit (oneTable spec st)) #v[] <|
   Flow.bind .unit (.const "coins" .unit (v.coins spec)) #v[] <|
@@ -99,19 +104,23 @@ def session {O : Type} (spec : SessionSpec) (st : Setup) (rest : Flow (Kind.type
     Flow.bind .unit (.unary "proof count" .files .unit (countOk spec)) #v[.proofs] <|
     Flow.bind .unit (.unary "proofs listed" .session .unit (listedOk spec)) #v[.session] <|
     Flow.bind .unit (.binary "proofs received" .session .files .unit (receivedOk spec)) #v[.session,.proofs] <|
-    Flow.loop (fun r : Fin 2 => item v (rep v spec st sch r.val)) repReads repRoots <|
+    Flow.loop (fun r : Fin 2 => item v (rep v links spec st sch r.val)) repReads repRoots <|
     Flow.bind .unit (.binary "same root" .bytes .bytes .unit (sameCap spec)) #v[.cap0,.cap1] rest
+
+def framesLeaves : Wire → Option Unit
+  | .proofs => some ()
+  | _ => none
 
 /-- The decision on every message of the interaction. -/
 def decision (s : Setting) : Flow (Kind.type v) Wire Unit :=
   Flow.bind .bytes (.unary "bytes" .messages .files wholeBytes) #v[.messages] <|
-  Flow.bind .proofs (.unary "frames" .files .files (readFrames s)) #v[.bytes] <|
+  Flow.sub (framesFlow v s) (fun _ => .bytes) framesLeaves <|
   Flow.bind .record (.binary "record" .files .files .text (record s)) #v[.bytes,.proofs] <|
   Flow.bind .unit (.unary "sample" .text .unit (sameDraw s)) #v[.record] <|
   match Plain.setupWith v.zk v.tags s.profile s.sample with
   | .error e => Flow.bind .unit (.const "statement" .unit (.error e)) #v[] (.ret fun _ => .unit)
   | .ok (spec,t) =>
-    session v spec (Setup.ofCircuit t) <|
+    session v (t.regions.size*spec.points) spec (Setup.ofCircuit t) <|
     Flow.bind .unit (.unary "after" .text .unit (after v s.profile s.sample t)) #v[.record] <|
     .ret fun _ => .unit
 

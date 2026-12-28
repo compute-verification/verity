@@ -59,6 +59,8 @@ inductive Kind where
   | drawnElement | drawnElements | drawnMessage
   -- the Merkle openings' wires
   | index | indices | bit | rows
+  -- the ring switch's wires
+  | claim | switches
   -- the opening's wires: its state and transcript, and what its rounds draw
   | live | lanes | queries | sum | levels | openings | drawnLanes | drawnQueries
   deriving DecidableEq, Repr
@@ -93,6 +95,8 @@ inductive Kind where
   | .indices => Array Nat
   | .bit => Bool
   | .rows => Array (Array F128)
+  | .claim => Claim
+  | .switches => Array (Array F128 × Array F128)
   | .live => LState × Transcript
   | .lanes => Lanes
   | .queries => Queries

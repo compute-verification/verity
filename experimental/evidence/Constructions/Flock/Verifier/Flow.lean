@@ -63,6 +63,13 @@ end Kinds
 theorem ok_bind {ε α β : Type} (a : α) (f : α → Except ε β) : (Except.ok a >>= f) = f a := rfl
 theorem error_bind {ε α β : Type} (e : ε) (f : α → Except ε β) : (Except.error e >>= f) = .error e := rfl
 
+/-- Both sides may use that the first step succeeded. -/
+theorem bind_congr_ok {ε α β : Type} {x : Except ε α} {f g : α → Except ε β} (h : ∀ a, x = .ok a → f a = g a) :
+    (x >>= f) = x >>= g := by
+  cases x with
+  | error => rfl
+  | ok a => exact h a rfl
+
 section Arguments
 variable {α : Type} (a b c d e : α)
 @[simp] theorem get_one : (#v[a]).get 0 = a := rfl
