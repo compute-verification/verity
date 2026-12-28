@@ -17,7 +17,7 @@ The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had 
 
 Fix the protocol, its public parameters, the prover program $P$ and its external input $z$. Draw the verifier's random tape $r$. Write $\langle P(z),V(r)\rangle=1$ when the verifier accepts.
 
-In that same run, unroll the operations performed by $P$ through the decision and assign each input gate the bit it actually received. Call this computation $C$. The [Lean experiment](Definitions/Goals.lean) records both the verdict and $C$ for analysis. Only the verdict is a protocol output.
+In that same run, unroll the operations performed by $P$ through the decision and assign each input gate the bit it actually received. Record the wire tested at each reached conditional. Call this computation $C$. The [Lean experiment](Definitions/Goals.lean) records both the verdict and $C$ for analysis. Only the verdict is a protocol output.
 
 | Symbol | Meaning |
 |---|---|
@@ -36,7 +36,7 @@ In that same run, unroll the operations performed by $P$ through the decision an
 
 **Which block?** A block $S$ selects gates of a specified circuit. SPOT checks blocks of $\hat C$. Hardware claims select gates of $C$ by device and time. A cover groups positions of $\tau$ into blocks that may overlap. Identifying any two of these selections requires a separate argument.
 
-**Which complexity question?** For [one trace](Definitions/README.md#local-complexity-of-one-trace), fix the reference program $F$. Ask how many input bits it needs to produce each block's addressed values within $c$ gates. For [a family of runs](#how-to-read-a-resource-claim), ask whether one circuit can recover $Y$ from $X$ and $k$ extra bits on every run. We write $K_F^c$ for the first question and $X\xrightarrow{c,k}Y$ for the second.
+**Which complexity question?** For [one trace](Definitions/README.md#local-complexity-of-one-trace), fix the reference program $F$. Ask how many input bits it needs to produce each block's addressed values within $c$ units of work. For [a family of runs](#how-to-read-a-resource-claim), ask whether one circuit can recover $Y$ from $X$ and $k$ extra bits on every run. We write $K_F^c$ for the first question and $X\xrightarrow{c,k}Y$ for the second.
 
 **What was declared?** A declaration may specify a program and unrolling advice that fixes its control flow. The checks use the resulting circuit $\hat C$ and the references they need. A commitment can fix a value in $\hat\tau$ without revealing it. Such values can violate the equations of $\hat C$. A proof about $\hat C$ needs an explicit relation to $C$ before it constrains actual work.
 

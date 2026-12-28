@@ -25,8 +25,8 @@ theorem recorded {a : Rounds.Graph I 0} {p v : Party}
   have ok : Program.Realizes eval P t.z t.coins (Program.turns p (t.run p a).2)
       (t.run p a).2.length h := played
   refine ⟨h,ok,rfl,?_⟩
-  obtain ⟨q,_,rfl⟩ := ok.path.1
-  exact congrArg List.ofFn (q.history.evaluates eval q.valid)
+  obtain ⟨q,ran,rfl⟩ := ok.path.1
+  exact congrArg List.ofFn (q.history.evaluates eval ((Program.start_safe P t.z.initial).run ran).1.valid)
 
 /-- The source of a published reply is fixed by earlier frame lengths
     in the actual run, including any aborts. -/

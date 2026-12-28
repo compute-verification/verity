@@ -8,20 +8,14 @@ set_option autoImplicit false
 namespace Rounds.Examples.Flow
 open Verity
 
-inductive Op : Nat → Type where
-  | flip : Op 1
-  | mux : Op 3
+open Program (BitOp)
 
-private def gates : ∀ {n}, Op n → (Fin n → Bool) → Bool
-  | _, .flip, xs => !(xs 0)
-  | _, .mux, xs => if xs 0 then xs 1 else xs 2
-
-private def flip (i : Fin 3) : Dataflow Op GatesOnly (Fin 3) (Fin 1) :=
-  .apply .flip (fun _ => i) (.ret fun _ => .inr ())
+private def flip (i : Fin 3) : Dataflow BitOp GatesOnly (Fin 3) (Fin 1) :=
+  .apply .nand (fun _ => i) (.ret fun _ => .inr ())
 
 -- Same graph in both interpretations. Only the chosen input is needed
 -- by the protocol. The circuit always contains the two flips and the mux.
-private def pick : Dataflow Op GatesOnly (Fin 3) (Fin 1) :=
+private def pick : Dataflow BitOp GatesOnly (Fin 3) (Fin 1) :=
   .cond 0 (flip 1) (flip 2) (.ret Sum.inr)
 
 inductive Input : Inputs where
@@ -29,10 +23,11 @@ inductive Input : Inputs where
   | clock : Input "A" Bool
   | bit (b : Bool) : Input "P" Bool
 
-private def action : ∀ {k}, Op k → Action Input k
-  | _, .flip => .ofFn "P" (.ask .token) fun _ xs => (selectorBit (some (xs 0))).map fun b => [!b]
-  | _, .mux => .ofFn "P" .none fun _ xs => do
-      return if ← selectorBit (some (xs 0)) then xs 1 else xs 2
+private def action : ∀ {k}, BitOp k → Action Input k
+  | _, .nand => .ofFn "P" (.ask .token) fun _ xs => do
+      let a ← selectorBit (some (xs 0))
+      let b ← selectorBit (some (xs 1))
+      return [!(a && b)]
 
 inductive Event where
   | decision (parties : List Party) (b : Option Bool)
@@ -98,32 +93,39 @@ theorem scoped_delivery :
   exact ⟨rfl,rfl,rfl⟩
 
 -- A zero-output choice still emits the operations in both arms. It
--- consumes no selector gates and needs no ternary operation.
-private def noOutputs : Dataflow Op GatesOnly (Fin 3) (Fin 0) :=
+-- consumes no selector gates.
+private def noOutputs : Dataflow BitOp GatesOnly (Fin 3) (Fin 0) :=
   let arm := (flip 1).plug (.ret (O := Fin 0) Fin.elim0)
   .cond 0 arm arm (.ret Fin.elim0)
 
 private def agrees : Bool := Id.run do
   let some empty := noOutputs.circuit | return false
   if empty.size != 5 || empty.outputCount != 0 then return false
-  let some d := pick.circuit (some .mux) | return false
-  if d.size != 6 || d.outputCount != 1 then return false
+  let some d := pick.circuit | return false
+  if d.size != 9 || d.outputCount != 1 then return false
   let wires := fun j => (d.query [j]).map fun q => (q.inputs.map Fin.val, q.outputs.map Fin.val)
-  if wires 0 != some ([1],[3]) || wires 1 != some ([2],[4]) ||
-      wires 2 != some ([0,3,4],[5]) || (wires 3).isSome then return false
+  if wires 0 != some ([1,1],[3]) || wires 1 != some ([2,2],[4]) ||
+      wires 2 != some ([0,0],[5]) || wires 3 != some ([0,3],[6]) ||
+      wires 4 != some ([5,4],[7]) || wires 5 != some ([6,7],[8]) || (wires 6).isSome then return false
   let some i := (List.finRange d.outputCount).head? | return false
   for b in [true,false] do
     for x in [true,false] do
       for y in [true,false] do
-        let z := d.evaluate gates (fun j => match j.val with | 0 => b | 1 => x | _ => y) (d.output i)
-        if z != !(if b then x else y) ||
+        let input := fun j : Fin 3 => match j.val with | 0 => b | 1 => x | _ => y
+        let z := d.evaluate BitOp.eval (fun j => match j.val with | 0 => b | 1 => x | _ => y) (d.output i)
+        -- Use exactly the same graph as a program and as the protocol.
+        let p : Program BitOp 3 :=
+          (pick.mapOps Program.Node.gate).pipe (Program.output 0 Program.done)
+        let some h := Program.execute BitOp.eval true p (fun j => (.privateInput,input j)) [.transmit]
+          | return false
+        if h.1 != 4 || h.2.work != 3 || h.2.sent != [z] || z != !(if b then x else y) ||
             run (some [b]) (some [x]) (some [y]) != (some [z],[.decision ["P"] (some b),.request]) then
           return false
   return true
 
 -- The selected state updates request a token. Bypasses only carry a wire.
 private def loop (n k : Nat) : Bool := Id.run do
-  let body : Dataflow Op GatesOnly (Fin 1) (Fin 1) := .apply .flip id (.ret fun _ => .inr ())
+  let body : Dataflow BitOp GatesOnly (Fin 1) (Fin 1) := .apply .nand (fun _ => 0) (.ret fun _ => .inr ())
   let test := body.repeatWhen n
   let input := Sum.elim (fun _ => some [false]) (fun i : Fin n => some [decide (i.val < k)])
   let (out, log) := (runFlow (localOp := fun f => f.elim) test action supply record input).run []
@@ -135,7 +137,7 @@ def exercise : IO Unit := do
   for n in [0,1,2,5,10] do
     for k in [0:n+1] do
       unless loop n k do throw (IO.userError "conditional carry or request count")
-  unless agrees && pick.circuit.isNone && ((flip 1).circuit).isSome && (schedule pick action 3 id).isNone do
+  unless agrees && ((flip 1).circuit).isSome && (schedule pick action 3 id).isNone do
     throw (IO.userError "conditional execution")
   let some (sharedBody, sharedOut) := schedule twice (fun op => op) 0 Empty.elim
     | throw (IO.userError "shared result")

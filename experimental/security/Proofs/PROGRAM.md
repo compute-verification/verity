@@ -2,7 +2,7 @@
 
 Fix $P$ and $z$ before the random draws. Write $\langle P(z),V(r)\rangle=1$ for acceptance. Let $C$ be the actual circuit through that decision. The verifier sees the declaration message $d$, which may hide $\hat C$.
 
-[Program](Program.lean) gives a bounded mathematical model of a prover with Boolean values and a supplied gate basis. P can read a bit, apply an operation to earlier gates, branch on an earlier bit, send a bit or stop. A bounded loop can be expanded to this syntax. The price of interpreting code on hardware remains a separate question. No reference prover function is imposed on P.
+[Program](../../verity/circuits/Program.lean) is a dataflow graph with Boolean wires and a supplied gate basis. A prover can read and emit bits during a scan. A conditional chooses one arm using a bit already available. The [closed reference program](../../verity/circuits/ProgramCode.lean) uses the same executor with NAND as its only gate. The price of interpreting code on hardware remains a separate question. No reference prover function is imposed on P.
 
 ## What P gets and when
 
@@ -21,13 +21,13 @@ For the bit program, an abort is `0`. A message begins with `1`, carries each bi
 
 Two facts connect those messages to accounting. [`published`](Period.lean) locates each bit of a reached prover reply at an output of the actual circuit for that same history. [`Realizes.fixed`](Computation.lean) compares two runs of one program. If the initial inputs, incoming events and send schedule agree through a fixed-width reply at the same offset, the reply agrees too. The later challenges and the rest of the two circuits can differ.
 
-[Unroll](Unroll.lean) adds one gate per initial or delivered bit and one per executed primitive. Even unused computations remain. Sending records a gate as an output, including repeated uses. Branching selects a continuation. The branch decision itself contributes no primitive to this count. Lean proves that evaluating $C$ gives every recorded gate value and reproduces the sends. A shared prefix fixes the earlier gates, their values and the sends up to that cut, even when later paths have different lengths. Continue from the earlier state to model another period.
+[Unroll](Unroll.lean) adds one gate per initial or delivered bit and one per executed primitive. Even unused computations remain. Sending records a gate as an output, including repeated uses. A conditional records its controlling wire. Each reached conditional and each transmission contributes one unit of work in addition to the computed gate count. Lean proves that evaluating $C$ gives every recorded gate value and reproduces the sends. A shared prefix fixes the earlier gates, their values, the tested wires and the sends up to that cut, even when later paths have different lengths. Continue from the earlier state to model another period.
 
 **Randomness.** The experiment pairs every prover tape with every joint verifier and attester tape. Repeated entries count with multiplicity. A fresh challenge must also have its claimed distribution conditional on the information already available to $P$. The [examples](Examples/Program.lean) compare guessing with echoing a delivered challenge. Inserting a private attester action leaves the fixed guess experiment unchanged. Timing in physical clock ticks requires a separate argument.
 
 ## Where accounting changes
 
-Take a private selector b. If b is zero, P computes XOR(1,1). If b is one, P computes AND(1,1). Each run has one primitive, the same operand wires and values, and one output. The output is b. The selected operation carries information absent from the operand wires of either realized path. [control_matters](Examples/Program.lean) disproves determination by those operands. If the selector arrived on an already recorded link, that record can suffice. Charging again for the branch would overstate the information.
+In the example’s AND/XOR basis, take a private selector b. If b is zero, P computes XOR(1,1). If b is one, P computes AND(1,1). Each run has one primitive, the same operand wires and values, and one output. The output is b. The selected operation carries information absent from the operand wires of either realized path. [control_matters](Examples/Program.lean) disproves determination by those operands. If the selector arrived on an already recorded link, that record can suffice. Charging again for the branch would overstate the information.
 
 | Claim | What survives variation of $C$ | What needs an additional argument |
 |---|---|---|

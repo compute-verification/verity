@@ -267,13 +267,14 @@ theorem Checks.formed (ok : Checks t m d) (known : (fixtureObserve eval direct "
 /-- Fix just the unrolling and tile across the comparison family. No
     claim about a tile that was never checked, or its cost. -/
 theorem acrossInputs {W : Type} (E : W → Prop) (populated : ∃ w, E w)
-    (C : CircuitDescription Op) (x : W → C.InputGate → Bool) (inputs : W → RunInputs Input n)
+    (C : CircuitDescription Op) (x : W → C.InputGate → Bool)
+    (choices : W → List C.Gate) (inputs : W → RunInputs Input n)
     (history : W → History) (declared : W → Commitments) (salt : W → Bits 8) (i : Fin 4)
     (ok : ∀ w, E w → Checks (inputs w) (history w) (declared w))
-    (known : ∀ w, E w → (fixtureObserve eval direct "P" "V" 0 P (inputs w)).actual = some ⟨C,x w⟩)
+    (known : ∀ w, E w → (fixtureObserve eval direct "P" "V" 0 P (inputs w)).actual = some ⟨C,x w,choices w⟩)
     (sampled : ∀ w, E w → (history w)[workAt 1]?.join = some (List.ofFn (salt w)) ∧
       ∃ q : Bits 2, (history w)[workAt 3]?.join = some (List.ofFn q) ∧ batch.positions[(first q).val]? = some i) :
-    Matches (G := C.Gate) E (fun w => (Computation.mk C (x w)).trace eval) (fun w => bits (Pearl.honest (salt w) (byte ∘ operands (declared w)) i).1)
+    Matches (G := C.Gate) E (fun w => (Computation.mk C (x w) (choices w)).trace eval) (fun w => bits (Pearl.honest (salt w) (byte ∘ operands (declared w)) i).1)
       (fun _ => True) (fun _ => True) := by
   apply match_inputs (source := Program.replySource C (2*192 + 2 + (2*16 + 2)) ∘ formedBit i) (fun _ _ _ => trivial) populated
   intro w hw
@@ -299,25 +300,26 @@ private theorem newBits : ∀ j ∈ ([0,1,2,3,4] : List (Fin 8)),
     only varying primary inputs are copies of salt bits, five distinct
     computed gates of the common unrolling are necessary. -/
 theorem fiveGates (C : CircuitDescription Op) (x : Fin 4 → C.InputGate → Bool)
+    (choices : Fin 4 → List C.Gate)
     (inputs : Fin 4 → RunInputs Input n) (history : Fin 4 → History) (declared : Fin 4 → Commitments)
     (ok : ∀ w, Checks (inputs w) (history w) (declared w))
-    (known : ∀ w, (fixtureObserve eval direct "P" "V" 0 P (inputs w)).actual = some ⟨C,x w⟩)
+    (known : ∀ w, (fixtureObserve eval direct "P" "V" 0 P (inputs w)).actual = some ⟨C,x w,choices w⟩)
     (operandsFixed : ∀ w, operands (declared w) = data)
     (sampled : ∀ w, (history w)[workAt 1]?.join = some (List.ofFn (tileSalts w)) ∧
       ∃ q : Bits 2, (history w)[workAt 3]?.join = some (List.ofFn q) ∧ batch.positions[(first q).val]? = some 0)
     (raw : ∀ g : C.InputGate, ∃ i : Bool ⊕ Fin 8, ∀ w, x w g = Sum.elim id (tileSalts w) i) :
     5 ≤ C.computedGates.length := by
-  have all := acrossInputs (fun _ => True) ⟨0,trivial⟩ C x inputs history declared tileSalts 0
+  have all := acrossInputs (fun _ => True) ⟨0,trivial⟩ C x choices inputs history declared tileSalts 0
     (fun w _ => ok w) (fun w _ => known w) (fun w _ => sampled w)
   simp only [operandsFixed] at all
-  have someBits : Matches (G := C.Gate) (fun _ => True) (fun w => (Computation.mk C (x w)).trace eval) productBits (fun _ => True) (· ∈ [0,1,2,3,4]) :=
+  have someBits : Matches (G := C.Gate) (fun _ => True) (fun w => (Computation.mk C (x w) (choices w)).trace eval) productBits (fun _ => True) (· ∈ [0,1,2,3,4]) :=
     fun j _ => all j trivial
   have computed := someBits.computed (C := C) (by
     intro j hj g hg
     obtain ⟨i,eq⟩ := raw ⟨g,hg⟩
     obtain ⟨w,ne⟩ := newBits j hj i
     refine ⟨w,trivial,?_⟩
-    have value := (Computation.mk C (x w)).trace_input eval ⟨g,hg⟩
+    have value := (Computation.mk C (x w) (choices w)).trace_input eval ⟨g,hg⟩
     exact fun h => ne (((eq w).symm.trans value.symm).trans h))
   obtain ⟨r,len,unique,inside⟩ := computed.assign separate
   have sub : r.map Prod.fst ⊆ C.computedGates := by

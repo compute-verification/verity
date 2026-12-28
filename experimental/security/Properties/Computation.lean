@@ -57,7 +57,7 @@ def replay (before : Option Nat := none) : Option (Σ k, History Op k) :=
   let cut := before.getD rs.length
   if cut ≤ rs.length then
     let rs := rs.take cut
-    (execute eval before.isNone P (.start z.initial) (events rs z.external coins)).filter fun h =>
+    (execute eval before.isNone P z.initial (events rs z.external coins)).filter fun h =>
       h.2.sent == rs.flatMap Turn.outgoing
   else none
 
