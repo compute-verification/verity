@@ -214,13 +214,24 @@ def Search (family : List (Fin n → Fin q)) (held : (Fin n → Fin q) → Fin N
     decode returns does not vary over the family at every slot the device can decode (`opn`), so a
     block not yet credited, whose data may hold a word in use, is not among them, and what a device
     learns by decoding one is counted as a load. To prove: the same count when only the credited
-    slots' data is fixed, for a family whole on a set `live` that holds the credited slots and `opn`.
-    A hit on a slot not credited returns up to log2 q bits that vary with the memory, and fixes the
-    slot's own word, a word of the whole family: the code gains q values for each such slot hit and
-    the family loses a share 1/q for it, so the budget is unchanged and the union is over the number
-    of such slots too, (R+1)·(#opn+1) values. Its caller is `pass`, whose `fixed` would then be asked of
-    the credited pairs alone, and `under_rules`, whose `decoded` would then be asked of no pair that is
-    not credited. A COUNT over executions. -/
+    slots' data is fixed, for a family whole on a set `live` that holds the credited slots and `opn`,
+    with (R+1)·(#opn+1) in place of R+1. A COUNT over executions.
+    Three hypotheses on the data of a slot not credited, without which the count fails: it is a word
+    (`bounded`: below q; a decode that returned the whole memory as one number would answer every read
+    for one load), whether a decode returns does not vary over the family (`ready`), and what it
+    returns does not vary with the words out (`stable`). `Device.decodes` has the last two; the first
+    asks the writer for K-bit data.
+    Argued, not proved, constants included: a hit on a slot not credited returns log2 q bits that vary
+    with the memory and fixes the slot's own word, a word of the whole family. Add to the code of
+    `digests_need_encodings`, for each slot of `opn` not credited, the data its first returning hit
+    returned: q values a slot hit, y of them; the memories with one code then agree on the d − e
+    credited words named and on the y words hit, a share q^-(d−e+y) of a family whole on `live`. So the
+    budget is unchanged and the union is over d and y, (R+1)·(#opn+1) values. What is missing in Lean:
+    `same_run` for two memories whose data differ, given that the data agree at each slot hit (its
+    decode step is the one place the proof reads `data`; the hit there is a hit of the final run),
+    and `known` extended by the words of the slots hit, with `known_agrees` and `known_defined`.
+    Its caller is `pass`, whose `fixed` would then be asked of the credited pairs alone, and
+    `under_rules`, whose `decoded` would then be asked of no pair that is not credited. -/
 def YoungDecodes {n q N r D R Z : Nat} {Call : Type} (family : List (Fin n → Fin q)) (credit live : Fin n → Bool)
     (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (held : (Fin n → Fin q) → Fin N)
     (tells : (Fin n → Fin q) → Call → Fin r) (kind : Call → Option (Fin n × Fin q))
@@ -230,6 +241,9 @@ def YoungDecodes {n q N r D R Z : Nat} {Call : Type} (family : List (Fin n → F
   Whole live family → (∀ s, credit s = true → live s = true) → (∀ σ ∈ opn, live σ = true) →
   (∀ M sent σ, σ ∉ opn → data M sent σ = none) →
   (∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit σ = true → data M sent σ = data M' sent σ) →
+  (∀ M ∈ family, ∀ sent σ B, credit σ = false → data M sent σ = some B → B < q) →
+  (∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, (data M sent σ).isSome = (data M' sent σ).isSome) →
+  (∀ M ∈ family, ∀ sent sent' σ B B', data M sent σ = some B → data M sent' σ = some B' → B = B') →
   0 < r → 0 < D → (∀ d, fit d = true → N * (r^(T d) * ((t+1)^R * (t+1)^opn.length)) * c ≤ q^(d-e)) →
   (family.flatMap fun M => (tables R D).map (Prod.mk M)).countP (fun x =>
       fit (pairsNamed pos slot credit (endState pos slot held tells (fun M => decAt kind (data M) D0 M) z H0 ask t x)) &&

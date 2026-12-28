@@ -166,15 +166,67 @@ variable {N n R Z Q D k Load space b : Nat}
 variable (dev : Device (N*n) R Z Q D k Load space b) (z : Fin R → Fin Z) (H0 : Fin Z × Fin Q → Fin D) (events : List Event) (slots : 0 < N*n)
 
 /-- **The memory holds a pair's word only once the pair's key is drawn** (hardware). What the device
-    holds when the run starts, and what a load, a forward call or a decode call tells it, do not vary
-    with the words of the pairs whose keys are not drawn when it has put out the words it has; and what
-    the writer writes at the write that draws key u does not vary with the words under key u or a later
-    one. -/
+    holds when the run starts, and what a load or a forward call tells it, do not vary with the words
+    of the pairs whose keys are not drawn when it has put out the words it has; and what the writer
+    writes at the write that draws key u does not vary with the words under key u or a later one. -/
 def Device.Causal : Prop :=
   (∀ M M', (∀ σ : Fin (N*n), σ.val % n < keysBy events 0 → M σ = M' σ) → dev.held M = dev.held M') ∧
   (∀ M M' (g : Had (2^b) R Z Q D) call, (∀ σ : Fin (N*n), σ.val % n < keysBy events g.sent.length → M σ = M' σ) →
-    dev.tells M call = dev.tells M' call ∧ dev.decs events M g.sent call = dev.decs events M' g.sent call) ∧
+    dev.tells M call = dev.tells M' call) ∧
   ∀ M M' u, (∀ σ : Fin (N*n), σ.val % n < u → M σ = M' σ) → dev.prior M u = dev.prior M' u
+
+private theorem origins_le : ∀ (es : List Event) (ks : List (Nat × Nat)) (o : List Nat),
+    (∀ p ∈ ks, p.2 < o.length) → (∀ i, o.getD i 0 ≤ i) → ∀ i, (origins es ks o).getD i 0 ≤ i
+  | [], _, _, _, le => le
+  | .write j :: es, ks, o, small, le => origins_le es _ _
+      (fun p m => by
+        rcases List.mem_cons.mp m with rfl | m
+        · simp
+        · have := small p m; simp; omega)
+      (fun i => by
+        rcases Nat.lt_trichotomy i o.length with lt | rfl | gt
+        · simpa [List.getD_eq_getElem?_getD,List.getElem?_append_left lt] using le i
+        · simp [List.getD_eq_getElem?_getD]
+        · simp [List.getD_eq_getElem?_getD,List.getElem?_eq_none (show (o ++ [o.length]).length ≤ i by simp; omega)])
+  | .rekey j :: es, ks, o, small, le => origins_le es _ _
+      (fun p m => by
+        rcases List.mem_cons.mp m with rfl | m
+        · simp
+        · have := small p m; simp; omega)
+      (fun i => by
+        rcases Nat.lt_trichotomy i o.length with lt | rfl | gt
+        · simpa [List.getD_eq_getElem?_getD,List.getElem?_append_left lt] using le i
+        · have prev : (ks.lookup j).getD 0 ≤ o.length := by
+            cases h : ks.lookup j with
+            | none => exact Nat.zero_le _
+            | some u => exact Nat.le_of_lt (small _ (lookup_mem h))
+          have := le ((ks.lookup j).getD 0)
+          simp [List.getD_eq_getElem?_getD] at this ⊢; omega
+        · have none : (o ++ [o.getD ((ks.lookup j).getD 0) 0])[i]? = none :=
+            List.getElem?_eq_none (by simp; omega)
+          rw [List.getD_eq_getElem?_getD,none]; exact Nat.zero_le _)
+  | .read :: es, ks, o, small, le => origins_le es ks o small le
+
+/-- The write whose data a key is a key of drew a key no later than it. -/
+theorem origin_le (events : List Event) (u : Nat) : origin events u ≤ u :=
+  origins_le events [] [] (by simp) (by simp) u
+
+/-- Under `Causal`, what a decode call returns does not vary with the words of the pairs whose keys
+    are not drawn: the pair's key is drawn, and its data was written no later. -/
+theorem Device.Causal.decs (causal : dev.Causal events) (M M' : Fin (N*n) → Fin Q) (sent : List Nat)
+    (call : Fin Load ⊕ (Fin (N*n) × Fin k) ⊕ (Fin (N*n) × Fin Q))
+    (same : ∀ σ : Fin (N*n), σ.val % n < keysBy events sent.length → M σ = M' σ) :
+    dev.decs events M sent call = dev.decs events M' sent call := by
+  unfold Device.decs decAt
+  cases decodeOf call with
+  | none => rfl
+  | some c =>
+    simp only [Option.map_some,Option.some.injEq,Prod.mk.injEq,true_and,Device.decodes]
+    by_cases h : c.1 ∈ dev.opens ∧ c.1.val % n < keysBy events sent.length
+    · have writer := causal.2.2 M M' (origin events (c.1.val % n)) fun σ lt =>
+        same σ (Nat.lt_of_lt_of_le lt (Nat.le_trans (origin_le events _) (Nat.le_of_lt h.2)))
+      simp only [h,and_self,↓reduceIte,Device.dataWord,writer,same c.1 h.2]
+    · simp only [h,↓reduceIte]
 
 /-- **Data is fixed before its key.** The data and salt a device puts out at a write do not vary with
     the words of the pairs under the write's own key or any key drawn after it: on two executions whose
@@ -192,10 +244,10 @@ theorem data_before_key (causal : dev.Causal events) (reads : events.count .read
   have pre := same_prefix (posOf events) (slotOf events slots)
     (fun g => dev.next (dev.held M) g (seen (posOf events) z g.sent.length)) (dev.tells M) (dev.tells M')
     (dev.decs events M) (dev.decs events M') M M' v z H0 (writeAt events u + 2)
-    (fun g x lt _ => (causal.2.1 M M' g x fun σ drawn =>
-      same σ (Nat.lt_of_lt_of_le drawn (keysBy_write events u _ wk (by omega)))).1)
-    (fun g x lt => (causal.2.1 M M' g x fun σ drawn =>
-      same σ (Nat.lt_of_lt_of_le drawn (keysBy_write events u _ wk (by omega)))).2)
+    (fun g x lt _ => causal.2.1 M M' g x fun σ drawn =>
+      same σ (Nat.lt_of_lt_of_le drawn (keysBy_write events u _ wk (by omega))))
+    (fun g x lt => causal.decs dev events M M' g.sent x fun σ drawn =>
+      same σ (Nat.lt_of_lt_of_le drawn (keysBy_write events u _ wk (by omega))))
     (fun i j lt => same _ (by
       have before : readAt events i.val ≤ writeAt events u := by
         have : readAt events i.val + 1 < writeAt events u + 2 := lt

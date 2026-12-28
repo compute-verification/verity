@@ -6,9 +6,8 @@ import constructions.ForcedReads.Open
 
 A prover commits to blocks; the verifier keys each with a fresh seed σ and the prover holds
 E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s, E). Blocks are re-keyed.
-The run is P passes, each closed by its own sample coin, which opens some of its reads. P, each pass's
-events and the widths are declared. The audit wants traffic in every pass: the device's state outside
-the audited memory is small, so it loads the encodings again each pass. Order: Codec, Protocol, Honest,
+The run is P passes, each closed by its own sample coin, which opens some of its reads; P, each pass's
+events and the widths are declared. The audit wants traffic in every pass. Order: Codec, Protocol, Honest,
 Expiry, Sound, Count, Staged, Encoding, Scripted, Device, Rules, Seeds, Join, Passes, Headline, Numbers,
 Instance, Open.
 
@@ -20,74 +19,65 @@ Instance, Open.
 - Under both resealing rules (keys expire; new data waits) every credited block's commitment is fixed
   before every key in use (`data_before_keys`, `credited_commitment_before_key`); without either rule a
   sequence violates it and the stacking run is accepted (`without_keys_expire`, `without_new_data_waits`).
-- A writer and a staged device, ONE pair of executions, hardware `Causal` (the memory holds a pair's
-  word only once its key is drawn, and a block's data is written before its key): the data of a write
-  does not vary with the words under its key or a later one (`data_before_key`), nor, under both rules,
-  a credited block's with the word under any key in use (`credited_data_before_keys`).
+- ONE pair of executions, hardware `Causal` (the memory holds a pair's word only once its key is drawn;
+  data is written before its key): a write's data does not vary with the words under its key or a later
+  one (`data_before_key`), nor, under both rules, a credited block's with the word under any key in use.
 
 ## (ii) What acceptance establishes
 
 THE HEADLINE (`headline`), a COUNT over executions x = (M, y_1 … y_P) of ONE run of Core's graph over
-the P declared passes (`passGraph`; R reads a pass, at most n keys in the run) against ONE strategy,
-the one the devices induce (`inducedRun`). M: the memory, a K-bit word for each (block, key) pair, the
-encoding under the key of the data committed, of a family whole on each pass's credited pairs. y_p: the
-coins of pass p: its R reads' seeds, uniform among Z, their digests, and its own sample coin, uniform
-below `coins`, read modulo R^t. The prover is, in each pass, a staged device with its writer (`prior`),
-any functions of everything before the pass: it carries `space` bits into the pass, any function of the
-memory and of all before; in the pass it takes steps, each chosen from all it has seen: a load, a
-forward call, a decode call (answered with the pair's data if the word is the pair's), H at any seed
-and word, or its next word (a write's data or salt, a read's block or digest, in the order of the
-pass's events with the earlier writes and re-keys restated at their head, `upTo`); it keeps all it gets
-until the pass ends. With d the distinct credited pairs a pass's reads name, the executions on which
-the run is accepted with no collision of the commitment opened although in SOME pass the device loads
-fewer than K·d − space − b·F − (a·(R + #opens) + K·e + s) bits, or a pass's seeds clash, repeat an
-earlier pass's or are called before their read is named (`runShort`), are at most a share
-P·[(1 − (e+1)/R)^t·(1 + R^t/coins) + R/D + (R+1)·2^-s + R·(2^a + R·P)/Z]. b·F: bits of forward
-answers; a = log2 of the steps a pass; #opens: the pairs it decodes; K·e: the reads missed. A short run
-has a short pass (`run_short`); a pass is counted given everything before (`pass`, `passes_count`). By kind:
-- hardware: the device's state outside the audited memory is `space` bits at each pass boundary; it
+the P declared passes (`passGraph`; R reads a pass, at most n keys) against ONE strategy, the one the
+devices induce (`inducedRun`). M: the memory, a K-bit word for each (block, key) pair, the encoding
+under the key of the data committed, of a family whole on each pass's credited pairs. y_p: pass p's
+coins: its R reads' seeds, uniform among Z, their digests, and its sample coin, uniform below `coins`,
+read modulo R^t. The prover is, in each pass, a staged device with its writer (`prior`), any functions
+of all before the pass: it carries in `space` bits, any function of the memory and of all before; then
+it takes steps, each chosen from all it has seen: a load, a forward call, a decode call (answered with
+the pair's data if the word is the pair's), H at any seed and word, or its next word (a write's data or
+salt, a read's block or digest; earlier writes and re-keys are restated at the head of its events,
+`upTo`); it keeps all it gets until the pass ends. With d the distinct credited pairs a pass's reads
+name, the executions on which the run is accepted, no collision of the commitment opened, although in
+SOME pass the device loads fewer than K·d − space − b·F − (a·(R + #opens) + K·e + s) bits, or a pass's
+seeds clash, repeat an earlier pass's or are called before their read is named (`runShort`) are at most a share
+P·[(1 − (e+1)/R)^t·(1 + R^t/coins) + R/D + (R+1)·2^-s + R·(2^a + R·P)/Z]. b·F: bits of forward answers;
+a = log2 of the steps a pass; #opens: the pairs decoded; K·e: the reads missed. By kind:
+- hardware: the state outside the audited memory is `space` bits at each pass boundary; the device
   learns of the memory only by loads, decode calls and at most F forward calls a pass;
 - idealized primitive, the codec's permutation: the family is whole on the credited pairs (`Whole`:
   words fixed at m of them leave a share 2^-Km), and a decode call away from the pair's word is answered
-  by a function fixed outside the count; error (R+1)·2^-s a pass. One point of each key's permutation;
-  argued, not proved: the rest tells no more (iii.2);
+  by a function fixed outside the count; error (R+1)·2^-s a pass; argued: the rest tells no more (iii.2);
 - idealized primitive, H a random function: R/D for its digests (`digests_need_encodings`) and
-  R·(2^a + R·P)/Z for its seeds (`early_rare`, `clash_rare`, `reused_rare`), a pass; on every other
-  execution each answer a device got at a seed of no other pass's read is the value of the function
-  the verifier checks the run with (`answers_are_hashRun`); at another pass's seed it is H0's (iii.1);
+  R·(2^a + R·P)/Z for its seeds (`early_rare`, `clash_rare`, `reused_rare`), a pass; off them a device's
+  answers at a seed of no other pass's read are the verifier's H (`answers_are_hashRun`; else iii.1);
 - no assumption, the sample of t reads, error (1 − (e+1)/R)^t·(1 + R^t/coins) a pass (`sampled_any`),
   the only bound on a read not opened. A break returned: a collision opened (`opensCollision`);
-- on the data (`fixed`): in each pass, what a decode of a pair of `opens` returns does not vary over
-  the family.
+- on the data (`fixed`): in each pass, a decode of a pair of `opens` returns the same over the family.
 THE JOIN (`join_passes`), ONE execution of that run, no assumption: if it is accepted, then in every
 pass that opens no collision and whose seeds are distinct and no earlier read's, every read the pass's
-coin samples carries the pass's device's digest, H of the encoding the read is of. One pass is P = 1.
+coin samples carries the pass's device's digest, H of the encoding the read is of. So a short run has a
+short pass (`run_short`), counted given all before it (`pass`, `passes_count`). Any strategy: an opened
+read carries H(seed, Encode(key, B)) for data B its commitment opens to (`passes_fix_digests`).
 THE RULES give `whole` and `fixed` (`under_rules`): under both rules and `Causal`, for the family of
 memories given the words under keys no longer in use, the credited pairs being in use and the decoded
 pairs of credited blocks; every word under a key in use is counted, a block's not yet credited too.
-Without a rule the count fails: a writer puts block 0's encoding as block 1's data, and in each pass a
-device that carries nothing loads block 1's encoding, decodes it and answers both reads: over two
-passes of Core's graph the run is accepted on every pair of sample coins, K bits loaded a pass for two
-credited pairs (`Toy.stackDecoderOn`, `Toy.stackedPasses`, by evaluation).
+Without a rule the count fails: a writer puts block 0's encoding as block 1's data; each pass a device
+that carries nothing loads block 1's encoding, decodes it and answers both reads: two passes of Core's
+graph, accepted on every coin, K bits loaded a pass for two credited pairs (`Toy.stackedPasses`, evaluated).
 THE PARAMETER POINT (`valley`), a COUNT, the headline's value: P ≤ 2^64 passes of at most 3·2^20 reads
 of K-bit blocks, 256-bit digests and seeds, 4096·128 reads opened and under 2^40 steps a pass, e = 767,
-s = 152: a share at most P·2^-126. ONE execution off it, arithmetic: in a pass the bits not loaded are
-at most `space` + 3.05% of memory at K = 2^18, E = 4.5 s, P = 18 s (`valley_bits`; no codec has that E;
-11% at 32 s). ONE execution, any strategy, no assumption: in every pass, every read the pass's coin
-opens carries H(seed, Encode(key, B)) for data B its commitment opens to (`passes_fix_digests`). Also
-`digest_before_seed`, `carries_at_most_once`.
+s = 152: a share at most P·2^-126. ONE execution off it, arithmetic: in a pass the bits not loaded are at
+most `space` + 3.05% of memory at K = 2^18, E = 4.5 s, period 18 s (`valley_bits`; 11% at 32 s; no such codec).
 
 ## (iii) How Verity would use it
 
 A developer declares P and the events; the memory audit credits, each pass, K·(credited pairs read) −
 space − b·F − slack bits of traffic (`period_forces`, `Numbers.valleys`). Open:
-1. H at another pass's seed (`OtherSeeds`): there a device is answered by H0 where the run's H is that
-   read's digest at its encoding. To prove: the count for devices answered by the run's H.
-2. Decode. (a) A decode of a block not yet credited is a load here, K bits charged; to prove: it pays
-   for itself (`YoungDecodes`). (b) `Search`: t decode calls name a key's hidden word on a share at most
-   t/(q − t) (`decoded_true`), for the true inverse in place of the function fixed outside the count.
-3. The writer across passes (`WritersAgree`): the count's decode answers with `prior`'s data, the run's
-   codec carries the data of the pass that made the write; `headline` does not ask that they agree.
-   And `Causal` on `upTo`'s events makes `held` constant in the memory after the first pass.
-4. `Region` for a concrete codec; time is not in the model, and no codec exists at 4.5 to 10 s. P and
-   the events are declared, since Core lacks a loop whose length a party decides. -/
+1. `OtherSeeds`: at another pass's seed a device is answered by H0 where the run's H is that read's
+   digest at its encoding. To prove: the count for devices answered by the run's H.
+2. Decode. (a) `YoungDecodes`: a decode of a block not yet credited is a load here, K bits charged; to
+   prove, for data that is a word: it pays for itself. (b) `Search`: t decode calls name a key's hidden
+   word on a share at most t/(q − t) (`decoded_true`), for the true inverse.
+3. `WritersAgree`: the count's decode answers with `prior`'s data, the run's codec carries the write's
+   pass's; `headline` does not ask that they agree. `Causal` on `upTo`'s events makes `held` constant.
+4. `Region` for a concrete codec; time is not in the model, and no codec exists at 4.5 to 10 s. Core
+   lacks a loop whose length a party decides, so P and the events are declared. -/
