@@ -46,7 +46,7 @@ private theorem join_counts {G A S P c C D Q' m p : Nat} (first : G ≤ A*S + P*
 section
 variable {N n R Q D k Load space b : Nat}
 variable (dev : Device (N*n) R Q D k Load space b) (H0 : Fin R × Fin Q → Fin D)
-  (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (reveal : Oracles (N*n) Q R D → Nat → List Nat)
+  (commit : Nat → Nat → Nat) (reveal : Oracles (N*n) Q R D → Nat → List Nat)
   (samples coins : Nat) (events : List Event) (C O : Nat) (slots : 0 < N*n)
 
 /-- **The headline.** Declared: the events (any writes, re-keys and reads, R reads) of N blocks. The
@@ -74,13 +74,13 @@ variable (dev : Device (N*n) R Q D k Load space b) (H0 : Fin R × Fin Q → Fin 
     hardware: the device learns of the memory only by loads and forward calls (`deviceCalls`), and
     at most F forward calls fit in the run (`work`). -/
 theorem headline (family : List (Fin (N*n) → Fin Q)) (whole : Whole family) {K a s : Nat} (F e d : Nat)
-    (reads : events.count .read = R)
+    (reads : events.count .read = R) (room : keyCount events ≤ n)
     (work : ∀ x, (deviceCalls dev H0 events slots x).countP isForward ≤ F)
     (word : 2^K ≤ Q) (count : dev.steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b) :
     ((family.flatMap fun M => (tables R D).map (Prod.mk M)).flatMap fun w =>
         (List.range coins).map (Prod.mk w)).countP (fun x =>
-          acceptedNoCollision dev H0 data salt commit reveal samples coins events C O slots x &&
-          decide (d ≤ pairsNamed (slotOf events slots) (dev.ends H0 events slots x.1)) &&
+          acceptedNoCollision dev H0 commit reveal samples coins events C O slots x &&
+          decide (d ≤ pairsNamed (posOf events) (slotOf events slots) (dev.ends H0 events slots x.1)) &&
           decide (b * (deviceCalls dev H0 events slots x.1).countP isLoad <
             K*d - space - b*F - (a*R + K*e + s))) * (D * 2^s) ≤
       ((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + (D + R * 2^s) * coins) *
@@ -88,18 +88,18 @@ theorem headline (family : List (Fin (N*n) → Fin Q)) (whole : Whole family) {K
   let T := (K*d - space - (a*R + K*e + s)) / b
   let low (w : Oracles (N*n) Q R D) : Bool :=
     decide ((dev.ends H0 events slots w).answers.length ≤ T) &&
-      decide (d ≤ pairsNamed (slotOf events slots) (dev.ends H0 events slots w)) && high e (dev.right H0 events slots w)
+      decide (d ≤ pairsNamed (posOf events) (slotOf events slots) (dev.ends H0 events slots w)) && high e (dev.right H0 events slots w)
   by_cases fit : space + (a*R + K*e + s) ≤ K*d
   rotate_left
   · rw [List.countP_eq_zero.mpr fun x _ => by simp; intro _ _; omega,Nat.zero_mul]
     exact Nat.zero_le _
   have rare : ∀ w, low w = false → (List.range coins).countP (fun coin =>
-      acceptedNoCollision dev H0 data salt commit reveal samples coins events C O slots (w,coin) &&
-      decide (d ≤ pairsNamed (slotOf events slots) (dev.ends H0 events slots w)) &&
+      acceptedNoCollision dev H0 commit reveal samples coins events C O slots (w,coin) &&
+      decide (d ≤ pairsNamed (posOf events) (slotOf events slots) (dev.ends H0 events slots w)) &&
       decide (b * (deviceCalls dev H0 events slots w).countP isLoad < K*d - space - b*F - (a*R + K*e + s))) ≤
       (coins / R^samples + 1) * (R-(e+1))^samples := by
     intro w no
-    by_cases thr : d ≤ pairsNamed (slotOf events slots) (dev.ends H0 events slots w) ∧
+    by_cases thr : d ≤ pairsNamed (posOf events) (slotOf events slots) (dev.ends H0 events slots w) ∧
       b * (deviceCalls dev H0 events slots w).countP isLoad < K*d - space - b*F - (a*R + K*e + s)
     rotate_left
     · rw [List.countP_eq_zero.mpr fun x _ => by simp; intro _ h; have := fun h' => thr ⟨h,h'⟩; omega]
@@ -107,7 +107,7 @@ theorem headline (family : List (Fin (N*n) → Fin Q)) (whole : Whole family) {K
     have len : (dev.ends H0 events slots w).answers.length ≤ T := by
       have calls : (dev.ends H0 events slots w).answers.length =
           (deviceCalls dev H0 events slots w).countP Sum.isLeft :=
-        (answers_calls (dev.next (dev.held w.1)) (dev.tells w.1) (hashAt (slotOf events slots) w H0) dev.steps {}).trans
+        (answers_calls (dev.next (dev.held w.1)) (dev.tells w.1) (hashAt (posOf events) (slotOf events slots) w H0) dev.steps {}).trans
           (Nat.zero_add _)
       have fw := Nat.mul_le_mul_left b (work w)
       refine (Nat.le_div_iff_mul_le pos).mpr ?_
@@ -125,15 +125,15 @@ theorem headline (family : List (Fin (N*n) → Fin Q)) (whole : Whole family) {K
     simp only [Bool.and_eq_true] at ok
     refine List.all_eq_true.mpr fun j mem => ?_
     by_cases h : j < R
-    · simpa [bad,h] using join dev H0 data salt commit reveal samples coins events C O slots reads (w,coin)
+    · simpa [bad,h] using join dev H0 commit reveal samples coins events C O slots reads room (w,coin)
         (List.mem_range.mp below) ok.1.1 ⟨j,h⟩ mem
     · simp [bad,h]
   have first := split (List.range coins) (fun x : Oracles (N*n) Q R D × Nat =>
-    acceptedNoCollision dev H0 data salt commit reveal samples coins events C O slots x &&
-    decide (d ≤ pairsNamed (slotOf events slots) (dev.ends H0 events slots x.1)) &&
+    acceptedNoCollision dev H0 commit reveal samples coins events C O slots x &&
+    decide (d ≤ pairsNamed (posOf events) (slotOf events slots) (dev.ends H0 events slots x.1)) &&
     decide (b * (deviceCalls dev H0 events slots x.1).countP isLoad < K*d - space - b*F - (a*R + K*e + s)))
     low _ rare (family.flatMap fun M => (tables R D).map (Prod.mk M))
-  have hashed := digests_need_encodings family whole (slotOf events slots) dev.held dev.tells H0 dev.next T dev.steps e d
+  have hashed := digests_need_encodings family whole (posOf events) (slotOf events slots) dev.held dev.tells H0 dev.next T dev.steps e d
     (Nat.pow_pos (by decide)) digests
   have qpos : 0 < Q := Nat.lt_of_lt_of_le (Nat.pow_pos (by decide)) word
   have small : 2^space * ((2^b)^T * (dev.steps+1)^R) * 2^s ≤ Q^(d-e) :=
@@ -195,16 +195,16 @@ private theorem thin {m c k j t : Nat} (reads : t = k*j) (share : c*k ≤ m*(k-1
     2^-128 for the permutation. Hypotheses as in `headline`. -/
 theorem valley {N n R k Load space b K : Nat} (le : R ≤ 3 * 2^20)
     (dev : Device (N*n) R (2^K) (2^256) k Load space b) (H0 : Fin R × Fin (2^K) → Fin (2^256))
-    (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (reveal : Oracles (N*n) (2^K) R (2^256) → Nat → List Nat)
+    (commit : Nat → Nat → Nat) (reveal : Oracles (N*n) (2^K) R (2^256) → Nat → List Nat)
     (coins : Nat) (events : List Event) (C O : Nat) (slots : 0 < N*n)
     (family : List (Fin (N*n) → Fin (2^K))) (whole : Whole family) (F d : Nat)
-    (reads : events.count .read = R)
+    (reads : events.count .read = R) (room : keyCount events ≤ n)
     (work : ∀ x, (deviceCalls dev H0 events slots x).countP isForward ≤ F)
     (count : dev.steps+1 ≤ 2^40) (wide : R^(4096*128) ≤ coins) (pos : 0 < b) :
     ((family.flatMap fun M => (tables R (2^256)).map (Prod.mk M)).flatMap fun w =>
         (List.range coins).map (Prod.mk w)).countP (fun x =>
-          acceptedNoCollision dev H0 data salt commit reveal (4096*128) coins events C O slots x &&
-          decide (d ≤ pairsNamed (slotOf events slots) (dev.ends H0 events slots x.1)) &&
+          acceptedNoCollision dev H0 commit reveal (4096*128) coins events C O slots x &&
+          decide (d ≤ pairsNamed (posOf events) (slotOf events slots) (dev.ends H0 events slots x.1)) &&
           decide (b * (deviceCalls dev H0 events slots x.1).countP isLoad <
             K*d - space - b*F - (40*R + K*767 + 128))) * 2^126 ≤
       coins * (family.length * (2^256)^R) := by
@@ -217,8 +217,8 @@ theorem valley {N n R k Load space b K : Nat} (le : R ≤ 3 * 2^20)
     calc (coins / R^S + 1) * (R-(767+1))^S * 2^128 ≤ (coins / R^S + 1) * R^S := by
           rw [Nat.mul_assoc]; exact Nat.mul_le_mul_left _ sample
       _ ≤ 2 * coins := by rw [Nat.succ_mul]; omega
-  exact errors (headline dev H0 data salt commit reveal S coins events C O slots family whole F 767 d
-      reads work (Nat.le_refl _) count (Nat.pow_pos (by decide)) pos) ranged
+  exact errors (headline dev H0 commit reveal S coins events C O slots family whole F 767 d
+      reads room work (Nat.le_refl _) count (Nat.pow_pos (by decide)) pos) ranged
     (Nat.le_trans (Nat.mul_le_mul_right _ (Nat.le_trans le (by decide) : R ≤ 2^128))
       (by rw [← Nat.pow_add]; exact Nat.le_refl _))
     (Nat.pow_pos (by decide)) (by rw [show (4 : Nat) = 2^2 from rfl,← Nat.pow_add])

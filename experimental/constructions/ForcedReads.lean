@@ -7,7 +7,7 @@ import constructions.ForcedReads.Open
 A prover commits to blocks; the verifier keys each with a fresh seed σ and the prover holds
 E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s, E). Blocks are re-keyed.
 A sample coin opens some reads. The events (writes, re-keys, reads) and the messages' widths are declared.
-Reading order: Codec, Protocol, Honest, Expiry, Sound, Count, Staged, Device, Headline, Numbers, Instance, Open.
+Reading order: Codec, Protocol, Honest, Expiry, Sound, Count, Staged, Scripted, Device, Headline, Numbers, Instance, Open.
 
 ## (i) What is fixed before what
 
