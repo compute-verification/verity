@@ -38,12 +38,10 @@ theorem figure_3_05 {N n R k Load space b : Nat} (le : R ≤ 3 * 2^20) (events :
     (H0 : Fin (2^256) × Fin (2^(2^18)) → Fin (2^256)) (commit : Nat → Nat → Nat)
     (reveal : List (Pass R (2^256) (2^256)) → Oracles (N*n) (2^(2^18)) R (2^256) → Nat → List Nat)
     (coins C O : Nat) (slots : 0 < N*n)
-    (credit : Nat → Fin (N*n) → Bool) (F : Nat)
+    (F : Nat)
     (sched : Nat → Timed) (scheduled : ∀ p, (sched p).map (·.2) = upTo events p)
     (sorted : ∀ p, (sched p).Pairwise fun x y => x.1 ≤ y.1) {P T : Nat} (time : Nat → Nat) (horizon : ∀ p, time p ≤ T)
     (expire : ∀ p, KeysExpire (sched p) P T)
-    (current : ∀ p σ, credit p σ = true → Current (sched p) (time p) n σ)
-    (waits : ∀ p σ, credit p σ = true → Waited P (sched p) (time p) n σ)
     (hard : ∀ h, (dev h).Hardware (upTo events h.length) (keyCount (events.take h.length).flatten))
     (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
     (count : ∀ h, (dev h).steps+1 ≤ 2^40)
@@ -53,15 +51,15 @@ theorem figure_3_05 {N n R k Load space b : Nat} (le : R ≤ 3 * 2^20) (events :
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (starts : events.flatten.head? ≠ some .read) (wide : R^(2^19) ≤ coins) (pos : 0 < b) :
     let runs := (tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)
-    runs.countP (fun w => runShort events dev H0 commit reveal (2^19) coins C O slots (fun h => credit h.length) (2^18) F 40 767 170 w.1 w.2) *
+    runs.countP (fun w => runShort events dev H0 commit reveal (2^19) coins C O slots (fun h => declaredCredit P n sched time h.length) (2^18) F 40 767 170 w.1 w.2) *
         2^62 ≤ runs.length ∧
     ∀ h z es cr x young, loadsFew (dev h) z H0 es slots cr (2^18) F 40 767 170 x = false →
       pairsNamed (posOf es) (slotOf es slots) cr ((dev h).ends z H0 es slots x) + young = 3 * 2^20 →
       b * F * 4500 ≤ 67 * (96 * 2^30 * 8) → young * 4 * 300000 ≤ 18000 * (3 * 2^20) →
       (96 * 2^30 * 8 - b * (deviceCalls (dev h) z H0 es slots x).countP isLoad - space) * 2000 ≤ 61 * (96 * 2^30 * 8) := by
   refine ⟨?_,fun h z es cr x young notFew blocks fw dyn => ?_⟩
-  · have v := point le events few dev H0 commit reveal coins C O slots credit F sched scheduled sorted time horizon
-      expire current waits hard work count writer decodable opened reads room starts (by simpa using wide) pos
+  · have v := point le events few dev H0 commit reveal coins C O slots F sched scheduled sorted time horizon
+      expire hard work count writer decodable opened reads room starts (by simpa using wide) pos
     have len : ((tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)).length =
         (tables (N*n) (2^(2^18))).length * ((2^256)^R * ((2^256)^R * coins))^events.length := by
       simp only [length_product,length_seqs,passes,length_tables,List.length_range]
@@ -100,12 +98,10 @@ theorem figure_11 {N n R k Load space b : Nat} (le : R ≤ 3 * 2^20) (events : L
     (H0 : Fin (2^256) × Fin (2^(2^18)) → Fin (2^256)) (commit : Nat → Nat → Nat)
     (reveal : List (Pass R (2^256) (2^256)) → Oracles (N*n) (2^(2^18)) R (2^256) → Nat → List Nat)
     (coins C O : Nat) (slots : 0 < N*n)
-    (credit : Nat → Fin (N*n) → Bool) (F : Nat)
+    (F : Nat)
     (sched : Nat → Timed) (scheduled : ∀ p, (sched p).map (·.2) = upTo events p)
     (sorted : ∀ p, (sched p).Pairwise fun x y => x.1 ≤ y.1) {P T : Nat} (time : Nat → Nat) (horizon : ∀ p, time p ≤ T)
     (expire : ∀ p, KeysExpire (sched p) P T)
-    (current : ∀ p σ, credit p σ = true → Current (sched p) (time p) n σ)
-    (waits : ∀ p σ, credit p σ = true → Waited P (sched p) (time p) n σ)
     (hard : ∀ h, (dev h).Hardware (upTo events h.length) (keyCount (events.take h.length).flatten))
     (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
     (count : ∀ h, (dev h).steps+1 ≤ 2^40)
@@ -115,14 +111,14 @@ theorem figure_11 {N n R k Load space b : Nat} (le : R ≤ 3 * 2^20) (events : L
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (starts : events.flatten.head? ≠ some .read) (wide : R^(2^19) ≤ coins) (pos : 0 < b) :
     let runs := (tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)
-    runs.countP (fun w => runShort events dev H0 commit reveal (2^19) coins C O slots (fun h => credit h.length) (2^18) F 40 767 170 w.1 w.2) *
+    runs.countP (fun w => runShort events dev H0 commit reveal (2^19) coins C O slots (fun h => declaredCredit P n sched time h.length) (2^18) F 40 767 170 w.1 w.2) *
         2^62 ≤ runs.length ∧
     ∀ h z es cr x young, loadsFew (dev h) z H0 es slots cr (2^18) F 40 767 170 x = false →
       pairsNamed (posOf es) (slotOf es slots) cr ((dev h).ends z H0 es slots x) + young = 3 * 2^20 →
       b * F * 32000 ≤ 67 * (96 * 2^30 * 8) → young * 4 * 300000 ≤ 128000 * (3 * 2^20) →
       (96 * 2^30 * 8 - b * (deviceCalls (dev h) z H0 es slots x).countP isLoad - space) * 100 ≤ 11 * (96 * 2^30 * 8) := by
-  refine ⟨(figure_3_05 le events few dev H0 commit reveal coins C O slots credit F sched scheduled sorted time horizon
-    expire current waits hard work count writer decodable opened reads room starts wide pos).1,fun h z es cr x young notFew blocks fw dyn => ?_⟩
+  refine ⟨(figure_3_05 le events few dev H0 commit reveal coins C O slots F sched scheduled sorted time horizon
+    expire hard work count writer decodable opened reads room starts wide pos).1,fun h z es cr x young notFew blocks fw dyn => ?_⟩
   simp only [loadsFew,decide_eq_false_iff_not] at notFew
   have := unloaded le (opened h) notFew blocks (g := 32000) fw (by omega)
   omega

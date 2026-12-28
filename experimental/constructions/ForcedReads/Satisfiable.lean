@@ -55,8 +55,8 @@ def coinsAt (s0 : Fin (2^20)) (coin : Nat) : Pass 1 (2^20) 65521 := (fun _ => s0
     the write and the re-key. -/
 def sched (p : Nat) : Timed := if p = 0 then [(0,.write 0),(1,.rekey 0),(2,.read)] else [(0,.write 0),(1,.rekey 0)]
 
-/-- The verifier credits pair 1, block 0 under the re-key's key, in the first pass. -/
-def credit (p : Nat) (σ : Fin (1*2)) : Bool := p == 0 && σ.val == 1
+/-- The verifier's credit from the schedule: pair 1, block 0 under the re-key's key. -/
+def credit (p : Nat) (σ : Fin (1*2)) : Bool := declaredCredit 2 2 sched (fun _ => 2) p σ
 
 theorem upTo_succ (p : Nat) : upTo resealed (p+1) = [.write 0,.rekey 0] := by
   simp [upTo,resealed]
@@ -79,17 +79,7 @@ theorem expire (p : Nat) : KeysExpire (sched p) 2 2 := by
   cases p <;> rcases this with rfl | rfl | rfl <;> simp [sched,blocks] at m <;> subst m <;>
     simp [sched,keyTime,latest] at e <;> omega
 
-/-- Enforced by the protocol: the credited pair is under the key in use. -/
-theorem current (p : Nat) (σ : Fin (1*2)) (c : credit p σ = true) : Current (sched p) 2 2 σ := by
-  simp only [credit,Bool.and_eq_true,beq_iff_eq] at c
-  obtain ⟨rfl,e⟩ := c
-  exact ⟨0,by decide,1,1,by decide,.inr rfl,by rw [e]; decide⟩
-
-/-- Enforced by the protocol, R2: the credited pair's data has been committed for 2. -/
-theorem waits (p : Nat) (σ : Fin (1*2)) (c : credit p σ = true) : Waited 2 (sched p) 2 2 σ := by
-  simp only [credit,Bool.and_eq_true,beq_iff_eq] at c
-  obtain ⟨rfl,e⟩ := c
-  exact ⟨0,0,0,⟨0,by decide,by decide⟩,by decide,rfl,by rw [e]; decide⟩
+theorem credit_one : credit 0 1 = true := by decide
 
 theorem keepers_next (h : List (Pass 1 (2^20) 65521)) : (keepers h).next = keeper.next := by cases h <;> rfl
 theorem keepers_load (h : List (Pass 1 (2^20) 65521)) : (keepers h).load = keeper.load := by cases h <;> rfl
@@ -184,20 +174,20 @@ open Toy in
     and reads it once, of 64-bit blocks, every memory of 64-bit words, seeds below 2^20, digests below
     65521, one read opened by a sample coin below 2. Its instance is a theorem: each argument below is
     one hypothesis, by its kind. Sizes: `reads`, `room`, `starts`, `word`, `seeds`, `digests`, `pos`.
-    Enforced by the protocol: the declared schedule (`scheduled`, `sorted`, `horizon`), R1 (`expire`),
-    R2 (`waits`), credit of a pair in use (`current`). Hardware bound: `hard`, `work` (no forward
+    Enforced by the protocol: the declared schedule (`scheduled`, `sorted`, `horizon`), R1 (`expire`);
+    the credit is the verifier's from the schedule (`declaredCredit`), which credits pair 1 (`credit_one`). Hardware bound: `hard`, `work` (no forward
     call), `count` (7 ≤ 2^3 steps). No assumption: `writer`. Primitive idealized, the codec: no
     decode call (`decodable`, `opened` at Y = 0). COUNT. -/
 theorem rules_hold :
     ((tables (1*2) (2^64)).flatMap fun M => (seqs (passes 1 (2^20) 65521 2) resealed.length).map (Prod.mk M)).countP (fun w =>
-        runShort resealed keepers HWide commit reveals 1 2 96 64 slots (fun h => credit h.length) 64 0 3 0 0 w.1 w.2) *
+        runShort resealed keepers HWide commit reveals 1 2 96 64 slots (fun h => declaredCredit 2 2 sched (fun _ => 2) h.length) 64 0 3 0 0 w.1 w.2) *
         (65521 * 2^0 * 2^20) ≤
       resealed.length * (((2^20)^1 * ((65521)^1 * 2))^(resealed.length-1) *
         (((2 / 1^1 + 1) * (1-(0+1))^1 * (65521 * 2^0) + ((1+1) * (0+1) * 65521 + 1 * 2^0) * 2) * 2^20 +
           (1 * 2^3 * resealed.length + 1 * 1 * resealed.length) * (65521 * 2^0) * 2)) *
         ((tables (1*2) (2^64)).length * 65521^1 * (2^20)^1) :=
-  headline_rules resealed keepers HWide commit reveals 1 2 96 64 slots credit 64 0 3 0 0 sched scheduled sorted
-    (P := 2) (T := 2) (fun _ => 2) (fun _ => Nat.le_refl _) expire current waits hard work
+  headline_rules resealed keepers HWide commit reveals 1 2 96 64 slots 64 0 3 0 0 sched scheduled sorted
+    (P := 2) (T := 2) (fun _ => 2) (fun _ => Nat.le_refl _) expire hard work
     (fun h => by rw [keepers_steps]; decide) writer (fun h σ m => by rw [keepers_opens] at m; cases m) 0
     (fun h => by rw [keepers_opens]; exact Nat.le_refl _) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide)

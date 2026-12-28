@@ -67,12 +67,10 @@ theorem point {N n R k Load space b K : Nat} (le : R ≤ 3 * 2^20) (events : Lis
     (dev : List (Pass R (2^256) (2^256)) → Device (N*n) R (2^256) (2^K) (2^256) k Load space b)
     (H0 : Fin (2^256) × Fin (2^K) → Fin (2^256)) (commit : Nat → Nat → Nat)
     (reveal : List (Pass R (2^256) (2^256)) → Oracles (N*n) (2^K) R (2^256) → Nat → List Nat)
-    (coins C O : Nat) (slots : 0 < N*n) (credit : Nat → Fin (N*n) → Bool) (F : Nat)
+    (coins C O : Nat) (slots : 0 < N*n) (F : Nat)
     (sched : Nat → Timed) (scheduled : ∀ p, (sched p).map (·.2) = upTo events p)
     (sorted : ∀ p, (sched p).Pairwise fun x y => x.1 ≤ y.1) {P T : Nat} (time : Nat → Nat) (horizon : ∀ p, time p ≤ T)
     (expire : ∀ p, KeysExpire (sched p) P T)
-    (current : ∀ p σ, credit p σ = true → Current (sched p) (time p) n σ)
-    (waits : ∀ p σ, credit p σ = true → Waited P (sched p) (time p) n σ)
     (hard : ∀ h, (dev h).Hardware (upTo events h.length) (keyCount (events.take h.length).flatten))
     (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
     (count : ∀ h, (dev h).steps+1 ≤ 2^40)
@@ -82,13 +80,13 @@ theorem point {N n R k Load space b K : Nat} (le : R ≤ 3 * 2^20) (events : Lis
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (starts : events.flatten.head? ≠ some .read) (wide : R^(4096*128) ≤ coins) (pos : 0 < b) :
     ((tables (N*n) (2^K)).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)).countP
-        (fun w => runShort events dev H0 commit reveal (4096*128) coins C O slots (fun h => credit h.length) K F 40 767 170 w.1 w.2) *
+        (fun w => runShort events dev H0 commit reveal (4096*128) coins C O slots (fun h => declaredCredit P n sched time h.length) K F 40 767 170 w.1 w.2) *
         2^126 ≤
       events.length * ((tables (N*n) (2^K)).length * ((2^256)^R * ((2^256)^R * coins))^events.length) := by
   obtain ⟨S,samples⟩ : ∃ S, S = 4096*128 := ⟨_,rfl⟩
   rw [← samples] at wide ⊢
-  have h := headline_rules events dev H0 commit reveal S coins C O slots credit K F 40 767 170 sched scheduled sorted
-    time horizon expire current waits hard work count writer decodable (2^19) opened reads room starts (Nat.le_refl _)
+  have h := headline_rules events dev H0 commit reveal S coins C O slots K F 40 767 170 sched scheduled sorted
+    time horizon expire hard work count writer decodable (2^19) opened reads room starts (Nat.le_refl _)
     (Nat.pow_pos (by decide)) (Nat.pow_pos (by decide)) pos
   generalize events.length = P at h few ⊢
   rcases P with _ | P
