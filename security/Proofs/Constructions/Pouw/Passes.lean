@@ -92,7 +92,7 @@ theorem operandOf_registers {declared : Json} {a : ℕ} {x : ByteArray} (h : Reg
   obtain ⟨e, he, hr⟩ := h
   unfold operandOf
   rw [operand_parsed]
-  simp only [if_true, he, Option.bind_some, hr, pyFromHex_hex, Except.toOption, Option.map_some]
+  simp only [ite_true, he, Option.bind_some, hr, pyFromHex_hex, Except.toOption, Option.map_some]
 
 theorem mem_declaredRoots_of_registers {declared : Json} {a : ℕ} {x : ByteArray} (h : Registers declared a x) :
     (a, x) ∈ declaredRoots declared := by
@@ -154,7 +154,7 @@ theorem nodup_of_weightsRoot {l : List (ℕ × ByteArray)} {d : ByteArray} (h : 
   unfold PouwCommit.weightsRoot at h
   extract_lets sorted at h
   by_cases hz : ((sorted.zip sorted.tail).any fun (a, b) => a.1 == b.1) = true
-  · rw [if_pos hz] at h
+  · simp only [hz, ↓reduceIte] at h
     obtain ⟨_, h', -⟩ := bind_ok h
     cases h'
   have hle := List.pairwise_mergeSort (le := fun a b : ℕ × ByteArray => decide (a.1 ≤ b.1))
