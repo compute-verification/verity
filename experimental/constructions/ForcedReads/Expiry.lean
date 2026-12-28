@@ -2,8 +2,7 @@ import constructions.ForcedReads.Honest
 
 /-! Sealstacking and its mitigation by resealing: the two rules over a sequence of events with times,
     the theorem that under both a credited block's data is older than every key in use, a sequence
-    violating it when either rule is dropped, and what "cannot carry another block's encoding" needs of
-    the codec.
+    violating it when either rule is dropped, and the stacking run that is accepted without them.
 
     A read in flight. A read is checked under the key its block had when its index was sent
     (`read_under_key_at_index`), so a re-key between a read's index and its digest would not change
@@ -15,7 +14,7 @@ namespace Verity.ForcedReads
 open Rounds.Execution
 
 /-- **A read answers under the commitment and key in use when its index was sent**, whatever its seed
-    and digest. One execution; no assumption. -/
+    and digest. ONE execution; no assumption. -/
 theorem read_under_key_at_index (v : View) (j s h c σ : Nat) (data : v.data.lookup j = some c)
     (key : v.keys.lookup j = some σ) :
     view [.read] [[j],[s],[h]] v = some ({v with reads := v.reads ++ [⟨j,c,σ,s,h⟩]},[]) := by
@@ -133,7 +132,7 @@ theorem without_new_data_waits :
 /-! What the order buys. Data sent after a key can be that key's encoding of another block: the run
     below is accepted, and one held string answers for both blocks. -/
 
-/-- Stacking: whatever block 1's key, its encoding decodes to block 0's encoding. One execution. -/
+/-- Stacking: whatever block 1's key, its encoding decodes to block 0's encoding. ONE execution. -/
 theorem stacked {Seed Block : Type} (inner : Codec Seed Block Block) (σ₀ σ₁ : Seed) (B₀ : Block) :
     inner.decode σ₁ (inner.encode σ₁ (inner.encode σ₀ B₀)) = inner.encode σ₀ B₀ :=
   inner.decode_encode ..

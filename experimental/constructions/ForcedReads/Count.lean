@@ -2,7 +2,14 @@ import constructions.ForcedReads.Codec
 import security.Proofs.Accounting.Space
 import security.Proofs.Finite
 
-/-! HEADER-COUNT -/
+/-! The counting, with two primitives idealized: the codec's permutation and H.
+
+    The codec's permutation: for each key, Encode(key, ·) is a uniformly random permutation of the q
+    words, so under distinct keys the encodings are independent uniform words and the encoded memory E is
+    uniform over a family of sequences of words (a list without repetition). H: at each read's fresh
+    seed, a uniformly random function from words to D digests. The device is any functions: it retains
+    one of N values, any function of the memory, and then makes calls, to the memory or to H. Every
+    theorem is a COUNT over executions: the memories of the family and the digests of their encodings. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Verity.Accounting Verity.PoUS
@@ -190,12 +197,12 @@ theorem count_reads (family : List (Fin n → Fin q)) (P : (Fin n → Fin q) →
     simp only [everyRead,List.map_cons,List.flatMap_cons,List.countP_append,List.countP_map] at ih ⊢
     rw [ih]; rfl
 
-/-- **The interface with Core.** The prover's answer to every address is a function of its retained
-    value, one of N, and of an advice, one of the values `advs`; both are any functions of the memory.
-    Then (1) the memories on which all but e addresses are answered number at most
-    N·#advs·(n·q+1)^e (Core's `Storage.space`), and (2) the reads answered, over the memories and the n
-    addresses, at most (n − (e+1))·#memories + (e+1)·N·#advs·(n·q+1)^e (Core's `Storage.fresh`). The
-    worlds are the memories; what Core calls seen is the retained value with the advice. -/
+/-- **The interface with Core.** A device whose answer to every address is a function of its retained
+    value, one of N, and of an advice, one of the values of a list; both are any functions of the
+    memory. (1) The memories on which all but e addresses are answered with the encoding number at most
+    N·#advice·(n·q+1)^e (Core's `Storage.space`). (2) The reads so answered, over the memories and the n
+    addresses, number at most (n − (e+1))·#memories + (e+1)·N·#advice·(n·q+1)^e (Core's
+    `Storage.fresh`). A COUNT over executions. Idealized: the codec's permutation (the family). -/
 theorem advised {A : Type} (family : List (Fin n → Fin q)) (unique : family.Nodup)
     (held : (Fin n → Fin q) → Fin N) (advice : (Fin n → Fin q) → A) (advs : List A)
     (all : ∀ E, advice E ∈ advs) (predict : Fin N → A → Fin n → Fin q) (e : Nat) :
@@ -218,8 +225,8 @@ theorem advised {A : Type} (family : List (Fin n → Fin q)) (unique : family.No
   rw [List.countP_map] at one
   exact ⟨one,two⟩
 
-/-- Retained values at most 2^space, at most 2^a answers after the seed for a read, and a correction
-    of at most 2^c values (c = log2 n + log2 q + 1): together below a family of 2^B memories by s bits. -/
+/-- In bits: 2^space retained values, 2^a answers for each of k blocks and a correction of 2^c values
+    for each of e missed blocks are, by s bits, fewer than a family of 2^B memories. -/
 theorem family_exceeds {N M k n q e space a c s B L : Nat} (retain : N ≤ 2^space) (answers : M ≤ 2^a)
     (word : n*q+1 ≤ 2^c) (sum : space + a*k + c*e + s ≤ B) (members : 2^B ≤ L) :
     N * M^k * (n*q+1)^e * 2^s ≤ L :=
@@ -237,8 +244,7 @@ theorem word_bits (a b : Nat) : 2^a * 2^b + 1 ≤ 2^(a+b+1) := by
 
 /-- **Stacking shrinks the family.** A family of memories that is determined by m of its n coordinates
     (the others are functions of those, as a block whose data is another block's encoding is) has at
-    most q^m members: `whole` then holds only with B less those blocks' bits, and every bound here
-    credits only the m free blocks. -/
+    most q^m members: the headline's B is then the m free blocks' bits, and only they are credited. -/
 theorem determined {m : Nat} (family : List (Fin n → Fin q)) (unique : family.Nodup)
     (free : Fin m → Fin n)
     (rest : ∀ E E', E ∈ family → E' ∈ family → (∀ a, E (free a) = E' (free a)) → E = E') :
@@ -262,12 +268,11 @@ theorem carries_at_most_once {Block Enc : Type} [DecidableEq Enc] (c : Codec Nat
 
 /-! The device's calls in a pass, and H at each read's fresh seed. -/
 
-/-- What the prover has after some calls: the answers about the memory, and the words it hashed with
-    their digests. A word is what H is called on: an encoding, or in a pass a read with one. -/
+/-- What the device has after some calls: the memory's answers, and the words it hashed with their
+    digests. A word is what H is called on: a read with an encoding. -/
 abbrev Had (r : Nat) (W : Type) (D : Nat) := List (Fin r) × List (W × Fin D)
-abbrev Got (r q D : Nat) := Had r (Fin q) D
 
-/-- One call: about the memory (left) or to H (right), chosen from what the prover has. -/
+/-- One call: about the memory (left) or to H (right), chosen from what the device has. -/
 def step (ask : Had r W D → Call ⊕ W) (tells : Call → Fin r) (H : W → Fin D) (g : Had r W D) :
     Had r W D :=
   match ask g with
@@ -290,7 +295,7 @@ theorem kept (ask : Had r W D → Call ⊕ W) (tells : Call → Fin r) (H : W �
     unfold step
     split <;> simp [m]
 
-/-- A prover that never hashes the word x runs the same whatever H is at x. -/
+/-- A device that never hashes the word x makes the same calls whatever H is at x. -/
 theorem unasked [DecidableEq W] (ask : Had r W D → Call ⊕ W) (tells : Call → Fin r) (H0 : W → Fin D) (x : W)
     (v : Fin D) : ∀ (t : Nat) (g : Had r W D), x ∉ (play ask tells H0 t g).2.map Prod.fst →
       play ask tells (fun y => if y = x then v else H0 y) t g = play ask tells H0 t g := by
@@ -310,7 +315,7 @@ theorem unasked [DecidableEq W] (ask : Had r W D → Call ⊕ W) (tells : Call �
     rw [play,same]
     exact ih _ miss
 
-/-- H in a pass: at read i and block i's encoding the digest v i, elsewhere H0. -/
+/-- H in an execution: at read i and its encoding E i the digest v i, elsewhere H0, fixed outside every count. -/
 def hashAt (E : Fin n → Fin q) (v : Fin n → Fin D) (H0 : Fin n × Fin q → Fin D) (w : Fin n × Fin q) : Fin D :=
   if w.2 = E w.1 then v w.1 else H0 w
 
@@ -327,13 +332,13 @@ theorem grows {W : Type} (ask : Had r W D → Call ⊕ W) (tells : Call → Fin 
     | inl x => exact ⟨s,by simp [step,h],by omega⟩
     | inr w => exact ⟨(w,H w) :: s,by simp [step,h],by simp; omega⟩
 
-/-- The calls of a run, in order. -/
+/-- The device's calls, in order. -/
 def calls {W : Type} (ask : Had r W D → Call ⊕ W) (tells : Call → Fin r) (H : W → Fin D) :
     Nat → Had r W D → List (Call ⊕ W)
   | 0, _ => []
   | t+1, g => ask g :: calls ask tells H t (step ask tells H g)
 
-/-- The memory's answers a run ends with are one for each of its calls to the memory. -/
+/-- The memory's answers the device ends with are one for each of its calls to the memory. -/
 theorem answers_calls {W : Type} (ask : Had r W D → Call ⊕ W) (tells : Call → Fin r) (H : W → Fin D) :
     ∀ (t : Nat) (g : Had r W D),
       (play ask tells H t g).1.length = g.1.length + (calls ask tells H t g).countP Sum.isLeft := by
@@ -345,12 +350,12 @@ theorem answers_calls {W : Type} (ask : Had r W D → Call ⊕ W) (tells : Call 
     rw [play,ih,calls,List.countP_cons]
     cases h : ask g <;> simp [step,h] <;> omega
 
-/-- H's answer with no memory: block i's encoding is recognized as the `hit i`-th word hashed. -/
+/-- H's answer with no memory: read i's encoding is recognized by its place among the words hashed. -/
 def guess (hit : Fin n → Nat) (v : Fin n → Fin D) (H0 : Fin n × Fin q → Fin D)
     (g : Had r (Fin n × Fin q) D) (w : Fin n × Fin q) : Fin D :=
   if (g.2.map Prod.fst ++ [w])[hit w.1]? = some w then v w.1 else H0 w
 
-/-- The pass run with no memory: the memory's answers are read from a list. -/
+/-- The device's calls with no memory: the memory's answers are read from a list. -/
 def rerun (ask : Had r (Fin n × Fin q) D → Call ⊕ Fin n × Fin q) (H0 : Fin n × Fin q → Fin D)
     (v : Fin n → Fin D) (hit : Fin n → Nat) :
     Nat → List (Fin r) → Had r (Fin n × Fin q) D → Had r (Fin n × Fin q) D
@@ -363,8 +368,8 @@ def rerun (ask : Had r (Fin n × Fin q) D → Call ⊕ Fin n × Fin q) (H0 : Fin
       | [] => g
     | .inr w => rerun ask H0 v hit t p (g.1,g.2 ++ [(w,guess hit v H0 g w)])
 
-/-- The run of a pass is its run with no memory, on the memory's answers and, for each block, the place
-    of its encoding among the words hashed. -/
+/-- The device's calls are its calls with no memory, on the memory's answers and, for each read, the
+    place of its encoding among the words hashed. -/
 theorem reruns (ask : Had r (Fin n × Fin q) D → Call ⊕ Fin n × Fin q) (tells : Call → Fin r)
     (E : Fin n → Fin q) (v : Fin n → Fin D) (H0 : Fin n × Fin q → Fin D) (F : Had r (Fin n × Fin q) D) :
     ∀ (t : Nat) (g : Had r (Fin n × Fin q) D), play ask tells (hashAt E v H0) t g = F →
@@ -419,16 +424,17 @@ theorem reruns (ask : Had r (Fin n × Fin q) D → Call ⊕ Fin n × Fin q) (tel
       rw [← same] at run
       exact ⟨p,len,fun z => by simpa only [rerun,h] using run z⟩
 
-/-- An execution of a pass: a memory and the digests of the blocks' encodings at their reads' seeds. -/
+/-- An execution's oracles: its memory E (the encoding each read is of) and the digests v of those
+    encodings at the reads' fresh seeds. -/
 abbrev Oracles (n q D : Nat) := (Fin n → Fin q) × (Fin n → Fin D)
 
-/-- What the device has when the pass ends. -/
+/-- What the device has after its t calls. -/
 def endState (held : (Fin n → Fin q) → Fin N) (tells : (Fin n → Fin q) → Call → Fin r)
     (H0 : Fin n × Fin q → Fin D) (ask : Fin N → Had r (Fin n × Fin q) D → Call ⊕ Fin n × Fin q) (t : Nat)
     (x : Oracles n q D) : Had r (Fin n × Fin q) D :=
   play (ask (held x.1)) (tells x.1) (hashAt x.1 x.2 H0) t ([],[])
 
-/-- A digest of block i that is right though block i's encoding was never hashed at read i: the other
+/-- A digest for read i that is right though read i's encoding was never hashed at read i: the other
     digests fixed, that holds for at most one value of v i. -/
 theorem guessed (held : (Fin n → Fin q) → Fin N) (tells : (Fin n → Fin q) → Call → Fin r)
     (H0 : Fin n × Fin q → Fin D) (ask : Fin N → Had r (Fin n × Fin q) D → Call ⊕ Fin n × Fin q)
@@ -456,7 +462,7 @@ theorem guessed (held : (Fin n → Fin q) → Fin N) (tells : (Fin n → Fin q) 
   · rw [eq,← rightU,← rightV,same]
   · exact off j eq
 
-/-- The device answers read i with the digest of block i's encoding. -/
+/-- The device's digest for read i is the right one: H of the encoding read i is of. -/
 def digestRight (held : (Fin n → Fin q) → Fin N) (tells : (Fin n → Fin q) → Call → Fin r)
     (H0 : Fin n × Fin q → Fin D) (ask : Fin N → Had r (Fin n × Fin q) D → Call ⊕ Fin n × Fin q)
     (out : Fin N → Had r (Fin n × Fin q) D → Fin n → Fin D) (t : Nat) (x : Oracles n q D) (i : Fin n) : Bool :=
@@ -469,16 +475,15 @@ theorem high_mono {e : Nat} {p p' : Fin n → Bool} (sub : ∀ i, p i = true →
   simp only [decide_eq_true_eq] at *
   omega
 
-/-- **A pass's digests are its encodings.** Over the memories of a family and the D^n sequences of
-    digests: a device that retains one of N values and makes t calls in the pass, to the memory or to H,
-    makes at most T calls to the memory and answers all but e reads with the right digest on at most
-    D^n·N·r^T·(t+1)^n·(n·q+1)^e + n·#memories·D^(n−1) executions. The first term is `pass`'s count for
-    a device that answers with the encodings, with log2 (t+1) more bits a block (the place of the
-    block's encoding among the words hashed); the second is a share n/D: a right digest of an encoding
-    never hashed at its read, one digest in D for each read. A count over executions. Hypotheses: the
-    idealized permutation (the family) and the idealized random function H at each read's fresh seed;
-    nothing about the device but its numbers of calls. -/
-theorem pass_hashed (family : List (Fin n → Fin q)) (unique : family.Nodup)
+/-- **Right digests need the encodings.** A COUNT over the memories of a family and the D^n sequences
+    of digests: a device that retains one of N values and makes t calls, to the memory or to H, makes at
+    most T calls to the memory and answers all but e reads with the right digest on at most
+    D^n·N·r^T·(t+1)^n·(n·q+1)^e + n·#memories·D^(n−1) executions. The first term counts a device that
+    knows the encodings (`advised`), with log2 (t+1) bits a read for the place of its encoding among the
+    words hashed; the second is a share n/D: a right digest of an encoding never hashed at its read, one
+    digest in D for each read. Idealized: the codec's permutation (the family) and H a random function
+    at each read's fresh seed; nothing about the device but its numbers of calls. -/
+theorem digests_need_encodings (family : List (Fin n → Fin q)) (unique : family.Nodup)
     (held : (Fin n → Fin q) → Fin N) (tells : (Fin n → Fin q) → Call → Fin r) (H0 : Fin n × Fin q → Fin D)
     (ask : Fin N → Had r (Fin n × Fin q) D → Call ⊕ Fin n × Fin q)
     (out : Fin N → Had r (Fin n × Fin q) D → Fin n → Fin D) (T t e : Nat) (pos : 0 < r) (some : 0 < D) :

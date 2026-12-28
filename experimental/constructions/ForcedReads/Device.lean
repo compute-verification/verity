@@ -1,7 +1,12 @@
 import constructions.ForcedReads.Sound
 import constructions.ForcedReads.Count
 
-/-! HEADER-DEVICE -/
+/-! The device as a prover of Core's graph, for any declared events.
+
+    A device (any functions: what it retains, its calls, its digests) induces a `Strategy` on one
+    execution's memory and H. The messages of that strategy's run are a script that follows from the
+    events; the verifier's check on the script is its check of the openings against the reads. The join:
+    if the run is accepted and no collision is opened, every sampled read carries the right digest. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Rounds Rounds.Execution Verity.PoUS
@@ -170,7 +175,7 @@ private theorem mapM_some {A : Type} : ∀ l : List A, (l.map some).mapM id = so
   | [] => rfl
   | a :: l => by simp [List.mapM_cons,mapM_some l]
 
-/-- **The run of a scripted prover.** If L follows, the log's messages are L, as sent. One execution. -/
+/-- **The run of a scripted prover.** If L follows, the log's messages are L, as sent. ONE execution. -/
 theorem follows_said (S : Scheme) (events : List Event) (answer : List (List Nat) → List Nat) (ω : Nat → Nat) :
     ∀ (bs : List (Bool × Nat)) (L pre : List (List Nat)) (h : Log), h.length = pre.length →
       (widths S.widths events).drop pre.length = bs.map Prod.snd →
@@ -223,7 +228,7 @@ theorem follows_said (S : Scheme) (events : List Event) (answer : List (List Nat
         rw [this]; exact f.2.2)
     simpa [moves] using next
 
-/-- **An accepted run of a scripted prover passes the check on its script.** One execution. -/
+/-- **An accepted run of a scripted prover passes the check on its script.** ONE execution. -/
 theorem scripted_accepted (S : Scheme) (events : List Event) (answer : List (List Nat) → List Nat)
     (ω : Nat → Nat) (L : List (List Nat)) (follows : Follows answer ω [] 0 (wturns S.widths events) L)
     (ok : verdict S events (scripted (widths S.widths events) answer) ω = some [true]) :
@@ -293,7 +298,7 @@ def Agrees {R Q : Nat} (events : List Event) (blk : Nat → Nat) (E : Fin R → 
 instance {R Q : Nat} (events : List Event) (blk : Nat → Nat) (E : Fin R → Fin Q) : Decidable (Agrees events blk E) := by
   unfold Agrees; infer_instance
 
-/-- When every read names its own block (a pass), every memory agrees. -/
+/-- When no two reads name one block (a pass), every memory agrees. -/
 theorem agrees_of_once {R Q : Nat} (events : List Event) (blk : Nat → Nat)
     (once : ∀ r r', r < R → r' < R → blk r = blk r' → r = r') (E : Fin R → Fin Q) : Agrees events blk E :=
   fun r r' same _ => congrArg E (Fin.ext (once _ _ r.is_lt r'.is_lt same))
@@ -432,7 +437,7 @@ end
 
 /-! The device. -/
 
-/-- A call of the device in a pass: a load, a forward call on a part of a block, or H at a read. -/
+/-- A call of the device: a load, a forward call on a part of a read's block, or H at a read and a word. -/
 abbrev Asked (Load n k Q : Nat) := (Fin Load ⊕ Fin n × Fin k) ⊕ Fin n × Fin Q
 
 def isLoad {Load n k Q : Nat} : Asked Load n k Q → Bool
@@ -465,7 +470,9 @@ variable (held : (Fin R → Fin Q) → Fin (2^space)) (load : (Fin R → Fin Q) 
   (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (reveal : Oracles R Q D → Nat → List Nat) (samples : Nat)
   (events : List Event) (blk : Nat → Nat) (N C O : Nat)
 
-/-- The device's calls in a pass, in order: `Traffic`'s device, with H. -/
+/-- The device's calls on an execution, in order. A load brings b bits, any function of the whole
+    memory; a forward call recomputes a part of an encoding. The device learns of the memory by these
+    alone: a hardware hypothesis, and the only one. -/
 def deviceCalls (x : Oracles R Q D) : List (Asked Load R k Q) :=
   calls (ask (held x.1)) (Sum.elim (load x.1) fun c => part (x.1 c.1) c.2) (hashAt x.1 x.2 H0) t ([],[])
 

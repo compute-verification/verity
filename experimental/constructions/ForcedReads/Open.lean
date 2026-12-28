@@ -2,7 +2,11 @@ import constructions.ForcedReads.Sound
 import constructions.ForcedReads.Count
 import security.Definitions.Complexity
 
-/-! HEADER-OPEN -/
+/-! What is open, with exact statements, and what is proved toward each.
+
+    `Region`: the headline's count for a concrete codec and H, where work is gates and not calls.
+    `Search`: decode calls against the true inverse of a key's permutation; the reduction to it is
+    proved (`decoded_true`). The other open items are prose in the entry. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Verity.Security Verity.Accounting Verity.PoUS
@@ -14,16 +18,14 @@ abbrev ReadRun (n : Nat) := (Fin n → Nat) × Nat × Fin n
 
 def bitsOf (width x : Nat) : Fin width → Bool := fun i => x.testBit i
 
-/-- **The missing claim, which defines the feasible region.** For every choice of the blocks' data, every
-    `space` bits retained as a function of the keys (all the prover saw before the read's seed that it
-    did not choose), and every circuit of at most `work` gates over the gates `eval` that reads the
-    retained bits, the seed and the index: the reads it answers, out of `runs`, number at most
-    `bound space work` (a fraction, numerator first) of them. A probability over executions when `runs`
-    lists keys, seeds and indices uniformly. A `Prop` still to be proved; for a codec and H that `eval`'s
-    gates compute, a bound below one at work below an encode's is a lower bound on circuits for an
-    explicit function. With the codec's permutation and H as idealized primitives the claim is
-    `Ideal.RegionIdeal`, which holds (`Ideal.region_ideal`); Core's gates output one bit and include no
-    such gate, so that statement counts calls, not gates. -/
+/-- **Open: the region for a concrete codec and H.** For every choice of the blocks' data, every
+    `space` bits retained as a function of the keys, and every circuit of at most `work` gates over the
+    gates `eval` that reads the retained bits, the seed and the index: the reads it answers, out of
+    `runs`, number at most the fraction `bound space work` (numerator first) of them. A COUNT over
+    executions when `runs` lists keys, seeds and indices uniformly. A `Prop` still to be proved: a
+    bound below one at work below an encode's is a lower bound on circuits for an explicit function.
+    `headline` is this claim with the codec's permutation and H idealized, where work is counted in
+    calls: Core's gates output one bit and include no such gate. Time is not in either. -/
 def Region {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (S : Scheme) (n width : Nat)
     (runs : List (ReadRun n)) (bound : Nat → Nat → Nat × Nat) : Prop :=
   ∀ (space work : Nat) (data : Fin n → Nat) (retain : (Fin n → Nat) → Fin space → Bool)
@@ -33,14 +35,14 @@ def Region {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bool) → Bo
       (fun r => bitsOf width (S.hash r.2.1 (S.codec.encode (r.1 r.2.2) (data r.2.2)))) work →
     hits runs E * (bound space work).2 ≤ (bound space work).1 * runs.length
 
-/-! Decode calls. -/
+/-! Decode calls: one read, the device answering with the encoding. -/
 
 variable {n q N r : Nat}
 
-/-- **Candidates.** A prover that names, for each retained value and address, at most m candidate
-    words: the reads whose word is among the candidates number at most
-    (n − (e+1))·#memories + (e+1)·N·m^n·(n·q+1)^e. The advice is which candidate is right, for each
-    address. -/
+/-- **Candidates.** A device that names, for each retained value and address, at most m candidate
+    words: the reads whose encoding is among the candidates number at most
+    (n − (e+1))·#memories + (e+1)·N·m^n·(n·q+1)^e. A COUNT over executions (a memory and an address).
+    Idealized: the codec's permutation. -/
 theorem listed (family : List (Fin n → Fin q)) (unique : family.Nodup)
     (held : (Fin n → Fin q) → Fin N) (cand : Fin N → Fin n → List (Fin q)) (m : Nat)
     (short : ∀ k i, (cand k i).length ≤ m) (e : Nat) :
@@ -67,8 +69,8 @@ theorem listed (family : List (Fin n → Fin q)) (unique : family.Nodup)
     have small : (cand (held t.1) t.2).idxOf (t.1 t.2) < m+1 := Nat.lt_of_lt_of_le lt (short _ _)
     simp [predict,pick,small,List.getElem?_eq_getElem lt]
 
-/-- **After the seed, T adaptive calls with one of r answers each.** The prover's next call is a
-    function of the answers so far. -/
+/-- The answers to T adaptive calls, each one of r values: the next call is a function of the answers
+    so far. -/
 def adaptive {Call : Type} (ask : List (Fin r) → Call) (oracle : Call → Fin r) : Nat → List (Fin r)
   | 0 => []
   | T+1 => adaptive ask oracle T ++ [oracle (ask (adaptive ask oracle T))]
@@ -79,12 +81,11 @@ theorem length_adaptive {Call : Type} (ask : List (Fin r) → Call) (oracle : Ca
   | zero => rfl
   | succ T ih => simp [adaptive,ih]
 
-/-- **B and D. Calls after the seed.** After the address the prover makes T adaptive calls, each
-    answered by one of r values, any function `view` of the call and the whole memory, and answers from
-    the retained value and the answers. The reads answered with the block's encoding number at most
+/-- **Calls after the address.** The device makes T adaptive calls, each answered by one of r values,
+    any function of the call and the whole memory, and answers from its retained value and the
+    answers. The reads answered with the encoding number at most
     (n − (e+1))·#memories + (e+1)·N·(r^T)^n·(n·q+1)^e: every call is charged log2 r bits for every
-    block. A count over executions. Hypothesis: the idealized permutation; nothing about the prover
-    beyond the number of calls. -/
+    block. A COUNT over executions. Idealized: the codec's permutation. -/
 theorem called {Call : Type} (family : List (Fin n → Fin q)) (unique : family.Nodup)
     (held : (Fin n → Fin q) → Fin N) (tells : (Fin n → Fin q) → Call → Fin r)
     (ask : Fin N → Fin n → List (Fin r) → Call) (out : Fin N → Fin n → List (Fin r) → Fin q) (T e : Nat) :
@@ -97,7 +98,8 @@ theorem called {Call : Type} (family : List (Fin n → Fin q)) (unique : family.
   simp only [List.contains_eq_mem,List.mem_map,decide_eq_true_eq]
   exact ⟨_,mem_lists _ (length_adaptive ..),by simpa using ok⟩
 
-/-- `decoded`'s inverse with its values: the block's data on its encoding, ρ elsewhere. -/
+/-- The inverse fixed outside the count: the block's data on its encoding, ρ elsewhere. A decode call
+    then tells one bit, whether the word is the encoding (`called` with r = 2). -/
 def offEncoding (d : Fin n → Fin q) (ρ : Fin n → Fin q → Fin q) (E : Fin n → Fin q) (c : Fin n × Fin q) : Fin q :=
   if c.2 = E c.1 then d c.1 else ρ c.1 c.2
 
@@ -117,7 +119,7 @@ theorem trueInverse_eq (d : Fin n → Fin q) (ρ : Fin n → Fin q → Fin q) (h
   · exact (at_ _).symm
   · split <;> rfl
 
-/-- Runs against two oracles that agree on every call of the first are the same. -/
+/-- Calls against two oracles that agree on every call of the first get the same answers. -/
 theorem adaptive_congr {Call : Type} {r : Nat} (ask : List (Fin r) → Call) (A B : Call → Fin r) : ∀ T : Nat,
     (∀ i, i < T → A (ask (adaptive ask A i)) = B (ask (adaptive ask A i))) → adaptive ask A T = adaptive ask B T
   | 0, _ => rfl
@@ -125,14 +127,15 @@ theorem adaptive_congr {Call : Type} {r : Nat} (ask : List (Fin r) → Call) (A 
     have ih := adaptive_congr ask A B T fun i lt => same i (by omega)
     rw [adaptive,adaptive,← ih,same T (by omega)]
 
-/-- The run against `decoded`'s inverse calls a key's hidden word, off the encoding. -/
+/-- The calls against `offEncoding` name a key's hidden word, off the encoding. -/
 def finds (d : Fin n → Fin q) (ρ : Fin n → Fin q → Fin q) (hidden E : Fin n → Fin q)
     (ask : List (Fin q) → Fin n × Fin q) (T : Nat) : Bool :=
   (List.range T).any fun i =>
     let c := ask (adaptive ask (offEncoding d ρ E) i)
     decide (c.2 = hidden c.1 ∧ c.2 ≠ E c.1)
 
-/-- **The two runs are one unless the hidden word is called.** ONE execution; no assumption. -/
+/-- **The true inverse answers as `offEncoding` unless the hidden word is called.** ONE execution; no
+    assumption. -/
 theorem same_unless_found (d : Fin n → Fin q) (ρ : Fin n → Fin q → Fin q) (hidden E : Fin n → Fin q)
     (ask : List (Fin q) → Fin n × Fin q) (T : Nat) (no : finds d ρ hidden E ask T = false) :
     adaptive ask (trueInverse d ρ hidden E) T = adaptive ask (offEncoding d ρ E) T := by
@@ -147,7 +150,7 @@ theorem same_unless_found (d : Fin n → Fin q) (ρ : Fin n → Fin q → Fin q)
   · have : ¬ c.2 = hidden c.1 := fun h => at_ (this h)
     simp [at_,this]
 
-/-- The answers of `decoded`'s inverse, rebuilt from the bits "the word is the encoding". -/
+/-- The answers of `offEncoding`, rebuilt from the bits "the word is the encoding". -/
 def values (d : Fin n → Fin q) (ρ : Fin n → Fin q → Fin q) (ask : List (Fin q) → Fin n × Fin q)
     (bits : List (Fin 2)) : List (Fin q) :=
   bits.foldl (fun got bit => got ++ [if bit = 1 then d (ask got).1 else ρ (ask got).1 (ask got).2]) []
@@ -164,12 +167,12 @@ theorem values_adaptive (d : Fin n → Fin q) (ρ : Fin n → Fin q → Fin q) (
     split <;> simp
 
 /-- **Decodes against the true inverse.** A COUNT over executions: a read (a memory of the family and
-    an address) and the rest ρ of the keys' inverse permutations, out of any list `rests`. The device
-    retains `seen E`, makes t decode calls answered by the true inverse, and answers the read. The
-    reads answered with the block's encoding number at most `decoded`'s count for every ρ, and the
-    executions on which a call of the run against `decoded`'s inverse names the hidden word. The device
-    is a function of the answers alone, not of ρ. Hypothesis: the idealized permutation, in this
-    form: its inverse at key j is ρ_j after exchanging E_j and the hidden word. -/
+    an address) and the rest ρ of the keys' inverse permutations, out of any list. The device retains
+    `held E`, makes t decode calls answered by the true inverse, and answers the read. The reads
+    answered with the encoding number at most `called`'s count at r = 2 for every ρ, and the executions
+    on which a call names the hidden word (`finds`, bounded by `Search`). The device is a function of
+    the answers alone, not of ρ. Idealized: the codec's permutation, its inverse at key j being ρ_j
+    after exchanging E_j and the hidden word. -/
 theorem decoded_true (family : List (Fin n → Fin q)) (unique : family.Nodup) (held : (Fin n → Fin q) → Fin N)
     (ask : Fin N → Fin n → List (Fin q) → Fin n × Fin q) (out : Fin N → Fin n → List (Fin q) → Fin q)
     (d : Fin n → Fin q) (rests : List (Fin n → Fin q → Fin q))
@@ -192,7 +195,7 @@ theorem decoded_true (family : List (Fin n → Fin q)) (unique : family.Nodup) (
       (fun k i bits => out k i (values d ρ (ask k i) bits)) t e
     simpa only [values_adaptive] using this
 
-/-- **The count left open**: a device that makes t decode calls names a key's hidden word on at most
+/-- **Open: the search.** A device that makes t decode calls names a key's hidden word on at most
     `found` of the executions. For `rests` every sequence of n permutations of the q words, each once,
     and `hidden ρ j` the word that ρ_j sends to d j, the bound to prove is
     found · (q − t) ≤ t · (#reads · #rests): each call names the hidden word of its key with probability

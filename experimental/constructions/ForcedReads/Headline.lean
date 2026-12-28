@@ -1,6 +1,10 @@
 import constructions.ForcedReads.Device
 
-/-! HEADER-HEADLINE -/
+/-! The headline: an accepted run forces memory traffic, off a stated share of executions.
+
+    One statement, for any declared events (writes, re-keys, and reads naming blocks in a fixed order).
+    It joins the run on Core's graph (`Sound`, `Device`) to the count over encoded memories (`Count`).
+    Then: when the family has every memory (`family_whole`), and the parameter point (`valley`). -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Verity.PoUS
@@ -48,27 +52,11 @@ variable (held : (Fin R → Fin Q) → Fin (2^space)) (load : (Fin R → Fin Q) 
   (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (reveal : Oracles R Q D → Nat → List Nat) (samples : Nat)
   (events : List Event) (blk : Nat → Nat) (N C O : Nat)
 
-/-- **C. The headline.** An execution is a memory E of the family, the digests v of the blocks'
-    encodings at the pass's R fresh seeds, and the sample coin. The device is any functions: it holds
-    `seen E`, one of 2^space values, when the pass starts; makes t calls in any order, each a load (b
-    bits, any function of the whole memory), a forward call on a part, or H; and sends a digest for
-    every read. The executions that are accepted although the bits loaded are fewer than
-    B − space − b·F − (a·R + c'·e + s) are at most a share (1 − (e+1)/R)^samples + R/D + 2^-s of all:
-    B the credited encodings' bits, less those held, those of forward answers and the slack (a bits a
-    block for the place of its encoding among the words hashed, 2^a > t; c' bits a missed block; s).
-    A count over executions. Hypotheses by kind.
-    Idealized primitives: the codec's permutation (`whole`, the family has 2^B members; error 2^-s),
-    and H a random function at each read's fresh seed (error R/D).
-    Hardware: the device of `Traffic` (it holds `space` bits when the pass starts and learns of the
-    memory only by loads and forward calls); `work`, at most F forward calls fit in a pass.
-    No assumption: the sample (`sampled`, error (1 − (e+1)/R)^samples); the reads not opened are
-    bounded only through it.
-    A `Prop` still to be proved, `join`: on every execution counted, if the run is accepted, every sampled read
-    carries the digest the device sent and that digest is H of the block's encoding. It is what joins
-    the strategy of `Sound` to this device, and holds when the transcript's digests are the device's,
-    read i names block i, and no commitment is opened to two data (`run_fixes_digests`,
-    `same_data_or_collision`). For the credited blocks `whole` is `keyed_whole`; a block whose data
-    is another's encoding is not free (`determined`). -/
+/-- **The device's count.** A COUNT over executions x = ((E, v), coin), for any test `accept` of
+    executions that `join` ties to the device: on every execution it accepts, every sampled read has
+    the right digest. The executions accepted although the device loads fewer than
+    B − space − b·F − (a·R + c'·e + s) bits are at most a share (1 − (e+1)/R)^samples + R/D + 2^-s.
+    `headline` is this count with `accept` the run of Core's graph, where `join` is proved. -/
 theorem device_count (family : List (Fin R → Fin Q)) (unique : family.Nodup) {c' a s B : Nat}
     (samples F e : Nat) (accept : Oracles R Q D × Nat → Bool)
     (join : ∀ x, x.2 < R^samples → accept x = true → ∀ i : Fin R, i.val ∈ uniform samples x.2 R →
@@ -122,7 +110,7 @@ theorem device_count (family : List (Fin R → Fin Q)) (unique : family.Nodup) {
   have first := split (List.range (R^samples)) (fun x : Oracles R Q D × Nat => accept x && decide
     (b * (deviceCalls held load part H0 ask t x.1).countP isLoad < B - space - b*F - (a*R + c'*e + s)))
     low _ rare (family.flatMap fun E => (tables R D).map (Prod.mk E))
-  have hashed := pass_hashed family unique held tells H0 ask out T t e (Nat.pow_pos (by decide)) some
+  have hashed := digests_need_encodings family unique held tells H0 ask out T t e (Nat.pow_pos (by decide)) some
   have small : 2^space * ((2^b)^T * (t+1)^R) * (R*Q+1)^e * 2^s ≤ family.length := by
     have := family_exceeds (N := 2^space * (2^b)^T) (M := t+1) (k := R) (e := e) (s := s)
       (Nat.le_of_eq (by rw [← Nat.pow_mul,← Nat.pow_add] : 2^space * (2^b)^T = 2^(space + b*T))) steps word
@@ -135,7 +123,24 @@ theorem device_count (family : List (Fin R → Fin Q)) (unique : family.Nodup) {
   rw [List.length_range,length_product,length_tables] at first
   exact join_counts first hashed small rfl
 
-/-- **The headline.** A COUNT over executions x = ((E, v), coin). -/
+/-- **The headline.** Declared: the events (any writes, re-keys and reads) and the block `blk r` that
+    read r names, the same on every execution; R reads, of blocks below N. A COUNT over executions
+    x = ((E, v), coin): E r the encoding read r is of, a memory of a family in which reads of one block
+    under one key are of one encoding (`agree`); v the digests of those encodings at the reads' fresh
+    seeds; the sample coin, uniform below R^samples. Each is one run of Core's graph for the events
+    against the strategy the device induces (`induced`). The device is any functions: it holds
+    `held E`, one of 2^space values, when the run starts, makes t calls in any order (loads, forward
+    calls, H) and sends a digest for every read. The executions whose run is accepted with no collision
+    opened, although the device loads fewer than B − space − b·F − (a·R + c'·e + s) bits, are at most
+    a share (1 − (e+1)/R)^samples + R/D + 2^-s of all. B: the bits of the encodings of the distinct
+    (block, key) pairs read; b·F: bits of forward answers; a·R + c'·e + s: the slack. By kind:
+    idealized primitive, the codec's permutation: the family has 2^B members (`members`, which
+    `family_whole` gives), error 2^-s; stacked blocks are not free (`determined`);
+    idealized primitive, H a random function at each read's fresh seed, error R/D;
+    no assumption, the uniform sample, error (1 − (e+1)/R)^samples (`sampled`); a break returned, a
+    collision of the commitment opened (`collides`);
+    hardware: the device learns of the memory only by loads and forward calls (`deviceCalls`), and
+    at most F forward calls fit in the run (`work`). -/
 theorem headline (family : List (Fin R → Fin Q)) (unique : family.Nodup) {c' a s B : Nat} (F e : Nat)
     (reads : events.count .read = R) (inside : ∀ r, r < R → blk r < N) (agree : ∀ E ∈ family, Agrees events blk E)
     (work : ∀ x, (deviceCalls held load part H0 ask t x).countP isForward ≤ F)

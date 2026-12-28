@@ -3,7 +3,11 @@ import security.Proofs.Dataflow
 import security.Definitions.Causality
 import security.Proofs.Finite
 
-/-! What acceptance establishes for any prover, on Core's execution. -/
+/-! What acceptance establishes for any strategy, on Core's execution.
+
+    ONE execution: the run of the graph is its turns one after another, and an accepted run's messages
+    pass the check. Over the executions of one strategy as the coins vary: which messages are fixed
+    before which coin. Then the sample: a COUNT over the sample coin alone. No assumption anywhere. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Rounds Rounds.Execution Verity.Security
@@ -113,7 +117,7 @@ def logAt (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) 
 def transcript (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
   said (logAt S events σ ω (turns events).length)
 
-/-- **An accepted run's messages pass the verifier's check.** One execution, any strategy; no
+/-- **An accepted run's messages pass the verifier's check.** ONE execution, any strategy; no
     assumption. -/
 theorem accepted (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S events σ ω = some [true]) :
@@ -186,7 +190,7 @@ theorem accepts_holds (S : Scheme) (events : List Event) (ms : List (List Nat))
   obtain ⟨r,B,salt,E,at_,checks,-⟩ := opened_checks S v.reads _ _ opens t mem
   exact ⟨r,B,salt,at_,((r.checks_iff S B salt E).mp checks).1⟩
 
-/-- **Two openings of a read hold the same data, or are a collision of the commitment.** One execution;
+/-- **Two openings of a read hold the same data, or are a collision of the commitment.** ONE execution;
     the break is returned. -/
 theorem same_data_or_collision (S : Scheme) (r : Read) (B salt B' salt' : Nat) (a : r.Holds S B salt)
     (b : r.Holds S B' salt') : B = B' ∨ (B ≠ B' ∧ S.commit B salt = S.commit B' salt') := by
@@ -304,7 +308,7 @@ theorem credited_commitment_before_key (S : Scheme) (es : Timed) (sorted : es.Pa
   obtain ⟨a,b,ab,ha,hb⟩ := write_before_key sorted dx ky (data_before_keys r1 le x credited y mem d k dx ky)
   exact ⟨a,b,ha,hb,commitment_before_later_coins S _ σ a b x ab (by simp [List.getElem?_map,ha])⟩
 
-/-! Q1. A read alone. -/
+/-! A read alone. -/
 
 /-- **A digest fixed before the read's seed passes for few seeds.** Everything else in a read's
     relation is fixed before its seed (`fixed_before`), so for a digest that is too, the relation holds
@@ -348,9 +352,9 @@ theorem count_not {A : Type} (p : A → Bool) : ∀ l : List A,
   | nil => rfl
   | cons x l ih => simp only [List.countP_cons,List.length_cons]; cases p x <;> simp <;> omega
 
-/-- **B. A sample misses e + 1 failing reads on few coins.** If more than e of n reads fail, the coins
+/-- **A sample misses e + 1 failing reads on few coins.** If more than e of n reads fail, the coins
     whose t sampled reads all pass number at most (n − (e+1))^t of the n^t: a share at most
-    (1 − (e+1)/n)^t. A count over the sample coin; no assumption. -/
+    (1 − (e+1)/n)^t. A COUNT over the sample coin; no assumption. -/
 theorem sampled (n : Nat) (bad : Nat → Bool) (e : Nat) (many : e < (List.range n).countP bad) :
     ∀ t : Nat, (List.range (n^t)).countP (fun coin => (uniform t coin n).all fun i => !bad i) ≤ (n-(e+1))^t
   | 0 => by simp [uniform]
@@ -379,11 +383,11 @@ theorem view_append (rest : List (List Nat)) (events : List Event) (ms : List (L
       | some σ => simpa [view,hc,hk] using ih c σ (by simpa [hc,hk] using parsed)
   | case5 => simp at parsed
 
-/-- **B, on the verifier's check.** The events' messages ms are fixed before the sample coin
+/-- **The sample, on the verifier's check.** The events' messages ms are fixed before the sample coin
     (`fixed_before`, for any strategy). If more than e of their n reads have no opening under which the
     read's relation holds, the check passes, for some openings sent after the coin, on at most
     (n − (e+1))^t of the n^t sample coins. The reads the coin does not pick are bounded through this
-    count and nothing else. A count over the sample coin; no assumption. The coin is a number below
+    count and nothing else. A COUNT over the sample coin; no assumption. The coin is a number below
     n^t; the graph's coin turn carries it when its width (`Widths.coin`) holds n^t. -/
 theorem sample_catches (S : Scheme) (t : Nat) (sample : S.sample = uniform t) (events : List Event)
     (ms : List (List Nat)) (v : View) (parsed : view events ms {} = some (v,[])) (e : Nat)

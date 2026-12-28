@@ -1,6 +1,7 @@
-/-! A codec: an encoding of a block under a seed, a bijection that decoding inverts, and a toy Sloth
-    for runs. A block is one word here. A block of k bits is a sequence of words, each encoded under the
-    block's key and its position; recomputing part of a block is then recomputing some of its words. -/
+/-! A codec: an encoding of a block under a seed, a bijection that decoding inverts. A block is one
+    word here; a block of k bits is a sequence of words, each encoded under the block's key and its
+    position. With it: a toy Sloth for runs, a variant whose seed enters last (why it must enter
+    first), and what "separates keys" means of a codec. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 
@@ -130,7 +131,7 @@ def Toy.late (r : Nat) : Codec Nat Nat Nat where
 /-- **Why the seed must enter first.** With the seed last, all the work of an encode is on a word that
     does not depend on the key: a prover whose blocks hold the same data does that work once, holds the
     one word, and gets any block's encoding under any key by one addition. In `Toy.sloth` the roots are
-    of a word the key has already masked. One execution; no assumption. -/
+    of a word the key has already masked. ONE execution; no assumption. -/
 theorem Toy.late_shares_work (r B : Nat) : ∃ word : Nat, ∀ σ,
     (Toy.late r).encode σ B = B / Toy.p * Toy.p + (word + σ) % Toy.p :=
   ⟨Toy.iter Toy.root r (B % Toy.p),fun _ => rfl⟩

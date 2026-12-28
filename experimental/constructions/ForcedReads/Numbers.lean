@@ -95,15 +95,13 @@ end Verity.ForcedReads.Numbers
 
 namespace Verity.ForcedReads
 
-/-! The cost model as a bound: what a period of the protocol forces, from Credit and Expiry.
+/-! The cost model as a bound: what a period of the protocol forces.
 
-    Quantities, per pass over memory of n blocks: `traffic` blocks loaded from memory, `encodes` blocks
-    loaded by encoding, `young` blocks not credited, c the chip's capacity. Times: T a pass, E an encode
-    of all memory at full compute, P the key expiry period, L the lifetime of dynamic data.
+    Per pass over memory of n blocks of K bits, `young` of them not credited. Times: T a pass, E an
+    encode of all memory at full compute, P the key expiry period, L the lifetime of dynamic data. Not
+    covered: reads of young blocks, which carry no claim, and the honest prover's own overhead, which
+    is no security quantity. -/
 
-    Not covered: reads of young blocks, which carry no claim; the honest prover's own overhead, which
-    is no security quantity; and the chip's capacity only as the term c below, so the bound degrades
-    by c/n. -/
 /-- The distinct entries of a sequence. -/
 def distinct : List Nat → List Nat
   | [] => []
@@ -195,17 +193,15 @@ theorem keys_expire_needs_period {es : Timed} {P T t : Nat} (r1 : KeysExpire es 
       work * (distinct (blocks es)).length) (budget : work * b ≤ a * P) : E * b ≤ a * P :=
   period_at_least _ _ work E P a b pos (rekeys_of_keys_expire r1 le written) cost budget
 
-/-- **The period statement with the permutation idealized and no model of the chip**, in bits. Memory
-    of n blocks of K bits, `young` of them not credited. A pass over the m credited blocks answers all
-    but e of them; off the share 2^-s of `Ideal.pass_traffic` that is `short`: their bits are below
-    the bits the device held, those loaded, those of forward answers and the slack c'·e + s. Then the
-    bits not loaded are at most space + forward + young·K + slack, with forward/(n·K) ≤ β·T/E and
-    young/n ≤ s·y; `Numbers.valleys` at n·K, `forward` and young·K gives the values. By kind: `short`
-    is the idealized permutation with the device of `Traffic`, a hardware hypothesis (it holds `space`
-    bits when the pass starts and learns of the memory only by loads and forward calls); `cost` defines
-    E, the work of forward calls for all memory; `budget` is the compute share; `dynamic` the
-    workload's. A count over executions through `short`. -/
-theorem period_ideal (n m young K space loaded forward slack work E T a b sa sb ya yb : Nat)
+/-- **What a period forces**, in bits. Memory of n blocks of K bits, `young` of them not credited; a
+    pass over the m credited blocks. `short` is what `headline` gives off its share of executions: the
+    credited blocks' bits are below those the device held, those loaded, those of forward answers and
+    the slack. Then the bits not loaded are at most space + forward + young·K + slack, with
+    forward/(n·K) ≤ β·T/E and young/n ≤ s·y (`valleys` gives the values). ONE execution, arithmetic. By
+    kind: `short` carries the headline's hypotheses; `cost` defines E, the work of forward calls for
+    all memory; `budget` is the cheater's compute share, a hardware hypothesis; `dynamic` is the
+    workload's declared dynamic share s = sa/sb and young share y = ya/yb. -/
+theorem period_forces (n m young K space loaded forward slack work E T a b sa sb ya yb : Nat)
     (credited : m + young = n) (short : m * K < space + loaded + forward + slack)
     (cost : forward * E ≤ work * (n * K)) (budget : work * b ≤ a * T)
     (dynamic : young * sb * yb ≤ sa * ya * n) :
@@ -261,13 +257,12 @@ theorem valleys (n encodes young : Nat) (pos : 0 < n) :
 end Numbers
 
 set_option maxRecDepth 100000 in
-/-- **D. The 5-minute valley, the bits.** On an execution off that share: with an encode of all
+/-- **The 5-minute valley, in bits.** On an execution off the share of `valley`: with an encode of all
     memory taking 4.5 s and a pass 67 ms (the forward answers' bits b·F are at most the share 67/4500
     of memory's), a re-key period of 18 s and a quarter of memory dynamic with lifetime 5 minutes (the
     young blocks, not credited, at most 1/4 · 18/300 of all), the bits of memory not loaded are at most
-    `space` and 3.05% of memory, the slack included: the value of `Numbers.valleys` at this point, as
-    the headline gives it. ONE execution; arithmetic. `work` is the compute share β = 1 with the cost
-    of forward calls, a hardware hypothesis; `dynamic` is the workload's. No codec with a 4.5 s encode
+    `space` and 3.05% of memory, the slack included: the value of `Numbers.valleys` at this point.
+    ONE execution; arithmetic. `work` is the compute share β = 1 with the cost of forward calls, a hardware hypothesis; `dynamic` is the workload's. No codec with a 4.5 s encode
     exists; `codec_32_seconds_bits` is the same statement for the one that does. -/
 theorem valley_bits (m young space loaded forward : Nat) (credited : m + young = 3 * 2^20)
     (forced : m*2^18 - space - forward - (40*m + (22+2^18+1)*767 + 128) ≤ loaded)
