@@ -5,7 +5,7 @@ import constructions.Spot.Sound
 import constructions.Spot.Circuit
 import constructions.Spot.Core
 import constructions.Spot.Instance
-import constructions.Spot.Open
+import constructions.Spot.Calls
 
 /-! # SPOT over a sequence of stages
 
