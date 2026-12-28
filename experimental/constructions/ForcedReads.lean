@@ -1,6 +1,8 @@
 import constructions.ForcedReads.Instance
 import constructions.ForcedReads.Numbers
+import constructions.ForcedReads.Earlier
 import constructions.ForcedReads.Open
+import constructions.ForcedReads.Runs
 import constructions.ForcedReads.Valley
 import constructions.ForcedReads.Writers
 
@@ -11,7 +13,7 @@ E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s
 The run is P passes, each closed by its own sample coin, which opens some of its reads; P, each pass's
 events and the widths are declared. The audit wants traffic in every pass. Order: Codec, Protocol, Honest,
 Expiry, Sound, Count, Staged, Encoding, Scripted, Device, Rules, Seeds, Join, Writers, Passes, Headline,
-Valley, Numbers, Instance, Open.
+Runs, Earlier, Valley, Numbers, Instance, Open.
 
 ## (i) What is fixed before what
 
@@ -53,7 +55,8 @@ a = log2 of the steps a pass; #opens: the pairs decoded; K·e: the reads missed.
   by a function fixed outside the count; error (R+1)·2^-s a pass; argued: the rest tells no more (iii.2);
 - idealized primitive, H a random function: R/D for its digests (`digests_need_encodings`) and
   R·P·(2^a + R)/Z for its seeds (`early_rare`, `clash_rare`, `reused_rare`), a pass; off them a device's
-  answers are the verifier's H but at an earlier pass's read's seed (`answers_are_hashRun`; iii.1);
+  answers are the verifier's H but at an earlier pass's read's seed (`answers_are_hashRun`, its seed
+  hypothesis no call before: `later_of_calledBefore`; iii.1);
 - no assumption, the sample of t reads, error (1 − (e+1)/R)^t·(1 + R^t/coins) a pass (`sampled_any`),
   the only bound on a read not opened. A break returned: a collision opened (`opensCollision`);
 - on the data (`fixed`): in each pass, a decode of a pair of `opens` returns the same over the family.
@@ -62,8 +65,8 @@ that opens no collision and whose seeds are distinct and no earlier read's, ever
 the pass's device's digest, H of the encoding the read is of. So a short run has a short pass
 (`run_short`), counted given all before it (`pass`, `passes_count`). Any strategy: an opened read
 carries H(seed, Encode(key, B)) for data B its commitment opens to (`passes_fix_digests`).
-THE RULES give `whole` and `fixed` (`under_rules`): under both rules and `Causal` (in a run, `Hardware`
-of each pass's device: `run_causal`), for the family of memories given the words under keys no longer
+THE RULES give `whole` and `fixed` (`under_rules`): under both rules and `Causal` (for every history,
+`Hardware` of each pass's device and the run's writer: `history_causal`), for the family of memories given the words under keys no longer
 in use, the credited pairs being in use and the decoded pairs of credited blocks; every word under a
 key in use is counted. The `space` bits carried into a pass may vary with every word under a key
 drawn before it, in use or not: no rule on what is carried across a pass is needed. Without a rule
@@ -82,9 +85,10 @@ most `space` + 3.05% of memory at K = 2^18, E = 4.5 s, period 18 s (`valley_bits
 
 A developer declares P and the events; the memory audit credits, each pass, K·(credited pairs read) −
 space − b·F − slack bits of traffic (`period_forces`, `Numbers.valleys`). Open:
-1. `OtherSeeds`: at an earlier read's seed a device is answered by H0; the run's H would tell it
-   whether a guessed word is that read's encoding. Covered only as a load, b bits a query: argued,
-   not proved (the simulation to prove is stated in `Open`).
+1. `OtherSeeds`: at an earlier read's seed the count's device is answered by H0. Proved: such a call
+   costs one load of b bits: `charged`, a device the headline counts, takes the steps of a device
+   answered there by the run's H, with one load per such call (`charged_run`, `charged_answer`; ONE
+   execution). Open: that its answers are then `hashRun` of the run with `charged` in pass p.
 2. Decode. (a) `YoungDecodes`: a decode of a block not yet credited is a load here, K bits charged; to
    prove, for data that is a word: it pays for itself. (b) `Search`: t decode calls name a key's hidden
    word on a share at most t/(q − t) (`decoded_true`), for the true inverse.
