@@ -36,37 +36,55 @@ private theorem filterMap_same {α β : Type} {f g : α → Option β} : ∀ {l 
   | e :: l, h => by
     rw [List.filterMap_cons,List.filterMap_cons,h e (by simp),filterMap_same fun e mem => h e (by simp [mem])]
 
-theorem earlier_concat {turns pre post : List Turn} {t : Turn} (split : turns = pre ++ t :: post)
-    {ms : List Rounds.Message} (len : ms.length = pre.length) (m : Rounds.Message) :
-    earlier turns (ms ++ [m]) = earlier turns ms ++ own ms t := by
-  have front : pre.zipIdx.filterMap (slot (ms ++ [m])) = pre.zipIdx.filterMap (slot ms) := by
+theorem slots_concat (start : Nat) {turns pre post : List Turn} {t : Turn} (split : turns = pre ++ t :: post)
+    {ms : List Rounds.Message} (len : ms.length = start + pre.length) (m : Rounds.Message) :
+    (turns.zipIdx start).filterMap (slot (ms ++ [m])) = (turns.zipIdx start).filterMap (slot ms) ++ own ms t := by
+  have front : (pre.zipIdx start).filterMap (slot (ms ++ [m])) = (pre.zipIdx start).filterMap (slot ms) := by
     apply filterMap_same
     rintro ⟨u,j⟩ mem
-    have lt : j < pre.length := by simpa using List.snd_lt_add_of_mem_zipIdx mem
+    have lt : j < start + pre.length := by
+      have := List.snd_lt_add_of_mem_zipIdx mem
+      omega
     cases u with
     | coins => rfl
     | reply =>
       have a : j < (ms ++ [m]).length := by simp; omega
       have b : j < ms.length := by omega
       simp only [slot,a,b,ite_true,List.take_append_of_le_length (Nat.le_of_lt b)]
-  have back : ∀ ys : List Rounds.Message, ys.length ≤ pre.length + 1 →
-      (post.zipIdx (0 + pre.length + 1)).filterMap (slot ys) = [] := by
+  have back : ∀ ys : List Rounds.Message, ys.length ≤ start + pre.length + 1 →
+      (post.zipIdx (start + pre.length + 1)).filterMap (slot ys) = [] := by
     intro ys short
     apply List.filterMap_eq_nil_iff.mpr
     rintro ⟨u,j⟩ mem
-    have le : 0 + pre.length + 1 ≤ j := List.le_snd_of_mem_zipIdx mem
+    have le : start + pre.length + 1 ≤ j := List.le_snd_of_mem_zipIdx mem
     cases u with
     | coins => rfl
     | reply =>
       have a : ¬ j < ys.length := by omega
       simp only [slot,a,ite_false]
-  unfold earlier
   rw [split]
   simp only [List.zipIdx_append,List.zipIdx_cons,List.filterMap_append,List.filterMap_cons,front,
     back (ms ++ [m]) (by simp [len]),back ms (by omega)]
   cases t with
   | coins => simp [slot,own]
   | reply => simp [slot,own,len]
+
+theorem earlier_concat {turns pre post : List Turn} {t : Turn} (split : turns = pre ++ t :: post)
+    {ms : List Rounds.Message} (len : ms.length = pre.length) (m : Rounds.Message) :
+    earlier turns (ms ++ [m]) = earlier turns ms ++ own ms t :=
+  slots_concat 0 split (by simpa using len) m
+
+/-- No turn at `start` or later is below a length of at most `start`. -/
+theorem slots_short (start : Nat) (turns : List Turn) {xs : List Rounds.Message} (short : xs.length ≤ start) :
+    (turns.zipIdx start).filterMap (slot xs) = [] := by
+  apply List.filterMap_eq_nil_iff.mpr
+  rintro ⟨u,j⟩ mem
+  have le : start ≤ j := List.le_snd_of_mem_zipIdx mem
+  cases u with
+  | coins => rfl
+  | reply =>
+    have a : ¬ j < xs.length := by omega
+    simp only [slot,a,ite_false]
 
 /-- A wire by its number, absent outside the scope. -/
 def look {k : Nat} (m : Fin k → Option Rounds.Message) (j : Nat) : Option Rounds.Message :=
@@ -135,14 +153,16 @@ theorem look_wired {k : Nat} {S : Type} (w : Fin k → S) (x : S → Option Roun
   · simp [look,wired]
 
 /-- Each delivery to the prover in the log comes after exactly the
-    deliveries `earlier` names for it. -/
-def Good (turns : List Turn) (h : Log) : Prop :=
+    deliveries `E` names for it. -/
+def Good (E : List Rounds.Message → List (List Rounds.Message)) (h : Log) : Prop :=
   ∀ (h' : Log) (i : Nat) (xs : List Rounds.Message) (y : Option Rounds.Message),
-    h' ++ [.turn i "prover" (some xs) y] <+: h → delivered "prover" h' = earlier turns xs
+    h' ++ [.turn i "prover" (some xs) y] <+: h → delivered "prover" h' = E xs
 
-theorem Good.push {turns : List Turn} {h : Log} (ok : Good turns h) (e : Delivery)
-    (new : ∀ i xs y, e = .turn i "prover" (some xs) y → delivered "prover" h = earlier turns xs) :
-    Good turns (h ++ [e]) := by
+variable {E : List Rounds.Message → List (List Rounds.Message)}
+
+theorem Good.push {h : Log} (ok : Good E h) (e : Delivery)
+    (new : ∀ i xs y, e = .turn i "prover" (some xs) y → delivered "prover" h = E xs) :
+    Good E (h ++ [e]) := by
   intro h' i xs y pre
   rcases List.prefix_concat_iff.mp pre with eq | inside
   · obtain ⟨rfl,one⟩ := List.append_inj' eq rfl
@@ -150,16 +170,19 @@ theorem Good.push {turns : List Turn} {h : Log} (ok : Good turns h) (e : Deliver
   · exact ok h' i xs y inside
 
 /-- When every wire so far is present, the log has delivered to the
-    prover what `earlier` names for those messages. -/
-def Linked (turns : List Turn) {k : Nat} (m : Fin k → Option Rounds.Message) (h : Log) : Prop :=
-  ∀ ms : List Rounds.Message, (List.range k).map (look m) = ms.map some → delivered "prover" h = earlier turns ms
+    prover what `E` names for those messages. -/
+def Linked (E : List Rounds.Message → List (List Rounds.Message)) {k : Nat} (m : Fin k → Option Rounds.Message)
+    (h : Log) : Prop :=
+  ∀ ms : List Rounds.Message, (List.range k).map (look m) = ms.map some → delivered "prover" h = E ms
 
-theorem Linked.next {turns pre post : List Turn} {t : Turn} (split : turns = pre ++ t :: post) {k : Nat}
-    (at_ : pre.length = k) {S : Type} {w : Fin k → S} {x : S → Option Rounds.Message} {h : Log}
-    (link : Linked turns (x ∘ w) h) (y : Option Rounds.Message) (e : Delivery)
+/-- One more wire: `add` is what its turn delivers to the prover. -/
+theorem Linked.next {k : Nat} {S : Type} {w : Fin k → S} {x : S → Option Rounds.Message} {h : Log}
+    (link : Linked E (x ∘ w) h) (y : Option Rounds.Message) (e : Delivery)
+    (add : List Rounds.Message → List (List Rounds.Message))
+    (concat : ∀ (ms : List Rounds.Message) (mv : Rounds.Message), ms.length = k → E (ms ++ [mv]) = E ms ++ add ms)
     (grow : ∀ ms : List Rounds.Message, (List.range k).map (look (x ∘ w)) = ms.map some → y.isSome →
-      delivered "prover" (h ++ [e]) = delivered "prover" h ++ own ms t) :
-    Linked turns ((Sum.elim x fun _ => y) ∘ wired w) (h ++ [e]) := by
+      delivered "prover" (h ++ [e]) = delivered "prover" h ++ add ms) :
+    Linked E ((Sum.elim x fun _ => y) ∘ wired w) (h ++ [e]) := by
   intro all eq
   rw [look_wired] at eq
   rcases List.eq_nil_or_concat all with rfl | ⟨ms,mv,rfl⟩
@@ -168,10 +191,10 @@ theorem Linked.next {turns pre post : List Turn} {t : Turn} (split : turns = pre
     rw [List.map_append] at eq
     obtain ⟨front,last⟩ := List.append_inj' eq rfl
     have some_ : y = some mv := by simpa using last
-    have len : ms.length = pre.length := by
+    have len : ms.length = k := by
       have := congrArg List.length front
       simp at this; omega
-    rw [grow ms front (by simp [some_]),link ms front,earlier_concat split len mv]
+    rw [grow ms front (by simp [some_]),link ms front,concat ms mv len]
 
 theorem delivered_other {p q : Party} (other : q ≠ p) (i : Nat) (args : Option (List Rounds.Message))
     (y : Option Rounds.Message) : delivered p [.turn i q args y] = [] := by
@@ -182,11 +205,17 @@ theorem earlier_nil (turns : List Turn) : earlier turns [] = [] := by
   rintro ⟨u,j⟩ -
   cases u <;> simp [slot]
 
-/-- Along the session, the log keeps `Good`. -/
-theorem play_good (turns : List Turn) (check : List Rounds.Message → Bool) (a : Answers Ask) :
-    ∀ (ts : List Turn) (i : Nat) {S : Type} (w : Fin (0+i) → S) (x : S → Option Rounds.Message) (h0 : Log)
-      (pre : List Turn), turns = pre ++ ts → pre.length = 0+i → Good turns h0 → Linked turns (x ∘ w) h0 →
-      Good turns ((play a (turnsWired [] 0 (fun _ h => nomatch h) check i w ts) x).run h0).2
+/-- Along Flock's turns from position `start`, where each reply reads
+    every earlier message, the log keeps `Good`: `E` gains a reply's
+    arguments and nothing at a coin turn. -/
+theorem play_good (turns : List Turn) (check : List Rounds.Message → Bool) (a : Answers Ask) (seen : List Nat)
+    (start : Nat) (earlier : ∀ j ∈ seen, j < start)
+    (reads : ∀ i, Turn.reads seen start i .reply = List.range (start+i))
+    (concat : ∀ (pre post : List Turn) (t : Turn) (ms : List Rounds.Message) (mv : Rounds.Message),
+      turns = pre ++ t :: post → ms.length = start + pre.length → E (ms ++ [mv]) = E ms ++ own ms t) :
+    ∀ (ts : List Turn) (i : Nat) {S : Type} (w : Fin (start+i) → S) (x : S → Option Rounds.Message) (h0 : Log)
+      (pre : List Turn), turns = pre ++ ts → pre.length = i → Good E h0 → Linked E (x ∘ w) h0 →
+      Good E ((play a (turnsWired seen start earlier check i w ts) x).run h0).2
   | [], i, S, w, x, h0, pre, _, _, good, _ => by
     unfold turnsWired
     rw [play_readWired]
@@ -197,8 +226,8 @@ theorem play_good (turns : List Turn) (check : List Rounds.Message → Bool) (a 
   | t :: ts, i, S, w, x, h0, pre, split, at_, good, link => by
     unfold turnsWired
     rw [play_readWired]
-    have reads : Turn.reads [] 0 i .reply = List.range (0+i) := by simp [Turn.reads,List.range_eq_range']
-    refine play_good turns check a ts (i+1) (wired w) _ _ (pre ++ [t]) (by simp [split]) (by simp [at_]) ?_ ?_
+    refine play_good turns check a seen start earlier reads concat ts (i+1) (wired w) _ _ (pre ++ [t])
+      (by simp [split]) (by simp [at_]) ?_ ?_
     · cases t with
       | reply =>
         refine good.push _ fun _ xs _ eq => ?_
@@ -210,10 +239,11 @@ theorem play_good (turns : List Turn) (check : List Rounds.Message → Bool) (a 
         injection eq with _ party
         have other : ("verifier" : Party) = "prover" := party
         exact absurd other (by decide)
-    · refine link.next split at_ _ _ fun ms present _ => ?_
+    · refine link.next _ _ (fun ms => own ms t)
+        (fun ms mv len => concat pre ts t ms mv split (by rw [len,at_])) fun ms present _ => ?_
       cases t with
       | reply =>
-        have args : ((Turn.reads [] 0 i .reply).map (look (x ∘ w))).mapM id = some ms := by
+        have args : ((Turn.reads seen start i .reply).map (look (x ∘ w))).mapM id = some ms := by
           rw [reads]; exact mapM_id_some.mpr present
         rw [Strategy.delivered_append,args]
         simp [delivered,own,Turn.action]
@@ -228,13 +258,42 @@ theorem play_good (turns : List Turn) (check : List Rounds.Message → Bool) (a 
     after exactly the deliveries `earlier turns xs`, in Core's run of
     any reply table. -/
 theorem graphOf_good (turns : List Turn) (check : List Rounds.Message → Bool) (a : Answers Ask)
-    (x : Fin 0 → Option Rounds.Message) : Good turns ((play a (graphOf turns check) x).run []).2 :=
-  play_good turns check a turns 0 (fun j => j) x [] [] rfl rfl
+    (x : Fin 0 → Option Rounds.Message) : Good (earlier turns) ((play a (graphOf turns check) x).run []).2 :=
+  play_good turns check a [] 0 (fun _ h => nomatch h) (fun i => by simp [Turn.reads,List.range_eq_range'])
+    (fun pre post t ms mv split len => earlier_concat split (by simpa using len) mv)
+    turns 0 (fun j => j) x [] [] rfl rfl
     (fun h' _ _ _ pre => by simp at pre)
     (fun ms eq => by
       have : ms = [] := by simpa using eq.symm
       subst this
       simp [delivered,earlier_nil])
+
+/-- Where every run of a graph keeps `Good E`, the run of any strategy is
+    the run of the prover that answers from its turn's arguments, with
+    `E` naming what it was delivered before. -/
+theorem strategy_of_good {X Y : Type} (g : Dataflow (Action Ask) WireFn X Y) (x : X → Option Rounds.Message)
+    (good : ∀ a : Answers Ask, Good E ((play a g x).run []).2) (σ : Strategy) (input : Nat → Provider Ask Id) :
+    (σ.play "prover" input g x).run [] =
+      ((Strategy.last fun xs => σ (E xs ++ [xs])).play "prover" input g x).run [] := by
+  rw [← Strategy.play_answers σ]
+  refine play_eq_strategy (σ.answers "prover" input g x) (Strategy.last fun xs => σ (E xs ++ [xs])) g x
+    fun h i xs y inside => ?_
+  have before := good _ h i xs y inside
+  change (σ.answers "prover" input g x).reply (nextTurn h "prover") =
+    Strategy.last (fun xs => σ (E xs ++ [xs])) (delivered "prover" h ++ [xs])
+  rw [Strategy.play_answers] at inside
+  obtain ⟨t,eq⟩ := inside
+  change h ++ [Delivery.turn i "prover" (some xs) y] ++ t = _ at eq
+  have one : delivered "prover" [.turn i "prover" (some xs) y] = [xs] := by simp [delivered]
+  have took : (delivered "prover" ((σ.play "prover" input g x).run []).2).take
+      (nextTurn h "prover" + 1) = delivered "prover" h ++ [xs] := by
+    rw [← eq,Strategy.delivered_append,Strategy.delivered_append,one,
+      List.take_append_of_le_length (by simp [length_delivered])]
+    exact List.take_of_length_le (by simp [length_delivered])
+  rw [Strategy.answers_reply]
+  simp only [took]
+  have len : (E xs).length = nextTurn h "prover" := by rw [← before,length_delivered]
+  simp [Strategy.last,before,len]
 
 /-- **A prover that remembers everything is one that answers from its
     turn's arguments.** In Flock's session the run of any strategy is the
@@ -243,25 +302,122 @@ theorem graphOf_good (turns : List Turn) (check : List Rounds.Message → Bool) 
 theorem graphOf_strategy (turns : List Turn) (check : List Rounds.Message → Bool) (σ : Strategy)
     (input : Nat → Provider Ask Id) (x : Fin 0 → Option Rounds.Message) :
     (σ.play "prover" input (graphOf turns check) x).run [] =
-      ((Strategy.last (remembered turns σ)).play "prover" input (graphOf turns check) x).run [] := by
-  rw [← Strategy.play_answers σ]
-  refine play_eq_strategy (σ.answers "prover" input (graphOf turns check) x) (Strategy.last (remembered turns σ))
-    (graphOf turns check) x fun h i xs y inside => ?_
-  have before := graphOf_good turns check _ x h i xs y inside
-  change (σ.answers "prover" input (graphOf turns check) x).reply (nextTurn h "prover") =
-    Strategy.last (remembered turns σ) (delivered "prover" h ++ [xs])
-  rw [Strategy.play_answers] at inside
-  obtain ⟨t,eq⟩ := inside
-  change h ++ [Delivery.turn i "prover" (some xs) y] ++ t = _ at eq
-  have one : delivered "prover" [.turn i "prover" (some xs) y] = [xs] := by simp [delivered]
-  have took : (delivered "prover" ((σ.play "prover" input (graphOf turns check) x).run []).2).take
-      (nextTurn h "prover" + 1) = delivered "prover" h ++ [xs] := by
-    rw [← eq,Strategy.delivered_append,Strategy.delivered_append,one,
-      List.take_append_of_le_length (by simp [length_delivered])]
-    exact List.take_of_length_le (by simp [length_delivered])
-  rw [Strategy.answers_reply]
-  simp only [took]
-  have len : (earlier turns xs).length = nextTurn h "prover" := by rw [← before,length_delivered]
-  simp [Strategy.last,remembered,before,len]
+      ((Strategy.last (remembered turns σ)).play "prover" input (graphOf turns check) x).run [] :=
+  strategy_of_good _ x (fun a => graphOf_good turns check a x) σ input
+
+/-! Two stages: the prover's commitment, a challenge, its second
+    commitment that reads the challenge, a second challenge, then Flock's
+    turns, whose replies read all four and every earlier turn. -/
+
+/-- The graph of two stages around Flock's turns, each wire named once. -/
+def twoStage (a0 : Action Ask 0) (a1 a2 a3 : Action Ask 1) (turns : List Turn) (check : List Rounds.Message → Bool) :
+    Graph Ask 0 :=
+  let w : Fin 0 → Fin 0 := fun j => j
+  readWired [] (fun _ h => nomatch h) a0 w <|
+  readWired [0] (fun _ h => by simp at h; omega) a1 (wired w) <|
+  readWired [1] (fun _ h => by simp at h; omega) a2 (wired (wired w)) <|
+  readWired [2] (fun _ h => by simp at h; omega) a3 (wired (wired (wired w))) <|
+  turnsWired [0,1,2,3] 4 (fun a h => by simp at h; omega) check 0 (wired (wired (wired (wired w)))) turns
+
+/-- What the prover was delivered before the turn that is delivered `xs`
+    in a two-stage session: nothing at its first commitment, the empty
+    delivery at its second, then that, the first challenge and Flock's
+    earlier deliveries. -/
+def earlierTwo (turns : List Turn) (xs : List Rounds.Message) : List (List Rounds.Message) :=
+  (if 0 < xs.length then [[]] else []) ++ (if 2 < xs.length then [(xs.take 2).drop 1] else []) ++
+    (turns.zipIdx 4).filterMap (slot xs)
+
+/-- The prover `σ` as a function of its turn's arguments in a two-stage
+    session. -/
+def rememberedTwo (turns : List Turn) (σ : Strategy) (xs : List Rounds.Message) : Option Rounds.Message :=
+  σ (earlierTwo turns xs ++ [xs])
+
+theorem twoStage_good {a0 : Action Ask 0} {a1 a2 a3 : Action Ask 1} (p0 : a0.party = "prover")
+    (p1 : a1.party = "verifier") (p2 : a2.party = "prover") (p3 : a3.party = "verifier") (turns : List Turn)
+    (check : List Rounds.Message → Bool) (a : Answers Ask) (x : Fin 0 → Option Rounds.Message) :
+    Good (earlierTwo turns) ((play a (twoStage a0 a1 a2 a3 turns check) x).run []).2 := by
+  unfold twoStage
+  simp only [play_readWired]
+  have verifier : ("verifier" : Party) ≠ "prover" := by decide
+  have short : ∀ {xs : List Rounds.Message}, xs.length ≤ 4 → (turns.zipIdx 4).filterMap (slot xs) = [] :=
+    fun le => slots_short 4 turns le
+  refine play_good turns check a [0,1,2,3] 4 _ (fun i => by
+      simp only [Turn.reads,List.range_eq_range']; rw [← List.range'_append_1]; rfl)
+    (fun pre post t ms mv split len => ?_) turns 0 _ _ _ [] rfl rfl ?_ ?_
+  · have four : 4 ≤ ms.length := by omega
+    have two : (List.take 2 (ms ++ [mv])).drop 1 = (List.take 2 ms).drop 1 := by
+      rw [List.take_append_of_le_length (by omega)]
+    simp only [earlierTwo,slots_concat 4 split len mv,two,List.length_append,List.length_singleton,
+      show 0 < ms.length + 1 from by omega,show 2 < ms.length + 1 from by omega,show 0 < ms.length from by omega,
+      show 2 < ms.length from by omega,ite_true,List.append_assoc]
+  · refine Good.push (Good.push (Good.push (Good.push (fun h' _ _ _ pre => by simp at pre) _ ?_) _ ?_) _ ?_) _ ?_
+    · intro i xs y eq
+      injection eq with _ _ args
+      have : xs = [] := by simpa using args.symm
+      subst this
+      simp [delivered,earlierTwo,short]
+    · intro i xs y eq
+      injection eq with _ party
+      exact absurd (p1.symm.trans party) verifier
+    · intro i xs y eq
+      injection eq with _ _ args
+      have one : xs.length = 1 := by
+        have := congrArg List.length (mapM_id_some.mp args)
+        simpa using this.symm
+      rw [Strategy.delivered_append,p1,delivered_other verifier,p0]
+      simp [delivered,earlierTwo,short,one]
+    · intro i xs y eq
+      injection eq with _ party
+      exact absurd (p3.symm.trans party) verifier
+  · refine Linked.next (Linked.next (Linked.next (Linked.next (h := []) ?_ _ _ (fun _ => [[]]) ?_ ?_) _ _
+      (fun _ => []) ?_ ?_) _ _ (fun ms => [(ms.take 2).drop 1]) ?_ ?_) _ _ (fun _ => []) ?_ ?_
+    · intro ms eq
+      have : ms = [] := by simpa using eq.symm
+      subst this
+      simp [delivered,earlierTwo,short]
+    · intro ms mv len
+      have : ms = [] := List.eq_nil_of_length_eq_zero len
+      subst this
+      simp [earlierTwo,short]
+    · intro ms _ _
+      rw [Strategy.delivered_append,p0]
+      simp [delivered]
+    · intro ms mv len
+      simp [earlierTwo,short,len]
+    · intro ms _ _
+      rw [Strategy.delivered_append,p1,delivered_other verifier,List.append_nil]
+    · intro ms mv len
+      have full : ms.take 2 = ms := List.take_of_length_le (by omega)
+      simp [earlierTwo,short,len,full]
+    · intro ms present _
+      have hlen : ms.length = 2 := by
+        have := congrArg List.length present
+        simpa using this.symm
+      obtain ⟨u,v,rfl⟩ : ∃ u v, ms = [u,v] := by
+        match ms, hlen with
+        | [u,v], _ => exact ⟨u,v,rfl⟩
+        | [], h => simp at h
+        | [_], h => simp at h
+        | _ :: _ :: _ :: _, h => simp at h
+      have at1 := congrArg (fun l => l[1]?) present
+      simp at at1
+      rw [Strategy.delivered_append,p2]
+      simp [delivered,at1]
+    · intro ms mv len
+      have two : (List.take 2 (ms ++ [mv])).drop 1 = (List.take 2 ms).drop 1 := by
+        rw [List.take_append_of_le_length (by omega)]
+      simp [earlierTwo,short,len,two]
+    · intro ms _ _
+      rw [Strategy.delivered_append,p3,delivered_other verifier,List.append_nil]
+
+/-- **A prover that remembers everything is one that answers from its
+    turn's arguments, in a two-stage session.** -/
+theorem twoStage_strategy {a0 : Action Ask 0} {a1 a2 a3 : Action Ask 1} (p0 : a0.party = "prover")
+    (p1 : a1.party = "verifier") (p2 : a2.party = "prover") (p3 : a3.party = "verifier") (turns : List Turn)
+    (check : List Rounds.Message → Bool) (σ : Strategy) (input : Nat → Provider Ask Id)
+    (x : Fin 0 → Option Rounds.Message) :
+    (σ.play "prover" input (twoStage a0 a1 a2 a3 turns check) x).run [] =
+      ((Strategy.last (rememberedTwo turns σ)).play "prover" input (twoStage a0 a1 a2 a3 turns check) x).run [] :=
+  strategy_of_good _ x (fun a => twoStage_good p0 p1 p2 p3 turns check a x) σ input
 
 end Verity.Flock.Argument
