@@ -3,7 +3,8 @@ import constructions.ForcedReads.Encoding
 /-! The count of the encoding argument: right digests need the encodings, with decodes of slots whose
     data varies over the family counted by the words they return. A COUNT over executions. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Verity.PoUS
 
 variable {n q N r D R Z : Nat} {Call : Type}
@@ -345,4 +346,4 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
   rw [List.length_finRange] at guessesAll
   exact two_parts total guessesAll encodings
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

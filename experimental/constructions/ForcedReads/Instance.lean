@@ -7,7 +7,8 @@ import constructions.ForcedReads.Rules
     encodings are accepted on every sample coin; devices that do less are accepted only on the coins
     that miss what they lack. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads.Toy
+namespace Constructions.ForcedReads.Toy
+open Verity
 open Rounds.Execution
 
 def data (j : Nat) : Nat := 100 + 7 * j
@@ -252,8 +253,9 @@ def stackedPasses (w0 w1 : Wide) (c0 c1 : Nat) : List (Stage 2 2 2 4 (2^64) 6552
     loadsFew st.dev st.z HWide (upTo twoStacked p) (by decide) (fun _ => true) 64 0 4 0 40 (M,st.v) &&
     !early st.z (st.dev.ends st.z HWide (upTo twoStacked p) (by decide) (M,st.v)) && !clash st.z
 
-end Verity.ForcedReads.Toy
-namespace Verity.ForcedReads.Toy
+end Constructions.ForcedReads.Toy
+namespace Constructions.ForcedReads.Toy
+open Verity
 
 /-! A digest fixed before the seed, for the toy H. -/
 
@@ -274,4 +276,4 @@ theorem digest_fixed (r : Read) (B salt h : Nat) :
     (List.range p).countP (fun s => decide (({r with seed := s, digest := h} : Read).Holds scheme B salt)) ≤ 1 :=
   digest_before_seed scheme _ 1 hash_spread r B salt h
 
-end Verity.ForcedReads.Toy
+end Constructions.ForcedReads.Toy

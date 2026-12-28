@@ -12,7 +12,8 @@ import constructions.ForcedReads.Device
     count asks of it (`under_rules`). The first two are about ONE pair of executions that differ in
     some of the memory's words. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Verity.PoUS
 
 /-- Two memories take the same steps until p words are out, if until then the device's calls about
@@ -410,4 +411,4 @@ theorem under_rules (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {
 
 end
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

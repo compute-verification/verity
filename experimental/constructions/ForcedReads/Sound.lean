@@ -9,7 +9,8 @@ import security.Proofs.Finite
     pass the check. Over the executions of one strategy as the coins vary: which messages are fixed
     before which coin. Then the sample: a COUNT over the sample coin alone. No assumption anywhere. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Rounds Rounds.Execution Verity.Security
 
 variable {I : Inputs}
@@ -507,4 +508,4 @@ theorem passes_fix_digests (S : Scheme) (passes : List (List Event)) (σ : Strat
     (fun ms => acceptsPasses S passes (decs (passWidths S.widths passes) ms) {}) ok
   exact ⟨ms,said,acceptsPasses_holds S passes _ _ pass⟩
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

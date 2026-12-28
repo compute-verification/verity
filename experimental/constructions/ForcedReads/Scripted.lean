@@ -8,7 +8,8 @@ import constructions.ForcedReads.Sound
     the verifier's keys and seeds. The verifier's check on the script is its check of the openings
     against the script's reads. ONE execution throughout; no assumption. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Rounds Rounds.Execution
 
 /-! The wire. -/
@@ -573,4 +574,4 @@ theorem view_script (rest : List (List Nat)) (more : List Event) (og : Nat → N
 
 end
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

@@ -8,7 +8,7 @@ import constructions.ForcedReads.Expiry
     P = E/g = 4E) and s = 1/4 the dynamic share of memory. Times are in milliseconds. The first term is
     a block not held and re-encoded at each read; the second is young data, which is not credited. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads.Numbers
+namespace Constructions.ForcedReads.Numbers
 
 /-- free = `num / den`, with β = 1 and g = s = 1/4. -/
 def num (T E L : Nat) : Nat := T * (4 * L) + E * min L (4 * E)
@@ -91,9 +91,10 @@ theorem measured_constant_lifetime : Rounds 1000 28 read 6400 (minutes 6) ∧
     ¬ NoWorse read (minutes 6) 6400 4900 ∧ Rounds 1000 27 read 4900 (minutes 6) ∧
     OnGrid read (minutes 6) 4900 := by unfold OnGrid; decide
 
-end Verity.ForcedReads.Numbers
+end Constructions.ForcedReads.Numbers
 
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 
 /-! The cost model as a bound: what a period of the protocol forces.
 
@@ -278,4 +279,4 @@ theorem codec_32_seconds_bits (m young space loaded forward : Nat) (credited : m
     (3 * 2^20 * 2^18 - loaded - space) * 100 ≤ 11 * (3 * 2^20 * 2^18) := by
   omega
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

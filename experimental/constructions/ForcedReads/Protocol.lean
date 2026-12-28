@@ -8,7 +8,8 @@ import verity.protocols.Composition
     prover-chosen kind per slot up to a declared capacity (`Dataflow.cond` on a bit the prover sends); what
     it lacks is a loop whose length a party decides during the run. That graph is not built here. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Rounds
 
 /-- The width in bits of each kind of word on the wire: a read's index, a commitment, a key, a seed, a
@@ -253,4 +254,4 @@ def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Graph As
       else coinTurn (passWidths S.widths passes) v) ++
     [fun _ => .test v fun xs => acceptsPasses S passes (decs (passWidths S.widths passes) xs.tail) {}])
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

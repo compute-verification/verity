@@ -8,7 +8,8 @@ import constructions.ForcedReads.Digests
     to are its writer's, fixed before the pass, or the words it put out. `hashOf` is H as the verifier
     checks a pass with it. `Join` runs the devices of the passes as one strategy on Core's graph. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Rounds Rounds.Execution Verity.PoUS
 
 /-! The device. -/
@@ -215,4 +216,4 @@ def hashOf (x : Oracles (N*n) Q R D) (c : Fin Z × Fin Q) : Fin D :=
 
 end
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

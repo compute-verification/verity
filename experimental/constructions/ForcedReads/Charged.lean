@@ -5,7 +5,8 @@ import constructions.ForcedReads.Earlier
     device it runs calls H at an earlier read's seed; the device it runs then gets, at every call, the
     value of `hashRun` of the run with `charged` in the pass. ONE execution. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Verity.PoUS
 
 section
@@ -283,4 +284,4 @@ theorem headline_charged (commit : Nat → Nat → Nat) (samples coins C O : Nat
 
 end
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

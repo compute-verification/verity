@@ -10,7 +10,8 @@ import constructions.ForcedReads.Passes
     has a short pass (`run_short`), and the passes are counted one at a time (`Passes`). Then the
     parameter point (`valley`). -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Verity.PoUS
 
 private theorem kinds {Load m k Z Q : Nat} : ∀ cs : List (Asked Load m k Z Q),
@@ -540,4 +541,4 @@ theorem headline (family : List (Fin (N*n) → Fin Q))
 
 end
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

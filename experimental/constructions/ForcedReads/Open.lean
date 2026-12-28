@@ -9,7 +9,8 @@ import security.Definitions.Complexity
     a decode away from the pair's word by a function fixed outside the count; the reduction to it is
     proved (`decoded_true`). The other open items are prose in the entry. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Verity.Security Verity.Accounting Verity.PoUS
 
 /-! A concrete codec and H. -/
@@ -208,4 +209,4 @@ def Search (family : List (Fin n → Fin q)) (held : (Fin n → Fin q) → Fin N
   ((everyRead family).flatMap fun u => rests.map (Prod.mk u)).countP (fun x =>
     finds d x.2 (hidden x.2) x.1.1 (ask (held x.1.1) x.1.2) t) ≤ found
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

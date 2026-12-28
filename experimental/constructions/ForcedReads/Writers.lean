@@ -9,7 +9,8 @@ import constructions.ForcedReads.Join
     every write of the run is fixed before its key (`run_data_before_key`), from the hardware
     hypothesis on each pass's device alone (`run_causal`). ONE execution, or one pair. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Verity.PoUS
 
 /-! Key numbers over a run's events. -/
@@ -246,4 +247,4 @@ theorem writers_agree (M : Fin (N*n) → Fin Q) (writer : RunWriter H0 passes st
 
 end
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

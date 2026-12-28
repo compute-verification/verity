@@ -8,7 +8,8 @@ import constructions.ForcedReads.Device
     decode answers, and its calls are the first's with each extra call turned into a call to the
     memory. ONE execution; no assumption. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Verity.PoUS
 
 section
@@ -379,4 +380,4 @@ theorem charged_answer (pos : 0 < b) (x : Oracles (N*n) Q R D) (sent : List Nat)
 
 end
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

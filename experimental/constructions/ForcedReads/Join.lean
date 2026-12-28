@@ -8,7 +8,8 @@ import constructions.ForcedReads.Seeds
     openings against the pass's reads. Then the devices: pass p's device puts out the pass's words, and
     the execution's scheme is what the verifier checks with. ONE execution throughout. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Rounds Rounds.Execution Verity.PoUS
 
 /-! The keys in use and the write each key is a key of, over events in sequence. -/
@@ -500,4 +501,4 @@ def acceptedNoCollision {N n R Z Q D k Load space b : Nat} (dev : Device (N*n) R
   runAccepted x.1.1 H0 commit samples coins [events] [⟨dev,z,x.1.2,x.2,reveal⟩] C O slots &&
     !opensCollision x.1.1 H0 commit [events] [⟨dev,z,x.1.2,x.2,reveal⟩] C O slots 0 ⟨dev,z,x.1.2,x.2,reveal⟩
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

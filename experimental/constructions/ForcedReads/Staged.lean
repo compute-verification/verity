@@ -12,7 +12,8 @@ import constructions.ForcedReads.Count
     fixed outside the count (`Seeds` counts the executions on which that is not one function). Every
     theorem is a COUNT over executions: the memories of a family and the reads' digests. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Verity.PoUS
 
 variable {n q N r D R Z : Nat} {Call : Type}
@@ -230,4 +231,4 @@ def decAt (kind : Call → Option (Fin n × Fin q)) (data : List Nat → Fin n �
     | some B => if c.2 = M c.1 then B else D0 c
     | none => D0 c)
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

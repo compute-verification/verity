@@ -2,7 +2,8 @@ import constructions.ForcedReads.Headline
 
 /-! The parameter point: the headline's value at the 5-minute valley's sizes. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Verity.PoUS
 
 private theorem errors {G c S P W D Zc T m1 m p p' : Nat}
@@ -114,4 +115,4 @@ theorem valley {N n R k Load space b K : Nat} (le : R ≤ 3 * 2^20) (events : Li
     (Nat.pow_pos (by decide)) (Nat.pow_pos (by decide)) (Nat.pow_pos (by decide))
   exact Nat.le_trans this (Nat.le_of_eq (total hY.symm))
 
-end Verity.ForcedReads
+end Constructions.ForcedReads

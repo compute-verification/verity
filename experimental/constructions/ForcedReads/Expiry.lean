@@ -10,7 +10,8 @@ import constructions.ForcedReads.Honest
     is done. The read is credited by the block's state at the moment its index was sent. In the graph a
     read's three messages are consecutive. -/
 set_option autoImplicit false
-namespace Verity.ForcedReads
+namespace Constructions.ForcedReads
+open Verity
 open Rounds.Execution
 
 /-- **A read answers under the commitment and key in use when its index was sent**, whatever its seed
@@ -150,4 +151,4 @@ def stacker : Strategy := fun d => d.getLast?.bind fun xs =>
 
 end Toy
 
-end Verity.ForcedReads
+end Constructions.ForcedReads
