@@ -1,4 +1,5 @@
-import Proofs.Flock.Argument.Spot.Single
+import Proofs.Flock.Argument.Spot.Heard
+import security.Proofs.Protocols.SPOTExecution
 
 /-!
 # What ONE accepted replay of Core's SPOT establishes of Flock's run
