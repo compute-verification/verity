@@ -298,4 +298,119 @@ theorem refines_tile {declared : List (ℕ × ByteArray)} {p : Pass} {tid : ℕ}
     simp only [recordOf_shapeOf, hbound]
     cases bound <;> rfl
 
+private theorem mem_zip_map {α β : Type} (f : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map f) →
+    x.1 ∈ l ∧ x.2 = f x.1
+  | [], _, h => by simp at h
+  | a :: l, x, h => by
+    rw [List.map_cons, List.zip_cons_cons] at h
+    rcases List.mem_cons.mp h with rfl | h
+    · exact ⟨List.mem_cons_self, rfl⟩
+    · exact ⟨List.mem_cons_of_mem _ (mem_zip_map f l x h).1, (mem_zip_map f l x h).2⟩
+
+private theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] : ∀ (l : List (α × β)) (a : α) (b : β),
+    l.lookup a = some b → (a, b) ∈ l
+  | [], _, _, h => by simp at h
+  | (a', b') :: l, a, b, h => by
+    rw [List.lookup_cons] at h
+    by_cases e : a == a'
+    · simp only [e] at h
+      cases h
+      rw [eq_of_beq e]
+      exact List.mem_cons_self
+    · simp only [e] at h
+      exact List.mem_cons_of_mem _ (lookup_mem l a b h)
+
+variable {B : Boundary} {P : Params} {select : Rounds.Message → Option Declaration}
+
+/-- The openings a run sends for the tiles the library draws, as the library's words. -/
+noncomputable def openingsOf (r : AcceptedRun B P select) (declared : List (ℕ × ByteArray)) (p : Pass) (source : ℕ) :
+    List ℕ :=
+  _root_.Constructions.PearlPlus.unframes
+    (((_root_.Constructions.PearlPlus.picks (deployed tickets sample) (ticketOf declared p) source).map fun tid =>
+      openingOf ((r.opener 0 tid).toOption.getD default)).map _root_.Constructions.PearlPlus.Opening.words)
+
+/-- **The deployed check refines the library's**, for a run of one retained pass. If the deployed `check` accepted
+the run's bytes, the library's check accepts the words read from them: the declaration's operands, the ticket read
+from the pass, the openings read from the run's, under the scheme of the deployed primitives, at any coin whose salt
+is the pass's. ONE execution. It takes, of the deployed code, what is not proved here: the enumeration
+(`Enumerated`), that the declaration registers the operands the pass's tiles read, that its fold is the pass's, that
+the pass counts its tiles; and of the sample, which `deployed` does not instantiate, that the ticket has tickets and
+that every tile the library draws is one the deployed plan asked for (`drawn`). -/
+theorem refines (r : AcceptedRun B P select) (p : Pass) (one : r.passes = [p]) (declared : List (ℕ × ByteArray))
+    (coin source : ℕ) (salted : (deployed tickets sample).salt coin (rootsOf declared) = code p.salt)
+    (enumerated : Enumerated p)
+    (registered : ∀ tid pos rows cols, p.tile? tid = some (pos, rows, cols) → operandAt p p.records[pos]! ∈ declared)
+    (folded : PouwCommit.weightsRoot declared = .ok p.weightsRoot) (counted : (cellsOf p).length = p.count)
+    (ticketed : 0 < _root_.Constructions.PearlPlus.total (deployed tickets sample) (ticketOf declared p))
+    (drawn : ∀ tid ∈ _root_.Constructions.PearlPlus.picks (deployed tickets sample) (ticketOf declared p) source,
+      (0, tid) ∈ r.decoded.plan.todo) :
+    (_root_.Constructions.PearlPlus.checks (deployed tickets sample) (rootsOf declared) coin
+      (ticketOf declared p).words source (openingsOf tickets sample r declared p source)).isSome := by
+  refine _root_.Constructions.PearlPlus.checks_of_equations (rootsOf declared) coin source (ticketOf declared p) _
+    ticketed (by simp) fun x mem => ?_
+  obtain ⟨at_, eq⟩ := mem_zip_map _ _ x mem
+  obtain ⟨q, o, bound, hq, ho, tile⟩ := r.opened 0 x.1 (drawn x.1 at_)
+  rw [one] at hq
+  cases Option.some.inj hq
+  refine ⟨bound.isNone, ?_⟩
+  rw [eq, ho, salted]
+  exact refines_tile tickets sample tile enumerated (registered x.1) folded counted
+
+/-- **The salt the library computes is the pass's**, where the first challenge decodes to the coins `k` and the
+deployed `declaredSalt` of them and a record `w` is the pass's salt: the library's scheme, on the challenge's bytes as
+its coin and the operands `w` registers as its declaration, gives that salt. -/
+theorem salted {c : ByteArray} {k : Coins} (hk : Coins.ofChallenge? c = some k) {w : Lean.Json} {p : Pass}
+    (hs : declaredSalt k w = .ok p.salt) :
+    (deployed tickets sample).salt (code c) (rootsOf (declaredRoots w)) = code p.salt := by
+  show code (((PouwCommit.weightsRoot (operandsOf (rootsOf (declaredRoots w)))).bind fun fold =>
+    match Coins.ofChallenge? (uncode (code c)) with
+    | some k => k.saltAt fold
+    | none => .error "").toOption.getD .empty) = _
+  rw [rootsOf, operandsOf_map, uncode_code, hk]
+  unfold declaredSalt at hs
+  rw [hs]; rfl
+
+/-- **The refinement on a declared version-2 record.** An accepted run of the deployed boundary, of one retained
+pass, on a declaration whose record `w` states version 2: the library's check accepts the words read from the run
+(`refines`), at the first challenge's bytes as its coin and the operands `w` registers as its declaration; or the
+run exhibits one of the three collisions of `AcceptedRun.salt_declared`, returned. The salt needs no hypothesis: it
+is the library's. -/
+theorem refines_declared (r : AcceptedRun Boundary.bytes P select) {c : ByteArray} {k : Coins}
+    (hc : bytes? r.transcript.salt = some c) (hk : Coins.ofChallenge? c = some k) {w : Lean.Json}
+    (hw : r.declared.window = some w) (version : wVersion w = .ok W_VERSION) (p : Pass) (one : r.passes = [p])
+    (source : ℕ) (enumerated : Enumerated p)
+    (stated : ∀ tid pos rows cols, p.tile? tid = some (pos, rows, cols) →
+      (p.weightRoots.lookup p.records[pos]!.matmul.weight).isSome)
+    (folded : PouwCommit.weightsRoot (declaredRoots w) = .ok p.weightsRoot)
+    (counted : (cellsOf p).length = p.count)
+    (ticketed : 0 < _root_.Constructions.PearlPlus.total (deployed tickets sample) (ticketOf (declaredRoots w) p))
+    (drawn : ∀ tid ∈ _root_.Constructions.PearlPlus.picks (deployed tickets sample) (ticketOf (declaredRoots w) p)
+      source, (0, tid) ∈ r.decoded.plan.todo) :
+    (_root_.Constructions.PearlPlus.checks (deployed tickets sample) (rootsOf (declaredRoots w)) (code c)
+      (ticketOf (declaredRoots w) p).words source (openingsOf tickets sample r (declaredRoots w) p source)).isSome ∨
+      (∃ o, CoinCollision 0 o (k.opening 0 p.weightsRoot)) ∨ SaltCollision k p.weightsRoot p.weightsRoot ∨
+      FoldCollision p.weightRoots p.weightRoots := by
+  rcases r.salt_declared (k := k) (by rw [hc]; exact hk) hw version with ok | coin | salt | fold
+  · obtain ⟨perm, hs⟩ := ok p (by rw [one]; exact List.mem_singleton_self p)
+    refine .inl (refines tickets sample r p one _ _ source (salted tickets sample hk hs) enumerated
+      (fun tid pos rows cols ht => ?_) folded counted ticketed drawn)
+    obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp (stated tid pos rows cols ht)
+    refine perm.mem_iff.mp ?_
+    rw [operandAt, hx]
+    exact lookup_mem _ _ _ hx
+  · obtain ⟨q, hq, o, h⟩ := coin
+    rw [one] at hq
+    cases List.mem_singleton.mp hq
+    exact .inr (.inl ⟨o, h⟩)
+  · obtain ⟨q, hq, q', hq', h⟩ := salt
+    rw [one] at hq hq'
+    cases List.mem_singleton.mp hq
+    cases List.mem_singleton.mp hq'
+    exact .inr (.inr (.inl h))
+  · obtain ⟨q, hq, q', hq', h⟩ := fold
+    rw [one] at hq hq'
+    cases List.mem_singleton.mp hq
+    cases List.mem_singleton.mp hq'
+    exact .inr (.inr (.inr h))
+
 end Verity.Constructions.Pouw.Refines
