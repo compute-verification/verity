@@ -42,7 +42,7 @@ def main (args : List String) : IO Unit := do
   IO.println s!"ticket {ticket.size} bytes, openings {evidence.size} bytes"
   say "honest, m = 16, n = 64" (← timed "check" fun _ => verdict d challenge ticket (source 0) evidence)
   if args.contains "graph" then
-    let out ← timed "graph" fun _ => .ok (played quick d ⟨one, tapes, challenge⟩ (source 0))
+    let out ← timed "graph" fun _ => .ok (played d ⟨one, tapes, challenge⟩ (source 0))
     IO.println s!"graph's output: {out}"
   if args.contains "wrong" then
     let two ← timed "workload" fun _ => workload 16 k 128
