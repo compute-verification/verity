@@ -73,11 +73,14 @@ private theorem changes (i : Fin 12) :
 def value (w : Run) (_ : Fin 1) := circuit.evaluate eval (input w) 24
 
 /-- Even a different four-gate binary decoder needs a bit. -/
-theorem price : K eval (fun _ => True) free value 4 = 1 := by
-  have hi := (K_le eval (fun _ => True)).mpr (raw eval (fun _ => True) free value 4)
-  suffices K eval (fun _ => True) free value 4 ≠ 0 by omega
-  intro zero
-  obtain ⟨d,h,feed,out,valid⟩ := (K_zero eval (fun _ => True)).mp zero
+theorem price (k : Nat) : (free ⟶[eval, (fun _ => True), 4, k] value) ↔ 1 ≤ k := by
+  refine ⟨?_, fun le => relax eval _ (raw eval _ free value 4) (Nat.le_refl _) le⟩
+  intro run
+  by_cases enough : 1 ≤ k
+  · exact enough
+  have zero : k = 0 := by omega
+  subst k
+  obtain ⟨d,h,feed,out,valid⟩ := (no_message eval (fun _ => True)).mp run
   let used := out 0 :: d.computedGates.flatMap d.sources
   have volume (gs : List d.Gate) : (gs.flatMap d.sources).length ≤ gs.length * 2 := by
     induction gs with
@@ -139,7 +142,7 @@ theorem price : K eval (fun _ => True) free value 4 = 1 := by
   omega
 
 theorem hard : Joint eval (fun _ => True) free circuit input 4 1 1 selected := by
-  intro S sub
+  intro S sub k decoder
   have eq : bits circuit S ⊆ [24] := by
     intro a ha
     obtain ⟨w,hw,h⟩ := List.mem_flatten.mp (List.mem_eraseDups.mp ha)
@@ -164,12 +167,8 @@ theorem hard : Joint eval (fun _ => True) free circuit input 4 1 1 selected := b
   have i : Fin (bits circuit S).length := ⟨0,by omega⟩
   have e : (bits circuit S).get i = 24 := List.mem_singleton.mp (eq (List.get_mem _ _))
   apply Nat.le_trans bound
-  rw [← price]
-  refine (K_le eval (fun _ => True)).mpr ?_
-  have pick := project eval (fun _ => True)
-    (optimal eval (fun _ => True) (X := free)
-      (S := fun w => circuit.evaluate eval (input w) ∘ (bits circuit S).get) (c := 4)).1
-    (fun _ : Fin 1 => i)
+  apply (price k).mp
+  have pick := project eval (fun _ => True) decoder (fun _ : Fin 1 => i)
   simp only [Function.comp_def,e] at pick
   exact pick
 

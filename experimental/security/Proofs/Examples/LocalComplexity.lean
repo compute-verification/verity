@@ -49,7 +49,7 @@ private theorem second : valid τ right ∧ K_le F 8 (encode right) 2 := by
   rw [right,format.2]
   exact ⟨[true,true],by decide,(F.run [true,true]).get (by decide),rfl,by decide,rfl⟩
 
-theorem two_calls : N_le F 8 2 τ 2 := by
+theorem two_blocks : N_le F 8 2 τ 2 := by
   apply combine (S := [0]) (T := [1]) (m := 1) (n := 1)
   · exact ⟨[(left,1)],⟨by decide,by simpa using first⟩,by simp,by decide⟩
   · exact ⟨[(right,2)],⟨by decide,by simpa using second⟩,by simp,by decide⟩
@@ -94,8 +94,8 @@ theorem exact_costs : B F 8 τ = some 3 ∧ N F 8 2 τ = some 2 ∧
   have total : B_le F 8 τ 3 := by
     refine ⟨[(left,1),(right,2)],⟨by decide,?_⟩,by decide⟩
     simpa using And.intro first second
-  refine ⟨Complexity.minimum_some.mpr ⟨total,?_⟩, Complexity.minimum_some.mpr ⟨two_calls,?_⟩,
-    Complexity.minimum_none.mpr ?_, Complexity.minimum_none.mpr ?_⟩
+  refine ⟨minimum_some.mpr ⟨total,?_⟩, minimum_some.mpr ⟨two_blocks,?_⟩,
+    minimum_none.mpr ?_, minimum_none.mpr ?_⟩
   · rintro _ ⟨_,h,b⟩
     exact Nat.le_trans (necessary h).1 b
   · rintro _ ⟨_,h,_,n⟩

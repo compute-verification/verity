@@ -65,59 +65,6 @@ theorem raw (X : Run → I → Bool) (Y : Run → Fin n → Bool) (c : Nat) :
     funext i
     exact inputs.evaluate_input eval _ i (by rfl)
 
-private theorem least {P : Nat → Prop} {b : Nat} (h : P b) :
-    ∃ k, P k ∧ ∀ j, P j → k ≤ j := by
-  classical
-  induction b using Nat.strongRecOn with
-  | ind b ih =>
-    by_cases l : ∃ j, j < b ∧ P j
-    · obtain ⟨j,lt,pj⟩ := l
-      exact ih j lt pj
-    · exact ⟨b,h,fun j pj => Nat.le_of_not_lt fun lt => l ⟨j,lt,pj⟩⟩
-
-theorem minimum_none {p : Nat → Prop} : minimum p = none ↔ ∀ b, ¬ p b := by
-  simp [minimum]
-
-theorem minimum_some {p : Nat → Prop} {b : Nat} :
-    minimum p = some b ↔ p b ∧ ∀ j, p j → b ≤ j := by
-  constructor
-  · intro h
-    unfold minimum at h
-    split at h
-    · rename_i possible
-      obtain ⟨_,feasible⟩ := possible
-      cases Option.some.inj h
-      exact Classical.epsilon_spec (least feasible)
-    · contradiction
-  · rintro ⟨ok,low⟩
-    have best := Classical.epsilon_spec (least ok)
-    exact (ite_eq_left (show ∃ j, p j from ⟨b,ok⟩)).trans
-      (congrArg some (Nat.le_antisymm (best.2 b ok) (low _ best.1)))
-
-theorem minimum_le {p : Nat → Prop} {b : Nat} (h : p b) :
-    ∃ j, minimum p = some j ∧ j ≤ b := by
-  cases eq : minimum p with
-  | none => exact (minimum_none.mp eq _ h).elim
-  | some j => exact ⟨j,rfl,(minimum_some.mp eq).2 _ h⟩
-
-variable {S : Run → Fin n → Bool} {U : Run → Fin m → Bool}
-
-theorem optimal :
-    X ⟶[eval, E, c, (K eval E X S c)] S ∧ Requires eval E X S c (K eval E X S c) :=
-  Classical.epsilon_spec (least (raw eval E X S c))
-
-theorem K_le : K eval E X S c ≤ k ↔ X ⟶[eval, E, c, k] S :=
-  ⟨fun h => relax eval E (optimal eval E).1 (Nat.le_refl _) h,(optimal eval E).2 k⟩
-
-theorem impossible_iff : (X ↛[eval, E, c, k] S) ↔ k < K eval E X S c := by
-  rw [← K_le, Nat.not_le]
-
-theorem K_zero : K eval E X S c = 0 ↔ X ⟶[eval, E, c] S := by
-  rw [← Nat.le_zero, K_le, no_message]
-
-theorem K_gates (h : c ≤ r) : K eval E X S r ≤ K eval E X S c :=
-  (K_le eval E).mpr (relax eval E (optimal eval E).1 h (Nat.le_refl _))
-
 /-- A single decoder still works when the input family shrinks. -/
 theorem restrict {F : Run → Prop} (sub : ∀ w, F w → E w)
     (h : X ⟶[eval, E, c, k] Y) : X ⟶[eval, F, c, k] Y := by
@@ -126,8 +73,7 @@ theorem restrict {F : Run → Prop} (sub : ∀ w, F w → E w)
 
 /-- With free constants, fitting just one run costs nothing. -/
 theorem singleton (w : Run) (X : Run → I → Bool) (S : Run → Bits n) :
-    K eval (· = w) (withConstants X) S c = 0 := by
-  apply (K_zero eval _).mpr
+    (withConstants X) ⟶[eval, (· = w), c] S := by
   let q : CircuitDescription Op := { size := 2, gate := fun _ => .input, outputCount := 0, output := Fin.elim0 }
   refine ⟨q,by simp [q,CircuitDescription.computedGates,CircuitDescription.computed,List.finRange],
     (fun i => Sum.inl (i.val == 1)),(fun j => if S w j then 1 else 0),?_⟩

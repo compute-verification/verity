@@ -23,11 +23,9 @@ theorem replay (hard : s.conjecture) (a : A)
     List.mem_eraseDups.mpr (List.mem_flatten.mpr ⟨word,List.contains_iff_mem.mp used,hi⟩)
   have free : s.given ⟶[s.eval, (fun _ => True), budget] s.values a U :=
     ⟨s.code a,small,s.feed a,_,fun _ _ => rfl⟩
-  have cheap := (s.cheap_iff a U).mp ⟨0,List.length_pos_iff_exists_mem.mpr ⟨i,seen⟩,
-    (Complexity.no_message _ _).mpr free⟩
-  have lower := joint U (fun _ h => h)
-  rw [Nat.one_mul] at lower
-  exact Nat.not_lt_of_ge lower cheap
+  have lower := joint U (fun _ h => h) 0 ((Complexity.no_message _ _).mpr free)
+  exact Nat.not_lt_of_ge (by simpa using lower : (bits (s.code a) U).length ≤ 0)
+    (List.length_pos_iff_exists_mem.mpr ⟨i,seen⟩)
 
 variable {limit r L num den : Nat}
 

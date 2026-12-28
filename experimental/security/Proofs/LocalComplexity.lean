@@ -1,10 +1,44 @@
 import security.Definitions.LocalComplexity
 import security.Proofs.Boolean
-import security.Proofs.Complexity
 
 set_option autoImplicit false
 namespace Verity.LocalComplexity
 open Program
+
+private theorem least {P : Nat → Prop} {b : Nat} (h : P b) :
+    ∃ k, P k ∧ ∀ j, P j → k ≤ j := by
+  classical
+  induction b using Nat.strongRecOn with
+  | ind b ih =>
+    by_cases l : ∃ j, j < b ∧ P j
+    · obtain ⟨j,lt,pj⟩ := l
+      exact ih j lt pj
+    · exact ⟨b,h,fun j pj => Nat.le_of_not_lt fun lt => l ⟨j,lt,pj⟩⟩
+
+theorem minimum_none {p : Nat → Prop} : minimum p = none ↔ ∀ b, ¬ p b := by
+  simp [minimum]
+
+theorem minimum_some {p : Nat → Prop} {b : Nat} :
+    minimum p = some b ↔ p b ∧ ∀ j, p j → b ≤ j := by
+  constructor
+  · intro h
+    unfold minimum at h
+    split at h
+    · rename_i possible
+      obtain ⟨_,feasible⟩ := possible
+      cases Option.some.inj h
+      exact Classical.epsilon_spec (least feasible)
+    · contradiction
+  · rintro ⟨ok,low⟩
+    have best := Classical.epsilon_spec (least ok)
+    exact (ite_eq_left (show ∃ j, p j from ⟨b,ok⟩)).trans
+      (congrArg some (Nat.le_antisymm (best.2 b ok) (low _ best.1)))
+
+theorem minimum_le {p : Nat → Prop} {b : Nat} (h : p b) :
+    ∃ j, minimum p = some j ∧ j ≤ b := by
+  cases eq : minimum p with
+  | none => exact (minimum_none.mp eq _ h).elim
+  | some j => exact ⟨j,rfl,(minimum_some.mp eq).2 _ h⟩
 
 private theorem number_unique {a b : Nat} {x y : List Bool}
     (h : number a ++ x = number b ++ y) : a = b ∧ x = y := by
@@ -49,7 +83,7 @@ theorem K_le.output (h : K_le F c z k) : z.length ≤ c := by
   obtain ⟨_,_,⟨_,_⟩,ok,work,rfl⟩ := h
   exact Nat.le_trans (Boolean.valid ok).2 work
 
-/-- Every requested gate occurs with its evaluated value in a call's output. -/
+/-- Every requested gate occurs with its evaluated value in some block. -/
 theorem Covers.value {Op : Nat → Type} {C : CircuitDescription Op} {v : C.Trace}
     (h : Covers F c (List.ofFn v) S ps) (g : C.Gate) (hg : g.val ∈ S) :
     ∃ p ∈ ps, ∃ s ∈ p.1, ∃ i, g.val = s.start + i ∧ s.bits[i]? = some (v g) := by
@@ -86,6 +120,29 @@ theorem K_le.mono (h : K_le F c z k) {c' k'} (work : c ≤ c') (bits : k ≤ k')
   obtain ⟨x,hx,t,ok,hc,out⟩ := h
   exact ⟨x,Nat.le_trans hx bits,t,ok,Nat.le_trans hc work,out⟩
 
+/-- A cover by at most n blocks. One fixed F produces the positions
+    and values of each block independently within the same budgets. -/
+theorem N_le_iff :
+    N_le F c k τ n ↔
+    ∃ blocks : List (List Span), List.range τ.length ⊆ blocks.flatMap positions ∧
+      (∀ s ∈ blocks, valid τ s ∧ K_le F c (encode s) k) ∧ blocks.length ≤ n := by
+  constructor
+  · rintro ⟨ps,⟨cover,good⟩,cap,size⟩
+    refine ⟨ps.map Prod.fst, ?_, ?_, by simpa using size⟩
+    · simpa [List.flatMap_map,Function.comp_def] using cover
+    · intro s hs
+      obtain ⟨p,hp,rfl⟩ := List.mem_map.mp hs
+      exact ⟨(good p hp).1,(good p hp).2.mono (Nat.le_refl _) (cap p hp)⟩
+  · rintro ⟨ss,cover,good,size⟩
+    refine ⟨ss.map (fun s => (s,k)),⟨?_,?_⟩,?_,by simpa using size⟩
+    · simpa [List.flatMap_map,Function.comp_def] using cover
+    · intro p hp
+      obtain ⟨s,hs,rfl⟩ := List.mem_map.mp hp
+      exact good s hs
+    · intro p hp
+      obtain ⟨s,_,rfl⟩ := List.mem_map.mp hp
+      exact Nat.le_refl _
+
 theorem Covers.mono (h : Covers F c τ S ps) {c'} (work : c ≤ c') : Covers F c' τ S ps :=
   ⟨h.1,fun p hp => ⟨(h.2 p hp).1,(h.2 p hp).2.mono work (Nat.le_refl _)⟩⟩
 
@@ -95,9 +152,9 @@ theorem B_le.mono (h : B_le F c τ b) {c' b'} (work : c ≤ c') (bits : b ≤ b'
   exact ⟨ps,hp.mono work,Nat.le_trans bp bits⟩
 
 theorem N_le.mono (h : N_le F c k τ n) {c' k' n'} (work : c ≤ c') (bits : k ≤ k')
-    (calls : n ≤ n') : N_le F c' k' τ n' := by
+    (blocks : n ≤ n') : N_le F c' k' τ n' := by
   obtain ⟨ps,hp,bp,np⟩ := h
-  exact ⟨ps,hp.mono work,fun p h => Nat.le_trans (bp p h) bits,Nat.le_trans np calls⟩
+  exact ⟨ps,hp.mono work,fun p h => Nat.le_trans (bp p h) bits,Nat.le_trans np blocks⟩
 
 private theorem totals (h : ∀ p ∈ ps, valid τ p.1 ∧ K_le F c (encode p.1) p.2)
     (cap : ∀ p ∈ ps, p.2 ≤ k) :
@@ -123,26 +180,26 @@ theorem N_le.bounds (h : N_le F c k τ n) :
   exact ⟨⟨parts,cover,Nat.le_trans bits (Nat.mul_le_mul_right k count)⟩,
     Nat.le_trans (Nat.le_trans size output) (Nat.mul_le_mul_right c count)⟩
 
-/-- A bound on the number of calls also answers the inverse question
-    about the smallest admissible per-call input cap. -/
+/-- A bound on the number of blocks also answers the inverse question
+    about the smallest admissible per-block input cap. -/
 theorem cap_iff :
-    (∃ b, Complexity.minimum (fun j => N_le F c j τ n) = some b ∧ b ≤ k) ↔ N_le F c k τ n := by
+    (∃ b, minimum (fun j => N_le F c j τ n) = some b ∧ b ≤ k) ↔ N_le F c k τ n := by
   constructor
   · rintro ⟨b,eq,le⟩
-    have h : N_le F c b τ n := (Complexity.minimum_some.mp eq).1
+    have h : N_le F c b τ n := (minimum_some.mp eq).1
     exact h.mono (Nat.le_refl _) le (Nat.le_refl _)
-  · exact fun h => Complexity.minimum_le (p := fun j => N_le F c j τ n) h
+  · exact fun h => minimum_le (p := fun j => N_le F c j τ n) h
 
 theorem N_bounds (h : N F c k τ = some n) :
     ∃ b, B F c τ = some b ∧ b ≤ n*k ∧ τ.length ≤ n*c := by
-  have feasible : N_le F c k τ n := (Complexity.minimum_some.mp h).1
+  have feasible : N_le F c k τ n := (minimum_some.mp h).1
   obtain ⟨total,work⟩ := feasible.bounds
-  obtain ⟨b,eq,le⟩ := Complexity.minimum_le total
+  obtain ⟨b,eq,le⟩ := minimum_le total
   exact ⟨b,eq,le,work⟩
 
 theorem empty (F : Boolean) (c k : Nat) : N F c k [] = some 0 ∧ B F c [] = some 0 := by
   have nil : Covers F c [] (List.range 0) [] := by simp [Covers]
-  exact ⟨Complexity.minimum_some.mpr ⟨⟨[],nil,by simp,by simp⟩,fun _ _ => Nat.zero_le _⟩,
-    Complexity.minimum_some.mpr ⟨⟨[],nil,by simp⟩,fun _ _ => Nat.zero_le _⟩⟩
+  exact ⟨minimum_some.mpr ⟨⟨[],nil,by simp,by simp⟩,fun _ _ => Nat.zero_le _⟩,
+    minimum_some.mpr ⟨⟨[],nil,by simp⟩,fun _ _ => Nat.zero_le _⟩⟩
 
 end Verity.LocalComplexity

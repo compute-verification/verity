@@ -13,15 +13,14 @@ variable {Op : Nat → Type} {Run T : Type} {n : Nat}
 
 abbrev Packed := Packing d blockOf (Visible d blockOf)
 
-/-- A block decoder can read all of S at once. Reuse never multiplies K. -/
+/-- A block decoder can read all of S at once. A repeated use needs no further input. -/
 theorem local_bound {c p q k : Nat} {U S : Words d} (j : Fin n)
     (hard : Joint eval E X d x c p q U) (sub : S ⊆ U)
     (seen : ∀ g ∈ bits d S, Visible d blockOf j g)
     (decoder : ∀ (m : Nat) (read : Fin m → d.Gate), (∀ i, Visible d blockOf j (read i)) →
       X ⟶[eval, E, c, k] (fun w => d.evaluate eval (x w) ∘ read)) :
     p * (bits d S).length ≤ q * k :=
-  Nat.le_trans (hard S sub) (Nat.mul_le_mul_left q ((K_le eval E).mpr
-    (decoder _ _ fun i => seen _ (List.get_mem _ i))))
+  hard S sub k (decoder _ _ fun i => seen _ (List.get_mem _ i))
 
 variable {ports : d.Gate → Words d} {pass : Prop} {c p q r G : Nat}
   {miss budget : Fin n → Nat}

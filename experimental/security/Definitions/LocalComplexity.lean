@@ -1,7 +1,9 @@
 import security.Definitions.Boolean
-import security.Definitions.Complexity
 
-/- Local complexity uses one fixed Boolean program across all calls. -/
+/- One computation ρ gives a gate trace τ. For a block S of positions,
+   write K_F^c(τ|S) for the input length needed to produce the addressed
+   bits of S. B minimizes total input. N minimizes the number of blocks
+   with input cap k. Fix F before choosing ρ. -/
 set_option autoImplicit false
 namespace Verity.LocalComplexity
 open Program
@@ -24,22 +26,22 @@ def encode (part : List Span) : List Bool :=
 def positions (part : List Span) : List Nat :=
   part.flatMap fun s => List.range' s.start s.bits.length
 
-/-- The end of each call delimits its list of spans. Adjacent spans
-    within one call must be merged. Separate calls may overlap. -/
+/-- The positions of one block are in increasing order. Merge adjacent
+    spans within a block. Different blocks may overlap. -/
 def valid (τ : List Bool) (part : List Span) : Prop :=
   part.Pairwise (fun a b => a.start + a.bits.length < b.start) ∧
   ∀ s ∈ part, s.bits ≠ [] ∧ τ.extract s.start (s.start + s.bits.length) = s.bits
 
-/-- K ≤ k. A fresh call gets exactly x. No address, call index or
-    previous result is supplied alongside it. -/
+/-- K_F^c(z) ≤ k. F receives only x. Its output must include any
+    addresses needed to locate the values in the trace. -/
 def K_le (F : Boolean) (c : Nat) (z : List Bool) (k : Nat) : Prop :=
   ∃ x : List Bool, x.length ≤ k ∧ ∃ t, F.run x = some t ∧
     t.2.operations ≤ c ∧ t.2.sent = z
 
 abbrev Cover := List (List Span × Nat)
 
-/-- Each entry pairs a partial trace with its own input budget. All
-    addresses refer to τ, even when covering only some of its positions. -/
+/-- Each entry pairs a block's addressed values with its input budget.
+    Positions always refer to τ, even for a smaller target. -/
 def Covers (F : Boolean) (c : Nat) (τ : List Bool) (target : List Nat) (parts : Cover) : Prop :=
   target ⊆ parts.flatMap (fun p => positions p.1) ∧
   ∀ p ∈ parts, valid τ p.1 ∧ K_le F c (encode p.1) p.2
@@ -54,13 +56,18 @@ def N_le_on (F : Boolean) (c k : Nat) (τ : List Bool) (target : List Nat) (n : 
 def N_le (F : Boolean) (c k : Nat) (τ : List Bool) : Nat → Prop :=
   N_le_on F c k τ (List.range τ.length)
 
+open Classical in
+/-- The least feasible budget. No feasible budget gives infinity (none). -/
+noncomputable def minimum (p : Nat → Prop) : Option Nat :=
+  if ∃ b, p b then some (Classical.epsilon fun k => p k ∧ ∀ j, p j → k ≤ j) else none
+
 noncomputable def K (F : Boolean) (c : Nat) (z : List Bool) :=
-  Complexity.minimum (K_le F c z)
+  minimum (K_le F c z)
 
 noncomputable def B (F : Boolean) (c : Nat) (τ : List Bool) :=
-  Complexity.minimum (B_le F c τ)
+  minimum (B_le F c τ)
 
 noncomputable def N (F : Boolean) (c k : Nat) (τ : List Bool) :=
-  Complexity.minimum (N_le F c k τ)
+  minimum (N_le F c k τ)
 
 end Verity.LocalComplexity
