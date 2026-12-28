@@ -36,6 +36,15 @@ theorem Fits.length {widths : Nat → Nat} : ∀ {i : Nat} {turns : List Turn} {
   | _, .reply :: _, _ :: _, h => congrArg (· + 1) h.2.length
   | _, .coins _ :: _, _ :: _, h => congrArg (· + 1) h.2.length
 
+theorem entries_length {widths : Nat → Nat} : ∀ {i : Nat} {turns : List Turn} {ms : List Rounds.Message},
+    Fits widths i turns ms → (entries i turns ms).length = turns.length
+  | _, [], [], _ => rfl
+  | _, [], _ :: _, h => nomatch h
+  | _, .reply :: _, [], h => nomatch h
+  | _, .coins _ :: _, [], h => nomatch h
+  | _, .reply :: _, _ :: _, h => congrArg (· + 1) (entries_length h.2)
+  | _, .coins _ :: _, _ :: _, h => congrArg (· + 1) (entries_length h.2)
+
 variable {S α : Type} {k : Nat}
 
 open Classical in

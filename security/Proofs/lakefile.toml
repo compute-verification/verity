@@ -76,7 +76,7 @@ globs = ["evidence.Constructions.Flock.Statement", "evidence.Constructions.Flock
 [[lean_lib]]
 name = "Proofs"
 roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowdown", "Proofs.Pous", "Proofs.Pouw",
-  "Proofs.Certifier", "Proofs.Flock", "Proofs.Flock.Argument", "Proofs.Flock.Argument.Run.Graph", "Proofs.Flock.Argument.Graph", "Proofs.Flock.Argument.Play", "Proofs.Flock.Argument.TwoStage.Play", "Proofs.Flock.Argument.Complete.Play", "Proofs.Flock.Argument.Masked.Play", "Proofs.Flock.Argument.Masked.PlayZk", "Proofs.Flock.Argument.Spot.Interaction", "Proofs.Flock.Argument.Spot.Replay", "Proofs.Flock.Argument.Spot.Through", "Proofs.Flock.Argument.Spot.BaseSound", "Proofs.Flock.Argument.Spot.Sound", "Proofs.Flock.Argument.Spot.Single", "Proofs.Flock.Argument.Spot.Claim", "Proofs.Flock.Argument.Spot.Chain", "Proofs.Flock.Argument.Spot.Accepted", "Proofs.Flock.Argument.Spot.Extracted", "Proofs.Flock.Argument.Masked.Stops",
+  "Proofs.Certifier", "Proofs.Flock", "Proofs.Flock.Argument", "Proofs.Flock.Argument.Run.Graph", "Proofs.Flock.Argument.Graph", "Proofs.Flock.Argument.Play", "Proofs.Flock.Argument.TwoStage.Play", "Proofs.Flock.Argument.Complete.Play", "Proofs.Flock.Argument.Masked.Play", "Proofs.Flock.Argument.Masked.PlayZk", "Proofs.Flock.Argument.Spot.Interaction", "Proofs.Flock.Argument.Spot.Replay", "Proofs.Flock.Argument.Spot.Heard", "Proofs.Flock.Argument.Spot.NotBinding", "Proofs.Flock.Argument.Spot.Accepted", "Proofs.Flock.Argument.Spot.Extracted", "Proofs.Flock.Argument.Spot.Strategy", "Proofs.Flock.Argument.Masked.Stops",
   "Proofs.Flock.Argument.Masked.Sources.Model",
   "Proofs.Flock.Argument.Masked.Sources.Commit",
   "Proofs.Flock.Argument.Masked.Sources.Guards",
