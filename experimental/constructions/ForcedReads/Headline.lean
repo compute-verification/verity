@@ -262,7 +262,10 @@ theorem headline (stores : List (Fin n → Fin Q)) (unique : stores.Nodup) {c' a
   have small : 2^space * ((2^b)^T * (t+1)^n) * (n*Q+1)^e * 2^s ≤ stores.length := by
     have := bits (N := 2^space * (2^b)^T) (M := t+1) (k := n) (e := e) (s := s)
       (Nat.le_of_eq (by rw [← Nat.pow_mul,← Nat.pow_add] : 2^space * (2^b)^T = 2^(space + b*T))) steps word
-      (by have := Nat.mul_div_le (B - space - (a*n + c'*e + s)) b; show space + b*((B - space - (a*n + c'*e + s)) / b) + a*n + c'*e + s ≤ B; omega)
+      (by
+        have := Nat.mul_div_le (B - space - (a*n + c'*e + s)) b
+        show space + b*((B - space - (a*n + c'*e + s)) / b) + a*n + c'*e + s ≤ B
+        omega)
       whole
     rwa [Nat.mul_assoc (2^space)] at this
   rw [List.length_range,length_product,length_tables] at first
