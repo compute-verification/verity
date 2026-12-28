@@ -38,12 +38,12 @@ theorem said_step (h : Log) (t : Turn I) : said (step σ p input x h t) = said h
 theorem length_step (h : Log) (t : Turn I) : (step σ p input x h t).length = h.length + 1 := by
   simp [step,Strategy.record,StateT.run]
 
-/-- A turn of another party than the strategy's follows the graph. -/
+/-- A turn of another party than the prover's follows the graph. -/
 theorem reply_other (h : Log) (t : Turn I) (ne : (t.action.party == p) = false) :
     reply σ p input x h t = (args x h t).bind fun xs => t.action.respond (m := Id) (input (nextTurn h t.action.party)) xs := by
   simp [reply,Strategy.record,StateT.run,ne]
 
-/-- A turn of the strategy's party is the strategy's reply to everything delivered to it. -/
+/-- A turn of the prover's party is the prover's reply to everything delivered to it. -/
 theorem reply_self (h : Log) (t : Turn I) (eq : (t.action.party == p) = true) :
     reply σ p input x h t = (args x h t).bind fun xs => σ (delivered p h ++ [xs]) := by
   simp [reply,Strategy.record,StateT.run,eq]
@@ -111,7 +111,7 @@ private theorem play_flow (ts : List (Turn I)) : ∀ (k : Nat) (h : Log) (xs : F
     rfl
 
 /-- **The run of the graph is its turns one after another**, each delivered the messages on its wires;
-    the result is the last reply. For any strategy and any private inputs. -/
+    the result is the last reply. ONE execution, any prover, any private inputs. -/
 theorem play_turns (ts : List (Turn I)) (s : Message) :
     ((σ.play p input (flow 0 ts) (fun _ => some s)).run []).1 () =
       (some s :: said (ts.foldl (step σ p input (some s)) [])).getLast?.join :=
@@ -228,11 +228,9 @@ theorem singleton_some {α : Type} {a : Option α} : ∀ {zs : List α}, [a] = z
   | [], h => by simp at h
   | _ :: _ :: _, h => by simp at h
 
-/-- **An accepted wipe is the attester's, or a forgery.** ONE execution of Core's graph, any prover,
-    any private inputs of the devices; the break is returned. If the run is accepted, the attester's
-    record turn was delivered its secret, its coins and the prover's answers; and either on those and
-    its clock no read was late and every read was answered with its label, or the prover relayed, in
-    this run, another record than the attester's with a signature that verifies under a trusted key. -/
+/-- **An accepted wipe is the attester's, or a forgery.** ONE execution, any prover, any inputs of the
+    devices. No read was late and every read was answered with its label, or the prover relayed in this
+    run another record than the attester's under a signature that verifies; the break is returned. -/
 theorem accepted_attested (ok : verdict S P σ PROVER d session = some [true]) :
     ∃ xs, recordReads σ S P d session = some xs ∧
       (Attested S P (d.fillEnd, d.times) xs ∨ Forged σ S P d session) := by
@@ -288,10 +286,9 @@ theorem accepted_attested (ok : verdict S P σ PROVER d session = some [true]) :
       exact .inl (recorded_complete S P made read (by simp [Record.passes] at passes; exact passes.1.1.1))
     · exact .inr ⟨xs,record,_,_,rr,rs,_,reads,made,del,same,pk,mem,signed⟩
 
-/-- **What the prover holds when the fill ends is fixed before the reads' coins.** Over the runs of
-    one prover as the devices' private inputs vary: the log through the prover's acknowledgement of
-    the fill is fixed by the attester's secret and the start mark; it does not vary with the coins
-    that name the reads, drawn after it, nor with the clock, the signing key or the count. -/
+/-- **What the prover holds when the fill ends is fixed before the reads' coins.** Over the runs of one
+    prover as the devices' inputs vary: the log through its acknowledgement is fixed by the attester's
+    secret and the start mark. -/
 theorem kept_before_coins :
     (fun d : Device => (d.secret, d.mark)) ⟶[∞,0]
       (fun d => (early S P).foldl (step σ PROVER d.inputs (some session)) []) := by

@@ -18,7 +18,7 @@ def said (h : Log) : List (Option Message) := h.filterMap fun
   | .turn _ _ _ y => some y
   | .choice .. => none
 
-/-- One turn of a chain against a strategy: the action reads the graph's input and every reply so far. -/
+/-- One turn of a chain against a prover: the action reads the graph's input and every reply so far. -/
 def turn (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (d : Message) (h : Log)
     (a : ∀ n, Action I n) : Log :=
   ((σ.record p input (a (h.length + 1)) ((some d :: said h).mapM id)).run h).2
@@ -145,9 +145,8 @@ theorem mapM_map_some (ms : List Message) : (ms.map some).mapM id = some ms := b
   | nil => rfl
   | cons x xs ih => simp [ih]
 
-/-- **An accepted run of a chain closed by a test.** Its messages pass the test, and each is its turn's:
-    the strategy's on what the prover's turns were delivered, or the action's on the messages before it
-    and an input of its party. For any strategy and any inputs. -/
+/-- **An accepted run of a chain closed by a test.** ONE execution, any prover, any inputs. Its messages
+    pass the test, and each is its turn's: the prover's reply, or the action's on the messages before. -/
 theorem chain_accepted {v : Party} (hv : v ≠ p) (acts : List (∀ n, Action I n)) (check : List Message → Bool)
     (ok : ((σ.play p input (chain 0 (acts ++ [fun _ => .test v check])) (fun _ => some d)).run []).1 () = some [true]) :
     ∃ ms : List Message, ms.length = acts.length ∧ check (d :: ms) = true ∧
@@ -230,10 +229,8 @@ theorem exists_list {α : Type} (P : Nat → α → Prop) : ∀ k : Nat, (∀ j,
       simpa [len] using px
 
 /-- **An accepted run.** ONE execution, any prover, any inputs of the attester; no assumption. The
-    prover's first message, its reply to the declaration alone, is a salt and a memory; `checks`
-    accepts them with the run's probes; each probe's address and clock reading are inputs of the
-    attester, the address sent before the reply, and its reply is the prover's on the messages before
-    it. -/
+    prover's first message is a salt and a memory, which `checks` accepts with the run's probes; each
+    address and clock reading is the attester's input, and each address is sent before its reply. -/
 theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat → Provider Ask Id)
     (ok : ((σ.play "prover" input (graph S "prover" "attester" "verifier") (fun _ => some d)).run []).1 () =
       some [true]) :
@@ -349,10 +346,9 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
 
 /-! What the check establishes, and what is fixed before the addresses. -/
 
-/-- **What the check establishes.** ONE execution; no assumption. The memory has the declared number of
-    words and decodes to a payload that the declared commitment opens to; and each probe's reply came within
-    the limit on the attester's clock and is the memory's word at the address, or the two are returned
-    as a collision of the digest. -/
+/-- **What the check establishes.** ONE execution; no assumption. The memory decodes to a payload the
+    declaration opens to; each reply came within the limit and is the memory's word at its address, or
+    a collision of the digest is returned. -/
 theorem checks_sound {α : Type} [DecidableEq α] (S : Scheme α) (c salt : α) (M : List α) (ps : List (Probe α))
     (ok : checks S c salt M ps = true) :
     M.length = S.blocks ∧ ps.length = S.probes ∧ (∃ W, payload S salt M = some W ∧ S.opens c W = true) ∧
@@ -398,9 +394,7 @@ theorem foldl_append (acts : List (∀ n, Action I n)) : ∀ h : Log, ∃ t, act
     exact ⟨e :: t,by rw [List.foldl_cons,et,eq,List.append_assoc]; rfl⟩
 
 /-- **The salt and the memory are fixed before every address and clock reading.** Over the executions
-    of one prover as the attester's inputs vary, the prover's first message is its reply to the
-    declaration alone; no assumption. Each later reply is fixed by what the prover has been delivered
-    up to it (`Rounds.Execution.Strategy.fixed`), the address of its probe last. -/
+    of one prover as the attester's inputs vary; no assumption. -/
 theorem setup_fixed {Ω : Type} (inputs : Ω → Nat → Provider Ask Id) (S : Scheme Nat) (σ : Strategy) (d : Message) :
     (fun (_ : Ω) => ()) ⟶[∞,0] fun ω =>
       (σ.answers "prover" (inputs ω) (graph S "prover" "attester" "verifier") (fun _ => some d)).reply 0 := by

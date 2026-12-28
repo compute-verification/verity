@@ -1,8 +1,7 @@
 import constructions.PoUS.Protocol
 import security.Proofs.Protocols.Strategy
 
-/-! The encoder, the honest prover as a strategy (`Rounds.Execution.Strategy`) on Core's execution, and
-    runs by evaluation. -/
+/-! The encoder, the honest prover on Core's execution, and runs by evaluation at toy parameters. -/
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Rounds Rounds.Execution
@@ -18,18 +17,18 @@ structure Encoder {α : Type} (S : Scheme α) where
 def Encoder.memory {α : Type} {S : Scheme α} (E : Encoder S) (salt : α) (W : List α) : List α :=
   W.mapIdx fun i x => E.encode salt i x
 
-/-- The attester's inputs by its turn's number (an address, then the clock, each probe), and no store:
-    the prover is the strategy. -/
+/-- The attester's inputs by its turn's number: an address, then the clock, each probe. The honest
+    store is absent: the prover is a `Strategy`. -/
 def inputs (S : Scheme Nat) (address : Nat → Nat) (clock : Nat → Nat × Nat) (i : Nat) : Provider Ask Id := fun
   | .address _ => some (word S.width (address (i / 2)))
   | .clock _ => some (clock (i / 2))
   | .store _ => none
 
-/-- The honest prover as a strategy: it answers from the messages of its latest turn. -/
+/-- The honest prover, answering from the messages of its latest turn. -/
 def honestStrategy (S : Scheme Nat) (salt : Nat) (M : List Nat) : Strategy :=
   fun d => d.getLast?.bind fun xs => (honest salt M (xs.map (dec S.width))).map (enc S.width)
 
-/-- The verdict of a strategy's run on the declaration `c`. -/
+/-- The verdict of a prover's run on the declaration `c`. -/
 def run (S : Scheme Nat) (σ : Strategy) (c : Nat) (input : Nat → Provider Ask Id) : Option Message :=
   ((σ.play "prover" input (graph S "prover" "attester" "verifier") (fun _ => some (enc S.width [c]))).run []).1 ()
 

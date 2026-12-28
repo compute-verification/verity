@@ -25,11 +25,9 @@ def Server.Accepted (z : Z) (L : List Message) (c : List Nat) : Prop :=
 /-- The prior content survives the wipe. -/
 def Server.Keeps (z : Z) (L : List Message) (c : List Nat) : Prop := V.keep (V.fill z L) c = z
 
-/-- **Compression.** COUNT over the worlds (z, L), any sequence of distinct pairs of a prior content
-    and a table of labels; no assumption. Fix the reads c, a history h and a set T of indices. The
-    worlds in which the server keeps z and, after h, answers every label of T are at most the states
-    it can hold when the fill ends times the tables off T: what it holds must tell z and the labels
-    of T apart. `rest` is a table off T: with the labels of T it determines the table. -/
+/-- **Compression.** COUNT over distinct pairs of a prior content and a table of labels; no assumption.
+    The pairs in which the server keeps z and, after the reads h, answers every label of T are at most
+    the states it can hold when the fill ends times the tables off T (`rest`). -/
 theorem compression (worlds : List (Z × List Message)) (unique : worlds.Nodup) (kept : List K)
     (holds : ∀ z L, V.fill z L ∈ kept) (c h T : List Nat) (rest : List Message → R) (rests : List R)
     (off : ∀ w ∈ worlds, rest w.2 ∈ rests)

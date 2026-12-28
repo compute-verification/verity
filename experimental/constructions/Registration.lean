@@ -4,48 +4,50 @@ import constructions.Registration.Sound
 
 /-! # The registration log check
 
-The developer registers its hardware, its values and each day's circuit in a log, a sequence of
-entries each of which names the digest of the one before. The verifier folds the whole log. No
-deployed list runs the registration check today: only tests call its executable.
+The prover registers its hardware, its values and each day's circuit in a log: a sequence of entries,
+each naming the digest of the one before. The verifier folds the whole log and tests a period's
+declaration against it. The graph (`graph`) has two inputs and one turn, the verifier's test of both.
 
-## (i) What is fixed before what
+## (i) What the prover has to solve
 
-1. The verifier's `Scheme`: the hash, the entries' rules (`admit` and `complete`, which hold the
-   auditor's figures) and what a declaration may cite (`cited`).
-2. The log, the prover's choice, sent at setup: the graph's input 0. Its head is the digest of its
-   last entry, and `view` is its head and folded state.
-3. A period's declaration, the prover's choice after the log: input 1.
+Fixed before each challenge: there is no challenge, and the prover has no turn.
+* Before the log: the verifier's `Scheme`: the hash, the entries' rules (`admit`, `complete`, which
+  hold the auditor's figures) and what a declaration may cite (`cited`).
+* Before a period's declaration: the log, sent at setup. A digest orders the entries among
+  themselves, not in time.
 
-The protocol is one graph of Core's, `graph : Graph I 2`: one turn of the verifier's, a test of
-both inputs (`check`). There is no coin and the prover has no turn. The check sees one finished
-log: a digest orders the entries among themselves, not in time.
+Still the prover's choice:
+* The whole log, and then the declaration.
 
 ## (ii) What acceptance establishes
 
-Error 0 throughout. The first three lines are about ONE execution, the last about a family.
+* `accepted`. ONE execution, any prover. No assumption. The log spells entries that fold to a head and
+  a complete state, and the declaration cites only what that state registers. Error 0.
+* `fold_concat`. ONE log, no assumption: it folds exactly when each entry names the head of those
+  before it and its rule admits it after them.
+* `head_binds`, the headline. ONE pair of logs that fold to one head. Break returned: two different
+  texts they hash with one digest (`Collides`). Otherwise they are one log. Error 0. It uses
+  `Scheme`'s two laws: an entry's text determines it, and none is the genesis's.
+* `registeredAtSetup_of_message`, `registeredAtSetup`. A family of runs. The first gives Core's
+  `Security.RegisteredAtSetup` with the log's message as setup; the second with its head as setup,
+  where runs that share a head have no such break. `Prop` still to be proved, for both: `reads`, that
+  each run's registered gates hold their entries (Core's `Security.Registered`).
 
-* `accepted`: for any prover, an accepted run's log spells entries that fold to a head and a
-  complete state, and the declaration cites only what that state registers. No assumption.
-* `fold_concat`: a log folds exactly when each entry names the head of those before it and its
-  rule admits it after them. No assumption.
-* `head_binds`: two logs that fold to one head are one log, or an explicit break the theorem
-  returns: two different texts they hash with one digest (`Collides`). It uses `Scheme`'s two
-  laws: an entry's text determines it, and none is the genesis's.
-* `registeredAtSetup_of_message`: Core's `Security.RegisteredAtSetup` with the log's message as
-  setup. `registeredAtSetup`: the same with the head as setup, where that break is absent between
-  runs that share a head. Both take `reads`, that each run's registered gates hold their entries:
-  Core's `Registered`, a `Prop` still to be proved (the proof layer's).
-
-Not established: that the registered hardware exists or is all there is, or that the auditor's
-figures are the hardware's.
+Not established:
+* That the registered hardware exists or is all there is, or that the auditor's figures are the
+  hardware's.
 
 ## (iii) How Verity uses it
 
-`agree` is Core's `Security.RegisteredAtSetup.agree` applied to `registeredAtSetup`. The first
-missing hypothesis is `reads`, which is also the policy's `pinned`. The first missing piece on
-Core's side: `Rounds.period` hands each child the declaration alone, so nothing calls a graph of
-two inputs yet.
+`agree` is Core's `Security.RegisteredAtSetup.agree` applied to `registeredAtSetup`. First missing
+hypothesis: `reads`, which is also the policy check's `pinned`. Core also lacks a caller: its
+`Rounds.period` hands each child the declaration alone, and this graph has two inputs.
 
-Two changes from the deployed check, which reads the log alone: the declaration is a second input
-that `cited` compares with the log, and the entries' rules are the parameters `admit` and
-`complete` (`Proofs.Constructions.Registration.Refines` instantiates them). -/
+The deployed check (`security/Proofs/Constructions/Registration/Refines.lean`):
+* `refines_iff`. It accepts a log exactly when `accepts` does at the deployed primitives (`deployed`),
+  with the same state and head. It reads the log alone: `cited` has no deployed counterpart.
+* No deployed list runs it today: only tests call its executable.
+
+Parameter point: none. The check has no size and no error.
+
+Do not conclude: that a registered value is the value a run used. That is `reads`. -/

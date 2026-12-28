@@ -4,47 +4,52 @@ import constructions.Policy.Sound
 
 /-! # The inference-only policy check
 
-The developer declares a circuit and its division into blocks. The verifier accepts where every
-block is small and reads few bits that are neither its own nor registered inputs.
+The prover declares a circuit and its division into blocks. The verifier accepts where every block is
+small and reads few bits that are neither its own nor registered inputs. The graph is Core's
+`Rounds.policyCheck` at the test `policy read l` (`graph`): one turn, the verifier's.
 
-## (i) What is fixed before what
+## (i) What the prover has to solve
 
-1. The verifier's limits (`Limits`): `gamma` operations a block, `num / den` fresh bits for each.
-2. The declaration, the prover's choice: the circuit, the inputs taken as registered, each gate's
-   width, and the division into blocks (`Declared`, over Core's `CircuitDescription`). What a gate
-   is charged (`cost`) is a parameter of the reading: one a gate, or its width.
+Fixed before each challenge: there is no challenge, and the prover has no turn.
+* Before the declaration: the verifier's limits (`Limits`), `gamma` operations a block and `num / den`
+  fresh bits for each, and how bits spell a declaration (`read`).
 
-The protocol is Core's graph `Rounds.policyCheck` at the test `policy read l` (`graph`): its input
-is the declaration and the verifier takes the one turn. There is no coin and the prover has no
-turn. `read`, how bits spell a declaration, is a parameter: the deployed spelling is the
-refinement's.
+Still the prover's choice:
+* The whole declaration (`Declared`): the circuit, the inputs taken as registered, each gate's width
+  and the division into blocks. What a gate is charged (`cost`) is a parameter of the reading: one a
+  gate, or its width.
 
 ## (ii) What acceptance establishes
 
-Each line is about ONE execution, for any declared circuit and any `read`, with error 0.
+* `accepted`. ONE execution, any prover. No assumption. The declaration spells a declared circuit `c`
+  with `check l c`. Error 0.
+* `check_iff`, the headline. ONE declared circuit, no assumption: `check l c` holds exactly when `den`
+  is positive and every block has `size ≤ gamma` and `fresh * den ≤ num * size`. `size` is the sum of
+  its gates' costs, `fresh` the sum of the widths of its distinct sources outside the block,
+  registered inputs excepted.
+* `policy_true`, `within`. ONE declared circuit: it satisfies Core's `CircuitDescription.policy` and
+  `Security.Within`, at `gamma` operations and `num * gamma / den` charged sources a block.
+  Hypotheses on the declaration, decidable, which the check does not test: no gate's cost is 0 and no
+  gate's width is 0.
 
-* `accepted`: for any prover, an accepted run's declaration spells a declared circuit `c` with
-  `check l c`. No assumption; the verifier is not the prover.
-* `check_iff`: `check l c` holds exactly when `den` is positive and every block has `size ≤ gamma`
-  and `fresh * den ≤ num * size`: `size` the costs of its gates, `fresh` the widths of its distinct
-  sources outside the block, registered inputs excepted. No assumption.
-* `within`, `policy_true`: `c` then satisfies Core's relation `Security.Within` and Core's
-  executable `CircuitDescription.policy`, at `gamma` operations and `num * gamma / den` charged
-  sources a block. Hypotheses, decidable, which the check does not test: no gate's cost is 0 and
-  no gate's width is 0.
-* `Honest.lean`: accepted and rejected runs by evaluation.
-
-Not established: that the machine computed the declared circuit, what its operations are, or that
-a registered input holds a registered value.
+Not established:
+* That the machine computed the declared circuit, what its operations are, or that a registered input
+  holds its registered value.
 
 ## (iii) How Verity uses it
 
-`core` is Core's `Security.policy` applied, with `policy_true` as its hypothesis `ok`. Its other
-hypothesis `pinned`, Core's `Security.Registered`, is the first missing one, a `Prop` still to be
-proved: registration fixes the table and the proof layer must show a run's inputs hold it.
-`Rounds.period v declaration (policy read l) proof accounting` runs `graph read l v`, by definition.
+`core` is Core's `Security.policy` applied, with `policy_true` as its hypothesis `ok`. First missing
+hypothesis: `pinned`, Core's `Security.Registered`, a `Prop` still to be proved. Registration fixes the
+table, and the proof layer must show that a run's inputs hold it. `Rounds.period` runs `graph read l v`
+when its policy is `policy read l`, by definition.
 
-The deployed check is `check` at cost one a gate, exactly (`Proofs.Constructions.Policy.Refines`,
-an iff). At cost its width a gate, `size` is the size of the block with each gate expanded into
-one-bit gates; that the expanded circuit then satisfies `Security.Within` needs the expansion
-itself, which is not Core's and stays with the deployed analysis. -/
+The deployed check (`security/Proofs/Constructions/Policy/Refines.lean`):
+* `refines_iff`. On a case in its form, it accepts exactly when `check` does, at cost one a gate.
+* At cost its width a gate, `size` is the block's size with each gate expanded into one-bit gates.
+  That the expanded circuit satisfies `Security.Within` needs the expansion, which is not Core's.
+
+Parameter point: none in the library. `gamma` is in operations a block, `num / den` in bits an
+operation.
+
+Do not conclude: that a small block does inference. The check limits sizes and fresh bits, and reads
+no meaning. -/

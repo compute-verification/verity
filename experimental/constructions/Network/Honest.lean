@@ -110,7 +110,7 @@ def protocol : Graph Ask 0 :=
   graph wire params "attester" "prover" "verifier" Ask.seen observe Ask.work (fun _ => declare) (Ask.coin, 8)
     fun _ => answer
 
-/-- The honest prover as a strategy: its first turn declares, its second answers. -/
+/-- The honest prover: its first turn declares, its second answers. -/
 def honest : Strategy := fun d => match d with
   | [[report]] => declare report
   | [_, ms] => answer ms
@@ -124,7 +124,7 @@ def inputs (rows : List (List Bool) × List (List Bool)) (_ : Nat) : Provider As
 
 def traffic : List (List Bool) × List (List Bool) := ([[true, false], [], [true]], [[false], [true, true]])
 
-/-- The verdict of a strategy's run. -/
+/-- The verdict of a prover's run. -/
 def run (σ : Strategy) : Option Message :=
   ((σ.play "prover" (inputs traffic) protocol nofun).run []).1 ()
 

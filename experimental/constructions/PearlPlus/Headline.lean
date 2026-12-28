@@ -9,10 +9,9 @@ open Rounds Rounds.Execution Verity
 
 variable (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d : Message) (sources : List Message)
 
-/-- **A tile the prover opens.** At the first challenge c1, tile u is opened when at some sample the
-    prover's own openings are accepted and hold an opening of u whose equation holds within the bound.
-    The sample ranges over all the listed ones: this is a property of the prover and the first
-    challenge, with no sample in it. A tile that is not opened is wrong. -/
+/-- **A tile the prover opens**: at the first challenge c1, tile u's equation holds within the bound on
+    an opening the prover sends at some listed sample. A tile that is not opened is wrong. This is a
+    property of the prover and c1; no one sample is in it. -/
 def Opened (c1 : Message) (u : Nat) : Prop :=
   ∃ c2 ∈ sources, ∃ ticket openings T fs ws, σ [[c1]] = some ticket ∧
     σ [[c1], [c1, c2]] = some openings ∧ readTicket (dec S.width ticket) = some T ∧
@@ -98,15 +97,10 @@ theorem draws_caught {c1 c2 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = som
   rw [picks, hits_map] at few
   exact few
 
-/-- **Pearl+ is sound, as a count over both challenges.** COUNT over every first challenge of `C1`
-    and every sample source of `sources`, for any ONE prover σ and any declaration d. The runs that
-    are accepted while the wrong tiles (`wrong`: the tiles σ opens correctly at no sample, a set fixed
-    by the first challenge) hold at least `num x / den` of the tickets, x the run's draws found over
-    the bound, are at most `cap` of den^t for each first challenge, and η sources for each.
-    `cap` bounds the sequences of t tickets that miss a share `num x / den` all but x times, at
-    every x. Idealized: the function `S.sample` that draws the t tickets from the source, within η of
-    uniform (`Within`) at every total the prover's tickets lay out. No other hypothesis, and no
-    break: nothing here needs the commitment to bind. -/
+/-- **The headline.** COUNT over every first challenge of `C1` and every source of `sources`, any ONE
+    prover, any declaration: the runs accepted while the wrong tiles hold at least `num x / den` of the
+    tickets, x the run's draws over the bound, are at most `cap`/den^t of the runs and η sources for
+    each first challenge. Primitive idealized: `S.sample`, within η of uniform (`Within`). -/
 theorem sound (C1 : List Message) (t η : Nat) (num : Nat → Nat) (den cap : Nat)
     (within : ∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (dec S.width ticket) = some T →
       Within (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) η)

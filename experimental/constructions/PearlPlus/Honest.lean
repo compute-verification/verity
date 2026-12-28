@@ -1,12 +1,12 @@
 import constructions.PearlPlus.Protocol
 import security.Proofs.Protocols.Strategy
 
-/-! The honest prover as a strategy on Core's execution, and runs by evaluation at toy parameters. -/
+/-! The honest prover on Core's execution, and runs by evaluation at toy parameters. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Rounds Rounds.Execution
 
-/-- The verifier's two challenges, and no work: the prover is the strategy. -/
+/-- The verifier's two challenges. The honest work is absent: the prover is a `Strategy`. -/
 def coins (c1 c2 : Message) (_ : Nat) : Provider Ask Id := fun
   | .salt _ => some c1
   | .sample _ => some c2
@@ -18,7 +18,7 @@ def honest (S : Scheme) (w : Work) : Strategy
   | [_, [c1, c2]] => w.openings S c1 c2
   | _ => none
 
-/-- The verdict of a strategy's run on a declaration under the two challenges. -/
+/-- The verdict of a prover's run on a declaration under the two challenges. -/
 def verdict (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d c1 c2 : Message) : Option Message :=
   ((σ.play "prover" (coins c1 c2) (graph S "prover" "verifier" saltBits sampleBits) (fun _ => some d)).run []).1 ()
 

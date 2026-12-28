@@ -1,16 +1,8 @@
 import security.Proofs.Accounting.Space
 
-/-! The count: the device, and how many memories it can answer at nearly every address.
-
-    The memories counted are a family, each once. The payload and the salt are fixed outside the count
-    and may be known to the device; the family is what the encoding leaves undetermined, which is one
-    memory once the encoding is a function (the entry names the idealization that makes it large).
-    Three things are kept apart: the MEMORY M; the STATE the device retains before the address,
-    `keep M`, any function of the memory with S bits; and what it OBTAINS between the address and the
-    deadline, `got M i`, any function of the memory and the address with at most G values. Its reply
-    is any function of the state, the address and what it obtained.
-
-    This file imports Core's count (`Verity.Storage.space`) and nothing of the protocol. -/
+/-! The count: the device, and how many memories it can answer at nearly every address. Three things
+    are kept apart: the memory M; the state the device retains before the address, `keep M`, S bits;
+    and what it obtains between the address and the deadline, `got M i`, at most G values. -/
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Verity Verity.Accounting Verity.Storage Verity.PoUS
@@ -33,10 +25,8 @@ def Device.reply (D : Device n q S Γ) (M : Memory n q) (i : Fin n) : Fin q :=
   D.answer (D.keep M) i (D.got M i)
 
 /-- **Few memories are answered nearly everywhere.** COUNT over a family of memories, each once; no
-    assumption. `pass` is any test that passes only replies equal to the memory's word. If after each
-    address the device obtains one of at most G values, the memories on which all but e addresses pass
-    are at most 2^S · G^n · (n·q+1)^e: those the state, what is obtained and e corrected words
-    determine. -/
+    assumption. The memories on which all but e addresses pass are at most 2^S · G^n · (n·q+1)^e: those
+    the state, what is obtained and e corrected words determine. -/
 theorem high_few (D : Device n q S Γ) (G : Nat)
     (limit : ∀ i, possibilities (fun _ : Memory n q => True) (fun M => D.got M i) G)
     (worlds : List (Memory n q)) (unique : worlds.Nodup) (pass : Memory n q → Fin n → Bool)

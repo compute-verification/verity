@@ -1,8 +1,8 @@
 import constructions.Policy.Protocol
 import security.Proofs.Protocols.Strategy
 
-/-! Runs by evaluation. The prover has no turn in the graph: it chooses the declaration, so the
-    honest prover is a declaration within the limits, and the strategy is any. -/
+/-! Runs by evaluation at toy parameters. The prover has no turn in the graph: it chooses the
+    declaration, so the honest prover is a declaration within the limits. -/
 set_option autoImplicit false
 namespace Constructions.Policy.Toy
 open Verity Rounds Rounds.Execution

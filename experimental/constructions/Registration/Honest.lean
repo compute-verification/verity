@@ -1,9 +1,8 @@
 import constructions.Registration.Protocol
 import security.Proofs.Protocols.Strategy
 
-/-! Runs by evaluation. The prover has no turn in the graph: it chooses the log and the
-    declaration, so the honest prover is a chained log and a declaration that cites it, and the
-    strategy is any. -/
+/-! Runs by evaluation at toy parameters. The prover has no turn in the graph: it chooses the log and the
+    declaration, so the honest prover is a chained log and a declaration that cites it. -/
 set_option autoImplicit false
 namespace Constructions.Registration.Toy
 open Verity Rounds Rounds.Execution
