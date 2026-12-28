@@ -20,6 +20,7 @@ namespace FlockArgument.Direct
 open Flock Transcript
 open Verity.Local (steps)
 open Verity.Flock.Argument
+open FlockArgument.Shared (foldRounds)
 
 section Program
 
