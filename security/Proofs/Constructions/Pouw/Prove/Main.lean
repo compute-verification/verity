@@ -53,6 +53,13 @@ def main (args : List String) : IO Unit := do
   IO.println s!"ticket {ticket.size} bytes, openings {evidence.size} bytes"
   let honest ← timed "check" fun _ => verdict d challenge ticket (source 0) evidence
   say s!"honest, m = {m}, n = {n}" honest
+  let overBound := (honest.verdicts.filterMap fun v => match v.outcome with
+    | .overInertBound why => some s!"tile {v.tile}: {why}"
+    | _ => none).eraseDups
+  for line in overBound do IO.println s!"over its inert-work bound, {line}"
+  if draws == 44 && honest.accept && (honest.work.map (·.overInertBoundDraws)) == some 0 then
+    IO.println ("at 44 samples, none over its bound: with probability at least 99/100 - eta, at most 10% of the " ++
+      "tickets are on tiles that are not good")
   IO.println s!"{(honest.plan.map fun pl => (pl.passes.map (·.tileCount)).sum).getD 0} tiles, {draws} samples, {
     (honest.plan.map (·.todo.length)).getD 0} tiles opened, epsilon {(honest.work.map (·.epsilon)).getD 0}"
   if args.contains "graph" then
