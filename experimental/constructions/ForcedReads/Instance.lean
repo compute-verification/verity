@@ -1,4 +1,4 @@
-import constructions.ForcedReads.Rekey
+import constructions.ForcedReads.Order
 
 /-! A running instance of the joined statement: two blocks under the toy codec and H, and five devices,
     each run as the strategy it induces on Core's graph. -/
@@ -113,5 +113,23 @@ def hash3 (had : Had (2^8) (Fin 3 × Fin 256) 65521) (word : Nat) : Asked 3 3 1 
 #guard ((List.range 9).filter fun coin => (rerun (space := 0) (fun _ => ⟨0,by decide⟩)
   (fun _ had => if h : had.1.length < 2 then .inl (.inl ⟨had.1.length,by omega⟩)
     else hash3 had (had.1[had.2.length % 2]?.map Fin.val |>.getD 0)) 5 coin).1).length = 4
+
+/-! Reads in an order the prover picks: two blocks written, three reads, of blocks 1, 0, 1. -/
+
+def order (r : Nat) : Nat := if r = 1 then 0 else 1
+
+/-- The encodings the three reads are of: two reads of block 1 are of one encoding. -/
+def memoryO : Fin 3 → Fin 256 := fun r =>
+  ⟨(sloth 2).encode (firstRead order 3 (order r)) (data (order r)) % 256,Nat.mod_lt _ (by decide)⟩
+
+def revealO (w : Pass 3 256 65521) (coin : Nat) : List Nat :=
+  (uniform 2 coin 3).flatMap fun r => [data (order r),salt (order r),(w.1 ⟨r % 3,Nat.mod_lt _ (by decide)⟩).val]
+
+-- Holding nothing and loading the encodings the reads are of: accepted on all 9 sample coins.
+#guard (List.range 9).all fun coin => orderPasses (R := 3) (space := 0) (fun _ => ⟨0,by decide⟩) (fun E j => E j) part H3
+  (fun _ had => if h : had.1.length < 3 then .inl (.inl ⟨had.1.length,h⟩)
+    else hash3 had (had.1[had.2.length]?.map Fin.val |>.getD 0))
+  (fun _ had i => (had.2[i.val]?.map Prod.snd).getD ⟨0,by decide⟩) 6 data salt commit revealO 2 order 2 64 64
+  ((memoryO,fun i => H3 (i,memoryO i)),coin)
 
 end Verity.ForcedReads.Toy
