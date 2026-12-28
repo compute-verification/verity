@@ -4,7 +4,8 @@ import constructions.ForcedReads.Count
 
     The memory M holds one word for each slot: a (block, key) pair's encoding. The device holds one of
     N values, any function of M, and then takes steps, each chosen from what it has and the seeds it
-    has seen: a call about the memory, a call to H at a seed and a word, or the next word it puts out.
+    has seen: a call about the memory, a decode call, a call to H at a seed and a word, or the next
+    word it puts out.
     So the block a read names, and every call, may depend on everything the device has seen. A read's
     seed is drawn when the read is named. H at the seed of a named read is a random function: the
     read's digest at the encoding the read is of; a call at any other seed is answered by a function

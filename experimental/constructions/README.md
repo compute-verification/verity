@@ -26,7 +26,8 @@ In reading order, each with one job and a header of two to five lines saying wha
   evaluation, honest and cheating. `Name/Open.lean`: each open item as a `Prop`, with what is proved
   toward it. A further file only for a question of the construction's own (`ForcedReads/Expiry.lean`
   and `Rules.lean`, the resealing rules; `Staged.lean`, the device whose steps fall between the run's
-  messages; `Seeds.lean`, the reads' seeds counted).
+  messages, and `Encoding.lean`, its count; `Seeds.lean`, the reads' seeds counted; `Passes.lean`, the
+  count over a run of passes).
 
 Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One
 namespace. A definition or theorem stays only while a final statement, the entry or an instance reads

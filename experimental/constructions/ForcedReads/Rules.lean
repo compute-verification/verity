@@ -1,14 +1,15 @@
 import constructions.ForcedReads.Device
 
-/-! The resealing rules, for a device that picks its data during the run.
+/-! The resealing rules, for a writer and a device that decodes.
 
-    A device puts out a block's data when the block is written, after whatever it has loaded. The
-    memory holds a pair's word only once the pair's key is drawn (`Device.Causal`, hardware). Then the
-    data of a write does not vary with the words under its own key or any later one
-    (`data_before_key`), and under both rules the data of every credited block does not vary with the
-    word under any key in use (`credited_data_before_keys`): the headline's count given the words of
-    the pairs not in use (`whole_fixed`) is a count given the credited data. Each theorem is about ONE
-    pair of executions that differ in some of the memory's words. -/
+    The data of a block is written before the block's key is drawn: by the writer, before the pass, or
+    by the device, after whatever it has loaded. The memory holds a pair's word only once the pair's
+    key is drawn (`Device.Causal`, hardware). Then the data of a write does not vary with the words
+    under its own key or any later one (`data_before_key`), under both rules the data of every credited
+    block does not vary with the word under any key in use (`credited_data_before_keys`), and the
+    family of memories given the words under keys no longer in use has the two properties the pass's
+    count asks of it (`under_rules`). The first two are about ONE pair of executions that differ in
+    some of the memory's words. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Verity.PoUS

@@ -1,12 +1,14 @@
 import constructions.ForcedReads.Seeds
 import constructions.ForcedReads.Passes
 
-/-! The headline: an accepted run forces memory traffic, off a stated share of executions.
+/-! The headline: in every pass an accepted run forces the pass's memory traffic, off a stated share of
+    executions.
 
-    One statement, for any declared events (writes, re-keys and reads) and a staged device, which picks
-    each write's data, names each read's block and takes every step from what it has seen. It joins the
-    run on Core's graph (`Sound`, `Device`) to the count over encoded memories (`Staged`) and over the
-    reads' seeds (`Seeds`). Then the parameter point (`valley`). -/
+    One pass (`pass`): any declared events (writes, re-keys and reads) and a staged device with its
+    writer; it joins the run on Core's graph (`Sound`, `Device`) to the count over encoded memories
+    (`Encoding`) and over the reads' seeds (`Seeds`). The headline is the run of P passes, each closed by
+    its own sample coin, the device carrying `space` bits across each boundary (`Passes`). Then the
+    parameter point (`valley`). -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Verity.PoUS
@@ -43,8 +45,9 @@ variable (dev : Device (N*n) R Z Q D k Load space b) (z : Fin R → Fin Z) (H0 :
   (samples coins : Nat) (events : List Event) (C O : Nat) (slots : 0 < N*n)
 
 /-- **A pass is short.** The pass's run is accepted with no collision opened although the device loads
-    fewer than K·d − space − b·F − (a·R + K·e + s) bits, d the distinct credited pairs its reads name;
-    or two of its reads share a seed, or the device calls H at a read's seed before the read is named. -/
+    fewer than K·d − space − b·F − (a·(R + #opens) + K·e + s) bits, d the distinct credited pairs its
+    reads name; or two of its reads share a seed, or the device calls H at a read's seed before the
+    read is named. -/
 def shortPass (credit : Fin (N*n) → Bool) (K F a e s : Nat) (x : Oracles (N*n) Q R D × Nat) : Bool :=
   clash z || early z (dev.ends z H0 events slots x.1) ||
     (acceptedNoCollision dev z H0 commit reveal samples coins events C O slots x &&
@@ -147,19 +150,25 @@ private theorem with_seeds {G G1 G2 G3 Dp Zc X LD W coins RR Rt : Nat} (tot : G 
       · congr 1 <;> ac_rfl
 
 /-- **One pass.** Declared: the pass's events (any writes, re-keys and reads: R reads, at most n keys)
-    of N blocks, and which (block, key) pairs are credited (`credit`). The prover is a staged device,
-    any functions: it carries `dev.held M`, one of 2^space values, into the pass, and then takes its
-    steps, each chosen from all it has seen (what it carried, the memory's answers, H's answers, the
-    words it put out, the seeds of the reads it has named): a load, a forward call, H at any seed and
-    word, or its next word: a write's data or salt, the block a read names or the read's digest, put
-    out before the next event's. Inside the pass it keeps all it loads.
+    of N blocks, a write at their head restating each block held, and which (block, key) pairs are
+    credited (`credit`). The prover is a staged device with its writer, any functions. The writer
+    (`dev.prior`) fixed, before the pass, the data and salt of the blocks held: any function of the
+    memory. The device carries `dev.held M`, one of 2^space values, into the pass, and then takes its
+    steps, each chosen from all it has seen (what it carried, the memory's answers, decode and H
+    answers, the words it put out, the seeds of the reads it has named): a load; a forward call; a
+    decode call of a pair of `dev.opens` and a word, answered with the pair's data if the word is the
+    pair's and by `dev.away`, fixed outside the count, if not; H at any seed and word; or its next
+    word: the data or salt of a write it makes in the pass, the block a read names or the read's
+    digest, put out before the next event's. Inside the pass it keeps all it gets.
     A COUNT over executions x = (z, ((M, v), coin)): z the reads' seeds, each uniform among Z; M the
     memory, of a family whole on the credited pairs, a K-bit word for each (block, key) pair, the
     encoding under the key of the data committed; v the reads' digests, H at each read's seed and
     encoding; the sample coin, uniform below `coins`. Each is one run of Core's graph for the events
     against the strategy the device induces (`induced`). The executions on which the pass is short
     (`shortPass`) are at most a share
-    (1 − (e+1)/R)^samples·(1 + R^samples/coins) + R/D + (R+1)·2^-s + R·(steps + R)/Z of all. -/
+    (1 − (e+1)/R)^samples·(1 + R^samples/coins) + R/D + (R+1)·2^-s + R·(steps + R)/Z of all.
+    `fixed`: what a decode returns does not vary over the family (`under_rules` gives it under both
+    resealing rules; without it the count fails, `Toy.stackDecoder`). -/
 theorem pass (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool) (whole : Whole credit family)
     (fixed : ∀ M ∈ family, ∀ M' ∈ family, dev.decodes events M = dev.decodes events M')
     {K a s : Nat} (F e : Nat) (reads : events.count .read = R) (room : keyCount events ≤ n)
@@ -246,23 +255,27 @@ private theorem reorder {S A V : Type} (zs : List S) (fam : List A) (vs : List V
     Z, their digests (H at each read's seed and encoding), and its own sample coin, uniform below
     `coins`. Pass p, after the passes h = (y_1 … y_{p−1}): declared events `events h` (R reads, at most
     n keys; a write at their head restates each block held) and credited pairs `credit h`; the prover
-    in it is the staged device `dev h`, any functions of h. So the state carried into the pass,
-    `(dev h).held M`, is `space` bits, any function of the memory and of everything before the pass;
-    inside the pass the device keeps all it loads and puts out. The pass's run is Core's graph for its
-    events against the strategy `dev h` induces.
+    in it is the staged device `dev h` with its writer, any functions of h (`pass` says what a device
+    is). So the state carried into the pass, `(dev h).held M`, is `space` bits, any function of the
+    memory and of everything before the pass; inside the pass the device keeps all it loads, decodes
+    and puts out. The pass's run is Core's graph for its events against the strategy `dev h` induces.
     A COUNT over executions: those on which SOME pass is short (`shortPass`: accepted with no collision
     of the commitment opened although the device loads in that pass fewer than
-    K·d − space − b·F − (a·R + K·e + s) bits, d the distinct credited pairs the pass's reads name; or
-    its seeds clash or are called before their read is named) are at most a share
+    K·d − space − b·F − (a·(R + #opens) + K·e + s) bits, d the distinct credited pairs the pass's reads
+    name; or its seeds clash or are called before their read is named) are at most a share
     P·[(1 − (e+1)/R)^samples·(1 + R^samples/coins) + R/D + (R+1)·2^-s + R·(2^a + R)/Z]: P times one
     pass's (`pass`, P = 1). On every other execution, every accepted pass loads at least K·d − … bits.
     By kind. Hardware: the state outside the audited memory is `space` bits at each pass boundary; the
-    device learns of the memory only by loads and at most F forward calls a pass (`work`); it takes
-    fewer than 2^a steps a pass. Idealized primitive, the codec's permutation (`whole`), error
-    (R+1)·2^-s a pass. Idealized primitive, H a random function: R/D for its digests and R·(2^a + R)/Z
-    for its seeds, a pass. No assumption: the sample, error (1 − (e+1)/R)^samples·(1 + R^samples/coins)
-    a pass. A break returned: a collision of the commitment opened. Proof: fix what came before a pass,
-    count the pass (`pass`), sum (`passes_count`). -/
+    device learns of the memory only by loads, decode calls and at most F forward calls a pass (`work`);
+    it takes fewer than 2^a steps a pass. Idealized primitive, the codec's permutation: the family is
+    whole on the credited pairs (`whole`), and a decode call away from the pair's word is answered by a
+    function fixed outside the count; error (R+1)·2^-s a pass. Idealized primitive, H a random
+    function: R/D for its digests and R·(2^a + R)/Z for its seeds, a pass. No assumption: the sample,
+    error (1 − (e+1)/R)^samples·(1 + R^samples/coins) a pass. A break returned: a collision of the
+    commitment opened. On the data, `fixed`: in each pass, what a decode of a pair of `opens` returns
+    does not vary over the family; `under_rules` derives it, and `whole`, from both resealing rules for
+    the family given the words under keys no longer in use. Proof: fix what came before a pass, count
+    the pass (`pass`), sum (`passes_count`). -/
 theorem headline {N n R Z Q D k Load space b : Nat} (P : Nat)
     (dev : List (Pass R Z D) → Device (N*n) R Z Q D k Load space b) (H0 : Fin Z × Fin Q → Fin D)
     (commit : Nat → Nat → Nat) (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat)
@@ -364,7 +377,7 @@ private theorem total {A c f p Y : Nat} (y : Y = A * (A * c)) :
     sample coin of any range that holds R^(4096·128), a staged device of fewer than 2^40 steps a pass,
     e = 767 reads missed (one in 4096 of all), s = 152. A COUNT over executions: those on which some
     pass is short (accepted with no collision opened although the device loads in it fewer than
-    K·d − space − b·F − (40·R + K·767 + 152) bits, d the credited pairs the pass's reads name; or its
+    K·d − space − b·F − (40·(R + #opens) + K·767 + 152) bits, d the credited pairs the pass's reads name; or its
     seeds clash or are called early) are at most a share P·2^-126; a pass: 2^-127 for the sample and
     its coin's range, R/2^256 for H's digests, (R+1)·2^-152 for the permutation and R·(2^40 + R)/2^256
     for the seeds. Hypotheses as in `headline`. -/

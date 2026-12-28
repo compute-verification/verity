@@ -1,12 +1,14 @@
 import constructions.ForcedReads.Sound
-import constructions.ForcedReads.Count
+import constructions.ForcedReads.Encoding
 import security.Definitions.Complexity
 
 /-! What is open, with exact statements, and what is proved toward each.
 
     `Region`: the headline's count for a concrete codec and H, where work is gates and not calls.
-    `Search`: decode calls against the true inverse of a key's permutation; the reduction to it is
-    proved (`decoded_true`). The other open items are prose in the entry. -/
+    `Search`: decode calls against the true inverse of a key's permutation, where the headline answers
+    a decode away from the pair's word by a function fixed outside the count; the reduction to it is
+    proved (`decoded_true`). `YoungDecodes`: a decode of a block not yet credited. The other open items
+    are prose in the entry. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Verity.Security Verity.Accounting Verity.PoUS
@@ -206,5 +208,35 @@ def Search (family : List (Fin n → Fin q)) (held : (Fin n → Fin q) → Fin N
     (rests : List (Fin n → Fin q → Fin q)) (hidden : (Fin n → Fin q → Fin q) → Fin n → Fin q) (t found : Nat) : Prop :=
   ((everyRead family).flatMap fun u => rests.map (Prod.mk u)).countP (fun x =>
     finds d x.2 (hidden x.2) x.1.1 (ask (held x.1.1) x.1.2) t) ≤ found
+
+/-! A decode of a block not yet credited. -/
+
+/-- **Open: a decode of a pair not credited pays for itself.** `digests_need_encodings` asks that what a
+    decode returns does not vary over the family at every slot the device can decode (`opn`), so a
+    block not yet credited, whose data may hold a word in use, is not among them, and what a device
+    learns by decoding one is counted as a load. To prove: the same count when only the credited
+    slots' data is fixed, for a family whole on a set `live` that holds the credited slots and `opn`.
+    A hit on a slot not credited returns up to log2 q bits that vary with the memory, and fixes the
+    slot's own word, a word of the whole family: the code gains q values for each such slot hit and
+    the family loses a share 1/q for it, so the budget is unchanged and the union is over the number
+    of such slots too, (R+1)·(#opn+1) values. Its caller is `pass`, whose `fixed` would then be asked of
+    the credited pairs alone, and `under_rules`, whose `decoded` would then be asked of no pair that is
+    not credited. A COUNT over executions. -/
+def YoungDecodes {n q N r D R Z : Nat} {Call : Type} (family : List (Fin n → Fin q)) (credit live : Fin n → Bool)
+    (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (held : (Fin n → Fin q) → Fin N)
+    (tells : (Fin n → Fin q) → Call → Fin r) (kind : Call → Option (Fin n × Fin q))
+    (data : (Fin n → Fin q) → List Nat → Fin n → Option Nat) (D0 : Fin n × Fin q → Nat) (opn : List (Fin n))
+    (z : Fin R → Fin Z) (H0 : Fin Z × Fin q → Fin D) (ask : Fin N → Had r R Z q D → List (Fin Z) → Step Call Z q)
+    (fit : Nat → Bool) (T : Nat → Nat) (t e c : Nat) : Prop :=
+  Whole live family → (∀ s, credit s = true → live s = true) → (∀ σ ∈ opn, live σ = true) →
+  (∀ M sent σ, σ ∉ opn → data M sent σ = none) →
+  (∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit σ = true → data M sent σ = data M' sent σ) →
+  0 < r → 0 < D → (∀ d, fit d = true → N * (r^(T d) * ((t+1)^R * (t+1)^opn.length)) * c ≤ q^(d-e)) →
+  (family.flatMap fun M => (tables R D).map (Prod.mk M)).countP (fun x =>
+      fit (pairsNamed pos slot credit (endState pos slot held tells (fun M => decAt kind (data M) D0 M) z H0 ask t x)) &&
+      decide ((endState pos slot held tells (fun M => decAt kind (data M) D0 M) z H0 ask t x).answers.length ≤
+        T (pairsNamed pos slot credit (endState pos slot held tells (fun M => decAt kind (data M) D0 M) z H0 ask t x))) &&
+      high e (digestRight pos slot held tells (fun M => decAt kind (data M) D0 M) z H0 ask t x)) * (D * c) ≤
+    ((R+1) * (opn.length+1) * D + R * c) * (family.length * D^R)
 
 end Verity.ForcedReads

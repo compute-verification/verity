@@ -117,39 +117,45 @@ def logAt (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) 
 def transcript (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
   said (logAt S events σ ω (turns events).length)
 
-/-- **An accepted run's messages pass the verifier's check.** ONE execution, any strategy; no
-    assumption. -/
-theorem accepted (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat)
-    (ok : verdict S events σ ω = some [true]) :
-    ∃ ms, (transcript S events σ ω).mapM id = some ms ∧ accepts S events (decs (widths S.widths events) ms) = true := by
-  have run := (play_eq_turns σ "prover" (coins ω) (moves S events (turns events) ++
-    [fun _ => .test "verifier" fun xs => accepts S events (decs (widths S.widths events) xs.tail)])).2
-  rw [show verdict S events σ ω = _ from run,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn] at ok
-  have len := length_said_turns σ "prover" (coins ω) (moves S events (turns events)) []
-  have at_ : (some [] :: (said ((moves S events (turns events)).foldl (turn σ "prover" (coins ω)) []) ++
-      [reply σ "prover" (coins ω) ((moves S events (turns events)).foldl (turn σ "prover" (coins ω)) [])
-        fun _ => .test "verifier" fun xs => accepts S events (decs (widths S.widths events) xs.tail)]))[
-      (moves S events (turns events) ++ [fun _ => Action.test (I := Ask) "verifier" fun xs =>
-        accepts S events (decs (widths S.widths events) xs.tail)]).length]? = some (reply σ "prover" (coins ω)
-        ((moves S events (turns events)).foldl (turn σ "prover" (coins ω)) [])
-        fun _ => .test "verifier" fun xs => accepts S events (decs (widths S.widths events) xs.tail)) := by
-    have len' : (said ((moves S events (turns events)).foldl (turn σ "prover" (coins ω)) [])).length =
-        (moves S events (turns events)).length := by simpa [said] using len
+/-- A chain of turns closed by a test of the verifier: if its run gives the verdict accept, the turns'
+    messages pass the test. For any strategy and any coins. -/
+theorem chain_accepted (σ : Strategy) (ω : Nat → Nat) (acts : List (∀ n, Action Ask n)) (check : List Message → Bool)
+    (ok : ((σ.play "prover" (coins ω) (chain 0 (acts ++ [fun _ => .test "verifier" fun xs => check xs.tail]))
+      (fun _ => some [])).run []).1 () = some [true]) :
+    ∃ ms, (said (acts.foldl (turn σ "prover" (coins ω)) [])).mapM id = some ms ∧ check ms = true := by
+  have run := (play_eq_turns σ "prover" (coins ω) (acts ++ [fun _ => .test "verifier" fun xs => check xs.tail])).2
+  rw [run,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn] at ok
+  have len := length_said_turns σ "prover" (coins ω) acts []
+  have at_ : (some [] :: (said (acts.foldl (turn σ "prover" (coins ω)) []) ++
+      [reply σ "prover" (coins ω) (acts.foldl (turn σ "prover" (coins ω)) [])
+        fun _ => .test "verifier" fun xs => check xs.tail]))[
+      (acts ++ [fun _ => Action.test (I := Ask) "verifier" fun xs => check xs.tail]).length]? =
+      some (reply σ "prover" (coins ω) (acts.foldl (turn σ "prover" (coins ω)) [])
+        fun _ => .test "verifier" fun xs => check xs.tail) := by
+    have len' : (said (acts.foldl (turn σ "prover" (coins ω)) [])).length = acts.length := by simpa [said] using len
     rw [List.length_append,List.length_singleton,List.getElem?_cons_succ,
       List.getElem?_append_right (by rw [len']; exact Nat.le_refl _),len',Nat.sub_self]
     rfl
   rw [at_] at ok
   simp only [Option.join_some,reply] at ok
-  unfold transcript logAt
-  rw [List.take_length]
-  generalize (moves S events (turns events)).foldl (turn σ "prover" (coins ω)) [] = L at ok ⊢
+  generalize acts.foldl (turn σ "prover" (coins ω)) [] = L at ok ⊢
   cases all : (said L).mapM id with
   | none => simp [StateT.run,all,record_fst] at ok
   | some ms =>
     refine ⟨ms,rfl,?_⟩
     simp [StateT.run,all,record_fst,Action.test,Action.respond,PrivateInput.respond] at ok
-    change some [accepts S events (decs (widths S.widths events) ms)] = some [true] at ok
+    change some [check ms] = some [true] at ok
     simpa using ok
+
+/-- **An accepted run's messages pass the verifier's check.** ONE execution, any strategy; no
+    assumption. -/
+theorem accepted (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat)
+    (ok : verdict S events σ ω = some [true]) :
+    ∃ ms, (transcript S events σ ω).mapM id = some ms ∧ accepts S events (decs (widths S.widths events) ms) = true := by
+  unfold transcript logAt
+  rw [List.take_length]
+  exact chain_accepted σ ω (moves S events (turns events))
+    (fun ms => accepts S events (decs (widths S.widths events) ms)) ok
 
 /-- An accepted check parsed the messages into a view and passed the openings of its sampled reads. -/
 theorem accepts_opened (S : Scheme) (events : List Event) (ms : List (List Nat))
@@ -457,5 +463,48 @@ theorem run_fixes_digests (S : Scheme) (events : List Event) (σ : Rounds.Execut
   obtain ⟨ms,said,pass⟩ := accepted S events σ ω ok
   obtain ⟨v,coin,ws,eq,holds⟩ := accepts_holds S events _ pass
   exact ⟨ms,v,coin,ws,said,eq,holds⟩
+
+/-! A run of passes. -/
+
+/-- The messages of a strategy's run of passes, before the verdict. -/
+def passTranscript (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
+  said (((passTurns passes).map fun prover => if prover then
+      (fun n => (⟨"prover",.ask (.plan "prover"),fun plan xs => (honestPasses S plan (closed passes)
+        (decs (passWidths S.widths passes) xs.tail) {}).map (encAt (passWidths S.widths passes) xs.tail)⟩ : Action Ask n))
+      else coinTurn (passWidths S.widths passes) "verifier").foldl (turn σ "prover" (coins ω)) [])
+
+/-- What the check of a run of passes establishes, pass by pass: the pass's messages parse into a view
+    from the commitments and keys the view held when the pass began, and every read the pass's own
+    coin picks has an opening under which its relation holds. -/
+def PassesHold (S : Scheme) : List (List Event) → List (List Nat) → View → Prop
+  | [], _, _ => True
+  | es :: rest, ms, v => ∃ v' coin ws ms', view es ms {v with reads := []} = some (v',[coin] :: ws :: ms') ∧
+      (∀ t ∈ S.sample coin v'.reads.length, ∃ r B salt, v'.reads[t]? = some r ∧
+        r.commitment = S.commit B salt ∧ r.digest = S.hash r.seed (S.codec.encode r.key B)) ∧
+      PassesHold S rest ms' v'
+
+theorem acceptsPasses_holds (S : Scheme) : ∀ (passes : List (List Event)) (ms : List (List Nat)) (v : View),
+    acceptsPasses S passes ms v = true → PassesHold S passes ms v
+  | [], _, _, _ => trivial
+  | es :: rest, ms, v, ok => by
+    unfold acceptsPasses at ok
+    split at ok
+    · next v' coin ws ms' eq =>
+      simp only [Bool.and_eq_true] at ok
+      refine ⟨v',coin,ws,ms',eq,fun t mem => ?_,acceptsPasses_holds S rest ms' v' ok.2⟩
+      obtain ⟨r,B,salt,E,at_,checks,_,_⟩ := opened_checks S v'.reads _ ws ok.1 t mem
+      exact ⟨r,B,salt,at_,((Read.checks_iff S r B salt E).mp checks).1⟩
+    · cases ok
+
+/-- **An accepted run of passes fixes every pass's sampled digests.** ONE execution of Core's graph
+    over the passes, any strategy; no assumption: in every pass, every read the pass's own coin opens
+    carries H(seed, Encode(key, B)) under the commitment and key the block had when the read was named,
+    for data B the commitment opens to. -/
+theorem passes_fix_digests (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat)
+    (ok : passVerdict S passes σ ω = some [true]) : ∃ ms, (passTranscript S passes σ ω).mapM id = some ms ∧
+      PassesHold S passes (decs (passWidths S.widths passes) ms) {} := by
+  obtain ⟨ms,said,pass⟩ := chain_accepted σ ω _
+    (fun ms => acceptsPasses S passes (decs (passWidths S.widths passes) ms) {}) ok
+  exact ⟨ms,said,acceptsPasses_holds S passes _ _ pass⟩
 
 end Verity.ForcedReads

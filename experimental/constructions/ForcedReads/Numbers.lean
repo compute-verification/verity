@@ -265,7 +265,7 @@ set_option maxRecDepth 100000 in
     ONE execution; arithmetic. `work` is the compute share β = 1 with the cost of forward calls, a hardware hypothesis; `dynamic` is the workload's. No codec with a 4.5 s encode
     exists; `codec_32_seconds_bits` is the same statement for the one that does. -/
 theorem valley_bits (m young space loaded forward : Nat) (credited : m + young = 3 * 2^20)
-    (forced : m*2^18 - space - forward - (40*m + 2^18*767 + 128) ≤ loaded)
+    (forced : m*2^18 - space - forward - (40*(m + m) + 2^18*767 + 152) ≤ loaded)
     (work : forward * 4500 ≤ 67 * (3 * 2^20 * 2^18)) (dynamic : young * 4 * 300000 ≤ 18000 * (3 * 2^20)) :
     (3 * 2^20 * 2^18 - loaded - space) * 2000 ≤ 61 * (3 * 2^20 * 2^18) := by
   omega
@@ -273,7 +273,7 @@ theorem valley_bits (m young space loaded forward : Nat) (credited : m + young =
 set_option maxRecDepth 100000 in
 /-- The existing codec, 32 s an encode, so a re-key period of 128 s: 11% of memory, and `space`. -/
 theorem codec_32_seconds_bits (m young space loaded forward : Nat) (credited : m + young = 3 * 2^20)
-    (forced : m*2^18 - space - forward - (40*m + 2^18*767 + 128) ≤ loaded)
+    (forced : m*2^18 - space - forward - (40*(m + m) + 2^18*767 + 152) ≤ loaded)
     (work : forward * 32000 ≤ 67 * (3 * 2^20 * 2^18)) (dynamic : young * 4 * 300000 ≤ 128000 * (3 * 2^20)) :
     (3 * 2^20 * 2^18 - loaded - space) * 100 ≤ 11 * (3 * 2^20 * 2^18) := by
   omega

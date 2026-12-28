@@ -4,8 +4,8 @@ import constructions.ForcedReads.Encoding
 /-! The staged device as a prover of Core's graph, for any declared events.
 
     A device (any functions: what it holds, and each step from what it has) induces a `Strategy` on
-    one execution's memory and H: the data and salts it commits to, the blocks its reads name and its
-    digests are the words it sent. The join: if the run is accepted and no collision is opened, every
+    one execution's memory and H: the blocks its reads name and its digests are the words it sent; the
+    data and salts it commits to are its writer's, fixed before the pass, or the words it sent. The join: if the run is accepted and no collision is opened, every
     sampled read carries the right digest. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
