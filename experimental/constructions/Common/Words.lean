@@ -18,6 +18,9 @@ def decN (w : Nat) : Nat → Message → List Nat
 /-- The words of a message, w bits each; a last short word is read as it is. -/
 def dec (w : Nat) (m : Message) : List Nat := decN w m.length m
 
+/-- The words of the messages of a run, message i's of w i bits each. -/
+def decs (w : Nat → Nat) (ms : List Message) : List (List Nat) := ms.mapIdx fun i m => dec (w i) m
+
 theorem length_word (w n : Nat) : (word w n).length = w := by simp [word]
 
 theorem take_word (w n : Nat) (m : Message) : (word w n ++ m).take w = word w n :=

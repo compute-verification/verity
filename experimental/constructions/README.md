@@ -66,6 +66,17 @@ and the first one's copy goes. `duplicates.py`, which `check.sh` runs, refuses a
 or a theorem's statement that stands in two of Core, `Common/` and the libraries, bound names aside, and a
 name of `Common/`'s defined again. Its `UNPORTED` lists the libraries still to be ported.
 
+To port a library to `Common/`:
+
+1. Import the file of `Common/` you need, open `Common`, delete the library's copies, and rename its uses. A
+   chain's run takes the graph's input: `turn σ p input [] h a`; a run's verdict is `outcome σ p input d g`.
+2. Put a turn that reads only some wires as a `Turn` of `line`; prove "fixed before" by `turns_fixed`, and what
+   an accepted run's messages pass by `chain_accepted`.
+3. Use Core's `hits.zero`, `all`, `mono_mem`, `cons`, `split`, `union` and `sum_*`; restate none of them.
+4. Print the headlines (`#check`) before and after: only the namespace of a shared name may differ. Then fix the
+   modules of `security/Proofs/Constructions/` that import the library, and build them.
+5. Delete the library's line of `UNPORTED` and run `constructions/check.sh`.
+
 Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One
 namespace, `Constructions.Name` (module `constructions.Name`). A definition or theorem stays only while a final statement, the entry or an instance reads
 it. A docstring says what the statement means in one or two lines, in the present tense.

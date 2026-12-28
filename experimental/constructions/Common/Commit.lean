@@ -80,6 +80,9 @@ namespace Toy
 /-- A toy hash of a sequence of words. It is no hash. -/
 def mix (xs : List Nat) : Nat := xs.foldl (fun h x => (h * 1000003 + x + 12345) % 2147483647) 7
 
+/-- Coins for a run by evaluation. -/
+def coin (i : Nat) : Nat := 7919 * (i + 1) + 13
+
 /-- A toy commitment: the hash of the values' hashes, and a path is those hashes. -/
 def positional (size : Nat) : Positional (List Nat) (List Nat) where
   size := size

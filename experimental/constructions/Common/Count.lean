@@ -61,18 +61,24 @@ theorem hits_compl (l : List A) (E : A → Prop) : hits l E + hits l (fun a => �
 
 /-! Products. -/
 
-/-- A count over rows, each with at most c. -/
-theorem count_rows (f : A → List C) (p : C → Bool) (c : Nat) : ∀ xs : List A,
+/-- A count over a family of lists, each with at most c. -/
+theorem count_flatMap (f : A → List C) (p : C → Bool) (c : Nat) : ∀ xs : List A,
     (∀ a ∈ xs, (f a).countP p ≤ c) → (xs.flatMap f).countP p ≤ xs.length * c
   | [], _ => by simp
   | a :: xs, each => by
     have := each a List.mem_cons_self
-    have := count_rows f p c xs fun a m => each a (List.mem_cons_of_mem _ m)
+    have := count_flatMap f p c xs fun a m => each a (List.mem_cons_of_mem _ m)
     simp only [List.flatMap_cons,List.countP_append,List.length_cons,Nat.succ_mul]
     omega
 
-theorem hits_rows (f : A → List C) (E : C → Prop) (c : Nat) (xs : List A) (each : ∀ a ∈ xs, hits (f a) E ≤ c) :
-    hits (xs.flatMap f) E ≤ xs.length * c := count_rows f _ c xs each
+theorem hits_flatMap (f : A → List C) (E : C → Prop) (c : Nat) (xs : List A) (each : ∀ a ∈ xs, hits (f a) E ≤ c) :
+    hits (xs.flatMap f) E ≤ xs.length * c := count_flatMap f _ c xs each
+
+/-- A count over rows, each with at most c. -/
+theorem count_rows (f : A → B → C) (p : C → Bool) (ys : List B) (c : Nat) (xs : List A)
+    (each : ∀ a ∈ xs, ys.countP (fun b => p (f a b)) ≤ c) :
+    (xs.flatMap fun a => ys.map (f a)).countP p ≤ xs.length * c :=
+  count_flatMap _ p c xs fun a m => by rw [List.countP_map]; exact each a m
 
 /-- A count over a product does not depend on which factor is the outer one. -/
 theorem count_swap (f : A → B → List C) (p : C → Bool) (xs : List A) (ys : List B) :
@@ -85,12 +91,12 @@ theorem hits_swap (f : A → B → List C) (E : C → Prop) (xs : List A) (ys : 
   count_swap f _ xs ys
 
 /-- A count over columns, each with at most c. -/
-theorem count_columns (f : A → B → C) (p : C → Bool) (xs : List A) (c : Nat) (ys : List B)
+theorem count_cols (f : A → B → C) (p : C → Bool) (xs : List A) (c : Nat) (ys : List B)
     (each : ∀ b ∈ ys, xs.countP (fun a => p (f a b)) ≤ c) :
     (xs.flatMap fun a => ys.map (f a)).countP p ≤ ys.length * c := by
   simp only [List.map_eq_flatMap]
   rw [count_swap (fun a b => [f a b])]
-  refine count_rows _ p c ys fun b m => ?_
+  refine count_flatMap _ p c ys fun b m => ?_
   rw [← List.map_eq_flatMap,List.countP_map]
   exact each b m
 
@@ -185,33 +191,40 @@ theorem hits_all_good (xs : List A) (G : A → Prop) : ∀ n, hits (seqs xs n) (
 /-! Functions. -/
 
 /-- Every function from n places to D values. -/
-def functions : (n D : Nat) → List (Fin n → Fin D)
+def tables : (n D : Nat) → List (Fin n → Fin D)
   | 0, _ => [fun i => i.elim0]
-  | n+1, D => (functions n D).flatMap fun v => (List.finRange D).map fun a => (Fin.cases a v : Fin (n+1) → Fin D)
+  | n+1, D => (tables n D).flatMap fun v => (List.finRange D).map fun a => (Fin.cases a v : Fin (n+1) → Fin D)
 
-theorem length_functions : ∀ n D : Nat, (functions n D).length = D^n
+theorem length_tables : ∀ n D : Nat, (tables n D).length = D^n
   | 0, _ => rfl
-  | n+1, D => by rw [functions,length_product,length_functions n D,List.length_finRange,Nat.pow_succ]
+  | n+1, D => by rw [tables,length_product,length_tables n D,List.length_finRange,Nat.pow_succ]
 
-theorem mem_functions (D : Nat) : ∀ (n : Nat) (v : Fin n → Fin D), v ∈ functions n D
+theorem mem_tables (D : Nat) : ∀ (n : Nat) (v : Fin n → Fin D), v ∈ tables n D
   | 0, v => List.mem_singleton.mpr (funext fun i => i.elim0)
-  | n+1, v => List.mem_flatMap.mpr ⟨fun i => v i.succ,mem_functions D n _,
+  | n+1, v => List.mem_flatMap.mpr ⟨fun i => v i.succ,mem_tables D n _,
       List.mem_map.mpr ⟨v 0,List.mem_finRange _,funext fun i => by cases i using Fin.cases <;> rfl⟩⟩
 
-theorem nodup_functions (D : Nat) : ∀ n, (functions n D).Nodup
-  | 0 => by simp [functions]
+theorem nodup_tables (D : Nat) : ∀ n, (tables n D).Nodup
+  | 0 => by simp [tables]
   | n+1 => by
     have split : ∀ (v : Fin n → Fin D) (a : Fin D) (v' : Fin n → Fin D) (a' : Fin D),
         (Fin.cases a v : Fin (n+1) → Fin D) = Fin.cases a' v' → v = v' ∧ a = a' := fun _ _ _ _ e =>
       ⟨funext fun i => congrFun e i.succ,congrFun e 0⟩
-    exact nodup_product _ split (List.nodup_finRange D) (nodup_functions D n)
+    exact nodup_product _ split (List.nodup_finRange D) (nodup_tables D n)
 
 /-! Digits. -/
 
 /-- The t digits of a number to the base W, lowest first: a sample of t members out of W, with repetition. -/
-def digits (W : Nat) : Nat → Nat → List Nat
+def baseDigits (W : Nat) : Nat → Nat → List Nat
   | 0, _ => []
-  | t+1, c => c % W :: digits W t (c / W)
+  | t+1, c => c % W :: baseDigits W t (c / W)
+
+/-- Its digit j. -/
+theorem baseDigits_eq (W : Nat) : ∀ t c : Nat, baseDigits W t c = (List.range t).map fun j => c / W ^ j % W
+  | 0, _ => rfl
+  | t+1, c => by
+    rw [baseDigits,baseDigits_eq W t,List.range_succ_eq_map,List.map_cons,List.map_map]
+    simp [Function.comp_def,Nat.pow_succ,Nat.mul_comm,Nat.div_div_eq_div_mul]
 
 /-- The numbers below M·W, by their last digit and the rest. -/
 theorem hits_blocks (W : Nat) (E : Nat → Nat → Prop) : ∀ M : Nat, hits (List.range (M * W)) (fun c => E (c % W) (c / W)) =
@@ -226,14 +239,14 @@ theorem hits_blocks (W : Nat) (E : Nat → Nat → Prop) : ∀ M : Nat, hits (Li
     rw [Nat.mul_comm,Nat.mul_add_mod,Nat.mod_eq_of_lt lt,Nat.mul_add_div (by omega),Nat.div_eq_of_lt lt,Nat.add_zero]
 
 /-- **The digits of a number below W^t are uniform**: every event holds of as many numbers as sequences. -/
-theorem digits_uniform (W : Nat) : ∀ (t : Nat) (E : List Nat → Prop),
-    hits (List.range (W ^ t)) (fun c => E (digits W t c)) = hits (seqs (List.range W) t) E
+theorem baseDigits_uniform (W : Nat) : ∀ (t : Nat) (E : List Nat → Prop),
+    hits (List.range (W ^ t)) (fun c => E (baseDigits W t c)) = hits (seqs (List.range W) t) E
   | 0, _ => rfl
   | t+1, E => by
     rw [Nat.pow_succ,seqs_succ,hits.flatMap]
-    simp only [hits_map,digits]
-    rw [hits_blocks W (fun d q => E (d :: digits W t q)),← hits.rows _ _ fun x : Nat × Nat => E (x.2 :: digits W t x.1),
+    simp only [hits_map,baseDigits]
+    rw [hits_blocks W (fun d q => E (d :: baseDigits W t q)),← hits.rows _ _ fun x : Nat × Nat => E (x.2 :: baseDigits W t x.1),
       hits.columns]
-    exact congrArg List.sum (List.map_congr_left fun d _ => digits_uniform W t fun l => E (d :: l))
+    exact congrArg List.sum (List.map_congr_left fun d _ => baseDigits_uniform W t fun l => E (d :: l))
 
 end Constructions.Common

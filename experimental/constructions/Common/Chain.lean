@@ -238,28 +238,38 @@ theorem chain_accepted {v : Party} (other : v ≠ p) (as : List (∀ n, Action I
     have ok : some [check (d :: ms)] = some [true] := ok
     simpa using ok
 
-/-- **The log is fixed by the inputs its turns read.** Over the executions of one prover: if two
-    families of private inputs give every turn of another party the same response, the logs are equal. -/
-theorem turns_fixed {u w : Nat → Provider I Id} (as : List (∀ n, Action I n)) : ∀ h : Log,
+private theorem turns_fixed_from {u w : Nat → Provider I Id} (as : List (∀ n, Action I n)) : ∀ h : Log,
     (∀ (pre : List (∀ n, Action I n)) (a : ∀ n, Action I n), pre ++ [a] <+: as →
-      let g := pre.foldl (turn σ p u d) h
-      (a (g.length + 1)).party ≠ p → ∀ xs,
-        (a (g.length + 1)).respond (u (nextTurn g (a (g.length + 1)).party)) xs =
-          (a (g.length + 1)).respond (w (nextTurn g (a (g.length + 1)).party)) xs) →
+      ∀ n, n = h.length + pre.length + 1 → (a n).party ≠ p → ∀ xs,
+        (a n).respond (u (nextTurn (pre.foldl (turn σ p u d) h) (a n).party)) xs =
+          (a n).respond (w (nextTurn (pre.foldl (turn σ p u d) h) (a n).party)) xs) →
     as.foldl (turn σ p u d) h = as.foldl (turn σ p w d) h := by
   induction as with
   | nil => intro _ _; rfl
   | cons a as ih =>
     intro h same
     have first : turn σ p u d h a = turn σ p w d h a := by
-      have here := same [] a (by simp)
+      have here := same [] a (by simp) _ rfl
       rw [turn_eq,turn_eq,reply,reply,StateT.run,StateT.run,record_fst,record_fst]
       by_cases self : (a (h.length + 1)).party = p
       · simp [self]
       · have resp := here self
-        simp only [List.foldl_nil] at resp
+        simp only [List.length_nil,Nat.add_zero,List.foldl_nil] at resp
         simp only [beq_iff_eq,self,↓reduceIte,resp]
     rw [List.foldl_cons,List.foldl_cons,← first]
-    exact ih _ fun pre b sub => same (a :: pre) b (by simpa using sub)
+    exact ih _ fun pre b sub n eq => same (a :: pre) b (by simpa using sub) n (by
+      rw [eq,length_turn,List.length_cons]; omega)
+
+/-- **The log is fixed by the inputs its turns read.** Over the executions of one prover: if two
+    families of private inputs give every turn of another party the same response, the logs are equal. -/
+theorem turns_fixed {u w : Nat → Provider I Id} (as : List (∀ n, Action I n))
+    (same : ∀ (pre : List (∀ n, Action I n)) (a : ∀ n, Action I n), pre ++ [a] <+: as →
+      (a (pre.length + 1)).party ≠ p → ∀ xs,
+        (a (pre.length + 1)).respond (u (nextTurn (pre.foldl (turn σ p u d) []) (a (pre.length + 1)).party)) xs =
+          (a (pre.length + 1)).respond (w (nextTurn (pre.foldl (turn σ p u d) []) (a (pre.length + 1)).party)) xs) :
+    as.foldl (turn σ p u d) [] = as.foldl (turn σ p w d) [] :=
+  turns_fixed_from as [] fun pre a sub n eq => by
+    obtain rfl : n = pre.length + 1 := by simpa using eq
+    exact same pre a sub
 
 end Constructions.Common
