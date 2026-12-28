@@ -1,4 +1,4 @@
-import constructions.ForcedReads.Joined
+import constructions.ForcedReads.Pass
 
 /-! Decode calls against the true inverse of a key's permutation.
 

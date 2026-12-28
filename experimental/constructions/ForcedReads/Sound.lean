@@ -148,8 +148,20 @@ theorem accepted (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat �
     change some [accepts S events (decs (widths S.widths events) ms)] = some [true] at ok
     simpa using ok
 
-private theorem opened_holds (S : Scheme) (reads : List Read) : ∀ (ts ws : List Nat),
-    opened S reads ts ws = true → ∀ t ∈ ts, ∃ r B salt, reads[t]? = some r ∧ r.Holds S B salt := by
+/-- An accepted check parsed the messages into a view and passed the openings of its sampled reads. -/
+theorem accepts_opened (S : Scheme) (events : List Event) (ms : List (List Nat))
+    (ok : accepts S events ms = true) : ∃ v coin ws, view events ms {} = some (v,[[coin],ws]) ∧
+      opened S v.reads (S.sample coin v.reads.length) ws = true := by
+  unfold accepts at ok
+  split at ok
+  · next v coin ws eq => exact ⟨v,coin,ws,eq,ok⟩
+  · cases ok
+
+/-- Openings that pass: every sampled read is checked against a data word, a salt and an encoding
+    among the words opened. -/
+theorem opened_checks (S : Scheme) (reads : List Read) : ∀ (ts ws : List Nat),
+    opened S reads ts ws = true →
+    ∀ t ∈ ts, ∃ r B salt E, reads[t]? = some r ∧ r.checks S B salt E = true ∧ B ∈ ws ∧ salt ∈ ws := by
   intro ts
   induction ts with
   | nil => intro _ _ t mem; cases mem
@@ -161,18 +173,19 @@ private theorem opened_holds (S : Scheme) (reads : List Read) : ∀ (ts ws : Lis
       obtain ⟨⟨r,at_,checks⟩,rest⟩ := ok
       intro u mem
       rcases List.mem_cons.mp mem with rfl | mem
-      · exact ⟨r,B,salt,at_,((r.checks_iff S B salt E).mp checks).1⟩
-      · exact ih ws rest u mem
+      · exact ⟨r,B,salt,E,at_,checks,by simp,by simp⟩
+      · obtain ⟨r',B',s',E',h⟩ := ih ws rest u mem
+        exact ⟨r',B',s',E',h.1,h.2.1,by simp [h.2.2.1],by simp [h.2.2.2]⟩
 
 /-- **What the check establishes**: the messages parse into a view, and every read the sample coin
-    picks has an opening under which its relation holds. One execution; no assumption. -/
+    picks has an opening under which its relation holds. ONE execution; no assumption. -/
 theorem accepts_holds (S : Scheme) (events : List Event) (ms : List (List Nat))
     (ok : accepts S events ms = true) : ∃ v coin ws, view events ms {} = some (v,[[coin],ws]) ∧
       ∀ t ∈ S.sample coin v.reads.length, ∃ r B salt, v.reads[t]? = some r ∧ r.Holds S B salt := by
-  unfold accepts at ok
-  split at ok
-  · next v coin ws eq => exact ⟨v,coin,ws,eq,opened_holds S v.reads _ _ ok⟩
-  · cases ok
+  obtain ⟨v,coin,ws,eq,opens⟩ := accepts_opened S events ms ok
+  refine ⟨v,coin,ws,eq,fun t mem => ?_⟩
+  obtain ⟨r,B,salt,E,at_,checks,-⟩ := opened_checks S v.reads _ _ opens t mem
+  exact ⟨r,B,salt,at_,((r.checks_iff S B salt E).mp checks).1⟩
 
 /-- **Two openings of a read hold the same data, or are a collision of the commitment.** One execution;
     the break is returned. -/
