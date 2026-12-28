@@ -39,7 +39,7 @@ variable (v : Variant)
 /-- The wires of the opening, of a level and of its queries. -/
 inductive OpeningWire where
   | proof | switched | live | lanes | cap | openings | drawn | queries | sum | levels | unit | opened
-  | positions | rows | siblings | salts
+  | positions | rows | siblings | salts | weights | folds | normalisers | row | value | extra
   deriving DecidableEq
 
 /-- What the lane rounds pass on. -/
@@ -54,6 +54,40 @@ def advance {O : Type} (name : String) (x : LigeritoProof → LM Unit) (rest : F
     Flow (Kind.type v) OpeningWire O :=
   Flow.bind .live (.binary name .proof .live .live fun (p : v.Proof) (s : LState × Transcript) =>
     after_ <$> go (x (ligeritoOf v p)) s) #v[.proof,.live] rest
+
+def liveReads : OpeningWire → Unit ⊕ OpeningWire
+  | .live => .inl ()
+  | w => .inr w
+
+def liveLeaves : OpeningWire → Option Unit
+  | .live => some ()
+  | _ => none
+
+/-- Run one step of the opening at each place below n. -/
+def advances {O : Type} (name : String) (n : Nat) (x : LigeritoProof → Nat → LM Unit)
+    (rest : Flow (Kind.type v) OpeningWire O) : Flow (Kind.type v) OpeningWire O :=
+  Flow.rounds (S := Unit) (n := n) (fun i => advance v name (fun p => x p i.val) (.ret fun _ => .live)) liveReads
+    (fun _ => .live) liveLeaves rest
+
+theorem advances_eval {O : Type} (t : Val (Kind.type v) → Option Bool) (name : String) (n : Nat)
+    (f : LigeritoProof → Nat → LM Unit) (rest : Flow (Kind.type v) OpeningWire O) (p : v.Proof) (s : LState × Transcript)
+    (x : OpeningWire → Val (Kind.type v)) (hp : x .proof = ⟨.proof,p⟩) (hs : x .live = ⟨.live,s⟩) :
+    Flow.eval t (advances v name n f rest) x =
+      go (steps (fun i _ => f (ligeritoOf v p) i) n ()) s >>= fun r => Flow.eval t rest (bound x .live ⟨.live,after_ r⟩) := by
+  have moved := steps_map (m := V) (after_ (α := Unit)) n (((),s.1),s.2)
+    (fun i r => go (f (ligeritoOf v p) i) (after_ r)) (fun i s => after_ <$> go (f (ligeritoOf v p) i) s) fun _ _ => rfl
+  rw [go_steps]
+  unfold advances
+  rw [Flow.eval_rounds t (fun s _ => ⟨.live,s⟩) (fun i s => after_ <$> go (f (ligeritoOf v p) i) s) _ _ _ _ _ _ s
+    (by funext w; exact hs) (fun i s => by
+      evaluate [advance,liveReads,Sum.elim_inl,Sum.elim_inr,hp]
+      rfl)]
+  refine (congrArg (· >>= _) moved).trans ?_
+  simp only [map_eq_pure_bind,bind_assoc,pure_bind]
+  refine bind_congr fun r => ?_
+  congr 1
+  funext i
+  cases i <;> rfl
 
 /-- One lane round. -/
 def laneFlow (hide : v.Proof → Option Level0) (last : Bool) : Flow (Kind.type v) OpeningWire LaneCarry :=
@@ -123,6 +157,29 @@ def merkleReads : MerkleWire → OpeningWire
   | .salts => .salts
   | .unit => .unit
 
+/-- A row folded by the lanes' coins over `width` lanes. -/
+def foldedRow (width : Array F128 → Nat) (table : Array F256) (row : Array F128) : F256 :=
+  (List.range' 0 (width row)).foldl (fun (acc : F256) l => acc + (table[l]!).smul (row[l]!)) 0
+
+/-- Row j of the enforced sum. -/
+def enforcedRow (width : Array F128 → Nat) (j : Nat) : Flow (Kind.type v) OpeningWire Unit :=
+  Flow.bind .row (.unary "opened row" .rows .elements fun (rows : Array (Array F128)) => pure rows[j]!) #v[.rows] <|
+  Flow.bind .value (.binary "folded row" .elements .words .sum fun (row : Array F128) (table : Array F256) =>
+    pure (foldedRow width table row)) #v[.row,.folds] <|
+  Flow.bind .sum (.ternary "add row" .sum .sum .elements .sum fun (e a : F256) (weights : Array F128) =>
+    pure (e + a.smul weights[j]!)) #v[.sum,.value,.weights] <|
+  .ret fun _ => .sum
+
+def summed (e : F256) (_ : Unit) : Val (Kind.type v) := ⟨.sum,e⟩
+
+def sumReads : OpeningWire → Unit ⊕ OpeningWire
+  | .sum => .inl ()
+  | w => .inr w
+
+def sumLeaves : OpeningWire → Option Unit
+  | .sum => some ()
+  | _ => none
+
 /-- What a level's queries leave. -/
 inductive Queried where
   | queries | sum | live
@@ -142,8 +199,10 @@ def queriesFlow (ms : MerkleScheme) (lv : Level) (lanes : Nat) (width : Array F1
   Flow.bind .siblings (.unary "siblings" .openings .files fun (o : LevelProof) => pure o.siblings) #v[.openings] <|
   Flow.bind .salts (.unary "salts" .openings .files fun (o : LevelProof) => pure o.salts) #v[.openings] <|
   Flow.sub (merkleFlow v ms lv.cap lv.d lanes (queryCount lv)) merkleReads (fun _ => none) <|
-  Flow.bind .sum (.ternary "enforced sum" .openings .queries .lanes .sum
-    fun (o : LevelProof) (q : Queries) (l : Lanes) => pure (enforced width lv.q o.rows q.2 l.1)) #v[.openings,.queries,.lanes] <|
+  Flow.bind .weights (.unary "row weights" .queries .elements fun (q : Queries) => pure (eqTable q.2)) #v[.queries] <|
+  Flow.bind .folds (.unary "lane weights" .lanes .words fun (l : Lanes) => pure (eqTableK l.1)) #v[.lanes] <|
+  Flow.bind .sum (.const "no rows" .sum (pure 0)) #v[] <|
+  Flow.rounds (n := lv.q) (fun j => enforcedRow v width j.val) sumReads (fun _ => .sum) sumLeaves <|
   .ret fun | .queries => .queries | .sum => .sum | .live => .live
 
 def queried (r : ((Queries × F256) × LState) × Transcript) : Queried → Val (Kind.type v)
@@ -171,7 +230,12 @@ theorem queries_eval (ms : MerkleScheme) (lv : Level) (lanes : Nat) (width : Arr
     simp only [ok_bind]
     rw [merkle_eval v ms cap lv.cap lv.d lanes (queryCount lv) d.1.1.1 o.rows o.siblings o.salts (count d h) _ hc rfl rfl rfl rfl]
     evaluate [ho,hl]
-    refine bind_congr fun _ => congrArg Except.ok ?_
+    refine bind_congr fun _ => ?_
+    rw [Flow.eval_rounds (truth v) (summed v) (fun j e => pure (e + (foldedRow width (eqTableK l.1) o.rows[j]!).smul
+      ((eqTable d.1.1.2)[j]!))) _ _ _ _ _ _ 0 (by funext w; rfl) (fun j e => by
+        evaluate [enforcedRow,sumReads,summed,Sum.elim_inl,Sum.elim_inr]
+        rfl),steps_pure]
+    refine congrArg Except.ok ?_
     funext w
     cases w <;> rfl
 
