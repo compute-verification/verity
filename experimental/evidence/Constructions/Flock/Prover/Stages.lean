@@ -35,6 +35,8 @@ structure Sends where
   one : Slot → F128 → F128
   /-- 64 numbers sent together -/
   row : (Nat → Slot) → Array F128 → Array F128
+  /-- claim k's switched vector, which no pad covers: the mask slot's words hide it -/
+  vector : Nat → Array F128 → Array F128 := fun _ v => v
 
 @[reducible] def clear : Sends where
   one := fun _ x => x

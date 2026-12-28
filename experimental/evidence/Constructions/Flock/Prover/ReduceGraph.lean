@@ -17,6 +17,8 @@ inductive Kind where
   | zerocheck | lincheck | zerocheckOut | lincheckOut | reduced
   -- a drawn result, and what the prover holds after it
   | drawnElement | drawnElements | drawnMessage
+  -- the ring switch's wires
+  | unit | points | claims | claim | vectors | switches | switched
   deriving DecidableEq
 
 /-- The type of the values on a wire of each kind. -/
@@ -36,6 +38,13 @@ inductive Kind where
   | .drawnElement => (F128 × Transcript) × C
   | .drawnElements => (Array F128 × Transcript) × C
   | .drawnMessage => ((F128 × F128) × Transcript) × C
+  | .unit => Unit
+  | .points => Array (List F128)
+  | .claims => Array Claim
+  | .claim => Claim
+  | .vectors => Array (Array F128)
+  | .switches => Array (Array F128 × Array F128)
+  | .switched => Array (Array F128) × F128 × Array Switched
 
 variable {C : Type} (ch : Channel C) (send : Sends)
 
