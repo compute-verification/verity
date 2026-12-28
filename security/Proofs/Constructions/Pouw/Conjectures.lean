@@ -34,12 +34,30 @@ def JointHard (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (E : Salt →
   ∀ G : List Problem, G.Sublist problems → ∀ c < work G,
     given ↛[eval, E, c, advice] fun σ (b : { b : Bit // ∃ g ∈ G, outputs g b }) => solution σ b.1
 
-/-- `JointHard` over every choice of activations: the prover picks them after the salt, so the conjecture Pearl+ needs
-holds whatever function of the salt they are. -/
-def JointHardAdaptive {Act : Type} (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (E : Salt → Prop)
-    (given : (Salt → Act) → Salt → Wire → Bool) (solution : (Salt → Act) → Salt → Bit → Bool)
-    (problems : List Problem) (outputs : Problem → Bit → Prop) (work : List Problem → ℕ) (advice : ℕ) : Prop :=
-  ∀ act : Salt → Act, JointHard eval E (given act) (solution act) problems outputs work advice
+/-- **What the prover fixes with the ticket**, so after the salt: the passes it retains, each call's shape and record
+(real rows, kept width, the rows it declares excluded and the rows it gives up), which together are the problems and
+their tickets, and `values`, every activation row and committed word. Where the declaration carries no window record at
+version 2, `values` holds the fixed operands' rows too. -/
+structure Choice (Values : Type) where
+  problems : List Problem
+  values : Values
+
+/-- **`JointHard` over what the prover still chooses.** `choose` is any function of the salt into the choices the check
+admits (`admitted`), degenerate ones included: zero rows, which carry no credit; repeated or low-rank activations, which
+the check admits, comparing no two rows or calls; and activations picked for their noise, an activation row's seed hashing
+the row's own digest. `G σ` is any set of the problems chosen at `σ`. No one circuit below the least `work` of `G σ` over
+the family gives the outputs of `G σ` on every salt of `E`. `work` reads the choice: on repeated rows it is not the sum of
+the problems' multiply-accumulates, and the conjecture is false of any `work` that is. The salt buys that a fixed
+operand's noise, seeded by the salt and the operand's root, is not computed before the salt; it buys nothing against
+repetition. -/
+def JointHardAdaptive {Values : Type} (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (E : Salt → Prop)
+    (admitted : Salt → Choice Values → Prop) (given : (Salt → Choice Values) → Salt → Wire → Bool)
+    (solution : (Salt → Choice Values) → Salt → Bit → Bool) (outputs : Problem → Bit → Bool)
+    (work : Choice Values → List Problem → ℕ) (advice : ℕ) : Prop :=
+  ∀ choose : Salt → Choice Values, (∀ σ, E σ → admitted σ (choose σ)) →
+    ∀ G : Salt → List Problem, (∀ σ, (G σ).Sublist (choose σ).problems) →
+      ∀ c, (∀ σ, E σ → c < work (choose σ) (G σ)) →
+        given choose ↛[eval, E, c, advice] fun σ (b : Bit) => (G σ).any (outputs · b) && solution choose σ b
 
 /-- **(b) The commitment assumption, as Pearl+ requires it.** `E` is one prover's runs, `τ` their actual traces, `before`
 the gates computed before the ticket is sent, and `leaf w` the bits behind the ticket in run `w`: the activation rows, the

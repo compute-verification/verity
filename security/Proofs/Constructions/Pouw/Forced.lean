@@ -148,12 +148,12 @@ theorem AcceptedRun.oneOperand (r : AcceptedRun B select) {w : Lean.Json} (hw : 
     (version : wVersion w = .ok W_VERSION) : OneOperand r.passes :=
   oneOperand_of_tie r.decoded.planned hw version
 
-/-- **The forced problems are solved.** Fix a prover, the declaration and the salt, and let the sample vary: `runs` are its
+/-- **The scalar summary, for any set of runs with one ticket.** Fix a prover, the declaration and the salt, and let the sample vary: `runs` are its
 accepted runs. With `r₀` any one of them, its fixed operands one each (`OneOperand`), the problems are `r₀.problems`, the values behind
 the ticket are those all the runs' openings show (`Answers.workload`, `Answers.trace`), and a problem is solved when its
 tile is good at them (`GoodCell`). Over a uniform sample, a run publishes more than `1 − 1/400` of the solved problems'
 multiply-accumulates with probability at most `DELTA` (1/100), or two of the prover's openings collide (`Rewound`). -/
-theorem forced {Q R S : Type} (H : Q → R) (s : S) (first : TicketFirst runs) {r₀ : AcceptedRun B select} (h₀ : runs r₀)
+theorem forced_of_ticketFirst {Q R S : Type} (H : Q → R) (s : S) (first : TicketFirst runs) {r₀ : AcceptedRun B select} (h₀ : runs r₀)
     (one : OneOperand r₀.passes) :
     pr (fun c : Sample r₀.passes r₀.statement.draws => ∃ r n, runs r ∧ r.Published c n ∧
         ¬ CreditClaim (fun _ : S => runSalt r₀.passes) (runRoot r₀.passes) H s r₀.passes

@@ -55,7 +55,7 @@ def honest : Rounds.Execution.Answers Ask := ⟨"prover", fun _ => provider, fun
 #guard (plan testRun).toOption.map (fun pl => pl.passes.map (·.records.length)) == some [1]
 #guard (check testRun testOpener).work.map (·.credited) == some 0
 
-/-- **The hypotheses of `forced` hold together** of any accepted run of one pass of one call, such as the one above: taken
+/-- **The hypotheses of `forced_of_ticketFirst` hold together** of any accepted run of one pass of one call, such as the one above: taken
 alone it is a prover's whole set of runs, and its one fixed operand is one. -/
 theorem forced_hypotheses {B : Boundary} {select : Message → Option Statement} (r₀ : AcceptedRun B select) {p : Pass}
     {u : UnitRecord} (hp : r₀.passes = [p]) (hu : p.records = [u]) :
