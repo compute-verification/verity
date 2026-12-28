@@ -12,6 +12,7 @@ import Proofs.Constructions.Poub.AcceptLog
 import Proofs.Constructions.Poub.Rank
 import Proofs.Constructions.Poub.Witness
 import Proofs.Constructions.Poub.Graph
+import Proofs.Constructions.Poub.Lines
 import Proofs.Constructions.Poub.Strategy
 import Proofs.Constructions.Poub.Example
 import Proofs.Constructions.Poub.Play
@@ -52,8 +53,8 @@ try many roots (through its leaf salts) for the next seed it prefers. After the 
   at every value of the closing coins, for every strategy. The deployed order is not covered.
 * `sampling_play` (a probability over the closing coins, for every Core `Strategy` on `play`). The run is accepted with
   more wrong receipts than the pooled bound at `δ` with probability at most `δ` plus the binding term. `credited_play`
-  says the same for the bytes credited, at `2^-40` plus the binding term. Hypotheses: `Stored` (a fact of PoUS's setup),
-  `Faithful` (trust in the attester device) and `Decoded` of the attester's log (still to be proved).
+  says the same for the bytes credited, at `2^-40` plus the binding term. Hypotheses: `Stored` (a fact of PoUS's setup)
+  and `Faithful` (trust in the attester device). The attester's log is decoded for every strategy (`decoded_logOf`).
 * `binding_graph`, `shown_fixed` (`Binding.lean`; a probability over the closing coins, for every strategy). The binding
   term is at most `Σ_t √(U_t·1,024)·q_t/2^256.5`, `U_t` the session's bound on window `t`'s receipts: a number no
   outcome's window exceeds, `2^64 − 1` if none is known, which the check enforces. A prover that picks unequal windows
@@ -77,8 +78,9 @@ receipts are correct. With the binding term bounded (`sampling_play_bound`, `sam
 `credited_play_bound`) it is `6·√(U·1,024)·q/2^256.5` for six windows of at most `U` receipts at `q` SHA-512 calls each:
 at most `6·2^-119` whatever sizes the prover picks at `q = 2^100` (`error_most`: the 2.71% bound holds but for
 `2^-40 + 6·2^-119`), `6·2^-155` at `q = 2^64`, and `6·2^-180` at `U = 2^14`, `q = 2^64` (`binding_numbers`). No strategy
-is exhibited at which every hypothesis holds on an accepted run: `Decoded` of the graph's log is not proved, and the
-claim at an honest run's finder says that SHA-512 has no collision among the messages its checks hash. An honest
+is exhibited at which every hypothesis holds on an accepted run: `Faithful` at the honest attester needs the position
+to read back across the byte boundary, which is not proved, and the claim at an honest run's finder says that SHA-512
+has no collision among the messages its checks hash. An honest
 run of 1,600 receipts, 256 never opened, is accepted by evaluation and credited 1,565 receipts' bytes; at its sizes the
 pooled bound is 34.31 receipts (`ExamplePoint.lean`, `pooled_run`).
 * `present_bound`, `sketch` (a probability). Each credited unit was in memory or on a chip during its pass. This rests
@@ -101,7 +103,7 @@ which this check does not read.
 
 Files: `Verifier` (the check, `relation_of_accept`), `Relation`, `Tree`, `Close`, `Decode`, `Replay`, `Sound`,
 `Compose`, `Rank`, `Complete`, `AcceptSession`, `AcceptLog`, `Witness` (the earlier analysis); `Graph`, `Strategy`,
-`Play` (the graph, a strategy on it); `Binding` (the binding term, bounded); `Numbers` (the pooled bound at concrete parameters); `Example` (an honest run
+`Lines` (its log decoded), `Play` (the graph, a strategy on it); `Binding` (the binding term, bounded); `Numbers` (the pooled bound at concrete parameters); `Example` (an honest run
 through `play`, accepted by evaluation; its declaration is not decoded from bytes, and its attester's key is computed
 from the signature); `ExamplePoint` (one with receipts left unopened, a lake root of its own: its evaluation takes
 minutes).

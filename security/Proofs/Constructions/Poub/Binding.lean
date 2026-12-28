@@ -451,7 +451,7 @@ the strategy and the check twice, and for a receipt both runs open it outputs tw
 among what the two openings' checks hashed. Its cost `q_t` is the SHA-512 calls of those two runs: the prover's hash
 budget, a parameter. The claim puts its chance at most `q_t²/2^513`. The rest are `sampling_play_point`'s: the graph's
 parties and inputs (no assumption), `stored` (a fact of PoUS's setup), `faithful` (trust in the attester device),
-`decoded` (a `Prop` still to be proved), and the breaks `StoreBreak`, `CloseBreak`, returned in the event. No idealized
+and the breaks `StoreBreak`, `CloseBreak`, returned in the event. No idealized
 primitive and no restriction on the prover's computation enters. That no window's roots split is no hypothesis: it is
 the graph's order of delivery (`shown_fixed`). -/
 theorem sampling_play_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Execution.Strategy) (B : Boundary) {p : P2Protocol.Params}
@@ -462,7 +462,6 @@ theorem sampling_play_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Execution.St
     (inputs : SampleCoins 6 κ X' → Nat → Provider I Id) (hs : ∀ ω j, inputs ω j seedIn.1 = some (seedOf ω.1))
     (hc : ∀ ω j, inputs ω j sampleIn = some (coinMsg ω.2)) (hz : ∀ ω j, inputs ω j measurement = some z)
     {blocks : Nat → ByteArray} {Ch : SampleCoins 6 κ X' → Closes} (stored : Stored c.held.reg blocks)
-    (decoded : ∀ ω, Decoded ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω).log)
     (faithful : Faithful Ch coinsAt) (U q : Fin 6 → ℕ)
     (hU : ∀ t ω, ((run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).size t ω : ℕ) ≤ U t)
     (hq : ∀ t, Claims.StrictBirthday (fun u => (Verity.sha512 u).bytes)
@@ -479,8 +478,8 @@ theorem sampling_play_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Execution.St
       271 / 10000 * ∑ t, (((run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).size t ω : ℕ) : ℝ) <
         (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).incorrect ω) ≤
       1 / 2 ^ 40 + ∑ t, √((U t : ℝ) * 1024) * q t / 2 ^ (256.5 : ℝ) :=
-  (sampling_play_point σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness) (receipt := receipt)
-    (opening := opening) stored decoded faithful).trans
+  (sampling_play_point σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness)
+    (p := p) (c := c) (receipt := receipt) (opening := opening) stored faithful).trans
     (add_le_add le_rfl (binding_graph (Prover.ofStrategy σ) B p c z seedOf coinMsg blocks U q hU hq))
 
 /-- **Six windows of one size: at most 0.4502511% wrong**, but for `2^-40 + Σ_t √(W_t·1,024)·q_t/2^256.5`:
@@ -494,7 +493,6 @@ theorem sampling_play_even_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Executi
     (inputs : SampleCoins 6 κ X' → Nat → Provider I Id) (hs : ∀ ω j, inputs ω j seedIn.1 = some (seedOf ω.1))
     (hc : ∀ ω j, inputs ω j sampleIn = some (coinMsg ω.2)) (hz : ∀ ω j, inputs ω j measurement = some z)
     {blocks : Nat → ByteArray} {Ch : SampleCoins 6 κ X' → Closes} (stored : Stored c.held.reg blocks)
-    (decoded : ∀ ω, Decoded ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω).log)
     (faithful : Faithful Ch coinsAt) (W q : Fin 6 → ℕ)
     (hU' : ∀ t ω, ((run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).size t ω : ℕ) ≤ W t)
     (hq : ∀ t, Claims.StrictBirthday (fun u => (Verity.sha512 u).bytes)
@@ -514,8 +512,8 @@ theorem sampling_play_even_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Executi
           ∑ t, (((run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).size t ω : ℕ) : ℝ) <
         (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).incorrect ω) ≤
       1 / 2 ^ 40 + ∑ t, √((W t : ℝ) * 1024) * q t / 2 ^ (256.5 : ℝ) :=
-  (sampling_play_even σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness) (receipt := receipt)
-    (opening := opening) stored decoded faithful U hU).trans
+  (sampling_play_even σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness)
+    (p := p) (c := c) (receipt := receipt) (opening := opening) stored faithful U hU).trans
     (add_le_add le_rfl (binding_graph (Prover.ofStrategy σ) B p c z seedOf coinMsg blocks W q hU' hq))
 
 /-- **The credit: at most 8,224 bytes for each correct receipt, and at least 97.29% of the receipts correct**, but for
@@ -529,7 +527,6 @@ theorem credited_play_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Execution.St
     (inputs : SampleCoins 6 κ X' → Nat → Provider I Id) (hs : ∀ ω j, inputs ω j seedIn.1 = some (seedOf ω.1))
     (hc : ∀ ω j, inputs ω j sampleIn = some (coinMsg ω.2)) (hz : ∀ ω j, inputs ω j measurement = some z)
     {blocks : Nat → ByteArray} {Ch : SampleCoins 6 κ X' → Closes} (stored : Stored c.held.reg blocks)
-    (decoded : ∀ ω, Decoded ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω).log)
     (faithful : Faithful Ch coinsAt) (U q : Fin 6 → ℕ)
     (hU : ∀ t ω, ((run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).size t ω : ℕ) ≤ U t)
     (hq : ∀ t, Claims.StrictBirthday (fun u => (Verity.sha512 u).bytes)
@@ -549,8 +546,8 @@ theorem credited_play_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Execution.St
       271 / 10000 * ∑ t, (((run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).size t ω : ℕ) : ℝ) <
         (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).incorrect ω)) ≤
       2 * (1 / 2 ^ 40 + ∑ t, √((U t : ℝ) * 1024) * q t / 2 ^ (256.5 : ℝ)) :=
-  (credited_play_point σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness) (receipt := receipt)
-    (opening := opening) stored decoded faithful).trans
+  (credited_play_point σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness)
+    (p := p) (c := c) (receipt := receipt) (opening := opening) stored faithful).trans
     (mul_le_mul_of_nonneg_left
       (add_le_add le_rfl (binding_graph (Prover.ofStrategy σ) B p c z seedOf coinMsg blocks U q hU hq)) (by norm_num))
 
