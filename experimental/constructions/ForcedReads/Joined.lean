@@ -29,16 +29,17 @@ variable (seen : (Fin n → Fin Q) → Fin (2^space)) (load : (Fin n → Fin Q) 
   (ask : Fin (2^space) → Had (2^b) (Fin n × Fin Q) D → Asked Load n k Q)
   (out : Fin (2^space) → Had (2^b) (Fin n × Fin Q) D → Fin n → Fin D) (t : Nat)
   (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (reveal : Pass n Q D → Nat → List Nat) (samples : Nat)
+  (blk : Nat → Nat)
 
 /-- **The scheme of an execution**: what the verifier checks with. H is the execution's (`hashAt`: at
-    read i's seed and block i's encoding the digest v i, elsewhere H0); the codec at block i's key is a
-    permutation that carries the committed data of block i to its encoding E i (the one point of the
-    key's permutation that the check touches; a transposition holds the rest). The key of block i and
-    the seed of read i are the word i: what is random about them is E i and v i. -/
+    read i's seed and its block's encoding E i the digest v i, elsewhere H0); the codec at read i's key
+    is a permutation that carries the committed data of its block, `blk i`, to E i (the one point of
+    the key's permutation that the check touches; a transposition holds the rest). The key and the
+    seed of read i are the word i: what is random about them is E i and v i. -/
 def schemeOf (w : Pass n Q D) : Scheme where
   codec :=
-    { encode := fun σ B => if h : σ < n then swap (data σ) (w.1 ⟨σ,h⟩) B else B
-      decode := fun σ E => if h : σ < n then swap (data σ) (w.1 ⟨σ,h⟩) E else E
+    { encode := fun σ B => if h : σ < n then swap (data (blk σ)) (w.1 ⟨σ,h⟩) B else B
+      decode := fun σ E => if h : σ < n then swap (data (blk σ)) (w.1 ⟨σ,h⟩) E else E
       decode_encode := fun σ B => by split <;> simp [swap_swap]
       encode_decode := fun σ E => by split <;> simp [swap_swap] }
   hash s x := if h : s < n ∧ x < Q then (hashAt w.1 w.2 H0 (⟨s,h.1⟩,⟨x,h.2⟩)).val else 0
@@ -74,7 +75,7 @@ def script (w : Pass n Q D) (coin : Nat) : List (List Nat) :=
     (List.range n).flatMap (fun i => [[i],[i],[sent seen load part H0 ask out t w i]]) ++
     [[coin],(reveal w coin).map (· % 2^64)]
 
-private theorem length_rounds {A : Type} (f : Nat → List A) (c : Nat) (each : ∀ i, (f i).length = c) :
+theorem length_rounds {A : Type} (f : Nat → List A) (c : Nat) (each : ∀ i, (f i).length = c) :
     ∀ j : Nat, ((List.range j).flatMap f).length = j * c
   | 0 => by simp
   | j+1 => by simp [List.range_succ,List.flatMap_append,Nat.succ_mul,length_rounds f c each j,each]
@@ -113,7 +114,7 @@ theorem follows_script (w : Pass n Q D) (coin : Nat) (indices : n ≤ 2^64) (dig
 
 /-! The verifier's check on the script. -/
 
-private theorem lookup_range {A : Type} (f : Nat → A) : ∀ (n i : Nat), i < n →
+theorem lookup_range {A : Type} (f : Nat → A) : ∀ (n i : Nat), i < n →
     ((List.range n).reverse.map fun j => (j,f j)).lookup i = some (f i)
   | n+1, i, lt => by
     rw [List.range_succ,List.reverse_append]
@@ -124,7 +125,7 @@ private theorem lookup_range {A : Type} (f : Nat → A) : ∀ (n i : Nat), i < n
     · rw [show (i == n) = false by simp [e]]
       exact lookup_range f n i (by omega)
 
-private theorem view_writes (c : Nat → Nat) (es : List Event) (rest : List (List Nat)) :
+theorem view_writes (c : Nat → Nat) (es : List Event) (rest : List (List Nat)) :
     ∀ (l : List Nat) (v0 : View),
     view (l.map .write ++ es) (l.flatMap (fun j => [[c j],[j]]) ++ rest) v0 =
       view es rest {v0 with data := l.reverse.map (fun j => (j,c j)) ++ v0.data,
@@ -135,15 +136,16 @@ private theorem view_writes (c : Nat → Nat) (es : List Event) (rest : List (Li
     rw [view_writes c es rest l]
     simp
 
-private theorem view_reads (c d : Nat → Nat) (es : List Event) (rest : List (List Nat)) :
-    ∀ (l : List Nat) (v0 : View), (∀ i ∈ l, v0.data.lookup i = some (c i) ∧ v0.keys.lookup i = some i) →
-    view (l.map (fun _ => Event.read) ++ es) (l.flatMap (fun i => [[i],[i],[d i]]) ++ rest) v0 =
-      view es rest {v0 with reads := v0.reads ++ l.map fun i => ⟨i,c i,i,i,d i⟩}
+theorem view_reads (blk c key sd d : Nat → Nat) (es : List Event) (rest : List (List Nat)) :
+    ∀ (l : List Nat) (v0 : View),
+    (∀ i ∈ l, v0.data.lookup (blk i) = some (c i) ∧ v0.keys.lookup (blk i) = some (key i)) →
+    view (l.map (fun _ => Event.read) ++ es) (l.flatMap (fun i => [[blk i],[sd i],[d i]]) ++ rest) v0 =
+      view es rest {v0 with reads := v0.reads ++ l.map fun i => ⟨blk i,c i,key i,sd i,d i⟩}
   | [], v0, _ => by simp
   | i :: l, v0, known => by
     simp only [List.map_cons,List.flatMap_cons,List.cons_append,List.nil_append,view,
       (known i (by simp)).1,(known i (by simp)).2,Option.bind_eq_bind,Option.bind_some]
-    refine (view_reads c d es rest l {v0 with reads := v0.reads ++ [⟨i,c i,i,i,d i⟩]}
+    refine (view_reads blk c key sd d es rest l {v0 with reads := v0.reads ++ [⟨blk i,c i,key i,sd i,d i⟩]}
       fun j mem => known j (by simp [mem])).trans ?_
     simp
 
@@ -152,7 +154,7 @@ theorem accepts_pass (S : Scheme) (c d : Nat → Nat) (n coin : Nat) (ws : List 
     accepts S (passEvents n) ((List.range n).flatMap (fun j => [[c j],[j]]) ++
       (List.range n).flatMap (fun i => [[i],[i],[d i]]) ++ [[coin],ws]) =
       opened S ((List.range n).map fun i => ⟨i,c i,i,i,d i⟩) (S.sample coin n) ws := by
-  have reads := view_reads c d [] [[coin],ws] (List.range n)
+  have reads := view_reads (fun i => i) c (fun i => i) (fun i => i) d [] [[coin],ws] (List.range n)
     {data := (List.range n).reverse.map fun j => (j,c j), keys := (List.range n).reverse.map fun j => (j,j)}
     fun i mem => ⟨lookup_range c n i (List.mem_range.mp mem),lookup_range (fun j => j) n i (List.mem_range.mp mem)⟩
   simp only [List.append_nil] at reads
@@ -160,7 +162,7 @@ theorem accepts_pass (S : Scheme) (c d : Nat → Nat) (n coin : Nat) (ws : List 
   rw [List.append_assoc,view_writes,List.append_nil,List.append_nil,reads]
   simp [view]
 
-private theorem opened_checks (S : Scheme) (reads : List Read) : ∀ (ts ws : List Nat),
+theorem opened_checks (S : Scheme) (reads : List Read) : ∀ (ts ws : List Nat),
     opened S reads ts ws = true →
     ∀ t ∈ ts, ∃ r B salt E, reads[t]? = some r ∧ r.checks S B salt E = true ∧ B ∈ ws ∧ salt ∈ ws := by
   intro ts
@@ -180,11 +182,11 @@ private theorem opened_checks (S : Scheme) (reads : List Read) : ∀ (ts ws : Li
 
 /-! The join. -/
 
-/-- The words opened hold a collision of the commitment with a block's committed data: a data word
-    other than block i's and a salt that commit to block i's commitment. -/
+/-- The words opened hold a collision of the commitment with a read's block's committed data: a data
+    word other than the block's and a salt that commit to the block's commitment. -/
 def collides (n : Nat) (ws : List Nat) : Bool :=
   (List.range n).any fun i => ws.any fun B => ws.any fun s =>
-    B != data i && commit B s == commit (data i) (salt i)
+    B != data (blk i) && commit B s == commit (data (blk i)) (salt (blk i))
 
 /-- **The headline's `accept`**: Core's graph for the pass's events, run against the strategy the
     device induces on the execution's oracles, under the execution's coins, with the execution's
@@ -193,9 +195,33 @@ def collides (n : Nat) (ws : List Nat) : Bool :=
     seeds, and the sample coin, which the wire carries when it is below 2^64. -/
 def passes (x : Pass n Q D × Nat) : Bool :=
   decide (x.2 < 2^64) &&
-    decide (verdict (schemeOf H0 data commit samples x.1) (passEvents n)
+    decide (verdict (schemeOf H0 data commit samples (fun i => i) x.1) (passEvents n)
       (induced seen load part H0 ask out t data salt commit reveal x.1) (coinsOf n x.2) = some [true]) &&
-    !collides data salt commit n ((reveal x.1 x.2).map (· % 2^64))
+    !collides data salt commit (fun i => i) n ((reveal x.1 x.2).map (· % 2^64))
+
+/-- **The join, on the check.** If the openings pass the check against reads that carry the device's
+    digests, read i of block `blk i` under key i and seed i, and hold no collision, every sampled read's
+    digest is H of its encoding. ONE execution. -/
+theorem join_opened (w : Pass n Q D) (coin : Nat) (ws : List Nat)
+    (acc : opened (schemeOf H0 data commit samples blk w) ((List.range n).map fun i =>
+      ⟨blk i,commit (data (blk i)) (salt (blk i)),i,i,sent seen load part H0 ask out t w i⟩)
+      (uniform samples coin n) ws = true)
+    (free : collides data salt commit blk n ws = false) (i : Fin n) (mem : i.val ∈ uniform samples coin n) :
+    right seen (fun E => Sum.elim (load E) fun c => part (E c.1) c.2) H0 ask out t w i = true := by
+  obtain ⟨r,B,s,E,at_,checks,memB,memS⟩ := opened_checks _ _ _ _ acc i.val mem
+  simp only [List.getElem?_map,List.getElem?_range i.is_lt,Option.map_some,Option.some.injEq] at at_
+  subst at_
+  obtain ⟨⟨c,h⟩,-⟩ := (Read.checks_iff _ _ _ _ _).mp checks
+  by_cases e : B = data (blk i.val)
+  · subst e
+    simp only [schemeOf,sent,i.is_lt,↓reduceDIte,swap,↓reduceIte,Fin.eta,Fin.is_lt,and_self,hashAt] at h
+    simp only [right,beq_iff_eq]
+    exact Fin.ext h
+  · have : collides data salt commit blk n ws = true := by
+      simp only [collides,List.any_eq_true,Bool.and_eq_true,bne_iff_ne,beq_iff_eq]
+      exact ⟨i.val,List.mem_range.mpr i.is_lt,B,memB,s,memS,e,c.symm⟩
+    rw [this] at free
+    cases free
 
 /-- **The join.** If the run of the induced strategy is accepted and the openings hold no collision,
     every sampled read carries the device's digest and that digest is H of the block's encoding. ONE
@@ -211,20 +237,7 @@ theorem join (indices : n ≤ 2^64) (digests : D ≤ 2^64)
   have acc := scripted_accepted _ _ _ _ _
     (follows_script seen load part H0 ask out t data salt commit reveal x.1 x.2 indices digests commitments coin) run
   rw [script,accepts_pass] at acc
-  obtain ⟨r,B,s,E,at_,checks,memB,memS⟩ := opened_checks _ _ _ _ acc i.val mem
-  simp only [List.getElem?_map,List.getElem?_range i.is_lt,Option.map_some,Option.some.injEq] at at_
-  subst at_
-  obtain ⟨⟨c,h⟩,-⟩ := (Read.checks_iff _ _ _ _ _).mp checks
-  by_cases e : B = data i.val
-  · subst e
-    simp only [schemeOf,sent,i.is_lt,↓reduceDIte,swap,↓reduceIte,Fin.eta,Fin.is_lt,and_self,hashAt] at h
-    simp only [right,beq_iff_eq]
-    exact Fin.ext h
-  · have : collides data salt commit n ((reveal x.1 x.2).map (· % 2^64)) = true := by
-      simp only [collides,List.any_eq_true,Bool.and_eq_true,bne_iff_ne,beq_iff_eq]
-      exact ⟨i.val,List.mem_range.mpr i.is_lt,B,memB,s,memS,e,c.symm⟩
-    rw [this] at free
-    cases free
+  exact join_opened seen load part H0 ask out t data salt commit samples (fun i => i) x.1 x.2 _ acc free i mem
 
 /-- **The headline, joined.** A COUNT over executions x = ((E, v), coin): a memory E of the family, the
     digests v of the n blocks' encodings at the pass's fresh seeds, and a sample coin below

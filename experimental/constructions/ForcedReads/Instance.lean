@@ -1,4 +1,4 @@
-import constructions.ForcedReads.Joined
+import constructions.ForcedReads.Rekey
 
 /-! A running instance of the joined statement: two blocks under the toy codec and H, and five devices,
     each run as the strategy it induces on Core's graph. -/
@@ -65,7 +65,7 @@ def guesser (coin : Nat) : Bool × Nat × Nat := run (space := 0) (fun _ => ⟨0
 def half (coin : Nat) : Bool × Nat × Nat := run (space := 8) (fun E => E 0) (fun held had => hashNext had held.val) 1 coin
 
 -- The run itself: Core's graph against the induced strategy gives the verdict accept.
-#guard verdict (schemeOf H data commit 2 pass) (passEvents 2)
+#guard verdict (schemeOf H data commit 2 (fun i => i) pass) (passEvents 2)
   (induced (space := 0) (fun _ => ⟨0,by decide⟩) load part H
     (fun _ had => if h : had.1.length < 2 then .inl (.inl ⟨had.1.length,h⟩)
       else hashNext had (had.1[had.2.length]?.map Fin.val |>.getD 0))
@@ -80,5 +80,37 @@ def half (coin : Nat) : Bool × Nat × Nat := run (space := 8) (fun E => E 0) (f
 -- (1 − 1/2)^2 of the coins (e = 0).
 #guard (List.range 4).all fun coin => guesser coin = (false,0,0)
 #guard (List.range 4).map (fun coin => (half coin).1) = [true,false,false,false]
+
+/-! Across a re-key: both blocks read, block 1 re-keyed and read again. Three encodings, 24 bits. -/
+
+def memory3 : Fin 3 → Fin 256 := fun r =>
+  ⟨(sloth 2).encode r (data (blockOf 2 (fun _ => 1) r)) % 256,Nat.mod_lt _ (by decide)⟩
+
+def H3 (w : Fin 3 × Fin 256) : Fin 65521 := ⟨hash w.1 w.2,Nat.mod_lt _ (by decide)⟩
+
+def reveal3 (w : Pass 3 256 65521) (coin : Nat) : List Nat :=
+  (uniform 2 coin 3).flatMap fun r =>
+    [data (blockOf 2 (fun _ => 1) r),salt (blockOf 2 (fun _ => 1) r),(w.1 ⟨r % 3,Nat.mod_lt _ (by decide)⟩).val]
+
+/-- A device run through both passes: accepted or not on the coin, with its loads. -/
+def rerun {space : Nat} (seen : (Fin 3 → Fin 256) → Fin (2^space))
+    (ask : Fin (2^space) → Had (2^8) (Fin 3 × Fin 256) 65521 → Asked 3 3 1 256) (t coin : Nat) : Bool × Nat :=
+  (rekeyPasses (n := 2) (m := 1) seen (fun E j => E j) part H3 ask
+      (fun _ had i => (had.2[i.val]?.map Prod.snd).getD ⟨0,by decide⟩) t data salt commit reveal3 2 (fun _ => 1)
+      ((memory3,fun i => H3 (i,memory3 i)),coin),
+    (passCalls seen (fun E j => E j) part H3 ask t (memory3,fun i => H3 (i,memory3 i))).countP isLoad)
+
+def hash3 (had : Had (2^8) (Fin 3 × Fin 256) 65521) (word : Nat) : Asked 3 3 1 256 :=
+  .inr (⟨had.2.length % 3,Nat.mod_lt _ (by decide)⟩,⟨word % 256,Nat.mod_lt _ (by decide)⟩)
+
+-- Holding nothing and loading the three encodings (24 bits): accepted on all 9 sample coins.
+#guard (List.range 9).all fun coin => rerun (space := 0) (fun _ => ⟨0,by decide⟩)
+  (fun _ had => if h : had.1.length < 3 then .inl (.inl ⟨had.1.length,h⟩)
+    else hash3 had (had.1[had.2.length]?.map Fin.val |>.getD 0)) 6 coin = (true,3)
+-- Loading the two first encodings only and answering the re-keyed block's second read with its old
+-- encoding: accepted only on the 4 coins of 9 that never sample that read, (1 − 1/3)^2.
+#guard ((List.range 9).filter fun coin => (rerun (space := 0) (fun _ => ⟨0,by decide⟩)
+  (fun _ had => if h : had.1.length < 2 then .inl (.inl ⟨had.1.length,by omega⟩)
+    else hash3 had (had.1[had.2.length % 2]?.map Fin.val |>.getD 0)) 5 coin).1).length = 4
 
 end Verity.ForcedReads.Toy
