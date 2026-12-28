@@ -98,13 +98,17 @@ def pairCoins (tape : Tape) (f : Front) : Sent × F256 × F256 :=
   let s := (((f.sent.draw tape 2 2).2.put (absorbK (pairSum mk tape f 0))).put (absorbK (pairSum mk tape f 1)))
   (((s.draw tape 2 2).2.draw tape 2 2).2,laneCoin tape s,laneCoin tape (s.draw tape 2 2).2)
 
+/-- The blinded table: the folded one plus the pair weighted by its coins. -/
+def blindedWord (tape : Tape) (f : Front) : Array F256 :=
+  let r := (pairCoins mk tape f).2
+  (Array.range (lastWord tape f).size).map fun c =>
+    (lastWord tape f)[c]! + r.1.smul (pairLane mk tape f 0)[c]! + r.2.smul (pairLane mk tape f 1)[c]!
+
 /-- Level 0's hiding messages: the pair's sums, the blinded claim, and the padding's combination at the lanes' coins. -/
 def hidingMsgs (lanes : Nat) (tape : Tape) (coins : Array F256) (f : Front) : Level0Msgs :=
   let r := (pairCoins mk tape f).2
-  let y := (Array.range (lastWord tape f).size).map fun c =>
-    (lastWord tape f)[c]! + r.1.smul (pairLane mk tape f 0)[c]! + r.2.smul (pairLane mk tape f 1)[c]!
   let ef := eqTableK (coins.push (laneCoin tape f.sent))
-  ⟨pairSum mk tape f 0,pairSum mk tape f 1,dotK (lastWeight tape f) y,
+  ⟨pairSum mk tape f 0,pairSum mk tape f 1,dotK (lastWeight tape f) (blindedWord mk tape f),
    (Array.range mk.tPad).map fun i => (List.range lanes).foldl (fun acc l => acc + (ef[l]!).smul (mk.lanePad l i))
      (r.1.smul (mk.lanePad (lanes + 2 * mk.rep) i) + r.2.smul (mk.lanePad (lanes + 2 * mk.rep + 1) i))⟩
 
@@ -114,10 +118,8 @@ def blindLane (lanes : Nat) (tape : Tape) (coins : Array F256) (f : Front) : Fro
   let z := hidingMsgs mk lanes tape coins f
   let s := ((((pairCoins mk tape f).1.put (label LABEL_CLOSE)).put (absorbK z.tPrime)).put
     (absorbSlice (z.ybar.foldl (fun acc v => (acc.push v.c0).push v.c1) #[])))
-  let r := (pairCoins mk tape f).2
-  let y := (Array.range (lastWord tape f).size).map fun c =>
-    (lastWord tape f)[c]! + r.1.smul (pairLane mk tape f 0)[c]! + r.2.smul (pairLane mk tape f 1)[c]!
-  ⟨embedded (split y),lifted (lastWeight tape f),s.send (roundMessage (embedded (split y)) (lifted (lastWeight tape f)))⟩
+  ⟨embedded (split (blindedWord mk tape f)),lifted (lastWeight tape f),
+   s.send (roundMessage (embedded (split (blindedWord mk tape f))) (lifted (lastWeight tape f)))⟩
 
 /-- What masked level 0's start leaves: the front the shared opening goes on from, the hiding messages, and the lane
     phase's record. -/
