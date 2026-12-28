@@ -11,6 +11,7 @@ decodes. Both are pure functions. Every rule the deployed verifier has a functio
 * `Prove/Tree.lean`: hiding salts and committed tables.
 * `Prove/Product.lean`: the salted product, the useful output, and the rows that earn no credit.
 * `Prove/Ticket.lean`: a pass's manifest and files.
+* `Prove/Record.lean`: the window record, part declared and part sent with the ticket.
 * `Prove/Runs.lean`, `Prove/Play.lean`, `Prove/Main.lean`: an honest run and a wrong one, the honest one through Core's
   graph, and the program that evaluates them.
 * `Prove/Recorded.lean`: the prover agrees with the Python prover's recorded digests of the test tile.

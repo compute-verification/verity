@@ -5,7 +5,7 @@ import Proofs.Constructions.Pouw.Prove.Play
 
 The deployed check evaluated on the prover's bytes, not a kernel proof. From `security/Proofs`:
 
-    lake exe pearl-prove K DRAWS [graph] [wrong]
+    lake exe pearl-prove K DRAWS [graph] [record] [wrong]
 
 K is the call's depth: 1,024 or more, or 256, the one lesser depth the served scheme takes.
 -/
@@ -44,6 +44,20 @@ def main (args : List String) : IO Unit := do
   if args.contains "graph" then
     let out ← timed "graph" fun _ => .ok (played d ⟨one, tapes⟩ challenge (source 0))
     IO.println s!"graph's output: {out}"
+  if args.contains "record" then
+    let first ← timed "declaration" fun _ => declaration one tapes
+    let ticket ← timed "ticket with entries" fun _ => commitRecorded d one tapes challenge
+    let run (first : Lean.Json) (ofRecord : Bool) := timed "check" fun _ =>
+      recordedVerdict d first challenge ticket (source 0) evidence ofRecord
+    let a ← run first false
+    say s!"with its record, {(a.tie.map (·.tables)).getD 0} values tied, operands untied {(a.tie.bind (·.weights)).isSome}" a
+    say "of record" (← run first true)
+    let other ← timed "declaration" fun _ => do
+      declaration (← workload 16 k 64) { tapes with operands := tape "other".toUTF8 }
+    say "another commitment to the operand declared" (← run other false)
+    let calls ← timed "check" fun _ => do
+      verdict d challenge (← commit d one tapes challenge) (source 0) evidence (some first)
+    say "the declaration's part alone" calls
   if args.contains "wrong" then
     let two ← timed "workload" fun _ => workload 16 k 128
     for (label, edit) in [("honest, n = 128", id), ("one word of tile 1 wrong", flipped)] do

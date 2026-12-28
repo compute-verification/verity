@@ -1,4 +1,4 @@
-import Proofs.Constructions.Pouw.Prove
+import Proofs.Constructions.Pouw.Prove.Record
 
 /-!
 # Two runs
@@ -13,6 +13,7 @@ namespace Verity.Constructions.Pouw.Prove
 
 open PouwCommit PouwVerifier.PearlPlus
 open FlockSoundness.Randomness (stream)
+open Lean (Json)
 
 /-- `count` BF16 words: each the sum of four signed bytes of the stream `name`, a sequence near a normal one. -/
 def values (name : String) (count : Nat) : Except String ByteArray := do
@@ -39,19 +40,20 @@ def challenge : ByteArray := stream "challenge".toUTF8 [] CHALLENGE_BYTES
 /-- The sample's source numbered `i`: any 32 bytes, the width the deployed verifier draws. -/
 def source (i : Nat) : ByteArray := stream "sample".toUTF8 [.int i] 32
 
-/-- The deployed check on a run's bytes, as its verdict. -/
-def verdict (d : Declared) (challenge ticket sample evidence : ByteArray) : Except String RunAnswer := do
+/-- The deployed check on a run's bytes, as its verdict, tied to the window record `tie` where there is one. -/
+def verdict (d : Declared) (challenge ticket sample evidence : ByteArray) (tie : Option Json := none)
+    (ofRecord : Bool := false) : Except String RunAnswer := do
   let .arr manifests ← Core.canonicalJson ticket | throw "the ticket is a list"
   let input : Input :=
     { coins := (← epoch challenge).1, manifests := manifests.toList, draws := d.draws, source := some sample,
-      testInstance := d.scheme != {} }
+      testInstance := d.scheme != {}, tie, ofRecord }
   let blobs ← unframed evidence
   let e ← Protocol.evidenceOf blobs[0]!
   let c : Protocol.Commitment :=
     { manifests := manifests.toList, record := .empty, window := .null, windowDigest := .empty, rounds := none,
       dropped := [], bytes := .empty }
   match plan input with
-  | .error r => throw r.reason
+  | .error _ => pure (check input fun _ _ => throw "no plan")
   | .ok pl => pure (check input (Protocol.opener c e (Core.Blobs.ofArray (blobs.extract 1 blobs.size)) pl))
 where
   /-- The byte strings `framed` joined. -/
@@ -64,6 +66,14 @@ where
         out := out.push (b.extract (at_ + 8) (at_ + 8 + n))
         at_ := at_ + 8 + n
     pure out
+
+/-- `verdict` on a ticket of `commitRecorded`, the record assembled from it and the declaration's part. -/
+def recordedVerdict (d : Declared) (declaration : Json) (challenge ticket sample evidence : ByteArray)
+    (ofRecord : Bool := false) : Except String RunAnswer := do
+  let j ← Core.canonicalJson ticket
+  let (some manifests, some (.arr entries)) := (get? j "manifests", get? j "registered")
+    | throw "the ticket is manifests and entries"
+  verdict d challenge (← Flock.canon manifests).toUTF8 sample evidence (some (← assemble declaration entries)) ofRecord
 
 /-- The product with the lowest bit of C̃'s word at (0, 64) flipped, the first word of the second tile. -/
 def flipped (c : Computed) : Computed :=
