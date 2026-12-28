@@ -15,9 +15,9 @@ open Flock FlockComplete FlockComplete.Replay
 
 /-- **The honest host's values** for a rep whose first round is round `L`, by pad index. -/
 def hostVals (coin : ℕ → ℕ → F128) (st : Setup) (lay : Zk.PadLayout) (tr : Trace) (L : ℕ) : Array F128 :=
-  let zcs := zcCoins coin L
+  let zcs := FlockComplete.zcCoins coin L
   let zo := Zc.out st.m zcs tr
-  let lcs := lcCoins coin (L + 3 + (st.m - 6)) (st.fold.kLog - 6)
+  let lcs := FlockComplete.lcCoins coin (L + 3 + (st.m - 6)) (st.fold.kLog - 6)
   let full := match st.fold.fold (coin (L + 3 + (st.m - 6)) 0) (skipWeights zo.z)
       (zo.rho.extract 0 (st.fold.kLog - 6)) with
     | .ok v => v
@@ -53,44 +53,51 @@ theorem hostHonest_hostVals (coin : ℕ → ℕ → F128) (st : Setup) (k0 : ℕ
   · intro i hi
     have e : lay.r1ab i = i := rfl
     unfold hostVals
-    rw [get (by omega), e, if_pos hi]
+    rw [get (i := lay.r1ab i) (by omega), e, ite_eq_left hi]
   · intro i hi
     have e : lay.r1c i = 64 + i := rfl
     unfold hostVals
-    rw [get (by omega), e, if_neg (by omega), if_pos (by omega), Nat.add_sub_cancel_left]
+    rw [get (i := lay.r1c i) (by omega), e, ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel_left]
   · intro i hi
     have e0 : lay.ml i 0 = 128 + 2 * i + 0 := rfl
     have e1 : lay.ml i 1 = 128 + 2 * i + 1 := rfl
-    unfold hostVals
-    rw [get (by omega), get (by omega), e0, e1, if_neg (by omega), if_neg (by omega), if_pos (by omega),
-      if_neg (by omega), if_neg (by omega), if_pos (by omega)]
-    dsimp only
-    rw [if_pos (by omega), if_neg (by omega), show (128 + 2 * i + 0 - 128) / 2 = i by omega,
-      show (128 + 2 * i + 1 - 128) / 2 = i by omega]
+    refine Prod.ext ?_ ?_ <;> dsimp only <;> unfold hostVals
+    · rw [get (i := lay.ml i 0) (by omega), e0]
+      iterate 2 rw [ite_eq_right (by omega)]
+      rw [ite_eq_left (by omega), show (128 + 2 * i + 0 - 128) / 2 = i by omega]
+      dsimp only
+      rw [ite_eq_left (by omega)]
+    · rw [get (i := lay.ml i 1) (by omega), e1]
+      iterate 2 rw [ite_eq_right (by omega)]
+      rw [ite_eq_left (by omega), show (128 + 2 * i + 1 - 128) / 2 = i by omega]
+      dsimp only
+      rw [ite_eq_right (by omega)]
   · unfold hostVals
-    rw [get (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos rfl]
+    rw [get (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left rfl]
   · unfold hostVals
-    rw [get (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos rfl]
+    rw [get (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left rfl]
   · unfold hostVals
-    rw [get (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
-      if_pos rfl]
+    rw [get (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+      ite_eq_left rfl]
   · intro full hf j hj
     have e0 : lay.lc j 0 = lay.fc + 1 + 2 * j + 0 := rfl
     have e1 : lay.lc j 1 = lay.fc + 1 + 2 * j + 1 := rfl
-    unfold hostVals
-    rw [get (by omega), get (by omega), e0, e1]
-    iterate 6 rw [if_neg (by omega)]
-    rw [if_pos (by omega)]
-    iterate 6 rw [if_neg (by omega)]
-    rw [if_pos (by omega)]
-    dsimp only
-    rw [if_pos (by omega), if_neg (by omega), show (lay.fc + 1 + 2 * j + 0 - lay.fc - 1) / 2 = j by omega,
-      show (lay.fc + 1 + 2 * j + 1 - lay.fc - 1) / 2 = j by omega, hf]
+    refine Prod.ext ?_ ?_ <;> dsimp only <;> unfold hostVals
+    · rw [get (i := lay.lc j 0) (by omega), e0]
+      iterate 6 rw [ite_eq_right (by omega)]
+      rw [ite_eq_left (by omega), show (lay.fc + 1 + 2 * j + 0 - lay.fc - 1) / 2 = j by omega]
+      dsimp only
+      rw [ite_eq_left (by omega), hf]
+    · rw [get (i := lay.lc j 1) (by omega), e1]
+      iterate 6 rw [ite_eq_right (by omega)]
+      rw [ite_eq_left (by omega), show (lay.fc + 1 + 2 * j + 1 - lay.fc - 1) / 2 = j by omega]
+      dsimp only
+      rw [ite_eq_right (by omega), hf]
   · intro i hi
     have e : lay.zp i = lay.fc + 1 + 2 * lay.nLc + 0 + i := rfl
     unfold hostVals
     rw [get (by omega)]
-    iterate 7 rw [if_neg (by omega)]
+    iterate 7 rw [ite_eq_right (by omega)]
     rw [show lay.zp i - lay.zp 0 = i by omega]
 
 /-- The honest host: the plain prover's values on the witness with its mask slot set from the tape. -/

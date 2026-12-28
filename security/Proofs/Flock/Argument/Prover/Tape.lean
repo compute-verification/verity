@@ -72,6 +72,6 @@ theorem innerSalt_tapeOs (r : ℕ) :
 /-- **Each rep's salts above level 0 are the finish's.** -/
 theorem salt_tapeOs (r l : ℕ) (hl : l ≠ 0) :
     (tapeOs lay l0 B hi mask).salt 0 r l = ZkServer.Finish.saltAt ((hi r).getD (l - 1) ByteArray.empty) :=
-  if_neg hl
+  ite_eq_right hl
 
 end FlockArgument.Prover

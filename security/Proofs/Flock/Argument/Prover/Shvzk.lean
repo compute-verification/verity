@@ -38,9 +38,13 @@ theorem shvzk_deployed_of (hc : CtxZ s t) {ms : _root_.Flock.ZkServer.Frame.Mask
   intro u
   obtain ⟨S, hS, hcl⟩ := h u
   refine ⟨S, hS, fun c w hw => ?_⟩
-  have e : ∀ x, viewZk s (honestReplyFw (host w (windowZk.tape x).2) ms s t w (windowZk.tape x)) c.1 c.2 =
-      viewZk s (honestReplyZkR sha512 s t w (windowZk.tape x)) c.1 c.2 := fun x =>
-    runAt_honestReplyFw hc hms hw _ (hh _ _) c.1 c.2
-  simpa only [e] using hcl c w hw
+  have e : (fun x => viewZk s (honestReplyFw (host w (windowZk.tape x).2) ms s t w (windowZk.tape x)) c.2.1 c.2.2) =
+      fun x => viewZk s (honestReplyZkR sha512 s t w (windowZk.tape x)) c.2.1 c.2.2 := funext fun x =>
+    runAt_honestReplyFw hc hms hw _ (hh _ _) c.2.1 c.2.2
+  have h1 := hcl c w hw
+  show Close ((fun x => viewZk s (honestReplyFw (host w (windowZk.tape x).2) ms s t w (windowZk.tape x)) c.2.1 c.2.2) <$>
+    PMF.uniformOfFintype windowZk.Tp) (S c)
+  rw [e]
+  exact h1
 
 end FlockArgument.Prover
