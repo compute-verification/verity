@@ -1,4 +1,5 @@
 import constructions.ForcedReads.Instance
+import constructions.ForcedReads.Decode
 
 /-! # Forced memory reads
 
@@ -66,9 +67,10 @@ pass, with β·T/E for b·F and s·y for the young blocks (`period_ideal`, `Numb
 exact statements:
 1. The pass's order: the induced strategy names block i at read i, and the check does not force every
    block to be named once. Wanted: the credit of any accepted run, over the distinct blocks it names.
-2. Decode: for a uniformly random permutation and every retained function of it, the device given the
-   true inverse and the one given `Ideal.decoded`'s differ on at most a share calls/q of executions
-   (also why a re-keyed block's old encoding is worthless for its new one).
+2. Decode, `Search`: over the sequences of n permutations of the q words, a device of t decode calls
+   names a key's hidden word (the one its inverse sends to the block's data) on at most a share
+   t/(q − t) of executions. Off those the true inverse is `decoded`'s (`same_unless_found`,
+   `decoded_true`); it is also why a re-keyed block's old encoding is worthless for its new one.
 3. Across a re-key the count lets `seen` and pass one's loads depend on the new encodings (more than a
    device can do); each pass with its own sample coin, and a period of many re-keys, are not stated.
 4. Core's correction code costs (n·q+1)^e where C(n,e)·q^e would do (`repair`, `supply` are private).
