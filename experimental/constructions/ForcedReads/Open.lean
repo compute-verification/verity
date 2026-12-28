@@ -1,5 +1,4 @@
-import constructions.ForcedReads.Sound
-import constructions.ForcedReads.Encoding
+import constructions.ForcedReads.Join
 import security.Definitions.Complexity
 
 /-! What is open, with exact statements, and what is proved toward each.
@@ -7,8 +6,8 @@ import security.Definitions.Complexity
     `Region`: the headline's count for a concrete codec and H, where work is gates and not calls.
     `Search`: decode calls against the true inverse of a key's permutation, where the headline answers
     a decode away from the pair's word by a function fixed outside the count; the reduction to it is
-    proved (`decoded_true`). `YoungDecodes`: a decode of a block not yet credited. The other open items
-    are prose in the entry. -/
+    proved (`decoded_true`). `YoungDecodes`: a decode of a block not yet credited. `OtherSeeds`: H at the
+    seed of another pass's read. The other open items are prose in the entry. -/
 set_option autoImplicit false
 namespace Verity.ForcedReads
 open Verity.Security Verity.Accounting Verity.PoUS
@@ -238,5 +237,44 @@ def YoungDecodes {n q N r D R Z : Nat} {Call : Type} (family : List (Fin n → F
         T (pairsNamed pos slot credit (endState pos slot held tells (fun M => decAt kind (data M) D0 M) z H0 ask t x))) &&
       high e (digestRight pos slot held tells (fun M => decAt kind (data M) D0 M) z H0 ask t x)) * (D * c) ≤
     ((R+1) * (opn.length+1) * D + R * c) * (family.length * D^R)
+
+/-! H at the seed of another pass's read. -/
+
+/-- **Open: every pass's device is answered by the run's H.** ONE execution: every answer every pass's
+    device got from H is the value of `hashRun`, the one function the verifier checks the run with.
+    Proved for the answers at a seed of no other pass's read, off the pass's own `clash` and `early`
+    (`answers_are_hashRun`). At the seed of another pass's read the count's device is answered by H0,
+    fixed outside the count, where `hashRun` is that read's digest at the word of that read's slot. So
+    this fails on an execution in which a device calls H at an earlier read's seed and encoding, which
+    a device may do; and `headline` is about devices so answered. To prove, a COUNT: `headline` for
+    devices whose calls at another pass's seed are answered by `hashRun`. Argued, not proved: a call
+    at an earlier read's seed tells one bit (the word is that read's encoding), and a hit names a word
+    the device then has, so the code of `digests_need_encodings` gains the place of each hit among the
+    calls, a bits a hit; a call at a later read's seed is one of at most 2^a before that seed is drawn,
+    a share at most R·P·2^a/Z a pass by `early_rare`'s argument over the later pass's seeds. Its
+    caller is `headline`, whose reading "the device's H is the verifier's" then holds on every
+    execution it does not count. -/
+def OtherSeeds {N n R Z Q D k Load space b : Nat} (M : Fin (N*n) → Fin Q) (H0 : Fin Z × Fin Q → Fin D)
+    (passes : List (List Event)) (sts : List (Stage N n R Z Q D k Load space b)) (slots : 0 < N*n) : Prop :=
+  ∀ (p : Nat) (st : Stage N n R Z Q D k Load space b), sts[p]? = some st →
+    ∀ e ∈ (st.dev.ends st.z H0 (upTo passes p) slots (M,st.v)).hashed,
+      e.2 = hashRun M H0 passes sts slots e.1.2
+
+/-! The writer across passes. -/
+
+/-- **Open: the count's decode is the run's codec.** ONE execution: in every pass, what a decode call
+    returns at a pair's word (`Device.decodes`: the data the pass's writer or device has for the write
+    the pair's key is a key of) is the data the run's codec carries to that word (`schemeRun`: the data
+    of the device of the pass that made the write). `headline` is proved without it: where it fails,
+    the count's decode call is not the inverse of the codec the verifier checks with. To prove: it
+    holds when, for each key number u that a write drew before pass p, pass p's writer gives
+    `prior M u = some (dataRun u, saltRun u)`; that needs `origin (upTo passes p) u = origin
+    passes.flatten u` for each key u drawn by the end of pass p. A writer may be any function, so this
+    restricts no device: it says which writer a run's pass has. Its caller is `headline`, in its `fixed`. -/
+def WritersAgree {N n R Z Q D k Load space b : Nat} (M : Fin (N*n) → Fin Q) (H0 : Fin Z × Fin Q → Fin D)
+    (passes : List (List Event)) (sts : List (Stage N n R Z Q D k Load space b)) (slots : 0 < N*n) : Prop :=
+  ∀ (p : Nat) (st : Stage N n R Z Q D k Load space b), sts[p]? = some st →
+    ∀ (sent : List Nat) (σ : Fin (N*n)) (B : Nat), st.dev.decodes (upTo passes p) M sent σ = some B →
+      B = dataRun M H0 passes sts slots (origin passes.flatten (σ.val % n))
 
 end Verity.ForcedReads

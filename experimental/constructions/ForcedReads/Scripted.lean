@@ -172,77 +172,59 @@ theorem Follows.fits {wd : List Nat} {answer : List (List Nat) → List Nat} {ω
     have := Follows.fits a.2.2 (by simpa using rest) (fits.concat (hw ▸ a.2.1))
     rwa [List.append_assoc] at this
 
-private theorem mapM_some {A : Type} : ∀ l : List A, (l.map some).mapM id = some l
+theorem mapM_some {A : Type} : ∀ l : List A, (l.map some).mapM id = some l
   | [] => rfl
   | a :: l => by simp [List.mapM_cons,mapM_some l]
 
+/-- The turns of a chain for a sequence of senders: the prover's action, or a coin of the verifier at
+    its message's width. -/
+def movesOf (wd : List Nat) (A : ∀ n, Action Ask n) (senders : List Bool) : List (∀ n, Action Ask n) :=
+  senders.map fun prover => if prover then A else coinTurn wd "verifier"
+
 /-- **The run of a scripted prover.** If L follows, the log's messages are L, as sent. ONE execution. -/
-theorem follows_said (S : Scheme) (events : List Event) (answer : List (List Nat) → List Nat) (ω : Nat → Nat) :
+theorem follows_said (wd : List Nat) (A : ∀ n, Action Ask n) (party : ∀ n, (A n).party = "prover")
+    (answer : List (List Nat) → List Nat) (ω : Nat → Nat) :
     ∀ (bs : List (Bool × Nat)) (L pre : List (List Nat)) (h : Log), h.length = pre.length →
-      (widths S.widths events).drop pre.length = bs.map Prod.snd →
-      said h = (encs (widths S.widths events) pre).map some →
-      Fits (widths S.widths events) pre →
+      wd.drop pre.length = bs.map Prod.snd → said h = (encs wd pre).map some → Fits wd pre →
       Follows answer ω pre (nextTurn h "verifier") bs L →
-      said ((moves S events (bs.map Prod.fst)).foldl
-          (turn (scripted (widths S.widths events) answer) "prover" (coins ω)) h) =
-        (encs (widths S.widths events) (pre ++ L)).map some
-  | [], [], pre, h, _, _, inv, _, _ => by simpa [moves] using inv
+      said ((movesOf wd A (bs.map Prod.fst)).foldl (turn (scripted wd answer) "prover" (coins ω)) h) =
+        (encs wd (pre ++ L)).map some
+  | [], [], pre, h, _, _, inv, _, _ => by simpa [movesOf] using inv
   | [], _ :: _, _, _, _, _, _, _, f => f.elim
   | (true,_) :: _, [], _, _, _, _, _, _, f => f.elim
   | (false,_) :: _, [], _, _, _, _, _, _, f => f.elim
   | (true,w) :: bs, m :: L, pre, h, len, at_, inv, fits, f => by
     obtain ⟨hw,rest⟩ := drop_cons 0 at_
-    have args : (some [] :: said h).mapM id = some ([] :: encs (widths S.widths events) pre) := by
-      rw [inv]; exact mapM_some ([] :: encs (widths S.widths events) pre)
-    have rep : reply (scripted (widths S.widths events) answer) "prover" (coins ω) h (proverTurn S events "prover") =
-        some (enc ((widths S.widths events).getD pre.length 0) m) := by
-      simp [reply,StateT.run,record_fst,args,proverTurn,scripted,decs_encs fits,f.1,encAt,length_encs]
-    have next := follows_said S events answer ω bs L (pre ++ [m])
-      (turn (scripted (widths S.widths events) answer) "prover" (coins ω) h (proverTurn S events "prover"))
-      (by simp [turn_eq,len]) (by simpa using rest)
-      (by rw [said_turn,rep,inv,encs_concat]; simp)
+    have args : (some [] :: said h).mapM id = some ([] :: encs wd pre) := by
+      rw [inv]; exact mapM_some ([] :: encs wd pre)
+    have rep : reply (scripted wd answer) "prover" (coins ω) h A = some (enc (wd.getD pre.length 0) m) := by
+      simp [reply,StateT.run,record_fst,args,party,scripted,decs_encs fits,f.1,encAt,length_encs]
+    have next := follows_said wd A party answer ω bs L (pre ++ [m]) (turn (scripted wd answer) "prover" (coins ω) h A)
+      (by simp [turn_eq,len]) (by simpa using rest) (by rw [said_turn,rep,inv,encs_concat]; simp)
       (fits.concat (hw ▸ f.2.1))
       (by
-        have : nextTurn (turn (scripted (widths S.widths events) answer) "prover" (coins ω) h
-            (proverTurn S events "prover")) "verifier" = nextTurn h "verifier" := by
-          simp [turn_eq,nextTurn,List.countP_append,args,proverTurn]
+        have : nextTurn (turn (scripted wd answer) "prover" (coins ω) h A) "verifier" = nextTurn h "verifier" := by
+          simp [turn_eq,nextTurn,List.countP_append,args,party]
         rw [this]; exact f.2.2)
-    simpa [moves] using next
+    simpa [movesOf] using next
   | (false,w) :: bs, m :: L, pre, h, len, at_, inv, fits, f => by
     obtain ⟨hw,rest⟩ := drop_cons 0 at_
-    have args : (some [] :: said h).mapM id = some ([] :: encs (widths S.widths events) pre) := by
-      rw [inv]; exact mapM_some ([] :: encs (widths S.widths events) pre)
-    have rep : reply (scripted (widths S.widths events) answer) "prover" (coins ω) h
-        (coinTurn (widths S.widths events) "verifier") =
-        some (enc ((widths S.widths events).getD pre.length 0) m) := by
+    have args : (some [] :: said h).mapM id = some ([] :: encs wd pre) := by
+      rw [inv]; exact mapM_some ([] :: encs wd pre)
+    have rep : reply (scripted wd answer) "prover" (coins ω) h (coinTurn wd "verifier") =
+        some (enc (wd.getD pre.length 0) m) := by
       simp [reply,StateT.run,record_fst,args,coinTurn,Action.respond,PrivateInput.respond,coins,f.1,enc,word,
         Functor.map,len]
-    have next := follows_said S events answer ω bs L (pre ++ [m])
-      (turn (scripted (widths S.widths events) answer) "prover" (coins ω) h (coinTurn (widths S.widths events) "verifier"))
-      (by simp [turn_eq,len]) (by simpa using rest)
-      (by rw [said_turn,rep,inv,encs_concat]; simp)
+    have next := follows_said wd A party answer ω bs L (pre ++ [m])
+      (turn (scripted wd answer) "prover" (coins ω) h (coinTurn wd "verifier"))
+      (by simp [turn_eq,len]) (by simpa using rest) (by rw [said_turn,rep,inv,encs_concat]; simp)
       (fits.concat (hw ▸ f.2.1))
       (by
-        have : nextTurn (turn (scripted (widths S.widths events) answer) "prover" (coins ω) h
-            (coinTurn (widths S.widths events) "verifier")) "verifier" = nextTurn h "verifier" + 1 := by
+        have : nextTurn (turn (scripted wd answer) "prover" (coins ω) h (coinTurn wd "verifier")) "verifier" =
+            nextTurn h "verifier" + 1 := by
           simp [turn_eq,nextTurn,List.countP_append,args,coinTurn]
         rw [this]; exact f.2.2)
-    simpa [moves] using next
-
-/-- **An accepted run of a scripted prover passes the check on its script.** ONE execution. -/
-theorem scripted_accepted (S : Scheme) (events : List Event) (answer : List (List Nat) → List Nat)
-    (ω : Nat → Nat) (L : List (List Nat)) (follows : Follows answer ω [] 0 (wturns S.widths events) L)
-    (ok : verdict S events (scripted (widths S.widths events) answer) ω = some [true]) :
-    accepts S events L = true := by
-  obtain ⟨ms,said,pass⟩ := accepted S events (scripted (widths S.widths events) answer) ω ok
-  have run := follows_said S events answer ω (wturns S.widths events) L [] [] rfl
-    (by simp [wturns_snd]) rfl (fun i m h => by simp at h) follows
-  have fits : Fits (widths S.widths events) L := by
-    simpa using follows.fits (wd := widths S.widths events) (by simp [wturns_snd]) (fun i m h => by simp at h)
-  rw [wturns_fst] at run
-  rw [transcript,logAt,List.take_length,run,List.nil_append,mapM_some] at said
-  rw [← Option.some.inj said,decs_encs fits] at pass
-  exact pass
+    simpa [movesOf] using next
 
 /-! The declared events and the keys they put each read under. -/
 
@@ -429,116 +411,153 @@ def nextMessage (reveal : Nat → List Nat) : List Event → Nat → Nat → Lis
   | _, _, _, _ => []
 
 /-- The script follows in the run of a prover that sends `nextMessage`, under the coins `coinWords`
-    and then the sample coin, when the wire carries every word. -/
+    and then the sample coin, when the wire carries every word; then what follows the pass (`bs`, L). -/
 theorem follows_events {W : Widths} {R : Nat} (f : List (List Nat) → List Nat) (ω : Nat → Nat)
     (reveal : Nat → List Nat) (coin : Nat) (wc : ∀ j, Wire W.commitment [c j]) (wk : ∀ j k, Wire W.key [κ j k])
     (wi : ∀ r, r < R → Wire W.index [blk r]) (ws : ∀ r, r < R → Wire W.seed [sd r]) (wd : ∀ r, Wire W.digest [d r])
-    (wn : Wire W.coin [coin]) (wo : Wire W.opening (reveal coin)) :
+    (wn : Wire W.coin [coin]) (wo : Wire W.opening (reveal coin)) (bs : List (Bool × Nat)) (L : List (List Nat)) :
     ∀ (es : List Event) (st : Keys) (pre : List (List Nat)) (k : Nat),
-      (∀ x, f (pre ++ x) = nextMessage c d blk reveal es st.1.length st.2.length x) →
-      (∀ i, ω (k+i) = (coinWords κ blk sd es st ++ [coin]).getD i 0) →
+      (∀ x, x.length < (turns es).length → f (pre ++ x) = nextMessage c d blk reveal es st.1.length st.2.length x) →
+      (∀ i w, (coinWords κ blk sd es st ++ [coin])[i]? = some w → ω (k+i) = w) →
       st.2.length + es.count .read ≤ R →
-      Follows f ω pre k (es.flatMap (fun e => e.turns.zip (e.widths W)) ++ [(false,W.coin),(true,W.opening)])
-        (script c κ d blk sd es st ++ [[coin],reveal coin])
-  | [], st, pre, k, next, coins, _ => by
-    have c0 := coins 0
-    have n1 := next [[coin]]
-    simp [coinWords] at c0
+      Follows f ω (pre ++ (script c κ d blk sd es st ++ [[coin],reveal coin]))
+        (k + ((coinWords κ blk sd es st).length + 1)) bs L →
+      Follows f ω pre k (wturns W es ++ bs) (script c κ d blk sd es st ++ [[coin],reveal coin] ++ L)
+  | [], st, pre, k, next, coins, _, cont => by
+    have c0 := coins 0 coin (by simp [coinWords])
+    have n1 := next [[coin]] (by simp [turns])
     simp [nextMessage] at n1
-    exact ⟨by rw [c0],wn,n1,wo,trivial⟩
-  | .write j :: es, st, pre, k, next, coins, le => by
-    have c0 := coins 0
-    have n0 := next []
-    simp [coinWords] at c0
+    exact ⟨by rw [← c0]; rfl,wn,n1,wo,by simpa [script,coinWords] using cont⟩
+  | .write j :: es, st, pre, k, next, coins, le, cont => by
+    have c0 := coins 0 (κ j st.1.length) (by simp [coinWords])
+    have n0 := next [] (by simp [turns,Event.turns] <;> omega)
     simp [nextMessage] at n0
-    refine ⟨n0,wc _,by rw [c0],wk _ _,?_⟩
-    exact follows_events f ω reveal coin wc wk wi ws wd wn wo es (track blk st (.write j)) _ (k+1)
-      (fun x => by simpa [nextMessage,track] using next ([c st.1.length] :: [κ j st.1.length] :: x))
-      (fun i => by simpa [coinWords,Nat.add_assoc,Nat.add_comm 1] using coins (i+1))
+    refine ⟨n0,wc _,by rw [← c0]; rfl,wk _ _,?_⟩
+    exact follows_events f ω reveal coin wc wk wi ws wd wn wo bs L es (track blk st (.write j)) _ (k+1)
+      (fun x lt => by
+        simpa [nextMessage,track] using next ([c st.1.length] :: [κ j st.1.length] :: x)
+          (by simp [turns,Event.turns] at lt ⊢; omega))
+      (fun i w h => by
+        have := coins (i+1) w (by simpa [coinWords] using h)
+        rwa [Nat.add_assoc,Nat.add_comm 1])
       (by simpa [track] using le)
-  | .rekey j :: es, st, pre, k, next, coins, le => by
-    have c0 := coins 0
-    simp [coinWords] at c0
-    refine ⟨by rw [c0],wk _ _,?_⟩
-    exact follows_events f ω reveal coin wc wk wi ws wd wn wo es (track blk st (.rekey j)) _ (k+1)
-      (fun x => by simpa [nextMessage,track] using next ([κ j st.1.length] :: x))
-      (fun i => by simpa [coinWords,Nat.add_assoc,Nat.add_comm 1] using coins (i+1))
+      (by
+        have e : k + 1 + ((coinWords κ blk sd es (track blk st (.write j))).length + 1) =
+            k + ((coinWords κ blk sd (.write j :: es) st).length + 1) := by simp [coinWords]; omega
+        rw [e]; simpa [script] using cont)
+  | .rekey j :: es, st, pre, k, next, coins, le, cont => by
+    have c0 := coins 0 (κ j st.1.length) (by simp [coinWords])
+    refine ⟨by rw [← c0]; rfl,wk _ _,?_⟩
+    exact follows_events f ω reveal coin wc wk wi ws wd wn wo bs L es (track blk st (.rekey j)) _ (k+1)
+      (fun x lt => by
+        simpa [nextMessage,track] using next ([κ j st.1.length] :: x) (by simp [turns,Event.turns] at lt ⊢; omega))
+      (fun i w h => by
+        have := coins (i+1) w (by simpa [coinWords] using h)
+        rwa [Nat.add_assoc,Nat.add_comm 1])
       (by simpa [track] using le)
-  | .read :: es, st, pre, k, next, coins, le => by
+      (by
+        have e : k + 1 + ((coinWords κ blk sd es (track blk st (.rekey j))).length + 1) =
+            k + ((coinWords κ blk sd (.rekey j :: es) st).length + 1) := by simp [coinWords]; omega
+        rw [e]; simpa [script] using cont)
+  | .read :: es, st, pre, k, next, coins, le, cont => by
     have lt : st.2.length < R := by simp at le; omega
-    have c0 := coins 0
-    have n0 := next []
-    have n2 := next [[blk st.2.length],[sd st.2.length]]
-    simp [coinWords] at c0
+    have c0 := coins 0 (sd st.2.length) (by simp [coinWords])
+    have n0 := next [] (by simp [turns,Event.turns] <;> omega)
+    have n2 := next [[blk st.2.length],[sd st.2.length]] (by simp [turns,Event.turns] <;> omega)
     simp [nextMessage] at n0 n2
-    refine ⟨n0,wi _ lt,by rw [c0],ws _ lt,by simpa using n2,wd _,?_⟩
-    exact follows_events f ω reveal coin wc wk wi ws wd wn wo es (track blk st .read) _ (k+1)
-      (fun x => by simpa [nextMessage,track] using next ([blk st.2.length] :: [sd st.2.length] :: [d st.2.length] :: x))
-      (fun i => by simpa [coinWords,Nat.add_assoc,Nat.add_comm 1] using coins (i+1))
+    refine ⟨n0,wi _ lt,by rw [← c0]; rfl,ws _ lt,by simpa using n2,wd _,?_⟩
+    exact follows_events f ω reveal coin wc wk wi ws wd wn wo bs L es (track blk st .read) _ (k+1)
+      (fun x lt => by
+        simpa [nextMessage,track] using next ([blk st.2.length] :: [sd st.2.length] :: [d st.2.length] :: x)
+          (by simp [turns,Event.turns] at lt ⊢; omega))
+      (fun i w h => by
+        have := coins (i+1) w (by simpa [coinWords] using h)
+        rwa [Nat.add_assoc,Nat.add_comm 1])
       (by simp [track] at le ⊢; omega)
+      (by
+        have e : k + 1 + ((coinWords κ blk sd es (track blk st .read)).length + 1) =
+            k + ((coinWords κ blk sd (.read :: es) st).length + 1) := by simp [coinWords]; omega
+        rw [e]; simpa [script] using cont)
 
 /-- The reads the verifier sees in the script: read r of block `blk r`, under the commitment of the
     write its key is a key of (`orig`) and the key it is under, with seed `sd r` and the digest `d r`. -/
 def scriptReads (orig : Nat → Nat) (under : List Nat) : List Read :=
   under.mapIdx fun r u => ⟨blk r,c (orig u),κ (blk r) u,sd r,d r⟩
 
-/-- If the script's messages parse, the reads are those. ONE execution. -/
-theorem view_script (rest : List (List Nat)) : ∀ (es : List Event) (st : Keys) (o : List Nat) (v0 v : View)
-    (rest' : List (List Nat)), o.length = st.1.length →
-    (∀ j x, v0.data.lookup j = some x → ∃ u, st.1.lookup j = some u ∧ u < o.length ∧ x = c (o.getD u 0)) →
-    (∀ j, v0.keys.lookup j = (st.1.lookup j).map (κ j)) →
-    v0.reads = scriptReads c κ d blk sd (fun u => (origins es st.1 o).getD u 0) st.2 →
+/-- The view holds what the events so far fix: each block's key in use, and for each block written
+    the commitment of the write its key in use is a key of (`og`: the write a key is a key of). -/
+def Tracks (og : Nat → Nat) (st : Keys) (o : List Nat) (v : View) : Prop :=
+  o.length = st.1.length ∧
+  (∀ j x, v.data.lookup j = some x → ∃ u, st.1.lookup j = some u ∧ u < o.length ∧ x = c (og u)) ∧
+  ∀ j, v.keys.lookup j = (st.1.lookup j).map (κ j)
+
+/-- If the script's messages parse, the reads are those, and the view still tracks the events. The
+    events `more` come after these. ONE execution. -/
+theorem view_script (rest : List (List Nat)) (more : List Event) (og : Nat → Nat) :
+    ∀ (es : List Event) (st : Keys) (o : List Nat) (v0 v : View) (rest' : List (List Nat)),
+    og = (fun u => (origins (es ++ more) st.1 o).getD u 0) → Tracks c κ og st o v0 →
+    v0.reads = scriptReads c κ d blk sd og st.2 →
     view es (script c κ d blk sd es st ++ rest) v0 = some (v,rest') →
-    rest' = rest ∧ v.reads = scriptReads c κ d blk sd (fun u => (origins es st.1 o).getD u 0) (es.foldl (track blk) st).2
-  | [], st, o, v0, v, rest', _, _, _, reads, parsed => by
+    rest' = rest ∧ v.reads = scriptReads c κ d blk sd og (es.foldl (track blk) st).2 ∧
+      Tracks c κ og (es.foldl (track blk) st) (origins es st.1 o) v
+  | [], st, o, v0, v, rest', _, tr, reads, parsed => by
     simp only [script,List.nil_append,view,Option.some.injEq,Prod.mk.injEq] at parsed
-    exact ⟨parsed.2.symm,parsed.1 ▸ reads⟩
-  | .write j :: es, st, o, v0, v, rest', len, data, keys, reads, parsed => by
+    exact ⟨parsed.2.symm,parsed.1 ▸ reads,parsed.1 ▸ tr⟩
+  | .write j :: es, st, o, v0, v, rest', hog, ⟨len,data,keys⟩, reads, parsed => by
     simp only [script,List.cons_append,view] at parsed
-    rw [origins,len] at reads ⊢
-    refine view_script rest es (track blk st (.write j)) (o ++ [st.1.length])
-      {v0 with data := (j,c st.1.length) :: v0.data, keys := (j,κ j st.1.length) :: v0.keys} v rest'
-      (by simp [track,len]) ?_ ?_ reads parsed
+    have e : track blk st (.write j) = ((j,o.length) :: st.1,st.2) := by simp [track,len]
+    have hog' : og = fun u => (origins (es ++ more) ((j,o.length) :: st.1) (o ++ [o.length])).getD u 0 := hog
+    have old : ∀ u, u < o.length → og u = o.getD u 0 := fun u lt => by rw [hog]; exact origins_getD _ _ _ lt
+    have new : og o.length = o.length := by
+      rw [hog']
+      exact (origins_getD (es ++ more) ((j,o.length) :: st.1) (o ++ [o.length]) (u := o.length) (by simp)).trans
+        (by simp [List.getD_eq_getElem?_getD])
+    rw [List.foldl_cons,e]
+    rw [e,← len] at parsed
+    refine view_script rest more og es _ (o ++ [o.length])
+      {v0 with data := (j,c o.length) :: v0.data, keys := (j,κ j o.length) :: v0.keys} v rest' hog'
+      ⟨by simp [len],?_,?_⟩ reads parsed
     · intro j' x h
-      simp only [List.lookup_cons] at h
-      simp only [track,List.lookup_cons]
+      simp only [List.lookup_cons] at h ⊢
       split at h
-      · next eq =>
-        simp only [beq_iff_eq] at eq
-        cases h
-        exact ⟨st.1.length,by simp,by simp [len],by rw [← len]; simp⟩
-      · next ne =>
-        obtain ⟨u,at_,lt,eq⟩ := data _ _ h
-        refine ⟨u,by simp [at_],by simp; omega,?_⟩
-        rw [eq,List.getD_eq_getElem?_getD,List.getD_eq_getElem?_getD,List.getElem?_append_left lt]
+      · cases h; exact ⟨o.length,rfl,by simp,by rw [new]⟩
+      · obtain ⟨u,at_,lt,eq⟩ := data _ _ h
+        exact ⟨u,at_,by simp; omega,eq⟩
     · intro j'
-      simp only [track,List.lookup_cons]
+      simp only [List.lookup_cons]
       split
-      · next eq => simp only [beq_iff_eq] at eq; simp [eq]
+      · next eq => simp only [beq_iff_eq] at eq; simp [eq,len]
       · exact keys j'
-  | .rekey j :: es, st, o, v0, v, rest', len, data, keys, reads, parsed => by
+  | .rekey j :: es, st, o, v0, v, rest', hog, ⟨len,data,keys⟩, reads, parsed => by
     simp only [script,List.cons_append,view] at parsed
-    rw [origins,len] at reads ⊢
-    refine view_script rest es (track blk st (.rekey j)) (o ++ [o.getD ((st.1.lookup j).getD 0) 0])
-      {v0 with keys := (j,κ j st.1.length) :: v0.keys} v rest' (by simp [track,len]) ?_ ?_ reads parsed
+    have e : track blk st (.rekey j) = ((j,o.length) :: st.1,st.2) := by simp [track,len]
+    have hog' : og = fun u => (origins (es ++ more) ((j,o.length) :: st.1)
+        (o ++ [o.getD ((st.1.lookup j).getD 0) 0])).getD u 0 := hog
+    have old : ∀ u, u < o.length → og u = o.getD u 0 := fun u lt => by rw [hog]; exact origins_getD _ _ _ lt
+    have new : og o.length = o.getD ((st.1.lookup j).getD 0) 0 := by
+      rw [hog']
+      exact (origins_getD (es ++ more) ((j,o.length) :: st.1) (o ++ [o.getD ((st.1.lookup j).getD 0) 0])
+        (u := o.length) (by simp)).trans (by simp [List.getD_eq_getElem?_getD])
+    rw [List.foldl_cons,e]
+    rw [e,← len] at parsed
+    refine view_script rest more og es _ (o ++ [o.getD ((st.1.lookup j).getD 0) 0])
+      {v0 with keys := (j,κ j o.length) :: v0.keys} v rest' hog' ⟨by simp [len],?_,?_⟩ reads parsed
     · intro j' x h
       obtain ⟨u,at_,lt,eq⟩ := data _ _ h
-      simp only [track,List.lookup_cons]
+      simp only [List.lookup_cons]
       split
       · next same =>
         simp only [beq_iff_eq] at same
         subst same
-        exact ⟨st.1.length,rfl,by simp [len],by rw [← len,eq]; simp [at_]⟩
-      · refine ⟨u,at_,by simp; omega,?_⟩
-        rw [eq,List.getD_eq_getElem?_getD,List.getD_eq_getElem?_getD,List.getElem?_append_left lt]
+        exact ⟨o.length,rfl,by simp,by rw [eq,new,at_,old u lt]; rfl⟩
+      · exact ⟨u,at_,by simp; omega,eq⟩
     · intro j'
-      simp only [track,List.lookup_cons]
+      simp only [List.lookup_cons]
       split
-      · next eq => simp only [beq_iff_eq] at eq; simp [eq]
+      · next eq => simp only [beq_iff_eq] at eq; simp [eq,len]
       · exact keys j'
-  | .read :: es, st, o, v0, v, rest', len, data, keys, reads, parsed => by
+  | .read :: es, st, o, v0, v, rest', hog, ⟨len,data,keys⟩, reads, parsed => by
     simp only [script,List.cons_append,view] at parsed
-    rw [origins] at reads ⊢
     cases hc : v0.data.lookup (blk st.2.length) with
     | none => simp [hc] at parsed
     | some c' =>
@@ -548,12 +567,9 @@ theorem view_script (rest : List (List Nat)) : ∀ (es : List Event) (st : Keys)
         simp only [hc,keys,hl,Option.map_some,Option.bind_eq_bind,Option.bind_some] at parsed
         obtain ⟨u',at_,lt,eq⟩ := data _ _ hc
         rw [hl] at at_; cases at_
-        refine view_script rest es (track blk st .read) o
+        exact view_script rest more og es (track blk st .read) o
           {v0 with reads := v0.reads ++ [⟨blk st.2.length,c',κ (blk st.2.length) u,sd st.2.length,d st.2.length⟩]}
-          v rest' len data keys ?_ parsed
-        have og := origins_getD es st.1 o lt
-        simp only [List.getD_eq_getElem?_getD] at og
-        simp [track,hl,scriptReads,List.mapIdx_concat,reads,eq,og]
+          v rest' hog ⟨len,data,keys⟩ (by simp [track,hl,scriptReads,List.mapIdx_concat,reads,eq]) parsed
 
 end
 

@@ -18,8 +18,9 @@ In reading order, each with one job and a header of two to five lines saying wha
   values are fixed before which coins, derived from the run (`FixedBy`). ONE execution; no assumption.
 - `Name/Count.lean`: the counting over executions with the primitives idealized, about a device that is
   any functions. It imports the primitive and Core's counting, not the protocol.
-- `Name/Device.lean`: the device as a `Strategy` on Core's graph, and the join of its run to the count
-  (`ForcedReads/Scripted.lean` holds the scripted prover and its messages, which the device's run is).
+- `Name/Device.lean`: the device, and `Name/Join.lean`: the devices of a run as one `Strategy` on Core's
+  graph, and the join of its run to the count (`ForcedReads/Scripted.lean` holds the scripted prover
+  and its messages, which the devices' run is).
 - `Name/Headline.lean`: the one headline, a COUNT over runs of Core's graph, stated once for the
   general declaration (special cases are its values, not theorems of their own), and its parameter point.
 - `Name/Numbers.lean`: the cost model as a bound and its values. `Name/Instance.lean`: runs by
