@@ -1,4 +1,4 @@
-import constructions.ForcedReads.Valley
+import constructions.ForcedReads.Point
 import constructions.ForcedReads.Numbers
 
 /-! The parameter point's two figures in a reader's units, each one statement: 96 GiB of memory (3·2^20
@@ -31,40 +31,45 @@ set_option maxRecDepth 100000 in
     at most 67/4500 of memory's (an encode of all memory 4.5 s, a pass 67 ms) and the young blocks at
     most 1/4 · 18/300 of memory (a re-key period of 18 s, a quarter of memory with lifetime 5 minutes),
     the bits of memory the device does not load are at most `space` and 3.05% of memory. Hypotheses
-    as in `valley`. -/
+    as in `point`, by kind as in `headline_rules`. -/
 theorem figure_3_05 {N n R k Load space b : Nat} (le : R ≤ 3 * 2^20) (events : List (List Event))
     (few : events.length ≤ 2^64)
     (dev : List (Pass R (2^256) (2^256)) → Device (N*n) R (2^256) (2^(2^18)) (2^256) k Load space b)
     (H0 : Fin (2^256) × Fin (2^(2^18)) → Fin (2^256)) (commit : Nat → Nat → Nat)
     (reveal : List (Pass R (2^256) (2^256)) → Oracles (N*n) (2^(2^18)) R (2^256) → Nat → List Nat)
     (coins C O : Nat) (slots : 0 < N*n)
-    (family : List (Fin (N*n) → Fin (2^(2^18)))) (credit : List (Pass R (2^256) (2^256)) → Fin (N*n) → Bool)
-    (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
-    (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
-      (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
-    (timed : ∀ h, (dev h).Timed)
-    (opened : ∀ h, (dev h).opens.length ≤ 2^19) (F : Nat)
-    (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
+    (credit : Nat → Fin (N*n) → Bool) (F : Nat)
+    (sched : Nat → Timed) (scheduled : ∀ p, (sched p).map (·.2) = upTo events p)
+    (sorted : ∀ p, (sched p).Pairwise fun x y => x.1 ≤ y.1) {P T : Nat} (time : Nat → Nat) (horizon : ∀ p, time p ≤ T)
+    (expire : ∀ p, KeysExpire (sched p) P T)
+    (current : ∀ p σ, credit p σ = true → Current (sched p) (time p) n σ)
+    (waits : ∀ p σ, credit p σ = true → Waited P (sched p) (time p) n σ)
+    (hard : ∀ h, (dev h).Hardware (upTo events h.length) (keyCount (events.take h.length).flatten))
     (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
-    (count : ∀ h, (dev h).steps+1 ≤ 2^40) (wide : R^(2^19) ≤ coins) (pos : 0 < b) :
-    let runs := family.flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)
-    runs.countP (fun w => runShort events dev H0 commit reveal (2^19) coins C O slots credit (2^18) F 40 767 170 w.1 w.2) *
+    (count : ∀ h, (dev h).steps+1 ≤ 2^40)
+    (writer : ∀ ys, RunWriter H0 events (stagesOf dev reveal ys) slots)
+    (decodable : ∀ h, ∀ σ ∈ (dev h).opens, Current (sched h.length) (time h.length) n σ)
+    (opened : ∀ h, (dev h).opens.length ≤ 2^19)
+    (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
+    (starts : events.flatten.head? ≠ some .read) (wide : R^(2^19) ≤ coins) (pos : 0 < b) :
+    let runs := (tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)
+    runs.countP (fun w => runShort events dev H0 commit reveal (2^19) coins C O slots (fun h => credit h.length) (2^18) F 40 767 170 w.1 w.2) *
         2^62 ≤ runs.length ∧
     ∀ h z es cr x young, loadsFew (dev h) z H0 es slots cr (2^18) F 40 767 170 x = false →
       pairsNamed (posOf es) (slotOf es slots) cr ((dev h).ends z H0 es slots x) + young = 3 * 2^20 →
       b * F * 4500 ≤ 67 * (96 * 2^30 * 8) → young * 4 * 300000 ≤ 18000 * (3 * 2^20) →
       (96 * 2^30 * 8 - b * (deviceCalls (dev h) z H0 es slots x).countP isLoad - space) * 2000 ≤ 61 * (96 * 2^30 * 8) := by
   refine ⟨?_,fun h z es cr x young notFew blocks fw dyn => ?_⟩
-  · have v := valley le events few dev H0 commit reveal coins C O slots family credit whole fixed timed opened F
-      reads room work count (by simpa using wide) pos
-    have len : (family.flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)).length =
-        family.length * ((2^256)^R * ((2^256)^R * coins))^events.length := by
+  · have v := point le events few dev H0 commit reveal coins C O slots credit F sched scheduled sorted time horizon
+      expire current waits hard work count writer decodable opened reads room starts (by simpa using wide) pos
+    have len : ((tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)).length =
+        (tables (N*n) (2^(2^18))).length * ((2^256)^R * ((2^256)^R * coins))^events.length := by
       simp only [length_product,length_seqs,passes,length_tables,List.length_range]
     simp only [show 4096*128 = 2^19 by decide] at v
     rw [len]
     generalize List.countP _ _ = G at v ⊢
     generalize events.length = P at v few
-    generalize family.length * ((2^256)^R * ((2^256)^R * coins))^P = T at v ⊢
+    generalize (tables (N*n) (2^(2^18))).length * ((2^256)^R * ((2^256)^R * coins))^P = T at v ⊢
     have e : (2:Nat)^126 = 2^62 * 2^64 := by rw [← Nat.pow_add]
     refine Nat.le_of_mul_le_mul_right (c := 2^64) ?_ (Nat.pow_pos (by decide))
     calc G * 2^62 * 2^64 = G * 2^126 := by rw [e,Nat.mul_assoc]
@@ -95,23 +100,29 @@ theorem figure_11 {N n R k Load space b : Nat} (le : R ≤ 3 * 2^20) (events : L
     (H0 : Fin (2^256) × Fin (2^(2^18)) → Fin (2^256)) (commit : Nat → Nat → Nat)
     (reveal : List (Pass R (2^256) (2^256)) → Oracles (N*n) (2^(2^18)) R (2^256) → Nat → List Nat)
     (coins C O : Nat) (slots : 0 < N*n)
-    (family : List (Fin (N*n) → Fin (2^(2^18)))) (credit : List (Pass R (2^256) (2^256)) → Fin (N*n) → Bool)
-    (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
-    (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
-      (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
-    (timed : ∀ h, (dev h).Timed)
-    (opened : ∀ h, (dev h).opens.length ≤ 2^19) (F : Nat)
-    (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
+    (credit : Nat → Fin (N*n) → Bool) (F : Nat)
+    (sched : Nat → Timed) (scheduled : ∀ p, (sched p).map (·.2) = upTo events p)
+    (sorted : ∀ p, (sched p).Pairwise fun x y => x.1 ≤ y.1) {P T : Nat} (time : Nat → Nat) (horizon : ∀ p, time p ≤ T)
+    (expire : ∀ p, KeysExpire (sched p) P T)
+    (current : ∀ p σ, credit p σ = true → Current (sched p) (time p) n σ)
+    (waits : ∀ p σ, credit p σ = true → Waited P (sched p) (time p) n σ)
+    (hard : ∀ h, (dev h).Hardware (upTo events h.length) (keyCount (events.take h.length).flatten))
     (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
-    (count : ∀ h, (dev h).steps+1 ≤ 2^40) (wide : R^(2^19) ≤ coins) (pos : 0 < b) :
-    let runs := family.flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)
-    runs.countP (fun w => runShort events dev H0 commit reveal (2^19) coins C O slots credit (2^18) F 40 767 170 w.1 w.2) *
+    (count : ∀ h, (dev h).steps+1 ≤ 2^40)
+    (writer : ∀ ys, RunWriter H0 events (stagesOf dev reveal ys) slots)
+    (decodable : ∀ h, ∀ σ ∈ (dev h).opens, Current (sched h.length) (time h.length) n σ)
+    (opened : ∀ h, (dev h).opens.length ≤ 2^19)
+    (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
+    (starts : events.flatten.head? ≠ some .read) (wide : R^(2^19) ≤ coins) (pos : 0 < b) :
+    let runs := (tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)
+    runs.countP (fun w => runShort events dev H0 commit reveal (2^19) coins C O slots (fun h => credit h.length) (2^18) F 40 767 170 w.1 w.2) *
         2^62 ≤ runs.length ∧
     ∀ h z es cr x young, loadsFew (dev h) z H0 es slots cr (2^18) F 40 767 170 x = false →
       pairsNamed (posOf es) (slotOf es slots) cr ((dev h).ends z H0 es slots x) + young = 3 * 2^20 →
       b * F * 32000 ≤ 67 * (96 * 2^30 * 8) → young * 4 * 300000 ≤ 128000 * (3 * 2^20) →
       (96 * 2^30 * 8 - b * (deviceCalls (dev h) z H0 es slots x).countP isLoad - space) * 100 ≤ 11 * (96 * 2^30 * 8) := by
-  refine ⟨(figure_3_05 le events few dev H0 commit reveal coins C O slots family credit whole fixed timed opened F reads room work count wide pos).1,fun h z es cr x young notFew blocks fw dyn => ?_⟩
+  refine ⟨(figure_3_05 le events few dev H0 commit reveal coins C O slots credit F sched scheduled sorted time horizon
+    expire current waits hard work count writer decodable opened reads room starts wide pos).1,fun h z es cr x young notFew blocks fw dyn => ?_⟩
   simp only [loadsFew,decide_eq_false_iff_not] at notFew
   have := unloaded le (opened h) notFew blocks (g := 32000) fw (by omega)
   omega

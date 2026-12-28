@@ -4,7 +4,7 @@ import constructions.ForcedReads.Charged
 import constructions.ForcedReads.Open
 import constructions.ForcedReads.Runs
 import constructions.ForcedReads.Resealed
-import constructions.ForcedReads.Valley
+import constructions.ForcedReads.Point
 import constructions.ForcedReads.Figures
 import constructions.ForcedReads.Writers
 import constructions.ForcedReads.Complete
@@ -70,9 +70,9 @@ carries one block (`Toy.wideDecoder`, evaluated).
 
 ## (iii) How Verity uses it
 
-`valley`, a COUNT, `headline`'s value: P ≤ 2^64 passes, R ≤ 3·2^20 reads of K-bit blocks (96 GiB at
+`point`, a COUNT, `headline_rules`' value over every memory: P ≤ 2^64 passes, R ≤ 3·2^20 reads of K-bit blocks (96 GiB at
 K = 2^18 bits), digests and seeds of 256 bits, t = 4096·128 reads sampled, under 2^40 steps and at most
-2^19 pairs in `opens` a pass, e = 767, s = 170: a share at most P·2^-126 of executions. `valley_bits`, ONE
+2^19 pairs in `opens` a pass, e = 767, s = 170: a share at most P·2^-126 of executions. `point_bits`, ONE
 execution off that share: the bits of memory a pass does not load are at most `space` + 3.05% of memory,
 at an encode of 4.5 s, a pass of 67 ms and a re-key period of 18 s (11% at the 32 s encode of
 `codec_32_seconds_bits`); `figure_3_05`, `figure_11` say it in a reader's units. Not: 96.95% loaded
