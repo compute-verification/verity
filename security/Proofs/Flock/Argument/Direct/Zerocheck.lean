@@ -1,5 +1,6 @@
 import evidence.Constructions.Flock.Verifier.Sumchecks
 import Proofs.Flock.Soundness.Discharge.Composed.Inner.Zerocheck
+import Proofs.Flock.Argument.Shared.Reduce
 
 /-!
 # The clear zerocheck accepts the honest message, stated on the verifier's dataflow
@@ -18,6 +19,7 @@ namespace FlockArgument.Direct
 
 open Flock FlockLevel3
 open FlockSoundness.Discharge.Composed.Zerocheck
+open FlockArgument.Shared (foldRounds coin coordinatesAt zerocheckAt)
 open Verity.Flock.Argument.Verifier (clear Sumcheck zerocheckRounds valueC finalC zerocheckClaim Tie)
 
 local notation "𝔽" => FlockLevel3.GF128
@@ -62,11 +64,6 @@ theorem message_eq (n : ℕ) (a b c : ℕ → 𝔽) (r rho : Array F128) (z : F1
 
 /-! ## The verifier's round fold is the replayed claim -/
 
-/-- `n` rounds of a sumcheck at the coins `c 0, c 1, …` (`Shared.foldRounds`). -/
-def foldRounds (s : Sumcheck F128) (coordinates : Array F128) (p : _root_.Flock.Proof) (c : ℕ → F128) (n : ℕ)
-    (x : F128) : F128 × Array F128 :=
-  (List.range' 0 n).foldl (fun st i => (s.next i coordinates st.1 (s.message p i) (c i), st.2.push (c i))) (x, #[])
-
 theorem fold_claim (r rho : Array F128) (p : _root_.Flock.Proof) (cs : ℕ → F128) (z : F128) (N : ℕ)
     (hρ : ∀ i < N, rho[i]! = cs i) : ∀ n ≤ N,
     (foldRounds (zerocheckRounds clear) r p cs n (zerocheckClaim clear p z)).1 = claim p.zerocheck r rho z n
@@ -104,27 +101,17 @@ theorem zerocheck_ok (n : ℕ) (a b c : ℕ → 𝔽) (hvalid : ∀ i < 2 ^ (n +
 
 /-! ## At the coins a transcript holds -/
 
-/-- Round `t.k + i`'s first coin, as `sample` reads it (`Shared.coin`). -/
-def coinAt (t : _root_.Flock.Transcript) (i : ℕ) : F128 := (t.rounds[t.k + i]!).coins.getD 0 0
-
-/-- The zerocheck vector: the pinned coordinates, then round `t.k + 1`'s coins (`Shared.coordinatesAt`). -/
-def coordinatesAt (t : _root_.Flock.Transcript) : Array F128 := pinned ++ (t.rounds[t.k + 1]!).coins
-
 /-- The residual coins, rounds `t.k + 3 + i`. -/
 def residualAt (t : _root_.Flock.Transcript) (i : ℕ) : F128 := (t.rounds[t.k + 3 + i]!).coins.getD 0 0
-
-/-- The zerocheck's rounds from `t` (`Shared.zerocheckAt clear`). -/
-def zerocheckAt (m : ℕ) (p : _root_.Flock.Proof) (t : _root_.Flock.Transcript) : F128 × Array F128 :=
-  foldRounds (zerocheckRounds clear) (coordinatesAt t) p (residualAt t) (m - 6) (zerocheckClaim clear p (coinAt t 2))
 
 /-- **The clear zerocheck accepts the honest message** on any transcript `t`: the two ties `Shared.sumchecks_ok`
 reads, at the coins `t` holds, where no outer coin is `1`. -/
 theorem zerocheck_ties (m : ℕ) (a b c : ℕ → 𝔽) (hvalid : ∀ i < 2 ^ m, a i * b i = c i) (hm : 6 ≤ m)
     (t : _root_.Flock.Transcript) (hr : ∀ k < (t.rounds[t.k + 1]!).coins.size, (t.rounds[t.k + 1]!).coins[k]! ≠ 1)
     (p : _root_.Flock.Proof) (hp : p.zerocheck = message (m - 6) a b c (coordinatesAt t)
-      ((Array.range (m - 6)).map (residualAt t)) (coinAt t 2)) :
-    clear.tie .cEval (valueC clear p (coinAt t 2)) (finalC clear p) = .ok #[] ∧
-      clear.tie .zerocheckFinal (zerocheckAt m p t).1 (clear.product p.zerocheck.finalA p.zerocheck.finalB) =
+      ((Array.range (m - 6)).map (residualAt t)) (coin t 2)) :
+    clear.tie .cEval (valueC clear p (coin t 2)) (finalC clear p) = .ok #[] ∧
+      clear.tie .zerocheckFinal (zerocheckAt clear m p t).1 (clear.product p.zerocheck.finalA p.zerocheck.finalB) =
         .ok #[] :=
   zerocheck_ok (m - 6) a b c (by rw [Nat.sub_add_cancel hm]; exact hvalid) _ _ _ _
     (fun i hi => get_map_range _ hi) (fun k _ => pinned_append_ne_one _ hr k) p hp
