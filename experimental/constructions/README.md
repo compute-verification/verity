@@ -49,7 +49,7 @@ In reading order, each with one job and a header of two to five lines saying wha
   evaluation, honest and cheating. `Name/Open.lean`: each open item as a `Prop`, with what is proved
   toward it. A further file only for a question of the construction's own (`ForcedReads/Expiry.lean`
   and `Rules.lean`, the resealing rules; `Staged.lean`, the device whose steps fall between the run's
-  messages, and `Encoding.lean` and `Digests.lean`, its count; `Seeds.lean`, the reads' seeds counted; `Passes.lean`, the
+  messages, and `Encoding.lean` and `Digests.lean`, its count; `Seeds.lean`, the reads' seeds counted; `Sample.lean`, the sample's count and what a run of passes fixes; `Declared.lean`, the keys the declared events put each read under and a scripted prover's messages; `Script.lean`, its script over passes; `Passes.lean`, the
   count over a run of passes; `Pass.lean`, one pass counted; `Runs.lean`, the headline's hypotheses read off the run; `Resealed.lean`, the headline under the resealing rules; `Earlier.lean`, H at an earlier
   pass's seed charged as a load; `Charged.lean`, the headline for a device answered there by the run's H; `Writers.lean`, the writer of a pass in a run;
   `Valley.lean`, the parameter point; `Figures.lean`, its figures in a reader's units).

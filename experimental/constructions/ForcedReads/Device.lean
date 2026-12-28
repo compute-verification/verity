@@ -1,4 +1,4 @@
-import constructions.ForcedReads.Scripted
+import constructions.ForcedReads.Declared
 import constructions.ForcedReads.Digests
 
 /-! The staged device, for any declared events.
