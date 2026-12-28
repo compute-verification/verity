@@ -157,12 +157,6 @@ theorem operand_inj {a b : ℕ} (h : s!"pearl-b/{a}" = s!"pearl-b/{b}") : a = b 
   have := congrArg String.toNat? h'
   simpa [Nat.toNat?_repr] using this
 
-theorem operand_not_call (a : ℕ) : (TIE_CALLS.any fun t => (s!"pearl-b/{a}").startsWith t) = false := by
-  simp [TIE_CALLS, operandPrefix, List.cons_prefix_cons]
-
-theorem operand_tied (a : ℕ) : (TIE_PREFIXES.any fun t => (s!"pearl-b/{a}").startsWith t) = true := by
-  simp [TIE_PREFIXES, operandPrefix, List.cons_prefix_cons]
-
 theorem operand_named (a : ℕ) : (s!"pearl-b/{a}").startsWith "pearl-b/" = true := by
   simp [operandPrefix]
 

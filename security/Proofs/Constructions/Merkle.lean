@@ -166,15 +166,6 @@ theorem mth_one (L : Array ByteArray) (lo : Nat) : mth L lo 1 = at_ L lo := by
 
 theorem split_two : PousVerifier.Merkle.split 2 = 1 := rfl
 
-theorem split_eq_one {n : Nat} (h2 : 2 ≤ n) (h : PousVerifier.Merkle.split n = 1) : n = 2 := by
-  unfold PousVerifier.Merkle.split at h
-  have h0 : Nat.log2 (n - 1) = 0 := by
-    rcases Nat.pow_eq_one.1 h with h' | h'
-    · omega
-    · exact h'
-  have := (Nat.log2_eq_iff (by omega)).1 h0
-  omega
-
 /-- The split's facts above two leaves: a power of two, at least 2, strictly below `n`, at least half of it, and the
 split of the level above is its half. -/
 theorem split_facts {n : Nat} (h3 : 3 ≤ n) :

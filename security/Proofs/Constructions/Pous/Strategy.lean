@@ -51,23 +51,6 @@ theorem Probe.From.reached {Y : Type} {q : Probe Y} {a : Answers I} {w : Party} 
   obtain ⟨xs, hxs, -⟩ := Option.map_eq_some_iff.1 yes
   cases hm : q.address <;> cases hr : q.reply <;> simp_all
 
-theorem nextTurn_append (l l' : Log) (p : Party) : nextTurn (l ++ l') p = nextTurn l p + nextTurn l' p :=
-  List.countP_append ..
-
-/-- The prover's reached turns among the first `j` probes are `j`. -/
-theorem nextTurn_probes {Y : Type} {p w : Party} (hw : w ≠ p) {d : Message} {k : ℕ} {q : Fin k → Probe Y}
-    {n : Fin k → Fin 3 → ℕ} (hq : ∀ j, (q j).address.isSome) (j : ℕ) (hj : j ≤ k) :
-    nextTurn (List.ofFn fun i : Fin j => (q ⟨i.val, by omega⟩).log p w d (n ⟨i.val, by omega⟩)).flatten p = j := by
-  have hwb : (w == p) = false := beq_eq_false_iff_ne.mpr hw
-  induction j with
-  | zero => rfl
-  | succ j ih =>
-    rw [List.ofFn_succ_last, List.flatten_append, nextTurn_append]
-    simp only [Fin.val_castSucc, Fin.val_last]
-    rw [ih (by omega)]
-    obtain ⟨m, hm⟩ := Option.isSome_iff_exists.1 (hq ⟨j, by omega⟩)
-    rcases hr : (q ⟨j, by omega⟩).reply with _ | r <;> simp [nextTurn, Probe.log, hm, hwb, hr]
-
 theorem delivered_cons_other {e : Delivery} {p : Party} {l : Log} (h : ∀ i q xs y, e = .turn i q (some xs) y → q ≠ p) :
     delivered p (e :: l) = delivered p l := by
   rcases e with ⟨i, q, _ | xs, y⟩ | ⟨ps, b⟩
