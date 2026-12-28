@@ -275,7 +275,7 @@ theorem accepted_attested (ok : verdict S P σ PROVER d session = some [true]) :
     obtain ⟨xs,reads,made⟩ := Option.bind_eq_some_iff.mp made
     have made : recorded S P (d.fillEnd, d.times) xs = some record := made
     refine ⟨xs,record,rr,rs,reads,made,?_⟩
-    simp only [accepts,Option.any_eq_true,Bool.and_eq_true,List.any_eq_true] at acc
+    simp only [accepts,checks,Option.any_eq_true,Bool.and_eq_true,List.any_eq_true] at acc
     obtain ⟨r,read,⟨⟨⟨pk,mem,signed⟩,passes⟩,-⟩,-⟩ := acc
     by_cases same : rr = record
     · subst same
@@ -294,5 +294,17 @@ theorem kept_before_coins :
   cases cnt : P.counted <;>
     simp [early,cnt,step,Strategy.record,StateT.run,turn,Action.respond,PrivateInput.respond,Device.inputs,
       secret,mark,NETWORK,ATTESTER,PROVER]
+
+/-- **A wipe that is not counted certifies nothing**, whatever the run: it publishes every declared
+    bit of memory as what may survive, since no attester counts what the server sent out. -/
+theorem uncounted_certifies_nothing (uncounted : P.counted = false) (egress : Option Nat) :
+    published P egress = ⟨false, memoryBits P⟩ := by
+  simp [published,uncounted]
+
+/-- **What the counted wipe adds**: with the network attester's count e and a ratio that samples, an
+    accept publishes a certified bound, `threshold` + e bits. -/
+theorem counted_certifies (counted : P.counted = true) (ratio : 0 < P.ratio) (reads : 0 < P.reads)
+    (sampled : samples P.ratio P.reads = true) (e : Nat) : published P (some e) = ⟨true, threshold P + e⟩ := by
+  simp [published,counted,ratio,reads,sampled]
 
 end Constructions.Wipe

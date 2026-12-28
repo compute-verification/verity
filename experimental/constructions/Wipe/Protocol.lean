@@ -103,13 +103,18 @@ def counts (P : Params) (r : Record) : List Message → Bool
   | [c] => P.counted && !r.mark.isEmpty && c.drop 64 == r.mark
   | _ => false
 
+/-- The verifier's tests on a record once read: a trusted key's signature on the relayed record, the
+    record's own test, the openings of the k reads under the commitment, and the count. -/
+def checks (S : Scheme) (P : Params) (session commitment record signature openings : Message)
+    (rest : List Message) (r : Record) : Bool :=
+  P.trusted.any (fun pk => S.verify pk session record signature) && r.passes P &&
+    S.opens session commitment P.reads openings && counts P r rest
+
 /-- **The verifier's check**, on the session id, the attester's commitment to its coins, the record and
     signature the prover relayed, the attester's openings, and the count when there is one. -/
 def accepts (S : Scheme) (P : Params) : List Message → Bool
   | session :: commitment :: record :: signature :: openings :: rest =>
-    (Record.read record).any fun r =>
-      P.trusted.any (fun pk => S.verify pk session record signature) && r.passes P &&
-        S.opens session commitment P.reads openings && counts P r rest
+    (Record.read record).any (checks S P session commitment record signature openings rest)
   | _ => false
 
 /-! What an accept publishes. -/
