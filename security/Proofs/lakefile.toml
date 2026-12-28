@@ -89,7 +89,7 @@ roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "
   "Proofs.Flock.Argument.Masked.Final.L0",
   "Proofs.Flock.Argument.Masked.Final.Pads",
   "Proofs.Flock.Argument.Masked.Shvzk",
-  "Proofs.Constructions", "Proofs.Constructions.Merkle", "Proofs.Constructions.Policy", "Proofs.Constructions.Registration", "Proofs.Constructions.Pous", "Proofs.Constructions.Pouw", "Proofs.Constructions.Poub", "Proofs.Constructions.Network", "Proofs.Constructions.Wipe",
+  "Proofs.Constructions", "Proofs.Constructions.Merkle", "Proofs.Constructions.Policy", "Proofs.Constructions.Registration", "Proofs.Constructions.Pous", "Proofs.Constructions.Pouw", "Proofs.Constructions.Pouw.Salt", "Proofs.Constructions.Pouw.Sample", "Proofs.Constructions.Pouw.Ordered", "Proofs.Constructions.Pouw.General", "Proofs.Constructions.Pouw.Prove.Play", "Proofs.Constructions.Pouw.Prove.Recorded", "Proofs.Constructions.Poub", "Proofs.Constructions.Network", "Proofs.Constructions.Wipe",
   "Proofs.ResourceAccounting", "Proofs.Poub", "Proofs.Compose", "Proofs.Registration",
   "Proofs.Hash", "Proofs.Spot", "Proofs.WeightSecurity", "Proofs.Model", "Proofs.System",
   "Proofs.Flock.SpotFlock.AddressFacts.Row", "Proofs.Flock.SpotFlock.AddressFacts.RowRead",
@@ -241,3 +241,8 @@ roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "
   "Proofs.Properties.Onsite.Communication", "Proofs.Properties.Onsite.CommunicationList",
   "Proofs.Properties.Onsite.Bandwidth", "Proofs.Properties.Onsite.BandwidthList", "Proofs.Properties.Onsite.Store",
   "Proofs.Properties.Onsite.Joined"]
+
+# Pearl+'s honest prover and the deployed check on its bytes, compiled.
+[[lean_exe]]
+name = "pearl-prove"
+root = "Proofs.Constructions.Pouw.Prove.Main"
