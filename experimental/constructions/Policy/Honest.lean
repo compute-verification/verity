@@ -25,6 +25,7 @@ def read : Message → Option (Declared fun _ => Unit)
   | [registered, split] => some
     { circuit := chain
       registered := fun g => registered && g.val == 0
+      cost := fun _ => 1
       width := fun _ => 1
       blocks := 3
       blockOf := fun g => if g.val = 0 then 0 else if split && 2 < g.val then 2 else 1 }

@@ -9,9 +9,10 @@ block is small and reads few bits that are neither its own nor registered inputs
 
 ## (i) What is fixed before what
 
-1. The verifier's limits (`Limits`): `gamma` gates a block, `num / den` fresh bits a gate.
+1. The verifier's limits (`Limits`): `gamma` operations a block, `num / den` fresh bits for each.
 2. The declaration, the prover's choice: the circuit, the inputs taken as registered, each gate's
-   width, and the division into blocks (`Declared`, over Core's `CircuitDescription`).
+   width, and the division into blocks (`Declared`, over Core's `CircuitDescription`). What a gate
+   is charged (`cost`) is a parameter of the reading: one a gate, or its width.
 
 The protocol is Core's graph `Rounds.policyCheck` at the test `policy read l` (`graph`): its input
 is the declaration and the verifier takes the one turn. There is no coin and the prover has no
@@ -24,12 +25,13 @@ Each line is about ONE execution, for any declared circuit and any `read`, with 
 
 * `accepted`: for any prover, an accepted run's declaration spells a declared circuit `c` with
   `check l c`. No assumption; the verifier is not the prover.
-* `check_iff`: `check l c` holds exactly when `den` is positive and every block has at most `gamma`
-  gates and `fresh * den ≤ num * gates`, `fresh` being the widths of its distinct sources outside
-  the block, registered inputs excepted. No assumption.
+* `check_iff`: `check l c` holds exactly when `den` is positive and every block has `size ≤ gamma`
+  and `fresh * den ≤ num * size`: `size` the costs of its gates, `fresh` the widths of its distinct
+  sources outside the block, registered inputs excepted. No assumption.
 * `within`, `policy_true`: `c` then satisfies Core's relation `Security.Within` and Core's
   executable `CircuitDescription.policy`, at `gamma` operations and `num * gamma / den` charged
-  sources a block. Hypothesis: no gate's width is 0, decidable, which the check does not test.
+  sources a block. Hypotheses, decidable, which the check does not test: no gate's cost is 0 and
+  no gate's width is 0.
 * `Honest.lean`: accepted and rejected runs by evaluation.
 
 Not established: that the machine computed the declared circuit, what its operations are, or that
@@ -42,6 +44,7 @@ hypothesis `pinned`, Core's `Security.Registered`, is the first missing one, a `
 proved: registration fixes the table and the proof layer must show a run's inputs hold it.
 `Rounds.period v declaration (policy read l) proof accounting` runs `graph read l v`, by definition.
 
-One change from the deployed analysis: a gate counts as one of Core's operations whatever its
-width, where the deployed analysis expands a gate of w bits into w one-bit gates. The bounds of
-`check_iff` are the deployed ones (`Proofs.Constructions.Policy.Refines`). -/
+The deployed check is `check` at cost one a gate, exactly (`Proofs.Constructions.Policy.Refines`,
+an iff). At cost its width a gate, `size` is the size of the block with each gate expanded into
+one-bit gates; that the expanded circuit then satisfies `Security.Within` needs the expansion
+itself, which is not Core's and stays with the deployed analysis. -/
