@@ -86,6 +86,12 @@ theorem count_flatMap (f : A → List C) (p : C → Bool) (c : Nat) : ∀ xs : L
 theorem hits_flatMap (f : A → List C) (E : C → Prop) (c : Nat) (xs : List A) (each : ∀ a ∈ xs, hits (f a) E ≤ c) :
     hits (xs.flatMap f) E ≤ xs.length * c := count_flatMap f _ c xs each
 
+/-- A count over rows, each with at most c. -/
+theorem count_rows (f : A → B → C) (p : C → Bool) (ys : List B) (c : Nat) (xs : List A)
+    (each : ∀ a ∈ xs, ys.countP (fun b => p (f a b)) ≤ c) :
+    (xs.flatMap fun a => ys.map (f a)).countP p ≤ xs.length * c :=
+  count_flatMap _ p c xs fun a m => by rw [List.countP_map]; exact each a m
+
 /-- **A few rows count in full**: the rows in q at most their whole length, each other row at most c. -/
 theorem count_split (f : A → B → C) (p : C → Bool) (q : A → Bool) (ys : List B) (c : Nat) : ∀ xs : List A,
     (∀ a ∈ xs, q a = false → ys.countP (fun b => p (f a b)) ≤ c) →
