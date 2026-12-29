@@ -13,10 +13,7 @@ set_option autoImplicit false
 namespace Verity.Constructions.Poub
 
 open PousVerifier.Merkle Properties.Certifier.Bytes Merkle
-
-local instance : LawfulBEq ByteArray where
-  eq_of_beq h := ByteArray.ext (beq_iff_eq.1 h)
-  rfl {a} := by show (a.data == a.data) = true; exact beq_self_eq_true _
+open scoped Verity.Constructions.ByteEq
 
 /-- What `rowDigest` hashes for a block. -/
 def rowInput (b : ByteArray) : ByteArray := Flock.HmRow.rowPrefixV2 (8 * b.size) ++ b

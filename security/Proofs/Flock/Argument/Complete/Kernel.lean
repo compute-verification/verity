@@ -5,9 +5,9 @@ import Proofs.Flock.Argument.Headline
 /-!
 # The objects completeness at Core's run is about
 
-`Built` and `Served` are what a proof reads of a setting. The rest names the honest prover's objects, the session
-`Record.decode` reads of the record (`recordSess`), and each step of a repetition's check on the prover's own rounds, by
-functions of the setting, the statement, the witness, the tape and the live coins.
+`Built` and `Served` are what a proof reads of a setting. The rest names the honest prover's objects and the session
+`Record.decode` reads of the record (`recordSess`), by functions of the setting, the statement, the witness, the tape
+and the live coins.
 -/
 
 namespace FlockArgument
@@ -164,36 +164,6 @@ def honestSess (first : Message) : RunRecord :=
 /-- The record written from the honest run's bytes and the session's two proof files. -/
 def honestRecord (first : Message) : V String :=
   record s (honestBytes sha512 s t w ρ first ω) (honestSession sha512 s t w ρ ω).files
-
-/-! ### Each step's value where it returns, `default` where it refuses -/
-
-/-- The transcript repetition `r`'s check starts from: the prover's rounds as a record's reader holds them. -/
-def repStart (r : ℕ) : Transcript :=
-  _root_.Flock.Transcript.init
-    ((honestRounds s t w ρ ω r).map (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash))
-    (s.spec.domain s.spec.tables[0]! r).toUTF8
-
-def repZc (r : ℕ) : ZcOut × Transcript :=
-  val ((_root_.Flock.bindAndZerocheckWith _root_.Flock.With.std t.m (_root_.Flock.Setup.ofCircuit t).digest
-    (flat (honestProof s t w ρ ω r).cap) (honestProof s t w ρ ω r).zerocheck).run (repStart s t w ρ ω r))
-
-def repLc (r : ℕ) : LcOut × Transcript :=
-  val ((_root_.Flock.lincheckWith _root_.Flock.With.std (_root_.Flock.Setup.ofCircuit t).fold (repZc s t w ρ ω r).1
-    (honestProof s t w ρ ω r).lincheck).run (repZc s t w ρ ω r).2)
-
-/-- The claims the ring switch batches. -/
-def repClaims (r : ℕ) : Array Claim :=
-  _root_.Flock.abcClaims t.m t.c.kLog (repZc s t w ρ ω r).1 (repLc s t w ρ ω r).1 ++ honestExtras s t ω
-
-/-- The ring switch's replay: the batched value, the switched claims and the transcript. -/
-def repSw (r : ℕ) : (F128 × Array Switched) × Transcript :=
-  val ((_root_.Flock.ringSwitchWith _root_.Flock.With.std t.m (repClaims s t w ρ ω r)
-    (honestProof s t w ρ ω r).ringSwitches).run (repLc s t w ρ ω r).2)
-
-def repLg (r : ℕ) : Unit × Transcript :=
-  val ((_root_.Flock.ligeritoWith _root_.Flock.With.std (_root_.Flock.Setup.ofCircuit t).merkle (levelsOf t)
-    (repSw s t w ρ ω r).1.1 (honestProof s t w ρ ω r).cap (honestProof s t w ρ ω r).ligerito
-    (_root_.Flock.basis (repSw s t w ρ ω r).1.2)).run (repSw s t w ρ ω r).2)
 
 end Objects
 

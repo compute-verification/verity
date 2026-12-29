@@ -123,10 +123,8 @@ theorem Receipt.holds_of_checks {S : Scheme} {D : Params} {r : Receipt} {data sp
 
 /-- The openings of the sampled receipts, in the sample's order: the unit's data, its path to the
     store's root and the receipt's path to its pass's root, a word each. -/
-def opened (S : Scheme) (D : Params) (at_ : Nat → Option Receipt) : List Nat → List Nat → Bool
-  | [], [] => true
-  | u :: us, data :: sp :: pp :: ws => ((at_ u).any fun r => r.checks S D data sp pp) && opened S D at_ us ws
-  | _, _ => false
+def opened (S : Scheme) (D : Params) (at_ : Nat → Option Receipt) : List Nat → List Nat → Bool :=
+  eachOpened fun u data sp pp => (at_ u).any fun r => r.checks S D data sp pp
 
 /-- The verifier's check of window t: enough passes, no more receipts than the cap, and every receipt
     the closing coin samples opened. -/
@@ -158,8 +156,7 @@ inductive Ask : Inputs where
 def Kind.action (S : Scheme) (p a : Party) : Kind → (n : Nat) → Action Ask n
   | .coin, n => ⟨a,.ask (.coin a (coinNo (n-1)) (widthAt S (n-1))),fun bits _ =>
       if bits.length = widthAt S (n-1) then some bits else none⟩
-  | .prover, _ => ⟨p,.ask (.program p),fun f xs =>
-      (f (decs (widthAt S) xs.tail)).map (enc (widthAt S xs.tail.length))⟩
+  | .prover, _ => ⟨p,.ask (.program p),inWords (widthAt S)⟩
   | .close, _ => ⟨a,.none,fun _ xs => some (enc S.width [S.close (decs (widthAt S) xs.tail)])⟩
 
 /-- The turns before the verdict. -/

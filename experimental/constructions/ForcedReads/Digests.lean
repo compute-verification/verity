@@ -97,7 +97,7 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
     (z : Fin R → Fin Z) (H0 : Fin Z × Fin q → Fin D)
     (ask : Fin N → Had r R Z q D → List (Fin Z) → Step Call Z q) (fit : Nat → Bool) (T : Nat → Nat) (t e c : Nat) (rpos : 0 < r)
     (digests : 0 < D) (budget : ∀ d, fit d = true → N * (r^(T d) * ((t+1)^R * (t+1)^opn.length)) * c ≤ q^(d-e)) :
-    (family.flatMap fun M => (tables R D).map (Prod.mk M)).countP (fun x =>
+    (product family (tables R D)).countP (fun x =>
         fit (pairsNamed pos slot credit (endState pos slot held tells (fun M => decAt kind (data M) D0 M) z H0 ask t x)) &&
         decide ((endState pos slot held tells (fun M => decAt kind (data M) D0 M) z H0 ask t x).answers.length ≤
           T (pairsNamed pos slot credit (endState pos slot held tells (fun M => decAt kind (data M) D0 M) z H0 ask t x))) &&
@@ -116,7 +116,7 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
     !hashedAt pos slot z x.1 (F x) i && digestRight pos slot held tells dec z H0 ask t x i
   let enc (x : Oracles n q R D) : Bool :=
     fit (pn x) && decide ((F x).answers.length ≤ T (pn x)) && high e (hashedAt pos slot z x.1 (F x))
-  have guesses : ∀ i : Fin R, (family.flatMap fun M => (tables R D).map (Prod.mk M)).countP (bad i) ≤
+  have guesses : ∀ i : Fin R, (product family (tables R D)).countP (bad i) ≤
       family.length * (D^R / D) := fun i => count_rows _ _ _ _ _ fun M _ => by
     refine (Nat.le_div_iff_mul_le digests).mpr ?_
     rw [← length_tables]
@@ -132,7 +132,7 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
   have short : ∀ x i, place pos slot z x.1 (F x) i ≤ t := fun x i => Nat.le_trans List.idxOf_le_length (lens x).1
   have dshort : ∀ x σ k, dhit x.1 (F x) σ = some k → k < t := fun x σ k h =>
     Nat.lt_of_lt_of_le (dhit_lt h) (by have := (lens x).2; simpa using this)
-  have encodings : (family.flatMap fun M => (tables R D).map (Prod.mk M)).countP enc * c ≤
+  have encodings : (product family (tables R D)).countP enc * c ≤
       (R+1) * (Y+1) * family.length * D^R := by
     have each : ∀ (v : Fin R → Fin D) (d y : Nat),
         family.countP (fun M => decide (pn (M,v) = d) && decide (yh (M,v) = y) && enc (M,v)) ≤ family.length / c :=
@@ -159,11 +159,10 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
           List.ofFn (fun i => (⟨min (place pos slot z M (F (M,v)) i) t,by omega⟩ : Fin (t+1))),
           opn.map (fun σ => dcode t (dhit M (F (M,v)) σ)),(ys M).map (yv M))
       let advs : List (Fin N × List (Fin r) × List (Fin (t+1)) × List (Fin (t+1)) × List (Fin q)) :=
-        (List.finRange N).flatMap fun k => ((seqs (List.finRange r) (T d)).flatMap fun p => ((seqs (List.finRange (t+1)) R).flatMap fun l =>
-          ((seqs (List.finRange (t+1)) opn.length).flatMap fun dl => (seqs (List.finRange q) y).map (Prod.mk dl)).map (Prod.mk l)).map
-            (Prod.mk p)).map (Prod.mk k)
+        product (List.finRange N) (product (seqs (List.finRange r) (T d)) (product (seqs (List.finRange (t+1)) R)
+          (product (seqs (List.finRange (t+1)) opn.length) (seqs (List.finRange q) y))))
       have len : advs.length = N * (r^(T d) * ((t+1)^R * ((t+1)^opn.length * q^y))) := by
-        rw [length_product,length_product,length_product,length_product,length_lists,length_lists,length_lists,
+        rw [product_size,product_size,product_size,product_size,length_lists,length_lists,length_lists,
           length_lists,List.length_finRange]
       have one : ∀ a, family.countP (fun M => (decide (pn (M,v) = d) && decide (yh (M,v) = y) && enc (M,v)) &&
           code M == a) ≤ family.length / q^(d-e+y) := fun a => by
@@ -313,8 +312,8 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
     have every : ∀ v : Fin R → Fin D, family.countP (fun M => enc (M,v)) ≤ (R+1) * (Y+1) * (family.length / c) :=
       fun v => by
       have all := count_any (fun dy M => decide (pn (M,v) = dy.1) && decide (yh (M,v) = dy.2) && enc (M,v)) family _
-        (fun dy => each v dy.1 dy.2) ((List.range (R+1)).flatMap fun d => (List.range (Y+1)).map (Prod.mk d))
-      rw [length_product,List.length_range,List.length_range] at all
+        (fun dy => each v dy.1 dy.2) (product (List.range (R+1)) (List.range (Y+1)))
+      rw [product_size,List.length_range,List.length_range] at all
       refine Nat.le_trans (List.countP_mono_left fun M _ ok => ?_) all
       have yle : yh (M,v) ≤ Y := hY ▸ List.countP_mono_left fun σ _ h => by
         simp only [Bool.and_eq_true] at h ⊢; exact h.1
@@ -342,7 +341,7 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
   have guessesAll := count_any bad _ _ guesses (List.finRange R)
   have total := Nat.le_trans (List.countP_mono_left fun x _ => cover x)
     (count_or (fun x => (List.finRange R).any fun i => bad i x) enc
-      (family.flatMap fun M => (tables R D).map (Prod.mk M)))
+      (product family (tables R D)))
   rw [List.length_finRange] at guessesAll
   exact two_parts total guessesAll encodings
 

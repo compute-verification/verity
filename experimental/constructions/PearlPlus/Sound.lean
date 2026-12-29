@@ -91,9 +91,9 @@ theorem verdicts_some {ticket openings : Message} {vs : List Bool}
       · cases h
 
 /-- **A tile's check is its equation**, of the opening read from the words sent. -/
-theorem tileCheck_equation {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {ws : List Nat}
+theorem Tile.accepts_holds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {ws : List Nat}
     {inBound : Bool} (h : tileCheck S roots salt T u ws = some inBound) :
-    ∃ o, Equation S roots salt T u o inBound := by
+    ∃ o, Tile.Holds S roots salt T u o inBound := by
   unfold tileCheck at h
   cases ht : (tiles S T)[u]? with
   | none => simp [ht] at h
@@ -124,7 +124,7 @@ theorem accepted (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
       readTicket (dec S.width ticket) = some T ∧ 0 < total S T ∧
       accepts S d c1 ticket c2 openings = true ∧
       ∀ u ∈ picks S T (unword c2), ∃ o inBound,
-        Equation S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o inBound := by
+        Tile.Holds S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o inBound := by
   rw [verdict_eq] at ok
   by_cases h1 : c1.length = saltBits
   · cases e1 : σ [[c1]] with
@@ -145,38 +145,38 @@ theorem accepted (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
             refine List.mem_iff_getElem.mpr ⟨j, by simp [len, lt], ?_⟩
             simp
           obtain ⟨b, -, hb⟩ := List.mem_map.mp (mapM_eq_some.mp all ▸ List.mem_map_of_mem at_)
-          obtain ⟨o, eq⟩ := tileCheck_equation hb.symm
+          obtain ⟨o, eq⟩ := Tile.accepts_holds hb.symm
           exact ⟨o, b, eq⟩
       · simp [h1, e1, h2] at ok
   · simp [h1] at ok
 
 /-- **The finder of a tree's break**, on two sequences of openings of one root: the first position at which
     the two values differ and both open, as a collision of the commitment, or none. -/
-def firstPair (S : Scheme) (domain : List Nat) (root : Nat) :
+def findTreeBreak (S : Scheme) (domain : List Nat) (root : Nat) :
     List Nat → List (List Nat × List Nat) → List (List Nat × List Nat) → Option (Common.Opened S.opens)
   | i :: is, (v, π) :: os, (v', π') :: os' =>
-    (Collision.between _ (domain, root, i) v π v' π').or (firstPair S domain root is os os')
+    (Collision.between _ (domain, root, i) v π v' π').or (findTreeBreak S domain root is os os')
   | _, _, _ => none
 
 /-- **The finder of a tile's break**, on two openings of tile u: the first row of A they open differently,
     else the first of B, as a collision of the commitment, or none. -/
-def bindPair (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) (o o' : TileOpening) :
+def findBreak (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) (o o' : TileOpening) :
     Option (Common.Opened S.opens) := do
   let (c, g) ← (tiles S T)[u]?
   let rootB ← roots[c.operand]?
-  (firstPair S (domainA salt c) c.rootA g.rows o.a o'.a).or (firstPair S (domainB c) rootB g.cols o.b o'.b)
+  (findTreeBreak S (domainA salt c) c.rootA g.rows o.a o'.a).or (findTreeBreak S (domainB c) rootB g.cols o.b o'.b)
 
 /-- Two sequences of openings that both open and do not show the same values make the finder return a break. -/
-theorem firstPair_isSome (domain : List Nat) (root : Nat) : ∀ (is : List Nat)
+theorem findTreeBreak_isSome (domain : List Nat) (root : Nat) : ∀ (is : List Nat)
     (os os' : List (List Nat × List Nat)),
     opensAll S domain root is os = true → opensAll S domain root is os' = true →
-    os.map (·.1) ≠ os'.map (·.1) → (firstPair S domain root is os os').isSome = true
+    os.map (·.1) ≠ os'.map (·.1) → (findTreeBreak S domain root is os os').isSome = true
   | [], [], [], _, _, ne => absurd rfl ne
   | i :: is, (v, π) :: os, (v', π') :: os', h, h', ne => by
     simp only [opensAll, Bool.and_eq_true] at h h'
-    rw [firstPair, Option.isSome_or, Bool.or_eq_true]
+    rw [findTreeBreak, Option.isSome_or, Bool.or_eq_true]
     by_cases same : v = v'
-    · exact .inr (firstPair_isSome domain root is os os' h.2 h'.2 fun e => ne (by simp [same, e]))
+    · exact .inr (findTreeBreak_isSome domain root is os os' h.2 h'.2 fun e => ne (by simp [same, e]))
     · exact .inl (Collision.between_isSome same h.1 h'.1)
   | [], _ :: _, _, h, _, _ => by simp [opensAll] at h
   | [], [], _ :: _, _, h, _ => by simp [opensAll] at h
@@ -184,24 +184,24 @@ theorem firstPair_isSome (domain : List Nat) (root : Nat) : ∀ (is : List Nat)
   | _ :: _, _ :: _, [], _, h, _ => by simp [opensAll] at h
 
 /-- The break the finder returns is of an opening of each sequence, at the root and in the domain given. -/
-theorem firstPair_mem (domain : List Nat) (root : Nat) : ∀ (is : List Nat)
+theorem findTreeBreak_mem (domain : List Nat) (root : Nat) : ∀ (is : List Nat)
     (os os' : List (List Nat × List Nat)) {c : Common.Opened S.opens},
-    firstPair S domain root is os os' = some c →
+    findTreeBreak S domain root is os os' = some c →
     (∃ i ∈ is, c.commitment = (domain, root, i)) ∧ (c.left, c.leftOpening) ∈ os ∧ (c.right, c.rightOpening) ∈ os'
   | i :: is, (v, π) :: os, (v', π') :: os', c, e => by
     rcases Option.or_eq_some_iff.mp e with e | ⟨-, e⟩
     · obtain ⟨at_, rfl, rfl, rfl, rfl⟩ := Collision.between_mem e
       exact ⟨⟨i, List.mem_cons_self, at_⟩, List.mem_cons_self, List.mem_cons_self⟩
-    · obtain ⟨⟨j, mj, eq⟩, l, r⟩ := firstPair_mem domain root is os os' e
+    · obtain ⟨⟨j, mj, eq⟩, l, r⟩ := findTreeBreak_mem domain root is os os' e
       exact ⟨⟨j, List.mem_cons_of_mem _ mj, eq⟩, List.mem_cons_of_mem _ l, List.mem_cons_of_mem _ r⟩
-  | [], _, _, _, e => by simp [firstPair] at e
-  | _ :: _, [], _, _, e => by simp [firstPair] at e
-  | _ :: _, _ :: _, [], _, e => by simp [firstPair] at e
+  | [], _, _, _, e => by simp [findTreeBreak] at e
+  | _ :: _, [], _, _, e => by simp [findTreeBreak] at e
+  | _ :: _, _ :: _, [], _, e => by simp [findTreeBreak] at e
 
-/-- The break `bindPair` returns is of a row of each opening, under the root and in the domain of tile u's
+/-- The break `findBreak` returns is of a row of each opening, under the root and in the domain of tile u's
     call: of A, or of B. -/
-theorem bindPair_mem {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : TileOpening}
-    {x : Common.Opened S.opens} (h : bindPair S roots salt T u o o' = some x) :
+theorem findBreak_mem {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : TileOpening}
+    {x : Common.Opened S.opens} (h : findBreak S roots salt T u o o' = some x) :
     ∃ c g rootB, (tiles S T)[u]? = some (c, g) ∧ roots[c.operand]? = some rootB ∧
       (((∃ i ∈ g.rows, x.commitment = (domainA salt c, c.rootA, i)) ∧
           (x.left, x.leftOpening) ∈ o.a ∧ (x.right, x.rightOpening) ∈ o'.a) ∨
@@ -211,24 +211,24 @@ theorem bindPair_mem {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o
   obtain ⟨rootB, hr, h⟩ := Option.bind_eq_some_iff.mp h
   refine ⟨c, g, rootB, ht, hr, ?_⟩
   rcases Option.or_eq_some_iff.mp h with a | ⟨-, b⟩
-  · exact .inl (firstPair_mem _ _ _ _ _ a)
-  · exact .inr (firstPair_mem _ _ _ _ _ b)
+  · exact .inl (findTreeBreak_mem _ _ _ _ _ a)
+  · exact .inr (findTreeBreak_mem _ _ _ _ _ b)
 
 /-- **Two openings of one tile show the same rows, or return a collision.** ONE pair of openings
     under one ticket. Either they open the same rows of A and of B, and then the same words and the
-    same verdict on the bound, or the finder `bindPair` returns the first row they open differently, a
+    same verdict on the bound, or the finder `findBreak` returns the first row they open differently, a
     collision of the commitment. -/
-theorem equation_binds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : TileOpening}
-    {b b' : Bool} (h : Equation S roots salt T u o b) (h' : Equation S roots salt T u o' b') :
+theorem holds_binds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : TileOpening}
+    {b b' : Bool} (h : Tile.Holds S roots salt T u o b) (h' : Tile.Holds S roots salt T u o' b') :
     (o.a.map (·.1) = o'.a.map (·.1) ∧ o.b.map (·.1) = o'.b.map (·.1) ∧ b = b') ∨
-      (bindPair S roots salt T u o o').isSome = true := by
+      (findBreak S roots salt T u o o').isSome = true := by
   obtain ⟨c, g, rootB, words, ht, hr, ha, hb, hp, -, -, hw⟩ := h
   obtain ⟨c', g', rootB', words', ht', hr', ha', hb', hp', -, -, hw'⟩ := h'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (ht.symm.trans ht'))
   cases Option.some.inj (hr.symm.trans hr')
-  have pair : bindPair S roots salt T u o o' =
-      (firstPair S (domainA salt c) c.rootA g.rows o.a o'.a).or (firstPair S (domainB c) rootB g.cols o.b o'.b) := by
-    simp [bindPair, ht, hr]
+  have pair : findBreak S roots salt T u o o' =
+      (findTreeBreak S (domainA salt c) c.rootA g.rows o.a o'.a).or (findTreeBreak S (domainB c) rootB g.cols o.b o'.b) := by
+    simp [findBreak, ht, hr]
   rw [pair, Option.isSome_or, Bool.or_eq_true]
   by_cases ea : o.a.map (·.1) = o'.a.map (·.1)
   · by_cases eb : o.b.map (·.1) = o'.b.map (·.1)
@@ -236,7 +236,7 @@ theorem equation_binds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o
       rw [ea, eb] at hp
       cases Option.some.inj (hp.symm.trans hp')
       exact hw.symm.trans hw'
-    · exact .inr (.inr (firstPair_isSome _ _ _ _ _ hb hb' eb))
-  · exact .inr (.inl (firstPair_isSome _ _ _ _ _ ha ha' ea))
+    · exact .inr (.inr (findTreeBreak_isSome _ _ _ _ _ hb hb' eb))
+  · exact .inr (.inl (findTreeBreak_isSome _ _ _ _ _ ha ha' ea))
 
 end Constructions.PearlPlus

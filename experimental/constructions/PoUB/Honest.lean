@@ -20,7 +20,7 @@ def verdict (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) : Optio
 
 /-- What the honest prover holds: each unit's data and its path to the store's root, how it commits a
     pass's receipts and opens one, and the number of passes it makes in a window. -/
-structure Holder where
+structure Witness where
   unit : Nat → Nat
   storePath : Nat → Nat
   passRoot : List Nat → Nat
@@ -28,11 +28,11 @@ structure Holder where
   passes : Nat
 
 /-- The receipts of pass i of window t under a seed. -/
-def receipts (S : Scheme) (D : Params) (P : Holder) (t i seed : Nat) : List Nat :=
+def receipts (S : Scheme) (D : Params) (P : Witness) (t i seed : Nat) : List Nat :=
   (D.plan t i).map fun g => S.receipt seed g (S.sketch seed (P.unit g))
 
 /-- The roots of k passes from pass i on, the root before them given. -/
-def passRoots (S : Scheme) (D : Params) (P : Holder) (t c : Nat) : Nat → Nat → Nat → List Nat
+def passRoots (S : Scheme) (D : Params) (P : Witness) (t c : Nat) : Nat → Nat → Nat → List Nat
   | 0, _, _ => []
   | k+1, i, prev =>
     let r := P.passRoot (receipts S D P t i (S.seed c i prev))
@@ -41,7 +41,7 @@ def passRoots (S : Scheme) (D : Params) (P : Holder) (t c : Nat) : Nat → Nat �
 /-- **The honest prover**: its next message's words from the words of the messages so far. At a
     window's roots it reads every unit of each pass's plan and commits the receipts; at its openings
     it opens the receipts the closing coin samples. -/
-def honestReply (S : Scheme) (D : Params) (P : Holder) (ms : List (List Nat)) : Option (List Nat) :=
+def honestReply (S : Scheme) (D : Params) (P : Witness) (ms : List (List Nat)) : Option (List Nat) :=
   let t := (ms.length - 1) / 4
   let w := window D ms t
   if ms.length = rootsIx t then some (passRoots S D P t w.challenge P.passes 0 w.previous)
@@ -53,8 +53,8 @@ def honestReply (S : Scheme) (D : Params) (P : Holder) (ms : List (List Nat)) : 
   else none
 
 /-- The honest prover, answering from the messages of its latest turn. -/
-def honest (S : Scheme) (D : Params) (P : Holder) : Strategy :=
-  fun d => d.getLast?.bind fun xs => (honestReply S D P (decs (widthAt S) xs.tail)).map (enc (widthAt S xs.tail.length))
+def honest (S : Scheme) (D : Params) (P : Witness) : Strategy :=
+  answering (widthAt S) (honestReply S D P)
 
 namespace Toy
 
@@ -83,7 +83,7 @@ def units : List Nat := [1001,1002,1003,1004]
 /-- Two windows, two samples each, at least two passes; every pass reads units 0, 1, 2 and then 3. -/
 def session : Params := ⟨2,2,2,64,fun _ _ => [0,1,2,3],pack units,99⟩
 
-def holder : Holder := ⟨fun g => units.getD g 0,fun _ => 0,pack,fun _ _ => 0,2⟩
+def holder : Witness := ⟨fun g => units.getD g 0,fun _ => 0,pack,fun _ _ => 0,2⟩
 
 -- An honest run is accepted: eight receipts a window, two opened.
 #guard verdict scheme session (honest scheme session holder) Toy.coin = some [true]

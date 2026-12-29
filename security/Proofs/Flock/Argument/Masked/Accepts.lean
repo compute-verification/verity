@@ -167,9 +167,9 @@ theorem honest_masked {tg : _root_.Flock.Tags} (B : Stated tg s t)
     intro r hr sess stream hf hrd hp hrt
     rw [← hOf_sha512] at hrd ⊢
     rcases (show r = 0 ∨ r = 1 by omega) with rfl | rfl
-    · exact rep_accepts h64 hT (hin 0) hx' (by omega) (by rw [hl0]; unfold repAt; omega)
+    · exact rep_accepts hT (hin 0) hx' (by omega)
         (by rw [hl0]; exact hco 0 (by omega)) rfl hgo0 hf hrd hp hrt
-    · exact rep_accepts h64 hT (hin 1) hx' (by omega) (by rw [hl1]; unfold repAt; omega)
+    · exact rep_accepts hT (hin 1) hx' (by omega)
         (by rw [hl1]; exact hco 1 (by omega)) rfl hgo1 hf hrd hp hrt
   have hbytes : ∀ r < 2, FlockSoundness.Refine.AllRetained
       ((if r = 0 then t₀.rounds else t₁.rounds).map (roundRec s.spec _root_.Flock.Sha512.hash)) := by
@@ -239,26 +239,6 @@ theorem honest_masked {tg : _root_.Flock.Tags} (B : Stated tg s t)
         rw [e'] at this
         simpa using this
 
-/-- The refusals `Masked.verify` runs after `Zk.verify` pass, on a record in its canonical text. -/
-theorem after_masked (hT : PlainTags s.profile.files.tags) (h25 : 25 ≤ t.m) (hV : ServedZk s) {text : String}
-    (hc : _root_.Flock.RecordText.check text = .ok ()) :
-    afterWith true Verity.Flock.Masked.tags (fun c i => _root_.Flock.PortRoots.checkOf c (Verity.Flock.Masked.tags i)
-      i.publicFile) s.profile s.sample t text = .ok () := by
-  have hsize : _root_.Flock.ProvedScope.sizesOk true #[(Setup.ofCircuit t).m] = .ok () := by
-    have h : ¬ t.m < 25 := Nat.not_lt.2 h25
-    simp [_root_.Flock.ProvedScope.sizesOk, _root_.Flock.ProvedScope.mMin, Setup.ofCircuit, h]
-  have hver : _root_.Flock.ProvedScope.versionWhy s.profile.files.tags = none := hV.version
-  have hform : _root_.Flock.ProvedScope.servedForm s.profile.files.tags
-      (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table])) = .ok () := by
-    simp [_root_.Flock.ProvedScope.servedForm, hver, _root_.Flock.ProvedScope.coinsWhy]
-  have hh : (Verity.Flock.Masked.tags s.profile.files).hiddenOutputs = true := hT.hidden
-  unfold afterWith _root_.Flock.Refusals.after
-  dsimp only
-  rw [hh]
-  simp only [↓reduceIte]
-  rw [hV.scope, hsize, hV.held, hV.bound, hc, hV.ports, hV.form, hform]
-  rfl
-
 /-- Outside `RefusedZk`, Core's run against the pure masked session's replies is accepted, on every witness satisfying
 the statement, at every nonce, masked tape and first message of its turn's length. -/
 theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
@@ -274,8 +254,8 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
   have hG := refusedZk_guards h hT hc ht
   obtain ⟨bound, hset, hbound, hlt, t', ht', hfr⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
   obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (ht'.symm.trans ht))).2
-  obtain ⟨-, -, -, -, -, -, -, hp, hmw, -⟩ := settingWith_ok Verity.Flock.Masked.ops hset
   have B := stated_of_masked hset hT hc hV.written.sample.good ht
+  obtain ⟨hp, hmw⟩ := settingWith_points Verity.Flock.Masked.ops hset B.spec_eq
   obtain ⟨sch, tPad, hs, h1, h2, hplan, -⟩ := plan_of_setting hset ht
   obtain ⟨rb, R, b, HA⟩ := honest_masked B (masked_pinned hT hc ht) hG hs hplan hw' ρ.2 hω
   have hcausal := causal_masked sha512 s t' w' ρ.2
@@ -313,7 +293,7 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
       rfl
     rw [hb, hbound, hfr, he]
     omega
-  refine (acceptsWith_honest_verify Verity.Flock.Masked.ops hcausal (hp.trans B.points) hmw hfirst hran).2 ?_
+  refine (acceptsWith_honest_verify Verity.Flock.Masked.ops hcausal hp hmw hfirst hran).2 ?_
   rw [hfiles]
   have hrec : ∀ r < 2, (recordRounds s (runBytes s first ω (fitBytes 32 ρ.1) (sess (liveAnswers s ω))) r).map
       (roundRec s.spec _root_.Flock.Sha512.hash) = (R r).map (roundRec s.spec _root_.Flock.Sha512.hash) :=
@@ -353,8 +333,7 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
       rw [hsch]
       exact ⟨rb, hrep 0 (by omega), hrep 1 (by omega)⟩
   show Verity.Flock.Masked.verify s.profile s.sample text _ = _
-  exact verifyWith_of (setup := Verity.Flock.Masked.setup) (record_sample B htext) ht hK
-    (after_masked hT h1 hV (record_check B hV.written htext))
+  exact verifyWith_served B hV.toServedAt hV.version h1 ht hV.ports (fun _ => hV.form) htext hK
 
 /-- Outside `RefusedZk`, Core's run against the honest masked prover, which refuses an outer coin `1`, is accepted. -/
 theorem accepts_off {p : Plain.Profile} {sample : Lean.Json} {s : Setting}

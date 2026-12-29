@@ -9,7 +9,7 @@ import Proofs.Flock.Claims.Complete.Replay.LincheckAlgebra
 last tie passes. `sumchecks_complete`: for every way of sending that holding undoes (`Undoes`), on the trace of a
 statement's witness, the whole `sumchecks` run on the rounds the prover recorded returns, every round read, and its
 constraints hold: the prover's lincheck is `Replay.Lc`'s proof as sent, whose algebra `Lc.lcAlgebra_of` gives the fold
-and the tie. `sumchecks_accepts` is its clear case.
+and the tie.
 -/
 
 set_option autoImplicit false
@@ -248,24 +248,6 @@ theorem sumchecks_complete {A : Type} [Inhabited A] {h : Verifier.Held A} {send 
     unfold Verifier.finalC
     rw [hPz]
     exact U.one _ _ trivial
-
-/-- **The clear sumchecks accept the honest prover's**: `sumchecks_complete` where numbers are sent as they are. -/
-theorem sumchecks_accepts (st : Verifier.Reducing) (cap : ByteArray) (tr : Prover.Trace) (hm : 14 ≤ st.m)
-    (hk : st.kLog = st.fold.kLog) (hab : ∀ i < 2 ^ st.m, (tr.az[i]! && tr.bz[i]!) = tr.z[i]!)
-    (S : Model.Statement) (hc : FoldRealizes st.fold S)
-    (hfd : ∀ (α β : F128) (lw ρ ts v : Array F128), st.fold.fold α lw ρ = .ok v → ∃ w, st.fold.folded α β lw ρ ts = .ok w)
-    (hmS : st.m = S.m) (w : Model.Witness S.m) (hpin : ∀ o, S.block w o S.pin = 1)
-    (hz : ∀ a : Fin (2 ^ S.m), Zc.bitF tr.z a.val = ((w a).val : FlockLevel3.GF128))
-    (ha : ∀ a : Fin (2 ^ S.m), Zc.bitF tr.az a.val = ((aVec S w a).val : FlockLevel3.GF128))
-    (hb : ∀ a : Fin (2 ^ S.m), Zc.bitF tr.bz a.val = ((bVec S w a).val : FlockLevel3.GF128))
-    {s : Prover.Talk C} {r : Prover.Reduced} {t : Transcript} {c : C}
-    (hrun : Prover.go (Prover.reduce ch Prover.clear st none cap tr) s = .ok ((r, t), c))
-    (hr : ∀ k < r.zc.rRest.size, r.zc.rRest[k]! ≠ 1) (P : _root_.Flock.Proof)
-    (hcap : P.cap.foldl (· ++ ·) ByteArray.empty = cap) (hPz : P.zerocheck = r.zerocheck)
-    (hPl : P.lincheck = r.lincheck) :
-    ∃ red, Mirrors (Verifier.sumchecks Verifier.clear st none P) s.1 red t :=
-  (sumchecks_complete ch st (clear_undoes _ _) none cap tr hm hk hab S hc hfd hmS w hpin hz ha hb hrun hr P hcap hPz
-    hPl).imp fun _ h => h.1
 
 end Complete
 

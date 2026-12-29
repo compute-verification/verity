@@ -4,9 +4,9 @@ import constructions.PearlPlus.Complete
 /-!
 # PoUW, the library's honest run at the deployed scheme
 
-`honestRunAccepted` holds at every scheme whose sample draws below the total, and the deployed sample does
+`complete` holds at every scheme whose sample draws below the total, and the deployed sample does
 (`deployed_sampleBelow`, from `uniformOn`'s range), so the library's honest run is accepted at `deployed` with the
-prover's `commit` and `path` any functions (`deployed_honestRunAccepted`). ONE execution of the honest prover. Its
+prover's `commit` and `path` any functions (`deployed_complete`). ONE execution of the honest prover. Its
 side conditions are `Servable`'s, by kind: the wire (each message's words fit `width` bits), ranges (each call's
 operand declared, each tile's rows in its matrices), the commitment (`opens`), the arithmetic (`admissible`: the
 deployed `encode` and `checked` defined and the rules kept on the opened rows) and a ticket with tickets.
@@ -23,7 +23,7 @@ set_option autoImplicit false
 namespace Verity.Constructions.Pouw.Refines
 
 open Properties.Pouw.PearlPlus
-open _root_.Constructions.PearlPlus (SampleBelow HonestRunAccepted Servable)
+open _root_.Constructions.PearlPlus (SampleBelow Complete Servable)
 
 variable (width t : ℕ)
 
@@ -44,16 +44,16 @@ theorem deployed_sampleBelow : SampleBelow (deployed width t) := by
 
 /-- **The honest run at the deployed scheme.** For any `commit` and `path` of the prover, at `deployed width t` with
 them, every servable work's honest run is accepted at both challenges' widths. ONE execution of the honest prover. -/
-theorem deployed_honestRunAccepted (commit : List (List ℕ) → ℕ) (path : List (List ℕ) → ℕ → List ℕ)
+theorem deployed_complete (commit : List (List ℕ) → ℕ) (path : List (List ℕ) → ℕ → List ℕ)
     (saltBits sampleBits : ℕ) :
-    HonestRunAccepted { deployed width t with commit := commit, path := path } saltBits sampleBits :=
-  _root_.Constructions.PearlPlus.honestRunAccepted (S := { deployed width t with commit := commit, path := path })
+    Complete { deployed width t with commit := commit, path := path } saltBits sampleBits :=
+  _root_.Constructions.PearlPlus.complete (S := { deployed width t with commit := commit, path := path })
     (fun source words W hW n hn => deployed_sampleBelow width t source words W hW n hn) saltBits sampleBits
 
 /-- **No work is servable at the deployed scheme**, whatever its `commit` and `path`: the deployed opening check
 refuses the empty domain, under which `Servable.opens` asks every commitment to open. -/
 theorem deployed_unservable (commit : List (List ℕ) → ℕ) (path : List (List ℕ) → ℕ → List ℕ)
-    (w : _root_.Constructions.PearlPlus.Work) (c1 : Rounds.Message) :
+    (w : _root_.Constructions.PearlPlus.Witness) (c1 : Rounds.Message) :
     ¬ Servable { deployed width t with commit := commit, path := path } w c1 := fun sv => by
   have h := sv.opens [] [[]] 0 [] rfl
   change opensWord [] (commit [[]]) 0 [] (path [[]] 0) = true at h

@@ -1,6 +1,6 @@
 import Proofs.Flock.Argument.Masked.Headline
 import Proofs.Flock.Argument.Masked.Accepts
-import Proofs.Flock.Argument.Play
+import Proofs.Flock.Argument.Complete.Play
 
 /-!
 # Masked Flock on Core's execution
@@ -22,42 +22,39 @@ open Rounds (Message History)
 variable {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
 
 /-- Soundness of masked Flock on Core's execution: on a statement with no witness, the execution against any prover
-returns the verdict one with probability at most the masked knowledge error, over the live coins. -/
+returns the verdict one with probability at most the masked knowledge error at `strategyZk`, over the live coins. -/
 theorem sound_of_masked_setting_play (h : Verity.Flock.Masked.setting p sample bound = .ok s)
     (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
-    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∃ y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample), y.x.st = t ∧
-        MaskSlot t ∧ y.table.M1 ∧
-        ∃ strategy : Rounds.Reply Ask → Message → Strategy (maskedTable execArith hs512 y.table),
+    ∃ t, ∃ hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t),
+      ∃ y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample),
+        ∃ hy : y.x.st = t, MaskSlot t ∧ y.table.M1 ∧ ∃ hS : (∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)),
           ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
             ∀ (σ : Rounds.Execution.Strategy) (first : Message), (¬∃ wit, (tb.statement l).Holds Op.eval wit) →
               ∀ K : ℕ, 1 ≤ K →
                 Claims.Pr (fun ω : Live s =>
                     (playAtWith Verity.Flock.Masked.ops s first σ ω).1 () = some [true]) ≤
                   knowledgeError execArith hs512 y.table K
-                    (strategy (numbered (remembered s.schedule.turns σ)) first) := by
-  obtain ⟨t, hs, y, hy, hM, hM1, strategy, sound⟩ := sound_of_masked_setting_numbered (n := n) h hT hc hgood
-  refine ⟨t, hs, y, hy, hM, hM1, strategy, fun tb l htab hl σ first hno K hK => ?_⟩
+                    (strategyZk h hT hc hgood hsu y hy hS (numbered (remembered s.schedule.turns σ)) first) := by
+  obtain ⟨t, hs, y, hy, hM, hM1, hS, sound⟩ := sound_of_masked_setting_numbered (n := n) h hT hc hgood
+  refine ⟨t, hs, y, hy, hM, hM1, hS, fun tb l htab hl σ first hno K hK => ?_⟩
   simp only [playAtWith_accepts]
   exact sound tb l htab hl _ first hno K hK
 
 /-- Knowledge soundness of masked Flock on Core's execution: for any prover, a probability over the live coins and the
-reruns'. The extractor reruns `play` and reads each run's log. -/
+reruns', with the error at `strategyZk`. The extractor reruns `play` and reads each run's log. -/
 theorem knowledge_sound_of_masked_setting_play (h : Verity.Flock.Masked.setting p sample bound = .ok s)
     (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
-    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∃ y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample), y.x.st = t ∧
-        MaskSlot t ∧ y.table.M1 ∧
-        ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
-          ∃ strategy : Rounds.Reply Ask → Message → Strategy (maskedTable execArith hs512 y.table),
-          ∀ reruns : ℕ, 1 ≤ reruns →
-            RerunKnowledge (playAtWith Verity.Flock.Masked.ops s) (fun run => run.1 () = some [true])
-              ((tb.statement l).Holds Op.eval) reruns fun Pv first => knowledgeError execArith hs512 y.table reruns
-                (strategy (numbered (remembered s.schedule.turns (Pv first))) first) := by
-  obtain ⟨t, hs, y, hy, hM, hM1, know⟩ := knowledge_sound_of_masked_setting_numbered (n := n) h hT hc hgood
-  refine ⟨t, hs, y, hy, hM, hM1, fun tb l htab hl => ?_⟩
-  obtain ⟨strategy, ks⟩ := know tb l htab hl
-  exact ⟨strategy, fun reruns hK => knowledge_play Verity.Flock.Masked.ops (ks reruns hK)⟩
+    ∃ t, ∃ hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t),
+      ∃ y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample),
+        ∃ hy : y.x.st = t, MaskSlot t ∧ y.table.M1 ∧ ∃ hS : (∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)),
+          ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+            ∀ reruns : ℕ, 1 ≤ reruns →
+              RerunKnowledge (playAtWith Verity.Flock.Masked.ops s) (fun run => run.1 () = some [true])
+                ((tb.statement l).Holds Op.eval) reruns fun Pv first => knowledgeError execArith hs512 y.table reruns
+                  (strategyZk h hT hc hgood hsu y hy hS (numbered (remembered s.schedule.turns (Pv first))) first) := by
+  obtain ⟨t, hs, y, hy, hM, hM1, hS, know⟩ := knowledge_sound_of_masked_setting_numbered (n := n) h hT hc hgood
+  exact ⟨t, hs, y, hy, hM, hM1, hS, fun tb l htab hl reruns hK =>
+    knowledge_play Verity.Flock.Masked.ops (know tb l htab hl reruns hK)⟩
 
 end Sound
 
@@ -77,14 +74,19 @@ noncomputable def honestArgsZk (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _r
   | .ok y => y
   | .error _ => none
 
+/-- `honestArgsZk` sends what `honestReplyZkR` replies at the turn whose position is the number of messages. -/
+theorem honestArgsZk_reply (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.TapeZk)
+    (r : Rounds.Round Ask) (xs : List Message) :
+    honestReplyZkR H s t w ρ xs.length r xs = .ok (honestArgsZk H s t w ρ xs) := by
+  unfold honestArgsZk honestReplyZkR
+  split_ifs <;> rfl
+
 /-- The numbered masked run against the honest prover read from its arguments is the run against `honestReplyZkR`. -/
 theorem runAt_honestZk (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.TapeZk)
     (first : Message) (ω : Live s) :
     runAtWith Verity.Flock.Masked.ops s first (numbered (honestArgsZk H s t w ρ)) ω =
       runAtWith Verity.Flock.Masked.ops s first (honestReplyZkR H s t w ρ) ω :=
-  runAtWith_args _ s first ω fun r xs => by
-    unfold honestArgsZk honestReplyZkR
-    split_ifs <;> rfl
+  runAtWith_args _ s first ω (honestArgsZk_reply H w ρ)
 
 /-- Completeness of masked Flock on Core's execution, within `δZk t` over the live coins, on every witness that
 satisfies the statement and at every tape. -/
@@ -98,16 +100,7 @@ theorem complete_of_masked_fitted_play {p : Plain.Profile} {sample : Lean.Json} 
             (playAtWith Verity.Flock.Masked.ops s first
               (Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w ρ)) ω).1 () = some [true]) := by
   obtain ⟨t, hs, hC⟩ := complete_of_masked_fitted h hT hc hV
-  refine ⟨t, hs, fun first hfirst w hw ρ => ?_⟩
-  have run := hC first hfirst w hw ρ
-  have event : ∀ ω : Live s, (playAtWith Verity.Flock.Masked.ops s first
-      (Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w ρ)) ω).1 () = some [true] ↔
-      acceptsWith Verity.Flock.Masked.ops s (honestReplyZkR sha512 s t w ρ) first ω := fun ω => by
-    rw [playAtWith_accepted]
-    unfold acceptsWith
-    rw [runAt_honestZk]
-  simp only [event]
-  exact run
+  exact ⟨t, hs, fun first hfirst => (hC first hfirst).play (honestArgsZk_reply sha512)⟩
 
 end Complete
 

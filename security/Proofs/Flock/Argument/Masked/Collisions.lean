@@ -17,61 +17,6 @@ open FlockSoundness.Discharge.ZkLink FlockSoundness.Discharge.ZkSession Verity V
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K] {mPts : ℕ}
 variable {D Sl : Type} [Inhabited D] [Inhabited Sl]
 
-section Session
-
-variable (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts)
-  (pre post : List ((Fin 2 → Fin mPts → F) → Game (OutZC F D Sl))) (cap₀ : Cap D)
-
-/-- The probability that two continuations open a position of level `ℓ` of repetition `r` differently is at most its
-finder's. -/
-theorem advRZ_le_found (r ℓ : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
-    advRSZ A Hs T pre post cap₀ r ℓ σ ≤ found Hs.H (advRSFinderZ A Hs T pre post cap₀ r ℓ σ) :=
-  (forkE_capAcc_le Hs T (plurSZ Hs T pre.length) (slotOf r ℓ + 4) pre.length r ℓ
-    (lockSessZ A Hs T pre post default cap₀) (pushStrat A Hs T cap₀ pre post σ)).trans
-  (forkE_conflict_le Hs.H (plurSZ Hs T pre.length) (slotOf r ℓ + 4)
-    (fun d (outs : List (OutZC F D Sl)) => opRZ Hs.H Hs.E Hs.Lf T.sch r ℓ d (outs.getD pre.length dfltOutZC))
-    (fun d x p => opRZPair Hs.H Hs.E Hs.Lf T.sch r ℓ d (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC) p)
-    (fun _ x _ h => opRZ_conflict_collision (x := (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC)) h)
-    (lockSessZ A Hs T pre post default cap₀) (pushStrat A Hs T cap₀ pre post σ))
-
-/-- The probability that two continuations open repetition `r`'s pads differently is at most its finder's. -/
-theorem advPadsZ_le_found (r : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
-    advPadsSZ A Hs T pre post cap₀ r σ ≤ found Hs.H (advPadsSFinderZ A Hs T pre post cap₀ r σ) :=
-  forkE_conflict_le Hs.H (plurSZ Hs T pre.length) r
-    (fun d (outs : List (OutZC F D Sl)) => opPadsAtZ Hs T.N T.q r d (outs.getD pre.length dfltOutZC))
-    (fun d x p => opPadsAtZPair Hs T.N T.q r d (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC) p)
-    (fun _ x _ h => opPadsAtZ_conflict_collision (x := (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC)) h)
-    (lockSessZ A Hs T pre post default cap₀) (pushStrat A Hs T cap₀ pre post σ)
-
-/-- The probability that two continuations open repetition `r`'s `τ` differently is at most its finder's. -/
-theorem advTauZ_le_found (r : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
-    advTauSZ A Hs T pre post cap₀ r σ ≤ found Hs.H (advTauSFinderZ A Hs T pre post cap₀ r σ) :=
-  forkE_conflict_le Hs.H (plurSZ Hs T pre.length) (2 + r)
-    (fun d (outs : List (OutZC F D Sl)) => opTauZ Hs r d (outs.getD pre.length dfltOutZC))
-    (fun _ x _ => tauPairZ Hs r (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC))
-    (fun _ x _ h => opTauZ_conflict_collision (x := (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC)) h)
-    (lockSessZ A Hs T pre post default cap₀) (pushStrat A Hs T cap₀ pre post σ)
-
-omit [Fintype K] in
-/-- The probability that two runs open a level-0 position differently is at most its finder's. -/
-theorem adv₀Z_le_found (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
-    adv₀SZ A Hs T pre post cap₀ σ ≤ found Hs.H (adv₀SFinderZ A Hs T pre post cap₀ σ) :=
-  expect₂_conflict_le Hs.H (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ
-    (fun outs : List (OutZC F D Sl) => op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC))
-    (fun x p => op₀ZPair Hs.H Hs.E Hs.Lf T cap₀ (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC) p)
-    fun x _ h => op₀Z_conflict_collision (x := (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC)) h
-
-omit [Fintype K] in
-/-- The probability that one run opens a position twice differently is at most its finder's. -/
-theorem selfClashZ_le_found (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
-    expect (ind fun outs : List (OutZC F D Sl) => SelfClashZ Hs T (outs.getD pre.length dfltOutZC))
-      (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ ≤ found Hs.H (selfSFinderZ A Hs T pre post cap₀ σ) :=
-  expect_one_le Hs.H _ σ (fun outs : List (OutZC F D Sl) => SelfClashZ Hs T (outs.getD pre.length dfltOutZC))
-    (fun outs : List (OutZC F D Sl) => selfCandsZ Hs T (outs.getD pre.length dfltOutZC)) (fun _ h => h.cand)
-    fun _ _ hc h => selfCandsZ_spec hc h
-
-end Session
-
 /-- The masked knowledge error with every prover term replaced by its finder's collision probability. -/
 theorem knowledgeError_le_found (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) (runs : ℕ)
     (σ : Strategy (maskedTable A Hs T)) :
@@ -88,12 +33,12 @@ theorem knowledgeError_le_found (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK 
   unfold knowledgeError epsSZ
   refine add_le_add (add_le_add (add_le_add (add_le_add (add_le_add le_rfl
       (Finset.sum_le_sum fun r _ => Finset.sum_le_sum fun ℓ _ => Real.sqrt_le_sqrt
-        (mul_le_mul_of_nonneg_left (advRZ_le_found A Hs T [] [] (σ.1 0) r ℓ σ.2) (by positivity))))
+        (mul_le_mul_of_nonneg_left (advRSZ_le_finder A Hs T [] [] (σ.1 0) r ℓ σ.2) (by positivity))))
       (Finset.sum_le_sum fun r _ => Real.sqrt_le_sqrt
-        (mul_le_mul_of_nonneg_left (advPadsZ_le_found A Hs T [] [] (σ.1 0) r σ.2) (by positivity))))
-      (Finset.sum_le_sum fun r _ => Real.sqrt_le_sqrt (advTauZ_le_found A Hs T [] [] (σ.1 0) r σ.2)))
-    (selfClashZ_le_found A Hs T [] [] (σ.1 0) σ.2))
-    (add_le_add (mul_le_mul_of_nonneg_left (adv₀Z_le_found A Hs T [] [] (σ.1 0) σ.2) (by positivity)) le_rfl)
+        (mul_le_mul_of_nonneg_left (advPadsSZ_le_finder A Hs T [] [] (σ.1 0) r σ.2) (by positivity))))
+      (Finset.sum_le_sum fun r _ => Real.sqrt_le_sqrt (advTauSZ_le_finder A Hs T [] [] (σ.1 0) r σ.2)))
+    (selfSZ_le_finder A Hs T [] [] (σ.1 0) σ.2))
+    (add_le_add (mul_le_mul_of_nonneg_left (adv₀SZ_le_finder A Hs T [] [] (σ.1 0) σ.2) (by positivity)) le_rfl)
 
 theorem knowledgeError_nonneg (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) (runs : ℕ)
     (σ : Strategy (maskedTable A Hs T)) : 0 ≤ knowledgeError A Hs T runs σ := by

@@ -48,9 +48,9 @@ after the second, the openings of the drawn tiles, rows and blinds.
 ## (ii) What acceptance establishes
 
 * `verdict_eq`, `accepted`. ONE execution, any prover, no assumption: each drawn tile satisfies its
-  `Equation` on an opening the prover sent. Nothing is said of a tile not drawn.
-* `equation_binds`. ONE pair of openings. Break returned: they show the same rows, or the finder
-  `bindPair` returns a collision of the commitment, of these openings (`bindPair_mem`; `Breaks.lean`).
+  `Tile.Holds` on an opening the prover sent. Nothing is said of a tile not drawn.
+* `holds_binds`. ONE pair of openings. Break returned: they show the same rows, or the finder
+  `findBreak` returns a collision of the commitment, of these openings (`findBreak_mem`; `Breaks.lean`).
 * `headline`. COUNT, any ONE prover, over every listed first challenge and sample source. A
   tile is wrong when the prover opens it correctly at no source; x is the run's draws over the
   inert-work bound. The runs accepted while the wrong tiles hold at least `num x / den` of the tickets
@@ -58,13 +58,13 @@ after the second, the openings of the drawn tiles, rows and blinds.
   the sample, within η of uniform over t tickets (`Within`). No break: the commitment need not bind.
 * `satisfiable`: every hypothesis of `headline` holds at once, η = 0, with an accepted honest run
   (`digits_within`, `direct`, `within_digits`: the source's digits are uniform).
-* `honestRunAccepted`. ONE execution of the honest prover: accepted for every servable work
+* `complete`. ONE execution of the honest prover: accepted for every servable work
   (`Servable`) at every scheme whose sample draws below the total (`SampleBelow`).
 
 Not established: a bound on η for SHA-512 (η = 0 against every prover is false of every scheme,
 `sample_not_uniform`; η = the number of sources says nothing, `within_all`); that a break is a
 collision of the hash (`BreakCollides`, `SaltCollides`: reductions, proved of the toy scheme; under the
-first, `equation_binds_hash` returns the hash's); that the salted products are jointly hard, or that the
+first, `holds_binds_hash` returns the hash's); that the salted products are jointly hard, or that the
 opened values were computed before the sample (Core's).
 
 ## (iii) How Verity uses it
@@ -85,11 +85,11 @@ primitive the deployed function:
 * `refines_declared`. ONE execution, any prover, no assumption: an accepted run of any number of
   retained passes on a version-2 record is accepted by `checks` on its words, or a break of this run
   is returned: its salt coin's opening (`CoinBreak`), or a salt or a fold of two of its passes.
-* `refines_excluded`: each exclusion tile satisfies `Equation`; `checks` has no room for it, and
-  `Equation` none for committed outputs y. `converse_tile`: one tile without y, within its bound.
+* `refines_excluded`: each exclusion tile satisfies `Tile.Holds`; `checks` has no room for it, and
+  `Tile.Holds` none for committed outputs y. `converse_tile`: one tile without y, within its bound.
 * `deployed_sound`: `headline` at `deployed`, beside `refines_declared`. `deployed_count`: the same count
   over the runs of any prover of the deployed graph, through the prover of the graph it induces (`lift`).
-* `deployed_honestRunAccepted` holds and is empty (`deployed_unservable`): `Scheme.commit` takes no
+* `deployed_complete` holds and is empty (`deployed_unservable`): `Scheme.commit` takes no
   domain, and a deployed root is bound to its salt, call and size.
 * The check computes the salt where the deployed check reads the ticket's (`salt_declared`), and
   accepts whatever the draws over the bound; `num` sets the share published.

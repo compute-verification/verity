@@ -23,11 +23,11 @@ variable {S σ d sources}
 
 /-- **An opened tile is correct**: values exist behind the ticket's roots and the declared root that
     satisfy the tile's equation within the bound, and the prover sends them at some sample. -/
-theorem OpenedTile.equation {c1 : Message} {u : Nat} (h : OpenedTile S σ d sources c1 u) :
+theorem OpenedTile.holds {c1 : Message} {u : Nat} (h : OpenedTile S σ d sources c1 u) :
     ∃ ticket T o, σ [[c1]] = some ticket ∧ readTicket (dec S.width ticket) = some T ∧
-      Equation S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o true := by
+      Tile.Holds S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o true := by
   obtain ⟨_, _, ticket, _, T, _, _, e1, _, hT, _, _, _, check⟩ := h
-  obtain ⟨o, eq⟩ := tileCheck_equation check
+  obtain ⟨o, eq⟩ := Tile.accepts_holds check
   exact ⟨ticket, T, o, e1, hT, eq⟩
 
 variable (S σ d sources)
@@ -105,11 +105,11 @@ theorem headline (C1 : List Message) (t η : Nat) (num : Nat → Nat) (den cap :
     (within : ∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (dec S.width ticket) = some T →
       Within (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) η)
     (small : ∀ x, num x ≤ den → miss den (num x) t x ≤ cap) :
-    hits (C1.flatMap fun c1 => sources.map (Prod.mk c1))
+    hits (product C1 sources)
         (fun ω => verdict S saltBits sampleBits σ d ω.1 ω.2 = some [true] ∧
           Short S σ d sources num den ω.1 ω.2) * den ^ t ≤
       C1.length * (cap * sources.length + η * den ^ t) := by
-  rw [hits.rows, ← sum_const, Nat.mul_comm, ← sum_mul]
+  rw [product, hits.rows, ← sum_const, Nat.mul_comm, ← sum_mul]
   refine sum_le _ fun c1 mem => ?_
   rw [Nat.mul_comm]
   cases e1 : σ [[c1]] with

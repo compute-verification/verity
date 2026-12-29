@@ -16,16 +16,19 @@ theorem accepts_window {S : Scheme} {D : Params} {ms : List (List Nat)} (ok : ac
   simp only [accepts,Bool.and_eq_true,List.all_eq_true,List.mem_range] at ok
   exact ok.2 t lt
 
-theorem opened_holds (S : Scheme) (D : Params) (at_ : Nat → Option Receipt) : ∀ (us ws : List Nat),
-    opened S D at_ us ws = true → ∀ u ∈ us, ∃ r data, at_ u = some r ∧ r.Holds S D data
-  | [], _, _, _, mem => by cases mem
-  | u :: us, data :: sp :: pp :: ws, ok, x, mem => by
-    simp only [opened,Bool.and_eq_true,Option.any_eq_true] at ok
-    rcases List.mem_cons.mp mem with rfl | mem
-    · obtain ⟨r,eq,c⟩ := ok.1
-      exact ⟨r,data,eq,Receipt.holds_of_checks c⟩
-    · exact opened_holds S D at_ us ws ok.2 x mem
-  | _ :: _, [], ok, _, _ | _ :: _, [_], ok, _, _ | _ :: _, [_,_], ok, _, _ => by simp [opened] at ok
+/-- Openings that pass open every sampled receipt: its data, its path to the store's root and the receipt's
+    path to its pass's root are its words (`openingOf`). -/
+theorem opened_openingOf (S : Scheme) (D : Params) (at_ : Nat → Option Receipt) (us ws : List Nat)
+    (ok : opened S D at_ us ws = true) (u : Nat) (mem : u ∈ us) : ∃ r d sp pp, at_ u = some r ∧
+      openingOf us ws u = some (d,sp,pp) ∧ r.checks S D d sp pp = true :=
+  have ⟨d,sp,pp,o,c,_⟩ := eachOpened_checks ok u mem
+  have ⟨r,eq,c⟩ := (Option.any_eq_true ..).mp c
+  ⟨r,d,sp,pp,eq,o,c⟩
+
+theorem opened_holds (S : Scheme) (D : Params) (at_ : Nat → Option Receipt) (us ws : List Nat)
+    (ok : opened S D at_ us ws = true) (u : Nat) (mem : u ∈ us) : ∃ r data, at_ u = some r ∧ r.Holds S D data :=
+  have ⟨r,d,_,_,eq,_,c⟩ := opened_openingOf S D at_ us ws ok u mem
+  ⟨r,d,eq,Receipt.holds_of_checks c⟩
 
 /-- The receipts a window's closing coin samples. -/
 def sampled (S : Scheme) (D : Params) (t : Nat) (w : Window) : List Nat :=
@@ -33,7 +36,7 @@ def sampled (S : Scheme) (D : Params) (t : Nat) (w : Window) : List Nat :=
 
 /-- **A window that passes has every sampled receipt opened**, with enough passes and no more
     receipts than the cap. -/
-theorem window_holds {S : Scheme} {D : Params} {t : Nat} {w : Window} (ok : windowOk S D t w = true) :
+theorem Window.accepts_holds {S : Scheme} {D : Params} {t : Nat} {w : Window} (ok : windowOk S D t w = true) :
     D.minPasses ≤ w.roots.length ∧ size D t w.roots.length ≤ D.cap ∧
       ∀ u ∈ sampled S D t w, ∃ r data, receiptAt S D t w u = some r ∧ r.Holds S D data := by
   simp only [windowOk,Bool.and_eq_true,decide_eq_true_eq] at ok
@@ -41,40 +44,16 @@ theorem window_holds {S : Scheme} {D : Params} {t : Nat} {w : Window} (ok : wind
 
 /-- **What an accepted run holds.** ONE execution, any prover; no assumption. Each receipt a window's
     closing coin samples is on its pass's root, for data on the store's root at the plan's unit. -/
-theorem accepted_holds (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat)
+theorem accepts_holds (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S D σ ω = some [true]) {t : Nat} (lt : t < D.windows) :
     ∀ u ∈ sampled S D t (window D (words S D σ ω) t), ∃ r data,
       receiptAt S D t (window D (words S D σ ω) t) u = some r ∧ r.Holds S D data :=
-  (window_holds (accepts_window (accepted S D σ ω ok).2 lt)).2.2
-
-/-- The opening a window's openings give its u-th receipt: the data, its path to the store's root and
-    the receipt's path to its pass's root, at the first place the sample holds u. -/
-def openingOf : List Nat → List Nat → Nat → Option (Nat × Nat × Nat)
-  | u' :: us, d :: sp :: pp :: ws, u => if u' = u then some (d,sp,pp) else openingOf us ws u
-  | _, _, _ => none
-
-theorem opened_openingOf (S : Scheme) (D : Params) (at_ : Nat → Option Receipt) : ∀ (us ws : List Nat),
-    opened S D at_ us ws = true → ∀ u ∈ us, ∃ r d sp pp, at_ u = some r ∧ openingOf us ws u = some (d,sp,pp) ∧
-      r.checks S D d sp pp = true
-  | [], _, _, _, mem => by cases mem
-  | u' :: us, d :: sp :: pp :: ws, ok, u, mem => by
-    simp only [opened,Bool.and_eq_true,Option.any_eq_true] at ok
-    by_cases e : u' = u
-    · subst e
-      obtain ⟨r,eq,c⟩ := ok.1
-      exact ⟨r,d,sp,pp,eq,by simp [openingOf],c⟩
-    · have mem' : u ∈ us := by
-        rcases List.mem_cons.mp mem with h | h
-        · exact absurd h.symm e
-        · exact h
-      obtain ⟨r,d',sp',pp',a,o,c⟩ := opened_openingOf S D at_ us ws ok.2 u mem'
-      exact ⟨r,d',sp',pp',a,by simp [openingOf,e,o],c⟩
-  | _ :: _, [], ok, _, _ | _ :: _, [_], ok, _, _ | _ :: _, [_,_], ok, _, _ => by simp [opened] at ok
+  (Window.accepts_holds (accepts_window (accepted S D σ ω ok).2 lt)).2.2
 
 /-- **The finder of a run's store break**, against a store: the data the run's openings message gives its
     u-th receipt of window t and the store's datum at that unit, where they differ and both open the
     store's root there. -/
-def storePair (S : Scheme) (D : Params) (store storePath : Nat → Nat) (σ : Strategy) (ω : Nat → Nat)
+def findStoreBreak (S : Scheme) (D : Params) (store storePath : Nat → Nat) (σ : Strategy) (ω : Nat → Nat)
     (t u : Nat) : Option (Opened fun (_ : Unit) => S.inStore) := do
   let w := window D (words S D σ ω) t
   let r ← receiptAt S D t w u
@@ -83,8 +62,8 @@ def storePair (S : Scheme) (D : Params) (store storePath : Nat → Nat) (σ : St
 
 /-- The break the finder returns is of the store's root at the receipt's unit: the run's opening of the
     receipt on the left, the store's on the right. -/
-theorem storePair_mem {S : Scheme} {D : Params} {store storePath : Nat → Nat} {σ : Strategy} {ω : Nat → Nat} {t u : Nat}
-    {b : Opened fun (_ : Unit) => S.inStore} (h : storePair S D store storePath σ ω t u = some b) :
+theorem findStoreBreak_mem {S : Scheme} {D : Params} {store storePath : Nat → Nat} {σ : Strategy} {ω : Nat → Nat} {t u : Nat}
+    {b : Opened fun (_ : Unit) => S.inStore} (h : findStoreBreak S D store storePath σ ω t u = some b) :
     ∃ r pp, receiptAt S D t (window D (words S D σ ω) t) u = some r ∧
       openingOf (sampled S D t (window D (words S D σ ω) t)) (window D (words S D σ ω) t).openings u =
         some (b.left,b.leftOpening,pp) ∧
@@ -98,7 +77,7 @@ theorem storePair_mem {S : Scheme} {D : Params} {store storePath : Nat → Nat} 
     execution, any prover, no assumption. For any store with a path `storePath g` for each unit g,
     each receipt a closing coin samples is opened by the run's openings message to data d with paths
     sp and pp; either d is the store's datum at the unit, so the receipt of the store's sketch is on
-    the pass's root by pp, or the finder `storePair` of this run returns a collision of the store's
+    the pass's root by pp, or the finder `findStoreBreak` of this run returns a collision of the store's
     commitment. -/
 theorem store_or_break (S : Scheme) (D : Params) (store storePath : Nat → Nat)
     (stored : ∀ g, S.inStore D.storeRoot g (store g) (storePath g) = true) (σ : Strategy) (ω : Nat → Nat)
@@ -108,7 +87,7 @@ theorem store_or_break (S : Scheme) (D : Params) (store storePath : Nat → Nat)
       openingOf (sampled S D t (window D (words S D σ ω) t)) (window D (words S D σ ω) t).openings u =
         some (d,sp,pp) ∧
       (S.inPass r.seed r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed (store r.unit))) pp = true ∨
-        (storePair S D store storePath σ ω t u).isSome = true) := by
+        (findStoreBreak S D store storePath σ ω t u).isSome = true) := by
   have w := (accepts_window (accepted S D σ ω ok).2 lt)
   simp only [windowOk,Bool.and_eq_true] at w
   obtain ⟨r,d,sp,pp,a,o,c⟩ := opened_openingOf S D _ _ _ w.2 u mem
@@ -117,30 +96,30 @@ theorem store_or_break (S : Scheme) (D : Params) (store storePath : Nat → Nat)
   by_cases same : d = store r.unit
   · exact .inl (same ▸ c.2)
   · refine .inr ?_
-    simp only [storePair,a,sampled,o,Option.bind_eq_bind,Option.bind_some]
+    simp only [findStoreBreak,a,sampled,o,Option.bind_eq_bind,Option.bind_some]
     exact Collision.between_isSome same c.1 (stored r.unit)
 
 /-- **The finder of a pass's break**, from two openings of one receipt: the receipt values of their data,
     where they differ and both open the pass's root at the receipt's position under its seed. -/
-def passPair (S : Scheme) (r : Receipt) (d pp d' pp' : Nat) : Option (Opened S.inPass) :=
+def findPassBreak (S : Scheme) (r : Receipt) (d pp d' pp' : Nat) : Option (Opened S.inPass) :=
   Collision.between _ (r.seed,r.root,r.position) (S.receipt r.seed r.unit (S.sketch r.seed d)) pp
     (S.receipt r.seed r.unit (S.sketch r.seed d')) pp'
 
 /-- The break the finder returns is of the receipt's root and position, at the two openings' values. -/
-theorem passPair_mem {S : Scheme} {r : Receipt} {d pp d' pp' : Nat} {b : Opened S.inPass}
-    (h : passPair S r d pp d' pp' = some b) : b.commitment = (r.seed,r.root,r.position) ∧
+theorem findPassBreak_mem {S : Scheme} {r : Receipt} {d pp d' pp' : Nat} {b : Opened S.inPass}
+    (h : findPassBreak S r d pp d' pp' = some b) : b.commitment = (r.seed,r.root,r.position) ∧
       b.left = S.receipt r.seed r.unit (S.sketch r.seed d) ∧ b.leftOpening = pp ∧
       b.right = S.receipt r.seed r.unit (S.sketch r.seed d') ∧ b.rightOpening = pp' :=
   Collision.between_mem h
 
 /-- **One receipt value at a position, or the two openings collide.** Two openings of one receipt
-    that both check give the same receipt value, or the finder `passPair` of the two returns a collision
+    that both check give the same receipt value, or the finder `findPassBreak` of the two returns a collision
     of the pass's commitment. The two openings are the caller's: `continuations_or_break` (`Breaks.lean`)
     takes them from two continuations of one prover's run. -/
 theorem pass_or_break (S : Scheme) (D : Params) {r : Receipt} {d sp pp d' sp' pp' : Nat}
     (a : r.checks S D d sp pp = true) (b : r.checks S D d' sp' pp' = true) :
     S.receipt r.seed r.unit (S.sketch r.seed d) = S.receipt r.seed r.unit (S.sketch r.seed d') ∨
-      (passPair S r d pp d' pp').isSome = true := by
+      (findPassBreak S r d pp d' pp').isSome = true := by
   simp only [Receipt.checks,Bool.and_eq_true] at a b
   by_cases same : S.receipt r.seed r.unit (S.sketch r.seed d) = S.receipt r.seed r.unit (S.sketch r.seed d')
   · exact .inl same

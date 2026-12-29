@@ -103,53 +103,85 @@ def SessCRZ (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) (qF qS
     (adv₀SFinderZ A Hs T pre post cap₀ σ).CR Hs.H qF ∧
     (selfSFinderZ A Hs T pre post cap₀ σ).CR Hs.H qS
 
-theorem advRSZ_le_strict (r ℓ : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) {q : ℝ}
-    (h : (advRSFinderZ A Hs T pre post cap₀ r ℓ σ).CR Hs.H q) :
-    advRSZ A Hs T pre post cap₀ r ℓ σ ≤ q ^ 2 / 2 ^ (513 : ℝ) :=
-  ((forkE_capAcc_le Hs T (plurSZ Hs T pre.length) (slotOf r ℓ + 4) pre.length r ℓ
+/-- The probability that two continuations open a position of a level cap differently is at most its finder's. -/
+theorem advRSZ_le_finder (r ℓ : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
+    advRSZ A Hs T pre post cap₀ r ℓ σ ≤
+      (advRSFinderZ A Hs T pre post cap₀ r ℓ σ).ev (ind (IsColl Hs.H)) :=
+  (forkE_capAcc_le Hs T (plurSZ Hs T pre.length) (slotOf r ℓ + 4) pre.length r ℓ
     (lockSessZ A Hs T pre post default cap₀) (pushStrat A Hs T cap₀ pre post σ)).trans
   (forkE_conflict_le Hs.H (plurSZ Hs T pre.length) (slotOf r ℓ + 4)
     (fun d (outs : List (OutZC F D Sl)) => opRZ Hs.H Hs.E Hs.Lf T.sch r ℓ d (outs.getD pre.length dfltOutZC))
     (fun d x p => opRZPair Hs.H Hs.E Hs.Lf T.sch r ℓ d (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC) p)
     (fun _ x _ h => opRZ_conflict_collision (x := (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC)) h)
-    (lockSessZ A Hs T pre post default cap₀) (pushStrat A Hs T cap₀ pre post σ))).trans h.le
+    (lockSessZ A Hs T pre post default cap₀) (pushStrat A Hs T cap₀ pre post σ))
+
+theorem advRSZ_le_strict (r ℓ : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) {q : ℝ}
+    (h : (advRSFinderZ A Hs T pre post cap₀ r ℓ σ).CR Hs.H q) :
+    advRSZ A Hs T pre post cap₀ r ℓ σ ≤ q ^ 2 / 2 ^ (513 : ℝ) :=
+  (advRSZ_le_finder A Hs T pre post cap₀ r ℓ σ).trans h.le
+
+/-- The probability that two continuations open a rep's pads differently is at most its finder's. -/
+theorem advPadsSZ_le_finder (r : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
+    advPadsSZ A Hs T pre post cap₀ r σ ≤
+      (advPadsSFinderZ A Hs T pre post cap₀ r σ).ev (ind (IsColl Hs.H)) :=
+  forkE_conflict_le Hs.H (plurSZ Hs T pre.length) r
+    (fun d (outs : List (OutZC F D Sl)) => opPadsAtZ Hs T.N T.q r d (outs.getD pre.length dfltOutZC))
+    (fun d x p => opPadsAtZPair Hs T.N T.q r d (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC) p)
+    (fun _ x _ h => opPadsAtZ_conflict_collision (x := (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC)) h)
+    (lockSessZ A Hs T pre post default cap₀) (pushStrat A Hs T cap₀ pre post σ)
 
 theorem advPadsSZ_le_strict (r : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) {q : ℝ}
     (h : (advPadsSFinderZ A Hs T pre post cap₀ r σ).CR Hs.H q) :
     advPadsSZ A Hs T pre post cap₀ r σ ≤ q ^ 2 / 2 ^ (513 : ℝ) :=
-  (forkE_conflict_le Hs.H (plurSZ Hs T pre.length) r
-    (fun d (outs : List (OutZC F D Sl)) => opPadsAtZ Hs T.N T.q r d (outs.getD pre.length dfltOutZC))
-    (fun d x p => opPadsAtZPair Hs T.N T.q r d (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC) p)
-    (fun _ x _ h => opPadsAtZ_conflict_collision (x := (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC)) h)
-    (lockSessZ A Hs T pre post default cap₀) (pushStrat A Hs T cap₀ pre post σ)).trans h.le
+  (advPadsSZ_le_finder A Hs T pre post cap₀ r σ).trans h.le
+
+/-- The probability that two continuations open a rep's `τ` differently is at most its finder's. -/
+theorem advTauSZ_le_finder (r : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
+    advTauSZ A Hs T pre post cap₀ r σ ≤
+      (advTauSFinderZ A Hs T pre post cap₀ r σ).ev (ind (IsColl Hs.H)) :=
+  forkE_conflict_le Hs.H (plurSZ Hs T pre.length) (2 + r)
+    (fun d (outs : List (OutZC F D Sl)) => opTauZ Hs r d (outs.getD pre.length dfltOutZC))
+    (fun _ x _ => tauPairZ Hs r (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC))
+    (fun _ x _ h => opTauZ_conflict_collision (x := (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC)) h)
+    (lockSessZ A Hs T pre post default cap₀) (pushStrat A Hs T cap₀ pre post σ)
 
 theorem advTauSZ_le_strict (r : ℕ) (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) {q : ℝ}
     (h : (advTauSFinderZ A Hs T pre post cap₀ r σ).CR Hs.H q) :
     advTauSZ A Hs T pre post cap₀ r σ ≤ q ^ 2 / 2 ^ (513 : ℝ) :=
-  (forkE_conflict_le Hs.H (plurSZ Hs T pre.length) (2 + r)
-    (fun d (outs : List (OutZC F D Sl)) => opTauZ Hs r d (outs.getD pre.length dfltOutZC))
-    (fun _ x _ => tauPairZ Hs r (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC))
-    (fun _ x _ h => opTauZ_conflict_collision (x := (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC)) h)
-    (lockSessZ A Hs T pre post default cap₀) (pushStrat A Hs T cap₀ pre post σ)).trans h.le
+  (advTauSZ_le_finder A Hs T pre post cap₀ r σ).trans h.le
+
+omit [Fintype K] in
+/-- The probability that two runs open a level-0 position differently is at most its finder's. -/
+theorem adv₀SZ_le_finder (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
+    adv₀SZ A Hs T pre post cap₀ σ ≤
+      (adv₀SFinderZ A Hs T pre post cap₀ σ).ev (ind (IsColl Hs.H)) :=
+  expect₂_conflict_le Hs.H (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ
+    (fun outs : List (OutZC F D Sl) => op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC))
+    (fun x p => op₀ZPair Hs.H Hs.E Hs.Lf T cap₀ (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC) p)
+    fun x _ h => op₀Z_conflict_collision (x := (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC)) h
 
 omit [Fintype K] in
 theorem adv₀SZ_le_strict (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) {q : ℝ}
     (h : (adv₀SFinderZ A Hs T pre post cap₀ σ).CR Hs.H q) :
     adv₀SZ A Hs T pre post cap₀ σ ≤ q ^ 2 / 2 ^ (513 : ℝ) :=
-  (expect₂_conflict_le Hs.H (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ
-    (fun outs : List (OutZC F D Sl) => op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC))
-    (fun x p => op₀ZPair Hs.H Hs.E Hs.Lf T cap₀ (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC) p)
-    fun x _ h => op₀Z_conflict_collision (x := (x.1.getD pre.length dfltOutZC, x.2.getD pre.length dfltOutZC)) h).trans
-    h.le
+  (adv₀SZ_le_finder A Hs T pre post cap₀ σ).trans h.le
+
+omit [Fintype K] in
+/-- The probability that one run opens a position two ways is at most its finder's. -/
+theorem selfSZ_le_finder (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) :
+    expect (ind fun outs : List (OutZC F D Sl) => SelfClashZ Hs T (outs.getD pre.length dfltOutZC))
+      (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ ≤
+      (selfSFinderZ A Hs T pre post cap₀ σ).ev (ind (IsColl Hs.H)) :=
+  expect_one_le Hs.H _ σ (fun outs : List (OutZC F D Sl) => SelfClashZ Hs T (outs.getD pre.length dfltOutZC))
+    (fun outs : List (OutZC F D Sl) => selfCandsZ Hs T (outs.getD pre.length dfltOutZC)) (fun _ h => h.cand)
+    fun _ _ hc h => selfCandsZ_spec hc h
 
 omit [Fintype K] in
 theorem selfSZ_le_strict (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) {q : ℝ}
     (h : (selfSFinderZ A Hs T pre post cap₀ σ).CR Hs.H q) :
     expect (ind fun outs : List (OutZC F D Sl) => SelfClashZ Hs T (outs.getD pre.length dfltOutZC))
       (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ ≤ q ^ 2 / 2 ^ (513 : ℝ) :=
-  (expect_one_le Hs.H _ σ (fun outs : List (OutZC F D Sl) => SelfClashZ Hs T (outs.getD pre.length dfltOutZC))
-    (fun outs : List (OutZC F D Sl) => selfCandsZ Hs T (outs.getD pre.length dfltOutZC)) (fun _ h => h.cand)
-    fun _ _ hc h => selfCandsZ_spec hc h).trans h.le
+  (selfSZ_le_finder A Hs T pre post cap₀ σ).trans h.le
 
 /-- **`ε_c⁻` in the session under `SHA512CRStrict`.** -/
 theorem epsSZ_le_strict (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) {qF qS : ℝ}

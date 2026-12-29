@@ -27,7 +27,7 @@ open Flock (V)
 
 attribute [local irreducible] closingWords PoUB.words PoUB.verdict PoUB.transcript PoUB.logAt
 
-variable {c : P2Protocol.Commitment} {n : ℕ} {P : Prover} {κ : Coins}
+variable {c : P2Protocol.Commitment} {n : ℕ} {P : LineProver} {κ : Coins}
 
 /-- The receipts of window `t` of a session: those of the roots it holds. -/
 def received (s : State) (t : ℕ) : ℕ := (lengths s t).toList.sum
@@ -37,17 +37,17 @@ def Coins.reclose (κ : Coins) (t : ℕ) (w : ByteArray) : Coins := { κ with cl
 
 /-- **Receipt `u` of window `t` is answered**: at some value of the window's closing coins, the rest as they are, the
 attester's session accepts the prover's openings of a sample that holds the receipt. -/
-def Answered (c : P2Protocol.Commitment) (n : ℕ) (P : Prover) (κ : Coins) (t u : ℕ) : Prop :=
+def Answered (c : P2Protocol.Commitment) (n : ℕ) (P : LineProver) (κ : Coins) (t u : ℕ) : Prop :=
   ∃ w : ByteArray, w.size = COIN ∧ ∃ y, drive c.held n P (κ.reclose t w) (toOpenings t) = .ok y ∧
     y.state.windows[t]!.verdict = some .accept ∧
     ∃ ds, y.state.windows[t]!.drawn = some ds ∧ Poub.place (lengths y.state t) u ∈ ds
 
 /-- The unanswered receipts of window `t`. -/
-noncomputable def unanswered (c : P2Protocol.Commitment) (n : ℕ) (P : Prover) (κ : Coins) (s : State) (t : ℕ) : ℕ :=
+noncomputable def unanswered (c : P2Protocol.Commitment) (n : ℕ) (P : LineProver) (κ : Coins) (s : State) (t : ℕ) : ℕ :=
   Verity.hits (List.range (received s t)) fun u => ¬ Answered c n P κ t u
 
 /-- More than `a / b` of the session's receipts are unanswered. -/
-def ManyWrong (c : P2Protocol.Commitment) (n : ℕ) (P : Prover) (κ : Coins) (s : State) (a b : ℕ) : Prop :=
+def ManyWrong (c : P2Protocol.Commitment) (n : ℕ) (P : LineProver) (κ : Coins) (s : State) (a b : ℕ) : Prop :=
   a * ((List.range 6).map (received s)).sum < b * ((List.range 6).map (unanswered c n P κ s)).sum
 
 /-! ## A session the interaction reaches, as a replay -/
@@ -128,7 +128,7 @@ variable {width : ℕ} {extra : ℕ → ByteArray}
 
 /-- The library's scheme, session and prover at a deployed prover. -/
 noncomputable abbrev schemeOf (c : P2Protocol.Commitment) (width : ℕ) : PoUB.Scheme := scheme c.held.reg c.held.plan width
-noncomputable abbrev strategyOf (c : P2Protocol.Commitment) (n : ℕ) (P : Prover) (extra : ℕ → ByteArray) (width : ℕ) :
+noncomputable abbrev strategyOf (c : P2Protocol.Commitment) (n : ℕ) (P : LineProver) (extra : ℕ → ByteArray) (width : ℕ) :
     Rounds.Execution.Strategy := playing (schemeOf c width) (induce c.held n P extra)
 
 theorem coins_set {v : List ℕ} {t w : ℕ} (ht : 2 * t + 2 < v.length) :
@@ -148,7 +148,7 @@ theorem coins_set {v : List ℕ} {t w : ℕ} (ht : 2 * t + 2 < v.length) :
 theorem opened_nil {S : PoUB.Scheme} {D : PoUB.Params} {at_ : ℕ → Option PoUB.Receipt} :
     ∀ {us : List ℕ}, PoUB.opened S D at_ us [] = true → us = []
   | [], _ => rfl
-  | _ :: _, h => by simp [PoUB.opened] at h
+  | _ :: _, h => by simp [PoUB.opened, Common.eachOpened] at h
 
 /-- **A receipt the induced prover shows is one the deployed prover answers.** -/
 theorem answered_of_shown {b : ByteArray} {p : P2Protocol.Params} {q : Session.Params}
@@ -292,7 +292,7 @@ theorem vectors_length : ∀ Cs : List (List ℕ), (Common.vectors Cs).length = 
       List.map_const', List.sum_replicate, smul_eq_mul]
 
 /-- **Some width fits every run of a finite family of coins.** -/
-theorem fits_some (held : P2Session.Held) (n : ℕ) (P : Prover) (extra : ℕ → ByteArray) (L : List (ℕ → ℕ))
+theorem fits_some (held : P2Session.Held) (n : ℕ) (P : LineProver) (extra : ℕ → ByteArray) (L : List (ℕ → ℕ))
     (closing : ∀ ω ∈ L, ∀ t < 6, ω (2 * t + 2) < 256 ^ COIN) : ∃ width, 0 < width ∧ ∀ ω ∈ L, Fits held n P extra width ω := by
   have one : ∀ ω : ℕ → ℕ, ∃ N, ∀ i < 26, ∀ ws, table held n P extra ω i = some ws → ∀ x ∈ ws, x ≤ N := by
     intro ω
@@ -404,7 +404,7 @@ theorem mem_set {v : List ℕ} (m : v ∈ Common.vectors coinLists) {t w : ℕ} 
     rw [this]
     exact h2 j lj
 
-theorem fits_all (held : P2Session.Held) (n : ℕ) (P : Prover) (extra : ℕ → ByteArray) :
+theorem fits_all (held : P2Session.Held) (n : ℕ) (P : LineProver) (extra : ℕ → ByteArray) :
     ∃ width, 0 < width ∧ ∀ v ∈ Common.vectors coinLists, Fits held n P extra width (PoUB.coinsOf v) := by
   obtain ⟨width, hw, fits⟩ := fits_some held n P extra ((Common.vectors coinLists).map PoUB.coinsOf) (by
     intro ω hω
@@ -415,7 +415,7 @@ theorem fits_all (held : P2Session.Held) (n : ℕ) (P : Prover) (extra : ℕ →
 /-- **The count, one value of the challenges' unread halves at a time.** COUNT over the library's coins, any one deployed
 prover: `deployed_headline` at the prover it induces. -/
 theorem count_words {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
-    (P : Prover) (extra : ℕ → ByteArray) :
+    (P : LineProver) (extra : ℕ → ByteArray) :
     Verity.hits (Common.vectors coinLists) (fun v => ∃ x, Accepts p c P (coinsOfWords extra (PoUB.coinsOf v)) x ∧
       ManyWrong c p.notBeforeNs P (coinsOfWords extra (PoUB.coinsOf v)) x.state 271 10000) * 2 ^ 40 ≤
         (Common.vectors coinLists).length := by
@@ -438,7 +438,7 @@ def CoinString.coins (κ : CoinString) : Coins where
   close t := if h : t < 6 then Properties.Spot.bytesOf (κ.2 ⟨t, h⟩) else .empty
 
 /-- **The deployed run on `κ` accepts while more than `a / b` of the session's receipts are unanswered.** -/
-def Cheats (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : Prover) (a b : ℕ) (κ : Coins) : Prop :=
+def Cheats (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : LineProver) (a b : ℕ) (κ : Coins) : Prop :=
   ∃ x, Accepts p c P κ x ∧ ManyWrong c p.notBeforeNs P κ x.state a b
 
 theorem answered_congr {κ' : Coins} (h : κ.Agree 6 6 κ') {t u : ℕ} (lt : t < 6) :
@@ -610,7 +610,7 @@ it sends it. The strings on which the deployed check accepts the interaction's l
 session's receipts are unanswered, are at most `2^-40` of all, once for the six windows. Its one hypothesis is of the
 input: the commitment is one the verifier decoded. -/
 theorem deployed_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
-    (P : Prover) :
+    (P : LineProver) :
     (Finset.univ.filter fun κ : CoinString => Cheats p c P 271 10000 κ.coins).card * 2 ^ 40 ≤ Fintype.card CoinString :=
   count_strings _ (fun _ _ h => cheats_congr h) _ fun extra => count_words decoded p P extra
 
@@ -618,7 +618,7 @@ theorem deployed_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b 
 
 /-- **The attester signs its own log**: every close it signed under `pk` is over decoded lines, which are the requests of
 the interaction under its coins. -/
-def Signs (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : Prover) (κ : Coins) (S : Closes) : Prop :=
+def Signs (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : LineProver) (κ : Coins) (S : Closes) : Prop :=
   ∀ pk, ∀ y ∈ S pk, Verity.Constructions.Poub.Decoded y.2 ∧ ∃ x, drive c.held p.notBeforeNs P κ order = .ok x ∧ y.2.toList.map (·.op) = x.log
 
 /-- **Evidence the check accepts holds the attester's log, or its close is broken**: a forgery, or a returned collision. -/
@@ -637,7 +637,7 @@ evidence `e κ` it relays: the strings on which the deployed check accepts it, i
 2.71% of the receipts of the session it replays to are unanswered, are at most `2^-40` of all. `Signs`: the attester's
 device signs its own log and nothing else under the session's key. -/
 theorem relayed_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
-    (P : Prover) (e : CoinString → P2Protocol.Evidence) (S : CoinString → Closes)
+    (P : LineProver) (e : CoinString → P2Protocol.Evidence) (S : CoinString → Closes)
     (hd : ∀ κ, Verity.Constructions.Poub.Decoded (e κ).log) (hS : ∀ κ : CoinString, Signs p c P κ.coins (S κ)) :
     (Finset.univ.filter fun κ : CoinString => (∃ out prof, verify p c (e κ) = .accept out prof) ∧
       ¬ CloseBreak p c (S κ) (e κ) ∧ ∃ s, P2Protocol.replay p c (e κ) = .ok s ∧

@@ -4,7 +4,7 @@ import Proofs.Constructions.Pouw.RefinesForced
 # PoUW, the library's tile equation gives the deployed one where no y is committed
 
 `converse_tile` is the converse of `refines_tile` at the scope where it holds: a tile of a pass whose call commits no
-outputs y, within its inert-work bound. There the library's `Equation` at `deployed`, on any opening, gives the
+outputs y, within its inert-work bound. There the library's `Tile.Holds` at `deployed`, on any opening, gives the
 deployed `TileEquation` on the opening read back from it (`tileOpeningOf`), bound `none`. ONE tile; any prover.
 
 Past that scope it fails, and `converse_fails_y` says where: the library's words of an opening do not read its y rows
@@ -105,7 +105,7 @@ theorem deployed_within (s : PouwVerifier.PearlPlus.Scheme) (r : UnitRecord) (de
   rw [recordOf_shapeOf]
 
 set_option maxHeartbeats 1000000 in
-/-- **The converse at one tile.** Where the library's `Equation` at `deployed` holds at the ticket's tile `u`, within
+/-- **The converse at one tile.** Where the library's `Tile.Holds` at `deployed` holds at the ticket's tile `u`, within
 its bound, on an opening `O`, and `slot` places `u` at tile `tid` of pass `j`, whose call commits no y: the deployed
 `TileEquation` holds at that tile on `O` read back (`tileOpeningOf`), within its bound. It takes what `refines_tile`
 takes: the declaration registers the operand, its fold is the pass's, every pass counts its tiles. ONE tile; any
@@ -116,7 +116,7 @@ theorem converse_tile {declared : List (ℕ × ByteArray)} {ps : List Pass} {j u
     (folded : PouwCommit.weightsRoot declared = .ok p.weightsRoot)
     (counted : ∀ q ∈ ps, (cellsOf q).length = q.count)
     (noY : ∀ pos rows cols, p.tile? tid = some (pos, rows, cols) → p.yRoots[pos]! = none)
-    (eq : _root_.Constructions.PearlPlus.Equation (deployed width t) (rootsOf declared) (code p.salt)
+    (eq : _root_.Constructions.PearlPlus.Tile.Holds (deployed width t) (rootsOf declared) (code p.salt)
       (ticketOf declared ps) u O true) :
     ∃ pos rows cols, p.tile? tid = some (pos, rows, cols) ∧ TileEquation p tid (tileOpeningOf rows cols tid O) none := by
   obtain ⟨c, g, rootB, words, ht, hroot, hA, hB, hprod, hT, hrule, hwithin⟩ := eq

@@ -105,9 +105,9 @@ theorem refines_of {log : Log} {x : String × State}
 
 /-- The library's break at the deployed primitives is a SHA-512 collision among the strings the two logs hash. -/
 theorem collides_of {log log' : Log} {b : _root_.Constructions.Common.HashCollision (deployed A c cited read).hash}
-    (h : _root_.Constructions.Registration.collision (deployed A c cited read) log log' = some b) :
+    (h : _root_.Constructions.Registration.findBreak (deployed A c cited read) log log' = some b) :
     Collides (hashed c log) (hashed c log') := by
-  obtain ⟨hx, hy⟩ := _root_.Constructions.Registration.collision_mem h
+  obtain ⟨hx, hy⟩ := _root_.Constructions.Registration.findBreak_mem h
   exact ⟨b.left, b.right, hx, hy, b.differ, hexOf_inj b.same⟩
 
 theorem fold_of_accepted {log : Log} {s : State} (ok : accepted A c log = some s) :

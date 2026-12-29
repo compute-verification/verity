@@ -9,7 +9,7 @@ open Rounds Rounds.Execution
 
 /-- **The sizes.** Every word the honest prover sends, and every coin, is one the wire carries at its
     width, and a sample coin opens reads of its pass. -/
-structure Sizes (S : Scheme) (plan : Plan) (ω : Nat → Nat) : Prop where
+structure Sizes (S : Scheme) (plan : Witness) (ω : Nat → Nat) : Prop where
   widths : 0 < S.widths.index ∧ 0 < S.widths.commitment ∧ 0 < S.widths.key ∧ 0 < S.widths.seed ∧
     0 < S.widths.digest ∧ 0 < S.widths.coin ∧ 0 < S.widths.opening
   commit : ∀ B salt, S.commit B salt < 2^S.widths.commitment
@@ -22,7 +22,7 @@ structure Sizes (S : Scheme) (plan : Plan) (ω : Nat → Nat) : Prop where
 
 /-- The honest plan names only blocks it has written: each re-key's block and each read's (by the
     read's number in its pass). `ws`: the blocks written so far. -/
-def Names (plan : Plan) : List (Option Event) → List Nat → Nat → Bool
+def Names (plan : Witness) : List (Option Event) → List Nat → Nat → Bool
   | [], _, _ => true
   | some (.write j) :: es, ws, r => Names plan es (j :: ws) r
   | some (.rekey j) :: es, ws, r => ws.contains j && Names plan es ws r
@@ -30,7 +30,7 @@ def Names (plan : Plan) : List (Option Event) → List Nat → Nat → Bool
   | none :: es, ws, _ => Names plan es ws 0
 
 section
-variable (S : Scheme) (plan : Plan) (ω : Nat → Nat)
+variable (S : Scheme) (plan : Witness) (ω : Nat → Nat)
 
 /-- The openings the honest prover sends after sample coin c. -/
 def honestOpens (c : Nat) (h : Held) : Option (List Nat) :=
@@ -85,7 +85,7 @@ theorem closed_turns (W : Widths) (passes : List (List Event)) :
 /-! The honest prover's answers, event by event. -/
 
 section
-variable (S : Scheme) (plan : Plan) (es : List (Option Event)) (h : Held)
+variable (S : Scheme) (plan : Witness) (es : List (Option Event)) (h : Held)
 
 theorem hp_write (j σ : Nat) (c : List Nat) (x : List (List Nat)) : honestPassesReply S plan (some (.write j) :: es) (c :: [σ] :: x) h =
     honestPassesReply S plan es x {h with blocks := (j,plan.data h.writes,plan.salt h.writes,σ) :: h.blocks, writes := h.writes + 1} := by
@@ -141,7 +141,7 @@ theorem honest_opens {O : Nat} (h : Held) (small : ∀ e ∈ h.reads, e.1 < 2^O 
       · exact sm x m
 
 /-- **The honest prover's messages follow in its run.** ONE execution. -/
-theorem honest_follows (S : Scheme) (plan : Plan) (ω : Nat → Nat) (sz : Sizes S plan ω) (all : List (Option Event)) :
+theorem honest_follows (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sz : Sizes S plan ω) (all : List (Option Event)) :
     ∀ (es : List (Option Event)) (pre : List (List Nat)) (h : Held) (k : Nat) (ws : List Nat),
       (∀ x, honestPassesReply S plan all (pre ++ x) {} = honestPassesReply S plan es x h) →
       Names plan es ws h.reads.length = true →
@@ -243,13 +243,14 @@ theorem honest_opened (h : Held) (v : View) (ra : ReadsAgree S h v) :
     obtain ⟨en,ec,ed⟩ := ra.2 t v.reads[t] h.reads[t] (List.getElem?_eq_getElem vi) (List.getElem?_eq_getElem ti)
     refine ⟨[h.reads[t].1,h.reads[t].2.1,h.reads[t].2.2] ++ os.flatten,?_,?_⟩
     · simp [List.mapM_cons,eo,List.getElem?_eq_getElem ti]
-    · simp only [List.cons_append,List.nil_append,opened,List.getElem?_eq_getElem vi,Option.any_some,op,Bool.and_true]
+    · show (Option.any _ v.reads[t]? && opened S v.reads ts os.flatten) = true
+      simp only [List.getElem?_eq_getElem vi,Option.any_some,op,Bool.and_true]
       rw [Read.checks_iff]
       exact ⟨⟨ec,by rw [← en]; exact ed⟩,en⟩
 
 /-- **The verifier reads the honest pass.** Its view of the honest messages of a pass's events holds the
     honest prover's blocks and reads. ONE execution. -/
-theorem honest_view (plan : Plan) (ω : Nat → Nat) : ∀ (es : List Event) (tail : List (Option Event)) (h : Held) (k : Nat)
+theorem honest_view (plan : Witness) (ω : Nat → Nat) : ∀ (es : List Event) (tail : List (Option Event)) (h : Held) (k : Nat)
     (v : View) (ws : List Nat) (x : List (List Nat)), Agrees S h v → ReadsAgree S h v →
     (∀ j ∈ ws, ∃ B salt σ, h.blocks.lookup j = some (B,salt,σ)) → Names plan (es.map some ++ tail) ws h.reads.length = true →
     ∃ v' ws', view es (honestScript S plan ω (es.map some) h k ++ x) v = some (v',x) ∧
@@ -317,7 +318,7 @@ theorem honest_view (plan : Plan) (ω : Nat → Nat) : ∀ (es : List Event) (ta
 end
 
 /-- **The verifier's check passes on the honest messages.** ONE execution. -/
-theorem honest_accepts (S : Scheme) (plan : Plan) (ω : Nat → Nat) (sample : ∀ c n, ∀ t ∈ S.sample c n, t < n) :
+theorem honest_accepts (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sample : ∀ c n, ∀ t ∈ S.sample c n, t < n) :
     ∀ (passes : List (List Event)) (h : Held) (k : Nat) (v : View) (ws : List Nat), h.reads = [] → Agrees S h v →
       (∀ j ∈ ws, ∃ B salt σ, h.blocks.lookup j = some (B,salt,σ)) → Names plan (closed passes) ws 0 = true →
       acceptsPasses S passes (honestScript S plan ω (closed passes) h k) v = true
@@ -347,27 +348,17 @@ theorem honest_accepts (S : Scheme) (plan : Plan) (ω : Nat → Nat) (sample : �
     the wire carries every word and coin, and a sample names reads of its pass); the codec is a
     codec (a field of `Codec`: decoding inverts encoding); the plan names written blocks (`Names`,
     what the honest prover is given). -/
-theorem honest_accepted (S : Scheme) (passes : List (List Event)) (plan : Plan) (ω : Nat → Nat)
+theorem complete (S : Scheme) (passes : List (List Event)) (plan : Witness) (ω : Nat → Nat)
     (sizes : Sizes S plan ω) (names : Names plan (closed passes) [] 0 = true) :
     passVerdict S passes (honestPasses S passes plan) ω = some [true] := by
   let wd := passWidths S.widths passes
-  let A : ∀ n, Action Ask n := fun n => ⟨"prover",.ask (.plan "prover"),fun plan xs => (honestPassesReply S plan (closed passes)
-    (decs (widthAt wd) xs.tail) {}).map (encAt wd xs.tail)⟩
+  let A : ∀ n, Action Ask n := fun n => ⟨"prover",.ask (.plan "prover"),fun plan =>
+    inWords (widthAt wd) (honestPassesReply S plan (closed passes) · {})⟩
   let L := honestScript S plan ω (closed passes) {} 0
   have f := honest_follows S plan ω sizes (closed passes) (closed passes) [] {} 0 [] (fun _ => rfl) names
     (fun j m => by simp at m) (by simp) (by simp)
   rw [closed_turns] at f
-  have run := follows_said_by wd A (fun _ => rfl) (honestPasses S passes plan)
-    (fun ms => honestPassesReply S plan (closed passes) ms {}) ω
-    (fun d pre m fits e => by
-      change Fits (passWidths S.widths passes) pre at fits
-      simp only [honestPasses,List.getLast?_append,List.getLast?_singleton,Option.some_or,Option.bind_some,
-        List.tail_cons]
-      show Option.map (encAt (passWidths S.widths passes) (encs (passWidths S.widths passes) pre))
-          (honestPassesReply S plan (closed passes) (decs (widthAt (passWidths S.widths passes)) (encs (passWidths S.widths passes) pre)) {}) =
-        some (enc ((passWidths S.widths passes).getD pre.length 0) m)
-      rw [decs_encs fits,e]
-      simp [encAt,length_encs])
+  have run := follows_said_by wd A (fun _ => rfl) (honestPassesReply S plan (closed passes) · {}) ω
     (passes.flatMap (wturns S.widths)) L [] [] rfl (by simp [wd,passWidths_wturns]) rfl (fun i m h => by simp at h) f
   have fits : Fits wd L := by
     simpa using f.fits (wd := wd) (by simp [wd,passWidths_wturns]) (fun i m h => by simp at h)

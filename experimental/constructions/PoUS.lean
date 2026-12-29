@@ -1,3 +1,4 @@
+import constructions.PoUS.Join
 import constructions.PoUS.Open
 
 /-! # Proof of useful space, by timed probes
@@ -36,16 +37,17 @@ Still the prover's choice:
 
 Kept apart: the check passed; the bound holds with the codec idealized; the bound applies here.
 
-* The check passed: `accepted`, `accepts_sound`. ONE execution, any prover. The first message is a
+* The check passed: `accepted`, `accepts_holds`. ONE execution, any prover. The first message is a
   salt and n words that decode to a payload the declaration opens to, and each probe's reply came within
   `limit` on the attester's clock and is that memory's word at the address; or, break returned, the finder
-  `collision` returns the two words, of one digest. Trust in a device, the memory attester: fresh
+  `findProbeBreak` returns the two words, of one digest. Trust in a device, the memory attester: fresh
   addresses and a right clock, whose first reading was taken when the address was sent: the graph gives
   both readings after the reply.
-* The bound holds with the codec idealized: `headline`. COUNT, any device. Counted over: a family of
-  memories, each once, and every sequence of k addresses, each uniform. The payload and the salt are
-  fixed and may be known to the device. The pairs on which every probe passes are at most a share
-  (1 − (e+1)/n)^k + 2^-s/n^k, and κ pairs more, for a family of at least
+* The bound holds with the codec idealized: `headline_runs`, the headline. COUNT over runs of `graph` against
+  the prover any devices induce (`Device.prover`: one device after each sequence of addresses). Counted over: a
+  family of memories, each once, and every sequence of the attester's k addresses, each uniform. The
+  payload and the salt are fixed and may be known to the device; the codec is the execution's. The
+  accepted runs are at most a share (1 − (e+1)/n)^k + 2^-s/n^k, and κ runs more, for a family of at least
   2^(S + n·g + e·c + 2·a·k + s) memories of n words below q, n·q + 1 ≤ 2^c and n + 1 ≤ 2^a.
   - Primitive idealized: the codec at each address a uniform permutation of the q words. Then the
     memories of one payload are all q^n, equally often (argued, not in Lean). Error 2^-s/n^k; none is
@@ -53,9 +55,17 @@ Kept apart: the check passed; the bound holds with the codec idealized; the boun
   - Hardware bound: the device retains S bits before each probe, and between an address and the
     deadline obtains at most g bits that vary with the memory: bits received, and decode tests at one
     bit each. This excludes running the encoder in that interval. Derived from no machine.
-  - Break returned; bounded by the finder's success κ: the pairs on which `auditCollision`, `collision` at
+  - Break returned; bounded by the finder's success κ: the runs on which `findBreak`, `findProbeBreak` at
     each probe of the audit, returns one. Nothing bounds κ yet for the deployed digest. `headline_unbroken`:
-    the other pairs, with no κ.
+    the device-level count off those runs, with no κ.
+  - Two steps. `headline`, about the devices alone: a COUNT over the pairs of a memory and k addresses on
+    which every probe passes. `joins`, ONE execution, no assumption: the run of `graph` against the prover the
+    devices induce is accepted exactly when `accepts` accepts the memory and the devices' replies at the
+    addresses drawn. So the accepted runs are among those pairs (`accepted_le`).
+  - Which provers. The runs counted are those of the prover devices induce. That another prover replies as
+    devices that retain S bits and obtain g do is a hypothesis, the hardware bound above, and no theorem
+    here. The form of a device alone restricts nothing: after given addresses, any function of the memory
+    and the address is some device's reply (`Device.any`), if what it obtains is not bounded.
 
 Not established:
 * That the bound applies to this implementation, at any parameters. With the deployed codec a
@@ -63,7 +73,6 @@ Not established:
   proved, is what is needed: no device a stated machine can be within the deadline answers all but e
   addresses. It is a restriction on what the prover computes, so it is in no headline.
 * `SharpTests` (`Open.lean`), a `Prop` still to be proved: T decode tests priced below T bits an address.
-* The join: that a run of `graph` against the prover a device induces is one the count counts.
 
 ## (iii) How Verity uses it
 
@@ -76,7 +85,8 @@ accepts the run's values at the deployed primitives, or a break is returned. The
 There the prover relays the attester's signed record, the memory's commitment is a Merkle root, and the
 attester commits to all the addresses at once.
 
-Parameter points, both values of the headline over the whole family, with g = 128 bits a probe:
+Parameter points, both values of `headline` over the whole family, with g = 128 bits a probe; by
+`accepted_le` each bounds the accepted runs of `graph` too:
 * `point`: 2^19 words of 16,448 bits, 105 probes. A device that retains 8,101,957,840 bits, 93.95% of
   the memory, passes on a share under 1% + 2^-128 (`point_error`), and κ pairs more.
 * `point_listed`, the deployed list: 9 words, 8 probes. For a device that retains 146,688 of 148,032
