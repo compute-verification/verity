@@ -1,4 +1,5 @@
 import evidence.Constructions.Flock.Prover.CommitAccepts
+import Proofs.Flock.Verifier.Hash
 
 /-! Every deployed Merkle scheme's digests have its length, so the honest
     prover's commitment and openings pass the verifier's Merkle check with
@@ -8,19 +9,11 @@ namespace Verity.Flock.Argument.Prover
 open _root_.Flock
 open Verity.Local
 
-theorem sha512_size (m : ByteArray) : (Sha512.hash m).size = 64 := by
-  unfold Sha512.hash
-  exact Array.size_ofFn
+theorem sized_hm96 : Sized .hm96Sha512 := ⟨fun _ _ => Sha512.hash_size _,fun _ _ => Sha512.hash_size _⟩
 
-theorem sha256_size (m : ByteArray) : (Sha256.hash m).size = 32 := by
-  unfold Sha256.hash
-  exact Array.size_ofFn
+theorem sized_sha512 (id : String) : Sized (.sha512 id) := ⟨fun _ _ => Sha512.hash_size _,fun _ _ => Sha512.hash_size _⟩
 
-theorem sized_hm96 : Sized .hm96Sha512 := ⟨fun _ _ => sha512_size _,fun _ _ => sha512_size _⟩
-
-theorem sized_sha512 (id : String) : Sized (.sha512 id) := ⟨fun _ _ => sha512_size _,fun _ _ => sha512_size _⟩
-
-theorem sized_sha256 (id : String) : Sized (.sha256 id) := ⟨fun _ _ => sha256_size _,fun _ _ => sha256_size _⟩
+theorem sized_sha256 (id : String) : Sized (.sha256 id) := ⟨fun _ _ => Sha256.hash_size _,fun _ _ => Sha256.hash_size _⟩
 
 /-- **Every deployed scheme is sized.** -/
 theorem sized_all (ms : MerkleScheme) (deployed : ms ∈ MerkleScheme.all) : Sized ms := by
