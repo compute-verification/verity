@@ -225,14 +225,14 @@ end
 
 /-! ## The deployed credit -/
 
-variable {c : P2Protocol.Commitment} {P : Prover} {κ : Coins}
+variable {c : P2Protocol.Commitment} {P : LineProver} {κ : Coins}
 
 /-- The answered receipts of the session. -/
-noncomputable def answers (c : P2Protocol.Commitment) (n : ℕ) (P : Prover) (κ : Coins) (s : State) : ℕ :=
+noncomputable def answers (c : P2Protocol.Commitment) (n : ℕ) (P : LineProver) (κ : Coins) (s : State) : ℕ :=
   ∑ t : Fin 6, (received s t - unanswered c n P κ s t)
 
 /-- **The deployed run on `κ` accepts and credits more than a unit's 8,224 bytes for each answered receipt.** -/
-def Overcredits (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : Prover) (κ : Coins) : Prop :=
+def Overcredits (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : LineProver) (κ : Coins) : Prop :=
   ∃ x, drive c.held p.notBeforeNs P κ order = .ok x ∧ ∃ e out prof, Kept e x ∧ verify p c e = .accept out prof ∧
     P2.UNIT_BYTES * answers c p.notBeforeNs P κ x.state < out.qBytes
 
@@ -278,7 +278,7 @@ theorem credit_le {p : P2Protocol.Params} {e : P2Protocol.Evidence} {out : P2Pro
     exact Nat.mul_le_mul_right _ (by omega)
 
 /-- **The deployed run on `κ` accepts with more receipts unanswered than the pooled bound at `2^-40` of its windows' sizes.** -/
-def Exceeds (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : Prover) (κ : Coins) : Prop :=
+def Exceeds (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : LineProver) (κ : Coins) : Prop :=
   ∃ x, Accepts p c P κ x ∧ ResourceAccounting.Remote.Sample.pooled 6 (fun t : Fin 6 => received x.state t)
     (fun t : Fin 6 => min 1024 (received x.state t)) (P2Session.DELTA : ℚ) <
       ((∑ t : Fin 6, unanswered c p.notBeforeNs P κ x.state t : ℕ) : ℝ)
@@ -302,7 +302,7 @@ theorem exceeds_congr {p : P2Protocol.Params} {κ' : Coins} (h : κ.Agree 6 6 κ
   simp only [Exceeds, Accepts, hd, hm]
 
 theorem pooled_words {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
-    (P : Prover) (extra : ℕ → ByteArray) :
+    (P : LineProver) (extra : ℕ → ByteArray) :
     Verity.hits (Common.vectors coinLists) (fun v => Exceeds p c P (coinsOfWords extra (PoUB.coinsOf v))) * 2 ^ 40 ≤
       (Common.vectors coinLists).length := by
   obtain ⟨width, hw, fits⟩ := fits_all c.held p.notBeforeNs P extra
@@ -348,7 +348,7 @@ the deployed check accepts the interaction's log while more receipts are unanswe
 windows' sizes, are at most `2^-40` of all, once for the six windows. Its one hypothesis is of the input: the commitment is
 one the verifier decoded. -/
 theorem exceeds_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
-    (P : Prover) :
+    (P : LineProver) :
     (Finset.univ.filter fun κ : CoinString => Exceeds p c P κ.coins).card * 2 ^ 40 ≤ Fintype.card CoinString :=
   count_strings _ (fun _ _ h => exceeds_congr h) _ fun extra => pooled_words decoded p P extra
 
@@ -359,7 +359,7 @@ deployed check accepts the interaction's log, its six windows of one size `U ≥
 session's receipts are unanswered, are at most `2^-40` of all. Its one hypothesis is of the input: the commitment is one the
 verifier decoded. -/
 theorem deployed_point_even {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
-    (P : Prover) {U : ℕ} (hU : 1024 ≤ U) :
+    (P : LineProver) {U : ℕ} (hU : 1024 ≤ U) :
     (Finset.univ.filter fun κ : CoinString => ∃ x, Accepts p c P κ.coins x ∧ (∀ t : Fin 6, received x.state t = U) ∧
       4502511 / 1000000000 * ((∑ t : Fin 6, received x.state t : ℕ) : ℝ) <
         ((∑ t : Fin 6, unanswered c p.notBeforeNs P κ.coins x.state t : ℕ) : ℝ)).card * 2 ^ 40 ≤
@@ -380,7 +380,7 @@ challenges and six closes, for any one prover: the strings on which the deployed
 while it credits more than 8,224 bytes for each answered receipt are at most `2^-40` of all, once for the six windows.
 Its one hypothesis is of the input: the commitment is one the verifier decoded. -/
 theorem credited_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
-    (P : Prover) :
+    (P : LineProver) :
     (Finset.univ.filter fun κ : CoinString => Overcredits p c P κ.coins).card * 2 ^ 40 ≤ Fintype.card CoinString :=
   le_trans (Nat.mul_le_mul_right _ (Finset.card_le_card (Finset.monotone_filter_right _ fun _ _ => exceeds_of_overcredits)))
     (exceeds_point decoded p P)
@@ -392,7 +392,7 @@ evidence `e κ` it relays: the strings on which the deployed check accepts it, i
 more than 8,224 bytes for each answered receipt of the session it replays to, are at most `2^-40` of all. `Signs`: the
 attester's device signs its own log and nothing else under the session's key. -/
 theorem relayed_credited_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
-    (P : Prover) (e : CoinString → P2Protocol.Evidence) (S : CoinString → Closes)
+    (P : LineProver) (e : CoinString → P2Protocol.Evidence) (S : CoinString → Closes)
     (hd : ∀ κ, Verity.Constructions.Poub.Decoded (e κ).log) (hS : ∀ κ : CoinString, Signs p c P κ.coins (S κ)) :
     (Finset.univ.filter fun κ : CoinString => ¬ CloseBreak p c (S κ) (e κ) ∧ ∃ out prof s,
       verify p c (e κ) = .accept out prof ∧ P2Protocol.replay p c (e κ) = .ok s ∧
