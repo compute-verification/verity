@@ -23,6 +23,9 @@ theorem length_lists (r T : Nat) : (seqs (List.finRange r) T).length = r^T := by
 theorem mem_lists {T : Nat} (l : List (Fin r)) (len : l.length = T) : l ∈ seqs (List.finRange r) T :=
   (mem_seqs _).mpr ⟨len,fun a _ => List.mem_finRange a⟩
 
+theorem mem_pairs {A B : Type} {xs : List A} {ys : List B} {w : A × B} : w ∈ product xs ys ↔ w.1 ∈ xs ∧ w.2 ∈ ys := by
+  obtain ⟨a,b⟩ := w; simp [product]
+
 theorem count_le_one {A : Type} (p : A → Bool) (l : List A) (nodup : l.Nodup)
     (same : ∀ a ∈ l, ∀ b ∈ l, p a = true → p b = true → a = b) : l.countP p ≤ 1 := by
   rw [List.countP_eq_length_filter]
@@ -45,6 +48,14 @@ theorem count_or_disj {A : Type} (p q : A → Bool) (l : List A) (dis : ∀ a, p
   simpa [hits] using hits_disjoint l (p · = true) (q · = true) fun a _ h => by simp [dis a h]
 
 /-! Shares: a count at most c/D, stated as the count times D at most c. -/
+
+/-- A share is proved from any one member in the event: with none, the count is zero. -/
+theorem share_of_one {A : Type} {p : A → Bool} {l : List A} {c D : Nat}
+    (one : ∀ a ∈ l, p a = true → l.countP p * D ≤ c) : l.countP p * D ≤ c := by
+  rcases Nat.eq_zero_or_pos (l.countP p) with z | pos
+  · rw [z,Nat.zero_mul]; exact Nat.zero_le _
+  · obtain ⟨a,m,h⟩ := List.countP_pos_iff.mp pos
+    exact one a m h
 
 theorem count_any {A I : Type} (bad : I → A → Bool) (runs : List A) {c D : Nat}
     (each : ∀ i, runs.countP (bad i) * D ≤ c) : ∀ l : List I, runs.countP (fun x => l.any fun i => bad i x) * D ≤ l.length * c
