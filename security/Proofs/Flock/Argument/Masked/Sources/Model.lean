@@ -142,39 +142,6 @@ theorem padN_boundsZ (z : ZkHidden.ZkTab t) :
     _root_.Flock.Zk.Q ≤ Composed.padNOf z.table t ∧ Composed.padNOf z.table t ≤ 2 ^ 63 :=
   Claims.ZKMal.Masked.padN_bounds_any z
 
-/-- Repetition `r`'s pad `k` on `maskTape`'s tape is the cell's. -/
-theorem maskTape_h (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (k : Fin (2 ^ 64 + 4)) :
-    fOf ((maskTape cell).h 0 r.val k.val) = cell.1.2.2.1 r k := by
-  show fOf (Claims.ZKMal.Masked.fAt 0 (fun r => Claims.ZKMal.Masked.fAt 0
-    ((Claims.ZKMal.Masked.cellAt (fun _ => cell) 0).1.2.2.1 r) k.val) r.val) = _
-  rw [Claims.ZKMal.Masked.cellAt_lt _ (by decide), Claims.ZKMal.Masked.fAt_lt _ _ r.isLt]
-  exact Claims.ZKMal.Masked.fAt_lt _ _ k.isLt
-
-/-- Repetition `r`'s `μ` entry `k` on `maskTape`'s tape is the cell's. -/
-theorem maskTape_mu (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (k : Fin (2 ^ 64 + 4)) :
-    fOf ((maskTape cell).mu 0 r.val k.val) = cell.1.2.2.2.2.2.1 r k := by
-  show fOf (Claims.ZKMal.Masked.fAt 0 (fun r => Claims.ZKMal.Masked.fAt 0
-    ((Claims.ZKMal.Masked.cellAt (fun _ => cell) 0).1.2.2.2.2.2.1 r) k.val) r.val) = _
-  rw [Claims.ZKMal.Masked.cellAt_lt _ (by decide), Claims.ZKMal.Masked.fAt_lt _ _ r.isLt]
-  exact Claims.ZKMal.Masked.fAt_lt _ _ k.isLt
-
-/-- The cell's pads are `maskTape cell`'s, entry by entry, at repetition `r` and the pad layout. -/
-theorem pads_readZ (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
-    let L := _root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0
-    let pd := FlockComplete.padsOf (maskTape cell) 0 r.val L
-    let B : ZkView.Base (tabZk z.table t).z (tabZk z.table t).Hi := (readZ z cell).1
-    L.len = (tabZk z.table t).z.nE + 4 ∧
-      (pd.h ++ pd.padH).size = (tabZk z.table t).z.nE + 4 + (tabZk z.table t).z.nPad ∧
-      (pd.mu ++ pd.padMu).size = (tabZk z.table t).z.nE + 4 + (tabZk z.table t).z.nPad ∧
-      (∀ i : ZK.PadIdx (tabZk z.table t).z.nE, fOf (pd.h ++ pd.padH)[Composed.padIdx i]! =
-        Composed.padH (nE := (tabZk z.table t).z.nE) ⟨L.fa, Nat.lt_of_succ_lt (Composed.fa_lt z.table t)⟩
-          ⟨L.fb, Composed.fa_lt z.table t⟩ (B.2.2.1 r) i) ∧
-      (∀ i : ZK.PadIdx (tabZk z.table t).z.nE, fOf (pd.mu ++ pd.padMu)[Composed.padIdx i]! = B.2.2.2.2.2.1 r i) ∧
-      (∀ k : Fin (tabZk z.table t).z.nPad, fOf (pd.h ++ pd.padH)[(tabZk z.table t).z.nE + 4 + k.val]! = B.2.2.2.1 r k) ∧
-      ∀ k : Fin (tabZk z.table t).z.nPad,
-        fOf (pd.mu ++ pd.padMu)[(tabZk z.table t).z.nE + 4 + k.val]! = B.2.2.2.2.1 r k :=
-  Claims.ZKMal.Masked.pads_any _ z (fun _ => cell) _ ⟨0, by decide⟩ r
-
 /-- Repetition `r`'s pads column at tree position `p` holds the codes of the cell's pads at `X = p + 1`, and its salt is
 `maskTape cell`'s pads salt `p`. -/
 theorem colPAt_readZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)

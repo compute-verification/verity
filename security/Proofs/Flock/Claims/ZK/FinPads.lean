@@ -3,6 +3,7 @@ module
 public import Proofs.Flock.Claims.ZK.FinExe
 public import Proofs.Flock.Claims.ZK.HiSalts
 public import Proofs.Flock.Claims.ZK.Round1Root
+public import Proofs.Flock.Claims.ZK.SimInner
 import Mathlib.Algebra.Order.Floor.Extended
 import Mathlib.Algebra.Order.Interval.Basic
 import Mathlib.Analysis.Complex.UpperHalfPlane.Basic
@@ -198,126 +199,6 @@ open Claims FlockSoundness FlockSoundness.Refine FlockSoundness.Discharge CoinLa
 
 attribute [local irreducible] Composed.treeEquiv
 
-/-- **A `--zk` table's pads read from cell `j` are the tape's**, entry by entry, at rep `r` and the pad layout: the
-sizes of `h ‖ pad_h` and `μ ‖ pad_μ`, and their entries at each pad's layout index and at each padding symbol's. -/
-theorem pads_any (P : Composed.LigProver) {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st)
-    (t : Fin Claims.Flock.zkTableCap → ExeCell) (μ : ℕ → ℕ → _root_.Flock.F128) (j : Fin Claims.Flock.zkTableCap)
-    (r : Fin 2) :
-    let L := _root_.Flock.Zk.PadLayout.new st.m st.c.kLog z.sch.k0
-    let pd := FlockComplete.padsOf { exeTape t with mask := μ } j.val r.val L
-    let B : ZkView.Base (tabOf P z).z (tabOf P z).Hi := (cellRead P z (t j)).1
-    L.len = (tabOf P z).z.nE + 4 ∧
-      (pd.h ++ pd.padH).size = (tabOf P z).z.nE + 4 + (tabOf P z).z.nPad ∧
-      (pd.mu ++ pd.padMu).size = (tabOf P z).z.nE + 4 + (tabOf P z).z.nPad ∧
-      (∀ i : ZK.PadIdx (tabOf P z).z.nE, fOf (pd.h ++ pd.padH)[Composed.padIdx i]! =
-        Composed.padH (nE := (tabOf P z).z.nE) ⟨L.fa, Nat.lt_of_succ_lt (Composed.fa_lt z.table st)⟩
-          ⟨L.fb, Composed.fa_lt z.table st⟩ (B.2.2.1 r) i) ∧
-      (∀ i : ZK.PadIdx (tabOf P z).z.nE, fOf (pd.mu ++ pd.padMu)[Composed.padIdx i]! = B.2.2.2.2.2.1 r i) ∧
-      (∀ k : Fin (tabOf P z).z.nPad, fOf (pd.h ++ pd.padH)[(tabOf P z).z.nE + 4 + k.val]! = B.2.2.2.1 r k) ∧
-      ∀ k : Fin (tabOf P z).z.nPad,
-        fOf (pd.mu ++ pd.padMu)[(tabOf P z).z.nE + 4 + k.val]! = B.2.2.2.2.1 r k := by
-  intro L pd B
-  have hL : L = _root_.Flock.Zk.PadLayout.new st.m st.c.kLog z.sch.k0 := rfl
-  have hpd : pd = FlockComplete.padsOf { exeTape t with mask := μ } j.val r.val L := rfl
-  have hB : B = (cellRead P z (t j)).1 := rfl
-  set T : FlockComplete.TapeZk := { exeTape t with mask := μ } with hT
-  have hz := fits_zkTab P z
-  have hE : (tabOf P z).z.nE = L.hab := by
-    show L.len - 4 = L.hab
-    simp only [_root_.Flock.Zk.PadLayout.len, _root_.Flock.Zk.PadLayout.tw]
-    omega
-  have hlen : L.len = (tabOf P z).z.nE + 4 := by
-    rw [hE]
-    simp only [_root_.Flock.Zk.PadLayout.len, _root_.Flock.Zk.PadLayout.tw]
-  have hE64 : (tabOf P z).z.nE ≤ 2 ^ 64 := hz.nE
-  have hfa : L.fa < L.fb := by simp only [_root_.Flock.Zk.PadLayout.fb]; omega
-  have hfb : L.fb < L.hab := Composed.ZerocheckMasked.fb_lt_hab L
-  have htx : L.tx = L.hab + 1 := rfl
-  have hty : L.ty = L.hab + 2 := rfl
-  have htw : L.tw = L.hab + 3 := rfl
-  have hhs := FlockComplete.padsOf_size T j.val r.val L
-  have hpH : (FlockComplete.padsOf T j.val r.val L).padH.size = _root_.Flock.Zk.K_PAD := by
-    simp [FlockComplete.padsOf]
-  have hms : (FlockComplete.padsOf T j.val r.val L).mu.size = L.len := by simp [FlockComplete.padsOf]
-  have hpM : (FlockComplete.padsOf T j.val r.val L).padMu.size = _root_.Flock.Zk.K_PAD := by
-    simp [FlockComplete.padsOf]
-  have tH : ∀ k : Fin (2 ^ 64 + 4), fOf (T.h j.val r.val k.val) = (t j).1.2.2.1 r k := fun k => by
-    show fOf (fAt 0 (fun r => fAt 0 ((cellAt t j.val).1.2.2.1 r) k.val) r.val) = _
-    rw [cellAt_lt t j.isLt, fAt_lt _ _ r.isLt]; exact fAt_lt _ _ k.isLt
-  have tM : ∀ k : Fin (2 ^ 64 + 4), fOf (T.mu j.val r.val k.val) = (t j).1.2.2.2.2.2.1 r k := fun k => by
-    show fOf (fAt 0 (fun r => fAt 0 ((cellAt t j.val).1.2.2.2.2.2.1 r) k.val) r.val) = _
-    rw [cellAt_lt t j.isLt, fAt_lt _ _ r.isLt]; exact fAt_lt _ _ k.isLt
-  have tPH : ∀ k : Fin _root_.Flock.Zk.K_PAD, fOf (T.padH j.val r.val k.val) = (t j).1.2.2.2.1 r k :=
-    fun k => by
-      show fOf (fAt 0 (fun r => fAt 0 ((cellAt t j.val).1.2.2.2.1 r) k.val) r.val) = _
-      rw [cellAt_lt t j.isLt, fAt_lt _ _ r.isLt]; exact fAt_lt _ _ k.isLt
-  have tPM : ∀ k : Fin _root_.Flock.Zk.K_PAD, fOf (T.padMu j.val r.val k.val) = (t j).1.2.2.2.2.1 r k :=
-    fun k => by
-      show fOf (fAt 0 (fun r => fAt 0 ((cellAt t j.val).1.2.2.2.2.1 r) k.val) r.val) = _
-      rw [cellAt_lt t j.isLt, fAt_lt _ _ r.isLt]; exact fAt_lt _ _ k.isLt
-  have hsz : (pd.h ++ pd.padH).size = (tabOf P z).z.nE + 4 + (tabOf P z).z.nPad := by
-    rw [Array.size_append, hhs, hpH, hlen]; rfl
-  have hszm : (pd.mu ++ pd.padMu).size = (tabOf P z).z.nE + 4 + (tabOf P z).z.nPad := by
-    rw [Array.size_append, hms, hpM, hlen]; rfl
-  have hget0 : ∀ k, k < L.len → k ≠ L.hab → k ≠ L.tw → pd.h[k]! = T.h j.val r.val k :=
-    fun k hk h1 h2 => FlockComplete.padsOf_get T _ _ L k hk h1 h2
-  have hget : ∀ k, k < L.len → k ≠ L.hab → k ≠ L.tw → (pd.h ++ pd.padH)[k]! = T.h j.val r.val k :=
-    fun k hk h1 h2 => by rw [FlockComplete.get_append_left _ _ (by rw [hhs]; exact hk), hget0 k hk h1 h2]
-  have hfaE : L.fa < (tabOf P z).z.nE := by omega
-  have hfbE : L.fb < (tabOf P z).z.nE := by omega
-  have hEv : ∀ b : Fin 2, (hEmb hz (.inr b)).val = L.hab + 1 + b.val := fun b => by
-    show (tabOf P z).z.nE + 1 + b.val = _
-    rw [hE]
-  have hf : ∀ i : ZK.PadIdx (tabOf P z).z.nE, fOf (pd.h ++ pd.padH)[Composed.padIdx i]! =
-      Composed.padH (nE := (tabOf P z).z.nE) ⟨L.fa, hfaE⟩ ⟨L.fb, hfbE⟩ (B.2.2.1 r) i := by
-    rintro (k | i)
-    · have hk := k.isLt
-      show fOf (pd.h ++ pd.padH)[k.val]! = (t j).1.2.2.1 r (hEmb hz (.inl k))
-      rw [hget k.val (by omega) (by omega) (by omega)]
-      exact tH (hEmb hz (.inl k))
-    · fin_cases i
-      · show fOf (pd.h ++ pd.padH)[(tabOf P z).z.nE + 1]! = (t j).1.2.2.1 r (hEmb hz (.inr 0))
-        rw [hget ((tabOf P z).z.nE + 1) (by omega) (by omega) (by omega), ← tH, hEv, hE]
-        rfl
-      · show fOf (pd.h ++ pd.padH)[(tabOf P z).z.nE + 2]! = (t j).1.2.2.1 r (hEmb hz (.inr 1))
-        rw [hget ((tabOf P z).z.nE + 2) (by omega) (by omega) (by omega), ← tH, hEv, hE]
-        rfl
-      · show fOf (pd.h ++ pd.padH)[(tabOf P z).z.nE + 0]! =
-          (t j).1.2.2.1 r (hEmb hz (.inl ⟨L.fa, hfaE⟩)) *
-            (t j).1.2.2.1 r (hEmb hz (.inl ⟨L.fb, hfbE⟩))
-        rw [FlockComplete.get_append_left _ _ (by rw [hhs]; omega), show (tabOf P z).z.nE + 0 = L.hab by omega,
-          FlockComplete.padsOf_hab, hget0 L.fa (by omega) (by omega) (by omega),
-          hget0 L.fb (by omega) (by omega) (by omega), fOf_mul, tH ⟨L.fa, by omega⟩, tH ⟨L.fb, by omega⟩]
-        rfl
-      · show fOf (pd.h ++ pd.padH)[(tabOf P z).z.nE + 3]! =
-          (t j).1.2.2.1 r (hEmb hz (.inr 0)) * (t j).1.2.2.1 r (hEmb hz (.inr 1))
-        rw [FlockComplete.get_append_left _ _ (by rw [hhs]; omega), show (tabOf P z).z.nE + 3 = L.tw by omega,
-          FlockComplete.padsOf_tw, hget0 L.tx (by omega) (by omega) (by omega),
-          hget0 L.ty (by omega) (by omega) (by omega), fOf_mul, ← tH, ← tH, hEv, hEv]
-        rfl
-  have hfm : ∀ i : ZK.PadIdx (tabOf P z).z.nE, fOf (pd.mu ++ pd.padMu)[Composed.padIdx i]! = B.2.2.2.2.2.1 r i := by
-    intro i
-    have hi := Composed.padIdx_lt i
-    rw [FlockComplete.get_append_left _ _ (by rw [hms]; omega),
-      show pd.mu[Composed.padIdx i]! = T.mu j.val r.val (Composed.padIdx i) from Composed.Zerocheck.get_map_range _ (by omega)]
-    exact tM (padEmb' hz i)
-  have hg : ∀ k : Fin (tabOf P z).z.nPad, fOf (pd.h ++ pd.padH)[(tabOf P z).z.nE + 4 + k.val]! = B.2.2.2.1 r k := by
-    intro k
-    have hk := k.isLt
-    rw [show (tabOf P z).z.nE + 4 + k.val = pd.h.size + k.val by rw [hhs, hlen],
-      FlockComplete.get_append_right _ _ (by rw [hpH]; exact hk),
-      show pd.padH[k.val]! = T.padH j.val r.val k.val from Composed.Zerocheck.get_map_range _ hk]
-    exact tPH ⟨k.val, hk⟩
-  have hgm : ∀ k : Fin (tabOf P z).z.nPad,
-      fOf (pd.mu ++ pd.padMu)[(tabOf P z).z.nE + 4 + k.val]! = B.2.2.2.2.1 r k := by
-    intro k
-    have hk := k.isLt
-    rw [show (tabOf P z).z.nE + 4 + k.val = pd.mu.size + k.val by rw [hms, hlen],
-      FlockComplete.get_append_right _ _ (by rw [hpM]; exact hk),
-      show pd.padMu[k.val]! = T.padMu j.val r.val k.val from Composed.Zerocheck.get_map_range _ hk]
-    exact tPM ⟨k.val, hk⟩
-  exact ⟨hlen, hsz, hszm, hf, hfm, hg, hgm⟩
-
 /-- **A `--zk` table's rep `r` pads column and salt at tree position `p`**, read from cell `j`: the codes of `h ‖ pad_h`
 and `μ ‖ pad_μ` at `X = p + 1` and the tape's pads salt `p` fitted to 192 bytes (`exeOf_pads`' leaf's parts), at every
 coin vector. -/
@@ -338,17 +219,27 @@ theorem padsColumn_any (P : Composed.LigProver) {st : _root_.Flock.Stmt} (z : Zk
             (_root_.Flock.Zk.PadLayout.new st.m st.c.kLog z.sch.k0)).padMu) p.val) ∧
       ZkView.saltBytes ((cellRead P z (t j)).2.1 (.inr (.inl (r, p)))) =
         FlockComplete.fitBytes 192 (({ exeTape t with mask := μ } : FlockComplete.TapeZk).innerSalt j.val r.val p.val) := by
-  obtain ⟨hlen, hsz, hszm, hf, hfm, hg, hgm⟩ := pads_any P z t μ j r
+  obtain ⟨hsz, hf, hfm, hg, hgm⟩ := pads_base z t j.isLt r c
   have hz := fits_zkTab P z
-  have hpl : Composed.padLenOf z.table st = (tabOf P z).z.nE + 4 := hlen
+  have hpl : Composed.padLenOf z.table st = (tabOf P z).z.nE + 4 := by
+    show _ = _ - 4 + 4
+    simp only [Composed.padLenOf, _root_.Flock.Zk.PadLayout.len, _root_.Flock.Zk.PadLayout.tw]
+    omega
   set T : FlockComplete.TapeZk := { exeTape t with mask := μ } with hT
   set L := _root_.Flock.Zk.PadLayout.new st.m st.c.kLog z.sch.k0 with hLy
   set B : ZkView.Base (tabOf P z).z (tabOf P z).Hi := (cellRead P z (t j)).1 with hB
   set pd := FlockComplete.padsOf T j.val r.val L with hpd
+  replace hsz : (pd.h ++ pd.padH).size = (tabOf P z).z.nE + 4 + (tabOf P z).z.nPad := hsz
+  have hszm : (pd.mu ++ pd.padMu).size = (tabOf P z).z.nE + 4 + (tabOf P z).z.nPad := by
+    rw [← hsz, Array.size_append, Array.size_append, hpd, FlockComplete.padsOf_size]
+    simp [FlockComplete.padsOf]
   have h1 : (((tabOf P z).T c).colPAt w B r p).1 =
       fOf (_root_.Flock.Zk.codeAt (pd.h ++ pd.padH) p.val) := by
     rw [colPAt_any, ZkExec.fOf_codeAt _ p.val _ hsz]
-    exact Composed.sum_padCode hpl (pd.h ++ pd.padH) (ZkLink.innerPt p.val) _ _ hf hg
+    exact Composed.sum_padCode hpl (pd.h ++ pd.padH) (ZkLink.innerPt p.val) _ _ (fun i => (hf i).trans (by
+      rcases i with k | i
+      · rfl
+      · fin_cases i <;> rfl)) hg
   have h2 : (((tabOf P z).T c).colPAt w B r p).2 =
       fOf (_root_.Flock.Zk.codeAt (pd.mu ++ pd.padMu) p.val) := by
     rw [colPAt_any, ZkExec.fOf_codeAt _ p.val _ hszm]
