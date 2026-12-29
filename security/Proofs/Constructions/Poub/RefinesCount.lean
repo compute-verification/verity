@@ -29,9 +29,6 @@ attribute [local irreducible] closingWords PoUB.words PoUB.verdict PoUB.transcri
 
 variable {c : P2Protocol.Commitment} {n : ℕ} {P : LineProver} {κ : Coins}
 
-/-- The receipts of window `t` of a session: those of the roots it holds. -/
-def received (s : State) (t : ℕ) : ℕ := (lengths s t).toList.sum
-
 /-- The coins `κ` with window `t`'s close `w`. -/
 def Coins.reclose (κ : Coins) (t : ℕ) (w : ByteArray) : Coins := { κ with close := fun u => if u = t then w else κ.close u }
 
@@ -52,40 +49,6 @@ def ManyWrong (c : P2Protocol.Commitment) (n : ℕ) (P : LineProver) (κ : Coins
 
 /-! ## A session the interaction reaches, as a replay -/
 
-theorem replay_of_fold {p : P2Protocol.Params} {e : P2Protocol.Evidence} {x : Session.Params} {s : State}
-    (hr : P2Session.requestOf c.held P2Session.SESSION p.request = .ok x)
-    (hf : (e.log.toList.map (·.op)).foldlM (P2Protocol.step c.held)
-      (P2Session.init c.held x (Array.replicate (2 * x.windows) ByteArray.empty) p.notBeforeNs) = .ok s) :
-    P2Protocol.replay p c e = .ok s := by
-  have key : ∀ (f : ℕ → State → Except String (ForInStep State)),
-      (∀ k x s', P2Protocol.step c.held x e.log[k]!.op = .ok s' → f k x = .ok (.yield s')) →
-      ∀ (m i : ℕ) (s0 : State), i + m = e.log.size →
-        ((e.log.toList.map (·.op)).drop i).foldlM (P2Protocol.step c.held) s0 = .ok s →
-        forIn (List.range' i m) s0 f = .ok s := by
-    intro f hok m
-    induction m with
-    | zero =>
-      intro i s0 hi hf
-      rw [List.drop_eq_nil_of_le (by simp; omega)] at hf
-      cases hf; rfl
-    | succ m ih =>
-      intro i s0 hi hf
-      rw [List.drop_eq_getElem_cons (by simp; omega), List.foldlM_cons] at hf
-      have e1 : (e.log.toList.map (·.op))[i]'(by simp; omega) = e.log[i]!.op := by
-        rw [getElem!_pos _ i (by omega)]; simp
-      rw [e1] at hf
-      rw [List.range'_succ, List.forIn_cons]
-      cases hs : P2Protocol.step c.held s0 e.log[i]!.op with
-      | error w => rw [hs] at hf; cases hf
-      | ok s1 =>
-        rw [hs] at hf
-        rw [hok i s0 s1 hs]
-        exact ih (i + 1) s1 (by omega) hf
-  unfold P2Protocol.replay
-  rw [hr]
-  simp only [bind, Except.bind, pure, Except.pure, Std.Legacy.Range.forIn_eq_forIn_range']
-  rw [key _ (fun k x s' hs => by rw [hs]) _ 0 _ (by simp [Std.Legacy.Range.size]) hf]
-
 /-- The log of an interaction, as evidence no one signed. -/
 def unsigned (x : At) : P2Protocol.Evidence := ⟨(x.log.map fun op => ⟨.empty, op⟩).toArray, ⟨.empty, 0, .empty, .empty⟩⟩
 
@@ -101,7 +64,7 @@ theorem replay_drive {p : P2Protocol.Params} {q : Session.Params}
   obtain rfl := requestOf_ok hr
   obtain ⟨l, hl, hs, -, -⟩ := fold_trace _ _ _ h
   rw [init_log, List.nil_append] at hl
-  refine replay_of_fold hr ?_
+  refine replay_iff.2 ⟨hr, ?_⟩
   have : (unsigned y).log.toList.map (·.op) = l := by simp [unsigned, hl, Function.comp_def]
   rw [this]
   exact hs
@@ -242,7 +205,7 @@ theorem wrong_of_deployed {b : ByteArray} {p : P2Protocol.Params} (decoded : P2P
   obtain ⟨hd, e, out, prof, hk, hver⟩ := ok
   obtain ⟨s, -, -, hs, -, h6, -, -⟩ := relation_of_accept hver
   obtain rfl := replay_kept hd hk hs
-  obtain ⟨q, hr, -⟩ := InGraph.replay_fold hs
+  have hr := (replay_iff.1 hs).1
   have tl := tells (c := c) (n := p.notBeforeNs) (P := P) (extra := extra) hw fits
   have rec_ : PoUB.receiptsOf (schemeOf c width) (session c) (strategyOf c p.notBeforeNs P extra width) v t =
       received x.state t := by
@@ -412,23 +375,6 @@ theorem fits_all (held : P2Session.Held) (n : ℕ) (P : LineProver) (extra : ℕ
     exact (coined_of_mem hv).close)
   exact ⟨width, hw, fun v m => fits _ (List.mem_map_of_mem m)⟩
 
-/-- **The count, one value of the challenges' unread halves at a time.** COUNT over the library's coins, any one deployed
-prover: `deployed_headline` at the prover it induces. -/
-theorem count_words {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
-    (P : LineProver) (extra : ℕ → ByteArray) :
-    Verity.hits (Common.vectors coinLists) (fun v => ∃ x, Accepts p c P (coinsOfWords extra (PoUB.coinsOf v)) x ∧
-      ManyWrong c p.notBeforeNs P (coinsOfWords extra (PoUB.coinsOf v)) x.state 271 10000) * 2 ^ 40 ≤
-        (Common.vectors coinLists).length := by
-  obtain ⟨width, hw, fits⟩ := fits_all c.held p.notBeforeNs P extra
-  refine (Nat.mul_le_mul_right _ (Verity.hits.mono_mem _ fun v m h => ?_)).trans
-    (deployed_headline c width (strategyOf c p.notBeforeNs P extra width) coinLists rfl lists_closing)
-  obtain ⟨x, ok, many⟩ := h
-  obtain ⟨yes, each⟩ := wrong_of_deployed decoded hw ((mem_vectors_iff _ _).1 m).1 lists_closing (coined_of_mem m)
-    (fits v m) (fun t lt w hw => fits _ (mem_set m lt hw)) ok
-  refine ⟨yes, ?_⟩
-  rw [show (session c).windows = 6 from rfl, List.map_congr_left fun t m => (each t (List.mem_range.1 m)).1]
-  exact lt_of_lt_of_le many (Nat.mul_le_mul_left _ (List.sum_le_sum fun t m => (each t (List.mem_range.1 m)).2))
-
 /-- **The attester's coins**: six challenges of 64 bytes, and six closes of `COIN` = 32,832 bytes. -/
 abbrev CoinString := (Fin 6 → Fin 64 → Fin 256) × (Fin 6 → Fin COIN → Fin 256)
 
@@ -449,20 +395,11 @@ theorem answered_congr {κ' : Coins} (h : κ.Agree 6 6 κ') {t u : ℕ} (lt : t 
   · rintro ⟨w, hw, y, hy, rest⟩; exact ⟨w, hw, y, (e w).symm.trans hy, rest⟩
   · rintro ⟨w, hw, y, hy, rest⟩; exact ⟨w, hw, y, (e w).trans hy, rest⟩
 
-theorem cheats_congr {p : P2Protocol.Params} {κ' : Coins} (h : κ.Agree 6 6 κ') {a b : ℕ} :
-    Cheats p c P a b κ ↔ Cheats p c P a b κ' := by
-  have hd : drive c.held p.notBeforeNs P κ order = drive c.held p.notBeforeNs P κ' order := order_blind h
-  have hm : ∀ s, ManyWrong c p.notBeforeNs P κ s a b ↔ ManyWrong c p.notBeforeNs P κ' s a b := by
-    intro s
-    have : (List.range 6).map (unanswered c p.notBeforeNs P κ s) = (List.range 6).map (unanswered c p.notBeforeNs P κ' s) :=
-      List.map_congr_left fun t m => congrArg (Verity.hits _)
-        (funext fun u => propext (not_congr (answered_congr h (List.mem_range.1 m))))
-    unfold ManyWrong
-    rw [this]
-  unfold Cheats Accepts
-  constructor
-  · rintro ⟨x, ⟨h1, h2⟩, h3⟩; exact ⟨x, ⟨hd.symm.trans h1, h2⟩, (hm _).1 h3⟩
-  · rintro ⟨x, ⟨h1, h2⟩, h3⟩; exact ⟨x, ⟨hd.trans h1, h2⟩, (hm _).2 h3⟩
+/-- A bound on the strings an event holds at is one on any event within it. -/
+theorem count_mono {Q Q' : CoinString → Prop} [DecidablePred Q] [DecidablePred Q'] (h : ∀ κ, Q κ → Q' κ) {den : ℕ}
+    (bound : (Finset.univ.filter Q').card * den ≤ Fintype.card CoinString) :
+    (Finset.univ.filter Q).card * den ≤ Fintype.card CoinString :=
+  (Nat.mul_le_mul_right _ (Finset.card_le_card (Finset.monotone_filter_right _ fun κ _ => h κ))).trans bound
 
 /-- The halves of the coins: each challenge's first 32 bytes with every close, and the challenges' other halves. -/
 abbrev Read := (Fin 6 → Fin 32 → Fin 256) × (Fin 6 → Fin COIN → Fin 256)
@@ -533,20 +470,8 @@ theorem challengeWord_inj : Function.Injective challengeWord := by
 
 theorem wordsOfRead_inj : Function.Injective wordsOfRead := by
   intro y y' h
-  dsimp only [wordsOfRead] at h
-  obtain ⟨a0, h⟩ := List.cons_eq_cons.1 h
-  obtain ⟨a1, h⟩ := List.cons_eq_cons.1 h
-  obtain ⟨z0, h⟩ := List.cons_eq_cons.1 h
-  obtain ⟨a2, h⟩ := List.cons_eq_cons.1 h
-  obtain ⟨z1, h⟩ := List.cons_eq_cons.1 h
-  obtain ⟨a3, h⟩ := List.cons_eq_cons.1 h
-  obtain ⟨z2, h⟩ := List.cons_eq_cons.1 h
-  obtain ⟨a4, h⟩ := List.cons_eq_cons.1 h
-  obtain ⟨z3, h⟩ := List.cons_eq_cons.1 h
-  obtain ⟨a5, h⟩ := List.cons_eq_cons.1 h
-  obtain ⟨z4, h⟩ := List.cons_eq_cons.1 h
-  obtain ⟨-, h⟩ := List.cons_eq_cons.1 h
-  obtain ⟨z5, -⟩ := List.cons_eq_cons.1 h
+  simp only [wordsOfRead, List.cons.injEq] at h
+  obtain ⟨a0, a1, z0, a2, z1, a3, z2, a4, z3, a5, z4, -, z5, -⟩ := h
   refine Prod.ext (funext fun t => ?_) (funext fun t => ?_)
   · fin_cases t
     exacts [challengeWord_inj a0, challengeWord_inj a1, challengeWord_inj a2, challengeWord_inj a3,
@@ -603,17 +528,6 @@ theorem count_strings (Q : Coins → Prop) (congr : ∀ κ κ' : Coins, κ.Agree
   calc _ ≤ ∑ _z : Unread, Fintype.card Read := Finset.sum_le_sum fun z _ => fiber z
     _ = _ := by rw [Finset.sum_const_nat (fun _ _ => rfl), Finset.card_univ]
 
-open Classical in
-/-- **The deployed point, for any deployed prover.** COUNT over the attester's coins, every string of six 64-byte
-challenges and six closes, for any one prover: a function from the lines it has been sent to its next line, and to when
-it sends it. The strings on which the deployed check accepts the interaction's log, while more than 2.71% of the
-session's receipts are unanswered, are at most `2^-40` of all, once for the six windows. Its one hypothesis is of the
-input: the commitment is one the verifier decoded. -/
-theorem deployed_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
-    (P : LineProver) :
-    (Finset.univ.filter fun κ : CoinString => Cheats p c P 271 10000 κ.coins).card * 2 ^ 40 ≤ Fintype.card CoinString :=
-  count_strings _ (fun _ _ h => cheats_congr h) _ fun extra => count_words decoded p P extra
-
 /-! ## The evidence the prover relays -/
 
 /-- **The attester signs its own log**: every close it signed under `pk` is over decoded lines, which are the requests of
@@ -629,26 +543,5 @@ theorem kept_of_close {p : P2Protocol.Params} {S : Closes} (hS : Signs p c P κ 
   obtain ⟨-, x, hx, hops⟩ := hS _ y hy
   have hk : Kept e x := ops.trans hops
   exact ⟨x, ⟨hx, e, out, prof, hk, ok⟩, hk⟩
-
-set_option linter.constructorNameAsVariable false in
-open Classical in
-/-- **The deployed point on the evidence the prover relays.** COUNT over the attester's coins, for any one prover and any
-evidence `e κ` it relays: the strings on which the deployed check accepts it, its close is not broken, and more than
-2.71% of the receipts of the session it replays to are unanswered, are at most `2^-40` of all. `Signs`: the attester's
-device signs its own log and nothing else under the session's key. -/
-theorem relayed_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
-    (P : LineProver) (e : CoinString → P2Protocol.Evidence) (S : CoinString → Closes)
-    (hd : ∀ κ, Verity.Constructions.Poub.Decoded (e κ).log) (hS : ∀ κ : CoinString, Signs p c P κ.coins (S κ)) :
-    (Finset.univ.filter fun κ : CoinString => (∃ out prof, verify p c (e κ) = .accept out prof) ∧
-      ¬ CloseBreak p c (S κ) (e κ) ∧ ∃ s, P2Protocol.replay p c (e κ) = .ok s ∧
-        ManyWrong c p.notBeforeNs P κ.coins s 271 10000).card * 2 ^ 40 ≤ Fintype.card CoinString := by
-  refine le_trans (Nat.mul_le_mul_right _ (Finset.card_le_card fun κ h => ?_)) (deployed_point decoded p P)
-  rw [Finset.mem_filter] at h ⊢
-  refine ⟨@Finset.mem_univ _ _ κ, ?_⟩
-  obtain ⟨-, h⟩ := h
-  obtain ⟨⟨out, prof, ok⟩, hb, s, hs, many⟩ := h
-  obtain ⟨x, acc, hk⟩ := kept_of_close (hS κ) (hd κ) ok hb
-  obtain rfl := replay_kept acc.1 hk hs
-  exact ⟨x, acc, many⟩
 
 end Verity.Constructions.Poub.Library
