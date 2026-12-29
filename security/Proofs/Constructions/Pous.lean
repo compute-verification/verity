@@ -20,7 +20,8 @@ what reads the deployed checks:
 What the deployed check does not establish:
 
 * `not_indexCoin`: that the recorded indices are the drawn ones is false of the certified honest witness, which meets
-  every premise of `storage`; `zeroAudit_indexCoin`, `zeroAudit_accepts`: it holds with an accept at a degenerate audit.
+  every premise of `storage` but its conjecture; `zeroAudit_indexCoin`, `zeroAudit_accepts`: it holds with an accept at a
+  degenerate audit. Both on `PrimeP16448`, a `Prop` still to be proved, or the certified play holds a collision.
 * `setup_record_not_session`: a setup record's signed message is no session's, or SHA-512 has a collision, so a key that
   also signs setup records adds no forgery.
 * `certify_deployed`: the state bound is published with nothing of the chip or the side channels subtracted.

@@ -7,7 +7,8 @@ import Proofs.Constructions.Policy.Graph
 The protocol, its headline and its hypotheses are stated in `experimental/constructions/Policy.lean`. This folder holds
 what reads the deployed check (`InferenceOnlyVerifier.Protocol.check`):
 
-* `Refines.lean` (a root of its own): the deployed check accepts exactly when the library's does (`refines_iff`), and an
+* `Refines.lean` (a root of its own): the deployed check accepts exactly when the library's does (`refines_iff`, on a case in
+  its form that carries the auditor's limits), and an
   accepted run of the graph on the deployed bytes gives the library's check (`play_refines`).
 * What it reads: `Relation`, `Verifier`, `Sound` and `Complete`, the deployed accept as a statement on a registered
   circuit; `Graph`, the deployed check as Core's `Rounds.policyCheck`. `evaluate_describe`: the described circuit computes

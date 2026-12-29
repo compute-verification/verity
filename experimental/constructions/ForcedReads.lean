@@ -66,13 +66,16 @@ encoding first: with it last, one word gives a block's encoding under every key 
     the sample, error (1 − (e+1)/R)^t·(1 + R^t/coins) a pass;
   - primitive idealized, the codec: a uniform permutation per key; decode calls answered with data
     are of at most Y pairs in use (`decodable`, `opened`), others by `away`; error (R+1)·(Y+1)·2^-s;
-  - primitive idealized, H: a random function; error R/D + R·P·(2^a + R)/Z a pass;
+  - primitive idealized, H: a random function; error R/D + R·P·(2^a + R)/Z a pass. A call at an earlier pass's seed
+    is answered by a function fixed outside the count, not by the run's H;
   - break returned; bounded by the finder's success κ: the executions on which `findBreak` returns a
     collision of the commitment opened (`findPassBreak` at a pass, `findOpeningBreak` at two openings of a read,
     `same_data_or_collision`), as a `Common.Collision`. Nothing bounds κ yet for a concrete commitment.
     `headline_unbroken` is the count on the other executions, with no κ.
-- `headline_charged` (`Charged.lean`), the same COUNT for a device that also calls H at earlier passes' seeds: each such
-  call is charged as a load, and answered by the run's H (`charged_answers`).
+- `headline_charged` (`Charged.lean`), the same bound for a device that also calls H at earlier passes' seeds: each such
+  call is charged as a load, and answered by the run's H (`charged_answers`). It is not stated under the resealing
+  rules: in place of the schedule and `hard` it takes, of any credit and family of memories, that the family is whole on
+  the credited pairs (`whole`) and that a credited pair's data does not vary over it (`fixed`, `timed`).
 - ONE execution: what a decode call returns in the count is the data the verifier's codec carries to that word, when
   each pass's writer is the run's and no block is re-keyed before it is written (`writers_agree`).
 - COMPLETENESS (`complete`), ONE execution, every size: the honest prover, which loads each block
@@ -87,10 +90,10 @@ encoding first: with it last, one word gives a block's encoding under every key 
 
 `point`, a COUNT, `headline_rules`' value over every memory: P ≤ 2^64 passes, R ≤ 3·2^20 reads of K-bit
 blocks (96 GiB at K = 2^18 bits), digests and seeds of 256 bits, t = 4096·128 reads sampled, under 2^40
-steps and at most 2^19 pairs in `opens` a pass, e = 767, s = 170: a share at most P·2^-126 of
+steps and at most 2^19 pairs in `opens` a pass, a sample coin of at least R^t values, e = 767, s = 170: a share at most P·2^-126 of
 executions, and κ more. `point_bits`, ONE execution off that share: the bits a pass does not load are at most
-`space` + 3.05% of memory, at an encode of 4.5 s, a pass of 67 ms and a re-key period of 18 s (11% at
-32 s, `codec_32_seconds_bits`); `figure_3_05`, `figure_11` say it in a reader's units, each a value of
+`space` + 3.05% of memory, at an encode of 4.5 s, a pass of 67 ms, a re-key period of 18 s and a quarter of memory
+rewritten every 5 minutes (11% at an encode of 32 s, `codec_32_seconds_bits`; no codec with a 4.5 s encode exists); `figure_3_05`, `figure_11` say it in a reader's units, each a value of
 `point`. The re-key period P is at least E/g, E an encode of all memory at full compute and g the share of compute that
 re-keys (`keys_expire_needs_period`). At g = 1/4, a pass of 67 ms and a quarter of memory rewritten every L, the memory
 encoded again or not yet credited is under 1.35% (E = 10 s, L = 25 minutes), 3.05% (4.5 s, 5 minutes) and 16.5% (0.8 s,
