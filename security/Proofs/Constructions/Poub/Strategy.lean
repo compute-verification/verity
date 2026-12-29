@@ -17,48 +17,17 @@ open Rounds Rounds.Execution
 open _root_.Poub _root_.Poub.Session Properties.Poub ResourceAccounting.Remote.Sample
   ResourceAccounting.SecurityProofs.Remote.RawSample
 
-/-- **One prover.** `roots` is its receipt on a seed, `openings` its opening on a seed and the closing coins. -/
+/-- **One prover.** `roots` is its receipt on a seed, `openings` its opening on a seed and the closing coins. Not Core's
+`Strategy`: these are the two replies of one that the case reads (`Prover.ofStrategy`). -/
 structure Prover where
   roots : Message → Option Message
   openings : Message → Message → Option Message
-
-/-- The replies Core's interpreter reads, for the seed and the coins the attester holds: the roots at the prover's first
-turn, the openings at every later one. -/
-def Prover.answers (σ : Prover) {I : Inputs} (prover : Party) (input : Nat → Provider I Id) (seed coins : Message) :
-    Answers I :=
-  ⟨prover, input, fun j => if j = 0 then σ.roots seed else σ.openings seed coins⟩
 
 /-- **The case of a prover** at a seed and coins: its messages, decoded, under the attester's measurement `z`. -/
 def Prover.caseOf (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
     (seed coins : Message) : P2Protocol.Evidence :=
   evidenceOf p c ((B.challenges seed).getD []) ((B.roots ((σ.roots seed).getD [])).getD []) ((B.coins coins).getD [])
     ((B.openings ((σ.openings seed coins).getD [])).getD []) z
-
-/-- An accepted run of the graph against a prover is its case at the attester's seed and coins, accepted by the deployed
-check, where the log numbers the prover's turns as the interpreter does (`ordered`). -/
-theorem Prover.accepted {I : Inputs} {X : Type} (σ : Prover) {B : Boundary} {p : P2Protocol.Params}
-    {c : P2Protocol.Commitment} {a v : Party} {witness : I "prover" X} {seedIn : I a Message × Nat}
-    {sampleIn : I a Message} {measurement : I a Measurement} {receipt : X → Message → Option Message}
-    {opening : X → Message → Message → Option Message} {input : Nat → Provider I Id} {seed coins : Message}
-    (ha : a ≠ "prover") (hv : v ≠ "prover") (hs : ∀ j, input j seedIn.1 = some seed)
-    (hc : ∀ j, input j sampleIn = some coins) {d : Message} {h : Log} {out : Unit → Option Message}
-    (ran : Played (σ.answers "prover" input seed coins)
-      (p2 B (fun _ => some (p, c)) "prover" a v witness seedIn sampleIn measurement receipt opening)
-      (fun _ => some d) h out) (yes : out () = some [true])
-    (ordered : ∀ (t : Transcript) (i : Fin 6 → ℕ), h = t.log "prover" a v i → i 1 = 0 ∧ i 3 ≠ 0) :
-    ∃ z, (∃ j, input j measurement = some z) ∧ ∃ out prof, verify p c (σ.caseOf B p c z seed coins) = .accept out prof := by
-  obtain ⟨t, i, z, dc, ch, rs, cs, os, -, hh, h0, h1, h2, h3, h4, hd, hch, hrs, hcs, hos, ok⟩ :=
-    p2_accepted (ans := σ.answers "prover" input seed coins) rfl ha hv ran yes
-  obtain ⟨o1, o3⟩ := ordered t i hh
-  cases hd
-  have es : t.seed = seed := Option.some.inj (h0.symm.trans (hs _))
-  have ec : t.position = coins := Option.some.inj (h2.symm.trans (hc _))
-  have er : σ.roots seed = some t.receipt := by simpa [Prover.answers, o1, es] using h1
-  have eo : σ.openings seed coins = some t.opening := by simpa [Prover.answers, o3, es, ec] using h3
-  refine ⟨z, ⟨_, h4⟩, ?_⟩
-  rw [es] at hch
-  rw [ec] at hcs
-  simpa [Prover.caseOf, hch, er, hrs, hcs, eo, hos] using ok
 
 /-! ## What the closing coins can't change -/
 
@@ -75,24 +44,12 @@ theorem Keeps.refl (s : State) : Keeps s s := ⟨rfl, fun _ => rfl⟩
 theorem Keeps.trans {a b c : State} (h : Keeps a b) (k : Keeps b c) : Keeps a c :=
   ⟨k.1.trans h.1, fun u => (k.2 u).trans (h.2 u)⟩
 
-theorem fields_modify (ws : Array Win) (u : Nat) (f : Win → Win) (hf : ∀ w, fields (f w) = fields w) (t : Nat) :
-    fields (ws.modify u f)[t]! = fields ws[t]! := by
-  rw [get!_modify]
-  split
-  · exact hf _
-  · rfl
-
 theorem keeps_modify (s : State) (u : Nat) (f : Win → Win) (hf : ∀ w, fields (f w) = fields w) :
     Keeps s { s with windows := s.windows.modify u f } :=
-  ⟨rfl, fields_modify _ _ _ hf⟩
+  ⟨rfl, fun _ => read_modify fields _ _ _ _ hf⟩
 
-theorem keeps_fail (s : State) (t : Nat) (f : Failure) (a : Option (Nat × Nat)) : Keeps s (s.fail t f a).2 := by
-  unfold State.fail
-  refine ⟨rfl, fun u => ?_⟩
-  dsimp only
-  split
-  · rw [get!_modify]; split <;> rfl
-  · rfl
+theorem keeps_fail (s : State) (t : Nat) (f : Failure) (a : Option (Nat × Nat)) : Keeps s (s.fail t f a).2 :=
+  ⟨rfl, read_fail fields (fun _ _ => rfl) s t f a⟩
 
 theorem keeps_close {s s' : State} {t : Int} {now : Nat} {r : Result} (h : Session.close s t now = .ok (r, s')) :
     Keeps s s' := by
