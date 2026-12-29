@@ -175,7 +175,7 @@ theorem emits_compile {A B : Type} (g : Interaction I p v A B) :
         refine ⟨Z, lift ∘ Sum.inl, refs, hist, body', x', seg, eq', step.trans run, ?_, ?_, ?_⟩
         · rw [← Function.comp_assoc, keep]; rfl
         · simpa [Function.comp_def, results] using grown
-        · simp [Function.comp_def] at turns; exact turns
+        · exact turns
       | reply w req f =>
         obtain ⟨next, made, same⟩ := bind_ok eq
         cases same
@@ -230,7 +230,7 @@ theorem emits_compile {A B : Type} (g : Interaction I p v A B) :
       refine ⟨Z, lift ∘ Sum.inl, refs, hist, body', x', seg, eq', step.trans run, ?_, ?_, ?_⟩
       · rw [← Function.comp_assoc, keep]; rfl
       · simpa [Function.comp_def] using grown
-      · simp [Function.comp_def] at turns; exact turns
+      · exact turns
   | cond b yes no rest ht he ih =>
     intro R X env act history done body eq x h
     simp only [compile] at eq

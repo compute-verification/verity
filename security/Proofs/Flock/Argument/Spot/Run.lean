@@ -74,7 +74,7 @@ theorem Turns.present {a : Answers I} (ne : p ≠ v) : ∀ {ks : List (Kind I v)
 /-- **A reached turn of the prover holds `τ`'s reply** to what the log delivered to it before, with this turn's
 arguments last, in Core's run of the table `τ` induces. -/
 theorem obeyed_prefix {X Y : Type} (τ : Strategy) (p : Party) (input : Nat → Provider I Id)
-    (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) {h : Log} {i : Nat} {xs : List Message}
+    (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) {h : Log} {i : Nat} {xs : List Message}
     {y : Option Message}
     (inside : h ++ [.turn i p (some xs) y] <+: ((play (τ.answers p input g x) g x).run []).2) :
     y = τ (delivered p h ++ [xs]) := by

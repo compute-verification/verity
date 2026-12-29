@@ -196,23 +196,8 @@ theorem reserves_enabled {s capacity : Nat} {J : Type} (use : Option (Fin capaci
     ∃ out, Reserves (fold input (Move.enabled capacity use initial items body idle) x) active k out
       ((List.finRange capacity).flatMap fun i => E i fun xs =>
         (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) := by
-  have copy : ∀ (i : Fin capacity) (c : Fin s → Wire) (k : Nat), ∃ out,
-      Reserves (fold input
-          (Dataflow.cond (.inr (.inl ())) ((body i).rewire (Sum.map id Sum.inr))
-            (.letOp (.action (n := 0) (.compute fun _ => idle)) Fin.elim0 <|
-              .ret (Fin.addCases (fun i => .inl (.inl i)) (fun _ => .inr ())))
-            (.ret (O := Fin s ⊕ Unit) fun y => .inr (Sum.elim Fin.castSucc (fun _ => Fin.last s) y)))
-          (Sum.elim c fun a : Unit ⊕ J => Sum.elim (fun _ => x (use (some i))) (fun j => x (items i j)) a))
-        (fun xs => active xs && x (use none) xs == [true]) k out
-        (E i fun xs => (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) := by
-    intro i c k
-    obtain ⟨o, h⟩ := each i
-      ((Sum.elim c fun a : Unit ⊕ J => Sum.elim (fun _ => x (use (some i))) (fun j => x (items i j)) a) ∘
-        Sum.map id Sum.inr)
-      (fun xs => (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) k
-    exact ⟨_, Reserves.of_eq (reserves_cond input (reserves_rewire input h)
-      (reserves_action input (reserves_compute input _ _) (reserves_ret input _ _)) (reserves_ret input _ _))
-      (by simp)⟩
+  let wires : Fin s ⊕ (Fin capacity × (Unit ⊕ J)) → X :=
+    Sum.elim initial fun (i, j) => Sum.elim (fun _ => use (some i)) (items i) j
   obtain ⟨o, h⟩ := reserves_loop (I := I) (p := p) (v := v) (X := Fin s ⊕ (Fin capacity × (Unit ⊕ J))) input
     (active := fun xs => active xs && x (use none) xs == [true])
     (body := fun i : Fin capacity =>
@@ -226,7 +211,7 @@ theorem reserves_enabled {s capacity : Nat} {J : Type} (use : Option (Fin capaci
       obtain ⟨o, h⟩ := each i ((Sum.elim c fun a => x (wires (.inr (i, a)))) ∘ Sum.map id Sum.inr)
         (fun xs => (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) k
       exact ⟨_, Reserves.of_eq (reserves_cond input (reserves_rewire input h)
-        (reserves_apply input (reserves_compute input _ _) (reserves_ret input _ _)) (reserves_ret input _ _))
+        (reserves_action input (reserves_compute input _ _) (reserves_ret input _ _)) (reserves_ret input _ _))
         (by simp)⟩)
     (fun value k => ⟨_, reserves_ret input _ _⟩) k
   rw [List.append_nil] at h

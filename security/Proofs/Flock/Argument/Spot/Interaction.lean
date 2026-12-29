@@ -93,7 +93,7 @@ private theorem taken {tag : Option (Ask "verifier" Rounds.Message × Nat)} {wid
 theorem replay_compute (f : (Fin k → Rounds.Message) → Rounds.Message) (args : Fin k → S)
     (x : S → Rounds.Message) :
     replay (I := Ask) (p := "prover") (v := "verifier") (Y := Fin 1)
-      (.apply (.compute f) args (.ret fun _ => .inr ())) x = pure fun _ => f (x ∘ args) := rfl
+      (.letOp (.action (.compute f)) args (.ret fun _ => .inr ())) x = pure fun _ => f (x ∘ args) := rfl
 
 theorem ofFn_wired {i : Nat} (w : Fin (1 + i) → S) (x : S → Rounds.Message) (m : Rounds.Message) :
     List.ofFn ((Sum.elim x fun _ => m) ∘ wired w) = List.ofFn (x ∘ w) ++ [m] :=
@@ -114,9 +114,15 @@ theorem replay_movesWired (widths : Nat → Nat) (check : List Rounds.Message �
   | t :: turns, i, S, w, x, ts, rest, out, h => by
     obtain ⟨m, es, rfl, ran⟩ : ∃ m es, ts = (turnKind i t, m) :: es ∧
         (replay (movesWired widths check (i + 1) (wired w) turns) (Sum.elim x fun _ => m)).run es = some (out, rest) := by
-      cases t <;>
-      · rw [movesWired] at h
-        exact taken (next := fun m => replay (movesWired widths check (i + 1) (wired w) turns) (Sum.elim x fun _ => m)) h
+      cases t with
+      | reply =>
+        simp only [movesWired, replay, Verity.Dataflow.foldActions_action] at h
+        exact taken (width := widths i) (next := fun m =>
+          replay (movesWired widths check (i + 1) (wired w) turns) (Sum.elim x fun _ => m)) h
+      | coins bits =>
+        simp only [movesWired, replay, Verity.Dataflow.foldActions_action] at h
+        exact taken (width := bits) (next := fun m =>
+          replay (movesWired widths check (i + 1) (wired w) turns) (Sum.elim x fun _ => m)) h
     obtain ⟨ms, len, rfl, rfl⟩ := replay_movesWired widths check turns (i + 1) (wired w) _ _ _ _ ran
     exact ⟨m :: ms, congrArg (· + 1) len, rfl, by rw [ofFn_wired, List.append_assoc]; rfl⟩
 

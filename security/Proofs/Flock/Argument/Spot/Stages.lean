@@ -181,8 +181,8 @@ theorem views_spot :
     (fun _ : Fin n => moves widths turns check) [true] (fun _ act => (kindsOf 0 turns).map fun c => (c, act))
     (fun _ y act k => reserves_turns none widths check turns 0 (fun j => j) y act k)
     (fun j xs => xs[j.val]?.getD []) (fun _ => true) (1 + ((stageKinds ss).map fun c => (c, fun _ : List Message => true)).length)
-  refine slots_view _ (Reserves.of_eq (reserves_plug none head (reserves_rewire none (f := Sum.inr)
-    (reserves_plug none copies (reserves_apply none (reserves_compute none _ _) (reserves_ret none _ _))))) ?_)
+  refine slots_view _ (Reserves.of_eq (reserves_comp none head
+    (reserves_comp none copies (reserves_action none (reserves_compute none _ _) (reserves_ret none _ _)))) ?_)
   have scope := scope_stages ss 1
   simp only [List.append_nil, List.length_map]
   unfold leafActive
