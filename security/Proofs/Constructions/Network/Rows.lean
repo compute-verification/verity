@@ -330,19 +330,19 @@ theorem boundary_wire : (∀ ℓ, boundary (wire p) (Fin.castAdd _ ℓ) = (.egre
   · rw [boundary, Fin.addCases_left]; rfl
   · rw [boundary, Fin.addCases_right]; rfl
 
-/-- The attester of the relayed link, with window `w`'s ingress grid beside what `Device` holds. -/
-structure RowsDevice (p : NetworkVerifier.RowsAudit.Params) extends Device (wire p) where
+/-- The attester of the relayed link, with window `w`'s ingress grid beside what `Attester` holds. -/
+structure RowsAttester (p : NetworkVerifier.RowsAudit.Params) extends Attester (wire p) where
   arrived : ℕ → RawGrid
 
 /-- **Assumption: honest on both directions**: each ingress record it signed has the head of the grid that arrived. -/
-structure RowsDevice.Honest (D : RowsDevice p) : Prop where
-  device : D.toDevice.Honest
+structure RowsAttester.Honest (D : RowsAttester p) : Prop where
+  attester : D.toAttester.Honest
   arrivals : ∀ e ∈ D.log, e.session = p.session → e.direction = .ingress → e.link = p.link → ∀ w < p.windows,
     e.window = (w : Int) →
       ∃ par dl, recordHead p.link .ingress w (D.arrived w) e.head.status (gridOf p.schedule false) par dl = .ok e.head
 
 /-- The ingress records of what arrived, each complete. -/
-def RowsDevice.ingress (D : RowsDevice p) : Array BlockGrid := (Array.range p.windows).map fun w => ⟨none, D.arrived w⟩
+def RowsAttester.ingress (D : RowsAttester p) : Array BlockGrid := (Array.range p.windows).map fun w => ⟨none, D.arrived w⟩
 
 /-- The cells the link carries out in bucket `t` when schedule `s` serves `data`. -/
 def bucketCells (p : NetworkVerifier.RowsAudit.Params) (s : Schedule) (data : Array (Array ByteArray)) (t : ℕ) : Array Cell :=
@@ -358,15 +358,15 @@ def renderedRow (p : NetworkVerifier.RowsAudit.Params) (s : Schedule) (data : Ar
 
 /-- **The rows relation**: some lane schedule within the limits is what crossed the link, cell for cell, every status is
 complete, and what arrived is that schedule's ingress. -/
-def RowsRelation (p : NetworkVerifier.RowsAudit.Params) (D : RowsDevice p) : Prop :=
+def RowsRelation (p : NetworkVerifier.RowsAudit.Params) (D : RowsAttester p) : Prop :=
   ∃ s data, LaneSchedule (rowsParams p.schedule) (buckets (wire p)) s data ∧
     (∀ t < buckets (wire p), (bucketCells p s data t).size ≤ (wire p).grid.allocation ∧ ∃ h : t < D.seen.length,
       (∀ ℓ, D.seen[t].rows ℓ = renderedRow p s data t) ∧ ∀ κ, D.seen[t].status κ = NetTiming.Status.complete) ∧
     IngressHeld (rowsParams p.schedule) s.adm D.ingress
 
 /-- The strings the attester and the rows check hash. -/
-def RowsDevice.Hashed (D : RowsDevice p) (c : NetworkVerifier.Records.Commitment) (x : ByteArray) : Prop :=
-  D.toDevice.Hashed (certifiedOf c) ⟨#[]⟩ .empty x ∨ (∃ w < p.windows, TreeString (wire p).grid (D.arrived w) x) ∨
+def RowsAttester.Hashed (D : RowsAttester p) (c : NetworkVerifier.Records.Commitment) (x : ByteArray) : Prop :=
+  D.toAttester.Hashed (certifiedOf c) ⟨#[]⟩ .empty x ∨ (∃ w < p.windows, TreeString (wire p).grid (D.arrived w) x) ∨
     ∃ role ∈ roles p.link, ∃ w < p.windows, ∃ st grid, Published.raw role.1 w st grid ∈ c.records ∧
       (TreeString (gridOf p.schedule (role.1 == "fails")) grid x ∨
         ∃ H, recordHead role.2.1 role.2.2 w grid st (gridOf p.schedule (role.1 == "fails")) p.digest true = .ok H ∧
@@ -374,7 +374,7 @@ def RowsDevice.Hashed (D : RowsDevice p) (c : NetworkVerifier.Records.Commitment
 
 /-- **The rows check is sound**, at an honest attester with unforged signatures; error 0, or a named collision. -/
 theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok : rowsCheck p c () = .accept pub prof)
-    {D : RowsDevice p} (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) :
+    {D : RowsAttester p} (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) :
     RowsRelation p D ∨ Collides (D.Hashed c) (D.Hashed c) := by
   obtain ⟨ing, eg, fa, run, sm, haud⟩ := rows_accepts_iff.mp ⟨pub, prof, ok⟩
   refine or_iff_not_imp_right.mpr fun hc => ?_
@@ -391,7 +391,7 @@ theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok :
     dsimp only at hraw hh hcf
     rw [hn] at hcf
     have hraw := Array.mem_of_getElem? hraw
-    exact ⟨hcf.logged cf (fun _ h => .inl h) honest.device unforged (Array.mem_of_getElem? hcert) hh.2.1 fun H hH x hx =>
+    exact ⟨hcf.logged cf (fun _ h => .inl h) honest.attester unforged (Array.mem_of_getElem? hcert) hh.2.1 fun H hH x hx =>
       .inr (.inr ⟨_, hrole, w, hw, _, _, hraw, .inr ⟨H, by dsimp only; rw [hn]; exact hH, hx⟩⟩),
       fun x hx => .inr (.inr ⟨_, hrole, w, hw, _, _, hraw, .inl (by dsimp only; rw [hn]; exact hx)⟩)⟩
   have inRole : ("requests", p.link, Direction.ingress) ∈ roles p.link ∧ ("responses", p.link, Direction.egress) ∈ roles p.link := by
@@ -400,14 +400,14 @@ theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok :
   have hH : eg.size * (rowsParams p.schedule).window = buckets (wire p) := by rw [hes]; rfl
   rw [hH] at lane hrows
   have arrivals : D.ingress = ing := by
-    refine Array.ext (by simp [RowsDevice.ingress, his]) fun w hw hw' => ?_
+    refine Array.ext (by simp [RowsAttester.ingress, his]) fun w hw hw' => ?_
     have hw : w < p.windows := his ▸ hw'
     obtain ⟨⟨e, he, hs, hd, hl, hwin, hhead⟩, tree⟩ := one inRole.1 rfl hw (hI w hw)
     obtain ⟨par, dl, hrec⟩ := honest.arrivals e he hs hd hl w hw hwin
     obtain ⟨hgg, -⟩ := GridProofs.recordHead_grid_inj cf hrec hhead (fun x hx => .inr (.inl ⟨w, hw, hx⟩)) tree
     obtain ⟨_, _, _, hinF, -⟩ := hin
     have hst := (framesOf_ok hinF w hw').1
-    simp only [RowsDevice.ingress, Array.getElem_map, Array.getElem_range]
+    simp only [RowsAttester.ingress, Array.getElem_map, Array.getElem_range]
     cases hg : ing[w] with
     | mk st g => rw [hg] at hst hgg; dsimp only at hst hgg; rw [hst, hgg]
   refine ⟨sm.schedule, data, lane, fun t ht => ?_, arrivals ▸ hin⟩
@@ -417,7 +417,7 @@ theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok :
   have hi : t % p.schedule.window < p.schedule.window := Nat.mod_lt _ hT
   have hti : t / p.schedule.window * p.schedule.window + t % p.schedule.window = t := by
     rw [Nat.mul_comm]; exact Nat.div_add_mod _ _
-  have hlen : t < D.seen.length := honest.device.length ▸ ht
+  have hlen : t < D.seen.length := honest.attester.length ▸ ht
   have hseen : D.seen[t]? = some D.seen[t] := List.getElem?_eq_getElem hlen
   obtain ⟨⟨e, he, hs, hd, hl, hwin, hhead⟩, tree⟩ := one inRole.2 rfl hw (hE _ hw)
   obtain ⟨⟨e', he', hs', hd', hl', hwin', hhead'⟩, -⟩ := one inRole.1 rfl hw (hI _ hw)
@@ -427,7 +427,7 @@ theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok :
     exact (framesOf_ok hinF _ (his ▸ hw)).1
   have complete : ∀ {κ e}, e ∈ D.log → e.session = p.session → (e.direction, e.link) = boundary (wire p) κ →
       e.window = ((t / p.schedule.window : ℕ) : Int) → e.head.status = none → D.seen[t].status κ = .complete :=
-    fun he hs hb hw' hst => (honest.device.truthful _ he hs _ hb _ hw hw').1 hst _ hi _ (by
+    fun he hs hb hw' hst => (honest.attester.truthful _ he hs _ hb _ hw hw').1 hst _ hi _ (by
       change D.seen[t / p.schedule.window * p.schedule.window + t % p.schedule.window]? = _
       rw [hti]; exact hseen)
   have hq : t / p.schedule.window * (rowsParams p.schedule).window + t % p.schedule.window = t := hti
@@ -442,11 +442,11 @@ theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok :
     rw [Array.size_map] at this
     rw [← hcs', this]
     exact Array.size_filterMap_le.trans hS.le
-  · obtain ⟨-, hgrid⟩ := honest.device.truthful e he hs (Fin.castAdd _ ℓ) (by rw [boundary_wire.1, hd, hl]) _ hw hwin
+  · obtain ⟨-, hgrid⟩ := honest.attester.truthful e he hs (Fin.castAdd _ ℓ) (by rw [boundary_wire.1, hd, hl]) _ hw hwin
     obtain ⟨par, dl, hrec⟩ := hgrid ℓ rfl
     obtain ⟨hgg, -⟩ := GridProofs.recordHead_grid_inj cf hrec hhead (fun x hx => .inl (.inr (.inr ⟨ℓ, _, hw, hx⟩))) tree
     rw [← hgg] at hr
-    simp only [Device.grid, bytesGrid] at hr
+    simp only [Attester.grid, bytesGrid] at hr
     rw [Array.getElem?_map, List.getElem?_toArray, List.getElem?_range (by exact hi), Option.map_some, Option.some.injEq] at hr
     rw [show t / p.schedule.window * (wire p).grid.buckets + t % p.schedule.window = t from hti] at hr
     funext σ
@@ -454,10 +454,10 @@ theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok :
     rw [← henc, ← hr] at hσ
     simp only [Array.getElem?_map, List.getElem?_toArray, List.getElem?_ofFn, σ.2, ↓reduceDIte, Option.map_some,
       Option.some.injEq] at hσ
-    rw [← D.toDevice.row_seen hseen]
+    rw [← D.toAttester.row_seen hseen]
     unfold renderedRow
     rw [← hcs']
-    cases hf : D.toDevice.row ℓ t σ with
+    cases hf : D.toAttester.row ℓ t σ with
     | none =>
       rw [hf] at hσ
       cases hc : cs[σ.1]? with
@@ -470,7 +470,7 @@ theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok :
       | some c =>
         rw [hc] at hσ
         have hσ : NetworkVerifier.Check.bytesOfBits f = c.encode p.schedule.cellBytes := Option.some.inj hσ
-        rw [Option.map_some, cellBits, ← hσ, Bytes.bitsOfBytes_bytesOfBits (by have := honest.device.row_length hf; omega)]
+        rw [Option.map_some, cellBits, ← hσ, Bytes.bitsOfBytes_bytesOfBits (by have := honest.attester.row_length hf; omega)]
   · induction κ using Fin.addCases with
     | left ℓ =>
       exact complete he hs (by rw [boundary_wire.1, hd, hl]) hwin ((GridProofs.recordHead_head hhead).2.2.2.1.trans hst)
@@ -581,7 +581,7 @@ theorem explained {q : NetworkVerifier.Check.Params} {seen : List (Seen q)} (row
   · exact List.getElem?_eq_none (by omega)
 
 /-- **`Relation` holds of an accepted rows run at some opening, read off its traffic**; at none fixed before (`rows_not_relation`). -/
-theorem rows_explained {D : RowsDevice p} (honest : D.Honest) (h : RowsRelation p D) :
+theorem rows_explained {D : RowsAttester p} (honest : D.Honest) (h : RowsRelation p D) :
     ∃ a, EvidenceFits (wire p) a ∧ Relation (wire p) a D.seen := by
   obtain ⟨s, data, -, hrow, -⟩ := h
   have rows : ∀ t < buckets (wire p), ∃ h : t < D.seen.length,
@@ -593,7 +593,7 @@ theorem rows_explained {D : RowsDevice p} (honest : D.Honest) (h : RowsRelation 
     (fun ℓ t ht f hf => ?_) rows
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hf
   obtain ⟨hl, hr, -⟩ := rows t ht
-  refine honest.device.padded _ (List.getElem_mem hl) ℓ ⟨i, lt_of_lt_of_le (by simpa using hi) (hrow t ht).1⟩ _ ?_
+  refine honest.attester.padded _ (List.getElem_mem hl) ℓ ⟨i, lt_of_lt_of_le (by simpa using hi) (hrow t ht).1⟩ _ ?_
   rw [hr]
   exact List.getElem?_eq_getElem hi
 

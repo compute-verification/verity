@@ -23,7 +23,7 @@ Still the prover's choice:
 ## (ii) What acceptance establishes
 
 Three statements, kept apart: the check passed; the bound holds with the codec idealized; the bound
-applies to this implementation and parameter choice.
+applies to this implementation at this point.
 
 * The check passed: `accepted`, `accepts_sound`. ONE execution, any prover. Break returned: at each probe the
   finder `collision` (`Common.HashCollision`) returns the memory's word and the reply, different and of one

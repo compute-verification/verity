@@ -59,7 +59,7 @@ theorem policyCheck_accepted {v : Party} {test : Message → Bool} {a : Answers 
     Bool.false_eq_true, ↓reduceIte] at yes
   exact (List.cons.inj (Option.some.inj yes)).1
 
-/-- **What an accepted execution establishes, against any strategy.** The declaration holds a case the deployed check accepts
+/-- **What an accepted execution establishes, against any prover.** The declaration holds a case the deployed check accepts
 at the verifier's limits; the case declares a registered circuit; and every circuit it declares, with gates of at most `width`
 bits, satisfies the relation at its declared division (`sound`). -/
 theorem play_accepted (σ : Strategy) {B : Boundary} {alpha gamma : Json} {l : Limits}

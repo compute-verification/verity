@@ -1,3 +1,4 @@
+import Proofs.Constructions.Chance
 import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Spot.Chain
 import Proofs.Flock.Argument.Table.Collisions
@@ -375,12 +376,12 @@ theorem accepted_rate {x : Extracted s Q' D' assign commit eval} (single : ∀ w
     (h : x.Bounded harmful ⟨31, 32⟩ trials one two accepted K)
     (harm : harmful (fun b => decide (incorrect D' eval (fun g => some (x.first trials one g)) (s.partition assign).parent b)))
     (runs : 0 < (s.joint trials).length) :
-    (hits (s.joint trials) accepted : ℝ) / (s.joint trials).length ≤
+    Claims.Pr (fun i : Fin (s.joint trials).length => accepted (s.joint trials)[i]) ≤
       31 / 32 + K / (s.joint trials).length +
         Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) /
           (s.joint trials).length := by
   have hn : (0 : ℝ) < (s.joint trials).length := by exact_mod_cast runs
-  rw [div_le_iff₀ hn]
+  rw [← Constructions.Chance.share_eq_pr, div_le_iff₀ hn]
   have := accepted_le single h harm
   have e : (31 / 32 + (K : ℝ) / (s.joint trials).length +
       Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) /

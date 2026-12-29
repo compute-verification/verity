@@ -24,7 +24,7 @@ public import Proofs.Pouw.PearlC.TileSampleGap
 
 namespace Verity.Constructions.Pouw
 
-open _root_.Pouw (pr drawsIn MissBound Ticket)
+open _root_.Pouw (drawsIn MissBound Ticket)
 open PouwVerifier.PearlPlus
 open Properties.Pouw.PearlPlus hiding Cell
 open Finset
@@ -372,7 +372,7 @@ theorem pr_drawn_le (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q
     {τ : Trace} {t : ℕ} {E : Sample passes t → Prop} (h : ∀ c, E c →
       ((epsilon t (drawsIn (badTiles saltOf rootOf H s passes U τ) c) DELTA : ℚ) : ℝ) *
           ∑ u ∈ range (tickets passes).length, (weightsOf (tickets passes) u : ℝ) <
-        ∑ u ∈ badTiles saltOf rootOf H s passes U τ, (weightsOf (tickets passes) u : ℝ)) : pr E ≤ (DELTA : ℝ) := by
+        ∑ u ∈ badTiles saltOf rootOf H s passes U τ, (weightsOf (tickets passes) u : ℝ)) : Claims.Pr E ≤ (DELTA : ℝ) := by
   classical
   exact (_root_.Pouw.pr_mono h).trans (epsilon_missBound t DELTA (by decide) (tickets passes).length
     (weightsOf (tickets passes)) (badTiles saltOf rootOf H s passes U τ) (filter_subset _ _))
@@ -381,7 +381,7 @@ theorem pr_drawn_le (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q
 `1 − share` of its good tiles' multiply-accumulates with probability at most `DELTA`. No assumption on cost. -/
 theorem published_good (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) {passes : List Pass} {U : Workload}
     {τ : Trace} {ref : ℕ → ℕ → TileOpening} (hC : Committed saltOf rootOf s passes U τ ref) (t : ℕ) :
-    pr (fun c : Sample passes t => ∃ n, Ran passes U τ ref c n ∧ ¬ CreditClaim saltOf rootOf H s passes U τ n) ≤
+    Claims.Pr (fun c : Sample passes t => ∃ n, Ran passes U τ ref c n ∧ ¬ CreditClaim saltOf rootOf H s passes U τ n) ≤
       (DELTA : ℝ) := by
   refine pr_drawn_le (U := U) (τ := τ) saltOf rootOf H s fun c hc => ?_
   obtain ⟨n, ⟨i, opener, hrun, hbr⟩, hn⟩ := hc
@@ -446,7 +446,7 @@ theorem published_cost [Fintype Q] [DecidableEq Q] [Fintype R] [Fintype S] (CM :
     (hD : pearlCDomainDev devH100 U.layout) {T : ℝ} (hT : 0 ≤ T) {q : ℕ} (hq : q ≤ 2 ^ 64) {A : Adversary CM}
     (hA : A.Bounded U T q) {passes : (Q → R) → S → List Pass} {ref : (Q → R) → S → ℕ → ℕ → TileOpening}
     (hC : ∀ H s, Committed saltOf rootOf s (passes H s) U (A.trace U H s) (ref H s)) (t : ℕ) :
-    Claims.Ex (fun x : (Q → R) × S => pr fun c : Sample (passes x.1 x.2) t =>
+    Claims.Ex (fun x : (Q → R) × S => Claims.Pr fun c : Sample (passes x.1 x.2) t =>
         ∃ n, Ran (passes x.1 x.2) U (A.trace U x.1 x.2) (ref x.1 x.2) c n ∧ T < n) ≤
       (DELTA : ℝ) + δPearlC q U.layout.N := by
   classical
@@ -501,7 +501,7 @@ def coinStreams (key : ByteArray) (tk : List ((ℕ × ℕ) × ℕ)) (t : ℕ) : 
 is `coinBytesGiveUniformTickets`, proved. -/
 theorem published_good_coins (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) {passes : List Pass}
     {U : Workload} {τ : Trace} {ref : ℕ → ℕ → TileOpening} (hC : Committed saltOf rootOf s passes U τ ref) (t : ℕ) :
-    pr (fun g : Fin t → Fin (sampleBytes (tickets passes)) → Fin 256 => ∃ c : Sample passes t,
+    Claims.Pr (fun g : Fin t → Fin (sampleBytes (tickets passes)) → Fin 256 => ∃ c : Sample passes t,
         (∀ j, FlockSoundness.Randomness.uniformOn (ticketTotal (tickets passes)) (Properties.Spot.bytesOf (g j)) =
           some (finSigmaFinEquiv (c j)).val) ∧ ∃ n, Ran passes U τ ref c n ∧ ¬ CreditClaim saltOf rootOf H s passes U τ n) ≤
       (DELTA : ℝ) :=
@@ -515,7 +515,7 @@ theorem published_cost_coins [Fintype Q] [DecidableEq Q] [Fintype R] [Fintype S]
     {ref : (Q → R) → S → ℕ → ℕ → TileOpening}
     (hC : ∀ H s, Committed saltOf rootOf s (passes H s) U (A.trace U H s) (ref H s)) (t : ℕ) :
     Claims.Ex (fun x : (Q → R) × S =>
-        pr fun g : Fin t → Fin (sampleBytes (tickets (passes x.1 x.2))) → Fin 256 => ∃ c : Sample (passes x.1 x.2) t,
+        Claims.Pr fun g : Fin t → Fin (sampleBytes (tickets (passes x.1 x.2))) → Fin 256 => ∃ c : Sample (passes x.1 x.2) t,
           (∀ j, FlockSoundness.Randomness.uniformOn (ticketTotal (tickets (passes x.1 x.2)))
             (Properties.Spot.bytesOf (g j)) = some (finSigmaFinEquiv (c j)).val) ∧
           ∃ n, Ran (passes x.1 x.2) U (A.trace U x.1 x.2) (ref x.1 x.2) c n ∧ T < n) ≤
