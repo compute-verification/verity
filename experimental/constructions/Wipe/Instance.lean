@@ -27,7 +27,7 @@ def h200 : Params :=
     verifier read. A server had one of at least 2^(39,068,035,213 + e) prior contents (the first term is
     3.2% of its 1.2 terabits): the runs accepted that keep it are at most the share
     2^-128 + (ε_labels + ε_reads)/den of the runs, and κ, the finder's success. COUNT. -/
-theorem h200_point {Z K : Type} (V : Device Z K) (S : Scheme) (session : Message) (zs : List Z) (unique : zs.Nodup)
+theorem point {Z K : Type} (V : Device Z K) (S : Scheme) (session : Message) (zs : List Z) (unique : zs.Nodup)
     (secrets coins : List Message) (shaped : S.Shaped h200 secrets coins) (d : (Z × Message) × Message → Attesters)
     (fits : V.Fits h200)
     (count : ∀ w ∈ product (product zs secrets) coins,

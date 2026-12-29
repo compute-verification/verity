@@ -65,9 +65,9 @@ Still the prover's choice:
   (`drawn_errors`). Derived from short keys, neither is known here: a pseudorandom function's assumption
   bounds each only for a server cheap enough to run inside the test, and the statistical distance is
   then near 1, so it bounds nothing. A server here is any functions, of any cost.
-* `h200_point`, COUNT: an H200 filled whole publishes 39,068,035,213 + e. The headline's hypotheses hold
+* `point`, COUNT: an H200 filled whole publishes 39,068,035,213 + e. The headline's hypotheses hold
   together with an accepted run, both errors and κ 0, at that size for every e below 2^64
-  (`h200_satisfiable`), and at ratio 2 on 640 bits (`satisfiable`).
+  (`point_satisfiable`), and at ratio 2 on 640 bits (`satisfiable`).
 * `Honest.lean`, `Instance.lean`, by evaluation: honest runs, refused ones, and the finder on a forging run.
 
 The deployed accept (`counted := false`) certifies no bound on what survives: it publishes every declared

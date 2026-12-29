@@ -3,7 +3,7 @@ import constructions.Wipe.Instance
 /-! The hypotheses of `headline` hold together with a run it counts, at every counted parameters whose accept
     certifies (`satisfiable_at`): both primitives drawn, so both errors 0, a server that holds the fill
     whole, and no forgery in any run, so κ = 0. By proof, at no size by evaluation: at ratio 2, where the bound published is below the declared
-    memory (`satisfiable`), and at an H200 filled whole (`h200_satisfiable`). -/
+    memory (`satisfiable`), and at an H200 filled whole (`point_satisfiable`). -/
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution Constructions.Common
@@ -135,7 +135,7 @@ theorem satisfiable : Satisfied small 3 ∧ threshold small + 3 < memoryBits sma
   ⟨satisfiable_at small small_certifies 3 (by decide),by decide⟩
 
 /-- **They hold together at an H200 filled whole**, with an accepted run, at every count below 2^64. -/
-theorem h200_satisfiable (e : Nat) (below : e < 2^64) : Satisfied h200 e :=
+theorem point_satisfiable (e : Nat) (below : e < 2^64) : Satisfied h200 e :=
   satisfiable_at h200 h200_certifies e below
 
 end Constructions.Wipe

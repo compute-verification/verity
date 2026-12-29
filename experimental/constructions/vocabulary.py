@@ -95,6 +95,8 @@ GLOSSARY = [
     Row("that the honest run is accepted, proved", "complete",
         code=r"\b(?:theorem|def) (?:Toy\.)?(?:[hH]onestRunAccepted|honest_accepted)\b", trees=(LIBRARIES,)),
     Row("that the headline's hypotheses hold together", "satisfiable", code=r"\btheorem rules_hold\b", trees=(LIBRARIES,)),
+    Row("the headline at a concrete choice of parameters", "point", code=r"\btheorem h200_(?:point|satisfiable)\b",
+        trees=(LIBRARIES,)),
     Row("the outcomes, messages or challenges of a run", "set, sequence, distribution",
         prose=r"\blists? of (?:challenges|messages|blocks|stages|provers|runs)\b"),
 ]
