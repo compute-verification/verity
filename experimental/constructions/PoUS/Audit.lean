@@ -1,51 +1,18 @@
 import constructions.PoUS.Count
+import constructions.Common.Count
 
 /-! The count over an audit: k probes, each at a fresh address, against a device that may retain
     something new before each. A memory is high after the addresses `pre` when the device there answers
     all but e addresses. `Count.lean` bounds those; any other passes each probe on at most n − (e+1). -/
 set_option autoImplicit false
 namespace Constructions.PoUS
-open Verity Verity.Accounting Verity.Storage Verity.PoUS
+open Common Verity Verity.Accounting Verity.Storage Verity.PoUS
 
 variable {n q S : Nat} {Γ : Type}
 
-theorem sum_le {α : Type} (l : List α) (f g : α → Nat) (h : ∀ x ∈ l, f x ≤ g x) :
-    (l.map f).sum ≤ (l.map g).sum := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.map_cons,List.sum_cons]
-    exact Nat.add_le_add (h a (by simp)) (ih fun x m => h x (by simp [m]))
-
-theorem sum_add {α : Type} (l : List α) (f g : α → Nat) :
-    (l.map fun x => f x + g x).sum = (l.map f).sum + (l.map g).sum := by
-  induction l with
-  | nil => simp
-  | cons a l ih => simp only [List.map_cons,List.sum_cons,ih]; omega
-
-theorem sum_mul {α : Type} (l : List α) (c : Nat) (f : α → Nat) : (l.map fun x => c * f x).sum = c * (l.map f).sum := by
-  induction l with
-  | nil => simp
-  | cons a l ih => simp only [List.map_cons,List.sum_cons,ih,Nat.mul_add]
-
-theorem sum_const {α : Type} (l : List α) (c : Nat) : (l.map fun _ => c).sum = l.length * c := by
-  induction l with
-  | nil => simp
-  | cons a l ih => simp only [List.map_cons,List.sum_cons,ih,List.length_cons,Nat.succ_mul]; omega
-
 theorem sum_if {α : Type} (l : List α) (p : α → Bool) (c : Nat) :
     (l.map fun x => if p x then c else 0).sum = l.countP p * c := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.map_cons,List.sum_cons,ih,List.countP_cons]
-    cases p a <;> simp [Nat.succ_mul,Nat.add_comm]
-
-theorem sum_swap {α β : Type} (l : List α) (m : List β) (f : α → β → Nat) :
-    (l.map fun x => (m.map fun y => f x y).sum).sum = (m.map fun y => (l.map fun x => f x y).sum).sum := by
-  induction l with
-  | nil => simp only [List.map_nil,List.sum_nil]; rw [sum_const]; rfl
-  | cons a l ih => simp only [List.map_cons,List.sum_cons,ih,sum_add]
+  rw [← sum_filter,sum_const,List.countP_eq_length_filter]
 
 /-- The address sequences of length k after `pre` on which every probe passes. `pass M pre i`: the
     probe at address i that follows the addresses `pre` passes. -/
@@ -69,7 +36,7 @@ theorem audits_le (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : M
   | 0, _ => Nat.le_refl 1
   | k+1, pre => by
     rw [audits]
-    refine Nat.le_trans (sum_le _ _ (fun _ => n^k) fun i _ => ?_) ?_
+    refine Nat.le_trans (sum_le _ (g := fun _ => n^k) fun i _ => ?_) ?_
     · split
       · exact audits_le pass M k _
       · exact Nat.zero_le _
@@ -91,7 +58,7 @@ theorem audits_split (e : Nat) (pass : Memory n q → List (Fin n) → Fin n →
       calc ((List.finRange n).map fun i => if pass M pre i then audits pass M k (pre ++ [i]) else 0).sum
           ≤ ((List.finRange n).map fun i => (if pass M pre i then (n - (e+1))^k else 0) +
               n^k * highs e pass M k (pre ++ [i])).sum :=
-            sum_le _ _ _ fun i _ => by
+            sum_le _ fun i _ => by
               split
               · exact audits_split e pass M k _
               · exact Nat.zero_le _
@@ -110,7 +77,7 @@ theorem highs_sum (e : Nat) (pass : Memory n q → List (Fin n) → Fin n → Bo
   | k+1, pre => by
     simp only [highs]
     rw [sum_add,sum_if,sum_swap,geom,Nat.add_mul,Nat.one_mul,Nat.mul_one,Nat.mul_assoc]
-    refine Nat.add_le_add (few pre) (Nat.le_trans (sum_le _ _ (fun _ => geom n k * N) fun i _ =>
+    refine Nat.add_le_add (few pre) (Nat.le_trans (sum_le _ (g := fun _ => geom n k * N) fun i _ =>
       highs_sum e pass worlds N few k _) ?_)
     rw [sum_const,List.length_finRange]; exact Nat.le_refl _
 
@@ -119,7 +86,7 @@ theorem highs_sum (e : Nat) (pass : Memory n q → List (Fin n) → Fin n → Bo
 theorem audit_of (e : Nat) (pass : Memory n q → List (Fin n) → Fin n → Bool) (worlds : List (Memory n q)) (N : Nat)
     (few : ∀ pre, worlds.countP (fun M => high e (pass M pre)) ≤ N) (k : Nat) :
     (worlds.map fun M => audits pass M k []).sum ≤ (n - (e+1))^k * worlds.length + n^k * (geom n k * N) := by
-  refine Nat.le_trans (sum_le _ _ _ fun M _ => audits_split e pass M k []) ?_
+  refine Nat.le_trans (sum_le _ fun M _ => audits_split e pass M k []) ?_
   rw [sum_add,sum_const,sum_mul,Nat.mul_comm worlds.length]
   exact Nat.add_le_add_left (Nat.mul_le_mul_left _ (highs_sum e pass worlds _ few k [])) _
 

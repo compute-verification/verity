@@ -260,7 +260,7 @@ private theorem turns_fixed (S : Scheme) (events : List Event) (σ : Strategy) (
 
 /-- **The first m messages are fixed by the coins of the verifier's turns among them.** Over the
     executions of one strategy as the coins vary; derived from the run of the graph; no assumption. -/
-theorem fixed_before (S : Scheme) (events : List Event) (σ : Strategy) (m N : Nat)
+theorem messages_fixed (S : Scheme) (events : List Event) (σ : Strategy) (m N : Nat)
     (le : ((turns events).take m).count false ≤ N) :
     (fun (ω : Nat → Nat) (i : Fin N) => ω i) ⟶[∞,0] (fun ω => logAt S events σ ω m) := by
   intro u w same
@@ -282,7 +282,7 @@ theorem commitment_before_later_coins (S : Scheme) (events : List Event) (σ : S
     (lt : a < b) (wr : events[a]? = some (.write x)) :
     (fun (ω : Nat → Nat) (i : Fin ((before events b).count false)) => ω i) ⟶[∞,0]
       (fun ω => logAt S events σ ω ((before events a).length + 1)) := by
-  apply fixed_before
+  apply messages_fixed
   obtain ⟨ha,hx⟩ := List.getElem?_eq_some_iff.mp wr
   have split : events = events.take a ++ .write x :: events.drop (a+1) := by
     rw [← hx,← List.drop_eq_getElem_cons ha,List.take_append_drop]
@@ -318,7 +318,7 @@ theorem credited_commitment_before_key (S : Scheme) (es : Timed) (sorted : es.Pa
 /-! A read alone. -/
 
 /-- **A digest fixed before the read's seed passes for few seeds.** Everything else in a read's
-    relation is fixed before its seed (`fixed_before`), so for a digest that is too, the relation holds
+    relation is fixed before its seed (`messages_fixed`), so for a digest that is too, the relation holds
     for at most c of the seeds, where c bounds how many seeds H sends to one digest for one encoding. A
     count over executions that differ in the read's seed: probability at most c over the number of
     seeds. The bound c is a property of H; for H an idealized random function with d-bit digests it is

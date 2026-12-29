@@ -6,7 +6,7 @@ import constructions.Policy.Sound
 # Policy: the deployed check refines the library's
 
 `refines_iff`: on a case in the check's form, the deployed check accepts exactly when the library's check
-(`Constructions.Policy.check`) accepts the circuit the case declares, word by word, at the auditor's limits.
+(`Constructions.Policy.accepts`) accepts the circuit the case declares, word by word, at the auditor's limits.
 -/
 
 set_option autoImplicit false
@@ -15,7 +15,7 @@ namespace Verity.Constructions.Policy
 
 open Finset
 open InferenceOnlyVerifier.Protocol (Params Commitment Evidence)
-open _root_.Constructions.Policy (Declared check check_iff)
+open _root_.Constructions.Policy (Declared)
 
 variable {p : Params} {c : Commitment} {e : Evidence} {l : Limits} {d : RegisteredCircuit}
 
@@ -31,7 +31,7 @@ def decoded (d : RegisteredCircuit) : Declared BitOp where
   blockOf := blockOf d.𝓘
 
 /-- The library's limits at the auditor's. -/
-def limits (l : Limits) : _root_.Constructions.Policy.Limits := ⟨l.gamma, l.num, l.den⟩
+def limits (l : Limits) : _root_.Constructions.Policy.Params := ⟨l.gamma, l.num, l.den⟩
 
 /-- The block of the inputs computes nothing. -/
 theorem size_eq (j : Fin (d.n + 1)) : (decoded d).size j = ((decoded d).gates j).length := by
@@ -96,8 +96,9 @@ theorem fresh_eq (u : Fin d.n) : (decoded d).fresh u.castSucc = InferenceOnly.fr
 
 /-- **The library's check is the deployed bounds**: it passes the declared circuit exactly when the rate's denominator
 is positive and the division meets the limits. -/
-theorem check_iff_complies : check (limits l) (decoded d) = true ↔ 0 < l.den ∧ Complies l d := by
-  rw [check_iff]
+theorem check_iff_complies :
+    _root_.Constructions.Policy.accepts (limits l) (decoded d) = true ↔ 0 < l.den ∧ Complies l d := by
+  rw [_root_.Constructions.Policy.accepts_iff]
   refine and_congr_right fun _ => ⟨fun h u => ?_, fun h j => ?_⟩
   · have := h u.castSucc
     rwa [size_eq, gates_length, fresh_eq] at this
@@ -108,14 +109,14 @@ theorem check_iff_complies : check (limits l) (decoded d) = true ↔ 0 < l.den �
 /-- **The refinement.** Where the deployed check accepts at limits the auditor fixed, the library's check accepts the
 circuit the case declares. -/
 theorem refines (ok : accepts p c e = true) (fixed : l.FixedIn p) (decl : Declares p e d) :
-    check (limits l) (decoded d) = true := by
+    _root_.Constructions.Policy.accepts (limits l) (decoded d) = true := by
   have ⟨_, _, _, hx, hi, _⟩ := decl
   exact check_iff_complies.2 ⟨(complies_iff (d := d) hx hi fixed).1, complies_of_accepts ok fixed decl⟩
 
 /-- **The refinement, both ways**: on a case in the check's form, the deployed check accepts exactly when the library's
 does. Error 0. -/
 theorem refines_iff (formed : Formed p c e) (fixed : l.FixedIn p) (decl : Declares p e d) :
-    accepts p c e = true ↔ check (limits l) (decoded d) = true :=
+    accepts p c e = true ↔ _root_.Constructions.Policy.accepts (limits l) (decoded d) = true :=
   ⟨fun ok => refines ok fixed decl, fun h => complete formed fixed decl (check_iff_complies.1 h).2⟩
 
 /-- **An accepted execution of the deployed graph**, against any strategy, read a declaration whose case declares a
@@ -125,7 +126,8 @@ theorem play_refines (σ : Rounds.Execution.Strategy) {I : Rounds.Inputs} {B : B
     {input : Nat → Rounds.Provider I Id} {m : Rounds.Message}
     (yes : ((σ.play prover input (declaredPolicy B alpha gamma v) fun _ => some m).run []).1 () = some [true]) :
     ∃ p c e, B.case m = some (p, c, e) ∧ (∃ r, Declares (limited alpha gamma p) e r) ∧
-      ∀ r, Declares (limited alpha gamma p) e r → check (limits l) (decoded r) = true := by
+      ∀ r, Declares (limited alpha gamma p) e r →
+        _root_.Constructions.Policy.accepts (limits l) (decoded r) = true := by
   obtain ⟨p, c, e, case_, ok, some_, -⟩ := play_accepted σ fixed hv yes
   exact ⟨p, c, e, case_, some_, fun r decl => refines ok fixed decl⟩
 

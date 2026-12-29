@@ -32,12 +32,12 @@ def read : Message → Option (Declared fun _ => Unit)
   | _ => none
 
 /-- The verdict of a run on a declaration, against a prover that answers nothing. -/
-def verdict (l : Limits) (d : Message) : Option Message :=
+def verdict (l : Params) (d : Message) : Option Message :=
   ((Strategy.play (I := NoInput) (fun _ => none) "prover" (fun _ {_ _} i => nomatch i)
     (graph read l "verifier") fun _ => some d).run []).1 ()
 
 /-- Two gates a block, and one fresh bit for every two gates. -/
-def limits : Limits := ⟨2, 1, 2⟩
+def limits : Params := ⟨2, 1, 2⟩
 
 -- Two blocks of two: the first reads the registered input, the second one bit of the first.
 #guard verdict limits [true, true] == some [true]

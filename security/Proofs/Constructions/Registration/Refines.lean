@@ -16,7 +16,7 @@ namespace Verity.Constructions.Registration
 
 open Core.Registration (Log State)
 open Core.Site.Registration (sha512)
-open _root_.Constructions.Registration (fold accepts fold_concat fold_nil accepts_iff)
+open _root_.Constructions.Registration (fold fold_concat fold_nil folded_iff)
 
 attribute [local irreducible] Flock.Sha512.hash
 
@@ -81,8 +81,9 @@ theorem fold_iff {log : Log} {h : String} {s : State} :
 /-- **The refinement, both ways**: the deployed check accepts a log with state `s` exactly when the library's check,
 at the deployed primitives, accepts it with head `s.head` and state `s`. Error 0. -/
 theorem refines_iff {log : Log} {s : State} :
-    accepted A c log = some s ↔ accepts (deployed A c cited read) log = some (s.head, s) := by
-  rw [accepts_iff, fold_iff]
+    accepted A c log = some s ↔
+      _root_.Constructions.Registration.folded (deployed A c cited read) log = some (s.head, s) := by
+  rw [folded_iff, fold_iff]
   constructor
   · intro ok
     obtain ⟨ran, full⟩ := ran_of_accepted ok
@@ -95,10 +96,11 @@ theorem refines_iff {log : Log} {s : State} :
     simp [of_decide_eq_true full, bind, Except.bind, pure, Except.pure, Except.toOption]
 
 /-- A log the library accepts at the deployed primitives is one the deployed check accepts, whatever head it reports. -/
-theorem refines_of {log : Log} {x : String × State} (ok : accepts (deployed A c cited read) log = some x) :
+theorem refines_of {log : Log} {x : String × State}
+    (ok : _root_.Constructions.Registration.folded (deployed A c cited read) log = some x) :
     accepted A c log = some x.2 := by
   obtain ⟨h, s⟩ := x
-  obtain ⟨⟨-, rfl⟩, -⟩ := (accepts_iff.1 ok).imp_left fold_iff.1
+  obtain ⟨⟨-, rfl⟩, -⟩ := (folded_iff.1 ok).imp_left fold_iff.1
   exact refines_iff.2 ok
 
 /-- The library's break at the deployed primitives is a SHA-512 collision among the strings the two logs hash. -/
@@ -110,7 +112,7 @@ theorem collides_of {log log' : Log}
 
 theorem fold_of_accepted {log : Log} {s : State} (ok : accepted A c log = some s) :
     fold (deployed A c cited read) log = some (s.head, s) :=
-  (accepts_iff.1 (refines_iff.1 ok)).1
+  (folded_iff.1 (refines_iff.1 ok)).1
 
 /-- **A head names one log**, from the library's `head_binds`: two logs one auditor accepts with one head are one log,
 or two different strings they hash have one SHA-512 digest. -/
@@ -154,6 +156,6 @@ theorem play_refines (σ : Rounds.Execution.Strategy) {I : Rounds.Inputs} {prove
       fun i => some (if i = 0 then m else d)).run []).1 () = some [true]) :
     ∃ log s, read m = some log ∧ accepted A c log = some s ∧ cited s d = true := by
   obtain ⟨log, h, s, spelled, ok, full, -, yes⟩ := _root_.Constructions.Registration.accepted σ hv yes
-  exact ⟨log, s, spelled, refines_of (x := (h, s)) (accepts_iff.2 ⟨ok, full⟩), yes⟩
+  exact ⟨log, s, spelled, refines_of (x := (h, s)) (folded_iff.2 ⟨ok, full⟩), yes⟩
 
 end Verity.Constructions.Registration

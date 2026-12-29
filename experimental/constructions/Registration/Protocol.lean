@@ -40,20 +40,20 @@ def step : H × S → E → Option (H × S)
 def fold (log : List E) : Option (H × S) := log.foldlM (step R) (R.hash R.genesis, R.start)
 
 /-- **The log check**: the fold, where the folded log is complete. -/
-def accepts (log : List E) : Option (H × S) := (fold R log).filter fun x => R.complete x.2
+def folded (log : List E) : Option (H × S) := (fold R log).filter fun x => R.complete x.2
 
 /-- What a log's message registers: its head and state, where it spells an accepted log. -/
-def view (log : Message) : Option (H × S) := (R.read log).bind (accepts R)
+def view (log : Message) : Option (H × S) := (R.read log).bind (folded R)
 
 /-- **The verifier's check** of a log and a declaration: the log is accepted, and the declaration
     cites only what it registers. -/
-def check (log declaration : Message) : Bool := (view R log).any fun x => R.cited x.2 declaration
+def accepts (log declaration : Message) : Bool := (view R log).any fun x => R.cited x.2 declaration
 
 /-- **The protocol**: one turn of the verifier's on the graph's two inputs, the log sent at setup
     and a period's declaration. -/
 def graph {I : Inputs} (v : Party) : Graph I 2 :=
   .apply (n := 2) (.test v fun xs => match xs with
-    | [log, declaration] => check R log declaration
+    | [log, declaration] => accepts R log declaration
     | _ => false) id (.ret Sum.inr)
 
 end Constructions.Registration

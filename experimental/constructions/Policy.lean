@@ -11,7 +11,7 @@ small and reads few bits that are neither its own nor registered inputs. The gra
 ## (i) What the prover has to solve
 
 Fixed before each challenge: there is no challenge, and the prover has no turn.
-* Before the declaration: the verifier's limits (`Limits`), `gamma` operations a block and `num / den`
+* Before the declaration: the verifier's limits (`Params`), `gamma` operations a block and `num / den`
   fresh bits for each, and how bits spell a declaration (`read`).
 
 Still the prover's choice:
@@ -22,8 +22,8 @@ Still the prover's choice:
 ## (ii) What acceptance establishes
 
 * `accepted`. ONE execution, any prover. No assumption. The declaration spells a declared circuit `c`
-  with `check l c`. Error 0.
-* `check_iff`, the headline. ONE declared circuit, no assumption: `check l c` holds exactly when `den`
+  with `accepts l c`. Error 0.
+* `accepts_iff`, the headline. ONE declared circuit, no assumption: `accepts l c` holds exactly when `den`
   is positive and every block has `size ≤ gamma` and `fresh * den ≤ num * size`. `size` is the sum of
   its gates' costs, `fresh` the sum of the widths of its distinct sources outside the block,
   registered inputs excepted.
@@ -44,7 +44,7 @@ table, and the proof layer must show that a run's inputs hold it. `Rounds.period
 when its policy is `policy read l`, by definition.
 
 The deployed check (`security/Proofs/Constructions/Policy/Refines.lean`):
-* `refines_iff`. On a case in its form, it accepts exactly when `check` does, at cost one a gate.
+* `refines_iff`. On a case in its form, it accepts exactly when `accepts` does, at cost one a gate.
 * At cost its width a gate, `size` is the block's size with each gate expanded into one-bit gates.
   That the expanded circuit satisfies `Security.Within` needs the expansion, which is not Core's.
 

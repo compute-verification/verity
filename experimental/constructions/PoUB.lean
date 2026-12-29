@@ -18,9 +18,9 @@ the openings; the memory attester's close; the verdict. The attester draws every
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
-* Before the first: the declaration (`Session`: the windows, samples a window, fewest passes, most
+* Before the first: the declaration (`Params`: the windows, samples a window, fewest passes, most
   receipts, units of each pass, store's root, first root), the primitives (`Scheme`), the prover.
-* Before a window's closing coin: the window's pass roots (`fixed_before`, `words_fixed`: any prover,
+* Before a window's closing coin: the window's pass roots (`messages_fixed`, `words_fixed`: any prover,
   as the coins vary, no assumption).
 
 Still the prover's choice:
@@ -37,18 +37,17 @@ Still the prover's choice:
   opening in the run's openings message is the store's datum, or `storePair` of the run, that opening
   beside the store's, is a collision of the store's commitment (`StorePair.Collides`), returned.
   `closing_coin`: the sampling coin is the attester's.
-* `headline`. COUNT over the attester's coins, any ONE strategy, any window sizes up to the cap: the
-  runs accepted while more than a/b of the session's receipts are wrong are at most num/den of the
-  runs. A receipt is wrong when the strategy shows it at no value of its window's closing coin
-  (`Shown`, `wrong`). (a) The set is defined over the executions that share the coins before the
-  window's closing coin; in the ONE execution that happened only the sampled receipts are shown.
-  (b) "Not wrong" says the strategy gives a valid opening of that position at some coin; it does not
-  say the value under the pass's root there is unique. Uniqueness is `continuations_or_break`
-  (`Breaks.lean`): two continuations of one strategy at two closing coins open a receipt to one
-  value, or `continuationPair`, their two openings, is a collision of the pass's commitment,
-  returned; how often a strategy's continuations exhibit one is the deployed package's `binding_graph` (`Binding.lean`: `6·2^-119` at `2^100` SHA-512
-  calls). (c) The error is paid once, at the first window with more than a/b wrong: `first_bad`.
-* `Pooled` (`Open.lean`, a `Prop`): the count that charges every window, as the deployed credit does.
+* `headline`. COUNT over the attester's coins, any ONE prover, any window sizes up to the cap: the runs
+  accepted while more than a/b of the session's receipts are wrong are at most num/den of the runs. A
+  receipt is wrong when the prover shows it at no value of its window's closing coin (`Shown`, `wrong`).
+  (a) The set is defined over the executions that share the coins before the window's closing coin; in
+  the ONE execution that happened only the sampled receipts are shown. (b) "Not wrong" says the prover
+  gives a valid opening of that position at some coin; it does not say the value under the pass's root
+  there is unique. Uniqueness is `continuations_or_break` (`Breaks.lean`): two continuations of one
+  prover at two closing coins open a receipt to one value, or `continuationPair`, their two openings, is
+  a collision of the pass's commitment, returned. How often a prover's continuations exhibit one is the
+  deployed package's `binding_graph` (`Binding.lean`: `6·2^-119` at `2^100` SHA-512 calls). (c) The
+  error is paid once, at the first window with more than a/b wrong: `first_bad`.
 * `Honest.lean`, by evaluation: an honest run accepted; wrong data, too few passes, an abort not.
 * `Breaks.lean`, by evaluation, a store digest of 2 bits: an honest run's pairs are no collision
   (`honest_none`); a prover holding 1007 for 1003 is accepted and its pair collides (`cheat_collides`).
@@ -58,7 +57,8 @@ Not established:
 * That the bytes of a unit crossed a particular interface, or that a particular device made the
   sketches: the check reads messages only.
 * The cost of a sketch. Its width bounds what a count over the receipts can show, not its price.
-* `Pooled` (`Open.lean`), a `Prop` still to be proved: the count that charges every window.
+* `Pooled` (`Open.lean`), a `Prop` still to be proved: the count that charges every window, at the digit
+  sampler. It is proved for the deployed sampler (`pooled_count`, `sampler_misses`, below).
 
 ## (iii) How Verity uses it
 
@@ -71,14 +71,22 @@ The deployed check (`security/Proofs/Constructions/Poub`):
   messages. `opens_checks`, `checks_opens`: its check of an opening is `Receipt.checks`, both ways.
 * `samplerFair`, `deployed_headline`: `Fair` proved for the deployed sampler, and the headline there
   with no hypothesis left.
-* Missing: a theorem that makes a deployed prover a prover of `graph`. That its roots were sent
-  before the closing coin left is the attester's record (trust in a device), and the deployed check
-  takes a window's openings after later coins too. `closes` is not instantiated: the deployed close
-  also signs clock readings.
+* `bridge`. ONE execution, any deployed prover, any coins: where the deployed check accepts the log of
+  its interaction with the attester, the prover of `graph` it induces is accepted on the same coins.
+* `deployed_point`. COUNT over the attester's coins, any ONE deployed prover: the runs the deployed check
+  accepts while more than 2.71% of the session's receipts are unanswered (`Answered`) are at most a
+  share 2^-40. `relayed_point`: the same on the evidence the prover relays. Trust in a device: the
+  attester signs its own log alone (`Signs`). Break returned: `CloseBreak`, a forgery or a collision.
+* `pooled_count`. COUNT, any ONE prover of `graph`, any sampler with a miss share (`Misses`; the deployed
+  one's is `sampler_misses`): the runs accepted while the product of the windows' miss shares is at most ε
+  are at most a share ε. `credited_point`, `relayed_credited_point`: so the deployed check credits more
+  than 8,224 bytes for each answered receipt on at most a share 2^-40.
+* Missing: how far the deployed coins are from uniform; the device expands them from one secret by
+  SHA-512. `closes` is not instantiated: the deployed close also signs clock readings.
 
-Parameter point (`point`, and `deployed_headline`): 1,024 samples a window. The runs accepted while
-more than 2.71% of the session's receipts are wrong are at most a share 2^-40 of the runs. `point` takes windows of
-at most 2^32 receipts.
+Parameter point (`point`, `deployed_headline`): 1,024 samples a window. The runs accepted while more than
+2.71% of the session's receipts are wrong are at most a share 2^-40. `point` takes windows of at most
+2^32 receipts.
 
 Do not conclude: that a receipt binds more of the data than its sketch, or that 2^-40 bounds a
 collision of a commitment, which is a break here and is priced in the deployed package
