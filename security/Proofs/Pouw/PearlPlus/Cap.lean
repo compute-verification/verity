@@ -1221,57 +1221,6 @@ theorem wordMend_le {Q R S : Type} (sem : PearlCSem Q R S) {k : ℕ} {x w : Fin 
 
 end MendSim
 
-open InertWorkSim in
-/-- **A word's codes**: where `k` is whole promotion groups, the check's A′ and B̃ rows of a word whose rows pass the
-rules are `unitChain`'s codes at `semH3`'s noise, whose lines and bases are the check's (`seedsAreTheSpec`,
-`lineIsTheSpec`, `fixedNoiseIsTheSpec`). -/
-theorem codes_eq {Q R S : Type} (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S)
-    (U : Pouw.PearlC.Workload) (u : ℕ) (act : Codes) (salt rootB : ByteArray) (wn : Words.FixedNoise)
-    (rows cols : List ℕ) (ops : Words.Ops) (hsalt : bytesNat salt = saltOf s)
-    (hroot : bytesNat rootB = rootOf (U.layout.fixedId u)) (hk : (U.layout.shape u).k ≤ 2 ^ 16)
-    (hk128 : (U.layout.shape u).k % 128 = 0) (hact : ∀ i ∈ rows, ∀ l < (U.layout.shape u).k, act i l < 2 ^ 32)
-    (hwt : ∀ j ∈ cols, ∀ l < (U.layout.shape u).k, U.fixed (U.layout.fixedId u) j l < 2 ^ 32)
-    (hW : ∀ j ∈ cols, (semH3 saltOf rootOf : PearlCSem Q R S).RowOK (U.layout.shape u).n (U.layout.shape u).k
-      (U.fixed (U.layout.fixedId u)) j)
-    (hwn : Words.fixedNoise salt rootB (U.layout.shape u).k = .ok wn)
-    (henc : Words.encode salt rootB wn u (U.layout.shape u).k rows (rows.map (rowBytesOf act (U.layout.shape u).k))
-      cols (cols.map (rowBytesOf (U.fixed (U.layout.fixedId u)) (U.layout.shape u).k)) = .ok ops)
-    (x z : ℕ) (i : Fin (U.layout.shape u).m) (j : Fin (U.layout.shape u).n) (hxi : rows[x]? = some i.val)
-    (hyj : cols[z]? = some j.val)
-    (hR : (semH3 saltOf rootOf : PearlCSem Q R S).RowOK (U.layout.shape u).m (U.layout.shape u).k act i) :
-    ops.a.codes[x]! =
-        Array.ofFn (fun l => (((semH3 saltOf rootOf : PearlCSem Q R S).unitChain H s U u act).1 i l).val) ∧
-      ops.b.codes[z]! =
-        Array.ofFn (fun l => (((semH3 saltOf rootOf : PearlCSem Q R S).unitChain H s U u act).2 j l).val) := by
-  obtain ⟨hx, hxi'⟩ := List.getElem?_eq_some_iff.1 hxi
-  obtain ⟨hy, hyj'⟩ := List.getElem?_eq_some_iff.1 hyj
-  have hWj := hW _ (List.mem_of_getElem? hyj)
-  obtain ⟨hseed, -, -, hF⟩ := fixedNoiseIsTheSpec salt rootB _ wn hwn
-  have hsd : bytesNat wn.seedB = NoiseSha512.seedB (saltOf s) (rootOf (U.layout.fixedId u)) := by
-    rw [hseed, hsalt, hroot]
-  obtain ⟨-, -, hAB⟩ := encode_codes (z := (semH3 saltOf rootOf : PearlCSem Q R S).noise H s U u act)
-    (wt := U.fixed (U.layout.fixedId u)) hk hact hwt
-    (fun l hl t => by rw [(hF l hl t).1, hsd]; rfl) (fun l hl t => by rw [(hF l hl t).2, hsd]; rfl)
-    (fun i e he => by
-      obtain ⟨h1, h2⟩ := lineIsTheSpec _ 0 0 0 Words.NORM_E 256 e (by norm_num) (by norm_num) (Or.inl ⟨rfl, rfl⟩) he
-      refine ⟨h1, fun t => ?_⟩
-      rw [h2 t, (seedsAreTheSpec).2.2, hsalt, hroot, WordsSim.bytesNat_rowBytesOf]
-      rfl)
-    (fun j e he => by
-      obtain ⟨h1, h2⟩ := lineIsTheSpec _ 1 0 j.val Words.NORM_E 256 e (by norm_num) (by norm_num) (Or.inl ⟨rfl, rfl⟩) he
-      refine ⟨h1, fun t => ?_⟩
-      rw [h2 t, hsd]
-      rfl)
-    hwn henc i j hx (by rw [getElem!_pos rows x hx]; exact hxi') hy (by rw [getElem!_pos cols z hy]; exact hyj')
-  obtain ⟨hA, hB⟩ := hAB (Nat.dvd_of_mod_eq_zero (by omega))
-    (WholeCircuit.row8OK_of_floor CoreOps.pc8OpsAgree_coreOps hopperE4m3K32
-      (semH3 saltOf rootOf : PearlCSem Q R S).noise i.isLt hR.1 (hR.2 i.isLt).2)
-    (WholeCircuit.row8OK_of_floor CoreOps.pc8OpsAgree_coreOps hopperE4m3K32
-      (semH3 saltOf rootOf : PearlCSem Q R S).noise j.isLt hWj.1 (hWj.2 j.isLt).2)
-  obtain ⟨hU1, hU2⟩ := unitChain_h3 saltOf rootOf H s U u act
-  rw [hA, hB, hU1, hU2]
-  exact ⟨rfl, rfl⟩
-
 /-- **(c)** from what a passed tile establishes (`TileAcceptMeans`), the check's inert-work bound (`TileKeepsTheInertBound`),
 what a loaded pass's records keep (`load_facts`), the per-row rules (`RowsAreTheRules`), the replay
 (`wordFlagsIsTheReplay`, `codes_eq`), the forming count (`formingElems_le`, `row_forming`) and the mends
@@ -1422,7 +1371,7 @@ theorem tile_bound (hT : Properties.Pouw.PearlPlus.TileAcceptMeans) (hK : Proper
   obtain ⟨words, elems, endsA, endsB, hw, he, hEA, hEB, hcap, -⟩ := hK' hcrne hccne
   have hCC := codes_eq saltOf rootOf H s U ((auditTiling 64 64 U.layout).unit g) c.act p.salt
     ((p.weightRoots.lookup (U.layout.fixedId ((auditTiling 64 64 U.layout).unit g))).getD ByteArray.empty) wn' rows cols
-    ops hsalt hroot hKmax' hk128 hact hwt (fun j hj => hwOK j (by rw [hcols]; exact List.mem_toFinset.2 hj)) hwn henc
+    ops hsalt hroot hKmax' hact hwt (fun j hj => hwOK j (by rw [hcols]; exact List.mem_toFinset.2 hj)) hwn henc
   have hcell : ∀ i ∈ cr, ∀ j ∈ cols, ∀ v : Array Bool × ℕ,
       Rule.wordFlags ops.a.codes[rows.idxOf i]! ops.b.codes[cols.idxOf j]! = .ok v →
       (v.1.filter id).size = Cap.cellF (semH3 saltOf rootOf) H s U ((auditTiling 64 64 U.layout).unit g) c.act i j ∧
@@ -1441,9 +1390,10 @@ theorem tile_bound (hT : Properties.Pouw.PearlPlus.TileAcceptMeans) (hK : Proper
     have hjn := hcolsn j hj
     have hx := List.idxOf_lt_length_of_mem hir
     have hz := List.idxOf_lt_length_of_mem hj
-    obtain ⟨hA, hB⟩ := hCC (rows.idxOf i) (cols.idxOf j) ⟨i, him⟩ ⟨j, hjn⟩
+    obtain ⟨-, grouped⟩ := hCC (rows.idxOf i) (cols.idxOf j) ⟨i, him⟩ ⟨j, hjn⟩
       (by rw [List.getElem?_eq_getElem hx, List.getElem_idxOf hx])
       (by rw [List.getElem?_eq_getElem hz, List.getElem_idxOf hz]) hok
+    obtain ⟨hA, hB⟩ := grouped hk128
     rw [hA, hB] at hv
     obtain ⟨fl, z⟩ := v
     obtain ⟨hfs, hft, hfc, hzz⟩ := wordFlagsIsTheReplay _ _ (⟨i, him⟩ : Fin _) (⟨j, hjn⟩ : Fin _) hv

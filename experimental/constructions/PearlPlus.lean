@@ -31,9 +31,14 @@ determines the noise for the whole multiplication. Changing a draw never regener
   two binary products. `INT.TwoRows.bounds` and `INT.TwoRows.transfer` concern the low
   bits of the two accumulators. The example uses three independent challenge bits
   and lies outside the deployed shape range.
-* `FP8.reference` and `FP4.reference` check the noisy product C and corrected word U.
-  The application converts U using both scales. `FP4.response_eq` shows why changing
-  that conversion leaves the checked words alone.
+* `FP8.checkedTile` in `MatmulVerifier.lean` compares the verifier's product calculation
+  with the full multiplication in `evidence/Constructions/Accounting/Matmul.lean`.
+  For valid selected rows, a successful calculation returns exactly the selected
+  words of C and U in order, including repeats. Both computations also agree on
+  the BF16 conversion of U, including failure.
+* `FP8.reference` and `FP4.reference` compare the arithmetic with the numerical
+  models. `FP4.response_eq` shows why changing the application conversion
+  leaves the checked words alone.
 * `Scheme.forcedMatmul` pairs a decoded value with the checked product. `Scheme.leaves`
   relates the honest commitment to those same words in `Witness.inputs` order.
   A failed product keeps the wire format's zero placeholder.

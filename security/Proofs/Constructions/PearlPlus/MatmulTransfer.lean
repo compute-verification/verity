@@ -33,10 +33,7 @@ variable (w : Bool)
 theorem useful (x : Input) (r : Challenge) (i : Bool) :
     (forcedMatmul noise id (workload w) 0 r (activation x)).1 (if i then 1 else 0) 0 =
       ((forcedMul w x r).1 i).toNat := by
-  rw [TwoMul.correct]
-  unfold forcedMatmul
-  dsimp only
-  rw [INT.correct]
+  rw [TwoMul.correct, INT.correct]
   · simp [mm, activation]
     cases i <;> cases w <;> simp [bit]
   · exact (by decide : 1 ≤ 2 ^ 19 - 1)

@@ -59,15 +59,17 @@ theorem reference {Q R S : Type} (P : Params Q R S) (H : Q → R) (c : S)
   · intro t
     exact partial_eq _ _ (min_le_right _ _)
 
-/-- D1's existing exactness theorem applies to the useful result. -/
-theorem correct (d : Nat) (A B EL ER FL FR : Mat) (i : Fin m) (j : Fin n)
-    (hk : k ≤ 2 ^ 19 - 1)
-    (ha : ∀ l < k, InInt7 (A i l)) (hb : ∀ l < k, InInt7 (B l j)) :
-    (noisyMatmul d (restrict m r EL, restrict r k ER) (restrict k r FL, restrict r n FR)
-      (restrict m k A) (restrict k n B)).1 i j = mm k A B i j := by
-  simp only [noisyMatmul, addNoise, removeNoise, mul_eq, add_eq]
-  rw [partial_eq _ _ (Nat.le_refl _)]
-  exact Proofs.int32Decode k r A B EL ER FL FR i j hk ha hb
+/-- The useful product is exact for every challenge, regardless of the noise factors. -/
+theorem correct {Q R S : Type} (P : Params Q R S) (H : Q → R) (W : Workload) (u : Nat) (c : S) (A : Mat)
+    (i : Fin (W.layout.shape u).m) (j : Fin (W.layout.shape u).n)
+    (hk : (W.layout.shape u).k ≤ 2 ^ 19 - 1)
+    (ha : ∀ l < (W.layout.shape u).k, InInt7 (A i l))
+    (hb : ∀ l < (W.layout.shape u).k, InInt7 (W.fixed (W.layout.fixedId u) l j)) :
+    (forcedMatmul P H W u c A).1 i j = mm (W.layout.shape u).k A (W.fixed (W.layout.fixedId u)) i j := by
+  rw [(reference P H c W u A).1]
+  let E := P.actF H c W u A
+  let F := P.wtF H c W u
+  exact Proofs.int32Decode _ P.r A _ E.1 E.2 F.1 F.2 i j hk ha hb
 
 end Constructions.Matmul.INT
 
@@ -100,12 +102,15 @@ variable {m k n r s : Nat}
 
 namespace FP8
 
+/-- Arithmetic used by the Pearl+ verifier. -/
+def hopper : GroupSum := ⟨hopperE4m3K32, by decide⟩
+
 theorem noisyMatmul_tile (p : GroupSum) (z : Noise m n k 32)
     (I : Fin r → Fin m) (J : Fin s → Fin n) (A : Matrix ℚ m k) (B : Matrix ℚ k n) :
     Prod.map (tile I J) (Prod.map (tile I J) (tile I J)) (noisyMatmul p z A B) =
       noisyMatmul p ⟨rows I z.EA, z.FA, rows J z.EB, z.FB⟩ (rows I A) (cols J B) := rfl
 
-private theorem removeNoise_eq (p : GroupSum) (hk : 32 ∣ k) (a : NoisyOperand Code m k) (b : NoisyOperand Code n k) :
+theorem removeNoise_eq (p : GroupSum) (hk : 32 ∣ k) (a : NoisyOperand Code m k) (b : NoisyOperand Code n k) :
     removeNoise (dot p) a b (matmul (dot p) a.codes (flip b.codes)) =
       peelExactP p.val 4 a.codes b.codes a.basis b.basis a.noise b.noise := by
   have eq : dot (k := k) p = fun x y => chainWordP? p.val 4 (rowAtoms x y) := by
