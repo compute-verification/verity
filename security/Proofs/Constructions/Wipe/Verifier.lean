@@ -1,4 +1,5 @@
 import CoreProtocol.ProtocolSpec
+import Proofs.Constructions.ByteEq
 import Proofs.Constructions.Wipe.Codec
 import Proofs.Constructions.Wipe.Relation
 import Proofs.Properties.Composition
@@ -20,6 +21,7 @@ open Flock (V)
 open MemoryAttester
 open Claims.Json (Same)
 open FlockComplete.JsonRT (canon_ok_some canon_same)
+open scoped Verity.Constructions.ByteEq
 
 /-- **The verifier**: the last round's check, on the statement `x` and what the verifier holds. -/
 abbrev verify (pp : WipeSpec.Params) (x : Json) (h : Core.Held) : V Unit :=
@@ -41,10 +43,6 @@ def outputs (pp : WipeSpec.Params) (e : WipeProtocol.Evidence) : Json :=
 def Published (pp : WipeSpec.Params) (e : WipeProtocol.Evidence) (x : Json) : Prop :=
   ∃ t, Flock.canon (outputs pp e) = .ok t ∧ Flock.canon x = .ok t
 
-local instance : LawfulBEq ByteArray where
-  eq_of_beq h := ByteArray.ext (beq_iff_eq.1 h)
-  rfl := FlockComplete.JsonRT.bytes_beq_self _
-
 theorem bind_iff {α β : Type} {a : V α} {f : α → V β} {b : β} : (a >>= f) = .ok b ↔ ∃ x, a = .ok x ∧ f x = .ok b := by
   cases a <;> simp [bind, Except.bind]
 
@@ -65,7 +63,7 @@ theorem accepted_iff {a : Core.Answer} {x : Json} : Core.Protocol.accepted a x =
   all_goals exact ⟨fun h => (nomatch h), fun h => (nomatch h.1)⟩
 
 /-- An accepted check publishes `uncounted`, whatever count the evidence gives, under any signature schemes. -/
-theorem check_out_any {schemes : Schemes} {p : WipeProtocol.Params} {c : StreamedWipe.Commitment} {e : WipeProtocol.Evidence}
+theorem check_out {schemes : Schemes} {p : WipeProtocol.Params} {c : StreamedWipe.Commitment} {e : WipeProtocol.Evidence}
     {out : WipeProtocol.Public} {prof : StreamedWipe.Params × Int} (h : WipeProtocol.check schemes p c e = .accept out prof) :
     out = WipeProtocol.uncounted c.params ∧ prof = (c.params, e.egress) := by
   unfold WipeProtocol.check at h
@@ -76,12 +74,6 @@ theorem check_out_any {schemes : Schemes} {p : WipeProtocol.Params} {c : Streame
   · injection h with a b
     exact ⟨a.symm, b.symm⟩
   · cases h
-
-theorem check_out {p : WipeProtocol.Params} {c : StreamedWipe.Commitment} {e : WipeProtocol.Evidence}
-    {out : WipeProtocol.Public} {prof : StreamedWipe.Params × Int}
-    (h : WipeProtocol.protocol.check p c e = .accept out prof) :
-    out = WipeProtocol.uncounted c.params ∧ prof = (c.params, e.egress) :=
-  check_out_any (schemes := SCHEMES) h
 
 /-- The check's case of a view: the verifier's own server, session id and keys. -/
 abbrev caseParams (pp : WipeSpec.Params) (v : View) : WipeProtocol.Params := ⟨pp.server, v.session, pp.trusted⟩

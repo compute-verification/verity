@@ -35,7 +35,7 @@ theorem complete (formed : Formed p c e) (fixed : l.FixedIn p) (decl : Declares 
     have reported := (SecurityProofs.DescReports _ _ (SecurityProofs.ThetaSteps.evaluate_ok _ _ _ ev).1).2
       j hx i P d hi hP hL hN hD
     have yes := reported.2.2.1.2 ((complies_iff hx hi fixed).2.2 h)
-    simp [accepts, InferenceOnlyVerifier.Protocol.check, named, ev, yes]
+    simp [accepts, accepted, InferenceOnlyVerifier.Protocol.check, named, ev, yes]
 
 /-- **The check decides the limits**: on a formed case it accepts exactly when the declared division meets them. -/
 theorem accepts_iff (formed : Formed p c e) (fixed : l.FixedIn p) (decl : Declares p e d) :

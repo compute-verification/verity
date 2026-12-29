@@ -74,7 +74,12 @@ theorem badOpening_none_iff (q : P2.Params) (pub : SetupProtocol.Public) (rounds
     rw [Array.getElem?_eq_getElem hj, Array.getElem?_eq_getElem (hs ▸ hj)]
     simpa using h j hj (hs ▸ hj)
 
-theorem need_true (reason : String) : Run.need true reason = .ok () := rfl
+theorem need_iff {b : Bool} {reason : String} : Run.need b reason = .ok () ↔ b = true := by
+  cases b <;> simp [Run.need, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+
+theorem need_bind_iff {b : Bool} {reason : String} {f : Unit → Except String Unit} :
+    (Run.need b reason >>= f) = .ok () ↔ b = true ∧ f () = .ok () := by
+  cases b <;> simp [Run.need, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-- **An accept of the signed run is exactly its checks**, in their order. -/
 theorem signed_accepts_iff (pt : Run.Point) (trusted : List ByteArray) (pub : SetupProtocol.Public)
@@ -85,39 +90,15 @@ theorem signed_accepts_iff (pt : Run.Point) (trusted : List ByteArray) (pub : Se
         (verdict SCHEMES trusted (SignedRun.expectedOf e.session.signed.rounds e.paths) e.session.signed
           e.session.commitment e.session.openings).accepted = true ∧
         SetupSigned pub e.session e.setup sid := by
-  open EndToEnd.SecurityProofs in
-  constructor
-  · intro h
-    unfold SignedRun.checkAt at h
-    obtain ⟨h1, h⟩ := need_bind h
-    obtain ⟨h2, h⟩ := need_bind h
-    obtain ⟨h3, h⟩ := need_bind h
-    obtain ⟨h4, h⟩ := need_bind h
-    obtain ⟨h5, h⟩ := need_bind h
-    obtain ⟨h6, h⟩ := need_bind h
-    obtain ⟨h7, h⟩ := need_bind h
-    obtain ⟨h8, h⟩ := need_bind h
-    obtain ⟨h9, h⟩ := need_bind h
-    simp only [beq_iff_eq, decide_eq_true_eq] at h1 h2 h3 h4 h5 h6 h7 h8 h9
-    cases hb : SignedRun.badOpening pt.params pub e.session.signed.rounds e.paths with
-    | some j => rw [hb] at h; cases h
-    | none =>
-      rw [hb] at h
-      obtain ⟨h10, h⟩ := need_bind h
-      obtain ⟨h11, h⟩ := need_bind h
-      obtain ⟨h12, h⟩ := need_bind h
-      obtain ⟨h13, h⟩ := need_bind h
-      obtain ⟨h14, h⟩ := need_bind h
-      have h15 := need_ok h
-      simp only [beq_iff_eq] at h12 h13 h14 h15
-      exact ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, h8, (badOpening_none_iff _ _ _ _ h9).1 hb, h10,
-        h11, h12, h13, h14, h15⟩
-  · rintro ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, h8, ho, h10, h11, h12, h13, h14, h15⟩
-    have hb := (badOpening_none_iff _ _ _ _ ho.1).2 ho
-    unfold SignedRun.checkAt
-    simp only [h1, h2, h3, h4, h6, h7, h8, ho.1, h10, h11, h12, h13, h14, h15, hb, beq_self_eq_true,
-      decide_eq_true h5, need_true]
-    rfl
+  unfold SignedRun.checkAt AuditsSetupAt SetupSigned
+  simp only [need_bind_iff, beq_iff_eq, decide_eq_true_eq]
+  by_cases hs : e.paths.size = e.session.signed.rounds.size
+  swap
+  · simp [hs, show ¬ Opened pt.params pub e.session.signed.rounds e.paths from fun h => hs h.1]
+  have opened := badOpening_none_iff pt.params pub _ _ hs
+  cases hb : SignedRun.badOpening pt.params pub e.session.signed.rounds e.paths with
+  | some j => simp [← opened, hb, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+  | none => simp only [opened.1 hb, need_bind_iff, need_iff, beq_iff_eq, hs, true_and, and_assoc]
 
 /-- **The signed run is sound**: an accept establishes `SignedRelation` on every model of the challengers. No
 assumption. -/

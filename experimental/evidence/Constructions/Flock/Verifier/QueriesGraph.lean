@@ -82,17 +82,14 @@ def laneCarry : LaneCarry → OpeningWire
   | .lanes => .lanes
   | .live => .live
 
-def laneLeaves : OpeningWire → Option LaneCarry
-  | .lanes => some .lanes
-  | .live => some .live
-  | _ => none
+def laneLeaves (w : OpeningWire) : Option LaneCarry := home laneCarry [.lanes,.live] w
 
 theorem lane_eval (t : Val (Kind.type v) → Option Bool) (hide : v.Proof → Option Level0) (last : Bool) (p : v.Proof)
     (r : (Lanes × LState) × Transcript) (x : OpeningWire → Val (Kind.type v)) (hp : x .proof = ⟨.proof,p⟩) :
     Flow.eval t (laneFlow v hide last) (Sum.elim (laneWires v r) x ∘ fed laneLeaves) =
       laneWires v <$> go (laneRound (hide p) (ligeritoOf v p) last r.1.1) (after_ r) := by
-  evaluate [laneFlow,Flow.eval_bind2,fed,laneLeaves,laneWires,Sum.elim_inl,Sum.elim_inr,hp]
-  exact bind_congr fun d => congrArg Except.ok (funext fun w => by cases w <;> rfl)
+  evaluate [home,laneCarry,laneFlow,Flow.eval_bind2,fed,laneLeaves,laneWires,Sum.elim_inl,Sum.elim_inr,hp]
+  same_wires
 
 /-- n lane rounds from no coins. -/
 def lanesFlow {O : Type} (hide : v.Proof → Option Level0) (n : Nat) (last : Nat → Bool)
@@ -182,6 +179,6 @@ theorem queries_eval (ms : MerkleScheme) (lv : Level) (lanes : Nat) (width : Arr
       ((eqTable d.1.1.2)[j]!))) _ _ _ 0 (by rfl) (fun j e => by
         evaluate [enforcedRow]
         rfl),steps_pure]
-    exact congrArg Except.ok (funext fun w => by cases w <;> rfl)
+    same_wires
 
 end Verity.Flock.Argument.Verifier

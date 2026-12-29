@@ -1,5 +1,5 @@
-import Proofs.Constructions.Json
 import Proofs.Constructions.Network.RowsComplete
+import Proofs.Constructions.Printed
 import Proofs.Flock.Claims.CanonLine
 import Proofs.Flock.Claims.Complete.Json.CanonSize
 import Proofs.Properties.Hash.Identity
@@ -47,10 +47,10 @@ theorem utf8_len (l : List Char) : (utf8 l).length ≤ 12 * l.length := by
   | case4 c r h ih => rw [utf8_cons h]; simp only [List.length_cons]; omega
 
 /-- An identity manifest of sorted, printable fields, of a bounded size, has a digest. -/
-theorem digest_of {tag : String} {j : Json} (ht : 0 < tag.toUTF8.size ∧ tag.toUTF8.size < 2 ^ 32) (good : Good j)
-    (sorted : Spot.sortedKeys j = true) (small : FlockComplete.jsz j < 2 ^ 32) : ∃ d, Identity.identityDigestSha512 tag j = .ok d := by
-  obtain ⟨s, hs⟩ := canon_ok_some j good
-  obtain ⟨t, h, e⟩ := canon_utf8 sorted hs
+theorem digest_of {tag : String} {j : Json} (ht : 0 < tag.toUTF8.size ∧ tag.toUTF8.size < 2 ^ 32) (printed : Printed j)
+    (small : FlockComplete.jsz j < 2 ^ 32) : ∃ d, Identity.identityDigestSha512 tag j = .ok d := by
+  obtain ⟨s, hs⟩ := printed.text
+  obtain ⟨t, h, e⟩ := canon_utf8 printed.1 hs
   have size : t.toUTF8.size < 2 ^ 64 := by
     have h₁ := canon_size_le j hs
     have h₂ : s.toList.length ≤ s.utf8ByteSize := length_le_size s
@@ -71,59 +71,17 @@ theorem digest_of {tag : String} {j : Json} (ht : 0 < tag.toUTF8.size ∧ tag.to
   obtain ⟨_, -, h'⟩ := _root_.Properties.Identity.taggedSha512_of ht.1 ht.2 size
   exact ⟨_, by unfold Identity.identityDigestSha512; rw [h]; exact h'⟩
 
-
-/-- An object of strings and numbers, its keys in order, is sorted. -/
-theorem sorted_flat {m : Std.TreeMap.Raw String Json} (keys : Spot.increasing (m.toArray.toList.map (·.1)) = true)
-    (flat : ∀ p ∈ m.toArray, p.2 matches .str _ | .num _) : Spot.sortedKeys (.obj m) = true := by
-  rw [Spot.sortedKeys, keys, Bool.true_and, Array.all_eq_true]
-  intro i hi
-  have := flat _ (m.toArray.attach[i]'hi).2
-  revert this
-  cases (m.toArray.attach[i]'hi).1.2 <;> simp [Spot.sortedKeys]
-
-theorem domain_of {s : NetworkVerifier.Period.Schedule} {sd session b : ByteArray} {l : String} {d : NetworkVerifier.Direction} {w : ℕ}
-    (h : Identity.identityDigestSha512 NetworkVerifier.Period.domainTag (Json.mkObj [
-      ("parameters", .str (Flock.hexOf sd)), ("session", .str (Flock.hexOf session)), ("link", .str l),
-      ("direction", .str d.value), ("window", Lean.toJson w), ("cell_bytes", Lean.toJson s.cellBytes),
-      ("slots", Lean.toJson s.allocation), ("rows", Lean.toJson s.window), ("row_schema", .str NetworkVerifier.Period.rowSchema)]) =
-        .ok b) :
-    ∃ dom, NetworkVerifier.Period.rowsDomain s sd session l d w = .ok dom ∧ dom.size = 64 :=
-  ⟨_, by unfold NetworkVerifier.Period.rowsDomain; rw [h]; rfl, _root_.Properties.Certifier.Bytes.hash_size _⟩
-
-theorem binding_forms {w : ℕ} (hw : w < 2) : ∃ b, Identity.identityDigestSha512 NetworkVerifier.Period.domainTag (Json.mkObj [
-    ("parameters", .str (Flock.hexOf dig)), ("session", .str (Flock.hexOf ⟨Array.replicate 32 0⟩)), ("link", .str "warden"),
-    ("direction", .str NetworkVerifier.Direction.egress.value), ("window", Lean.toJson w), ("cell_bytes", Lean.toJson sched.cellBytes),
-    ("slots", Lean.toJson sched.allocation), ("rows", Lean.toJson sched.window), ("row_schema", .str NetworkVerifier.Period.rowSchema)]) =
-      .ok b := by
-  refine digest_of (by decide +kernel) (good_mkObj (by distinct) (by
-      simp only [List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true]
-      exact ⟨.str _, .str _, .str _, .str _, .num _, .num _, .num _, .num _, .str _⟩))
-    (by interval_cases w <;> exact sorted_flat (by decide +kernel) (by decide +kernel))
+theorem domain_forms {w : ℕ} (hw : w < 2) :
+    ∃ dom, NetworkVerifier.Period.rowsDomain sched dig ⟨Array.replicate 32 0⟩ "warden" .egress w = .ok dom ∧ dom.size = 64 := by
+  obtain ⟨b, h⟩ := digest_of (tag := NetworkVerifier.Period.domainTag) (j := Json.mkObj [
+      ("parameters", .str (Flock.hexOf dig)), ("session", .str (Flock.hexOf ⟨Array.replicate 32 0⟩)), ("link", .str "warden"),
+      ("direction", .str NetworkVerifier.Direction.egress.value), ("window", Lean.toJson w), ("cell_bytes", Lean.toJson sched.cellBytes),
+      ("slots", Lean.toJson sched.allocation), ("rows", Lean.toJson sched.window), ("row_schema", .str NetworkVerifier.Period.rowSchema)])
+    (by decide +kernel)
+    (by printed [printed_str _, printed_str _, printed_str _, printed_str _, printed_nat _, printed_nat _, printed_nat _, printed_nat _,
+      printed_str _])
     (by interval_cases w <;> decide +kernel)
-
-theorem cells_hash {x : ByteArray} (small : x.size < 2 ^ 64) :
-    ∃ dg, Identity.taggedSha512 NetworkVerifier.Period.cellsTag x = .ok dg :=
-  let ⟨_, _, h⟩ := _root_.Properties.Identity.taggedSha512_of (tag := NetworkVerifier.Period.cellsTag) (by decide +kernel)
-    (by decide +kernel) small
-  ⟨_, h⟩
-
-theorem head_of {l : String} {d : NetworkVerifier.Direction} {w : ℕ} {sd wiring dom root a₁ a₂ a₃ a₄ a₅ a₆ : ByteArray}
-    {s : NetworkVerifier.Period.Schedule} (hs : sd.size = 64) (hw : wiring.size = 64) (hd : dom.size = 64) (hr : root.size = 64)
-    (h₁ : NetworkVerifier.text l "link" = .ok a₁) (h₂ : NetworkVerifier.uBE 1 d.code "direction" = .ok a₂)
-    (h₃ : NetworkVerifier.uBE 8 w "window" = .ok a₃) (h₄ : NetworkVerifier.uBE 4 s.cellBytes "B" = .ok a₄)
-    (h₅ : NetworkVerifier.uBE 4 s.allocation "S" = .ok a₅) (h₆ : NetworkVerifier.uBE 4 s.window "T" = .ok a₆)
-    (short : a₁.size ≤ 64) : ∃ dg, NetworkVerifier.Period.headDigest l d w sd s wiring dom root = .ok dg := by
-  have s₂ := Properties.Certifier.Bytes.uBE_size h₂
-  have s₃ := Properties.Certifier.Bytes.uBE_size h₃
-  have s₄ := Properties.Certifier.Bytes.uBE_size h₄
-  have s₅ := Properties.Certifier.Bytes.uBE_size h₅
-  have s₆ := Properties.Certifier.Bytes.uBE_size h₆
-  obtain ⟨dg, h⟩ := cells_hash (x := a₁ ++ a₂ ++ a₃ ++ sd ++ a₄ ++ a₅ ++ a₆ ++ wiring ++ dom ++ root)
-    (by simp only [ByteArray.size_append]; omega)
-  exact ⟨dg, by
-    unfold NetworkVerifier.Period.headDigest
-    rw [ite_eq_left (by simp [hw, hr]), h₁, h₂, h₃, h₄, h₅, h₆]
-    exact h⟩
+  exact ⟨_, by unfold NetworkVerifier.Period.rowsDomain; rw [h]; rfl, _root_.Properties.Certifier.Bytes.hash_size _⟩
 
 theorem ok_of {x : NetworkVerifier.E ByteArray} (h : (x.toOption.any fun y => decide (y.size ≤ 64)) = true) :
     ∃ y, x = .ok y ∧ y.size ≤ 64 := by
@@ -133,22 +91,25 @@ theorem ok_of {x : NetworkVerifier.E ByteArray} (h : (x.toOption.any fun y => de
 
 theorem head_forms {w : ℕ} (hw : w < 2) {dom : ByteArray} (size : dom.size = 64) : ∃ dg,
     NetworkVerifier.Period.headDigest "warden" .egress w dig sched dig dom dig = .ok dg := by
-  obtain ⟨_, h₁, short⟩ := ok_of (x := NetworkVerifier.text "warden" "link") (by decide +kernel)
-  obtain ⟨_, h₂, -⟩ := ok_of (x := NetworkVerifier.uBE 1 NetworkVerifier.Direction.egress.code "direction") (by decide +kernel)
+  obtain ⟨_, h₁, s₁⟩ := ok_of (x := NetworkVerifier.text "warden" "link") (by decide +kernel)
+  obtain ⟨_, h₂, s₂⟩ := ok_of (x := NetworkVerifier.uBE 1 NetworkVerifier.Direction.egress.code "direction") (by decide +kernel)
   obtain ⟨_, h₃⟩ := Network.uBE_window (w := w) (by omega)
-  obtain ⟨_, h₄, -⟩ := ok_of (x := NetworkVerifier.uBE 4 sched.cellBytes "B") (by decide +kernel)
-  obtain ⟨_, h₅, -⟩ := ok_of (x := NetworkVerifier.uBE 4 sched.allocation "S") (by decide +kernel)
-  obtain ⟨_, h₆, -⟩ := ok_of (x := NetworkVerifier.uBE 4 sched.window "T") (by decide +kernel)
+  have s₃ := _root_.Properties.Certifier.Bytes.uBE_size h₃
+  obtain ⟨_, h₄, s₄⟩ := ok_of (x := NetworkVerifier.uBE 4 sched.cellBytes "B") (by decide +kernel)
+  obtain ⟨_, h₅, s₅⟩ := ok_of (x := NetworkVerifier.uBE 4 sched.allocation "S") (by decide +kernel)
+  obtain ⟨_, h₆, s₆⟩ := ok_of (x := NetworkVerifier.uBE 4 sched.window "T") (by decide +kernel)
   have d : dig.size = 64 := by decide +kernel
-  exact head_of d d size d h₁ h₂ h₃ h₄ h₅ h₆ short
+  unfold NetworkVerifier.Period.headDigest
+  rw [ite_eq_left (by simp [d]), h₁, h₂, h₃, h₄, h₅, h₆]
+  exact (_root_.Properties.Identity.taggedSha512_of (by decide +kernel) (by decide +kernel)
+    (by simp only [ByteArray.size_append]; omega)).elim fun _ h => ⟨_, h.2⟩
 
 /-- **The rows' domains and heads form**, in both phases of `span_witness`'s schedule. -/
 theorem rows_form : ∀ w < 2, ∃ dom dg,
     NetworkVerifier.Period.rowsDomain sched dig ⟨Array.replicate 32 0⟩ "warden" .egress w = .ok dom ∧
       NetworkVerifier.Period.headDigest "warden" .egress w dig sched dig dom dig = .ok dg := by
   intro w hw
-  obtain ⟨b, hb⟩ := binding_forms hw
-  obtain ⟨dom, hd, size⟩ := domain_of hb
+  obtain ⟨dom, hd, size⟩ := domain_forms hw
   obtain ⟨dg, h⟩ := head_forms hw size
   exact ⟨dom, dg, hd, h⟩
 

@@ -60,30 +60,29 @@ structure Folded (D : Registration.Digests) (A : Core.Site.Registration.Auditor)
 variable {compiler} {D : Registration.Digests} {A : Core.Site.Registration.Auditor}
   {c : Core.Site.Registration.Composite}
 
-theorem ran_snoc {p : Log} {e : Core.Registration.Entry} {s : State} (h : Ran A c (p ++ [e]) s) :
-    ∃ t, Ran A c p t ∧ e.refusal A c t = none ∧ s = t.add e := by
-  unfold Ran at h
-  rw [List.foldlM_append] at h
-  obtain ⟨t, ht, h⟩ := except_bind_ok h
-  cases pass : e.refusal A c t with
-  | some r => simp [pass, bind, Except.bind] at h
-  | none =>
-    simp only [bind, Except.bind, List.foldlM_cons, List.foldlM_nil, pass, pure, Except.pure, Except.ok.injEq] at h
-    exact ⟨t, ht, pass, h.symm⟩
+theorem ran_snoc {p : Log} {e : Core.Registration.Entry} {s : State} :
+    Ran A c (p ++ [e]) s ↔ ∃ t, Ran A c p t ∧ e.refusal A c t = none ∧ s = t.add e := by
+  unfold Ran
+  rw [List.foldlM_append]
+  cases List.foldlM (m := Except _) _ _ p with
+  | error => simp [bind, Except.bind]
+  | ok t => cases pass : e.refusal A c t <;> simp [pass, bind, Except.bind, pure, Except.pure, eq_comm]
 
-theorem ran_of_accepted {log : Log} {s : State} (ok : accepted A c log = some s) :
-    Ran A c log s ∧ Core.Site.Registration.Complete sha512 A s.site := by
-  unfold accepted at ok
-  cases hc : Core.Registration.check A c log with
-  | error => simp [hc, Except.toOption] at ok
+/-- An accept is a passed fold and a complete Site. -/
+theorem accepted_iff {log : Log} {s : State} :
+    accepted A c log = some s ↔ Ran A c log s ∧ Core.Site.Registration.Complete sha512 A s.site := by
+  unfold accepted Core.Registration.check Ran
+  cases List.foldlM (m := Except _) _ _ log with
+  | error => simp [bind, Except.bind, Except.toOption]
   | ok t =>
-    obtain rfl : t = s := by simpa [hc, Except.toOption] using ok
-    unfold Core.Registration.check at hc
-    obtain ⟨t, ht, hc⟩ := except_bind_ok hc
-    split at hc
-    · obtain rfl := Except.ok.inj hc
-      exact ⟨ht, by assumption⟩
-    · cases hc
+    by_cases full : Core.Site.Registration.Complete sha512 A t.site <;>
+      simp only [bind, Except.bind, full, ↓reduceIte, pure, Except.pure, Except.toOption, Option.some.injEq,
+        Except.ok.injEq, reduceCtorEq, false_iff, not_and]
+    · exact ⟨fun h => ⟨h, h ▸ full⟩, And.left⟩
+    · exact fun h => h ▸ full
+
+theorem add_head (t : State) (e : Core.Registration.Entry) : (t.add e).head = e.digest := by
+  cases e <;> simp only [State.add]
 
 theorem nodup_iff : ∀ xs : List String, Core.Registration.nodup xs = true ↔ xs.Nodup
   | [] => by simp [Core.Registration.nodup]
@@ -188,8 +187,7 @@ theorem Folded.add {p : Log} {s : State} {e : Core.Registration.Entry} (h : Fold
     cases e with
     | site x => cases x; simp [entryOf, regEntry, Registration.Entry.declared?, State.add]
     | _ => simp [entryOf, Registration.Entry.declared?, State.add]
-  · rw [den, Registration.head_concat, dig]
-    cases e <;> simp only [State.add]
+  · rw [den, Registration.head_concat, dig, add_head]
   · rw [den, heads_concat, dig, ← h.heads, ← h.count]
     cases e <;> simp only [State.add]
   · rw [den, List.length_append, List.length_singleton, ← h.count]
@@ -205,7 +203,7 @@ theorem folded {log : Log} : ∀ {s : State}, Names compiler D log → Ran A c l
       (congrArg (fun h => [(0, h)]) head).trans (by simp [denote, Registration.heads]), rfl⟩
   | append_singleton p e ih =>
     intro s names h
-    obtain ⟨t, ht, pass, rfl⟩ := ran_snoc h
+    obtain ⟨t, ht, pass, rfl⟩ := ran_snoc.1 h
     exact (ih ⟨names.sheet, names.genesis, fun e he => names.entry e (List.mem_append_left _ he)⟩ ht).add names pass
 
 /-- An entry the check passes is new: no earlier entry denotes what it does, but for itself. -/
@@ -238,7 +236,7 @@ theorem names_of_ran {log : Log} : ∀ {s : State}, Ran A c log s → ∃ D, Nam
   | nil => exact fun _ => ⟨digests sha512, rfl, rfl, by simp⟩
   | append_singleton p e ih =>
     intro s h
-    obtain ⟨t, hp, pass, -⟩ := ran_snoc h
+    obtain ⟨t, hp, pass, -⟩ := ran_snoc.1 h
     obtain ⟨D, names⟩ := ih hp
     refine ⟨{ D with entry := fun x => if x = entryOf compiler e then e.digest else D.entry x },
       names.sheet, names.genesis, fun x hx => ?_⟩
@@ -260,7 +258,7 @@ name it as the check does, and what a protocol reads of it is the model's view. 
 theorem sound {log : Log} {s : State} (ok : accepted A c log = some s) :
     ∃ D, Names compiler D log ∧ Holds D (auditor A) c (denote compiler log) ∧
       viewOf compiler s.view = Registration.view D c (denote compiler log) := by
-  obtain ⟨ran, full⟩ := ran_of_accepted ok
+  obtain ⟨ran, full⟩ := accepted_iff.1 ok
   obtain ⟨D, names⟩ := names_of_ran (compiler := compiler) ran
   have h := folded names ran
   refine ⟨D, names, ⟨h.valid, ?_⟩, ?_⟩
@@ -321,9 +319,8 @@ theorem Ran.head {log : Log} {s : State}
     (h : Ran A c log s) : s.head = Flock.hexOf (Flock.Sha512.hash (tip c log)) := by
   rcases List.eq_nil_or_concat' log with rfl | ⟨p, e, rfl⟩
   · exact (Except.ok.inj h) ▸ rfl
-  · obtain ⟨t, -, -, rfl⟩ := ran_snoc h
-    simp only [tip, List.getLast?_concat, Option.map_some, Option.getD_some, ← digest_eq]
-    cases e <;> simp only [State.add]
+  · obtain ⟨t, -, -, rfl⟩ := ran_snoc.1 h
+    simp only [tip, List.getLast?_concat, Option.map_some, Option.getD_some, ← digest_eq, add_head]
 
 theorem previous_of_pass {s : State}
     {e : Core.Registration.Entry} (pass : e.refusal A c s = none) : e.previous = s.head := by
@@ -350,8 +347,8 @@ theorem tips {log log' : Log} {s s' : State} (h : Ran A c log s) (h' : Ran A' c 
 /-- **`HeadBinds` from `Encodes`**: walk back from the heads, each entry naming the head before it. -/
 theorem headBinds (enc : Encodes) : HeadBinds := by
   intro A A' c log log' s s' ok ok' heads
-  replace ok := (ran_of_accepted ok).1
-  replace ok' := (ran_of_accepted ok').1
+  replace ok := (accepted_iff.1 ok).1
+  replace ok' := (accepted_iff.1 ok').1
   induction log using List.reverseRecOn generalizing log' s s' with
   | nil =>
     refine (tips ok ok' heads).imp_left fun same => ?_
@@ -365,8 +362,8 @@ theorem headBinds (enc : Encodes) : HeadBinds := by
     rcases List.eq_nil_or_concat' log' with rfl | ⟨p', e', rfl⟩
     · exact absurd (by simpa [tip] using same.symm) (enc.2 c e)
     · obtain rfl := enc.1 _ _ (by simpa [tip] using same)
-      obtain ⟨t, ht, pass, -⟩ := ran_snoc ok
-      obtain ⟨t', ht', pass', -⟩ := ran_snoc ok'
+      obtain ⟨t, ht, pass, -⟩ := ran_snoc.1 ok
+      obtain ⟨t', ht', pass', -⟩ := ran_snoc.1 ok'
       rcases ih _ _ _ ((previous_of_pass pass).symm.trans (previous_of_pass pass')) ht ht' with rfl | h
       · exact .inl rfl
       · exact .inr (h.mono (hashed_mono (List.subset_append_left _ _)) (hashed_mono (List.subset_append_left _ _)))

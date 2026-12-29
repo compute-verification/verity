@@ -28,21 +28,13 @@ theorem ran {log : Log} (names : Names compiler D log) (modelled : Modelled log)
     obtain ⟨s, hs⟩ := ih names' (fun e he => modelled e (List.mem_append_left _ he))
       (valid.of_prefix (by simp [denote]))
     have pass := ((folded names' hs).pass_iff names.sheet e).2 ⟨modelled e (by simp), by simpa [denote] using valid⟩
-    refine ⟨s.add e, ?_⟩
-    unfold Ran at *
-    simp [List.foldlM_append, hs, pass, bind, Except.bind, pure, Except.pure]
+    exact ⟨s.add e, ran_snoc.2 ⟨s, hs, pass, rfl⟩⟩
 
 /-- **Completeness**: a log with no configuration item that satisfies the relation, under digests that name it as the
 check does, is accepted. -/
 theorem complete {log : Log} (names : Names compiler D log) (modelled : Modelled log)
     (h : Holds D (auditor A) c (denote compiler log)) : ∃ s, accepted A c log = some s := by
   obtain ⟨s, hs⟩ := ran names modelled h.1
-  have full := (complete_congr names.sheet).1 ((folded names hs).site ▸ h.2)
-  have run : Core.Registration.check A c log = (Except.ok s >>= fun s =>
-      if Core.Site.Registration.Complete sha512 A s.site then pure s else .error (s.entries, .site .inventory)) :=
-    congrArg (· >>= _) hs
-  refine ⟨s, ?_⟩
-  rw [accepted, run]
-  simp [full, bind, Except.bind, pure, Except.pure, Except.toOption]
+  exact ⟨s, accepted_iff.2 ⟨hs, (complete_congr names.sheet).1 ((folded names hs).site ▸ h.2)⟩⟩
 
 end Verity.Constructions.Registration
