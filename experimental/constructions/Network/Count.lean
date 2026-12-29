@@ -40,16 +40,16 @@ theorem Terms.count_le (t : Terms) : t.count ≤ 2 ^ t.bits := by
     (Nat.le_refl _)) (le_two_pow_clog2 _)) (Nat.le_refl _)
 
 /-- The product of a sequence of counts. -/
-def product : List Nat → Nat
+def prod : List Nat → Nat
   | [] => 1
-  | c :: cs => c * product cs
+  | c :: cs => c * prod cs
 
-theorem product_le {A : Type} (f g : A → Nat) (le : ∀ x, f x ≤ 2 ^ g x) :
-    ∀ xs : List A, product (xs.map f) ≤ 2 ^ (xs.map g).sum
+theorem prod_le {A : Type} (f g : A → Nat) (le : ∀ x, f x ≤ 2 ^ g x) :
+    ∀ xs : List A, prod (xs.map f) ≤ 2 ^ (xs.map g).sum
   | [] => Nat.le_refl _
   | x :: xs => by
-    simp only [List.map_cons, product, List.sum_cons, Nat.pow_add]
-    exact Nat.mul_le_mul (le x) (product_le f g le xs)
+    simp only [List.map_cons, prod, List.sum_cons, Nat.pow_add]
+    exact Nat.mul_le_mul (le x) (prod_le f g le xs)
 
 /-- The cells' term: Σ ⌈log₂ (cap + 1)⌉ over the connections' caps. -/
 def capsTerm (cells : List Nat) : Nat := (cells.map fun cap => clog2 (cap + 1)).sum
@@ -69,7 +69,7 @@ theorem possibilities.le {A : Type} {f : W → A} {n m : Nat} (h : possibilities
 /-- Views that each take few values take, in sequence, at most the product of their counts. -/
 theorem possibilities.sequence {O : Type} (view : W → Nat → O) : ∀ (counts : List Nat) (k : Nat),
     (∀ i (lt : i < counts.length), possibilities E (fun w => view w (k + i)) counts[i]) →
-      possibilities E (fun w => (List.range' k counts.length).map (view w)) (product counts)
+      possibilities E (fun w => (List.range' k counts.length).map (view w)) (prod counts)
   | [], _, _ => ⟨[[]], Nat.le_refl _, fun _ _ => by simp⟩
   | c :: cs, k, each => by
     have first := each 0 (Nat.zero_lt_succ _)
@@ -83,8 +83,8 @@ theorem possibilities.sequence {O : Type} (view : W → Nat → O) : ∀ (counts
     Π (cap + 1), 2^start and each window's count of values, the secret takes at most 2^K values. -/
 theorem leak {Z A B Q O : Type} [Nonempty Z] (secret : W → Z) (schedule : W → A) (lengths : W → B) (state : W → Q)
     (window : W → Nat → O) (cells : List Nat) (start : Nat) (units : List Terms)
-    (schedules : possibilities E schedule (product (cells.map (· + 1))))
-    (lens : possibilities E lengths (product (cells.map (· + 1))))
+    (schedules : possibilities E schedule (prod (cells.map (· + 1))))
+    (lens : possibilities E lengths (prod (cells.map (· + 1))))
     (starts : possibilities E state (2 ^ start))
     (each : ∀ i (lt : i < units.length), possibilities E (fun w => window w i) units[i].count)
     (fixed : ∀ u v, E u → E v → schedule u = schedule v → lengths u = lengths v → state u = state v →
@@ -97,8 +97,8 @@ theorem leak {Z A B Q O : Type} [Nonempty Z] (secret : W → Z) (schedule : W �
   · simp only [Prod.mk.injEq, List.length_map] at same
     obtain ⟨⟨⟨s, l⟩, q⟩, ws⟩ := same
     exact fixed u v hu hv s l q fun i lt => List.map_inj_left.mp ws i (by simp [List.mem_range', lt])
-  · have caps := product_le (· + 1) (fun cap => clog2 (cap + 1)) (fun cap => le_two_pow_clog2 _) cells
-    have bits := product_le Terms.count Terms.bits Terms.count_le units
+  · have caps := prod_le (· + 1) (fun cap => clog2 (cap + 1)) (fun cap => le_two_pow_clog2 _) cells
+    have bits := prod_le Terms.count Terms.bits Terms.count_le units
     simp only [K, capsTerm, Nat.pow_add]
     exact Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul caps caps) (Nat.le_refl _)) bits
 

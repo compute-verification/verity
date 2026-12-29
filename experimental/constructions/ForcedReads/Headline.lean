@@ -7,7 +7,7 @@ import constructions.ForcedReads.Pass
     by `pass` on each class of memories `under_rules` gives (`Resealed`). -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.PoUS
 
 /-! Passes. -/
@@ -252,7 +252,7 @@ theorem headline_of (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
     (q := fun w => somePass bad w.1 w.2) fun w m short => by
       obtain ⟨M,_,m⟩ := List.mem_flatMap.mp m
       obtain ⟨ys,mys,rfl⟩ := List.mem_map.mp m
-      obtain ⟨lens,each⟩ := mem_seqs _ _ _ mys
+      obtain ⟨lens,each⟩ := (mem_seqs _).mp mys
       exact run_short events dev H0 commit reveal samples coins C O slots credit K F a e s M ys (lens.trans hP.symm)
         reads room (fun y my => by
           have := each y my

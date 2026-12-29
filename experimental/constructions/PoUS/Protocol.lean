@@ -1,3 +1,4 @@
+import constructions.Common.Chain
 import verity.protocols.accounting.memory.PoUS
 
 /-! The messages, the checks as pure functions, and the protocol as one graph of Core's: a chain of
@@ -5,7 +6,7 @@ import verity.protocols.accounting.memory.PoUS
     private input, read once the reply is there. -/
 set_option autoImplicit false
 namespace Constructions.PoUS
-open Rounds Verity
+open Common Rounds Verity
 
 /-- What a deployment fixes and the checks compute. `decode salt address word` is the payload word a
     memory word holds, `digest` commits to a memory word, `opens c W` says the commitment c opens to the
@@ -46,21 +47,12 @@ structure Probe (α : Type) where
 
 /-- **The check**, on the values of a whole run: setup, the declared number of probes, each probe's
     test against the digests of the memory setup accepted. -/
-def checks (S : Scheme α) (c salt : α) (M : List α) (ps : List (Probe α)) : Bool :=
+def accepts (S : Scheme α) (c salt : α) (M : List α) (ps : List (Probe α)) : Bool :=
   setupOk S c salt M && ps.length == S.probes &&
     ps.all fun p => probeOk S (M.map S.digest) p.address p.reply p.clock
 
 /-! The messages. Each is words of one width, low bit first. After the declaration `[c]`: the setup
     `salt :: M`, the verifier's bit, then for each probe `[address]`, `[reply]` and the attester's bit. -/
-
-def word (w n : Nat) : Message := (List.range w).map n.testBit
-def unword (bs : Message) : Nat := bs.foldr (fun b n => 2 * n + b.toNat) 0
-def enc (w : Nat) (ws : List Nat) : Message := ws.flatMap (word w)
-def decN (w : Nat) : Nat → Message → List Nat
-  | 0, _ => []
-  | _+1, [] => []
-  | f+1, m => unword (m.take w) :: decN w f (m.drop w)
-def dec (w : Nat) (m : Message) : List Nat := decN w m.length m
 
 /-- The verifier's setup turn: it goes on only with a memory that passes the setup check. -/
 def admit (S : Scheme Nat) : List (List Nat) → Option Message
@@ -75,12 +67,12 @@ def timely (S : Scheme Nat) (clock : Nat × Nat) (ms : List (List Nat)) : Bool :
   | _, _, _ => false
 
 /-- The verifier's verdict: every probe's bit is there and true. -/
-def verdict (S : Scheme Nat) (ms : List (List Nat)) : Bool :=
+def allTimely (S : Scheme Nat) (ms : List (List Nat)) : Bool :=
   ms.length == 3 + 3 * S.probes && (List.range S.probes).all fun j => ms[5 + 3 * j]? == some [1]
 
 /-- **The honest prover**: its next message after the messages so far. It holds the salt and the
     memory, sends both at setup and reads the word at each address. -/
-def honest (salt : Nat) (M : List Nat) : List (List Nat) → Option (List Nat)
+def honestReply (salt : Nat) (M : List Nat) : List (List Nat) → Option (List Nat)
   | [_] => some (salt :: M)
   | ms => match ms.getLast? with
     | some [a] => M[a]?.map fun x => [x]
@@ -93,14 +85,9 @@ inductive Ask : Inputs where
   | clock (a : Party) : Ask a (Nat × Nat)
   | store (p : Party) : Ask p (Nat × List Nat)
 
-/-- A chain of turns in which each reads every earlier message. Wire 0 is the graph's input. -/
-def chain {I : Inputs} : (k : Nat) → List (∀ n, Action I n) → Dataflow (Action I) WireFn (Fin (k+1)) Unit
-  | k, [] => .ret fun _ => Fin.last k
-  | k, a :: as => .step (a (k+1)) (Vector.ofFn id) (chain (k+1) as)
-
 /-- A message of the prover: the honest one. An arbitrary prover replaces it. -/
 def proverTurn (S : Scheme Nat) (p : Party) (n : Nat) : Action Ask n :=
-  ⟨p,.ask (.store p),fun st xs => (honest st.1 st.2 (xs.map (dec S.width))).map (enc S.width)⟩
+  ⟨p,.ask (.store p),fun st xs => (honestReply st.1 st.2 (xs.map (dec S.width))).map (enc S.width)⟩
 
 def admitTurn (S : Scheme Nat) (v : Party) (n : Nat) : Action Ask n :=
   ⟨v,.none,fun _ xs => admit S (xs.map (dec S.width))⟩
@@ -120,7 +107,7 @@ def turns (S : Scheme Nat) (p a v : Party) : List (∀ n, Action Ask n) :=
 
 /-- **The protocol as a graph**: setup, the probes one after another, the verdict. -/
 def graph (S : Scheme Nat) (p a v : Party) : Graph Ask 1 :=
-  chain 0 (turns S p a v ++ [fun _ => .test v fun xs => verdict S (xs.map (dec S.width))])
+  chain 0 (turns S p a v ++ [fun _ => .test v fun xs => allTimely S (xs.map (dec S.width))])
 
 /-- Core's own graph of the probes (`Rounds.pous`) at this library's messages. It holds no setup: the
     memory's digests are its input, and each reply reads its address alone. -/

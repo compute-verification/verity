@@ -238,6 +238,18 @@ theorem chain_accepted {v : Party} (other : v ≠ p) (as : List (∀ n, Action I
     have ok : some [check (d :: ms)] = some [true] := ok
     simpa using ok
 
+/-- **The closing test decides the run**: where every turn sent its message, the run's verdict is the
+    test's on them. ONE execution. -/
+theorem chain_verdict {v : Party} (other : v ≠ p) (as : List (∀ n, Action I n)) (check : List Message → Bool)
+    {ms : List Message} (sent : said (as.foldl (turn σ p input d) []) = ms.map some) :
+    outcome σ p input d (chain 0 (as ++ [fun _ => .test v check])) = some [check (d :: ms)] := by
+  have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
+  rw [outcome,(play_chain ..).2,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn,← List.cons_append,
+    List.getLast?_concat,Option.join_some,reply,StateT.run,record_fst,sent,
+    show (some d :: ms.map some).mapM id = some (d :: ms) from mapM_map_some (d :: ms)]
+  simp [Action.test,Action.respond,PrivateInput.respond,ne]
+  rfl
+
 private theorem turns_fixed_from {u w : Nat → Provider I Id} (as : List (∀ n, Action I n)) : ∀ h : Log,
     (∀ (pre : List (∀ n, Action I n)) (a : ∀ n, Action I n), pre ++ [a] <+: as →
       ∀ n, n = h.length + pre.length + 1 → (a n).party ≠ p → ∀ xs,

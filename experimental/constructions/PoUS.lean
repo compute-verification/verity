@@ -25,7 +25,7 @@ Still the prover's choice:
 Three statements, kept apart: the check passed; the bound holds with the codec idealized; the bound
 applies to this implementation and parameter choice.
 
-* The check passed: `accepted`, `checks_sound`. ONE execution, any prover. Break returned: a collision
+* The check passed: `accepted`, `accepts_sound`. ONE execution, any prover. Break returned: a collision
   of the digest. The first message is a salt and n words that decode to a payload the declaration
   opens to, and each probe's reply is that memory's word at the address, read within `limit` on the
   attester's clock. Trust in a device, the memory attester: fresh addresses and a right clock.
@@ -57,16 +57,16 @@ First missing hypothesis: `Verity.Storage.space`, Core's storage theorem, takes 
 family of memories on which the prover's replies are a function of what it retains and obtains.
 Acceptance gives the replies. The family exists only with the codec idealized.
 
-The deployed check (`Verity.Constructions.Pous.refines`): ONE execution. Where it accepts, `checks`
+The deployed check (`Verity.Constructions.Pous.refines`): ONE execution. Where it accepts, `accepts`
 accepts the run's values at the deployed primitives, or a break is returned. The converse is open.
 There the attester's bit is a signed record the prover relays, the memory's commitment is a Merkle
 root, and the attester commits to all the addresses at once.
 
 Parameter points, both values of the headline over the whole family, with g = 128 bits a probe:
-* `valley`: 2^19 words of 16,448 bits, 105 probes. A device that retains 8,101,957,840 bits, 93.95% of
-  the memory, passes on a share under 1% + 2^-128 (`valley_error`).
-* `list_point`, the deployed list: 9 words, 8 probes. For a device that retains 146,688 of 148,032
-  bits the bound is (8/9)^8 + 2^-128/9^8, over 38% (`list_error`). The deployed check publishes no
+* `point`: 2^19 words of 16,448 bits, 105 probes. A device that retains 8,101,957,840 bits, 93.95% of
+  the memory, passes on a share under 1% + 2^-128 (`point_error`).
+* `point_listed`, the deployed list: 9 words, 8 probes. For a device that retains 146,688 of 148,032
+  bits the bound is (8/9)^8 + 2^-128/9^8, over 38% (`point_listed_error`). The deployed check publishes no
   certificate there.
 
 Do not conclude: anything about what the prover retained, computed or received from an accept alone.

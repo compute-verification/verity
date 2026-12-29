@@ -8,7 +8,7 @@ import constructions.Spot.Calls
 # Flock as the base argument of SPOT, for any sequence of stages
 
 `spot_flock` is the one theorem; its statement names no number of stages. Its parts: `leaves` (ONE) and
-`spot_flock_count` (`Leaf.lean`, COUNT, from `Leaves`, Flock's extractor and `Constructions.Spot.sound_circuit`).
+`spot_flock_count` (`Leaf.lean`, COUNT, from `Leaves`, Flock's extractor and `Constructions.Spot.headline`).
 
 ## What is fixed before each challenge
 
@@ -213,11 +213,11 @@ selected block in order, two blocks have two statements, and each is read as its
 structure Requests (dz : Constructions.Spot.Design C B) (S : Statements F K commit eval C) (coins : List (List C))
     (select : List Message → Option (List Message)) (d : Message) (head : List C → List Message)
     (turns : List Turn) (check : List Message → Bool) : Prop where
-  listed : ∀ cs ∈ Constructions.Spot.runs coins, ∀ qs, select (d :: head cs) = some qs →
+  listed : ∀ cs ∈ Constructions.Common.vectors coins, ∀ qs, select (d :: head cs) = some qs →
     ∃ sel, dz.selected cs = some sel ∧ qs.length = sel.length
-  apart : ∀ cs ∈ Constructions.Spot.runs coins, ∀ sel, dz.selected cs = some sel → ∀ (j j' : ℕ) (b b' : B),
+  apart : ∀ cs ∈ Constructions.Common.vectors coins, ∀ sel, dz.selected cs = some sel → ∀ (j j' : ℕ) (b b' : B),
     sel[j]? = some b → sel[j']? = some b' → S.key cs b = S.key cs b' → j = j'
-  reads : ∀ cs ∈ Constructions.Spot.runs coins, ∀ qs sel, select (d :: head cs) = some qs → dz.selected cs = some sel →
+  reads : ∀ cs ∈ Constructions.Common.vectors coins, ∀ qs sel, select (d :: head cs) = some qs → dz.selected cs = some sel →
     ∀ (j : ℕ) (q : Message) (b : B), qs[j]? = some q → sel[j]? = some b →
       Reads (F (S.key cs b)).ops (F (S.key cs b)).setting turns check q
 
@@ -263,7 +263,7 @@ theorem leaves (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.Stage
       rw [Function.update_of_ne ne]
   · intro cs mem t yes
     obtain ⟨xs, canonical, decided, head, leaf⟩ := session_run witness ss select widths turns check n prepared τ d
-      (cs.map msg) (by rw [List.length_map, Constructions.Spot.length_of_runs mem, full]) (leafCoins S dz cs t.1) yes
+      (cs.map msg) (by rw [List.length_map, Constructions.Common.length_of_mem_vectors mem, full]) (leafCoins S dz cs t.1) yes
     have done := Normalize.erase _ _ canonical decided
     rw [show (fun i : Fin 1 => (d :: xs)[i.val]?.getD []) = fun _ => d by
       funext i; rw [Subsingleton.elim i 0]; rfl] at done
@@ -348,7 +348,7 @@ theorem spot_flock [Fintype Q] (coverage : Constructions.Spot.Coverage dz K.kid 
       (¬harmful (Constructions.Spot.bad table ref coins K eval []) ∨
         hits runs accepted ≤ m * (trials (id : Argued.Coins F × Argued.Seed F reruns → _)).length +
           lost + twofold + β) ∧
-      lost ≤ ((Constructions.Spot.runs coins).map fun cs => (((dz.selected cs).getD []).map fun b =>
+      lost ≤ ((Constructions.Common.vectors coins).map fun cs => (((dz.selected cs).getD []).map fun b =>
         ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum :=
   spot_flock_count coverage refined S _ reruns positive T ported few _
     (leaves witness ss select widths turns check n prepared τ d msg full S requests reruns) total e knows
