@@ -152,7 +152,8 @@ zerocheck's point is `1`, the whole `sumchecks`, on any proof carrying the prove
 prover recorded, returns, every round read, and the constraints it leaves hold. -/
 theorem sumchecks_complete {A : Type} [Inhabited A] {h : Verifier.Held A} {send : Prover.Sends}
     {R : A → F128 → Prop} {Q : Array (String × A) → Prop} (st : Verifier.Reducing)
-    (U : Undoes h send (st.m - 6) (st.kLog - 6) R Q) (pads : Option ByteArray) (cap : ByteArray) (tr : Prover.Table) (hm : 14 ≤ st.m)
+    (U : Undoes h send (st.m - 6) (st.kLog - 6) R Q) (pads : Option ByteArray) (cap : ByteArray)
+    (tr : Prover.Table) (hm : 14 ≤ st.m)
     (hk : st.kLog = st.fold.kLog) (hab : ∀ i < 2 ^ st.m, (tr.az[i]! && tr.bz[i]!) = tr.z[i]!)
     (S : Model.Statement) (hc : FoldRealizes st.fold S)
     (hfd : ∀ (α β : F128) (lw ρ ts v : Array F128), st.fold.fold α lw ρ = .ok v → ∃ w, st.fold.folded α β lw ρ ts = .ok w)
