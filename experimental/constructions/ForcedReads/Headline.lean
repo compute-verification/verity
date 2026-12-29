@@ -192,8 +192,11 @@ theorem charge_short (family : List (Fin (N*n) → Fin Q)) {A X κ : Nat}
   rw [Nat.add_mul]
   exact Nat.add_le_add_right unbroken _
 
-/-- **The run's count from the passes' counts, on the runs with no break.** COUNT, as in `headline_of`: the
-    executions on which the run is short and the finder `findBreak` returns nothing, with no κ. -/
+/-- **The run's count from the passes' counts, on the runs with no break.** If, for every history h of earlier
+    passes, the executions of the pass on which it is short (`shortPass`) are at most the given share, then the
+    executions on which the run is short (`runShort`) and the finder `findBreak` returns nothing are at most P times
+    it, with the seeds of earlier passes counted. COUNT; no other assumption: R reads a pass, at most n keys, under
+    2^a steps a pass. -/
 theorem headline_of_unbroken (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
     (one : ∀ h, (product family (passes R Z D coins)).countP (fun w =>
         shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h) K F a e s ((w.1,w.2.2.1),w.2.2.2)) *
@@ -313,31 +316,6 @@ theorem headline_of_unbroken (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
           family.length * D^R * coins * (D * 2^s) * (W * Z^R)) :=
         Nat.mul_le_mul_left _ (Nat.add_le_add hA (Nat.mul_le_mul_left _ seeds))
     _ = _ := by rw [eW,← Nat.add_mul]; ac_rfl
-
-/-- **The run's count from the passes' counts.** If, for every history h of earlier passes, the
-    executions of the pass on which it is short (`shortPass`) are at most the given share, then the
-    executions on which the run is short (`runShort`) are at most P times it, with the seeds of
-    earlier passes counted, and κ more. A COUNT over executions; break returned, bounded by the success κ
-    of the finder `findBreak`; no other assumption: R reads a pass, at most n keys, under 2^a steps a
-    pass. -/
-theorem headline_of (family : List (Fin (N*n) → Fin Q)) (Y : Nat) {κ : Nat}
-    (one : ∀ h, (product family (passes R Z D coins)).countP (fun w =>
-        shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h) K F a e s ((w.1,w.2.2.1),w.2.2.2)) *
-        (D * 2^s * Z) ≤
-      (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a + R * R) * (D * 2^s) * coins) * (family.length * D^R * Z^R))
-    (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
-    (count : ∀ h, (dev h).steps+1 ≤ 2^a)
-    (succeeds : hits (product family (seqs (passes R Z D coins) events.length))
-      (Finder.Finds (findBreak events dev H0 commit reveal C O slots)) ≤ κ) :
-    (product family (seqs (passes R Z D coins) events.length)).countP (fun w =>
-        runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2) * (D * 2^s * Z) ≤
-      events.length * ((Z^R * (D^R * coins))^(events.length-1) *
-        (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) + κ * (D * 2^s * Z) :=
-  charge_short events dev H0 commit reveal samples coins C O slots credit K F a e s family
-    (headline_of_unbroken events dev H0 commit reveal samples coins C O slots credit K F a e s family Y one reads room count)
-    succeeds
 
 /-- **The headline on the runs with no break.** COUNT, as in `headline`: the executions on which the run is
     short and the finder `findBreak` returns nothing are at most the share, with no κ. -/

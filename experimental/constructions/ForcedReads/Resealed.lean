@@ -174,69 +174,6 @@ theorem declared_waits {P n : Nat} (sched : Nat → Timed) (time : Nat → Nat) 
 section
 variable {N n R Z Q D k Load space b : Nat}
 
-/-- **The headline under the resealing rules, for any credit of pairs in use that waited.** The headline's count, over every memory (each word
-    uniform) and each pass's coins, with `whole` and `fixed` derived (`under_rules`) and the writer's
-    part of `Causal` and `Timed` derived from the run (`history_causal`, `timed_of_run`).
-    The protocol: each pass's events have declared times (`sched`, `time`), and its credit is the
-    verifier's: under R1 (`expire`: up to the horizon T every key in use was drawn less than P ago, a
-    property of the declared re-keys) and R2 (`waits`: a credited pair's block's data has been
-    committed for P), of pairs under keys in use (`current`). Hardware: `Hardware` of each pass's
-    device (`hard`: what it carries in varies only with the words under keys drawn before the pass,
-    and what a load or forward call tells it only with the words under keys drawn by then), at most F
-    forward calls (`work`), fewer than 2^a steps a pass (`count`); each pass's writer is the run's
-    (`writer`), which restricts no device. Idealized primitive, the codec: a uniform permutation per
-    key, whose decode calls answered with a pair's data are of pairs in use (`decodable`), at most Y a
-    pass; any other decode call is answered by `away`. Idealized primitive, H: as in `headline`. Break
-    returned; bounded by the finder's success κ (`succeeds`). -/
-theorem headline_credited (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) R Z Q D k Load space b)
-    (H0 : Fin Z × Fin Q → Fin D) (commit : Nat → Nat → Nat)
-    (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat) (samples coins C O : Nat) (slots : 0 < N*n)
-    (credit : Nat → Fin (N*n) → Bool) (K F a e s : Nat)
-    (sched : Nat → Timed) (scheduled : ∀ p, (sched p).map (·.2) = upTo events p)
-    (sorted : ∀ p, (sched p).Pairwise fun x y => x.1 ≤ y.1) {P T : Nat} (time : Nat → Nat) (horizon : ∀ p, time p ≤ T)
-    (expire : ∀ p, KeysExpire (sched p) P T)
-    (current : ∀ p σ, credit p σ = true → Current (sched p) (time p) n σ)
-    (waits : ∀ p σ, credit p σ = true → Waited P (sched p) (time p) n σ)
-    (hard : ∀ h, (dev h).Hardware (upTo events h.length) (keyCount (events.take h.length).flatten))
-    (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
-    (count : ∀ h, (dev h).steps+1 ≤ 2^a)
-    (writer : ∀ ys, RunWriter H0 events (stagesOf dev reveal ys) slots)
-    (decodable : ∀ h, ∀ σ ∈ (dev h).opens, Current (sched h.length) (time h.length) n σ)
-    (Y : Nat) {κ : Nat} (opened : ∀ h, (dev h).opens.length ≤ Y)
-    (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
-    (starts : events.flatten.head? ≠ some .read) (word : 2^K ≤ Q) (seeds : 0 < Z) (digests : 0 < D) (pos : 0 < b)
-    (succeeds : hits (product (tables (N*n) Q) (seqs (passes R Z D coins) events.length))
-      (Finder.Finds (findBreak events dev H0 commit reveal C O slots)) ≤ κ) :
-    (product (tables (N*n) Q) (seqs (passes R Z D coins) events.length)).countP (fun w =>
-        runShort events dev H0 commit reveal samples coins C O slots (fun h => credit h.length) K F a e s w.1 w.2) *
-        (D * 2^s * Z) ≤
-      events.length * ((Z^R * (D^R * coins))^(events.length-1) *
-        (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * ((tables (N*n) Q).length * D^R * Z^R) + κ * (D * 2^s * Z) := by
-  refine headline_of events dev H0 commit reveal samples coins C O slots (fun h => credit h.length) K F a e s
-    (tables (N*n) Q) Y (fun h => ?_) reads room count succeeds
-  have causal := history_causal events dev H0 reveal slots hard writer reads room starts seeds digests h
-  rw [← scheduled] at causal
-  let live : Fin (N*n) → Bool := fun σ => credit h.length σ || decide (σ ∈ (dev h).opens)
-  have each := count_classes live (passes R Z D coins) (fun w =>
-      shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h.length) K F a e s ((w.1,w.2.2.1),w.2.2.2))
-    (D * 2^s * Z) ((((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a + R * R) * (D * 2^s) * coins) * (D^R * Z^R)) fun ω => by
-      have rules := under_rules (dev h) (sched h.length) (sorted _) (expire _) (horizon _) causal live (credit h.length) ω
-        (fun σ c => by simp [live,c])
-        (fun σ l => by
-          cases c : credit h.length σ
-          · simp only [live,c,Bool.false_or,decide_eq_true_eq] at l; exact decodable h σ l
-          · exact current _ σ c)
-        (fun σ _ c => waits _ σ c)
-        (fun σ m _ => by simp [live,m])
-      rw [scheduled] at rules
-      have := pass_bound events dev H0 samples coins slots (fun h => credit h.length) K F a e s h (classOf live ω)
-        rules.1 rules.2 (timed_of_run events dev H0 reveal slots writer seeds digests h) Y (opened h) (work h) word
-        (count h) digests pos
-      exact Nat.le_trans this (Nat.le_of_eq (by ac_rfl))
-  exact Nat.le_trans each (Nat.le_of_eq (by ac_rfl))
-
 /-- **The headline under the resealing rules.** The headline's count, over every memory (each word
     uniform) and each pass's coins, the verifier crediting from the declared schedule
     (`declaredCredit`: a pair whose key is in use at the pass's time and whose data has been committed
@@ -273,10 +210,31 @@ theorem headline_rules (events : List (List Event)) (dev : List (Pass R Z D) →
           w.1 w.2) * (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
         (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * ((tables (N*n) Q).length * D^R * Z^R) + κ * (D * 2^s * Z) :=
-  headline_credited events dev H0 commit reveal samples coins C O slots (fun p σ => declaredCredit P n sched time p σ) K F a e s sched
-    scheduled sorted time horizon expire (fun p σ => declared_current sched time p σ) (fun p σ => declared_waits sched time p σ) hard work count writer
-    decodable Y opened reads room starts word seeds digests pos succeeds
+          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * ((tables (N*n) Q).length * D^R * Z^R) + κ * (D * 2^s * Z) := by
+  let credit : Nat → Fin (N*n) → Bool := fun p σ => declaredCredit P n sched time p σ
+  refine charge_short events dev H0 commit reveal samples coins C O slots _ K F a e s _ (headline_of_unbroken events dev H0
+    commit reveal samples coins C O slots (fun h => credit h.length) K F a e s _ Y (fun h => ?_) reads room count) succeeds
+  have causal := history_causal events dev H0 reveal slots hard writer reads room starts seeds digests h
+  rw [← scheduled] at causal
+  let live : Fin (N*n) → Bool := fun σ => credit h.length σ || decide (σ ∈ (dev h).opens)
+  have each := count_classes live (passes R Z D coins) (fun w =>
+      shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h.length) K F a e s ((w.1,w.2.2.1),w.2.2.2))
+    (D * 2^s * Z) ((((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
+          (R * 2^a + R * R) * (D * 2^s) * coins) * (D^R * Z^R)) fun ω => by
+      have rules := under_rules (dev h) (sched h.length) (sorted _) (expire _) (horizon _) causal live (credit h.length) ω
+        (fun σ c => by simp [live,c])
+        (fun σ l => by
+          cases c : credit h.length σ
+          · simp only [live,c,Bool.false_or,decide_eq_true_eq] at l; exact decodable h σ l
+          · exact declared_current sched time _ σ c)
+        (fun σ _ c => declared_waits sched time _ σ c)
+        (fun σ m _ => by simp [live,m])
+      rw [scheduled] at rules
+      have := pass_bound events dev H0 samples coins slots (fun h => credit h.length) K F a e s h (classOf live ω)
+        rules.1 rules.2 (timed_of_run events dev H0 reveal slots writer seeds digests h) Y (opened h) (work h) word
+        (count h) digests pos
+      exact Nat.le_trans this (Nat.le_of_eq (by ac_rfl))
+  exact Nat.le_trans each (Nat.le_of_eq (by ac_rfl))
 
 end
 
