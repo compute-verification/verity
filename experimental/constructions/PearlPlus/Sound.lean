@@ -13,35 +13,37 @@ variable (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d c1 c2 : Mes
 
 /-- The ticket of the run: the prover's first reply in the log. -/
 def ticketOf : Option Message :=
-  ((replies "prover" ((σ.play "prover" (coins c1 c2) (graph S "prover" "verifier" saltBits sampleBits)
-    (fun _ => some d)).run []).2)[0]?).join
+  (σ.answers "prover" (coins c1 c2) (graph S "prover" "verifier" saltBits sampleBits) fun _ => some d).reply 0
 
-private theorem run_eq : verdict S saltBits sampleBits σ d c1 c2 =
-    (if c1.length = saltBits then (σ [[c1]]).bind fun ticket =>
+/-- **The run of any `Rounds.pouw` against any prover**, in closed form: the ticket replies to the first
+    challenge, the openings to both, and the verdict is the test of the five messages. A challenge of
+    the wrong width or a missing reply ends the run with no verdict. -/
+theorem pouw_eq {X : Type} (witness : Ask "prover" X) (commit : X → Message → Option Message)
+    (open_ : X → Message → Message → Option Message) (check : List Message → Bool) :
+    let g := Rounds.pouw "prover" "verifier" witness (.salt "verifier", saltBits) (.sample "verifier", sampleBits)
+      commit open_ check
+    outcome σ "prover" (coins c1 c2) d g = (if c1.length = saltBits then (σ [[c1]]).bind fun ticket =>
       if c2.length = sampleBits then (σ [[c1], [c1, c2]]).bind fun openings =>
-        some [accepts S d c1 ticket c2 openings] else none
-    else none) ∧
-    ticketOf S saltBits sampleBits σ d c1 c2 = if c1.length = saltBits then σ [[c1]] else none := by
-  simp only [verdict, ticketOf, outcome, outcomeOf, graph, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
+        some [check [d, c1, ticket, c2, openings]] else none
+    else none) ∧ (σ.answers "prover" (coins c1 c2) g fun _ => some d).reply 0 =
+      if c1.length = saltBits then σ [[c1]] else none := by
+  simp only [Strategy.answers, Answers.ofLog, outcome, outcomeOf, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
     Verity.Dataflow.foldM, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Action.challenge, Action.reply, Action.reply₂, Action.test, Action.ofFn, Action.respond,
     PrivateInput.respond, coins, delivered, replies, nextTurn, Vector.get]
   by_cases h1 : c1.length = saltBits <;> cases e1 : σ [[c1]] <;> by_cases h2 : c2.length = sampleBits <;>
     simp [h1, e1, h2]
-  cases e2 : σ [[c1], [c1, c2]] <;> simp [test]
+  cases e2 : σ [[c1], [c1, c2]] <;> simp
 
-/-- **The run of the graph against any prover**, in closed form: the ticket replies to the first
-    challenge, the openings to both, and the verdict is the check of the five messages. A challenge of
-    the wrong width or a missing reply ends the run with no verdict. -/
 theorem verdict_eq : verdict S saltBits sampleBits σ d c1 c2 =
     if c1.length = saltBits then (σ [[c1]]).bind fun ticket =>
       if c2.length = sampleBits then (σ [[c1], [c1, c2]]).bind fun openings =>
         some [accepts S d c1 ticket c2 openings] else none
-    else none := (run_eq S saltBits sampleBits σ d c1 c2).1
+    else none := (pouw_eq saltBits sampleBits σ d c1 c2 ..).1
 
 theorem ticketOf_eq : ticketOf S saltBits sampleBits σ d c1 c2 =
-    if c1.length = saltBits then σ [[c1]] else none := (run_eq S saltBits sampleBits σ d c1 c2).2
+    if c1.length = saltBits then σ [[c1]] else none := (pouw_eq saltBits sampleBits σ d c1 c2 ..).2
 
 /-- **The ticket is fixed before the sample.** Over the runs of one prover as the two challenges vary,
     the ticket read off the run's log is fixed by the first challenge alone. -/
