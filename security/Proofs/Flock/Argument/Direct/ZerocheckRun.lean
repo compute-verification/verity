@@ -10,7 +10,7 @@ verifier's zerocheck (`zerocheckPart`, the first part of `sumchecks`, through th
 holding a number, run on those rounds, reads each of them, at the coins the prover drew, wherever its two ties pass.
 `zerocheck_complete`: they pass, for every way of sending that holding undoes (`Undoes`), on a table satisfying
 `a·b = c` where no coordinate of the point is `1`; the prover's messages are `Replay.Zc.proof`'s as sent
-(`zerocheck_proof`), whose fold `Zc.fold_final` ends at `final_a · final_b`. `zerocheck_accepts` is its clear case.
+(`zerocheck_proof`), whose fold `Zc.fold_final` ends at `final_a · final_b`.
 -/
 
 set_option autoImplicit false
@@ -233,18 +233,6 @@ theorem zerocheck_complete {A : Type} [Inhabited A] {h : Verifier.Held A} {send 
   obtain ⟨second, e₂, q₂⟩ := U.tie .zerocheckFinal
     (hclaim ▸ U.zerocheckClaimAt hs (pinned ++ outer) (fun i => res.2.1[i]!) z) (U.finalAB hs)
   exact ⟨_, U.append q₁ q₂, hmir P hcap hP first second e₁ e₂⟩
-
-/-- **The clear zerocheck accepts the honest prover's**: `zerocheck_complete` where numbers are sent as they are, and
-the ties leave no constraint. -/
-theorem zerocheck_accepts (st : Verifier.Reducing) (cap : ByteArray) (tr : Prover.Trace) (hm : 14 ≤ st.m)
-    (hab : ∀ i < 2 ^ st.m, (tr.az[i]! && tr.bz[i]!) = tr.z[i]!) {s : Prover.Talk C}
-    {out : ZerocheckProof × ZcOut} {t : Transcript} {c : C}
-    (hrun : Prover.go (Prover.zerocheck ch Prover.clear st none cap tr) s = .ok ((out, t), c))
-    (hr : ∀ k < out.2.rRest.size, out.2.rRest[k]! ≠ 1) (P : _root_.Flock.Proof)
-    (hcap : P.cap.foldl (· ++ ·) ByteArray.empty = cap) (hP : P.zerocheck = out.1) :
-    Mirrors (zerocheckPart Verifier.clear st none P) s.1 (out.2.rRest, out.2.z, out.2.rho, #[]) t := by
-  obtain ⟨_, rfl, m⟩ := zerocheck_complete ch st (clear_undoes _ 0) none cap tr hm hab hrun hr P hcap hP
-  exact m
 
 end Complete
 

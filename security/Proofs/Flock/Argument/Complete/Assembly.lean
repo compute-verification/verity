@@ -1,5 +1,5 @@
 import Proofs.Flock.Argument.Complete.Decodes
-import Proofs.Flock.Argument.Complete.Replay
+import Proofs.Flock.Argument.Direct.SettlesRun
 import Proofs.Flock.Argument.Complete.Sample
 
 /-!
@@ -58,7 +58,8 @@ theorem recordSess_stream {tg : _root_.Flock.Tags} (B : Stated tg s t) {m : Arra
   obtain ⟨stream, h, e⟩ := sessOf_stream B (m.getD 2 .empty) _ p0 p1 (recordRounds s m) hr
   exact ⟨stream, h, e.trans (hR r hr)⟩
 
-/-- Each repetition's check returns the committed root, on the session decoded from the record. -/
+/-- Each repetition's check returns the committed root, on the session decoded from the record: the verifier's
+repetition mirrors the prover's (`Direct.plain_rep_mirrors`), so it reads the record's stream to its end. -/
 theorem rep_accepts (B : Built s t)
     {w : Claims.Flock.Wit} (hw : Traced t w) (ρ : ByteArray × Tape) {first : Message}
     (hfirst : first.length = 8 * 320 - 1) {ω : Live s} (hω : ¬ outerOne s t ω) {r : ℕ} (hr : r < 2) :
@@ -66,19 +67,60 @@ theorem rep_accepts (B : Built s t)
       (honestSession sha512 s t w ρ ω).files[r]! = .ok (honestRoot t w ρ) := by
   have hrb := runBytes_root (first := first) (ω := ω) (n := FlockComplete.fitBytes 32 ρ.1) (session_root_eq B w ρ ω)
   have hpts : (honestSess s t w ρ ω first).points = linkPoints s ω := recordSess_points _
-  have hstream := recordSess_stream B.stated ((honestSession sha512 s t w ρ ω).proofs.getD 0 .empty)
+  obtain ⟨stream, hfind, hsr⟩ := recordSess_stream B.stated ((honestSession sha512 s t w ρ ω).proofs.getD 0 .empty)
     ((honestSession sha512 s t w ρ ω).proofs.getD 1 .empty) (R := honestRounds s t w ρ ω)
     (fun r hr => rounds_recorded B w hw ρ first hfirst ω r hr) hr
-  obtain ⟨stream, hfind, hsr⟩ := hstream
   obtain ⟨hex, hfiles⟩ := session_files B w hw ρ ω
-  rw [← _root_.Flock.With.verifyRepWith_std _ _ B.stated.named, hfiles r hr, ← rep_cap B w hw ρ ω r hr]
-  refine FlockComplete.verifyRepWith_ok _ s.spec _ _ _ 0 r _ hfind (by rw [hpts]; exact hex) (rep_decodes B w hw ρ ω r hr)
-    (rep_params B w hw ρ ω r hr) (by rw [hsr]; exact rep_zerocheck B w hw ρ ω hω r hr) (rep_lincheck B w hw ρ ω hω r hr) (rep_ringSwitch B w hw ρ ω hω r hr)
-    (rep_ligerito B w hw ρ ω hω r hr) (by rw [hsr, Array.size_map]; exact rep_consumed B w hw ρ ω hω r hr) ?_
-  rw [rep_cap B w hw ρ ω r hr, ← hrb]
-  show (!(_ == _)) = false
-  rw [Bool.not_eq_false']
-  exact FlockComplete.JsonRT.bytes_beq_self _
+  obtain ⟨t', hrr, hm⟩ := Direct.plain_rep_mirrors B hw ρ hω hr
+  have hreads : Direct.Reads (honestRounds s t w ρ ω r) stream.rounds := by
+    intro j q h
+    obtain ⟨hj, rfl⟩ := Array.getElem?_eq_some_iff.1 h
+    obtain ⟨q', hq, hn, hc, hb⟩ := kept_agrees B w ρ ω r j hj (Nat.zero_le _)
+    exact ⟨q', by rw [hsr]; exact hq, hn, hc, hb⟩
+  rw [← hrr] at hreads
+  obtain ⟨-, hsync, hrun⟩ := hm rfl
+  replace hrun := hrun _ hreads
+  obtain ⟨red, u₁, h₁, hrun⟩ := Direct.run_bind_ok hrun
+  obtain ⟨sw, u₂, h₂, hrun⟩ := Direct.run_bind_ok hrun
+  obtain ⟨op, u₃, h₃, h₄⟩ := Direct.run_bind_ok hrun
+  rw [Verifier.plain_rep f128_comm f128_assoc s.spec _ (levelsOf t) 0 r]
+  unfold Verifier.repCheck
+  have e₁ : Verifier.streamOf s.spec r (honestSess s t w ρ ω first) = .ok stream := by
+    have hf : (honestSess s t w ρ ω first).streams.find? (·.name == s!"{s.spec.tables[0]!}/rep{r}") = some stream :=
+      hfind
+    unfold Verifier.streamOf Verifier.repName
+    rw [hf]
+    rfl
+  have e₂ : (_root_.Flock.Setup.ofCircuit t).extra (honestSess s t w ρ ω first).points = .ok (honestExtras s t ω) := by
+    rw [hpts]; exact hex
+  have e₃ : Verifier.plain.decode (Verifier.shapeOf Verifier.plain (_root_.Flock.Setup.ofCircuit t) (levelsOf t)
+      (honestExtras s t ω).size) (honestSession sha512 s t w ρ ω).files[r]! = .ok (honestProof s t w ρ ω r) := by
+    rw [Verifier.plain_decode, hfiles r hr]
+    exact rep_decodes B w hw ρ ω r hr
+  have e₄ : Verifier.plain.admit (_root_.Flock.Setup.ofCircuit t) (levelsOf t) (honestProof s t w ρ ω r) = .ok () := by
+    show (if _ then _ else _) = _
+    rw [rep_params B w hw ρ ω r hr]
+    rfl
+  have hstart : Verifier.startOf s.spec r stream =
+      Direct.view stream.rounds (_root_.Flock.Transcript.init #[] (s.spec.domain s.spec.tables[0]! r).toUTF8) := rfl
+  have hk : (t'.k != stream.rounds.size) = false := by
+    rw [hsync, hsr, Array.size_map, hrr]
+    simp
+  have hcapped : ((honestProof s t w ρ ω r).cap.foldl (· ++ ·) ByteArray.empty !=
+      (honestSess s t w ρ ω first).rootB[0]!) = false := by
+    rw [show (honestProof s t w ρ ω r).cap.foldl (· ++ ·) ByteArray.empty = honestRoot t w ρ from
+      rep_cap B w hw ρ ω r hr, ← hrb]
+    show (!(_ == _)) = false
+    rw [Bool.not_eq_false']
+    exact FlockComplete.JsonRT.bytes_beq_self _
+  rw [e₁, FlockComplete.ok_bind, e₂, FlockComplete.ok_bind, e₃, FlockComplete.ok_bind, e₄, FlockComplete.ok_bind, hstart]
+  simp only [StateT.run]
+  rw [h₁, FlockComplete.ok_bind, h₂, FlockComplete.ok_bind, h₃, FlockComplete.ok_bind, h₄]
+  change (Verifier.consumed s.spec r stream (Direct.view stream.rounds t') >>= fun _ =>
+    Verifier.rootOk Verifier.plain s.spec r (honestProof s t w ρ ω r) (honestSess s t w ρ ω first)) = _
+  simp only [Verifier.consumed, Verifier.rootOk, Direct.view, id, hk, hcapped]
+  rw [show (honestProof s t w ρ ω r).cap.foldl (· ++ ·) ByteArray.empty = honestRoot t w ρ from rep_cap B w hw ρ ω r hr]
+  rfl
 
 /-- `Flock.verify` accepts the honest record and proof files, where no zerocheck outer coin is one. -/
 theorem kernel_accepts (B : Built s t) (V : Served s)
