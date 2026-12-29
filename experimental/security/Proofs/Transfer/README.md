@@ -29,6 +29,10 @@ flowchart TD
   end
   M --> A["Lower bound on actual gate count"]
   G --> A
+  Gx["Gate lower bound at each task input"] --> A2["Count actual gates that become constant"]
+  R --> A2
+  D2["Task input distribution"] --> A2
+  A2 --> E
   M --> B["Remove checked sources"]
   S --> B
   M --> L["Split joint computation"]
@@ -166,6 +170,19 @@ Fix one task input $x$ and vary only the challenges. Suppose $L$ report wires co
 **Transfer.** [Those $L$ gates cannot read task bits directly](Varying.lean). In a circuit of $G=L+s$ gates, all direct uses of task bits by gates therefore fit into $2s$ input positions. This constrains the same wiring on every input. With the challenge held fixed instead, [one block containing the entire circuit](../Examples/Transfer/VaryingInputs.lean) reproduces its full trace for $G$ gates and at most $2s$ incoming bits. The $q$ output wires can also expose $q$ raw bits directly. The argument permits arbitrary communication inside the block.
 
 The same [local tests](../Examples/Transfer/LongTests.lean) can make distinct slots agree on one draw and differ on another. Thus they force different functions up to negation. For the **same** matrices, gate cap, parity task and error probability, [`fewer_samples`](../Examples/Transfer/LongExample.lean) permits $e=tm^2/8192$ errors. Checking 524,288 cells suffices, a factor of 2,048 fewer than the preceding guarantee. This compares two sufficient bounds. A task whose difficulty comes from communication *between* small blocks may still need the first proof.
+
+### Can ordinary gate hardness suffice?
+
+**Yes, for bounding external inputs under a distributional assumption.** This route uses neither a prescribed intermediate value nor limited reuse. The order of quantifiers matters.
+
+1. For each task input $x$, give the solver $x$ as literals and vary the independent challenge $r$. Assume every circuit with fewer than $L$ NANDs passes the declared check with probability at most $\alpha$ over $r$. The check may accept approximate answers.
+2. Fix an actual circuit with at most $L+s$ gates. If it passes with probability above $\alpha+\delta$, then on more than a $\delta$ fraction of task inputs it passes with conditional probability above $\alpha$. For each such $x$, [at most $s$ gates become constant](FixedGates.lean) as functions of $r$. Otherwise replace all those gates by literals to violate the lower bound.
+3. Suppose the task bits are uniform on every set of at most $d+1$ coordinates. Choose $\lambda>2$ with $(\lambda/(2(\lambda-1)))^{d+1}\le\delta$. On a subset of those good task inputs [all but $d$ bits are zero at least a $1/\lambda$ fraction of the time](Density.lean). Each NAND reading one such bit is then constant at least this often. A NAND reading two task bits is always constant when $x$ is fixed.
+4. Summing over the gates gives [at most $d+\lfloor\lambda s\rfloor$ distinct task inputs consumed by the entire circuit](FixedInputs.lean). This is a property of the wiring, so it holds on every draw. [Merge repeated input wires](Whole.lean) to obtain one comparison block. As before, raw inputs selected directly as outputs are extra.
+
+[`of_hardness`](FixedInputs.lean) uses `ComputationalHardness` for exact answers. [`of_check`](FixedInputs.lean) uses `Task.Hard` with a gate budget for a general check. The second use of `Task.Hard` in the security argument is for the private task under the transferred input bound.
+
+**Example.** For the ordinary products [above](#a-finite-experiment), [apply only the per-input gate bound](../Examples/Transfer/FixedProducts.lean) with $\alpha=\delta=2^{-65}$, $d=194$ and $\lambda=3$. The same mask source suffices. Tolerating $2^{24}-1$ errors gives $L=541{,}050{,}577{,}408$ and at most 27,726,322,370 external inputs. [`positive_inputs`](../Examples/Transfer/SampledExample.lean) reaches the same joint bound with 1,048,576 samples, a quarter of the small-block guarantee.
 
 ## Two computations on the same inputs
 

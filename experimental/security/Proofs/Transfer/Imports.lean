@@ -39,7 +39,7 @@ theorem Blocks.local_values {C : CircuitDescription BitOp} {feed : C.Gate → I}
       exact (C.evaluate_input BitOp.eval (X x ∘ feed) a base.1).trans
         ((base.2 x y).trans (C.evaluate_input BitOp.eval (X y ∘ feed) a base.1).symm)
 
-private theorem first {α : Type} (f : α → Nat) (P : α → Prop) (a : α) (ha : P a) :
+theorem earliest {α : Type} (f : α → Nat) (P : α → Prop) (a : α) (ha : P a) :
     ∃ i, P i ∧ ∀ j, f j < f i → ¬P j := by
   induction a using (measure f).wf.induction with
   | h a ih =>
@@ -73,7 +73,7 @@ theorem Low.first_imports (cheap : Low c k X Y g K)
       have hit : has j (v (read p)) := by
         rw [show v (read p) = fun w => Y w p from funext fun w => congrFun (ok w) p]
         exact eq
-      obtain ⟨i,h,minimal⟩ := first Fin.val (fun i => has j (v i)) _ hit
+      obtain ⟨i,h,minimal⟩ := earliest Fin.val (fun i => has j (v i)) _ hit
       have live : C.computed i = true := by
         apply Bool.eq_true_of_ne_false
         intro raw

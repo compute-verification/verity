@@ -93,7 +93,7 @@ private theorem earliest (g : C.Gate) :
 
 /-- Retain the earliest copy, redirect each wire to that copy and
     turn all other gates into unpriced inputs. -/
-private def compact (keep : List C.Gate) (rep : C.Gate → C.Gate)
+def compact (keep : List C.Gate) (rep : C.Gate → C.Gate)
     (earlier : ∀ g, (rep g).val ≤ g.val) : CircuitDescription Op where
   size := C.size
   gate g := if g ∈ keep then

@@ -1,4 +1,4 @@
-import security.Proofs.Communication
+import security.Proofs.Transfer.External
 import security.Definitions.Transfer
 import security.Proofs.Examples.Transfer.Parity
 
@@ -8,50 +8,6 @@ set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity Classical FullHash
 variable {W I J : Type} {c k g K : Nat} {X : W → I → Bool} {Y : W → J → Bool}
-
-theorem Low.support (l : Low c k X Y g K) (js : List J) :
-    ∃ is : List I, is.length ≤ K + js.length ∧
-      ∀ x y, (∀ i ∈ is, X x i = X y i) → ∀ j ∈ js, Y x j = Y y j := by
-  induction l with
-  | @circuit I J X Y g K C bs size feed blocks read ok =>
-    obtain ⟨partition,price,inside⟩ := blocks
-    let src := bs.flatMap Prod.snd ++ js.map read
-    refine ⟨src.map feed,?_,?_⟩
-    · simp only [List.length_map,src,List.length_append,List.length_flatMap]
-      exact Nat.add_le_add_right price _
-    intro x y same
-    have eq (i : C.Gate) (live : C.computed i = true ∨ i ∈ src ∨ Baseline C X feed i) :
-        C.evaluate BitOp.eval (X x ∘ feed) i = C.evaluate BitOp.eval (X y ∘ feed) i := by
-      induction i using (measure (fun i : C.Gate => i.val)).wf.induction with
-      | h i ih =>
-        rw [CircuitDescription.evaluate,CircuitDescription.evaluate]
-        cases e : C.gate i with
-        | input =>
-          have h := live.resolve_left (by simp [CircuitDescription.computed,e])
-          exact h.elim (fun hx => same _ (List.mem_map_of_mem hx)) (fun base => base.2 x y)
-        | apply op args =>
-          apply congrArg (BitOp.eval op)
-          funext p
-          apply ih _ (args p).isLt
-          let a : C.Gate := (args p).castLE (Nat.le_of_lt i.isLt)
-          have mem : i ∈ C.computedGates := List.mem_filter.mpr ⟨List.mem_finRange _,
-            by simp [CircuitDescription.computed,e]⟩
-          obtain ⟨b,hb,hi⟩ := List.mem_flatMap.mp (partition.mem_iff.mpr mem)
-          have used : a ∈ C.sources i := by
-            rw [CircuitDescription.sources,e]
-            exact List.mem_ofFn.mpr ⟨p,rfl⟩
-          rcases (inside b hb).2.2 i hi a used with local'|external|base
-          · exact .inl (List.mem_filter.mp (partition.mem_iff.mp
-              (List.mem_flatMap.mpr ⟨b,hb,local'⟩))).2
-          · exact .inr (.inl (List.mem_append_left _ (List.mem_flatMap.mpr ⟨b,hb,external⟩)))
-          · exact .inr (.inr base)
-    intro j hj
-    rw [← ok x,← ok y]
-    exact eq _ (.inr (.inl (List.mem_append_right _ (List.mem_map_of_mem hj))))
-  | seq _ _ left right =>
-    obtain ⟨middle,sz,b⟩ := right js
-    obtain ⟨src,sz',a⟩ := left middle
-    exact ⟨src,by omega,fun x y same => b x y (a x y same)⟩
 
 variable {w r : Nat} {b : Cost} {xs : List W}
 
