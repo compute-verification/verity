@@ -247,13 +247,7 @@ theorem stated_of {us : List Json} {mms : List Matmul} {p : Pass} {F : Json × M
     (hc : ¬ (((mms.map (·.weight)).eraseDups.length != p.weightRoots.length ||
       !(mms.map (·.weight)).eraseDups.all fun w => (p.weightRoots.lookup w).isSome) = true))
     (hF : ∀ q, Ret (fun r => r.matmul = q.2) (F q)) (hd : (p.weightRoots.map (·.1)).Nodup) : OperandsStated p := by
-  obtain ⟨hl, hg⟩ := mapM_ok_get hr
-  have hl' := (mapM_ok_get hmms).1
-  have hmap : p.records.map (·.matmul) = mms := by
-    refine List.ext_getElem (by simp [hl, hl']) fun j h1 h2 => ?_
-    obtain ⟨q, hq, hFq⟩ := hg j _ (List.getElem?_eq_getElem (by simpa using h1))
-    rw [List.getElem_map, hF q _ hFq]
-    exact Option.some.inj ((List.getElem?_zip_eq_some.1 hq).2.symm.trans (List.getElem?_eq_getElem h2))
+  have hmap := records_matmuls hmms hr hF
   simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true', not_or, not_not, Bool.not_eq_false,
     List.all_eq_true] at hc
   obtain ⟨hlen, hall⟩ := hc

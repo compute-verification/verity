@@ -159,7 +159,7 @@ theorem converse_tile {declared : List (ℕ × ByteArray)} {ps : List Pass} {j u
   have hf : formed p (noiseOf p tid) rows cols p.records[pos]!.matmul (tileOpeningOf rows cols tid O) = .ok (ops, ch) := by
     simp only [formed, noiseOf, htile, tileOpeningOf, a3, b3]
     refine toOption_eq_some (Eq.trans ?_ hprod)
-    show _ = (match recordOf (shapeOf p.scheme p.records[pos]! (denOf ps)),
+    show _ = (match recordOf (shapeOf p.scheme p.records[pos]! (ticketDen ps)),
         operandOfWord (rootWord (operandAt p p.records[pos]!)) with
       | some (_, r, _), some (_, x) => (do
           let wn ← fixedNoise (uncode (code p.salt)) x r.matmul.k
@@ -170,9 +170,9 @@ theorem converse_tile {declared : List (ℕ × ByteArray)} {ps : List Pass} {j u
       | _, _ => none)
     simp only [recordOf_shapeOf, operandOfWord_rootWord, uncode_code, operandAt]
   refine ⟨a1, b1, rfl, a2, b2, hT.1, hf, of_decide_eq_true hT.2, ?_, ?_, ?_⟩
-  · have e := (deployed_rule width t p.scheme p.records[pos]! (denOf ps) _ (ops, ch)).symm.trans hrule
+  · have e := (deployed_rule width t p.scheme p.records[pos]! (ticketDen ps) _ (ops, ch)).symm.trans hrule
     exact Option.isNone_iff_eq_none.1 e
-  · have e := (deployed_within width t p.scheme p.records[pos]! (denOf ps) _ (ops, ch)).symm.trans hwithin
+  · have e := (deployed_within width t p.scheme p.records[pos]! (ticketDen ps) _ (ops, ch)).symm.trans hwithin
     split at e
     · assumption
     · cases e
