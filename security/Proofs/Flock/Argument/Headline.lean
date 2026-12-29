@@ -127,6 +127,23 @@ theorem premises_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json
   exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl' =>
     ⟨hT, hc, hs, hp.trans (plain_linkLayout hT.hidden hT.hm96 hc hs).2.1, hw, hf, hl, htab, hl'⟩⟩
 
+/-- **The deployed profile's files satisfy what the headlines ask of a profile.** -/
+theorem Prover.inputs_circuit {circuit publicFile partition program : ByteArray} {i : _root_.Flock.Witness.Inputs}
+    (h : Verity.Flock.Plain.inputs circuit publicFile partition program = .ok i) : PlainTags i.tags ∧ i.count ≤ 1 := by
+  unfold Verity.Flock.Plain.inputs at h
+  rw [show _root_.Flock.Tags.byName? "verity/flock-circuit" = some _root_.Flock.Tags.circuit from rfl] at h
+  dsimp only at h
+  have done : ∀ {x : _root_.Flock.V Lean.Json}, (x >>= fun j => (pure ⟨_root_.Flock.Tags.circuit, circuit, publicFile, 1, [], some j, some program⟩ :
+      _root_.Flock.V _root_.Flock.Witness.Inputs)) = .ok i → PlainTags i.tags ∧ i.count ≤ 1 := fun h => by
+    obtain ⟨j, -, h⟩ := except_bind_ok h
+    cases h
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, le_rfl⟩
+  split at h
+  · cases h
+  · split at h
+    · exact done h
+    · cases h
+
 /-- A subset sample the executable writes is a printable value. -/
 theorem good_subset (n : ℕ) (ids : Array ℕ) : Claims.Json.Good (Verity.Flock.Plain.subset n ids) := by
   refine FlockComplete.JsonRT.good_mkObj (by simp) ?_
