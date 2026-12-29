@@ -1,6 +1,3 @@
-import Proofs.Constructions.Pouw.TicketProver
-import security.Proofs.Protocols.Indexed
-import Proofs.Constructions.Pouw.Sample
 import Proofs.Constructions.Pouw.Salt
 import Proofs.Constructions.Pouw.Passes
 import security.Proofs.Protocols.Strategy
@@ -88,7 +85,7 @@ tickets, a number nothing here bounds: at `η = 1` the statement is trivially tr
 
 The premises of the pointwise statement that depend on the first challenge are conditions on the run inside the
 event, since the passes, so the tickets, are the ticket's and vary with the first challenge. Nothing is claimed of first
-challenges at which they fail.  Averaging is `Pouw.pr_prod_le`. -/
+challenges at which they fail. Averaging is `Pouw.pr_prod_le`. -/
 theorem sound_play_joint (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ) {η : ℝ}
     (hη : 0 ≤ η) (served : P.testInstance = false) :
     Claims.Pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
@@ -117,7 +114,7 @@ theorem sound_play_joint (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ
     rcases sound_of_sampleWithin noOracle () τ d salt h₀ one served uni tick with h | rew
     · refine le_trans (_root_.Pouw.pr_mono ?_) h
       rintro src ⟨r, hr, hsrc, -, -, -, hbad, -⟩
-      have e : r.passes = r₀.passes := (τ.ticketFirst (B := Boundary.bytes) (P := P) (select := select) d salt).passes hr h₀
+      have e : r.passes = r₀.passes := τ.passes_eq d salt hr h₀
       have hb : ¬ Ψ r.passes r.over := hbad
       rw [e] at hb
       exact ⟨r, hr, hsrc, hb⟩
