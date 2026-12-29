@@ -10,8 +10,7 @@ check, records its rounds, and sends each claim's vector; the verifier's ring sw
 at the same points, run on those rounds, reads each of them wherever its slice equations hold. `ringSwitch_complete`:
 for any variant of the verifier, they hold on the claims it reads after its sumchecks (`sumcheckClaims`), where its
 values read as the prover's (`sumchecks_complete`) and the prover's claims are met by their vectors, which is the
-algebra of the honest witness (`Replay.claims_switch`). `plain_ringSwitch_accepts` and `masked_ringSwitch_accepts` are
-its two instances.
+algebra of the honest witness (`Replay.claims_switch`).
 -/
 
 set_option autoImplicit false
@@ -20,6 +19,7 @@ namespace FlockArgument.Direct
 
 open Flock Transcript
 open Verity.Local (steps)
+open InferenceOnlyVerifier.Properties.SecurityProofs.BodiesOk (getElem!_push_lt getElem!_push_eq)
 open Verity.Flock.Argument
 open FlockSoundness.Refine (wOf)
 
@@ -76,18 +76,18 @@ theorem switches_mirror (send : Prover.Sends) (tr : Prover.Trace) (claims claims
     obtain ⟨r₂, h₃, h₄⟩ := go_bind_ok h₂
     unfold Prover.sampleVecP at h₄
     have m₁ := mirror_absorbSlices _ h₃
-    have m₂ := mirror_squeeze ch 2 7 h₄
+    have m₂ := (mirror_squeeze ch 2 7 h₄).2
     have hlast : (mid.1.1.1.push (send.vector n (Prover.switchVec tr claims[n]!)))[n]! =
         send.vector n (Prover.switchVec tr claims[n]!) := by
       rw [← hsz]
-      exact push_get_eq _ _
+      exact getElem!_push_eq _ _
     refine ⟨by simp [hsz], fun k hk => ?_, fun hrs hx hse => ?_⟩
     · rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk | rfl
-      · rw [push_get_lt _ _ (by rw [hsz]; exact hk), hvec k hk]
+      · rw [getElem!_push_lt _ _ (by rw [hsz]; exact hk), hvec k hk]
       · exact hlast
     · have hrsn : rs[n]! = send.vector n (Prover.switchVec tr claims[n]!) := by rw [hrs n (by omega), hlast]
       rw [steps_succ]
-      refine (hmir (fun k hk => by rw [hrs k (by omega), push_get_lt _ _ (by rw [hsz]; exact hk)])
+      refine (hmir (fun k hk => by rw [hrs k (by omega), getElem!_push_lt _ _ (by rw [hsz]; exact hk)])
         (fun k hk => hx k (by omega)) (fun k hk => hse k (by omega))).bind ?_
       unfold Verifier.switchStep
       have hse' := hse n (by omega)
@@ -115,7 +115,7 @@ theorem ringSwitch_mirror (send : Prover.Sends) (tr : Prover.Trace) (claims clai
   obtain ⟨-, -, hmir⟩ := switches_mirror ch send tr claims claims' rs claims.size _ _ _ _ h₂
   unfold Prover.sampleVecP at h₃
   rw [Verifier.ringSwitch_eq, hn]
-  exact (mirror_label _ h₁).bind ((hmir hrs hx hse).bind ((mirror_squeeze ch 2 _ h₃).bind (Mirrors.pure _ _)))
+  exact (mirror_label _ h₁).bind ((hmir hrs hx hse).bind ((mirror_squeeze ch 2 _ h₃).2.bind (Mirrors.pure _ _)))
 
 /-- **The ring-switch phase, paired**: its rank check passed on the rounds so far, and its ring switch is paired. -/
 theorem switchPhase_mirror (send : Prover.Sends) (st : Verifier.Reducing) (full : Prover.RankTest)
@@ -222,37 +222,6 @@ theorem ringSwitch_complete (v : Variant) (st : Setup) {send : Prover.Sends} {R 
       exact ⟨trivial, hv⟩
   exact hmir rs (fun k hk => by rw [show rs = out.1 from hp]) hsize (fun k hk => (key k hk).1)
     (fun k hk => sliceEquation_ok (key k hk).2)
-
-/-- **Flock's ring switch accepts the honest prover's**, where its sumchecks held the prover's two values. -/
-theorem plain_ringSwitch_accepts (st : Setup) (st' : Verifier.Reducing) (hm : st'.m = st.m) (hk : st'.kLog = st.kLog)
-    (prior : Array (List F128)) (tr : Prover.Trace) (r : Prover.Reduced) (extras : Array Claim)
-    (hsw : ∀ c ∈ Prover.claimsOf st' r extras, dot (wOf c) (Prover.switchVec tr c) = c.value)
-    (red : Verifier.Reduced F128) (hz : red.zerocheck = ⟨r.zc.z, r.zc.rho, r.zc.rRest⟩)
-    (hl : red.lincheck = ⟨r.lc.rPrime, r.lc.rIn⟩) (hw : red.w = r.lc.w) (hc : red.c = r.zc.vC)
-    {s : Prover.Talk C} {out : Array (Array F128) × F128 × Array Switched} {t : Transcript} {c : C}
-    (hrun : Prover.go (Prover.switchPhase ch Prover.clear st' none prior tr r extras) s = .ok ((out, t), c))
-    (p : _root_.Flock.Proof) (hp : p.ringSwitches = out.1) :
-    Mirrors (_root_.Flock.ringSwitch st.m (sumcheckClaims Verifier.plain st p red ++ extras) p.ringSwitches) s.1
-      out.2 t :=
-  ringSwitch_complete ch Verifier.plain st (R := Eq) (fun _ _ _ _ h h' => h'.trans h.symm) (fun _ _ => rfl) st' hm hk
-    none prior tr r extras hsw red hz hl hw hc hrun p hp
-
-/-- **Masked Flock's ring switch accepts the honest prover's** at the points its sumchecks read: each claim's value is
-what its vector gives, so every slice equation holds on any vector, and the rank check is a step of the prover's that
-passed. -/
-theorem masked_ringSwitch_accepts (st : Setup) (lay : Zk.PadLayout) (h : Array F128) (st' : Verifier.Reducing)
-    (hm : st'.m = st.m) (hk : st'.kLog = st.kLog) (full : Prover.RankTest) (prior : Array (List F128))
-    (tr : Prover.Trace) (r : Prover.Reduced) (extras : Array Claim)
-    (hsw : ∀ c ∈ Prover.claimsOf st' r extras, dot (wOf c) (Prover.switchVec tr c) = c.value)
-    (red : Verifier.Reduced Zk.Lin) (hz : red.zerocheck = ⟨r.zc.z, r.zc.rho, r.zc.rRest⟩)
-    (hl : red.lincheck = ⟨r.lc.rPrime, r.lc.rIn⟩)
-    {s : Prover.Talk C} {out : Array (Array F128) × F128 × Array Switched} {t : Transcript} {c : C}
-    (hrun : Prover.go (Prover.switchPhase ch (Prover.behind lay h) st' full prior tr r extras) s = .ok ((out, t), c))
-    (p : Zk.ZkProof) (hp : p.proof.ringSwitches = out.1) :
-    Mirrors (_root_.Flock.ringSwitch st.m (sumcheckClaims Verifier.masked st p red ++ extras) p.proof.ringSwitches) s.1
-      out.2 t :=
-  ringSwitch_complete ch Verifier.masked st (R := fun _ _ => True) (fun _ _ _ _ _ _ => rfl) (fun _ _ => rfl) st' hm hk
-    full prior tr r extras hsw red hz hl trivial trivial hrun p hp
 
 end Complete
 

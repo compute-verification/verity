@@ -2,11 +2,12 @@ import Proofs.Flock.Argument.Direct.LincheckRun
 import Proofs.Flock.Claims.Complete.Zk.PadAlgebra
 
 /-!
-# The masked sumchecks accept what the honest masked prover recorded
+# Holding behind the pads undoes masked sending
 
 `behind_undoes`: at the pads `h`, a number sent plus its pad and held as an affine form evaluates to itself, so holding
-undoes sending. `masked_sumchecks_accepts` is `sumchecks_complete` there: no tie refuses, and each constraint left for
-the inner proof vanishes at the pads.
+undoes sending. `sumchecks_complete` there: no tie refuses, and each constraint left for the inner proof vanishes at the
+pads. The pads are any `h` on the layout with `h_ab = h_a·h_b`; the honest prover's are (`FlockComplete.padsOf_size`,
+`padsOf_hab`). The layout holds the statement's rounds; `PadLayout.new` does, with equality.
 -/
 
 set_option autoImplicit false
@@ -74,35 +75,5 @@ theorem behind_undoes (lay : Zk.PadLayout) (h : Array F128) {n k : ℕ} (hs : h.
       obtain rfl := Array.mem_singleton.1 hq
       exact ⟨by simp [ha.1, hb.1, hs], by rw [evalL_add _ _ h (ha.1.trans hb.1.symm), ha.2, hb.2, add_self']⟩⟩
     append := ConsHold.append }
-
-/-- **The masked sumchecks accept the honest masked prover's**: on the trace of a witness of a statement its circuit
-fold realizes, satisfying `a·b = c` bitwise, where no coordinate of the zerocheck's point is `1`, the verifier's whole
-`sumchecks` behind the pads, on any proof carrying the prover's masked reduce parts, run on the rounds the prover
-recorded, returns, every round read, and every constraint it leaves for the inner proof vanishes at the pads `h`; its
-points are the prover's, and the two claims' values it holds evaluate at the pads to the prover's true ones.
-
-The pads are any `h` on the layout with `h_ab = h_a·h_b`; the honest prover's are (`FlockComplete.padsOf_size`,
-`padsOf_hab`). The layout holds the statement's rounds; `PadLayout.new` does, with equality. -/
-theorem masked_sumchecks_accepts {C : Type} (ch : Prover.Channel C) (st : Verifier.Reducing) (lay : Zk.PadLayout)
-    (h : Array F128) (hs : h.size = lay.len) (hn : st.m - 6 ≤ lay.nMlv) (hn' : st.kLog - 6 ≤ lay.nLc)
-    (hpad : h[lay.hab]! = h[lay.fa]! * h[lay.fb]!) (root cap : ByteArray) (tr : Prover.Trace) (hm : 14 ≤ st.m)
-    (hk : st.kLog = st.fold.kLog) (hab : ∀ i < 2 ^ st.m, (tr.az[i]! && tr.bz[i]!) = tr.z[i]!)
-    (S : Model.Statement) (hc : FoldRealizes st.fold S)
-    (hfd : ∀ (α β : F128) (lw ρ ts v : Array F128), st.fold.fold α lw ρ = .ok v → ∃ w, st.fold.folded α β lw ρ ts = .ok w)
-    (hmS : st.m = S.m) (w : Model.Witness S.m) (hpin : ∀ o, S.block w o S.pin = 1)
-    (hz : ∀ a : Fin (2 ^ S.m), Zc.bitF tr.z a.val = ((w a).val : FlockLevel3.GF128))
-    (ha : ∀ a : Fin (2 ^ S.m), Zc.bitF tr.az a.val = ((aVec S w a).val : FlockLevel3.GF128))
-    (hb : ∀ a : Fin (2 ^ S.m), Zc.bitF tr.bz a.val = ((bVec S w a).val : FlockLevel3.GF128))
-    {s : Prover.Talk C} {r : Prover.Reduced} {t : Transcript} {c : C}
-    (hrun : Prover.go (Prover.reduce ch (Prover.behind lay h) st (some root) cap tr) s = .ok ((r, t), c))
-    (hr : ∀ k < r.zc.rRest.size, r.zc.rRest[k]! ≠ 1) (P : _root_.Flock.Proof)
-    (hcap : P.cap.foldl (· ++ ·) ByteArray.empty = cap) (hPz : P.zerocheck = r.zerocheck)
-    (hPl : P.lincheck = r.lincheck) :
-    ∃ red, Mirrors (Verifier.sumchecks (Verifier.behind lay) st (some root) P) s.1 red t ∧
-      ConsHold red.constraints h ∧ red.zerocheck = ⟨r.zc.z, r.zc.rho, r.zc.rRest⟩ ∧
-      red.lincheck = ⟨r.lc.rPrime, r.lc.rIn⟩ ∧ (red.w.a.size = lay.len ∧ evalL red.w h = r.lc.w) ∧
-      (red.c.a.size = lay.len ∧ evalL red.c h = r.zc.vC) :=
-  sumchecks_complete ch st (behind_undoes lay h hs hn hn' hpad) (some root) cap tr hm hk hab S hc hfd hmS w hpin hz ha hb
-    hrun hr P hcap hPz hPl
 
 end FlockArgument.Direct

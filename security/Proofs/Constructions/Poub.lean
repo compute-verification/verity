@@ -1,4 +1,5 @@
 import Proofs.Constructions.Poub.Binding
+import Proofs.Constructions.Poub.HonestLog
 import Proofs.Constructions.Poub.Witness
 
 /-!

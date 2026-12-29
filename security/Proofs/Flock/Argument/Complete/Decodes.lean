@@ -1,6 +1,7 @@
 import Proofs.Flock.Argument.Complete.Rounds
 import Proofs.Flock.Argument.Complete.Text
 import Proofs.Flock.Claims.Complete.Zk.Json.Decode
+import Proofs.Flock.Claims.Recursion.DecodeSame
 
 /-!
 # The honest record decodes

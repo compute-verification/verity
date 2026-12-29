@@ -1,5 +1,7 @@
+import Proofs.Constructions.ByteEq
 import Proofs.Flock.Argument.Direct.Kept
-import evidence.Constructions.Flock.Prover.OpenAccepts
+import evidence.Constructions.Flock.Prover.OpenSteps
+import evidence.Constructions.Flock.Prover.CommitAccepts
 import evidence.Constructions.Flock.Prover.OpenMasked
 
 /-!
@@ -25,6 +27,7 @@ namespace FlockArgument.Direct
 
 open Flock Transcript
 open Verity.Local (steps)
+open FlockSoundness.Refine (bind_run)
 open Verity.Flock.Argument
 open Verity.Flock.Argument.Prover (Sent OM Front Standing)
 
@@ -86,11 +89,6 @@ theorem Paired.bind {y : LM α} {g : α → LM β} {k k₁ k₂ : Kept} {st st�
   rw [StateT.run_bind]
   exact m₁.bind m₂
 
-theorem Paired.map {y : LM α} {f : α → β} {k k' : Kept} {st st' : LState} {a : α} (h : Paired y p k st a k' st') :
-    Paired (f <$> y) p k st (f a) k' st' := by
-  rw [map_eq_pure_bind]
-  exact h.bind (Paired.pure _ _ _)
-
 /-- A verifier step on its own state, which keeps its counters. -/
 theorem Paired.modify (f : LState → LState) (k : Kept) (st : LState) (hf : ∀ s : Sent, Counted st s → Counted (f st) s) :
     Paired (modify f : LM Unit) p k st () k (f st) :=
@@ -130,19 +128,6 @@ open Verity.Flock.Argument.Prover (act put draw sendMessage sendValue sendCap qu
 
 variable {C : Type} (ch : Prover.Channel C) {α β : Type}
 
-/-- A peeled bind of the opening's prover. -/
-theorem go_bind_ok' {x : OM C α} {f : α → OM C β} {s : Sent × C} {out : (β × Sent) × C}
-    (h : Prover.go (x >>= f) s = .ok out) : ∃ r, Prover.go x s = .ok r ∧ Prover.go (f r.1.1) (Prover.after_ r) = .ok out := by
-  rw [Prover.go_bind] at h
-  cases e : Prover.go x s with
-  | error _ => rw [e] at h; cases h
-  | ok r => rw [e] at h; exact ⟨r, rfl, h⟩
-
-theorem go_pure_ok' {a a' : α} {s : Sent × C} {s' : Sent} {c : C} (h : Prover.go (pure a : OM C α) s = .ok ((a', s'), c)) :
-    a' = a ∧ s' = s.1 ∧ c = s.2 := by
-  cases h
-  exact ⟨rfl, rfl, rfl⟩
-
 theorem go_act (x : Prover.PM C α) (s : Sent) (c : C) :
     Prover.go (act x) (s, c) = Prover.go x (s.transcript, c) >>= fun r => pure ((r.1.1, { s with transcript := r.1.2 }), r.2) := by
   simp only [Prover.go, act, StateT.run, bind, StateT.bind, pure, StateT.pure, Except.pure]
@@ -173,7 +158,7 @@ theorem draw_mirror (kind : UInt8) (n : Nat) {s s' : Sent} {c c' : C} {v : Array
     (h : Prover.go (draw ch kind n) (s, c) = .ok ((v, s'), c')) :
     ∃ t, s' = { s with transcript := t } ∧ Mirrors (Transcript.squeeze kind n) s.transcript v t ∧ v.size = n := by
   obtain ⟨t, rfl, h₁⟩ := go_act_ok h
-  exact ⟨t, rfl, mirror_squeeze ch kind n h₁, squeeze_size ch kind n h₁⟩
+  exact ⟨t, rfl, (mirror_squeeze ch kind n h₁).symm⟩
 
 end Acts
 
@@ -203,10 +188,10 @@ theorem message_paired {m : F256 × F256} {s s' : Sent} {c c' : C} {v : Unit} (K
       s'.messages = s.messages.push m ∧ s'.oods = s.oods ∧ s'.queryNonces = s.queryNonces ∧
       s'.consistencyNonces = s.consistencyNonces ∧ s'.claimNonces = s.claimNonces ∧ c' = c := by
   unfold sendMessage at h
-  obtain ⟨r₁, h₁, h⟩ := go_bind_ok' h
+  obtain ⟨r₁, h₁, h⟩ := go_bind_ok h
   have e₁ : r₁ = (((), { s with messages := s.messages.push m }), c) := by cases h₁; rfl
   subst e₁
-  obtain ⟨⟨⟨v₂, s₂⟩, c₂⟩, h₂, h⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨v₂, s₂⟩, c₂⟩, h₂, h⟩ := go_bind_ok h
   obtain ⟨t₁, rfl, m₁, rfl⟩ := put_mirror (fun q => (#[m.1.c0, m.1.c1] : Array F128).foldl F128.pushBytes (q ++ header 3 2 2))
     (fun _ => rfl) h₂
   obtain ⟨t₂, rfl, m₂, rfl⟩ := put_mirror (fun q => (#[m.2.c0, m.2.c1] : Array F128).foldl F128.pushBytes (q ++ header 3 2 2))
@@ -266,7 +251,7 @@ theorem value_mirror {y : F128} {s s' : Sent} {c c' : C} {v : Unit}
     (h : Prover.go (sendValue y : OM C Unit) (s, c) = .ok ((v, s'), c')) :
     ∃ t, s' = { s with oods := s.oods.push y, transcript := t } ∧ Mirrors (absorbF y) s.transcript () t ∧ c' = c := by
   unfold sendValue at h
-  obtain ⟨r₁, h₁, h⟩ := go_bind_ok' h
+  obtain ⟨r₁, h₁, h⟩ := go_bind_ok h
   have e₁ : r₁ = (((), { s with oods := s.oods.push y }), c) := by cases h₁; rfl
   subst e₁
   obtain ⟨t, rfl, m, rfl⟩ := put_mirror (fun q => F128.pushBytes (q ++ header 3 1 1) y) (fun _ => rfl) h
@@ -278,7 +263,7 @@ theorem claim_paired {s s' : Sent} {c c' : C} {v : Unit} (K : Array (Array ByteA
     ∃ t, s' = { s with claimNonces := s.claimNonces.push 0, transcript := t } ∧
       Paired (claimPow p) p (s, K) st () (s', K) { st with cbn := st.cbn + 1 } ∧ c' = c := by
   unfold claimNonce at h
-  obtain ⟨r₁, h₁, h⟩ := go_bind_ok' h
+  obtain ⟨r₁, h₁, h⟩ := go_bind_ok h
   have e₁ : r₁ = (((), { s with claimNonces := s.claimNonces.push 0 }), c) := by cases h₁; rfl
   subst e₁
   obtain ⟨t, rfl, m, rfl⟩ := put_mirror (fun q => q ++ header 5 0 (le64 0).size ++ padded (le64 0)) (fun _ => rfl) h
@@ -311,8 +296,8 @@ theorem lane_paired (hide : Option Zk.Level0) (b : Bool) (hb : hide = none ∨ b
     (h₂ : Prover.go (foldLane cover last v f) (s₁, c₁) = .ok ((f', s'), c')) :
     ∃ st', Paired (laneRound hide p b now) p (s, K) st (now.1.push (coinOf v), now.2) (s', K) st' := by
   unfold foldLane at h₂
-  obtain ⟨⟨⟨u, s₂⟩, c₂⟩, h₃, h₄⟩ := go_bind_ok' h₂
-  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' h₄
+  obtain ⟨⟨⟨u, s₂⟩, c₂⟩, h₃, h₄⟩ := go_bind_ok h₂
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok h₄
   obtain ⟨hm, -⟩ := message_paired (p := p) K { st with s := st.q.eval (coinOf v) } h₃
   have hlr : laneRound hide p b now = (do
       let r ← Flock.lift sampleK
@@ -337,15 +322,15 @@ theorem lanes_paired (hide : Option Zk.Level0) (b : Nat → Bool) (hb : ∀ j, h
       Prover.go (lanes ch n last f) (s, c) = .ok ((f', s'), c') →
       ∃ v st', Paired (steps (fun j => laneRound hide p (b j)) n now) p (s, K) st v (s', K) st'
   | 0, f, f', s, s', c, c', st, h => by
-    obtain ⟨-, rfl, -⟩ := go_pure_ok' h
+    obtain ⟨-, rfl, -⟩ := go_pure_ok h
     exact ⟨_, _, Paired.pure _ _ _⟩
   | n + 1, f, f', s, s', c, c', st, h => by
     unfold lanes at h
     rw [steps_succ] at h
-    obtain ⟨⟨⟨f₁, s₁⟩, c₁⟩, h₁, h⟩ := go_bind_ok' h
+    obtain ⟨⟨⟨f₁, s₁⟩, c₁⟩, h₁, h⟩ := go_bind_ok h
     obtain ⟨v₁, st₁, hp₁⟩ := lanes_paired hide b hb last K now n f f₁ s s₁ c c₁ st h₁
     unfold lane at h
-    obtain ⟨⟨⟨w, s₂⟩, c₂⟩, h₂, h⟩ := go_bind_ok' h
+    obtain ⟨⟨⟨w, s₂⟩, c₂⟩, h₂, h⟩ := go_bind_ok h
     obtain ⟨st', hp⟩ := lane_paired ch hide (b n) (hb n) (fun m => m) (last n) f₁ f' v₁ K st₁ h₂ h
     exact ⟨_, st', by rw [steps_succ]; exact hp₁.bind hp⟩
 
@@ -364,12 +349,12 @@ theorem join_paired (F : F256 × F256 → F128 → LState → LState)
     (h : Prover.go (join ch g more f) (s, c) = .ok ((f', s'), c')) :
     ∃ st', Paired (do let m ← nextMsg p; claimPow p; let b ← Flock.lift sample; modify (F m b)) p (s, K) st () (s', K) st' := by
   unfold join at h
-  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, h⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, h⟩ := go_bind_ok h
   obtain ⟨hm, -⟩ := message_paired (p := p) K st h₁
-  obtain ⟨⟨⟨u₂, s₂⟩, c₂⟩, h₂, h⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨u₂, s₂⟩, c₂⟩, h₂, h⟩ := go_bind_ok h
   obtain ⟨t₂, rfl, hc, rfl⟩ := claim_paired (p := p) K { st with msg := st.msg + 1 } h₂
-  obtain ⟨⟨⟨b, s₃⟩, c₃⟩, h₃, h⟩ := go_bind_ok' h
-  obtain ⟨-, rfl, -⟩ := go_pure_ok' h
+  obtain ⟨⟨⟨b, s₃⟩, c₃⟩, h₃, h⟩ := go_bind_ok h
+  obtain ⟨-, rfl, -⟩ := go_pure_ok h
   exact ⟨_, hm.bind (hc.bind ((drawOne_paired ch K _ h₃).bind (Paired.modify _ _ _ (hF _ _ _))))⟩
 
 /-- **An out-of-domain sample with its message**, of a level above 0. -/
@@ -378,9 +363,9 @@ theorem sampled_paired (g : Array F128) (dim split : Nat) (f f' : Front) {s s' :
     (h : Prover.go (sampled ch g dim f) (s, c) = .ok ((f', s'), c')) :
     ∃ st', Paired (oodIntro p dim split) p (s, K) st () (s', K) st' := by
   unfold sampled at h
-  obtain ⟨⟨⟨z, s₁⟩, c₁⟩, h₁, h⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨z, s₁⟩, c₁⟩, h₁, h⟩ := go_bind_ok h
   obtain ⟨hz, -⟩ := draw_paired (p := p) ch 2 dim K st h₁
-  obtain ⟨⟨⟨u, s₂⟩, c₂⟩, h₂, h⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨u, s₂⟩, c₂⟩, h₂, h⟩ := go_bind_ok h
   obtain ⟨t₂, rfl, hy, rfl⟩ := value_mirror h₂
   obtain ⟨st', hj⟩ := join_paired ch (p := p) (fun m b st => { st with
       q := st.q.addScaled (Poly.ofMsg m (F256.ofF (mleF g z))) b, s := st.s + (F256.ofF (mleF g z)).smul b,
@@ -404,11 +389,16 @@ theorem Paired.demand {x : V Unit} {k : Kept} {st : LState} (hx : Ahead p k → 
 theorem nonce_put {s s' : Sent} {c c' : C} {v : Unit} {f : Sent → Sent} (hf : ∀ s : Sent, (f s).transcript = s.transcript)
     (h : Prover.go (do modify f; put (pow 0) : OM C Unit) (s, c) = .ok ((v, s'), c')) :
     ∃ t, s' = { f s with transcript := t } ∧ Mirrors (pow 0) s.transcript () t ∧ c' = c := by
-  obtain ⟨r₁, h₁, h⟩ := go_bind_ok' h
+  obtain ⟨r₁, h₁, h⟩ := go_bind_ok h
   have e₁ : r₁ = (((), f s), c) := by cases h₁; rfl
   subst e₁
   obtain ⟨t, rfl, m, rfl⟩ := put_mirror (fun q => q ++ header 5 0 (le64 0).size ++ padded (le64 0)) (fun _ => rfl) h
   exact ⟨t, rfl, by rw [← hf s]; exact m, rfl⟩
+
+/-- A level's openings from the commitment `cm` open against `cap` at any coins, each row `lanes` long. -/
+def LevelOpens (ms : MerkleScheme) (cap : Array ByteArray) (cm : Commit) (lv : Level) (lanes : Nat) : Prop :=
+  ∀ coins, let o := openings ms cm (lv.d - lv.cap) (queryCount lv) (positions lv coins)
+    merkleCheck ms cap lv.cap lv.d (positions lv coins) o.rows o.siblings o.salts lanes = .ok ()
 
 /-- **A level's queries**: their nonces and coins, then the check of the openings the prover answers with, wherever they
 are the ones the verifier reads (`hop`) and open against its cap at any coins (`hM`). -/
@@ -418,23 +408,20 @@ theorem asked_paired (ms : MerkleScheme) (lv : Level) (cm : Commit) {s s' : Sent
     (lanes : Nat) (width : Array F128 → Nat) (fold : Array F256)
     (h : Prover.go (asked ch ms lv cm) (s, c) = .ok ((o, s'), c'))
     (hop : Ahead p (s', K') → opened = o.1)
-    (hM : Ahead p (s', K') → ∀ coins, merkleCheck ms cap lv.cap lv.d (positions lv coins)
-      (openings ms cm (lv.d - lv.cap) (queryCount lv) (positions lv coins)).rows
-      (openings ms cm (lv.d - lv.cap) (queryCount lv) (positions lv coins)).siblings
-      (openings ms cm (lv.d - lv.cap) (queryCount lv) (positions lv coins)).salts lanes = .ok ()) :
+    (hM : Ahead p (s', K') → LevelOpens ms cap cm lv lanes) :
     ∃ v st', Paired (queries ms p lv cap opened lanes width fold) p (s, K) st v (s', K') st' := by
   unfold asked at h
-  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok h
   clear h
   obtain ⟨t₁, rfl, m₁, rfl⟩ := nonce_put (f := fun s => { s with queryNonces := s.queryNonces.push 0 }) (fun _ => rfl) h₁
-  obtain ⟨⟨⟨coins, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
+  obtain ⟨⟨⟨coins, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok k₁
   obtain ⟨t₂, rfl, m₂, -⟩ := draw_mirror ch 2 lv.q h₂
-  obtain ⟨⟨⟨u₃, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
+  obtain ⟨⟨⟨u₃, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok k₂
   obtain ⟨t₃, rfl, m₃, rfl⟩ := nonce_put (f := fun s => { s with consistencyNonces := s.consistencyNonces.push 0 })
     (fun _ => rfl) h₃
-  obtain ⟨⟨⟨alpha, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
+  obtain ⟨⟨⟨alpha, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok k₃
   obtain ⟨t₄, rfl, m₄, -⟩ := draw_mirror ch 2 (Nat.log2 (lv.q - 1) + 1) h₄
-  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₄
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok k₄
   let s₅ : Sent := { s with queryNonces := s.queryNonces.push 0, consistencyNonces := s.consistencyNonces.push 0 }
   let k' : Kept := ({ s₅ with transcript := t₄ }, K')
   have hg : Grows (s, K) k' := ⟨List.prefix_refl _, List.prefix_refl _, prefix_push _ _, prefix_push _ _,
@@ -499,27 +486,18 @@ theorem rise_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : A
     (h : Prover.go (rise ch ms sch salts a sd) (s, c) = .ok ((sd', s'), c'))
     (hcap : sd'.caps.toList <+: p.recursiveCaps.toList → cap' = sd'.held.cap)
     (hop : sd'.proofs.toList <+: p.initialProof :: p.recursiveProofs.toList → opened = sd'.proofs.back!)
-    (hM : sd.caps.toList <+: p.recursiveCaps.toList → ∀ coins, merkleCheck ms capQ (lvl sch a).cap (lvl sch a).d (positions (lvl sch a) coins)
-      (Prover.openings ms sd.held ((lvl sch a).d - (lvl sch a).cap) (Verifier.queryCount (lvl sch a))
-        (positions (lvl sch a) coins)).rows
-      (Prover.openings ms sd.held ((lvl sch a).d - (lvl sch a).cap) (Verifier.queryCount (lvl sch a))
-        (positions (lvl sch a) coins)).siblings
-      (Prover.openings ms sd.held ((lvl sch a).d - (lvl sch a).cap) (Verifier.queryCount (lvl sch a))
-        (positions (lvl sch a) coins)).salts lanes = .ok ()) :
-    (∃ st', Paired (do
-        nextLevel p cap' (remaining sch a) split
-        let r ← queries ms p (lvl sch a) capQ opened lanes width fold
-        batch p (E r) cols level r.1) p (s, (sd.caps, sd.proofs)) st () (s', (sd'.caps, sd'.proofs)) st') ∧
-      sd'.held = commitTo ms (lvl sch (a + 1)) salts[a + 1]! (tableOf sd.front.word) ∧
-      sd'.caps = sd.caps.push sd'.held.cap ∧ ∃ o, sd'.proofs = sd.proofs.push o := by
+    (hM : sd.caps.toList <+: p.recursiveCaps.toList → LevelOpens ms capQ sd.held (lvl sch a) lanes) :
+    ∃ st', Paired (do
+      nextLevel p cap' (remaining sch a) split
+      let r ← queries ms p (lvl sch a) capQ opened lanes width fold
+      batch p (E r) cols level r.1) p (s, (sd.caps, sd.proofs)) st () (s', (sd'.caps, sd'.proofs)) st' := by
   unfold rise at h
-  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok h
   clear h
-  obtain ⟨⟨⟨f₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
-  obtain ⟨⟨⟨q, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
-  obtain ⟨⟨⟨f₄, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
-  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₄
-  refine ⟨?_, rfl, rfl, _, rfl⟩
+  obtain ⟨⟨⟨f₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok k₁
+  obtain ⟨⟨⟨q, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok k₂
+  obtain ⟨⟨⟨f₄, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok k₃
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok k₄
   let Kf : Array (Array ByteArray) × Array LevelProof :=
     (sd.caps.push (commitTo ms (lvl sch (a + 1)) salts[a + 1]! (tableOf sd.front.word)).cap, sd.proofs.push q.1)
   have hKf : sd.caps.toList <+: Kf.1.toList ∧ sd.proofs.toList <+: Kf.2.toList := ⟨prefix_push _ _, prefix_push _ _⟩
@@ -527,7 +505,7 @@ theorem rise_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : A
   obtain ⟨hc₁, -, rfl⟩ := cap_paired (p := p) (cap' := cap') (sd.caps, sd.proofs) Kf hKf st h₁
     (fun ha => hcap ha.2.2.2.2.2.1)
   rw [steps_two] at h₂
-  obtain ⟨⟨⟨f₅, s₅⟩, c₅⟩, h₅, k₅⟩ := go_bind_ok' h₂
+  obtain ⟨⟨⟨f₅, s₅⟩, c₅⟩, h₅, k₅⟩ := go_bind_ok h₂
   obtain ⟨st₅, hs₅⟩ := sampled_paired ch (p := p) _ (remaining sch a) split _ _ Kf st h₅
   obtain ⟨st₆, hs₆⟩ := sampled_paired ch (p := p) _ (remaining sch a) split _ _ Kf st₅ k₅
   obtain ⟨v, st₃, hq⟩ := asked_paired ch (p := p) ms (lvl sch a) sd.held Kf Kf hKr st₆ capQ opened lanes width fold h₃
@@ -547,12 +525,12 @@ theorem rise_shape (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Ar
     sd'.held = commitTo ms (lvl sch (a + 1)) salts[a + 1]! (tableOf sd.front.word) ∧
       sd'.caps = sd.caps.push sd'.held.cap ∧ ∃ o, sd'.proofs = sd.proofs.push o := by
   unfold rise at h
-  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok h
   clear h
-  obtain ⟨⟨⟨f₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
-  obtain ⟨⟨⟨q, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
-  obtain ⟨⟨⟨f₄, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
-  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₄
+  obtain ⟨⟨⟨f₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok k₁
+  obtain ⟨⟨⟨q, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok k₂
+  obtain ⟨⟨⟨f₄, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok k₃
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok k₄
   exact ⟨rfl, rfl, _, rfl⟩
 
 end Rise
@@ -576,18 +554,8 @@ theorem array_bang {γ : Type} [Inhabited γ] (a : Array γ) (i : Nat) : a[i]! =
 
 /-- What every level's commitment meets: its openings open against its cap at any coins. -/
 def Opens (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) : Prop :=
-  ∀ b, 1 ≤ b → ∀ g coins, let cm := commitTo ms (lvl sch b) salts[b]! g
-    let o := Prover.openings ms cm ((lvl sch b).d - (lvl sch b).cap) (queryCount (lvl sch b)) (positions (lvl sch b) coins)
-    merkleCheck ms cm.cap (lvl sch b).cap (lvl sch b).d (positions (lvl sch b) coins) o.rows o.siblings o.salts
-      (2 ^ (lvl sch b).lanes) = .ok ()
-
-/-- Every level's commitment opens, from the scheme's sizes, the schedule's levels and the salts' widths
-(`Prover.asked_opens`). -/
-theorem opens_of (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray))
-    (sized : Prover.Sized ms) (fits : ∀ b, (lvl sch b).cap ≤ (lvl sch b).d)
-    (strata : ∀ b, ∀ c ∈ (lvl sch b).strata, c ≤ (lvl sch b).d)
-    (salted : ∀ b, ∀ q < 2 ^ (lvl sch b).d, salts[b]![q]!.size = ms.saltBytes) : Opens ms sch salts :=
-  fun b _ g coins => Prover.asked_opens sized (lvl sch b) (fits b) (strata b) g salts[b]! (salted b) coins
+  ∀ b, 1 ≤ b → ∀ g, let cm := commitTo ms (lvl sch b) salts[b]! g
+    LevelOpens ms cm.cap cm (lvl sch b) (2 ^ (lvl sch b).lanes)
 
 /-- What the prover's levels hold after level `i`: one cap and one opening a level, the last cap the commitment's. -/
 def Held (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (i : Nat) (sd : Standing) :
@@ -607,13 +575,13 @@ theorem level_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : 
     (∃ v st', Paired (levelRound ms sch p i levels) p (s, (sd.caps, sd.proofs)) st v (s', (sd'.caps, sd'.proofs)) st') ∧
       Held ms sch salts (i + 1) sd' := by
   unfold level at h
-  obtain ⟨⟨⟨f₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨f₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok h
   clear h
   obtain ⟨v₁, st₁, hl⟩ := lanes_paired ch (p := p) none (fun _ => false) (fun _ => Or.inl rfl) _ (sd.caps, sd.proofs)
     (#[], (0, 0)) 4 _ _ _ _ _ _ st h₁
   obtain ⟨hc, hcm, hcs, hcp⟩ := hheld
   obtain ⟨hheld', hcaps', o, hproofs'⟩ := rise_shape ch ms sch salts (i + 1) _ _ k₁
-  obtain ⟨hrise, -⟩ := rise_paired ch (p := p) ms sch salts (i + 1) { sd with front := f₁ } sd'
+  have hrise := rise_paired ch (p := p) ms sch salts (i + 1) { sd with front := f₁ } sd'
     st₁ p.recursiveCaps[i + 1]! p.recursiveCaps[i]! (i + 1) p.recursiveProofs[i]! (2 ^ (lvl sch (i + 1)).lanes) Array.size
     v₁.1 (fun r => r.2) (remaining sch i - 4) (i + 1) k₁
     (fun hp => by
@@ -688,17 +656,17 @@ theorem asked_shape (ms : MerkleScheme) (lv : Level) (cm : Commit) {s s' : Sent}
     {o : LevelProof × Array F128} (h : Prover.go (asked ch ms lv cm) (s, c) = .ok ((o, s'), c')) :
     s'.messages = s.messages ∧ s'.oods = s.oods ∧ s'.claimNonces = s.claimNonces := by
   unfold Prover.asked at h
-  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok h
   clear h
   obtain ⟨t₁, rfl, -, rfl⟩ := nonce_put (f := fun s => { s with queryNonces := s.queryNonces.push 0 }) (fun _ => rfl) h₁
-  obtain ⟨⟨⟨coins, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
+  obtain ⟨⟨⟨coins, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok k₁
   obtain ⟨t₂, rfl, -, -⟩ := draw_mirror ch 2 lv.q h₂
-  obtain ⟨⟨⟨u₃, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
+  obtain ⟨⟨⟨u₃, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok k₂
   obtain ⟨t₃, rfl, -, rfl⟩ := nonce_put (f := fun s => { s with consistencyNonces := s.consistencyNonces.push 0 })
     (fun _ => rfl) h₃
-  obtain ⟨⟨⟨alpha, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
+  obtain ⟨⟨⟨alpha, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok k₃
   obtain ⟨t₄, rfl, -, -⟩ := draw_mirror ch 2 (Nat.log2 (lv.q - 1) + 1) h₄
-  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₄
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok k₄
   exact ⟨rfl, rfl, rfl⟩
 
 theorem forM_pending (yr : Array F128) (u : Transcript) :
@@ -720,20 +688,20 @@ theorem last_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : A
     ∃ v st', Paired (levelRound ms sch p (sch.levels.size - 2) levels) p (s, (sd.caps, sd.proofs)) st v
       (s', (sd.caps, sd.proofs)) st' := by
   unfold lastLevel at h
-  obtain ⟨⟨⟨f₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨f₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok h
   clear h
   obtain ⟨v₁, st₁, hl⟩ := lanes_paired ch (p := p) none (fun _ => false) (fun _ => Or.inl rfl) _ (sd.caps, sd.proofs)
     (#[], (0, 0)) 4 _ _ _ _ _ _ st h₁
-  obtain ⟨⟨⟨u₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
+  obtain ⟨⟨⟨u₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok k₁
   obtain ⟨t₂, rfl, m₂, rfl⟩ := put_mirror
     (fun q => (splitK f₁.word).toList.foldl (fun q w => F128.pushBytes (q ++ header 3 1 1) w) q)
     (forM_pending (splitK f₁.word)) h₂
-  obtain ⟨⟨⟨q, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
+  obtain ⟨⟨⟨q, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok k₂
   have hsh := asked_shape ch ms _ _ h₃
-  obtain ⟨⟨⟨u₄, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
-  obtain ⟨⟨⟨b, s₅⟩, c₅⟩, h₅, k₅⟩ := go_bind_ok' k₄
+  obtain ⟨⟨⟨u₄, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok k₃
+  obtain ⟨⟨⟨b, s₅⟩, c₅⟩, h₅, k₅⟩ := go_bind_ok k₄
   obtain ⟨t₅, rfl, m₅, -⟩ := draw_mirror ch 1 1 h₅
-  obtain ⟨hf₅, hs₅, hc₅⟩ := go_pure_ok' k₅
+  obtain ⟨hf₅, hs₅, hc₅⟩ := go_pure_ok k₅
   obtain ⟨hc, hcm, hcs, g, hg⟩ := hheld
   have hidx : sch.levels.size - 2 + 1 = sch.levels.size - 1 := by omega
   have e : ∀ hp : sd.caps.toList <+: p.recursiveCaps.toList, p.recursiveCaps[sch.levels.size - 2]! = sd.held.cap :=
@@ -808,11 +776,11 @@ theorem levels_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts :
       (∃ v st', Paired (steps (levelRound ms sch p) n levels) p (s, (sd.caps, sd.proofs)) st v (s', (sd'.caps, sd'.proofs))
         st') ∧ Held ms sch salts n sd'
   | 0, _, sd, sd', s, s', c, c', st, hh, h => by
-    obtain ⟨rfl, rfl, -⟩ := go_pure_ok' h
+    obtain ⟨rfl, rfl, -⟩ := go_pure_ok h
     exact ⟨⟨_, _, Paired.pure _ _ _⟩, hh⟩
   | n + 1, hn, sd, sd', s, s', c, c', st, hh, h => by
     rw [steps_succ] at h
-    obtain ⟨⟨⟨sd₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+    obtain ⟨⟨⟨sd₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok h
     obtain ⟨⟨v₁, st₁, hp₁⟩, hh₁⟩ := levels_paired ms sch salts hr hr' hopens levels n (by omega) sd sd₁ s s₁ c c₁ st hh h₁
     obtain ⟨⟨v₂, st₂, hp₂⟩, hh₂⟩ := level_paired ch (p := p) ms sch salts n sd₁ sd' st₁ v₁ k₁ (by omega)
       (hr n (by omega)) (hr' n (by omega)) hopens hh₁
@@ -824,6 +792,15 @@ theorem head_extract {γ : Type} [Inhabited γ] (a : Array γ) (h : 0 < a.size) 
   · simp at h
   · simp [getElem!_def]
 
+/-- The verifier's opening from level 0's lane rounds to its final check: level 0's rise, then every level above. -/
+def openingLevels (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (cap : Array ByteArray)
+    (p : LigeritoProof) (lanes : Lanes) : LM (Array (Array F256)) := do
+  nextLevel p p.recursiveCaps[0]! (remaining sch 0) 0
+  let r ← queries ms p (lvl sch 0) cap p.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
+    (foldedLanes hide (lvl sch 0)) lanes.1
+  batch p (withHidden hide (lvl sch 0) p.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
+  steps (levelRound ms sch p) (sch.levels.size - 1) #[]
+
 /-- **The opening from level 0's front**: level 0's rise, the levels below the last and the last, for any start whose
 lane rounds left the coins `lanes`; the proof the prover returns carries what it sent (`Ahead`). -/
 theorem openFrom_paired (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule)
@@ -831,34 +808,24 @@ theorem openFrom_paired (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _ro
     (st : LState) (lanes : Lanes) (h : Prover.go (openFrom ch ms sch salts cm f) (s, c) = .ok ((P, s'), c'))
     (hL : 2 ≤ sch.levels.size) (hr : ∀ i < sch.levels.size - 1, ¬ remaining sch i < 4)
     (hr' : ∀ i, i + 1 < sch.levels.size - 1 → ¬ remaining sch i - 4 + 1 < 4) (hopens : Opens ms sch salts)
-    (hM0 : ∀ coins, merkleCheck ms cm.cap (lvl sch 0).cap (lvl sch 0).d (positions (lvl sch 0) coins)
-      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
-        (positions (lvl sch 0) coins)).rows
-      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
-        (positions (lvl sch 0) coins)).siblings
-      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
-        (positions (lvl sch 0) coins)).salts (2 ^ (lvl sch 0).lanes + extraLanes hide) = .ok ())
+    (hM0 : LevelOpens ms cm.cap cm (lvl sch 0) (2 ^ (lvl sch 0).lanes + extraLanes hide))
     (hyr : P.finalProof.yr.size = 2 ^ (remaining sch (sch.levels.size - 2) - 4 + 1)) :
-    P.initialCap = cm.cap ∧ ∃ K' levels st', Ahead P (s', K') ∧ Paired (do
-      nextLevel P P.recursiveCaps[0]! (remaining sch 0) 0
-      let r ← queries ms P (lvl sch 0) cm.cap P.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
-        (foldedLanes hide (lvl sch 0)) lanes.1
-      batch P (withHidden hide (lvl sch 0) P.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
-      steps (levelRound ms sch P) (sch.levels.size - 1) #[]) P (s, (#[], #[])) st levels (s', K') st' := by
+    P.initialCap = cm.cap ∧ ∃ K' levels st', Ahead P (s', K') ∧
+      Paired (openingLevels hide ms sch cm.cap P lanes) P (s, (#[], #[])) st levels (s', K') st' := by
   unfold openFrom at h
-  obtain ⟨⟨⟨sd₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨sd₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok h
   clear h
-  obtain ⟨⟨⟨sd₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
-  obtain ⟨⟨⟨fin, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
-  obtain ⟨⟨⟨sent, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
+  obtain ⟨⟨⟨sd₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok k₁
+  obtain ⟨⟨⟨fin, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok k₂
+  obtain ⟨⟨⟨sent, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok k₃
   have e₄ : sent = s₃ ∧ s₄ = s₃ := by cases h₄; exact ⟨rfl, rfl⟩
   obtain ⟨rfl, rfl⟩ := e₄
-  obtain ⟨hP, rfl, -⟩ := go_pure_ok' k₄
+  obtain ⟨hP, rfl, -⟩ := go_pure_ok k₄
   subst hP
   obtain ⟨hheld₁, hcaps₁, o, hproofs₁⟩ := rise_shape ch ms sch salts 0 _ _ h₁
   have hH₁ : Held ms sch salts 0 sd₁ :=
     ⟨by rw [hcaps₁]; rfl, by rw [hcaps₁, back_push], by rw [hproofs₁]; rfl, _, hheld₁⟩
-  obtain ⟨⟨st₁, hp₁⟩, -⟩ := rise_paired ch (p := proofOf cm.cap sd₂.caps sd₂.proofs fin s') ms sch salts 0
+  obtain ⟨st₁, hp₁⟩ := rise_paired ch (p := proofOf cm.cap sd₂.caps sd₂.proofs fin s') ms sch salts 0
     ⟨f, cm, #[], #[]⟩ sd₁ st (proofOf cm.cap sd₂.caps sd₂.proofs fin s').recursiveCaps[0]! cm.cap 0
     (proofOf cm.cap sd₂.caps sd₂.proofs fin s').initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
     (foldedLanes hide (lvl sch 0)) lanes.1
@@ -894,12 +861,9 @@ section Start
 open Verity.Flock.Argument.Prover (begin_ put draw sendCap sendValue claimNonce sendMessage mleF embedF addScaled
   roundPoly)
 open Verity.Flock.Argument.Verifier (openingStart firstSample openingInit)
+open scoped Verity.Constructions.ByteEq
 
 variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
-
-local instance lawfulBEqByteArrayOpening : LawfulBEq ByteArray where
-  eq_of_beq h := ByteArray.ext (beq_iff_eq.1 h)
-  rfl {a} := by show (a.data == a.data) = true; exact beq_self_eq_true _
 
 /-- What ends the statement: masked Flock's level 0 opens its hiding. -/
 def opensOf : Option Zk.Level0 → TM Unit
@@ -939,32 +903,32 @@ theorem begin_paired (hide : Option Zk.Level0) (cover : Prover.Cover) (hco : cov
       ∃ st', Paired (firstSample p sch.n) p (sa, K) (openingInit T) () (s', K) st' ∧ st'.oods.size = 1 ∧
         (st'.oods[0]!).beta = r.2.1 := by
   unfold begin_ at h
-  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok h
   clear h
   obtain ⟨t₁, rfl, m₁, rfl⟩ := put_mirror (x := label "flock-ligerito-basis-f256-split-v0")
     (fun q => q ++ header 2 0 "flock-ligerito-basis-f256-split-v0".toUTF8.size ++
       padded "flock-ligerito-basis-f256-split-v0".toUTF8) (fun _ => rfl) h₁
-  obtain ⟨⟨⟨u₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
+  obtain ⟨⟨⟨u₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok k₁
   obtain ⟨t₂, rfl, m₂, rfl⟩ := put_mirror (x := absorbF T) (fun q => F128.pushBytes (q ++ header 3 1 1) T)
     (fun _ => rfl) h₂
-  obtain ⟨⟨⟨u₃, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
+  obtain ⟨⟨⟨u₃, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok k₂
   obtain ⟨t₃, rfl, m₃, rfl⟩ := put_mirror (x := absorbBytes (cap.foldl (· ++ ·) ByteArray.empty))
     (fun q => q ++ header 5 0 (cap.foldl (· ++ ·) ByteArray.empty).size ++ padded (cap.foldl (· ++ ·) ByteArray.empty))
     (fun _ => rfl) h₃
-  obtain ⟨⟨⟨u₄, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
+  obtain ⟨⟨⟨u₄, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok k₃
   obtain ⟨fo, hfo⟩ := opensOf_pending hide
   obtain ⟨t₄, rfl, m₄, rfl⟩ := put_mirror (x := cover.opens) fo (by rw [hco]; exact hfo) h₄
   rw [hco] at m₄
-  obtain ⟨⟨⟨z, s₅⟩, c₅⟩, h₅, k₅⟩ := go_bind_ok' k₄
+  obtain ⟨⟨⟨z, s₅⟩, c₅⟩, h₅, k₅⟩ := go_bind_ok k₄
   obtain ⟨hz, -⟩ := draw_paired (p := p) ch 2 sch.n K (openingInit T) h₅
-  obtain ⟨⟨⟨u₆, s₆⟩, c₆⟩, h₆, k₆⟩ := go_bind_ok' k₅
+  obtain ⟨⟨⟨u₆, s₆⟩, c₆⟩, h₆, k₆⟩ := go_bind_ok k₅
   obtain ⟨t₆, rfl, hy, rfl⟩ := value_mirror h₆
-  obtain ⟨⟨⟨u₇, s₇⟩, c₇⟩, h₇, k₇⟩ := go_bind_ok' k₆
+  obtain ⟨⟨⟨u₇, s₇⟩, c₇⟩, h₇, k₇⟩ := go_bind_ok k₆
   obtain ⟨t₇, hs₇, hcl, rfl⟩ := claim_paired (p := p) K { openingInit T with ood := (openingInit T).ood + 1 } h₇
-  obtain ⟨⟨⟨b, s₈⟩, c₈⟩, h₈, k₈⟩ := go_bind_ok' k₇
+  obtain ⟨⟨⟨b, s₈⟩, c₈⟩, h₈, k₈⟩ := go_bind_ok k₇
   have hb := drawOne_paired (p := p) ch K { openingInit T with ood := (openingInit T).ood + 1, cbn := 1 } h₈
-  obtain ⟨⟨⟨u₉, s₉⟩, c₉⟩, h₉, k₉⟩ := go_bind_ok' k₈
-  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₉
+  obtain ⟨⟨⟨u₉, s₉⟩, c₉⟩, h₉, k₉⟩ := go_bind_ok k₈
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok k₉
   have hoods : s'.oods = s.oods.push (cover.value (mleF g z)) := by
     obtain ⟨-, e₉, -⟩ := (message_paired (p := p) K (openingInit T) h₉).2
     obtain ⟨_, e₈, -⟩ := draw_mirror ch 1 1 h₈
@@ -996,17 +960,13 @@ def openingPre (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock
     (p : LigeritoProof) : LM (Lanes × Array (Array F256)) := do
   firstSample p sch.n
   let lanes ← steps (fun j => laneRound hide p (j + 1 == sch.k0)) sch.k0 (#[], (0, 0))
-  nextLevel p p.recursiveCaps[0]! (remaining sch 0) 0
-  let r ← queries ms p (lvl sch 0) cap p.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
-    (foldedLanes hide (lvl sch 0)) lanes.1
-  batch p (withHidden hide (lvl sch 0) p.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
-  let levels ← steps (levelRound ms sch p) (sch.levels.size - 1) #[]
+  let levels ← openingLevels hide ms sch cap p lanes
   pure (lanes, levels)
 
 theorem body_eq (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128)
     (cap : Array ByteArray) (p : LigeritoProof) (basisAt : Array F256 → Nat → Array F256) :
     openingBody hide ms sch T cap p basisAt = openingPre hide ms sch cap p >>= fun x => settle sch T p basisAt x.1 x.2 := by
-  simp only [openingBody, openingPre, bind_assoc, pure_bind]
+  simp only [openingBody, openingPre, openingLevels, bind_assoc, pure_bind]
 
 /-- The verifier's opening up to its final check, from its start. -/
 def openingTo (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128)
@@ -1026,10 +986,12 @@ theorem first_kept (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.F
     (h₁ : (firstSample p sch.n).run st u = .ok (((), st₁), u₁)) (h : (openingPre hide ms sch cap p).run st u = .ok r) :
     st₁.oods.toList <+: r.1.2.oods.toList := by
   unfold openingPre at h
-  rw [StateT.run_bind, run_bind h₁] at h
-  refine ((keeps_steps _ (fun _ _ => keeps_laneRound p _ _ _) _ _).bind fun _ => (keeps_nextLevel p _ _ _).bind fun _ =>
-    (keeps_queries p _ _ _ _ _ _ _).bind fun _ => (keeps_batch p _ _ _ _).bind fun _ =>
-    (keeps_steps _ (fun _ _ => keeps_levelRound p _ _ _ _) _ _).bind fun _ => keeps_pure _) st₁ u₁ r h
+  rw [StateT.run_bind, bind_run h₁] at h
+  have levels : ∀ lanes, Keeps (openingLevels hide ms sch cap p lanes) := fun _ =>
+    (keeps_nextLevel p _ _ _).bind fun _ => (keeps_queries p _ _ _ _ _ _ _).bind fun _ =>
+      (keeps_batch p _ _ _ _).bind fun _ => keeps_steps _ (fun _ _ => keeps_levelRound p _ _ _ _) _ _
+  exact ((keeps_steps _ (fun _ _ => keeps_laneRound p _ _ _) _ _).bind fun lanes => (levels lanes).bind fun _ =>
+    keeps_pure _) st₁ u₁ r h
 
 /-- **The verifier's opening, run on what the honest prover sent from any start of level 0.** The start sent the
 statement and the cap (`hhead`), and its first sample (`hfirst`) and lane rounds (`hlanes`) pair with the verifier's;
@@ -1052,13 +1014,7 @@ theorem opening_mirror (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _roo
     (hshape : ∀ zl, hide = some zl → (zl.msgs.ybar.size == zl.tPad && decide (zl.rep < Zk.EXTRA_LANES / 2)) = true)
     (hL : 2 ≤ sch.levels.size) (hr : ∀ i < sch.levels.size - 1, ¬ remaining sch i < 4)
     (hr' : ∀ i, i + 1 < sch.levels.size - 1 → ¬ remaining sch i - 4 + 1 < 4) (hopens : Opens ms sch salts)
-    (hM0 : ∀ coins, merkleCheck ms cm.cap (lvl sch 0).cap (lvl sch 0).d (positions (lvl sch 0) coins)
-      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
-        (positions (lvl sch 0) coins)).rows
-      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
-        (positions (lvl sch 0) coins)).siblings
-      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
-        (positions (lvl sch 0) coins)).salts (2 ^ (lvl sch 0).lanes + extraLanes hide) = .ok ())
+    (hM0 : LevelOpens ms cm.cap cm (lvl sch 0) (2 ^ (lvl sch 0).lanes + extraLanes hide))
     (hyr : P.finalProof.yr.size = 2 ^ (remaining sch (sch.levels.size - 2) - 4 + 1)) :
     ∃ levels stF, Mirrors (openingTo hide ms sch T cm.cap P) s.transcript ((lanes, levels), stF) s'.transcript ∧
       (Synced s.transcript → st₁.oods.toList <+: stF.oods.toList) ∧ sm.oods.toList <+: P.oodValues.toList ∧
@@ -1066,26 +1022,8 @@ theorem opening_mirror (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _roo
         Mirrors (opening hide ms sch T cm.cap P basisAt) s.transcript rec s'.transcript := by
   obtain ⟨hcap, K', levels, stF, ha, hp⟩ := openFrom_paired ch hide ms sch salts cm f st₀ lanes hrun hL hr hr' hopens hM0
     hyr
-  have hrest : Paired (do
-      let lanes ← steps (fun j => laneRound hide P (j + 1 == sch.k0)) sch.k0 (#[], (0, 0))
-      nextLevel P P.recursiveCaps[0]! (remaining sch 0) 0
-      let r ← queries ms P (lvl sch 0) cm.cap P.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
-        (foldedLanes hide (lvl sch 0)) lanes.1
-      batch P (withHidden hide (lvl sch 0) P.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
-      let levels ← steps (levelRound ms sch P) (sch.levels.size - 1) #[]
-      pure (lanes, levels)) P (sm, (#[], #[])) st₁ (lanes, levels) (s', K') stF := by
-    have H := Paired.bind (g := fun lanes => (do
-      nextLevel P P.recursiveCaps[0]! (remaining sch 0) 0
-      let r ← queries ms P (lvl sch 0) cm.cap P.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
-        (foldedLanes hide (lvl sch 0)) lanes.1
-      batch P (withHidden hide (lvl sch 0) P.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
-      let levels ← steps (levelRound ms sch P) (sch.levels.size - 1) #[]
-      pure (lanes, levels))) hlanes (by
-        have H' := hp.bind (g := fun levels => (Pure.pure (lanes, levels) : LM (Lanes × Array (Array F256))))
-          (Paired.pure _ _ _)
-        simp only [bind_assoc] at H'
-        exact H')
-    exact H
+  have hrest := Paired.bind (g := fun lanes => openingLevels hide ms sch cm.cap P lanes >>= fun levels => pure (lanes, levels))
+    hlanes (hp.bind (g := fun levels => (Pure.pure (lanes, levels) : LM (Lanes × Array (Array F256)))) (Paired.pure _ _ _))
   have hpre : Paired (openingPre hide ms sch cm.cap P) P (sa, (#[], #[])) (openingInit T) (lanes, levels) (s', K') stF :=
     hfirst.bind hrest
   have hm := hpre.mirrors ha hempty
@@ -1116,21 +1054,15 @@ theorem plain_opening_mirror (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (
     (hempty : Counted (openingInit T) s)
     (hL : 2 ≤ sch.levels.size) (hr : ∀ i < sch.levels.size - 1, ¬ remaining sch i < 4)
     (hr' : ∀ i, i + 1 < sch.levels.size - 1 → ¬ remaining sch i - 4 + 1 < 4) (hopens : Opens ms sch salts)
-    (hM0 : ∀ coins, merkleCheck ms cm.cap (lvl sch 0).cap (lvl sch 0).d (positions (lvl sch 0) coins)
-      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
-        (positions (lvl sch 0) coins)).rows
-      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
-        (positions (lvl sch 0) coins)).siblings
-      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
-        (positions (lvl sch 0) coins)).salts (2 ^ (lvl sch 0).lanes) = .ok ())
+    (hM0 : LevelOpens ms cm.cap cm (lvl sch 0) (2 ^ (lvl sch 0).lanes))
     (hyr : P.finalProof.yr.size = 2 ^ (remaining sch (sch.levels.size - 2) - 4 + 1)) :
     ∃ lanes levels stF, Mirrors (openingTo none ms sch T cm.cap P) s.transcript ((lanes, levels), stF) s'.transcript ∧
       ∀ rec, (settle sch T P basisAt lanes levels).run stF = pure (rec, stF) →
         Mirrors (opening none ms sch T cm.cap P basisAt) s.transcript rec s'.transcript := by
   unfold Prover.opening at h
-  obtain ⟨⟨⟨r, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨r, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok h
   clear h
-  obtain ⟨⟨⟨f, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
+  obtain ⟨⟨⟨f, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok k₁
   obtain ⟨sa, hhead, hsa, -, st₁, hfs, -⟩ := begin_paired ch (p := P) none {} rfl sch T cm.cap g basis (#[], #[]) h₁
   obtain ⟨v, st₂, hl⟩ := lanes_paired ch (p := P) none (fun j => j + 1 == sch.k0) (fun _ => Or.inl rfl) _ (#[], #[])
     (#[], (0, 0)) sch.k0 _ _ _ _ _ _ st₁ h₂
@@ -1172,22 +1104,22 @@ theorem blind_paired (mk : Masking) (zl : Zk.Level0) (L : Nat) (now : Lanes) (sd
     sd'.coins = sd.coins.push (coinOf v) ∧
       ∃ st', Paired (laneRound (some zl) p true now) p (s, K) st (now.1.push (coinOf v), sd'.rho) (s', K) st' := by
   unfold blind at h₂
-  obtain ⟨⟨⟨u₁, s₂⟩, c₂⟩, e₁, k₁⟩ := go_bind_ok' h₂
+  obtain ⟨⟨⟨u₁, s₂⟩, c₂⟩, e₁, k₁⟩ := go_bind_ok h₂
   clear h₂
   unfold sendSums at e₁
-  obtain ⟨⟨⟨u₃, s₃⟩, c₃⟩, e₃, k₃⟩ := go_bind_ok' e₁
+  obtain ⟨⟨⟨u₃, s₃⟩, c₃⟩, e₃, k₃⟩ := go_bind_ok e₁
   obtain ⟨t₃, rfl, m₃, rfl⟩ := absorbK_mirror e₃
   obtain ⟨t₂, rfl, m₂, rfl⟩ := absorbK_mirror k₃
-  obtain ⟨⟨⟨a, s₄⟩, c₄⟩, e₄, k₄⟩ := go_bind_ok' k₁
-  obtain ⟨⟨⟨b, s₅⟩, c₅⟩, e₅, k₅⟩ := go_bind_ok' k₄
-  obtain ⟨⟨⟨rho, s₆⟩, c₆⟩, e₆, k₆⟩ := go_bind_ok' k₅
+  obtain ⟨⟨⟨a, s₄⟩, c₄⟩, e₄, k₄⟩ := go_bind_ok k₁
+  obtain ⟨⟨⟨b, s₅⟩, c₅⟩, e₅, k₅⟩ := go_bind_ok k₄
+  obtain ⟨⟨⟨rho, s₆⟩, c₆⟩, e₆, k₆⟩ := go_bind_ok k₅
   obtain ⟨hrho, rfl, rfl⟩ := liftM_ok e₆
-  obtain ⟨⟨⟨u₇, s₇⟩, c₇⟩, e₇, k₇⟩ := go_bind_ok' k₆
+  obtain ⟨⟨⟨u₇, s₇⟩, c₇⟩, e₇, k₇⟩ := go_bind_ok k₆
   unfold sendHiding at e₇
-  obtain ⟨⟨⟨u₈, s₈⟩, c₈⟩, e₈, k₈⟩ := go_bind_ok' e₇
+  obtain ⟨⟨⟨u₈, s₈⟩, c₈⟩, e₈, k₈⟩ := go_bind_ok e₇
   obtain ⟨t₈, rfl, m₈, rfl⟩ := put_mirror (x := label Zk.LABEL_CLOSE)
     (fun q => q ++ header 2 0 Zk.LABEL_CLOSE.toUTF8.size ++ padded Zk.LABEL_CLOSE.toUTF8) (fun _ => rfl) e₈
-  obtain ⟨⟨⟨u₉, s₉⟩, c₉⟩, e₉, k₉⟩ := go_bind_ok' k₈
+  obtain ⟨⟨⟨u₉, s₉⟩, c₉⟩, e₉, k₉⟩ := go_bind_ok k₈
   obtain ⟨t₉, rfl, m₉, rfl⟩ := absorbK_mirror e₉
   obtain ⟨t₁₀, rfl, m₁₀, rfl⟩ := put_mirror (x := absorbSlice (splitK (hidingMsgs mk L (sd.coins.push (coinOf v))
     (pairSums mk (foldK (coinOf v) sd.front.word) (foldK (coinOf v) sd.front.weight)) rho
@@ -1198,8 +1130,8 @@ theorem blind_paired (mk : Masking) (zl : Zk.Level0) (L : Nat) (now : Lanes) (sd
       (q ++ header 3 2 (splitK (hidingMsgs mk L (sd.coins.push (coinOf v))
         (pairSums mk (foldK (coinOf v) sd.front.word) (foldK (coinOf v) sd.front.weight)) rho
         (foldK (coinOf v) sd.front.word) (foldK (coinOf v) sd.front.weight)).ybar).size)) (fun _ => rfl) k₉
-  obtain ⟨⟨⟨u₁₁, s₁₁⟩, c₁₁⟩, e₁₁, k₁₁⟩ := go_bind_ok' k₇
-  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₁₁
+  obtain ⟨⟨⟨u₁₁, s₁₁⟩, c₁₁⟩, e₁₁, k₁₁⟩ := go_bind_ok k₇
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok k₁₁
   have hind : Zk.rhoIndependent (coinOf a, coinOf b) = true ∧ rho = (coinOf a, coinOf b) := by
     unfold pairCoins at hrho
     by_cases hi : Zk.rhoIndependent (coinOf a, coinOf b) = true
@@ -1242,19 +1174,19 @@ theorem maskedLanes_paired (mk : Masking) (zl : Zk.Level0) (L k0 : Nat) (K : Arr
       sd'.rho = sd.rho ∧ ∃ st', Paired (steps (fun j => laneRound (some zl) p (j + 1 == k0)) n (sd.coins, sd.rho)) p
         (s, K) st (sd'.coins, sd'.rho) (s', K) st'
   | 0, _, sd, sd', s, s', c, c', st, h => by
-    obtain ⟨rfl, rfl, -⟩ := go_pure_ok' h
+    obtain ⟨rfl, rfl, -⟩ := go_pure_ok h
     exact ⟨rfl, _, Paired.pure _ _ _⟩
   | n + 1, hn, sd, sd', s, s', c, c', st, h => by
     rw [steps_succ] at h
-    obtain ⟨⟨⟨sd₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+    obtain ⟨⟨⟨sd₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok h
     clear h
     obtain ⟨hr₁, st₁, hp₁⟩ := maskedLanes_paired mk zl L k0 K n (by omega) sd sd₁ s s₁ c c₁ st h₁
     have hf : (n + 1 == k0) = false := by simp; omega
     unfold maskedLane at k₁
-    obtain ⟨⟨⟨w, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
+    obtain ⟨⟨⟨w, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok k₁
     simp only [hf, Bool.false_eq_true, ite_false] at k₂
-    obtain ⟨⟨⟨f, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
-    obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₃
+    obtain ⟨⟨⟨f, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok k₂
+    obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok k₃
     obtain ⟨st₂, hp₂⟩ := lane_paired ch (p := p) (some zl) false (Or.inr rfl) (maskMsg mk.lay mk.h (n + 1)) false sd₁.front f
       (sd₁.coins, sd₁.rho) K st₁ h₂ h₃
     refine ⟨hr₁, st₂, ?_⟩
@@ -1284,13 +1216,7 @@ theorem masked_opening_mirror (mk : Masking) (zl : Zk.Level0) (ms : MerkleScheme
     (hempty : Counted (openingInit T) s) (hk0 : 1 ≤ sch.k0)
     (hL : 2 ≤ sch.levels.size) (hr : ∀ i < sch.levels.size - 1, ¬ remaining sch i < 4)
     (hr' : ∀ i, i + 1 < sch.levels.size - 1 → ¬ remaining sch i - 4 + 1 < 4) (hopens : Opens ms sch salts)
-    (hM0 : ∀ coins, merkleCheck ms cm.cap (lvl sch 0).cap (lvl sch 0).d (positions (lvl sch 0) coins)
-      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
-        (positions (lvl sch 0) coins)).rows
-      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
-        (positions (lvl sch 0) coins)).siblings
-      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
-        (positions (lvl sch 0) coins)).salts (2 ^ (lvl sch 0).lanes + Zk.EXTRA_LANES) = .ok ())
+    (hM0 : LevelOpens ms cm.cap cm (lvl sch 0) (2 ^ (lvl sch 0).lanes + Zk.EXTRA_LANES))
     (hyr : P.finalProof.yr.size = 2 ^ (remaining sch (sch.levels.size - 2) - 4 + 1)) :
     ∃ lanes levels stF, Mirrors (openingTo (some zl) ms sch T cm.cap P) s.transcript ((lanes, levels), stF)
         s'.transcript ∧
@@ -1298,26 +1224,26 @@ theorem masked_opening_mirror (mk : Masking) (zl : Zk.Level0) (ms : MerkleScheme
       ∀ rec, (settle sch T P basisAt lanes levels).run stF = pure (rec, stF) →
         Mirrors (opening (some zl) ms sch T cm.cap P basisAt) s.transcript rec s'.transcript := by
   unfold maskedOpening at h
-  obtain ⟨⟨⟨st0, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  obtain ⟨⟨⟨st0, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok h
   clear h
-  obtain ⟨⟨⟨P, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
-  obtain ⟨he, rfl, rfl⟩ := go_pure_ok' k₂
+  obtain ⟨⟨⟨P, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok k₁
+  obtain ⟨he, rfl, rfl⟩ := go_pure_ok k₂
   simp only [Prod.mk.injEq] at he
   obtain ⟨rfl, rfl, rfl⟩ := he
   unfold maskedStart at h₁
-  obtain ⟨⟨⟨r, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' h₁
-  obtain ⟨⟨⟨sd, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
-  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₄
+  obtain ⟨⟨⟨r, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok h₁
+  obtain ⟨⟨⟨sd, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok k₃
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok k₄
   obtain ⟨sa, hhead, hsa, hoods, st₁, hfs, hsz, hbeta⟩ :=
     begin_paired ch (p := P) (some zl) mk.cover rfl sch T cm.cap g basis (#[], #[]) h₃
   have hk : sch.k0 = sch.k0 - 1 + 1 := by omega
   rw [steps_of_eq _ hk] at h₄
-  obtain ⟨⟨⟨sd₁, s₅⟩, c₅⟩, h₅, k₅⟩ := go_bind_ok' h₄
+  obtain ⟨⟨⟨sd₁, s₅⟩, c₅⟩, h₅, k₅⟩ := go_bind_ok h₄
   obtain ⟨hr₁, st₂, hp₁⟩ := maskedLanes_paired ch (p := P) mk zl _ sch.k0 (#[], #[]) (sch.k0 - 1) (by omega) _ _ _ _ _ _
     st₁ h₅
   have ht : (sch.k0 - 1 + 1 == sch.k0) = true := by simp; omega
   unfold maskedLane at k₅
-  obtain ⟨⟨⟨w, s₆⟩, c₆⟩, h₆, k₆⟩ := go_bind_ok' k₅
+  obtain ⟨⟨⟨w, s₆⟩, c₆⟩, h₆, k₆⟩ := go_bind_ok k₅
   simp only [ht, ite_true] at k₆
   obtain ⟨hcoins, st₃, hp₂⟩ := blind_paired ch (p := P) mk zl _ (sd₁.coins, sd₁.rho) sd₁ sd (#[], #[]) st₂ h₆ k₆ hzl
   rw [← hcoins] at hp₂

@@ -1,5 +1,6 @@
 import Proofs.Flock.Argument.Complete.Decision
-import Proofs.Flock.Argument.Complete.Reps
+import Proofs.Flock.Argument.Complete.Honest
+import Proofs.Flock.Claims.Complete.Walk
 import Proofs.Flock.Argument.Headline
 
 /-!

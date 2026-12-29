@@ -6,8 +6,8 @@ import constructions.Spot.Core
 # SPOT over Flock at Core's stages and a table
 
 `spot_flock` (`Spot/Leaves.lean`) at `coreStages`, whose graph is Core's `Rounds.spot` (`spot_core`), and a `SPOT.Table`
-whose pairs of challenges each select one child, with every layout check discharged: as a count (`spot_flock_table`)
-and as a share of the runs (`TableCount.rate`).
+whose pairs of challenges each select one child, with every layout check discharged: as a count (`spot_flock_table`),
+as a share of the runs (`TableCount.rate`) and as Core's `Extracted.Bounded` (`spot_flock_bounded`).
 -/
 
 set_option autoImplicit false
@@ -79,6 +79,38 @@ end Statements
 variable {kq : A × R → s.Child → Q} {ports : A × R → s.Child → Ports D.Gate width}
   {wit : ∀ w j, ((F (kq w j)).table.statement (F (kq w j)).ports).Witness →
     (⟨(s.partition assign).child j.1 j.2, ports w j⟩ : CircuitStatement D commit).Witness}
+
+section Extracted
+
+variable (q₀ : Q) (sound : ∀ w j a,
+    ((F (kq w j)).table.statement (F (kq w j)).ports).Holds Op.eval a → CircuitStatement.Holds _ eval (wit w j a))
+  (σ : List (A ⊕ R) → B ⊕ s.Child → Argued.Coins F → Rounds.Reply Ask) (reruns : ℕ) (positive : 1 ≤ reruns)
+
+/-- **What Flock's extractor returns, as Core's `Extracted`**: the table's ports, and for each pair of challenges, run
+and child what `Statements.extracted` returns there. -/
+noncomputable def flockExtracted :
+    Sampled.Extracted s (Argued.Coins F × Argued.Seed F reruns) D assign commit eval where
+  ports := ports
+  witness w q j := ((coreStatements (commit := commit) (eval := eval) kq q₀ ports wit sound).extracted σ reruns
+    positive).witness ([.inl w.1, .inr w.2], q) (.inr j)
+  holds w q j a h := ((coreStatements (commit := commit) (eval := eval) kq q₀ ports wit sound).extracted σ reruns
+    positive).holds ([.inl w.1, .inr w.2], q) (.inr j) a h
+
+/-- `Statements.extracted` at a table's children is `coreExtracted` of `flockExtracted`: it returns no witness at any
+other challenges, nor at a parent. -/
+theorem extracted_core :
+    coreExtracted (flockExtracted (commit := commit) (eval := eval) q₀ sound σ reruns positive) =
+      (coreStatements kq q₀ ports wit sound).extracted σ reruns positive := by
+  have same : (coreExtracted (flockExtracted (commit := commit) (eval := eval) q₀ sound σ reruns positive)).witness =
+      ((coreStatements (commit := commit) (eval := eval) kq q₀ ports wit sound).extracted σ reruns positive).witness := by
+    funext u b
+    rcases u with ⟨_ | ⟨_ | _, _ | ⟨_ | _, _ | _⟩⟩, _⟩ <;> cases b <;> first
+      | rfl
+      | exact (Option.bind_eq_none_iff.mpr fun w _ => by split <;> rfl).symm
+  unfold Statements.extracted coreExtracted at *
+  congr 1
+
+end Extracted
 
 section Conclusion
 
@@ -208,22 +240,27 @@ variable [Fintype Q] {q₀ : Q} {sound : ∀ w j a,
   {harmful : (B → Bool) → Prop} {δ : ErrorRate} {T : Sampled.Tables s D assign ports} {g : Graph Ask 1} {τ : Strategy}
   {reruns : ℕ} {positive : 1 ≤ reruns}
 
+section Conclusions
+
+variable (coverage : Security.Coverage s.design s.first s.second harmful δ)
+  (ported : Sampled.Ported s D assign ports) (witness : Ask "prover" Wit) (widths : ℕ → ℕ) (n : ℕ)
+  (prepared : (normalize (Rounds.spot witness first second wide stage design decode₁ decode₂ encode n
+      (fun _ => moves widths turns check) none)).graph = .ok g)
+  (fixed : design d = some s.sampler) (read₁ : ∀ a, decode₁ (msg₁ a) = some a)
+  (read₂ : ∀ r, decode₂ (msg₂ r) = some r) (single : ∀ w, s.selected w = [child w])
+  (reads : ∀ (a : A) (r : R) (q : Message),
+      encode d (headReply g d τ [msg₁ a, msg₂ r] 0) a (child (a, r)).1 (child (a, r)).2.val = some q →
+      Reads (F (kq (a, r) (child (a, r)))).ops (F (kq (a, r) (child (a, r)))).setting turns check q)
+  {e : List (A ⊕ R) → B ⊕ s.Child → ℝ}
+  (knows : ∀ cs b ω, (F (coreKey kq q₀ cs b)).bound reruns (leafProver g d τ
+      (coreStages first second wide stage design decode₁) turns (Sum.elim msg₁ msg₂)
+      (coreStatements kq q₀ ports wit sound) (ofCore s.design) cs b ω) ≤ e cs b)
+include coverage ported prepared fixed read₁ read₂ single reads knows
+
 open Classical in
 /-- **SPOT over Flock at Core's stages, every layout check discharged: a COUNT against any prover `τ`.** Left: Core's
 `Coverage`, `Tables` and `Ported` of the table, `Reads`, and `e` at the session provers `τ` gives. -/
-theorem spot_flock_table (coverage : Security.Coverage s.design s.first s.second harmful δ)
-    (ported : Sampled.Ported s D assign ports) (witness : Ask "prover" Wit) (widths : ℕ → ℕ) (n : ℕ)
-    (prepared : (normalize (Rounds.spot witness first second wide stage design decode₁ decode₂ encode n
-      (fun _ => moves widths turns check) none)).graph = .ok g)
-    (fixed : design d = some s.sampler) (read₁ : ∀ a, decode₁ (msg₁ a) = some a)
-    (read₂ : ∀ r, decode₂ (msg₂ r) = some r) (single : ∀ w, s.selected w = [child w])
-    (reads : ∀ (a : A) (r : R) (q : Message),
-      encode d (headReply g d τ [msg₁ a, msg₂ r] 0) a (child (a, r)).1 (child (a, r)).2.val = some q →
-      Reads (F (kq (a, r) (child (a, r)))).ops (F (kq (a, r) (child (a, r)))).setting turns check q)
-    {e : List (A ⊕ R) → B ⊕ s.Child → ℝ}
-    (knows : ∀ cs b ω, (F (coreKey kq q₀ cs b)).bound reruns (leafProver g d τ
-      (coreStages first second wide stage design decode₁) turns (Sum.elim msg₁ msg₂)
-      (coreStatements kq q₀ ports wit sound) (ofCore s.design) cs b ω) ≤ e cs b) :
+theorem spot_flock_table :
     TableCount q₀ sound harmful δ T first second wide stage design decode₁ turns g τ d msg₁ msg₂ reruns positive
       e := by
   unfold TableCount
@@ -239,6 +276,40 @@ theorem spot_flock_table (coverage : Security.Coverage s.design s.first s.second
     (requests_core _ fixed read₁ read₂ single (headReply g d τ) reads) reruns positive ⟨t.separate, t.shared⟩
     (Constructions.Spot.ported_core (portsOnly (assign := assign) (commit := commit) (eval := eval) ports) ported)
     (Constructions.Spot.reference_few _ _ _ _) e knows
+
+open Classical in
+/-- **Core's `Extracted.Bounded` for SPOT over Flock**, from the hypotheses of `spot_flock_table`: Core's conclusion of
+two-stage SPOT, for what Flock's extractor returns (`flockExtracted`), against any prover `τ` of the composed graph. The
+runs charged to the argument are at most `⌊e · |Ω|⌋` for each pair of challenges and child it selects. -/
+theorem spot_flock_bounded :
+    let S := coreStatements (assign := assign) (commit := commit) kq q₀ ports wit sound
+    let σ := leafProver g d τ (coreStages first second wide stage design decode₁) turns (Sum.elim msg₁ msg₂) S
+      (ofCore s.design)
+    (flockExtracted (commit := commit) q₀ sound σ reruns positive).Bounded harmful δ (trials id) T.one T.two
+      (fun u => wins g d τ turns [msg₁ u.1.1, msg₂ u.1.2]
+        (leafCoins S (ofCore s.design) [.inl u.1.1, .inr u.1.2] u.2.1))
+      (s.pairs.map fun w => ((s.selected w).map fun j => ⌊e [.inl w.1, .inr w.2] (.inr j) *
+        Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum := by
+  intro S σ
+  refine (Constructions.Spot.two_stage_extracted (flockExtracted (commit := commit) q₀ sound σ reruns positive)
+    (T := T) (trials id) _ coverage ported).mono ?_
+  have lost := lost_count S σ reruns positive _
+    (leaves witness (coreStages first second wide stage design decode₁) (coreSelect design decode₁ decode₂ encode none)
+      widths turns check n prepared τ d (Sum.elim msg₁ msg₂) rfl S
+      (requests_core S fixed read₁ read₂ single (headReply g d τ) reads) reruns)
+    (total_core kq q₀ ports wit sound) e knows
+  rw [Constructions.Spot.joint_core, Constructions.Common.hits_map, Constructions.Spot.runs_core, List.map_map] at lost
+  refine Nat.le_trans (hits.mono _ ?_) (Nat.le_trans lost (Nat.le_of_eq ?_))
+  · rintro ⟨⟨a, r⟩, q⟩ ⟨yes, j, hj, none⟩
+    refine ⟨yes, fun _ sel => ?_⟩
+    cases sel
+    exact ⟨.inr j, List.mem_map_of_mem hj, none⟩
+  · refine congrArg List.sum (List.map_congr_left fun w _ => ?_)
+    show (((s.selected w).map Sum.inr).map _).sum = _
+    rw [List.map_map]
+    rfl
+
+end Conclusions
 
 /-- A sum over a list of lists of at most one element each, every term `k`, is at most the length times `k`. -/
 theorem sum_le_length {α γ : Type} (l : List α) (sel : α → List γ) (k : ℕ) (short : ∀ x ∈ l, (sel x).length ≤ 1) :
