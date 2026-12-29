@@ -19,12 +19,19 @@ opens t of its R reads. A write carries one block: a word below Q, the codec's d
 
 ## (i) What the prover has to solve
 
-Fixed before each challenge, ONE execution, no assumption (`messages_fixed`): a commitment before its key,
-a read's block before its seed, every digest before its pass's sample coin; the openings after it.
-Under both resealing rules (keys expire; new data waits) a credited block's commitment and data are
-fixed before every key in use (`credited_commitment_before_key`, `run_data_before_key`). Without either
-rule a stacker is accepted (`without_keys_expire`, `without_new_data_waits`, `Toy.stackedPasses`).
-Still the prover's choice: every word it sends, and what it computes; the events are declared.
+Fixed before each challenge:
+- Before any message: the declared events and their times, and the primitives (`Scheme`), Lean parameters no
+  message carries.
+- In one pass (`graph`), over ONE prover's runs as the coins vary, no assumption (`messages_fixed`): a
+  commitment before its key, a read's block before its seed, every digest before the sample coin; the
+  openings come after it. Still to be proved: the same over several passes (`passGraph`).
+- Under both resealing rules (keys expire; new data waits), before every key in use: a credited block's
+  commitment, on the same runs of one pass, no assumption (`credited_commitment_before_key`); and its data,
+  for a pass's device, hardware bound `Causal` (`credited_data_before_keys`).
+- Over the passes, for the prover that devices induce, hardware bound `hard`: the data of every write before
+  that write's key (`run_data_before_key`).
+Without either rule a stacker is accepted (`without_keys_expire`, `without_new_data_waits`,
+`Toy.stackedPasses`). Still the prover's choice: every word it sends, and what it computes.
 
 ## (ii) What acceptance establishes
 
@@ -34,8 +41,8 @@ Still the prover's choice: every word it sends, and what it computes; the events
   (`Device`): it carries in `space` bits, takes under 2^a steps (loads of b bits, forward and decode
   calls, H anywhere, its words). The verifier credits a pair from the declared schedule
   (`declaredCredit`: key in use at the pass's time, data committed for P). Off a share
-  P·[(1 − (e+1)/R)^t·(1 + R^t/coins) + R/D + (R+1)·(Y+1)·2^-s + R·P·(2^a + R)/Z], an accepted run with no
-  collision opened loads in every pass at least K·d − space − b·F − (a·(R + #opens) + K·e + s) bits,
+  P·[(1 − (e+1)/R)^t·(1 + R^t/coins) + R/D + (R+1)·(Y+1)·2^-s + R·P·(2^a + R)/Z], and κ executions more, an accepted
+  run loads in every pass at least K·d − space − b·F − (a·(R + #opens) + K·e + s) bits,
   d the credited pairs its reads name (`runShort`). Hypotheses by kind:
   - hardware bound (`hard`, `Device.Hardware`; `work`, `count`): what a device carries into a pass
     varies only with the words under keys drawn before it; a load or forward call made when so many
@@ -48,7 +55,10 @@ Still the prover's choice: every word it sends, and what it computes; the events
   - primitive idealized, the codec: a uniform permutation per key; decode calls answered with data
     are of at most Y pairs in use (`decodable`, `opened`), others by `away`; error (R+1)·(Y+1)·2^-s;
   - primitive idealized, H: a random function; error R/D + R·P·(2^a + R)/Z a pass;
-  - break returned: a collision of the commitment opened (`opensCollision`).
+  - break returned; bounded by the finder's success κ: the executions on which `runCollision` returns a
+    collision of the commitment opened (`opensCollision` at a pass, `openings` at two openings of a read,
+    `same_data_or_collision`), as a `Common.Collision`. Nothing bounds κ yet for a concrete commitment.
+    `headline_unbroken` is the count on the other executions, with no κ.
 - COMPLETENESS (`honest_accepted`), ONE execution, every size: the honest prover, which loads each block
   it writes and answers each read from memory, is accepted by `passGraph` on every coin. Hypotheses:
   sizes (`Sizes`); the codec is a codec; the plan names written blocks (`Names`).
@@ -62,7 +72,7 @@ Still the prover's choice: every word it sends, and what it computes; the events
 `point`, a COUNT, `headline_rules`' value over every memory: P ≤ 2^64 passes, R ≤ 3·2^20 reads of K-bit
 blocks (96 GiB at K = 2^18 bits), digests and seeds of 256 bits, t = 4096·128 reads sampled, under 2^40
 steps and at most 2^19 pairs in `opens` a pass, e = 767, s = 170: a share at most P·2^-126 of
-executions. `point_bits`, ONE execution off that share: the bits a pass does not load are at most
+executions, and κ more. `point_bits`, ONE execution off that share: the bits a pass does not load are at most
 `space` + 3.05% of memory, at an encode of 4.5 s, a pass of 67 ms and a re-key period of 18 s (11% at
 32 s, `codec_32_seconds_bits`); `figure_3_05`, `figure_11` say it in a reader's units, each a value of
 `point`. Not: 96.95% loaded whatever `space` (`not_without_space`); 3.05% at 32 s (`not_3_05_at_32_seconds`).

@@ -1,3 +1,4 @@
+import Proofs.Constructions.Chance
 import Proofs.Constructions.Pous.Relation
 import Proofs.Constructions.Pous.Verifier
 import Proofs.Pous.PeriodDeployed
@@ -28,7 +29,7 @@ open scoped ENNReal
 /-! ## (a) Unconditional -/
 
 /-- **An accept certifies the setup, and the answers or a break.** If `verify` accepts, it publishes `certify` of the
-point, `C*` decodes to the committed payload and setup published its root (`Setup`), and on every memory challenger
+point, `C*` decodes to the committed payload and setup published its root (`Setup`), and on every memory attester
 `dev` the holder of the session's key ran that session with every answer the challenged block of `C*`, on time
 (`Answered`), or the run's own data holds a SHA-512 collision or an LMS forgery under a trusted key (`Break`). No
 assumption. -/
@@ -69,7 +70,7 @@ Hypotheses, each named:
 * `device`: `DeviceModel`, an **assumption** about hardware, falsifiable by measurement: each on-time answer within
   that budget, and the prover's state at each round boundary within `B + S_chip + Σ cap_i · round` bits;
 * `instantiation`: `Instantiates`, an **assumption**: on a certified coin the challenger's sample is the ring game's
-  and the strategy's ring-model answers are the challenged blocks;
+  and the prover's ring-model answers are the challenged blocks;
 * `charge`: `S · len + S_chip + Σ cap_i · round ≤ S₀`, arithmetic about the certificate.
 
 Then for every value `o` of the other audits' coins, the probability over the capacity coins (primitive, the
@@ -84,7 +85,7 @@ theorem storage (conjecture : P2.Assumptions.P2RingAuditSecure RING_D RING_Q RIN
     (device : DeviceModel r P τ RING_D RING_Q RING_L round) (instantiation : Instantiates P τ)
     (charge : S * (r.win .capacity).len + d.chip + ((∑ i, d.cap i * round : ℕ) : ℝ) ≤ _root_.Pous.EndToEnd.S)
     (o : ΩW × ΩQ) :
-    Pouw.pr (fun x : (ringRO (2 ^ 19) 16448 (2 ^ 16448 - 21065)).Ω × HmCoins × Streams =>
+    Claims.Pr (fun x : (ringRO (2 ^ 19) 16448 (2 ^ 16448 - 21065)).Ω × HmCoins × Streams =>
         P.Accepts (o.1, o.2, x) ∧ ¬ P.Break (o.1, o.2, x) ∧
           (r.held (o.1, o.2, x) : ℝ) < S * (r.win .capacity).len) ≤
       (Params.δ : ℝ) + Params.εMax.toReal :=
@@ -95,8 +96,10 @@ budget passes a session with probability at most `1% + 2^-128` over the primitiv
 uniform streams. -/
 theorem ring (conjecture : P2.Assumptions.P2RingAuditSecure 16446 (2 ^ 20) (2 ^ 64)) (session : ByteArray)
     (W : Bits sch.n) (A : Server _root_.Pous.EndToEnd.S 16446 (2 ^ 20) (2 ^ 64)) :
-    pr (Passes session W A) ≤ ENNReal.ofReal Params.δ + Params.εMax :=
-  EndToEnd.SecurityProofs.endToEndRingDeployed conjecture session W A
+    Claims.Pr (Passes session W A) ≤ (Params.δ : ℝ) + Params.εMax.toReal :=
+  (Chance.pr_le_of_prCoin ENNReal.ofReal_ne_top Period.SecurityProofs.εMax_ne_top
+    (EndToEnd.SecurityProofs.endToEndRingDeployed conjecture session W A)).trans_eq
+    (by rw [ENNReal.toReal_ofReal (by norm_num [Params.δ])])
 
 /-- The error: `δ + ε_max = 1% + 2^-128`. -/
 theorem error_eq : (Params.δ : ℝ) + Params.εMax.toReal = 1 / 100 + (2⁻¹ : ℝ) ^ 128 := by
@@ -134,7 +137,7 @@ theorem certify_small :
 
 /-- **The index–coin step.** On every coin where the period is certified, the indices the challenger recorded in the
 session it signed are the ones the ring game draws from that coin's streams (`Drawn`). No headline takes it:
-`Instantiates` reads the strategy's answers at the drawn indices, never the recorded ones (`instantiates_iff`).
+`Instantiates` reads the prover's answers at the drawn indices, never the recorded ones (`instantiates_iff`).
 `not_indexCoin` refutes it at the certified honest witness, which records block 0 every round
 (`certified_indices`); `zeroAudit_indexCoin` meets it, with an accept, only at a challenger that runs at one coin. -/
 def IndexCoin {ΩW ΩQ : Type} (P : Audits ΩW ΩQ) : Prop :=
@@ -144,7 +147,7 @@ def IndexCoin {ΩW ΩQ : Type} (P : Audits ΩW ΩQ) : Prop :=
         ∀ j : Fin 105, run.coins.indices[j.val]! = (I j).val
 
 /-- **What `Instantiates` asks once the sample is drawn (open).** Wherever the coin draws `I` and the period is certified,
-the strategy's ring-model answers at `I` are the ring code's blocks there. `Certified` gives that the recorded answers are
+the prover's ring-model answers at `I` are the ring code's blocks there. `Certified` gives that the recorded answers are
 `C*`'s blocks at the recorded indices; what remains is that `τ`'s answers are the recorded ones, and that `C*`'s block
 read as 16,448 bits is the ring code's block under the coin's primitive. The second at `φ = id` with the
 code's SHA-512 keys is the deployed tree's `DecodeIsModel`, a stated `Prop`; taking the primitive uniform in their place

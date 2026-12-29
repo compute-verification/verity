@@ -115,12 +115,12 @@ theorem checks_wired (width t saltBits sampleBits : ℕ) (roots : List ℕ) (coi
 /-! ## The deployed graph against any prover -/
 
 /-- **The deployed graph**: Core's `Rounds.pouw`, the challenges `saltBits` and `sampleBits` wide, its test the deployed
-check on the deployed boundary (`pearl Boundary.bytes`). The prover's two messages are any strategy's. -/
+check on the deployed boundary (`pearl Boundary.bytes`). The prover's two messages are any prover's. -/
 def deployedGraph (P : Params) (select : Message → Option Declaration) (saltBits sampleBits : ℕ) : Graph Ask 1 :=
   pearl Boundary.bytes P select "prover" "verifier" (Ask.work "prover") (Ask.salt "verifier", saltBits)
     (Ask.sample "verifier", sampleBits) (fun _ _ => none) (fun _ _ _ => none)
 
-/-- The verdict of a strategy's run of the deployed graph on a declaration under the two challenges. -/
+/-- The verdict of a prover's run of the deployed graph on a declaration under the two challenges. -/
 def deployedVerdict (P : Params) (select : Message → Option Declaration) (saltBits sampleBits : ℕ) (τ : Rounds.Execution.Strategy)
     (d c1 c2 : Message) : Option Message :=
   ((τ.play "prover" (coins c1 c2) (deployedGraph P select saltBits sampleBits) (fun _ => some d)).run []).1 ()

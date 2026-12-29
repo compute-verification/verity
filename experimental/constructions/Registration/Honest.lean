@@ -1,6 +1,5 @@
 import constructions.Registration.Protocol
-import constructions.Common.Words
-import security.Proofs.Protocols.Strategy
+import constructions.Common.Chain
 
 /-! Runs by evaluation at toy parameters. The prover has no turn in the graph: it chooses the log and the
     declaration, so the honest prover is a chained log and a declaration that cites it. -/
@@ -38,10 +37,10 @@ def chained (values : List Nat) : List (Nat × Nat) :=
 
 def spell (log : List (Nat × Nat)) : Message := enc 4 (log.flatMap fun e => [e.1, e.2])
 
-/-- The verdict of a run on a log and a declaration, against a prover that answers nothing. No party has a private input. -/
+/-- The verdict of a run on a log and a declaration, against a prover that answers nothing. -/
 def verdict (log declaration : Message) : Option Message :=
-  ((Strategy.play (I := fun _ _ => Empty) (fun _ => none) "prover" (fun _ {_ _} i => nomatch i)
-    (graph scheme "verifier") fun i => some (if i = 0 then log else declaration)).run []).1 ()
+  outcomeOf (I := NoInput) (fun _ => none) "prover" (fun _ {_ _} i => nomatch i)
+    (fun i => if i = 0 then log else declaration) (graph scheme "verifier")
 
 -- A chained log of two values, and a declaration that cites the second: accepted.
 #guard verdict (spell (chained [5, 9])) (word 4 9) == some [true]

@@ -11,10 +11,14 @@ is one chain of turns. Core's `Rounds.pous` is the probes without the setup (`co
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
+* Before any message: the declaration (the payload's commitment), the graph's input; the primitives and
+  sizes (`Scheme`), a Lean parameter no message carries.
 * Before the first address: the salt and the memory, the prover's reply to the declaration alone
   (`setup_fixed`: ONE prover as the attester's inputs vary, no assumption). A payload and a salt have
   one encoded memory (`one_memory`, the encoder's law).
-* Before address j: the replies to the earlier addresses (`Rounds.Execution.Strategy.fixed`).
+* Before address j: the replies to the earlier addresses, by the graph's order. The theorem is Core's, for
+  any graph (`Rounds.Execution.Strategy.fixed`: a reply is fixed by what was delivered up to it); this
+  library states none of its own past the setup.
 
 Still the prover's choice:
 * After each address: its reply, any function of all it has seen.
@@ -23,13 +27,15 @@ Still the prover's choice:
 ## (ii) What acceptance establishes
 
 Three statements, kept apart: the check passed; the bound holds with the codec idealized; the bound
-applies to this implementation and parameter choice.
+applies to this implementation at this point.
 
 * The check passed: `accepted`, `accepts_sound`. ONE execution, any prover. Break returned: at each probe the
   finder `collision` (`Common.HashCollision`) returns the memory's word and the reply, different and of one
   digest. The first message is a salt and n words that decode to a payload the declaration opens to, and
   each probe's reply is that memory's word at the address or the finder returns, read within `limit` on
-  the attester's clock. Trust in a device, the memory attester: fresh addresses and a right clock.
+  the attester's clock. Trust in a device, the memory attester: fresh addresses and a right clock. The
+  graph gives both readings of a probe in one input, after the reply: that the first was taken when the
+  address was sent is this trust.
 * The bound holds with the codec idealized: `headline`. COUNT, any device. Counted over: a family of
   memories, each once, and every sequence of k addresses, each uniform. The payload and the salt are
   fixed and may be known to the device. The pairs on which every probe passes are at most a share
@@ -42,7 +48,8 @@ applies to this implementation and parameter choice.
     deadline obtains at most g bits that vary with the memory: bits received, and decode tests at one
     bit each. This excludes running the encoder in that interval. Derived from no machine.
   - Break returned; bounded by the finder's success κ: the pairs on which `auditCollision`, `collision` at
-    each probe of the audit, returns one. The count itself takes no assumption (`audit`).
+    each probe of the audit, returns one. Nothing bounds κ yet for the deployed digest. `headline_unbroken`
+    is the count on the other pairs, with no κ; it takes no assumption on the digest (`audit`).
 
 Not established:
 * That the bound applies to this implementation, at any parameters. With the deployed codec a

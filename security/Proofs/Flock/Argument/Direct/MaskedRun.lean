@@ -85,7 +85,7 @@ The pads are any `h` on the layout with `h_ab = h_a·h_b`; the honest prover's a
 `padsOf_hab`). The layout holds the statement's rounds; `PadLayout.new` does, with equality. -/
 theorem masked_sumchecks_accepts {C : Type} (ch : Prover.Channel C) (st : Verifier.Reducing) (lay : Zk.PadLayout)
     (h : Array F128) (hs : h.size = lay.len) (hn : st.m - 6 ≤ lay.nMlv) (hn' : st.kLog - 6 ≤ lay.nLc)
-    (hpad : h[lay.hab]! = h[lay.fa]! * h[lay.fb]!) (root cap : ByteArray) (tr : Prover.Table) (hm : 14 ≤ st.m)
+    (hpad : h[lay.hab]! = h[lay.fa]! * h[lay.fb]!) (root cap : ByteArray) (tr : Prover.Trace) (hm : 14 ≤ st.m)
     (hk : st.kLog = st.fold.kLog) (hab : ∀ i < 2 ^ st.m, (tr.az[i]! && tr.bz[i]!) = tr.z[i]!)
     (S : Model.Statement) (hc : FoldRealizes st.fold S)
     (hfd : ∀ (α β : F128) (lw ρ ts v : Array F128), st.fold.fold α lw ρ = .ok v → ∃ w, st.fold.folded α β lw ρ ts = .ok w)

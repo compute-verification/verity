@@ -1,9 +1,10 @@
 import CoreProtocol.Cli
 import InferenceOnlyVerifier.Protocol
+import Proofs.Constructions.Bytes
 import Proofs.Constructions.Policy.DecodeOne
 import Proofs.Constructions.Policy.Sound
+import constructions.Common.Chain
 import security.Proofs.Protocols.Strategy
-import verity.protocols.Encoding
 import verity.protocols.Verity
 
 /-!
@@ -58,7 +59,7 @@ theorem policyCheck_accepted {v : Party} {test : Message → Bool} {a : Answers 
     Bool.false_eq_true, ↓reduceIte] at yes
   exact (List.cons.inj (Option.some.inj yes)).1
 
-/-- **What an accepted execution establishes, against any strategy.** The declaration holds a case the deployed check accepts
+/-- **What an accepted execution establishes, against any prover.** The declaration holds a case the deployed check accepts
 at the verifier's limits; the case declares a registered circuit; and every circuit it declares, with gates of at most `width`
 bits, satisfies the relation at its declared division (`sound`). -/
 theorem play_accepted (σ : Strategy) {B : Boundary} {alpha gamma : Json} {l : Limits}
@@ -74,10 +75,6 @@ theorem play_accepted (σ : Strategy) {B : Boundary} {alpha gamma : Json} {l : L
   exact ⟨p, c, e, case_, ok, declared ok, fun r decl wide => sound ok fixed decl wide⟩
 
 /-! ## The declaration as the deployed bytes -/
-
-/-- A message of whole bytes, each byte's first bit its least significant. -/
-def bytes? (m : Message) : Option ByteArray :=
-  if m.length % 8 = 0 then some (Verity.bytesOfBits m.get) else none
 
 /-- **The deployed boundary**: the declaration is one case as the check's executable reads it, canonical JSON of the
 parameters, the commitment and the evidence (`Core.caseInputs`), each then read by the check's own decoder. -/
@@ -95,8 +92,7 @@ checked by evaluation (`#guard`), not by the kernel. -/
 
 namespace Example
 
-/-- No party has a private input. -/
-def NoInput : Inputs := fun _ _ => Empty
+open _root_.Constructions.Common (NoInput outcome)
 
 /-- The declaration's bytes: one gate in block 0, nothing registered, and the run's own record as the whole docket. -/
 def text : Except String String := do
@@ -109,12 +105,12 @@ def text : Except String String := do
     ("params", Json.mkObj [("alpha", .arr #[.num 0, .num 1]), ("gamma", .num 1), ("log", .arr #[]), ("parameters", .arr #[]),
       ("program", .str program)])])
 
-def declaration : Message := (text.toOption.map fun t => List.ofFn (Verity.bitsOfBytes t.toUTF8)).getD []
+def declaration : Message := (text.toOption.map fun t => bitsOf t.toUTF8).getD []
 
 /-- The run's verdict at the verifier's `gamma`, no fresh bit allowed, against a prover that answers nothing. -/
 def verdict (gamma : Nat) : Option Message :=
-  ((Strategy.play (I := NoInput) (fun _ => none) "prover" (fun _ {_ _} i => nomatch i)
-    (declaredPolicy .bytes (.arr #[.num 0, .num 1]) (.num gamma) "verifier") fun _ => some declaration).run []).1 ()
+  outcome (I := NoInput) (fun _ => none) "prover" (fun _ {_ _} i => nomatch i) declaration
+    (declaredPolicy .bytes (.arr #[.num 0, .num 1]) (.num gamma) "verifier")
 
 -- One gate a block is allowed: accepted.
 #guard verdict 1 == some [true]

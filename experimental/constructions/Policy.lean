@@ -11,8 +11,9 @@ small and reads few bits that are neither its own nor registered inputs. The gra
 ## (i) What the prover has to solve
 
 Fixed before each challenge: there is no challenge, and the prover has no turn.
-* Before the declaration: the verifier's limits (`Params`), `gamma` operations a block and `num / den`
-  fresh bits for each, and how bits spell a declaration (`read`).
+* Before the declaration, which is the graph's input: the verifier's limits (`Params`), `gamma` operations a
+  block and `num / den` fresh bits for each, and how bits spell a declaration (`read`), Lean parameters
+  no message carries.
 
 Still the prover's choice:
 * The whole declaration (`Declared`): the circuit, the inputs taken as registered, each gate's width

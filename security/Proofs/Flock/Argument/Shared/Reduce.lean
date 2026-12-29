@@ -2,7 +2,7 @@ import evidence.Constructions.Flock.Verifier.Sumchecks
 import Proofs.Flock.Soundness.Refine.Exec
 
 /-!
-# What an accepted reduce stage is, for any way of holding a number
+# What an accepted reduce phase is, for any way of holding a number
 
 `sumchecks_ok`: a run of the shared sumchecks `sumchecks h` that returns, for any `h : Held A`, consumed
 `6 + (m − 6) + (k_log − 6)` rounds of the transcript it started on, read its coins at fixed rounds (the zerocheck's
@@ -124,7 +124,7 @@ theorem foldRounds_snd (s : Sumcheck A) (coordinates : Array F128) (p : Proof) (
       foldRounds_snd s coordinates p c x n]
     simp [List.range_succ]
 
-/-- **An accepted reduce stage, for any held number.** -/
+/-- **An accepted reduce phase, for any held number.** -/
 theorem sumchecks_ok (st : Reducing) (pads : Option ByteArray) (p : Proof) (hm : 14 ≤ st.m)
     {t t' : Transcript} {r : Reduced A} (hrun : sumchecks h st pads p t = .ok (r, t')) :
     t'.rounds = t.rounds ∧ t'.k = t.k + 6 + (st.m - 6) + (st.kLog - 6) ∧

@@ -80,7 +80,7 @@ def main (args : List String) : IO Unit := do
     IO.println s!"one pass committing one fixed operand, read by each of its calls: {single}"
     say "of record" (← run first true)
     if args.contains "graph" then
-      let message := bits ((Flock.canon first).toOption.getD "").toUTF8
+      let message := bitsOf ((Flock.canon first).toOption.getD "").toUTF8
       let out ← timed "graph" fun _ => .ok (played d ⟨one, tapes⟩ challenge (source 0) message)
       IO.println s!"graph's output, with its record declared: {out}"
     let other ← timed "declaration" fun _ => do

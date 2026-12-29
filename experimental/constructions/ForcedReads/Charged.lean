@@ -254,7 +254,8 @@ theorem charged_answers (pos : 0 < b) (M : Fin (N*n) → Fin Q) {ys : List (Pass
     by the run's H at every seed (`charged_answers`), each call at an earlier read's seed charged as a
     load of b bits (`charged_run`). The bound is the headline's; its loads are `dev`'s loads and its
     calls at earlier reads' seeds; F bounds `dev`'s forward calls answered so; the seed events are the
-    charged devices'. A COUNT over executions; the headline's hypotheses, on `dev`. -/
+    charged devices', and so is the finder's success κ. A COUNT over executions; the headline's
+    hypotheses, on `dev`. -/
 theorem headline_charged (commit : Nat → Nat → Nat) (samples coins C O : Nat)
     (credit : List (Pass R Z D) → Fin (N*n) → Bool) (K F a e s : Nat)
     (family : List (Fin (N*n) → Fin Q))
@@ -262,17 +263,19 @@ theorem headline_charged (commit : Nat → Nat → Nat) (samples coins C O : Nat
     (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
       (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
     (timed : ∀ h, (dev h).Timed)
-    (Y : Nat) (opened : ∀ h, (dev h).opens.length ≤ Y)
+    (Y : Nat) {κ : Nat} (opened : ∀ h, (dev h).opens.length ≤ Y)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (work : ∀ h z x, (callsEarlier (dev h) (histSeeds events h) (histSlots events dev H0 slots digests h)
       (histDigests events digests h) H0 z (upTo events h.length) slots x).countP isForward ≤ F)
-    (word : 2^K ≤ Q) (count : ∀ h, (dev h).steps+1 ≤ 2^a) (pos : 0 < b) :
+    (word : 2^K ≤ Q) (count : ∀ h, (dev h).steps+1 ≤ 2^a) (pos : 0 < b)
+    (succeeds : hits (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M))
+      (Finder.Finds (runCollision events (chargedFam events dev H0 slots digests) H0 commit reveal C O slots)) ≤ κ) :
     (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP (fun w =>
         runShort events (chargedFam events dev H0 slots digests) H0 commit reveal samples coins C O slots credit
           K F a e s w.1 w.2) * (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
         (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) :=
+          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) + κ * (D * 2^s * Z) :=
   headline events (chargedFam events dev H0 slots digests) H0 commit reveal samples coins C O slots credit K F a e s
     family (fun h => by rw [chargedFam_eq]; exact whole h)
     (fun h M m M' m' => by rw [chargedFam_eq]; exact fixed h M m M' m')
@@ -280,7 +283,7 @@ theorem headline_charged (commit : Nat → Nat → Nat) (samples coins C O : Nat
     (fun h z x => by
       rw [chargedFam_eq,(charged_run (dev h) _ _ _ H0 z (upTo events h.length) slots x).2.2.2]
       exact work h z x)
-    word (fun h => by rw [chargedFam_eq]; exact count h) digests pos
+    word (fun h => by rw [chargedFam_eq]; exact count h) digests pos succeeds
 
 end
 

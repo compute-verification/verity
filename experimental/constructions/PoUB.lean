@@ -18,8 +18,8 @@ the openings; the memory attester's close; the verdict. The attester draws every
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
-* Before the first: the declaration (`Params`: the windows, samples a window, fewest passes, most
-  receipts, units of each pass, store's root, first root), the primitives (`Scheme`), the prover.
+* Before the first: the declaration (`Params`, a Lean parameter no message carries: the windows, samples a
+  window, fewest passes, most receipts, units of each pass, store's root, first root), the primitives (`Scheme`, another), the prover.
 * Before a window's closing coin: the window's pass roots (`messages_fixed`, `words_fixed`: any prover,
   as the coins vary, no assumption).
 
@@ -34,8 +34,9 @@ Still the prover's choice:
   data on the store's root at the plan's unit, whose `receipt seed unit (sketch seed data)` is on
   the pass's root. A receipt binds the sketch of the data under the seed, and no more of the data.
 * `store_or_break`. ONE execution, any store with a path for each unit: each sampled receipt's
-  opening in the run's openings message is the store's datum, or `storePair` of the run, that opening
-  beside the store's, is a collision of the store's commitment (`StorePair.Collides`), returned.
+  opening in the run's openings message is the store's datum. Break returned otherwise: the finder
+  `storePair` of the run returns that opening beside the store's, a collision of the store's commitment
+  (`Common.Opened`). Nothing bounds how often yet.
   `closing_coin`: the sampling coin is the attester's.
 * `headline`. COUNT over the attester's coins, any ONE prover, any window sizes up to the cap: the runs
   accepted while more than a/b of the session's receipts are wrong are at most num/den of the runs. A
@@ -44,13 +45,13 @@ Still the prover's choice:
   the ONE execution that happened only the sampled receipts are shown. (b) "Not wrong" says the prover
   gives a valid opening of that position at some coin; it does not say the value under the pass's root
   there is unique. Uniqueness is `continuations_or_break` (`Breaks.lean`): two continuations of one
-  prover at two closing coins open a receipt to one value, or `continuationPair`, their two openings, is
-  a collision of the pass's commitment, returned. How often a prover's continuations exhibit one is the
+  prover at two closing coins open a receipt to one value, or the finder `continuationPair` returns their
+  two openings, a collision of the pass's commitment (`Common.Opened`): break returned. How often a prover's continuations exhibit one is the
   deployed package's `binding_graph` (`Binding.lean`: `6·2^-119` at `2^100` SHA-512 calls). (c) The
   error is paid once, at the first window with more than a/b wrong: `first_bad`.
 * `Honest.lean`, by evaluation: an honest run accepted; wrong data, too few passes, an abort not.
-* `Breaks.lean`, by evaluation, a store digest of 2 bits: an honest run's pairs are no collision
-  (`honest_none`); a prover holding 1007 for 1003 is accepted and its pair collides (`cheat_collides`).
+* `Breaks.lean`, by evaluation, a store digest of 2 bits: the finder returns nothing on
+  an honest run (`honest_none`); a prover holding 1007 for 1003 is accepted and it returns the two (`cheat_collides`).
 * `point`. The headline with no hypothesis left, at the digit sampler (`digits_fair` proves `Fair`).
 
 Not established:

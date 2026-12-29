@@ -49,19 +49,6 @@ theorem count_any {A I : Type} (bad : I → A → Bool) (runs : List A) (c : Nat
   rw [← hits.count runs (fun x => l.any fun i => bad i x) fun x => (List.any_eq_true (l := l)).symm]
   simpa [sum_const] using hits.union runs l (fun i x => bad i x = true) (fun _ => c) (fun i _ => by simpa [hits] using each i)
 
-theorem split {A B : Type} (ys : List B) (P : A × B → Bool) (Q : A → Bool) (c : Nat)
-    (rare : ∀ a, Q a = false → ys.countP (fun b => P (a,b)) ≤ c) : ∀ xs : List A,
-    (xs.flatMap fun a => ys.map (Prod.mk a)).countP P ≤ xs.countP Q * ys.length + xs.length * c := by
-  intro xs
-  induction xs with
-  | nil => simp
-  | cons a xs ih =>
-    have all := List.countP_le_length (l := ys) (p := fun b => P (a,b))
-    have few := rare a
-    simp only [List.flatMap_cons,List.countP_append,List.countP_map,List.countP_cons,List.length_cons,
-      Nat.succ_mul,Nat.add_mul,Function.comp_def] at ih ⊢
-    cases h : Q a <;> simp [h] at few ⊢ <;> omega
-
 /-- **One coordinate.** An event that, the other coordinates fixed, holds for at most one value of
     coordinate i holds for at most a share 1/D of the sequences. -/
 theorem fiber : ∀ {n : Nat} (P : (Fin n → Fin D) → Bool) (i : Fin n),

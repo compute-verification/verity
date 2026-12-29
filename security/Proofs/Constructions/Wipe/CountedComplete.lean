@@ -137,16 +137,16 @@ theorem span_over : ∃ key, ∀ m₁ m₂ : ByteArray, m₁.size = 64 → m₂.
       exact ⟨rfl, rfl⟩
 
 /-- The network attester that made the two marks, both in bucket 0, and sent its link's whole capacity in every phase. -/
-def countingDevice (key m₁ m₂ : ByteArray) : MarkDevice Unit :=
-  { Network.Runs.markDevice key fun _ => NetworkVerifier.Span.capacityBits sched with marks := [⟨m₁, 0, .empty⟩, ⟨m₂, 0, .empty⟩] }
+def countingAttester (key m₁ m₂ : ByteArray) : MarkDevice Unit :=
+  { Network.Runs.markAttester key fun _ => NetworkVerifier.Span.capacityBits sched with marks := [⟨m₁, 0, .empty⟩, ⟨m₂, 0, .empty⟩] }
 
 theorem counting_counter {key m₁ m₂ : ByteArray} (h₁ : m₁.size = 64) (h₂ : m₂.size = 64) :
-    Counter (spanParams key) (countingDevice key m₁ m₂) (fun _ => dig) := by
+    Counter (spanParams key) (countingAttester key m₁ m₂) (fun _ => dig) := by
   refine ⟨⟨⟨rfl, rfl, rfl, rfl⟩, rfl, fun a ha => ?_⟩, fun _ => rfl, fun _ => le_rfl, fun a ha b hb _ => ?_⟩
-  · simp only [countingDevice, List.mem_cons, List.not_mem_nil, or_false] at ha
+  · simp only [countingAttester, List.mem_cons, List.not_mem_nil, or_false] at ha
     rcases ha with rfl | rfl
     exacts [⟨rfl, h₁⟩, ⟨rfl, h₂⟩]
-  · simp only [countingDevice, List.mem_cons, List.not_mem_nil, or_false] at ha hb
+  · simp only [countingAttester, List.mem_cons, List.not_mem_nil, or_false] at ha hb
     rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;> exact ⟨rfl, rfl⟩
 
 /-- The honest server, sending `E` bits of no use. -/
@@ -222,7 +222,7 @@ theorem model_holds (q κ : ℕ) (key : Bits κ → ByteArray) : ∃ (pp : WipeS
     have w₁ := (marked _ List.mem_cons_self).1
     have w₂ := (marked _ (.tail _ List.mem_cons_self)).1
     have held := (span_accepts_iff.1 ⟨prof, span⟩).1
-    refine ⟨countingDevice nk first last, ⟨⟨some s, some 1⟩, ⟨c, sized⟩, e⟩,
+    refine ⟨countingAttester nk first last, ⟨⟨some s, some 1⟩, ⟨c, sized⟩, e⟩,
       ⟨counting_counter h₁ h₂, fun pk _ r hr _ _ => ?_, fun pk _ r hr _ => ⟨trace o, List.mem_singleton.1 hr⟩,
         fun s t _ _ _ hr _ _ _ _ => ?_⟩,
       ⟨_, _, _, _, counted_accepts_iff.2 ⟨s, 1, ok, rfl, rfl, hm, rfl, rfl⟩, by unfold spanCount; rw [span]; rfl, ?_, ?_, ?_⟩, ?_,
@@ -248,7 +248,7 @@ theorem model_holds (q κ : ℕ) (key : Bits κ → ByteArray) : ∃ (pp : WipeS
         · exact held.start
         · exact List.mem_singleton.1 hy ▸ held.stop
       obtain ⟨g₁, g₂⟩ := marked y hy
-      have : ∃ a ∈ (countingDevice nk first last).marks, a.message = y.mark ∧ a.bucket = 0 := by
+      have : ∃ a ∈ (countingAttester nk first last).marks, a.message = y.mark ∧ a.bucket = 0 := by
         rcases List.mem_cons.1 hy with rfl | hy
         · exact ⟨_, List.mem_cons_self, e₁.symm, rfl⟩
         · obtain rfl := List.mem_singleton.1 hy

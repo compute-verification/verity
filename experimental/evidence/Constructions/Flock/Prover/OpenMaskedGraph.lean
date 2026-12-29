@@ -54,10 +54,10 @@ def blindFlow {O : Type} (lanes : Nat) (rest : Flow (Kind.type C) OpenWire O) : 
   Flow.bind .hidden (.quinary "hiding messages" .words .wordMessage .wordMessage .words .words .hidden
     fun coins e rho w v => pure (hidingMsgs mk lanes coins e rho w v)) #v[.laneCoins,.message,.rho,.word,.weight] <|
   sendFlow "send hiding" .hidden .hidden sendHiding <|
-  Flow.bind .word (.binary "blind word" .wordMessage .words .words fun rho w => pure (embedded (halves (blinded mk rho w))))
+  Flow.bind .word (.binary "blind word" .wordMessage .words .words fun rho w => pure (embedF (splitK (blinded mk rho w))))
     #v[.rho,.word] <|
-  Flow.bind .weight (.unary "lift weight" .words .words fun v => pure (lifted v)) #v[.weight] <|
-  Flow.bind .message (.binary "round message" .words .words .wordMessage fun w v => pure (roundMessage w v))
+  Flow.bind .weight (.unary "lift weight" .words .words fun v => pure (liftU v)) #v[.weight] <|
+  Flow.bind .message (.binary "round message" .words .words .wordMessage fun w v => pure (roundPoly w v))
     #v[.word,.weight] <|
   sendFlow "send" .wordMessage .message sendMessage rest
 
@@ -67,10 +67,10 @@ def maskedLaneFlow (lanes : Nat) (last : Bool) (j : Nat) : Flow (Kind.type C) Op
   Flow.bind .laneCoins (.binary "add coin" .words .elements .words fun (cs : Array F256) c => pure (cs.push (coinOf c)))
     #v[.laneCoins,.coin] <|
   if last then
-    Flow.bind .word (.binary "fold word" .elements .words .words fun c w => pure (fold (coinOf c) w)) #v[.coin,.word] <|
-    Flow.bind .weight (.binary "fold weight" .elements .words .words fun c w => pure (fold (coinOf c) w)) #v[.coin,.weight] <|
+    Flow.bind .word (.binary "fold word" .elements .words .words fun c w => pure (foldK (coinOf c) w)) #v[.coin,.word] <|
+    Flow.bind .weight (.binary "fold weight" .elements .words .words fun c w => pure (foldK (coinOf c) w)) #v[.coin,.weight] <|
     blindFlow mk ch lanes <| .ret startedCarry
-  else foldLaneFlow (maskMsg mk (j + 1)) false <| .ret startedCarry
+  else foldLaneFlow (maskMsg mk.lay mk.h (j + 1)) false <| .ret startedCarry
 
 /-- Masked level 0's lane rounds, the last of which blinds, then the lane phase's record. -/
 def maskedLanesFlow (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire OpenWire :=
@@ -147,7 +147,7 @@ theorem maskedLanes_agree (sch : _root_.Flock.Schedule) (T y : F128) (b : Array 
   exact ⟨fun w => by cases w <;> rfl,rfl,rfl⟩
 
 /-- **Masked level 0's start** leaves its front, its hiding messages and the lane phase's record. -/
-theorem maskedStart_agree (sch : _root_.Flock.Schedule) (T : F128) (cm : Committed) (g basis : Array F128)
+theorem maskedStart_agree (sch : _root_.Flock.Schedule) (T : F128) (cm : Commit) (g basis : Array F128)
     (hT : x .statement = ⟨.element,T⟩) (hh : x .held = ⟨.committed,cm⟩) (hg : x .table = ⟨.elements,g⟩)
     (hb : x .basis = ⟨.elements,basis⟩) (hl : x .live = ⟨.live,s⟩) :
     Agree (fun d y => (∀ w, y (frontCarry w) = fronted ((d.1.1.1.front,d.1.2),d.2) w) ∧
@@ -172,7 +172,7 @@ def maskedOpened (r : ((LigeritoProof × Level0Msgs × L0Rec) × Sent) × C) : M
 
 /-- **The masked opening's graph is its program**, at every schedule. -/
 theorem maskedOpening_eval (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (T : F128)
-    (cm : Committed) (g basis : Array F128) (hT : x .statement = ⟨.element,T⟩) (hh : x .held = ⟨.committed,cm⟩)
+    (cm : Commit) (g basis : Array F128) (hT : x .statement = ⟨.element,T⟩) (hh : x .held = ⟨.committed,cm⟩)
     (hg : x .table = ⟨.elements,g⟩) (hb : x .basis = ⟨.elements,basis⟩) (hs : x .salts = ⟨.layers,salts⟩)
     (hl : x .live = ⟨.live,s⟩) :
     Flow.eval truth (maskedOpeningFlow mk ch ms sch) x =
