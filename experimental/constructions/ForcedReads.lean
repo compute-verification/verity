@@ -29,7 +29,7 @@ Program form: plain Lean functions called from the graph's rounds; none is in Co
 Fixed before each challenge:
 - Before any message: the declared events and their times, and the primitives (`Scheme`), Lean parameters no
   message carries.
-- In one pass (`graph`), over ONE prover's runs as the coins vary, no assumption (`messages_fixed`): a
+- In one pass, over ONE prover's runs as the coins vary, no assumption (`messages_fixed`): a
   commitment before its key, a read's block before its seed, every digest before the sample coin; the
   openings come after it. Still to be proved: the same over several passes (`passGraph`).
 - Under both resealing rules (keys expire; new data waits), before every key in use: a credited block's
@@ -66,6 +66,8 @@ Without either rule a stacker is accepted (`without_keys_expire`, `without_new_d
     collision of the commitment opened (`findPassBreak` at a pass, `findOpeningBreak` at two openings of a read,
     `same_data_or_collision`), as a `Common.Collision`. Nothing bounds κ yet for a concrete commitment.
     `headline_unbroken` is the count on the other executions, with no κ.
+- `headline_charged` (`Charged.lean`), the same COUNT for a device that also calls H at earlier passes' seeds: each such
+  call is charged as a load, and answered by the run's H (`charged_answers`).
 - COMPLETENESS (`complete`), ONE execution, every size: the honest prover, which loads each block
   it writes and answers each read from memory, is accepted by `passGraph` on every coin. Hypotheses:
   sizes (`Sizes`); the codec is a codec; the plan names written blocks (`Names`).
