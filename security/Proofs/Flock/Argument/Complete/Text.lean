@@ -13,11 +13,10 @@ differ on every character from `0x7f` on, so this rests on the setting's names a
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument
-open FlockComplete (Tape printJ strJ hexJ)
+open FlockComplete (printJ strJ hexJ)
 open FlockComplete.JsonRT (Distinct)
 open _root_.Flock (canon)
 open Lean (Json)
-open Rounds (Message)
 open private hex4 from Base.Canon
 open private chunk roundL linkL from Proofs.Flock.Argument.Run.Record
 
@@ -405,12 +404,6 @@ theorem record_check {m files : Array ByteArray} {text : String} (h : record s m
   rw [canon_print hp] at h
   obtain rfl := Except.ok.inj h
   exact FlockComplete.check_printJ hp.good
-
-omit B V in
-/-- The honest record is in its canonical text. -/
-theorem record_canonical (B : Built s t) (V : Served s) :
-    ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ (ω : Live s)
-      (text : String), honestRecord s t w ρ ω first = .ok text → _root_.Flock.RecordText.check text = .ok () := fun _ _ _ _ _ _ _ h => record_check B.stated V.written h
 
 end
 

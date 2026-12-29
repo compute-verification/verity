@@ -1,5 +1,4 @@
 import Proofs.Flock.Argument.Complete.Assembly
-import Proofs.Flock.Argument.Complete.Sample
 import Proofs.Flock.Argument.Complete.Run
 
 /-!
@@ -56,7 +55,6 @@ theorem complete_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : �
   refine (accepts_honest_verify hp2 hw hfirst hran).2 ?_
   obtain ⟨text, hrec, hk⟩ := kernel_accepts B hserved hz x hfirst hω
   refine ⟨text, hrec, (Plain.verify_eq _ _ _ _).trans ?_⟩
-  exact verifyWith_of (setup := Plain.setupWith false fun i => i.tags) (sample_reads B z x first ω text hrec) hs hk
-    (after_accepts B hserved (record_canonical B hserved z hz x first hfirst ω text hrec))
+  exact verifyWith_served B.stated hserved hserved.version B.size.1 hs rfl nofun hrec hk
 
 end FlockArgument
