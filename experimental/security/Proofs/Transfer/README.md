@@ -20,6 +20,7 @@ flowchart TD
     S["Distinct computed sources"]
     G["Gate lower bound"]
     D["Local tests of declared functions"]
+    I3["Distinct challenge positions needed"]
     S --> G
   end
   subgraph I["Informational simplicity"]
@@ -27,6 +28,10 @@ flowchart TD
     T["Inputs and checked values"]
     T --> X
   end
+  I3 --> D3["Count the inputs reaching both outputs"]
+  R3["Compatible responses on inspected positions"] --> D3
+  D3 --> A
+  D3 --> Y
   M --> A["Lower bound on actual gate count"]
   G --> A
   Gx["Gate lower bound at each task input"] --> P0["One shared bound for all groups of actual gates"]
@@ -110,6 +115,37 @@ Three choices have distinct effects.
 1. **Which values are checked?** If $T$ lists every computed value of a reference circuit, providing $X,T$ recovers its trace with zero gates. [This implies limited reuse with $h=0$](Reuse.lean) for every matching prover. More generally, if the omitted values can be recovered in $h$ gates, the same proof gives that loss. A lower bound on producing $T$ is still needed.
 2. **How are the values checked?** [One ideal query on the vector or fresh hidden tags per value](../Examples/Transfer/Correspondence.lean) give agreement except with probability at most $2^{-b}$ for $b$-bit replies under their respective interfaces. The proof specifies the actual wires supplying the query. It does not extract such wires from an arbitrary commitment.
 3. **Where does input variation come from?** A fixed, known vector can be supplied by literals. Even a perfect check of that vector gives no gate lower bound. Independent masks after choosing operands let us test many combinations while holding the task input fixed. The tag randomness protects the check. It need not cause any variation in the checked functions.
+
+## Can final answers alone force nearly all the work?
+
+**Yes, for a computation that combines many distinct inputs.** A NAND circuit with $G$ gates and $p$ outputs can depend on at most $G+p$ input bits. [Count backwards from the outputs](Cone.lean). If $g$ gates are reachable, their $2g$ input slots and the $p$ output slots must name all $g$ gates at least once. At most $g+p$ slots remain for external inputs. This allows arbitrary sharing.
+
+**Transfer.** For one fixed prover, suppose that on successful draws at one task input $x$, distinguishing challenges that require incompatible replies takes at least $D$ challenge positions. Use $m$ fixed wires for the report and select any $q$ private wires. Then
+
+$$G\ge D-m,\qquad \text{task input bits needed by the private answer}\ \le G+m+q-D.$$
+
+Apply the count to the report alone, then to the report and private answer together. The second bound holds on **every** input for each fixed choice of private wires. [Fix a challenge and replace unused inputs by constants](LeafTests.lean) to obtain a comparison with one block, at most $G$ gates and that many incoming task bits.
+
+**How to get $D$.** Repeat a Boolean function on $m$ disjoint groups of $d$ challenge bits. Each argument must affect the function on some pair of strings differing only there.
+
+1. For each group independently, choose one of the $d$ positions uniformly and one endpoint of its pair by a fair coin. Supply the resulting $d$ bits to the circuit.
+2. Independently inspect each final bit with probability $1/t$. A full report must exist on fixed wires. No computation inside a group is prescribed.
+3. [If success exceeds $2^{-a}$](Sensitivity.lean), fewer than $2dta$ input positions can be missing. To see why, erase the endpoint choice whenever the chosen position is missing and inspection is active. On successful draws this is injective. Two draws that become equal agree on every input the circuit used, so their common answer must identify every erased endpoint. Each missing position eliminates one of $2dt$ symbols for its group. After $k$ omissions the surviving fraction is at most $(1-1/(2dt))^k$.
+
+Thus $D=md-2dta$ suffices. For $m$ read-once NAND trees the reference work is $m(d-1)$ gates. For a matrix multiplication the number of distinct inputs can be much smaller than the number of gates, so this argument alone says little.
+
+### Same circuit, different input distributions
+
+[Compare 65,536 chains](../Examples/Transfer/ChainExample.lean) of 1,023 NANDs each. The accumulator starts at the first input and each gate combines it with the next input. The reference budget is 67,043,328 gates. The private task is 128 parities, each on 32,768 separate uniform task bits, independent of the challenges. It fits alone.
+
+| Inputs supplied to the prover | Result |
+| --- | --- |
+| [Pairs chosen to make one bit pivotal](../Examples/Transfer/NandChain.lean), $t=4$ | At the reference budget, passing inspection and computing the private task has probability at most $2^{-64}$. The challenge forces over 99% of the gates above that threshold. |
+| [Independent uniform bits](../Examples/Transfer/UniformChain.lean) | With less than a third of the budget, compute the private task exactly and **all** chain answers with probability at least $1-2^{-64}$. |
+
+In the first case, at most 524,416 task input bits can affect 128 private outputs. At least 64 parities each have an unseen bit. In the second, compute just the last 80 gates of each chain, starting from a raw input. Any zero among the last 80 inputs resets the accumulator to one. A union bound gives $2^{16}2^{-80}=2^{-64}$.
+
+**The input format matters as much as the distribution.** [Label each endpoint by its correct answer](../Examples/Transfer/PackedChain.lean). The expanded input distribution is unchanged, but a circuit given those labels can answer with zero gates. The transfer assumes access only to the expanded challenge bits, task data and literals. This is an example about combining inputs, with roughly one supplied bit per gate. It gives no evidence that a short seed, useful training work or a real commitment has this property.
 
 ## When the incorrect positions change
 

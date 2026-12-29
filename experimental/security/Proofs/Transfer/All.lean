@@ -22,6 +22,7 @@ import security.Proofs.Transfer.Subsets
 import security.Proofs.Transfer.FixedOutputs
 import security.Proofs.Transfer.ProbedGroups
 import security.Proofs.Transfer.Overlap
+import security.Proofs.Transfer.LeafTests
 import security.Proofs.Transfer.LocalTests
 import security.Proofs.Transfer.AllInputs
 import security.Proofs.Transfer.ProductInputs
@@ -79,6 +80,9 @@ linking it to the prover to establish a property of the actual computation.
 * `varying.count` counts new functions up to negation when varying
   challenges. `varying.whole` bounds the external inputs to the
   entire actual computation when the challenges are held fixed.
+* `cone_transfer` bounds the external inputs of any additional
+  readout from challenge input requirements. `Sensitivity.transfer`
+  obtains those requirements by testing one pivotal bit at a time.
 * `joint_choices` separates the possible report values for each draw
   from the possible circuit layouts for each inspection.
 * `Batch.audit` turns random parities of a fixed table into a bound
