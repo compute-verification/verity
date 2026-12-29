@@ -6,7 +6,7 @@ import Proofs.Flock.Claims.Complete.Zk.Piop
 
 `reduce` (`evidence/Constructions/Flock/Prover/Reduce.lean`) at `clear` is plain Flock's honest zerocheck and lincheck
 (`FlockComplete.zerocheckP`, `lincheckP`), and at `behind lay h` masked Flock's (`zerocheckPZk`, `lincheckPZk`), each run
-on a channel's answers (`asksOf`).
+on a channel, which is the model's `Asks`.
 -/
 
 set_option autoImplicit false
@@ -19,12 +19,6 @@ open Verity.Flock.Argument.Verifier (Reducing)
 open Verity.Local (steps forIn_follow)
 
 variable {C : Type} (ch : Channel C)
-
-/-- The deployed model's sends, answered by the channel. -/
-def asksOf : FlockComplete.Asks (StateT C V) := ⟨fun _ _ => pure fun _ => 0, ch.round⟩
-
-theorem sampleP_eq : FlockComplete.sampleP (asksOf ch) = sample ch := rfl
-theorem sampleVecP_eq (n : Nat) : FlockComplete.sampleVecP (asksOf ch) n = sampleVec ch n := rfl
 
 /-- A loop whose state is laid out from a fold's, then the rest. -/
 theorem forIn_follow_bind {m : Type → Type} [Monad m] [LawfulMonad m] {σ ρ β : Type} (f : σ → ρ) (n : Nat) (s : σ)
@@ -52,7 +46,7 @@ theorem steps_as {T ρ β : Type} (f : Rounds T → ρ) {n : Nat} {s : Rounds T}
 sends it, its loop's state `f` of the program's rounds. -/
 macro "reads_as " f:term : tactic => `(tactic| (
   simp only [zerocheck, Verity.Flock.Argument.Prover.lincheck, bindStatement, outerPoint, firstCoin, finals, lincheckCoins,
-    lincheckTables, lastCoin, sampleP_eq, lift_bind, map_eq_pure_bind,
+    lincheckTables, lastCoin, lift_bind, map_eq_pure_bind,
     bind_assoc, pure_bind]
   repeat refine bind_congr fun _ => ?_
   -- a refused fold of the circuit ends both; past it, the loop
@@ -64,38 +58,38 @@ macro "reads_as " f:term : tactic => `(tactic| (
   · rfl))
 
 theorem zerocheckP_eq (st : Reducing) (cap : ByteArray) (tr : Trace) :
-    FlockComplete.zerocheckP (asksOf ch) st.m st.digest cap tr = zerocheck ch clear st none cap tr := by
+    FlockComplete.zerocheckP ch st.m st.digest cap tr = zerocheck ch clear st none cap tr := by
   unfold FlockComplete.zerocheckP
   reads_as (fun s => (s.1.1,s.1.2,s.2.2,s.2.1))
 
 theorem lincheckP_eq (st : Reducing) (tr : Trace) (zc : ZcOut) :
-    FlockComplete.lincheckP (asksOf ch) st.fold st.m tr zc = Verity.Flock.Argument.Prover.lincheck ch clear st tr zc := by
+    FlockComplete.lincheckP ch st.fold st.m tr zc = Verity.Flock.Argument.Prover.lincheck ch clear st tr zc := by
   unfold FlockComplete.lincheckP
   reads_as (fun s => (s.1.1,s.1.2,s.2.2,s.2.1))
 
 theorem zerocheckPZk_eq (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (h : Array F128)
     (tr : Trace) :
-    FlockComplete.zerocheckPZk (asksOf ch) st.m st.digest cap root lay h tr =
+    FlockComplete.zerocheckPZk ch st.m st.digest cap root lay h tr =
       zerocheck ch (behind lay h) st (some root) cap tr := by
   unfold FlockComplete.zerocheckPZk
   reads_as (fun s => (s.1.1,s.1.2,s.2.2,s.2.1))
 
 theorem lincheckPZk_eq (st : Reducing) (lay : Zk.PadLayout) (h : Array F128) (tr : Trace) (zc : ZcOut) :
-    FlockComplete.lincheckPZk (asksOf ch) st.fold st.m lay h tr zc = Verity.Flock.Argument.Prover.lincheck ch (behind lay h) st tr zc := by
+    FlockComplete.lincheckPZk ch st.fold st.m lay h tr zc = Verity.Flock.Argument.Prover.lincheck ch (behind lay h) st tr zc := by
   unfold FlockComplete.lincheckPZk
   reads_as (fun s => (s.1.1,s.1.2,s.2.2,s.2.1))
 
 /-- The deployed model's plain reduce phase, as `repP` runs it. -/
 def plainPhase (st : Reducing) (cap : ByteArray) (tr : Trace) : PM C Reduced := do
-  let (zp, zc) ← FlockComplete.zerocheckP (asksOf ch) st.m st.digest cap tr
-  let (lp, lc) ← FlockComplete.lincheckP (asksOf ch) st.fold st.m tr zc
+  let (zp, zc) ← FlockComplete.zerocheckP ch st.m st.digest cap tr
+  let (lp, lc) ← FlockComplete.lincheckP ch st.fold st.m tr zc
   return ⟨zp, lp, zc, lc⟩
 
 /-- The deployed model's masked reduce phase, as `repPZk` runs it. -/
 def maskedPhase (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (h : Array F128)
     (tr : Trace) : PM C Reduced := do
-  let (zp, zc) ← FlockComplete.zerocheckPZk (asksOf ch) st.m st.digest cap root lay h tr
-  let (lp, lc) ← FlockComplete.lincheckPZk (asksOf ch) st.fold st.m lay h tr zc
+  let (zp, zc) ← FlockComplete.zerocheckPZk ch st.m st.digest cap root lay h tr
+  let (lp, lc) ← FlockComplete.lincheckPZk ch st.fold st.m lay h tr zc
   return ⟨zp, lp, zc, lc⟩
 
 theorem plainPhase_eq (st : Reducing) (cap : ByteArray) (tr : Trace) :

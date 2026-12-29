@@ -13,6 +13,7 @@ open Verity.Flock.Argument.Verifier (Reducing Slot)
 
 /-- A channel that answers round n with fixed coins, none 0 or 1. -/
 def coins : Channel Nat where
+  link := fun _ _ n => pure (fun j => ⟨0x2545f4914f6cdd1d * (n.toUInt64 + 1),j.toUInt64⟩,n + 1)
   round := fun _ n => pure (fun j => ⟨0x9e3779b97f4a7c15 * (n.toUInt64 + 3) + 0x632be59bd9b4e019 * j.toUInt64,
     0x2545f4914f6cdd1d * (n.toUInt64 + 7) + j.toUInt64⟩,n + 1)
 

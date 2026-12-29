@@ -30,6 +30,7 @@ def salts : Array (Array ByteArray) := (Array.range 2).map fun l => (Array.range
 
 /-- Live coins, as the verifier's server would draw them. -/
 def coins : Channel Nat where
+  link := fun _ _ k => pure (fun i => ⟨(k * 7919 + i * 271 + 3).toUInt64,i.toUInt64⟩,k + 1)
   round := fun _ k => pure (fun i => ⟨(k * 2654435761 + i * 40503 + 17).toUInt64,(k * 97 + i * 31337 + 5).toUInt64⟩,k + 1)
 
 def domain : ByteArray := "flock/rep0".toUTF8

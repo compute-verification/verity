@@ -42,7 +42,7 @@ theorem refuse_bind {α β : Type} (e : String) (k : α → OM C β) : (liftM (t
 the channel's answers runs `maskedOpening` with nothing sent. -/
 theorem ligeritoPZk_opening {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (levels : 2 ≤ sch.levels.size) (T : F128)
     (cm : Commit) (g basis : Array F128) (salt : Nat → Nat → ByteArray) :
-    FlockComplete.ligeritoPZk (asksOf ch) hs ms sch T cm g basis mk.lay mk.h mk.rep mk.tPad mk.extra mk.lanePad salt
+    FlockComplete.ligeritoPZk ch hs ms sch T cm g basis mk.lay mk.h mk.rep mk.tPad mk.extra mk.lanePad salt
         nonce = bare (maskedOpening mk ch sch ms (fitted ms sch salt) T cm g basis) := by
   unfold FlockComplete.ligeritoPZk
   simp only [maskedOpening, maskedStart, begin_, Masking.cover, bind_assoc, pure_bind, ← flat_eq, bare_put, run_bare]

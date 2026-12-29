@@ -67,7 +67,7 @@ theorem mirror_bindStatement (st : Verifier.Reducing) (pads : Option ByteArray) 
 theorem mirror_outerPoint (st : Verifier.Reducing) {s : Prover.Talk C} {v : Array F128} {t : Transcript} {c : C}
     (hrun : Prover.go (Prover.outerPoint ch st) s = .ok ((v, t), c)) :
     ∃ outer : Array F128, outer.size = st.m - 13 ∧ v = pinned ++ outer ∧ Mirrors (Verifier.outerPoint st) s.1 v t := by
-  unfold Prover.outerPoint Prover.sampleVec at hrun
+  unfold Prover.outerPoint Prover.sampleVecP at hrun
   obtain ⟨r₁, h₁, hrun⟩ := go_bind_ok hrun
   obtain ⟨r₂, h₂, hrun⟩ := go_bind_ok hrun
   obtain ⟨rfl, rfl, -⟩ := go_pure_ok hrun

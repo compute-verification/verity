@@ -29,15 +29,15 @@ theorem bare_map {α β : Type} (x : OM C α) (k : α → β) : bare (x >>= fun 
 theorem repP_eq {hs : Hashes (StateT C V)} (hashed : Hashed hs st.merkle) (levels : 2 ≤ sch.levels.size)
     (tr : Trace) (g : Array F128) (cm : Commit) (extras : Array Claim) (prior : Array (List F128))
     (salt : Nat → Nat → ByteArray) (nonce : Nat → Nat → UInt64) :
-    FlockComplete.repP (asksOf ch) hs st sch tr g cm extras salt nonce =
+    FlockComplete.repP ch hs st sch tr g cm extras salt nonce =
       repetition ch st sch (plainSide ch st sch (fitted st.merkle sch salt)) tr g cm prior extras := by
   unfold FlockComplete.repP
   simp only [repetition, phases, plainSide, reduce, switchPhase_none, bare_map,
     ligeritoP_opening ch nonce st.merkle sch hashed levels, bind_assoc, pure_bind]
-  rw [show FlockComplete.zerocheckP (asksOf ch) st.m st.digest (FlockComplete.flat cm.cap) tr = _ from
+  rw [show FlockComplete.zerocheckP ch st.m st.digest (FlockComplete.flat cm.cap) tr = _ from
     zerocheckP_eq ch (maskedReducing st) (flat cm.cap) tr]
   refine bind_congr fun z => ?_
-  rw [show FlockComplete.lincheckP (asksOf ch) st.fold st.m tr z.2 = _ from lincheckP_eq ch (maskedReducing st) tr z.2]
+  rw [show FlockComplete.lincheckP ch st.fold st.m tr z.2 = _ from lincheckP_eq ch (maskedReducing st) tr z.2]
   refine bind_congr fun l => ?_
   rw [ringSwitchP_eq ch clear tr _ fun _ _ => rfl]
   rfl
@@ -57,17 +57,17 @@ theorem repPZk_eq (named : st.merkle.Named) (levels : 2 ≤ sch.levels.size) (mk
     (tr : Trace) (g : Array F128) (cm : Commit) (extras : Array Claim) (pads : PadsZk) (ic : InnerCommit)
     (layout : mk.lay = Zk.PadLayout.new st.m st.kLog sch.k0) (same : mk.h = pads.h)
     (salt : Nat → Nat → ByteArray) (nonce : Nat → Nat → UInt64) (prior : Array (List F128)) (words : List Nat) :
-    FlockComplete.repPZk (asksOf ch) (Hashes.ofSha512 Sha512.hash) st sch mk.tPad mk.rep dom tr g cm extras pads
+    FlockComplete.repPZk ch (Hashes.ofSha512 Sha512.hash) st sch mk.tPad mk.rep dom tr g cm extras pads
         ic mk.extra mk.lanePad salt nonce prior words =
       repetition ch st sch (maskedSide ch st sch (fitted st.merkle sch salt) mk
         (fun points => FlockComplete.MaskRank.maskRankOk points words) dom pads ic) tr g cm prior extras := by
   unfold FlockComplete.repPZk
   simp only [← layout, show pads.h = mk.h from same.symm, repetition, phases, maskedSide, reduce, switchPhase, closing,
     ligeritoPZk_opening ch nonce st.merkle sch mk (hashed_named st.merkle named) levels, bind_assoc, pure_bind]
-  rw [show FlockComplete.zerocheckPZk (asksOf ch) st.m st.digest (FlockComplete.flat cm.cap) ic.root mk.lay mk.h tr = _ from
+  rw [show FlockComplete.zerocheckPZk ch st.m st.digest (FlockComplete.flat cm.cap) ic.root mk.lay mk.h tr = _ from
     zerocheckPZk_eq ch (maskedReducing st) (flat cm.cap) ic.root mk.lay mk.h tr]
   refine bind_congr fun z => ?_
-  rw [show FlockComplete.lincheckPZk (asksOf ch) st.fold st.m mk.lay mk.h tr z.2 = _ from
+  rw [show FlockComplete.lincheckPZk ch st.fold st.m mk.lay mk.h tr z.2 = _ from
     lincheckPZk_eq ch (maskedReducing st) mk.lay mk.h tr z.2]
   refine bind_congr fun l => ?_
   rw [show (FlockComplete.rankCheckP st.m st.kLog prior words : PM C Unit) = _ from
@@ -79,7 +79,7 @@ theorem repPZk_eq (named : st.merkle.Named) (levels : 2 ≤ sch.levels.size) (mk
   refine (lift_two _ _ (fun (r : Zk.Replayed × Transcript) (lanes : Array (String × Zk.Lin)) => r.1.cons ++
       #[("ring switch ab", r.1.abValue.addConst (Zk.claimCheck r.1.claims[0]! s.1[0]!)),
         ("ring switch c", r.1.cValue.addConst (Zk.claimCheck r.1.claims[1]! s.1[1]!))] ++ lanes)
-    (fun cons => FlockComplete.innerP (asksOf ch) (Hashes.ofSha512 Sha512.hash) mk.lay pads ic z.1.finalC
+    (fun cons => FlockComplete.innerP ch (Hashes.ofSha512 Sha512.hash) mk.lay pads ic z.1.finalC
       cons >>= fun inner => pure
       (⟨proofFrom st.merkle sch cm ⟨z.1, l.1, z.2, l.2⟩ s o.1, o.2.1, inner⟩ : Zk.ZkProof))).trans ?_
   refine bind_congr fun cons => ?_

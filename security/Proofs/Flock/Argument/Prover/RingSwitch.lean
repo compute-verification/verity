@@ -43,9 +43,8 @@ theorem rankCheckP_eq (st : Reducing) (prior : Array (List F128)) (words : List 
 /-- The models' ring switch sends vectors it is given, as the program does where its sends make them so. -/
 theorem ringSwitchCut_eq (send : Sends) (sv : Nat → Array F128) (tr : Trace) (claims : Array Claim)
     (same : ∀ k, send.vector k (switchVec tr claims[k]!) = sv k) :
-    FlockComplete.ringSwitchCut (asksOf ch) sv claims = Verity.Flock.Argument.Prover.ringSwitch ch send tr claims := by
+    FlockComplete.ringSwitchCut ch sv claims = Verity.Flock.Argument.Prover.ringSwitch ch send tr claims := by
   unfold FlockComplete.ringSwitchCut Verity.Flock.Argument.Prover.ringSwitch
-  simp only [sampleVecP_eq]
   refine bind_congr fun _ => ?_
   refine (forIn_follow_bind (fun s => s) _ (#[],#[],#[]) _
     (switchClaim ch send tr claims) _ fun k s _ => ?_).trans ?_
@@ -56,7 +55,7 @@ theorem ringSwitchCut_eq (send : Sends) (sv : Nat → Array F128) (tr : Trace) (
 /-- The honest ring switch is that text at the trace's own vectors, plain or masked. -/
 theorem ringSwitchP_eq (send : Sends) (tr : Trace) (claims : Array Claim)
     (own : ∀ k v, send.vector k v = v) :
-    FlockComplete.ringSwitchP (asksOf ch) tr claims =
+    FlockComplete.ringSwitchP ch tr claims =
       Verity.Flock.Argument.Prover.ringSwitch ch send tr claims :=
   ringSwitchCut_eq ch send (fun k => FlockComplete.switchVec tr claims[k]!) tr claims fun k => own k _
 
@@ -76,13 +75,13 @@ theorem switchPhase_none (send : Sends) (st : Reducing) (prior : Array (List F12
 def maskedSwitch (st : Reducing) (prior : Array (List F128)) (words : List Nat) (tr : Trace)
     (r : Reduced) (extras : Array Claim) : PM C (Array (Array F128) × F128 × Array Switched) := do
   FlockComplete.rankCheckP st.m st.kLog prior words
-  FlockComplete.ringSwitchP (asksOf ch) tr (abcClaims st.m st.kLog r.zc r.lc ++ extras)
+  FlockComplete.ringSwitchP ch tr (abcClaims st.m st.kLog r.zc r.lc ++ extras)
 
 /-- The simulator's, as `piopCut` runs it. -/
 def cutSwitch (st : Reducing) (prior : Array (List F128)) (words : List Nat) (sv : Nat → Array F128)
     (r : Reduced) (extras : Array Claim) : PM C (Array (Array F128) × F128 × Array Switched) := do
   FlockComplete.rankCheckP st.m st.kLog prior words
-  FlockComplete.ringSwitchCut (asksOf ch) sv (abcClaims st.m st.kLog r.zc r.lc ++ extras)
+  FlockComplete.ringSwitchCut ch sv (abcClaims st.m st.kLog r.zc r.lc ++ extras)
 
 theorem maskedSwitch_eq (st : Reducing) (lay : Zk.PadLayout) (h : Array F128) (prior : Array (List F128))
     (words : List Nat) (tr : Trace) (r : Reduced) (extras : Array Claim) :
@@ -108,7 +107,7 @@ include hp hr he hs
 /-- **Plain Flock's honest ring switch is the graph at `clear`**, with no rank test. -/
 theorem plain_switchFlow (tr : Trace) (ht : x .table = ⟨.table, tr⟩) :
     Verity.Local.Flow.eval truth (switchFlow ch clear st none extras.size) x =
-      switchedOut <$> go (FlockComplete.ringSwitchP (asksOf ch) tr
+      switchedOut <$> go (FlockComplete.ringSwitchP ch tr
         (abcClaims st.m st.kLog r.zc r.lc ++ extras)) s := by
   rw [switchFlow_eval ch clear truth st none prior tr r extras s x hp ht hr he hs, switchPhase_none,
     ringSwitchP_eq ch clear tr _ fun _ _ => rfl]
@@ -155,7 +154,7 @@ theorem ringSwitch_points (lay : Zk.PadLayout) (mk : Nat → F128) (sv : Nat →
 /-- **A masked repetition up to its opening** is the reduce phase then the ring-switch phase. -/
 theorem piopPZk_eq (st : Setup) (lay : Zk.PadLayout) (h : Array F128) (tr : Trace)
     (cap root : ByteArray) (extras : Array Claim) (prior : Array (List F128)) (words : List Nat) :
-    FlockComplete.piopPZk (asksOf ch) st lay h tr cap root extras prior words = (do
+    FlockComplete.piopPZk ch st lay h tr cap root extras prior words = (do
       let r ← reduce ch (behind lay h) (maskedReducing st) (some root) cap tr
       let s ← switchPhase ch (behind lay h) (maskedReducing st) (deployedTest words) prior tr r extras
       return (r.zerocheck, r.lincheck, s)) := by
@@ -165,7 +164,7 @@ theorem piopPZk_eq (st : Setup) (lay : Zk.PadLayout) (h : Array F128) (tr : Trac
 /-- **The simulator's is the same program**, on any trace. -/
 theorem piopCut_eq (st : Setup) (lay : Zk.PadLayout) (src : FlockComplete.RepSrc) (cap root : ByteArray)
     (extras : Array Claim) (prior : Array (List F128)) (words : List Nat) (tr : Trace) :
-    FlockComplete.piopCut (asksOf ch) st lay src cap root extras prior words = (do
+    FlockComplete.piopCut ch st lay src cap root extras prior words = (do
       let send := cutSending lay src.masked src.sv
       let r ← reduce ch send (maskedReducing st) (some root) cap tr
       let s ← switchPhase ch send (maskedReducing st) (deployedTest words) prior tr r extras
@@ -177,11 +176,11 @@ theorem piopCut_eq (st : Setup) (lay : Zk.PadLayout) (src : FlockComplete.RepSrc
     rcases k with _ | _ | k <;>
       simp [abcClaims, cutOut, getElem!_def, Array.getElem?_append]
   unfold FlockComplete.piopCut
-  rw [show FlockComplete.zerocheckCut (asksOf ch) st.m st.digest cap root lay src.masked = _ from
+  rw [show FlockComplete.zerocheckCut ch st.m st.digest cap root lay src.masked = _ from
     zerocheckCut_eq ch (maskedReducing st) cap root lay src.masked tr]
   simp only [reduce, switchPhase, map_eq_pure_bind, bind_assoc, pure_bind]
   refine bind_congr fun z => ?_
-  rw [show FlockComplete.lincheckCut (asksOf ch) st.fold st.m lay src.masked (cutOut z.2) = _ from
+  rw [show FlockComplete.lincheckCut ch st.fold st.m lay src.masked (cutOut z.2) = _ from
     lincheckCut_eq ch (maskedReducing st) lay src.masked tr (cutOut z.2)]
   simp only [map_eq_pure_bind, bind_assoc, pure_bind]
   refine bind_congr fun l => ?_

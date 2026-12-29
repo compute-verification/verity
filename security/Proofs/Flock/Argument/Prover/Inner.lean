@@ -30,10 +30,10 @@ theorem refuse_or {α β : Type} {c : Prop} [Decidable c] {e : String} {a : α} 
 
 /-- **The inner proof is the model's.** -/
 theorem innerP_inner (lay : Zk.PadLayout) (p : PadsZk) (ic : InnerCommit) (finalC : F128) (cons : Array (String × Zk.Lin)) :
-    FlockComplete.innerP (asksOf ch) (Hashes.ofSha512 Sha512.hash) lay p ic finalC cons =
+    FlockComplete.innerP ch (Hashes.ofSha512 Sha512.hash) lay p ic finalC cons =
       innerOf ch lay p ic finalC cons := by
   unfold FlockComplete.innerP
-  simp only [innerOf, epsilon, batching, betaAfter, columnCoins, sampleP_eq, sampleVecP_eq, tauCommitment_eq, bind_assoc, pure_bind]
+  simp only [innerOf, epsilon, batching, betaAfter, columnCoins, tauCommitment_eq, bind_assoc, pure_bind]
   refine bind_congr fun _ => bind_congr fun _ => bind_congr fun eps => bind_congr fun _ => bind_congr fun gammas => ?_
   refine refuse_or ?_
   refine bind_congr fun _ => bind_congr fun beta => ?_

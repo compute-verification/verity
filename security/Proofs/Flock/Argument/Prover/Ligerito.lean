@@ -103,10 +103,10 @@ theorem act_pure (a : α) : act (pure a : PM C α) = pure a := rfl
 /-- Nothing to put. -/
 theorem put_pure : put (C := C) (pure ()) = pure () := rfl
 
-theorem act_sample : act (FlockComplete.sampleP (asksOf ch)) = draw ch 1 1 >>= fun c => pure (c.getD 0 0) := by
+theorem act_sample : act (FlockComplete.sampleP ch) = draw ch 1 1 >>= fun c => pure (c.getD 0 0) := by
   simp only [FlockComplete.sampleP, act_bind, act_pure]; rfl
-theorem act_sampleVec (n : Nat) : act (FlockComplete.sampleVecP (asksOf ch) n) = draw ch 2 n := rfl
-theorem act_sampleK : act (FlockComplete.sampleKP (asksOf ch)) = draw ch 2 2 >>= fun c => pure (coinOf c) := by
+theorem act_sampleVec (n : Nat) : act (FlockComplete.sampleVecP ch n) = draw ch 2 n := rfl
+theorem act_sampleK : act (FlockComplete.sampleKP ch) = draw ch 2 2 >>= fun c => pure (coinOf c) := by
   simp only [FlockComplete.sampleKP, act_bind, act_pure]; rfl
 theorem act_put (x : TM Unit) : act (liftTM x : PM C Unit) = put x := rfl
 
@@ -207,7 +207,7 @@ variable (nonce : Nat → Nat → UInt64) (ms : MerkleScheme)
 
 /-- **A challenge** is a lane round. -/
 theorem challengeP_lane (last : Bool) (f : Front) :
-    within (FlockComplete.challengeP (asksOf ch) last) f = draw ch 2 2 >>= fun c =>
+    within (FlockComplete.challengeP ch last) f = draw ch 2 2 >>= fun c =>
       sendMessage (roundPoly (foldWord last c f.word) (foldWeight last c f.weight)) >>= fun _ =>
       pure (coinOf c, ⟨foldWord last c f.word, foldWeight last c f.weight⟩) := by
   cases last <;> (translate [FlockComplete.challengeP]; rfl)
@@ -219,12 +219,12 @@ theorem lanes_four (last : Nat → Bool) (early : ∀ j < 3, last j = false) (f 
 
 /-- **An out-of-domain intro** is a sample batched into the claim. -/
 theorem oodIntroP_sampled (g : Array F128) (dim : Nat) (f : Front) :
-    within (FlockComplete.oodIntroP (asksOf ch) nonce g dim) f = sampled ch g dim f >>= fun f => pure (⟨⟩, f) := by
+    within (FlockComplete.oodIntroP ch nonce g dim) f = sampled ch g dim f >>= fun f => pure (⟨⟩, f) := by
   translate [FlockComplete.oodIntroP, sampled, join]
 
 /-- **A level's queries**, their openings and the weight of the sum they enforce. -/
 theorem queryP_asked (lv : Level) (cm : Commit) (f : Front) :
-    within (FlockComplete.queryP (asksOf ch) nonce ms lv cm) f = asked ch ms lv cm >>= fun q => pure (q, f) := by
+    within (FlockComplete.queryP ch nonce ms lv cm) f = asked ch ms lv cm >>= fun q => pure (q, f) := by
   translate [FlockComplete.queryP, asked, ← openings_eq, positions_size]
 
 /-- The scheme's own leaf and node, computed through `hs`. -/
@@ -324,7 +324,7 @@ macro "opening_rest" : tactic => `(tactic| (
 channel's answers runs `opening` with nothing sent, and returns its proof and its transcript. -/
 theorem ligeritoP_opening {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (levels : 2 ≤ sch.levels.size) (T : F128)
     (cm : Commit) (g basis : Array F128) (salt : Nat → Nat → ByteArray) :
-    FlockComplete.ligeritoP (asksOf ch) hs ms sch T cm g basis salt nonce =
+    FlockComplete.ligeritoP ch hs ms sch T cm g basis salt nonce =
       bare (opening ch ms sch (fitted ms sch salt) T cm g basis) := by
   unfold FlockComplete.ligeritoP
   simp only [opening, begin_, put_pure, bind_assoc, pure_bind, ← flat_eq, bare_put, run_bare]

@@ -27,7 +27,7 @@ theorem draw_records {C : Type} (ch : Channel C) (kind : UInt8) (n : Nat) (s : S
       (((Array.range n).map c.1,{ s.1 with transcript := { s.1.transcript with
         pending := ByteArray.empty, k := s.1.transcript.k + 1,
         rounds := s.1.transcript.rounds.push ⟨n,ByteArray.empty,(Array.range n).map c.1,some (framed s.1.transcript kind n)⟩ } }),c.2) := by
-    simp only [go,draw,act,squeeze,positive,↓reduceIte,StateT.run,bind,StateT.bind,pure,StateT.pure,Except.pure]
+    simp only [go,draw,act,squeezeP,positive,↓reduceIte,StateT.run,bind,StateT.bind,pure,StateT.pure,Except.pure]
     cases ch.round (framed s.1.transcript kind n) s.2 <;> rfl
   rw [shape] at run
   cases h : (ch.round (framed s.1.transcript kind n)).run s.2 <;> rw [h] at run <;> cases run

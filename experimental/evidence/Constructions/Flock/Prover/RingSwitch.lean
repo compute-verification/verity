@@ -43,7 +43,7 @@ def claimsOf (st : Reducing) (r : Reduced) (extras : Array Claim) : Array Claim 
 /-- Send a vector, then draw its seven coins. -/
 def switchCoins (s : Array F128) : PM C (Array F128) := do
   liftTM (absorbSlices s)
-  sampleVec ch 7
+  sampleVecP ch 7
 
 /-- What the claims pass on: the vectors sent, their values, their points. -/
 abbrev Switches := Array (Array F128) × Array F128 × Array (Array F128 × Array F128)
@@ -59,7 +59,7 @@ def switchClaim (tr : Trace) (claims : Array Claim) (k : Nat) (now : Switches) :
 def ringSwitch (tr : Trace) (claims : Array Claim) : PM C (Array (Array F128) × F128 × Array Switched) := do
   liftTM (label "flock-pcs-open-batch-v0")
   let now ← steps (switchClaim ch send tr claims) claims.size (#[],#[],#[])
-  let gamma ← sampleVec ch claims.size
+  let gamma ← sampleVecP ch claims.size
   return (now.1,switchedBy claims.size gamma now.2.1 now.2.2)
 
 /-- **The ring-switch phase**: the rank check on the coins so far, then the

@@ -90,7 +90,7 @@ def switchFlow (st : Reducing) (full : RankTest) (links : Nat) : Flow (Kind.type
   Flow.bind .points (.const "no points" .switches (pure #[])) #v[] <|
   Flow.rounds (n := 2 + links) (fun k => claimFlow ch send k.val) (fed switchLeaves) switchCarry switchLeaves <|
   Flow.bind2 manyDrawn .gamma .talk "gamma"
-    (.unary "batching coins" .talk .drawnElements fun (a : Talk C) => go (sampleVec ch (2 + links)) a) #v[.talk] <|
+    (.unary "batching coins" .talk .drawnElements fun (a : Talk C) => go (sampleVecP ch (2 + links)) a) #v[.talk] <|
   Flow.bind .switched (.quaternary "batched claim" .rows .elements .elements .switches .switched
     fun (ss : Array (Array F128)) (gamma betas : Array F128) (ps : Array (Array F128 × Array F128)) =>
       pure (ss,switchedBy (2 + links) gamma betas ps)) #v[.vectors,.gamma,.betas,.points] <|

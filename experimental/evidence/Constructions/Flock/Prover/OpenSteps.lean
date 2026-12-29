@@ -25,7 +25,7 @@ def act {α : Type} (x : PM C α) : OM C α := fun s => do
   return (r.1,{ s with transcript := r.2 })
 
 /-- Send the framed bytes and take n coins of the live round. -/
-def draw (kind : UInt8) (n : Nat) : OM C (Array F128) := act (squeeze ch kind n)
+def draw (kind : UInt8) (n : Nat) : OM C (Array F128) := act (squeezeP ch kind n)
 
 def put (x : TM Unit) : OM C Unit := act (liftTM x)
 

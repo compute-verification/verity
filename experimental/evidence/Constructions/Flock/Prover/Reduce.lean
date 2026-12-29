@@ -27,7 +27,7 @@ abbrev Rounds (T : Type) := T × Array F128 × Array (F128 × F128)
 def challenge (g : F128 × F128) : PM C F128 := do
   liftTM (absorbF g.1)
   liftTM (absorbF g.2)
-  sample ch
+  sampleP ch
 
 /-- One round: compute the message, send it, draw the coin, fold. -/
 def Sumcheck.round {T : Type} (s : Sumcheck T) (coordinates : Array F128) (i : Nat) (now : Rounds T) :
@@ -73,8 +73,8 @@ def bindStatement (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) : 
     liftTM (absorbBytes root)
 
 def outerPoint (st : Reducing) : PM C (Array F128) := do
-  let _ ← sampleVec ch 6
-  let outer ← sampleVec ch (st.m - 13)
+  let _ ← sampleVecP ch 6
+  let outer ← sampleVecP ch (st.m - 13)
   return pinned ++ outer
 
 /-- The first round's 64 values of `Â·B̂` and of `Ĉ` on the coset. -/
@@ -91,7 +91,7 @@ def firstRows (st : Reducing) (tr : Trace) (r : Array F128) : Array F128 × Arra
 def firstCoin (rows : Array F128 × Array F128) : PM C F128 := do
   liftTM (absorbSlice rows.1)
   liftTM (absorbSlice rows.2)
-  sample ch
+  sampleP ch
 
 /-- The tables at z, from which the residual sumcheck starts. -/
 def zerocheckTables (st : Reducing) (tr : Trace) (z : F128) : Array F128 × Array F128 :=
@@ -121,8 +121,8 @@ def zerocheck (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) (tr : 
 
 def lincheckCoins : PM C (F128 × F128) := do
   liftTM (label "flock-lincheck-v0")
-  let alpha ← sample ch
-  let beta ← sample ch
+  let alpha ← sampleP ch
+  let beta ← sampleP ch
   return (alpha,beta)
 
 /-- The circuit's fold at the zerocheck's point, and the trace's columns. -/
@@ -138,7 +138,7 @@ def lincheckTables (st : Reducing) (tr : Trace) (zc : ZcOut) (coins : F128 × F1
 
 def lastCoin (zp : Array F128) : PM C F128 := do
   liftTM (absorbSlice zp)
-  sample ch
+  sampleP ch
 
 /-- The lincheck: its proof part, as sent, and its point and value. -/
 def lincheck (st : Reducing) (tr : Trace) (zc : ZcOut) : PM C (LincheckProof × LcOut) := do

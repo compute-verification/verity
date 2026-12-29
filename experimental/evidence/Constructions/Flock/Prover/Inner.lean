@@ -77,22 +77,22 @@ variable {C : Type} (ch : Channel C)
 def epsilon (finalC : F128) : PM C F128 := do
   liftTM (label LABEL_INNER)
   liftTM (absorbF finalC)
-  sample ch
+  sampleP ch
 
 /-- The n coins that batch the constraints, after the triple's openings. -/
 def batching (r : F128 × F128) (n : Nat) : PM C (Array F128) := do
   liftTM (absorbSlice #[r.1,r.2])
-  sampleVec ch n
+  sampleVecP ch n
 
 /-- β, after τ's commitment. -/
 def betaAfter (commit : ByteArray) : PM C F128 := do
   liftTM (absorbBytes commit)
-  sample ch
+  sampleP ch
 
 /-- The columns' coins, after the rows' combination. -/
 def columnCoins (y : Array F128) : PM C (Array F128) := do
   liftTM (absorbSlice y)
-  sampleVec ch Q
+  sampleVecP ch Q
 
 /-- **The inner proof** that the pads satisfy `cons` and the triple's constraints, `finalC` the masked `final_c`. -/
 def innerOf (lay : PadLayout) (p : PadsZk) (ic : InnerCommit) (finalC : F128) (cons : Array (String × Lin)) : PM C InnerProof := do
