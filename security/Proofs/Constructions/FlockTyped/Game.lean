@@ -1,7 +1,8 @@
 import constructions.FlockTyped
 import Definitions.Flock.Session
 
-/-! The game's zerocheck is `zerocheck` of the messages received and the coins drawn. -/
+/-! The game's lincheck rounds are the fold of `update`, and the game's zerocheck is `zerocheckCheck`, of the messages
+received and the coins drawn. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.InGame
 open FlockSoundness FlockSoundness.Game FlockSoundness.Model
@@ -25,6 +26,26 @@ theorem bind_assoc {α β γ : Type} (g : Game α) (f : α → Game β) (h : β 
   | ret a => rfl
   | send M k ih => exact congrArg _ (funext ih)
   | coin C k ih => exact congrArg _ (funext ih)
+
+/-! ## Lincheck -/
+
+omit [Fintype F] [DecidableEq F] in
+theorem lincheckRound_eq (claim : F) (q : F × F) (t : F) :
+    q.2 * t ^ 2 + (claim + q.1 + q.1 + q.2) * t + (claim + q.1) = update claim q t := by
+  simp only [update, pow_two]
+
+omit [DecidableEq F] in
+theorem lincheckRounds_eq (n : ℕ) (claim : F) :
+    Model.lincheckRounds n claim =
+      (exchange F n).map fun m => (m.2, Fin.foldl n (fun c i => update c (m.1 i) (m.2 i)) claim) := by
+  induction n generalizing claim with
+  | zero => rfl
+  | succ n ih =>
+    refine congrArg (Game.send (F × F)) (funext fun q => congrArg (Game.coin F) (funext fun t => ?_))
+    change (Model.lincheckRounds n _).bind _ = ((exchange F n).bind _).bind _
+    rw [ih, lincheckRound_eq, Game.map, bind_assoc, bind_assoc]
+    refine congrArg _ (funext fun m => ?_)
+    exact congrArg Game.ret (Prod.ext rfl (by simp only [Fin.foldl_succ, Fin.cons_zero, Fin.cons_succ]))
 
 /-! ## Zerocheck -/
 

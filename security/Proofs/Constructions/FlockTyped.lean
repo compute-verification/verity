@@ -7,12 +7,13 @@ import Proofs.Constructions.FlockTyped.Sound
 import Proofs.Constructions.FlockTyped.Clear
 
 /-!
-# Flock's two sumchecks as functions: their laws and ties
+# Flock's two sumchecks: their laws and ties
 
-The functions are `experimental/constructions/FlockTyped.lean`'s. `LincheckLaw.lean`: the lincheck's completeness,
-at a field of characteristic 2 (`lincheck_correct`). `Game.lean`: the game's zerocheck is `zerocheck` on the messages
-received and the coins drawn (`zerocheck_eq`). `Sound.lean`: the zerocheck's phase lemma, stated on it
-(`zerocheck_sound`). `Clear.lean`: at `F128`, a round of `zerocheck` is a round of the dataflow program's zerocheck,
-for any way of holding a number (`zerocheck_round`), and a run of its rounds in the clear ends at the fold
-(`clear_zerocheck_rounds`).
+The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. At a field of characteristic 2:
+`LincheckLaw.lean` and `ZerocheckLaw.lean`, completeness of each computation (`lincheck_correct`, `zerocheck_rounds`,
+`zerocheck_correct`); `LoopLaw.lean`, the graph's honest run ends at the computation's claim (`lincheckLoop_honest`,
+`zerocheckLoop_honest`); `MaskedLaw.lean`, the masked claim at the true pads is the claim in the clear
+(`masked_rounds`, `masked_zerocheckRounds`, `maskedLincheckLoop_honest`). `Game.lean` and `Sound.lean` tie the rounds
+and the zerocheck to the game and its phase lemma; `Clear.lean`, at `F128`, ties `update` and `zerocheckRound` to the
+dataflow program's rounds for any way of holding a number.
 -/

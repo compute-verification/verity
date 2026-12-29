@@ -4,9 +4,10 @@ import constructions.FlockTyped.Sumcheck
 import constructions.FlockTyped.Loop
 import constructions.FlockTyped.Masked
 
-/-! # Flock's two sumchecks as ordinary functions
+/-! # Flock's two sumchecks
 
-`lincheck r c z` is the honest computation on the circuit and witness tables at the coins r: the folded claim and
-witness, and the response it sends. `check` is the verifier's function of a response. The arithmetic is an argument,
-so the laws read them at a field and the verifier at `F128`. Who speaks when is not stated here. The laws and ties are
-under `security/Proofs/Constructions/FlockTyped/`. -/
+`lincheck r c z` and `zerocheck` are the honest computations: a useful value and the response they send. `check`,
+`update`, `zerocheckRound` and `zerocheckCheck` are the verifier's. `Sumcheck.lean` is the loop as one graph of
+Core's (`round`, `sumcheck`), with the lincheck's and the zerocheck's instances; `Masked.lean` runs the same loop behind
+pads. `Loop.lean` is the loop's run against any prover: timing (`sumcheck_fixed`), the empty run, the honest run and
+the refusal of a malformed reply. The laws that need a field are under `security/Proofs/Constructions/FlockTyped/`. -/
