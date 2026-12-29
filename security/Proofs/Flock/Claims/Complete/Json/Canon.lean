@@ -70,37 +70,53 @@ open private hex4 from Base.Canon
 
 namespace Ascii
 
-theorem ascii_append {s t : String} (hs : Claims.Json.Ascii s) (ht : Claims.Json.Ascii t) : Claims.Json.Ascii (s ++ t) := by
+/-! ### Any property of the printed characters
+
+`P` is any property the characters from `0x20` to `0x7e` have: `canon`'s text has it throughout. -/
+
+section Printed
+
+variable {P : Char → Prop}
+
+theorem all_append {s t : String} (hs : ∀ c ∈ s.toList, P c) (ht : ∀ c ∈ t.toList, P c) :
+    ∀ c ∈ (s ++ t).toList, P c := by
   intro c hc
   rw [String.toList_append, List.mem_append] at hc
-  rcases hc with h | h
-  · exact hs c h
-  · exact ht c h
+  exact hc.elim (hs c) (ht c)
 
-theorem ascii_lit {s : String} (h : s.toList.all (·.toNat < 0x7f) = true) : Claims.Json.Ascii s := by
+theorem all_list (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c) {l : List Char}
+    (h : (l.all fun c => decide (0x20 ≤ c.toNat ∧ c.toNat < 0x7f)) = true) : ∀ c ∈ l, P c := by
   intro c hc
-  simpa using List.all_eq_true.1 h c hc
+  have h' : 0x20 ≤ c.toNat ∧ c.toNat < 0x7f := by simpa using List.all_eq_true.1 h c hc
+  exact hP c h'.1 h'.2
 
-theorem ofNat_lt {n : Nat} (h : n < 0x7f) : (Char.ofNat n).toNat < 0x7f := by
+theorem ofNat_all (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c) {n : Nat} (h : 0x20 ≤ n)
+    (h' : n < 0x7f) : P (Char.ofNat n) := by
   have hv : n.isValidChar := Or.inl (by omega)
-  rw [Char.ofNat, dite_eq_left_of_eq_true (eq_true hv)]
-  simp [Char.ofNatAux, Char.toNat]
-  omega
+  refine hP _ ?_ ?_
+  all_goals
+    rw [Char.ofNat, dite_eq_left_of_eq_true (eq_true hv)]
+    simp [Char.ofNatAux, Char.toNat]
+    omega
 
-theorem hex4_ascii (n : Nat) : Claims.Json.Ascii (hex4 n) := by
+theorem hex4_all (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c) (n : Nat) :
+    ∀ c ∈ (hex4 n).toList, P c := by
   unfold hex4
   intro c hc
   simp only [String.toList_ofList, List.mem_cons, List.not_mem_nil, or_false] at hc
   have hx : ∀ k, n >>> (4 * k) % 16 < 16 := fun _ => Nat.mod_lt _ (by decide)
   rcases hc with rfl | rfl | rfl | rfl
-  all_goals (split <;> apply ofNat_lt <;> have := hx 0 <;> have := hx 1 <;> have := hx 2 <;> have := hx 3 <;> omega)
+  all_goals (split <;> apply ofNat_all hP <;> have := hx 0 <;> have := hx 1 <;> have := hx 2 <;> have := hx 3 <;> omega)
 
-theorem escU_ascii (n : Nat) : Claims.Json.Ascii (Flock.escU n) := by
+theorem escU_all (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c) (n : Nat) :
+    ∀ c ∈ (Flock.escU n).toList, P c := by
   unfold Flock.escU
   split
-  · exact ascii_append (ascii_lit (by decide)) (hex4_ascii _)
-  · exact ascii_append (ascii_append (ascii_append (ascii_lit (by decide)) (hex4_ascii _)) (ascii_lit (by decide)))
-      (hex4_ascii _)
+  · exact all_append (all_list hP (by decide)) (hex4_all hP _)
+  · exact all_append (all_append (all_append (all_list hP (by decide)) (hex4_all hP _)) (all_list hP (by decide)))
+      (hex4_all hP _)
+
+end Printed
 
 theorem foldl_ascii (f : String → Char → String) (hf : ∀ b a, Claims.Json.Ascii b → Claims.Json.Ascii (f b a)) :
     ∀ (cs : List Char) (out : String), Claims.Json.Ascii out → Claims.Json.Ascii (cs.foldl f out) := by
@@ -140,36 +156,38 @@ theorem canonStr_toList (s : String) : (Flock.canonStr s).toList = '"' :: s.toLi
       | (simp; done)
       | ((repeat' split) <;> simp_all)
 
-theorem list_ascii {l : List Char} (h : l.all (·.toNat < 0x7f) = true) : ∀ x ∈ l, x.toNat < 0x7f := by
-  intro x hx
-  simpa using List.all_eq_true.1 h x hx
-
-theorem esc_ascii (c : Char) : ∀ x ∈ esc c, x.toNat < 0x7f := by
+theorem esc_all {P : Char → Prop} (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c) (c : Char) :
+    ∀ x ∈ esc c, P x := by
   unfold esc
   split
-  any_goals exact list_ascii rfl
+  any_goals exact all_list hP rfl
   split
-  · exact list_ascii rfl
+  · exact all_list hP rfl
   split
-  · exact list_ascii rfl
+  · exact all_list hP rfl
   split
-  · exact escU_ascii _
+  · exact escU_all hP _
   · rename_i h
-    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Nat.not_le] at h
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Nat.not_lt, Nat.not_le] at h
     simp only [List.mem_singleton]
     rintro x rfl
-    exact h.2
+    exact hP _ h.1 h.2
 
-/-- `canonStr` writes ASCII without DEL. -/
-theorem canonStr_ascii (s : String) : Claims.Json.Ascii (Flock.canonStr s) := by
+/-- What `canonStr` writes has every property of the printed characters. -/
+theorem canonStr_all {P : Char → Prop} (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c) (s : String) :
+    ∀ c ∈ (Flock.canonStr s).toList, P c := by
   intro x hx
   rw [canonStr_toList] at hx
   simp only [List.mem_cons, List.mem_append, List.mem_flatMap] at hx
   rcases hx with (rfl | ⟨c, -, hc⟩) | (rfl | hx)
-  · decide
-  · exact esc_ascii c x hc
-  · decide
+  · exact hP _ (by decide) (by decide)
+  · exact esc_all hP c x hc
+  · exact hP _ (by decide) (by decide)
   · simp at hx
+
+/-- `canonStr` writes ASCII without DEL. -/
+theorem canonStr_ascii (s : String) : Claims.Json.Ascii (Flock.canonStr s) :=
+  canonStr_all (P := fun c => c.toNat < 0x7f) (fun _ _ h => h) s
 
 theorem mem_intercalate {α} (sep : List α) (c : α) : ∀ (l : List (List α)), c ∈ sep.intercalate l → c ∈ sep ∨ ∃ x ∈ l, c ∈ x
   | [], h => by simp at h
@@ -184,8 +202,8 @@ theorem mem_intercalate {α} (sep : List α) (c : α) : ∀ (l : List (List α))
       · exact Or.inl h
       · exact Or.inr ⟨x, List.mem_cons_of_mem _ hx, hc⟩
 
-theorem ascii_intercalate {sep : String} (hs : Claims.Json.Ascii sep) {l : List String} (h : ∀ x ∈ l, Claims.Json.Ascii x) :
-    Claims.Json.Ascii (sep.intercalate l) := by
+theorem all_intercalate {P : Char → Prop} {sep : String} (hs : ∀ c ∈ sep.toList, P c) {l : List String}
+    (h : ∀ x ∈ l, ∀ c ∈ x.toList, P c) : ∀ c ∈ (sep.intercalate l).toList, P c := by
   intro c hc
   rw [String.toList_intercalate] at hc
   rcases mem_intercalate _ _ _ hc with hc | ⟨x, hx, hc⟩
@@ -193,22 +211,25 @@ theorem ascii_intercalate {sep : String} (hs : Claims.Json.Ascii sep) {l : List 
   · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
     exact h y hy c hc
 
-theorem ascii_int (m : Int) : Claims.Json.Ascii (toString m) := by
-  have hn : ∀ n : Nat, Claims.Json.Ascii (toString n) := by
-    intro n c hc
-    have hd := Nat.isDigit_of_mem_toDigits (b := 10) (n := n) (by decide) (by decide)
-      (by simpa [toString, Nat.repr] using hc)
-    simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq] at hd
-    have : c.val.toNat ≤ 57 := by
-      have := hd.2
-      simpa [UInt32.le_iff_toNat_le] using this
-    simp only [Char.toNat]
-    omega
+theorem nat_all {P : Char → Prop} (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c) (n : Nat) :
+    ∀ c ∈ (toString n).toList, P c := by
+  intro c hc
+  have hd := Nat.isDigit_of_mem_toDigits (b := 10) (n := n) (by decide) (by decide)
+    (by simpa [toString, Nat.repr] using hc)
+  simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq, UInt32.le_iff_toNat_le] at hd
+  obtain ⟨h1, h2⟩ := hd
+  have e1 : '0'.val.toNat = 48 := rfl
+  have e2 : '9'.val.toNat = 57 := rfl
+  have hv : c.val.toNat = c.toNat := rfl
+  exact hP c (by omega) (by omega)
+
+theorem int_all {P : Char → Prop} (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c) (m : Int) :
+    ∀ c ∈ (toString m).toList, P c := by
   cases m with
-  | ofNat n => simpa [toString, Int.repr] using hn n
+  | ofNat n => simpa [toString, Int.repr] using nat_all hP n
   | negSucc n =>
-    show Claims.Json.Ascii ("-" ++ toString (n + 1))
-    exact ascii_append (ascii_lit (by decide)) (hn _)
+    show ∀ c ∈ ("-" ++ toString (n + 1)).toList, P c
+    exact all_append (all_list hP (by decide)) (nat_all hP _)
 
 theorem mem_of_mapM_ok {α β ε : Type} {f : α → Except ε β} :
     ∀ {l : List α} {r : List β}, l.mapM f = .ok r → ∀ y ∈ r, ∃ x ∈ l, f x = .ok y
@@ -245,20 +266,21 @@ theorem array_mem_of_mapM_ok {α β ε : Type} {f : α → Except ε β} {a : Ar
     obtain ⟨x, hx, hfx⟩ := mem_of_mapM_ok hl y (by simpa using hy)
     exact ⟨x, Array.mem_toList_iff.1 hx, hfx⟩
 
-theorem canon_ascii_lt
+/-- **`canon`'s text has every property of the printed characters**, `0x20` to `0x7e`. -/
+theorem canon_all_lt {P : Char → Prop} (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c)
     (hq : ∀ (a : Array (String × String)) x, x ∈ a.qsort (fun a b => a.1 < b.1) → x ∈ a) :
-    ∀ (k : Nat) (j : Json) {s : String}, sizeOf j < k → Flock.canon j = .ok s → Claims.Json.Ascii s
+    ∀ (k : Nat) (j : Json) {s : String}, sizeOf j < k → Flock.canon j = .ok s → ∀ c ∈ s.toList, P c
   | 0, _, _, h, _ => absurd h (Nat.not_lt_zero _)
   | k + 1, j, s, hk, h => by
     match j, h with
-    | .null, h => rw [Flock.canon] at h; cases h; exact ascii_lit (by decide)
-    | .bool b, h => rw [Flock.canon] at h; cases h; cases b <;> exact ascii_lit (by decide)
+    | .null, h => rw [Flock.canon] at h; cases h; exact all_list hP (by decide)
+    | .bool b, h => rw [Flock.canon] at h; cases h; cases b <;> exact all_list hP (by decide)
     | .num n, h =>
       rw [Flock.canon] at h
       split at h
-      · cases h; exact ascii_int _
+      · cases h; exact int_all hP _
       · cases h
-    | .str t, h => rw [Flock.canon] at h; cases h; exact canonStr_ascii t
+    | .str t, h => rw [Flock.canon] at h; cases h; exact canonStr_all hP t
     | .arr a, h =>
       rw [Flock.canon] at h
       cases hp : a.attach.mapM (fun x => Flock.canon x.1) with
@@ -267,13 +289,13 @@ theorem canon_ascii_lt
         rw [hp] at h
         simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
         subst h
-        refine ascii_append (ascii_append (ascii_lit (by decide)) (ascii_intercalate (ascii_lit (by decide)) ?_))
-          (ascii_lit (by decide))
+        refine all_append (all_append (all_list hP (by decide)) (all_intercalate (all_list hP (by decide)) ?_))
+          (all_list hP (by decide))
         intro y hy
         obtain ⟨x, -, hx⟩ := array_mem_of_mapM_ok hp y (Array.mem_toList_iff.1 hy)
         have hlt := Array.sizeOf_lt_of_mem x.2
         simp only [Json.arr.sizeOf_spec] at hk
-        exact canon_ascii_lt hq k x.1 (by omega) hx
+        exact canon_all_lt hP hq k x.1 (by omega) hx
     | .obj m, h =>
       rw [Flock.canon] at h
       cases hp : m.toArray.attach.mapM (fun p => do pure (p.1.1, ← Flock.canon p.1.2) : _ → Flock.V (String × String)) with
@@ -282,8 +304,8 @@ theorem canon_ascii_lt
         rw [hp] at h
         simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
         subst h
-        refine ascii_append (ascii_append (ascii_lit (by decide)) (ascii_intercalate (ascii_lit (by decide)) ?_))
-          (ascii_lit (by decide))
+        refine all_append (all_append (all_list hP (by decide)) (all_intercalate (all_list hP (by decide)) ?_))
+          (all_list hP (by decide))
         intro y hy
         obtain ⟨kv, hkv, rfl⟩ := List.mem_map.1 hy
         obtain ⟨p, -, hpv⟩ := array_mem_of_mapM_ok hp kv (hq _ _ (Array.mem_toList_iff.1 hkv))
@@ -294,10 +316,20 @@ theorem canon_ascii_lt
           simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq] at hpv
           subst hpv
           have hlt := Flock.sizeOf_lt_of_mem_toArray p.2
-          refine ascii_append (ascii_append (canonStr_ascii _) (ascii_lit (by decide))) ?_
-          exact canon_ascii_lt hq k p.1.2 (by omega) hc
+          refine all_append (all_append (canonStr_all hP _) (all_list hP (by decide))) ?_
+          exact canon_all_lt hP hq k p.1.2 (by omega) hc
+
+theorem canon_ascii_lt
+    (hq : ∀ (a : Array (String × String)) x, x ∈ a.qsort (fun a b => a.1 < b.1) → x ∈ a) :
+    ∀ (k : Nat) (j : Json) {s : String}, sizeOf j < k → Flock.canon j = .ok s → Claims.Json.Ascii s :=
+  canon_all_lt (P := fun c => c.toNat < 0x7f) (fun _ _ h => h) hq
 
 end Ascii
+
+/-- **`canon`'s text has every property of the printed characters**, `0x20` to `0x7e`. -/
+theorem canon_all {P : Char → Prop} (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c) (j : Json) {s : String}
+    (h : canon j = .ok s) : ∀ c ∈ s.toList, P c :=
+  Ascii.canon_all_lt hP (fun a x hx => (Spot.Sampling.SampleExec.mem_qsort a _ x).1 hx) _ j (Nat.lt_succ_self _) h
 
 /-- **`canon` writes ASCII without DEL.** -/
 theorem canon_ascii (j : Json) {s : String} (h : canon j = .ok s) : Claims.Json.Ascii s :=
