@@ -46,17 +46,13 @@ theorem bind {x : V α} {y : V β} {f : α → V γ} {g : β → V δ} (h : Agre
     | error => cases hd
     | ok b => exact hf a b (h a b rfl rfl) c d hc hd
 
-theorem map {x : V α} {y : V β} {f : α → γ} {g : β → δ} (h : Agree R x y) (hf : ∀ a b, R a b → S (f a) (g b)) :
-    Agree S (f <$> x) (g <$> y) := by
-  intro c d hc hd
-  cases x with
-  | error => cases hc
-  | ok a => cases y with
-    | error => cases hd
-    | ok b => cases hc; cases hd; exact hf a b (h a b rfl rfl)
-
 theorem pure {a : α} {b : β} (h : R a b) : Agree R (Pure.pure a : V α) (Pure.pure b) := by
   intro c d hc hd; cases hc; cases hd; exact h
+
+theorem map {x : V α} {y : V β} {f : α → γ} {g : β → δ} (h : Agree R x y) (hf : ∀ a b, R a b → S (f a) (g b)) :
+    Agree S (f <$> x) (g <$> y) := by
+  rw [map_eq_pure_bind, map_eq_pure_bind]
+  exact h.bind fun a b r => .pure (hf a b r)
 
 theorem throw {y : V β} (s : String) : Agree R (MonadExcept.throw s : V α) y := by intro c d hc; cases hc
 

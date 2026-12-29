@@ -297,25 +297,22 @@ theorem closeWord_mem (x : Fin COIN → Fin 256) : closeWord x ∈ closingWords 
   rw [List.mem_range, pow_mul]
   exact lt_of_lt_of_eq (closeWord_lt x) (by norm_num)
 
-/-- The number of 32-byte strings. Irreducible, so no check counts them one by one. -/
-irreducible_def CHALLENGES : ℕ := 256 ^ 32
-
 /-- Every challenge word. -/
-noncomputable def challengeWords : List ℕ :=
-  (List.range CHALLENGES).map fun n => if h : n < 256 ^ 32 then challengeWord (finFunctionFinEquiv.symm ⟨n, h⟩) else 0
+@[irreducible] noncomputable def challengeWords : List ℕ :=
+  (Finset.univ : Finset (Fin 32 → Fin 256)).toList.map challengeWord
 
 theorem mem_challengeWords (x : Fin 32 → Fin 256) : challengeWord x ∈ challengeWords := by
-  have lt : (finFunctionFinEquiv x).val < CHALLENGES := by rw [CHALLENGES_def]; exact (finFunctionFinEquiv x).isLt
-  refine List.mem_map.2 ⟨finFunctionFinEquiv x, List.mem_range.2 lt, ?_⟩
-  rw [dite_eq_left (finFunctionFinEquiv x).isLt, Fin.eta, Equiv.symm_apply_apply]
+  unfold challengeWords
+  exact List.mem_map_of_mem (by simp only [Finset.mem_toList, Finset.mem_univ])
 
 theorem challengeWords_length : challengeWords.length = 256 ^ 32 := by
-  rw [challengeWords, List.length_map, List.length_range, CHALLENGES_def]
+  unfold challengeWords
+  rw [List.length_map, Finset.length_toList, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]
 
 theorem of_mem_challengeWords {a : ℕ} (h : a ∈ challengeWords) : ∃ x, a = challengeWord x := by
-  obtain ⟨n, hn, rfl⟩ := List.mem_map.1 h
-  have hn : n < 256 ^ 32 := by have := List.mem_range.1 hn; rwa [CHALLENGES_def] at this
-  exact ⟨_, dite_eq_left hn⟩
+  unfold challengeWords at h
+  obtain ⟨x, -, rfl⟩ := List.mem_map.1 h
+  exact ⟨x, rfl⟩
 
 /-- The library's coins, in order: a challenge first, then each window's next challenge and its close. The challenge after
 the last window is read by nothing, so it is one word. -/
