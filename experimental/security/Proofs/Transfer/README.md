@@ -216,6 +216,20 @@ Suppose the prover supplies both $T$ and $U$ on the **same** family of inputs. W
 
 The lower bounds must hold above the same probability threshold. To prove the second row, replace the actual gates supplying $T$ by inputs. The remaining circuit still supplies $U$. Every gate counted in that second circuit is additional. This handles overlap exactly where it matters. If $U=T$, zero gates suffice in the second stage.
 
+**Exactly how loose is the sum of the losses?** Let $h(T)$ and $h(T,U)$ denote the least losses, and $h(U\mid T)$ the least loss for the second problem given $(X,T)$. Assume the pair is computable from $X$. Then
+
+$$
+h(U\mid T)\ \le\ h(T,U)\ \le\ h(T)+h(U\mid T).
+$$
+
+[`LimitedReuse.conditional`](Completion.lean) proves the lower inequality. To see what separates the two bounds, count new output functions. Each one is either new in $T$ or first appears in $U$ given $(X,T)$. So $k(T,U)=k(T)+k(U\mid T)$. Substituting $h=g-k$ gives
+
+$$
+h(T)+h(U\mid T)-h(T,U) = g(T)+g(U\mid T)-g(T,U).
+$$
+
+Thus the overestimate from adding the losses is **exactly the gate saving from joint computation**. In particular, if the first loss is zero then the second conditional loss gives the exact joint loss. If the second answer exposes a shortest completion of the first at the optimal budget, the joint loss falls to zero.
+
 For independently written declarations, [`LimitedReuse.parallel`](Completion.lean) also lets us add the two standalone **loss upper bounds**, provided $U$ is computable from $X$ on the full domain. Adding two standalone **work lower bounds** would count $T$ twice when $U=T$.
 
 ## What kind of transfer is available?

@@ -42,6 +42,31 @@ private theorem append_bits [Nonempty I] (bits : X ⟶[BitOp.eval,E,0,k] T) (U :
     X ⟶[BitOp.eval,E,0,k+r] Complexity.joint T U :=
   follow_bits bits (Complexity.raw BitOp.eval E _ U 0)
 
+/-- Giving the first checked answer as input can only reduce the
+    joint loss. The bound still applies to the whole second problem,
+    even when the implementation uses different intermediate wires. -/
+theorem LimitedReuse.conditional [Nonempty I] {K : Type} {U : W → K → Bool}
+    (reuse : LimitedReuse X (Complexity.joint T U) h)
+    (run : X ⟶[BitOp.eval,fun _ => True,g] Complexity.joint T U) :
+    LimitedReuse (Complexity.joint X T) U h := by
+  have right : Complexity.joint X T ⟶[BitOp.eval,fun _ => True,g] U := by
+    obtain ⟨C,c,f,p,ok⟩ := run
+    exact ⟨C,c,Sum.inl ∘ f,p ∘ Sum.inr,fun w hw => congrArg (· ∘ Sum.inr) (ok w hw)⟩
+  apply (limited_iff right).mpr
+  clear right
+  intro k bits
+  induction g using Nat.strongRecOn with
+  | ind g ih =>
+    obtain ⟨C,size,f,p,ok⟩ := run
+    have left (w) (hw : True) : trace C f X w ∘ (p ∘ Sum.inl) = T w :=
+      congrArg (· ∘ Sum.inl) (ok w hw)
+    by_cases lower : (used C (p ∘ Sum.inl)).length+k+h < g
+    · exact ih _ lower (reuse.price (g := g) ⟨C,size,f,p,ok⟩
+        (follow_bits (supply_zero left) bits))
+    obtain ⟨D,d,feed,out,eq⟩ := splice C f (p ∘ Sum.inl) X T _ left (p ∘ Sum.inr)
+    exact ⟨D,by omega,feed,out,fun w hw =>
+      (eq w hw).trans (congrArg (· ∘ Sum.inr) (ok w hw))⟩
+
 /-- Omission costs at most the number of new bits U contains beyond
     the inputs and retained answers. Duplicate coordinates cost nothing. -/
 theorem LimitedReuse.omit_bits [Nonempty I] {K : Type} {U : W → K → Bool}
