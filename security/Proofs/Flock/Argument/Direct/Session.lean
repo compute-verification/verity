@@ -191,6 +191,10 @@ theorem opens_fitted (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (sized : 
     simp [hs, saltCount]
     rfl
 
+/-- Rounds agree with themselves. -/
+theorem agrees_self {R : Array Round} : Replay.Agrees R R 0 := fun j hj _ =>
+  ⟨R[j], by simp [hj], rfl, rfl, rfl⟩
+
 end Common
 
 end FlockArgument.Direct

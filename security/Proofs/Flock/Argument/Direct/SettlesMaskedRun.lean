@@ -86,10 +86,6 @@ variable {st : _root_.Flock.Stmt} {tr : Trace} {ω : TapeZk} {d : ByteArray} {k 
   {ic : InnerCommit} {prior : Array (List F128)} {ws : List ℕ} {l l' : Array Hash.Msg} {p : Zk.ZkProof}
   {t' : Transcript}
 
-/-- Rounds agree with themselves. -/
-theorem agrees_self {R : Array Round} : Agrees R R 0 := fun j hj _ =>
-  ⟨R[j], by simp [hj], rfl, rfl, rfl⟩
-
 theorem std_sha512 : (Hashes.ofSha512 (Claims.hOf sha512) : Hashes V) = With.std := by
   rw [hOf_sha512]
 
