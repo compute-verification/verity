@@ -44,7 +44,7 @@ theorem earlier_table {p : Nat} (lists : Lists M H0 passes slots sts sd sl dg p)
       rw [(apart q q st st i' i lt lt hq hq ((beq_iff_eq.mp this).trans hz.symm)).2]
   simp only [hashOf,find,hsl,hdg]
 
-/-- **Every answer is the run's H** (what `answers_are_hashRun` leaves open). In the run `sts`, pass p's
+/-- **Every answer is the run's H**. In the run `sts`, pass p's
     device is `charged` of `st.dev`, with entries that list the earlier reads, whose seeds are apart.
     On an execution on which pass p's seeds are distinct, `st.dev` answered at earlier reads' seeds by
     the run's H makes no early call, and no later pass's read has a seed it called H at, every answer

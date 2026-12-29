@@ -66,6 +66,8 @@ Without either rule a stacker is accepted (`without_keys_expire`, `without_new_d
     collision of the commitment opened (`findPassBreak` at a pass, `findOpeningBreak` at two openings of a read,
     `same_data_or_collision`), as a `Common.Collision`. Nothing bounds κ yet for a concrete commitment.
     `headline_unbroken` is the count on the other executions, with no κ.
+- `headline_charged` (`Charged.lean`), the same COUNT for a device that also calls H at earlier passes' seeds: each such
+  call is charged as a load, and answered by the run's H (`charged_answers`).
 - COMPLETENESS (`complete`), ONE execution, every size: the honest prover, which loads each block
   it writes and answers each read from memory, is accepted by `passGraph` on every coin. Hypotheses:
   sizes (`Sizes`); the codec is a codec; the plan names written blocks (`Names`).
