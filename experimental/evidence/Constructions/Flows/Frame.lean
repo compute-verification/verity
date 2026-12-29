@@ -1,5 +1,4 @@
 import evidence.Constructions.Flows.Loops
-import evidence.Constructions.Flows.Talk
 
 /-! What a graph leaves alone. A graph whose outputs are its own wires is a
     fragment, followed by another with `Dataflow.pipe`. `source` reads off it
@@ -22,17 +21,12 @@ theorem Flow.frame {truth : Val ty → Option Bool} {p : Flow ty I O} {x : I →
   have left : ∀ {A B : Type} {o : Option (A ⊕ B)} {a : A}, o.bind Sum.getLeft? = some a → o = some (.inl a) := by
     intro A B o a h
     rcases o with _ | (_ | _) <;> simp_all [Sum.getLeft?]
-  have after : ∀ {ε α β : Type} {m : Except ε α} {f : α → Except ε β} {b : β}, m >>= f = .ok b → ∃ a, f a = .ok b := by
-    intro ε α β m f b h
-    cases m with
-    | error => cases h
-    | ok a => exact ⟨a,h⟩
   unfold Flow.eval at run
   induction p with
   | ret refs => cases run; cases kept; rfl
   | letMany h => exact h.elim
   | apply _ _ _ ih | cond _ _ _ _ _ _ ih | loop _ _ _ _ ih =>
-    obtain ⟨v,run⟩ := after run
+    obtain ⟨v,_,run⟩ := bind_eq_ok.mp run
     exact ih run (left kept)
 
 section Source

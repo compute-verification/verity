@@ -1,6 +1,5 @@
 import constructions.PoUB.Protocol
 import constructions.PoUB.Honest
-import constructions.PoUB.Run
 import constructions.PoUB.Sound
 import constructions.PoUB.Count
 import constructions.PoUB.Headline
@@ -56,6 +55,8 @@ Still the prover's choice:
   cheat's: `honest_none`, `cheat_collides`.
 * `point`. The headline with no hypothesis left, at the digit sampler (`digits_fair` proves `Fair`).
 
+* `satisfiable`, `point_satisfiable` (`Satisfiable.lean`): the hypotheses of `headline` and `point` hold together.
+
 Not established:
 * That the bytes of a unit crossed a particular interface, or that a particular device made the
   sketches: the check reads messages only.
@@ -69,7 +70,7 @@ First missing hypothesis: `Verity.PoUB.Requires` asks that the node's arrivals f
 no shorter summary does. It needs a certified record of the bytes that reached the node in each
 window, which this check does not read. No theorem of Verity reads this library yet.
 
-The deployed check (`security/Proofs/Constructions/PoUB`):
+The deployed check (`security/Proofs/Constructions/Poub`):
 * `refines_decoded`. ONE execution, no assumption: where it accepts, `accepts` accepts the decoded
   messages. `opens_checks`, `checks_opens`: its check of an opening is `Receipt.checks`, both ways.
 * `samplerFair`, `deployed_headline`: `Fair` proved for the deployed sampler, and the headline there

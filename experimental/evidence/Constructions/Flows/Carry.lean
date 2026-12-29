@@ -1,0 +1,145 @@
+import evidence.Constructions.Flows.Flow
+
+/-! Loops that thread a state. The deployed verifier writes them as `for`
+    over a range, Core as a loop whose bodies pass a carry on: both are the
+    fold of one step over the positions. -/
+set_option autoImplicit false
+namespace Verity.Local
+variable {m : Type → Type} [Monad m] [LawfulMonad m] {σ τ : Type}
+
+/-- The step at each position below n, in order. -/
+def steps (step : Nat → σ → m σ) (n : Nat) (s : σ) : m σ :=
+  (List.range' 0 n).foldlM (fun s i => step i s) s
+
+omit [LawfulMonad m] in
+theorem steps_succ (step : Nat → σ → m σ) (n : Nat) (s : σ) :
+    steps step (n+1) s = step 0 s >>= steps (fun i => step (i+1)) n := by
+  simp only [steps,List.range'_succ,List.foldlM_cons,List.range'_succ_left,List.foldlM_map]
+  rfl
+
+/-- A `for` over a range that never leaves early is the fold of its body. -/
+theorem forIn_steps (n : Nat) (s : σ) (body : Nat → σ → m (ForInStep σ)) (step : Nat → σ → m σ)
+    (each : ∀ i s, body i s = ForInStep.yield <$> step i s) :
+    forIn [0:n] s body = steps step n s := by
+  have : body = fun i s => ForInStep.yield <$> step i s := by funext i s; exact each i s
+  rw [this,Std.Legacy.Range.forIn_eq_forIn_range',steps]
+  simp
+
+omit [LawfulMonad m] in
+/-- A fold in a state monad folds the pair of its state and the monad's. -/
+theorem steps_run (step : Nat → σ → StateT τ m σ) (n : Nat) (s : σ) (t : τ) :
+    (steps step n s).run t = steps (fun i (p : σ × τ) => (step i p.1).run p.2) n (s,t) := by
+  unfold steps
+  induction List.range' 0 n generalizing s t with
+  | nil => rfl
+  | cons i l ih =>
+    simp only [List.foldlM_cons,StateT.run_bind]
+    exact bind_congr fun p => ih p.1 p.2
+
+/-- A fold whose states correspond under `f` step by step. -/
+theorem steps_map {ρ : Type} (f : σ → ρ) (n : Nat) (s : σ) (g : Nat → σ → m σ) (h : Nat → ρ → m ρ)
+    (same : ∀ i s, h i (f s) = f <$> g i s) : steps h n (f s) = f <$> steps g n s := by
+  unfold steps
+  induction List.range' 0 n generalizing s with
+  | nil => simp
+  | cons i l ih =>
+    simp only [List.foldlM_cons,same,map_eq_pure_bind,bind_assoc,pure_bind]
+    exact bind_congr fun s => by rw [ih s,map_eq_pure_bind]
+
+/-- An array's items by their places. -/
+theorem places {α : Type} [Inhabited α] (xs : Array α) : xs.toList = (List.range' 0 xs.size).map fun i => xs[i]! :=
+  List.ext_getElem (by simp) fun i _ below => by simp at below; simp [below]
+
+/-- A `for` over an array's items is the fold over their places. -/
+theorem forIn_places {α : Type} [Inhabited α] (xs : Array α) (s : σ)
+    (body : α → σ → m (ForInStep σ)) (step : α → σ → m σ) (each : ∀ a s, body a s = ForInStep.yield <$> step a s) :
+    forIn xs s body = steps (fun i => step xs[i]!) xs.size s := by
+  rw [show body = _ from funext fun a => funext (each a),← Array.forIn_toList,List.forIn_yield_eq_foldlM,places,List.foldlM_map]
+  simp [steps]
+
+/-- A `for` whose state keeps, beside that of a fold, what the position fixes. -/
+theorem forIn_follow {ρ : Type} (f : Nat → σ → ρ) (n : Nat) (s : σ) (body : Nat → ρ → m (ForInStep ρ))
+    (step : Nat → σ → m σ)
+    (each : ∀ i s, i < n → body i (f i s) = (fun s => ForInStep.yield (f (i+1) s)) <$> step i s) :
+    forIn [0:n] (f 0 s) body = f n <$> steps step n s := by
+  rw [Std.Legacy.Range.forIn_eq_forIn_range']
+  simp only [Std.Legacy.Range.size,Nat.sub_zero,Nat.add_sub_cancel,Nat.div_one]
+  induction n generalizing f s body step with
+  | zero => simp [steps]
+  | succ n ih =>
+    rw [List.range'_succ,List.forIn_cons,each 0 s (by omega),steps_succ]
+    simp only [map_eq_pure_bind,bind_assoc,pure_bind]
+    refine bind_congr fun s => ?_
+    rw [List.range'_succ_left,List.forIn_map]
+    simpa using ih (fun i => f (i+1)) s (fun i => body (i+1)) (fun i => step (i+1)) fun i s h => each (i+1) s (by omega)
+
+/-- A fold of pure steps is a value. -/
+theorem steps_pure (g : Nat → σ → σ) (n : Nat) (s : σ) :
+    steps (m := m) (fun i s => pure (g i s)) n s = pure ((List.range' 0 n).foldl (fun s i => g i s) s) := by
+  simp [steps]
+
+variable {S X V : Type}
+
+/-- Core's loop with a carry and no item results is the fold of its body,
+    when `wires` lays the state out on the carry's wires. -/
+theorem iterate_steps (wires : σ → S → V) (n : Nat) (step : Nat → σ → m σ)
+    (body : Fin n → (S ⊕ X → V) → m (S ⊕ Empty → V)) (x : Dataflow.Batch S n X → V) (s : σ)
+    (start : x ∘ Sum.inl = wires s)
+    (each : ∀ i s, body i (Sum.elim (wires s) fun a => x (.inr (i,a))) =
+      (fun s => Sum.elim (wires s) Empty.elim) <$> step i.val s) :
+    Dataflow.iterateM body x = (fun s => Sum.elim (wires s) fun z => z.2.elim) <$> steps step n s := by
+  induction n generalizing step s with
+  | zero =>
+    simp only [Dataflow.iterateM,steps,List.range'_zero,List.foldlM_nil,map_pure,← start]
+    exact congrArg pure (funext fun | .inl _ => rfl | .inr z => z.2.elim)
+  | succ n ih =>
+    have first : (Sum.elim (fun s => x (.inl s)) fun a => x (.inr (0,a))) =
+        Sum.elim (wires s) fun a => x (.inr (0,a)) := by rw [← start]; rfl
+    simp only [Dataflow.iterateM,first,each,steps_succ,Fin.val_zero,map_eq_pure_bind,bind_assoc,pure_bind,Sum.elim_inl]
+    refine bind_congr fun s' => ?_
+    rw [ih (fun i => step (i+1)) (fun i => body i.succ) _ s' rfl fun i s => each i.succ s]
+    simp only [map_eq_pure_bind,bind_assoc,pure_bind]
+    exact bind_congr fun e => congrArg pure (funext fun | .inl _ => rfl | .inr z => z.2.elim)
+
+section Rounds
+variable {K : Type} {ty : K → Type} {I J O : Type}
+
+/-- Run one indexed body n times over a carry S, whose wires in scope are
+    `carry` and which the rest reads back through `back`. A body reads the
+    carry and any wire in scope. -/
+def Flow.rounds [DecidableEq I] {n : Nat} (body : Fin n → Flow ty J S) (reads : J → S ⊕ I) (carry : S → I)
+    (back : I → Option S) (rest : Flow ty I O) : Flow ty I O :=
+  Flow.loop (S := S) (X := I) (Y := Empty)
+    (fun i => ((body i).rewire reads).pipe (.ret (Sum.elim id Empty.elim)))
+    (Sum.elim carry Prod.snd) (fun i => (back i).map Sum.inl) rest
+
+theorem Flow.eval_rounds [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool) (wires : σ → S → Val ty)
+    (step : Nat → σ → Except String σ) (body : Fin n → Flow ty J S) (reads : J → S ⊕ I) (carry : S → I)
+    (back : I → Option S) (rest : Flow ty I O) (x : I → Val ty) (s : σ) (start : x ∘ carry = wires s)
+    (each : ∀ i s, Flow.eval truth (body i) (Sum.elim (wires s) x ∘ reads) = wires <$> step i.val s) :
+    Flow.eval truth (Flow.rounds body reads carry back rest) x =
+      steps step n s >>= fun s => Flow.eval truth rest fun i => match back i with
+        | some c => wires s c
+        | none => x i := by
+  unfold Flow.rounds
+  rw [Flow.eval_loop,iterate_steps wires n step _ _ s start]
+  · simp only [map_eq_pure_bind,bind_assoc,pure_bind]
+    refine bind_congr fun s => congrArg _ (funext fun i => ?_)
+    cases back i <;> rfl
+  · intro i s
+    have h := each i s
+    simp only [Flow.eval] at h ⊢
+    rw [Dataflow.foldM_pipe,Dataflow.foldM_rewire]
+    have e : (Sum.elim (wires s) fun a => (x ∘ Sum.elim carry Prod.snd) (Sum.inr (i,a))) ∘ reads =
+        Sum.elim (wires s) x ∘ reads := rfl
+    rw [e,h]
+    simp only [map_eq_pure_bind,bind_assoc,pure_bind]
+    refine bind_congr fun s => congrArg pure ?_
+    funext c
+    cases c with
+    | inl c => rfl
+    | inr c => exact c.elim
+
+end Rounds
+
+end Verity.Local

@@ -1,4 +1,5 @@
-import constructions.Flock.Verifier.Runs
+import evidence.Constructions.Flows.Runs
+import evidence.Constructions.Flows.Talk
 
 /-! Loops over named wires: a body that reads the wires it is run among, a
     fold on one wire, and a body repeated as often as a wire says. Core fixes
@@ -8,6 +9,11 @@ import constructions.Flock.Verifier.Runs
 set_option autoImplicit false
 namespace Verity.Local
 variable {K : Type} {ty : K → Type} {I O S : Type}
+
+/-- Where a graph's results go: the result that lands on a wire, if one of them does. -/
+def home {S I : Type} [DecidableEq I] (lands : S → I) : List S → I → Option S
+  | [], _ => none
+  | s :: rest, i => if i = lands s then some s else home lands rest i
 
 /-- Where a loop's body reads: the carry on the wires it leaves on, and any other wire in scope. -/
 def fed (leaves : I → Option S) (i : I) : S ⊕ I := match leaves i with
@@ -24,33 +30,24 @@ def surplus (step : Nat → σ → m σ) (usual n : Nat) (s : σ) : m σ :=
 /-- n steps are a fixed number of guarded ones, then the surplus. -/
 theorem steps_upTo (step : Nat → σ → m σ) (usual n : Nat) (s : σ) :
     steps step n s = steps (fun i s => if i < n then step i s else pure s) usual s >>= surplus step usual n := by
-  unfold steps surplus
-  have low : ∀ (l : List Nat) (s : σ), (∀ i ∈ l, i < n) → l.foldlM (fun s i => if i < n then step i s else pure s) s =
-      l.foldlM (fun s i => step i s) s := by
-    intro l
-    induction l with
-    | nil => intro s _; rfl
-    | cons i l ih =>
-      intro s h
-      simp only [List.foldlM_cons,h i (by simp),↓reduceIte]
-      exact bind_congr fun s => ih s fun i mem => h i (by simp [mem])
-  have high : ∀ (l : List Nat) (s : σ), (∀ i ∈ l, n ≤ i) →
-      l.foldlM (fun s i => if i < n then step i s else pure s) s = pure s := by
-    intro l
-    induction l with
-    | nil => intro s _; rfl
-    | cons i l ih =>
-      intro s h
-      rw [List.foldlM_cons,ite_eq_right (Nat.not_lt.mpr (h i (by simp))),pure_bind]
-      exact ih s fun i mem => h i (by simp [mem])
   have parts : ∀ a b, List.range' 0 (a + b) = List.range' 0 a ++ List.range' a b := fun a b => by
     simpa using (List.range'_append_1 (s := 0) (m := a) (n := b)).symm
-  by_cases le : usual ≤ n
-  · rw [low _ s fun i h => by have := List.mem_range'_1.mp h; omega,← List.foldlM_append,← parts,Nat.add_sub_cancel' le]
-  · have le : n ≤ usual := by omega
-    rw [← Nat.add_sub_cancel' le,parts,List.foldlM_append,low _ s fun i h => by have := List.mem_range'_1.mp h; omega,
-      Nat.sub_eq_zero_of_le (Nat.le_add_right ..),funext fun s => high _ s fun i h => (List.mem_range'_1.mp h).1]
-    simp
+  have kept : (List.range' 0 usual).filter (· < n) = List.range' 0 (min usual n) := by
+    induction usual with
+    | zero => simp
+    | succ k ih =>
+      rw [parts,List.filter_append,ih]
+      by_cases h : k < n
+      · simp [h,parts,Nat.min_eq_left (Nat.le_of_lt h),Nat.min_eq_left (Nat.succ_le_of_lt h)]
+      · simp [h,Nat.min_eq_right (show n ≤ k + 1 by omega),Nat.min_eq_right (Nat.not_lt.mp h)]
+  have guarded := List.foldlM_filter (m := m) (p := (decide <| · < n)) (g := fun s i => step i s) (l := List.range' 0 usual) (init := s)
+  simp only [decide_eq_true_eq] at guarded
+  unfold steps surplus
+  rw [← guarded,kept,← List.foldlM_append]
+  congr 1
+  rcases Nat.le_total usual n with le | le
+  · rw [Nat.min_eq_left le,← parts,Nat.add_sub_cancel' le]
+  · simp [Nat.min_eq_right le,Nat.sub_eq_zero_of_le le]
 
 /-- A `for` over an array's items, whose state is laid out from a fold's
     over their places, then the rest. -/
@@ -58,28 +55,11 @@ theorem forIn_places_follow {α ρ β : Type} [Inhabited α] (f : σ → ρ) (xs
     {body : α → ρ → m (ForInStep ρ)} (step : Nat → σ → m σ) {K : ρ → m β} {r : ρ} (start : r = f s)
     (each : ∀ k s, k < xs.size → body xs[k]! (f s) = (fun s => ForInStep.yield (f s)) <$> step k s) :
     (forIn xs r body >>= K) = steps step xs.size s >>= fun s => K (f s) := by
-  suffices h : forIn xs (f s) body = forIn [0:xs.size] (f s) fun k => body xs[k]! by
-    rw [start,h,forIn_follow (fun _ => f) xs.size s (fun k => body xs[k]!) step each]
-    simp only [map_eq_pure_bind,bind_assoc,pure_bind]
-  rw [Std.Legacy.Range.forIn_eq_forIn_range',← Array.forIn_toList]
-  simp only [Std.Legacy.Range.size,Nat.sub_zero,Nat.add_sub_cancel,Nat.div_one]
-  suffices ∀ (l : List α) (k : Nat) (r : ρ), xs.toList.drop k = l →
-      forIn l r body = forIn (List.range' k l.length) r fun k => body xs[k]! by simpa using this xs.toList 0 (f s) rfl
-  intro l
-  induction l with
-  | nil => intro k r _; rfl
-  | cons a l ih =>
-    intro k r h
-    have here : xs[k]! = a := by
-      have := congrArg List.head? h
-      simp only [List.head?_drop,List.head?_cons,Array.getElem?_toList] at this
-      simp [getElem!_def,this]
-    have next : xs.toList.drop (k+1) = l := by rw [← List.drop_drop,h]; rfl
-    simp only [List.length_cons,List.range'_succ,List.forIn_cons,here]
-    refine bind_congr fun r => ?_
-    cases r with
-    | done => rfl
-    | yield r => exact ih (k+1) r next
+  have h : forIn xs (f s) body = forIn [0:xs.size] (f s) fun k => body xs[k]! := by
+    rw [← Array.forIn_toList,places,List.forIn_map]
+    simp
+  rw [start,h,forIn_follow (fun _ => f) xs.size s (fun k => body xs[k]!) step each]
+  simp only [map_eq_pure_bind,bind_assoc,pure_bind]
 
 /-- Items that are values from their places are an array of values. -/
 theorem mapM_range {α : Type} (n : Nat) (f : Nat → m α) (g : Nat → α) (each : ∀ i, i < n → f i = pure (g i)) :
@@ -99,24 +79,15 @@ theorem mapM_range {α : Type} (n : Nat) (f : Nat → m α) (g : Nat → α) (ea
 /-- Items that may refuse, at a state: they leave it as it was. -/
 theorem mapM_lift {α β C : Type} (f : α → Except String β) (xs : Array α) (c : C) :
     (xs.mapM fun a => (liftM (f a) : StateT C (Except String) β)).run c = xs.mapM f >>= fun ys => pure (ys,c) := by
-  rw [Array.mapM_eq_mapM_toList,Array.mapM_eq_mapM_toList]
-  have each : ∀ l : List α, (l.mapM fun a => (liftM (f a) : StateT C (Except String) β)).run c =
-      l.mapM f >>= fun ys => pure (ys,c) := by
-    intro l
-    induction l with
-    | nil => rfl
-    | cons a l ih =>
-      rw [List.mapM_cons,List.mapM_cons]
-      cases h : f a with
-      | error => rfl
-      | ok b =>
-        change ((l.mapM fun a => (liftM (f a) : StateT C (Except String) β)) >>= fun bs => pure (b :: bs)).run c = _
-        rw [StateT.run_bind,ih]
-        change _ = (l.mapM f >>= fun bs => pure (b :: bs)) >>= _
-        simp only [bind_assoc,pure_bind]
-        rfl
-  simp only [map_eq_pure_bind,StateT.run_bind,each,bind_assoc,pure_bind]
-  rfl
+  rw [Array.mapM_eq_foldlM,Array.mapM_eq_foldlM,← Array.foldlM_toList,← Array.foldlM_toList]
+  generalize (#[] : Array β) = ys
+  induction xs.toList generalizing ys with
+  | nil => rfl
+  | cons a l ih =>
+    simp only [List.foldlM_cons,StateT.run_bind,map_eq_pure_bind,bind_assoc,pure_bind]
+    cases f a with
+    | error => rfl
+    | ok b => exact ih _
 end Bounded
 
 variable [DecidableEq I]
@@ -157,10 +128,16 @@ theorem Flow.idle_eval (truth : Val ty → Option Bool) (s : ty k) (n : Nat) (x 
     evaluate [idle,hx]
     exact ih _ (by simp [bound])
 
+/-- Count a graph's steps, and that its conditionals are even, from the definitions it is made of. -/
+macro "counts" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
+  `(tactic| (simp only [Flow.bind2,Flow.fold,work_bind,work_ret,work_sub,work_rounds,work_choose,work_loop,work_item,
+    implies_true,and_self,and_true,true_and,Nat.max_self,Nat.add_zero,work_same _ _ fun _ => rfl,$args,*] <;>
+    try omega))
+
 theorem Flow.idle_work (n : Nat) : workOf (Flow.idle (ty := ty) k w n) = n ∧ Even (Flow.idle (ty := ty) k w n) := by
   induction n with
   | zero => exact ⟨rfl,trivial⟩
-  | succ n ih => exact ⟨by rw [idle,work_bind,ih.1,Nat.add_comm],by rw [idle,even_bind]; exact ih.2⟩
+  | succ n ih => counts [idle,ih]
 
 /-- Repeat a body on wire w as often as wire `count` says: `usual` bodies,
     body i under the test `more i` on wire `test`, then `last`, which takes
@@ -207,15 +184,10 @@ theorem Flow.eval_loopUpTo (truth : Val ty → Option Bool) (test count : I) (ap
       rfl
 
 theorem Flow.loopUpTo_work (test count : I) (more : Nat → Step ty 1) (usual : Nat) {a : Nat} (last : Step ty a)
-    (reads : Vector I a) (body : Nat → Flow ty I Unit) (rest : Flow ty I O) (even : ∀ i, Even (body i)) :
+    (reads : Vector I a) (body : Nat → Flow ty I Unit) (rest : Flow ty I O) :
     workOf (Flow.loopUpTo k w test count more usual last reads body rest) =
         1 + ((List.finRange usual).map fun i => workOf (body i.val) + 1).sum + workOf rest ∧
-      (Even (Flow.loopUpTo k w test count more usual last reads body rest) ↔ Even rest) := by
-  constructor
-  · simp only [Flow.loopUpTo,Flow.fold,work_rounds,work_bind,work_choose,work_ret,(Flow.idle_work k w _).1,Nat.max_self,
-      Nat.add_zero,Nat.add_comm 1]
-    omega
-  · simp only [Flow.loopUpTo,Flow.fold,even_rounds,even_bind,even_choose,even_ret,Flow.idle_work,even,implies_true,and_self,
-      true_and]
+      (Even (Flow.loopUpTo k w test count more usual last reads body rest) ↔ (∀ i : Fin usual, Even (body i.val)) ∧ Even rest) := by
+  counts [Flow.loopUpTo,Flow.idle_work,Nat.add_comm 1]
 
 end Verity.Local

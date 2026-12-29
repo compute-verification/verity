@@ -194,12 +194,15 @@ theorem message_ok {I s g : ByteArray} {l : String} {d : Direction} {w : Int} {b
     · rename_i h; exact h hI
     · cases hx
 
+theorem key_exists : ∃ I seed k, Lms.key Lms.deployed I seed = .ok k :=
+  ⟨_, .empty, Properties.CertifierDevice.Proofs.Lms.key_ok _ (rfl : (⟨Array.replicate 16 0⟩ : ByteArray).size = 16) .empty⟩
+
 /-- **The key signs any 64-byte digest** for any link and window, at any leaf. -/
-theorem authentic_exists {k : Lms.PrivateKey} {seed : ByteArray} {q : ℕ} (hk : Lms.key Lms.deployed k.I seed = .ok k)
+theorem authentic_exists {k : Lms.PrivateKey} {I seed : ByteArray} {q : ℕ} (hk : Lms.key Lms.deployed I seed = .ok k)
     (hq : q < 2 ^ 20) (lms : p.lms = Lms.deployed) (key : p.key = k.publicKey) (session : p.session.size = 32) {w : ℕ}
     (hw : w < 2 ^ 64) (d : Direction) (l : String) {g : ByteArray} (hg : g.size = 64) :
     ∃ sig, Authentic (wire p) ⟨k.I, l, d, w, g, sig⟩ := by
-  obtain ⟨-, -, -, hI, -⟩ := Properties.CertifierDevice.Proofs.Lms.key_spec hk
+  obtain ⟨-, rfl, -, hI, -⟩ := Properties.CertifierDevice.Proofs.Lms.key_spec hk
   have hid : p.key.extract 0 16 = k.I := by
     rw [key, Lms.PrivateKey.publicKey]; exact ByteArray.extract_append_eq_left hI.symm
   obtain ⟨_, hb⟩ := uBE_window hw
@@ -211,7 +214,7 @@ theorem authentic_exists {k : Lms.PrivateKey} {seed : ByteArray} {q : ℕ} (hk :
     by rw [show (wire p).lms = Lms.deployed from lms, show (wire p).key = k.publicKey from key]; exact hv⟩
 
 /-- **The key can sign any grid that has a head**: what `rows_complete` asks of a record exists. -/
-theorem signed_exists {k : Lms.PrivateKey} {seed : ByteArray} {q : ℕ} (hk : Lms.key Lms.deployed k.I seed = .ok k)
+theorem signed_exists {k : Lms.PrivateKey} {I seed : ByteArray} {q : ℕ} (hk : Lms.key Lms.deployed I seed = .ok k)
     (hq : q < 2 ^ 20) (lms : p.lms = Lms.deployed) (key : p.key = k.publicKey) (session : p.session.size = 32) {w : ℕ}
     (hw : w < 2 ^ 64) {d : Direction} {l : String} {g : NetworkVerifier.Check.Grid} {grid : RawGrid}
     (head : (recordHead l d w grid none g p.digest true >>= RecordHead.digest).toOption.isSome = true) (salt : ByteArray) :
@@ -291,10 +294,7 @@ open Runs
 theorem two_runs : ∃ key, ∀ b : Bool, ∃ c, ∃ D : RowsAttester (params key),
     (∃ pub prof, rowsCheck (params key) c () = .accept pub prof) ∧ D.Honest ∧ D.Unforged (certifiedOf c) ∧
       D.seen = seenOf key b.toUInt8 := by
-  have hI : (⟨Array.replicate 16 0⟩ : ByteArray).size = 16 := rfl
-  obtain ⟨k, hk⟩ := Properties.CertifierDevice.Proofs.Lms.key_ok Lms.deployed hI .empty
-  obtain ⟨-, hkI, -⟩ := Properties.CertifierDevice.Proofs.Lms.key_spec hk
-  rw [← hkI] at hk
+  obtain ⟨_, _, k, hk⟩ := key_exists
   refine ⟨k.publicKey, fun b => ?_⟩
   obtain ⟨h0, h1, h2⟩ := heads b
   obtain ⟨r0, s0⟩ := signed_exists (p := params k.publicKey) (q := 0) hk (by decide) rfl rfl rfl (by decide : 0 < 2 ^ 64) h0 dig

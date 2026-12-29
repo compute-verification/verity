@@ -68,15 +68,8 @@ theorem accepted_run {K : Reader S} {p : Params S} {attester prover v : Party} {
   clear ran r0 r1 r2 r3 r4
   simp +decide [List.ofFn_succ, Vector.get] at h0 h1 h2 h3 h4 yes
   subst yes
-  rcases m0 with _ | report
-  · simp [Execution.answer] at h4
-  rcases m1 with _ | decl
-  · simp [Execution.answer] at h4
-  rcases m3 with _ | ans
-  · simp [Execution.answer] at h4
-  rcases m2 with _ | coins
-  · simp [Execution.answer] at h3
-  simp [Execution.answer, hvb, Action.test, Action.respond, PrivateInput.respond, pure] at h4
+  rcases m0 with _ | report <;> rcases m1 with _ | decl <;> rcases m3 with _ | ans <;> rcases m2 with _ | coins <;>
+    simp [Execution.answer, hvb, Action.test, Action.respond, PrivateInput.respond, pure] at h3 h4
   refine ⟨report, decl, coins, ans, i, j, k, l, m, ?_, ?_⟩
   · simp +decide [deliveries, List.ofFn_succ, Vector.get, Action.source, Action.reply, Action.challenge,
       Action.ofFn, Action.test]
@@ -259,25 +252,10 @@ theorem Rows.accepts_holds (D : Attester S) {p : Params S} {e : Entry S} {w : Na
       exact .inr ⟨rows, mem, root, ok.2⟩
   · exact .inl (D.findBreak_isSome ok.1 signed)
 
-theorem windowsFrom_at {p : Params S} (regs : List S.Reg) : ∀ (w : Nat) (xs : List (ExecutionPhase S)) (as : List (Answer S)),
-    windowsFrom p w regs xs as = true → ∀ (i : Nat) (reg : S.Reg), regs[i]? = some reg →
-      ∃ x a, xs[i]? = some x ∧ as[i]? = some a ∧ window p (w + i) reg x a = true := by
-  induction regs with
-  | nil => intro _ _ _ _ i reg at_; simp at at_
-  | cons r regs ih =>
-    intro w xs as ok i reg at_
-    rcases xs with _ | ⟨x, xs⟩
-    · simp [windowsFrom] at ok
-    rcases as with _ | ⟨a, as⟩
-    · simp [windowsFrom] at ok
-    simp only [windowsFrom, Bool.and_eq_true] at ok
-    cases i with
-    | zero =>
-      obtain rfl : r = reg := by simpa using at_
-      exact ⟨x, a, rfl, rfl, ok.1⟩
-    | succ i =>
-      obtain ⟨x', a', hx, ha, hw⟩ := ih (w + 1) xs as ok.2 i reg (by simpa using at_)
-      exact ⟨x', a', by simpa using hx, by simpa using ha, by rw [show w + (i + 1) = w + 1 + i by omega]; exact hw⟩
+theorem windowsFrom_at {p : Params S} (regs : List S.Reg) (w : Nat) (xs : List (ExecutionPhase S)) (as : List (Answer S))
+    (ok : windowsFrom p w regs xs as = true) (i : Nat) (reg : S.Reg) (at_ : regs[i]? = some reg) :
+    ∃ x a, xs[i]? = some x ∧ as[i]? = some a ∧ window p (w + i) reg x a = true := by
+  induction regs generalizing w xs as i <;> cases xs <;> cases as <;> cases i <;> grind [windowsFrom]
 
 /-- **What an accepted period holds of each window's traffic.** For the window's registration: the
     window picks an entry, the report has rows for ingress and for egress, and for each the attester

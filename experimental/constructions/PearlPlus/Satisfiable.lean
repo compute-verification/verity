@@ -94,9 +94,6 @@ theorem run : verdict (scheme 44) 32 220 σ d (word 32 7) (word 220 (5 ^ 90)) = 
     dec_enc (by decide) (by decide +kernel)]
   decide +kernel
 
-/-- The run's 44 draws fall on every tile of the four. -/
-theorem drawn : ∀ u < 4, u ∈ picks (scheme 44) (work.ticket (scheme 44) salt) (5 ^ 90) := by decide +kernel
-
 end Uniform
 
 set_option exponentiation.threshold 300 in
@@ -127,11 +124,9 @@ theorem sample_not_uniform (S : Scheme) (t : Nat) (pos : 0 < t) (sources : List 
   have hit : 0 < hits sources (fun c2 => S.sample (unword c2) [] (sources.length + 1) =
       S.sample (unword c) [] (sources.length + 1)) :=
     List.countP_pos_iff.mpr ⟨c, mem, by simp⟩
-  have once : hits (seqs (List.range (sources.length + 1)) t) (fun s => s = S.sample (unword c) [] (sources.length + 1)) ≤ 1 := by
-    unfold hits
-    rw [List.countP_eq_length_filter]
-    exact List.Nodup.length_le_of_subset ((nodup_seqs List.nodup_range t).sublist List.filter_sublist) (l₂ := [S.sample (unword c) [] (sources.length + 1)])
-      fun s m => by simpa using (List.mem_filter.mp m).2
+  have once : hits (seqs (List.range (sources.length + 1)) t) (fun s => s = S.sample (unword c) [] (sources.length + 1)) ≤ 1 :=
+    Nat.le_trans (Nat.le_of_eq (hits.count _ _ fun s => by simp))
+      (count_mem_le _ (nodup_seqs List.nodup_range t) [S.sample (unword c) [] (sources.length + 1)])
   have wide : sources.length + 1 ≤ (sources.length + 1) ^ t := Nat.le_self_pow (Nat.ne_of_gt pos) _
   have low := Nat.le_mul_of_pos_left ((sources.length + 1) ^ t) hit
   have high := Nat.mul_le_mul_right sources.length once

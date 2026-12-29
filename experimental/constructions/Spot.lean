@@ -38,6 +38,7 @@ there. The prover must make every selected block explained while some incorrect 
 Counted over: every sequence of challenges, one from each stage's set, under every trial (the base coins of every
 session and an extractor's seed), each point once.
 
+* `spot_core`. Core's `Rounds.spot` IS `spot` at its two stages (`coreStages`), by definition.
 * `stage_calls`. ONE execution, no assumption: an accepted replay of `spot` calls the base argument on exactly
   `select (d :: ms)`, on the rest of the transcript. It joins the selection to the run, and not `table`.
 * `forced`. ONE execution, no assumption: a selected incorrect block has an incorrect child (Core's
@@ -71,10 +72,11 @@ any bound when the incorrect blocks are not harmful.
 
 ## (iii) How Verity uses it
 
-Flock is the base argument in `security/Proofs/Constructions/Flock/Spot/`: `spot_flock` (any stages, any prover) bounds
+Flock is the base argument in `security/Proofs/Flock/Argument/Spot/`: `spot_flock` (any stages, any prover) bounds
 `lost` by Flock's knowledge count over every selected block; `spot_flock_registered` is its value at Core's two
 stages and a registered table of sixteen blocks of two; `spot_flock_pair` at `Tree.pair`'s three stages, two leaves
-a run. Core's two-stage statements are values word for word (`Core.lean`, `Calls.lean`).
+a run. Core's two-stage statements are values word for word (`two_stage_extracted`,
+`two_stage_sound`, `Core.lean`; `spot_calls`, `Calls.lean`).
 
 Parameter point: sixteen blocks of two, m = 25 (`rate_registered_25`): accepted ≤ 31/32 + knowledge25 κ b + β/runs
 of the runs, with `twofold` zero, under finders below `κ` at each session prover.

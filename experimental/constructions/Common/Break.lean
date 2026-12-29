@@ -18,8 +18,7 @@ finder succeeds.
   `Collision.between`, the finder at two openings, which every finder of two openings is an instance of. A
   hash is the commitment whose opening is its equation (`Hash`, `HashCollision`, `HashCollision.mk`;
   `HashCollision.find`, the finder over two sequences of inputs). On `Commit.lean`'s interface: a collision of a
-  `Positional` commitment is one root, one position, two values and their paths (`Positional.Collision`),
-  and a forgery of a `Signature` is one that verifies on what was not signed (`Signature.Forgery`).
+  `Positional` commitment is one root, one position, two values and their paths (`Opened`).
   The proposed `Collision (hash : α → β)` is the special case; the opening form is taken because most
   constructions commit by a scheme's opening check (a Merkle path), with no function from an opening
   to its commitment to collide. `Forgery verify signed`: a signature that verifies under a key, on a
@@ -28,10 +27,8 @@ finder succeeds.
   or none. A finder over pairs of runs is a finder whose runs are pairs. `Finder.map` composes a
   reduction (a Merkle collision to a hash collision).
 * ONE execution: an "or a break" theorem returns `f w = some b`, never `∃ b`.
-* COUNT, `Finder.count`: if every accepted run with `bad` makes the finder return some break,
-  `hits runs (accepted ∧ bad) ≤ hits runs f.Finds`. `Finder.count_le`: with the finder's success at
-  most κ, so is `accepted ∧ bad`. `Finder.charge`: a headline that counted the runs with no break
-  gains κ as its error term, named "break returned; bounded by the finder's success κ".
+* COUNT, `Finder.charge`: a headline that counted the runs with no break gains κ as its error term, named "break
+  returned; bounded by the finder's success κ".
 * The finder's success κ is the deployed tree's: `Proofs.Constructions.Finder` makes a finder whose
   breaks are collisions of SHA-512 a `Claims.Finder` and its count `F.Pr H`, the quantity Flock's
   `FindersBelow` bounds.
@@ -173,31 +170,8 @@ theorem Collision.not_binding {C V P : Type} {opens : C → V → P → Prop} (c
 abbrev Opened {D V P : Type} (opens : D → Nat → Nat → V → P → Bool) :=
   Collision fun (x : D × Nat × Nat) v p => opens x.1 x.2.1 x.2.2 v p = true
 
-/-- A collision of one `Positional` commitment. -/
-abbrev Positional.Collision {V P : Type} (pc : Positional V P) := Common.Opened fun (_ : Unit) => pc.opens
-
-/-- **A forgery of a `Signature`**: it verifies on a message the key's signer did not sign. -/
-abbrev Signature.Forgery {K M S : Type} (sg : Signature K M S) (signed : K → M → Prop) :=
-  Common.Forgery (fun k m s => sg.verify k m s = true) signed
-
 section Count
 variable {Run B : Type}
-
-/-- **The bad accepted runs are at most the runs on which the finder succeeds.** COUNT over `runs`. If
-    every accepted run with `bad` makes the finder return a break, then `accepted ∧ bad` holds on at
-    most as many runs as the finder succeeds on. No assumption. -/
-theorem Finder.count (f : Finder Run B) (runs : List Run) (accepted bad : Run → Prop)
-    (returns : ∀ w ∈ runs, accepted w → bad w → f.Finds w) :
-    hits runs (fun w => accepted w ∧ bad w) ≤ hits runs f.Finds := by
-  rw [hits.restrict runs (fun w => accepted w ∧ bad w)]
-  exact hits.mono runs fun w ⟨mem, yes, b⟩ => returns w mem yes b
-
-/-- **With a number**: if the finder succeeds on at most κ of the runs, so does `accepted ∧ bad`.
-    COUNT; break returned, bounded by the finder's success κ. -/
-theorem Finder.count_le (f : Finder Run B) (runs : List Run) (accepted bad : Run → Prop) {κ : Nat}
-    (returns : ∀ w ∈ runs, accepted w → bad w → f.Finds w) (succeeds : hits runs f.Finds ≤ κ) :
-    hits runs (fun w => accepted w ∧ bad w) ≤ κ :=
-  Nat.le_trans (f.count runs accepted bad returns) succeeds
 
 /-- **A count that excludes a break gains the finder's κ as its error term.** COUNT. Whatever bounds the
     runs of `event` on which the finder returns nothing bounds every run of `event`, plus the runs on
@@ -207,13 +181,6 @@ theorem Finder.charge (f : Finder Run B) (runs : List Run) (event : Run → Prop
     hits runs event ≤ k + κ :=
   Nat.le_trans (hits.split runs (b := fun w => event w ∧ ¬f.Finds w) (c := f.Finds)
     fun w yes => (Classical.em (f.Finds w)).elim .inr fun no => .inl ⟨yes, no⟩) (Nat.add_le_add clean succeeds)
-
-/-- A finder through a reduction succeeds at most as often as the finder it reduces. COUNT. -/
-theorem Finder.map_le {B' : Type} (f : Finder Run B) (reduce : B → Option B') (runs : List Run) :
-    hits runs (f.map reduce).Finds ≤ hits runs f.Finds :=
-  hits.mono runs fun w found => by
-    simp only [Finder.Finds, Finder.map] at found ⊢
-    cases h : f w <;> simp_all
 
 end Count
 end Constructions.Common

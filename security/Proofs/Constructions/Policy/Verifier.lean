@@ -1,4 +1,5 @@
 import InferenceOnlyVerifier.Protocol
+import Proofs.Constructions.Outcome
 import Proofs.Constructions.Policy.Relation
 import Proofs.Core.Expand
 import verity.circuits.Evaluation
@@ -22,9 +23,7 @@ open InferenceOnlyVerifier.Properties (Expands Parses LaysOut Names Divides)
 
 /-- **The verifier**: the deployed protocol's check accepts. -/
 def accepts (p : Params) (c : Commitment) (e : Evidence) : Bool :=
-  match InferenceOnlyVerifier.Protocol.check p c e with
-  | .accept .. => true
-  | _ => false
+  accepted (InferenceOnlyVerifier.Protocol.check p c e)
 
 /-! ## A one-bit circuit in Core's gate language -/
 
@@ -59,27 +58,6 @@ theorem mem_sources_describe (g a : Fin C.N) : a ∈ (describe C).sources g ↔ 
     rw [← Finset.mem_coe, ← Finset.range_orderEmbOfFin (C.reads g) rfl]
     exact Iff.rfl
   · simp [h, C.input_reads g h]
-
-/-- **The description computes the circuit.** -/
-theorem evaluate_describe (one : ∀ g, C.w g = 1) (a : C.Trace) :
-    (describe C).evaluate (fun op x => op x) (fun g : Fin C.N => (a g).getLsbD 0) =
-      fun g : Fin C.N => (C.eval a g).getLsbD 0 := by
-  refine CircuitDescription.evaluate_eq _ _ _ _ (fun g => ?_) fun g h => ?_
-  · unfold CircuitDescription.correctAt describe
-    cases h : C.isInput g
-    · simp only [h, Bool.false_eq_true, ↓reduceIte]
-      rw [C.eval_op a h]
-      refine congrArg (·.getLsbD 0) (C.op_congr g _ _ fun b hb => BitVec.eq_of_getLsbD_eq fun i hi => ?_)
-      obtain rfl : i = 0 := by have := one b; omega
-      have hq : (C.reads g).orderEmbOfFin rfl (((C.reads g).orderIsoOfFin rfl).symm ⟨b, hb⟩) = b :=
-        congrArg Subtype.val (((C.reads g).orderIsoOfFin rfl).apply_symm_apply ⟨b, hb⟩)
-      simp only [onWires, hb, ↓reduceDIte]
-      refine Eq.trans ?_ (congrArg (fun v : Bool => (BitVec.ofNat (C.w b) v.toNat).getLsbD 0)
-        (congrArg (fun x : Fin C.N => (C.eval a x).getLsbD 0) (Fin.ext (congrArg Fin.val hq)))).symm
-      cases (C.eval a b).getLsbD 0 <;> simp [hi]
-    · simp [h]
-  · have h : C.isInput g = true := by simpa [computed_describe C g] using h
-    exact congrArg (·.getLsbD 0) (C.eval_input a h).symm
 
 /-- A partition's units as Core's blocks, with one more block that holds the inputs and no operation. -/
 def blockOf {C : Circuit} {n : ℕ} (P : Partition C n) (g : (describe C).Gate) : Fin (n + 1) :=

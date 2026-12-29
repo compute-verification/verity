@@ -8,7 +8,7 @@ import Proofs.Properties.Pous.Wipe
 
 `relation_or_break`, no assumption: an accept of the last round establishes the relation, or an explicit break. `erasure`, on
 `Faithful`: the server cannot pass and keep more than the published formula's bits; its PRF term cannot be dropped
-(`erasure_needs_prf`). `certifies_nothing`, `survivorBound_vacuous`, `list_threshold`: how little the list's accept says.
+(`erasure_needs_prf`). `certifies_nothing`, `survivorBound_vacuous`: how little the list's accept says.
 -/
 
 set_option autoImplicit false
@@ -149,11 +149,5 @@ theorem survivorBound_vacuous {p : WipeProtocol.Params} {c : StreamedWipe.Commit
     {mib : ℤ} {eps : Core.Ratio} {f k m r : ℕ} {prof : StreamedWipe.Params × Int} :
     WipeProtocol.protocol.check p c e ≠ .accept ⟨true, mib, eps, f, k, m, r⟩ prof :=
   fun h => Bool.noConfusion (certifies_nothing h).1
-
-/-- **At the parameters `tools/verity/configurations/onsite_list.toml` sets under `[params."verity/wipe/v0"]`** (4 labels, 3 reads, one tier of 256 bytes) `erasure` begins at 1,671 of
-the 2,048 bits. -/
-theorem list_threshold : let w : StreamedWipe.Params := ⟨4, 3, 1, 3000000, #[("gpu", 256)]⟩
-    WipeProtocol.foreignBits w (WipeProtocol.ratio w.k) = 1671 ∧ WipeProtocol.memoryBits w = 2048 := by
-  decide +kernel
 
 end Verity.Constructions.Wipe

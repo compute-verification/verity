@@ -29,7 +29,7 @@ Program form: plain Lean functions called from the graph's rounds; none is in Co
 Fixed before each challenge:
 - Before any message: the declared events and their times, and the primitives (`Scheme`), Lean parameters no
   message carries.
-- In one pass (`graph`), over ONE prover's runs as the coins vary, no assumption (`messages_fixed`): a
+- In one pass, over ONE prover's runs as the coins vary, no assumption (`messages_fixed`): a
   commitment before its key, a read's block before its seed, every digest before the sample coin; the
   openings come after it. Still to be proved: the same over several passes (`passGraph`).
 - Under both resealing rules (keys expire; new data waits), before every key in use: a credited block's
@@ -38,10 +38,15 @@ Fixed before each challenge:
 - Over the passes, for the prover that devices induce, hardware bound `hard`: the data of every write before
   that write's key (`run_data_before_key`).
 Without either rule a stacker is accepted (`without_keys_expire`, `without_new_data_waits`,
-`Toy.stackedPasses`). Still the prover's choice: every word it sends, and what it computes.
+`Toy.stackedPasses`); data fixed before a key is that key's encoding of a given block for at most one key, for a
+codec that separates keys (`carries_at_most_once`; the toy does, `Toy.sloth_separates`). The seed must enter the
+encoding first: with it last, one word gives a block's encoding under every key (`late_shares_work`). Still the prover's choice: every word it sends, and what it computes.
 
 ## (ii) What acceptance establishes
 
+- For ANY prover, ONE execution of the passes, no assumption (`passes_fix_digests`): in every pass, each read the
+  sample coin picks carries H(s, Encode(σ, B)) under its block's key when it was named, for data B the block's
+  commitment opens to.
 - THE HEADLINE (`headline_rules`), a COUNT over every memory M (any word below Q for each pair) and each
   pass's coins (R seeds uniform below Z, their digests, a sample coin below `coins`), of ONE run of
   `passGraph` against the prover any devices induce (`inducedRun`). Each pass's device is any functions
@@ -66,6 +71,10 @@ Without either rule a stacker is accepted (`without_keys_expire`, `without_new_d
     collision of the commitment opened (`findPassBreak` at a pass, `findOpeningBreak` at two openings of a read,
     `same_data_or_collision`), as a `Common.Collision`. Nothing bounds κ yet for a concrete commitment.
     `headline_unbroken` is the count on the other executions, with no κ.
+- `headline_charged` (`Charged.lean`), the same COUNT for a device that also calls H at earlier passes' seeds: each such
+  call is charged as a load, and answered by the run's H (`charged_answers`).
+- ONE execution: what a decode call returns in the count is the data the verifier's codec carries to that word, when
+  each pass's writer is the run's and no block is re-keyed before it is written (`writers_agree`).
 - COMPLETENESS (`complete`), ONE execution, every size: the honest prover, which loads each block
   it writes and answers each read from memory, is accepted by `passGraph` on every coin. Hypotheses:
   sizes (`Sizes`); the codec is a codec; the plan names written blocks (`Names`).
@@ -82,7 +91,11 @@ steps and at most 2^19 pairs in `opens` a pass, e = 767, s = 170: a share at mos
 executions, and κ more. `point_bits`, ONE execution off that share: the bits a pass does not load are at most
 `space` + 3.05% of memory, at an encode of 4.5 s, a pass of 67 ms and a re-key period of 18 s (11% at
 32 s, `codec_32_seconds_bits`); `figure_3_05`, `figure_11` say it in a reader's units, each a value of
-`point`. Not: 96.95% loaded whatever `space` (`not_without_space`); 3.05% at 32 s (`not_3_05_at_32_seconds`).
+`point`. The re-key period P is at least E/g, E an encode of all memory at full compute and g the share of compute that
+re-keys (`keys_expire_needs_period`). At g = 1/4, a pass of 67 ms and a quarter of memory rewritten every L, the memory
+encoded again or not yet credited is under 1.35% (E = 10 s, L = 25 minutes), 3.05% (4.5 s, 5 minutes) and 16.5% (0.8 s,
+10 s), each E the best on a grid to 30 s (`Numbers.best_encode_time`); at the existing codecs under 11.5% (32 s) and
+25.5% (121 s) at 5 minutes, 2.35% and 8.15% at 25 (`Numbers.points_bounds`). Not: 96.95% loaded whatever `space` (`not_without_space`); 3.05% at 32 s (`not_3_05_at_32_seconds`).
 Verity's memory accounting would take it as its bandwidth probe, the premise `hard` of Core's
 `Verity.PoUB.traffic`: A ↛[eval, E, c, k] Z, no circuit of c gates reading A and k bits of any function
 of the execution computes Z on every execution of E. The first missing hypothesis: for the concrete

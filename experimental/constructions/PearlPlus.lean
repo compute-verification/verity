@@ -23,9 +23,10 @@ fields of `Scheme`, and no law is assumed of any.
 
 In Core's design. Computation: `Useful.f`, the plain product of a tile's rows. Construction: `Useful.g`, whose
 additional values T are the tile's words, the salted product; `y = f x` is `Useful.correct`, ONE evaluation, under
-the law `Useful.Denoises` at equality: exact for the toy and uniform schemes; the deployed scheme's arithmetic
+the law `Useful.Denoises` at equality: exact for the toy and uniform schemes
+(`Toy.correct`, `Uniform.correct`); the deployed scheme's arithmetic
 rounds, so there the law holds only within a loose bound, on its range, with nothing claimed of the served y
-(`deployed_within`, `security/Proofs/Constructions/PearlPlus/Correct.lean`). Response: a digest of T, a leaf under the
+(`deployed_within`, `security/Proofs/Constructions/Pouw/Correct.lean`). Response: a digest of T, a leaf under the
 ticket's root, with openings of the sampled tiles' INPUT rows; the verifier does not hold the operands, which are
 under roots and opened at sampled tiles alone. Handoff: `matches_operands`, for the bits of those opened rows, whose
 consumer `saving_operands` applies Core's `Complexity.subtract`; its `novel` fails where the rows are the prover's
@@ -50,16 +51,18 @@ after the second, the openings of the drawn tiles, rows and blinds.
 * `verdict_eq`, `accepted`. ONE execution, any prover, no assumption: each drawn tile satisfies its
   `Tile.Holds` on an opening the prover sent. Nothing is said of a tile not drawn.
 * `holds_binds`. ONE pair of openings. Break returned: they show the same rows, or the finder
-  `findBreak` returns a collision of the commitment, of these openings (`findBreak_mem`; `Breaks.lean`).
+  `findBreak` returns a collision of the commitment, of these openings (`findBreak_mem`; `Breaks.lean`, by evaluation:
+  `Collide.same_none`, `Collide.differ_collides`).
 * `headline`. COUNT, any ONE prover, over every listed first challenge and sample source. A
-  tile is wrong when the prover opens it correctly at no source; x is the run's draws over the
+  tile is wrong when the prover opens it correctly at no source (`OpenedTile.holds`: what a correct opening gives); x is the run's draws over the
   inert-work bound. The runs accepted while the wrong tiles hold at least `num x / den` of the tickets
   are at most `cap`/den^t of the runs, and η sources for each first challenge. Primitive idealized:
   the sample, within η of uniform over t tickets (`Within`). No break: the commitment need not bind.
 * `satisfiable`: every hypothesis of `headline` holds at once, η = 0, with an accepted honest run
   (`digits_within`, `direct`, `within_digits`: the source's digits are uniform).
 * `complete`. ONE execution of the honest prover: accepted for every servable work
-  (`Servable`) at every scheme whose sample draws below the total (`SampleBelow`).
+  (`Servable`) at every scheme whose sample draws below the total (`SampleBelow`), as the toy one's does
+  (`Toy.complete`).
 
 Not established: a bound on η for SHA-512 (η = 0 against every prover is false of every scheme,
 `sample_not_uniform`; η = the number of sources says nothing, `within_all`); that a break is a
@@ -77,10 +80,10 @@ challenge; first missing: its `full` and `pouw`, the equations read as gates of 
 on what the prover computes; whether a prover's wiring varies with the execution path is open). `Selected`: the bits
 of a tile first drawn at one same draw in every run of E; so not a tile whose first draw moves, nor one not drawn.
 `saving_operands` is for one family: savings for different families are not added. `Toy.instance_matches`: two
-accepted honest runs. `refines_reference` (`PearlPlus/Reference.lean`): an accepted deployed run is Core's reference `check`
+accepted honest runs. `refines_reference` (`Pouw/Reference.lean`): an accepted deployed run is Core's reference `check`
 accepting, and every tile the library draws at `deployed` is one its plan requests.
 
-The deployed check (`security/Proofs/Constructions/PearlPlus/Refines*.lean`), at `deployed`, every
+The deployed check (`security/Proofs/Constructions/Pouw/Refines*.lean`), at `deployed`, every
 primitive the deployed function:
 * `refines_declared`. ONE execution, any prover, no assumption: an accepted run of any number of
   retained passes on a version-2 record is accepted by `checks` on its words, or a break of this run

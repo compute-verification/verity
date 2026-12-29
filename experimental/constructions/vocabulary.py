@@ -8,10 +8,10 @@ from duplicates import blank_comments
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 LIBRARIES = "experimental/constructions"
 PACKAGES = "security/Proofs/Constructions"
-ARGUMENT = f"{PACKAGES}/Flock"
+ARGUMENT = "security/Proofs/Flock/Argument"
 MASKED = "security/Proofs/Flock/Masked"
 VEIL = "security/Proofs/Veil"
-PROOFS = (PACKAGES, MASKED, VEIL)
+PROOFS = (PACKAGES, ARGUMENT, MASKED, VEIL)
 EVERYWHERE = (LIBRARIES, *PROOFS)
 
 # prose is a pattern for comments, outside backticks; code, one for everything else; trees, where the row holds.
@@ -52,7 +52,7 @@ GLOSSARY = [
     Row("a concrete choice of parameters", "point, point_error", prose=r"\bparameter (?:set|setting|choice)s?\b",
         code=r"\b(?:theorem|def) (?:concrete|example|numeric)\w*_(?:error|bound)\b"),
     Row("the verifier's check, in a library", "accepts", code=r"\bdef (?:verify|verifies|isAccepted|valid)\b",
-        trees=(LIBRARIES,), exceptions={f"{LIBRARIES}/Flock": "the deployed verifier's name"}),
+        trees=(LIBRARIES,)),
     Row("the prover that follows the protocol", "honest",
         prose=r"\b(?:legitimate|compliant|faithful|well-behaved) prover\b"),
     Row("a protocol's parameter record", "Params", code=r"\bstructure \w*(?:Config|Parameters|Settings|Options)\b"),
@@ -68,8 +68,7 @@ GLOSSARY = [
     Row("what the honest prover holds, as a type", "Witness", code=r"\bstructure (?:Work|Holder|Plan)\b", trees=(LIBRARIES,)),
     Row("the honest prover's next message from what it has seen, as one function", "honestReply",
         code=r"\bdef answer\b", trees=(LIBRARIES,),
-        exceptions={f"{LIBRARIES}/Network": "its graph takes the declaration and the answers as two functions",
-                    f"{LIBRARIES}/Flock": "one query's part of an opening"}),
+        exceptions={f"{LIBRARIES}/Network": "its graph takes the declaration and the answers as two functions"}),
     Row("what an accept says of the opened values", "Holds, in the namespace of what is opened",
         code=r"\bdef (?:Equation|Attested)\b", trees=(LIBRARIES,)),
     Row("that the check passing gives that relation", "accepts_holds",

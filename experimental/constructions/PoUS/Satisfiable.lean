@@ -42,12 +42,8 @@ private theorem number_zero (w : Nat) (bit : Nat → Bool) (none : ∀ j, bit j 
   simp only [number,zero,unword_mod,Nat.zero_mod]
 
 theorem audits_all {n q : Nat} (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q)
-    (all : ∀ pre i, pass M pre i = true) : ∀ (k : Nat) (pre : List (Fin n)), audits pass M k pre = n^k
-  | 0, _ => rfl
-  | k+1, pre => by
-    have each : ((List.finRange n).map fun i => if pass M pre i then audits pass M k (pre ++ [i]) else 0) =
-        (List.finRange n).map fun _ => n^k := List.map_congr_left fun i _ => by simp [all pre i,audits_all pass M all k]
-    rw [audits,each,sum_const,List.length_finRange,Nat.pow_succ,Nat.mul_comm]
+    (all : ∀ pre i, pass M pre i = true) (k : Nat) (pre : List (Fin n)) : audits pass M k pre = n^k := by
+  rw [audits_eq,hits.all _ fun _ _ _ _ => all _ _,length_seqs,List.length_finRange]
 
 private theorem cutter_zero (n w S g : Nat) (i : Fin n) :
     (cutter n w S g).reply (fun _ => ⟨0,Nat.two_pow_pos w⟩) i = ⟨0,Nat.two_pow_pos w⟩ :=
@@ -148,11 +144,6 @@ theorem zeros_setup {n q : Nat} (k w c salt : Nat) (M : Memory n q) :
   rw [setupOk,all]
   simp [zeroPayload,len]
 
-private theorem passes_all {n q : Nat} (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q)
-    (all : ∀ pre i, pass M pre i = true) : ∀ l pre : List (Fin n), Passes pass M pre l
-  | [], _ => trivial
-  | _ :: l, _ => ⟨all _ _,passes_all pass M all l _⟩
-
 /-- **The hypotheses of `headline_runs` hold together**, at the sizes of `satisfiable`, for one declared
     payload and one salt: every memory of the family passes the setup check under its execution's codec,
     the graph accepts some run of the prover the device induces, and the bound is below one. -/
@@ -171,13 +162,9 @@ theorem runs_satisfiable : ∃ (n q S : Nat) (Γ : Type) (Sch : Scheme Nat) (dec
     ⟨limit,by decide,by decide,unique,Nat.le_trans (Nat.pow_le_pow_right (by decide) (by decide)) whole,
       injective_clean _ (fun _ _ same => same) _ _ _,by decide,by decide,by decide,by decide,by decide⟩,
     zeros_setup 2 16 0 0,⟨(fun _ => ⟨0,Nat.two_pow_pos 16⟩,[0,0]),?_,?_⟩,by decide,by decide⟩
-  · exact List.mem_flatMap.mpr ⟨_,mem_tables _ _ _,List.mem_map.mpr ⟨_,(mem_seqs _).mpr ⟨rfl,fun _ _ => List.mem_finRange _⟩,rfl⟩⟩
+  · exact mem_pairs.mpr ⟨mem_tables _ _ _,(mem_seqs _).mpr ⟨rfl,fun _ _ => List.mem_finRange _⟩⟩
   · refine (joins _ _ 0 (fun _ _ _ => (0,0)) _ (by decide) (by decide) (by decide) (by decide) 0 _ (by decide) rfl).mpr ?_
     simp only [accepts,Bool.and_eq_true]
-    refine ⟨⟨zeros_setup 2 16 0 0 _,by rw [length_probes]; rfl⟩,(probes_pass _ _ _ _ _ _).mpr (passes_all _ _ (fun _ i => cutter_tested _ 8 16 64 1 i) _ _)⟩
-
-/-- A run of the graph by the honest prover, which holds the whole memory, is accepted. -/
-theorem run_accepted : verdict Toy.scheme (honest Toy.scheme 2 Toy.M) (Common.Toy.mix Toy.W)
-    (inputs Toy.scheme Toy.address Toy.onTime) = some [true] := by decide +kernel
+    refine ⟨⟨zeros_setup 2 16 0 0 _,by simp [probes,length_steps]; rfl⟩,(probes_pass _ _ _ _ _ _).mpr fun x _ => cutter_tested _ 8 16 64 1 x.2⟩
 
 end Constructions.PoUS

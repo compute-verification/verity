@@ -20,7 +20,7 @@ open MemoryAttester MemoryAttester.Properties
 open Flock.SessionCoins (COIN_BINDING COIN_SCHEMA)
 open _root_.Pous (Bits)
 open _root_.Pous.EndToEnd.SecurityProofs.Honest (nodeAt sibs climbL_nodeAt nodeAt_size sibs_length sibs_size leaf_size)
-open FlockComplete.JsonRT (canon_ok_some good_mkObj)
+open FlockComplete.JsonRT (canon_ok_some)
 
 /-! ## A run whose reads are all answered -/
 
@@ -68,79 +68,6 @@ theorem recorded_of (r : WipeRun) (f : ℕ → WipeObserved) (idx : ℕ → ℕ)
       simp [Array.range_succ]
   rw [WipeRun.recorded, obs, key _ le_rfl, ite_eq_left rfl]
 
-/-! ## The list's attester is the model's -/
-
-theorem uniform_lt {key : ByteArray} {n L i : ℕ} {index : List FlockSoundness.Randomness.Part} (hn : 0 < n)
-    (h : FlockSoundness.Randomness.uniform key n index L = some i) : i < n := by
-  unfold FlockSoundness.Randomness.uniform FlockSoundness.Randomness.uniformOn at h
-  obtain ⟨r, hr, rfl⟩ := Option.map_eq_some_iff.1 h
-  exact _root_.Properties.Pouw.Commit.draw_uniform_lt n hn _ _ _ _ hr
-
-theorem coinIndex_lt {secret server session : ByteArray} {n j i : ℕ}
-    (h : WipeSpec.coinIndex secret server session n j = .ok i) : i < n := by
-  unfold WipeSpec.coinIndex at h
-  split at h
-  · cases h
-  rename_i hn
-  simp only [Bool.or_eq_true, beq_iff_eq, not_or] at hn
-  generalize DRAW_BYTES = L at h
-  dsimp only at h
-  split at h
-  · rename_i hu
-    cases h
-    exact uniform_lt (Nat.pos_of_ne_zero hn.2) hu
-  · cases h
-
-/-- **The attester the list runs is the device model's.** Where every answer it holds is its read's label, received in time,
-its records are those of a `WipeRun` with the round's key and reads, and what its device signs is that run's message. -/
-theorem attester_is_run (pp : WipeSpec.Params) (held : Core.Held) (idx : ℕ → ℕ) (hk : 0 < pp.wipe.k)
-    (draws : ∀ j < pp.wipe.k, WipeSpec.index pp j held = .ok (idx j))
-    (right : ∀ j < pp.wipe.k, held.bytes (WipeSpec.readAt pp j + 1) = WipeSpec.label (WipeSpec.attesterKey pp held) (idx j))
-    (time : ∀ j < pp.wipe.k, WipeSpec.stamp held (WipeSpec.readAt pp j) ≤ WipeSpec.stamp held (WipeSpec.readAt pp j + 1) ∧
-      WipeSpec.stamp held (WipeSpec.readAt pp j + 1) - WipeSpec.stamp held (WipeSpec.readAt pp j) ≤ pp.wipe.limitNs) :
-    ∃ r : WipeRun, r.commitment = WipeSpec.commitment pp (held.bytes WipeSpec.SESSION_AT) ∧
-      r.key = WipeSpec.attesterKey pp held ∧ (∀ j, (r.reads j).val = idx j) ∧
-      r.recorded.ended = some StreamedWipe.COMPLETE ∧ WipeSpec.batches pp held = .ok r.recorded.batches ∧
-      ∀ m, WipeSpec.signed pp held = .ok m → ∃ b d, WipeSpec.binding pp = .ok b ∧ r.message StreamedWipe.COMPLETE = .ok d ∧
-        m = signing (held.bytes WipeSpec.SESSION_AT) pp.audit b WipeSpec.ID_SALT d := by
-  let r : WipeRun := ⟨WipeSpec.commitment pp (held.bytes WipeSpec.SESSION_AT), WipeSpec.attesterKey pp held,
-    (held.bytes WipeSpec.SECRET_AT).extract WipeSpec.SECRET (WipeSpec.SECRET + RECORD_SALT_BYTES),
-    fun j => ⟨idx j, coinIndex_lt (draws j j.isLt)⟩, .empty, (WipeSpec.fillNs pp held).1, (WipeSpec.fillNs pp held).2,
-    (List.range pp.wipe.k).map fun j => ⟨WipeSpec.stamp held (WipeSpec.readAt pp j),
-      WipeSpec.stamp held (WipeSpec.readAt pp j + 1), held.bytes (WipeSpec.readAt pp j + 1)⟩⟩
-  have hrec := recorded_of r _ idx hk rfl (fun _ _ => rfl) right fun j hj => by
-    obtain ⟨t₀, t₁⟩ := time j hj
-    exact ⟨Int.ofNat_le.2 t₀, show ((_ : ℕ) : ℤ) - ((_ : ℕ) : ℤ) ≤ ((pp.wipe.limitNs : ℕ) : ℤ) by omega⟩
-  have late : WipeSpec.lateRead pp held pp.wipe.k = none := by
-    unfold WipeSpec.lateRead
-    rw [List.find?_eq_none]
-    intro j hj
-    simpa using (time j (List.mem_range.1 hj)).2
-  have batches : WipeSpec.batches pp held = .ok r.recorded.batches := by
-    rw [hrec]
-    unfold WipeSpec.batches WipeSpec.revealed
-    rw [late]
-    refine mapM_range.2 ⟨by simp; rfl, fun j hj => ?_⟩
-    rw [Array.getElem_map, Array.getElem_range]
-    simp only [draws j hj, right j hj, bind, Except.bind, beq_self_eq_true, ↓reduceIte]
-    rfl
-  refine ⟨r, rfl, rfl, fun _ => rfl, by rw [hrec], batches, fun m hm => ?_⟩
-  unfold WipeSpec.signed at hm
-  have ended : WipeSpec.ended pp held = StreamedWipe.COMPLETE := by simp [WipeSpec.ended, late]
-  rw [batches, ended] at hm
-  simp only [bind, Except.bind] at hm
-  cases hb : WipeSpec.binding pp with
-  | error e => rw [hb] at hm; cases hm
-  | ok b =>
-    rw [hb] at hm
-    cases hr : StreamedWipe.message (WipeSpec.commitment pp (held.bytes WipeSpec.SESSION_AT))
-        ((held.bytes WipeSpec.SECRET_AT).extract WipeSpec.SECRET (WipeSpec.SECRET + RECORD_SALT_BYTES))
-        StreamedWipe.COMPLETE .empty (WipeSpec.fillNs pp held).1 (WipeSpec.fillNs pp held).2 r.recorded.batches with
-    | error e => simp only [hr] at hm; cases hm
-    | ok d =>
-      simp only [hr] at hm
-      exact ⟨b, d, rfl, hr, (Except.ok.inj hm).symm⟩
-
 /-! ## The coins' openings -/
 
 /-- A session's coins over any reads have a commitment and openings that verify. -/
@@ -184,23 +111,14 @@ theorem coins_open (session key salt : ByteArray) (w : StreamedWipe.Params) (idx
 
 /-! ## The last round accepts an honest case -/
 
-theorem outputs_canon (pp : WipeSpec.Params) (e : WipeProtocol.Evidence) : ∃ t, Flock.canon (outputs pp e) = .ok t := by
-  refine canon_ok_some _ (good_mkObj (by distinct) ?_)
-  simp only [List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true]
-  constructor
-  · refine good_mkObj (by distinct) ?_
-    simp only [List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true]
-    refine ⟨.num _, good_mkObj (by distinct) ?_, .str _, .arr fun x hx => ?_, .num _, .num _, .num _,
-      good_arr (enc := fun x : String × ℕ => .arr #[.str x.1, Lean.toJson x.2]) fun x _ => .arr ?_⟩
-    · simp only [List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true]
-      exact ⟨.str _, .num _, .num _, .num _, .num _⟩
-    · obtain ⟨g, -, rfl⟩ := List.mem_map.1 (List.mem_toArray.1 hx)
-      exact .str _
-    · simp only [List.mem_toArray, List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true]
-      exact ⟨.str _, .num _⟩
-  · refine good_mkObj (by distinct) ?_
-    simp only [List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true]
-    exact ⟨.bool _, .num _, .str _, .num _, .num _, .num _, .num _⟩
+theorem outputs_canon (pp : WipeSpec.Params) (e : WipeProtocol.Evidence) : ∃ t, Flock.canon (outputs pp e) = .ok t :=
+  canon_ok_some _ (by
+    printable [
+      by
+        printable [.num _, by printable [.str _, .num _, .num _, .num _, .num _], .str _,
+          .arr fun x hx => by obtain ⟨g, -, rfl⟩ := List.mem_map.1 (List.mem_toArray.1 hx); exact .str _, .num _, .num _,
+          .num _, good_arr fun x _ => good_tier x],
+      by printable [.bool _, .num _, .str _, .num _, .num _, .num _, .num _]])
 
 /-- **The last round accepts an honest case, from its bytes**: a signed session the deployed check accepts, whose
 coins open, relayed and sent as the rounds write them, on the statement the check publishes. -/
@@ -251,13 +169,13 @@ def observedAt {pk : ByteArray} (o : Coins (honestParams pk) q κ) (j : ℕ) : W
   ⟨MEASURED_FIRST_SEND_NS + j * MEASURED_MAX_READ_NS, MEASURED_FIRST_SEND_NS + (j + 1) * MEASURED_MAX_READ_NS,
     wipeLabel (key o.2) (readOf o j)⟩
 
-/-- An honest wipe, every read answered with its label. -/
-def honestTrace {pk : ByteArray} (o : Coins (honestParams pk) q κ) : Trace :=
-  ⟨MEASURED_SALT, .empty, MEASURED_FILL_START_NS, MEASURED_FILL_END_NS,
+/-- An honest wipe of start mark `m`, every read answered with its label. -/
+def honestTrace {pk : ByteArray} (o : Coins (honestParams pk) q κ) (m : ByteArray) : Trace :=
+  ⟨MEASURED_SALT, m, MEASURED_FILL_START_NS, MEASURED_FILL_END_NS,
     (List.range measuredParams.k).map (observedAt key o)⟩
 
-theorem honest_recorded {pk : ByteArray} (o : Coins (honestParams pk) q κ) :
-    let r := runOf (honestParams pk) MEASURED_SESSION key o (honestTrace key o)
+theorem honest_recorded {pk : ByteArray} (o : Coins (honestParams pk) q κ) (m : ByteArray) :
+    let r := runOf (honestParams pk) MEASURED_SESSION key o (honestTrace key o m)
     r.recorded = ⟨(measuredWipe (measuredDigest (key o.2) (readOf o)) pk .empty).batches,
       (Array.range measuredParams.k).map fun j => wipeLabel (key o.2) (readOf o j), some StreamedWipe.COMPLETE⟩ := by
   intro r
@@ -273,6 +191,19 @@ theorem honest_recorded {pk : ByteArray} (o : Coins (honestParams pk) q κ) :
         omega)
   exact h
 
+/-- The honest wipe's answers are the honest server's. -/
+theorem honest_plays {pk : ByteArray} (o : Coins (honestParams pk) q κ) (m : ByteArray) :
+    (runOf (honestParams pk) MEASURED_SESSION key o (honestTrace key o m)).Plays (PousStreamedWipe.honest _ _ _ _) o.1.1 := by
+  intro j
+  refine (PousStreamedWipe.honest_accepts _ (labels (honestParams pk) key o.2) o.1.2 j).trans ?_
+  have hj : j.val < measuredParams.k := j.isLt
+  show bits512 (wipeLabel (key o.2) (o.1.2 j).val) =
+    bits512 ((runOf (honestParams pk) MEASURED_SESSION key o (honestTrace key o m)).recorded.answers[j.val]!)
+  rw [show (runOf _ _ key o _).recorded.answers = _ from congrArg WipeRecorded.answers (honest_recorded key o m),
+    getElem!_pos _ _ (by simpa using hj)]
+  simp [readOf, hj]
+  rfl
+
 /-- **The premises of `erasure` hold together with an accept**, for every key derivation and amount `q` of prior content, at an
 honest attester and server. It shows `Faithful` of no deployed attester. -/
 theorem premises_hold (q κ : ℕ) (key : Bits κ → ByteArray) : ∃ (pp : WipeSpec.Params) (x : Json)
@@ -283,7 +214,7 @@ theorem premises_hold (q κ : ℕ) (key : Bits κ → ByteArray) : ∃ (pp : Wip
         ∃ v s, Reads pp (h o) v ∧ Relation (dev o) pp v s := by
   obtain ⟨k, -, I, hk⟩ := SecurityProofs.Wipe.honest_keygen
   let pp := honestParams k.publicKey
-  let run (o : Coins pp q κ) : WipeRun := runOf pp MEASURED_SESSION key o (honestTrace key o)
+  let run (o : Coins pp q κ) : WipeRun := runOf pp MEASURED_SESSION key o (honestTrace key o .empty)
   have valid : pp.wipe.check = .ok () := measured_valid
   have held (o : Coins pp q κ) : ∃ h : Core.Held, h.bytes WipeSpec.SESSION_AT = MEASURED_SESSION ∧
       verify pp (outputs pp ⟨none, none⟩) h = .ok () ∧ ∃ v s, Reads pp h v ∧
@@ -310,7 +241,7 @@ theorem premises_hold (q κ : ℕ) (key : Bits κ → ByteArray) : ∃ (pp : Wip
     obtain ⟨reads, ok⟩ := accepts h h₀ (by rw [at_ (by omega), ite_eq_right (by omega), ite_eq_left rfl])
       (by rw [at_ (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left rfl])
       (by rw [at_ (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)])
-    have hrec := honest_recorded key o
+    have hrec := honest_recorded key o .empty
     refine ⟨h, h₀, ok, _, s, reads, ⟨rfl, by simp [pp, honestParams, s, measuredWipe], rfl, run o, by simp, rfl, rfl,
       rfl, rfl, congrArg WipeRecorded.batches hrec, ?_⟩, opened⟩
     obtain ⟨_, _, check⟩ := check
@@ -322,14 +253,7 @@ theorem premises_hold (q κ : ℕ) (key : Bits κ → ByteArray) : ∃ (pp : Wip
     show WipeProtocol.outsideBits measuredParams = 0 by decide +kernel, ?_,
     fun o => ⟨h₀ o, ok o, rel o⟩⟩
   intro o pk _ r hr _
-  obtain rfl := List.mem_singleton.1 hr
-  refine ⟨honestTrace key o, rfl, fun j => (PousStreamedWipe.honest_accepts _ (labels pp key o.2) o.1.2 j).trans ?_⟩
-  have hj : j.val < measuredParams.k := j.isLt
-  have hrec := congrArg WipeRecorded.answers (honest_recorded key o)
-  show bits512 (wipeLabel (key o.2) (o.1.2 j).val) = bits512 ((run o).recorded.answers[j.val]!)
-  rw [show (run o).recorded.answers = _ from hrec, getElem!_pos _ _ (by simpa using hj)]
-  simp [readOf, hj]
-  rfl
+  exact ⟨_, List.mem_singleton.1 hr, honest_plays key o .empty⟩
 
 end
 

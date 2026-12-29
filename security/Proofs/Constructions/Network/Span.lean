@@ -24,16 +24,9 @@ def spanCheck := NetworkVerifier.Span.protocol.check
 
 /-- One of the link's two egress records as a unit of the records check, over `W` execution phases: the responses' on the
 link, or the fails' on its fails link name. -/
-def strand (p : NetworkVerifier.Span.Params) (W : ℕ) (fails : Bool) : NetworkVerifier.Check.Params where
-  egress := #[if fails then failsLink p.link else p.link]
-  ingress := #[]
-  windows := W
-  grid := NetworkVerifier.RowsAudit.gridOf p.schedule fails
-  ingressGrid := NetworkVerifier.RowsAudit.gridOf p.schedule fails
-  syncSet := ⟨[0], [1], by decide, by decide, by simp, by simp, by simp⟩
-  lms := p.lms
-  key := p.key
-  session := p.session
+def strand (p : NetworkVerifier.Span.Params) (W : ℕ) (fails : Bool) : NetworkVerifier.Check.Params :=
+  unitOf #[if fails then failsLink p.link else p.link] #[] W (NetworkVerifier.RowsAudit.gridOf p.schedule fails) p.lms p.key
+    p.session
 
 variable {p : NetworkVerifier.Span.Params} {c : NetworkVerifier.Span.Commitment} {e : NetworkVerifier.Span.Evidence}
 
@@ -98,58 +91,35 @@ theorem phaseCheck_iff {w : ℕ} {x : Phase} : phaseCheck p w x = .ok () ↔ Pha
     rw [ite_eq_right (by simpa using hsz)] at h
     cases h
 
+theorem forIn_then {α : Type} {f : α → Except String (ForInStep PUnit)} {P : α → Prop} {l : List α} {g : Except String Unit}
+    (step : ∀ a x, f a = .ok x ↔ x = .yield ⟨⟩ ∧ P a) :
+    (forIn l PUnit.unit (fun a _ => f a) >>= fun _ => g) = .ok () ↔ (∀ a ∈ l, P a) ∧ g = .ok () := by
+  rw [← forIn_iff step (u := ⟨⟩)]
+  cases forIn l PUnit.unit fun a _ => f a <;> simp [bind, Except.bind]
+
 theorem phasesCheck_iff {first last : ℕ} (hle : first ≤ last) : phasesCheck p first last e = .ok () ↔
     e.size = last - first + 1 ∧ ∀ i (hi : i < e.size), e[i].phase = first + i ∧ PhaseHeld p (first + i) e[i] := by
   unfold phasesCheck
-  simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
-  rw [← Array.forIn_toList]
-  have step : ∀ x : Phase × ℕ, (if (decide (first ≤ x.1.phase) && decide (x.1.phase ≤ last)) = true then
-      if x.1.phase < first + x.2 then Except.error "an execution phase is shown twice"
-      else if x.1.phase > first + x.2 then Except.error NetworkVerifier.Span.missing
-      else match phaseCheck p (first + x.2) x.1 with
-        | Except.error why => Except.error (toString "an execution phase shown: " ++ toString why)
-        | Except.ok PUnit.unit => Except.ok (ForInStep.yield PUnit.unit)
-      else Except.error "an execution phase shown is outside the span and its tail") = Except.ok (ForInStep.yield PUnit.unit) ↔
-      x.1.phase ≤ last ∧ x.1.phase = first + x.2 ∧ PhaseHeld p (first + x.2) x.1 := by
-    intro x
-    rw [← phaseCheck_iff]
-    simp only [Bool.and_eq_true, decide_eq_true_eq]
-    split_ifs with h1 h2 h3
-    · simp; omega
-    · simp; omega
-    · cases h : phaseCheck p (first + x.2) x.1 <;> simp; omega
-    · simp; omega
-  constructor
-  · intro h
-    split at h
-    · cases h
-    rename_i hloop
-    split at h
-    · cases h
-    rename_i hsz
-    have hall := (forIn_iff (fun a x h => by
-      repeat' split at h
-      all_goals cases h
-      rfl)).mp hloop
-    have each : ∀ i (hi : i < e.size), e[i].phase ≤ last ∧ e[i].phase = first + i ∧ PhaseHeld p (first + i) e[i] := fun i hi =>
-      (step (e[i], i)).mp (hall _ (Array.mem_toList_iff.mpr
-        (Array.mk_mem_zipIdx_iff_getElem?.mpr (Array.getElem?_eq_getElem hi))))
-    refine ⟨?_, fun i hi => (each i hi).2⟩
-    by_contra hne
-    have := each (e.size - 1) (by omega)
-    omega
-  · rintro ⟨hsz, h⟩
-    have hloop := (forIn_iff (u := PUnit.unit) (l := (Array.zipIdx e).toList) (fun a x h => by
-      repeat' split at h
-      all_goals cases h
-      rfl)).mpr fun x hx => (step x).mpr (by
-        obtain ⟨y, i⟩ := x
-        have hx := Array.mk_mem_zipIdx_iff_getElem?.mp (Array.mem_toList_iff.mp hx)
-        obtain ⟨hi, rfl⟩ := Array.getElem?_eq_some_iff.mp hx
-        exact ⟨by have := (h i hi).1; dsimp only; omega, h i hi⟩)
-    split
-    · rename_i h; cases h.symm.trans hloop
-    · exact ite_eq_right (by omega)
+  rw [← Array.forIn_toList, forIn_then (P := fun x : Phase × ℕ => x.1.phase ≤ last ∧ x.1.phase = first + x.2 ∧
+    PhaseHeld p (first + x.2) x.1) fun x y => ?_]
+  · simp only [Array.mem_toList_iff, Prod.forall, Array.mk_mem_zipIdx_iff_getElem?, Array.getElem?_eq_some_iff]
+    have size : (if e.size < last - first + 1 then throw NetworkVerifier.Span.missing else pure () : Except String Unit) =
+        .ok () ↔ last - first + 1 ≤ e.size := by
+      split <;> simp [throw, throwThe, MonadExceptOf.throw, pure, Except.pure] <;> omega
+    rw [size]
+    constructor
+    · rintro ⟨each, hsz⟩
+      refine ⟨?_, fun i hi => (each _ i ⟨hi, rfl⟩).2⟩
+      by_contra hne
+      have := each _ (e.size - 1) ⟨by omega, rfl⟩
+      omega
+    · rintro ⟨hsz, h⟩
+      refine ⟨?_, hsz.ge⟩
+      rintro _ i ⟨hi, rfl⟩
+      exact ⟨by have := (h i hi).1; omega, h i hi⟩
+  · rw [← phaseCheck_iff]
+    simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw, Bool.and_eq_true, decide_eq_true_eq]
+    cases h : phaseCheck p (first + x.2) x.1 <;> split_ifs <;> simp [eq_comm] <;> omega
 
 /-- **What an accepted span is**: two marks of the link, in order, and every execution phase from the start mark's to the
 end mark's plus the tail, each shown once and certified. -/
@@ -161,6 +131,9 @@ structure SpanHeld (p : NetworkVerifier.Span.Params) (c : NetworkVerifier.Span.C
   size : e.size = c.endMark.certificate.window + tail p.schedule - c.startMark.certificate.window + 1
   phases : ∀ i (hi : i < e.size), e[i].phase = c.startMark.certificate.window + i ∧
     PhaseHeld p (c.startMark.certificate.window + i) e[i]
+
+theorem SpanHeld.marks (h : SpanHeld p c e) : ∀ x ∈ [c.startMark, c.endMark], MarkHeld p x :=
+  List.forall_mem_cons.2 ⟨h.start, List.forall_mem_singleton.2 h.stop⟩
 
 /-- What the check publishes of a span, a function of the marks' phases and the schedule alone. -/
 def countOf (p : NetworkVerifier.Span.Params) (c : NetworkVerifier.Span.Commitment) : Count :=
@@ -312,11 +285,7 @@ theorem sized_of_commitmentOf {b : ByteArray} (h : NetworkVerifier.Span.commitme
   obtain ⟨_, _, h1, hr⟩ := run_bind hr
   obtain ⟨_, _, h2, hr⟩ := run_bind hr
   cases hr
-  intro m hm
-  rcases List.mem_cons.mp hm with rfl | hm
-  · exact mark_sized h1
-  · obtain rfl := List.mem_singleton.mp hm
-    exact mark_sized h2
+  exact List.forall_mem_cons.2 ⟨mark_sized h1, List.forall_mem_singleton.2 (mark_sized h2)⟩
 
 /-- **A link whose marks name is too long for a certificate has no accepted span**: `paramsOf` admits a link name of up to
 65,535 bytes, and `-marks` adds six. -/
@@ -359,6 +328,18 @@ def Forged {κ : Type} (p : NetworkVerifier.Span.Params) (d : MarkDevice κ) (sa
   ∃ x ∈ [c.startMark, c.endMark], ∃ m, certificateMessage x.certificate.keyId p.session x.certificate.link
     x.certificate.direction x.certificate.window x.certificate.digest = .ok m ∧
     LmsVerifies (strand p 0 false) m x.certificate.signature ∧ ∀ a ∈ d.marks, ¬ MarkMessage p d salt a m
+
+/-- Marks the attester made, each over that message, under that salt and at that phase, are no forgery. -/
+theorem not_forged {κ : Type} {d : MarkDevice κ} {salt : MemoryAttester.Properties.Mark → ByteArray} (held : SpanHeld p c e)
+    (made : ∀ x ∈ [c.startMark, c.endMark], ∃ a ∈ d.marks,
+      a.message = x.mark ∧ salt a = x.salt ∧ d.stamp a.bucket = x.certificate.window) : ¬ Forged p d salt c := by
+  rintro ⟨x, hx, m, hm, -, none⟩
+  obtain ⟨hl, hd, hg, hk, -⟩ := held.marks x hx
+  obtain ⟨a, ha, e₁, e₂, e₃⟩ := made x hx
+  refine none a ha ?_
+  rw [hk, hl, hd, hg] at hm
+  rw [MarkMessage, e₁, e₂, e₃]
+  exact hm
 
 /-- The strings the span's marks and the attester's hash. -/
 def MarkString {κ : Type} (p : NetworkVerifier.Span.Params) (d : MarkDevice κ) (salt : MemoryAttester.Properties.Mark → ByteArray)

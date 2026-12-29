@@ -7,8 +7,8 @@ import Proofs.Constructions.Wipe.Sound
 
 `verity/wipe/counted/v0` (`WipeProtocol.checkCounted`), the form of the wipe that can certify, which only the development
 composite `onsite-counted` runs. `counted_session_or_break`: what its accept establishes. `counted_erasure`, on `Model`: what
-a certified accept means. `egress_saturated`: why the deployed theorems on the count do not reach it. `list_says_nothing`,
-`measured_bound`: what the published number says.
+a certified accept means. `egress_saturated`: why the deployed theorems on the count do not reach it. `list_says_nothing`:
+what the published number says at the list's parameters.
 -/
 
 set_option autoImplicit false
@@ -34,37 +34,20 @@ theorem counted_accepts_iff : counted.check p c e = .accept out prof ↔
       out = WipeProtocol.certify c.params n ∧ prof = (c.params, n) := by
   change WipeProtocol.checkCounted SCHEMES p c e = _ ↔ _
   unfold WipeProtocol.checkCounted
-  constructor
-  · intro h
-    cases ok : WipeProtocol.check SCHEMES p c e with
-    | reject _ => rw [ok] at h; cases h
-    | undecided _ => rw [ok] at h; cases h
-    | accept o q =>
+  cases ok : WipeProtocol.check SCHEMES p c e with
+  | reject _ => exact iff_of_false (by simp) fun ⟨_, _, h, _⟩ => by cases ok.symm.trans h
+  | undecided _ => exact iff_of_false (by simp) fun ⟨_, _, h, _⟩ => by cases ok.symm.trans h
+  | accept o q =>
     obtain ⟨rfl, rfl⟩ := check_out ok
-    simp only [ok] at h
-    unfold WipeProtocol.named at h
-    cases hs : e.signed with
-    | none => simp [hs, pure, Except.pure] at h
-    | some s =>
-    cases hk : e.egressMib with
-    | none => simp [hs, hk, pure, Except.pure] at h
-    | some k =>
-    cases hm : StreamedWipe.endMessage s with
-    | error _ => simp [hs, hk, hm, bind, Except.bind] at h
-    | ok m =>
-    by_cases size : s.startMark.size = StreamedWipe.MARK_BYTES
-    swap
-    · simp [hs, hk, hm, size, bind, Except.bind, pure, Except.pure] at h
-    simp only [hs, hk, hm, size, bind, Except.bind, pure, Except.pure, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨rfl, rfl⟩ := _root_.Core.Outcome.accept.inj h
-    refine ⟨s, k, ?_, rfl, rfl, size, rfl, rfl⟩
-    rw [show k = e.egress by simp [WipeProtocol.Evidence.egress, hk]]; exact ok
-  · rintro ⟨s, n, ok, signed, count, size, rfl, rfl⟩
-    obtain ⟨s', hs', ⟨-, -, -, m, hm, -⟩, -⟩ := SecurityProofs.Wipe.accepted_of ok
-    obtain rfl : s = s' := Option.some.inj (signed.symm.trans hs')
-    simp only [show WipeProtocol.check SCHEMES p c e = _ from ok, WipeProtocol.named, signed, count, StreamedWipe.endMessage, hm,
-      size, bind, Except.bind, pure, Except.pure, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-    rfl
+    obtain ⟨s, signed, ⟨-, -, -, m, hm, -⟩, -⟩ := SecurityProofs.Wipe.accepted_of ok
+    rw [show WipeProtocol.protocol.check p c e = _ from ok]
+    cases count : e.egressMib with
+    | none => simp [WipeProtocol.named, signed, count, pure, Except.pure]
+    | some n =>
+      by_cases size : s.startMark.size = StreamedWipe.MARK_BYTES <;>
+        simp [WipeProtocol.named, WipeProtocol.Evidence.egress, StreamedWipe.endMessage, signed, count, hm, size, bind,
+          Except.bind, pure, Except.pure]
+      exact ⟨fun h => let ⟨a, b⟩ := _root_.Core.Outcome.accept.inj h; ⟨rfl, a.symm, b.symm⟩, by rintro ⟨-, rfl, rfl⟩; rfl⟩
 
 /-- **What a certified accept publishes**, and when `certify` certifies. -/
 theorem certified_iff {w : StreamedWipe.Params} {n : ℤ} : (WipeProtocol.certify w n).certified = true ↔
@@ -234,19 +217,8 @@ theorem survivorBound_misses_counted (certified : out.certified = true) {schemes
     {c' : StreamedWipe.Commitment} {e' : WipeProtocol.Evidence} {prof' : StreamedWipe.Params × ℤ} :
     WipeProtocol.check schemes p' c' e' ≠ .accept out prof' := by
   intro ok
-  rw [(check_out_any ok).1, uncounted_eq] at certified
+  rw [(check_out ok).1, uncounted_eq] at certified
   cases certified
-
-/-- **When a certified bound says anything**, for a wipe whose tiers hold its fill: exactly when the labels a server can miss
-unseen and the egress come to less than the fill. Memory past the fill is on both sides. -/
-theorem informative_iff {w : StreamedWipe.Params} {n : ℤ} (fits : WipeProtocol.fillBits w ≤ WipeProtocol.memoryBits w)
-    (certified : (WipeProtocol.certify w n).certified = true) :
-    (WipeProtocol.certify w n).foreignBits < (WipeProtocol.certify w n).memoryBits ↔
-      512 * ((w.labels + WipeProtocol.ratio w.k - 1) / WipeProtocol.ratio w.k - 1) + w.labels + Nat.log2 w.k + 130 +
-        n.toNat * WipeProtocol.UNIT_BITS < 512 * w.labels := by
-  rw [certified_eq certified]
-  simp only [WipeProtocol.foreignBits, WipeProtocol.outsideBits, WipeProtocol.fillBits, StreamedWipe.LABEL_BYTES] at fits ⊢
-  omega
 
 /-- **A certified bound can be more than the memory it is of.** Any count of a bit or more costs a whole MiB, so a wipe of a
 MiB or less certifies more foreign bits than it has memory, and the check names no gap. -/
@@ -280,31 +252,5 @@ theorem list_says_nothing :
     let x := WipeProtocol.certify w (StreamedWipe.egressUnits (shortest s))
     shortest s = 1760 ∧ x.certified = true ∧ x.foreignBits = 8390279 ∧ x.memoryBits = 2048 := by
   decide +kernel
-
-/-- **At the network attester's default schedule** the shortest span costs 36 MiB. The measured wipe of 1 GiB then certifies
-676,680,845 of 8,589,934,592 bits, and an H200's 141 GiB at 2,906 reads 39,370,025,101 of 1,211,180,777,472. -/
-theorem measured_bound :
-    let s := NetworkVerifier.Period.defaultSchedule
-    let x := WipeProtocol.certify measuredParams (StreamedWipe.egressUnits (shortest s))
-    let y := WipeProtocol.certify ⟨2365587456, 2906, 1, 20000000, #[("gpu-hbm", 151397597184)]⟩
-      (StreamedWipe.egressUnits (shortest s))
-    shortest s = 294912000 ∧ x.certified = true ∧ x.foreignBits = 676680845 ∧ x.memoryBits = 8589934592 ∧
-      y.certified = true ∧ y.foreignBits = 39370025101 ∧ y.memoryBits = 1211180777472 := by
-  decide +kernel
-
-/-- **The smallest wipe a certified bound says anything of**, at that schedule's shortest span and the measured 2,152 reads:
-616,725 labels, 39,470,400 bytes. -/
-theorem smallest_informative {w : StreamedWipe.Params} (reads : w.k = 2152)
-    (fits : WipeProtocol.fillBits w ≤ WipeProtocol.memoryBits w) :
-    let x := WipeProtocol.certify w (StreamedWipe.egressUnits (shortest NetworkVerifier.Period.defaultSchedule))
-    (x.foreignBits < x.memoryBits → 616725 ≤ w.labels) ∧ (w.labels = 616725 → x.foreignBits < x.memoryBits) := by
-  have units : StreamedWipe.egressUnits (shortest NetworkVerifier.Period.defaultSchedule) = 36 := by decide +kernel
-  have ratio : WipeProtocol.ratio 2152 = 24 := by decide +kernel
-  have log : Nat.log2 2152 = 11 := by decide +kernel
-  have certified : (WipeProtocol.certify w 36).certified = true :=
-    certified_iff.2 ⟨⟨by omega, by rw [reads]; decide⟩, by decide, by decide⟩
-  intro x
-  simp only [x, units, informative_iff fits certified, reads, ratio, log, WipeProtocol.UNIT_BITS, show (36 : ℤ).toNat = 36 from rfl]
-  constructor <;> intro h <;> omega
 
 end Verity.Constructions.Wipe

@@ -5,9 +5,8 @@ import security.Proofs.Finite
 
 /-! What acceptance establishes for any prover, on Core's execution.
 
-    ONE execution: the run of the graph is its turns one after another, and an accepted run's messages
-    pass the check. Over the executions of one prover as the coins vary: which messages are fixed
-    before which coin. No assumption anywhere. -/
+    ONE execution: what an accepted run fixes, and two openings of one read. Over the executions of one prover as the
+    coins vary: which messages are fixed before which coin. No assumption anywhere. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
@@ -15,37 +14,9 @@ open Rounds Rounds.Execution Verity.Security
 
 variable {I : Inputs}
 
-/-- The protocol's turns before the verdict, for a sequence of senders. -/
-def moves (S : Scheme) (events : List Event) (senders : List Bool) : List (∀ n, Action Ask n) :=
-  senders.map fun prover => if prover then proverTurn S events "prover"
-    else coinTurn (widths S.widths events) "verifier"
-
-/-- The log of a prover's run after its first m messages. -/
+/-- The log of a prover's run of one pass after its first m messages. -/
 def logAt (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
-  (moves S events ((turns events).take m)).foldl (turn σ "prover" (coins ω) []) []
-
-/-- The messages of a prover's run, before the verdict. -/
-def transcript (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
-  said (logAt S events σ ω (turns events).length)
-
-/-- **An accepted run's messages pass the verifier's check.** ONE execution, any prover; no
-    assumption. -/
-theorem accepted (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat)
-    (ok : verdict S events σ ω = some [true]) :
-    ∃ ms, (transcript S events σ ω).mapM id = some ms ∧ accepts S events (decs (widthAt (widths S.widths events)) ms) = true := by
-  obtain ⟨ms,all,pass⟩ := chain_accepted (by decide) (moves S events (turns events)) _ ok
-  refine ⟨ms,?_,pass⟩
-  rw [transcript,logAt,List.take_length,all]
-  exact mapM_map_some ms
-
-/-- An accepted check parsed the messages into a view and passed the openings of its sampled reads. -/
-theorem accepts_opened (S : Scheme) (events : List Event) (ms : List (List Nat))
-    (ok : accepts S events ms = true) : ∃ v coin ws, view events ms {} = some (v,[[coin],ws]) ∧
-      opened S v.reads (S.sample coin v.reads.length) ws = true := by
-  unfold accepts at ok
-  split at ok
-  · next v coin ws eq => exact ⟨v,coin,ws,eq,ok⟩
-  · cases ok
+  (movesOf (passWidths S.widths [events]) (proverTurn S [events] "prover") "verifier" ((turns events).take m)).foldl (turn σ "prover" (coins ω) []) []
 
 /-- Openings that pass: every sampled read is checked against a data word, a salt and an encoding
     among the words opened. -/
@@ -56,15 +27,38 @@ theorem opened_checks (S : Scheme) (reads : List Read) (ts ws : List Nat) (ok : 
   have ⟨r,eq,c⟩ := (Option.any_eq_true ..).mp c
   ⟨r,B,salt,E,eq,c,within⟩
 
-/-- **What the check establishes**: the messages parse into a view, and every read the sample coin
-    picks has an opening under which its relation holds. ONE execution; no assumption. -/
-theorem accepts_holds (S : Scheme) (events : List Event) (ms : List (List Nat))
-    (ok : accepts S events ms = true) : ∃ v coin ws, view events ms {} = some (v,[[coin],ws]) ∧
-      ∀ t ∈ S.sample coin v.reads.length, ∃ r B salt, v.reads[t]? = some r ∧ r.Holds S B salt := by
-  obtain ⟨v,coin,ws,eq,opens⟩ := accepts_opened S events ms ok
-  refine ⟨v,coin,ws,eq,fun t mem => ?_⟩
-  obtain ⟨r,B,salt,E,at_,checks,-⟩ := opened_checks S v.reads _ _ opens t mem
-  exact ⟨r,B,salt,at_,((r.checks_iff S B salt E).mp checks).1⟩
+/-- What the check of the passes establishes, pass by pass: the pass's messages parse into a view from the
+    commitments and keys the view held when the pass began, and every read the pass's own coin picks has data
+    and a salt for which its relation holds. -/
+def PassesHold (S : Scheme) : List (List Event) → List (List Nat) → View → Prop
+  | [], _, _ => True
+  | es :: rest, ms, v => ∃ v' coin ws ms', view es ms {v with reads := []} = some (v',[coin] :: ws :: ms') ∧
+      (∀ t ∈ S.sample coin v'.reads.length, ∃ r B salt, v'.reads[t]? = some r ∧ r.Holds S B salt) ∧ PassesHold S rest ms' v'
+
+theorem accepts_holds (S : Scheme) : ∀ (passes : List (List Event)) (ms : List (List Nat)) (v : View),
+    acceptsPasses S passes ms v = true → PassesHold S passes ms v
+  | [], _, _, _ => trivial
+  | es :: rest, ms, v, ok => by
+    unfold acceptsPasses at ok
+    split at ok
+    · next v' coin ws ms' eq =>
+      simp only [Bool.and_eq_true] at ok
+      refine ⟨v',coin,ws,ms',eq,fun t mem => ?_,accepts_holds S rest ms' v' ok.2⟩
+      obtain ⟨r,B,salt,E,at_,checks,_,_⟩ := opened_checks S v'.reads _ ws ok.1 t mem
+      exact ⟨r,B,salt,at_,((Read.checks_iff S r B salt E).mp checks).1⟩
+    · cases ok
+
+/-- **An accepted run fixes every pass's sampled digests**, for ANY prover: every message was sent, and in
+    every pass every read the pass's own coin picks carries H(seed, Encode(key, B)), under the commitment and
+    key its block had when the read was named, for data B the commitment opens to (`PassesHold`,
+    `Read.Holds`). ONE execution of Core's graph over the passes; no assumption. -/
+theorem passes_fix_digests (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat)
+    (ok : passVerdict S passes σ ω = some [true]) : ∃ ms : List Message,
+      said ((movesOf (passWidths S.widths passes) (proverTurn S passes "prover") "verifier" (passTurns passes)).foldl
+        (turn σ "prover" (coins ω) []) []) = ms.map some ∧
+      PassesHold S passes (decs (widthAt (passWidths S.widths passes)) ms) {} := by
+  obtain ⟨ms,sent,pass⟩ := chain_accepted (by decide) _ _ ok
+  exact ⟨ms,sent,accepts_holds S passes _ _ pass⟩
 
 /-- **Two openings of a read hold the same data, or the finder `findOpeningBreak` returns the two, a collision of
     the commitment.** ONE execution; break returned. -/
@@ -78,7 +72,7 @@ theorem same_data_or_collision (S : Scheme) (r : Read) (B salt B' salt' : Nat) (
 
 /-- The verifier has at most one turn for each coin among the senders. -/
 private theorem nextTurn_moves (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : ∀ (bs : List Bool) (h : Log),
-    nextTurn ((moves S events bs).foldl (turn σ "prover" (coins ω) []) h) "verifier" ≤ nextTurn h "verifier" + bs.count false
+    nextTurn ((movesOf (passWidths S.widths [events]) (proverTurn S [events] "prover") "verifier" bs).foldl (turn σ "prover" (coins ω) []) h) "verifier" ≤ nextTurn h "verifier" + bs.count false
   | [], _ => Nat.le_refl _
   | b :: bs, h => by
     refine Nat.le_trans (nextTurn_moves S events σ ω bs _) ?_
@@ -100,13 +94,13 @@ theorem messages_fixed (S : Scheme) (events : List Event) (σ : Strategy) (m N :
   | true => exact absurd rfl other
   | false =>
     have few := nextTurn_moves S events σ u before []
-    have lt : nextTurn ((moves S events before).foldl (turn σ "prover" (coins u) []) []) "verifier" < N := by
+    have lt : nextTurn ((movesOf (passWidths S.widths [events]) (proverTurn S [events] "prover") "verifier" before).foldl (turn σ "prover" (coins u) []) []) "verifier" < N := by
       rw [split] at le
       simp only [List.count_append,List.count_cons_self] at le
       simp only [nextTurn,List.countP_nil,Nat.zero_add] at few ⊢
       omega
     have := congrFun same ⟨_,lt⟩
-    simp only [moves] at this
+    simp only [movesOf] at this
     simp [coinTurn,Action.respond,PrivateInput.respond,coins,this]
 
 /-- The messages before event a. -/
@@ -154,19 +148,5 @@ theorem credited_commitment_before_key (S : Scheme) (es : Timed) (sorted : es.Pa
         (fun ω => logAt S (es.map (·.2)) σ ω ((before (es.map (·.2)) a).length + 1)) := by
   obtain ⟨a,b,ab,ha,hb⟩ := write_before_key sorted dx ky (data_before_keys r1 le x credited y mem d k dx ky)
   exact ⟨a,b,ha,hb,commitment_before_later_coins S _ σ a b x ab (by simp [List.getElem?_map,ha])⟩
-
-/-! A read alone. -/
-
-/-- **A digest fixed before the read's seed passes for few seeds.** Everything else in a read's
-    relation is fixed before its seed (`messages_fixed`), so for a digest that is too, the relation holds
-    for at most c of the seeds, where c bounds how many seeds H sends to one digest for one encoding. A
-    count over executions that differ in the read's seed: probability at most c over the number of
-    seeds. The bound c is a property of H; for H an idealized random function with d-bit digests it is
-    about the number of seeds over 2^d. -/
-theorem digest_before_seed (S : Scheme) (seeds : List Nat) (c : Nat)
-    (spread : ∀ E h, seeds.countP (fun s => S.hash s E = h) ≤ c) (r : Read) (B salt h : Nat) :
-    seeds.countP (fun s => decide (({r with seed := s, digest := h} : Read).Holds S B salt)) ≤ c :=
-  Nat.le_trans (List.countP_mono_left fun _ _ ok =>
-    decide_eq_true (of_decide_eq_true ok : Read.Holds S _ B salt).2.symm) (spread (S.codec.encode r.key B) h)
 
 end Constructions.ForcedReads

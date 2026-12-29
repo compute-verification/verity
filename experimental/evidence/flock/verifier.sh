@@ -25,7 +25,7 @@ rule() {
     root=$ref/security file=$root/$file
     ! grep -qE '^(public )?(meta )?import (all )?Mathlib' "$file" || { echo "$1 imports Mathlib, which this check builds without" >&2; exit 1; }
   fi
-  for m in $(sed -nE 's/^(public )?import ((verity|security|evidence|constructions|Proofs)\.[^ ]*).*/\2/p' "$file"); do
+  for m in $(sed -nE 's/^(public )?import ((verity|security|evidence|Proofs)\.[^ ]*).*/\2/p' "$file"); do
     deps+=" $work/${m//.//}.olean"
     rule "$m"
   done
@@ -34,12 +34,12 @@ rule() {
   printf '%s:%s\n\tlean -R %s -DwarningAsError=true %s -o $@ %s\n' "$work/${1//.//}.olean" "$deps" "$root" "$flags" "$file" >> "$work/rules"
 }
 declare -A seen
-modules=(evidence.Constructions.Flows.{Talk,Loops,Frame} \
-constructions.Flock.Verifier.{Flow,Carry,Held,Sumchecks,FlockSumchecks,MaskedSumchecks,Variant,Steps,\
-SumcheckGraph,Decision,Equal,FlockEqual,MaskedEqual,MerklePath,\
-Layout,ProofLayout,OneEncoding,UpTo,LayoutGraph,RecordSteps,RecordGraph,MerkleCheck,Opening,Levels,FlockOpening,MaskedOpening,Positions,QueriesGraph,Settle,Recorded,SettleGraph,LevelEnds,OpeningGraph,Inner,LanePhase,InnerGraph,\
-LinkClaims,RingSwitchGraph,FramesGraph,Runs,Work,Totals,Surplus} \
-constructions.Flock.Prover.{Phases,Reduce,Kinds,ReduceGraph,ReduceCheck,RingSwitch,RingSwitchGraph,RingSwitchCheck,Commit,CommitCheck,CommitAccepts,Open,OpenCheck,OpenSteps,OpenEval,OpenAccepts,Sized,OpenMasked,OpenMaskedGraph,OpenMaskedCheck,Inner,InnerGraph,InnerCheck,Repetition,RepetitionGraph,Session,SessionGraph,SessionCheck})
+modules=(evidence.Constructions.Flows.{Flow,Carry,Runs,Talk,Loops,Frame} \
+evidence.Constructions.Flock.Verifier.{Held,Sumchecks,SumchecksEqual,Variant,Steps,\
+SumcheckGraph,Decision,Equal,PlainEqual,MaskedEqual,MerklePath,\
+Layout,ProofLayout,OneEncoding,UpTo,LayoutGraph,RecordSteps,RecordGraph,MerkleCheck,Opening,OpeningEqual,Positions,QueriesGraph,Settle,Recorded,SettleGraph,LevelEnds,OpeningGraph,Inner,InnerGraph,\
+LinkClaims,RingSwitchGraph,FramesGraph,Work,Surplus} \
+evidence.Constructions.Flock.Prover.{Phases,Reduce,Kinds,ReduceGraph,ReduceCheck,RingSwitch,RingSwitchGraph,RingSwitchCheck,Commit,CommitCheck,CommitAccepts,Open,OpenCheck,OpenSteps,OpenEval,Sized,OpenMasked,OpenMaskedGraph,OpenMaskedCheck,Inner,InnerGraph,InnerCheck,Repetition,RepetitionGraph,Session,SessionGraph,SessionCheck})
 for m in "${modules[@]}"; do rule "$m"; done
 oleans=("${modules[@]//.//}")
 oleans=("${oleans[@]/%/.olean}")

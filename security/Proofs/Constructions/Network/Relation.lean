@@ -19,12 +19,24 @@ open NetworkVerifier (Direction RecordHead certificateMessage certificateDigest 
 open NetworkVerifier.Check (Params Certified Evidence LinkOpening)
 open Properties.Certifier (LmsVerifies HeadString SaltedString TreeString CheckString bytesGrid programGrid)
 
+/-- A unit whose ingress links have the grid of its egress links. Nothing here reads its sync set. -/
+@[simp] def unitOf (egress ingress : Array String) (windows : ℕ) (grid : NetworkVerifier.Check.Grid) (lms : Lms.Params)
+    (key session : ByteArray) : Params :=
+  { egress, ingress, windows, grid, lms, key, session, ingressGrid := grid,
+    syncSet := ⟨[0], [1], by decide, by decide, by simp; decide, by simp, by simp⟩ }
+
 /-- What the attester sees of the unit in one bucket: each egress link's row of frames, a jitter class, and each
 boundary link's status, the egress links' first. -/
 abbrev Seen (p : Params) := NetTiming.Obs p.egress.size (p.egress.size + p.ingress.size) p.grid.allocation
 
 /-- The unit's buckets: `W` windows of `T`. -/
 def buckets (p : Params) : ℕ := p.windows * p.grid.buckets
+
+/-- Every bucket of the unit is bucket `i` of a window `w`. -/
+theorem bucket_at {p : Params} {t : ℕ} (ht : t < buckets p) :
+    ∃ w < p.windows, ∃ i < p.grid.buckets, w * p.grid.buckets + i = t :=
+  ⟨_, Nat.div_lt_of_lt_mul (Nat.mul_comm .. ▸ ht), _, Nat.mod_lt _ (Nat.pos_of_ne_zero fun h => by simp [buckets, h] at ht),
+    Nat.div_add_mod' ..⟩
 
 /-- The frames and clock syncs the prover declares for egress link `ℓ`. -/
 def declaredLink (p : Params) (a : Evidence) (ℓ : Fin p.egress.size) : LinkOpening := a.links.getD ℓ.1 ⟨[], #[]⟩
@@ -40,15 +52,6 @@ boundary link's status is complete. It says nothing of what an ingress link carr
 def Relation (p : Params) (a : Evidence) (seen : List (Seen p)) : Prop :=
   ∀ t < buckets p, ∃ h : t < seen.length,
     (∀ ℓ, seen[t].rows ℓ = declaredRow p a ℓ t) ∧ ∀ κ, seen[t].status κ = NetTiming.Status.complete
-
-/-- The declared program as the leak theorems read one: its rows are fixed by the opening, and read no ingress. -/
-def declaredProgram (p : Params) :
-    NetTiming.EgressPrediction p.egress.size p.grid.allocation Unit Evidence := ⟨fun t _ a ℓ => declaredRow p a ℓ t⟩
-
-/-- The relation is the leak theorems' acceptance, with the opening as the advice. -/
-theorem relation_iff_accepted {p : Params} {a : Evidence} {seen : List (Seen p)} :
-    Relation p a seen ↔ NetTiming.Accepted (declaredProgram p) (fun _ _ => ()) (buckets p) seen a :=
-  forall₂_congr fun _ _ => exists_congr fun _ => and_congr_left fun _ => funext_iff.symm
 
 /-! ## The attester -/
 
@@ -101,6 +104,14 @@ structure Attester.Honest {p : Params} (D : Attester p) : Prop where
   names : ∀ e ∈ D.log, e.head.link = e.link
   truthful : ∀ e ∈ D.log, e.session = p.session → ∀ κ, (e.direction, e.link) = boundary p κ →
     ∀ w < p.windows, e.window = (w : Int) → D.Records κ w e.head
+
+/-- A record the attester signed as complete is of a link complete at each of its window's buckets. -/
+theorem Attester.Honest.complete_at {p : Params} {D : Attester p} (honest : D.Honest) {e : Entry} (he : e ∈ D.log)
+    (hs : e.session = p.session) {κ : Fin (p.egress.size + p.ingress.size)} (hb : (e.direction, e.link) = boundary p κ)
+    {w : ℕ} (hw : w < p.windows) (hwin : e.window = (w : Int)) (complete : e.head.status = none) {i : ℕ}
+    (hi : i < p.grid.buckets) (h : w * p.grid.buckets + i < D.seen.length) :
+    D.seen[w * p.grid.buckets + i].status κ = .complete :=
+  (honest.truthful e he hs κ hb w hw hwin).1 complete i hi _ (List.getElem?_eq_getElem h)
 
 /-- Where the certificate verifies under the registered key on its own fields' message, that is a message the attester signed. -/
 def Attester.Owns {p : Params} (D : Attester p) (c : NetworkVerifier.Check.Certificate) : Prop :=

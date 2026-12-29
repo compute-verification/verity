@@ -15,7 +15,7 @@ def missShare (B s U w : Nat) : Nat × Nat :=
     the runs accepted while the product of the windows' miss shares is below num/den are at most
     num/den of the runs. The headline charges only the first window with more than a/b wrong; this
     charges every window, as the deployed credit does. Proved in the Mathlib package for any sampler with
-    a miss share (`pooled_count`, `PoUB/RefinesPooled.lean`) and for the deployed one (`sampler_misses`);
+    a miss share (`pooled_count`, `Poub/RefinesPooled.lean`) and for the deployed one (`sampler_misses`);
     open is only that the digit sampler has the share `missShare`. -/
 def Pooled : Prop :=
   ∀ (S : Scheme) (D : Params) (σ : Rounds.Execution.Strategy) (Cs : List (List Nat)) (B num den : Nat),
