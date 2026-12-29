@@ -7,7 +7,7 @@ import Proofs.Properties.Pous.WipeSigned
 /-!
 # The wipe: the real verifier
 
-`verify` is the last round of the wipe as onsite's list runs it (`listed`, in `Listed.lean`): the session is on time, the
+`verify` is the last round of the wipe as onsite's list runs it (`Core.Onsite.wiped`): the session is on time, the
 attester's coins open, and `verity/wipe/v0`'s check accepts. `verify_iff` characterises its accept from the bytes.
 -/
 

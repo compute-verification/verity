@@ -16,8 +16,9 @@ span check (a development composite reads it for the wipe's count; the period do
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
-* Before any message: `Params`, the attester's keys, each with its session and first window, the
-  period's windows, the schedule's digest, the units of a window's audit.
+* Before any message: `Params`, a Lean parameter no message carries: the attester's keys, each with its
+  session and first window, the period's windows, the schedule's digest, the units of a window's audit.
+  The declaration is neither this nor the graph's input: it is the prover's first message.
 * Before the declaration: the report, which the attester sends having read no message: for each window
   a certificate of each of the link's three records, and the signed heads of the ingress and egress rows.
 * Before the audits' coins: the report and the declaration. The check does not read these coins.
@@ -42,33 +43,42 @@ What limits any claim today (`NetworkVerifier/Period.lean`):
 * Only this check is run by a configuration. A relay run is covered by the rows audit only where
   its result says the Lean check accepted. Nothing in a run marks when the traffic happened.
 
-Each line is ONE execution unless marked. A break is data of the run, returned: `Attester.broken` computes
-it from the report's own rows and the transcript of what the attester signed, and it holds (`Broken`):
-the report's signature verifies on a head the attester did not sign; or the attester signed that head
-as a record's digest, or as the head of other rows. That some collision exists is no break.
+Each line is ONE execution unless marked. A break is data of the run, returned by a finder:
+* `Attester.broken`, on the report's own rows and the transcript of what the attester signed (`broken_mem`):
+  a `Forgery`, the report's signature on a head the attester did not sign; that head, which the attester
+  signed as a record's digest (`crossed`); or a `HashCollision` of the rows head, with that of rows it signed.
+* `HashCollision.between`, on rows opened and rows seen (`between_mem`): a `HashCollision` of the rows' commitment.
 
 * `accepted`. Any prover, playing any party but the verifier: an accepted run is the five
   deliveries in the order of (i), and `accepts` holds of its three messages. No assumption.
 * `attested`. For each window and for ingress and egress: the attester signed, under the picked
   entry's key and session and the window's number, rows whose commitment is the root the report signs,
-  which the window's registration names under that window's domain; or a break. Error 0; no trust taken.
+  which the window's registration names under that window's domain; or `Attester.broken` returns a break.
+  Error 0; no trust taken.
 * `headline`, any prover. One accepted period, each window: any rows that open the ingress
-  root the report signs are, tick by tick, the bits that entered the devices behind the link; or they
-  and the rows the device saw are a collision, that pair; or the report's ingress rows give a break.
-  Error 0; nothing here bounds how often a break is returned. Its hypotheses, by kind:
-  - breaks returned: the attester's signature, the rows head, the rows' commitment;
+  root the report signs are, tick by tick, the bits that entered the devices behind the link; or
+  `HashCollision.between` returns them beside the rows the device saw; or `Attester.broken` returns a break of the
+  report's ingress rows. Error 0. Its hypotheses, by kind:
+  - breaks returned: by `Attester.broken`, the attester's signature and the rows head; by `HashCollision.between`, the
+    rows' commitment. Neither finder's success is bounded (Not established);
   - trust in the attester's device (`Attester.Honest`: the rows it signs are the rows it saw);
   - hardware: `Attester.Observes` (row j is the link's bits at that row's tick), Core's `Mediated`, `Fits`.
   `ingress`, under the same: that root commits the rows the device saw. Egress has `attested` alone.
 * `payloads`, a PAIR of executions: with one ingress root in a window, both received the same bits there;
-  or a break of either, or the two devices' rows are a collision. With two roots nothing follows.
+  or `Attester.broken` returns a break of either, or `HashCollision.between` the two devices' rows. With two roots
+  nothing follows.
 * `Satisfiable.lean`, at two-bit digests: the hypotheses hold with no break at two payloads (`distinct`);
-  the conclusion fails of a refused report (`refused`); each cheat returns its break (`cheats`, `opened`).
+  the conclusion fails of a refused report, of which no finder returns a break (`refused`); the finders
+  return each cheat's own messages (`cheats`, `opened`).
 * `leak`, `secrets`. COUNT: if a covert sender's secret is fixed by the schedule of cells, the
   lengths, the starting state and each window's observation (`Explained`), each within its term's
   count (`Counted`), the secret takes at most 2^K values. Both are a `Prop` still to be proved, as is a
   window's error, a count over the audit's coins (`WindowError`).
 * `Honest.lean`, `Instance.lean`: honest, rejected and forged runs, and K at 9,600 connections, evaluated.
+
+Not established: how often a finder succeeds, so `headline` has no COUNT. The only coins of `graph` are the
+audits', which come after the report and which `Attester.broken` does not read. A bound κ for
+`Common.Finder.charge` needs a set of runs over which the attester's key and the hash vary; `Scheme` fixes both.
 
 ## (iii) How Verity uses it
 

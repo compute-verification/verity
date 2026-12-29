@@ -15,7 +15,7 @@ variable {S : Scheme} {W : Type}
 /-- **The answers are the audits' verdicts, to prove.** ONE execution. The check reads each answer's
     verdict and verifies nothing: `audited` is acceptance by the audit's own verifier. Its caller is every
     use of a window's terms in K. -/
-def Audited (audited : S.Reg → Prop) (p : Params S) (d : Declaration S) (r : List (Phase S)) (a : Answers S) : Prop :=
+def Audited (audited : S.Reg → Prop) (p : Params S) (d : Declaration S) (r : List (ExecutionPhase S)) (a : Answers S) : Prop :=
   accepts p d r a = true → ∀ reg, reg ∈ d.windows ++ d.audits → audited reg
 
 /-- **The secret is fixed by what K counts, to prove.** Over a family E of executions with one covert
@@ -31,8 +31,8 @@ def Explained {Z A B Q O : Type} (E : W → Prop) (secret : W → Z) (schedule :
     each window's observation within its terms. -/
 structure Counted {A B Q O : Type} (E : W → Prop) (schedule : W → A) (lengths : W → B) (state : W → Q)
     (window : W → Nat → O) (cells : List Nat) (start : Nat) (units : List Terms) : Prop where
-  schedules : possibilities E schedule (prod (cells.map (· + 1)))
-  lengths : possibilities E lengths (prod (cells.map (· + 1)))
+  schedules : possibilities E schedule (cells.map (· + 1)).prod
+  lengths : possibilities E lengths (cells.map (· + 1)).prod
   starts : possibilities E state (2 ^ start)
   each : ∀ i (lt : i < units.length), possibilities E (fun w => window w i) units[i].count
 

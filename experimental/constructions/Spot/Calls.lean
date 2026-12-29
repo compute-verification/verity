@@ -1,4 +1,5 @@
 import Lean.Elab.Command
+import constructions.Common.Words
 import constructions.Spot.Protocol
 import security.Proofs.Protocols.SPOTExecution
 
@@ -18,7 +19,7 @@ elab "core_private% " id:ident : term => do
     (mkPrivateNameCore `security.Proofs.Protocols.SPOTExecution (`Rounds.Normalize ++ id.getId))
 
 namespace Constructions.Spot
-open Verity Rounds Rounds.Normalize Dataflow
+open Verity Rounds Rounds.Normalize Dataflow Common
 variable {I : Inputs} {p v : Party} {X Y Z : Type} {n : Nat}
 
 /-- Core's `invoked`, for `check` after any number of messages. -/
@@ -51,13 +52,6 @@ private theorem consumed {α : Type} (tag tag' : Option (I v Message × Nat)) (w
   · exact (Option.some.inj h).symm
   · contradiction
 
-/-- The scope after one more message lists the messages in order. -/
-private theorem extended {i : Nat} (x : Fin i → Message) (m : Message) :
-    List.ofFn ((Sum.elim x fun _ : Unit => m) ∘ fun j : Fin (i + 1) =>
-      if h : j.val < i then Sum.inl ⟨j.val, h⟩ else Sum.inr ()) = List.ofFn x ++ [m] := by
-  rw [List.ofFn_succ_last]
-  simp
-
 /-- One challenge consumes the next message of the transcript. -/
 private theorem challenged {i : Nat} (c : I v Message × Nat) (latest : Fin i)
     (rest : Interaction I p v (Fin (i + 1)) Y) (x : Fin i → Message)
@@ -70,7 +64,7 @@ private theorem challenged {i : Nat} (c : I v Message × Nat) (latest : Fin i)
   obtain ⟨a, read, run⟩ := run
   have := consumed (some c) tag c.2 m ts a read
   subst this
-  exact ⟨_, extended x m, run⟩
+  exact ⟨snoc x m, ofFn_snoc x m, elim_snoc x id m ▸ run⟩
 
 /-- One reply consumes the next message of the transcript, whatever the prover sent. -/
 private theorem replied {i k : Nat} {α : Type} (width : Nat) (witness : I p α)
@@ -85,7 +79,7 @@ private theorem replied {i k : Nat} {α : Type} (width : Nat) (witness : I p α)
   obtain ⟨a, read, run⟩ := run
   have := consumed none tag width m ts a read
   subst this
-  exact ⟨_, extended x m, run⟩
+  exact ⟨snoc x m, ofFn_snoc x m, elim_snoc x id m ▸ run⟩
 
 /-- The verifier's transcript of the stages on the messages that follow the declaration: a challenge
     with its coin request, a reply with none. -/

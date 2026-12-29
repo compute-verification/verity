@@ -23,7 +23,7 @@ def Setup (pt : Run.Point) (trusted : List ByteArray) (c : SetupProtocol.Commitm
   DecodesToCommitment pt.params c C ∧ Published pt.params c C pub ∧ AuditsSetupAt pt pub r.commitment ∧
     r.commitment.session = sid ∧ r.signed.publicKey ∈ trusted
 
-/-- **The answers**: the holder of the session's key ran, on the memory challenger `dev`, a session with the signed
+/-- **The answers**: the holder of the session's key ran, on the memory attester `dev`, a session with the signed
 commitment in which each of the `k` recorded answers is the challenged block of `C*` and arrived within the deadline on
 the challenger's own clock (`AnsweredOnTime`). -/
 def Answered (dev : Challengers) (r : Run.ChallengePhaseRecord) (C : Array (Array ByteArray)) : Prop :=

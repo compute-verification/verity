@@ -3,7 +3,8 @@ import verity.protocols.accounting.memory.PoUS
 
 /-! The messages, the checks as pure functions, and the protocol as one graph of Core's: a chain of
     turns in which each reads every earlier message. Core lacks time only: the attester's clock is its
-    private input, read once the reply is there. -/
+    private input, both readings of a probe asked for once the reply is there. When each was taken is
+    trust in the attester's device; the graph does not enforce it. -/
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Common Rounds Verity
@@ -96,7 +97,8 @@ def admitTurn (S : Scheme Nat) (v : Party) (n : Nat) : Action Ask n :=
 def addressTurn (S : Scheme Nat) (a : Party) (n : Nat) : Action Ask n :=
   ⟨a,.ask (.address a),fun bits _ => if bits.length = S.width then some bits else none⟩
 
-/-- The attester reads its clock once the reply is there, and sends its bit. -/
+/-- Once the reply is there, the attester asks for the probe's two clock readings and sends its bit. That
+    the first was taken when the address was sent is trust in its device. -/
 def testTurn (S : Scheme Nat) (a : Party) (n : Nat) : Action Ask n :=
   ⟨a,.ask (.clock a),fun clock xs => some [timely S clock (xs.map (dec S.width))]⟩
 

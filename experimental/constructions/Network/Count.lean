@@ -1,3 +1,4 @@
+import constructions.Common.Words
 import security.Proofs.Finite
 import security.Proofs.Causality
 
@@ -6,7 +7,7 @@ import security.Proofs.Causality
     It imports Core's counting, not the protocol. -/
 set_option autoImplicit false
 namespace Constructions.Network
-open Verity.Accounting
+open Verity.Accounting Common
 
 /-- ⌈log₂ x⌉, 0 for x ≤ 1. -/
 def clog2 (x : Nat) : Nat := if x ≤ 1 then 0 else Nat.log2 (x - 1) + 1
@@ -15,8 +16,7 @@ theorem le_two_pow_clog2 (x : Nat) : x ≤ 2 ^ clog2 x := by
   unfold clog2
   split
   · omega
-  · have := Nat.lt_log2_self (n := x - 1)
-    omega
+  · exact le_two_pow_log2 x
 
 /-- The terms of one window's audit: the bits of its free inputs, how many sets of incorrect proof
     blocks its sample leaves possible, the bits those blocks can set, how many jitter patterns its
@@ -39,16 +39,11 @@ theorem Terms.count_le (t : Terms) : t.count ≤ 2 ^ t.bits := by
   exact Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul (Nat.le_refl _) (le_two_pow_clog2 _))
     (Nat.le_refl _)) (le_two_pow_clog2 _)) (Nat.le_refl _)
 
-/-- The product of a sequence of counts. -/
-def prod : List Nat → Nat
-  | [] => 1
-  | c :: cs => c * prod cs
-
 theorem prod_le {A : Type} (f g : A → Nat) (le : ∀ x, f x ≤ 2 ^ g x) :
-    ∀ xs : List A, prod (xs.map f) ≤ 2 ^ (xs.map g).sum
+    ∀ xs : List A, (xs.map f).prod ≤ 2 ^ (xs.map g).sum
   | [] => Nat.le_refl _
   | x :: xs => by
-    simp only [List.map_cons, prod, List.sum_cons, Nat.pow_add]
+    simp only [List.map_cons, List.prod_cons, List.sum_cons, Nat.pow_add]
     exact Nat.mul_le_mul (le x) (prod_le f g le xs)
 
 /-- The cells' term: Σ ⌈log₂ (cap + 1)⌉ over the connections' caps. -/
@@ -69,7 +64,7 @@ theorem possibilities.le {A : Type} {f : W → A} {n m : Nat} (h : possibilities
 /-- Views that each take few values take, in sequence, at most the product of their counts. -/
 theorem possibilities.sequence {O : Type} (view : W → Nat → O) : ∀ (counts : List Nat) (k : Nat),
     (∀ i (lt : i < counts.length), possibilities E (fun w => view w (k + i)) counts[i]) →
-      possibilities E (fun w => (List.range' k counts.length).map (view w)) (prod counts)
+      possibilities E (fun w => (List.range' k counts.length).map (view w)) counts.prod
   | [], _, _ => ⟨[[]], Nat.le_refl _, fun _ _ => by simp⟩
   | c :: cs, k, each => by
     have first := each 0 (Nat.zero_lt_succ _)
@@ -83,8 +78,8 @@ theorem possibilities.sequence {O : Type} (view : W → Nat → O) : ∀ (counts
     Π (cap + 1), 2^start and each window's count of values, the secret takes at most 2^K values. -/
 theorem leak {Z A B Q O : Type} [Nonempty Z] (secret : W → Z) (schedule : W → A) (lengths : W → B) (state : W → Q)
     (window : W → Nat → O) (cells : List Nat) (start : Nat) (units : List Terms)
-    (schedules : possibilities E schedule (prod (cells.map (· + 1))))
-    (lens : possibilities E lengths (prod (cells.map (· + 1))))
+    (schedules : possibilities E schedule (cells.map (· + 1)).prod)
+    (lens : possibilities E lengths (cells.map (· + 1)).prod)
     (starts : possibilities E state (2 ^ start))
     (each : ∀ i (lt : i < units.length), possibilities E (fun w => window w i) units[i].count)
     (fixed : ∀ u v, E u → E v → schedule u = schedule v → lengths u = lengths v → state u = state v →

@@ -11,10 +11,11 @@ memory attester, a trusted device; the network attester too when the wipe is cou
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
-* Before the coins that name the reads: the parameters, the session id, and everything the prover holds
-  when the fill ends. That is fixed by the attester's secret and the start mark, not by the coins
+* Before any message: the session id, the graph's input; the parameters (`Params`) and the primitives
+  (`Scheme`), Lean parameters no message carries.
+* Before the coins that name the reads: everything the prover holds when the fill ends. That is fixed by the attester's secret and the start mark, not by the coins
   (`kept_fixed`: the runs of ONE prover as the devices' inputs vary, no assumption).
-* Before read j: the replies to the earlier reads.
+* Before read j: the replies to the earlier reads, by the graph's order; no theorem here states it.
 
 Still the prover's choice:
 * During the fill: what it keeps of its prior content and of the labels, and what it sends out.
@@ -24,28 +25,32 @@ Still the prover's choice:
 ## (ii) What acceptance establishes
 
 * `attested`, ONE execution, any prover, any inputs of the devices. Accepted, no read was late
-  on the attester's clock and every read was answered with its label (`Attested`), or the prover
-  relayed in this run another record than the attester's, with a signature that verifies under a
-  trusted key (`Forged`). No hypothesis; the break is returned.
+  on the attester's clock and every read was answered with its label (`Attested`), or the finder
+  `forgery` returns the record and signature the prover relayed in this run, which verify under a trusted
+  key and which the attester did not sign (`forgery_mem`). No assumption; break returned: this forgery.
+  The clock is an input of the attester's, the same whole sequence of times at every turn: that each
+  time was read when its message passed is trust in its device, not enforced by the graph.
 * `joins`, ONE execution, the prover any server (`Device.strategy`): accepted, it is accepted in the
-  count on the attester's labels and reads, or it relayed a forgery. No assumption; labels of `bits`
-  bits, reads among the labels, below 2^64.
+  count on the attester's labels and reads, or `forgery` returns this run's forgery. No assumption; form:
+  labels of `bits` bits, reads among the labels, below 2^64.
 * `reported_count`, ONE execution, any prover: in an accepted counted run the count e the verifier reads
   is the one the network attester's device reported, below 2^64. The graph carries it from that device
   to the verifier; the prover never touches it.
 * `complete`, `honest_accepted`, ONE execution, every size: a prover that answers each read with its label
-  in time is accepted, its count read, and has relayed no forgery.
+  in time is accepted, its count read, and `forgery` returns none.
 * `headline`, COUNT over runs of the graph, one for each (prior content, secret, coins), each
   uniform on its list. A run's accept publishes f = `threshold` + e bits, e that run's own count. For any
-  server: the runs accepted, with no forgery, whose f is at most the bits of the prior content, and after
-  which the server recovers that content (`Kept`), are a share at most 2^-128 + ε_labels + ε_reads.
+  server: the runs accepted whose f is at most the bits of the prior content, and after which the server
+  recovers that content (`Kept`), are at most the share 2^-128 + (ε_labels + ε_reads)/den of the runs, and κ.
+  It is `headline_unbroken`, the same count with no κ over the runs that hold no forgery, and `Finder.charge`.
   Its hypotheses, by kind:
-  - break returned: a forgery (`Forged`) in the run, whose probability nothing here bounds;
-  - idealized primitive, the labels' function as a uniform table: error ε_labels (`labelsAdvantage`), the
+  - break returned; bounded by the finder's success κ: `forgeries`, which is `forgery` on each of these
+    runs, returns a forgery on at most κ of them. What bounds κ is the signature's unforgeability, not here;
+  - idealized primitive, the labels' function as a uniform table: error ε_labels/den (`LabelsWithin`), the
     advantage of ONE test in telling the N labels of a secret from a uniform table. The test runs the
     server on a prior content and coins of its own, and passes when the wipe fails (`Survives`);
-  - idealized primitive, the reads' derivation from the coins as uniform reads: error ε_reads
-    (`readsAdvantage`), the same test's advantage in telling the k reads of coins from uniform ones, on a
+  - idealized primitive, the reads' derivation from the coins as uniform reads: error ε_reads/den
+    (`ReadsWithin`), the same test's advantage in telling the k reads of coins from uniform ones, on a
     uniform table; at most their statistical distance;
   - trust in the devices: the memory attester's secret, coins and clock; the network attester's count, in
     each run at least the bits sent out when the fill ended (`count`);
@@ -58,10 +63,10 @@ Still the prover's choice:
   bounds each only for a server cheap enough to run inside the test, and the statistical distance is
   then near 1, so it bounds nothing. A server here is any functions, of any cost.
 * `h200_point`, COUNT: an H200 filled whole publishes 39,068,035,213 + e. The headline's hypotheses hold
-  together with an accepted run, both errors 0, at that size for every e below 2^64 (`h200_satisfiable`), and
+  together with an accepted run, both errors and κ 0, at that size for every e below 2^64 (`h200_satisfiable`), and
   at ratio 2 on 640 bits (`satisfiable`).
 * By evaluation (`Honest.lean`): honest runs accepted, counted or not; a wrong, a late, an altered, an
-  untrusted and an unmarked one not.
+  untrusted and an unmarked one not; the finder on an honest and on a forging run (`Instance.lean`).
 
 The deployed accept (`counted := false`) certifies no bound on what survives: it publishes every declared
 bit (`uncounted_certifies_nothing`), since no attester counts the bits out. It certifies the session:

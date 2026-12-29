@@ -32,7 +32,8 @@ open Classical in
 first; then come any prover `P`, a prover for each first message, and the first message `first`, which is no coin and
 which the reruns hold fixed. It reruns `P first` exactly `reruns` times on coins of its own. `within P first bounded`
 says which `ε` are `bounded`: over the uniform live coins of ONE execution and of the reruns, that execution is accepted
-while the extractor returns no witness in `R` with probability at most `ε`, whatever the coins at other messages. -/
+while the extractor returns no witness in `R` with probability at most `ε`, whatever the coins at other messages.
+At one message it is `RerunKnowledgeAt`; `KnowledgeSound.family` leads from that at every message to this. -/
 def RerunKnowledgeWithin {s : Setting} {Prover : Type*} {T W : Type} (run : Message → Prover → Live s → T)
     (accepted : T → Prop) (R : W → Prop) (reruns : ℕ)
     (within : (Message → Prover) → Message → (ℝ → Prop) → Prop) : Prop :=
@@ -279,10 +280,8 @@ theorem session_knowledge_sound {W : Type} (R : W → Prop)
     (sim : Simulates (runAt s first) (Accepted s) (sc.table.game H512 enc512 leaf512) (·.accepted = true)
       (sc.table.openings H512 enc512 leaf512)) (reruns : ℕ)
     (hK : 1 ≤ reruns) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := Rounds.Reply Ask) (Seed := Fin reruns → Live s)
-      (fun _ wit => R wit) id (fun prover ω _ => runAt s first prover ω) (fun _ run => Accepted s run)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun prover _ ev => Claims.Pr ev ≤ sc.table.knowledgeError H512 enc512 leaf512 (sim.strategy prover) reruns) :=
+    RerunKnowledgeAt (runAt s first) (Accepted s) R reruns fun prover =>
+      sc.table.knowledgeError H512 enc512 leaf512 (sim.strategy prover) reruns :=
   knowledge_sound_code execArith_correct H512 enc512 leaf512 sc.table R f hf (runAt s first) (Accepted s) sim reruns hK
 
 /-- Knowledge soundness at Core's run, one extractor for every first message. -/

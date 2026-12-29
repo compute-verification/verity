@@ -1,3 +1,4 @@
+import Proofs.Flock.Claims.Complete.Coins
 import Proofs.Flock.Soundness.Refine.LiveCompiled
 import Proofs.Flock.Argument.Table.Path
 import Proofs.Flock.Argument.Run.Sound
@@ -149,11 +150,7 @@ theorem RunCompleteWith.of_refused {o : Ops} (refused : Live s → Prop) (hδ : 
     RunCompleteWith o s valid honest first δ := by
   intro z hz x
   have h := Claims.Pr_mono fun ω (hω : ¬ refused ω) => hacc z hz x ω hω
-  have hsum : Claims.Pr refused + Claims.Pr (fun ω => ¬ refused ω) = 1 := by
-    classical
-    unfold Claims.Pr Claims.prUniform
-    rw [← add_div, ← Nat.cast_add, Finset.card_filter_add_card_filter_not, Finset.card_univ]
-    exact div_self (Nat.cast_ne_zero.2 Fintype.card_ne_zero)
+  have hsum := FlockComplete.Pr_not refused
   linarith
 
 /-- `RunCompleteWith.of_refused` at Flock. -/

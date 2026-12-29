@@ -26,8 +26,6 @@ inductive Ask : Party → Type → Type
   | sample : Ask "verifier" Message
   | held : Ask "prover" Held
 
-def bits (b : ByteArray) : Message := List.ofFn (Verity.bitsOfBytes b)
-
 /-- What the check reads in the declaration's message: nothing in an empty one, else the window record's declared part as
 canonical JSON. -/
 def declared (m : Message) : Option Declaration :=
@@ -37,14 +35,14 @@ def declared (m : Message) : Option Declaration :=
 def graph (d : Declared) (sampleBytes : Nat) : Graph Ask 1 :=
   pearl Boundary.bytes { draws := d.draws } declared "prover" "verifier" .held (.salt, 8 * CHALLENGE_BYTES)
     (.sample, 8 * sampleBytes)
-    (fun x salt => do ((commit d x.workload x.tapes (← bytes? salt)).toOption).map bits)
-    (fun x salt sample => do ((open_ d x.workload x.tapes (← bytes? salt) (← bytes? sample)).toOption).map bits)
+    (fun x salt => do ((commit d x.workload x.tapes (← bytes? salt)).toOption).map bitsOf)
+    (fun x salt sample => do ((open_ d x.workload x.tapes (← bytes? salt) (← bytes? sample)).toOption).map bitsOf)
 
 /-- The graph's output on the verifier's two messages, every party answering by its own action. -/
 def played (d : Declared) (x : Held) (challenge sample : ByteArray) (declaration : Message := []) : Option Message :=
   let provider : Provider Ask Id := fun q => match q with
-    | .salt => some (bits challenge)
-    | .sample => some (bits sample)
+    | .salt => some (bitsOf challenge)
+    | .sample => some (bitsOf sample)
     | .held => some x
   ((play ⟨"none", fun _ => provider, fun _ => none⟩ (graph d sample.size) fun _ => some declaration).run []).1 ()
 

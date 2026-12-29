@@ -6,8 +6,8 @@ import security.Proofs.Protocols.Reference
 
     A run is a sequence of challenges and an outcome of whatever further randomness the run has: the
     base argument's coins in every session, an extractor's seed. `table h` lists the entries committed
-    once the challenges h are known (`table []` holds the declaration's), and `value e u` is what run u
-    exhibits for entry e, if anything. -/
+    once the challenges h are known (`table []` holds the declaration's), any function of h, and `value e u` is what
+    run u exhibits for entry e, if anything. -/
 set_option autoImplicit false
 namespace Constructions.Spot
 open Verity Verity.Security Common
