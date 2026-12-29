@@ -18,6 +18,14 @@ open Rounds (Message History Protocol interact_entry mapM_get)
 
 local notation "𝔽" => FlockLevel3.GF128
 
+/-- `mapM` of a function that succeeds on every element is `map`. -/
+theorem mapM_some {α β : Type} {f : α → Option β} (g : α → β) : ∀ {l : List α}, (∀ a ∈ l, f a = some (g a)) →
+    l.mapM f = some (l.map g)
+  | [], _ => rfl
+  | a :: l, h => by
+    rw [List.mapM_cons, h a (List.mem_cons_self ..), mapM_some g fun b hb => h b (List.mem_cons_of_mem _ hb)]
+    rfl
+
 /-- How the bits of the link-point coin and of a round's `n` coins are field elements. -/
 structure Wire (mPts : ℕ) where
   point : (Fin (128 * (2 * mPts)) → Bool) ≃ (Fin 2 → Fin mPts → 𝔽)

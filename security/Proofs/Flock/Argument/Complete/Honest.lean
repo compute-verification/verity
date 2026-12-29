@@ -1,7 +1,6 @@
 import Proofs.Flock.Argument.Complete.Outer
 import Proofs.Flock.Argument.Complete.Frames
 import Proofs.Flock.Argument.Run.Session
-import Proofs.Flock.Argument.Run.Interact
 
 /-!
 # Core's run against the honest replies

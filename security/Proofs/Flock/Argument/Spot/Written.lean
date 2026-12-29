@@ -1,4 +1,3 @@
-import Proofs.Flock.Argument.Run.Interact
 import Proofs.Flock.Argument.Play
 import Proofs.Flock.Argument.Spot.Shape
 import Proofs.Flock.Argument.Spot.Run
