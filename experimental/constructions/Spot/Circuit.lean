@@ -91,12 +91,7 @@ theorem seen_at {H : List C} {e : Entry D.Gate width} {g : D.Gate} {τ : D.Trace
     by_cases here : e ∈ table (H.take i)
     · exact Sampled.table_at here hg (unique i (Nat.le_refl _) (by omega)) (refs i (Nat.le_refl _) (by omega) here)
     · rw [table_default fun e' he' hg' => here (unique i (Nat.le_refl _) (by omega) e' he' hg' ▸ he')]
-      have next : i + 1 ≤ j := by
-        rcases Nat.lt_or_ge i j with lt | ge
-        · exact lt
-        · have : j = i := by omega
-          rw [this] at he
-          exact absurd he here
+      have next : i + 1 ≤ j := by grind
       exact ih (i + 1) next (by omega) (fun j' a b => unique j' (by omega) (by omega))
         fun j' a b => refs j' (by omega) (by omega)
 
@@ -278,14 +273,7 @@ theorem value_reader {e : Entry D.Gate width} {u : List C × Q} {v : List Bool} 
     | none => simpa [found] using ih
     | some a =>
       by_cases lists : e ∈ x.ports u.1 b
-      · simp only [lists, ↓reduceIte, List.cons_append, List.head?_cons, Option.isSome_some, decide_true, Bool.and_self]
-        constructor
-        · intro same
-          exact ⟨b, a, rfl, found, lists, (Option.some.inj same).symm⟩
-        · rintro ⟨_, a', same, found', -, rfl⟩
-          cases same
-          cases found.symm.trans found'
-          rfl
+      · grind
       · simpa [found, lists] using ih
 
 /-- **The finder over two runs** of the same prover: the collision in the values the two exhibit for one

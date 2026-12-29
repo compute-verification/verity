@@ -212,12 +212,7 @@ theorem holds_binds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o'
     simp [findBreak, ht, hr]
   rw [pair, Option.isSome_or, Bool.or_eq_true]
   by_cases ea : o.a.map (·.1) = o'.a.map (·.1)
-  · by_cases eb : o.b.map (·.1) = o'.b.map (·.1)
-    · refine .inl ⟨ea, eb, ?_⟩
-      rw [ea, eb] at hp
-      cases Option.some.inj (hp.symm.trans hp')
-      exact hw.symm.trans hw'
-    · exact .inr (.inr (findTreeBreak_isSome _ _ _ _ _ hb hb' eb))
+  · grind [findTreeBreak_isSome]
   · exact .inr (.inl (findTreeBreak_isSome _ _ _ _ _ ha ha' ea))
 
 end Constructions.PearlPlus

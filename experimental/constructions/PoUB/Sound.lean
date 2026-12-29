@@ -80,9 +80,7 @@ theorem store_or_break (S : Scheme) (D : Params) (store storePath : Nat → Nat)
   simp only [Receipt.checks,Bool.and_eq_true] at c
   by_cases same : d = store r.unit
   · exact .inl (same ▸ c.2)
-  · refine .inr ?_
-    simp only [findStoreBreak,a,sampled,o,Option.bind_eq_bind,Option.bind_some]
-    exact Collision.between_isSome same c.1 (stored r.unit)
+  · simp_all [findStoreBreak, sampled, Collision.between_isSome]
 
 /-- **The finder of a pass's break**, from two openings of one receipt: the receipt values of their data,
     where they differ and both open the pass's root at the receipt's position under its seed. -/
@@ -170,9 +168,7 @@ theorem closing_coin (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat
     simp only [Option.map_some,kindAt]
     split
     · omega
-    · split
-      · omega
-      · rfl
+    · grind
   have wd : widthAt S (4 * t + 3) = S.coinWidth := by unfold widthAt; split <;> first | rfl | omega
   have no : coinNo (4 * t + 3) = 2 * t + 2 := by unfold coinNo; omega
   have msg : (transcript S D σ ω)[4 * t + 3]? = some (some (word S.coinWidth (ω (2 * t + 2)))) := by

@@ -117,9 +117,8 @@ theorem mode_core (l : List ((A × R) × Q)) (e : Entry D.Gate width) :
   exact mode_departs _ _
 
 theorem mem_runs_core {cs : List (A ⊕ R)} (mem : cs ∈ vectors (coreCoins s)) : ∃ a r, cs = [.inl a, .inr r] := by
-  rw [runs_core] at mem
-  obtain ⟨w, -, rfl⟩ := List.mem_map.mp mem
-  exact ⟨w.1, w.2, rfl⟩
+  simp only [runs_core, List.mem_map] at mem
+  grind
 
 theorem listed_core {one : List (Entry D.Gate width)} {two : A → List (Entry D.Gate width)} {a : A}
     {e : Entry D.Gate width} (listed : Listed (coreTable (R := R) one two) [.inl a] e) : e ∈ one ++ two a := by

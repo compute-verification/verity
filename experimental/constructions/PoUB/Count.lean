@@ -74,21 +74,11 @@ theorem first_bad {R : Type} (runs : List R) (event : R → Prop) (bad : Nat →
     have b := each n (Nat.lt_succ_self n)
     have cover : hits runs (fun r => event r ∧ ∃ t < n+1, bad t r) ≤
         hits runs (fun r => event r ∧ ∃ t < n, bad t r) + hits runs (fun r => event r ∧ bad n r ∧ ∀ s < n, ¬bad s r) :=
-      hits.split runs fun r ⟨e,t,lt,bt⟩ => by
-        by_cases earlier : ∃ s < n, bad s r
-        · exact .inl ⟨e,earlier⟩
-        · have : t = n := by
-            rcases Nat.lt_succ_iff_lt_or_eq.mp lt with lt | eq
-            · exact absurd ⟨t,lt,bt⟩ earlier
-            · exact eq
-          exact .inr ⟨e,this ▸ bt,fun s lt bs => earlier ⟨s,lt,bs⟩⟩
+      hits.split runs fun r _ => by by_cases earlier : ∃ s < n, bad s r <;> grind
     have apart : hits runs (fun r => ∃ t < n, bad t r) + hits runs (fun r => bad n r ∧ ∀ s < n, ¬bad s r) ≤
-        hits runs (fun r => ∃ t < n+1, bad t r) :=
-      Nat.le_trans (Nat.le_of_eq (hits_disjoint runs _ _ fun r _ ⟨s,lt,bs⟩ ⟨_,no⟩ => no s lt bs).symm)
-        (hits.mono runs fun r h => by
-          rcases h with ⟨t,lt,bt⟩ | ⟨bn,_⟩
-          · exact ⟨t,Nat.lt_succ_of_lt lt,bt⟩
-          · exact ⟨n,Nat.lt_succ_self n,bn⟩)
+        hits runs (fun r => ∃ t < n+1, bad t r) := by
+      rw [← hits_disjoint runs _ _ fun r _ ⟨s,lt,bs⟩ ⟨_,no⟩ => no s lt bs]
+      exact hits.mono runs (by grind)
     calc hits runs (fun r => event r ∧ ∃ t < n+1, bad t r) * den
         ≤ (hits runs (fun r => event r ∧ ∃ t < n, bad t r) +
             hits runs (fun r => event r ∧ bad n r ∧ ∀ s < n, ¬bad s r)) * den := Nat.mul_le_mul_right den cover

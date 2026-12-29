@@ -36,12 +36,7 @@ theorem published_certified {P : Params} {e : Option Nat} {f : Nat} (h : publish
     P.counted = true ∧ 0 < P.ratio ∧ 0 < P.reads ∧ samples P.ratio P.reads = true ∧ ∃ n, e = some n ∧ f = threshold P + n := by
   unfold published at h
   split at h
-  · rename_i n counted
-    split at h
-    · rename_i all
-      simp only [Bool.and_eq_true,decide_eq_true_eq] at all
-      exact ⟨counted,all.1.1,all.1.2,all.2,n,rfl,by injection h with _ h; exact h.symm⟩
-    · injection h with h; cases h
+  · grind
   · injection h with h; cases h
 
 /-- **The hardware bound**: the states the server can be in when the fill ends, having sent out e bits,

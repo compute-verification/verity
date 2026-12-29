@@ -315,9 +315,7 @@ private theorem turns_fixed_from {u w : Nat → Provider I Id} (as : List (∀ n
       rw [turn_eq,turn_eq,reply,reply,StateT.run,StateT.run,record_fst,record_fst]
       by_cases self : (a (h.length + 1)).party = p
       · simp [self]
-      · have resp := here self
-        simp only [List.length_nil,Nat.add_zero,List.foldl_nil] at resp
-        simp only [beq_iff_eq,self,↓reduceIte,resp]
+      · simp_all
     rw [List.foldl_cons,List.foldl_cons,← first]
     exact ih _ fun pre b sub n eq => same (a :: pre) b (by simpa using sub) n (by
       rw [eq,length_turn,List.length_cons]; omega)

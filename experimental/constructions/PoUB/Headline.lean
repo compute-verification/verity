@@ -124,10 +124,7 @@ theorem headline (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (List Nat)
       rw [(wrong_set S D σ Cs v c le).1,(wrong_set S D σ Cs v c le).2]
     refine slice num den Cs (2*t+2) (fun v => verdict S D σ (coinsOf v) = some [true])
       (fun v => bad t v ∧ ∀ s < t, ¬bad s v) (by omega) (fun v c => ?_) fun v mem ⟨bt,_⟩ => ?_
-    · rw [same v c t (Nat.le_refl t)]
-      constructor
-      · exact fun ⟨x,y⟩ => ⟨x,fun s lt => same v c s (Nat.le_of_lt lt) ▸ y s lt⟩
-      · exact fun ⟨x,y⟩ => ⟨x,fun s lt => same v c s (Nat.le_of_lt lt) ▸ y s lt⟩
+    · grind
     · by_cases some : ∃ c ∈ Cs.getD (2*t+2) [], verdict S D σ (coinsOf (v.set (2*t+2) c)) = some [true]
       · obtain ⟨c₀,-,ok₀⟩ := some
         have cap : receiptsOf S D σ v t ≤ D.cap := by

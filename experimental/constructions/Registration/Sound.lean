@@ -30,9 +30,7 @@ theorem fold_concat {p : List E} {e : E} {x : H × S} : fold R (p ++ [e]) = some
         obtain ⟨t, a, eq⟩ := Option.map_eq_some_iff.mp run
         exact ⟨h, s, t, rfl, c, a, eq.symm⟩
       · cases run
-    · rintro ⟨_, _, t, same, prev, a, rfl⟩
-      cases same
-      simp [prev, a]
+    · grind
 
 theorem fold_nil : fold R [] = some (R.hash R.genesis, R.start) := rfl
 
