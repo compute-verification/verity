@@ -73,6 +73,9 @@ case "${1:-}" in
       evidence/Reference/*.lean evidence/Proofs/Reference/*.lean evidence/Examples/{Agreement,Accounting}.lean evidence/Examples/{Matrix,Rounds}/*.lean evidence/Proofs/Accounting/*.lean)
     if [[ "${1:-}" != --accounting ]]; then
       modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}" "${studies[@]}")
+      modules+=(evidence/Examples/TwoProducts/{Lower,Arithmetic,ArithmeticProofs,Exchange,Construction,ExchangeProofs,Replay,Opening}
+        evidence/Examples/TwoProducts/{TinyMul,TinyMulBounds,IdealHash,HashedProducts,Security}
+        evidence/Examples/TwoProducts evidence/Examples/TwoProducts/{Example,Repeated})
       files=(verity/**/*.lean security/**/*.lean evidence/Constructions/*.lean evidence/Constructions/Flock/Frames.lean
         evidence/Reference/*.lean evidence/Examples/**/*.lean evidence/Proofs/**/*.lean)
     fi
