@@ -1,5 +1,6 @@
 import Proofs.Constructions.Poub.AcceptSession
 import Proofs.Constructions.Poub.Close
+import Proofs.Constructions.Poub.Lines
 import Proofs.Flock.Bridge.QsRows.FirstReads
 
 /-!
@@ -13,9 +14,7 @@ set_option autoImplicit false
 namespace Verity.Constructions.Poub.Accept
 
 open _root_.Poub _root_.Poub.Session Properties.Poub Properties.Certifier.Bytes Merkle Properties.Challenger
-open Lean (Json)
 open Spot (sortedKeys)
-open private hexOf? from Poub.P2Protocol
 
 theorem replay_ok {p : P2Protocol.Params} {c : P2Protocol.Commitment} {e : P2Protocol.Evidence} {s : State}
     (hr : P2Session.requestOf c.held P2Session.SESSION p.request = .ok P2Session.SESSION.params) (h0 : p.notBeforeNs = 0)
@@ -140,122 +139,10 @@ theorem sample_four : receiptSample 1024 (zeros (sampleBytes 1024 1)) #[1, 1, 1,
   simp [hu, hb, four]
   exact ⟨136, rfl⟩
 
-/-- A value the canonical form prints, sorted. -/
-def Plain (j : Json) : Prop := sortedKeys j = true ∧ ∃ s, Flock.canon j = .ok s
-
-theorem plain_str (s : String) : Plain (.str s) := ⟨by unfold sortedKeys; rfl, _, by rw [Flock.canon]; rfl⟩
-theorem plain_null : Plain .null := ⟨by unfold sortedKeys; rfl, _, by rw [Flock.canon]; rfl⟩
-theorem plain_num (n : ℤ) : Plain (.num ⟨n, 0⟩) := ⟨by unfold sortedKeys; rfl, _, by rw [Flock.canon]; rfl⟩
-
-theorem plain_obj {m : Std.TreeMap.Raw String Json} {l : List (String × Json)} (ks : List String)
-    (hl : m.toArray = l.toArray) (hks : l.map (·.1) = ks) (hk : Spot.increasing ks = true) (h : ∀ p ∈ l, Plain p.2) : Plain (.obj m) := by
-  refine ⟨CanonRead.sortedKeys_obj.2 ⟨by rw [hl]; exact (congrArg _ hks).trans hk, fun p hp => (h p (by rw [hl] at hp; simpa using hp)).1⟩, ?_⟩
-  have : ∃ ys, l.mapM (fun p => (do pure (p.1, ← Flock.canon p.2) : Flock.V (String × String))) = .ok ys := by
-    clear hl hks
-    induction l with
-    | nil => exact ⟨[], rfl⟩
-    | cons x l ih =>
-      obtain ⟨-, s, hs⟩ := h x List.mem_cons_self
-      obtain ⟨ys, hys⟩ := ih fun p hp => h p (List.mem_cons_of_mem _ hp)
-      exact ⟨(x.1, s) :: ys, by rw [List.mapM_cons, hs, hys]; rfl⟩
-  obtain ⟨ys, hys⟩ := this
-  rw [CanonLine.canon_obj, hl, Array.mapM_eq_mapM_toList]
-  simp only [hys]
-  exact ⟨_, rfl⟩
-
-/-- An object of one-field nodes under a root field. -/
-abbrev node (k : String) (v : Json) (l r : Std.DTreeMap.Internal.Impl String fun _ => Json) :
-    Std.DTreeMap.Internal.Impl String fun _ => Json := .inner 1 k v l r
-
-abbrev hexJ (b : ByteArray) : Json := .str (Flock.hexOf b)
-
-def coinJ : Option ByteArray → Json
-  | none => .null
-  | some c => hexJ c
-
-/-- A log entry of an event. -/
-def eventLine (ev : Std.DTreeMap.Internal.Impl String fun _ => Json) (c : Option ByteArray) : Json :=
-  .obj ⟨⟨node "event" (.obj ⟨⟨ev⟩⟩) (node "coin" (coinJ c) .leaf .leaf) (node "op" (.str "p2_event") .leaf .leaf)⟩⟩
-
-theorem hexOf?_ok (b : ByteArray) (ctx : String) : hexOf? (hexJ b) ctx = .ok b := by
-  unfold hexOf?
-  rw [show Flock.J.asStr (hexJ b) ctx = .ok (Flock.hexOf b) from rfl]
-  show (match Flock.unhex (Flock.hexOf b) with | .ok b => _ | .error _ => _) = _
-  rw [Flock.Hex.unhex_hexOf]; rfl
-
-theorem event_line {ev : Std.DTreeMap.Internal.Impl String fun _ => Json} {e : Event} (c : Option ByteArray)
-    (hp : Plain (.obj ⟨⟨ev⟩⟩)) (he : Difftest.eventOf (.obj ⟨⟨ev⟩⟩) = .ok e) :
-    ∃ l : P2Protocol.Line, l.op = .event e c ∧ ∃ j, sortedKeys j = true ∧ P2Protocol.lineOf j = .ok l := by
-  have hj : Plain (eventLine ev c) := by
-    refine plain_obj (l := [("coin", coinJ c), ("event", .obj ⟨⟨ev⟩⟩), ("op", .str "p2_event")]) ["coin", "event", "op"] rfl rfl (by decide +kernel) ?_
-    intro p hp'
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hp'
-    rcases hp' with rfl | rfl | rfl
-    · cases c
-      exacts [plain_null, plain_str _]
-    · exact hp
-    · exact plain_str _
-  obtain ⟨hs, s, hc⟩ := hj
-  have ho : P2Protocol.opOf (eventLine ev c) = .ok (.event e c) := by
-    have h : P2Protocol.opOf (eventLine ev c) = (do
-        let e ← Difftest.eventOf (.obj ⟨⟨ev⟩⟩)
-        let c ← match coinJ c with
-          | .null => pure none
-          | c => some <$> hexOf? c "log.coin"
-        pure (.event e c)) := rfl
-    rw [h, he]
-    cases c with
-    | none => rfl
-    | some c =>
-      show (some <$> hexOf? (hexJ c) _ >>= _ : Flock.V P2Protocol.Op) = _
-      rw [hexOf?_ok]; rfl
-  exact ⟨⟨s.toUTF8, .event e c⟩, rfl, _, hs, by unfold P2Protocol.lineOf; rw [hc, ho]; rfl⟩
-
-def rootLine (t i : ℤ) (n : ℕ) (line : ByteArray) : Json :=
-  .obj ⟨⟨node "now" (.num ⟨n, 0⟩) (node "i" (.num ⟨i, 0⟩) .leaf (node "line" (hexJ line) .leaf .leaf))
-    (node "op" (.str "p2_root") .leaf (node "t" (.num ⟨t, 0⟩) .leaf .leaf))⟩⟩
-
-def openLine (t : ℤ) (line : ByteArray) : Json :=
-  .obj ⟨⟨node "op" (.str "p2_openings") (node "line" (hexJ line) .leaf .leaf)
-    (node "t" (.num ⟨t, 0⟩) .leaf .leaf)⟩⟩
-
-theorem line_of {blocks : ℕ → ByteArray} {C : ByteArray} : ∀ op : P2Protocol.Op, Fine blocks C op →
-    ∃ l : P2Protocol.Line, l.op = op ∧ ∃ j, sortedKeys j = true ∧ P2Protocol.lineOf j = .ok l
-  | .event (.start n) c, _ => event_line (ev := node "kind" (.str "start") .leaf (node "now" (.num ⟨n, 0⟩) .leaf .leaf)) c
-      (plain_obj (l := [("kind", .str "start"), ("now", .num ⟨n, 0⟩)]) ["kind", "now"] rfl rfl (by decide +kernel) (by
-        intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-        rcases hp with rfl | rfl; exacts [plain_str _, plain_num _])) rfl
-  | .event (.boundary n) c, _ => event_line (ev := node "kind" (.str "boundary") .leaf (node "now" (.num ⟨n, 0⟩) .leaf .leaf)) c
-      (plain_obj (l := [("kind", .str "boundary"), ("now", .num ⟨n, 0⟩)]) ["kind", "now"] rfl rfl (by decide +kernel) (by
-        intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-        rcases hp with rfl | rfl; exacts [plain_str _, plain_num _])) rfl
-  | .event (.close t n) c, _ => event_line (ev := node "now" (.num ⟨n, 0⟩) (node "kind" (.str "close") .leaf .leaf)
-        (node "t" (.num ⟨t, 0⟩) .leaf .leaf)) c
-      (plain_obj (l := [("kind", .str "close"), ("now", .num ⟨n, 0⟩), ("t", .num ⟨t, 0⟩)]) ["kind", "now", "t"] rfl rfl (by decide +kernel) (by
-        intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-        rcases hp with rfl | rfl | rfl; exacts [plain_str _, plain_num _, plain_num _])) rfl
-  | .root t i n line, _ => by
-    obtain ⟨hs, s, hc⟩ : Plain (rootLine t i n line) := by
-      refine plain_obj (l := [("i", .num ⟨i, 0⟩), ("line", hexJ line), ("now", .num ⟨n, 0⟩), ("op", .str "p2_root"),
-        ("t", .num ⟨t, 0⟩)]) ["i", "line", "now", "op", "t"] rfl rfl (by decide +kernel) fun p hp => ?_
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-      rcases hp with rfl | rfl | rfl | rfl | rfl
-      exacts [plain_num _, plain_str _, plain_num _, plain_str _, plain_num _]
-    refine ⟨⟨s.toUTF8, .root t i n line⟩, rfl, _, hs, ?_⟩
-    have h : P2Protocol.opOf (rootLine t i n line) = (do pure (.root t i n (← hexOf? (hexJ line) "log.line")) : Flock.V P2Protocol.Op) := rfl
-    unfold P2Protocol.lineOf
-    rw [hc, h, hexOf?_ok]; rfl
-  | .openings t line, _ => by
-    obtain ⟨hs, s, hc⟩ : Plain (openLine t line) := by
-      refine plain_obj (l := [("line", hexJ line), ("op", .str "p2_openings"), ("t", .num ⟨t, 0⟩)]) ["line", "op", "t"]
-        rfl rfl (by decide +kernel) fun p hp => ?_
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-      rcases hp with rfl | rfl | rfl
-      exacts [plain_str _, plain_str _, plain_num _]
-    refine ⟨⟨s.toUTF8, .openings t line⟩, rfl, _, hs, ?_⟩
-    have h : P2Protocol.opOf (openLine t line) = (do pure (.openings t (← hexOf? (hexJ line) "log.line")) : Flock.V P2Protocol.Op) := rfl
-    unfold P2Protocol.lineOf
-    rw [hc, h, hexOf?_ok]; rfl
+theorem logged_of_fine {blocks : ℕ → ByteArray} {C : ByteArray} : ∀ {op : P2Protocol.Op}, Fine blocks C op →
+    InGraph.Logged op
+  | .event (.start _) (some _), _ | .event (.boundary _) _, _ | .event (.close _ _) _, _ | .root .., _
+  | .openings .., _ => trivial
 
 theorem climb_sizes {R : ByteArray} : ∀ (ps : List ByteArray) (fn sn : ℕ) (r : ByteArray), climb fn sn r ps = some R →
     ∀ q ∈ ps, q.size = 64
@@ -326,8 +213,9 @@ theorem accept_ok {blocks : ℕ → ByteArray} {held : P2Session.Held} {C b : By
     | nil => exact ⟨[], rfl, by simp⟩
     | cons a l ih =>
       obtain ⟨log, h1, h2⟩ := ih fun op h => hall op (List.mem_cons_of_mem _ h)
-      obtain ⟨x, hx, hj⟩ := line_of a (hall a List.mem_cons_self)
-      exact ⟨x :: log, by rw [List.map_cons, hx, h1], fun y hy => (List.mem_cons.1 hy).elim (· ▸ hj) (h2 y)⟩
+      have hj := InGraph.decoded_op a (logged_of_fine (hall a List.mem_cons_self))
+      exact ⟨InGraph.line (InGraph.jsonOf a) a :: log, by rw [List.map_cons, h1]; rfl,
+        fun y hy => (List.mem_cons.1 hy).elim (· ▸ hj) (h2 y)⟩
   let p0 : P2Protocol.Params := ⟨0, request, zeros 64, held.reg.root, #[]⟩
   let chain := P2Close.chainOf (#[P2Protocol.headOf p0 ⟨held, b⟩] ++ log.toArray.map (·.bytes))
   obtain ⟨pk, σ, -, hσ⟩ := signed (zeros 16) (zeros 64) (P2Close.closeRecord log.toArray.size chain) (zeros_size 16)
