@@ -1,6 +1,6 @@
 import evidence.Constructions.Flock.Verifier.Sumchecks
 import evidence.Constructions.Flows.Talk
-import Flock.With.Transcript
+import Proofs.Flock.Claims.Complete.Prover.Piop
 
 /-! The honest prover's vocabulary, for every phase: its channel, its table,
     and how a number it sends is sent. The prover computes on true values;
@@ -13,6 +13,8 @@ open _root_.Flock.Transcript
 open Verity.Local
 open Verity.Flock.Argument.Verifier (Slot)
 export Verity.Local (go after_ go_bind go_pure go_steps go_lift)
+-- the deployed prover's pure functions, which its phases use as they are
+export FlockComplete (sumF skipHat foldLow)
 
 /-- A table's trace: the bits of its addresses and of the products `A·z`, `B·z`. -/
 structure Table where
@@ -47,21 +49,6 @@ structure Sends where
 @[reducible] def behind (lay : _root_.Flock.Zk.PadLayout) (h : Array F128) : Sends where
   one := fun s x => x + h[s.pad lay]!
   row := fun s xs => (Array.range 64).map fun i => xs[i]! + h[(s i).pad lay]!
-
-section Sums
-
-/-- `Σ_{i < n} f(i)`. -/
-def sumF (n : Nat) (f : Nat → F128) : F128 := (List.range n).foldl (fun acc i => acc + f i) 0
-
-/-- A bit table's skip extension at weights `w` on block-row `x`. -/
-def skipHat (bits : Array Bool) (w : Array F128) (x : Nat) : F128 :=
-  sumF 64 fun s => if bits[s + 64 * x]! then w[s]! else 0
-
-/-- One sumcheck fold of a table at `r`, the low variable. -/
-def foldLow (r : F128) (a : Array F128) : Array F128 :=
-  (Array.range (a.size / 2)).map fun k => a[2 * k]! + r * (a[2 * k + 1]! + a[2 * k]!)
-
-end Sums
 
 section Talking
 variable {C : Type} (ch : Channel C)

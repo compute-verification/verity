@@ -23,7 +23,6 @@ open Verity.Local (steps steps_map)
 variable {C : Type} (ch : Channel C) (nonce : Nat → Nat → UInt64) (ms : MerkleScheme) (sch : Schedule) (mk : Masking)
 
 theorem maskMsg_eq (j : Nat) (m : F256 × F256) : FlockComplete.maskMsg mk.lay mk.h j m = maskMsg mk j m := rfl
-theorem dotK_eq : FlockComplete.dotK = dotK := rfl
 
 /-- **Masked level 0's codeword** is the model's. -/
 theorem maskedCodeword_eq (lv : Level) (g : Array F128) :
@@ -37,8 +36,8 @@ theorem commitPZk_eq {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (lv : Le
   commitRowsP_eq ms hs lv (maskedCodeword mk lv g) salt hashed.leaf hashed.node
 
 theorem within_blinded (word : Array F256) (f : Front) :
-    within (modify fun st : LigState => { st with tab := word, w := lifted st.w } : LP (StateT C V) PUnit) f =
-      pure (⟨⟩, ⟨word, lifted f.weight⟩) := rfl
+    within (modify fun st : LigState => { st with tab := word, w := liftU st.w } : LP (StateT C V) PUnit) f =
+      pure (⟨⟩, ⟨word, liftU f.weight⟩) := rfl
 
 /-- A refusal ends both. -/
 theorem within_refuse {α β : Type} (e : String) (k : α → LP (StateT C V) β) (f : Front) :
@@ -54,7 +53,7 @@ theorem ligeritoPZk_opening {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (
   unfold FlockComplete.ligeritoPZk
   simp only [maskedOpening, maskedStart, begin_, Masking.cover, bind_assoc, pure_bind, ← flat_eq, bare_put, run_bare]
   refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => congrArg bare ?_
-  translate [maskMsg_eq, dotK_eq, oodIntroP_sampled, queryP_asked, commitP_commitTo ms hashed sch salt 1 (by omega)]
+  translate [maskMsg_eq, oodIntroP_sampled, queryP_asked, commitP_commitTo ms hashed sch salt 1 (by omega)]
   refine bind_congr fun z => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun b => ?_
   refine bind_congr fun _ => ?_
   rw [range_forIn]

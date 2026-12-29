@@ -56,7 +56,7 @@ theorem commit_agree (lv : Level) (a : Nat) (w : Array F256) (salts : Array (Arr
   evaluate [commitFlow,Flow.eval_sub,hw]
   rw [code_eval lv (tableOf w) _ (by rfl)]
   evaluate [Flow.eval_sub,onto,hs,ok_bind]
-  rw [tree_eval ms _ _ (codeword lv (tableOf w)) salts[a]! _ (by rfl) (by rfl)]
+  rw [tree_eval ms _ _ (encodeRows lv (tableOf w)) salts[a]! _ (by rfl) (by rfl)]
   evaluate [sendFlow,onto,hl,ok_bind]
   exact .last fun _ _ => ⟨rfl,rfl,rfl⟩
 
@@ -65,7 +65,7 @@ theorem keep_agree (g v : Array F128) (next : Committed) (o : LevelProof) (r : (
     (ho : x .opened = ⟨.openings,o⟩) (hx : ∀ w, w ≠ .held → x (levelCarry w) = standing r w) :
     Agree (fun r y => ∀ w, y (levelCarry w) = standing r w)
       (go (do
-        let f ← join ch g (lifted (embedded v)) r.1.1.front
+        let f ← join ch g (liftU (embedF v)) r.1.1.front
         return ⟨f,next,r.1.1.caps.push next.cap,r.1.1.proofs.push o⟩) (after_ r)) (Flow.eval truth (keepFlow ch) x) := by
   have weight := hx .weight (by decide)
   have live := hx .live (by decide)
@@ -100,8 +100,8 @@ theorem rise_keeps (sch : _root_.Flock.Schedule) (a : Nat) {w : OpenWire} (kept 
     kept [riseFlow,commitFlow,samplesFlow,askFlow,keepFlow,joinFlow,drawFlow,tellFlow,sendFlow,frontLeaves]
 
 theorem word_agree (r : (Front × Sent) × C) (hw : x .word = ⟨.words,r.1.1.word⟩) (hl : x .live = ⟨.live,after_ r⟩) :
-    Agree (fun d y => y .yr = ⟨.elements,halves r.1.1.word⟩ ∧ y .live = ⟨.live,after_ d⟩)
-      (go (put ((halves r.1.1.word).forM absorbF)) (after_ r)) (Flow.eval truth wordFlow x) := by
+    Agree (fun d y => y .yr = ⟨.elements,splitK r.1.1.word⟩ ∧ y .live = ⟨.live,after_ d⟩)
+      (go (put ((splitK r.1.1.word).forM absorbF)) (after_ r)) (Flow.eval truth wordFlow x) := by
   evaluate [wordFlow,sendFlow,hw,hl]
   exact .last fun _ _ => ⟨rfl,rfl⟩
 

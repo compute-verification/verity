@@ -35,7 +35,7 @@ def coins : Channel Nat where
 def domain : ByteArray := "flock/rep0".toUTF8
 
 /-- The basis's residual at the coins of the fixed variables. -/
-def basisAt (orig : Array F256) (_ : Nat) : Array F256 := orig.foldl (fun t r => fold r t) (embedded basis)
+def basisAt (orig : Array F256) (_ : Nat) : Array F256 := orig.foldl (fun t r => foldK r t) (embedF basis)
 
 def level0 : V Committed := do
   let lv := sch.levels[0]!

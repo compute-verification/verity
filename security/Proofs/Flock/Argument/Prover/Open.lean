@@ -12,11 +12,6 @@ open _root_.Flock
 /-- The model's record of a commitment. -/
 def Committed.model (cm : Committed) : FlockComplete.Commit := ⟨cm.rows,cm.salts,cm.layers,cm.cap⟩
 
-theorem novel_eq (sv : Array F128) (q cols : Nat) : novel sv q cols = FlockComplete.xhats sv q cols := rfl
-
-/-- **The codeword** is the model's. -/
-theorem codeword_eq (lv : Level) (g : Array F128) : codeword lv g = FlockComplete.encodeRows lv g := rfl
-
 variable (ms : MerkleScheme)
 
 /-- **The openings** of a query list are the model's. -/
@@ -87,8 +82,8 @@ theorem commitRowsP_eq {M : Type → Type} [Monad M] [LawfulMonad M] [MonadExcep
 theorem commitP_eq {M : Type → Type} [Monad M] [LawfulMonad M] [MonadExceptOf String M] [MonadLiftT V M] (hs : Hashes M)
     (lv : Level) (g : Array F128) (salt : Nat → ByteArray)
     (leaf : ∀ r s, (ms.opsWith hs).leaf r s = pure (ms.leaf r s)) (node : ∀ l r, (ms.opsWith hs).node l r = pure (ms.node l r)) :
-    FlockComplete.commitP hs ms lv g salt = pure (committed ms lv.cap lv.d (codeword lv g)
+    FlockComplete.commitP hs ms lv g salt = pure (committed ms lv.cap lv.d (encodeRows lv g)
       ((Array.range (2 ^ lv.d)).map fun q => FlockComplete.fitBytes ms.saltBytes (salt q))).model :=
-  commitRowsP_eq ms hs lv (codeword lv g) salt leaf node
+  commitRowsP_eq ms hs lv (encodeRows lv g) salt leaf node
 
 end Verity.Flock.Argument.Prover

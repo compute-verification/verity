@@ -62,16 +62,16 @@ theorem within_get (f : Front) : within (get : LP (StateT C V) LigState) f = get
 theorem get_unread (x : OM C β) : (get >>= fun _ => x) = x := StateT.ext fun _ => rfl
 
 theorem within_batch (v : Array F256) (b : F128) (f : Front) :
-    within (modify fun st : LigState => { st with w := batched st.w v b } : LP (StateT C V) PUnit) f =
-      pure (⟨⟩, ⟨f.word, batched f.weight v b⟩) := rfl
+    within (modify fun st : LigState => { st with w := addScaled st.w v b } : LP (StateT C V) PUnit) f =
+      pure (⟨⟩, ⟨f.word, addScaled f.weight v b⟩) := rfl
 
 theorem within_fold (r : F256) (f : Front) :
-    within (modify fun st : LigState => { st with tab := fold r st.tab, w := fold r st.w } : LP (StateT C V) PUnit) f =
-      pure (⟨⟩, ⟨fold r f.word, fold r f.weight⟩) := rfl
+    within (modify fun st : LigState => { st with tab := foldK r st.tab, w := foldK r st.w } : LP (StateT C V) PUnit) f =
+      pure (⟨⟩, ⟨foldK r f.word, foldK r f.weight⟩) := rfl
 
 theorem within_split (f : Front) :
-    within (modify fun st : LigState => { st with tab := embedded (halves st.tab), w := lifted st.w } :
-      LP (StateT C V) PUnit) f = pure (⟨⟩, ⟨embedded (halves f.word), lifted f.weight⟩) := rfl
+    within (modify fun st : LigState => { st with tab := embedF (splitK st.tab), w := liftU st.w } :
+      LP (StateT C V) PUnit) f = pure (⟨⟩, ⟨embedF (splitK f.word), liftU f.weight⟩) := rfl
 
 theorem within_oods (y : F128) (f : Front) :
     within (modify fun st : LigState => { st with oods := st.oods.push y } : LP (StateT C V) PUnit) f =
@@ -187,28 +187,18 @@ theorem within_absorbAll (xs : Array F128) (f : Front) :
 end Within
 
 section Tables
-theorem mleF_eq : FlockComplete.mleF = valueAt := rfl
-theorem roundPoly_eq : FlockComplete.roundPoly = roundMessage := rfl
-theorem embedF_eq : FlockComplete.embedF = embedded := rfl
-theorem addScaled_eq : FlockComplete.addScaled = batched := rfl
-theorem foldK_eq : FlockComplete.foldK = fold := rfl
-theorem splitK_eq : FlockComplete.splitK = halves := rfl
-theorem liftU_eq : FlockComplete.liftU = lifted := rfl
-theorem consW_eq : FlockComplete.consW = rowWeight := rfl
-
 theorem tableOf_eq (w : Array F256) : w.map F256.c0 = Verity.Flock.Argument.Prover.tableOf w := rfl
-theorem halves_eq (w : Array F256) : w.foldl (fun acc v => (acc.push v.c0).push v.c1) #[] = halves w := rfl
+theorem halves_eq (w : Array F256) : w.foldl (fun acc v => (acc.push v.c0).push v.c1) #[] = splitK w := rfl
 theorem cap_eq (cm : Committed) : cm.model.cap = cm.cap := rfl
 theorem flat_eq (cap : Array ByteArray) : put (C := C) (absorbBytes (FlockComplete.flat cap)) = sendCap cap := rfl
 
-theorem tableOf_embedded (g : Array F128) : Verity.Flock.Argument.Prover.tableOf (embedded g) = g := by
-  apply Array.ext <;> simp [Verity.Flock.Argument.Prover.tableOf, embedded, F256.ofF]
+theorem tableOf_embedded (g : Array F128) : Verity.Flock.Argument.Prover.tableOf (embedF g) = g := by
+  apply Array.ext <;> simp [Verity.Flock.Argument.Prover.tableOf, embedF, F256.ofF]
 end Tables
 
 /-- Rewrite a text of the model into the opening's actions. -/
 macro "translate" "[" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic|
-  simp only [mleF_eq, roundPoly_eq, embedF_eq, addScaled_eq, foldK_eq, splitK_eq, liftU_eq, consW_eq,
-    tableOf_eq, halves_eq, cap_eq, flat_eq, stateOf, sendValue, foldLane,
+  simp only [tableOf_eq, halves_eq, cap_eq, flat_eq, stateOf, sendValue, foldLane,
     within_bind, within_pure, within_lift, within_get, within_batch, within_fold, within_split, within_oods,
     within_message, within_queryNonce, within_consistencyNonce, within_claimNonce, act_sample, act_sampleVec, act_sampleK,
     act_put, act_pure, get_unread, bind_assoc, pure_bind, $ls,*])
@@ -219,7 +209,7 @@ variable (nonce : Nat → Nat → UInt64) (ms : MerkleScheme)
 /-- **A challenge** is a lane round. -/
 theorem challengeP_lane (last : Bool) (f : Front) :
     within (FlockComplete.challengeP (asksOf ch) last) f = draw ch 2 2 >>= fun c =>
-      sendMessage (roundMessage (foldWord last c f.word) (foldWeight last c f.weight)) >>= fun _ =>
+      sendMessage (roundPoly (foldWord last c f.word) (foldWeight last c f.weight)) >>= fun _ =>
       pure (coinOf c, ⟨foldWord last c f.word, foldWeight last c f.weight⟩) := by
   cases last <;> (translate [FlockComplete.challengeP]; rfl)
 

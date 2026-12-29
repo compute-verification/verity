@@ -1,4 +1,5 @@
 import evidence.Constructions.Flock.Prover.CommitAccepts
+import Proofs.Flock.Claims.Complete.Zk.Inner
 
 /-! Masked Flock's inner proof from the prover's side: the pads' commitment,
     then the proof that the pads satisfy the repetition's constraints and
@@ -10,11 +11,9 @@ open _root_.Flock
 open _root_.Flock.Transcript
 open _root_.Flock.Zk (PadLayout Lin InnerProof LABEL_INNER INNER_LOG_INV_RATE Q codeAt tauCommitment triple)
 open Verity.Local
+export FlockComplete (fitBytes)
 
 section Commit
-/-- n bytes: b's first n, zero-padded. -/
-def fitTo (n : Nat) (b : ByteArray) : ByteArray := b.extract 0 n ++ ByteArray.mk (Array.replicate (n - min n b.size) 0)
-
 /-- The inner code's columns: the next power of two above the padded row, at the code's rate. -/
 def columns (p : Pads) : Nat := (p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ INNER_LOG_INV_RATE
 
@@ -27,7 +26,7 @@ def padsCommitted (p : Pads) (salt : Nat → ByteArray) : Padded :=
   let n := columns p
   let ch := (Array.range n).map (codeAt (p.h ++ p.padH))
   let cm := (Array.range n).map (codeAt (p.mu ++ p.padMu))
-  let salts := (Array.range n).map fun j => fitTo 192 (salt j)
+  let salts := (Array.range n).map fun j => fitBytes 192 (salt j)
   let bottom := (Array.range n).map (padLeaf ch cm salts)
   ⟨ch,cm,salts,layersTo .hm96Sha512 (Nat.log2 n) bottom (Nat.log2 n),
     (layerAt .hm96Sha512 (Nat.log2 n) bottom (Nat.log2 n))[0]!⟩

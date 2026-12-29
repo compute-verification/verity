@@ -1,6 +1,7 @@
 import evidence.Constructions.Flock.Prover.Kinds
 import evidence.Constructions.Flows.Loops
 import evidence.Constructions.Flock.Verifier.MerkleCheck
+import Proofs.Flock.Claims.Complete.Prover.Ligerito
 
 /-! The honest prover's commitment as Core dataflows: the codeword of a
     table, its Merkle tree, and the openings of positions. The tree's rounds
@@ -9,6 +10,7 @@ set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock
 open Verity.Local
+export FlockComplete (xhats encodeRows)
 
 variable {C : Type}
 
@@ -34,18 +36,10 @@ theorem tabulated {α : Type} [Inhabited α] (f : Nat → α) {n i : Nat} (h : i
 end Lists
 
 section Codeword
-/-- X̂_c(ω_q) for c < 2^cols. -/
-def novel (sv : Array F128) (q cols : Nat) : Array F128 :=
-  let wh := whats sv q cols
-  (List.range cols).foldl (fun t i => t ++ t.map (· * wh[i]!)) #[1]
-
 /-- Row q of a table's codeword: each lane is a column of the table. -/
 def codeRow (lv : Level) (sv g : Array F128) (q : Nat) : Array F128 :=
-  let xh := novel sv q lv.cols
+  let xh := xhats sv q lv.cols
   (Array.range (2 ^ lv.lanes)).map fun l => sumF (2 ^ lv.cols) fun c => g[c * 2 ^ lv.lanes + l]! * xh[c]!
-
-def codeword (lv : Level) (g : Array F128) : Array (Array F128) :=
-  (Array.range (2 ^ lv.d)).map (codeRow lv (svTable (lv.cols + 1)) g)
 
 inductive CodeWire where
   | table | normalisers | row | rows
@@ -64,12 +58,12 @@ def codeFlow (lv : Level) : Flow (Kind.type C) CodeWire Unit :=
   .ret fun _ => .rows
 
 theorem code_eval (lv : Level) (g : Array F128) (x : CodeWire → Val (Kind.type C)) (hg : x .table = ⟨.elements,g⟩) :
-    Flow.eval truth (codeFlow lv) x = .ok fun _ => ⟨.rows,codeword lv g⟩ := by
+    Flow.eval truth (codeFlow lv) x = .ok fun _ => ⟨.rows,encodeRows lv g⟩ := by
   evaluate [codeFlow]
   rw [Flow.eval_fold truth CodeWire.rows .rows (fun q rows => pure (rows.push (codeRow lv (svTable (lv.cols + 1)) g q)))
     _ _ _ #[] (by rfl) (fun q rows => by evaluate [hg]; rfl),steps_pure,pushes]
   evaluate []
-  simp [codeword]
+  simp [encodeRows]; rfl
 end Codeword
 
 variable (ms : MerkleScheme)

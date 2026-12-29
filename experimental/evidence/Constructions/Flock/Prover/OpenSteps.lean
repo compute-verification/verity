@@ -11,45 +11,7 @@ open _root_.Flock
 open _root_.Flock.Transcript
 open Verity.Local
 open Verifier (lvl remaining)
-
-section Tables
-/-- A table's fold at r on its low variable. -/
-def fold (r : F256) (a : Array F256) : Array F256 :=
-  (Array.range (a.size / 2)).map fun k => a[2 * k]! + r * (a[2 * k + 1]! + a[2 * k]!)
-
-/-- The round polynomial of Σ word · weight in the low variable: its value
-    at 0 and its leading coefficient. -/
-def roundMessage (word weight : Array F256) : F256 × F256 :=
-  let h := word.size / 2
-  ((List.range h).foldl (fun acc k => acc + word[2 * k]! * weight[2 * k]!) 0,
-   (List.range h).foldl (fun acc k =>
-     acc + (word[2 * k]! + word[2 * k + 1]!) * (weight[2 * k]! + weight[2 * k + 1]!)) 0)
-
-/-- A word as a table over the small field, the two coordinates of each entry side by side. -/
-def halves (word : Array F256) : Array F128 := word.foldl (fun acc v => (acc.push v.c0).push v.c1) #[]
-
-/-- The weight on a split word. -/
-def lifted (weight : Array F256) : Array F256 :=
-  weight.foldl (fun acc v => (acc.push v).push (F256.u * v)) #[]
-
-def embedded (g : Array F128) : Array F256 := g.map F256.ofF
-
-/-- weight + b · more -/
-def batched (weight more : Array F256) (b : F128) : Array F256 :=
-  (Array.range weight.size).map fun i => weight[i]! + (more[i]!).smul b
-
-/-- A table's multilinear extension at z. -/
-def valueAt (g z : Array F128) : F128 :=
-  let e := eqTable z
-  sumF g.size fun x => g[x]! * e[x]!
-
-/-- The weight of the sum a level's queries enforce. -/
-def rowWeight (cols : Nat) (positions : Array Nat) (alpha : Array F128) : Array F128 :=
-  let ea := eqTable alpha
-  let sv := svTable (cols + 1)
-  let xs := positions.map fun p => novel sv p cols
-  (Array.range (2 ^ cols)).map fun c => sumF positions.size fun j => ea[j]! * (xs[j]!)[c]!
-end Tables
+export FlockComplete (foldK roundPoly splitK liftU embedF addScaled mleF consW)
 
 section Sending
 variable {C : Type} (ch : Channel C)
@@ -105,13 +67,13 @@ variable {C : Type} (ch : Channel C) (ms : MerkleScheme)
 
 /-- Both tables folded at the coin, and split after a level's last round. -/
 def foldWord (last : Bool) (c : Array F128) (w : Array F256) : Array F256 :=
-  if last then embedded (halves (fold (coinOf c) w)) else fold (coinOf c) w
+  if last then embedF (splitK (foldK (coinOf c) w)) else foldK (coinOf c) w
 def foldWeight (last : Bool) (c : Array F128) (w : Array F256) : Array F256 :=
-  if last then lifted (fold (coinOf c) w) else fold (coinOf c) w
+  if last then liftU (foldK (coinOf c) w) else foldK (coinOf c) w
 
 /-- Fold at a lane round's coin, and send the next round polynomial, covered. -/
 def foldLane (cover : F256 × F256 → F256 × F256) (last : Bool) (c : Array F128) (f : Front) : OM C Front := do
-  sendMessage (cover (roundMessage (foldWord last c f.word) (foldWeight last c f.weight)))
+  sendMessage (cover (roundPoly (foldWord last c f.word) (foldWeight last c f.weight)))
   return ⟨foldWord last c f.word,foldWeight last c f.weight⟩
 
 /-- One lane round. -/
@@ -123,16 +85,16 @@ def lanes (n : Nat) (last : Nat → Bool) (f : Front) : OM C Front := steps (fun
 
 /-- Batch a claim of weight `more` on the table into the one kept, behind its message. -/
 def join (g : Array F128) (more : Array F256) (f : Front) : OM C Front := do
-  sendMessage (roundMessage (embedded g) more)
+  sendMessage (roundPoly (embedF g) more)
   claimNonce
   let b ← draw ch 1 1
-  return ⟨f.word,batched f.weight more (b.getD 0 0)⟩
+  return ⟨f.word,addScaled f.weight more (b.getD 0 0)⟩
 
 /-- One out-of-domain sample of a table, batched into the claim. -/
 def sampled (g : Array F128) (dim : Nat) (f : Front) : OM C Front := do
   let z ← draw ch 2 dim
-  sendValue (valueAt g z)
-  join ch g (embedded (eqTable z)) f
+  sendValue (mleF g z)
+  join ch g (embedF (eqTable z)) f
 
 /-- A level's queries: its openings, and the weight of the sum they enforce. -/
 def asked (lv : Level) (cm : Committed) : OM C (LevelProof × Array F128) := do
@@ -141,7 +103,7 @@ def asked (lv : Level) (cm : Committed) : OM C (LevelProof × Array F128) := do
   consistencyNonce
   let alpha ← draw ch 2 (Nat.log2 (lv.q - 1) + 1)
   return (openings ms cm (lv.d - lv.cap) (Verifier.queryCount lv) (positions lv coins),
-    rowWeight lv.cols (positions lv coins) alpha)
+    consW lv.cols (positions lv coins) alpha)
 
 /-- What a level passes up. -/
 structure Standing where
@@ -155,7 +117,7 @@ def tableOf (word : Array F256) : Array F128 := word.map F256.c0
 
 /-- The commitment to a level's table. -/
 def commitTo (lv : Level) (salts : Array ByteArray) (g : Array F128) : Committed :=
-  committed ms lv.cap lv.d (codeword lv g) salts
+  committed ms lv.cap lv.d (encodeRows lv g) salts
 
 variable (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray))
 
@@ -167,7 +129,7 @@ def rise (a : Nat) (s : Standing) : OM C Standing := do
   sendCap cm.cap
   let f ← steps (fun _ => sampled ch g (remaining sch a)) 2 s.front
   let q ← asked ch ms (lvl sch a) s.held
-  let f ← join ch g (lifted (embedded q.2)) f
+  let f ← join ch g (liftU (embedF q.2)) f
   return ⟨f,cm,s.caps.push cm.cap,s.proofs.push q.1⟩
 
 /-- Level i + 1, below the last. -/
@@ -179,7 +141,7 @@ def level (i : Nat) (s : Standing) : OM C Standing := do
     word before any split. -/
 def lastLevel (lv : Level) (s : Standing) : OM C FinalProof := do
   let f ← lanes ch 4 (fun _ => false) s.front
-  let yr := halves f.word
+  let yr := splitK f.word
   put (yr.forM absorbF)
   let q ← asked ch ms lv s.held
   claimNonce
@@ -204,12 +166,12 @@ def begin_ (cover : Cover) (T : F128) (cap : Array ByteArray) (g basis : Array F
   sendCap cap
   put cover.opens
   let z ← draw ch 2 sch.n
-  sendValue (cover.value (valueAt g z))
+  sendValue (cover.value (mleF g z))
   claimNonce
   let b ← draw ch 1 1
-  let f : Front := ⟨embedded g,batched (embedded basis) (embedded (eqTable z)) (b.getD 0 0)⟩
-  sendMessage (cover.message 0 (roundMessage f.word f.weight))
-  return (f,b.getD 0 0,cover.value (valueAt g z))
+  let f : Front := ⟨embedF g,addScaled (embedF basis) (embedF (eqTable z)) (b.getD 0 0)⟩
+  sendMessage (cover.message 0 (roundPoly f.word f.weight))
+  return (f,b.getD 0 0,cover.value (mleF g z))
 
 def proofOf (cap : Array ByteArray) (caps : Array (Array ByteArray)) (proofs : Array LevelProof) (last : FinalProof)
     (sent : Sent) : LigeritoProof where

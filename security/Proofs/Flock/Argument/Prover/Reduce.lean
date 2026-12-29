@@ -27,9 +27,6 @@ def tableOf (tr : FlockComplete.Trace) : Table := ⟨tr.z, tr.az, tr.bz⟩
 
 theorem sampleP_eq : FlockComplete.sampleP (asksOf ch) = sample ch := rfl
 theorem sampleVecP_eq (n : Nat) : FlockComplete.sampleVecP (asksOf ch) n = sampleVec ch n := rfl
-theorem sumF_eq : FlockComplete.sumF = sumF := rfl
-theorem skipHat_eq : FlockComplete.skipHat = skipHat := rfl
-theorem foldLow_eq : FlockComplete.foldLow = foldLow := rfl
 
 /-- A loop whose state is laid out from a fold's, then the rest. -/
 theorem forIn_follow_bind {m : Type → Type} [Monad m] [LawfulMonad m] {σ ρ β : Type} (f : σ → ρ) (n : Nat) (s : σ)
@@ -57,7 +54,7 @@ theorem steps_as {T ρ β : Type} (f : Rounds T → ρ) {n : Nat} {s : Rounds T}
 sends it, its loop's state `f` of the program's rounds. -/
 macro "reads_as " f:term : tactic => `(tactic| (
   simp only [zerocheck, Verity.Flock.Argument.Prover.lincheck, bindStatement, outerPoint, firstCoin, finals, lincheckCoins,
-    lincheckTables, lastCoin, sampleP_eq, sumF_eq, skipHat_eq, foldLow_eq, lift_bind, map_eq_pure_bind,
+    lincheckTables, lastCoin, sampleP_eq, lift_bind, map_eq_pure_bind,
     bind_assoc, pure_bind]
   repeat refine bind_congr fun _ => ?_
   -- a refused fold of the circuit ends both; past it, the loop

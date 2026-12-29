@@ -54,10 +54,10 @@ def blindFlow {O : Type} (lanes : Nat) (rest : Flow (Kind.type C) OpenWire O) : 
   Flow.bind .hidden (.quinary "hiding messages" .words .wordMessage .wordMessage .words .words .hidden
     fun coins e rho w v => pure (hidingMsgs mk lanes coins e rho w v)) #v[.laneCoins,.message,.rho,.word,.weight] <|
   sendFlow "send hiding" .hidden .hidden sendHiding <|
-  Flow.bind .word (.binary "blind word" .wordMessage .words .words fun rho w => pure (embedded (halves (blinded mk rho w))))
+  Flow.bind .word (.binary "blind word" .wordMessage .words .words fun rho w => pure (embedF (splitK (blinded mk rho w))))
     #v[.rho,.word] <|
-  Flow.bind .weight (.unary "lift weight" .words .words fun v => pure (lifted v)) #v[.weight] <|
-  Flow.bind .message (.binary "round message" .words .words .wordMessage fun w v => pure (roundMessage w v))
+  Flow.bind .weight (.unary "lift weight" .words .words fun v => pure (liftU v)) #v[.weight] <|
+  Flow.bind .message (.binary "round message" .words .words .wordMessage fun w v => pure (roundPoly w v))
     #v[.word,.weight] <|
   sendFlow "send" .wordMessage .message sendMessage rest
 
@@ -67,8 +67,8 @@ def maskedLaneFlow (lanes : Nat) (last : Bool) (j : Nat) : Flow (Kind.type C) Op
   Flow.bind .laneCoins (.binary "add coin" .words .elements .words fun (cs : Array F256) c => pure (cs.push (coinOf c)))
     #v[.laneCoins,.coin] <|
   if last then
-    Flow.bind .word (.binary "fold word" .elements .words .words fun c w => pure (fold (coinOf c) w)) #v[.coin,.word] <|
-    Flow.bind .weight (.binary "fold weight" .elements .words .words fun c w => pure (fold (coinOf c) w)) #v[.coin,.weight] <|
+    Flow.bind .word (.binary "fold word" .elements .words .words fun c w => pure (foldK (coinOf c) w)) #v[.coin,.word] <|
+    Flow.bind .weight (.binary "fold weight" .elements .words .words fun c w => pure (foldK (coinOf c) w)) #v[.coin,.weight] <|
     blindFlow mk ch lanes <| .ret startedCarry
   else foldLaneFlow (maskMsg mk (j + 1)) false <| .ret startedCarry
 
