@@ -235,48 +235,25 @@ def findings (p : Params) (c : Commitment) (e : Evidence) : List (Option (Core.V
       ((stateChecks p c).toList ++ (tiedInputChecks p e).toList) ++ (scanStartChecks p c).toList ++
       (okChecks p c).toList ++ (heldChecks p c).toList
 
-theorem firstFinding_eq_none {fs : List (Option (Core.Verdict × String))} (h : ∀ f ∈ fs, f = none) :
-    firstFinding fs = none := by
-  have h1 : (fs.findSome? fun f => f.filter (·.1 == .reject)) = none :=
-    List.findSome?_eq_none_iff.mpr fun f hf => by rw [h f hf]; rfl
-  simp only [firstFinding, h1]
-  exact List.findSome?_eq_none_iff.mpr fun f hf => h f hf
+theorem firstFinding_iff {fs : List (Option (Core.Verdict × String))} : firstFinding fs = none ↔ ∀ f ∈ fs, f = none := by
+  refine ⟨firstFinding_none, fun h => ?_⟩
+  rw [List.eq_replicate_iff.2 ⟨rfl, h⟩]
+  simp [firstFinding]
 
 /-- **The period check accepts exactly when the sizes match and it has no finding.** -/
 theorem period_accepts_iff : (∃ pub prof, periodCheck p c e = .accept pub prof) ↔
     (c.windows.size = p.windows ∧ c.audits.size = p.audits.size ∧ e.windows.size = c.windows.size ∧
       e.audits.size = c.audits.size) ∧ ∀ f ∈ findings p c e, f = none := by
   obtain ⟨s, sd, scan, hform⟩ : ∃ s sd scan, p.form = .rows s sd scan := form_rows p
-  constructor
-  · rintro ⟨pub, prof, h⟩
-    refine ⟨(period_facts h).1.sizes, ?_⟩
-    replace h : check p c e = .accept pub prof := h
-    unfold check at h
-    split at h
-    · cases h
-    split at h
-    · cases h
-    split at h
-    · cases h
-    split at h
-    · cases h
-    simp only [hform] at h
-    split at h
-    · cases h
-    · cases h
-    · rename_i hF
-      simp only [findings, hform]
-      exact firstFinding_none hF
-  · rintro ⟨⟨h1, h2, h3, h4⟩, hf⟩
-    have hF := firstFinding_eq_none hf
-    simp only [findings, hform] at hF
-    change ∃ pub prof, check p c e = .accept pub prof
-    unfold check
-    simp only [h1, h2, h3, h4, ne_eq, not_true_eq_false, ↓reduceIte, hform]
-    split
-    · rename_i hG; exact absurd (hF.symm.trans hG) (by simp)
-    · rename_i hG; exact absurd (hF.symm.trans hG) (by simp)
-    · exact ⟨_, _, rfl⟩
+  change (∃ pub prof, check p c e = .accept pub prof) ↔ _
+  unfold check findings
+  simp only [hform, ← firstFinding_iff]
+  split_ifs with h1 h2 h3 h4 <;> [simp_all; simp_all; simp_all; simp_all; skip]
+  refine Iff.trans ?_ (and_iff_right ⟨not_not.1 h1, not_not.1 h2, not_not.1 h3, not_not.1 h4⟩).symm
+  split <;> rename_i hF
+  · exact iff_of_false (by simp) fun h => by cases h.symm.trans hF
+  · exact iff_of_false (by simp) fun h => by cases h.symm.trans hF
+  · exact iff_of_true ⟨_, _, rfl⟩ hF
 
 /-- **The verdict does not read the jitter bound**, from which `K` takes its jitter term: whatever bound the caller names,
 the same runs are accepted. -/
