@@ -20,7 +20,7 @@ def mk : Masking where
   extra := fun e c => ⟨(13 * e + c + 1).toUInt64,(e + 7 * c).toUInt64⟩
   lanePad := fun l i => ⟨(5 * l + 3 * i + 2).toUInt64,(l * i + 11).toUInt64⟩
 
-def level0 : Committed :=
+def level0 : Commit :=
   let lv := sch.levels[0]!
   committed ms lv.cap lv.d (encodeRowsZk lv mk.tPad table mk.extra mk.lanePad) salts[0]!
 

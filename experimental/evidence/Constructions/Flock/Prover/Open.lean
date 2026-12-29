@@ -145,7 +145,7 @@ def commitFlow (lv : Level) (a : Nat) : Flow (Kind.type C) OpenWire OpenWire :=
 def keepFlow : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.bind .more (.unary "lifted weight" .elements .words fun v => pure (liftU (embedF v))) #v[.rowWeight] <|
   joinFlow ch <|
-  Flow.bind .caps (.binary "add cap" .layers .committed .layers fun (cs : Array (Array ByteArray)) (cm : Committed) =>
+  Flow.bind .caps (.binary "add cap" .layers .committed .layers fun (cs : Array (Array ByteArray)) (cm : Commit) =>
     pure (cs.push cm.cap)) #v[.caps,.next] <|
   Flow.bind .proofs (.binary "add proof" .proofs .openings .proofs fun (ps : Array LevelProof) (o : LevelProof) =>
     pure (ps.push o)) #v[.proofs,.opened] <|
@@ -238,7 +238,7 @@ def plainStart (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire OpenW
 def holdFlow : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.bind .caps (.const "no caps" .layers (pure #[])) #v[] <|
   Flow.bind .proofs (.const "no proofs" .proofs (pure #[])) #v[] <|
-  Flow.bind .cap (.unary "level 0's cap" .committed .files fun (cm : Committed) => pure cm.cap) #v[.held] <|
+  Flow.bind .cap (.unary "level 0's cap" .committed .files fun (cm : Commit) => pure cm.cap) #v[.held] <|
   .ret id
 
 /-- The proof, from what every phase left. -/

@@ -1,7 +1,6 @@
 import evidence.Constructions.Flock.Prover.Kinds
 import evidence.Constructions.Flows.Loops
 import evidence.Constructions.Flock.Verifier.MerkleCheck
-import Proofs.Flock.Claims.Complete.Prover.Ligerito
 
 /-! The honest prover's commitment as Core dataflows: the codeword of a
     table, its Merkle tree, and the openings of positions. The tree's rounds
@@ -87,7 +86,7 @@ def layersTo (d : Nat) (bottom : Array ByteArray) (w : Nat) : Array (Array ByteA
   (Array.range (w + 1)).map (layerAt ms d bottom)
 
 /-- The tree of a codeword, down from a cap of depth c. -/
-def committed (c d : Nat) (rows : Array (Array F128)) (salts : Array ByteArray) : Committed :=
+def committed (c d : Nat) (rows : Array (Array F128)) (salts : Array ByteArray) : Commit :=
   let bottom := leafLayer ms (2 ^ d) rows salts
   ⟨rows,salts,layersTo ms d bottom (d - c),layerAt ms d bottom (d - c)⟩
 
@@ -149,7 +148,7 @@ def treeFlow (c d : Nat) : Flow (Kind.type C) TreeWire Unit :=
   Flow.rounds (n := d - c) (fun h => layerFlow ms (2 ^ (d - h.val - 1))) (fed layerLeaves) layerCarry layerLeaves <|
   Flow.bind .rows (.quaternary "committed" .rows .files .layers .files .committed
     fun (rows : Array (Array F128)) (salts : Array ByteArray) (layers : Array (Array ByteArray)) (cap : Array ByteArray) =>
-      pure (⟨rows,salts,layers,cap⟩ : Committed)) #v[.rows,.salts,.layers,.layer] <|
+      pure (⟨rows,salts,layers,cap⟩ : Commit)) #v[.rows,.salts,.layers,.layer] <|
   .ret fun _ => .rows
 
 theorem layer_eval (n : Nat) (s : Array (Array ByteArray) × Array ByteArray) (x : TreeWire → Val (Kind.type C)) :
@@ -203,7 +202,7 @@ inductive Walked where
 /-- One level of the path: the digest beside the climb's, and the index of
     the level above. -/
 def siblingFlow (h : Nat) : Flow (Kind.type C) PathWire Walked :=
-  Flow.bind .sibling (.binary "sibling" .committed .index .bytes fun (cm : Committed) (i : Nat) =>
+  Flow.bind .sibling (.binary "sibling" .committed .index .bytes fun (cm : Commit) (i : Nat) =>
     pure (cm.layers[h]!)[i ^^^ 1]!) #v[.committed,.index] <|
   Flow.bind .siblings (.binary "add sibling" .files .bytes .files fun (all : Array ByteArray) (one : ByteArray) =>
     pure (all.push one)) #v[.siblings,.sibling] <|
@@ -240,7 +239,7 @@ theorem walk_run (layers : Array (Array ByteArray)) (p w : Nat) (all : Array Byt
     simp [siblingAt,Array.range_succ,Nat.shiftRight_succ]
 
 theorem pathP_eval {O : Type} (w : Nat) (rest : Flow (Kind.type C) PathWire O) (x : PathWire → Val (Kind.type C))
-    (cm : Committed) (p : Nat) (all : Array ByteArray) (hc : x .committed = ⟨.committed,cm⟩)
+    (cm : Commit) (p : Nat) (all : Array ByteArray) (hc : x .committed = ⟨.committed,cm⟩)
     (hp : x .position = ⟨.index,p⟩) (hs : x .siblings = ⟨.files,all⟩) :
     Flow.eval truth (pathP w rest) x =
       Flow.eval truth rest (bound (bound x .siblings ⟨.files,all ++ (Array.range w).map (siblingAt cm.layers p)⟩)
@@ -265,10 +264,10 @@ inductive Answered where
 def answerFlow (w j : Nat) : Flow (Kind.type C) PathWire Answered :=
   Flow.bind .position (.unary "position" .indices .index fun (ps : Array Nat) => pure ps[j]!) #v[.positions] <|
   Flow.bind .rows (.ternary "add row" .rows .committed .index .rows
-    fun (rows : Array (Array F128)) (cm : Committed) (p : Nat) => pure (rows.push cm.rows[p]!))
+    fun (rows : Array (Array F128)) (cm : Commit) (p : Nat) => pure (rows.push cm.rows[p]!))
     #v[.rows,.committed,.position] <|
   Flow.bind .salts (.ternary "add salt" .files .committed .index .files
-    fun (salts : Array ByteArray) (cm : Committed) (p : Nat) =>
+    fun (salts : Array ByteArray) (cm : Commit) (p : Nat) =>
       pure (if ms.saltBytes = 0 then salts else salts.push cm.salts[p]!)) #v[.salts,.committed,.position] <|
   pathP w <|
   .ret fun | .rows => .rows | .siblings => .siblings | .salts => .salts
@@ -301,16 +300,16 @@ def answered (o : LevelProof) : Answered → Val (Kind.type C)
   | .salts => ⟨.files,o.salts⟩
 
 /-- Query j added to the openings. -/
-def answer (cm : Committed) (w : Nat) (positions : Array Nat) (j : Nat) (o : LevelProof) : LevelProof where
+def answer (cm : Commit) (w : Nat) (positions : Array Nat) (j : Nat) (o : LevelProof) : LevelProof where
   rows := o.rows.push cm.rows[positions[j]!]!
   siblings := o.siblings ++ (Array.range w).map (siblingAt cm.layers positions[j]!)
   salts := if ms.saltBytes = 0 then o.salts else o.salts.push cm.salts[positions[j]!]!
 
 /-- The openings of the first n positions. -/
-def openings (cm : Committed) (w n : Nat) (positions : Array Nat) : LevelProof :=
+def openings (cm : Commit) (w n : Nat) (positions : Array Nat) : LevelProof :=
   (List.range' 0 n).foldl (fun o j => answer ms cm w positions j o) ⟨#[],#[],#[]⟩
 
-theorem open_eval (w n : Nat) (cm : Committed) (positions : Array Nat) (x : PathWire → Val (Kind.type C))
+theorem open_eval (w n : Nat) (cm : Commit) (positions : Array Nat) (x : PathWire → Val (Kind.type C))
     (hc : x .committed = ⟨.committed,cm⟩) (hp : x .positions = ⟨.indices,positions⟩) :
     Flow.eval truth (openFlow ms w n) x = .ok fun _ => ⟨.openings,openings ms cm w n positions⟩ := by
   evaluate [openFlow]

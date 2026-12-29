@@ -11,6 +11,7 @@ open _root_.Flock
 open _root_.Flock.Transcript
 open Verity.Local
 open Verity.Flock.Argument.Verifier (Reducing absorbSlices transposed switchedBy)
+export FlockComplete (switchVec)
 
 variable {C : Type} (ch : Channel C) (send : Sends)
 
@@ -39,11 +40,6 @@ def rankCheck (full : RankTest) (prior own : Array (List F128)) : V Unit :=
 def claimsOf (st : Reducing) (r : Reduced) (extras : Array Claim) : Array Claim :=
   abcClaims st.m st.kLog r.zc r.lc ++ extras
 
-/-- A claim's vector: `s[v] = Σ_y eq(x[1..], y)·z[128y + v]`. -/
-def switchVec (tr : Table) (c : Claim) : Array F128 :=
-  let eY := eqTable (c.x.extract 1 c.x.size)
-  (Array.range 128).map fun v => sumF eY.size fun y => if tr.z[128 * y + v]! then eY[y]! else 0
-
 /-- Send a vector, then draw its seven coins. -/
 def switchCoins (s : Array F128) : PM C (Array F128) := do
   liftTM (absorbSlices s)
@@ -53,14 +49,14 @@ def switchCoins (s : Array F128) : PM C (Array F128) := do
 abbrev Switches := Array (Array F128) × Array F128 × Array (Array F128 × Array F128)
 
 /-- One claim, on what the claims before it left. -/
-def switchClaim (tr : Table) (claims : Array Claim) (k : Nat) (now : Switches) : PM C Switches := do
+def switchClaim (tr : Trace) (claims : Array Claim) (k : Nat) (now : Switches) : PM C Switches := do
   let c := claims[k]!
   let s := send.vector k (switchVec tr c)
   let coins ← switchCoins ch s
   return (now.1.push s,now.2.1.push (transposed coins s),now.2.2.push (coins,c.x.extract 1 c.x.size))
 
 /-- The ring switch: the vectors as sent, the batched claim, and what it is about. -/
-def ringSwitch (tr : Table) (claims : Array Claim) : PM C (Array (Array F128) × F128 × Array Switched) := do
+def ringSwitch (tr : Trace) (claims : Array Claim) : PM C (Array (Array F128) × F128 × Array Switched) := do
   liftTM (label "flock-pcs-open-batch-v0")
   let now ← steps (switchClaim ch send tr claims) claims.size (#[],#[],#[])
   let gamma ← sampleVec ch claims.size
@@ -68,7 +64,7 @@ def ringSwitch (tr : Table) (claims : Array Claim) : PM C (Array (Array F128) ×
 
 /-- **The ring-switch phase**: the rank check on the coins so far, then the
     ring switch on the reduce phase's claims and the statement's. -/
-def switchPhase (st : Reducing) (full : RankTest) (prior : Array (List F128)) (tr : Table) (r : Reduced)
+def switchPhase (st : Reducing) (full : RankTest) (prior : Array (List F128)) (tr : Trace) (r : Reduced)
     (extras : Array Claim) : PM C (Array (Array F128) × F128 × Array Switched) := do
   let t ← get
   liftM (rankCheck full prior (roundPoints st.m st.kLog t.rounds))

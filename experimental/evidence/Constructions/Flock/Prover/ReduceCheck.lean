@@ -34,10 +34,10 @@ def st : Reducing := { m := 13, kLog, digest := ByteArray.mk #[1,2,3], fold := i
 def bits : Array Bool :=
   (Array.range (2 ^ 13)).map fun a => a % (2 ^ kLog) == pin || (a * 2654435761) % 7 < 3
 
-def honest : Table := ⟨bits,bits,bits⟩
+def honest : Trace := ⟨bits,bits,bits⟩
 
 /-- The trace with one bit of `c` flipped, off the pin. -/
-def flipped : Table := { honest with z := bits.modify 300 (!·) }
+def flipped : Trace := { honest with z := bits.modify 300 (!·) }
 
 def cap : ByteArray := ByteArray.mk #[7,7,7,7]
 def dom : ByteArray := "flock/check/rep0".toUTF8
@@ -52,7 +52,7 @@ def pads : Array F128 :=
 def root : ByteArray := ByteArray.mk #[9,9]
 
 /-- **The prover's graph** from a fresh transcript: what it sent and the rounds it recorded. -/
-def reduceP (send : Sends) (pads : Option ByteArray) (tr : Table) : V (Reduced × Transcript) := do
+def reduceP (send : Sends) (pads : Option ByteArray) (tr : Trace) : V (Reduced × Transcript) := do
   let out ← Verity.Local.Flow.eval (fun _ => none) (reduceFlow coins send st pads cap) fun
     | .table => ⟨.table,tr⟩
     | .talk => ⟨.talk,(Transcript.init #[] dom,0)⟩
@@ -77,7 +77,7 @@ def sumchecksV (v : Variant) (h : Held v.Value) (p : v.Proof) (t : Transcript) :
   if t'.k == t.rounds.size then pure r else throw "rounds left unread"
 
 /-- In the clear an equation refuses. -/
-def clearAccepts (tr : Table) : Bool :=
+def clearAccepts (tr : Trace) : Bool :=
   match reduceP clear none tr with
   | .error _ => false
   | .ok (r,t) => (sumchecksV Verity.Flock.Argument.Verifier.plain Verity.Flock.Argument.Verifier.clear (proofOf r) t).toBool
@@ -85,7 +85,7 @@ def clearAccepts (tr : Table) : Bool :=
 def holds (h : Array F128) (l : _root_.Flock.Zk.Lin) : Bool := (l.c + dot l.a h).isZero
 
 /-- Behind the pads an equation is a constraint, which must hold on them. -/
-def maskedAccepts (tr : Table) : Bool :=
+def maskedAccepts (tr : Trace) : Bool :=
   match reduceP (behind lay pads) (some root) tr with
   | .error _ => false
   | .ok (r,t) =>

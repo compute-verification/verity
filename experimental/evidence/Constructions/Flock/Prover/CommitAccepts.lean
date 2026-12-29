@@ -90,7 +90,7 @@ theorem path_accepts {O : Type} (c d : Nat) (bottom : Array ByteArray) {p : Nat}
 end OnePath
 
 section Openings
-variable (cm : Committed) (w : Nat) (positions : Array Nat)
+variable (cm : Commit) (w : Nat) (positions : Array Nat)
 
 theorem openings_succ (n : Nat) :
     openings ms cm w (n + 1) positions = answer ms cm w positions n (openings ms cm w n positions) := by

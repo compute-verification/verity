@@ -78,7 +78,7 @@ def outerPoint (st : Reducing) : PM C (Array F128) := do
   return pinned ++ outer
 
 /-- The first round's 64 values of `Â·B̂` and of `Ĉ` on the coset. -/
-def firstRows (st : Reducing) (tr : Table) (r : Array F128) : Array F128 × Array F128 :=
+def firstRows (st : Reducing) (tr : Trace) (r : Array F128) : Array F128 × Array F128 :=
   let nx := 2 ^ (st.m - 6)
   let eqR := eqTable r
   ((Array.range 64).map fun i =>
@@ -94,7 +94,7 @@ def firstCoin (rows : Array F128 × Array F128) : PM C F128 := do
   sample ch
 
 /-- The tables at z, from which the residual sumcheck starts. -/
-def zerocheckTables (st : Reducing) (tr : Table) (z : F128) : Array F128 × Array F128 :=
+def zerocheckTables (st : Reducing) (tr : Trace) (z : F128) : Array F128 × Array F128 :=
   let nx := 2 ^ (st.m - 6)
   let wz := skipWeights z
   ((Array.range nx).map (skipHat tr.az wz),(Array.range nx).map (skipHat tr.bz wz))
@@ -104,7 +104,7 @@ def finals (fs : F128 × F128) : PM C Unit := do
   liftTM (absorbF fs.2)
 
 /-- The zerocheck: its proof part, as sent, and its point and true values. -/
-def zerocheck (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) (tr : Table) :
+def zerocheck (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) (tr : Trace) :
     PM C (ZerocheckProof × ZcOut) := do
   bindStatement st pads cap
   let r ← outerPoint ch st
@@ -126,7 +126,7 @@ def lincheckCoins : PM C (F128 × F128) := do
   return (alpha,beta)
 
 /-- The circuit's fold at the zerocheck's point, and the trace's columns. -/
-def lincheckTables (st : Reducing) (tr : Table) (zc : ZcOut) (coins : F128 × F128) :
+def lincheckTables (st : Reducing) (tr : Trace) (zc : ZcOut) (coins : F128 × F128) :
     V (Array F128 × Array F128) := do
   let kLog := st.fold.kLog
   let rhoIn := zc.rho.extract 0 (kLog - 6)
@@ -141,7 +141,7 @@ def lastCoin (zp : Array F128) : PM C F128 := do
   sample ch
 
 /-- The lincheck: its proof part, as sent, and its point and value. -/
-def lincheck (st : Reducing) (tr : Table) (zc : ZcOut) : PM C (LincheckProof × LcOut) := do
+def lincheck (st : Reducing) (tr : Trace) (zc : ZcOut) : PM C (LincheckProof × LcOut) := do
   let coins ← lincheckCoins ch
   let tabs ← liftM (lincheckTables st tr zc coins)
   let res ← steps (lincheckRounds.round ch send zc.rRest) (st.fold.kLog - 6) (tabs,#[],#[])
@@ -158,7 +158,7 @@ structure Reduced where
   lc : LcOut
 
 /-- **The reduce phase**: the zerocheck, then the lincheck. -/
-def reduce (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) (tr : Table) : PM C Reduced := do
+def reduce (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) (tr : Trace) : PM C Reduced := do
   let z ← zerocheck ch send st pads cap tr
   let l ← lincheck ch send st tr z.2
   return ⟨z.1,l.1,z.2,l.2⟩

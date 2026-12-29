@@ -147,7 +147,7 @@ theorem maskedLanes_agree (sch : _root_.Flock.Schedule) (T y : F128) (b : Array 
   exact ⟨fun w => by cases w <;> rfl,rfl,rfl⟩
 
 /-- **Masked level 0's start** leaves its front, its hiding messages and the lane phase's record. -/
-theorem maskedStart_agree (sch : _root_.Flock.Schedule) (T : F128) (cm : Committed) (g basis : Array F128)
+theorem maskedStart_agree (sch : _root_.Flock.Schedule) (T : F128) (cm : Commit) (g basis : Array F128)
     (hT : x .statement = ⟨.element,T⟩) (hh : x .held = ⟨.committed,cm⟩) (hg : x .table = ⟨.elements,g⟩)
     (hb : x .basis = ⟨.elements,basis⟩) (hl : x .live = ⟨.live,s⟩) :
     Agree (fun d y => (∀ w, y (frontCarry w) = fronted ((d.1.1.1.front,d.1.2),d.2) w) ∧
@@ -172,7 +172,7 @@ def maskedOpened (r : ((LigeritoProof × Level0Msgs × L0Rec) × Sent) × C) : M
 
 /-- **The masked opening's graph is its program**, at every schedule. -/
 theorem maskedOpening_eval (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (T : F128)
-    (cm : Committed) (g basis : Array F128) (hT : x .statement = ⟨.element,T⟩) (hh : x .held = ⟨.committed,cm⟩)
+    (cm : Commit) (g basis : Array F128) (hT : x .statement = ⟨.element,T⟩) (hh : x .held = ⟨.committed,cm⟩)
     (hg : x .table = ⟨.elements,g⟩) (hb : x .basis = ⟨.elements,basis⟩) (hs : x .salts = ⟨.layers,salts⟩)
     (hl : x .live = ⟨.live,s⟩) :
     Flow.eval truth (maskedOpeningFlow mk ch ms sch) x =

@@ -29,13 +29,13 @@ variable {C : Type} (ch : Channel C)
 /-- What the cut prover keeps of the zerocheck's results. -/
 def cutOut (zc : ZcOut) : ZcOut := { zc with vA := 0, vB := 0, vC := 0 }
 
-theorem zerocheckCut_eq (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (mk : Nat → F128) (tr : Table) :
+theorem zerocheckCut_eq (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (mk : Nat → F128) (tr : Trace) :
     FlockComplete.zerocheckCut (asksOf ch) st.m st.digest cap root lay mk =
       (fun r => (r.1, cutOut r.2)) <$> zerocheck ch (cutOf lay mk) st (some root) cap tr := by
   unfold FlockComplete.zerocheckCut
   reads_as (fun s => (s.2.2,s.2.1))
 
-theorem lincheckCut_eq (st : Reducing) (lay : Zk.PadLayout) (mk : Nat → F128) (tr : Table) (zc : ZcOut) :
+theorem lincheckCut_eq (st : Reducing) (lay : Zk.PadLayout) (mk : Nat → F128) (tr : Trace) (zc : ZcOut) :
     FlockComplete.lincheckCut (asksOf ch) st.fold st.m lay mk zc =
       (fun r => (r.1, { r.2 with w := 0 })) <$> Verity.Flock.Argument.Prover.lincheck ch (cutOf lay mk) st tr zc := by
   unfold FlockComplete.lincheckCut
@@ -48,12 +48,12 @@ def serverAsks : _root_.Flock.ZkServer.Finish.Asks (StateT C V) := ⟨fun _ _ =>
 
 theorem serverSampleP_eq : _root_.Flock.ZkServer.Finish.sampleP (serverAsks ch) = sample ch := rfl
 
-theorem zerocheckFw_eq (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (mk : Nat → F128) (tr : Table) :
+theorem zerocheckFw_eq (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (mk : Nat → F128) (tr : Trace) :
     _root_.Flock.ZkServer.Finish.zerocheckFw (serverAsks ch) st.m st.digest cap root lay mk =
       (fun r => (r.1, cutOut r.2)) <$> zerocheck ch (cutOf lay mk) st (some root) cap tr :=
   zerocheckCut_eq ch st cap root lay mk tr
 
-theorem lincheckFw_eq (st : Reducing) (lay : Zk.PadLayout) (mk : Nat → F128) (tr : Table) (zc : ZcOut) :
+theorem lincheckFw_eq (st : Reducing) (lay : Zk.PadLayout) (mk : Nat → F128) (tr : Trace) (zc : ZcOut) :
     _root_.Flock.ZkServer.Finish.lincheckFw (serverAsks ch) st.fold lay mk zc =
       (fun r => (r.1, { r.2 with w := 0 })) <$> Verity.Flock.Argument.Prover.lincheck ch (cutOf lay mk) st tr zc :=
   lincheckCut_eq ch st lay mk tr zc

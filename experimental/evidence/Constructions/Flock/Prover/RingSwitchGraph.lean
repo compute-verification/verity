@@ -26,7 +26,7 @@ inductive Switching where
 /-- Claim k: compute its vector, send it, draw its coins, extend what follows from them. -/
 def claimFlow (k : Nat) : Flow (Kind.type C) SwitchWire Switching :=
   Flow.bind .claim (.unary "claim" .claims .claim fun (cs : Array Claim) => pure cs[k]!) #v[.claims] <|
-  Flow.bind .vector (.binary "switched vector" .table .claim .elements fun (tr : Table) (c : Claim) =>
+  Flow.bind .vector (.binary "switched vector" .table .claim .elements fun (tr : Trace) (c : Claim) =>
     pure (switchVec tr c)) #v[.table,.claim] <|
   Flow.bind .sent (.unary "send vector" .elements .elements fun (s : Array F128) => pure (send.vector k s)) #v[.vector] <|
   Flow.bind2 manyDrawn .coins .talk "coins"
@@ -55,7 +55,7 @@ def switchCarry : Switching → SwitchWire
 def switchLeaves : SwitchWire → Option Switching
   | .vectors => some .vectors | .betas => some .betas | .points => some .points | .talk => some .talk | _ => none
 
-theorem claim_eval (truth : Val (Kind.type C) → Option Bool) (k : Nat) (tr : Table) (claims : Array Claim)
+theorem claim_eval (truth : Val (Kind.type C) → Option Bool) (k : Nat) (tr : Trace) (claims : Array Claim)
     (now : (Switches × Transcript) × C) (x : SwitchWire → Val (Kind.type C)) (hr : x .table = ⟨.table,tr⟩)
     (hc : x .claims = ⟨.claims,claims⟩) :
     Flow.eval truth (claimFlow ch send k) (Sum.elim (switching now) x ∘ fed switchLeaves) =
@@ -101,7 +101,7 @@ theorem claimsOf_size (st : Reducing) (r : Reduced) (extras : Array Claim) :
   simp [claimsOf,abcClaims]
 
 theorem switchFlow_eval (truth : Val (Kind.type C) → Option Bool) (st : Reducing) (full : RankTest)
-    (prior : Array (List F128)) (tr : Table) (r : Reduced) (extras : Array Claim) (s : Talk C)
+    (prior : Array (List F128)) (tr : Trace) (r : Reduced) (extras : Array Claim) (s : Talk C)
     (x : SwitchWire → Val (Kind.type C)) (hp : x .prior = ⟨.points,prior⟩) (ht : x .table = ⟨.table,tr⟩)
     (hr : x .reduced = ⟨.reduced,r⟩) (he : x .extras = ⟨.claims,extras⟩) (hs : x .talk = ⟨.talk,s⟩) :
     Flow.eval truth (switchFlow ch send st full extras.size) x =

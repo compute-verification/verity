@@ -101,7 +101,7 @@ def reduceFlow (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) : Flo
     after_ <$> go (bindStatement st pads cap) a) #v[.talk] <|
   Flow.bind2 manyDrawn .coordinates .talk "coordinates"
     (.unary "outer point" .talk .drawnElements fun (a : Talk C) => go (outerPoint ch st) a) #v[.talk] <|
-  Flow.bind .rows (.binary "first rows" .table .elements .pair fun (tr : Table) (r : Array F128) =>
+  Flow.bind .rows (.binary "first rows" .table .elements .pair fun (tr : Trace) (r : Array F128) =>
     pure (firstRows st tr r)) #v[.table,.coordinates] <|
   Flow.bind .sent (.unary "send rows" .pair .pair fun (rows : Array F128 × Array F128) =>
     pure (send.row .ab rows.1,send.row .c rows.2)) #v[.rows] <|
@@ -110,7 +110,7 @@ def reduceFlow (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) : Flo
     go (firstCoin ch rows) a) #v[.sent,.talk] <|
   Flow.bind .pc (.binary "c at z" .pair .element .element fun (rows : Array F128 × Array F128) (z : F128) =>
     pure (dot (lagrange nodesL den6Inv z) rows.2)) #v[.rows,.z] <|
-  Flow.bind .tables (.binary "tables at z" .table .element .pair fun (tr : Table) (z : F128) =>
+  Flow.bind .tables (.binary "tables at z" .table .element .pair fun (tr : Trace) (z : F128) =>
     pure (zerocheckTables st tr z)) #v[.table,.z] <|
   Flow.bind .coins (.const "no coins" .elements (pure #[])) #v[] <|
   Flow.bind .messages (.const "no messages" .messages (pure #[])) #v[] <|
@@ -130,7 +130,7 @@ def reduceFlow (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) : Flo
   Flow.bind2 pairDrawn .alphaBeta .talk "alpha, beta"
     (.unary "lincheck coins" .talk .drawnMessage fun (a : Talk C) => go (lincheckCoins ch) a) #v[.talk] <|
   Flow.bind .tables (.ternary "circuit fold" .table .zerocheckOut .message .pair
-    fun (tr : Table) (zc : ZcOut) (coins : F128 × F128) => lincheckTables st tr zc coins)
+    fun (tr : Trace) (zc : ZcOut) (coins : F128 × F128) => lincheckTables st tr zc coins)
     #v[.table,.zerocheckOut,.alphaBeta] <|
   Flow.bind .coins (.const "no coins" .elements (pure #[])) #v[] <|
   Flow.bind .messages (.const "no messages" .messages (pure #[])) #v[] <|
@@ -151,7 +151,7 @@ def reduceFlow (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) : Flo
   .ret fun | .reduced => .reduced | .talk => .talk
 
 theorem reduceFlow_eval (truth : Val (Kind.type C) → Option Bool) (st : Reducing) (pads : Option ByteArray)
-    (cap : ByteArray) (tr : Table) (s : Talk C) (x : ReduceWire → Val (Kind.type C)) (hr : x .table = ⟨.table,tr⟩)
+    (cap : ByteArray) (tr : Trace) (s : Talk C) (x : ReduceWire → Val (Kind.type C)) (hr : x .table = ⟨.table,tr⟩)
     (hs : x .talk = ⟨.talk,s⟩) :
     Flow.eval truth (reduceFlow ch send st pads cap) x = settled <$> go (reduce ch send st pads cap tr) s := by
   unfold reduceFlow reduce zerocheck lincheck

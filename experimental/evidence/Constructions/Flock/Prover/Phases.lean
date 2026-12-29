@@ -14,14 +14,7 @@ open Verity.Local
 open Verity.Flock.Argument.Verifier (Slot)
 export Verity.Local (go after_ go_bind go_pure go_steps go_lift)
 -- the deployed prover's pure functions, which its phases use as they are
-export FlockComplete (sumF skipHat foldLow)
-
-/-- A table's trace: the bits of its addresses and of the products `A·z`, `B·z`. -/
-structure Table where
-  z : Array Bool
-  az : Array Bool
-  bz : Array Bool
-  deriving Inhabited
+export FlockComplete (Trace sumF skipHat foldLow)
 
 /-- Where the prover's sends go: each round's framed bytes are answered by
     that round's coins, and the channel keeps whatever state it needs. -/

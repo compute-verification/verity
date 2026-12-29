@@ -69,7 +69,7 @@ def openingReads : OpenWire → RepWire
 def assembleFlow {O : Type} (rest : Flow (Kind.type C) RepWire O) : Flow (Kind.type C) RepWire O :=
   Flow.bind .talk (.unary "transcript" .live .talk fun (s : Sent × C) => pure (s.1.transcript,s.2)) #v[.live] <|
   Flow.bind .proof (.quaternary "proof" .committed .reduced .switched .opening .proof
-    fun (cm : Committed) (r : Reduced) (s : Batched) (lg : LigeritoProof) => pure (proofFrom st.merkle sch cm r s lg))
+    fun (cm : Commit) (r : Reduced) (s : Batched) (lg : LigeritoProof) => pure (proofFrom st.merkle sch cm r s lg))
     #v[.held,.reduced,.switched,.opening] rest
 end Parts
 
@@ -129,7 +129,7 @@ def maskedRepetition (mk : Masking) (words : Array (List F128) → Bool) (root d
 end Variants
 
 section Evaluates
-variable (x : RepWire → Val (Kind.type C)) (s : Talk C) (tr : Table) (g : Array F128) (cm : Committed)
+variable (x : RepWire → Val (Kind.type C)) (s : Talk C) (tr : Trace) (g : Array F128) (cm : Commit)
   (prior : Array (List F128)) (extras : Array Claim) (salts : Array (Array ByteArray))
 
 /-- What a repetition starts from. -/
@@ -193,7 +193,7 @@ theorem plainRepetition_eval (given : Given x s tr g cm prior extras salts) :
 
 /-- **Masked Flock's repetition's graph is its program**, for the pads on
     `.pads` committed as `.padded`. -/
-theorem maskedRepetition_eval (mk : Masking) (words : Array (List F128) → Bool) (dom : ByteArray) (pads : Pads) (ic : Padded)
+theorem maskedRepetition_eval (mk : Masking) (words : Array (List F128) → Bool) (dom : ByteArray) (pads : PadsZk) (ic : InnerCommit)
     (given : Given x s tr g cm prior extras salts) (hp : x .pads = ⟨.pads,pads⟩) (hi : x .padded = ⟨.padded,ic⟩) :
     Flow.eval truth (maskedRepetition ch st sch mk words ic.root dom (flat cm.cap) extras.size) x =
       repeated .maskedProof <$>

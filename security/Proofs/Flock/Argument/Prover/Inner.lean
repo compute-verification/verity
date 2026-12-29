@@ -14,14 +14,9 @@ set_option autoImplicit false
 namespace FlockArgument.Prover
 
 open Flock Transcript
-open Verity.Flock.Argument.Prover hiding tableOf
+open Verity.Flock.Argument.Prover
 
 variable {C : Type} (ch : Channel C)
-
-def _root_.Verity.Flock.Argument.Prover.Pads.model (p : Pads) : FlockComplete.PadsZk :=
-  ⟨p.h, p.mu, p.padH, p.padMu, p.tauSalt⟩
-def _root_.Verity.Flock.Argument.Prover.Padded.model (ic : Padded) : FlockComplete.InnerCommit :=
-  ⟨ic.ch, ic.cm, ic.salts, ic.layers, ic.root⟩
 
 theorem tauCommitment_eq (tau : F128) (salt : ByteArray) :
     (StateT.lift (Zk.tauCommitmentWith (Hashes.ofSha512 Sha512.hash) tau salt) : PM C ByteArray) =
@@ -34,8 +29,8 @@ theorem refuse_or {α β : Type} {c : Prop} [Decidable c] {e : String} {a : α} 
   split <;> rfl
 
 /-- **The inner proof is the model's.** -/
-theorem innerP_inner (lay : Zk.PadLayout) (p : Pads) (ic : Padded) (finalC : F128) (cons : Array (String × Zk.Lin)) :
-    FlockComplete.innerP (asksOf ch) (Hashes.ofSha512 Sha512.hash) lay p.model ic.model finalC cons =
+theorem innerP_inner (lay : Zk.PadLayout) (p : PadsZk) (ic : InnerCommit) (finalC : F128) (cons : Array (String × Zk.Lin)) :
+    FlockComplete.innerP (asksOf ch) (Hashes.ofSha512 Sha512.hash) lay p ic finalC cons =
       innerOf ch lay p ic finalC cons := by
   unfold FlockComplete.innerP
   simp only [innerOf, epsilon, batching, betaAfter, columnCoins, sampleP_eq, sampleVecP_eq, tauCommitment_eq, bind_assoc, pure_bind]
@@ -44,17 +39,17 @@ theorem innerP_inner (lay : Zk.PadLayout) (p : Pads) (ic : Padded) (finalC : F12
   refine bind_congr fun _ => bind_congr fun beta => ?_
   exact refuse_or rfl
 
-theorem columns_pow (p : Pads) : columns p = 2 ^ Nat.log2 (columns p) := by
+theorem columns_pow (p : PadsZk) : columns p = 2 ^ Nat.log2 (columns p) := by
   obtain ⟨k, hk⟩ := Nat.isPowerOfTwo_nextPowerOfTwo (p.h ++ p.padH).size
   have e : columns p = 2 ^ (k + Zk.INNER_LOG_INV_RATE) := by rw [columns, hk, Nat.pow_add]
   rw [e, Nat.log2_two_pow]
 
 /-- **The pads' commitment is the model's**, through SHA-512. -/
-theorem innerCommitP_eq {M : Type → Type} [Monad M] [LawfulMonad M] [MonadExceptOf String M] [MonadLiftT V M] (p : Pads)
+theorem innerCommitP_eq {M : Type → Type} [Monad M] [LawfulMonad M] [MonadExceptOf String M] [MonadLiftT V M] (p : PadsZk)
     (salt : Nat → ByteArray) :
-    FlockComplete.innerCommitP (Hashes.ofSha512 Sha512.hash : Hashes M) p.model salt = pure (padsCommitted p salt).model := by
+    FlockComplete.innerCommitP (Hashes.ofSha512 Sha512.hash : Hashes M) p salt = pure (padsCommitted p salt) := by
   unfold FlockComplete.innerCommitP
-  simp only [Pads.model, Hm96.Default512.leafWith, Hashes.ofSha512, MerkleOps.hm96With, pure_bind]
+  simp only [Hm96.Default512.leafWith, Hashes.ofSha512, MerkleOps.hm96With, pure_bind]
   simp only [Array.mapM_pure, pure_bind]
   have hp := columns_pow p
   unfold columns at hp

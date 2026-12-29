@@ -16,7 +16,7 @@ namespace FlockArgument.Prover
 
 open Flock Transcript
 open FlockComplete (LP LigState)
-open Verity.Flock.Argument.Prover hiding tableOf
+open Verity.Flock.Argument.Prover
 open Verity.Flock.Argument.Verifier (lvl remaining positions_size)
 open Verity.Local (steps steps_map)
 
@@ -26,7 +26,7 @@ variable {C : Type} (ch : Channel C) (nonce : Nat → Nat → UInt64) (ms : Merk
 theorem commitPZk_eq {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (lv : Level) (g : Array F128)
     (salt : Nat → ByteArray) : FlockComplete.commitPZk hs ms lv mk.tPad g mk.extra mk.lanePad salt =
       pure (committed ms lv.cap lv.d (encodeRowsZk lv mk.tPad g mk.extra mk.lanePad)
-        ((Array.range (2 ^ lv.d)).map fun q => FlockComplete.fitBytes ms.saltBytes (salt q))).model :=
+        ((Array.range (2 ^ lv.d)).map fun q => FlockComplete.fitBytes ms.saltBytes (salt q))) :=
   commitRowsP_eq ms hs lv (encodeRowsZk lv mk.tPad g mk.extra mk.lanePad) salt hashed.leaf hashed.node
 
 theorem within_blinded (word : Array F256) (f : Front) :
@@ -41,8 +41,8 @@ theorem refuse_bind {α β : Type} (e : String) (k : α → OM C β) : (liftM (t
 /-- **The masked opening is the deployed prover model's**: from any transcript, the modelled masked Ligerito prover over
 the channel's answers runs `maskedOpening` with nothing sent. -/
 theorem ligeritoPZk_opening {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (levels : 2 ≤ sch.levels.size) (T : F128)
-    (cm : Committed) (g basis : Array F128) (salt : Nat → Nat → ByteArray) :
-    FlockComplete.ligeritoPZk (asksOf ch) hs ms sch T cm.model g basis mk.lay mk.h mk.rep mk.tPad mk.extra mk.lanePad salt
+    (cm : Commit) (g basis : Array F128) (salt : Nat → Nat → ByteArray) :
+    FlockComplete.ligeritoPZk (asksOf ch) hs ms sch T cm g basis mk.lay mk.h mk.rep mk.tPad mk.extra mk.lanePad salt
         nonce = bare (maskedOpening mk ch sch ms (fitted ms sch salt) T cm g basis) := by
   unfold FlockComplete.ligeritoPZk
   simp only [maskedOpening, maskedStart, begin_, Masking.cover, bind_assoc, pure_bind, ← flat_eq, bare_put, run_bare]

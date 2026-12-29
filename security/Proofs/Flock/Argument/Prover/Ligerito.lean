@@ -17,7 +17,7 @@ namespace FlockArgument.Prover
 
 open Flock Transcript
 open FlockComplete (LP LigState)
-open Verity.Flock.Argument.Prover hiding tableOf
+open Verity.Flock.Argument.Prover
 open Verity.Flock.Argument.Verifier (lvl remaining positions_size)
 open Verity.Local (steps steps_map)
 
@@ -187,18 +187,17 @@ theorem within_absorbAll (xs : Array F128) (f : Front) :
 end Within
 
 section Tables
-theorem tableOf_eq (w : Array F256) : w.map F256.c0 = Verity.Flock.Argument.Prover.tableOf w := rfl
+theorem tableOf_eq (w : Array F256) : w.map F256.c0 = tableOf w := rfl
 theorem halves_eq (w : Array F256) : w.foldl (fun acc v => (acc.push v.c0).push v.c1) #[] = splitK w := rfl
-theorem cap_eq (cm : Committed) : cm.model.cap = cm.cap := rfl
 theorem flat_eq (cap : Array ByteArray) : put (C := C) (absorbBytes (FlockComplete.flat cap)) = sendCap cap := rfl
 
-theorem tableOf_embedded (g : Array F128) : Verity.Flock.Argument.Prover.tableOf (embedF g) = g := by
-  apply Array.ext <;> simp [Verity.Flock.Argument.Prover.tableOf, embedF, F256.ofF]
+theorem tableOf_embedded (g : Array F128) : tableOf (embedF g) = g := by
+  apply Array.ext <;> simp [tableOf, embedF, F256.ofF]
 end Tables
 
 /-- Rewrite a text of the model into the opening's actions. -/
 macro "translate" "[" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic|
-  simp only [tableOf_eq, halves_eq, cap_eq, flat_eq, stateOf, sendValue, foldLane,
+  simp only [tableOf_eq, halves_eq, flat_eq, stateOf, sendValue, foldLane,
     within_bind, within_pure, within_lift, within_get, within_batch, within_fold, within_split, within_oods,
     within_message, within_queryNonce, within_consistencyNonce, within_claimNonce, act_sample, act_sampleVec, act_sampleK,
     act_put, act_pure, get_unread, bind_assoc, pure_bind, $ls,*])
@@ -224,8 +223,8 @@ theorem oodIntroP_sampled (g : Array F128) (dim : Nat) (f : Front) :
   translate [FlockComplete.oodIntroP, sampled, join]
 
 /-- **A level's queries**, their openings and the weight of the sum they enforce. -/
-theorem queryP_asked (lv : Level) (cm : Committed) (f : Front) :
-    within (FlockComplete.queryP (asksOf ch) nonce ms lv cm.model) f = asked ch ms lv cm >>= fun q => pure (q, f) := by
+theorem queryP_asked (lv : Level) (cm : Commit) (f : Front) :
+    within (FlockComplete.queryP (asksOf ch) nonce ms lv cm) f = asked ch ms lv cm >>= fun q => pure (q, f) := by
   translate [FlockComplete.queryP, asked, ← openings_eq, positions_size]
 
 /-- The scheme's own leaf and node, computed through `hs`. -/
@@ -242,7 +241,7 @@ def fitted (sch : Schedule) (salt : Nat → Nat → ByteArray) : Array (Array By
 theorem commitP_commitTo {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (sch : Schedule) (salt : Nat → Nat → ByteArray)
     (a : Nat) (ha : a < sch.levels.size) (g : Array F128) :
     (StateT.lift (FlockComplete.commitP hs ms (sch.levels.getD a default) g (salt a)) : PM C _) =
-      pure (commitTo ms (lvl sch a) (fitted ms sch salt)[a]! g).model := by
+      pure (commitTo ms (lvl sch a) (fitted ms sch salt)[a]! g) := by
   rw [commitP_eq ms hs _ g _ hashed.leaf hashed.node]
   simp only [commitTo, fitted, getElem!_pos, Array.size_map, Array.size_range, ha, Array.getElem_map, Array.getElem_range]
   rfl
@@ -280,7 +279,7 @@ theorem proofOf_first (cap : Array ByteArray) (caps : Array (Array ByteArray)) (
   simp only [proofOf, this, first]
 
 /-- The levels read none of the openings before theirs. -/
-theorem levels_first (salts : Array (Array ByteArray)) (n : Nat) (f : Front) (held : Committed)
+theorem levels_first (salts : Array (Array ByteArray)) (n : Nat) (f : Front) (held : Commit)
     (caps : Array (Array ByteArray)) (o : LevelProof) :
     steps (level ch ms sch salts) n ⟨f, held, caps, #[].push o⟩ =
       withFirst o <$> steps (level ch ms sch salts) n ⟨f, held, caps, #[]⟩ :=
@@ -296,7 +295,7 @@ macro "opening_rest" : tactic => `(tactic| (
     obtain ⟨n, hn⟩ : ∃ n, sch.levels.size = n + 2 := ⟨_, (Nat.sub_add_cancel levels).symm⟩
     simp only [hn, show n + 2 - 1 = n + 1 from rfl, Nat.add_sub_cancel]
     rw [range_forIn_last]
-    refine loop_bind (σ := Standing) (fun i s => (remaining sch i, s.held.model, s.caps, s.proofs, (default : FinalProof)))
+    refine loop_bind (σ := Standing) (fun i s => (remaining sch i, s.held, s.caps, s.proofs, (default : FinalProof)))
       (·.front) (level ch ms sch (fitted ms sch salt)) (s := ⟨_, commitTo ms (lvl sch 1) (fitted ms sch salt)[1]! _, _, #[]⟩)
       rfl rfl (fun i s hi => ?_) ?_
     · have more : (i + 1 == n + 1) = false := by simp; omega
@@ -324,8 +323,8 @@ macro "opening_rest" : tactic => `(tactic| (
 /-- **The plain opening is the deployed prover model's**: from any transcript, the modelled Ligerito prover over the
 channel's answers runs `opening` with nothing sent, and returns its proof and its transcript. -/
 theorem ligeritoP_opening {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (levels : 2 ≤ sch.levels.size) (T : F128)
-    (cm : Committed) (g basis : Array F128) (salt : Nat → Nat → ByteArray) :
-    FlockComplete.ligeritoP (asksOf ch) hs ms sch T cm.model g basis salt nonce =
+    (cm : Commit) (g basis : Array F128) (salt : Nat → Nat → ByteArray) :
+    FlockComplete.ligeritoP (asksOf ch) hs ms sch T cm g basis salt nonce =
       bare (opening ch ms sch (fitted ms sch salt) T cm g basis) := by
   unfold FlockComplete.ligeritoP
   simp only [opening, begin_, put_pure, bind_assoc, pure_bind, ← flat_eq, bare_put, run_bare]

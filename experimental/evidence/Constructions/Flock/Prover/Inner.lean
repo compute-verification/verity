@@ -1,5 +1,4 @@
 import evidence.Constructions.Flock.Prover.CommitAccepts
-import Proofs.Flock.Claims.Complete.Zk.Inner
 
 /-! Masked Flock's inner proof from the prover's side: the pads' commitment,
     then the proof that the pads satisfy the repetition's constraints and
@@ -15,14 +14,14 @@ export FlockComplete (fitBytes)
 
 section Commit
 /-- The inner code's columns: the next power of two above the padded row, at the code's rate. -/
-def columns (p : Pads) : Nat := (p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ INNER_LOG_INV_RATE
+def columns (p : PadsZk) : Nat := (p.h ++ p.padH).size.nextPowerOfTwo * 2 ^ INNER_LOG_INV_RATE
 
 /-- Column j's leaf: the hm96-sha512 leaf of the two rows' codes there. -/
 def padLeaf (ch cm : Array F128) (salts : Array ByteArray) (j : Nat) : ByteArray :=
   Hm96.Default512.leaf (Sha512.hash (ch[j]!.toBytes ++ cm[j]!.toBytes)) salts[j]!
 
 /-- **The pads' commitment**: the two rows' codes, the leaves' salts, the tree up to its root. -/
-def padsCommitted (p : Pads) (salt : Nat → ByteArray) : Padded :=
+def padsCommitted (p : PadsZk) (salt : Nat → ByteArray) : InnerCommit :=
   let n := columns p
   let ch := (Array.range n).map (codeAt (p.h ++ p.padH))
   let cm := (Array.range n).map (codeAt (p.mu ++ p.padMu))
@@ -36,7 +35,7 @@ section Values
 variable (lay : PadLayout)
 
 /-- The triple's openings ρ and σ at the sacrifice coin. -/
-def tripleOpened (p : Pads) (eps : F128) : F128 × F128 :=
+def tripleOpened (p : PadsZk) (eps : F128) : F128 × F128 :=
   (eps * p.h[lay.fa]! + p.h[lay.tx]!,p.h[lay.fb]! + p.h[lay.ty]!)
 
 /-- Every constraint the pads satisfy: the repetition's, then the triple's. -/
@@ -44,7 +43,7 @@ def withTriple (cons : Array (String × Lin)) (eps : F128) (r : F128 × F128) : 
   cons ++ triple lay eps r.1 r.2
 
 /-- The batched constraint, refused when it fails on the pads. -/
-def batchedForm (cons : Array (String × Lin)) (gammas : Array F128) (p : Pads) : V Lin :=
+def batchedForm (cons : Array (String × Lin)) (gammas : Array F128) (p : PadsZk) : V Lin :=
   let l := Lin.combo gammas (cons.map (·.2)) lay.len
   if !(l.c + dot l.a p.h).isZero then throw "PROVER-STOPPED: the batched constraint fails (⟨c, h⟩ ≠ t)" else pure l
 
@@ -53,16 +52,16 @@ def nonzero (beta : F128) : V F128 :=
   if beta.isZero then throw "PROVER-STOPPED: degenerate coin β = 0" else pure beta
 
 /-- The rows' combination (h ‖ pad_h) + β (μ ‖ pad_μ). -/
-def combined (p : Pads) (beta : F128) : Array F128 :=
+def combined (p : PadsZk) (beta : F128) : Array F128 :=
   (Array.range (p.h ++ p.padH).size).map fun i => (p.h ++ p.padH)[i]! + beta * (p.mu ++ p.padMu)[i]!
 
 /-- The proof but for its root and the columns it opens. -/
-def innerSent (p : Pads) (r : F128 × F128) (tau : F128) (y : Array F128) : InnerProof :=
+def innerSent (p : PadsZk) (r : F128 × F128) (tau : F128) (y : Array F128) : InnerProof :=
   { root := ByteArray.empty, rho := r.1, sigma := r.2, tauCommit := tauCommitment tau p.tauSalt, tauSalt := p.tauSalt, tau, y,
     opened := #[], salts := #[], paths := #[] }
 
 /-- The columns the coins choose, opened to the pads' root. -/
-def openColumns (ic : Padded) (coins : Array F128) (pr : InnerProof) : InnerProof :=
+def openColumns (ic : InnerCommit) (coins : Array F128) (pr : InnerProof) : InnerProof :=
   let qs := coins.map fun w => w.lo.toNat % ic.ch.size
   { pr with
     root := ic.root
@@ -96,7 +95,7 @@ def columnCoins (y : Array F128) : PM C (Array F128) := do
   sampleVec ch Q
 
 /-- **The inner proof** that the pads satisfy `cons` and the triple's constraints, `finalC` the masked `final_c`. -/
-def innerOf (lay : PadLayout) (p : Pads) (ic : Padded) (finalC : F128) (cons : Array (String × Lin)) : PM C InnerProof := do
+def innerOf (lay : PadLayout) (p : PadsZk) (ic : InnerCommit) (finalC : F128) (cons : Array (String × Lin)) : PM C InnerProof := do
   let eps ← epsilon ch finalC
   let r := tripleOpened lay p eps
   let all := withTriple lay cons eps r

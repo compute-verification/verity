@@ -1,5 +1,4 @@
 import evidence.Constructions.Flock.Prover.OpenSteps
-import Proofs.Flock.Claims.Complete.Zk.Ligerito
 
 /-! Masked Flock's start of level 0, from the prover's side: its rows carry
     four more lanes and a padding, its out-of-domain value and lane messages
@@ -118,7 +117,7 @@ def maskedStart (T : F128) (cap : Array ByteArray) (g basis : Array F128) : OM C
 
 /-- **Masked Flock's opening**: the shared opening from masked level 0's
     start, with the hiding messages and the record. -/
-def maskedOpening (ms : MerkleScheme) (salts : Array (Array ByteArray)) (T : F128) (cm : Committed) (g basis : Array F128) :
+def maskedOpening (ms : MerkleScheme) (salts : Array (Array ByteArray)) (T : F128) (cm : Commit) (g basis : Array F128) :
     OM C (LigeritoProof × Level0Msgs × L0Rec) := do
   let s ← maskedStart mk ch sch T cm.cap g basis
   let p ← openFrom ch ms sch salts cm s.1.front

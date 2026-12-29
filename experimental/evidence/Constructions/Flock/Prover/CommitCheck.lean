@@ -16,14 +16,14 @@ def salts : Array ByteArray := (Array.range 16).map fun q => ⟨(Array.range 192
 def positions : Array Nat := #[5,14,5]
 
 /-- Commit to the table through the two graphs. -/
-def commit : V Committed := do
+def commit : V Commit := do
   let rows ← Flow.eval (truth (C := Unit)) (codeFlow lv) fun _ => ⟨.elements,table⟩
   let cm ← Flow.eval (truth (C := Unit)) (treeFlow ms lv.cap lv.d) fun
     | .rows => rows ()
     | _ => ⟨.files,salts⟩
   (cm ()).as Kind.committed
 
-def opened (cm : Committed) : V LevelProof := do
+def opened (cm : Commit) : V LevelProof := do
   let o ← Flow.eval (truth (C := Unit)) (openFlow ms (lv.d - lv.cap) positions.size) fun
     | .committed => ⟨.committed,cm⟩
     | _ => ⟨.indices,positions⟩

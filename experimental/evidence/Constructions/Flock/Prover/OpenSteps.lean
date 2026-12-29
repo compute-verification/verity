@@ -97,7 +97,7 @@ def sampled (g : Array F128) (dim : Nat) (f : Front) : OM C Front := do
   join ch g (embedF (eqTable z)) f
 
 /-- A level's queries: its openings, and the weight of the sum they enforce. -/
-def asked (lv : Level) (cm : Committed) : OM C (LevelProof × Array F128) := do
+def asked (lv : Level) (cm : Commit) : OM C (LevelProof × Array F128) := do
   queryNonce
   let coins ← draw ch 2 lv.q
   consistencyNonce
@@ -108,7 +108,7 @@ def asked (lv : Level) (cm : Committed) : OM C (LevelProof × Array F128) := do
 /-- What a level passes up. -/
 structure Standing where
   front : Front
-  held : Committed
+  held : Commit
   caps : Array (Array ByteArray)
   proofs : Array LevelProof
 
@@ -116,7 +116,7 @@ structure Standing where
 def tableOf (word : Array F256) : Array F128 := word.map F256.c0
 
 /-- The commitment to a level's table. -/
-def commitTo (lv : Level) (salts : Array ByteArray) (g : Array F128) : Committed :=
+def commitTo (lv : Level) (salts : Array ByteArray) (g : Array F128) : Commit :=
   committed ms lv.cap lv.d (encodeRows lv g) salts
 
 variable (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray))
@@ -187,14 +187,14 @@ def proofOf (cap : Array ByteArray) (caps : Array (Array ByteArray)) (proofs : A
   consistencyNonces := sent.consistencyNonces
 
 /-- **The opening from the front that level 0's lane rounds leave.** Plain and masked Flock differ in what comes before. -/
-def openFrom (cm : Committed) (f : Front) : OM C LigeritoProof := do
+def openFrom (cm : Commit) (f : Front) : OM C LigeritoProof := do
   let s ← rise ch ms sch salts 0 ⟨f,cm,#[],#[]⟩
   let s ← steps (level ch ms sch salts) (sch.levels.size - 2) s
   let last ← lastLevel ch ms (lvl sch (sch.levels.size - 1)) s
   return proofOf cm.cap s.caps s.proofs last (← get)
 
 /-- The whole opening of the table g, committed as cm, for the claim Σ g · basis = T. -/
-def opening (T : F128) (cm : Committed) (g basis : Array F128) : OM C LigeritoProof := do
+def opening (T : F128) (cm : Commit) (g basis : Array F128) : OM C LigeritoProof := do
   let r ← begin_ ch sch {} T cm.cap g basis
   let f ← lanes ch sch.k0 (fun j => j + 1 == sch.k0) r.1
   openFrom ch ms sch salts cm f
