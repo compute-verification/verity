@@ -49,11 +49,20 @@ accepts concrete files.
 (c) Checks on the files: `fitted`'s accept, the profile checks, `Served`, `PlanAgrees`. Size bounds: the frame under
     `2^32` bytes (in `fitted`'s accept), the length of `first`. Mathematics of the honest witness: `Traced t w`.
 (d) `2 (m - 13) / 2^128`: an outer coin of a zerocheck is one.
-(e) That such a witness exists. `PlanAgrees` is evaluated at one size only (`planAgrees_25_22_8`).
+(e) That such a witness exists. `PlanAgrees` is evaluated at one size only (`planAgrees_25_22_8`). The hypotheses hold
+    exactly where `Plain.setup` accepts and a witness satisfies the statement it returns: `plain_hypotheses_iff`
+    (`Witness/Reduce`), through `plain_setting_of_setup`.
 
-### Completeness of masked Flock: `complete_of_masked_fitted_play` (`Masked/Play.lean`)
-(a) As for Flock; the honest masked prover stops at an outer coin of one. `masked_complete_at` (`Witness/Hypotheses`) is
-    its value at one accept of `Masked.setup`.
+### Completeness of masked Flock: `complete_of_masked_fitted_play` (`Masked/PlayComplete.lean`)
+(a) As for Flock; the honest masked prover stops at an outer coin of one. `masked_complete_at` (`Witness/Complete`) is
+    its value at one accept of `Masked.setup`, and `masked_complete_instance` (`Witness/Instance`) applies that at an
+    accepted setup with no hypothesis left: the profile `profileC` (one copy16 unit, its input and output rows
+    committed, on the verifier's two nets), the sample `sampleH` (its one unit), one table, the returned statement `tC`
+    (`2^25` variables) and the witness `wC`. The files' digests are computed, each tied to its computation:
+    `progHex_eq`, `dummyHex_eq`, `midNat_eq`, `mids_eq`, `metaH_eq`, `pub0` and `pub1`. `Witness/instance.sh` builds it.
+    The hypotheses hold exactly where `Masked.setup` accepts with a frame under `2^32` bytes and a witness satisfies
+    the statement it returns: `masked_hypotheses_iff` (`Witness/Reduce`), through `masked_fitted_of_setup` and
+    `masked_setup_of_fitted`.
 (b) → `complete_of_masked_fitted` (`Masked/Accepts`, by `playAtWith_accepted`) → `RunCompleteWith.of_refused` over
     `RefusedZk`, bounded by `pr_refusedZk_le` (`Masked/Complete`), and `accepts_off` → `accepts_off_pure` →
     `acceptsWith_honest_verify` (`Complete/Decision`) and `verifyWith_served` → `verifyWith_of`, at `record_sample`;
@@ -64,7 +73,8 @@ accepts concrete files.
 (c) As for Flock with `ServedZk` for `Served`, and nothing on the plan.
 (d) `δZk t = (2 (m - 13) + 2 + 4 + 4 m) / 2^128`: outer coins of one; the inner proof's `β = 0`; dependent coins of
     level 0's pair; the mask's rank checks.
-(e) As for Flock; and that the deployed prover's frames are this prover's.
+(e) That the deployed prover's frames are this prover's. That a witness exists is shown at that one setup
+    (`traced_tC`, `Witness/Instance`) and is open at any other.
 
 ### Soundness and knowledge soundness of Flock: `sound_of_setting_play`, `knowledge_sound_of_setting_play` (`Play.lean`)
 (a) PROBABILITY over the live coins, for any prover: on a statement with no witness, it is accepted. Knowledge: over
