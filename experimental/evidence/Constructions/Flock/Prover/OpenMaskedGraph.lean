@@ -70,7 +70,7 @@ def maskedLaneFlow (lanes : Nat) (last : Bool) (j : Nat) : Flow (Kind.type C) Op
     Flow.bind .word (.binary "fold word" .elements .words .words fun c w => pure (foldK (coinOf c) w)) #v[.coin,.word] <|
     Flow.bind .weight (.binary "fold weight" .elements .words .words fun c w => pure (foldK (coinOf c) w)) #v[.coin,.weight] <|
     blindFlow mk ch lanes <| .ret startedCarry
-  else foldLaneFlow (maskMsg mk (j + 1)) false <| .ret startedCarry
+  else foldLaneFlow (maskMsg mk.lay mk.h (j + 1)) false <| .ret startedCarry
 
 /-- Masked level 0's lane rounds, the last of which blinds, then the lane phase's record. -/
 def maskedLanesFlow (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire OpenWire :=

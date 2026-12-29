@@ -13,15 +13,7 @@ open _root_.Flock
 open _root_.Flock.Transcript
 open _root_.Flock.Zk (Level0Msgs L0Rec PadLayout Lin ZkProof)
 open Verifier (maskedReducing)
-
-/-- The batched claim's weight on the packed table. -/
-def basisOf (l : Nat) (sws : Array Switched) : Array F128 :=
-  let tabs := sws.map fun sw => (sw.gamma,eqTable sw.z,eqTable sw.rpp)
-  (Array.range (2 ^ l)).map fun y => tabs.foldl (fun acc (g,ez,er) =>
-    let v := ez[y]!
-    acc + g * sumF 128 fun u => if v.bit u then er[u]! else 0) 0
-
-def flatCap (cm : Committed) : ByteArray := cm.cap.foldl (· ++ ·) ByteArray.empty
+export FlockComplete (basisVals)
 
 /-- What the ring switch passes on: the vectors sent, the batched claim, and what it is about. -/
 abbrev Batched := Array (Array F128) × F128 × Array Switched
@@ -54,8 +46,8 @@ def phases (side : Side C E P) (cap : ByteArray) (tr : Table) (prior : Array (Li
 /-- **One repetition of the prover**, on the trace `tr`, its packed table g committed as cm. -/
 def repetition (side : Side C E P) (tr : Table) (g : Array F128) (cm : Committed) (prior : Array (List F128))
     (extras : Array Claim) : PM C P := do
-  let d ← phases ch st side (flatCap cm) tr prior extras
-  let l ← bare (side.opens d.2.2.1 cm g (basisOf (st.m - 7) d.2.2.2))
+  let d ← phases ch st side (flat cm.cap) tr prior extras
+  let l ← bare (side.opens d.2.2.1 cm g (basisVals d.2.2.2 (st.m - 7)))
   side.ends (proofFrom st.merkle sch cm d.1 d.2 l.1) l.2
 
 variable (salts : Array (Array ByteArray))

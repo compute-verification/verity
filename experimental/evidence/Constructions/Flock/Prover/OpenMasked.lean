@@ -12,7 +12,7 @@ open _root_.Flock.Transcript
 open _root_.Flock.Zk (Level0Msgs L0Rec LABEL_OPEN LABEL_CLOSE EXTRA_LANES PadLayout)
 open Verity.Local
 open Verifier (lvl)
-export FlockComplete (padF dotK)
+export FlockComplete (encodeRowsZk maskMsg dotK)
 
 /-- What hides level 0: the pads and their layout, the repetition, the
     padding's length, and the table's extra lanes and each lane's padding. -/
@@ -26,30 +26,11 @@ structure Masking where
 
 variable (mk : Masking)
 
-section Rows
-/-- **Level 0's padded codeword**: the table's lanes, then the extra lanes,
-    each entry its lane's encoding plus its padding. -/
-def maskedCodeword (lv : Level) (g : Array F128) : Array (Array F128) :=
-  let lanes := 2 ^ lv.lanes
-  let sv := svTable (lv.cols + 1)
-  let mus := (Array.range (lanes + EXTRA_LANES)).map fun l => (Array.range mk.tPad).map (mk.lanePad l)
-  (Array.range (2 ^ lv.d)).map fun q =>
-    let xh := xhats sv q lv.cols
-    let ws := whats sv q (lv.cols + 1)
-    (Array.range (lanes + EXTRA_LANES)).map fun l =>
-      let v : Nat → F128 := if l < lanes then fun c => g[c * lanes + l]! else mk.extra (l - lanes)
-      sumF (2 ^ lv.cols) (fun c => v c * xh[c]!) + padF ws lv.cols mus[l]!
-end Rows
-
 section Tables
-/-- A message behind lane round j's pads. -/
-def maskMsg (j : Nat) (m : F256 × F256) : F256 × F256 :=
-  (m.1 + ⟨mk.h[mk.lay.lgMsg j 0]!,mk.h[mk.lay.lgMsg j 1]!⟩,m.2 + ⟨mk.h[mk.lay.lgMsg j 2]!,mk.h[mk.lay.lgMsg j 3]!⟩)
-
 def Masking.cover : Cover where
   opens := label LABEL_OPEN
   value := fun y => y + mk.h[mk.lay.lgOod 0]!
-  message := maskMsg mk
+  message := maskMsg mk.lay mk.h
 
 /-- The repetition's pair of extra lanes, as long as the folded word. -/
 def pairLane (word : Array F256) (i : Nat) : Array F128 := (Array.range word.size).map (mk.extra (2 * mk.rep + i))
@@ -121,7 +102,7 @@ def maskedLane (lanes : Nat) (last : Bool) (j : Nat) (s : Started) : OM C Starte
   let c ← draw ch 2 2
   if last then blind mk ch lanes (s.coins.push (coinOf c)) (foldK (coinOf c) s.front.word) (foldK (coinOf c) s.front.weight)
   else do
-    let f ← foldLane (maskMsg mk (j + 1)) false c s.front
+    let f ← foldLane (maskMsg mk.lay mk.h (j + 1)) false c s.front
     return { s with front := f, coins := s.coins.push (coinOf c) }
 
 /-- The lane phase's record, the verifier's. -/

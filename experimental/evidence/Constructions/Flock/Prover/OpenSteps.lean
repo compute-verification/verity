@@ -11,7 +11,7 @@ open _root_.Flock
 open _root_.Flock.Transcript
 open Verity.Local
 open Verifier (lvl remaining)
-export FlockComplete (foldK roundPoly splitK liftU embedF addScaled mleF consW)
+export FlockComplete (foldK roundPoly splitK liftU embedF addScaled mleF consW flat)
 
 section Sending
 variable {C : Type} (ch : Channel C)
@@ -39,7 +39,7 @@ def sendValue (y : F128) : OM C Unit := do
   modify fun s => { s with oods := s.oods.push y }
   put (absorbF y)
 
-def sendCap (cap : Array ByteArray) : OM C Unit := put (absorbBytes (cap.foldl (· ++ ·) ByteArray.empty))
+def sendCap (cap : Array ByteArray) : OM C Unit := put (absorbBytes (flat cap))
 
 /-- The one nonce the verifier accepts. -/
 def queryNonce : OM C Unit := do

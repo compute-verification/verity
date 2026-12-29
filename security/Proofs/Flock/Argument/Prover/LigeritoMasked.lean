@@ -22,18 +22,12 @@ open Verity.Local (steps steps_map)
 
 variable {C : Type} (ch : Channel C) (nonce : Nat → Nat → UInt64) (ms : MerkleScheme) (sch : Schedule) (mk : Masking)
 
-theorem maskMsg_eq (j : Nat) (m : F256 × F256) : FlockComplete.maskMsg mk.lay mk.h j m = maskMsg mk j m := rfl
-
-/-- **Masked level 0's codeword** is the model's. -/
-theorem maskedCodeword_eq (lv : Level) (g : Array F128) :
-    maskedCodeword mk lv g = FlockComplete.encodeRowsZk lv mk.tPad g mk.extra mk.lanePad := rfl
-
 /-- **Masked level 0's commitment** is the model's. -/
 theorem commitPZk_eq {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (lv : Level) (g : Array F128)
     (salt : Nat → ByteArray) : FlockComplete.commitPZk hs ms lv mk.tPad g mk.extra mk.lanePad salt =
-      pure (committed ms lv.cap lv.d (maskedCodeword mk lv g)
+      pure (committed ms lv.cap lv.d (encodeRowsZk lv mk.tPad g mk.extra mk.lanePad)
         ((Array.range (2 ^ lv.d)).map fun q => FlockComplete.fitBytes ms.saltBytes (salt q))).model :=
-  commitRowsP_eq ms hs lv (maskedCodeword mk lv g) salt hashed.leaf hashed.node
+  commitRowsP_eq ms hs lv (encodeRowsZk lv mk.tPad g mk.extra mk.lanePad) salt hashed.leaf hashed.node
 
 theorem within_blinded (word : Array F256) (f : Front) :
     within (modify fun st : LigState => { st with tab := word, w := liftU st.w } : LP (StateT C V) PUnit) f =
@@ -53,7 +47,7 @@ theorem ligeritoPZk_opening {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (
   unfold FlockComplete.ligeritoPZk
   simp only [maskedOpening, maskedStart, begin_, Masking.cover, bind_assoc, pure_bind, ← flat_eq, bare_put, run_bare]
   refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => congrArg bare ?_
-  translate [maskMsg_eq, oodIntroP_sampled, queryP_asked, commitP_commitTo ms hashed sch salt 1 (by omega)]
+  translate [oodIntroP_sampled, queryP_asked, commitP_commitTo ms hashed sch salt 1 (by omega)]
   refine bind_congr fun z => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun b => ?_
   refine bind_congr fun _ => ?_
   rw [range_forIn]

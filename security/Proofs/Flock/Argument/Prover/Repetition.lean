@@ -21,8 +21,6 @@ open Verity.Flock.Argument.Verifier (maskedReducing)
 
 variable {C : Type} (ch : Channel C) (st : Setup) (sch : Schedule)
 
-theorem basisVals_eq (sws : Array Switched) (l : Nat) : FlockComplete.basisVals sws l = basisOf l sws := rfl
-
 theorem bare_map {α β : Type} (x : OM C α) (k : α → β) : bare (x >>= fun a => pure (k a)) = bare x >>= fun a => pure (k a) := by
   refine StateT.ext fun t => ?_
   simp only [bare_run, StateT.run_bind, StateT.run_pure, map_eq_pure_bind, bind_assoc, pure_bind]
@@ -34,10 +32,10 @@ theorem repP_eq {hs : Hashes (StateT C V)} (hashed : Hashed hs st.merkle) (level
     FlockComplete.repP (asksOf ch) hs st sch tr g cm.model extras salt nonce =
       repetition ch st sch (plainSide ch st sch (fitted st.merkle sch salt)) (tableOf tr) g cm prior extras := by
   unfold FlockComplete.repP
-  simp only [repetition, phases, plainSide, reduce, switchPhase_none, basisVals_eq, bare_map,
+  simp only [repetition, phases, plainSide, reduce, switchPhase_none, bare_map,
     ligeritoP_opening ch nonce st.merkle sch hashed levels, bind_assoc, pure_bind]
   rw [show FlockComplete.zerocheckP (asksOf ch) st.m st.digest (FlockComplete.flat cm.model.cap) tr = _ from
-    zerocheckP_eq ch (maskedReducing st) (flatCap cm) tr]
+    zerocheckP_eq ch (maskedReducing st) (flat cm.cap) tr]
   refine bind_congr fun z => ?_
   rw [show FlockComplete.lincheckP (asksOf ch) st.fold st.m tr z.2 = _ from lincheckP_eq ch (maskedReducing st) tr z.2]
   refine bind_congr fun l => ?_
@@ -64,10 +62,10 @@ theorem repPZk_eq (named : st.merkle.Named) (levels : 2 ≤ sch.levels.size) (mk
       repetition ch st sch (maskedSide ch st sch (fitted st.merkle sch salt) mk
         (fun points => FlockComplete.MaskRank.maskRankOk points words) dom pads ic) (tableOf tr) g cm prior extras := by
   unfold FlockComplete.repPZk
-  simp only [← layout, show pads.model.h = mk.h from same.symm, repetition, phases, maskedSide, reduce, switchPhase, basisVals_eq, closing,
+  simp only [← layout, show pads.model.h = mk.h from same.symm, repetition, phases, maskedSide, reduce, switchPhase, closing,
     ligeritoPZk_opening ch nonce st.merkle sch mk (hashed_named st.merkle named) levels, bind_assoc, pure_bind]
   rw [show FlockComplete.zerocheckPZk (asksOf ch) st.m st.digest (FlockComplete.flat cm.model.cap) ic.model.root mk.lay mk.h tr = _ from
-    zerocheckPZk_eq ch (maskedReducing st) (flatCap cm) ic.root mk.lay mk.h tr]
+    zerocheckPZk_eq ch (maskedReducing st) (flat cm.cap) ic.root mk.lay mk.h tr]
   refine bind_congr fun z => ?_
   rw [show FlockComplete.lincheckPZk (asksOf ch) st.fold st.m mk.lay mk.h tr z.2 = _ from
     lincheckPZk_eq ch (maskedReducing st) mk.lay mk.h tr z.2]

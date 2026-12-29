@@ -52,7 +52,7 @@ def phasesFlow (send : Sends) (root : Option ByteArray) (test : RankTest) (cap :
   Flow.sub (reduceFlow ch send (maskedReducing st) root cap) reduceReads reduceOut <|
   Flow.sub (switchFlow ch send (maskedReducing st) test links) switchReads switchOut <|
   Flow.bind .statement (.unary "batched claim" .switched .element fun (s : Batched) => pure s.2.1) #v[.switched] <|
-  Flow.bind .basis (.unary "basis" .switched .elements fun (s : Batched) => pure (basisOf (st.m - 7) s.2.2)) #v[.switched] <|
+  Flow.bind .basis (.unary "basis" .switched .elements fun (s : Batched) => pure (basisVals s.2.2 (st.m - 7))) #v[.switched] <|
   Flow.bind .live (.unary "nothing sent" .talk .live fun (a : Talk C) => pure (({ transcript := a.1 } : Sent),a.2)) #v[.talk] <|
   .ret id
 
@@ -149,7 +149,7 @@ theorem go_bare {α : Type} (y : OM C α) (s : Talk C) :
 theorem phases_agree {E P : Type} (side : Side C E P) (cap : ByteArray)
     (given : Given x s tr g cm prior extras salts) :
     Agree (fun d y => y .reduced = ⟨.reduced,d.1.1.1⟩ ∧ y .switched = ⟨.switched,d.1.1.2⟩ ∧
-        y .statement = ⟨.element,d.1.1.2.2.1⟩ ∧ y .basis = ⟨.elements,basisOf (st.m - 7) d.1.1.2.2.2⟩ ∧
+        y .statement = ⟨.element,d.1.1.2.2.1⟩ ∧ y .basis = ⟨.elements,basisVals d.1.1.2.2.2 (st.m - 7)⟩ ∧
         y .live = ⟨.live,({ transcript := d.1.2 } : Sent),d.2⟩)
       (go (phases ch st side cap tr prior extras) s)
       (Flow.eval truth (phasesFlow ch st side.send side.root side.test cap extras.size) x) := by
@@ -176,11 +176,11 @@ def repeated (k : Kind) (r : (k.type C × Transcript) × C) : RepOut → Val (Ki
 
 /-- **Plain Flock's repetition's graph is its program**, for every statement. -/
 theorem plainRepetition_eval (given : Given x s tr g cm prior extras salts) :
-    Flow.eval truth (plainRepetition ch st sch (flatCap cm) extras.size) x =
+    Flow.eval truth (plainRepetition ch st sch (flat cm.cap) extras.size) x =
       repeated .proof <$> go (repetition ch st sch (plainSide ch st sch salts) tr g cm prior extras) s := by
   refine Agree.eq ?_
   rw [repetition,go_bind]
-  refine (phases_agree ch st x s tr g cm prior extras salts (plainSide ch st sch salts) (flatCap cm) given).pipe
+  refine (phases_agree ch st x s tr g cm prior extras salts (plainSide ch st sch salts) (flat cm.cap) given).pipe
     fun d y _ ⟨hr,hw,hT,hb,hl⟩ k => ?_
   replace k := fun w out => k w (phases_keeps ch st _ _ _ _ _ out)
   rw [Flow.eval_sub,opening_eval ch st.merkle _ _ sch salts _ cm g _ hT ((k .held (by decide)).trans given.held)
@@ -195,12 +195,12 @@ theorem plainRepetition_eval (given : Given x s tr g cm prior extras salts) :
     `.pads` committed as `.padded`. -/
 theorem maskedRepetition_eval (mk : Masking) (words : Array (List F128) → Bool) (dom : ByteArray) (pads : Pads) (ic : Padded)
     (given : Given x s tr g cm prior extras salts) (hp : x .pads = ⟨.pads,pads⟩) (hi : x .padded = ⟨.padded,ic⟩) :
-    Flow.eval truth (maskedRepetition ch st sch mk words ic.root dom (flatCap cm) extras.size) x =
+    Flow.eval truth (maskedRepetition ch st sch mk words ic.root dom (flat cm.cap) extras.size) x =
       repeated .maskedProof <$>
         go (repetition ch st sch (maskedSide ch st sch salts mk words dom pads ic) tr g cm prior extras) s := by
   refine Agree.eq ?_
   rw [repetition,go_bind]
-  refine (phases_agree ch st x s tr g cm prior extras salts (maskedSide ch st sch salts mk words dom pads ic) (flatCap cm)
+  refine (phases_agree ch st x s tr g cm prior extras salts (maskedSide ch st sch salts mk words dom pads ic) (flat cm.cap)
     given).pipe fun d y _ ⟨hr,hw,hT,hb,hl⟩ k => ?_
   replace k := fun w out => k w (phases_keeps ch st _ _ _ _ _ out)
   rw [Flow.eval_sub,maskedOpening_eval mk ch _ _ st.merkle sch salts _ cm g _ hT ((k .held (by decide)).trans given.held)

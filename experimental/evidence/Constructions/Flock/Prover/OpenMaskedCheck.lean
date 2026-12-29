@@ -22,7 +22,7 @@ def mk : Masking where
 
 def level0 : Committed :=
   let lv := sch.levels[0]!
-  committed ms lv.cap lv.d (maskedCodeword mk lv table) salts[0]!
+  committed ms lv.cap lv.d (encodeRowsZk lv mk.tPad table mk.extra mk.lanePad) salts[0]!
 
 def proved : V (LigeritoProof × Zk.Level0Msgs × Transcript) := do
   let out ← Flow.eval (truth (C := Nat)) (maskedOpeningFlow mk coins ms sch) fun
