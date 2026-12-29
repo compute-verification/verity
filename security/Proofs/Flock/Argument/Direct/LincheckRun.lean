@@ -6,9 +6,10 @@ import Proofs.Flock.Claims.Complete.Replay.LincheckAlgebra
 
 `lincheck_mirror`: the prover's lincheck records its rounds, and the verifier's (`lincheckPart`, the rest of
 `sumchecks`, `sumchecks_split`) reads each of them at the prover's coins wherever the circuit fold returns and the
-last tie passes; `reduce_mirror` joins it to the zerocheck's. `sumchecks_accepts`: in the clear, on the trace of a
-statement's witness, the whole `sumchecks` run on the rounds the prover recorded returns, every round read: the
-prover's lincheck is `Replay.Lc`'s proof (`lincheck_proof`), whose algebra `Lc.lcAlgebra_of` gives the fold and the tie.
+last tie passes. `sumchecks_complete`: for every way of sending that holding undoes (`Undoes`), on the trace of a
+statement's witness, the whole `sumchecks` run on the rounds the prover recorded returns, every round read, and its
+constraints hold: the prover's lincheck is `Replay.Lc`'s proof as sent, whose algebra `Lc.lcAlgebra_of` gives the fold
+and the tie. `sumchecks_accepts` is its clear case.
 -/
 
 set_option autoImplicit false
@@ -101,9 +102,9 @@ theorem lincheck_mirror (h : Verifier.Held A) (send : Prover.Sends) (st : Verifi
 
 end Mirror
 
-/-! ## In the clear -/
+/-! ## The last tie passes -/
 
-section Clear
+section Complete
 
 open FlockComplete.Replay FlockLevel3 FlockSoundness FlockSoundness.Refine
 
@@ -145,10 +146,98 @@ theorem lincheck_claimAt (coordinates : Array F128) (P : _root_.Flock.Proof) (ρ
     rw [e]
     rfl
 
-/-- **The clear sumchecks accept the honest prover's**: on the trace of a witness of a statement its circuit fold
-realizes, satisfying `a·b = c` bitwise, where no coordinate of the zerocheck's point is `1`, the verifier's whole
-`sumchecks`, on any proof carrying the prover's reduce parts, run on the rounds the prover recorded, returns, every
-round read. -/
+/-- **The verifier's sumchecks accept the honest prover's**, for every way of sending that holding undoes: on the trace
+of a witness of a statement its circuit fold realizes, satisfying `a·b = c` bitwise, where no coordinate of the
+zerocheck's point is `1`, the whole `sumchecks`, on any proof carrying the prover's reduce parts, run on the rounds the
+prover recorded, returns, every round read, and the constraints it leaves hold. -/
+theorem sumchecks_complete {A : Type} [Inhabited A] {h : Verifier.Held A} {send : Prover.Sends}
+    {R : A → F128 → Prop} {Q : Array (String × A) → Prop} (st : Verifier.Reducing)
+    (U : Undoes h send (st.m - 6) (st.kLog - 6) R Q) (pads : Option ByteArray) (cap : ByteArray)
+    (tr : Prover.Table) (hm : 14 ≤ st.m)
+    (hk : st.kLog = st.fold.kLog) (hab : ∀ i < 2 ^ st.m, (tr.az[i]! && tr.bz[i]!) = tr.z[i]!)
+    (S : Model.Statement) (hc : FoldRealizes st.fold S)
+    (hfd : ∀ (α β : F128) (lw ρ ts v : Array F128), st.fold.fold α lw ρ = .ok v → ∃ w, st.fold.folded α β lw ρ ts = .ok w)
+    (hmS : st.m = S.m) (w : Model.Witness S.m) (hpin : ∀ o, S.block w o S.pin = 1)
+    (hz : ∀ a : Fin (2 ^ S.m), Zc.bitF tr.z a.val = ((w a).val : FlockLevel3.GF128))
+    (ha : ∀ a : Fin (2 ^ S.m), Zc.bitF tr.az a.val = ((aVec S w a).val : FlockLevel3.GF128))
+    (hb : ∀ a : Fin (2 ^ S.m), Zc.bitF tr.bz a.val = ((bVec S w a).val : FlockLevel3.GF128))
+    {s : Prover.Talk C} {r : Prover.Reduced} {t : Transcript} {c : C}
+    (hrun : Prover.go (Prover.reduce ch send st pads cap tr) s = .ok ((r, t), c))
+    (hr : ∀ k < r.zc.rRest.size, r.zc.rRest[k]! ≠ 1) (P : _root_.Flock.Proof)
+    (hcap : P.cap.foldl (· ++ ·) ByteArray.empty = cap) (hPz : P.zerocheck = r.zerocheck)
+    (hPl : P.lincheck = r.lincheck) :
+    ∃ red, Mirrors (Verifier.sumchecks h st pads P) s.1 red t ∧ Q red.constraints := by
+  unfold Prover.reduce at hrun
+  obtain ⟨⟨⟨zo, t₁⟩, c₁⟩, hz₁, hrun⟩ := go_bind_ok hrun
+  obtain ⟨⟨⟨lo, t₂⟩, c₂⟩, hl₂, hrun⟩ := go_bind_ok hrun
+  obtain ⟨rfl, rfl, -⟩ := go_pure_ok hrun
+  obtain ⟨cons, hq, mz⟩ := zerocheck_complete ch st U pads cap tr hm hab hz₁ hr P hcap hPz
+  obtain ⟨outer, z, res, hsize, hcz, hlen, htb, hmsg, rfl, -⟩ := zerocheck_mirror ch h send st pads cap tr hz₁
+  obtain ⟨α, β, rPrime, tabs, res', htabs, hc', hm', htb', hmsg', rfl, hmir⟩ :=
+    lincheck_mirror ch h send st tr _ hk hl₂
+  obtain ⟨full, hfull, rfl⟩ := lincheckTables_ok htabs
+  set zcs := challengesOf outer z res.2.1
+  set trc := traceOf tr
+  have hcr : zcs.r st.m = pinned ++ outer := by
+    simp only [zcs, Zc.Challenges.r, challengesOf, map_range_get outer hsize]
+  set zc : ZcOut := ⟨z, res.2.1, pinned ++ outer, res.1.1[0]!, res.1.2[0]!,
+    dot (lagrange nodesL den6Inv z) (Prover.firstRows st tr (pinned ++ outer)).2⟩ with hzc
+  have hzout : zc = Zc.out st.m zcs trc := by
+    have hp : pushes zcs.ρ (st.m - 6) = res.2.1 := pushes_self res.2.1 hcz
+    unfold Zc.out Zc.proof
+    rw [hcr, hp, hzc, htb, zerocheck_track]
+    rfl
+  set cs := lcChallengesOf α β rPrime res'.2.1
+  have hfold : st.fold.fold (cs.ca 0) (skipWeights (Zc.out st.m zcs trc).z)
+      ((Zc.out st.m zcs trc).rho.extract 0 (st.fold.kLog - 6)) = .ok full := by
+    rw [← hzout]; exact hfull
+  obtain ⟨comb, hcomb, hsz, hfin⟩ := Lc.lcAlgebra_of S st.fold hc hfd st.m hmS w hpin trc hz ha hb zcs cs full hfold
+  rw [← hzout] at hcomb hfin
+  have htrk : track Prover.lincheckRounds.fold (fun i => res'.2.1[i]!)
+      (full.modify st.fold.pin (· + β), Lc.zr0 st.fold st.m trc zc) =
+      track Prover.lincheckRounds.fold cs.τ (Lc.combT st.fold full cs 0, Lc.zrT st.fold st.m trc zc cs 0) := rfl
+  -- the proof as it would be in the clear
+  let P₀ : _root_.Flock.Proof := { P with lincheck := Lc.proof st.fold st.m trc zc full cs }
+  have hs : P.lincheck = sentLincheck send (st.kLog - 6) P₀.lincheck := by
+    rw [hPl]
+    show (⟨res'.2.2, send.row .zPartial res'.1.2⟩ : LincheckProof) = _
+    unfold sentLincheck
+    simp only [P₀, Lc.proof]
+    rw [htb', htrk, lincheck_track]
+    refine congrArg (fun x => (⟨x, _⟩ : LincheckProof)) (array_ext! (by simp [hm', sentRounds, hk]) fun i hi => ?_)
+    rw [sentRounds_get _ _ _ (by omega), pushes_get _ _ i (by omega), hmsg' i (by omega), htrk, lincheck_track]
+    rfl
+  have hts : pushes cs.τ (st.fold.kLog - 6) = res'.2.1 := pushes_self _ hc'
+  rw [hts] at hcomb
+  have hfc : Verifier.foldedCircuit st zc.z zc.rho (α, β) res'.2.1 = .ok comb := by
+    have hcomb' : st.fold.folded α β (skipWeights zc.z) (zc.rho.extract 0 (st.fold.kLog - 6)) res'.2.1 = .ok comb :=
+      hcomb
+    unfold Verifier.foldedCircuit
+    rw [hk, hcomb']
+    show (if (comb.size == 64) = true then pure comb else throw _ : V _) = _
+    rw [hsz]
+    rfl
+  have hst : zc.vA * α + zc.vB + β = cs.ca 0 * zc.vA + zc.vB + cs.cb 0 := by
+    apply fOf_injective
+    simp only [fOf_add, fOf_mul]
+    show fOf zc.vA * fOf α + fOf zc.vB + fOf β = fOf α * fOf zc.vA + fOf zc.vB + fOf β
+    ring
+  have hclaim : claimAt (Verifier.lincheckRounds Verifier.clear) zc.rRest P₀ (fun i => res'.2.1[i]!)
+      (zc.vA * α + zc.vB + β) (st.kLog - 6) = dot comb P₀.lincheck.zPartial := by
+    rw [lincheck_claimAt, hst, hk]
+    exact hfin
+  have hx : R (Verifier.lincheckClaim h P (α, β)) (zc.vA * α + zc.vB + β) := by
+    have hA : P.zerocheck.finalA = send.one .finalA zc.vA := by rw [hPz]
+    have hB : P.zerocheck.finalB = send.one .finalB zc.vB := by rw [hPz]
+    unfold Verifier.lincheckClaim
+    rw [hA, hB]
+    exact U.shift _ (U.add (U.times _ (U.one _ _ trivial)) (U.one _ _ trivial))
+  obtain ⟨third, e₃, q₃⟩ := U.tie .lincheckFinal
+    (hclaim ▸ U.lincheckClaimAt hs zc.rRest (fun i => res'.2.1[i]!) hx) (U.partials hs hsz)
+  rw [sumchecks_split]
+  exact ⟨_, mz.bind (hmir P hPl _ comb third hfc e₃), U.append hq q₃⟩
+
+/-- **The clear sumchecks accept the honest prover's**: `sumchecks_complete` where numbers are sent as they are. -/
 theorem sumchecks_accepts (st : Verifier.Reducing) (cap : ByteArray) (tr : Prover.Table) (hm : 14 ≤ st.m)
     (hk : st.kLog = st.fold.kLog) (hab : ∀ i < 2 ^ st.m, (tr.az[i]! && tr.bz[i]!) = tr.z[i]!)
     (S : Model.Statement) (hc : FoldRealizes st.fold S)
@@ -162,70 +251,10 @@ theorem sumchecks_accepts (st : Verifier.Reducing) (cap : ByteArray) (tr : Prove
     (hr : ∀ k < r.zc.rRest.size, r.zc.rRest[k]! ≠ 1) (P : _root_.Flock.Proof)
     (hcap : P.cap.foldl (· ++ ·) ByteArray.empty = cap) (hPz : P.zerocheck = r.zerocheck)
     (hPl : P.lincheck = r.lincheck) :
-    ∃ red, Mirrors (Verifier.sumchecks Verifier.clear st none P) s.1 red t := by
-  unfold Prover.reduce at hrun
-  obtain ⟨⟨⟨zo, t₁⟩, c₁⟩, hz₁, hrun⟩ := go_bind_ok hrun
-  obtain ⟨⟨⟨lo, t₂⟩, c₂⟩, hl₂, hrun⟩ := go_bind_ok hrun
-  obtain ⟨rfl, rfl, -⟩ := go_pure_ok hrun
-  have mz := zerocheck_accepts ch st cap tr hm hab hz₁ hr P hcap hPz
-  obtain ⟨outer, z, res, hsize, hcz, hlen, htb, hmsg, rfl, -⟩ :=
-    zerocheck_mirror ch Verifier.clear Prover.clear st none cap tr hz₁
-  obtain ⟨α, β, rPrime, tabs, res', htabs, hc', hm', htb', hmsg', rfl, hmir⟩ :=
-    lincheck_mirror ch Verifier.clear Prover.clear st tr _ hk hl₂
-  obtain ⟨full, hfull, rfl⟩ := lincheckTables_ok htabs
-  set zcs := challengesOf outer z res.2.1
-  set trc := traceOf tr
-  have hpf := zerocheck_proof st tr outer z res hsize htb hmsg hlen
-  have hcr : zcs.r st.m = pinned ++ outer := by
-    simp only [zcs, Zc.Challenges.r, challengesOf, map_range_get outer hsize]
-  set zc : ZcOut := ⟨z, res.2.1, pinned ++ outer, res.1.1[0]!, res.1.2[0]!,
-    dot (lagrange nodesL den6Inv z) (Prover.firstRows st tr (pinned ++ outer)).2⟩ with hzc
-  have hzout : zc = Zc.out st.m zcs trc := by
-    have hp : pushes zcs.ρ (st.m - 6) = res.2.1 := pushes_self res.2.1 hcz
-    unfold Zc.out
-    rw [← hpf, hcr, hp]
-    rfl
-  set cs := lcChallengesOf α β rPrime res'.2.1
-  have hfold : st.fold.fold (cs.ca 0) (skipWeights (Zc.out st.m zcs trc).z)
-      ((Zc.out st.m zcs trc).rho.extract 0 (st.fold.kLog - 6)) = .ok full := by
-    rw [← hzout]; exact hfull
-  obtain ⟨comb, hcomb, hsz, hfin⟩ := Lc.lcAlgebra_of S st.fold hc hfd st.m hmS w hpin trc hz ha hb zcs cs full hfold
-  rw [← hzout] at hcomb hfin
-  have htrk : track Prover.lincheckRounds.fold (fun i => res'.2.1[i]!)
-      (full.modify st.fold.pin (· + β), Lc.zr0 st.fold st.m trc zc) =
-      track Prover.lincheckRounds.fold cs.τ (Lc.combT st.fold full cs 0, Lc.zrT st.fold st.m trc zc cs 0) := rfl
-  have hlp : P.lincheck = Lc.proof st.fold st.m trc zc full cs := by
-    rw [hPl]
-    show (⟨res'.2.2, res'.1.2⟩ : LincheckProof) = _
-    unfold Lc.proof
-    rw [htb', htrk, lincheck_track]
-    refine congrArg (fun x => (⟨x, _⟩ : LincheckProof)) (array_ext! (by rw [hm', pushes_size]) fun i hi => ?_)
-    rw [pushes_get _ _ i (by omega), hmsg' i (by omega), htrk, lincheck_track]
-    rfl
-  have hts : pushes cs.τ (st.fold.kLog - 6) = res'.2.1 := pushes_self _ hc'
-  rw [hts] at hcomb
-  have hfc : Verifier.foldedCircuit st zc.z zc.rho (α, β) res'.2.1 = .ok comb := by
-    have hcomb' : st.fold.folded α β (skipWeights zc.z) (zc.rho.extract 0 (st.fold.kLog - 6)) res'.2.1 = .ok comb :=
-      hcomb
-    unfold Verifier.foldedCircuit
-    rw [hk, hcomb']
-    show (if (comb.size == 64) = true then pure comb else throw _ : V _) = _
-    rw [hsz]
-    rfl
-  rw [sumchecks_split]
-  refine ⟨_, mz.bind (hmir P hPl _ comb #[] hfc (tie_ok _ ?_))⟩
-  have hst : Verifier.lincheckClaim Verifier.clear P (α, β) = cs.ca 0 * zc.vA + zc.vB + cs.cb 0 := by
-    have hA : P.zerocheck.finalA = res.1.1[0]! := by rw [hPz]
-    have hB : P.zerocheck.finalB = res.1.2[0]! := by rw [hPz]
-    simp only [Verifier.lincheckClaim, hA, hB]
-    apply fOf_injective
-    simp only [fOf_add, fOf_mul]
-    show fOf res.1.1[0]! * fOf α + fOf res.1.2[0]! + fOf β = fOf α * fOf res.1.1[0]! + fOf res.1.2[0]! + fOf β
-    ring
-  show claimAt (Verifier.lincheckRounds Verifier.clear) _ P _ _ (st.kLog - 6) = dot comb P.lincheck.zPartial
-  rw [lincheck_claimAt, hst, hk, hlp]
-  exact hfin
+    ∃ red, Mirrors (Verifier.sumchecks Verifier.clear st none P) s.1 red t :=
+  (sumchecks_complete ch st (clear_undoes _ _) none cap tr hm hk hab S hc hfd hmS w hpin hz ha hb hrun hr P hcap hPz
+    hPl).imp fun _ h => h.1
 
-end Clear
+end Complete
 
 end FlockArgument.Direct
