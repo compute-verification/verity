@@ -29,10 +29,10 @@ flowchart TD
   end
   M --> A["Lower bound on actual gate count"]
   G --> A
-  Gx["Gate lower bound at each task input"] --> A2["Count actual gates that become constant"]
-  R --> A2
-  Gx --> P1["Bound actual sources predictable on successful challenges"]
-  R --> P1
+  Gx["Gate lower bound at each task input"] --> P0["One shared bound for all groups of actual gates"]
+  R --> P0
+  P0 --> A2["Count actual gates that become constant"]
+  P0 --> P1["Bound actual sources predictable on successful challenges"]
   P1 --> J2
   P2["Private output needs many computed sources"] --> J2
   A2 --> A3["Identify the gates receiving a zero task bit"]
@@ -187,7 +187,15 @@ For $t=2^{13}, m=2^{18}, b=512, n=256$, the verifier uses fewer than one mask bi
 
 What does the prover get beyond the ordinary product? Ask it to also return the unmasked **negated scalar products**, one for each term of each cell. A prover that implements the ordinary matrix product by the usual NANDs has these values available internally. They are not required by the definition of the matrix product.
 
-**A transfer for any challenge problem.** At each fixed task input $x$, suppose a circuit needs $L$ gates to satisfy the check on more than an $\alpha$ fraction of the challenges. Let $E$ be any such family of successful challenges. [At most $G-L$ distinct computed gates](FixedOutputs.lean) can have prescribed constant values throughout $E$. Replace every such gate by a literal. This leaves the check correct throughout $E$, even if the remaining gates used those values.
+**A transfer for any challenge problem.** At each fixed task input $x$, suppose a circuit needs $L$ gates to satisfy the check on more than an $\alpha$ fraction of the challenges. Take any such family $E$ of successful challenges. Choose disjoint groups of computed gates in the actual circuit. In group $i$ let $D_i$ be the number of gates. Suppose we can reproduce their values from the original inputs on $E$ using $g_i$ gates and $k_i$ extra bits per draw. Each group may use a different circuit, fixed across $E$. With $G$ actual gates, [`disjoint_subsets`](Subsets.lean) gives
+
+$$
+\sum_i \max(0,D_i-g_i-k_i)\le G-L.
+$$
+
+**Why a single allowance?** Keep the first gate computing each bit function on $E$ absent from the inputs. Redirect all later copies to it. These representatives suffice to [reproduce the full trace](../Complexity/Trace.lean), so there are at least $L$. A group can contain at most $g_i+k_i$ representatives, one per gate or extra bit. The differences on the left therefore count at most the gates outside this common list. The list may depend on $x$ and $E$. This is a count of distinct functions, with no claim that their values are statistically independent.
+
+**Constant outputs.** With literals available, any fixed vector has $g=k=0$. Consequently [at most $G-L$ computed gates](FixedOutputs.lean) can have values constant on $E$, even when other gates use those values.
 
 **Security.** Suppose a deterministic private answer $Q(x)$ requires $K$ distinct computed sources for success above $\delta$. Fix the private output wires and let $D$ count their distinct computed sources. When $G<L+K$,
 
@@ -195,6 +203,8 @@ What does the prover get beyond the ordinary product? Ask it to also return the 
 - If $D<K$, fix the challenge. Its bits are now literals. The task bound limits private success to $\delta$ over $x$.
 
 For independent draws this gives $\max(\alpha,\delta)$. Each source counts once, regardless of how often it is read. The argument uses a lower bound on the **number of computed outputs** of $Q$. A gate lower bound for producing a short answer would not justify this step.
+
+**Several allowed answers.** [`joint_by_subset`](FixedOutputs.lean) gives the same probability bound for $G+g+k<L+K$. For each challenge, answering the task still needs $K$ computed sources to beat $\delta$ over $x$. For each $x$, **every** choice of valid answers on the successful challenges must be reproducible there with $g$ gates and $k$ extra bits. One convenient choice of answers only proves that an honest solver can do it.
 
 **Matrix result.** Use [the same parameters](../Examples/Transfer/RowJoint.lean) as above, with independent uniform bits in the operands and no other task data. The lower bound $L=5nM$ applies to the [approximate challenge problem](../Examples/Transfer/LongOutputs.lean) at each $x$. [The private task](../Examples/Transfer/RawProducts.lean) needs at least $K=tm^2n-4(11\cdot64-1)m$ computed sources for success above $2^{-64}$. A separate communication bound requires at least $2K$ incoming bits with at most two per block, even with unlimited gates.
 
@@ -205,6 +215,23 @@ For independent draws this gives $\max(\alpha,\delta)$. Each source counts once,
 | 120% | A circuit produces the correct report, product and every unmasked scalar NAND on every draw. |
 
 Sampling adds $2^{-64}$ for excess errors. The private output wires may depend on the sample. The lower bound for joint success above $2^{-63}$ is within 4% of the constructed joint circuit's budget. This example distinguishes two ways of obtaining the **same product**. Its conclusion concerns the specified intermediates. It cannot rule out computing the product by another procedure.
+
+### Can one answer bit check a batch?
+
+[Yes, for a fixed table](Batch.lean). In the same matrix experiment replace the exact cell inspections by the following test.
+
+1. Draw 32,768 cells independently, with replacement. Arrange their values as rows of a matrix with 1,280 columns.
+2. Toss a fair coin for each row and each column, independently. Return the XOR of the entries whose row and column were both selected. Compare that one bit to the same parity of the intended table.
+3. Repeat independently 333 times. Reject on any disagreement.
+
+Above the error allowance, a batch contains an incorrect row with probability at least $1/2$. In a column with an error, the row parity then differs with probability $1/2$. If any column parity differs, the column mask detects that with probability $1/2$. Thus $(7/8)^{333}\le 2^{-64}$. [The same joint bound follows](../Examples/Transfer/RowBatch.lean) with the same gate budget.
+
+| Audit | Cell selections | Answer bits | Total query and answer bits |
+| --- | ---: | ---: | ---: |
+| Exact cells | 2,097,152 | 2,684,354,560 | 2,787,115,008 |
+| Batch parities | 10,911,744 | 333 | 546,013,773 |
+
+Counts assume explicit 49-bit indices. They exclude the initial matrix challenges, the work of evaluating the checks and any mechanism to bind the report. Both results assume answers **about the same table chosen before sampling**. Sending an arbitrary bit after seeing the mask does not establish that premise.
 
 ### When external inputs suffice
 

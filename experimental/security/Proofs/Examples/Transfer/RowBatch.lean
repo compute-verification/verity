@@ -1,0 +1,64 @@
+import security.Proofs.Examples.Transfer.RowJoint
+import security.Proofs.Transfer.Batch
+
+/-! Apply the very same transfer with one answer bit per batch.
+    These are oracle answers about a fixed report. -/
+set_option autoImplicit false
+set_option exponentiation.threshold 333
+namespace Verity.Transfer.LongDot.Shared.Example
+open Verity Program Classical SPOT
+open EdgeProducts (X Ports)
+open Positive (ids length_ids)
+
+abbrev S := Slot terms
+abbrev Probe := Batch.Query J S rate
+def slots := pairs (List.finRange terms) (List.finRange 5)
+def batches (as : List (Bits rate)) (bs : List (S → Bool)) :=
+  draws (Batch.queries (ids tiles side) as bs) 333
+
+theorem populated_batches :
+    ∃ (as : List (Bits rate)) (bs : List (S → Bool)),
+      Uniform as ∧ Uniform bs ∧ 0 < (batches as bs).length := by
+  obtain ⟨as,a⟩ := FullHash.exists_uniform (Bits rate)
+  obtain ⟨bs,b⟩ := FullHash.exists_uniform (S → Bool)
+  have x : 0 < as.length := List.length_pos_of_mem (a.full (fun _ => false))
+  have y : 0 < bs.length := List.length_pos_of_mem (b.full (fun _ => false))
+  refine ⟨as,bs,a,b,?_⟩
+  unfold batches Batch.queries
+  rw [draws_length,pairs_length,pairs_length,draws_length,length_ids]
+  exact Nat.pow_pos (Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.mul_pos x y))
+
+/-- The query contains one 49-bit index and one mask bit per row
+    and one mask bit per slot. The answer contains one bit. -/
+theorem traffic :
+    333*rate = 10911744 ∧
+    333*(rate*(49+1)+terms*5+1) = 546013773 ∧
+    5*(333*(rate*(49+1)+terms*5+1)) ≤ rate*64*(49+terms*5) := by decide
+
+theorem batched {C : CircuitDescription BitOp} {xs : List (Bits inputBits)}
+    {rs : List (V → Bool)} {as : List (Bits rate)} {bs : List (S → Bool)}
+    (data : Uniform xs) (coins : Uniform rs) (a : Uniform as) (b : Uniform bs)
+    (room : C.computedGates.length < threshold)
+    (key : Key) (inj : Function.Injective key) (feed : C.Gate → Ports V inputBits)
+    (pin : J × S → C.Gate) (out : List Probe → Products → C.Gate) :
+    let report := fun w => trace C feed X w ∘ pin
+    let target := output (label grid) (Raw.port key)
+    Task.Joint (pairs (pairs xs rs) (batches as bs)) (fun p => p.1.1)
+      (fun p => ∀ z ∈ p.2, Batch.answer slots (report p.1) z = Batch.answer slots (target p.1) z)
+      (fun p => trace C feed X p.1 ∘ out p.2) (fun x y => y = Raw.target key x)
+      2 (2^64) := by
+  intro report target
+  refine audited_outputs (e := errors) (keep := retain) (d := 89*64-1) (a := 64)
+    (check := fun w zs => ∀ z ∈ zs, Batch.answer slots (report w) z = Batch.answer slots (target w) z)
+    target (tests (labels grid) (Raw.port key)) (by decide) coins (by decide) (by decide)
+    (Raw.sources key data inj (by decide)) room feed pin out ?_
+  refine Batch.audit (h := 64) (e := errors) (n := 333) a b
+    (ids tiles side) (by rw [length_ids]; decide)
+    slots (pairs_unique (List.nodup_finRange _) (List.nodup_finRange _))
+    (fun _ => pairs_mem.mpr ⟨List.mem_finRange _,List.mem_finRange _⟩) report target (wrong target report) ?_
+    (by rw [length_ids]; decide) (by decide)
+  intro w i bad
+  obtain ⟨j,_,h⟩ := List.any_eq_true.mp bad
+  exact ⟨j,of_decide_eq_true h⟩
+
+end Verity.Transfer.LongDot.Shared.Example
