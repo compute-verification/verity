@@ -125,8 +125,8 @@ theorem Flow.idle_eval (truth : Val ty → Option Bool) (s : ty k) (n : Nat) (x 
 
 /-- Count a graph's steps, and that its conditionals are even, from the definitions it is made of. -/
 macro "counts" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
-  `(tactic| (simp only [Flow.bind2,Flow.fold,work_bind,work_ret,work_sub,work_rounds,work_choose,work_loop,even_bind,even_ret,
-    even_sub,even_rounds,even_loop,even_choose,work_item,even_item,implies_true,and_self,and_true,true_and,Nat.max_self,Nat.add_zero,$args,*] <;>
+  `(tactic| (simp only [Flow.bind2,Flow.fold,work_bind,work_ret,work_sub,work_rounds,work_choose,work_loop,work_item,
+    implies_true,and_self,and_true,true_and,Nat.max_self,Nat.add_zero,work_same _ _ fun _ => rfl,$args,*] <;>
     try omega))
 
 theorem Flow.idle_work (n : Nat) : workOf (Flow.idle (ty := ty) k w n) = n ∧ Even (Flow.idle (ty := ty) k w n) := by
@@ -179,10 +179,10 @@ theorem Flow.eval_loopUpTo (truth : Val ty → Option Bool) (test count : I) (ap
       rfl
 
 theorem Flow.loopUpTo_work (test count : I) (more : Nat → Step ty 1) (usual : Nat) {a : Nat} (last : Step ty a)
-    (reads : Vector I a) (body : Nat → Flow ty I Unit) (rest : Flow ty I O) (even : ∀ i, Even (body i)) :
+    (reads : Vector I a) (body : Nat → Flow ty I Unit) (rest : Flow ty I O) :
     workOf (Flow.loopUpTo k w test count more usual last reads body rest) =
         1 + ((List.finRange usual).map fun i => workOf (body i.val) + 1).sum + workOf rest ∧
-      (Even (Flow.loopUpTo k w test count more usual last reads body rest) ↔ Even rest) := by
-  counts [Flow.loopUpTo,Flow.idle_work,even,Nat.add_comm 1]
+      (Even (Flow.loopUpTo k w test count more usual last reads body rest) ↔ (∀ i : Fin usual, Even (body i.val)) ∧ Even rest) := by
+  counts [Flow.loopUpTo,Flow.idle_work,Nat.add_comm 1]
 
 end Verity.Local
