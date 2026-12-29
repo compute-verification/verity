@@ -1,13 +1,13 @@
+import Proofs.Constructions.Chance
 import Proofs.Flock.Argument.Spot.Leaves
 import constructions.Spot.Core
-import security.Proofs.Protocols.SPOT.Layout
 
 /-!
-# SPOT over Flock at Core's stages, and at sixteen blocks of two
+# SPOT over Flock at Core's stages and a table
 
-Values of `spot_flock` (`Spot/Leaves.lean`) at `coreStages`, whose graph is Core's `Rounds.spot` (`spot_core`), and a
-`SPOT.Table` whose pairs of challenges each select one child (`ofCore`): `spot_flock_core`, `spot_flock_table` with
-every layout check discharged, and sixteen blocks of two.
+`spot_flock` (`Spot/Leaves.lean`) at `coreStages`, whose graph is Core's `Rounds.spot` (`spot_core`), and a `SPOT.Table`
+whose pairs of challenges each select one child, with every layout check discharged: as a count (`spot_flock_table`)
+and as a share of the runs (`TableCount.rate`).
 -/
 
 set_option autoImplicit false
@@ -15,40 +15,169 @@ set_option autoImplicit false
 namespace FlockArgument.Spot
 
 open Verity Rounds Rounds.Execution Verity.Flock.Argument Verity.Security
+open Constructions.Spot (Strays reference joint slots colliding bad ofCore coreBlocks coreCoins coreStages coreSelect
+  coreTable coreExtracted)
+open Constructions.Common (vectors)
 
 variable {A R B Q Blind Wit : Type} {Op' : ℕ → Type} {width : ℕ} {D : CircuitDescription Op'} {F : Q → Argued}
   {s : SPOT.Table A R B} {assign : D.Gate → Option s.Child} {commit : Commitment Blind width}
   {eval : ∀ {n}, Op' n → Bits n → Bool}
 
+/-! ## The children of a table as Flock statements -/
+
+section Statements
+
+variable (kq : A × R → s.Child → Q) (q₀ : Q) (ports : A × R → s.Child → Ports D.Gate width)
+  (wit : ∀ w j, ((F (kq w j)).table.statement (F (kq w j)).ports).Witness →
+    (⟨(s.partition assign).child j.1 j.2, ports w j⟩ : CircuitStatement D commit).Witness)
+  (sound : ∀ w j a, ((F (kq w j)).table.statement (F (kq w j)).ports).Holds Op.eval a →
+    CircuitStatement.Holds _ eval (wit w j a))
+
+/-- The instance of a selected child of the table, by the stages' challenges and blocks. -/
+def coreKey : List (A ⊕ R) → B ⊕ s.Child → Q
+  | [.inl a, .inr r], .inr j => kq (a, r) j
+  | _, _ => q₀
+
+/-- Core's ports with no witness: what `Constructions.Spot.coreExtracted` reads the ports of. -/
+def portsOnly : Sampled.Extracted s Unit D assign commit eval :=
+  ⟨ports, fun _ _ _ => none, fun _ _ _ _ h => nomatch h⟩
+
+/-- **A table's children as Flock statements**: the child `j` selected by the challenges `a`, `r` is proved by the
+instance at `kq (a, r) j`, with the ports `ports (a, r) j` and the witness map `wit`. -/
+def coreStatements : Statements F (coreBlocks s assign) commit eval (A ⊕ R) where
+  key := coreKey kq q₀
+  ports := (coreExtracted (portsOnly (assign := assign) (commit := commit) (eval := eval) ports)).ports
+  witness cs b := match cs, b with
+    | [.inl a, .inr r], .inr j => fun w => some (wit (a, r) j w)
+    | _, _ => fun _ => none
+  holds cs b := match cs, b with
+    | [.inl a, .inr r], .inr j => fun w c h found => by
+      cases found
+      exact sound (a, r) j w h
+    | [.inl _, .inr _], .inl _ => fun _ _ _ h => nomatch h
+    | [], _ => fun _ _ _ h => nomatch h
+    | [.inl _], _ => fun _ _ _ h => nomatch h
+    | [.inr _], _ => fun _ _ _ h => nomatch h
+    | .inr _ :: _ :: _, _ => fun _ _ _ h => nomatch h
+    | .inl _ :: .inl _ :: _, _ => fun _ _ _ h => nomatch h
+    | .inl _ :: .inr _ :: _ :: _, .inl _ => fun _ _ _ h => nomatch h
+    | .inl _ :: .inr _ :: _ :: _, .inr _ => fun _ _ _ h => nomatch h
+
+/-- Every selected child's witness is read. -/
+theorem total_core :
+    (coreStatements kq q₀ ports wit sound).Total (ofCore s.design) (coreCoins s) := by
+  intro cs mem sel selected b hb w _
+  obtain ⟨a, r, rfl⟩ := Constructions.Spot.mem_runs_core mem
+  cases selected
+  obtain ⟨j, -, rfl⟩ := List.mem_map.mp hb
+  rfl
+
+end Statements
+
+/-! ## The conclusion and its proof -/
+
+variable {kq : A × R → s.Child → Q} {ports : A × R → s.Child → Ports D.Gate width}
+  {wit : ∀ w j, ((F (kq w j)).table.statement (F (kq w j)).ports).Witness →
+    (⟨(s.partition assign).child j.1 j.2, ports w j⟩ : CircuitStatement D commit).Witness}
+
+section Conclusion
+
+variable [Fintype Q] (q₀ : Q) (sound : ∀ w j a,
+    ((F (kq w j)).table.statement (F (kq w j)).ports).Holds Op.eval a → CircuitStatement.Holds _ eval (wit w j a))
+  (harmful : (B → Bool) → Prop) (δ : ErrorRate) (T : Sampled.Tables s D assign ports)
+  (first second : Ask "verifier" Message × ℕ) (wide : ℕ) (stage : Wit → A → List B → Option Message)
+  (design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)) (decode₁ : Message → Option A)
+  (turns : List Turn) (g : Graph Ask 1) (τ : Strategy) (d : Message) (msg₁ : A → Message) (msg₂ : R → Message)
+  (reruns : ℕ) (positive : 1 ≤ reruns)
+
+open Classical in
+/-- **What `spot_flock_table` concludes**: `Counted` at Core's stages and the table, its harmful sets those of parents
+and its allowance `δ`'s for each trial. -/
+def TableCount (e : List (A ⊕ R) → B ⊕ s.Child → ℝ) : Prop :=
+  let dz := ofCore s.design
+  let S := coreStatements (assign := assign) (commit := commit) kq q₀ ports wit sound
+  let x := S.extracted (leafProver g d τ (coreStages first second wide stage design decode₁) turns
+    (Sum.elim msg₁ msg₂) S dz) reruns positive
+  Counted dz x (coreTable T.one T.two) (reference (x.value dz) (trials id))
+    (coreCoins s) (fun bad => harmful fun b => decide (bad (.inl b)))
+    (δ.allowance (s.first.flatMap fun a => s.second.map (Prod.mk a)).length)
+    (fun u => wins g d τ turns (u.1.map (Sum.elim msg₁ msg₂)) (leafCoins S dz u.1 u.2.1)) e
+
+open Classical in
+/-- **The share of accepted runs at Core's stages and a table**: the bound on `β²`, no run reading an entry two ways,
+and no harmful incorrect parent or the accepted runs at most the share `δ`, `κ` and `β` over the runs. -/
+def TableRate (κ : ℝ) : Prop :=
+  let dz := ofCore s.design
+  let coins := coreCoins s
+  let S := coreStatements (assign := assign) (commit := commit) kq q₀ ports wit sound
+  let table := coreTable (R := R) T.one T.two
+  let x := S.extracted (leafProver g d τ (coreStages first second wide stage design decode₁) turns
+    (Sum.elim msg₁ msg₂) S dz) reruns positive
+  let ref := reference (x.value dz) (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
+  let accepted := fun u : List (A ⊕ R) × (Argued.Coins F × Argued.Seed F reruns) =>
+    wins g d τ turns (u.1.map (Sum.elim msg₁ msg₂)) (leafCoins S dz u.1 u.2.1)
+  let runs := joint coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
+  let β := hits runs (Strays table (x.value dz) ref coins [])
+  β * β ≤ (slots table coins []).length *
+      ((slots table coins []).map (colliding (x.value dz) (trials id))).sum ∧
+    hits runs (x.twofold dz table) = 0 ∧
+    (¬harmful (fun b => decide (bad table ref coins (coreBlocks s assign) eval []
+        (.inl b))) ∨
+      Claims.Pr (fun i : Fin runs.length => accepted runs[i]) ≤ (δ.numerator : ℝ) / δ.denominator + κ +
+        Claims.Pr fun i : Fin runs.length => Strays table (x.value dz) ref coins [] runs[i])
+
+end Conclusion
+
+variable {first second : Ask "verifier" Message × ℕ} {wide : ℕ} {stage : Wit → A → List B → Option Message}
+  {design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)} {decode₁ : Message → Option A}
+  {decode₂ : Message → Option R} {encode : Message → Message → A → B → ℕ → Option Message}
+  {turns : List Turn} {check : List Message → Bool} {d : Message} {msg₁ : A → Message} {msg₂ : R → Message}
+  {child : A × R → s.Child}
+
+/-- **The requests of a pair of challenges that selects one child.** If the design is the table `s` and the challenge
+messages decode to `a` and `r`, which select the one child `j`, Core prepares the one request encoded for `j`. -/
+theorem requests_single {x t y : Message} {a : A} {r : R} {j : s.Child}
+    (fixed : design d = some s.sampler) (first_read : decode₁ x = some a) (second_read : decode₂ y = some r)
+    (single : s.selected (a, r) = [j]) {qs : List Message}
+    (asked : spotRequests design decode₁ decode₂ encode none d x t y = some qs) :
+    ∃ q, encode d t a j.1 j.2.val = some q ∧ qs = [q] := by
+  simp only [spotRequests, fixed, SPOT.Table.sampler, first_read, second_read] at asked
+  change (s.design.statements a r (fun b k => encode d t a b k.val)).bind (packStatements none) = some qs at asked
+  obtain ⟨ms, made, packed⟩ := Option.bind_eq_some_iff.mp asked
+  cases packed
+  have listed : s.design.statements a r (fun b k => encode d t a b k.val) =
+      (encode d t a j.1 j.2.val).bind fun q => some [q] := by
+    simp only [SPOT.SamplingDesign.statements, SPOT.Table.design, single]
+    cases encoded : encode d t a j.1 j.2.val <;> simp [encoded]
+  rw [listed] at made
+  obtain ⟨q, encoded, same⟩ := Option.bind_eq_some_iff.mp made
+  cases same
+  exact ⟨q, encoded, rfl⟩
+
 /-- **`Requests` at Core's stages**, at a table whose pairs of challenges each select one child: the design is fixed,
 `msg₁` and `msg₂` decode, and the selected child's request is read as its instance's setting. -/
-theorem requests_core (S : Statements F (Constructions.Spot.coreBlocks s assign) commit eval (A ⊕ R))
-    (first second : Ask "verifier" Message × ℕ) (wide : ℕ) (stage : Wit → A → List B → Option Message)
-    {design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)}
-    {decode₁ : Message → Option A} {decode₂ : Message → Option R}
-    {encode : Message → Message → A → B → ℕ → Option Message} {d : Message}
-    (fixed : design d = some s.sampler) (msg₁ : A → Message) (msg₂ : R → Message)
-    (read₁ : ∀ a, decode₁ (msg₁ a) = some a) (read₂ : ∀ r, decode₂ (msg₂ r) = some r)
-    (child : A × R → s.Child) (single : ∀ w, s.selected w = [child w])
-    (reply : List Message → ℕ → Message) (turns : List Turn) (check : List Message → Bool)
+theorem requests_core (S : Statements F (coreBlocks s assign) commit eval (A ⊕ R))
+    (fixed : design d = some s.sampler) (read₁ : ∀ a, decode₁ (msg₁ a) = some a)
+    (read₂ : ∀ r, decode₂ (msg₂ r) = some r) (single : ∀ w, s.selected w = [child w])
+    (reply : List Message → ℕ → Message)
     (reads : ∀ (a : A) (r : R) (q : Message),
       encode d (reply [msg₁ a, msg₂ r] 0) a (child (a, r)).1 (child (a, r)).2.val = some q →
       Reads (F (S.key [.inl a, .inr r] (.inr (child (a, r))))).ops
         (F (S.key [.inl a, .inr r] (.inr (child (a, r))))).setting turns check q) :
-    Requests (Constructions.Spot.ofCore s.design) S (Constructions.Spot.coreCoins s)
-      (Constructions.Spot.coreSelect design decode₁ decode₂ encode none) d
-      (fun cs => headMessages (stageKinds (Constructions.Spot.coreStages first second wide stage design decode₁))
-        (fun k => (cs.map (Sum.elim msg₁ msg₂))[k]?.getD []) (reply (cs.map (Sum.elim msg₁ msg₂))) 0 0)
+    Requests (ofCore s.design) S (coreCoins s)
+      (coreSelect design decode₁ decode₂ encode none) d
+      (fun cs => headMessages (stageKinds (coreStages first second wide stage design decode₁))
+        (fun k => (cs.map (Sum.elim msg₁ msg₂))[k]?.getD []) (reply (cs.map (Sum.elim msg₁ msg₂))))
       turns check := by
   have asked_single : ∀ (a : A) (r : R) (qs : List Message),
-      Constructions.Spot.coreSelect design decode₁ decode₂ encode none
-        (d :: headMessages (stageKinds (Constructions.Spot.coreStages first second wide stage design decode₁))
+      coreSelect design decode₁ decode₂ encode none
+        (d :: headMessages (stageKinds (coreStages first second wide stage design decode₁))
           (fun k => (([.inl a, .inr r] : List (A ⊕ R)).map (Sum.elim msg₁ msg₂))[k]?.getD [])
-          (reply (([.inl a, .inr r] : List (A ⊕ R)).map (Sum.elim msg₁ msg₂))) 0 0) = some qs →
+          (reply (([.inl a, .inr r] : List (A ⊕ R)).map (Sum.elim msg₁ msg₂)))) = some qs →
       ∃ q, encode d (reply [msg₁ a, msg₂ r] 0) a (child (a, r)).1 (child (a, r)).2.val = some q ∧ qs = [q] :=
     fun a r qs asked => requests_single fixed (read₁ a) (read₂ r) (single (a, r)) asked
   have sel : ∀ (a : A) (r : R),
-      (Constructions.Spot.ofCore s.design).selected [.inl a, .inr r] = some [.inr (child (a, r))] := fun a r => by
+      (ofCore s.design).selected [.inl a, .inr r] = some [.inr (child (a, r))] := fun a r => by
     have two : s.design.stageTwo a r = some [child (a, r)] := by
       show some (s.selected (a, r)) = _
       rw [single]
@@ -74,246 +203,117 @@ theorem requests_core (S : Statements F (Constructions.Spot.coreBlocks s assign)
     obtain ⟨-, rfl⟩ := zero atb
     exact reads a r q' encoded
 
-variable {table : List (A ⊕ R) → List (Verity.Security.Entry D.Gate width)}
-  {ref : List (A ⊕ R) → List (List (A ⊕ R)) → Verity.Security.Entry D.Gate width → Option (List Bool)}
-
-open Classical in
-/-- **SPOT over Flock at Core's stages and Core's `Coverage` at `δ`: a COUNT against any prover `τ`.** The terms: `δ`'s
-allowance per trial, `lost` (at most `⌊e · |Ω|⌋` per pair of challenges), `twofold` and `β`. -/
-theorem spot_flock_core [Fintype Q] {harmful : (B → Bool) → Prop} {δ : ErrorRate}
-    (coverage : Security.Coverage s.design s.first s.second harmful δ)
-    (witness : Ask "prover" Wit) (first second : Ask "verifier" Message × ℕ) (wide : ℕ)
-    (stage : Wit → A → List B → Option Message)
-    {design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)}
-    {decode₁ : Message → Option A} {decode₂ : Message → Option R}
-    {encode : Message → Message → A → B → ℕ → Option Message}
-    (widths : ℕ → ℕ) (turns : List Turn) (check : List Message → Bool) (n : ℕ) {g : Graph Ask 1}
-    (prepared : (normalize (Rounds.spot witness first second wide stage design decode₁ decode₂ encode n
-      (fun _ => moves widths turns check) none)).graph = .ok g)
-    (τ : Strategy) (d : Message) (fixed : design d = some s.sampler) (msg₁ : A → Message) (msg₂ : R → Message)
-    (read₁ : ∀ a, decode₁ (msg₁ a) = some a) (read₂ : ∀ r, decode₂ (msg₂ r) = some r)
-    (child : A × R → s.Child) (single : ∀ w, s.selected w = [child w])
-    (S : Statements F (Constructions.Spot.coreBlocks s assign) commit eval (A ⊕ R))
-    (total : S.Total (Constructions.Spot.ofCore s.design) (Constructions.Spot.coreCoins s))
-    (reads : ∀ (a : A) (r : R) (q : Message),
-      encode d (headReply g d τ [msg₁ a, msg₂ r] 0) a (child (a, r)).1 (child (a, r)).2.val = some q →
-      Reads (F (S.key [.inl a, .inr r] (.inr (child (a, r))))).ops
-        (F (S.key [.inl a, .inr r] (.inr (child (a, r))))).setting turns check q)
-    (reruns : ℕ) (positive : 1 ≤ reruns)
-    (T : Constructions.Spot.Tables (Constructions.Spot.ofCore s.design) (Constructions.Spot.coreBlocks s assign)
-      (S.extracted (leafProver g d τ (Constructions.Spot.coreStages first second wide stage design decode₁) turns
-        (Sum.elim msg₁ msg₂) S (Constructions.Spot.ofCore s.design)) reruns positive) table (Constructions.Spot.coreCoins s))
-    (ported : Constructions.Spot.Ported (Constructions.Spot.ofCore s.design) (Constructions.Spot.coreBlocks s assign)
-      (S.extracted (leafProver g d τ (Constructions.Spot.coreStages first second wide stage design decode₁) turns
-        (Sum.elim msg₁ msg₂) S (Constructions.Spot.ofCore s.design)) reruns positive) (Constructions.Spot.coreCoins s))
-    (few : Constructions.Spot.Few table ((S.extracted (leafProver g d τ
-        (Constructions.Spot.coreStages first second wide stage design decode₁) turns (Sum.elim msg₁ msg₂) S
-        (Constructions.Spot.ofCore s.design)) reruns positive).value (Constructions.Spot.ofCore s.design))
-      (trials id) ref (Constructions.Spot.coreCoins s))
-    (e : List (A ⊕ R) → B ⊕ s.Child → ℝ)
-    (knows : ∀ cs b ω, (F (S.key cs b)).bound reruns (leafProver g d τ
-      (Constructions.Spot.coreStages first second wide stage design decode₁) turns (Sum.elim msg₁ msg₂) S
-      (Constructions.Spot.ofCore s.design) cs b ω) ≤ e cs b) :
-    let dz := Constructions.Spot.ofCore s.design
-    let coins := Constructions.Spot.coreCoins s
-    let x := S.extracted (leafProver g d τ (Constructions.Spot.coreStages first second wide stage design decode₁) turns
-      (Sum.elim msg₁ msg₂) S dz) reruns positive
-    let accepted := fun u : List (A ⊕ R) × (Argued.Coins F × Argued.Seed F reruns) =>
-      wins g d τ turns (u.1.map (Sum.elim msg₁ msg₂)) (leafCoins S dz u.1 u.2.1)
-    let runs := Constructions.Spot.joint coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
-    let β := hits runs (Constructions.Spot.Strays table (x.value dz) ref coins [])
-    let lost := hits runs fun u => accepted u ∧ x.lost dz u
-    let twofold := hits runs (x.twofold dz table)
-    β * β ≤ (Constructions.Spot.slots table coins []).length *
-        ((Constructions.Spot.slots table coins []).map (Constructions.Spot.colliding (x.value dz) (trials id))).sum ∧
-      hits runs (fun u => accepted u ∧ Constructions.Spot.Unexplained dz (Constructions.Spot.coreBlocks s assign) x table ref
-        coins u.1) ≤ lost + twofold + β ∧
-      (¬harmful (fun b => decide (Constructions.Spot.bad table ref coins (Constructions.Spot.coreBlocks s assign) eval []
-          (.inl b))) ∨
-        hits runs accepted ≤ δ.allowance (s.first.flatMap fun a => s.second.map (Prod.mk a)).length *
-          (trials (id : Argued.Coins F × Argued.Seed F reruns → _)).length + lost + twofold + β) ∧
-      lost ≤ ((Constructions.Common.vectors coins).map fun cs => (((dz.selected cs).getD []).map fun b =>
-        ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum :=
-  spot_flock (harmful := fun bad => harmful fun b => decide (bad (.inl b)))
-    ((Constructions.Spot.coverage_core coverage).kid_mono (kid' := (Constructions.Spot.coreBlocks s assign).kid)
-      fun b b' child => by
-        match b', child with
-        | .inr j, child => cases child; rfl)
-    Constructions.Spot.refined_core witness (Constructions.Spot.coreStages first second wide stage design decode₁)
-    (Constructions.Spot.coreSelect design decode₁ decode₂ encode none) widths turns check n prepared τ d
-    (Sum.elim msg₁ msg₂) rfl S total
-    (requests_core S first second wide stage fixed msg₁ msg₂ read₁ read₂ child single (headReply g d τ) turns check
-      reads)
-    reruns positive T ported few e knows
-
-/-! ## Every layout check discharged at a table -/
-
-section Table
-
-variable (kq : A × R → s.Child → Q) (q₀ : Q) (ports : A × R → s.Child → Ports D.Gate width)
-  (wit : ∀ w j, ((F (kq w j)).table.statement (F (kq w j)).ports).Witness →
-    (⟨(s.partition assign).child j.1 j.2, ports w j⟩ : CircuitStatement D commit).Witness)
-  (sound : ∀ w j a, ((F (kq w j)).table.statement (F (kq w j)).ports).Holds Op.eval a →
-    CircuitStatement.Holds _ eval (wit w j a))
-
-/-- The instance of a selected child of the table, by the stages' challenges and blocks. -/
-def coreKey : List (A ⊕ R) → B ⊕ s.Child → Q
-  | [.inl a, .inr r], .inr j => kq (a, r) j
-  | _, _ => q₀
-
-/-- Core's ports with no witness: what `Constructions.Spot.coreExtracted` reads the ports of. -/
-def portsOnly : Sampled.Extracted s Unit D assign commit eval :=
-  ⟨ports, fun _ _ _ => none, fun _ _ _ _ h => nomatch h⟩
-
-/-- **A table's children as Flock statements**: the child `j` selected by the challenges `a`, `r` is proved by the
-instance at `kq (a, r) j`, with the ports `ports (a, r) j` and the witness map `wit`. -/
-def coreStatements : Statements F (Constructions.Spot.coreBlocks s assign) commit eval (A ⊕ R) where
-  key := coreKey kq q₀
-  ports := (Constructions.Spot.coreExtracted (portsOnly (assign := assign) (commit := commit) (eval := eval) ports)).ports
-  witness cs b := match cs, b with
-    | [.inl a, .inr r], .inr j => fun w => some (wit (a, r) j w)
-    | _, _ => fun _ => none
-  holds cs b := match cs, b with
-    | [.inl a, .inr r], .inr j => fun w c h found => by
-      cases found
-      exact sound (a, r) j w h
-    | [.inl _, .inr _], .inl _ => fun _ _ _ h => nomatch h
-    | [], _ => fun _ _ _ h => nomatch h
-    | [.inl _], _ => fun _ _ _ h => nomatch h
-    | [.inr _], _ => fun _ _ _ h => nomatch h
-    | .inr _ :: _ :: _, _ => fun _ _ _ h => nomatch h
-    | .inl _ :: .inl _ :: _, _ => fun _ _ _ h => nomatch h
-    | .inl _ :: .inr _ :: _ :: _, .inl _ => fun _ _ _ h => nomatch h
-    | .inl _ :: .inr _ :: _ :: _, .inr _ => fun _ _ _ h => nomatch h
-
-/-- Every selected child's witness is read. -/
-theorem total_core :
-    (coreStatements kq q₀ ports wit sound).Total (Constructions.Spot.ofCore s.design) (Constructions.Spot.coreCoins s) := by
-  intro cs mem sel selected b hb w _
-  obtain ⟨a, r, rfl⟩ := Constructions.Spot.mem_runs_core mem
-  cases selected
-  obtain ⟨j, -, rfl⟩ := List.mem_map.mp hb
-  rfl
-
-variable {kq q₀ ports wit sound}
-
-open Classical in
-/-- **The count `spot_flock_table` concludes**: the bound on `β²`; unexplained runs at most `lost + twofold + β`; no
-harmful incorrect parent, or accepted runs at most `δ`'s allowance plus those; `lost` at most `⌊e · |Ω|⌋` a pair. -/
-def TableCount [Fintype Q] (q₀ : Q) (sound : ∀ w j a,
-      ((F (kq w j)).table.statement (F (kq w j)).ports).Holds Op.eval a → CircuitStatement.Holds _ eval (wit w j a))
-    (harmful : (B → Bool) → Prop) (δ : ErrorRate) (T : Sampled.Tables s D assign ports)
-    (first second : Ask "verifier" Message × ℕ) (wide : ℕ) (stage : Wit → A → List B → Option Message)
-    (design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)) (decode₁ : Message → Option A)
-    (turns : List Turn) (g : Graph Ask 1) (τ : Strategy) (d : Message) (msg₁ : A → Message) (msg₂ : R → Message)
-    (reruns : ℕ) (positive : 1 ≤ reruns) (e : List (A ⊕ R) → B ⊕ s.Child → ℝ) : Prop :=
-  let dz := Constructions.Spot.ofCore s.design
-  let coins := Constructions.Spot.coreCoins s
-  let S := coreStatements (assign := assign) (commit := commit) kq q₀ ports wit sound
-  let table := Constructions.Spot.coreTable (R := R) T.one T.two
-  let x := S.extracted (leafProver g d τ (Constructions.Spot.coreStages first second wide stage design decode₁) turns
-    (Sum.elim msg₁ msg₂) S dz) reruns positive
-  let ref := Constructions.Spot.reference (x.value dz) (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
-  let accepted := fun u : List (A ⊕ R) × (Argued.Coins F × Argued.Seed F reruns) =>
-    wins g d τ turns (u.1.map (Sum.elim msg₁ msg₂)) (leafCoins S dz u.1 u.2.1)
-  let runs := Constructions.Spot.joint coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
-  let β := hits runs (Constructions.Spot.Strays table (x.value dz) ref coins [])
-  let lost := hits runs fun u => accepted u ∧ x.lost dz u
-  let twofold := hits runs (x.twofold dz table)
-  β * β ≤ (Constructions.Spot.slots table coins []).length *
-      ((Constructions.Spot.slots table coins []).map (Constructions.Spot.colliding (x.value dz) (trials id))).sum ∧
-    hits runs (fun u => accepted u ∧ Constructions.Spot.Unexplained dz (Constructions.Spot.coreBlocks s assign) x table ref
-      coins u.1) ≤ lost + twofold + β ∧
-    (¬harmful (fun b => decide (Constructions.Spot.bad table ref coins (Constructions.Spot.coreBlocks s assign) eval []
-        (.inl b))) ∨
-      hits runs accepted ≤ δ.allowance (s.first.flatMap fun a => s.second.map (Prod.mk a)).length *
-        (trials (id : Argued.Coins F × Argued.Seed F reruns → _)).length + lost + twofold + β) ∧
-    lost ≤ ((Constructions.Common.vectors coins).map fun cs => (((dz.selected cs).getD []).map fun b =>
-      ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum
+variable [Fintype Q] {q₀ : Q} {sound : ∀ w j a,
+    ((F (kq w j)).table.statement (F (kq w j)).ports).Holds Op.eval a → CircuitStatement.Holds _ eval (wit w j a)}
+  {harmful : (B → Bool) → Prop} {δ : ErrorRate} {T : Sampled.Tables s D assign ports} {g : Graph Ask 1} {τ : Strategy}
+  {reruns : ℕ} {positive : 1 ≤ reruns}
 
 open Classical in
 /-- **SPOT over Flock at Core's stages, every layout check discharged: a COUNT against any prover `τ`.** Left: Core's
 `Coverage`, `Tables` and `Ported` of the table, `Reads`, and `e` at the session provers `τ` gives. -/
-theorem spot_flock_table [Fintype Q] {harmful : (B → Bool) → Prop} {δ : ErrorRate}
-    (coverage : Security.Coverage s.design s.first s.second harmful δ)
-    (T : Sampled.Tables s D assign ports) (ported : Sampled.Ported s D assign ports)
-    (witness : Ask "prover" Wit) (first second : Ask "verifier" Message × ℕ) (wide : ℕ)
-    (stage : Wit → A → List B → Option Message)
-    {design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)}
-    {decode₁ : Message → Option A} {decode₂ : Message → Option R}
-    {encode : Message → Message → A → B → ℕ → Option Message}
-    (widths : ℕ → ℕ) (turns : List Turn) (check : List Message → Bool) (n : ℕ) {g : Graph Ask 1}
+theorem spot_flock_table (coverage : Security.Coverage s.design s.first s.second harmful δ)
+    (ported : Sampled.Ported s D assign ports) (witness : Ask "prover" Wit) (widths : ℕ → ℕ) (n : ℕ)
     (prepared : (normalize (Rounds.spot witness first second wide stage design decode₁ decode₂ encode n
       (fun _ => moves widths turns check) none)).graph = .ok g)
-    (τ : Strategy) (d : Message) (fixed : design d = some s.sampler) (msg₁ : A → Message) (msg₂ : R → Message)
-    (read₁ : ∀ a, decode₁ (msg₁ a) = some a) (read₂ : ∀ r, decode₂ (msg₂ r) = some r)
-    (child : A × R → s.Child) (single : ∀ w, s.selected w = [child w])
+    (fixed : design d = some s.sampler) (read₁ : ∀ a, decode₁ (msg₁ a) = some a)
+    (read₂ : ∀ r, decode₂ (msg₂ r) = some r) (single : ∀ w, s.selected w = [child w])
     (reads : ∀ (a : A) (r : R) (q : Message),
       encode d (headReply g d τ [msg₁ a, msg₂ r] 0) a (child (a, r)).1 (child (a, r)).2.val = some q →
       Reads (F (kq (a, r) (child (a, r)))).ops (F (kq (a, r) (child (a, r)))).setting turns check q)
-    (reruns : ℕ) (positive : 1 ≤ reruns) (e : List (A ⊕ R) → B ⊕ s.Child → ℝ)
+    {e : List (A ⊕ R) → B ⊕ s.Child → ℝ}
     (knows : ∀ cs b ω, (F (coreKey kq q₀ cs b)).bound reruns (leafProver g d τ
-      (Constructions.Spot.coreStages first second wide stage design decode₁) turns (Sum.elim msg₁ msg₂)
-      (coreStatements kq q₀ ports wit sound) (Constructions.Spot.ofCore s.design) cs b ω) ≤ e cs b) :
+      (coreStages first second wide stage design decode₁) turns (Sum.elim msg₁ msg₂)
+      (coreStatements kq q₀ ports wit sound) (ofCore s.design) cs b ω) ≤ e cs b) :
     TableCount q₀ sound harmful δ T first second wide stage design decode₁ turns g τ d msg₁ msg₂ reruns positive
       e := by
   unfold TableCount
-  exact
-    have t := Constructions.Spot.tables_core (portsOnly (assign := assign) (commit := commit) (eval := eval) ports) T
-    have p := Constructions.Spot.ported_core (portsOnly (assign := assign) (commit := commit) (eval := eval) ports) ported
-    spot_flock_core coverage witness first second wide stage widths turns check n prepared τ d fixed msg₁ msg₂ read₁
-      read₂ child single (coreStatements kq q₀ ports wit sound) (total_core kq q₀ ports wit sound) reads reruns positive
-      ⟨t.separate, t.shared⟩ p (Constructions.Spot.reference_few _ _ _ _) e knows
+  have t := Constructions.Spot.tables_core (portsOnly (assign := assign) (commit := commit) (eval := eval) ports) T
+  exact spot_flock (harmful := fun bad => harmful fun b => decide (bad (.inl b)))
+    ((Constructions.Spot.coverage_core coverage).kid_mono (kid' := (coreBlocks s assign).kid)
+      fun b b' child => by
+        match b', child with
+        | .inr j, child => cases child; rfl)
+    Constructions.Spot.refined_core witness (coreStages first second wide stage design decode₁)
+    (coreSelect design decode₁ decode₂ encode none) widths turns check n prepared τ d (Sum.elim msg₁ msg₂) rfl
+    (coreStatements kq q₀ ports wit sound) (total_core kq q₀ ports wit sound)
+    (requests_core _ fixed read₁ read₂ single (headReply g d τ) reads) reruns positive ⟨t.separate, t.shared⟩
+    (Constructions.Spot.ported_core (portsOnly (assign := assign) (commit := commit) (eval := eval) ports) ported)
+    (Constructions.Spot.reference_few _ _ _ _) e knows
 
-end Table
+/-- A sum over a list of lists of at most one element each, every term `k`, is at most the length times `k`. -/
+theorem sum_le_length {α γ : Type} (l : List α) (sel : α → List γ) (k : ℕ) (short : ∀ x ∈ l, (sel x).length ≤ 1) :
+    (l.map fun x => ((sel x).map fun _ => k).sum).sum ≤ l.length * k := by
+  induction l with
+  | nil => simp
+  | cons x t ih =>
+    have one : ((sel x).map fun _ => k).sum ≤ k := by
+      have := short x (List.mem_cons_self ..)
+      rcases hs : sel x with _ | ⟨y, _ | ⟨y', t'⟩⟩
+      · simp
+      · simp
+      · rw [hs] at this; simp at this
+    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.succ_mul]
+    have := ih fun x' h => short x' (List.mem_cons_of_mem _ h)
+    omega
 
-/-! ## Sixteen blocks of two children
-
-The layout `L` of sixteen blocks of two is a value of the table above: each pair of challenges selects the child it
-names, and `L.coverage_pairs` is Core's `Coverage` at 31 of 32 (`allowance_sixteen`). -/
-
-section Sixteen
-
-open Verity.Security.Sampled
-
-variable (L : PortLayout D)
-
-/-- Each pair of challenges of the layout's design selects the one child it names. -/
-theorem single_sixteen (w : Fin L.blocks × Fin L.children) : L.design.selected w = [⟨w.1, w.2⟩] := rfl
-
-/-- **`Requests` at Core's stages and the layout's design.** -/
-theorem requests_sixteen (S : Statements F (Constructions.Spot.coreBlocks L.design L.owner) commit eval
-      (Fin L.blocks ⊕ Fin L.children))
-    (first second : Ask "verifier" Message × ℕ) (wide : ℕ)
-    (stage : Wit → Fin L.blocks → List (Fin L.blocks) → Option Message)
-    {design : Message → Option ((m : Fin L.blocks → ℕ) × SPOT.SamplingDesign (Fin L.blocks) (Fin L.children) m)}
-    {decode₁ : Message → Option (Fin L.blocks)} {decode₂ : Message → Option (Fin L.children)}
-    {encode : Message → Message → Fin L.blocks → Fin L.blocks → ℕ → Option Message} {d : Message}
-    (fixed : design d = some L.design.sampler) (msg₁ : Fin L.blocks → Message) (msg₂ : Fin L.children → Message)
-    (read₁ : ∀ a, decode₁ (msg₁ a) = some a) (read₂ : ∀ r, decode₂ (msg₂ r) = some r)
-    (reply : List Message → ℕ → Message) (turns : List Turn) (check : List Message → Bool)
-    (reads : ∀ (a : Fin L.blocks) (r : Fin L.children) (q : Message),
-      encode d (reply [msg₁ a, msg₂ r] 0) a a r.val = some q →
-      Reads (F (S.key [.inl a, .inr r] (.inr ⟨a, r⟩))).ops (F (S.key [.inl a, .inr r] (.inr ⟨a, r⟩))).setting turns
-        check q) :
-    Requests (Constructions.Spot.ofCore L.design.design) S (Constructions.Spot.coreCoins L.design)
-      (Constructions.Spot.coreSelect design decode₁ decode₂ encode none) d
-      (fun cs => headMessages (stageKinds (Constructions.Spot.coreStages first second wide stage design decode₁))
-        (fun k => (cs.map (Sum.elim msg₁ msg₂))[k]?.getD []) (reply (cs.map (Sum.elim msg₁ msg₂))) 0 0)
-      turns check :=
-  requests_core S first second wide stage fixed msg₁ msg₂ read₁ read₂ (fun w => ⟨w.1, w.2⟩) (single_sixteen L) reply
-    turns check reads
-
-/-- With sixteen blocks of two children there are 32 pairs of challenges, and the allowance at 31 of 32 is 31: the
-first term of `spot_flock_core` at `L.coverage_pairs` is 31 for each trial. -/
-theorem allowance_sixteen (blocks : L.blocks = 16) (children : L.children = 2) :
-    (⟨31, 32⟩ : ErrorRate).allowance
-      (L.design.first.flatMap fun a => L.design.second.map (Prod.mk a)).length = 31 := by
-  have size : (L.design.first.flatMap fun a => L.design.second.map (Prod.mk a)).length = 32 := by
-    simp [PortLayout.design, List.length_flatMap, List.map_const', List.sum_replicate_nat, blocks, children]
-  rw [size]
-  rfl
-
-end Sixteen
+open Classical in
+/-- **`TableCount` as a share of the runs**: at most one child per pair and `κ ≥ 0` bounding Flock's error at every
+selected child, the runs charged to the argument are at most `κ` of the runs and none reads an entry twice. -/
+theorem TableCount.rate {κ : ℝ} (hκ : 0 ≤ κ) (single : ∀ w, (s.selected w).length ≤ 1)
+    (count : TableCount q₀ sound harmful δ T first second wide stage design decode₁ turns g τ d msg₁ msg₂ reruns
+      positive fun _ _ => κ) :
+    TableRate q₀ sound harmful δ T first second wide stage design decode₁ turns g τ d msg₁ msg₂ reruns positive κ := by
+  unfold TableCount Counted at count
+  unfold TableRate
+  intro dz coins S table x ref accepted runs β
+  obtain ⟨small, -, survive, charged⟩ := count
+  have short : ∀ cs ∈ vectors coins, ((dz.selected cs).getD []).length ≤ 1 := by
+    intro cs mem
+    obtain ⟨a, r, rfl⟩ := Constructions.Spot.mem_runs_core mem
+    have one : dz.selected [.inl a, .inr r] = some ((s.selected (a, r)).map Sum.inr) := rfl
+    rw [one]
+    simpa using single (a, r)
+  have none : hits runs (x.twofold dz table) = 0 := hits.zero _ fun u mem => by
+    obtain ⟨t, ht, at_⟩ := List.mem_flatMap.mp mem
+    obtain ⟨q, -, rfl⟩ := List.mem_map.mp at_
+    exact Constructions.Spot.Extracted.not_twofold x dz (short t ht)
+  refine ⟨small, none, survive.imp id fun le => ?_⟩
+  rw [none] at le
+  have N := trials_length (id : Argued.Coins F × Argued.Seed F reruns → _)
+  have pairs : (vectors coins).length = s.pairs.length := by
+    rw [Constructions.Spot.runs_core, List.length_map]
+  have size : runs.length = s.pairs.length * Fintype.card (Argued.Coins F × Argued.Seed F reruns) := by
+    rw [Constructions.Spot.joint_length, pairs, N]
+  have joint := Constructions.Spot.allowance_joint δ coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
+  rw [pairs] at joint
+  have lost := charged.trans (sum_le_length _ _ _ short)
+  rw [pairs] at lost
+  set n := runs.length
+  set c := Fintype.card (Argued.Coins F × Argued.Seed F reruns)
+  have allowance : ((δ.allowance n : ℕ) : ℝ) ≤ (δ.numerator : ℝ) / δ.denominator * n := by
+    unfold ErrorRate.allowance
+    calc ((n * δ.numerator / δ.denominator : ℕ) : ℝ) ≤ ((n * δ.numerator : ℕ) : ℝ) / δ.denominator :=
+          Nat.cast_div_le
+      _ = (δ.numerator : ℝ) / δ.denominator * n := by push_cast; ring
+  have floor : ((s.pairs.length * ⌊κ * c⌋₊ : ℕ) : ℝ) ≤ κ * n := by
+    rw [size]
+    push_cast
+    have := Nat.floor_le (mul_nonneg hκ (Nat.cast_nonneg c))
+    nlinarith [Nat.cast_nonneg (α := ℝ) s.pairs.length]
+  have total : (hits runs accepted : ℝ) ≤ (δ.numerator : ℝ) / δ.denominator * n + κ * n + β := by
+    have := le.trans (Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_left lost _) _) _)
+    have cast : (hits runs accepted : ℝ) ≤ ((δ.allowance n : ℕ) : ℝ) + ((s.pairs.length * ⌊κ * c⌋₊ : ℕ) : ℝ) + β := by
+      have := this.trans (Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_right joint _) _) _)
+      exact_mod_cast (by omega : hits runs accepted ≤ δ.allowance n + s.pairs.length * ⌊κ * c⌋₊ + β)
+    linarith
+  rw [← Constructions.Chance.share_eq_pr, ← Constructions.Chance.share_eq_pr]
+  change (hits runs accepted : ℝ) / n ≤ (δ.numerator : ℝ) / δ.denominator + κ + (β : ℝ) / n
+  rcases Nat.eq_zero_or_pos n with zero | pos
+  · rw [zero, Nat.cast_zero, div_zero, div_zero]
+    have : (0 : ℝ) ≤ (δ.numerator : ℝ) / δ.denominator := by positivity
+    linarith
+  · have hn : (0 : ℝ) < n := by exact_mod_cast pos
+    rw [div_le_iff₀ hn, add_mul, add_mul, div_mul_cancel₀ _ hn.ne']
+    linarith
 
 end FlockArgument.Spot

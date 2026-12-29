@@ -1,5 +1,5 @@
 import Proofs.Flock.Argument.Spot.Slots
-import Proofs.Flock.Argument.Spot.Replay
+import Proofs.Flock.Argument.Spot.Interaction
 import constructions.Spot.Protocol
 
 /-!
@@ -15,16 +15,17 @@ set_option autoImplicit false
 namespace FlockArgument.Spot
 
 open Verity Rounds Rounds.Normalize Rounds.Normalized Verity.Flock.Argument
+open Constructions.Spot (Stage)
 
 variable {I : Inputs} {p v : Party} {X : Type}
 
 /-- The turns of the stages: each challenge, then its reply where the stage has one. -/
-def stageKinds : List (Constructions.Spot.Stage I v X) → List (Kind I v)
+def stageKinds : List (Stage I v X) → List (Kind I v)
   | [] => []
   | ⟨c, none⟩ :: rest => some c :: stageKinds rest
   | ⟨c, some _⟩ :: rest => some c :: none :: stageKinds rest
 
-theorem scope_stages : ∀ (ss : List (Constructions.Spot.Stage I v X)) (i : Nat),
+theorem scope_stages : ∀ (ss : List (Stage I v X)) (i : Nat),
     Constructions.Spot.scope ss i = i + (stageKinds ss).length
   | [], _ => rfl
   | ⟨_, none⟩ :: rest, i => by
@@ -48,7 +49,7 @@ theorem wire_snoc {i : Nat} (x : Fin i → Normalize.Wire) (hx : ∀ j, x j = fu
 /-- **The slots of the stages**, from position `i` with wire `j` position `j` of the transcript: one slot for each
 challenge and each reply, active while the fragment is, and every wire they leave is its position. -/
 theorem reserves_stages (input : Option (List Message)) (witness : I p X) (active : List Message → Bool) :
-    ∀ (ss : List (Constructions.Spot.Stage I v X)) (i : Nat) (latest : Fin i) (x : Fin i → Normalize.Wire),
+    ∀ (ss : List (Stage I v X)) (i : Nat) (latest : Fin i) (x : Fin i → Normalize.Wire),
       (∀ j, x j = fun xs => xs[j.val]?.getD []) →
       ∃ out : Fin (Constructions.Spot.scope ss i) → Normalize.Wire,
         Reserves (fold input (Constructions.Spot.stages witness ss i latest) x) active i out
@@ -106,7 +107,7 @@ def leafActive (h : Nat) (select : List Message → Option (List Message)) (capa
 
 /-- **The slots of the normalized SPOT** over any stages and any argument whose copies' views `E i` depend on when
 the copy is active alone: the stages' slots, always active, then each copy's, active by `leafActive`. -/
-theorem reserves_spot (input : Option (List Message)) (witness : I p X) (ss : List (Constructions.Spot.Stage I v X))
+theorem reserves_spot (input : Option (List Message)) (witness : I p X) (ss : List (Stage I v X))
     (select : List Message → Option (List Message)) (capacity : Nat)
     (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1))
     (E : Fin capacity → (List Message → Bool) → List (View I v))
@@ -130,19 +131,18 @@ theorem reserves_spot (input : Option (List Message)) (witness : I p X) (ss : Li
 
 /-! ## The projection -/
 
-/-- Slots that are always active project the messages at their positions. -/
-theorem projectViews_on (ys : List Message) : ∀ (ks : List (Kind I v)) (start : Nat),
-    start + ks.length ≤ ys.length →
-    projectViews start (ks.map fun c => (c, fun _ => true)) ys = ks.zip ((ys.drop start).take ks.length)
-  | [], _, _ => by simp [projectViews]
-  | c :: ks, start, fits => by
+/-- Slots active from their first position on project the messages at their positions. -/
+theorem projectViews_on (ys : List Message) (act : List Message → Bool) : ∀ (ks : List (Kind I v)) (start : Nat),
+    (∀ j, start ≤ j → act (ys.take j) = true) → start + ks.length ≤ ys.length →
+    projectViews start (ks.map fun c => (c, act)) ys = ks.zip ((ys.drop start).take ks.length)
+  | [], _, _, _ => by simp [projectViews]
+  | c :: ks, start, on, fits => by
     have lt : start < ys.length := by simp only [List.length_cons] at fits; omega
-    have ih := projectViews_on ys ks (start + 1) (by simp only [List.length_cons] at fits; omega)
-    have split : (ys.drop start).take (ks.length + 1) = ys[start] :: (ys.drop (start + 1)).take ks.length := by
-      rw [List.drop_eq_getElem_cons lt, List.take_succ_cons]
-    rw [List.length_cons, split]
+    have ih := projectViews_on ys act ks (start + 1) (fun j le => on j (by omega))
+      (by simp only [List.length_cons] at fits; omega)
+    rw [List.length_cons, List.drop_eq_getElem_cons lt, List.take_succ_cons]
     simp only [List.map_cons, projectViews, List.zipIdx_cons, List.filterMap_cons] at ih ⊢
-    rw [ih]
+    rw [on start (Nat.le_refl _), ih]
     simp [List.getElem?_eq_getElem lt]
 
 /-- The entries of the first `m` copies' messages, each `turns.length` long, from position `start`. -/
@@ -150,39 +150,6 @@ def leafEntries (turns : List Turn) (ys : List Message) : Nat → Nat → Transc
   | _, 0 => []
   | start, m + 1 =>
     entries 0 turns ((ys.drop start).take turns.length) ++ leafEntries turns ys (start + turns.length) m
-
-theorem kindsOf_length' : ∀ (turns : List Turn) (i : Nat), (kindsOf i turns).length = turns.length
-  | [], _ => rfl
-  | .reply :: turns, i => by simp [kindsOf, kindsOf_length' turns]
-  | .coins bits :: turns, i => by simp [kindsOf, kindsOf_length' turns]
-
-theorem entries_nil' (i : Nat) (turns : List Turn) : entries i turns [] = [] := by
-  cases turns with
-  | nil => rfl
-  | cons t ts => cases t <;> rfl
-
-/-- Flock's slots, active from their first position on, project the entries of the messages at their positions. -/
-theorem projectViews_turns (ys : List Message) (act : List Message → Bool) : ∀ (turns : List Turn) (i start : Nat),
-    (∀ j, start ≤ j → act (ys.take j) = true) → start + turns.length ≤ ys.length →
-    projectViews start ((kindsOf i turns).map fun c => (c, act)) ys =
-      entries i turns ((ys.drop start).take turns.length)
-  | [], i, start, _, _ => by simp [kindsOf, projectViews, entries_nil']
-  | t :: ts, i, start, on, fits => by
-    have lt : start < ys.length := by simp only [List.length_cons] at fits; omega
-    have ih := projectViews_turns ys act ts (i + 1) (start + 1) (fun j le => on j (by omega))
-      (by simp only [List.length_cons] at fits; omega)
-    have split : (ys.drop start).take (ts.length + 1) = ys[start] :: (ys.drop (start + 1)).take ts.length := by
-      rw [List.drop_eq_getElem_cons lt, List.take_succ_cons]
-    rw [List.length_cons, split]
-    cases t with
-    | reply =>
-      simp only [kindsOf, List.map_cons, projectViews, List.zipIdx_cons, List.filterMap_cons, entries] at ih ⊢
-      rw [on start (Nat.le_refl _), ih]
-      simp [List.getElem?_eq_getElem lt]
-    | coins bits =>
-      simp only [kindsOf, List.map_cons, projectViews, List.zipIdx_cons, List.filterMap_cons, entries] at ih ⊢
-      rw [on start (Nat.le_refl _), ih]
-      simp [List.getElem?_eq_getElem lt]
 
 /-- Copies of Flock's slots, each active from `from_` on exactly when its index is below `m`, project the entries of
 the first `m` copies' messages. -/
@@ -204,8 +171,8 @@ theorem projectViews_copies (ys : List Message) (turns : List Turn) (m from_ : N
     obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
     have room : start + turns.length ≤ ys.length := by
       rw [Nat.succ_mul] at long; omega
-    rw [List.finRange_succ, List.flatMap_cons, List.flatMap_map, projectViews_append, List.length_map,
-      kindsOf_length', projectViews_turns ys _ turns 0 start (fun j hj => by simpa using on 0 j (by omega)) room]
+    rw [List.finRange_succ, List.flatMap_cons, List.flatMap_map, projectViews_append, List.length_map, kindsOf_length,
+      projectViews_on ys _ _ start (fun j hj => by simpa using on 0 j (by omega)) (by rwa [kindsOf_length]), kindsOf_length]
     show _ ++ projectViews (start + turns.length)
       ((List.finRange n).flatMap fun i => (kindsOf 0 turns).map fun c => (c, act i.succ)) ys = _
     rw [ih from_ n (fun i => act i.succ) (start + turns.length) (by omega) (by omega)
@@ -219,7 +186,7 @@ theorem ofFn_positions (m : Nat) (l : List Message) (len : l.length = m) :
   apply List.ext_getElem
   · simp
   · intro k h₁ h₂
-    simp [List.getElem?_eq_getElem h₂]
+    simp
 
 /-- Flock's turns reserve one slot each, with the fragment's `active`. -/
 theorem reserves_turns (input : Option (List Message)) (widths : Nat → Nat) (check : List Message → Bool) :
@@ -231,25 +198,20 @@ theorem reserves_turns (input : Option (List Message)) (widths : Nat → Nat) (c
     ⟨_, by
       unfold movesWired
       exact reserves_apply input (reserves_compute input _ _) (reserves_ret input _ _)⟩
-  | .reply :: ts, i, S, w, x, active, k => by
+  | t :: ts, i, S, w, x, active, k => by
     obtain ⟨o, h⟩ := reserves_turns input widths check ts (i + 1) (wired w)
       (Sum.elim x fun _ => (fun xs : List Message => xs[k]?.getD [])) active (k + 1)
     refine ⟨o, ?_⟩
-    unfold movesWired
-    exact reserves_apply input (reserves_reply input _ _ _ _) h
-  | .coins bits :: ts, i, S, w, x, active, k => by
-    obtain ⟨o, h⟩ := reserves_turns input widths check ts (i + 1) (wired w)
-      (Sum.elim x fun _ => (fun xs : List Message => xs[k]?.getD [])) active (k + 1)
-    refine ⟨o, ?_⟩
-    unfold movesWired
-    exact reserves_apply input (reserves_challenge input _ _) h
+    cases t
+    · exact reserves_apply input (reserves_reply input _ _ _ _) h
+    · exact reserves_apply input (reserves_challenge input _ _) h
 
-variable {Wit : Type}
+variable {Wit : Type} (witness : Ask "prover" Wit) (ss : List (Stage Ask "verifier" Wit))
+  (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
+  (check : List Message → Bool) (n : Nat)
 
 /-- The slots of the normalized SPOT over Flock's session, as `project` reads them. -/
-theorem views_spot (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.Stage Ask "verifier" Wit))
-    (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
-    (check : List Message → Bool) (n : Nat) :
+theorem views_spot :
     (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).slots.map view =
       ((stageKinds ss).map fun c => (c, fun _ => true)) ++ (List.finRange n).flatMap fun i =>
         (kindsOf 0 turns).map fun c => (c, leafActive (stageKinds ss).length select n i) := by
@@ -259,34 +221,29 @@ theorem views_spot (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.S
   exact slots_view _ em
 
 /-- The length of a canonical padded transcript: the declaration, the head's messages, and every copy's. -/
-theorem length_spot (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.Stage Ask "verifier" Wit))
-    (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
-    (check : List Message → Bool) (n : Nat) {d : Message} {xs : List Message}
+theorem length_spot {d : Message} {xs : List Message}
     (canonical : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
       (d :: xs) = true) :
     xs.length = (stageKinds ss).length + n * turns.length := by
   have len := length_of_canonical _ (views_spot witness ss select widths turns check n) canonical
-  simp only [List.length_cons, List.length_append, List.length_map, List.length_flatMap, kindsOf_length',
+  simp only [List.length_cons, List.length_append, List.length_map, List.length_flatMap, kindsOf_length,
     List.map_const', List.sum_replicate_nat, List.length_finRange] at len
   omega
 
 /-- **What the normalized SPOT over Flock's session projects**, for any stages, `select` and capacity: of a canonical
-padded transcript `d :: xs` selecting `qs`, the head's messages with their turns, then each requested copy's entries. -/
-theorem project_spot (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.Stage Ask "verifier" Wit))
-    (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
-    (check : List Message → Bool) (n : Nat) {d : Message} {xs : List Message}
+padded transcript `d :: xs`, the head's messages with their turns, then each requested copy's entries. -/
+theorem project_spot {d : Message} {xs : List Message}
     (canonical : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
-      (d :: xs) = true)
-    {qs : List Message} (asked : select (d :: xs.take (stageKinds ss).length) = some qs) (fits : qs.length ≤ n) :
-    (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).project (d :: xs) =
-      (stageKinds ss).zip (xs.take (stageKinds ss).length) ++
-        leafEntries turns (d :: xs) (1 + (stageKinds ss).length) qs.length := by
+      (d :: xs) = true) :
+    ∃ tail, (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).project (d :: xs) =
+        (stageKinds ss).zip (xs.take (stageKinds ss).length) ++ tail ∧
+      ∀ qs, select (d :: xs.take (stageKinds ss).length) = some qs → qs.length ≤ n →
+        tail = leafEntries turns (d :: xs) (1 + (stageKinds ss).length) qs.length := by
   have len := length_spot witness ss select widths turns check n canonical
   rw [project_of_views _ (views_spot witness ss select widths turns check n), projectViews_append, List.length_map,
-    projectViews_on _ _ 1 (by simp only [List.length_cons]; omega)]
-  congr 1
-  refine projectViews_copies _ turns qs.length (1 + (stageKinds ss).length) n _ _ (Nat.le_refl _) fits
-    (fun i j hj => ?_) (by simp only [List.length_cons]; omega)
+    projectViews_on _ _ _ 1 (fun _ _ => rfl) (by simp only [List.length_cons]; omega)]
+  refine ⟨_, rfl, fun qs asked fits => projectViews_copies _ turns qs.length (1 + (stageKinds ss).length) n _ _
+    (Nat.le_refl _) fits (fun i j hj => ?_) (by simp only [List.length_cons]; omega)⟩
   have head : (((d :: xs).take j).take (1 + (stageKinds ss).length)) = d :: xs.take (stageKinds ss).length := by
     rw [List.take_take, Nat.min_eq_left hj, Nat.add_comm, List.take_succ_cons]
   unfold leafActive

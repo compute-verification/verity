@@ -4,9 +4,9 @@ import constructions.Spot.Circuit
 /-!
 # Flock as the base argument of SPOT, for any sequence of stages: the count
 
-The caller for Flock of `headline` (`experimental/constructions/Spot/Circuit.lean`), which leaves it `lost`, the
-runs accepted with no witness extracted: `Leaves` is ONE execution, and `leaf_count` and `spot_flock_count` COUNT `lost`
-by Flock's knowledge count.
+`headline` (`experimental/constructions/Spot/Circuit.lean`) leaves its caller `lost`, the runs accepted with no witness
+extracted: `Leaves` is ONE execution, and `leaf_count` and `lost_count` COUNT `lost` by Flock's knowledge count.
+`Counted` is the conclusion, with `lost` bounded.
 -/
 
 set_option autoImplicit false
@@ -15,6 +15,8 @@ namespace FlockArgument
 
 open Verity Verity.Flock.Argument Verity.Security FlockSoundness FlockSoundness.Model
 open Rounds (Message History)
+open Constructions.Spot (Blocks Design Extracted Strays Unexplained joint slots colliding bad)
+open Constructions.Common (vectors)
 
 /-- **Flock's extractor at one statement**, of exactly `reruns` reruns. -/
 noncomputable def Argued.extractor (I : Argued) (reruns : ℕ) (positive : 1 ≤ reruns) :
@@ -38,7 +40,7 @@ variable {Q B C Blind : Type} {Op' : ℕ → Type} {width : ℕ} {D : CircuitDes
 
 /-- **How a selected block is a Flock statement**: after `cs`, block `b` is proved by the instance at `key cs b` with
 the ports `ports cs b`, and `witness` reads a holding witness of its table as one of the block's statement. -/
-structure Statements (F : Q → Argued) (K : Constructions.Spot.Blocks D B) (commit : Commitment Blind width)
+structure Statements (F : Q → Argued) (K : Blocks D B) (commit : Commitment Blind width)
     (eval : ∀ {n}, Op' n → Bits n → Bool) (C : Type) where
   key : List C → B → Q
   ports : List C → B → Ports D.Gate width
@@ -47,7 +49,7 @@ structure Statements (F : Q → Argued) (K : Constructions.Spot.Blocks D B) (com
   holds : ∀ cs b w a, ((F (key cs b)).table.statement (F (key cs b)).ports).Holds Op.eval w →
     witness cs b w = some a → CircuitStatement.Holds _ eval a
 
-variable {F : Q → Argued} {K : Constructions.Spot.Blocks D B} {commit : Commitment Blind width}
+variable {F : Q → Argued} {K : Blocks D B} {commit : Commitment Blind width}
   {eval : ∀ {n}, Op' n → Bits n → Bool}
 
 open Classical in
@@ -55,7 +57,7 @@ open Classical in
 block's session prover `σ cs b ω`, which may read the challenges and every statement's coins. -/
 noncomputable def Statements.extracted (S : Statements F K commit eval C)
     (σ : List C → B → Argued.Coins F → Rounds.Reply Ask) (reruns : ℕ) (positive : 1 ≤ reruns) :
-    Constructions.Spot.Extracted (Argued.Coins F × Argued.Seed F reruns) K commit eval C where
+    Extracted (Argued.Coins F × Argued.Seed F reruns) K commit eval C where
   ports := S.ports
   witness u b :=
     (((F (S.key u.1 b)).extractor reruns positive (u.2.2 (S.key u.1 b))).extract fun c =>
@@ -70,20 +72,20 @@ noncomputable def Statements.extracted (S : Statements F K commit eval C)
 
 /-- At every selected block of every sequence of challenges, a witness of the instance's table statement that holds
 is read as a witness of the block's statement. -/
-def Statements.Total (S : Statements F K commit eval C) (d : Constructions.Spot.Design C B) (coins : List (List C)) :
+def Statements.Total (S : Statements F K commit eval C) (d : Design C B) (coins : List (List C)) :
     Prop :=
-  ∀ cs ∈ Constructions.Common.vectors coins, ∀ sel, d.selected cs = some sel → ∀ b ∈ sel, ∀ w,
+  ∀ cs ∈ vectors coins, ∀ sel, d.selected cs = some sel → ∀ b ∈ sel, ∀ w,
     ((F (S.key cs b)).table.statement (F (S.key cs b)).ports).Holds Op.eval w → (S.witness cs b w).isSome = true
 
 open Classical in
 /-- **ONE execution: what an accepted run holds.** It selects blocks, and for each, Core's run of Flock at the block's
 instance against its session prover is accepted; that prover reads none of the block's own coins. -/
-structure Leaves (d : Constructions.Spot.Design C B) (S : Statements F K commit eval C) (coins : List (List C))
+structure Leaves (d : Design C B) (S : Statements F K commit eval C) (coins : List (List C))
     (σ : List C → B → Argued.Coins F → Rounds.Reply Ask) {reruns : ℕ}
     (accepted : List C × (Argued.Coins F × Argued.Seed F reruns) → Prop) : Prop where
-  blind : ∀ cs ∈ Constructions.Common.vectors coins, ∀ sel, d.selected cs = some sel → ∀ b ∈ sel, ∀ ω r,
+  blind : ∀ cs ∈ vectors coins, ∀ sel, d.selected cs = some sel → ∀ b ∈ sel, ∀ ω r,
     σ cs b (Function.update ω (S.key cs b) r) = σ cs b ω
-  run : ∀ cs ∈ Constructions.Common.vectors coins, ∀ t, accepted (cs, t) → ∃ sel, d.selected cs = some sel ∧ ∀ b ∈ sel,
+  run : ∀ cs ∈ vectors coins, ∀ t, accepted (cs, t) → ∃ sel, d.selected cs = some sel ∧ ∀ b ∈ sel,
     Accepted (F (S.key cs b)).setting (Argued.run F (σ cs b t.1) t.1 (S.key cs b))
 
 /-- At the block `b` after the challenges `cs`, on the coins and seeds `t`: Flock accepts the block's session
@@ -127,7 +129,7 @@ theorem leaf_count [Fintype Q] (S : Statements F K commit eval C)
       · exact absurd ⟨w, found, ok⟩ none
       · simp [ok]
 
-variable {d : Constructions.Spot.Design C B} {coins : List (List C)}
+variable {d : Design C B} {coins : List (List C)}
 
 open Classical in
 /-- **The runs accepted with no witness extracted: a COUNT.** If `accepted` has `Leaves` and `e cs b` bounds Flock's
@@ -137,11 +139,11 @@ theorem lost_count [Fintype Q] (S : Statements F K commit eval C)
     (accepted : List C × (Argued.Coins F × Argued.Seed F reruns) → Prop)
     (leaves : Leaves d S coins σ accepted) (total : S.Total d coins)
     (e : List C → B → ℝ) (knows : ∀ cs b ω, (F (S.key cs b)).bound reruns (σ cs b ω) ≤ e cs b) :
-    hits (Constructions.Spot.joint coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _)))
+    hits (joint coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _)))
         (fun u => accepted u ∧ (S.extracted σ reruns positive).lost d u) ≤
-      ((Constructions.Common.vectors coins).map fun cs => (((d.selected cs).getD []).map fun b =>
+      ((vectors coins).map fun cs => (((d.selected cs).getD []).map fun b =>
         ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum := by
-  have rows := hits.rows (Constructions.Common.vectors coins) (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
+  have rows := hits.rows (vectors coins) (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
     (fun u => accepted u ∧ (S.extracted σ reruns positive).lost d u)
   refine Nat.le_trans (Nat.le_of_eq rows) (sum_le _ fun cs mem => ?_)
   cases sel : d.selected cs with
@@ -161,36 +163,25 @@ theorem lost_count [Fintype Q] (S : Statements F K commit eval C)
     obtain ⟨b, hb, none⟩ := yes.2 s sel
     exact ⟨b, hb, runs' b hb, none⟩
 
-variable {harmful : (B → Prop) → Prop} {n : ℕ} {table : List C → List (Entry D.Gate width)}
-  {ref : List C → List (List C) → Entry D.Gate width → Option (List Bool)}
-
 open Classical in
-/-- **SPOT over Flock for any stages: the COUNT from `Leaves`.** For any `accepted` with `Leaves` and `e` as in
-`lost_count`, `headline`'s three conclusions hold of Flock's extractor, with `lost` bounded as there. -/
-theorem spot_flock_count [Fintype Q] (coverage : Constructions.Spot.Coverage d K.kid coins harmful n)
-    (refined : Constructions.Spot.Refined d K coins.length) (S : Statements F K commit eval C)
-    (σ : List C → B → Argued.Coins F → Rounds.Reply Ask) (reruns : ℕ) (positive : 1 ≤ reruns)
-    (T : Constructions.Spot.Tables d K (S.extracted σ reruns positive) table coins)
-    (ported : Constructions.Spot.Ported d K (S.extracted σ reruns positive) coins)
-    (few : Constructions.Spot.Few table ((S.extracted σ reruns positive).value d) (trials id) ref coins)
-    (accepted : List C × (Argued.Coins F × Argued.Seed F reruns) → Prop)
-    (leaves : Leaves d S coins σ accepted) (total : S.Total d coins)
-    (e : List C → B → ℝ) (knows : ∀ cs b ω, (F (S.key cs b)).bound reruns (σ cs b ω) ≤ e cs b) :
-    let x := S.extracted σ reruns positive
-    let runs := Constructions.Spot.joint coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
-    let β := hits runs (Constructions.Spot.Strays table (x.value d) ref coins [])
-    let lost := hits runs fun u => accepted u ∧ x.lost d u
-    let twofold := hits runs (x.twofold d table)
-    β * β ≤ (Constructions.Spot.slots table coins []).length *
-        ((Constructions.Spot.slots table coins []).map (Constructions.Spot.colliding (x.value d) (trials id))).sum ∧
-      hits runs (fun u => accepted u ∧ Constructions.Spot.Unexplained d K x table ref coins u.1) ≤ lost + twofold + β ∧
-      (¬harmful (Constructions.Spot.bad table ref coins K eval []) ∨
-        hits runs accepted ≤ n * (trials (id : Argued.Coins F × Argued.Seed F reruns → _)).length +
-          lost + twofold + β) ∧
-      lost ≤ ((Constructions.Common.vectors coins).map fun cs => (((d.selected cs).getD []).map fun b =>
-        ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum :=
-  have sound := Constructions.Spot.headline coverage refined T ported (trials id) few accepted
-  ⟨by rw [Constructions.Spot.Extracted.colliding_pairs]; exact sound.1, sound.2.1, sound.2.2, lost_count S σ reruns positive accepted leaves total e knows⟩
+/-- **What SPOT concludes of an extractor `x`**, as COUNTS over the runs, `β` those that depart from the reference: the
+bound on `β²`; the runs accepted with a selected block unexplained at most `lost + twofold + β`; no harmful incorrect
+block, or the accepted runs at most `m` a trial plus those; `lost` at most `⌊e · |Ω|⌋` a selected block. -/
+def Counted {Ω : Type} [Fintype Ω] (d : Design C B) (x : Extracted Ω K commit eval C)
+    (table : List C → List (Entry D.Gate width))
+    (ref : List C → List (List C) → Entry D.Gate width → Option (List Bool)) (coins : List (List C))
+    (harmful : (B → Prop) → Prop) (m : ℕ) (accepted : List C × Ω → Prop) (e : List C → B → ℝ) : Prop :=
+  let runs := joint coins (trials (id : Ω → Ω))
+  let β := hits runs (Strays table (x.value d) ref coins [])
+  let lost := hits runs fun u => accepted u ∧ x.lost d u
+  let twofold := hits runs (x.twofold d table)
+  β * β ≤ (slots table coins []).length *
+      ((slots table coins []).map (colliding (x.value d) (trials id))).sum ∧
+    hits runs (fun u => accepted u ∧ Unexplained d K x table ref coins u.1) ≤ lost + twofold + β ∧
+    (¬harmful (bad table ref coins K eval []) ∨
+      hits runs accepted ≤ m * (trials (id : Ω → Ω)).length + lost + twofold + β) ∧
+    lost ≤ ((vectors coins).map fun cs => (((d.selected cs).getD []).map fun b =>
+      ⌊e cs b * Fintype.card Ω⌋₊).sum).sum
 
 end Spot
 

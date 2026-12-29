@@ -31,7 +31,7 @@ theorem foldM_rewire (g : Dataflow Op W A C) (f : A → B) (x : B → V) :
     (g.rewire f).foldM perform compute choose x = g.foldM perform compute choose (x ∘ f) := by
   induction g generalizing B with
   | ret refs => rfl
-  | apply op args rest ih | letMany op args rest ih =>
+  | apply _ _ _ ih | letMany _ _ _ ih | loop _ _ _ _ ih =>
     simp only [Dataflow.rewire, Dataflow.foldM, ih]
     congr 1
     funext r
@@ -40,13 +40,6 @@ theorem foldM_rewire (g : Dataflow Op W A C) (f : A → B) (x : B → V) :
     cases i <;> rfl
   | cond b t e rest it ie ih =>
     simp only [Dataflow.rewire, Dataflow.foldM, Dataflow.operations_rewire, it, ie, ih]
-    congr 1
-    funext r
-    congr 1
-    funext i
-    cases i <;> rfl
-  | loop _ _ _ _ ih =>
-    simp only [Dataflow.rewire, Dataflow.foldM, ih]
     congr 1
     funext r
     congr 1
@@ -63,25 +56,7 @@ theorem foldM_plug (g : Dataflow Op W A B) (k : Dataflow Op W (A ⊕ B) C) (x : 
     congr 1
     funext i
     cases i <;> rfl
-  | apply op args rest ih | letMany op args rest ih =>
-    simp only [Dataflow.plug, Dataflow.foldM, ih, foldM_rewire, bind_assoc]
-    congr 1
-    funext r
-    congr 1
-    funext y
-    congr 1
-    funext i
-    cases i <;> rfl
-  | cond b t e rest _ _ ih =>
-    simp only [Dataflow.plug, Dataflow.foldM, ih, foldM_rewire, bind_assoc]
-    congr 1
-    funext r
-    congr 1
-    funext y
-    congr 1
-    funext i
-    cases i <;> rfl
-  | loop _ _ _ _ ih =>
+  | apply _ _ _ ih | letMany _ _ _ ih | cond _ _ _ _ _ _ ih | loop _ _ _ _ ih =>
     simp only [Dataflow.plug, Dataflow.foldM, ih, foldM_rewire, bind_assoc]
     congr 1
     funext r
