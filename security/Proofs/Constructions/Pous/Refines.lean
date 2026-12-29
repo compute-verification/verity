@@ -15,7 +15,7 @@ the attester's signature, so the replies are the attester's own record (`Challen
 Not proved, the converse. The deployed check also asks what the library has no message for: valid parameters and the
 published Merkle root of `C*`'s leaves, a 24-byte salt, the digest table with that root, the session's block count,
 block size, binding to the root and designated id, the LMS signature under a trusted key, the coin tree's openings,
-and a session ended complete. Given those, `verdict_complete` gives the session's half; the setup's half is
+and a session ended complete. Given those, `verdict_accepted_of` gives the session's half; the setup's half is
 `setup_complete`, under the open `AcceptsComplete`.
 -/
 

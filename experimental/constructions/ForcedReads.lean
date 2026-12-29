@@ -67,13 +67,18 @@ particular wires remains open. The count below uses idealized primitives and a d
     the sample, error (1 − (e+1)/R)^t·(1 + R^t/coins) a pass;
   - primitive idealized, the codec: a uniform permutation per key; decode calls answered with data
     are of at most Y pairs in use (`decodable`, `opened`), others by `away`; error (R+1)·(Y+1)·2^-s;
-  - primitive idealized, H: a random function; error R/D + R·P·(2^a + R)/Z a pass;
+  - primitive idealized, H: a random function; error R/D + R·P·(2^a + R)/Z a pass. A separate function fixed before
+    the count answers calls at an earlier pass’s challenge.
   - break returned; bounded by the finder's success κ: the executions on which `findBreak` returns a
     collision of the commitment opened (`findPassBreak` at a pass, `findOpeningBreak` at two openings of a read,
     `same_data_or_collision`), as a `Common.Collision`. Nothing bounds κ yet for a concrete commitment.
     `headline_unbroken` is the count on the other executions, with no κ.
 - `headline_charged` also covers devices that query H at an earlier pass's challenge.
-  The model charges each such query as a load. `charged_answers` identifies the reply.
+  The model charges each such query as a load and uses the current run’s H (`charged_answers`).
+  This theorem takes three hypotheses directly. At every history, the encoded words on the
+  credited and opened pairs are jointly uniform across the memory family (`whole`). For a
+  fixed message history, decoded data on credited pairs agrees across the family (`fixed`).
+  Which writes belong to the writer is independent of the memory (`timed`).
 - `writers_agree` relates decoded data to the data written, assuming the same writer
   in each pass and no rekey before a block is written.
 - COMPLETENESS (`complete`). The honest prover passes for every sequence of challenges
@@ -88,10 +93,10 @@ particular wires remains open. The count below uses idealized primitives and a d
 
 `point`, a COUNT, `headline_rules`' value over every memory: P ≤ 2^64 passes, R ≤ 3·2^20 reads of K-bit
 blocks (96 GiB at K = 2^18 bits), digests and challenges of 256 bits, t = 4096·128 reads sampled, under 2^40
-steps and at most 2^19 pairs in `opens` a pass, e = 767, s = 170: a share at most P·2^-126 of
+steps and at most 2^19 pairs in `opens` a pass, at least R^t possible sample challenges, e = 767, s = 170: a share at most P·2^-126 of
 executions, and κ more. `point_bits`, ONE execution off that share: the bits a pass does not load are at most
-`space` + 3.05% of memory, at an encode of 4.5 s, a pass of 67 ms and a re-key period of 18 s (11% at
-32 s, `codec_32_seconds_bits`); `figure_3_05`, `figure_11` say it in a reader's units, each a value of
+`space` + 3.05% of memory, at an encode of 4.5 s, a pass of 67 ms, a re-key period of 18 s and a quarter of memory
+rewritten every 5 minutes (11% at an encode of 32 s, `codec_32_seconds_bits`; no codec with a 4.5 s encode exists); `figure_3_05`, `figure_11` say it in a reader's units, each a value of
 `point`. The re-key period P is at least E/g, E an encode of all memory at full compute and g the share of compute that
 re-keys (`keys_expire_needs_period`). At g = 1/4, a pass of 67 ms and a quarter of memory rewritten every L, the memory
 encoded again or not yet credited is under 1.35% (E = 10 s, L = 25 minutes), 3.05% (4.5 s, 5 minutes) and 16.5% (0.8 s,

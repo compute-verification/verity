@@ -88,7 +88,9 @@ ingress roots as `net`, only on a family with no break and no two executions in 
 payload a sequence of roots. The first missing hypothesis is `Attester.Observes` for a real attester: a
 deployed row is a bucket's cells, not one tick's bits.
 
-The deployed check refines this one (`security/Proofs/Constructions/Network/Refines.lean`, `refines`),
-and the K it publishes is this one's (`published_K`). The converse fails by the clauses on the
+Where the period is in the rows form, the deployed check refines this one
+(`security/Proofs/Constructions/Network/Refines.lean`, `refines`), and the K it publishes is this one's
+(`published_K`). The rows' commitment is there any function, a parameter: the deployed check computes none, so whose
+collision `HashCollision.between` returns is the caller's to say. The converse fails by the clauses on the
 registrations' format that are not carried: the scan's wiring to the compute audits, its state and
 start, its ok bits, the class circuit. -/

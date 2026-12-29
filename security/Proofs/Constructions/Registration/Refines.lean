@@ -87,6 +87,28 @@ theorem refines_of {log : Log} {x : String × State}
   obtain ⟨⟨-, rfl⟩, -⟩ := (folded_iff.1 ok).imp_left fold_iff.1
   exact refines_iff.2 ok
 
+/-- The library's break at the deployed primitives is a SHA-512 collision among the strings the two logs hash. -/
+theorem collides_of {log log' : Log} {b : _root_.Constructions.Common.HashCollision (deployed A c cited read).hash}
+    (h : _root_.Constructions.Registration.findBreak (deployed A c cited read) log log' = some b) :
+    Collides (hashed c log) (hashed c log') := by
+  obtain ⟨hx, hy⟩ := _root_.Constructions.Registration.findBreak_mem h
+  exact ⟨b.left, b.right, hx, hy, b.differ, hexOf_inj b.same⟩
+
+theorem fold_of_accepted {log : Log} {s : State} (ok : accepted A c log = some s) :
+    fold (deployed A c cited read) log = some (s.head, s) :=
+  (folded_iff.1 (refines_iff.1 ok)).1
+
+/-- **Core's `RegisteredAtSetup` for accepted logs, with the head as setup**, from the library's `registeredAtSetup`. -/
+theorem registeredAtSetup_of_library {W : Type} {Gate : W → Type} {log : W → Log} {s : W → State} {one : W → Prop}
+    {ref : ∀ w, Gate w → Option String} {values : ∀ w, Gate w → Option Core.Registration.Theta}
+    (ok : ∀ w, accepted A c (log w) = some (s w))
+    (clean : ∀ u v, (s u).head = (s v).head → ¬ Collides (hashed c (log u)) (hashed c (log v)))
+    (reads : ∀ w, one w → Security.Registered (s w).view.value? (ref w) (values w)) :
+    Security.RegisteredAtSetup (fun w => (s w).head) (fun w => (s w).view.value?) one ref values :=
+  _root_.Constructions.Registration.registeredAtSetup (R := deployed A c (fun _ _ => true) fun _ => none)
+    (fun s : State => s.view.value?) (fun w => fold_of_accepted (ok w))
+    (fun u v same => Option.eq_none_iff_forall_ne_some.mpr fun b h => clean u v same (collides_of h)) reads
+
 /-! ## What a declaration cites -/
 
 /-- **An accepted execution of the library's graph at the deployed primitives**, against any prover: the first input

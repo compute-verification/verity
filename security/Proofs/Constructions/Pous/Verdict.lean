@@ -12,7 +12,7 @@ list runs `verdict` inside the run check, at the setup's table (`verify_verdict`
 * `verdict_sound`, **unconditional**: an accepted verdict establishes `VerdictRelation`, its checks (`Accepted`) and
   the session the device's, or a break (`SignedByDevice`): the deployed `verdictAccepts` and `verdictSigned`.
   `judge_sound`: the same for `judge`.
-* `verdict_complete`: the deployed `verdict_accepted_of`, a session meeting every check is accepted.
+* Completeness is the deployed `verdict_accepted_of`: a session meeting every check is accepted.
   `verdict_certified`: the certified session's verdict accepts, with no premise.
 * `verify_verdict`: the run check's accept holds the verdict's. `verdict_not_run`: not conversely, at the certified
   session, whose verdict accepts at a store no setup accepts.
@@ -52,20 +52,6 @@ theorem judge_sound {r : Judge.JudgeInputs} (h : Verdict.accepted <$> Judge.judg
   obtain ⟨schemes', hs', hd⟩ := SecurityProofs.judgeSigned r dev h
   obtain rfl : schemes = schemes' := Except.ok.inj (hs.symm.trans hs')
   exact ⟨schemes, hs, ha, hd⟩
-
-/-- **The verdict is complete**: a session meeting every check it makes is accepted. -/
-theorem verdict_complete {schemes : Schemes} {trusted : List ByteArray} {expected : Nat → Option ByteArray}
-    {s : SignedChallengePhase} {c : ChallengePhaseCommitment} {openings : Array CoinOpening} {p : Lms.Params}
-    {m : ByteArray} (hp : schemes.lookup s.scheme = some p) (ht : trusted.contains s.publicKey = true)
-    (hm : s.message = .ok m) (hv : lmsVerify p s.publicKey s.commitment.session m s.signature = .ok true)
-    (hc : (s.commitment == c) = true) (he : s.ended = Flock.SessionCoins.COMPLETE) (hn : s.rounds.size = c.k)
-    (hr : ∀ j (hj : j < s.rounds.size),
-      (∃ o, openings.findRev? (·.j == j) = some o ∧ s.rounds[j].j = j ∧ o.index = s.rounds[j].index ∧
-        verifyCoin c o = true) ∧
-      s.rounds[j].index < c.blocks ∧ expected s.rounds[j].index = some s.rounds[j].digest ∧
-      0 ≤ s.rounds[j].elapsedNs ∧ s.rounds[j].elapsedNs ≤ c.limitNs) :
-    (verdict schemes trusted expected s c openings).accepted = true :=
-  SecurityProofs.verdict_accepted_of hp ht hm hv hc he hn hr
 
 /-- **Every accept of the run check holds an accepted verdict**, at the setup's table. -/
 theorem verify_verdict {p : RunProtocol.Params} {pub : SetupProtocol.Public} {e : RunProtocol.Evidence}

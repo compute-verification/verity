@@ -10,6 +10,8 @@ reads the deployed checks:
   (`refines`, `publishes`, `counted_publishes`). It reads `Verifier`, `Relation` and `Codec`.
 * `Sound`, `Complete`: what that round's accept establishes and when it accepts.
   The list's accept certifies nothing (`certifies_nothing`).
+* `attester_is_run` (`Complete`): the attester the list runs is the device model's, where its reads are answered right and
+  in time.
 * `Counted`, `CountedComplete`, `Composite`: the counted check, beside the network attester's span, and the composite
   `onsite-counted`. They build by name: imported here they pass the limit on memory mappings.
 
