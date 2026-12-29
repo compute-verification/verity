@@ -55,6 +55,8 @@ inductive Kind where
   | hidden | laneRecord
   -- the inner proof's
   | pads | padded | constraints | form | innerProof
+  -- a repetition's
+  | proof | maskedProof
   -- the ring switch's
   | unit | points | claims | claim | switches | switched
   deriving DecidableEq
@@ -98,6 +100,8 @@ inductive Kind where
   | .constraints => Array (String × Zk.Lin)
   | .form => Zk.Lin
   | .innerProof => Zk.InnerProof
+  | .proof => _root_.Flock.Proof
+  | .maskedProof => Zk.ZkProof
   | .unit => Unit
   | .points => Array (List F128)
   | .claims => Array Claim
