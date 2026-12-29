@@ -458,14 +458,6 @@ theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok :
 
 /-! ## The records relation of an accepted run -/
 
-theorem getElem?_flatMap_range {α : Type} (g : ℕ → List α) {H t s : ℕ} (ht : t < H) (hs : s < (g t).length) :
-    ((List.range H).flatMap g)[((List.range t).map fun u => (g u).length).sum + s]? = (g t)[s]? := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_lt ht
-  rw [show t + m + 1 = t + (m + 1) by omega, List.range_add, List.flatMap_append,
-    ← List.length_flatMap, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left, List.range_succ_eq_map]
-  simp only [List.map_cons, List.flatMap_cons, Nat.add_zero]
-  rw [List.getElem?_append_left hs]
-
 theorem handing_eq {T W : ℕ} {syncs : Fin W → NetworkAttester.ClockSync} (zero : ∀ v, (syncs v).delta = 0) :
     ∀ {fs : List NetworkAttester.LogicalFrame} {last : ℕ}, (∀ f ∈ fs, f.index = 0 ∧ f.anchor / T < W ∧ last ≤ f.anchor) →
       fs.Pairwise (·.anchor ≤ ·.anchor) → NetworkAttester.handingFrom T W syncs last fs = fs.map (·.anchor)
@@ -551,11 +543,11 @@ theorem explained {q : NetworkVerifier.Check.Params} {seen : List (Seen q)} (row
   funext σ
   split
   · rename_i hσ
-    have := getElem?_flatMap_range (fun t => (row ℓ t).map fun f => (⟨f, t, 0⟩ : NetworkAttester.LogicalFrame)) (s := σ.1) ht
-      (by simpa using hσ)
-    simp only [List.length_map] at this
-    rw [link, NetworkAttester.payloads, this, List.getElem?_map, List.getElem?_eq_getElem hσ]
-    rfl
+    obtain ⟨m, hm⟩ := Nat.exists_eq_add_of_lt ht
+    simp only [link, NetworkAttester.payloads, F, hm]
+    rw [show t + m + 1 = t + (m + 1) by omega, List.range_add, List.flatMap_append,
+      List.getElem?_append_right (by simp [List.length_flatMap]), List.range_succ_eq_map]
+    simp [List.length_flatMap, List.getElem?_append_left, hσ]
   · exact List.getElem?_eq_none (by omega)
 
 /-- **`Relation` holds of an accepted rows run at some opening, read off its traffic**; at none fixed before (`rows_not_relation`). -/
