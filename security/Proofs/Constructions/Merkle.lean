@@ -1,5 +1,6 @@
 import PousVerifier.Merkle
 import Proofs.Constructions.Binding
+import Proofs.Constructions.Bytes
 import Proofs.Flock.Bytes
 import Proofs.Properties.Pous.TimedAudit
 
@@ -24,10 +25,7 @@ set_option autoImplicit false
 namespace Verity.Constructions.Merkle
 
 open PousVerifier.Merkle Properties.Certifier.Bytes
-
-local instance : LawfulBEq ByteArray where
-  eq_of_beq h := ByteArray.ext (beq_iff_eq.1 h)
-  rfl {a} := by show (a.data == a.data) = true; exact beq_self_eq_true _
+open scoped Verity.Constructions.Bytes
 
 theorem append_inj {a b a' b' : ByteArray} (h : a ++ b = a' ++ b') (hs : a.size = a'.size) : a = a' ∧ b = b' := by
   have h' := congrArg bs h
