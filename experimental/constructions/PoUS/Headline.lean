@@ -86,9 +86,9 @@ private theorem passes_clean (Sch : Scheme Nat) (D : List (Fin n) → Device n q
     rw [broken,Option.or_eq_none_iff] at clean
     exact ⟨by simp [yes.1,clean.1],passes_clean Sch D clock M l (pre ++ [i]) yes.2 clean.2⟩
 
-/-- **The count with no break.** COUNT, as in `headline`: the runs on which every probe passes and the
-    finder `auditCollision` returns nothing. -/
-private theorem clean_count (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ) (g c a e s k : Nat)
+/-- **The headline on the runs with no break.** COUNT, as in `headline`: the runs on which every probe
+    passes and the finder `auditCollision` returns nothing are at most the share, with no κ. -/
+theorem headline_unbroken (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ) (g c a e s k : Nat)
     (limit : ∀ pre i, possibilities (fun _ : Memory n q => True) (fun M => (D pre).got M i) (2^g))
     (code : n*q+1 ≤ 2^c) (addr : n+1 ≤ 2^a) (worlds : List (Memory n q)) (unique : worlds.Nodup)
     (large : 2^(S + n*g + e*c + (a*k + a*k) + s) ≤ worlds.length)
@@ -144,6 +144,6 @@ theorem headline (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ) (g c 
   rw [sum_audits]
   refine Nat.le_trans (Nat.mul_le_mul_left _ (Finder.charge (auditCollision Sch D clock) _ _ (Nat.le_refl _) succeeds)) ?_
   rw [Nat.mul_add]
-  exact Nat.add_le_add_right (clean_count Sch D g c a e s k limit code addr worlds unique large clock) _
+  exact Nat.add_le_add_right (headline_unbroken Sch D g c a e s k limit code addr worlds unique large clock) _
 
 end Constructions.PoUS
