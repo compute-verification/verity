@@ -131,7 +131,7 @@ theorem xor_bytes {x m : ByteArray} (hx : x.size = 64) (hm : m.size = 64) :
     bs ⟨(Array.range 64).map fun i => x.get! i ^^^ m.get! i⟩ =
       List.ofFn fun i : Fin 64 => dig x i ^^^ (bs m).getD i 0 := by
   apply List.ext_getElem
-  · simp [bs]
+  · simp only [bs, Array.toList_map, Array.toList_range, List.length_map, List.length_range, List.length_ofFn]
   intro i h1 h2
   have get : ∀ (a : ByteArray), a.size = 64 → a.get! i = a.data.getD i 0 := fun a ha => by
     rw [FlockSoundness.Discharge.Hm.get!_eq_getD]; simp [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD]
