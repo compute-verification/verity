@@ -100,8 +100,8 @@ theorem formed_row {rows eRows f : Array (Array ℕ)} {side : Formed} (h : formV
     (∀ t < (side.codes[y]!).size, (side.codes[y]!)[t]! = (TileCircuit.code (side.codes[y]!)[t]!).val) ∧
     ∀ t < 32, (side.ep[y]!)[t]! = (TileCircuit.code (side.ep[y]!)[t]!).val ∧
       (TileCircuit.code (side.ep[y]!)[t]!).isNaN = false := by
-  obtain ⟨hc, he, all⟩ := formV1_ok h sizes
-  obtain ⟨s, ρ, α, β, -, hep, hcodes⟩ := all y (by omega)
+  obtain ⟨hc, he, -, all⟩ := formV1_ok h sizes
+  obtain ⟨s, ρ, β, -, hep, hcodes⟩ := all y (by omega)
   have size := (mapM_ok hep).1.trans (lines y (by omega))
   refine ⟨by omega, by rw [(mapM_ok hcodes).1, Array.size_range], size, fun t ht => ?_, fun t ht => ?_⟩
   · refine (codes_of_mapM hcodes (fun a c e => ?_) t ht).1

@@ -12,7 +12,8 @@ public import Proofs.Pouw.PearlPlus.Factors
 * `formV1_ok`: `formV1` forms each row by `s5_stats` and its two maps, which `formRow_quant8` reads.
 * A row's facts: `s5_stats` refuse an empty row (`s5Stats_pos`, its ρ is a root of a quotient by `0`, never finite), a
   chain's rows are whole atoms (`chain_size`), and a chain's word is finite (`chainWordP?_wordQ`).
-* `tileWords`: over a noise whose lines are the check's, a tile entry's `C̃` and `U` are `chainWordP?` and `peelExactP`
+* `encodedRows` identifies both formed rows at the original indices.
+* `tileWords`: a tile entry's `C̃` and `U` are `chainWordP?` and `peelExactP`
   at the H100 on `pc8Sem`'s operands, given the peel factor rows (`PeelARow`, `PeelBRow`).
 * `wordsAreTheSemantics_of`: at -h3's noise (`Noise.lean`) those are the protocol's ticket and useful words.
 * `wordsAreTheSemantics`: with the peel factor rows proved (`peelARow`, `peelBRow`, `Factors.lean`).
@@ -218,10 +219,11 @@ theorem fixedNoise_ok {salt rootB : ByteArray} {k : ℕ} {wn : Words.FixedNoise}
 
 /-- After `j` rows, `formV1`'s output holds each row's codes and `E′` as `s5_stats` and the forming's two maps give them. -/
 def FormRow (rows eRows f : Array (Array ℕ)) (j : ℕ) (o : Words.Formed) : Prop :=
-  o.codes.size = j ∧ o.ep.size = j ∧ ∀ y < j, ∃ s ρw αw βw : ℕ, Words.s5Stats rows[y]! = .ok (s, ρw, αw, βw) ∧
+  o.codes.size = j ∧ o.ep.size = j ∧ o.alpha.size = j ∧
+  ∀ y < j, ∃ s ρw βw : ℕ, Words.s5Stats rows[y]! = .ok (s, ρw, o.alpha[y]!, βw) ∧
     (eRows[y]!).mapM (fun c => do Words.toFp8 (Evaluate.Fp32.f32MulV2 βw (← Words.ofFp8 c))) = .ok o.ep[y]! ∧
     (Array.range rows[y]!.size).mapM (fun t => do
-      Words.toFp8 (← Words.finite (Words.atom (Evaluate.Fp32.f32MulV2 αw (rows[y]!)[t]!) (o.ep[y]!).toList
+      Words.toFp8 (← Words.finite (Words.atom (Evaluate.Fp32.f32MulV2 o.alpha[y]! (rows[y]!)[t]!) (o.ep[y]!).toList
         (f[t]!).toList))) = .ok o.codes[y]!
 
 /-- **A side's forming**: where `formV1` is a value on rows and noise lines of one count, its codes and `E′` have a row
@@ -233,7 +235,7 @@ theorem formV1_ok {rows eRows f : Array (Array ℕ)} {out : Words.Formed} (h : W
   obtain rfl := pure_ok h
   rw [← Array.forIn_toList] at hfor
   have := StatsSim.forIn_inv (FormRow rows eRows f) _ 0
-    (by exact ⟨rfl, rfl, fun y hy => absurd hy (Nat.not_lt_zero _)⟩) (fun j hj o r ho hr => by
+    (by exact ⟨rfl, rfl, rfl, fun y hy => absurd hy (Nat.not_lt_zero _)⟩) (fun j hj o r ho hr => by
       simp only [Nat.zero_add] at ho ⊢
       have hj' : j < min rows.size eRows.size := by simpa using hj
       have hjr : j < rows.size := by omega
@@ -246,24 +248,31 @@ theorem formV1_ok {rows eRows f : Array (Array ℕ)} {out : Words.Formed} (h : W
       obtain ⟨codes, hcodes, hr⟩ := bind_ok hr
       obtain rfl := pure_ok hr
       refine ⟨_, rfl, ?_⟩
-      obtain ⟨hc, he, hall⟩ := ho
-      refine ⟨by simp only [Array.size_push, hc], by simp only [Array.size_push, he], fun y hy => ?_⟩
+      obtain ⟨hc, he, hal, hall⟩ := ho
+      refine ⟨by simp only [Array.size_push, hc], by simp only [Array.size_push, he], by simp only [Array.size_push, hal], fun y hy => ?_⟩
       by_cases hyj : y < j
-      · obtain ⟨s', ρ', α', β', h1, h2, h3⟩ := hall y hyj
-        refine ⟨s', ρ', α', β', h1, ?_, ?_⟩
+      · obtain ⟨s', ρ', β', h1, h2, h3⟩ := hall y hyj
+        refine ⟨s', ρ', β', ?_, ?_, ?_⟩
+        · dsimp only
+          rw [push_get!_lt (show y < o.alpha.size by omega)]
+          exact h1
         · dsimp only
           rw [push_get!_lt (show y < o.ep.size by omega)]
           exact h2
         · dsimp only
-          rw [push_get!_lt (show y < o.ep.size by omega), push_get!_lt (show y < o.codes.size by omega)]
+          rw [push_get!_lt (show y < o.alpha.size by omega), push_get!_lt (show y < o.ep.size by omega),
+            push_get!_lt (show y < o.codes.size by omega)]
           exact h3
       · obtain rfl : y = j := by omega
-        refine ⟨s0, rho, alpha, beta, hs, ?_, ?_⟩
+        refine ⟨s0, rho, beta, ?_, ?_, ?_⟩
+        · dsimp only
+          rw [push_get!_eq hal]
+          exact hs
         · dsimp only
           rw [push_get!_eq he]
           exact hep
         · dsimp only
-          rw [push_get!_eq he, push_get!_eq hc]
+          rw [push_get!_eq hal, push_get!_eq he, push_get!_eq hc]
           exact hcodes) hfor
   simpa only [Nat.zero_add, Array.length_toList, Array.size_zip, hre, Nat.min_self] using this
 
@@ -287,35 +296,35 @@ theorem peelExactP_of {p : Pipeline} {G m n k : ℕ} {Aq : Matrix (Fin m) (Fin k
   have h3 := ofFn_mapM_id (b := fun q => List.ofFn (g q)) fun q => ofFn_mapM_id (b := g q) (hg q)
   simp only [peelExactP, hc, h1, h2, h3, hpa, hpb, hu, Option.bind_eq_bind, Option.bind_some]
 
-open Matrix in
-/-- **A tile entry's words**: over a noise `z` whose lines and bases are the check's (`hEA`, `hEB`, `hFA`, `hFB`), at a
-tile whose rows' words are below `2^32`, where the check's fixed noise, operands and checked words are values, entry
-`(x, y)` on rows that are `Row8OK` has `C̃` the H100 chain of `pc8Sem`'s operands and `U` their `peelExactP` at the H100,
-given the peel factor rows. -/
-theorem tileWords (hA : PeelARow) (hB : PeelBRow) {m n k u : ℕ} {act wt : Codes} {z : Noise m n k Params.pi.r}
-    {salt rootB : ByteArray} {wn : Words.FixedNoise} {rows cols : List ℕ} {ops : Words.Ops} {ch : Words.Checked}
+/-- Recover the rows once for the arithmetic, the inert-work replay and the cap.
+The width is available even before we know the depth is a multiple of eight. -/
+theorem encodedRows {m n k u : ℕ} {act wt : Codes} {challenge root : List ℕ}
+    {salt rootB : ByteArray} {wn : Words.FixedNoise} {rows cols : List ℕ} {ops : Words.Ops}
+    (hc : bytesNat salt = challenge) (hr : bytesNat rootB = root)
     (hkK : k ≤ 2 ^ 16) (hact : ∀ i ∈ rows, ∀ l < k, act i l < 2 ^ 32) (hwt : ∀ j ∈ cols, ∀ l < k, wt j l < 2 ^ 32)
-    (hFA : ∀ l (hl : l < k) (t : Fin Params.pi.r), (wn.fa[l]!)[t.val]! = (z.FA ⟨l, hl⟩ t).val)
-    (hFB : ∀ l (hl : l < k) (t : Fin Params.pi.r), (wn.fb[l]!)[t.val]! = (z.FB ⟨l, hl⟩ t).val)
-    (hEA : ∀ i (hi : i < m) (e : Array ℕ),
-      Words.sampleLine (Words.lineKey (Words.rowSeed salt rootB u i (rowBytesOf act k i))) 0 0 0 Words.NORM_E = .ok e →
-        e.size = 32 ∧ ∀ t : Fin Params.pi.r, e[t.val]! = (z.EA ⟨i, hi⟩ t).val)
-    (hEB : ∀ j (hj : j < n) (e : Array ℕ), Words.sampleLine (Words.lineKey wn.seedB) 1 0 j Words.NORM_E = .ok e →
-        e.size = 32 ∧ ∀ t : Fin Params.pi.r, e[t.val]! = (z.EB ⟨j, hj⟩ t).val)
     (hwn : Words.fixedNoise salt rootB k = .ok wn)
     (henc : Words.encode salt rootB wn u k rows (rows.map (rowBytesOf act k)) cols (cols.map (rowBytesOf wt k)) = .ok ops)
-    (hch : Words.checked ops = .ok ch)
-    {x y : ℕ} (hx : x < rows.length) (hi : rows[x]! < m) (hRA : WholeCircuit.Row8OK coreOps k (act rows[x]!))
-    (hy : y < cols.length) (hj : cols[y]! < n) (hRB : WholeCircuit.Row8OK coreOps k (wt cols[y]!)) :
-    chainWordP? hopperE4m3K32 4 (rowAtoms (WholeCircuit.quant8A coreOps hopperE4m3K32 z act ⟨rows[x]!, hi⟩)
-        (WholeCircuit.quant8B coreOps hopperE4m3K32 z wt ⟨cols[y]!, hj⟩)) = some ((ch.c[x]!)[y]!) ∧
-      peelExactP hopperE4m3K32 4 (WholeCircuit.quant8A coreOps hopperE4m3K32 z act)
-        (WholeCircuit.quant8B coreOps hopperE4m3K32 z wt) (WholeCircuit.basis8 z.FA) (WholeCircuit.basis8 z.FB)
-        (fun i => WholeCircuit.be8 (WholeCircuit.betaQ8 coreOps k (act i)) (z.EA i))
-        (fun j => WholeCircuit.be8 (WholeCircuit.betaQ8 coreOps k (wt j)) (z.EB j)) ⟨rows[x]!, hi⟩ ⟨cols[y]!, hj⟩ =
-        some ((ch.u[x]!)[y]!) := by
-  have hadd := fp32AddIsTheSpec
-  obtain ⟨hfR, -, hfbC, hcolF, hgram⟩ := fixedNoise_ok hwn
+    {x y : ℕ} (i : Fin m) (j : Fin n) (hx : x < rows.length) (hxi : rows[x]! = i.val)
+    (hy : y < cols.length) (hyj : cols[y]! = j.val) :
+    let z := NoiseSha512.unitNoise challenge root ⟨m, n, k⟩ u act
+    (ops.a.codes[x]!).size = k ∧ (ops.b.codes[y]!).size = k ∧
+    (ops.a.codes.size = rows.length ∧ ops.b.codes.size = cols.length ∧
+    ops.a.ep.size = rows.length ∧ ops.b.ep.size = cols.length ∧
+    Words.peelA wn ops.a = .ok ops.pa ∧ Words.peelB wn ops.b = .ok ops.pb) ∧
+    (8 ∣ k → WholeCircuit.Row8OK coreOps k (act i) → WholeCircuit.Row8OK coreOps k (wt j) →
+      (∀ t : Fin k, (ops.a.codes[x]!)[t.val]! = (WholeCircuit.quant8A coreOps hopperE4m3K32 z act i t).val) ∧
+      (∀ t : Fin k, (ops.b.codes[y]!)[t.val]! = (WholeCircuit.quant8B coreOps hopperE4m3K32 z wt j t).val) ∧
+      ops.a.alpha[x]! = alpha8 coreOps (encRow k (WholeCircuit.rowQ k (act i))) k ∧
+      ops.b.alpha[y]! = alpha8 coreOps (encRow k (WholeCircuit.rowQ k (wt j))) k ∧
+      (ops.a.ep[x]!).size = 32 ∧ (ops.b.ep[y]!).size = 32 ∧
+      (∀ q : Fin Params.pi.r, (ops.a.ep[x]!)[q.val]! = (lineCodes (WholeCircuit.betaQ8 coreOps k (act i)) (z.EA i) q).val) ∧
+      (∀ q : Fin Params.pi.r, (ops.b.ep[y]!)[q.val]! = (lineCodes (WholeCircuit.betaQ8 coreOps k (wt j)) (z.EB j) q).val) ∧
+      (∀ l (hl : l < k) (q : Fin 32), (wn.fa[l]!)[q.val]! = (z.FA ⟨l, hl⟩ q).val) ∧
+      (∀ l (hl : l < k) (q : Fin 32), (wn.fb[l]!)[q.val]! = (z.FB ⟨l, hl⟩ q).val)) := by
+  intro z
+  obtain ⟨hseed, -, -, hF⟩ := fixedNoiseIsTheSpec salt rootB _ wn hwn
+  have hsd : bytesNat wn.seedB = NoiseSha512.seedB challenge root := by rw [hseed, hc, hr]
+  obtain ⟨hfR, -⟩ := fixedNoise_ok hwn
   unfold Words.encode at henc
   obtain ⟨ea, hea, henc⟩ := bind_ok henc
   obtain ⟨va, hva, henc⟩ := bind_ok henc
@@ -327,50 +336,91 @@ theorem tileWords (hA : PeelARow) (hB : PeelBRow) {m n k u : ℕ} {act wt : Code
   obtain ⟨pas, hpas, henc⟩ := bind_ok henc
   obtain ⟨pbs, hpbs, henc⟩ := bind_ok henc
   obtain rfl := pure_ok henc
+  try dsimp only
+  have hmx : i.val ∈ rows := by rw [← hxi]; exact get!_mem hx
+  have hmy : j.val ∈ cols := by rw [← hyj]; exact get!_mem hy
+  obtain ⟨hvaS, hvaA⟩ := mapM_ok hva
+  obtain ⟨heaS, heaA⟩ := mapM_ok hea
+  obtain ⟨hvbS, hvbA⟩ := mapM_ok hvb
+  obtain ⟨hebS, hebA⟩ := mapM_ok heb
+  simp only [List.size_toArray, List.length_zip, List.length_map, Nat.min_self] at hvaS heaS hvbS hebS
+  obtain ⟨haC, haE, -, haR⟩ := formV1_ok ha (by rw [hvaS, heaS])
+  obtain ⟨hbC, hbE, -, hbR⟩ := formV1_ok hb (by rw [hvbS, hebS])
+  obtain ⟨s, ρw, βw, hs, hep, hcodes⟩ := haR x (by omega)
+  obtain ⟨s', ρw', βw', hs', hep', hcodes'⟩ := hbR y (by omega)
+  have hvx := hvaA x (by simpa using hx)
+  rw [List.getElem!_toArray, lmap_get! hx, hxi] at hvx
+  obtain ⟨hvxS, hvxW⟩ := parseRow_ok (hact _ hmx) hvx
+  have hvy := hvbA y (by simpa using hy)
+  rw [List.getElem!_toArray, lmap_get! hy, hyj] at hvy
+  obtain ⟨hvyS, hvyW⟩ := parseRow_ok (hwt _ hmy) hvy
+  have hkx : (a.codes[x]!).size = k := by rw [(mapM_ok hcodes).1, Array.size_range, hvxS]
+  have hky : (b.codes[y]!).size = k := by rw [(mapM_ok hcodes').1, Array.size_range, hvyS]
+  refine ⟨hkx, hky, ⟨haC.trans hvaS, hbC.trans hvbS, haE.trans hvaS, hbE.trans hvbS, hpas, hpbs⟩,
+    fun hk8 hRA hRB => ?_⟩
+  have hex := heaA x (by simpa using hx)
+  rw [zipL_get! hx] at hex
+  try dsimp only at hex
+  rw [hxi] at hex
+  obtain ⟨heS, heA⟩ := lineIsTheSpec _ 0 0 0 Words.NORM_E 256 _ (by norm_num) (by norm_num)
+    (Or.inl ⟨rfl, rfl⟩) hex
+  have hey := hebA y (by simpa using hy)
+  rw [List.getElem!_toArray, hyj] at hey
+  obtain ⟨heS', heA'⟩ := lineIsTheSpec _ 1 0 j.val Words.NORM_E 256 _ (by norm_num) (by norm_num)
+    (Or.inl ⟨rfl, rfl⟩) hey
+  have hk0 : 0 < k := by have := s5Stats_pos hs; omega
+  have hk27 : k ≤ 2 ^ 27 := le_trans hkK (by norm_num)
+  have hFA (l : ℕ) (hl : l < k) (q : Fin 32) : (wn.fa[l]!)[q.val]! = (z.FA ⟨l, hl⟩ q).val := by
+    rw [(hF l hl q).1, hsd]; rfl
+  have hFB (l : ℕ) (hl : l < k) (q : Fin 32) : (wn.fb[l]!)[q.val]! = (z.FB ⟨l, hl⟩ q).val := by
+    rw [(hF l hl q).2, hsd]; rfl
+  obtain ⟨aScale, aSize, aLine, -, hcodA⟩ := formRow_quant8 (E := z.EA i) (F := z.FA) hk0 hk8 hk27 hvxS hvxW (hact _ hmx) hRA heS
+    (fun t => by rw [heA t, (seedsAreTheSpec).2.2, hc, hr, bytesNat_rowBytesOf]; rfl)
+    (fun t => (hfR t.val t.isLt).1) (fun t => hFA t.val t.isLt) hs hep hcodes
+  obtain ⟨bScale, bSize, bLine, -, hcodB⟩ := formRow_quant8 (E := z.EB j) (F := z.FB) hk0 hk8 hk27 hvyS hvyW (hwt _ hmy) hRB heS'
+    (fun t => by rw [heA' t, hsd]; rfl)
+    (fun t => (hfR t.val t.isLt).2) (fun t => hFB t.val t.isLt) hs' hep' hcodes'
+  exact ⟨hcodA, hcodB, aScale, bScale, aSize, bSize, aLine, bLine, hFA, hFB⟩
+
+open Matrix in
+/-- An accepted pair of rows determines both scales and both exact H100 words. -/
+theorem tileWords (hA : PeelARow) (hB : PeelBRow) {m n k u : ℕ} {act wt : Codes} {challenge root : List ℕ}
+    {salt rootB : ByteArray} {wn : Words.FixedNoise} {rows cols : List ℕ} {ops : Words.Ops} {ch : Words.Checked}
+    (hc : bytesNat salt = challenge) (hr : bytesNat rootB = root)
+    (hkK : k ≤ 2 ^ 16) (hact : ∀ i ∈ rows, ∀ l < k, act i l < 2 ^ 32) (hwt : ∀ j ∈ cols, ∀ l < k, wt j l < 2 ^ 32)
+    (hwn : Words.fixedNoise salt rootB k = .ok wn)
+    (henc : Words.encode salt rootB wn u k rows (rows.map (rowBytesOf act k)) cols (cols.map (rowBytesOf wt k)) = .ok ops)
+    (hch : Words.checked ops = .ok ch)
+    {x y : ℕ} (hx : x < rows.length) (hi : rows[x]! < m) (hRA : WholeCircuit.Row8OK coreOps k (act rows[x]!))
+    (hy : y < cols.length) (hj : cols[y]! < n) (hRB : WholeCircuit.Row8OK coreOps k (wt cols[y]!)) :
+    let z := NoiseSha512.unitNoise challenge root ⟨m, n, k⟩ u act
+    32 ∣ k ∧
+    ops.a.alpha[x]! = alpha8 coreOps (encRow k (WholeCircuit.rowQ k (act rows[x]!))) k ∧
+    ops.b.alpha[y]! = alpha8 coreOps (encRow k (WholeCircuit.rowQ k (wt cols[y]!))) k ∧
+    chainWordP? hopperE4m3K32 4 (rowAtoms (WholeCircuit.quant8A coreOps hopperE4m3K32 z act ⟨rows[x]!, hi⟩)
+        (WholeCircuit.quant8B coreOps hopperE4m3K32 z wt ⟨cols[y]!, hj⟩)) = some ((ch.c[x]!)[y]!) ∧
+      peelExactP hopperE4m3K32 4 (WholeCircuit.quant8A coreOps hopperE4m3K32 z act)
+        (WholeCircuit.quant8B coreOps hopperE4m3K32 z wt) (WholeCircuit.basis8 z.FA) (WholeCircuit.basis8 z.FB)
+        (fun i => WholeCircuit.be8 (WholeCircuit.betaQ8 coreOps k (act i)) (z.EA i))
+        (fun j => WholeCircuit.be8 (WholeCircuit.betaQ8 coreOps k (wt j)) (z.EB j)) ⟨rows[x]!, hi⟩ ⟨cols[y]!, hj⟩ =
+        some ((ch.u[x]!)[y]!) := by
+  intro z
+  have hadd := fp32AddIsTheSpec
+  obtain ⟨-, -, hfbC, hcolF, hgram⟩ := fixedNoise_ok hwn
+  obtain ⟨hkx, hky, ⟨haC, hbC, haE, hbE, hpas, hpbs⟩, formed⟩ :=
+    encodedRows hc hr hkK hact hwt hwn henc (⟨rows[x]!, hi⟩ : Fin m) (⟨cols[y]!, hj⟩ : Fin n) hx rfl hy rfl
   unfold Words.checked at hch
   try dsimp only at hch
   obtain ⟨c, hc, hch⟩ := bind_ok hch
   obtain ⟨uu, hu, hch⟩ := bind_ok hch
   obtain rfl := pure_ok hch
   try dsimp only
-  -- the operands' rows, noise lines and forming
-  obtain ⟨hvaS, hvaA⟩ := mapM_ok hva
-  obtain ⟨heaS, heaA⟩ := mapM_ok hea
-  obtain ⟨hvbS, hvbA⟩ := mapM_ok hvb
-  obtain ⟨hebS, hebA⟩ := mapM_ok heb
-  simp only [List.size_toArray, List.length_zip, List.length_map, Nat.min_self] at hvaS heaS hvbS hebS
-  obtain ⟨haC, haE, haR⟩ := formV1_ok ha (by rw [hvaS, heaS])
-  obtain ⟨hbC, hbE, hbR⟩ := formV1_ok hb (by rw [hvbS, hebS])
-  obtain ⟨s, ρw, αw, βw, hs, hep, hcodes⟩ := haR x (by omega)
-  obtain ⟨s', ρw', αw', βw', hs', hep', hcodes'⟩ := hbR y (by omega)
-  have hvx := hvaA x (by simpa using hx)
-  rw [List.getElem!_toArray, lmap_get! hx] at hvx
-  obtain ⟨hvxS, hvxW⟩ := parseRow_ok (hact _ (get!_mem hx)) hvx
-  have hvy := hvbA y (by simpa using hy)
-  rw [List.getElem!_toArray, lmap_get! hy] at hvy
-  obtain ⟨hvyS, hvyW⟩ := parseRow_ok (hwt _ (get!_mem hy)) hvy
-  have hex := heaA x (by simpa using hx)
-  rw [zipL_get! hx] at hex
-  try dsimp only at hex
-  obtain ⟨heS, heA⟩ := hEA rows[x]! hi ea[x]! hex
-  have hey := hebA y (by simpa using hy)
-  rw [List.getElem!_toArray] at hey
-  obtain ⟨heS', heA'⟩ := hEB cols[y]! hj eb[y]! hey
-  -- the depth: the chain multiplies whole atoms, and `s5_stats` refuse an empty row
   obtain ⟨hcS, hcA⟩ := mapM_ok hc
   obtain ⟨-, hcxA⟩ := mapM_ok (hcA x (by omega))
   have hcxy := hcxA y (by omega)
-  have hkx : (a.codes[x]!).size = k := by rw [(mapM_ok hcodes).1, Array.size_range, hvxS]
-  have hky : (b.codes[y]!).size = k := by rw [(mapM_ok hcodes').1, Array.size_range, hvyS]
   have hk32 : k % 32 = 0 := by have := (chain_size hcxy).2; omega
-  have hk0 : 0 < k := by have := s5Stats_pos hs; omega
-  have hk8 : 8 ∣ k := Nat.dvd_of_mod_eq_zero (by omega)
-  have hk27 : k ≤ 2 ^ 27 := le_trans hkK (by norm_num)
-  obtain ⟨hepS, hepA, -, hcodA⟩ := formRow_quant8 (E := z.EA ⟨rows[x]!, hi⟩) (F := z.FA) hk0 hk8 hk27 hvxS hvxW
-    (hact _ (get!_mem hx)) hRA heS heA (fun t => (hfR t.val t.isLt).1) (fun t q => hFA t.val t.isLt q) hs hep hcodes
-  obtain ⟨hepS', hepA', -, hcodB⟩ := formRow_quant8 (E := z.EB ⟨cols[y]!, hj⟩) (F := z.FB) hk0 hk8 hk27 hvyS hvyW
-    (hwt _ (get!_mem hy)) hRB heS' heA' (fun t => (hfR t.val t.isLt).2) (fun t q => hFB t.val t.isLt q) hs' hep'
-    hcodes'
+  obtain ⟨hcodA, hcodB, aScale, bScale, hepS, hepS', hepA, hepA', hFA, hFB⟩ :=
+    formed (Nat.dvd_of_mod_eq_zero (by omega)) hRA hRB
   -- the chains
   have hC : chainWordP? hopperE4m3K32 4 (rowAtoms (WholeCircuit.quant8A coreOps hopperE4m3K32 z act ⟨rows[x]!, hi⟩)
       (WholeCircuit.quant8B coreOps hopperE4m3K32 z wt ⟨cols[y]!, hj⟩)) = some ((c[x]!)[y]!) :=
@@ -382,10 +432,10 @@ theorem tileWords (hA : PeelARow) (hB : PeelBRow) {m n k u : ℕ} {act wt : Code
     exact chain_ok hadd hp2 hq1 (fun t ht => (hp3 t ht).2.trans (hFB t ht p))
       (fun t ht => (hq3 t ht).1.trans (hFA t ht q)) (hgram p.val p.isLt q.val q.isLt)
   -- the peel factor rows
-  obtain ⟨-, hpaxS, af, hafC, hpaR⟩ := hA wn a pas x
+  obtain ⟨-, hpaxS, af, hafC, hpaR⟩ := hA wn ops.a ops.pa x
     (lineCodes (WholeCircuit.betaQ8 coreOps k (act rows[x]!)) (z.EA ⟨rows[x]!, hi⟩)) hpas (haC.trans haE.symm)
     (by omega) hfbC hepS hepA (WholeCircuit.lineCodes_notNaN _ _)
-  obtain ⟨hpbS, hpbyS, bf, hbfC, hpbR⟩ := hB wn b pbs y
+  obtain ⟨hpbS, hpbyS, bf, hbfC, hpbR⟩ := hB wn ops.b ops.pb y
     (lineCodes (WholeCircuit.betaQ8 coreOps k (wt cols[y]!)) (z.EB ⟨cols[y]!, hj⟩)) (fun p q => (wn.gram[p.val]!)[q.val]!)
     hpbs (hbC.trans hbE.symm) (by omega) hepS' hepA' (WholeCircuit.lineCodes_notNaN _ _)
     (fun p q => ⟨rfl, WholeCircuit.chainWordP?_lt (hGq p q), chainWordP?_wordQ (hGq p q)⟩)
@@ -403,9 +453,9 @@ theorem tileWords (hA : PeelARow) (hB : PeelBRow) {m n k u : ℕ} {act wt : Code
   rw [range_get! (show x < c.size by omega)] at hux
   obtain ⟨-, huxA⟩ := mapM_ok hux
   have huxy := huxA y (by rw [Array.size_range]; omega)
-  rw [range_get! (show y < pbs.size by omega)] at huxy
+  rw [range_get! (show y < ops.pb.size by omega)] at huxy
   have hU := peel_uWord (WholeCircuit.chainWordP?_lt hC) (by omega) (by omega) huxy
-  exact ⟨hC, peelExactP_of hC hAFq hBFq hGq hpaR hpbR hU⟩
+  exact ⟨Nat.dvd_of_mod_eq_zero hk32, aScale, bScale, hC, peelExactP_of hC hAFq hBFq hGq hpaR hpbR hU⟩
 
 end SemSim
 
@@ -419,23 +469,8 @@ theorem wordsAreTheSemantics_of (hA : PeelARow) (hB : PeelBRow) : WordsAreTheSem
   have him := hrows _ (get!_mem hx)
   have hjn := hcols _ (get!_mem hy)
   have hWy := hW _ (get!_mem hy)
-  obtain ⟨hseed, -, -, hF⟩ := fixedNoiseIsTheSpec salt rootB _ wn hwn
-  have hsd : bytesNat wn.seedB = NoiseSha512.seedB (saltOf s) (rootOf (U.layout.fixedId u)) := by
-    rw [hseed, hsalt, hroot]
-  obtain ⟨hC, hP⟩ := tileWords (z := (semH3 saltOf rootOf : PearlCSem Q R S).noise H s U u act)
-    (wt := U.fixed (U.layout.fixedId u)) hA hB hk hact hwt
-    (fun l hl t => by rw [(hF l hl t).1, hsd]; rfl) (fun l hl t => by rw [(hF l hl t).2, hsd]; rfl)
-    (fun i hi e he => by
-      obtain ⟨h1, h2⟩ := lineIsTheSpec _ 0 0 0 Words.NORM_E 256 e (by norm_num) (by norm_num) (Or.inl ⟨rfl, rfl⟩) he
-      refine ⟨h1, fun t => ?_⟩
-      rw [h2 t, (seedsAreTheSpec).2.2, hsalt, hroot, bytesNat_rowBytesOf]
-      rfl)
-    (fun j hj e he => by
-      obtain ⟨h1, h2⟩ := lineIsTheSpec _ 1 0 j Words.NORM_E 256 e (by norm_num) (by norm_num) (Or.inl ⟨rfl, rfl⟩) he
-      refine ⟨h1, fun t => ?_⟩
-      rw [h2 t, hsd]
-      rfl)
-    hwn henc hch hx him
+  obtain ⟨-, -, -, hC, hP⟩ := tileWords (m := (U.layout.shape u).m) (n := (U.layout.shape u).n)
+    (wt := U.fixed (U.layout.fixedId u)) hA hB hsalt hroot hk hact hwt hwn henc hch hx him
     (WholeCircuit.row8OK_of_floor CoreOps.pc8OpsAgree_coreOps hopperE4m3K32
       (semH3 saltOf rootOf : PearlCSem Q R S).noise him hR.1 (hR.2 him).2)
     hy hjn

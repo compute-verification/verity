@@ -86,6 +86,8 @@
   "Proofs.Properties.Pouw.PearlPlus.Verdict",
   "Proofs.Constructions.PearlPlus.Matmul",
   "Proofs.Constructions.PearlPlus.MatmulChecks",
+  "Proofs.Constructions.PearlPlus.MatmulTransfer",
+  "Proofs.Constructions.PearlPlus.MatmulVerifier",
   "Proofs.Pouw.PearlPlus.Numerics",
   "Proofs.Pouw.PearlPlus.Assembly",
   "Proofs.Pouw.PearlPlus.Sample",

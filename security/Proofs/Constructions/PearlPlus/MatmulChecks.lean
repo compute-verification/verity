@@ -1,4 +1,4 @@
-import Proofs.Constructions.PearlPlus.Matmul
+import Proofs.Constructions.PearlPlus.MatmulVerifier
 import Definitions.Pouw.PearlC.Sm120
 import constructions.Common.Response
 
@@ -21,7 +21,7 @@ namespace INT
 
 end INT
 
-private def hopper : FP8.GroupSum := ⟨hopperE4m3K32, by decide⟩
+open FP8 (hopper)
 private def ada : FP8.GroupSum := ⟨adaE4m3K32, by decide⟩
 private def blackwell : FP8.GroupSum := ⟨sm120E4m3, by decide⟩
 
@@ -65,6 +65,30 @@ open PouwVerifier.PearlPlus.Words in
 #guard
   let (Y,C,U) := FP4.noisyMatmul yOf Z4 X (flip X)
   (U 0 0, Y 0 0, C 0 0) == (some 1288839168, some 0x4274, some 1292894208)
+
+-- Recompute a non-square tile with reversed columns and a repeated row.
+-- Check both word arrays against the full product, then the little-endian BF16
+-- values [[384,127.5], [193,64.5], [384,127.5]].
+open Pouw.PearlPlus.Bridge PouwVerifier.PearlPlus Verity.Constructions.PearlPlus in
+#guard
+  let check : Except String Bool := do
+    let challenge := ByteArray.mk ((Array.range 32).map Nat.toUInt8)
+    let root := ByteArray.mk (Array.replicate 32 1)
+    let k := 128
+    let A : Codes := fun i _ => if i == 0 then 0x3f800000 else 0x40000000
+    let B : Codes := fun j _ => if j == 0 then 0x3f000000 else 0x3fc00000
+    let noise ← Words.fixedNoise challenge root k
+    let run (rows cols : List Nat) := Prove.product challenge root noise 0 k
+      rows (rows.map (rowBytesOf A k)) cols (cols.map (rowBytesOf B k))
+    let full ← run [0, 1] [0, 1]
+    let rows := [1, 0, 1]
+    let cols := [1, 0]
+    let part ← run rows cols
+    let cut := Prove.Product.tile full rows cols
+    let y ← Prove.Product.y part rows.length
+    return cut.c == part.2.c && cut.u == part.2.u &&
+      y.data == #[192, 67, 255, 66, 65, 67, 129, 66, 192, 67, 255, 66]
+  check.toOption == some true
 
 -- Neither missing word can silently become a zero in the digest.
 #guard (checkedWords (m := 1) (n := 1) (fun _ _ => some 0, fun _ _ => none)).isNone

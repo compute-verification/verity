@@ -2,6 +2,7 @@ import security.Proofs.Task
 import security.Proofs.Transfer.Profile
 import security.Proofs.Transfer.Dataflow
 import security.Proofs.Transfer.Joint
+import security.Proofs.Transfer.Columns
 import security.Proofs.Transfer.Sampling
 import security.Proofs.Transfer.Batch
 import security.Proofs.Transfer.Offsets
