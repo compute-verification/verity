@@ -79,6 +79,9 @@ GLOSSARY = [
         code=r"\bstructure Words\b|^ +Words : Type\b", trees=(LIBRARIES,)),
     Row("what the honest prover holds, as a type", "Witness", code=r"\bstructure (?:Work|Holder|Plan)\b", trees=(LIBRARIES,),
         since=since(f"{LIBRARIES}/PoUB")),
+    Row("the honest prover's next message from what it has seen, as one function", "honestReply",
+        code=r"\bdef answer\b", trees=(LIBRARIES,),
+        exceptions={f"{LIBRARIES}/Network": "its graph takes the declaration and the answers as two functions"}),
     Row("the outcomes, messages or challenges of a run", "set, sequence, distribution",
         prose=r"\blists? of (?:challenges|messages|blocks|stages|provers|runs)\b"),
 ]

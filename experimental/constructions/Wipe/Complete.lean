@@ -266,7 +266,7 @@ theorem honest_truthful (width : ∀ i, (S.label d.secret i).length = P.bits)
     have filled_ : word 64 (named S P d j) ≠ [] := fun e => by simpa [e] using length_word 64 (named S P d j)
     rw [heard,List.range_succ,List.map_append,← List.cons_append]
     simp only [honest,Strategy.turns,List.map_cons,List.map_nil,List.getLast?_concat,Option.bind_some]
-    simp [Nat.succ_le_of_lt lt,answer,filled_,unword_word small,filled,cut]
+    simp [Nat.succ_le_of_lt lt,honestReply,filled_,unword_word small,filled,cut]
   relays h xs lt := by
     simp only [honest,Strategy.turns,List.getLast?_append,List.length_append]
     simp [show ¬h.length = 0 by omega,show ¬h.length ≤ P.reads by omega]

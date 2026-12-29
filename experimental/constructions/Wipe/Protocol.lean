@@ -179,7 +179,7 @@ def shift : Nat := if P.counted then 1 else 0
 
 /-- The honest prover's answer, from the fill it kept and the index: the label named, or nothing to
     an empty index. -/
-def answer : List Message → Option Message
+def honestReply : List Message → Option Message
   | [fill, index] => some (if index.isEmpty then [] else (fill.drop (unword index * P.bits)).take P.bits)
   | _ => none
 
@@ -195,7 +195,7 @@ def nameTurn (j : Nat) : Turn Ask :=
     | _ => none
 
 /-- A read's answer: the prover's, from the fill it kept. -/
-def answerTurn : Turn Ask := says PROVER .none [.at (2 + shift P), .back 0] fun _ => answer P
+def answerTurn : Turn Ask := says PROVER .none [.at (2 + shift P), .back 0] fun _ => honestReply P
 
 /-- Read j: the attester names a label and the prover answers with it. -/
 def readTurns (j : Nat) : List (Turn Ask) := [nameTurn S P j, answerTurn P]
