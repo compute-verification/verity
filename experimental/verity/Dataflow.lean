@@ -134,6 +134,46 @@ def iterateM {m : Type → Type w} [Monad m] {V : Type} :
       | ⟨0,_⟩ => first (.inr y)
       | ⟨j+1,h⟩ => tail (.inr (⟨j,Nat.lt_of_succ_lt_succ h⟩,y))
 
+/-- `iterateM` over the last t items, each read from the one batch. `iterateM`
+    wraps the batch once per item, so its item j is read through j wrappers. -/
+def iterateFrom {m : Type → Type w} [Monad m] {V : Type} {n : Nat}
+    (f : Fin n → ((S ⊕ X) → V) → m ((S ⊕ Y) → V)) (x : Fin n × X → V) :
+    (t : Nat) → t ≤ n → (S → V) → m (Batch S t Y → V)
+  | 0, _, s => pure <| Sum.elim s fun z => Fin.elim0 z.1
+  | t+1, h, s => do
+    let first ← f ⟨n - (t+1),by omega⟩ (Sum.elim s fun a => x (⟨n - (t+1),by omega⟩,a))
+    let tail ← iterateFrom f x t (by omega) (fun s => first (.inl s))
+    return Sum.elim (fun s => tail (.inl s)) fun (i,y) =>
+      match i with
+      | ⟨0,_⟩ => first (.inr y)
+      | ⟨j+1,h⟩ => tail (.inr (⟨j,Nat.lt_of_succ_lt_succ h⟩,y))
+
+theorem iterateFrom_eq {m : Type → Type w} [Monad m] {V : Type} {n : Nat}
+    (f : Fin n → ((S ⊕ X) → V) → m ((S ⊕ Y) → V)) (x : Fin n × X → V) (t : Nat) (h : t ≤ n) (s : S → V) :
+    iterateFrom f x t h s = iterateM (fun i : Fin t => f ⟨n - t + i.val,by omega⟩)
+      (Sum.elim s fun z => x (⟨n - t + z.1.val,by omega⟩,z.2)) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih =>
+    have at_ : ∀ (i : Fin t) (p : n - t + i.val < n), (⟨n - t + i.val,p⟩ : Fin n) = ⟨n - (t+1) + (i.val+1),by omega⟩ :=
+      fun i p => Fin.ext (by show n - t + i.val = n - (t+1) + (i.val+1); omega)
+    simp only [iterateFrom,iterateM,ih,at_]
+    rfl
+
+def iterateAll {m : Type → Type w} [Monad m] {V : Type} {n : Nat}
+    (f : Fin n → ((S ⊕ X) → V) → m ((S ⊕ Y) → V)) (x : Batch S n X → V) : m (Batch S n Y → V) :=
+  iterateFrom f (fun z => x (.inr z)) n (Nat.le_refl n) fun s => x (.inl s)
+
+/-- What runs in `iterateM`'s place. -/
+@[csimp] theorem iterateM_eq : @iterateM = @iterateAll := by
+  funext S X Y m _ V n f x
+  unfold iterateAll
+  rw [iterateFrom_eq]
+  simp only [Nat.sub_self,Nat.zero_add]
+  congr 1
+  funext z
+  cases z <;> rfl
+
 /-- A branch receives suspended computations. Only the interpretation decides
     which operations are performed. Each application binds its result once. -/
 def foldM {V : Type} {m : Type → Type w} [Monad m]
