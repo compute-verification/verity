@@ -19,20 +19,6 @@ open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoun
 open _root_.Flock (SessionSpec MerkleScheme PT_LOCAL Tags)
 open Rounds (Message History)
 
-/-- `setting` accepts the setup on its own profile and sample, its statement has a `fast100` schedule, and its own
-schedule has the session's points and width. -/
-theorem setting_schedule {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) :
-    ∃ t sch, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧ _root_.Flock.fast100 t.m = some sch ∧
-      s.schedule.points = s.spec.points ∧ s.schedule.mPts = s.spec.mPts := by
-  rw [setting_eq] at h
-  obtain ⟨t, rounds, hs, -, -, hr, -, hp, hw, -⟩ := settingWith_ok Verity.Flock.Plain.ops h
-  change _root_.Flock.RecVStar.repRounds t.m t.c.kLog _ = some rounds at hr
-  unfold _root_.Flock.RecVStar.repRounds at hr
-  rcases hf : _root_.Flock.fast100 t.m with _ | sch
-  · rw [hf] at hr; cases hr
-  · exact ⟨t, sch, hs, hf, hp, hw⟩
-
 /-- A `fast100` schedule has two levels or more. -/
 theorem fast100_levels {m : ℕ} {sch : _root_.Flock.Schedule} (h : _root_.Flock.fast100 m = some sch) :
     ∃ l₀ l₁ rest, schedOf sch = ⟨(schedOf sch).m, (schedOf sch).k0, l₀ :: l₁ :: rest, (schedOf sch).ext⟩ := by
@@ -134,7 +120,9 @@ theorem premises_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
         Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext := by
-  obtain ⟨t, sch, hs, hf, hp, hw⟩ := setting_schedule h
+  rw [setting_eq] at h
+  obtain ⟨t, rounds, hs, -, -, hr, -, hp, hw, -⟩ := settingWith_ok Verity.Flock.Plain.ops h
+  obtain ⟨sch, hf, -⟩ := Option.bind_eq_some_iff.1 (show _root_.Flock.RecVStar.repRounds t.m t.c.kLog _ = some rounds from hr)
   obtain ⟨l₀, l₁, rest, hl⟩ := fast100_levels hf
   exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl' =>
     ⟨hT, hc, hs, hp.trans (plain_linkLayout hT.hidden hT.hm96 hc hs).2.1, hw, hf, hl, htab, hl'⟩⟩

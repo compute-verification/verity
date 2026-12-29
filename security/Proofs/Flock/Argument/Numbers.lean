@@ -94,19 +94,13 @@ omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] [Inhabited D] [Inha
 /-- **The rewinding coefficient at `m = 25`** is at most `738.98`: levels 1 to 3 have `2^11`, `2^9`, `2^7`
 symbols and `106`, `71`, `53` queries. -/
 theorem rewindSum_25 {sch : Schedule} (h : fast100 25 = some sch) : rewindSum sch ≤ 73898 / 100 := by
-  obtain rfl : Accounting.mk 25 6 [12, 9, 6, 3] 3 = sch := Option.some.inj h
-  have hlen : (Accounting.mk 25 6 [12, 9, 6, 3] 3).levels.length = 4 := by decide
-  have l1 : (lvOf (Accounting.mk 25 6 [12, 9, 6, 3] 3) 1).logLen = 11 := by decide
-  have q1 : (lvOf (Accounting.mk 25 6 [12, 9, 6, 3] 3) 1).queries = 106 := by decide
-  have l2 : (lvOf (Accounting.mk 25 6 [12, 9, 6, 3] 3) 2).logLen = 9 := by decide
-  have q2 : (lvOf (Accounting.mk 25 6 [12, 9, 6, 3] 3) 2).queries = 71 := by decide
-  have l3 : (lvOf (Accounting.mk 25 6 [12, 9, 6, 3] 3) 3).logLen = 7 := by decide
-  have q3 : (lvOf (Accounting.mk 25 6 [12, 9, 6, 3] 3) 3).queries = 53 := by decide
-  have q4 : (lvOf (Accounting.mk 25 6 [12, 9, 6, 3] 3) 4).queries = 0 := by decide
-  have hI : Finset.Icc 1 4 = ({1, 2, 3, 4} : Finset ℕ) := by decide
-  unfold rewindSum
-  rw [hlen, hI, Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_insert (by decide),
-    Finset.sum_singleton, l1, q1, l2, q2, l3, q3, q4]
+  obtain ⟨hlen, l1, q1, l2, q2, l3, q3, q4⟩ : sch.levels.length = 4 ∧ (lvOf sch 1).logLen = 11 ∧
+      (lvOf sch 1).queries = 106 ∧ (lvOf sch 2).logLen = 9 ∧ (lvOf sch 2).queries = 71 ∧ (lvOf sch 3).logLen = 7 ∧
+      (lvOf sch 3).queries = 53 ∧ (lvOf sch 4).queries = 0 := by
+    obtain rfl : Accounting.mk 25 6 [12, 9, 6, 3] 3 = sch := Option.some.inj h
+    decide
+  rw [rewindSum, hlen, show Finset.Icc 1 4 = ({1, 2, 3, 4} : Finset ℕ) by decide, Finset.sum_insert (by decide),
+    Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton, l1, q1, l2, q2, l3, q3, q4]
   have a1 : Real.sqrt (2 ^ 11 * ((106 : ℕ) : ℝ)) ≤ 46594 / 100 := Real.sqrt_le_iff.2 ⟨by norm_num, by norm_num⟩
   have a2 : Real.sqrt (2 ^ 9 * ((71 : ℕ) : ℝ)) ≤ 19067 / 100 := Real.sqrt_le_iff.2 ⟨by norm_num, by norm_num⟩
   have a3 : Real.sqrt (2 ^ 7 * ((53 : ℕ) : ℝ)) ≤ 8237 / 100 := Real.sqrt_le_iff.2 ⟨by norm_num, by norm_num⟩
