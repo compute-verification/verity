@@ -48,11 +48,7 @@ theorem unword_word {w n : Nat} (lt : n < 2^w) : unword (word w n) = n := by
   rw [unword_mod,Nat.mod_eq_of_lt lt]
 
 theorem length_enc (w : Nat) (ws : List Nat) : (enc w ws).length = w * ws.length := by
-  induction ws with
-  | nil => rfl
-  | cons x ws ih =>
-    show (word w x ++ enc w ws).length = _
-    rw [List.length_append,length_word,ih,List.length_cons,Nat.mul_succ,Nat.add_comm]
+  induction ws <;> grind [enc, length_word]
 
 private theorem decN_enc {w : Nat} (pos : 0 < w) : ∀ (ws : List Nat) (f : Nat), ws.length ≤ f →
     decN w f (enc w ws) = ws.map (· % 2^w)
@@ -100,9 +96,8 @@ theorem le_two_pow_log2 (N : Nat) : N ≤ 2^((N-1).log2 + 1) := by
 variable {A : Type}
 
 /-- All are there: read together, they are the messages. -/
-theorem mapM_map_some : ∀ l : List A, (l.map some).mapM id = some l
-  | [] => rfl
-  | a :: l => by simp [List.mapM_cons,mapM_map_some l]
+theorem mapM_map_some (l : List A) : (l.map some).mapM id = some l := by
+  induction l <;> simp_all [List.mapM_cons]
 
 /-- Read together, all are there. -/
 theorem eq_map_some : ∀ {l : List (Option A)} {xs : List A}, l.mapM id = some xs → l = xs.map some

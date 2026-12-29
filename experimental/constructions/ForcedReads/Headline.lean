@@ -38,11 +38,11 @@ def calledBefore (h : List (Pass R Z D)) (M : Fin (N*n) → Fin Q) (y : Pass R Z
 /-- The devices of the passes before call H at most as often as they take steps. -/
 theorem length_seedsCalled (M : Fin (N*n) → Fin Q) (h : List (Pass R Z D)) (count : ∀ h, (dev h).steps+1 ≤ 2^a) :
     (seedsCalled events dev H0 slots M h).length ≤ h.length * 2^a := by
-  have := count_flatMap (fun q => match h[q]? with
+  have := share_flatMap (c := 2^a) (D := 1) (fun q => match h[q]? with
     | some y => ((dev (h.take q)).ends y.1 H0 (upTo events q) slots (M,y.2.1)).hashed.map (·.1.2.1)
-    | none => []) (fun _ => true) (2^a) (List.range h.length) fun q _ => ?_
+    | none => []) (fun _ => true) (List.range h.length) fun q _ => ?_
   · simpa [seedsCalled] using this
-  rw [List.countP_true]
+  rw [Nat.mul_one,List.countP_true]
   split
   · next y _ =>
     rw [List.length_map]

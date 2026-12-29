@@ -1,4 +1,4 @@
-import constructions.PoUB.Run
+import constructions.PoUB.Honest
 import constructions.Common.Break
 import security.Definitions.Causality
 
@@ -9,12 +9,36 @@ set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Verity.Security Rounds Rounds.Execution Common
 
+/-- The log after the first m messages of a prover's run. -/
+def logAt (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
+  (moves S "prover" "attester" ((kinds D.windows).take m)).foldl (turn σ "prover" (coins ω) []) []
+
+/-- The messages of a prover's run, before the verdict; none where a party aborted. -/
+def transcript (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
+  said (logAt S D σ ω (kinds D.windows).length)
+
+/-- The words of every message of a prover's run, an aborted message's none. -/
+def words (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) : List (List Nat) :=
+  decs (widthAt S) ((transcript S D σ ω).map fun m => m.getD [])
+
+/-- **An accepted run's messages pass the verifier's check.** ONE execution, any prover; no
+    assumption. -/
+theorem accepted (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat)
+    (ok : verdict S D σ ω = some [true]) :
+    (∃ ms, (transcript S D σ ω).mapM id = some ms) ∧ accepts S D (words S D σ ω) = true := by
+  obtain ⟨ms,all,pass⟩ := chain_accepted (by decide) _ _ ok
+  have all : transcript S D σ ω = ms.map some := by
+    unfold transcript logAt; rw [List.take_length]; exact all
+  refine ⟨⟨ms,by rw [all]; exact mapM_map_some ms⟩,?_⟩
+  have same : (transcript S D σ ω).map (fun m => m.getD []) = ms := by rw [all]; simp [Function.comp_def]
+  unfold words
+  rw [same]
+  exact pass
+
 /-! ONE execution. -/
 
 theorem accepts_window {S : Scheme} {D : Params} {ms : List (List Nat)} (ok : accepts S D ms = true)
-    {t : Nat} (lt : t < D.windows) : windowOk S D t (window D ms t) = true := by
-  simp only [accepts,Bool.and_eq_true,List.all_eq_true,List.mem_range] at ok
-  exact ok.2 t lt
+    {t : Nat} (lt : t < D.windows) : windowOk S D t (window D ms t) = true := by grind [accepts]
 
 /-- Openings that pass open every sampled receipt: its data, its path to the store's root and the receipt's
     path to its pass's root are its words (`openingOf`). -/
@@ -82,9 +106,7 @@ theorem store_or_break (S : Scheme) (D : Params) (store storePath : Nat → Nat)
   simp only [Receipt.checks,Bool.and_eq_true] at c
   by_cases same : d = store r.unit
   · exact .inl (same ▸ c.2)
-  · refine .inr ?_
-    simp only [findStoreBreak,a,sampled,o,Option.bind_eq_bind,Option.bind_some]
-    exact Collision.between_isSome same c.1 (stored r.unit)
+  · simp_all [findStoreBreak, sampled, Collision.between_isSome]
 
 /-- **The finder of a pass's break**, from two openings of one receipt: the receipt values of their data,
     where they differ and both open the pass's root at the receipt's position under its seed. -/
@@ -172,22 +194,19 @@ theorem closing_coin (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat
     simp only [Option.map_some,kindAt]
     split
     · omega
-    · split
-      · omega
-      · rfl
+    · grind
   have wd : widthAt S (4 * t + 3) = S.coinWidth := by unfold widthAt; split <;> first | rfl | omega
   have no : coinNo (4 * t + 3) = 2 * t + 2 := by unfold coinNo; omega
-  have sent := eq_map_some all
   have msg : (transcript S D σ ω)[4 * t + 3]? = some (some (word S.coinWidth (ω (2 * t + 2)))) := by
+    have sent := eq_map_some all
     rw [sent,List.getElem?_map]
     unfold transcript logAt at sent
     rw [List.take_length] at sent
-    obtain ⟨g,-,at_⟩ := message_at sent (4 * t + 3) (Kind.action S "prover" "attester" .coin)
+    obtain ⟨g,m,-,at_,own⟩ := message_at sent (4 * t + 3) (Kind.action S "prover" "attester" .coin)
       (by rw [moves,List.getElem?_map,kind]; rfl)
-    rw [at_]
-    simp [Kind.action,Action.respond,PrivateInput.respond,coins,wd,no]
-    change Option.bind (some _) _ = _
-    simp [length_word]
+    have own : (if (word (widthAt S (4 * t + 3)) (ω (coinNo (4 * t + 3)))).length = widthAt S (4 * t + 3) then
+      some (word (widthAt S (4 * t + 3)) (ω (coinNo (4 * t + 3)))) else none) = some m := own
+    rw [at_,← own,wd,no,length_word]; simp
   rw [closingIx,words_getD,msg]
   rw [wd]
   exact head_dec_word _ _

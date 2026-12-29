@@ -6,17 +6,9 @@ import constructions.PearlPlus.Sound
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 
-private theorem framesN_unframes : ∀ (fs : List (List Nat)) (fuel : Nat), (unframes fs).length ≤ fuel →
-    framesN fuel (unframes fs) = some fs
-  | [], _, _ => by simp [unframes, framesN]
-  | f :: fs, 0, h => by simp [unframes] at h
-  | f :: fs, fuel+1, h => by
-    have rest : (unframes fs).length ≤ fuel := by
-      simp only [unframes, List.flatMap_cons, List.length_cons, List.length_append] at h ⊢
-      omega
-    have ih := framesN_unframes fs fuel rest
-    simp only [unframes, List.flatMap_cons, List.cons_append] at ih ⊢
-    simp [framesN, ih]
+private theorem framesN_unframes (fs : List (List Nat)) (fuel : Nat) (enough : (unframes fs).length ≤ fuel) :
+    framesN fuel (unframes fs) = some fs := by
+  induction fs generalizing fuel <;> cases fuel <;> grind [unframes, framesN]
 
 /-- Sequences of words sent as lengths and words are read back. -/
 theorem frames_unframes (fs : List (List Nat)) : frames (unframes fs) = some fs :=
@@ -31,14 +23,11 @@ theorem readTicket_words (T : Ticket) : readTicket T.words = some T := by
     | cons c cs ih => simp [List.mapM_cons, readCall, ih]
   simp [readTicket, Ticket.words, frames_unframes, calls]
 
-private theorem pairs_flat : ∀ l : List (List Nat × List Nat), pairs (l.flatMap fun r => [r.1, r.2]) = l
-  | [] => rfl
-  | r :: l => by simp [pairs, pairs_flat l]
+private theorem pairs_flat (l : List (List Nat × List Nat)) : pairs (l.flatMap fun r => [r.1, r.2]) = l := by
+  induction l <;> simp_all [pairs]
 
 private theorem length_flat (l : List (List Nat × List Nat)) : (l.flatMap fun r => [r.1, r.2]).length = 2 * l.length := by
-  induction l with
-  | nil => rfl
-  | cons r l ih => simp [ih]; omega
+  induction l <;> grind
 
 /-- An opening's words are read back as the opening, at its own numbers of rows. -/
 theorem readTileOpening_words (o : TileOpening) : readTileOpening o.a.length o.b.length o.words = some o := by
@@ -50,14 +39,9 @@ theorem readTileOpening_words (o : TileOpening) : readTileOpening o.a.length o.b
       simp [la, lb],
     ← List.append_assoc, List.drop_left, pairs_flat, pairs_flat]
 
-theorem opensAll_length {S : Scheme} {domain : List Nat} {root : Nat} : ∀ {is : List Nat}
-    {os : List (List Nat × List Nat)}, opensAll S domain root is os = true → os.length = is.length
-  | [], [], _ => rfl
-  | i :: is, (v, π) :: os, h => by
-    simp only [opensAll, Bool.and_eq_true] at h
-    simp [opensAll_length h.2]
-  | [], _ :: _, h => by simp [opensAll] at h
-  | _ :: _, [], h => by simp [opensAll] at h
+theorem opensAll_length {S : Scheme} {domain : List Nat} {root : Nat} {is : List Nat} {os : List (List Nat × List Nat)}
+    (h : opensAll S domain root is os = true) : os.length = is.length := by
+  induction is generalizing os <;> cases os <;> grind [opensAll]
 
 variable {S : Scheme}
 
@@ -70,17 +54,20 @@ theorem tileCheck_of_holds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat
   rw [opensAll_length ha, opensAll_length hb] at read
   simp [tileCheck, ht, hr, read, hp, ha, hb, hl, hrule, hw]
 
-/-- An item paired with its image is of the list, and its partner is its image. -/
-theorem mem_zip_map {α β : Type} (g : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map g) →
-    x.1 ∈ l ∧ x.2 = g x.1
-  | [], _, h => by simp at h
-  | a :: l, x, h => by
-    rw [List.map_cons, List.zip_cons_cons] at h
+/-- Where every item of a list has its result, an item's partner among the results is its own. -/
+theorem mem_zip_some {α β : Type} (f : α → Option β) : ∀ {l : List α} {os : List β}, l.map f = os.map some →
+    ∀ x ∈ l.zip os, x.1 ∈ l ∧ f x.1 = some x.2
+  | a :: l, o :: os, all, x, h => by
+    simp only [List.map_cons, List.cons.injEq] at all
     rcases List.mem_cons.mp h with rfl | h
-    · exact ⟨List.mem_cons_self, rfl⟩
-    · exact ⟨List.mem_cons_of_mem _ (mem_zip_map g l x h).1, (mem_zip_map g l x h).2⟩
+    · exact ⟨List.mem_cons_self, all.1⟩
+    · exact (mem_zip_some f all.2 x h).imp (List.mem_cons_of_mem _) id
 
-private theorem mapM_isSome {α β : Type} (f : α → Option β) (l : List α) (all : ∀ x ∈ l, (f x).isSome) :
+/-- An item paired with its image is of the list, and its partner is its image. -/
+theorem mem_zip_map {α β : Type} (g : α → β) (l : List α) (x : α × β) (h : x ∈ l.zip (l.map g)) : x.1 ∈ l ∧ x.2 = g x.1 :=
+  (mem_zip_some (some ∘ g) List.map_map.symm x h).imp id fun e => (Option.some.inj e).symm
+
+theorem mapM_isSome {α β : Type} (f : α → Option β) (l : List α) (all : ∀ x ∈ l, (f x).isSome) :
     (l.mapM f).isSome :=
   Option.isSome_iff_exists.mpr ⟨l.attach.map fun x => (f x.1).get (all x.1 x.2), mapM_eq_some.mpr <| by
     simp [Function.comp_def]⟩

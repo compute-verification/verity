@@ -36,12 +36,7 @@ theorem published_certified {P : Params} {e : Option Nat} {f : Nat} (h : publish
     P.counted = true ∧ 0 < P.ratio ∧ 0 < P.reads ∧ samples P.ratio P.reads = true ∧ ∃ n, e = some n ∧ f = threshold P + n := by
   unfold published at h
   split at h
-  · rename_i n counted
-    split at h
-    · rename_i all
-      simp only [Bool.and_eq_true,decide_eq_true_eq] at all
-      exact ⟨counted,all.1.1,all.1.2,all.2,n,rfl,by injection h with _ h; exact h.symm⟩
-    · injection h with h; cases h
+  · grind
   · injection h with h; cases h
 
 /-- **The hardware bound**: the states the server can be in when the fill ends, having sent out e bits,
@@ -100,13 +95,10 @@ theorem erasure_share (P : Params) (zs : List Z) (unique : zs.Nodup) (fits : V.F
   have count := erasure_count V zs unique kept P.labels P.reads P.bits (P.labels - (P.labels + P.ratio - 1) / P.ratio)
   have share := sampled_share (N := P.labels) pos sampled
   have ceil : 1 ≤ (P.labels + P.ratio - 1) / P.ratio ∧ (P.labels + P.ratio - 1) / P.ratio ≤ P.labels := by
-    refine ⟨(Nat.le_div_iff_mul_le pos).mpr (by omega),(Nat.div_le_iff_le_mul_add_pred pos).mpr ?_⟩
-    have := Nat.mul_le_mul_left P.ratio labels
-    have : (P.labels - 1) * (P.ratio - 1) + P.labels + P.ratio = P.ratio * P.labels + 1 := by
-      obtain ⟨a,ea⟩ : ∃ a, P.labels = a+1 := ⟨P.labels - 1,by omega⟩
-      obtain ⟨c,ec⟩ : ∃ c, P.ratio = c+1 := ⟨P.ratio - 1,by omega⟩
-      rw [ea,ec]; simp only [Nat.add_sub_cancel]; grind
-    omega
+    refine ⟨(Nat.le_div_iff_mul_le pos).mpr (by omega),Nat.div_le_of_le_mul ?_⟩
+    obtain ⟨a,ea⟩ := Nat.exists_eq_add_of_le labels
+    obtain ⟨c,ec⟩ := Nat.exists_eq_add_of_le pos
+    rw [ea,ec]; grind
   have left : P.labels - (P.labels - (P.labels + P.ratio - 1) / P.ratio + 1) = (P.labels + P.ratio - 1) / P.ratio - 1 := by
     omega
   rw [left] at count
@@ -170,24 +162,15 @@ structure Scheme.Shaped (S : Scheme) (P : Params) (secrets coins : List Message)
   width : ∀ secret ∈ secrets, ∀ i, (S.label secret i).length = P.bits
   inside : ∀ c ∈ coins, ∀ j < P.reads, S.index c P.labels j < min P.labels (2^64)
 
-theorem hits_turned {A B : Type} (xs : List A) (ys : List B) (E : A → B → Prop) :
-    hits (product xs ys) (fun w => E w.1 w.2) = hits (product ys xs) (fun w => E w.2 w.1) :=
-  (hits.rows xs ys fun w => E w.1 w.2).trans (hits.columns ys xs fun w => E w.2 w.1).symm
-
+/-- A count over triples with the last two exchanged and one read through f. -/
 theorem hits_third {A B C D : Type} (xs : List A) (ys : List B) (ws : List C) (f : B → D) (E : A → D → C → Prop) :
     hits (product (product xs ys) ws) (fun w => E w.1.1 (f w.1.2) w.2) =
       hits (product (product xs ws) (ys.map f)) (fun w => E w.1.1 w.2 w.1.2) := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    have split : ∀ {F G : Type} (us : List F) (vs : List G), product (product (x :: xs) us) vs =
-        (product us vs).map (fun p => ((x,p.1),p.2)) ++ product (product xs us) vs := by
-      intro F G us vs
-      simp [product,List.map_flatMap,List.flatMap_map,Function.comp_def]
-    rw [split,split,hits_append,hits_append,ih,hits_map,hits_map,hits_turned ys ws fun y w => E x (f y) w]
-    have mapped : product ws (ys.map f) = (product ws ys).map fun p => (p.1,f p.2) := by
-      simp [product,List.map_flatMap,Function.comp_def]
-    rw [mapped,hits_map]
+  unfold product
+  rw [hits.rows (xs.flatMap _) ws,hits.rows (xs.flatMap _) (ys.map f)]
+  simp only [sum_flatMap,List.map_map,Function.comp_def,hits_map]
+  exact congrArg List.sum (List.map_congr_left fun x _ => (hits.rows ys ws fun p => E x (f p.1) p.2).symm.trans
+    (hits.columns ys ws fun p => E x (f p.1) p.2))
 
 /-- Two replacements one after the other, each at its error, and the count when both are made. -/
 private theorem hybrids {a b c z s r t q l m den u : Nat} (pos : 0 < t * q)
@@ -271,7 +254,8 @@ theorem headline_unbroken (S : Scheme) (P : Params) (session : Message) (zs : Li
     V.Survives P zs.length w.1.1 (S.table P w.1.2) (S.addresses P w.2)) ?_)) ?_
   · intro ⟨⟨z,s⟩,r⟩ mem ⟨⟨ok,⟨f,pub,large⟩,keeps⟩,honest⟩
     have sees := count _ mem
-    obtain ⟨⟨-,ms⟩,mr⟩ : (z ∈ zs ∧ s ∈ secrets) ∧ r ∈ coins := by simpa [product] using mem
+    obtain ⟨m,mr⟩ := mem_pairs.mp mem
+    have ms := (mem_pairs.mp m).2
     obtain ⟨counted,ratio,k,sampled,n,hn,rfl⟩ := published_certified pub
     have hn := (reported_count _ _ _ _ _ ok counted sees.2).symm.trans hn
     cases hn
@@ -285,13 +269,10 @@ theorem headline_unbroken (S : Scheme) (P : Params) (session : Message) (zs : Li
     have same := erasure_share V P zs unique fits
     have turned := hits_third zs (labelings P.labels P.bits) (seqs (List.range P.labels) P.reads) id
       (fun z L c => V.Survives P zs.length z L c)
-    have flat : product (product zs (seqs (List.range P.labels) P.reads)) (labelings P.labels P.bits) = runs zs P.labels P.reads P.bits := by
-      simp [product,runs,List.flatMap_assoc,List.flatMap_map]
-    simp only [id,List.map_id,flat] at turned
+    simp only [id,List.map_id] at turned
     rw [turned]
     refine Nat.le_trans same (Nat.le_of_eq ?_)
-    rw [← flat]
-    simp only [product_size]; ac_rfl
+    simp only [runs,product_size]; ac_rfl
   rcases coins with _ | ⟨r0,coins⟩
   · rw [hits.zero _ fun w m _ => by simp [product] at m,Nat.zero_mul]; exact Nat.zero_le _
   have some_ : 0 < (labelings P.labels P.bits).length * (seqs (List.range P.labels) P.reads).length := by
@@ -306,10 +287,7 @@ theorem headline_unbroken (S : Scheme) (P : Params) (session : Message) (zs : Li
   have three : hits (product (product zs (labelings P.labels P.bits)) ((r0 :: coins).map (S.addresses P)))
       (fun w => V.Survives P zs.length w.1.1 w.1.2 w.2) =
       hits (product (product zs (labelings P.labels P.bits)) (r0 :: coins)) (fun w => V.Survives P zs.length w.1.1 w.1.2 (S.addresses P w.2)) := by
-    have mapped : product (product zs (labelings P.labels P.bits)) ((r0 :: coins).map (S.addresses P)) =
-        (product (product zs (labelings P.labels P.bits)) (r0 :: coins)).map fun w => (w.1,S.addresses P w.2) := by
-      simp [product,List.map_flatMap,Function.comp_def]
-    rw [mapped,hits_map]
+    simp only [product,hits.rows,hits_map]
   simp only [id,List.map_id] at two
   have paired : ∀ {F G : Type} (us : List F) (vs : List G), (us.flatMap fun u => vs.map (Prod.mk u)) = product us vs := fun _ _ => rfl
   simp only [LabelsWithin,ReadsWithin,TellsWithin,paired] at labels reads
@@ -387,6 +365,6 @@ theorem drawn_errors (S : Scheme) (P : Params) (addressed : P.labels ≤ 2^64) (
   have addresses : (drawnCoins P).map ((S.drawn P).addresses P) = seqs (List.range P.labels) P.reads := by
     rw [drawnCoins,List.map_map]
     exact (List.map_congr_left fun c m => drawn_addresses S P addressed m).trans (List.map_id _)
-  exact ⟨by rw [LabelsWithin,table]; exact within_drawn ..,by rw [ReadsWithin,addresses]; exact within_drawn ..⟩
+  exact ⟨by rw [LabelsWithin,table]; exact Nat.le_add_right _ _,by rw [ReadsWithin,addresses]; exact Nat.le_add_right _ _⟩
 
 end Constructions.Wipe
