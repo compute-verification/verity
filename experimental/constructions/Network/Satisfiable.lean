@@ -102,7 +102,7 @@ theorem satisfiable : Mediated (fun x => x = true) oneWay false true ∧ ∀ z :
     accepts params (declaration (report z)) (report z) answers = true ∧ (attester z).Honest ∧
       (attester z).Observes run (trace z) false true (fun _ j => j) 2 ∧ run.Fits (fun _ => 0) oneWay ∧
       ((report z).all fun x => (x.rows.zip [.ingress, .egress]).all fun (ρ, d) =>
-        ((attester z).broken params entry 4 d ρ).isNone) = true :=
+        ((attester z).findBreak params entry 4 d ρ).isNone) = true :=
   ⟨cut, fun z => ⟨by rcases z with ⟨_ | _, _ | _⟩ <;> decide +kernel, honest z, observes z, fits, by rcases z with ⟨_ | _, _ | _⟩ <;> decide +kernel⟩⟩
 
 open Small in
@@ -123,7 +123,7 @@ open Small in
 theorem refused : let ρ : Rows scheme := { signed 0 2 with root := 0 }
     let r := swap (report (true, true)) ρ
     accepts params (declaration r) r answers = false ∧ ingressRows r 0 = some ρ ∧
-      (attester (true, true)).broken params entry 4 .ingress ρ = none ∧ scheme.commit (rows (false, false)) = ρ.root ∧
+      (attester (true, true)).findBreak params entry 4 .ingress ρ = none ∧ scheme.commit (rows (false, false)) = ρ.root ∧
       HashCollision.between scheme.commit (rows (false, false)) (rows (true, true)) = none ∧ rows (false, false) ≠ rows (true, true) :=
   ⟨by decide +kernel, rfl, rfl, by decide, rfl, by decide⟩
 
@@ -134,11 +134,11 @@ open Small in
 theorem cheats :
     (accepts params (declaration (report (false, false))) (report (false, false)) answers = true ∧
       ingressRows (report (false, false)) 0 = some (signed 0 0) ∧
-      (attester (true, true)).broken params entry 4 .ingress (signed 0 0) =
+      (attester (true, true)).findBreak params entry 4 .ingress (signed 0 0) =
         some (.forged ⟨(), (entry.stamp .ingress 4, 0), (signed 0 0).signature, by decide +kernel, by decide +kernel⟩)) ∧
     (accepts params (declaration (swap (report (true, true)) (signed 2 0))) (swap (report (true, true)) (signed 2 0))
         answers = true ∧
-      (attester (true, true)).broken params entry 4 .ingress (signed 2 0) =
+      (attester (true, true)).findBreak params entry 4 .ingress (signed 2 0) =
         some (.collided (entry.stamp .ingress 4) (HashCollision.mk (0, 2) (2, 0) (by decide) (by decide)))) :=
   ⟨⟨by decide +kernel, rfl, rfl⟩, by decide +kernel, rfl⟩
 

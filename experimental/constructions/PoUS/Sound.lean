@@ -159,28 +159,28 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
 
 /-- **The finder of a probe's break**: the memory's word at the address and the reply, where they differ
     and have one digest. -/
-def collision {α : Type} [DecidableEq α] (S : Scheme α) (M : List α) (q : Probe α) : Option (HashCollision S.digest) :=
+def findProbeBreak {α : Type} [DecidableEq α] (S : Scheme α) (M : List α) (q : Probe α) : Option (HashCollision S.digest) :=
   HashCollision.find S.digest M[q.address]?.toList [q.reply]
 
 /-- A word and a reply that differ and have one digest make the finder return a break. -/
-theorem collision_isSome {α : Type} [DecidableEq α] {S : Scheme α} {M : List α} {q : Probe α} {x : α}
+theorem findProbeBreak_isSome {α : Type} [DecidableEq α] {S : Scheme α} {M : List α} {q : Probe α} {x : α}
     (at_ : M[q.address]? = some x) (ne : x ≠ q.reply) (eq : S.digest x = S.digest q.reply) :
-    (collision S M q).isSome = true :=
+    (findProbeBreak S M q).isSome = true :=
   HashCollision.find_isSome (by simp [at_]) List.mem_cons_self ne eq
 
 /-- The break the finder returns is of the memory's word at the address and the reply. -/
-theorem collision_mem {α : Type} [DecidableEq α] {S : Scheme α} {M : List α} {q : Probe α} {b : HashCollision S.digest}
-    (h : collision S M q = some b) : M[q.address]? = some b.left ∧ b.right = q.reply := by
+theorem findProbeBreak_mem {α : Type} [DecidableEq α] {S : Scheme α} {M : List α} {q : Probe α} {b : HashCollision S.digest}
+    (h : findProbeBreak S M q = some b) : M[q.address]? = some b.left ∧ b.right = q.reply := by
   simpa using HashCollision.find_mem h
 
 /-- **What the check establishes.** ONE execution; no assumption. The memory decodes to a payload the
     declaration opens to; each reply came within the limit and is the memory's word at its address, or
-    the finder `collision` returns a collision of the digest at that probe. -/
-theorem accepts_sound {α : Type} [DecidableEq α] (S : Scheme α) (c salt : α) (M : List α) (ps : List (Probe α))
+    the finder `findProbeBreak` returns a collision of the digest at that probe. -/
+theorem accepts_holds {α : Type} [DecidableEq α] (S : Scheme α) (c salt : α) (M : List α) (ps : List (Probe α))
     (ok : accepts S c salt M ps = true) :
     M.length = S.blocks ∧ ps.length = S.probes ∧ (∃ W, payload S salt M = some W ∧ S.opens c W = true) ∧
     ∀ q ∈ ps, q.clock.1 ≤ q.clock.2 ∧ q.clock.2 ≤ q.clock.1 + S.limit ∧
-      (M[q.address]? = some q.reply ∨ (collision S M q).isSome = true) := by
+      (M[q.address]? = some q.reply ∨ (findProbeBreak S M q).isSome = true) := by
   simp only [accepts,setupOk,Bool.and_eq_true,beq_iff_eq,List.all_eq_true] at ok
   obtain ⟨⟨⟨len,pay⟩,pl⟩,all⟩ := ok
   refine ⟨len,pl,?_,fun q mem => ?_⟩
@@ -194,7 +194,7 @@ theorem accepts_sound {α : Type} [DecidableEq α] (S : Scheme α) (c salt : α)
     | none => rw [mx] at dg; cases dg
     | some x =>
       rw [mx,Option.map_some,Option.some.injEq] at dg
-      exact ⟨a,b,Classical.byCases (fun e : x = q.reply => .inl (congrArg some e)) fun e => .inr (collision_isSome mx e dg)⟩
+      exact ⟨a,b,Classical.byCases (fun e : x = q.reply => .inl (congrArg some e)) fun e => .inr (findProbeBreak_isSome mx e dg)⟩
 
 /-- **A payload and a salt have ONE encoded memory**: a memory that decodes to the payload is its
     encoding. -/

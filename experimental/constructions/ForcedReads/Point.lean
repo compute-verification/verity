@@ -65,7 +65,7 @@ theorem charge {G X A κ : Nat} (h : (G - κ) * X ≤ A) : G * X ≤ A + κ * X 
     by the pass's sample coin of any range that holds R^(4096·128), any device of fewer than 2^40 steps
     a pass, e = 767 reads missed (one in 4096 of all), s = 170, at most 2^19 pairs a pass among `opens`.
     A COUNT over executions, every memory and each pass's coins: those on which the run is short
-    (`runShort`) are at most a share P·2^-126, and κ more, those on which the finder `runCollision` returns
+    (`runShort`) are at most a share P·2^-126, and κ more, those on which the finder `findBreak` returns
     a break; a pass: 2^-127 for the sample and its coin's range,
     R/2^256 for H's digests, (R+1)·(2^19+1)·2^-170, under 2^-129, for the codec and R·P·(2^40 + R)/2^256,
     at most 2^-129, for the seeds. Hypotheses as in `headline_rules`, by kind. -/
@@ -87,7 +87,7 @@ theorem point {N n R k Load space b K κ : Nat} (le : R ≤ 3 * 2^20) (events : 
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (starts : events.flatten.head? ≠ some .read) (wide : R^(4096*128) ≤ coins) (pos : 0 < b)
     (succeeds : hits (product (tables (N*n) (2^K)) (seqs (passes R (2^256) (2^256) coins) events.length))
-      (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
+      (Finder.Finds (findBreak events dev H0 commit reveal C O slots)) ≤ κ) :
     (product (tables (N*n) (2^K)) (seqs (passes R (2^256) (2^256) coins) events.length)).countP
         (fun w => runShort events dev H0 commit reveal (4096*128) coins C O slots (fun h => declaredCredit P n sched time h.length) K F 40 767 170 w.1 w.2) *
         2^126 ≤

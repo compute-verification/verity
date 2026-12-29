@@ -196,12 +196,12 @@ theorem verdict_reads (true_ : Truthful σ S P d session) (on : Punctual P d) :
     signature verifies under a trusted key and its opening under its commitment; when the wipe is
     counted, the start mark is not empty. Then the run is accepted, the count its accept reads is the
     network attester's, and the finder returns no forgery. -/
-theorem complete (true_ : Truthful σ S P d session) (on : Punctual P d)
+theorem truthful_accepted (true_ : Truthful σ S P d session) (on : Punctual P d)
     (signed : ∃ pk ∈ P.trusted, S.verify pk session (onTime P d).message (S.sign d.key session (onTime P d).message) = true)
     (opens : S.opens session (S.commit session d.coins) P.reads (S.opening d.coins P.reads) = true)
     (marked : P.counted = true → d.mark ≠ []) :
     verdict S P σ PROVER d session = some [true] ∧
-      (P.counted = true → reported σ S P d session = some d.egress) ∧ forgery σ S P d session = none := by
+      (P.counted = true → reported σ S P d session = some d.egress) ∧ findBreak σ S P d session = none := by
   have del := verdict_reads true_ on
   have read : Record.read (onTime P d).message = some (onTime P d) :=
     read_message _ on.fillEnd (by simpa [onTime,on.length] using on.reads) on.small
@@ -224,7 +224,7 @@ theorem complete (true_ : Truthful σ S P d session) (on : Punctual P d)
     have signed : signedRecord σ S P d session = some (onTime P d).message := by
       rw [signedRecord,reads,Option.bind_some,made]
     refine Option.eq_none_iff_forall_ne_some.mpr fun b found => b.unsigned ?_
-    obtain ⟨-,s,c,rest,relayed⟩ := forgery_mem _ _ _ _ _ found
+    obtain ⟨-,s,c,rest,relayed⟩ := findBreak_mem _ _ _ _ _ found
     rw [del] at relayed
     simp only [List.cons_append,Option.some.injEq,List.cons.injEq] at relayed
     exact signed.trans (congrArg some relayed.2.2.1)
@@ -266,20 +266,20 @@ theorem honest_truthful (width : ∀ i, (S.label d.secret i).length = P.bits)
     have filled_ : word 64 (named S P d j) ≠ [] := fun e => by simpa [e] using length_word 64 (named S P d j)
     rw [heard,List.range_succ,List.map_append,← List.cons_append]
     simp only [honest,Strategy.turns,List.map_cons,List.map_nil,List.getLast?_concat,Option.bind_some]
-    simp [Nat.succ_le_of_lt lt,answer,filled_,unword_word small,filled,cut]
+    simp [Nat.succ_le_of_lt lt,honestReply,filled_,unword_word small,filled,cut]
   relays h xs lt := by
     simp only [honest,Strategy.turns,List.getLast?_append,List.length_append]
     simp [show ¬h.length = 0 by omega,show ¬h.length ≤ P.reads by omega]
 
-/-- **The honest server's run is accepted and counted, at every size**: `complete` for the honest prover. -/
-theorem honest_accepted (width : ∀ i, (S.label d.secret i).length = P.bits)
+/-- **The honest server's run is accepted and counted, at every size**: `truthful_accepted` for the honest prover. -/
+theorem complete (width : ∀ i, (S.label d.secret i).length = P.bits)
     (inside : ∀ j < P.reads, S.index d.coins P.labels j < min P.labels (2^64)) (on : Punctual P d)
     (signed : ∃ pk ∈ P.trusted, S.verify pk session (onTime P d).message (S.sign d.key session (onTime P d).message) = true)
     (opens : S.opens session (S.commit session d.coins) P.reads (S.opening d.coins P.reads) = true)
     (marked : P.counted = true → d.mark ≠ []) :
     verdict S P (honest P) PROVER d session = some [true] ∧
       (P.counted = true → reported (honest P) S P d session = some d.egress) ∧
-      forgery (honest P) S P d session = none :=
-  complete (honest_truthful width inside) on signed opens marked
+      findBreak (honest P) S P d session = none :=
+  truthful_accepted (honest_truthful width inside) on signed opens marked
 
 end Constructions.Wipe

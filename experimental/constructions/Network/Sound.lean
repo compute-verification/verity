@@ -158,7 +158,7 @@ inductive Break (D : Attester S) (schedule : S.Word) where
   | collided (st : Stamp S.Word) (c : HashCollision (headOf S schedule st))
 
 /-- These rows' head and another of the device's of one stamp, where they are a collision. -/
-def Issue.collision (schedule : S.Word) (st : Stamp S.Word) (ρ : Rows S) : Issue S → Option (HashCollision (headOf S schedule st))
+def Issue.findBreak (schedule : S.Word) (st : Stamp S.Word) (ρ : Rows S) : Issue S → Option (HashCollision (headOf S schedule st))
   | .rows st' wiring rs =>
     if st' = st then HashCollision.between (headOf S schedule st) (wiring, S.commit rs) (ρ.wiring, ρ.root) else none
   | .record .. => none
@@ -166,23 +166,23 @@ def Issue.collision (schedule : S.Word) (st : Stamp S.Word) (ρ : Rows S) : Issu
 /-- **The finder of the attester's break**, on these rows of the report and the device's transcript: none
     where the device signed rows with their wiring and root; else what it signed on their head, beside
     them; else their own signature, if it verifies. -/
-def Attester.broken (D : Attester S) (p : Params S) (e : Entry S) (w : Nat) (d : End) (ρ : Rows S) :
+def Attester.findBreak (D : Attester S) (p : Params S) (e : Entry S) (w : Nat) (d : End) (ρ : Rows S) :
     Option (Break D p.schedule) :=
   let st := e.stamp d w
   let digest := S.head st p.schedule ρ.wiring ρ.root
   if (D.issued e.key).any (·.commits st ρ) then none else
   if h : (D.issued e.key).any (·.recorded st digest) = true then some (.crossed e.key st ρ.wiring ρ.root h) else
-  match (D.issued e.key).findSome? (·.collision p.schedule st ρ) with
+  match (D.issued e.key).findSome? (·.findBreak p.schedule st ρ) with
   | some c => some (.collided st c)
   | none =>
     if h : S.verify e.key st digest ρ.signature = true ∧ ¬D.Signed p.schedule e.key (st, digest) then
       some (.forged ⟨e.key, (st, digest), ρ.signature, h.1, h.2⟩) else none
 
 /-- Rows whose signature verifies, and which the device did not sign, make the finder return a break. -/
-theorem Attester.broken_isSome (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {d : End} {ρ : Rows S}
+theorem Attester.findBreak_isSome (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {d : End} {ρ : Rows S}
     (verifies : S.verify e.key (e.stamp d w) (S.head (e.stamp d w) p.schedule ρ.wiring ρ.root) ρ.signature = true)
-    (unsigned : ¬(D.issued e.key).any (·.commits (e.stamp d w) ρ) = true) : (D.broken p e w d ρ).isSome = true := by
-  unfold Attester.broken
+    (unsigned : ¬(D.issued e.key).any (·.commits (e.stamp d w) ρ) = true) : (D.findBreak p e w d ρ).isSome = true := by
+  unfold Attester.findBreak
   simp only [unsigned, Bool.false_eq_true, ↓reduceIte]
   split
   · rfl
@@ -199,7 +199,7 @@ theorem Attester.broken_isSome (D : Attester S) {p : Params S} {e : Entry S} {w 
   | rows st wiring rows =>
     obtain ⟨rfl, same⟩ := is
     have none := List.findSome?_eq_none_iff.mp collision _ mem
-    simp only [Issue.collision, ↓reduceIte] at none
+    simp only [Issue.findBreak, ↓reduceIte] at none
     refine Option.isSome_iff_ne_none.mp (HashCollision.between_isSome (x := (wiring, S.commit rows)) (fun eq => ?_) same) none
     exact unsigned (List.any_eq_true.mpr ⟨_, mem, by simpa [Issue.commits] using eq⟩)
 
@@ -212,9 +212,9 @@ def Break.Of {D : Attester S} {schedule : S.Word} (key : S.Key) (st : Stamp S.Wo
       ∃ rows, .rows st c.left.1 rows ∈ D.issued key ∧ S.commit rows = c.left.2
 
 /-- What the finder returns is a break of the report's rows. -/
-theorem Attester.broken_mem (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {d : End} {ρ : Rows S}
-    {b : Break D p.schedule} (found : D.broken p e w d ρ = some b) : b.Of e.key (e.stamp d w) ρ := by
-  unfold Attester.broken at found
+theorem Attester.findBreak_mem (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {d : End} {ρ : Rows S}
+    {b : Break D p.schedule} (found : D.findBreak p e w d ρ = some b) : b.Of e.key (e.stamp d w) ρ := by
+  unfold Attester.findBreak at found
   dsimp only at found
   split at found
   · cases found
@@ -227,7 +227,7 @@ theorem Attester.broken_mem (D : Attester S) {p : Params S} {e : Entry S} {w : N
     cases x with
     | record => cases is
     | rows st wiring rows =>
-      simp only [Issue.collision] at is
+      simp only [Issue.findBreak] at is
       split at is
       · rename_i at_
         subst at_
@@ -240,14 +240,14 @@ theorem Attester.broken_mem (D : Attester S) {p : Params S} {e : Entry S} {w : N
 
 /-- The attester signed rows of this direction and window whose commitment is the root the
     registration names under that window's domain. -/
-def Attested (D : Attester S) (p : Params S) (e : Entry S) (w : Nat) (reg : S.Reg) (d : End) (ρ : Rows S) : Prop :=
+def Rows.Holds (D : Attester S) (p : Params S) (e : Entry S) (w : Nat) (reg : S.Reg) (d : End) (ρ : Rows S) : Prop :=
   ∃ rows, .rows (e.stamp d w) ρ.wiring rows ∈ D.issued e.key ∧ S.commit rows = ρ.root ∧
     S.names reg ρ.root (S.domain (e.stamp d w) p.schedule) = true
 
 /-- **The rows clause is the attester's signature of rows the registration names**, or the finder returns
     the break these rows give. -/
-theorem held_attested (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {reg : S.Reg} {d : End} {ρ : Rows S}
-    (ok : held p e w reg d ρ = true) : (D.broken p e w d ρ).isSome = true ∨ Attested D p e w reg d ρ := by
+theorem Rows.accepts_holds (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {reg : S.Reg} {d : End} {ρ : Rows S}
+    (ok : held p e w reg d ρ = true) : (D.findBreak p e w d ρ).isSome = true ∨ Rows.Holds D p e w reg d ρ := by
   simp only [held, Bool.and_eq_true] at ok
   by_cases signed : (D.issued e.key).any (·.commits (e.stamp d w) ρ) = true
   · obtain ⟨x, mem, is⟩ := List.any_eq_true.mp signed
@@ -257,7 +257,7 @@ theorem held_attested (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {r
       simp only [Issue.commits, Bool.and_eq_true, beq_iff_eq] at is
       obtain ⟨⟨rfl, rfl⟩, root⟩ := is
       exact .inr ⟨rows, mem, root, ok.2⟩
-  · exact .inl (D.broken_isSome ok.1 signed)
+  · exact .inl (D.findBreak_isSome ok.1 signed)
 
 theorem windowsFrom_at {p : Params S} (regs : List S.Reg) : ∀ (w : Nat) (xs : List (ExecutionPhase S)) (as : List (Answer S)),
     windowsFrom p w regs xs as = true → ∀ (i : Nat) (reg : S.Reg), regs[i]? = some reg →
@@ -283,11 +283,11 @@ theorem windowsFrom_at {p : Params S} (regs : List S.Reg) : ∀ (w : Nat) (xs : 
     window picks an entry, the report has rows for ingress and for egress, and for each the attester
     signed, under that entry's key and session and that window, rows whose commitment the registration
     names under the window's domain; or the finder returns the break the report's rows give. ONE execution; error 0. -/
-theorem attested (D : Attester S) {p : Params S} {d : Declaration S} {r : List (ExecutionPhase S)} {a : Answers S}
+theorem accepts_holds (D : Attester S) {p : Params S} {d : Declaration S} {r : List (ExecutionPhase S)} {a : Answers S}
     (ok : accepts p d r a = true) {i : Nat} {reg : S.Reg} (at_ : d.windows[i]? = some reg) :
     ∃ e x ri ro, entryAt p (p.first + i) = some e ∧ r[i]? = some x ∧ x.rows = [ri, ro] ∧
-      ((D.broken p e (p.first + i) .ingress ri).isSome = true ∨ Attested D p e (p.first + i) reg .ingress ri) ∧
-      ((D.broken p e (p.first + i) .egress ro).isSome = true ∨ Attested D p e (p.first + i) reg .egress ro) := by
+      ((D.findBreak p e (p.first + i) .ingress ri).isSome = true ∨ Rows.Holds D p e (p.first + i) reg .ingress ri) ∧
+      ((D.findBreak p e (p.first + i) .egress ro).isSome = true ∨ Rows.Holds D p e (p.first + i) reg .egress ro) := by
   simp only [accepts, Bool.and_eq_true] at ok
   obtain ⟨x, _, hx, _, win⟩ := windowsFrom_at _ _ _ _ ok.1.2 i reg at_
   simp only [window, Option.any_eq_true, Bool.and_eq_true] at win
@@ -295,7 +295,7 @@ theorem attested (D : Attester S) {p : Params S} {d : Declaration S} {r : List (
   split at rows
   · rename_i ri ro eq
     simp only [Bool.and_eq_true] at rows
-    exact ⟨e, x, ri, ro, he, hx, eq, held_attested D rows.1, held_attested D rows.2⟩
+    exact ⟨e, x, ri, ro, he, hx, eq, Rows.accepts_holds D rows.1, Rows.accepts_holds D rows.2⟩
   · cases rows
 
 end Constructions.Network

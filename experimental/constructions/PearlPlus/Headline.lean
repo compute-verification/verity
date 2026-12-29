@@ -23,11 +23,11 @@ variable {S σ d sources}
 
 /-- **An opened tile is correct**: values exist behind the ticket's roots and the declared root that
     satisfy the tile's equation within the bound, and the prover sends them at some sample. -/
-theorem OpenedTile.equation {c1 : Message} {u : Nat} (h : OpenedTile S σ d sources c1 u) :
+theorem OpenedTile.holds {c1 : Message} {u : Nat} (h : OpenedTile S σ d sources c1 u) :
     ∃ ticket T o, σ [[c1]] = some ticket ∧ readTicket (dec S.width ticket) = some T ∧
-      Equation S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o true := by
+      Tile.Holds S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o true := by
   obtain ⟨_, _, ticket, _, T, _, _, e1, _, hT, _, _, _, check⟩ := h
-  obtain ⟨o, eq⟩ := tileCheck_equation check
+  obtain ⟨o, eq⟩ := Tile.accepts_holds check
   exact ⟨ticket, T, o, e1, hT, eq⟩
 
 variable (S σ d sources)

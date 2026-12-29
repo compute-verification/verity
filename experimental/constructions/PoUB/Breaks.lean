@@ -1,7 +1,7 @@
 import constructions.PoUB.Headline
 
-/-! The breaks a run returns, as data. `storePair` (`Sound.lean`) finds the one a run's opening gives
-    against a store; `continuationPair` the one two continuations of one prover's run give at one
+/-! The breaks a run returns, as data. `findStoreBreak` (`Sound.lean`) finds the one a run's opening gives
+    against a store; `findContinuationBreak` the one two continuations of one prover's run give at one
     receipt, the closing coin of its window varied. Then a scheme whose
     store digest is 2 bits, so that collisions exist: an honest run returns no collision, and an
     accepted run that opens other data returns one. -/
@@ -25,20 +25,20 @@ theorem receiptAt_set (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) (
   simp only [receiptAt,ch,pr,ro]
 
 /-- **The finder over two continuations** of a prover's run at receipt u of window t, the run at closing
-    coin c and the run at c', the other coins those of v: `passPair` of their two openings. -/
-def continuationPair (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) (t u c c' : Nat) :
+    coin c and the run at c', the other coins those of v: `findPassBreak` of their two openings. -/
+def findContinuationBreak (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) (t u c c' : Nat) :
     Option (Opened S.inPass) := do
   let w := windowOf S D σ (v.set (2*t+2) c) t
   let w' := windowOf S D σ (v.set (2*t+2) c') t
   let r ← receiptAt S D t w u
   let (d,_,pp) ← openingOf (sampled S D t w) w.openings u
   let (d',_,pp') ← openingOf (sampled S D t w') w'.openings u
-  passPair S r d pp d' pp'
+  findPassBreak S r d pp d' pp'
 
 /-- **Two continuations open a receipt to one value, or return a collision.** The executions of ONE
     prover at two values c, c' of window t's closing coin, the other coins the same, any prover,
     no assumption. Where both windows pass and both samples hold u, the receipt is one, and the
-    openings the two runs' messages give it have one receipt value, or the finder `continuationPair`
+    openings the two runs' messages give it have one receipt value, or the finder `findContinuationBreak`
     returns a collision of its pass's commitment. -/
 theorem continuations_or_break (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) {t u c c' : Nat}
     (ok : windowOk S D t (windowOf S D σ (v.set (2*t+2) c) t) = true)
@@ -46,17 +46,17 @@ theorem continuations_or_break (S : Scheme) (D : Params) (σ : Strategy) (v : Li
     (mem : u ∈ sampled S D t (windowOf S D σ (v.set (2*t+2) c) t))
     (mem' : u ∈ sampled S D t (windowOf S D σ (v.set (2*t+2) c') t)) :
     ∃ r d pp d' pp', receiptAt S D t (windowOf S D σ v t) u = some r ∧
-      continuationPair S D σ v t u c c' = passPair S r d pp d' pp' ∧
+      findContinuationBreak S D σ v t u c c' = findPassBreak S r d pp d' pp' ∧
       (S.receipt r.seed r.unit (S.sketch r.seed d) = S.receipt r.seed r.unit (S.sketch r.seed d') ∨
-        (continuationPair S D σ v t u c c').isSome = true) := by
+        (findContinuationBreak S D σ v t u c c').isSome = true) := by
   simp only [windowOk,Bool.and_eq_true] at ok ok'
   obtain ⟨r,d,sp,pp,a,o,x⟩ := opened_openingOf S D _ _ _ ok.2 u mem
   obtain ⟨r',d',sp',pp',a',o',y⟩ := opened_openingOf S D _ _ _ ok'.2 u mem'
   rw [receiptAt_set] at a a'
   have e : r = r' := Option.some.inj (a.symm.trans a')
   subst e
-  have pair : continuationPair S D σ v t u c c' = passPair S r d pp d' pp' := by
-    simp only [continuationPair,receiptAt_set,a,sampled]
+  have pair : findContinuationBreak S D σ v t u c c' = findPassBreak S r d pp d' pp' := by
+    simp only [findContinuationBreak,receiptAt_set,a,sampled]
     simp [o,o']
   exact ⟨r,d,pp,d',pp',a,pair,pair ▸ pass_or_break S D x y⟩
 
@@ -81,7 +81,7 @@ def cheat : Strategy := honest scheme Toy.session {Toy.holder with unit := fun g
 theorem honest_none : verdict scheme Toy.session (honest scheme Toy.session Toy.holder) Toy.coin = some [true] ∧
     ∀ t < 2, ∀ u ∈ sampled scheme Toy.session t
         (window Toy.session (words scheme Toy.session (honest scheme Toy.session Toy.holder) Toy.coin) t),
-      (storePair scheme Toy.session store storePath (honest scheme Toy.session Toy.holder) Toy.coin t u).isNone = true := by
+      (findStoreBreak scheme Toy.session store storePath (honest scheme Toy.session Toy.holder) Toy.coin t u).isNone = true := by
   decide +kernel
 
 /-- **An accepted run that opens other data returns a collision**: the cheating prover's run is
@@ -89,7 +89,7 @@ theorem honest_none : verdict scheme Toy.session (honest scheme Toy.session Toy.
     both open the store's root. By evaluation. -/
 theorem cheat_collides : verdict scheme Toy.session cheat Toy.coin = some [true] ∧
     2 ∈ sampled scheme Toy.session 0 (window Toy.session (words scheme Toy.session cheat Toy.coin) 0) ∧
-    (storePair scheme Toy.session store storePath cheat Toy.coin 0 2).map
+    (findStoreBreak scheme Toy.session store storePath cheat Toy.coin 0 2).map
       (fun b => (b.commitment,b.left,b.leftOpening,b.right,b.rightOpening)) =
         some (((),Toy.session.storeRoot,2),1007,0,1003,0) := by
   decide +kernel

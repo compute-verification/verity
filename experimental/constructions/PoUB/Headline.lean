@@ -100,7 +100,7 @@ theorem place_lt : ∀ (ns : List Nat) (u : Nat) {x : Nat × Nat}, place ns u = 
 theorem shown_lt {S : Scheme} {D : Params} {σ : Strategy} {C : List Nat} {v : List Nat} {t u : Nat}
     (h : Shown S D σ C v t u) : u < receiptsOf S D σ v t := by
   obtain ⟨c,-,ok,mem⟩ := h
-  obtain ⟨r,-,eq,-⟩ := (window_holds ok).2.2 u mem
+  obtain ⟨r,-,eq,-⟩ := (Window.accepts_holds ok).2.2 u mem
   unfold receiptAt at eq
   obtain ⟨x,at_,-⟩ := Option.bind_eq_some_iff.mp eq
   have := place_lt _ _ at_
@@ -145,7 +145,7 @@ theorem headline (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (List Nat)
     · by_cases some : ∃ c ∈ Cs.getD (2*t+2) [], verdict S D σ (coinsOf (v.set (2*t+2) c)) = some [true]
       · obtain ⟨c₀,-,ok₀⟩ := some
         have cap : receiptsOf S D σ v t ≤ D.cap := by
-          have := (window_holds (accepts_window (accepted S D σ _ ok₀).2 lt)).2.1
+          have := (Window.accepts_holds (accepts_window (accepted S D σ _ ok₀).2 lt)).2.1
           rwa [show (window D (words S D σ (coinsOf (v.set (2*t+2) c₀))) t).roots = (windowOf S D σ v t).roots from
             roots_set S D σ v c₀ (Nat.le_refl t)] at this
         refine Nat.le_trans (Nat.mul_le_mul_right den (hits.mono_mem _ fun c mc ok => ?_))

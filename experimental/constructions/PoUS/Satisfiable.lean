@@ -73,7 +73,7 @@ theorem holds (n w S g k : Nat) :
 /-- A digest with no collision: the finder returns nothing. -/
 theorem injective_clean {n q S : Nat} {Γ : Type} (Sch : Scheme Nat) (inj : ∀ x y, Sch.digest x = Sch.digest y → x = y)
     (D : List (Fin n) → Device n q S Γ) (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat)
-    (l : List (Memory n q × List (Fin n))) : hits l (Finder.Finds (auditCollision Sch D clock)) ≤ 0 :=
+    (l : List (Memory n q × List (Fin n))) : hits l (Finder.Finds (findBreak Sch D clock)) ≤ 0 :=
   Nat.le_of_eq (hits.zero l fun w _ found => by
     obtain ⟨c,-⟩ := Option.isSome_iff_exists.mp found
     exact c.differ (inj _ _ c.same))
@@ -81,7 +81,7 @@ theorem injective_clean {n q S : Nat} {Γ : Type} (Sch : Scheme Nat) (inj : ∀ 
 /-- The plain digest, the word itself, has no collision, so the finder returns nothing: κ = 0. -/
 theorem plain_clean {n q S : Nat} {Γ : Type} (m k : Nat) (D : List (Fin n) → Device n q S Γ)
     (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat) (l : List (Memory n q × List (Fin n))) :
-    hits l (Finder.Finds (auditCollision (plain m k) D clock)) ≤ 0 :=
+    hits l (Finder.Finds (findBreak (plain m k) D clock)) ≤ 0 :=
   injective_clean _ (fun _ _ same => same) D clock l
 
 /-- **The hypotheses of `headline` hold together**: eight words of 16 bits and two probes, a device that
@@ -91,7 +91,7 @@ theorem satisfiable : ∃ (n q S : Nat) (Γ : Type) (Sch : Scheme Nat) (D : List
     (g c a e s k : Nat) (worlds : List (Memory n q)) (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat),
     ((∀ pre i, possibilities (fun _ : Memory n q => True) (fun M => (D pre).got M i) (2^g)) ∧ n*q+1 ≤ 2^c ∧ n+1 ≤ 2^a ∧
       worlds.Nodup ∧ 2^(S + n*g + e*c + (a*k + a*k) + s) ≤ worlds.length ∧
-      hits (runs worlds k) (Finder.Finds (auditCollision Sch D clock)) ≤ 0) ∧
+      hits (runs worlds k) (Finder.Finds (findBreak Sch D clock)) ≤ 0) ∧
     (∃ M ∈ worlds, 0 < audits (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) M k []) ∧
     (0 < S ∧ 0 < g ∧ 0 < e ∧ 1 < k) ∧ 2^s * (n - (e+1))^k + 1 < 2^s * n^k := by
   obtain ⟨limit,unique,whole,M,mem,passes⟩ := holds 8 16 64 1 2
@@ -105,7 +105,7 @@ theorem point_satisfiable : ∃ (Γ : Type) (Sch : Scheme Nat)
     (clock : Memory (2^19) (2^16448) → List (Fin (2^19)) → Fin (2^19) → Nat × Nat),
     ((∀ pre i, possibilities (fun _ : Memory (2^19) (2^16448) => True) (fun M => (D pre).got M i) (2^128)) ∧
       worlds.Nodup ∧ 2^(2^19 * 16448) ≤ worlds.length ∧
-      hits (runs worlds 105) (Finder.Finds (auditCollision Sch D clock)) ≤ 0) ∧
+      hits (runs worlds 105) (Finder.Finds (findBreak Sch D clock)) ≤ 0) ∧
     (∃ M ∈ worlds, 0 < audits (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) M 105 []) ∧
     2^128 * (2^19 - (27594+1))^105 + 1 < 2^128 * (2^19)^105 := by
   generalize e : 16448 = w
@@ -118,7 +118,7 @@ theorem point_listed_satisfiable : ∃ (Γ : Type) (Sch : Scheme Nat) (D : List 
     (worlds : List (Memory 9 (2^16448))) (clock : Memory 9 (2^16448) → List (Fin 9) → Fin 9 → Nat × Nat),
     ((∀ pre i, possibilities (fun _ : Memory 9 (2^16448) => True) (fun M => (D pre).got M i) (2^128)) ∧
       worlds.Nodup ∧ 2^(9 * 16448) ≤ worlds.length ∧
-      hits (runs worlds 8) (Finder.Finds (auditCollision Sch D clock)) ≤ 0) ∧
+      hits (runs worlds 8) (Finder.Finds (findBreak Sch D clock)) ≤ 0) ∧
     (∃ M ∈ worlds, 0 < audits (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) M 8 []) ∧
     2^128 * (9 - (0+1))^8 + 1 < 2^128 * 9^8 := by
   generalize e : 16448 = w
@@ -161,7 +161,7 @@ theorem runs_satisfiable : ∃ (n q S : Nat) (Γ : Type) (Sch : Scheme Nat) (dec
     (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat),
     ((∀ pre i, possibilities (fun _ : Memory n q => True) (fun M => (D pre).got M i) (2^g)) ∧ n*q+1 ≤ 2^c ∧ n+1 ≤ 2^a ∧
       worlds.Nodup ∧ 2^(S + n*g + e*c + (a*Sch.probes + a*Sch.probes) + s) ≤ worlds.length ∧
-      hits (runs worlds Sch.probes) (Finder.Finds (auditCollision Sch D clock)) ≤ 0 ∧
+      hits (runs worlds Sch.probes) (Finder.Finds (findBreak Sch D clock)) ≤ 0 ∧
       0 < Sch.width ∧ n ≤ 2^Sch.width ∧ q ≤ 2^Sch.width ∧ salt < 2^Sch.width ∧ c₀ < 2^Sch.width) ∧
     (∀ M, setupOk { Sch with decode := decode M } c₀ salt M.words = true) ∧
     (∃ w ∈ runs worlds Sch.probes, Accepted Sch decode c₀ salt D clock w) ∧

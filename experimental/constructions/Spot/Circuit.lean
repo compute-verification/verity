@@ -231,7 +231,7 @@ open Classical in
 /-- **The collision two extracted witnesses hold**: those of block b in run u and of block b' in run u',
     where both statements list the entry and the witnesses read it differently (Core's
     `CircuitStatement.Holds.entry_collision`). -/
-noncomputable def reread (u u' : List C × Q) (e : Entry D.Gate width) (b b' : B) : Option (SlotCollision commit) :=
+noncomputable def findEntryBreak (u u' : List C × Q) (e : Entry D.Gate width) (b b' : B) : Option (SlotCollision commit) :=
   match h : x.witness u b, h' : x.witness u' b' with
   | some a, some a' =>
     if two : e ∈ x.ports u.1 b ∧ e ∈ x.ports u'.1 b' ∧ e.1.gates.map a.trace ≠ e.1.gates.map a'.trace then
@@ -239,10 +239,10 @@ noncomputable def reread (u u' : List C × Q) (e : Entry D.Gate width) (b b' : B
     else none
   | _, _ => none
 
-theorem reread_isSome {u u' : List C × Q} {e : Entry D.Gate width} {b b' : B} :
-    (x.reread u u' e b b').isSome = true ↔ ∃ a a', x.witness u b = some a ∧ x.witness u' b' = some a' ∧
+theorem findEntryBreak_isSome {u u' : List C × Q} {e : Entry D.Gate width} {b b' : B} :
+    (x.findEntryBreak u u' e b b').isSome = true ↔ ∃ a a', x.witness u b = some a ∧ x.witness u' b' = some a' ∧
       e ∈ x.ports u.1 b ∧ e ∈ x.ports u'.1 b' ∧ e.1.gates.map a.trace ≠ e.1.gates.map a'.trace := by
-  unfold reread
+  unfold findEntryBreak
   split
   · next a a' h h' =>
     constructor
@@ -260,18 +260,18 @@ theorem reread_isSome {u u' : List C × Q} {e : Entry D.Gate width} {b b' : B} :
 
 /-- **The finder inside one run**: the first entry committed along the run's challenges that two of its
     own extracted witnesses read two ways, as a collision of the commitment. -/
-noncomputable def twofold? (table : List C → List (Entry D.Gate width)) : Finder (List C × Q) (SlotCollision commit) := fun u =>
+noncomputable def findBreak (table : List C → List (Entry D.Gate width)) : Finder (List C × Q) (SlotCollision commit) := fun u =>
   ((List.range (u.1.dropLast.length + 1)).flatMap fun i => table (u.1.dropLast.take i)).findSome? fun e =>
-    ((d.selected u.1).getD []).findSome? fun b => ((d.selected u.1).getD []).findSome? fun b' => x.reread u u e b b'
+    ((d.selected u.1).getD []).findSome? fun b => ((d.selected u.1).getD []).findSome? fun b' => x.findEntryBreak u u e b b'
 
-/-- The finder `twofold?` returns a collision on this run. -/
-def twofold (table : List C → List (Entry D.Gate width)) : List C × Q → Prop := Finder.Finds (x.twofold? d table)
+/-- The finder `findBreak` returns a collision on this run. -/
+def twofold (table : List C → List (Entry D.Gate width)) : List C × Q → Prop := Finder.Finds (x.findBreak d table)
 
 /-- It does exactly where the run's own witnesses read one committed entry two ways. -/
 theorem twofold_iff {table : List C → List (Entry D.Gate width)} {u : List C × Q} : x.twofold d table u ↔
     ∃ e, Listed table u.1.dropLast e ∧ ∃ v v', v ∈ x.readings d u e ∧ v' ∈ x.readings d u e ∧ v ≠ v' := by
-  unfold twofold Finder.Finds twofold?
-  simp only [List.findSome?_isSome_iff, reread_isSome, mem_readings, Listed, List.mem_flatMap, List.mem_range, Nat.lt_succ_iff]
+  unfold twofold Finder.Finds findBreak
+  simp only [List.findSome?_isSome_iff, findEntryBreak_isSome, mem_readings, Listed, List.mem_flatMap, List.mem_range, Nat.lt_succ_iff]
   constructor
   · rintro ⟨e, listed, b, hb, b', hb', a, a', h, h', p, p', differ⟩
     exact ⟨e, listed, _, _, ⟨b, hb, a, h, p, rfl⟩, ⟨b', hb', a', h', p', rfl⟩, differ⟩
@@ -307,31 +307,31 @@ theorem value_reader {e : Entry D.Gate width} {u : List C × Q} {v : List Bool} 
 
 /-- **The finder over two runs** of the same prover: the collision in the values the two exhibit for one
     entry. -/
-noncomputable def across (e : Entry D.Gate width) : Finder ((List C × Q) × (List C × Q)) (SlotCollision commit) := fun p =>
-  (x.reader d e p.1).bind fun b => (x.reader d e p.2).bind fun b' => x.reread p.1 p.2 e b b'
+noncomputable def findPairBreak (e : Entry D.Gate width) : Finder ((List C × Q) × (List C × Q)) (SlotCollision commit) := fun p =>
+  (x.reader d e p.1).bind fun b => (x.reader d e p.2).bind fun b' => x.findEntryBreak p.1 p.2 e b b'
 
 /-- It returns one exactly where the two runs exhibit different values. ONE pair of runs. -/
-theorem across_finds {e : Entry D.Gate width} {p : (List C × Q) × (List C × Q)} :
-    Finder.Finds (x.across d e) p ↔ collide (x.value d e) p := by
-  unfold Finder.Finds across collide
+theorem findPairBreak_finds {e : Entry D.Gate width} {p : (List C × Q) × (List C × Q)} :
+    Finder.Finds (x.findPairBreak d e) p ↔ collide (x.value d e) p := by
+  unfold Finder.Finds findPairBreak collide
   constructor
   · intro found
     obtain ⟨c, h⟩ := Option.isSome_iff_exists.mp found
     obtain ⟨b, hb, h⟩ := Option.bind_eq_some_iff.mp h
     obtain ⟨b', hb', h⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨a, a', w, w', l, l', differ⟩ := (x.reread_isSome).mp (Option.isSome_iff_exists.mpr ⟨c, h⟩)
+    obtain ⟨a, a', w, w', l, l', differ⟩ := (x.findEntryBreak_isSome).mp (Option.isSome_iff_exists.mpr ⟨c, h⟩)
     exact ⟨_, _, (x.value_reader d).mpr ⟨b, a, hb, w, l, rfl⟩, (x.value_reader d).mpr ⟨b', a', hb', w', l', rfl⟩, differ⟩
   · rintro ⟨_, _, hv, hv', differ⟩
     obtain ⟨b, a, hb, w, l, rfl⟩ := (x.value_reader d).mp hv
     obtain ⟨b', a', hb', w', l', rfl⟩ := (x.value_reader d).mp hv'
     rw [hb, hb']
-    exact (x.reread_isSome).mpr ⟨a, a', w, w', l, l', differ⟩
+    exact (x.findEntryBreak_isSome).mpr ⟨a, a', w, w', l, l', differ⟩
 
 /-- COUNT, no assumption. The pairs of runs that share an entry and exhibit two values for it are those
-    on which the finder `across` returns a collision. -/
-theorem colliding_across (trials : List Q) : colliding (x.value d) trials =
-    fun s => hits (twice (extend s.1.1 s.1.2 trials)) (Finder.Finds (x.across d s.2)) :=
-  funext fun _ => hits_congr _ fun _ _ => (x.across_finds d).symm
+    on which the finder `findPairBreak` returns a collision. -/
+theorem colliding_pairs (trials : List Q) : colliding (x.value d) trials =
+    fun s => hits (twice (extend s.1.1 s.1.2 trials)) (Finder.Finds (x.findPairBreak d s.2)) :=
+  funext fun _ => hits_congr _ fun _ _ => (x.findPairBreak_finds d).symm
 
 /-- A run that selects at most one block reads each entry at most one way. -/
 theorem not_twofold {table : List C → List (Entry D.Gate width)} {u : List C × Q}
@@ -455,8 +455,8 @@ variable {d : Design C B} {K : Blocks D B} {commit : Commitment Blind width}
     challenges under every trial. Any prover and any base argument: `accepted` is any event and
     `x` whatever the base argument's extractor returns. Let β count the runs that depart from a
     reference. Then β² is at most the number of entries times the pairs of runs that share an entry
-    and on which the finder `across` returns a collision; the runs accepted with a selected block
-    unexplained are at most those accepted with extraction failed, those on which the finder `twofold?`
+    and on which the finder `findPairBreak` returns a collision; the runs accepted with a selected block
+    unexplained are at most those accepted with extraction failed, those on which the finder `findBreak`
     returns a collision, and β; and either the
     blocks incorrect at the reference trace of the declaration's entries are not harmful, or the
     accepted runs are at most n for each trial and the same three terms. -/
@@ -467,7 +467,7 @@ theorem headline (coverage : Coverage d K.kid coins harmful n) (refined : Refine
     let lost := hits (joint coins trials) fun u => accepted u ∧ x.lost d u
     let twofold := hits (joint coins trials) (x.twofold d table)
     β * β ≤ (slots table coins []).length * ((slots table coins []).map fun s =>
-        hits (twice (extend s.1.1 s.1.2 trials)) (Finder.Finds (x.across d s.2))).sum ∧
+        hits (twice (extend s.1.1 s.1.2 trials)) (Finder.Finds (x.findPairBreak d s.2))).sum ∧
       hits (joint coins trials) (fun u => accepted u ∧ Unexplained d K x table ref coins u.1) ≤
         lost + twofold + β ∧
       (¬harmful (bad table ref coins K eval []) ∨
@@ -495,7 +495,7 @@ theorem headline (coverage : Coverage d K.kid coins harmful n) (refined : Refine
       exact ⟨S, sel, fun b hb => Classical.byContradiction fun wrong => explains fun S' sel' => by
         cases sel.symm.trans sel'
         exact ⟨b, hb, fun e => wrong (e.correct ported (by simpa using ht) sel hb)⟩⟩
-  refine ⟨by rw [← x.colliding_across d]; exact total.1, ?_, total.2.imp id fun rare => Nat.le_trans rare ?_⟩
+  refine ⟨by rw [← x.colliding_pairs d]; exact total.1, ?_, total.2.imp id fun rare => Nat.le_trans rare ?_⟩
   · rw [hits.restrict]
     refine Nat.le_trans (hits.split _ (b := fun u => accepted u ∧ x.lost d u)
       (c := fun u => x.twofold d table u ∨ Strays table (x.value d) ref coins [] u) fun u ⟨mem, yes, un⟩ =>
