@@ -295,7 +295,7 @@ def answersOf {passes : List Pass} {t : ℕ} (run : Sample passes t → Run) : A
 /-- **What an accepted run of either list publishes stands for good work**: `run c`, a prover's run at the sample `c`, on the passes
 it committed to first and at W version 2 or `OneOperand`, overstates it with probability at most `DELTA`, or two answers collide. -/
 theorem published_runs {Q R S : Type} (H : Q → R) (s : S) {passes : List Pass} {t : ℕ} (run : Sample passes t → Run) :
-    _root_.Pouw.pr (fun c => ∃ n pp x, Draws passes c n pp x (run c) ∧
+    Claims.Pr (fun c => ∃ n pp x, Draws passes c n pp x (run c) ∧
         (∀ p cm pl, PlanHeld pp (run c) p cm pl → wVersion cm.window = .ok W_VERSION ∨ OneOperand passes) ∧
         ¬ CreditClaim (fun _ : S => runSalt passes) (runRoot passes) H s passes (answersOf run).workload
           (answersOf run).trace n) ≤ (DELTA : ℝ) ∨ Rewound (answersOf run) := by

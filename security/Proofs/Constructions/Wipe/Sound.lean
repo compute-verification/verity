@@ -1,3 +1,4 @@
+import Proofs.Constructions.Chance
 import Proofs.Constructions.Wipe.Verifier
 import Proofs.Pous.StreamedWipe.Family
 import Proofs.Properties.Pous.Wipe
@@ -16,9 +17,8 @@ namespace Verity.Constructions.Wipe
 
 open Lean (Json)
 open MemoryAttester MemoryAttester.Properties
-open _root_.Pous (Bits pr)
+open _root_.Pous (Bits)
 open _root_.Pous.StreamedWipe (Prover Keeps prfAdvantage wipeDistinguisher winReal)
-open scoped ENNReal
 
 /-- **What an accept of `check` alone establishes**, whoever runs it: the session, or a break. -/
 theorem session_or_break {p : WipeProtocol.Params} {c : StreamedWipe.Commitment} {e : WipeProtocol.Evidence}
@@ -79,12 +79,13 @@ theorem keeps_le {pp : WipeSpec.Params} {session : ByteArray} {q κ M E : ℕ} {
     (tiers : M = pp.wipe.labels * 512 + WipeProtocol.outsideBits pp.wipe)
     (kept : WipeProtocol.foreignBits pp.wipe (WipeProtocol.ratio pp.wipe.k) + E ≤ q) {A : Coins pp q κ → Prop}
     (ran : ∀ o, A o → ∃ t, (runOf pp session key o t).Accepted ∧ (runOf pp session key o t).Plays P o.1.1) :
-    pr (fun o => A o ∧ Keeps P o.1.1 (labels pp key o.2) o.1.2) ≤
-      (2⁻¹ : ℝ≥0∞) ^ 128 + prfAdvantage (labels pp key) (wipeDistinguisher P) := by
+    Claims.Pr (fun o => A o ∧ Keeps P o.1.1 (labels pp key o.2) o.1.2) ≤
+      (2⁻¹ : ℝ) ^ 128 + (prfAdvantage (labels pp key) (wipeDistinguisher P)).toReal := by
   obtain ⟨hr, hs⟩ := SecurityProofs.ratio_samples (SecurityProofs.params_check_k valid)
-  refine le_trans (_root_.Pous.pr_mono fun o ⟨holds, keeps⟩ => ?_)
-    (PousStreamedWipe.streamed_wipe_le_of_reads hr hs (labels_pos valid) tiers
-      (by simpa [WipeProtocol.foreignBits, StreamedWipe.LABEL_BYTES] using kept) (labels pp key) P)
+  refine (Chance.pr_le_of_prCoin (b := prfAdvantage (labels pp key) (wipeDistinguisher P)) (ENNReal.pow_ne_top (by simp))
+    (ENNReal.sub_ne_top (Chance.prCoin_ne_top _)) (le_trans (_root_.Pous.pr_mono fun o ⟨holds, keeps⟩ => ?_)
+      (PousStreamedWipe.streamed_wipe_le_of_reads hr hs (labels_pos valid) tiers
+        (by simpa [WipeProtocol.foreignBits, StreamedWipe.LABEL_BYTES] using kept) (labels pp key) P))).trans_eq (by simp)
   obtain ⟨t, accepted, plays⟩ := ran o holds
   exact ⟨accepted.2.2.2.2.2 P o.1.1 plays, keeps⟩
 
@@ -97,9 +98,9 @@ theorem erasure {pp : WipeSpec.Params} {session : ByteArray} {q κ M E : ℕ} {k
     (kept : WipeProtocol.foreignBits pp.wipe (WipeProtocol.ratio pp.wipe.k) + E ≤ q)
     (x : Coins pp q κ → Json) (h : Coins pp q κ → Core.Held)
     (derived : ∀ o, (h o).bytes WipeSpec.SESSION_AT = session) :
-    pr (fun o => (verify pp (x o) (h o) = .ok () ∧ ∀ v s, Reads pp (h o) v → v.evidence.signed = some s →
+    Claims.Pr (fun o => (verify pp (x o) (h o) = .ok () ∧ ∀ v s, Reads pp (h o) v → v.evidence.signed = some s →
         ¬ Break (dev o) pp.trusted s) ∧ Keeps P o.1.1 (labels pp key o.2) o.1.2) ≤
-      (2⁻¹ : ℝ≥0∞) ^ 128 + prfAdvantage (labels pp key) (wipeDistinguisher P) := by
+      (2⁻¹ : ℝ) ^ 128 + (prfAdvantage (labels pp key) (wipeDistinguisher P)).toReal := by
   refine keeps_le (session := session) valid tiers kept fun o ⟨ok, unbroken⟩ => ?_
   obtain ⟨v, s, reads, signed, -, holds⟩ := relation_or_break ok (dev o)
   obtain ⟨⟨-, trusted, -, r, hr, hc, -, -, -, -, accepted⟩, -⟩ := holds.resolve_right (unbroken v s reads signed)

@@ -8,7 +8,7 @@ import constructions.PearlPlus.Headline
 accepted run of any number of retained passes. Kinds of hypothesis: the sampler idealized with error η (`within`); no
 break of the commitment and no restriction on the prover's computation; the collisions of `AcceptedRun.salt_declared`
 returned, each data of the run, not assumed away; the scope a run whose tickets hold weight. The count is over library
-strategies; `RefinesProver.lean` (`deployed_count`) counts the runs of any prover of the deployed graph. Not
+provers; `RefinesProver.lean` (`deployed_count`) counts the runs of any prover of the deployed graph. Not
 established: a bound on η; that the salted products are jointly hard, which is Core's question.
 -/
 

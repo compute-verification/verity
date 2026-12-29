@@ -14,12 +14,12 @@ open Check (coins kLog pin cap dom root proofOf holds)
 
 def st : Reducing := { Check.st with m := 14 }
 
-def honest : Table :=
+def honest : Trace :=
   let bits := (Array.range (2 ^ st.m)).map fun a => a % (2 ^ kLog) == pin || (a * 2654435761) % 7 < 3
   ⟨bits,bits,bits⟩
 
 /-- The trace with one bit of `c` flipped. -/
-def flipped : Table := { honest with z := honest.z.modify 300 (!·) }
+def flipped : Trace := { honest with z := honest.z.modify 300 (!·) }
 
 def lay : _root_.Flock.Zk.PadLayout := .new st.m kLog 0
 
@@ -29,7 +29,7 @@ def pads : Array F128 :=
   h.set! lay.hab (h[lay.fa]! * h[lay.fb]!)
 
 /-- The statement's own claim: the trace's value at a point it fixes. -/
-def linkClaim (tr : Table) : Claim :=
+def linkClaim (tr : Trace) : Claim :=
   let c : Claim := { value := 0, skip := skipWeights ⟨5,3⟩, x := (Array.range 8).map fun i => ⟨i.toUInt64 + 11,7⟩ }
   { c with value := _root_.Flock.Zk.claimCheck c (switchVec tr c) }
 
@@ -40,14 +40,16 @@ def sees (r : Reduced) : RankTest := some fun points =>
 
 /-- **The reduce phase's graph** on the honest trace. -/
 def reduceP (send : Sends) (pads : Option ByteArray) : V (Reduced × Talk Nat) := do
-  let out ← Verity.Local.Flow.eval (fun _ => none) (reduceFlow coins send st pads cap) fun
+  let out ← Verity.Local.Flow.eval (fun _ => none) (reduceFlow coins send st pads.isSome) fun
+    | .cap => ⟨.bytes,cap⟩
+    | .root => ⟨.bytes,pads.getD ByteArray.empty⟩
     | .table => ⟨.table,honest⟩
     | .talk => ⟨.talk,(Transcript.init #[] dom,0)⟩
     | _ => ⟨.element,0⟩
   pure (← (out .reduced).as Kind.reduced,← (out .talk).as Kind.talk)
 
 /-- **The ring-switch phase's graph** on what the reduce phase left, and the trace `tr`. -/
-def switchP (send : Sends) (full : RankTest) (tr : Table) (r : Reduced) (s : Talk Nat) :
+def switchP (send : Sends) (full : RankTest) (tr : Trace) (r : Reduced) (s : Talk Nat) :
     V (_root_.Flock.Proof × Transcript) := do
   let out ← Verity.Local.Flow.eval (fun _ => none) (switchFlow coins send st full 1) fun
     | .table => ⟨.table,tr⟩

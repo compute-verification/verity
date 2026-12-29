@@ -12,7 +12,7 @@ import Proofs.Flock.Veil
 
 `shvzk_of_reading_at`: if the honest prover's run has the distribution of a reading of the table model's output
 (`Realizes`), the simulator `simZk`, which reads no witness, is within `2·|LeafPos|·δ` of it at every coin vector, where
-hm96 hides at `δ`. `εZk_le` and `nPreZk_le` give the numbers.
+hm96 hides at `δ`. `two_nPreZk_mul_le` and `nPreZk_le` give the numbers.
 -/
 
 namespace FlockArgument.Masked
@@ -144,10 +144,6 @@ structure Realizes (R : CoreReading C s) (t : _root_.Flock.Stmt) (W : TapeWindow
       (PMF.uniformOfFintype (Nonce × ((C.T (R.cz c)).tab.Rand × ((C.T (R.cz c)).tab.Hid → ZkView.Salt)))).map fun p =>
         viewZk s (replyOf (R.msgs c p.1 (outExe C (R.cz c) (wit w) p.2.1 p.2.2))) c.1 c.2
 
-/-- The hm96 leaf's hiding gap at the pinned key, at which hm96 hides with no hypothesis. -/
-noncomputable def δ₁ : ℝ≥0∞ :=
-  ENNReal.ofReal (FlockSoundness.CROnly.hidingGap ZkView.My ZkView.saltHash)
-
 /-- At one coin vector `c0`, the model's honest and simulated outputs give any event probabilities within
 `2·|LeafPos|·δ`. -/
 theorem coin_close_at (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C) C) {δ : ℝ≥0∞}
@@ -195,15 +191,6 @@ theorem shvzk_of_reading_at (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C)
           Verity.Game.avg_mono fun n => (h n).2
       _ = _ := by rw [Verity.Game.avg_add, Verity.Game.avg_const]
 
-/-- `shvzk_of_reading_at` at the pinned key's gap `δ₁`. -/
-theorem shvzk_of_reading (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C) C) (R : CoreReading C s)
-    (t : _root_.Flock.Stmt) (W : TapeWindow)
-    (hon : Claims.Flock.Wit → ByteArray × FlockComplete.TapeZk → Rounds.Reply Ask) (wit : Claims.Flock.Wit → Witness C.S.m)
-    (hR : Realizes R t W hon wit)
-    (hreg : ∀ c w, C.Valid w → (C.T c).tab.sReg w = (C.T c).tab.pubReg) (w0 : Witness C.S.m) :
-    ShvzkWithin t W hon (viewZk s) (simZk R w0) (2 * Fintype.card (ZkView.LeafPos C.z) * δ₁) :=
-  shvzk_of_reading_at hC R t W hon wit hR hreg (FlockSoundness.CROnly.hm96Hiding_gap ZkView.My ZkView.saltHash) w0
-
 /-- The pre-final hm96 leaves of the masked table at `t`: level 0's `2^d` codeword positions, and each repetition's pads
 positions and commitment to `τ`. -/
 def nPreZk (t : _root_.Flock.Stmt) : ℕ :=
@@ -235,9 +222,6 @@ theorem nPreZk_le {t : _root_.Flock.Stmt} (h2 : t.m ≤ 35) (hk : t.c.kLog ≤ t
     omega
   · exact Nat.zero_le _
 
-/-- The zero-knowledge distance at the run: `2·nPre·δ₁`. -/
-noncomputable def εZk (t : _root_.Flock.Stmt) : ℝ≥0∞ := 2 * (nPreZk t : ℝ≥0∞) * δ₁
-
 /-- The model's leaves number `nPreZk t`, at a masked table on `Zk.schedule`'s schedule. -/
 theorem card_leafPos_eq (P : LigProver) {mPts : ℕ} (Tz : TabZK 𝔽 mPts) (t : _root_.Flock.Stmt)
     {sch : _root_.Flock.Schedule} {tPad : ℕ} (hz : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad))
@@ -259,10 +243,6 @@ theorem card_leafPos_eq (P : LigProver) {mPts : ℕ} (Tz : TabZK 𝔽 mPts) (t :
   rw [hsch, logLen_eq_d hz]
   rfl
 
-/-- The pinned key's hiding gap is at most `2^-193`: a statement about one fixed key of a universal family, still to be
-proved. The bound is proved on average over the family; it is no assumption on SHA-512. -/
-def PinnedGapSmall : Prop := δ₁ ≤ (2 : ℝ≥0∞) ^ (-193 : ℤ)
-
 /-- `2·nPre·δ` is at most `2^-128` where `δ ≤ 2^-193` and the table has at most `2^64` pre-final leaves. -/
 theorem two_nPreZk_mul_le {t : _root_.Flock.Stmt} (hn : nPreZk t ≤ 2 ^ 64) {δ : ℝ≥0∞}
     (hδ : δ ≤ (2 : ℝ≥0∞) ^ (-193 : ℤ)) :
@@ -273,10 +253,5 @@ theorem two_nPreZk_mul_le {t : _root_.Flock.Stmt} (hn : nPreZk t ≤ 2 ^ 64) {δ
     _ = (2 : ℝ≥0∞) ^ (-128 : ℤ) := by
         rw [← ENNReal.zpow_add (by norm_num) (by norm_num)]
         norm_num
-
-/-- The zero-knowledge distance is at most `2^-128` where the table has at most `2^64` pre-final leaves, under
-`PinnedGapSmall`. -/
-theorem εZk_le (hgap : PinnedGapSmall) {t : _root_.Flock.Stmt} (hn : nPreZk t ≤ 2 ^ 64) :
-    εZk t ≤ (2 : ℝ≥0∞) ^ (-128 : ℤ) := two_nPreZk_mul_le hn hgap
 
 end FlockArgument.Masked

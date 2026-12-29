@@ -1,4 +1,5 @@
 import Proofs.Flock.Argument.Spot.Interaction
+import constructions.Common.Words
 import security.Proofs.Protocols.Normalize
 
 /-!
@@ -12,6 +13,7 @@ set_option autoImplicit false
 namespace Verity.Flock.Argument
 
 open Rounds Rounds.Normalize
+open _root_.Constructions.Common (elim_snoc ofFn_snoc)
 
 /-- The transcript entries of the turns from position `i` carrying the messages `ms`: a reply has no sender tag, coins
 carry their slot. -/
@@ -115,17 +117,8 @@ theorem replay_compute (f : (Fin k → Rounds.Message) → Rounds.Message) (args
       (.apply (.compute f) args (.ret fun _ => .inr ())) x = pure fun _ => f (x ∘ args) := rfl
 
 theorem ofFn_wired {i : Nat} (w : Fin (1 + i) → S) (x : S → Rounds.Message) (m : Rounds.Message) :
-    List.ofFn ((Sum.elim x fun _ => m) ∘ wired w) = List.ofFn (x ∘ w) ++ [m] := by
-  apply List.ext_getElem
-  · simp
-  · intro j h₁ h₂
-    simp only [List.length_ofFn] at h₁
-    simp only [List.getElem_ofFn, Function.comp, wired]
-    by_cases lt : j < 1 + i
-    · simp [lt, List.getElem_append_left]
-    · have at_end : j = 1 + i := by omega
-      subst at_end
-      simp
+    List.ofFn ((Sum.elim x fun _ => m) ∘ wired w) = List.ofFn (x ∘ w) ++ [m] :=
+  (congrArg List.ofFn (elim_snoc x w m)).trans (ofFn_snoc _ m)
 
 /-- `replay` of the turns from position `i` on ONE transcript succeeds exactly when it starts with one entry per turn,
 each of its tag and width, and returns the verdict on the scope's messages and those, leaving the rest. -/

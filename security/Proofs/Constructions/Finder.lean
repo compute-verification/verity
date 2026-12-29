@@ -1,3 +1,4 @@
+import Proofs.Constructions.Chance
 import Proofs.Core.Game.Flip
 import constructions.Common.Break
 
@@ -16,22 +17,6 @@ namespace Verity.Constructions
 open Constructions.Common
 
 variable {Run α β : Type}
-
-open Classical in
-/-- Core's count of an event over a sequence of runs is the sum of its indicator over their positions. -/
-theorem hits_eq_sum (runs : List Run) (p : Run → Prop) :
-    hits runs p = ∑ i : Fin runs.length, if p runs[i] then 1 else 0 := by
-  classical
-  induction runs with
-  | nil => simp [hits]
-  | cons a l ih =>
-    simp only [hits] at ih ⊢
-    rw [List.countP_cons, ih]
-    change _ = ∑ i : Fin (l.length + 1), if p (a :: l)[i] then 1 else 0
-    rw [Fin.sum_univ_succ]
-    simp only [decide_eq_true_eq]
-    rw [add_comm]
-    rfl
 
 /-- **The finder on a uniformly drawn run**, as the deployed tree's finder: its coin a position of `runs`, its
     output the two colliding inputs encoded as messages, and its SHA-512 calls `cost` of that run. -/
@@ -58,16 +43,8 @@ theorem pr_claims (H : Claims.Msg → Claims.Msg) {hash : α → β} (f : Finder
     | some c =>
       simp only [Option.isSome_some, iff_true]
       exact ⟨enc c.left, enc c.right, by simp, fun e => c.differ (inj e), factor _ _ c.same⟩
-  unfold Claims.Finder.Pr Claims.Pr Claims.prUniform
-  have card : (Finset.univ.filter fun s : Fin runs.length => ∃ u v,
-      (Finder.claims f runs nonempty enc cost).out s = some (u, v) ∧ Claims.Collision H u v).card =
-      hits runs (Finder.Finds f) := by
-    rw [hits_eq_sum, Finset.card_filter]
-    exact Finset.sum_congr rfl fun i _ => if_congr (event i) rfl rfl
-  change ((Finset.univ.filter fun s : Fin runs.length => ∃ u v,
-      (Finder.claims f runs nonempty enc cost).out s = some (u, v) ∧ Claims.Collision H u v).card : ℝ) /
-      Fintype.card (Fin runs.length) = _
-  rw [card, Fintype.card_fin]
+  rw [Chance.share_eq_pr]
+  exact congrArg Claims.Pr (funext fun i => propext (event i))
 
 /-- **A library's κ bounds the deployed finder's probability**: at most κ of the runs give a collision, so the
     finder finds one with probability at most `κ / runs.length`. -/

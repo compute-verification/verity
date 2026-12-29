@@ -13,7 +13,7 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 
 | Library | Implements | Headline | Hypotheses of the headline | Deployed check |
 |---|---|---|---|---|
-| `Spot` | SPOT, any number of stages, over any base argument | `headline` (COUNT); `stage_calls` (ONE) | none beyond the leaf interface `Extracted` and the design's `Coverage` | joined to Flock in `security/Proofs/Flock/Argument/Spot/` |
+| `Spot` | SPOT, any number of stages, over any base argument | `headline` (COUNT); `stage_calls` (ONE) | none beyond the leaf interface `Extracted` and the design's `Coverage`; breaks returned, counted by the finders `twofold?` (one run) and `across` (pairs of runs) | joined to Flock in `security/Proofs/Flock/Argument/Spot/` |
 | `PearlPlus` | proof of useful work | `headline` (COUNT over both challenges); `point` at 44 draws; `satisfiable` at η = 0 | primitive idealized: the sample, error η (`Within`) | `Pouw/Refines.lean` `refines_declared` (any number of passes; break of this run returned), `Pouw/RefinesSound.lean` `deployed_sound`, `Pouw/RefinesProver.lean` `deployed_count` (any prover of the deployed graph) |
 | `PoUB` | proof of useful bandwidth | `headline` (COUNT over the attester's coins); `point` with no hypothesis left | primitive idealized: the sampler (`Fair`, proved for the digit sampler and for the deployed one) | `Poub/RefinesDecoded.lean` `refines_decoded`, `Poub/RefinesSampler.lean` `samplerFair`, `deployed_headline`; `Poub/RefinesProver.lean` `bridge`, `Poub/RefinesCount.lean` `deployed_point` (any prover of the deployed session); `Poub/RefinesPooled.lean` `pooled_count`, `credited_point` |
 | `ForcedReads` | forced memory reads with resealing | `headline_rules` (COUNT over every memory and each pass's coins, the verifier crediting from the declared schedule); `point`, `figure_3_05`, `figure_11` its values; `honest_accepted` (ONE, completeness at every size); `rules_hold` (its hypotheses hold together) | primitives idealized: the codec (`decodable`) and H, each with its error; hardware bound (`hard`, `work`, `count`); enforced by the protocol: the declared schedule, `expire`; break returned, bounded by the finder's success κ (`runCollision`); no assumption: `writer` | none: a new construction |
@@ -55,7 +55,7 @@ In reading order, each with one job and a header of two to five lines saying wha
   `Point.lean`, the parameter point; `Complete.lean`, the honest device accepted at every size; `Satisfiable.lean`, the hypotheses holding together; `Figures.lean`, its figures in a reader's units).
 
 `Common/` is no construction: it holds what two or more of them need and Core lacks, each stated once.
-`Words.lean` is numbers on the wire and what is read back; `Chain.lean` turns one after another as a graph
+`Words.lean` is numbers on the wire, what is read back, and a family with one more after it; `Chain.lean` turns one after another as a graph
 of Core's, and its run against any prover; `Count.lean` counts over products, sequences and functions, and
 the digits of a number as a uniform sample; `Commit.lean` a commitment opened at a position and an
 attester's signature. **A library defines only what is specific to its construction.** What Core or
@@ -67,7 +67,8 @@ name of `Common/`'s defined again. Its `UNPORTED` lists the libraries still to b
 To port a library to `Common/`:
 
 1. Import the file of `Common/` you need, open `Common`, delete the library's copies, and rename its uses. A
-   chain's run takes the graph's input: `turn σ p input [] h a`; a run's verdict is `outcome σ p input d g`.
+   chain's run takes the graph's input: `turn σ p input [] h a`; a run's verdict is `outcome σ p input d g`,
+   and `outcomeOf σ p input xs g` where the graph has several inputs.
 2. Put a turn that reads only some wires as a `Turn` of `line`; prove "fixed before" by `turns_fixed`, what an
    accepted run's messages pass by `chain_accepted`, and that an honest run is accepted by `chain_verdict`.
 3. Use Core's `hits.zero`, `all`, `mono_mem`, `cons`, `split`, `union` and `sum_*`; restate none of them.
@@ -109,6 +110,8 @@ all the random bits of a run; a reply, an opening where it opens a commitment; a
 wrong, since incorrect is said of proof blocks; a
 stage only for one of SPOT's sampling levels, and a phase for a piece of Flock; a set for membership, a sequence for order, a
 distribution for probabilities. Parameters stay out of a construction's name.
+`vocabulary.py`, which `check.sh` runs, holds the table of names and what may not stand for each, here and in the
+proofs about the constructions; a path in its `since` still waits for a port.
 
 ## Building and auditing
 
@@ -119,5 +122,5 @@ Add one `[[lean_lib]]` named `Name` to `lakefile.toml` (globs `constructions.Nam
 constructions/check.sh Name
 ~~~
 
-It refuses duplicates, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
+It refuses duplicates and second names, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
 name it checks every construction.

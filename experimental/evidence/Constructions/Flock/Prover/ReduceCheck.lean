@@ -13,6 +13,7 @@ open Verity.Flock.Argument.Verifier (Reducing Slot)
 
 /-- A channel that answers round n with fixed coins, none 0 or 1. -/
 def coins : Channel Nat where
+  link := fun _ _ n => pure (fun j => ⟨0x2545f4914f6cdd1d * (n.toUInt64 + 1),j.toUInt64⟩,n + 1)
   round := fun _ n => pure (fun j => ⟨0x9e3779b97f4a7c15 * (n.toUInt64 + 3) + 0x632be59bd9b4e019 * j.toUInt64,
     0x2545f4914f6cdd1d * (n.toUInt64 + 7) + j.toUInt64⟩,n + 1)
 
@@ -34,10 +35,10 @@ def st : Reducing := { m := 13, kLog, digest := ByteArray.mk #[1,2,3], fold := i
 def bits : Array Bool :=
   (Array.range (2 ^ 13)).map fun a => a % (2 ^ kLog) == pin || (a * 2654435761) % 7 < 3
 
-def honest : Table := ⟨bits,bits,bits⟩
+def honest : Trace := ⟨bits,bits,bits⟩
 
 /-- The trace with one bit of `c` flipped, off the pin. -/
-def flipped : Table := { honest with z := bits.modify 300 (!·) }
+def flipped : Trace := { honest with z := bits.modify 300 (!·) }
 
 def cap : ByteArray := ByteArray.mk #[7,7,7,7]
 def dom : ByteArray := "flock/check/rep0".toUTF8
@@ -52,9 +53,11 @@ def pads : Array F128 :=
 def root : ByteArray := ByteArray.mk #[9,9]
 
 /-- **The prover's graph** from a fresh transcript: what it sent and the rounds it recorded. -/
-def reduceP (send : Sends) (pads : Option ByteArray) (tr : Table) : V (Reduced × Transcript) := do
-  let out ← Verity.Local.Flow.eval (fun _ => none) (reduceFlow coins send st pads cap) fun
+def reduceP (send : Sends) (pads : Option ByteArray) (tr : Trace) : V (Reduced × Transcript) := do
+  let out ← Verity.Local.Flow.eval (fun _ => none) (reduceFlow coins send st pads.isSome) fun
     | .table => ⟨.table,tr⟩
+    | .cap => ⟨.bytes,cap⟩
+    | .root => ⟨.bytes,pads.getD ByteArray.empty⟩
     | .talk => ⟨.talk,(Transcript.init #[] dom,0)⟩
     | _ => ⟨.element,0⟩
   let r ← (out .reduced).as Kind.reduced
@@ -77,7 +80,7 @@ def sumchecksV (v : Variant) (h : Held v.Value) (p : v.Proof) (t : Transcript) :
   if t'.k == t.rounds.size then pure r else throw "rounds left unread"
 
 /-- In the clear an equation refuses. -/
-def clearAccepts (tr : Table) : Bool :=
+def clearAccepts (tr : Trace) : Bool :=
   match reduceP clear none tr with
   | .error _ => false
   | .ok (r,t) => (sumchecksV Verity.Flock.Argument.Verifier.plain Verity.Flock.Argument.Verifier.clear (proofOf r) t).toBool
@@ -85,7 +88,7 @@ def clearAccepts (tr : Table) : Bool :=
 def holds (h : Array F128) (l : _root_.Flock.Zk.Lin) : Bool := (l.c + dot l.a h).isZero
 
 /-- Behind the pads an equation is a constraint, which must hold on them. -/
-def maskedAccepts (tr : Table) : Bool :=
+def maskedAccepts (tr : Trace) : Bool :=
   match reduceP (behind lay pads) (some root) tr with
   | .error _ => false
   | .ok (r,t) =>

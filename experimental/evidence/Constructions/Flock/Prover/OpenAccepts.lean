@@ -27,7 +27,7 @@ theorem draw_records {C : Type} (ch : Channel C) (kind : UInt8) (n : Nat) (s : S
       (((Array.range n).map c.1,{ s.1 with transcript := { s.1.transcript with
         pending := ByteArray.empty, k := s.1.transcript.k + 1,
         rounds := s.1.transcript.rounds.push ⟨n,ByteArray.empty,(Array.range n).map c.1,some (framed s.1.transcript kind n)⟩ } }),c.2) := by
-    simp only [go,draw,act,squeeze,positive,↓reduceIte,StateT.run,bind,StateT.bind,pure,StateT.pure,Except.pure]
+    simp only [go,draw,act,squeezeP,positive,↓reduceIte,StateT.run,bind,StateT.bind,pure,StateT.pure,Except.pure]
     cases ch.round (framed s.1.transcript kind n) s.2 <;> rfl
   rw [shape] at run
   cases h : (ch.round (framed s.1.transcript kind n)).run s.2 <;> rw [h] at run <;> cases run
@@ -80,7 +80,7 @@ variable {ms : MerkleScheme}
     openings the prover answers with, at any coins. -/
 theorem asked_opens (sized : Sized ms) (lv : Level) (fits : lv.cap ≤ lv.d) (strata : ∀ c ∈ lv.strata, c ≤ lv.d)
     (g : Array F128) (salts : Array ByteArray) (salted : ∀ q < 2 ^ lv.d, salts[q]!.size = ms.saltBytes) (coins : Array F128) :
-    let cm := committed ms lv.cap lv.d (codeword lv g) salts
+    let cm := committed ms lv.cap lv.d (encodeRows lv g) salts
     let o := openings ms cm (lv.d - lv.cap) (Verifier.queryCount lv) (positions lv coins)
     merkleCheck ms cm.cap lv.cap lv.d (positions lv coins) o.rows o.siblings o.salts (2 ^ lv.lanes) = .ok () :=
   check_accepts sized fits _ salts _ (Verifier.positions_size lv coins)
