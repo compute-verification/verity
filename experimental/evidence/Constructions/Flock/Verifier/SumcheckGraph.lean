@@ -1,5 +1,5 @@
 import evidence.Constructions.Flock.Verifier.Variant
-import evidence.Constructions.Flows.Talk
+import evidence.Constructions.Flows.Loops
 
 /-! The sumchecks as a Core dataflow, one graph for both variants. The
     zerocheck and the lincheck are one round body at two arguments, run as
@@ -63,20 +63,18 @@ theorem round_eval (truth : Val (Kind.type v) → Option Bool) (s : Sumcheck v.V
     Flow.eval truth (roundFlow v s i) (Sum.elim (running v now) x ∘ roundReads) =
       running v <$> (s.round coordinates (v.inner p) i now.1).run now.2 := by
   evaluate [roundFlow,Flow.eval_bind2,roundReads,running,Sum.elim_inl,Sum.elim_inr,hp,hc,Sumcheck.round,StateT.run_bind,StateT.run_pure]
-  exact bind_congr fun d => congrArg Except.ok (funext fun w => by cases w <;> rfl)
+  same_wires
 
 /-- Where a sumcheck's carry is read and left in the outer graph. -/
 def zerocheckCarry : Running → ReduceWire
   | .claim => .claim | .point => .point | .transcript => .transcript
 
-def zerocheckLeaves : ReduceWire → Option Running
-  | .claim => some .claim | .point => some .point | .transcript => some .transcript | _ => none
+def zerocheckLeaves (w : ReduceWire) : Option Running := home zerocheckCarry [.claim,.point,.transcript] w
 
 def lincheckCarry : Running → ReduceWire
   | .claim => .claim | .point => .folds | .transcript => .transcript
 
-def lincheckLeaves : ReduceWire → Option Running
-  | .claim => some .claim | .folds => some .point | .transcript => some .transcript | _ => none
+def lincheckLeaves (w : ReduceWire) : Option Running := home lincheckCarry [.claim,.point,.transcript] w
 
 inductive Settled where
   | reduced | transcript
@@ -145,13 +143,13 @@ theorem sumcheckFlow_eval (truth : Val (Kind.type v) → Option Bool) (h : Held 
     _ _ _ _ _ _ ((zerocheckClaim h (v.inner p) z.1,#[]),z.2) (by funext w; cases w <;> rfl)
     (fun i s => by exact round_eval v truth _ _ p outer.1 s _ hp rfl)]
   refine bind_congr fun zc => ?_
-  evaluate [Flow.eval_bind2,hp,zerocheckLeaves,running]
+  evaluate [home,zerocheckCarry,Flow.eval_bind2,hp,zerocheckLeaves,running]
   refine bind_congr fun second => bind_congr fun coins => ?_
   rw [Flow.eval_rounds truth (running v) (fun i s => ((lincheckRounds h).round outer.1 (v.inner p) i s.1).run s.2)
     _ _ _ _ _ _ ((lincheckClaim h (v.inner p) coins.1,#[]),coins.2) (by funext w; cases w <;> rfl)
     (fun i s => by exact round_eval v truth _ _ p outer.1 s _ hp rfl)]
   refine bind_congr fun lc => ?_
-  evaluate [Flow.eval_bind2,hp,zerocheckLeaves,lincheckLeaves,running,StateT.run_pure]
-  exact bind_congr fun comb => bind_congr fun third => bind_congr fun skip => congrArg Except.ok (funext fun w => by cases w <;> rfl)
+  evaluate [home,zerocheckCarry,lincheckCarry,Flow.eval_bind2,hp,zerocheckLeaves,lincheckLeaves,running,StateT.run_pure]
+  same_wires
 
 end Verity.Flock.Argument.Verifier

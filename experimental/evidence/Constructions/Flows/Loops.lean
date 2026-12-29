@@ -10,6 +10,11 @@ set_option autoImplicit false
 namespace Verity.Local
 variable {K : Type} {ty : K → Type} {I O S : Type}
 
+/-- Where a graph's results go: the result that lands on a wire, if one of them does. -/
+def home {S I : Type} [DecidableEq I] (lands : S → I) : List S → I → Option S
+  | [], _ => none
+  | s :: rest, i => if i = lands s then some s else home lands rest i
+
 /-- Where a loop's body reads: the carry on the wires it leaves on, and any other wire in scope. -/
 def fed (leaves : I → Option S) (i : I) : S ⊕ I := match leaves i with
   | some s => .inl s
