@@ -54,8 +54,10 @@ def root : ByteArray := ByteArray.mk #[9,9]
 
 /-- **The prover's graph** from a fresh transcript: what it sent and the rounds it recorded. -/
 def reduceP (send : Sends) (pads : Option ByteArray) (tr : Trace) : V (Reduced × Transcript) := do
-  let out ← Verity.Local.Flow.eval (fun _ => none) (reduceFlow coins send st pads cap) fun
+  let out ← Verity.Local.Flow.eval (fun _ => none) (reduceFlow coins send st pads.isSome) fun
     | .table => ⟨.table,tr⟩
+    | .cap => ⟨.bytes,cap⟩
+    | .root => ⟨.bytes,pads.getD ByteArray.empty⟩
     | .talk => ⟨.talk,(Transcript.init #[] dom,0)⟩
     | _ => ⟨.element,0⟩
   let r ← (out .reduced).as Kind.reduced

@@ -40,7 +40,9 @@ def sees (r : Reduced) : RankTest := some fun points =>
 
 /-- **The reduce phase's graph** on the honest trace. -/
 def reduceP (send : Sends) (pads : Option ByteArray) : V (Reduced × Talk Nat) := do
-  let out ← Verity.Local.Flow.eval (fun _ => none) (reduceFlow coins send st pads cap) fun
+  let out ← Verity.Local.Flow.eval (fun _ => none) (reduceFlow coins send st pads.isSome) fun
+    | .cap => ⟨.bytes,cap⟩
+    | .root => ⟨.bytes,pads.getD ByteArray.empty⟩
     | .table => ⟨.table,honest⟩
     | .talk => ⟨.talk,(Transcript.init #[] dom,0)⟩
     | _ => ⟨.element,0⟩
