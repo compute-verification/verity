@@ -68,15 +68,8 @@ theorem accepted_run {K : Reader S} {p : Params S} {attester prover v : Party} {
   clear ran r0 r1 r2 r3 r4
   simp +decide [List.ofFn_succ, Vector.get] at h0 h1 h2 h3 h4 yes
   subst yes
-  rcases m0 with _ | report
-  · simp [Execution.answer] at h4
-  rcases m1 with _ | decl
-  · simp [Execution.answer] at h4
-  rcases m3 with _ | ans
-  · simp [Execution.answer] at h4
-  rcases m2 with _ | coins
-  · simp [Execution.answer] at h3
-  simp [Execution.answer, hvb, Action.test, Action.respond, PrivateInput.respond, pure] at h4
+  rcases m0 with _ | report <;> rcases m1 with _ | decl <;> rcases m3 with _ | ans <;> rcases m2 with _ | coins <;>
+    simp [Execution.answer, hvb, Action.test, Action.respond, PrivateInput.respond, pure] at h3 h4
   refine ⟨report, decl, coins, ans, i, j, k, l, m, ?_, ?_⟩
   · simp +decide [deliveries, List.ofFn_succ, Vector.get, Action.source, Action.reply, Action.challenge,
       Action.ofFn, Action.test]

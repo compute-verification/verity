@@ -285,15 +285,12 @@ theorem two_stage_extracted (coverage : Security.Coverage s.design s.first s.sec
         ⟨r, r', ⟨p.1, List.mem_cons_self, List.mem_of_head? hr⟩,
           ⟨p.2, List.mem_cons_of_mem _ List.mem_cons_self, List.mem_of_head? hr'⟩, differ⟩
     refine Nat.add_le_add (sum_le _ fun e _ => ?_) (sum_le _ fun a _ => ?_)
-    · show hits (twice (joint (coreCoins s) trials)) (collide ((coreExtracted x).value (ofCore s.design) e)) ≤ _
-      rw [joint_core, collide_core]
-      exact charged _ e
+    · have := charged (s.joint trials) e
+      rwa [← collide_core, ← joint_core] at this
     · rw [List.map_map]
       refine sum_le _ fun e _ => ?_
-      show hits (twice (extend [Sum.inl a] [s.second.map Sum.inr] trials))
-        (collide ((coreExtracted x).value (ofCore s.design) e)) ≤ _
-      rw [under_core, collide_core]
-      exact charged _ e
+      have := charged (s.under trials a) e
+      rwa [← collide_core, ← under_core] at this
   · have same : hits (joint (coreCoins s) trials) (coreAccepted accepted) = hits (s.joint trials) accepted := by
       rw [joint_core, hits_map]
       rfl
