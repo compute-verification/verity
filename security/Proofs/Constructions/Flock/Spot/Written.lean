@@ -1,0 +1,152 @@
+import Proofs.Constructions.Flock.Run.Interact
+import Proofs.Constructions.Flock.Play
+import Proofs.Constructions.Flock.Spot.Shape
+import Proofs.Constructions.Flock.Spot.Run
+
+/-!
+# What ONE run of Flock's session against a prover writes
+
+`session_results`: Core's run of Flock's session against a prover writes the messages `ms` whenever each coins turn's
+coins are `ms`'s and the prover's reply at each reply turn is `ms`'s. `session_accepts`: it is accepted where the decision
+accepts `ms`.
+-/
+
+set_option autoImplicit false
+
+namespace FlockArgument.Spot
+
+open Verity Rounds Rounds.Execution Verity.Flock.Argument Verity.Security
+
+/-- One action of a graph with its wires named once, on a prover's run. -/
+theorem splay_readWired {I : Inputs} (σ : Strategy) (p : Party) (input : Nat → Provider I Id) {k : Nat}
+    {S O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k) (act : Action I deps.length) (w : Fin k → S)
+    (rest : Dataflow (Action I) WireFn (S ⊕ Unit) O) (x : S → Option Message) (h0 : Log) :
+    (σ.play p input (readWired deps early act w rest) x).run h0 =
+      (σ.play p input rest (Sum.elim x fun _ =>
+          ((deps.map (look (x ∘ w))).mapM id).bind fun xs =>
+            if act.party == p then σ (delivered p h0 ++ [xs]) else act.respond (input (nextTurn h0 act.party)) xs)).run
+        (h0 ++ [.turn (nextTurn h0 act.party) act.party ((deps.map (look (x ∘ w))).mapM id)
+          (((deps.map (look (x ∘ w))).mapM id).bind fun xs =>
+            if act.party == p then σ (delivered p h0 ++ [xs]) else act.respond (input (nextTurn h0 act.party)) xs)]) := by
+  have args : (List.ofFn fun j : Fin deps.length => x (w
+      ((⟨(deps.attach.map fun j => (⟨j.1, early j.1 j.2⟩ : Fin k)).toArray, by simp⟩ :
+        Vector (Fin k) deps.length).get j))) = deps.map (look (x ∘ w)) := by
+    apply List.ext_getElem
+    · simp
+    · intro i h₁ h₂
+      simp [Vector.get, look, early _ (List.getElem_mem _)]
+  unfold Strategy.play readWired interactFlow
+  simp only [Dataflow.foldM, Function.comp_def]
+  rw [args]
+  rfl
+
+theorem results_concat (h : Log) (i : Nat) (q : Party) (args : Option (List Message)) (y : Option Message) :
+    results (h ++ [.turn i q args y]) = results h ++ [y] := by
+  simp [results]
+
+/-- **ONE run of Flock's turns against a prover `σ` writes `ms`**, from position `i` on a log and scope holding `ms` up
+to `i`, whenever the coins `coin` at each coins turn and `σ`'s reply at each reply turn are `ms`'s. -/
+theorem session_results (turns : List Turn) (check : List Message → Bool) (σ : Strategy) (coin : Nat → Option Message)
+    (input : Nat → Provider Ask Id) (coins : ∀ k i, input k (Ask.coins i) = coin i) (ms : List Message)
+    (len : ms.length = turns.length)
+    (each : ∀ (j : Nat) (t : Turn), turns[j]? = some t → match t with
+      | .coins bits => ((coin j).bind fun c => if c.length = bits then some c else none) = ms[j]?
+      | .reply => σ (earlier turns (ms.take j) ++ [ms.take j]) = ms[j]?) :
+    ∀ (ts : List Turn) (i : Nat) {S : Type} (w : Fin (0 + i) → S) (x : S → Option Message) (h0 : Log)
+      (pre : List Turn), turns = pre ++ ts → pre.length = i →
+      (List.range (0 + i)).map (look (x ∘ w)) = (ms.take i).map some → results h0 = (ms.take i).map some →
+      delivered "prover" h0 = earlier turns (ms.take i) →
+      (results ((σ.play "prover" input (turnsWired [] 0 (fun _ h => nomatch h) check i w ts) x).run h0).2).take
+        ms.length = ms.map some
+  | [], i, S, w, x, h0, pre, split, at_, wires, sofar, _ => by
+    have full : i = ms.length := by rw [len, split, List.append_nil, at_]
+    subst full
+    unfold turnsWired
+    rw [splay_readWired]
+    change (results (h0 ++ [_])).take ms.length = _
+    rw [results_concat, sofar, List.take_length, List.take_left']
+    simp
+  | t :: ts, i, S, w, x, h0, pre, split, at_, wires, sofar, sent => by
+    have here : turns[i]? = some t := by rw [split, ← at_]; simp
+    have lt : i < ms.length := by
+      rw [len, split, List.length_append, at_]; simp
+    obtain ⟨m, hm⟩ : ∃ m, ms[i]? = some m := ⟨_, List.getElem?_eq_getElem lt⟩
+    have grow : ms.take (i + 1) = ms.take i ++ [m] := by rw [List.take_add_one, hm]; rfl
+    have leni : (ms.take i).length = pre.length := by rw [List.length_take, at_]; omega
+    have wire : ∀ j, j < i → look (x ∘ w) j = some (ms[j]?.getD []) := fun j hj => by
+      have := congrArg (fun l => l[j]?) wires
+      simpa [List.getElem?_range hj, List.getElem?_take_of_lt hj,
+        List.getElem?_eq_getElem (show j < ms.length by omega)] using this
+    have args : ((t.reads [] 0 i).map (look (x ∘ w))).mapM id =
+        some ((t.reads [] 0 i).map fun j => ms[j]?.getD []) := by
+      refine mapM_id_some.mpr ?_
+      rw [List.map_map]
+      exact List.map_congr_left fun j mem => wire j (by
+        simpa using Turn.reads_lt (seen := []) (start := 0) (fun _ h => nomatch h) i t j mem)
+    have whole : (Turn.reads [] 0 i .reply).map (fun j => ms[j]?.getD []) = ms.take i := by
+      rw [← map_positions (Nat.le_of_lt lt)]; simp [Turn.reads, List.range_eq_range']
+    have reply : Option.bind (((t.reads [] 0 i).map (look (x ∘ w))).mapM id) (fun xs =>
+        if (t.action 0 i (k := (t.reads [] 0 i).length)).party == "prover" then σ (delivered "prover" h0 ++ [xs])
+        else (t.action 0 i (k := (t.reads [] 0 i).length)).respond
+          (input (nextTurn h0 (t.action 0 i (k := (t.reads [] 0 i).length)).party)) xs) = some m := by
+      rw [args]
+      have step := each i t here
+      cases t with
+      | reply =>
+        show σ (delivered "prover" h0 ++ [_]) = some m
+        rw [sent, whole]
+        simpa [hm] using step
+      | coins bits =>
+        show ((input (nextTurn h0 "verifier") (Ask.coins (0 + i)) : Option Message).bind
+          fun c => if c.length = bits then some c else none) = some m
+        rw [coins]
+        simpa [hm] using step
+    unfold turnsWired
+    rw [splay_readWired, reply, args]
+    refine session_results turns check σ coin input coins ms len each ts (i + 1) (wired w) _ _ (pre ++ [t])
+      (by simp [split]) (by simp [at_]) ?_ ?_ ?_
+    · change List.map (look ((Sum.elim x fun _ => some m) ∘ wired w)) (List.range ((0 + i) + 1)) = _
+      rw [look_wired, wires, grow]; simp
+    · rw [results_concat, sofar, grow]; simp
+    · rw [Strategy.delivered_append, sent, grow, earlier_concat split leni m]
+      cases t with
+      | reply => rw [whole]; simp [delivered, own, Turn.action]
+      | coins bits =>
+        change _ ++ delivered "prover" [.turn _ "verifier" _ _] = _
+        rw [delivered_other (by decide)]
+        rfl
+
+/-- **ONE run of a profile's graph against a prover `σ` is accepted** where the decision accepts `ms`, whenever each
+coins turn's coins, at their width, and `σ`'s reply at each reply turn are `ms`'s. -/
+theorem session_accepts (o : Verity.Flock.Argument.Ops) (s : Setting) (φ : Message) (σ : Strategy) (ω : Live s)
+    (ms : List Message) (len : ms.length = s.schedule.turns.length)
+    (each : ∀ (j : Nat) (t : Turn), s.schedule.turns[j]? = some t → match t with
+      | .coins bits => ((coinAt s φ ω j).bind fun c => if c.length = bits then some c else none) = ms[j]?
+      | .reply => σ (earlier s.schedule.turns (ms.take j) ++ [ms.take j]) = ms[j]?)
+    (ok : (decisionWith o s ms).isOk = true) :
+    Accepted s (runAtWith o s φ (numbered (remembered s.schedule.turns σ)) ω) := by
+  have taken := session_results s.schedule.turns (fun ms => (decisionWith o s ms).isOk) σ (coinAt s φ ω)
+    (fun _ => FlockArgument.coins s φ ω) (fun _ _ => rfl) ms len each s.schedule.turns 0 (fun j => j)
+    (some ∘ Fin.elim0) [] [] rfl rfl (by simp) (by simp [results]) (by simp [delivered, earlier_nil])
+  have run : playAtWith o s φ σ ω = (σ.play "prover" (fun _ => FlockArgument.coins s φ ω) (graphWith o s)
+      (some ∘ Fin.elim0)).run [] := Strategy.play_answers σ "prover" _ _ _
+  have arrived : (List.range s.schedule.turns.length).mapM
+      (fun k => (results (playAtWith o s φ σ ω).2)[k]?.join) = some ms := by
+    refine (mapM_some (fun k => ms[k]?.getD []) fun k mem => ?_).trans
+      (by rw [map_positions (Nat.le_of_eq len.symm), ← len, List.take_length])
+    have lt : k < ms.length := by rw [len]; exact List.mem_range.mp mem
+    have at_ := congrArg (fun l => l[k]?) taken
+    simp only [List.getElem?_take, lt, ite_true, List.getElem?_map, List.getElem?_eq_getElem lt,
+      Option.map_some] at at_
+    have joined := congrArg Option.join at_
+    rw [run]
+    show ((results _)[k]?).join = some (ms[k]?.getD [])
+    rw [List.getElem?_eq_getElem lt, Option.getD_some]
+    exact joined
+  obtain ⟨numberedRun, out⟩ := playAtWith_numbered o s φ σ ω
+  refine ⟨_, numberedRun, ?_⟩
+  unfold runAtWith protocolWith argument at numberedRun
+  rw [← interaction_length (turns := s.schedule.turns) [] 0] at numberedRun arrived ⊢
+  exact (Rounds.verdict_one_of (live_follows s _ φ ω) numberedRun).mpr ⟨ms, by simpa using arrived, ok⟩
+
+end FlockArgument.Spot
