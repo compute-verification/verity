@@ -111,12 +111,12 @@ theorem satisfiable_at (P : Params) (ok : Certifies P) (e : Nat) (small : e < 2^
     ((0,(List.replicate P.labels (word P.bits 0)).flatten),(List.replicate P.reads 0).flatMap (word 64)),?_,rfl,
     keeper_failure P ok e _ small (Nat.le_of_eq List.length_range.symm) mL mc⟩
   · rintro ⟨⟨z,s⟩,r⟩ mem found
-    obtain ⟨⟨-,ms⟩,mr⟩ : (z < 2^(threshold P + e) ∧ s ∈ drawnSecrets P) ∧ r ∈ drawnCoins P := by simpa [product] using mem
+    obtain ⟨m,mr⟩ := mem_pairs.mp mem
+    have ms := (mem_pairs.mp m).2
     obtain ⟨L,mL,rfl⟩ := List.mem_map.mp ms
     obtain ⟨c,mc,rfl⟩ := List.mem_map.mp mr
     simp [Finder.Finds,Device.findBreak,(keeper_run P ok e z small mL mc).2.2] at found
-  exact List.mem_flatMap.mpr ⟨_,List.mem_flatMap.mpr ⟨0,List.mem_range.mpr (Nat.two_pow_pos _),
-    List.mem_map_of_mem (List.mem_map_of_mem mL)⟩,List.mem_map_of_mem (List.mem_map_of_mem mc)⟩
+  exact mem_pairs.mpr ⟨mem_pairs.mpr ⟨List.mem_range.mpr (Nat.two_pow_pos _),List.mem_map_of_mem mL⟩,List.mem_map_of_mem mc⟩
 
 /-- Four labels of 160 bits, 129 reads, ratio 2, counted: an accept publishes 301 bits and the count, of 640. -/
 def small : Params :=
