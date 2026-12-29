@@ -1,4 +1,4 @@
-import Proofs.Constructions.Pouw.Strategy
+import Proofs.Constructions.Pouw.TicketProver
 import security.Proofs.Protocols.Indexed
 
 /-!

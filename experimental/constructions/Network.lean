@@ -13,11 +13,18 @@ The construction is the check of one period, the one network check a deployed co
 check (no configuration runs it, nothing reads it), the rows audit (only the relay launches it), the
 span check (a development composite reads it for the wipe's count; the period does not).
 
+In Core's design. Computation: none: this is a check on an attester's report. Construction: none: `attest` is
+the attester's report, and there is no y and no T of the prover's. Response: a digest of the link's rows,
+the root the attester signs, with no opening the check verifies. Handoff: not applicable: `payloads` supplies
+the `payload` premise of Core's `Verity.Pebbling.coverage`. Program form: plain Lean functions called from
+the graph's rounds; none is in Core's Dataflow yet.
+
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
-* Before any message: `Params`, the attester's keys, each with its session and first window, the
-  period's windows, the schedule's digest, the units of a window's audit.
+* Before any message: `Params`, a Lean parameter no message carries: the attester's keys, each with its
+  session and first window, the period's windows, the schedule's digest, the units of a window's audit.
+  The declaration is neither this nor the graph's input: it is the prover's first message.
 * Before the declaration: the report, which the attester sends having read no message: for each window
   a certificate of each of the link's three records, and the signed heads of the ingress and egress rows.
 * Before the audits' coins: the report and the declaration. The check does not read these coins.
@@ -25,9 +32,6 @@ Fixed before each challenge:
 Still the prover's choice:
 * After the report: which roots each registration names, and the compute audits it registers.
 * After the coins: every answer.
-
-`graph` (`Protocol.lean`) is these turns, from Core's actions. Core's `Rounds.network` has the declaration
-first, which cannot name roots the attester has yet to sign.
 
 ## (ii) What acceptance establishes
 
@@ -43,17 +47,14 @@ What limits any claim today (`NetworkVerifier/Period.lean`):
   its result says the Lean check accepted. Nothing in a run marks when the traffic happened.
 
 Each line is ONE execution unless marked. A break is data of the run, returned by a finder:
-* `Attester.broken`, on the report's own rows and the transcript of what the attester signed (`broken_mem`):
-  a `Forgery`, the report's signature on a head the attester did not sign; that head, which the attester
-  signed as a record's digest (`crossed`); or a `HashCollision` of the rows head, with that of rows it signed.
+* `Attester.broken`, on the report's own rows and what the attester signed (`broken_mem`): a `Forgery`, a rows
+  head it signed as a record's digest (`crossed`), or a `HashCollision` of the rows head.
 * `HashCollision.between`, on rows opened and rows seen (`between_mem`): a `HashCollision` of the rows' commitment.
-
 * `accepted`. Any prover, playing any party but the verifier: an accepted run is the five
   deliveries in the order of (i), and `accepts` holds of its three messages. No assumption.
 * `attested`. For each window and for ingress and egress: the attester signed, under the picked
-  entry's key and session and the window's number, rows whose commitment is the root the report signs,
-  which the window's registration names under that window's domain; or `Attester.broken` returns a break.
-  Error 0; no trust taken.
+  entry's key and session and the window's number, rows whose commitment is the root the report signs and
+  the registration names for that window; or `Attester.broken` returns a break. Error 0; no trust taken.
 * `headline`, any prover. One accepted period, each window: any rows that open the ingress
   root the report signs are, tick by tick, the bits that entered the devices behind the link; or
   `HashCollision.between` returns them beside the rows the device saw; or `Attester.broken` returns a break of the
@@ -66,9 +67,8 @@ Each line is ONE execution unless marked. A break is data of the run, returned b
 * `payloads`, a PAIR of executions: with one ingress root in a window, both received the same bits there;
   or `Attester.broken` returns a break of either, or `HashCollision.between` the two devices' rows. With two roots
   nothing follows.
-* `Satisfiable.lean`, at two-bit digests: the hypotheses hold with no break at two payloads (`distinct`);
-  the conclusion fails of a refused report, of which no finder returns a break (`refused`); the finders
-  return each cheat's own messages (`cheats`, `opened`).
+* `Satisfiable.lean`, at two-bit digests: the hypotheses hold with no break (`satisfiable`, `distinct`); the
+  conclusion fails of a refused report (`refused`); each cheat's break is its own (`cheats`, `opened`).
 * `leak`, `secrets`. COUNT: if a covert sender's secret is fixed by the schedule of cells, the
   lengths, the starting state and each window's observation (`Explained`), each within its term's
   count (`Counted`), the secret takes at most 2^K values. Both are a `Prop` still to be proved, as is a
@@ -82,10 +82,10 @@ audits', which come after the report and which `Attester.broken` does not read. 
 ## (iii) How Verity uses it
 
 `headline` is for an audit whose extractor gives the rows its registration's root opens to: they are the
-link's bits, or the run gives a break. No theorem reads it yet. `payloads` gives the `payload` premise of
-`Verity.Pebbling.coverage`, the ingress roots as `net`, only on a family with no break and no two
-executions in collision: at most one payload a sequence of roots. The first missing hypothesis is
-`Attester.Observes` for a real attester: a deployed row is a bucket's cells, not one tick's bits.
+link's bits, or the run gives a break. No theorem reads it yet. `payloads` gives the `payload` premise, the
+ingress roots as `net`, only on a family with no break and no two executions in collision: at most one
+payload a sequence of roots. The first missing hypothesis is `Attester.Observes` for a real attester: a
+deployed row is a bucket's cells, not one tick's bits.
 
 The deployed check refines this one (`security/Proofs/Constructions/Network/Refines.lean`, `refines`),
 and the K it publishes is this one's (`published_K`). The converse fails by the clauses on the

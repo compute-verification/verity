@@ -27,14 +27,14 @@ def SaltCollides (S : Scheme) (hash : List Nat → Nat)
 
 /-- The finder of the hash's break on two openings of tile u: `bindPair` through the reduction `f`. -/
 def hashPair (S : Scheme) {hash : List Nat → Nat} (f : Common.Opened S.opens → Option (HashCollision hash))
-    (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) : Finder (Opening × Opening) (HashCollision hash) :=
+    (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) : Finder (TileOpening × TileOpening) (HashCollision hash) :=
   Finder.map (fun w => bindPair S roots salt T u w.1 w.2) f
 
 /-- **`equation_binds`, down to the hash.** ONE pair of openings, under `BreakCollides`: they show the same
     rows, or `hashPair` returns a collision of the hash. -/
 theorem equation_binds_hash {S : Scheme} {hash : List Nat → Nat}
     {f : Common.Opened S.opens → Option (HashCollision hash)} (reduces : BreakCollides S hash f)
-    {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : Opening} {b b' : Bool}
+    {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : TileOpening} {b b' : Bool}
     (h : Equation S roots salt T u o b) (h' : Equation S roots salt T u o' b') :
     (o.a.map (·.1) = o'.a.map (·.1) ∧ o.b.map (·.1) = o'.b.map (·.1) ∧ b = b') ∨
       Finder.Finds (hashPair S f roots salt T u) (o, o') :=

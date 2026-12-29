@@ -47,12 +47,11 @@ GLOSSARY = [
                     f"{ARGUMENT}.lean": "SPOT's sampling levels"}),
     Row("a sampling level of SPOT", "stage", prose=r"\bphases?\b", trees=(f"{LIBRARIES}/Spot", f"{ARGUMENT}/Spot")),
     Row("the argument, and the one that hides its witness", "Flock, masked Flock",
-        prose=r"\b(?:plain|zk|clear|unmasked) Flock\b",
-        since=since(f"{ARGUMENT}/Direct/RingSwitchRun.lean", f"{ARGUMENT}/Prover/Repetition.lean")),
+        prose=r"\b(?:plain|zk|clear|unmasked) Flock\b"),
     Row("who an accept is against", "any prover", prose=r"\bstrateg(?:y|ies)\b",
         exceptions={ARGUMENT: "the table game's strategy that a prover gives",
                     MASKED: "the table game's strategy that a prover gives"},
-        since=since(f"{PACKAGES}/Poub", f"{LIBRARIES}/Wipe")),
+        since=since(f"{PACKAGES}/Poub")),
     Row("who an accept is against, beside a game's strategies", "any prover",
         prose=r"\b(?:any|every|all|cheating|adversarial) strateg(?:y|ies)\b", trees=(ARGUMENT, MASKED),
         since=since(MASKED)),
@@ -73,6 +72,11 @@ GLOSSARY = [
         since=since(f"{PACKAGES}/Poub")),
     Row("a trusted measuring device, as a type", "Attester", code=r"\b(?:structure|def|abbrev) (?:\w+\.)*\w*[dD]evice\b",
         trees=(f"{LIBRARIES}/Network", f"{PACKAGES}/Network", f"{PACKAGES}/Wipe")),
+    Row("a period's window as the network attester reports it, as a type", "ExecutionPhase", code=r"\bPhase\b",
+        trees=(f"{LIBRARIES}/Network",)),
+    Row("the opened rows and leaf of a tile, as a type", "TileOpening", code=r"\bstructure Opening\b", trees=(LIBRARIES,)),
+    Row("a record or a type that is not numbers on the wire", "a name for its role, not Words",
+        code=r"\bstructure Words\b|^ +Words : Type\b", trees=(LIBRARIES,)),
     Row("the outcomes, messages or challenges of a run", "set, sequence, distribution",
         prose=r"\blists? of (?:challenges|messages|blocks|stages|provers|runs)\b"),
 ]
@@ -120,7 +124,7 @@ def main():
                 continue
             # A phrase may break across two lines.
             for text, pattern in ((prose, (row.prose or "").replace(" ", r"\s+")), (code, row.code)):
-                flags = re.IGNORECASE if text is prose else 0
+                flags = re.MULTILINE | (re.IGNORECASE if text is prose else 0)
                 for m in re.finditer(pattern, text, flags) if pattern else ():
                     held = next((e for e in row.since if under(path, e)), None)
                     if held:

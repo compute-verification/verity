@@ -15,11 +15,19 @@ each. A sample of the receipts is opened. The graph is one chain of turns (`Prot
 the first challenge; for each window the pass roots, the next window's challenge, its closing coin,
 the openings; the memory attester's close; the verdict. The attester draws every challenge.
 
+In Core's design. Computation: none: the useful work reads units of the store, and no output of it is in
+the code. Construction: `receipts`, whose additional values T are one sketch receipt a unit; `y = f x` is
+not stated, for want of a y. Response: a digest of a sketch, each pass's root over its receipts, with
+openings of the sampled units' data. Handoff: no `Matches` theorem; missing is that a receipt's sketch was
+on the prover's wires before the closing coin, which needs an argument through the root's hash inputs.
+Program form: plain Lean functions called from the graph's rounds; none is in Core's Dataflow yet.
+
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
-* Before the first: the declaration (`Params`: the windows, samples a window, fewest passes, most
-  receipts, units of each pass, store's root, first root), the primitives (`Scheme`), the prover.
+* Before the first: the declaration (`Params`, a Lean parameter no message carries: the windows, samples a
+  window, fewest passes, most receipts, units of each pass, store's root, first root), the primitives
+  (`Scheme`, another), the prover.
 * Before a window's closing coin: the window's pass roots (`messages_fixed`, `words_fixed`: any prover,
   as the coins vary, no assumption).
 
@@ -33,25 +41,19 @@ Still the prover's choice:
 * `accepted_holds`. ONE execution, no assumption. Every receipt a closing coin samples is opened:
   data on the store's root at the plan's unit, whose `receipt seed unit (sketch seed data)` is on
   the pass's root. A receipt binds the sketch of the data under the seed, and no more of the data.
-* `store_or_break`. ONE execution, any store with a path for each unit: each sampled receipt's
-  opening in the run's openings message is the store's datum. Break returned otherwise: the finder
-  `storePair` of the run returns that opening beside the store's, a collision of the store's commitment
-  (`Common.Opened`). Nothing bounds how often yet.
-  `closing_coin`: the sampling coin is the attester's.
+* `store_or_break`. ONE execution, any store with a path for each unit: each sampled receipt's opening is
+  the store's datum. Break returned otherwise: `storePair`, a collision of the store's commitment. Nothing
+  bounds how often yet. `closing_coin`: the sampling coin is the attester's.
 * `headline`. COUNT over the attester's coins, any ONE prover, any window sizes up to the cap: the runs
   accepted while more than a/b of the session's receipts are wrong are at most num/den of the runs. A
   receipt is wrong when the prover shows it at no value of its window's closing coin (`Shown`, `wrong`).
-  (a) The set is defined over the executions that share the coins before the window's closing coin; in
-  the ONE execution that happened only the sampled receipts are shown. (b) "Not wrong" says the prover
-  gives a valid opening of that position at some coin; it does not say the value under the pass's root
-  there is unique. Uniqueness is `continuations_or_break` (`Breaks.lean`): two continuations of one
-  prover at two closing coins open a receipt to one value, or the finder `continuationPair` returns their
-  two openings, a collision of the pass's commitment (`Common.Opened`): break returned. How often a prover's continuations exhibit one is the
-  deployed package's `binding_graph` (`Binding.lean`: `6·2^-119` at `2^100` SHA-512 calls). (c) The
-  error is paid once, at the first window with more than a/b wrong: `first_bad`.
-* `Honest.lean`, by evaluation: an honest run accepted; wrong data, too few passes, an abort not.
-* `Breaks.lean`, by evaluation, a store digest of 2 bits: the finder returns nothing on
-  an honest run (`honest_none`); a prover holding 1007 for 1003 is accepted and it returns the two (`cheat_collides`).
+  (a) The set is over the executions that share the coins before the closing coin; the ONE that happened
+  shows only the sampled receipts. (b) "Not wrong" does not say the value under the pass's root is unique.
+  That is `continuations_or_break`, a collision of the pass's commitment returned otherwise; how often is
+  the deployed package's `binding_graph` (`6·2^-119` at `2^100` SHA-512 calls). (c) The error is paid once,
+  at the first window with more than a/b wrong: `first_bad`.
+* `Honest.lean`, by evaluation: honest, wrong and aborted runs. The store finder on an honest run and on a
+  cheat's: `honest_none`, `cheat_collides`.
 * `point`. The headline with no hypothesis left, at the digit sampler (`digits_fair` proves `Fair`).
 
 Not established:
@@ -85,9 +87,8 @@ The deployed check (`security/Proofs/Constructions/Poub`):
 * Missing: how far the deployed coins are from uniform; the device expands them from one secret by
   SHA-512. `closes` is not instantiated: the deployed close also signs clock readings.
 
-Parameter point (`point`, `deployed_headline`): 1,024 samples a window. The runs accepted while more than
-2.71% of the session's receipts are wrong are at most a share 2^-40. `point` takes windows of at most
-2^32 receipts.
+Parameter point (`point`, `deployed_headline`): 1,024 samples a window; the headline's share is 2^-40 at more
+than 2.71% of the session's receipts wrong. `point` takes windows of at most 2^32 receipts.
 
 Do not conclude: that a receipt binds more of the data than its sketch, or that 2^-40 bounds a
 collision of a commitment, which is a break here and is priced in the deployed package

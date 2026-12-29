@@ -56,9 +56,7 @@ def outcomeOf {n : Nat} (xs : Fin n → Message) (g : Graph I n) : Option Messag
   ((σ.play p input g fun i => some (xs i)).run []).1 ()
 
 /-- The verdict of a run on a graph's one input d. -/
-def outcome (g : Graph I 1) : Option Message := ((σ.play p input g fun _ => some d).run []).1 ()
-
-theorem outcome_eq (g : Graph I 1) : outcome σ p input d g = outcomeOf σ p input (fun _ => d) g := rfl
+def outcome (g : Graph I 1) : Option Message := outcomeOf σ p input (fun _ => d) g
 
 /-- The reply of a line's turn after the log h, and the log with it. -/
 def lineReply (h : Log) (t : Turn I) : Option Message :=
@@ -243,7 +241,7 @@ theorem message_at {as : List (∀ n, Action I n)}
 theorem chain_accepted {v : Party} (other : v ≠ p) (as : List (∀ n, Action I n)) (check : List Message → Bool)
     (ok : outcome σ p input d (chain 0 (as ++ [fun _ => .test v check])) = some [true]) :
     ∃ ms, said (as.foldl (turn σ p input d) []) = ms.map some ∧ check (d :: ms) = true := by
-  unfold outcome at ok
+  unfold outcome outcomeOf at ok
   rw [(play_chain σ p input d _).2,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn,← List.cons_append,
     List.getLast?_concat,Option.join_some,reply,StateT.run,record_fst] at ok
   generalize as.foldl (turn σ p input d) [] = L at ok ⊢
@@ -262,7 +260,7 @@ theorem chain_verdict {v : Party} (other : v ≠ p) (as : List (∀ n, Action I 
     {ms : List Message} (sent : said (as.foldl (turn σ p input d) []) = ms.map some) :
     outcome σ p input d (chain 0 (as ++ [fun _ => .test v check])) = some [check (d :: ms)] := by
   have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
-  rw [outcome,(play_chain ..).2,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn,← List.cons_append,
+  rw [outcome,outcomeOf,(play_chain ..).2,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn,← List.cons_append,
     List.getLast?_concat,Option.join_some,reply,StateT.run,record_fst,sent,
     show (some d :: ms.map some).mapM id = some (d :: ms) from mapM_map_some (d :: ms)]
   simp [Action.test,Action.respond,PrivateInput.respond,ne]

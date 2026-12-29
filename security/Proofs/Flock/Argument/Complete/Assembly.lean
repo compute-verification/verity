@@ -129,8 +129,7 @@ theorem after_accepts (B : Built s t) (V : Served s) {text : String}
     simp [_root_.Flock.ProvedScope.servedForm, V.version, _root_.Flock.ProvedScope.coinsWhy]
   unfold afterWith _root_.Flock.Refusals.after
   dsimp only
-  rw [show _root_.Flock.ProvedScope.circuitOf s.profile.files.tags s.profile.files.circuitFile s.profile.files.tables =
-    parsedOf s.profile from rfl, V.scope, hsize, V.held, V.bound, hc, hform]
+  rw [V.scope, hsize, V.held, V.bound, hc, hform]
   rfl
 
 /-- A mode's verifier accepts when its four steps do: the sample comparison, the setup, the mode's check and the
