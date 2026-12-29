@@ -37,6 +37,16 @@ theorem count_le_one {A : Type} (p : A → Bool) (l : List A) (nodup : l.Nodup)
     have := h ▸ nodup.filter p
     simp [same a ma.1 b mb.1 ma.2 mb.2] at this
 
+/-- **Data fixed before a key is that key's encoding of a fixed block for at most one key.** For data D and a
+    block B that do not vary with the key, at most one of the keys has Encode(σ, B) = D: a prover that must
+    commit before the key is drawn (`credited_commitment_before_key`) stacks on a share one over the number of
+    keys. A COUNT over executions that differ in one key. Hypothesis: the codec separates the keys, which the
+    toy Sloth does (`Toy.sloth_separates`). -/
+theorem carries_at_most_once {Block Enc : Type} [DecidableEq Enc] (c : Codec Nat Block Enc) (keys : List Nat)
+    (nodup : keys.Nodup) (D : Enc) (B : Block)
+    (sep : ∀ σ ∈ keys, ∀ τ ∈ keys, c.encode σ B = c.encode τ B → σ = τ) : keys.countP (fun σ => c.encode σ B = D) ≤ 1 :=
+  count_le_one _ keys nodup fun σ mσ τ mτ a b => sep σ mσ τ mτ ((of_decide_eq_true a).trans (of_decide_eq_true b).symm)
+
 /-- Core's `hits.split`, of a Bool test. -/
 theorem count_or {A : Type} (p p' : A → Bool) (l : List A) :
     l.countP (fun x => p x || p' x) ≤ l.countP p + l.countP p' := by
