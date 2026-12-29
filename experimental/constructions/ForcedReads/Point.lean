@@ -53,16 +53,23 @@ private theorem total {A c f p Y : Nat} (y : Y = A * (A * c)) :
     c * ((p+1) * Y^p * f * A * A) = (p+1) * (f * Y^(p+1)) := by
   rw [Nat.pow_succ,y]; ac_rfl
 
+/-- A count less the κ charged apart, and back. -/
+theorem less {G X A κ : Nat} (h : G * X ≤ A + κ * X) : (G - κ) * X ≤ A := by
+  rw [Nat.sub_mul]; exact Nat.sub_le_of_le_add h
+theorem charge {G X A κ : Nat} (h : (G - κ) * X ≤ A) : G * X ≤ A + κ * X := by
+  rw [Nat.sub_mul] at h; exact Nat.le_add_of_sub_le h
+
 /-- **The parameter point**, `headline_rules`' value at the sizes of the least of the grid at 5 minutes, over every memory,
     with nothing evaluated: P passes, each of any declared events with at most 3·2^20 reads of K-bit
     blocks (96 GiB is 3·2^20 blocks of K = 2^18 bits), 256-bit digests and seeds, 4096·128 reads opened
     by the pass's sample coin of any range that holds R^(4096·128), any device of fewer than 2^40 steps
     a pass, e = 767 reads missed (one in 4096 of all), s = 170, at most 2^19 pairs a pass among `opens`.
     A COUNT over executions, every memory and each pass's coins: those on which the run is short
-    (`runShort`) are at most a share P·2^-126; a pass: 2^-127 for the sample and its coin's range,
+    (`runShort`) are at most a share P·2^-126, and κ more, those on which the finder `runCollision` returns
+    a break; a pass: 2^-127 for the sample and its coin's range,
     R/2^256 for H's digests, (R+1)·(2^19+1)·2^-170, under 2^-129, for the codec and R·P·(2^40 + R)/2^256,
     at most 2^-129, for the seeds. Hypotheses as in `headline_rules`, by kind. -/
-theorem point {N n R k Load space b K : Nat} (le : R ≤ 3 * 2^20) (events : List (List Event))
+theorem point {N n R k Load space b K κ : Nat} (le : R ≤ 3 * 2^20) (events : List (List Event))
     (few : events.length ≤ 2^64)
     (dev : List (Pass R (2^256) (2^256)) → Device (N*n) R (2^256) (2^K) (2^256) k Load space b)
     (H0 : Fin (2^256) × Fin (2^K) → Fin (2^256)) (commit : Nat → Nat → Nat)
@@ -78,16 +85,20 @@ theorem point {N n R k Load space b K : Nat} (le : R ≤ 3 * 2^20) (events : Lis
     (decodable : ∀ h, ∀ σ ∈ (dev h).opens, Current (sched h.length) (time h.length) n σ)
     (opened : ∀ h, (dev h).opens.length ≤ 2^19)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
-    (starts : events.flatten.head? ≠ some .read) (wide : R^(4096*128) ≤ coins) (pos : 0 < b) :
+    (starts : events.flatten.head? ≠ some .read) (wide : R^(4096*128) ≤ coins) (pos : 0 < b)
+    (succeeds : hits ((tables (N*n) (2^K)).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M))
+      (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
     ((tables (N*n) (2^K)).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)).countP
         (fun w => runShort events dev H0 commit reveal (4096*128) coins C O slots (fun h => declaredCredit P n sched time h.length) K F 40 767 170 w.1 w.2) *
         2^126 ≤
-      events.length * ((tables (N*n) (2^K)).length * ((2^256)^R * ((2^256)^R * coins))^events.length) := by
+      events.length * ((tables (N*n) (2^K)).length * ((2^256)^R * ((2^256)^R * coins))^events.length) + κ * 2^126 := by
   obtain ⟨S,samples⟩ : ∃ S, S = 4096*128 := ⟨_,rfl⟩
   rw [← samples] at wide ⊢
   have h := headline_rules events dev H0 commit reveal S coins C O slots K F 40 767 170 sched scheduled sorted
     time horizon expire hard work count writer decodable (2^19) opened reads room starts (Nat.le_refl _)
-    (Nat.pow_pos (by decide)) (Nat.pow_pos (by decide)) pos
+    (Nat.pow_pos (by decide)) (Nat.pow_pos (by decide)) pos succeeds
+  replace h := less h
+  refine charge ?_
   generalize events.length = P at h few ⊢
   rcases P with _ | P
   · have dp : 0 < 2^256 * 2^170 * 2^256 :=
@@ -96,7 +107,7 @@ theorem point {N n R k Load space b K : Nat} (le : R ≤ 3 * 2^20) (events : Lis
     · rw [zero]; simp
     · exact absurd zero (Nat.ne_of_gt dp)
   have half : (4096-1)^4096 * 2 ≤ 4096^4096 := by decide +kernel
-  have sample : (R-(767+1))^S * 2^128 ≤ R^S := thin (k := 4096) samples (by clear h few; omega) half (by decide)
+  have sample : (R-(767+1))^S * 2^128 ≤ R^S := thin (k := 4096) samples (by clear h few succeeds; omega) half (by decide)
   have ranged : (coins / R^S + 1) * (R-(767+1))^S * (4 * 2^126) ≤ 2 * coins := by
     have := Nat.div_mul_le_self coins (R^S)
     calc (coins / R^S + 1) * (R-(767+1))^S * (4 * 2^126) ≤ (coins / R^S + 1) * R^S := by
