@@ -46,7 +46,7 @@ theorem accepted (σ : Strategy) {read : Message → Option (Declared Op)} {prov
     (yes : outcome σ prover input d (graph read l v) = some [true]) :
     ∃ c, read d = some c ∧ accepts l c = true := by
   have ran : outcome σ prover input d (graph read l v) = some [policy read l d] :=
-    (outcome_eq ..).trans (test_verdict hv _ _ fun _ => d)
+    test_verdict hv _ _ fun _ => d
   rw [ran] at yes
   have pass : policy read l d = true := by simpa using yes
   exact (Option.any_eq_true ..).mp pass |>.imp fun _ h => h

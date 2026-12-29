@@ -28,7 +28,7 @@ structure Scheme where
   width : Nat
   coinWidth : Nat
 
-/-- The declaration, fixed before any coin: the number of windows, the samples a window draws, the
+/-- The declaration, a Lean parameter no message carries: the number of windows, the samples a window draws, the
     fewest passes and the most receipts a window may hold, the units pass i of window t reads in
     order, the store's root, and the root before the first pass. -/
 structure Params where

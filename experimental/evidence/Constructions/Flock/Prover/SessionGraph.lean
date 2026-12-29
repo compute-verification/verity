@@ -187,14 +187,16 @@ def Counted : Prop :=
   ∀ (i : Nat) (points : Array (Array F128)) (extras : Array Claim), points.size = spec.points →
     tabs[i]!.extra points = .ok extras → extras.size = links i
 
+/-- One claim for each region of table i's circuit and each point. -/
+def linksOf (ts : Array Stmt) (i : Nat) : Nat := ts[i]?.elim 0 (·.regions.size) * spec.points
+
 /-- **A circuit's statement adds one claim for each region and point.** -/
-theorem counted_circuits (ts : Array Stmt) :
-    Counted spec (ts.map Setup.ofCircuit) fun i => (ts[i]?.elim 0 (·.regions.size)) * spec.points := by
+theorem counted_circuits (ts : Array Stmt) : Counted spec (ts.map Setup.ofCircuit) (linksOf spec ts) := by
   intro i points extras sized h
   rw [getElem!_def,Array.getElem?_map] at h
   cases e : ts[i]? with
   | none => rw [e] at h; cases h
-  | some t => rw [e] at h; exact (Verifier.extraClaims_size h).trans (by simp [sized,e])
+  | some t => rw [e] at h; exact (Verifier.extraClaims_size h).trans (by simp [linksOf,sized,e])
 
 theorem turn_eval (trs : Array Trace) (tables : Array (Array F128)) (cms : Array Commit) (points : Array (Array F128))
     (same : Repeats ch tabs kind salt rep party links) (counted : Counted spec tabs links) (sized : points.size = spec.points)
@@ -241,6 +243,48 @@ theorem sessionFlow_eval (trs : Array Trace) (c : C) (same : Repeats ch tabs kin
   funext w
   cases w <;> rfl
 end Whole
+
+section Composed
+variable (kind : Gathered C) (tabs : Array Setup) {S : Type} (schedule : Setup → V S)
+
+/-- The wires a session starts from. -/
+def given (trs : Array Trace) (c : C) : SessionWire → Val (Kind.type C)
+  | .traces => ⟨.traces,trs⟩
+  | .channel => ⟨.channel,c⟩
+  | _ => ⟨.unit,()⟩
+
+/-- What a session left on its wires. -/
+def collect (y : PlayedWire → Val (Kind.type C)) : V (Played (kind.one.type C) × C) := do
+  let roots ← (y .roots).as Kind.files
+  let points ← (y .points).as Kind.rows
+  let streams ← (y .streams).as Kind.streams
+  let proofs ← (y .proofs).as kind.many
+  let c ← (y .channel).as Kind.channel
+  return (⟨roots,points,streams,kind.list proofs⟩,c)
+
+theorem collect_played (r : Played (kind.one.type C) × C) : collect kind (played kind r) = .ok r := by
+  simp only [collect,played,Val.as_mk,pure_bind,kind.same]
+  rfl
+
+/-- **A session by its graph**: compute every table's schedule or refuse,
+    build the graph they fix, and evaluate it. -/
+def graphSession (graph : Array S → Flow (Kind.type C) SessionWire PlayedWire) (trs : Array Trace) :
+    StateT C V (Array S × Played (kind.one.type C)) := fun c => do
+  let schs ← tabs.mapM schedule
+  let y ← Flow.eval truth (graph schs) (given trs c)
+  let r ← collect kind y
+  return ((schs,r.1),r.2)
+
+/-- **It is the whole session**, where every schedule's graph is its party's session. -/
+theorem graphSession_eq (ch : Channel C) (spec : SessionSpec) (salt : Nat → Nat → Nat → Nat → ByteArray)
+    (graph : Array S → Flow (Kind.type C) SessionWire PlayedWire) (at_ : Array S → Party C E (kind.one.type C)) (trs : Array Trace)
+    (same : ∀ schs c, Flow.eval truth (graph schs) (given trs c) = played kind <$> (session ch spec tabs (at_ schs) salt trs).run c) :
+    graphSession kind tabs schedule graph trs = wholeSession ch spec tabs salt schedule at_ trs := by
+  refine StateT.ext fun c => ?_
+  rw [wholeSession,StateT.run_bind,mapM_lift]
+  change (tabs.mapM schedule >>= fun schs => _) = _
+  simp only [bind_assoc,pure_bind,same,map_eq_pure_bind,collect_played,ok_bind,StateT.run_bind,StateT.run_pure]
+end Composed
 
 section Variants
 variable (ch : Channel C) (spec : SessionSpec) (tabs : Array Setup) (links : Nat → Nat)

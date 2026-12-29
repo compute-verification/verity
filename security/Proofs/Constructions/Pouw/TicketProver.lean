@@ -4,11 +4,11 @@ import Proofs.Constructions.Pouw.Caught
 /-!
 # PoUW, one prover across the challenges
 
-A prover is one `Strategy`: its tape and everything else it holds are fixed before any coin, so its ticket is a function
+A prover is one `TicketProver`: its tape and everything else it holds are fixed before any coin, so its ticket is a function
 of the declaration and the salt, and its openings a function of those and the sample. The runs it has at one declaration
-and one salt differ in the sample alone, and share the ticket (`Strategy.ticketFirst`): a proof, not a premise.
+and one salt differ in the sample alone, and share the ticket (`TicketProver.ticketFirst`): a proof, not a premise.
 
-`sound` is about a set. At one declaration and one salt the ticket lays out tiles; the good ones (`Strategy.good`) are
+`sound` is about a set. At one declaration and one salt the ticket lays out tiles; the good ones (`TicketProver.good`) are
 those at which `GoodCell` holds of the values all of the prover's openings show, a set with no sample in it. Over a
 uniform sample, an accepted run leaves the tiles that are not good more than the run's own published ε of the tickets
 with probability at most `DELTA`, or two of the prover's openings collide. `sound_credit` is the scalar summary: the
@@ -24,13 +24,13 @@ open PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
 open _root_.Pouw.PearlPlus.Sample
 
 /-- **One prover.** `commit` is its ticket on a declaration and a salt, `opening` its openings on those and a sample. -/
-structure Strategy where
+structure TicketProver where
   commit : Message → Message → Option Message
   opening : Message → Message → Message → Option Message
 
-namespace Strategy
+namespace TicketProver
 
-variable {B : Boundary} {P : Params} {select : Message → Option Declaration} {I : Inputs} (σ : Strategy) (d salt : Message)
+variable {B : Boundary} {P : Params} {select : Message → Option Declaration} {I : Inputs} (σ : TicketProver) (d salt : Message)
 
 /-- The prover's accepted runs at one declaration and one salt. -/
 def runs (r : AcceptedRun B P select) : Prop :=
@@ -80,7 +80,7 @@ theorem mem_notGood {u : ℕ} :
     exact ⟨(List.getElem?_eq_some_iff.1 hk).1.trans_eq (tickets_length _).symm, c, hk, fun g =>
       hbad ⟨List.mem_of_getElem? hk, g⟩⟩
 
-end Strategy
+end TicketProver
 
 /-- The samples the run's check found over the inert-work bound, the count its published ε is taken at. -/
 def AcceptedRun.over {B : Boundary} {P : Params} {select : Message → Option Declaration} (r : AcceptedRun B P select) : ℕ :=
@@ -90,7 +90,7 @@ variable {B : Boundary} {P : Params} {select : Message → Option Declaration} {
 
 /-- **Soundness, of tiles.** For every prover, declaration and salt, and `r₀` any accepted run of the prover there,
 on a served instance whose fixed operands are one each: over a uniform sample, an accepted run leaves the tiles that are
-not good (`Strategy.notGood`, fixed before the sample) more than `epsilon` of the tickets, at the number of samples that
+not good (`TicketProver.notGood`, fixed before the sample) more than `epsilon` of the tickets, at the number of samples that
 run found over the bound, with probability at most `DELTA` (1/100), or two of the prover's openings collide
 (`Rewound`). A tile is good (`GoodCell`) when its credited words are the salted product of its activation rows and its
 fixed operand's rows, its fixed rows pass the per-row rules, its inert work is within the bound and its record's
@@ -99,7 +99,7 @@ theorems are stated in, and are unused: a tile's noise is SHA-512's (`sha512Sem`
 so goodness is the deployed one for every `H` and `s`. It holds of every prover, with no restriction on its
 computation, and rests on no assumption: the alternative is a collision exhibited in the prover's own openings. An accepted run with positive
 credit exists, with and without a declared record: the honest prover's `Prove.played`, evaluated by `pearl-prove`. -/
-theorem sound (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r₀ : AcceptedRun B P select}
+theorem sound (H : Q → R) (s : S) (σ : TicketProver) (d salt : Message) {r₀ : AcceptedRun B P select}
     (h₀ : σ.runs d salt r₀) (one : OneOperand r₀.passes) (served : P.testInstance = false) :
     Claims.Pr (fun c : Sample r₀.passes P.draws => ∃ (r : AcceptedRun B P select) (n : ℕ), σ.runs d salt r ∧
         r.Published c n ∧
@@ -115,7 +115,7 @@ theorem sound (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r₀ : A
 /-- **The scalar summary** of `sound`: over a uniform sample, an accepted run publishes more than `1 − 1/400` of the
 multiply-accumulates of the good tiles (`CreditClaim`) with probability at most `DELTA`, or two of the prover's
 openings collide. -/
-theorem sound_credit (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r₀ : AcceptedRun B P select}
+theorem sound_credit (H : Q → R) (s : S) (σ : TicketProver) (d salt : Message) {r₀ : AcceptedRun B P select}
     (h₀ : σ.runs d salt r₀) (one : OneOperand r₀.passes) :
     Claims.Pr (fun c : Sample r₀.passes P.draws => ∃ (r : AcceptedRun B P select) (n : ℕ), σ.runs d salt r ∧
         r.Published c n ∧

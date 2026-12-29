@@ -223,7 +223,7 @@ theorem ringSwitch_complete (v : Variant) (st : Setup) {send : Prover.Sends} {R 
   exact hmir rs (fun k hk => by rw [show rs = out.1 from hp]) hsize (fun k hk => (key k hk).1)
     (fun k hk => sliceEquation_ok (key k hk).2)
 
-/-- **Plain Flock's ring switch accepts the honest prover's**, where its sumchecks held the prover's two values. -/
+/-- **Flock's ring switch accepts the honest prover's**, where its sumchecks held the prover's two values. -/
 theorem plain_ringSwitch_accepts (st : Setup) (st' : Verifier.Reducing) (hm : st'.m = st.m) (hk : st'.kLog = st.kLog)
     (prior : Array (List F128)) (tr : Prover.Trace) (r : Prover.Reduced) (extras : Array Claim)
     (hsw : ∀ c ∈ Prover.claimsOf st' r extras, dot (wOf c) (Prover.switchVec tr c) = c.value)

@@ -60,7 +60,7 @@ def forger : Strategy := fun h => (honest Toy.params h).map fun m =>
 #guard verdict Toy.scheme Toy.params forger PROVER Toy.attesters Toy.session = some [true]
 #guard (forgery forger Toy.scheme Toy.params Toy.attesters Toy.session).map (·.message) = some altered
 
--- The server a strategy is, at the toy parameters: one that holds the fill whole is accepted.
+-- The server as a prover, at the toy parameters: one that holds the fill whole is accepted.
 def whole : Device Unit (List Message) := ⟨fun _ L => L, fun _ => 0, fun L _ i => L.getD i [], fun _ _ => ()⟩
 
 #guard verdict Toy.scheme Toy.params (whole.strategy Toy.params ()) PROVER Toy.attesters Toy.session = some [true]

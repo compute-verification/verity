@@ -58,9 +58,9 @@ theorem origins_append : ∀ (a b : List Event) (ks : List (Nat × Nat)) (o : Li
 
 /-! The script of a prover over the passes. -/
 
-/-- A prover's words in a pass: the block each read names, its digest and its seed, the pass's sample
+/-- What a pass's messages say: the block each read names, its digest and its seed, the pass's sample
     coin and the words opened after a coin. -/
-structure Words where
+structure PassMessages where
   d : Nat → Nat := fun _ => 0
   blk : Nat → Nat := fun _ => 0
   sd : Nat → Nat := fun _ => 0
@@ -72,17 +72,17 @@ variable (c : Nat → Nat) (κ : Nat → Nat → Nat)
 
 /-- The messages of the passes, in order: each pass's events', its sample coin, its openings. `ks`: the
     keys in use when they start. The write that draws key number u commits with `c u`. -/
-def passScript : List (List Event × Words) → List (Nat × Nat) → List (List Nat)
+def passScript : List (List Event × PassMessages) → List (Nat × Nat) → List (List Nat)
   | [], _ => []
   | (es,w) :: ps, ks => script c κ w.d w.blk w.sd es (ks,[]) ++ [[w.coin],w.reveal w.coin] ++ passScript ps (drawn es ks)
 
 /-- The verifier's coins among them. -/
-def passCoins : List (List Event × Words) → List (Nat × Nat) → List Nat
+def passCoins : List (List Event × PassMessages) → List (Nat × Nat) → List Nat
   | [], _ => []
   | (es,w) :: ps, ks => coinWords κ w.blk w.sd es (ks,[]) ++ [w.coin] ++ passCoins ps (drawn es ks)
 
 /-- The prover's next message from the messages so far, k keys drawn before these passes. -/
-def passAnswer : List (List Event × Words) → Nat → List (List Nat) → List Nat
+def passAnswer : List (List Event × PassMessages) → Nat → List (List Nat) → List Nat
   | [], _, _ => []
   | (es,w) :: ps, k, ms => if ms.length < (turns es).length then nextMessage c w.d w.blk w.reveal es k 0 ms
       else passAnswer ps (k + keyCount es) (ms.drop (turns es).length)
@@ -101,7 +101,7 @@ theorem length_script (d blk sd : Nat → Nat) : ∀ (es : List Event) (st : Key
     `passCoins`, when the wire carries every word. -/
 theorem follows_passes {W : Widths} {R : Nat} (f : List (List Nat) → List Nat) (ω : Nat → Nat)
     (wc : ∀ j, InWidth W.commitment [c j]) (wk : ∀ j k, InWidth W.key [κ j k]) :
-    ∀ (ps : List (List Event × Words)) (ks : List (Nat × Nat)) (pre : List (List Nat)) (k : Nat),
+    ∀ (ps : List (List Event × PassMessages)) (ks : List (Nat × Nat)) (pre : List (List Nat)) (k : Nat),
       (∀ x, f (pre ++ x) = passAnswer c ps ks.length x) →
       (∀ i w, (passCoins κ ps ks)[i]? = some w → ω (k+i) = w) →
       (∀ p ∈ ps, p.1.count .read ≤ R ∧ (∀ r, r < R → InWidth W.index [p.2.blk r]) ∧ (∀ r, r < R → InWidth W.seed [p.2.sd r]) ∧
@@ -140,10 +140,10 @@ theorem follows_passes {W : Widths} {R : Nat} (f : List (List Nat) → List Nat)
     after its coin pass against the reads the script holds: read r of the pass under the commitment of
     the write its key is a key of (`og`, by the events of all the passes) and the key it is under.
     ONE execution. -/
-theorem view_passes (S : Scheme) (og : Nat → Nat) : ∀ (ps : List (List Event × Words)) (ks : List (Nat × Nat))
+theorem view_passes (S : Scheme) (og : Nat → Nat) : ∀ (ps : List (List Event × PassMessages)) (ks : List (Nat × Nat))
     (o : List Nat) (v0 : View), og = (fun u => (origins (ps.flatMap (·.1)) ks o).getD u 0) → Tracks c κ og (ks,[]) o v0 →
     acceptsPasses S (ps.map (·.1)) (passScript c κ ps ks) v0 = true →
-    ∀ (p : Nat) (es : List Event) (w : Words), ps[p]? = some (es,w) →
+    ∀ (p : Nat) (es : List Event) (w : PassMessages), ps[p]? = some (es,w) →
       opened S (scriptReads c κ w.d w.blk w.sd og (es.foldl (track w.blk) (drawn ((ps.take p).flatMap (·.1)) ks,[])).2)
         (S.sample w.coin (es.foldl (track w.blk) (drawn ((ps.take p).flatMap (·.1)) ks,[])).2.length)
         (w.reveal w.coin) = true

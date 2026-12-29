@@ -8,11 +8,18 @@ The prover declares a circuit and its division into blocks. The verifier accepts
 small and reads few bits that are neither its own nor registered inputs. The graph is Core's
 `Rounds.policyCheck` at the test `policy read l` (`graph`): one turn, the verifier's.
 
+In Core's design. Computation: none: this is a test of a declared circuit's division into blocks. Construction:
+none: the prover has no turn, and there is no y and no T. Response: the declaration itself. Handoff: not
+applicable: `core` supplies the conclusion of Core's `Security.policy`, given `pinned`. Program form: plain
+Lean functions called from the graph's rounds; none is in Core's Dataflow yet, and the declared circuit is
+Core's `CircuitDescription`.
+
 ## (i) What the prover has to solve
 
 Fixed before each challenge: there is no challenge, and the prover has no turn.
-* Before the declaration: the verifier's limits (`Params`), `gamma` operations a block and `num / den`
-  fresh bits for each, and how bits spell a declaration (`read`).
+* Before the declaration, which is the graph's input: the verifier's limits (`Params`), `gamma` operations a
+  block and `num / den` fresh bits for each, and how bits spell a declaration (`read`), Lean parameters
+  no message carries.
 
 Still the prover's choice:
 * The whole declaration (`Declared`): the circuit, the inputs taken as registered, each gate's width
