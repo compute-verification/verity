@@ -145,7 +145,8 @@ theorem satisfiable :
     rw [List.map_singleton, List.sum_singleton, hits.count _ (fun r => decide (r ≠ marked)) fun r => by simp [accepted]]
     decide
   · rw [hits.zero _ (event := fun u => accepted u ∧ extracted.lost Tree.design u) fun u mem ⟨yes, gone⟩ => ?_,
-      hits.zero _ (event := extracted.twofold Tree.design table) fun u _ ⟨e, _, v, v', hv, hv', differ⟩ =>
+      hits.zero _ (event := extracted.twofold Tree.design table) fun u _ two =>
+        let ⟨e, _, v, v', hv, hv', differ⟩ := (extracted.twofold_iff Tree.design).mp two
         differ ((value_trace hv).trans (value_trace hv').symm),
       hits.zero _ fun u _ => strays_none _ _ u]
     · rfl

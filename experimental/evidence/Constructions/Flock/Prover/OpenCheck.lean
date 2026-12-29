@@ -30,22 +30,23 @@ def salts : Array (Array ByteArray) := (Array.range 2).map fun l => (Array.range
 
 /-- Live coins, as the verifier's server would draw them. -/
 def coins : Channel Nat where
+  link := fun _ _ k => pure (fun i => ⟨(k * 7919 + i * 271 + 3).toUInt64,i.toUInt64⟩,k + 1)
   round := fun _ k => pure (fun i => ⟨(k * 2654435761 + i * 40503 + 17).toUInt64,(k * 97 + i * 31337 + 5).toUInt64⟩,k + 1)
 
 def domain : ByteArray := "flock/rep0".toUTF8
 
 /-- The basis's residual at the coins of the fixed variables. -/
-def basisAt (orig : Array F256) (_ : Nat) : Array F256 := orig.foldl (fun t r => fold r t) (embedded basis)
+def basisAt (orig : Array F256) (_ : Nat) : Array F256 := orig.foldl (fun t r => foldK r t) (embedF basis)
 
-def level0 : V Committed := do
+def level0 : V Commit := do
   let lv := sch.levels[0]!
-  let rows ← Flow.eval (truth (C := Nat)) (codeFlow lv) fun _ => ⟨.elements,table⟩
+  let rows ← Flow.eval (truth (C := Nat)) (codeFlow lv (codeRow lv)) fun _ => ⟨.elements,table⟩
   let cm ← Flow.eval (truth (C := Nat)) (treeFlow ms lv.cap lv.d) fun
     | .rows => rows ()
     | _ => ⟨.files,salts[0]!⟩
   (cm ()).as Kind.committed
 
-def proved : V (LigeritoProof × Committed × Transcript) := do
+def proved : V (LigeritoProof × Commit × Transcript) := do
   let cm ← level0
   let out ← Flow.eval (truth (C := Nat)) (openingFlow coins ms sch) fun
     | .live => ⟨.live,({ transcript := Transcript.init #[] domain },0)⟩

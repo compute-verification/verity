@@ -17,7 +17,8 @@ namespace Verity.Constructions.Wipe
 open Lean (Json)
 open MemoryAttester MemoryAttester.Properties
 open _root_.Rounds (Message)
-open _root_.Constructions.Wipe (Scheme Record word unword accepts checks unword_word length_word read_message)
+open _root_.Constructions.Wipe (Scheme Record accepts checks read_message)
+open _root_.Constructions.Common (word unword unword_word length_word)
 
 /-- Bytes on the library's wire, each low bit first. -/
 def enc (b : ByteArray) : Message := b.data.toList.flatMap fun x => word 8 x.toNat
@@ -34,7 +35,7 @@ theorem enc_inj {a b : ByteArray} (h : enc a = enc b) : a = b := by
       | cons y m =>
         obtain ⟨e, r⟩ := List.append_inj (by simpa using h) (by simp [length_word])
         have := congrArg unword e
-        rw [unword_word 8 _ x.toNat_lt, unword_word 8 _ y.toNat_lt] at this
+        rw [unword_word x.toNat_lt, unword_word y.toNat_lt] at this
         rw [UInt8.toNat_inj.1 this, ih m r]
   exact ByteArray.ext (Array.toList_inj.1 (list _ _ h))
 

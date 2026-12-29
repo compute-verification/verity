@@ -59,7 +59,7 @@ theorem mirror_lastCoin (xs : Array F128) {P : _root_.Flock.Proof} (hz : P.linch
 /-- **The lincheck, paired**: from the zerocheck's point `zc`, the prover's lincheck returns its proof part and point,
 made of its coins `α`, `β`, the rounds' (`res`) and `r′`, on the tables the circuit fold gives; and the verifier's
 lincheck on any proof carrying them reads the recorded rounds wherever its circuit fold returns and its tie passes. -/
-theorem lincheck_mirror (h : Verifier.Held A) (send : Prover.Sends) (st : Verifier.Reducing) (tr : Prover.Table)
+theorem lincheck_mirror (h : Verifier.Held A) (send : Prover.Sends) (st : Verifier.Reducing) (tr : Prover.Trace)
     (zc : ZcOut) (hk : st.kLog = st.fold.kLog) {s : Prover.Talk C} {out : LincheckProof × LcOut} {t : Transcript}
     {c : C} (hrun : Prover.go (Prover.lincheck ch send st tr zc) s = .ok ((out, t), c)) :
     ∃ (alpha beta rPrime : F128) (tabs : Array F128 × Array F128) (res : Prover.Rounds (Array F128 × Array F128)),
@@ -110,10 +110,10 @@ open FlockComplete.Replay FlockLevel3 FlockSoundness FlockSoundness.Refine
 
 variable {C : Type} (ch : Prover.Channel C)
 
-theorem lincheckTables_ok {st : Verifier.Reducing} {tr : Prover.Table} {zc : ZcOut} {α β : F128}
+theorem lincheckTables_ok {st : Verifier.Reducing} {tr : Prover.Trace} {zc : ZcOut} {α β : F128}
     {tabs : Array F128 × Array F128} (h : Prover.lincheckTables st tr zc (α, β) = .ok tabs) :
     ∃ full, st.fold.fold α (skipWeights zc.z) (zc.rho.extract 0 (st.fold.kLog - 6)) = .ok full ∧
-      tabs = (full.modify st.fold.pin (· + β), Lc.zr0 st.fold st.m (traceOf tr) zc) := by
+      tabs = (full.modify st.fold.pin (· + β), Lc.zr0 st.fold st.m tr zc) := by
   unfold Prover.lincheckTables at h
   dsimp only at h
   cases hf : st.fold.fold α (skipWeights zc.z) (zc.rho.extract 0 (st.fold.kLog - 6)) with
@@ -154,7 +154,7 @@ two claims' values it holds read as the prover's true ones. -/
 theorem sumchecks_complete {A : Type} [Inhabited A] {h : Verifier.Held A} {send : Prover.Sends}
     {R : A → F128 → Prop} {Q : Array (String × A) → Prop} (st : Verifier.Reducing)
     (U : Undoes h send (st.m - 6) (st.kLog - 6) R Q) (pads : Option ByteArray) (cap : ByteArray)
-    (tr : Prover.Table) (hm : 14 ≤ st.m)
+    (tr : Prover.Trace) (hm : 14 ≤ st.m)
     (hk : st.kLog = st.fold.kLog) (hab : ∀ i < 2 ^ st.m, (tr.az[i]! && tr.bz[i]!) = tr.z[i]!)
     (S : Model.Statement) (hc : FoldRealizes st.fold S)
     (hfd : ∀ (α β : F128) (lw ρ ts v : Array F128), st.fold.fold α lw ρ = .ok v → ∃ w, st.fold.folded α β lw ρ ts = .ok w)
@@ -180,7 +180,7 @@ theorem sumchecks_complete {A : Type} [Inhabited A] {h : Verifier.Held A} {send 
     lincheck_mirror ch h send st tr _ hk hl₂
   obtain ⟨full, hfull, rfl⟩ := lincheckTables_ok htabs
   set zcs := challengesOf outer z res.2.1
-  set trc := traceOf tr
+  set trc := tr
   have hcr : zcs.r st.m = pinned ++ outer := by
     simp only [zcs, Zc.Challenges.r, challengesOf, map_range_get outer hsize]
   set zc : ZcOut := ⟨z, res.2.1, pinned ++ outer, res.1.1[0]!, res.1.2[0]!,
@@ -250,7 +250,7 @@ theorem sumchecks_complete {A : Type} [Inhabited A] {h : Verifier.Held A} {send 
     exact U.one _ _ trivial
 
 /-- **The clear sumchecks accept the honest prover's**: `sumchecks_complete` where numbers are sent as they are. -/
-theorem sumchecks_accepts (st : Verifier.Reducing) (cap : ByteArray) (tr : Prover.Table) (hm : 14 ≤ st.m)
+theorem sumchecks_accepts (st : Verifier.Reducing) (cap : ByteArray) (tr : Prover.Trace) (hm : 14 ≤ st.m)
     (hk : st.kLog = st.fold.kLog) (hab : ∀ i < 2 ^ st.m, (tr.az[i]! && tr.bz[i]!) = tr.z[i]!)
     (S : Model.Statement) (hc : FoldRealizes st.fold S)
     (hfd : ∀ (α β : F128) (lw ρ ts v : Array F128), st.fold.fold α lw ρ = .ok v → ∃ w, st.fold.folded α β lw ρ ts = .ok w)

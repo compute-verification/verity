@@ -116,10 +116,70 @@ theorem checkRecords_kept {splits : List (Nat × Nat)} {records : List UnitRecor
     rw [hv'] at h
     cases h
 
-theorem load_facts {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load coins man = .ok p) :
-    (∀ r ∈ p.records, r.reason = none) ∧
-      ∃ splits, checkRecords splits p.records = none ∧
-        recordsRoot p.salt p.weightsRoot splits p.records = p.recordsRoot := by
+theorem mapM_ok_length {ε α β : Type} {f : α → Except ε β} :
+    ∀ {l : List α} {l' : List β}, l.mapM f = .ok l' → l'.length = l.length
+  | [], l', h => by cases h; rfl
+  | a :: l, l', h => by
+    rw [List.mapM_cons] at h
+    obtain ⟨b0, h0, h⟩ := bind_ok h
+    obtain ⟨bs, hbs, h⟩ := bind_ok h
+    cases h
+    exact congrArg (· + 1) (mapM_ok_length hbs)
+
+/-- The salt coin's opening a manifest states. -/
+def saltOpening (man : Lean.Json) : Option CoinOpening :=
+  (get? man "salt_opening").bind fun j => (CoinOpening.ofJson j).toOption
+
+/-- What a `load` of the manifest `man` under `coins` that returned the pass `p` established. -/
+structure Loaded (coins : EpochCoins) (man : Lean.Json) (p : Pass) : Prop where
+  /-- Under an in-process commitment, the salt is `epochSalt` of the opening the manifest states. -/
+  salt : ∀ c, coins = .inproc c → ∃ o, saltOpening man = some o ∧ epochSalt c o p.weightsRoot = .ok (.ok p.salt)
+  scheme : schemeOf man = .ok p.scheme
+  weightsRoot : PouwCommit.weightsRoot p.weightRoots = .ok p.weightsRoot
+  /-- The records are of the manifest's calls in order, and the operands those read are the ones with a root. -/
+  calls : ∃ us mms, key man "matmuls" = .ok (.arr us) ∧ us.toList.mapM matmulOf = .ok mms ∧ workloadReason mms = none ∧
+    ¬ (((mms.map (·.weight)).eraseDups.length != p.weightRoots.length ||
+      !(mms.map (·.weight)).eraseDups.all fun w => (p.weightRoots.lookup w).isSome) = true) ∧
+    ∃ F : Lean.Json × Matmul → Except Refusal UnitRecord, (us.toList.zip mms).mapM F = .ok p.records ∧
+      ∀ q r, F q = .ok r → r.matmul = q.2 ∧ r.reason = none
+  /-- The records keep the rules on the kept widths, and their root is the one the pass publishes. -/
+  published : ∃ splits, checkRecords splits p.records = none ∧
+    recordsRoot p.salt p.weightsRoot splits p.records = p.recordsRoot
+  /-- A call with a credited cell has an output root. -/
+  output : ∀ i, i < p.records.length →
+    (let (cr, cc) := p.records[i]!.credited (List.range p.records[i]!.matmul.m) (List.range p.records[i]!.matmul.n);
+      cr.isEmpty = false ∧ cc.isEmpty = false) → ∃ root, p.yRoots[i]! = some root
+  count : p.tileCount = p.count
+
+/-- `load`'s loop over the pairs of a call and its record, read at the roots its later map over the calls gives: where the
+loop's step makes a record with `C` have a root, the map's entry is one. -/
+private theorem y_loop (C : UnitRecord → Prop) {us : List Lean.Json} {rs : List UnitRecord} {ys : List (Option ByteArray)}
+    (f : Lean.Json × UnitRecord → PUnit.{1} → Except Refusal (ForInStep PUnit))
+    (g : Lean.Json → Except Refusal (Option ByteArray))
+    (guard : ∀ u r t, f (u, r) PUnit.unit = .ok t →
+      t = .yield PUnit.unit ∧ (C r → ∀ y, g u = .ok y → ∃ root, y = some root))
+    (len : rs.length ≤ us.length) (ok : forIn (us.zip rs) PUnit.unit f = .ok PUnit.unit)
+    (roots : us.mapM g = .ok ys) :
+    ∀ i, i < rs.length → C rs[i]! → ∃ root, ys[i]! = some root := by
+  induction us generalizing rs ys with
+  | nil => simp at len; simp [len]
+  | cons u us ih =>
+    cases rs with
+    | nil => simp
+    | cons r rs =>
+      rw [List.zip_cons_cons, List.forIn_cons] at ok
+      obtain ⟨s, hs, ok⟩ := bind_ok ok
+      obtain ⟨rfl, head⟩ := guard u r s hs
+      rw [List.mapM_cons] at roots
+      obtain ⟨y, hy, h⟩ := bind_ok roots
+      obtain ⟨tail, ht, final⟩ := bind_ok h
+      cases final
+      rintro (_|i) hi credit
+      · exact head credit y hy
+      · exact ih (by simpa using len) ok ht i (by simpa using hi) credit
+
+/-- **What a successful `load` established**, each check and each value of the pass. -/
+theorem load_ok {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load coins man = .ok p) : Loaded coins man p := by
   unfold load at h
   obtain ⟨u0, hman, h⟩ := bind_ok h
   cases hd : passesDistinct [man] with
@@ -153,9 +213,14 @@ theorem load_facts {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load c
   try dsimp (config := { zeta := false }) only at h
   extract_lets -underBinder cj lv jo at h
   generalize hb : lv = b at h
-  obtain ⟨opening, h⟩ : ∃ opening, jo opening = .ok p := by
+  obtain ⟨opening, hop, h⟩ : ∃ opening, (∀ o, opening = Sum.inl o → saltOpening man = some o) ∧
+      jo opening = .ok p := by
     split at h
-    all_goals (split at h; rotate_left; cases h; obtain ⟨o', ho', h⟩ := bind_ok h; cases ho'; exact ⟨_, h⟩)
+    all_goals
+      split at h; rotate_left; cases h; rename_i hj
+      obtain ⟨o', ho', h⟩ := bind_ok h
+      cases ho'
+      exact ⟨_, fun o e => (by first | (cases e; simp [saltOpening, hoj, hj, Except.toOption]) | cases e), h⟩
   dsimp (config := { zeta := false }) only [jo] at h
   simp (config := { zeta := false }) only [hb] at h
   generalize hc : cj = co at h
@@ -175,25 +240,34 @@ theorem load_facts {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load c
   extract_lets -underBinder jw at h
   split at h
   · cases h
+  rename_i hreason
   dsimp (config := { zeta := false }) only [jw] at h
   extract_lets -underBinder ws jws at h
   split at h
   · cases h
+  rename_i hws
   dsimp (config := { zeta := false }) only [jws] at h
   extract_lets -underBinder jwr at h
-  obtain ⟨weightsRoot, h⟩ : ∃ r, jwr r = .ok p := by
+  obtain ⟨weightsRoot, hwr, h⟩ : ∃ r, PouwCommit.weightsRoot roots = .ok r ∧ jwr r = .ok p := by
     split at h
-    · obtain ⟨o', ho', h⟩ := bind_ok h; cases ho'; exact ⟨_, h⟩
+    · rename_i hw
+      obtain ⟨o', ho', h⟩ := bind_ok h
+      cases ho'
+      exact ⟨_, hw, h⟩
     · cases h
   dsimp (config := { zeta := false }) only [jwr] at h
   extract_lets -underBinder jsalt at h
-  obtain ⟨salt, h⟩ : ∃ s, jsalt s = .ok p := by
+  obtain ⟨salt, hsalt, h⟩ : ∃ s, (∀ c, coins = .inproc c → ∃ o, saltOpening man = some o ∧
+      epochSalt c o weightsRoot = .ok (.ok s)) ∧ jsalt s = .ok p := by
     split at h
     all_goals first
       | cases h
       | (split at h <;> first
           | cases h
-          | (obtain ⟨o', ho', h⟩ := bind_ok h; cases ho'; exact ⟨_, h⟩))
+          | (rename_i hes
+             obtain ⟨o', ho', h⟩ := bind_ok h
+             cases ho'
+             exact ⟨_, (fun c hc => by first | (cases hc; exact ⟨_, hop _ rfl, hes⟩) | (cases hc)), h⟩))
   dsimp (config := { zeta := false }) only [jsalt] at h
   extract_lets -underBinder jsl at h
   split at h
@@ -216,7 +290,7 @@ theorem load_facts {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load c
   · cases h
   rename_i hroot
   dsimp (config := { zeta := false }) only [jrr] at h
-  obtain ⟨u0, hy, h⟩ := bind_ok h
+  obtain ⟨⟨⟩, hy, h⟩ := bind_ok h
   obtain ⟨rootsA, hrootsA, h⟩ := bind_ok h
   obtain ⟨c, hc, h⟩ := bind_ok h
   obtain ⟨rootj, hrootj, h⟩ := bind_ok h
@@ -232,40 +306,56 @@ theorem load_facts {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load c
   extract_lets -underBinder pp at h
   split at h
   · cases h
+  rename_i hne
   have hp : pp = p := Except.ok.inj h
   subst hp
-  refine ⟨fun r hr => ?_, splits, ?_, ?_⟩
-  · obtain ⟨x, -, hfx⟩ := mapM_ok_mem hrecords r hr
-    try dsimp (config := { zeta := false }) only at hfx
-    extract_lets -underBinder wt at hfx
-    obtain ⟨real, hreal, hfx⟩ := bind_ok hfx
-    obtain ⟨kk, hkk, hfx⟩ := bind_ok hfx
-    split at hfx
-    case h_2 => cases hfx
-    split at hfx
-    case h_2 => cases hfx
-    obtain ⟨eaj, heaj, hfx⟩ := bind_ok hfx
-    obtain ⟨ea, hea, hfx⟩ := bind_ok hfx
-    obtain ⟨ebj, hebj, hfx⟩ := bind_ok hfx
-    obtain ⟨eb, heb, hfx⟩ := bind_ok hfx
-    obtain ⟨va, hva, hfx⟩ := bind_ok hfx
-    obtain ⟨vb, hvb, hfx⟩ := bind_ok hfx
-    try dsimp (config := { zeta := false }) only at hfx
-    extract_lets -underBinder rr jr at hfx
-    split at hfx
-    · cases hfx
+  refine ⟨hsalt, hsch, hwr, ⟨usA, matmuls, hmj, hmm, Option.eq_none_iff_forall_not_mem.2 hreason, hws, _, hrecords, ?_⟩,
+    ⟨splits, Option.eq_none_iff_forall_not_mem.2 hcr, by simpa using hroot⟩, ?_, by simpa using hne⟩
+  · rintro ⟨u, mm⟩ r hr
+    extract_lets -underBinder wt at hr
+    iterate 2 obtain ⟨_, _, hr⟩ := bind_ok hr
+    split at hr
+    case h_2 => cases hr
+    split at hr
+    case h_2 => cases hr
+    iterate 6 obtain ⟨_, _, hr⟩ := bind_ok hr
+    dsimp (config := { zeta := false }) only at hr
+    extract_lets -underBinder rr jr at hr
+    split at hr
+    · cases hr
     rename_i hrr
-    dsimp (config := { zeta := false }) only [jr] at hfx
-    have hp : rr = r := Except.ok.inj hfx
-    subst hp
-    cases hw : rr.reason with
-    | none => rfl
-    | some w => exact absurd hw (hrr w)
-  · cases hc : checkRecords splits records with
-    | none => rfl
-    | some w => exact absurd hc (hcr w)
-  · show recordsRoot salt weightsRoot splits records = published
-    simpa using hroot
+    dsimp (config := { zeta := false }) only [jr] at hr
+    rw [← show rr = r from Except.ok.inj hr]
+    exact ⟨rfl, Option.eq_none_iff_forall_not_mem.2 hrr⟩
+  · refine y_loop (fun r => (r.credited (List.range r.matmul.m) (List.range r.matmul.n)).1.isEmpty = false ∧
+      (r.credited (List.range r.matmul.m) (List.range r.matmul.n)).2.isEmpty = false) _ _ ?_ ?_ hy hyRoots
+    · intro u r t h
+      dsimp only at h
+      split at h
+      · cases h
+      next good =>
+        cases h
+        refine ⟨rfl,?_⟩
+        intro credit y got
+        cases e : get? u "y" with
+        | none => exact absurd (by rw [e, credit.1, credit.2]; rfl) good
+        | some v =>
+          simp only [e] at got
+          obtain ⟨_,_,got⟩ := bind_ok got
+          obtain ⟨_,_,got⟩ := bind_ok got
+          cases got
+          exact ⟨_,rfl⟩
+    · rw [mapM_ok_length hrecords, List.length_zip]
+      exact Nat.min_le_left _ _
+
+theorem load_facts {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load coins man = .ok p) :
+    (∀ r ∈ p.records, r.reason = none) ∧
+      ∃ splits, checkRecords splits p.records = none ∧
+        recordsRoot p.salt p.weightsRoot splits p.records = p.recordsRoot := by
+  obtain ⟨_, _, -, -, -, -, F, hr, hF⟩ := (load_ok h).calls
+  refine ⟨fun r hm => ?_, (load_ok h).published⟩
+  obtain ⟨q, -, hq⟩ := mapM_ok_mem hr r hm
+  exact (hF q r hq).2
 
 theorem loadedGivesUp : LoadedGivesUp := by
   intro coins man p h
@@ -351,8 +441,14 @@ theorem afterTie_ok {i : Input} {passes : List Pass} {tie : Option Tied} {pl : P
   cases h
   exact ⟨rfl, rfl, hheld, hnone, key, drawn, hk, hdr, rfl, rfl, rfl⟩
 
-theorem planMeans : PlanMeans := by
-  intro i pl h
+/-- What `plan` establishes on the way to `afterTie`: the passes loaded, of one salt and, but on a test instance's input,
+of the served instance, and tied to the W the input carries. -/
+theorem plan_ok {i : Input} {pl : Plan} (h : plan i = .ok pl) :
+    passesPlaced i.manifests i.rounds = none ∧ i.manifests.mapM (load i.coins) = .ok pl.passes ∧
+    (∀ p ∈ pl.passes, p.salt = pl.passes[0]!.salt) ∧
+    (i.testInstance = false → ∀ p ∈ pl.passes, p.scheme.kMin = K_MIN ∧ p.scheme.tileM = TILE ∧ p.scheme.tileN = TILE) ∧
+    (∀ w, i.tie = some w → ∃ t, tieAt i.load w (i.manifests.zip pl.passes) i.rounds i.dropped = .ok t) ∧
+    ∃ tie, afterTie i pl.passes tie = .ok pl := by
   unfold plan at h
   extract_lets -underBinder j0 at h
   split at h
@@ -388,11 +484,17 @@ theorem planMeans : PlanMeans := by
       refine ⟨(), fun h' => absurd (by simp [h']) hti, h⟩
   dsimp (config := { zeta := false }) only [jt] at h
   extract_lets -underBinder jtie at h
-  obtain ⟨tie, h⟩ : ∃ tie, jtie tie = .ok pl := by
+  obtain ⟨tie, htie, h⟩ : ∃ tie, (∀ w, i.tie = some w → ∃ t, tieAt i.load w (i.manifests.zip passes) i.rounds
+      i.dropped = .ok t) ∧ jtie tie = .ok pl := by
     split at h
-    · obtain ⟨t', ht', h⟩ := bind_ok h; cases ht'; exact ⟨_, h⟩
-    · split at h
-      · obtain ⟨t', ht', h⟩ := bind_ok h; cases ht'; exact ⟨_, h⟩
+    · rename_i hn
+      obtain ⟨t', ht', h⟩ := bind_ok h
+      exact ⟨_, fun w hw => (by rw [hn] at hw; cases hw), h⟩
+    · rename_i w hw
+      split at h
+      · rename_i t ht
+        obtain ⟨t', ht', h⟩ := bind_ok h
+        exact ⟨_, fun w' hw' => (by cases hw.symm.trans hw'; exact ⟨t, ht⟩), h⟩
       · cases h
   dsimp (config := { zeta := false }) only [jtie] at h
   cases ha : afterTie i passes tie with
@@ -401,10 +503,12 @@ theorem planMeans : PlanMeans := by
   rw [ha] at h
   have hpl : pl' = pl := Except.ok.inj h
   subst hpl
-  obtain ⟨hpass, hroot, hheld, hnone, key, drawn, hk, hdr, htodo, hdrawn, hpicks⟩ := afterTie_ok ha
-  subst hpass
-  exact ⟨rfl, hp, fun p hm => eq_of_not_bne fun hb => hsalt (List.any_eq_true.2 ⟨p, hm, hb⟩), hserved, hroot,
-    hheld, hnone, key, drawn, hk, hdr, htodo, hdrawn, hpicks⟩
+  obtain rfl := (afterTie_ok ha).1
+  exact ⟨rfl, hp, fun p hm => eq_of_not_bne fun hb => hsalt (List.any_eq_true.2 ⟨p, hm, hb⟩), hserved, htie, tie, ha⟩
+
+theorem planMeans : PlanMeans := fun _ _ h => by
+  obtain ⟨hplaced, hload, hsalt, hserved, -, _, ha⟩ := plan_ok h
+  exact ⟨hplaced, hload, hsalt, hserved, (afterTie_ok ha).2⟩
 
 /-! ## The replay -/
 
@@ -624,16 +728,6 @@ theorem tileAcceptMeans : TileAcceptMeans := by
   | some w => exact absurd hc (hrows w)
 
 /-! ## A tile's inert-work bound -/
-
-theorem mapM_ok_length {ε α β : Type} {f : α → Except ε β} :
-    ∀ {l : List α} {l' : List β}, l.mapM f = .ok l' → l'.length = l.length
-  | [], l', h => by cases h; rfl
-  | a :: l, l', h => by
-    rw [List.mapM_cons] at h
-    obtain ⟨b0, h0, h⟩ := bind_ok h
-    obtain ⟨bs, hbs, h⟩ := bind_ok h
-    cases h
-    exact congrArg (· + 1) (mapM_ok_length hbs)
 
 theorem mem_zip_snd {α β : Type} :
     ∀ {l : List α} {l' : List β}, l'.length ≤ l.length → ∀ b ∈ l', ∃ a, (a, b) ∈ l.zip l'
