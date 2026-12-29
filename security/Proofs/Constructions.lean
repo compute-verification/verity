@@ -14,7 +14,7 @@ which ties that check to the library's, the files `Refines.lean` reads, and chec
 |---|---|---|---|
 | `PearlPlus.lean` | proof of useful work | `headline` | `refines_declared`, `Pouw/Refines.lean`; `refines_excluded`, `Pouw/RefinesForced.lean`; `converse_tile`, `Pouw/RefinesConverse.lean`; `deployed_sound`, `Pouw/RefinesSound.lean`; `deployed_count`, `Pouw/RefinesProver.lean`; `deployed_unservable`, `Pouw/RefinesHonest.lean` |
 | `PoUS.lean` | proof of useful space | `headline` | `refines`, `Pous/Refines.lean` |
-| `PoUB.lean` | proof of useful bandwidth, by sketch receipts | `headline` | `refines`, `Poub/RefinesSession.lean`; `refines_decoded`, `Poub/RefinesDecoded.lean`; `samplerFair`, `deployed_headline`, `Poub/RefinesSampler.lean`; `bridge`, `Poub/RefinesProver.lean`; `deployed_point`, `Poub/RefinesCount.lean`; `pooled_count`, `credited_point`, `Poub/RefinesPooled.lean` |
+| `PoUB.lean` | proof of useful bandwidth, by sketch receipts | `headline` | `refines`, `Poub/RefinesSession.lean`; `refines_decoded`, `Poub/RefinesDecoded.lean`; `samplerFair`, `deployed_headline`, `Poub/RefinesSampler.lean`; `bridge`, `Poub/RefinesProver.lean`; `deployed_point`, `Poub/RefinesPooled.lean`; `pooled_count`, `credited_point`, `Poub/RefinesPooled.lean` |
 | `Network.lean` | network accounting, by attested records | `headline` | `refines`, `Network/Refines.lean` |
 | `Policy.lean` | the inference-only policy check | `policy_true` | `refines_iff`, `play_refines`, `Policy/Refines.lean` |
 | `Registration.lean` | the registration log check | `registeredAtSetup` | `refines_iff`, `play_refines`, `Registration/Refines.lean` |
@@ -26,7 +26,7 @@ Flock's argument has no library. Its files are in `Proofs/Flock/Argument/`:
 
 | Construction | Implements | Graph | What acceptance establishes, against any prover | Honest accepted run |
 |---|---|---|---|---|
-| Flock, `Proofs/Flock/Argument.lean` | an argument that one circuit is locally correct against commitments to its inputs and outputs | `graphWith Plain.ops`, `Flock/Argument/Run/Graph.lean` | `sound_of_setting_play`, `knowledge_sound_of_setting_play`; `complete_of_fitted_play` | the fixture run, `experimental/evidence/flock/argument.sh`, outside the kernel |
+| Flock, `Proofs/Flock/Argument.lean` | an argument that one circuit is locally correct against commitments to its inputs and outputs | `graphWith Plain.ops`, `Flock/Argument/Play.lean` | `sound_of_setting_play`, `knowledge_sound_of_setting_play`; `complete_of_fitted_play` | the fixture run, `experimental/evidence/flock/argument.sh`, outside the kernel |
 | masked Flock, `Proofs/Flock/Argument/Masked/Play.lean` | Flock with the verifier's view simulated for an honest verifier | `graphWith Masked.ops` | `sound_of_masked_setting_play`, `knowledge_sound_of_masked_setting_play`, `complete_of_masked_fitted_play`; `shvzk_of_masked_fitted_play` | none: the masked schedule starts at 2^25 rows |
 | SPOT over Flock, `Proofs/Flock/Argument/Spot/Leaves.lean` | SPOT over any sequence of stages with Flock as its argument | `Constructions.Spot.spot` with `moves` (`Spot/Interaction.lean`) for every request; Core's `Rounds.spot` at `Constructions.Spot.coreStages` | `spot_flock` (a count over every sequence of challenges, the coins and the extractor's seed, against any prover): one minus the design's coverage, Flock's knowledge count, and collisions returned; `spot_flock_registered`: 31/32 at sixteen blocks of two; `Reads` of Core's request still to be proved | none on Core's graph; `argument.sh` runs the registered session |
 

@@ -103,7 +103,7 @@ accepts concrete files.
     coins: one simulator, given these and no witness, is close to it on every satisfying witness. `masked_shvzk_at`
     (`Witness/Hypotheses`) is its value at one accept of setup.
 (b) → `ShvzkWithin.play`, `shvzk_of_masked_fitted` (`Masked/Shvzk`) → `shvzk_masked_fitted_at` (`Masked/Reading`) →
-    `shvzk_of_reading_at` (`Masked/Zk`) → `coin_close_at`, with `lawZk_of_parts` (`Masked/Point`) at `partsZ`: the
+    `shvzk_of_reading_at` (`Masked/Zk`) → `coin_close_at`, with `lawZk` (`Masked/Shvzk`): the
     honest run is the table model's. The view's last entry is `Masked.verify`'s verdict.
 (c) Checks on the files: `Masked.fitted`'s accept (with the frame's size bound), the profile checks. A primitive
     idealized: `Claims.Hm96Hiding … δ`, hm96 leaves hide under the pinned key.
