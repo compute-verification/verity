@@ -1,4 +1,5 @@
 import constructions.ForcedReads.Codec
+import constructions.Common.Chain
 import verity.protocols.Composition
 
 /-! Forced memory reads: the messages, the verifier's check, and the protocol as a graph of Core's.
@@ -9,7 +10,7 @@ import verity.protocols.Composition
     it lacks is a loop whose length a party decides during the run. That graph is not built here. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Rounds
 
 /-- The width in bits of each kind of word on the wire: a read's index, a commitment, a key, a seed, a
@@ -127,18 +128,8 @@ def accepts (S : Scheme) (events : List Event) (ms : List (List Nat)) : Bool :=
   | some (v,[[coin],ws]) => opened S v.reads (S.sample coin v.reads.length) ws
   | _ => false
 
-/-- Words on the wire: w bits each, low bit first; a message is words of one width. -/
-def word (w n : Nat) : Message := (List.range w).map n.testBit
-def unword (bs : Message) : Nat := bs.foldr (fun b n => 2 * n + b.toNat) 0
-def enc (w : Nat) (ws : List Nat) : Message := ws.flatMap (word w)
-def decN (w : Nat) : Nat → Message → List Nat
-  | 0, _ => []
-  | _+1, [] => []
-  | f+1, m => unword (m.take w) :: decN w f (m.drop w)
-def dec (w : Nat) (m : Message) : List Nat := decN w m.length m
-
-/-- The words of the messages so far, each read at its own width (`wd`: the width of each message). -/
-def decs (wd : List Nat) (ms : List Message) : List (List Nat) := ms.mapIdx fun i m => dec (wd.getD i 0) m
+/-- The width of message i, from the width of each message. -/
+abbrev widthAt (wd : List Nat) (i : Nat) : Nat := wd.getD i 0
 
 /-- The words of the message after `pre`, on the wire. -/
 def encAt (wd : List Nat) (pre : List Message) (ws : List Nat) : Message := enc (wd.getD pre.length 0) ws
@@ -182,14 +173,9 @@ inductive Ask : Inputs where
   | coin (v : Party) (width : Nat) : Ask v Message
   | plan (p : Party) : Ask p Plan
 
-/-- A chain of turns in which each reads every earlier message. Wire 0 is the graph's input. -/
-def chain {I : Inputs} : (k : Nat) → List (∀ n, Action I n) → Dataflow (Action I) WireFn (Fin (k+1)) Unit
-  | k, [] => .ret fun _ => Fin.last k
-  | k, a :: as => .step (a (k+1)) (Vector.ofFn id) (chain (k+1) as)
-
 /-- A message of the prover: the honest one. An arbitrary prover replaces it. -/
 def proverTurn (S : Scheme) (events : List Event) (p : Party) (n : Nat) : Action Ask n :=
-  ⟨p,.ask (.plan p),fun plan xs => (honestReply S plan events (decs (widths S.widths events) xs.tail) {}).map
+  ⟨p,.ask (.plan p),fun plan xs => (honestReply S plan events (decs (widthAt (widths S.widths events)) xs.tail) {}).map
     (encAt (widths S.widths events) xs.tail)⟩
 
 /-- A coin of the verifier: fresh bits, as many as the width of the message it is (the turn reads the
@@ -201,7 +187,7 @@ def coinTurn (wd : List Nat) (v : Party) (n : Nat) : Action Ask n :=
 def graph (S : Scheme) (events : List Event) (p v : Party) : Graph Ask 1 :=
   chain 0 ((turns events).map (fun prover => if prover then proverTurn S events p
       else coinTurn (widths S.widths events) v) ++
-    [fun _ => .test v fun xs => accepts S events (decs (widths S.widths events) xs.tail)])
+    [fun _ => .test v fun xs => accepts S events (decs (widthAt (widths S.widths events)) xs.tail)])
 
 /-! A run of passes. Each pass is a sequence of events closed by its own sample coin and openings; the
     blocks written and their keys carry over from pass to pass, the reads do not. One pass is `graph`. -/
@@ -250,8 +236,8 @@ def closed (passes : List (List Event)) : List (Option Event) := passes.flatMap 
 def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Graph Ask 1 :=
   chain 0 ((passTurns passes).map (fun prover => if prover then
       (fun n => (⟨p,.ask (.plan p),fun plan xs => (honestPassesReply S plan (closed passes)
-        (decs (passWidths S.widths passes) xs.tail) {}).map (encAt (passWidths S.widths passes) xs.tail)⟩ : Action Ask n))
+        (decs (widthAt (passWidths S.widths passes)) xs.tail) {}).map (encAt (passWidths S.widths passes) xs.tail)⟩ : Action Ask n))
       else coinTurn (passWidths S.widths passes) v) ++
-    [fun _ => .test v fun xs => acceptsPasses S passes (decs (passWidths S.widths passes) xs.tail) {}])
+    [fun _ => .test v fun xs => acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) xs.tail) {}])
 
 end Constructions.ForcedReads

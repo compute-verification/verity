@@ -10,19 +10,19 @@ import security.Proofs.Protocols.Reference
     exhibits for entry e, if anything. -/
 set_option autoImplicit false
 namespace Constructions.Spot
-open Verity Verity.Security
+open Verity Verity.Security Common
 variable {C Q E V : Type}
 
 /-- The runs whose challenges start with h, the stages `rest` remaining. -/
 def extend (h : List C) (rest : List (List C)) (trials : List Q) : List (List C × Q) :=
-  (runs rest).flatMap fun t => trials.map (Prod.mk (h ++ t))
+  (vectors rest).flatMap fun t => trials.map (Prod.mk (h ++ t))
 
 /-- Every run of the stages: each sequence of challenges under each trial. -/
 abbrev joint (coins : List (List C)) (trials : List Q) : List (List C × Q) := extend [] coins trials
 
 theorem extend_cons (h : List C) (cs : List C) (rest : List (List C)) (trials : List Q) :
     extend h (cs :: rest) trials = cs.flatMap fun c => extend (h ++ [c]) rest trials := by
-  show ((cs.flatMap fun c => (runs rest).map (c :: ·)).flatMap fun t => trials.map (Prod.mk (h ++ t))) = _
+  show ((cs.flatMap fun c => (vectors rest).map (c :: ·)).flatMap fun t => trials.map (Prod.mk (h ++ t))) = _
   rw [List.flatMap_assoc]
   congr 1
   funext c
@@ -31,16 +31,8 @@ theorem extend_cons (h : List C) (cs : List C) (rest : List (List C)) (trials : 
   simp
 
 theorem joint_length (coins : List (List C)) (trials : List Q) :
-    (joint coins trials).length = (runs coins).length * trials.length := by
-  unfold joint extend
-  simp only [List.length_flatMap, List.length_map]
-  exact sum_const _ _
-
-theorem sum_flatMap {I J : Type} (l : List I) (f : I → List J) (g : J → Nat) :
-    ((l.flatMap f).map g).sum = (l.map fun i => ((f i).map g).sum).sum := by
-  induction l with
-  | nil => rfl
-  | cons i l ih => simp [ih]
+    (joint coins trials).length = (vectors coins).length * trials.length :=
+  length_product _ _ _
 
 variable (table : List C → List E) (value : E → List C × Q → Option V) (trials : List Q)
 

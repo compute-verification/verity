@@ -8,7 +8,7 @@ set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution
 
-variable {Z K : Type} (V : Server Z K)
+variable {Z K : Type} (V : Device Z K)
 
 /-- The labels of a fill, by index. -/
 def table (P : Params) (fill : Message) : List Message :=
@@ -17,7 +17,7 @@ def table (P : Params) (fill : Message) : List Message :=
 /-- The prover a server with prior content z is, on Core's graph: it acknowledges the fill, answers
     each index from what it holds when the fill ends and the indices so far, and relays the record
     and the signature. Its turns are delivered the session id and the fill, then the fill and an index. -/
-def Server.strategy (P : Params) (z : Z) : Strategy := fun d =>
+def Device.strategy (P : Params) (z : Z) : Strategy := fun d =>
   match d with
   | [] => none
   | first :: reads =>
@@ -68,7 +68,7 @@ theorem pick_at (ms : List (Option Message)) (i : Nat) (a : Option Message) (at_
   have lt := (List.getElem?_eq_some_iff.mp at_).1
   rw [pick,Nat.mod_eq_of_lt lt,at_]; rfl
 
-variable (S : Scheme) (P : Params) (d : Device) (session : Message)
+variable (S : Scheme) (P : Params) (d : Attesters) (session : Message)
 
 /-- What is said through the attester's commitment to its coins. -/
 def firstWords : List (Option Message) :=
@@ -98,7 +98,7 @@ theorem opened_said (ack : σ [[session, filled S P d]] = some []) :
   have ack : σ [[session, (List.range P.labels).flatMap (S.label d.secret)]] = some [] := ack
   cases c : P.counted <;>
     simp [opened,early,turn,step,Strategy.record,StateT.run,args,said,pick,delivered,ATTESTER,NETWORK,PROVER,c,
-      Action.respond,PrivateInput.respond,Device.inputs,firstWords,filled,nextTurn,ack,pure_id,bind_id]
+      Action.respond,PrivateInput.respond,Attesters.inputs,firstWords,filled,nextTurn,ack,pure_id,bind_id]
 
 /-- The label read j names, and its index. -/
 def named (j : Nat) : Nat := S.index d.coins P.labels j
@@ -179,13 +179,13 @@ theorem read_step (h : Log) (j : Nat) (timely : (d.times.take j).any (late P) = 
     simp [answerTurn,turn,heard,List.range_succ]
 
 /-- What the server a strategy is replies to what it is delivered at read j: its answer to the index named. -/
-theorem Server.replies (z : Z) (j : Nat) (lt : j < P.reads) (width : ∀ i, (S.label d.secret i).length = P.bits)
+theorem Device.replies (z : Z) (j : Nat) (lt : j < P.reads) (width : ∀ i, (S.label d.secret i).length = P.bits)
     (small : ∀ i ≤ j, named S P d i < 2^64) : V.strategy P z (heard S P d session (j+1)) =
       some (V.answer (V.fill z ((List.range P.labels).map (S.label d.secret))) ((List.range j).map (named S P d))
         (named S P d j)) := by
   have indices : ((List.range j).map fun i => unword (word 64 (named S P d i))) = (List.range j).map (named S P d) :=
     List.map_congr_left fun i mem => unword_word 64 _ (small i (Nat.le_of_lt (List.mem_range.mp mem)))
-  simp [Server.strategy,heard,filled,table_labels P _ width,List.range_succ,unword_word 64 _ (small j (Nat.le_refl j)),
+  simp [Device.strategy,heard,filled,table_labels P _ width,List.range_succ,unword_word 64 _ (small j (Nat.le_refl j)),
     Function.comp_def,indices,Nat.succ_le_of_lt lt]
 
 theorem pick_prefix (a : Option Message) (h h' : List (Option Message)) (pre : h <+: h') (i : Nat) (y : Option Message)

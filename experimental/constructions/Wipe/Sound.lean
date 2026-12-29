@@ -134,7 +134,7 @@ theorem pick_back (ms : List (Option Message)) (d : Nat) (lt : d < ms.length) :
 
 /-! The wipe. -/
 
-variable (S : Scheme) (P : Params) (d : Device) (session : Message)
+variable (S : Scheme) (P : Params) (d : Attesters) (session : Message)
 
 /-- The log of a run after the turns before the record. -/
 def before : Log := (opening S P).foldl (step σ PROVER d.inputs (some session)) []
@@ -288,12 +288,12 @@ theorem attested (ok : verdict S P σ PROVER d session = some [true]) :
     prover as the devices' inputs vary: the log through its acknowledgement is fixed by the attester's
     secret and the start mark. -/
 theorem kept_fixed :
-    (fun d : Device => (d.secret, d.mark)) ⟶[∞,0]
+    (fun d : Attesters => (d.secret, d.mark)) ⟶[∞,0]
       (fun d => (early S P).foldl (step σ PROVER d.inputs (some session)) []) := by
   intro u v same
   obtain ⟨secret,mark⟩ := Prod.mk.inj same
   cases cnt : P.counted <;>
-    simp [early,cnt,step,Strategy.record,StateT.run,turn,Action.respond,PrivateInput.respond,Device.inputs,
+    simp [early,cnt,step,Strategy.record,StateT.run,turn,Action.respond,PrivateInput.respond,Attesters.inputs,
       secret,mark,NETWORK,ATTESTER,PROVER]
 
 /-- **A wipe that is not counted certifies nothing**, whatever the run: it publishes every declared

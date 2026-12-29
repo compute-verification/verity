@@ -53,7 +53,7 @@ theorem spot_flock_pair [Fintype Q] (witness : Ask "prover" Wit) (ss : List (Con
       (¬(∃ c, Constructions.Spot.bad table ref coins Constructions.Spot.Tree.blocks eval [] [c]) ∨
         hits runs accepted ≤ 7 * (trials (id : Argued.Coins F × Argued.Seed F reruns → _)).length +
           lost + twofold + β) ∧
-      lost ≤ ((Constructions.Spot.runs coins).map fun cs => (((dz.selected cs).getD []).map fun b =>
+      lost ≤ ((Constructions.Common.vectors coins).map fun cs => (((dz.selected cs).getD []).map fun b =>
         ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum :=
   spot_flock Constructions.Spot.Tree.coverage_pair Constructions.Spot.Tree.refined_pair witness ss select widths turns check n
     prepared τ d msg three.symm S total requests reruns positive

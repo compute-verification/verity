@@ -1,6 +1,6 @@
 import constructions.ForcedReads.Codec
 import security.Proofs.Accounting.Space
-import security.Proofs.Finite
+import constructions.Common.Count
 
 /-! The counting: sequences and their products, and the family of encoded memories.
 
@@ -11,56 +11,18 @@ import security.Proofs.Finite
     is a COUNT over executions. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.Accounting Verity.PoUS
 
 variable {n q N r D : Nat} {Call W : Type}
 
-/-! Counting over products of sequences. -/
+/-! Counting. -/
 
-theorem count_rows {A B C : Type} (f : A → B → C) (P : C → Bool) (ys : List B) (c : Nat) :
-    ∀ xs : List A, (∀ a ∈ xs, ys.countP (fun b => P (f a b)) ≤ c) →
-      (xs.flatMap fun a => ys.map (f a)).countP P ≤ xs.length * c := by
-  intro xs
-  induction xs with
-  | nil => simp
-  | cons a xs ih =>
-    intro each
-    have := each a List.mem_cons_self
-    have := ih fun a m => each a (List.mem_cons_of_mem _ m)
-    simp only [List.flatMap_cons,List.countP_append,List.countP_map,List.length_cons,Nat.succ_mul,
-      Function.comp_def] at *
-    omega
+/-- Every sequence of T symbols out of r is `seqs (List.finRange r) T`. -/
+theorem length_lists (r T : Nat) : (seqs (List.finRange r) T).length = r^T := by rw [length_seqs,List.length_finRange]
 
-theorem count_cons {A B C : Type} (f : A → B → C) (P : C → Bool) (b : B) (ys : List B) :
-    ∀ xs : List A, (xs.flatMap fun a => (b :: ys).map (f a)).countP P =
-      xs.countP (fun a => P (f a b)) + (xs.flatMap fun a => ys.map (f a)).countP P := by
-  intro xs
-  induction xs with
-  | nil => simp
-  | cons a xs ih =>
-    simp only [List.flatMap_cons,List.countP_append,List.map_cons,List.countP_cons] at ih ⊢
-    omega
-
-theorem count_cols {A B C : Type} (f : A → B → C) (P : C → Bool) (xs : List A) (c : Nat) :
-    ∀ ys : List B, (∀ b ∈ ys, xs.countP (fun a => P (f a b)) ≤ c) →
-      (xs.flatMap fun a => ys.map (f a)).countP P ≤ ys.length * c := by
-  intro ys
-  induction ys with
-  | nil => simp
-  | cons b ys ih =>
-    intro each
-    have := each b List.mem_cons_self
-    have := ih fun b m => each b (List.mem_cons_of_mem _ m)
-    rw [count_cons,List.length_cons,Nat.succ_mul]
-    omega
-
-theorem length_product {A B C : Type} (f : A → B → C) (ys : List B) :
-    ∀ xs : List A, (xs.flatMap fun a => ys.map (f a)).length = xs.length * ys.length := by
-  intro xs
-  induction xs with
-  | nil => simp
-  | cons a xs ih => simp [ih,Nat.succ_mul,Nat.add_comm]
+theorem mem_lists {T : Nat} (l : List (Fin r)) (len : l.length = T) : l ∈ seqs (List.finRange r) T :=
+  (mem_seqs _).mpr ⟨len,fun a _ => List.mem_finRange a⟩
 
 theorem count_le_one {A : Type} (p : A → Bool) : ∀ l : List A, l.Nodup →
     (∀ a ∈ l, ∀ b ∈ l, p a = true → p b = true → a = b) → l.countP p ≤ 1
@@ -77,26 +39,15 @@ theorem count_le_one {A : Type} (p : A → Bool) : ∀ l : List A, l.Nodup →
         fresh (same a List.mem_cons_self b (List.mem_cons_of_mem _ mb) h (by simpa using pb) ▸ mb)
       simp [none]
 
-theorem count_or {A : Type} (p p' : A → Bool) : ∀ l : List A,
+/-- Core's `hits.split` and `hits.union`, of a Bool test. -/
+theorem count_or {A : Type} (p p' : A → Bool) (l : List A) :
     l.countP (fun x => p x || p' x) ≤ l.countP p + l.countP p' := by
-  intro l
-  induction l with
-  | nil => simp
-  | cons x l ih =>
-    simp only [List.countP_cons]
-    cases p x <;> cases p' x <;> simp <;> omega
+  simpa [hits] using hits.split l (a := fun x => (p x || p' x) = true) (b := (p · = true)) (c := (p' · = true)) (by simp)
 
 theorem count_any {A I : Type} (bad : I → A → Bool) (runs : List A) (c : Nat)
-    (each : ∀ i, runs.countP (bad i) ≤ c) : ∀ l : List I,
-    runs.countP (fun x => l.any fun i => bad i x) ≤ l.length * c := by
-  intro l
-  induction l with
-  | nil => simp
-  | cons i l ih =>
-    have := count_or (bad i) (fun x => l.any fun i => bad i x) runs
-    have := each i
-    simp only [List.any_cons,List.length_cons,Nat.succ_mul]
-    omega
+    (each : ∀ i, runs.countP (bad i) ≤ c) (l : List I) : runs.countP (fun x => l.any fun i => bad i x) ≤ l.length * c := by
+  rw [← hits.count runs (fun x => l.any fun i => bad i x) fun x => (List.any_eq_true (l := l)).symm]
+  simpa [sum_const] using hits.union runs l (fun i x => bad i x = true) (fun _ => c) (fun i _ => by simpa [hits] using each i)
 
 theorem split {A B : Type} (ys : List B) (P : A × B → Bool) (Q : A → Bool) (c : Nat)
     (rare : ∀ a, Q a = false → ys.countP (fun b => P (a,b)) ≤ c) : ∀ xs : List A,
@@ -110,39 +61,6 @@ theorem split {A B : Type} (ys : List B) (P : A × B → Bool) (Q : A → Bool) 
     simp only [List.flatMap_cons,List.countP_append,List.countP_map,List.countP_cons,List.length_cons,
       Nat.succ_mul,Nat.add_mul,Function.comp_def] at ih ⊢
     cases h : Q a <;> simp [h] at few ⊢ <;> omega
-
-/-- Every sequence of T symbols out of r. -/
-def lists (r : Nat) : Nat → List (List (Fin r))
-  | 0 => [[]]
-  | T+1 => (List.finRange r).flatMap fun a => (lists r T).map (a :: ·)
-
-theorem length_lists (r T : Nat) : (lists r T).length = r^T := by
-  induction T with
-  | zero => rfl
-  | succ T ih =>
-    have sum : ∀ l : List (Fin r), (l.flatMap fun a => (lists r T).map (a :: ·)).length = l.length * r^T := by
-      intro l
-      induction l with
-      | nil => simp
-      | cons a l h => simp [h,ih,Nat.succ_mul,Nat.add_comm]
-    rw [lists,sum,List.length_finRange,Nat.pow_succ,Nat.mul_comm]
-
-theorem mem_lists {T : Nat} : ∀ l : List (Fin r), l.length = T → l ∈ lists r T := by
-  induction T with
-  | zero => intro l h; simp [lists,List.length_eq_zero_iff.mp h]
-  | succ T ih =>
-    intro l h
-    match l, h with
-    | a :: l, h => simp [lists,ih l (by simpa using h)]
-
-/-- Every sequence of n values out of D. -/
-def tables : (n D : Nat) → List (Fin n → Fin D)
-  | 0, _ => [fun i => i.elim0]
-  | n+1, D => (tables n D).flatMap fun v => (List.finRange D).map fun a => (Fin.cases a v : Fin (n+1) → Fin D)
-
-theorem length_tables : ∀ n D : Nat, (tables n D).length = D^n
-  | 0, _ => rfl
-  | n+1, D => by rw [tables,length_product,length_tables n D,List.length_finRange,Nat.pow_succ]
 
 /-- **One coordinate.** An event that, the other coordinates fixed, holds for at most one value of
     coordinate i holds for at most a share 1/D of the sequences. -/
@@ -221,16 +139,6 @@ theorem fiber_many : ∀ {n : Nat} (P : (Fin n → Fin D) → Bool) (i : Fin n) 
       calc _ ≤ D * (t * (tables n D).length / D) * D := Nat.mul_le_mul_right D cols
         _ ≤ t * (tables n D).length * D := Nat.mul_le_mul_right D (Nat.mul_div_le ..)
         _ = _ := by ac_rfl
-
-theorem nodup_tables : ∀ n D : Nat, (tables n D).Nodup
-  | 0, _ => by simp [tables]
-  | n+1, D => by
-    refine List.pairwise_flatMap.mpr ⟨fun v _ => ?_,(nodup_tables n D).imp fun {u v} ne x mx y my eq => ?_⟩
-    · refine (List.nodup_finRange D).map _ fun a b ne eq => ne ?_
-      simpa using congrFun eq 0
-    · obtain ⟨a,_,rfl⟩ := List.mem_map.mp mx
-      obtain ⟨b,_,rfl⟩ := List.mem_map.mp my
-      exact ne (funext fun j => by simpa using congrFun eq j.succ)
 
 /-! The family of memories, and Core's count of the memories a held value predicts. -/
 

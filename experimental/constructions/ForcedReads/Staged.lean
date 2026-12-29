@@ -13,7 +13,7 @@ import constructions.ForcedReads.Count
     theorem is a COUNT over executions: the memories of a family and the reads' digests. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.PoUS
 
 variable {n q N r D R Z : Nat} {Call : Type}
