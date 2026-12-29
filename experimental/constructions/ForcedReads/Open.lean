@@ -67,6 +67,26 @@ theorem region_floor {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bo
 
 variable {n q N r : Nat}
 
+/-- Every read: a memory of the family and an address. -/
+def everyRead (family : List (Fin n → Fin q)) : List ((Fin n → Fin q) × Fin n) := product family (List.finRange n)
+
+/-- **The interface with Core.** A device whose answer to every address is a function of its held
+    value, one of N, and of an advice, one of the values of a list; both are any functions of the
+    memory. The reads answered with the encoding, over the memories and the n addresses, number at most
+    (n − (e+1))·#memories + (e+1)·N·#advice·(n·q+1)^e (Core's `Storage.fresh`). A COUNT over executions.
+    Idealized: the codec's permutation (the family). -/
+theorem advised {A : Type} (family : List (Fin n → Fin q)) (unique : family.Nodup)
+    (held : (Fin n → Fin q) → Fin N) (advice : (Fin n → Fin q) → A) (advs : List A)
+    (all : ∀ E, advice E ∈ advs) (predict : Fin N → A → Fin n → Fin q) (e : Nat) :
+    (everyRead family).countP (fun t => predict (held t.1) (advice t.1) t.2 == t.1 t.2) ≤
+      (n-(e+1)) * family.length + (e+1) * (N * advs.length * (n*q+1)^e) := by
+  have := Storage.fresh (family.map fun E => (E,())) (List.Pairwise.map _ (fun _ _ h eq => h (congrArg Prod.fst eq)) unique)
+    (fun w => (held w.1,advice w.1)) (fun k => predict k.1 k.2) (fun w i => predict (held w.1) (advice w.1) i == w.1 i) e
+    (fun _ _ ok => beq_iff_eq.mp ok)
+    (possibilities.pair ⟨List.finRange N,Nat.le_of_eq List.length_finRange,fun _ _ => List.mem_finRange _⟩ ⟨advs,Nat.le_refl _,fun _ _ => all _⟩)
+    fun _ _ _ _ _ _ => rfl
+  simpa [everyRead,product,List.flatMap_map,List.countP_flatMap,List.countP_map,Function.comp_def] using this
+
 /-- **Candidates.** A device that names, for each held value and address, at most m candidate
     words: the reads whose encoding is among the candidates number at most
     (n − (e+1))·#memories + (e+1)·N·m^n·(n·q+1)^e. A COUNT over executions (a memory and an address).
@@ -89,7 +109,7 @@ theorem listed (family : List (Fin n → Fin q)) (unique : family.Nodup)
       | some a => (cand k i)[a.val]?.getD (E0 i)
       | none => E0 i
     have := (advised (E0 :: rest) unique held (fun E => List.ofFn (pick E)) (seqs (List.finRange (m+1)) n)
-      (fun _ => mem_lists _ (by simp)) predict e).2
+      (fun _ => mem_lists _ (by simp)) predict e)
     rw [length_lists] at this
     refine Nat.le_trans (List.countP_mono_left fun t _ ok => ?_) this
     have mem : t.1 t.2 ∈ cand (held t.1) t.2 := by simpa using ok
@@ -218,7 +238,8 @@ theorem decoded_true (family : List (Fin n → Fin q)) (unique : family.Nodup) (
     · rw [same_unless_found d x.2 (hidden x.2) x.1.1 _ t no] at ok
       simp [ok]
     · simp
-  · refine count_cols _ _ _ _ _ fun ρ _ => ?_
+  · refine Nat.le_trans (Nat.le_of_eq (Nat.mul_one _).symm) (share_cols _ _ _ (D := 1) _ fun ρ _ => ?_)
+    rw [Nat.mul_one]
     have := called family unique held (fun E c => if c.2 = E c.1 then 1 else 0) (fun k i bits => ask k i (values d ρ (ask k i) bits))
       (fun k i bits => out k i (values d ρ (ask k i) bits)) t e
     simpa only [values_adaptive] using this

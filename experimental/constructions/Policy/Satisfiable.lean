@@ -10,13 +10,7 @@ open Verity Rounds Rounds.Execution
 namespace Toy
 
 /-- The declaration that registers the input and splits the chain into two blocks of two. -/
-def split : Declared fun _ => Unit where
-  circuit := chain
-  registered g := true && g.val == 0
-  cost _ := 1
-  width _ := 1
-  blocks := 3
-  blockOf g := if g.val = 0 then 0 else if true && 2 < g.val then 2 else 1
+def split : Declared fun _ => Unit := (read [true, true]).get rfl
 
 /-- The input names the one registered value, true; every other gate computes. -/
 def ref (g : split.circuit.Gate) : Option Unit := if g.val = 0 then some () else none
@@ -32,7 +26,7 @@ theorem satisfiable : accepts limits split = true ∧ (∀ g, 1 ≤ split.cost g
     Security.Registered (fun _ : Unit => true) ref (fun _ => true) ∧
     verdict limits [true, true] = some [true] ∧ verdict limits [true, false] = some [false] ∧
     (split.gates (1 : Fin 3)).length = 2 := by
-  refine ⟨by decide +kernel, by decide, by decide, by decide +kernel, fun _ _ _ => rfl, by decide +kernel, by decide +kernel,
+  refine ⟨by decide +kernel, fun _ => Nat.le_refl _, fun _ => Nat.le_refl _, by decide +kernel, fun _ _ _ => rfl, by decide +kernel, by decide +kernel,
     by decide +kernel⟩
 
 end Constructions.Policy

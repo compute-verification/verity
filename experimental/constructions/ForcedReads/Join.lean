@@ -121,12 +121,27 @@ theorem flatten_at (p : Nat) :
     rw [List.drop_eq_getElem_cons lt,eq]
     simp [List.getD_eq_getElem?_getD,h]
 
-theorem keyCount_upTo (p : Nat) : keyCount (upTo passes p) ≤ keyCount passes.flatten := by
-  rw [flatten_at passes p]
+theorem keyCount_take_mono {a b : Nat} (le : a ≤ b) :
+    keyCount (passes.take a).flatten ≤ keyCount (passes.take b).flatten := by
+  rw [← List.take_append_drop a (passes.take b),List.take_take,Nat.min_eq_left le,List.flatten_append]
+  simp [keyCount]
+
+theorem keyCount_take_le (a : Nat) : keyCount (passes.take a).flatten ≤ keyCount passes.flatten := by
+  have := keyCount_take_mono passes (Nat.le_max_left a passes.length)
+  rwa [List.take_of_length_le (Nat.le_max_right a passes.length)] at this
+
+theorem keyCount_take_succ (p : Nat) :
+    keyCount (passes.take (p+1)).flatten = keyCount (passes.take p).flatten + keyCount (passes.getD p []) := by
+  rw [List.take_add_one,List.flatten_append]
+  cases h : passes[p]? <;> simp [keyCount,List.getD_eq_getElem?_getD,h]
+
+theorem keyCount_upTo_eq (p : Nat) : keyCount (upTo passes p) = keyCount (passes.take (p+1)).flatten := by
+  rw [keyCount_take_succ]
   simp only [upTo,keyCount,List.countP_append,List.countP_filter]
-  have : (passes.take p).flatten.countP (fun x => x != Event.read && x != Event.read) =
-      (passes.take p).flatten.countP (· != Event.read) := by congr 1; funext x; simp
-  omega
+  congr 2; funext x; simp
+
+theorem keyCount_upTo (p : Nat) : keyCount (upTo passes p) ≤ keyCount passes.flatten :=
+  keyCount_upTo_eq passes p ▸ keyCount_take_le passes (p+1)
 
 /-- At a seed of pass p that no earlier pass has, the run's H is pass p's. ONE execution. -/
 theorem hashRun_first {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st) (c : Fin Z × Fin Q)
@@ -156,8 +171,8 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
     (free : findPassBreak M H0 commit passes sts C O slots p st = none)
     (i : Fin R) (mem : i.val ∈ baseDigits R samples st.coin) :
     st.dev.right st.z H0 (upTo passes p) slots (M,st.v) i = true := by
-  have pN : 0 < N := Nat.pos_of_ne_zero fun h => by simp [h] at slots
-  have pn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at slots
+  have pN : 0 < N := Nat.pos_of_mul_pos_right slots
+  have pn : 0 < n := Nat.pos_of_mul_pos_left slots
   have pD : 0 < D := (st.v i).pos
   have maps : (passMessages M H0 passes sts O slots).map (·.1) = passes := by
     apply List.ext_getElem?
@@ -218,13 +233,8 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
           (keyUnder (upTo passes p) (named st.dev st.z H0 (upTo passes p) slots (M,st.v)) i.val),slotWord_lt slots _ _⟩ := by
       apply Fin.ext
       simp only [Had.slot,slotOf,posOf,key,named,slotWord,Nat.mod_mod]
-    have keyMod : slotWord N n (named st.dev st.z H0 (upTo passes p) slots (M,st.v) i.val)
-        (keyUnder (upTo passes p) (named st.dev st.z H0 (upTo passes p) slots (M,st.v)) i.val) % n =
-        keyUnder (upTo passes p) (named st.dev st.z H0 (upTo passes p) slots (M,st.v)) i.val := by
-      have := keyUnder_lt (upTo passes p) (named st.dev st.z H0 (upTo passes p) slots (M,st.v)) i.val pn
-        (Nat.le_trans (keyCount_upTo passes p) room)
-      unfold slotWord
-      rw [Nat.mul_add_mod_self_right,Nat.mod_mod,Nat.mod_eq_of_lt this]
+    have keyMod := slotWord_mod (N := N) (j := named st.dev st.z H0 (upTo passes p) slots (M,st.v) i.val)
+      (keyUnder_lt (upTo passes p) (named st.dev st.z H0 (upTo passes p) slots (M,st.v)) i.val pn (Nat.le_trans (keyCount_upTo passes p) room))
     simp only [schemeRun,seedOf,slotWord_lt slots,↓reduceDIte,keyMod,keyRead,swap,↓reduceIte,i.is_lt,Fin.is_lt,and_self,Fin.eta] at h
     rw [hashRun_first M H0 passes sts slots at_ _ (i := i) rfl fun q st' lt hq j => fresh q st' lt hq i j] at h
     simp only [hashOf,find_seed distinct rfl,slot,↓reduceIte] at h

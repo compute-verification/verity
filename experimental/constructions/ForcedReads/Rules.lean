@@ -205,7 +205,7 @@ theorem data_before_key {before : Nat} (causal : dev.Causal events before) (read
   | some pr => simp only [dataAt,saltAt,Device.dataWord,Device.saltWord,← writer,hp,and_self]
   | none =>
   have le := own hp
-  have pn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at slots
+  have pn : 0 < n := Nat.pos_of_mul_pos_left slots
   have held : dev.held M = dev.held M' := causal.1.1 M M' fun σ lt => same σ (Nat.lt_of_lt_of_le lt le)
   have pre := same_prefix (posOf events) (slotOf events slots)
     (fun g => dev.next (dev.held M) g (seen (posOf events) z g.sent.length)) (dev.tells M) (dev.tells M')
@@ -219,10 +219,8 @@ theorem data_before_key {before : Nat} (causal : dev.Causal events before) (read
         have : readAt events i.val + 1 < writeAt events u + 2 := lt
         omega
       have under := keyUnder_before starts (fun _ => j % N) (by rw [reads]; exact i.is_lt) wk before
-      have small := keyUnder_lt events (fun _ => j % N) i.val pn room
       show slotWord N n j (keyUnder events (fun _ => j % N) i.val) % n < u
-      unfold slotWord
-      rwa [Nat.mul_add_mod_self_right,Nat.mod_mod,Nat.mod_eq_of_lt small]))
+      rwa [slotWord_mod (keyUnder_lt events (fun _ => j % N) i.val pn room)]))
     dev.steps {}
   have at_ : ∀ k, k < writeAt events u + 2 → (dev.ends z H0 events slots (M,v)).sent.getD k 0 =
       (dev.ends z H0 events slots (M',v)).sent.getD k 0 := fun k lt => by
@@ -273,17 +271,7 @@ private theorem agree_before_credit (es : Timed) (sorted : es.Pairwise fun a b =
   refine Classical.byContradiction fun ne => ?_
   obtain ⟨y,mem,k,b,ky,hb,slot⟩ := differ σ ne
   have dk := data_before_keys r1 le x credited y mem d k dx ky
-  have ab : a < b := by
-    rcases Nat.lt_or_ge a b with h | h
-    · exact h
-    · obtain ⟨la,ea⟩ := List.getElem?_eq_some_iff.mp at_
-      have order : ∀ ev, es[b]? = some (k,ev) → k ≤ d := fun ev hb => by
-        obtain ⟨lb,eb⟩ := List.getElem?_eq_some_iff.mp hb
-        rcases Nat.lt_or_eq_of_le h with h | h
-        · have := List.pairwise_iff_getElem.mp sorted b a lb la h; rw [ea,eb] at this; exact this
-        · subst h; rw [ea] at eb; cases eb; exact Nat.le_refl _
-      have := hb.elim (order _) (order _)
-      omega
+  have ab : a < b := hb.elim (fun hb => position_lt sorted at_ hb dk) fun hb => position_lt sorted at_ hb dk
   have := keyCount_take _ a b x ab wr
   omega
 
@@ -336,18 +324,17 @@ theorem under_rules (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {
     (decoded : ∀ σ ∈ dev.opens, credit σ = true → Waited P es t n σ)
     (young : ∀ σ ∈ dev.opens, credit σ = false → inuse σ = true) :
     Whole (fun σ => credit σ || decide (σ ∈ dev.opens))
-      ((tables (N*n) Q).filter fun M => agrees (fun s => if inuse s then none else some (ω s)) M) ∧
-    ∀ M ∈ (tables (N*n) Q).filter fun M => agrees (fun s => if inuse s then none else some (ω s)) M,
-      ∀ M' ∈ (tables (N*n) Q).filter fun M => agrees (fun s => if inuse s then none else some (ω s)) M,
+      (classOf inuse ω) ∧
+    ∀ M ∈ classOf inuse ω,
+      ∀ M' ∈ classOf inuse ω,
         ∀ sent σ, credit σ = true → dev.decodes (es.map (·.2)) M sent σ = dev.decodes (es.map (·.2)) M' sent σ := by
   refine ⟨(whole_fixed (N*n) Q inuse ω).mono fun σ h => ?_,fun M mem M' mem' => ?_⟩
   · cases hc : credit σ
     · simp only [hc,Bool.false_or,decide_eq_true_eq] at h; exact young σ h hc
     · exact sub σ hc
-  have old : ∀ (A : Fin (N*n) → Fin Q), A ∈ (tables (N*n) Q).filter (fun M =>
-      agrees (fun s => if inuse s then none else some (ω s)) M) → ∀ σ, inuse σ = false → A σ = ω σ := fun A m σ no => by
+  have old : ∀ (A : Fin (N*n) → Fin Q), A ∈ classOf inuse ω → ∀ σ, inuse σ = false → A σ = ω σ := fun A m σ no => by
     have := List.all_eq_true.mp (List.mem_filter.mp m).2 σ (List.mem_finRange σ)
-    simp only [no] at this
+    simp only [offLive,no] at this
     exact (beq_iff_eq.mp this).symm
   have differ : ∀ σ : Fin (N*n), M σ ≠ M' σ → Current es t n σ := fun σ ne => used σ (by
     cases h : inuse σ

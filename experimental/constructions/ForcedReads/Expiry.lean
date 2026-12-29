@@ -38,6 +38,17 @@ theorem latest_mem {es : Timed} {hit : Event → Bool} {t k : Nat} (h : latest e
   obtain ⟨⟨τ,e⟩,⟨m,he,le⟩,rfl⟩ := this
   exact ⟨e,m,he,le⟩
 
+/-- In a sequence whose times do not decrease, an earlier time is at an earlier position. -/
+theorem position_lt {es : Timed} (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {a b d k : Nat} {e e' : Event}
+    (ha : es[a]? = some (d,e)) (hb : es[b]? = some (k,e')) (lt : d < k) : a < b := by
+  obtain ⟨la,ea⟩ := List.getElem?_eq_some_iff.mp ha
+  obtain ⟨lb,eb⟩ := List.getElem?_eq_some_iff.mp hb
+  rcases Nat.lt_trichotomy a b with ab | rfl | ab
+  · exact ab
+  · rw [ea] at eb; cases eb; omega
+  · have := List.pairwise_iff_getElem.mp sorted b a lb la ab
+    simp only [ea,eb] at this; omega
+
 /-- **The order of times is the order of events.** In a sequence whose times do not decrease, data
     committed at d and a key drawn at k > d are a write at a position before the write or re-key that
     drew the key. -/
@@ -47,24 +58,45 @@ theorem write_before_key {es : Timed} (sorted : es.Pairwise fun a b => a.1 ≤ b
       (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) := by
   obtain ⟨e,m,he,_⟩ := latest_mem dx
   obtain ⟨e',m',he',_⟩ := latest_mem ky
-  have ex : e = Event.write x := by simpa using he
-  have ey : e' = Event.write y ∨ e' = Event.rekey y := by simpa using he'
-  subst ex
+  obtain rfl : e = Event.write x := by simpa using he
   obtain ⟨a,ha⟩ := List.mem_iff_getElem?.mp m
   obtain ⟨b,hb⟩ := List.mem_iff_getElem?.mp m'
-  refine ⟨a,b,?_,ha,ey.imp (fun e => by rw [← e]; exact hb) (fun e => by rw [← e]; exact hb)⟩
-  obtain ⟨la,ea⟩ := List.getElem?_eq_some_iff.mp ha
-  obtain ⟨lb,eb⟩ := List.getElem?_eq_some_iff.mp hb
-  rcases Nat.lt_trichotomy a b with ab | ab | ab
-  · exact ab
-  · subst ab; rw [ea] at eb; cases eb; omega
-  · have := List.pairwise_iff_getElem.mp sorted b a lb la ab
-    rw [ea,eb] at this
-    exact absurd this (by simp; omega)
+  have ey : e' = Event.write y ∨ e' = Event.rekey y := by simpa using he'
+  exact ⟨a,b,position_lt sorted ha hb lt,ha,by rcases ey with rfl | rfl <;> simp [hb]⟩
 
 /-- **R1, keys expire**: up to the horizon T, every key in use was drawn less than P ago. -/
 def KeysExpire (es : Timed) (P T : Nat) : Prop :=
   ∀ t, t ≤ T → ∀ j ∈ blocks es, ∀ k ∈ keyTime es j t, t < k + P
+
+/-- The writes and re-keys at times in (t, t + P]. -/
+def rekeysWithin (es : Timed) (t P : Nat) : Timed :=
+  es.filter fun e => decide (t < e.1 ∧ e.1 ≤ t + P) && e.2 != .read
+
+/-- **Keys can expire on time only if P ≥ E/g.** Under R1 every block js written by t is written or re-keyed
+    again in (t, t + P]. So if a re-key costs one encode of a block, a share E/#js of the work E of an encode of
+    them all, and re-keying has the share g = a/b of compute for a time P, then E·b ≤ a·P. ONE sequence of
+    events. Hypotheses: `cost` defines E; `budget` is the compute share, a hardware bound. -/
+theorem keys_expire_needs_period {es : Timed} {P T t : Nat} (r1 : KeysExpire es P T) (le : t + P ≤ T) (js : List Nat)
+    (nodup : js.Nodup) (pos : 0 < js.length) (written : ∀ j ∈ js, ∃ d, dataTime es j t = some d) (work E a b : Nat)
+    (cost : (rekeysWithin es t P).length * E ≤ work * js.length) (budget : work * b ≤ a * P) : E * b ≤ a * P := by
+  have all : js.length ≤ (rekeysWithin es t P).length := by
+    rw [← List.length_map (f := fun e : Nat × Event => match e.2 with | .write j | .rekey j => j | .read => 0)]
+    refine List.Nodup.length_le_of_subset nodup fun j m => ?_
+    obtain ⟨d,hd⟩ := written j m
+    obtain ⟨e,me,he,dle⟩ := latest_mem hd
+    obtain rfl : e = Event.write j := by simpa using he
+    cases hk : keyTime es j (t + P) with
+    | none =>
+      rw [keyTime,latest,List.max?_eq_none_iff,List.map_eq_nil_iff,List.filter_eq_nil_iff] at hk
+      exact absurd (by simp; omega) (hk _ me)
+    | some k =>
+      have late := r1 (t + P) le j (List.mem_filterMap.mpr ⟨_,me,rfl⟩) k hk
+      obtain ⟨e',me',he',kle⟩ := latest_mem hk
+      have is : e' = Event.write j ∨ e' = Event.rekey j := by simpa using he'
+      refine List.mem_map.mpr ⟨(k,e'),List.mem_filter.mpr ⟨me',?_⟩,?_⟩ <;> rcases is with rfl | rfl <;> simp <;> omega
+  have : E ≤ work := Nat.le_of_mul_le_mul_left (Nat.le_trans (Nat.mul_le_mul_right E all)
+    (Nat.le_trans cost (Nat.le_of_eq (Nat.mul_comm ..)))) pos
+  exact Nat.le_trans (Nat.mul_le_mul_right b this) budget
 
 /-- **R2, new data waits**: block j is credited at time t once its data has been committed for P. -/
 def Credited (P : Nat) (es : Timed) (j t : Nat) : Prop := ∃ d, dataTime es j t = some d ∧ d + P ≤ t
