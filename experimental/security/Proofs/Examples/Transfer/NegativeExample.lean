@@ -13,16 +13,16 @@ open EdgeExample (Vertex left right apart distinct incident degree covers vertic
 open Outer (Addr)
 open Positive (ids length_ids distinct_ids)
 
-theorem tail (h e : Nat) :
-    2^h * (2^e * 31^(22*(h+e)+1)) ≤ 1 * 32^(22*(h+e)+1) := by
+theorem tail (h : Nat) (pos : 0 < h) :
+    2^h * (2^h * 31^(44*h-1+1)) ≤ 1 * 32^(44*h-1+1) := by
   have one : 2 * 31^22 ≤ 32^22 := by decide
-  have many := Nat.pow_le_pow_left one (h+e)
+  have many := Nat.pow_le_pow_left one (h+h)
   rw [Nat.mul_pow,← Nat.pow_mul,← Nat.pow_mul] at many
-  rw [Nat.pow_succ,Nat.pow_succ 32,← Nat.mul_assoc,← Nat.pow_add,← Nat.mul_assoc,Nat.one_mul]
-  exact Nat.mul_le_mul many (by decide)
+  rw [show 44*h-1+1 = 22*(h+h) by omega,← Nat.mul_assoc,← Nat.pow_add,Nat.one_mul]
+  exact many
 
 abbrev cap (t m : Nat) := 4*(t*(2*m))+t*(m*m)
-abbrev slack (t m e h : Nat) := 4*(t*(2*m))+4*(22*(h+e))*(m+1)
+abbrev slack (t m e h : Nat) := 4*(t*(2*m))+(4*(44*h-1)*(m+1)+88*e)
 def budget (t m e h q : Nat) : Cost :=
   let g := 3*slack t m e h+q
   ⟨1,2,g,2*g⟩
@@ -62,7 +62,7 @@ theorem marginals (pos : 0 < t*(m*m)) (enough : t*(m*m) ≤ r*(e+1))
     report a j ≠ !(T port left right a j)
   have main := sampled_negative (C := C) (s := slack t m e h) (scale := 1) (err := 0)
     port left right apart distinct incident degree covers (ids t m) distinct_ids coins positive
-    (tail h e) (by rw [length_ids]; unfold cap at fits; unfold slack; omega)
+    (show 44*h-1+1 ≤ 44*h by omega) (tail h security) (by rw [length_ids]; unfold cap at fits; unfold slack; omega)
     (Nat.le_refl _ : 1 ≤ (budget t m e h q).cLoc)
     (Nat.le_refl _ : 2 ≤ (budget t m e h q).kLoc)
     (Nat.le_refl _) (Nat.le_refl _) hard feed pin output report before coverage bad
@@ -83,8 +83,8 @@ theorem marginals (pos : 0 < t*(m*m)) (enough : t*(m*m) ≤ r*(e+1))
 
 abbrev tiles := 16384
 abbrev side := 4096
-abbrev tolerance := 8191
-abbrev batch := 2^25
+abbrev tolerance := 2^25-1
+abbrev batch := 2^13
 abbrev widthQ := 2^29
 abbrev count := 128
 abbrev size := widthQ * count
@@ -115,7 +115,7 @@ theorem populated :
     (List.length_pos_of_mem (coins.full (fun _ => false))))
   exact Nat.mul_pos (Nat.pow_pos (by decide)) (by decide)
 
-/-- Sample N/128 positions with replacement. Both the sampled check and
+/-- Sample N/524288 positions with replacement. Both the sampled check and
     parity can be solved perfectly in isolation. Joint success has
     probability at most 2^(-63) over task input, masks and sample. -/
 theorem end_to_end (fits : C.computedGates.length ≤ cap tiles side)

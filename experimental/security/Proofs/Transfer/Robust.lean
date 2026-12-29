@@ -1,9 +1,10 @@
+import security.Proofs.Transfer.Cover
 import security.Proofs.Transfer.Density
 
 /-! Recover small patterns despite errors that move between draws.
-If a desired pattern has no clean witness, every occurrence in E
-uses up at least one error. Try patterns on disjoint coordinates.
-A weighted count bounds how often this can happen. -/
+On a frequent event, all patterns on a few coordinates remain
+reasonably frequent after discarding a small set of coordinates.
+Separately discard outputs that often have the wrong value. -/
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Classical
@@ -94,54 +95,36 @@ private theorem discount {k : Nat} (l : List V) (len : l.length ≤ k) (r : V �
   rw [Nat.pow_succ,Nat.mul_comm (2^k) 2,Nat.sub_mul,Nat.one_mul]
   omega
 
-private noncomputable def spent (s err : List V) := err.countP fun v => decide (v ∈ s)
 
-private theorem more (s l err : List V) :
-    spent s err ≤ spent (s++l) err ∧
-    ((∃ v ∈ l, v ∉ s ∧ v ∈ err) → spent s err < spent (s++l) err) := by
-  induction err with
-  | nil => simp [spent]
-  | cons v err ih =>
-    simp only [spent,List.countP_cons,decide_eq_true_eq,List.mem_append] at ih ⊢
-    constructor
-    · split <;> split <;> grind
-    · rintro ⟨i,m,no,yes⟩
-      rcases List.mem_cons.mp yes with rfl|mem
-      · simp only [m,no,or_true,ite_false,ite_true]; omega
-      · have h := ih.2 ⟨i,m,no,mem⟩
-        split <;> split <;> grind
-
-
-private def clean (u : W → V → Bool) (E : W → Prop) (err : W → List V)
-    (k : Nat) (s : List V) :=
-  ∀ l : List V, l.length ≤ k → (∀ v ∈ l, v ∉ s) → ∀ r : V → Bool,
-    ∃ w, E w ∧ pattern u l r w ∧ ∀ v ∈ l, v ∉ err w
+private theorem indicator (p : W → Prop) :
+    mass ws (fun w => if p w then 1 else 0) = hits ws p := by
+  induction ws with
+  | nil => rfl
+  | cons w ws ih =>
+    simp only [mass,List.map_cons,List.sum_cons,hits,List.countP_cons,decide_eq_true_eq] at ih ⊢
+    omega
 
 include law change in
-private theorem accumulate (E : W → Prop) (err : W → List V) (k d : Nat)
-    (no : ∀ s : List V, s.length ≤ k*d → ¬clean u E err k s)
+private theorem accumulate (E : W → Prop) (k d rate : Nat)
+    (no : ∀ s : List V, s.length ≤ k*d → ∃ l : List V, l.length ≤ k ∧
+      (∀ v ∈ l, v ∉ s) ∧ ∃ r : V → Bool,
+      rate * hits ws (fun w => E w ∧ pattern u l r w) ≤ hits ws E)
     (n : Nat) (limit : n ≤ d+1) :
-    ∃ (s : List V) (f : W → Nat), s.length ≤ k*n ∧
+    ∃ (s : List V) (f cost : W → Nat), s.length ≤ k*n ∧
       (∀ v, v ∉ s → ∀ w, f (flip v w) = f w) ∧
       (2^k)^n * mass ws f ≤ (2^(k+1)-1)^n * ws.length ∧
-      ∀ w, E w → 2^n ≤ f w * 2^(spent s (err w)) := by
+      rate * mass ws cost ≤ n * hits ws E ∧
+      ∀ w, E w → 2^n ≤ f w * 2^(cost w) := by
   induction n with
   | zero =>
-    refine ⟨[],fun _ => 1,by simp,fun _ _ _ => rfl,?_,?_⟩
-    · simp [mass,List.map_const',List.sum_replicate_nat]
-    · intro w _
-      simp only [Nat.pow_zero,Nat.one_mul]
-      exact Nat.pow_pos (by decide)
+    refine ⟨[],fun _ => 1,fun _ => 0,by simp,fun _ _ _ => rfl,?_,?_,fun _ _ => by simp⟩ <;>
+      simp [mass,List.map_const',List.sum_replicate_nat]
   | succ n ih =>
-    obtain ⟨s,f,sz,inv,upper,lower⟩ := ih (by omega)
-    have missing : ∃ l : List V, l.length ≤ k ∧ (∀ v ∈ l, v ∉ s) ∧ ∃ r : V → Bool,
-        ¬∃ w, E w ∧ pattern u l r w ∧ ∀ v ∈ l, v ∉ err w := by
-      apply byContradiction
-      intro none
-      apply no s (Nat.le_trans sz (Nat.mul_le_mul_left _ (by omega)))
-      exact fun l len fresh r => byContradiction (fun h => none ⟨l,len,fresh,r,h⟩)
-    obtain ⟨l,len,fresh,r,hole⟩ := missing
-    refine ⟨s++l,step u l r f,by rw [List.length_append,Nat.mul_succ]; omega,?_,?_,?_⟩
+    obtain ⟨s,f,c,sz,inv,upper,total,lower⟩ := ih (by omega)
+    obtain ⟨l,len,fresh,r,hole⟩ := no s (Nat.le_trans sz (Nat.mul_le_mul_left _ (by omega)))
+    let test w := E w ∧ pattern u l r w
+    refine ⟨s++l,step u l r f,fun w => c w + @ite Nat (test w) (Classical.propDecidable _) 1 0,
+      by rw [List.length_append,Nat.mul_succ]; omega,?_,?_,?_,?_⟩
     · intro v free w
       simp only [List.mem_append,not_or] at free
       have eq : pattern u l r (flip v w) ↔ pattern u l r w := by
@@ -156,62 +139,135 @@ private theorem accumulate (E : W → Prop) (err : W → List V) (k d : Nat)
       refine Nat.le_trans (Nat.mul_le_mul_left _ up) ?_
       rw [Nat.mul_left_comm,Nat.mul_comm _ (2^(k+1)-1),Nat.mul_assoc]
       exact Nat.mul_le_mul_left _ upper
+    · rw [add ws c,indicator test,Nat.mul_add,Nat.succ_mul]
+      exact Nat.add_le_add total hole
     · intro w hw
-      have m := more s l (err w)
       rw [Nat.pow_succ,Nat.mul_comm]
       apply Nat.le_trans (Nat.mul_le_mul_left _ (lower w hw))
-      unfold step
-      split
-      · rename_i matchBits
-        have touch : ∃ v ∈ l, v ∉ s ∧ v ∈ err w := by
-          apply byContradiction
-          intro none
-          exact hole ⟨w,hw,matchBits,fun v hv h => none ⟨v,hv,fresh v hv,h⟩⟩
-        rw [Nat.mul_left_comm,Nat.mul_comm 2,← Nat.pow_succ]
-        exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) (m.2 touch))
-      · rw [← Nat.mul_assoc]
-        exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) m.1)
+      by_cases yes : pattern u l r w
+      · simp only [test,hw,true_and,yes,ite_true,step,Nat.pow_succ]
+        exact Nat.le_of_eq (by ac_rfl)
+      · simp [test,hw,yes,step,Nat.mul_assoc]
 
+/-- Integer tangent bound for the exponential. If n tests hold at most
+    a times on average, the average weight is at least 2^(n-a). -/
+private theorem tangent {z t n : Nat} (h : 2^n ≤ z * 2^t) (a : Nat) :
+    (a+1) * 2^n ≤ z * 2^a + t*2^n := by
+  by_cases le : t ≤ a
+  · have up := Nat.mul_le_mul (show a-t+1 ≤ 2^(a-t) from Nat.lt_two_pow_self) h
+    rw [Nat.mul_comm _ (z*_ ),Nat.mul_assoc z,← Nat.pow_add,Nat.add_sub_of_le le] at up
+    conv => lhs; rw [show a+1 = (a-t+1)+t by omega,Nat.add_mul]
+    exact Nat.add_le_add_right up _
+  · exact Nat.le_trans (Nat.mul_le_mul_right _ (by omega : a+1 ≤ t)) (Nat.le_add_left _ _)
 
-private theorem charge {a b : Nat} (l : List W) (E : W → Prop) (f : W → Nat)
-    (h : ∀ w, E w → a ≤ f w * b) : a * hits l E ≤ mass l f * b := by
+private theorem charge {a n : Nat} (l : List W) (E : W → Prop) (f cost : W → Nat)
+    (h : ∀ w, E w → 2^n ≤ f w * 2^(cost w)) :
+    (a+1) * 2^n * hits l E ≤ mass l f * 2^a + mass l cost * 2^n := by
   induction l with
   | nil => simp [hits,mass]
   | cons w l ih =>
     simp only [hits,List.countP_cons,decide_eq_true_eq,Nat.mul_add,mass,List.map_cons,
       List.sum_cons,Nat.add_mul] at ih ⊢
     split
-    · rename_i ok; have := h w ok; omega
+    · rename_i ok
+      rw [Nat.mul_one]
+      have t := tangent (h w ok) a
+      rw [Nat.succ_mul] at t
+      omega
     · omega
 
 end Robust
 
 open Robust
 
-/-- At most e coordinates are marked on each draw of E. Except for at
-    most k*d coordinates, every local prescription has a witness in E
-    on which none of its coordinates is marked. No common clean draw
-    is required and the marks need not be independent of the values. -/
-theorem robust_patterns {E : W → Prop} {k d e : Nat}
+/-- At most k*d coordinates must be dropped for every pattern on k
+    others to occur with conditional probability greater than 1/rate.
+    The entire event E can depend on all coordinates. -/
+theorem frequent_patterns {E : W → Prop} {k d a rate : Nat}
     (flip : V → W → W) (law : ∀ v, (ws.map (flip v)).Perm ws)
     (change : ∀ v w i, u (flip v w) i = if i = v then !(u w i) else u w i)
-    (err : W → List V) (few : ∀ w, E w → (err w).length ≤ e)
-    (large : 2^e * (2^(k+1)-1)^(d+1) * ws.length < (2^(k+1))^(d+1) * hits ws E) :
+    (enough : d+1 ≤ rate*a)
+    (large : 2^a * (2^(k+1)-1)^(d+1) * ws.length < (2^(k+1))^(d+1) * hits ws E) :
     ∃ s : List V, s.length ≤ k*d ∧ ∀ l : List V, l.length ≤ k → (∀ v ∈ l, v ∉ s) →
-      ∀ r : V → Bool, ∃ w, E w ∧ (∀ v ∈ l, u w v = r v) ∧ ∀ v ∈ l, v ∉ err w := by
+      ∀ r : V → Bool, hits ws E < rate * hits ws (fun w => E w ∧ ∀ v ∈ l, u w v = r v) := by
   apply byContradiction
   intro none
-  obtain ⟨s,f,_,_,upper,lower⟩ := accumulate flip law change E err k d
-    (fun s len yes => none ⟨s,len,yes⟩) (d+1) (Nat.le_refl _)
-  have count := charge (a := 2^(d+1)) (b := 2^e) ws E f (by
-    intro w hw
-    apply Nat.le_trans (lower w hw)
-    exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide)
-      (Nat.le_trans (show spent s (err w) ≤ (err w).length from List.countP_le_length) (few w hw))))
+  obtain ⟨s,f,c,_,_,upper,total,lower⟩ := accumulate flip law change E k d rate (by
+    intro s sz
+    apply byContradiction
+    intro no
+    exact none ⟨s,sz,fun l len fresh r => Nat.lt_of_not_ge
+      (fun h => no ⟨l,len,fresh,r,h⟩)⟩) (d+1) (Nat.le_refl _)
+  have avg := Nat.le_trans total (Nat.mul_le_mul_right _ enough)
+  rw [Nat.mul_assoc] at avg
+  have pos : 0 < rate := Nat.pos_of_ne_zero (fun h => by rw [h,Nat.zero_mul] at enough; omega)
+  have avg' := Nat.mul_le_mul_right (2^(d+1)) (Nat.le_of_mul_le_mul_left avg pos)
+  have cnt := charge (a := a) ws E f c lower
+  rw [Nat.succ_mul,Nat.add_mul,Nat.mul_right_comm a] at cnt
+  have count : 2^(d+1) * hits ws E ≤ mass ws f * 2^a := by omega
   apply Nat.not_le_of_gt large
   rw [Nat.pow_succ 2 k,Nat.mul_pow,Nat.mul_assoc ((2^k)^(d+1))]
   refine Nat.le_trans (Nat.mul_le_mul_left _ count) ?_
-  rw [← Nat.mul_assoc,Nat.mul_comm _ (2^e),Nat.mul_assoc (2^e)]
+  rw [← Nat.mul_assoc,Nat.mul_comm _ (2^a),Nat.mul_assoc (2^a)]
   exact Nat.mul_le_mul_left _ upper
+
+
+variable {J : Type} {E : W → Prop} {e rate k : Nat}
+
+/-- If at most e answers are wrong on each draw in E, at most rate*e
+    positions are wrong on more than a 1/rate fraction of E. -/
+theorem reliable (ids : List J) (nd : ids.Nodup) (wrong : W → J → Bool)
+    (few : ∀ w, E w → ids.countP (wrong w) ≤ e) (rate : Nat) (positive : 0 < hits ws E) :
+    ∃ l : List J, l.Nodup ∧ l ⊆ ids ∧ ids.length ≤ l.length+rate*e ∧
+      ∀ j ∈ l, rate * hits ws (fun w => E w ∧ wrong w j) ≤ hits ws E := by
+  let fail (p : W × J) := E p.1 ∧ wrong p.1 p.2 = true
+  let keep (j) := decide (rate * hits ws (fun w => fail (w,j)) ≤ hits ws E)
+  let bad := ids.filter fun j => ¬keep j
+  have upper := bound_rows ws bad fail E 1 e (by
+    intro w _
+    by_cases hw : E w
+    · rw [ite_eq_left hw,Nat.one_mul]
+      apply Nat.le_trans _ (few w hw)
+      rw [hits.count bad (wrong w) (fun _ => by simp [fail,hw])]
+      exact List.Sublist.countP_le (List.filter_sublist)
+    · simp [fail,hw,hits])
+  have lower (l : List J) (sub : l ⊆ bad) :
+      l.length * hits ws E ≤ rate * hits (pairs l ws) (fun p => fail p.swap) := by
+    rw [count_rows]
+    induction l with
+    | nil => simp
+    | cons i l ih =>
+      rw [List.length_cons,List.map_cons,List.sum_cons,Nat.succ_mul,Nat.mul_add,Nat.add_comm]
+      have ne := (List.mem_filter.mp (sub (List.mem_cons_self ..))).2
+      have le : hits ws E ≤ rate * hits ws (fun w => fail (w,i)) :=
+        Nat.le_of_not_ge (by simpa [keep] using ne)
+      exact Nat.add_le_add le (ih (fun _ h => sub (List.mem_cons_of_mem _ h)))
+  rw [Nat.one_mul,swap] at upper
+  have le : bad.length ≤ rate*e := by
+    have h := Nat.le_trans (lower bad (fun _ h => h)) (Nat.mul_le_mul_left _ upper)
+    rw [Nat.mul_comm (hits ws E),← Nat.mul_assoc] at h
+    exact Nat.le_of_mul_le_mul_right h positive
+  have eq : ids.length = (ids.filter keep).length + bad.length := by
+    simpa only [List.countP_eq_length_filter] using List.length_eq_countP_add_countP keep (l := ids)
+  exact ⟨ids.filter keep,nd.filter _,fun _ h => (List.mem_filter.mp h).1,by omega,
+    fun _ h => of_decide_eq_true (List.mem_filter.mp h).2⟩
+
+/-- An event of conditional probability above 1/rate can be witnessed
+    while simultaneously checking k answers, each unreliable on at most
+    a 1/(k*rate) fraction. -/
+theorem clean_test (wrong : W → J → Bool) (js : List J) (size : js.length = k) (pos : 0 < k)
+    (reliable : ∀ j ∈ js, k*rate * hits ws (fun w => E w ∧ wrong w j) ≤ hits ws E)
+    (test : W → Prop) (often : hits ws E < rate * hits ws (fun w => E w ∧ test w)) :
+    ∃ w, E w ∧ test w ∧ ∀ j ∈ js, wrong w j ≠ true := by
+  apply byContradiction
+  intro no
+  have h := count_by_cover (h := 1) (den := k*rate) (num := hits ws E)
+    js (fun w => E w ∧ test w) (fun j w => E w ∧ wrong w j = true) (by
+      intro w hw
+      apply byContradiction
+      intro absent
+      exact no ⟨w,hw.1,hw.2,fun j hj fail => absent (hits_of_witness hj ⟨hw.1,fail⟩)⟩) reliable
+  rw [Nat.one_mul,size,Nat.mul_assoc] at h
+  exact Nat.not_le_of_gt (Nat.mul_lt_mul_of_pos_left often pos) h
 
 end Verity.Transfer

@@ -73,15 +73,16 @@ omit [Listed V] in
     readout even outside the successful event. Thus at least one of the
     two marginal probabilities is small. Only the verifier bound includes
     sampling and proof error. -/
-theorem sampled_negative {e : Nat} (port : V → Fin n ⊕ Bool) (left right : J → V)
+theorem sampled_negative {e a rate : Nat} (port : V → Fin n ⊕ Bool) (left right : J → V)
     (apart : ∀ i, left i ≠ right i)
     (distinct : ∀ i j, (left j = left i ∨ left j = right i) →
       (right j = left i ∨ right j = right i) → j = i)
     (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
     (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
     (ids : List J) (nd : ids.Nodup) (coins : Uniform rs) (data : 0 < xs.length)
-    (tail : den * (2^e * 31^(d+1)) ≤ num * 32^(d+1))
-    (room : C.computedGates.length ≤ (ids.length-4*d*(Δ+1))+s)
+    (enough : d+1 ≤ rate*a)
+    (tail : den * (2^a * 31^(d+1)) ≤ num * 32^(d+1))
+    (room : C.computedGates.length ≤ (ids.length-(4*d*(Δ+1)+2*rate*e))+s)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : 3*s+q ≤ b.cTot) (bits : 2*(3*s+q) ≤ b.kTot)
     {Q : Bits n → Bits q → Prop} (ban : Task.Hard xs (Within raw · b) Q num den)
@@ -106,7 +107,7 @@ theorem sampled_negative {e : Nat} (port : V → Fin n ⊕ Bool) (left right : J
   let y (z : A × R) (w : Draw V n) := trace C (feed z) X w ∘ output z
   apply either_rare (out := y) (task := Prod.fst) (α := num) outside ban
   intro large z
-  exact negative_transfer port left right apart distinct incident degree covers ids nd coins tail
+  exact negative_transfer port left right apart distinct incident degree covers ids nd coins enough tail
     (C := C) (feed := feed z) (s := s) (pin z) report (before z)
     (Nat.lt_of_lt_of_le large (Nat.mul_le_mul_left _ (hits.mono _ (fun _ h => Nat.le_of_not_gt h))))
     data room hc hk work bits (output z)

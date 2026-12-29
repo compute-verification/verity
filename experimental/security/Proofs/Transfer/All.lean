@@ -32,7 +32,7 @@ linking it to the prover to establish a property of the actual computation.
   number of checked coordinates. `Probes.subset_transfer` uses them
   to reproduce private wires on the original matching family.
 * `layer_transfer` uses pairwise zero witnesses to recover q private
-  wires on every draw. `robust_patterns` finds clean local witnesses
+  wires on every draw. `frequent_patterns` and `reliable` give local tests
   even if the reported errors move between draws.
 
 Security corollaries apply task hardness after the transfer.

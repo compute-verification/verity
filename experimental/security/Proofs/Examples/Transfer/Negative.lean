@@ -9,7 +9,7 @@ set_option autoImplicit false
 namespace Verity.Transfer.EdgeProducts
 open Verity Program InputComplexity FullHash Classical
 
-variable {V J : Type} {n Δ d e q s num den : Nat}
+variable {V J : Type} {n Δ d e a rate q s num den : Nat}
   {C : CircuitDescription BitOp} {feed : C.Gate → Ports V n}
   {xs : List (Bits n)} {rs : List (V → Bool)} {b : Cost}
   (port : V → Fin n ⊕ Bool) (left right : J → V)
@@ -24,44 +24,48 @@ variable (apart : ∀ i, left i ≠ right i)
   (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
   (js : List J) (nd : js.Nodup)
   (coins : Uniform rs)
-  (tail : den * (2^e * 31^(d+1)) ≤ num * 32^(d+1))
+  (enough : d+1 ≤ rate*a)
+  (tail : den * (2^a * 31^(d+1)) ≤ num * 32^(d+1))
   (pin : J → C.Gate) (report : Draw V n → J → Bool)
   (wired : ∀ w, trace C feed X w ∘ pin = report w)
   (large : num * (pairs xs rs).length < den * hits (pairs xs rs)
     (fun w => js.countP (wrong port left right report w) ≤ e))
-include apart distinct degree covers nd coins tail wired large
+include apart distinct degree covers nd coins enough tail wired large
 
 /-- A gate lower bound and the structural fact needed for transfer.
     Each discarded operand touches at most Δ products and could itself
-    supply at most one of the distinct reported functions. -/
+    supply at most one of the distinct reported functions. Erroneous
+    products cost a separate 2*rate*e positions regardless of Δ. -/
 theorem negative_layer :
-    ∃ layer : List C.Gate, js.length - 4*d*(Δ+1) ≤ layer.length ∧ layer.Nodup ∧
+    ∃ layer : List C.Gate, js.length - (4*d*(Δ+1)+2*rate*e) ≤ layer.length ∧ layer.Nodup ∧
       (∀ p ∈ layer, C.computed p = true) ∧
       ∀ p ∈ layer, ∀ u ∈ layer, ∃ w, trace C feed X w p = false ∧ trace C feed X w u = false := by
   obtain ⟨x,high⟩ := large_fiber (Nat.pow_pos (by decide : 0 < 32)) tail large
   obtain ⟨flip,law,change⟩ := flips port x coins
   let u (w : Draw V n) := mask port w.1 w.2
-  let err (w) := (js.filter (wrong port left right report w)).map left
-  obtain ⟨bad,len,rich⟩ := robust_patterns (u := u) (k := 4) (d := d) (e := e)
-    (E := fun w => js.countP (wrong port left right report w) ≤ e ∧ w.1 = x)
-    flip law change err (fun _ h => by unfold err; rw [List.length_map,← List.countP_eq_length_filter]; exact h.1) high
-  obtain ⟨l,uniq,stay,count,live⟩ := Parents.remove_incident js nd bad incident degree
+  let ws := rs.map (Prod.mk x)
+  let M := wrong port left right report
+  let E w := js.countP (M w) ≤ e ∧ w.1 = x
+  have pos : 0 < hits ws E := Nat.pos_of_mul_pos_left (Nat.lt_of_le_of_lt (Nat.zero_le _) high)
+  obtain ⟨bad,len,rich⟩ := frequent_patterns (ws := ws) (u := u) (k := 4) (E := E)
+    flip law change enough high
+  obtain ⟨keep,distinct',_,kept,ok⟩ := reliable js nd M (fun _ h => h.1) (2*rate) pos
+  obtain ⟨l,uniq,stay,count,live⟩ := Parents.remove_incident keep distinct' bad incident degree
   have good (i) (hi : i ∈ l) : left i ∉ bad ∧ right i ∉ bad :=
     ⟨fun h => live i hi _ h (covers i _ (.inl rfl)),fun h => live i hi _ h (covers i _ (.inr rfl))⟩
-  have val (w) (i) (hi : i ∈ l) (ok : left i ∉ err w) :
+  have val (w) (i) (ok : M w i ≠ true) :
       trace C feed X w (pin i) = !(u w (left i) && u w (right i)) := by
-    have eq : wrong port left right report w i ≠ true :=
-      fun ne => ok (List.mem_map_of_mem (List.mem_filter.mpr ⟨stay hi,ne⟩))
-    have ok : report w i = !(T port left right w i) := byContradiction (fun h => eq (decide_eq_true h))
-    exact (congrFun (wired w) i).trans ok
+    exact (congrFun (wired w) i).trans (byContradiction (fun h => ok (decide_eq_true h)))
   have pair (i) (hi : i ∈ l) (j) (hj : j ∈ l) (r : V → Bool) :
       ∃ w, w.1 = x ∧ trace C feed X w (pin i) = !(r (left i) && r (right i)) ∧
         trace C feed X w (pin j) = !(r (left j) && r (right j)) := by
-    obtain ⟨w,hw,a,b⟩ := rich [left i,right i,left j,right j] (by simp)
+    have often := rich [left i,right i,left j,right j] (by simp)
       (by simp [(good i hi).1,(good i hi).2,(good j hj).1,(good j hj).2]) r
+    obtain ⟨w,hw,a,b⟩ := clean_test M [i,j] (by simp) (by decide : 0 < 2)
+      (by simp [ok i (stay hi),ok j (stay hj)]) _ often
     refine ⟨w,hw.2,?_,?_⟩
-    · rw [val w i hi (b _ (by simp)),a _ (by simp),a _ (by simp)]
-    · rw [val w j hj (b _ (by simp)),a _ (by simp),a _ (by simp)]
+    · rw [val w i (b _ (by simp)),a _ (by simp),a _ (by simp)]
+    · rw [val w j (b _ (by simp)),a _ (by simp),a _ (by simp)]
   have different (i) (hi : i ∈ l) (j) (hj : j ∈ l)
       (eq : ∀ w, trace C feed X w (pin i) = trace C feed X w (pin j)) : i = j := by
     obtain ⟨w,_,a,b⟩ := pair i hi j hj (fun v => decide (v = left i ∨ v = right i))
@@ -86,8 +90,10 @@ theorem negative_layer :
       apply byContradiction
       intro hv
       let r (t : V) := if t = v then raw x (port v) else false
-      obtain ⟨w,hw,h,ok⟩ := rich [v,left i,right i] (by simp)
+      have often := rich [v,left i,right i] (by simp)
         (by simp [hv,(good i hi).1,(good i hi).2]) r
+      obtain ⟨w,hw,h,correct⟩ := clean_test M [i,i] (by simp) (by decide : 0 < 2)
+        (by simp [ok i (stay hi)]) _ often
       have off := h v (by simp)
       simp [u,mask,hw.2,r] at off
       have zero : (r (left i) && r (right i)) = false := by
@@ -95,7 +101,7 @@ theorem negative_layer :
         · have ne : right i ≠ v := fun h => apart i (a.trans h.symm)
           simp [r,ne]
         · simp [r,a]
-      have f := (val w i hi (ok _ (by simp))).symm.trans (eq w)
+      have f := (val w i (correct _ (by simp))).symm.trans (eq w)
       rw [h _ (by simp),h _ (by simp),zero] at f
       change true = w.2 v at f
       rw [← f] at off
@@ -112,13 +118,13 @@ theorem negative_layer :
 /-- All private outputs on all inputs, with no matching assumption in
     the conclusion. It suffices that the report is often close. -/
 theorem negative_transfer (data : 0 < xs.length)
-    (room : C.computedGates.length ≤ (js.length-4*d*(Δ+1))+s)
+    (room : C.computedGates.length ≤ (js.length-(4*d*(Δ+1)+2*rate*e))+s)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : 3*s+q ≤ b.cTot) (bits : 2*(3*s+q) ≤ b.kTot) (read : Fin q → C.Gate) :
     InformationalSimplicity (pairs xs rs) Prod.fst xs raw b (fun _ => True)
       (fun w => trace C feed X w ∘ read) := by
   obtain ⟨layer,sz,uniq,gates,zeros⟩ := negative_layer port left right apart distinct incident
-    degree covers js nd coins tail pin report wired large
+    degree covers js nd coins enough tail pin report wired large
   have pos := List.length_pos_of_mem (coins.full (fun _ => false))
   have : Nonempty (Ports V n) := ⟨.inl (.inr false)⟩
   exact layer_transfer (C := C) (s := s) layer uniq gates zeros (by omega)

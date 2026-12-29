@@ -17,10 +17,10 @@ theorem hits_of_witness {i : L} {labels : List L} {event : L → Prop}
   List.countP_pos_iff.mpr ⟨i,mem,decide_eq_true ok⟩
 
 /-- Double-count pairs of a successful draw and a case covering it. -/
-theorem bound_by_cover (labels : List L) (event : W → Prop) (part : L → W → Prop)
+theorem count_by_cover (labels : List L) (event : W → Prop) (part : L → W → Prop)
     (covers : ∀ w, event w → h ≤ hits labels (fun i => part i w))
-    (each : ∀ i ∈ labels, den * hits ws (part i) ≤ num * ws.length) :
-    (h*den) * hits ws event ≤ (labels.length*num) * ws.length := by
+    (each : ∀ i ∈ labels, den * hits ws (part i) ≤ num) :
+    (h*den) * hits ws event ≤ labels.length*num := by
   let both (p : W × L) := part p.2 p.1
   have lower : h * hits ws event ≤ hits (pairs ws labels) both := by
     clear each
@@ -38,10 +38,17 @@ theorem bound_by_cover (labels : List L) (event : W → Prop) (part : L → W �
       · simp [ok]
         omega
   have upper := bound_rows labels ws (fun p => both p.swap) (fun _ => True) den
-    (num*ws.length) (fun i mem => by rw [ite_true]; exact each i mem)
+    num (fun i mem => by rw [ite_true]; exact each i mem)
   rw [← swap ws labels both] at upper
-  rw [Nat.mul_comm h den,Nat.mul_assoc, Nat.mul_assoc labels.length]
+  rw [Nat.mul_comm h den,Nat.mul_assoc]
   exact Nat.le_trans (Nat.mul_le_mul_left den lower) (by simpa [hits] using upper)
+
+theorem bound_by_cover (labels : List L) (event : W → Prop) (part : L → W → Prop)
+    (covers : ∀ w, event w → h ≤ hits labels (fun i => part i w))
+    (each : ∀ i ∈ labels, den * hits ws (part i) ≤ num * ws.length) :
+    (h*den) * hits ws event ≤ (labels.length*num) * ws.length := by
+  rw [Nat.mul_assoc labels.length]
+  exact count_by_cover labels event part covers each
 
 /-- This bound applies to a task, after a transfer theorem has proved
     a comparison for each sufficiently large case. A comparator for
