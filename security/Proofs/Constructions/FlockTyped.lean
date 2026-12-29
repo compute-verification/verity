@@ -7,6 +7,7 @@ import Proofs.Constructions.FlockTyped.Game
 import Proofs.Constructions.FlockTyped.Sound
 import Proofs.Constructions.FlockTyped.Clear
 import Proofs.Constructions.FlockTyped.LincheckPhase
+import Proofs.Constructions.FlockTyped.SkipSound
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -20,4 +21,5 @@ The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. 
 any prover over the draws of its coins (`loop_sound`, `lincheckLoop_sound`, `zerocheckLoop_sound`). `Game.lean` and
 `Sound.lean` tie the rounds and the zerocheck to the game and its phase lemma; `Clear.lean`, at `F128`, ties `update`
 and `zerocheckRound` to the dataflow program's rounds for any way of holding a number.
+`SkipSound.lean`, soundness of the zerocheck's skip round for any prover (`hits_roots`, `skip_apart`).
 -/
