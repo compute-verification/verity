@@ -1,8 +1,8 @@
 import constructions.PoUS.Sound
 import constructions.PoUS.Audit
 
-/-! The headline: the count of `Audit.lean` for the attester's test of `Protocol.lean`, which `accepts`
-    runs on every probe of an accepted run (`accepted`). -/
+/-! The count of `Audit.lean` for the attester's test of `Protocol.lean`, about the devices alone. `Join.lean`
+    carries it to runs of the graph, the library's headline (`headline_runs`). -/
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Common Verity Verity.Accounting
@@ -128,7 +128,8 @@ theorem headline_unbroken (Sch : Scheme Nat) (D : List (Fin n) → Device n q S 
     _ ≤ 2^s * (n - (e+1))^k * worlds.length + worlds.length := Nat.add_le_add_left few _
     _ = (2^s * (n - (e+1))^k + 1) * worlds.length := by rw [Nat.add_mul,Nat.one_mul]
 
-/-- **The headline.** COUNT over a family of memories, each once, and every sequence of k addresses,
+/-- **The headline's count, about the devices alone**; `headline_runs` is over runs of the graph. COUNT over
+    a family of memories, each once, and every sequence of k addresses,
     each uniform: the pairs on which the attester's test passes every probe are at most a share
     (1 − (e+1)/n)^k + 2^-s/n^k, and κ more. Break returned; bounded by the finder's success κ, the pairs on
     which `auditCollision` returns a collision of the digest. Hardware bound: S bits retained before each
