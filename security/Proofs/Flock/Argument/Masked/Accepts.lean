@@ -275,8 +275,7 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
   obtain ⟨bound, hset, hbound, hlt, t', ht', hfr⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
   obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (ht'.symm.trans ht))).2
   obtain ⟨-, -, -, -, -, -, -, hp, hmw, -⟩ := settingWith_ok Verity.Flock.Masked.ops hset
-  have B := stated_of_masked hset hT hc hV.sample.good ht
-  have W : Written (Verity.Flock.Masked.tags s.profile.files) s := ⟨hV.table, hV.domain, hV.sample⟩
+  have B := stated_of_masked hset hT hc hV.written.sample.good ht
   obtain ⟨sch, tPad, hs, h1, h2, hplan, -⟩ := plan_of_setting hset ht
   obtain ⟨rb, R, b, HA⟩ := honest_masked B (masked_pinned hT hc ht) hG hs hplan hw' ρ.2 hω
   have hcausal := causal_masked sha512 s t' w' ρ.2
@@ -325,7 +324,7 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
       exact Nat.one_le_iff_ne_zero.2 (planZk_ne_zero hs (by omega) c hc')
     · rw [answerCounts_eq]
       exact List.mem_cons_of_mem _ (List.mem_append_left _ hc')
-  have hdec := record_decodes_run B hfirst ω (n := fitBytes 32 ρ.1) W (fitBytes_size ρ.1) hroot HA.root.1 hpn.1 hpn.2
+  have hdec := record_decodes_run B hfirst ω (n := fitBytes 32 ρ.1) hV.written (fitBytes_size ρ.1) hroot HA.root.1 hpn.1 hpn.2
     (b 0) (b 1)
   have hrb := runBytes_root (first := first) (ω := ω) (n := fitBytes 32 ρ.1) hroot
   have hpt := recordSess_points (first := first) (ω := ω) (n := fitBytes 32 ρ.1) (run := sess (liveAnswers s ω))
@@ -355,7 +354,7 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
       exact ⟨rb, hrep 0 (by omega), hrep 1 (by omega)⟩
   show Verity.Flock.Masked.verify s.profile s.sample text _ = _
   exact verifyWith_of (setup := Verity.Flock.Masked.setup) (record_sample B htext) ht hK
-    (after_masked hT h1 hV (record_check B W htext))
+    (after_masked hT h1 hV (record_check B hV.written htext))
 
 /-- Outside `RefusedZk`, Core's run against the honest masked prover, which refuses an outer coin `1`, is accepted. -/
 theorem accepts_off {p : Plain.Profile} {sample : Lean.Json} {s : Setting}

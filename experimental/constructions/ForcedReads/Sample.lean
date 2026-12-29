@@ -26,7 +26,7 @@ theorem sampled (n : Nat) (bad : Nat → Bool) (e : Nat) (many : e < (List.range
     rw [List.length_range] at this
     omega
   rw [← hits.count (List.range (n^t)) (event := fun coin => ∀ i ∈ baseDigits n t coin, bad i = false) _ fun _ => by simp,
-    baseDigits_uniform n t fun l => ∀ i ∈ l, bad i = false,hits_all_good]
+    baseDigits_all_good n t (bad · = false)]
   exact Nat.pow_le_pow_left (Nat.le_trans (Nat.le_of_eq (hits.count _ (fun i => !bad i) fun _ => by simp)) good) t
 
 /-- The sample reads the coin modulo n^t: the coin's higher digits are not read. -/

@@ -30,7 +30,7 @@ theorem digits_fair (S : Scheme) (D : Params) (B a b p q num den : Nat) (sample 
     simp
   · have same : hits (List.range (B ^ D.samples)) (fun c => ∀ u ∈ S.sample (read S c) U D.samples, ¬bad u) ≤
         hits (List.range B) (fun d => ¬bad (d % U)) ^ D.samples := by
-      rw [← hits_all_good,← baseDigits_uniform B D.samples fun l => ∀ d ∈ l, ¬bad (d % U)]
+      rw [← baseDigits_all_good]
       refine hits.mono_mem _ fun c m h d md => ?_
       rw [reads c (List.mem_range.mp m),sample] at h
       simp only [digits,all,↓reduceIte] at h

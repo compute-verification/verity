@@ -1,5 +1,6 @@
 import Proofs.Flock.Argument.Masked.Point
 import Proofs.Flock.Argument.Masked.LiveCoins
+import Proofs.Flock.Claims.ZK.SentE
 
 /-!
 # The model's checks at Core's coins
@@ -80,56 +81,21 @@ theorem guardZ_of (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (hn : ¬ RefBeforeZ s t c.2 n) (r : Fin 2) (p : Session.Phase) (h : guardSlotZ s t r.val p ≤ n) :
     Session.guard (fun _ : Fin 1 => (tabCZ s t z c).tab) (fun _ => (tabCZ s t z c).rep) 0 r p := by
   obtain ⟨a0, a1, a2, a3⟩ := slotsZ hc z r.val
-  obtain ⟨sch, tPad⟩ : ∃ v, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok v := ⟨_, z.hz⟩
-  cases p with
-  | opening =>
-    simp only [guardSlotZ] at h
-    have hr0 : rankSlotZ s t 0 ≤ n := by
+  refine Claims.ZKMal.Masked.tableGuard_any Claims.ZKMal.Masked.PE z.table (czZk s t z.table c)
+    (fun r n e => liveCoin s c.2 (repAt s r + n) e) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) r p ?_ ?_ ?_ <;>
+    rintro rfl <;> simp only [guardSlotZ] at h
+  · have hr0 : rankSlotZ s t 0 ≤ n := by
       have : repAt s 0 ≤ repAt s r.val := by unfold repAt; simp only [Nat.zero_mul, Nat.add_zero]; omega
       unfold rankSlotZ at h ⊢
       omega
-    have hok : FlockComplete.MaskRank.maskRankOk ((if r.val = 1 then ptsZ s t c.2 0 else #[]) ++ ptsZ s t c.2 r.val)
-        (Composed.maskWordsOf t) = true := by
-      by_contra hb
-      exact hn (.inr ⟨r.val, r.isLt, .inl ⟨hr0, h, Bool.eq_false_iff.2 hb⟩⟩)
-    rcases Nat.lt_or_ge r.val 1 with hr | hr
-    · have hr' : r = 0 := Fin.ext (by omega)
-      subst hr'
-      simp only [Fin.val_zero, zero_ne_one, ↓reduceIte, Array.empty_append] at hok
-      refine Claims.ZKMal.Masked.rankOn_of _ (k := 2) (fun i => Composed.pointsOf ((czZk s t z.table c).rest :
-          Composed.RestOf z.table t) ⟨i.val, lt_of_lt_of_le i.isLt (by decide)⟩)
-        (tabZk z.table t).maskWords (fun a => ⟨a.1.val, ?_⟩)
-        (fun a b hab => Subtype.ext (Fin.ext (by have e := Fin.ext_iff.1 hab; exact e))) (fun _ _ => rfl)
-        (Claims.ZKMal.Masked.maskRankOk_compose rfl (fun i => ?_) hok)
-      · have h2 : (if a.1.val < 2 then (0 : Fin 2) else 1) ≤ 0 := a.2
-        by_contra hk
-        rw [ite_eq_right hk] at h2
-        exact absurd h2 (by decide)
-      · rw [pointsOf_czZk, getElem!_def, getElem!_def,
-          Array.getElem?_append_left (lt_of_lt_of_eq i.isLt rfl)]
-    · have hr' : r = 1 := Fin.ext (by omega)
-      subst hr'
-      simp only [Fin.val_one, ↓reduceIte] at hok
-      exact Claims.ZKMal.Masked.rankOn_of _ ((tabZk z.table t).points (czZk s t z.table c))
-        (tabZk z.table t).maskWords (fun a => a.1) (fun a b hab => Subtype.ext hab) (fun _ _ => rfl)
-        (Claims.ZKMal.Masked.maskRankOk_compose rfl (pointsOf_czZk z c) hok)
-  | restart =>
-    have hρ : _root_.Flock.Zk.rhoIndependent (coreK s c.2 (repAt s r.val + (rhoOff s t).getD 0),
-        coreK s c.2 (repAt s r.val + (rhoOff s t).getD 0 + 1)) = true := by
-      by_contra hb
-      simp only [guardSlotZ] at h
-      exact hn (.inr ⟨r.val, r.isLt, .inr (.inl ⟨(rhoOff s t).getD 0,
-        by rw [rhoOff_eq (s := s) z.hz]; rfl, by omega, Bool.eq_false_iff.2 hb⟩)⟩)
-    have he : ∀ a : _root_.Flock.F128, (tabCZ s t z c).embed (FlockSoundness.Refine.fOf a) =
-        FlockLevel3.GF256.of ⟨a, 0⟩ := fun _ => rfl
-    exact Composed.wr_bijective (tabCZ s t z c) r _ rfl rfl he hρ
-  | inner =>
-    have hb : (liveCoin s c.2 (repAt s r.val + (betaOff s t).getD 0) 0).isZero = false := by
-      by_contra hb
-      simp only [guardSlotZ] at h
-      exact hn (.inr ⟨r.val, r.isLt, .inr (.inr ⟨(betaOff s t).getD 0,
-        by rw [betaOff_eq (s := s) z.hz]; rfl, by omega, Bool.eq_true_of_not_eq_false hb⟩)⟩)
-    exact Composed.fOf_ne_zero hb
+    by_contra hb
+    exact hn (.inr ⟨r.val, r.isLt, .inl ⟨hr0, h, Bool.eq_false_iff.2 hb⟩⟩)
+  · by_contra hb
+    exact hn (.inr ⟨r.val, r.isLt, .inr (.inl ⟨(rhoOff s t).getD 0,
+      by rw [rhoOff_eq (s := s) z.hz]; rfl, by omega, Bool.eq_false_iff.2 hb⟩)⟩)
+  · by_contra hb
+    exact hn (.inr ⟨r.val, r.isLt, .inr (.inr ⟨(betaOff s t).getD 0,
+      by rw [betaOff_eq (s := s) z.hz]; rfl, by omega, Bool.eq_true_of_not_eq_false hb⟩)⟩)
 
 /-- Every check up to a seen slot passes. -/
 theorem passesZ_of (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) {n : ℕ}

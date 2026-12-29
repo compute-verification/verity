@@ -10,7 +10,7 @@ open Common Rounds Rounds.Execution Verity
     prover may pick a total above the number of sources (`sample_not_uniform`, `Satisfiable.lean`);
     what η a concrete hash meets at the totals a prover lays out is not bounded here. -/
 theorem within_all {Src : Type} (draw : Src → List Nat) (t : Nat) (sources : List Src) (W : Nat) :
-    Within draw t sources W sources.length := fun _ =>
+    Within draw t sources W sources.length := within_iff.mpr fun _ =>
   Nat.le_trans (Nat.mul_le_mul_right _ List.countP_le_length) (Nat.le_add_left _ _)
 
 /-- **Open: a collision of the commitment gives one of its hash**, by the reduction `f`: it returns a
@@ -27,14 +27,14 @@ def SaltCollides (S : Scheme) (hash : List Nat → Nat)
 
 /-- The finder of the hash's break on two openings of tile u: `bindPair` through the reduction `f`. -/
 def hashPair (S : Scheme) {hash : List Nat → Nat} (f : Common.Opened S.opens → Option (HashCollision hash))
-    (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) : Finder (Opening × Opening) (HashCollision hash) :=
+    (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) : Finder (TileOpening × TileOpening) (HashCollision hash) :=
   Finder.map (fun w => bindPair S roots salt T u w.1 w.2) f
 
 /-- **`equation_binds`, down to the hash.** ONE pair of openings, under `BreakCollides`: they show the same
     rows, or `hashPair` returns a collision of the hash. -/
 theorem equation_binds_hash {S : Scheme} {hash : List Nat → Nat}
     {f : Common.Opened S.opens → Option (HashCollision hash)} (reduces : BreakCollides S hash f)
-    {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : Opening} {b b' : Bool}
+    {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : TileOpening} {b b' : Bool}
     (h : Equation S roots salt T u o b) (h' : Equation S roots salt T u o' b') :
     (o.a.map (·.1) = o'.a.map (·.1) ∧ o.b.map (·.1) = o'.b.map (·.1) ∧ b = b') ∨
       Finder.Finds (hashPair S f roots salt T u) (o, o') :=

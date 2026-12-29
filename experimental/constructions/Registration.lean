@@ -8,16 +8,22 @@ The prover registers its hardware, its values and each day's circuit in a log: a
 each naming the digest of the one before. The verifier folds the whole log and tests a period's
 declaration against it. The graph (`graph`) has two inputs and one turn, the verifier's test of both.
 
+In Core's design. Computation: none: this is a log and the verifier's fold of it (`fold`). Construction: none:
+the prover has no turn, and there is no y and no T. Response: the log itself. Handoff: not applicable:
+`registeredAtSetup` supplies Core's `Security.RegisteredAtSetup`, given `reads`. Program form: plain Lean
+functions called from the graph's rounds; none is in Core's Dataflow yet.
+
 ## (i) What the prover has to solve
 
 Fixed before each challenge: there is no challenge, and the prover has no turn.
-* Before the log: the verifier's `Scheme`: the hash, the entries' rules (`admit`, `complete`, which
-  hold the auditor's figures) and what a declaration may cite (`cited`).
-* Before a period's declaration: the log, sent at setup. A digest orders the entries among
-  themselves, not in time.
+* Before the log: the verifier's `Scheme`, a Lean parameter no message carries: the hash, the entries'
+  rules (`admit`, `complete`, which hold the auditor's figures) and what a declaration may cite (`cited`).
+* The log and a period's declaration are the graph's two inputs, read in one turn, so the graph orders
+  neither before the other. That the log is sent at setup, before the declaration, is a requirement on
+  the caller. A digest orders the entries among themselves, not in time.
 
 Still the prover's choice:
-* The whole log, and then the declaration.
+* The whole log and the declaration.
 
 ## (ii) What acceptance establishes
 
