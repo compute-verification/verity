@@ -40,7 +40,7 @@ theorem point {Z K : Type} (V : Device Z K) (S : Scheme) (session : Message) (zs
       let σ := V.strategy h200 w.1.1
       verdict S h200 σ PROVER d session = some [true] ∧
         (∃ e, reported σ S h200 d session = some e ∧ 2^(39068035213 + e) ≤ zs.length) ∧
-        V.Keeps w.1.1 (S.table h200 w.1.2) (S.addresses h200 w.2)) * (2^128 * den) ≤
+        V.Recovers w.1.1 (S.table h200 w.1.2) (S.addresses h200 w.2)) * (2^128 * den) ≤
       (den + 2^128 * (ε_labels + ε_reads)) * (product (product zs secrets) coins).length + κ * (2^128 * den) := by
   refine Nat.le_trans (Nat.mul_le_mul_right _ (hits.mono _ ?_))
     (headline V S h200 session zs unique secrets coins shaped d fits count ε_labels ε_reads den labels reads κ succeeds)

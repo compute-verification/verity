@@ -54,7 +54,7 @@ def Device.Fits (P : Params) : Prop :=
     read is answered with its label and z is recovered, and an accept with the server's own count of the
     bits it sent out certifies at most log2 `size` bits. It is a test: run the server once and compare. -/
 def Device.Survives (P : Params) (size : Nat) (z : Z) (L : List Message) (c : List Nat) : Prop :=
-  (∃ f, published P (some (V.sent (V.fill z L))) = ⟨true, f⟩ ∧ 2^f ≤ size) ∧ V.Accepted z L c ∧ V.Keeps z L c
+  (∃ f, published P (some (V.sent (V.fill z L))) = ⟨true, f⟩ ∧ 2^f ≤ size) ∧ V.Accepted z L c ∧ V.Recovers z L c
 
 /-- The states of a server that has sent out at most E bits. -/
 private theorem merged (kept : Nat → List K) (m : Nat) (room : ∀ e, (kept e).length ≤ 2^(m + e)) :
@@ -87,7 +87,7 @@ theorem erasure_share (P : Params) (zs : List Z) (unique : zs.Nodup) (fits : V.F
   have total := merged each (memoryBits P) few (e+1)
   generalize hk : (List.range (e+1)).flatMap each = kept at total
   refine Nat.le_trans (Nat.mul_le_mul_right _ (hits.mono _ (b := fun w => V.fill w.1.1 w.2 ∈ kept ∧
-    V.Accepted w.1.1 w.2 w.1.2 ∧ V.Keeps w.1.1 w.2 w.1.2) fun w s => ?_)) ?_
+    V.Accepted w.1.1 w.2 w.1.2 ∧ V.Recovers w.1.1 w.2 w.1.2) fun w s => ?_)) ?_
   · obtain ⟨⟨f,pub,le⟩,acc,keeps⟩ := s
     obtain ⟨-,-,-,-,n,hn,rfl⟩ := published_certified pub
     cases hn
@@ -240,7 +240,7 @@ def Device.Failure (S : Scheme) (P : Params) (session : Message) (size : Nat) (z
   let σ := V.strategy P z
   verdict S P σ PROVER d session = some [true] ∧
     (∃ f, published P (reported σ S P d session) = ⟨true, f⟩ ∧ 2^f ≤ size) ∧
-    V.Keeps z (S.table P d.secret) (S.addresses P d.coins)
+    V.Recovers z (S.table P d.secret) (S.addresses P d.coins)
 
 /-- **The finder over the runs counted**: on the run of a prior content, a secret and coins, the forgery
     the server relays in it (`findBreak`), with that run; or none. -/

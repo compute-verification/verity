@@ -100,6 +100,8 @@ GLOSSARY = [
     Row("what a run of the graph returns", "verdict", code=r"\bdef play\b", trees=(f"{LIBRARIES}/Spot",)),
     Row("one free share at most a factor of another", "WithinFactor", code=r"\bdef Within\b",
         trees=(f"{LIBRARIES}/ForcedReads",)),
+    Row("what a wiped server gives back of its prior content", "recover, Recovers",
+        code=r"\bkeep :|\bDevice\.Keeps\b", trees=(f"{LIBRARIES}/Wipe",)),
     Row("the outcomes, messages or challenges of a run", "set, sequence, distribution",
         prose=r"\blists? of (?:challenges|messages|blocks|stages|provers|runs)\b"),
 ]

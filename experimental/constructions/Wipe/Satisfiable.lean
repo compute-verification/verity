@@ -14,7 +14,7 @@ def keeper (P : Params) : Device Nat (List Message) where
   fill _ L := if L.length = P.labels ∧ ∀ l ∈ L, l.length = P.bits then L else List.replicate P.labels (word P.bits 0)
   sent _ := 0
   answer L _ i := L.getD i []
-  keep _ _ := 0
+  recover _ _ := 0
 
 /-- What it holds is one table of labels, which fits any declared memory. -/
 theorem keeper_fits (P : Params) : (keeper P).Fits P := by
