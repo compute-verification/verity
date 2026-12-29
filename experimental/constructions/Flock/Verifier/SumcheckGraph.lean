@@ -65,6 +65,17 @@ theorem round_eval (truth : Val (Kind.type v) → Option Bool) (s : Sumcheck v.V
   evaluate [roundFlow,Flow.eval_bind2,roundReads,running,Sum.elim_inl,Sum.elim_inr,hp,hc,Sumcheck.round,StateT.run_bind,StateT.run_pure]
   same_wires
 
+/-- Where a sumcheck's carry is read and left in the outer graph. -/
+def zerocheckCarry : Running → ReduceWire
+  | .claim => .claim | .point => .point | .transcript => .transcript
+
+def zerocheckLeaves (w : ReduceWire) : Option Running := home zerocheckCarry [.claim,.point,.transcript] w
+
+def lincheckCarry : Running → ReduceWire
+  | .claim => .claim | .point => .folds | .transcript => .transcript
+
+def lincheckLeaves (w : ReduceWire) : Option Running := home lincheckCarry [.claim,.point,.transcript] w
+
 inductive Settled where
   | reduced | transcript
   deriving DecidableEq
@@ -72,36 +83,6 @@ inductive Settled where
 def settled (r : Reduced v.Value × Transcript) : Settled → Val (Kind.type v)
   | .reduced => ⟨.reduced,r.1⟩
   | .transcript => ⟨.transcript,r.2⟩
-
-/-- One sumcheck's n rounds as a loop, its carry read and left at `carry`:
-    the zerocheck and the lincheck are this loop at two arguments. -/
-def sumcheckLoop (s : Sumcheck v.Value) (n : Nat) (carry : Running → ReduceWire)
-    (rest : Flow (Kind.type v) ReduceWire Settled) : Flow (Kind.type v) ReduceWire Settled :=
-  Flow.rounds (n := n) (fun i => roundFlow v s i.val) roundReads carry (home carry [.claim,.point,.transcript]) rest
-
-/-- **The loop**: n rounds of a sumcheck, n = 0 included, are the verifier's
-    n rounds on the claim, the coins and the transcript, each message sent
-    before its coin; the rest reads the carry they leave. -/
-theorem sumcheckLoop_eval (truth : Val (Kind.type v) → Option Bool) (s : Sumcheck v.Value) (n : Nat)
-    (carry : Running → ReduceWire) (rest : Flow (Kind.type v) ReduceWire Settled) (p : v.Proof)
-    (coordinates : Array F128) (now : (v.Value × Array F128) × Transcript) (x : ReduceWire → Val (Kind.type v))
-    (hp : x .proof = ⟨.proof,p⟩) (hc : x .coordinates = ⟨.elements,coordinates⟩) (start : x ∘ carry = running v now) :
-    Flow.eval truth (sumcheckLoop v s n carry rest) x =
-      (steps (s.round coordinates (v.inner p)) n now.1).run now.2 >>= fun after =>
-        Flow.eval truth rest fun w => match home carry [.claim,.point,.transcript] w with
-          | some c => running v after c
-          | none => x w := by
-  rw [sumcheckLoop,steps_run,Flow.eval_rounds truth (running v) (fun i s' => (s.round coordinates (v.inner p) i s'.1).run s'.2)
-    _ _ _ _ _ _ now start (fun i s' => round_eval v truth s i.val p coordinates s' x hp hc)]
-  refine bind_congr fun after => congrArg _ (funext fun w => ?_)
-  cases home carry [.claim,.point,.transcript] w <;> rfl
-
-/-- Where the zerocheck's and the lincheck's carries are read and left in the outer graph. -/
-def zerocheckCarry : Running → ReduceWire
-  | .claim => .claim | .point => .point | .transcript => .transcript
-
-def lincheckCarry : Running → ReduceWire
-  | .claim => .claim | .point => .folds | .transcript => .transcript
 
 /-- The two sumchecks, from the transcript and the proof. -/
 def sumcheckFlow (h : Held v.Value) (st : Reducing) : Flow (Kind.type v) ReduceWire Settled :=
@@ -117,7 +98,7 @@ def sumcheckFlow (h : Held v.Value) (st : Reducing) : Flow (Kind.type v) ReduceW
   Flow.bind .claim (.binary "zerocheck claim" .proof .element .value fun (p : v.Proof) (z : F128) =>
     pure (zerocheckClaim h (v.inner p) z)) #v[.proof,.z] <|
   Flow.bind .point (.const "no coins" .elements (pure #[])) #v[] <|
-  sumcheckLoop v (zerocheckRounds h) (st.m - 6) zerocheckCarry <|
+  Flow.rounds (n := st.m - 6) (fun i => roundFlow v (zerocheckRounds h) i.val) roundReads zerocheckCarry zerocheckLeaves <|
   Flow.bind .second (.binary "zerocheck final" .proof .value .constraints fun (p : v.Proof) (claim : v.Value) =>
     h.tie .zerocheckFinal claim (h.product (v.inner p).zerocheck.finalA (v.inner p).zerocheck.finalB)) #v[.proof,.claim] <|
   Flow.bind2 (pairDrawn v) .coins .transcript "alpha, beta"
@@ -126,7 +107,7 @@ def sumcheckFlow (h : Held v.Value) (st : Reducing) : Flow (Kind.type v) ReduceW
   Flow.bind .claim (.binary "lincheck claim" .proof .message .value fun (p : v.Proof) (coins : F128 × F128) =>
     pure (lincheckClaim h (v.inner p) coins)) #v[.proof,.coins] <|
   Flow.bind .folds (.const "no coins" .elements (pure #[])) #v[] <|
-  sumcheckLoop v (lincheckRounds h) (st.kLog - 6) lincheckCarry <|
+  Flow.rounds (n := st.kLog - 6) (fun i => roundFlow v (lincheckRounds h) i.val) roundReads lincheckCarry lincheckLeaves <|
   Flow.bind .comb (.quaternary "folded circuit" .element .elements .message .elements .elements
     fun (z : F128) (point : Array F128) (coins : F128 × F128) (ts : Array F128) => foldedCircuit st z point coins ts)
     #v[.z,.point,.coins,.folds] <|
@@ -156,21 +137,19 @@ theorem sumcheckFlow_eval (truth : Val (Kind.type v) → Option Bool) (h : Held 
     (ht : x .transcript = ⟨.transcript,t⟩) :
     Flow.eval truth (sumcheckFlow v h st) x = settled v <$> (sumchecks h st (v.pads p) (v.inner p)).run t := by
   unfold sumcheckFlow sumchecks
-  evaluate [Flow.eval_bind2,hp,ht,StateT.run_bind,lift_run]
+  evaluate [Flow.eval_bind2,hp,ht,StateT.run_bind,steps_run,lift_run]
   refine bind_congr fun t1 => bind_congr fun outer => bind_congr fun z => bind_congr fun first => ?_
-  rw [sumcheckLoop_eval v truth _ _ _ _ p outer.1 ((zerocheckClaim h (v.inner p) z.1,#[]),z.2)]
-  case hp => exact hp
-  case hc => rfl
-  case start => funext w; cases w <;> rfl
+  rw [Flow.eval_rounds truth (running v) (fun i s => ((zerocheckRounds h).round outer.1 (v.inner p) i s.1).run s.2)
+    _ _ _ _ _ _ ((zerocheckClaim h (v.inner p) z.1,#[]),z.2) (by funext w; cases w <;> rfl)
+    (fun i s => by exact round_eval v truth _ _ p outer.1 s _ hp rfl)]
   refine bind_congr fun zc => ?_
-  evaluate [home,zerocheckCarry,Flow.eval_bind2,hp,running]
+  evaluate [home,zerocheckCarry,Flow.eval_bind2,hp,zerocheckLeaves,running]
   refine bind_congr fun second => bind_congr fun coins => ?_
-  rw [sumcheckLoop_eval v truth _ _ _ _ p outer.1 ((lincheckClaim h (v.inner p) coins.1,#[]),coins.2)]
-  case hp => exact hp
-  case hc => rfl
-  case start => funext w; cases w <;> rfl
+  rw [Flow.eval_rounds truth (running v) (fun i s => ((lincheckRounds h).round outer.1 (v.inner p) i s.1).run s.2)
+    _ _ _ _ _ _ ((lincheckClaim h (v.inner p) coins.1,#[]),coins.2) (by funext w; cases w <;> rfl)
+    (fun i s => by exact round_eval v truth _ _ p outer.1 s _ hp rfl)]
   refine bind_congr fun lc => ?_
-  evaluate [home,zerocheckCarry,lincheckCarry,Flow.eval_bind2,hp,running,StateT.run_pure]
+  evaluate [home,zerocheckCarry,lincheckCarry,Flow.eval_bind2,hp,zerocheckLeaves,lincheckLeaves,running,StateT.run_pure]
   same_wires
 
 end Verity.Flock.Argument.Verifier

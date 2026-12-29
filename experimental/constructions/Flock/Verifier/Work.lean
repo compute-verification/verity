@@ -132,7 +132,7 @@ def sizeOf (st : Setup) (links : Nat) (sch : _root_.Flock.Schedule) (reading : N
 
 theorem rep_work (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r reading : Nat) :
     workOf (rep v links spec st sch r) = (sizeOf v st links sch.1 reading).repetition ∧ Even (rep v links spec st sch r) := by
-  counts [rep,sumcheckFlow,sumcheckLoop,roundFlow,ringSwitchFlow,claimFlow,opening_work,ending_work,decode_work,Size.repetition,sizeOf]
+  counts [rep,sumcheckFlow,roundFlow,ringSwitchFlow,claimFlow,opening_work,ending_work,decode_work,Size.repetition,sizeOf]
 
 /-- The shape of a proof file whose rows are salted, as `hm96-sha512` leaves are. -/
 def salted (m kLog links : Nat) (sch : _root_.Flock.Schedule) : Shape :=
