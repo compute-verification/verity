@@ -12,19 +12,26 @@ open Verity.Local
 
 /-- **A round replays.** Where the verifier's record holds, at its place,
     the round the prover's send made, its squeeze returns the prover's coins. -/
-theorem draw_replay (tape : Tape) (kind : UInt8) (n : Nat) (s : Sent) (v : Transcript)
-    (pending : v.pending = s.transcript.pending) (positive : n ≠ 0)
-    (recorded : v.rounds[v.k]? = some ⟨n,ByteArray.empty,(s.draw tape kind n).1,some (framed s.transcript kind n)⟩) :
-    squeeze kind n v = .ok ((s.draw tape kind n).1,{ v with pending := ByteArray.empty, k := v.k + 1 }) := by
-  have same : framed v kind n = framed s.transcript kind n := by simp [framed,pending]
-  simp only [squeeze,same,positive,↓reduceIte,recorded,Round.answers,not_true_eq_false,ne_eq]
+theorem draw_replay (kind : UInt8) (n : Nat) (t v : Transcript) (coins : Array F128) (pending : v.pending = t.pending)
+    (positive : n ≠ 0) (recorded : v.rounds[v.k]? = some ⟨n,ByteArray.empty,coins,some (framed t kind n)⟩) :
+    Transcript.squeeze kind n v = .ok (coins,{ v with pending := ByteArray.empty, k := v.k + 1 }) := by
+  have same : framed v kind n = framed t kind n := by simp [framed,pending]
+  simp only [Transcript.squeeze,same,positive,↓reduceIte,recorded,Round.answers,not_true_eq_false,ne_eq]
 
 /-- The prover's record after a send: the round it made, at the place its count was. -/
-theorem draw_records (tape : Tape) (kind : UInt8) (n : Nat) (s : Sent) (positive : n ≠ 0) :
-    (s.draw tape kind n).2.transcript.rounds =
-      s.transcript.rounds.push ⟨n,ByteArray.empty,(s.draw tape kind n).1,some (framed s.transcript kind n)⟩ ∧
-    (s.draw tape kind n).2.transcript.k = s.transcript.k + 1 := by
-  simp [Sent.draw,positive]
+theorem draw_records {C : Type} (ch : Channel C) (kind : UInt8) (n : Nat) (s : Sent × C) (positive : n ≠ 0)
+    {d : (Array F128 × Sent) × C} (run : go (draw ch kind n) s = .ok d) :
+    d.1.2.transcript.rounds = s.1.transcript.rounds.push ⟨n,ByteArray.empty,d.1.1,some (framed s.1.transcript kind n)⟩ ∧
+      d.1.2.transcript.k = s.1.transcript.k + 1 := by
+  have shape : go (draw ch kind n) s = (ch.round (framed s.1.transcript kind n)).run s.2 >>= fun c => .ok
+      (((Array.range n).map c.1,{ s.1 with transcript := { s.1.transcript with
+        pending := ByteArray.empty, k := s.1.transcript.k + 1,
+        rounds := s.1.transcript.rounds.push ⟨n,ByteArray.empty,(Array.range n).map c.1,some (framed s.1.transcript kind n)⟩ } }),c.2) := by
+    simp only [go,draw,act,squeeze,positive,↓reduceIte,StateT.run,bind,StateT.bind,pure,StateT.pure,Except.pure]
+    cases ch.round (framed s.1.transcript kind n) s.2 <;> rfl
+  rw [shape] at run
+  cases h : (ch.round (framed s.1.transcript kind n)).run s.2 <;> rw [h] at run <;> cases run
+  exact ⟨rfl,rfl⟩
 
 /-- Every position a level's coins choose is a row of its codeword. -/
 theorem positions_below (lv : Level) (coins : Array F128) (strata : ∀ c ∈ lv.strata, c ≤ lv.d) :

@@ -17,17 +17,17 @@ def positions : Array Nat := #[5,14,5]
 
 /-- Commit to the table through the two graphs. -/
 def commit : V Committed := do
-  let rows ← Flow.eval truth (codeFlow lv) fun _ => ⟨.elements,table⟩
-  let cm ← Flow.eval truth (treeFlow ms lv.cap lv.d) fun
+  let rows ← Flow.eval (truth (C := Unit)) (codeFlow lv) fun _ => ⟨.elements,table⟩
+  let cm ← Flow.eval (truth (C := Unit)) (treeFlow ms lv.cap lv.d) fun
     | .rows => rows ()
     | _ => ⟨.files,salts⟩
-  (cm ()).as OpenKind.committed
+  (cm ()).as Kind.committed
 
 def opened (cm : Committed) : V LevelProof := do
-  let o ← Flow.eval truth (openFlow ms (lv.d - lv.cap) positions.size) fun
+  let o ← Flow.eval (truth (C := Unit)) (openFlow ms (lv.d - lv.cap) positions.size) fun
     | .committed => ⟨.committed,cm⟩
     | _ => ⟨.indices,positions⟩
-  (o ()).as OpenKind.openings
+  (o ()).as Kind.openings
 
 /-- The verifier's check of the openings against a cap. -/
 def checked (cap : Array ByteArray) (o : LevelProof) : V Unit := do
