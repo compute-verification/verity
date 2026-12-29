@@ -97,7 +97,7 @@ private theorem total (x : Bool) :
     Slots.Total (source x) (normalize graph).slots 0 [] := by
   have localRule : Slots.TotalReplies (source x) graph := by
     intro op mem
-    simp [graph,Dataflow.step,Dataflow.actions,Dataflow.actions_rewire] at mem
+    simp [graph,Dataflow.step,Dataflow.actions_action,Dataflow.actions_cond,Dataflow.actions_ret,Dataflow.actions_rewire] at mem
     rcases mem with rfl | rfl | rfl | rfl | rfl <;> simp [Slots.TotalMove,source,Move.sized]
   exact localRule.normalize Fin.elim0
 
@@ -455,9 +455,9 @@ theorem replay {X Y : Type} (g : Dataflow (Instruction Op WireFn) X Y) (args : X
 
 theorem total (x : Bool) : Slots.Total (source x) (normalize inner).slots 0 [] := by
   have init : Slots.TotalReplies (source x) load := by
-    simp [Slots.TotalReplies,load,Dataflow.actions,Slots.TotalMove,source,Move.sized]
+    simp [Slots.TotalReplies,load,Dataflow.actions_action,Dataflow.actions_ret,Slots.TotalMove,source,Move.sized]
   have last : Slots.TotalReplies (source x) done := by
-    simp [Slots.TotalReplies,done,Dataflow.actions,Slots.TotalMove]
+    simp [Slots.TotalReplies,done,Dataflow.actions_action,Dataflow.actions_ret,Slots.TotalMove]
   have body : Slots.TotalReplies (source x) (interact rule (node.comp node)) := by
     apply Slots.TotalReplies.interact
     rintro ⟨k,op⟩ _
