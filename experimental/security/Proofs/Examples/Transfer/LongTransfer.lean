@@ -16,16 +16,13 @@ open FullHash (raw Listed)
 open Positive (ids distinct_ids length_ids)
 open EdgeProducts (X Ports Draw)
 
-variable {t m n h e keep d q s num den r : Nat}
+variable {t m n h e keep d q s num den r u Δ : Nat}
   {C : CircuitDescription BitOp} {xs : List (Bits h)} {V : Type} {rs : List (V → Bool)}
   {b : Cost}
 
 def wrong (Y report : Draw V h → Cell t m × Slot n → Bool)
     (w : Draw V h) (i : Cell t m) :=
   (pairs (List.finRange n) (List.finRange 5)).any fun a => decide (report w (i,a) ≠ Y w (i,a))
-
-private def cells (m : Nat) (v : Fin t) :=
-  (pairs (List.finRange m) (List.finRange m)).map (Prod.mk v)
 
 private theorem ports (x : Bits h) (p : Ports V h) :
     (∃ b, ∀ z, X (x,z) p = b) ∨
@@ -42,10 +39,10 @@ def budgets (b : Cost) (L s n q : Nat) :=
   (L+s ≤ b.cLoc ∧ 2*s ≤ b.kLoc ∧ L+s ≤ b.cTot ∧ 2*s ≤ b.kTot)
 
 theorem transfer [Listed V] (Y : Draw V h → Cell t m × Slot n → Bool)
-    (group : V → Fin t) (tests : ∀ x, Tests group (fun z => Y (x,z)))
+    (tests : ∀ x, Tests u Δ (fun z => Y (x,z)))
     (pos : 0 < n) (coins : Uniform rs)
     (tail : den * (63*128)^(d+1) ≤ num * (64*127)^(d+1))
-    (retain : keep + 2*d*(m*m) + 256*e ≤ t*(m*m))
+    (retain : keep + 2*u*d*Δ + 256*e ≤ t*(m*m))
     (feed : C.Gate → Ports V h) (pin : Cell t m × Slot n → C.Gate)
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs)
       (fun w => (ids t m).countP (wrong Y (fun w => trace C feed X w ∘ pin) w) ≤ e)) :
@@ -75,9 +72,8 @@ theorem transfer [Listed V] (Y : Draw V h → Cell t m × Slot n → Bool)
   let slots := pairs (List.finRange n) (List.finRange 5)
   have size : slots.length = n*5 := by simp [slots]
   have check := tests x
-  have covered := probed_groups (d := d) (e := e) (r := 128) (n := keep) (Δ := m*m)
-    draw (ids t m) distinct_ids pin values group Prod.fst (cells m) (by simp [cells])
-    (fun i => List.mem_map.mpr ⟨i.2,pairs_mem.mpr ⟨List.mem_finRange _,List.mem_finRange _⟩,rfl⟩)
+  have covered := probed_groups (d := d) (e := e) (r := 128) (n := keep)
+    draw (ids t m) distinct_ids pin values check.locality
     (ports x) check.different check.constant check.single Listed.items Listed.all coins bad ok
     high (by rw [length_ids]; exact retain)
   obtain ⟨js,nd,enough,diff,fresh,both⟩ := covered
@@ -138,10 +134,10 @@ open SPOT
 /-- Uniform checks of whole cells, with replacement. All pins are fixed
     before sampling. The prover may select its private wires afterward. -/
 theorem sampled_security {a : Nat} [Listed V] (Y : Draw V h → Cell t m × Slot n → Bool)
-    (group : V → Fin t) (tests : ∀ x, Tests group (fun z => Y (x,z)))
+    (tests : ∀ x, Tests u Δ (fun z => Y (x,z)))
     (pos : 0 < n) (coins : Uniform rs)
     (security : 0 < a) (depth : d + 1 = 89*a)
-    (retain : keep + 2*d*(m*m) + 256*e ≤ t*(m*m))
+    (retain : keep + 2*u*d*Δ + 256*e ≤ t*(m*m))
     (nonempty : 0 < t*(m*m)) (enough : t*(m*m) ≤ r*(e+1))
     (room : C.computedGates.length ≤ keep*(n*5)+s)
     (budget : budgets b (keep*(n*5)) s n q)
@@ -159,7 +155,7 @@ theorem sampled_security {a : Nat} [Listed V] (Y : Draw V h → Cell t m × Slot
   have res := audit (ws := pairs xs rs) (task := Prod.fst) (r := r) (e := e)
     (ids t m) (by rwa [length_ids]) (by rwa [length_ids]) security fail
     (fun z w => trace C feed X w ∘ out z) hard (fun large z =>
-      (transfer (b := b) (e := e) Y group tests pos coins tail retain feed pin
+      (transfer (b := b) (e := e) Y tests pos coins tail retain feed pin
         (by rwa [Nat.one_mul])).2 room budget (out z))
   apply joint_of_either (a := 2) (b := 1)
   rw [Nat.one_mul]

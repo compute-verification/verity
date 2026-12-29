@@ -11,7 +11,7 @@ open Verity Program InputComplexity Classical SPOT
 open EdgeProducts (X Draw Ports)
 open FullHash (raw parity_alone)
 
-abbrev tiles := 2^20
+abbrev tiles := 2^13
 abbrev side := 2^18
 abbrev terms := 256
 abbrev tags := 512
@@ -22,7 +22,7 @@ abbrev count := 128
 abbrev size := widthQ * count
 abbrev cap := cost tiles side terms tags
 abbrev errors := cells/rate
-abbrev retain := cells - (2*(89*64-1)*(side*side) + 256*errors)
+abbrev retain := cells - (2*4*(89*64-1)*(tags*side) + 256*errors)
 abbrev slack := cap - retain*(terms*5)
 abbrev V := Source tiles terms tags
 abbrev J := Cell tiles side
@@ -62,7 +62,7 @@ theorem security {C : CircuitDescription BitOp} {xs : List (Bits size)} {rs : Li
   have hard := parity_partial (b := ⟨cap,2*slack,cap,2*slack⟩) (w := widthQ) (r := count)
     (h := 64) data (by decide) (by decide)
   exact sampled_security (r := rate) (e := errors) (keep := retain) (s := slack)
-    (d := 89*64-1) (output (label grid) port) Prod.fst (tests (labels grid) port)
+    (d := 89*64-1) (output (label grid) port) (tests (labels grid) port)
     (by decide) coins (by decide) (by decide) (by decide) (by decide) (by decide)
     (Nat.le_trans fits (by decide))
     (.inr ⟨by decide,Nat.le_refl _,by decide,Nat.le_refl _⟩) hard feed pin out

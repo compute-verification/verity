@@ -69,7 +69,7 @@ theorem security {C : CircuitDescription BitOp} {xs : List (Bits size)} {rs : Li
   have hard := parity_partial (b := ⟨1,2,work,2*work⟩) (w := widthQ) (r := count)
     (h := 64) data (by decide) (by decide)
   exact sampled_security (r := 2^24) (e := errors) (keep := retain) (s := slack)
-    (d := 89*64-1) (T port) Prod.fst (independent port) (by decide) coins (by decide) (by decide) (by decide) (by decide)
+    (d := 89*64-1) (T port) (independent port) (by decide) coins (by decide) (by decide) (by decide) (by decide)
     (by decide) (Nat.le_trans fits (by decide))
     (.inl ⟨by decide,by decide,Nat.le_refl _,Nat.le_refl _⟩) hard feed pin out
 
@@ -92,7 +92,7 @@ theorem fewer_samples {C : CircuitDescription BitOp} {xs : List (Bits size)} {rs
   have hard := parity_partial (b := ⟨cap,2*rest,cap,2*rest⟩) (w := widthQ) (r := count)
     (h := 64) data (by decide) (by decide)
   exact sampled_security (r := 8192) (e := cells/8192) (keep := loose) (s := rest)
-    (d := 89*64-1) (T port) Prod.fst (independent port) (by decide) coins (by decide) (by decide) (by decide) (by decide)
+    (d := 89*64-1) (T port) (independent port) (by decide) coins (by decide) (by decide) (by decide) (by decide)
     (by decide) (Nat.le_trans fits (by decide))
     (.inr ⟨by decide,Nat.le_refl _,by decide,Nat.le_refl _⟩) hard feed pin out
 

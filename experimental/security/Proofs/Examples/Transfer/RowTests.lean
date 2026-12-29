@@ -1,4 +1,5 @@
 import security.Proofs.Examples.Transfer.Steer
+import security.Proofs.Examples.Transfer.RowLocality
 
 /-! Check the five matrix tests under the shared masks. For a test
     against a primary seed wire, choose the opposite label to keep
@@ -10,18 +11,11 @@ variable {t m n b h : Nat} {code : Code m b}
 
 private theorem against (port : Layout t m n h) (x : Bits h)
     (i : Cell t m) (a : Slot n) (v : Source t n b) (f : Bool → Bool) :
-    LocalTest Prod.fst [i.1,v.1] 6 (fun z => output code port (x,z) (i,a) ≠ f (z v)) := by
+    Forceable 6 (fun z => output code port (x,z) (i,a) ≠ f (z v)) := by
   rcases v with ⟨r,s,d,c,k⟩
   let v : Source t n b := (r,s,d,c,k)
   let sel : Bool → Bool := fun _ => !d
-  refine ⟨?_,(positions i a.1).map (project code sel (axisFor i i)),by simp [positions],?_,?_⟩
-  · intro z y eq
-    have same := inside (z := tape code port x z) (w := tape code port x y) i a
-      (fun t ht => inside_tile _ _ _ (fun u hu => eq _ (by simp [hu,ht])))
-    change value _ i a ≠ f (z v) → value _ i a ≠ f (y v)
-    rw [same,eq v (by simp [v])]
-    exact id
-  · simp [positions,project,bias,left,right]
+  refine ⟨(positions i a.1).map (project code sel (axisFor i i)),by simp [positions],?_⟩
   intro z
   obtain ⟨w,old,ne⟩ := force_value i a (f (z v)) (tape code port x z)
   obtain ⟨y,rest,same⟩ := steer (i := i) (j := i) (sel := sel)
@@ -35,8 +29,8 @@ private theorem against (port : Layout t m n h) (x : Bits h)
   exact ne
 
 theorem tests (inj : Function.Injective code) (port : Layout t m n h) (x : Bits h) :
-    Tests Prod.fst (fun z => output code port (x,z)) := by
-  constructor
+    Tests 4 (b*m) (fun z => output code port (x,z)) := by
+  refine ⟨locality code inj port x,?_,?_,?_,?_,against port x⟩
   · intro i j a b ne
     obtain ⟨sel,sep⟩ := choose_axis _ inj i j
     refine pull sep ?_ (different i j a b ne)
@@ -59,6 +53,5 @@ theorem tests (inj : Function.Injective code) (port : Layout t m n h) (x : Bits 
     intro z w same
     simp only [table,(values (a := a) same).1]
     exact id
-  · exact against port x
 
 end Verity.Transfer.LongDot.Shared

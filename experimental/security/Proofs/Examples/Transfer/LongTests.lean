@@ -41,15 +41,8 @@ private theorem within (z : Tape t m n) (i : Cell t m) (a b : Slot n) (ne : a �
   simpa using hp
 
 theorem different (i j : Cell t m) (a b : Slot n) (ne : (i,a) ≠ (j,b)) :
-    LocalTest Prod.fst [i.1,j.1] 6 (fun z => table z (i,a) ≠ table z (j,b)) := by
-  constructor
-  · intro z w h
-    change value z i a ≠ value z j b → value w i a ≠ value w j b
-    rw [inside (w := w) i a (fun v hv => h v (by simp [hv])),
-      inside (w := w) j b (fun v hv => h v (by simp [hv]))]
-    exact id
-  refine ⟨positions i a.1 ++ positions j b.1,by simp [positions],?_,?_⟩
-  · simp [positions,bias,left,right]
+    Forceable 6 (fun z => table z (i,a) ≠ table z (j,b)) := by
+  refine ⟨positions i a.1 ++ positions j b.1,by simp [positions],?_⟩
   intro z
   by_cases eq : i = j
   · subst j
@@ -59,28 +52,17 @@ theorem different (i j : Cell t m) (a b : Slot n) (ne : (i,a) ≠ (j,b)) :
   exact ⟨w,h,by change value w i a ≠ value w j b; simp [x,y]⟩
 
 theorem equal (i : Cell t m) (a b : Slot n) (ne : a ≠ b) :
-    LocalTest Prod.fst [i.1,i.1] 6 (fun z => table z (i,a) = table z (i,b)) := by
-  constructor
-  · intro z w h
-    simp only [table,inside (z := z) (w := w) i a (fun v hv => h v (by simp [hv])),
-      inside (z := z) (w := w) i b (fun v hv => h v (by simp [hv]))]
-    exact id
-  refine ⟨positions i a.1 ++ positions i b.1,by simp [positions],
-    by simp [positions,bias,left,right],?_⟩
+    Forceable 6 (fun z => table z (i,a) = table z (i,b)) := by
+  refine ⟨positions i a.1 ++ positions i b.1,by simp [positions],?_⟩
   intro z
   obtain ⟨w,h,e⟩ := within z i a b ne false
   exact ⟨w,h,by simpa only [table,Bool.xor_false] using e⟩
 
 theorem zeros (i j : Cell t m) (ne : i ≠ j) (a b : Slot n) :
-    LocalTest Prod.fst [i.1,j.1] 6
+    Forceable 6
       (fun z => table z (i,a) = false ∧ table z (j,b) = false) := by
-  constructor
-  · intro z w h
-    simp only [table,inside (z := z) (w := w) i a (fun v hv => h v (by simp [hv])),
-      inside (z := z) (w := w) j b (fun v hv => h v (by simp [hv]))]
-    exact id
   exact ⟨positions i a.1 ++ positions j b.1,by simp [positions],
-    by simp [positions,bias,left,right],joint i j ne a b false false⟩
+    joint i j ne a b false false⟩
 
 theorem force_value (i : Cell t m) (a : Slot n) (b : Bool) (z : Tape t m n) :
     ∃ w : Tape t m n, (∀ v, v ∉ positions i a.1 → z v = w v) ∧ table w (i,a) ≠ b := by
@@ -89,22 +71,12 @@ theorem force_value (i : Cell t m) (a : Slot n) (b : Bool) (z : Tape t m n) :
   exact ⟨_,rest z i a.1 x true (!p),by simp only [table]; rw [realize]; simp [hp]⟩
 
 theorem constant (i : Cell t m) (a : Slot n) (b : Bool) :
-    LocalTest Prod.fst [i.1] 6 (fun z => table z (i,a) ≠ b) := by
-  constructor
-  · intro z w h
-    simp only [table]
-    rw [inside (z := z) (w := w) i a (fun v hv => h v (by simp [hv]))]
-    exact id
-  refine ⟨positions i a.1,by simp [positions],by simp [positions,bias,left,right],force_value i a b⟩
+    Forceable 6 (fun z => table z (i,a) ≠ b) := by
+  refine ⟨positions i a.1,by simp [positions],force_value i a b⟩
 
 theorem single (i : Cell t m) (a : Slot n) (v : Coin t m n) (f : Bool → Bool) :
-    LocalTest Prod.fst [i.1,v.1] 6 (fun z => table z (i,a) ≠ f (z v)) := by
-  constructor
-  · intro z w h
-    simp only [table]
-    rw [inside (z := z) (w := w) i a (fun r hr => h r (by simp [hr])),h v (by simp)]
-    exact id
-  refine ⟨positions i a.1,by simp [positions],by simp [positions,bias,left,right],?_⟩
+    Forceable 6 (fun z => table z (i,a) ≠ f (z v)) := by
+  refine ⟨positions i a.1,by simp [positions],?_⟩
   intro z
   obtain ⟨x,hx⟩ := varying a.2
   by_cases eq : v = right i a.1

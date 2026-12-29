@@ -163,7 +163,7 @@ Multiply $t$ pairs of binary matrices of shapes $m\times n$ and $n\times m$. Mas
 
 $$M+2dm^2+256e\le tm^2.$$
 
-This forces $5nM$ gates. With $s$ further gates, the private answer on every draw costs at most $s+5n(2s+q)$ gates and twice as many incoming bits. The proof discards whole matrix instances when a test fails. Each exposed group can cost an entire dot product.
+This forces $5nM$ gates. With $s$ further gates, the private answer on every draw costs at most $s+5n(2s+q)$ gates and twice as many incoming bits. With independent grouping by matrix, each failure can discard two entire matrices. More generally, if each cell uses at most $u$ groups of coins and each group affects at most $\Delta$ cells, [the same proof](ProbedGroups.lean) replaces $2dm^2$ by $2ud\Delta$. Each exposed group can cost an entire dot product.
 
 [At $n=128$](../Examples/Transfer/LongExample.lean), $t=2^{31}$ and $m=2^{18}$, the lower bound reaches 99.9973% of the cap if the error tolerance $e=tm^2/2^{24}$ holds often enough. Recovering 128 private bits costs at most 3.42% of the cap. For 128 independent parities each on $tm^2$ inputs, checking $2^{30}$ random cells with replacement gives joint success at most $2^{-63}$. Both tasks fit individually. This is a finite separation at a very large scale.
 
@@ -175,7 +175,9 @@ Can the prover obtain the ordinary product within the very budget that excludes 
 2. **Why recovery is cheap.** Write $A'=A+L$ and $B'=B+R$ over $\mathbb F_2$. Then $AB=A'B'+LB'+AR$. Each correction reuses two rectangular products of $b$ vectors with $m$ opposite operands. [The proof](../Examples/Transfer/RowCorrect.lean) handles the bias and all product negations, including for odd $n$.
 3. **What is counted.** The [joint circuit](../Examples/Transfer/RowCost.lean) uses at most $t(16mn+8m+4m^2+5nm^2+20bmn+20m^2)$ NANDs for masking the operands, forming the extra bits, initializing cells, producing the checked values, computing four rectangular products and removing the masks respectively. The verifier supplies $4tb(n+1)$ random input bits. Report pins are fixed before sampling. There is no cost here for a commitment, transmission or the verifier's work.
 
-For $t=2^{20}, m=2^{18}, b=512, n=256$, the verifier uses fewer than one mask bit per 130,000 cells. The lower bound exceeds **95% of this entire cap** if at most $tm^2/2^{15}$ cells are wrong with probability above $2^{-64}$. Checking $2^{21}$ whole cells with replacement gives joint success at most $2^{-63}$ for 128 disjoint parities of $2tm^2$ uniform task bits each. The task fits alone. This uses the external input bound below. The very large batch size reflects the cost of discarding entire matrices.
+**How many matrices are needed?** [Each cell reads four vectors](../Examples/Transfer/RowLocality.lean). Each vector affects at most $bm$ cells, since the other label distinguishes rows sharing that vector. Thus the loss is $8dbm$ cells. At $m=2^{18}, b=512$ this reduces the sufficient batch size by a factor of 128 at the same fractional loss.
+
+For $t=2^{13}, m=2^{18}, b=512, n=256$, the verifier uses fewer than one mask bit per 130,000 cells. The lower bound exceeds **95% of this entire cap** if at most $tm^2/2^{15}$ cells are wrong with probability above $2^{-64}$. Checking $2^{21}$ whole cells with replacement gives joint success at most $2^{-63}$ for 128 disjoint parities of $2tm^2$ uniform task bits each. The task fits alone. This uses the external input bound below. This still needs a large batch, and each sampled cell reveals $5n$ bits.
 
 ### When external inputs suffice
 

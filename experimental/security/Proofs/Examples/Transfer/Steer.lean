@@ -72,23 +72,13 @@ theorem steer
     · exact (show ∀ a b c d v : Bool, ((a ^^ b) ^^ ((c ^^ (((a ^^ b) ^^ (c ^^ d)) ^^ v)) ^^ d)) = v by decide) _ _ _ _ _
     · exact (show ∀ a b c d v : Bool, ((a ^^ b) ^^ (c ^^ (d ^^ (((a ^^ b) ^^ (c ^^ d)) ^^ v)))) = v by decide) _ _ _ _ _
 
-theorem inside_tile (z y : Seed t n b) (v : Coin t m n)
-    (same : ∀ a, a.1 = v.1 → z a = y a) :
-    tape code port x z v = tape code port x y v := by
-  rcases v with ⟨r,⟨s,a,k⟩|c⟩ <;> simp [tape,applyMask,expand,startBit,line,same]
-
-theorem pull {P : Tape t m n → Prop} {groups : List (Fin t)}
+theorem pull {P : Tape t m n → Prop}
     (sep : ∀ s, code (axis i s) (sel s) = code (axis j s) (sel s) → axis i s = axis j s)
     (locality : ∀ z w : Tape t m n, (∀ v, visible i j v → z v = w v) → P z → P w)
-    (test : LocalTest Prod.fst groups 6 P) :
-    LocalTest Prod.fst groups 6 (fun z => P (tape code port x z)) := by
-  obtain ⟨depends,l,len,sub,witness⟩ := test
-  refine ⟨?_,l.map (project code sel (axisFor i j)),by simpa using len,?_,?_⟩
-  · intro z y same
-    exact depends _ _ (fun v hv => inside_tile _ _ _ (fun a ha => same a (by rwa [ha])))
-  · intro a ha
-    obtain ⟨v,hv,rfl⟩ := List.mem_map.mp ha
-    exact sub _ hv
+    (test : Forceable 6 P) :
+    Forceable 6 (fun z => P (tape code port x z)) := by
+  obtain ⟨l,len,witness⟩ := test
+  refine ⟨l.map (project code sel (axisFor i j)),by simpa using len,?_⟩
   intro z
   obtain ⟨w,unchanged,ok⟩ := witness (tape code port x z)
   obtain ⟨y,rest,agree⟩ := steer sep z w l unchanged
