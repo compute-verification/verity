@@ -6,83 +6,90 @@ A declaration specifies functions $T$. A successful check gives evidence about v
 
 [Definitions](../../Definitions/Transfer.lean) · [Import the proofs](All.lean) · [Worked constructions](../Examples/Transfer/) · [Security goals](../../README.md#properties-and-transfer-theorems)
 
+## What limited reuse measures
+
+**The exact loss can be computed from the declared problem alone.** Assume a nonempty set of input wires $X$ and a vector $T$ computable from them. Compare two minima over the full input domain.
+
+1. $g$ is the fewest NANDs needed to compute $T$ from $X$.
+2. $k$ is the fewest extra bits needed to supply $T$ from $X$ using **zero gates**. The wiring is fixed. Each bit may be an arbitrary function of the draw. Thus $k$ counts distinct output functions absent from the input wires. Repetition costs nothing. A complement counts separately unless already available.
+
+[Lean proves `limited_iff`](Reuse.lean). The smallest $h$ satisfying `LimitedReuse` is
+
+$$
+h=g-k.
+$$
+
+Here is what $h$ buys. Take **any** actual circuit of $G$ gates supplying $T$ on a family $E$. We can compute $T$ from $X$ on $E$, then reproduce the entire actual trace from $(X,T)$ on $E$, with at most $G+h$ gates between the two circuits. The same $h$ works for **every** family $E$, even though we measured the gap only once. Neither circuit receives an indicator of $E$.
+
+**Why equality holds.**
+
+- **Lower bound.** Apply the split to an optimal $g$-gate circuit on the full domain. Its first part already needs $g$ gates. The second therefore recovers that circuit's trace in at most $h$ gates given $T$. Supply $T$ using $k$ extra bits. [For a complete evaluated trace](../Complexity/Trace.lean), one extra bit can save at most one gate. Hence $g\le h+k$.
+- **Upper bound.** In the same optimal circuit, at least $k$ distinct gates supply outputs. Remove them. Given $T$, the remaining $g-k$ gates suffice for this reference trace. Now take the arbitrary actual circuit on $E$ and let $j$ count its different computed gates supplying $T$. Provide their values as $j$ extra bits. The trace result again shows that $T$ can be computed in at most $j+g-k$ gates on $E$. Removing the $j$ gates from the actual circuit leaves at most $G-j$ for recovery. Add the two bounds.
+
+**Consequence.** If every circuit solving the declared problem on a sufficiently large family needs $L$ gates, at least $L-h$ different computed gates must directly supply the answers there. [`LimitedReuse.sources`](Reuse.lean) proves this implication. This explains why hardness plus limited reuse and direct source counting lead to the same subtraction rule. Direct counting on the relevant families can give a tighter bound.
+
+**Which intermediate values should we check?** [`completion_iff`](Completion.lean) gives another exact interpretation. At any gate budget sufficient for $T$, the least $h$ is also the **fewest additional Boolean coordinates needed to make the loss zero** at that same budget.
+
+- In an optimal circuit, expose the computed gates that do not already supply a checked coordinate. There are at most $g-k$ of them. The enlarged vector includes the full trace.
+- Conversely, omitting any $r$ coordinates can increase the loss by at most $r$. Supply them as $r$ extra bits when applying the cost comparison. Thus fewer than $h$ extra coordinates cannot suffice.
+- [Check any first $r$ coordinates of a shortest completion](Completion.lean), for $0\le r\le h$. The loss becomes **exactly $h-r$**. Checking the remaining $h-r$ can bring it to zero. Any faster reduction would contradict minimality.
+- For one AND of two independent bits, $g=2,k=1$. Check its negated intermediate as well and $g=k=2$.
+
+This counts coordinates whose values are established, even if one message checks many of them. It gives no efficient procedure for finding an optimal circuit. And a zero loss still lets the prover use the checked values elsewhere. The split bounds the work needed to reproduce the rest **given those values**.
+
+## What changes joint success?
+
+**A prover can spend its entire budget on checked work and still get a useful second result.** The choice of checked function matters, even when we keep the operands, challenge distribution, gate budget and private task unchanged.
+
+| What changes? | What Lean proves in the NAND model |
+| --- | --- |
+| [Implication versus AND](#same-inputs-and-budget-different-functions) | With $2m$ gates, one implementation of the implications passes and identifies a hidden zero in an $m$-bit input via a pair of output bits per position with probability $1/4$. For AND, **every** fixed circuit has joint probability at most $243/m$. |
+| [Which inputs the verifier supplies](#same-circuit-different-input-distributions) | For the same chains, tests on inputs differing in one pivotal bit force over 99% of the gates. Uniform inputs allow a circuit using less than a third of the budget to answer every chain and compute the private parities. |
+| [Adding work on exactly the same matrix operands](#when-both-tasks-use-exactly-the-same-input) | For a masked binary product, 15% extra gates give joint probability at most $2^{-63}$ of passing and obtaining every unmasked scalar NAND. With 20% extra, a circuit does both perfectly. |
+| [When the checked values are fixed](#what-if-the-inspection-is-known-when-wiring-the-circuit) | Keep the same parity queries. If the prover may choose wiring after seeing the inspection and owes only the queried answers, both tasks fit in 20% of the original budget. |
+
+The private tasks here are specified mathematical tests. The matrix example includes recovering the ordinary matrix product in the honest budget. **No example establishes a bound for training, a deployed matrix proof or a physical GPU.**
+
 ## Which proofs compose?
 
-Read each arrow into a theorem as a required input. The alternatives for reproducing the private answer have different costs and apply on different sets of inputs.
+Fix the prover before drawing $w$, which contains the private task input $x$ and the challenges that change the work. Write $X(w)$ for the available inputs, $T(w)$ for the declared values, $G$ for the actual NAND count and $q$ for the number of private outputs. Allow arbitrary sharing between the checked and private computations.
+
+**Step 1. Establish agreement.** On a family $E$ of draws, the same actual wire must supply a given coordinate of $T$ throughout $E$. Different coordinates may use the same wire. Extra randomness visible to the prover must have the same distribution for each $w$ in [this formulation](../../Definitions/Transfer.lean). Fix it first and average afterward. [Dynamic programs](Dataflow.lean) can require a separate argument for each wiring.
+
+**Step 2. Transfer a property of the declaration.** Each row below assumes the relevant agreement. Follow one path. The input to a path may require several hypotheses together.
 
 ```mermaid
-flowchart TD
-  subgraph C["Correctness"]
-    M["Agreement on fixed wires"]
-    R["Fixed report often has few errors"]
-  end
-  subgraph H["Computational hardness"]
-    S["Distinct computed sources"]
-    G["Gate lower bound"]
-    D["Local tests of declared functions"]
-    I3["Distinct challenge positions needed"]
-    S --> G
-  end
-  subgraph I["Informational simplicity"]
-    X["Inputs alone"]
-    T["Inputs and checked values"]
-    T --> X
-  end
-  I3 --> D3["Count the inputs reaching both outputs"]
-  R3["Compatible responses on inspected positions"] --> D3
-  D3 --> A
-  D3 --> Y
-  M --> A["Lower bound on actual gate count"]
-  G --> A
-  Gx["Gate lower bound at each task input"] --> P0["One shared bound for all groups of actual gates"]
-  R --> P0
-  P0 --> A2["Count actual gates that become constant"]
-  P0 --> P1["Bound actual sources predictable on successful challenges"]
-  P1 --> J2
-  P2["Private output needs many computed sources"] --> J2
-  A2 --> A3["Identify the gates receiving a zero task bit"]
-  A3 --> A4["Cover inputs with several comparisons"]
-  A4 --> J
-  A2 --> A5["Count exposed task bits"]
-  D2["Task input distribution"] --> A5
-  A5 --> E
-  M --> B["Remove checked sources"]
-  S --> B
-  M --> L["Split joint computation"]
-  G --> L
-  U["Limited reuse"] --> L
-  B --> C1["Recover actual trace given checked values"]
-  L --> C1
-  C1 --> P["Recover actual trace on agreement"]
-  C1 --> J2["Bound joint success directly"]
-  C2["Private task hard given checked values"] --> J2
-  T --> P
-  P --> Y["Recover private answer on agreement"]
-  M --> F["Restrict actual wiring"]
-  D --> F
-  D --> V["Count functions up to negation at one task input"]
-  R --> V
-  V --> E["Bound external inputs to the whole circuit"]
-  E --> Y
-  R --> W["Find reliable local tests"]
-  D --> W
-  W --> F
-  F --> O["Recover private answer on all inputs"]
-  X --> O
-  O --> Y
-  Y --> J["Bound joint success"]
-  N["Number of distinct inputs needed"] --> Q["Private task bound at the resulting budget"]
-  I2["Number of output tuples per block"] --> Q
-  Q --> J
-  Q --> C2
-  T --> C2
+flowchart LR
+  G["Gate hardness and limited reuse"] --> S["Many distinct computed sources"]
+  S --> C["Recover actual trace given checked values"]
+  D["Tests on pairs of declared values"] --> F["Restrict edges between actual gates"]
+  F --> O["Recover private wires on every draw"]
+  V["Many varying functions or many essential inputs"] --> E["Limit task inputs reaching actual outputs"]
+  H["Gate hardness at each task input"] --> M["Limit actual gates predictable across challenges"]
 ```
 
-For the bottom arrow also bound acceptance outside the agreement event. The [sampling argument](#when-the-incorrect-positions-change) uses the all-inputs conclusion directly.
+- [Checking every value](#what-does-hashing-every-value-buy) gives limited reuse with zero loss. [Checking fewer](#what-if-we-check-fewer-products) can change the conclusion. [Sampling](#when-the-incorrect-positions-change) can still give the required tests even if the wrong positions change on each draw.
+- [Essential inputs](#can-final-answers-alone-force-nearly-all-the-work) and [functions up to negation](#when-external-inputs-suffice) provide two ways to limit task inputs. [Ordinary gate hardness](#can-ordinary-gate-hardness-suffice) can also do so with a hypothesis on the task input distribution.
+- A bound on predictable gates [applies to many disjoint groups at once](#when-both-tasks-use-exactly-the-same-input). This can suffice for a task with many required outputs, even when input counting cannot distinguish the two tasks.
 
-Fix a prover circuit before varying the draw $w$, which contains the private task input and the challenges that change the work. Write $X$ for the input bits available to the circuit, $G$ for its NAND count, and $q$ for the number of private wires we want to reproduce. The private answer can be *any* fixed selection of $q$ actual wires. The circuit may share work arbitrarily.
+**Step 3. Apply a task bound.** These are alternative security arguments. Count the probability of accepting outside the required agreement separately.
 
-For an event $E$ of probability above $\alpha$, one wire must supply each checked coordinate **throughout** $E$. Different coordinates may use the same wire. When an additional independent tape is visible, fix its value first and average afterward. [Dynamic execution](Dataflow.lean) can require a separate bound for each wiring, even if the output shape stays fixed.
+```mermaid
+flowchart LR
+  C["Trace recovery plus cheap inputs and checked values"] --> Y["Cheap private answer on agreement"]
+  D["Recovery on all draws plus cheap inputs"] --> Y
+  E["Few task inputs in a block that fits"] --> Y
+  Y --> A["Apply task hardness at that budget"]
+  T["Trace recovery given checked values"] --> B["Apply task hardness with those values supplied"]
+  P["Few predictable gates"] --> F["Show the task needs more such gates"]
+  A --> J["Bound joint success"]
+  B --> J
+  F --> J
+```
+
+For the first route, let the probability of accepting outside $E$ be at most $\varepsilon$. Suppose the transfer applies when $\Pr[E]>\alpha$ and the comparison can solve the task with probability at most $\delta$. On a smaller family, joint success inside it is already at most $\alpha$. On a larger family, the comparison reproduces the private answer there, giving at most $\delta$. Thus [joint success](Bound.lean) is at most $\varepsilon+\max(\alpha,\delta)$.
+
+The [conditional route](#what-if-we-supply-all-the-checked-values) can avoid reproducing $T$. The [output argument](FixedOutputs.lean) needs its own gate count. Neither requires low communication of the prover's physical wiring.
 
 ## What kind of transfer is available?
 

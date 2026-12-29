@@ -11,6 +11,7 @@ import security.Proofs.Transfer.Survivors
 import security.Proofs.Transfer.Inspections
 import security.Proofs.Transfer.ShortMasks
 import security.Proofs.Transfer.Sources
+import security.Proofs.Transfer.Completion
 import security.Proofs.Transfer.Imports
 import security.Proofs.Transfer.TwoBits
 import security.Proofs.Transfer.Checkpoints
@@ -47,6 +48,13 @@ linking it to the prover to establish a property of the actual computation.
 
 * `Matches.project` identifies actual wires using a declared equation.
 * `ComputationalHardness.actual` lower bounds the prover's gate count.
+* `limited_iff` measures the exact loss on the declaration alone.
+  Compare gate cost to the minimum bits supplied at zero gates over
+  the full domain. `LimitedReuse.sources` turns gate hardness L and
+  this gap h into a source bound L−h.
+* `completion_iff` also identifies h with the smallest number of
+  additional outputs needed for zero loss at the same gate budget.
+  `LimitedReuse.prefix_bound` describes every intermediate choice.
 * `SourceBound.residual` and `LimitedReuse.residual` bound the cost of
   recovering the actual trace given the checked values. Combine either
   with `InformationalSimplicity.recover`, then select any private readout.
