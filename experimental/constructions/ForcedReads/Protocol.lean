@@ -154,7 +154,7 @@ abbrev widthAt (wd : List Nat) (i : Nat) : Nat := wd.getD i 0
 
 /-- The honest prover's private input: the data and salt of each write and the block of each read, by
     their order among the writes and among the reads. -/
-structure Plan where
+structure Witness where
   data : Nat → Nat
   salt : Nat → Nat
   index : Nat → Nat
@@ -168,7 +168,7 @@ structure Held where
 
 /-- **The honest prover**: its next message after the messages so far, none when it is not its turn. It
     holds E = Encode(σ, B) for every block; `encode` below is that string. -/
-def honestReply (S : Scheme) (plan : Plan) : List Event → List (List Nat) → Held → Option (List Nat)
+def honestReply (S : Scheme) (plan : Witness) : List Event → List (List Nat) → Held → Option (List Nat)
   | .write _ :: _, [], h => some [S.commit (plan.data h.writes) (plan.salt h.writes)]
   | .write j :: es, _ :: [σ] :: ms, h => honestReply S plan es ms
       {h with blocks := (j,plan.data h.writes,plan.salt h.writes,σ) :: h.blocks, writes := h.writes + 1}
@@ -189,7 +189,7 @@ def honestReply (S : Scheme) (plan : Plan) : List Event → List (List Nat) → 
 /-- The private inputs: the verifier's coins and the honest prover's plan. -/
 inductive Ask : Inputs where
   | coin (v : Party) (width : Nat) : Ask v Message
-  | plan (p : Party) : Ask p Plan
+  | plan (p : Party) : Ask p Witness
 
 /-- A message of the prover: the honest one. An arbitrary prover replaces it. -/
 def proverTurn (S : Scheme) (events : List Event) (p : Party) (n : Nat) : Action Ask n :=
@@ -227,7 +227,7 @@ def acceptsPasses (S : Scheme) : List (List Event) → List (List Nat) → View 
 
 /-- **The honest prover over passes**: as `honestReply`, with a pass's close (`none`) between the passes'
     events; after a close it keeps its blocks and starts the reads anew. -/
-def honestPassesReply (S : Scheme) (plan : Plan) : List (Option Event) → List (List Nat) → Held → Option (List Nat)
+def honestPassesReply (S : Scheme) (plan : Witness) : List (Option Event) → List (List Nat) → Held → Option (List Nat)
   | some (.write _) :: _, [], h => some [S.commit (plan.data h.writes) (plan.salt h.writes)]
   | some (.write j) :: es, _ :: [σ] :: ms, h => honestPassesReply S plan es ms
       {h with blocks := (j,plan.data h.writes,plan.salt h.writes,σ) :: h.blocks, writes := h.writes + 1}

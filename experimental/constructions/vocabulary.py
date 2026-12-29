@@ -77,6 +77,8 @@ GLOSSARY = [
     Row("the opened rows and leaf of a tile, as a type", "TileOpening", code=r"\bstructure Opening\b", trees=(LIBRARIES,)),
     Row("a record or a type that is not numbers on the wire", "a name for its role, not Words",
         code=r"\bstructure Words\b|^ +Words : Type\b", trees=(LIBRARIES,)),
+    Row("what the honest prover holds, as a type", "Witness", code=r"\bstructure (?:Work|Holder|Plan)\b", trees=(LIBRARIES,),
+        since=since(f"{LIBRARIES}/PoUB")),
     Row("the outcomes, messages or challenges of a run", "set, sequence, distribution",
         prose=r"\blists? of (?:challenges|messages|blocks|stages|provers|runs)\b"),
 ]

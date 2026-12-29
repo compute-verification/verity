@@ -179,7 +179,7 @@ def over (S : Scheme) (d c1 ticket c2 openings : Message) : Nat :=
 /-- The honest prover's private input: the rows of each fixed operand, the rows of each call's
     activation matrix with the call's operand and shape, and a blind for each tile's leaf. Every row
     carries its own blind among its words. -/
-structure Work where
+structure Witness where
   operands : List (List (List Nat))
   calls : List (Nat × List Nat × List (List Nat))
   blind : Nat → List Nat
@@ -187,48 +187,48 @@ structure Work where
 /-- The rows at the given positions. -/
 def rowsAt (m : List (List Nat)) (is : List Nat) : List (List Nat) := is.map fun i => m[i]?.getD []
 
-namespace Work
+namespace Witness
 
 /-- The ticket's calls, and each tile with its call's rows of A and of B. -/
-def laid (S : Scheme) (w : Work) : List (Call × Tile × List (List Nat) × List (List Nat)) :=
+def laid (S : Scheme) (w : Witness) : List (Call × Tile × List (List Nat) × List (List Nat)) :=
   w.calls.flatMap fun (operand, shape, a) =>
     (S.layout shape).map fun g => (⟨operand, S.commit a, shape⟩, g, a, w.operands[operand]?.getD [])
 
 /-- Each tile's leaf: the digest of its words and the blind. -/
-def leaves (S : Scheme) (w : Work) (salt : Nat) : List (List Nat) :=
+def leaves (S : Scheme) (w : Witness) (salt : Nat) : List (List Nat) :=
   (laid S w).mapIdx fun u (c, g, a, b) =>
     (((S.product salt (S.commit b) c.shape g (rowsAt a g.rows) (rowsAt b g.cols)).map S.digest).getD 0) :: w.blind u
 
 /-- **The honest ticket**: the commitment to every tile's leaf, and the calls. -/
-def ticket (S : Scheme) (w : Work) (salt : Nat) : Ticket :=
+def ticket (S : Scheme) (w : Witness) (salt : Nat) : Ticket :=
   ⟨S.commit (leaves S w salt), w.calls.map fun (operand, shape, a) => ⟨operand, S.commit a, shape⟩⟩
 
 /-- **The honest opening** of tile u. -/
-def opening (S : Scheme) (w : Work) (salt : Nat) (u : Nat) : Option TileOpening :=
+def opening (S : Scheme) (w : Witness) (salt : Nat) (u : Nat) : Option TileOpening :=
   (laid S w)[u]?.map fun (_, g, a, b) =>
     ⟨g.rows.map fun i => (a[i]?.getD [], S.path a i), g.cols.map fun j => (b[j]?.getD [], S.path b j),
       w.blind u, S.path (leaves S w salt) u⟩
 
 /-- The declaration: the roots of the fixed operands. -/
-def declaration (S : Scheme) (w : Work) : Message := enc S.width (w.operands.map S.commit)
+def declaration (S : Scheme) (w : Witness) : Message := enc S.width (w.operands.map S.commit)
 
 /-- The honest prover's ticket after the first challenge. It holds the declaration it made. -/
-def form (S : Scheme) (w : Work) (c1 : Message) : Option Message :=
+def form (S : Scheme) (w : Witness) (c1 : Message) : Option Message :=
   some (enc S.width (ticket S w (S.salt (unword c1) (w.operands.map S.commit))).words)
 
 /-- The honest prover's openings after the sample. -/
-def openings (S : Scheme) (w : Work) (c1 c2 : Message) : Option Message :=
+def openings (S : Scheme) (w : Witness) (c1 c2 : Message) : Option Message :=
   let salt := S.salt (unword c1) (w.operands.map S.commit)
   ((picks S (ticket S w salt) (unword c2)).mapM fun u => (opening S w salt u).map TileOpening.words).map fun os =>
     enc S.width (unframes os)
 
-end Work
+end Witness
 
 /-- The private inputs: the verifier's two challenges and the honest prover's work. -/
 inductive Ask : Inputs where
   | salt (v : Party) : Ask v Message
   | sample (v : Party) : Ask v Message
-  | work (p : Party) : Ask p Work
+  | work (p : Party) : Ask p Witness
 
 /-- The verifier's test on the five messages in order. -/
 def test (S : Scheme) : List Message → Bool
@@ -239,7 +239,7 @@ def test (S : Scheme) : List Message → Bool
     sample's challenge, the openings, the check. The challenges are `saltBits` and `sampleBits` wide.
     The prover's two messages are the honest ones here; an arbitrary prover replaces them. -/
 def graph (S : Scheme) (p v : Party) (saltBits sampleBits : Nat) : Graph Ask 1 :=
-  Rounds.pouw p v (.work p) (.salt v, saltBits) (.sample v, sampleBits) (Work.form S) (Work.openings S)
+  Rounds.pouw p v (.work p) (.salt v, saltBits) (.sample v, sampleBits) (Witness.form S) (Witness.openings S)
     (test S)
 
 end Constructions.PearlPlus

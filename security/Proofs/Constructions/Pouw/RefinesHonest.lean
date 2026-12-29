@@ -53,7 +53,7 @@ theorem deployed_honestRunAccepted (commit : List (List ℕ) → ℕ) (path : Li
 /-- **No work is servable at the deployed scheme**, whatever its `commit` and `path`: the deployed opening check
 refuses the empty domain, under which `Servable.opens` asks every commitment to open. -/
 theorem deployed_unservable (commit : List (List ℕ) → ℕ) (path : List (List ℕ) → ℕ → List ℕ)
-    (w : _root_.Constructions.PearlPlus.Work) (c1 : Rounds.Message) :
+    (w : _root_.Constructions.PearlPlus.Witness) (c1 : Rounds.Message) :
     ¬ Servable { deployed width t with commit := commit, path := path } w c1 := fun sv => by
   have h := sv.opens [] [[]] 0 [] rfl
   change opensWord [] (commit [[]]) 0 [] (path [[]] 0) = true at h

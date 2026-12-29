@@ -22,12 +22,12 @@ theorem owner_lt : ∀ (ws : List Nat) (n : Nat), n < ws.sum → owner ws n < ws
     · have := owner_lt ws (n - w) (by omega)
       omega
 
-variable {S : Scheme} {w : Work}
+variable {S : Scheme} {w : Witness}
 
 /-- The honest ticket lays out the work's tiles, each with its call. -/
 theorem tiles_ticket (salt : Nat) :
     tiles S (w.ticket S salt) = (w.laid S).map fun x => (x.1, x.2.1) := by
-  simp only [tiles, Work.ticket, Work.laid, List.flatMap_map, List.map_flatMap, List.map_map]
+  simp only [tiles, Witness.ticket, Witness.laid, List.flatMap_map, List.map_flatMap, List.map_map]
   rfl
 
 theorem mem_laid {c : Call} {g : Tile} {a b : List (List Nat)} (h : (c, g, a, b) ∈ w.laid S) :
@@ -59,7 +59,7 @@ theorem honest_equation {c1 : Message} (sv : Servable S w c1) {u : Nat} (lt : u 
   obtain ⟨rowsIn, colsIn⟩ := sv.inRange _ g _ _ mem
   obtain ⟨call, mcall, rfl, rfl, rfl⟩ := mem_laid mem
   have hop : call.1 < w.operands.length := sv.declared call mcall
-  refine ⟨_, S.within call.2.1 g words, by simp [Work.opening, hu]; rfl, ⟨call.1, S.commit call.2.2, call.2.1⟩, g,
+  refine ⟨_, S.within call.2.1 g words, by simp [Witness.opening, hu]; rfl, ⟨call.1, S.commit call.2.2, call.2.1⟩, g,
     S.commit (w.operands[call.1]?.getD []), words, ?_, ?_, ?_, ?_, ?_, ?_, hrule, rfl⟩
   · rw [tiles_ticket, List.getElem?_map, hu]; rfl
   · simp [List.getElem?_eq_getElem hop]
@@ -67,7 +67,7 @@ theorem honest_equation {c1 : Message} (sv : Servable S w c1) {u : Nat} (lt : u 
   · exact opensAll_rows sv.opens _ _ g.cols colsIn
   · simpa [rowsAt, List.map_map, Function.comp_def] using hp
   · refine sv.opens _ _ _ _ ?_
-    rw [Work.leaves, List.getElem?_mapIdx, hu]
+    rw [Witness.leaves, List.getElem?_mapIdx, hu]
     simp [hp]
 
 private theorem mem_zip_map {α β : Type} (g : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map g) →
@@ -101,18 +101,18 @@ theorem honestRunAccepted (below : SampleBelow S) (saltBits sampleBits : Nat) :
       simp [ho]
   have hopen : w.openings S c1 c2 = some (enc S.width (unframes (((picks S (w.ticket S salt) (unword c2)).map
       fun u => (w.opening S salt u).getD blank).map TileOpening.words))) := by
-    simp only [Work.openings, hsalt]
+    simp only [Witness.openings, hsalt]
     rw [mapM_eq_some.mpr ((List.map_congr_left fun u mu => by rw [hg u mu]; rfl).trans List.map_map.symm :
       _ = List.map some (List.map (fun u => ((w.opening S salt u).getD blank).words) _))]
     simp [List.map_map, Function.comp_def]
   rw [verdict_eq]
   simp only [h1, h2, ↓reduceIte]
   show (w.form S c1).bind _ = _
-  rw [show w.form S c1 = some (enc S.width (w.ticket S salt).words) by simp [Work.form, hsalt], Option.bind_some]
+  rw [show w.form S c1 = some (enc S.width (w.ticket S salt).words) by simp [Witness.form, hsalt], Option.bind_some]
   show (w.openings S c1 c2).bind _ = _
   rw [hopen, Option.bind_some]
   show some [(checks S _ _ _ _ _).isSome] = some [true]
-  have ht := sv.ticket _ (show w.form S c1 = some (enc S.width (w.ticket S salt).words) by simp [Work.form, hsalt])
+  have ht := sv.ticket _ (show w.form S c1 = some (enc S.width (w.ticket S salt).words) by simp [Witness.form, hsalt])
   rw [hsalt] at ht
   rw [sv.declaration, ht, sv.openings c2 _ _ hopen rfl]
   have hold : ∀ x ∈ (picks S (w.ticket S salt) (unword c2)).zip

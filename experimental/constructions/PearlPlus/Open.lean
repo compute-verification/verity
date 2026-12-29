@@ -78,7 +78,7 @@ theorem Toy.saltCollides : SaltCollides Toy.scheme Common.Toy.mix Toy.saltPair :
 /-- What an honest prover's work must satisfy to be served: its messages survive the wire, its operands
     are declared, the commitment opens what it commits, every tile's product is defined and keeps the
     rules, and the ticket has tickets. -/
-structure Servable (S : Scheme) (w : Work) (c1 : Message) : Prop where
+structure Servable (S : Scheme) (w : Witness) (c1 : Message) : Prop where
   declaration : dec S.width (w.declaration S) = w.operands.map S.commit
   ticket : ∀ m, w.form S c1 = some m →
     dec S.width m = (w.ticket S (S.salt (unword c1) (w.operands.map S.commit))).words
@@ -94,7 +94,7 @@ structure Servable (S : Scheme) (w : Work) (c1 : Message) : Prop where
 /-- **An honest run is accepted**, for every servable work and both challenges at their widths. Proved
     where the sample draws below the total (`honestRunAccepted`). -/
 def HonestRunAccepted (S : Scheme) (saltBits sampleBits : Nat) : Prop :=
-  ∀ (w : Work) (c1 c2 : Message), c1.length = saltBits → c2.length = sampleBits → Servable S w c1 →
+  ∀ (w : Witness) (c1 c2 : Message), c1.length = saltBits → c2.length = sampleBits → Servable S w c1 →
     verdict S saltBits sampleBits (honest S w) (w.declaration S) c1 c2 = some [true]
 
 end Constructions.PearlPlus
