@@ -41,119 +41,134 @@ def Satisfies (S : Statement) (z : Table S) : Prop :=
 /-- A Merkle root: a SHA-512 digest. -/
 abbrev Root := Bits 512
 
-variable (F : Type)
+/-- The numbers a phase sends, over the coins E: E itself in the clear, affine forms in the pads when masked. -/
+class Sent (E A : Type) extends Add A, HAdd A E A, HMul A E A where
+  zero : A
 
-/-- An equality between two values the verifier leaves to the inner proof. Flock leaves none. -/
-abbrev Equation := F × F
+instance {E : Type} [Add E] [Mul E] [OfNat E 0] : Sent E E := { add := (· + ·), hAdd := (· + ·), hMul := (· * ·), zero := 0 }
 
-/-- A check that can refuse, and records the equations it leaves to the inner proof. -/
-abbrev Check := StateT (List (Equation F)) Option
+/-- Two numbers that must be equal. -/
+abbrev Equation (A : Type) := A × A
+
+def Hold {A : Type} (es : List (Equation A)) : Prop := ∀ e ∈ es, e.1 = e.2
+
+variable (E A : Type)
 
 /-- A claim on the table: its extension, with weights `skip` on the six low address bits and multilinear in
     the others, is `value` at `point`. -/
 structure Claim (S : Statement) where
-  value : F
-  skip : Fin 64 → F
-  point : Fin (S.m - 6) → F
+  value : A
+  skip : Fin 64 → E
+  point : Fin (S.m - 6) → E
 
-/-- What zerocheck leaves for lincheck: A·z and B·z have the values a and b at one point. -/
-structure Images (S : Statement) where
-  skip : Fin 64 → F
-  point : Fin (S.m - 6) → F
-  a : F
-  b : F
+/-- What zerocheck leaves: A·z and B·z are a and b at (z, ρ); z is c at (z, outer). -/
+structure Evaluations (S : Statement) where
+  z : E
+  ρ : Fin (S.m - 6) → E
+  outer : Fin (S.m - 6) → E
+  a : A
+  b : A
+  c : A
 
 /-- What the ring switch leaves for the opening: Σ_y f(y)·basis(y) = total, f the packed table. -/
 structure Batched (S : Statement) where
-  total : F
-  basis : Fin (2^(S.m - 7)) → F
+  total : A
+  basis : Fin (2^(S.m - 7)) → E
 
 /-- A sumcheck round's quadratic, at one and at infinity; its value at zero follows from the claim. -/
 structure Quadratic where
-  one : F
-  infinity : F
+  one : A
+  infinity : A
 
-structure ZerocheckMessages (S : Statement) where
-  rowAB : Fin 64 → F
-  rowC : Fin 64 → F
-  rounds : Fin (S.m - 6) → Quadratic F
-  a : F
-  b : F
+structure ZerocheckResponse (S : Statement) where
+  rowAB : Fin 64 → A
+  rowC : Fin 64 → A
+  rounds : Fin (S.m - 6) → Quadratic A
+  a : A
+  b : A
 
 structure ZerocheckCoins (S : Statement) where
-  outer : Fin (S.m - 13) → F
-  skip : F
-  rounds : Fin (S.m - 6) → F
+  outer : Fin (S.m - 13) → E
+  z : E
+  ρ : Fin (S.m - 6) → E
 
-structure LincheckMessages (S : Statement) where
-  rounds : Fin (S.kLog - 6) → Quadratic F
-  row : Fin 64 → F
+structure LincheckResponse (S : Statement) where
+  rounds : Fin (S.kLog - 6) → Quadratic A
+  row : Fin 64 → A
 
 structure LincheckCoins (S : Statement) where
-  α : F
-  β : F
-  rounds : Fin (S.kLog - 6) → F
-  last : F
+  α : E
+  β : E
+  rounds : Fin (S.kLog - 6) → E
+  last : E
 
-structure RingSwitchMessages (S : Statement) where
-  slices : Fin S.claims → Fin 128 → F
+structure RingSwitchResponse (S : Statement) where
+  slices : Fin S.claims → Fin 128 → A
 
 structure RingSwitchCoins (S : Statement) where
-  points : Fin S.claims → Fin 7 → F
-  batch : Fin S.claims → F
+  points : Fin S.claims → Fin 7 → E
+  batch : Fin S.claims → E
 
 /-- One level of the opening: its folding rounds, the folded table's root, its out-of-domain values. -/
 structure Fold where
-  rounds : List (Quadratic F)
+  rounds : List (Quadratic A)
   root : Root
-  samples : List F
+  samples : List A
 
-structure OpeningMessages where
-  folds : List (Fold F)
-  word : List F
+structure OpeningResponse where
+  folds : List (Fold A)
+  word : List A
 
 /-- The opening's coins; its schedule, which m fixes, gives their lengths. -/
 structure OpeningCoins where
-  folds : List (List F)
-  samples : List (List F)
-  queries : List (List F)
+  folds : List (List E)
+  samples : List (List E)
+  queries : List (List E)
 
 /-- The answers to one level's queries: the rows and their Merkle paths. -/
 structure Queried where
-  rows : List (List F)
+  rows : List (List A)
   paths : List (List Root)
 
-abbrev Openings := List (Queried F)
+abbrev Openings := List (Queried A)
 
 /-- The two link points. -/
-abbrev LinkPoints (S : Statement) := Fin 2 → Fin S.m → F
+abbrev LinkPoints (S : Statement) := Fin 2 → Fin S.m → E
 
-structure RepetitionMessages (S : Statement) where
-  zerocheck : ZerocheckMessages F S
-  lincheck : LincheckMessages F S
-  ringSwitch : RingSwitchMessages F S
-  opening : OpeningMessages F
+structure RepetitionResponse (S : Statement) where
+  zerocheck : ZerocheckResponse A S
+  lincheck : LincheckResponse A S
+  ringSwitch : RingSwitchResponse A S
+  opening : OpeningResponse A
 
 structure RepetitionCoins (S : Statement) where
-  zerocheck : ZerocheckCoins F S
-  lincheck : LincheckCoins F S
-  ringSwitch : RingSwitchCoins F S
-  opening : OpeningCoins F
+  zerocheck : ZerocheckCoins E S
+  lincheck : LincheckCoins E S
+  ringSwitch : RingSwitchCoins E S
+  opening : OpeningCoins E
 
-/-- A session's messages. Both repetitions' openings come after the last coin, then the inner proof. -/
-structure SessionMessages (S : Statement) (Inner : Type) where
+/-- A session's responses: the root, then both repetitions', then, after the last coin, both openings. -/
+structure SessionResponse (S : Statement) where
   root : Root
-  first : RepetitionMessages F S
-  second : RepetitionMessages F S
-  openings : Openings F × Openings F
-  inner : Inner
+  first : RepetitionResponse A S
+  second : RepetitionResponse A S
+  openings : Openings A × Openings A
 
 structure SessionCoins (S : Statement) where
-  points : LinkPoints F S
-  first : RepetitionCoins F S
-  second : RepetitionCoins F S
+  points : LinkPoints E S
+  first : RepetitionCoins E S
+  second : RepetitionCoins E S
 
-variable {F} [Add F] [Mul F] [OfNat F 0] [OfNat F 1]
+variable {E A}
+
+/-- A public claim as one about sent numbers. -/
+def Claim.lift [Sent E A] {S : Statement} (c : Claim E E S) : Claim E A S := ⟨(Sent.zero E : A) + c.value, c.skip, c.point⟩
+
+/-- zerocheck's claim on c, which the ring switch takes; `lagrange z` is the skip weights at z. -/
+def Evaluations.cClaim {S : Statement} (lagrange : E → Fin 64 → E) (e : Evaluations E A S) : Claim E A S :=
+  ⟨e.c, lagrange e.z, e.outer⟩
+
+variable {F : Type} [Add F] [Mul F] [OfNat F 0] [OfNat F 1]
 
 /-- Bit a of the table, blocks in order; zero past its end. -/
 def bit {S : Statement} (z : Table S) (a : Nat) : Bool :=
@@ -168,18 +183,19 @@ def extension {m : Nat} (skip : Fin 64 → F) (point : Fin (m - 6) → F) (x : N
   (List.range (2^m)).foldl (fun acc a =>
     if x a then acc + skip ⟨a % 64, Nat.mod_lt _ (by decide)⟩ * eqAt point (a / 64) else acc) 0
 
-def Claim.Holds {S : Statement} (c : Claim F S) (z : Table S) : Prop :=
+def Claim.Holds {S : Statement} (c : Claim F F S) (z : Table S) : Prop :=
   extension (m := S.m) c.skip c.point (bit z) = c.value
 
 /-- A·z and B·z, as bit sequences of the table's length. -/
 def image {S : Statement} (M : Fin (2^S.kLog) → Fin (2^S.kLog) → Bool) (z : Table S) (a : Nat) : Bool :=
   bit (S := S) (fun o => apply M (z o)) a
 
-def Images.Holds {S : Statement} (c : Images F S) (z : Table S) : Prop :=
-  extension (m := S.m) c.skip c.point (image S.A z) = c.a ∧ extension (m := S.m) c.skip c.point (image S.B z) = c.b
+def Evaluations.Holds {S : Statement} (lagrange : F → Fin 64 → F) (e : Evaluations F F S) (z : Table S) : Prop :=
+  extension (m := S.m) (lagrange e.z) e.ρ (image S.A z) = e.a ∧ extension (m := S.m) (lagrange e.z) e.ρ (image S.B z) = e.b ∧
+    (e.cClaim lagrange).Holds z
 
 /-- `pack` takes 128 bits to one value of F. -/
-def Batched.Holds {S : Statement} (pack : (Fin 128 → Bool) → F) (c : Batched F S) (z : Table S) : Prop :=
+def Batched.Holds {S : Statement} (pack : (Fin 128 → Bool) → F) (c : Batched F F S) (z : Table S) : Prop :=
   (List.finRange (2^(S.m - 7))).foldl (fun acc y => acc + pack (fun v => bit z (128 * y.val + v.val)) * c.basis y) 0
     = c.total
 
