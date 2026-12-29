@@ -28,31 +28,15 @@ local notation "𝔽" => FlockLevel3.GF128
 set_option synthInstance.maxSize 100000
 set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view's and the randomness's product types
 
-/-- Level 0 of `Zk.schedule`'s schedule has `d = cols + rate` and `d ≤ 62`, there are two levels or more,
-`k₀ ≤ 64`, and its Ligerito coins are the deployed verifier's `k₀ + 7 + 11R` rounds. -/
-def level0Seam (wide : Bool) (m : ℕ) : Bool :=
-  match _root_.Flock.Zk.schedule wide m with
-  | .ok (sch, _) =>
-    let l := sch.levels.getD 0 default
-    decide (l.d = l.cols + l.rate ∧ 2 ≤ sch.levels.size ∧ l.d ≤ 62 ∧ sch.k0 ≤ 64 ∧
-      (_root_.Flock.ZkServer.Session.ligeritoCoins sch).size = sch.k0 + 7 + 11 * (sch.levels.size - 1))
-  | .error _ => true
-
-/-- Every `m` `Zk.schedule` accepts meets `level0Seam`. -/
-theorem level0Seam_all (wide : Bool) : ∀ m, 25 ≤ m → m ≤ 35 → level0Seam wide m = true := by
-  intro m h1 h2; cases wide <;> interval_cases m <;> decide +kernel
-
-/-- `level0Seam`'s facts, at every schedule `Zk.schedule` returns. -/
+/-- Level 0 of a schedule `Zk.schedule` returns has `d = cols + rate` and `d ≤ 62`, there are two levels or more and
+`k₀ ≤ 64`. -/
 theorem level0_of_schedule {wide : Bool} {m : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
     (h : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) :
     (sch.levels.getD 0 default).d = (sch.levels.getD 0 default).cols + (sch.levels.getD 0 default).rate ∧
-      2 ≤ sch.levels.size ∧ (sch.levels.getD 0 default).d ≤ 62 ∧ sch.k0 ≤ 64 ∧
-        (_root_.Flock.ZkServer.Session.ligeritoCoins sch).size = sch.k0 + 7 + 11 * (sch.levels.size - 1) := by
-  obtain ⟨h1, h2, -⟩ := ZkLink.schedule_spec h
-  have hs := level0Seam_all wide m h1 h2
-  unfold level0Seam at hs
-  rw [h] at hs
-  exact of_decide_eq_true hs
+      2 ≤ sch.levels.size ∧ (sch.levels.getD 0 default).d ≤ 62 ∧ sch.k0 ≤ 64 :=
+  of_schedules (fun sch => (sch.levels.getD 0 default).d = (sch.levels.getD 0 default).cols +
+    (sch.levels.getD 0 default).rate ∧ 2 ≤ sch.levels.size ∧ (sch.levels.getD 0 default).d ≤ 62 ∧ sch.k0 ≤ 64)
+    (by decide +kernel) h
 
 /-- The model's level-0 codeword length is the executable's level-0 `d`, at every schedule `Zk.schedule` returns. -/
 theorem logLen_eq_d {wide : Bool} {m : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
@@ -206,7 +190,7 @@ theorem nPreZk_le {t : _root_.Flock.Stmt} (h2 : t.m ≤ 35) (hk : t.c.kLog ≤ t
   unfold nPreZk
   split
   · next sch tp hz =>
-    obtain ⟨-, -, hd, hk0, -⟩ := level0_of_schedule hz
+    obtain ⟨-, -, hd, hk0⟩ := level0_of_schedule hz
     have hlen : (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog sch.k0).len + _root_.Flock.Zk.K_PAD ≤ 2 ^ 20 := by
       simp only [_root_.Flock.Zk.PadLayout.new, _root_.Flock.Zk.PadLayout.len, _root_.Flock.Zk.PadLayout.tw,
         _root_.Flock.Zk.PadLayout.hab, _root_.Flock.Zk.PadLayout.zp, _root_.Flock.Zk.PadLayout.lc,
