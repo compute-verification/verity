@@ -1,11 +1,12 @@
 import constructions.Network.Protocol
+import constructions.Common.Break
 import security.Proofs.Protocols.Strategy
 
 /-! What an accepted run establishes, for any prover: ONE execution, with the attester's device
     named and each failure of a primitive returned as a break computed from the run. -/
 set_option autoImplicit false
 namespace Constructions.Network
-open Rounds Rounds.Execution
+open Rounds Rounds.Execution Common
 
 variable {S : Scheme} {I : Inputs} {X Y : Type}
 
@@ -131,37 +132,113 @@ def Issue.commits (st : Stamp S.Word) (ρ : Rows S) : Issue S → Bool
   | .rows st' wiring rs => st' == st && wiring == ρ.wiring && S.commit rs == ρ.root
   | .record .. => false
 
-/-- **A break, as data**: a signature under a key on a digest; a rows head signed as a record's digest;
-    or two rows heads of one stamp. -/
-inductive Break (S : Scheme) where
-  | forged (key : S.Key) (st : Stamp S.Word) (digest : S.Word) (sig : S.Sig)
+/-- It is the record of this stamp with this digest. -/
+def Issue.recorded (st : Stamp S.Word) (digest : S.Word) : Issue S → Bool
+  | .record st' digest' => st' == st && digest' == digest
+  | .rows .. => false
+
+/-- The rows head of a stamp, as a hash of the wiring and the root. -/
+def headOf (S : Scheme) (schedule : S.Word) (st : Stamp S.Word) (x : S.Word × S.Word) : S.Word :=
+  S.head st schedule x.1 x.2
+
+/-- The key signed this digest under this stamp. -/
+def Attester.Signed (D : Attester S) (schedule : S.Word) (key : S.Key) (m : Stamp S.Word × S.Word) : Prop :=
+  (D.issued key).any (·.over schedule m.1 m.2) = true
+
+instance (D : Attester S) (schedule : S.Word) (key : S.Key) (m : Stamp S.Word × S.Word) :
+    Decidable (D.Signed schedule key m) := inferInstanceAs (Decidable (_ = true))
+
+/-- **A break of the attester's signatures**: a forgery, on a digest its device did not sign; a rows head
+    its device signed as a record's digest, which is neither a forgery nor a collision; or a collision of
+    the rows head at one stamp. -/
+inductive Break (D : Attester S) (schedule : S.Word) where
+  | forged (b : Forgery (fun key (m : Stamp S.Word × S.Word) sig => S.verify key m.1 m.2 sig = true) (D.Signed schedule))
   | crossed (key : S.Key) (st : Stamp S.Word) (wiring root : S.Word)
-  | collided (st : Stamp S.Word) (wiring root wiring' root' : S.Word)
+      (recorded : (D.issued key).any (·.recorded st (S.head st schedule wiring root)) = true)
+  | collided (st : Stamp S.Word) (c : HashCollision (headOf S schedule st))
 
-/-- The test that the data is a break: the signature verifies and its digest is not in the device's
-    transcript; the transcript has the record; the two heads differ and have one digest. -/
-def Break.holds (D : Attester S) (p : Params S) : Break S → Bool
-  | .forged key st digest sig => S.verify key st digest sig && !(D.issued key).any (·.over p.schedule st digest)
-  | .crossed key st wiring root => (D.issued key).any fun
-    | .record st' digest => st' == st && digest == S.head st p.schedule wiring root
-    | .rows .. => false
-  | .collided st w r w' r' => S.head st p.schedule w r == S.head st p.schedule w' r' && !(w == w' && r == r')
+/-- These rows' head and another of the device's of one stamp, where they are a collision. -/
+def Issue.collision (schedule : S.Word) (st : Stamp S.Word) (ρ : Rows S) : Issue S → Option (HashCollision (headOf S schedule st))
+  | .rows st' wiring rs =>
+    if h : st' = st ∧ (wiring, S.commit rs) ≠ (ρ.wiring, ρ.root) ∧
+        headOf S schedule st (wiring, S.commit rs) = headOf S schedule st (ρ.wiring, ρ.root) then
+      some (HashCollision.mk _ _ h.2.1 h.2.2) else none
+  | .record .. => none
 
-/-- **The break of these rows of the report**, computed from them and the device's transcript: none where
-    the device signed rows with their wiring and root; else what it signed on their head, beside them; else
-    their own signature. -/
-def Attester.broken (D : Attester S) (p : Params S) (e : Entry S) (w : Nat) (d : End) (ρ : Rows S) : Option (Break S) :=
+/-- **The finder of the attester's break**, on these rows of the report and the device's transcript: none
+    where the device signed rows with their wiring and root; else what it signed on their head, beside
+    them; else their own signature, if it verifies. -/
+def Attester.broken (D : Attester S) (p : Params S) (e : Entry S) (w : Nat) (d : End) (ρ : Rows S) :
+    Option (Break D p.schedule) :=
   let st := e.stamp d w
   let digest := S.head st p.schedule ρ.wiring ρ.root
   if (D.issued e.key).any (·.commits st ρ) then none else
-  match (D.issued e.key).find? (·.over p.schedule st digest) with
-  | none => some (.forged e.key st digest ρ.signature)
-  | some (.record ..) => some (.crossed e.key st ρ.wiring ρ.root)
-  | some (.rows _ wiring rows) => some (.collided st wiring (S.commit rows) ρ.wiring ρ.root)
+  if h : (D.issued e.key).any (·.recorded st digest) = true then some (.crossed e.key st ρ.wiring ρ.root h) else
+  match (D.issued e.key).findSome? (·.collision p.schedule st ρ) with
+  | some c => some (.collided st c)
+  | none =>
+    if h : S.verify e.key st digest ρ.signature = true ∧ ¬D.Signed p.schedule e.key (st, digest) then
+      some (.forged ⟨e.key, (st, digest), ρ.signature, h.1, h.2⟩) else none
 
-/-- These rows of the report give a break, and it holds. -/
-def Attester.Broken (D : Attester S) (p : Params S) (e : Entry S) (w : Nat) (d : End) (ρ : Rows S) : Prop :=
-  ∃ b, D.broken p e w d ρ = some b ∧ b.holds D p = true
+/-- Rows whose signature verifies, and which the device did not sign, make the finder return a break. -/
+theorem Attester.broken_isSome (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {d : End} {ρ : Rows S}
+    (verifies : S.verify e.key (e.stamp d w) (S.head (e.stamp d w) p.schedule ρ.wiring ρ.root) ρ.signature = true)
+    (unsigned : ¬(D.issued e.key).any (·.commits (e.stamp d w) ρ) = true) : (D.broken p e w d ρ).isSome = true := by
+  unfold Attester.broken
+  simp only [unsigned, Bool.false_eq_true, ↓reduceIte]
+  split
+  · rfl
+  rename_i record
+  split
+  · rfl
+  rename_i collision
+  refine Option.isSome_dite.mpr ⟨verifies, fun signed => ?_⟩
+  obtain ⟨x, mem, is⟩ := List.any_eq_true.mp signed
+  simp only [Issue.over, Bool.and_eq_true, beq_iff_eq] at is
+  cases x with
+  | record st digest =>
+    exact record (List.any_eq_true.mpr ⟨_, mem, by simpa [Issue.recorded, Issue.stamp, Issue.digest] using is⟩)
+  | rows st wiring rows =>
+    obtain ⟨rfl, same⟩ := is
+    have none := List.findSome?_eq_none_iff.mp collision _ mem
+    simp only [Issue.collision, dite_eq_right_iff, reduceCtorEq, imp_false] at none
+    refine none ⟨trivial, fun eq => unsigned (List.any_eq_true.mpr ⟨_, mem, ?_⟩), same⟩
+    simpa [Issue.commits] using eq
+
+/-- The break is of these rows, under this key and stamp: their own head and signature; or their head as
+    a record the device signed; or their head beside that of rows the device signed. -/
+def Break.Of {D : Attester S} {schedule : S.Word} (key : S.Key) (st : Stamp S.Word) (ρ : Rows S) : Break D schedule → Prop
+  | .forged b => b.key = key ∧ b.message = (st, S.head st schedule ρ.wiring ρ.root) ∧ b.signature = ρ.signature
+  | .crossed key' st' wiring root _ => key' = key ∧ st' = st ∧ wiring = ρ.wiring ∧ root = ρ.root
+  | .collided st' c => st' = st ∧ c.right = (ρ.wiring, ρ.root) ∧
+      ∃ rows, .rows st c.left.1 rows ∈ D.issued key ∧ S.commit rows = c.left.2
+
+/-- What the finder returns is a break of the report's rows. -/
+theorem Attester.broken_mem (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {d : End} {ρ : Rows S}
+    {b : Break D p.schedule} (found : D.broken p e w d ρ = some b) : b.Of e.key (e.stamp d w) ρ := by
+  unfold Attester.broken at found
+  dsimp only at found
+  split at found
+  · cases found
+  split at found
+  · cases found; exact ⟨rfl, rfl, rfl, rfl⟩
+  split at found
+  · rename_i c is
+    cases found
+    obtain ⟨x, mem, is⟩ := List.exists_of_findSome?_eq_some is
+    cases x with
+    | record => cases is
+    | rows st wiring rows =>
+      simp only [Issue.collision] at is
+      split at is
+      · rename_i h
+        cases is
+        obtain ⟨rfl, -⟩ := h
+        exact ⟨rfl, rfl, rows, mem, rfl⟩
+      · cases is
+  · split at found
+    · cases found; exact ⟨rfl, rfl, rfl⟩
+    · cases found
 
 /-- The attester signed rows of this direction and window whose commitment is the root the
     registration names under that window's domain. -/
@@ -169,12 +246,11 @@ def Attested (D : Attester S) (p : Params S) (e : Entry S) (w : Nat) (reg : S.Re
   ∃ rows, .rows (e.stamp d w) ρ.wiring rows ∈ D.issued e.key ∧ S.commit rows = ρ.root ∧
     S.names reg ρ.root (S.domain (e.stamp d w) p.schedule) = true
 
-/-- **The rows clause is the attester's signature of rows the registration names**, or the break these
-    rows give. -/
+/-- **The rows clause is the attester's signature of rows the registration names**, or the finder returns
+    the break these rows give. -/
 theorem held_attested (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {reg : S.Reg} {d : End} {ρ : Rows S}
-    (ok : held p e w reg d ρ = true) : D.Broken p e w d ρ ∨ Attested D p e w reg d ρ := by
+    (ok : held p e w reg d ρ = true) : (D.broken p e w d ρ).isSome = true ∨ Attested D p e w reg d ρ := by
   simp only [held, Bool.and_eq_true] at ok
-  unfold Attester.Broken Attester.broken
   by_cases signed : (D.issued e.key).any (·.commits (e.stamp d w) ρ) = true
   · obtain ⟨x, mem, is⟩ := List.any_eq_true.mp signed
     cases x with
@@ -183,26 +259,7 @@ theorem held_attested (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {r
       simp only [Issue.commits, Bool.and_eq_true, beq_iff_eq] at is
       obtain ⟨⟨rfl, rfl⟩, root⟩ := is
       exact .inr ⟨rows, mem, root, ok.2⟩
-  · simp only [signed, Bool.false_eq_true, ↓reduceIte]
-    left
-    split
-    · next none =>
-      refine ⟨_, rfl, ?_⟩
-      simp only [Break.holds, ok.1, Bool.true_and, Bool.not_eq_true', List.any_eq_false]
-      exact List.find?_eq_none.mp none
-    · next st digest found =>
-      have is := List.find?_some found
-      simp only [Issue.over, Issue.stamp, Issue.digest, Bool.and_eq_true, beq_iff_eq] at is
-      refine ⟨_, rfl, List.any_eq_true.mpr ⟨_, List.mem_of_find?_eq_some found, ?_⟩⟩
-      simp [is.1, is.2]
-    · next st wiring rows found =>
-      have is := List.find?_some found
-      simp only [Issue.over, Issue.stamp, Issue.digest, Bool.and_eq_true, beq_iff_eq] at is
-      obtain ⟨rfl, same⟩ := is
-      refine ⟨_, rfl, ?_⟩
-      simp only [Break.holds, same, beq_self_eq_true, Bool.true_and, Bool.not_eq_true']
-      refine Bool.eq_false_iff.mpr fun eq => signed (List.any_eq_true.mpr ⟨_, List.mem_of_find?_eq_some found, ?_⟩)
-      simpa [Issue.commits] using eq
+  · exact .inl (D.broken_isSome ok.1 signed)
 
 theorem windowsFrom_at {p : Params S} (regs : List S.Reg) : ∀ (w : Nat) (xs : List (Phase S)) (as : List (Answer S)),
     windowsFrom p w regs xs as = true → ∀ (i : Nat) (reg : S.Reg), regs[i]? = some reg →
@@ -227,12 +284,12 @@ theorem windowsFrom_at {p : Params S} (regs : List S.Reg) : ∀ (w : Nat) (xs : 
 /-- **What an accepted period holds of each window's traffic.** For the window's registration: the
     window picks an entry, the report has rows for ingress and for egress, and for each the attester
     signed, under that entry's key and session and that window, rows whose commitment the registration
-    names under the window's domain; or the report's rows give a break. ONE execution; error 0. -/
+    names under the window's domain; or the finder returns the break the report's rows give. ONE execution; error 0. -/
 theorem attested (D : Attester S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {a : Answers S}
     (ok : accepts p d r a = true) {i : Nat} {reg : S.Reg} (at_ : d.windows[i]? = some reg) :
     ∃ e x ri ro, entryAt p (p.first + i) = some e ∧ r[i]? = some x ∧ x.rows = [ri, ro] ∧
-      (D.Broken p e (p.first + i) .ingress ri ∨ Attested D p e (p.first + i) reg .ingress ri) ∧
-      (D.Broken p e (p.first + i) .egress ro ∨ Attested D p e (p.first + i) reg .egress ro) := by
+      ((D.broken p e (p.first + i) .ingress ri).isSome = true ∨ Attested D p e (p.first + i) reg .ingress ri) ∧
+      ((D.broken p e (p.first + i) .egress ro).isSome = true ∨ Attested D p e (p.first + i) reg .egress ro) := by
   simp only [accepts, Bool.and_eq_true] at ok
   obtain ⟨x, _, hx, _, win⟩ := windowsFrom_at _ _ _ _ ok.1.2 i reg at_
   simp only [window, Option.any_eq_true, Bool.and_eq_true] at win

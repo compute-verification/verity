@@ -54,21 +54,21 @@ def attester : Attester scheme where
     [.ingress, .egress, .fails].map fun d => .record (key.stamp d 4) 8
   seen st := if st.end = .ingress then traffic.1 else traffic.2
 
-/-- The verdict of a run in which `σ` plays the attester, and for ingress and egress the break its report
-    gives, as whether it holds. -/
-def attesterRun (σ : Strategy) : Option Message × Option (List (Option Bool)) :=
+/-- The verdict of a run in which `σ` plays the attester, and for ingress and egress whether the
+    finder returns a break of its report. -/
+def attesterRun (σ : Strategy) : Option Message × Option (List Bool) :=
   let out := (σ.play "attester" (inputs traffic) protocol nofun).run []
   (out.1 (), match out.2 with
     | .turn _ _ _ (some report) :: _ => (reader.report report).map fun r => r.flatMap fun x =>
         (x.rows.zip [.ingress, .egress]).map fun (ρ, d) =>
-          (attester.broken params key 4 d ρ).map (·.holds attester params)
+          (attester.broken params key 4 d ρ).isSome
     | _ => none)
 
 -- The attester's own report is accepted and gives no break.
-#guard attesterRun (fun _ => some (observe traffic)) = (some [true], some [none, none])
+#guard attesterRun (fun _ => some (observe traffic)) = (some [true], some [false, false])
 
--- A report of other ingress rows under the attester's key is accepted, and its signature is a break that holds.
-#guard attesterRun (fun _ => some (observe ([[false, false], [], [true]], traffic.2))) = (some [true], some [some true, none])
+-- A report of other ingress rows under the attester's key is accepted, and the finder returns its break.
+#guard attesterRun (fun _ => some (observe ([[false, false], [], [true]], traffic.2))) = (some [true], some [true, false])
 
 -- K with no window's term: 13 bits a connection, for the schedules and again for the lengths.
 #guard K (List.replicate 9600 4096) 0 [] = 249600

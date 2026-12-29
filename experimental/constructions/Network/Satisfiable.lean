@@ -7,7 +7,7 @@ import constructions.Network.Open
     that is a pair of its own messages. Then an instance of `secrets`. -/
 set_option autoImplicit false
 namespace Constructions.Network
-open Verity Verity.Accounting
+open Verity Verity.Accounting Common
 
 namespace Small
 
@@ -107,30 +107,25 @@ theorem satisfiable : Mediated (fun x => x = true) oneWay false true ∧ ∀ z :
 
 open Small in
 /-- **Two payloads off the breaks.** Two of `satisfiable`'s executions, under one set of parameters, whose
-    devices received different bits: neither report gives a break and the rows the devices saw are no
-    collision, though the commitment has collisions. The two roots differ: `payloads` needs them equal. -/
+    devices received different bits: neither report gives a break and `collision` returns none on the rows
+    the devices saw, though it returns one on other rows. The two roots differ: `payloads` needs them equal. -/
 theorem distinct : (run.incoming (fun x => x = true) 0).map (trace (true, true)) ≠
       (run.incoming (fun x => x = true) 0).map (trace (false, false)) ∧
-    ¬Collision scheme (rows (true, true)) (rows (false, false)) ∧
-    Collision scheme (rows (true, false)) (rows (false, true)) ∧
+    collision scheme (rows (true, true)) (rows (false, false)) = none ∧
+    (collision scheme (rows (true, false)) (rows (false, true))).isSome = true ∧
     (ingressRows (report (true, true)) 0).map (·.root) ≠ (ingressRows (report (false, false)) 0).map (·.root) :=
-  ⟨by rw [(incoming _).1, (incoming _).1]; decide, fun c => absurd c.2 (by decide), ⟨by decide, by decide⟩, by decide +kernel⟩
+  ⟨by rw [(incoming _).1, (incoming _).1]; decide, rfl, rfl, by decide +kernel⟩
 
 open Small in
 /-- **Unaccepted, the conclusion fails.** The device saw (true, true); the report has another root under
-    the signature of the device's. It is refused, its rows give no break that holds, and the rows that
-    open its root are neither the payload nor in collision with what the device saw. -/
+    the signature of the device's. It is refused, the finders return no break of its rows or of the rows
+    that open its root, and those are not the payload. -/
 theorem refused : let ρ : Rows scheme := { signed 0 2 with root := 0 }
     let r := swap (report (true, true)) ρ
     accepts params (declaration r) r answers = false ∧ ingressRows r 0 = some ρ ∧
-      ¬(attester (true, true)).Broken params entry 4 .ingress ρ ∧ scheme.commit (rows (false, false)) = ρ.root ∧
-      ¬Collision scheme (rows (false, false)) (rows (true, true)) ∧ rows (false, false) ≠ rows (true, true) := by
-  refine ⟨by decide +kernel, rfl, ?_, by decide, fun c => absurd c.2 (by decide), by decide⟩
-  rintro ⟨b, is, holds⟩
-  have none : ((attester (true, true)).broken params entry 4 .ingress { signed 0 2 with root := 0 }).any
-    (·.holds (attester (true, true)) params) = false := by decide +kernel
-  rw [is] at none
-  exact Bool.false_ne_true (none.symm.trans holds)
+      (attester (true, true)).broken params entry 4 .ingress ρ = none ∧ scheme.commit (rows (false, false)) = ρ.root ∧
+      collision scheme (rows (false, false)) (rows (true, true)) = none ∧ rows (false, false) ≠ rows (true, true) :=
+  ⟨by decide +kernel, rfl, rfl, by decide, rfl, by decide⟩
 
 open Small in
 /-- **Each cheat's break is its own messages.** The device saw (true, true) and the run is accepted.
@@ -140,22 +135,21 @@ theorem cheats :
     (accepts params (declaration (report (false, false))) (report (false, false)) answers = true ∧
       ingressRows (report (false, false)) 0 = some (signed 0 0) ∧
       (attester (true, true)).broken params entry 4 .ingress (signed 0 0) =
-        some (.forged () (entry.stamp .ingress 4) 0 (signed 0 0).signature) ∧
-      Break.holds (attester (true, true)) params (.forged () (entry.stamp .ingress 4) 0 (signed 0 0).signature) = true) ∧
+        some (.forged ⟨(), (entry.stamp .ingress 4, 0), (signed 0 0).signature, by decide +kernel, by decide +kernel⟩)) ∧
     (accepts params (declaration (swap (report (true, true)) (signed 2 0))) (swap (report (true, true)) (signed 2 0))
         answers = true ∧
       (attester (true, true)).broken params entry 4 .ingress (signed 2 0) =
-        some (.collided (entry.stamp .ingress 4) 0 2 2 0) ∧
-      Break.holds (attester (true, true)) params (.collided (entry.stamp .ingress 4) 0 2 2 0) = true) :=
-  ⟨⟨by decide +kernel, rfl, rfl, by decide +kernel⟩, by decide +kernel, rfl, by decide +kernel⟩
+        some (.collided (entry.stamp .ingress 4) (HashCollision.mk (0, 2) (2, 0) (by decide) (by decide)))) :=
+  ⟨⟨by decide +kernel, rfl, rfl⟩, by decide +kernel, rfl⟩
 
 open Small in
 /-- **Opened to other rows**: the honest report of (true, false), accepted with no break, and rows of
-    another payload that open its root: they and the rows the device saw are the collision. -/
+    another payload that open its root: `collision` returns them beside the rows the device saw. -/
 theorem opened : ingressRows (report (true, false)) 0 = some (signed 0 1) ∧
     scheme.commit (rows (false, true)) = (signed 0 1).root ∧
-    Collision scheme (rows (false, true)) ((attester (true, false)).seen (entry.stamp .ingress 4)) :=
-  ⟨rfl, by decide, by decide, by decide⟩
+    collision scheme (rows (false, true)) ((attester (true, false)).seen (entry.stamp .ingress 4)) =
+      some (HashCollision.mk (rows (false, true)) (rows (true, false)) (by decide) (by decide)) :=
+  ⟨rfl, by decide, rfl⟩
 
 /-- **The hypotheses of `secrets` hold together** where the secrets are fewer than their type holds: the
     schedule, the lengths and one window's observation, a bit each, and a secret that is all three. K is 3,
