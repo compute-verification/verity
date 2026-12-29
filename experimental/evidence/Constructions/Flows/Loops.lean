@@ -51,6 +51,50 @@ theorem steps_upTo (step : Nat → σ → m σ) (usual n : Nat) (s : σ) :
     rw [← Nat.add_sub_cancel' le,parts,List.foldlM_append,low _ s fun i h => by have := List.mem_range'_1.mp h; omega,
       Nat.sub_eq_zero_of_le (Nat.le_add_right ..),funext fun s => high _ s fun i h => (List.mem_range'_1.mp h).1]
     simp
+
+/-- A `for` over an array's items, whose state is laid out from a fold's
+    over their places, then the rest. -/
+theorem forIn_places_follow {α ρ β : Type} [Inhabited α] (f : σ → ρ) (xs : Array α) (s : σ)
+    {body : α → ρ → m (ForInStep ρ)} (step : Nat → σ → m σ) {K : ρ → m β} {r : ρ} (start : r = f s)
+    (each : ∀ k s, k < xs.size → body xs[k]! (f s) = (fun s => ForInStep.yield (f s)) <$> step k s) :
+    (forIn xs r body >>= K) = steps step xs.size s >>= fun s => K (f s) := by
+  suffices h : forIn xs (f s) body = forIn [0:xs.size] (f s) fun k => body xs[k]! by
+    rw [start,h,forIn_follow (fun _ => f) xs.size s (fun k => body xs[k]!) step each]
+    simp only [map_eq_pure_bind,bind_assoc,pure_bind]
+  rw [Std.Legacy.Range.forIn_eq_forIn_range',← Array.forIn_toList]
+  simp only [Std.Legacy.Range.size,Nat.sub_zero,Nat.add_sub_cancel,Nat.div_one]
+  suffices ∀ (l : List α) (k : Nat) (r : ρ), xs.toList.drop k = l →
+      forIn l r body = forIn (List.range' k l.length) r fun k => body xs[k]! by simpa using this xs.toList 0 (f s) rfl
+  intro l
+  induction l with
+  | nil => intro k r _; rfl
+  | cons a l ih =>
+    intro k r h
+    have here : xs[k]! = a := by
+      have := congrArg List.head? h
+      simp only [List.head?_drop,List.head?_cons,Array.getElem?_toList] at this
+      simp [getElem!_def,this]
+    have next : xs.toList.drop (k+1) = l := by rw [← List.drop_drop,h]; rfl
+    simp only [List.length_cons,List.range'_succ,List.forIn_cons,here]
+    refine bind_congr fun r => ?_
+    cases r with
+    | done => rfl
+    | yield r => exact ih (k+1) r next
+
+/-- Items that are values from their places are an array of values. -/
+theorem mapM_range {α : Type} (n : Nat) (f : Nat → m α) (g : Nat → α) (each : ∀ i, i < n → f i = pure (g i)) :
+    (Array.range n).mapM f = pure ((Array.range n).map g) := by
+  rw [Array.mapM_eq_mapM_toList,Array.toList_range]
+  have : ∀ l : List Nat, (∀ i ∈ l, i < n) → l.mapM f = pure (l.map g) := by
+    intro l
+    induction l with
+    | nil => intro _; rfl
+    | cons i l ih =>
+      intro h
+      rw [List.mapM_cons,each i (h i (by simp)),pure_bind,ih fun i mem => h i (by simp [mem]),pure_bind]
+      rfl
+  rw [this _ fun i mem => by simpa using mem,map_pure]
+  exact congrArg pure (Array.ext' (by simp))
 end Bounded
 
 variable [DecidableEq I]

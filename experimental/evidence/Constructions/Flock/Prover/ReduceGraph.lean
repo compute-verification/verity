@@ -58,7 +58,7 @@ def running (r : (Rounds (Array F128 × Array F128) × Transcript) × C) : Runni
   | .talk => ⟨.talk,after_ r⟩
 
 inductive ReduceWire where
-  | talk | table | coordinates | rows | sent | z | pc | tables | coins | messages | finals | sentFinals
+  | talk | table | cap | root | coordinates | rows | sent | z | pc | tables | coins | messages | finals | sentFinals
   | zerocheck | zerocheckOut | alphaBeta | partials | rPrime | lincheck | lincheckOut | reduced
   deriving DecidableEq
 
@@ -95,13 +95,23 @@ def settled (r : (Reduced × Transcript) × C) : Settled → Val (Kind.type C)
   | .reduced => ⟨.reduced,r.1.1⟩
   | .talk => ⟨.talk,after_ r⟩
 
-/-- **The reduce phase**, from what the prover holds and the trace. -/
-def reduceFlow (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) : Flow (Kind.type C) ReduceWire Settled :=
-  Flow.bind .talk (.unary "bind statement" .talk .talk fun (a : Talk C) =>
-    after_ <$> go (bindStatement st pads cap) a) #v[.talk] <|
+/-- Bind the statement: the table's cap and, when masked, the pads' root. -/
+def bindFlow {O : Type} (st : Reducing) (masked : Bool) (rest : Flow (Kind.type C) ReduceWire O) :
+    Flow (Kind.type C) ReduceWire O :=
+  if masked then
+    Flow.bind .talk (.ternary "bind statement" .talk .bytes .bytes .talk fun (a : Talk C) (cap root : ByteArray) =>
+      after_ <$> go (bindStatement st (some root) cap) a) #v[.talk,.cap,.root] rest
+  else
+    Flow.bind .talk (.binary "bind statement" .talk .bytes .talk fun (a : Talk C) (cap : ByteArray) =>
+      after_ <$> go (bindStatement st none cap) a) #v[.talk,.cap] rest
+
+/-- **The reduce phase**, from what the prover holds, the trace, its cap and,
+    when masked, the pads' root. -/
+def reduceFlow (st : Reducing) (masked : Bool) : Flow (Kind.type C) ReduceWire Settled :=
+  bindFlow st masked <|
   Flow.bind2 manyDrawn .coordinates .talk "coordinates"
     (.unary "outer point" .talk .drawnElements fun (a : Talk C) => go (outerPoint ch st) a) #v[.talk] <|
-  Flow.bind .rows (.binary "first rows" .table .elements .pair fun (tr : Table) (r : Array F128) =>
+  Flow.bind .rows (.binary "first rows" .table .elements .pair fun (tr : Trace) (r : Array F128) =>
     pure (firstRows st tr r)) #v[.table,.coordinates] <|
   Flow.bind .sent (.unary "send rows" .pair .pair fun (rows : Array F128 × Array F128) =>
     pure (send.row .ab rows.1,send.row .c rows.2)) #v[.rows] <|
@@ -110,7 +120,7 @@ def reduceFlow (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) : Flo
     go (firstCoin ch rows) a) #v[.sent,.talk] <|
   Flow.bind .pc (.binary "c at z" .pair .element .element fun (rows : Array F128 × Array F128) (z : F128) =>
     pure (dot (lagrange nodesL den6Inv z) rows.2)) #v[.rows,.z] <|
-  Flow.bind .tables (.binary "tables at z" .table .element .pair fun (tr : Table) (z : F128) =>
+  Flow.bind .tables (.binary "tables at z" .table .element .pair fun (tr : Trace) (z : F128) =>
     pure (zerocheckTables st tr z)) #v[.table,.z] <|
   Flow.bind .coins (.const "no coins" .elements (pure #[])) #v[] <|
   Flow.bind .messages (.const "no messages" .messages (pure #[])) #v[] <|
@@ -130,7 +140,7 @@ def reduceFlow (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) : Flo
   Flow.bind2 pairDrawn .alphaBeta .talk "alpha, beta"
     (.unary "lincheck coins" .talk .drawnMessage fun (a : Talk C) => go (lincheckCoins ch) a) #v[.talk] <|
   Flow.bind .tables (.ternary "circuit fold" .table .zerocheckOut .message .pair
-    fun (tr : Table) (zc : ZcOut) (coins : F128 × F128) => lincheckTables st tr zc coins)
+    fun (tr : Trace) (zc : ZcOut) (coins : F128 × F128) => lincheckTables st tr zc coins)
     #v[.table,.zerocheckOut,.alphaBeta] <|
   Flow.bind .coins (.const "no coins" .elements (pure #[])) #v[] <|
   Flow.bind .messages (.const "no messages" .messages (pure #[])) #v[] <|
@@ -150,11 +160,25 @@ def reduceFlow (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) : Flo
     #v[.zerocheck,.lincheck,.zerocheckOut,.lincheckOut] <|
   .ret fun | .reduced => .reduced | .talk => .talk
 
+/-- Where the pads' root is, when there is one. -/
+def Rooted {I : Type} (x : I → Val (Kind.type C)) (w : I) (pads : Option ByteArray) : Prop :=
+  ∀ root, pads = some root → x w = ⟨.bytes,root⟩
+
+theorem bindFlow_eval {O : Type} (truth : Val (Kind.type C) → Option Bool) (st : Reducing) (pads : Option ByteArray)
+    (cap : ByteArray) (s : Talk C) (rest : Flow (Kind.type C) ReduceWire O) (x : ReduceWire → Val (Kind.type C))
+    (hc : x .cap = ⟨.bytes,cap⟩) (hp : Rooted x .root pads) (hs : x .talk = ⟨.talk,s⟩) :
+    Flow.eval truth (bindFlow st pads.isSome rest) x = go (bindStatement st pads cap) s >>= fun r =>
+      Flow.eval truth rest (bound x .talk ⟨.talk,after_ r⟩) := by
+  cases pads with
+  | none => evaluate [bindFlow,Option.isSome,Bool.false_eq_true,hc,hs]
+  | some root => evaluate [bindFlow,Option.isSome,hc,hs,hp root rfl]
+
 theorem reduceFlow_eval (truth : Val (Kind.type C) → Option Bool) (st : Reducing) (pads : Option ByteArray)
-    (cap : ByteArray) (tr : Table) (s : Talk C) (x : ReduceWire → Val (Kind.type C)) (hr : x .table = ⟨.table,tr⟩)
-    (hs : x .talk = ⟨.talk,s⟩) :
-    Flow.eval truth (reduceFlow ch send st pads cap) x = settled <$> go (reduce ch send st pads cap tr) s := by
+    (cap : ByteArray) (tr : Trace) (s : Talk C) (x : ReduceWire → Val (Kind.type C)) (hr : x .table = ⟨.table,tr⟩)
+    (hc : x .cap = ⟨.bytes,cap⟩) (hp : Rooted x .root pads) (hs : x .talk = ⟨.talk,s⟩) :
+    Flow.eval truth (reduceFlow ch send st pads.isSome) x = settled <$> go (reduce ch send st pads cap tr) s := by
   unfold reduceFlow reduce zerocheck lincheck
+  rw [bindFlow_eval truth st pads cap s _ x hc hp hs]
   evaluate [Flow.eval_bind2,hr,hs,go_bind,go_pure,go_steps,go_lift]
   refine bind_congr fun t1 => bind_congr fun outer => bind_congr fun z => ?_
   rw [Flow.eval_rounds truth running (fun i r => go ((zerocheckRounds st.m).round ch send outer.1.1 i r.1.1) (after_ r))
@@ -181,14 +205,14 @@ theorem round_names (s : Sumcheck (Array F128 × Array F128)) (i : Nat) :
   simp only [roundFlow,Flow.bind2,names_bind,names_ret,roundNames,Step.unary,Step.binary]
 
 /-- The reduce phase's work: 33 steps, and 8 a round. -/
-theorem reduce_names (st : Reducing) (pads : Option ByteArray) (cap : ByteArray) :
-    Flow.names (reduceFlow ch send st pads cap) =
+theorem reduce_names (st : Reducing) (masked : Bool) :
+    Flow.names (reduceFlow ch send st masked) =
     ["bind statement","outer point","coordinates","talk","first rows","send rows","first coin","z","talk","c at z",
       "tables at z","no coins","no messages"] ++ (List.replicate (st.m - 6) roundNames).flatten ++
     ["finals","send finals","absorb finals","zerocheck proof","zerocheck point","lincheck coins","alpha, beta","talk",
       "circuit fold","no coins","no messages"] ++ (List.replicate (st.fold.kLog - 6) roundNames).flatten ++
     ["send partials","last coin","r'","talk","lincheck proof","lincheck point","reduced"] := by
-  simp only [reduceFlow,Flow.bind2,names_bind,names_ret,names_rounds _ _ _ _ _ _ fun _ => round_names ch send _ _,
+  cases masked <;> simp only [reduceFlow,bindFlow,Bool.false_eq_true,↓reduceIte,Flow.bind2,names_bind,names_ret,names_rounds _ _ _ _ _ _ fun _ => round_names ch send _ _,
     Step.unary,Step.binary,Step.ternary,Step.quaternary,Step.quinary,Step.const,List.append_assoc,List.cons_append,List.nil_append]
 
 end Verity.Flock.Argument.Prover

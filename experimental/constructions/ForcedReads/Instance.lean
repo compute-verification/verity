@@ -246,7 +246,7 @@ def stackedPasses (w0 w1 : Wide) (c0 c1 : Nat) : List (Stage 2 2 2 4 (2^64) 6552
   let sts := stackedPasses w0 w1 c0 c1
   runAccepted M HWide commit 2 (2^2) twoStacked sts 96 64 (by decide) &&
   (List.range 2).all fun p => sts[p]?.all fun st =>
-    !opensCollision M HWide commit twoStacked sts 96 64 (by decide) p st &&
+    (opensCollision M HWide commit twoStacked sts 96 64 (by decide) p st).isNone &&
     (deviceCalls st.dev st.z HWide (upTo twoStacked p) (by decide) (M,st.v)).countP isLoad == 1 &&
     pairsNamed (posOf (upTo twoStacked p)) (slotOf (R := 2) (upTo twoStacked p) (show 0 < 2*2 by decide)) (fun _ => true)
       (st.dev.ends st.z HWide (upTo twoStacked p) (by decide) (M,st.v)) == 2 &&

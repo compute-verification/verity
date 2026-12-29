@@ -46,11 +46,27 @@ theorem swap_swap (a b x : Nat) : swap a b (swap a b x) = x := by
   unfold swap; repeat' split
   all_goals simp_all
 
-/-- The words opened hold a collision of the commitment with the data a read is under: a data word
-    other than that data and a salt that commit to its commitment. -/
-def collides (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (R : Nat) (ws : List Nat) : Bool :=
-  (List.range R).any fun i => ws.any fun B => ws.any fun s =>
-    B != data i && commit B s == commit (data i) (salt i)
+/-- **The finder among the words opened**, against the data and salt each read is under: the first data
+    word other than a read's data, with a salt, that has its commitment. -/
+def openedCollision (data salt : Nat → Nat) (commit : Nat → Nat → Nat) (R : Nat) (ws : List Nat) :
+    Option (Collision (Commits commit)) :=
+  (List.range R).findSome? fun i => ws.findSome? fun B => ws.findSome? fun s => openings commit B s (data i) (salt i)
+
+theorem openedCollision_isSome {data salt : Nat → Nat} {commit : Nat → Nat → Nat} {R : Nat} {ws : List Nat} {i B s : Nat}
+    (lt : i < R) (hB : B ∈ ws) (hs : s ∈ ws) (ne : B ≠ data i) (eq : commit B s = commit (data i) (salt i)) :
+    (openedCollision data salt commit R ws).isSome = true :=
+  List.findSome?_isSome_iff.mpr ⟨i,List.mem_range.mpr lt,List.findSome?_isSome_iff.mpr ⟨B,hB,
+    List.findSome?_isSome_iff.mpr ⟨s,hs,openings_isSome ne eq⟩⟩⟩
+
+/-- The break the finder returns is two words opened and the data and salt a read is under. -/
+theorem openedCollision_mem {data salt : Nat → Nat} {commit : Nat → Nat → Nat} {R : Nat} {ws : List Nat}
+    {c : Collision (Commits commit)} (h : openedCollision data salt commit R ws = some c) :
+    c.left ∈ ws ∧ c.leftOpening ∈ ws ∧ ∃ i < R, c.right = data i ∧ c.rightOpening = salt i := by
+  obtain ⟨i,hi,h⟩ := List.exists_of_findSome?_eq_some h
+  obtain ⟨B,hB,h⟩ := List.exists_of_findSome?_eq_some h
+  obtain ⟨s,hs,h⟩ := List.exists_of_findSome?_eq_some h
+  obtain ⟨rfl,rfl,r,o⟩ := openings_mem h
+  exact ⟨hB,hs,i,List.mem_range.mp hi,r,o⟩
 
 /-- A staged device and its writer: any functions. The writer (`prior`) is the prover at the time of a
     write made before the pass: the data and salt of the write that drew key number u, any function of
