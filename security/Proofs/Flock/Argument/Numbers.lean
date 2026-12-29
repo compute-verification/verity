@@ -129,12 +129,19 @@ theorem soundError_le_of_25 (h25 : I.S.m = 25) (hst : (I.S.shape I.mPts).InRange
     (Real.sqrt_nonneg κ)
   linarith
 
+/-- Flock's knowledge error at `m = 25` and `2^(13+b)` reruns, for finders below `κ`. -/
+noncomputable def knowledge25 (κ : ℝ) (b : ℕ) : ℝ :=
+  (2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)
+
+theorem knowledge25_nonneg {κ : ℝ} (hκ : 0 ≤ κ) (b : ℕ) : 0 ≤ knowledge25 κ b := by
+  unfold knowledge25
+  positivity
+
 /-- **The knowledge error at `m = 25` and `2^(13+b)` reruns** for a statement shape in range, under `κ`: at
 most `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b`. -/
 theorem knowledgeError_le_25 (h25 : I.S.m = 25) (hst : (I.S.shape I.mPts).InRange)
     (h : I.FindersBelow H E Lf σ κ) (b : ℕ) :
-    I.knowledgeError H E Lf σ (2 ^ (13 + b)) ≤
-      (2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b) := by
+    I.knowledgeError H E Lf σ (2 ^ (13 + b)) ≤ knowledge25 κ b := by
   have hs := I.hsch
   rw [h25] at hs
   have hr := rewindSum_25 (levels25_fast100 hs)
@@ -201,7 +208,7 @@ theorem knowledge_sound_of_setting_play_25 {p : Verity.Flock.Plain.Profile} {sam
               (2 ^ (13 + b)) fun Pv first bounded => ∀ κ : ℝ, P.scope.table.FindersBelow H512 enc512 leaf512
                 (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs
                   (numbered (remembered s.schedule.turns (Pv first))) first (P.scope.plan_of_setting h ha)).strategy κ →
-                bounded ((2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) := by
+                bounded (knowledge25 κ b) := by
   obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := knowledge_sound_of_setting_play h hT hc hgood
   refine ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ?_⟩
   obtain ⟨P, ks⟩ := hP tb l htab hl
@@ -227,8 +234,7 @@ below `κ` at the strategy the instance's simulation gives the prover. -/
 theorem Instance.error_le_25 {Q : Type} {G : Q → Instance} (q : Q) (prover : Rounds.Reply Ask) (h25 : At25 (G q).stmt)
     {κ : ℝ} (hκ : (G q).scope.table.FindersBelow H512 enc512 leaf512 ((G q).simulates.strategy prover) κ) (b : ℕ)
     {reruns : ℕ} (hre : reruns = 2 ^ (13 + b)) :
-    Argued.error (fun q => (G q).argued) reruns q prover ≤
-      (2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b) := by
+    Argued.error (fun q => (G q).argued) reruns q prover ≤ knowledge25 κ b := by
   subst hre
   exact knowledgeError_le_25 H512 enc512 leaf512 (G q).scope.table _ ((G q).scope.at25 h25).1
     ((G q).scope.at25 h25).2 hκ b

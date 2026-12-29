@@ -3,8 +3,8 @@ import Proofs.Flock.Argument.Complete.Session
 /-!
 # The verifier's checks around a repetition
 
-`sess_checks`: the session read of the honest record passes the checks before any repetition. `rep_decodes`: each
-repetition's encoded proof decodes to it.
+`sess_checks_of`: a session read of a record with two proof files passes the checks before any
+repetition. `rep_decodes`: each repetition's encoded proof decodes to it.
 -/
 
 namespace FlockArgument
@@ -48,20 +48,6 @@ theorem sess_checks_of {tg : _root_.Flock.Tags} (B : Stated tg s t) (m : Array B
     simp only [sessOf, hrs, List.zip_toArray, List.zip_cons_cons, List.zip_nil_right, List.map_toArray, List.map_cons,
       List.map_nil, List.find?_toArray]
     rcases hq with rfl | rfl <;> simp
-
-/-- `Flock.verify`'s checks before any repetition pass on the honest session. -/
-theorem sess_checks :
-    ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ ω : Live s,
-      let sess := honestSess s t w ρ ω first
-      let files := (honestSession sha512 s t w ρ ω).files
-      (∀ q ∈ ((#[_root_.Flock.Setup.ofCircuit t]).zip sess.publics).toList, q.1.publics q.2 = .ok ()) ∧
-        (files.size != s.spec.repStreams.size) = false ∧
-        (sess.proofSha.size != s.spec.repStreams.size ||
-          !s.spec.repStreams.all fun a => sess.proofSha.any fun x => x.1 == a.2.2) = false ∧
-        ∀ q ∈ (s.spec.repStreams.zip files).toList,
-          ((sess.proofSha.find? (·.1 == q.1.2.2)).map (·.2) !=
-            some (_root_.Flock.hexOf (FlockComplete.dgOf s.spec _root_.Flock.Sha512.hash q.2))) = false :=
-  fun _ _ _ _ _ _ => sess_checks_of B.stated _ _ _
 
 /-- Each repetition's proof fits the verifier's shape. -/
 theorem proof_shaped (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (ω : Live s) (r : ℕ) :

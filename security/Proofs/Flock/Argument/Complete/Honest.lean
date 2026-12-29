@@ -288,6 +288,10 @@ theorem honestReplyWith_at (hcausal : Causal sess) (hp : s.schedule.points = 2) 
     honestReplyWith sess s nonce p r xs = .ok (honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) p) := by
   have hN := rounds_length (s := s)
   have hans := answers_eq (first := first) hxs
+  have whole (hp : 5 + 2 * (rounds s).length ≤ p ∧ p ≤ 6 + 2 * (rounds s).length) :=
+    hcausal.whole (liveAnswers s ω) (answers xs) fun k hk => by
+      have := hran.sends
+      exact (hans hp.2 k (fun _ => by omega) (fun j' hj' => by omega)).symm
   unfold honestReplyWith msgsOfRun
   dsimp only
   congr 1
@@ -304,25 +308,13 @@ theorem honestReplyWith_at (hcausal : Causal sess) (hp : s.schedule.points = 2) 
       show (5 + 2 * j - 5) / 2 = j by omega, e]
     unfold honestAt
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), show (5 + 2 * j - 5) / 2 = j by omega]
-  · have e := hcausal.whole (liveAnswers s ω) (answers xs)
-      (fun k hk => by
-        have hk' : k < 1 + (rounds s).length := by
-          have := hran.sends
-          omega
-        exact (hans (by omega) k (fun _ => by omega) (fun j' hj' => by omega)).symm)
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ← e,
+  · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ← whole (by omega),
       show 5 + 2 * (rounds s).length - (5 + 2 * (2 * s.schedule.plan.length)) = 0 by omega]
     unfold honestAt
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left rfl]
     obtain ⟨record, proofs, hok⟩ := hran.ok
     simp only [Session.frame, Session.proofs, hok]
-  · have e := hcausal.whole (liveAnswers s ω) (answers xs)
-      (fun k hk => by
-        have hk' : k < 1 + (rounds s).length := by
-          have := hran.sends
-          omega
-        exact (hans (by omega) k (fun _ => by omega) (fun j' hj' => by omega)).symm)
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ← e,
+  · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ← whole (by omega),
       show 6 + 2 * (rounds s).length - (5 + 2 * (2 * s.schedule.plan.length)) = 1 by omega]
     unfold honestAt
     rw [ite_eq_left (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left rfl]

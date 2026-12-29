@@ -39,7 +39,7 @@ evidence.Constructions.Flock.Verifier.{Held,Sumchecks,SumchecksEqual,Variant,Ste
 SumcheckGraph,Decision,Equal,PlainEqual,MaskedEqual,MerklePath,\
 Layout,ProofLayout,OneEncoding,UpTo,LayoutGraph,RecordSteps,RecordGraph,MerkleCheck,Opening,OpeningEqual,Positions,QueriesGraph,Settle,Recorded,SettleGraph,LevelEnds,OpeningGraph,Inner,InnerGraph,\
 LinkClaims,RingSwitchGraph,FramesGraph,Work,Surplus} \
-evidence.Constructions.Flock.Prover.{Phases,Reduce,Kinds,ReduceGraph,ReduceCheck,RingSwitch,RingSwitchGraph,RingSwitchCheck,Commit,CommitCheck,CommitAccepts,Open,OpenCheck,OpenSteps,OpenEval,OpenAccepts,Sized,OpenMasked,OpenMaskedGraph,OpenMaskedCheck,Inner,InnerGraph,InnerCheck,Repetition,RepetitionGraph,Session,SessionGraph,SessionCheck})
+evidence.Constructions.Flock.Prover.{Phases,Reduce,Kinds,ReduceGraph,ReduceCheck,RingSwitch,RingSwitchGraph,RingSwitchCheck,Commit,CommitCheck,CommitAccepts,Open,OpenCheck,OpenSteps,OpenEval,Sized,OpenMasked,OpenMaskedGraph,OpenMaskedCheck,Inner,InnerGraph,InnerCheck,Repetition,RepetitionGraph,Session,SessionGraph,SessionCheck})
 for m in "${modules[@]}"; do rule "$m"; done
 oleans=("${modules[@]//.//}")
 oleans=("${oleans[@]/%/.olean}")

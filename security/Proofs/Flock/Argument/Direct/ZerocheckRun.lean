@@ -1,6 +1,7 @@
 import Proofs.Flock.Argument.Direct.Mirror
 import Proofs.Flock.Argument.Direct.Undoes
 import Proofs.Flock.Claims.Complete.Replay.ZerocheckAlgebra
+import Proofs.Flock.Claims.Recursion.RepFramesFields
 
 /-!
 # The verifier's zerocheck accepts what the honest prover recorded
@@ -19,6 +20,7 @@ namespace FlockArgument.Direct
 
 open Flock Transcript
 open Verity.Local (steps)
+open FlockSoundness.Discharge.Exec (array_ext_getElem!)
 open Verity.Flock.Argument
 open FlockArgument.Shared (foldRounds)
 
@@ -71,8 +73,8 @@ theorem mirror_outerPoint (st : Verifier.Reducing) {s : Prover.Talk C} {v : Arra
   obtain ⟨r₁, h₁, hrun⟩ := go_bind_ok hrun
   obtain ⟨r₂, h₂, hrun⟩ := go_bind_ok hrun
   obtain ⟨rfl, rfl, -⟩ := go_pure_ok hrun
-  exact ⟨_, squeeze_size ch _ _ h₂, rfl, (mirror_squeeze ch _ _ h₁).bind ((mirror_squeeze ch _ _ h₂).bind
-    (Mirrors.pure _ _))⟩
+  obtain ⟨size, m₂⟩ := mirror_squeeze ch _ _ h₂
+  exact ⟨_, size, rfl, (mirror_squeeze ch _ _ h₁).2.bind (m₂.bind (Mirrors.pure _ _))⟩
 
 theorem mirror_firstCoin (rows : Array F128 × Array F128) {P : _root_.Flock.Proof}
     (h₁ : P.zerocheck.round1ab = rows.1) (h₂ : P.zerocheck.round1c = rows.2) {s : Prover.Talk C} {v : F128}
@@ -154,7 +156,7 @@ def challengesOf (outer : Array F128) (z : F128) (ρ : Array F128) : Zc.Challeng
 
 theorem map_range_get {α : Type} [Inhabited α] (a : Array α) {n : Nat} (hn : a.size = n) :
     (Array.range n).map (fun k => a[k]!) = a :=
-  array_ext! (by simp [hn]) fun i hi => by
+  array_ext_getElem! (by simp [hn]) fun i hi => by
     simp only [Array.size_map, Array.size_range] at hi
     rw [FlockSoundness.Discharge.Composed.Zerocheck.get_map_range _ hi]
 
@@ -194,7 +196,7 @@ theorem zerocheck_proof (send : Prover.Sends) (st : Verifier.Reducing) (tr : Pro
   unfold sentZerocheck Zc.proof
   rw [hr, htb, zerocheck_track]
   refine congrArg (fun x => (⟨_, _, x, _, _, _⟩ : ZerocheckProof))
-    (array_ext! (by simp [hm, sentRounds]) fun i hi => ?_)
+    (array_ext_getElem! (by simp [hm, sentRounds]) fun i hi => ?_)
   rw [sentRounds_get _ _ _ (by omega), pushes_get _ _ i (by omega), hmsg i (by omega), zerocheck_track]
   rfl
 

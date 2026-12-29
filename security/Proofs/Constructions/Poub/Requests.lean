@@ -259,21 +259,29 @@ theorem receive_cases {t i : Int} {root : ByteArray} {runs : Option (Array (Int 
     obtain rfl := (congrArg Prod.snd h).symm
     exact ⟨_, k.trans (.fail _ _ _ _), q.trans (quiet_fail _ _ _ _), c, .inl rfl⟩
   have k₀ : Kept s s ∧ Quiet s s ∧ s.coins = s.coins := ⟨.refl s, ⟨calm_refl _, rfl, id⟩, rfl⟩
+  -- `split` simplifies the whole rest of the body at each step; these only take the case apart.
+  have opt : ∀ {o : Option Result} {f : Result → Id (Result × State)} {k : Id (Result × State)},
+      (match o with | some q => f q | _ => k) = (r, s') → (∃ q, f q = (r, s')) ∨ k = (r, s') := by
+    intro o f k e; cases o; exacts [.inr e, .inl ⟨_, e⟩]
+  have cond : ∀ {c : Prop} [Decidable c] {a k : Id (Result × State)}, (if c then a else k) = (r, s') →
+      a = (r, s') ∨ k = (r, s') := by intro c _ a k e; split at e; exacts [.inl e, .inr e]
   unfold receive at he
-  split at he
+  replace he := opt he
+  rcases he with ⟨_, he⟩ | he
   · cases he; exact ⟨_, k₀.1, k₀.2.1, rfl, .inl rfl⟩
-  split at he
+  replace he := cond he
+  rcases he with he | he
   · cases he; exact ⟨_, k₀.1, k₀.2.1, rfl, .inl rfl⟩
-  split at he
+  replace he := cond he
+  rcases he with he | he
   · exact failed he k₀.1 k₀.2.1 rfl
-  change (have s := s; _) = _ at he
   extract_lets s₀ jp s₁ at he
   have key : ∀ s₂ : State, Kept s s₂ → Quiet s s₂ → s₂.coins = s.coins → s₂.extent = s.extent → t = s₂.filling →
       (s₂.filling = s.filling ∧ s.windows[s₂.filling]!.final = false ∨
         s₂.filling = s.filling + 1 ∧ s₂.filling < s.windows.size) → jp () s₂ = (r, s') → Received s s' t root runs change := by
     intro s₂ k q c x ht hw hj
     dsimp only [jp] at hj
-    repeat' split at hj
+    repeat' first | (replace hj := cond hj; rcases hj with hj | hj) | split at hj
     all_goals first
       | (with_reducible have h := failed hj
          exact h k q c)
@@ -389,8 +397,8 @@ theorem eventOn_ok {ev : Event} {coin : Option ByteArray} {r : Session.Result}
       pure (res, Verifier.kept s res s₂)) = Except.ok (r, s') → ∃ s₁ s₂, w = .ok s₁ ∧
         Session.step s₁ ev = .ok (r, s₂) ∧ Verifier.unset 1 s₂ ev (some r) = none ∧ s' = Verifier.kept s r s₂ := by
     intro w hw
-    obtain ⟨s₁, h₁, hw⟩ := bind_ok.1 hw
-    obtain ⟨⟨r', s₂⟩, h₂, hw⟩ := bind_ok.1 hw
+    obtain ⟨s₁, h₁, hw⟩ := bind_eq_ok_iff.1 hw
+    obtain ⟨⟨r', s₂⟩, h₂, hw⟩ := bind_eq_ok_iff.1 hw
     dsimp only at hw
     split at hw <;> cases hw
     exact ⟨s₁, s₂, h₁, h₂, Option.eq_none_iff_forall_ne_some.2 ‹_›, rfl⟩
@@ -437,7 +445,7 @@ theorem step_event {ev : Event} {co : Option ByteArray} (h : P2Protocol.step hel
       ∃ r s₁ s₂, (match co with | some c => Verifier.withCoin 1 s ev c | none => pure s) = .ok s₁ ∧
         Session.step s₁ ev = .ok (r, s₂) ∧ Verifier.unset 1 s₂ ev (some r) = none ∧ s' = Verifier.kept s r s₂ := by
     intro co hk
-    obtain ⟨q, h₁, hk⟩ := bind_ok.1 hk
+    obtain ⟨q, h₁, hk⟩ := bind_eq_ok_iff.1 hk
     cases hk
     exact ⟨q.1, eventOn_ok h₁⟩
   unfold P2Protocol.step at h
@@ -559,7 +567,7 @@ theorem step_passes {op : P2Protocol.Op} (h : P2Protocol.step held s op = .ok s'
 
 theorem foldlM_cons_ok {α σ : Type} {f : σ → α → V σ} {a : α} {l : List α} {s s' : σ} :
     (a :: l).foldlM f s = .ok s' ↔ ∃ s₁, f s a = .ok s₁ ∧ l.foldlM f s₁ = .ok s' := by
-  rw [List.foldlM_cons, bind_ok]
+  rw [List.foldlM_cons, bind_eq_ok_iff]
 
 /-- A fold keeps what each step keeps, and each step it took shows `Q` of its element. -/
 theorem foldlM_keeps {α σ : Type} (I : σ → Prop) (Q : α → Prop) {f : σ → α → V σ} : ∀ {l : List α} {s s' : σ},

@@ -87,9 +87,9 @@ theorem draw_streamAt (b : Fin 256) :
   simp [streamAt]
 
 /-- **The index–coin step is false of the certified honest witness**, which meets every premise of `storage`
-(`honest_storage`): its challenger records index 0 in every round at every coin, and a coin whose streams read index 1
-certifies the period. So `IndexCoin` is no premise of the deployed guarantee's honest case. Under `PrimeP16448`, or the
-play holds a collision. -/
+(`Pous.Period.SecurityProofs.periodHeld_certified`): its challenger records index 0 in every round at every coin, and a
+coin whose streams read index 1 certifies the period. So `IndexCoin` is no premise of the deployed guarantee's honest
+case. Under `PrimeP16448`, or the play holds a collision. -/
 theorem not_indexCoin (prime : P2.Assumptions.PrimeP16448) :
     ¬ IndexCoin certifiedAudit ∨ PlayCollision certifiedAudit := by
   rcases keysOk_or_play with hk | h
