@@ -1,3 +1,4 @@
+import security.Proofs.Control
 import security.Proofs.Accounting.Local
 import security.Proofs.Accounting.Coverage
 
@@ -45,6 +46,29 @@ theorem fixed_width (v : W → List Bool) (length : ∀ w, E w → (v w).length 
   intro i hi hj
   have := congrFun same ⟨i,by rw [← length u hu]; exact hi⟩
   simpa [List.getElem?_eq_getElem hi,List.getElem?_eq_getElem hj] using this
+
+open Program in
+/-- Even if the number of tests varies, at most s decisions select at
+    most 2^s wirings. This counts circuits and tested wires jointly.
+    The input values themselves can still vary within each wiring. -/
+theorem wiring_bound (F : Description) (C : W → Computation BitOp)
+    (ran : ∀ w, E w → ∃ x, F.unroll x = some (C w))
+    (tests : ∀ w, E w → (C w).choices.length ≤ s) :
+    possibilities E (fun w => ((C w).circuit,(C w).choices.map Fin.val)) (2^s) := by
+  let pad (w : W) := (C w).decisions BitOp.eval ++ List.replicate (s - (C w).choices.length) false
+  have size (w : W) (hw : E w) : (pad w).length = s := by
+    simpa [pad,Computation.decisions] using Nat.add_sub_of_le (tests w hw)
+  letI : Nonempty (CircuitDescription BitOp) := ⟨⟨0,(fun i => Fin.elim0 i),0,Fin.elim0,.empty⟩⟩
+  apply (fixed_width pad size).determines
+  intro u v hu hv same
+  obtain ⟨_,a⟩ := ran u hu
+  obtain ⟨_,b⟩ := ran v hv
+  have pre (w : W) : (C w).decisions BitOp.eval <+: pad w := List.prefix_append _ _
+  rcases List.prefix_or_prefix_of_prefix (same ▸ pre u : _ <+: pad v) (pre v) with h | h
+  · have eq := Description.wiring a b h
+    exact Prod.ext eq.1 eq.2.1
+  · have eq := Description.wiring b a h
+    exact Prod.ext eq.1.symm eq.2.1.symm
 
 variable {Op : Nat → Type} {L A Y : Type} {C : W → CircuitDescription Op}
   {p : ∀ w, Placement (C w) L} {space : L → Nat} {rate : L → L → Nat}

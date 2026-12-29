@@ -30,6 +30,12 @@ private def isOperation : {i : Nat} → Gate Op i → Bool
   | _, .input => false
   | _, .apply .. => true
 
+private theorem computed_eq (h : History Op n) :
+    h.circuit.computed = fun i => isOperation (h.gate i) := by
+  funext i
+  simp only [CircuitDescription.computed,circuit]
+  cases h.gate i <;> rfl
+
 theorem count (h : History Op n) :
     ((List.finRange n).filter h.circuit.computed).length = h.operations := by
   have step (k : Nat) (f : Fin (k+1) → Bool) :
@@ -37,13 +43,7 @@ theorem count (h : History Op n) :
       ((List.finRange k).filter (f ∘ Fin.castSucc)).length + if f (Fin.last k) then 1 else 0 := by
     rw [List.finRange_succ_last,List.filter_append,List.length_append,List.filter_map]
     cases e : f (Fin.last k) <;> simp [e]
-  have eq : h.circuit.computed = fun i => isOperation (h.gate i) := by
-    funext i
-    unfold CircuitDescription.computed
-    simp only [circuit]
-    cases h.gate i <;> rfl
-  rw [eq]
-  clear eq
+  rw [computed_eq]
   change ((List.finRange n).filter (fun i : Fin n => isOperation (h.gate i))).length = h.operations
   induction h with
   | start => simp [gate,operations,isOperation,List.filter_eq_nil_iff]
@@ -87,17 +87,61 @@ def State.Safe : State Op → Prop
 private def Ready (h : Snapshot Op) (q : State Op) :=
   h.2.Extends q.history ∧ q.history.sent = h.2.sent ∧ q.Safe eval
 
-private def Good {α : Type} (p : Build Op α) :=
-  ∀ k : α → Snapshot Op → State Op,
-    (∀ a h, h.2.Valid eval → Ready eval h (k a h)) →
-    ∀ h, h.2.Valid eval → Ready eval h (p k h)
+section
+variable (R : (Snapshot Op → State Op) → Prop)
 
-private theorem pure_good {α : Type} (a : α) : Good eval (pure a) :=
+/-- A fragment passes wire references to its continuation. -/
+def Preserves {α : Type} (p : Build Op α) :=
+  ∀ k : α → Snapshot Op → State Op, (∀ a, R (k a)) → R (p k)
+
+private theorem pure_preserves {α : Type} (a : α) : Preserves R (pure a) :=
   fun _ hk => hk a
 
-private theorem bind_good {α β : Type} {p : Build Op α} {f : α → Build Op β}
-    (hp : Good eval p) (hf : ∀ a, Good eval (f a)) : Good eval (p >>= f) :=
+private theorem bind_preserves {α β : Type} {p : Build Op α} {f : α → Build Op β}
+    (hp : Preserves R p) (hf : ∀ a, Preserves R (f a)) : Preserves R (p >>= f) :=
   fun k hk => hp _ fun a => hf a k hk
+
+open Dataflow in
+private theorem iterate_preserves {S X Y : Type} {t : Nat}
+    (f : Fin t → ((S ⊕ X) → Nat) → Build Op ((S ⊕ Y) → Nat))
+    (safe : ∀ i x, Preserves R (f i x)) (args : Batch S t X → Nat) :
+    Preserves R (iterateM f args) := by
+  induction t with
+  | zero => rw [iterateM]; apply pure_preserves
+  | succ t ih =>
+    rw [iterateM]
+    apply bind_preserves R (safe 0 _)
+    intro _
+    apply bind_preserves R (ih _ (fun i => safe i.succ) _)
+    intro _
+    apply pure_preserves
+
+/-- Prove a property of the executor by checking the ports, primitive
+    gates and tests. Wiring and scans preserve it by composition. -/
+theorem fold_preserves
+    (step : ∀ {a} (op : Node Op a) src, Preserves R (perform eval op src))
+    (branch : ∀ {a} ops i (t f : Unit → Build Op (Fin a → Nat)),
+      Preserves R (t ()) → Preserves R (f ()) → Preserves R (choose ops i t f))
+    {I O : Type} (p : Dataflow (Node Op) GatesOnly I O)
+    (x : I → Nat) :
+    Preserves R (p.foldM (perform eval) (fun h => h.elim) choose x) := by
+  induction p with
+  | ret => rw [Dataflow.foldM]; apply pure_preserves
+  | apply op _ _ ih =>
+    rw [Dataflow.foldM]
+    exact bind_preserves R (step op _) fun _ => ih _
+  | letMany f => exact f.elim
+  | cond _ _ _ _ t f rest =>
+    rw [Dataflow.foldM]
+    exact bind_preserves R (branch _ _ _ _ (t x) (f x)) fun _ => rest _
+  | loop _ _ _ body rest =>
+    rw [Dataflow.foldM]
+    exact bind_preserves R (iterate_preserves R _ body _) fun _ => rest _
+
+end
+
+private abbrev Good {α : Type} (p : Build Op α) :=
+  Preserves (fun q => ∀ h, h.2.Valid eval → Ready eval h (q h)) p
 
 private theorem perform_good {a} (op : Node Op a) (src : Fin a → Nat) :
     Good eval (perform eval op src) := by
@@ -148,40 +192,9 @@ private theorem choose_good {a} (ops : Unit → List (Σ n, Node Op n)) (i : Nat
     exact ⟨e.trans ext,same,safe⟩
   · exact ⟨h.2.refl,rfl,valid⟩
 
-open Dataflow in
-private theorem iterate_good {S X Y : Type} {t : Nat}
-    (f : Fin t → ((S ⊕ X) → Nat) → Build Op ((S ⊕ Y) → Nat))
-    (safe : ∀ i x, Good eval (f i x)) (args : Batch S t X → Nat) :
-    Good eval (iterateM f args) := by
-  induction t with
-  | zero => rw [iterateM]; apply pure_good
-  | succ t ih =>
-    rw [iterateM]
-    apply bind_good eval (safe 0 _)
-    intro _
-    apply bind_good eval (ih _ (fun i => safe i.succ) _)
-    intro _
-    apply pure_good
-
-private theorem graph_good {I O : Type} (p : Dataflow (Node Op) GatesOnly I O)
-    (x : I → Nat) :
-    Good eval (p.foldM (perform eval) (fun h => h.elim) choose x) := by
-  induction p with
-  | ret => rw [Dataflow.foldM]; apply pure_good
-  | apply op _ _ ih =>
-    rw [Dataflow.foldM]
-    exact bind_good eval (perform_good eval op _) fun _ => ih _
-  | letMany f => exact f.elim
-  | cond _ _ _ _ t f rest =>
-    rw [Dataflow.foldM]
-    exact bind_good eval (choose_good eval _ _ _ _ (t x) (f x)) fun _ => rest _
-  | loop _ _ _ body rest =>
-    rw [Dataflow.foldM]
-    exact bind_good eval (iterate_good eval _ body _) fun _ => rest _
-
 private theorem initial (p : Program Op n) (x : Fin n → Initial × Bool) :
     Ready eval ⟨_, .start x⟩ (start eval p x) :=
-  graph_good eval p Fin.val (fun _ => .done)
+  fold_preserves eval _ (perform_good eval) (choose_good eval) p Fin.val (fun _ => .done)
     (fun _ h v => ⟨h.2.refl,rfl,v⟩) _ (fun _ => trivial)
 
 variable {eval}
@@ -305,5 +318,69 @@ theorem Description.circuit {p : Description}
   have valid := closed_valid ok
   exact ⟨congrArg List.ofFn (h.2.evaluates _ valid).symm,
     (h.2.execution _ valid).symm, h.2.work_eq⟩
+
+/-- Evaluation never introduces another input, even when a scan reads
+    bits between operations or one branch consumes more bits than another. -/
+private def Reads (q : Snapshot Op → State Op) :=
+  ∀ {n} (h : History Op n) {x u}, (q ⟨_,h⟩).feed x = some u →
+    u.2.assigned.inputBits = h.assigned.inputBits ++ x
+
+private theorem assigned_inputs (h : History Op n) :
+    h.assigned.inputBits = (List.finRange n).filterMap
+      (fun i => if History.isOperation (h.gate i) then none else some (h.value i)) := by
+  change (List.finRange n).filterMap (fun i : Fin n =>
+    if _ : h.circuit.computed i = false
+    then some (h.value i) else none) = _
+  apply congrArg (fun f => (List.finRange n).filterMap f)
+  funext i
+  simp only [History.computed_eq]
+  cases History.isOperation (h.gate i) <;> rfl
+
+private theorem reads_step {a} (op : Node Op a) (w : Fin a → Nat) :
+    Preserves Reads (perform eval op w) := by
+  intro k hk n h x u r
+  cases op <;> simp only [perform] at r
+  · rename_i source
+    cases x <;> cases source <;> simp only [State.feed] at r <;> try contradiction
+    rw [hk _ _ r]
+    simp [assigned_inputs,List.finRange_succ_last,History.isOperation,History.gate,
+        History.value,Function.comp_def] <;> rfl
+  · split at r
+    · rw [hk _ _ r]
+      simp [assigned_inputs,List.finRange_succ_last,History.isOperation,History.gate,
+        History.value,Function.comp_def] <;> rfl
+    · cases x <;> contradiction
+  · split at r
+    · rw [State.feed] at r
+      rw [hk _ _ r,assigned_inputs,assigned_inputs]; rfl
+    · cases x <;> contradiction
+
+private theorem reads_branch {a} (ops : Unit → List (Σ n, Node Op n)) (i : Nat)
+    (t f : Unit → Build Op (Fin a → Nat))
+    (yes : Preserves Reads (t ())) (no : Preserves Reads (f ())) :
+    Preserves Reads (choose ops i t f) := by
+  intro k hk n h x u r
+  simp only [choose] at r
+  split at r
+  · split at r
+    · rw [yes k hk _ r]; rfl
+    · rw [no k hk _ r]; rfl
+  · cases x <;> contradiction
+
+theorem Description.inputs {F : Description} {x : Word} {C : Computation BitOp}
+    (ran : F.unroll x = some C) : C.inputBits = false :: true :: x := by
+  unfold Description.unroll Description.run at ran
+  split at ran
+  · contradiction
+  rename_i p _
+  obtain ⟨u,r,rfl⟩ := Option.map_eq_some_iff.mp ran
+  have reads := fold_preserves BitOp.eval Reads reads_step
+    reads_branch p Fin.val (fun _ => State.done) (by
+      intro _ _ _ xs _ done
+      cases xs <;> simp [State.feed] at done
+      rw [← done,List.append_nil])
+    (.start (n := 2) (fun i => (.constant,i == 1))) r
+  rw [reads]
+  rfl
 
 end Verity.Program
