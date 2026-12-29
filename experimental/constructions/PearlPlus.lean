@@ -70,7 +70,8 @@ draw, at a slot the wire covers: with the sample fixed across E and the salt var
 cannot include a tile whose first draw moves with the run, since one slot then carries different tiles; a tile
 not drawn, since its rows are sent nowhere and the ticket holds only a digest of its leaf, whose preimage need
 be on no wire of an arbitrary prover; nor the salted product's own words, which no message carries (the
-verifier recomputes them, and `Words` has no bits). `saving_operands` feeds the match to Core's
+verifier recomputes them, and `Words` has no bits). A match for those goes through the digest's inputs: Core's
+`requested_segments` and `materialized_or_external` state it of its reference verifier, not of this check. `saving_operands` feeds the match to Core's
 `Complexity.subtract`, its `run`, `different` and `novel` taken verbatim; `novel` fails where the rows are the
 prover's input X. `Toy.instance_matches`: two accepted honest runs, salts differing, tile 3 selected.
 
