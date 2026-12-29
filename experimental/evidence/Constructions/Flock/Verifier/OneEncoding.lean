@@ -94,7 +94,7 @@ def Spells {α : Type} (x : M α) (f : α → ByteArray) : Prop :=
   ∀ r a r', x.run r = .ok (a,r') → r.pos ≤ r.data.size → Took r r' (f a)
 
 section Reads
-variable {α β : Type}
+variable {α β γ : Type}
 
 theorem read_bind {x : M α} {f : α → M β} {r r' : Reader} {b : β} (h : (x >>= f).run r = .ok (b,r')) :
     ∃ a s, x.run r = .ok (a,s) ∧ (f a).run s = .ok (b,r') := by
@@ -119,41 +119,23 @@ theorem need_ok {n : Nat} {r r' : Reader} {u : Unit} (h : (Reader.need n).run r 
   · cases h
     exact ⟨by omega,rfl⟩
 
-/-- A primitive read of n bytes. -/
-theorem took_next {n : Nat} {r : Reader} (h : r.pos + n ≤ r.data.size) :
-    Took r { r with pos := r.pos + n } (r.data.extract r.pos (r.pos+n)) := ⟨rfl,Nat.le_add_right _ _,h,rfl⟩
-
-theorem u64_spells : Spells Reader.u64 le64 := by
+/-- A read of the next n bytes. -/
+theorem spells_next {n : Nat} {f : α → ByteArray} (g : ByteArray → Nat → α)
+    (same : ∀ b o, o + n ≤ b.size → f (g b o) = b.extract o (o+n)) :
+    Spells (do Reader.need n; let r ← get; set { r with pos := r.pos + n }; return g r.data r.pos) f := by
   intro r a r' h _
   obtain ⟨_,s,first,rest⟩ := read_bind h
   obtain ⟨fits,rfl⟩ := need_ok first
   cases rest
-  rw [le64_read _ _ fits]
-  exact took_next fits
+  exact ⟨rfl,Nat.le_add_right _ _,fits,(same _ _ fits).symm⟩
 
-theorem u32_spells : Spells Reader.u32 le32 := by
-  intro r a r' h _
-  obtain ⟨_,s,first,rest⟩ := read_bind h
-  obtain ⟨fits,rfl⟩ := need_ok first
-  cases rest
-  rw [le32_read _ _ fits]
-  exact took_next fits
+theorem u64_spells : Spells Reader.u64 le64 := spells_next u64OfLE le64_read
 
-theorem u8_spells : Spells Reader.u8 fun x => ⟨#[x]⟩ := by
-  intro r a r' h _
-  obtain ⟨_,s,first,rest⟩ := read_bind h
-  obtain ⟨fits,rfl⟩ := need_ok first
-  cases rest
-  show Took s _ ⟨#[s.data.get! s.pos]⟩
-  rw [one_byte _ _ fits]
-  exact took_next fits
+theorem u32_spells : Spells Reader.u32 le32 := spells_next u32OfLE le32_read
 
-theorem bytes_spells (n : Nat) : Spells (Reader.bytes n) id := by
-  intro r a r' h _
-  obtain ⟨_,s,first,rest⟩ := read_bind h
-  obtain ⟨fits,rfl⟩ := need_ok first
-  cases rest
-  exact took_next fits
+theorem u8_spells : Spells Reader.u8 fun x => ⟨#[x]⟩ := spells_next ByteArray.get! one_byte
+
+theorem bytes_spells (n : Nat) : Spells (Reader.bytes n) id := spells_next (fun b o => b.extract o (o+n)) fun _ _ _ => rfl
 
 theorem Spells.andThen {x : M α} {f : α → M β} {b : α → ByteArray} {g : β → ByteArray} (h : Spells x b)
     (k : ∀ a r c r', (f a).run r = .ok (c,r') → r.pos ≤ r.data.size → ∃ e, Took r r' e ∧ b a ++ e = g c) :
@@ -171,24 +153,19 @@ theorem Spells.make {x : M α} {f : α → β} {b : α → ByteArray} {g : β �
     obtain ⟨rfl,rfl⟩ := read_pure e
     exact ⟨_,took_none start,by rw [← same,ByteArray.append_empty]⟩
 
-theorem Spells.pair {x : M α} {y : M β} {f : α → ByteArray} {g : β → ByteArray} (h : Spells x f) (k : Spells y g) :
-    Spells (do let a ← x; let b ← y; return (a,b)) fun p => f p.1 ++ g p.2 :=
+/-- A result made from two reads. -/
+theorem Spells.pair {x : M α} {y : M β} {make : α → β → γ} {f : α → ByteArray} {g : β → ByteArray} {k : γ → ByteArray}
+    (h : Spells x f) (h' : Spells y g) (same : ∀ a b, f a ++ g b = k (make a b)) :
+    Spells (do let a ← x; let b ← y; return make a b) k :=
   h.andThen fun a r c r' e start => by
     obtain ⟨b,s,second,e⟩ := read_bind e
     obtain ⟨rfl,rfl⟩ := read_pure e
-    exact ⟨_,k _ _ _ second start,rfl⟩
+    exact ⟨_,h' _ _ _ second start,same a b⟩
 
 theorem f128_spells : Spells Reader.f128 F128.toBytes :=
-  u64_spells.andThen fun lo r c r' e start => by
-    obtain ⟨hi,s,second,e⟩ := read_bind e
-    obtain ⟨rfl,rfl⟩ := read_pure e
-    exact ⟨_,u64_spells _ _ _ second start,(f128_bytes lo hi).symm⟩
+  u64_spells.pair u64_spells fun lo hi => (f128_bytes lo hi).symm
 
-theorem f256_spells : Spells Reader.f256 Wire.wF256 :=
-  f128_spells.andThen fun c0 r c r' e start => by
-    obtain ⟨c1,s,second,e⟩ := read_bind e
-    obtain ⟨rfl,rfl⟩ := read_pure e
-    exact ⟨_,f128_spells _ _ _ second start,rfl⟩
+theorem f256_spells : Spells Reader.f256 Wire.wF256 := f128_spells.pair f128_spells fun _ _ => rfl
 
 /-- A test after a read. -/
 theorem refusal {c : Prop} [Decidable c] {why : String} {r r' : Reader} {u : Unit}
@@ -197,23 +174,15 @@ theorem refusal {c : Prop} [Decidable c] {why : String} {r r' : Reader} {u : Uni
   · cases h
   · exact ⟨by assumption,(read_pure h).2⟩
 
-theorem zero_spells (why : String) : Spells (Read.zero why).run le64 := by
-  refine u64_spells.andThen fun n r c r' e start => ?_
-  rw [refuse] at e
-  obtain ⟨_,s,test,e⟩ := read_bind e
-  obtain ⟨_,rfl⟩ := refusal test
-  obtain ⟨rfl,rfl⟩ := read_pure e
-  exact ⟨_,took_none start,ByteArray.append_empty⟩
-
 /-- A nonce that must be 0 is written as 0. -/
-theorem zero_spells_zero (why : String) : Spells (Read.zero why).run fun _ => Wire.wLen 0 := by
+theorem zero_spells (why : String) {f : UInt64 → ByteArray} (zero : f 0 = le64 0) : Spells (Read.zero why).run f := by
   refine u64_spells.andThen fun n r c r' e start => ?_
   rw [refuse] at e
   obtain ⟨_,s,test,e⟩ := read_bind e
-  obtain ⟨zero,rfl⟩ := refusal test
+  obtain ⟨none,rfl⟩ := refusal test
   obtain ⟨rfl,rfl⟩ := read_pure e
-  obtain rfl : n = 0 := by simpa using zero
-  exact ⟨_,took_none start,ByteArray.append_empty⟩
+  obtain rfl : n = 0 := by simpa using none
+  exact ⟨_,took_none start,by rw [zero,ByteArray.append_empty]⟩
 
 theorem none_spells (what : String) : Spells (none_ what).run fun _ => Wire.wLen 0 := by
   refine u64_spells.andThen fun n r c r' e start => ?_
@@ -266,7 +235,7 @@ theorem spells_exactly {a : Item} {f : a.type → ByteArray} (n : Nat) (what : S
     Spells (exactly n what x).run (Wire.wVec f) := spells_list n 0 what _ fun _ => h
 
 theorem spells_both {a b : Item} {x : Layout a} {y : Layout b} {f : a.type → ByteArray} {g : b.type → ByteArray}
-    (h : Spells x.run f) (k : Spells y.run g) : Spells (x ⋆ y).run fun p => f p.1 ++ g p.2 := h.pair k
+    (h : Spells x.run f) (k : Spells y.run g) : Spells (x ⋆ y).run fun p => f p.1 ++ g p.2 := h.pair k fun _ _ => rfl
 
 theorem spells_as {a b : Item} {x : Layout a} {f : a.type → ByteArray} (name : String) (make : a.type → b.type)
     (g : b.type → ByteArray) (h : Spells x.run f) (same : ∀ a, f a = g (make a)) : Spells (Layout.as name make x).run g :=
@@ -275,7 +244,7 @@ theorem spells_as {a b : Item} {x : Layout a} {f : a.type → ByteArray} (name :
 theorem digest_spells : Spells (digest sh).run id := bytes_spells _
 
 theorem nonces_spells (n : Nat) (each what : String) : Spells (nonces n each what).run (Wire.wVec le64) :=
-  spells_exactly n what (zero_spells _)
+  spells_exactly n what (zero_spells _ rfl)
 
 def lanesBytes : Option UInt64 → ByteArray
   | none => ByteArray.mk #[0]
@@ -316,9 +285,6 @@ theorem opened_spells (l : Level) (width : Nat) : Spells (openedLayout sh l widt
 theorem cap_spells (i : Nat) (what : String) : Spells (capLayout sh i what).run (Wire.wVec id) :=
   spells_exactly _ _ (digest_spells sh)
 
-theorem pair_spells {a : Item} {x : Layout a} {f : a.type → ByteArray} (n : Nat) (what : String) (h : Spells x.run f) :
-    Spells (exactly n what (x ⋆ x)).run (Wire.wVec fun p => f p.1 ++ f p.2) := spells_exactly n what (spells_both h h)
-
 /-- What a plain file holds before its last byte is the proof's encoding. -/
 theorem proof_spells : Spells (proofLayout sh 0).run (Wire.wProof sh) := by
   have params : Spells paramsLayout.run Wire.wParams :=
@@ -339,7 +305,7 @@ theorem proof_spells : Spells (proofLayout sh 0).run (Wire.wProof sh) := by
     spells_as _ _ _ (spells_both (pairs _ _) (spells_both (els _ _) (spells_both (none_spells _) (none_spells _))))
       fun _ => by simp only [ByteArray.append_assoc]
   have switch : Spells switchLayout.run fun v => Wire.wVec F128.toBytes v ++ Wire.wLen 0 :=
-    spells_as _ _ _ (spells_both (els _ _) (zero_spells_zero _)) fun _ => rfl
+    spells_as _ _ _ (spells_both (els _ _) (zero_spells _ (f := fun _ => Wire.wLen 0) rfl)) fun _ => rfl
   have last : ∀ l, Spells (finalLayout sh l).run fun p => Wire.wVec F128.toBytes p.yr ++
       Wire.wVec (Wire.wVec F128.toBytes) p.rows ++ Wire.wVec id p.siblings ++ Wire.wSalts sh p.salts := fun l =>
     spells_as _ _ _ (spells_both (els _ _) (spells_both (spells_exactly _ _ (els _ _))
