@@ -34,6 +34,10 @@ DEPLOYED = {
     "FlockArgument.tableOut": HEAVY + "a hundred modules of Flock's proofs",
     "FlockArgument.Direct.view": HEAVY + "`Replay/LigeritoModel.lean`, nine hundred modules, below every file of ours",
     "FlockArgument.Direct.Keeps.bind": OTHERS + "`Keeps`",
+    "FlockArgument.setupHidden_regionBytes": "`Witness/Instance.lean` loads within about 270 files of Linux's default "
+        "limit on a process's mappings, and the deployed file and its imports are over 400 more",
+    "FlockArgument.Witness.Copy16.sampleH": "a reader of the instance's statement reads its sample there; the deployed one "
+        "is part of another instance's record",
 }
 # The near copies that stay, by name, and why. A row that matches no family fails, and so does a family with no row.
 PINNED = "the statements are read by name, each with its own premises, and one is proved from the other"
@@ -42,6 +46,8 @@ LISTS = "two lists of names, a type each"
 SIDES = "the plain and the masked half of a deployed pair, whose lemmas are stated apart: "
 OPEN = "one lemma can give both: open"
 NEAR = {
+    "FlockArgument.Witness.Rows.hm_rows FlockArgument.Witness.Rows.sha_rows":
+        "the verifier's two nets, each at its own layout's facts: `holds_by` is the argument they share",
     "FlockArgument.Masked.matrices_ctx FlockArgument.matrices_of": OPEN,
     "FlockArgument.sound_of_setting_play FlockArgument.sound_of_setting_play_25": PINNED,
     "FlockArgument.Masked.sound_of_masked_setting_numbered FlockArgument.Masked.sound_of_masked_setting_play "

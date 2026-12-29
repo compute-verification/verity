@@ -1,6 +1,7 @@
 import Proofs.Constructions.Flock.Direct.Session
 import Proofs.Constructions.Flock.Complete.Built
 import Proofs.Flock.Claims.Complete.ZkTables.Accepts
+import Proofs.Flock.Claims.Complete.ZkTables.Round0
 
 /-!
 # Masked Flock's final check accepts, and so does its repetition

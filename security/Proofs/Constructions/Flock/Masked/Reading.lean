@@ -1,5 +1,6 @@
 import Proofs.Constructions.Flock.Masked.Zk
 import Proofs.Constructions.Flock.Masked.Prover
+import Proofs.Flock.SessionLoop.FinPoints
 import Mathlib.Util.TermReduce
 
 /-!

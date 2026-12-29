@@ -11,7 +11,7 @@ accepted. `complete_of_masked_fitted`: so masked Flock is complete within `δZk 
 namespace FlockArgument.Masked
 
 open Verity Verity.Flock Verity.Flock.Argument FlockArgument
-open FlockDeploy (sha512 out64_sha512 hOf_sha512 tabsOf linkBody)
+open FlockDeploy (sha512 hOf_sha512 tabsOf linkBody)
 open FlockComplete FlockComplete.ZkTables FlockComplete.JsonRT
 open FlockSoundness.Discharge (ZkView.encZk)
 open _root_.Flock (V Hashes Setup)

@@ -1,6 +1,6 @@
 import Proofs.Constructions.Flock.Complete.Built
+import Proofs.Constructions.Flock.Out64
 import Proofs.Flock.Claims.Complete.Files
-import Proofs.Flock.Claims.DeployReads
 import Proofs.Flock.Claims.Complete.Replay
 
 /-!
@@ -179,7 +179,7 @@ theorem root_size : 0 < (honestRoot t w ρ).size ∧ (honestRoot t w ρ).size < 
   have h := honestCommit_ok (t := t) w ρ
   unfold _root_.Flock.With.std at h
   rw [← FlockDeploy.hOf_sha512] at h
-  exact FlockComplete.Replay.commitP_cap FlockDeploy.out64_sha512 B.stated.registered B.levels h
+  exact FlockComplete.Replay.commitP_cap out64_sha512 B.stated.registered B.levels h
 
 theorem session_root_eq : (honestSession sha512 s t w ρ ω).root = some (honestRoot t w ρ) := by
   unfold Session.root

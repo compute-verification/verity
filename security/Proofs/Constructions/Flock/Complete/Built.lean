@@ -1,5 +1,6 @@
 import Proofs.Constructions.Flock.Complete.Kernel
-import Proofs.Flock.SessionLoop.FinPoints
+import Proofs.Flock.VBridge.Family.Structure
+import Proofs.Flock.Soundness.Refine.Walk
 import Proofs.Flock.Claims.Complete.Zk.Json.Stmt
 import Proofs.Flock.Claims.JsonNorm
 
@@ -10,6 +11,22 @@ Facts of a setting `Session.setting` built (`Built`), each from the setup's acce
 -/
 
 namespace FlockArgument
+
+open _root_.Flock FlockSoundness.Refine in
+-- `walk_step` down `Stmt.setupHidden`'s unfolded do-block with a sample and without, a goal per branch
+set_option maxHeartbeats 4000000 in
+/-- What `Stmt.setupHidden` returns has each region's bytes its free bits (its `checkRegionBytes`). -/
+theorem setupHidden_regionBytes {tags : Tags} {cf pf : ByteArray} {coins : Coins} {tables : List (String × ByteArray)}
+    {draw partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt}
+    (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st) :
+    FlockVBridge.Family.RegionBytes st := by
+  refine (checkRegionBytes_ok _ _).1 ?_
+  cases draw <;> unfold Stmt.setupHidden at h <;> dsimp only at h <;> simp only [throw_bind', pure_bind] at h <;>
+    repeat' walk_step
+  all_goals
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    assumption
 
 open Claims.Json (Same) in
 /-- A printable value is alike its rebuilt form. -/
@@ -91,7 +108,7 @@ theorem named : (_root_.Flock.Setup.ofCircuit t).merkle.Named := by
 
 /-- Every region's bytes are its free bits. -/
 theorem regions_fit : FlockComplete.RegionsFit t := fun reg h =>
-  Claims.ZKMal.Masked.setupHidden_regionBytes B.hidden reg (Array.mem_toList_iff.2 h)
+  setupHidden_regionBytes B.hidden reg (Array.mem_toList_iff.2 h)
 
 theorem regions_le : t.regions.size ≤ 1024 :=
   FlockVBridge.Family.spec_regions_le (FlockSoundness.Discharge.Hidden.setupHidden_spec' B.hidden)

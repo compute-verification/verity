@@ -16,7 +16,7 @@ transcript the phase before it left. `Direct.plain_settles` reads them for the f
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model
-open FlockDeploy (sha512 out64_sha512 hOf_sha512)
+open FlockDeploy (sha512 hOf_sha512)
 open FlockComplete (Tape Trace val flat packed coinOf traceOf switchVec basisVals)
 open FlockComplete.Replay
 open _root_.Flock (F128 F256 Transcript Claim ZcOut LcOut Proof skipWeights)

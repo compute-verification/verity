@@ -1,5 +1,5 @@
 import Proofs.Constructions.Flock.Direct.RepetitionRun
-import Proofs.Flock.Claims.DeployReads
+import Proofs.Constructions.Flock.Out64
 import Proofs.Flock.Claims.Complete.Replay.LigeritoMerkle
 import constructions.Flock.Prover.Sized
 import constructions.Flock.Verifier.Settle
