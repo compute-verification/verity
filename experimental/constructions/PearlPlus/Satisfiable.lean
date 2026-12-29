@@ -95,12 +95,12 @@ theorem run : verdict (scheme 44) 32 220 σ d (word 32 7) (word 220 (5 ^ 90)) = 
     dec_enc (by decide) (by decide +kernel)]
   decide +kernel
 
-/-- `satisfiable`'s scheme has the toy scheme's product, so its useful output and its law. -/
-abbrev useful (t : Nat) : Useful (scheme t) := ⟨Toy.useful.Output, Toy.useful.f, Toy.useful.denoise⟩
-
-theorem correct (t : Nat) (x : Operands) (salt : Nat) :
-    ((useful t).g x salt).map (·.1) = some ((useful t).f x) :=
-  (useful t).correct (fun salt x T e => Toy.denoises salt x T e) x salt
+-- Changing the sampler leaves the same useful product and the same arithmetic proof.
+example (t : Nat) (x : Operands) (challenge : Nat) :
+    let U : Useful (scheme t) := ⟨Toy.useful.Output, Toy.useful.f, Toy.useful.denoise⟩
+    (U.g x challenge).map (·.1) = some (U.f x) := by
+  intro U
+  exact U.correct (fun c op T h => Toy.denoises c op T h) x challenge
 
 end Uniform
 

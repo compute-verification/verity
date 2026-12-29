@@ -41,7 +41,7 @@ def honestStep : Option Event → Held → Nat → List (List Nat) × Held
       | none => h)
   | some .read, h, k => match h.blocks.lookup (plan.index h.reads.length) with
       | some (E,salt,σ) =>
-        let (B,d) := S.codec.read S.hash σ E (ω k)
+        let (B,d) := S.codec.respond S.hash σ E (ω k)
         ([[plan.index h.reads.length],[ω k],[d]], {h with reads := h.reads ++ [(B,salt,E)]})
       | none => ([],h)
   | none, h, k => ([[ω k],(h.openings (S.sample (ω k) h.reads.length)).getD []],{h with reads := []})
@@ -96,7 +96,7 @@ theorem hp_rekey (j τ E salt σ : Nat) (x : List (List Nat)) (l : h.blocks.look
   simp only [honestReply,l]; rfl
 
 theorem hp_digest (j s E salt σ : Nat) (l : h.blocks.lookup j = some (E,salt,σ)) :
-    honestReply S plan (some .read :: es) [[j],[s]] h = some [(S.codec.read S.hash σ E s).2] := by
+    honestReply S plan (some .read :: es) [[j],[s]] h = some [(S.codec.respond S.hash σ E s).2] := by
   simp only [honestReply,l]; rfl
 
 theorem hp_read (j s d E salt σ : Nat) (x : List (List Nat)) (l : h.blocks.lookup j = some (E,salt,σ)) :
@@ -177,7 +177,7 @@ theorem honest_follows (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sz : Si
     obtain ⟨wi,_,_,ws',wd,_,_⟩ := sz.widths
     simp only [List.flatMap_cons,honestScript,honestStep,l]
     refine ⟨by have := inv []; rw [List.append_nil] at this; exact this.trans rfl,⟨wi,by simpa using sz.index _⟩,rfl,⟨ws',by simpa using (sz.coins k).2.1⟩,?_,
-      ⟨wd,by simpa [Codec.read] using sz.hash (ω k) E⟩,?_⟩
+      ⟨wd,by simpa [Codec.respond_eq] using sz.hash (ω k) E⟩,?_⟩
     · show honestReply S plan all _ {} = _
       rw [List.append_assoc,List.singleton_append,inv,hp_digest S plan es h _ _ E salt σ l]
     · refine honest_follows S plan ω sz all es _ _ (k+1) ws (fun x => by
@@ -280,7 +280,7 @@ theorem honest_view (plan : Witness) (ω : Nat → Nat) : ∀ (es : List Event) 
         view es (honestScript S plan ω (es.map some) {h with reads := h.reads ++ [(S.codec.decode σ E,salt,E)]} (k+1) ++ x)
           {v with reads := v.reads ++ [⟨plan.index h.reads.length,S.commit (S.codec.decode σ E) salt,σ,ω k,S.hash (ω k) E⟩]} := by
       simp only [view,dc,dk]; rfl
-    simp only [Codec.read]
+    simp only [Codec.respond_eq]
     rw [step]
     refine honest_view plan ω es tail _ (k+1) _ ws x ag ⟨by simp [ra.1],fun i r e vr hr => ?_⟩ blk (by simpa using nm.2)
     by_cases lt : i < v.reads.length
@@ -294,7 +294,7 @@ theorem honest_view (plan : Witness) (ω : Nat → Nat) : ∀ (es : List Event) 
       rw [ra.1,List.getElem?_append_right (Nat.le_refl _),Nat.sub_self] at hr
       simp only [List.getElem?_cons_zero,Option.some.injEq] at hr
       subst vr hr
-      simp [Read.checks,Codec.read]
+      simp [Read.checks,Codec.respond_eq]
 
 end
 

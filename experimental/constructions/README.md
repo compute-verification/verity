@@ -1,6 +1,37 @@
 # Constructions
 
 Start with [a block read and a matrix product](examples/ReadAndMultiply.lean).
+[Matrix multiplication](Common/Matmul.lean) takes a dot product and two matrices A and B.
+To compute an output tile, select rows of A and columns of B and keep the full inner dimension.
+[Modular multiplication](PearlPlus/Matmul.lean) fixes the arithmetic and removes the noise.
+[The conversion to Pearl+ words](PearlPlus/MatrixWords.lean) proves that this gives the
+same useful values and noisy words as the reference scheme, modulo 2^16. Its layout
+uses complete 2 × 2 tiles, so an odd final row or column falls outside the layout.
+
+The [three numerical constructions](../evidence/Constructions/Pearl/Matmul.lean) use the
+same matrix operations. A declared unit fixes the shape and the weight matrix B.
+Given a challenge and activation matrix A, each forced multiplication derives the noise
+for that unit. To evaluate a tile, take the corresponding rows and columns of the
+original factors. Deriving fresh factors from the tile can change the result.
+
+| Arithmetic | Useful result | Response |
+|---|---|---|
+| D1 integers | Product with noise removed under 32-bit wrapping | Running noisy products at block ends |
+| FP8 | Checked BF16 word before bias | Noisy FP32 product |
+| SM120 NVFP4 | Application conversion of the corrected FP32 word and both scales | Noisy FP32 product |
+
+An FP8 step consumes nonempty groups totaling 32 pairs. This rule applies both when
+adding noise and when multiplying. An NVFP4 step consumes four blocks, each with 16
+codes and its own scale. Its reference specifies the corrected word U and leaves
+conversion to the application. The BF16 example uses Pearl+'s conversion. A rejected
+conversion leaves the response unchanged.
+
+The [reference proofs](../../security/Proofs/Constructions/Pouw/Matmul.lean) compare
+the arithmetic to the device definitions. The [regression cases](../../security/Proofs/Constructions/Pouw/MatmulChecks.lean)
+include hardware-dependent sums, short blocks and failed conversions. From
+`security/Proofs/`, run `lake build Proofs.Constructions.Pouw.MatmulChecks` to check
+them with the verifier and the numerical models. These dependencies stay outside Core.
+
 From `experimental/`, run `bash constructions/check.sh ForcedReads PearlPlus` to build both
 libraries, audit their theorems and run both examples. Each library depends only on Core
 and [Common](Common.lean). The recursion example also imports the transfer theorem.
@@ -14,7 +45,7 @@ statement about the values, then show which instances the verifier actually chec
 |---|---|---|
 | What is shared? | The current encoding E of block B | A declared operand and the challenge derived from the first message and roots |
 | What changes? | Each read names a block and gets a challenge s | Each call supplies activation rows and selects an operand |
-| What does the computation return? | `Codec.read` returns B and H(s, E) | `Useful.g` returns a numerical result and product words T, or fails |
+| What does the computation return? | `Codec.forcedRead` returns B and E. `Codec.respond` hashes E under the read challenge s | `Useful.g` returns a numerical result and product words T, or fails |
 | What is sent? | The digest, then selected openings | A commitment to digests of T, then selected input rows and paths |
 | What fixes the order? | `pass_messages_fixed`, including rekeys and pass closes | `ticket_fixed` places the ticket before the sample |
 | What follows from acceptance? | `passes_fix_digests` → `Read.Holds.result` | `opened_holds` → `Tile.Holds.result` |
@@ -77,7 +108,7 @@ The following table locates the computation and the resource claim in each libra
 | `PearlPlus` | `Useful.f`, the plain product | `Useful.g`; a tile's salted product; `Useful.correct`, exact for the toy scheme, within a bound for the deployed one (`deployed_within`) | a digest of T, openings of the input rows | `matches_operands` for the input rows, used by `saving_operands`; missing: the product's own words |
 | `PoUS` | the payload | `Encoder.memory`; the encoded memory; `Encoder.correct`, where encodings decode | T itself | missing: replies on fixed wires; Core's `Storage.space` reads the replies |
 | `PoUB` | none: reads units of the store | `receipts`; one sketch receipt a unit; no y | a digest of a sketch, openings of the units' data | missing: the receipt's sketch on the wires before the closing coin |
-| `ForcedReads` | a block's data | `Codec.read` and `Codec.rekey`, with their laws on encodings | a digest of T, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
+| `ForcedReads` | a block's data | `Codec.respond` and `Codec.rekey`, with their laws on encodings | a digest of T, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
 | `Network` | none: a check on an attester's report | none | a digest of the link's rows, no opening | not applicable: `payloads` supplies `Pebbling.coverage`'s `payload` |
 | `Wipe` | none: a test that memory was erased | none; nearest to T, the labels | the labels themselves | not applicable: a bound on what survives (`headline`) |
 | `Registration` | none: a log and its fold | none | the log itself | not applicable: `RegisteredAtSetup`, given `reads` |

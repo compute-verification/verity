@@ -12,9 +12,17 @@ import constructions.PearlPlus.Breaks
 import constructions.PearlPlus.Complete
 import constructions.PearlPlus.Satisfiable
 import constructions.PearlPlus.Matches
-import constructions.PearlPlus.Correct
+import constructions.PearlPlus.MatrixWords
 
 /-! # Proof of useful work, by Pearl+
+
+Start with `Common/Matmul.lean`. The dot product sets the arithmetic for each cell.
+In `PearlPlus/Matmul.lean`, for A of shape m × k and B of shape k × n, `Modular.noisyMatmul`
+returns the ordinary product and the noisy product. `noisyMatmul_tile` lets us compute
+any output tile directly. In `MatrixWords.lean`, `Toy.forcedMatmul_words` proves that
+both outputs agree with the toy scheme's words modulo 2^16. The numerical instances
+for D1, FP8 and NVFP4 live in the Pearl evidence library. See the construction guide
+for the reference proofs and separate build.
 
 The declaration fixes the operand roots. Core's `Rounds.pouw` gives the first challenge,
 receives a ticket committing the product digests, then gives the sample challenge.
@@ -26,7 +34,15 @@ commitment's leaves, including the zero placeholder on failure. From an accepted
 `opened_holds` gives an equation for each drawn tile. `Tile.Holds.result` relates that
 opening to the useful result and preserves the verifier's separate work-bound flag.
 
-The toy and uniform schemes satisfy `Useful.correct` exactly. In the deployed arithmetic,
+The toy and uniform schemes share one exact arithmetic law (`Toy.denoises`).
+Apply `Useful.correct` to it for the useful result. The toy sampler satisfies the
+range hypothesis of `complete` by `Toy.sampleBelow`.
+
+In the numerical instances, `INT.reference` compares the useful result and every block
+end with D1. `INT.correct` gives exact multiplication on signed 7-bit inputs for
+k ≤ 2¹⁹ − 1. `FP8.reference` and `FP4.reference` relate the returned words to the
+device definitions. `FP4.response_eq` keeps the same response under every application
+conversion. In the deployed arithmetic,
 `deployed_within` in `security/Proofs/Constructions/Pouw/Correct.lean` bounds the denoised
 value on its stated range. The final BF16 unscale rounds again.
 

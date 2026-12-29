@@ -106,10 +106,6 @@ theorem denoises : useful.Denoises fun _ _ _ => Eq := by
   simp only [sum_noised, plainCell, noiseCell]
   omega
 
-/-- **The toy construction is correct**, with no hypothesis: at every salt, on all operands. -/
-theorem correct (x : Operands) (salt : Nat) : (useful.g x salt).map (·.1) = some (useful.f x) :=
-  useful.correct denoises x salt
-
 /-- The first tile of the first call of `work`. -/
 def operands : Operands := (work.inputs scheme)[0]'(by decide)
 

@@ -125,8 +125,8 @@ def Read.Holds (S : Scheme) (r : Read) (B salt : Nat) : Prop :=
 
 /-- The opened block and the received digest are the two outputs of one read. -/
 theorem Read.Holds.result {S : Scheme} {r : Read} {B salt : Nat} (h : r.Holds S B salt) :
-    S.codec.read S.hash r.key (S.codec.encode r.key B) r.challenge = (B,r.digest) := by
-  rw [S.codec.read_encode,h.2]
+    S.codec.respond S.hash r.key (S.codec.encode r.key B) r.challenge = (B,r.digest) := by
+  rw [S.codec.respond_encode,h.2]
 
 instance (S : Scheme) (r : Read) (B salt : Nat) : Decidable (r.Holds S B salt) := by
   unfold Read.Holds; infer_instance
@@ -134,14 +134,14 @@ instance (S : Scheme) (r : Read) (B salt : Nat) : Decidable (r.Holds S B salt) :
 /-- What the verifier computes on an opened read: the commitment, H of the opened encoding, and one
     decode. It never encodes. -/
 def Read.checks (S : Scheme) (r : Read) (B salt E : Nat) : Bool :=
-  let (y, d) := S.codec.read S.hash r.key E r.challenge
+  let (y, d) := S.codec.respond S.hash r.key E r.challenge
   r.commitment == S.commit B salt && r.digest == d && y == B
 
 /-- **The check is the relation**: it passes exactly when the relation holds and the opened encoding is
     the data's under the key. -/
 theorem Read.checks_iff (S : Scheme) (r : Read) (B salt E : Nat) :
     r.checks S B salt E = true ↔ r.Holds S B salt ∧ E = S.codec.encode r.key B := by
-  simp only [Read.checks,Codec.read,Read.Holds,Bool.and_eq_true,beq_iff_eq]
+  simp only [Read.checks,Codec.respond_eq,Read.Holds,Bool.and_eq_true,beq_iff_eq]
   constructor
   · rintro ⟨⟨c,h⟩,d⟩
     have e : E = S.codec.encode r.key B := by rw [← d,S.codec.encode_decode]
@@ -194,7 +194,7 @@ def honestReply (S : Scheme) (plan : Witness) : List (Option Event) → List (Li
   | some .read :: _, [], h => some [plan.index h.reads.length]
   | some .read :: _, [[j],[s]], h => do
     let (E,_,σ) ← h.blocks.lookup j
-    some [(S.codec.read S.hash σ E s).2]
+    some [(S.codec.respond S.hash σ E s).2]
   | some .read :: es, [j] :: _ :: _ :: ms, h => do
     let (E,salt,σ) ← h.blocks.lookup j
     honestReply S plan es ms {h with reads := h.reads ++ [(S.codec.decode σ E,salt,E)]}

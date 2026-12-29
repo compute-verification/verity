@@ -1,25 +1,38 @@
-/-! A codec: an encoding of a block under a seed, a bijection that decoding inverts. A block is one
-    word here; a block of k bits is a sequence of words, each encoded under the block's key and its
-    position. With it: a toy Sloth for runs. -/
+import constructions.Common.Response
+
+/-! The write challenge selects a bijection for a block B. The encoding E stays
+    fixed across reads until a write or a change of key. Only the digest is sent. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 
-structure Codec (Seed Block Enc : Type) where
-  encode : Seed → Block → Enc
-  decode : Seed → Enc → Block
+structure Codec (Key Block Enc : Type) where
+  encode : Key → Block → Enc
+  decode : Key → Enc → Block
   decode_encode : ∀ σ B, decode σ (encode σ B) = B
   encode_decode : ∀ σ E, encode σ (decode σ E) = E
 
 namespace Codec
 variable {Key Block Enc Challenge Digest : Type} (C : Codec Key Block Enc)
 
-/-- Read the block under its current key σ. Only the digest goes on the wire. -/
-def read (H : Challenge → Enc → Digest) (σ : Key) (E : Enc) (s : Challenge) : Block × Digest :=
-  (C.decode σ E, H s E)
+/-- A read recovers the block and supplies its current encoding as the response. -/
+def forcedRead (key : Key) (E : Enc) : Block × Enc :=
+  (C.decode key E, E)
 
-theorem read_encode (H : Challenge → Enc → Digest) (σ : Key) (B : Block) (s : Challenge) :
-    C.read H σ (C.encode σ B) s = (B, H s (C.encode σ B)) :=
-  Prod.ext (C.decode_encode σ B) rfl
+theorem forcedRead_encode (key : Key) (B : Block) :
+    C.forcedRead key (C.encode key B) = (B, C.encode key B) :=
+  Prod.ext (C.decode_encode key B) rfl
+
+/-- The fresh read challenge enters only at hashing. -/
+def respond (H : Challenge → Enc → Digest) (key : Key) (E : Enc) (s : Challenge) : Block × Digest :=
+  C.forcedRead key E |> Common.mapResponse (H s)
+
+theorem respond_eq (H : Challenge → Enc → Digest) (key : Key) (E : Enc) (s : Challenge) :
+    C.respond H key E s = (C.decode key E, H s E) := rfl
+
+theorem respond_encode (H : Challenge → Enc → Digest) (key : Key) (B : Block) (s : Challenge) :
+    C.respond H key (C.encode key B) s = (B, H s (C.encode key B)) := by
+  rw [respond, C.forcedRead_encode]
+  rfl
 
 /-- A new key changes the representation of the same block. -/
 def rekey (σ : Key) (E : Enc) (τ : Key) : Enc :=
@@ -74,7 +87,7 @@ theorem iter_undo {f g : Nat → Nat} (lt : ∀ x, x < p → f x < p) (inv : ∀
   | 0, _, _ => rfl
   | r+1, x, h => by rw [iter_succ f,iter,inv _ (iter_lt lt r x h),iter_undo lt inv r x h]
 
-/-- The toy Sloth: the seed masks the block's residue first, then r square roots. The quotient by p is kept. -/
+/-- The toy Sloth adds the key to the residue before r square roots. It keeps the quotient by p. -/
 def sloth (r : Nat) : Codec Nat Nat Nat where
   encode σ B := B / p * p + iter root r ((B % p + σ) % p)
   decode σ E := E / p * p + (iter square r (E % p) + p - σ % p) % p

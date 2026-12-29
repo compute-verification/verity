@@ -103,8 +103,4 @@ theorem Toy.sampleBelow : SampleBelow Toy.scheme := by
   obtain ⟨j, -, rfl⟩ := List.mem_map.1 hn
   exact Nat.mod_lt _ hW
 
-/-- **The toy scheme's honest run is accepted**, for every servable work and both challenges at their widths. -/
-theorem Toy.complete (saltBits sampleBits : Nat) : Complete Toy.scheme saltBits sampleBits :=
-  PearlPlus.complete Toy.sampleBelow saltBits sampleBits
-
 end Constructions.PearlPlus

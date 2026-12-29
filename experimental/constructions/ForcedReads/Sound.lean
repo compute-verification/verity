@@ -86,18 +86,23 @@ theorem opened_checks (S : Scheme) (reads : List Read) (ts ws : List Nat) (ok : 
 def passTranscript (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
   said (passLogAt S passes σ ω (passTurns passes).length)
 
-/-- What the check of a run of passes establishes, pass by pass: the pass's messages parse into a view
-    from the commitments and keys the view held when the pass began, and every read the pass's own
-    coin picks has an opening under which its relation holds. The last pass consumes all messages. -/
-def PassesHold (S : Scheme) : List (List Event) → List (List Nat) → View → Prop
+/-- Apply R to each selected read at its original key and commitment.
+    Parsing must consume the transcript and every selected index must exist. -/
+def ForallReads (S : Scheme) (R : Read → Prop) : List (List Event) → List (List Nat) → View → Prop
   | [], ms, _ => ms = []
   | es :: rest, ms, v => ∃ v' coin ws ms', view es ms {v with reads := []} = some (v',[coin] :: ws :: ms') ∧
-      (∀ t ∈ S.sample coin v'.reads.length, ∃ r B salt, v'.reads[t]? = some r ∧
-        r.Holds S B salt) ∧
-      PassesHold S rest ms' v'
+      (∀ t ∈ S.sample coin v'.reads.length, ∃ r, v'.reads[t]? = some r ∧ R r) ∧
+      ForallReads S R rest ms' v'
+
+/-- R holds for the reads selected in all passes of this prover's actual run. -/
+def EverySampledRead (S : Scheme) (passes : List (List Event)) (P : Strategy)
+    (challenges : Nat → Nat) (R : Read → Prop) : Prop :=
+  ∃ ms, (passTranscript S passes P challenges).mapM id = some ms ∧
+    ForallReads S R passes (decs (widthAt (passWidths S.widths passes)) ms) {}
 
 theorem acceptsPasses_holds (S : Scheme) : ∀ (passes : List (List Event)) (ms : List (List Nat)) (v : View),
-    acceptsPasses S passes ms v = true → PassesHold S passes ms v
+    acceptsPasses S passes ms v = true →
+      ForallReads S (fun r => ∃ B blind, r.Holds S B blind) passes ms v
   | [], [], _, _ => rfl
   | [], _ :: _, _, ok => by cases ok
   | es :: rest, ms, v, ok => by
@@ -107,7 +112,7 @@ theorem acceptsPasses_holds (S : Scheme) : ∀ (passes : List (List Event)) (ms 
       simp only [Bool.and_eq_true] at ok
       refine ⟨v',coin,ws,ms',eq,fun t mem => ?_,acceptsPasses_holds S rest ms' v' ok.2⟩
       obtain ⟨r,B,salt,E,at_,checks,_,_⟩ := opened_checks S v'.reads _ ws ok.1 t mem
-      exact ⟨r,B,salt,at_,((Read.checks_iff S r B salt E).mp checks).1⟩
+      exact ⟨r,at_,B,salt,((Read.checks_iff S r B salt E).mp checks).1⟩
     · cases ok
 
 /-- **An accepted run of passes fixes every pass's sampled digests.** ONE execution of Core's graph
@@ -115,8 +120,8 @@ theorem acceptsPasses_holds (S : Scheme) : ∀ (passes : List (List Event)) (ms 
     carries H(challenge, Encode(key, B)) under the commitment and key the block had when the read was named,
     for data B the commitment opens to. -/
 theorem passes_fix_digests (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat)
-    (ok : passVerdict S passes σ ω = some [true]) : ∃ ms, (passTranscript S passes σ ω).mapM id = some ms ∧
-      PassesHold S passes (decs (widthAt (passWidths S.widths passes)) ms) {} := by
+    (ok : passVerdict S passes σ ω = some [true]) :
+    EverySampledRead S passes σ ω (fun r => ∃ B blind, r.Holds S B blind) := by
   rw [passVerdict, passGraph_eq] at ok
   obtain ⟨ms,said,pass⟩ := chain_accepted (by decide) _ _ ok
   refine ⟨ms,?_,acceptsPasses_holds S passes _ _ pass⟩

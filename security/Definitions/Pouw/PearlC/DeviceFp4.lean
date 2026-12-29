@@ -738,6 +738,15 @@ def Fp4Sem.SaltKeyedB (sem : Fp4Sem Q R S) : Prop :=
       ((sem.lines H s U u act).EB, (sem.lines H s U u act).FB) =
         NoiseSha512Fp4.sampleB (U.layout.shape u) (NoiseSha512Fp4.seedB (salt s) (rootB (U.layout.fixedId u)))
 
+/-- The h0 noise factors for the declared unit, from its challenge and both commitments. -/
+def NoiseSha512Fp4.unitNoise (challenge rootA rootB : List Nat) (sh : Shape) (unit : Nat) :
+    Lines4 sh.m sh.n sh.k :=
+  let sA := NoiseSha512Fp4.seedA challenge rootA rootB unit
+  let sB := NoiseSha512Fp4.seedB challenge rootB
+  let (EA, FA) := NoiseSha512Fp4.drawA sh sA sB
+  let (EB, FB) := NoiseSha512Fp4.sampleB sh sB
+  ⟨EA, FA, EB, FB⟩
+
 /-- **Pearl-C4's semantics with SHA-512's noise**, the registered scheme's noise (`pearl-c-nvfp4-v0`, h0) at the right
 `rootA`: `base` with its lines replaced by `NoiseSha512Fp4`'s at the salt's bytes `salt s`, the root
 `rootA (salt s) u act` of unit `u`'s activation rows and the root `rootB (fixedId u)` of its weight: `E_A` from the
@@ -752,10 +761,8 @@ def sha512Fp4Sem (base : Fp4Sem Q R S) (salt : S → List ℕ) (rootA : List ℕ
     (rootB : ℕ → List ℕ) : Fp4Sem Q R S :=
   { base with
     lines := fun _ s U u act =>
-      let sB := NoiseSha512Fp4.seedB (salt s) (rootB (U.layout.fixedId u))
-      let sA := NoiseSha512Fp4.seedA (salt s) (rootA (salt s) u act) (rootB (U.layout.fixedId u)) u
-      ⟨(NoiseSha512Fp4.drawA (U.layout.shape u) sA sB).1, (NoiseSha512Fp4.drawA (U.layout.shape u) sA sB).2,
-        (NoiseSha512Fp4.sampleB (U.layout.shape u) sB).1, (NoiseSha512Fp4.sampleB (U.layout.shape u) sB).2⟩ }
+      NoiseSha512Fp4.unitNoise (salt s) (rootA (salt s) u act) (rootB (U.layout.fixedId u))
+        (U.layout.shape u) u }
 
 /-- A committed operand of `p` rows and `q` columns passes Pearl-C4's rules: every word a widened BF16 word (its low
 16 bits zero) and finite, every row passing `RowAdmit4`. -/
