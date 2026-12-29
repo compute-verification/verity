@@ -67,7 +67,8 @@ accepts concrete files.
     `accepts_verified` → `decision_verify`, `plain_verify` → `verifyWith_ok` (`Run/Ops`): an accepted run passed
     `Flock.verify`. Knowledge: → `knowledge_play`, `knowledge_sound_of_setting_numbered` →
     `Premises.knowledge_sound_family` → `knowledge_sound_family_at_setting` → `session_knowledge_sound_family` →
-    `knowledge_sound_code` (`Run/Knowledge`), through `simulates` (`Run/Simulate`) → `accepts_verified`.
+    `session_knowledge_sound` → `knowledge_sound_code` (`Run/Knowledge`), through `simulates` (`Run/Simulate`) →
+    `accepts_verified`.
 (c) Checks on the files: the accepts of `setting`, `table` and `Table.ports`, the profile checks; for knowledge,
     `PlanAgrees`. The sample check. A break returned: `soundError_le_found` (`Table/Collisions`) bounds each prover term
     by a named finder's chance of a SHA-512 collision.
