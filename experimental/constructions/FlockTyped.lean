@@ -1,13 +1,13 @@
-import constructions.FlockTyped.Protocol
+import constructions.FlockTyped.Session
 
 /-! # Flock, its top layer
 
 The prover commits a table of bits; the verifier draws two link points; then two repetitions, each four phases on
-the one root, and after the last coin the openings of both. Each phase is an argument (`Session.lean`): the prover's
-messages from the table, the claim in and the coins (`proveZerocheck`, …), and the verifier's pure check of them,
-to the claim out and the equations that must hold (`checkZerocheck`, …), at any sent numbers A over the coins E.
-`proveSession` and `equations` compose them; `flock` decides every equation, and `maskedFlock` runs the same checks
-at the pads' forms and gives the equations to the inner proof. `Protocol.lean` puts them on Core's wires (`graph`).
+the one root, and after the last coin the openings of both. Each phase is an argument (`Session.lean`): one computation
+from the table, the claim in and the coins to (what the next phase needs, the response) (`zerocheck`, …), and one
+pure check of a response to (the claim out, the equations that must hold) (`checkZerocheck`, …), at any sent
+numbers A over the coins E. `session` and `equations` compose them; `flock` decides every equation, and
+`maskedFlock` runs the same checks at the pads' forms and gives the equations to the inner proof (`Masked`).
 
 | phase | the prover sends | the verifier's coins | the equations | the claim after | error term |
 |---|---|---|---|---|---|
@@ -22,18 +22,18 @@ coin, so the opening's check is owed until then (`checkRepetition`).
 
 ## (i) What the prover has to solve
 
-Fixed before each coin (`order`): before the link points the root, of the table and tape alone; before each coin,
-every message before it. The statement is a Lean parameter no message carries and fixes every size.
+Fixed before each coin: before the link points the root, of the table and tape alone; before each coin, every
+message before it, which the protocol's graph, built elsewhere from these rounds, says. The statement is a Lean
+parameter no message carries and fixes every size.
 
 ## (ii) What acceptance establishes
 
 Statements only. `Completeness` and `Simulation` (masked) on the ordinary functions; `KnowledgeSoundness`, any
-prover, on `graph`, with error link + repetition² + the commitment's break + the extractor's failures; each
-phase's law `…Correct`. Per-phase soundness lives with each phase.
+prover, on the protocol taken as an argument, within `Errors.bound`: link + repetition × repetition + the
+commitment's break + the extractor's failures; each phase's law `…Correct`. Per-phase soundness lives with each phase.
 
 ## (iii) How Verity uses it
 
 SPOT reads `KnowledgeSoundness`. Open with Core: the forms take Statement, Witness and Coins as plain types, so
 each headline is per S at `Statement := Unit`; the relation is on the table alone, where SPOT will need the table
-tied to the root with its opening evidence. Do not conclude that `graph` replies with `proveSession`'s messages:
-that holds where `Reads` and `Causal` do. -/
+tied to the root with its opening evidence. -/
