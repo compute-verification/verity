@@ -57,6 +57,21 @@ theorem Coding.std_one (vec : Coding F) : vec.Std 1 F vec.one := .inl ⟨rfl, rf
 omit [Field F] [Fintype F] [DecidableEq F] in
 theorem Coding.std_at (vec : Coding F) (n : ℕ) : vec.Std n (Fin n → F) (vec.at n) := .inr ⟨rfl, rfl⟩
 
+omit [Field F] [Fintype F] [DecidableEq F] in
+/-- A coin type is read one way. -/
+theorem Coding.Std.unique {vec : Coding F} {n : ℕ} {C : Type} {e e' : (Fin (128 * n) → Bool) ≃ C}
+    (h : vec.Std n C e) (h' : vec.Std n C e') : e = e' := by
+  have both (hn : n = 1) (hC : C = F) (hC' : C = (Fin n → F)) :
+      (vec.oneAt n hn).trans (Equiv.cast hC.symm) = (vec.at n).trans (Equiv.cast hC'.symm) := by
+    rw [Coding.at, dite_eq_left ⟨hn, hC.symm.trans hC'⟩]
+    ext
+    simp
+  rcases h with ⟨hn, hC, rfl⟩ | ⟨hC, rfl⟩ <;> rcases h' with ⟨hn', hC', rfl⟩ | ⟨hC', rfl⟩
+  · rfl
+  · exact both hn hC hC'
+  · exact (both hn' hC' hC).symm
+  · rfl
+
 noncomputable section
 
 variable (vec : Coding F)
