@@ -70,6 +70,16 @@ theorem tileCheck_of_equation {roots : List Nat} {salt : Nat} {T : Ticket} {u : 
   rw [opensAll_length ha, opensAll_length hb] at read
   simp [tileCheck, ht, hr, read, hp, ha, hb, hl, hrule, hw]
 
+/-- An item paired with its image is of the list, and its partner is its image. -/
+theorem mem_zip_map {α β : Type} (g : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map g) →
+    x.1 ∈ l ∧ x.2 = g x.1
+  | [], _, h => by simp at h
+  | a :: l, x, h => by
+    rw [List.map_cons, List.zip_cons_cons] at h
+    rcases List.mem_cons.mp h with rfl | h
+    · exact ⟨List.mem_cons_self, rfl⟩
+    · exact ⟨List.mem_cons_of_mem _ (mem_zip_map g l x h).1, (mem_zip_map g l x h).2⟩
+
 private theorem mapM_isSome {α β : Type} (f : α → Option β) (l : List α) (all : ∀ x ∈ l, (f x).isSome) :
     (l.mapM f).isSome :=
   Option.isSome_iff_exists.mpr ⟨l.attach.map fun x => (f x.1).get (all x.1 x.2), mapM_eq_some.mpr <| by
