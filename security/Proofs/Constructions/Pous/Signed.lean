@@ -31,10 +31,7 @@ set_option autoImplicit false
 namespace Verity.Constructions.Pous
 
 open _root_.Pous _root_.Pous.EndToEnd PousVerifier PousVerifier.Properties MemoryAttester MemoryAttester.Properties
-
-local instance : LawfulBEq ByteArray where
-  eq_of_beq h := ByteArray.ext (beq_iff_eq.1 h)
-  rfl {a} := show (a.data == a.data) = true from beq_iff_eq.2 rfl
+open scoped Verity.Constructions.ByteEq
 
 /-- Each round's opening opens its index's row: the leaf `Run.rowLeaf` of the row under the published salt is on its
 path to the published root. -/
