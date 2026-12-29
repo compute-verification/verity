@@ -57,7 +57,7 @@ commitment to a window's rows, which no check computes: any function. -/
     (entries "roots" ++ entries "registered").any fun e =>
       NetworkVerifier.ScanOk.named "root" (Flock.hexOf root) e && NetworkVerifier.ScanOk.named "domain" (Flock.hexOf dom) e
 
-open _root_.Constructions.Network (Entry Declaration Certificate Rows Phase Answer Answers windowsFrom accepts)
+open _root_.Constructions.Network (Entry Declaration Certificate Rows Answer Answers windowsFrom accepts)
 
 variable (commit : List (List Bool) → ByteArray)
 
@@ -70,7 +70,8 @@ def params (p : Params) (s : Schedule) (sd : ByteArray)  : _root_.Constructions.
 def declaration (p : Params) (s : Schedule) (c : Commitment) : Declaration (deployed p.lms p.link s commit) :=
   ⟨c.windows.toList, c.audits.toList⟩
 
-def phase (p : Params) (s : Schedule) (x : ExecutionPhase) : Phase (deployed p.lms p.link s commit) :=
+def phase (p : Params) (s : Schedule) (x : ExecutionPhase) :
+    _root_.Constructions.Network.ExecutionPhase (deployed p.lms p.link s commit) :=
   ⟨x.certificates.toList.map fun k => ⟨k.digest, k.signature⟩,
     x.registrations.toList.map fun r => ⟨r.root, r.wiring, r.signature⟩⟩
 

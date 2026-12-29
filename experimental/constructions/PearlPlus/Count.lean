@@ -23,25 +23,17 @@ theorem miss_mono (W b : Nat) : ∀ t x, miss W b t x ≤ miss W b t (x+1)
   | t+1, x+1 => Nat.add_le_add (Nat.mul_le_mul_left _ (miss_mono W b t (x+1)))
       (Nat.mul_le_mul_left _ (miss_mono W b t x))
 
-/-- A sum whose terms take one value on the wrong tickets and another on the rest. -/
-private theorem sum_two (bad : Nat → Prop) (f : Nat → Nat) (X Y : Nat) : ∀ l : List Nat,
-    (∀ n ∈ l, bad n → f n = X) → (∀ n ∈ l, ¬bad n → f n = Y) →
-    (l.map f).sum = hits l bad * X + hits l (fun n => ¬bad n) * Y
-  | [], _, _ => by simp [hits]
-  | n :: l, yes, no => by
-    have ih := sum_two bad f X Y l (fun m h => yes m (List.mem_cons_of_mem _ h))
-      (fun m h => no m (List.mem_cons_of_mem _ h))
-    rw [List.map_cons, List.sum_cons, hits.cons n l bad, hits.cons n l fun n => ¬bad n, ih]
-    by_cases h : bad n
-    · rw [yes n List.mem_cons_self h]; simp [hits, h, Nat.add_mul]; omega
-    · rw [no n List.mem_cons_self h]; simp [hits, h, Nat.add_mul]; omega
-
 /-- **The count of a sample.** COUNT over the sequences of t tickets out of W: with b wrong tickets,
     exactly `miss W b t x` sequences land on them at most x times. -/
 theorem count_miss (W b : Nat) (bad : Nat → Prop) (wrong : hits (List.range W) bad = b) : ∀ t x,
     hits (seqs (List.range W) t) (fun s => hits s bad ≤ x) = miss W b t x
-  | 0, x => by simp [seqs, vectors, hits, miss]
-  | t+1, x => by
+  | t, 0 => by
+    have rest := hits_compl (List.range W) bad
+    rw [List.length_range] at rest
+    rw [miss_zero, show W - b = hits (List.range W) fun n => ¬bad n by omega, ← hits_all_good]
+    exact hits_congr _ fun s _ => by simp [hits]
+  | 0, x+1 => by simp [seqs, vectors, hits, miss]
+  | t+1, x+1 => by
     have rest : hits (List.range W) (fun n => ¬bad n) = W - b := by
       have := hits_compl (List.range W) bad
       rw [List.length_range] at this; omega
@@ -49,26 +41,14 @@ theorem count_miss (W b : Nat) (bad : Nat → Prop) (wrong : hits (List.range W)
       rw [hits.cons]; simp [hits, h]; omega
     have skip : ∀ n (s : List Nat), ¬bad n → hits (n :: s) bad = hits s bad := fun n s h => by
       rw [hits.cons]; simp [hits, h]
-    rw [seqs_succ, hits.flatMap]
-    cases x with
-    | zero =>
-      rw [sum_two bad _ 0 (miss W b t 0) (List.range W)
-        (fun n _ h => by
-          rw [hits_map]
-          exact hits.zero _ fun s _ => by rw [head n s h]; omega)
-        (fun n _ h => by
-          rw [hits_map, ← count_miss W b bad wrong t 0]
-          exact hits_congr _ fun s _ => by rw [skip n s h]), rest, miss]
-      omega
-    | succ x =>
-      rw [sum_two bad _ (miss W b t x) (miss W b t (x+1)) (List.range W)
-        (fun n _ h => by
-          rw [hits_map, ← count_miss W b bad wrong t x]
-          exact hits_congr _ fun s _ => by rw [head n s h]; omega)
-        (fun n _ h => by
-          rw [hits_map, ← count_miss W b bad wrong t (x+1)]
-          exact hits_congr _ fun s _ => by rw [skip n s h]), rest, wrong, miss]
-      omega
+    rw [seqs_succ, hits.flatMap, sum_two bad _ (miss W b t x) (miss W b t (x+1)) (List.range W)
+      (fun n _ h => by
+        rw [hits_map, ← count_miss W b bad wrong t x]
+        exact hits_congr _ fun s _ => by rw [head n s h]; omega)
+      (fun n _ h => by
+        rw [hits_map, ← count_miss W b bad wrong t (x+1)]
+        exact hits_congr _ fun s _ => by rw [skip n s h]), rest, wrong, miss]
+    omega
 
 /-- **A larger share of wrong tickets is missed less often**, across totals: if b of W is at least k of
     g, the sequences over W that miss b are at most as large a share as those over g that miss k. -/
@@ -134,11 +114,24 @@ theorem greatest {R : Type} (d : R → Nat) (ok : R → Prop) (runs : List R) (s
   exact ⟨r, mem, good, fun s ms gs => by have := most s ms gs; have := below s ms; have := below r mem; omega⟩
 
 /-- **The sample is within η of uniform**, at W tickets: every event of the t tickets drawn holds on at
-    most η sources more than its share of the sequences of t tickets. η = 0 is a uniform sample; η the
-    number of sources holds of every function. -/
+    most η sources more than its share of the sequences of t tickets (`within_iff`). It is Common's `TellsWithin` for
+    every test with no other input, at an error of η sources. η = 0 is a uniform sample; η the number of sources
+    holds of every function. -/
 def Within {Src : Type} (draw : Src → List Nat) (t : Nat) (sources : List Src) (W η : Nat) : Prop :=
-  ∀ E : List Nat → Prop, hits sources (fun c => E (draw c)) * W ^ t ≤
-    hits (seqs (List.range W) t) E * sources.length + η * W ^ t
+  ∀ E : List Nat → Prop,
+    TellsWithin [()] (sources.map draw) (seqs (List.range W) t) (fun _ => E) η sources.length
+
+/-- `Within` as a count of the sources. -/
+theorem within_iff {Src : Type} {draw : Src → List Nat} {t : Nat} {sources : List Src} {W η : Nat} :
+    Within draw t sources W η ↔ ∀ E : List Nat → Prop, hits sources (fun c => E (draw c)) * W ^ t ≤
+      hits (seqs (List.range W) t) E * sources.length + η * W ^ t := by
+  refine forall_congr' fun E => ?_
+  rcases Nat.eq_zero_or_pos sources.length with none | some
+  · simp [TellsWithin, List.eq_nil_of_length_eq_zero none, hits]
+  · simp only [TellsWithin, List.flatMap_cons, List.flatMap_nil, List.append_nil, hits_map, List.length_map,
+      length_seqs, List.length_range, List.length_singleton, Nat.one_mul]
+    rw [show η * (sources.length * W ^ t) = η * W ^ t * sources.length by ac_rfl, ← Nat.add_mul]
+    exact ⟨fun h => Nat.le_of_mul_le_mul_right h some, Nat.mul_le_mul_right _⟩
 
 /-- **The sampling argument.** COUNT over the sources, for a set of wrong tickets fixed before them. The
     counted runs (`ok`) that land on wrong tickets at most `over` times, while the wrong tickets reach
@@ -160,7 +153,7 @@ theorem sampled {Src : Type} (draw : Src → List Nat) (t : Nat) (sources : List
     have few : hits sources (fun c => ok c ∧ num (over c) * W ≤ hits (List.range W) bad * den) ≤
         hits sources (fun c => hits (draw c) bad ≤ over m) :=
       hits.mono_mem sources fun c mem h => Nat.le_trans (caught c mem h.1) (most c mem h)
-    have uniform := within fun s => hits s bad ≤ over m
+    have uniform := within_iff.mp within fun s => hits s bad ≤ over m
     rw [count_miss W _ bad rfl t (over m)] at uniform
     have scale := miss_scale W _ den (num (over m)) positive inside heavy t (over m)
     have bound := small (over m) fits

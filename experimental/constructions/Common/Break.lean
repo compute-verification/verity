@@ -14,7 +14,8 @@ EXISTS" is true of every real hash and leaves the theorem saying nothing. A brea
 returned by a FINDER built from the prover, and "accepted but wrong" is bounded by how often that
 finder succeeds.
 
-* `Collision opens`: one commitment, two different values, each with an opening `opens` accepts. A
+* `Collision opens`: one commitment, two different values, each with an opening `opens` accepts;
+  `Collision.between`, the finder at two openings, which every finder of two openings is an instance of. A
   hash is the commitment whose opening is its equation (`Hash`, `HashCollision`, `HashCollision.mk`;
   `HashCollision.find`, the finder over two sequences of inputs). On `Commit.lean`'s interface: a collision of a
   `Positional` commitment is one root, one position, two values and their paths (`Positional.Collision`),
@@ -57,8 +58,35 @@ structure Collision {C V P : Type} (opens : C → V → P → Prop) where
   opensLeft : opens commitment left leftOpening
   opensRight : opens commitment right rightOpening
 
+/-- **The break between two openings** of a commitment c, x by p and y by q: the two as a collision where the
+    values differ and both open, or none. -/
+def Collision.between {C V P : Type} (opens : C → V → P → Prop) [DecidableEq V] [∀ c v p, Decidable (opens c v p)]
+    (c : C) (x : V) (p : P) (y : V) (q : P) : Option (Collision opens) :=
+  if h : x ≠ y ∧ opens c x p ∧ opens c y q then some ⟨c, x, y, p, q, h.1, h.2.1, h.2.2⟩ else none
+
+section between
+variable {C V P : Type} {opens : C → V → P → Prop} [DecidableEq V] [∀ c v p, Decidable (opens c v p)]
+  {c : C} {x y : V} {p q : P}
+
+/-- Two values that differ and both open are a break. -/
+theorem Collision.between_isSome (differ : x ≠ y) (left : opens c x p) (right : opens c y q) :
+    (between opens c x p y q).isSome = true := by
+  simp [between, differ, left, right]
+
+/-- The break between two openings is of those two. -/
+theorem Collision.between_mem {b : Collision opens} (found : between opens c x p y q = some b) :
+    b.commitment = c ∧ b.left = x ∧ b.leftOpening = p ∧ b.right = y ∧ b.rightOpening = q := by
+  unfold between at found
+  split at found <;> cases found
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+end between
+
 /-- A hash as a commitment: a value opens a digest when it hashes to it. -/
 def Hash {α β : Type} (hash : α → β) : β → α → Unit → Prop := fun digest a _ => hash a = digest
+
+instance {α β : Type} [DecidableEq β] (hash : α → β) (digest : β) (a : α) (u : Unit) : Decidable (Hash hash digest a u) :=
+  inferInstanceAs (Decidable (hash a = digest))
 
 /-- **A collision of a hash**: two different inputs with one digest. -/
 abbrev HashCollision {α β : Type} (hash : α → β) := Collision (Hash hash)
@@ -75,19 +103,18 @@ theorem HashCollision.same {α β : Type} {hash : α → β} (c : HashCollision 
 /-- **The break between two inputs**: the two as a collision where they differ and have one digest, or none. -/
 def HashCollision.between {α β : Type} [DecidableEq α] [DecidableEq β] (hash : α → β) (x y : α) :
     Option (HashCollision hash) :=
-  if h : x ≠ y ∧ hash x = hash y then some (HashCollision.mk x y h.1 h.2) else none
+  Collision.between (Hash hash) (hash y) x () y ()
 
 /-- Two inputs that differ and have one digest are a break. -/
 theorem HashCollision.between_isSome {α β : Type} [DecidableEq α] [DecidableEq β] {hash : α → β} {x y : α}
-    (differ : x ≠ y) (same : hash x = hash y) : (between hash x y).isSome = true := by
-  simp [between, differ, same]
+    (differ : x ≠ y) (same : hash x = hash y) : (between hash x y).isSome = true :=
+  Collision.between_isSome differ same rfl
 
 /-- The break between two inputs is of those two. -/
 theorem HashCollision.between_mem {α β : Type} [DecidableEq α] [DecidableEq β] {hash : α → β} {x y : α}
-    {c : HashCollision hash} (found : between hash x y = some c) : c.left = x ∧ c.right = y := by
-  unfold between at found
-  split at found <;> cases found
-  exact ⟨rfl, rfl⟩
+    {c : HashCollision hash} (found : between hash x y = some c) : c.left = x ∧ c.right = y :=
+  have h := Collision.between_mem found
+  ⟨h.2.1, h.2.2.2.1⟩
 
 /-- **The finder of a hash's break**, on the inputs two parties or two runs hashed: the first of one and of the
     other that differ and have one digest, as a collision, or none. -/

@@ -17,14 +17,28 @@ E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s
 The run is P declared passes of Core's graph (`passGraph`), each closed by its own sample coin, which
 opens t of its R reads. A write carries one block: a word below Q, the codec's domain.
 
+In Core's design. Computation: a block's data B (`Plan.data`). Construction: `Codec.encode`, whose additional
+values T are the encodings E; `y = f x` is the codec's law `Codec.decode_encode`, that E decodes to B, proved
+of the toy codec. Response: a digest of T, H(s, E) a read, with openings of the sampled reads' data, salt and
+encoding. Handoff: no `Matches` theorem; missing is that a right digest puts E's bits on the prover's wires,
+for a concrete codec and H (toward it, `Region`; with both idealized, `digests_need_encodings` counts it).
+Program form: plain Lean functions called from the graph's rounds; none is in Core's Dataflow yet.
+
 ## (i) What the prover has to solve
 
-Fixed before each challenge, ONE execution, no assumption (`messages_fixed`): a commitment before its key,
-a read's block before its seed, every digest before its pass's sample coin; the openings after it.
-Under both resealing rules (keys expire; new data waits) a credited block's commitment and data are
-fixed before every key in use (`credited_commitment_before_key`, `run_data_before_key`). Without either
-rule a stacker is accepted (`without_keys_expire`, `without_new_data_waits`, `Toy.stackedPasses`).
-Still the prover's choice: every word it sends, and what it computes; the events are declared.
+Fixed before each challenge:
+- Before any message: the declared events and their times, and the primitives (`Scheme`), Lean parameters no
+  message carries.
+- In one pass (`graph`), over ONE prover's runs as the coins vary, no assumption (`messages_fixed`): a
+  commitment before its key, a read's block before its seed, every digest before the sample coin; the
+  openings come after it. Still to be proved: the same over several passes (`passGraph`).
+- Under both resealing rules (keys expire; new data waits), before every key in use: a credited block's
+  commitment, on the same runs of one pass, no assumption (`credited_commitment_before_key`); and its data,
+  for a pass's device, hardware bound `Causal` (`credited_data_before_keys`).
+- Over the passes, for the prover that devices induce, hardware bound `hard`: the data of every write before
+  that write's key (`run_data_before_key`).
+Without either rule a stacker is accepted (`without_keys_expire`, `without_new_data_waits`,
+`Toy.stackedPasses`). Still the prover's choice: every word it sends, and what it computes.
 
 ## (ii) What acceptance establishes
 

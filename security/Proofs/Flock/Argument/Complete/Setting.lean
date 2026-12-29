@@ -45,7 +45,7 @@ theorem complete_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : �
       (PlanAgrees t.m t.c.kLog (2 + s.spec.points * t.regions.size) → FramesFit s t →
         ∀ first : Message, first.length = 8 * 320 - 1 →
           RunComplete s (Traced t) (honestReply sha512 s t) first (2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128)) := by
-  obtain ⟨t, hs, hB⟩ := built_of_setting h hT hc hserved.sample.good
+  obtain ⟨t, hs, hB⟩ := built_of_setting h hT hc hserved.written.sample.good
   obtain ⟨t', -, hs', -, hp, hw⟩ := setting_schedule h
   obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs'.symm.trans hs))).2
   have hp2 : s.schedule.points = 2 := hp.trans (plain_linkLayout hT.hidden hT.hm96 hc hs).2.1

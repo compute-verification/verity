@@ -1,5 +1,6 @@
 import Proofs.Flock.Argument.Masked.Zk
 import Proofs.Flock.Argument.Masked.Prover
+import Mathlib.Util.TermReduce
 
 /-!
 # The concrete reading of the masked table model at Core's coins
@@ -68,33 +69,10 @@ def q0Zk (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) (q : ℕ) : Array �
 variable {mPts : ℕ}
 
 /-- The table's other coins at Core's coins, each at the session's round for it. -/
-def restZk (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) (ω : Live s) : RestOf Tz t where
-  link p i := liveCoin s ω 0 (p.val * s.spec.mPts + i.val)
-  q0s r i := ⟨(q0Zk s t ω r.val)[i.val]! % 2 ^ Tz.sch.level₀.logLen, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
-  rSkip r i := repCoin s ω r.val 0 i.val
-  rOuter r i := repCoin s ω r.val 1 i.val
-  zc r := repCoin s ω r.val 2 0
-  rho r i := repCoin s ω r.val (3 + i.val) 0
-  lcAlpha r := repCoin s ω r.val (3 + (t.m - 6)) 0
-  lcBeta r := repCoin s ω r.val (4 + (t.m - 6)) 0
-  ts r i := repCoin s ω r.val (5 + (t.m - 6) + i.val) 0
-  rPrime r := repCoin s ω r.val (5 + (t.m - 6) + (t.c.kLog - 6)) 0
-  rpp r k i := repCoin s ω r.val (6 + (t.m - 6) + (t.c.kLog - 6) + k.val) i.val
-  rsGamma r k := repCoin s ω r.val (ligOff s t (fun _ => 0) - 1) k.val
-  oodPt r _ i := ligCoin s t ω r.val (fun _ => 0) i.val
-  ood r _ := ligCoin s t ω r.val (fun _ => 1) 0
-  lane r l := coreK s ω (repAt s r.val + ligOff s t fun _ => 2 + l.val)
-  ligZ r l u i := ligCoin s t ω r.val (fun sch => sch.k0 + 4 + 11 * l.val + 2 * u.val) i.val
-  ligZB r l u := ligCoin s t ω r.val (fun sch => sch.k0 + 5 + 11 * l.val + 2 * u.val) 0
-  ligAlpha0 r i := ligCoin s t ω r.val (fun sch => sch.k0 + 9) i.val
-  ligB0 r := ligCoin s t ω r.val (fun sch => sch.k0 + 10) 0
-  ligFold r i f := coreK s ω (repAt s r.val + ligOff s t (Claims.ZKMal.Masked.foldOff i.val f.val))
-  ligQ r i e := ligCoin s t ω r.val (Claims.ZKMal.Masked.lastOff i.val 4 8) e.val
-  ligAlpha r i e := ligCoin s t ω r.val (Claims.ZKMal.Masked.lastOff i.val 5 9) e.val
-  ligB r i := ligCoin s t ω r.val (Claims.ZKMal.Masked.lastOff i.val 6 10) 0
-  zeta r := ligCoin s t ω r.val (Claims.ZKMal.Masked.innerOff 0) 0
-  gammas r g := ligCoin s t ω r.val (Claims.ZKMal.Masked.innerOff 1) g.val
-  qP r e := ligCoin s t ω r.val (Claims.ZKMal.Masked.innerOff 3) e.val
+def restZk (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) (ω : Live s) : RestOf Tz t :=
+  Claims.ZKMal.Masked.restOf Tz t (liveCoin s ω) s.spec.mPts (fun r => repAt s r.val)
+    (fun r => repAt s r.val + (ligOff s t (fun _ => 0) - 1)) (fun r => repCoin s ω r.val 1)
+    (fun r => ligCoin s t ω r.val) (fun r f => coreK s ω (repAt s r.val + ligOff s t f)) (fun r => q0Zk s t ω r.val)
 
 /-- The table's coin vector at Core's coins `(first, ω)`: `β` and `ρ` at the rounds `RefusedZk` reads, and the other
 coins `restZk`. -/
@@ -122,51 +100,17 @@ variable (Tz : TabZK 𝔽 mPts) (t : _root_.Flock.Stmt) (cz : CoinsZK (tabZk Tz 
 
 /-- Repetition `r`'s pads leaf at tree position `q` of a cut. -/
 noncomputable def padLeafC (cut : ((tabZk Tz t).T cz).tab.Cut) (r : Fin 2) (q : ℕ) : ByteArray :=
-  if hq : q < (tabZk Tz t).z.nQ + (tabZk Tz t).z.nPU then
-    match (((tabZk Tz t).T cz).sP r).symm ⟨q, hq⟩ with
-    | .inl a => (cut.leavesP r).1 a
-    | .inr u => (cut.leavesP r).2 u
-  else ByteArray.empty
+  beta% delta% Claims.ZKMal.Masked.treeAt (((tabZk Tz t).T cz).sP r) ByteArray.empty (cut.leavesP r).1
+    (cut.leavesP r).2 q
 
 /-- Level 0's leaf at tree position `q` of a cut. -/
 noncomputable def leafAtC (cut : ((tabZk Tz t).T cz).tab.Cut) (q : ℕ) : ByteArray :=
-  if hq : q < (tabZk Tz t).z.nS + (tabZk Tz t).z.nU then
-    match ((tabZk Tz t).T cz).s0.symm ⟨q, hq⟩ with
-    | .inl a => cut.leaves0.1 a
-    | .inr u => cut.leaves0.2 u
-  else ByteArray.empty
+  beta% delta% Claims.ZKMal.Masked.treeAt ((tabZk Tz t).T cz).s0 ByteArray.empty cut.leaves0.1 cut.leaves0.2 q
 
 /-- What repetition `r`'s messages read from a cut. -/
-noncomputable def repSrcC (cut : ((tabZk Tz t).T cz).tab.Cut) (r : Fin 2) : FlockComplete.RepSrc where
-  masked n := if h : n < ((tabZk Tz t).T cz).tab.nE then FlockLevel3.GF128.val (cut.masked r ⟨n, h⟩) else 0
-  sv k :=
-    if k < 2 then
-      if h : 2 * r.val + k < ((tabZk Tz t).T cz).tab.nC then
-        match cut.sHat ⟨2 * r.val + k, h⟩ with
-        | some s => Array.ofFn fun v => FlockLevel3.GF128.val (s v)
-        | none => #[]
-      else #[]
-    else if h : k - 2 < ((tabZk Tz t).T cz).tab.nR then
-      Array.ofFn fun v => FlockLevel3.GF128.val (cut.sReg ⟨k - 2, h⟩ v)
-    else #[]
-  y1 := match cut.y1 r with
-    | some f => Array.ofFn fun c => Claims.ZKMal.Masked.kVal (f c)
-    | none => #[]
-  ybar := Array.ofFn fun i => Claims.ZKMal.Masked.kVal (cut.ybar r i)
-  hiSalt := Claims.ZKMal.Masked.blobSalt Tz.sch.levels
-    ((((cut.lig r : Option VLOf)).map Prod.snd).getD ByteArray.empty)
-  rhoIn := FlockLevel3.GF128.val (cut.inner r).1
-  sigmaIn := FlockLevel3.GF128.val (cut.inner r).2
-  tauCom := cut.tauCom r
-  y := match cut.Y1 r with
-    | some Y1 => Array.ofFn (Claims.ZKMal.Masked.yAt Y1 (cut.Y2 r))
-    | none => #[]
-  padLeaf := padLeafC Tz t cz cut r
-  tau := 0
-  tauSalt := ByteArray.empty
-  ch _ := 0
-  cm _ := 0
-  padSalt _ := ByteArray.empty
+noncomputable def repSrcC (cut : ((tabZk Tz t).T cz).tab.Cut) (r : Fin 2) : FlockComplete.RepSrc :=
+  beta% delta% Claims.ZKMal.Masked.repSrcOf cut r (Claims.ZKMal.Masked.blobSalt Tz.sch.levels
+    ((((cut.lig r : Option VLOf)).map Prod.snd).getD ByteArray.empty)) (padLeafC Tz t cz cut r)
 
 /-- What the table's messages read from a cut: level 0's leaves by tree position and each repetition's source. -/
 noncomputable def tabSrcCutC (cut : ((tabZk Tz t).T cz).tab.Cut) (i : ℕ) : FlockComplete.TabSrc :=
@@ -179,35 +123,18 @@ noncomputable def tabSrcCutC (cut : ((tabZk Tz t).T cz).tab.Cut) (i : ℕ) : Flo
 
 /-- A value of level 0's opened positions at tree position `q`, `d` elsewhere. -/
 noncomputable def at0C {α : Type} (d : α) (f : Fin (tabZk Tz t).z.nS → α) (q : ℕ) : α :=
-  if hq : q < (tabZk Tz t).z.nS + (tabZk Tz t).z.nU then
-    match ((tabZk Tz t).T cz).s0.symm ⟨q, hq⟩ with
-    | .inl a => f a
-    | .inr _ => d
-  else d
+  beta% delta% Claims.ZKMal.Masked.treeAt ((tabZk Tz t).T cz).s0 d f (fun _ => d) q
 
 /-- A value of repetition `r`'s opened pads positions at tree position `q`, `d` elsewhere. -/
 noncomputable def atPC (r : Fin 2) {α : Type} (d : α) (f : Fin (tabZk Tz t).z.nQ → α) (q : ℕ) : α :=
-  if hq : q < (tabZk Tz t).z.nQ + (tabZk Tz t).z.nPU then
-    match (((tabZk Tz t).T cz).sP r).symm ⟨q, hq⟩ with
-    | .inl a => f a
-    | .inr _ => d
-  else d
+  beta% delta% Claims.ZKMal.Masked.treeAt (((tabZk Tz t).T cz).sP r) d f (fun _ => d) q
 
 /-- What the table's messages read from a view: the view as a cut, level 0's opened rows and salts, and each
 repetition's `τ`, its salt and the pads' opened columns and salts. -/
 noncomputable def tabSrcViewC (v : ((tabZk Tz t).T cz).tab.View) (i : ℕ) : FlockComplete.TabSrc :=
   if i = 0 then
-    { tabSrcCutC Tz t cz (Claims.ZKMal.Masked.viewCut v) i with
-      row0 := at0C Tz t cz #[] fun a => ZkView.row0 (v.rows a, v.xrows a)
-      salt0 := at0C Tz t cz ByteArray.empty fun a => ZkView.saltBytes (v.salts0 a)
-      rep := fun r => if hr : r < 2 then
-        { (tabSrcCutC Tz t cz (Claims.ZKMal.Masked.viewCut v) i).rep r with
-          tau := FlockLevel3.GF128.val (v.tau ⟨r, hr⟩)
-          tauSalt := ZkView.saltBytes (v.ytau ⟨r, hr⟩)
-          ch := atPC Tz t cz ⟨r, hr⟩ 0 fun a => FlockLevel3.GF128.val (v.ch ⟨r, hr⟩ a)
-          cm := atPC Tz t cz ⟨r, hr⟩ 0 fun a => FlockLevel3.GF128.val (v.cm ⟨r, hr⟩ a)
-          padSalt := atPC Tz t cz ⟨r, hr⟩ ByteArray.empty fun a => ZkView.saltBytes (v.saltsP ⟨r, hr⟩ a) }
-        else default }
+    beta% delta% Claims.ZKMal.Masked.tabSrcOpen v (tabSrcCutC Tz t cz (Claims.ZKMal.Masked.viewCut v) i)
+      (@at0C _ Tz t cz) (@atPC _ Tz t cz)
   else default
 
 /-- The source of a table output: a view's, or a cut's where the prover stopped. -/

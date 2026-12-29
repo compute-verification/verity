@@ -20,7 +20,7 @@ structure Tile where
     * `salt coin roots`: the salt, from the first challenge and the declared roots of the fixed operands.
     * `commit`, `path`, `opens domain root position value path`: the Merkle commitment to a sequence of
       values; the check names each tree's domain (`domainA`, `domainB`, `domainT`).
-    * `Words`: a tile's words, which are never sent. `digest`: their hash, the tile's leaf.
+    * `Product`: a tile's words, which are never sent. `digest`: their hash, the tile's leaf.
     * `layout shape`: the tiles of a call of that shape.
     * `product salt rootB shape tile a b`: the tile's words, the salted and noised product of the opened
       rows over the scheme's ring; none when the rows are inadmissible.
@@ -31,16 +31,16 @@ structure Tile where
     No law is assumed of any of them. -/
 structure Scheme where
   width : Nat
-  Words : Type
+  Product : Type
   salt : Nat → List Nat → Nat
   commit : List (List Nat) → Nat
   path : List (List Nat) → Nat → List Nat
   opens : List Nat → Nat → Nat → List Nat → List Nat → Bool
-  digest : Words → Nat
+  digest : Product → Nat
   layout : List Nat → List Tile
-  product : Nat → Nat → List Nat → Tile → List (List Nat) → List (List Nat) → Option Words
-  rule : List Nat → Tile → Words → Bool
-  within : List Nat → Tile → Words → Bool
+  product : Nat → Nat → List Nat → Tile → List (List Nat) → List (List Nat) → Option Product
+  rule : List Nat → Tile → Product → Bool
+  within : List Nat → Tile → Product → Bool
   sample : Nat → List Nat → Nat → List Nat
 
 /-- One matrix product of the ticket: which fixed operand it reads, by its place in the declaration, the
@@ -56,7 +56,7 @@ structure Ticket where
   calls : List Call
 
 /-- A tile's opening: each row of A and of B as its value and its path, and the leaf's blind and path. -/
-structure Opening where
+structure TileOpening where
   a : List (List Nat × List Nat)
   b : List (List Nat × List Nat)
   blind : List Nat
@@ -90,11 +90,11 @@ def pairs : List (List Nat) → List (List Nat × List Nat)
 
 /-- An opening's words: the rows of A, the rows of B, each a value and a path, then the leaf's blind
     and path. -/
-def Opening.words (o : Opening) : List Nat :=
+def TileOpening.words (o : TileOpening) : List Nat :=
   unframes ((o.a ++ o.b).flatMap (fun r => [r.1, r.2]) ++ [o.blind, o.path])
 
 /-- Read the opening of a tile of `a` rows of A and `b` rows of B. -/
-def readOpening (a b : Nat) (ws : List Nat) : Option Opening :=
+def readTileOpening (a b : Nat) (ws : List Nat) : Option TileOpening :=
   (frames ws).bind fun fs =>
     match fs.drop (2 * a + 2 * b) with
     | [blind, path] => some ⟨pairs (fs.take (2 * a)), pairs ((fs.drop (2 * a)).take (2 * b)), blind, path⟩
@@ -128,7 +128,7 @@ def opensAll (S : Scheme) (domain : List Nat) (root : Nat) : List Nat → List (
 /-- **The equation of a tile.** The opened rows of A and of B open at tile u's positions under the call's
     root and the declared root; the digest of their salted product opens at u under the transcript's
     root; the words keep the per-row rules; `inBound` says whether the inert work is within its bound. -/
-def Equation (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) (o : Opening)
+def Equation (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) (o : TileOpening)
     (inBound : Bool) : Prop :=
   ∃ c g rootB words, (tiles S T)[u]? = some (c, g) ∧ roots[c.operand]? = some rootB ∧
     opensAll S (domainA salt c) c.rootA g.rows o.a = true ∧ opensAll S (domainB c) rootB g.cols o.b = true ∧
@@ -142,7 +142,7 @@ def tileCheck (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat
     Option Bool := do
   let (c, g) ← (tiles S T)[u]?
   let rootB ← roots[c.operand]?
-  let o ← readOpening g.rows.length g.cols.length ws
+  let o ← readTileOpening g.rows.length g.cols.length ws
   let words ← S.product salt rootB c.shape g (o.a.map (·.1)) (o.b.map (·.1))
   if opensAll S (domainA salt c) c.rootA g.rows o.a && opensAll S (domainB c) rootB g.cols o.b &&
       S.opens (domainT salt (tiles S T).length roots) T.root u (S.digest words :: o.blind) o.path &&
@@ -204,7 +204,7 @@ def ticket (S : Scheme) (w : Work) (salt : Nat) : Ticket :=
   ⟨S.commit (leaves S w salt), w.calls.map fun (operand, shape, a) => ⟨operand, S.commit a, shape⟩⟩
 
 /-- **The honest opening** of tile u. -/
-def opening (S : Scheme) (w : Work) (salt : Nat) (u : Nat) : Option Opening :=
+def opening (S : Scheme) (w : Work) (salt : Nat) (u : Nat) : Option TileOpening :=
   (laid S w)[u]?.map fun (_, g, a, b) =>
     ⟨g.rows.map fun i => (a[i]?.getD [], S.path a i), g.cols.map fun j => (b[j]?.getD [], S.path b j),
       w.blind u, S.path (leaves S w salt) u⟩
@@ -219,7 +219,7 @@ def form (S : Scheme) (w : Work) (c1 : Message) : Option Message :=
 /-- The honest prover's openings after the sample. -/
 def openings (S : Scheme) (w : Work) (c1 c2 : Message) : Option Message :=
   let salt := S.salt (unword c1) (w.operands.map S.commit)
-  ((picks S (ticket S w salt) (unword c2)).mapM fun u => (opening S w salt u).map Opening.words).map fun os =>
+  ((picks S (ticket S w salt) (unword c2)).mapM fun u => (opening S w salt u).map TileOpening.words).map fun os =>
     enc S.width (unframes os)
 
 end Work
