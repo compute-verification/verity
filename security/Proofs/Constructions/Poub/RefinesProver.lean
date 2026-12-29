@@ -199,8 +199,7 @@ def Accepts (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : LineProver)
 theorem replay_kept {p : P2Protocol.Params} {e : P2Protocol.Evidence} {x : At} {s : State}
     (h : drive c.held p.notBeforeNs P κ order = .ok x) (hk : Kept e x) (hs : P2Protocol.replay p c e = .ok s) :
     s = x.state := by
-  obtain ⟨y, hy, hf⟩ := replay_fold.1 hs
-  obtain rfl := requestOf_ok hy
+  have hf := (replay_iff.1 hs).2
   obtain ⟨l, hl, hx, -, -⟩ := fold_trace _ _ _ h
   rw [init_log, List.nil_append] at hl
   rw [hk, hl] at hf

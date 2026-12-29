@@ -61,8 +61,6 @@ def setupWith (zk : Bool) (tags : Witness.Inputs → Tags) (p : Profile) (sample
 def setup (p : Profile) (sample : Json) : V (SessionSpec × Stmt) :=
   inlined% setupWith false (fun i => i.tags) p sample
 
-theorem setup_eq : setup = setupWith false (fun i => i.tags) := rfl
-
 /-- Whether two samples have one canonical text, or neither is there.
     `Json`'s `==` is a partial function, which no proof evaluates. -/
 def sameSample : Option Json → Option Json → Bool

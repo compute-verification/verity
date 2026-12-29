@@ -59,17 +59,6 @@ theorem masked_decode (sh : Shape) (file : ByteArray) : masked.decode sh file = 
   | ok a =>
     by_cases stop : a.2.pos = file.size <;> simp only [ok_bind,maskedEnd,stop,↓reduceIte] <;> rfl
 
-/-- Both decoders as one graph: the layout is the variant's. -/
-theorem plain_decode_flow (sh : Shape) (file : ByteArray) (x : FileWire → Val (Kind.type plain)) (h : x .file = ⟨.bytes,file⟩) :
-    Flow.eval (truth plain) (decodeFlow plain sh) x =
-      (fun p _ => (⟨.proof,p⟩ : Val (Kind.type plain))) <$> _root_.Flock.decodeProof sh file := by
-  rw [decode_flow plain sh file x h,plain_decode]
-
-theorem masked_decode_flow (sh : Shape) (file : ByteArray) (x : FileWire → Val (Kind.type masked)) (h : x .file = ⟨.bytes,file⟩) :
-    Flow.eval (truth masked) (decodeFlow masked sh) x =
-      (fun p _ => (⟨.proof,p⟩ : Val (Kind.type masked))) <$> _root_.Flock.Zk.decode sh file := by
-  rw [decode_flow masked sh file x h,masked_decode]
-
 open _root_.Flock.Transcript in
 /-- The end of the deployed repetition: the opening's constraints beside the
     sumchecks' and the ring switch's, then the inner proof. -/

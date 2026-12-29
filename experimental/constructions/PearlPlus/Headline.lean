@@ -47,36 +47,21 @@ def Short (num : Nat → Nat) (den : Nat) (c1 c2 : Message) : Prop :=
 variable {S σ d sources}
 
 /-- The draws on tiles that are not opened are among the draws found over the bound. -/
-private theorem caught (G : Nat → Prop) (f : Nat × List Nat → Option Bool) :
-    ∀ (us : List Nat) (fs : List (List Nat)) (vs : List Bool), fs.length = us.length →
-    (∀ x ∈ us.zip fs, f x = some true → G x.1) → (us.zip fs).mapM f = some vs →
-    hits us (fun u => ¬G u) ≤ vs.count false
-  | [], _, _, _, _, _ => by simp [hits]
-  | _ :: _, [], _, len, _, _ => by simp at len
-  | u :: us, ws :: fs, vs, len, good, h => by
-    rw [List.zip_cons_cons, List.mapM_cons] at h
-    cases hb : f (u, ws) with
-    | none => simp [hb] at h
-    | some b =>
-      cases hl : (us.zip fs).mapM f with
-      | none => simp [hb, hl] at h
-      | some vs' =>
-        simp [hb, hl] at h
-        subst h
-        have ih := caught G f us fs vs' (by simpa using len)
-          (fun x m => good x (by rw [List.zip_cons_cons]; exact List.mem_cons_of_mem _ m)) hl
-        rw [hits.cons]
-        by_cases g : G u
-        · rw [hits.zero [u] fun w m => by rw [List.mem_singleton.mp m]; exact fun c => c g]
-          exact Nat.le_trans (by omega) (List.count_le_count_cons ..)
-        · have : b = false := by
-            cases b with
-            | false => rfl
-            | true => exact absurd (good (u, ws) (by simp) hb) g
-          subst this
-          have one : hits [u] (fun u => ¬G u) ≤ 1 := List.countP_le_length
-          simp only [List.count_cons_self]
-          omega
+private theorem caught (G : Nat → Prop) (f : Nat × List Nat → Option Bool) (us : List Nat) (fs : List (List Nat))
+    (vs : List Bool) (len : fs.length = us.length) (good : ∀ x ∈ us.zip fs, f x = some true → G x.1)
+    (h : (us.zip fs).mapM f = some vs) : hits us (fun u => ¬G u) ≤ vs.count false := by
+  have all := mapM_eq_some.mp h
+  have e : hits (us.zip fs) (fun x => f x = some false) = vs.count false := by
+    have := hits_map f (us.zip fs) (· = some false)
+    rw [← this, all, hits_map, List.count]
+    exact hits.count _ _ fun b => by simp
+  rw [← e]
+  conv => lhs; rw [← List.map_fst_zip (l₁ := us) (l₂ := fs) (Nat.le_of_eq len.symm), hits_map]
+  refine hits.mono_mem _ fun x mem no => ?_
+  obtain ⟨b, -, hb⟩ := List.mem_map.mp (all ▸ List.mem_map_of_mem mem)
+  cases b with
+  | false => exact hb.symm
+  | true => exact absurd (good x mem hb.symm) no
 
 /-- **The draws on wrong tiles are found over the bound.** ONE execution: in an accepted run, each
     ticket drawn on a tile the prover opens at no sample is one of the run's draws over the bound. -/
@@ -96,6 +81,26 @@ theorem draws_caught {c1 c2 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = som
     ⟨c2, mem, ticket, os, T, fs, x.2, e1, f2, hT, yes, hf, m, check⟩) all
   rw [picks, hits_map] at few
   exact few
+
+/-- **The headline at one first challenge**, its ticket sent and read. COUNT over the sources. -/
+theorem headline_at {c1 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = some ticket)
+    (hT : readTicket (dec S.width ticket) = some T) (t η : Nat) (num : Nat → Nat) (den cap : Nat)
+    (within : Within (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) η)
+    (small : ∀ x, num x ≤ den → miss den (num x) t x ≤ cap) :
+    hits sources (fun c2 => verdict S saltBits sampleBits σ d c1 c2 = some [true] ∧
+        num (((σ [[c1], [c1, c2]]).map (over S d c1 ticket c2)).getD 0) * total S T ≤
+          hits (List.range (total S T)) (wrong S σ d sources c1 T) * den) * den ^ t ≤
+      cap * sources.length + η * den ^ t := by
+  by_cases positive : 0 < total S T
+  · exact sampled (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) η positive within
+      (wrong S σ d sources c1 T) (fun c2 => verdict S saltBits sampleBits σ d c1 c2 = some [true]) _
+      (fun c2 m2 ok => draws_caught saltBits sampleBits e1 hT m2 ok) num den cap small
+  · rw [hits.zero sources fun c2 _ h => by
+      obtain ⟨tk, os, T', f1, -, -, hT', pos, -⟩ := accepted saltBits sampleBits σ h.1
+      cases Option.some.inj (e1.symm.trans f1)
+      cases Option.some.inj (hT.symm.trans hT')
+      exact positive pos]
+    simp
 
 /-- **The headline.** COUNT over every first challenge of `C1` and every source of `sources`, any ONE
     prover, any declaration: the runs accepted while the wrong tiles hold at least `num x / den` of the
@@ -125,23 +130,11 @@ theorem headline (C1 : List Message) (t η : Nat) (num : Nat → Nat) (den cap :
         simp [hT] at r]
       simp
     | some T =>
-      by_cases positive : 0 < total S T
-      · have bound := sampled (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) η positive
-          (within c1 mem ticket T e1 hT) (wrong S σ d sources c1 T)
-          (fun c2 => verdict S saltBits sampleBits σ d c1 c2 = some [true])
-          (fun c2 => ((σ [[c1], [c1, c2]]).map (over S d c1 ticket c2)).getD 0)
-          (fun c2 m2 ok => draws_caught saltBits sampleBits e1 hT m2 ok)
-          num den cap small
-        refine Nat.le_trans (Nat.mul_le_mul_right _ (hits.mono_mem sources fun c2 _ h => ?_)) bound
-        obtain ⟨ok, tk, os, T', f1, f2, hT', heavy⟩ := h
-        cases Option.some.inj (e1.symm.trans f1)
-        cases Option.some.inj (hT.symm.trans hT')
-        exact ⟨ok, by simpa [f2] using heavy⟩
-      · rw [hits.zero sources fun c2 _ h => by
-          obtain ⟨tk, os, T', f1, -, -, hT', pos, -⟩ := accepted saltBits sampleBits σ h.1
-          cases Option.some.inj (e1.symm.trans f1)
-          cases Option.some.inj (hT.symm.trans hT')
-          exact positive pos]
-        simp
+      refine Nat.le_trans (Nat.mul_le_mul_right _ (hits.mono sources fun c2 h => ?_))
+        (headline_at saltBits sampleBits (d := d) e1 hT t η num den cap (within c1 mem ticket T e1 hT) small)
+      obtain ⟨ok, tk, os, T', f1, f2, hT', heavy⟩ := h
+      cases Option.some.inj (e1.symm.trans f1)
+      cases Option.some.inj (hT.symm.trans hT')
+      exact ⟨ok, by simpa [f2] using heavy⟩
 
 end Constructions.PearlPlus

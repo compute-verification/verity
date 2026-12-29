@@ -63,12 +63,9 @@ theorem opened_holds {saltBits sampleBits : Nat} {σ : Strategy} {d c1 c2 : Mess
   intro u mem
   rw [tm, dr] at mem
   have lt := List.idxOf_lt_length_of_mem mem
-  have at_ : ((picks S T (unword c2))[(picks S T (unword c2)).idxOf u]'lt,
-      fs[(picks S T (unword c2)).idxOf u]'(len ▸ lt)) ∈ (picks S T (unword c2)).zip fs :=
-    List.mem_iff_getElem.mpr ⟨(picks S T (unword c2)).idxOf u, by simp [len, lt], by simp⟩
-  obtain ⟨b, -, hb⟩ := List.mem_map.mp (mapM_eq_some.mp all ▸ List.mem_map_of_mem at_)
+  obtain ⟨b, hb⟩ := mapM_zip_at len all lt
   rw [List.getElem_idxOf lt] at hb
-  obtain ⟨c, g, o, ht, ho, eq⟩ := tileCheck_opening hb.symm
+  obtain ⟨c, g, o, ht, ho, eq⟩ := tileCheck_opening hb
   refine ⟨T, fs, o, b, by rw [tm]; exact hT, by rw [om]; exact hf, ?_, eq⟩
   rw [tm, dr]
   simp [openingAt, List.getElem?_eq_getElem lt, List.getElem_idxOf lt, ht,

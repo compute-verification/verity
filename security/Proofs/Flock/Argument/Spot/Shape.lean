@@ -5,9 +5,7 @@ import verity.protocols.proof.SPOT
 /-!
 # The turns of Core's `spot` over Flock's session
 
-`kinds_spot`: the graph Core compiles from `Rounds.spot` with `moves` for every request has the first challenge, the
-stage-two reply, the second challenge, then Flock's turns for each of `n` copies; with `graph_turns`, ONE run turn by
-turn.
+`kinds`: a graph's turns in order, each a reply or a challenge; `kinds_movesWired`: those of one copy of Flock's session.
 -/
 
 set_option autoImplicit false
@@ -77,21 +75,5 @@ theorem kinds_movesWired (widths : Nat → Nat) (check : List Message → Bool) 
     simp [movesWired, kinds_challenge, kindsOf, kinds_movesWired widths check turns]
 
 variable {X A R B : Type}
-
-/-- **The turns of Core's `spot` over `moves`**: the first challenge, the stage-two reply, the second challenge, then
-Flock's turns once for each of the `n` copies of the argument. -/
-theorem kinds_spot (witness : Ask "prover" X) (first second : Ask "verifier" Message × Nat) (wide : Nat)
-    (stage : X → A → List B → Option Message)
-    (design : Message → Option ((m : B → Nat) × SPOT.SamplingDesign A R m))
-    (decode₁ : Message → Option A) (decode₂ : Message → Option R)
-    (encode : Message → Message → A → B → Nat → Option Message)
-    (widths : Nat → Nat) (turns : List Turn) (check : List Message → Bool) (n : Nat) :
-    kinds (spot witness first second wide stage design decode₁ decode₂ encode n
-        (fun _ => moves widths turns check) none) =
-      some first :: none :: some second :: (List.finRange n).flatMap fun _ => kindsOf 0 turns := by
-  simp only [spot, spotStages, Dataflow.step, checkStatements, Move.map, Move.enabled, Dataflow.scanIndexed,
-    kinds_plug, kinds_rewire, kinds_compute, kinds_reply, kinds_challenge, kinds_cond, kinds_loop, kinds_ret,
-    kinds_letMany, moves, List.append_nil, List.nil_append, List.cons_append]
-  rw [kinds_movesWired widths check turns 0]
 
 end FlockArgument.Spot

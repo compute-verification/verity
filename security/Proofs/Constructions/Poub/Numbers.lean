@@ -43,25 +43,6 @@ theorem budget_le_log (S : ℕ) {δ : ℝ} (h0 : 0 < δ) (h1 : δ ≤ 1) : budge
     have : (S : ℝ) * (Real.log δ * (S : ℝ)⁻¹) = Real.log δ := by field_simp
     nlinarith
 
-/-- `share S δ ≤ y` where `(1 − y)^S ≤ δ`. -/
-theorem share_le {S : ℕ} (hS : 0 < S) {δ y : ℝ} (hy : y ≤ 1) (h : (1 - y) ^ S ≤ δ) : share S δ ≤ y := by
-  have hy0 : 0 ≤ 1 - y := by linarith
-  have : 1 - y ≤ δ ^ ((S : ℝ)⁻¹) := by
-    calc 1 - y = ((1 - y) ^ S) ^ ((S : ℝ)⁻¹) := (Real.pow_rpow_inv_natCast hy0 hS.ne').symm
-      _ ≤ δ ^ ((S : ℝ)⁻¹) := Real.rpow_le_rpow (pow_nonneg hy0 _) h (by positivity)
-  unfold share
-  linarith
-
-/-- `y < share S δ` where `δ < (1 − y)^S`. -/
-theorem lt_share {S : ℕ} (hS : 0 < S) {δ y : ℝ} (hδ : 0 ≤ δ) (hy : y ≤ 1) (h : δ < (1 - y) ^ S) :
-    y < share S δ := by
-  have hy0 : 0 ≤ 1 - y := by linarith
-  have : δ ^ ((S : ℝ)⁻¹) < 1 - y := by
-    calc δ ^ ((S : ℝ)⁻¹) < ((1 - y) ^ S) ^ ((S : ℝ)⁻¹) := Real.rpow_lt_rpow hδ h (by positivity)
-      _ = 1 - y := Real.pow_rpow_inv_natCast hy0 hS.ne'
-  unfold share
-  linarith
-
 /-! ## The pooled bound as a function of the parameters -/
 
 /-- **Any sizes**: the pooled bound of windows each drawing `min(s, U_t)` is at most `ln(1/δ)/s` of their receipts. -/
@@ -155,37 +136,23 @@ theorem delta_pos : 0 < DELTA := by unfold DELTA; positivity
 
 theorem delta_le_one : DELTA ≤ 1 := by unfold DELTA; norm_num
 
-/-- `(1 − a/D)^S ≤ 2^-40` from the natural numbers' `(D − a)^S · 2^40 ≤ D^S`. -/
-theorem pow_le_delta {a D S : ℕ} (hD : 0 < D) (ha : a ≤ D) (h : (D - a) ^ S * 2 ^ 40 ≤ D ^ S) :
-    (1 - (a : ℝ) / D) ^ S ≤ DELTA := by
+/-- `share S 2^-40` against a fraction, in the natural numbers. -/
+theorem share_le_iff {a D S : ℕ} (hS : 0 < S) (hD : 0 < D) (ha : a ≤ D) :
+    share S DELTA ≤ (a : ℝ) / D ↔ (D - a) ^ S * 2 ^ 40 ≤ D ^ S := by
   have hD' : (0 : ℝ) < D := Nat.cast_pos.2 hD
-  have e : (1 - (a : ℝ) / D) = ((D - a : ℕ) : ℝ) / D := by
-    rw [Nat.cast_sub ha]; field_simp
-  rw [e, div_pow, DELTA, div_le_div_iff₀ (by positivity) (by positivity)]
-  exact_mod_cast (by simpa [mul_comm] using h)
-
-/-- `2^-40 < (1 − a/D)^S` from the natural numbers' `D^S < (D − a)^S · 2^40`. -/
-theorem delta_lt_pow {a D S : ℕ} (hD : 0 < D) (ha : a ≤ D) (h : D ^ S < (D - a) ^ S * 2 ^ 40) :
-    DELTA < (1 - (a : ℝ) / D) ^ S := by
-  have hD' : (0 : ℝ) < D := Nat.cast_pos.2 hD
-  have e : (1 - (a : ℝ) / D) = ((D - a : ℕ) : ℝ) / D := by
-    rw [Nat.cast_sub ha]; field_simp
-  rw [e, div_pow, DELTA, div_lt_div_iff₀ (by positivity) (by positivity)]
-  exact_mod_cast (by simpa [mul_comm] using h)
-
-theorem le_one {a D : ℕ} (hD : 0 < D) (ha : a ≤ D) : (a : ℝ) / D ≤ 1 :=
-  (div_le_one (Nat.cast_pos.2 hD)).2 (Nat.cast_le.2 ha)
+  have e : 1 - (a : ℝ) / D = ((D - a : ℕ) : ℝ) / D := by rw [Nat.cast_sub ha]; field_simp
+  rw [share, sub_le_comm, e, Real.le_rpow_inv_iff_of_pos (by positivity) delta_pos.le (Nat.cast_pos.2 hS), Real.rpow_natCast,
+    div_pow, DELTA, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
+  exact_mod_cast Iff.rfl
 
 /-- **Equal windows, deployed**: the share of the session's receipts the pooled bound allows wrong is between
 0.4502510% and 0.4502511%. -/
 theorem share_deployed : (4502510 / 1000000000 : ℝ) < share 6144 DELTA ∧ share 6144 DELTA ≤ 4502511 / 1000000000 := by
-  refine ⟨?_, ?_⟩
-  · have := lt_share (S := 6144) (y := ((4502510 : ℕ) : ℝ) / (1000000000 : ℕ)) (by norm_num) delta_pos.le
-      (le_one (by norm_num) (by norm_num)) (delta_lt_pow (by norm_num) (by norm_num) (by decide +kernel))
-    simpa using this
-  · have := share_le (S := 6144) (δ := DELTA) (y := ((4502511 : ℕ) : ℝ) / (1000000000 : ℕ)) (by norm_num)
-      (le_one (by norm_num) (by norm_num)) (pow_le_delta (by norm_num) (by norm_num) (by decide +kernel))
-    simpa using this
+  have low := (share_le_iff (a := 4502510) (D := 1000000000) (S := 6144) (by norm_num) (by norm_num) (by norm_num)).not.2
+    (by decide +kernel)
+  have high := (share_le_iff (a := 4502511) (D := 1000000000) (S := 6144) (by norm_num) (by norm_num) (by norm_num)).2
+    (by decide +kernel)
+  exact ⟨by simpa using low, by simpa using high⟩
 
 theorem anyShare_eq (s : ℕ) : anyShare s DELTA = 40 * Real.log 2 / s := by
   simp only [anyShare, DELTA, one_div, Real.log_inv, Real.log_pow]; push_cast; ring

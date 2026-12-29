@@ -284,16 +284,6 @@ theorem repCoins_eq {wide : Bool} {m kLog claims : ℕ} {sch : _root_.Flock.Sche
   rw [Array.toList_filter, hl, List.toList_toArray]
   exact List.filter_eq_self.2 fun x hx => by simpa using hnz x hx
 
-/-- Where the schedules agree, the game's coins are the executable's masked rounds. -/
-theorem PlanAgreesZ'.plan {wide : Bool} {m kLog claims : ℕ} (ha : PlanAgreesZ' wide m kLog claims)
-    {sch : _root_.Flock.Schedule} {tPad : ℕ} (h : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad))
-    {coins : Array ℕ} (hr : _root_.Flock.ZkServer.Session.repCoins wide m kLog claims = .ok coins) :
-    repCoinsZ m kLog (schedOf sch) claims 2 _root_.Flock.Zk.Q = coins.toList := by
-  obtain ⟨sch', tPad', coins', h', hr', e⟩ := ha
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj (h.symm.trans h'))
-  obtain rfl := Except.ok.inj (hr.symm.trans hr')
-  exact e
-
 variable {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
 
 /-- The plan of a setting `Masked.setting` builds is the masked game's coins at its statement's size. -/
@@ -334,15 +324,6 @@ theorem planAgreesZ {n : ℕ} (h : Verity.Flock.Masked.setting p sample bound = 
   simp only [stmtOf, regionsOf, List.length_map, Array.length_toList]
   congr 1
   omega
-
-/-- `planZk` is the masked game's coins at every `--zk` schedule, statement and claim count. -/
-theorem planZk_eq {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {tPad claims : ℕ}
-    (hz : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad)) :
-    planZk t sch claims = repCoinsZ t.m t.c.kLog (schedOf sch) claims 2 _root_.Flock.Zk.Q := by
-  obtain ⟨hlig, -⟩ := ligAgreesZ_of hz
-  simp only [planZk, tailCoins, repCoinsZ, ← hlig, zerocheckCoins, lincheckCoins, openingCoins, innerCoins,
-    _root_.Flock.ZkServer.Session.replayCoins, _root_.Flock.ZkServer.Session.INNER_CONS, Array.toList_append,
-    Array.toList_replicate, List.append_assoc, List.nil_append, List.append_nil, List.cons_append]
 
 end Masked
 

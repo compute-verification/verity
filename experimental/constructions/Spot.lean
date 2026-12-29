@@ -38,6 +38,7 @@ there. The prover must make every selected block explained while some incorrect 
 Counted over: every sequence of challenges, one from each stage's set, under every trial (the base coins of every
 session and an extractor's seed), each point once.
 
+* `spot_core`. Core's `Rounds.spot` IS `spot` at its two stages (`coreStages`), by definition.
 * `stage_calls`. ONE execution, no assumption: an accepted replay of `spot` calls the base argument on exactly
   `select (d :: ms)`, on the rest of the transcript. It joins the selection to the run, and not `table`.
 * `forced`. ONE execution, no assumption: a selected incorrect block has an incorrect child (Core's

@@ -26,12 +26,10 @@ DEPLOYED = {
     "Verity.Flock.Argument.Verifier.pointOf": MATHLIB,
     "Verity.Flock.Argument.Verifier.check_ok": MATHLIB,
     "Verity.Rows.length512": "the programs that read a row are built without the proofs",
-    "Verity.Constructions.Poub.Accept.push_get!": HEAVY + "all of Mathlib",
     "Verity.Constructions.Poub.get!_modify": HEAVY + "Flock's proofs",
     "Verity.Constructions.Pouw.Refines.locate": HEAVY + "Flock's recursion",
     "Verity.Constructions.Pouw.Refines.toOption_eq_some": HEAVY + "Pearl+'s witnesses",
     "FlockArgument.tableOut": HEAVY + "a hundred modules of Flock's proofs",
-    "Verity.Constructions.Poub.Library.Fixed.trans": OTHERS + "`Fixed`",
     "FlockArgument.Direct.view": HEAVY + "`Replay/LigeritoModel.lean`, nine hundred modules, below every file of ours",
     "FlockArgument.Direct.Keeps.bind": OTHERS + "`Keeps`",
 }
@@ -40,17 +38,14 @@ PINNED = "the statements are read by name, each with its own premises, and one i
 GRAPHS = "two graphs, a kind and a wire each of its own: one lemma already evaluates a step of both"
 LISTS = "two lists of names, a type each"
 SIDES = "the plain and the masked half of a deployed pair, whose lemmas are stated apart: "
-UNREAD = "nothing reads a member, which is to be deleted, not shared"
 NEAR = {
     "FlockArgument.Spot.rate_registered_25 FlockArgument.Spot.spot_flock_registered": PINNED,
-    "FlockArgument.knowledge_sound_of_setting_25_numbered FlockArgument.knowledge_sound_of_setting_numbered "
-    "FlockArgument.knowledge_sound_of_setting_play FlockArgument.sound_of_setting_25_numbered "
+    "FlockArgument.knowledge_sound_of_setting_numbered FlockArgument.knowledge_sound_of_setting_play "
     "FlockArgument.sound_of_setting_numbered": PINNED,
     "FlockArgument.Masked.shvzk_of_masked_fitted FlockArgument.Masked.shvzk_of_masked_fitted_key_play "
     "FlockArgument.Masked.shvzk_of_masked_fitted_play": PINNED,
     "FlockArgument.Spot.spot_flock FlockArgument.Spot.spot_flock_pair": PINNED,
     "Verity.Constructions.Poub.Library.relayed_credited_point Verity.Constructions.Poub.Library.relayed_point": PINNED,
-    "Verity.Flock.Argument.Prover.merkle_accepts Verity.Flock.Argument.Prover.merkle_accepts_hm96": UNREAD,
     "FlockArgument.Spot.TableCount FlockArgument.Spot.TableRate": "a count and a share, of one setting",
     "Verity.Flock.Argument.Prover.Kind.type Verity.Flock.Argument.Verifier.Kind.type": LISTS,
     "Verity.Flock.Argument.Prover.Kind Verity.Flock.Argument.Verifier.Kind": LISTS,
@@ -62,7 +57,6 @@ NEAR = {
     "Toy.forgetter Toy.keeper": "two devices, each its own steps",
     "FlockArgument.Direct.plain_reduce_closed FlockArgument.Direct.reduce_closed": SIDES + "the phases' closed forms",
     "FlockArgument.Masked.op₀Z_none FlockArgument.op₀L_noOpens": SIDES + "the openings and what verifies them",
-    "FlockArgument.Prover.setting_sessionP FlockArgument.Prover.setting_sessionPZk": SIDES + "the sessions",
     "FlockArgument.Direct.mirror_firstCoin FlockArgument.Direct.mirror_lastCoin": "one message and two, a line for each",
     "Verity.Flock.Argument.Verifier.masked_rep Verity.Flock.Argument.Verifier.plain_rep": SIDES + "the repetitions",
     "Verity.Flock.Argument.Verifier.queryLevel0_eq Verity.Flock.Argument.Verifier.queryLevel_eq":
@@ -73,10 +67,7 @@ NEAR = {
     "Verity.Flock.Argument.Prover.claimFlow Verity.Flock.Argument.Verifier.claimFlow": GRAPHS,
     "Verity.Flock.Argument.Prover.OpenCheck.proved Verity.Flock.Argument.Prover.OpenMaskedCheck.proved": GRAPHS,
     "Verity.Flock.Argument.Verifier.pointsFlow_eval Verity.Flock.Argument.Verifier.streamsFlow_eval": GRAPHS,
-    "Verity.Flock.Argument.Prover.reduce_names Verity.Flock.Argument.Verifier.sumcheck_names": UNREAD,
-    "challenged replied": "the two actions that read the transcript, each unfolded once; what follows is `consumed`",
     "Verity.Flock.Argument.replay_challenge Verity.Flock.Argument.replay_reply": "both are `taken`, at a tag each",
-    "Verity.Flock.Argument.Fits.length Verity.Flock.Argument.entries_length": "one recursion for each of two functions",
 }
 # A near copy has this many lines at least, and this share of its runs of five tokens in common.
 LINES, ALIKE, RUN = 8, 0.8, 5

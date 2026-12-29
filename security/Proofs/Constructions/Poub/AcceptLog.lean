@@ -185,11 +185,10 @@ theorem accept_ok {blocks : ℕ → ByteArray} {held : P2Session.Held} {C b : By
   have hf : ∀ l ∈ log.toArray, Fine blocks C l.op := fun l hl => hall _ (hlog ▸ List.mem_map.2 ⟨l, by simpa using hl, rfl⟩)
   obtain ⟨sm, hsm, hdr⟩ := accepted_of_done (by simpa using hbase) fun j hj => hdone j (by omega)
   have hrep : P2Protocol.replay { p0 with trusted := #[pk] } ⟨held, b⟩ ⟨log.toArray, ⟨pk, log.toArray.size, chain, σ⟩⟩ = .ok s := by
-    refine replay_fold.2 ⟨_, request_ok _ hn, ?_⟩
-    show (log.toArray.toList.map (·.op)).foldlM (P2Protocol.step held)
-      (P2Session.init held P2Session.SESSION.params (Array.replicate 12 .empty) 0) = _
-    rw [hlog, List.foldlM_cons, h0]
-    exact hops
+    refine replay_iff.2 ⟨request_ok _ hn, ?_⟩
+    show List.foldlM _ _ (log.toArray.toList.map (·.op)) = _
+    rw [hlog]
+    exact foldlM_cons_ok.2 ⟨_, h0, hops⟩
   refine ⟨{ p0 with trusted := #[pk] }, ⟨log.toArray, ⟨pk, log.toArray.size, chain, σ⟩⟩, ⟨_, _, (verify_iff _ _ _ _ _).2
     ⟨rfl, ?_, coins_ok ?_ hf, s, sm, hrep, hbase.failed, hsm, hdr, rfl⟩⟩, ?_, hf, fun s' hs' t ht => ?_⟩
   · unfold P2Protocol.closeRefusal

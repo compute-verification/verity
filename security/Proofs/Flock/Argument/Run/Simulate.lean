@@ -627,24 +627,6 @@ theorem play_accepted (ω : Live s) (hacc : Accepted s (runAtWith o s first prov
     G.lastOpens_complete o prover first ω (accepted_complete o prover first hacc)]
   exact hok
 
-include hV hdec in
-/-- An accepted run's play fits throughout, so it takes no skip. -/
-theorem accepted_fits (ω : Live s) (hacc : Accepted s (runAtWith o s first prover ω)) :
-    (G.walk1 dg dec prover (w.point ω.1) (G.walk0 dg dec prover first (w.point ω.1) (planCoins s ω.2).1).2.1
-      (G.walk0 dg dec prover first (w.point ω.1) (planCoins s ω.2).1).2.2 (planCoins s ω.2).2.1).2.2 = true := by
-  obtain ⟨pend, hp0, hp1, -⟩ := hdec _ (hV prover ω hacc)
-  rw [liveOut_eq dg w prover first ω] at hp0 hp1
-  have hp0' : PlaysT (G.rep (w.point ω.1) 0) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan
-      (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1)) pend.1 := by
-    simpa [repTape, pick] using hp0
-  have hp1' : PlaysT (G.rep (w.point ω.1) 1) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan
-      (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1) (planCoins s
-      ω.2).2.1)) pend.2 := by
-    simpa [repTape, pick] using hp1
-  rw [G.walk0_of_playsT dg dec prover first _ _ _ hp0']
-  dsimp only
-  rw [G.walk1_of_playsT dg dec prover _ _ true _ _ hp1']
-
 include hp hw hnone hV hdec in
 /-- Core's runs of `o`'s protocol are the plays of the table game, as far as `rd` reads them. -/
 noncomputable def simulates :
@@ -715,11 +697,6 @@ noncomputable def Scope.repShape (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r :
   Shape.cast (by rw [extraClaims_length]; exact hplan)
     (shapeRepC w.coins execArith r.val sc.table.S sc.table.sch sc.table.hm
       (extraClaims sc.table.S PT_LOCAL s.spec.mPts pts))
-
-/-- Flock's repetitions take no skip. -/
-theorem Scope.repShape_noSkip (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r : Fin 2) :
-    Shape.NoSkip _ (sc.repShape w hplan pts r) :=
-  Shape.cast_noSkip _ _ (shapeRepC_noSkip _ _ _ _ _ _ _)
 
 /-- The setting's table as a table game of two repetitions on the run. -/
 noncomputable def Scope.reps : Reps s w where

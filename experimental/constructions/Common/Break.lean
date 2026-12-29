@@ -27,10 +27,8 @@ finder succeeds.
   or none. A finder over pairs of runs is a finder whose runs are pairs. `Finder.map` composes a
   reduction (a Merkle collision to a hash collision).
 * ONE execution: an "or a break" theorem returns `f w = some b`, never `∃ b`.
-* COUNT, `Finder.count`: if every accepted run with `bad` makes the finder return some break,
-  `hits runs (accepted ∧ bad) ≤ hits runs f.Finds`. `Finder.count_le`: with the finder's success at
-  most κ, so is `accepted ∧ bad`. `Finder.charge`: a headline that counted the runs with no break
-  gains κ as its error term, named "break returned; bounded by the finder's success κ".
+* COUNT, `Finder.charge`: a headline that counted the runs with no break gains κ as its error term, named "break
+  returned; bounded by the finder's success κ".
 * The finder's success κ is the deployed tree's: `Proofs.Constructions.Finder` makes a finder whose
   breaks are collisions of SHA-512 a `Claims.Finder` and its count `F.Pr H`, the quantity Flock's
   `FindersBelow` bounds.
@@ -174,22 +172,6 @@ abbrev Opened {D V P : Type} (opens : D → Nat → Nat → V → P → Bool) :=
 
 section Count
 variable {Run B : Type}
-
-/-- **The bad accepted runs are at most the runs on which the finder succeeds.** COUNT over `runs`. If
-    every accepted run with `bad` makes the finder return a break, then `accepted ∧ bad` holds on at
-    most as many runs as the finder succeeds on. No assumption. -/
-theorem Finder.count (f : Finder Run B) (runs : List Run) (accepted bad : Run → Prop)
-    (returns : ∀ w ∈ runs, accepted w → bad w → f.Finds w) :
-    hits runs (fun w => accepted w ∧ bad w) ≤ hits runs f.Finds := by
-  rw [hits.restrict runs (fun w => accepted w ∧ bad w)]
-  exact hits.mono runs fun w ⟨mem, yes, b⟩ => returns w mem yes b
-
-/-- **With a number**: if the finder succeeds on at most κ of the runs, so does `accepted ∧ bad`.
-    COUNT; break returned, bounded by the finder's success κ. -/
-theorem Finder.count_le (f : Finder Run B) (runs : List Run) (accepted bad : Run → Prop) {κ : Nat}
-    (returns : ∀ w ∈ runs, accepted w → bad w → f.Finds w) (succeeds : hits runs f.Finds ≤ κ) :
-    hits runs (fun w => accepted w ∧ bad w) ≤ κ :=
-  Nat.le_trans (f.count runs accepted bad returns) succeeds
 
 /-- **A count that excludes a break gains the finder's κ as its error term.** COUNT. Whatever bounds the
     runs of `event` on which the finder returns nothing bounds every run of `event`, plus the runs on

@@ -120,26 +120,4 @@ theorem switchFlow_eval (truth : Val (Kind.type C) → Option Bool) (st : Reduci
   funext w
   cases w <;> rfl
 
-/-- One claim's steps. -/
-def claimNames : List String :=
-  ["claim","switched vector","send vector","switch coins","coins","talk","transposed value","record vector",
-    "extend values","extend points"]
-
-theorem claim_names (k : Nat) : Flow.names (claimFlow ch send k) = claimNames := by
-  simp only [claimFlow,Flow.bind2,names_bind,names_ret,claimNames,Step.unary,Step.binary,Step.ternary]
-
-theorem switch_names (st : Reducing) (full : RankTest) (links : Nat) :
-    Flow.names (switchFlow ch send st full links) =
-    ["claim points","rank check","claims","batch label","no vectors","no values","no points"] ++
-    (List.replicate (2 + links) claimNames).flatten ++ ["batching coins","gamma","talk","batched claim"] := by
-  simp only [switchFlow,Flow.bind2,names_bind,names_ret,names_rounds _ _ _ _ _ _ fun _ => claim_names ch send _,
-    Step.unary,Step.binary,Step.quaternary,Step.const,List.cons_append,List.nil_append]
-
-/-- **The phase's work**: 11 steps, and 10 a claim. -/
-theorem switch_steps (st : Reducing) (full : RankTest) (links : Nat) :
-    (Flow.names (switchFlow ch send st full links)).length = 11 + 10 * (2 + links) := by
-  rw [switch_names]
-  simp [claimNames]
-  omega
-
 end Verity.Flock.Argument.Prover
