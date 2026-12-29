@@ -306,22 +306,9 @@ theorem setting_eq {stageOne stageTwo : ByteArray} {i : Fin r.shape.blocks} {k :
   case isFalse => cases h
   cases h
   have files_eq : files.publicFile = pub ∧ files.circuitFile = r.circuit := by
-    unfold Plain.inputs at read
-    split at read
-    case h_2 => cases read
-    split at read
-    case h_2 =>
-      split at read
-      · obtain ⟨_,thrown,-⟩ := bind_ok read
-        cases thrown
-      · cases read
-    dsimp only at read
-    split at read
-    · obtain ⟨_,thrown,-⟩ := bind_ok read
-      cases thrown
-    · obtain ⟨_,-,read⟩ := bind_ok read
-      cases read
-      exact ⟨rfl,rfl⟩
+    simp only [Plain.inputs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at read
+    repeat' split at read
+    all_goals first | cases read; exact ⟨rfl,rfl⟩ | cases read
   have profile : p.files = files ∧ p.population = 2*r.blocks := by
     refine ⟨?_,by simpa using population⟩
     unfold Plain.prepare at prepared

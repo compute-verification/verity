@@ -23,116 +23,73 @@ inductive RepWire where
   deriving DecidableEq
 
 section Parts
-def reduceReads : ReduceWire → RepWire
-  | .talk => .talk
-  | .table => .table
-  | .cap => .cap
-  | .root => .root
-  | _ => .unit
+def reduceOut : RepWire → Option Settled := home (fun | .reduced => .reduced | .talk => .talk) [.reduced,.talk]
 
-def reduceOut : RepWire → Option Settled
-  | .reduced => some .reduced
-  | .talk => some .talk
-  | _ => none
-
-def switchReads : SwitchWire → RepWire
-  | .talk => .talk
-  | .table => .table
-  | .reduced => .reduced
-  | .extras => .extras
-  | .prior => .prior
-  | _ => .unit
-
-def switchOut : RepWire → Option SwitchedWire
-  | .switched => some .switched
-  | .talk => some .talk
-  | _ => none
+def switchOut : RepWire → Option SwitchedWire := home (fun | .switched => .switched | .talk => .talk) [.switched,.talk]
 
 /-- The reduce phase and the ring switch, then what the opening starts from. -/
 def phasesFlow (send : Sends) (masked : Bool) (test : RankTest) (links : Nat) :
     Flow (Kind.type C) RepWire RepWire :=
-  Flow.sub (reduceFlow ch send (maskedReducing st) masked) reduceReads reduceOut <|
-  Flow.sub (switchFlow ch send (maskedReducing st) test links) switchReads switchOut <|
-  Flow.bind .statement (.unary "batched claim" .switched .element fun (s : Batched) => pure s.2.1) #v[.switched] <|
-  Flow.bind .basis (.unary "basis" .switched .elements fun (s : Batched) => pure (basisVals s.2.2 (st.m - 7))) #v[.switched] <|
-  Flow.bind .live (.unary "nothing sent" .talk .live fun (a : Talk C) => pure (({ transcript := a.1 } : Sent),a.2)) #v[.talk] <|
+  Flow.sub (reduceFlow ch send (maskedReducing st) masked)
+    (fun | .talk => .talk | .table => .table | .cap => .cap | .root => .root | _ => .unit) reduceOut <|
+  Flow.sub (switchFlow ch send (maskedReducing st) test links)
+    (fun | .talk => .talk | .table => .table | .reduced => .reduced | .extras => .extras | .prior => .prior
+         | _ => .unit) switchOut <|
+  Flow.bind .statement (.unary "batched claim" .switched .element fun s => pure s.2.1) #v[.switched] <|
+  Flow.bind .basis (.unary "basis" .switched .elements fun s => pure (basisVals s.2.2 (st.m - 7))) #v[.switched] <|
+  Flow.bind .live (.unary "nothing sent" .talk .live fun a => pure (({ transcript := a.1 } : Sent),a.2)) #v[.talk] <|
   .ret id
 
 def openingReads : OpenWire → RepWire
-  | .live => .live
-  | .table => .packed
-  | .basis => .basis
-  | .held => .held
-  | .salts => .salts
-  | .statement => .statement
+  | .live => .live | .table => .packed | .basis => .basis | .held => .held | .salts => .salts | .statement => .statement
   | _ => .unit
 
 /-- What the reduce phase binds of the table's commitment. -/
 def capFlow {O : Type} (rest : Flow (Kind.type C) RepWire O) : Flow (Kind.type C) RepWire O :=
-  Flow.bind .cap (.unary "cap" .committed .bytes fun (cm : Commit) => pure (flat cm.cap)) #v[.held] rest
+  Flow.bind .cap (.unary "cap" .committed .bytes fun cm => pure (flat cm.cap)) #v[.held] rest
 
 /-- The proof both variants send, from what the phases left. -/
 def assembleFlow {O : Type} (rest : Flow (Kind.type C) RepWire O) : Flow (Kind.type C) RepWire O :=
-  Flow.bind .talk (.unary "transcript" .live .talk fun (s : Sent × C) => pure (s.1.transcript,s.2)) #v[.live] <|
+  Flow.bind .talk (.unary "transcript" .live .talk fun s => pure (s.1.transcript,s.2)) #v[.live] <|
   Flow.bind .proof (.quaternary "proof" .committed .reduced .switched .opening .proof
-    fun (cm : Commit) (r : Reduced) (s : Batched) (lg : LigeritoProof) => pure (proofFrom st.merkle sch cm r s lg))
+    fun cm r s lg => pure (proofFrom st.merkle sch cm r s lg))
     #v[.held,.reduced,.switched,.opening] rest
 end Parts
 
 section Variants
-inductive RepOut where
-  | proof | talk
-  deriving DecidableEq
-
-def openedHome : RepWire → Option Opened
-  | .opening => some .proof
-  | .live => some .live
-  | _ => none
+def openedHome : RepWire → Option Opened := home (fun | .proof => .opening | .live => .live) [.proof,.live]
 
 /-- **Flock's repetition.** -/
-def plainRepetition (links : Nat) : Flow (Kind.type C) RepWire RepOut :=
+def plainRepetition (links : Nat) : Flow (Kind.type C) RepWire Proved :=
   capFlow <|
   (phasesFlow ch st clear false none links).pipe <|
   Flow.sub (openingFlow ch st.merkle sch) openingReads openedHome <|
   assembleFlow st sch <|
   .ret fun | .proof => .proof | .talk => .talk
 
-def maskedHome : RepWire → Option MaskedOpened
-  | .opening => some .proof
-  | .live => some .live
-  | .hidden => some .hidden
-  | .laneRecord => some .laneRecord
-  | _ => none
+def maskedHome : RepWire → Option MaskedOpened :=
+  home (fun | .proof => .opening | .hidden => .hidden | .laneRecord => .laneRecord | .live => .live)
+    [.proof,.hidden,.laneRecord,.live]
 
-def innerReads : InnerWire → RepWire
-  | .talk => .talk
-  | .pads => .pads
-  | .padded => .padded
-  | .finalC => .finalC
-  | .constraints => .constraints
-  | _ => .unit
-
-def innerOut : RepWire → Option Proved
-  | .inner => some .proof
-  | .talk => some .talk
-  | _ => none
+def innerOut : RepWire → Option Proved := home (fun | .proof => .inner | .talk => .talk) [.proof,.talk]
 
 /-- **Masked Flock's repetition**: the constraints on the pads and the inner proof come after. -/
 def maskedRepetition (mk : Masking) (words : Array (List F128) → Bool) (dom : ByteArray) (links : Nat) :
-    Flow (Kind.type C) RepWire RepOut :=
+    Flow (Kind.type C) RepWire Proved :=
   capFlow <|
-  Flow.bind .root (.unary "pads' root" .padded .bytes fun (ic : InnerCommit) => pure ic.root) #v[.padded] <|
+  Flow.bind .root (.unary "pads' root" .padded .bytes fun ic => pure ic.root) #v[.padded] <|
   (phasesFlow ch st (behind mk.lay mk.h) true (some words) links).pipe <|
   Flow.sub (maskedOpeningFlow mk ch st.merkle sch) openingReads maskedHome <|
   assembleFlow st sch <|
   Flow.bind .constraints (.quinary "constraints" .bytes .talk .proof .hidden .laneRecord .constraints
-    fun (root : ByteArray) (a : Talk C) (p : _root_.Flock.Proof) (zl : Level0Msgs) (rec : L0Rec) =>
+    fun root a p zl rec =>
       constraintsOf st mk.lay root dom a.1.rounds p zl rec) #v[.root,.talk,.proof,.hidden,.laneRecord] <|
-  Flow.bind .finalC (.unary "masked final value" .proof .element fun (p : _root_.Flock.Proof) => pure p.zerocheck.finalC)
-    #v[.proof] <|
-  Flow.sub (innerFlow ch mk.lay) innerReads innerOut <|
+  Flow.bind .finalC (.unary "masked final value" .proof .element fun p => pure p.zerocheck.finalC) #v[.proof] <|
+  Flow.sub (innerFlow ch mk.lay)
+    (fun | .talk => .talk | .pads => .pads | .padded => .padded | .finalC => .finalC | .constraints => .constraints
+         | _ => .unit) innerOut <|
   Flow.bind .maskedProof (.ternary "masked proof" .proof .hidden .innerProof .maskedProof
-    fun (p : _root_.Flock.Proof) (zl : Level0Msgs) (inner : InnerProof) => pure (⟨p,zl,inner⟩ : ZkProof))
+    fun p zl inner => pure (⟨p,zl,inner⟩ : ZkProof))
     #v[.proof,.hidden,.inner] <|
   .ret fun | .proof => .maskedProof | .talk => .talk
 end Variants
@@ -142,25 +99,18 @@ variable (x : RepWire → Val (Kind.type C)) (s : Talk C) (tr : Trace) (g : Arra
   (prior : Array (List F128)) (extras : Array Claim) (salts : Array (Array ByteArray))
 
 /-- What a repetition starts from. -/
-structure Given : Prop where
-  talk : x .talk = ⟨.talk,s⟩
-  table : x .table = ⟨.table,tr⟩
-  packed : x .packed = ⟨.elements,g⟩
-  held : x .held = ⟨.committed,cm⟩
-  prior : x .prior = ⟨.points,prior⟩
-  extras : x .extras = ⟨.claims,extras⟩
-  salts : x .salts = ⟨.layers,salts⟩
+def starts : RepWire → Option (Val (Kind.type C))
+  | .talk => some ⟨.talk,s⟩ | .table => some ⟨.table,tr⟩ | .packed => some ⟨.elements,g⟩ | .held => some ⟨.committed,cm⟩
+  | .prior => some ⟨.points,prior⟩ | .extras => some ⟨.claims,extras⟩ | .salts => some ⟨.layers,salts⟩ | _ => none
+
+def Given : Prop := ∀ w v, starts s tr g cm prior extras salts w = some v → x w = v
 
 /-- A wire a repetition does not start from may be bound first. -/
 theorem Given.after {x : RepWire → Val (Kind.type C)} {s : Talk C} {tr : Trace} {g : Array F128} {cm : Commit}
-    {prior : Array (List F128)} {extras : Array Claim} {salts : Array (Array ByteArray)} (given : Given x s tr g cm prior extras salts) {w : RepWire}
-    {v : Val (Kind.type C)} (apart : w ∉ [.talk,.table,.packed,.held,.prior,.extras,.salts]) :
-    Given (bound x w v) s tr g cm prior extras salts := by
-  have other : ∀ i ∈ [RepWire.talk,.table,.packed,.held,.prior,.extras,.salts], bound x w v i = x i := fun i mem =>
-    bound_other x v fun h => apart (h ▸ mem)
-  constructor <;> rw [other _ (by decide)] <;>
-    first | exact given.talk | exact given.table | exact given.packed | exact given.held | exact given.prior |
-      exact given.extras | exact given.salts
+    {prior : Array (List F128)} {extras : Array Claim} {salts : Array (Array ByteArray)}
+    (given : Given x s tr g cm prior extras salts) (w : RepWire) {v : Val (Kind.type C)}
+    (apart : starts s tr g cm prior extras salts w = none) : Given (bound x w v) s tr g cm prior extras salts :=
+  fun i u h => (bound_other x v fun e => by rw [e,apart] at h; cases h).trans (given i u h)
 
 theorem go_bare {α : Type} (y : OM C α) (s : Talk C) :
     go (bare y) s = go y ({ transcript := s.1 },s.2) >>= fun r => pure ((r.1.1,r.1.2.transcript),r.2) := by
@@ -174,42 +124,37 @@ theorem phases_agree {E P : Type} (side : Side C E P) (cap : ByteArray)
       (go (phases ch st side cap tr prior extras) s)
       (Flow.eval truth (phasesFlow ch st side.send side.root.isSome side.test extras.size) x) := by
   simp only [phases,go_bind,go_pure]
-  rw [phasesFlow,Flow.eval_sub,reduceFlow_eval ch side.send truth (maskedReducing st) side.root cap tr s _ given.table hc rooted given.talk]
+  rw [phasesFlow,Flow.eval_sub,reduceFlow_eval ch side.send truth (maskedReducing st) side.root cap tr s _ (given .table _ rfl) hc rooted (given .talk _ rfl)]
   simp only [map_eq_pure_bind,bind_assoc,pure_bind]
   refine .bind fun d _ => ?_
   rw [Flow.eval_sub,switchFlow_eval ch side.send truth (maskedReducing st) side.test prior tr d.1.1 extras (after_ d) _
-    given.prior given.table rfl given.extras rfl]
+    (given .prior _ rfl) (given .table _ rfl) rfl (given .extras _ rfl) rfl]
   simp only [map_eq_pure_bind,bind_assoc,pure_bind]
   refine .bind fun d _ => ?_
-  evaluate [switchOut,switchedOut,reduceOut,settled]
+  evaluate [switchOut,home,switchedOut,reduceOut,settled]
   exact ⟨rfl,rfl,rfl,rfl,rfl⟩
 
 theorem phases_keeps (send : Sends) (masked : Bool) (test : RankTest) (links : Nat) {w : RepWire}
     (kept : w ∈ [.root,.packed,.held,.salts,.pads,.padded]) :
     Flow.source (phasesFlow ch st send masked test links) w = some w := by
-  cases w <;> first | exact absurd kept (by decide) | kept [phasesFlow,reduceOut,switchOut]
-
-/-- What a repetition leaves: its proof, and what the prover holds after it. -/
-def repeated (k : Kind) (r : (k.type C × Transcript) × C) : RepOut → Val (Kind.type C)
-  | .proof => ⟨k,r.1.1⟩
-  | .talk => ⟨.talk,after_ r⟩
+  cases w <;> first | exact absurd kept (by decide) | kept [phasesFlow,reduceOut,home,switchOut]
 
 /-- **Plain Flock's repetition's graph is its program**, for every statement. -/
 theorem plainRepetition_eval (given : Given x s tr g cm prior extras salts) :
     Flow.eval truth (plainRepetition ch st sch extras.size) x =
-      repeated .proof <$> go (repetition ch st sch (plainSide ch st sch salts) tr g cm prior extras) s := by
+      proved .proof <$> go (repetition ch st sch (plainSide ch st sch salts) tr g cm prior extras) s := by
   refine Agree.eq ?_
   rw [repetition,go_bind,plainRepetition,capFlow,Flow.eval_bind]
-  evaluate [given.held]
-  refine (phases_agree ch st _ s tr g cm prior extras salts (plainSide ch st sch salts) (flat cm.cap) (given.after (w := .cap) (by decide))
+  evaluate [(given .held _ rfl)]
+  refine (phases_agree ch st _ s tr g cm prior extras salts (plainSide ch st sch salts) (flat cm.cap) (given.after .cap rfl)
     rfl (fun _ h => by cases h)).pipe
     fun d y _ ⟨hr,hw,hT,hb,hl⟩ k => ?_
   replace k := fun w out => k w (phases_keeps ch st _ _ _ _ out)
-  rw [Flow.eval_sub,opening_eval ch st.merkle _ _ sch salts _ cm g _ hT ((k .held (by decide)).trans given.held)
-    ((k .packed (by decide)).trans given.packed) hb ((k .salts (by decide)).trans given.salts) hl]
+  rw [Flow.eval_sub,opening_eval ch st.merkle _ _ sch salts _ cm g _ hT ((k .held (by decide)).trans (given .held _ rfl))
+    ((k .packed (by decide)).trans (given .packed _ rfl)) hb ((k .salts (by decide)).trans (given .salts _ rfl)) hl]
   evaluate [plainSide,go_bare,go_bind,go_pure]
   refine .bind fun l _ => ?_
-  evaluate [assembleFlow,openedHome,opened,(k .held (by decide)).trans given.held,hr,hw]
+  evaluate [assembleFlow,openedHome,home,opened,(k .held (by decide)).trans (given .held _ rfl),hr,hw]
   funext w
   cases w <;> rfl
 
@@ -218,27 +163,27 @@ theorem plainRepetition_eval (given : Given x s tr g cm prior extras salts) :
 theorem maskedRepetition_eval (mk : Masking) (words : Array (List F128) → Bool) (dom : ByteArray) (pads : PadsZk) (ic : InnerCommit)
     (given : Given x s tr g cm prior extras salts) (hp : x .pads = ⟨.pads,pads⟩) (hi : x .padded = ⟨.padded,ic⟩) :
     Flow.eval truth (maskedRepetition ch st sch mk words dom extras.size) x =
-      repeated .maskedProof <$>
+      proved .maskedProof <$>
         go (repetition ch st sch (maskedSide ch st sch salts mk words dom pads ic) tr g cm prior extras) s := by
   refine Agree.eq ?_
   rw [repetition,go_bind,maskedRepetition,capFlow,Flow.eval_bind]
-  evaluate [given.held,hi]
+  evaluate [(given .held _ rfl),hi]
   refine (phases_agree ch st _ s tr g cm prior extras salts (maskedSide ch st sch salts mk words dom pads ic) (flat cm.cap)
-    ((given.after (w := .cap) (by decide)).after (w := .root) (by decide)) rfl (fun _ h => by cases h; rfl)).pipe fun d y _ ⟨hr,hw,hT,hb,hl⟩ k => ?_
+    ((given.after .cap rfl).after .root rfl) rfl (fun _ h => by cases h; rfl)).pipe fun d y _ ⟨hr,hw,hT,hb,hl⟩ k => ?_
   replace k := fun w out => k w (phases_keeps ch st _ _ _ _ out)
-  rw [Flow.eval_sub,maskedOpening_eval mk ch _ _ st.merkle sch salts _ cm g _ hT ((k .held (by decide)).trans given.held)
-    ((k .packed (by decide)).trans given.packed) hb ((k .salts (by decide)).trans given.salts) hl]
+  rw [Flow.eval_sub,maskedOpening_eval mk ch _ _ st.merkle sch salts _ cm g _ hT ((k .held (by decide)).trans (given .held _ rfl))
+    ((k .packed (by decide)).trans (given .packed _ rfl)) hb ((k .salts (by decide)).trans (given .salts _ rfl)) hl]
   have get_ : ∀ s : Talk C, go (get : PM C Transcript) s = pure ((s.1,s.1),s.2) := fun _ => rfl
   evaluate [maskedSide,closing,go_bare,go_bind,go_pure,go_lift,get_]
   refine .bind fun l _ => ?_
-  evaluate [assembleFlow,maskedHome,maskedOpened,show y .root = ⟨.bytes,ic.root⟩ from k .root (by decide),
-    (k .held (by decide)).trans given.held,hr,hw]
+  evaluate [assembleFlow,maskedHome,home,maskedOpened,show y .root = ⟨.bytes,ic.root⟩ from k .root (by decide),
+    (k .held (by decide)).trans (given .held _ rfl),hr,hw]
   refine .bind fun cons _ => ?_
   rw [Flow.eval_sub,innerFlow_eval ch truth mk.lay pads ic _ cons (after_ ((l.1.1,l.1.2.transcript),l.2)) _
     ((k .pads (by decide)).trans hp) ((k .padded (by decide)).trans hi) rfl rfl rfl]
   simp only [map_eq_pure_bind,bind_assoc,pure_bind]
   refine .bind fun i _ => ?_
-  evaluate [innerOut,proved]
+  evaluate [innerOut,home,proved]
   funext w
   cases w <;> rfl
 end Evaluates

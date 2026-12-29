@@ -190,14 +190,10 @@ def table (t : _root_.Flock.Stmt) : _root_.Flock.V Table := do
 
 theorem table_nodup {t : _root_.Flock.Stmt} {read : Table} (h : table t = .ok read) : read.ids.Nodup := by
   unfold table at h
-  cases e : Table.read t with
-  | error => rw [e] at h; cases h
-  | ok r =>
-    rw [e] at h
-    change (if r.ids.Nodup then pure r else throw "statement: an instance twice in the sample" : _root_.Flock.V Table) = .ok read at h
-    split at h
-    · cases h; assumption
-    · cases h
+  cases e : Table.read t <;> rw [e] at h <;> dsimp only [bind, Except.bind] at h
+  · cases h
+  · split at h <;> cases h
+    assumption
 
 abbrev Table.circuit (t : Table) : CircuitDescription Op := t.wiring.circuit t.population
 
