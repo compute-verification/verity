@@ -268,7 +268,8 @@ def cellBound (salt : ℕ) (x : Operands) (T : Ops × Checked) (i j : ℕ) : ℚ
 
 /-- Outputs within the bound at each cell on its range, for as many opened rows as the tile has positions. -/
 def Near (salt : ℕ) (x : Operands) (T : Ops × Checked) (y z : ℕ → ℕ → ℚ) : Prop :=
-  x.tile.rows.length = x.a.length → x.tile.cols.length = x.b.length → ∀ i < x.a.length, ∀ j < x.b.length, OnRange salt x T i j → |y i j - z i j| ≤ cellBound salt x T i j
+  x.tile.rows.length = x.a.length → x.tile.cols.length = x.b.length → ∀ i < x.a.length, ∀ j < x.b.length,
+    OnRange salt x T i j → |y i j - z i j| ≤ cellBound salt x T i j
 
 /-- Where the deployed product is defined, each of the check's steps is. -/
 theorem product_some {width t salt rootB : ℕ} {shape : List ℕ} {g : _root_.Constructions.PearlPlus.Tile}
