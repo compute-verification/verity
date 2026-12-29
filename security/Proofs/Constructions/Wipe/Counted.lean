@@ -16,10 +16,9 @@ set_option autoImplicit false
 namespace Verity.Constructions.Wipe
 
 open MemoryAttester MemoryAttester.Properties
-open _root_.Pous (Bits pr)
+open _root_.Pous (Bits)
 open _root_.Pous.StreamedWipe (Prover Keeps prfAdvantage wipeDistinguisher)
 open Verity.Constructions.Network (Sized spanCount Agrees MarkString Forged)
-open scoped ENNReal
 
 /-- The counted wipe, as `onsite-counted` composes it. -/
 abbrev counted : _root_.Core.Protocol := WipeProtocol.mkCounted WipeProtocol.COUNTED_ID SCHEMES
@@ -192,9 +191,9 @@ theorem counted_erasure {pp : WipeSpec.Params} {session : ByteArray} {q κ M E :
     (model : ∀ o, Model pp session key sp (dev o) (d o) (salt o) P o) (valid : pp.wipe.check = .ok ())
     (tiers : M = pp.wipe.labels * 512 + WipeProtocol.outsideBits pp.wipe)
     (kept : WipeProtocol.foreignBits pp.wipe (WipeProtocol.ratio pp.wipe.k) + E ≤ q) (x : Coins pp q κ → CountedCase) :
-    pr (fun o => (Certifies pp session sp (x o) (WipeProtocol.foreignBits pp.wipe (WipeProtocol.ratio pp.wipe.k) + E) ∧
+    Claims.Pr (fun o => (Certifies pp session sp (x o) (WipeProtocol.foreignBits pp.wipe (WipeProtocol.ratio pp.wipe.k) + E) ∧
         Unbroken pp sp (dev o) (d o) (salt o) (x o)) ∧ Keeps P o.1.1 (labels pp key o.2) o.1.2) ≤
-      (2⁻¹ : ℝ≥0∞) ^ 128 + prfAdvantage (labels pp key) (wipeDistinguisher P) := by
+      (2⁻¹ : ℝ) ^ 128 + (prfAdvantage (labels pp key) (wipeDistinguisher P)).toReal := by
   refine keeps_le (session := session) valid tiers kept fun o ⟨⟨out, prof, n, profn, ok, count, tied, certified, most⟩,
     unbroken, whole, unforged⟩ => ?_
   have m := model o

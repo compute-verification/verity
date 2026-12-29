@@ -4,7 +4,7 @@ import Proofs.Flock.Claims.Complete.Zk.Piop
 /-!
 # The reduce phase is the deployed prover model's
 
-`reduce` (`evidence/Constructions/Flock/Prover/Reduce.lean`) at `clear` is plain Flock's honest zerocheck and lincheck
+`reduce` (`evidence/Constructions/Flock/Prover/Reduce.lean`) at `clear` is Flock's honest zerocheck and lincheck
 (`FlockComplete.zerocheckP`, `lincheckP`), and at `behind lay h` masked Flock's (`zerocheckPZk`, `lincheckPZk`), each run
 on a channel, which is the model's `Asks`.
 -/
@@ -101,7 +101,7 @@ theorem maskedPhase_eq (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayou
     maskedPhase ch st cap root lay h tr = reduce ch (behind lay h) st (some root) cap tr := by
   simp only [maskedPhase, reduce, zerocheckPZk_eq, lincheckPZk_eq]
 
-/-- **Plain Flock's honest reduce phase is the graph at `clear`.** -/
+/-- **Flock's honest reduce phase is the graph at `clear`.** -/
 theorem plain_reduceFlow (truth : Verity.Local.Val (Kind.type C) → Option Bool) (st : Reducing) (cap : ByteArray)
     (tr : Trace) (s : Talk C) (x : ReduceWire → Verity.Local.Val (Kind.type C))
     (hr : x .table = ⟨.table, tr⟩) (hc : x .cap = ⟨.bytes, cap⟩) (hs : x .talk = ⟨.talk, s⟩) :

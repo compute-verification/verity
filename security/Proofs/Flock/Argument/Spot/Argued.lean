@@ -44,11 +44,11 @@ theorem Pr_le_of_update {Q : Type} [Fintype Q] {Co Sd : Q → Type} [∀ q, Fint
     rw [← nsmul_eq_mul, ← Finset.card_univ, ← Finset.sum_const]
     refine Finset.sum_le_sum fun ω _ => ?_
     have bound := each ω.1 ω.2
-    simp only [Claims.Pr, Claims.prUniform, Finset.natCast_card_filter] at bound
+    rw [Claims.Pr_eq_sum] at bound
     exact (div_le_iff₀ part).mp bound
   rw [double] at left
   simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at left
-  simp only [Claims.Pr, Claims.prUniform, Finset.natCast_card_filter]
+  rw [Claims.Pr_eq_sum]
   rw [div_le_iff₀ all]
   rw [← Finset.mul_sum] at left
   nlinarith [left, part]

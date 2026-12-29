@@ -4,7 +4,7 @@ public import PouwPearlPlus.Credit
 public import Definitions.Pouw.Game.Defs
 public import Proofs.Pouw.Sampling
 public import Proofs.Pous.Graded.Tail
-public import Proofs.ResourceAccounting.Prob
+public import Proofs.Core.Game.Tape
 public import Mathlib.Algebra.BigOperators.Field
 
 /-!
@@ -84,13 +84,13 @@ theorem misses_eq {B : ℕ} (P : Fin B → Prop) [DecidablePred P] : ∀ (t j : 
 `missMass t x k g / g^t`. -/
 theorem pr_drawsIn_le {N : ℕ} {w : ℕ → ℕ} {S : Finset ℕ} (hS : S ⊆ range N) (hW : 0 < ∑ u ∈ range N, w u) {k g : ℕ}
     (hg : 0 < g) (hk : k ≤ g) (hp : k * ∑ u ∈ range N, w u ≤ g * ∑ u ∈ S, w u) (t x : ℕ) :
-    Pouw.pr (fun c : Fin t → Pouw.Ticket w N => Pouw.drawsIn S c ≤ x) ≤ missMass t x k g / (g : ℝ) ^ t := by
+    Claims.Pr (fun c : Fin t → Pouw.Ticket w N => Pouw.drawsIn S c ≤ x) ≤ missMass t x k g / (g : ℝ) ^ t := by
   classical
   let e : Pouw.Ticket w N ≃ Fin (∑ u ∈ range N, w u) := Fintype.equivFinOfCardEq (Pouw.Proofs.card_ticket w N)
   have : NeZero (∑ u ∈ range N, w u) := ⟨hW.ne'⟩
   have : Nonempty (Pouw.Ticket w N) := ⟨e.symm ⟨0, hW⟩⟩
-  have hin : (k : ℝ≥0∞) / g ≤ Pous.pr fun τ : Pouw.Ticket w N => ((τ.1 : ℕ) ∈ S) := by
-    rw [Pous.pr_def, Pouw.Proofs.card_good_tickets, sum_ite_mem, inter_eq_right.2 hS, Pouw.Proofs.card_ticket,
+  have hin : (k : ℝ≥0∞) / g ≤ Verity.Game.prCoin fun τ : Pouw.Ticket w N => ((τ.1 : ℕ) ∈ S) := by
+    rw [Verity.Game.prCoin_eq_card, Pouw.Proofs.card_good_tickets, sum_ite_mem, inter_eq_right.2 hS, Pouw.Proofs.card_ticket,
       ENNReal.le_div_iff_mul_le (.inl (by exact_mod_cast hW.ne')) (.inl (ENNReal.natCast_ne_top _)), mul_comm,
       ← mul_div_assoc]
     refine ENNReal.div_le_of_le_mul ?_
@@ -101,8 +101,8 @@ theorem pr_drawsIn_le {N : ℕ} {w : ℕ → ℕ} {S : Finset ℕ} (hS : S ⊆ r
       rw [PousThm1.pr_equiv e.symm fun τ : Pouw.Ticket w N => ¬ ((τ.1 : ℕ) ∈ S), pr_not]
       exact tsub_le_tsub_left hin 1
   simp only [misses_eq] at h
-  rw [← Pouw.pr_equiv (Equiv.piCongrRight fun _ => e.symm), ResourceAccounting.pr_eq_toReal]
-  refine (ENNReal.toReal_mono ?_ h).trans_eq ?_
+  refine (Pouw.pr_equiv (Equiv.piCongrRight fun _ => e.symm) fun c : Fin t → Pouw.Ticket w N => Pouw.drawsIn S c ≤ x).ge.trans ?_
+  refine ((Verity.Game.pr_eq_toReal_prCoin _).trans_le (ENNReal.toReal_mono ?_ h)).trans_eq ?_
   · exact ne_top_of_le_ne_top ENNReal.one_ne_top ((binTail_mono tsub_le_self le_rfl t x).trans (by simp [binTail, sum_range_succ']))
   · have := congrArg ENNReal.toReal (missMass_tail t x hg hk)
     rw [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_pow, ENNReal.toReal_natCast] at this

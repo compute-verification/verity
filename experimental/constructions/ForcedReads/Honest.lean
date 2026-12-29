@@ -2,32 +2,32 @@ import constructions.ForcedReads.Protocol
 import constructions.Common.Commit
 import security.Proofs.Protocols.Strategy
 
-/-! The honest prover as a strategy (`Rounds.Execution.Strategy`) on Core's execution, and runs by evaluation. -/
+/-! The honest prover (`Rounds.Execution.Strategy`) on Core's execution, and runs by evaluation. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
 open Rounds Rounds.Execution
 
-/-- The verifier's coins by its turn's number, and no plan: the prover is the strategy. -/
+/-- The verifier's coins by its turn's number, and no plan: the prover is Core's. -/
 def coins (ω : Nat → Nat) (i : Nat) : Provider Ask Id := fun
   | .coin _ w => some (word w (ω i))
   | .plan _ => none
 
-/-- The honest prover as a strategy: it answers from the messages of its latest turn. -/
+/-- The honest prover: it answers from the messages of its latest turn. -/
 def honest (S : Scheme) (events : List Event) (plan : Plan) : Strategy :=
   fun d => d.getLast?.bind fun xs => (honestReply S plan events (decs (widthAt (widths S.widths events)) xs.tail) {}).map
     (encAt (widths S.widths events) xs.tail)
 
-/-- The verdict of a strategy's run under the given coins. -/
+/-- The verdict of a prover's run under the given coins. -/
 def verdict (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
   outcome σ "prover" (coins ω) [] (graph S events "prover" "verifier")
 
-/-- The honest prover over passes, as a strategy. -/
+/-- The honest prover over passes. -/
 def honestPasses (S : Scheme) (passes : List (List Event)) (plan : Plan) : Strategy :=
   fun d => d.getLast?.bind fun xs => (honestPassesReply S plan (closed passes) (decs (widthAt (passWidths S.widths passes)) xs.tail) {}).map
     (encAt (passWidths S.widths passes) xs.tail)
 
-/-- The verdict of a strategy's run of passes under the given coins. -/
+/-- The verdict of a prover's run of passes under the given coins. -/
 def passVerdict (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
   outcome σ "prover" (coins ω) [] (passGraph S passes "prover" "verifier")
 

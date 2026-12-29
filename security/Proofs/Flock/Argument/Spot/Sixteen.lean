@@ -44,7 +44,7 @@ noncomputable def registeredStatements (C : Q → Child) (R : Child)
       (selects_registered C R accepted r size registered same)).holds w j ⟨_, a⟩ ⟨a, rfl, h⟩)
 
 open Classical in
-/-- **SPOT over plain Flock at a registered table of sixteen blocks of two: a COUNT against any prover `τ`.** From the
+/-- **SPOT over Flock at a registered table of sixteen blocks of two: a COUNT against any prover `τ`.** From the
 executable's accepts and the registration, `TableCount` holds at 31 of 32, `κ` bounding Flock's error. -/
 theorem spot_flock_registered (C : Q → Child) (R : Child)
     {L : PortLayout (R.table.chain.circuit (2 * (R.table.population / 2)))}

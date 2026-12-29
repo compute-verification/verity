@@ -160,23 +160,18 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
 /-- **The finder of a probe's break**: the memory's word at the address and the reply, where they differ
     and have one digest. -/
 def collision {α : Type} [DecidableEq α] (S : Scheme α) (M : List α) (q : Probe α) : Option (HashCollision S.digest) :=
-  M[q.address]?.bind fun x =>
-    if h : x ≠ q.reply ∧ S.digest x = S.digest q.reply then some (HashCollision.mk x q.reply h.1 h.2) else none
+  HashCollision.find S.digest M[q.address]?.toList [q.reply]
 
 /-- A word and a reply that differ and have one digest make the finder return a break. -/
 theorem collision_isSome {α : Type} [DecidableEq α] {S : Scheme α} {M : List α} {q : Probe α} {x : α}
     (at_ : M[q.address]? = some x) (ne : x ≠ q.reply) (eq : S.digest x = S.digest q.reply) :
-    (collision S M q).isSome = true := by
-  simp [collision,at_,ne,eq]
+    (collision S M q).isSome = true :=
+  HashCollision.find_isSome (by simp [at_]) List.mem_cons_self ne eq
 
 /-- The break the finder returns is of the memory's word at the address and the reply. -/
 theorem collision_mem {α : Type} [DecidableEq α] {S : Scheme α} {M : List α} {q : Probe α} {b : HashCollision S.digest}
     (h : collision S M q = some b) : M[q.address]? = some b.left ∧ b.right = q.reply := by
-  obtain ⟨x,at_,found⟩ := Option.bind_eq_some_iff.mp h
-  split at found
-  · cases found
-    exact ⟨at_,rfl⟩
-  · cases found
+  simpa using HashCollision.find_mem h
 
 /-- **What the check establishes.** ONE execution; no assumption. The memory decodes to a payload the
     declaration opens to; each reply came within the limit and is the memory's word at its address, or

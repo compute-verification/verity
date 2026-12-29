@@ -47,9 +47,18 @@ def Turn.args (d : Message) (h : Log) (t : Turn I) : Option (List Message) :=
 
 variable (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (d : Message)
 
-/-- The verdict of a run on the graph's input d: what the graph returns when party p replies by σ and
+/-- No party has a private input. -/
+def NoInput : Inputs := fun _ _ => Empty
+
+/-- The verdict of a run on the graph's inputs xs: what the graph returns when party p replies by σ and
     every other party follows the graph. -/
+def outcomeOf {n : Nat} (xs : Fin n → Message) (g : Graph I n) : Option Message :=
+  ((σ.play p input g fun i => some (xs i)).run []).1 ()
+
+/-- The verdict of a run on a graph's one input d. -/
 def outcome (g : Graph I 1) : Option Message := ((σ.play p input g fun _ => some d).run []).1 ()
+
+theorem outcome_eq (g : Graph I 1) : outcome σ p input d g = outcomeOf σ p input (fun _ => d) g := rfl
 
 /-- The reply of a line's turn after the log h, and the log with it. -/
 def lineReply (h : Log) (t : Turn I) : Option Message :=
@@ -86,16 +95,6 @@ theorem said_lineTurn (h : Log) (t : Turn I) :
 theorem length_lineTurn (h : Log) (t : Turn I) : (lineTurn σ p input d h t).length = h.length + 1 :=
   List.length_append
 
-private def snoc {k : Nat} (x : Fin (k+1) → Option Message) (y : Option Message) : Fin (k+2) → Option Message :=
-  fun j => if h : j.val < k+1 then x ⟨j.val,h⟩ else y
-
-private theorem ofFn_snoc {k : Nat} (x : Fin (k+1) → Option Message) (y : Option Message) :
-    List.ofFn (snoc x y) = List.ofFn x ++ [y] := by
-  rw [List.ofFn_succ_last]
-  congr 1
-  · congr 1; funext i; simp [snoc]
-  · simp [snoc]
-
 private theorem play_line_from (ts : List (Turn I)) : ∀ (k : Nat) (h : Log) (x : Fin (k+1) → Option Message),
     k = h.length → List.ofFn x = some d :: said h →
     ((σ.play p input (line k ts) x).run h).2 = ts.foldl (lineTurn σ p input d) h ∧
@@ -123,10 +122,8 @@ private theorem play_line_from (ts : List (Turn I)) : ∀ (k : Nat) (h : Log) (x
         (σ.play p input (line (h.length + 1) ts) (snoc x (lineReply σ p input d h t))).run (lineTurn σ p input d h t) := by
       simp only [Strategy.play,interactFlow,line,Dataflow.step,Dataflow.foldM,Dataflow.foldM_rewire]
       have env : ∀ y : Option Message, ((Sum.elim x fun _ => y) ∘ fun j : Fin (h.length + 1 + 1) =>
-          if c : j.val < h.length + 1 then Sum.inl ⟨j.val,c⟩ else Sum.inr ()) = snoc x y := by
-        intro y; funext j
-        simp only [snoc,Function.comp]
-        split <;> rfl
+          if c : j.val < h.length + 1 then Sum.inl ⟨j.val,c⟩ else Sum.inr ()) = snoc x y :=
+        elim_snoc x id
       simp only [given,StateT.run_bind,env]
       rfl
     rw [run]
@@ -273,14 +270,14 @@ theorem chain_verdict {v : Party} (other : v ≠ p) (as : List (∀ n, Action I 
 
 /-- **The verifier's one test decides a run**: a graph whose one turn is a test of its inputs, whatever
     their number, returns the test on them. ONE execution, any prover, any private inputs. -/
-theorem test_verdict {X : Type} {n : Nat} {v : Party} (other : v ≠ p) (check : List Message → Bool)
-    (wires : Fin n → X) (xs : X → Message) :
-    ((σ.play p input (.apply (.test v check) wires (.ret Sum.inr)) fun i => some (xs i)).run []).1 () =
+theorem test_verdict {m n : Nat} {v : Party} (other : v ≠ p) (check : List Message → Bool)
+    (wires : Fin n → Fin m) (xs : Fin m → Message) :
+    outcomeOf σ p input xs (.apply (.test v check) wires (.ret Sum.inr)) =
       some [check (List.ofFn (xs ∘ wires))] := by
   have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
   have given : (List.ofFn ((fun i => some (xs i)) ∘ wires)).mapM id = some (List.ofFn (xs ∘ wires)) := by
     rw [← mapM_map_some,List.map_ofFn]; rfl
-  simp [Strategy.play,interactFlow,Dataflow.foldM,Strategy.record,Action.test,Action.respond,
+  simp [outcomeOf,Strategy.play,interactFlow,Dataflow.foldM,Strategy.record,Action.test,Action.respond,
     PrivateInput.respond,ne,given,StateT.run,bind,StateT.bind,pure,StateT.pure]
 
 private theorem turns_fixed_from {u w : Nat → Provider I Id} (as : List (∀ n, Action I n)) : ∀ h : Log,
