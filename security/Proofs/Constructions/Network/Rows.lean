@@ -208,25 +208,21 @@ theorem audit_facts {q : NetworkAttester.Rows.Params} {ing eg fa : Array BlockGr
     rw [Array.mapM_eq_mapM_toList, Option.map_eq_map, Option.map_eq_some_iff] at hadm
     obtain ⟨l, hl, rfl⟩ := hadm
     simpa [h1] using (mapM_eq_some_iff.1 hl).1
-  have hord := (forIn_iff fun a x h => by split at h <;> cases h; rfl).mp hord
-  have hlim := (forIn_iff fun a x h => by split at h; · cases h
-                                          split at h <;> cases h; rfl).mp hlim
+  have passes : ∀ {x : ForInStep PUnit} {P : Prop}, P → ((Except.ok (.yield ⟨⟩) : Except String _) = .ok x ↔ x = .yield ⟨⟩ ∧ P) :=
+    fun h => ⟨fun e => ⟨(Except.ok.inj e).symm, h⟩, fun e => congrArg _ e.1.symm⟩
+  have hord := (forIn_iff (P := fun i => ¬ adm.getD i 0 < adm.getD (i - 1) 0) fun a x => by
+    split <;> rename_i h
+    exacts [iff_of_false nofun fun g => g.2 h, passes h]).mp hord
+  have hlim := (forIn_iff (P := fun i => ¬ q.egressCells < ((egressOf N cells).2.getD i #[]).size ∧
+      ¬ (((egressOf N cells).2.getD i #[]).size == 0 && decide (adm.getD i 0 + q.delay < eg.size * q.window)) = true) fun a x => by
+    split_ifs with h h'
+    exacts [iff_of_false nofun fun g => g.2.1 h, iff_of_false nofun fun g => g.2.2 h', passes ⟨h, h'⟩]).mp hlim
   refine ⟨(egressOf N cells).2, frames, cells, hfr, hce, ⟨hsz.trans h2.symm, rfl, fun i hi => ?_,
     fun i hi => ?_, fun i hi h0 => ?_⟩, fun b hb => ?_, inF, inC, conns, hinF, hinC, hconns, hing⟩
-  · have := hord (i + 1) (by simp [List.mem_range'_1, Std.Legacy.Range.size]; omega)
-    by_contra hn
-    rw [Nat.not_le] at hn
-    rw [ite_eq_left (by exact hn)] at this
-    cases this
-  · have := hlim i (by simp [List.mem_range'_1, Std.Legacy.Range.size]; omega)
-    by_contra hn
-    rw [ite_eq_left (by omega)] at this
-    cases this
-  · have := hlim i (by simp [List.mem_range'_1, Std.Legacy.Range.size]; omega)
-    by_contra hn
-    rw [Nat.not_le] at hn
-    rw [ite_eq_right (by omega), ite_eq_left (by rw [h0]; exact Bool.and_eq_true_iff.mpr ⟨rfl, decide_eq_true hn⟩)] at this
-    cases this
+  · exact Nat.not_lt.1 (hord (i + 1) (by simp [List.mem_range'_1, Std.Legacy.Range.size]; omega))
+  · exact Nat.not_lt.1 (hlim i (by simp [List.mem_range'_1, Std.Legacy.Range.size]; omega)).1
+  · exact Nat.not_lt.1 fun late => (hlim i (by simp [List.mem_range'_1, Std.Legacy.Range.size]; omega)).2
+      (Bool.and_eq_true_iff.2 ⟨beq_iff_eq.2 h0, decide_eq_true late⟩)
   · have hf := List.find?_eq_none.mp (Option.eq_none_iff_forall_ne_some.mpr fun b h => hfind b h) b (List.mem_range.mpr hb)
     simpa using hf
 

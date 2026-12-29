@@ -91,58 +91,35 @@ theorem phaseCheck_iff {w : ℕ} {x : Phase} : phaseCheck p w x = .ok () ↔ Pha
     rw [ite_eq_right (by simpa using hsz)] at h
     cases h
 
+theorem forIn_then {α : Type} {f : α → Except String (ForInStep PUnit)} {P : α → Prop} {l : List α} {g : Except String Unit}
+    (step : ∀ a x, f a = .ok x ↔ x = .yield ⟨⟩ ∧ P a) :
+    (forIn l PUnit.unit (fun a _ => f a) >>= fun _ => g) = .ok () ↔ (∀ a ∈ l, P a) ∧ g = .ok () := by
+  rw [← forIn_iff step (u := ⟨⟩)]
+  cases forIn l PUnit.unit fun a _ => f a <;> simp [bind, Except.bind]
+
 theorem phasesCheck_iff {first last : ℕ} (hle : first ≤ last) : phasesCheck p first last e = .ok () ↔
     e.size = last - first + 1 ∧ ∀ i (hi : i < e.size), e[i].phase = first + i ∧ PhaseHeld p (first + i) e[i] := by
   unfold phasesCheck
-  simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
-  rw [← Array.forIn_toList]
-  have step : ∀ x : Phase × ℕ, (if (decide (first ≤ x.1.phase) && decide (x.1.phase ≤ last)) = true then
-      if x.1.phase < first + x.2 then Except.error "an execution phase is shown twice"
-      else if x.1.phase > first + x.2 then Except.error NetworkVerifier.Span.missing
-      else match phaseCheck p (first + x.2) x.1 with
-        | Except.error why => Except.error (toString "an execution phase shown: " ++ toString why)
-        | Except.ok PUnit.unit => Except.ok (ForInStep.yield PUnit.unit)
-      else Except.error "an execution phase shown is outside the span and its tail") = Except.ok (ForInStep.yield PUnit.unit) ↔
-      x.1.phase ≤ last ∧ x.1.phase = first + x.2 ∧ PhaseHeld p (first + x.2) x.1 := by
-    intro x
-    rw [← phaseCheck_iff]
-    simp only [Bool.and_eq_true, decide_eq_true_eq]
-    split_ifs with h1 h2 h3
-    · simp; omega
-    · simp; omega
-    · cases h : phaseCheck p (first + x.2) x.1 <;> simp; omega
-    · simp; omega
-  constructor
-  · intro h
-    split at h
-    · cases h
-    rename_i hloop
-    split at h
-    · cases h
-    rename_i hsz
-    have hall := (forIn_iff (fun a x h => by
-      repeat' split at h
-      all_goals cases h
-      rfl)).mp hloop
-    have each : ∀ i (hi : i < e.size), e[i].phase ≤ last ∧ e[i].phase = first + i ∧ PhaseHeld p (first + i) e[i] := fun i hi =>
-      (step (e[i], i)).mp (hall _ (Array.mem_toList_iff.mpr
-        (Array.mk_mem_zipIdx_iff_getElem?.mpr (Array.getElem?_eq_getElem hi))))
-    refine ⟨?_, fun i hi => (each i hi).2⟩
-    by_contra hne
-    have := each (e.size - 1) (by omega)
-    omega
-  · rintro ⟨hsz, h⟩
-    have hloop := (forIn_iff (u := PUnit.unit) (l := (Array.zipIdx e).toList) (fun a x h => by
-      repeat' split at h
-      all_goals cases h
-      rfl)).mpr fun x hx => (step x).mpr (by
-        obtain ⟨y, i⟩ := x
-        have hx := Array.mk_mem_zipIdx_iff_getElem?.mp (Array.mem_toList_iff.mp hx)
-        obtain ⟨hi, rfl⟩ := Array.getElem?_eq_some_iff.mp hx
-        exact ⟨by have := (h i hi).1; dsimp only; omega, h i hi⟩)
-    split
-    · rename_i h; cases h.symm.trans hloop
-    · exact ite_eq_right (by omega)
+  rw [← Array.forIn_toList, forIn_then (P := fun x : Phase × ℕ => x.1.phase ≤ last ∧ x.1.phase = first + x.2 ∧
+    PhaseHeld p (first + x.2) x.1) fun x y => ?_]
+  · simp only [Array.mem_toList_iff, Prod.forall, Array.mk_mem_zipIdx_iff_getElem?, Array.getElem?_eq_some_iff]
+    have size : (if e.size < last - first + 1 then throw NetworkVerifier.Span.missing else pure () : Except String Unit) =
+        .ok () ↔ last - first + 1 ≤ e.size := by
+      split <;> simp [throw, throwThe, MonadExceptOf.throw, pure, Except.pure] <;> omega
+    rw [size]
+    constructor
+    · rintro ⟨each, hsz⟩
+      refine ⟨?_, fun i hi => (each _ i ⟨hi, rfl⟩).2⟩
+      by_contra hne
+      have := each _ (e.size - 1) ⟨by omega, rfl⟩
+      omega
+    · rintro ⟨hsz, h⟩
+      refine ⟨?_, hsz.ge⟩
+      rintro _ i ⟨hi, rfl⟩
+      exact ⟨by have := (h i hi).1; omega, h i hi⟩
+  · rw [← phaseCheck_iff]
+    simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw, Bool.and_eq_true, decide_eq_true_eq]
+    cases h : phaseCheck p (first + x.2) x.1 <;> split_ifs <;> simp [eq_comm] <;> omega
 
 /-- **What an accepted span is**: two marks of the link, in order, and every execution phase from the start mark's to the
 end mark's plus the tail, each shown once and certified. -/

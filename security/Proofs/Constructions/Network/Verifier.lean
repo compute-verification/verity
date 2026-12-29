@@ -32,15 +32,16 @@ theorem records_accepts_iff {p : NetworkVerifier.Check.Params} {c : NetworkVerif
     (∃ pub prof, recordsCheck p c e = .accept pub prof) ↔ Properties.NetworkRecords.ProgramRecords p c e.toEvidence :=
   Properties.NetworkRecords.acceptMeans_iff
 
-/-- A loop that only throws ends exactly when no step threw. -/
-theorem forIn_iff {α : Type} {f : α → Except String (ForInStep PUnit)} (yields : ∀ a x, f a = .ok x → x = .yield ⟨⟩) :
-    ∀ {l : List α} {u : PUnit}, (forIn l PUnit.unit fun a _ => f a) = .ok u ↔ ∀ a ∈ l, f a = .ok (.yield ⟨⟩)
+/-- A loop whose steps only throw, or pass where `P` holds, ends exactly where every step passes. -/
+theorem forIn_iff {α : Type} {f : α → Except String (ForInStep PUnit)} {P : α → Prop}
+    (step : ∀ a x, f a = .ok x ↔ x = .yield ⟨⟩ ∧ P a) :
+    ∀ {l : List α} {u : PUnit}, (forIn l PUnit.unit fun a _ => f a) = .ok u ↔ ∀ a ∈ l, P a
   | [], _ => by simp [pure, Except.pure]
   | b :: l, u => by
-    rw [List.forIn_cons, List.forall_mem_cons, ← forIn_iff yields (u := u)]
+    rw [List.forIn_cons, List.forall_mem_cons, ← forIn_iff step (u := u)]
     cases hb : f b with
-    | error _ => simp [bind, Except.bind]
-    | ok x => obtain rfl := yields b x hb; simp [bind, Except.bind]
+    | error _ => simp [bind, Except.bind, show ¬ P b from fun h => nomatch hb.symm.trans ((step b _).2 ⟨rfl, h⟩)]
+    | ok x => obtain ⟨rfl, h⟩ := (step b x).1 hb; simp [h, bind, Except.bind]
 
 /-- **The clause the records and rows checks share: `r` certifies a grid.** Its certificate is the key's over the digest of
 the head `record_head` makes of that grid and status. -/
