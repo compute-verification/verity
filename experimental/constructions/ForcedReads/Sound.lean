@@ -66,13 +66,13 @@ theorem accepts_holds (S : Scheme) (events : List Event) (ms : List (List Nat))
   obtain ⟨r,B,salt,E,at_,checks,-⟩ := opened_checks S v.reads _ _ opens t mem
   exact ⟨r,B,salt,at_,((r.checks_iff S B salt E).mp checks).1⟩
 
-/-- **Two openings of a read hold the same data, or the finder `openings` returns the two, a collision of
+/-- **Two openings of a read hold the same data, or the finder `findOpeningBreak` returns the two, a collision of
     the commitment.** ONE execution; break returned. -/
 theorem same_data_or_collision (S : Scheme) (r : Read) (B salt B' salt' : Nat) (a : r.Holds S B salt)
-    (b : r.Holds S B' salt') : B = B' ∨ (openings S.commit B salt B' salt').isSome = true := by
+    (b : r.Holds S B' salt') : B = B' ∨ (findOpeningBreak S.commit B salt B' salt').isSome = true := by
   by_cases e : B = B'
   · exact .inl e
-  · exact .inr (openings_isSome e (a.1.symm.trans b.1))
+  · exact .inr (findOpeningBreak_isSome e (a.1.symm.trans b.1))
 
 /-! Fixed before. A message is a function of the coins of the verifier's turns before it. -/
 

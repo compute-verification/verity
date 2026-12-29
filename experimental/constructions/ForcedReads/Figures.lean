@@ -26,7 +26,7 @@ set_option maxRecDepth 100000 in
 /-- **3.05%: what an accepted pass loads, and how often it fails.** Memory of 96 GiB (3·2^20 blocks
     of 2^18 bits), at most 2^64 passes, 2^19 = 4096·128 reads sampled a pass, at most 2^19 pairs decoded
     a pass, digests and seeds of 256 bits, under 2^40 steps a pass. The executions on which the run is
-    short (`runShort`) are at most 2^-62 of all, and κ more, those on which the finder `runCollision`
+    short (`runShort`) are at most 2^-62 of all, and κ more, those on which the finder `findBreak`
     returns a break. On every other execution, in an accepted run no pass is short (`loadsFew` false); in
     such a pass, with the forward calls' bits
     at most 67/4500 of memory's (an encode of all memory 4.5 s, a pass 67 ms) and the young blocks at
@@ -52,7 +52,7 @@ theorem figure_3_05 {N n R k Load space b κ : Nat} (le : R ≤ 3 * 2^20) (event
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (starts : events.flatten.head? ≠ some .read) (wide : R^(2^19) ≤ coins) (pos : 0 < b)
     (succeeds : hits (product (tables (N*n) (2^(2^18))) (seqs (passes R (2^256) (2^256) coins) events.length))
-      (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
+      (Finder.Finds (findBreak events dev H0 commit reveal C O slots)) ≤ κ) :
     let runs := product (tables (N*n) (2^(2^18))) (seqs (passes R (2^256) (2^256) coins) events.length)
     runs.countP (fun w => runShort events dev H0 commit reveal (2^19) coins C O slots (fun h => declaredCredit P n sched time h.length) (2^18) F 40 767 170 w.1 w.2) *
         2^62 ≤ runs.length + κ * 2^62 ∧
@@ -117,7 +117,7 @@ theorem figure_11 {N n R k Load space b κ : Nat} (le : R ≤ 3 * 2^20) (events 
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (starts : events.flatten.head? ≠ some .read) (wide : R^(2^19) ≤ coins) (pos : 0 < b)
     (succeeds : hits (product (tables (N*n) (2^(2^18))) (seqs (passes R (2^256) (2^256) coins) events.length))
-      (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
+      (Finder.Finds (findBreak events dev H0 commit reveal C O slots)) ≤ κ) :
     let runs := product (tables (N*n) (2^(2^18))) (seqs (passes R (2^256) (2^256) coins) events.length)
     runs.countP (fun w => runShort events dev H0 commit reveal (2^19) coins C O slots (fun h => declaredCredit P n sched time h.length) (2^18) F 40 767 170 w.1 w.2) *
         2^62 ≤ runs.length + κ * 2^62 ∧

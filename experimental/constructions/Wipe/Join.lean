@@ -231,14 +231,14 @@ theorem pick_prefix (a : Option Message) (h h' : List (Option Message)) (pre : h
 
 /-- **The join.** ONE execution of Core's graph, the prover a server, labels of `bits` bits, reads among
     the labels, below 2^64; no assumption. An accepted run is accepted in the count, on the attester's
-    labels and reads, or the finder `forgery` returns this run's forgery. -/
+    labels and reads, or the finder `findBreak` returns this run's forgery. -/
 theorem joins (z : Z) (width : ∀ i, (S.label d.secret i).length = P.bits)
     (inside : ∀ j < P.reads, S.index d.coins P.labels j < min P.labels (2^64))
     (ok : verdict S P (V.strategy P z) PROVER d session = some [true]) :
     V.Accepted z ((List.range P.labels).map (S.label d.secret))
       ((List.range P.reads).map (S.index d.coins P.labels)) ∨
-      (forgery (V.strategy P z) S P d session).isSome = true := by
-  obtain ⟨xs,reads,att⟩ := attested _ S P d session ok
+      (findBreak (V.strategy P z) S P d session).isSome = true := by
+  obtain ⟨xs,reads,att⟩ := accepts_holds _ S P d session ok
   refine att.imp_left fun att => ?_
   have got := eq_map_some ((Says.args _ (before_says (V.strategy P z) S P d session) _ _).symm.trans reads)
   -- the attester's secret and coins, and the answers its record turn read

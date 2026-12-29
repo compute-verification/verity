@@ -21,27 +21,27 @@ def tested (Sch : Scheme Nat) (D : Device n q S Γ) (clock : Memory n q → Fin 
     (M : Memory n q) (i : Fin n) : Bool :=
   probeOk Sch (M.words.map Sch.digest) i.val (D.reply M i).val (clock M i)
 
-/-- ONE execution; no assumption: a tested reply is the memory's word, or `collision` returns a break. -/
+/-- ONE execution; no assumption: a tested reply is the memory's word, or `findProbeBreak` returns a break. -/
 theorem tested_sound (Sch : Scheme Nat) (D : Device n q S Γ) (clock : Memory n q → Fin n → Nat × Nat)
     (M : Memory n q) (i : Fin n) (ok : tested Sch D clock M i = true) :
-    D.reply M i = M i ∨ (collision Sch M.words (probe D clock M i)).isSome = true := by
+    D.reply M i = M i ∨ (findProbeBreak Sch M.words (probe D clock M i)).isSome = true := by
   simp only [tested,probeOk,Memory.words,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq,List.getElem?_map,
     List.getElem?_ofFn,i.isLt,dite_true,Option.map_some,Option.some.injEq] at ok
   refine (Classical.em (D.reply M i = M i)).imp id fun ne => ?_
-  exact collision_isSome (x := (M i).val) (by simp [Memory.words,probe])
+  exact findProbeBreak_isSome (x := (M i).val) (by simp [Memory.words,probe])
     (fun e => ne (Fin.ext e.symm)) ok.1.1
 
 /-- **The finder of an audit's break**, from the memory and the addresses still to come after `pre`: the
-    first probe's at which `collision` returns one. -/
-def broken (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ) (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat)
+    first probe's at which `findProbeBreak` returns one. -/
+def findAuditBreak (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ) (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat)
     (M : Memory n q) : List (Fin n) → List (Fin n) → Option (HashCollision Sch.digest)
   | _, [] => none
-  | pre, i :: l => (collision Sch M.words (probe (D pre) (fun M i => clock M pre i) M i)).or (broken Sch D clock M (pre ++ [i]) l)
+  | pre, i :: l => (findProbeBreak Sch M.words (probe (D pre) (fun M i => clock M pre i) M i)).or (findAuditBreak Sch D clock M (pre ++ [i]) l)
 
 /-- The finder on a run: a memory of the family and the k addresses drawn. -/
-def auditCollision (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ)
+def findBreak (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ)
     (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat) : Finder (Memory n q × List (Fin n)) (HashCollision Sch.digest) :=
-  fun w => broken Sch D clock w.1 [] w.2
+  fun w => findAuditBreak Sch D clock w.1 [] w.2
 
 /-- The runs counted: every memory of the family with every sequence of k addresses. -/
 def runs (worlds : List (Memory n q)) (k : Nat) : List (Memory n q × List (Fin n)) :=
@@ -78,33 +78,33 @@ theorem geom_le (n : Nat) : ∀ k, geom n k ≤ (n+1)^k
 
 private theorem passes_clean (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ)
     (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat) (M : Memory n q) : ∀ l pre : List (Fin n),
-    Passes (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) M pre l → broken Sch D clock M pre l = none →
+    Passes (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) M pre l → findAuditBreak Sch D clock M pre l = none →
       Passes (fun M pre i => tested Sch (D pre) (fun M i => clock M pre i) M i &&
-        (collision Sch M.words (probe (D pre) (fun M i => clock M pre i) M i)).isNone) M pre l
+        (findProbeBreak Sch M.words (probe (D pre) (fun M i => clock M pre i) M i)).isNone) M pre l
   | [], _, _, _ => trivial
   | i :: l, pre, yes, clean => by
-    rw [broken,Option.or_eq_none_iff] at clean
+    rw [findAuditBreak,Option.or_eq_none_iff] at clean
     exact ⟨by simp [yes.1,clean.1],passes_clean Sch D clock M l (pre ++ [i]) yes.2 clean.2⟩
 
 /-- **The headline on the runs with no break.** COUNT, as in `headline`: the runs on which every probe
-    passes and the finder `auditCollision` returns nothing are at most the share, with no κ. -/
+    passes and the finder `findBreak` returns nothing are at most the share, with no κ. -/
 theorem headline_unbroken (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ) (g c a e s k : Nat)
     (limit : ∀ pre i, possibilities (fun _ : Memory n q => True) (fun M => (D pre).got M i) (2^g))
     (code : n*q+1 ≤ 2^c) (addr : n+1 ≤ 2^a) (worlds : List (Memory n q)) (unique : worlds.Nodup)
     (large : 2^(S + n*g + e*c + (a*k + a*k) + s) ≤ worlds.length)
     (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat) :
     2^s * hits (runs worlds k) (fun w => Passes (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) w.1 [] w.2 ∧
-        ¬Finder.Finds (auditCollision Sch D clock) w) ≤ (2^s * (n - (e+1))^k + 1) * worlds.length := by
+        ¬Finder.Finds (findBreak Sch D clock) w) ≤ (2^s * (n - (e+1))^k + 1) * worlds.length := by
   have count := audit D (2^g) limit worlds unique
     (fun M pre i => tested Sch (D pre) (fun M i => clock M pre i) M i &&
-      (collision Sch M.words (probe (D pre) (fun M i => clock M pre i) M i)).isNone)
+      (findProbeBreak Sch M.words (probe (D pre) (fun M i => clock M pre i) M i)).isNone)
     (fun M pre i ok => by
       simp only [Bool.and_eq_true,Option.isNone_iff_eq_none] at ok
       exact (tested_sound Sch (D pre) (fun M i => clock M pre i) M i ok.1).resolve_right (by simp [ok.2])) e k
   rw [sum_audits] at count
   have count := Nat.le_trans (hits.mono (runs worlds k)
     (a := fun w => Passes (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) w.1 [] w.2 ∧
-      ¬Finder.Finds (auditCollision Sch D clock) w) fun w yes =>
+      ¬Finder.Finds (findBreak Sch D clock) w) fun w yes =>
     passes_clean Sch D clock w.1 w.2 [] yes.1 (Option.not_isSome_iff_eq_none.mp yes.2)) count
   have h1 : n^k ≤ 2^(a*k) :=
     Nat.le_trans (Nat.pow_le_pow_left (Nat.le_of_succ_le addr) k) (Nat.le_of_eq (Nat.pow_mul ..).symm)
@@ -131,7 +131,7 @@ theorem headline_unbroken (Sch : Scheme Nat) (D : List (Fin n) → Device n q S 
 /-- **The headline's count, about the devices alone**; `headline_runs` is over runs of the graph. COUNT over
     a family of memories, each once, and every sequence of k addresses, each uniform: the pairs on which
     the attester's test passes every probe are at most a share (1 − (e+1)/n)^k + 2^-s/n^k, and κ more. Break
-    returned; bounded by the finder's success κ, the pairs on which `auditCollision` returns a collision of
+    returned; bounded by the finder's success κ, the pairs on which `findBreak` returns a collision of
     the digest. Hardware bound: S bits retained before each probe, at most g bits obtained before its
     deadline. Primitive idealized: the codec, without which `large` does not hold. -/
 theorem headline (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ) (g c a e s k : Nat) {κ : Nat}
@@ -139,11 +139,11 @@ theorem headline (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ) (g c 
     (code : n*q+1 ≤ 2^c) (addr : n+1 ≤ 2^a) (worlds : List (Memory n q)) (unique : worlds.Nodup)
     (large : 2^(S + n*g + e*c + (a*k + a*k) + s) ≤ worlds.length)
     (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat)
-    (succeeds : hits (runs worlds k) (Finder.Finds (auditCollision Sch D clock)) ≤ κ) :
+    (succeeds : hits (runs worlds k) (Finder.Finds (findBreak Sch D clock)) ≤ κ) :
     2^s * (worlds.map fun M => audits (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) M k []).sum ≤
       (2^s * (n - (e+1))^k + 1) * worlds.length + 2^s * κ := by
   rw [sum_audits]
-  refine Nat.le_trans (Nat.mul_le_mul_left _ (Finder.charge (auditCollision Sch D clock) _ _ (Nat.le_refl _) succeeds)) ?_
+  refine Nat.le_trans (Nat.mul_le_mul_left _ (Finder.charge (findBreak Sch D clock) _ _ (Nat.le_refl _) succeeds)) ?_
   rw [Nat.mul_add]
   exact Nat.add_le_add_right (headline_unbroken Sch D g c a e s k limit code addr worlds unique large clock) _
 

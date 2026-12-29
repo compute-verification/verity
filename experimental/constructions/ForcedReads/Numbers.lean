@@ -75,14 +75,14 @@ def numM (T E : Nat) : Nat := T * (4 * lifetime11 E) + E * min (lifetime11 E) (4
 def denM (E : Nat) : Nat := 4 * lifetime11 E * E
 
 /-- free at E is at most a/b of free at E'. -/
-def Within (a b T E E' : Nat) : Prop := numM T E * denM E' * b ≤ numM T E' * denM E * a
+def WithinFactor (a b T E E' : Nat) : Prop := numM T E * denM E' * b ≤ numM T E' * denM E * a
 
-instance (a b T E E' : Nat) : Decidable (Within a b T E E') := by unfold Within; infer_instance
+instance (a b T E E' : Nat) : Decidable (WithinFactor a b T E E') := by unfold WithinFactor; infer_instance
 
 set_option maxRecDepth 100000 in
 theorem measured_interpolated : period 6400 = 25600 ∧
-    (∀ i, i < 300 → Within 1 1 read 6000 (100 * (i + 1))) ∧ Within 101 100 read 6400 6000 ∧
-    Within 11 10 read 3700 6000 ∧ Within 11 10 read 11000 6000 ∧
+    (∀ i, i < 300 → WithinFactor 1 1 read 6000 (100 * (i + 1))) ∧ WithinFactor 101 100 read 6400 6000 ∧
+    WithinFactor 11 10 read 3700 6000 ∧ WithinFactor 11 10 read 11000 6000 ∧
     (2 * 29 - 1) * denM 6400 ≤ 2000 * numM read 6400 ∧ 2000 * numM read 6400 < (2 * 29 + 1) * denM 6400 := by
   decide
 

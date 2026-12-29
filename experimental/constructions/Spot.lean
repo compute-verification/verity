@@ -55,9 +55,9 @@ session and an extractor's seed), each point once.
   `Tables` (a gate lies in one entry, and a port committed after i challenges holds no gate on the boundary of an
   ancestor above depth i). A property of the design: `Coverage`. The caller's to bound: `lost`, the runs accepted
   with the selection or extraction failed (the base argument's knowledge count). Breaks returned, no binding
-  assumed, each a `Common.Collision` of the row commitment: `twofold`, the runs on which the finder `twofold?` returns
+  assumed, each a `Common.Collision` of the row commitment: `twofold`, the runs on which the finder `findBreak` returns
   one, THIS run's own witnesses reading one entry two ways; `β`, the runs that depart from a reference, with `β²` ≤
-  entries × the ordered pairs of runs of the same prover on which the finder `across` returns one, the two values the
+  entries × the ordered pairs of runs of the same prover on which the finder `findPairBreak` returns one, the two values the
   pair exhibits for one entry. `Few`:
   the reference the fewest runs depart from has it (`reference_few`, no assumption) and reads no later challenge.
 * `Marked`, `satisfiable` (`Satisfiable.lean`): the four hypotheses hold together at three stages with one incorrect

@@ -29,11 +29,11 @@ theorem digits_within (k t bits : Nat) (size : bits = k * t) :
   rw [same]
   simp [messages, Nat.pow_mul]
 
-theorem openings_eq (S : Scheme) (w : Work) {c1 c2 : Message} {salt n : Nat} {os : List (List Nat)}
+theorem openings_eq (S : Scheme) (w : Witness) {c1 c2 : Message} {salt n : Nat} {os : List (List Nat)}
     (hs : S.salt (unword c1) (w.operands.map S.commit) = salt) (hn : unword c2 = n)
     (e : ((picks S (w.ticket S salt) n).mapM fun u => (w.opening S salt u).map TileOpening.words) = some os) :
     honest S w [[c1], [c1, c2]] = some (enc S.width (unframes os)) := by
-  simp only [honest, Work.openings, hs, hn, e, Option.map_some]
+  simp only [honest, Witness.openings, hs, hn, e, Option.map_some]
 
 namespace Uniform
 
@@ -41,7 +41,7 @@ namespace Uniform
 def scheme (t : Nat) : Scheme := {Toy.scheme with sample := fun source _ W => baseDigits W t source}
 
 /-- One fixed operand of four rows and one 4 by 4 call at depth 8: four tiles of eight tickets, 32 in all. -/
-def work : Work where
+def work : Witness where
   operands := [[[1, 2, 3, 4, 5, 6, 7, 8, 91], [2, 3, 4, 5, 6, 7, 8, 9, 92], [3, 4, 5, 6, 7, 8, 9, 1, 93],
     [4, 5, 6, 7, 8, 9, 1, 2, 94]]]
   calls := [(0, [4, 4, 8], [[3, 1, 4, 1, 5, 9, 2, 6, 81], [5, 3, 5, 8, 9, 7, 9, 3, 82],

@@ -286,7 +286,7 @@ theorem two_stage_extracted (coverage : Security.Coverage s.design s.first s.sec
       | .inr j, child => cases child; rfl)
     refined_core (tables_core x T) (ported_core x ported) trials (few_core x trials T.one T.two)
     (coreAccepted accepted)
-  rw [← (coreExtracted x).colliding_across] at total
+  rw [← (coreExtracted x).colliding_pairs] at total
   refine ⟨_, Nat.le_trans total.1 (Nat.mul_le_mul (Nat.le_of_eq ?_) ?_),
     Nat.le_trans (unexplained_core x T trials accepted) (Nat.le_trans total.2.1
       (Nat.add_le_add_right (Nat.add_le_add (lost_core x trials accepted) (alone_core x T trials)) _)),
