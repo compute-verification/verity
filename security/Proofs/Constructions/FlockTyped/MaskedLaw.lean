@@ -99,8 +99,8 @@ theorem maskedLincheckLoop_honest (input : ℕ → Provider I Id) (hv : v ≠ p)
         (lincheckReply n rs t.1.1 t.1.2).map (padded slot t.2 i)) ((c, z), h)).play p input
       (maskedLincheckLoop coin width pair (Codec.affine coin width) request coins slot) x).run []).1
     ∃ last : Affine F k, run (.inl .claim) = some ((Codec.affine coin width).encode last) ∧
-      last.eval h = (lincheck r c z).1.1 ∧
-      ∀ j, run (.inr (j, ())) = some (pair.encode (padded slot h j ((lincheck r c z).2.1 j))) := by
+      last.eval h = (lincheckTables r c z).1.1 ∧
+      ∀ j, run (.inr (j, ())) = some (pair.encode (padded slot h j ((lincheckTables r c z).2.1 j))) := by
   have run := loop_honest input hv coin width pair (Codec.affine coin width) request coins
     (fun i t rs => (lincheckReply n rs t.1.1 t.1.2).map (padded slot t.2 i))
     (fun i c m r => update c (held slot i m) r) ((c, z), h) r (fun j => padded slot h j (messages n r c z j)) a x
@@ -108,6 +108,6 @@ theorem maskedLincheckLoop_honest (input : ℕ → Provider I Id) (hv : v ≠ p)
     (fun j => by simp only [lincheckReply_before n r c z j, Option.map_some]) start held₀
   refine ⟨_, run.1, ?_, run.2⟩
   rw [masked_rounds, value, rounds_claim]
-  simp only [lincheck, dot_eq]
+  simp only [lincheckTables, dot_eq]
 
 end Constructions.FlockTyped

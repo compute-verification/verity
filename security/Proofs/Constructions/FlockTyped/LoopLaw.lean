@@ -10,8 +10,8 @@ open Verity Rounds Rounds.Execution
 variable {F : Type} [Field F] [CharP F 2] {I : Inputs} {p v : Party} {n : ℕ}
 
 /-- **The lincheck's graph, run honestly**, on the tables c and z at the coins r, from the claim Σ c·z: its last
-claim is Σ c'·z' of the folded tables, the claim `lincheck` returns and `lincheck_correct` checks, and its round
-messages are `lincheck`'s. -/
+claim is Σ c'·z' of the folded tables, the claim `lincheckTables` returns and `lincheck_correct` checks, and its round
+messages are `lincheckTables`'s. -/
 theorem lincheckLoop_honest (input : ℕ → Provider I Id) (hv : v ≠ p) (coin : Codec F) (width : ℕ)
     (pair : Codec (F × F)) (claim : Codec F) (request : Fin n → I p ((ℕ → F) × (ℕ → F))) (coins : Fin n → I v Message)
     (c z : ℕ → F) (r : Fin n → F) (x : Dataflow.Batch State n Empty → Option Message)
@@ -21,17 +21,17 @@ theorem lincheckLoop_honest (input : ℕ → Provider I Id) (hv : v ≠ p) (coin
     (held : x (.inl .claim) = some (claim.encode (sum (64 * 2 ^ n) fun i => c i * z i))) :
     let run := (((honest (loopReply (n := n) coin width pair fun _ t rs => lincheckReply n rs t.1 t.2) (c, z)).play p input
       (lincheckLoop coin width pair claim request coins fun _ m => m) x).run []).1
-    run (.inl .claim) = some (claim.encode (lincheck r c z).1.1) ∧
-      ∀ j, run (.inr (j, ())) = some (pair.encode ((lincheck r c z).2.1 j)) := by
+    run (.inl .claim) = some (claim.encode (lincheckTables r c z).1.1) ∧
+      ∀ j, run (.inr (j, ())) = some (pair.encode ((lincheckTables r c z).2.1 j)) := by
   have h := loop_honest input hv coin width pair claim request coins (fun _ t rs => lincheckReply n rs t.1 t.2)
     (fun _ c m r => update c m r) (c, z) r (messages n r c z) _ x long back pairBack claimBack drawn
     (fun j => lincheckReply_before n r c z j) start held
   refine ⟨h.1.trans ?_, h.2⟩
   rw [rounds_claim]
-  simp only [lincheck, dot_eq]
+  simp only [lincheckTables, dot_eq]
 
 /-- **The zerocheck's graph, run honestly**, on the tables a and b at the coins r, from the claim Σ eq(x, j)·a(j)·b(j),
-wherever no coordinate of x is 1: its last claim is a·b at the coins, the value `zerocheck` returns. -/
+wherever no coordinate of x is 1: its last claim is a·b at the coins, the value `zerocheckTables` returns. -/
 theorem zerocheckLoop_honest (x : Fin n → F) (one : ∀ i, x i ≠ 1) (input : ℕ → Provider I Id) (hv : v ≠ p)
     (coin : Codec F) (width : ℕ) (pair : Codec (F × F)) (claim : Codec F) (request : Fin n → I p ((ℕ → F) × (ℕ → F)))
     (coins : Fin n → I v Message) (a b : ℕ → F) (r : Fin n → F) (w : Dataflow.Batch State n Empty → Option Message)

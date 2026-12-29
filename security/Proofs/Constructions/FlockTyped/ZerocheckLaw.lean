@@ -60,11 +60,11 @@ theorem zerocheck_correct {m : ℕ} (dot' : (Fin 64 → F) → (Fin 64 → F) �
     (vanishing other : Fin 64 → F) (coins : Fin (m - 13) → F) (weights : F → Fin 64 → F) (nodes : Fin 64 → F)
     (z : F) (ρ : Fin (m - 6) → F) (az bz cz : ℕ → F) (one : ∀ i, outerPoint pinned coins i ≠ 1)
     (skip : skipRound dot' vanishing other
-        (zerocheck weights nodes (outerPoint pinned coins) z ρ az bz cz).2.1.1
-        (zerocheck weights nodes (outerPoint pinned coins) z ρ az bz cz).2.1.2 =
+        (zerocheckTables weights nodes (outerPoint pinned coins) z ρ az bz cz).2.1.1
+        (zerocheckTables weights nodes (outerPoint pinned coins) z ρ az bz cz).2.1.2 =
       sum (2 ^ (m - 6)) fun j => eqTable (m - 6) (outerPoint pinned coins) j *
         ((dot (weights z) fun s => az (s + 64 * j)) * dot (weights z) fun s => bz (s + 64 * j))) :
-    let out := zerocheck weights nodes (outerPoint pinned coins) z ρ az bz cz
+    let out := zerocheckTables weights nodes (outerPoint pinned coins) z ρ az bz cz
     (zerocheckCheck dot' (· * ·) pinned vanishing other coins out.2.1.1 out.2.1.2 z out.2.2.1 ρ
         out.2.2.2.1 out.2.2.2.2).2 = (out.1.1 * out.1.2, out.1.1 * out.1.2) := by
   intro out

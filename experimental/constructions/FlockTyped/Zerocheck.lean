@@ -66,7 +66,7 @@ theorem zerocheckReply_before : ∀ (n : Nat) (x r : Fin n → E) (a b : Nat →
 y by the weights `weights y`. The rows are the skip round's two messages at the nodes; the rounds run on a and b, the
 extensions at z, at the coins ρ. Its useful value is a and b at the coins; its response the rows, the round messages
 and those two values. -/
-def zerocheck (weights : E → Fin 64 → E) (nodes : Fin 64 → E) (x : Fin n → E) (z : E) (ρ : Fin n → E)
+def zerocheckTables (weights : E → Fin 64 → E) (nodes : Fin 64 → E) (x : Fin n → E) (z : E) (ρ : Fin n → E)
     (az bz cz : Nat → E) : (E × E) × (((Fin 64 → E) × (Fin 64 → E)) × (Fin n → E × E) × (E × E)) :=
   let hat (t : Nat → E) (y : E) (j : Nat) : E := dot (weights y) fun s => t (s + 64 * j)
   let weighted (f : Nat → E) := sum (2 ^ n) fun j => eqTable n x j * f j
@@ -79,7 +79,7 @@ def zerocheck (weights : E → Fin 64 → E) (nodes : Fin 64 → E) (x : Fin n �
 end honest
 
 /-- What the zerocheck leaves to check of the witness: a and b at the coins (z, ρ), c at (z, outer). -/
-structure Evaluations (E A : Type) (k : Nat) where
+structure ZerocheckClaims (E A : Type) (k : Nat) where
   z : E
   ρ : Fin k → E
   outer : Fin k → E
@@ -93,7 +93,7 @@ a·b. -/
 def zerocheckCheck [Add E] [Mul E] [OfNat E 1] [Inv E]
     (dot : (Fin 64 → E) → (Fin 64 → A) → A) (product : A → A → A) (pinned : Fin 7 → E)
     (vanishing other : Fin 64 → E) (coins : Fin (m - 13) → E) (ab c : Fin 64 → A) (z : E)
-    (g : Fin (m - 6) → A × A) (ρ : Fin (m - 6) → E) (a b : A) : Evaluations E A (m - 6) × (A × A) :=
+    (g : Fin (m - 6) → A × A) (ρ : Fin (m - 6) → E) (a b : A) : ZerocheckClaims E A (m - 6) × (A × A) :=
   let outer := outerPoint pinned coins
   let claim := zerocheckRounds outer (skipRound dot vanishing other ab c) g ρ
   (⟨z, ρ, outer, a, b, dot other c⟩, (claim, product a b))

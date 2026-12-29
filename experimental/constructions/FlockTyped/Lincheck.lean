@@ -1,3 +1,4 @@
+import constructions.FlockTyped.Values
 /-! Flock's lincheck. A circuit table c and a witness table z, of 64·2^n entries each, have the claimed inner
 product Σ c·z. Each round halves both tables at a coin, and the prover sends two numbers that move the claim
 to the halves. After n rounds the claim is about 64 entries, and the prover sends the 64 entries of z.
@@ -52,7 +53,7 @@ def dot (u : Fin 64 → A) (v : Nat → E) : A := (List.finRange 64).foldr (fun 
 
 /-- **The lincheck.** Its useful value is the folded claim and the folded witness; its response is the round
 messages and the folded witness's 64 entries. -/
-def lincheck (r : Fin n → E) (c z : Nat → E) : (E × (Nat → E)) × ((Fin n → E × E) × (Fin 64 → E)) :=
+def lincheckTables (r : Fin n → E) (c z : Nat → E) : (E × (Nat → E)) × ((Fin n → E × E) × (Fin 64 → E)) :=
   let z' := fold 64 n r z
   ((dot (fun s => z' s.val) (fold 64 n r c), z'), (messages n r c z, fun s => z' s.val))
 
