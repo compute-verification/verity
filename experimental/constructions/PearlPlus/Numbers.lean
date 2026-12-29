@@ -6,17 +6,6 @@ set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution Verity
 
-/-- 44 draws miss one tenth of the tickets on at most 1/100 of the sequences. -/
-theorem point_error : miss 10 1 44 0 * 100 ≤ 10 ^ 44 := by rw [miss_zero]; decide
-
-/-- The least shares, in billionths, that 3, 44 and 90 draws miss on at most 1/100 of the sequences:
-    78.4556531%, 9.9371980% and 4.9881493%; one billionth less is missed more often. -/
-theorem shares :
-    (miss (10^9) 784556531 3 0 * 100 ≤ (10^9) ^ 3 ∧ ¬miss (10^9) 784556530 3 0 * 100 ≤ (10^9) ^ 3) ∧
-    (miss (10^9) 99371980 44 0 * 100 ≤ (10^9) ^ 44 ∧ ¬miss (10^9) 99371979 44 0 * 100 ≤ (10^9) ^ 44) ∧
-    (miss (10^9) 49881493 90 0 * 100 ≤ (10^9) ^ 90 ∧ ¬miss (10^9) 49881492 90 0 * 100 ≤ (10^9) ^ 90) := by
-  simp only [miss_zero]; decide
-
 private theorem scale (P Q h L n η : Nat) (positive : 0 < P) (key : Q * 100 ≤ P)
     (bound : h * P ≤ L * (Q * n + η * P)) : h * 100 ≤ L * (n + 100 * η) := by
   refine Nat.le_of_mul_le_mul_right (c := P) ?_ positive

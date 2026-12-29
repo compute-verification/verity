@@ -98,12 +98,6 @@ def order : List P2RunSpec.Kind := (List.range 6).flatMap windowOrder ++ [.openi
 
 deriving instance DecidableEq for P2RunSpec.Kind
 
-/-- **`order` is the deployed one**: `P2RunSpec`'s layout at the pinned session, between the attester's commitment and
-its record, which the prover's messages here don't touch. -/
-theorem layout_eq : (P2RunSpec.layout P2Session.SESSION).toList =
-    [.id, .coins, .hold, .commit] ++ order ++ [.record, .signature, .evidence, .opened] := by
-  decide +kernel
-
 /-- The attester's session before its first event. -/
 def At.init (held : P2Session.Held) (notBefore : ℕ) : At :=
   ⟨[], [], P2Session.init held P2Session.SESSION.params

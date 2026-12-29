@@ -23,8 +23,6 @@ abbrev verify : RunProtocol.Params → SetupProtocol.Public → RunProtocol.Evid
     Core.Outcome RunProtocol.Public Run.Point :=
   RunProtocol.check SCHEMES
 
-theorem verify_eq : verify = RunProtocol.protocol.check := rfl
-
 /-- **`verify` accepts exactly the runs the deployed checks accept** (`Pous.EndToEnd.AcceptedAt`: setup accepts `C*`
 and publishes `pub`, and the composed check accepts the session), and publishes `certify` of the point. -/
 theorem verify_iff (p : RunProtocol.Params) (pub : SetupProtocol.Public) (e : RunProtocol.Evidence)

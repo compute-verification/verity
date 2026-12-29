@@ -10,9 +10,6 @@ namespace Constructions.ForcedReads
 open Verity Common
 open Verity.PoUS
 
-/-- The memory: 96 GiB, in bits, is 3·2^20 blocks of 2^18 bits. -/
-theorem memory_bits : 96 * 2^30 * 8 = 3 * 2^20 * 2^18 := by decide
-
 /-- The share's arithmetic, off `loadsFew` at the parameter point. -/
 private theorem unloaded {d young space loads b F R o : Nat} (le : R ≤ 3 * 2^20) (opened : o ≤ 2^19)
     (notFew : ¬ b * loads < 2^18 * d - space - b*F - (40*(R + o) + 2^18*767 + 170))

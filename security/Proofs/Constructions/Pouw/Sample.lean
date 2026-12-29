@@ -39,9 +39,6 @@ def SampleWithin (passes : List Pass) (t L : ℕ) (η : ℝ) : Prop :=
 theorem sampleWithin_one (passes : List Pass) (t L : ℕ) : SampleWithin passes t L 1 := fun E =>
   (_root_.Pouw.pr_le_one _).trans (le_add_of_nonneg_left (_root_.Pouw.pr_nonneg E))
 
-theorem SampleWithin.mono {passes : List Pass} {t L : ℕ} {η η' : ℝ} (h : SampleWithin passes t L η) (le : η ≤ η') :
-    SampleWithin passes t L η' := fun E => (h E).trans (by linarith)
-
 /-- An accepted answer's sample is the one its source's key numbers. -/
 theorem numbered {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} {passes : List Pass}
     (hpl : plan i = .ok pl) (h : (check i opener).accept = true) (hp : pl.passes = passes)

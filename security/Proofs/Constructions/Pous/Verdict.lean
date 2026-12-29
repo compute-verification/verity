@@ -90,14 +90,4 @@ theorem verdict_not_run :
   obtain ⟨W, ⟨hsize, -⟩, -⟩ := hs.1
   simp [Run.DEPLOYED, P2.Params.deployed] at hsize
 
-/-- `judge`'s decision as a bit: accepted, or refused or undecodable. -/
-def judged (r : Judge.JudgeInputs) : Bool :=
-  match Judge.judge r with
-  | .ok v => v.accepted
-  | .error _ => false
-
-theorem judged_iff (r : Judge.JudgeInputs) : judged r = true ↔ Verdict.accepted <$> Judge.judge r = .ok true := by
-  unfold judged
-  cases Judge.judge r <;> simp [Functor.map, Except.map]
-
 end Verity.Constructions.Pous

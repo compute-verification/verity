@@ -194,18 +194,4 @@ theorem credited_commitment_before_key (S : Scheme) (es : Timed) (sorted : es.Pa
   obtain ⟨a,b,ab,ha,hb⟩ := write_before_key sorted dx ky (data_before_keys r1 le x credited y mem d k dx ky)
   exact ⟨a,b,ha,hb,commitment_before_later_coins S _ σ a b x ab (by simp [List.getElem?_map,ha])⟩
 
-/-! A read alone. -/
-
-/-- **A digest fixed before the read's challenge passes for few seeds.** Everything else in a read's
-    relation is fixed before its challenge (`messages_fixed`), so for a digest that is too, the relation holds
-    for at most c of the seeds, where c bounds how many seeds H sends to one digest for one encoding. A
-    count over executions that differ in the read's challenge: probability at most c over the number of
-    seeds. The bound c is a property of H; for H an idealized random function with d-bit digests it is
-    about the number of seeds over 2^d. -/
-theorem digest_before_seed (S : Scheme) (seeds : List Nat) (c : Nat)
-    (spread : ∀ E h, seeds.countP (fun s => S.hash s E = h) ≤ c) (r : Read) (B salt h : Nat) :
-    seeds.countP (fun s => decide (({r with challenge := s, digest := h} : Read).Holds S B salt)) ≤ c :=
-  Nat.le_trans (List.countP_mono_left fun _ _ ok =>
-    decide_eq_true (of_decide_eq_true ok : Read.Holds S _ B salt).2.symm) (spread (S.codec.encode r.key B) h)
-
 end Constructions.ForcedReads

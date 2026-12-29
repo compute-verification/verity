@@ -1,7 +1,7 @@
 import constructions.ForcedReads.Sound
 import constructions.Common.Count
 
-/-! Count the closing challenges that can miss a given number of incorrect reads. -/
+/-! The sample: a COUNT over the sample coin alone, no assumption. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
@@ -63,45 +63,5 @@ theorem sampled_any (n : Nat) (bad : Nat → Bool) (e : Nat) (many : e < (List.r
   refine Nat.le_trans ?_ (blocks _)
   rw [eq,List.range_add,List.countP_append]
   exact Nat.le_add_right _ _
-
-theorem view_append (rest : List (List Nat)) (events : List Event) (ms : List (List Nat)) (v0 v : View)
-    (parsed : view events ms v0 = some (v,[])) : view events (ms ++ rest) v0 = some (v,rest) := by
-  fun_induction view events ms v0 with
-  | case1 ms v0 => simp only [Option.some.injEq,Prod.mk.injEq] at parsed; simp [view,parsed.1,parsed.2]
-  | case2 j es c σ ms v0 ih => simpa [view] using ih parsed
-  | case3 j es σ ms v0 ih => simpa [view] using ih parsed
-  | case4 es j s h ms v0 ih =>
-    cases hc : v0.data.lookup j with
-    | none => simp [hc] at parsed
-    | some c =>
-      cases hk : v0.keys.lookup j with
-      | none => simp [hc,hk] at parsed
-      | some σ => simpa [view,hc,hk] using ih c σ (by simpa [hc,hk] using parsed)
-  | case5 => simp at parsed
-
-/-- **The sample, on the verifier's check.** The events' messages ms are fixed before the sample coin
-    (`messages_fixed`, for any prover). If more than e of their n reads have no opening under which the
-    read's relation holds, the check passes, for some openings sent after the coin, on at most
-    (n − (e+1))^t of the n^t sample coins. The reads the coin does not pick are bounded through this
-    count and nothing else. A COUNT over the sample coin; no assumption. The coin is a number below
-    n^t; the graph's coin turn carries it when its width (`Widths.coin`) holds n^t. -/
-theorem sample_catches (S : Scheme) (t : Nat) (sample : S.sample = fun coin n => baseDigits n t coin) (events : List Event)
-    (ms : List (List Nat)) (v : View) (parsed : view events ms {} = some (v,[])) (e : Nat)
-    (many : e < hits (List.range v.reads.length) fun i =>
-      ¬ ∃ r B salt, v.reads[i]? = some r ∧ r.Holds S B salt) :
-    hits (List.range (v.reads.length^t)) (fun coin => ∃ ws, accepts S events (ms ++ [[coin],ws]) = true) ≤
-      (v.reads.length - (e+1))^t := by
-  classical
-  let bad (i : Nat) : Bool := decide (¬ ∃ r B salt, v.reads[i]? = some r ∧ r.Holds S B salt)
-  have many' : e < (List.range v.reads.length).countP bad := by
-    rwa [hits.count _ bad fun i => by simp [bad]] at many
-  refine Nat.le_trans (hits.mono _ fun coin ⟨ws,ok⟩ => ?_) (Nat.le_trans (Nat.le_of_eq
-    (hits.count _ (fun coin => (baseDigits v.reads.length t coin).all fun i => !bad i) fun _ => Iff.rfl))
-    (sampled _ bad e many' t))
-  obtain ⟨v',coin',ws',eq,holds⟩ := accepts_holds S events _ ok
-  rw [view_append _ _ _ _ _ parsed] at eq
-  cases eq
-  rw [sample] at holds
-  exact List.all_eq_true.mpr fun i mem => by simpa [bad] using holds i mem
 
 end Constructions.ForcedReads

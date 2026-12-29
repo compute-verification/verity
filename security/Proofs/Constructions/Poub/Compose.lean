@@ -292,18 +292,6 @@ theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
 
 /-! ## What stands between `present_bound` and a bound on bandwidth -/
 
-/-- **The binding bound at the draw the check makes**: `ReceiptsBindingOfCR` at the raw draw, proved in `Binding.lean`
-(`rawBindingBound`). It leaves `split_t` free, and its finder is no one run's: `held` compares rows over continuations. -/
-def RawBindingBound : Prop :=
-  ∀ {n m : ℕ} {s : Fin n → ℕ} {κ : ℕ} {X : Type} [Fintype X] [Nonempty X] (D : Run n m s κ X) (R : Receipts n κ X)
-    (L : Fin n → Finset ℕ) (q : Fin n → ℕ),
-    (∀ t ω, ResourceAccounting.SecurityProofs.Remote.RawSample.openings D t ω ⊆ L t) →
-    (∀ t, Claims.StrictBirthday (fun u => (R.hash u).bytes)
-      (R.finder (ResourceAccounting.SecurityProofs.Remote.RawSample.openings D) t (q t))) →
-    (R.binding (ResourceAccounting.SecurityProofs.Remote.RawSample.openings D)).toReal ≤
-      ∑ t, √((L t).card * s t * ((q t : ℝ) ^ 2 / 2 ^ (513 : ℝ) +
-        (R.split (ResourceAccounting.SecurityProofs.Remote.RawSample.openings D) t).toReal))
-
 /-- **The charges, open**: the units a pass read are at most those it moved from memory onto a chip, those on a chip when it
 opened, and those rebuilt, read from disk or brought over a link during it. `Present` doesn't give it. -/
 def ReadsCharged {Ω : Type} (T : Trace Ω) (moved : Ω → ℕ → Finset (Fin T.blocks)) : Prop :=

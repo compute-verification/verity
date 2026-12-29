@@ -30,18 +30,6 @@ def Covered (v : View) (c : Composite) : Prop :=
 def Facts (v : View) (D : Digests) (A : Auditor) (c : Composite) : Prop :=
   v.Devices D A ∧ Covered v c ∧ v.Once ∧ v.site.Checked D A c
 
-/-- **How `Facts` differs from the deployed `View.Holds`**: by exactly the unmediated boundary links of an onsite
-Site, each of which `View.Holds` asks to be certified. -/
-theorem holds_iff_facts (v : View) (D : Digests) (A : Auditor) (c : Composite) :
-    v.Holds D A c ↔ Facts v D A c ∧
-      (c = .onsite → ∀ k ∈ v.site.links, v.site.Boundary k → k.unmediated.isSome → v.site.Certified k) := by
-  constructor
-  · rintro ⟨h, on, once, checked⟩
-    exact ⟨⟨h, fun hc => ⟨fun k hk b => .inl ((on hc).1 k hk b), (on hc).2⟩, once, checked⟩,
-      fun hc k hk b _ => (on hc).1 k hk b⟩
-  · rintro ⟨⟨h, on, once, checked⟩, all⟩
-    exact ⟨h, fun hc => ⟨fun k hk b => ((on hc).1 k hk b).elim id (all hc k hk b), (on hc).2⟩, once, checked⟩
-
 /-- An onsite log of one host, whose uplink states that no certifier splits it. -/
 def unmediatedLog : Registration := [.site "genesis" {
   locs := [{ id := "dc", kind := .site, timeUnit := some 1 },
@@ -137,56 +125,5 @@ theorem checked {log : Registration} (h : Registration.Valid D A c log) : (Site.
     | site _ s => exact checked_add (ih hl) (fun x hx => (hl.parents x hx).1) he
     | information _ _ => simpa [Registration.Entry.added] using ih hl
     | declaration _ _ => simpa [Registration.Entry.added] using ih hl
-
-/-- **What the deployed `RegistrationSound` should say, proved**: a valid log's view holds the registered facts, and the
-log is chained. -/
-theorem facts {log : Registration} (h : Registration.Valid D A c log) :
-    Facts (Registration.view D c log) D A c ∧ Registration.Chained D c log := by
-  have whole := checked h
-  unfold Site.Checked Site.Entry.Valid Site.Entry.Kinds Site.Entry.Sheets Site.Entry.Covered Site.Entry.Reached
-    at whole
-  rw [empty_add] at whole
-  obtain ⟨-, -, -, ⟨known, named⟩, ⟨figures, -⟩, -, -, covered, reached⟩ := whole
-  refine ⟨⟨fun x hx hk => ?_, fun hc => ⟨covered hc, fun x hx hk => ?_⟩, ⟨?_, ?_⟩, checked h⟩,
-    fun i hi => (h i hi).1.1⟩
-  · obtain ⟨k, hk', eq⟩ := List.mem_map.1 (named x hx hk)
-    obtain ⟨k, find⟩ : ∃ k, (Site.ofLog log).sheet? D.sheet x = some k :=
-      Option.isSome_iff_exists.1 (List.find?_isSome.2 ⟨k, hk', by simp [eq]⟩)
-    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (known k (List.mem_of_find?_eq_some find))
-    exact ⟨k, find, a, ha, figures k (List.mem_of_find?_eq_some find) a ha⟩
-  · obtain ⟨i, hi⟩ : ∃ i, (Site.ofLog log).host? x = some i := by
-      have par := (h.parents x hx).2
-      rw [hk] at par
-      cases hp : x.parent with
-      | none => simp [hp, Site.Kind.parents] at par
-      | some q =>
-        simp only [Site.host?, hp, Option.bind_some]
-        split
-        · exact ⟨_, rfl⟩
-        · simp only [hp, Option.bind_some, Site.Kind.parents, List.mem_cons, List.not_mem_nil, or_false] at par
-          have acc := par.resolve_right (by assumption)
-          unfold Site.kind? at acc
-          split at acc
-          · simp at acc
-          · obtain ⟨y, hy, kind⟩ := Option.map_eq_some_iff.1 acc
-            have par := (h.parents y (List.mem_of_find?_eq_some hy)).2
-            rw [kind] at par
-            cases hq : y.parent with
-            | none => simp [hq, Site.Kind.parents] at par
-            | some r => exact ⟨r, by simp [hy, hq]⟩
-    exact ⟨i, hi, reached hc x hx hk i hi⟩
-  · show (log.theta.map (·.value)).Nodup
-    refine List.Nodup.of_map ("theta " ++ ·) ?_
-    refine List.Nodup.sublist ?_ (items_once h)
-    unfold Registration.theta
-    generalize log.items = is
-    induction is with
-    | nil => simp
-    | cons i is ih =>
-      cases i with
-      | theta t => exact List.Sublist.cons_cons _ ih
-      | builder b => exact List.Sublist.cons _ ih
-  · have := h.days_nodup
-    simpa [Registration.view, Registration.days, List.map_filterMap] using this
 
 end Verity.Constructions.Registration

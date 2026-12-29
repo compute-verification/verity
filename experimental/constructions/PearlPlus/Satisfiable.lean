@@ -95,9 +95,6 @@ theorem run : verdict (scheme 44) 32 220 σ d (word 32 7) (word 220 (5 ^ 90)) = 
     dec_enc (by decide) (by decide +kernel)]
   decide +kernel
 
-/-- The run's 44 draws fall on every tile of the four. -/
-theorem drawn : ∀ u < 4, u ∈ picks (scheme 44) (work.ticket (scheme 44) salt) (5 ^ 90) := by decide +kernel
-
 /-- `satisfiable`'s scheme has the toy scheme's product, so its useful output and its law. -/
 abbrev useful (t : Nat) : Useful (scheme t) := ⟨Toy.useful.Output, Toy.useful.f, Toy.useful.denoise⟩
 

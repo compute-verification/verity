@@ -168,11 +168,6 @@ theorem findProbeBreak_isSome {α : Type} [DecidableEq α] {S : Scheme α} {M : 
     (findProbeBreak S M q).isSome = true :=
   HashCollision.find_isSome (by simp [at_]) List.mem_cons_self ne eq
 
-/-- The break the finder returns is of the memory's word at the address and the reply. -/
-theorem findProbeBreak_mem {α : Type} [DecidableEq α] {S : Scheme α} {M : List α} {q : Probe α} {b : HashCollision S.digest}
-    (h : findProbeBreak S M q = some b) : M[q.address]? = some b.left ∧ b.right = q.reply := by
-  simpa using HashCollision.find_mem h
-
 /-- **What the check establishes.** ONE execution; no assumption. The memory decodes to a payload the
     declaration opens to; each reply came within the limit and is the memory's word at its address, or
     the finder `findProbeBreak` returns a collision of the digest at that probe. -/

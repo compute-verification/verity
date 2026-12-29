@@ -208,12 +208,5 @@ theorem Finder.charge (f : Finder Run B) (runs : List Run) (event : Run → Prop
   Nat.le_trans (hits.split runs (b := fun w => event w ∧ ¬f.Finds w) (c := f.Finds)
     fun w yes => (Classical.em (f.Finds w)).elim .inr fun no => .inl ⟨yes, no⟩) (Nat.add_le_add clean succeeds)
 
-/-- A finder through a reduction succeeds at most as often as the finder it reduces. COUNT. -/
-theorem Finder.map_le {B' : Type} (f : Finder Run B) (reduce : B → Option B') (runs : List Run) :
-    hits runs (f.map reduce).Finds ≤ hits runs f.Finds :=
-  hits.mono runs fun w found => by
-    simp only [Finder.Finds, Finder.map] at found ⊢
-    cases h : f w <;> simp_all
-
 end Count
 end Constructions.Common

@@ -74,9 +74,6 @@ theorem place_moved {x y : At} {k : P2RunSpec.Kind} (h : place held P κ x k = .
   | openings t => exact one h ⟨_, rfl⟩ rfl rfl
   | _ => cases h; exact still rfl rfl fun _ h => h
 
-theorem ne_refused_of_ok {α : Type} {w : String} {s : State} {x : V α} (h : (throw s!"{P2RunSpec.REFUSED}: {w}" : V State) = .ok s) :
-    x = x ∧ False := by cases h
-
 /-- A request the attester's session takes is one the replay takes, to the same session. -/
 theorem step_of_advance {s s' : State} {k : P2RunSpec.Kind} {op : P2Protocol.Op} (hb : Belongs κ k op)
     (h : P2RunSpec.advance held s op = .ok s') : P2Protocol.step held s op = .ok s' := by
