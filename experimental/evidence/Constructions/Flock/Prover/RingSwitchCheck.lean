@@ -10,7 +10,7 @@ namespace Verity.Flock.Argument.Prover.SwitchCheck
 open _root_.Flock
 open _root_.Flock.Transcript
 open Verity.Flock.Argument.Verifier (Reducing)
-open Check (coins kLog pin cap dom root proofOf holds padsOf)
+open Check (coins kLog pin cap dom root proofOf holds padsOf reduceP sumchecksV)
 
 def st : Reducing := { Check.st with m := 14 }
 
@@ -35,16 +35,6 @@ def linkClaim (tr : Trace) : Claim :=
 def sees (r : Reduced) : RankTest := some fun points =>
   points == ((claimsOf st r #[]).map fun c => c.x.toList.drop 1)
 
-/-- **The reduce phase's graph** on the honest trace. -/
-def reduceP (send : Sends) (pads : Option ByteArray) : V (Reduced × Talk Nat) := do
-  let out ← Verity.Local.Flow.eval (fun _ => none) (reduceFlow coins send st pads.isSome) fun
-    | .cap => ⟨.bytes,cap⟩
-    | .root => ⟨.bytes,pads.getD ByteArray.empty⟩
-    | .table => ⟨.table,honest⟩
-    | .talk => ⟨.talk,(Transcript.init #[] dom,0)⟩
-    | _ => ⟨.element,0⟩
-  pure (← (out .reduced).as Kind.reduced,← (out .talk).as Kind.talk)
-
 /-- **The ring-switch phase's graph** on what the reduce phase left, and the trace `tr`. -/
 def switchP (send : Sends) (full : RankTest) (tr : Trace) (r : Reduced) (s : Talk Nat) :
     V (_root_.Flock.Proof × Transcript) := do
@@ -64,12 +54,7 @@ open Verity.Flock.Argument.Verifier in
     sumchecks leave, once its ring switch accepts and every round is read. -/
 def switchV (v : Variant) (h : Held v.Value) (p : v.Proof) (t : Transcript) :
     V (Verity.Flock.Argument.Verifier.Reduced v.Value) := do
-  let out ← Verity.Local.Flow.eval (truth v) (sumcheckFlow v h st) fun
-    | .proof => ⟨.proof,p⟩
-    | .transcript => ⟨.transcript,Transcript.init t.rounds dom⟩
-    | _ => ⟨.element,0⟩
-  let r ← (out .reduced).as Verity.Flock.Argument.Verifier.Kind.reduced
-  let t' ← (out .transcript).as Verity.Flock.Argument.Verifier.Kind.transcript
+  let (r,t') ← sumchecksV st v h p t
   let own := sumcheckClaims v { (default : Setup) with m := st.m, kLog := st.kLog } p r
   let out ← Verity.Local.Flow.eval (truth v) (ringSwitchFlow v 3) fun
     | .claims => ⟨.claims,own.push (linkClaim honest)⟩
@@ -97,7 +82,7 @@ def maskedAccepts (proof : _root_.Flock.Proof) (t : Transcript) : V Unit := do
     those of a trace with one bit flipped refused. -/
 def tells (send : Sends) (root : Option ByteArray) (full : Reduced → RankTest)
     (accepts : _root_.Flock.Proof → Transcript → V Unit) : Bool :=
-  match reduceP send root with
+  match reduceP st send root honest with
   | .error _ => false
   | .ok (r,s) =>
     let run := fun tr => switchP send (full r) tr r s >>= fun (p,t) => accepts p t
@@ -106,7 +91,7 @@ def tells (send : Sends) (root : Option ByteArray) (full : Reduced → RankTest)
 #guard tells clear none (fun _ => none) clearAccepts
 #guard tells (behind lay pads) (some root) sees maskedAccepts
 -- at points the rank test refuses, the prover stops at that step
-#guard match reduceP (behind lay pads) (some root) with
+#guard match reduceP st (behind lay pads) (some root) honest with
   | .error _ => false
   | .ok (r,s) => match switchP (behind lay pads) (some fun _ => false) honest r s with
     | .ok _ => false

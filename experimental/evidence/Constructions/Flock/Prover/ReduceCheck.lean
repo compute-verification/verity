@@ -54,49 +54,48 @@ def pads : Array F128 := padsOf lay
 
 def root : ByteArray := ByteArray.mk #[9,9]
 
-/-- **The prover's graph** from a fresh transcript: what it sent and the rounds it recorded. -/
-def reduceP (send : Sends) (pads : Option ByteArray) (tr : Trace) : V (Reduced × Transcript) := do
+/-- **The prover's graph** from a fresh transcript: what it sent, and its transcript and channel after. -/
+def reduceP (st : Reducing) (send : Sends) (pads : Option ByteArray) (tr : Trace) : V (Reduced × Talk Nat) := do
   let out ← Verity.Local.Flow.eval (fun _ => none) (reduceFlow coins send st pads.isSome) fun
     | .table => ⟨.table,tr⟩
     | .cap => ⟨.bytes,cap⟩
     | .root => ⟨.bytes,pads.getD ByteArray.empty⟩
     | .talk => ⟨.talk,(Transcript.init #[] dom,0)⟩
     | _ => ⟨.element,0⟩
-  let r ← (out .reduced).as Kind.reduced
-  let t ← (out .talk).as Kind.talk
-  pure (r,t.1)
+  pure (← (out .reduced).as Kind.reduced,← (out .talk).as Kind.talk)
 
 def proofOf (r : Reduced) : _root_.Flock.Proof :=
   { (default : _root_.Flock.Proof) with cap := #[cap], zerocheck := r.zerocheck, lincheck := r.lincheck }
 
 open Verity.Flock.Argument.Verifier in
 /-- **The verifier's graph** on a proof and the recorded rounds: the reduced
-    claims, once every recorded round is read. -/
-def sumchecksV (v : Variant) (h : Held v.Value) (p : v.Proof) (t : Transcript) : V (Verity.Flock.Argument.Verifier.Reduced v.Value) := do
+    claims, and its transcript after. -/
+def sumchecksV (st : Reducing) (v : Variant) (h : Held v.Value) (p : v.Proof) (t : Transcript) :
+    V (Verity.Flock.Argument.Verifier.Reduced v.Value × Transcript) := do
   let out ← Verity.Local.Flow.eval (truth v) (sumcheckFlow v h st) fun
     | .proof => ⟨.proof,p⟩
     | .transcript => ⟨.transcript,Transcript.init t.rounds dom⟩
     | _ => ⟨.element,0⟩
-  let r ← (out .reduced).as Verity.Flock.Argument.Verifier.Kind.reduced
-  let t' ← (out .transcript).as Verity.Flock.Argument.Verifier.Kind.transcript
-  if t'.k == t.rounds.size then pure r else throw "rounds left unread"
+  pure (← (out .reduced).as Verity.Flock.Argument.Verifier.Kind.reduced,
+    ← (out .transcript).as Verity.Flock.Argument.Verifier.Kind.transcript)
 
-/-- In the clear an equation refuses. -/
+/-- In the clear an equation refuses. Every recorded round is read. -/
 def clearAccepts (tr : Trace) : Bool :=
-  match reduceP clear none tr with
+  match reduceP st clear none tr with
   | .error _ => false
-  | .ok (r,t) => (sumchecksV Verity.Flock.Argument.Verifier.plain Verity.Flock.Argument.Verifier.clear (proofOf r) t).toBool
+  | .ok (r,s) => (sumchecksV st Verity.Flock.Argument.Verifier.plain Verity.Flock.Argument.Verifier.clear (proofOf r) s.1).toOption.any
+      (·.2.k == s.1.rounds.size)
 
 def holds (h : Array F128) (l : _root_.Flock.Zk.Lin) : Bool := (l.c + dot l.a h).isZero
 
 /-- Behind the pads an equation is a constraint, which must hold on them. -/
 def maskedAccepts (tr : Trace) : Bool :=
-  match reduceP (behind lay pads) (some root) tr with
+  match reduceP st (behind lay pads) (some root) tr with
   | .error _ => false
-  | .ok (r,t) =>
+  | .ok (r,s) =>
     let p : _root_.Flock.Zk.ZkProof := { proof := proofOf r, level0 := default, inner := { (default : _root_.Flock.Zk.InnerProof) with root } }
-    match sumchecksV Verity.Flock.Argument.Verifier.masked (Verity.Flock.Argument.Verifier.behind lay) p t with
-    | .ok red => red.constraints.size == 3 && red.constraints.all (holds pads ·.2)
+    match sumchecksV st Verity.Flock.Argument.Verifier.masked (Verity.Flock.Argument.Verifier.behind lay) p s.1 with
+    | .ok (red,t) => t.k == s.1.rounds.size && red.constraints.size == 3 && red.constraints.all (holds pads ·.2)
     | .error _ => false
 
 #guard clearAccepts honest
