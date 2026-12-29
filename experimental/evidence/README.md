@@ -81,11 +81,11 @@ The first row counts $28\cdot32$. In the second row, reusing the first challenge
 
 ## A verifier that chooses its challenges
 
-In the [one-bit example](Proofs/Examples/Privacy.lean) a private bit selects whether to send a second reply. The inactive branch supplies a zero. Two independent uniform bits mask the two replies. After seeing the first masked reply the verifier can send any bit string or stop.
+In the [one-bit example](Proofs/Examples/Privacy.lean), the first inner reply reveals the entire secret. The source requests one challenge for zero and two for one. Normalization reserves both turns and pads the unused reply with zero. Independent XOR masks conceal the replies. The auditor sees the first commitment before deciding whether to answer, then receives its first answer and the next commitment together. It can send any string or refuse on either turn.
 
-The simulator samples both masked messages and runs the same verifier. When the verifier aborts, the simulator reports the skipped final turn. When a challenge is present the last prover message says only whether its length was one. Lean checks the same distribution of observations for either private bit, for every such verifier, with simulator efficiency a separate premise. The mask is XOR and the prover reports its own check. This isolates privacy. Neither operation gives soundness.
+`private_prefix` proves exact simulation of the prefix, including the statement when complete. Refusing the first challenge skips the second turn. Either refusal skips the outer verifier. With both answers present the prover reports whether both lengths were one. `private_bit` applies [the general theorem](../security/README.md#privacy-through-recursion) to the composed graph for every adaptive auditor. One simulator works for both secrets, with efficiency a separate premise. XOR provides no binding and the prover reports its own verdict, so the example tests privacy alone.
 
-Withhold the input needed by the active second reply. For all four masks the verifier receives a final action on the inactive branch and a skip on the active branch. That is why the [composition theorem](../security/README.md#privacy-through-recursion) includes observable failures in the commitment phase.
+Withhold the private input at the second reply while keeping the padding coins available. `distinguish` proves for every pair of masks that an auditor answering with one bit receives the second challenge turn exactly when the secret is zero. After dropping the last outer observation, a test of the full view counts four deliveries versus none. By the triangle inequality, even an unbounded simulator must have error at least one half on one secret. Lean proves this in `missing_input_lower_bound`.
 
 ## Private declarations
 
