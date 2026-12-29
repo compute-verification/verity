@@ -1,5 +1,6 @@
 module
 
+import all Lean.Data.Json.FromToJson.Basic
 public import Proofs.Constructions.Flock.Run.AtSetting
 public import Proofs.Constructions.Flock.Statement.Output
 public import Proofs.Constructions.Flock.Statement.Flock
