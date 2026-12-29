@@ -37,21 +37,12 @@ theorem digits_fair (S : Scheme) (D : Params) (B a b p q num den : Nat) (sample 
       exact h _ (List.mem_map.mpr ⟨d,md,rfl⟩)
     have digit : hits (List.range B) (fun d => ¬bad (d % U)) ≤ (U - hits (List.range U) bad) * (B / U + 1) := by
       have Upos : 0 < U := by omega
-      have wide : B ≤ (B / U + 1) * U := by
-        have := Nat.div_add_mod B U
-        have := Nat.mod_lt B Upos
-        rw [Nat.add_mul,Nat.mul_comm (B / U) U]
-        omega
+      have wide : B ≤ (B / U + 1) * U := Nat.mul_comm U _ ▸ Nat.le_of_lt (Nat.lt_mul_div_succ B Upos)
       have block := hits_blocks U (fun r _ => ¬bad r) (B / U + 1)
       rw [sum_const,List.length_range] at block
-      have prefix_ : hits (List.range B) (fun d => ¬bad (d % U)) ≤
-          hits (List.range ((B / U + 1) * U)) (fun c => ¬bad (c % U)) := by
-        obtain ⟨k,eq⟩ := Nat.exists_eq_add_of_le wide
-        rw [eq,List.range_add,hits_append]
-        exact Nat.le_trans (hits.mono _ fun d h => h) (Nat.le_add_right _ _)
-      rw [block] at prefix_
-      rw [Nat.mul_comm (B / U + 1)] at prefix_
-      exact Nat.le_trans prefix_ (Nat.mul_le_mul_right _ (by omega))
+      refine Nat.le_trans ((List.range_sublist.mpr wide).countP_le) (Nat.le_trans (Nat.le_of_eq block) ?_)
+      rw [Nat.mul_comm]
+      exact Nat.mul_le_mul_right _ (by omega)
     have one := per U (hits (List.range U) bad) (by omega) cap many (by omega)
     have g : q * hits (List.range B) (fun d => ¬bad (d % U)) ≤ p * B :=
       Nat.le_trans (Nat.mul_le_mul_left q digit) one
@@ -75,19 +66,12 @@ theorem digits_fair (S : Scheme) (D : Params) (B a b p q num den : Nat) (sample 
     values: 97.29% and the digit's bias modulo the number of receipts. -/
 theorem per_point (U w : Nat) (cap : U ≤ 2 ^ 32) (many : 271 * U < 10000 * w) (le : w ≤ U) :
     10000 * ((U - w) * (2 ^ 64 / U + 1)) ≤ 9730 * 2 ^ 64 := by
-  have h1 : 10000 * (U - w) ≤ 9729 * U := by omega
-  have h2 := Nat.mul_le_mul_right (2 ^ 64 / U) h1
-  have h3 : U * (2 ^ 64 / U) ≤ 2 ^ 64 := Nat.mul_div_le _ _
-  have e : 10000 * ((U - w) * (2 ^ 64 / U + 1)) = 10000 * (U - w) * (2 ^ 64 / U) + 10000 * (U - w) := by
-    rw [Nat.mul_add,Nat.mul_one,Nat.mul_add,Nat.mul_assoc]
-  rw [e,Nat.mul_assoc 9729] at *
-  have e32 : (2:Nat) ^ 32 = 4294967296 := by decide
-  have e64 : (2:Nat) ^ 64 = 18446744073709551616 := by decide
-  rw [e32] at cap
-  rw [e64] at h3 ⊢
-  generalize U * (2 ^ 64 / U) = x at h2 h3
-  generalize 10000 * (U - w) * (2 ^ 64 / U) = y at h2 ⊢
-  omega
+  calc 10000 * ((U - w) * (2 ^ 64 / U + 1)) = 10000 * (U - w) * (2 ^ 64 / U + 1) := (Nat.mul_assoc ..).symm
+    _ ≤ 9729 * U * (2 ^ 64 / U + 1) := Nat.mul_le_mul_right _ (by omega)
+    _ = 9729 * (U * (2 ^ 64 / U)) + 9729 * U := by rw [Nat.mul_add,Nat.mul_assoc,Nat.mul_one]
+    _ ≤ 9729 * 2 ^ 64 + 9729 * 2 ^ 32 :=
+        Nat.add_le_add (Nat.mul_le_mul_left _ (Nat.mul_div_le ..)) (Nat.mul_le_mul_left _ cap)
+    _ ≤ _ := by decide
 
 /-- 0.9730^1024 ≤ 2^-40. -/
 theorem pow_point : 9730 ^ 1024 * 2 ^ 40 ≤ 1 * 10000 ^ 1024 := by decide +kernel
