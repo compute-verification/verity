@@ -170,24 +170,15 @@ structure Scheme.Shaped (S : Scheme) (P : Params) (secrets coins : List Message)
   width : ∀ secret ∈ secrets, ∀ i, (S.label secret i).length = P.bits
   inside : ∀ c ∈ coins, ∀ j < P.reads, S.index c P.labels j < min P.labels (2^64)
 
-theorem hits_turned {A B : Type} (xs : List A) (ys : List B) (E : A → B → Prop) :
-    hits (product xs ys) (fun w => E w.1 w.2) = hits (product ys xs) (fun w => E w.2 w.1) :=
-  (hits.rows xs ys fun w => E w.1 w.2).trans (hits.columns ys xs fun w => E w.2 w.1).symm
-
+/-- A count over triples with the last two exchanged and one read through f. -/
 theorem hits_third {A B C D : Type} (xs : List A) (ys : List B) (ws : List C) (f : B → D) (E : A → D → C → Prop) :
     hits (product (product xs ys) ws) (fun w => E w.1.1 (f w.1.2) w.2) =
       hits (product (product xs ws) (ys.map f)) (fun w => E w.1.1 w.2 w.1.2) := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    have split : ∀ {F G : Type} (us : List F) (vs : List G), product (product (x :: xs) us) vs =
-        (product us vs).map (fun p => ((x,p.1),p.2)) ++ product (product xs us) vs := by
-      intro F G us vs
-      simp [product,List.map_flatMap,List.flatMap_map,Function.comp_def]
-    rw [split,split,hits_append,hits_append,ih,hits_map,hits_map,hits_turned ys ws fun y w => E x (f y) w]
-    have mapped : product ws (ys.map f) = (product ws ys).map fun p => (p.1,f p.2) := by
-      simp [product,List.map_flatMap,Function.comp_def]
-    rw [mapped,hits_map]
+  unfold product
+  rw [hits.rows (xs.flatMap _) ws,hits.rows (xs.flatMap _) (ys.map f)]
+  simp only [sum_flatMap,List.map_map,Function.comp_def,hits_map]
+  exact congrArg List.sum (List.map_congr_left fun x _ => (hits.rows ys ws fun p => E x (f p.1) p.2).symm.trans
+    (hits.columns ys ws fun p => E x (f p.1) p.2))
 
 /-- Two replacements one after the other, each at its error, and the count when both are made. -/
 private theorem hybrids {a b c z s r t q l m den u : Nat} (pos : 0 < t * q)
@@ -285,13 +276,10 @@ theorem headline_unbroken (S : Scheme) (P : Params) (session : Message) (zs : Li
     have same := erasure_share V P zs unique fits
     have turned := hits_third zs (labelings P.labels P.bits) (seqs (List.range P.labels) P.reads) id
       (fun z L c => V.Survives P zs.length z L c)
-    have flat : product (product zs (seqs (List.range P.labels) P.reads)) (labelings P.labels P.bits) = runs zs P.labels P.reads P.bits := by
-      simp [product,runs,List.flatMap_assoc,List.flatMap_map]
-    simp only [id,List.map_id,flat] at turned
+    simp only [id,List.map_id] at turned
     rw [turned]
     refine Nat.le_trans same (Nat.le_of_eq ?_)
-    rw [← flat]
-    simp only [product_size]; ac_rfl
+    simp only [runs,product_size]; ac_rfl
   rcases coins with _ | ⟨r0,coins⟩
   · rw [hits.zero _ fun w m _ => by simp [product] at m,Nat.zero_mul]; exact Nat.zero_le _
   have some_ : 0 < (labelings P.labels P.bits).length * (seqs (List.range P.labels) P.reads).length := by
@@ -306,10 +294,7 @@ theorem headline_unbroken (S : Scheme) (P : Params) (session : Message) (zs : Li
   have three : hits (product (product zs (labelings P.labels P.bits)) ((r0 :: coins).map (S.addresses P)))
       (fun w => V.Survives P zs.length w.1.1 w.1.2 w.2) =
       hits (product (product zs (labelings P.labels P.bits)) (r0 :: coins)) (fun w => V.Survives P zs.length w.1.1 w.1.2 (S.addresses P w.2)) := by
-    have mapped : product (product zs (labelings P.labels P.bits)) ((r0 :: coins).map (S.addresses P)) =
-        (product (product zs (labelings P.labels P.bits)) (r0 :: coins)).map fun w => (w.1,S.addresses P w.2) := by
-      simp [product,List.map_flatMap,Function.comp_def]
-    rw [mapped,hits_map]
+    simp only [product,hits.rows,hits_map]
   simp only [id,List.map_id] at two
   have paired : ∀ {F G : Type} (us : List F) (vs : List G), (us.flatMap fun u => vs.map (Prod.mk u)) = product us vs := fun _ _ => rfl
   simp only [LabelsWithin,ReadsWithin,TellsWithin,paired] at labels reads

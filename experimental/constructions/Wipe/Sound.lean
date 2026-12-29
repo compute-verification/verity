@@ -162,33 +162,16 @@ theorem pick_suffix (a : Option Message) (pre suf : List (Option Message)) (d : 
 theorem recorded_complete {clock : Nat × List (Nat × Nat)} {xs : List Message} {record : Message} {r : Record}
     (made : recorded S P clock xs = some record) (read : Record.read record = some r) (complete : r.late = false) :
     Record.Holds S P clock xs := by
-  have head : ∀ q : Record, Record.read q.message = some r → q.late = false := by
-    intro q h
-    simp only [Record.message,Record.read,Option.some.injEq] at h
-    rw [← h] at complete
-    exact complete
-  have core : ∀ secret coins mark answers, attesterRecord S P secret coins mark answers clock = some record →
-      lateRead P clock.2 = none ∧ answered S P secret coins answers = true := by
-    intro secret coins mark answers h
-    unfold attesterRecord at h
-    split at h
-    · injection h with h
-      subst h
-      exact absurd (head _ read) (by simp)
-    · split at h
-      · exact ⟨by assumption,by assumption⟩
-      · cases h
   match xs, made with
   | secret :: coins :: rest, made =>
-    unfold recorded at made
-    unfold Record.Holds
-    cases c : P.counted
-    · simp only [c,Bool.false_eq_true,↓reduceIte] at made ⊢
-      exact core _ _ _ _ made
-    · simp only [c,↓reduceIte] at made ⊢
-      exact core _ _ _ _ made
-  | [], made => cases made
-  | [_], made => cases made
+    replace made : attesterRecord S P secret coins _ _ clock = some record := made
+    unfold attesterRecord at made
+    split at made
+    · cases made
+      cases read
+      cases complete
+    · exact ⟨by assumption,(Option.ite_none_right_eq_some.mp made).1⟩
+  | [], made | [_], made => cases made
 
 theorem singleton_some {α : Type} {a : Option α} : ∀ {zs : List α}, [a] = zs.map some → ∃ z, a = some z
   | [z], h => ⟨z,by simpa using h⟩
@@ -206,43 +189,24 @@ theorem accepts_holds (ok : verdict S P σ PROVER d session = some [true]) :
   have eq := verdict_wires σ S P d session del
   match ys, del, acc, eq with
   | s' :: c :: rr :: rs :: op :: rest, del, acc, eq =>
-    have relayed : ∃ record, lineReply σ PROVER d.inputs session (before σ S P d session) (recordTurn S P) =
-        some record ∧ s' = session := by
-      cases cnt : P.counted
+    obtain rfl : s' = session := by simpa [pick] using (List.cons.inj eq).1.symm
+    have relay : lineReply σ PROVER d.inputs s' (lineTurn σ PROVER d.inputs s'
+        (lineTurn σ PROVER d.inputs s' (before σ S P d s') (recordTurn S P)) (signatureTurn S)) relayTurn = some rr := by
+      cases cnt : P.counted <;>
       · simp only [closing,cnt,verdictWires,shift,List.foldl_cons,List.foldl_nil,said_lineTurn,List.append_assoc,
           List.cons_append,List.nil_append,List.map_cons,List.map_nil,List.cons.injEq,Bool.false_eq_true,
-          ↓reduceIte] at eq
-        obtain ⟨h0,-,h2,-⟩ := eq
-        rw [pick_suffix _ _ _ 2 (by simp)] at h2
-        simp only [List.reverse_cons,List.reverse_nil,List.nil_append,List.cons_append,List.getElem?_cons_succ,
-          List.getElem?_cons_zero,Option.join_some] at h2
-        rw [reply_self _ _ _ _ _ _ (by rfl)] at h2
-        obtain ⟨zs,hz,-⟩ := Option.bind_eq_some_iff.mp h2
-        have ez := eq_map_some ((Says.args _ signed_ _ _).symm.trans hz)
-        simp only [said_lineTurn,List.append_assoc,List.cons_append,List.nil_append,List.map_cons,
-          List.map_nil] at ez
-        rw [pick_suffix _ _ _ 1 (by simp)] at ez
-        simp only [List.reverse_cons,List.reverse_nil,List.nil_append,List.cons_append,List.getElem?_cons_succ,
-          List.getElem?_cons_zero,Option.join_some] at ez
-        obtain ⟨record,er⟩ := singleton_some ez
-        exact ⟨record,er,by simpa [pick] using h0.symm⟩
-      · simp only [closing,cnt,verdictWires,shift,List.foldl_cons,List.foldl_nil,said_lineTurn,List.append_assoc,
-          List.cons_append,List.nil_append,List.map_cons,List.map_nil,List.cons.injEq,↓reduceIte,Nat.reduceAdd] at eq
-        obtain ⟨h0,-,h2,-⟩ := eq
-        rw [pick_suffix _ _ _ 3 (by simp)] at h2
-        simp only [List.reverse_cons,List.reverse_nil,List.nil_append,List.cons_append,List.getElem?_cons_succ,
-          List.getElem?_cons_zero,Option.join_some] at h2
-        rw [reply_self _ _ _ _ _ _ (by rfl)] at h2
-        obtain ⟨zs,hz,-⟩ := Option.bind_eq_some_iff.mp h2
-        have ez := eq_map_some ((Says.args _ signed_ _ _).symm.trans hz)
-        simp only [said_lineTurn,List.append_assoc,List.cons_append,List.nil_append,List.map_cons,
-          List.map_nil] at ez
-        rw [pick_suffix _ _ _ 1 (by simp)] at ez
-        simp only [List.reverse_cons,List.reverse_nil,List.nil_append,List.cons_append,List.getElem?_cons_succ,
-          List.getElem?_cons_zero,Option.join_some] at ez
-        obtain ⟨record,er⟩ := singleton_some ez
-        exact ⟨record,er,by simpa [pick] using h0.symm⟩
-    obtain ⟨record,made,rfl⟩ := relayed
+          ↓reduceIte,Nat.reduceAdd] at eq
+        have h2 := eq.2.2.1
+        rw [pick_suffix] at h2
+        · simpa using h2
+        · simp
+    rw [reply_self _ _ _ _ _ _ (by rfl)] at relay
+    obtain ⟨zs,hz,-⟩ := Option.bind_eq_some_iff.mp relay
+    have ez := eq_map_some ((Says.args _ signed_ _ _).symm.trans hz)
+    simp only [said_lineTurn,List.append_assoc,List.cons_append,List.nil_append,List.map_cons,List.map_nil] at ez
+    rw [pick_suffix _ _ _ 1 (by simp)] at ez
+    obtain ⟨record,made⟩ := singleton_some ez
+    replace made : lineReply σ PROVER d.inputs s' (before σ S P d s') (recordTurn S P) = some record := by simpa using made
     rw [reply_other _ _ _ _ _ _ (by rfl)] at made
     obtain ⟨xs,reads,made⟩ := Option.bind_eq_some_iff.mp made
     have made : recorded S P (d.fillEnd, d.times) xs = some record := made

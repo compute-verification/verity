@@ -141,24 +141,22 @@ theorem many (zs : List Z) (unique : zs.Nodup) (kept : List K) (N b g : Nat) (c 
 /-- The executions counted: a prior content of zs, k reads among N labels, and a table of N labels of
     b bits, each triple once. -/
 def runs (zs : List Z) (N k b : Nat) : List ((Z × List Nat) × List Message) :=
-  zs.flatMap fun z => (seqs (List.range N) k).flatMap fun c => (labelings N b).map fun L => ((z, c), L)
+  product (product zs (seqs (List.range N) k)) (labelings N b)
+
+theorem runs_eq (zs : List Z) (N k b : Nat) : runs zs N k b =
+    zs.flatMap fun z => (seqs (List.range N) k).flatMap fun c => (labelings N b).map fun L => ((z, c), L) := by
+  simp [runs,product,List.flatMap_assoc,List.flatMap_map]
 
 theorem mem_runs {zs : List Z} {N k b : Nat} {w : (Z × List Nat) × List Message} (mem : w ∈ runs zs N k b) :
-    w.1.1 ∈ zs ∧ (w.1.2.length = k ∧ ∀ i ∈ w.1.2, i < N) ∧ w.2.length = N ∧ ∀ l ∈ w.2, l.length = b := by
-  obtain ⟨z,mz,mem⟩ := List.mem_flatMap.mp mem
-  obtain ⟨c,mc,mem⟩ := List.mem_flatMap.mp mem
-  obtain ⟨L,mL,rfl⟩ := List.mem_map.mp mem
-  have hc := (mem_seqs _).mp mc
-  have hL := (mem_seqs _).mp mL
-  exact ⟨mz,⟨hc.1,fun i m => List.mem_range.mp (hc.2 i m)⟩,hL.1,fun l m => ((mem_seqs _).mp (hL.2 l m)).1⟩
+    w.1.2.length = k ∧ ∀ i ∈ w.1.2, i < N := by
+  obtain ⟨u,mu,mem⟩ := List.mem_flatMap.mp mem
+  obtain ⟨L,-,rfl⟩ := List.mem_map.mp mem
+  obtain ⟨z,-,mem⟩ := List.mem_flatMap.mp mu
+  obtain ⟨c,mc,rfl⟩ := List.mem_map.mp mem
+  simpa using (mem_seqs _).mp mc
 
 theorem length_runs (zs : List Z) (N k b : Nat) : (runs zs N k b).length = zs.length * (N^k * (2^b)^N) := by
-  unfold runs
-  induction zs with
-  | nil => simp
-  | cons z zs ih =>
-    rw [List.flatMap_cons,List.length_append,ih,length_product,length_seqs,length_labelings,List.length_range,
-      List.length_cons,Nat.succ_mul,Nat.add_comm]
+  rw [runs,product_size,product_size,length_seqs,length_labelings,List.length_range,Nat.mul_assoc]
 
 /-- **The erasure count.** COUNT over the executions (z, c, L): prior content, reads and table of
     labels, each uniform; no assumption. For any server, any list `kept` of states and any g: the
@@ -177,7 +175,7 @@ theorem erasure_count (zs : List Z) (unique : zs.Nodup) (kept : List K) (N k b g
     (c := fun w => ∃ j ∈ List.range k, V.fill w.1.1 w.2 ∈ kept ∧ V.Recovers w.1.1 w.2 w.1.2 ∧ g < (right V w.1.1 w.2 N (w.1.2.take j)).length)
     fun w e => ?_) (Nat.add_le_add ?_ ?_)
   · obtain ⟨mem,held,acc,keeps⟩ := e
-    obtain ⟨-,⟨len,lt⟩,-⟩ := mem_runs mem
+    obtain ⟨len,lt⟩ := mem_runs mem
     by_cases big : ∃ j ∈ List.range k, g < (right V w.1.1 w.2 N (w.1.2.take j)).length
     · obtain ⟨j,mj,big⟩ := big
       exact .inr ⟨j,mj,held,keeps,big⟩
@@ -187,7 +185,8 @@ theorem erasure_count (zs : List Z) (unique : zs.Nodup) (kept : List K) (N k b g
         Nat.le_of_not_lt fun h => big ⟨j,List.mem_range.mpr (len ▸ jlt),h⟩
       simp only [few,small,↓reduceIte]
       exact List.mem_filter.mpr ⟨List.mem_range.mpr (lt i (at' ▸ List.getElem_mem jlt)),by simpa using acc j i at_⟩
-  · refine hits_flatMap _ _ _ zs fun z _ => ?_
+  · rw [runs_eq]
+    refine hits_flatMap _ _ _ zs fun z _ => ?_
     simp only [List.map_eq_flatMap]
     rw [hits_swap,← length_labelings]
     refine hits_flatMap _ _ _ _ fun L _ => ?_
@@ -198,8 +197,7 @@ theorem erasure_count (zs : List Z) (unique : zs.Nodup) (kept : List K) (N k b g
     · assumption
     · exact Nat.zero_le _
   · refine Nat.le_trans (hits.union _ _ _ (fun _ => N^k * (2^(N-1) * (kept.length * (2^b)^(N - (g+1))))) fun j _ => ?_) ?_
-    · unfold runs
-      rw [hits_swap]
+    · rw [runs_eq,hits_swap]
       refine Nat.le_trans (hits_flatMap _ _ _ _ fun c _ => ?_) (by rw [length_seqs,List.length_range]; exact Nat.le_refl _)
       have view : (zs.flatMap fun z => (labelings N b).map fun L => ((z, c), L)) =
           (worlds zs N b).map fun w => ((w.1, c), w.2) := by simp [worlds,product,List.map_flatMap,Function.comp_def]
