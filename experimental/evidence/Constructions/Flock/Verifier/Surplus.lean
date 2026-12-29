@@ -165,21 +165,15 @@ end Files
 section Accepted
 theorem run_ok {α β : Type} {x : TM α} {f : α → TM β} {t : Transcript} {b : β × Transcript}
     (h : (x >>= f).run t = .ok b) : ∃ a t', x.run t = .ok (a,t') ∧ (f a).run t' = .ok b := by
-  rw [StateT.run_bind] at h
-  obtain ⟨⟨a,t'⟩,first,h⟩ := bind_ok h
-  exact ⟨a,t',first,h⟩
+  rw [StateT.run_bind,bind_eq_ok] at h
+  obtain ⟨⟨a,t'⟩,h⟩ := h
+  exact ⟨a,t',h⟩
 
 theorem lifted_ok {α : Type} {x : V α} {t : Transcript} {b : α × Transcript} (h : (liftM x : TM α).run t = .ok b) :
     x = .ok b.1 := by
   cases x with
   | error e => cases h
   | ok a => cases h; rfl
-
-theorem unless_ok {b : Bool} {why : String} {u : Unit} (h : unlessRefused b why = .ok u) : b = true := by
-  unfold unlessRefused at h
-  split at h
-  · assumption
-  · cases h
 
 /-- Every turn of an accepted loop that keeps no state was accepted. -/
 theorem every_step (f : Nat → V Unit) (n : Nat) (t : Transcript) (b : Unit × Transcript)
@@ -224,17 +218,10 @@ theorem rep_sizes {spec : SessionSpec} {st : Setup} {sch : _root_.Flock.Schedule
     (h : repCheck masked spec st sch r sess files = .ok cap) :
     ∃ p, masked.decode (shapeOf masked st sch.1 extras.size) files[r]! = .ok p ∧
       Sizes (shapeOf masked st sch.1 extras.size) p := by
-  unfold repCheck at h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,linked',h⟩ := bind_ok h
+  simp only [repCheck,bind_eq_ok] at h
+  obtain ⟨_,_,_,linked',p,decoded,_,_,red,_,sw,_,op,opened,tr,closed,_⟩ := h
   rw [linked] at linked'
   cases linked'
-  obtain ⟨p,decoded,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨red,_,h⟩ := bind_ok h
-  obtain ⟨sw,_,h⟩ := bind_ok h
-  obtain ⟨op,opened,h⟩ := bind_ok h
-  obtain ⟨tr,closed,_⟩ := bind_ok h
   refine ⟨p,decoded,?_⟩
   have pads := pads_twice schedule
   -- the opening's first test
@@ -245,35 +232,25 @@ theorem rep_sizes {spec : SessionSpec} {st : Setup} {sch : _root_.Flock.Schedule
     simp only [Variant.hide,masked,Option.map_some] at start
     obtain ⟨_,_,test,_⟩ := run_ok start
     rw [check_eq] at test
-    have := unless_ok (lifted_ok test)
+    have := check_ok (lifted_ok test)
     simp only [Bool.and_eq_true,beq_iff_eq] at this
     exact this.1
   -- the inner proof's first test, and each column's
-  rw [map_eq_pure_bind] at closed
-  obtain ⟨⟨_,t⟩,closed,_⟩ := bind_ok closed
-  unfold Variant.close at closed
-  simp only [masked] at closed
+  rw [map_eq_pure_bind,bind_eq_ok] at closed
+  obtain ⟨⟨_,t⟩,closed,_⟩ := closed
+  simp only [Variant.close,verifyInner_eq] at closed
   obtain ⟨cs,t',_,closed⟩ := run_ok closed
-  rw [verifyInner_eq] at closed
-  unfold innerProof at closed
-  obtain ⟨_,_,shape,closed⟩ := run_ok closed
-  obtain ⟨_,_,_,closed⟩ := run_ok closed
-  obtain ⟨_,_,_,closed⟩ := run_ok closed
-  obtain ⟨_,_,_,closed⟩ := run_ok closed
-  obtain ⟨_,_,_,closed⟩ := run_ok closed
-  obtain ⟨_,_,_,closed⟩ := run_ok closed
-  obtain ⟨_,_,_,closed⟩ := run_ok closed
-  obtain ⟨_,_,_,closed⟩ := run_ok closed
-  have shape := unless_ok (lifted_ok shape)
+  simp only [innerProof,StateT.run_bind,bind_eq_ok] at closed
+  obtain ⟨_,shape,_,_,_,_,_,_,_,_,_,_,_,_,_,_,closed⟩ := closed
+  have shape := check_ok (lifted_ok shape)
   simp only [Bool.and_eq_true,beq_iff_eq] at shape
   obtain ⟨⟨⟨⟨⟨⟨y,cols⟩,salts⟩,paths⟩,_⟩,_⟩,_⟩ := shape
   refine ⟨blinds.trans pads,y,cols,salts,paths,fun x mem => ?_⟩
   obtain ⟨k,below,rfl⟩ := Array.mem_iff_getElem.mp mem
   have column := every_step _ _ _ _ closed k (paths ▸ below)
-  unfold columnCheck at column
-  obtain ⟨_,_,column⟩ := bind_ok column
-  obtain ⟨_,depth,_⟩ := bind_ok column
-  have := unless_ok depth
+  simp only [columnCheck,bind_eq_ok] at column
+  obtain ⟨_,_,_,depth,_⟩ := column
+  have := check_ok depth
   rw [getElem!_pos p.inner.paths k below] at this
   exact beq_iff_eq.mp this
 
@@ -285,41 +262,22 @@ theorem accepted_usual (s : Setting) (messages : List Rounds.Message) (accepted 
       masked.schedule (Setup.ofCircuit t) = .ok sch ∧
       ∀ r, r < 2 → Usual (maskedLayout (shapeOf masked (Setup.ofCircuit t) sch.1 (t.regions.size*spec.points))) ⟨files[r]!,0⟩ := by
   rw [decide_eq_check] at accepted
-  unfold decisionCheck at accepted
-  obtain ⟨m,whole,accepted⟩ := bind_ok accepted
-  obtain ⟨files,framed,accepted⟩ := bind_ok accepted
-  obtain ⟨text,_,accepted⟩ := bind_ok accepted
-  obtain ⟨_,_,accepted⟩ := bind_ok accepted
-  obtain ⟨⟨spec,t⟩,setup,accepted⟩ := bind_ok accepted
-  obtain ⟨_,session,_⟩ := bind_ok accepted
-  unfold sessionCheck at session
-  obtain ⟨_,_,session⟩ := bind_ok session
-  obtain ⟨_,_,session⟩ := bind_ok session
-  obtain ⟨sess,read,session⟩ := bind_ok session
-  obtain ⟨_,_,session⟩ := bind_ok session
-  obtain ⟨sch,schedule,session⟩ := bind_ok session
-  obtain ⟨_,_,session⟩ := bind_ok session
-  obtain ⟨_,_,session⟩ := bind_ok session
-  obtain ⟨_,_,session⟩ := bind_ok session
-  obtain ⟨_,first,session⟩ := bind_ok session
-  obtain ⟨_,second,_⟩ := bind_ok session
+  simp only [decisionCheck,sessionCheck,bind_eq_ok] at accepted
+  obtain ⟨m,whole,files,framed,text,_,_,_,⟨spec,t⟩,setup,_,⟨_,_,_,_,sess,read,_,_,sch,schedule,_,_,_,_,_,_,_,first,_,second,_⟩,_⟩ :=
+    accepted
   refine ⟨m,files,spec,t,sch,whole,framed,setup,schedule,fun r below => ?_⟩
   have rep : ∃ cap, repCheck masked spec (Setup.ofCircuit t) sch r sess files = .ok cap := by
     obtain rfl | rfl : r = 0 ∨ r = 1 := by omega
     · exact ⟨_,first⟩
     · exact ⟨_,second⟩
   obtain ⟨cap,rep⟩ := rep
-  have linked : ∃ extras, (Setup.ofCircuit t).extra sess.points = .ok extras := by
-    unfold repCheck at rep
-    obtain ⟨_,_,rep⟩ := bind_ok rep
-    obtain ⟨extras,linked,_⟩ := bind_ok rep
-    exact ⟨extras,linked⟩
-  obtain ⟨extras,linked⟩ := linked
+  have parts := rep
+  simp only [repCheck,bind_eq_ok] at parts
+  obtain ⟨_,_,extras,linked,_⟩ := parts
   obtain ⟨p,decoded,sizes⟩ := rep_sizes schedule linked rep
   have count : extras.size = t.regions.size*spec.points := by rw [extraClaims_size linked,decode_points read]
   rw [count] at decoded sizes
-  unfold Variant.decode at decoded
-  obtain ⟨⟨p',r'⟩,run,ended⟩ := bind_ok decoded
+  obtain ⟨⟨p',r'⟩,run,ended⟩ := bind_eq_ok.mp decoded
   have same : p' = p := by
     simp only [masked,maskedEnd] at ended
     split at ended
@@ -344,9 +302,8 @@ theorem mapM_ok {α β : Type} (f : α → V β) (xs : Array α) (ys : Array β)
     | nil => intro m h; cases h; simp
     | cons a l ih =>
       intro m h
-      rw [List.mapM_cons] at h
-      obtain ⟨b,first,h⟩ := bind_ok h
-      obtain ⟨m',rest,h⟩ := bind_ok h
+      simp only [List.mapM_cons,bind_eq_ok] at h
+      obtain ⟨b,first,m',rest,h⟩ := h
       cases h
       obtain ⟨size,each⟩ := ih m' rest
       refine ⟨by simp [size],fun x mem => ?_⟩
@@ -372,33 +329,9 @@ theorem record_usual (spec : SessionSpec) (text : String) (r : RunRecord) (h : R
       (arr j "streams" = .ok streams ∧ streams.size = spec.repStreams.size) ∧
       (arr j s!"proof_{spec.dk}" = .ok digests ∧ digests.size = spec.repStreams.size) := by
   rw [decode_steps] at h
-  unfold decodeSteps at h
-  obtain ⟨j,parsed,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨l,link,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨points,pointList,h⟩ := bind_ok h
-  obtain ⟨pts,pointsRead,h⟩ := bind_ok h
-  obtain ⟨_,pointsTest,h⟩ := bind_ok h
-  obtain ⟨values,valueList,h⟩ := bind_ok h
-  obtain ⟨y,valuesRead,h⟩ := bind_ok h
-  obtain ⟨_,valuesTest,h⟩ := bind_ok h
-  obtain ⟨streams,streamList,h⟩ := bind_ok h
-  obtain ⟨ss,streamsRead,h⟩ := bind_ok h
-  obtain ⟨_,streamsTest,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨digests,digestList,h⟩ := bind_ok h
-  obtain ⟨ds,digestsRead,h⟩ := bind_ok h
+  simp only [decodeSteps,bind_eq_ok] at h
+  obtain ⟨j,parsed,_,_,_,_,_,_,l,link,_,_,_,_,_,_,_,_,_,_,_,_,_,_,points,pointList,pts,pointsRead,_,pointsTest,values,valueList,
+    y,valuesRead,_,valuesTest,streams,streamList,ss,streamsRead,_,streamsTest,_,_,_,_,_,_,digests,digestList,ds,digestsRead,h⟩ := h
   cases h
   have pointsTest := check_ok pointsTest
   have valuesTest := check_ok valuesTest
@@ -416,8 +349,7 @@ theorem record_usual (spec : SessionSpec) (text : String) (r : RunRecord) (h : R
     ⟨valueList,(mapM_ok _ _ _ valuesRead).1 ▸ valuesTest.1⟩,⟨streamList,(mapM_ok _ _ _ streamsRead).1 ▸ streamsTest.1⟩,
     ⟨digestList,(mapM_ok _ _ _ digestsRead).1 ▸ digestCount⟩⟩
   obtain ⟨q,there,read⟩ := pointEach p mem
-  unfold linkPoint at read
-  obtain ⟨items,listed,read⟩ := bind_ok read
+  obtain ⟨items,listed,read⟩ := bind_eq_ok.mp read
   refine ⟨items,listed,(mapM_ok _ _ _ read).1 ▸ ?_⟩
   have := Array.all_eq_true'.mp pointsTest.2 q there
   exact beq_iff_eq.mp this
