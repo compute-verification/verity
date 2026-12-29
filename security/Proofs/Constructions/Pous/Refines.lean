@@ -5,7 +5,7 @@ import constructions.PoUS.Protocol
 /-!
 # The deployed PoUS check refines the library's
 
-`refines`: if the deployed `RunProtocol.check` accepts, then the library's `Constructions.PoUS.checks` accepts the
+`refines`: if the deployed `RunProtocol.check` accepts, then the library's `Constructions.PoUS.accepts` accepts the
 run's values, with the library's primitives instantiated by the deployed ones (`scheme`), or the run's own data holds a
 SHA-512 collision or an LMS forgery (`Break`). The values: the declared commitment and the salt of setup, `C*`'s blocks
 in block order as the memory, and for each round of the session the attester ran its drawn index, the block it
@@ -24,7 +24,7 @@ set_option autoImplicit false
 namespace Verity.Constructions.Pous
 
 open _root_.Pous _root_.Pous.EndToEnd PousVerifier PousVerifier.Properties MemoryAttester MemoryAttester.Properties
-open _root_.Constructions.PoUS (Scheme Probe checks setupOk probeOk payload)
+open _root_.Constructions.PoUS (Scheme Probe accepts setupOk probeOk payload)
 
 /-- A block's payload is a function of the block. -/
 theorem blockDecodes_unique {q : P2.Params} {salt : ByteArray} {s j : Nat} {block m m' : ByteArray}
@@ -119,14 +119,14 @@ primitives, or the run's own data holds a SHA-512 collision or an LMS forgery. N
 theorem refines {p : RunProtocol.Params} {pub : SetupProtocol.Public} {e : RunProtocol.Evidence}
     {out : RunProtocol.Public} {prof : Run.Point} (h : verify p pub e = .accept out prof) (dev : Challengers) :
     (∃ run ∈ dev.sessions e.session.signed.publicKey, run.commitment = e.session.commitment ∧
-        checks (scheme p.point) e.setup.commitment.w e.setup.commitment.salt (flat e.setup.store).toList
+        accepts (scheme p.point) e.setup.commitment.w e.setup.commitment.salt (flat e.setup.store).toList
           (probes run) = true) ∨
       Break p.point p.trusted.toList pub e.digests e.session dev e.setup.store := by
   obtain ⟨-, ⟨hdec, -, haud, -, -⟩, hans⟩ := sound h dev
   refine hans.imp (fun ⟨run, hrun, hcom, hk, hon⟩ => ⟨run, hrun, hcom, ?_⟩) id
   obtain ⟨-, -, -, hpk, hlim, -, -⟩ := haud
   rw [← hcom] at hpk hlim
-  simp only [checks, setup_refines hdec, Bool.true_and, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
+  simp only [accepts, setup_refines hdec, Bool.true_and, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
   have hpk' : run.coins.k = p.point.k := hpk
   refine ⟨by simpa [probes, scheme, hk] using hpk', fun q hq => ?_⟩
   obtain ⟨j, -, rfl⟩ := List.mem_map.1 hq

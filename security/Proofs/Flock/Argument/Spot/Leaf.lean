@@ -4,7 +4,7 @@ import constructions.Spot.Circuit
 /-!
 # Flock as the base argument of SPOT, for any sequence of stages: the count
 
-The caller for Flock of `sound_circuit` (`experimental/constructions/Spot/Circuit.lean`), which leaves it `lost`, the
+The caller for Flock of `headline` (`experimental/constructions/Spot/Circuit.lean`), which leaves it `lost`, the
 runs accepted with no witness extracted: `Leaves` is ONE execution, and `leaf_count` and `spot_flock_count` COUNT `lost`
 by Flock's knowledge count.
 -/
@@ -166,7 +166,7 @@ variable {harmful : (B → Prop) → Prop} {n : ℕ} {table : List C → List (E
 
 open Classical in
 /-- **SPOT over Flock for any stages: the COUNT from `Leaves`.** For any `accepted` with `Leaves` and `e` as in
-`lost_count`, `sound_circuit`'s three conclusions hold of Flock's extractor, with `lost` bounded as there. -/
+`lost_count`, `headline`'s three conclusions hold of Flock's extractor, with `lost` bounded as there. -/
 theorem spot_flock_count [Fintype Q] (coverage : Constructions.Spot.Coverage d K.kid coins harmful n)
     (refined : Constructions.Spot.Refined d K coins.length) (S : Statements F K commit eval C)
     (σ : List C → B → Argued.Coins F → Rounds.Reply Ask) (reruns : ℕ) (positive : 1 ≤ reruns)
@@ -189,7 +189,7 @@ theorem spot_flock_count [Fintype Q] (coverage : Constructions.Spot.Coverage d K
           lost + twofold + β) ∧
       lost ≤ ((Constructions.Spot.runs coins).map fun cs => (((d.selected cs).getD []).map fun b =>
         ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum :=
-  have sound := Constructions.Spot.sound_circuit coverage refined T ported (trials id) few accepted
+  have sound := Constructions.Spot.headline coverage refined T ported (trials id) few accepted
   ⟨sound.1, sound.2.1, sound.2.2, lost_count S σ reruns positive accepted leaves total e knows⟩
 
 end Spot

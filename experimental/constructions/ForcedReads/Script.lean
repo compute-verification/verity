@@ -197,7 +197,7 @@ theorem scripted_accepted (S : Scheme) (passes : List (List Event)) (answer : Li
   obtain ⟨ms,said,pass⟩ := chain_accepted (scripted (passWidths S.widths passes) answer) ω _
     (fun ms => acceptsPasses S passes (decs (passWidths S.widths passes) ms) {}) ok
   have run := follows_said (passWidths S.widths passes)
-    (fun n => (⟨"prover",.ask (.plan "prover"),fun plan xs => (honestPasses S plan (closed passes)
+    (fun n => (⟨"prover",.ask (.plan "prover"),fun plan xs => (honestPassesReply S plan (closed passes)
       (decs (passWidths S.widths passes) xs.tail) {}).map (encAt (passWidths S.widths passes) xs.tail)⟩ : Action Ask n))
     (fun _ => rfl) answer ω (passes.flatMap (wturns S.widths)) L [] [] rfl
     (by simp [passWidths_wturns]) rfl (fun i m h => by simp at h) follows

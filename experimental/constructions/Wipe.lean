@@ -8,22 +8,22 @@ it held before cannot hold them all. ONE graph of Core's (`graph`): the prover, 
 memory attester, a trusted device; the network attester too when the wipe is counted
 (`Params.counted`). Each turn reads only the wires it names.
 
-## (i) What is fixed before what
+## (i) What the prover has to solve
 
-1. The parameters and the session id (the graph's input). The attester draws its secret, a wire no
-   one else reads (counted: the network attester marks the start), and sends the prover the fill; the
-   prover acknowledges. What the prover holds is now fixed: by the secret and the start mark, not the
-   coins (`kept_before_coins`, the runs of ONE prover as the devices' inputs vary, no assumption).
-2. The attester draws its coins, which name the k reads, and sends the verifier its commitment. Read
-   by read it names a label and the prover, which still chooses each answer, answers. After a late
-   answer the attester names nothing more; a wrong answer in time is its abort.
-3. The attester sends the prover its record and signature, the prover relays both to the verifier
-   (counted: the network attester sends its count), the attester sends its openings, and the verifier
-   checks (`accepts`).
+Fixed before each challenge:
+* Before the coins that name the reads: the parameters, the session id, and everything the prover holds
+  when the fill ends. That is fixed by the attester's secret and the start mark, not by the coins
+  (`kept_fixed`: the runs of ONE prover as the devices' inputs vary, no assumption).
+* Before read j: the replies to the earlier reads.
+
+Still the prover's choice:
+* During the fill: what it keeps of its prior content and of the labels, and what it sends out.
+* After each read: its reply. A late reply ends the reads; a wrong one in time is the attester's abort.
+* After the record: which record and signature it relays to the verifier.
 
 ## (ii) What acceptance establishes
 
-* `accepted_attested`, ONE execution, any prover, any inputs of the devices. Accepted, no read was late
+* `attested`, ONE execution, any prover, any inputs of the devices. Accepted, no read was late
   on the attester's clock and every read was answered with its label (`Attested`), or the prover
   relayed in this run another record than the attester's, with a signature that verifies under a
   trusted key (`Forged`). No hypothesis; the break is returned.
@@ -35,7 +35,7 @@ memory attester, a trusted device; the network attester too when the wipe is cou
   to the verifier; the prover never touches it.
 * `complete`, `honest_accepted`, ONE execution, every size: a prover that answers each read with its label
   in time is accepted, its count read, and has relayed no forgery.
-* THE HEADLINE, `erasure`, COUNT over runs of the graph, one for each (prior content, secret, coins), each
+* `headline`, COUNT over runs of the graph, one for each (prior content, secret, coins), each
   uniform on its list. A run's accept publishes f = `threshold` + e bits, e that run's own count. For any
   server: the runs accepted, with no forgery, whose f is at most the bits of the prior content, and after
   which the server recovers that content (`Kept`), are a share at most 2^-128 + ε_labels + ε_reads.
@@ -65,7 +65,7 @@ memory attester, a trusted device; the network attester too when the wipe is cou
 
 The deployed accept (`counted := false`) certifies no bound on what survives: it publishes every declared
 bit (`uncounted_certifies_nothing`), since no attester counts the bits out. It certifies the session:
-`accepted_attested`. Only the counted wipe publishes a certified bound (`counted_certifies`).
+`attested`. Only the counted wipe publishes a certified bound (`counted_certifies`).
 
 ## (iii) How Verity uses it
 

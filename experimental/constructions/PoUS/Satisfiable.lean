@@ -1,7 +1,7 @@
 import constructions.PoUS.Numbers
 import security.Proofs.Finite
 
-/-! The hypotheses of `headline`, `valley` and `list_point` hold together, the codec idealized: the family
+/-! The hypotheses of `headline`, `point` and `point_listed` hold together, the codec idealized: the family
     is every memory, and a device holds the first of its words whole and obtains bits of the word asked for.
     It passes on some (memory, addresses) pairs, the counted event. Nothing here is of the deployed encoding,
     under which the family is one memory: `one_memory_fails`. -/
@@ -107,7 +107,7 @@ theorem satisfiable : ∃ (n q S : Nat) (Γ : Type) (Sch : Scheme Nat) (D : List
     ⟨limit,by decide,by decide,unique,Nat.le_trans (Nat.pow_le_pow_right (by decide) (by decide)) whole⟩,
     ⟨M,mem,by rw [passes]; decide⟩,by decide,by decide⟩
 
-/-- **The hypotheses of `valley` hold together**, and its bound is below one. -/
+/-- **The hypotheses of `point` hold together**, and its bound is below one. -/
 theorem valley_satisfiable : ∃ (Γ : Type) (Sch : Scheme Nat)
     (D : List (Fin (2^19)) → Device (2^19) (2^16448) 8101957840 Γ) (worlds : List (Memory (2^19) (2^16448)))
     (clock : Memory (2^19) (2^16448) → List (Fin (2^19)) → Fin (2^19) → Nat × Nat),
@@ -120,7 +120,7 @@ theorem valley_satisfiable : ∃ (Γ : Type) (Sch : Scheme Nat)
   exact ⟨_,plain (2^19) 105,fun _ => cutter (2^19) w 8101957840 128,memories (2^19) (2^w),fun _ _ _ => (0,0),
     ⟨limit,unique,whole⟩,⟨M,mem,by rw [passes]; exact Nat.pow_pos (Nat.two_pow_pos 19)⟩,by decide⟩
 
-/-- **The hypotheses of `list_point` hold together**, and its bound is below one. -/
+/-- **The hypotheses of `point_listed` hold together**, and its bound is below one. -/
 theorem list_satisfiable : ∃ (Γ : Type) (Sch : Scheme Nat) (D : List (Fin 9) → Device 9 (2^16448) 146688 Γ)
     (worlds : List (Memory 9 (2^16448))) (clock : Memory 9 (2^16448) → List (Fin 9) → Fin 9 → Nat × Nat),
     ((∀ pre i, possibilities (fun _ : Memory 9 (2^16448) => True) (fun M => (D pre).got M i) (2^128)) ∧
@@ -134,7 +134,7 @@ theorem list_satisfiable : ∃ (Γ : Type) (Sch : Scheme Nat) (D : List (Fin 9) 
 
 /-- A run of the graph by the honest prover, which holds the whole memory, is accepted. The count reads the
     attester's test and not the graph; no theorem of this library joins the two. -/
-theorem run_accepted : run Toy.scheme (honestStrategy Toy.scheme 2 Toy.M) (Toy.commit Toy.W)
+theorem run_accepted : verdict Toy.scheme (honest Toy.scheme 2 Toy.M) (Toy.commit Toy.W)
     (inputs Toy.scheme Toy.address Toy.onTime) = some [true] := by decide +kernel
 
 end Constructions.PoUS

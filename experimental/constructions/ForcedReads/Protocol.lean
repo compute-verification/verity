@@ -159,20 +159,20 @@ structure Held where
 
 /-- **The honest prover**: its next message after the messages so far, none when it is not its turn. It
     holds E = Encode(σ, B) for every block; `encode` below is that string. -/
-def honest (S : Scheme) (plan : Plan) : List Event → List (List Nat) → Held → Option (List Nat)
+def honestReply (S : Scheme) (plan : Plan) : List Event → List (List Nat) → Held → Option (List Nat)
   | .write _ :: _, [], h => some [S.commit (plan.data h.writes) (plan.salt h.writes)]
-  | .write j :: es, _ :: [σ] :: ms, h => honest S plan es ms
+  | .write j :: es, _ :: [σ] :: ms, h => honestReply S plan es ms
       {h with blocks := (j,plan.data h.writes,plan.salt h.writes,σ) :: h.blocks, writes := h.writes + 1}
   | .rekey j :: es, [σ] :: ms, h => do
     let (B,salt,_) ← h.blocks.lookup j
-    honest S plan es ms {h with blocks := (j,B,salt,σ) :: h.blocks}
+    honestReply S plan es ms {h with blocks := (j,B,salt,σ) :: h.blocks}
   | .read :: _, [], h => some [plan.index h.reads.length]
   | .read :: _, [[j],[s]], h => do
     let (B,_,σ) ← h.blocks.lookup j
     some [S.hash s (S.codec.encode σ B)]
   | .read :: es, [j] :: _ :: _ :: ms, h => do
     let (B,salt,σ) ← h.blocks.lookup j
-    honest S plan es ms {h with reads := h.reads ++ [(B,salt,S.codec.encode σ B)]}
+    honestReply S plan es ms {h with reads := h.reads ++ [(B,salt,S.codec.encode σ B)]}
   | [], [[coin]], h => ((S.sample coin h.reads.length).mapM fun t =>
       h.reads[t]?.map fun (B,salt,E) => [B,salt,E]).map List.flatten
   | _, _, _ => none
@@ -189,7 +189,7 @@ def chain {I : Inputs} : (k : Nat) → List (∀ n, Action I n) → Dataflow (Ac
 
 /-- A message of the prover: the honest one. An arbitrary prover replaces it. -/
 def proverTurn (S : Scheme) (events : List Event) (p : Party) (n : Nat) : Action Ask n :=
-  ⟨p,.ask (.plan p),fun plan xs => (honest S plan events (decs (widths S.widths events) xs.tail) {}).map
+  ⟨p,.ask (.plan p),fun plan xs => (honestReply S plan events (decs (widths S.widths events) xs.tail) {}).map
     (encAt (widths S.widths events) xs.tail)⟩
 
 /-- A coin of the verifier: fresh bits, as many as the width of the message it is (the turn reads the
@@ -222,25 +222,25 @@ def acceptsPasses (S : Scheme) : List (List Event) → List (List Nat) → View 
     | _ => false
   | _, _, _ => false
 
-/-- **The honest prover over passes**: as `honest`, with a pass's close (`none`) between the passes'
+/-- **The honest prover over passes**: as `honestReply`, with a pass's close (`none`) between the passes'
     events; after a close it keeps its blocks and starts the reads anew. -/
-def honestPasses (S : Scheme) (plan : Plan) : List (Option Event) → List (List Nat) → Held → Option (List Nat)
+def honestPassesReply (S : Scheme) (plan : Plan) : List (Option Event) → List (List Nat) → Held → Option (List Nat)
   | some (.write _) :: _, [], h => some [S.commit (plan.data h.writes) (plan.salt h.writes)]
-  | some (.write j) :: es, _ :: [σ] :: ms, h => honestPasses S plan es ms
+  | some (.write j) :: es, _ :: [σ] :: ms, h => honestPassesReply S plan es ms
       {h with blocks := (j,plan.data h.writes,plan.salt h.writes,σ) :: h.blocks, writes := h.writes + 1}
   | some (.rekey j) :: es, [σ] :: ms, h => do
     let (B,salt,_) ← h.blocks.lookup j
-    honestPasses S plan es ms {h with blocks := (j,B,salt,σ) :: h.blocks}
+    honestPassesReply S plan es ms {h with blocks := (j,B,salt,σ) :: h.blocks}
   | some .read :: _, [], h => some [plan.index h.reads.length]
   | some .read :: _, [[j],[s]], h => do
     let (B,_,σ) ← h.blocks.lookup j
     some [S.hash s (S.codec.encode σ B)]
   | some .read :: es, [j] :: _ :: _ :: ms, h => do
     let (B,salt,σ) ← h.blocks.lookup j
-    honestPasses S plan es ms {h with reads := h.reads ++ [(B,salt,S.codec.encode σ B)]}
+    honestPassesReply S plan es ms {h with reads := h.reads ++ [(B,salt,S.codec.encode σ B)]}
   | none :: _, [[coin]], h => ((S.sample coin h.reads.length).mapM fun t =>
       h.reads[t]?.map fun (B,salt,E) => [B,salt,E]).map List.flatten
-  | none :: es, _ :: _ :: ms, h => honestPasses S plan es ms {h with reads := []}
+  | none :: es, _ :: _ :: ms, h => honestPassesReply S plan es ms {h with reads := []}
   | _, _, _ => none
 
 /-- The passes' events in one sequence, a close after each pass. -/
@@ -249,7 +249,7 @@ def closed (passes : List (List Event)) : List (Option Event) := passes.flatMap 
 /-- **The protocol over passes as a graph**: every pass's messages in order, then the verdict. -/
 def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Graph Ask 1 :=
   chain 0 ((passTurns passes).map (fun prover => if prover then
-      (fun n => (⟨p,.ask (.plan p),fun plan xs => (honestPasses S plan (closed passes)
+      (fun n => (⟨p,.ask (.plan p),fun plan xs => (honestPassesReply S plan (closed passes)
         (decs (passWidths S.widths passes) xs.tail) {}).map (encAt (passWidths S.widths passes) xs.tail)⟩ : Action Ask n))
       else coinTurn (passWidths S.widths passes) v) ++
     [fun _ => .test v fun xs => acceptsPasses S passes (decs (passWidths S.widths passes) xs.tail) {}])
