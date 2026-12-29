@@ -18,16 +18,6 @@ namespace FlockArgument.Spot
 open Verity Rounds Rounds.Execution Verity.Flock.Argument Verity.Security Verity.Security.Sampled
 open FlockSoundness.Refine (H512 enc512 leaf512)
 
-/-! ## Flock's knowledge error at `m = 25` -/
-
-/-- Flock's knowledge error at `m = 25` and `2^(13+b)` reruns, for finders below `κ`. -/
-noncomputable def knowledge25 (κ : ℝ) (b : ℕ) : ℝ :=
-  (2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)
-
-theorem knowledge25_nonneg {κ : ℝ} (hκ : 0 ≤ κ) (b : ℕ) : 0 ≤ knowledge25 κ b := by
-  unfold knowledge25
-  positivity
-
 /-! ## A registered table -/
 
 variable {Q Wit : Type} (C : Q → Child) (R : Child)

@@ -42,14 +42,6 @@ def deployed : _root_.Constructions.Registration.Scheme Core.Registration.Entry 
 
 variable {A c cited read}
 
-theorem ran_concat {p : Log} {e : Core.Registration.Entry} {t : State} (h : Ran A c p t)
-    (pass : e.refusal A c t = none) : Ran A c (p ++ [e]) (t.add e) := by
-  unfold Ran at *
-  simp [List.foldlM_append, h, pass, bind, Except.bind, pure, Except.pure]
-
-theorem add_head (t : State) (e : Core.Registration.Entry) : (t.add e).head = e.digest := by
-  cases e <;> simp only [State.add]
-
 /-- **The library's fold is the deployed fold**, and its head the deployed state's. -/
 theorem fold_iff {log : Log} {h : String} {s : State} :
     fold (deployed A c cited read) log = some (h, s) ↔ Ran A c log s ∧ h = s.head := by
@@ -73,9 +65,9 @@ theorem fold_iff {log : Log} {h : String} {s : State} :
       | some r => simp [deployed, pass] at admit
       | none =>
         obtain rfl : t.add e = s := by simpa [deployed, pass] using admit
-        exact ⟨ran_concat ran pass, (add_head t e).symm ▸ digest_eq e⟩
+        exact ⟨ran_snoc.2 ⟨t, ran, pass, rfl⟩, (add_head t e).symm ▸ digest_eq e⟩
     · rintro ⟨ran, rfl⟩
-      obtain ⟨t, ht, pass, rfl⟩ := ran_snoc ran
+      obtain ⟨t, ht, pass, rfl⟩ := ran_snoc.1 ran
       refine ⟨t.head, t, t.add e, ih.2 ⟨ht, rfl⟩, previous_of_pass pass, by simp [deployed, pass], ?_⟩
       exact congrArg (·, t.add e) ((add_head t e).trans (digest_eq e))
 
@@ -84,17 +76,8 @@ at the deployed primitives, accepts it with head `s.head` and state `s`. Error 0
 theorem refines_iff {log : Log} {s : State} :
     accepted A c log = some s ↔
       _root_.Constructions.Registration.folded (deployed A c cited read) log = some (s.head, s) := by
-  rw [folded_iff, fold_iff]
-  constructor
-  · intro ok
-    obtain ⟨ran, full⟩ := ran_of_accepted ok
-    exact ⟨⟨ran, rfl⟩, decide_eq_true full⟩
-  · rintro ⟨⟨ran, -⟩, full⟩
-    have run : Core.Registration.check A c log = (Except.ok s >>= fun s =>
-        if Core.Site.Registration.Complete sha512 A s.site then pure s else .error (s.entries, .site .inventory)) :=
-      congrArg (· >>= _) ran
-    rw [accepted, run]
-    simp [of_decide_eq_true full, bind, Except.bind, pure, Except.pure, Except.toOption]
+  rw [folded_iff, fold_iff, accepted_iff]
+  exact ⟨fun ⟨ran, full⟩ => ⟨⟨ran, rfl⟩, decide_eq_true full⟩, fun ⟨⟨ran, _⟩, full⟩ => ⟨ran, of_decide_eq_true full⟩⟩
 
 /-- A log the library accepts at the deployed primitives is one the deployed check accepts, whatever head it reports. -/
 theorem refines_of {log : Log} {x : String × State}

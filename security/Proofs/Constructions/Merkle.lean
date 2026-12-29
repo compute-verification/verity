@@ -12,11 +12,11 @@ whose left and right turns depend on the index and the leaf count alone. `climb_
 start at one digest, or the nodes' strings (`climbHashed`) hold an explicit SHA-512 collision.
 
 `pathBinds`: a leaf on an accepted path to the root of the tree over `leaves` is the tree's leaf at its index, or one of
-the tree's node strings (`nodeInputs`) and another node-shaped string collide. It reads the tree level by level: the
-root of `n` leaves is the root of the `⌈n/2⌉` nodes that pair them, the last one carried up when `n` is odd
-(`mth_levAt`), and each pairing is among the tree's node strings (`pair_mem`, `levAt_nodeInputs`). Each step of the
-loop is one such level, or, where its node is the level's last and carried, the step of the level above
-(`stepOf_promote`). `nodeInputs` and the two unfoldings it reads (`mth_node`, `nodeInputs_eq`) are PoUS's timed
+the tree's node strings (`nodeInputs`) and another node-shaped string collide: `climb_bind` against the leaf's own path
+(`climb_exists`). That path is built level by level: the root of `n` leaves is the root of the `⌈n/2⌉` nodes that pair
+them, the last one carried up when `n` is odd (`mth_levAt`), and each pairing is among the tree's node strings
+(`pair_mem`). Each step of the loop is one such level, or, where its node is the level's last and carried, the step of the
+level above (`stepOf_promote`). `nodeInputs` and the two unfoldings it reads (`mth_node`, `nodeInputs_eq`) are PoUS's timed
 audit's, the one place the tree's node strings are defined.
 -/
 
@@ -65,34 +65,18 @@ theorem verifyPath_eq (root : ByteArray) (n i : Nat) (leaf : ByteArray) (path : 
   generalize i = fn, n - 1 = sn, leaf = r
   induction path.toList generalizing fn sn r with
   | nil =>
-    simp only [List.forIn_nil, pure_bind, climb]
-    by_cases h0 : sn = 0
-    · subst h0; rfl
-    · show (sn == 0 && r == root) = ((if sn = 0 then some r else none) == some root)
-      simp [h0]
+    show (sn == 0 && r == root) = ((if sn = 0 then some r else none) == some root)
+    by_cases h0 : sn = 0 <;> simp [h0]
   | cons q ps ih =>
     simp only [List.forIn_cons, climb, bind_assoc]
     by_cases hq : q.size ≠ DIGEST ∨ sn = 0
-    · have : (q.size != DIGEST || sn == 0) = true := by
-        rcases hq with hq | hq <;> simp [hq]
-      simp only [this, ↓reduceIte, pure_bind, hq]
+    · simp only [hq, ↓reduceIte, show (q.size != DIGEST || sn == 0) = true by simpa using hq, pure_bind]
       rfl
-    · have : (q.size != DIGEST || sn == 0) = false := by
-        simp only [not_or, not_not] at hq; simp [hq.1, hq.2]
-      simp only [this, Bool.false_eq_true, ↓reduceIte, hq]
+    · simp only [hq, ↓reduceIte, show (q.size != DIGEST || sn == 0) = false by simpa using hq, Bool.false_eq_true]
       rw [← ih]
-      unfold stepOf
-      by_cases h1 : fn % 2 = 1 ∨ fn = sn
-      · have : (fn % 2 == 1 || fn == sn) = true := by rcases h1 with h1 | h1 <;> simp [h1]
-        simp only [this, eq_true h1, ↓reduceIte]
-        by_cases h2 : fn % 2 = 0
-        · have h2' : (fn % 2 == 0) = true := by simp [h2]
-          simp only [h2', eq_true h2, ↓reduceIte, pure_bind, node]
-        · have h2' : (fn % 2 == 0) = false := by simp [h2]
-          simp only [h2', eq_false h2, Bool.false_eq_true, ↓reduceIte, pure_bind, node]
-      · have : (fn % 2 == 1 || fn == sn) = false := by
-          simp only [not_or] at h1; simp [h1.1, h1.2]
-        simp only [this, Bool.false_eq_true, ↓reduceIte, pure_bind, h1, node]
+      simp only [stepOf, node, show (fn % 2 == 1 || fn == sn) = decide (fn % 2 = 1 ∨ fn = sn) by simp; rfl,
+        show (fn % 2 == 0) = decide (fn % 2 = 0) from rfl, decide_eq_true_eq]
+      split_ifs <;> simp only [pure_bind]
 
 theorem stepOf_fst (fn sn : Nat) (r q r' q' : ByteArray) :
     (stepOf fn sn r q).1 = (stepOf fn sn r' q').1 ∧ (stepOf fn sn r q).2.1 = (stepOf fn sn r' q').2.1 := by
@@ -168,24 +152,16 @@ theorem split_facts {n : Nat} (h3 : 3 ≤ n) :
     2 ≤ PousVerifier.Merkle.split n ∧ PousVerifier.Merkle.split n % 2 = 0 ∧ PousVerifier.Merkle.split n < n ∧
       n ≤ 2 * PousVerifier.Merkle.split n ∧
       PousVerifier.Merkle.split ((n + 1) / 2) = PousVerifier.Merkle.split n / 2 := by
-  have hne : n - 1 ≠ 0 := by omega
-  obtain ⟨hlo, hhi⟩ := (Nat.log2_eq_iff hne).1 rfl
-  generalize ht : Nat.log2 (n - 1) = t at hlo hhi
-  have ht1 : 1 ≤ t := by
-    rcases Nat.eq_zero_or_pos t with h | h
-    · rw [h] at hhi; omega
-    · exact h
-  obtain ⟨u, rfl⟩ : ∃ u, t = u + 1 := ⟨t - 1, by omega⟩
-  have hp : 2 ^ (u + 1) = 2 * 2 ^ u := by rw [Nat.pow_succ, Nat.mul_comm]
-  have hp2 : 2 ^ (u + 1 + 1) = 2 * 2 ^ (u + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
-  have hu : 1 ≤ 2 ^ u := Nat.one_le_two_pow
-  have hs : PousVerifier.Merkle.split n = 2 ^ (u + 1) := by unfold PousVerifier.Merkle.split; rw [ht]
-  have hm : PousVerifier.Merkle.split ((n + 1) / 2) = 2 ^ u := by
+  have half : PousVerifier.Merkle.split n = 2 * PousVerifier.Merkle.split ((n + 1) / 2) := by
     unfold PousVerifier.Merkle.split
-    have : Nat.log2 ((n + 1) / 2 - 1) = u :=
-      (Nat.log2_eq_iff (by omega)).2 ⟨by omega, by rw [Nat.pow_succ]; omega⟩
-    rw [this]
-  refine ⟨by omega, by rw [hs, hp]; omega, by omega, by omega, by rw [hm, hs, hp]; omega⟩
+    rw [Nat.log2_def (n - 1), ite_eq_left (by omega), Nat.pow_succ', show (n + 1) / 2 - 1 = (n - 1) / 2 by omega]
+  have top : n - 1 < 2 * PousVerifier.Merkle.split n := by
+    unfold PousVerifier.Merkle.split
+    rw [← Nat.pow_succ']
+    exact Nat.lt_log2_self
+  have := split_pos ((n + 1) / 2)
+  have := split_lt (n := n) (by omega)
+  omega
 
 /-! ## Two trees read alike -/
 
@@ -210,44 +186,46 @@ theorem mth_congr : ∀ (m : Nat) (A B : Array ByteArray) (a b : Nat), 1 ≤ m �
 
 /-! ## A level -/
 
-/-- The level above `n ≥ 3` leaves is the two halves' levels side by side: at the split's half, each part has its half's
-root and node strings. -/
-theorem levAt_halves (L : Array ByteArray) (lo : Nat) {n k : Nat} (hk2 : 2 ≤ k) (hke : k % 2 = 0) (hkn : k < n) :
-    (mth (levAt L lo n) 0 (k / 2) = mth (levAt L lo k) 0 (k / 2) ∧
-      nodeInputs (levAt L lo n) 0 (k / 2) = nodeInputs (levAt L lo k) 0 (k / 2)) ∧
-    mth (levAt L lo n) (k / 2) ((n - k + 1) / 2) = mth (levAt L (lo + k) (n - k)) 0 ((n - k + 1) / 2) ∧
-      nodeInputs (levAt L lo n) (k / 2) ((n - k + 1) / 2) = nodeInputs (levAt L (lo + k) (n - k)) 0 ((n - k + 1) / 2) := by
-  refine ⟨mth_congr (k / 2) (levAt L lo n) (levAt L lo k) 0 0 (by omega) fun j hj => ?_,
-    mth_congr ((n - k + 1) / 2) (levAt L lo n) (levAt L (lo + k) (n - k)) (k / 2) 0 (by omega) fun j hj => ?_⟩
-  · rw [Nat.zero_add, at_levAt (by omega), at_levAt (by omega), ite_eq_left (by omega), ite_eq_left (by omega)]
-  · rw [Nat.zero_add, at_levAt (by omega), at_levAt (by omega), show lo + 2 * (k / 2 + j) = lo + k + 2 * j by omega]
-    by_cases hc : 2 * j + 1 < n - k
-    · rw [ite_eq_left (by omega), ite_eq_left hc]
-    · rw [ite_eq_right (by omega), ite_eq_right hc]
-
-/-- **The root of `n` leaves is the root of the level above them.** -/
+/-- **The root of `n` leaves is the root of the level above them**, whose node strings are among the tree's. -/
 theorem mth_levAt : ∀ (n : Nat) (L : Array ByteArray) (lo : Nat), 1 ≤ n →
-    mth L lo n = mth (levAt L lo n) 0 ((n + 1) / 2) := by
+    mth L lo n = mth (levAt L lo n) 0 ((n + 1) / 2) ∧
+      ∀ x ∈ nodeInputs (levAt L lo n) 0 ((n + 1) / 2), x ∈ nodeInputs L lo n := by
   intro n
   induction n using Nat.strong_induction_on with
   | _ n ih =>
   intro L lo hn
-  by_cases h1 : n = 1
-  · subst h1
-    rw [mth_one, mth_one, show (0 : Nat) = 0 + 0 from rfl, at_levAt (by omega)]
-    simp
-  by_cases h2 : n = 2
-  · subst h2
-    rw [mth_node L lo 2 le_rfl, split_two, mth_one, mth_one, show (2 + 1) / 2 = 1 from rfl, mth_one,
-      at_levAt (by omega)]
-    simp [node]
+  by_cases hs : n ≤ 2
+  · refine ⟨?_, fun x hx => ?_⟩
+    · obtain rfl | rfl : n = 1 ∨ n = 2 := by omega
+      · rw [mth_one, mth_one, show (0 : Nat) = 0 + 0 from rfl, at_levAt (by omega)]
+        simp
+      · rw [mth_node L lo 2 le_rfl, split_two, mth_one, mth_one, show (2 + 1) / 2 = 1 from rfl, mth_one,
+          at_levAt (by omega)]
+        simp [node]
+    · rw [nodeInputs] at hx
+      simp only [show (n + 1) / 2 ≤ 1 by omega, ↓reduceDIte] at hx
+      cases hx
   obtain ⟨hk2, hke, hkn, hk2n, hks⟩ := split_facts (n := n) (by omega)
-  set k := PousVerifier.Merkle.split n
   have hm2 : 2 ≤ (n + 1) / 2 := by omega
-  rw [mth_node L lo n (by omega), mth_node (levAt L lo n) 0 ((n + 1) / 2) hm2, hks,
-    ih k hkn L lo (by omega), ih (n - k) (by omega) L (lo + k) (by omega)]
-  obtain ⟨⟨hl, -⟩, hr, -⟩ := levAt_halves L lo hk2 hke hkn
-  rw [show (k + 1) / 2 = k / 2 by omega, show (n + 1) / 2 - k / 2 = (n - k + 1) / 2 by omega, Nat.zero_add, hl, hr]
+  rw [mth_node L lo n (by omega), nodeInputs_eq L lo n (by omega), mth_node (levAt L lo n) 0 _ hm2,
+    nodeInputs_eq _ 0 _ hm2, hks]
+  set k := PousVerifier.Merkle.split n
+  -- the two halves of the level are the levels of the two halves
+  have cl := mth_congr (k / 2) (levAt L lo n) (levAt L lo k) 0 0 (by omega) fun j hj => by
+    rw [Nat.zero_add, at_levAt (by omega), at_levAt (by omega), ite_eq_left (by omega), ite_eq_left (by omega)]
+  have cr := mth_congr ((n - k + 1) / 2) (levAt L lo n) (levAt L (lo + k) (n - k)) (k / 2) 0 (by omega) fun j hj => by
+    rw [Nat.zero_add, at_levAt (by omega), at_levAt (by omega), show lo + 2 * (k / 2 + j) = lo + k + 2 * j by omega]
+    by_cases hc : 2 * j + 1 < n - k
+    · rw [ite_eq_left (by omega), ite_eq_left hc]
+    · rw [ite_eq_right (by omega), ite_eq_right hc]
+  obtain ⟨l, hl⟩ := ih k hkn L lo (by omega)
+  obtain ⟨r, hr⟩ := ih (n - k) (by omega) L (lo + k) (by omega)
+  rw [show (k + 1) / 2 = k / 2 by omega] at l hl
+  rw [show (n + 1) / 2 - k / 2 = (n - k + 1) / 2 by omega, Nat.zero_add, cl.1, cl.2, cr.1, cr.2, ← l, ← r]
+  refine ⟨rfl, fun x hx => ?_⟩
+  rcases List.mem_cons.1 hx with rfl | hx
+  · exact List.mem_cons_self
+  · exact List.mem_cons_of_mem _ (List.mem_append.2 ((List.mem_append.1 hx).imp (hl x) (hr x)))
 
 /-- **Each pairing of a level is one of the tree's node strings.** -/
 theorem pair_mem : ∀ (n : Nat) (L : Array ByteArray) (lo j : Nat), 2 * j + 1 < n →
@@ -269,34 +247,6 @@ theorem pair_mem : ∀ (n : Nat) (L : Array ByteArray) (lo j : Nat), 2 * j + 1 <
   · right
     have := ih (n - PousVerifier.Merkle.split n) (by omega) L (lo + PousVerifier.Merkle.split n) (j - PousVerifier.Merkle.split n / 2) (by omega)
     rwa [show lo + PousVerifier.Merkle.split n + 2 * (j - PousVerifier.Merkle.split n / 2) = lo + 2 * j by omega] at this
-
-/-- **The level's node strings are the tree's.** -/
-theorem levAt_nodeInputs : ∀ (n : Nat) (L : Array ByteArray) (lo : Nat), 1 ≤ n →
-    ∀ x ∈ nodeInputs (levAt L lo n) 0 ((n + 1) / 2), x ∈ nodeInputs L lo n := by
-  intro n
-  induction n using Nat.strong_induction_on with
-  | _ n ih =>
-  intro L lo hn x hx
-  by_cases hs : n ≤ 2
-  · rw [nodeInputs] at hx
-    simp only [show (n + 1) / 2 ≤ 1 by omega, ↓reduceDIte] at hx
-    cases hx
-  obtain ⟨hk2, hke, hkn, hk2n, hks⟩ := split_facts (n := n) (by omega)
-  set k := PousVerifier.Merkle.split n with hk
-  have hm2 : 2 ≤ (n + 1) / 2 := by omega
-  obtain ⟨cl, cr⟩ := levAt_halves L lo hk2 hke hkn
-  rw [nodeInputs_eq _ 0 _ hm2, hks, show (n + 1) / 2 - k / 2 = (n - k + 1) / 2 by omega, Nat.zero_add, cl.1, cl.2,
-    cr.1, cr.2] at hx
-  have ihk : ∀ x ∈ nodeInputs (levAt L lo k) 0 (k / 2), x ∈ nodeInputs L lo k := by
-    have := ih k hkn L lo (by omega); rwa [show (k + 1) / 2 = k / 2 by omega] at this
-  rw [nodeInputs_eq L lo n (by omega), ← hk, mth_levAt k L lo (by omega), mth_levAt (n - k) L (lo + k) (by omega),
-    show (k + 1) / 2 = k / 2 by omega]
-  rcases List.mem_cons.1 hx with rfl | hx
-  · exact List.mem_cons_self
-  refine List.mem_cons_of_mem _ (List.mem_append.2 ?_)
-  rcases List.mem_append.1 hx with hx | hx
-  · exact .inl (ihk x hx)
-  · exact .inr (ih (n - k) (by omega) L (lo + k) (by omega) x hx)
 
 /-! ## The loop's steps -/
 
@@ -328,92 +278,67 @@ theorem stepOf_promote {fn : Nat} (r q : ByteArray) (he : fn % 2 = 0) (h2 : 2 �
     simp only [strip]
     rw [ite_eq_right (by simp [show (f + 1) / 2 % 2 ≠ 0 by rw [← hf]; exact h'])]
 
-theorem levAt_size {cur : Array ByteArray} {sn : Nat} (hc : ∀ j ≤ sn, (at_ cur j).size = 64) :
-    ∀ j ≤ sn / 2, (at_ (levAt cur 0 (sn + 1)) j).size = 64 := by
-  intro j hj
-  rw [at_levAt (by omega)]
-  split
-  · exact Properties.Certifier.Bytes.hash_size _
-  · exact hc _ (by omega)
+/-- **Every leaf has a path**: from leaf `fn` of `cur` some path climbs to the root, and hashes the tree's node strings alone. -/
+theorem climb_exists : ∀ (sn : Nat) (cur : Array ByteArray) (fn : Nat), (∀ j ≤ sn, (at_ cur j).size = 64) → fn ≤ sn →
+    ∃ ps, climb fn sn (at_ cur fn) ps = some (mth cur 0 (sn + 1)) ∧
+      ∀ y, climbHashed fn sn (at_ cur fn) ps y → y ∈ nodeInputs cur 0 (sn + 1) := by
+  intro sn
+  induction sn using Nat.strong_induction_on with
+  | _ sn ih =>
+  intro cur fn hc hf
+  by_cases h0 : sn = 0
+  · subst h0
+    obtain rfl : fn = 0 := by omega
+    exact ⟨[], by simp [climb, mth_one], fun _ h => h.elim⟩
+  obtain ⟨hm, hsub⟩ := mth_levAt (sn + 1) cur 0 (by omega)
+  rw [show (sn + 1 + 1) / 2 = sn / 2 + 1 by omega] at hm hsub
+  have hc' : ∀ j ≤ sn / 2, (at_ (levAt cur 0 (sn + 1)) j).size = 64 := fun j hj => by
+    rw [at_levAt (by omega)]
+    split
+    · exact hash_size _
+    · exact hc _ (by omega)
+  obtain ⟨ps, h, hh⟩ := ih (sn / 2) (by omega) (levAt cur 0 (sn + 1)) (fn / 2) hc' (by omega)
+  rw [at_levAt (by omega), Nat.zero_add] at h hh
+  rw [hm]
+  by_cases hC : fn = sn ∧ fn % 2 = 0
+  · -- the level's last node, carried up: its first step is the one it takes above
+    obtain ⟨rfl, he⟩ := hC
+    rw [ite_eq_right (by omega), show 2 * (fn / 2) = fn by omega] at h hh
+    cases ps with
+    | nil => rw [climb, ite_eq_right (by omega)] at h; cases h
+    | cons q ps =>
+      simp only [climb, climbHashed, ← stepOf_promote _ q he (by omega), show fn / 2 ≠ 0 by omega, or_false] at h hh
+      exact ⟨q :: ps, by simpa only [climb, h0, or_false] using h, fun y hy => hsub y (hh y hy)⟩
+  · rw [ite_eq_left (by omega), node] at h hh
+    -- the sibling, and the pair's string
+    obtain ⟨q, hq, hs⟩ : ∃ q : ByteArray, q.size = 64 ∧ stepOf fn sn (at_ cur fn) q =
+        (fn / 2, sn / 2, ByteArray.mk #[1] ++ at_ cur (2 * (fn / 2)) ++ at_ cur (2 * (fn / 2) + 1)) := by
+      unfold stepOf
+      by_cases ho : fn % 2 = 1
+      · exact ⟨_, hc (2 * (fn / 2)) (by omega), by
+          rw [ite_eq_left (Or.inl ho), ite_eq_right (by omega), show 2 * (fn / 2) + 1 = fn by omega]⟩
+      · exact ⟨_, hc (2 * (fn / 2) + 1) (by omega), by
+          rw [ite_eq_right (by omega), show 2 * (fn / 2) = fn by omega]⟩
+    refine ⟨q :: ps, by simpa only [climb, hs, h0, hq, DIGEST, ne_eq, not_true_eq_false, or_false, ↓reduceIte] using h, ?_⟩
+    simp only [climbHashed, hs]
+    rintro y (rfl | hy)
+    · simpa using pair_mem (sn + 1) cur 0 (fn / 2) (by omega)
+    · exact hsub y (hh y hy)
 
-/-- **The loop binds its leaf, level by level.** -/
-theorem climb_binds : ∀ (ps : List ByteArray) (cur : Array ByteArray) (fn sn : Nat) (r : ByteArray),
-    (∀ j ≤ sn, (at_ cur j).size = 64) → r.size = 64 → fn ≤ sn → climb fn sn r ps = some (mth cur 0 (sn + 1)) →
-      r = at_ cur fn ∨ Collides (· ∈ nodeInputs cur 0 (sn + 1)) NodeShaped := by
-  intro ps
-  induction ps with
-  | nil =>
-    intro cur fn sn r _ _ hf h
-    unfold climb at h
-    split at h
-    · rename_i h0
-      subst h0
-      obtain rfl : fn = 0 := by omega
-      left
-      rw [mth_one] at h
-      exact Option.some.inj h
-    · cases h
-  | cons q ps ih =>
-    suffices H : ∀ sn (cur : Array ByteArray) fn (r : ByteArray), (∀ j ≤ sn, (at_ cur j).size = 64) → r.size = 64 →
-        fn ≤ sn → sn ≠ 0 → q.size = 64 →
-        climb (stepOf fn sn r q).1 (stepOf fn sn r q).2.1 (Flock.Sha512.hash (stepOf fn sn r q).2.2) ps =
-          some (mth cur 0 (sn + 1)) →
-        r = at_ cur fn ∨ Collides (· ∈ nodeInputs cur 0 (sn + 1)) NodeShaped by
-      intro cur fn sn r hc hr hf h
-      unfold climb at h
-      split at h
-      · cases h
-      rename_i hq
-      simp only [not_or, not_not] at hq
-      exact H sn cur fn r hc hr hf hq.2 (by simpa [DIGEST] using hq.1) h
-    intro sn
-    induction sn using Nat.strong_induction_on with
-    | _ sn ihs =>
-    intro cur fn r hc hr hf hsn hq h
-    have hm : mth cur 0 (sn + 1) = mth (levAt cur 0 (sn + 1)) 0 (sn / 2 + 1) := by
-      rw [mth_levAt (sn + 1) cur 0 (by omega), show (sn + 1 + 1) / 2 = sn / 2 + 1 by omega]
-    have hc' := levAt_size hc
-    have hsub : ∀ x ∈ nodeInputs (levAt cur 0 (sn + 1)) 0 (sn / 2 + 1), x ∈ nodeInputs cur 0 (sn + 1) := by
-      have := levAt_nodeInputs (sn + 1) cur 0 (by omega)
-      rwa [show (sn + 1 + 1) / 2 = sn / 2 + 1 by omega] at this
-    by_cases hC : fn = sn ∧ fn % 2 = 0
-    · obtain ⟨rfl, he⟩ := hC
-      rw [stepOf_promote r q he (by omega), hm] at h
-      rcases ihs (fn / 2) (by omega) (levAt cur 0 (fn + 1)) (fn / 2) r hc' hr le_rfl (by omega) hq h with e | b
-      · left
-        rw [e, at_levAt (by omega), ite_eq_right (by omega), show 0 + 2 * (fn / 2) = fn by omega]
-      · exact .inr (b.mono hsub fun _ h => h)
-    · have hstep : stepOf fn sn r q = (fn / 2, sn / 2,
-          if fn % 2 = 1 then ByteArray.mk #[1] ++ q ++ r else ByteArray.mk #[1] ++ r ++ q) := by
-        unfold stepOf
-        by_cases ho : fn % 2 = 1
-        · rw [ite_eq_left (Or.inl ho), ite_eq_right (by omega), ite_eq_left ho]
-        · rw [ite_eq_right (by omega), ite_eq_right ho]
-      rw [hstep, hm] at h
-      dsimp only at h
-      rcases ih (levAt cur 0 (sn + 1)) (fn / 2) (sn / 2) _ hc' (Properties.Certifier.Bytes.hash_size _) (by omega) h
-        with e | b
-      · have hpair : 2 * (fn / 2) + 1 < sn + 1 := by omega
-        rw [at_levAt (by omega), ite_eq_left hpair] at e
-        unfold node at e
-        have hA := hc (2 * (fn / 2)) (by omega)
-        have hy : NodeShaped (if fn % 2 = 1 then ByteArray.mk #[1] ++ q ++ r else ByteArray.mk #[1] ++ r ++ q) := by
-          split
-          · exact ⟨q, r, hq, hr, rfl⟩
-          · exact ⟨r, q, hr, hq, rfl⟩
-        rcases eq_or_collides (X := (· ∈ nodeInputs cur 0 (sn + 1))) (Y := NodeShaped)
-            (pair_mem (sn + 1) cur 0 (fn / 2) hpair) hy e.symm with e' | b
-        · left
-          by_cases ho : fn % 2 = 1
-          · rw [ite_eq_left ho] at e'
-            have := (append_inj e' (by simp [ByteArray.size_append, hA, hq])).2
-            rw [← this, show 0 + 2 * (fn / 2) + 1 = fn by omega]
-          · rw [ite_eq_right ho] at e'
-            have h1 := (append_inj e' (by simp [ByteArray.size_append, hA, hr])).1
-            have := (append_inj h1 rfl).2
-            rw [← this, show 0 + 2 * (fn / 2) = fn by omega]
-        · exact .inr b
-      · exact .inr (b.mono hsub fun _ h => h)
+/-- The strings an accepted path hashes are a node's. -/
+theorem climbHashed_shaped {R : ByteArray} : ∀ (ps : List ByteArray) (fn sn : Nat) (r : ByteArray), r.size = 64 →
+    climb fn sn r ps = some R → ∀ y, climbHashed fn sn r ps y → NodeShaped y
+  | [], _, _, _, _, _, _, h => h.elim
+  | q :: ps, fn, sn, r, hr, hc, y, h => by
+    unfold climb at hc
+    split at hc; · cases hc
+    rename_i hq
+    have hq : q.size = 64 := by simp only [not_or, not_not] at hq; exact hq.1
+    rcases h with rfl | h
+    · unfold stepOf
+      split
+      exacts [⟨q, r, hq, hr, rfl⟩, ⟨r, q, hr, hq, rfl⟩]
+    · exact climbHashed_shaped ps _ _ _ (hash_size _) hc y h
 
 /-- **A Merkle path binds its leaf**: a 64-byte leaf on a path `verifyPath` accepts to the root of RFC 6962's tree
 over 64-byte `leaves` is the tree's leaf at its index, or one of the tree's node strings (`nodeInputs`) and another
@@ -431,10 +356,11 @@ theorem pathBinds (leaves : Array ByteArray) (i : Nat) (leaf : ByteArray) (path 
   have hsz : ∀ j ≤ leaves.size - 1, (at_ leaves j).size = 64 := fun j hj => by
     simp only [at_, Array.getElem?_eq_getElem (show j < leaves.size by omega), Option.getD_some]
     exact hw j (by omega)
-  rcases climb_binds _ leaves i (leaves.size - 1) leaf hsz hl (by omega) hc' with e | b
-  · left
-    rw [e, at_, Array.getElem?_eq_getElem hi, Option.getD_some, getElem!_pos leaves i hi]
-  · rw [hn] at b
-    exact .inr b
+  have at_i : at_ leaves i = leaves[i]! := by rw [at_, Array.getElem?_eq_getElem hi, Option.getD_some, getElem!_pos leaves i hi]
+  obtain ⟨ps, h, hh⟩ := climb_exists _ leaves i hsz (by omega)
+  rw [hn] at hh
+  rw [← at_i]
+  exact (climb_bind _ _ _ _ _ _ (hsz i (by omega)) hl h hc').imp Eq.symm fun b =>
+    b.mono hh (climbHashed_shaped _ _ _ _ hl hc')
 
 end Verity.Constructions.Merkle

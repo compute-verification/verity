@@ -275,13 +275,8 @@ theorem printed_entry : ∀ e : Entry, Printed e.toJson
 
 /-- Two entries of one kind with equivalent values are one. -/
 theorem inj_entry (e e' : Entry) (kind : e.format = e'.format) (h : JsonEquiv e.toJson e'.toJson) : e = e' := by
-  have si : Core.Site.SITE ≠ Core.Registration.INFORMATION := by decide
-  have sd : Core.Site.SITE ≠ Core.Registration.DECLARATION := by decide
-  have di : Core.Registration.DECLARATION ≠ Core.Registration.INFORMATION := by decide
   rcases e with ⟨p, s⟩ | ⟨p, is⟩ | ⟨p, d⟩ <;> rcases e' with ⟨p', s'⟩ | ⟨p', is'⟩ | ⟨p', d'⟩ <;>
-    first
-    | exact (si kind).elim | exact (si kind.symm).elim | exact (sd kind).elim | exact (sd kind.symm).elim
-    | exact (di kind).elim | exact (di kind.symm).elim | skip
+    first | (simp only [Entry.format] at kind; exact absurd kind (by decide)) | skip
   · have := inj_str _ _ (field h (by keys) (by keys) "previous" rfl rfl)
     fields h s s' ["links" ↦ inj_arr inj_link, "locs" ↦ inj_arr inj_loc, "sheets" ↦ inj_arr inj_sheet]
   · have f := @field _ _ h (by keys) (by keys)
@@ -314,21 +309,12 @@ theorem format_mem (e : Entry) : e.format ∈ tags := by rcases e with ⟨_, _�
 theorem encodes : Encodes := by
   refine ⟨fun e e' h => ?_, fun c e h => ?_⟩
   · obtain ⟨kind, text⟩ := tag_inj (format_mem e) (format_mem e') h
-    obtain ⟨se, oe⟩ := printed_entry e
-    obtain ⟨se', oe'⟩ := printed_entry e'
-    cases he : Flock.canon e.toJson with
-    | error => rw [he] at oe; cases oe
-    | ok t =>
-      cases he' : Flock.canon e'.toJson with
-      | error => rw [he'] at oe'; cases oe'
-      | ok t' =>
-        obtain rfl : t = t' := String.toByteArray_inj.1 (by simpa [he, he', Except.toOption] using text)
-        exact inj_entry e e' kind (Properties.Challenger.CanonLine.canon_inj se se' he he')
+    obtain ⟨t, he⟩ := (printed_entry e).text
+    obtain ⟨t', he'⟩ := (printed_entry e').text
+    obtain rfl : t = t' := String.toByteArray_inj.1 (by simpa [he, he', Except.toOption] using text)
+    exact inj_entry e e' kind (Properties.Challenger.CanonLine.canon_inj (printed_entry e).1 (printed_entry e').1 he he')
   · have := (tag_inj (by simp [tags]) (format_mem e) h).1
-    rcases e with ⟨_, _⟩ | _ | _
-    · exact absurd this (show Core.Site.GENESIS ≠ Core.Site.SITE by decide)
-    · exact absurd this (show Core.Site.GENESIS ≠ Core.Registration.INFORMATION by decide)
-    · exact absurd this (show Core.Site.GENESIS ≠ Core.Registration.DECLARATION by decide)
+    rcases e with ⟨_, _⟩ | _ | _ <;> simp only [Entry.format] at this <;> exact absurd this (by decide)
 
 /-- **`HeadBinds`, proved**: a head names one accepted log, or two of its entries collide under SHA-512. -/
 theorem head_binds : HeadBinds := headBinds encodes

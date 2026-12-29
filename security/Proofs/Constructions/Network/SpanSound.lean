@@ -63,20 +63,14 @@ theorem strand_complete {k : Bool} {D : Attester (strand p W k)} {Q : ByteArray 
   subst hl
   obtain ⟨y, hy, h1, h2, h3, h4, -⟩ := D.signed cf honest auth own short here there
   intro i hi
-  have hlen : w * p.schedule.window + i < D.seen.length := by
-    rw [honest.length]
-    calc w * p.schedule.window + i < (w + 1) * p.schedule.window := by rw [Nat.add_mul]; omega
-      _ ≤ W * p.schedule.window := Nat.mul_le_mul_right _ hw
-  refine ⟨hlen, fun κ => ?_⟩
+  have hlen : w * p.schedule.window + i < D.seen.length := honest.length ▸ Nat.mul_comm w _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hw hi
+  refine ⟨hlen, fun κ => honest.complete_at hy h1 ?_ hw (h4.trans (by rw [hw'])) (complete y hy) hi hlen⟩
   induction κ using Fin.addCases with
   | right κ => exact κ.elim0
   | left ℓ =>
-    have hb : (y.direction, y.link) = boundary (strand p W k) (Fin.castAdd _ ℓ) := by
-      obtain ⟨j, hj⟩ := ℓ
-      obtain rfl : j = 0 := by simpa [strand] using hj
-      rw [boundary, Fin.addCases_left, h2, h3, hd, ← name]; rfl
-    exact (honest.truthful y hy h1 _ hb w hw (h4.trans (by rw [hw']))).1 (complete y hy) i hi _
-      (List.getElem?_eq_getElem hlen)
+    obtain ⟨j, hj⟩ := ℓ
+    obtain rfl : j = 0 := by simpa [strand] using hj
+    rw [boundary, Fin.addCases_left, h2, h3, hd, ← name]; rfl
 
 /-- **The span check is sound**: an accepted span's phases, its tail's included, were recorded complete on both strands, at an
 honest attester with unforged signatures; error 0, or a named collision. -/
@@ -163,9 +157,7 @@ theorem complete_weaker :
     Complete Runs.noCellAttester.seen 0 0 ∧ ¬ RowsRelation (Runs.params .empty) Runs.noCellAttester ∧
       ¬ Relation (wire (Runs.params .empty)) ⟨#[]⟩ Runs.noCellAttester.seen := by
   have inside : ∀ {q : Params} {w last i : ℕ}, last < q.windows → w ≤ last → i < q.grid.buckets →
-      w * q.grid.buckets + i < buckets q := fun {q w last i} h1 h2 hi => by
-    calc w * q.grid.buckets + i < (w + 1) * q.grid.buckets := by rw [Nat.add_mul]; omega
-      _ ≤ q.windows * q.grid.buckets := Nat.mul_le_mul_right _ (by omega)
+      w * q.grid.buckets + i < buckets q := fun h1 h2 hi => Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt (h2.trans_lt h1) hi
   refine ⟨fun hl h w _ hw i hi => ?_, fun hl h w _ hw i hi => ?_, fun w _ hw i hi => ?_, noCell_unscheduled, fun h => ?_⟩
   · obtain ⟨h1, -, h2⟩ := h _ (inside hl hw hi)
     exact ⟨h1, h2⟩
@@ -229,40 +221,68 @@ theorem headDigest_size {l : String} {d : Direction} {w : ℕ} {sd wiring dom ro
   · obtain ⟨_, h, -⟩ := CheckProofs.bind_ok h
     cases h
 
+namespace Runs
+
+/-- A mark over `m` in execution phase 0, signed `σ` by the key of identifier `I`. -/
+def markOf (I m σ : ByteArray) : NetworkVerifier.Span.Mark :=
+  ⟨⟨I, "warden-marks", .egress, 0, NetworkVerifier.Span.markDigest dig m, σ⟩, .empty, dig, m⟩
+
+theorem markOf_sized {I m σ : ByteArray} (h : m.size = 64) : (markOf I m σ).salt.size = 64 ∧ (markOf I m σ).mark.size = 64 ∧
+    (markOf I m σ).certificate.link.toUTF8.size < 2 ^ 16 :=
+  ⟨rfl, h, (by decide +kernel : "warden-marks".toUTF8.size < 2 ^ 16)⟩
+
+variable {K : Lms.PrivateKey} {I seed : ByteArray}
+
+theorem mark_exists (hK : Lms.key Lms.deployed I seed = .ok K) (m : ByteArray) {q : ℕ} (hq : q < 2 ^ 20) :
+    ∃ σ, MarkHeld (spanParams K.publicKey) (markOf K.I m σ) :=
+  let ⟨σ, hσ⟩ := authentic_exists (p := params K.publicKey) hK hq rfl rfl rfl (w := 0) (by decide) .egress
+    "warden-marks" (show (NetworkVerifier.Span.markDigest dig m).size = 64 from Bytes.hash_size _)
+  ⟨σ, rfl, rfl, rfl, hσ⟩
+
+/-- **A span of two execution phases is accepted**: any two marks in phase 0, and in each phase any certificates of the
+link's two records. -/
+theorem span_accepted (hK : Lms.key Lms.deployed I seed = .ok K) {m m' σ σ' : ByteArray}
+    (start : MarkHeld (spanParams K.publicKey) (markOf K.I m σ)) (stop : MarkHeld (spanParams K.publicKey) (markOf K.I m' σ'))
+    {a b : Fin 2 → Certificate} (ha : ∀ w : Fin 2, CertAt (spanParams K.publicKey) "warden" w (a w))
+    (hb : ∀ w : Fin 2, CertAt (spanParams K.publicKey) "warden-fails" w (b w)) :
+    ∃ (x : Fin 2 → Phase) (prof : NetworkVerifier.Span.Profile), (∀ w, (x w).certificates = #[a w, b w]) ∧
+      spanCheck (spanParams K.publicKey) ⟨markOf K.I m σ, markOf K.I m' σ', .empty⟩ #[x 0, x 1] =
+        .accept (countOf (spanParams K.publicKey) ⟨markOf K.I m σ, markOf K.I m' σ', .empty⟩) prof := by
+  have phase : ∀ w : Fin 2, ∃ x : Phase, x.certificates = #[a w, b w] ∧ x.phase = w ∧ PhaseHeld (spanParams K.publicKey) w x := by
+    intro w
+    obtain ⟨dom, dg, h1, h2⟩ := rows_form w w.2
+    obtain ⟨sig, h3⟩ := authentic_exists (p := params K.publicKey) (q := 5 + w) hK (by omega) rfl rfl rfl (w := w) (by omega)
+      .egress "warden" (headDigest_size h2)
+    exact ⟨⟨w, #[a w, b w],
+      { format := NetworkVerifier.Period.rowsFormat, value := s!"{"warden"}/{Direction.egress.value}/{w.1}", link := "warden",
+        direction := Direction.egress.value, window := w, parameters := Flock.hexOf dig, cellBytes := 10, rows := 2,
+        words := 5, wordBits := NetworkVerifier.Period.outBits, rowSchema := NetworkVerifier.Period.rowSchema,
+        domain := Flock.hexOf dom, wiring := dig, root := dig,
+        layout := { buckets := 2, slots := 1, connectionSlots := 1, firstBucket := w * 2 }, key := K.I, digest := dg,
+        signature := sig }⟩, rfl, rfl, ⟨_, _, rfl, ha w, hb w⟩, by simp only [spanParams], ⟨rfl, rfl, rfl, rfl, rfl⟩,
+      ⟨rfl, rfl, (by decide : (5 : ℕ) = sched.allocation * 10 / 2), rfl, rfl, rfl, rfl, rfl, rfl⟩, dom, h1, rfl, h2, h3⟩
+  choose x certs at_ held using phase
+  obtain ⟨prof, h⟩ := span_accepts_iff.mpr ⟨(⟨start, stop, Nat.le_refl 0, (by decide : (2 : ℕ) = 0 + tail sched - 0 + 1), fun i hi => by
+    have : i = 0 ∨ i = 1 := by simp at hi; omega
+    rcases this with rfl | rfl
+    exacts [⟨at_ 0, held 0⟩, ⟨at_ 1, held 1⟩]⟩ :
+    SpanHeld (spanParams K.publicKey) ⟨markOf K.I m σ, markOf K.I m' σ', .empty⟩ #[x 0, x 1]), rfl⟩
+  exact ⟨x, prof, certs, h⟩
+
+end Runs
+
 open Runs in
 /-- **The span check accepts a span of an attester that meets `span_sound`'s premises**: an idle link, both marks in execution phase 0, and one execution phase of tail. -/
 theorem span_witness :
     ∃ key c e, ∃ D : SpanAttester (spanParams key) 2, (∃ n prof, spanCheck (spanParams key) c e = .accept n prof ∧ n.endPhase + n.tail < 2) ∧
       Sized c ∧ D.Honest ∧ D.Unforged e ∧
       ∀ x ∈ [c.startMark, c.endMark], x.certificate.window = 0 ∧ x.salt = dig ∧ x.mark = dig := by
-  have hI : (⟨Array.replicate 16 0⟩ : ByteArray).size = 16 := rfl
-  obtain ⟨K, hK⟩ := Properties.CertifierDevice.Proofs.Lms.key_ok Lms.deployed hI .empty
-  obtain ⟨-, hKI, -⟩ := Properties.CertifierDevice.Proofs.Lms.key_spec hK
-  rw [← hKI] at hK
+  obtain ⟨_, _, K, hK⟩ := key_exists
   -- the records, the mark and the rows' heads the key signs, each at a leaf of its own
   have recs : ∀ k : Bool, ∀ w : Fin 2, ∃ r, Signed (params K.publicKey) w .egress (if k then "warden-fails" else "warden")
       (NetworkVerifier.RowsAudit.gridOf sched k) faGrid r := fun k w =>
     signed_exists (q := 2 * w + k.toNat) hK (by cases k <;> simp <;> omega) rfl rfl rfl (by omega) (idleHeads k w) dig
   choose r hr using recs
-  obtain ⟨σ, hσ⟩ := authentic_exists (p := params K.publicKey) (q := 4) hK (by decide) rfl rfl rfl (w := 0) (by decide) .egress
-    "warden-marks" (show (NetworkVerifier.Span.markDigest dig dig).size = 64 from Bytes.hash_size _)
-  have heads : ∀ w : Fin 2, ∃ dom dg sig, NetworkVerifier.Period.rowsDomain sched dig ⟨Array.replicate 32 0⟩ "warden" .egress w = .ok dom ∧
-      NetworkVerifier.Period.headDigest "warden" .egress w dig sched dig dom dig = .ok dg ∧
-      Authentic (wire (params K.publicKey)) ⟨K.I, "warden", .egress, w, dg, sig⟩ := fun w => by
-    obtain ⟨dom, dg, h1, h2⟩ := rows_form w w.2
-    obtain ⟨sig, h3⟩ := authentic_exists (p := params K.publicKey) (q := 5 + w) hK (by omega) rfl rfl rfl (w := w) (by omega)
-      .egress "warden" (headDigest_size h2)
-    exact ⟨dom, dg, sig, h1, h2, h3⟩
-  choose dom dg sig h1 h2 h3 using heads
-  let m : NetworkVerifier.Span.Mark := ⟨⟨K.I, "warden-marks", .egress, 0, NetworkVerifier.Span.markDigest dig dig, σ⟩, .empty, dig, dig⟩
-  let row : Fin 2 → NetworkVerifier.Period.Rows := fun w =>
-    { format := NetworkVerifier.Period.rowsFormat, value := s!"{"warden"}/{Direction.egress.value}/{w.1}", link := "warden",
-      direction := Direction.egress.value, window := w, parameters := Flock.hexOf dig, cellBytes := 10, rows := 2,
-      words := 5, wordBits := NetworkVerifier.Period.outBits, rowSchema := NetworkVerifier.Period.rowSchema,
-      domain := Flock.hexOf (dom w), wiring := dig, root := dig,
-      layout := { buckets := 2, slots := 1, connectionSlots := 1, firstBucket := w * 2 }, key := K.I, digest := dg w,
-      signature := sig w }
-  let phase : Fin 2 → Phase := fun w => ⟨w, #[(r false w).certificate, (r true w).certificate], row w⟩
   let log : List Entry := [entryOf (params K.publicKey) (r false 0), entryOf (params K.publicKey) (r false 1),
     entryOf (params K.publicKey) (r true 0), entryOf (params K.publicKey) (r true 1)]
   have inLog : ∀ y ∈ log, ∃ k w, y = entryOf (params K.publicKey) (r k w) := by
@@ -274,13 +294,11 @@ theorem span_witness :
     intro k w
     have : w = 0 ∨ w = 1 := by omega
     cases k <;> rcases this with rfl | rfl <;> simp [log]
-  have held : ∀ w : Fin 2, PhaseHeld (spanParams K.publicKey) w (phase w) := fun w => by
-    have cert : ∀ k, CertAt (spanParams K.publicKey) (if k then "warden-fails" else "warden") w (r k w).certificate := fun k =>
-      ⟨(hr k w).names.2.2.1, (hr k w).names.2.2.2.1, (hr k w).names.2.2.2.2, authentic_of_verifies (hr k w).2.choose_spec⟩
-    exact ⟨⟨_, _, rfl, cert false, cert true⟩, by simp only [phase, row, spanParams], ⟨rfl, rfl, rfl, rfl, rfl⟩,
-      ⟨rfl, rfl, (by decide : (5 : ℕ) = sched.allocation * 10 / 2), rfl, rfl, rfl, rfl, rfl, rfl⟩,
-      dom w, h1 w, rfl, h2 w, h3 w⟩
-  have mark : MarkHeld (spanParams K.publicKey) m := ⟨rfl, rfl, rfl, hσ⟩
+  have cert : ∀ (k : Bool) (w : Fin 2), CertAt (spanParams K.publicKey) (if k then "warden-fails" else "warden") w
+      (r k w).certificate := fun k w =>
+    ⟨(hr k w).names.2.2.1, (hr k w).names.2.2.2.1, (hr k w).names.2.2.2.2, authentic_of_verifies (hr k w).2.choose_spec⟩
+  obtain ⟨_, mark⟩ := mark_exists hK dig (q := 4) (by decide)
+  obtain ⟨x, prof, certs, ok⟩ := span_accepted hK mark mark (cert false) (cert true)
   have honest : ∀ k, (⟨idle K.publicKey k, log⟩ : Attester (strand (spanParams K.publicKey) 2 k)).Honest := fun k =>
     { length := rfl
       padded := fun x hx ℓ s f hf => by rw [List.eq_of_mem_replicate hx] at hf; cases hf
@@ -306,30 +324,20 @@ theorem span_witness :
         have := (hr k' w').1
         rw [show (entryOf (params K.publicKey) (r k' w')).head.status = none from (hr k' w').names.2.1]
         exact this }
-  refine ⟨K.publicKey, ⟨m, m, .empty⟩, #[phase 0, phase 1], ⟨⟨idle _ false, log⟩, ⟨idle _ true, log⟩, rfl⟩, ?_, ?_,
-    ⟨honest false, honest true, fun y hy => ?_⟩, fun x hx k hk => ?_, fun x hx => ?_⟩
-  · have sh : SpanHeld (spanParams K.publicKey) ⟨m, m, .empty⟩ #[phase 0, phase 1] :=
-      ⟨mark, mark, le_rfl, (by decide : (2 : ℕ) = 0 + tail sched - 0 + 1), fun i hi => by
-        have : i = 0 ∨ i = 1 := by simp at hi; omega
-        rcases this with rfl | rfl
-        · exact ⟨rfl, held 0⟩
-        · exact ⟨rfl, held 1⟩⟩
-    obtain ⟨prof, h⟩ := span_accepts_iff.mpr ⟨sh, rfl⟩
-    exact ⟨_, prof, h, (by decide : 0 + tail sched < 2)⟩
-  · intro x hx
-    obtain rfl : x = m := by simpa using hx
-    exact ⟨rfl, rfl, (by decide +kernel : "warden-marks".toUTF8.size < 2 ^ 16)⟩
+  refine ⟨K.publicKey, _, _, ⟨⟨idle _ false, log⟩, ⟨idle _ true, log⟩, rfl⟩,
+    ⟨_, prof, ok, (by decide : 0 + tail sched < 2)⟩,
+    List.forall_mem_cons.2 ⟨markOf_sized rfl, List.forall_mem_singleton.2 (markOf_sized rfl)⟩,
+    ⟨honest false, honest true, fun y hy => ?_⟩, fun y hy k hk => ?_,
+    List.forall_mem_cons.2 ⟨⟨rfl, rfl, rfl⟩, List.forall_mem_singleton.2 ⟨rfl, rfl, rfl⟩⟩⟩
   · obtain ⟨k, w, rfl⟩ := inLog y hy
     exact (hr k w).names.2.1
   · obtain ⟨k', w, rfl⟩ : ∃ k' w, k = (r k' w).certificate := by
-      simp only [List.mem_toArray, List.mem_cons, List.not_mem_nil, or_false] at hx
-      rcases hx with rfl | rfl <;> simp only [phase, List.mem_toArray, List.mem_cons, List.not_mem_nil, or_false] at hk <;>
+      simp only [List.mem_toArray, List.mem_cons, List.not_mem_nil, or_false] at hy
+      rcases hy with rfl | rfl <;> simp only [certs, List.mem_toArray, List.mem_cons, List.not_mem_nil, or_false] at hk <;>
         rcases hk with rfl | rfl <;> exact ⟨_, _, rfl⟩
     intro msg hm _
     obtain ⟨-, d, hc⟩ := hr k' w
     exact ⟨_, logged k' w, d, hc.1, by rw [hc.2.1] at hm; exact hm⟩
-  · obtain rfl : x = m := by simpa using hx
-    exact ⟨rfl, rfl, rfl⟩
 
 /-! ## The count is of capacity -/
 
@@ -337,8 +345,8 @@ open MemoryAttester.Properties (MarkDevice SpanCount SentWithinCapacity MarksOnc
 
 namespace Runs
 
-/-- An attester that made one mark, over `dig` in bucket 0, on the two runs' schedule, and sent `sent φ` bits in phase `φ`. -/
-def markAttester (key : ByteArray) (sent : ℕ → ℕ) : MarkDevice Unit where
+/-- An attester that made a mark over each of `ms` in bucket 0, on the two runs' schedule, and sent `sent φ` bits in phase `φ`. -/
+def markAttester (key : ByteArray) (sent : ℕ → ℕ) (ms : List ByteArray) : MarkDevice Unit where
   key := key
   session := ⟨Array.replicate 32 0⟩
   link := "warden"
@@ -347,8 +355,15 @@ def markAttester (key : ByteArray) (sent : ℕ → ℕ) : MarkDevice Unit where
   phaseBuckets := 2
   cellCap := 1
   stamp := NetTiming.markPhase 2
-  marks := [⟨dig, 0, .empty⟩]
+  marks := ms.map (⟨·, 0, .empty⟩)
   sentBits := sent
+
+theorem markAttester_agrees {key : ByteArray} {sent : ℕ → ℕ} {ms : List ByteArray} (sizes : ∀ m ∈ ms, m.size = 64) :
+    Agrees (spanParams key) (markAttester key sent ms) (fun _ => dig) ∧ MarksOnce (markAttester key sent ms) := by
+  refine ⟨⟨⟨rfl, rfl, rfl, rfl⟩, rfl, fun a ha => ?_⟩, fun a ha b hb _ => ?_⟩ <;> obtain ⟨m, hm, rfl⟩ := List.mem_map.1 ha
+  · exact ⟨rfl, sizes m hm⟩
+  · obtain ⟨m', -, rfl⟩ := List.mem_map.1 hb
+    exact ⟨rfl, rfl⟩
 
 /-- What `wipe_of_span` asks of the count's side but for the capacity: the parameters agree, no mark is forged, a message is
 marked once and the stamp is the attester's code. -/
@@ -370,26 +385,15 @@ theorem count_is_capacity :
       ∃ d : MarkDevice Unit, Meets (spanParams key) d c.1 ∧ n.egressBits < n.sentBits d := by
   obtain ⟨key, c, e, D, ⟨n, prof, ok, -⟩, sized, honest, unforged, marks⟩ := span_witness
   obtain ⟨held, rfl⟩ := span_accepts_iff.mp ⟨prof, ok⟩
-  have sound : ∀ sent, Meets (spanParams key) (markAttester key sent) c := fun sent => by
-    refine ⟨⟨⟨rfl, rfl, rfl, rfl⟩, rfl, fun a ha => ?_⟩, ?_, fun a ha b hb _ => ?_, fun _ => rfl⟩
-    · obtain rfl := List.mem_singleton.mp ha
-      exact ⟨rfl, rfl⟩
-    · rintro ⟨x, hx, m, hm, -, none⟩
-      have hh : MarkHeld (spanParams key) x := by
-        rcases List.mem_cons.mp hx with rfl | hx
-        · exact held.start
-        · exact List.mem_singleton.mp hx ▸ held.stop
-      obtain ⟨h0, h1, h2⟩ := marks x hx
-      refine none _ List.mem_cons_self ?_
-      rw [hh.2.2.2.1, hh.1, hh.2.1, hh.2.2.1, h0, h1, h2] at hm
-      exact hm
-    · rw [List.mem_singleton.mp ha, List.mem_singleton.mp hb]
-      exact ⟨rfl, rfl⟩
+  have sound : ∀ sent, Meets (spanParams key) (markAttester key sent [dig]) c := fun sent =>
+    have ⟨agrees, once⟩ := markAttester_agrees (List.forall_mem_singleton.2 rfl)
+    ⟨agrees, not_forged held fun x hx => ⟨_, List.mem_cons_self, (marks x hx).2.2.symm, (marks x hx).2.1.symm,
+      (marks x hx).1.symm⟩, once, fun _ => rfl⟩
   have hs := (marks _ List.mem_cons_self).1
   have he := (marks _ (.tail _ List.mem_cons_self)).1
-  refine ⟨key, ⟨c, sized⟩, e, _, prof, by unfold spanCount; rw [ok], ⟨D, honest, unforged⟩, ⟨markAttester key fun _ => 0, sound _,
-    fun _ => Nat.zero_le _, ?_⟩, ⟨markAttester key fun _ => capacityBits sched, sound _, fun _ => le_rfl, ?_, ?_⟩,
-    markAttester key fun _ => capacityBits sched + 1, sound _, ?_⟩
+  refine ⟨key, ⟨c, sized⟩, e, _, prof, by unfold spanCount; rw [ok], ⟨D, honest, unforged⟩, ⟨markAttester key (fun _ => 0) [dig], sound _,
+    fun _ => Nat.zero_le _, ?_⟩, ⟨markAttester key (fun _ => capacityBits sched) [dig], sound _, fun _ => le_rfl, ?_, ?_⟩,
+    markAttester key (fun _ => capacityBits sched + 1) [dig], sound _, ?_⟩
   all_goals
     simp only [SpanCount.sentBits, SpanCount.egressBits, markAttester, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_zero,
       countOf, hs, he, spanParams]
