@@ -104,4 +104,14 @@ def Observable (inner : Inner X R E C Z) (rs : List R) (supported : X → Prop)
 def Sampleable (experiment : A → X → List V) (efficient : List V → Prop) (x : X) :=
   ∀ a, ∃ sim, efficient sim ∧ (experiment a x).Perm sim
 
+open Classical in
+/-- Compare laws of full views conditional on the observed prefix.
+    Cross multiplication avoids division. Zero-mass histories impose no
+    condition. Private tapes reaching the same observation are pooled. -/
+def Conditional {B : Type} (supported : X → Prop) (law : X → List V) (read : V → B) :=
+  ∀ x, supported x → ∀ y, supported y → ∀ v : V,
+    let mass := fun z => ((law z).map read).count (read v)
+    0 < mass x → 0 < mass y →
+    (law x).count v * mass y = (law y).count v * mass x
+
 end Verity.Security.Leakage

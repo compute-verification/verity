@@ -132,4 +132,51 @@ def Opened (a : Graph.Concealed I p v n) (answers : Execution.Answers I)
   ∃ s w, statement a answers inputs = some s ∧ a.check s w = true
 
 end Evidence
+
+namespace Online
+open Normalized
+
+/-- The committed prover can use the prior public transcript. The decoder
+    sees that same transcript, the reply index and the new commitment. -/
+abbrev Strategy := List Message → Option Message
+abbrev Decoder := List Message → Nat → Message → Option Message
+
+/-- Replay the public prover up to the next reply. Only past challenges
+    come from the given plain history. Recompute all past commitments. -/
+def next (send : Strategy) (decode : Decoder) :
+    List (Slot I p v) → Nat → List Message → List Message → Option Message
+  | [], _, _, _ => none
+  | .challenge .. :: _, _, _, [] => none
+  | .challenge .. :: ss, k, pub, c :: past => next send decode ss k (pub ++ [c]) past
+  | .reply .. :: _, k, pub, [] => (send pub).bind (decode pub k)
+  | .reply .. :: ss, k, pub, _ :: past =>
+    (send pub).bind fun d => next send decode ss (k+1) (pub ++ [d]) past
+
+/-- A padded inner prover with a fixed public input and fixed auxiliary
+    data. It has no access to future challenges or to the outer proof. -/
+def reduce (send : Strategy) (decode : Decoder) (ss : List (Slot I p v))
+    (inputs : List Message) : Strategy :=
+  fun history => next send decode ss 0 inputs (history.drop inputs.length)
+
+/-- The decoder need only select one accepting opening per surviving
+    run, consistently across shared public histories. -/
+def Agrees (decode : Decoder) :
+    List (Slot I p v) → Nat → List Message → List Message → List Message → Prop
+  | [], _, _, [], [] => True
+  | .challenge .. :: ss, k, pub, c :: ds, m :: ms =>
+    c = m ∧ Agrees decode ss k (pub ++ [c]) ds ms
+  | .reply .. :: ss, k, pub, d :: ds, m :: ms =>
+    decode pub k d = some m ∧ Agrees decode ss (k+1) (pub ++ [d]) ds ms
+  | _, _, _, _, _ => False
+
+/-- One checked opening of the statement that agrees with the online
+    decoder. The opening masks are existential, even for efficient provers. -/
+def Selected (b : Normalized I p v n) (commit : Commit) (decode : Decoder)
+    (inputs : Fin n → Message) (statement : Option (List Message)) :=
+  ∃ ds ws ms, statement = some (List.ofFn inputs ++ ds) ∧
+    restore (fun s : Slot I p v => s.challenge?.isSome) (fun _ => true)
+      commit b.slots n 0 ds ws = some ms ∧
+    b.decide (List.ofFn inputs ++ ms) = true ∧ Agrees decode b.slots 0 (List.ofFn inputs) ds ms
+
+end Online
 end Rounds.Recursion

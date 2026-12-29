@@ -184,6 +184,20 @@ def stopAt (supply : Supply I) (cs : Nat → Option Message) :
     | none => some (skips ss)
     | some m => stopAt supply cs ss (j+1) k (xs ++ [m])
 
+/-- A source-only bound on what needs hiding. Follow the fixed script.
+    A batch still pending when a reply fails is discarded in its entirety.
+    An actual challenge refusal, in contrast, observes its arguments. -/
+def Covered (allowed : Nat → Nat → Message → Prop)
+    (supply : Supply I) (cs : Nat → Option Message) :
+    Layout I p v → Nat → Nat → List Message → Prop
+  | [], _, _, _ => True
+  | .challenge .. :: ss, j, k, xs =>
+    ∀ m, cs j = some m → Covered allowed supply cs ss (j+1) k (xs ++ [m])
+  | .reply w req active f :: ss, j, k, xs =>
+    ∀ m, answer supply k w req active f xs = some m →
+      (stopAt supply cs ss j (k+1) (xs ++ [m]) ≠ some (skips ss) → allowed k w m) ∧
+      Covered allowed supply cs ss j (k+1) (xs ++ [m])
+
 def isSkip : Observation → Bool
   | .skip => true
   | _ => false

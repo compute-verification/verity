@@ -153,7 +153,7 @@ private theorem nonempty (available : ∀ width, samples width ≠ []) (slots : 
       simp only [tapes,List.length_flatMap,List.length_map,List.map_const',List.sum_replicate_nat]
       exact Nat.mul_pos (List.length_pos_iff.mpr (available w)) ih
 
-private theorem extends_input {slots : List (Slot I p v)} {input xs : List Message} {rs ds : Tape}
+theorem extends_input {slots : List (Slot I p v)} {input xs : List Message} {rs ds : Tape}
     (ran : fill reply slots input rs ds = some xs) : input <+: xs := by
   induction slots generalizing input rs ds with
   | nil => simp only [fill,Option.some.injEq] at ran; simp [ran]

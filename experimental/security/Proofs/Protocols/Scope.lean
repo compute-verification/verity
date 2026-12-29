@@ -183,10 +183,11 @@ private theorem blocked_flow (g : Dataflow (Action I) WireFn X Y)
 /-- Every outer action requires the statement or an earlier outer message.
     Thus a missing field gives one skip per verifier action, even in scans.
     No behavior of either party needs to be assumed on this path. -/
-theorem outer_skips {a : Graph.Concealed I p v n} {outer : Graph.Outer I} {g : Graph I n}
+theorem outer_blocked {a : Graph.Concealed I p v n} {outer : Graph.Outer I} {g : Graph I n}
     (built : a.recurse outer = .ok g) (audit : Auditor) (supply : Supply I)
     (st : Prefix a) (missing : (prefixView a st).2 = none) :
     let proof := outer a.publicSize a.privateSize a.check
+    (run v proof audit supply st).1 () = none ∧
     (run v proof audit supply st).2.2 =
       List.replicate (verifierTurns v proof.operations) .skip ++ st.2.2 := by
   intro proof
@@ -203,6 +204,17 @@ theorem outer_skips {a : Graph.Concealed I p v n} {outer : Graph.Outer I} {g : G
       intro h
       exact (Fin.ext h : i = idx).symm ▸ absent
     · simp [Missing,Origin.isMessage]
-  exact (blocked_flow (audit := audit) (supply := supply) proof idx.isLt _ _ rel 0 out j eq st.2).2
+  have blocked := blocked_flow (audit := audit) (supply := supply) proof idx.isLt _ _ rel 0 out j eq st.2
+  refine ⟨blocked.1 () (.inr ?_),blocked.2⟩
+  have final := eq_of_beq ok
+  simp [final,Origin.isMessage]
+
+theorem outer_skips {a : Graph.Concealed I p v n} {outer : Graph.Outer I} {g : Graph I n}
+    (built : a.recurse outer = .ok g) (audit : Auditor) (supply : Supply I)
+    (st : Prefix a) (missing : (prefixView a st).2 = none) :
+    let proof := outer a.publicSize a.privateSize a.check
+    (run v proof audit supply st).2.2 =
+      List.replicate (verifierTurns v proof.operations) .skip ++ st.2.2 :=
+  (outer_blocked built audit supply st missing).2
 
 end Rounds.Recursion

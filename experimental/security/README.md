@@ -93,6 +93,8 @@ The experiment specifies the distributions, the efficiency bounds and whether in
 
 ## Normal protocols
 
+Start with [the three security properties of recursion](RECURSION.md). It gives the exact conditions for perfect completeness, preserving soundness bounds and adaptive zero knowledge, then separates the obligations of the inner protocol, outer proof and commitment. The normal form below is a sufficient design for Core.
+
 Fix the public parameters. Group the prover's messages between successive verifier challenges. A complete interaction has the form
 
 $$
@@ -229,7 +231,7 @@ Start with the [two-node example](../evidence/Proofs/Examples/Privacy.lean) and 
 | `interact rule g` | [`TotalReplies.interact`](Proofs/Protocols/Interaction.lean) lifts local availability to the graph. | [`replay_interact`](Proofs/Protocols/Normalize.lean) lifts an operation’s verifier semantics to the graph, including the unused transcript suffix. |
 | `normalize inner` | [`TotalReplies.normalize`](Proofs/Protocols/Interaction.lean) implies totality on reached histories. [`total_stop`](Proofs/Protocols/Stopping.lean) makes stopping public. | [`replay_iff`](Proofs/Protocols/Normalize.lean) identifies a canonical accepting transcript with accepting replay of its active projection. |
 | `fixed.conceal blinding commit` | [`private_conceal`](Proofs/Protocols/Slots.lean) simulates the prefix for each adaptive auditor. It needs no acceptance premise. | [`ready_conceal`](Proofs/Protocols/Slots.lean) uses perfect source replay to obtain a true statement on a well-formed delivery. It needs no hiding premise. |
-| `hidden.recurse outer` | [`resume_close`](Proofs/Protocols/Adaptive.lean) handles the three continuations. [`private_recurse`](Proofs/Protocols/Privacy.lean) composes their simulation with prefix privacy. | An outer completeness theorem must cover the statements and witnesses produced here. Soundness has its own assumptions below. |
+| `hidden.recurse outer` | [`resume_close`](Proofs/Protocols/Adaptive.lean) handles the three continuations. [`private_recurse`](Proofs/Protocols/Privacy.lean) composes their simulation with prefix privacy. | [`perfect_iff`](Proofs/Protocols/Completeness.lean) characterizes honest success. [`ready_generated`](Proofs/Protocols/Completeness.lean) handles individual honest draws. Soundness has its own assumptions below. |
 
 **How local is totality?** The easiest rule checks a reply on arbitrary wires. It composes through `pipe`, `plug`, both arms, maps and scans. This can overstate the work. A decoder may fail on values its predecessor never emits. [`Total.append_iff`](Proofs/Protocols/Interaction.lean) gives the exact weaker obligation for two consecutive slot lists. Prove the first part total, then prove the suffix total only on histories the first part can produce.
 
@@ -262,12 +264,16 @@ Each single-message test runs the remaining dummy simulation before applying the
 
 #### What can be relaxed?
 
+* **Continuation.** [`private_cut_iff`](Proofs/Protocols/Preservation.lean) needs only equality of the prefix laws and the conditional laws of the final log given a readable prefix, plus efficient sampling of the common law. This averages over all hidden states reaching the same observation.
+* **Commitment hiding.** [`private_stopping_on_iff`](Proofs/Protocols/Stopping.lean) allows a reference message for each script, slot index and width. [`Covered`](Properties/Slots.lean) restricts the comparison to reachable replies that survive delivery. A failing pending batch imposes no hiding obligation. A verifier who refuses after delivery still sees that batch.
 * **Fixed layout.** For a general [`Dialogue`](Definitions/Protocols/Leakage.lean), test the joint law of the visible requests **and ending** on each script. The abstract script numbers requests from one. Include observable tags, widths, skips and failures in the trace unless they can be reconstructed from it and the auditor’s actions. [`private_traces_iff` and `adaptive_iff`](Proofs/Protocols/Leakage.lean) give the exact criterion when this trace is the view. [`private_iff`](Proofs/Protocols/Leakage.lean) transfers it through a faithful, readable ideal interface. [`Follows`](Properties/Schedule.lean) allows the next visible step to depend on simulated commitments.
 * **Round count.** [`rounds_iff`](Proofs/Protocols/Leakage.lean) suffices for identical request formats and a single ending. A visible tag or different ending breaks that reduction. Even identical marginal length laws can leak when correlated with the auditor’s challenge. See the [separations](Proofs/Examples/Leakage.lean).
 * **Control flow.** Public control implies a common control law. A common law implies trace privacy if the control record and script determine the trace ([`of_public`, `of_control`](Proofs/Protocols/Leakage.lean)). Secret control can disappear entirely. A fixed schedule is sufficient. [Padding](Proofs/Protocols/Leakage.lean) can create one given a public bound, compatible formats and hidden private results. The abstract model also permits finite runs with no common bound.
 * **Totality and completeness.** Total replies simplify simulation. The exact stopping test permits partial replies. Perfect inner completeness justifies invoking ZK for true statements. Other outcomes need their own simulation argument. Honest acceptance still needs completeness of the outer proof.
 
 #### What does acceptance buy?
+
+For ordinary soundness, [`Online.preserves`](Proofs/Protocols/Online.lean) needs consistent opening choices on the surviving trials. [`preserves_of_binding`](Proofs/Protocols/Online.lean) shows when ordinary outer soundness and perfect binding suffice for an unrestricted prover class. The [resource-bounded version](RECURSION.md#how-to-get-an-online-prover) requires an admissible decoder and accounts for simulation work. The following is an alternative when one has an extractor.
 
 [`sound_conceal`](Proofs/Protocols/Conceal.lean) bounds acceptance on a fixed false public input. Fix the prover, its inputs and other randomness. Use the product of the honest challenge samples, counting every refusal. The bound adds three errors on this same sample space.
 
