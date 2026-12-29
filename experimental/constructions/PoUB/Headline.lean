@@ -106,15 +106,6 @@ theorem shown_lt {S : Scheme} {D : Params} {σ : Strategy} {C : List Nat} {v : L
   have := place_lt _ _ at_
   rwa [roots_set S D σ v c (Nat.le_refl t)] at this
 
-private theorem sums (a b : Nat) (f g : Nat → Nat) : ∀ l : List Nat, (∀ t ∈ l, b * g t ≤ a * f t) →
-    b * (l.map g).sum ≤ a * (l.map f).sum
-  | [], _ => by simp
-  | t :: l, each => by
-    have x := each t List.mem_cons_self
-    have y := sums a b f g l fun s m => each s (List.mem_cons_of_mem _ m)
-    simp only [List.map_cons,List.sum_cons,Nat.mul_add]
-    exact Nat.add_le_add x y
-
 /-- **The headline.** COUNT over the attester's coins, any ONE prover, any window sizes up to the cap:
     the runs accepted while more than a/b of the session's receipts are wrong are at most num/den of the
     runs. Primitive idealized: the sampler, `Fair` on each window's closing coins. -/
@@ -130,8 +121,9 @@ theorem headline (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (List Nat)
     (first_bad (vectors Cs) _ bad num den D.windows fun t lt => ?_)
   · rintro v ⟨ok,many⟩
     refine ⟨ok,Classical.byContradiction fun no => ?_⟩
-    have := sums a b (receiptsOf S D σ v) (wrong S D σ Cs v) (List.range D.windows) fun t mem =>
-      Nat.le_of_not_lt fun h => no ⟨t,List.mem_range.mp mem,h⟩
+    have := sum_share a b (wrong S D σ Cs v) (receiptsOf S D σ v) (List.range D.windows) fun t mem =>
+      Nat.le_of_not_lt fun h => no ⟨t,List.mem_range.mp mem,by simpa only [bad,Nat.mul_comm b] using h⟩
+    rw [Nat.mul_comm] at this
     omega
   · have same : ∀ v c s, s ≤ t → bad s (v.set (2*t+2) c) = bad s v := fun v c s le => by
       show (_ < _) = (_ < _)

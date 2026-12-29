@@ -9,38 +9,28 @@ open Verity Common
 
 variable {A B : Type}
 
+/-- A sum whose every term is at most num/den of the other's is at most that share of it. -/
+theorem sum_share (num den : Nat) (f g : A → Nat) : ∀ l : List A, (∀ t ∈ l, f t * den ≤ num * g t) →
+    (l.map f).sum * den ≤ num * (l.map g).sum
+  | [], _ => by simp
+  | t :: l, each => by
+    simp only [List.map_cons,List.sum_cons,Nat.add_mul,Nat.mul_add]
+    exact Nat.add_le_add (each t List.mem_cons_self) (sum_share num den f g l fun s m => each s (List.mem_cons_of_mem _ m))
+
 theorem hits_share (C : List A) (f : A → List B) (P Q : B → Prop) (num den : Nat)
     (each : ∀ c ∈ C, hits (f c) P * den ≤ num * hits (f c) Q) :
     hits (C.flatMap f) P * den ≤ num * hits (C.flatMap f) Q := by
-  induction C with
-  | nil => simp [hits]
-  | cons c C ih =>
-    have a := each c List.mem_cons_self
-    have b := ih fun x m => each x (List.mem_cons_of_mem _ m)
-    rw [List.flatMap_cons,hits_append,hits_append,Nat.add_mul,Nat.mul_add]
-    exact Nat.add_le_add a b
+  rw [hits.flatMap,hits.flatMap]
+  exact sum_share num den _ _ C each
 
-private theorem hits_column (C : List Nat) (w : List Nat) (W : List (List Nat)) (P : List Nat → Prop) :
-    hits (C.flatMap fun c => (w :: W).map (c :: ·)) P =
-      hits C (fun c => P (c :: w)) + hits (C.flatMap fun c => W.map (c :: ·)) P := by
-  induction C with
-  | nil => simp [hits]
-  | cons c C ih =>
-    rw [List.flatMap_cons,List.flatMap_cons,hits_append,hits_append,ih,List.map_cons,hits.cons (c :: w),hits.cons c C]
-    simp only [hits,List.countP_singleton]
-    omega
-
-private theorem hits_columns (C : List Nat) (P Q : List Nat → Prop) (num den : Nat) : ∀ W : List (List Nat),
-    (∀ w ∈ W, hits C (fun c => P (c :: w)) * den ≤ num * hits C (fun c => Q (c :: w))) →
-    hits (C.flatMap fun c => W.map (c :: ·)) P * den ≤ num * hits (C.flatMap fun c => W.map (c :: ·)) Q
-  | [], _ => by
-    have e : (C.flatMap fun c => ([] : List (List Nat)).map (c :: ·)) = [] := by simp
-    rw [e]; simp [hits]
-  | w :: W, each => by
-    have a := each w List.mem_cons_self
-    have b := hits_columns C P Q num den W fun x m => each x (List.mem_cons_of_mem _ m)
-    rw [hits_column,hits_column,Nat.add_mul,Nat.mul_add]
-    exact Nat.add_le_add a b
+private theorem hits_columns (C : List Nat) (P Q : List Nat → Prop) (num den : Nat) (W : List (List Nat))
+    (each : ∀ w ∈ W, hits C (fun c => P (c :: w)) * den ≤ num * hits C (fun c => Q (c :: w))) :
+    hits (C.flatMap fun c => W.map (c :: ·)) P * den ≤ num * hits (C.flatMap fun c => W.map (c :: ·)) Q := by
+  simp only [List.map_eq_flatMap]
+  rw [hits_swap _ P,hits_swap _ Q]
+  refine hits_share W _ _ _ num den fun w hw => ?_
+  rw [← List.map_eq_flatMap,hits_map,hits_map]
+  exact each w hw
 
 /-- **A count along one coin.** COUNT over the coin sequences. If the event `during` does not read
     coin i, and for every sequence in it the values of coin i at which `event` holds are at most
