@@ -134,8 +134,8 @@ theorem deployedVerdict_eq (P : Params) (select : Message → Option Declaration
         if c2.length = sampleBits then (τ [[c1], [c1, c2]]).bind fun openings =>
           some [Rounds.onStatement select (Boundary.bytes.accepts P) [d, c1, ticket, c2, openings]] else none
       else none := by
-  simp only [deployedVerdict, deployedGraph, pearl, Rounds.pouw, Rounds.Execution.Strategy.play, interactFlow, Verity.Dataflow.step,
-    Verity.Dataflow.foldM, Verity.Dataflow.rewire]
+  simp only [deployedVerdict, deployedGraph, pearl, Rounds.pouw_eq, Rounds.Execution.Strategy.play, interactFlow, Verity.Dataflow.step,
+    Verity.Dataflow.foldActions_action, Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Rounds.Execution.Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Action.challenge, Action.reply, Action.reply₂, Action.test, Action.ofFn, Action.respond,
     PrivateInput.respond, coins, delivered, nextTurn, Vector.get]

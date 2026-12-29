@@ -26,7 +26,7 @@ abbrev Kind (I : Inputs) (v : Party) := Option (I v Message × Nat)
 
 /-- The turns of the graph compiled from `g`, in order. -/
 def kinds {A B : Type} (g : Interaction I p v A B) : List (Kind I v) :=
-  g.operations.filterMap fun op => match op.2 with
+  g.actions.filterMap fun op => match op.2 with
     | .reply .. => some none
     | .challenge slot => some (some slot)
     | .compute _ => none
@@ -82,26 +82,26 @@ theorem Turns.length {a : Answers I} : ∀ {ks : List (Kind I v)} {pre : List (O
 
 /-! ## One step of Core's run -/
 
-theorem play_apply (a : Answers I) {X Y : Type} {n : Nat} (op : Action I n) (args : Fin n → X)
-    (rest : Dataflow (Action I) WireFn (X ⊕ Unit) Y) (x : X → Option Message) (h : Log) :
-    (play a (.apply op args rest) x).run h =
+theorem play_action (a : Answers I) {X Y : Type} {n : Nat} (op : Action I n) (args : Fin n → X)
+    (rest : Dataflow (Instruction (Action I) WireFn) (X ⊕ Unit) Y) (x : X → Option Message) (h : Log) :
+    (play a (.letOp (.action op) args rest) x).run h =
       (play a rest (Sum.elim x fun _ => answer a (nextTurn h op.party) op ((List.ofFn (x ∘ args)).mapM id))).run
         (h ++ [.turn (nextTurn h op.party) op.party ((List.ofFn (x ∘ args)).mapM id)
           (answer a (nextTurn h op.party) op ((List.ofFn (x ∘ args)).mapM id))]) := rfl
 
-theorem play_letMany (a : Answers I) {X Y K : Type} {n : Nat} (f : WireFn n K) (args : Fin n → X)
-    (rest : Dataflow (Action I) WireFn (X ⊕ K) Y) (x : X → Option Message) (h : Log) :
-    ∃ vals : K → Option Message, (play a (.letMany f args rest) x).run h = (play a rest (Sum.elim x vals)).run h := by
+theorem play_compute (a : Answers I) {X Y K : Type} {n : Nat} (f : WireFn n K) (args : Fin n → X)
+    (rest : Dataflow (Instruction (Action I) WireFn) (X ⊕ K) Y) (x : X → Option Message) (h : Log) :
+    ∃ vals : K → Option Message, (play a (.letOp (.compute f) args rest) x).run h = (play a rest (Sum.elim x vals)).run h := by
   unfold play interactFlow
-  simp only [Dataflow.foldM, localResults]
+  simp only [Dataflow.foldActions_compute, localResults]
   split <;> exact ⟨_, rfl⟩
 
-theorem play_plug (a : Answers I) {X Y Z : Type} (g : Dataflow (Action I) WireFn X Y)
-    (k : Dataflow (Action I) WireFn (X ⊕ Y) Z) (x : X → Option Message) (h : Log) :
-    (play a (g.plug k) x).run h =
+theorem play_comp_withInput (a : Answers I) {X Y Z : Type} (g : Dataflow (Instruction (Action I) WireFn) X Y)
+    (k : Dataflow (Instruction (Action I) WireFn) (X ⊕ Y) Z) (x : X → Option Message) (h : Log) :
+    (play a (k.comp g.withInput) x).run h =
       (play a k (Sum.elim x ((play a g x).run h).1)).run ((play a g x).run h).2 := by
   unfold play interactFlow
-  rw [Dataflow.foldM_plug]
+  rw [Dataflow.foldActions_comp_withInput]
   rfl
 
 theorem bind_ok {α β : Type 1} {x : Except String α} {f : α → Except String β} {b : β}
@@ -128,20 +128,20 @@ theorem ofFn_get {X V : Type} (x : X → V) (l : List X) : List.ofFn (x ∘ l.ge
 transcript so far, then `done`'s build, with earlier wires kept and the transcript grown by the results. -/
 def Emits (a : Answers I) (p v : Party) (R : Type) {A B : Type}
     (e : ∀ {X : Type}, (A → X) → X → List X →
-      (∀ {Z : Type}, (X → Z) → (B → Z) → List Z → Except String (Dataflow (Action I) WireFn Z R)) →
-      Except String (Dataflow (Action I) WireFn X R))
+      (∀ {Z : Type}, (X → Z) → (B → Z) → List Z → Except String (Dataflow (Instruction (Action I) WireFn) Z R)) →
+      Except String (Dataflow (Instruction (Action I) WireFn) X R))
     (ks : List (Kind I v)) : Prop :=
   ∀ (X : Type) (env : A → X) (act : X) (history : List X)
-    (done : ∀ {Z : Type}, (X → Z) → (B → Z) → List Z → Except String (Dataflow (Action I) WireFn Z R))
-    (body : Dataflow (Action I) WireFn X R), e env act history done = .ok body →
+    (done : ∀ {Z : Type}, (X → Z) → (B → Z) → List Z → Except String (Dataflow (Instruction (Action I) WireFn) Z R))
+    (body : Dataflow (Instruction (Action I) WireFn) X R), e env act history done = .ok body →
     ∀ (x : X → Option Message) (h : Log),
-      ∃ (Z : Type) (lift : X → Z) (refs : B → Z) (history' : List Z) (body' : Dataflow (Action I) WireFn Z R)
+      ∃ (Z : Type) (lift : X → Z) (refs : B → Z) (history' : List Z) (body' : Dataflow (Instruction (Action I) WireFn) Z R)
         (x' : Z → Option Message) (seg : Log) (vals : List (Option Message)),
         done lift refs history' = .ok body' ∧ (play a body x).run h = (play a body' x').run (h ++ seg) ∧
           x' ∘ lift = x ∧ history'.map x' = history.map x ++ vals ∧ Turns a p v ks (history.map x) h seg vals
 
 theorem kinds_flatMap {A B : Type} {m : Nat} (body : Fin m → Interaction I p v A B) (l : List (Fin m)) :
-    (l.flatMap fun i => (body i).operations).filterMap (fun op : (Σ n, Move I p v n) => match op.2 with
+    (l.flatMap fun i => (body i).actions).filterMap (fun op : (Σ n, Move I p v Nat n) => match op.2 with
       | .reply .. => some (none : Kind I v)
       | .challenge slot => some (some slot)
       | .compute _ => none) = l.flatMap fun i => kinds (body i) := by
@@ -151,8 +151,8 @@ theorem kinds_flatMap {A B : Type} {m : Nat} (body : Fin m → Interaction I p v
 
 theorem emits_copies (a : Answers I) {S A B R : Type} : ∀ {m : Nat}
     (e : Fin m → ∀ {X : Type}, (S ⊕ A → X) → X → List X →
-      (∀ {Z : Type}, (X → Z) → (S ⊕ B → Z) → List Z → Except String (Dataflow (Action I) WireFn Z R)) →
-      Except String (Dataflow (Action I) WireFn X R))
+      (∀ {Z : Type}, (X → Z) → (S ⊕ B → Z) → List Z → Except String (Dataflow (Instruction (Action I) WireFn) Z R)) →
+      Except String (Dataflow (Instruction (Action I) WireFn) X R))
     (ks : Fin m → List (Kind I v)), (∀ i, Emits a p v R (e i) (ks i)) →
     Emits a p v R (copies (I := I) e) ((List.finRange m).flatMap ks)
   | 0, e, ks, _ => by
@@ -187,96 +187,98 @@ theorem emits_compile {A B : Type} (g : Interaction I p v A B) :
     intro R X env act history done body eq x h
     simp only [compile] at eq
     exact ⟨X, id, _, history, body, x, [], [], eq, by simp, rfl, by simp, rfl, rfl⟩
-  | apply op args rest ih =>
-    intro R X env act history done body eq x h
-    simp only [compile] at eq
-    cases op with
+  | letOp inst args rest ih =>
+    cases inst with
+    | action op =>
+      intro R X env act history done body eq x h
+      simp only [compile] at eq
+      cases op with
+      | compute f =>
+        obtain ⟨next, made, same⟩ := bind_ok eq
+        cases same
+        obtain ⟨local_, step⟩ := play_compute a (localWork (Normalize.single f)) (Fin.cases act (env ∘ args)) next x h
+        obtain ⟨Z, lift, refs, hist, body', x', seg, vals, eq', run, keep, grown, turns⟩ :=
+          ih R _ _ _ _ _ next made (Sum.elim x local_) h
+        refine ⟨Z, lift ∘ Sum.inl, refs, hist, body', x', seg, vals, eq', step.trans run, ?_, ?_, ?_⟩
+        · rw [← Function.comp_assoc, keep]; rfl
+        · simpa [Function.comp_def] using grown
+        · simp [Function.comp_def] at turns; exact turns
+      | reply w req f =>
+        obtain ⟨next, made, same⟩ := bind_ok eq
+        cases same
+        obtain ⟨given, hgiven⟩ : ∃ given, given = (List.ofFn (x ∘ fun i =>
+            Fin.addCases (fun i => Fin.cases act (env ∘ args) i) history.get i)).mapM id := ⟨_, rfl⟩
+        obtain ⟨y, hy⟩ : ∃ y, y = answer a (nextTurn h p) (padded w req f history.length) given := ⟨_, rfl⟩
+        obtain ⟨Z, lift, refs, hist, body', x', seg, vals, eq', run, keep, grown, turns⟩ :=
+          ih R _ _ _ _ _ next made (Sum.elim x fun _ => y) (h ++ [.turn (nextTurn h p) p given y])
+        refine ⟨Z, lift ∘ Sum.inl, refs, hist, body', x', .turn (nextTurn h p) p given y :: seg, y :: vals, eq', ?_,
+          ?_, ?_, ?_⟩
+        · rw [play_action, ← hgiven]
+          change (play a next (Sum.elim x fun _ => answer a (nextTurn h p) (padded w req f history.length) given)).run
+            (h ++ [.turn (nextTurn h p) p given (answer a (nextTurn h p) (padded w req f history.length) given)]) = _
+          rw [← hy, run]; simp
+        · rw [← Function.comp_assoc, keep]; rfl
+        · simpa [Function.comp_def] using grown
+        · have shape : given = (List.ofFn (x ∘ fun i => Fin.cases act (env ∘ args) i) ++ history.map x).mapM id := by
+            rw [hgiven]; exact congrArg _ (ofFn_addCases x _ history)
+          have reply : y = given.bind fun _ => a.reply (nextTurn h p) := by
+            rw [hy]
+            change (given.bind fun _ => if (p == a.prover) = true then a.reply (nextTurn h p) else _) = _
+            simp [prover]
+          have pre : List.map (Sum.elim x fun _ => y) (List.map Sum.inl history ++ [Sum.inr ()]) =
+              history.map x ++ [y] := by simp [Function.comp_def]
+          rw [pre] at turns
+          subst reply
+          subst shape
+          exact ⟨_, seg, vals, rfl, rfl, turns⟩
+      | challenge slot =>
+        obtain ⟨next, made, same⟩ := bind_ok eq
+        cases same
+        obtain ⟨given, hgiven⟩ : ∃ given, given = (List.ofFn (x ∘ history.get)).mapM id := ⟨_, rfl⟩
+        obtain ⟨y, hy⟩ : ∃ y, y = answer a (nextTurn h v)
+            (⟨v, .ask slot.1, fun bits _ => Move.sized slot.2 bits⟩ : Action I history.length) given := ⟨_, rfl⟩
+        obtain ⟨Z, lift, refs, hist, body', x', seg, vals, eq', run, keep, grown, turns⟩ :=
+          ih R _ _ _ _ _ next made (Sum.elim x fun _ => y) (h ++ [.turn (nextTurn h v) v given y])
+        refine ⟨Z, lift ∘ Sum.inl, refs, hist, body', x', .turn (nextTurn h v) v given y :: seg, y :: vals, eq', ?_,
+          ?_, ?_, ?_⟩
+        · rw [play_action, ← hgiven]
+          change (play a next (Sum.elim x fun _ => answer a (nextTurn h v) _ given)).run
+            (h ++ [.turn (nextTurn h v) v given (answer a (nextTurn h v) _ given)]) = _
+          rw [← hy, run]; simp
+        · rw [← Function.comp_assoc, keep]; rfl
+        · simpa [Function.comp_def] using grown
+        · have shape : given = (history.map x).mapM id := by rw [hgiven, ofFn_get]
+          have coins : y = given.bind fun _ =>
+              (a.input (nextTurn h v) slot.1 : Option Message).bind (Move.sized slot.2) := by
+            rw [hy]
+            have away : (v == a.prover) = false := by rw [prover]; exact beq_eq_false_iff_ne.mpr other
+            cases given with
+            | none => rfl
+            | some xs => simp [answer, away, Action.respond, PrivateInput.respond]; rfl
+          have pre : List.map (Sum.elim x fun _ => y) (List.map Sum.inl history ++ [Sum.inr ()]) =
+              history.map x ++ [y] := by simp [Function.comp_def]
+          rw [pre] at turns
+          subst coins
+          subst shape
+          exact ⟨seg, vals, rfl, rfl, turns⟩
     | compute f =>
+      intro R X env act history done body eq x h
+      simp only [compile] at eq
       obtain ⟨next, made, same⟩ := bind_ok eq
       cases same
-      obtain ⟨local_, step⟩ := play_letMany a (localWork (Normalize.single f)) (Fin.cases act (env ∘ args)) next x h
+      obtain ⟨local_, step⟩ := play_compute a (localWork f) (Fin.cases act (env ∘ args)) next x h
       obtain ⟨Z, lift, refs, hist, body', x', seg, vals, eq', run, keep, grown, turns⟩ :=
         ih R _ _ _ _ _ next made (Sum.elim x local_) h
       refine ⟨Z, lift ∘ Sum.inl, refs, hist, body', x', seg, vals, eq', step.trans run, ?_, ?_, ?_⟩
       · rw [← Function.comp_assoc, keep]; rfl
       · simpa [Function.comp_def] using grown
-      · simpa [Function.comp_def, kinds, Dataflow.operations] using turns
-    | reply w req f =>
-      obtain ⟨next, made, same⟩ := bind_ok eq
-      cases same
-      obtain ⟨given, hgiven⟩ : ∃ given, given = (List.ofFn (x ∘ fun i =>
-          Fin.addCases (fun i => Fin.cases act (env ∘ args) i) history.get i)).mapM id := ⟨_, rfl⟩
-      obtain ⟨y, hy⟩ : ∃ y, y = answer a (nextTurn h p) (padded w req f history.length) given := ⟨_, rfl⟩
-      obtain ⟨Z, lift, refs, hist, body', x', seg, vals, eq', run, keep, grown, turns⟩ :=
-        ih R _ _ _ _ _ next made (Sum.elim x fun _ => y) (h ++ [.turn (nextTurn h p) p given y])
-      refine ⟨Z, lift ∘ Sum.inl, refs, hist, body', x', .turn (nextTurn h p) p given y :: seg, y :: vals, eq', ?_,
-        ?_, ?_, ?_⟩
-      · rw [play_apply, ← hgiven]
-        change (play a next (Sum.elim x fun _ => answer a (nextTurn h p) (padded w req f history.length) given)).run
-          (h ++ [.turn (nextTurn h p) p given (answer a (nextTurn h p) (padded w req f history.length) given)]) = _
-        rw [← hy, run]; simp
-      · rw [← Function.comp_assoc, keep]; rfl
-      · simpa [Function.comp_def] using grown
-      · have shape : given = (List.ofFn (x ∘ fun i => Fin.cases act (env ∘ args) i) ++ history.map x).mapM id := by
-          rw [hgiven]; exact congrArg _ (ofFn_addCases x _ history)
-        have reply : y = given.bind fun _ => a.reply (nextTurn h p) := by
-          rw [hy]
-          change (given.bind fun _ => if (p == a.prover) = true then a.reply (nextTurn h p) else _) = _
-          simp [prover]
-        have pre : List.map (Sum.elim x fun _ => y) (List.map Sum.inl history ++ [Sum.inr ()]) =
-            history.map x ++ [y] := by simp [Function.comp_def]
-        rw [pre] at turns
-        subst reply
-        subst shape
-        exact ⟨_, seg, vals, rfl, rfl, turns⟩
-    | challenge slot =>
-      obtain ⟨next, made, same⟩ := bind_ok eq
-      cases same
-      obtain ⟨given, hgiven⟩ : ∃ given, given = (List.ofFn (x ∘ history.get)).mapM id := ⟨_, rfl⟩
-      obtain ⟨y, hy⟩ : ∃ y, y = answer a (nextTurn h v)
-          (⟨v, .ask slot.1, fun bits _ => Move.sized slot.2 bits⟩ : Action I history.length) given := ⟨_, rfl⟩
-      obtain ⟨Z, lift, refs, hist, body', x', seg, vals, eq', run, keep, grown, turns⟩ :=
-        ih R _ _ _ _ _ next made (Sum.elim x fun _ => y) (h ++ [.turn (nextTurn h v) v given y])
-      refine ⟨Z, lift ∘ Sum.inl, refs, hist, body', x', .turn (nextTurn h v) v given y :: seg, y :: vals, eq', ?_,
-        ?_, ?_, ?_⟩
-      · rw [play_apply, ← hgiven]
-        change (play a next (Sum.elim x fun _ => answer a (nextTurn h v) _ given)).run
-          (h ++ [.turn (nextTurn h v) v given (answer a (nextTurn h v) _ given)]) = _
-        rw [← hy, run]; simp
-      · rw [← Function.comp_assoc, keep]; rfl
-      · simpa [Function.comp_def] using grown
-      · have shape : given = (history.map x).mapM id := by rw [hgiven, ofFn_get]
-        have coins : y = given.bind fun _ =>
-            (a.input (nextTurn h v) slot.1 : Option Message).bind (Move.sized slot.2) := by
-          rw [hy]
-          have away : (v == a.prover) = false := by rw [prover]; exact beq_eq_false_iff_ne.mpr other
-          cases given with
-          | none => rfl
-          | some xs => simp [answer, away, Action.respond, PrivateInput.respond]; rfl
-        have pre : List.map (Sum.elim x fun _ => y) (List.map Sum.inl history ++ [Sum.inr ()]) =
-            history.map x ++ [y] := by simp [Function.comp_def]
-        rw [pre] at turns
-        subst coins
-        subst shape
-        exact ⟨seg, vals, rfl, rfl, turns⟩
-  | letMany f args rest ih =>
-    intro R X env act history done body eq x h
-    simp only [compile] at eq
-    obtain ⟨next, made, same⟩ := bind_ok eq
-    cases same
-    obtain ⟨local_, step⟩ := play_letMany a (localWork f) (Fin.cases act (env ∘ args)) next x h
-    obtain ⟨Z, lift, refs, hist, body', x', seg, vals, eq', run, keep, grown, turns⟩ :=
-      ih R _ _ _ _ _ next made (Sum.elim x local_) h
-    refine ⟨Z, lift ∘ Sum.inl, refs, hist, body', x', seg, vals, eq', step.trans run, ?_, ?_, ?_⟩
-    · rw [← Function.comp_assoc, keep]; rfl
-    · simpa [Function.comp_def] using grown
-    · simpa [Function.comp_def, kinds, Dataflow.operations] using turns
+      · simp [Function.comp_def] at turns; exact turns
   | cond b yes no rest ht he ih =>
     intro R X env act history done body eq x h
     simp only [compile] at eq
     obtain ⟨next, made, same⟩ := bind_ok eq
     obtain ⟨flags, step⟩ : ∃ vals, (play a body x).run h = (play a next (Sum.elim x vals)).run h := by
-      cases same; exact play_letMany a _ _ next x h
+      cases same; exact play_compute a _ _ next x h
     obtain ⟨Z₁, left, t, taken, body₁, x₁, seg₁, vals₁, eq₁, run₁, keep₁, grown₁, turns₁⟩ :=
       ht R _ _ _ _ _ next made (Sum.elim x flags) h
     obtain ⟨Z₂, right, f, both, body₂, x₂, seg₂, vals₂, eq₂, run₂, keep₂, grown₂, turns₂⟩ :=
@@ -284,7 +286,7 @@ theorem emits_compile {A B : Type} (g : Interaction I p v A B) :
     obtain ⟨suffix, made₃, same₃⟩ := bind_ok eq₂
     obtain ⟨chosen, step₃⟩ : ∃ vals, (play a body₂ x₂).run (h ++ seg₁ ++ seg₂) =
         (play a suffix (Sum.elim x₂ vals)).run (h ++ seg₁ ++ seg₂) := by
-      cases same₃; exact play_letMany a _ _ suffix x₂ _
+      cases same₃; exact play_compute a _ _ suffix x₂ _
     obtain ⟨Z₃, lift, refs, hist, body₃, x₃, seg₃, vals₃, eq₃, run₃, keep₃, grown₃, turns₃⟩ :=
       ih R _ _ _ _ _ suffix made₃ (Sum.elim x₂ chosen) (h ++ seg₁ ++ seg₂)
     refine ⟨Z₃, _, refs, hist, body₃, x₃, seg₁ ++ seg₂ ++ seg₃, vals₁ ++ vals₂ ++ vals₃, eq₃, ?_, ?_, ?_, ?_⟩
@@ -298,7 +300,7 @@ theorem emits_compile {A B : Type} (g : Interaction I p v A B) :
     · simp only [List.map_map, Function.comp_def, Sum.elim_inl] at grown₁ grown₃
       rw [grown₃, grown₂, grown₁]; simp [List.append_assoc]
     · have split : kinds (Dataflow.cond b yes no rest) = kinds yes ++ kinds no ++ kinds rest := by
-        simp [kinds, Dataflow.operations, List.filterMap_append]
+        simp [kinds, Dataflow.actions_cond, List.filterMap_append]
       simp only [List.map_map, Function.comp_def, Sum.elim_inl] at grown₁ turns₁ turns₃
       rw [split]
       refine (turns₁.append ?_).append ?_
@@ -318,7 +320,7 @@ theorem emits_compile {A B : Type} (g : Interaction I p v A B) :
     · rw [grown₂, grown₁, List.append_assoc]
     · have split : kinds (Dataflow.loop body args rest) =
           ((List.finRange _).flatMap fun i => kinds (body i)) ++ kinds rest := by
-        simp only [kinds, Dataflow.operations, List.filterMap_append]
+        simp only [kinds, Dataflow.actions_loop, List.filterMap_append]
         rw [kinds_flatMap]; rfl
       rw [split]
       exact turns₁.append (by rw [← grown₁]; exact turns₂)
@@ -337,7 +339,7 @@ theorem graph_turns {n : Nat} (N : Normalized I p v n) {g : Graph I n} (prepared
   cases same
   obtain ⟨body, made, same⟩ := bind_ok (show _ >>= _ = Except.ok T from madeT)
   cases same
-  obtain ⟨start, step⟩ := play_letMany a (n := 0) (fun _ => Thunk.pure fun _ : Unit => [true]) Fin.elim0 body x []
+  obtain ⟨start, step⟩ := play_compute a (n := 0) (fun _ => Thunk.pure fun _ : Unit => [true]) Fin.elim0 body x []
   obtain ⟨Z, lift, refs, hist, body', x', seg, vals, eq', run, keep, grown, turns⟩ :=
     emits_compile a prover other N.source _ _ _ _ _ _ body made (Sum.elim x start) []
   have inputs : List.map (Sum.elim x start) ((List.finRange n).map Sum.inl) = List.ofFn x := by
@@ -370,10 +372,10 @@ theorem graph_turns {n : Nat} (N : Normalized I p v n) {g : Graph I n} (prepared
         cases (List.ofFn x ++ vals).mapM id with
         | none => rfl
         | some xs => simp [answer, Action.test, away, Action.respond, PrivateInput.respond]; rfl
-      rw [play_plug, step, run]
+      rw [play_comp_withInput, step, run]
       rw [show (play a (Dataflow.ret ((List.drop n hist).get ∘ Fin.cast fits)) x').run ([] ++ seg) =
         (x' ∘ (List.drop n hist).get ∘ Fin.cast fits, seg) from rfl]
-      rw [play_apply, args]
+      rw [play_action, args]
       show ((play a (Dataflow.ret Sum.inr) (Sum.elim (Sum.elim x _) fun _ =>
         answer a (nextTurn seg v) (Action.test v N.decide) ((List.ofFn x ++ vals).mapM id))).run
           (seg ++ [.turn (nextTurn seg v) v ((List.ofFn x ++ vals).mapM id)

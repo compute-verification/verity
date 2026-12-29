@@ -1,3 +1,4 @@
+import security.Proofs.Protocols.Recursion
 import verity.protocols.accounting.compute.PoUW
 import security.Proofs.Protocols.Execution
 import evidence.Proofs.Reference.Helpers
@@ -208,7 +209,7 @@ theorem pouw_accepted {p v : Party} {witness : I p X} {salt sample : I v Message
       test [d, t.salt, t.ticket, t.sample, t.openings] = true := by
   subst hp
   have hvb : (v == a.prover) = false := beq_eq_false_iff_ne.mpr hv
-  unfold Rounds.pouw at ran
+  rw [Rounds.pouw_eq] at ran
   obtain ⟨i0, t0, rfl, r0⟩ := played_step ran
   generalize h0 : answer a i0 _ _ = m0 at r0
   obtain ⟨i1, t1, rfl, r1⟩ := played_step r0

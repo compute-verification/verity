@@ -15,94 +15,12 @@ namespace FlockArgument.Spot
 
 open Verity Rounds Rounds.Normalize Rounds.Normalized
 
-universe u w
-
-section Fold
-
-variable {Op : Nat → Type u} {W : Nat → Type → Type} {A B C V : Type} {m : Type → Type w} [Monad m] [LawfulMonad m]
-  (perform : ∀ {n}, Op n → (Fin n → V) → m V)
-  (compute : ∀ {n k}, W n k → (Fin n → V) → m (Thunk (k → V)))
-  (choose : ∀ {k : Nat}, (Unit → List (Σ n, Op n)) →
-    V → (Unit → m (Fin k → V)) → (Unit → m (Fin k → V)) → m (Fin k → V))
-
-omit [LawfulMonad m] in
-/-- Core's `Dataflow.foldM_rewire`, for a monad in any universe. -/
-theorem foldM_rewire (g : Dataflow Op W A C) (f : A → B) (x : B → V) :
-    (g.rewire f).foldM perform compute choose x = g.foldM perform compute choose (x ∘ f) := by
-  induction g generalizing B with
-  | ret refs => rfl
-  | apply op args rest ih | letMany op args rest ih =>
-    simp only [Dataflow.rewire, Dataflow.foldM, ih]
-    congr 1
-    funext r
-    congr 1
-    funext i
-    cases i <;> rfl
-  | cond b t e rest it ie ih =>
-    simp only [Dataflow.rewire, Dataflow.foldM, Dataflow.operations_rewire, it, ie, ih]
-    congr 1
-    funext r
-    congr 1
-    funext i
-    cases i <;> rfl
-  | loop _ _ _ _ ih =>
-    simp only [Dataflow.rewire, Dataflow.foldM, ih]
-    congr 1
-    funext r
-    congr 1
-    funext i
-    cases i <;> rfl
-
-/-- Core's `Dataflow.foldM_plug`, for a monad in any universe. -/
-theorem foldM_plug (g : Dataflow Op W A B) (k : Dataflow Op W (A ⊕ B) C) (x : A → V) :
-    (g.plug k).foldM perform compute choose x =
-      (g.foldM perform compute choose x >>= fun y => k.foldM perform compute choose (Sum.elim x y)) := by
-  induction g with
-  | ret refs =>
-    simp only [Dataflow.plug, foldM_rewire, Dataflow.foldM, pure_bind]
-    congr 1
-    funext i
-    cases i <;> rfl
-  | apply op args rest ih | letMany op args rest ih =>
-    simp only [Dataflow.plug, Dataflow.foldM, ih, foldM_rewire, bind_assoc]
-    congr 1
-    funext r
-    congr 1
-    funext y
-    congr 1
-    funext i
-    cases i <;> rfl
-  | cond b t e rest _ _ ih =>
-    simp only [Dataflow.plug, Dataflow.foldM, ih, foldM_rewire, bind_assoc]
-    congr 1
-    funext r
-    congr 1
-    funext y
-    congr 1
-    funext i
-    cases i <;> rfl
-  | loop _ _ _ _ ih =>
-    simp only [Dataflow.plug, Dataflow.foldM, ih, foldM_rewire, bind_assoc]
-    congr 1
-    funext r
-    congr 1
-    funext y
-    congr 1
-    funext i
-    cases i <;> rfl
-
-end Fold
-
 variable {I : Inputs} {p v : Party}
-
-/-- `Build` is a state monad over the layout that also reads when the fragment is active. -/
-instance buildLawful : LawfulMonad (Build I p v) :=
-  LawfulMonad.mk' _ (id_map := fun _ => rfl) (pure_bind := fun _ _ => rfl) (bind_assoc := fun _ _ _ => rfl)
 
 /-- What `project` reads of a slot: its coins and when it is active. -/
 abbrev View (I : Inputs) (v : Party) := Option (I v Message × Nat) × (List Message → Bool)
 
-def view (s : Slot I p v) : View I v := (s.coins, s.active)
+def view (s : Slot I p v) : View I v := (s.challenge?, s.active)
 
 /-- **What one fragment of the fold adds**, from any layout whose next position is `k`, while `active` holds: its
 result `out`, and the slots it reserves, whose views are `ev` in order. -/
@@ -210,23 +128,25 @@ variable {X Y Z : Type} {active : List Message → Bool} {k : Nat} (input : Opti
 
 /-- The fold of `normalize` on a fragment of the source. -/
 abbrev fold (g : Interaction I p v X Y) (x : X → Wire) : Build I p v (Y → Wire) :=
-  g.foldM (m := Build I p v) (perform input) (compute input) (fun _ => choose) x
+  g.foldActions (m := Build I p v) (perform input) (compute input) (fun _ => choose) x
 
 theorem reserves_ret (refs : Y → X) (x : X → Wire) :
     Reserves (fold (I := I) (p := p) (v := v) input (.ret refs) x) active k (x ∘ refs) [] :=
   Reserves.pure _
 
-theorem reserves_apply {n : Nat} {op : Move I p v n} {args : Fin n → X} {rest : Interaction I p v (X ⊕ Unit) Y}
+theorem reserves_action {n : Nat} {op : Move I p v Nat n} {args : Fin n → X} {rest : Interaction I p v (X ⊕ Unit) Y}
     {x : X → Wire} {o : Wire} {out : Y → Wire} {e₁ e₂ : List (View I v)}
     (first : Reserves (perform input op (x ∘ args)) active k o e₁)
     (then_ : Reserves (fold input rest (Sum.elim x fun _ => o)) active (k + e₁.length) out e₂) :
-    Reserves (fold input (.apply op args rest) x) active k out (e₁ ++ e₂) :=
-  Reserves.bind first then_
+    Reserves (fold input (.letOp (.action op) args rest) x) active k out (e₁ ++ e₂) := by
+  unfold fold
+  rw [Dataflow.foldActions_action]
+  exact Reserves.bind first then_
 
-theorem reserves_letMany {n : Nat} {K : Type} (f : WireFn n K) (args : Fin n → X)
+theorem reserves_local {n : Nat} {K : Type} (f : WireFn n K) (args : Fin n → X)
     {rest : Interaction I p v (X ⊕ K) Y} {x : X → Wire} {out : Y → Wire} {e : List (View I v)}
     (then_ : Reserves (fold input rest (Sum.elim x (share k input f (x ∘ args)).get)) active k out e) :
-    Reserves (fold input (.letMany f args rest) x) active k out e :=
+    Reserves (fold input (.letOp (.compute f) args rest) x) active k out e :=
   Reserves.bind (reserves_share input f (x ∘ args)) then_
 
 theorem reserves_cond {n : Nat} {b : X} {yes no : Interaction I p v X (Fin n)}
@@ -254,15 +174,15 @@ theorem reserves_loop {S A B : Type} {n : Nat} {body : Fin n → Interaction I p
 theorem reserves_rewire {g : Interaction I p v X Y} {f : X → Z} {x : Z → Wire} {out : Y → Wire} {e : List (View I v)}
     (h : Reserves (fold input g (x ∘ f)) active k out e) : Reserves (fold input (g.rewire f) x) active k out e := by
   unfold fold at h ⊢
-  rwa [foldM_rewire]
+  rwa [Dataflow.foldActions_rewire]
 
-theorem reserves_plug {g : Interaction I p v X Y} {q : Interaction I p v (X ⊕ Y) Z} {x : X → Wire} {o : Y → Wire}
+theorem reserves_comp {g : Interaction I p v X Y} {q : Interaction I p v Y Z} {x : X → Wire} {o : Y → Wire}
     {out : Z → Wire} {e₁ e₂ : List (View I v)}
     (first : Reserves (fold input g x) active k o e₁)
-    (then_ : Reserves (fold input q (Sum.elim x o)) active (k + e₁.length) out e₂) :
-    Reserves (fold input (g.plug q) x) active k out (e₁ ++ e₂) := by
+    (then_ : Reserves (fold input q o) active (k + e₁.length) out e₂) :
+    Reserves (fold input (q.comp g) x) active k out (e₁ ++ e₂) := by
   unfold fold at first then_ ⊢
-  rw [foldM_plug]
+  rw [Dataflow.foldActions_comp]
   exact Reserves.bind first then_
 
 /-- **The slots of Core's `Move.enabled`**: each copy's, active while the fragment is, the loop's validity bit is
@@ -279,7 +199,7 @@ theorem reserves_enabled {s capacity : Nat} {J : Type} (use : Option (Fin capaci
   have copy : ∀ (i : Fin capacity) (c : Fin s → Wire) (k : Nat), ∃ out,
       Reserves (fold input
           (Dataflow.cond (.inr (.inl ())) ((body i).rewire (Sum.map id Sum.inr))
-            (.apply (n := 0) (.compute fun _ => idle) Fin.elim0 <|
+            (.letOp (.action (n := 0) (.compute fun _ => idle)) Fin.elim0 <|
               .ret (Fin.addCases (fun i => .inl (.inl i)) (fun _ => .inr ())))
             (.ret (O := Fin s ⊕ Unit) fun y => .inr (Sum.elim Fin.castSucc (fun _ => Fin.last s) y)))
           (Sum.elim c fun a : Unit ⊕ J => Sum.elim (fun _ => x (use (some i))) (fun j => x (items i j)) a))
@@ -291,13 +211,13 @@ theorem reserves_enabled {s capacity : Nat} {J : Type} (use : Option (Fin capaci
         Sum.map id Sum.inr)
       (fun xs => (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) k
     exact ⟨_, Reserves.of_eq (reserves_cond input (reserves_rewire input h)
-      (reserves_apply input (reserves_compute input _ _) (reserves_ret input _ _)) (reserves_ret input _ _))
+      (reserves_action input (reserves_compute input _ _) (reserves_ret input _ _)) (reserves_ret input _ _))
       (by simp)⟩
   obtain ⟨o, h⟩ := reserves_loop (I := I) (p := p) (v := v) (X := Fin s ⊕ (Fin capacity × (Unit ⊕ J))) input
     (active := fun xs => active xs && x (use none) xs == [true])
     (body := fun i : Fin capacity =>
       Dataflow.cond (.inr (.inl ())) ((body i).rewire (Sum.map id Sum.inr))
-        (.apply (n := 0) (.compute fun _ => idle) Fin.elim0 <|
+        (.letOp (.action (n := 0) (.compute fun _ => idle)) Fin.elim0 <|
           .ret (Fin.addCases (fun i => .inl (.inl i)) (fun _ => .inr ())))
         (.ret (O := Fin s ⊕ Unit) fun y => .inr (Sum.elim Fin.castSucc (fun _ => Fin.last s) y)))
     (args := id) (rest := .ret Sum.inr)
@@ -318,7 +238,7 @@ theorem reserves_enabled {s capacity : Nat} {J : Type} (use : Option (Fin capaci
     (fun value k => ⟨_, reserves_ret input _ _⟩) k
   rw [List.append_nil] at h
   exact ⟨_, Reserves.of_eq (reserves_cond input (b := use none) (x := x)
-    (reserves_plug input (reserves_rewire input h) (reserves_ret input _ _))
+    (reserves_comp input (reserves_rewire input h) (reserves_ret input _ _))
     (reserves_ret input (fun _ => use none) x) (reserves_ret input Sum.inr _)) (by simp)⟩
 
 /-- **The slots of Core's `Move.map`**: each copy's, active while the fragment is, the list prepared from the source
@@ -342,8 +262,8 @@ theorem reserves_map {n capacity : Nat} (source : Fin n → X) (prepare : (Fin n
       obtain ⟨o, h⟩ := each i (y ∘ Sum.inr) act k
       exact ⟨o, reserves_rewire input h⟩)
     (Sum.elim x (share k input (fun x => Move.inputs capacity (prepare x)) (x ∘ source)).get) active k
-  exact ⟨_, Reserves.of_eq (reserves_letMany input (fun x => Move.inputs capacity (prepare x)) source
-    (reserves_plug input h (reserves_ret input _ _))) (by rw [List.append_nil]; rfl)⟩
+  exact ⟨_, Reserves.of_eq (reserves_local input (fun x => Move.inputs capacity (prepare x)) source
+    (reserves_comp input h (reserves_ret input _ _))) (by rw [List.append_nil]; rfl)⟩
 
 end Source
 

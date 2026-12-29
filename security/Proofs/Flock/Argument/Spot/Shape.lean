@@ -16,47 +16,40 @@ namespace FlockArgument.Spot
 
 open Verity Rounds Verity.Flock.Argument
 
-/- Core's, which it keeps private. -/
-open private operations_plug from security.Proofs.Protocols.Dataflow
-
 section Kinds
 
 variable {I : Inputs} {p v : Party} {A B C : Type}
 
 theorem kinds_rewire (g : Interaction I p v A B) (f : A → C) : kinds (g.rewire f) = kinds g := by
-  simp [kinds, Dataflow.operations_rewire]
+  simp [kinds, Dataflow.actions_rewire]
 
-theorem kinds_plug (g : Interaction I p v A B) (k : Interaction I p v (A ⊕ B) C) :
-    kinds (g.plug k) = kinds g ++ kinds k := by
-  simp [kinds, operations_plug, List.filterMap_append]
+theorem kinds_comp (g : Interaction I p v A B) (k : Interaction I p v B C) :
+    kinds (k.comp g) = kinds g ++ kinds k := by
+  simp [kinds, Dataflow.actions_comp, List.filterMap_append]
 
 theorem kinds_ret (refs : B → A) : kinds (.ret refs : Interaction I p v A B) = [] := rfl
 
 theorem kinds_compute {n : Nat} (f : (Fin n → Message) → Message) (args : Fin n → A)
-    (rest : Interaction I p v (A ⊕ Unit) B) : kinds (.apply (.compute f) args rest) = kinds rest := by
-  simp [kinds, Dataflow.operations]
+    (rest : Interaction I p v (A ⊕ Unit) B) : kinds (.letOp (.action (.compute f)) args rest) = kinds rest := rfl
 
 theorem kinds_reply {n : Nat} {α : Type} (w : Nat) (req : I p α) (f : α → (Fin n → Message) → Option Message)
     (args : Fin n → A) (rest : Interaction I p v (A ⊕ Unit) B) :
-    kinds (.apply (.reply w req f) args rest) = none :: kinds rest := by
-  simp [kinds, Dataflow.operations]
+    kinds (.letOp (.action (.reply w req f)) args rest) = none :: kinds rest := rfl
 
 theorem kinds_challenge {n : Nat} (slot : I v Message × Nat) (args : Fin n → A)
-    (rest : Interaction I p v (A ⊕ Unit) B) : kinds (.apply (.challenge slot) args rest) = some slot :: kinds rest := by
-  simp [kinds, Dataflow.operations]
+    (rest : Interaction I p v (A ⊕ Unit) B) : kinds (.letOp (.action (.challenge slot)) args rest) = some slot :: kinds rest := rfl
 
-theorem kinds_letMany {n : Nat} {K : Type} (f : WireFn n K) (args : Fin n → A)
-    (rest : Interaction I p v (A ⊕ K) B) : kinds (.letMany f args rest) = kinds rest := by
-  simp [kinds, Dataflow.operations]
+theorem kinds_local {n : Nat} {K : Type} (f : WireFn n K) (args : Fin n → A)
+    (rest : Interaction I p v (A ⊕ K) B) : kinds (.letOp (.compute f) args rest) = kinds rest := rfl
 
 theorem kinds_cond {k : Nat} (b : A) (yes no : Interaction I p v A (Fin k)) (rest : Interaction I p v (A ⊕ Fin k) B) :
     kinds (.cond b yes no rest) = kinds yes ++ kinds no ++ kinds rest := by
-  simp [kinds, Dataflow.operations, List.filterMap_append]
+  simp [kinds, Dataflow.actions_cond, List.filterMap_append]
 
 theorem kinds_loop {S X Y : Type} {n : Nat} (body : Fin n → Interaction I p v (S ⊕ X) (S ⊕ Y))
     (args : Dataflow.Batch S n X → A) (rest : Interaction I p v (A ⊕ Dataflow.Batch S n Y) B) :
     kinds (.loop body args rest) = ((List.finRange n).flatMap fun i => kinds (body i)) ++ kinds rest := by
-  simp only [kinds, Dataflow.operations, List.filterMap_append]
+  simp only [kinds, Dataflow.actions_loop, List.filterMap_append]
   rw [kinds_flatMap]; rfl
 
 end Kinds
@@ -89,9 +82,9 @@ theorem kinds_spot (witness : Ask "prover" X) (first second : Ask "verifier" Mes
     kinds (spot witness first second wide stage design decode₁ decode₂ encode n
         (fun _ => moves widths turns check) none) =
       some first :: none :: some second :: (List.finRange n).flatMap fun _ => kindsOf 0 turns := by
-  simp only [spot, spotStages, Dataflow.step, checkStatements, Move.map, Move.enabled, Dataflow.scanIndexed,
-    kinds_plug, kinds_rewire, kinds_compute, kinds_reply, kinds_challenge, kinds_cond, kinds_loop, kinds_ret,
-    kinds_letMany, moves, List.append_nil, List.nil_append, List.cons_append]
+  simp only [spot, spotStages, Dataflow.step, checkStatements, Move.map, Move.enabled, Dataflow.scan, Dataflow.atom,
+    kinds_comp, kinds_rewire, kinds_compute, kinds_reply, kinds_challenge, kinds_cond, kinds_loop, kinds_ret,
+    kinds_local, moves, List.append_nil, List.nil_append, List.cons_append]
   rw [kinds_movesWired widths check turns 0]
 
 end FlockArgument.Spot

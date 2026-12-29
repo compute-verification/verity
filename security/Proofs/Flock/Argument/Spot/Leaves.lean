@@ -56,12 +56,9 @@ design's `Coverage`, `Refined`, `Tables` and `Ported`, `Few` (`reference_few` at
   `Ported` and `Few` discharged; left: `Requests`, the `Statements` with `Total` and laid ports, and `knows`.
 * The first missing hypothesis is a proof, at the deployed table, of the registration and request Props
   `rate_registered_25` takes (`registered`, `same`, `fixed`, `read₁`, `read₂`, `reads` and `At25` of each instance).
-* For Core to adopt: `checkStatements` after any number of messages (`Constructions.Spot.check`); `spot` taking the
-  stages and `select`; `Design`, `Forced` and `Coverage` for the two-level design; `mapped`, `plugged`, `wired`,
-  `computed` and `returned` of `SPOTExecution.lean` public, and `invoked` for `check`; `foldM_plug` and `foldM_rewire`
-  for a monad in any universe; beside `normalize`, the slots of stages and of `check` (`reserves_stages`,
-  `reserves_check`) and one accepted run read turn by turn (`read_run`); `Calls` as "copy `j` consumes its slice";
-  and an `Extracted` built from a witness map on the selected blocks alone.
+* The stages feed Core's `checkStatements`. Its replay theorem `checkStatements_calls` identifies the
+  statements checked. The proofs here identify the slots reserved (`reserves_stages`, `reserves_check`)
+  and recover one accepted run turn by turn (`read_run`).
 -/
 
 set_option autoImplicit false

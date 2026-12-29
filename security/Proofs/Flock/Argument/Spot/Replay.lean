@@ -83,15 +83,16 @@ theorem replay_reply (width : Nat) (request : Ask "prover" α)
     (f : α → (Fin k → Rounds.Message) → Option Rounds.Message) (args : Fin k → S)
     (rest : Interaction Ask "prover" "verifier" (S ⊕ Unit) (Fin 1)) (x : S → Rounds.Message)
     (ts left : Transcript Ask "verifier") (out : Fin 1 → Rounds.Message) :
-    (replay (.apply (.reply width request f) args rest) x).run ts = some (out, left) ↔
+    (replay (.letOp (.action (.reply width request f)) args rest) x).run ts = some (out, left) ↔
       ∃ m es, ts = (none, m) :: es ∧ m.length = width ∧
         (replay rest (Sum.elim x fun _ => m)).run es = some (out, left) :=
   taken none width _ (fun m => replay rest (Sum.elim x fun _ => m)) rfl
     (fun sender msg es => by
+      simp only [replay, Verity.Dataflow.foldActions_action]
       show (Bind.bind (m := Option) (@guard Option _ (sender = none ∧ msg.length = width) _ >>= fun _ => pure (msg, es))
         fun p : Rounds.Message × Transcript Ask "verifier" => (replay rest (Sum.elim x fun _ => p.1)).run p.2) = _
       by_cases h : sender = none ∧ msg.length = width
-      · simp [guard, h]
+      · simp [guard, h, replay]
       · simp only [guard, h, ite_false]
         rfl) ts left out
 
@@ -99,22 +100,23 @@ open Classical in
 theorem replay_challenge (slot : Ask "verifier" Rounds.Message × Nat) (args : Fin 0 → S)
     (rest : Interaction Ask "prover" "verifier" (S ⊕ Unit) (Fin 1)) (x : S → Rounds.Message)
     (ts left : Transcript Ask "verifier") (out : Fin 1 → Rounds.Message) :
-    (replay (.apply (.challenge slot) args rest) x).run ts = some (out, left) ↔
+    (replay (.letOp (.action (.challenge slot)) args rest) x).run ts = some (out, left) ↔
       ∃ m es, ts = (some slot, m) :: es ∧ m.length = slot.2 ∧
         (replay rest (Sum.elim x fun _ => m)).run es = some (out, left) :=
   taken (some slot) slot.2 _ (fun m => replay rest (Sum.elim x fun _ => m)) rfl
     (fun sender msg es => by
+      simp only [replay, Verity.Dataflow.foldActions_action]
       show (Bind.bind (m := Option) (@guard Option _ (sender = some slot ∧ msg.length = slot.2) _ >>= fun _ => pure (msg, es))
         fun p : Rounds.Message × Transcript Ask "verifier" => (replay rest (Sum.elim x fun _ => p.1)).run p.2) = _
       by_cases h : sender = some slot ∧ msg.length = slot.2
-      · simp [guard, h]
+      · simp [guard, h, replay]
       · simp only [guard, h, ite_false]
         rfl) ts left out
 
 theorem replay_compute (f : (Fin k → Rounds.Message) → Rounds.Message) (args : Fin k → S)
     (x : S → Rounds.Message) :
     replay (I := Ask) (p := "prover") (v := "verifier") (Y := Fin 1)
-      (.apply (.compute f) args (.ret fun _ => .inr ())) x = pure fun _ => f (x ∘ args) := rfl
+      (.letOp (.action (.compute f)) args (.ret fun _ => .inr ())) x = pure fun _ => f (x ∘ args) := rfl
 
 theorem ofFn_wired {i : Nat} (w : Fin (1 + i) → S) (x : S → Rounds.Message) (m : Rounds.Message) :
     List.ofFn ((Sum.elim x fun _ => m) ∘ wired w) = List.ofFn (x ∘ w) ++ [m] :=

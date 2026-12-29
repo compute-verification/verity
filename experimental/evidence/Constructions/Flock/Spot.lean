@@ -273,7 +273,7 @@ theorem decision_with (messages : List Rounds.Message) :
     the parent's messages, which it sent or was sent, and Flock's own earlier
     turns. `graphWith` holds the same turns with each wire named once. -/
 def baseWith (o : Ops) (decision : List Rounds.Message → V Unit := fun ms => r.decisionWith o ms) :
-    Dataflow (Rounds.Action Ask) Rounds.WireFn (Fin 4) Unit :=
+    Dataflow (Instruction (Rounds.Action Ask) Rounds.WireFn) (Fin 4) Unit :=
   turnsFrom [0,1,2,3] 4 (fun a h => by simp at h; omega) 0 r.schedule.turns
     (closing fun ms => (decision ms).isOk)
 

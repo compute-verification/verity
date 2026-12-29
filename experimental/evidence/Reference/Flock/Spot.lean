@@ -121,7 +121,7 @@ theorem graphWith_steps (o : Ops) (decision : List Rounds.Message → V Unit) :
       r.baseWith o decision) := by
   unfold graphWith Registered.baseWith
   simp only [turnsWired_eq,readWired_eq]
-  exact Rounds.rewire_id _
+  exact Dataflow.rewire_id _
 
 /-- The graph of the registered run is scheduled to its numbered protocol. -/
 theorem graphWith_scheduled (o : Ops) (decision : List Rounds.Message → V Unit) :

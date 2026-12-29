@@ -46,24 +46,16 @@ def load (path : System.FilePath) : IO (Setting × Array (Option Message) × Byt
 
 end Playback
 
-private abbrev Graph := Interaction Ask "prover" "verifier"
+private abbrev Graph (X Y : Type) := Interaction Ask "prover" "verifier" X Y
 
 -- This test sets a public ceiling of 12 KiB for an intermediate reply.
--- A single one bit followed by zeros makes the length unambiguous.
+-- Use the same delimiter as the bounded replies in other interactions.
 -- The two final proofs already have Flock's fixed-width frame.
 private def limit := 12 * 1024 * 8
-private def pack (m : Message) : Option Message := do
-  guard (m.length ≤ limit)
-  return m ++ true :: List.replicate (limit - m.length) false
-
-private def unpack (m : Message) : Option Message := do
-  let true :: rev := m.reverse.dropWhile (!·) | none
-  return rev.reverse
-
 private def decode (turns : Array Turn) (messages : List Message) : Option (List Message) :=
   messages.zipIdx.mapM fun (m,i) => do
     match ← turns[i]? with
-    | .reply => if i+2 < turns.size then unpack m else some m
+    | .reply => if i+2 < turns.size then Move.unpad m else some m
     | .coins _ => some m
 
 -- Rebuild the statement for the selected instances. A different schedule
@@ -80,9 +72,9 @@ private def verify (profile : Plain.Profile) (schedule : Schedule) (statement : 
 private def flock (profile : Plain.Profile) (schedule : Schedule) : Graph (Fin 1) (Fin 1) :=
   let turns := schedule.turns.toArray
   let body := fun i : Fin turns.size =>
-    let op : Move Ask "prover" "verifier" 1 := match turns[i] with
+    let op : Move Ask "prover" "verifier" Nat 1 := match turns[i] with
       | .reply =>
-        if i.val+2 < turns.size then .reply (limit+1) (.reply (4+i)) fun x _ => pack x
+        if i.val+2 < turns.size then .reply (limit+1) (.reply (4+i)) fun x _ => some (Move.pad limit x)
         else .reply (8*schedule.bound) (.reply (4+i)) fun x _ => some x
       | .coins w => .challenge (.coins (4+i),w)
     -- Keep the preceding message as the carry and each turn as an output.

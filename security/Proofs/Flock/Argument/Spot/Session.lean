@@ -64,7 +64,7 @@ theorem count_take_lt (P : α → Bool) : ∀ {l : List α} {k : Nat} {a : α}, 
   | [], _, _, at_, _ => by simp at at_
   | b :: l, 0, a, at_, yes => by
     obtain rfl : b = a := by simpa using at_
-    rw [List.take_zero, List.countP_nil, List.countP_cons, if_pos yes]; omega
+    rw [List.take_zero, List.countP_nil, List.countP_cons, ite_eq_left yes]; omega
   | b :: l, k + 1, a, at_, yes => by
     have := count_take_lt P (l := l) (k := k) (by simpa using at_) yes
     rw [List.take_succ_cons, List.countP_cons, List.countP_cons]; omega
@@ -121,9 +121,9 @@ theorem kinds_spot_stages (witness : Ask "prover" Wit) (ss : List (Constructions
     kinds (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check) =
       stageKinds ss ++ (List.replicate n (kindsOf 0 turns)).flatten := by
   rw [← flatMap_const]
-  simp only [Constructions.Spot.spot, Constructions.Spot.check, Move.map, Move.enabled, Dataflow.scanIndexed,
-    kinds_plug, kinds_rewire, kinds_compute, kinds_reply, kinds_challenge, kinds_cond, kinds_loop, kinds_ret,
-    kinds_letMany, moves, List.append_nil, List.nil_append, kinds_stages]
+  simp only [Constructions.Spot.spot, checkStatements, Move.map, Move.enabled, Dataflow.scan, Dataflow.atom,
+    kinds_comp, kinds_rewire, kinds_compute, kinds_cond, kinds_loop, kinds_ret,
+    kinds_local, moves, List.append_nil, kinds_stages]
   rw [kinds_movesWired widths check turns 0]
 
 /-- The turn of the compiled graph a turn of Flock's session at position `pos` is. -/
@@ -233,9 +233,9 @@ theorem head_messages (chall reply : Nat → Message) : ∀ (ks : List (Kind I v
     rw [List.take_zero, List.countP_nil, Nat.add_zero] at h0
     have hm : m = chall ci := by simpa using h0
     have ec : ∀ a : Nat, ci + (a + if (some s : Kind I v).isSome = true then 1 else 0) = ci + 1 + a := fun a => by
-      simp <;> omega
+      simp; omega
     have er : ∀ a : Nat, ri + (a + if (some s : Kind I v).isNone = true then 1 else 0) = ri + a := fun a => by
-      rw [if_neg (by simp)]; rfl
+      rw [ite_eq_right (by simp)]; rfl
     rw [headMessages, hm, ← head_messages chall reply ks xs (ci + 1) ri (by simpa using len)
       (fun k slot is_ => by
         have := hc (k + 1) slot (by simpa using is_)
@@ -250,9 +250,9 @@ theorem head_messages (chall reply : Nat → Message) : ∀ (ks : List (Kind I v
     rw [List.take_zero, List.countP_nil, Nat.add_zero] at h0
     have hm : m = reply ri := by simpa using h0
     have ec : ∀ a : Nat, ci + (a + if (none : Kind I v).isSome = true then 1 else 0) = ci + a := fun a => by
-      rw [if_neg (by simp)]; rfl
+      rw [ite_eq_right (by simp)]; rfl
     have er : ∀ a : Nat, ri + (a + if (none : Kind I v).isNone = true then 1 else 0) = ri + 1 + a := fun a => by
-      simp <;> omega
+      simp; omega
     rw [headMessages, hm, ← head_messages chall reply ks xs ci (ri + 1) (by simpa using len)
       (fun k slot is_ => by
         have := hc (k + 1) slot (by simpa using is_)
@@ -446,8 +446,8 @@ theorem session_run (witness : Ask "prover" Wit) (ss : List (Constructions.Spot.
                 inLeaf j' i' bits' hj' ht'] at cz'
               rcases before_index hi (show j' * turns.length + i' < j * turns.length + i by omega) with
                 less | ⟨rfl, less⟩
-              · rw [if_pos less]
-              · rw [if_neg (Nat.lt_irrefl _), cz']
+              · rw [ite_eq_left less]
+              · rw [ite_eq_right (Nat.lt_irrefl _), cz']
                 show (((xs.drop ((stageKinds ss).length + j' * turns.length)).take turns.length).take i)[i']? = _
                 rw [List.getElem?_take_of_lt less, mat i' hi', vz'])
       rw [noneAt j i hj (Nat.le_of_lt hi)] at r

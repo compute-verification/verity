@@ -101,7 +101,7 @@ theorem Turns.present {a : Answers I} (ne : p ≠ v) : ∀ {ks : List (Kind I v)
         refine ⟨i, args', z', by simpa using at_, by simpa using val, ?_, ?_⟩
         · rw [List.append_assoc, List.singleton_append, nextTurn_concat] at np
           simp only [List.take_succ_cons, List.countP_cons]
-          rw [np]; simp <;> omega
+          rw [np]; simp; omega
         · rw [List.append_assoc, List.singleton_append, nextTurn_concat] at nv
           simp only [List.take_succ_cons, List.countP_cons]
           rw [nv]; simp [ne]
@@ -130,7 +130,7 @@ theorem Turns.present {a : Answers I} (ne : p ≠ v) : ∀ {ks : List (Kind I v)
           rw [np]; simp [Ne.symm ne]
         · rw [List.append_assoc, List.singleton_append, nextTurn_concat] at nv
           simp only [List.take_succ_cons, List.countP_cons]
-          rw [nv]; simp <;> omega
+          rw [nv]; simp; omega
 
 /-- **A challenge of a run whose results are all present**, from the empty log: its result is the verifier's coins
 at its turn index, the number of challenges before it, at their width. -/
@@ -162,7 +162,7 @@ theorem Turns.read_reply {a : Answers I} (ne : p ≠ v) {ks : List (Kind I v)} {
 /-- **A reached turn of the prover holds `τ`'s reply** to what the log delivered to it before, with this turn's
 arguments last, in Core's run of the table `τ` induces. -/
 theorem obeyed_prefix {X Y : Type} (τ : Strategy) (p : Party) (input : Nat → Provider I Id)
-    (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) {h : Log} {i : Nat} {xs : List Message}
+    (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) {h : Log} {i : Nat} {xs : List Message}
     {y : Option Message}
     (inside : h ++ [.turn i p (some xs) y] <+: ((play (τ.answers p input g x) g x).run []).2) :
     y = τ (delivered p h ++ [xs]) := by

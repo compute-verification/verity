@@ -71,7 +71,7 @@ private theorem at_end {h : Log} {e : Delivery} (whole : P <+: L) (start : h <+:
 
 /-- **Two runs of one graph agree as far as their replies do.** If the run against `a'` gives the replies of a prefix
 `P` of the run against `a` (`agree`), `P` prefixes its log and the next entry is the same turn on the same arguments. -/
-theorem play_prefix (a a' : Answers I) (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) (P : Log)
+theorem play_prefix (a a' : Answers I) (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) (P : Log)
     (inside : P <+: ((play a g x).run []).2)
     (agree : ∀ (h : Log) (e e' : Delivery), h ++ [e] <+: P → h ++ [e'] <+: ((play a' g x).run []).2 → Alike e e' →
       e' = e) :

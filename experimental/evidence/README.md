@@ -30,7 +30,7 @@ The weighted test builds both checks with [`computeWithSpot`](../verity/protocol
 bash evidence/flock/normalize.sh "$VERITY_CHECKOUT"
 ```
 
-Run from `experimental/` with Lean 4.34.0. The argument points to a checkout with the built plain Flock verifier and the fetched `tests/verity/protocols/proof/flock/prover/fixtures/plain-tree` fixture. The [script](flock/normalize.sh) reads three Lean sources from the local Git object for [the pinned Flock revision](https://github.com/compute-verification/verity/commit/21cdbf427e33f213bd51204155dafa60f1e5f151). In the temporary copy it redirects a proof import to the numbered reference model. Fetch that revision first if needed.
+Run from `experimental/` with Lean 4.34.0. The argument points to a checkout with the built plain Flock verifier and the fetched `tests/verity/protocols/proof/flock/prover/fixtures/plain-tree` fixture. The [script](flock/normalize.sh) builds the session and verifier adapter from the current checkout, then replays the recorded messages through SPOT and recursion.
 
 The public parameters fix the turns, challenge widths and proof frame bounds. Other replies have a 12 KiB limit and a one-bit delimiter followed by zeros. The recording supplies Flock replies and challenges. The two SPOT commitments are test digests of public rows. The test checks execution on this recording. A coverage claim for this sampler still requires a proof about the subset distribution and refusal probability.
 

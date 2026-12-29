@@ -60,7 +60,7 @@ theorem reserves_stages (input : Option (List Message)) (witness : I p X) (activ
     show Reserves (fold input (.step (.challenge c) #v[latest]
       (Constructions.Spot.stages witness rest (i + 1) (Fin.last i))) x) active i out _
     unfold Dataflow.step
-    exact reserves_apply input (reserves_challenge input c _) (reserves_rewire input h)
+    exact reserves_action input (reserves_challenge input c _) (reserves_rewire input h)
   | ⟨c, some r⟩ :: rest, i, latest, x, hx => by
     obtain ⟨out, h, ho⟩ := reserves_stages input witness active rest (i + 1 + 1) (Fin.last (i + 1)) _
       (wire_snoc _ (wire_snoc x hx))
@@ -69,10 +69,10 @@ theorem reserves_stages (input : Option (List Message)) (witness : I p X) (activ
       .step (.reply r.width witness fun x xs => r.message x (List.ofFn xs)) (Constructions.Spot.wires (i + 1)) <|
         Constructions.Spot.stages witness rest (i + 1 + 1) (Fin.last (i + 1))) x) active i out _
     unfold Dataflow.step
-    exact reserves_apply input (reserves_challenge input c _) (reserves_rewire input
-      (reserves_apply input (reserves_reply input _ _ _ _) (reserves_rewire input h)))
+    exact reserves_action input (reserves_challenge input c _) (reserves_rewire input
+      (reserves_action input (reserves_reply input _ _ _ _) (reserves_rewire input h)))
 
-/-- **The slots of any head followed by `Constructions.Spot.check`**: the head's, then each copy's, active while the
+/-- **The slots of any head followed by `Rounds.checkStatements`**: the head's, then each copy's, active while the
 fragment is, the requests `select` reads off the head fit the capacity and the copy's index is below their number. -/
 theorem reserves_check (input : Option (List Message)) {S : Type} {m : Nat} {head : Interaction I p v S (Fin m)}
     {x : S → Normalize.Wire} {active : List Message → Bool} {k : Nat} {wires : Fin m → Normalize.Wire}
@@ -82,7 +82,7 @@ theorem reserves_check (input : Option (List Message)) {S : Type} {m : Nat} {hea
     (E : Fin capacity → (List Message → Bool) → List (View I v))
     (each : ∀ (i : Fin capacity) (y : Fin 1 → Normalize.Wire) (act : List Message → Bool) (k : Nat),
       ∃ out, Reserves (fold input (argument i) y) act k out (E i act)) :
-    ∃ out, Reserves (fold input (head.plug ((Constructions.Spot.check select capacity argument).rewire Sum.inr)) x) active k
+    ∃ out, Reserves (fold input ((checkStatements select capacity argument).comp head) x) active k
       out (held ++ (List.finRange capacity).flatMap fun i => E i fun xs =>
         (active xs && Move.controls capacity
           ((select fun j => wires j (xs.take (k + held.length))).map List.length) none == [true]) &&
@@ -90,9 +90,9 @@ theorem reserves_check (input : Option (List Message)) {S : Type} {m : Nat} {hea
           ((select fun j => wires j (xs.take (k + held.length))).map List.length) (some i) == [true]) := by
   obtain ⟨o, h⟩ := reserves_map input (id : Fin m → Fin m) select argument [true] E each wires active
     (k + held.length)
-  unfold Constructions.Spot.check
-  exact ⟨_, Reserves.of_eq (reserves_plug input first (reserves_rewire input (f := Sum.inr)
-    (reserves_plug input h (reserves_apply input (reserves_compute input _ _) (reserves_ret input _ _)))))
+  unfold checkStatements
+  exact ⟨_, Reserves.of_eq (reserves_comp input first
+    (reserves_comp input h (reserves_action input (reserves_compute input _ _) (reserves_ret input _ _))))
     (by simp only [List.append_nil]; rfl)⟩
 
 /-- When copy `i` of the base argument is active in the normalized SPOT: the requests the declaration and the head's
@@ -219,7 +219,7 @@ theorem ofFn_positions (m : Nat) (l : List Message) (len : l.length = m) :
   apply List.ext_getElem
   · simp
   · intro k h₁ h₂
-    simp [List.getElem?_eq_getElem h₂]
+    simp
 
 /-- Flock's turns reserve one slot each, with the fragment's `active`. -/
 theorem reserves_turns (input : Option (List Message)) (widths : Nat → Nat) (check : List Message → Bool) :
@@ -230,19 +230,19 @@ theorem reserves_turns (input : Option (List Message)) (widths : Nat → Nat) (c
   | [], i, S, w, x, active, k =>
     ⟨_, by
       unfold movesWired
-      exact reserves_apply input (reserves_compute input _ _) (reserves_ret input _ _)⟩
+      exact reserves_action input (reserves_compute input _ _) (reserves_ret input _ _)⟩
   | .reply :: ts, i, S, w, x, active, k => by
     obtain ⟨o, h⟩ := reserves_turns input widths check ts (i + 1) (wired w)
       (Sum.elim x fun _ => (fun xs : List Message => xs[k]?.getD [])) active (k + 1)
     refine ⟨o, ?_⟩
     unfold movesWired
-    exact reserves_apply input (reserves_reply input _ _ _ _) h
+    exact reserves_action input (reserves_reply input _ _ _ _) h
   | .coins bits :: ts, i, S, w, x, active, k => by
     obtain ⟨o, h⟩ := reserves_turns input widths check ts (i + 1) (wired w)
       (Sum.elim x fun _ => (fun xs : List Message => xs[k]?.getD [])) active (k + 1)
     refine ⟨o, ?_⟩
     unfold movesWired
-    exact reserves_apply input (reserves_challenge input _ _) h
+    exact reserves_action input (reserves_challenge input _ _) h
 
 variable {Wit : Type}
 
