@@ -7,7 +7,8 @@ import Proofs.Flock.Claims.JsonNorm
 /-!
 # Soundness and knowledge soundness of Flock at Core's run
 
-`sound_of_setting` and `knowledge_sound_of_setting`, probabilities over the live coins, for a setting `Session.setting`
+`sound_of_setting_numbered` and `knowledge_sound_of_setting_numbered`, the steps `Play.lean` carries to Core's
+execution: probabilities over the live coins, for a setting `Session.setting`
 builds. Every hypothesis is an accept of the executable, the tag class, the sample's form or the decidable `PlanAgrees`;
 none is about the circuit, a hash or a codec.
 -/
@@ -112,24 +113,15 @@ noncomputable def simulates
   FlockArgument.simulates s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs first hplan
     (recordReads hgood P.tables) P.hm96 (tapesDecode P.scope P.hm96 P.retain)
 
-open Classical in
 /-- Knowledge soundness at Core's run for the executable's statement, one extractor for every first message. -/
 theorem knowledge_sound_family
     (hplan : repCoins P.scope.table.S.m P.scope.table.S.kLog P.scope.table.sch
       (2 * P.scope.table.S.regions.length + 2) = s.schedule.plan)
     (hgood : Claims.Json.Good s.sample) (reruns : ℕ) (hK : 1 ≤ reruns) :
-    Security.KnowledgeSound (Statement := Message) (Prover := Message → Rounds.Reply Ask)
-      (Seed := Message → Fin reruns → Live s) (fun _ wit => (tb.statement l).Holds Op.eval wit) id
-      (fun Pv (c : Message → Live s) first => runAt s first (Pv first) (c first))
-      (fun _ run => Accepted s run)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun Pv first ev => ∀ (c₀ : Message → Live s) (s₀ : Message → Fin reruns → Live s),
-        Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
-            ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
-              @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
-          P.scope.table.knowledgeError H512 enc512 leaf512
-            (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first hplan).strategy
-            reruns) := by
+    RerunKnowledge (runAt s) (Accepted s) ((tb.statement l).Holds Op.eval) reruns fun Pv first =>
+      P.scope.table.knowledgeError H512 enc512 leaf512
+        (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first hplan).strategy
+        reruns := by
   obtain ⟨salt, hopen⟩ := P.opens
   exact knowledge_sound_family_at_setting P.scope hplan hgood P.tables P.hm96 P.retain _
     (P.placed.witness l salt) (fun _ hz => P.placed.holds l salt hopen hz) reruns hK
@@ -162,9 +154,9 @@ theorem good_subset (n : ℕ) (ids : Array ℕ) : Claims.Json.Good (Verity.Flock
     obtain ⟨k, -, rfl⟩ := Array.mem_map.1 hx
     exact FlockComplete.JsonRT.good_toJson k
 
-/-- Soundness of Flock at Core's run: if no witness satisfies the executable's statement, any prover's run is accepted
+/-- Soundness of Flock at the numbered run: if no witness satisfies the executable's statement, any prover's run is accepted
 with probability at most the table game's soundness error at the strategy it gives, over the live coins. -/
-theorem sound_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+theorem sound_of_setting_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
@@ -177,29 +169,19 @@ theorem sound_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {
   exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun prover first hno =>
     (hP tb l htab hl).sound hgood prover first hno⟩⟩
 
-open Classical in
-/-- Knowledge soundness of Flock at Core's run, one extractor for every first message: a probability over the live coins
-and the coins of `reruns` reruns, at most the table game's knowledge error. -/
-theorem knowledge_sound_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+/-- Knowledge soundness of Flock at the numbered run, with the table game's knowledge error. -/
+theorem knowledge_sound_of_setting_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
+    {s : Setting} (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
         ∃ P : Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
           ∀ (ha : PlanAgrees P.scope.table.S.m P.scope.table.S.kLog (2 * P.scope.table.S.regions.length + 2))
             (reruns : ℕ), 1 ≤ reruns →
-            Security.KnowledgeSound (Statement := Message) (Prover := Message → Rounds.Reply Ask)
-              (Seed := Message → Fin reruns → Live s) (fun _ wit => (tb.statement l).Holds Op.eval wit) id
-              (fun Pv (c : Message → Live s) first => runAt s first (Pv first) (c first))
-              (fun _ run => Accepted s run)
-              (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-              (fun Pv first ev => ∀ (c₀ : Message → Live s) (s₀ : Message → Fin reruns → Live s),
-                Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
-                    ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
-                      @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
-                  P.scope.table.knowledgeError H512 enc512 leaf512
-                    (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first
-                      (P.scope.plan_of_setting h ha)).strategy reruns) := by
+            RerunKnowledge (runAt s) (Accepted s) ((tb.statement l).Holds Op.eval) reruns fun Pv first =>
+              P.scope.table.knowledgeError H512 enc512 leaf512
+                (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first
+                  (P.scope.plan_of_setting h ha)).strategy reruns := by
   obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
   exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun ha reruns hK =>
     (hP tb l htab hl).knowledge_sound_family ((hP tb l htab hl).scope.plan_of_setting h ha) hgood reruns hK⟩⟩
