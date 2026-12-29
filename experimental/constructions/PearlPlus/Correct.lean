@@ -38,7 +38,7 @@ def g (x : Operands) (salt : Nat) : Option (U.Output × S.Product) :=
 
 /-- **The law**: at every salt, on all operands, the denoised words stand in the relation R to the plain product. R
     may read the salt, the operands and the words, as the bound of a scheme that rounds does. -/
-def Denoises (R : Nat → Operands → S.Words → U.Output → U.Output → Prop) : Prop :=
+def Denoises (R : Nat → Operands → S.Product → U.Output → U.Output → Prop) : Prop :=
   ∀ salt x T, S.product salt x.rootB x.shape x.tile x.a x.b = some T → R salt x T (U.denoise salt x T) (U.f x)
 
 /-- **The first component of g is f**, for all operands and every salt at which g is defined, where the noise comes
