@@ -133,9 +133,9 @@ theorem sampler_misses (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : 
   have hmiss : Verity.hits closingWords
       (fun n => ∀ u ∈ (scheme reg plan width).sample (PoUB.read (scheme reg plan width) n) U D.samples, ¬ bad u) ≤
       Verity.hits closingWords fun n => Q (coinOf n) := by
-    refine PoUB.hits_mem _ _ _ fun n hn h => ?_
+    refine Verity.hits.mono_mem _ fun n hn h => ?_
     have hr : PoUB.read (scheme reg plan width) n = n :=
-      PoUB.unword_word (8 * COIN) n (by unfold closingWords at hn; exact List.mem_range.1 hn)
+      Common.unword_word (by unfold closingWords at hn; exact List.mem_range.1 hn)
     rw [hr, scheme_sample, samples] at h
     cases hd : Spot.Draw.sampleUnits (.subset (min 1024 U)) U (coinOf n) with
     | error w =>
@@ -157,7 +157,7 @@ theorem samplerFair (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoU
     PoUB.Fair (scheme reg plan width) D closingWords 271 10000 1 (2 ^ 40) := by
   intro U cap bad out many
   have h := (sampler_misses reg plan width D samples U cap bad out).trans (mul_le_mul_of_nonneg_right
-    (missShare_le many ((PoUB.hits_le_length _ _).trans (by simp))) (Nat.cast_nonneg _))
+    (missShare_le many (List.countP_le_length.trans (by simp))) (Nat.cast_nonneg _))
   rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)] at h
   exact_mod_cast h
 
@@ -167,13 +167,13 @@ For any deployed prover: `deployed_point` (`RefinesCount.lean`). -/
 theorem deployed_headline (c : P2Protocol.Commitment) (width : ℕ) (σ : Rounds.Execution.Strategy) (Cs : List (List ℕ))
     (long : Cs.length = 2 * (session c).windows + 1)
     (closing : ∀ t < (session c).windows, Cs.getD (2 * t + 2) [] = closingWords) :
-    Verity.hits (PoUB.vectors Cs) (fun v =>
+    Verity.hits (Common.vectors Cs) (fun v =>
         PoUB.verdict (scheme c.held.reg c.held.plan width) (session c) σ (PoUB.coinsOf v) = some [true] ∧
       271 * ((List.range (session c).windows).map
           (PoUB.receiptsOf (scheme c.held.reg c.held.plan width) (session c) σ v)).sum <
         10000 * ((List.range (session c).windows).map
           (PoUB.wrong (scheme c.held.reg c.held.plan width) (session c) σ Cs v)).sum) * 2 ^ 40 ≤
-      (PoUB.vectors Cs).length := by
+      (Common.vectors Cs).length := by
   have := PoUB.headline (scheme c.held.reg c.held.plan width) (session c) σ Cs 271 10000 1 (2 ^ 40) long
     fun t lt => by rw [closing t lt]; exact samplerFair _ _ _ _ rfl
   rwa [one_mul] at this

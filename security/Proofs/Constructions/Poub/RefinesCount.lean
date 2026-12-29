@@ -265,9 +265,9 @@ end
 
 /-! ## Every coin string -/
 
-theorem mem_vectors_iff : ∀ (Cs : List (List ℕ)) (v : List ℕ), v ∈ PoUB.vectors Cs ↔
+theorem mem_vectors_iff : ∀ (Cs : List (List ℕ)) (v : List ℕ), v ∈ Common.vectors Cs ↔
     v.length = Cs.length ∧ ∀ j < Cs.length, v.getD j 0 ∈ Cs.getD j []
-  | [], v => by simp [PoUB.vectors]
+  | [], v => by simp [Common.vectors]
   | C :: Cs, v => by
     constructor
     · intro m
@@ -282,13 +282,13 @@ theorem mem_vectors_iff : ∀ (Cs : List (List ℕ)) (v : List ℕ), v ∈ PoUB.
       cases v with
       | nil => simp at h1
       | cons a v =>
-        refine PoUB.mem_vectors_cons (by simpa using h2 0 (by simp)) ((mem_vectors_iff Cs v).2 ⟨by simpa using h1, fun j lt => ?_⟩)
+        refine Common.mem_vectors_cons.mpr ⟨by simpa using h2 0 (by simp), (mem_vectors_iff Cs v).2 ⟨by simpa using h1, fun j lt => ?_⟩⟩
         simpa using h2 (j + 1) (by simpa using lt)
 
-theorem vectors_length : ∀ Cs : List (List ℕ), (PoUB.vectors Cs).length = (Cs.map List.length).prod
+theorem vectors_length : ∀ Cs : List (List ℕ), (Common.vectors Cs).length = (Cs.map List.length).prod
   | [] => rfl
   | C :: Cs => by
-    simp only [PoUB.vectors, List.length_flatMap, List.length_map, vectors_length Cs, List.map_cons, List.prod_cons,
+    simp only [Common.vectors, List.length_flatMap, List.length_map, vectors_length Cs, List.map_cons, List.prod_cons,
       List.map_const', List.sum_replicate, smul_eq_mul]
 
 /-- **Some width fits every run of a finite family of coins.** -/
@@ -371,7 +371,7 @@ theorem lists_challenge : ∀ t < 6, coinLists.getD (PoUB.coinNo (PoUB.challenge
 theorem bytesOf_size {m : ℕ} (x : Fin m → Fin 256) : (Properties.Spot.bytesOf x).size = m := by
   simp [Properties.Spot.bytesOf, ← ByteArray.size_data]
 
-theorem coined_of_mem {v : List ℕ} (m : v ∈ PoUB.vectors coinLists) : Coined (PoUB.coinsOf v) := by
+theorem coined_of_mem {v : List ℕ} (m : v ∈ Common.vectors coinLists) : Coined (PoUB.coinsOf v) := by
   obtain ⟨-, h⟩ := (mem_vectors_iff _ _).1 m
   constructor
   · intro t lt
@@ -390,8 +390,8 @@ theorem coined_of_mem {v : List ℕ} (m : v ∈ PoUB.vectors coinLists) : Coined
     have := List.mem_range.1 this
     rwa [pow_mul] at this
 
-theorem mem_set {v : List ℕ} (m : v ∈ PoUB.vectors coinLists) {t w : ℕ} (lt : t < 6) (hw : w ∈ closingWords) :
-    v.set (2 * t + 2) w ∈ PoUB.vectors coinLists := by
+theorem mem_set {v : List ℕ} (m : v ∈ Common.vectors coinLists) {t w : ℕ} (lt : t < 6) (hw : w ∈ closingWords) :
+    v.set (2 * t + 2) w ∈ Common.vectors coinLists := by
   obtain ⟨h1, h2⟩ := (mem_vectors_iff _ _).1 m
   refine (mem_vectors_iff _ _).2 ⟨by simpa using h1, fun j lj => ?_⟩
   by_cases e : j = 2 * t + 2
@@ -405,8 +405,8 @@ theorem mem_set {v : List ℕ} (m : v ∈ PoUB.vectors coinLists) {t w : ℕ} (l
     exact h2 j lj
 
 theorem fits_all (held : P2Session.Held) (n : ℕ) (P : Prover) (extra : ℕ → ByteArray) :
-    ∃ width, 0 < width ∧ ∀ v ∈ PoUB.vectors coinLists, Fits held n P extra width (PoUB.coinsOf v) := by
-  obtain ⟨width, hw, fits⟩ := fits_some held n P extra ((PoUB.vectors coinLists).map PoUB.coinsOf) (by
+    ∃ width, 0 < width ∧ ∀ v ∈ Common.vectors coinLists, Fits held n P extra width (PoUB.coinsOf v) := by
+  obtain ⟨width, hw, fits⟩ := fits_some held n P extra ((Common.vectors coinLists).map PoUB.coinsOf) (by
     intro ω hω
     obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hω
     exact (coined_of_mem hv).close)
@@ -416,11 +416,11 @@ theorem fits_all (held : P2Session.Held) (n : ℕ) (P : Prover) (extra : ℕ →
 prover: `deployed_headline` at the prover it induces. -/
 theorem count_words {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
     (P : Prover) (extra : ℕ → ByteArray) :
-    Verity.hits (PoUB.vectors coinLists) (fun v => ∃ x, Accepts p c P (coinsOfWords extra (PoUB.coinsOf v)) x ∧
+    Verity.hits (Common.vectors coinLists) (fun v => ∃ x, Accepts p c P (coinsOfWords extra (PoUB.coinsOf v)) x ∧
       ManyWrong c p.notBeforeNs P (coinsOfWords extra (PoUB.coinsOf v)) x.state 271 10000) * 2 ^ 40 ≤
-        (PoUB.vectors coinLists).length := by
+        (Common.vectors coinLists).length := by
   obtain ⟨width, hw, fits⟩ := fits_all c.held p.notBeforeNs P extra
-  refine (Nat.mul_le_mul_right _ (PoUB.hits_mem _ _ _ fun v m h => ?_)).trans
+  refine (Nat.mul_le_mul_right _ (Verity.hits.mono_mem _ fun v m h => ?_)).trans
     (deployed_headline c width (strategyOf c p.notBeforeNs P extra width) coinLists rfl lists_closing)
   obtain ⟨x, ok, many⟩ := h
   obtain ⟨yes, each⟩ := wrong_of_deployed decoded hw ((mem_vectors_iff _ _).1 m).1 lists_closing (coined_of_mem m)
@@ -554,7 +554,7 @@ theorem wordsOfRead_inj : Function.Injective wordsOfRead := by
   · fin_cases t
     exacts [closeWord_inj z0, closeWord_inj z1, closeWord_inj z2, closeWord_inj z3, closeWord_inj z4, closeWord_inj z5]
 
-theorem wordsOfRead_mem (y : Read) : wordsOfRead y ∈ PoUB.vectors coinLists := by
+theorem wordsOfRead_mem (y : Read) : wordsOfRead y ∈ Common.vectors coinLists := by
   refine (mem_vectors_iff _ _).2 ⟨rfl, fun j lt => ?_⟩
   have lt : j < 13 := lt
   interval_cases j
@@ -562,7 +562,7 @@ theorem wordsOfRead_mem (y : Read) : wordsOfRead y ∈ PoUB.vectors coinLists :=
     mem_challengeWords _, closeWord_mem _, mem_challengeWords _, closeWord_mem _, mem_challengeWords _, closeWord_mem _,
     List.mem_singleton_self _, closeWord_mem _]
 
-theorem length_coinLists : (PoUB.vectors coinLists).length = Fintype.card Read := by
+theorem length_coinLists : (Common.vectors coinLists).length = Fintype.card Read := by
   have z : closingWords.length = 256 ^ COIN := by
     unfold closingWords; rw [List.length_range, pow_mul]; norm_num
   rw [vectors_length]
@@ -577,8 +577,8 @@ open Classical in
 /-- **A count over the library's coins is one over the deployed coins**: an event of the interaction's coins that is rare
 at every value of the challenges' unread halves is as rare over every coin string. COUNT. -/
 theorem count_strings (Q : Coins → Prop) (congr : ∀ κ κ' : Coins, κ.Agree 6 6 κ' → (Q κ ↔ Q κ')) (den : ℕ)
-    (words : ∀ extra : ℕ → ByteArray, Verity.hits (PoUB.vectors coinLists)
-      (fun v => Q (coinsOfWords extra (PoUB.coinsOf v))) * den ≤ (PoUB.vectors coinLists).length) :
+    (words : ∀ extra : ℕ → ByteArray, Verity.hits (Common.vectors coinLists)
+      (fun v => Q (coinsOfWords extra (PoUB.coinsOf v))) * den ≤ (Common.vectors coinLists).length) :
     (Finset.univ.filter fun κ : CoinString => Q κ.coins).card * den ≤ Fintype.card CoinString := by
   have fiber : ∀ z : Unread, (Finset.univ.filter fun y : Read => Q (split.symm (z, y)).coins).card * den ≤
       Fintype.card Read := by

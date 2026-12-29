@@ -6,7 +6,7 @@ set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution
 
-variable (σ : Strategy) (S : Scheme) (P : Params) (d : Device) (session : Message)
+variable (σ : Strategy) (S : Scheme) (P : Params) (d : Attesters) (session : Message)
 
 /-- **The count the run's accept reads**: the network attester's, among the messages the verifier's check
     is delivered. -/
@@ -260,7 +260,7 @@ theorem complete (true_ : Truthful σ S P d session) (on : Punctual P d)
     exact differ (del.2.2.1.trans g2.symm)
 
 /-- A server whose answers are its labels, on the table of the attester's, is such a prover. -/
-theorem Server.truthful {Z K : Type} (V : Server Z K) (z : Z) (width : ∀ i, (S.label d.secret i).length = P.bits)
+theorem Device.truthful {Z K : Type} (V : Device Z K) (z : Z) (width : ∀ i, (S.label d.secret i).length = P.bits)
     (inside : ∀ j < P.reads, S.index d.coins P.labels j < min P.labels (2^64))
     (right : V.Accepted z ((List.range P.labels).map (S.label d.secret))
       ((List.range P.reads).map (S.index d.coins P.labels))) : Truthful (V.strategy P z) S P d session where
@@ -278,7 +278,7 @@ theorem Server.truthful {Z K : Type} (V : Server Z K) (z : Z) (width : ∀ i, (S
     match h, lt with
     | first :: rest, lt =>
       have : P.reads < rest.length + 1 := by simpa using lt
-      simp only [List.cons_append,Server.strategy]
+      simp only [List.cons_append,Device.strategy]
       rw [ite_eq_right (by simp),ite_eq_right (by simp; omega),← List.cons_append,List.getLast?_concat]
       rfl
 

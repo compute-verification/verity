@@ -2,6 +2,7 @@ import constructions.Common.Words
 import constructions.Common.Chain
 import constructions.Common.Count
 import constructions.Common.Commit
+import constructions.Common.Break
 
 /-! # What the constructions share
 
@@ -17,4 +18,6 @@ its construction.
   digits of a number as a uniform sample (`baseDigits_uniform`).
 - `Commit.lean`: a commitment opened at a position (`Positional`), with a Merkle tree and a toy, and an
   attester's signature (`Signature`).
+- `Break.lean`: a break returned as data (`Collision`, `Forgery`), its `Finder`, and how often it succeeds
+  bounds the runs it catches (`Finder.count`, `count_le`, `charge`).
 -/

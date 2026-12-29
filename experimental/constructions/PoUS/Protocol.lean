@@ -1,3 +1,4 @@
+import constructions.Common.Chain
 import verity.protocols.accounting.memory.PoUS
 
 /-! The messages, the checks as pure functions, and the protocol as one graph of Core's: a chain of
@@ -5,7 +6,7 @@ import verity.protocols.accounting.memory.PoUS
     private input, read once the reply is there. -/
 set_option autoImplicit false
 namespace Constructions.PoUS
-open Rounds Verity
+open Common Rounds Verity
 
 /-- What a deployment fixes and the checks compute. `decode salt address word` is the payload word a
     memory word holds, `digest` commits to a memory word, `opens c W` says the commitment c opens to the
@@ -53,15 +54,6 @@ def accepts (S : Scheme α) (c salt : α) (M : List α) (ps : List (Probe α)) :
 /-! The messages. Each is words of one width, low bit first. After the declaration `[c]`: the setup
     `salt :: M`, the verifier's bit, then for each probe `[address]`, `[reply]` and the attester's bit. -/
 
-def word (w n : Nat) : Message := (List.range w).map n.testBit
-def unword (bs : Message) : Nat := bs.foldr (fun b n => 2 * n + b.toNat) 0
-def enc (w : Nat) (ws : List Nat) : Message := ws.flatMap (word w)
-def decN (w : Nat) : Nat → Message → List Nat
-  | 0, _ => []
-  | _+1, [] => []
-  | f+1, m => unword (m.take w) :: decN w f (m.drop w)
-def dec (w : Nat) (m : Message) : List Nat := decN w m.length m
-
 /-- The verifier's setup turn: it goes on only with a memory that passes the setup check. -/
 def admit (S : Scheme Nat) : List (List Nat) → Option Message
   | [[c], salt :: M] => if setupOk S c salt M then some [true] else none
@@ -92,11 +84,6 @@ inductive Ask : Inputs where
   | address (a : Party) : Ask a Message
   | clock (a : Party) : Ask a (Nat × Nat)
   | store (p : Party) : Ask p (Nat × List Nat)
-
-/-- A chain of turns in which each reads every earlier message. Wire 0 is the graph's input. -/
-def chain {I : Inputs} : (k : Nat) → List (∀ n, Action I n) → Dataflow (Action I) WireFn (Fin (k+1)) Unit
-  | k, [] => .ret fun _ => Fin.last k
-  | k, a :: as => .step (a (k+1)) (Vector.ofFn id) (chain (k+1) as)
 
 /-- A message of the prover: the honest one. An arbitrary prover replaces it. -/
 def proverTurn (S : Scheme Nat) (p : Party) (n : Nat) : Action Ask n :=

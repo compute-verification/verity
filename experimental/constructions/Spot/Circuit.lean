@@ -9,7 +9,7 @@ import security.Proofs.Protocols.SPOT.Extracted
     parent's boundary and the tables' elsewhere, so it is fixed by the first k challenges. -/
 set_option autoImplicit false
 namespace Constructions.Spot
-open Verity Verity.Security
+open Verity Verity.Security Common
 variable {C B Q : Type} {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescription Op}
 
 /-- The blocks of every depth: the gates of each, and its parent when it refines one. -/
@@ -254,7 +254,7 @@ variable (d : Design C B) (K : Blocks D B) {commit : Commitment Blind width}
 
 /-- Every statement lists each gate on its block's boundary in a port. -/
 def Ported : Prop :=
-  ∀ cs ∈ runs coins, ∀ S, d.selected cs = some S → ∀ b ∈ S, ∀ g,
+  ∀ cs ∈ vectors coins, ∀ S, d.selected cs = some S → ∀ b ∈ S, ∀ g,
     D.boundary (K.gates b) g → ∃ p ∈ x.ports cs b, g ∈ p.1.gates
 
 /-- The committed entries along a sequence of challenges. Each gate lies in at most one of them,
@@ -262,9 +262,9 @@ def Ported : Prop :=
     no gate on the boundary of the block's ancestors above depth i: what crosses the boundary of a
     block is committed before the challenge that samples it. -/
 structure Tables : Prop where
-  separate : ∀ cs ∈ runs coins, ∀ e e', Listed table cs.dropLast e → Listed table cs.dropLast e' →
+  separate : ∀ cs ∈ vectors coins, ∀ e e', Listed table cs.dropLast e → Listed table cs.dropLast e' →
     ∀ g ∈ e.1.gates, g ∈ e'.1.gates → e' = e
-  shared : ∀ cs ∈ runs coins, ∀ S, d.selected cs = some S → ∀ b ∈ S, ∀ p ∈ x.ports cs b,
+  shared : ∀ cs ∈ vectors coins, ∀ S, d.selected cs = some S → ∀ b ∈ S, ∀ p ∈ x.ports cs b,
     ∃ i, i ≤ cs.dropLast.length ∧ p ∈ table (cs.dropLast.take i) ∧ ∀ g ∈ p.1.gates, ∀ m, m < i →
       ∀ a, K.up (cs.dropLast.length - m) b = some a → ¬D.boundary (K.gates a) g
 
@@ -281,7 +281,7 @@ def Unexplained (cs : List C) : Prop :=
 variable {d K x table ref coins}
 
 /-- ONE execution. An explained block is locally correct at its reference trace. -/
-theorem Explained.correct (ported : Ported d K x coins) {cs : List C} (mem : cs ∈ runs coins)
+theorem Explained.correct (ported : Ported d K x coins) {cs : List C} (mem : cs ∈ vectors coins)
     {S : List B} (sel : d.selected cs = some S) {b : B} (hb : b ∈ S)
     (explained : Explained K x table ref coins cs b) : ¬bad table ref coins K eval cs.dropLast b := by
   obtain ⟨a, holds, reads⟩ := explained
@@ -300,8 +300,8 @@ theorem explained (T : Tables d K x table coins) {trials : List Q} {u : List C �
   refine ⟨a, x.holds u b a found, fun p => ?_⟩
   obtain ⟨t, ht, at_⟩ := List.mem_flatMap.mp mem
   obtain ⟨q, -, rfl⟩ := List.mem_map.mp at_
-  have run : t ∈ runs coins := ht
-  have long := length_of_runs run
+  have run : t ∈ vectors coins := ht
+  have long := length_of_mem_vectors run
   simp only [List.nil_append] at *
   let e := (x.ports t b).get p
   have he : e ∈ x.ports t b := List.get_mem _ _
