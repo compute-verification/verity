@@ -74,7 +74,8 @@ any bound when the incorrect blocks are not harmful.
 Flock is the base argument in `security/Proofs/Flock/Argument/Spot/`: `spot_flock` (any stages, any prover) bounds
 `lost` by Flock's knowledge count over every selected block; `spot_flock_registered` is its value at Core's two
 stages and a registered table of sixteen blocks of two; `spot_flock_pair` at `Tree.pair`'s three stages, two leaves
-a run. Core's two-stage statements are values word for word (`Core.lean`, `Calls.lean`).
+a run. Core's two-stage statements are values word for word (`two_stage_extracted`,
+`two_stage_sound`, `Core.lean`; `spot_calls`, `Calls.lean`).
 
 Parameter point: sixteen blocks of two, m = 25 (`rate_registered_25`): accepted ≤ 31/32 + knowledge25 κ b + β/runs
 of the runs, with `twofold` zero, under finders below `κ` at each session prover.

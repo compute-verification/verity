@@ -18,8 +18,7 @@ finder succeeds.
   `Collision.between`, the finder at two openings, which every finder of two openings is an instance of. A
   hash is the commitment whose opening is its equation (`Hash`, `HashCollision`, `HashCollision.mk`;
   `HashCollision.find`, the finder over two sequences of inputs). On `Commit.lean`'s interface: a collision of a
-  `Positional` commitment is one root, one position, two values and their paths (`Positional.Collision`),
-  and a forgery of a `Signature` is one that verifies on what was not signed (`Signature.Forgery`).
+  `Positional` commitment is one root, one position, two values and their paths (`Opened`).
   The proposed `Collision (hash : α → β)` is the special case; the opening form is taken because most
   constructions commit by a scheme's opening check (a Merkle path), with no function from an opening
   to its commitment to collide. `Forgery verify signed`: a signature that verifies under a key, on a
@@ -172,13 +171,6 @@ theorem Collision.not_binding {C V P : Type} {opens : C → V → P → Prop} (c
     `opens d`, with the domain or seed in the commitment. -/
 abbrev Opened {D V P : Type} (opens : D → Nat → Nat → V → P → Bool) :=
   Collision fun (x : D × Nat × Nat) v p => opens x.1 x.2.1 x.2.2 v p = true
-
-/-- A collision of one `Positional` commitment. -/
-abbrev Positional.Collision {V P : Type} (pc : Positional V P) := Common.Opened fun (_ : Unit) => pc.opens
-
-/-- **A forgery of a `Signature`**: it verifies on a message the key's signer did not sign. -/
-abbrev Signature.Forgery {K M S : Type} (sg : Signature K M S) (signed : K → M → Prop) :=
-  Common.Forgery (fun k m s => sg.verify k m s = true) signed
 
 section Count
 variable {Run B : Type}

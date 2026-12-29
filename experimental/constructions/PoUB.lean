@@ -56,6 +56,8 @@ Still the prover's choice:
   cheat's: `honest_none`, `cheat_collides`.
 * `point`. The headline with no hypothesis left, at the digit sampler (`digits_fair` proves `Fair`).
 
+* `satisfiable`, `point_satisfiable` (`Satisfiable.lean`): the hypotheses of `headline` and `point` hold together.
+
 Not established:
 * That the bytes of a unit crossed a particular interface, or that a particular device made the
   sketches: the check reads messages only.
