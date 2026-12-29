@@ -155,9 +155,7 @@ theorem accepted (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
 def firstPair (S : Scheme) (domain : List Nat) (root : Nat) :
     List Nat → List (List Nat × List Nat) → List (List Nat × List Nat) → Option (Common.Opened S.opens)
   | i :: is, (v, π) :: os, (v', π') :: os' =>
-    if h : v ≠ v' ∧ S.opens domain root i v π = true ∧ S.opens domain root i v' π' = true then
-      some ⟨(domain, root, i), v, v', π, π', h.1, h.2.1, h.2.2⟩
-    else firstPair S domain root is os os'
+    (Collision.between _ (domain, root, i) v π v' π').or (firstPair S domain root is os os')
   | _, _, _ => none
 
 /-- **The finder of a tile's break**, on two openings of tile u: the first row of A they open differently,
@@ -176,12 +174,10 @@ theorem firstPair_isSome (domain : List Nat) (root : Nat) : ∀ (is : List Nat)
   | [], [], [], _, _, ne => absurd rfl ne
   | i :: is, (v, π) :: os, (v', π') :: os', h, h', ne => by
     simp only [opensAll, Bool.and_eq_true] at h h'
-    unfold firstPair
-    split
-    · rfl
-    · next no =>
-      have same : v = v' := Classical.byContradiction fun d => no ⟨d, h.1, h'.1⟩
-      exact firstPair_isSome domain root is os os' h.2 h'.2 fun e => ne (by simp [same, e])
+    rw [firstPair, Option.isSome_or, Bool.or_eq_true]
+    by_cases same : v = v'
+    · exact .inr (firstPair_isSome domain root is os os' h.2 h'.2 fun e => ne (by simp [same, e]))
+    · exact .inl (Collision.between_isSome same h.1 h'.1)
   | [], _ :: _, _, h, _, _ => by simp [opensAll] at h
   | [], [], _ :: _, _, h, _ => by simp [opensAll] at h
   | _ :: _, [], _, h, _, _ => by simp [opensAll] at h
@@ -193,10 +189,9 @@ theorem firstPair_mem (domain : List Nat) (root : Nat) : ∀ (is : List Nat)
     firstPair S domain root is os os' = some c →
     (∃ i ∈ is, c.commitment = (domain, root, i)) ∧ (c.left, c.leftOpening) ∈ os ∧ (c.right, c.rightOpening) ∈ os'
   | i :: is, (v, π) :: os, (v', π') :: os', c, e => by
-    unfold firstPair at e
-    split at e
-    · cases e
-      exact ⟨⟨i, List.mem_cons_self, rfl⟩, List.mem_cons_self, List.mem_cons_self⟩
+    rcases Option.or_eq_some_iff.mp e with e | ⟨-, e⟩
+    · obtain ⟨at_, rfl, rfl, rfl, rfl⟩ := Collision.between_mem e
+      exact ⟨⟨i, List.mem_cons_self, at_⟩, List.mem_cons_self, List.mem_cons_self⟩
     · obtain ⟨⟨j, mj, eq⟩, l, r⟩ := firstPair_mem domain root is os os' e
       exact ⟨⟨j, List.mem_cons_of_mem _ mj, eq⟩, List.mem_cons_of_mem _ l, List.mem_cons_of_mem _ r⟩
   | [], _, _, _, e => by simp [firstPair] at e
