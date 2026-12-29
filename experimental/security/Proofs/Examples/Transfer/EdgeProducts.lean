@@ -100,7 +100,7 @@ omit [Listed V] [Listed J] in
 theorem probes {E : Draw V n → Prop} (coins : Uniform rs)
     (tail : den * 31^(d+1) ≤ num * 32^(d+1))
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs) E) :
-    ∃ (l : List J) (F : Draw V n → Prop), l.Nodup ∧ js.length ≤ l.length+5*d*Δ ∧
+    ∃ (l : List J) (F : Draw V n → Prop), l.Nodup ∧ l ⊆ js ∧ js.length ≤ l.length+5*d*Δ ∧
       (∀ w, F w → E w) ∧ Probes X (fun w (j : {j // j ∈ l}) => T port left right w j.val) F := by
   obtain ⟨x,high⟩ := large_fiber (Nat.pow_pos (by decide : 0 < 32)) tail large
   let restrict (w : Draw V n) := E w ∧ w.1 = x
@@ -121,10 +121,10 @@ theorem probes {E : Draw V n → Prop} (coins : Uniform rs)
       intro w z hw hz eq
       simp [u,mask,hw.2,hz.2] at eq
       exact eq
-  obtain ⟨l,F,uniq,count,sub,tests⟩ := dense_products (T := T port left right) (X := X)
+  obtain ⟨l,F,uniq,stay,count,sub,tests⟩ := dense_products (T := T port left right) (X := X)
     (d := d) u flip law change left right apart distinct (fun _ _ _ => rfl) dep
     incident degree covers js nd high
-  exact ⟨l,F,uniq,count,fun w hw => (sub w hw).1,tests⟩
+  exact ⟨l,F,uniq,stay,count,fun w hw => (sub w hw).1,tests⟩
 
 omit [Listed V] [Listed J] in
 /-- A lower bound on computing the declared vector at the specified success rate. -/
@@ -134,7 +134,7 @@ theorem hard (coins : Uniform rs)
       (2*(js.length - 5*d*Δ)) num den := by
   apply hardness_of_subsets
   intro E large
-  obtain ⟨l,F,uniq,count,sub,tests⟩ :=
+  obtain ⟨l,F,uniq,_,count,sub,tests⟩ :=
     probes port left right apart distinct incident degree covers js nd coins tail large
   exact ⟨l,F,uniq,by omega,sub,tests.toTests⟩
 
@@ -142,11 +142,11 @@ variable {C : CircuitDescription BitOp}
 
 omit [Listed J] in
 /-- Transfer to any q designated wires of the actual circuit, including
-    private outputs. No knowledge of their use by the prover is required. -/
+    private outputs. Only the fixed collection js must match on E. -/
 theorem transfer {E : Draw V n → Prop} {feed : C.Gate → Ports V n}
     (coins : Uniform rs) (data : 0 < xs.length)
     (tail : den * 31^(d+1) ≤ num * 32^(d+1))
-    (agree : Matches E (trace C feed X) (T port left right) (fun _ => True) (fun _ => True))
+    (agree : Matches E (trace C feed X) (T port left right) (fun _ => True) (fun j => j ∈ js))
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs) E)
     (room : C.computedGates.length ≤ 2*(js.length-5*d*Δ)+s)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
@@ -154,10 +154,10 @@ theorem transfer {E : Draw V n → Prop} {feed : C.Gate → Ports V n}
     (read : Fin q → C.Gate) :
     InformationalSimplicity (pairs xs rs) Prod.fst xs raw b E
       (fun w => trace C feed X w ∘ read) := by
-  obtain ⟨l,F,uniq,count,sub,tests⟩ :=
+  obtain ⟨l,F,uniq,stay,count,sub,tests⟩ :=
     probes port left right apart distinct incident degree covers js nd coins tail large
   exact tests.subset_transfer (C := C) (feed := feed) (T := T port left right) (s := s)
-    sub uniq agree (by omega) (simple port left right data coins hc hk) hc hk work bits read
+    sub uniq (fun j hj => agree j (stay hj)) (by omega) (simple port left right data coins hc hk) hc hk work bits read
 
 omit [Listed J] in
 /-- A single ideal vector query before its uniformly random answer.
@@ -183,7 +183,8 @@ theorem security (coins : Uniform rs) (data : 0 < xs.length)
     tables query reply feed pin before
   have answer := corr.joint (α := num) (task := Prod.fst) output ban (fun z agree large =>
     transfer port left right apart distinct incident degree covers js nd
-      (C := C) (feed := feed z) coins data tail agree large room hc hk work bits (output z))
+      (C := C) (feed := feed z) coins data tail
+      (fun j _ => agree j trivial) large room hc hk work bits (output z))
   rwa [Nat.max_self,Nat.one_mul] at answer
 
 end Verity.Transfer.EdgeProducts

@@ -48,6 +48,17 @@ theorem on_matches {E : W → Prop} {out : W → Y → Bool}
   · exact Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono ws (fun _ h => h.1)))
       (Nat.le_trans (Nat.le_of_not_gt large) (Nat.mul_le_mul_right _ (Nat.le_max_left _ _)))
 
+theorem add_errors {total count good bad : Nat} (split : count ≤ good + bad)
+    (main : den * good ≤ num * total) (error : scale * bad ≤ err * total) :
+    (den*scale) * count ≤ (num*scale + err*den) * total := by
+  have a := Nat.mul_le_mul_left scale main
+  rw [← Nat.mul_assoc,← Nat.mul_assoc,Nat.mul_comm scale den,Nat.mul_comm scale num] at a
+  have e := Nat.mul_le_mul_left den error
+  rw [← Nat.mul_assoc,← Nat.mul_assoc,Nat.mul_comm den err] at e
+  refine Nat.le_trans (Nat.mul_le_mul_left _ split) ?_
+  rw [Nat.mul_add,Nat.add_mul]
+  exact Nat.add_le_add a e
+
 /-- Average over a visible tape whose law is independent of the task draw.
 Only the probability of acceptance outside the good event is added. -/
 theorem lift_bound {accept : W → H → Prop} {view : W → H → Z} {E win : Z → W → Prop}
@@ -75,13 +86,7 @@ theorem lift_bound {accept : W → H → Prop} {view : W → H → Z} {E win : Z
     (a := fun p => accept p.1 p.2 ∧ win (view p.1 p.2) p.1)
     (b := fun p => good p.1 (view p.1 p.2)) (c := bad)
     (fun p ok => if v : E (view p.1 p.2) p.1 then .inl ⟨v,ok.2⟩ else .inr ⟨ok.1,v⟩)
-  have a := Nat.mul_le_mul_left scale main
-  rw [← Nat.mul_assoc,← Nat.mul_assoc,Nat.mul_comm scale den,Nat.mul_comm scale num] at a
-  have e := Nat.mul_le_mul_left den error
-  rw [← Nat.mul_assoc,← Nat.mul_assoc,Nat.mul_comm den err] at e
-  refine Nat.le_trans (Nat.mul_le_mul_left _ split) ?_
-  rw [Nat.mul_add,Nat.add_mul]
-  exact Nat.add_le_add a e
+  exact add_errors split main error
 
 /-- One security theorem for any proof that the actual readout is simple
     on every sufficiently large matching family. -/

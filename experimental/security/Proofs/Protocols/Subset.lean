@@ -34,7 +34,7 @@ theorem subsets_count (k : Nat) (xs : List X) (good : X → Bool) :
     | succ k =>
       cases h : good x <;> simp [subsets,h,Function.comp_def,ih,choose]
 
-private theorem choose_mono {x y : Nat} (le : x ≤ y) (k : Nat) :
+theorem choose_mono {x y : Nat} (le : x ≤ y) (k : Nat) :
     choose x k ≤ choose y k := by
   induction le with
   | refl => exact Nat.le_refl _
@@ -43,6 +43,31 @@ private theorem choose_mono {x y : Nat} (le : x ≤ y) (k : Nat) :
     cases k with
     | zero => simp [choose]
     | succ k => simp [choose]
+
+/-- Inside a proof one can reason directly about a selected collection
+    of k distinct positions, without enumerating the other subsets. -/
+theorem subsets_spec {xs l : List X} {k : Nat} (nd : xs.Nodup)
+    (mem : l ∈ subsets k xs) : l.Nodup ∧ l.length = k ∧ l ⊆ xs := by
+  induction xs generalizing k l with
+  | nil =>
+    cases k <;> simp [subsets] at mem
+    subst l
+    simp
+  | cons x xs ih =>
+    cases k with
+    | zero =>
+      simp [subsets] at mem
+      subst l
+      simp
+    | succ k =>
+      obtain ⟨outside,uniq⟩ := List.nodup_cons.mp nd
+      rw [subsets,List.mem_append,List.mem_map] at mem
+      rcases mem with ⟨s,hs,rfl⟩|h
+      · obtain ⟨nd,len,sub⟩ := ih uniq hs
+        exact ⟨List.nodup_cons.mpr ⟨fun hx => outside (sub hx),nd⟩,by simp [len],
+          List.cons_subset_cons _ sub⟩
+      · obtain ⟨nd,len,sub⟩ := ih uniq h
+        exact ⟨nd,len,fun _ hx => List.mem_cons_of_mem _ (sub hx)⟩
 
 def pool (n : B → Nat) (bs : List B) : List (SPOT.Partition.Child n) :=
   bs.flatMap fun b => (List.finRange (n b)).map (Sigma.mk b)
