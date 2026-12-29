@@ -105,6 +105,6 @@ theorem repPadsZ (z : ZkHidden.ZkTab t) : RepPadsZ s t z := by
   refine Claims.ZKMal.Masked.padsAt_any _ z (czZk s t z.table c) ⟨r, hr⟩ (fun e => by rw [hslot]; rfl)
     (by rw [padNOf_layZ]; rfl) (by rw [padNOf_layZ]; rfl) (by rw [padNOf_layZ]; rfl) hch hcm hsl
     (fun a => ?_) hPC hPP
-  set_option maxRecDepth 8000 in exact srcZk_pads z c w cell hA ⟨r, hr⟩ a
+  with_reducible exact srcZk_pads z c w cell hA ⟨r, hr⟩ a
 
 end FlockArgument.Masked
