@@ -28,7 +28,7 @@ transfer=(security/Proofs/Transfer/{Finite,Density,LocalTests,External,Imports,W
   security/Proofs/Transfer/{Cone,Sensitivity,LeafTests,Layer,Groups,AllInputs}
   security/Proofs/Transfer/{ParentInputs,ProductInputs,Literals,Blocked,Constants,Tradeoff}
   security/Proofs/Transfer/{Structural,Varying,DenseProducts,SmallFunctions}
-  security/Proofs/Transfer/{ProbedGroups,Overlap,Joint,Checkpoints,MaskedProjection})
+  security/Proofs/Transfer/{ProbedGroups,Overlap,Joint,Columns,Checkpoints,MaskedProjection})
 claims+=("${transfer[@]}")
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
@@ -45,7 +45,7 @@ accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Samplin
   security/Proofs/Transfer/{Dataflow,All})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8,Joint})
 examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Lookup,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving}
-  security/Proofs/Examples/Transfer/{And,Product,Choice,DotTests,DotCheckpoints}
+  security/Proofs/Examples/Transfer/{And,Product,TwoMul,Choice,DotTests,DotCheckpoints}
   security/Proofs/Examples/Transfer/{Guess,Builder,Counting,Outer,Hash,Interactive,Parity,Masks}
   security/Proofs/Examples/Transfer/{Honest,Wires,Correspondence,Support,OneBlock}
   security/Proofs/Examples/Transfer/{PairTask,ApproximatePairs,ConditionalPairs,XorBlocks,ParityCircuit,Populated}

@@ -454,6 +454,16 @@ Fix the prover before drawing the task input $x$ and the challenges that affect 
    - `Reproducible` requires one strategy that works across inputs. It receives only the specified input bits of $x$, with no extra flag indicating membership in $E$. [The budget](Definitions/Communication.lean) limits gates and incoming bits per block and in total. Count an incoming wire once per receiving block. A primary input constant across the whole domain can be supplied as a literal.
    - `InformationalSimplicity` also allows independent randomness. Given $x$, generate a draw $w$ preserving $x$ and the original joint distribution. Each seed selects one strategy. [A deterministic construction](Proofs/Transfer/Simplicity.lean) uses one seed. [Salted products](Proofs/Examples/Transfer/Salted.lean) use independent masks. The same definition applies to declared values and actual wires.
 
+#### Two multiplications sharing a weight
+
+[Run the calculation](Proofs/Examples/Transfer/TwoMul.lean) with a fixed bit $w$, two input bits $x$, and three independent challenge bits $r$. The first output is the ordinary product. Select any distinct coordinates $J$ of the second output with `(forcedMul w x r).2 ∘ J`.
+
+* Fix $x$. Joint success on at least seven of eight challenges needs two NANDs per selected product, allowing arbitrary sharing. At zero operands, four gates suffice for both products on every challenge.
+* Fix $r$. Each product is zero, an input bit or its negation. Two one-input blocks can supply the products and original inputs together.
+* Fix the circuit and output wires across both axes. If joint success exceeds $3/4$ over the product distribution, one input row also clears that threshold. Its two outputs must come from distinct computed gates. [`by_columns`](Proofs/Transfer/Columns.lean) substitutes both gates throughout the circuit. For each fixed challenge the resulting circuit reproduces the full trace wherever those wires were right. The remaining $G-2$ gates are charged in addition to the cost of supplying the inputs and products.
+
+[The integer instance](../../security/Proofs/Constructions/PearlPlus/MatmulTransfer.lean) proves the same statements for bit zero of each actual D1 accumulator on a 2×1 example. A protocol that reveals a digest still needs a separate argument identifying the wires. A larger shape or different noise distribution needs its own bounds.
+
 #### What transfers to the actual circuit?
 
 Suppose actual wires agree with $T$ on $E$, where $\Pr[E]>\alpha$. Given a gate lower bound $L$ for $T$, [`ComputationalHardness.actual`](Proofs/Transfer/LimitedReuse.lean) gives $G\ge L$. Even at $G=L$, those gates could also produce a useful private answer. Bounding the cost of reproducing that answer takes another argument.

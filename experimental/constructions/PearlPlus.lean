@@ -27,6 +27,10 @@ determines the noise for the whole multiplication. Changing a draw never regener
   the verifier reads. `Toy.denoises` proves exact recovery for both toy samplers.
 * `INT.reference` and `NCP.reference` compare both outputs with the integer protocols.
   `INT.correct` and `NCP.correct` give exactness on signed 7-bit inputs for k ≤ 2¹⁹ − 1.
+* `INT.TwoRows.useful` and `INT.TwoRows.agrees` compare a 2×1 integer example with
+  two binary products. `INT.TwoRows.bounds` and `INT.TwoRows.transfer` concern the low
+  bits of the two accumulators. The example uses three independent challenge bits
+  and lies outside the deployed shape range.
 * `FP8.reference` and `FP4.reference` check the noisy product C and corrected word U.
   The application converts U using both scales. `FP4.response_eq` shows why changing
   that conversion leaves the checked words alone.
