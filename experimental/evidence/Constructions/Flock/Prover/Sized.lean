@@ -9,6 +9,9 @@ namespace Verity.Flock.Argument.Prover
 open _root_.Flock
 open Verity.Local
 
+/-- The deployed lemma under this namespace's name. -/
+abbrev sha512_size := @Sha512.hash_size
+
 theorem sized_hm96 : Sized .hm96Sha512 := ⟨fun _ _ => Sha512.hash_size _,fun _ _ => Sha512.hash_size _⟩
 
 theorem sized_sha512 (id : String) : Sized (.sha512 id) := ⟨fun _ _ => Sha512.hash_size _,fun _ _ => Sha512.hash_size _⟩
