@@ -20,23 +20,27 @@ open FlockSoundness.Discharge (ZkView.encZk ZkView.Shaped)
 open Verity.Flock.Argument (Verifier.masked Verifier.masked_rep Verifier.masked_decode Verifier.repCheck
   Verifier.streamOf Verifier.repName Verifier.shapeOf Verifier.startOf Verifier.consumed Verifier.rootOk)
 
-/-- A masked statement and a satisfying witness's trace are a table of the deployed completeness, for sizes from 25 to
-35. -/
-theorem tableT_of_traced {tg : Tags} {s : Verity.Flock.Argument.Setting} {t : _root_.Flock.Stmt} (B : Stated tg s t)
+/-- A statement `Stmt.setupHidden` returns and a satisfying witness's trace are a table of the deployed completeness, for
+sizes from 25 to 35. -/
+theorem tableT_of_traced (I : FlockSoundness.Discharge.Exec.Inputs) {tg : Tags} {cf pf : ByteArray} {coins : Coins}
+    {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray} {t : _root_.Flock.Stmt} (ht : PlainTags tg)
+    (hst : Stmt.setupHidden tg cf pf coins tables draw partition program = .ok t)
     (hpin : HmRow.pinnedCount t.c.metaJ = 0) (h1 : 25 ≤ t.m) (h2 : t.m ≤ 35) {w : Claims.Flock.Wit}
     (hw : Traced t w) : TableT t (traceOf t w.hid.toArray 0) := by
-  obtain ⟨wf, h⟩ := hw
-  have hmat := matrices_of B hpin
-  let p : Readable.Parsed := { I := _root_.FlockSoundness.Discharge.Recursion.Witness.toExec s.profile.files, zk := true, draw := none, publicInputs := none, registered := false, sts := #[t] }
-  refine ⟨h1, h2, B.leaves, B.regions_fit, p, w, rfl, ?_, rfl,
-    ⟨wf, (FlockSoundness.Discharge.HiddenExec.setupHidden_wf B.hidden).2, hmat⟩, B.slots⟩
+  obtain ⟨wf, g1, g2, g3⟩ := hw
+  have hmat := matrices_of ht.untyped hst hpin
+  obtain ⟨ls, hls⟩ := FlockSoundness.Discharge.Hidden.parseCommit_check ht.untyped
+    (FlockSoundness.Discharge.Hidden.setupHidden_spec' hst).parse
+  let p : Readable.Parsed := { I, zk := true, draw := none, publicInputs := none, registered := false, sts := #[t] }
+  refine ⟨h1, h2, FlockSoundness.Discharge.Hidden.setupHidden_hm96 ht.leaf hst,
+    fun reg h => Claims.ZKMal.Masked.setupHidden_regionBytes hst reg (Array.mem_toList_iff.2 h), p, w, rfl, ?_, rfl,
+    ⟨wf, (FlockSoundness.Discharge.HiddenExec.setupHidden_wf hst).2, hmat⟩, hm_check_kinds hls⟩
   rw [Readable.relS_relation]
   intro c hc
   obtain rfl : c = 0 := by
     have : p.sts.size = 1 := rfl
     omega
   refine ⟨⟨rfl, rfl, wf.hk6, wf.hk, wf.pin⟩, ?_⟩
-  obtain ⟨g1, g2, g3⟩ := h
   have hA : ((Readable.Tab.ofStmt t).toModel ⟨wf.hk6, wf.hk, wf.pin⟩).A₀ = (stmtOf t wf (regionsOf t)).A₀ :=
     funext fun a => funext fun b => (hmat a b).1
   have hB : ((Readable.Tab.ofStmt t).toModel ⟨wf.hk6, wf.hk, wf.pin⟩).B₀ = (stmtOf t wf (regionsOf t)).B₀ :=

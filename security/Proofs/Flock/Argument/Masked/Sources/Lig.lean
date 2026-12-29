@@ -221,18 +221,6 @@ theorem ligOodZ (z : ZkHidden.ZkTab t) : LigOodZ s t z := by
     (fun y hy => FlockComplete.wordOf_packed _ _ (zwZ_trace z c w cell) hy (show 7 ≤ t.m by omega))
     fun y hy => eqAt_oodPointZ z c r hy
 
-/-- The reading's lane paddings, extra lanes and their paddings are the cell's. -/
-theorem lanes_cellZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) :
-    (∀ (l : Fin (tabZk z.table t).z.nL) (k : Fin (tabZk z.table t).z.tpad),
-      (cellRandZk z c cell).1.2.1.1 l k = fOf ((maskTape cell).lanePad 0 l.val k.val)) ∧
-    (∀ (r i : Fin 2) (col : Fin (tabZk z.table t).z.L),
-      (cellRandZk z c cell).1.2.1.2.1 r i col = fOf ((maskTape cell).extra 0 (2 * r.val + i.val) col.val)) ∧
-    (∀ (r i : Fin 2) (k : Fin (tabZk z.table t).z.tpad),
-      (cellRandZk z c cell).1.2.1.2.2 r i k =
-        fOf ((maskTape cell).lanePad 0 (2 ^ (lv0Z z).lanes + (2 * r.val + i.val)) k.val)) := by
-  rw [cellRandZk_eq]
-  exact lanePads_readZ z cell
-
 /-- The model's lane challenge `q` is `chS`'s at Core's coins from `p0Z`. -/
 theorem lane_czZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) (q : ℕ) (hq : q < z.table.sch.k0) :
     (czZk s t z.table c).rest.lane r ⟨q, hq⟩ = FlockComplete.LigLock.chS (liveCoin s c.2) (p0Z s t r.val) q := by
@@ -277,9 +265,10 @@ theorem ligYbarZ (z : ZkHidden.ZkTab t) : LigYbarZ s t z := by
   dsimp only
   intro _ _
   unfold srcLZ
-  rw [srcZk_ybar]
+  rw [srcZk_ybar, cellRandZk_eq]
+  have hP := lanePads_readZ z cell
   exact Claims.ZKMal.Masked.ybarAt z (czZk s t z.table c) r _ _ (lane_czZk z c r) (rho_czZk z c r) ((maskTape cell).lanePad 0)
-    (lanes_cellZ z c cell).1 ((lanes_cellZ z c cell).2.2 r)
+    hP.1 (hP.2.2 r)
 
 /-- Repetition `r`'s pair's round is `p0Z`'s plus `2 + k₀`. -/
 theorem rhoOffZ (z : ZkHidden.ZkTab t) (r : ℕ) : repAt s r + (rhoOff s t).getD 0 = p0Z s t r + 2 + z.sch.k0 := by
@@ -300,23 +289,30 @@ theorem restartZ_of (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live 
     rw [rhoOffZ z r.val]
     omega)
 
-/-- The source's `y₁'` is the view's where repetition `r`'s restart passes. -/
-theorem srcZk_y1 (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
+/-- Where repetition `r`'s restart passes, the source's `y₁'` is the view's, and its salts of levels ≥ 1 are read back
+from the string the model hands Ligerito. -/
+theorem srcZk_restarted (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
     (hpass : FlockSoundness.ZK.Session.passes (fun _ : Fin 1 => (tabCZ s t z c).tab) (fun _ => (tabCZ s t z c).rep) 0
       r .restart) :
-    ((srcZk s t z c w cell 0).rep r.val).y1 = Array.ofFn fun i =>
+    ((srcZk s t z c w cell 0).rep r.val).y1 = (Array.ofFn fun i =>
       Claims.ZKMal.Masked.kVal ((tabCZ s t z c).tab.y1' (witZk z.table t w) (cellRandZk z c cell).1.1
-        (cellRandZk z c cell).1.2.1.2.1 r i) := by
+        (cellRandZk z c cell).1.2.1.2.1 r i)) ∧
+    ((srcZk s t z c w cell 0).rep r.val).hiSalt = Claims.ZKMal.Masked.blobSalt z.table.sch.levels
+      (Claims.ZKMal.Masked.saltBlob z.table.sch.levels
+        (Claims.ZKMal.Masked.hiSalt z.table.sch.levels
+          ((cellRandZk z c cell).1.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r))) := by
   unfold srcZk oZk outExe
   split
   · simp only [srcOf, tabSrcViewC, ↓reduceIte, r.isLt, ↓reduceDIte, tabSrcCutC, repSrcC]
-    rfl
+    exact ⟨rfl, rfl⟩
   · simp only [srcOf, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte, repSrcC]
-    have hs : (((tabZk z.table t).T (czZk s t z.table c)).tab.abort (sentAt (tabZk z.table t) (czZk s t z.table c))
+    have hy : (((tabZk z.table t).T (czZk s t z.table c)).tab.abort (sentAt (tabZk z.table t) (czZk s t z.table c))
         (vZk s t z c w cell)).y1 r = some ((vZk s t z c w cell).y1 r) := ite_eq_left hpass
-    rw [hs]
-    rfl
+    have hs : (((tabZk z.table t).T (czZk s t z.table c)).tab.abort (sentAt (tabZk z.table t) (czZk s t z.table c))
+        (vZk s t z c w cell)).lig r = some ((vZk s t z c w cell).lig r) := ite_eq_left hpass
+    rw [hy, hs]
+    exact ⟨rfl, rfl⟩
 
 /-- The restart's `y₁'` holds in the source. -/
 theorem ligY1Z (z : ZkHidden.ZkTab t) : LigY1Z s t z := by
@@ -327,34 +323,15 @@ theorem ligY1Z (z : ZkHidden.ZkTab t) : LigY1Z s t z := by
   obtain ⟨-, -, -, -, -, hk7⟩ := Claims.ZKMal.Masked.zkLevel0 z.hz
   have hmL : (stZ t).m = t.m := by rw [stZ_setup]; rfl
   unfold srcLZ
-  rw [srcZk_y1 z c w cell r hS]
+  rw [(srcZk_restarted z c w cell r hS).1, cellRandZk_eq]
+  have hP := lanePads_readZ z cell
   exact Claims.ZKMal.Masked.y1At z (czZk s t z.table c) r _ _ (lane_czZk z c r) (rho_czZk z c r) (tabLZ t w cell) _ _
     ((maskTape cell).extra 0) (by unfold tabLZ; rw [FlockComplete.JsonRT.packed_size, hmL])
     (fun y hy => by
       unfold tabLZ
       rw [hmL]
       exact FlockComplete.wordOf_packed _ _ (zwZ_trace z c w cell) hy (show 7 ≤ t.m by omega))
-    ((lanes_cellZ z c cell).2.1 r)
-
-/-- The source's salts of levels ≥ 1, where repetition `r`'s restart passes, read back from the string the model hands
-Ligerito. -/
-theorem srcZk_hiSalt (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
-    (hpass : FlockSoundness.ZK.Session.passes (fun _ : Fin 1 => (tabCZ s t z c).tab) (fun _ => (tabCZ s t z c).rep) 0
-      r .restart) :
-    ((srcZk s t z c w cell 0).rep r.val).hiSalt = Claims.ZKMal.Masked.blobSalt z.table.sch.levels
-      (Claims.ZKMal.Masked.saltBlob z.table.sch.levels
-        (Claims.ZKMal.Masked.hiSalt z.table.sch.levels
-          ((cellRandZk z c cell).1.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r))) := by
-  unfold srcZk oZk outExe
-  split
-  · simp only [srcOf, tabSrcViewC, ↓reduceIte, r.isLt, ↓reduceDIte, tabSrcCutC, repSrcC]
-    rfl
-  · simp only [srcOf, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte, repSrcC]
-    have hs : (((tabZk z.table t).T (czZk s t z.table c)).tab.abort (sentAt (tabZk z.table t) (czZk s t z.table c))
-        (vZk s t z c w cell)).lig r = some ((vZk s t z c w cell).lig r) := ite_eq_left hpass
-    rw [hs]
-    rfl
+    (hP.2.1 r)
 
 /-- The salts of levels ≥ 1 hold in the source. -/
 theorem ligSaltZ (z : ZkHidden.ZkTab t) : LigSaltZ s t z := by
@@ -371,7 +348,7 @@ theorem ligSaltZ (z : ZkHidden.ZkTab t) : LigSaltZ s t z := by
     rw [hm]
     rfl
   unfold srcLZ
-  rw [srcZk_hiSalt z c w cell r hS, Claims.ZKMal.Masked.LigPf.blobSalt_saltBlob hat, saltHi_readZ z c cell r hat, hms]
+  rw [(srcZk_restarted z c w cell r hS).2, Claims.ZKMal.Masked.LigPf.blobSalt_saltBlob hat, saltHi_readZ z c cell r hat, hms]
   exact fitBytes_fit192 _
 
 end FlockArgument.Masked

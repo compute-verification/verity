@@ -84,7 +84,8 @@ theorem honest_masked {tg : _root_.Flock.Tags} (B : Stated tg s t)
     ∃ rb R b, HonestAt s t ω (sessionSZk sha512 (liveAnswers s ω) s.spec #[t] w tape) sch tPad rb R b := by
   have h64 := out64_sha512
   obtain ⟨h1, h2⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range hs
-  have hT := tableT_of_traced B hpin h1 h2 hw
+  have hT := tableT_of_traced (FlockSoundness.Discharge.Recursion.Witness.toExec s.profile.files) B.tags B.hidden hpin
+    h1 h2 hw
   have hk6 : 6 ≤ t.c.kLog := (FlockSoundness.Discharge.HiddenExec.setupHidden_wf B.hidden).1.hk6
   have hcoin : ∀ j, coinOf (Claims.coinSeq (coinsR s ω) j).bytes = coinOf (liveAnswers s ω j) := fun j => by
     funext a

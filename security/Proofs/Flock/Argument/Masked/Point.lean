@@ -205,6 +205,19 @@ def SrcLigZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop 
         (padsZ t z cell r.val).h r.val z.tPad ((maskTape cell).extra 0) ((maskTape cell).lanePad 0)
         ((maskTape cell).salt 0 r.val) ((srcZk s t z c w cell 0).rep r.val)
 
+/-- The honest shared phases of repetition `r` at Core's coins, begun at the log `l`, reach the inner proof: they return
+`o` at the transcript `t'`, leaving `l'`. -/
+def ReachesInnerZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
+    (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ) (r : Fin 2) (dom : ByteArray) (cm0 : FlockComplete.Commit)
+    (ic : FlockComplete.InnerCommit) (extras : Array _root_.Flock.Claim) (l : Array Hash.Msg)
+    (o : _root_.Flock.F128 × _root_.Flock.Proof × _root_.Flock.Zk.Level0Msgs × Array (String × _root_.Flock.Zk.Lin))
+    (t' : _root_.Flock.Transcript) (l' : Array Hash.Msg) : Prop :=
+  ((FlockComplete.SimInner.innerPre (FlockComplete.asksCut (liveCoin s c.2) n) Claims.ZKMal.Masked.hsE
+    (stZ t) z.sch z.tPad r.val dom (trZ t w cell) (FlockComplete.packed (trZ t w cell) (stZ t).m) cm0 extras
+    (padsZ t z cell r.val) ic ((maskTape cell).extra 0) ((maskTape cell).lanePad 0) ((maskTape cell).salt 0 r.val)
+    ((maskTape cell).nonce 0 r.val) (priorZ s t c.2 r.val) (FlockComplete.MaskRank.masksOf #[t])[0]!).run
+    (_root_.Flock.Transcript.init #[] dom)).go l = (Except.ok (o, t'), l')
+
 /-- Before a round with no refusal seen, wherever a run reaches repetition `r`'s inner proof, the source holds the
 honest inner proof's values, each where its round is answered. -/
 def SrcInnerZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
@@ -213,11 +226,7 @@ def SrcInnerZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Pro
       (ic : FlockComplete.InnerCommit) (extras : Array _root_.Flock.Claim),
       (stZ t).extra (ptsLZ s c.2) = .ok extras →
     ∀ l : Array Hash.Msg, l.size = repAt s r.val →
-    ∀ o t' l', ((FlockComplete.SimInner.innerPre (FlockComplete.asksCut (liveCoin s c.2) n) Claims.ZKMal.Masked.hsE
-        (stZ t) z.sch z.tPad r.val dom (trZ t w cell) (FlockComplete.packed (trZ t w cell) (stZ t).m) cm0 extras
-        (padsZ t z cell r.val) ic ((maskTape cell).extra 0) ((maskTape cell).lanePad 0) ((maskTape cell).salt 0 r.val)
-        ((maskTape cell).nonce 0 r.val) (priorZ s t c.2 r.val) (FlockComplete.MaskRank.masksOf #[t])[0]!).run
-        (_root_.Flock.Transcript.init #[] dom)).go l = (Except.ok (o, t'), l') →
+    ∀ o t' l', ReachesInnerZ s t z c w cell n r dom cm0 ic extras l o t' l' →
       FlockComplete.SimInner.InnerSrc (liveCoin s c.2) n _root_.Flock.Sha512.hash (layZ t z) (padsZ t z cell r.val)
         o.2.2.2 ((srcZk s t z c w cell 0).rep r.val) l'.size
 

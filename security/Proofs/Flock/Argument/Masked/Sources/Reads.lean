@@ -73,14 +73,7 @@ theorem matrices_ctx (hc : CtxZ s t) :
   obtain ⟨p, sample, -, hT, hcnt, hs⟩ := hc
   obtain ⟨hst, -, -⟩ := masked_setupHidden hT hcnt hs
   rw [zkCoins_toExec hcnt] at hst
-  have S := FlockSoundness.Discharge.Hidden.setupHidden_spec' hst
-  have hC := FlockSoundness.Discharge.Hidden.committed_of_commit S.parse
-  have hu := (masked_tags hT).untyped
-  have hW := hC.netWidths hu
-  have hK := hC.netKinds hu
-  have L := FlockSoundness.Discharge.Hidden.hidden_layout' hu hst (masked_pinned hT hcnt hs)
-  exact fun a b => ⟨FlockSoundness.Discharge.Integrate.placedA_eqW hW hK L S.leaf a b,
-    FlockSoundness.Discharge.Integrate.placedB_eqW hW hK L S.leaf a b⟩
+  exact matrices_of (masked_tags hT).untyped hst (masked_pinned hT hcnt hs)
 
 /-- The model's `A·z`, `B·z` and `z` tables are the bits of the trace of the witness masked from the cell. -/
 theorem trZ_bits (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)

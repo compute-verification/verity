@@ -236,7 +236,7 @@ theorem repTauZ (z : ZkHidden.ZkTab t) : RepTauZ s t z := by
   rw [Claims.ZKMal.Masked.FinTau.repPZk_map_inner] at e1
   obtain ⟨o, t₁, l₁, h₁, h₂⟩ := Claims.ZKMal.Masked.FinTau.runT_bind_ok e1
   obtain ⟨hlt, htau⟩ := Claims.ZKMal.Masked.FinTau.innerP_cut_tau h₂
-  rw [htau, srcTauValZ z hc w hw c cell _ hn ⟨r, hr⟩ dom cm0 ic extras hex l hl o t₁ l₁ h₁ hlt, srcZk_tau hc z c w cell hn hr]
+  rw [htau, srcTauValZ hc c w cell ⟨r, hr⟩ hex hl h₁, srcZk_tau hc z c w cell hn hr]
 
 /-- What `eraseZ` forgets is `τ`, its salt, level 0's opening and the pads' opening. -/
 theorem repFinalZ_of {z : ZkHidden.ZkTab t} (hT : RepTauZ s t z) (hL : RepL0Z s t z) (hP : RepPadsZ s t z) :

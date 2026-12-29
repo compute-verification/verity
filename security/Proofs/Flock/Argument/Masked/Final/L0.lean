@@ -72,24 +72,6 @@ theorem srcZk_open0_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claim
   rw [at0C_s0, at0C_s0, e, row0Z, es, salt0_readZ]
   exact ⟨rfl, rfl⟩
 
-/-- A commitment whose rows and salts are the source's and the honest one have the same row and salt at each of
-repetition `r`'s level-0 query positions. -/
-theorem fill0Z_open0_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (hA : (tabZk z.table t).Admits (czZk s t z.table c)) (r : Fin 2)
-    {cmC cmP : FlockComplete.Commit}
-    (hC : cmC.rows = (Array.range (2 ^ (lv0Z z).d)).map (srcZk s t z c w cell 0).row0 ∧
-      cmC.salts = (Array.range (2 ^ (lv0Z z).d)).map (srcZk s t z c w cell 0).salt0)
-    (hP : cmP.rows = FlockComplete.encodeRowsZk (lv0Z z) z.tPad (FlockComplete.packed (trZ t w cell) (stZ t).m)
-        ((maskTape cell).extra 0) ((maskTape cell).lanePad 0) ∧
-      cmP.salts = (Array.range (2 ^ (lv0Z z).d)).map fun q => FlockComplete.fitBytes 192 ((maskTape cell).salt 0 0 0 q))
-    {p : ℕ} (hp : p ∈ q0Zk s t c.2 r.val) : cmC.rows[p]! = cmP.rows[p]! ∧ cmC.salts[p]! = cmP.salts[p]! := by
-  obtain ⟨hlt, a, ha⟩ := q0Zk_opened z c r hp
-  obtain ⟨hrow, hsalt⟩ := srcZk_open0_of z c w cell hA a
-  rw [ha] at hrow hsalt
-  refine ⟨?_, ?_⟩
-  · rw [hC.1, FlockSoundness.Refine.getElem!_range_map _ hlt, hrow, hP.1]
-  · rw [hC.2, FlockSoundness.Refine.getElem!_range_map _ hlt, hsalt, hP.2, FlockSoundness.Refine.getElem!_range_map _ hlt]
-
 /-- Level 0 opened from the two commitments at repetition `r`'s query positions is the same. -/
 theorem openP_l0Z_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (hA : (tabZk z.table t).Admits (czZk s t z.table c)) (r : Fin 2)
@@ -103,8 +85,14 @@ theorem openP_l0Z_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.
     (FlockComplete.openP ms cmC (lv0Z z) (q0Zk s t c.2 r.val)).rows =
         (FlockComplete.openP ms cmP (lv0Z z) (q0Zk s t c.2 r.val)).rows ∧
       (FlockComplete.openP ms cmC (lv0Z z) (q0Zk s t c.2 r.val)).salts =
-        (FlockComplete.openP ms cmP (lv0Z z) (q0Zk s t c.2 r.val)).salts :=
-  Claims.ZKMal.Masked.FinRep.openP_congr ms _ fun _ hp => fill0Z_open0_of z c w cell hA r hC hP hp
+        (FlockComplete.openP ms cmP (lv0Z z) (q0Zk s t c.2 r.val)).salts := by
+  refine Claims.ZKMal.Masked.FinRep.openP_congr ms _ fun _ hp => ?_
+  obtain ⟨hlt, a, ha⟩ := q0Zk_opened z c r hp
+  obtain ⟨hrow, hsalt⟩ := srcZk_open0_of z c w cell hA a
+  rw [ha] at hrow hsalt
+  refine ⟨?_, ?_⟩
+  · rw [hC.1, FlockSoundness.Refine.getElem!_range_map _ hlt, hrow, hP.1]
+  · rw [hC.2, FlockSoundness.Refine.getElem!_range_map _ hlt, hsalt, hP.2, FlockSoundness.Refine.getElem!_range_map _ hlt]
 
 /-- A repetition's PIOP takes `piopRoundsZk` rounds at the statement's extra claims. -/
 theorem piopZk_roundsZ (z : ZkHidden.ZkTab t) {ω : Live s} {extras : Array _root_.Flock.Claim}

@@ -126,7 +126,7 @@ theorem ligSumsZ (z : ZkHidden.ZkTab t) : LigSumsZ s t z := by
     omega
   have key := fun i : Fin 2 => Claims.ZKMal.Masked.lgSumsAt (P := Claims.ZKMal.Masked.PE) z (czZk s t z.table c) r _ _ _ (zwZ s t z c w cell)
     ((cellRandZk z c cell).1.2.1.2.1 r) (laneB_wSZ hc z c w cell r he _ le_rfl) htsz i
-    ((maskTape cell).extra 0 (2 * r.val + i.val)) ((lanes_cellZ z c cell).2.1 r i)
+    ((maskTape cell).extra 0 (2 * r.val + i.val)) (by rw [cellRandZk_eq]; exact (lanePads_readZ z cell).2.1 r i)
   rw [← layZ_eq] at key
   unfold srcLZ
   rw [srcZk_masked_pad z c w cell r (hk 0 (by omega) 0 (by omega)),
