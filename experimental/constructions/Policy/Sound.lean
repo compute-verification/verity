@@ -1,12 +1,13 @@
 import constructions.Policy.Protocol
 import security.Proofs.Protocols.Policy
-import security.Proofs.Protocols.Strategy
+import security.Proofs.Counting
+import constructions.Common.Chain
 
 /-! What an accepted run of the policy check establishes, for any prover. ONE execution, no coin,
     error 0, no assumption. -/
 set_option autoImplicit false
 namespace Constructions.Policy
-open Verity Rounds Rounds.Execution
+open Verity Rounds Rounds.Execution Common
 variable {Op : Nat → Type} {l : Params} {c : Declared Op}
 
 /-- The check decides the limits: a positive denominator, and for every block the two bounds. -/
@@ -14,14 +15,9 @@ theorem accepts_iff : accepts l c = true ↔ 0 < l.den ∧
     ∀ j, c.size j ≤ l.gamma ∧ c.fresh j * l.den ≤ l.num * c.size j := by
   simp [accepts]
 
-private theorem length_le_sum {G : Type} (w : G → Nat) : ∀ xs : List G, (∀ g ∈ xs, 1 ≤ w g) →
-    xs.length ≤ (xs.map w).sum
-  | [], _ => Nat.le_refl _
-  | g :: xs, h => by
-    have := length_le_sum w xs fun x m => h x (List.mem_cons_of_mem _ m)
-    have := h g List.mem_cons_self
-    simp only [List.length_cons, List.map_cons, List.sum_cons]
-    omega
+private theorem length_le_sum {G : Type} (w : G → Nat) (xs : List G) (pos : ∀ g ∈ xs, 1 ≤ w g) :
+    xs.length ≤ (xs.map w).sum := by
+  simpa [sum_const] using sum_le xs pos
 
 /-- **Core's executable policy holds of an accepted declaration**, where no gate's cost or width is 0: a
     block has at most `gamma` gates and at most `num * gamma / den` charged sources. This is the
@@ -47,13 +43,10 @@ variable {I : Inputs}
     circuit that passes the check at the verifier's limits. -/
 theorem accepted (σ : Strategy) {read : Message → Option (Declared Op)} {prover v : Party}
     (hv : v ≠ prover) {input : Nat → Provider I Id} {d : Message}
-    (yes : ((σ.play prover input (graph read l v) fun _ => some d).run []).1 () = some [true]) :
+    (yes : outcome σ prover input d (graph read l v) = some [true]) :
     ∃ c, read d = some c ∧ accepts l c = true := by
-  have hvb : (v == prover) = false := beq_eq_false_iff_ne.mpr hv
-  have ran : ((σ.play prover input (graph read l v) fun _ => some d).run []).1 () =
-      some [policy read l d] := by
-    simp [Strategy.play, graph, policyCheck, interactFlow, Dataflow.foldM, Strategy.record, Action.test,
-      Action.respond, PrivateInput.respond, hvb, StateT.run, bind, StateT.bind, pure, StateT.pure]
+  have ran : outcome σ prover input d (graph read l v) = some [policy read l d] :=
+    test_verdict hv _ _ fun _ => d
   rw [ran] at yes
   have pass : policy read l d = true := by simpa using yes
   exact (Option.any_eq_true ..).mp pass |>.imp fun _ h => h
