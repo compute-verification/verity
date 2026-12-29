@@ -75,22 +75,17 @@ theorem later_of_calledBefore (M : Fin (N*n) → Fin Q) (ys : List (Pass R Z D))
   rw [hp,List.take_take,Nat.min_eq_left (Nat.le_of_lt pq)]
   exact List.mem_map.mpr ⟨e,m,eq.symm⟩
 
-/-- **The run's writer is `Timed`.** ONE execution: a write is the writer's when it is of an earlier
-    pass, which the events say. -/
-theorem timed_of_runWriter (H0 : Fin Z × Fin Q → Fin D) (passes : List (List Event))
-    (sts : List (Stage N n R Z Q D k Load space b)) (slots : 0 < N*n) (writer : RunWriter H0 passes sts slots)
-    {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st) : st.dev.Timed := by
-  intro M M' u
-  rw [writer p st at_ M u,writer p st at_ M' u]
-  split <;> rfl
-
 /-- **Every pass's device of a run is `Timed`, for every history**, when in every execution each
-    pass's writer is the run's. ONE execution; no other assumption. -/
+    pass's writer is the run's: a write is the writer's when it is of an earlier pass, which the events
+    say. ONE execution; no other assumption. -/
 theorem timed_of_run (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) R Z Q D k Load space b)
     (H0 : Fin Z × Fin Q → Fin D) (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat)
     (slots : 0 < N*n) (writer : ∀ ys, RunWriter H0 events (stagesOf dev reveal ys) slots) (zpos : 0 < Z)
     (dpos : 0 < D) (h : List (Pass R Z D)) : (dev h).Timed := by
-  exact timed_of_runWriter H0 events _ slots (writer _) (stagesOf_snoc dev reveal h (fun _ => ⟨0,zpos⟩,fun _ => ⟨0,dpos⟩,0))
+  intro M M' u
+  have own := writer _ _ _ (stagesOf_snoc dev reveal h (fun _ => ⟨0,zpos⟩,fun _ => ⟨0,dpos⟩,0))
+  rw [own M u,own M' u]
+  split <;> rfl
 
 end
 

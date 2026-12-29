@@ -186,13 +186,21 @@ theorem count_agrees : ∀ (n q : Nat) (known : Fin n → Option (Fin q)),
 theorem whole_tables (n q : Nat) (credit : Fin n → Bool) : Whole credit (tables n q) := fun known _ => by
   rw [count_agrees,length_tables]; exact Nat.le_refl _
 
+/-- The words a memory ω fixes off the live slots. -/
+def offLive (live : Fin n → Bool) (ω : Fin n → Fin q) : Fin n → Option (Fin q) :=
+  fun s => if live s then none else some (ω s)
+
+/-- The class of ω: the memories that hold ω's words off the live slots. -/
+def classOf (live : Fin n → Bool) (ω : Fin n → Fin q) : List (Fin n → Fin q) :=
+  (tables n q).filter (agrees (offLive live ω))
+
 /-- **The words off some slots fixed, the family is whole on those slots.** The sequences of n words
     that hold the words ω at the slots not credited are a family whole on the credited slots: the
     count given every word that is not credited. -/
 theorem whole_fixed (n q : Nat) (credit : Fin n → Bool) (ω : Fin n → Fin q) :
-    Whole credit ((tables n q).filter fun M => agrees (fun s => if credit s then none else some (ω s)) M) := by
+    Whole credit (classOf credit ω) := by
   intro known off
-  let fixed : Fin n → Option (Fin q) := fun s => if credit s then none else some (ω s)
+  let fixed := offLive credit ω
   let both : Fin n → Option (Fin q) := fun s => if credit s then known s else some (ω s)
   have sub : ((tables n q).filter (agrees fixed)).countP (agrees known) ≤ (tables n q).countP (agrees both) := by
     rw [List.countP_filter]
@@ -201,14 +209,14 @@ theorem whole_fixed (n q : Nat) (credit : Fin n → Bool) (ω : Fin n → Fin q)
     intro s ms
     have a := ok.1 s ms
     have b := ok.2 s ms
-    simp only [both,fixed] at b ⊢
+    simp only [both,fixed,offLive] at b ⊢
     cases hc : credit s
     · simpa [hc] using b
     · simpa [hc] using a
   have sum : defined both = defined known + defined fixed := by
     refine Eq.trans (List.countP_congr fun s _ => ?_) (count_or_disj _ _ _ fun s h => ?_)
-    · simp only [both,fixed]; cases hc : credit s <;> simp [off s,hc]
-    · simp only [fixed]; cases hc : credit s
+    · simp only [both,fixed,offLive]; cases hc : credit s <;> simp [off s,hc]
+    · simp only [fixed,offLive]; cases hc : credit s
       · rw [off s hc] at h; cases h
       · simp
   have qpos : 0 < q^(defined fixed) := by

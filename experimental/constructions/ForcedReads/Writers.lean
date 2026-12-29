@@ -58,29 +58,6 @@ theorem keysBy_le : ∀ (es : List Event) (ℓ : Nat), keysBy es ℓ ≤ keyCoun
 section
 variable (passes : List (List Event))
 
-theorem keyCount_take_succ (p : Nat) :
-    keyCount (passes.take (p+1)).flatten = keyCount (passes.take p).flatten + keyCount (passes.getD p []) := by
-  rw [List.take_add_one,List.flatten_append]
-  cases h : passes[p]? <;> simp [keyCount,List.getD_eq_getElem?_getD,h]
-
-theorem keyCount_take_mono {a b : Nat} (le : a ≤ b) :
-    keyCount (passes.take a).flatten ≤ keyCount (passes.take b).flatten := by
-  induction b with
-  | zero => rw [Nat.le_zero.mp le]; exact Nat.le_refl _
-  | succ b ih =>
-    rcases Nat.lt_or_eq_of_le le with lt | rfl
-    · exact Nat.le_trans (ih (by omega)) (by rw [keyCount_take_succ]; omega)
-    · exact Nat.le_refl _
-
-theorem keyCount_take_le (a : Nat) : keyCount (passes.take a).flatten ≤ keyCount passes.flatten := by
-  have := keyCount_take_mono passes (Nat.le_max_left a passes.length)
-  rwa [List.take_of_length_le (Nat.le_max_right a passes.length)] at this
-
-theorem keyCount_upTo_eq (p : Nat) : keyCount (upTo passes p) = keyCount (passes.take (p+1)).flatten := by
-  rw [keyCount_take_succ]
-  simp only [upTo,keyCount,List.countP_append,List.countP_filter]
-  congr 2; funext x; simp
-
 /-- A key drawn by the end of a pass is, in the pass's events as the count takes them, a key of the
     write it is a key of in the run's, and drawn by a write there if it is in the run. -/
 theorem origin_upTo {p u : Nat} (lt : u < keyCount (upTo passes p)) :

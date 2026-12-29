@@ -121,12 +121,27 @@ theorem flatten_at (p : Nat) :
     rw [List.drop_eq_getElem_cons lt,eq]
     simp [List.getD_eq_getElem?_getD,h]
 
-theorem keyCount_upTo (p : Nat) : keyCount (upTo passes p) ≤ keyCount passes.flatten := by
-  rw [flatten_at passes p]
+theorem keyCount_take_mono {a b : Nat} (le : a ≤ b) :
+    keyCount (passes.take a).flatten ≤ keyCount (passes.take b).flatten := by
+  rw [← List.take_append_drop a (passes.take b),List.take_take,Nat.min_eq_left le,List.flatten_append]
+  simp [keyCount]
+
+theorem keyCount_take_le (a : Nat) : keyCount (passes.take a).flatten ≤ keyCount passes.flatten := by
+  have := keyCount_take_mono passes (Nat.le_max_left a passes.length)
+  rwa [List.take_of_length_le (Nat.le_max_right a passes.length)] at this
+
+theorem keyCount_take_succ (p : Nat) :
+    keyCount (passes.take (p+1)).flatten = keyCount (passes.take p).flatten + keyCount (passes.getD p []) := by
+  rw [List.take_add_one,List.flatten_append]
+  cases h : passes[p]? <;> simp [keyCount,List.getD_eq_getElem?_getD,h]
+
+theorem keyCount_upTo_eq (p : Nat) : keyCount (upTo passes p) = keyCount (passes.take (p+1)).flatten := by
+  rw [keyCount_take_succ]
   simp only [upTo,keyCount,List.countP_append,List.countP_filter]
-  have : (passes.take p).flatten.countP (fun x => x != Event.read && x != Event.read) =
-      (passes.take p).flatten.countP (· != Event.read) := by congr 1; funext x; simp
-  omega
+  congr 2; funext x; simp
+
+theorem keyCount_upTo (p : Nat) : keyCount (upTo passes p) ≤ keyCount passes.flatten :=
+  keyCount_upTo_eq passes p ▸ keyCount_take_le passes (p+1)
 
 /-- At a seed of pass p that no earlier pass has, the run's H is pass p's. ONE execution. -/
 theorem hashRun_first {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st) (c : Fin Z × Fin Q)
