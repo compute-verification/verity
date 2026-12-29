@@ -367,7 +367,7 @@ theorem Whole.mono {m q : Nat} {live credit : Fin m → Bool} {family : List (Fi
     counted, a block's not yet credited too). If the credited pairs are in use, each credited pair the
     device decodes is of a block credited at t (R2), and each pair it decodes but is not credited is
     in use, then the family is whole on the credited and decoded pairs and what a decode of a credited
-    pair returns does not vary over it: `headline`'s `whole` and `fixed`.
+    pair returns does not vary over it: `headline_unbroken`'s `whole` and `fixed`.
     Hardware: `Causal`, of which only the writer's part is read: what the device carries into the
     pass may vary with every word under a key drawn before it, in use or not (`before`; in a run,
     `run_causal`). Idealized: the codec's permutation (`whole_fixed`). -/
