@@ -1,13 +1,16 @@
-import Proofs.Constructions.Poub.Play
+import Proofs.Constructions.Poub.Lines
+import Proofs.Constructions.Poub.Numbers
 import Proofs.Constructions.Poub.Compose
 import Proofs.Poub.RemoteHeld.Binding
 
 /-!
-# PoUB: the receipts' binding term, bounded, for any strategy on Core's `play`
+# PoUB: the receipts' binding term, bounded, for any prover on the graph
 
 A receipt accepted at two values of the closing coins has one verifier, root and rank (`shown_fixed`): the graph delivers the
 coins after every root, so the deployed session's order is not covered. `binding_graph`: so the binding term is at most
-`Σ_t √(U_t·1,024)·q_t/2^256.5`, on `cr/sha-512` at each window's fork finder. `sampling_play_bound` is the headline.
+`Σ_t √(U_t·1,024)·q_t/2^256.5`, on `cr/sha-512` at each window's fork finder. `sampling_graph_point`: with it, the bound on
+receipts whose row does not carry the store's block; `RefinesCount.lean` and `RefinesPooled.lean` count the unanswered ones,
+at the deployed order, with no hash assumed.
 -/
 
 set_option autoImplicit false
@@ -408,105 +411,54 @@ theorem error_most (q : Fin 6 → ℕ) (hq : ∀ t, q t ≤ 2 ^ 100) :
     1 / 2 ^ 40 + ∑ t : Fin 6, √((MOST : ℝ) * 1024) * q t / 2 ^ (256.5 : ℝ) ≤ 1 / 2 ^ 40 + 6 / 2 ^ 119 :=
   add_le_add le_rfl (sum_le (fun _ => le_rfl) hq (by norm_num [MOST]))
 
-/-! ## The headlines -/
+/-! ## The sampling bound, with its binding term bounded -/
 
-variable {I : Inputs} {X : Type}
+/-- On every outcome, the run's pooled bound at `2^-40` is at most 2.71% of its receipts, whatever sizes the prover picks. -/
+theorem pooled_point [Fintype X'] (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
+    (A : Strategy κ X') (ω : SampleCoins 6 κ X') :
+    (run p c blocks A).pooled Numbers.DELTA ω ≤ 271 / 10000 * ∑ t, (((run p c blocks A).size t ω : ℕ) : ℝ) :=
+  (Numbers.pooled_le_log 6 1024 (fun t => ((run p c blocks A).size t ω : ℕ)) (by norm_num) Numbers.delta_pos
+    Numbers.delta_le_one).trans
+    (mul_le_mul_of_nonneg_right Numbers.anyShare_deployed.2.2 (Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _))
 
-/-- **At the deployed session, against every strategy: an accepted run has at most 2.71% of its receipts wrong, but for
-`2^-40 + Σ_t √(U_t·1,024)·q_t/2^256.5`**, over the attester's coins. `hq`: `cr/sha-512` at each window's fork finder. -/
-theorem sampling_play_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Execution.Strategy) (B : Boundary) {p : P2Protocol.Params}
-    {c : P2Protocol.Commitment} {a v : Party} {witness : I "prover" X} {seedIn : I a Message × Nat}
-    {sampleIn : I a Message} {measurement : I a Measurement} {receipt : X → Message → Option Message}
-    {opening : X → Message → Message → Option Message} (ha : a ≠ "prover") (hv : v ≠ "prover") (z : Measurement)
-    (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) (d : Message)
-    (inputs : SampleCoins 6 κ X' → Nat → Provider I Id) (hs : ∀ ω j, inputs ω j seedIn.1 = some (seedOf ω.1))
-    (hc : ∀ ω j, inputs ω j sampleIn = some (coinMsg ω.2)) (hz : ∀ ω j, inputs ω j measurement = some z)
+/-- On an outcome whose six windows hold one number `U ≥ 1,024` of receipts each, the run's pooled bound at `2^-40` is
+at most 0.4502511% of them. -/
+theorem pooled_point_even [Fintype X'] (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
+    (A : Strategy κ X') (ω : SampleCoins 6 κ X') {U : ℕ} (hU : 1024 ≤ U)
+    (even : ∀ t, ((run p c blocks A).size t ω : ℕ) = U) :
+    (run p c blocks A).pooled Numbers.DELTA ω ≤ 4502511 / 1000000000 * ∑ t, (((run p c blocks A).size t ω : ℕ) : ℝ) := by
+  have e1 : (fun t => ((run p c blocks A).size t ω : ℕ)) = fun _ => U := funext even
+  have e2 : (fun t => (run p c blocks A).samples t ω) = fun _ => 1024 := funext fun t => by
+    simp only [Run.samples, even t, min_eq_left hU]
+  have h := Numbers.pooled_even 6 1024 U (by norm_num) (by norm_num) hU Numbers.delta_pos.le Numbers.delta_le_one
+  unfold Run.pooled
+  rw [e1, e2, h]
+  simp only [even, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+  have hs := Numbers.share_deployed.2
+  have : min (1 - ((1024 : ℕ) : ℝ) / U) (Numbers.share (6 * 1024) Numbers.DELTA) ≤ 4502511 / 1000000000 :=
+    (min_le_right _ _).trans hs
+  push_cast at this ⊢
+  nlinarith [show (0 : ℝ) ≤ U from Nat.cast_nonneg U]
+
+/-- **For every prover on the graph: an accepted run with no break has at most 2.71% of its receipts' rows not carrying the
+store's block, but for `2^-40 + Σ_t √(U_t·1,024)·q_t/2^256.5`**, over the attester's coins. `stored`: PoUS's setup;
+`faithful`: trust in the attester's device; `hq`: `cr/sha-512` at each window's fork finder. -/
+theorem sampling_graph_point [Fintype X'] [Nonempty X'] (σ : Prover) (B : Boundary) {p : P2Protocol.Params}
+    {c : P2Protocol.Commitment} (z : Measurement) (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message)
     {blocks : Nat → ByteArray} {Ch : SampleCoins 6 κ X' → Closes} (stored : Stored c.held.reg blocks)
     (faithful : Faithful Ch coinsAt) (U q : Fin 6 → ℕ)
-    (hU : ∀ t ω, ((run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).size t ω : ℕ) ≤ U t)
+    (hU : ∀ t ω, ((run p c blocks (σ.strategy B p c z seedOf coinMsg)).size t ω : ℕ) ≤ U t)
     (hq : ∀ t, Claims.StrictBirthday (fun u => (Verity.sha512 u).bytes)
-      ((receipts p c ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).finder
-        (openings (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg))) t (q t))) :
-    Pouw.pr (fun ω => ((Execution.play
-        (σ.answers "prover" (inputs ω)
-          (p2 B (fun _ => some (p, c)) "prover" a v witness seedIn sampleIn measurement receipt opening)
-          fun _ => some d)
-        (p2 B (fun _ => some (p, c)) "prover" a v witness seedIn sampleIn measurement receipt opening)
-        fun _ => some d).run []).1 () = some [true] ∧
-      ¬ StoreBreak c.held.reg blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω) ∧
-      ¬ CloseBreak p c (Ch ω) ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω) ∧
-      271 / 10000 * ∑ t, (((run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).size t ω : ℕ) : ℝ) <
-        (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).incorrect ω) ≤
+      ((receipts p c (σ.strategy B p c z seedOf coinMsg)).finder
+        (openings (run p c blocks (σ.strategy B p c z seedOf coinMsg))) t (q t))) :
+    Pouw.pr (fun ω => (Accepted p c blocks (σ.strategy B p c z seedOf coinMsg ω) ∧
+        ¬ CloseBreak p c (Ch ω) (σ.strategy B p c z seedOf coinMsg ω)) ∧
+        271 / 10000 * ∑ t, (((run p c blocks (σ.strategy B p c z seedOf coinMsg)).size t ω : ℕ) : ℝ) <
+          (run p c blocks (σ.strategy B p c z seedOf coinMsg)).incorrect ω) ≤
       1 / 2 ^ 40 + ∑ t, √((U t : ℝ) * 1024) * q t / 2 ^ (256.5 : ℝ) :=
-  (sampling_play_point σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness)
-    (p := p) (c := c) (receipt := receipt) (opening := opening) stored faithful).trans
-    (add_le_add le_rfl (binding_graph (Prover.ofStrategy σ) B p c z seedOf coinMsg blocks U q hU hq))
-
-/-- **Six windows of one size: at most 0.4502511% wrong**, but for `2^-40 + Σ_t √(W_t·1,024)·q_t/2^256.5`, `W_t` a bound on
-window `t`'s receipts. The hypotheses are `sampling_play_bound`'s. -/
-theorem sampling_play_even_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Execution.Strategy) (B : Boundary) {p : P2Protocol.Params}
-    {c : P2Protocol.Commitment} {a v : Party} {witness : I "prover" X} {seedIn : I a Message × Nat}
-    {sampleIn : I a Message} {measurement : I a Measurement} {receipt : X → Message → Option Message}
-    {opening : X → Message → Message → Option Message} (ha : a ≠ "prover") (hv : v ≠ "prover") (z : Measurement)
-    (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) (d : Message)
-    (inputs : SampleCoins 6 κ X' → Nat → Provider I Id) (hs : ∀ ω j, inputs ω j seedIn.1 = some (seedOf ω.1))
-    (hc : ∀ ω j, inputs ω j sampleIn = some (coinMsg ω.2)) (hz : ∀ ω j, inputs ω j measurement = some z)
-    {blocks : Nat → ByteArray} {Ch : SampleCoins 6 κ X' → Closes} (stored : Stored c.held.reg blocks)
-    (faithful : Faithful Ch coinsAt) (W q : Fin 6 → ℕ)
-    (hU' : ∀ t ω, ((run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).size t ω : ℕ) ≤ W t)
-    (hq : ∀ t, Claims.StrictBirthday (fun u => (Verity.sha512 u).bytes)
-      ((receipts p c ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).finder
-        (openings (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg))) t (q t)))
-    (U : ℕ) (hU : 1024 ≤ U) :
-    Pouw.pr (fun ω => ((Execution.play
-        (σ.answers "prover" (inputs ω)
-          (p2 B (fun _ => some (p, c)) "prover" a v witness seedIn sampleIn measurement receipt opening)
-          fun _ => some d)
-        (p2 B (fun _ => some (p, c)) "prover" a v witness seedIn sampleIn measurement receipt opening)
-        fun _ => some d).run []).1 () = some [true] ∧
-      ¬ StoreBreak c.held.reg blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω) ∧
-      ¬ CloseBreak p c (Ch ω) ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω) ∧
-      (∀ t, ((run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).size t ω : ℕ) = U) ∧
-      4502511 / 1000000000 *
-          ∑ t, (((run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).size t ω : ℕ) : ℝ) <
-        (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).incorrect ω) ≤
-      1 / 2 ^ 40 + ∑ t, √((W t : ℝ) * 1024) * q t / 2 ^ (256.5 : ℝ) :=
-  (sampling_play_even σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness)
-    (p := p) (c := c) (receipt := receipt) (opening := opening) stored faithful U hU).trans
-    (add_le_add le_rfl (binding_graph (Prover.ofStrategy σ) B p c z seedOf coinMsg blocks W q hU' hq))
-
-/-- **The credit: at most 8,224 bytes for each correct receipt, and at least 97.29% of the receipts correct**, but for
-`2·(2^-40 + Σ_t √(U_t·1,024)·q_t/2^256.5)`. The hypotheses are `sampling_play_bound`'s. -/
-theorem credited_play_bound [Fintype X'] [Nonempty X'] (σ : Rounds.Execution.Strategy) (B : Boundary) {p : P2Protocol.Params}
-    {c : P2Protocol.Commitment} {a v : Party} {witness : I "prover" X} {seedIn : I a Message × Nat}
-    {sampleIn : I a Message} {measurement : I a Measurement} {receipt : X → Message → Option Message}
-    {opening : X → Message → Message → Option Message} (ha : a ≠ "prover") (hv : v ≠ "prover") (z : Measurement)
-    (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) (d : Message)
-    (inputs : SampleCoins 6 κ X' → Nat → Provider I Id) (hs : ∀ ω j, inputs ω j seedIn.1 = some (seedOf ω.1))
-    (hc : ∀ ω j, inputs ω j sampleIn = some (coinMsg ω.2)) (hz : ∀ ω j, inputs ω j measurement = some z)
-    {blocks : Nat → ByteArray} {Ch : SampleCoins 6 κ X' → Closes} (stored : Stored c.held.reg blocks)
-    (faithful : Faithful Ch coinsAt) (U q : Fin 6 → ℕ)
-    (hU : ∀ t ω, ((run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).size t ω : ℕ) ≤ U t)
-    (hq : ∀ t, Claims.StrictBirthday (fun u => (Verity.sha512 u).bytes)
-      ((receipts p c ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).finder
-        (openings (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg))) t (q t))) :
-    Pouw.pr (fun ω => ((Execution.play
-        (σ.answers "prover" (inputs ω)
-          (p2 B (fun _ => some (p, c)) "prover" a v witness seedIn sampleIn measurement receipt opening)
-          fun _ => some d)
-        (p2 B (fun _ => some (p, c)) "prover" a v witness seedIn sampleIn measurement receipt opening)
-        fun _ => some d).run []).1 () = some [true] ∧
-      ¬ StoreBreak c.held.reg blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω) ∧
-      ¬ CloseBreak p c (Ch ω) ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω) ∧
-      ((∀ out prof, verify p c ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg ω) = .accept out prof →
-        P2.UNIT_BYTES * ∑ t, (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).good t ω <
-          out.qBytes) ∨
-      271 / 10000 * ∑ t, (((run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).size t ω : ℕ) : ℝ) <
-        (run p c blocks ((Prover.ofStrategy σ).strategy B p c z seedOf coinMsg)).incorrect ω)) ≤
-      2 * (1 / 2 ^ 40 + ∑ t, √((U t : ℝ) * 1024) * q t / 2 ^ (256.5 : ℝ)) :=
-  (credited_play_point σ B ha hv z seedOf coinMsg d inputs hs hc hz (witness := witness)
-    (p := p) (c := c) (receipt := receipt) (opening := opening) stored faithful).trans
-    (mul_le_mul_of_nonneg_left
-      (add_le_add le_rfl (binding_graph (Prover.ofStrategy σ) B p c z seedOf coinMsg blocks U q hU hq)) (by norm_num))
+  (Pouw.pr_mono fun ω h => ⟨h.1, (pooled_point p c blocks _ ω).trans_lt h.2⟩).trans
+    ((sampling_graph σ B z seedOf coinMsg stored (decoded_strategy σ B p c z seedOf coinMsg) faithful
+      Numbers.delta_pos.le).trans
+      (add_le_add le_rfl (binding_graph σ B p c z seedOf coinMsg blocks U q hU hq)))
 
 end Verity.Constructions.Poub.InGraph

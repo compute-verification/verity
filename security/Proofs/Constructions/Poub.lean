@@ -1,4 +1,5 @@
-import Proofs.Constructions.Poub.Exhibit
+import Proofs.Constructions.Poub.Binding
+import Proofs.Constructions.Poub.Witness
 
 /-!
 # PoUB: what ties the deployed P2 check to its library
@@ -10,10 +11,13 @@ reads the deployed check (`P2Protocol.check`):
   library's (`refines`, `refines_decoded`), and its draw is fair, so the library's headline holds there (`samplerFair`,
   `deployed_headline`). They read `Verifier`, `Relation`, `Replay`, `Tree`, `Close`, `Decode` and `Sound`: what an accept
   establishes.
-* What the library does not state: the pooled bound and the receipts' binding term, for any strategy on Core's `play`
-  (`Graph`, `Lines`, `Strategy`, `Play`, `Binding`; numbers in `Numbers`), and the credited units' presence (`Compose`).
-* `Exhibit`: the honest prover at which `sampling_play_bound`'s hypotheses hold (`honest_point`), and its accepted run
-  (`example_outcome`). It reads `Frames`, `Example` and `Witness`.
+* `RefinesCount`, `RefinesPooled` (roots of their own): the counts over the attester's coins for any deployed prover, no
+  hash assumed: the receipts left unanswered (`deployed_point`, `relayed_point`), and the credit, by the pooled count
+  (`pooled_count`, `credited_point`, `relayed_credited_point`).
+* On Core's graph (`Graph`), for any prover: the bound on receipts whose row does not carry the store's block (`Strategy`),
+  and its binding term, a pass's collision across continuations, bounded on `cr/sha-512` (`Binding`). `Lines`: the
+  attester's log is decoded. `Numbers`: the pooled bound at concrete parameters.
+* `Compose`: the credited units' presence (`present_bound`). `Witness`: its premises hold together.
 * When the check accepts: `Complete`, `AcceptSession`, `AcceptLog` (`accept_ok`). `Rank`: the proof of the deployed premise
-  `SketchRank` at `2^-95`. `ExamplePoint` (a root of its own): an accepted run with receipts left unopened.
+  `SketchRank` at `2^-95`.
 -/
