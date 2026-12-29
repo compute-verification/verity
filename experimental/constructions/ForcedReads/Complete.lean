@@ -87,25 +87,25 @@ theorem closed_turns (W : Widths) (passes : List (List Event)) :
 section
 variable (S : Scheme) (plan : Witness) (es : List (Option Event)) (h : Held)
 
-theorem hp_write (j σ : Nat) (c : List Nat) (x : List (List Nat)) : honestPassesReply S plan (some (.write j) :: es) (c :: [σ] :: x) h =
-    honestPassesReply S plan es x {h with blocks := (j,plan.data h.writes,plan.salt h.writes,σ) :: h.blocks, writes := h.writes + 1} := by
+theorem hp_write (j σ : Nat) (c : List Nat) (x : List (List Nat)) : honestReply S plan (some (.write j) :: es) (c :: [σ] :: x) h =
+    honestReply S plan es x {h with blocks := (j,plan.data h.writes,plan.salt h.writes,σ) :: h.blocks, writes := h.writes + 1} := by
   cases c <;> rfl
 
 theorem hp_rekey (j σ B salt σ0 : Nat) (x : List (List Nat)) (l : h.blocks.lookup j = some (B,salt,σ0)) :
-    honestPassesReply S plan (some (.rekey j) :: es) ([σ] :: x) h = honestPassesReply S plan es x {h with blocks := (j,B,salt,σ) :: h.blocks} := by
-  simp only [honestPassesReply,l]; rfl
+    honestReply S plan (some (.rekey j) :: es) ([σ] :: x) h = honestReply S plan es x {h with blocks := (j,B,salt,σ) :: h.blocks} := by
+  simp only [honestReply,l]; rfl
 
 theorem hp_digest (j s B salt σ : Nat) (l : h.blocks.lookup j = some (B,salt,σ)) :
-    honestPassesReply S plan (some .read :: es) [[j],[s]] h = some [S.hash s (S.codec.encode σ B)] := by
-  simp only [honestPassesReply,l]; rfl
+    honestReply S plan (some .read :: es) [[j],[s]] h = some [S.hash s (S.codec.encode σ B)] := by
+  simp only [honestReply,l]; rfl
 
 theorem hp_read (j s d B salt σ : Nat) (x : List (List Nat)) (l : h.blocks.lookup j = some (B,salt,σ)) :
-    honestPassesReply S plan (some .read :: es) ([j] :: [s] :: [d] :: x) h =
-      honestPassesReply S plan es x {h with reads := h.reads ++ [(B,salt,S.codec.encode σ B)]} := by
-  simp only [honestPassesReply,l]; rfl
+    honestReply S plan (some .read :: es) ([j] :: [s] :: [d] :: x) h =
+      honestReply S plan es x {h with reads := h.reads ++ [(B,salt,S.codec.encode σ B)]} := by
+  simp only [honestReply,l]; rfl
 
 theorem hp_close (c : Nat) (o : List Nat) (x : List (List Nat)) :
-    honestPassesReply S plan (none :: es) ([c] :: o :: x) h = honestPassesReply S plan es x {h with reads := []} := by
+    honestReply S plan (none :: es) ([c] :: o :: x) h = honestReply S plan es x {h with reads := []} := by
   cases o <;> rfl
 
 end
@@ -143,12 +143,12 @@ theorem honest_opens {O : Nat} (h : Held) (small : ∀ e ∈ h.reads, e.1 < 2^O 
 /-- **The honest prover's messages follow in its run.** ONE execution. -/
 theorem honest_follows (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sz : Sizes S plan ω) (all : List (Option Event)) :
     ∀ (es : List (Option Event)) (pre : List (List Nat)) (h : Held) (k : Nat) (ws : List Nat),
-      (∀ x, honestPassesReply S plan all (pre ++ x) {} = honestPassesReply S plan es x h) →
+      (∀ x, honestReply S plan all (pre ++ x) {} = honestReply S plan es x h) →
       Names plan es ws h.reads.length = true →
       (∀ j ∈ ws, ∃ B salt σ, h.blocks.lookup j = some (B,salt,σ)) →
       (∀ e ∈ h.blocks, e.2.1 < 2^S.widths.opening ∧ e.2.2.1 < 2^S.widths.opening) →
       (∀ e ∈ h.reads, e.1 < 2^S.widths.opening ∧ e.2.1 < 2^S.widths.opening ∧ e.2.2 < 2^S.widths.opening) →
-      FollowsBy (fun ms => honestPassesReply S plan all ms {}) ω pre k (es.flatMap (closedTurns S.widths)) (honestScript S plan ω es h k)
+      Follows (fun ms => honestReply S plan all ms {}) ω pre k (es.flatMap (closedTurns S.widths)) (honestScript S plan ω es h k)
   | [], _, _, _, _, _, _, _, _, _ => trivial
   | some (.write j) :: es, pre, h, k, ws, inv, nm, blk, bs, rs => by
     obtain ⟨_,wc,wk,_⟩ := sz.widths
@@ -191,7 +191,7 @@ theorem honest_follows (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sz : Si
     simp only [List.flatMap_cons,honestScript,honestStep,l]
     refine ⟨by have := inv []; rw [List.append_nil] at this; exact this.trans rfl,⟨wi,by simpa using sz.index _⟩,rfl,⟨ws',by simpa using (sz.coins k).2.1⟩,?_,
       ⟨wd,by simpa using sz.hash _ _⟩,?_⟩
-    · show honestPassesReply S plan all _ {} = _
+    · show honestReply S plan all _ {} = _
       rw [List.append_assoc,List.singleton_append,inv,hp_digest S plan es h _ _ B salt σ l]
     · refine honest_follows S plan ω sz all es _ _ (k+1) ws (fun x => by
         rw [List.append_assoc,List.append_assoc,List.append_assoc,List.singleton_append,List.singleton_append,
@@ -207,7 +207,7 @@ theorem honest_follows (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sz : Si
     have eo : honestOpens S (ω k) h = some o := e
     simp only [List.flatMap_cons,honestScript,honestStep,eo,Option.getD_some]
     refine ⟨rfl,⟨wn,by simpa using (sz.coins k).2.2⟩,?_,⟨wo,sm⟩,?_⟩
-    · show honestPassesReply S plan all _ {} = _
+    · show honestReply S plan all _ {} = _
       rw [inv]; exact e
     · refine honest_follows S plan ω sz all es _ _ (k+1) ws (fun x => by
         rw [List.append_assoc,List.append_assoc,List.singleton_append,List.singleton_append,inv,hp_close])
@@ -351,27 +351,10 @@ theorem honest_accepts (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sample 
 theorem complete (S : Scheme) (passes : List (List Event)) (plan : Witness) (ω : Nat → Nat)
     (sizes : Sizes S plan ω) (names : Names plan (closed passes) [] 0 = true) :
     passVerdict S passes (honestPasses S passes plan) ω = some [true] := by
-  let wd := passWidths S.widths passes
-  let A : ∀ n, Action Ask n := fun n => ⟨"prover",.ask (.plan "prover"),fun plan =>
-    inWords (widthAt wd) (honestPassesReply S plan (closed passes) · {})⟩
-  let L := honestScript S plan ω (closed passes) {} 0
   have f := honest_follows S plan ω sizes (closed passes) (closed passes) [] {} 0 [] (fun _ => rfl) names
     (fun j m => by simp at m) (by simp) (by simp)
   rw [closed_turns] at f
-  have run := follows_said_by wd A (fun _ => rfl) (honestPassesReply S plan (closed passes) · {}) ω
-    (passes.flatMap (wturns S.widths)) L [] [] rfl (by simp [wd,passWidths_wturns]) rfl (fun i m h => by simp at h) f
-  have fits : Fits wd L := by
-    simpa using f.fits (wd := wd) (by simp [wd,passWidths_wturns]) (fun i m h => by simp at h)
-  rw [List.nil_append,passTurns_wturns] at run
-  have moves : (passTurns passes).map (fun prover => if prover then A else coinTurn wd "verifier") =
-      movesOf wd A (passTurns passes) := rfl
-  unfold passVerdict passGraph
-  rw [moves]
-  have v := chain_verdict (v := "verifier") (by decide) (movesOf wd A (passTurns passes))
-    (fun xs => acceptsPasses S passes (decs (widthAt wd) xs.tail) {}) run
-  refine v.trans ?_
-  simp only [List.tail_cons,decs_encs fits]
-  congr 2
+  refine (follows_verdict S passes _ ω _ f).trans (congrArg (fun b => some [b]) ?_)
   exact honest_accepts S plan ω sizes.sample passes {} 0 {} [] rfl (fun j B salt σ l => by simp [List.lookup] at l)
     (fun j m => by simp at m) names
 

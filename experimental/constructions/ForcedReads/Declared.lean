@@ -197,19 +197,19 @@ theorem follows_events {W : Widths} {R : Nat} (f : List (List Nat) → List Nat)
       (∀ x, x.length < (turns es).length → f (pre ++ x) = nextMessage c d blk reveal es st.1.length st.2.length x) →
       (∀ i w, (coinWords κ blk sd es st ++ [coin])[i]? = some w → ω (k+i) = w) →
       st.2.length + es.count .read ≤ R →
-      Follows f ω (pre ++ (script c κ d blk sd es st ++ [[coin],reveal coin]))
+      Follows (some ∘ f) ω (pre ++ (script c κ d blk sd es st ++ [[coin],reveal coin]))
         (k + ((coinWords κ blk sd es st).length + 1)) bs L →
-      Follows f ω pre k (wturns W es ++ bs) (script c κ d blk sd es st ++ [[coin],reveal coin] ++ L)
+      Follows (some ∘ f) ω pre k (wturns W es ++ bs) (script c κ d blk sd es st ++ [[coin],reveal coin] ++ L)
   | [], st, pre, k, next, coins, _, cont => by
     have c0 := coins 0 coin (by simp [coinWords])
     have n1 := next [[coin]] (by simp [turns])
     simp [nextMessage] at n1
-    exact ⟨by rw [← c0]; rfl,wn,n1,wo,by simpa [script,coinWords] using cont⟩
+    exact ⟨by rw [← c0]; rfl,wn,congrArg some n1,wo,by simpa [script,coinWords] using cont⟩
   | .write j :: es, st, pre, k, next, coins, le, cont => by
     have c0 := coins 0 (κ j st.1.length) (by simp [coinWords])
     have n0 := next [] (by simp [turns,Event.turns] <;> omega)
     simp [nextMessage] at n0
-    refine ⟨n0,wc _,by rw [← c0]; rfl,wk _ _,?_⟩
+    refine ⟨congrArg some n0,wc _,by rw [← c0]; rfl,wk _ _,?_⟩
     exact follows_events f ω reveal coin wc wk wi ws wd wn wo bs L es (track blk st (.write j)) _ (k+1)
       (fun x lt => by
         simpa [nextMessage,track] using next ([c st.1.length] :: [κ j st.1.length] :: x)
@@ -242,7 +242,7 @@ theorem follows_events {W : Widths} {R : Nat} (f : List (List Nat) → List Nat)
     have n0 := next [] (by simp [turns,Event.turns] <;> omega)
     have n2 := next [[blk st.2.length],[sd st.2.length]] (by simp [turns,Event.turns] <;> omega)
     simp [nextMessage] at n0 n2
-    refine ⟨n0,wi _ lt,by rw [← c0]; rfl,ws _ lt,by simpa using n2,wd _,?_⟩
+    refine ⟨congrArg some n0,wi _ lt,by rw [← c0]; rfl,ws _ lt,by simpa using congrArg some n2,wd _,?_⟩
     exact follows_events f ω reveal coin wc wk wi ws wd wn wo bs L es (track blk st .read) _ (k+1)
       (fun x lt => by
         simpa [nextMessage,track] using next ([blk st.2.length] :: [sd st.2.length] :: [d st.2.length] :: x)

@@ -5,8 +5,7 @@ import security.Proofs.Finite
 
 /-! What acceptance establishes for any prover, on Core's execution.
 
-    ONE execution: the run of the graph is its turns one after another, and an accepted run's messages
-    pass the check. Over the executions of one prover as the coins vary: which messages are fixed
+    ONE execution: openings that pass, and two of one read. Over the executions of one prover as the coins vary: which messages are fixed
     before which coin. No assumption anywhere. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
@@ -15,28 +14,9 @@ open Rounds Rounds.Execution Verity.Security
 
 variable {I : Inputs}
 
-/-- The protocol's turns before the verdict, for a sequence of senders. -/
-def moves (S : Scheme) (events : List Event) (senders : List Bool) : List (∀ n, Action Ask n) :=
-  senders.map fun prover => if prover then proverTurn S events "prover"
-    else coinTurn (widths S.widths events) "verifier"
-
-/-- The log of a prover's run after its first m messages. -/
+/-- The log of a prover's run of one pass after its first m messages. -/
 def logAt (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
-  (moves S events ((turns events).take m)).foldl (turn σ "prover" (coins ω) []) []
-
-/-- The messages of a prover's run, before the verdict. -/
-def transcript (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
-  said (logAt S events σ ω (turns events).length)
-
-/-- **An accepted run's messages pass the verifier's check.** ONE execution, any prover; no
-    assumption. -/
-theorem accepted (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat)
-    (ok : verdict S events σ ω = some [true]) :
-    ∃ ms, (transcript S events σ ω).mapM id = some ms ∧ accepts S events (decs (widthAt (widths S.widths events)) ms) = true := by
-  obtain ⟨ms,all,pass⟩ := chain_accepted (by decide) (moves S events (turns events)) _ ok
-  refine ⟨ms,?_,pass⟩
-  rw [transcript,logAt,List.take_length,all]
-  exact mapM_map_some ms
+  (movesOf (passWidths S.widths [events]) (proverTurn S [events] "prover") "verifier" ((turns events).take m)).foldl (turn σ "prover" (coins ω) []) []
 
 /-- Openings that pass: every sampled read is checked against a data word, a salt and an encoding
     among the words opened. -/
@@ -59,7 +39,7 @@ theorem same_data_or_collision (S : Scheme) (r : Read) (B salt B' salt' : Nat) (
 
 /-- The verifier has at most one turn for each coin among the senders. -/
 private theorem nextTurn_moves (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : ∀ (bs : List Bool) (h : Log),
-    nextTurn ((moves S events bs).foldl (turn σ "prover" (coins ω) []) h) "verifier" ≤ nextTurn h "verifier" + bs.count false
+    nextTurn ((movesOf (passWidths S.widths [events]) (proverTurn S [events] "prover") "verifier" bs).foldl (turn σ "prover" (coins ω) []) h) "verifier" ≤ nextTurn h "verifier" + bs.count false
   | [], _ => Nat.le_refl _
   | b :: bs, h => by
     refine Nat.le_trans (nextTurn_moves S events σ ω bs _) ?_
@@ -81,13 +61,13 @@ theorem messages_fixed (S : Scheme) (events : List Event) (σ : Strategy) (m N :
   | true => exact absurd rfl other
   | false =>
     have few := nextTurn_moves S events σ u before []
-    have lt : nextTurn ((moves S events before).foldl (turn σ "prover" (coins u) []) []) "verifier" < N := by
+    have lt : nextTurn ((movesOf (passWidths S.widths [events]) (proverTurn S [events] "prover") "verifier" before).foldl (turn σ "prover" (coins u) []) []) "verifier" < N := by
       rw [split] at le
       simp only [List.count_append,List.count_cons_self] at le
       simp only [nextTurn,List.countP_nil,Nat.zero_add] at few ⊢
       omega
     have := congrFun same ⟨_,lt⟩
-    simp only [moves] at this
+    simp only [movesOf] at this
     simp [coinTurn,Action.respond,PrivateInput.respond,coins,this]
 
 /-- The messages before event a. -/

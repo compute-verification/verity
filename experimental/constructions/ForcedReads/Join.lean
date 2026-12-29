@@ -168,7 +168,7 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
     (fun i w h => by simp [coinsRun,List.getD_eq_getElem?_getD,h]) wires
   rw [(List.flatMap_map (f := fun q : List Event × PassMessages => q.1) (g := wturns (Widths.least N (N*n) Z D C O coins))
     (l := passMessages M H0 passes sts O slots)).symm,maps] at follows
-  have acc := scripted_accepted _ _ _ _ _ follows (of_decide_eq_true ok)
+  have acc := (List.cons.inj (Option.some.inj ((follows_verdict _ _ _ _ _ follows).symm.trans (of_decide_eq_true ok)))).1
   have lt : p < passes.length := lens ▸ (List.getElem?_eq_some_iff.mp at_).1
   have opens := view_passes _ (slotWord N n) _ (origin passes.flatten) (passMessages M H0 passes sts O slots) [] [] {}
     (by funext u; rw [List.flatMap_def,maps]; rfl) ⟨rfl,by simp,by simp⟩ (by rw [maps]; exact acc) p passes[p]

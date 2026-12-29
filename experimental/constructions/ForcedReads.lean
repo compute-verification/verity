@@ -29,7 +29,7 @@ Program form: plain Lean functions called from the graph's rounds; none is in Co
 Fixed before each challenge:
 - Before any message: the declared events and their times, and the primitives (`Scheme`), Lean parameters no
   message carries.
-- In one pass (`graph`), over ONE prover's runs as the coins vary, no assumption (`messages_fixed`): a
+- In one pass, over ONE prover's runs as the coins vary, no assumption (`messages_fixed`): a
   commitment before its key, a read's block before its seed, every digest before the sample coin; the
   openings come after it. Still to be proved: the same over several passes (`passGraph`).
 - Under both resealing rules (keys expire; new data waits), before every key in use: a credited block's

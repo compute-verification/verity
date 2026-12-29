@@ -106,7 +106,7 @@ theorem follows_passes {W : Widths} {R : Nat} (f : List (List Nat) → List Nat)
       (∀ i w, (passCoins κ ps ks)[i]? = some w → ω (k+i) = w) →
       (∀ p ∈ ps, p.1.count .read ≤ R ∧ (∀ r, r < R → InWidth W.index [p.2.blk r]) ∧ (∀ r, r < R → InWidth W.seed [p.2.sd r]) ∧
         (∀ r, InWidth W.digest [p.2.d r]) ∧ InWidth W.coin [p.2.coin] ∧ InWidth W.opening (p.2.reveal p.2.coin)) →
-      Follows f ω pre k (ps.flatMap fun p => wturns W p.1) (passScript c κ ps ks)
+      Follows (some ∘ f) ω pre k (ps.flatMap fun p => wturns W p.1) (passScript c κ ps ks)
   | [], _, _, _, _, _, _ => trivial
   | (es,w) :: ps, ks, pre, k, next, coins, fit => by
     obtain ⟨le,wi,ws,wd,wn,wo⟩ := fit (es,w) List.mem_cons_self
@@ -188,25 +188,15 @@ theorem passWidths_wturns (W : Widths) (passes : List (List Event)) :
     (passes.flatMap (wturns W)).map Prod.snd = passWidths W passes := by
   simp [passWidths,List.map_flatMap,wturns_snd]
 
-/-- **An accepted run of a scripted prover over the passes passes the check on its script.** ONE
-    execution of Core's graph over the passes. -/
-theorem scripted_accepted (S : Scheme) (passes : List (List Event)) (answer : List (List Nat) → List Nat)
-    (ω : Nat → Nat) (L : List (List Nat)) (follows : Follows answer ω [] 0 (passes.flatMap (wturns S.widths)) L)
-    (ok : passVerdict S passes (scripted (passWidths S.widths passes) answer) ω = some [true]) :
-    acceptsPasses S passes L {} = true := by
-  obtain ⟨ms,said,pass⟩ := chain_accepted (by decide) _ _ ok
-  change acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) ms) {} = true at pass
-  have run := follows_said (passWidths S.widths passes)
-    (fun n => (⟨"prover",.ask (.plan "prover"),fun plan =>
-      inWords (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})⟩ : Action Ask n))
-    (fun _ => rfl) answer ω (passes.flatMap (wturns S.widths)) L [] [] rfl
-    (by simp [passWidths_wturns]) rfl (fun i m h => by simp at h) follows
-  have fits : Fits (passWidths S.widths passes) L := by
-    simpa using follows.fits (wd := passWidths S.widths passes) (by simp [passWidths_wturns]) (fun i m h => by simp at h)
-  rw [passTurns_wturns] at run
-  have same := congrArg (·.mapM id) (run.symm.trans said)
-  simp only [mapM_map_some,Option.some.injEq,List.nil_append] at same
-  rw [← same,decs_encs fits] at pass
-  exact pass
+/-- **The verdict of a run whose messages follow is the check's on them.** ONE execution of Core's graph
+    over the passes, any prover that answers from the messages so far. -/
+theorem follows_verdict (S : Scheme) (passes : List (List Event)) (answer : List (List Nat) → Option (List Nat))
+    (ω : Nat → Nat) (L : List (List Nat)) (follows : Follows answer ω [] 0 (passes.flatMap (wturns S.widths)) L) :
+    passVerdict S passes (answering (widthAt (passWidths S.widths passes)) answer) ω = some [acceptsPasses S passes L {}] := by
+  have run := follows_said (passWidths S.widths passes) (proverTurn S passes "prover") (fun _ => rfl) answer ω
+    (passes.flatMap (wturns S.widths)) L [] [] rfl (by simp [passWidths_wturns]) rfl (fun i m h => by simp at h) follows
+  rw [List.nil_append,passTurns_wturns] at run
+  refine (chain_verdict (v := "verifier") (by decide) _ _ run.1).trans ?_
+  rw [List.tail_cons,decs_encs run.2]
 
 end Constructions.ForcedReads
