@@ -198,7 +198,8 @@ theorem drawn_of_accept {i : Input} {opener : ℕ → ℕ → Except String Tile
   rw [hpl, Except.ok.injEq] at hpl'
   subst hpl'
   obtain ⟨_, -, hw⟩ := workIsTheCredit.1 i opener h
-  refine ⟨key, c, _, fun src e => hroot ▸ Option.some.inj ((hsrc hheld).symm.trans e) ▸ hkey, hc, pl, hpl, rfl, rfl, ⟨h, hp, _, hw, rfl⟩, ?_⟩
+  refine ⟨key, c, _, fun src e => hroot ▸ Option.some.inj ((hsrc hheld).symm.trans e) ▸ hkey, hc,
+    pl, hpl, rfl, rfl, ⟨h, hp, _, hw, rfl⟩, ?_⟩
   rw [hpicks]
   refine List.ext_getElem (by simp [hlen]) fun j h1 h2 => ?_
   simpa using hc' ⟨j, by rwa [← hlen]⟩
@@ -260,11 +261,9 @@ theorem caught_le (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q �
     obtain rfl := Option.some.inj (hget.symm.trans hc'')
     rcases good c' hc' hdo ha with hg | ⟨o, why, ho, hov⟩
     · exact absurd hg hbad
-    · have hp! : pl.passes[c'.weight.1.1]! = c'.p := by
-        rw [List.getElem!_eq_getElem?_getD, show pl.passes[c'.weight.1.1]? = _ from (mem_cells.1 hc').1]; rfl
-      simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and, Function.comp, he, IsOver, verdictOf]
-      rw [hp!, (cell_tile hc').1, show opener c'.weight.1.1 c'.weight.1.2 = .ok o from ho]
-      simp only [hov]
+    · simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and, Function.comp, he, IsOver]
+      rw [show verdictOf pl opener c'.weight.1 = ⟨_, _, .overInertBound why⟩ from
+        hov ▸ verdictOf_at (mem_cells.1 hc').1 ho (.inr ⟨why, hov⟩)]
   · rw [hpicks] at hx
     obtain ⟨j, rfl⟩ := List.mem_ofFn.1 hx
     obtain ⟨c', -, -, he, hdo, -⟩ := hid j

@@ -277,8 +277,8 @@ theorem lift_accepts (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Rounds.
     (fitT : ∀ tk, τ [[c1]] = some tk → Fits width (ticketWords select d c1 tk))
     (fitO : ∀ tk os, τ [[c1]] = some tk → τ [[c1], [c1, c2]] = some os →
       Fits width (openingWords width P.draws P select d c1 tk c2 os)) :
-    verdict (wired width P.draws saltBits sampleBits) saltBits sampleBits (lift width P.draws P select τ d) (liftDecl width select d)
-        c1 c2 = some [true] ∨
+    verdict (wired width P.draws saltBits sampleBits) saltBits sampleBits (lift width P.draws P select τ d)
+        (liftDecl width select d) c1 c2 = some [true] ∨
       ∃ tk, τ [[c1]] = some tk ∧ Collides c1 tk := by
   rw [deployedVerdict_eq] at ok
   split at ok <;> [rename_i h1; cases ok]
@@ -310,7 +310,8 @@ theorem lift_accepts (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Rounds.
   show some [(verdicts _ _ _ _ _ _).isSome] = some [true]
   simp only [verdicts, liftDecl, hd, Option.map_some, Option.getD_some]
   rw [show (wired width P.draws saltBits sampleBits).width = width from rfl, dec_enc pos (fitD _ hd),
-    dec_enc pos (fitT tk e1 _ ht), dec_enc pos (fitO tk os e1 e2 _ ho), checks_wired, ← h1, ← h2, wireBytes_unword hc, wireBytes_unword hsrc]
+    dec_enc pos (fitT tk e1 _ ht), dec_enc pos (fitO tk os e1 e2 _ ho), checks_wired, ← h1, ← h2,
+    wireBytes_unword hc, wireBytes_unword hsrc]
   exact congrArg (fun b => some [b]) yes
 
 /-! ## The count -/

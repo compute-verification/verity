@@ -10,8 +10,8 @@ opening of some tiles (`op`), `workloadOf` and `traceOf` read those values back,
 Every shown tile then opens them (`extract_on`), or two shown openings collide (`BreakOn`): rows shared across tiles and
 passes bind under one root (`openingBinds`), and a tile's words are the check's own.
 
-`extract_on` takes `OneOperand`: `plan` alone doesn't hold a fixed operand to one root across passes or one `n` across them, and
-without that no `U.fixed` holds every tile's B rows. A window record at version 2 does.
+`extract_on` takes `OneOperand`: `plan` alone doesn't hold a fixed operand to one root across passes or one `n` across
+them, and without that no `U.fixed` holds every tile's B rows. A window record at version 2 does.
 -/
 
 @[expose] public section

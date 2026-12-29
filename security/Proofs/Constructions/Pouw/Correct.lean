@@ -185,7 +185,8 @@ theorem checked_peel {salt rootB : ByteArray} {wn : FixedNoise} {index k : ℕ} 
   have hC := chain_ok hadd hka hkb codeA codeB hcxy
   have hG : ∀ p q : Fin 32, chainWordP? hopperE4m3K32 4
       (rowAtoms ((basisCodes k wn.fb)ᵀ p) ((basisCodes k wn.fa)ᵀ q)) = some ((wn.gram[p.val]!)[q.val]!) := fun p q =>
-    chain_ok hadd (hcolF p.val p.isLt).2.1 (hcolF q.val q.isLt).1 (fun t ht => (col p t ht).2) (fun t ht => (col q t ht).1) (hgram p.val p.isLt q.val q.isLt)
+    chain_ok hadd (hcolF p.val p.isLt).2.1 (hcolF q.val q.isLt).1
+      (fun t ht => (col p t ht).2) (fun t ht => (col q t ht).1) (hgram p.val p.isLt q.val q.isLt)
   obtain ⟨-, hpaS, af, haf, hpa⟩ := peelARow wn a pas i (fun q => TileCircuit.code (a.ep[i]!)[q.val]!) hpas hase hi' hfbC
     haes (fun q => (hae q.val q.isLt).1) (fun q => (hae q.val q.isLt).2)
   obtain ⟨hpbN, hpbS, bf, hbf, hpb⟩ := peelBRow wn b pbs j (fun q => TileCircuit.code (b.ep[j]!)[q.val]!)

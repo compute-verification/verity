@@ -136,7 +136,8 @@ theorem passesPlaced_means {mans : List Json} {rounds : Option (List ℕ)} (h : 
             split
             · exact .inr ⟨_, _, rfl⟩
             · rename_i hi
-              exact .inl ⟨_, rfl, List.forall_mem_append.2 ⟨hL, List.forall_mem_singleton.2 ⟨want, hw, by simpa using hi⟩⟩⟩) _ [] () r hin (by simp) with ⟨v, hv⟩ | ⟨hv, -, hall⟩
+              exact .inl ⟨_, rfl, List.forall_mem_append.2
+                ⟨hL, List.forall_mem_singleton.2 ⟨want, hw, by simpa using hi⟩⟩⟩) _ [] () r hin (by simp) with ⟨v, hv⟩ | ⟨hv, -, hall⟩
       · rw [hv]; exact .inr ⟨_, _, rfl⟩
       rw [hv]
       refine .inl ⟨_, rfl, fun x hx => ?_, ?_, List.forall_mem_append.2 ⟨h3, List.forall_mem_singleton.2 ⟨us, hus,
