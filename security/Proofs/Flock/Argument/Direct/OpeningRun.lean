@@ -949,4 +949,126 @@ theorem begin_paired (hide : Option Zk.Level0) (cover : Prover.Cover) (hco : cov
 
 end Start
 
+section Whole
+
+open Verity.Flock.Argument.Prover (openFrom Committed)
+open Verity.Flock.Argument.Verifier (opening openingBody openingStart openingInit firstSample laneRound levelRound lvl
+  remaining queries nextLevel batch withHidden extraLanes foldedLanes settle Lanes)
+
+variable {C : Type} (ch : Prover.Channel C)
+
+/-- The verifier's opening up to its final check: what the check reads. -/
+def openingPre (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (cap : Array ByteArray)
+    (p : LigeritoProof) : LM (Lanes × Array (Array F256)) := do
+  firstSample p sch.n
+  let lanes ← steps (fun j => laneRound hide p (j + 1 == sch.k0)) sch.k0 (#[], (0, 0))
+  nextLevel p p.recursiveCaps[0]! (remaining sch 0) 0
+  let r ← queries ms p (lvl sch 0) cap p.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
+    (foldedLanes hide (lvl sch 0)) lanes.1
+  batch p (withHidden hide (lvl sch 0) p.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
+  let levels ← steps (levelRound ms sch p) (sch.levels.size - 1) #[]
+  pure (lanes, levels)
+
+theorem body_eq (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128)
+    (cap : Array ByteArray) (p : LigeritoProof) (basisAt : Array F256 → Nat → Array F256) :
+    openingBody hide ms sch T cap p basisAt = openingPre hide ms sch cap p >>= fun x => settle sch T p basisAt x.1 x.2 := by
+  simp only [openingBody, openingPre, bind_assoc, pure_bind]
+
+theorem Paired.mirrors {α : Type} {y : LM α} {p : LigeritoProof} {k k' : Kept} {st st' : LState} {v : α}
+    (h : Paired y p k st v k' st') (ha : Ahead p k') (hc : Counted st k.1) :
+    Mirrors (y.run st) k.1.transcript (v, st') k'.1.transcript :=
+  (h.2 ha hc).2
+
+/-- **The verifier's opening, run on what the honest prover sent from any start of level 0.** The start sent the
+statement and the cap (`hhead`), and its first sample and lane rounds pair with the verifier's (`hlanes`); the opening
+from the front it left (`hrun`) then pairs with the rest. The verifier's run, up to its final check, reaches the state
+`stF` on the prover's rounds; wherever its final check accepts there, it accepts the whole opening. -/
+theorem opening_mirror (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule)
+    (salts : Array (Array ByteArray)) (T : F128) (cm : Committed) (basisAt : Array F256 → Nat → Array F256) (f : Front)
+    {s sa sf s' : Sent} {c c' : C} {P : LigeritoProof} {lanes : Lanes} {st₀ : LState}
+    (hhead : Mirrors (do
+        label "flock-ligerito-basis-f256-split-v0"
+        absorbF T
+        absorbBytes (cm.cap.foldl (· ++ ·) ByteArray.empty)
+        opensOf hide) s.transcript () sa.transcript)
+    (hlanes : Paired (do firstSample P sch.n; steps (fun j => laneRound hide P (j + 1 == sch.k0)) sch.k0 (#[], (0, 0))) P
+      (sa, (#[], #[])) (openingInit T) lanes (sf, (#[], #[])) st₀)
+    (hempty : Counted (openingInit T) sa)
+    (hrun : Prover.go (openFrom ch ms sch salts cm f) (sf, c) = .ok ((P, s'), c'))
+    (hshape : ∀ zl, hide = some zl → (zl.msgs.ybar.size == zl.tPad && decide (zl.rep < Zk.EXTRA_LANES / 2)) = true)
+    (hL : 2 ≤ sch.levels.size) (hr : ∀ i < sch.levels.size - 1, ¬ remaining sch i < 4)
+    (hr' : ∀ i, i + 1 < sch.levels.size - 1 → ¬ remaining sch i - 4 + 1 < 4) (hopens : Opens ms sch salts)
+    (hM0 : ∀ coins, merkleCheck ms cm.cap (lvl sch 0).cap (lvl sch 0).d (positions (lvl sch 0) coins)
+      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
+        (positions (lvl sch 0) coins)).rows
+      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
+        (positions (lvl sch 0) coins)).siblings
+      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
+        (positions (lvl sch 0) coins)).salts (2 ^ (lvl sch 0).lanes + extraLanes hide) = .ok ())
+    (hyr : P.finalProof.yr.size = 2 ^ (remaining sch (sch.levels.size - 2) - 4 + 1)) :
+    ∃ levels stF, Mirrors ((openingPre hide ms sch cm.cap P).run (openingInit T)) sa.transcript ((lanes, levels), stF)
+        s'.transcript ∧
+      ∀ rec, (settle sch T P basisAt lanes levels).run stF = pure (rec, stF) →
+        Mirrors (opening hide ms sch T cm.cap P basisAt) s.transcript rec s'.transcript := by
+  obtain ⟨hcap, K', levels, stF, ha, hp⟩ := openFrom_paired ch hide ms sch salts cm f st₀ lanes hrun hL hr hr' hopens hM0
+    hyr
+  have hpre : Paired (openingPre hide ms sch cm.cap P) P (sa, (#[], #[])) (openingInit T) (lanes, levels) (s', K') stF := by
+    have H := Paired.bind (g := fun lanes => (do
+      nextLevel P P.recursiveCaps[0]! (remaining sch 0) 0
+      let r ← queries ms P (lvl sch 0) cm.cap P.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
+        (foldedLanes hide (lvl sch 0)) lanes.1
+      batch P (withHidden hide (lvl sch 0) P.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
+      let levels ← steps (levelRound ms sch P) (sch.levels.size - 1) #[]
+      pure (lanes, levels))) hlanes (by
+        have H' := hp.bind (g := fun levels => (Pure.pure (lanes, levels) : LM (Lanes × Array (Array F256))))
+          (Paired.pure _ _ _)
+        simp only [bind_assoc] at H'
+        exact H')
+    simp only [bind_assoc] at H
+    exact H
+  have hm := hpre.mirrors ha hempty
+  refine ⟨levels, stF, hm, fun rec hset => ?_⟩
+  unfold opening
+  rw [openingStart_eq hide T cm.cap hcap hshape, body_eq, StateT.run_bind]
+  refine hhead.bind ?_
+  have hb : Mirrors ((openingPre hide ms sch cm.cap P).run (openingInit T) >>= fun x =>
+      (settle sch T P basisAt x.1.1 x.1.2).run x.2) sa.transcript (rec, stF) s'.transcript :=
+    hm.bind (by rw [hset]; exact Mirrors.pure _ _)
+  exact hb.map
+
+/-- **Plain Flock's opening accepts on what the honest prover sent**, wherever its final check accepts at the state its
+run reaches: `opening_mirror` from plain level 0's start, the statement, the cap, the first sample and the lane rounds. -/
+theorem plain_opening_mirror (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray))
+    (T : F128) (cm : Committed) (g basis : Array F128) (basisAt : Array F256 → Nat → Array F256) {s s' : Sent}
+    {c c' : C} {P : LigeritoProof}
+    (h : Prover.go (Prover.opening ch ms sch salts T cm g basis) (s, c) = .ok ((P, s'), c'))
+    (hempty : Counted (openingInit T) s)
+    (hL : 2 ≤ sch.levels.size) (hr : ∀ i < sch.levels.size - 1, ¬ remaining sch i < 4)
+    (hr' : ∀ i, i + 1 < sch.levels.size - 1 → ¬ remaining sch i - 4 + 1 < 4) (hopens : Opens ms sch salts)
+    (hM0 : ∀ coins, merkleCheck ms cm.cap (lvl sch 0).cap (lvl sch 0).d (positions (lvl sch 0) coins)
+      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
+        (positions (lvl sch 0) coins)).rows
+      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
+        (positions (lvl sch 0) coins)).siblings
+      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
+        (positions (lvl sch 0) coins)).salts (2 ^ (lvl sch 0).lanes) = .ok ())
+    (hyr : P.finalProof.yr.size = 2 ^ (remaining sch (sch.levels.size - 2) - 4 + 1)) :
+    ∃ ta lanes levels stF, Mirrors ((openingPre none ms sch cm.cap P).run (openingInit T)) ta
+        ((lanes, levels), stF) s'.transcript ∧
+      ∀ rec, (settle sch T P basisAt lanes levels).run stF = pure (rec, stF) →
+        Mirrors (opening none ms sch T cm.cap P basisAt) s.transcript rec s'.transcript := by
+  unfold Prover.opening at h
+  obtain ⟨⟨⟨r, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  clear h
+  obtain ⟨⟨⟨f, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
+  obtain ⟨sa, hhead, hsa, st₁, hfs⟩ := begin_paired ch (p := P) none {} rfl sch T cm.cap g basis (#[], #[]) h₁
+  obtain ⟨v, st₂, hl⟩ := lanes_paired ch (p := P) none (fun j => j + 1 == sch.k0) (fun _ => Or.inl rfl) _ (#[], #[])
+    (#[], (0, 0)) sch.k0 _ _ _ _ _ _ st₁ h₂
+  have hpre := opening_mirror ch none ms sch salts T cm basisAt f hhead (hfs.bind hl)
+    (by rw [hsa]; exact hempty) k₂ (fun _ h => by cases h) hL hr hr' hopens hM0 hyr
+  obtain ⟨levels, stF, hm, hacc⟩ := hpre
+  exact ⟨_, _, levels, stF, hm, hacc⟩
+
+end Whole
+
 end FlockArgument.Direct
