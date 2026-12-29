@@ -1071,4 +1071,100 @@ theorem plain_opening_mirror (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (
 
 end Whole
 
+section Masked
+
+open Verity.Flock.Argument.Prover (Masking maskedLane maskedStart maskedOpening blind sendSums sendHiding pairCoins
+  pairSums hidingMsgs blinded put draw sendMessage foldLane lifted embedded halves fold coinOf maskMsg Started)
+open Verity.Flock.Argument.Verifier (laneRound Lanes)
+
+variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
+
+theorem liftM_ok {α : Type} {x : V α} {s s' : Sent} {c c' : C} {v : α}
+    (h : Prover.go (liftM x : OM C α) (s, c) = .ok ((v, s'), c')) : x = .ok v ∧ s' = s ∧ c' = c := by
+  rw [Prover.go_lift] at h
+  cases x with
+  | error _ => cases h
+  | ok a => cases h; exact ⟨rfl, rfl, rfl⟩
+
+theorem absorbK_mirror {x : F256} {s s' : Sent} {c c' : C} {v : Unit}
+    (h : Prover.go (put (absorbK x) : OM C Unit) (s, c) = .ok ((v, s'), c')) :
+    ∃ t, s' = { s with transcript := t } ∧ Mirrors (absorbK x) s.transcript () t ∧ c' = c :=
+  put_mirror (fun q => (#[x.c0, x.c1] : Array F128).foldl F128.pushBytes (q ++ header 3 2 2)) (fun _ => rfl) h
+
+/-- **The last lane round of masked level 0**: its coin, the pair's sums and coins, the hiding messages and the blinded
+claim's message, where the verifier's hiding messages are the prover's (`hzl`). -/
+theorem blind_paired (mk : Masking) (zl : Zk.Level0) (L : Nat) (now : Lanes) (sd sd' : Started) {s s₁ s' : Sent}
+    {c c₁ c' : C} {v : Array F128} (K : Array (Array ByteArray) × Array LevelProof) (st : LState)
+    (h₁ : Prover.go (draw ch 2 2) (s, c) = .ok ((v, s₁), c₁))
+    (h₂ : Prover.go (blind mk ch L (sd.coins.push (coinOf v)) (fold (coinOf v) sd.front.word)
+      (fold (coinOf v) sd.front.weight)) (s₁, c₁) = .ok ((sd', s'), c'))
+    (hzl : zl.msgs = sd'.msgs) :
+    sd'.coins = sd.coins.push (coinOf v) ∧
+      ∃ st', Paired (laneRound (some zl) p true now) p (s, K) st (now.1.push (coinOf v), sd'.rho) (s', K) st' := by
+  unfold blind at h₂
+  obtain ⟨⟨⟨u₁, s₂⟩, c₂⟩, e₁, k₁⟩ := go_bind_ok' h₂
+  clear h₂
+  unfold sendSums at e₁
+  obtain ⟨⟨⟨u₃, s₃⟩, c₃⟩, e₃, k₃⟩ := go_bind_ok' e₁
+  obtain ⟨t₃, rfl, m₃, rfl⟩ := absorbK_mirror e₃
+  obtain ⟨t₂, rfl, m₂, rfl⟩ := absorbK_mirror k₃
+  obtain ⟨⟨⟨a, s₄⟩, c₄⟩, e₄, k₄⟩ := go_bind_ok' k₁
+  obtain ⟨⟨⟨b, s₅⟩, c₅⟩, e₅, k₅⟩ := go_bind_ok' k₄
+  obtain ⟨⟨⟨rho, s₆⟩, c₆⟩, e₆, k₆⟩ := go_bind_ok' k₅
+  obtain ⟨hrho, rfl, rfl⟩ := liftM_ok e₆
+  obtain ⟨⟨⟨u₇, s₇⟩, c₇⟩, e₇, k₇⟩ := go_bind_ok' k₆
+  unfold sendHiding at e₇
+  obtain ⟨⟨⟨u₈, s₈⟩, c₈⟩, e₈, k₈⟩ := go_bind_ok' e₇
+  obtain ⟨t₈, rfl, m₈, rfl⟩ := put_mirror (x := label Zk.LABEL_CLOSE)
+    (fun q => q ++ header 2 0 Zk.LABEL_CLOSE.toUTF8.size ++ padded Zk.LABEL_CLOSE.toUTF8) (fun _ => rfl) e₈
+  obtain ⟨⟨⟨u₉, s₉⟩, c₉⟩, e₉, k₉⟩ := go_bind_ok' k₈
+  obtain ⟨t₉, rfl, m₉, rfl⟩ := absorbK_mirror e₉
+  obtain ⟨t₁₀, rfl, m₁₀, rfl⟩ := put_mirror (x := absorbSlice (halves (hidingMsgs mk L (sd.coins.push (coinOf v))
+    (pairSums mk (fold (coinOf v) sd.front.word) (fold (coinOf v) sd.front.weight)) rho
+    (fold (coinOf v) sd.front.word) (fold (coinOf v) sd.front.weight)).ybar))
+    (fun q => (halves (hidingMsgs mk L (sd.coins.push (coinOf v))
+      (pairSums mk (fold (coinOf v) sd.front.word) (fold (coinOf v) sd.front.weight)) rho
+      (fold (coinOf v) sd.front.word) (fold (coinOf v) sd.front.weight)).ybar).foldl F128.pushBytes
+      (q ++ header 3 2 (halves (hidingMsgs mk L (sd.coins.push (coinOf v))
+        (pairSums mk (fold (coinOf v) sd.front.word) (fold (coinOf v) sd.front.weight)) rho
+        (fold (coinOf v) sd.front.word) (fold (coinOf v) sd.front.weight)).ybar).size)) (fun _ => rfl) k₉
+  obtain ⟨⟨⟨u₁₁, s₁₁⟩, c₁₁⟩, e₁₁, k₁₁⟩ := go_bind_ok' k₇
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₁₁
+  have hind : Zk.rhoIndependent (coinOf a, coinOf b) = true ∧ rho = (coinOf a, coinOf b) := by
+    unfold pairCoins at hrho
+    by_cases hi : Zk.rhoIndependent (coinOf a, coinOf b) = true
+    · simp only [hi, Bool.not_true, Bool.false_eq_true, if_false] at hrho
+      exact ⟨hi, (Except.ok.inj hrho).symm⟩
+    · simp only [hi] at hrho
+      simp at hrho
+  obtain ⟨hi, rfl⟩ := hind
+  refine ⟨rfl, ?_⟩
+  have hlr : laneRound (some zl) p true now = (do
+      let r ← Flock.lift sampleK
+      modify fun st => { st with s := st.q.eval r }
+      let rho ← Verifier.blind zl
+      let m ← nextMsg p
+      modify fun st => { st with q := Poly.ofMsg m st.s }
+      Pure.pure (now.1.push r, rho)) := rfl
+  rw [hlr]
+  unfold Verifier.blind
+  rw [hzl]
+  simp only [bind_assoc]
+  refine (drawK_paired ch K st h₁).then ?_
+  refine (Paired.modify _ _ _ fun _ h => h).then ?_
+  refine (Paired.lift m₃).then ?_
+  refine (Paired.lift m₂).then ?_
+  refine (drawK_paired ch K _ e₄).then ?_
+  refine (drawK_paired ch K _ e₅).then ?_
+  simp only [hi, Bool.not_true, Bool.false_eq_true, ite_false, bind_assoc]
+  refine (Paired.lift m₈).then ?_
+  refine (Paired.lift m₉).then ?_
+  refine (Paired.lift m₁₀).then ?_
+  refine (Paired.modify _ _ _ fun _ h => h).then ?_
+  simp only [pure_bind]
+  refine (message_paired (p := p) K _ e₁₁).1.then ?_
+  exact ⟨_, (Paired.modify _ _ _ fun _ h => h).bind (Paired.pure _ _ _)⟩
+
+end Masked
+
 end FlockArgument.Direct
