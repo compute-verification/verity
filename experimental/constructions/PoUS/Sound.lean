@@ -174,7 +174,7 @@ theorem setup_fixed {Ω : Type} (inputs : Ω → Nat → Provider Ask Id) (S : S
     have one : delivered "prover" (turn σ "prover" input d [] (proverTurn S "prover")) = [[d]] := by
       simp [turn_eq,delivered,said,proverTurn]
     rw [graph,show ((σ.play "prover" input _ _).run []).2 = _ from
-        (play_chain σ "prover" input d (turns S "prover" "attester" "verifier" ++ _)).1.trans eq,
+        (congrArg Prod.snd (play_chain σ "prover" input d (turns S "prover" "attester" "verifier" ++ _))).trans eq,
       Strategy.delivered_append,one]
     rfl
   exact fun u w _ => Strategy.fixed σ "prover" inputs _ (fun _ _ => some d) 0 ((first _).trans (first _).symm)

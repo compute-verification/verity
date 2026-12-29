@@ -29,13 +29,6 @@ def chain : (k : Nat) → List (∀ n, Action I n) → Dataflow (Action I) WireF
   | k, [] => .ret fun _ => Fin.last k
   | k, a :: as => .step (a (k+1)) (Vector.ofFn id) (chain (k+1) as)
 
-/-- The turn that reads every wire. -/
-def Turn.all (a : ∀ n, Action I n) : Turn I := ⟨(· + 1),fun _ => Vector.ofFn id,fun k => a (k+1)⟩
-
-theorem chain_eq_line : ∀ (as : List (∀ n, Action I n)) (k : Nat), chain k as = line k (as.map .all)
-  | [], _ => rfl
-  | a :: as, k => by rw [chain,chain_eq_line as (k+1)]; rfl
-
 /-- The replies a log records, in order. -/
 def said (h : Log) : List (Option Message) := h.filterMap fun
   | .turn _ _ _ y => some y
@@ -117,19 +110,29 @@ theorem said_lineTurn (h : Log) (t : Turn I) :
 theorem length_lineTurn (h : Log) (t : Turn I) : (lineTurn σ p input d h t).length = h.length + 1 :=
   List.length_append
 
+private theorem run_step {k n : Nat} (op : Action I n) (wires : Vector (Fin (k+1)) n)
+    (rest : Dataflow (Action I) WireFn (Fin (k+1+1)) Unit) (x : Fin (k+1) → Option Message) (h : Log) :
+    (σ.play p input (.step op wires rest) x).run h =
+      let y := (σ.record p input op ((List.ofFn (x ∘ wires.get)).mapM id)).run h
+      (σ.play p input rest (snoc x y.1)).run y.2 := by
+  simp only [Strategy.play,interactFlow,Dataflow.step,Dataflow.foldM,Dataflow.foldM_rewire]
+  have env : ∀ y : Option Message, ((Sum.elim x fun _ => y) ∘ fun j : Fin (k + 1 + 1) =>
+      if c : j.val < k + 1 then Sum.inl ⟨j.val,c⟩ else Sum.inr ()) = snoc x y :=
+    elim_snoc x id
+  simp only [StateT.run_bind,env]
+  rfl
+
+private theorem run_last {k : Nat} {h : Log} {x : Fin (k+1) → Option Message} (inv : List.ofFn x = some d :: said h) :
+    (σ.play p input (.ret fun _ : Unit => Fin.last k) x).run h = (fun _ => (some d :: said h).getLast?.join, h) := by
+  rw [← inv,List.getLast?_eq_getElem?,List.length_ofFn,List.getElem?_ofFn]
+  simp [Strategy.play,interactFlow,Dataflow.foldM,StateT.run,Fin.last]
+  rfl
+
 private theorem play_line_from (ts : List (Turn I)) : ∀ (k : Nat) (h : Log) (x : Fin (k+1) → Option Message),
-    k = h.length → List.ofFn x = some d :: said h →
-    ((σ.play p input (line k ts) x).run h).2 = ts.foldl (lineTurn σ p input d) h ∧
-    ((σ.play p input (line k ts) x).run h).1 () = (some d :: said (ts.foldl (lineTurn σ p input d) h)).getLast?.join := by
+    k = h.length → List.ofFn x = some d :: said h → (σ.play p input (line k ts) x).run h =
+      (fun _ => (some d :: said (ts.foldl (lineTurn σ p input d) h)).getLast?.join, ts.foldl (lineTurn σ p input d) h) := by
   induction ts with
-  | nil =>
-    intro k h x hk inv
-    subst hk
-    refine ⟨rfl,?_⟩
-    simp only [List.foldl_nil]
-    rw [← inv,List.getLast?_eq_getElem?,List.length_ofFn,List.getElem?_ofFn]
-    simp [Strategy.play,interactFlow,line,Dataflow.foldM,StateT.run,Fin.last]
-    rfl
+  | nil => exact fun k h x _ inv => run_last σ p input d inv
   | cons t ts ih =>
     intro k h x hk inv
     subst hk
@@ -140,58 +143,30 @@ private theorem play_line_from (ts : List (Turn I)) : ∀ (k : Nat) (h : Log) (x
       funext i
       rw [List.getElem?_ofFn,dite_eq_left_of_eq_true (eq_true ((t.wires h.length).get i).isLt)]
       rfl
-    have run : (σ.play p input (line h.length (t :: ts)) x).run h =
-        (σ.play p input (line (h.length + 1) ts) (snoc x (lineReply σ p input d h t))).run (lineTurn σ p input d h t) := by
-      simp only [Strategy.play,interactFlow,line,Dataflow.step,Dataflow.foldM,Dataflow.foldM_rewire]
-      have env : ∀ y : Option Message, ((Sum.elim x fun _ => y) ∘ fun j : Fin (h.length + 1 + 1) =>
-          if c : j.val < h.length + 1 then Sum.inl ⟨j.val,c⟩ else Sum.inr ()) = snoc x y :=
-        elim_snoc x id
-      simp only [given,StateT.run_bind,env]
-      rfl
-    rw [run]
-    exact ih (h.length + 1) _ _ (length_lineTurn σ p input d h t).symm (by rw [ofFn_snoc,inv,said_lineTurn]; rfl)
+    rw [line,run_step,given]
+    exact ih (h.length + 1) _ _ (length_lineTurn σ p input d h t).symm (by rw [ofFn_snoc,inv]; exact congrArg (some d :: ·) (said_lineTurn σ p input d h t).symm)
 
 /-- **The run of a line is its turns one after another**, each delivered the messages on its wires; the
     result is the last reply. ONE execution, any prover, any private inputs. -/
-theorem play_line (ts : List (Turn I)) :
-    ((σ.play p input (line 0 ts) fun _ => some d).run []).2 = ts.foldl (lineTurn σ p input d) [] ∧
-    ((σ.play p input (line 0 ts) fun _ => some d).run []).1 () =
-      (some d :: said (ts.foldl (lineTurn σ p input d) [])).getLast?.join :=
+theorem play_line (ts : List (Turn I)) : (σ.play p input (line 0 ts) fun _ => some d).run [] =
+    (fun _ => (some d :: said (ts.foldl (lineTurn σ p input d) [])).getLast?.join, ts.foldl (lineTurn σ p input d) []) :=
   play_line_from σ p input d ts 0 [] _ rfl (by simp [said])
 
-private theorem lineTurn_all {h : Log} (len : (said h).length = h.length) (a : ∀ n, Action I n) :
-    lineTurn σ p input d h (.all a) = turn σ p input d h a := by
-  have same : (Turn.all a).args d h = (some d :: said h).mapM id := by
-    unfold Turn.args
-    congr 1
-    refine List.ext_getElem (by simp [Turn.all,len]) fun i h1 h2 => ?_
-    have lt : i < h.length + 1 := by simpa [Turn.all] using h1
-    have e : (((Turn.all a).wires h.length).get ⟨i,lt⟩).val = i := by
-      simp [Turn.all,Vector.get]; rfl
-    simp only [List.getElem_ofFn]
-    rw [show ((Turn.all a).wires h.length).get ⟨i,_⟩ = ((Turn.all a).wires h.length).get ⟨i,lt⟩ from rfl,e,
-      List.getElem?_eq_getElem h2]
-    rfl
-  unfold lineTurn turn
-  rw [same]
-  rfl
-
-private theorem foldl_all (as : List (∀ n, Action I n)) : ∀ h : Log, (said h).length = h.length →
-    (as.map .all).foldl (lineTurn σ p input d) h = as.foldl (turn σ p input d) h := by
+private theorem play_chain_from (as : List (∀ n, Action I n)) : ∀ (k : Nat) (h : Log) (x : Fin (k+1) → Option Message),
+    k = h.length → List.ofFn x = some d :: said h → (σ.play p input (chain k as) x).run h =
+      (fun _ => (some d :: said (as.foldl (turn σ p input d) h)).getLast?.join, as.foldl (turn σ p input d) h) := by
   induction as with
-  | nil => intro _ _; rfl
+  | nil => exact fun k h x _ inv => run_last σ p input d inv
   | cons a as ih =>
-    intro h len
-    rw [List.map_cons,List.foldl_cons,List.foldl_cons,lineTurn_all σ p input d len]
-    exact ih _ (by rw [said_turn,length_turn,List.length_append,len]; rfl)
+    intro k h x hk inv
+    subst hk
+    rw [chain,run_step,show x ∘ (Vector.ofFn id).get = x from funext fun i => by simp [Vector.get]; rfl,inv]
+    exact ih (h.length + 1) _ _ (length_turn σ p input d h a).symm (by rw [ofFn_snoc,inv]; exact congrArg (some d :: ·) (said_turn σ p input d h a).symm)
 
 /-- **The run of a chain is its turns one after another.** ONE execution, any prover, any private inputs. -/
-theorem play_chain (as : List (∀ n, Action I n)) :
-    ((σ.play p input (chain 0 as) fun _ => some d).run []).2 = as.foldl (turn σ p input d) [] ∧
-    ((σ.play p input (chain 0 as) fun _ => some d).run []).1 () =
-      (some d :: said (as.foldl (turn σ p input d) [])).getLast?.join := by
-  rw [chain_eq_line,← foldl_all σ p input d as [] rfl]
-  exact play_line σ p input d _
+theorem play_chain (as : List (∀ n, Action I n)) : (σ.play p input (chain 0 as) fun _ => some d).run [] =
+    (fun _ => (some d :: said (as.foldl (turn σ p input d) [])).getLast?.join, as.foldl (turn σ p input d) []) :=
+  play_chain_from σ p input d as 0 [] _ rfl (by simp [said])
 
 theorem length_turns (as : List (∀ n, Action I n)) : ∀ h : Log,
     (as.foldl (turn σ p input d) h).length = h.length + as.length := by
@@ -264,7 +239,7 @@ theorem chain_accepted {v : Party} (other : v ≠ p) (as : List (∀ n, Action I
     (ok : outcome σ p input d (chain 0 (as ++ [fun _ => .test v check])) = some [true]) :
     ∃ ms, said (as.foldl (turn σ p input d) []) = ms.map some ∧ check (d :: ms) = true := by
   unfold outcome outcomeOf at ok
-  rw [(play_chain σ p input d _).2,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn,← List.cons_append,
+  rw [play_chain,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn,← List.cons_append,
     List.getLast?_concat,Option.join_some,reply,StateT.run,record_fst] at ok
   generalize as.foldl (turn σ p input d) [] = L at ok ⊢
   have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
@@ -282,7 +257,7 @@ theorem chain_verdict {v : Party} (other : v ≠ p) (as : List (∀ n, Action I 
     {ms : List Message} (sent : said (as.foldl (turn σ p input d) []) = ms.map some) :
     outcome σ p input d (chain 0 (as ++ [fun _ => .test v check])) = some [check (d :: ms)] := by
   have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
-  rw [outcome,outcomeOf,(play_chain ..).2,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn,← List.cons_append,
+  rw [outcome,outcomeOf,play_chain,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn,← List.cons_append,
     List.getLast?_concat,Option.join_some,reply,StateT.run,record_fst,sent,
     show (some d :: ms.map some).mapM id = some (d :: ms) from mapM_map_some (d :: ms)]
   simp [Action.test,Action.respond,PrivateInput.respond,ne]
