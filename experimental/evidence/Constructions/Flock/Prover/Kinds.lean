@@ -1,4 +1,5 @@
 import evidence.Constructions.Flock.Prover.Reduce
+import Proofs.Flock.Claims.Complete.Zk.Inner
 
 /-! The kinds of the prover's wires, one list for its phases, so that their
     graphs compose. -/
@@ -6,15 +7,7 @@ set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock
 open Verity.Local
-
-/-- What the prover keeps of one committed table. -/
-structure Committed where
-  rows : Array (Array F128)
-  salts : Array ByteArray
-  /-- from the leaves to the cap -/
-  layers : Array (Array ByteArray)
-  cap : Array ByteArray
-  deriving Inhabited
+export FlockComplete (Commit PadsZk InnerCommit)
 
 /-- The prover's messages of an opening so far, and the transcript after them. -/
 structure Sent where
@@ -24,23 +17,6 @@ structure Sent where
   consistencyNonces : Array UInt64 := #[]
   claimNonces : Array UInt64 := #[]
   transcript : Transcript
-
-/-- A repetition's pads: the hidden values with their padding, the masks
-    with theirs, and the salt of τ's commitment. -/
-structure Pads where
-  h : Array F128
-  mu : Array F128
-  padH : Array F128
-  padMu : Array F128
-  tauSalt : ByteArray
-
-/-- What the prover keeps of the pads' commitment. -/
-structure Padded where
-  ch : Array F128
-  cm : Array F128
-  salts : Array ByteArray
-  layers : Array (Array ByteArray)
-  root : ByteArray
 
 inductive Kind where
   | talk | table | element | elements | pair | message | messages
@@ -57,6 +33,8 @@ inductive Kind where
   | pads | padded | constraints | form | innerProof
   -- a repetition's
   | proof | maskedProof
+  -- the session's: the channel's state between repetitions, a table each, and a proof each
+  | channel | traces | commits | streams | proofsSent | maskedProofsSent | drawnPoints
   -- the ring switch's
   | unit | points | claims | claim | switches | switched
   deriving DecidableEq
@@ -64,7 +42,7 @@ inductive Kind where
 /-- The type of the values on a wire of each kind. -/
 @[reducible] def Kind.type (C : Type) : Kind → Type
   | .talk => Talk C
-  | .table => Table
+  | .table => Trace
   | .element => F128
   | .elements => Array F128
   | .pair => Array F128 × Array F128
@@ -84,7 +62,7 @@ inductive Kind where
   | .layers => Array (Array ByteArray)
   | .index => Nat
   | .indices => Array Nat
-  | .committed => Committed
+  | .committed => Commit
   | .openings => LevelProof
   | .live => Sent × C
   | .drawnCoins => (Array F128 × Sent) × C
@@ -95,13 +73,20 @@ inductive Kind where
   | .opening => LigeritoProof
   | .hidden => Zk.Level0Msgs
   | .laneRecord => Zk.L0Rec
-  | .pads => Pads
-  | .padded => Padded
+  | .pads => PadsZk
+  | .padded => InnerCommit
   | .constraints => Array (String × Zk.Lin)
   | .form => Zk.Lin
   | .innerProof => Zk.InnerProof
   | .proof => _root_.Flock.Proof
   | .maskedProof => Zk.ZkProof
+  | .channel => C
+  | .traces => Array Trace
+  | .commits => Array Commit
+  | .streams => Array (Array Round)
+  | .proofsSent => Array (Nat × Nat × _root_.Flock.Proof)
+  | .maskedProofsSent => Array (Nat × Nat × Zk.ZkProof)
+  | .drawnPoints => Array (Array F128) × C
   | .unit => Unit
   | .points => Array (List F128)
   | .claims => Array Claim

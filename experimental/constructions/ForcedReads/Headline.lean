@@ -2,7 +2,7 @@ import constructions.ForcedReads.Pass
 
 /-! The headline: an accepted run of the passes forces every pass's memory traffic, off a stated share
     of executions. The headline is ONE run of Core's graph over the declared passes against the
-    strategy the devices induce (`Join`): a short run has a short pass (`run_short`), and the passes
+    prover the devices induce (`Join`): a short run has a short pass (`run_short`), and the passes
     are counted one at a time (`Passes`), each by `pass` (`headline`) or, under the resealing rules,
     by `pass` on each class of memories `under_rules` gives (`Resealed`). -/
 set_option autoImplicit false
@@ -79,7 +79,7 @@ def runCollision : Finder ((Fin (N*n) → Fin Q) × List (Pass R Z D)) (Collisio
   (List.range w.2.length).findSome? fun p => (stagesOf dev reveal w.2)[p]?.bind
     (opensCollision w.1 H0 commit events (stagesOf dev reveal w.2) C O slots p)
 
-/-- **The run is short.** The run of Core's graph over the declared passes against the strategy the
+/-- **The run is short.** The run of Core's graph over the declared passes against the prover the
     devices induce is accepted, although in some pass
     the device loads fewer than K·d − space − b·F − (a·(R + #opens) + K·e + s) bits, d the distinct
     credited pairs the pass's reads name; or in some pass two reads share a seed, a read has the seed
@@ -176,37 +176,45 @@ theorem pass_bound (h : List (Pass R Z D)) (family : List (Fin (N*n) → Fin Q))
     have : R * (dev h).steps ≤ R * 2^a := Nat.mul_le_mul_left _ (by have := count; omega)
     exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))) _
 
-/-- **The run's count from the passes' counts.** If, for every history h of earlier passes, the
-    executions of the pass on which it is short (`shortPass`) are at most the given share, then the
-    executions on which the run is short (`runShort`) are at most P times it, with the seeds of
-    earlier passes counted, and κ more. A COUNT over executions; break returned, bounded by the success κ
-    of the finder `runCollision`; no other assumption: R reads a pass, at most n keys, under 2^a steps a
-    pass. -/
-theorem headline_of (family : List (Fin (N*n) → Fin Q)) (Y : Nat) {κ : Nat}
+/-- **From the runs with no break to every run.** COUNT; break returned, bounded by the success κ of the
+    finder `runCollision` (`Finder.charge`). -/
+theorem charge_short (family : List (Fin (N*n) → Fin Q)) {A X κ : Nat}
+    (unbroken : hits (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)) (fun w =>
+        runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2 = true ∧
+          ¬Finder.Finds (runCollision events dev H0 commit reveal C O slots) w) * X ≤ A)
+    (succeeds : hits (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M))
+      (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
+    (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP (fun w =>
+        runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2) * X ≤ A + κ * X := by
+  let short (w : (Fin (N*n) → Fin Q) × List (Pass R Z D)) : Bool :=
+    runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2
+  show List.countP short _ * X ≤ _
+  rw [← hits.count (event := fun w => short w = true) _ short fun _ => Iff.rfl]
+  refine Nat.le_trans (Nat.mul_le_mul_right X (Finder.charge (runCollision events dev H0 commit reveal C O slots) _
+    (fun w => short w = true) (Nat.le_refl _) succeeds)) ?_
+  rw [Nat.add_mul]
+  exact Nat.add_le_add_right unbroken _
+
+/-- **The run's count from the passes' counts, on the runs with no break.** COUNT, as in `headline_of`: the
+    executions on which the run is short and the finder `runCollision` returns nothing, with no κ. -/
+theorem headline_of_unbroken (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
     (one : ∀ h, (family.flatMap fun M => (passes R Z D coins).map (Prod.mk M)).countP (fun w =>
         shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h) K F a e s ((w.1,w.2.2.1),w.2.2.2)) *
         (D * 2^s * Z) ≤
       (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
           (R * 2^a + R * R) * (D * 2^s) * coins) * (family.length * D^R * Z^R))
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
-    (count : ∀ h, (dev h).steps+1 ≤ 2^a)
-    (succeeds : hits (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M))
-      (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
-    (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP (fun w =>
-        runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2) * (D * 2^s * Z) ≤
+    (count : ∀ h, (dev h).steps+1 ≤ 2^a) :
+    hits (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)) (fun w =>
+        runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2 = true ∧
+          ¬Finder.Finds (runCollision events dev H0 commit reveal C O slots) w) * (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
         (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) + κ * (D * 2^s * Z) := by
-  let short (w : (Fin (N*n) → Fin Q) × List (Pass R Z D)) : Bool :=
-    runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2
+          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) := by
   let clean (w : (Fin (N*n) → Fin Q) × List (Pass R Z D)) : Bool :=
-    short w && (runCollision events dev H0 commit reveal C O slots w).isNone
-  suffices few : (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP clean * (D * 2^s * Z) ≤ _ by
-    refine Nat.le_trans (Nat.mul_le_mul_right _ ?_)
-      (Nat.le_trans (Nat.le_of_eq (Nat.add_mul _ κ _)) (Nat.add_le_add_right few _))
-    rw [← hits.count (event := fun w => short w = true) _ short fun _ => Iff.rfl]
-    refine Finder.charge (runCollision events dev H0 commit reveal C O slots) _ _ (Nat.le_of_eq ?_) succeeds
-    exact hits.count _ clean fun w => by simp [clean,Finder.Finds]
+    runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2 &&
+      (runCollision events dev H0 commit reveal C O slots w).isNone
+  rw [hits.count _ clean fun w => by simp [clean,Finder.Finds]]
   rcases Nat.eq_zero_or_pos (D * 2^s * Z) with z0 | dpos
   · rw [z0]; exact Nat.zero_le _
   have zpos : 0 < Z := Nat.pos_of_ne_zero fun h => by simp [h] at dpos
@@ -309,6 +317,51 @@ theorem headline_of (family : List (Fin (N*n) → Fin Q)) (Y : Nat) {κ : Nat}
         Nat.mul_le_mul_left _ (Nat.add_le_add hA (Nat.mul_le_mul_left _ seeds))
     _ = _ := by rw [eW,← Nat.add_mul]; ac_rfl
 
+/-- **The run's count from the passes' counts.** If, for every history h of earlier passes, the
+    executions of the pass on which it is short (`shortPass`) are at most the given share, then the
+    executions on which the run is short (`runShort`) are at most P times it, with the seeds of
+    earlier passes counted, and κ more. A COUNT over executions; break returned, bounded by the success κ
+    of the finder `runCollision`; no other assumption: R reads a pass, at most n keys, under 2^a steps a
+    pass. -/
+theorem headline_of (family : List (Fin (N*n) → Fin Q)) (Y : Nat) {κ : Nat}
+    (one : ∀ h, (family.flatMap fun M => (passes R Z D coins).map (Prod.mk M)).countP (fun w =>
+        shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h) K F a e s ((w.1,w.2.2.1),w.2.2.2)) *
+        (D * 2^s * Z) ≤
+      (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
+          (R * 2^a + R * R) * (D * 2^s) * coins) * (family.length * D^R * Z^R))
+    (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
+    (count : ∀ h, (dev h).steps+1 ≤ 2^a)
+    (succeeds : hits (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M))
+      (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
+    (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP (fun w =>
+        runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2) * (D * 2^s * Z) ≤
+      events.length * ((Z^R * (D^R * coins))^(events.length-1) *
+        (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
+          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) + κ * (D * 2^s * Z) :=
+  charge_short events dev H0 commit reveal samples coins C O slots credit K F a e s family
+    (headline_of_unbroken events dev H0 commit reveal samples coins C O slots credit K F a e s family Y one reads room count)
+    succeeds
+
+/-- **The headline on the runs with no break.** COUNT, as in `headline`: the executions on which the run is
+    short and the finder `runCollision` returns nothing are at most the share, with no κ. -/
+theorem headline_unbroken (family : List (Fin (N*n) → Fin Q))
+    (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
+    (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
+      (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
+    (timed : ∀ h, (dev h).Timed)
+    (Y : Nat) (opened : ∀ h, (dev h).opens.length ≤ Y)
+    (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
+    (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
+    (word : 2^K ≤ Q) (count : ∀ h, (dev h).steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b) :
+    hits (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)) (fun w =>
+        runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2 = true ∧
+          ¬Finder.Finds (runCollision events dev H0 commit reveal C O slots) w) * (D * 2^s * Z) ≤
+      events.length * ((Z^R * (D^R * coins))^(events.length-1) *
+        (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
+          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) :=
+  headline_of_unbroken events dev H0 commit reveal samples coins C O slots credit K F a e s family Y (fun h =>
+    pass_bound events dev H0 samples coins slots credit K F a e s h family (whole h) (fixed h) (timed h) Y (opened h)
+      (work h) word (count h) digests pos) reads room count
 
 /-- **The headline: an accepted run forces every pass's traffic.** Declared: the events of each of the
     P passes (any writes, re-keys and reads: R reads a pass, at most n keys in the run) of N blocks,
@@ -325,7 +378,7 @@ theorem headline_of (family : List (Fin (N*n) → Fin Q)) (Y : Nat) {κ : Nat}
     seed and word; or its next word, in the order of the pass's events with the earlier writes and
     re-keys restated at their head (`upTo`): a write's data and salt (the writer's, `prior`, for a
     write of an earlier pass), a read's block and digest. Inside the pass it keeps all it gets.
-    The run is ONE run of Core's graph over the passes (`passGraph`) against ONE strategy, the one the
+    The run is ONE run of Core's graph over the passes (`passGraph`) against ONE prover, the one the
     devices induce (`inducedRun`), checked with the execution's scheme (`schemeRun`).
     A COUNT over executions: those on which the run is short (`runShort`: accepted
     although in some pass the device loads fewer than
@@ -365,9 +418,9 @@ theorem headline (family : List (Fin (N*n) → Fin Q))
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
         (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
           (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) + κ * (D * 2^s * Z) :=
-  headline_of events dev H0 commit reveal samples coins C O slots credit K F a e s family Y (fun h =>
-    pass_bound events dev H0 samples coins slots credit K F a e s h family (whole h) (fixed h) (timed h) Y (opened h)
-      (work h) word (count h) digests pos) reads room count succeeds
+  charge_short events dev H0 commit reveal samples coins C O slots credit K F a e s family
+    (headline_unbroken events dev H0 commit reveal samples coins C O slots credit K F a e s family whole fixed timed Y
+      opened reads room work word count digests pos) succeeds
 
 end
 

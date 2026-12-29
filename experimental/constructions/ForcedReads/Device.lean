@@ -6,7 +6,7 @@ import constructions.ForcedReads.Digests
     A device (any functions: what it holds, and each step from what it has) puts out, on one
     execution's memory and H, the blocks its reads name and its digests; the data and salts it commits
     to are its writer's, fixed before the pass, or the words it put out. `hashOf` is H as the verifier
-    checks a pass with it. `Join` runs the devices of the passes as one strategy on Core's graph. -/
+    checks a pass with it. `Join` runs the devices of the passes as one prover on Core's graph. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

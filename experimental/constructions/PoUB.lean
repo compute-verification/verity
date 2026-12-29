@@ -36,7 +36,7 @@ Still the prover's choice:
 * `store_or_break`. ONE execution, any store with a path for each unit: each sampled receipt's
   opening in the run's openings message is the store's datum. Break returned otherwise: the finder
   `storePair` of the run returns that opening beside the store's, a collision of the store's commitment
-  (`Common.Opened`). No COUNT here bounds how often.
+  (`Common.Opened`). Nothing bounds how often yet.
   `closing_coin`: the sampling coin is the attester's.
 * `headline`. COUNT over the attester's coins, any ONE prover, any window sizes up to the cap: the runs
   accepted while more than a/b of the session's receipts are wrong are at most num/den of the runs. A

@@ -90,7 +90,7 @@ theorem path_accepts {O : Type} (c d : Nat) (bottom : Array ByteArray) {p : Nat}
 end OnePath
 
 section Openings
-variable (cm : Committed) (w : Nat) (positions : Array Nat)
+variable (cm : Commit) (w : Nat) (positions : Array Nat)
 
 theorem openings_succ (n : Nat) :
     openings ms cm w (n + 1) positions = answer ms cm w positions n (openings ms cm w n positions) := by
@@ -274,9 +274,9 @@ theorem merkle_accepts (v : Verifier.Variant) (sized : Sized ms) {c d lanes n : 
 
 /-- A codeword's rows have the level's lanes. -/
 theorem codeword_wide (lv : Level) (g : Array F128) (q : Nat) (h : q < 2 ^ lv.d) :
-    (codeword lv g)[q]!.size = 2 ^ lv.lanes := by
-  rw [codeword,tabulated _ h]
-  simp [codeRow]
+    (encodeRows lv g)[q]!.size = 2 ^ lv.lanes := by
+  rw [encodeRows,tabulated _ h]
+  simp
 end Accepts
 
 end Verity.Flock.Argument.Prover

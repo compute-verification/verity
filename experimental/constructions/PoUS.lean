@@ -23,7 +23,7 @@ Still the prover's choice:
 ## (ii) What acceptance establishes
 
 Three statements, kept apart: the check passed; the bound holds with the codec idealized; the bound
-applies to this implementation and parameter choice.
+applies to this implementation at this point.
 
 * The check passed: `accepted`, `accepts_sound`. ONE execution, any prover. Break returned: at each probe the
   finder `collision` (`Common.HashCollision`) returns the memory's word and the reply, different and of one
@@ -42,7 +42,8 @@ applies to this implementation and parameter choice.
     deadline obtains at most g bits that vary with the memory: bits received, and decode tests at one
     bit each. This excludes running the encoder in that interval. Derived from no machine.
   - Break returned; bounded by the finder's success κ: the pairs on which `auditCollision`, `collision` at
-    each probe of the audit, returns one. The count itself takes no assumption (`audit`).
+    each probe of the audit, returns one. Nothing bounds κ yet for the deployed digest. `headline_unbroken`
+    is the count on the other pairs, with no κ; it takes no assumption on the digest (`audit`).
 
 Not established:
 * That the bound applies to this implementation, at any parameters. With the deployed codec a

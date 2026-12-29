@@ -17,7 +17,7 @@ def lay : Zk.PadLayout := OpenMaskedCheck.mk.lay
 def value (a b i : Nat) : F128 := ⟨(a * i + b).toUInt64,(i * i + a).toUInt64⟩
 
 /-- The two products the triple checks are in their slots. -/
-def pads : Pads where
+def pads : PadsZk where
   h :=
     let h := (Array.range lay.len).map (value 9 4)
     (h.set! lay.hab (h[lay.fa]! * h[lay.fb]!)).set! lay.tw (h[lay.tx]! * h[lay.ty]!)
@@ -26,7 +26,7 @@ def pads : Pads where
   padMu := (Array.range K_PAD).map (value 7 2)
   tauSalt := saltOf 5 6
 
-def padded : Padded := padsCommitted pads (saltOf 3)
+def padded : InnerCommit := padsCommitted pads (saltOf 3)
 
 /-- A form in the first two pads that is zero on them, moved by `off`. -/
 def cons (off : F128) : Array (String × Lin) :=
