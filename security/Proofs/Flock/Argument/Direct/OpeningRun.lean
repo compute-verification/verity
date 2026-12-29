@@ -101,6 +101,13 @@ theorem Paired.lift {y : TM α} {k : Kept} {st : LState} {v : α} {t : Transcrip
         rw [r₁ R hR]
         rfl⟩⟩⟩
 
+/-- A step, then a rest that reaches some state. -/
+theorem Paired.then {y : LM α} {g : α → LM β} {k k₁ k₂ : Kept} {st st₁ : LState} {a : α} {b : β}
+    (h₁ : Paired y p k st a k₁ st₁) (h₂ : ∃ st₂, Paired (g a) p k₁ st₁ b k₂ st₂) :
+    ∃ st₂, Paired (y >>= g) p k st b k₂ st₂ :=
+  let ⟨st₂, h⟩ := h₂
+  ⟨st₂, h₁.bind h⟩
+
 end Kept
 
 section Acts
@@ -854,5 +861,92 @@ theorem openFrom_paired (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _ro
     exact H
 
 end From
+
+section Start
+
+open Verity.Flock.Argument.Prover (begin_ put draw sendCap sendValue claimNonce sendMessage valueAt embedded batched
+  roundMessage)
+open Verity.Flock.Argument.Verifier (openingStart firstSample openingInit)
+
+variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
+
+local instance lawfulBEqByteArrayOpening : LawfulBEq ByteArray where
+  eq_of_beq h := ByteArray.ext (beq_iff_eq.1 h)
+  rfl {a} := by show (a.data == a.data) = true; exact beq_self_eq_true _
+
+/-- What ends the statement: masked Flock's level 0 opens its hiding. -/
+def opensOf : Option Zk.Level0 → TM Unit
+  | none => pure ()
+  | some _ => label Zk.LABEL_OPEN
+
+theorem opensOf_pending (hide : Option Zk.Level0) :
+    ∃ f : ByteArray → ByteArray, ∀ u : Transcript, opensOf hide u = .ok ((), { u with pending := f u.pending }) := by
+  cases hide with
+  | none => exact ⟨id, fun _ => rfl⟩
+  | some _ => exact ⟨fun q => q ++ header 2 0 Zk.LABEL_OPEN.toUTF8.size ++ padded Zk.LABEL_OPEN.toUTF8, fun _ => rfl⟩
+
+/-- The verifier's start, where the proof's cap is the commitment's and a hiding level 0's messages have its shape. -/
+theorem openingStart_eq (hide : Option Zk.Level0) (T : F128) (cap : Array ByteArray) (hcap : p.initialCap = cap)
+    (hshape : ∀ zl, hide = some zl → (zl.msgs.ybar.size == zl.tPad && decide (zl.rep < Zk.EXTRA_LANES / 2)) = true) :
+    openingStart hide T cap p = (do
+      label "flock-ligerito-basis-f256-split-v0"
+      absorbF T
+      absorbBytes (cap.foldl (· ++ ·) ByteArray.empty)
+      opensOf hide) := by
+  cases hide with
+  | none => simp [openingStart, Flock.check, hcap, opensOf]
+  | some zl => simp [openingStart, Flock.check, hcap, opensOf, hshape zl rfl]
+
+/-- **Level 0's start**: the statement and the cap, then its out-of-domain sample and first message, sent as the
+variant's cover sends them. -/
+theorem begin_paired (hide : Option Zk.Level0) (cover : Prover.Cover) (hco : cover.opens = opensOf hide)
+    (sch : _root_.Flock.Schedule) (T : F128) (cap : Array ByteArray) (g basis : Array F128) {s s' : Sent} {c c' : C}
+    {r : Front × F128 × F128} (K : Array (Array ByteArray) × Array LevelProof)
+    (h : Prover.go (begin_ ch sch cover T cap g basis) (s, c) = .ok ((r, s'), c')) :
+    ∃ sa : Sent, Mirrors (do
+        label "flock-ligerito-basis-f256-split-v0"
+        absorbF T
+        absorbBytes (cap.foldl (· ++ ·) ByteArray.empty)
+        opensOf hide) s.transcript () sa.transcript ∧ sa = { s with transcript := sa.transcript } ∧
+      ∃ st', Paired (firstSample p sch.n) p (sa, K) (openingInit T) () (s', K) st' := by
+  unfold begin_ at h
+  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  clear h
+  obtain ⟨t₁, rfl, m₁, rfl⟩ := put_mirror (x := label "flock-ligerito-basis-f256-split-v0")
+    (fun q => q ++ header 2 0 "flock-ligerito-basis-f256-split-v0".toUTF8.size ++
+      padded "flock-ligerito-basis-f256-split-v0".toUTF8) (fun _ => rfl) h₁
+  obtain ⟨⟨⟨u₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
+  obtain ⟨t₂, rfl, m₂, rfl⟩ := put_mirror (x := absorbF T) (fun q => F128.pushBytes (q ++ header 3 1 1) T)
+    (fun _ => rfl) h₂
+  obtain ⟨⟨⟨u₃, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
+  obtain ⟨t₃, rfl, m₃, rfl⟩ := put_mirror (x := absorbBytes (cap.foldl (· ++ ·) ByteArray.empty))
+    (fun q => q ++ header 5 0 (cap.foldl (· ++ ·) ByteArray.empty).size ++ padded (cap.foldl (· ++ ·) ByteArray.empty))
+    (fun _ => rfl) h₃
+  obtain ⟨⟨⟨u₄, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
+  obtain ⟨fo, hfo⟩ := opensOf_pending hide
+  obtain ⟨t₄, rfl, m₄, rfl⟩ := put_mirror (x := cover.opens) fo (by rw [hco]; exact hfo) h₄
+  rw [hco] at m₄
+  obtain ⟨⟨⟨z, s₅⟩, c₅⟩, h₅, k₅⟩ := go_bind_ok' k₄
+  obtain ⟨hz, -⟩ := draw_paired (p := p) ch 2 sch.n K (openingInit T) h₅
+  obtain ⟨⟨⟨u₆, s₆⟩, c₆⟩, h₆, k₆⟩ := go_bind_ok' k₅
+  obtain ⟨t₆, rfl, hy, rfl⟩ := value_mirror h₆
+  obtain ⟨⟨⟨u₇, s₇⟩, c₇⟩, h₇, k₇⟩ := go_bind_ok' k₆
+  obtain ⟨t₇, hs₇, hcl, rfl⟩ := claim_paired (p := p) K { openingInit T with ood := (openingInit T).ood + 1 } h₇
+  obtain ⟨⟨⟨b, s₈⟩, c₈⟩, h₈, k₈⟩ := go_bind_ok' k₇
+  have hb := drawOne_paired (p := p) ch K { openingInit T with ood := (openingInit T).ood + 1, cbn := 1 } h₈
+  obtain ⟨⟨⟨u₉, s₉⟩, c₉⟩, h₉, k₉⟩ := go_bind_ok' k₈
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₉
+  refine ⟨{ s with transcript := t₄ }, m₁.bind (m₂.bind (m₃.bind m₄)), rfl, ?_⟩
+  unfold firstSample
+  refine hz.then ?_
+  refine (ood_paired (cover.value (valueAt g z)) _ K _).then ?_
+  refine (Paired.lift hy).then ?_
+  refine (hcl.then ?_)
+  refine (hb.then ?_)
+  refine (Paired.modify _ _ _ fun _ h => h).then ?_
+  refine (message_paired (p := p) K _ h₉).1.then ?_
+  exact ⟨_, (Paired.modify _ _ _ fun _ h => h)⟩
+
+end Start
 
 end FlockArgument.Direct
