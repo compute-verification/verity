@@ -83,7 +83,7 @@ theorem view_append (rest : List (List Nat)) (events : List Event) (ms : List (L
   | case5 => simp at parsed
 
 /-- **The sample, on the verifier's check.** The events' messages ms are fixed before the sample coin
-    (`messages_fixed`, for any strategy). If more than e of their n reads have no opening under which the
+    (`messages_fixed`, for any prover). If more than e of their n reads have no opening under which the
     read's relation holds, the check passes, for some openings sent after the coin, on at most
     (n − (e+1))^t of the n^t sample coins. The reads the coin does not pick are bounded through this
     count and nothing else. A COUNT over the sample coin; no assumption. The coin is a number below
@@ -107,7 +107,7 @@ theorem sample_catches (S : Scheme) (t : Nat) (sample : S.sample = fun coin n =>
   rw [sample] at holds
   exact List.all_eq_true.mpr fun i mem => by simpa [bad] using holds i mem
 
-/-- **What an accepted run fixes.** In an accepted run of any strategy, the messages parse into a
+/-- **What an accepted run fixes.** In an accepted run of any prover, the messages parse into a
     view, and every read the sample coin picks carries the digest H(seed, Encode(key, B)) of data B
     that the block's commitment opens to. ONE execution; no assumption. -/
 theorem run_fixes_digests (S : Scheme) (events : List Event) (σ : Rounds.Execution.Strategy) (ω : Nat → Nat)
@@ -121,7 +121,7 @@ theorem run_fixes_digests (S : Scheme) (events : List Event) (σ : Rounds.Execut
 
 /-! A run of passes. -/
 
-/-- The messages of a strategy's run of passes, before the verdict. -/
+/-- The messages of a prover's run of passes, before the verdict. -/
 def passTranscript (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
   said (((passTurns passes).map fun prover => if prover then
       (fun n => (⟨"prover",.ask (.plan "prover"),fun plan xs => (honestPassesReply S plan (closed passes)
@@ -152,7 +152,7 @@ theorem acceptsPasses_holds (S : Scheme) : ∀ (passes : List (List Event)) (ms 
     · cases ok
 
 /-- **An accepted run of passes fixes every pass's sampled digests.** ONE execution of Core's graph
-    over the passes, any strategy; no assumption: in every pass, every read the pass's own coin opens
+    over the passes, any prover; no assumption: in every pass, every read the pass's own coin opens
     carries H(seed, Encode(key, B)) under the commitment and key the block had when the read was named,
     for data B the commitment opens to. -/
 theorem passes_fix_digests (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat)

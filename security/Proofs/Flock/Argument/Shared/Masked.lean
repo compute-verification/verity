@@ -3,10 +3,11 @@ import evidence.Constructions.Flock.Verifier.MaskedSumchecks
 import Proofs.Flock.Soundness.Discharge.Composed.Inner.ZerocheckReplay
 
 /-!
-# The masked replay's zerocheck rows, from the shared reduce stage
+# The masked replay's zerocheck rows, from the shared reduce phase
 
 `replay_zerocheck`: the statement of `ZerocheckMasked.replay_zerocheck`, proved by `masked_sumchecks` and
 `sumchecks_ok` at `behind lay`, where every tie emits its constraint, so no step of `Zk.replay` is walked here.
+Soundness on the programs reads it: `masked_sumchecks_accepts` gives the other direction.
 -/
 
 set_option autoImplicit false
@@ -39,7 +40,7 @@ theorem zerocheckAt_behind (lay : PadLayout) (m : ℕ) (p : Proof) (t : Transcri
   have e := fold_rounds lay p.zerocheck (pinned ++ rOuterAt t) (zAt t) _ (rhoAt t (m - 6)) (m - 6) hR _ le_rfl
   exact congrArg Prod.fst e
 
-/-- **`ZerocheckMasked.replay_zerocheck`, from the shared reduce stage.** -/
+/-- **`ZerocheckMasked.replay_zerocheck`, from the shared reduce phase.** -/
 theorem replay_zerocheck (st : Setup) (lay : PadLayout) (p : Proof) (root : ByteArray) {t t' : Transcript}
     {rp : Replayed} (hm : 14 ≤ st.m) (h : Zk.replay st lay p root t = .ok (rp, t')) :
     rp.cons[0]! = ("zerocheck c_eval", (computedC lay p.zerocheck (zAt t)).add (fcL lay p.zerocheck)) ∧

@@ -5,7 +5,8 @@ import evidence.Constructions.Flows.Talk
 /-! The honest prover's Ligerito opening as Core dataflows, round for round
     against the verifier's: a level is its lane rounds, then the next
     level's commitment, its two out-of-domain samples, this level's queries
-    and the batch of the sum they enforce. -/
+    and the batch of the sum they enforce. Level 0's start is a parameter:
+    plain Flock's is here, masked Flock's in `OpenMaskedGraph`. -/
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock
@@ -17,6 +18,8 @@ inductive OpenWire where
   | live | word | weight | coin | table | basis | b | value | message
   | held | next | caps | proofs | salts | salt | codeRows | positions | alpha | opened | rowWeight | more
   | yr | final | proof | cap | statement | unit
+  -- masked level 0's: its coins, the pair's, its hiding messages and its record
+  | laneCoins | rho | hidden | laneRecord
   deriving DecidableEq
 
 variable {C : Type} (ch : Channel C) (ms : MerkleScheme)
@@ -61,14 +64,19 @@ def frontLeaves : OpenWire → Option FrontWire
   | .live => some .live
   | _ => none
 
+/-- Fold at the round's coin, and send the next round polynomial, covered. -/
+def foldLaneFlow {O : Type} (cover : F256 × F256 → F256 × F256) (last : Bool) (rest : Flow (Kind.type C) OpenWire O) :
+    Flow (Kind.type C) OpenWire O :=
+  Flow.bind .word (.binary "fold word" .elements .words .words fun c w => pure (foldWord last c w)) #v[.coin,.word] <|
+  Flow.bind .weight (.binary "fold weight" .elements .words .words fun c w => pure (foldWeight last c w)) #v[.coin,.weight] <|
+  Flow.bind .message (.binary "round message" .words .words .wordMessage fun w v => pure (cover (roundPoly w v)))
+    #v[.word,.weight] <|
+  sendFlow "send" .wordMessage .message sendMessage rest
+
 /-- One lane round. -/
 def laneFlow (last : Bool) : Flow (Kind.type C) OpenWire FrontWire :=
   drawFlow ch "lane coin" 2 2 .coin <|
-  Flow.bind .word (.binary "fold word" .elements .words .words fun c w => pure (foldWord last c w)) #v[.coin,.word] <|
-  Flow.bind .weight (.binary "fold weight" .elements .words .words fun c w => pure (foldWeight last c w)) #v[.coin,.weight] <|
-  Flow.bind .message (.binary "round message" .words .words .wordMessage fun w v => pure (roundMessage w v))
-    #v[.word,.weight] <|
-  sendFlow "send" .wordMessage .message sendMessage <|
+  foldLaneFlow (fun m => m) last <|
   .ret frontCarry
 
 def lanesFlow (n : Nat) (last : Nat → Bool) : Flow (Kind.type C) OpenWire OpenWire :=
@@ -76,20 +84,20 @@ def lanesFlow (n : Nat) (last : Nat → Bool) : Flow (Kind.type C) OpenWire Open
 
 /-- Batch the claim of weight `more` on the table into the one kept. -/
 def joinFlow {O : Type} (rest : Flow (Kind.type C) OpenWire O) : Flow (Kind.type C) OpenWire O :=
-  Flow.bind .message (.binary "join message" .elements .words .wordMessage fun g m => pure (roundMessage (embedded g) m))
+  Flow.bind .message (.binary "join message" .elements .words .wordMessage fun g m => pure (roundPoly (embedF g) m))
     #v[.table,.more] <|
   sendFlow "send" .wordMessage .message sendMessage <|
   tellFlow "claim nonce" claimNonce <|
   drawFlow ch "claim coin" 1 1 .b <|
   Flow.bind .weight (.ternary "batch" .words .words .elements .words fun w e (b : Array F128) =>
-    pure (batched w e (b.getD 0 0))) #v[.weight,.more,.b] rest
+    pure (addScaled w e (b.getD 0 0))) #v[.weight,.more,.b] rest
 
 /-- One out-of-domain sample of the table, batched into the claim. -/
 def sampleFlow (dim : Nat) : Flow (Kind.type C) OpenWire FrontWire :=
   drawFlow ch "point" 2 dim .coin <|
-  Flow.bind .value (.binary "value" .elements .elements .element fun g z => pure (valueAt g z)) #v[.table,.coin] <|
+  Flow.bind .value (.binary "value" .elements .elements .element fun g z => pure (mleF g z)) #v[.table,.coin] <|
   sendFlow "send value" .element .value sendValue <|
-  Flow.bind .more (.unary "point weight" .elements .words fun z => pure (embedded (eqTable z))) #v[.coin] <|
+  Flow.bind .more (.unary "point weight" .elements .words fun z => pure (embedF (eqTable z))) #v[.coin] <|
   joinFlow ch <|
   .ret frontCarry
 
@@ -110,7 +118,7 @@ def askFlow (lv : Level) : Flow (Kind.type C) OpenWire OpenWire :=
   tellFlow "consistency nonce" consistencyNonce <|
   drawFlow ch "consistency coins" 2 (Nat.log2 (lv.q - 1) + 1) .alpha <|
   Flow.sub (openFlow ms (lv.d - lv.cap) (Verifier.queryCount lv)) openReads (onto .opened) <|
-  Flow.bind .rowWeight (.binary "row weight" .indices .elements .elements fun ps a => pure (rowWeight lv.cols ps a))
+  Flow.bind .rowWeight (.binary "row weight" .indices .elements .elements fun ps a => pure (consW lv.cols ps a))
     #v[.positions,.alpha] <|
   .ret id
 
@@ -126,7 +134,7 @@ def treeWires : TreeWire → OpenWire
 /-- Commit to level a's table, and send its cap. -/
 def commitFlow (lv : Level) (a : Nat) : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.bind .table (.unary "table" .words .elements fun w => pure (tableOf w)) #v[.word] <|
-  Flow.sub (codeFlow lv) codeWires (onto .codeRows) <|
+  Flow.sub (codeFlow lv (codeRow lv)) codeWires (onto .codeRows) <|
   Flow.bind .salt (.unary "level salts" .layers .files fun (ss : Array (Array ByteArray)) => pure ss[a]!) #v[.salts] <|
   Flow.sub (treeFlow ms lv.cap lv.d) treeWires (onto .next) <|
   sendFlow "send cap" .committed .next (fun cm => sendCap cm.cap) <|
@@ -135,9 +143,9 @@ def commitFlow (lv : Level) (a : Nat) : Flow (Kind.type C) OpenWire OpenWire :=
 /-- Batch the sum the queries enforce, on the next level's table, and keep the
     new level's commitment and the old level's openings. -/
 def keepFlow : Flow (Kind.type C) OpenWire OpenWire :=
-  Flow.bind .more (.unary "lifted weight" .elements .words fun v => pure (lifted (embedded v))) #v[.rowWeight] <|
+  Flow.bind .more (.unary "lifted weight" .elements .words fun v => pure (liftU (embedF v))) #v[.rowWeight] <|
   joinFlow ch <|
-  Flow.bind .caps (.binary "add cap" .layers .committed .layers fun (cs : Array (Array ByteArray)) (cm : Committed) =>
+  Flow.bind .caps (.binary "add cap" .layers .committed .layers fun (cs : Array (Array ByteArray)) (cm : Commit) =>
     pure (cs.push cm.cap)) #v[.caps,.next] <|
   Flow.bind .proofs (.binary "add proof" .proofs .openings .proofs fun (ps : Array LevelProof) (o : LevelProof) =>
     pure (ps.push o)) #v[.proofs,.opened] <|
@@ -197,59 +205,81 @@ def levelsFlow (sch : _root_.Flock.Schedule) (n : Nat) : Flow (Kind.type C) Open
 
 /-- The last level sends the folded word. -/
 def wordFlow : Flow (Kind.type C) OpenWire OpenWire :=
-  Flow.bind .yr (.unary "split word" .words .elements fun w => pure (halves w)) #v[.word] <|
+  Flow.bind .yr (.unary "split word" .words .elements fun w => pure (splitK w)) #v[.word] <|
   sendFlow "send word" .elements .yr (fun yr => put (yr.forM absorbF)) <|
   .ret id
 end Level
 
 section Whole
-/-- What the opening leaves: the proof, and what was sent. -/
-inductive Opened where
-  | proof | live
-  deriving DecidableEq
-
 /-- The statement, level 0's sample and the first round polynomial. -/
-def beginFlow (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire OpenWire :=
+def beginFlow (sch : _root_.Flock.Schedule) (cover : Cover) : Flow (Kind.type C) OpenWire OpenWire :=
   tellFlow "label" (put (label "flock-ligerito-basis-f256-split-v0")) <|
   sendFlow "statement" .element .statement (fun T => put (absorbF T)) <|
-  sendFlow "send cap" .committed .held (fun cm => sendCap cm.cap) <|
+  sendFlow "send cap" .committed .held (fun cm => do sendCap cm.cap; put cover.opens) <|
   drawFlow ch "point" 2 sch.n .coin <|
-  Flow.bind .value (.binary "value" .elements .elements .element fun g z => pure (valueAt g z)) #v[.table,.coin] <|
+  Flow.bind .value (.binary "value" .elements .elements .element fun g z => pure (cover.value (mleF g z))) #v[.table,.coin] <|
   sendFlow "send value" .element .value sendValue <|
   tellFlow "claim nonce" claimNonce <|
   drawFlow ch "claim coin" 1 1 .b <|
-  Flow.bind .word (.unary "word" .elements .words fun g => pure (embedded g)) #v[.table] <|
+  Flow.bind .word (.unary "word" .elements .words fun g => pure (embedF g)) #v[.table] <|
   Flow.bind .weight (.ternary "weight" .elements .elements .elements .words fun basis z (b : Array F128) =>
-    pure (batched (embedded basis) (embedded (eqTable z)) (b.getD 0 0))) #v[.basis,.coin,.b] <|
-  Flow.bind .message (.binary "round message" .words .words .wordMessage fun w v => pure (roundMessage w v))
+    pure (addScaled (embedF basis) (embedF (eqTable z)) (b.getD 0 0))) #v[.basis,.coin,.b] <|
+  Flow.bind .message (.binary "round message" .words .words .wordMessage fun w v => pure (cover.message 0 (roundPoly w v)))
     #v[.word,.weight] <|
   sendFlow "send" .wordMessage .message sendMessage <|
+  .ret id
+
+/-- Plain level 0's start: the sample and the lane rounds. -/
+def plainStart (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire OpenWire :=
+  (beginFlow ch sch {}).pipe <|
+  lanesFlow ch sch.k0 fun j => j + 1 == sch.k0
+
+/-- What the levels pass up starts empty. -/
+def holdFlow : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.bind .caps (.const "no caps" .layers (pure #[])) #v[] <|
   Flow.bind .proofs (.const "no proofs" .proofs (pure #[])) #v[] <|
-  Flow.bind .cap (.unary "level 0's cap" .committed .files fun (cm : Committed) => pure cm.cap) #v[.held] <|
+  Flow.bind .cap (.unary "level 0's cap" .committed .files fun (cm : Commit) => pure cm.cap) #v[.held] <|
   .ret id
 
 /-- The proof, from what every phase left. -/
-def proofFlow : Flow (Kind.type C) OpenWire Opened :=
+def proofFlow : Flow (Kind.type C) OpenWire OpenWire :=
   tellFlow "claim nonce" claimNonce <|
   drawFlow ch "claim coin" 1 1 .b <|
   Flow.bind .final (.binary "final proof" .elements .openings .final fun (yr : Array F128) (o : LevelProof) =>
     pure (⟨yr,o.rows,o.siblings,o.salts⟩ : FinalProof)) #v[.yr,.opened] <|
   Flow.bind .proof (.quinary "proof" .files .layers .proofs .final .live .opening
     fun cap caps ps fin (s : Sent × C) => pure (proofOf cap caps ps fin s.1)) #v[.cap,.caps,.proofs,.final,.live] <|
-  .ret fun | .proof => .proof | .live => .live
+  .ret id
 
-/-- **The prover's opening** of the table on `.table`, committed as `.held`,
-    from what it holds on `.live`. -/
-def openingFlow (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire Opened :=
-  (beginFlow ch sch).pipe <|
-  (lanesFlow ch sch.k0 fun j => j + 1 == sch.k0).pipe <|
+/-- **The opening from the front that level 0's start leaves**, for the
+    commitment on `.held`: it leaves the proof on `.proof`. -/
+def goOnFlow (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire OpenWire :=
+  holdFlow.pipe <|
   (riseFlow ch ms sch 0).pipe <|
   (levelsFlow ch ms sch (sch.levels.size - 2)).pipe <|
   (lanesFlow ch 4 fun _ => false).pipe <|
   wordFlow.pipe <|
   (askFlow ch ms (lvl sch (sch.levels.size - 1))).pipe <|
   proofFlow ch
+
+/-- **The prover's opening** from a start of level 0. -/
+def openingFlowFrom {O : Type} (sch : _root_.Flock.Schedule) (start : Flow (Kind.type C) OpenWire OpenWire) (out : O → OpenWire) :
+    Flow (Kind.type C) OpenWire O :=
+  start.pipe <| (goOnFlow ch ms sch).pipe <| .ret out
+
+/-- What the opening leaves: the proof, and what was sent. -/
+inductive Opened where
+  | proof | live
+  deriving DecidableEq
+
+def openedWire : Opened → OpenWire
+  | .proof => .proof
+  | .live => .live
+
+/-- **Plain Flock's opening** of the table on `.table`, committed as `.held`,
+    from what it holds on `.live`. -/
+def openingFlow (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire Opened :=
+  openingFlowFrom ch ms sch (plainStart ch sch) openedWire
 end Whole
 
 end Verity.Flock.Argument.Prover

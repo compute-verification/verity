@@ -1,4 +1,5 @@
 import constructions.PoUB.Run
+import constructions.Common.Break
 import security.Definitions.Causality
 
 /-! What acceptance establishes for any prover. ONE execution: every sampled receipt is opened, to the
@@ -70,38 +71,41 @@ theorem opened_openingOf (S : Scheme) (D : Params) (at_ : Nat → Option Receipt
       exact ⟨r,d',sp',pp',a,by simp [openingOf,e,o],c⟩
   | _ :: _, [], ok, _, _ | _ :: _, [_], ok, _, _ | _ :: _, [_,_], ok, _, _ => by simp [opened] at ok
 
-/-- Two openings of the store's root at one unit: a datum and its path each. -/
-structure StorePair where
-  unit : Nat
-  data : Nat
-  path : Nat
-  data' : Nat
-  path' : Nat
-  deriving DecidableEq, Repr
-
-/-- **A collision of the store's commitment**: the pair's two data differ and both open the store's
-    root at the pair's unit. -/
-def StorePair.Collides (S : Scheme) (D : Params) (b : StorePair) : Prop :=
-  b.data ≠ b.data' ∧ S.inStore D.storeRoot b.unit b.data b.path = true ∧
-    S.inStore D.storeRoot b.unit b.data' b.path' = true
-
-instance (S : Scheme) (D : Params) (b : StorePair) : Decidable (b.Collides S D) := by
-  unfold StorePair.Collides; infer_instance
-
-/-- The pair this run's u-th receipt of window t gives against a store: the data and path the run's
-    openings message holds, and the store's datum at the unit with its path. -/
+/-- **The finder of a run's store break**, against a store: the data the run's openings message gives its
+    u-th receipt of window t and the store's datum at that unit, where they differ and both open the
+    store's root there. -/
 def storePair (S : Scheme) (D : Params) (store storePath : Nat → Nat) (σ : Strategy) (ω : Nat → Nat)
-    (t u : Nat) : Option StorePair := do
+    (t u : Nat) : Option (Opened fun (_ : Unit) => S.inStore) := do
   let w := window D (words S D σ ω) t
   let r ← receiptAt S D t w u
   let (d,sp,_) ← openingOf (sampled S D t w) w.openings u
-  some ⟨r.unit,d,sp,store r.unit,storePath r.unit⟩
+  if h : d ≠ store r.unit ∧ S.inStore D.storeRoot r.unit d sp = true ∧
+      S.inStore D.storeRoot r.unit (store r.unit) (storePath r.unit) = true then
+    some ⟨((),D.storeRoot,r.unit),d,store r.unit,sp,storePath r.unit,h.1,h.2.1,h.2.2⟩
+  else none
+
+/-- The break the finder returns is of the store's root at the receipt's unit: the run's opening of the
+    receipt on the left, the store's on the right. -/
+theorem storePair_mem {S : Scheme} {D : Params} {store storePath : Nat → Nat} {σ : Strategy} {ω : Nat → Nat} {t u : Nat}
+    {b : Opened fun (_ : Unit) => S.inStore} (h : storePair S D store storePath σ ω t u = some b) :
+    ∃ r pp, receiptAt S D t (window D (words S D σ ω) t) u = some r ∧
+      openingOf (sampled S D t (window D (words S D σ ω) t)) (window D (words S D σ ω) t).openings u =
+        some (b.left,b.leftOpening,pp) ∧
+      b.commitment = ((),D.storeRoot,r.unit) ∧ b.right = store r.unit ∧ b.rightOpening = storePath r.unit := by
+  obtain ⟨r,a,h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨⟨d,sp,pp⟩,o,h⟩ := Option.bind_eq_some_iff.mp h
+  dsimp only at h
+  split at h
+  · cases h
+    exact ⟨r,pp,a,o,rfl,rfl,rfl⟩
+  · cases h
 
 /-- **The opened data is the store's, or this run's opening collides with the store's.** ONE
-    execution, any strategy, no assumption. For any store with a path `storePath g` for each unit g,
+    execution, any prover, no assumption. For any store with a path `storePath g` for each unit g,
     each receipt a closing coin samples is opened by the run's openings message to data d with paths
     sp and pp; either d is the store's datum at the unit, so the receipt of the store's sketch is on
-    the pass's root by pp, or `storePair` of this run is a collision of the store's commitment. -/
+    the pass's root by pp, or the finder `storePair` of this run returns a collision of the store's
+    commitment. -/
 theorem store_or_break (S : Scheme) (D : Params) (store storePath : Nat → Nat)
     (stored : ∀ g, S.inStore D.storeRoot g (store g) (storePath g) = true) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S D σ ω = some [true]) {t : Nat} (lt : t < D.windows) {u : Nat}
@@ -109,55 +113,52 @@ theorem store_or_break (S : Scheme) (D : Params) (store storePath : Nat → Nat)
     ∃ r d sp pp, receiptAt S D t (window D (words S D σ ω) t) u = some r ∧
       openingOf (sampled S D t (window D (words S D σ ω) t)) (window D (words S D σ ω) t).openings u =
         some (d,sp,pp) ∧
-      storePair S D store storePath σ ω t u = some ⟨r.unit,d,sp,store r.unit,storePath r.unit⟩ ∧
       (S.inPass r.seed r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed (store r.unit))) pp = true ∨
-        StorePair.Collides S D ⟨r.unit,d,sp,store r.unit,storePath r.unit⟩) := by
+        (storePair S D store storePath σ ω t u).isSome = true) := by
   have w := (accepts_window (accepted S D σ ω ok).2 lt)
   simp only [windowOk,Bool.and_eq_true] at w
   obtain ⟨r,d,sp,pp,a,o,c⟩ := opened_openingOf S D _ _ _ w.2 u mem
-  refine ⟨r,d,sp,pp,a,o,by simp only [storePair,a,sampled,o]; rfl,?_⟩
+  refine ⟨r,d,sp,pp,a,o,?_⟩
   simp only [Receipt.checks,Bool.and_eq_true] at c
   by_cases same : d = store r.unit
   · exact .inl (same ▸ c.2)
-  · exact .inr ⟨same,c.1,stored r.unit⟩
+  · refine .inr ?_
+    simp only [storePair,a,sampled,o,Option.bind_eq_bind,Option.bind_some]
+    rw [dite_eq_left ⟨same,c.1,stored r.unit⟩]
+    rfl
 
-/-- Two openings of one pass's root at one position under one seed: a receipt value and its path each. -/
-structure PassPair where
-  seed : Nat
-  root : Nat
-  position : Nat
-  value : Nat
-  path : Nat
-  value' : Nat
-  path' : Nat
-  deriving DecidableEq, Repr
+/-- **The finder of a pass's break**, from two openings of one receipt: the receipt values of their data,
+    where they differ and both open the pass's root at the receipt's position under its seed. -/
+def passPair (S : Scheme) (r : Receipt) (d pp d' pp' : Nat) : Option (Opened S.inPass) :=
+  if h : S.receipt r.seed r.unit (S.sketch r.seed d) ≠ S.receipt r.seed r.unit (S.sketch r.seed d') ∧
+      S.inPass r.seed r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed d)) pp = true ∧
+      S.inPass r.seed r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed d')) pp' = true then
+    some ⟨(r.seed,r.root,r.position),_,_,pp,pp',h.1,h.2.1,h.2.2⟩
+  else none
 
-/-- **A collision of a pass's commitment**: the pair's two receipt values differ and both open its
-    root at its position under its seed. -/
-def PassPair.Collides (S : Scheme) (b : PassPair) : Prop :=
-  b.value ≠ b.value' ∧ S.inPass b.seed b.root b.position b.value b.path = true ∧
-    S.inPass b.seed b.root b.position b.value' b.path' = true
-
-instance (S : Scheme) (b : PassPair) : Decidable (b.Collides S) := by
-  unfold PassPair.Collides; infer_instance
-
-/-- The pair two openings of one receipt give: the receipt value of each one's data, with its path. -/
-def passPair (S : Scheme) (r : Receipt) (d pp d' pp' : Nat) : PassPair :=
-  ⟨r.seed,r.root,r.position,S.receipt r.seed r.unit (S.sketch r.seed d),pp,
-    S.receipt r.seed r.unit (S.sketch r.seed d'),pp'⟩
+/-- The break the finder returns is of the receipt's root and position, at the two openings' values. -/
+theorem passPair_mem {S : Scheme} {r : Receipt} {d pp d' pp' : Nat} {b : Opened S.inPass}
+    (h : passPair S r d pp d' pp' = some b) : b.commitment = (r.seed,r.root,r.position) ∧
+      b.left = S.receipt r.seed r.unit (S.sketch r.seed d) ∧ b.leftOpening = pp ∧
+      b.right = S.receipt r.seed r.unit (S.sketch r.seed d') ∧ b.rightOpening = pp' := by
+  unfold passPair at h
+  split at h
+  · cases h
+    exact ⟨rfl,rfl,rfl,rfl,rfl⟩
+  · cases h
 
 /-- **One receipt value at a position, or the two openings collide.** Two openings of one receipt
-    that both check give the same receipt value, or `passPair` of the two is a collision of the
-    pass's commitment. The two openings are the caller's: `continuations_or_break` (`Breaks.lean`)
-    takes them from two continuations of one strategy's run. -/
+    that both check give the same receipt value, or the finder `passPair` of the two returns a collision
+    of the pass's commitment. The two openings are the caller's: `continuations_or_break` (`Breaks.lean`)
+    takes them from two continuations of one prover's run. -/
 theorem pass_or_break (S : Scheme) (D : Params) {r : Receipt} {d sp pp d' sp' pp' : Nat}
     (a : r.checks S D d sp pp = true) (b : r.checks S D d' sp' pp' = true) :
     S.receipt r.seed r.unit (S.sketch r.seed d) = S.receipt r.seed r.unit (S.sketch r.seed d') ∨
-      (passPair S r d pp d' pp').Collides S := by
+      (passPair S r d pp d' pp').isSome = true := by
   simp only [Receipt.checks,Bool.and_eq_true] at a b
   by_cases same : S.receipt r.seed r.unit (S.sketch r.seed d) = S.receipt r.seed r.unit (S.sketch r.seed d')
   · exact .inl same
-  · exact .inr ⟨same,a.2,b.2⟩
+  · exact .inr (by rw [passPair,dite_eq_left ⟨same,a.2,b.2⟩]; rfl)
 
 /-! Fixed before. A message is a function of the attester's coins before it. -/
 
@@ -210,11 +211,6 @@ theorem length_logAt (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat
     (logAt S D σ ω m).length = min m (4 * D.windows + 2) := by
   simp [logAt,moves,length_turns,kinds]
 
-theorem length_said_logAt (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :
-    (said (logAt S D σ ω m)).length = min m (4 * D.windows + 2) := by
-  rw [logAt,length_said_turns]
-  simp [moves,kinds]
-
 /-- What the verifier reads of a coin: its low bits, as many as the coin's width. -/
 def read (S : Scheme) (c : Nat) : Nat := unword (word S.coinWidth c)
 
@@ -234,27 +230,20 @@ theorem closing_coin (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat
     · split
       · omega
       · rfl
-  have step : logAt S D σ ω (4 * t + 4) =
-      turn σ "prover" (coins ω) [] (logAt S D σ ω (4 * t + 3)) (Kind.action S "prover" "attester" .coin) := by
-    unfold logAt moves
-    rw [List.take_add_one,kind]
-    simp
-  have len := length_logAt S D σ ω (4 * t + 3)
-  have slen := length_said_logAt S D σ ω (4 * t + 3)
-  rw [Nat.min_eq_left (by omega)] at len slen
-  have args : (some [] :: said (logAt S D σ ω (4 * t + 3))).mapM id = some ([] :: ms.take (4 * t + 3)) := by
-    rw [← transcript_take,eq_map_some all,← List.map_take]
-    exact mapM_map_some ([] :: ms.take (4 * t + 3))
-  have msg : (transcript S D σ ω)[4 * t + 3]? = some (some (word S.coinWidth (ω (2 * t + 2)))) := by
-    rw [← List.getElem?_take_of_lt (Nat.lt_succ_self _),transcript_take,step,said_turn,
-      List.getElem?_append_right (by omega),slen,Nat.sub_self]
-    have wd : widthAt S (4 * t + 3) = S.coinWidth := by unfold widthAt; split <;> first | rfl | omega
-    have no : coinNo (4 * t + 3) = 2 * t + 2 := by unfold coinNo; omega
-    simp [reply,StateT.run,record_fst,args,len,Kind.action,Action.respond,PrivateInput.respond,coins,wd,no,word]
-    change Option.bind (some _) _ = _
-    simp
-  rw [closingIx,words_getD,msg]
   have wd : widthAt S (4 * t + 3) = S.coinWidth := by unfold widthAt; split <;> first | rfl | omega
+  have no : coinNo (4 * t + 3) = 2 * t + 2 := by unfold coinNo; omega
+  have sent := eq_map_some all
+  have msg : (transcript S D σ ω)[4 * t + 3]? = some (some (word S.coinWidth (ω (2 * t + 2)))) := by
+    rw [sent,List.getElem?_map]
+    unfold transcript logAt at sent
+    rw [List.take_length] at sent
+    obtain ⟨g,-,at_⟩ := message_at sent (4 * t + 3) (Kind.action S "prover" "attester" .coin)
+      (by rw [moves,List.getElem?_map,kind]; rfl)
+    rw [at_]
+    simp [Kind.action,Action.respond,PrivateInput.respond,coins,wd,no]
+    change Option.bind (some _) _ = _
+    simp [length_word]
+  rw [closingIx,words_getD,msg]
   rw [wd]
   exact head_dec_word _ _
 

@@ -36,13 +36,13 @@ end Verity.SPOT
 namespace Verity.Flock.Argument
 
 /-- The byte string of a message of whole bytes. -/
-theorem toBytes_ofFn {n : Nat} (c : Bits (8*n)) : toBytes (List.ofFn c) = some (bytesOfBits c) := by
+theorem toBytes_ofFn {n : Nat} (c : Bits n) (whole : n % 8 = 0) : toBytes (List.ofFn c) = some (bytesOfBits c) := by
   have same : ∀ {m k : Nat} (e : m = k) (f : Bits m) (g : Bits k),
       (∀ i (a : i < m) (b : i < k), f ⟨i,a⟩ = g ⟨i,b⟩) → bytesOfBits f = bytesOfBits g := by
     intro m k e f g h
     subst e
     exact congrArg _ (funext fun i => h i.val i.isLt i.isLt)
-  simp only [toBytes, List.size_toArray, List.length_ofFn, Nat.mul_mod_right, ↓reduceIte, Option.some.injEq]
+  simp only [toBytes, List.size_toArray, List.length_ofFn, whole, ↓reduceIte, Option.some.injEq]
   exact same (by simp) _ _ fun i a b => by simp
 
 namespace Challenge

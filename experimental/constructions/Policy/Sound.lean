@@ -45,10 +45,8 @@ theorem accepted (σ : Strategy) {read : Message → Option (Declared Op)} {prov
     (hv : v ≠ prover) {input : Nat → Provider I Id} {d : Message}
     (yes : outcome σ prover input d (graph read l v) = some [true]) :
     ∃ c, read d = some c ∧ accepts l c = true := by
-  have hvb : (v == prover) = false := beq_eq_false_iff_ne.mpr hv
-  have ran : outcome σ prover input d (graph read l v) = some [policy read l d] := by
-    simp [outcome, Strategy.play, graph, policyCheck, interactFlow, Dataflow.foldM, Strategy.record, Action.test,
-      Action.respond, PrivateInput.respond, hvb, StateT.run, bind, StateT.bind, pure, StateT.pure]
+  have ran : outcome σ prover input d (graph read l v) = some [policy read l d] :=
+    (outcome_eq ..).trans (test_verdict hv _ _ fun _ => d)
   rw [ran] at yes
   have pass : policy read l d = true := by simpa using yes
   exact (Option.any_eq_true ..).mp pass |>.imp fun _ h => h

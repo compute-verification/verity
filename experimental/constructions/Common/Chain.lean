@@ -47,9 +47,18 @@ def Turn.args (d : Message) (h : Log) (t : Turn I) : Option (List Message) :=
 
 variable (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (d : Message)
 
-/-- The verdict of a run on the graph's input d: what the graph returns when party p replies by σ and
+/-- No party has a private input. -/
+def NoInput : Inputs := fun _ _ => Empty
+
+/-- The verdict of a run on the graph's inputs xs: what the graph returns when party p replies by σ and
     every other party follows the graph. -/
+def outcomeOf {n : Nat} (xs : Fin n → Message) (g : Graph I n) : Option Message :=
+  ((σ.play p input g fun i => some (xs i)).run []).1 ()
+
+/-- The verdict of a run on a graph's one input d. -/
 def outcome (g : Graph I 1) : Option Message := ((σ.play p input g fun _ => some d).run []).1 ()
+
+theorem outcome_eq (g : Graph I 1) : outcome σ p input d g = outcomeOf σ p input (fun _ => d) g := rfl
 
 /-- The reply of a line's turn after the log h, and the log with it. -/
 def lineReply (h : Log) (t : Turn I) : Option Message :=
@@ -86,16 +95,6 @@ theorem said_lineTurn (h : Log) (t : Turn I) :
 theorem length_lineTurn (h : Log) (t : Turn I) : (lineTurn σ p input d h t).length = h.length + 1 :=
   List.length_append
 
-private def snoc {k : Nat} (x : Fin (k+1) → Option Message) (y : Option Message) : Fin (k+2) → Option Message :=
-  fun j => if h : j.val < k+1 then x ⟨j.val,h⟩ else y
-
-private theorem ofFn_snoc {k : Nat} (x : Fin (k+1) → Option Message) (y : Option Message) :
-    List.ofFn (snoc x y) = List.ofFn x ++ [y] := by
-  rw [List.ofFn_succ_last]
-  congr 1
-  · congr 1; funext i; simp [snoc]
-  · simp [snoc]
-
 private theorem play_line_from (ts : List (Turn I)) : ∀ (k : Nat) (h : Log) (x : Fin (k+1) → Option Message),
     k = h.length → List.ofFn x = some d :: said h →
     ((σ.play p input (line k ts) x).run h).2 = ts.foldl (lineTurn σ p input d) h ∧
@@ -123,10 +122,8 @@ private theorem play_line_from (ts : List (Turn I)) : ∀ (k : Nat) (h : Log) (x
         (σ.play p input (line (h.length + 1) ts) (snoc x (lineReply σ p input d h t))).run (lineTurn σ p input d h t) := by
       simp only [Strategy.play,interactFlow,line,Dataflow.step,Dataflow.foldM,Dataflow.foldM_rewire]
       have env : ∀ y : Option Message, ((Sum.elim x fun _ => y) ∘ fun j : Fin (h.length + 1 + 1) =>
-          if c : j.val < h.length + 1 then Sum.inl ⟨j.val,c⟩ else Sum.inr ()) = snoc x y := by
-        intro y; funext j
-        simp only [snoc,Function.comp]
-        split <;> rfl
+          if c : j.val < h.length + 1 then Sum.inl ⟨j.val,c⟩ else Sum.inr ()) = snoc x y :=
+        elim_snoc x id
       simp only [given,StateT.run_bind,env]
       rfl
     rw [run]
@@ -220,6 +217,27 @@ theorem said_at (as : List (∀ n, Action I n)) {t : Nat} (lt : t < as.length) :
 
 variable {σ p input d}
 
+/-- Each message of a chain's run is its turn's: the prover's reply to all it was delivered, or the
+    action's on the messages before. ONE execution, any prover, any inputs. -/
+theorem message_at {as : List (∀ n, Action I n)}
+    {ms : List Message} (all : said (as.foldl (turn σ p input d) []) = ms.map some) (t : Nat) (a : ∀ n, Action I n)
+    (at_ : as[t]? = some a) : ∃ g : Log, g.length = t ∧
+      ms[t]? = if (a (t+1)).party == p then σ (delivered p g ++ [d :: ms.take t])
+        else (a (t+1)).respond (input (nextTurn g (a (t+1)).party)) (d :: ms.take t) := by
+  obtain ⟨lt,rfl⟩ := List.getElem?_eq_some_iff.mp at_
+  have get := said_at σ p input d as lt
+  have before := said_take σ p input d as t
+  have len := length_turns σ p input d (as.take t) []
+  rw [List.length_nil,Nat.zero_add,List.length_take,Nat.min_eq_left (Nat.le_of_lt lt)] at len
+  generalize (as.take t).foldl (turn σ p input d) [] = g at get before len
+  have args : (some d :: said g).mapM id = some (d :: ms.take t) := by
+    rw [← before,all,← List.map_take]; exact mapM_map_some (d :: ms.take t)
+  rw [all,List.getElem?_map,reply,StateT.run,record_fst,args,len] at get
+  refine ⟨g,len,?_⟩
+  cases m : ms[t]? with
+  | none => rw [m] at get; cases get
+  | some x => rw [m] at get; exact Option.some.inj get
+
 /-- **An accepted run's messages pass the closing test.** ONE execution, any prover, any private
     inputs: a chain closed by the verifier's test, whose run returns accept. -/
 theorem chain_accepted {v : Party} (other : v ≠ p) (as : List (∀ n, Action I n)) (check : List Message → Bool)
@@ -249,6 +267,18 @@ theorem chain_verdict {v : Party} (other : v ≠ p) (as : List (∀ n, Action I 
     show (some d :: ms.map some).mapM id = some (d :: ms) from mapM_map_some (d :: ms)]
   simp [Action.test,Action.respond,PrivateInput.respond,ne]
   rfl
+
+/-- **The verifier's one test decides a run**: a graph whose one turn is a test of its inputs, whatever
+    their number, returns the test on them. ONE execution, any prover, any private inputs. -/
+theorem test_verdict {m n : Nat} {v : Party} (other : v ≠ p) (check : List Message → Bool)
+    (wires : Fin n → Fin m) (xs : Fin m → Message) :
+    outcomeOf σ p input xs (.apply (.test v check) wires (.ret Sum.inr)) =
+      some [check (List.ofFn (xs ∘ wires))] := by
+  have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
+  have given : (List.ofFn ((fun i => some (xs i)) ∘ wires)).mapM id = some (List.ofFn (xs ∘ wires)) := by
+    rw [← mapM_map_some,List.map_ofFn]; rfl
+  simp [outcomeOf,Strategy.play,interactFlow,Dataflow.foldM,Strategy.record,Action.test,Action.respond,
+    PrivateInput.respond,ne,given,StateT.run,bind,StateT.bind,pure,StateT.pure]
 
 private theorem turns_fixed_from {u w : Nat → Provider I Id} (as : List (∀ n, Action I n)) : ∀ h : Log,
     (∀ (pre : List (∀ n, Action I n)) (a : ∀ n, Action I n), pre ++ [a] <+: as →

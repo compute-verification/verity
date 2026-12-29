@@ -46,10 +46,8 @@ theorem shvzk_of_masked_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Set
       ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))
         (_root_.Flock.norm s.sample), y.x.st = t ∧
         ∀ {δ : ℝ≥0∞}, Claims.Hm96Hiding ZkView.My ZkView.saltHash δ → ∀ w0 : Witness (tabZk y.table t).S.m,
-        Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
-          (fun _ w x => honestReplyZkR sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
-          (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
-          (· = simZk (readingZk s t y.table) w0) (StatClose (2 * (nPreZk t : ℝ≥0∞) * δ)) := by
+        ShvzkWithin t windowZk (honestReplyZkR sha512 s t) (viewZk s) (simZk (readingZk s t y.table) w0)
+          (2 * (nPreZk t : ℝ≥0∞) * δ) := by
   obtain ⟨t, hs, y, hy, hK⟩ := shvzk_masked_fitted_at h hT hc
   obtain ⟨-, -, -, -, hM, -⟩ := maskedTable_of_setup (n := 0) hT hc hs
   exact ⟨t, hs, y, hy, fun hδ w0 => hK (lawZk_of_parts h hT hc hs y hy hM partsZ) hδ w0⟩
@@ -62,13 +60,9 @@ theorem shvzk_of_masked_fitted_key (hKey : FlockSoundness.Assumptions.Zk.HashDer
       ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))
         (_root_.Flock.norm s.sample), y.x.st = t ∧
         ∀ w0 : Witness (tabZk y.table t).S.m,
-        Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
-          (fun _ w x => honestReplyZkR sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
-          (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
-          (· = simZk (readingZk s t y.table) w0) (StatClose ((2 : ℝ≥0∞) ^ (-128 : ℤ))) := by
+        ShvzkWithin t windowZk (honestReplyZkR sha512 s t) (viewZk s) (simZk (readingZk s t y.table) w0)
+          ((2 : ℝ≥0∞) ^ (-128 : ℤ)) := by
   obtain ⟨t, hs, y, hy, hK⟩ := shvzk_of_masked_fitted h hT hc
-  refine ⟨t, hs, y, hy, fun w0 u => ?_⟩
-  obtain ⟨S, hS, hcl⟩ := hK hKey w0 u
-  exact ⟨S, hS, fun c w hw => (hcl c w hw).mono (εKey_le (nPreZk_le_of_fitted h hT hc hs))⟩
+  exact ⟨t, hs, y, hy, fun w0 => (hK hKey w0).mono (two_nPreZk_mul_le (nPreZk_le_of_fitted h hT hc hs) le_rfl)⟩
 
 end FlockArgument.Masked

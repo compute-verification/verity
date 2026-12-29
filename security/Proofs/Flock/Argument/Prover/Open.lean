@@ -1,4 +1,4 @@
-import Proofs.Flock.Claims.Complete.Prover.Ligerito
+import Proofs.Flock.Claims.Complete.Zk.Ligerito
 import evidence.Constructions.Flock.Prover.OpenSteps
 import evidence.Constructions.Flock.Prover.CommitAccepts
 
@@ -9,20 +9,12 @@ set_option linter.unusedSimpArgs false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock
 
-/-- The model's record of a commitment. -/
-def Committed.model (cm : Committed) : FlockComplete.Commit := ⟨cm.rows,cm.salts,cm.layers,cm.cap⟩
-
-theorem novel_eq (sv : Array F128) (q cols : Nat) : novel sv q cols = FlockComplete.xhats sv q cols := rfl
-
-/-- **The codeword** is the model's. -/
-theorem codeword_eq (lv : Level) (g : Array F128) : codeword lv g = FlockComplete.encodeRows lv g := rfl
-
 variable (ms : MerkleScheme)
 
 /-- **The openings** of a query list are the model's. -/
-theorem openings_eq (cm : Committed) (lv : Level) (pos : Array Nat) :
-    openings ms cm (lv.d - lv.cap) pos.size pos = FlockComplete.openP ms cm.model lv pos := by
-  unfold FlockComplete.openP Committed.model
+theorem openings_eq (cm : Commit) (lv : Level) (pos : Array Nat) :
+    openings ms cm (lv.d - lv.cap) pos.size pos = FlockComplete.openP ms cm lv pos := by
+  unfold FlockComplete.openP
   have each : ∀ (l : List Nat) (o : LevelProof) (k : Nat), (∀ j < l.length, pos[k + j]! = l[j]!) →
       (List.range' k l.length).foldl (fun o j => answer ms cm (lv.d - lv.cap) pos j o) o =
         ⟨o.rows ++ (l.map fun p => cm.rows[p]!).toArray,
@@ -64,27 +56,31 @@ theorem layers_model (d : Nat) (bottom : Array ByteArray) (size : bottom.size = 
     simp only [List.foldl_cons,List.foldl_nil,half]
     simp [layersTo,layerAt,above,Array.range_succ (n := w + 1)]
 
-theorem mapM_ok {α β : Type} (xs : Array α) (f : α → β) :
-    xs.mapM (m := Except String) (fun x => .ok (f x)) = .ok (xs.map f) := by
-  have := Array.mapM_pure (m := Except String) (f := f) (xs := xs)
-  exact this
-
-/-- **The commitment** is the model's, for a hash oracle that is the scheme's
-    own leaf and node. -/
-theorem commitP_eq (hs : Hashes V) (lv : Level) (g : Array F128) (salt : Nat → ByteArray)
-    (leaf : ∀ r s, (ms.opsWith hs).leaf r s = .ok (ms.leaf r s)) (node : ∀ l r, (ms.opsWith hs).node l r = .ok (ms.node l r)) :
-    FlockComplete.commitP hs ms lv g salt = .ok (committed ms lv.cap lv.d (codeword lv g)
-      ((Array.range (2 ^ lv.d)).map fun q => FlockComplete.fitBytes ms.saltBytes (salt q))).model := by
-  unfold FlockComplete.commitP
-  simp only [leaf,node,mapM_ok,Verity.Local.ok_bind]
-  rw [Verity.Local.forIn_steps (m := Except String) (lv.d - lv.cap) _
+/-- **The commitment** to any rows is the model's, for hashes that are the
+    scheme's own leaf and node. -/
+theorem commitRowsP_eq {M : Type → Type} [Monad M] [LawfulMonad M] [MonadExceptOf String M] [MonadLiftT V M] (hs : Hashes M)
+    (lv : Level) (rows : Array (Array F128)) (salt : Nat → ByteArray)
+    (leaf : ∀ r s, (ms.opsWith hs).leaf r s = pure (ms.leaf r s)) (node : ∀ l r, (ms.opsWith hs).node l r = pure (ms.node l r)) :
+    FlockComplete.commitRowsP hs ms lv rows salt = pure (committed ms lv.cap lv.d rows
+      ((Array.range (2 ^ lv.d)).map fun q => FlockComplete.fitBytes ms.saltBytes (salt q))) := by
+  unfold FlockComplete.commitRowsP
+  simp only [leaf,node,Array.mapM_pure,pure_bind]
+  rw [Verity.Local.forIn_steps (m := M) (lv.d - lv.cap) _
       (fun _ (s : Array (Array ByteArray) × Array ByteArray) => pure (ForInStep.yield
         (s.1.push ((Array.range (s.2.size / 2)).map fun i => ms.node s.2[2 * i]! s.2[2 * i + 1]!),
         (Array.range (s.2.size / 2)).map fun i => ms.node s.2[2 * i]! s.2[2 * i + 1]!)))
       (fun _ (s : Array (Array ByteArray) × Array ByteArray) =>
         pure (s.1.push ((Array.range (s.2.size / 2)).map fun i => ms.node s.2[2 * i]! s.2[2 * i + 1]!),
-        (Array.range (s.2.size / 2)).map fun i => ms.node s.2[2 * i]! s.2[2 * i + 1]!)) (fun _ _ => rfl),
-    Verity.Local.steps_pure,layers_model ms lv.d _ (by simp) _ (Nat.sub_le _ _)]
+        (Array.range (s.2.size / 2)).map fun i => ms.node s.2[2 * i]! s.2[2 * i + 1]!)) (fun _ _ => (map_pure _ _).symm),
+    Verity.Local.steps_pure,layers_model ms lv.d _ (by simp) _ (Nat.sub_le _ _),pure_bind]
   rfl
+
+/-- **A level's commitment** is the model's. -/
+theorem commitP_eq {M : Type → Type} [Monad M] [LawfulMonad M] [MonadExceptOf String M] [MonadLiftT V M] (hs : Hashes M)
+    (lv : Level) (g : Array F128) (salt : Nat → ByteArray)
+    (leaf : ∀ r s, (ms.opsWith hs).leaf r s = pure (ms.leaf r s)) (node : ∀ l r, (ms.opsWith hs).node l r = pure (ms.node l r)) :
+    FlockComplete.commitP hs ms lv g salt = pure (committed ms lv.cap lv.d (encodeRows lv g)
+      ((Array.range (2 ^ lv.d)).map fun q => FlockComplete.fitBytes ms.saltBytes (salt q))) :=
+  commitRowsP_eq ms hs lv (encodeRows lv g) salt leaf node
 
 end Verity.Flock.Argument.Prover

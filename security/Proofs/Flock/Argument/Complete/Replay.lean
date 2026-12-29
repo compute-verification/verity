@@ -1,4 +1,4 @@
-import Proofs.Constructions.Bytes
+import Proofs.Constructions.ByteEq
 import Proofs.Flock.Argument.Complete.Checks
 import Proofs.Flock.Argument.Complete.Rounds
 import Proofs.Flock.Argument.Statement.Plain
@@ -309,7 +309,7 @@ theorem sw_val : repSw s t w ρ ω r = ((batched s t w ρ ω r, Rs.sws (claimsOf
   rw [sw_run B w ρ ω r hw hω hr]
   rfl
 
-open scoped Verity.Constructions.Bytes
+open scoped Verity.Constructions.ByteEq
 
 /-- Ligerito replays, and stops at the rounds' end. -/
 theorem lg_run : ∃ pending, (_root_.Flock.ligeritoWith _root_.Flock.With.std (_root_.Flock.Setup.ofCircuit t).merkle

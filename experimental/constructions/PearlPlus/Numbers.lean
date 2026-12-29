@@ -4,7 +4,7 @@ import constructions.PearlPlus.Headline
     sequence in a hundred, so the headline's bound there is 1/100 and η. By kernel evaluation. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
-open Rounds Rounds.Execution Verity
+open Common Rounds Rounds.Execution Verity
 
 /-- 44 draws miss one tenth of the tickets on at most 1/100 of the sequences. -/
 theorem point_error : miss 10 1 44 0 * 100 ≤ 10 ^ 44 := by rw [miss_zero]; decide

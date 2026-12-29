@@ -15,18 +15,23 @@ native="-Dinterpreter.prefer_native=true --load-dynlib=$ref/verity/circuits/base
 for m in Bytes Schedule Hash Transcript Proof Piop; do
   native+=" --load-dynlib=$verifier/.lake/build/lib/lean/flock__verifier_Flock_$m.so"
 done
-# One make rule per module, from its imports, so independent modules compile together.
+# One make rule per module, from its imports, so independent modules compile together. The proof package's
+# modules (`Proofs.*`) are followed only where they are Mathlib-free: the prover model's pure functions.
 rule() {
-  local m deps= flags=
+  local m deps= flags= root=. file=${1//.//}.lean
   [[ -z "${seen[$1]:-}" ]] || return 0
   seen[$1]=1
-  for m in $(sed -n 's/^import \(\(verity\|security\|evidence\)\.[^ ]*\).*/\1/p' "${1//.//}.lean"); do
+  if [[ $1 == Proofs.* ]]; then
+    root=$ref/security file=$root/$file
+    ! grep -qE '^(public )?(meta )?import (all )?Mathlib' "$file" || { echo "$1 imports Mathlib, which this check builds without" >&2; exit 1; }
+  fi
+  for m in $(sed -nE 's/^(public )?import ((verity|security|evidence|Proofs)\.[^ ]*).*/\2/p' "$file"); do
     deps+=" $work/${m//.//}.olean"
     rule "$m"
   done
   [[ $1 != *.Prover.*Check ]] || flags=$native
   mkdir -p "$work/$(dirname "${1//.//}")"
-  printf '%s:%s\n\tlean -DwarningAsError=true %s -o $@ %s\n' "$work/${1//.//}.olean" "$deps" "$flags" "${1//.//}.lean" >> "$work/rules"
+  printf '%s:%s\n\tlean -R %s -DwarningAsError=true %s -o $@ %s\n' "$work/${1//.//}.olean" "$deps" "$root" "$flags" "$file" >> "$work/rules"
 }
 declare -A seen
 modules=(evidence.Constructions.Flows.{Talk,Loops,Frame} \
@@ -34,7 +39,7 @@ evidence.Constructions.Flock.Verifier.{Flow,Carry,Held,Sumchecks,PlainSumchecks,
 SumcheckGraph,Decision,Equal,PlainEqual,MaskedEqual,MerklePath,\
 Layout,ProofLayout,OneEncoding,UpTo,LayoutGraph,RecordSteps,RecordGraph,MerkleCheck,Opening,Levels,PlainOpening,MaskedOpening,Positions,QueriesGraph,Settle,Recorded,SettleGraph,LevelEnds,OpeningGraph,Inner,LanePhase,InnerGraph,\
 LinkClaims,RingSwitchGraph,FramesGraph,Runs,Work,Totals,Surplus} \
-evidence.Constructions.Flock.Prover.{Phases,Reduce,Kinds,ReduceGraph,ReduceCheck,RingSwitch,RingSwitchGraph,RingSwitchCheck,Commit,CommitCheck,CommitAccepts,Open,OpenCheck,OpenSteps,OpenEval,OpenAccepts,Sized})
+evidence.Constructions.Flock.Prover.{Phases,Reduce,Kinds,ReduceGraph,ReduceCheck,RingSwitch,RingSwitchGraph,RingSwitchCheck,Commit,CommitCheck,CommitAccepts,Open,OpenCheck,OpenSteps,OpenEval,OpenAccepts,Sized,OpenMasked,OpenMaskedGraph,OpenMaskedCheck,Inner,InnerGraph,InnerCheck,Repetition,RepetitionGraph,Session,SessionGraph})
 for m in "${modules[@]}"; do rule "$m"; done
 oleans=("${modules[@]//.//}")
 oleans=("${oleans[@]/%/.olean}")

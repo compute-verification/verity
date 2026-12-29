@@ -1,7 +1,7 @@
 import Proofs.Constructions.Pous.Witness
 
 /-!
-# The memory challenger's verdict
+# The memory attester's verdict
 
 `MemoryAttester.Judge.judge` reads a record as its caller holds it, the signed session, the commitment released with
 it, the coin openings, the expected digests, the trusted keys and the scheme ids, and publishes
@@ -31,7 +31,7 @@ open PousVerifier.Properties.SecurityProofs.Accepts (setupDigests)
 
 /-- **The verdict's relation**: every check `verdict` makes holds (`Accepted`: a trusted key's signature verifies, the
 session complete after `k` rounds, each round's index its committed coin, its digest the expected one, on time), and
-on every model `dev` of the memory challengers the session is one the key's holder ran and recorded, or the run's data
+on every model `dev` of the memory attesters the session is one the key's holder ran and recorded, or the run's data
 holds a SHA-512 collision or an LMS forgery (`SignedByDevice`). -/
 def VerdictRelation (schemes : Schemes) (trusted : List ByteArray) (expected : Nat → Option ByteArray)
     (s : SignedChallengePhase) (c : ChallengePhaseCommitment) (openings : Array CoinOpening) (dev : Challengers) : Prop :=

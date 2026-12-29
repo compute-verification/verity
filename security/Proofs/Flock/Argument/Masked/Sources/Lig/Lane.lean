@@ -33,132 +33,27 @@ theorem openB_basisZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live
   obtain ⟨p, sample, -, hT, hcnt, hs⟩ := hc
   have hspec : s.spec = t.spec := (masked_setupHidden hT hcnt hs).2.1
   have hp2 : s.spec.points = 2 := by rw [hspec]; rfl
-  set tr := trZ t w cell with htr
-  set zc := FlockComplete.Replay.Zc.out t.m (zcZ s c r) tr with hzc
-  set lc := FlockComplete.Replay.Lc.out t.circuitFold t.m tr zc (lcZ s t z c r) with hlc
-  set A := _root_.Flock.abcClaims t.m t.c.kLog zc lc with hA
-  have hA2 : A.size = 2 := rfl
-  set L := repAt s r.val + 3 + (t.m - 6) + 3 + (t.c.kLog - 6) with hL
-  set cs := FlockComplete.Replay.Rs.coinsAt (liveAnswers s c.2) L (2 + extras.size) with hcs
-  have hsws : swsZ s t c w cell r.val extras = FlockComplete.Replay.Rs.sws (A ++ extras) cs := by
-    unfold swsZ
-    rw [stZ_setup]
-    rfl
-  have hcl : (A ++ extras).size = 2 + extras.size := by rw [Array.size_append, hA2]
-  have hsize : (swsZ s t c w cell r.val extras).size = 2 + 2 * t.regions.size := by
-    rw [hsws]
-    simp [FlockComplete.Replay.Rs.sws, hcl, hesz, Nat.mul_comm]
-  have hsw : ∀ k < (swsZ s t c w cell r.val extras).size, (swsZ s t c w cell r.val extras)[k]! =
-      { gamma := (FlockComplete.Replay.Rs.gamma cs (A ++ extras).size)[k]!, rpp := cs.rpp k,
-        z := (A ++ extras)[k]!.x.extract 1 (A ++ extras)[k]!.x.size } := by
-    intro k hk
-    rw [hsws] at hk ⊢
-    have hk' : k < (A ++ extras).size := by simpa [FlockComplete.Replay.Rs.sws] using hk
-    rw [FlockComplete.Replay.Rs.sws, FlockSoundness.Refine.getElem!_range_map _ hk', FlockComplete.Replay.Rs.perClaim,
-      FlockComplete.Replay.pushes_get _ _ k hk']
   have hk6 : 6 ≤ t.c.kLog := z.wf.1.hk6
-  have hkm : t.c.kLog ≤ t.m := z.wf.1.hk
-  have hA0 : (A[0]!).x.size = t.m - 6 := by
-    show ((FlockComplete.Replay.pushes (lcZ s t z c r).τ (t.circuitFold.kLog - 6)).reverse ++
-      (FlockComplete.Replay.pushes (zcZ s c r).ρ (t.m - 6)).extract (t.c.kLog - 6) (t.m - 6)).size = t.m - 6
-    rw [Array.size_append, Array.size_reverse, FlockComplete.Replay.pushes_size, Array.size_extract,
-      FlockComplete.Replay.pushes_size, Nat.min_self]
-    have hfk : t.circuitFold.kLog = t.c.kLog := rfl
+  have hslot : repAt s r.val + 3 + (t.m - 6) + 3 + (t.c.kLog - 6) + (2 + extras.size) =
+      repAt s r.val + (ligOff s t (fun _ => 0) - 1) := by
+    unfold ligOff
+    rw [z.hz]
+    dsimp only
+    rw [hesz]
+    unfold FlockComplete.piopRoundsZk
+    rw [hp2]
     omega
-  have hA1 : (A[1]!).x.size = t.m - 6 := FlockComplete.Replay.Zc.r_size t.m (by omega) (zcZ s c r)
-  have hx6 : ∀ k < (A ++ extras).size, ((A ++ extras)[k]!).x.size = t.m - 6 := by
-    intro k hk
-    rcases Nat.lt_or_ge k 2 with hk2 | hk2
-    · rw [FlockComplete.Replay.get_left (show k < A.size by rw [hA2]; exact hk2)]
-      interval_cases k
-      · exact hA0
-      · exact hA1
-    · rw [FlockComplete.Replay.get_right (show A.size ≤ k by rw [hA2]; omega), hA2]
-      exact (hpt (k - 2) (by rw [hcl, hesz] at hk; omega)).1
-  have hmL : (stZ t).m = t.m := by rw [stZ_setup]; rfl
-  have hrpp : ∀ k < (swsZ s t c w cell r.val extras).size, ((swsZ s t c w cell r.val extras)[k]!).rpp.size = 7 := by
-    intro k hk
-    rw [hsw k hk]
-    simp [FlockComplete.Replay.Rs.Challenges.rpp]
-  have hz : ∀ k < (swsZ s t c w cell r.val extras).size,
-      ((swsZ s t c w cell r.val extras)[k]!).z.size = (stZ t).m - 7 := by
-    intro k hk
-    have hk' : k < (A ++ extras).size := by rw [hcl, hesz]; rw [hsize] at hk; omega
-    rw [hsw k hk]
-    simp only [Array.size_extract, Nat.min_self, hx6 k hk', hmL]
-    omega
-  unfold basisZ
-  rw [FlockComplete.Replay.Lg.fOf_basisVals _ _ hrpp hz y (by rw [hmL]; exact hy)]
-  unfold Composed.openB
-  symm
-  refine Fintype.sum_equiv (finCongr hsize) _ _ fun k => ?_
-  have hk : k.val < (A ++ extras).size := by
-    have := lt_of_lt_of_eq k.isLt hsize
-    rw [hcl, hesz]
-    omega
-  rw [hsw k.val k.isLt]
-  refine congrArg₂ (· * ·) ?_ (congrArg₂ (FlockSoundness.Model.phi FlockSoundness.execArith) ?_ ?_)
-  · have hslot : L + (2 + extras.size) = repAt s r.val + (ligOff s t (fun _ => 0) - 1) := by
-      unfold ligOff
-      rw [z.hz]
-      dsimp only
-      rw [hL, hesz]
-      unfold FlockComplete.piopRoundsZk
-      rw [hp2]
-      omega
-    show FlockSoundness.Refine.fOf (FlockComplete.Replay.Rs.gamma cs (A ++ extras).size)[k.val]! =
-      FlockSoundness.Refine.fOf (liveCoin s c.2 (repAt s r.val + (ligOff s t (fun _ => 0) - 1)) k.val)
-    unfold FlockComplete.Replay.Rs.gamma
-    rw [FlockSoundness.Refine.getElem!_range_map _ hk, hcs]
-    show FlockSoundness.Refine.fOf (liveCoin s c.2 (L + (2 + extras.size)) k.val) = _
-    rw [hslot]
-  · funext i
-    show FlockSoundness.Refine.fOf (cs.rpp k.val)[i.val]! = FlockSoundness.Refine.fOf (liveCoin s c.2
-      (repAt s r.val + (6 + (t.m - 6) + (t.c.kLog - 6) + k.val)) i.val)
-    unfold FlockComplete.Replay.Rs.Challenges.rpp
-    rw [FlockSoundness.Refine.getElem!_range_map _ i.isLt, hcs]
-    show FlockSoundness.Refine.fOf (liveCoin s c.2 (L + k.val) i.val) = _
-    rw [hL, show repAt s r.val + 3 + (t.m - 6) + 3 + (t.c.kLog - 6) + k.val =
-      repAt s r.val + (6 + (t.m - 6) + (t.c.kLog - 6) + k.val) by omega]
-  · refine eqAt_congr_fin' (by rw [hmL]; rfl) _ _ (fun i ha hb => ?_) y
-    show FlockSoundness.Refine.fOf ((A ++ extras)[k.val]!.x.extract 1 (A ++ extras)[k.val]!.x.size)[i]! =
-      Composed.claimX z.table t (czZk s t z.table c) r k.val ⟨i, hb⟩
-    have hb' : i + 1 < t.m - 6 := by
-      have : z.table.S.m = t.m := rfl
-      omega
-    rw [extract_one_get _ (by rw [hx6 _ hk]; exact hb')]
-    rcases Nat.lt_or_ge k.val 2 with hk2 | hk2
-    · rw [FlockComplete.Replay.get_left (show k.val < A.size by rw [hA2]; exact hk2)]
-      unfold Composed.claimX
-      by_cases h0 : k.val = 0
-      · rw [h0, ite_eq_left rfl]
-        show _ = Composed.abX z.table t (czZk s t z.table c) r (i + 1)
-        rw [← Composed.abTail z.table t (czZk s t z.table c) r rfl rfl (i + 1) hb']
-        have e : (A[0]!).x = (Composed.Lincheck.lcAbClaim z.table.S.m z.table.S.kLog
-            (Composed.rhoF z.table t (czZk s t z.table c) r)
-            (Composed.tsF z.table t (czZk s t z.table c) r)
-            ((czZk s t z.table c).rest.rPrime r)).x := by
-          rw [rhoF_outZ z c r tr, tsF_lcZ z c r]
-          rfl
-        rw [e]
-      · have h1 : k.val = 1 := by omega
-        rw [h1, ite_eq_right (by decide), ite_eq_left rfl]
-        show _ = Composed.zcReq z.table t (czZk s t z.table c) r (i + 1)
-        rw [← Composed.cTail z.table t (czZk s t z.table c) r rfl (i + 1) hb', rF_czZk z c r]
-        rfl
-    · rw [FlockComplete.Replay.get_right (show A.size ≤ k.val by rw [hA2]; omega), hA2]
-      have hkr : k.val - 2 < 2 * t.regions.size := by
-        have := lt_of_lt_of_eq k.isLt hsize
-        omega
-      obtain ⟨hsz, hpt⟩ := hpt (k.val - 2) hkr
-      unfold Composed.claimX
-      rw [ite_eq_right (by omega), ite_eq_right (by omega), dite_eq_left hkr, ← hpt]
-      refine congrArg FlockSoundness.Refine.fOf ?_
-      show _ = (extras[k.val - 2]!.x.extract 1).toList.getD i 0
-      rw [List.getD_eq_getElem _ _ (by simp only [Array.length_toList, Array.size_extract]; omega),
-        Array.getElem_toList, Array.getElem_extract, getElem!_pos _ (i + 1) (by omega)]
-      congr 1
-      omega
+  exact Claims.ZKMal.Masked.openB_basisAt z (czZk s t z.table c) r (stZ t) (stZ_setup t) (liveAnswers s c.2)
+    (repAt s r.val) (trZ t w cell) extras (rF_czZk z c r) (rhoF_outZ z c r _) (tsF_lcZ z c r)
+    (fun k => by
+      show liveCoin s c.2 (repAt s r.val + (ligOff s t (fun _ => 0) - 1)) k.val = _
+      rw [← hslot]
+      rfl)
+    (fun k i => by
+      show liveCoin s c.2 (repAt s r.val + (6 + (t.m - 6) + (t.c.kLog - 6) + k.val)) i.val =
+        liveCoin s c.2 (repAt s r.val + 3 + (t.m - 6) + 3 + (t.c.kLog - 6) + k.val) i.val
+      exact congrArg (fun q => liveCoin s c.2 q i.val) (by omega))
+    hesz hpt y hy
 
 /-- The model's lane challenges are `chS`'s at Core's coins from `p0Z`. -/
 theorem laneCh_chSZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :

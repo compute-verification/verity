@@ -1,5 +1,6 @@
 import Proofs.Constructions.Poub.Verifier
 import Proofs.Constructions.Poub.Close
+import Proofs.Flock.Claims.Sampling.Select.Below
 import Proofs.Poub.RemoteHeld.RawSample
 import Proofs.Poub.RemoteHeld.SketchP2
 import Proofs.Properties.Poub.Remote.Bisect
@@ -202,6 +203,40 @@ theorem leaf_accepts {seed : ByteArray} {plan : Plan} {root : ByteArray} {q : Na
   · show (bs o.leafSalt).length = _
     rw [bs_length, hs]; rfl
 
+/-! ## What a request leaves of the windows -/
+
+section
+
+open Session (Win)
+
+variable {α : Type} (g : Win → α)
+
+/-- What `g` reads of the windows stays where the window changed keeps it. -/
+theorem read_modify (ws : Array Win) (u v : Nat) (f : Win → Win) (hf : ∀ w, g (f w) = g w) :
+    g (ws.modify u f)[v]! = g ws[v]! := by
+  rw [get!_modify]
+  split
+  · exact hf _
+  · rfl
+
+/-- What `g` reads of the windows stays where the window added reads as no window does. -/
+theorem read_push (ws : Array Win) (w : Win) (hw : g w = g default) (v : Nat) : g (ws.push w)[v]! = g ws[v]! := by
+  rcases Nat.lt_trichotomy v ws.size with h | rfl | h
+  · rw [getElem!_pos (ws.push w) v (by simp; omega), getElem!_pos ws v h, Array.getElem_push_lt h]
+  · rw [getElem!_neg ws ws.size (by omega), getElem!_pos (ws.push w) ws.size (by simp), Array.getElem_push_eq, hw]
+  · rw [getElem!_neg ws v (by omega), getElem!_neg (ws.push w) v (by simp; omega)]
+
+/-- A refusal changes a window's verdict alone. -/
+theorem read_fail (hg : ∀ w v, g { w with verdict := v } = g w) (s : Session.State) (t : Nat) (f : Failure)
+    (a : Option (Nat × Nat)) (u : Nat) : g (s.fail t f a).2.windows[u]! = g s.windows[u]! := by
+  unfold Session.State.fail
+  dsimp only
+  split
+  · exact read_modify g _ _ _ _ fun _ => hg _ _
+  · rfl
+
+end
+
 /-! ## (b) The sampling bound for the run -/
 
 /-- The pass and position of receipt `u` of a window whose passes have lengths `ls`, as `receiptSample` places it. -/
@@ -220,7 +255,8 @@ def Shown (reg : P2.Registration) (e : P2Protocol.Evidence) (s : Session.State) 
   (∃ os, Presented e t os ∧ o ∈ os) ∧ Opens reg ((s.record t).seedOf (place (lengths s t) u).1)
     (s.record t).passes[(place (lengths s t) u).1]! (place (lengths s t) u).1 (place (lengths s t) u).2 o
 
-/-- A prover's strategy: the signed log it leaves at each value of the coins. -/
+/-- A prover's strategy: the signed log it leaves at each value of the coins. Not Core's `Strategy`, which answers messages:
+this is what any play leaves, so the sampling bound needs no message order beyond `LiveRun`. -/
 abbrev Strategy (κ : Nat) (X : Type) := SampleCoins 6 κ X → P2Protocol.Evidence
 
 variable {κ m : Nat} {X : Type} {p : P2Protocol.Params} {c : P2Protocol.Commitment} {blocks : Nat → ByteArray}
@@ -383,9 +419,10 @@ theorem leaf_small {leaf y : ByteArray} {q n : Nat} (h : leafReceipt leaf q n = 
   simp only [PER_LEAF, DIGEST_BYTES] at hs
   omega
 
-/-- The draw's units are of its population. -/
-theorem sample_lt {k n : Nat} {src : ByteArray} {us : Array Nat} {read u : Nat}
-    (h : Spot.Draw.sampleUnits (.subset k) n src = .ok (us, read)) (hu : u ∈ us) : u < n := by
+/-- **A draw that ends** gives units of its population, at most its sample count of them. -/
+theorem sample_spec {k n : Nat} {src : ByteArray} {us : Array Nat} {read : Nat}
+    (h : Spot.Draw.sampleUnits (.subset k) n src = .ok (us, read)) :
+    (∀ u ∈ us, u < n) ∧ us.toList.toFinset.card ≤ k := by
   unfold Spot.Draw.sampleUnits at h
   cases hw : (Flock.Draw.drawWith (fun _ need => Spot.Draw.take src need) (.subset k) n).run 0 with
   | error w => rw [hw] at h; cases h
@@ -403,8 +440,16 @@ theorem sample_lt {k n : Nat} {src : ByteArray} {us : Array Nat} {read u : Nat}
       rw [ho] at hw
       cases hw
       obtain ⟨π, hk, hπ, hm⟩ := FlockSoundness.Discharge.Exec.subset_spec hD
-      obtain ⟨i, hi, rfl⟩ := (hm u).1 hu
-      exact hπ i (by omega)
+      refine ⟨fun u hu => ?_, (Finset.card_le_card (t := (Finset.range k).image π) fun u hu => ?_).trans
+        (Finset.card_image_le.trans (Finset.card_range k).le)⟩
+      · obtain ⟨i, hi, rfl⟩ := (hm u).1 hu
+        exact hπ i (by omega)
+      · obtain ⟨i, hi, rfl⟩ := (hm u).1 (by simpa using hu)
+        exact Finset.mem_image.2 ⟨i, Finset.mem_range.2 hi, rfl⟩
+
+theorem sample_lt {k n : Nat} {src : ByteArray} {us : Array Nat} {read u : Nat}
+    (h : Spot.Draw.sampleUnits (.subset k) n src = .ok (us, read)) (hu : u ∈ us) : u < n :=
+  (sample_spec h).1 u hu
 
 /-- **An audited window's draw opens**: the coins its close released draw its receipts, one or more, each `Shown`. -/
 theorem Audited.shown {e : P2Protocol.Evidence} {s : Session.State} {t : Nat} (h : Audited c.held.reg e s t) :

@@ -1,6 +1,6 @@
 import PousVerifier.Merkle
 import Proofs.Constructions.Binding
-import Proofs.Constructions.Bytes
+import Proofs.Constructions.ByteEq
 import Proofs.Flock.Bytes
 import Proofs.Properties.Pous.TimedAudit
 
@@ -25,7 +25,7 @@ set_option autoImplicit false
 namespace Verity.Constructions.Merkle
 
 open PousVerifier.Merkle Properties.Certifier.Bytes
-open scoped Verity.Constructions.Bytes
+open scoped Verity.Constructions.ByteEq
 
 theorem append_inj {a b a' b' : ByteArray} (h : a ++ b = a' ++ b') (hs : a.size = a'.size) : a = a' ∧ b = b' := by
   have h' := congrArg bs h

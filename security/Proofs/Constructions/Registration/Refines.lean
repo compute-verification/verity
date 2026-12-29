@@ -149,7 +149,7 @@ theorem docketLogged {cites : Rounds.Message → List (String × String)} {s : S
   obtain ⟨t, ht, eq⟩ := List.any_eq_true.1 (List.all_eq_true.1 ok _ (lists V R reg))
   exact ⟨t, ht, by simpa using eq⟩
 
-/-- **An accepted execution of the library's graph at the deployed primitives**, against any strategy: the first input
+/-- **An accepted execution of the library's graph at the deployed primitives**, against any prover: the first input
 spells a log the deployed check accepts, and the declaration cites only what its state registers. -/
 theorem play_refines (σ : Rounds.Execution.Strategy) {I : Rounds.Inputs} {prover v : Rounds.Party} (hv : v ≠ prover)
     {input : Nat → Rounds.Provider I Id} {m d : Rounds.Message}

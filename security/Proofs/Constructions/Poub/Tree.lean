@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace Verity.Constructions.Poub
 
 open PousVerifier.Merkle Properties.Certifier.Bytes Merkle
-open scoped Verity.Constructions.Bytes
+open scoped Verity.Constructions.ByteEq
 
 /-- What `rowDigest` hashes for a block. -/
 def rowInput (b : ByteArray) : ByteArray := Flock.HmRow.rowPrefixV2 (8 * b.size) ++ b

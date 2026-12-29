@@ -3,14 +3,14 @@ import Proofs.Flock.Argument.Verifier
 import Proofs.Flock.Soundness.Discharge.Composed.Inner.ZerocheckReplay
 
 /-!
-# Plain Flock's accepted zerocheck, from the shared reduce stage
+# Flock's accepted zerocheck, from the shared reduce phase
 
 `plain_zerocheck`: where the deployed `bindAndZerocheck; lincheck` returns from `t`, the zerocheck's coins are the
 transcript's (`zAt`, `rOuterAt`, `rhoAt`, as the masked replay names them), the transcript is
 `6 + (m − 6) + (k_log − 6)` rounds on, and the two zerocheck equations hold at those coins: `P_c(z) = final_c` and
 `Zerocheck.claim … = final_a · final_b`, the clear checks `replay_rows_zero` reads (`hC`, `hF`). Proved by
 `plain_sumchecks` and `sumchecks_ok` at `clear`; `plain_sumchecks` is where the
-field's two laws are read.
+field's two laws are read. Soundness on the programs reads it: `sumchecks_complete` gives the other direction.
 -/
 
 set_option autoImplicit false
@@ -41,7 +41,7 @@ theorem zerocheckAt_clear (m : ℕ) (p : Proof) (t : Transcript) :
     rw [ih (by omega), Zerocheck.claim, hR n (by omega)]
     dsimp only [zerocheckRounds, clear, Zerocheck.step, coordinatesAt, rOuterAt]
 
-/-- **Plain Flock's accepted zerocheck at the transcript's coins.** -/
+/-- **Flock's accepted zerocheck at the transcript's coins.** -/
 theorem plain_zerocheck (st : Setup) (p : Proof) (hm : 14 ≤ st.m) {t t' : Transcript} {zc : ZcOut} {lc : LcOut}
     (h : (do let zc ← bindAndZerocheck st.m st.digest (p.cap.foldl (· ++ ·) ByteArray.empty) p.zerocheck
              let lc ← lincheck st.fold zc p.lincheck

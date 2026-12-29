@@ -572,24 +572,6 @@ theorem length_coinLists : (Common.vectors coinLists).length = Fintype.card Read
     Fintype.card_fin 32, Fintype.card_fin 256, Fintype.card_fin COIN]
   ring
 
-open Classical in
-/-- A count over the halves the session reads is at most the count over the library's coins. -/
-theorem card_le_hits (Q : List ℕ → Prop) :
-    (Finset.univ.filter fun y : Read => Q (wordsOfRead y)).card ≤ Verity.hits (Common.vectors coinLists) Q := by
-  have nd : (((Finset.univ.filter fun y : Read => Q (wordsOfRead y))).toList.map wordsOfRead).Nodup :=
-    (Finset.nodup_toList _).map wordsOfRead_inj
-  have sub : ((Finset.univ.filter fun y : Read => Q (wordsOfRead y)).toList.map wordsOfRead).Subperm (Common.vectors coinLists) :=
-    List.subperm_of_subset nd fun v m => by
-      obtain ⟨y, -, rfl⟩ := List.mem_map.1 m
-      exact wordsOfRead_mem y
-  unfold Verity.hits
-  refine le_trans (le_of_eq ?_) (sub.countP_le _)
-  rw [List.countP_eq_length.2]
-  · simp
-  · intro v m
-    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 m
-    simpa using hy
-
 set_option linter.constructorNameAsVariable false in
 open Classical in
 /-- **A count over the library's coins is one over the deployed coins**: an event of the interaction's coins that is rare
@@ -604,8 +586,8 @@ theorem count_strings (Q : Coins → Prop) (congr : ∀ κ κ' : Coins, κ.Agree
     rw [← length_coinLists]
     refine le_trans (Nat.mul_le_mul_right _ ?_)
       (words fun t => if h : t < 6 then Properties.Spot.bytesOf (z ⟨t, h⟩) else .empty)
-    have hle := card_le_hits fun v =>
-      Q (coinsOfWords (fun t => if h : t < 6 then Properties.Spot.bytesOf (z ⟨t, h⟩) else .empty) (PoUB.coinsOf v))
+    have hle := (Verity.hits_eq_card wordsOfRead_inj wordsOfRead_mem length_coinLists.le fun v =>
+      Q (coinsOfWords (fun t => if h : t < 6 then Properties.Spot.bytesOf (z ⟨t, h⟩) else .empty) (PoUB.coinsOf v))).ge
     have sub : (Finset.univ.filter fun y : Read => Q (split.symm (z, y)).coins) ⊆
         Finset.univ.filter fun y : Read => Q (coinsOfWords (fun t => if h : t < 6 then Properties.Spot.bytesOf (z ⟨t, h⟩)
           else .empty) (PoUB.coinsOf (wordsOfRead y))) := by
@@ -639,45 +621,13 @@ the interaction under its coins. -/
 def Signs (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : Prover) (κ : Coins) (S : Closes) : Prop :=
   ∀ pk, ∀ y ∈ S pk, Verity.Constructions.Poub.Decoded y.2 ∧ ∃ x, drive c.held p.notBeforeNs P κ order = .ok x ∧ y.2.toList.map (·.op) = x.log
 
-open Properties.Certifier.Bytes Merkle in
 /-- **Evidence the check accepts holds the attester's log, or its close is broken**: a forgery, or a returned collision. -/
 theorem kept_of_close {p : P2Protocol.Params} {S : Closes} (hS : Signs p c P κ S) {e : P2Protocol.Evidence}
     (hd : Verity.Constructions.Poub.Decoded e.log) {out : P2Protocol.Public} {prof : Lean.Json} (ok : verify p c e = .accept out prof)
     (hb : ¬ CloseBreak p c S e) : ∃ x, Accepts p c P κ x ∧ Kept e x := by
-  classical
-  obtain ⟨-, hr, -⟩ := (verify_iff p c e out prof).1 ok
-  obtain ⟨htr, hlines, hchain, hI, m, hm, hv⟩ := close_ok hr
-  have hs : ∃ x ∈ S e.close.publicKey, closeMessageOf (e.close.publicKey.extract 0 16) p.session x.1 x.2 = .ok m :=
-    Classical.byContradiction fun hn => hb ⟨m, hm, htr, hv, .inl fun x hx he => hn ⟨x, hx, he⟩⟩
-  obtain ⟨⟨h', log'⟩, hx, hm'⟩ := hs
-  have hnc := fun hc => hb ⟨m, hm, htr, hv, .inr ⟨_, hx, hm', hc⟩⟩
-  rw [closeMessageOf, P2Close.closeMessage, P2Close.memoryAttesterMessage_eq hI] at hm'
-  rw [P2Close.closeMessage, P2Close.memoryAttesterMessage_eq hI, hlines, hchain] at hm
-  have hpre := (eq_or_collides (X := closeHashed _ p.session (P2Protocol.headOf p c) e.log)
-    (Y := closeHashed _ p.session h' log')
-    (.inr rfl) (.inr rfl) ((Except.ok.inj hm).trans (Except.ok.inj hm').symm)).resolve_right hnc
-  have hrec := field_inj (append_inj hpre (by simp [ByteArray.size_append])).2
-  have hch := (append_inj hrec (by simp [ByteArray.size_append, be64_size])).2
-  rcases chain_bind _ _ _ le_rfl hch with hl | hc
-  rotate_left
-  · exact absurd (hc.mono (fun _ => .inl) fun _ => .inl) hnc
-  obtain ⟨-, hl⟩ := List.cons.inj hl
-  obtain ⟨hd', x, hx, hops⟩ := hS _ _ hx
-  have hk : Kept e x := by
-    unfold Kept
-    rw [← hops]
-    have hlen : e.log.toList.length = log'.toList.length := by simpa using congrArg List.length hl
-    refine List.ext_getElem (by simpa using hlen) fun i h1 h2 => ?_
-    have h1 : i < e.log.toList.length := by simpa using h1
-    have h2 : i < log'.toList.length := by simpa using h2
-    simp only [List.getElem_map]
-    have hb' : e.log.toList[i].bytes = log'.toList[i].bytes := by
-      have := congrArg (fun l => l[i]?) hl
-      simp only [List.getElem?_map, List.getElem?_eq_getElem h1, List.getElem?_eq_getElem h2, Option.map_some] at this
-      exact Option.some.inj this
-    obtain ⟨j, hs, hj⟩ := hd _ (Array.mem_toList_iff.1 (List.getElem_mem h1))
-    obtain ⟨j', hs', hj'⟩ := hd' _ (Array.mem_toList_iff.1 (List.getElem_mem h2))
-    exact op_of_bytes hs hs' hj hj' hb'
+  obtain ⟨y, hy, ops⟩ := ops_of_close hd (fun y hy => (hS _ y hy).1) ((verify_iff p c e out prof).1 ok).2.1 hb
+  obtain ⟨-, x, hx, hops⟩ := hS _ y hy
+  have hk : Kept e x := ops.trans hops
   exact ⟨x, ⟨hx, e, out, prof, hk, ok⟩, hk⟩
 
 set_option linter.constructorNameAsVariable false in

@@ -1,8 +1,7 @@
-import verity.circuits.ProgramCode
+import security.Proofs.Control
 
-/-! Stress tests for compact descriptions. All examples go through
-    encode, parse, link and the graph executor.
-    Compare description size, work and output bits. -/
+/-! Compare the binary interpreter's outputs and work with the circuit
+    and branch decisions recorded by the same graph executor. -/
 set_option autoImplicit false
 namespace Verity.Program.Example
 open Description (encode)
@@ -57,6 +56,30 @@ def chooseMany (n : Nat) : Description :=
    .input (.scan (2*n) 3 [] 0
      (.cond 2 2 1 (List.range' 3 (2*n)) (.scan n 0 [] (3+2*n) exitCode)))⟩
 
+-- if b then 1 else 0. The branch returns an existing wire.
+private def selectConstant : Description :=
+  ⟨[(2,.result [0]),(2,.result [1])],
+    .input (.cond 2 0 1 [0,1] (.output 3 exitCode))⟩
+
+private def selected (F : Description) (x : Word) := do
+  let C ← F.unroll x
+  return (C.inputBits, C.choices.map Fin.val, C.decisions BitOp.eval,
+    C.circuit.computedGates.length, List.ofFn (Fin.val ∘ C.circuit.output), C.work)
+
+#guard selected selectConstant [false] == some ([false,true,false],[2],[false],0,[0],2)
+#guard selected selectConstant [true] == some ([false,true,true],[2],[true],0,[1],2)
+
+-- The NAND decides whether to read and test a second input.
+-- The three possible decision sequences are 0, 10 and 11.
+private def nested : Description :=
+  ⟨[(2,.result [0]),(2,.result [1]),(2,.input (.cond 2 0 1 [0,1] (.result [3])))],
+    .input (.nand 2 2 (.cond 3 0 2 [0,1] (.output 4 exitCode)))⟩
+
+#guard selected nested [true] == some ([false,true,true],[3],[false],1,[0],3)
+#guard [false,true].all fun b =>
+  selected nested [false,b] == some ([false,true,false,b],[3,4],[true,b],1,[b.toNat],4)
+#guard (nested.unroll [false]).isNone && (nested.unroll [true,false]).isNone
+
 -- Share the inverted selector across all three-NAND muxes.
 def muxMany (n : Nat) : Description :=
   let base := 3+2*n
@@ -81,6 +104,9 @@ private def checkStreams (n : Nat) (w : Bool) (xs : Word) : Bool :=
   (checkStreams n true xs && checkStreams n false xs) &&
   observed (parity n) xs == some ([xs.count true % 2 == 1], n + xs.count true + 1)
 #guard (words 5).all fun x => observed (doubled 2) x == observed (looped 4) x
+#guard (words 7).all fun x =>
+  selected (chooseMany 3) x == some (false :: true :: x, [2], [x.head!], 0,
+    (if x.head! then [3,4,5] else [6,7,8]), 4)
 #guard (words 7).all fun x =>
   let want := if x.head! then (x.drop 1).take 3 else x.drop 4
   observed (chooseMany 3) x == some (want,4) && observed (muxMany 3) x == some (want,13)

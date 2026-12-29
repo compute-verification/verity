@@ -1,5 +1,5 @@
 import Proofs.Flock.Argument.Direct.Mirror
-import Proofs.Flock.Argument.Direct.Zerocheck
+import Proofs.Flock.Argument.Direct.Undoes
 import Proofs.Flock.Claims.Complete.Replay.ZerocheckAlgebra
 
 /-!
@@ -8,9 +8,9 @@ import Proofs.Flock.Claims.Complete.Replay.ZerocheckAlgebra
 `zerocheck_mirror`: the prover's zerocheck (`Prover.zerocheck`, for any way of sending) records its rounds, and the
 verifier's zerocheck (`zerocheckPart`, the first part of `sumchecks`, through the `zerocheckFinal` tie), for any way of
 holding a number, run on those rounds, reads each of them, at the coins the prover drew, wherever its two ties pass.
-`zerocheck_accepts`: in the clear they pass on a table satisfying `a·b = c` where no coordinate of the point is `1`;
-the prover's messages are `Replay.Zc.proof`'s (`zerocheck_proof`), whose fold `Zc.fold_final` ends at
-`final_a · final_b`.
+`zerocheck_complete`: they pass, for every way of sending that holding undoes (`Undoes`), on a table satisfying
+`a·b = c` where no coordinate of the point is `1`; the prover's messages are `Replay.Zc.proof`'s as sent
+(`zerocheck_proof`), whose fold `Zc.fold_final` ends at `final_a · final_b`. `zerocheck_accepts` is its clear case.
 -/
 
 set_option autoImplicit false
@@ -67,7 +67,7 @@ theorem mirror_bindStatement (st : Verifier.Reducing) (pads : Option ByteArray) 
 theorem mirror_outerPoint (st : Verifier.Reducing) {s : Prover.Talk C} {v : Array F128} {t : Transcript} {c : C}
     (hrun : Prover.go (Prover.outerPoint ch st) s = .ok ((v, t), c)) :
     ∃ outer : Array F128, outer.size = st.m - 13 ∧ v = pinned ++ outer ∧ Mirrors (Verifier.outerPoint st) s.1 v t := by
-  unfold Prover.outerPoint Prover.sampleVec at hrun
+  unfold Prover.outerPoint Prover.sampleVecP at hrun
   obtain ⟨r₁, h₁, hrun⟩ := go_bind_ok hrun
   obtain ⟨r₂, h₂, hrun⟩ := go_bind_ok hrun
   obtain ⟨rfl, rfl, -⟩ := go_pure_ok hrun
@@ -92,7 +92,7 @@ the outer coins, `z`, and the residual rounds' (`res`), at whose coins it folds 
 message; and the verifier's zerocheck on any proof carrying them, for any held number whose two ties pass, reads the
 recorded rounds from `s` to `t`. -/
 theorem zerocheck_mirror (h : Verifier.Held A) (send : Prover.Sends) (st : Verifier.Reducing) (pads : Option ByteArray)
-    (cap : ByteArray) (tr : Prover.Table) {s : Prover.Talk C} {out : ZerocheckProof × ZcOut} {t : Transcript} {c : C}
+    (cap : ByteArray) (tr : Prover.Trace) {s : Prover.Talk C} {out : ZerocheckProof × ZcOut} {t : Transcript} {c : C}
     (hrun : Prover.go (Prover.zerocheck ch send st pads cap tr) s = .ok ((out, t), c)) :
     ∃ (outer : Array F128) (z : F128) (res : Prover.Rounds (Array F128 × Array F128)),
       outer.size = st.m - 13 ∧ res.2.1.size = st.m - 6 ∧ res.2.2.size = st.m - 6 ∧
@@ -140,26 +140,17 @@ theorem zerocheck_mirror (h : Verifier.Held A) (send : Prover.Sends) (st : Verif
 
 end Mirror
 
-/-! ## In the clear -/
+/-! ## The ties pass -/
 
-section Clear
+section Complete
 
 open FlockComplete.Replay
 
 variable {C : Type} (ch : Prover.Channel C)
 
-/-- The prover's table as the deployed model's trace. -/
-def traceOf (tr : Prover.Table) : FlockComplete.Trace := ⟨tr.z, tr.az, tr.bz⟩
-
 /-- The prover's coins as `Replay.Zc`'s: the outer coins, `z`, and the residual rounds'. -/
 def challengesOf (outer : Array F128) (z : F128) (ρ : Array F128) : Zc.Challenges :=
   ⟨fun _ => 0, fun k => outer[k]!, fun _ => z, fun i _ => ρ[i]!⟩
-
-theorem array_ext! {α : Type} [Inhabited α] {a b : Array α} (hs : a.size = b.size)
-    (h : ∀ i < a.size, a[i]! = b[i]!) : a = b := by
-  refine Array.ext hs fun i h₁ h₂ => ?_
-  have := h i h₁
-  rwa [getElem!_pos a i h₁, getElem!_pos b i h₂] at this
 
 theorem map_range_get {α : Type} [Inhabited α] (a : Array α) {n : Nat} (hn : a.size = n) :
     (Array.range n).map (fun k => a[k]!) = a :=
@@ -172,7 +163,7 @@ theorem append_get_right {α : Type} [Inhabited α] (a b : Array α) {k : Nat} (
   rw [getElem!_pos (a ++ b) (a.size + k) (by simp; omega), getElem!_pos b k hk, Array.getElem_append_right (by omega)]
   simp
 
-theorem zerocheck_track (st : Verifier.Reducing) (tr : Prover.Table) (z : F128) (ρ : Nat → F128) :
+theorem zerocheck_track (st : Verifier.Reducing) (tr : Prover.Trace) (z : F128) (ρ : Nat → F128) :
     ∀ i, track (Prover.zerocheckRounds st.m).fold ρ (Prover.zerocheckTables st tr z) i =
       (Zc.tab (st.m - 6) z ρ tr.az i, Zc.tab (st.m - 6) z ρ tr.bz i)
   | 0 => rfl
@@ -185,55 +176,76 @@ theorem foldRounds_claimAt (s : Verifier.Sumcheck F128) (coordinates : Array F12
     rw [foldRounds, List.range'_concat, List.foldl_append, ← foldRounds, List.foldl_cons, List.foldl_nil,
       Nat.zero_add, Nat.one_mul, claimAt, ← foldRounds_claimAt s coordinates p c x n]
 
-/-- **The prover's zerocheck in the clear is `Replay.Zc`'s proof** at its coins. -/
-theorem zerocheck_proof (st : Verifier.Reducing) (tr : Prover.Table) (outer : Array F128) (z : F128)
+/-- **The prover's zerocheck is `Replay.Zc`'s proof** at its coins, each value sent as `send` sends it. -/
+theorem zerocheck_proof (send : Prover.Sends) (st : Verifier.Reducing) (tr : Prover.Trace) (outer : Array F128) (z : F128)
     (res : Prover.Rounds (Array F128 × Array F128)) (hsize : outer.size = st.m - 13)
     (htb : res.1 = track (Prover.zerocheckRounds st.m).fold (fun i => res.2.1[i]!) (Prover.zerocheckTables st tr z)
       (st.m - 6))
-    (hmsg : ∀ i < st.m - 6, res.2.2[i]! = sentAt Prover.clear (Prover.zerocheckRounds st.m) i
+    (hmsg : ∀ i < st.m - 6, res.2.2[i]! = sentAt send (Prover.zerocheckRounds st.m) i
       ((Prover.zerocheckRounds st.m).message i (pinned ++ outer)
         (track (Prover.zerocheckRounds st.m).fold (fun i => res.2.1[i]!) (Prover.zerocheckTables st tr z) i)))
     (hm : res.2.2.size = st.m - 6) :
-    (⟨(Prover.firstRows st tr (pinned ++ outer)).1, (Prover.firstRows st tr (pinned ++ outer)).2, res.2.2,
-      res.1.1[0]!, res.1.2[0]!, dot (lagrange nodesL den6Inv z) (Prover.firstRows st tr (pinned ++ outer)).2⟩ :
-      ZerocheckProof) = Zc.proof st.m (challengesOf outer z res.2.1) (traceOf tr) := by
+    (⟨send.row .ab (Prover.firstRows st tr (pinned ++ outer)).1, send.row .c (Prover.firstRows st tr (pinned ++ outer)).2,
+      res.2.2, send.one .finalA res.1.1[0]!, send.one .finalB res.1.2[0]!,
+      send.one .finalC (dot (lagrange nodesL den6Inv z) (Prover.firstRows st tr (pinned ++ outer)).2)⟩ :
+      ZerocheckProof) = sentZerocheck send (st.m - 6) (Zc.proof st.m (challengesOf outer z res.2.1) tr) := by
   have hr : (challengesOf outer z res.2.1).r st.m = pinned ++ outer := by
     simp only [Zc.Challenges.r, challengesOf, map_range_get outer hsize]
-  unfold Zc.proof
+  unfold sentZerocheck Zc.proof
   rw [hr, htb, zerocheck_track]
-  refine congrArg (fun x => (⟨_, _, x, _, _, _⟩ : ZerocheckProof)) (array_ext! (by rw [hm, pushes_size]) fun i hi => ?_)
-  rw [pushes_get _ _ i (by omega), hmsg i (by omega), zerocheck_track]
+  refine congrArg (fun x => (⟨_, _, x, _, _, _⟩ : ZerocheckProof))
+    (array_ext! (by simp [hm, sentRounds]) fun i hi => ?_)
+  rw [sentRounds_get _ _ _ (by omega), pushes_get _ _ i (by omega), hmsg i (by omega), zerocheck_track]
   rfl
 
-/-- **The clear zerocheck accepts the honest prover's**: on a table satisfying `a·b = c` bitwise, where no coordinate
-of the zerocheck's point is `1`, the verifier's zerocheck, on any proof carrying the prover's part, reads the rounds
-the prover recorded, at its coins, and both ties pass. -/
-theorem zerocheck_accepts (st : Verifier.Reducing) (cap : ByteArray) (tr : Prover.Table) (hm : 14 ≤ st.m)
+/-- **The verifier's zerocheck accepts the honest prover's**, for every way of sending that holding undoes: on a table
+satisfying `a·b = c` bitwise, where no coordinate of the zerocheck's point is `1`, run on any proof carrying the
+prover's part, it reads the rounds the prover recorded, at its coins, and what its two ties leave holds. -/
+theorem zerocheck_complete {A : Type} [Inhabited A] {h : Verifier.Held A} {send : Prover.Sends} {k : ℕ}
+    {R : A → F128 → Prop} {Q : Array (String × A) → Prop} (st : Verifier.Reducing) (U : Undoes h send (st.m - 6) k R Q)
+    (pads : Option ByteArray) (cap : ByteArray) (tr : Prover.Trace) (hm : 14 ≤ st.m)
+    (hab : ∀ i < 2 ^ st.m, (tr.az[i]! && tr.bz[i]!) = tr.z[i]!) {s : Prover.Talk C}
+    {out : ZerocheckProof × ZcOut} {t : Transcript} {c : C}
+    (hrun : Prover.go (Prover.zerocheck ch send st pads cap tr) s = .ok ((out, t), c))
+    (hr : ∀ k < out.2.rRest.size, out.2.rRest[k]! ≠ 1) (P : _root_.Flock.Proof)
+    (hcap : P.cap.foldl (· ++ ·) ByteArray.empty = cap) (hP : P.zerocheck = out.1) :
+    ∃ cons, Q cons ∧ Mirrors (zerocheckPart h st pads P) s.1 (out.2.rRest, out.2.z, out.2.rho, cons) t := by
+  obtain ⟨outer, z, res, hsize, hc, hlen, htb, hmsg, rfl, hmir⟩ := zerocheck_mirror ch h send st pads cap tr hrun
+  have hpf := zerocheck_proof send st tr outer z res hsize htb hmsg hlen
+  set cs := challengesOf outer z res.2.1
+  have hcr : cs.r st.m = pinned ++ outer := by
+    simp only [cs, Zc.Challenges.r, challengesOf, map_range_get outer hsize]
+  have hc1 : ∀ k < st.m - 13, cs.c1 k ≠ 1 := fun k hk => by
+    have := hr (pinned.size + k) (by simp only [Array.size_append]; omega)
+    rwa [append_get_right _ _ (by omega)] at this
+  have hfin := Zc.fold_final hm cs tr hab hc1
+  -- the proof as it would be in the clear
+  let P₀ : _root_.Flock.Proof := { P with zerocheck := Zc.proof st.m cs tr }
+  have hs : P.zerocheck = sentZerocheck send (st.m - 6) P₀.zerocheck := hP.trans hpf
+  have hclaim : claimAt (Verifier.zerocheckRounds Verifier.clear) (pinned ++ outer) P₀ (fun i => res.2.1[i]!)
+      (Verifier.zerocheckClaim Verifier.clear P₀ z) (st.m - 6) = P₀.zerocheck.finalA * P₀.zerocheck.finalB := by
+    rw [← foldRounds_claimAt, fold_claim (pinned ++ outer) res.2.1 P₀ (fun i => res.2.1[i]!) z (st.m - 6)
+      (fun _ _ => rfl) _ le_rfl, ← hcr,
+      ← Zc.zcFold_fst (cs.r st.m) (Zc.proof st.m cs tr) (fun i => #[cs.ρ i]) res.2.1 (st.m - 6)
+        (fun _ _ => rfl) z (st.m - 6) le_rfl]
+    exact hfin
+  obtain ⟨first, e₁, q₁⟩ := U.tie .cEval (U.valueC hs z) (U.finalC hs)
+  obtain ⟨second, e₂, q₂⟩ := U.tie .zerocheckFinal
+    (hclaim ▸ U.zerocheckClaimAt hs (pinned ++ outer) (fun i => res.2.1[i]!) z) (U.finalAB hs)
+  exact ⟨_, U.append q₁ q₂, hmir P hcap hP first second e₁ e₂⟩
+
+/-- **The clear zerocheck accepts the honest prover's**: `zerocheck_complete` where numbers are sent as they are, and
+the ties leave no constraint. -/
+theorem zerocheck_accepts (st : Verifier.Reducing) (cap : ByteArray) (tr : Prover.Trace) (hm : 14 ≤ st.m)
     (hab : ∀ i < 2 ^ st.m, (tr.az[i]! && tr.bz[i]!) = tr.z[i]!) {s : Prover.Talk C}
     {out : ZerocheckProof × ZcOut} {t : Transcript} {c : C}
     (hrun : Prover.go (Prover.zerocheck ch Prover.clear st none cap tr) s = .ok ((out, t), c))
     (hr : ∀ k < out.2.rRest.size, out.2.rRest[k]! ≠ 1) (P : _root_.Flock.Proof)
     (hcap : P.cap.foldl (· ++ ·) ByteArray.empty = cap) (hP : P.zerocheck = out.1) :
     Mirrors (zerocheckPart Verifier.clear st none P) s.1 (out.2.rRest, out.2.z, out.2.rho, #[]) t := by
-  obtain ⟨outer, z, res, hsize, hc, hlen, htb, hmsg, rfl, hmir⟩ :=
-    zerocheck_mirror ch Verifier.clear Prover.clear st none cap tr hrun
-  have hpf := zerocheck_proof st tr outer z res hsize htb hmsg hlen
-  set cs := challengesOf outer z res.2.1
-  have hcr : cs.r st.m = pinned ++ outer := by
-    simp only [cs, Zc.Challenges.r, challengesOf, map_range_get outer hsize]
-  have hpf' : P.zerocheck = Zc.proof st.m cs (traceOf tr) := hP.trans hpf
-  have hc1 : ∀ k < st.m - 13, cs.c1 k ≠ 1 := fun k hk => by
-    have := hr (pinned.size + k) (by simp only [Array.size_append]; omega)
-    rwa [append_get_right _ _ (by omega)] at this
-  have hfin := Zc.fold_final hm cs (traceOf tr) hab hc1
-  refine hmir P hcap hP #[] #[] (tie_ok _ ?_) (tie_ok _ ?_)
-  · show dot (lagrange nodesL den6Inv z) P.zerocheck.round1c = P.zerocheck.finalC
-    rw [hP]
-  · rw [← foldRounds_claimAt, fold_claim (pinned ++ outer) res.2.1 P (fun i => res.2.1[i]!) z (st.m - 6)
-      (fun _ _ => rfl) _ le_rfl, hpf', ← hcr,
-      ← Zc.zcFold_fst (cs.r st.m) (Zc.proof st.m cs (traceOf tr)) (fun i => #[cs.ρ i]) res.2.1 (st.m - 6) (fun _ _ => rfl) z (st.m - 6) le_rfl]
-    exact hfin
+  obtain ⟨_, rfl, m⟩ := zerocheck_complete ch st (clear_undoes _ 0) none cap tr hm hab hrun hr P hcap hP
+  exact m
 
-end Clear
+end Complete
 
 end FlockArgument.Direct

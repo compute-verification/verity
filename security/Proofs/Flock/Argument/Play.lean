@@ -109,14 +109,10 @@ theorem playAtWith_accepts (o : Verity.Flock.Argument.Ops) (s : Setting) (first 
 
 /-- Knowledge soundness of the numbered run is knowledge soundness of Core's, for any profile, relation and error: the
 extractor reruns `play` and reads each run's log. -/
-theorem knowledge_play (o : Verity.Flock.Argument.Ops) {s : Setting} {W : Type} {R : Message → W → Prop} {reruns : ℕ}
-    {within : (Message → Rounds.Reply Ask) → Message →
-      ((Message → Live s) × (Message → Fin reruns → Live s) → Prop) → Prop}
-    (ks : Security.KnowledgeSound R id (fun Pv (c : Message → Live s) first => runAtWith o s first (Pv first) (c first))
-      (fun _ run => Accepted s run) (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns) within) :
-    Security.KnowledgeSound R id
-      (fun (Pv : Message → Strategy) (c : Message → Live s) first => playAtWith o s first (Pv first) (c first))
-      (fun _ run => run.1 () = some [true]) (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+theorem knowledge_play (o : Verity.Flock.Argument.Ops) {s : Setting} {W : Type} {R : W → Prop} {reruns : ℕ}
+    {within : (Message → Rounds.Reply Ask) → Message → (ℝ → Prop) → Prop}
+    (ks : RerunKnowledgeWithin (runAtWith o s) (Accepted s) R reruns within) :
+    RerunKnowledgeWithin (playAtWith o s) (fun run => run.1 () = some [true]) R reruns
       fun Pv => within fun first => numbered (remembered s.schedule.turns (Pv first)) :=
   Security.KnowledgeSound.execution (f := fun r => (recorded r).map (·.2))
     (φ := fun (Pv : Message → Strategy) first => numbered (remembered s.schedule.turns (Pv first)))
@@ -156,7 +152,7 @@ theorem sound_of_setting_play {p : Verity.Flock.Plain.Profile} {sample : Lean.Js
             Claims.Pr (fun ω : Live s => (playAt s first σ ω).1 () = some [true]) ≤
               P.scope.table.soundError H512 enc512 leaf512
                 (P.strategy (numbered (remembered s.schedule.turns σ)) first) := by
-  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := sound_of_setting h hT hc hgood
+  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := sound_of_setting_numbered h hT hc hgood
   refine ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ?_⟩
   obtain ⟨P, sound⟩ := hP tb l htab hl
   refine ⟨P, fun σ first hno => ?_⟩
@@ -173,25 +169,15 @@ theorem knowledge_sound_of_setting_play {p : Verity.Flock.Plain.Profile} {sample
         ∃ P : Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
           ∀ (ha : PlanAgrees P.scope.table.S.m P.scope.table.S.kLog (2 * P.scope.table.S.regions.length + 2))
             (reruns : ℕ), 1 ≤ reruns →
-            Security.KnowledgeSound (Statement := Message) (Prover := Message → Strategy)
-              (Seed := Message → Fin reruns → Live s) (fun _ wit => (tb.statement l).Holds Op.eval wit) id
-              (fun Pv (c : Message → Live s) first => playAt s first (Pv first) (c first))
-              (fun _ run => run.1 () = some [true])
-              (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-              (fun Pv first ev => ∀ (c₀ : Message → Live s) (s₀ : Message → Fin reruns → Live s),
-                Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
-                    ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
-                      @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
-                  P.scope.table.knowledgeError H512 enc512 leaf512
-                    (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs
-                      (numbered (remembered s.schedule.turns (Pv first))) first
-                      (P.scope.plan_of_setting h ha)).strategy reruns) := by
-  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := knowledge_sound_of_setting h hT hc hgood
+            RerunKnowledge (playAt s) (fun run => run.1 () = some [true]) ((tb.statement l).Holds Op.eval) reruns
+              fun Pv first => P.scope.table.knowledgeError H512 enc512 leaf512
+                (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs
+                  (numbered (remembered s.schedule.turns (Pv first))) first
+                  (P.scope.plan_of_setting h ha)).strategy reruns := by
+  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := knowledge_sound_of_setting_numbered h hT hc hgood
   refine ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ?_⟩
   obtain ⟨P, ks⟩ := hP tb l htab hl
-  refine ⟨P, fun ha reruns hK => ?_⟩
-  have := knowledge_play Verity.Flock.Plain.ops (ks ha reruns hK)
-  exact this
+  exact ⟨P, fun ha reruns hK => knowledge_play Verity.Flock.Plain.ops (ks ha reruns hK)⟩
 
 /-- The numbered run returns the results of Core's log in order, and Core's result is the entry after the turns. -/
 theorem playAtWith_numbered (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (σ : Strategy)

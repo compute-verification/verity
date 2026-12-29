@@ -1,5 +1,6 @@
 import Proofs.Constructions.Pouw.Strategy
 import Proofs.Constructions.Pouw.Weights
+import constructions.Common.Break
 
 /-!
 # PoUW, the salt is tied to the first challenge
@@ -17,151 +18,21 @@ namespace Verity.Constructions.Pouw
 
 open Rounds
 open PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus Properties.Pouw.Commit
-open _root_.Pouw (pr)
+open _root_.Constructions.Common (HashCollision)
 open _root_.Pouw.PearlPlus.Sample
-
-/-- The salt coin's opening a manifest states. -/
-def saltOpening (man : Lean.Json) : Option CoinOpening :=
-  (get? man "salt_opening").bind fun j => (CoinOpening.ofJson j).toOption
 
 /-- **`load` ties a pass's salt to the epoch's salt coin**: under an in-process challenger's commitment `c`, the pass's
 salt is `epochSalt` of an opening against `c` after the pass's fixed operands' root, which is the fold of the roots the
 pass states. -/
 theorem load_salt {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load coins man = .ok p) :
     (∀ c, coins = .inproc c → ∃ o, saltOpening man = some o ∧ epochSalt c o p.weightsRoot = .ok (.ok p.salt)) ∧
-      PouwCommit.weightsRoot p.weightRoots = .ok p.weightsRoot := by
-  unfold load at h
-  obtain ⟨u0, hman, h⟩ := bind_ok h
-  cases hd : passesDistinct [man] with
-  | some w => simp [throwRefusal, hd] at h
-  | none =>
-  rw [throwRefusal.eq_def, hd] at h
-  obtain ⟨scheme, hsch, h⟩ := bind_ok h
-  obtain ⟨mj, hmj, h⟩ := bind_ok h
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder at h
-  split at h
-  case h_2 => cases h
-  rename_i usA
-  obtain ⟨us, hus, h⟩ := bind_ok h
-  cases hus
-  dsimp (config := { zeta := false, zetaDelta := true }) only at h
-  obtain ⟨matmuls, hmm, h⟩ := bind_ok h
-  obtain ⟨wj, hwj, h⟩ := bind_ok h
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder at h
-  split at h
-  case h_2 => cases h
-  rename_i kv
-  obtain ⟨weights, hweights, h⟩ := bind_ok h
-  cases hweights
-  dsimp (config := { zeta := false, zetaDelta := true }) only at h
-  obtain ⟨roots, hroots, h⟩ := bind_ok h
-  split at h
-  case h_2 => cases h
-  rename_i openingJ hoj
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder cj lv jo at h
-  generalize hb : lv = b at h
-  obtain ⟨opening, hop, h⟩ : ∃ opening, (∀ o, opening = Sum.inl o → saltOpening man = some o) ∧
-      jo opening = .ok p := by
-    split at h
-    all_goals
-      split at h; rotate_left; cases h; rename_i hj
-      obtain ⟨o', ho', h⟩ := bind_ok h
-      cases ho'
-      exact ⟨_, fun o e => (by first | (cases e; simp [saltOpening, hoj, hj, Except.toOption]) | cases e), h⟩
-  dsimp (config := { zeta := false }) only [jo] at h
-  simp (config := { zeta := false }) only [hb] at h
-  generalize hc : cj = co at h
-  cases co with
-  | none => cases h
-  | some claimedJ =>
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder jc at h
-  obtain ⟨claimed, h⟩ : ∃ claimed, jc claimed = .ok p := by
-    split at h
-    all_goals (split at h; rotate_left; cases h; obtain ⟨o', ho', h⟩ := bind_ok h; cases ho'; exact ⟨_, h⟩)
-  dsimp (config := { zeta := false }) only [jc] at h
-  extract_lets -underBinder same jsame at h
-  split at h
-  · cases h
-  dsimp (config := { zeta := false }) only [jsame] at h
-  extract_lets -underBinder jw at h
-  split at h
-  · cases h
-  dsimp (config := { zeta := false }) only [jw] at h
-  extract_lets -underBinder ws jws at h
-  split at h
-  · cases h
-  dsimp (config := { zeta := false }) only [jws] at h
-  extract_lets -underBinder jwr at h
-  obtain ⟨weightsRoot, hwr, h⟩ : ∃ r, PouwCommit.weightsRoot roots = .ok r ∧ jwr r = .ok p := by
-    split at h
-    · rename_i hw
-      obtain ⟨o', ho', h⟩ := bind_ok h
-      cases ho'
-      exact ⟨_, hw, h⟩
-    · cases h
-  dsimp (config := { zeta := false }) only [jwr] at h
-  extract_lets -underBinder jsalt at h
-  obtain ⟨salt, hsalt, h⟩ : ∃ s, (∀ c, coins = .inproc c → ∃ o, saltOpening man = some o ∧
-      epochSalt c o weightsRoot = .ok (.ok s)) ∧ jsalt s = .ok p := by
-    split at h
-    all_goals first
-      | cases h
-      | (split at h <;> first
-          | cases h
-          | (rename_i hes
-             obtain ⟨o', ho', h⟩ := bind_ok h
-             cases ho'
-             exact ⟨_, (fun c hc => by first | (cases hc; exact ⟨_, hop _ rfl, hes⟩) | (cases hc)), h⟩))
-  dsimp (config := { zeta := false }) only [jsalt] at h
-  extract_lets -underBinder jsl at h
-  split at h
-  · cases h
-  dsimp (config := { zeta := false }) only [jsl] at h
-  extract_lets -underBinder wj at h
-  obtain ⟨records, hrecords, h⟩ := bind_ok h
-  obtain ⟨splits, hsplits, h⟩ := bind_ok h
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder jcr at h
-  split at h
-  · cases h
-  rename_i hcr
-  dsimp (config := { zeta := false }) only [jcr] at h
-  obtain ⟨pubj, hpubj, h⟩ := bind_ok h
-  obtain ⟨published, hpub, h⟩ := bind_ok h
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder jrr at h
-  split at h
-  · cases h
-  rename_i hroot
-  dsimp (config := { zeta := false }) only [jrr] at h
-  obtain ⟨u0, hy, h⟩ := bind_ok h
-  obtain ⟨rootsA, hrootsA, h⟩ := bind_ok h
-  obtain ⟨c, hc, h⟩ := bind_ok h
-  obtain ⟨rootj, hrootj, h⟩ := bind_ok h
-  obtain ⟨root, hroot', h⟩ := bind_ok h
-  obtain ⟨countj, hcountj, h⟩ := bind_ok h
-  try dsimp (config := { zeta := false }) only at h
-  split at h
-  case h_2 => cases h
-  rename_i count hcount
-  obtain ⟨yRoots, hyRoots, h⟩ := bind_ok h
-  obtain ⟨u1, hdomain, h⟩ := bind_ok h
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder pp at h
-  split at h
-  · cases h
-  have hp : pp = p := Except.ok.inj h
-  subst hp
-  exact ⟨hsalt, hwr⟩
+      PouwCommit.weightsRoot p.weightRoots = .ok p.weightsRoot :=
+  ⟨(load_ok h).salt, (load_ok h).weightsRoot⟩
 
-/-- Two different messages with one SHA-512 digest, each hashed in checking an opening of an epoch's salt coin. -/
-def CoinCollision (epoch : ℕ) (o o' : CoinOpening) : Prop :=
-  ∃ x ∈ coinHashed epoch (LABELS.idxOf "salt") o, ∃ y ∈ coinHashed epoch (LABELS.idxOf "salt") o',
-    x ≠ y ∧ Flock.Sha512.hash x = Flock.Sha512.hash y
+/-- The finder of the salt coin's break on two openings of an epoch's salt coin: the first messages hashed in checking
+them, one of each, that differ and have one SHA-512 digest. -/
+def coinCollision (epoch : ℕ) (o o' : CoinOpening) : Option (HashCollision Flock.Sha512.hash) :=
+  HashCollision.find Flock.Sha512.hash (coinHashed epoch (LABELS.idxOf "salt") o) (coinHashed epoch (LABELS.idxOf "salt") o')
 
 theorem Coins.sizes {b : ByteArray} {k : Coins} (h : Coins.split? b = some k) :
     k.salt.size = 32 ∧ k.saltHiding.size = 192 := by
@@ -197,20 +68,32 @@ def Coins.saltAt (k : Coins) (weightsRoot : ByteArray) : Except String ByteArray
 
 theorem load_salt_tied {k : Coins} (h32 : k.salt.size = 32) (h192 : k.saltHiding.size = 192) {man : Lean.Json}
     {p : Pass} (h : load (.inproc (k.commitment 0)) man = .ok p) :
-    k.saltAt p.weightsRoot = .ok p.salt ∨ ∃ o, saltOpening man = some o ∧ CoinCollision 0 o (k.opening 0 p.weightsRoot) := by
+    k.saltAt p.weightsRoot = .ok p.salt ∨ ∃ o, saltOpening man = some o ∧
+      (coinCollision 0 o (k.opening 0 p.weightsRoot)).isSome = true := by
   obtain ⟨o, hso, ho⟩ := (load_salt h).1 _ rfl
   obtain ⟨hopen, hs⟩ := epochSaltAccepts _ _ _ _ ho
   rcases coinBinding _ o (k.opening 0 p.weightsRoot) "salt" _ _ (coinAccepts_complete _ _ _ _ hopen)
     (k.opens 0 _ h32 h192) with e | col
   · exact .inl (by rw [Coins.saltAt, ← show o.coin = k.salt from e]; exact hs)
-  · exact .inr ⟨o, hso, (show CoinCollision 0 o _ from col)⟩
+  · obtain ⟨x, hx, y, hy, ne, eq⟩ := col
+    exact .inr ⟨o, hso, HashCollision.find_isSome hx hy ne eq⟩
 
-/-- **A break of the salt coin, data of the run**: a manifest of `ms` loads under `coins` to a pass, and the salt
-coin's opening that manifest states (`saltOpening`) and the challenge's opening of the coin after the pass's fixed
-operands' root hash two different messages to one SHA-512 digest (`CoinCollision`). The manifest, its pass and its
-opening are the run's: nothing in it is chosen. -/
-def CoinBreak (coins : EpochCoins) (ms : List Lean.Json) (k : Coins) : Prop :=
-  ∃ man ∈ ms, ∃ p o, load coins man = .ok p ∧ saltOpening man = some o ∧ CoinCollision 0 o (k.opening 0 p.weightsRoot)
+/-- **The finder of the salt coin's break**: of the manifests that load under `coins` to a pass, the first whose stated
+opening of the salt coin (`saltOpening`) collides (`coinCollision`) with the challenge's opening after that pass's fixed
+operands' root. -/
+def coinBreak (coins : EpochCoins) (ms : List Lean.Json) (k : Coins) : Option (HashCollision Flock.Sha512.hash) :=
+  ms.findSome? fun man => match load coins man, saltOpening man with
+    | .ok p, some o => coinCollision 0 o (k.opening 0 p.weightsRoot)
+    | _, _ => none
+
+/-- The finder `coinBreak` returns a break on these coins and manifests. -/
+def CoinBreak (coins : EpochCoins) (ms : List Lean.Json) (k : Coins) : Prop := (coinBreak coins ms k).isSome = true
+
+/-- A manifest that loads and states a colliding opening makes the finder return a break. -/
+theorem coinBreak_isSome {coins : EpochCoins} {ms : List Lean.Json} {k : Coins} {man : Lean.Json} {p : Pass}
+    {o : CoinOpening} (mem : man ∈ ms) (loaded : load coins man = .ok p) (stated : saltOpening man = some o)
+    (col : (coinCollision 0 o (k.opening 0 p.weightsRoot)).isSome = true) : CoinBreak coins ms k :=
+  List.findSome?_isSome_iff.mpr ⟨man, mem, by simpa only [loaded, stated] using col⟩
 
 variable {P : Params} {select : Message → Option Declaration}
 
@@ -248,20 +131,20 @@ theorem AcceptedRun.salt_tied (r : AcceptedRun Boundary.bytes P select) {k : Coi
   have hload := (planMeans _ _ r.decoded.planned).2.1
   obtain ⟨man, hm, hman₀⟩ := mapM_ok_mem hload p hp
   have hman : load (.inproc (k.commitment 0)) man = .ok p := hc ▸ hman₀
-  exact (load_salt_tied h32 h192 hman).resolve_right fun ⟨o, hso, h⟩ => col ⟨man, hm, p, o, hman₀, hso, h⟩
+  exact (load_salt_tied h32 h192 hman).resolve_right fun ⟨o, hso, h⟩ => col (coinBreak_isSome hm hman₀ hso h)
 
 variable {Q R S : Type}
 
 /-- **Soundness at the challenge's salt.** `sound`, with the tiles' salt the function `Coins.saltAt` of the first
 challenge and the passes' fixed operands' root: there is one salt `x`, `saltAt` of the challenge's coins at every pass's
 fixed operands' root, such that over a uniform sample an accepted run leaves the tiles that are not good at `x` more
-than `epsilon` of the tickets with probability at most `DELTA`; or two of the strategy's openings collide; or two
+than `epsilon` of the tickets with probability at most `DELTA`; or two of the prover's openings collide; or two
 messages hashed in checking the salt coin's openings collide. -/
 theorem sound_tied (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r₀ : AcceptedRun Boundary.bytes P select}
     (h₀ : σ.runs d salt r₀) (one : OneOperand r₀.passes) (served : P.testInstance = false) {k : Coins}
     (hk : (bytes? salt).bind Coins.ofChallenge? = some k) :
     (∃ x, (∀ p ∈ r₀.passes, k.saltAt p.weightsRoot = .ok x) ∧
-      pr (fun c : Sample r₀.passes P.draws => ∃ (r : AcceptedRun Boundary.bytes P select) (n : ℕ), σ.runs d salt r ∧
+      Claims.Pr (fun c : Sample r₀.passes P.draws => ∃ (r : AcceptedRun Boundary.bytes P select) (n : ℕ), σ.runs d salt r ∧
         r.Published c n ∧
         ¬ TicketShare r₀.passes (badTiles (fun _ : S => _root_.Pouw.PearlPlus.Bridge.bytesNat x) (runRoot r₀.passes) H s r₀.passes
           (σ.table d salt r₀).workload (σ.table d salt r₀).trace) (epsilon P.draws r.over DELTA)) ≤ (DELTA : ℝ)) ∨

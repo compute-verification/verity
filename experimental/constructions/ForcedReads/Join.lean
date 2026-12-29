@@ -80,12 +80,12 @@ def schemeRun (W : Widths) : Scheme where
   sample := fun coin n => baseDigits n samples coin
   widths := W
 
-/-- **The strategy the devices induce** on an execution, ONE strategy for the run of the passes: at a
+/-- **The prover the devices induce** on an execution, ONE prover for the run of the passes: at a
     write it commits, in C bits, to the data and salt of the device of the write's pass; at a read of
     pass p it names the block and answers with the digest that pass p's device put out; after pass
     p's sample coin it sends that pass's openings. -/
 def inducedRun : Strategy :=
-  scripted (passWidths (wire N (N*n) Z D C O coins) passes)
+  scripted (passWidths (Widths.least N (N*n) Z D C O coins) passes)
     (passAnswer (fun u => cut C commit (dataRun M H0 passes sts slots u) (saltRun M H0 passes sts slots u))
       (passWords M H0 passes sts O slots) 0)
 
@@ -93,16 +93,16 @@ def inducedRun : Strategy :=
     each pass its sample coin. -/
 def coinsRun (i : Nat) : Nat := (passCoins (slotWord N n) (passWords M H0 passes sts O slots) []).getD i 0
 
-/-- **The run is accepted**: Core's graph over the passes, run against the strategy the devices induce,
+/-- **The run is accepted**: Core's graph over the passes, run against the prover the devices induce,
     under the execution's coins and with the execution's scheme, gives the verdict accept. -/
 def runAccepted : Bool :=
-  decide (passVerdict (schemeRun M H0 commit samples passes sts C slots (wire N (N*n) Z D C O coins)) passes
+  decide (passVerdict (schemeRun M H0 commit samples passes sts C slots (Widths.least N (N*n) Z D C O coins)) passes
     (inducedRun M H0 commit coins passes sts C O slots) (coinsRun M H0 passes sts O slots) = some [true])
 
-/-- The words opened in pass p hold a collision of the commitment with the data and salt committed
-    for one of the pass's reads. -/
-def opensCollision (p : Nat) (st : Stage N n R Z Q D k Load space b) : Bool :=
-  collides
+/-- **The finder of pass p's break**: among the words opened, against the data and salt committed for the
+    pass's reads. -/
+def opensCollision (p : Nat) (st : Stage N n R Z Q D k Load space b) : Option (Collision (Commits (cut C commit))) :=
+  openedCollision
     (fun i => dataRun M H0 passes sts slots (origin passes.flatten (keyRead st.dev st.z H0 (upTo passes p) slots (M,st.v) i)))
     (fun i => saltRun M H0 passes sts slots (origin passes.flatten (keyRead st.dev st.z H0 (upTo passes p) slots (M,st.v) i)))
     (cut C commit) R ((st.reveal (M,st.v) st.coin).map (· % 2^O))
@@ -128,18 +128,18 @@ theorem keyCount_upTo (p : Nat) : keyCount (upTo passes p) ≤ keyCount passes.f
       (passes.take p).flatten.countP (· != Event.read) := by congr 1; funext x; simp
   omega
 
-/-- **The join over passes.** If the run of the strategy the devices induce on Core's graph over the
-    passes is accepted, then in every pass that opens no collision of the commitment, every read the
+/-- **The join over passes.** If the run of the prover the devices induce on Core's graph over the
+    passes is accepted, then in every pass where the finder `opensCollision` returns nothing, every read the
     pass's coin samples carries the pass's device's digest, and that digest is H of the encoding of the
     slot the read names. ONE execution, each coin below `coins`, the pass's seeds distinct and those of
     no read of an earlier pass. No assumption: each pass has R reads, the run at most n writes and
-    re-keys; the wire carries every value at `wire`'s widths; the break returned is the collision. -/
+    re-keys; the wire carries every value at the least widths (`Widths.least`); break returned: the finder's. -/
 theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ passes, es.count .read = R)
     (room : keyCount passes.flatten ≤ n) (below : ∀ st ∈ sts, st.coin < coins)
     (ok : runAccepted M H0 commit samples coins passes sts C O slots = true)
     {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st)
     (distinct : Function.Injective st.z) (fresh : ∀ q st', q < p → sts[q]? = some st' → ∀ i j, st'.z j ≠ st.z i)
-    (free : opensCollision M H0 commit passes sts C O slots p st = false)
+    (free : opensCollision M H0 commit passes sts C O slots p st = none)
     (i : Fin R) (mem : i.val ∈ baseDigits R samples st.coin) :
     st.dev.right st.z H0 (upTo passes p) slots (M,st.v) i = true := by
   have pN : 0 < N := Nat.pos_of_ne_zero fun h => by simp [h] at slots
@@ -151,22 +151,22 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
     simp only [passWords,List.getElem?_map,List.getElem?_mapIdx]
     cases passes[q]? <;> rfl
   have wires : ∀ q ∈ passWords M H0 passes sts O slots, q.1.count .read ≤ R ∧
-      (∀ r, r < R → Wire (wire N (N*n) Z D C O coins).index [q.2.blk r]) ∧
-      (∀ r, r < R → Wire (wire N (N*n) Z D C O coins).seed [q.2.sd r]) ∧
-      (∀ r, Wire (wire N (N*n) Z D C O coins).digest [q.2.d r]) ∧ Wire (wire N (N*n) Z D C O coins).coin [q.2.coin] ∧
-      Wire (wire N (N*n) Z D C O coins).opening (q.2.reveal q.2.coin) := fun q m => by
+      (∀ r, r < R → InWidth (Widths.least N (N*n) Z D C O coins).index [q.2.blk r]) ∧
+      (∀ r, r < R → InWidth (Widths.least N (N*n) Z D C O coins).seed [q.2.sd r]) ∧
+      (∀ r, InWidth (Widths.least N (N*n) Z D C O coins).digest [q.2.d r]) ∧ InWidth (Widths.least N (N*n) Z D C O coins).coin [q.2.coin] ∧
+      InWidth (Widths.least N (N*n) Z D C O coins).opening (q.2.reveal q.2.coin) := fun q m => by
     obtain ⟨p',lt,rfl⟩ := List.mem_mapIdx.mp m
     have at' : sts[p']? = some sts[p'] := List.getElem?_eq_getElem (lens ▸ lt)
     simp only [at',Option.map_some,Option.getD_some]
     exact ⟨Nat.le_of_eq (reads _ (List.getElem_mem lt)),fun r _ => fits_width (Nat.mod_lt _ pN),
       fun r lt => fits_width (by simp [Stage.words,seedOf,lt]),fun r => fits_width (Nat.mod_lt _ pD),
       fits_width (below _ (List.getElem_mem _)),fits_cut O _⟩
-  have follows := follows_passes (W := wire N (N*n) Z D C O coins) (R := R)
+  have follows := follows_passes (W := Widths.least N (N*n) Z D C O coins) (R := R)
     (fun u => cut C commit (dataRun M H0 passes sts slots u) (saltRun M H0 passes sts slots u)) (slotWord N n) _
     (coinsRun M H0 passes sts O slots) (fun u => fits_cut C [commit _ _]) (fun j k => fits_width (slotWord_lt slots j k))
     (passWords M H0 passes sts O slots) [] [] 0 (fun _ => rfl)
     (fun i w h => by simp [coinsRun,List.getD_eq_getElem?_getD,h]) wires
-  rw [(List.flatMap_map (f := fun q : List Event × Words => q.1) (g := wturns (wire N (N*n) Z D C O coins))
+  rw [(List.flatMap_map (f := fun q : List Event × Words => q.1) (g := wturns (Widths.least N (N*n) Z D C O coins))
     (l := passWords M H0 passes sts O slots)).symm,maps] at follows
   have acc := scripted_accepted _ _ _ _ _ follows (of_decide_eq_true ok)
   have lt : p < passes.length := lens ▸ (List.getElem?_eq_some_iff.mp at_).1
@@ -228,11 +228,9 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
       Fin.is_lt,and_self,Fin.eta,pass,at_,hashOf,first,slot] at h
     simp only [Device.right,digestRight,decide_eq_true_eq]
     exact h
-  · have : opensCollision M H0 commit passes sts C O slots p st = true := by
-      simp only [opensCollision,collides,List.any_eq_true,Bool.and_eq_true,bne_iff_ne,beq_iff_eq]
-      exact ⟨i.val,List.mem_range.mpr i.is_lt,B,memB,s,memS,e,cm.symm⟩
-    rw [this] at free
-    cases free
+  · have : (opensCollision M H0 commit passes sts C O slots p st).isSome = true :=
+      openedCollision_isSome i.is_lt memB memS e cm.symm
+    simp [free] at this
 
 /-- At a seed of pass p that no earlier pass has, the run's H is pass p's. ONE execution. -/
 theorem hashRun_first {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st) (c : Fin Z × Fin Q)
@@ -288,13 +286,13 @@ theorem answers_are_hashRun {p : Nat} {st : Stage N n R Z Q D k Load space b} (a
 
 end
 
-/-- One pass alone: its run is accepted and it opens no collision of the commitment. The execution
+/-- One pass alone: its run is accepted and the finder `opensCollision` returns nothing. The execution
     is x = ((M, v), coin). -/
 def acceptedNoCollision {N n R Z Q D k Load space b : Nat} (dev : Device (N*n) R Z Q D k Load space b)
     (z : Fin R → Fin Z) (H0 : Fin Z × Fin Q → Fin D) (commit : Nat → Nat → Nat)
     (reveal : Oracles (N*n) Q R D → Nat → List Nat) (samples coins : Nat) (events : List Event) (C O : Nat)
     (slots : 0 < N*n) (x : Oracles (N*n) Q R D × Nat) : Bool :=
   runAccepted x.1.1 H0 commit samples coins [events] [⟨dev,z,x.1.2,x.2,reveal⟩] C O slots &&
-    !opensCollision x.1.1 H0 commit [events] [⟨dev,z,x.1.2,x.2,reveal⟩] C O slots 0 ⟨dev,z,x.1.2,x.2,reveal⟩
+    (opensCollision x.1.1 H0 commit [events] [⟨dev,z,x.1.2,x.2,reveal⟩] C O slots 0 ⟨dev,z,x.1.2,x.2,reveal⟩).isNone
 
 end Constructions.ForcedReads

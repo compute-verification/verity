@@ -79,20 +79,22 @@ theorem matmulOf_index (u : Json) :
 def Shaped (man : Json) (p : Pass) : Prop :=
   Indexed man p ∧ workloadReason (p.records.map (·.matmul)) = none
 
+/-- Records mapped from calls paired with their matmuls, each keeping its own, have those matmuls in order. -/
+theorem records_matmuls {us : List Json} {mms : List Matmul} {rs : List UnitRecord} {F : Json × Matmul → Except Refusal UnitRecord}
+    (hmms : us.mapM matmulOf = .ok mms) (hr : (us.zip mms).mapM F = .ok rs)
+    (hF : ∀ q, Ret (fun r => r.matmul = q.2) (F q)) : rs.map (·.matmul) = mms := by
+  obtain ⟨hl, hg⟩ := mapM_ok_get hr
+  have hl' := (mapM_ok_get hmms).1
+  refine List.ext_getElem (by simp [hl, hl']) fun j h1 h2 => ?_
+  obtain ⟨q, hq, hFq⟩ := hg j _ (List.getElem?_eq_getElem (by simpa using h1))
+  rw [List.getElem_map, hF q _ hFq]
+  exact Option.some.inj ((List.getElem?_zip_eq_some.1 hq).2.symm.trans (List.getElem?_eq_getElem h2))
+
 theorem shaped_of {man : Json} {us : Array Json} {mms : List Matmul} {p : Pass} {F : Json × Matmul → Except Refusal UnitRecord}
     (hm : key man "matmuls" = .ok (.arr us)) (hmms : us.toList.mapM matmulOf = .ok mms)
     (hr : (us.toList.zip mms).mapM F = .ok p.records) (hw : workloadReason mms = none)
     (hF : ∀ q, Ret (fun r => r.matmul = q.2) (F q)) : Shaped man p := by
-  refine ⟨fun us' hus' pos r hpos => ?_, ?_⟩
-  swap
-  · obtain ⟨hl, hg⟩ := mapM_ok_get hr
-    have hl' := (mapM_ok_get hmms).1
-    rw [← hw]
-    congr 1
-    refine List.ext_getElem (by simp [hl, hl']) fun j h1 h2 => ?_
-    obtain ⟨q, hq, hFq⟩ := hg j _ (List.getElem?_eq_getElem (by simpa using h1))
-    rw [List.getElem_map, hF q _ hFq]
-    exact Option.some.inj ((List.getElem?_zip_eq_some.1 hq).2.symm.trans (List.getElem?_eq_getElem h2))
+  refine ⟨fun us' hus' pos r hpos => ?_, by rw [records_matmuls hmms hr hF, hw]⟩
   cases (key_ok hm).symm.trans hus'
   obtain ⟨⟨u, mm⟩, hq, hFq⟩ := (mapM_ok_get hr).2 pos r hpos
   obtain ⟨hu, hmm⟩ := List.getElem?_zip_eq_some.1 hq
@@ -101,30 +103,9 @@ theorem shaped_of {man : Json} {us : Array Json} {mms : List Matmul} {p : Pass} 
   obtain ⟨j, hj, hj'⟩ := matmulOf_index u mm hmm'
   exact ⟨u, j, hu, hj, by rw [hj', hF _ r hFq]⟩
 
-theorem none_of {α : Type} {o : Option α} (h : ∀ a, o = some a → False) : o = none :=
-  Option.eq_none_iff_forall_not_mem.2 h
-
-set_option maxHeartbeats 800000 in
-theorem load_shaped (coins : EpochCoins) (man : Json) : Ret (Shaped man) (load coins man) := by
-  unfold load throwRefusal
-  refine .bind fun _ _ => ?_
-  split
-  · exact .error
-  refine .bind fun _ _ => .bind fun _ hm => ?_
-  dsimp only
-  split
-  case h_2 => exact .refuse
-  refine .bind fun us hus => .bind fun mms hmms => .bind fun _ _ => ?_
-  cases hus
-  iterate 2 repeat' first
-    | exact .error
-    | exact .refuse
-    | (refine .bind fun _ _ => ?_)
-    | (refine .ite .refuse ?_)
-    | exact .pure rfl
-    | refine .pure (shaped_of hm hmms (by assumption) (none_of (by assumption)) fun q => ?_)
-    | (refine .ite ?_ ?_)
-    | split
+theorem load_shaped (coins : EpochCoins) (man : Json) : Ret (Shaped man) (load coins man) := fun _ h => by
+  obtain ⟨_, _, hm, hmms, hw, -, _, hr, hF⟩ := (load_ok h).calls
+  exact shaped_of hm hmms hr hw fun q r hq => (hF q r hq).1
 
 /-! ## The places -/
 

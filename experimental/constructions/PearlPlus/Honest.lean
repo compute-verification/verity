@@ -1,10 +1,11 @@
 import constructions.PearlPlus.Protocol
-import security.Proofs.Protocols.Strategy
+import constructions.Common.Chain
+import constructions.Common.Commit
 
 /-! The honest prover on Core's execution, and runs by evaluation at toy parameters. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
-open Rounds Rounds.Execution
+open Common Rounds Rounds.Execution
 
 /-- The verifier's two challenges. The honest work is absent: the prover is a `Strategy`. -/
 def coins (c1 c2 : Message) (_ : Nat) : Provider Ask Id := fun
@@ -20,12 +21,11 @@ def honest (S : Scheme) (w : Work) : Strategy
 
 /-- The verdict of a prover's run on a declaration under the two challenges. -/
 def verdict (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d c1 c2 : Message) : Option Message :=
-  ((σ.play "prover" (coins c1 c2) (graph S "prover" "verifier" saltBits sampleBits) (fun _ => some d)).run []).1 ()
+  outcome σ "prover" (coins c1 c2) d (graph S "prover" "verifier" saltBits sampleBits)
 
 namespace Toy
 
-/-- A toy hash of a sequence of words. -/
-def mix (xs : List Nat) : Nat := xs.foldl (fun h x => (h * 1000003 + x + 12345) % 2147483647) 7
+open Common.Toy (mix positional)
 
 /-- The toy ring: the integers modulo 2^16. A row is its entries and then one blind word. -/
 def entries (row : List Nat) : List Nat := row.dropLast
@@ -44,15 +44,15 @@ def layout : List Nat → List Tile
       ⟨[2 * i, 2 * i + 1], [2 * j, 2 * j + 1], k⟩
   | _ => []
 
-/-- Toy parameters. The commitment to a sequence is the hash of its values' hashes, and a path is those
-    hashes. The inert-work bound: at most one word in four is zero. Three tickets are drawn. -/
+/-- Toy parameters. The commitment is Common's toy one. The inert-work bound: at most one word in four is
+    zero. Three tickets are drawn. -/
 def scheme : Scheme where
   width := 32
   Words := List Nat
   salt coin roots := mix (coin :: roots)
-  commit vs := mix (vs.map mix)
-  path vs _ := vs.map mix
-  opens _ root i v π := mix π == root && π[i]? == some (mix v)
+  commit := (positional 0).commit
+  path := (positional 0).path
+  opens _ := (positional 0).opens
   digest := mix
   layout := layout
   product salt rootB _ g a b := tileWords salt rootB g a b

@@ -34,12 +34,19 @@ def triples (x : Word) : List Word :=
 def choice : Description :=
   let firstLabel := read 9 (reply [2,5,8])
   let direct := read 9 (.scan 3 1 [] 2 (reply [11,12,13]))
-  let first := read 9 (.scan 1 2 [] 2 (emit (header 1 ++ [11] ++ header 8 ++ [1,1,5,6,7,8,9,10])))
+  let toNext := header 0 ++ header 8 ++ [1,1,5,6,7,8,9,10]
+  let first := read 9 (.scan 1 2 [] 2 (emit (header 1 ++ [11] ++ toNext)))
   let second := read 6 (.scan 2 3 [] 2 (reply [8,9]))
   let selectPlan := read 2 (.cond 3 1 2 [0,1] (.result []))
   let dispatch := read 1 (.cond 2 1 0 [0,1] (.result []))
   ⟨[majority,(2,firstLabel),(2,direct),(2,first),(2,second),(2,selectPlan),(2,dispatch)],
     read 1 (.cond 2 0 5 [0,1] (.result []))⟩
+
+/-- Search can prefer the direct plan even when the split is valid.
+    Check the latter independently, including the one-bit address. -/
+example : Run choice [[true]] [[true,false,true,false,true,false,true,true,false]]
+    ⟨[true,false,true],⟨29,13,48,21⟩,23⟩ :=
+  ((runWithin_iff (b := .limits 29 21)).mp (by decide +kernel)).1
 
 def draws := (words 9).filter (·.length == 9)
 
