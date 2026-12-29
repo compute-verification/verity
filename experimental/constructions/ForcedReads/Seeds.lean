@@ -32,25 +32,12 @@ theorem distinct_of_no_clash {z : Fin R → Fin Z} (no : clash z = false) : Func
 
 /-- **Seeds that clash are few**: at most a share R²/Z of the sequences of seeds. A COUNT. -/
 theorem clash_rare : (tables R Z).countP (clash (R := R)) * Z ≤ R * R * (tables R Z).length := by
-  rcases Nat.eq_zero_or_pos Z with rfl | pos
-  · simp
-  have each : ∀ i j : Fin R, (tables R Z).countP (fun z => decide (i ≠ j) && z i == z j) ≤ (tables R Z).length / Z :=
-    fun i j => (Nat.le_div_iff_mul_le pos).mpr (fiber _ j fun u v pu pv off => by
-      simp only [Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq] at pu pv
-      funext k
-      by_cases kj : k = j
-      · rw [kj,← pu.2,← pv.2]; exact off i pu.1
-      · exact off k kj)
-  have rows : ∀ i : Fin R, (tables R Z).countP (fun z => (List.finRange R).any fun j => decide (i ≠ j) && z i == z j) ≤
-      R * ((tables R Z).length / Z) := fun i => by
-    have := count_any (fun j z => decide (i ≠ j) && z i == z j) (tables R Z) _ (each i) (List.finRange R)
-    rwa [List.length_finRange] at this
-  have all := count_any (fun i z => (List.finRange R).any fun j => decide (i ≠ j) && z i == z j) (tables R Z) _ rows
-    (List.finRange R)
-  rw [List.length_finRange] at all
-  calc (tables R Z).countP clash * Z ≤ R * (R * ((tables R Z).length / Z)) * Z := Nat.mul_le_mul_right Z all
-    _ = R * R * ((tables R Z).length / Z * Z) := by ac_rfl
-    _ ≤ _ := Nat.mul_le_mul_left _ (Nat.div_mul_le_self ..)
+  have := count_any (fun i z => (List.finRange R).any fun j => decide (i ≠ j) && z i == z j) (tables R Z) (D := Z)
+    (fun i => count_any (fun j z => decide (i ≠ j) && z i == z j) (tables R Z) (fun j => fiber (t := 1) _ j fun u =>
+      ⟨[u i],Nat.le_refl _,fun v pv off => by
+        simp only [Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq] at pv
+        simp [← pv.2,off i pv.1]⟩) (List.finRange R)) (List.finRange R)
+  rwa [List.length_finRange,Nat.one_mul,← Nat.mul_assoc] at this
 
 theorem seen_congr (pos : Fin R → Nat) (u w : Fin R → Fin Z) (i : Fin R) (off : ∀ j, j ≠ i → u j = w j) {ℓ : Nat}
     (not : ¬ pos i < ℓ) : seen pos u ℓ = seen pos w ℓ :=
@@ -64,11 +51,6 @@ theorem resolve_congr (pos : Fin R → Nat) (u w : Fin R → Fin Z) (i : Fin R) 
   by_cases ji : j = i
   · subst ji; simp [not]
   · rw [off j ji]
-
-private theorem step_congr (ask ask' : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
-    (H H' : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D) (Dec : List Nat → Call → Option ((Nat × Fin q) × Nat)) (g : Had r R Z q D)
-    (a : ask g = ask' g) (h : H g.sent = H' g.sent) : step ask tells H Dec g = step ask' tells H' Dec g := by
-  unfold step; rw [a,h]
 
 /-- Until read i is named the device takes the same steps whatever read i's seed is; afterwards no
     call at that seed is at a seed of no named read. So a call counted as early for read i under the
@@ -87,11 +69,8 @@ private theorem early_same (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n
     intro gu gw rel m
     rw [play] at m ⊢
     by_cases named : pos i < gw.sent.length
-    · have keeps : pos i < (step (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec gw).sent.length := by
-        obtain ⟨_,_,s,_,eq,_⟩ := grows (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec 1 gw
-        rw [show step (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec gw =
-          play (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec 1 gw from rfl,eq]
-        simp; omega
+    · have keeps := Nat.lt_of_lt_of_le named (step_sent (fun g => ask g (seen pos w g.sent.length)) tells
+        (hashAt pos slot x w H0) Dec gw).length_le
       rcases ih _ _ (.inr keeps) m with m | m
       · refine .inl ?_
         unfold step at m
@@ -114,10 +93,9 @@ private theorem early_same (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n
     · have same : gu = gw := rel.resolve_right named
       subst same
       have step_ : step (fun g => ask g (seen pos u g.sent.length)) tells (hashAt pos slot x u H0) Dec gu =
-          step (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec gu := by
-        refine step_congr _ _ tells _ _ Dec gu (by simp only [seen_congr pos u w i off named]) ?_
-        funext c'
-        simp only [hashAt,resolve_congr pos u w i off named]
+          step (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec gu :=
+        step_congr (by simp only [seen_congr pos u w i off named]) (fun _ _ => ⟨rfl,fun _ => rfl⟩) fun c' _ => by
+          simp only [hashAt,resolve_congr pos u w i off named]
       rw [step_]
       rcases ih _ _ (.inl rfl) m with m | m
       · obtain ⟨_,h,_,_,eq,_⟩ := grows (fun g => ask g (seen pos u g.sent.length)) tells (hashAt pos slot x u H0) Dec t
@@ -135,32 +113,22 @@ theorem early_rare (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (held 
     (ask : Fin N → Had r R Z q D → List (Fin Z) → Step Call Z q) (t : Nat) (x : Oracles n q R D) :
     (tables R Z).countP (fun z => early z (endState pos slot held tells dec z H0 ask t x)) * Z ≤
       R * t * (tables R Z).length := by
-  rcases Nat.eq_zero_or_pos Z with rfl | zpos
-  · simp
-  have each : ∀ i : Fin R, (tables R Z).countP (fun z => earlyAt z (endState pos slot held tells dec z H0 ask t x) i) ≤
-      t * (tables R Z).length / Z := fun i => by
-    refine (Nat.le_div_iff_mul_le zpos).mpr (fiber_many _ i t fun u => ?_)
-    refine ⟨((endState pos slot held tells dec u H0 ask t x).words.filter fun w => w.1.isNone).map (·.2.1),?_,fun w pw off => ?_⟩
-    · obtain ⟨_,h,_,_,eq,len,_⟩ := grows (fun g => ask (held x.1) g (seen pos u g.sent.length)) (tells x.1)
-        (hashAt pos slot x u H0) (dec x.1) t {}
-      rw [List.length_map]
-      refine Nat.le_trans (List.length_filter_le _ _) ?_
-      unfold endState Had.words
-      rw [eq]; simpa using len
-    · obtain ⟨rec,mem,ok⟩ := List.any_eq_true.mp pw
-      obtain ⟨o,s,c⟩ := rec
-      simp only [Bool.and_eq_true,Option.isNone_iff_eq_none,beq_iff_eq] at ok
-      obtain ⟨rfl,rfl⟩ := ok
-      rcases early_same pos slot x H0 (ask (held x.1)) (tells x.1) (dec x.1) u w i off c t {} {} (.inl rfl) mem with m | m
-      · simp [Had.words] at m
-      · exact List.mem_map.mpr ⟨_,List.mem_filter.mpr ⟨m,rfl⟩,rfl⟩
-  have all := count_any (fun i z => earlyAt z (endState pos slot held tells dec z H0 ask t x) i) (tables R Z) _ each
-    (List.finRange R)
-  rw [List.length_finRange] at all
-  calc _ ≤ R * (t * (tables R Z).length / Z) * Z := Nat.mul_le_mul_right Z all
-    _ = R * (t * (tables R Z).length / Z * Z) := Nat.mul_assoc ..
-    _ ≤ R * (t * (tables R Z).length) := Nat.mul_le_mul_left _ (Nat.div_mul_le_self ..)
-    _ = _ := (Nat.mul_assoc ..).symm
+  have := count_any (fun i z => earlyAt z (endState pos slot held tells dec z H0 ask t x) i) (tables R Z) (D := Z)
+    (fun i => fiber (t := t) _ i fun u => ?_) (List.finRange R)
+  · simpa [early,Nat.mul_assoc] using this
+  refine ⟨((endState pos slot held tells dec u H0 ask t x).words.filter fun w => w.1.isNone).map (·.2.1),?_,fun w pw off => ?_⟩
+  · obtain ⟨_,h,_,_,eq,len,_⟩ := grows (fun g => ask (held x.1) g (seen pos u g.sent.length)) (tells x.1)
+      (hashAt pos slot x u H0) (dec x.1) t {}
+    rw [List.length_map]
+    refine Nat.le_trans (List.length_filter_le _ _) ?_
+    unfold endState Had.words
+    rw [eq]; simpa using len
+  · obtain ⟨⟨o,s,c⟩,mem,ok⟩ := List.any_eq_true.mp pw
+    simp only [Bool.and_eq_true,Option.isNone_iff_eq_none,beq_iff_eq] at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    rcases early_same pos slot x H0 (ask (held x.1)) (tells x.1) (dec x.1) u w i off c t {} {} (.inl rfl) mem with m | m
+    · simp [Had.words] at m
+    · exact List.mem_map.mpr ⟨_,List.mem_filter.mpr ⟨m,rfl⟩,rfl⟩
 
 /-- Every word hashed was hashed when some of the final words were out. -/
 theorem hashed_from (ask : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
@@ -192,6 +160,31 @@ section
 variable {N n R Z Q D k Load space b : Nat}
 variable (dev : Device (N*n) R Z Q D k Load space b) (z : Fin R → Fin Z) (H0 : Fin Z × Fin Q → Fin D)
   (events : List Event) (slots : 0 < N*n)
+
+/-- Where the seeds are distinct, the first read with read i's seed is read i. -/
+theorem find_seed {z : Fin R → Fin Z} (distinct : Function.Injective z) {i : Fin R} {s : Fin Z} (eq : z i = s) :
+    (List.finRange R).find? (fun i' => z i' == s) = some i := by
+  cases f : (List.finRange R).find? (fun i' => z i' == s) with
+  | none => exact absurd (by simp [eq]) (List.find?_eq_none.mp f i (List.mem_finRange i))
+  | some i' => rw [distinct ((beq_iff_eq.mp (List.find?_some f :)).trans eq.symm)]
+
+/-- An answer of `hashAt`, got when some of the words F ends with were out, is the value of `hashOf`, for
+    any F that puts out the device's words, when the seeds are distinct and F made no early call. -/
+theorem hashAt_eq_hashOf (distinct : Function.Injective z) (x : Oracles (N*n) Q R D) {F : Had (2^b) R Z Q D}
+    (same : (dev.ends z H0 events slots x).sent = F.sent) (none : early z F = false) {pre rest : List Nat} {c : Fin Z × Fin Q}
+    (sent : F.sent = pre ++ rest) (m : hashAt (posOf events) (slotOf events slots) x z H0 pre c ∈ F.hashed) :
+    (hashAt (posOf events) (slotOf events slots) x z H0 pre c).2 = hashOf dev z H0 events slots x c := by
+  unfold hashAt hashOf at *
+  cases hr : resolve (posOf events) z pre c.1 with
+  | none =>
+    cases hf : (List.finRange R).find? (fun i => z i == c.1) with
+    | none => rfl
+    | some i =>
+      refine absurd none (Bool.not_eq_false _ ▸ List.any_eq_true.mpr ⟨i,List.mem_finRange i,List.any_eq_true.mpr
+        ⟨(Option.none,c),List.mem_map.mpr ⟨_,m,by simp [hr]⟩,by simpa using List.find?_some hf⟩⟩)
+  | some i =>
+    obtain ⟨named,eq⟩ := resolve_some hr
+    simp only [find_seed distinct eq,Had.slot,same,sent,List.getD_eq_getElem?_getD,List.getElem?_append_left named]
 
 end
 

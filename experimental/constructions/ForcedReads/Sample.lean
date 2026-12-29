@@ -18,15 +18,13 @@ theorem count_not {A : Type} (p : A → Bool) (l : List A) : l.countP (fun x => 
 /-- **A sample misses e + 1 failing reads on few coins.** If more than e of n reads fail, the coins
     whose t sampled reads all pass number at most (n − (e+1))^t of the n^t: a share at most
     (1 − (e+1)/n)^t. A COUNT over the sample coin; no assumption. -/
-theorem sampled (n : Nat) (bad : Nat → Bool) (e : Nat) (many : e < (List.range n).countP bad)
-    (t : Nat) : (List.range (n^t)).countP (fun coin => (baseDigits n t coin).all fun i => !bad i) ≤ (n-(e+1))^t := by
-  have good : (List.range n).countP (fun i => !bad i) ≤ n - (e+1) := by
-    have := count_not bad (List.range n)
-    rw [List.length_range] at this
-    omega
-  rw [← hits.count (List.range (n^t)) (event := fun coin => ∀ i ∈ baseDigits n t coin, bad i = false) _ fun _ => by simp,
-    baseDigits_all_good n t (bad · = false)]
-  exact Nat.pow_le_pow_left (Nat.le_trans (Nat.le_of_eq (hits.count _ (fun i => !bad i) fun _ => by simp)) good) t
+theorem sampled (n : Nat) (good : Nat → Bool) (e : Nat) (many : e < (List.range n).countP fun i => !good i)
+    (t : Nat) : (List.range (n^t)).countP (fun coin => (baseDigits n t coin).all good) ≤ (n-(e+1))^t := by
+  have few := count_not good (List.range n)
+  rw [List.length_range] at few
+  rw [← hits.count (List.range (n^t)) (event := fun coin => ∀ i ∈ baseDigits n t coin, good i = true) _ fun _ => by simp,
+    baseDigits_all_good n t (good · = true)]
+  exact Nat.pow_le_pow_left (Nat.le_trans (Nat.le_of_eq (hits.count _ good fun _ => Iff.rfl)) (by omega)) t
 
 /-- The sample reads the coin modulo n^t: the coin's higher digits are not read. -/
 theorem baseDigits_block (n : Nat) : ∀ (t k c : Nat), baseDigits n t (k * n^t + c) = baseDigits n t c
@@ -44,18 +42,18 @@ theorem baseDigits_block (n : Nat) : ∀ (t k c : Nat), baseDigits n t (k * n^t 
     read modulo n^t. If more than e of n reads fail, the coins whose t sampled reads all pass number at
     most (coins / n^t + 1)·(n − (e+1))^t: a share at most (1 − (e+1)/n)^t·(1 + n^t/coins). A COUNT over
     the sample coin; no assumption. -/
-theorem sampled_any (n : Nat) (bad : Nat → Bool) (e : Nat) (many : e < (List.range n).countP bad)
+theorem sampled_any (n : Nat) (good : Nat → Bool) (e : Nat) (many : e < (List.range n).countP fun i => !good i)
     (t coins : Nat) :
-    (List.range coins).countP (fun coin => (baseDigits n t coin).all fun i => !bad i) ≤
+    (List.range coins).countP (fun coin => (baseDigits n t coin).all good) ≤
       (coins / n^t + 1) * (n-(e+1))^t := by
-  have blocks : ∀ k : Nat, (List.range (k * n^t)).countP (fun coin => (baseDigits n t coin).all fun i => !bad i) ≤
+  have blocks : ∀ k : Nat, (List.range (k * n^t)).countP (fun coin => (baseDigits n t coin).all good) ≤
       k * (n-(e+1))^t := by
     intro k
     induction k with
     | zero => simp
     | succ k ih =>
       rw [Nat.succ_mul,List.range_add,List.countP_append,List.countP_map,Nat.succ_mul]
-      refine Nat.add_le_add ih (Nat.le_trans (Nat.le_of_eq (List.countP_congr fun c _ => ?_)) (sampled n bad e many t))
+      refine Nat.add_le_add ih (Nat.le_trans (Nat.le_of_eq (List.countP_congr fun c _ => ?_)) (sampled n good e many t))
       simp [baseDigits_block]
   have pos : 0 < n^t := Nat.pow_pos (Nat.pos_of_ne_zero fun h => by subst h; simp at many)
   have le : coins ≤ (coins / n^t + 1) * n^t := by
