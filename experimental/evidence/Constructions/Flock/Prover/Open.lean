@@ -54,15 +54,9 @@ def fronted (r : (Front × Sent) × C) : FrontWire → Val (Kind.type C)
   | .live => ⟨.live,after_ r⟩
 
 def frontCarry : FrontWire → OpenWire
-  | .word => .word
-  | .weight => .weight
-  | .live => .live
+  | .word => .word | .weight => .weight | .live => .live
 
-def frontLeaves : OpenWire → Option FrontWire
-  | .word => some .word
-  | .weight => some .weight
-  | .live => some .live
-  | _ => none
+def frontLeaves : OpenWire → Option FrontWire := home frontCarry [.word,.weight,.live]
 
 /-- Fold at the round's coin, and send the next round polynomial, covered. -/
 def foldLaneFlow {O : Type} (cover : F256 × F256 → F256 × F256) (last : Bool) (rest : Flow (Kind.type C) OpenWire O) :
@@ -176,21 +170,9 @@ def standing (r : (Standing × Sent) × C) : LevelWire → Val (Kind.type C)
   | .proofs => ⟨.proofs,r.1.1.proofs⟩
 
 def levelCarry : LevelWire → OpenWire
-  | .word => .word
-  | .weight => .weight
-  | .live => .live
-  | .held => .held
-  | .caps => .caps
-  | .proofs => .proofs
+  | .word => .word | .weight => .weight | .live => .live | .held => .held | .caps => .caps | .proofs => .proofs
 
-def levelLeaves : OpenWire → Option LevelWire
-  | .word => some .word
-  | .weight => some .weight
-  | .live => some .live
-  | .held => some .held
-  | .caps => some .caps
-  | .proofs => some .proofs
-  | _ => none
+def levelLeaves : OpenWire → Option LevelWire := home levelCarry [.word,.weight,.live,.held,.caps,.proofs]
 
 /-- **One level of the prover**, below the last: fold the word at the
     level's four coins, commit to what it leaves, and answer the queries.
@@ -273,8 +255,7 @@ inductive Opened where
   deriving DecidableEq
 
 def openedWire : Opened → OpenWire
-  | .proof => .proof
-  | .live => .live
+  | .proof => .proof | .live => .live
 
 /-- **Plain Flock's opening** of the table on `.table`, committed as `.held`,
     from what it holds on `.live`. -/

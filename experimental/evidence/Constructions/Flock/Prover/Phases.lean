@@ -27,6 +27,11 @@ abbrev PM (C : Type) := StateT Transcript (StateT C V)
 /-- What the prover holds between its actions. -/
 abbrev Talk (C : Type) := Transcript × C
 
+/-- Where a graph's results go: the result that lands on a wire, if one of them does. -/
+def home {S I : Type} [DecidableEq I] (lands : S → I) : List S → I → Option S
+  | [], _ => none
+  | s :: rest, i => if i = lands s then some s else home lands rest i
+
 /-- How the prover sends a number it computed. -/
 structure Sends where
   one : Slot → F128 → F128

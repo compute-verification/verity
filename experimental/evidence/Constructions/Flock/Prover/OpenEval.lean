@@ -15,7 +15,7 @@ variable {C : Type} (ch : Channel C) (ms : MerkleScheme) (x : OpenWire → Val (
 theorem lane_eval (last : Bool) (r : (Front × Sent) × C) :
     Flow.eval truth (laneFlow ch last) (Sum.elim (fronted r) x ∘ fed frontLeaves) =
       fronted <$> go (lane ch last r.1.1) (after_ r) := by
-  evaluate [laneFlow,foldLaneFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,frontLeaves,fronted,Sum.elim_inl,lane,foldLane,go_bind,go_pure]
+  evaluate [laneFlow,foldLaneFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,frontLeaves,home,frontCarry,fronted,Sum.elim_inl,lane,foldLane,go_bind,go_pure]
   refine bind_congr fun d => bind_congr fun _ => congrArg Except.ok ?_
   funext w
   cases w <;> rfl
@@ -32,7 +32,7 @@ theorem samples_agree (n dim : Nat) (g : Array F128) (hg : x .table = ⟨.elemen
       (go (steps (fun _ => sampled ch g dim) n r.1.1) (after_ r)) (Flow.eval truth (samplesFlow ch n dim) x) := by
   rw [go_steps]
   refine .rounds start (fun _ r => ?_) (by intro w; cases w <;> rfl)
-  evaluate [sampleFlow,joinFlow,drawFlow,sendFlow,tellFlow,Flow.eval_bind2,fed,frontLeaves,fronted,Sum.elim_inl,Sum.elim_inr,hg,
+  evaluate [sampleFlow,joinFlow,drawFlow,sendFlow,tellFlow,Flow.eval_bind2,fed,frontLeaves,home,frontCarry,fronted,Sum.elim_inl,Sum.elim_inr,hg,
     sampled,join,go_bind,go_pure]
   refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ =>
     congrArg Except.ok ?_
@@ -88,16 +88,16 @@ theorem ask_keeps (lv : Level) {w : OpenWire} (out : w ∉ [.opened,.rowWeight,.
 
 theorem samples_keeps (n dim : Nat) {w : OpenWire} (out : w ∉ [.word,.weight,.live]) :
     Flow.source (samplesFlow ch n dim) w = some w := by
-  cases w <;> first | exact absurd (by decide) out | kept [samplesFlow,frontLeaves]
+  cases w <;> first | exact absurd (by decide) out | kept [samplesFlow,frontLeaves,home,frontCarry]
 
 theorem lanes_keeps (n : Nat) (last : Nat → Bool) {w : OpenWire} (out : w ∉ [.word,.weight,.live]) :
     Flow.source (lanesFlow ch n last) w = some w := by
-  cases w <;> first | exact absurd (by decide) out | kept [lanesFlow,frontLeaves]
+  cases w <;> first | exact absurd (by decide) out | kept [lanesFlow,frontLeaves,home,frontCarry]
 
 theorem rise_keeps (sch : _root_.Flock.Schedule) (a : Nat) {w : OpenWire} (kept : w ∈ [.salts,.cap]) :
     Flow.source (riseFlow ch ms sch a) w = some w := by
   cases w <;> first | exact absurd kept (by decide) |
-    kept [riseFlow,commitFlow,samplesFlow,askFlow,keepFlow,joinFlow,drawFlow,tellFlow,sendFlow,frontLeaves]
+    kept [riseFlow,commitFlow,samplesFlow,askFlow,keepFlow,joinFlow,drawFlow,tellFlow,sendFlow,frontLeaves,home,frontCarry]
 
 theorem word_agree (r : (Front × Sent) × C) (hw : x .word = ⟨.words,r.1.1.word⟩) (hl : x .live = ⟨.live,after_ r⟩) :
     Agree (fun d y => y .yr = ⟨.elements,splitK r.1.1.word⟩ ∧ y .live = ⟨.live,after_ d⟩)
@@ -176,8 +176,8 @@ theorem begin_keeps (sch : _root_.Flock.Schedule) (cover : Cover) {w : OpenWire}
 theorem goOn_keeps (sch : _root_.Flock.Schedule) {w : OpenWire} (kept : w ∈ [.hidden,.laneRecord]) :
     Flow.source (goOnFlow ch ms sch) w = some w := by
   cases w <;> first | exact absurd kept (by decide) |
-    kept [goOnFlow,holdFlow,riseFlow,commitFlow,samplesFlow,askFlow,keepFlow,joinFlow,levelsFlow,levelLeaves,lanesFlow,wordFlow,
-      proofFlow,drawFlow,tellFlow,sendFlow,frontLeaves]
+    kept [goOnFlow,holdFlow,riseFlow,commitFlow,samplesFlow,askFlow,keepFlow,joinFlow,levelsFlow,levelLeaves,home,levelCarry,lanesFlow,wordFlow,
+      proofFlow,drawFlow,tellFlow,sendFlow,frontLeaves,home,frontCarry]
 
 /-- **The opening goes on from any front**, at every schedule. -/
 theorem goOn_agree (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (cm : Commit) (r : (Front × Sent) × C)
@@ -196,7 +196,7 @@ theorem goOn_agree (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray
   refine (rise_agree ch ms y₁ sch salts 0 (((⟨r.1.1,cm,#[],#[]⟩ : Standing),r.1.2),r.2) s₁ f₁).pipe fun d₂ y₂ _ f₂ k₂ => ?_
   replace k₂ := fun w out => k₂ w (rise_keeps ch ms _ _ out)
   refine (levels_agree ch ms y₂ sch salts _ ((k₂ .salts (by decide)).trans s₁) d₂ f₂).pipe fun d₃ y₃ _ f₃ k₃ => ?_
-  have c₃ := ((k₃ .cap (by kept [levelsFlow,levelLeaves])).trans (k₂ .cap (by decide))).trans c₁
+  have c₃ := ((k₃ .cap (by kept [levelsFlow,levelLeaves,home,levelCarry])).trans (k₂ .cap (by decide))).trans c₁
   simp only [bind_assoc]
   refine (lanes_agree ch y₃ 4 _ ((d₃.1.1.front,d₃.1.2),d₃.2) fun | .word => f₃ .word | .weight => f₃ .weight | .live => f₃ .live).pipe
     fun d₄ y₄ _ f₄ k₄ => ?_

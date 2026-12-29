@@ -28,21 +28,9 @@ def started (r : (Started × Sent) × C) : StartedWire → Val (Kind.type C)
   | .hidden => ⟨.hidden,r.1.1.msgs⟩
 
 def startedCarry : StartedWire → OpenWire
-  | .word => .word
-  | .weight => .weight
-  | .live => .live
-  | .coins => .laneCoins
-  | .rho => .rho
-  | .hidden => .hidden
+  | .word => .word | .weight => .weight | .live => .live | .coins => .laneCoins | .rho => .rho | .hidden => .hidden
 
-def startedLeaves : OpenWire → Option StartedWire
-  | .word => some .word
-  | .weight => some .weight
-  | .live => some .live
-  | .laneCoins => some .coins
-  | .rho => some .rho
-  | .hidden => some .hidden
-  | _ => none
+def startedLeaves : OpenWire → Option StartedWire := home startedCarry [.word,.weight,.live,.coins,.rho,.hidden]
 
 /-- The end of level 0's last lane round. Dependent coins of the pair are refused. -/
 def blindFlow {O : Type} (lanes : Nat) (rest : Flow (Kind.type C) OpenWire O) : Flow (Kind.type C) OpenWire O :=
@@ -93,10 +81,7 @@ inductive MaskedOpened where
   deriving DecidableEq
 
 def maskedOpenedWire : MaskedOpened → OpenWire
-  | .proof => .proof
-  | .hidden => .hidden
-  | .laneRecord => .laneRecord
-  | .live => .live
+  | .proof => .proof | .hidden => .hidden | .laneRecord => .laneRecord | .live => .live
 
 /-- **Masked Flock's opening**: plain Flock's, from masked level 0's start. -/
 def maskedOpeningFlow (ms : MerkleScheme) (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire MaskedOpened :=
@@ -110,12 +95,12 @@ theorem maskedLane_eval (lanes : Nat) (last : Bool) (j : Nat) (r : (Started × S
     Flow.eval truth (maskedLaneFlow mk ch lanes last j) (Sum.elim (started r) x ∘ fed startedLeaves) =
       started <$> go (maskedLane mk ch lanes last j r.1.1) (after_ r) := by
   cases last
-  · evaluate [maskedLaneFlow,foldLaneFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,startedLeaves,started,Sum.elim_inl,maskedLane,
+  · evaluate [maskedLaneFlow,foldLaneFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,startedLeaves,home,startedCarry,started,Sum.elim_inl,maskedLane,
       foldLane,go_bind,go_pure,Bool.false_eq_true]
     refine bind_congr fun _ => bind_congr fun _ => congrArg Except.ok ?_
     funext w
     cases w <;> rfl
-  · evaluate [maskedLaneFlow,blindFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,startedLeaves,started,Sum.elim_inl,maskedLane,
+  · evaluate [maskedLaneFlow,blindFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,startedLeaves,home,startedCarry,started,Sum.elim_inl,maskedLane,
       blind,go_bind,go_pure,go_lift]
     refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ =>
       bind_congr fun _ => bind_congr fun _ => congrArg Except.ok ?_
@@ -143,7 +128,7 @@ theorem maskedLanes_agree (sch : _root_.Flock.Schedule) (T y : F128) (b : Array 
     (funext fun w => by cases w <;> first | exact word | exact weight | exact live | rfl)
     fun j r => maskedLane_eval mk ch _ lanes (j.val + 1 == sch.k0) j.val r]
   refine .bind fun r _ => ?_
-  evaluate [startedLeaves,started,hT,hy,hb]
+  evaluate [startedLeaves,home,startedCarry,started,hT,hy,hb]
   exact ⟨fun w => by cases w <;> rfl,rfl,rfl⟩
 
 /-- **Masked level 0's start** leaves its front, its hiding messages and the lane phase's record. -/
@@ -162,7 +147,7 @@ theorem maskedStart_agree (sch : _root_.Flock.Schedule) (T : F128) (cm : Commit)
 theorem maskedStart_keeps (sch : _root_.Flock.Schedule) {w : OpenWire} (kept : w ∈ [.salts,.held]) :
     Flow.source (maskedStartFlow mk ch sch) w = some w := by
   cases w <;> first | exact absurd kept (by decide) |
-    kept [maskedStartFlow,maskedLanesFlow,startedLeaves,beginFlow,drawFlow,sendFlow,tellFlow]
+    kept [maskedStartFlow,maskedLanesFlow,startedLeaves,home,startedCarry,beginFlow,drawFlow,sendFlow,tellFlow]
 
 def maskedOpened (r : ((LigeritoProof × Level0Msgs × L0Rec) × Sent) × C) : MaskedOpened → Val (Kind.type C)
   | .proof => ⟨.opening,r.1.1.1⟩

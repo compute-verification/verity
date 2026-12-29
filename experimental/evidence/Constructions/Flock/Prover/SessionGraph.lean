@@ -74,10 +74,7 @@ def repReads : RepWire → SessionWire
   | .salts => .salts
   | _ => .unit
 
-def repHome : SessionWire → Option RepOut
-  | .proof => some .proof
-  | .talk => some .talk
-  | _ => none
+def repHome : SessionWire → Option RepOut := home (fun | .proof => .proof | .talk => .talk) [.proof,.talk]
 
 /-- What a stream passes on. -/
 inductive TurnWire where
@@ -87,8 +84,7 @@ inductive TurnWire where
 def turnCarry : TurnWire → SessionWire
   | .streams => .streams | .proofs => .proofs | .channel => .channel
 
-def turnLeaves : SessionWire → Option TurnWire
-  | .streams => some .streams | .proofs => some .proofs | .channel => some .channel | _ => none
+def turnLeaves : SessionWire → Option TurnWire := home turnCarry [.streams,.proofs,.channel]
 
 def kept (s : Kept (kind.one.type C) × C) : TurnWire → Val (Kind.type C)
   | .streams => ⟨.streams,s.1.1⟩
@@ -207,11 +203,11 @@ theorem turn_eval (trs : Array Trace) (tables : Array (Array F128)) (cms : Array
   have lifted : ∀ {α β : Type} (y : V α) (f : α → StateT C V β) (c : C), (liftM y >>= f).run c = y >>= fun a => (f a).run c := by
     intro α β y f c
     cases y <;> rfl
-  evaluate [turnFlow,fed,turnLeaves,kept,Sum.elim_inl,Sum.elim_inr,ht,hg,hc,hp,turn,lifted]
+  evaluate [turnFlow,fed,turnLeaves,home,turnCarry,kept,Sum.elim_inl,Sum.elim_inr,ht,hg,hc,hp,turn,lifted]
   refine bind_congr_ok fun extras he => ?_
   rw [Flow.eval_sub,same _ _ (Transcript.init #[] _,s.2) trs[_]! tables[_]! cms[_]! _ extras _
     ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩ (counted _ _ _ sized he)]
-  evaluate [repHome,repeated,kept,Sum.elim_inl,StateT.run_bind,StateT.run_pure,go]
+  evaluate [repHome,home,repeated,kept,Sum.elim_inl,StateT.run_bind,StateT.run_pure,go]
   refine bind_congr fun d => congrArg Except.ok ?_
   funext w
   cases w <;> simp [turnCarry,kept,kind.same,after_]

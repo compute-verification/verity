@@ -30,10 +30,7 @@ def reduceReads : ReduceWire → RepWire
   | .root => .root
   | _ => .unit
 
-def reduceOut : RepWire → Option Settled
-  | .reduced => some .reduced
-  | .talk => some .talk
-  | _ => none
+def reduceOut : RepWire → Option Settled := home (fun | .reduced => .reduced | .talk => .talk) [.reduced,.talk]
 
 def switchReads : SwitchWire → RepWire
   | .talk => .talk
@@ -43,10 +40,7 @@ def switchReads : SwitchWire → RepWire
   | .prior => .prior
   | _ => .unit
 
-def switchOut : RepWire → Option SwitchedWire
-  | .switched => some .switched
-  | .talk => some .talk
-  | _ => none
+def switchOut : RepWire → Option SwitchedWire := home (fun | .switched => .switched | .talk => .talk) [.switched,.talk]
 
 /-- The reduce phase and the ring switch, then what the opening starts from. -/
 def phasesFlow (send : Sends) (masked : Bool) (test : RankTest) (links : Nat) :
@@ -84,10 +78,7 @@ inductive RepOut where
   | proof | talk
   deriving DecidableEq
 
-def openedHome : RepWire → Option Opened
-  | .opening => some .proof
-  | .live => some .live
-  | _ => none
+def openedHome : RepWire → Option Opened := home (fun | .proof => .opening | .live => .live) [.proof,.live]
 
 /-- **Flock's repetition.** -/
 def plainRepetition (links : Nat) : Flow (Kind.type C) RepWire RepOut :=
@@ -97,12 +88,9 @@ def plainRepetition (links : Nat) : Flow (Kind.type C) RepWire RepOut :=
   assembleFlow st sch <|
   .ret fun | .proof => .proof | .talk => .talk
 
-def maskedHome : RepWire → Option MaskedOpened
-  | .opening => some .proof
-  | .live => some .live
-  | .hidden => some .hidden
-  | .laneRecord => some .laneRecord
-  | _ => none
+def maskedHome : RepWire → Option MaskedOpened :=
+  home (fun | .proof => .opening | .hidden => .hidden | .laneRecord => .laneRecord | .live => .live)
+    [.proof,.hidden,.laneRecord,.live]
 
 def innerReads : InnerWire → RepWire
   | .talk => .talk
@@ -112,10 +100,7 @@ def innerReads : InnerWire → RepWire
   | .constraints => .constraints
   | _ => .unit
 
-def innerOut : RepWire → Option Proved
-  | .inner => some .proof
-  | .talk => some .talk
-  | _ => none
+def innerOut : RepWire → Option Proved := home (fun | .proof => .inner | .talk => .talk) [.proof,.talk]
 
 /-- **Masked Flock's repetition**: the constraints on the pads and the inner proof come after. -/
 def maskedRepetition (mk : Masking) (words : Array (List F128) → Bool) (dom : ByteArray) (links : Nat) :
@@ -181,13 +166,13 @@ theorem phases_agree {E P : Type} (side : Side C E P) (cap : ByteArray)
     given.prior given.table rfl given.extras rfl]
   simp only [map_eq_pure_bind,bind_assoc,pure_bind]
   refine .bind fun d _ => ?_
-  evaluate [switchOut,switchedOut,reduceOut,settled]
+  evaluate [switchOut,home,switchedOut,reduceOut,settled]
   exact ⟨rfl,rfl,rfl,rfl,rfl⟩
 
 theorem phases_keeps (send : Sends) (masked : Bool) (test : RankTest) (links : Nat) {w : RepWire}
     (kept : w ∈ [.root,.packed,.held,.salts,.pads,.padded]) :
     Flow.source (phasesFlow ch st send masked test links) w = some w := by
-  cases w <;> first | exact absurd kept (by decide) | kept [phasesFlow,reduceOut,switchOut]
+  cases w <;> first | exact absurd kept (by decide) | kept [phasesFlow,reduceOut,home,switchOut]
 
 /-- What a repetition leaves: its proof, and what the prover holds after it. -/
 def repeated (k : Kind) (r : (k.type C × Transcript) × C) : RepOut → Val (Kind.type C)
@@ -209,7 +194,7 @@ theorem plainRepetition_eval (given : Given x s tr g cm prior extras salts) :
     ((k .packed (by decide)).trans given.packed) hb ((k .salts (by decide)).trans given.salts) hl]
   evaluate [plainSide,go_bare,go_bind,go_pure]
   refine .bind fun l _ => ?_
-  evaluate [assembleFlow,openedHome,opened,(k .held (by decide)).trans given.held,hr,hw]
+  evaluate [assembleFlow,openedHome,home,opened,(k .held (by decide)).trans given.held,hr,hw]
   funext w
   cases w <;> rfl
 
@@ -231,14 +216,14 @@ theorem maskedRepetition_eval (mk : Masking) (words : Array (List F128) → Bool
   have get_ : ∀ s : Talk C, go (get : PM C Transcript) s = pure ((s.1,s.1),s.2) := fun _ => rfl
   evaluate [maskedSide,closing,go_bare,go_bind,go_pure,go_lift,get_]
   refine .bind fun l _ => ?_
-  evaluate [assembleFlow,maskedHome,maskedOpened,show y .root = ⟨.bytes,ic.root⟩ from k .root (by decide),
+  evaluate [assembleFlow,maskedHome,home,maskedOpened,show y .root = ⟨.bytes,ic.root⟩ from k .root (by decide),
     (k .held (by decide)).trans given.held,hr,hw]
   refine .bind fun cons _ => ?_
   rw [Flow.eval_sub,innerFlow_eval ch truth mk.lay pads ic _ cons (after_ ((l.1.1,l.1.2.transcript),l.2)) _
     ((k .pads (by decide)).trans hp) ((k .padded (by decide)).trans hi) rfl rfl rfl]
   simp only [map_eq_pure_bind,bind_assoc,pure_bind]
   refine .bind fun i _ => ?_
-  evaluate [innerOut,proved]
+  evaluate [innerOut,home,proved]
   funext w
   cases w <;> rfl
 end Evaluates

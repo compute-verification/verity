@@ -84,8 +84,7 @@ theorem round_eval (truth : Val (Kind.type C) → Option Bool) (s : Sumcheck (Ar
 def carry : Running → ReduceWire
   | .tables => .tables | .coins => .coins | .messages => .messages | .talk => .talk
 
-def leaves : ReduceWire → Option Running
-  | .tables => some .tables | .coins => some .coins | .messages => some .messages | .talk => some .talk | _ => none
+def leaves : ReduceWire → Option Running := home carry [.tables,.coins,.messages,.talk]
 
 inductive Settled where
   | reduced | talk
@@ -185,13 +184,13 @@ theorem reduceFlow_eval (truth : Val (Kind.type C) → Option Bool) (st : Reduci
     _ _ _ _ _ _ (((zerocheckTables st tr z.1.1,#[],#[]),z.1.2),z.2) (by funext w; cases w <;> rfl)
     (fun i r => round_eval ch send truth _ _ outer.1.1 r _ rfl)]
   refine bind_congr fun zc => ?_
-  evaluate [Flow.eval_bind2,hr,leaves,running,go_bind,go_pure,go_steps,go_lift]
+  evaluate [Flow.eval_bind2,hr,leaves,home,carry,running,go_bind,go_pure,go_steps,go_lift]
   refine bind_congr fun fin => bind_congr fun coins => bind_congr fun tabs => ?_
   rw [Flow.eval_rounds truth running (fun i r => go (lincheckRounds.round ch send outer.1.1 i r.1.1) (after_ r))
     _ _ _ _ _ _ (((tabs,#[],#[]),coins.1.2),coins.2) (by funext w; cases w <;> rfl)
     (fun i r => round_eval ch send truth _ _ outer.1.1 r _ rfl)]
   refine bind_congr fun lc => ?_
-  evaluate [Flow.eval_bind2,leaves,running,go_bind,go_pure]
+  evaluate [Flow.eval_bind2,leaves,home,carry,running,go_bind,go_pure]
   refine bind_congr fun last => congrArg Except.ok ?_
   funext w
   cases w <;> rfl

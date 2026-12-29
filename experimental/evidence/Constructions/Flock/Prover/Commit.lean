@@ -132,13 +132,9 @@ def layerFlow (n : Nat) : Flow (Kind.type C) TreeWire Grown :=
   .ret fun | .layers => .layers | .layer => .next
 
 def layerCarry : Grown → TreeWire
-  | .layers => .layers
-  | .layer => .layer
+  | .layers => .layers | .layer => .layer
 
-def layerLeaves : TreeWire → Option Grown
-  | .layers => some .layers
-  | .layer => some .layer
-  | _ => none
+def layerLeaves : TreeWire → Option Grown := home layerCarry [.layers,.layer]
 
 def grown (s : Array (Array ByteArray) × Array ByteArray) : Grown → Val (Kind.type C)
   | .layers => ⟨.layers,s.1⟩
@@ -161,8 +157,8 @@ theorem layer_eval (n : Nat) (s : Array (Array ByteArray) × Array ByteArray) (x
       .ok (grown (s.1.push (above ms n s.2),above ms n s.2)) := by
   evaluate [layerFlow]
   rw [Flow.eval_fold truth TreeWire.next .files (fun i next => pure (next.push (ms.node s.2[2 * i]! s.2[2 * i + 1]!)))
-    _ _ _ #[] (by rfl) (fun i next => by evaluate [nodeFlow,fed,layerLeaves,grown,Sum.elim_inl]; rfl),steps_pure,pushes]
-  evaluate [fed,layerLeaves,grown,Sum.elim_inl]
+    _ _ _ #[] (by rfl) (fun i next => by evaluate [nodeFlow,fed,layerLeaves,home,layerCarry,grown,Sum.elim_inl]; rfl),steps_pure,pushes]
+  evaluate [fed,layerLeaves,home,layerCarry,grown,Sum.elim_inl]
   refine congrArg Except.ok ?_
   funext w
   cases w <;> simp [grown,above]
@@ -190,13 +186,13 @@ theorem tree_eval (c d : Nat) (rows : Array (Array F128)) (salts : Array ByteArr
     (fun h s => by exact layer_eval ms _ s _)]
   refine (congrArg (· >>= _) (steps_pure (m := V) _ _ _)).trans ?_
   rw [layers_run]
-  evaluate [layerLeaves,grown,hr,hs]
+  evaluate [layerLeaves,home,layerCarry,grown,hr,hs]
   rfl
 end Tree
 
 section Path
 inductive PathWire where
-  | committed | positions | position | index | siblings | sibling | rows | salts | opened
+  | committed | positions | position | siblings | sibling | rows | salts | opened
   deriving DecidableEq
 
 /-- What a round of the path passes up. -/
@@ -204,24 +200,20 @@ inductive Walked where
   | siblings | index
   deriving DecidableEq
 
+def pathCarry : Walked → PathWire
+  | .siblings => .siblings | .index => .position
+
+def pathLeaves : PathWire → Option Walked := home pathCarry [.siblings,.index]
+
 /-- One level of the path: the digest beside the climb's, and the index of
     the level above. -/
 def siblingFlow (h : Nat) : Flow (Kind.type C) PathWire Walked :=
   Flow.bind .sibling (.binary "sibling" .committed .index .bytes fun (cm : Commit) (i : Nat) =>
-    pure (cm.layers[h]!)[i ^^^ 1]!) #v[.committed,.index] <|
+    pure (cm.layers[h]!)[i ^^^ 1]!) #v[.committed,.position] <|
   Flow.bind .siblings (.binary "add sibling" .files .bytes .files fun (all : Array ByteArray) (one : ByteArray) =>
     pure (all.push one)) #v[.siblings,.sibling] <|
-  Flow.bind .index (.unary "half" .index .index fun (i : Nat) => pure (i / 2)) #v[.index] <|
-  .ret fun | .siblings => .siblings | .index => .index
-
-def pathCarry : Walked → PathWire
-  | .siblings => .siblings
-  | .index => .position
-
-def pathLeaves : PathWire → Option Walked
-  | .siblings => some .siblings
-  | .index => some .index
-  | _ => none
+  Flow.bind .position (.unary "half" .index .index fun (i : Nat) => pure (i / 2)) #v[.position] <|
+  .ret pathCarry
 
 /-- Add the w siblings of the position's path. -/
 def pathP {O : Type} (w : Nat) (rest : Flow (Kind.type C) PathWire O) : Flow (Kind.type C) PathWire O :=
@@ -248,11 +240,11 @@ theorem pathP_eval {O : Type} (w : Nat) (rest : Flow (Kind.type C) PathWire O) (
     (hp : x .position = ⟨.index,p⟩) (hs : x .siblings = ⟨.files,all⟩) :
     Flow.eval truth (pathP w rest) x =
       Flow.eval truth rest (bound (bound x .siblings ⟨.files,all ++ (Array.range w).map (siblingAt cm.layers p)⟩)
-        .index ⟨.index,p >>> w⟩) := by
+        .position ⟨.index,p >>> w⟩) := by
   unfold pathP
   rw [Flow.eval_rounds truth walked (fun h s => pure (s.1.push (cm.layers[h]!)[s.2 ^^^ 1]!,s.2 / 2)) _ _ _ _ _ _ (all,p)
     (by funext w; cases w; exact hs; exact hp) (fun h s => by
-      evaluate [siblingFlow,fed,pathLeaves,walked,Sum.elim_inl,Sum.elim_inr,hc]
+      evaluate [siblingFlow,fed,pathLeaves,home,pathCarry,walked,Sum.elim_inl,Sum.elim_inr,hc]
       refine congrArg Except.ok ?_
       funext w
       cases w <;> rfl),steps_pure,walk_run,pure_bind]
@@ -265,6 +257,11 @@ inductive Answered where
   | rows | siblings | salts
   deriving DecidableEq
 
+def answerCarry : Answered → PathWire
+  | .rows => .rows | .siblings => .siblings | .salts => .salts
+
+def answerLeaves : PathWire → Option Answered := home answerCarry [.rows,.siblings,.salts]
+
 /-- Query j: its row, its path's w siblings, and its salt. -/
 def answerFlow (w j : Nat) : Flow (Kind.type C) PathWire Answered :=
   Flow.bind .position (.unary "position" .indices .index fun (ps : Array Nat) => pure ps[j]!) #v[.positions] <|
@@ -275,18 +272,7 @@ def answerFlow (w j : Nat) : Flow (Kind.type C) PathWire Answered :=
     fun (salts : Array ByteArray) (cm : Commit) (p : Nat) =>
       pure (if ms.saltBytes = 0 then salts else salts.push cm.salts[p]!)) #v[.salts,.committed,.position] <|
   pathP w <|
-  .ret fun | .rows => .rows | .siblings => .siblings | .salts => .salts
-
-def answerCarry : Answered → PathWire
-  | .rows => .rows
-  | .siblings => .siblings
-  | .salts => .salts
-
-def answerLeaves : PathWire → Option Answered
-  | .rows => some .rows
-  | .siblings => some .siblings
-  | .salts => some .salts
-  | _ => none
+  .ret answerCarry
 
 /-- The openings of n positions, each of w siblings. -/
 def openFlow (w n : Nat) : Flow (Kind.type C) PathWire Unit :=
@@ -320,13 +306,13 @@ theorem open_eval (w n : Nat) (cm : Commit) (positions : Array Nat) (x : PathWir
   evaluate [openFlow]
   rw [Flow.eval_rounds truth answered (fun j o => pure (answer ms cm w positions j o)) _ _ _ _ _ _ ⟨#[],#[],#[]⟩
     (by funext w; cases w <;> rfl) (fun j o => by
-      evaluate [answerFlow,fed,answerLeaves,answered,Sum.elim_inl,Sum.elim_inr,hc,hp]
+      evaluate [answerFlow,fed,answerLeaves,home,answerCarry,answered,Sum.elim_inl,Sum.elim_inr,hc,hp]
       rw [pathP_eval w _ _ cm positions[j.val]! o.siblings (by simp [bound,hc]) (by rfl) (by rfl)]
       evaluate []
       refine congrArg Except.ok ?_
       funext w
       cases w <;> rfl),steps_pure]
-  evaluate [answerLeaves,answered]
+  evaluate [answerLeaves,home,answerCarry,answered]
   rfl
 end Path
 

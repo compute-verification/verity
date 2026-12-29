@@ -52,15 +52,14 @@ def switching (r : (Switches × Transcript) × C) : Switching → Val (Kind.type
 def switchCarry : Switching → SwitchWire
   | .vectors => .vectors | .betas => .betas | .points => .points | .talk => .talk
 
-def switchLeaves : SwitchWire → Option Switching
-  | .vectors => some .vectors | .betas => some .betas | .points => some .points | .talk => some .talk | _ => none
+def switchLeaves : SwitchWire → Option Switching := home switchCarry [.vectors,.betas,.points,.talk]
 
 theorem claim_eval (truth : Val (Kind.type C) → Option Bool) (k : Nat) (tr : Trace) (claims : Array Claim)
     (now : (Switches × Transcript) × C) (x : SwitchWire → Val (Kind.type C)) (hr : x .table = ⟨.table,tr⟩)
     (hc : x .claims = ⟨.claims,claims⟩) :
     Flow.eval truth (claimFlow ch send k) (Sum.elim (switching now) x ∘ fed switchLeaves) =
       switching <$> go (switchClaim ch send tr claims k now.1.1) (after_ now) := by
-  evaluate [claimFlow,Flow.eval_bind2,fed,switchLeaves,switching,Sum.elim_inl,Sum.elim_inr,hr,hc,switchClaim,go_bind,go_pure]
+  evaluate [claimFlow,Flow.eval_bind2,fed,switchLeaves,home,switchCarry,switching,Sum.elim_inl,Sum.elim_inr,hr,hc,switchClaim,go_bind,go_pure]
   refine bind_congr fun d => congrArg Except.ok ?_
   funext w
   cases w <;> rfl
@@ -115,7 +114,7 @@ theorem switchFlow_eval (truth : Val (Kind.type C) → Option Bool) (st : Reduci
     _ _ _ _ _ _ (((#[],#[],#[]),t.1.2),t.2) (by funext w; cases w <;> rfl)
     (fun k r' => claim_eval ch send truth _ tr _ r' _ (by exact ht) rfl)]
   refine bind_congr fun now => ?_
-  evaluate [Flow.eval_bind2,switchLeaves,switching,go_bind,go_pure]
+  evaluate [Flow.eval_bind2,switchLeaves,home,switchCarry,switching,go_bind,go_pure]
   refine bind_congr fun gamma => congrArg Except.ok ?_
   funext w
   cases w <;> rfl
