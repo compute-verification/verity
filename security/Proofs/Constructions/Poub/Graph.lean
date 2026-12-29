@@ -6,10 +6,10 @@ import evidence.Proofs.Reference.Helpers
 import Proofs.Constructions.Bytes
 
 /-!
-# PoUB: P2 on Core's proof-of-useful-bandwidth graph
+# PoUB: P2 in the message order of Core's proof-of-useful-bandwidth graph
 
-The deployed check, run on the attester's signed log of the messages (`logOf`), at the byte boundary the receipts are read
-through (`Boundary`). The graph sends all six
+The deployed check's case, from the attester's signed log of the messages (`logOf`), at the byte boundary the receipts are
+read through (`Boundary`). "The graph" is the order of Core's `Rounds.poub`; no theorem here reads that graph. It sends all six
 challenges first and all closing coins after the last root, where the deployed session releases them window by window: what
 is proved on the graph does not cover that order, nor tie a clock reading to a message's arrival.
 -/

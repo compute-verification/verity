@@ -1,4 +1,4 @@
-import Poub.P2Protocol
+import Proofs.Constructions.Poub.Relation
 import Proofs.Flock.Claims.CanonLine
 import Proofs.Flock.Claims.CanonWf
 import Proofs.Flock.Claims.Complete.Json.Parse
@@ -8,7 +8,7 @@ import Batteries.Tactic.OpenPrivate
 # PoUB (P2): a decoded line's request is a function of its bytes
 
 `op_of_bytes`: on values whose objects' keys are in order, equal bytes give equal requests; `same_bytes_two_ops`: on
-arbitrary `Lean.Json` values they don't.
+arbitrary `Lean.Json` values they don't. `decoded_of_evidence`: every line `decodeEvidence` returns is such a value's.
 -/
 
 set_option autoImplicit false
@@ -392,5 +392,38 @@ theorem same_bytes_two_ops : ∃ l l' : Line, lineOf (twoLines true) = .ok l ∧
 
 /-- Every line is one `P2Protocol.lineOf` decodes from a sorted value, as `decodeEvidence` makes every line. -/
 def Decoded (log : Array Line) : Prop := ∀ l ∈ log, ∃ j, sortedKeys j = true ∧ lineOf j = .ok l
+
+/-- **The evidence's lines are decoded**, whatever bytes it is read from. -/
+theorem decoded_of_evidence {b : ByteArray} {e : Evidence} (h : decodeEvidence b = .ok e) : Decoded e.log := by
+  have sorted : ∀ {b : ByteArray} {j : Json}, Core.canonicalJson b = .ok j → sortedKeys j = true := by
+    intro b j h
+    unfold Core.canonicalJson at h
+    simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+    repeat' split at h
+    all_goals first
+      | (cases h; done)
+      | (cases h; exact CanonRead.sortedKeys_of_wf _ (FlockComplete.JsonRT.parse_wf _ _ ‹_›))
+  unfold decodeEvidence at h
+  obtain ⟨j, hj, h⟩ := bind_ok.1 h
+  obtain ⟨_, _, h⟩ := bind_ok.1 h
+  obtain ⟨es, he, h⟩ := bind_ok.1 h
+  obtain ⟨log, hl, h⟩ := bind_ok.1 h
+  obtain ⟨_, _, h⟩ := bind_ok.1 h
+  obtain ⟨_, _, h⟩ := bind_ok.1 h
+  cases h
+  have hs := sorted hj
+  obtain ⟨v, hv, he⟩ := bind_ok.1 he
+  have ha := ((Alike.mk hs hs rfl).get "log" _ v v hv hv).asArr _ es es he he
+  rw [Array.mapM_eq_mapM_toList] at hl
+  intro l hmem
+  cases hx : es.toList.mapM lineOf with
+  | error => rw [hx] at hl; cases hl
+  | ok ys =>
+    rw [hx] at hl
+    cases hl
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 (by simpa using hmem)
+    have hf := List.forall₂_iff_get.1 (CanonRead.mapM_forall₂ hx)
+    have hi' : i < es.toList.length := hf.1 ▸ hi
+    exact ⟨_, ((List.forall₂_iff_get.1 ha).2 i hi' hi').left, hf.2 i hi' hi⟩
 
 end Verity.Constructions.Poub
