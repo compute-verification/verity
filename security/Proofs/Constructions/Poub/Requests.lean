@@ -18,6 +18,10 @@ namespace Verity.Constructions.Poub
 open _root_.Poub _root_.Poub.Session Properties.Poub
 open Flock (V)
 
+/-- A step that succeeds is its first part's result, passed on. -/
+theorem bind_ok {α β : Type} {x : V α} {f : α → V β} {b : β} : x >>= f = .ok b ↔ ∃ a, x = .ok a ∧ f a = .ok b := by
+  cases x <;> simp [bind, Except.bind]
+
 /-! ## The windows as an array -/
 
 theorem get!_modify (ws : Array Win) (u t : Nat) (f : Win → Win) :
@@ -76,6 +80,34 @@ theorem Kept.modify (s : State) (u : Nat) (f : Win → Win) (hf : ∀ w, unaudit
 theorem Kept.read {α : Type} {s s' : State} (h : Kept s s') (g : Win → α) (hg : ∀ w, g (unaudited w) = g w) (u : Nat) :
     g s'.windows[u]! = g s.windows[u]! := by
   rw [← hg, h.2.2.2.2, hg]
+
+/-- A window's record reads its challenge, its passes and the root before them. -/
+theorem record_congr {s s' : State} {t : Nat} (h0 : s'.digest = s.digest) (h1 : s'.windows[t]!.challenge = s.windows[t]!.challenge)
+    (h2 : s'.windows[t]!.roots = s.windows[t]!.roots) (h3 : s'.windows[t]!.plans = s.windows[t]!.plans)
+    (h4 : s'.windows[t]!.heads = s.windows[t]!.heads) (h5 : 0 < t → s'.windows[t - 1]!.roots = s.windows[t - 1]!.roots) :
+    s'.record t = s.record t := by
+  unfold State.record
+  dsimp only
+  rw [h0, h1, h2, h3, h4]
+  congr 1
+  split
+  · rw [h5 ‹_›]
+  · rfl
+
+/-- What a window's record holds of its pass `i`. -/
+theorem record_pass {s : State} {t i : Nat} (hi : i < s.windows[t]!.roots.size) : (s.record t).passes[i]! =
+    ⟨s.windows[t]!.roots[i]!, s.windows[t]!.plans[i]!, s.windows[t]!.heads[i]!⟩ := by
+  unfold State.record
+  dsimp only
+  rw [getElem!_pos _ i (by simpa using hi)]
+  simp only [Array.getElem_map, Array.getElem_range]
+
+/-- A window's record and lengths are read before its audit. -/
+theorem Kept.window {s s' : State} (h : Kept s s') (t : Nat) :
+    s'.record t = s.record t ∧ lengths s' t = lengths s t :=
+  ⟨record_congr h.1 (h.read Win.challenge (fun _ => rfl) t) (h.read Win.roots (fun _ => rfl) t)
+      (h.read Win.plans (fun _ => rfl) t) (h.read Win.heads (fun _ => rfl) t) fun _ => h.read Win.roots (fun _ => rfl) _,
+    congrArg (·.map (·.length)) (h.read Win.plans (fun _ => rfl) t)⟩
 
 theorem Kept.fail (s : State) (t : Nat) (f : Failure) (a : Option (Nat × Nat)) : Kept s (s.fail t f a).2 := by
   unfold State.fail
@@ -354,29 +386,18 @@ theorem eventOn_ok {ev : Event} {coin : Option ByteArray} {r : Session.Result}
     (h : Verifier.eventOn 2 1 s ev coin = .ok (r, s')) :
     ∃ s₁ s₂, (match coin with | some c => Verifier.withCoin 1 s ev c | none => pure s) = .ok s₁ ∧
       Session.step s₁ ev = .ok (r, s₂) ∧ Verifier.unset 1 s₂ ev (some r) = none ∧ s' = Verifier.kept s r s₂ := by
-  unfold Verifier.eventOn at h
-  rw [show Flight.step 2 1 = Session.step from rfl] at h
-  have key : ∀ w : Except String State, (do
+  have key : ∀ w : V State, (do
       let s₁ ← w
       let (res, s₂) ← Session.step s₁ ev
       if let some why := Verifier.unset 1 s₂ ev (some res) then throw why
-      pure (res, Verifier.kept s res s₂)) = Except.ok (r, s') →
-      ∃ s₁ s₂, w = .ok s₁ ∧ Session.step s₁ ev = .ok (r, s₂) ∧ Verifier.unset 1 s₂ ev (some r) = none ∧
-        s' = Verifier.kept s r s₂ := by
+      pure (res, Verifier.kept s res s₂)) = Except.ok (r, s') → ∃ s₁ s₂, w = .ok s₁ ∧
+        Session.step s₁ ev = .ok (r, s₂) ∧ Verifier.unset 1 s₂ ev (some r) = none ∧ s' = Verifier.kept s r s₂ := by
     intro w hw
-    cases w with
-    | error w => cases hw
-    | ok s₁ =>
-      simp only [bind, Except.bind] at hw
-      cases h₂ : Session.step s₁ ev with
-      | error w => rw [h₂] at hw; cases hw
-      | ok q =>
-        obtain ⟨r', s₂⟩ := q
-        rw [h₂] at hw
-        dsimp only at hw
-        cases h₃ : Verifier.unset 1 s₂ ev (some r') with
-        | some w => rw [h₃] at hw; cases hw
-        | none => rw [h₃] at hw; cases hw; exact ⟨s₁, s₂, rfl, h₂, h₃, rfl⟩
+    obtain ⟨s₁, h₁, hw⟩ := bind_ok.1 hw
+    obtain ⟨⟨r', s₂⟩, h₂, hw⟩ := bind_ok.1 hw
+    dsimp only at hw
+    split at hw <;> cases hw
+    exact ⟨s₁, s₂, h₁, h₂, Option.eq_none_iff_forall_ne_some.2 ‹_›, rfl⟩
   cases coin <;> exact key _ h
 
 theorem get!_set! (c : Array ByteArray) (i j : Nat) (x : ByteArray) (h : j ≠ i) : (c.set! i x)[j]! = c[j]! := by
@@ -385,7 +406,8 @@ theorem get!_set! (c : Array ByteArray) (i j : Nat) (x : ByteArray) (h : j ≠ i
 /-- Setting an event's coin changes only that coin: the next window's challenge, or the closed window's sample's. -/
 theorem withCoin_ok {s₁ : State} {ev : Event} {c : ByteArray} (h : Verifier.withCoin 1 s ev c = .ok s₁) :
     match ev with
-    | .start _ | .boundary _ => ∃ i < s.params.windows, s₁ = { s with coins := s.coins.set! i c }
+    | .start _ | .boundary _ => s.windows.size < s.params.windows ∧ s.windows.size < s.coins.size ∧
+        s₁ = { s with coins := s.coins.set! s.windows.size c }
     | .close t _ => 0 ≤ t ∧ s.params.windows + t.toNat < s.coins.size ∧
         s₁ = { s with coins := s.coins.set! (s.params.windows + t.toNat) c }
     | _ => True := by
@@ -396,7 +418,7 @@ theorem withCoin_ok {s₁ : State} {ev : Event} {c : ByteArray} (h : Verifier.wi
     dsimp only at h ⊢
     repeat' split at h
     all_goals cases h
-    exact ⟨_, by assumption, rfl⟩
+    exact ⟨by assumption, (Array.getElem?_eq_some_iff.1 (by assumption)).1, rfl⟩
   | close t now =>
     dsimp only at h ⊢
     split at h
@@ -419,9 +441,9 @@ theorem step_event {ev : Event} {co : Option ByteArray} (h : P2Protocol.step hel
       ∃ r s₁ s₂, (match co with | some c => Verifier.withCoin 1 s ev c | none => pure s) = .ok s₁ ∧
         Session.step s₁ ev = .ok (r, s₂) ∧ Verifier.unset 1 s₂ ev (some r) = none ∧ s' = Verifier.kept s r s₂ := by
     intro co hk
-    cases h₁ : Verifier.eventOn 2 1 s ev co with
-    | error w => rw [h₁] at hk; cases hk
-    | ok q => rw [h₁] at hk; cases hk; exact ⟨q.1, eventOn_ok h₁⟩
+    obtain ⟨q, h₁, hk⟩ := bind_ok.1 hk
+    cases hk
+    exact ⟨q.1, eventOn_ok h₁⟩
   unfold P2Protocol.step at h
   cases ev with
   | start | boundary | close => exact key _ h
@@ -438,8 +460,7 @@ theorem event_coins {ev : Event} {co : Option ByteArray} (h : P2Protocol.step he
     | some c =>
       have := withCoin_ok h₁
       cases ev with
-      | start | boundary => obtain ⟨i, -, e⟩ := this; exact ⟨_, e⟩
-      | close => exact ⟨_, this.2.2⟩
+      | start | boundary | close => exact ⟨_, this.2.2⟩
       | _ => cases h
   obtain ⟨c, rfl⟩ := this
   refine ⟨r, c, ?_⟩
@@ -542,8 +563,7 @@ theorem step_passes {op : P2Protocol.Op} (h : P2Protocol.step held s op = .ok s'
 
 theorem foldlM_cons_ok {α σ : Type} {f : σ → α → V σ} {a : α} {l : List α} {s s' : σ} :
     (a :: l).foldlM f s = .ok s' ↔ ∃ s₁, f s a = .ok s₁ ∧ l.foldlM f s₁ = .ok s' := by
-  rw [List.foldlM_cons]
-  cases f s a <;> simp [bind, Except.bind]
+  rw [List.foldlM_cons, bind_ok]
 
 /-- A fold keeps what each step keeps, and each step it took shows `Q` of its element. -/
 theorem foldlM_keeps {α σ : Type} (I : σ → Prop) (Q : α → Prop) {f : σ → α → V σ} : ∀ {l : List α} {s s' : σ},

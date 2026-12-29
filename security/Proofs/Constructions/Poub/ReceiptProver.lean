@@ -32,16 +32,6 @@ def ReceiptProver.caseOf (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Par
 
 /-! ## What the closing coins can't change -/
 
-/-- What a window's record and lengths read of the session, an audit leaves. -/
-theorem _root_.Verity.Constructions.Poub.Kept.window {s s' : State} (h : Kept s s') (t : Nat) :
-    s'.record t = s.record t ∧ lengths s' t = lengths s t := by
-  have read := h.read (fun w => (w.challenge, w.roots, w.plans, w.heads)) fun _ => rfl
-  have ht := read t
-  have ht1 := read (t - 1)
-  simp only [Prod.mk.injEq] at ht ht1
-  obtain ⟨a1, a2, a3, a4⟩ := ht
-  exact ⟨by simp only [State.record, a1, a2, a3, a4, ht1.2.1, h.1], by simp only [lengths, a3]⟩
-
 /-- A prover's log is the part before any close, then the closes and openings. -/
 theorem caseOf_ops (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
     (seed coins : Message) : ∃ aud, (∀ op ∈ aud, Audit op) ∧ (σ.caseOf B p c z seed coins).log.toList.map (·.op) =

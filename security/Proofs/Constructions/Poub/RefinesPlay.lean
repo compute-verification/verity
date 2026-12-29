@@ -92,6 +92,13 @@ open Classical in
 noncomputable def sends (S : Scheme) (E : ℕ → Option (List ℕ)) (i : ℕ) : Option Message :=
   if ∀ j ≤ i, (E j).isSome then some (enc (widthAt S i) ((E i).getD [])) else none
 
+/-- With no abort before it, message `i` is the table's words. -/
+theorem sends_ok {i : ℕ} (all : ∀ j < i, (E j).isSome) : sends S E i = (E i).map (enc (widthAt S i)) := by
+  unfold sends
+  cases he : E i with
+  | none => exact ite_eq_right fun h => by have := h i le_rfl; rw [he] at this; cases this
+  | some ws => exact ite_eq_left fun j le => (Nat.lt_or_eq_of_le le).elim (all j) fun e => by rw [e, he]; rfl
+
 open Classical in
 theorem args_program (m : ℕ) : ((some [] : Option Message) :: (List.range m).map (sends S E)).mapM id =
     if ∀ j < m, (E j).isSome then some ([] :: (List.range m).map fun i => enc (widthAt S i) ((E i).getD [])) else none := by
@@ -140,44 +147,21 @@ theorem said_program (h : Tells S D f ω E) : ∀ m ≤ 4 * D.windows + 2,
     have dc := decs_firsts h (m := m) (by omega)
     cases hk : kindAt D.windows m with
     | coin =>
-      have hE := h.coin m (by omega) hk
-      have sm : sends S E m = some (word (widthAt S m) (ω (coinNo m))) := by
-        unfold sends
-        rw [ite_eq_left fun j le => (Nat.lt_or_eq_of_le le).elim (all j) fun e => by rw [e, hE]; rfl, hE]
-        simp [enc]
-      rw [sm]
+      rw [sends_ok all, h.coin m (by omega) hk]
       simp [StateT.run, record_fst, Kind.action, Action.respond, PrivateInput.respond, coins, len]
       change Option.bind (some _) _ = _
-      simp [word]
+      simp [word, enc]
     | prover =>
-      have hE := h.program m (by omega) hk all
-      have : (((playing S f).record "prover" (coins ω) (Kind.action S "prover" "attester" .prover
-          ((logAt S D (playing S f) ω m).length + 1)) (some ([] :: (List.range m).map fun i => enc (widthAt S i) ((E i).getD [])))).run
-          (logAt S D (playing S f) ω m)).1 = (E m).map (enc (widthAt S m)) := by
-        rw [← hE, ← dc]
-        simp [StateT.run, record_fst, Kind.action, playing, answering_last, inWords]
-      rw [this]
-      unfold sends
-      cases he : E m with
-      | none => rw [ite_eq_right fun h => by have := h m le_rfl; rw [he] at this; cases this]; rfl
-      | some ws =>
-        rw [ite_eq_left fun j le => (Nat.lt_or_eq_of_le le).elim (all j) fun e => by rw [e, he]; rfl]; rfl
+      rw [sends_ok all, ← h.program m (by omega) hk all, ← dc]
+      simp [StateT.run, record_fst, Kind.action, playing, answering_last, inWords]
     | close =>
-      have hE := h.close m (by omega) hk all
       have wd : widthAt S m = S.width := by
         unfold kindAt at hk
         split at hk
         · subst m; unfold widthAt; exact ite_eq_right (by omega)
         · split at hk <;> cases hk
-      have : (((playing S f).record "prover" (coins ω) (Kind.action S "prover" "attester" .close
-          ((logAt S D (playing S f) ω m).length + 1)) (some ([] :: (List.range m).map fun i => enc (widthAt S i) ((E i).getD [])))).run
-          (logAt S D (playing S f) ω m)).1 = some (enc S.width [S.close (firsts E m)]) := by
-        rw [← dc]
-        simp [StateT.run, record_fst, Kind.action, Action.respond, PrivateInput.respond]
-        rfl
-      rw [this]
-      unfold sends
-      rw [ite_eq_left fun j le => (Nat.lt_or_eq_of_le le).elim (all j) fun e => by rw [e, hE]; rfl, hE, wd]
+      rw [sends_ok all, h.close m (by omega) hk all, wd, ← dc]
+      simp [StateT.run, record_fst, Kind.action, Action.respond, PrivateInput.respond]
       rfl
 
 /-- The words of message `i` of the run: the table's, where no message up to it is an abort, else none. -/

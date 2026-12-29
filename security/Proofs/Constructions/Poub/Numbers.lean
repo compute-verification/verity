@@ -5,8 +5,8 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 # PoUB, the pooled bound at concrete parameters
 
 `Sample.pooled n U d δ` is the most wrong receipts the pooled bound leaves to a session: at most `ln(1/δ)/s` of them whatever
-sizes the prover picks (`pooled_le_log`), and `n·U·min(1 − s/U, share (n·s) δ)` at equal sizes (`pooled_even`). The numbers
-are at the deployed session.
+sizes the prover picks (`pooled_le_log`), and at most `n·U·share (n·s) δ` at equal sizes (`pooled_even`). The numbers are at
+the deployed session.
 -/
 
 set_option autoImplicit false
@@ -86,49 +86,17 @@ theorem pooled_le_log (n s : ℕ) (U : Fin n → ℕ) (hs : 0 < s) {δ : ℝ} (h
       refine mul_le_mul_of_nonneg_right ?_ (Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _)
       exact div_le_div_of_nonneg_right hBl hs'.le
 
-/-- **Equal sizes**: `n` windows of `U` receipts each drawing `s ≤ U` have pooled bound exactly
-`n·U·min(1 − s/U, share (n·s) δ)`. -/
-theorem pooled_even (n s U : ℕ) (hn : 0 < n) (hs : 0 < s) (hsU : s ≤ U) {δ : ℝ} (h0 : 0 ≤ δ) (h1 : δ ≤ 1) :
-    pooled n (fun _ => U) (fun _ => s) δ = n * U * min (1 - (s : ℝ) / U) (share (n * s) δ) := by
+/-- **Equal sizes**: `n` windows of `U` receipts each drawing `s` have pooled bound at most `n·U·share (n·s) δ`. -/
+theorem pooled_even (n s U : ℕ) (hs : 0 < s) {δ : ℝ} (h0 : 0 ≤ δ) (h1 : δ ≤ 1) :
+    pooled n (fun _ => U) (fun _ => s) δ ≤ n * U * share (n * s) δ := by
   have hs' : (0 : ℝ) < s := Nat.cast_pos.2 hs
-  have hU : (0 : ℝ) < U := lt_of_lt_of_le hs' (Nat.cast_le.2 hsU)
-  have hn' : (0 : ℝ) < n := Nat.cast_pos.2 hn
-  have hsum : ∑ _t : Fin n, s = n * s := by simp
-  have hcap : 0 ≤ 1 - (s : ℝ) / U := by
-    rw [sub_nonneg, div_le_one hU]; exact Nat.cast_le.2 hsU
-  have hsh := share_nonneg (S := n * s) h0 h1
-  set m := min (1 - (s : ℝ) / U) (share (n * s) δ) with hm
-  have upper : ∀ f : Fin n → ℝ, ((∀ t, 0 ≤ f t ∧ f t ≤ 1 - (s : ℝ) / U) ∧
-      ∑ t, (s : ℝ) * f t ≤ budget (∑ _t : Fin n, s) δ) → ∑ t, f t * U ≤ n * U * m := by
-    rintro f ⟨hf, hb⟩
-    rw [hsum, budget_eq] at hb
-    rw [hm, mul_min_of_nonneg _ _ (by positivity)]
-    refine le_min ?_ ?_
-    · calc ∑ t, f t * U ≤ ∑ _t : Fin n, (1 - (s : ℝ) / U) * U :=
-            Finset.sum_le_sum fun t _ => mul_le_mul_of_nonneg_right (hf t).2 hU.le
-        _ = n * U * (1 - (s : ℝ) / U) := by simp; ring
-    · have e : ∑ t, f t * U = (U / s) * ∑ t, (s : ℝ) * f t := by
+  refine Real.sSup_le ?_ (mul_nonneg (by positivity) (share_nonneg h0 h1))
+  rintro x ⟨f, ⟨-, hb⟩, rfl⟩
+  rw [show ∑ _t : Fin n, s = n * s by simp, budget_eq] at hb
+  calc ∑ t, f t * U = (U / s : ℝ) * ∑ t, (s : ℝ) * f t := by
         rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun t _ => ?_; field_simp
-      rw [e]
-      calc (U / s : ℝ) * ∑ t, (s : ℝ) * f t ≤ (U / s) * (((n * s : ℕ) : ℝ) * share (n * s) δ) :=
-            mul_le_mul_of_nonneg_left hb (by positivity)
-        _ = n * U * share (n * s) δ := by push_cast; field_simp
-  refine le_antisymm (Real.sSup_le ?_ (by positivity)) ?_
-  · rintro x ⟨f, hf, rfl⟩
-    exact upper f hf
-  · have mem : (fun _ : Fin n => m) ∈ {f : Fin n → ℝ | (∀ t, 0 ≤ f t ∧ f t ≤ 1 - (s : ℝ) / U) ∧
-        ∑ t, (s : ℝ) * f t ≤ budget (∑ _t : Fin n, s) δ} := by
-      refine ⟨fun _ => ⟨le_min hcap hsh, min_le_left _ _⟩, ?_⟩
-      rw [hsum, budget_eq]
-      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-      push_cast
-      have : m ≤ share (n * s) δ := min_le_right _ _
-      have : (0 : ℝ) ≤ n * s := by positivity
-      nlinarith
-    refine le_of_eq_of_le ?_ (le_csSup ⟨n * U * m, ?_⟩ ⟨_, mem, rfl⟩)
-    · simp; ring
-    · rintro x ⟨f, hf, rfl⟩
-      exact upper f hf
+    _ ≤ (U / s) * (((n * s : ℕ) : ℝ) * share (n * s) δ) := mul_le_mul_of_nonneg_left hb (by positivity)
+    _ = n * U * share (n * s) δ := by push_cast; field_simp
 
 /-! ## At the deployed session: six windows, 1,024 samples a window, `δ = 2^-40` -/
 
@@ -168,11 +136,10 @@ theorem anyShare_deployed : (270760 / 10000000 : ℝ) < anyShare 1024 DELTA ∧ 
 
 /-- **Equal windows, deployed**: six windows of one size `U ≥ 1,024` have a pooled bound of at most 0.4502511% of their
 receipts. -/
-theorem pooled_even_deployed {U : ℕ} (hU : 1024 ≤ U) :
+theorem pooled_even_deployed (U : ℕ) :
     pooled 6 (fun _ => U) (fun _ => 1024) DELTA ≤ 4502511 / 1000000000 * (6 * U) := by
-  rw [pooled_even 6 1024 U (by norm_num) (by norm_num) hU delta_pos.le delta_le_one]
-  have : min (1 - ((1024 : ℕ) : ℝ) / U) (share (6 * 1024) DELTA) ≤ 4502511 / 1000000000 :=
-    (min_le_right _ _).trans share_deployed.2
+  refine (pooled_even 6 1024 U (by norm_num) delta_pos.le delta_le_one).trans ?_
+  have := share_deployed.2
   push_cast at this ⊢
   nlinarith [show (0 : ℝ) ≤ U from Nat.cast_nonneg U]
 
