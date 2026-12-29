@@ -34,8 +34,8 @@ variable {α β : Type} {s : LState × Transcript} {b : Nat} {l : List Nat}
 theorem records_bind {x : LM α} {f : α → LM β} {a : Nat} {k : List Nat} (h : Records s x a k)
     (g : ∀ m, go x s = .ok m → Records (after_ m) (f m.1.1) b l) : Records s (x >>= f) (a+b) (k++l) := by
   intro r e
-  rw [go_bind] at e
-  obtain ⟨m,first,e⟩ := bind_ok e
+  rw [go_bind,bind_eq_ok] at e
+  obtain ⟨m,first,e⟩ := e
   exact (h m first).trans (g m first r e)
 
 /-- A part that records nothing, then one that does. -/
@@ -174,15 +174,10 @@ theorem records_batchLast (e : F256) (cols level : Nat) (q : Queries) : Records 
 theorem queries_count (ms : MerkleScheme) (lv : Level) (cap : Array ByteArray) (opened : LevelProof) (lanes : Nat)
     (width : Array F128 → Nat) (fold : Array F256) (r : ((Queries × F256) × LState) × Transcript)
     (h : go (queries ms p lv cap opened lanes width fold) s = .ok r) : r.1.1.1.1.size = queryCount lv := by
-  rw [queries,go_bind] at h
-  obtain ⟨d,drawn,h⟩ := bind_ok h
-  rw [go_bind] at h
-  obtain ⟨u,_,h⟩ := bind_ok h
+  simp only [queries,go_bind,bind_eq_ok] at h
+  obtain ⟨d,drawn,_,_,h⟩ := h
   cases h
-  rw [drawQueries,go_bind] at drawn
-  obtain ⟨c,_,drawn⟩ := bind_ok drawn
-  cases drawn
-  exact positions_size lv _
+  exact drawn_count _ _ _ d drawn
 
 theorem records_word (ext : Nat) : Records s (finalWord p ext) 0 [] := by
   unfold finalWord

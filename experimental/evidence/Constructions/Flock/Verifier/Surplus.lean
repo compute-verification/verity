@@ -368,12 +368,6 @@ theorem mapM_ok {α β : Type} (f : α → V β) (xs : Array α) (ys : Array β)
   cases h
   simpa using go xs.toList m all
 
-theorem check_ok {b : Bool} {why : String} {u : Unit} (h : Record.check b why = .ok u) : b = true := by
-  unfold Record.check at h
-  split at h
-  · assumption
-  · cases h
-
 /-- The lists of a record that decodes, and that lists the setting's proof
     files, are as long as the graph's loops. Its rounds and their coins are
     not among them: no test on the record alone fixes their number. -/

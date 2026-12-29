@@ -72,6 +72,10 @@ theorem ite_bind {m : Type → Type u} [Bind m] {α β : Type} (c : Prop) [Decid
     ((if c then x else y) >>= f) = if c then x >>= f else y >>= f := by
   split <;> rfl
 
+theorem bind_eq_ok {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {b : β} :
+    (x >>= f) = .ok b ↔ ∃ a, x = .ok a ∧ f a = .ok b := by
+  cases x <;> simp [ok_bind,error_bind]
+
 /-- Both sides may use that the first step succeeded. -/
 theorem bind_congr_ok {ε α β : Type} {x : Except ε α} {f g : α → Except ε β} (h : ∀ a, x = .ok a → f a = g a) :
     (x >>= f) = x >>= g := by

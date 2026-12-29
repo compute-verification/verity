@@ -44,6 +44,12 @@ def parseRecord (text : String) : V Json :=
   | .ok j => pure j
   | .error e => throw s!"record: not JSON: {e}"
 
+theorem check_ok {b : Bool} {why : String} {u : Unit} (h : Record.check b why = .ok u) : b = true := by
+  unfold Record.check at h
+  split at h
+  · assumption
+  · cases h
+
 /-- S1. -/
 def kindOk (j : Json) : V Unit := do
   check ((← str j "kind") == "flock-live-session/v1") "S1: not a flock-live-session/v1 record"
