@@ -266,12 +266,10 @@ theorem reps_text (spec : SessionSpec) (streams : Array StreamRec) (rootB : Arra
 
 /-- The deployed text against the steps, one at a time. -/
 macro "same_steps" : tactic => `(tactic| repeat' first
+  | same_step
   | with_reducible first
-    | rfl
-    | refine bind_congr fun _ => ?_
     | refine bind_both (congrArg (fun f => Array.mapM f _) (funext fun _ => ?_)) fun _ => ?_
     | refine bind_both (congrArg (fun f => Array.mapIdxM f _) (funext fun _ => funext fun _ => ?_)) fun _ => ?_
-    | refine ite_congr rfl (fun _ => ?_) fun _ => ?_
   | refine bind_congr fun _ => ?_
   | refine bind_both (reps_text _ _ _) fun _ => ?_
   | exact point_text _

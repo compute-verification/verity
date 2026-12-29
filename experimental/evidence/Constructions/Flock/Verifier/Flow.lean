@@ -83,6 +83,12 @@ theorem bind_congr_ok {ε α β : Type} {x : Except ε α} {f g : α → Except 
   | error => rfl
   | ok a => exact h a rfl
 
+/-- One step of two texts of the same steps. -/
+macro "same_step" : tactic => `(tactic| with_reducible first
+  | rfl
+  | refine bind_congr fun _ => ?_
+  | refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+
 section Arguments
 variable {α : Type} (a b c d e : α)
 @[simp] theorem get_one : (#v[a]).get 0 = a := rfl

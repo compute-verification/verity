@@ -6,6 +6,7 @@ set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock
 open Lean (Json)
+open Verity.Local
 
 theorem throw_bind {α β : Type} (e : String) (f : α → Except String β) :
     ((throw e : Except String α) >>= f) = throw e := rfl
@@ -19,21 +20,13 @@ theorem plain_rep (comm : Comm) (assoc : Assoc) (spec : SessionSpec) (st : Setup
     _root_.Flock.verifyRep spec st sch sess 0 r files[r]! = repCheck plain spec st (sch,pad) r sess files := by
   unfold _root_.Flock.verifyRep repCheck streamOf repName consumed rootOk shapeOf
   simp only [← plain_decode]
-  simp only [plain,throw_bind,refuse_bind]
-  split
-  · rename_i stream found
-    simp only [found,pure_bind]
-    refine bind_congr fun extras => bind_congr fun p => ?_
-    split
-    · rfl
-    · simp only [StateT.run_bind,StateT.run_pure,plain_opening,bind_assoc,pure_bind,map_eq_pure_bind]
-      rw [plain_sumchecks_run comm assoc st p _ _ fun _ _ _ _ => rfl]
-      refine bind_congr fun red => bind_congr fun sw => bind_congr fun op => ?_
-      rfl
-  · rename_i none
-    cases h : Array.find? (fun x => x.name == toString spec.tables[0]! ++ toString "/rep" ++ toString r) sess.streams with
-    | none => rfl
-    | some stream => exact absurd h (none stream)
+  simp only [plain,throw_bind,ite_bind,StateT.run_bind,StateT.run_pure,plain_opening,bind_assoc,pure_bind,map_eq_pure_bind]
+  cases Array.find? _ sess.streams with
+  | none => rfl
+  | some stream =>
+    refine bind_congr fun extras => bind_congr fun p => ite_congr rfl (fun _ => rfl) fun _ => ?_
+    rw [plain_sumchecks_run comm assoc st p _ _ fun _ _ _ _ => rfl]
+    exact bind_congr fun red => bind_congr fun sw => bind_congr fun op => rfl
 
 theorem mapM_one {α β : Type} (f : α → Except String β) (a : α) :
     Array.mapM f #[a] = f a >>= fun b => pure #[b] := by
@@ -42,24 +35,9 @@ theorem mapM_one {α β : Type} (f : α → Except String β) (a : α) :
 theorem plain_one (comm : Comm) (assoc : Assoc) (spec : SessionSpec) (st : Setup) (record : String) (proofs : Array ByteArray) :
     _root_.Flock.verify spec #[st] record proofs = sessionCheck plain spec st record proofs := by
   unfold _root_.Flock.verify verifyFiles sessionCheck oneTable publicsOk countOk listedOk receivedOk sameCap
-  simp only [throw_bind,refuse_bind,List.size_toArray,List.length_cons,List.length_nil,Nat.zero_add,pure_bind,
-    bind_assoc,mapM_one]
-  split
-  · rfl
-  · refine bind_congr fun sess => bind_congr fun _ => ?_
-    cases hf : fast100 st.m with
-    | none => rfl
-    | some sch =>
-      simp only [pure_bind]
-      split
-      · rfl
-      · split
-        · rfl
-        · refine bind_congr fun _ => ?_
-          simp
-          rw [plain_rep comm assoc spec st sch 0 0 sess proofs,plain_rep comm assoc spec st sch 0 1 sess proofs]
-          refine bind_congr fun c0 => bind_congr fun c1 => ?_
-          split <;> rfl
+  simp only [throw_bind,refuse_bind,List.size_toArray,List.length_cons,List.length_nil,Nat.zero_add,pure_bind,bind_assoc,mapM_one]
+  cases fast100 st.m <;> simp [plain_rep comm assoc spec st _ 0,throw_bind]
+  repeat' first | same_step | (split <;> rfl)
 
 /-- Plain Flock's decision is the evaluation of the decision's graph. -/
 theorem plain_decide (comm : Comm) (assoc : Assoc) (s : Setting) (messages : List Rounds.Message) :

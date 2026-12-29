@@ -59,80 +59,26 @@ theorem masked_decode (sh : Shape) (file : ByteArray) : masked.decode sh file = 
   | ok a =>
     by_cases stop : a.2.pos = file.size <;> simp only [ok_bind,maskedEnd,stop,↓reduceIte] <;> rfl
 
-/-- Both decoders as one graph: the layout is the variant's. -/
-theorem plain_decode_flow (sh : Shape) (file : ByteArray) (x : FileWire → Val (Kind.type plain)) (h : x .file = ⟨.bytes,file⟩) :
-    Flow.eval (truth plain) (decodeFlow plain sh) x =
-      (fun p _ => (⟨.proof,p⟩ : Val (Kind.type plain))) <$> _root_.Flock.decodeProof sh file := by
-  rw [decode_flow plain sh file x h,plain_decode]
-
-theorem masked_decode_flow (sh : Shape) (file : ByteArray) (x : FileWire → Val (Kind.type masked)) (h : x .file = ⟨.bytes,file⟩) :
-    Flow.eval (truth masked) (decodeFlow masked sh) x =
-      (fun p _ => (⟨.proof,p⟩ : Val (Kind.type masked))) <$> _root_.Flock.Zk.decode sh file := by
-  rw [decode_flow masked sh file x h,masked_decode]
-
-open _root_.Flock.Transcript in
-/-- The end of the deployed repetition: the opening's constraints beside the
-    sumchecks' and the ring switch's, then the inner proof. -/
-theorem masked_close (st : Setup) (sch : _root_.Flock.Schedule) (zp : _root_.Flock.Zk.ZkProof)
-    (red : Reduced _root_.Flock.Zk.Lin) (rec : _root_.Flock.Zk.L0Rec) :
-    (do
-      let rp := red.replayed st.m st.kLog
-      let lay := _root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0
-      let lg ← match _root_.Flock.Zk.ligeritoConstraints lay rec zp.proof.ligerito zp.level0 with
-        | .ok v => pure v
-        | .error e => throw e
-      _root_.Flock.Zk.verifyInner lay zp.inner zp.proof.zerocheck.finalC
-        (rp.cons ++ #[("ring switch ab",rp.abValue.addConst
-            (_root_.Flock.Zk.claimCheck rp.claims[0]! zp.proof.ringSwitches[0]!)),
-          ("ring switch c",rp.cValue.addConst
-            (_root_.Flock.Zk.claimCheck rp.claims[1]! zp.proof.ringSwitches[1]!))] ++ lg) : TM Unit) =
-      masked.close st sch zp red rec := by
-  dsimp only [Variant.close,masked]
-  cases _root_.Flock.Zk.ligeritoConstraints (_root_.Flock.Zk.PadLayout.new st.m st.kLog sch.k0) rec
-    zp.proof.ligerito zp.level0 <;> rfl
-
 theorem masked_rep (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule) (pad r : Nat) (sess : RunRecord)
     (files : Array ByteArray) :
     _root_.Flock.Zk.verifyRep spec st sch pad sess 0 r files[r]! =
       repCheck masked spec st (sch,pad) r sess files := by
   unfold _root_.Flock.Zk.verifyRep repCheck streamOf repName consumed rootOk shapeOf
   simp only [← masked_decode]
-  simp only [masked,throw_bind,refuse_bind]
-  split
-  · rename_i stream found
-    simp only [found,pure_bind]
-    refine bind_congr fun extras => bind_congr fun p => ?_
-    split
-    · rfl
-    · split
-      · rfl
-      · simp only [StateT.run_bind,masked_sumchecks,masked_opening,bind_assoc,pure_bind,map_eq_pure_bind]
-        refine bind_congr fun rp => bind_congr fun sw => bind_congr fun op => ?_
-        exact congrArg (fun x : _root_.Flock.Transcript.TM Unit => x.run op.2 >>= _) (masked_close st sch p rp.1 op.1)
-  · rename_i none
-    cases h : Array.find? (fun x => x.name == toString spec.tables[0]! ++ toString "/rep" ++ toString r) sess.streams with
-    | none => rfl
-    | some stream => exact absurd h (none stream)
+  simp only [masked,Variant.close,throw_bind,ite_bind,StateT.run_bind,masked_sumchecks,masked_opening,bind_assoc,pure_bind,map_eq_pure_bind]
+  cases Array.find? _ sess.streams with
+  | none => rfl
+  | some stream =>
+    refine bind_congr fun extras => bind_congr fun p => ite_congr rfl (fun _ => rfl) fun _ =>
+      ite_congr rfl (fun _ => rfl) fun _ => bind_congr fun rp => bind_congr fun sw => bind_congr fun op => ?_
+    cases _root_.Flock.Zk.ligeritoConstraints _ op.1 _ _ <;> rfl
 
 theorem masked_one (spec : SessionSpec) (st : Setup) (record : String) (proofs : Array ByteArray) :
     _root_.Flock.Zk.verify spec #[st] record proofs = sessionCheck masked spec st record proofs := by
   unfold _root_.Flock.Zk.verify sessionCheck oneTable publicsOk countOk listedOk receivedOk sameCap
-  simp only [throw_bind,refuse_bind,List.size_toArray,List.length_cons,List.length_nil,Nat.zero_add,pure_bind,
-    bind_assoc,mapM_one]
-  split
-  · rfl
-  · split
-    · rfl
-    · refine bind_congr fun sess => bind_congr fun _ => bind_congr fun sch => ?_
-      split
-      · rfl
-      · split
-        · rfl
-        · refine bind_congr fun _ => ?_
-          simp
-          rw [masked_rep spec st sch.1 sch.2 0 sess proofs,masked_rep spec st sch.1 sch.2 1 sess proofs]
-          refine bind_congr fun c0 => bind_congr fun c1 => ?_
-          split <;> rfl
+  simp only [throw_bind,refuse_bind,List.size_toArray,List.length_cons,List.length_nil,Nat.zero_add,pure_bind,bind_assoc,mapM_one]
+  simp [masked_rep]
+  repeat' first | same_step | (split <;> rfl)
 
 /-- Masked Flock's decision is the evaluation of the same graph. -/
 theorem masked_decide (s : Setting) (messages : List Rounds.Message) :
