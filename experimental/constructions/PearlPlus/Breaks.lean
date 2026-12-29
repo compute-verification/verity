@@ -16,7 +16,7 @@ def ticket : Ticket := ⟨0, [call]⟩
 def roots : List Nat := [Common.Toy.mix leaves]
 
 /-- An opening of tile 0 whose first row of A is `first`. -/
-def opening (first : Nat) : Opening := ⟨[([first], leaves), ([2], leaves)], [([1], leaves), ([2], leaves)], [], []⟩
+def opening (first : Nat) : TileOpening := ⟨[([first], leaves), ([2], leaves)], [([1], leaves), ([2], leaves)], [], []⟩
 
 /-- **Two copies of one opening return no pair.** -/
 theorem same_none : bindPair scheme roots 0 ticket 0 (opening 1) (opening 1) = none := by decide
