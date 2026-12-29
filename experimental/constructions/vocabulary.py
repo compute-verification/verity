@@ -51,7 +51,7 @@ GLOSSARY = [
     Row("who an accept is against", "any prover", prose=r"\bstrateg(?:y|ies)\b",
         exceptions={ARGUMENT: "the table game's strategy that a prover gives",
                     MASKED: "the table game's strategy that a prover gives"},
-        since=since(f"{PACKAGES}/Poub", f"{LIBRARIES}/Wipe")),
+        since=since(f"{PACKAGES}/Poub")),
     Row("who an accept is against, beside a game's strategies", "any prover",
         prose=r"\b(?:any|every|all|cheating|adversarial) strateg(?:y|ies)\b", trees=(ARGUMENT, MASKED),
         since=since(MASKED)),
