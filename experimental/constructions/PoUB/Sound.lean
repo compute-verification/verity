@@ -210,11 +210,6 @@ theorem length_logAt (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat
     (logAt S D σ ω m).length = min m (4 * D.windows + 2) := by
   simp [logAt,moves,length_turns,kinds]
 
-theorem length_said_logAt (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :
-    (said (logAt S D σ ω m)).length = min m (4 * D.windows + 2) := by
-  rw [logAt,length_said_turns]
-  simp [moves,kinds]
-
 /-- What the verifier reads of a coin: its low bits, as many as the coin's width. -/
 def read (S : Scheme) (c : Nat) : Nat := unword (word S.coinWidth c)
 
@@ -234,27 +229,20 @@ theorem closing_coin (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat
     · split
       · omega
       · rfl
-  have step : logAt S D σ ω (4 * t + 4) =
-      turn σ "prover" (coins ω) [] (logAt S D σ ω (4 * t + 3)) (Kind.action S "prover" "attester" .coin) := by
-    unfold logAt moves
-    rw [List.take_add_one,kind]
-    simp
-  have len := length_logAt S D σ ω (4 * t + 3)
-  have slen := length_said_logAt S D σ ω (4 * t + 3)
-  rw [Nat.min_eq_left (by omega)] at len slen
-  have args : (some [] :: said (logAt S D σ ω (4 * t + 3))).mapM id = some ([] :: ms.take (4 * t + 3)) := by
-    rw [← transcript_take,eq_map_some all,← List.map_take]
-    exact mapM_map_some ([] :: ms.take (4 * t + 3))
-  have msg : (transcript S D σ ω)[4 * t + 3]? = some (some (word S.coinWidth (ω (2 * t + 2)))) := by
-    rw [← List.getElem?_take_of_lt (Nat.lt_succ_self _),transcript_take,step,said_turn,
-      List.getElem?_append_right (by omega),slen,Nat.sub_self]
-    have wd : widthAt S (4 * t + 3) = S.coinWidth := by unfold widthAt; split <;> first | rfl | omega
-    have no : coinNo (4 * t + 3) = 2 * t + 2 := by unfold coinNo; omega
-    simp [reply,StateT.run,record_fst,args,len,Kind.action,Action.respond,PrivateInput.respond,coins,wd,no,word]
-    change Option.bind (some _) _ = _
-    simp
-  rw [closingIx,words_getD,msg]
   have wd : widthAt S (4 * t + 3) = S.coinWidth := by unfold widthAt; split <;> first | rfl | omega
+  have no : coinNo (4 * t + 3) = 2 * t + 2 := by unfold coinNo; omega
+  have sent := eq_map_some all
+  have msg : (transcript S D σ ω)[4 * t + 3]? = some (some (word S.coinWidth (ω (2 * t + 2)))) := by
+    rw [sent,List.getElem?_map]
+    unfold transcript logAt at sent
+    rw [List.take_length] at sent
+    obtain ⟨g,-,at_⟩ := message_at sent (4 * t + 3) (Kind.action S "prover" "attester" .coin)
+      (by rw [moves,List.getElem?_map,kind]; rfl)
+    rw [at_]
+    simp [Kind.action,Action.respond,PrivateInput.respond,coins,wd,no]
+    change Option.bind (some _) _ = _
+    simp [length_word]
+  rw [closingIx,words_getD,msg]
   rw [wd]
   exact head_dec_word _ _
 
