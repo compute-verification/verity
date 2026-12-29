@@ -26,7 +26,7 @@ additional values T are the tile's words, the salted product; `y = f x` is `Usef
 the law `Useful.Denoises` at equality: exact for the toy and uniform schemes
 (`Toy.correct`, `Uniform.correct`); the deployed scheme's arithmetic
 rounds, so there the law holds only within a loose bound, on its range, with nothing claimed of the served y
-(`deployed_within`, `security/Proofs/Constructions/Pouw/Correct.lean`). Response: a digest of T, a leaf under the
+(`deployed_within`, `security/Proofs/Constructions/PearlPlus/Correct.lean`). Response: a digest of T, a leaf under the
 ticket's root, with openings of the sampled tiles' INPUT rows; the verifier does not hold the operands, which are
 under roots and opened at sampled tiles alone. Handoff: `matches_operands`, for the bits of those opened rows, whose
 consumer `saving_operands` applies Core's `Complexity.subtract`; its `novel` fails where the rows are the prover's
@@ -85,10 +85,10 @@ on what the prover computes; nothing here shows it of any prover whose wiring ma
 the bits of a tile first drawn at one same draw in every run of E; so not a tile whose first draw moves, nor one not drawn.
 `saving_operands` is for one family: savings for different families are not added. `Toy.instance_matches`: two
 accepted honest runs, the trace taken to be the bits read, so `wire` holds by definition there. `refines_reference`
-(`Pouw/Reference.lean`): in an accepted deployed run whose tickets hold weight, every tile the library draws at
+(`PearlPlus/Reference.lean`): in an accepted deployed run whose tickets hold weight, every tile the library draws at
 `deployed` is one the deployed plan requests.
 
-The deployed check (`security/Proofs/Constructions/Pouw/Refines*.lean`), at `deployed`, every
+The deployed check (`security/Proofs/Constructions/PearlPlus/Refines*.lean`), at `deployed`, every
 primitive the deployed function:
 * `refines_declared`. ONE execution, any prover, no assumption: an accepted run of any number of
   retained passes on a version-2 record, whose tickets hold weight, is accepted by `checks` on its words, or a break
