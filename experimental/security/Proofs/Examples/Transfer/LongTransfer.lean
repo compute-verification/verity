@@ -31,6 +31,39 @@ private theorem ports (x : Bits h) (p : Ports V h) :
   · exact .inl ⟨raw x p,fun _ => rfl⟩
   exact .inr ⟨v,id,fun _ => rfl⟩
 
+theorem correct_cell {Y report : Draw V h → Cell t m × Slot n → Bool}
+    {w : Draw V h} {i : Cell t m} (hz : wrong Y report w i ≠ true) (a : Slot n) :
+    report w (i,a) = Y w (i,a) :=
+  byContradiction fun ne => hz (List.any_eq_true.mpr
+    ⟨a,pairs_mem.mpr ⟨List.mem_finRange _,List.mem_finRange _⟩,decide_eq_true ne⟩)
+
+/-- Retain rows of the report in which the actual gates inherit
+    the tested distinctions, regardless of which rows were wrong. -/
+theorem witnessed [Listed V] (x : Bits h) (Y : Draw V h → Cell t m × Slot n → Bool)
+    (check : Tests u Δ (fun z => Y (x,z))) (coins : Uniform rs)
+    (retain : keep + 2*u*d*Δ + 256*e ≤ t*(m*m))
+    (feed : C.Gate → Ports V h) (pin : Cell t m × Slot n → C.Gate)
+    (high : (63*128)^(d+1)*rs.length < (64*127)^(d+1)*hits rs (fun z =>
+      (ids t m).countP (wrong Y (fun w => trace C feed X w ∘ pin) (x,z)) ≤ e)) :
+    let atPin z p := trace C feed X (x,z) (pin p)
+    ∃ js : List (Cell t m), js.Nodup ∧ keep ≤ js.length ∧
+      (∀ i ∈ js, ∀ j ∈ js, ∀ a b, (∀ z, atPin z (i,a) = atPin z (j,b)) → (i,a) = (j,b)) ∧
+      (∀ i ∈ js, ∀ a p (f : Bool → Bool), ¬∀ z, atPin z (i,a) = f (X (x,z) p)) ∧
+      ∀ i ∈ js, ∀ j ∈ js, ∀ a b (P : Bool → Bool → Prop),
+        Forceable 6 (fun z => P (Y (x,z) (i,a)) (Y (x,z) (j,b))) →
+        ∃ z, P (atPin z (i,a)) (atPin z (j,b)) := by
+  let draw (z : V → Bool) := (x,z)
+  let values z := Y (x,z)
+  let bad z := wrong Y (fun w => trace C feed X w ∘ pin) (draw z)
+  exact probed_groups (d := d) (e := e) (r := 128) (n := keep)
+    draw (ids t m) distinct_ids pin values check.locality
+    (ports x) check.different (by
+      intro i a b
+      obtain ⟨l,size,h⟩ := check.constant i a b
+      exact ⟨l,by omega,h⟩) check.single Listed.items Listed.all coins bad
+    (fun _ _ hz a => correct_cell hz a)
+    high (by rw [length_ids]; exact retain)
+
 /-- Two ways to bound the private output. Use one NAND per block to
     bound all communication, or one block to bound the external inputs
     of the full trace. -/
@@ -54,7 +87,6 @@ theorem transfer [Listed V] (Y : Draw V h → Cell t m × Slot n → Bool)
   let report w := trace C feed X w ∘ pin
   obtain ⟨x,many⟩ := large_fiber (Nat.pow_pos (by decide)) tail large
   let draw (z : V → Bool) := (x,z)
-  let values z := Y (x,z)
   let bad z := wrong Y report (draw z)
   have high : (63*128)^(d+1)*rs.length <
       (64*127)^(d+1)*hits rs (fun z => (ids t m).countP (bad z) ≤ e) := by
@@ -63,19 +95,10 @@ theorem transfer [Listed V] (Y : Draw V h → Cell t m × Slot n → Bool)
       simp [hits,List.countP_map,Function.comp_def]
     rw [List.length_map,same] at many
     exact many
-  have ok z i (hz : bad z i ≠ true) a :
-      trace C feed X (draw z) (pin (i,a)) = values z (i,a) := by
-    have yes : report (draw z) (i,a) = Y (draw z) (i,a) :=
-      byContradiction fun ne => hz (List.any_eq_true.mpr
-        ⟨a,pairs_mem.mpr ⟨List.mem_finRange _,List.mem_finRange _⟩,decide_eq_true ne⟩)
-    exact yes
   let slots := pairs (List.finRange n) (List.finRange 5)
   have size : slots.length = n*5 := by simp [slots]
   have check := tests x
-  have covered := probed_groups (d := d) (e := e) (r := 128) (n := keep)
-    draw (ids t m) distinct_ids pin values check.locality
-    (ports x) check.different check.constant check.single Listed.items Listed.all coins bad ok
-    high (by rw [length_ids]; exact retain)
+  have covered := witnessed x Y check coins retain feed pin high
   obtain ⟨js,nd,enough,diff,fresh,both⟩ := covered
   have zero i (hi : i ∈ js) j (hj : j ∈ js) (ne : i ≠ j) a b :
       ∃ z, trace C feed X (draw z) (pin (i,a)) = false ∧

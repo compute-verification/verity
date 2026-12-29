@@ -72,11 +72,11 @@ theorem steer
     · exact (show ∀ a b c d v : Bool, ((a ^^ b) ^^ ((c ^^ (((a ^^ b) ^^ (c ^^ d)) ^^ v)) ^^ d)) = v by decide) _ _ _ _ _
     · exact (show ∀ a b c d v : Bool, ((a ^^ b) ^^ (c ^^ (d ^^ (((a ^^ b) ^^ (c ^^ d)) ^^ v)))) = v by decide) _ _ _ _ _
 
-theorem pull {P : Tape t m n → Prop}
+theorem pull {k : Nat} {P : Tape t m n → Prop}
     (sep : ∀ s, code (axis i s) (sel s) = code (axis j s) (sel s) → axis i s = axis j s)
     (locality : ∀ z w : Tape t m n, (∀ v, visible i j v → z v = w v) → P z → P w)
-    (test : Forceable 6 P) :
-    Forceable 6 (fun z => P (tape code port x z)) := by
+    (test : Forceable k P) :
+    Forceable k (fun z => P (tape code port x z)) := by
   obtain ⟨l,len,witness⟩ := test
   refine ⟨l.map (project code sel (axisFor i j)),by simpa using len,?_⟩
   intro z

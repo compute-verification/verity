@@ -216,6 +216,24 @@ For independent draws this gives $\max(\alpha,\delta)$. Each source counts once,
 
 Sampling adds $2^{-64}$ for excess errors. The private output wires may depend on the sample. The lower bound for joint success above $2^{-63}$ is within 4% of the constructed joint circuit's budget. This example distinguishes two ways of obtaining the **same product**. Its conclusion concerns the specified intermediates. It cannot rule out computing the product by another procedure.
 
+### What if the private task can also make mistakes?
+
+Let $N=tm^2n$ be the number of unmasked scalar products. Allow $f$ wrong answer bits and $e$ erroneous cells in the masked report. The two sets of errors can move together arbitrarily.
+
+1. **Hold the masks constant.** [Two distinct scalar NANDs](../Examples/Transfer/ApproximatePairs.lean) can disagree in either direction by specifying at most three input bits per direction. On a suitable family of inputs each direction occurs more than $1/9$ of the time, apart from products involving a few restricted inputs. Two bits that are each wrong at most $1/9$ of the time cannot share a wire. This gives at least $N-3dm-9f$ computed sources, where $d=45\cdot64-1$.
+2. **Hold the operands constant.** The private answer is now prescribed. [A shared wire](Overlap.lean) would have to follow the masked value as it changes and stay near a constant. On a suitable family either value of the masked bit occurs more than $1/9$ of the time. Exclude report cells wrong more than $1/90$ of the time and private bits wrong more than $1/10$ of the time. The two remaining sets cannot share a wire.
+3. **Count the same private output wires in both arguments.** [The additional losses](../Examples/Transfer/LongErrors.lean) in step 2 are at most $(4dbm+90e)5n+10f$ gates. The two families used for counting can be disjoint. Their wiring must be the same.
+
+[With the matrix parameters above](../Examples/Transfer/RowErrors.lean), the following budgets each give joint success at most $2^{-63}$ for the batch check below.
+
+| Allowed fraction of wrong private bits | Gate budget relative to the reference |
+| ---: | ---: |
+| 0.1% | 114% |
+| 1% | 110% |
+| 2% | 107% |
+| 1/32 | 102% |
+| 1/26 | 100% |
+
 ### Can one answer bit check a batch?
 
 [Yes, for a fixed table](Batch.lean). In the same matrix experiment replace the exact cell inspections by the following test.

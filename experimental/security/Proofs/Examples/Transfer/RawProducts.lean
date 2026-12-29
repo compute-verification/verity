@@ -1,4 +1,5 @@
 import security.Proofs.Examples.Transfer.RowCircuit
+import security.Proofs.Examples.Transfer.ApproximatePairs
 import security.Proofs.Examples.Transfer.SameInputs
 import security.Proofs.Examples.Transfer.ConditionalPairs
 
@@ -103,5 +104,31 @@ theorem hard {xs : List (Bits h)} (data : Uniform xs) (inj : Function.Injective 
     (incident key) (degree key) (covers key inj) (terms t m n)
     (pairs_unique distinct_ids (List.nodup_finRange _)) data (SameInputs.tail4 ha)
     localCap (by rwa [length_terms])
+
+theorem terms_unique : (terms t m n).Nodup :=
+  pairs_unique distinct_ids (List.nodup_finRange _)
+
+/-- Even a moving set of f errors permits few shared sources for
+    this collection of products on independent uniform operand bits. -/
+theorem approximate {xs : List (Bits h)} (data : Uniform xs) (inj : Function.Injective key)
+    (ha : 0 < a) {f : Nat} {C : CircuitDescription BitOp}
+    (feed : C.Gate → Fin h ⊕ Bool) (read : Term t m n → C.Gate)
+    (high : xs.length < 2^a * hits xs (fun x =>
+      (terms t m n).countP (fun i => decide (trace C feed raw x (read i) ≠ target key x i)) ≤ f)) :
+    t*(m*m)*n ≤ (used C read).length + 3*(45*a-1)*m + 9*f := by
+  have tail : 2^a * 63^(45*a) ≤ 64^(45*a) := by
+    rw [Nat.pow_mul,Nat.pow_mul,← Nat.mul_pow]
+    exact Nat.pow_le_pow_left (by decide) _
+  rw [← length_terms]
+  refine PairTask.approximate_sources (X := raw) (r := 9) (A key) (B key)
+    (distinct key inj) (incident key) (degree key) (covers key inj) _ terms_unique
+    ?_ data.patterns feed read ?_
+  · rintro (v|b)
+    · exact .inr ⟨v,fun _ => rfl⟩
+    · exact .inl ⟨b,fun _ => rfl⟩
+  rw [show 45*a-1+1 = 45*a by omega]
+  apply Nat.lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_left high (Nat.pow_pos (by decide)))
+  rw [← Nat.mul_assoc,Nat.mul_comm _ (2^a)]
+  exact Nat.mul_le_mul_right _ tail
 
 end Verity.Transfer.LongDot.Raw

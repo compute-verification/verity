@@ -50,6 +50,14 @@ theorem challenge_hard (Y : Draw V h → Cell t m × Slot n → Bool)
     Y tests pos coins tail retain feed pin high).1
   exact Nat.not_le_of_gt lt (Nat.le_trans le size)
 
+omit [Listed V] in
+theorem layout (z : V → Bool) : ∃ f : Ports V h → Fin h ⊕ Bool,
+    ∀ x, X (x,z) = raw x ∘ f := by
+  refine ⟨Sum.elim id (Sum.inr ∘ z),?_⟩
+  intro x
+  funext i
+  cases i <;> rfl
+
 theorem audited_outputs {Z : Type} {zs : List Z} {check : Draw V h → Z → Prop} {J : Type} {Q : Bits h → J → Bool} {K : Nat}
     (Y : Draw V h → Cell t m × Slot n → Bool)
     (tests : ∀ x, Tests u Δ (fun z => Y (x,z)))
@@ -68,24 +76,14 @@ theorem audited_outputs {Z : Type} {zs : List Z} {check : Draw V h → Z → Pro
       (fun p => trace C feed X p.1 ∘ out p.2) (fun x y => y = Q x) 2 (2^a) := by
   let fail := wrong Y (fun w => trace C feed X w ∘ pin)
   have hard := challenge_hard Y tests pos coins depth retain
-  have layout (z : V → Bool) : ∃ f : Ports V h → Fin h ⊕ Bool,
-      ∀ x, X (x,z) = raw x ∘ f := by
-    refine ⟨Sum.elim id (Sum.inr ∘ z),?_⟩
-    intro x
-    funext i
-    cases i <;> rfl
   let win z (w : Draw V h) := trace C feed X w ∘ out z = Q w.1
-  have all : ∀ z, 2^a * hits (pairs xs rs)
-      (fun w => (¬e < (ids t m).countP (fail w)) ∧ win z w) ≤ 1 * (pairs xs rs).length := by
-    intro z
-    simp only [Nat.not_lt]
-    exact joint_by_outputs (X := X) (Sum.inl ∘ Sum.inr) (fun _ _ => rfl)
-      layout hard need room feed pin (out z)
-  have res := lift_bound (win := win) ⟨id,fun _ _ => rfl⟩ audit all
-  simp only [Nat.one_mul,← Nat.two_mul, Nat.mul_assoc] at res
-  apply Nat.le_of_mul_le_mul_left _ (Nat.pow_pos (a := 2) (n := a) (by decide))
-  rw [Nat.mul_left_comm (2^a) 2]
-  exact res
+  refine joint_after_audit audit win ?_
+  intro z
+  have main := joint_by_outputs (X := X) (Sum.inl ∘ Sum.inr) (fun _ _ => rfl)
+    layout hard need room feed pin (out z)
+  rw [Nat.max_self,Nat.one_mul] at main
+  simp only [Nat.not_lt]
+  exact main
 
 theorem sampled_outputs {J : Type} {Q : Bits h → J → Bool} {K : Nat}
     (Y : Draw V h → Cell t m × Slot n → Bool)

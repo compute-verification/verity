@@ -71,7 +71,7 @@ theorem force_value (i : Cell t m) (a : Slot n) (b : Bool) (z : Tape t m n) :
   exact ⟨_,rest z i a.1 x true (!p),by simp only [table]; rw [realize]; simp [hp]⟩
 
 theorem constant (i : Cell t m) (a : Slot n) (b : Bool) :
-    Forceable 6 (fun z => table z (i,a) ≠ b) := by
+    Forceable 3 (fun z => table z (i,a) ≠ b) := by
   refine ⟨positions i a.1,by simp [positions],force_value i a b⟩
 
 theorem single (i : Cell t m) (a : Slot n) (v : Coin t m n) (f : Bool → Bool) :

@@ -35,6 +35,24 @@ theorem traffic :
     333*(rate*(49+1)+terms*5+1) = 546013773 ∧
     5*(333*(rate*(49+1)+terms*5+1)) ≤ rate*64*(49+terms*5) := by decide
 
+theorem batch_error {W : Type}
+    {as : List (Bits rate)} {bs : List (S → Bool)} {h : Nat}
+    (a : Uniform as) (b : Uniform bs)
+    (report target : EdgeProducts.Draw W h → J × S → Bool)
+    {draws : List (EdgeProducts.Draw W h)} :
+    AcceptedOutside draws (batches as bs)
+      (fun w zs => ∀ z ∈ zs, Batch.answer slots (report w) z = Batch.answer slots (target w) z)
+      (fun _ => id)
+      (fun _ w => ¬errors < (ids tiles side).countP (wrong target report w)) 1 (2^64) := by
+  refine Batch.audit (h := 64) (e := errors) (n := 333) a b
+    (ids tiles side) (by rw [length_ids]; decide)
+    slots (pairs_unique (List.nodup_finRange _) (List.nodup_finRange _))
+    (fun _ => pairs_mem.mpr ⟨List.mem_finRange _,List.mem_finRange _⟩) report target (wrong target report) ?_
+    (by rw [length_ids]; decide) (by decide)
+  intro w i bad
+  obtain ⟨j,_,h⟩ := List.any_eq_true.mp bad
+  exact ⟨j,of_decide_eq_true h⟩
+
 theorem batched {C : CircuitDescription BitOp} {xs : List (Bits inputBits)}
     {rs : List (V → Bool)} {as : List (Bits rate)} {bs : List (S → Bool)}
     (data : Uniform xs) (coins : Uniform rs) (a : Uniform as) (b : Uniform bs)
@@ -52,13 +70,6 @@ theorem batched {C : CircuitDescription BitOp} {xs : List (Bits inputBits)}
     (check := fun w zs => ∀ z ∈ zs, Batch.answer slots (report w) z = Batch.answer slots (target w) z)
     target (tests (labels grid) (Raw.port key)) (by decide) coins (by decide) (by decide)
     (Raw.sources key data inj (by decide)) room feed pin out ?_
-  refine Batch.audit (h := 64) (e := errors) (n := 333) a b
-    (ids tiles side) (by rw [length_ids]; decide)
-    slots (pairs_unique (List.nodup_finRange _) (List.nodup_finRange _))
-    (fun _ => pairs_mem.mpr ⟨List.mem_finRange _,List.mem_finRange _⟩) report target (wrong target report) ?_
-    (by rw [length_ids]; decide) (by decide)
-  intro w i bad
-  obtain ⟨j,_,h⟩ := List.any_eq_true.mp bad
-  exact ⟨j,of_decide_eq_true h⟩
+  exact batch_error a b report target
 
 end Verity.Transfer.LongDot.Shared.Example

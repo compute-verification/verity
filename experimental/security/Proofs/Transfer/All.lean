@@ -20,6 +20,7 @@ import security.Proofs.Transfer.FixedInputs
 import security.Proofs.Transfer.Subsets
 import security.Proofs.Transfer.FixedOutputs
 import security.Proofs.Transfer.ProbedGroups
+import security.Proofs.Transfer.Overlap
 import security.Proofs.Transfer.LocalTests
 import security.Proofs.Transfer.AllInputs
 import security.Proofs.Transfer.ProductInputs
@@ -56,6 +57,8 @@ linking it to the prover to establish a property of the actual computation.
 * `probed_groups` uses local tests to isolate groups of actual NANDs.
   Direct dependencies inside a group are unrestricted. The recovery
   cost depends on group size and on how many gates lie outside.
+* `overlap` limits the actual output gates that two approximate
+  answers can share, using local tests against constant bits.
 * `FixedGates.of_check` and `FixedGates.of_hardness` use a gate bound
   on the challenge problem at each task input and a distributional
   bound on those inputs. Both bound external inputs to the whole trace.

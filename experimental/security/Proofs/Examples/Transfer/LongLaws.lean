@@ -19,13 +19,13 @@ structure Tests (u Δ : Nat) (Y : (V → Bool) → Cell t m × Slot n → Bool) 
     (fun z => Y z (i,a) = false ∧ Y z (j,b) = false)
   equal : ∀ i a b, a ≠ b → Forceable 6
     (fun z => Y z (i,a) = Y z (i,b))
-  constant : ∀ i a b, Forceable 6 (fun z => Y z (i,a) ≠ b)
+  constant : ∀ i a b, Forceable 3 (fun z => Y z (i,a) ≠ b)
   single : ∀ i a v (f : Bool → Bool), Forceable 6
     (fun z => Y z (i,a) ≠ f (z v))
 
-private theorem mask_test {P : Tape t m n → Prop}
-    (port : Layout t m n h) (x : Bits h) (test : Forceable 6 P) :
-    Forceable 6 (fun z => P (applyMask port x z)) := by
+private theorem mask_test {k : Nat} {P : Tape t m n → Prop}
+    (port : Layout t m n h) (x : Bits h) (test : Forceable k P) :
+    Forceable k (fun z => P (applyMask port x z)) := by
   have same (z w : Tape t m n) (v) (e : z v = w v) :
       applyMask port x z v = applyMask port x w v := by simp [applyMask,e]
   obtain ⟨l,len,force⟩ := test

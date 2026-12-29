@@ -1,4 +1,5 @@
 import security.Proofs.Transfer.Varying
+import security.Proofs.Transfer.Sources
 import security.Proofs.Transfer.DenseProducts
 import security.Proofs.Transfer.Robust
 import security.Proofs.Transfer.FixedGates
@@ -13,6 +14,22 @@ open Verity Program Classical
 variable {W V I J : Type} {C : CircuitDescription BitOp}
     {feed : C.Gate → I} {X : W → I → Bool} {ws : List W}
     {u : W → V → Bool} {k d Δ rate e factor : Nat}
+
+/-- Two counts on the same set of functions. They must use this
+    many distinct computed output wires, and at least this many
+    gates with two varying parents. Those sets can differ. -/
+private theorem both [Nonempty I] (ids : List J) (nd : ids.Nodup) (pin : J → C.Gate)
+    (fresh : ∀ i ∈ ids, ∀ p (f : Bool → Bool),
+      ¬∀ z, trace C feed X z (pin i) = f (X z p))
+    (distinct : ∀ i ∈ ids, ∀ j ∈ ids, ∀ b : Bool,
+      (∀ z, trace C feed X z (pin i) = (trace C feed X z (pin j) ^^ b)) → i = j) :
+    ids.length ≤ min (varying C feed X).length (used C pin).length := by
+  refine Nat.le_min.mpr ⟨varying.count ids nd pin fresh distinct,?_⟩
+  exact count_sources (E := fun _ => True) (F := fun _ => True)
+    (C := C) (feed := feed) (X := X) (T := fun w => trace C feed X w ∘ pin)
+    (fun _ _ => rfl) (fun _ => id) ids nd
+    (fun i hi j hj eq => distinct _ hi _ hj false (fun z => by simpa using eq z trivial))
+    (fun i hi p eq => fresh i hi p id (fun z => eq z trivial))
 
 /-- A structural lower bound that also excludes any direct use of
     fixed inputs at the counted gates. Each raw input is a function
@@ -32,7 +49,7 @@ theorem varying.small_functions [Nonempty I] (T : (V → Bool) → J → Bool)
     (large : ((2^(2*k)-1)*rate)^(d+1)*(factor*ws.length) <
       (2^(2*k)*(rate-1))^(d+1)*hits ws (fun w =>
         ids.countP (fun i => decide (trace C feed X w (pin i) ≠ T (u w) i)) ≤ e)) :
-    ids.length ≤ (varying C feed X).length + 2*k*d*Δ + 2*rate*e := by
+    ids.length ≤ min (varying C feed X).length (used C pin).length + 2*k*d*Δ + 2*rate*e := by
   let wrong w i := decide (trace C feed X w (pin i) ≠ T (u w) i)
   let E w := ids.countP (wrong w) ≤ e
   obtain ⟨bad,keep,F,len,distinct,_,kept,_,fixed,rich⟩ :=
@@ -45,10 +62,10 @@ theorem varying.small_functions [Nonempty I] (T : (V → Bool) → J → Bool)
       (agree : ∀ v ∈ args i, u w v = a v) : trace C feed X w (pin i) = T a i := by
     have yes : trace C feed X w (pin i) = T (u w) i := by simpa [wrong] using ok
     exact yes.trans (locality i _ _ agree)
-  suffices n : l.length ≤ (varying C feed X).length by
+  suffices n : l.length ≤ min (varying C feed X).length (used C pin).length by
     have := Nat.mul_le_mul_right Δ len
     omega
-  apply varying.count _ uniq pin
+  apply both _ uniq pin
   · intro i hi p f eq
     obtain ⟨v,one⟩ := raw p
     have exists' : ∃ t, t ∉ bad ∧ ∀ w z, F w → F z → u w t = u z t → X w p = X z p := by

@@ -1,4 +1,5 @@
 import security.Proofs.Transfer.Reproduce
+import security.Proofs.Transfer.Sources
 
 /-! The source assignment is chosen using a set of successful draws.
 It then applies to every other draw with the same wiring. Fix an effective
@@ -10,21 +11,6 @@ open Verity Program Classical
 variable {W I J A D : Type} {X : W → I → Bool} {T : W → J → Bool} {E : W → Prop}
   {C : CircuitDescription BitOp} {feed : C.Gate → I} {pin : J → C.Gate}
   {c k g K r : Nat}
-
-private theorem cut_size (C : CircuitDescription BitOp) (gone : List C.Gate)
-    (uniq : gone.Nodup) (sub : gone ⊆ C.computedGates) :
-    (C.computedGates.filter (fun p => decide (p ∉ gone))).length + gone.length ≤
-      C.computedGates.length := by
-  let live := C.computedGates.filter fun p => decide (p ∉ gone)
-  have nd : C.computedGates.Nodup := (List.nodup_finRange _).filter _
-  have full : (live ++ gone).Nodup := by
-    refine List.nodup_append.mpr ⟨nd.filter _,uniq,?_⟩
-    intro p hp q hq same
-    exact (of_decide_eq_true (List.mem_filter.mp hp).2) (same.symm ▸ hq)
-  rw [← List.length_append]
-  apply full.length_le_of_subset
-  intro i hi
-  exact (List.mem_append.mp hi).elim (fun u => (List.mem_filter.mp u).1) (fun u => sub u)
 
 /-- The parent is determined if the product vanishes, if the input
 is doubled, or if the other input is high. The latter also follows
@@ -72,7 +58,7 @@ theorem Allocation.masked (a : Allocation X T E C feed pin)
       exact a.outputs i
     · obtain ⟨i,_,rfl⟩ := List.mem_map.mp h
       exact a.parents i
-  have bound := cut_size C gone distinct sub
+  have bound := cut_size C.computedGates gone ((List.nodup_finRange _).filter _) distinct sub
   rw [show gone.length = js.length + fixed.length by simp [gone]] at bound
   apply fill (C := C) (X := X ∘ sample) (feed := feed) (E := good)
     hc hk seed (fun p => decide (p ∉ gone)) (Nat.le_of_add_le_add_right (Nat.le_trans bound room))

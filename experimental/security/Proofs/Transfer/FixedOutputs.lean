@@ -45,6 +45,28 @@ theorem predictable_outputs {X : R → I → Bool}
     L + (used C read).length ≤ C.computedGates.length := by
   exact subset_transfer hard often passed read (fixed_vector lit literal value fixed)
 
+/-- If joint success is frequent under independent draws, we can
+    hold either input fixed and retain that frequency. The two
+    resulting families need not intersect. -/
+theorem two_axes {E : A × R → Prop}
+    (often : max α δ * (pairs xs rs).length < den * hits (pairs xs rs) E) :
+    (∃ x, α*rs.length < den*hits rs (fun r => E (x,r))) ∧
+    (∃ r, δ*xs.length < den*hits xs (fun x => E (x,r))) := by
+  have row {U B : Type} (us : List U) (bs : List B) (P : U × B → Prop)
+      (n : Nat) (freq : n * (pairs us bs).length < den * hits (pairs us bs) P) :
+      ∃ u, n*bs.length < den*hits bs (fun b => P (u,b)) := by
+    apply byContradiction
+    intro no
+    have le := bound_rows us bs P (fun _ => True) den (n*bs.length)
+      (fun u _ => by rw [ite_true]; exact Nat.le_of_not_gt fun h => no ⟨u,h⟩)
+    exact Nat.not_le_of_gt freq (by simpa [hits,Nat.mul_left_comm] using le)
+  have low n (le : n ≤ max α δ) :=
+    Nat.lt_of_le_of_lt (Nat.mul_le_mul_right (pairs xs rs).length le) often
+  refine ⟨row xs rs E _ (low _ (Nat.le_max_left _ _)),?_⟩
+  have column := low _ (Nat.le_max_right _ _)
+  rw [swap,pairs_length,Nat.mul_comm xs.length] at column
+  exact row rs xs (fun p => E p.swap) _ (by rwa [pairs_length])
+
 /-- Vary challenges at one task input, then vary task inputs at
     one challenge. The very same output pins are counted both times.
     The task may share every input with the declared computation. -/
@@ -66,33 +88,19 @@ theorem joint_by_subset {g k : Nat} {X : A × R → I → Bool} {data : A → D 
       max α δ * (pairs xs rs).length := by
   intro ok
   let E := fun w => ok w ∧ Q w.1 w.2 (trace C feed X w ∘ read)
-  by_cases few : (used C read).length < K
-  · rw [swap]
-    have cols := bound_rows rs xs (fun p => E p.swap) (fun _ => True) den
-        (δ * xs.length) (by
-      intro r _
-      obtain ⟨f,law⟩ := layout r
-      rw [ite_true]
-      apply Nat.le_trans (Nat.mul_le_mul_left den (hits.mono xs (fun _ h => h.2)))
-      refine need r (fun x => trace C feed X (x,r) ∘ read) ⟨C,f ∘ feed,read,few,?_⟩
-      intro x
-      dsimp only [trace]
-      rw [law]
-      rfl)
-    exact Nat.le_trans cols (by
-      simpa [hits,Nat.mul_comm,Nat.mul_left_comm,Nat.mul_assoc] using
-        Nat.mul_le_mul_right (pairs xs rs).length (Nat.le_max_right α δ))
-  have rows := bound_rows xs rs E (fun _ => True) den (α * rs.length) (by
-    intro x _
-    rw [ite_true]
-    apply Nat.le_of_not_gt
-    intro often
-    have count := subset_transfer (feed := feed) (pin := pin) (hard x) often
-      (fun _ h => h.1) read (simple x _ _ (fun _ h => h.2))
-    omega)
-  exact Nat.le_trans rows (by
-    simpa [hits,Nat.mul_comm,Nat.mul_left_comm,Nat.mul_assoc] using
-      Nat.mul_le_mul_right (pairs xs rs).length (Nat.le_max_left α δ))
+  apply Nat.le_of_not_gt
+  intro frequent
+  obtain ⟨⟨x,row⟩,⟨r,col⟩⟩ := two_axes (E := E) frequent
+  have count := subset_transfer (feed := feed) (pin := pin) (hard x) row
+    (fun _ h => h.1) read (simple x _ _ (fun _ h => h.2))
+  obtain ⟨f,law⟩ := layout r
+  apply Nat.not_le_of_gt col
+  apply Nat.le_trans (Nat.mul_le_mul_left den (hits.mono xs (fun _ h => h.2)))
+  refine need r (fun x => trace C feed X (x,r) ∘ read) ⟨C,f ∘ feed,read,by omega,?_⟩
+  intro z
+  dsimp only [trace]
+  rw [law]
+  rfl
 
 /-- A deterministic task needs no additional gates or bits once the
     task input is fixed. Its answer can be used as a literal vector. -/
