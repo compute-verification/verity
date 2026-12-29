@@ -226,28 +226,6 @@ theorem fit_ok {M : Type} [Nonempty M] {cur : List Msg} (h : (fit M cur).2.2 = t
     · simp [fit, hM] at h
 
 open Classical in
-/-- A walk that takes a skip ends unfitted. -/
-theorem walk_skip (sc : Script St) {C : Type} [Fintype C] [Nonempty C] {k : C → Game α} {n : ℕ} {L : List ℕ}
-    (hno : ∀ e, ¬ std n C e) (P : Play (Game.coin C k) (CoinBits L)) (hinh : AllInh (Game.coin C k)) (st : St)
-    (cur : List Msg) (ok : Bool) (b : CoinBits (n :: L)) :
-    (walk sc (Game.coin C k) (Shape.skip hno P) hinh st cur ok b).2.2 = false := rfl
-
-open Classical in
-/-- Once a message or a coin did not fit, the walk ends unfitted. -/
-theorem walk_false (sc : Script St) : ∀ (g : Game α) {L : List ℕ} (x : Shape std L g) (hinh : AllInh g) (st : St)
-    (cur : List Msg) (b : CoinBits L), (walk sc g x hinh st cur false b).2.2 = false
-  | .ret _, _, _, _, _, _, _ => by simp [walk]
-  | .send M k, _, x, hinh, st, cur, b => by
-    have := allInh_nonempty hinh
-    simp only [walk, Bool.false_and]
-    exact walk_false sc _ _ _ _ _ b
-  | @Game.coin _ _ _ _ _, [], x, _, _, _, _ => nomatch x
-  | @Game.coin _ _ _ _ _, _ :: _, .inr x, _, _, _, _ => rfl
-  | @Game.coin _ C _ _ k, n :: L, .inl x, hinh, st, cur, b => by
-    simp only [walk, Bool.false_and]
-    exact walk_false sc _ _ _ _ _ b.2
-
-open Classical in
 /-- A walk that fits throughout is a run of the game on the script's tape. -/
 theorem walk_playsT (sc : Script St) : ∀ (g : Game α) {L : List ℕ} (x : Shape std L g) (hinh : AllInh g) (st : St)
     (cur : List Msg) (ok : Bool) (b : CoinBits L), (walk sc g x hinh st cur ok b).2.2 = true →

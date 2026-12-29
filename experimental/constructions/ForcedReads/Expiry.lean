@@ -68,6 +68,36 @@ theorem write_before_key {es : Timed} (sorted : es.Pairwise fun a b => a.1 ≤ b
 def KeysExpire (es : Timed) (P T : Nat) : Prop :=
   ∀ t, t ≤ T → ∀ j ∈ blocks es, ∀ k ∈ keyTime es j t, t < k + P
 
+/-- The writes and re-keys at times in (t, t + P]. -/
+def rekeysWithin (es : Timed) (t P : Nat) : Timed :=
+  es.filter fun e => decide (t < e.1 ∧ e.1 ≤ t + P) && e.2 != .read
+
+/-- **Keys can expire on time only if P ≥ E/g.** Under R1 every block js written by t is written or re-keyed
+    again in (t, t + P]. So if a re-key costs one encode of a block, a share E/#js of the work E of an encode of
+    them all, and re-keying has the share g = a/b of compute for a time P, then E·b ≤ a·P. ONE sequence of
+    events. Hypotheses: `cost` defines E; `budget` is the compute share, a hardware bound. -/
+theorem keys_expire_needs_period {es : Timed} {P T t : Nat} (r1 : KeysExpire es P T) (le : t + P ≤ T) (js : List Nat)
+    (nodup : js.Nodup) (pos : 0 < js.length) (written : ∀ j ∈ js, ∃ d, dataTime es j t = some d) (work E a b : Nat)
+    (cost : (rekeysWithin es t P).length * E ≤ work * js.length) (budget : work * b ≤ a * P) : E * b ≤ a * P := by
+  have all : js.length ≤ (rekeysWithin es t P).length := by
+    rw [← List.length_map (f := fun e : Nat × Event => match e.2 with | .write j | .rekey j => j | .read => 0)]
+    refine List.Nodup.length_le_of_subset nodup fun j m => ?_
+    obtain ⟨d,hd⟩ := written j m
+    obtain ⟨e,me,he,dle⟩ := latest_mem hd
+    obtain rfl : e = Event.write j := by simpa using he
+    cases hk : keyTime es j (t + P) with
+    | none =>
+      rw [keyTime,latest,List.max?_eq_none_iff,List.map_eq_nil_iff,List.filter_eq_nil_iff] at hk
+      exact absurd (by simp; omega) (hk _ me)
+    | some k =>
+      have late := r1 (t + P) le j (List.mem_filterMap.mpr ⟨_,me,rfl⟩) k hk
+      obtain ⟨e',me',he',kle⟩ := latest_mem hk
+      have is : e' = Event.write j ∨ e' = Event.rekey j := by simpa using he'
+      refine List.mem_map.mpr ⟨(k,e'),List.mem_filter.mpr ⟨me',?_⟩,?_⟩ <;> rcases is with rfl | rfl <;> simp <;> omega
+  have : E ≤ work := Nat.le_of_mul_le_mul_left (Nat.le_trans (Nat.mul_le_mul_right E all)
+    (Nat.le_trans cost (Nat.le_of_eq (Nat.mul_comm ..)))) pos
+  exact Nat.le_trans (Nat.mul_le_mul_right b this) budget
+
 /-- **R2, new data waits**: block j is credited at time t once its data has been committed for P. -/
 def Credited (P : Nat) (es : Timed) (j t : Nat) : Prop := ∃ d, dataTime es j t = some d ∧ d + P ≤ t
 

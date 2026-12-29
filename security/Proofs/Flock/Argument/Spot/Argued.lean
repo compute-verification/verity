@@ -39,23 +39,6 @@ theorem Pr_le_of_update {Q : Type} [Fintype Q] {Co Sd : Q → Type} [∀ q, Fint
       _ ≤ Claims.Ex fun _ : ((q : Q) → Co q) × ((q : Q) → Sd q) => κ := Claims.Ex_mono fun ω => each ω.1 ω.2
       _ = κ := Claims.Ex_const κ
 
-open Classical in
-/-- **One extractor for finitely many statements whose coins are drawn apart.** If each statement `q` has an extractor
-of `Kr` reruns with the bound `κ q` over its own coins and seed, one extractor serves them all with the same bounds. -/
-theorem KnowledgeSound.apart {Q W T : Type} {Pv : Type u} [Fintype Q] {Co Sd : Q → Type}
-    [∀ q, Fintype (Co q)] [∀ q, Nonempty (Co q)] [∀ q, Fintype (Sd q)] [∀ q, Nonempty (Sd q)]
-    (R : Q → W → Prop) (run : (q : Q) → Pv → Co q → T) (acc : Q → T → Prop) (Kr : ℕ) (κ : Q → Pv → ℝ)
-    (h : ∀ q, KnowledgeSound (Statement := Unit) (Seed := Sd q) (fun _ w => R q w) id
-      (fun P c _ => run q P c) (fun _ t => acc q t)
-      (fun Ex => ∀ u seed oracle, (Ex u seed).reruns oracle = Kr) (fun P _ event => Claims.Pr event ≤ κ q P)) :
-    KnowledgeSound (Statement := Q) (Seed := (q : Q) → Sd q) R id
-      (fun P (c : (q : Q) → Co q) q => run q P (c q)) acc
-      (fun Ex => ∀ q seed oracle, (Ex q seed).reruns oracle = Kr)
-      (fun P q event => Claims.Pr event ≤ κ q P) := by
-  obtain ⟨E, exact, sound⟩ := KnowledgeSound.family (Pv := fun _ => Pv) R run acc Kr
-    (fun q P event => Claims.Pr event ≤ κ q P) h
-  exact ⟨E, exact, fun P q => Pr_le_of_update q _ (sound (fun _ => P) q)⟩
-
 end Verity.Security
 
 namespace FlockArgument
@@ -141,20 +124,6 @@ def run (prover : Rounds.Reply Ask) (ω : Coins F) (q : Q) : Except String Histo
 
 /-- Flock's knowledge error at a statement and a prover. -/
 noncomputable def error (reruns : ℕ) (q : Q) (prover : Rounds.Reply Ask) : ℝ := (F q).bound reruns prover
-
-open Classical in
-/-- **Flock at Core's run is knowledge sound over the selected statements.** A statement is proved by the
-instance at its `key`, on that instance's own coins. -/
-theorem knowledge_sound [Fintype Q] (key : S → Q) (reruns : ℕ) (positive : 1 ≤ reruns) :
-    KnowledgeSound (Seed := Seed F reruns) (fun st => Related F (key st)) id
-      (fun prover ω st => run F prover ω (key st)) (fun st out => Accepted (F (key st)).setting out)
-      (fun Ex => ∀ st seed oracle, (Ex st seed).reruns oracle = reruns)
-      (fun prover st event => Claims.Pr event ≤ error F reruns (key st) prover) := by
-  obtain ⟨E, exact, sound⟩ := KnowledgeSound.apart (Related F)
-    (fun q prover ω => runAtWith (F q).ops (F q).setting (F q).first prover ω)
-    (fun q out => Accepted (F q).setting out) reruns (error F reruns) fun q =>
-    (F q).sound (fun a => Related F q a) (fun w => ⟨q, w⟩) (fun _ hw => ⟨_, rfl, hw⟩) reruns positive
-  exact ⟨fun st => E (key st), fun st => exact (key st), fun prover st => sound prover (key st)⟩
 
 end Argued
 

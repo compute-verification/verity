@@ -179,6 +179,15 @@ def endState (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (held : (Fin
     (ask : Fin N → Had r R Z q D → List (Fin Z) → Step Call Z q) (t : Nat) (x : Oracles n q R D) : Had r R Z q D :=
   play (fun g => ask (held x.1) g (seen pos z g.sent.length)) (tells x.1) (hashAt pos slot x z H0) (dec x.1) t {}
 
+/-- It has hashed and decoded at most one word a step. -/
+theorem endState_lengths (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (held : (Fin n → Fin q) → Fin N)
+    (tells : (Fin n → Fin q) → Call → Fin r) (dec : (Fin n → Fin q) → List Nat → Call → Option ((Nat × Fin q) × Nat))
+    (z : Fin R → Fin Z) (H0 : Fin Z × Fin q → Fin D)
+    (ask : Fin N → Had r R Z q D → List (Fin Z) → Step Call Z q) (t : Nat) (x : Oracles n q R D) :
+    (endState pos slot held tells dec z H0 ask t x).hashed.length ≤ t ∧ (endState pos slot held tells dec z H0 ask t x).decoded.length ≤ t := by
+  obtain ⟨_,_,_,_,eq,len⟩ := grows (fun g => ask (held x.1) g (seen pos z g.sent.length)) (tells x.1) (hashAt pos slot x z H0) (dec x.1) t {}
+  unfold endState; rw [eq]; simpa using len
+
 /-- The slot read i names: that of the word the device sent for its block (0 when it sent none). -/
 def Had.slot (F : Had r R Z q D) (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (i : Fin R) : Fin n := slot i (F.sent.getD (pos i) 0)
 

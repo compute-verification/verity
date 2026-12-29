@@ -54,15 +54,6 @@ noncomputable def Child.instance (c : Child) : Instance :=
     ports := c.ports, salt := Classical.choose P.opens, opens := Classical.choose_spec P.opens,
     simulates := P.simulates (P.scope.plan_of_setting c.built (c.plan P)) c.good c.first }
 
-/-- **The sample of a statement the registration sets up is a printable value**: it is the executable's own
-subset sample (`Registered.setting_eq`, `good_subset`), so `Child.good` holds of every registered child. -/
-theorem good_of_registered {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
-    {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s : Setting}
-    (h : r.setting stageOne stageTwo i k = .ok s) : Claims.Json.Good s.sample := by
-  obtain ⟨_, _, _, _, hs⟩ := Verity.Flock.Argument.Registered.setting_eq r h
-  rw [hs]
-  exact good_subset _ _
-
 section Layout
 
 variable {Q : Type} (D : Q → Child)

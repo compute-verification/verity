@@ -216,27 +216,4 @@ macro "evaluate" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
     get_five_first,get_five_second,get_five_third,get_five_fourth,get_five_fifth,reduceCtorEq,↓reduceIte,
     bind_assoc,pure_bind,map_eq_pure_bind,$args,*])
 
-/-- The names of the steps, in the order the graph lists them. -/
-def Flow.names (p : Flow ty I O) : List String := p.operations.map fun s => s.2.name
-
-section Names
-theorem operations_plug {Op : Nat → Type _} {W : Nat → Type → Type} {I J O : Type} (p : Dataflow Op W I J)
-    (q : Dataflow Op W (I ⊕ J) O) : (p.plug q).operations = p.operations ++ q.operations := by
-  induction p generalizing O <;> simp_all [Dataflow.plug,Dataflow.operations,Dataflow.operations_rewire]
-
-theorem operations_pipe {Op : Nat → Type _} {W : Nat → Type → Type} {I J O : Type} (p : Dataflow Op W I J)
-    (q : Dataflow Op W J O) : (p.pipe q).operations = p.operations ++ q.operations := by
-  induction p <;> simp_all [Dataflow.pipe,Dataflow.operations,Dataflow.operations_rewire]
-
-theorem names_ret (refs : O → I) : Flow.names (Dataflow.ret refs : Flow ty I O) = [] := rfl
-
-theorem names_bind [DecidableEq I] {n : Nat} (w : I) (s : Step ty n) (args : Vector I n) (rest : Flow ty I O) :
-    Flow.names (Flow.bind w s args rest) = s.name :: Flow.names rest := by
-  simp [Flow.names,Flow.bind,Dataflow.operations,Dataflow.operations_rewire]
-
-theorem names_sub {J R : Type} (p : Flow ty J R) (reads : J → I) (out : I → Option R) (rest : Flow ty I O) :
-    Flow.names (Flow.sub p reads out rest) = Flow.names p ++ Flow.names rest := by
-  simp [Flow.names,Flow.sub,operations_plug,Dataflow.operations_rewire]
-end Names
-
 end Verity.Local

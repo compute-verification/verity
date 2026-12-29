@@ -22,5 +22,5 @@ its construction.
 - `Commit.lean`: a commitment opened at a position (`Positional`), with a Merkle tree and a toy, and an
   attester's signature (`Signature`).
 - `Break.lean`: a break returned as data (`Collision`, `Collision.between` two openings, `Forgery`), its `Finder`, and how often it succeeds
-  bounds the runs it catches (`Finder.count`, `count_le`, `charge`).
+  bounds the runs it catches (`Finder.charge`).
 -/

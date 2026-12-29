@@ -12,8 +12,7 @@ import Proofs.Flock.Argument.Table.Numbers
   of the schedule alone (`soundError_le_kappa`, `epsMinus_le_kappa`).
 * At `m = 25` and a shape in range: `2^-205 + κ + 3368·√κ`, and at `2^(13+b)` reruns
   `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b` (`soundError_le_of_25`, `knowledgeError_le_25`).
-* At a setting, on the numbered run: `sound_of_setting_numbered` and `knowledge_sound_of_setting_numbered` with those
-  numbers (`sound_of_setting_25_numbered`, `knowledge_sound_of_setting_25_numbered`), under `At25` of the statement the
+* At a setting, on the numbered run, soundness with that number (`Premises.sound_25`), under `At25` of the statement the
   setup returns, a decidable condition on its `m`, its circuit's `kLog`, its number of regions and its `mPts`. That `m = 25`
   is not a consequence of `PlanAgrees`, which holds at other sizes too.
 * A design that selects one child for each pair of challenges: the last section.
@@ -182,69 +181,11 @@ theorem Premises.sound_25 (hgood : Claims.Json.Good s.sample) (h25 : At25 t) (pr
   (P.sound hgood prover first hno).trans
     (soundError_le_of_25 H512 enc512 leaf512 P.scope.table _ (P.scope.at25 h25).1 (P.scope.at25 h25).2 hκ)
 
-/-- **Knowledge soundness at Core's run, as a number**: `Premises.knowledge_sound_family` at `2^(13+b)` reruns
-for a statement at `m = 25` in range, the bound read as `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b` for every
-bound `κ` on the collision probability of the named finders at the strategy that follows the prover. -/
-theorem Premises.knowledge_sound_25
-    (hplan : repCoins P.scope.table.S.m P.scope.table.S.kLog P.scope.table.sch
-      (2 * P.scope.table.S.regions.length + 2) = s.schedule.plan)
-    (hgood : Claims.Json.Good s.sample) (h25 : At25 t) (b : ℕ) :
-    RerunKnowledgeWithin (runAt s) (Accepted s) ((tb.statement l).Holds Op.eval) (2 ^ (13 + b))
-      fun Pv first bounded => ∀ κ : ℝ, P.scope.table.FindersBelow H512 enc512 leaf512
-          (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first hplan).strategy κ →
-        bounded ((2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) := by
-  obtain ⟨Ex, hEx, hS⟩ := P.knowledge_sound_family hplan hgood (2 ^ (13 + b)) Nat.one_le_two_pow
-  exact ⟨Ex, hEx, fun Pv x κ hκ c₀ s₀ => (hS Pv x c₀ s₀).trans
-    (knowledgeError_le_25 H512 enc512 leaf512 P.scope.table _ (P.scope.at25 h25).1 (P.scope.at25 h25).2 hκ b)⟩
-
-/-- **`sound_of_setting_numbered` as a number.** For a setting `Session.setting` builds at the plain tag class, whose
-statement is at `m = 25` in range (`At25`, decidable): Core's run is accepted on a statement with no witness
-with probability at most `2^-205 + κ + 3368·√κ`, for every bound `κ` on the collision probability of the
-named finders at the strategy the prover gives. The finders' hash budgets are not modelled, so no value of `κ`
-is derived here from an assumption on SHA-512. Stated on the numbered run only. -/
-theorem sound_of_setting_25_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
-    (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
-    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
-        ∃ P : Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
-          At25 t → ∀ (prover : Rounds.Reply Ask) (first : Message),
-            (¬∃ wit, (tb.statement l).Holds Op.eval wit) → ∀ κ : ℝ,
-            P.scope.table.FindersBelow H512 enc512 leaf512 (P.strategy prover first) κ →
-              Claims.Pr (accepts s prover first) ≤ (2 : ℝ) ^ (-(205 : ℝ)) + κ + 3368 * Real.sqrt κ := by
-  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
-  exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun h25 prover first hno κ hκ =>
-    (hP tb l htab hl).sound_25 hgood h25 prover first hno hκ⟩⟩
-
-/-- **`knowledge_sound_of_setting_numbered` as a number.** For such a setting at `m = 25` in range whose plan is the
-game's coins (`PlanAgrees`), at `2^(13+b)` reruns: `RerunKnowledgeWithin` with the bound
-`2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b`, for every bound `κ` on the collision probability of the named
-finders at the strategy that follows the prover. Stated on the numbered run only. -/
-theorem knowledge_sound_of_setting_25_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
-    {s : Setting} (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
-    (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
-    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
-        ∃ P : Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
-          At25 t →
-          ∀ (ha : PlanAgrees P.scope.table.S.m P.scope.table.S.kLog (2 * P.scope.table.S.regions.length + 2))
-            (b : ℕ),
-            RerunKnowledgeWithin (runAt s) (Accepted s) ((tb.statement l).Holds Op.eval) (2 ^ (13 + b))
-              fun Pv first bounded => ∀ κ : ℝ, P.scope.table.FindersBelow H512 enc512 leaf512
-                  (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first
-                    (P.scope.plan_of_setting h ha)).strategy κ →
-                bounded ((2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) := by
-  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
-  exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun h25 ha b =>
-    (hP tb l htab hl).knowledge_sound_25 ((hP tb l htab hl).scope.plan_of_setting h ha) hgood h25 b⟩⟩
-
 end Setting
 
 /-! ## A design that selects one child
 
-For Core's `Extracted` at a table whose pairs of challenges each select one child: the runs unbound alone are none
-(`alone_eq_zero`, `design_single`), the layout of `blocks` pairs has `5·blocks` entries (`chain_entries`: 80 at
-sixteen), and the count that remains (`accepted_le`, `accepted_rate`). `Instance.error_le_25` bounds Flock's
+A layout's pairs of challenges each select one child (`design_single`). `Instance.error_le_25` bounds Flock's
 knowledge error at an instance for every prover, which is the bound `e` of `spot_flock`.
 
 `Extracted.pairs` counts ordered pairs of runs of the joint experiment that read one entry two ways.
@@ -259,180 +200,16 @@ variable {A' R' B' Q' Blind : Type} {Op' : ℕ → Type} {width : ℕ} {s : SPOT
   {D' : CircuitDescription Op'} {assign : D'.Gate → Option s.Child}
   {commit : Commitment Blind width} {eval : ∀ {n}, Op' n → Bits n → Bool}
 
-/-- **No run is unbound alone at a design that selects one child or none**: a run then has one reading of
-an entry at most. -/
-theorem alone_eq_zero (x : Extracted s Q' D' assign commit eval) (single : ∀ w, (s.selected w).length ≤ 1)
-    (trials : List Q') (one : List (Entry D'.Gate width)) (two : A' → List (Entry D'.Gate width)) :
-    x.alone trials one two = 0 := by
-  refine hits.zero _ fun u _ ⟨e, _, v, v', ⟨u₁, h₁, hv⟩, ⟨u₂, h₂, hv'⟩, ne⟩ => ne ?_
-  rw [List.mem_singleton.1 h₁] at hv
-  rw [List.mem_singleton.1 h₂] at hv'
-  have hlen : (x.readings u e).length ≤ 1 := by
-    unfold Extracted.readings
-    have := single u.1
-    generalize s.selected u.1 = sel at this ⊢
-    rcases sel with _ | ⟨j, _ | ⟨j', rest⟩⟩
-    · simp
-    · simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
-      split
-      · split <;> simp
-      · simp
-    · simp at this
-  rcases hr : x.readings u e with _ | ⟨a, _ | ⟨b, rest⟩⟩
-  · rw [hr] at hv; cases hv
-  · rw [hr] at hv hv'
-    rw [List.mem_singleton.1 hv, List.mem_singleton.1 hv']
-  · rw [hr] at hlen; simp at hlen
-
 /-- A layout's design selects one child. -/
 theorem design_single (L : PortLayout D') (w : Fin L.blocks × Fin L.children) :
     (L.design.selected w).length ≤ 1 := by
   simp [SPOT.Table.selected, PortLayout.design]
-
-/-- **The chain's layout of `blocks` pairs has `5·blocks` entries**: four stage-one and one stage-two a
-block, the factor of `pairs` under `β²` in `Bounded`. -/
-theorem chain_entries (c : Chain) (rows : List (List ℕ)) (blocks : ℕ)
-    (f : Fin (c.layout rows blocks).blocks → ℕ → Bits 1024)
-    (g : Fin (c.layout rows blocks).blocks → ℕ → Bits 1024) :
-    ((c.layout rows blocks).first f).length +
-      ((c.layout rows blocks).design.first.map fun i => ((c.layout rows blocks).second (g i) i).length).sum =
-        5 * blocks := by
-  have hb : (c.layout rows blocks).blocks = blocks := rfl
-  have one : ∀ j : Fin (c.layout rows blocks).blocks, ((c.layout rows blocks).one j).length = 4 := by
-    intro j
-    have hj : j.val < blocks := j.isLt
-    simp [Chain.layout, hj]
-  have two : ∀ j : Fin (c.layout rows blocks).blocks, ((c.layout rows blocks).two j).length = 1 := by
-    intro j
-    have hj : j.val < blocks := j.isLt
-    simp [Chain.layout, hj]
-  simp only [PortLayout.first, PortLayout.second, PortLayout.design, List.length_flatMap, List.length_map,
-    List.length_zipIdx, one]
-  simp only [List.map_const', List.sum_replicate, List.length_finRange, smul_eq_mul]
-  have h2 : (List.map (fun i => ((c.layout rows blocks).two i).length)
-      (List.finRange (c.layout rows blocks).blocks)).sum = blocks := by
-    rw [List.map_congr_left fun i _ => two i]
-    simp [hb]
-  rw [h2, hb]
-  omega
-
-open Classical in
-/-- **The accepted runs of SPOT at Core's stages at rate 31 of 32 and one selected child**, when the incorrect
-blocks are harmful: at most `31/32` of the runs, the runs charged to the argument, and the square root of
-the entries times `pairs`. -/
-theorem accepted_le {x : Extracted s Q' D' assign commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
-    {harmful : (B' → Bool) → Prop} {trials : List Q'}
-    {one : List (Entry D'.Gate width)} {two : A' → List (Entry D'.Gate width)}
-    {accepted : (A' × R') × Q' → Prop} {K : ℕ}
-    (h : x.Bounded harmful ⟨31, 32⟩ trials one two accepted K)
-    (harm : harmful (fun b => decide (incorrect D' eval (fun g => some (x.first trials one g)) (s.partition assign).parent b))) :
-    (hits (s.joint trials) accepted : ℝ) ≤
-      31 / 32 * (s.joint trials).length + K +
-        Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) := by
-  obtain ⟨β, small, -, survive⟩ := h
-  rw [alone_eq_zero x single] at survive
-  have hle := survive.resolve_left (fun hn => hn harm)
-  have hβ : (β : ℝ) ≤ Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) *
-      x.pairs trials one two) := by
-    refine Real.le_sqrt_of_sq_le ?_
-    rw [sq]
-    exact_mod_cast small
-  have ha : ((ErrorRate.allowance ⟨31, 32⟩ (s.joint trials).length : ℕ) : ℝ) ≤ 31 / 32 * (s.joint trials).length := by
-    unfold ErrorRate.allowance
-    calc (((s.joint trials).length * 31 / 32 : ℕ) : ℝ) ≤ (((s.joint trials).length * 31 : ℕ) : ℝ) / 32 := Nat.cast_div_le
-      _ = 31 / 32 * (s.joint trials).length := by push_cast; ring
-  have : (hits (s.joint trials) accepted : ℝ) ≤ (ErrorRate.allowance ⟨31, 32⟩ (s.joint trials).length : ℕ) + K + 0 + β := by
-    exact_mod_cast hle
-  linarith
-
-/-- **The accepted runs with a needed block the extracted traces do not explain** are at most the runs charged
-to the argument and `√(entries·pairs)`, where every pair of challenges selects at most one child. -/
-theorem unexplained_le {x : Extracted s Q' D' assign commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
-    {harmful : (B' → Bool) → Prop} {trials : List Q'}
-    {one : List (Entry D'.Gate width)} {two : A' → List (Entry D'.Gate width)}
-    {accepted : (A' × R') × Q' → Prop} {K : ℕ}
-    (h : x.Bounded harmful ⟨31, 32⟩ trials one two accepted K) :
-    (x.unexplained trials one two accepted : ℝ) ≤
-      K + Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) := by
-  obtain ⟨β, small, explained, -⟩ := h
-  rw [alone_eq_zero x single] at explained
-  have hβ : (β : ℝ) ≤ Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) *
-      x.pairs trials one two) := by
-    refine Real.le_sqrt_of_sq_le ?_
-    rw [sq]
-    exact_mod_cast small
-  have : (x.unexplained trials one two accepted : ℝ) ≤ K + 0 + β := by exact_mod_cast explained
-  linarith
-
-open Classical in
-/-- **The same as a probability over the joint experiment**: accepted with probability at most
-`31/32 + K/n + √(entries·pairs)/n` over its `n` runs. At sixteen pairs `n = 32·|Ω|`, the entries are 80
-and `K` is `⌊ε_know·|Ω|⌋` summed over the 32 pairs of samples, so `K/n` is at most the children's average
-knowledge error. -/
-theorem accepted_rate {x : Extracted s Q' D' assign commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
-    {harmful : (B' → Bool) → Prop} {trials : List Q'}
-    {one : List (Entry D'.Gate width)} {two : A' → List (Entry D'.Gate width)}
-    {accepted : (A' × R') × Q' → Prop} {K : ℕ}
-    (h : x.Bounded harmful ⟨31, 32⟩ trials one two accepted K)
-    (harm : harmful (fun b => decide (incorrect D' eval (fun g => some (x.first trials one g)) (s.partition assign).parent b)))
-    (runs : 0 < (s.joint trials).length) :
-    Claims.Pr (fun i : Fin (s.joint trials).length => accepted (s.joint trials)[i]) ≤
-      31 / 32 + K / (s.joint trials).length +
-        Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) /
-          (s.joint trials).length := by
-  have hn : (0 : ℝ) < (s.joint trials).length := by exact_mod_cast runs
-  rw [← Constructions.Chance.share_eq_pr, div_le_iff₀ hn]
-  have := accepted_le single h harm
-  have e : (31 / 32 + (K : ℝ) / (s.joint trials).length +
-      Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) /
-        (s.joint trials).length) * (s.joint trials).length =
-      31 / 32 * (s.joint trials).length + K +
-        Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) := by
-    field_simp
-  rw [e]
-  exact this
 
 
 section AtBound
 
 open Rounds (Message History)
 open FlockSoundness.Refine (H512 enc512 leaf512)
-
-/-- Floors of nonnegative numbers times `N`, summed over a list of lists, are at most `N` times the sum. -/
-theorem floors_le {ι κ' : Type} (l : List ι) (sel : ι → List κ') (f : ι → κ' → ℝ) (N : ℝ) (hN : 0 ≤ N)
-    (hf : ∀ w j, 0 ≤ f w j) :
-    (((l.map fun w => ((sel w).map fun j => ⌊f w j * N⌋₊).sum).sum : ℕ) : ℝ) ≤
-      N * (l.map fun w => ((sel w).map (f w)).sum).sum := by
-  have inner : ∀ w, ((((sel w).map fun j => ⌊f w j * N⌋₊).sum : ℕ) : ℝ) ≤ N * ((sel w).map (f w)).sum := by
-    intro w
-    induction sel w with
-    | nil => simp
-    | cons j t ih =>
-      simp only [List.map_cons, List.sum_cons, Nat.cast_add, mul_add]
-      have := Nat.floor_le (mul_nonneg (hf w j) hN)
-      linarith
-  induction l with
-  | nil => simp
-  | cons w t ih =>
-    simp only [List.map_cons, List.sum_cons, Nat.cast_add, mul_add]
-    linarith [inner w]
-
-/-- A sum over a list of one-element lists, each term at most `C`, is at most the length times `C`. -/
-theorem sums_le {ι κ' : Type} (l : List ι) (sel : ι → List κ') (f : ι → κ' → ℝ) (C : ℝ)
-    (hsel : ∀ w, (sel w).length = 1) (hf : ∀ w j, f w j ≤ C) :
-    (l.map fun w => ((sel w).map (f w)).sum).sum ≤ l.length * C := by
-  have inner : ∀ w, ((sel w).map (f w)).sum ≤ C := by
-    intro w
-    have := hsel w
-    rcases hs : sel w with _ | ⟨j, _ | ⟨j', t⟩⟩
-    · rw [hs] at this; simp at this
-    · simpa using hf w j
-    · rw [hs] at this; simp at this
-  induction l with
-  | nil => simp
-  | cons w t ih =>
-    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one, add_mul, one_mul]
-    linarith [inner w]
 
 variable {c : Chain} {blocks : ℕ} {r₁ : List ℕ} {Q : Type} {F : Q → Argued}
   {key : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Q}

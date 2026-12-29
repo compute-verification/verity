@@ -19,7 +19,7 @@ which ties that check to the library's, the files `Refines.lean` reads, and chec
 | `Policy.lean` | the inference-only policy check | `policy_true` | `refines_iff`, `play_refines`, `Policy/Refines.lean` |
 | `Registration.lean` | the registration log check | `registeredAtSetup` | `refines_iff`, `play_refines`, `Registration/Refines.lean` |
 | `Wipe.lean` | the memory attester's wipe | `headline` | `refines`, `publishes`, `counted_publishes`, `Wipe/Refines.lean` |
-| `ForcedReads.lean` | memory traffic forced by keyed reads | `headline` | none: it has no deployed check |
+| `ForcedReads.lean` | memory traffic forced by keyed reads | `headline_rules` | none: it has no deployed check |
 | `Spot.lean` | SPOT over any number of stages | `headline` | none: it is a proposal for Core |
 
 Flock's argument has no library. Its files are in `Proofs/Flock/Argument/`:
