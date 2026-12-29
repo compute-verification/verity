@@ -7,9 +7,9 @@ import Proofs.Flock.Claims.Complete.ZkTables.RunsGo
 /-!
 # Each repetition's check replays on the prover's rounds
 
-On a witness that satisfies the statement, where no zerocheck outer coin is one, each step of the verifier's check of a
-repetition returns on the prover's rounds, from the transcript the step before it left, and the last consumes every
-round (`rep_consumed`).
+On a witness that satisfies the statement, where no zerocheck outer coin is one, each deployed phase of the verifier's
+check of a repetition returns on any rounds that carry the prover's (`zc_run`, `lc_run`, `sw_run`, `lg_run`), from the
+transcript the phase before it left. `Direct.plain_settles` reads them for the final check.
 -/
 
 namespace FlockArgument
