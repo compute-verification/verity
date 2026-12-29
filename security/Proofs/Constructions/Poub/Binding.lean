@@ -106,31 +106,6 @@ open ResourceAccounting.SecurityProofs.Remote
 
 variable {m : ℕ} {s : Fin n → ℕ}
 
-/-- The draw's units are at most its sample count. -/
-theorem sample_card {k N : ℕ} {src : ByteArray} {us : Array ℕ} {read : ℕ}
-    (h : Spot.Draw.sampleUnits (.subset k) N src = .ok (us, read)) : us.toList.toFinset.card ≤ k := by
-  unfold Spot.Draw.sampleUnits at h
-  cases hw : (Flock.Draw.drawWith (fun _ need => Spot.Draw.take src need) (.subset k) N).run 0 with
-  | error w => rw [hw] at h; cases h
-  | ok x =>
-    obtain ⟨_ | d, r⟩ := x <;> rw [hw] at h <;> cases h
-    unfold Flock.Draw.drawWith at hw
-    dsimp only at hw
-    rw [StateT.run_bind] at hw
-    cases ho : (Flock.Draw.onWith (fun need => Spot.Draw.take src need) (2 * k * Flock.Draw.width N + 64)
-        (Flock.Draw.subset k N)).run 0 with
-    | error w => rw [ho] at hw; cases hw
-    | ok y =>
-      obtain ⟨v, r'⟩ := y
-      obtain ⟨_, D, rfl, -, -, -, hD, -⟩ := Properties.Spot.SecurityProofs.onWith_take src _ (by omega) _ 0 _ _ ho
-      rw [ho] at hw
-      cases hw
-      obtain ⟨π, -, -, hm⟩ := FlockSoundness.Discharge.Exec.subset_spec hD
-      refine (Finset.card_le_card (t := (Finset.range k).image π) fun u hu => ?_).trans
-        (Finset.card_image_le.trans (Finset.card_range k).le)
-      obtain ⟨i, hi, rfl⟩ := (hm u).1 (by simpa using hu)
-      exact Finset.mem_image.2 ⟨i, Finset.mem_range.2 hi, rfl⟩
-
 theorem openings_spec (D : Run n m s κ X) (t : Fin n) (ω : SampleCoins n κ X) :
     (RawSample.openings D t ω).card ≤ D.samples t ω ∧ ∀ p ∈ RawSample.openings D t ω, p < D.size t ω := by
   unfold RawSample.openings RawSample.openedRaw
@@ -139,7 +114,7 @@ theorem openings_spec (D : Run n m s κ X) (t : Fin n) (ω : SampleCoins n κ X)
   | error e => simp
   | ok r =>
     obtain ⟨us, rd⟩ := r
-    exact ⟨sample_card h, fun p hp => sample_lt h (by simpa using hp)⟩
+    exact ⟨(sample_spec h).2, fun p hp => sample_lt h (by simpa using hp)⟩
 
 /-- The draw opens at most `s_t` receipts of window `t`. -/
 theorem openings_card_le (D : Run n m s κ X) (t : Fin n) (ω : SampleCoins n κ X) : (RawSample.openings D t ω).card ≤ s t :=
@@ -351,15 +326,9 @@ theorem pooled_point_even [Fintype X'] (p : P2Protocol.Params) (c : P2Protocol.C
   have e1 : (fun t => ((run p c blocks A).size t ω : ℕ)) = fun _ => U := funext even
   have e2 : (fun t => (run p c blocks A).samples t ω) = fun _ => 1024 := funext fun t => by
     simp only [Run.samples, even t, min_eq_left hU]
-  have h := Numbers.pooled_even 6 1024 U (by norm_num) (by norm_num) hU Numbers.delta_pos.le Numbers.delta_le_one
   unfold Run.pooled
-  rw [e1, e2, h]
-  simp only [even, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-  have hs := Numbers.share_deployed.2
-  have : min (1 - ((1024 : ℕ) : ℝ) / U) (Numbers.share (6 * 1024) Numbers.DELTA) ≤ 4502511 / 1000000000 :=
-    (min_le_right _ _).trans hs
-  push_cast at this ⊢
-  nlinarith [show (0 : ℝ) ≤ U from Nat.cast_nonneg U]
+  rw [e1, e2]
+  simpa [even] using Numbers.pooled_even_deployed hU
 
 /-- **For every prover on the graph: an accepted run with no break has at most 2.71% of its receipts' rows not carrying the
 store's block, but for `2^-40 + Σ_t √(U_t·1,024)·q_t/2^256.5`**, over the attester's coins. `stored`: PoUS's setup;

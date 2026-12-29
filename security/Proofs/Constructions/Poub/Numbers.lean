@@ -224,6 +224,16 @@ theorem pooled_deployed :
     rw [this, min_eq_left h0]; ring
   · rw [big (2 ^ 64 - 1) (by norm_num)]; push_cast; ring
 
+/-- **Equal windows, deployed**: six windows of one size `U ≥ 1,024` have a pooled bound of at most 0.4502511% of their
+receipts. -/
+theorem pooled_even_deployed {U : ℕ} (hU : 1024 ≤ U) :
+    pooled 6 (fun _ => U) (fun _ => 1024) DELTA ≤ 4502511 / 1000000000 * (6 * U) := by
+  rw [pooled_even 6 1024 U (by norm_num) (by norm_num) hU delta_pos.le delta_le_one]
+  have : min (1 - ((1024 : ℕ) : ℝ) / U) (share (6 * 1024) DELTA) ≤ 4502511 / 1000000000 :=
+    (min_le_right _ _).trans share_deployed.2
+  push_cast at this ⊢
+  nlinarith [show (0 : ℝ) ≤ U from Nat.cast_nonneg U]
+
 /-! ## The samples a window that bring the fraction under 10%, 5% and 1% -/
 
 /-- Equal windows: `s` samples a window bring the share under `a/D`, and `r` do not, from the natural numbers. -/

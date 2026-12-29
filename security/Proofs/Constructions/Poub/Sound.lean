@@ -418,9 +418,10 @@ theorem leaf_small {leaf y : ByteArray} {q n : Nat} (h : leafReceipt leaf q n = 
   simp only [PER_LEAF, DIGEST_BYTES] at hs
   omega
 
-/-- The draw's units are of its population. -/
-theorem sample_lt {k n : Nat} {src : ByteArray} {us : Array Nat} {read u : Nat}
-    (h : Spot.Draw.sampleUnits (.subset k) n src = .ok (us, read)) (hu : u ∈ us) : u < n := by
+/-- **A draw that ends** gives units of its population, at most its sample count of them. -/
+theorem sample_spec {k n : Nat} {src : ByteArray} {us : Array Nat} {read : Nat}
+    (h : Spot.Draw.sampleUnits (.subset k) n src = .ok (us, read)) :
+    (∀ u ∈ us, u < n) ∧ us.toList.toFinset.card ≤ k := by
   unfold Spot.Draw.sampleUnits at h
   cases hw : (Flock.Draw.drawWith (fun _ need => Spot.Draw.take src need) (.subset k) n).run 0 with
   | error w => rw [hw] at h; cases h
@@ -438,8 +439,16 @@ theorem sample_lt {k n : Nat} {src : ByteArray} {us : Array Nat} {read u : Nat}
       rw [ho] at hw
       cases hw
       obtain ⟨π, hk, hπ, hm⟩ := FlockSoundness.Discharge.Exec.subset_spec hD
-      obtain ⟨i, hi, rfl⟩ := (hm u).1 hu
-      exact hπ i (by omega)
+      refine ⟨fun u hu => ?_, (Finset.card_le_card (t := (Finset.range k).image π) fun u hu => ?_).trans
+        (Finset.card_image_le.trans (Finset.card_range k).le)⟩
+      · obtain ⟨i, hi, rfl⟩ := (hm u).1 hu
+        exact hπ i (by omega)
+      · obtain ⟨i, hi, rfl⟩ := (hm u).1 (by simpa using hu)
+        exact Finset.mem_image.2 ⟨i, Finset.mem_range.2 hi, rfl⟩
+
+theorem sample_lt {k n : Nat} {src : ByteArray} {us : Array Nat} {read u : Nat}
+    (h : Spot.Draw.sampleUnits (.subset k) n src = .ok (us, read)) (hu : u ∈ us) : u < n :=
+  (sample_spec h).1 u hu
 
 /-- **An audited window's draw opens**: the coins its close released draw its receipts, one or more, each `Shown`. -/
 theorem Audited.shown {e : P2Protocol.Evidence} {s : Session.State} {t : Nat} (h : Audited c.held.reg e s t) :
