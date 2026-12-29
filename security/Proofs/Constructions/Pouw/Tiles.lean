@@ -20,14 +20,13 @@ set_option autoImplicit false
 namespace Verity.Constructions.Pouw
 
 open PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
-open _root_.Pouw (pr)
 open _root_.Pouw.PearlPlus.Sample
 
 variable {B : Boundary} {P : Params} {select : Rounds.Message → Option Declaration}
 
 /-- **The ticket precedes the sample**: the accepted runs `runs` of one prover, which differ in the sample alone, have one
 declaration, one salt and one ticket. The graph sends the ticket before it draws the sample (`Transcript.log`), so a
-prover whose reply is a function of what it has read meets this (`Strategy.ticketFirst`). -/
+prover whose reply is a function of what it has read meets this (`TicketProver.ticketFirst`). -/
 def TicketFirst (runs : AcceptedRun B P select → Prop) : Prop :=
   ∀ r r', runs r → runs r' → r.transcript.declaration = r'.transcript.declaration ∧
     r.transcript.salt = r'.transcript.salt ∧ r.transcript.ticket = r'.transcript.ticket
@@ -86,7 +85,7 @@ more than `1 − 1/400` of the multiply-accumulates of the ticket's good tiles (
 runs' openings show, with probability at most `DELTA` (1/100), or two of the prover's openings collide (`Rewound`). -/
 theorem sound_credit_of_ticketFirst {Q R S : Type} (H : Q → R) (s : S) (first : TicketFirst runs)
     {r₀ : AcceptedRun B P select} (h₀ : runs r₀) (one : OneOperand r₀.passes) :
-    pr (fun c : Sample r₀.passes P.draws => ∃ r n, runs r ∧ r.Published c n ∧
+    Claims.Pr (fun c : Sample r₀.passes P.draws => ∃ r n, runs r ∧ r.Published c n ∧
         ¬ CreditClaim (fun _ : S => runSalt r₀.passes) (runRoot r₀.passes) H s r₀.passes
           (answers runs r₀.passes P.draws).workload (answers runs r₀.passes P.draws).trace n) ≤ (DELTA : ℝ) ∨
       Rewound (answers runs r₀.passes P.draws) := by

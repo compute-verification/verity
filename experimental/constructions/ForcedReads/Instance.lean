@@ -1,7 +1,7 @@
 import constructions.ForcedReads.Headline
 import constructions.ForcedReads.Rules
 
-/-! Runs by evaluation: blocks under the toy codec and H, and staged devices, each run as the strategy
+/-! Runs by evaluation: blocks under the toy codec and H, and staged devices, each run as the prover
     it induces on Core's graph. A pass; a re-key between two reads of a block; reads in an order with a
     repeat; an order the device picks from what it loaded. Devices that hold, load or recompute the
     encodings are accepted on every sample coin; devices that do less are accepted only on the coins
@@ -66,7 +66,7 @@ def device {space : Nat} (events : List Event) (blk : Nat → Nat) (held : (Fin 
       | none => .inr (.inr 0),
     calls + (outs events 0).length,fun _ _ => none,[],fun _ => 0⟩
 
-/-- Whether the run of the strategy the device induces is accepted with no collision opened, and the
+/-- Whether the run of the prover the device induces is accepted with no collision opened, and the
     device's loads and forward calls. Two reads are sampled, by a coin below R^2. -/
 def run {space : Nat} (N n : Nat) (slots : 0 < N*n) (events : List Event) (blk : Nat → Nat)
     (held : (Fin (N*n) → Fin 256) → Fin (2^space)) (ask : Fin (2^space) → Has R → Asked (N*n) (N*n) 1 R 256)
@@ -226,7 +226,7 @@ def stackedReveal (x : Oracles (2*2) (2^64) 2 65521) (coin : Nat) : List Nat :=
 #guard stackDecoder.decodes pass (stacked 5 9).1 [0,0,0,0] 3 ≠ stackDecoder.decodes pass (stacked 6 9).1 [0,0,0,0] 3
 
 /-! The stacker over two passes of Core's graph: the first writes the two blocks and reads them, the
-    second reads them again. ONE strategy; the device of each pass carries nothing in and loads block
+    second reads them again. ONE prover; the device of each pass carries nothing in and loads block
     1's encoding again: 64 bits loaded a pass for two credited pairs named, and the run is accepted
     on every pair of sample coins with no collision opened. -/
 
@@ -246,7 +246,7 @@ def stackedPasses (w0 w1 : Wide) (c0 c1 : Nat) : List (Stage 2 2 2 4 (2^64) 6552
   let sts := stackedPasses w0 w1 c0 c1
   runAccepted M HWide commit 2 (2^2) twoStacked sts 96 64 (by decide) &&
   (List.range 2).all fun p => sts[p]?.all fun st =>
-    !opensCollision M HWide commit twoStacked sts 96 64 (by decide) p st &&
+    (opensCollision M HWide commit twoStacked sts 96 64 (by decide) p st).isNone &&
     (deviceCalls st.dev st.z HWide (upTo twoStacked p) (by decide) (M,st.v)).countP isLoad == 1 &&
     pairsNamed (posOf (upTo twoStacked p)) (slotOf (R := 2) (upTo twoStacked p) (show 0 < 2*2 by decide)) (fun _ => true)
       (st.dev.ends st.z HWide (upTo twoStacked p) (by decide) (M,st.v)) == 2 &&

@@ -208,46 +208,8 @@ theorem tieOf_weights {w : Json} {passes : List (Json × Pass)} {rounds : Option
 
 /-- A plan's passes were tied to the W its input carries. -/
 theorem plan_tied {i : Input} {pl : Plan} {w : Json} (h : plan i = .ok pl) (hw : i.tie = some w) :
-    ∃ t, tieAt i.load w (i.manifests.zip pl.passes) i.rounds i.dropped = .ok t := by
-  unfold plan at h
-  extract_lets -underBinder j0 at h
-  split at h
-  · cases h
-  dsimp (config := { zeta := false }) only [j0] at h
-  cases hd : passesPlaced i.manifests i.rounds with
-  | some w => rw [throwRefusal.eq_def, hd] at h; cases h
-  | none =>
-  rw [throwRefusal.eq_def, hd] at h
-  try dsimp (config := { zeta := false }) only at h
-  obtain ⟨passes, -, h⟩ := bind_ok h
-  try dsimp (config := { zeta := false }) only at h
-  extract_lets -underBinder js at h
-  split at h
-  · cases h
-  dsimp (config := { zeta := false }) only [js] at h
-  extract_lets -underBinder jt at h
-  obtain ⟨u, h⟩ : ∃ u : Unit, jt u = .ok pl := by
-    split at h
-    · split at h
-      · cases h
-      · exact ⟨(), h⟩
-    · exact ⟨(), h⟩
-  dsimp (config := { zeta := false }) only [jt] at h
-  extract_lets -underBinder jtie at h
-  rw [hw] at h
-  dsimp (config := { zeta := false }) only at h
-  split at h
-  swap
-  · cases h
-  rename_i t ht
-  obtain ⟨t', ht', h⟩ := bind_ok h
-  dsimp (config := { zeta := false }) only [jtie] at h
-  cases ha : afterTie i passes t' with
-  | error r => rw [ha] at h; cases h
-  | ok pl' =>
-  rw [ha] at h
-  cases h
-  exact ⟨t, (afterTie_ok ha).1 ▸ ht⟩
+    ∃ t, tieAt i.load w (i.manifests.zip pl.passes) i.rounds i.dropped = .ok t :=
+  (plan_ok h).2.2.2.2.1 w hw
 
 /-- **A window record at version 2 makes each fixed operand one**: the passes of a plan tied to it hold one root and one `n`
 for each. -/

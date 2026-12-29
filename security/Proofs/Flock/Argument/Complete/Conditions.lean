@@ -130,7 +130,7 @@ theorem complete_of_fitted {p : Plain.Profile} {sample : Json} {s : Setting} (h 
         ∀ first : Message, first.length = 8 * 320 - 1 →
           RunComplete s (Traced t) (honestReply sha512 s t) first (2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128)) := by
   obtain ⟨bound, hset, -⟩ := setting_of_fitted h
-  obtain ⟨t, hs, hB⟩ := built_of_setting hset hT hc hserved.sample.good
+  obtain ⟨t, hs, hB⟩ := built_of_setting hset hT hc hserved.written.sample.good
   obtain ⟨t', hs', hC⟩ := complete_of_setting hset hT hc hserved
   obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs'.symm.trans hs))).2
   exact ⟨t', hs', fun ha => hC ha (framesFit_of_fitted h (hB ha))⟩
@@ -251,8 +251,10 @@ theorem asciiJ_iff (j : Json) : asciiJ j = true ↔ PrintableJson j := by
 
 instance (j : Json) : Decidable (PrintableJson j) := decidable_of_iff _ (asciiJ_iff j)
 
-instance (s : Setting) : Decidable (Served s) :=
-  decidable_of_iff (_ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _)
-    ⟨fun ⟨a, b, c, d, e, f, g⟩ => ⟨a, b, c, d, e, f, g⟩, fun ⟨a, b, c, d, e, f, g⟩ => ⟨a, b, c, d, e, f, g⟩⟩
+instance (tags : _root_.Flock.Tags) (s : Setting) : Decidable (Written tags s) :=
+  decidable_of_iff (_ ∧ _ ∧ _) ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
+
+instance (tags : _root_.Flock.Tags) (zk : Bool) (s : Setting) : Decidable (ServedAt tags zk s) :=
+  decidable_of_iff (_ ∧ _ ∧ _ ∧ _ ∧ _) ⟨fun ⟨a, b, c, d, e⟩ => ⟨a, b, c, d, e⟩, fun ⟨a, b, c, d, e⟩ => ⟨a, b, c, d, e⟩⟩
 
 end FlockArgument

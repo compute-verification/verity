@@ -1,9 +1,11 @@
 #!/bin/bash
-# Refuse duplicates between the construction libraries, then build and audit those named, or every one.
+# Refuse duplicates between the construction libraries and second names for a concept, then build and audit those
+# named, or every one.
 #   constructions/check.sh [Name...]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 constructions/duplicates.py
+python3 constructions/vocabulary.py
 [ $# -gt 0 ] || set -- $(ls constructions/*.lean | xargs -n1 basename | sed 's/\.lean$//')
 lake build "$@"
 for name in "$@"; do

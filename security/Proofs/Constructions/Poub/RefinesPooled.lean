@@ -1,4 +1,5 @@
 import Proofs.Constructions.Poub.RefinesCount
+import Proofs.Constructions.Poub.Numbers
 import Proofs.Poub.RemoteHeld.Sample
 
 /-!
@@ -11,7 +12,8 @@ inverse of its miss share; a window's coin comes after its roots, so on average 
 
 `credited_point` reads the deployed credit through it (`P2Session.credit`, which subtracts the pooled bound at `2^-40`):
 over the attester's coins, for any deployed prover, the runs the deployed check accepts while it credits more than 8,224
-bytes for each answered receipt are at most `2^-40` of all.
+bytes for each answered receipt are at most `2^-40` of all. `exceeds_point` is the count it rests on, of the runs with more
+receipts unanswered than that pooled bound; at six windows of one size it is 0.4502511% of them (`deployed_point_even`).
 -/
 
 set_option autoImplicit false
@@ -81,13 +83,6 @@ theorem total_slice : ∀ (Cs : List (List ℕ)) (i : ℕ) (f g : List ℕ → �
 section
 
 variable (S : PoUB.Scheme) (D : PoUB.Params) (σ : Rounds.Execution.Strategy) (Cs : List (List ℕ)) (μ : ℕ → ℕ → ℝ)
-
-/-- **The sampler's miss share on the coins `C`**: a set of `w` of a window's `U` receipts, and every number from `U` on,
-is missed at no more than `μ U w` of them. -/
-def Misses (C : List ℕ) : Prop :=
-  ∀ U ≤ D.cap, ∀ bad : ℕ → Prop, (∀ u, U ≤ u → bad u) →
-    (Verity.hits C (fun c => ∀ u ∈ S.sample (PoUB.read S c) U D.samples, ¬ bad u) : ℝ) ≤
-      μ U (Verity.hits (List.range U) bad) * C.length
 
 /-- Window `t` of a run passes, on the coin the attester drew. -/
 def Passes (v : List ℕ) (t : ℕ) : Prop :=
@@ -228,68 +223,6 @@ theorem pooled_count (pos : ∀ U w, 0 ≤ μ U w) (long : Cs.length = 2 * D.win
 
 end
 
-/-! ## The deployed sampler's miss share -/
-
-/-- The miss share of the deployed draw: `d = min(1024, U)` distinct receipts, each of the `U - w` right ones. -/
-noncomputable def missShare (U w : ℕ) : ℝ :=
-  if min 1024 U ≤ U - w then (((U - w : ℕ) : ℝ) / U) ^ min 1024 U else 0
-
-theorem missShare_nonneg (U w : ℕ) : 0 ≤ missShare U w := by
-  unfold missShare
-  split <;> positivity
-
-theorem choose_le_share {U w : ℕ} (le : w ≤ U) :
-    ((U - w).choose (min 1024 U) : ℝ) / (U.choose (min 1024 U) : ℝ) ≤ missShare U w := by
-  unfold missShare
-  split
-  · rename_i h
-    rcases Nat.eq_zero_or_pos U with rfl | hU
-    · simp
-    · exact_mod_cast NNReal.coe_le_coe.2
-        (Spot.Sampling.SamplingDesign.choose_div_le_pow (n := U) (m := w) (k := min 1024 U) (min_le_right _ _) hU)
-  · rename_i h
-    rw [Nat.choose_eq_zero_of_lt (by omega)]
-    simp
-
-/-- **The deployed draw misses a set at no more than its miss share.** COUNT over the closing words; no assumption. -/
-theorem sampler_misses (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoUB.Params)
-    (samples : D.samples = 1024) :
-    Misses (scheme reg plan width) D missShare closingWords := by
-  classical
-  intro U _ bad out
-  set W := (Finset.range U).filter bad with hW
-  rw [hits_range U, ← hW]
-  have hsub : W ⊆ Finset.range U := Finset.filter_subset _ _
-  have hle : W.card ≤ U := by simpa using Finset.card_le_card hsub
-  have hword : (2 : ℕ) ^ (8 * COIN) = 256 ^ COIN := by rw [pow_mul]; norm_num
-  let Q : ByteArray → Prop := fun b => ∃ us read,
-    Spot.Draw.sampleUnits (.subset (min 1024 U)) U b = .ok (us, read) ∧ ∀ u ∈ W, u ∉ us
-  have hmiss : Verity.hits closingWords
-      (fun n => ∀ u ∈ (scheme reg plan width).sample (PoUB.read (scheme reg plan width) n) U D.samples, ¬ bad u) ≤
-      Verity.hits (List.range (256 ^ COIN)) fun n => Q (coinOf n) := by
-    unfold closingWords
-    rw [hword]
-    refine Verity.hits.mono_mem _ fun n hn h => ?_
-    have hr : PoUB.read (scheme reg plan width) n = n :=
-      Common.unword_word (hword ▸ List.mem_range.1 hn)
-    rw [hr, scheme_sample, samples] at h
-    cases hd : Spot.Draw.sampleUnits (.subset (min 1024 U)) U (coinOf n) with
-    | error w =>
-      have : draws n U 1024 = [U] := by unfold draws; rw [hd]
-      rw [this] at h
-      exact absurd (out U le_rfl) (h U (by simp))
-    | ok x =>
-      obtain ⟨us, read⟩ := x
-      rw [draws_ok hd] at h
-      exact ⟨us, read, hd, fun u hu hm => h u (by simpa using hm) (Finset.mem_filter.1 hu).2⟩
-  have hp : Claims.Pr (fun src : Fin COIN → Fin 256 => Q (Properties.Spot.bytesOf src)) ≤ missShare U W.card :=
-    ((Properties.Spot.SecurityProofs.one_bound U W hsub COIN).1 _ (min_le_right _ _)).trans (choose_le_share hle)
-  have hlen : closingWords.length = 256 ^ COIN := by unfold closingWords; rw [List.length_range, hword]
-  rw [hlen]
-  refine (Nat.cast_le.2 hmiss).trans ?_
-  rw [hits_words]
-  exact mul_le_mul_of_nonneg_right hp (Nat.cast_nonneg _)
-
 /-! ## The deployed credit -/
 
 variable {c : P2Protocol.Commitment} {P : Prover} {κ : Coins}
@@ -344,48 +277,49 @@ theorem credit_le {p : P2Protocol.Params} {e : P2Protocol.Evidence} {out : P2Pro
     rw [Nat.mul_comm P2.UNIT_BYTES]
     exact Nat.mul_le_mul_right _ (by omega)
 
-theorem overcredits_congr {p : P2Protocol.Params} {κ' : Coins} (h : κ.Agree 6 6 κ') :
-    Overcredits p c P κ ↔ Overcredits p c P κ' := by
-  have hd : drive c.held p.notBeforeNs P κ order = drive c.held p.notBeforeNs P κ' order :=
-    order_blind h
-  have hm : ∀ s, answers c p.notBeforeNs P κ s = answers c p.notBeforeNs P κ' s := by
-    intro s
-    unfold answers
-    refine Finset.sum_congr rfl fun t _ => ?_
-    unfold unanswered
-    exact congrArg _ (congrArg (Verity.hits _) (funext fun u => propext (not_congr (answered_congr h t.isLt))))
-  unfold Overcredits
-  constructor
-  · rintro ⟨x, h1, e, out, prof, h2, h3, h4⟩; exact ⟨x, hd.symm.trans h1, e, out, prof, h2, h3, by rwa [← hm]⟩
-  · rintro ⟨x, h1, e, out, prof, h2, h3, h4⟩; exact ⟨x, hd.trans h1, e, out, prof, h2, h3, by rwa [hm]⟩
+/-- **The deployed run on `κ` accepts with more receipts unanswered than the pooled bound at `2^-40` of its windows' sizes.** -/
+def Exceeds (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : Prover) (κ : Coins) : Prop :=
+  ∃ x, Accepts p c P κ x ∧ ResourceAccounting.Remote.Sample.pooled 6 (fun t : Fin 6 => received x.state t)
+    (fun t : Fin 6 => min 1024 (received x.state t)) (P2Session.DELTA : ℚ) <
+      ((∑ t : Fin 6, unanswered c p.notBeforeNs P κ x.state t : ℕ) : ℝ)
+
+theorem unanswered_le (n : ℕ) (s : State) (t : ℕ) : unanswered c n P κ s t ≤ received s t :=
+  (List.countP_le_length).trans (by simp)
+
+/-- A run credited more than 8,224 bytes for each answered receipt exceeds the pooled bound (`credit_le`). -/
+theorem exceeds_of_overcredits {p : P2Protocol.Params} : Overcredits p c P κ → Exceeds p c P κ := by
+  rintro ⟨x, hx, e, out, prof, hk, ok, hover⟩
+  obtain ⟨s, -, -, hs, -⟩ := relation_of_accept ok
+  obtain rfl := replay_kept hx hk hs
+  exact ⟨x, ⟨hx, e, out, prof, hk, ok⟩, not_le.1 fun le =>
+    absurd (credit_le ok hs _ (fun t => unanswered_le _ _ t) le) (not_le.2 hover)⟩
+
+theorem exceeds_congr {p : P2Protocol.Params} {κ' : Coins} (h : κ.Agree 6 6 κ') :
+    Exceeds p c P κ ↔ Exceeds p c P κ' := by
+  have hd : drive c.held p.notBeforeNs P κ order = drive c.held p.notBeforeNs P κ' order := order_blind h
+  have hm : ∀ (s : State) (t : Fin 6), unanswered c p.notBeforeNs P κ s t = unanswered c p.notBeforeNs P κ' s t :=
+    fun s t => congrArg (Verity.hits _) (funext fun u => propext (not_congr (answered_congr h t.isLt)))
+  simp only [Exceeds, Accepts, hd, hm]
 
 theorem pooled_words {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
     (P : Prover) (extra : ℕ → ByteArray) :
-    Verity.hits (Common.vectors coinLists) (fun v => Overcredits p c P (coinsOfWords extra (PoUB.coinsOf v))) * 2 ^ 40 ≤
+    Verity.hits (Common.vectors coinLists) (fun v => Exceeds p c P (coinsOfWords extra (PoUB.coinsOf v))) * 2 ^ 40 ≤
       (Common.vectors coinLists).length := by
   obtain ⟨width, hw, fits⟩ := fits_all c.held p.notBeforeNs P extra
   have hδ : ((P2Session.DELTA : ℚ) : ℝ) = 1 / 2 ^ 40 := by unfold P2Session.DELTA; push_cast; norm_num
   have count := pooled_count (S := schemeOf c width) (D := session c) (σ := strategyOf c p.notBeforeNs P extra width)
     (Cs := coinLists) (μ := missShare) missShare_nonneg rfl
     (fun t lt => by rw [lists_closing t lt]; exact sampler_misses _ _ _ _ rfl) (ε := 1 / 2 ^ 40) (by positivity)
-  have : (Verity.hits (Common.vectors coinLists) (fun v => Overcredits p c P (coinsOfWords extra (PoUB.coinsOf v))) : ℝ) ≤
+  have : (Verity.hits (Common.vectors coinLists) (fun v => Exceeds p c P (coinsOfWords extra (PoUB.coinsOf v))) : ℝ) ≤
       1 / 2 ^ 40 * (Common.vectors coinLists).length := by
     refine le_trans (Nat.cast_le.2 (Verity.hits.mono_mem _ fun v m h => ?_)) count
-    obtain ⟨x, hx, e, out, prof, hk, ok, hover⟩ := h
+    obtain ⟨x, acc, big⟩ := h
     obtain ⟨yes, each⟩ := wrong_of_deployed decoded hw ((mem_vectors_iff _ _).1 m).1 lists_closing (coined_of_mem m)
-      (fits v m) (fun t lt w hw => fits _ (mem_set m lt hw)) ⟨hx, e, out, prof, hk, ok⟩
+      (fits v m) (fun t lt w hw => fits _ (mem_set m lt hw)) acc
     refine ⟨yes, ?_⟩
-    obtain ⟨s, -, -, hs, -⟩ := relation_of_accept ok
-    obtain rfl := replay_kept hx hk hs
-    have wle : ∀ t : Fin 6, unanswered c p.notBeforeNs P (coinsOfWords extra (PoUB.coinsOf v)) x.state t ≤ received x.state t :=
-      fun t => (List.countP_le_length).trans (by simp)
     have wle' : ∀ t : Fin 6, PoUB.wrong (schemeOf c width) (session c) (strategyOf c p.notBeforeNs P extra width)
         coinLists v t ≤ received x.state t := fun t => by
       rw [← (each t t.isLt).1]; exact (List.countP_le_length).trans (by simp)
-    have big : ResourceAccounting.Remote.Sample.pooled 6 (fun t : Fin 6 => received x.state t)
-        (fun t : Fin 6 => min 1024 (received x.state t)) (P2Session.DELTA : ℚ) <
-        ((∑ t : Fin 6, unanswered c p.notBeforeNs P (coinsOfWords extra (PoUB.coinsOf v)) x.state t : ℕ) : ℝ) :=
-      not_le.1 fun le => absurd (credit_le ok hs _ wle le) (not_le.2 hover)
     have key := ResourceAccounting.SecurityProofs.Remote.Sample.prod_le_of_pooled_lt (fun t : Fin 6 => received x.state t)
       (fun t : Fin 6 => received x.state t -
         PoUB.wrong (schemeOf c width) (session c) (strategyOf c p.notBeforeNs P extra width) coinLists v t)
@@ -409,6 +343,38 @@ theorem pooled_words {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = 
   exact_mod_cast this
 
 open Classical in
+/-- **The pooled bound, for any deployed prover.** COUNT over the attester's coins, for any one prover: the strings on which
+the deployed check accepts the interaction's log while more receipts are unanswered than the pooled bound at `2^-40` of the
+windows' sizes, are at most `2^-40` of all, once for the six windows. Its one hypothesis is of the input: the commitment is
+one the verifier decoded. -/
+theorem exceeds_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
+    (P : Prover) :
+    (Finset.univ.filter fun κ : CoinString => Exceeds p c P κ.coins).card * 2 ^ 40 ≤ Fintype.card CoinString :=
+  count_strings _ (fun _ _ h => exceeds_congr h) _ fun extra => pooled_words decoded p P extra
+
+set_option linter.constructorNameAsVariable false in
+open Classical in
+/-- **Equal windows, for any deployed prover.** COUNT over the attester's coins, for any one prover: the strings on which the
+deployed check accepts the interaction's log, its six windows of one size `U ≥ 1,024`, while more than 0.4502511% of the
+session's receipts are unanswered, are at most `2^-40` of all. Its one hypothesis is of the input: the commitment is one the
+verifier decoded. -/
+theorem deployed_point_even {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
+    (P : Prover) {U : ℕ} (hU : 1024 ≤ U) :
+    (Finset.univ.filter fun κ : CoinString => ∃ x, Accepts p c P κ.coins x ∧ (∀ t : Fin 6, received x.state t = U) ∧
+      4502511 / 1000000000 * ((∑ t : Fin 6, received x.state t : ℕ) : ℝ) <
+        ((∑ t : Fin 6, unanswered c p.notBeforeNs P κ.coins x.state t : ℕ) : ℝ)).card * 2 ^ 40 ≤
+      Fintype.card CoinString := by
+  refine le_trans (Nat.mul_le_mul_right _ (Finset.card_le_card fun κ h => ?_)) (exceeds_point decoded p P)
+  rw [Finset.mem_filter] at h ⊢
+  refine ⟨@Finset.mem_univ _ _ κ, ?_⟩
+  obtain ⟨-, x, acc, even, many⟩ := h
+  have hδ : ((P2Session.DELTA : ℚ) : ℝ) = Numbers.DELTA := by
+    unfold P2Session.DELTA Numbers.DELTA; push_cast; norm_num
+  refine ⟨x, acc, lt_of_le_of_lt ?_ many⟩
+  simp only [even, min_eq_left hU, hδ]
+  simpa using Numbers.pooled_even_deployed hU
+
+open Classical in
 /-- **The deployed credit, for any deployed prover.** COUNT over the attester's coins, every string of six 64-byte
 challenges and six closes, for any one prover: the strings on which the deployed check accepts the interaction's log
 while it credits more than 8,224 bytes for each answered receipt are at most `2^-40` of all, once for the six windows.
@@ -416,7 +382,8 @@ Its one hypothesis is of the input: the commitment is one the verifier decoded. 
 theorem credited_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
     (P : Prover) :
     (Finset.univ.filter fun κ : CoinString => Overcredits p c P κ.coins).card * 2 ^ 40 ≤ Fintype.card CoinString :=
-  count_strings _ (fun _ _ h => overcredits_congr h) _ fun extra => pooled_words decoded p P extra
+  le_trans (Nat.mul_le_mul_right _ (Finset.card_le_card (Finset.monotone_filter_right _ fun _ _ => exceeds_of_overcredits)))
+    (exceeds_point decoded p P)
 
 set_option linter.constructorNameAsVariable false in
 open Classical in

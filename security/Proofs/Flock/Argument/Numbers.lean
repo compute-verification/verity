@@ -1,3 +1,4 @@
+import Proofs.Constructions.Chance
 import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Spot.Chain
 import Proofs.Flock.Argument.Table.Collisions
@@ -6,14 +7,14 @@ import Proofs.Flock.Argument.Table.Numbers
 /-!
 # The headlines' errors as numbers
 
-* Any table: `soundError` and `knowledgeError` under one bound `κ` on the collision probability of every
+* Any table: `soundError` and `epsMinus` under one bound `κ` on the collision probability of every
   finder `soundError_le_found` names (`FindersBelow`) are the oracle term, `κ`, and `√κ` times a coefficient
-  of the schedule alone (`soundError_le_kappa`, `knowledgeError_le_kappa`).
+  of the schedule alone (`soundError_le_kappa`, `epsMinus_le_kappa`).
 * At `m = 25` and a shape in range: `2^-205 + κ + 3368·√κ`, and at `2^(13+b)` reruns
   `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b` (`soundError_le_of_25`, `knowledgeError_le_25`).
-* At a setting: `sound_of_setting` and `knowledge_sound_of_setting` with those numbers
-  (`sound_of_setting_25`, `knowledge_sound_of_setting_25`), under `At25` of the statement the setup returns,
-  a decidable condition on its `m`, its circuit's `kLog`, its number of regions and its `mPts`. That `m = 25`
+* At a setting, on the numbered run: `sound_of_setting_numbered` and `knowledge_sound_of_setting_numbered` with those
+  numbers (`sound_of_setting_25_numbered`, `knowledge_sound_of_setting_25_numbered`), under `At25` of the statement the
+  setup returns, a decidable condition on its `m`, its circuit's `kLog`, its number of regions and its `mPts`. That `m = 25`
   is not a consequence of `PlanAgrees`, which holds at other sizes too.
 * A design that selects one child for each pair of challenges: the last section.
 -/
@@ -61,6 +62,12 @@ theorem rewinding_le_kappa (h : I.FindersBelow H E Lf σ κ) :
   simp
   ring
 
+/-- `ε_c⁻` under `κ`: at most the oracle term, plus `κ`, plus `√κ·2·rewindSum`. -/
+theorem epsMinus_le_kappa (h : I.FindersBelow H E Lf σ κ) :
+    I.epsMinus H E Lf σ ≤ tableError I.sch (I.S.shape I.mPts) + κ + Real.sqrt κ * (2 * rewindSum I.sch) :=
+  (add_le_add (add_le_add le_rfl ((rewinding_le_found H E Lf I σ).trans (rewinding_le_kappa H E Lf I σ h)))
+    ((selfClash_le_found A H E Lf I.S _ I.hm I.ptLocal I.mPts σ).trans h.self)).trans_eq (add_right_comm _ _ _)
+
 /-- **The soundness error under `κ`**: at most the oracle term, plus `κ`, plus `√κ` times
 `2·rewindSum + √(2^(logLen₀+1)·Q₀)`. -/
 theorem soundError_le_kappa (h : I.FindersBelow H E Lf σ κ) :
@@ -79,19 +86,6 @@ theorem soundError_le_kappa (h : I.FindersBelow H E Lf σ κ) :
   have := soundError_le_found H E Lf I σ
   have := rewinding_le_kappa H E Lf I σ h
   have := h.self
-  linarith
-
-/-- **The knowledge error under `κ`** at `reruns` reruns: at most the oracle term, plus `κ`, plus
-`√κ·2·rewindSum`, plus `reruns·κ + 2^logLen₀/(e·reruns)`. -/
-theorem knowledgeError_le_kappa (h : I.FindersBelow H E Lf σ κ) (reruns : ℕ) :
-    I.knowledgeError H E Lf σ reruns ≤
-      tableError I.sch (I.S.shape I.mPts) + κ + Real.sqrt κ * (2 * rewindSum I.sch) +
-        (reruns * κ + 2 ^ I.l₀.logLen / (Real.exp 1 * reruns)) := by
-  have := knowledgeError_le_found H E Lf I σ reruns
-  have := rewinding_le_kappa H E Lf I σ h
-  have := h.self
-  have : (reruns : ℝ) * found H (adv₀FinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ) ≤ reruns * κ :=
-    mul_le_mul_of_nonneg_left h.level0 (Nat.cast_nonneg _)
   linarith
 
 /-! ## At `m = 25` -/
@@ -147,21 +141,11 @@ theorem knowledgeError_le_25 (h25 : I.S.m = 25) (hst : (I.S.shape I.mPts).InRang
   have hs := I.hsch
   rw [h25] at hs
   have hr := rewindSum_25 hs
-  obtain ⟨hL, -⟩ := level0_of_25 I h25
   have ht := tableError_le I.S I.hsch I.mPts hst
-  have hk := knowledgeError_le_kappa H E Lf I σ h (2 ^ (13 + b))
-  rw [hL] at hk
-  have he : (1 : ℝ) ≤ Real.exp 1 := Real.one_le_exp (by norm_num)
-  have hc : ((2 ^ (13 + b) : ℕ) : ℝ) = 2 ^ (13 + b) := by push_cast; rfl
-  rw [hc] at hk
-  have hlist : (2 : ℝ) ^ 13 / (Real.exp 1 * 2 ^ (13 + b)) ≤ (1 / 2) ^ b := by
-    rw [div_le_iff₀ (by positivity), pow_add]
-    calc (2 : ℝ) ^ 13 = (1 / 2) ^ b * (1 * (2 ^ 13 * 2 ^ b)) := by
-          rw [one_div, inv_pow]; field_simp
-      _ ≤ (1 / 2) ^ b * (Real.exp 1 * (2 ^ 13 * 2 ^ b)) := by gcongr
   have := mul_le_mul_of_nonneg_left (show 2 * rewindSum I.sch ≤ 1478 by linarith) (Real.sqrt_nonneg κ)
-  exact hk.trans (add_le_add (add_le_add (add_le_add ht le_rfl) (by rw [mul_comm (1478 : ℝ)]; exact this))
-    (add_le_add le_rfl hlist))
+  refine (knowledgeError_le_of_25 H E Lf I h25 σ b).trans (add_le_add ?_ (add_le_add (mul_le_mul_of_nonneg_left
+    ((adv₀_le_found A H E Lf I.S _ I.hm I.ptLocal I.mPts σ).trans h.level0) (by positivity)) le_rfl))
+  linarith [epsMinus_le_kappa H E Lf I σ h]
 
 /-! ## At a setting -/
 
@@ -205,28 +189,20 @@ theorem Premises.knowledge_sound_25
     (hplan : repCoins P.scope.table.S.m P.scope.table.S.kLog P.scope.table.sch
       (2 * P.scope.table.S.regions.length + 2) = s.schedule.plan)
     (hgood : Claims.Json.Good s.sample) (h25 : At25 t) (b : ℕ) :
-    Security.KnowledgeSound (Statement := Message) (Prover := Message → Rounds.Reply Ask)
-      (Seed := Message → Fin (2 ^ (13 + b)) → Live s) (fun _ wit => (tb.statement l).Holds Op.eval wit) id
-      (fun Pv (c : Message → Live s) first => runAt s first (Pv first) (c first))
-      (fun _ run => Accepted s run)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = 2 ^ (13 + b))
-      (fun Pv first ev => ∀ κ : ℝ, P.scope.table.FindersBelow H512 enc512 leaf512
+    RerunKnowledgeWithin (runAt s) (Accepted s) ((tb.statement l).Holds Op.eval) (2 ^ (13 + b))
+      fun Pv first bounded => ∀ κ : ℝ, P.scope.table.FindersBelow H512 enc512 leaf512
           (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first hplan).strategy κ →
-        ∀ (c₀ : Message → Live s) (s₀ : Message → Fin (2 ^ (13 + b)) → Live s),
-          Claims.Pr (fun r : Live s × (Fin (2 ^ (13 + b)) → Live s) =>
-              ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
-                @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
-            (2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) := by
+        bounded ((2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) := by
   obtain ⟨Ex, hEx, hS⟩ := P.knowledge_sound_family hplan hgood (2 ^ (13 + b)) Nat.one_le_two_pow
   exact ⟨Ex, hEx, fun Pv x κ hκ c₀ s₀ => (hS Pv x c₀ s₀).trans
     (knowledgeError_le_25 H512 enc512 leaf512 P.scope.table _ (P.scope.at25 h25).1 (P.scope.at25 h25).2 hκ b)⟩
 
-/-- **`sound_of_setting` as a number.** For a setting `Session.setting` builds at the plain tag class, whose
+/-- **`sound_of_setting_numbered` as a number.** For a setting `Session.setting` builds at the plain tag class, whose
 statement is at `m = 25` in range (`At25`, decidable): Core's run is accepted on a statement with no witness
 with probability at most `2^-205 + κ + 3368·√κ`, for every bound `κ` on the collision probability of the
-named finders at the strategy the prover gives. The finders' hash budgets are not modelled; under
-`SHA512CRStrict` at a budget `q` for each, `κ = q²/2^513` (`PlainTable.FindersBelow.of_CR`). -/
-theorem sound_of_setting_25 {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+named finders at the strategy the prover gives. The finders' hash budgets are not modelled, so no value of `κ`
+is derived here from an assumption on SHA-512. Stated on the numbered run only. -/
+theorem sound_of_setting_25_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
@@ -240,11 +216,11 @@ theorem sound_of_setting_25 {p : Verity.Flock.Plain.Profile} {sample : Lean.Json
   exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun h25 prover first hno κ hκ =>
     (hP tb l htab hl).sound_25 hgood h25 prover first hno hκ⟩⟩
 
-/-- **`knowledge_sound_of_setting` as a number.** For such a setting at `m = 25` in range whose plan is the
-game's coins (`PlanAgrees`), at `2^(13+b)` reruns: Core's `KnowledgeSound` with the bound
+/-- **`knowledge_sound_of_setting_numbered` as a number.** For such a setting at `m = 25` in range whose plan is the
+game's coins (`PlanAgrees`), at `2^(13+b)` reruns: `RerunKnowledgeWithin` with the bound
 `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b`, for every bound `κ` on the collision probability of the named
-finders at the strategy that follows the prover. -/
-theorem knowledge_sound_of_setting_25 {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
+finders at the strategy that follows the prover. Stated on the numbered run only. -/
+theorem knowledge_sound_of_setting_25_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
     {s : Setting} (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
@@ -253,19 +229,11 @@ theorem knowledge_sound_of_setting_25 {p : Verity.Flock.Plain.Profile} {sample :
           At25 t →
           ∀ (ha : PlanAgrees P.scope.table.S.m P.scope.table.S.kLog (2 * P.scope.table.S.regions.length + 2))
             (b : ℕ),
-            Security.KnowledgeSound (Statement := Message) (Prover := Message → Rounds.Reply Ask)
-              (Seed := Message → Fin (2 ^ (13 + b)) → Live s) (fun _ wit => (tb.statement l).Holds Op.eval wit) id
-              (fun Pv (c : Message → Live s) first => runAt s first (Pv first) (c first))
-              (fun _ run => Accepted s run)
-              (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = 2 ^ (13 + b))
-              (fun Pv first ev => ∀ κ : ℝ, P.scope.table.FindersBelow H512 enc512 leaf512
+            RerunKnowledgeWithin (runAt s) (Accepted s) ((tb.statement l).Holds Op.eval) (2 ^ (13 + b))
+              fun Pv first bounded => ∀ κ : ℝ, P.scope.table.FindersBelow H512 enc512 leaf512
                   (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first
                     (P.scope.plan_of_setting h ha)).strategy κ →
-                ∀ (c₀ : Message → Live s) (s₀ : Message → Fin (2 ^ (13 + b)) → Live s),
-                  Claims.Pr (fun r : Live s × (Fin (2 ^ (13 + b)) → Live s) =>
-                      ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
-                        @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
-                    (2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) := by
+                bounded ((2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) := by
   obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
   exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun h25 ha b =>
     (hP tb l htab hl).knowledge_sound_25 ((hP tb l htab hl).scope.plan_of_setting h ha) hgood h25 b⟩⟩
@@ -408,12 +376,12 @@ theorem accepted_rate {x : Extracted s Q' D' assign commit eval} (single : ∀ w
     (h : x.Bounded harmful ⟨31, 32⟩ trials one two accepted K)
     (harm : harmful (fun b => decide (incorrect D' eval (fun g => some (x.first trials one g)) (s.partition assign).parent b)))
     (runs : 0 < (s.joint trials).length) :
-    (hits (s.joint trials) accepted : ℝ) / (s.joint trials).length ≤
+    Claims.Pr (fun i : Fin (s.joint trials).length => accepted (s.joint trials)[i]) ≤
       31 / 32 + K / (s.joint trials).length +
         Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) /
           (s.joint trials).length := by
   have hn : (0 : ℝ) < (s.joint trials).length := by exact_mod_cast runs
-  rw [div_le_iff₀ hn]
+  rw [← Constructions.Chance.share_eq_pr, div_le_iff₀ hn]
   have := accepted_le single h harm
   have e : (31 / 32 + (K : ℝ) / (s.joint trials).length +
       Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) /

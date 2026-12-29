@@ -20,15 +20,15 @@ def moves (S : Scheme) (events : List Event) (senders : List Bool) : List (∀ n
   senders.map fun prover => if prover then proverTurn S events "prover"
     else coinTurn (widths S.widths events) "verifier"
 
-/-- The log of a strategy's run after its first m messages. -/
+/-- The log of a prover's run after its first m messages. -/
 def logAt (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
   (moves S events ((turns events).take m)).foldl (turn σ "prover" (coins ω) []) []
 
-/-- The messages of a strategy's run, before the verdict. -/
+/-- The messages of a prover's run, before the verdict. -/
 def transcript (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
   said (logAt S events σ ω (turns events).length)
 
-/-- **An accepted run's messages pass the verifier's check.** ONE execution, any strategy; no
+/-- **An accepted run's messages pass the verifier's check.** ONE execution, any prover; no
     assumption. -/
 theorem accepted (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S events σ ω = some [true]) :
@@ -77,13 +77,13 @@ theorem accepts_holds (S : Scheme) (events : List Event) (ms : List (List Nat))
   obtain ⟨r,B,salt,E,at_,checks,-⟩ := opened_checks S v.reads _ _ opens t mem
   exact ⟨r,B,salt,at_,((r.checks_iff S B salt E).mp checks).1⟩
 
-/-- **Two openings of a read hold the same data, or are a collision of the commitment.** ONE execution;
-    the break is returned. -/
+/-- **Two openings of a read hold the same data, or the finder `openings` returns the two, a collision of
+    the commitment.** ONE execution; break returned. -/
 theorem same_data_or_collision (S : Scheme) (r : Read) (B salt B' salt' : Nat) (a : r.Holds S B salt)
-    (b : r.Holds S B' salt') : B = B' ∨ (B ≠ B' ∧ S.commit B salt = S.commit B' salt') := by
+    (b : r.Holds S B' salt') : B = B' ∨ (openings S.commit B salt B' salt').isSome = true := by
   by_cases e : B = B'
   · exact .inl e
-  · exact .inr ⟨e,a.1.symm.trans b.1⟩
+  · exact .inr (openings_isSome e (a.1.symm.trans b.1))
 
 /-! Fixed before. A message is a function of the coins of the verifier's turns before it. -/
 
@@ -98,7 +98,7 @@ private theorem nextTurn_moves (S : Scheme) (events : List Event) (σ : Strategy
       simp [nextTurn,List.countP_append,proverTurn,coinTurn] <;> omega
 
 /-- **The first m messages are fixed by the coins of the verifier's turns among them.** Over the
-    executions of one strategy as the coins vary; derived from the run of the graph; no assumption. -/
+    executions of one prover as the coins vary; derived from the run of the graph; no assumption. -/
 theorem messages_fixed (S : Scheme) (events : List Event) (σ : Strategy) (m N : Nat)
     (le : ((turns events).take m).count false ≤ N) :
     (fun (ω : Nat → Nat) (i : Fin N) => ω i) ⟶[∞,0] (fun ω => logAt S events σ ω m) := by
@@ -126,7 +126,7 @@ def before (events : List Event) (a : Nat) : List Bool := (events.take a).flatMa
 /-- **A block's commitment is fixed before the coins of every later event.** If event a writes a block
     and event b comes later, the log up to and including the block's commitment does not vary with the
     first coin of event b (its key, when b writes or re-keys) or any later coin. Over the executions of
-    one strategy; no assumption. With `data_before_keys`, whose order of times is this order of events
+    one prover; no assumption. With `data_before_keys`, whose order of times is this order of events
     when times do not decrease along the sequence: under both rules, every credited block's commitment
     is fixed before every key in use. -/
 theorem commitment_before_later_coins (S : Scheme) (events : List Event) (σ : Strategy) (a b x : Nat)
@@ -153,9 +153,9 @@ theorem commitment_before_later_coins (S : Scheme) (events : List Event) (σ : S
 /-- **Under both rules, a credited block's commitment is fixed before every key in use.** For a
     sequence whose times do not decrease, at any moment up to the horizon: the write that committed a
     credited block x's data and the write or re-key that drew block y's key in use are events a and b
-    of the sequence, and in the run of any strategy the log up to and including x's commitment does
+    of the sequence, and in the run of any prover the log up to and including x's commitment does
     not vary with y's key (the first coin of event b) or any later coin. Over the executions of one
-    strategy; no assumption. -/
+    prover; no assumption. -/
 theorem credited_commitment_before_key (S : Scheme) (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1)
     (σ : Strategy) {P T t x y d k : Nat} (r1 : KeysExpire es P T) (le : t ≤ T) (credited : Credited P es x t)
     (mem : y ∈ blocks es) (dx : dataTime es x t = some d) (ky : keyTime es y t = some k) :

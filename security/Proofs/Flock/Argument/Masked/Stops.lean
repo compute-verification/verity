@@ -197,10 +197,7 @@ theorem repRounds_eq (hc : CtxZ s t) : FlockDeploy.repRounds true s.spec t = s.s
   obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
   obtain ⟨sch, tPad, hz, h1, h2, hplan, -, -⟩ := plan_of_setting hset ht
   have hk6 := (ctx_facts ⟨p, sample, h, hT, hcnt, ht⟩).2.2.2.2.2.2.1
-  have hL := ligCoinsSeam_all t.wideLeaf t.m h1 h2
-  unfold ligCoinsSeam at hL
-  rw [hz] at hL
-  simp only [beq_iff_eq] at hL
+  obtain ⟨-, -, -, -, hL⟩ := level0_of_schedule hz
   rw [hplan]
   simp only [FlockDeploy.repRounds, hz, ↓reduceIte, planZk, replayCoins_toList, tailCoins, List.length_append,
     List.length_cons, List.length_nil, List.length_replicate, Array.toList_append, Array.length_toList, hL]

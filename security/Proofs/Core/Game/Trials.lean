@@ -14,6 +14,7 @@ type `Ω`, read through a map `e` into the trials' type, is that count over the 
 
 * `trials e`: the enumeration, `e ω` once for each `ω`.
 * `hits_trials`: the count of an event over it is the sum of the event's indicator over `Ω`.
+* `hits_eq_card`: the count over any list that holds each value of an injective `e` once is one over `Ω`.
 * `hits_le_of_pr`: a probability (`Claims.Pr`) of at most `ε` gives a count of at most `⌊ε · |Ω|⌋`.
 -/
 
@@ -39,6 +40,19 @@ theorem hits_trials (e : Ω → C) (event : C → Prop) :
     rw [← Multiset.coe_countP, Finset.coe_toList, Multiset.countP_eq_card_filter]
     rfl
   rw [count, Finset.natCast_card_filter]
+
+/-- A count over a list that holds each value of an injective `e` once, and nothing else, is one over `e`'s space. -/
+theorem hits_eq_card {e : Ω → C} {l : List C} (inj : Function.Injective e) (mem : ∀ ω, e ω ∈ l)
+    (len : l.length ≤ Fintype.card Ω) (P : C → Prop) :
+    hits l P = (Finset.univ.filter fun ω => P (e ω)).card := by
+  have perm : (trials e).Perm l :=
+    (List.subperm_of_subset ((Finset.nodup_toList _).map inj) fun v m => by
+      obtain ⟨ω, -, rfl⟩ := List.mem_map.1 m
+      exact mem ω).perm_of_length_le (len.trans_eq (trials_length e).symm)
+  have h := hits_trials e P
+  rw [← Finset.natCast_card_filter] at h
+  rw [← Nat.cast_injective h]
+  exact (perm.countP_eq _).symm
 
 /-- **A probability of at most `ε` is a count of at most `⌊ε · |Ω|⌋` over the trials.** -/
 theorem hits_le_of_pr (e : Ω → C) (event : C → Prop) {ε : ℝ} (bound : Claims.Pr (fun ω => event (e ω)) ≤ ε) :

@@ -3,7 +3,7 @@ import Proofs.Flock.Soundness.Refine.Arith
 import evidence.Constructions.Flock.Verifier.PlainEqual
 
 /-!
-# Plain Flock's verifier graph is the deployed verifier
+# Flock's verifier graph is the deployed verifier
 
 `plain_sumchecks`, `plain_decide` and `plain_graph` of the verifier's dataflow, with the two laws of the field they take proved: the
 executable's words multiply as `GF128` does (`fOf_mul`).
@@ -35,13 +35,13 @@ theorem plain_sumchecks (st : _root_.Flock.Setup) (p : _root_.Flock.Proof) :
       Verifier.Reduced.plain p <$> Verifier.sumchecks Verifier.clear (Verifier.plainReducing st) none p :=
   Verifier.plain_sumchecks f128_comm f128_assoc st p
 
-/-- Plain Flock's decision is the evaluation of the decision's graph. -/
+/-- Flock's decision is the evaluation of the decision's graph. -/
 theorem plain_decide (s : Setting) (messages : List Rounds.Message) :
     Verifier.decide Verifier.plain s messages = decisionWith Verity.Flock.Plain.ops s messages :=
   Verifier.plain_decide f128_comm f128_assoc s messages
 
-/-- The graph Core runs with the decision's dataflow in place of the black box is the graph every theorem about plain
-Flock is stated for. -/
+/-- The graph Core runs with the decision's dataflow in place of the black box is the graph every theorem about Flock
+is stated for. -/
 theorem plain_graph (s : Setting) :
     graphWith Verity.Flock.Plain.ops s (Verifier.decide Verifier.plain) = graphWith Verity.Flock.Plain.ops s :=
   Verifier.plain_graph f128_comm f128_assoc s

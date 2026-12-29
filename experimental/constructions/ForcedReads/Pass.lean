@@ -111,10 +111,10 @@ private theorem given_seeds (family : List (Fin (N*n) → Fin Q)) (credit : Fin 
     by_cases h : j < R
     · simpa [bad,h] using List.all_eq_true.mp ok.1 j mem
     · simp [bad,h]
-  have first := split (List.range coins) (fun x : Oracles (N*n) Q R D × Nat =>
+  have first := count_split Prod.mk (fun x : Oracles (N*n) Q R D × Nat =>
     sampledRight dev z H0 samples events slots x &&
     decide (b * (deviceCalls dev z H0 events slots x.1).countP isLoad < K * pn x.1 - space - b*F - (a*(R + dev.opens.length) + K*e + s)))
-    low _ rare (family.flatMap fun M => (tables R D).map (Prod.mk M))
+    low (List.range coins) _ (family.flatMap fun M => (tables R D).map (Prod.mk M)) fun a _ => rare a
   have small : ∀ d, fit d = true →
       2^space * ((2^b)^(T d) * ((dev.steps+1)^R * (dev.steps+1)^dev.opens.length)) * 2^s ≤ Q^(d-e) := fun d fits =>
     calc 2^space * ((2^b)^(T d) * ((dev.steps+1)^R * (dev.steps+1)^dev.opens.length)) * 2^s

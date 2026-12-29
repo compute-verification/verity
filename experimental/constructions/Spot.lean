@@ -13,14 +13,23 @@ import constructions.Spot.Satisfiable
 
 One function and one theorem for every number of stages, in namespace `Constructions.Spot`.
 
+In Core's design. Computation: none: this is a sampling layer over a base argument; the declared computation is a
+`CircuitDescription` with its `eval`, a parameter. Construction: none of its own, and no y; the values are the base
+argument's witnesses. Response: commitments to the blocks' boundary values, stage by stage, then the base argument on
+the selected blocks. Handoff: not applicable: `Explained.correct` supplies that a selected, explained block of the
+DECLARED trace is locally correct, which a construction needs beside its own `Matches`. Program form: plain Lean
+functions called from the graph's rounds; none is in Core's Dataflow yet.
+
 ## (i) What the prover has to solve
 
 A stage is the verifier's challenge, then the prover's reply. `spot witness stages select capacity argument`
 (`Protocol.lean`) recurses on the stages; with none left, the base argument (any `Fin capacity → Interaction`) runs on
-the requests `select` reads from the messages so far. The declaration is fixed before the first challenge and each
-reply given the challenges before it; after each challenge the prover still chooses its later replies and its base
+the requests `select` reads from the messages so far. The declaration, the graph's input, is fixed before the first
+challenge, and each reply given the challenges before it; the stages, `select` and `capacity` are Lean parameters no
+message carries; after each challenge the prover still chooses its later replies and its base
 sessions. For a circuit (`Circuit.lean`), `Blocks` gives each block its gates and parent, a depth-k block is sampled
-by challenge k+1, and `table h` is what the reply after the challenges `h` commits. The reference trace of a depth-k
+by challenge k+1, and `table h` lists the entries committed after the challenges `h`. In the count `table` is a free
+function of `h`: that it is what the graph's replies commit is the caller's to show. The reference trace of a depth-k
 block (`io`) is its parent's on the parent's boundary and the tables' elsewhere; `bad h b`: `b` is not locally correct
 there. The prover must make every selected block explained while some incorrect block is harmful.
 
@@ -30,7 +39,7 @@ Counted over: every sequence of challenges, one from each stage's set, under eve
 session and an extractor's seed), each point once.
 
 * `stage_calls`. ONE execution, no assumption: an accepted replay of `spot` calls the base argument on exactly
-  `select (d :: ms)`, on the rest of the transcript.
+  `select (d :: ms)`, on the rest of the transcript. It joins the selection to the run, and not `table`.
 * `forced`. ONE execution, no assumption: a selected incorrect block has an incorrect child (Core's
   `refinement_iff`, once for each depth).
 * `explained`. ONE execution, any prover: on a run that reads no entry two ways and departs from no reference, each
@@ -46,8 +55,10 @@ session and an extractor's seed), each point once.
   `Tables` (a gate lies in one entry, and a port committed after i challenges holds no gate on the boundary of an
   ancestor above depth i). A property of the design: `Coverage`. The caller's to bound: `lost`, the runs accepted
   with the selection or extraction failed (the base argument's knowledge count). Breaks returned, no binding
-  assumed: `twofold`, THIS run's own witnesses reading one entry two ways; `β`, the runs that depart from a reference,
-  with `β²` ≤ entries × the ordered pairs of runs of the same prover that exhibit two values for one entry. `Few`:
+  assumed, each a `Common.Collision` of the row commitment: `twofold`, the runs on which the finder `twofold?` returns
+  one, THIS run's own witnesses reading one entry two ways; `β`, the runs that depart from a reference, with `β²` ≤
+  entries × the ordered pairs of runs of the same prover on which the finder `across` returns one, the two values the
+  pair exhibits for one entry. `Few`:
   the reference the fewest runs depart from has it (`reference_few`, no assumption) and reads no later challenge.
 * `Marked`, `satisfiable` (`Satisfiable.lean`): the four hypotheses hold together at three stages with one incorrect
   gate, accepted on 7 of 8 runs, bound 7, tight. At `Tree` (`Instance.lean`) every gate is an input, so no block is

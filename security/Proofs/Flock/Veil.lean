@@ -104,9 +104,9 @@ def PublicRegions (P : LigProver) {mPts : ℕ} (Tz : TabZK 𝔽 mPts) (t : _root
     ((coinedOf P Tz t).T c).tab.sReg w = ((coinedOf P Tz t).T c).tab.pubReg
 
 /-- **Masked Flock at a setting's statement.** For a setting `s` the executable builds (`Session.setting`, at the plain
-tag class and one table, as `sound_of_setting` takes it), with `t` the statement its setup returns: every masked table
+tag class and one table, as `sound_of_setting_numbered` takes it), with `t` the statement its setup returns: every masked table
 `Tz` over the setting's table statement (`Tz.S = Pr.scope.statement`, the statement of `Scope.table`, whose game
-`sound_of_setting` bounds) has the two properties below. The masked table keeps its own `--zk` schedule, padding and
+`sound_of_setting_numbered` bounds) has the two properties below. The masked table keeps its own `--zk` schedule, padding and
 pads code; the tie to the unmasked argument is the statement alone.
 
 * **Soundness of the masked table game**, with every oracle a hash commitment: knowledge soundness for the named
@@ -155,8 +155,8 @@ theorem masked_at_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} 
 OPEN. What a masked run at Core's rounds would have to satisfy for `masked_at_setting`'s two clauses, and
 `zkFlock_properties`, to be properties of a verifier that runs. The masked setting is `Masked.setting` and item 1 is
 `Argument/Masked/Setup.lean`'s `maskedTable_of_setup`; item 2 is proved, as `Argument/Masked/Simulate.lean`'s
-`simulatesZk` (Core's masked runs are plays of `maskedTable`) with its consequences `knowledge_sound_of_masked_setting`
-and `sound_of_masked_setting` (`Argument/Masked/Headline.lean`), whose plan premise `Plan.PlanAgreesZ` is proved at
+`simulatesZk` (Core's masked runs are plays of `maskedTable`) with its consequences `knowledge_sound_of_masked_setting_numbered`
+and `sound_of_masked_setting_numbered` (`Argument/Masked/Headline.lean`), whose plan premise `Plan.PlanAgreesZ` is proved at
 every masked setting (`Masked.planAgreesZ`, `Argument/Masked/TableCoins.lean`), so they take none. Item 3(a) is proved; item
 3(b) and item 4 are stated and reduced at Core's run to one named open premise, `PointFull` (`Argument/Masked/Law.lean`).
 

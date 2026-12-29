@@ -7,7 +7,7 @@ import Proofs.Properties.Certifier.Check.Strings
 # Network accounting: what an accepted run means
 
 `Relation` is about the traffic: at every bucket of the unit's windows, what each egress link released is the declared
-schedule's row, and every boundary link's record is complete. `Device` is the attester: what it saw, and the records its
+schedule's row, and every boundary link's record is complete. `Attester` is the attester: what it saw, and the records its
 key signed. Nothing here reads a check.
 -/
 
@@ -68,7 +68,7 @@ def Entry.Message (e : Entry) (m : ByteArray) : Prop :=
     certificateMessage e.keyId e.session e.link e.direction e.window (certificateDigest e.salt dg) = .ok m
 
 /-- The attester: what crossed the unit's boundary, bucket by bucket, and every record its key signed. -/
-structure Device (p : Params) where
+structure Attester (p : Params) where
   seen : List (Seen p)
   log : List Entry
 
@@ -77,25 +77,25 @@ def boundary (p : Params) (κ : Fin (p.egress.size + p.ingress.size)) : Directio
   Fin.addCases (fun ℓ : Fin p.egress.size => (.egress, p.egress[ℓ])) (fun ℓ : Fin p.ingress.size => (.ingress, p.ingress[ℓ])) κ
 
 /-- Link `ℓ`'s row at bucket `t` as the attester saw it, empty past the end. -/
-def Device.row {p : Params} (D : Device p) (ℓ : Fin p.egress.size) (t : ℕ) : NetTiming.Row p.grid.allocation (List Bool) :=
+def Attester.row {p : Params} (D : Attester p) (ℓ : Fin p.egress.size) (t : ℕ) : NetTiming.Row p.grid.allocation (List Bool) :=
   match D.seen[t]? with
   | some x => x.rows ℓ
   | none => fun _ => none
 
 /-- The grid the attester saw on link `ℓ` in window `w`. -/
-def Device.grid {p : Params} (D : Device p) (ℓ : Fin p.egress.size) (w : ℕ) : Array (Array (Option ByteArray)) :=
+def Attester.grid {p : Params} (D : Attester p) (ℓ : Fin p.egress.size) (w : ℕ) : Array (Array (Option ByteArray)) :=
   bytesGrid p.grid.buckets (D.row ℓ) w
 
 /-- The head `h` records link `κ` in window `w` truthfully: it says complete only if the link's status was complete at
 each of the window's buckets, and an egress link's head is that of the grid the attester saw. -/
-def Device.Records {p : Params} (D : Device p) (κ : Fin (p.egress.size + p.ingress.size)) (w : ℕ) (h : RecordHead) : Prop :=
+def Attester.Records {p : Params} (D : Attester p) (κ : Fin (p.egress.size + p.ingress.size)) (w : ℕ) (h : RecordHead) : Prop :=
   (h.status = none → ∀ i < p.grid.buckets, ∀ x, D.seen[w * p.grid.buckets + i]? = some x → x.status κ = .complete) ∧
     ∀ ℓ : Fin p.egress.size, κ = Fin.castAdd _ ℓ →
       ∃ par dl, recordHead p.egress[ℓ] .egress w (D.grid ℓ w) h.status p.grid par dl = .ok h
 
 /-- **Assumption: the attester is honest and sits on the unit's links** (`trusted-device`): it watched every bucket, and every
 record it signed in this session for the unit is truthful. -/
-structure Device.Honest {p : Params} (D : Device p) : Prop where
+structure Attester.Honest {p : Params} (D : Attester p) : Prop where
   length : D.seen.length = buckets p
   padded : ∀ x ∈ D.seen, ∀ ℓ s f, x.rows ℓ s = some f → f.length = 8 * p.grid.frameBytes
   names : ∀ e ∈ D.log, e.head.link = e.link
@@ -103,18 +103,18 @@ structure Device.Honest {p : Params} (D : Device p) : Prop where
     ∀ w < p.windows, e.window = (w : Int) → D.Records κ w e.head
 
 /-- Where the certificate verifies under the registered key on its own fields' message, that is a message the attester signed. -/
-def Device.Owns {p : Params} (D : Device p) (c : NetworkVerifier.Check.Certificate) : Prop :=
+def Attester.Owns {p : Params} (D : Attester p) (c : NetworkVerifier.Check.Certificate) : Prop :=
   ∀ m, certificateMessage c.keyId p.session c.link c.direction c.window c.digest = .ok m → LmsVerifies p m c.signature →
     ∃ e ∈ D.log, e.Message m
 
 /-- **Assumption: no signature the run published is a forgery.** It speaks of the published certificates' own messages alone:
 infinitely many messages share a digest, so some signature verifies on one nobody signed. -/
-def Device.Unforged {p : Params} (D : Device p) (c : NetworkVerifier.Check.Commitment) : Prop :=
+def Attester.Unforged {p : Params} (D : Attester p) (c : NetworkVerifier.Check.Commitment) : Prop :=
   ∀ r ∈ c.records, D.Owns r.certificate
 
 /-- The strings hashed in a run: the check's over the certified records `c`, and the attester's over its log and the
 grids it saw. -/
-def Device.Hashed {p : Params} (D : Device p) (c : NetworkVerifier.Check.Commitment) (a : Evidence) (eg x : ByteArray) : Prop :=
+def Attester.Hashed {p : Params} (D : Attester p) (c : NetworkVerifier.Check.Commitment) (a : Evidence) (eg x : ByteArray) : Prop :=
   CheckString p c a eg x ∨
     (∃ e ∈ D.log, HeadString e.head x ∨ SaltedString e.salt e.head x ∨
       ∃ dg, e.head.digest = .ok dg ∧

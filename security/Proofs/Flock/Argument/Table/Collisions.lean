@@ -5,7 +5,8 @@ import Proofs.Flock.Argument.Table.Game
 # The prover's error terms as collision finders
 
 Each prover term of the table game's two errors is at most the probability that a named finder, built from the prover,
-outputs a collision of the Merkle hash `H`, under any leaf scheme: `soundError_le_found`, `knowledgeError_le_found`.
+outputs a collision of the Merkle hash `H`, under any leaf scheme: `adv₀_le_found`, `rewinding_le_found` and
+`selfClash_le_found` for each term, `soundError_le_found` for the soundness error.
 -/
 
 namespace FlockArgument
@@ -83,22 +84,6 @@ theorem soundError_le_found (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (
       (selfClash_le_found A H E Lf I.S _ I.hm I.ptLocal I.mPts σ))
     (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left (adv₀_le_found A H E Lf I.S _ I.hm I.ptLocal I.mPts σ)
       (by positivity)))
-
-/-- The knowledge error with every prover term replaced by its finder's collision probability. -/
-theorem knowledgeError_le_found (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H)
-    (I : PlainTable A) (σ : Strategy (I.game H E Lf)) (reruns : ℕ) :
-    I.knowledgeError H E Lf σ reruns ≤
-      tableError I.sch (I.S.shape I.mPts) +
-          ∑ r ∈ Finset.range 2, ∑ ℓ ∈ Finset.Icc 1 (I.l₀ :: I.l₁ :: I.rest).length,
-            Real.sqrt (2 ^ (lvOf I.sch ℓ).logLen * (lvOf I.sch ℓ).queries *
-              found H (advRFinderL A H E Lf I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hk0 I.hm I.ptLocal I.mPts r ℓ σ)) +
-          found H (selfFinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ) +
-        (reruns * found H (adv₀FinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ) +
-          2 ^ I.l₀.logLen / (Real.exp 1 * reruns)) :=
-  add_le_add (add_le_add (add_le_add le_rfl (rewinding_le_found H E Lf I σ))
-      (selfClash_le_found A H E Lf I.S _ I.hm I.ptLocal I.mPts σ))
-    (add_le_add (mul_le_mul_of_nonneg_left (adv₀_le_found A H E Lf I.S _ I.hm I.ptLocal I.mPts σ)
-      (Nat.cast_nonneg _)) le_rfl)
 
 end Found
 

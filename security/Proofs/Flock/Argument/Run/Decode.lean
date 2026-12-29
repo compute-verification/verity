@@ -28,18 +28,7 @@ variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {m 
   {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
 
 /-- The setting's table as a table of the deployed session. -/
-def Scope.tab (sc : Scope s t sch m k0 l₀ l₁ rest ext) : TabSpec s.spec.mPts where
-  S := sc.statement
-  m := m
-  k0 := k0
-  l₀ := l₀
-  l₁ := l₁
-  rest := rest
-  ext := ext
-  hsch := sc.fast100
-  hm := sc.m_ge
-  ptLocal := PT_LOCAL
-  hlay := sc.layout
+def Scope.tab (sc : Scope s t sch m k0 l₀ l₁ rest ext) : TabSpec s.spec.mPts := { sc.table with }
 
 /-- The messages a round's retained bytes hold, by the wire layout of one repetition of the setting's table. -/
 noncomputable def Scope.roundMsgs (sc : Scope s t sch m k0 l₀ l₁ rest ext) : ℕ → ByteArray → List Game.Msg :=
