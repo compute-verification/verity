@@ -97,6 +97,47 @@ theorem grows (ask : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
       | inl c => exact ⟨a,H g.sent c :: h,s,d,by simp [step,hk],by simp; omega,by omega⟩
       | inr w => exact ⟨a,h,w :: s,d,by simp [step,hk],by omega,by omega⟩
 
+/-- A step only adds to the words out. -/
+theorem step_sent (ask : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
+    (H : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D)
+    (Dec : List Nat → Call → Option ((Nat × Fin q) × Nat)) (g : Had r R Z q D) : g.sent <+: (step ask tells H Dec g).sent := by
+  obtain ⟨_,_,s,_,eq,_⟩ := grows ask tells H Dec 1 g
+  exact ⟨s,(congrArg Had.sent eq).symm⟩
+
+/-- Two devices that choose the same step and get the same answer to it take it alike. -/
+theorem step_congr {ask ask' : Had r R Z q D → Step Call Z q} {tells tells' : Call → Fin r}
+    {H H' : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D} {Dec Dec' : List Nat → Call → Option ((Nat × Fin q) × Nat)}
+    {g : Had r R Z q D} (a : ask g = ask' g)
+    (call : ∀ x, ask g = .inl x → Dec g.sent x = Dec' g.sent x ∧ (Dec g.sent x = none → tells x = tells' x))
+    (hash : ∀ c, ask g = .inr (.inl c) → H g.sent c = H' g.sent c) : step ask tells H Dec g = step ask' tells' H' Dec' g := by
+  unfold step
+  rw [← a]
+  split
+  · next x hk =>
+    obtain ⟨d,t⟩ := call x hk
+    rw [← d]
+    split
+    · rfl
+    · next none => rw [t none]
+  · next c hk => rw [hash c hk]
+  · rfl
+
+/-- H answers two executions alike when at the read resolved the word is the slot's in both or neither, and
+    its digest is one. -/
+theorem hashAt_congr {pos : Fin R → Nat} {slot : Fin R → Nat → Fin n} {x y : Oracles n q R D} {z : Fin R → Fin Z}
+    {H0 : Fin Z × Fin q → Fin D} {sent : List Nat} {c : Fin Z × Fin q}
+    (same : ∀ i, resolve pos z sent c.1 = some i → (c.2 = x.1 (slot i (sent.getD (pos i) 0)) ↔ c.2 = y.1 (slot i (sent.getD (pos i) 0))) ∧
+      (c.2 = x.1 (slot i (sent.getD (pos i) 0)) → x.2 i = y.2 i)) :
+    hashAt pos slot x z H0 sent c = hashAt pos slot y z H0 sent c := by
+  unfold hashAt
+  cases hr : resolve pos z sent c.1 with
+  | none => rfl
+  | some i =>
+    obtain ⟨hit,digest⟩ := same i hr
+    by_cases h : c.2 = x.1 (slot i (sent.getD (pos i) 0))
+    · simp only [eq_true h,eq_true (hit.mp h),digest h]
+    · simp only [eq_false h,eq_false (mt hit.mpr h),↓reduceIte]
+
 /-- The device's steps, in order. -/
 def calls (ask : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
     (H : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D)
@@ -172,31 +213,13 @@ theorem unasked (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (ask : Ha
   | succ t ih =>
     intro g miss
     rw [play] at miss
-    have same : step ask tells (hashAt pos slot (M,v) z H0) Dec g = step ask tells (hashAt pos slot (M,u) z H0) Dec g := by
-      cases hk : ask g with
-      | inl x => simp [step,hk]
-      | inr y =>
-        cases y with
-        | inr w => simp [step,hk]
-        | inl c =>
-          have : hashAt pos slot (M,v) z H0 g.sent c = hashAt pos slot (M,u) z H0 g.sent c := by
-            obtain ⟨c1,c2⟩ := c
-            unfold hashAt
-            cases hr : resolve pos z g.sent c1 with
-            | none => rfl
-            | some i' =>
-              obtain ⟨named,rfl⟩ := resolve_some hr
-              simp only [List.getD_eq_getElem?_getD]
-              by_cases hit : c2 = M (slot i' (g.sent[pos i']?.getD 0))
-              · by_cases ci : i' = i
-                · exfalso
-                  obtain ⟨a,h,s,d,eq,_⟩ := grows ask tells (hashAt pos slot (M,u) z H0) Dec t (step ask tells (hashAt pos slot (M,u) z H0) Dec g)
-                  rw [eq] at miss
-                  subst ci hit
-                  simp [hashedAt,target,Had.slot,Had.words,step,hk,hashAt,hr,List.getElem?_append_left named] at miss
-                · simp [hit,off i' ci]
-              · simp [hit]
-          simp [step,hk,this]
+    have same : step ask tells (hashAt pos slot (M,v) z H0) Dec g = step ask tells (hashAt pos slot (M,u) z H0) Dec g :=
+      step_congr rfl (fun _ _ => ⟨rfl,fun _ => rfl⟩) fun ⟨c1,c2⟩ hk => hashAt_congr fun j hr => ⟨Iff.rfl,fun hit =>
+        (off j fun ji => by
+          obtain ⟨a,h,s,d,run,_⟩ := grows ask tells (hashAt pos slot (M,u) z H0) Dec t (step ask tells (hashAt pos slot (M,u) z H0) Dec g)
+          rw [run] at miss
+          subst ji hit
+          simp [hashedAt,target,Had.slot,Had.words,step,hk,hashAt,hr,List.getElem?_append_left (resolve_some hr).1,(resolve_some hr).2] at miss).symm⟩
     rw [play,same,play]
     exact ih _ miss
 

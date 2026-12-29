@@ -239,6 +239,50 @@ theorem period_accepts_iff : (∃ pub prof, periodCheck p c e = .accept pub prof
     · rename_i hG; exact absurd (hF.symm.trans hG) (by simp)
     · exact ⟨_, _, rfl⟩
 
+/-- **The verdict does not read the jitter bound**, from which `K` takes its jitter term: whatever bound the caller names,
+the same runs are accepted. -/
+theorem jitter_unread (J : ℕ) (h : ∃ pub prof, periodCheck p c e = .accept pub prof) :
+    ∃ pub prof, periodCheck { p with jitter := J } c e = .accept pub prof := by
+  rw [period_accepts_iff] at h ⊢
+  exact h
+
+/-- An answer with a reason, which one-stage's verifier gives with no accept. -/
+def marked (x : Core.Answer) : Core.Answer := if x.verdict = .accept then { x with reason := some (x.reason.getD "") } else x
+
+theorem answered_marked (what : String) (reg : Lean.Json) (x : Core.Answer) :
+    answered what reg (marked x) = answered what reg x := by
+  unfold marked
+  split
+  · simp only [answered, Option.getD_some]
+  · rfl
+
+/-- The evidence with every accepting answer marked. -/
+def markedEvidence (e : Evidence) : Evidence :=
+  { e with audits := e.audits.map marked, windows := e.windows.map fun x => { x with answer := marked x.answer } }
+
+theorem findings_marked : findings p c (markedEvidence e) = findings p c e := by
+  have h1 : ∀ s sd, rowsExecutionPhases p c (markedEvidence e) s sd = rowsExecutionPhases p c e s sd := by
+    intro s sd
+    simp only [rowsExecutionPhases, markedEvidence, Array.zip_map_right, Array.zipIdx_map, Array.map_map]
+    congr 1
+    funext ⟨⟨reg, x⟩, i⟩
+    simp [rowsExecutionPhaseCheck, answered_marked]
+  have h2 : auditChecks p c (markedEvidence e) = auditChecks p c e := by
+    simp only [auditChecks, markedEvidence, Array.zip_map_right, Array.zipIdx_map, Array.map_map]
+    congr 1
+    funext ⟨⟨⟨a, reg⟩, x⟩, i⟩
+    simp [auditCheck, answered_marked]
+  have h3 : tiedInputChecks p (markedEvidence e) = tiedInputChecks p e := by
+    unfold tiedInputChecks
+    split
+    simp only [markedEvidence, Array.zipIdx_map, Array.map_map]
+    congr 1
+    funext ⟨x, i⟩
+    simp only [Function.comp_def, Prod.map, id, tiedInputCheck, tiedInputWired, tiedUnheld, marked]
+    split <;> rfl
+  simp only [findings, h1, h2, h3]
+  rfl
+
 theorem answered_accept {what : String} {reg : Lean.Json} {x : Core.Answer} {y : Core.Integrity × Lean.Json}
     (h : answered what reg x = .ok y) : x.verdict = .accept := by
   unfold answered at h
@@ -250,6 +294,46 @@ theorem answered_accept {what : String} {reg : Lean.Json} {x : Core.Answer} {y :
   · assumption
   · cases h
   · cases h
+
+/-- **The check does not verify the answers it reads**: the deployed `AnswersVerified` holds only if no accepted period has one. -/
+theorem answersVerified_vacuous (verified : AnswersVerified) {pub : Public} {prof : Profile}
+    (h : periodCheck p c e = .accept pub prof) : answersRead e = #[] := by
+  obtain ⟨pub', prof', h'⟩ : ∃ pub prof, periodCheck p c (markedEvidence e) = .accept pub prof := by
+    have := period_accepts_iff.mp ⟨pub, prof, h⟩
+    rw [period_accepts_iff, findings_marked]
+    simpa [markedEvidence] using this
+  have never : ∀ x ∈ answersRead e, x.verdict ≠ .accept := by
+    intro x hx hv
+    have hm : marked x ∈ answersRead (markedEvidence e) := by
+      have : answersRead (markedEvidence e) = (answersRead e).map marked := by
+        simp [answersRead, markedEvidence, Function.comp_def]
+      rw [this]; exact Array.mem_map_of_mem hx
+    obtain ⟨a, b, d, hans⟩ := verified _ _ _ _ _ h' _ hm
+    have hr : (marked x).reason.isSome = true ∧ (marked x).verdict = .accept := by simp [marked, hv]
+    rw [← hans] at hr
+    unfold Core.Protocol.answer at hr
+    repeat' split at hr
+    all_goals simp at hr
+  obtain ⟨⟨-, h2, h3, h4⟩, -⟩ := period_accepts_iff.mp ⟨pub, prof, h⟩
+  obtain ⟨s, sd, scan, hform⟩ : ∃ s sd scan, p.form = .rows s sd scan := by
+    cases hf : p.form with | rows s sd scan => exact ⟨s, sd, scan, rfl⟩
+  have hw : e.windows = #[] := by
+    by_contra hn
+    have h0 : 0 < e.windows.size := Array.size_pos_iff.mpr hn
+    have hx := Array.getElem?_eq_getElem h0
+    obtain ⟨-, -, -, -, _, _, _, ha, -⟩ := (period_facts h).2 s sd scan hform 0 _ _
+      (Array.getElem?_eq_getElem (h3 ▸ h0)) hx
+    exact never _ (Array.mem_append_right _ (Array.mem_map_of_mem (Array.getElem_mem h0))) (answered_accept ha)
+  have ha : e.audits = #[] := by
+    by_contra hn
+    have h0 : 0 < e.audits.size := Array.size_pos_iff.mpr hn
+    obtain ⟨-, -, -, -, has, -⟩ := check_rows hform h
+    obtain ⟨f, hf⟩ := findingOf_none (has _ (Array.mem_of_getElem? (auditChecks_getElem?
+      (Array.getElem?_eq_getElem (show 0 < p.audits.size by omega)) (Array.getElem?_eq_getElem (show 0 < c.audits.size by omega))
+      (Array.getElem?_eq_getElem h0))))
+    obtain ⟨_, _, hans, -⟩ := auditCheck_facts hf
+    exact never _ (Array.mem_append_left _ (Array.getElem_mem h0)) (answered_accept hans)
+  simp [answersRead, hw, ha]
 
 end Period
 

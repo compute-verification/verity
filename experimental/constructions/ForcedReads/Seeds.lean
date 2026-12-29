@@ -4,8 +4,7 @@ import constructions.ForcedReads.Device
     named. The device may call H at any seed. A call at a seed no named read has is answered by H0;
     if a read not yet named turns out to have that seed (`early`), the execution's H is not one
     function. Such executions, and those in which two reads share a seed (`clash`), are few (COUNTs
-    over the seeds), and on every other execution each answer the device got is the value of the one
-    function the verifier checks with (`answers_are_hashOf`, ONE execution). -/
+    over the seeds). -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
@@ -53,11 +52,6 @@ theorem resolve_congr (pos : Fin R → Nat) (u w : Fin R → Fin Z) (i : Fin R) 
   · subst ji; simp [not]
   · rw [off j ji]
 
-private theorem step_congr (ask ask' : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
-    (H H' : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D) (Dec : List Nat → Call → Option ((Nat × Fin q) × Nat)) (g : Had r R Z q D)
-    (a : ask g = ask' g) (h : H g.sent = H' g.sent) : step ask tells H Dec g = step ask' tells H' Dec g := by
-  unfold step; rw [a,h]
-
 /-- Until read i is named the device takes the same steps whatever read i's seed is; afterwards no
     call at that seed is at a seed of no named read. So a call counted as early for read i under the
     seeds w is one the device makes under the seeds u, which differ from w at i alone. -/
@@ -75,11 +69,8 @@ private theorem early_same (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n
     intro gu gw rel m
     rw [play] at m ⊢
     by_cases named : pos i < gw.sent.length
-    · have keeps : pos i < (step (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec gw).sent.length := by
-        obtain ⟨_,_,s,_,eq,_⟩ := grows (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec 1 gw
-        rw [show step (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec gw =
-          play (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec 1 gw from rfl,eq]
-        simp; omega
+    · have keeps := Nat.lt_of_lt_of_le named (step_sent (fun g => ask g (seen pos w g.sent.length)) tells
+        (hashAt pos slot x w H0) Dec gw).length_le
       rcases ih _ _ (.inr keeps) m with m | m
       · refine .inl ?_
         unfold step at m
@@ -102,10 +93,9 @@ private theorem early_same (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n
     · have same : gu = gw := rel.resolve_right named
       subst same
       have step_ : step (fun g => ask g (seen pos u g.sent.length)) tells (hashAt pos slot x u H0) Dec gu =
-          step (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec gu := by
-        refine step_congr _ _ tells _ _ Dec gu (by simp only [seen_congr pos u w i off named]) ?_
-        funext c'
-        simp only [hashAt,resolve_congr pos u w i off named]
+          step (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec gu :=
+        step_congr (by simp only [seen_congr pos u w i off named]) (fun _ _ => ⟨rfl,fun _ => rfl⟩) fun c' _ => by
+          simp only [hashAt,resolve_congr pos u w i off named]
       rw [step_]
       rcases ih _ _ (.inl rfl) m with m | m
       · obtain ⟨_,h,_,_,eq,_⟩ := grows (fun g => ask g (seen pos u g.sent.length)) tells (hashAt pos slot x u H0) Dec t
@@ -195,19 +185,6 @@ theorem hashAt_eq_hashOf (distinct : Function.Injective z) (x : Oracles (N*n) Q 
   | some i =>
     obtain ⟨named,eq⟩ := resolve_some hr
     simp only [find_seed distinct eq,Had.slot,same,sent,List.getD_eq_getElem?_getD,List.getElem?_append_left named]
-
-/-- **H answered as one function.** On an execution whose seeds are distinct and on which the device
-    made no early call, every answer it got from H is the value of `hashOf`, the function the verifier
-    checks with. ONE execution; no assumption. -/
-theorem answers_are_hashOf (distinct : Function.Injective z) (x : Oracles (N*n) Q R D)
-    (none : early z (dev.ends z H0 events slots x) = false) :
-    ∀ e ∈ (dev.ends z H0 events slots x).hashed, e.2 = hashOf dev z H0 events slots x e.1.2 := by
-  intro e m
-  rcases hashed_from _ _ _ _ dev.steps {} e m with m | ⟨pre,c,rest,sent,rfl⟩
-  · simp at m
-  have fst : (hashAt (posOf events) (slotOf events slots) x z H0 pre c).1.2 = c := by unfold hashAt; split <;> rfl
-  rw [fst]
-  exact hashAt_eq_hashOf dev z H0 events slots distinct x rfl none sent m
 
 end
 
