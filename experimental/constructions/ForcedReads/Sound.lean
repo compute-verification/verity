@@ -123,24 +123,6 @@ theorem passes_fix_digests (S : Scheme) (passes : List (List Event)) (σ : Strat
   rw [passTranscript,passLogAt,List.take_length,said]
   exact mapM_map_some ms
 
-/-- One pass starts with an empty view. -/
-def transcript (S : Scheme) (events : List Event) := passTranscript S [events]
-
-theorem accepts_holds (S : Scheme) (events : List Event) (ms : List (List Nat))
-    (ok : accepts S events ms = true) : ∃ v coin ws, view events ms {} = some (v,[[coin],ws]) ∧
-      ∀ t ∈ S.sample coin v.reads.length, ∃ r B salt, v.reads[t]? = some r ∧ r.Holds S B salt := by
-  simpa [PassesHold] using acceptsPasses_holds S [events] ms {} ok
-
-/-- **What an accepted run fixes.** In an accepted run of any prover, the messages parse into a
-    view, and every read the sample coin picks carries the digest H(challenge, Encode(key, B)) of data B
-    that the block's commitment opens to. ONE execution; no assumption. -/
-theorem run_fixes_digests (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat)
-    (ok : verdict S events σ ω = some [true]) : ∃ ms v coin ws,
-      (transcript S events σ ω).mapM id = some ms ∧ view events (decs (widthAt (widths S.widths events)) ms) {} = some (v,[[coin],ws]) ∧
-      ∀ i ∈ S.sample coin v.reads.length, ∃ r B salt, v.reads[i]? = some r ∧
-        r.Holds S B salt := by
-  simpa [PassesHold,passWidths,transcript] using passes_fix_digests S [events] σ ω ok
-
 /-- **Two openings of a read hold the same data, or the finder `findOpeningBreak` returns the two, a collision of
     the commitment.** ONE execution; break returned. -/
 theorem same_data_or_collision (S : Scheme) (r : Read) (B salt B' salt' : Nat) (a : r.Holds S B salt)

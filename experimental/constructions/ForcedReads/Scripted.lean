@@ -69,7 +69,7 @@ theorem fits_cut (C : Nat) (ws : List Nat) : InWidth (width (2^C)) (ws.map (· %
     a digest below D and a sample coin below `coins` (a coin of w bits: 2^w), with commitments of C
     bits and words opened of O bits. -/
 def Widths.least (N keys Z D C O coins : Nat) : Widths :=
-  { index := width N, commitment := width (2^C), key := width keys, challenge := width Z, digest := width D, coin := width coins,
+  { index := width N, commitment := width (2^C), key := width keys, seed := width Z, digest := width D, coin := width coins,
     opening := width (2^O) }
 
 /-! A prover that answers from the messages so far, and its run. -/
@@ -81,29 +81,12 @@ def scripted (wd : List Nat) (answer : List (List Nat) → List Nat) : Strategy 
 /-- The messages L follow the messages `pre` in the run, for turns given as (the prover's?, its width):
     each prover's message is `answer` of those before it, each coin is the verifier's next, and the wire
     carries each at its width. -/
-def Follows (answer : List (List Nat) → List Nat) (ω : Nat → Nat) :
+def Follows (answer : List (List Nat) → Option (List Nat)) (ω : Nat → Nat) :
     List (List Nat) → Nat → List (Bool × Nat) → List (List Nat) → Prop
   | _, _, [], [] => True
-  | pre, k, (true,w) :: bs, m :: L => answer pre = m ∧ InWidth w m ∧ Follows answer ω (pre ++ [m]) k bs L
+  | pre, k, (true,w) :: bs, m :: L => answer pre = some m ∧ InWidth w m ∧ Follows answer ω (pre ++ [m]) k bs L
   | pre, k, (false,w) :: bs, m :: L => m = [ω k] ∧ InWidth w m ∧ Follows answer ω (pre ++ [m]) (k+1) bs L
   | _, _, _, _ => False
-
-/-- As `Follows`, for a prover whose answer may be none: each of its messages is some answer. -/
-def FollowsBy (answer : List (List Nat) → Option (List Nat)) (ω : Nat → Nat) :
-    List (List Nat) → Nat → List (Bool × Nat) → List (List Nat) → Prop
-  | _, _, [], [] => True
-  | pre, k, (true,w) :: bs, m :: L => answer pre = some m ∧ InWidth w m ∧ FollowsBy answer ω (pre ++ [m]) k bs L
-  | pre, k, (false,w) :: bs, m :: L => m = [ω k] ∧ InWidth w m ∧ FollowsBy answer ω (pre ++ [m]) (k+1) bs L
-  | _, _, _, _ => False
-
-theorem Follows.by {answer : List (List Nat) → List Nat} {ω : Nat → Nat} : ∀ {pre : List (List Nat)} {k : Nat}
-    {bs : List (Bool × Nat)} {L : List (List Nat)}, Follows answer ω pre k bs L → FollowsBy (some ∘ answer) ω pre k bs L
-  | _, _, [], [], _ => trivial
-  | _, _, [], _ :: _, f => f.elim
-  | _, _, (true,_) :: _, [], f => f.elim
-  | _, _, (false,_) :: _, [], f => f.elim
-  | _, _, (true,_) :: _, _ :: _, f => ⟨by simp [f.1],f.2.1,Follows.by f.2.2⟩
-  | _, _, (false,_) :: _, _ :: _, f => ⟨f.1,f.2.1,Follows.by f.2.2⟩
 
 /-- The turns of a run with their widths. -/
 def wturns (W : Widths) (events : List Event) : List (Bool × Nat) :=
@@ -123,82 +106,33 @@ theorem wturns_snd (W : Widths) (events : List Event) : (wturns W events).map Pr
   | nil => rfl
   | cons e es ih => rw [List.flatMap_cons,List.flatMap_cons,ih]; cases e <;> rfl
 
-theorem FollowsBy.fits {wd : List Nat} {answer : List (List Nat) → Option (List Nat)} {ω : Nat → Nat} : ∀ {bs : List (Bool × Nat)}
-    {pre L : List (List Nat)} {k : Nat}, FollowsBy answer ω pre k bs L → wd.drop pre.length = bs.map Prod.snd →
-    Fits wd pre → Fits wd (pre ++ L)
-  | [], _, [], _, _, _, fits => by simpa using fits
-  | [], _, _ :: _, _, a, _, _ => a.elim
-  | (true,_) :: _, _, [], _, a, _, _ => a.elim
-  | (false,_) :: _, _, [], _, a, _, _ => a.elim
-  | (true,w) :: _, pre, m :: L, _, a, at_, fits => by
-    obtain ⟨hw,rest⟩ := drop_cons 0 at_
-    have := FollowsBy.fits a.2.2 (by simpa using rest) (fits.concat (hw ▸ a.2.1))
-    rwa [List.append_assoc] at this
-  | (false,w) :: _, pre, m :: L, _, a, at_, fits => by
-    obtain ⟨hw,rest⟩ := drop_cons 0 at_
-    have := FollowsBy.fits a.2.2 (by simpa using rest) (fits.concat (hw ▸ a.2.1))
-    rwa [List.append_assoc] at this
-
-theorem Follows.fits {wd : List Nat} {answer : List (List Nat) → List Nat} {ω : Nat → Nat} {bs : List (Bool × Nat)}
-    {pre L : List (List Nat)} {k : Nat} (f : Follows answer ω pre k bs L) (at_ : wd.drop pre.length = bs.map Prod.snd)
-    (fits : Fits wd pre) : Fits wd (pre ++ L) :=
-  FollowsBy.fits f.by at_ fits
-
 /-- **The run of a prover that answers from the messages so far.** If L follows, the log's messages
-    are L, as sent. ONE execution. -/
-theorem follows_said_by (wd : List Nat) (A : ∀ n, Action Ask n) (party : ∀ n, (A n).party = "prover")
+    are L, as sent, and the wire carries each. ONE execution. -/
+theorem follows_said (wd : List Nat) (A : ∀ n, Action Ask n) (party : ∀ n, (A n).party = "prover")
     (answer : List (List Nat) → Option (List Nat)) (ω : Nat → Nat) :
     ∀ (bs : List (Bool × Nat)) (L pre : List (List Nat)) (h : Log), h.length = pre.length →
       wd.drop pre.length = bs.map Prod.snd → said h = (encs wd pre).map some → Fits wd pre →
-      FollowsBy answer ω pre (nextTurn h "verifier") bs L →
+      Follows answer ω pre (nextTurn h "verifier") bs L →
       said ((movesOf wd A (bs.map Prod.fst)).foldl (turn (answering (widthAt wd) answer) "prover" (coins ω) []) h) =
-        (encs wd (pre ++ L)).map some
-  | [], [], pre, h, _, _, inv, _, _ => by simpa [movesOf] using inv
+        (encs wd (pre ++ L)).map some ∧ Fits wd (pre ++ L)
+  | [], [], pre, h, _, _, inv, fits, _ => by simpa [movesOf] using ⟨inv,fits⟩
   | [], _ :: _, _, _, _, _, _, _, f => f.elim
   | (true,_) :: _, [], _, _, _, _, _, _, f => f.elim
   | (false,_) :: _, [], _, _, _, _, _, _, f => f.elim
-  | (true,w) :: bs, m :: L, pre, h, len, at_, inv, fits, f => by
+  | (who,w) :: bs, m :: L, pre, h, len, at_, inv, fits, f => by
     obtain ⟨hw,rest⟩ := drop_cons 0 at_
     have args : (some [] :: said h).mapM id = some ([] :: encs wd pre) := by
       rw [inv]; exact mapM_map_some ([] :: encs wd pre)
-    have rep : reply (answering (widthAt wd) answer) "prover" (coins ω) [] h A = some (enc (wd.getD pre.length 0) m) := by
-      simp only [reply,StateT.run,record_fst,args,party,Option.bind_some,beq_self_eq_true,↓reduceIte]
-      rw [answering_last List.getLast?_concat,inWords,List.tail_cons,decs_encs fits,f.1,length_encs]; rfl
-    have next := follows_said_by wd A party answer ω bs L (pre ++ [m]) (turn (answering (widthAt wd) answer) "prover" (coins ω) [] h A)
-      (by simp [turn_eq,len]) (by simpa using rest) (by rw [said_turn,rep,inv,encs_concat]; simp)
-      (fits.concat (hw ▸ f.2.1))
-      (by
-        have : nextTurn (turn (answering (widthAt wd) answer) "prover" (coins ω) [] h A) "verifier" = nextTurn h "verifier" := by
-          simp [turn_eq,nextTurn,List.countP_append,args,party]
-        rw [this]; exact f.2.2)
-    simpa [movesOf] using next
-  | (false,w) :: bs, m :: L, pre, h, len, at_, inv, fits, f => by
-    obtain ⟨hw,rest⟩ := drop_cons 0 at_
-    have args : (some [] :: said h).mapM id = some ([] :: encs wd pre) := by
-      rw [inv]; exact mapM_map_some ([] :: encs wd pre)
-    have rep : reply (answering (widthAt wd) answer) "prover" (coins ω) [] h (coinTurn wd "verifier") =
-        some (enc (wd.getD pre.length 0) m) := by
-      simp [reply,StateT.run,record_fst,args,coinTurn,Action.respond,PrivateInput.respond,coins,f.1,enc,word,
-        Functor.map,len]
-    have next := follows_said_by wd A party answer ω bs L (pre ++ [m])
-      (turn (answering (widthAt wd) answer) "prover" (coins ω) [] h (coinTurn wd "verifier"))
-      (by simp [turn_eq,len]) (by simpa using rest) (by rw [said_turn,rep,inv,encs_concat]; simp)
-      (fits.concat (hw ▸ f.2.1))
-      (by
-        have : nextTurn (turn (answering (widthAt wd) answer) "prover" (coins ω) [] h (coinTurn wd "verifier")) "verifier" =
-            nextTurn h "verifier" + 1 := by
-          simp [turn_eq,nextTurn,List.countP_append,args,coinTurn]
-        rw [this]; exact f.2.2)
-    simpa [movesOf] using next
-
-/-- **The run of a scripted prover.** If L follows, the log's messages are L, as sent. ONE execution. -/
-theorem follows_said (wd : List Nat) (A : ∀ n, Action Ask n) (party : ∀ n, (A n).party = "prover")
-    (answer : List (List Nat) → List Nat) (ω : Nat → Nat)
-    (bs : List (Bool × Nat)) (L pre : List (List Nat)) (h : Log) (len : h.length = pre.length)
-    (at_ : wd.drop pre.length = bs.map Prod.snd) (inv : said h = (encs wd pre).map some) (fits : Fits wd pre)
-    (f : Follows answer ω pre (nextTurn h "verifier") bs L) :
-    said ((movesOf wd A (bs.map Prod.fst)).foldl (turn (scripted wd answer) "prover" (coins ω) []) h) =
-      (encs wd (pre ++ L)).map some :=
-  follows_said_by wd A party (some ∘ answer) ω bs L pre h len at_ inv fits f.by
+    let a := if who then A else coinTurn wd "verifier"
+    obtain ⟨rep,fit,f⟩ : reply (answering (widthAt wd) answer) "prover" (coins ω) [] h a = some (enc (wd.getD pre.length 0) m) ∧
+        InWidth w m ∧ Follows answer ω (pre ++ [m]) (nextTurn (turn (answering (widthAt wd) answer) "prover" (coins ω) [] h a) "verifier") bs L := by
+      cases who
+      · refine ⟨?_,f.2.1,by simpa [a,turn_eq,nextTurn,List.countP_append,args,coinTurn] using f.2.2⟩
+        simp [a,reply,StateT.run,record_fst,args,coinTurn,Action.respond,PrivateInput.respond,coins,f.1,enc,word,Functor.map,len]
+      · refine ⟨?_,f.2.1,by simpa [a,turn_eq,nextTurn,List.countP_append,args,party] using f.2.2⟩
+        simp only [a,reply,StateT.run,record_fst,args,party,Option.bind_some,beq_self_eq_true,↓reduceIte]
+        rw [answering_last List.getLast?_concat,inWords,List.tail_cons,decs_encs fits,f.1,length_encs]; rfl
+    simpa [movesOf,a] using follows_said wd A party answer ω bs L (pre ++ [m]) _ (by simp [turn_eq,len]) (by simpa using rest)
+      (by rw [said_turn,rep,inv,encs_concat]; simp) (fits.concat (hw ▸ fit)) f
 
 end Constructions.ForcedReads

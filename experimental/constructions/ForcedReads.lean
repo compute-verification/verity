@@ -18,8 +18,8 @@ a block before its own challenge s. `Codec.read` returns (Decode(σ, E), H(s, E)
 Only the digest travels on that turn. `Codec.read_encode` and `Codec.rekey_encode` give the
 two local laws. `Read.checks_iff` characterizes the verifier's check on an opening.
 
-`passGraph` is Core's message graph for a declared sequence of passes. `graph` is its
-one-pass case. `honestPassesReply` replays delivered messages. It retains the encoding
+`passGraph` is Core's message graph for a declared sequence of passes. Pass `[events]`
+for one pass. `honestReply` replays delivered messages. It retains the encoding
 for each read's opening even when the block is rekeyed before the sample. The reference
 prover models values, with no bound on the cost of replay.
 

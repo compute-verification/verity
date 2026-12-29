@@ -10,13 +10,7 @@ A run's openings pin values: an A row of a call, a B row of a fixed operand, a t
 Every shown tile then opens them (`extract_on`), or two shown openings collide (`BreakOn`): rows shared across tiles and
 passes bind under one root (`openingBinds`), and a tile's words are the check's own.
 
-* `opened_good`: `accept_good` with no `Committed`, on the prover's own openings. Each requested tile with a ticket is
-  good at the values its openings show, or over its inert-work bound, or two of the prover's openings collide.
-* `committed_or_unbound`: `Committed` for one opening of every tile that has an accepted one, or two of those openings
-  collide. Those openings are chosen, not sent, and SHA-512 has collisions, so the second case is no event of the run:
-  this says what `Committed` adds, one agreeing opening for every tile.
-
-Both take `OneOperand`: `plan` alone doesn't hold a fixed operand to one root across passes or one `n` across them, and
+`extract_on` takes `OneOperand`: `plan` alone doesn't hold a fixed operand to one root across passes or one `n` across them, and
 without that no `U.fixed` holds every tile's B rows. A window record at version 2 does (`Tied.lean`).
 -/
 
@@ -215,10 +209,6 @@ with one SHA-512 digest. -/
 def BreakOn (passes : List Pass) (T : ℕ × ℕ → Prop) (op : ℕ → ℕ → Except String TileOpening) : Prop :=
   ∃ pi tid pi' tid' p p' o o', T (pi, tid) ∧ T (pi', tid') ∧ passes[pi]? = some p ∧ passes[pi']? = some p' ∧
     op pi tid = .ok o ∧ op pi' tid' = .ok o' ∧ Collides (· ∈ tileHashed p tid o) (· ∈ tileHashed p' tid' o')
-
-/-- **Two of the prover's openings collide**: an explicit SHA-512 collision on messages of the run's own openings. -/
-abbrev SelfBreak (pl : Plan) (opener : ℕ → ℕ → Except String TileOpening) : Prop :=
-  BreakOn pl.passes (· ∈ pl.todo) opener
 
 theorem rowsOf_lt {passes : List Pass} {T : ℕ × ℕ → Prop} {op : ℕ → ℕ → Except String TileOpening}
     {side : Side} {key : Matmul → ℕ} (u i l : ℕ) :
@@ -444,63 +434,5 @@ theorem root_of {passes : List Pass} (hone : OneOperand passes) : ∀ p ∈ pass
   · rename_i h
     have := List.find?_eq_none.1 h (p, r) (List.mem_flatMap.2 ⟨p, hp, List.mem_map_of_mem hr⟩)
     simp at this
-
-/-! ## The headlines -/
-
-/-- **`accept_good` with no `Committed`**: at the values the prover's own openings show, each requested tile with a ticket is good, or
-over its bound, or two of those openings collide. Only requested tiles are pinned: every other position is zero. -/
-theorem opened_good (H : Q → R) (s : S) {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan}
-    (h : (check i opener).accept = true) (hpl : plan i = .ok pl) (ht : i.testInstance = false)
-    (hone : OneOperand pl.passes) {c : _root_.Pouw.PearlPlus.Sample.Cell} (hc : c ∈ cells pl.passes) (hdo : c.weight.1 ∈ pl.todo)
-    (hw : tileCells c ≠ 0) :
-    GoodCell (fun _ : S => runSalt pl.passes) (runRoot pl.passes) H s pl.passes
-        (workloadOf pl.passes (· ∈ pl.todo) opener) (traceOf pl.passes (· ∈ pl.todo) opener) c ∨
-      (∃ o why, opener c.i c.weight.1.2 = .ok o ∧
-        checkTile c.p (noiseOf c.p c.weight.1.2) c.weight.1.2 o = .overInertBound why) ∨
-      SelfBreak pl opener := by
-  rcases extract_on hpl ht hone (· ∈ pl.todo) opener with hx | hb
-  swap
-  · exact .inr (.inr hb)
-  have hL := layout_of hpl ht (· ∈ pl.todo) opener
-  refine cell_good _ _ H s h hpl hL (salt_of hpl) (root_of hone) hc hdo hw fun o cm ho hacc hcm => ?_
-  have hpi := (mem_cells.1 hc).1
-  have hof := cell_tileOf hL hc
-  obtain ⟨pos, rows, cols, ht', -⟩ := id hof
-  obtain ⟨cm', hcm', hoc, hh⟩ := hx _ _ _ _ pos rows cols _ ⟨hdo, hpi, ho, hacc, ht'⟩ hof
-  rw [hcm, Option.some.injEq] at hcm'
-  subst hcm'
-  refine ⟨o, hacc, hoc, fun hcol => ⟨_, _, _, _, c.p, c.p, o, o, hdo, hdo, hpi, hpi, ho, ho,
-    hcol.mono (fun _ => id) fun x hx => ?_⟩⟩
-  rcases List.mem_append.1 hx with hx | hx
-  · exact hx
-  · exact leafHashed_sub ht' ((show commitHashed c.p c.weight.1.2 cm = leafHashed c.p c.weight.1.2 o from hh) ▸ hx)
-
-open Classical in
-/-- An accepted opening of tile `tid` of pass `pi`, where one exists. -/
-noncomputable def opChoice (passes : List Pass) (pi tid : ℕ) : Except String TileOpening :=
-  if h : ∃ o, Accepted passes[pi]! tid o then .ok h.choose else .error "no accepted opening"
-
-/-- `Committed` holds of one accepted opening of every tile that has any, or two of those collide. **The second case is evidence of
-nothing**: the openings are chosen, not sent, and SHA-512 has collisions. -/
-theorem committed_or_unbound (s : S) {i : Input} {pl : Plan} (hpl : plan i = .ok pl) (ht : i.testInstance = false)
-    (hone : OneOperand pl.passes) :
-    (∃ U τ ref, Committed (fun _ : S => runSalt pl.passes) (runRoot pl.passes) s pl.passes U τ ref) ∨
-      BreakOn pl.passes (fun _ => True) (opChoice pl.passes) := by
-  rcases extract_on hpl ht hone (fun _ => True) (opChoice pl.passes) with hx | hb
-  swap
-  · exact .inr hb
-  refine .inl ⟨workloadOf pl.passes (fun _ => True) (opChoice pl.passes),
-    traceOf pl.passes (fun _ => True) (opChoice pl.passes), fun pi tid => match opChoice pl.passes pi tid with | .ok o => o | .error _ => default,
-    (layout_of hpl ht _ _).unit, salt_of hpl, root_of hone, fun pi p tid o g c hp ho hof hc => ?_⟩
-  have hp! : pl.passes[pi]! = p := by rw [List.getElem!_eq_getElem?_getD, hp]; rfl
-  subst hp!
-  have hex : ∃ o, Accepted pl.passes[pi]! tid o := ⟨o, ho⟩
-  have hop : opChoice pl.passes pi tid = .ok hex.choose := by unfold opChoice; exact choose_of hex
-  obtain ⟨pos, rows, cols, ht', -⟩ := id hof
-  obtain ⟨c', hc', hoc, -⟩ := hx pi tid _ _ pos rows cols g ⟨trivial, hp, hop, hex.choose_spec, ht'⟩ hof
-  rw [hc, Option.some.injEq] at hc'
-  subst hc'
-  simp only [hop]
-  exact ⟨hex.choose_spec, hoc⟩
 
 end Verity.Constructions.Pouw

@@ -12,4 +12,8 @@ holds what reads the deployed check (`Core.Registration.check`):
 * What it reads: `Relation`, `Verifier` and `Sound`, an accepted log as the model's; `Encode`, that an entry's canonical
   text determines it.
 * `Complete`: a log that satisfies the relation is accepted.
+
+What the deployed check does not establish:
+
+* `not_registrationSound`: the deployed `RegistrationSound` is false; a valid log can leave a boundary link uncertified.
 -/

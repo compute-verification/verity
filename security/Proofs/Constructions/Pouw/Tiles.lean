@@ -9,8 +9,8 @@ A ticket under a salt lays out audit tiles (`cells`). Two challenges stay apart:
 
 * the **salt** enters every tile's equation: a tile's noise is SHA-512's stream on the salt, its fixed operand's root and,
   for an activation row, the row's digest;
-* the **sample** tests the tiles: it is drawn after the ticket (`TicketFirst`), and `sound_credit_of_ticketFirst` bounds,
-  over it, the chance that a run publishes more than the good tiles' work.
+* the **sample** tests the tiles: it is drawn after the ticket (`TicketFirst`), so the runs of one ticket load the same passes
+  (`TicketFirst.passes`).
 
 Everything here is at one salt, for every salt: nothing reads how the ticket varies with the salt.
 -/
@@ -25,7 +25,7 @@ open _root_.Pouw.PearlPlus.Sample
 variable {B : Boundary} {P : Params} {select : Rounds.Message → Option Declaration}
 
 /-- **The ticket precedes the sample**: the accepted runs `runs` of one prover, which differ in the sample alone, have one
-declaration, one salt and one ticket. The graph sends the ticket before it draws the sample (`Transcript.log`), so a
+declaration, one salt and one ticket. The graph sends the ticket before it draws the sample (`Refines.deployedVerdict_eq`), so a
 prover whose reply is a function of what it has read meets this (`TicketProver.ticketFirst`). -/
 def TicketFirst (runs : AcceptedRun B P select → Prop) : Prop :=
   ∀ r r', runs r → runs r' → r.transcript.declaration = r'.transcript.declaration ∧
@@ -65,21 +65,5 @@ theorem wVersion_windowOf (w : Lean.Json) (coins : EpochCoins) (manifests : List
   unfold wVersion
   rw [h]
   cases get? w "window" <;> rfl
-
-/-- **The published number, for any set of runs with one ticket.** `runs` are one prover's accepted runs at one
-declaration and one salt, and `r₀` any one of them, its fixed operands one each. Over a uniform sample, a run publishes
-more than `1 − 1/400` of the multiply-accumulates of the ticket's good tiles (`CreditClaim`), good at the values the
-runs' openings show, with probability at most `DELTA` (1/100), or two of the prover's openings collide (`Rewound`). -/
-theorem sound_credit_of_ticketFirst {Q R S : Type} (H : Q → R) (s : S) (first : TicketFirst runs)
-    {r₀ : AcceptedRun B P select} (h₀ : runs r₀) (one : OneOperand r₀.passes) :
-    Claims.Pr (fun c : Sample r₀.passes P.draws => ∃ r n, runs r ∧ r.Published c n ∧
-        ¬ CreditClaim (fun _ : S => runSalt r₀.passes) (runRoot r₀.passes) H s r₀.passes
-          (answers runs r₀.passes P.draws).workload (answers runs r₀.passes P.draws).trace n) ≤ (DELTA : ℝ) ∨
-      Rewound (answers runs r₀.passes P.draws) := by
-  refine (published_answers (answers runs r₀.passes P.draws) H s fun _ _ _ _ _ _ _ => one).imp_left
-    (le_trans (_root_.Pouw.pr_mono ?_))
-  rintro c ⟨r, n, hr, ⟨hpub, hpicks⟩, hn⟩
-  exact ⟨n, r.input, r.opener, ⟨r, hr, rfl, rfl⟩,
-    ⟨r.decoded.plan, r.decoded.planned, rfl, first.passes hr h₀, hpub, hpicks⟩, hn⟩
 
 end Verity.Constructions.Pouw

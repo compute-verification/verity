@@ -16,19 +16,19 @@ theorem within_digits (W t : Nat) : Within (baseDigits W t) t (List.range (W ^ t
   exact Nat.le_refl _
 
 /-- Every message of `bits` bits. -/
-def messages (bits : Nat) : List Message := (List.range (2 ^ bits)).map (word bits)
+def allChallenges (bits : Nat) : List Message := (List.range (2 ^ bits)).map (word bits)
 
 /-- **A sample within no source of uniform**: the digits of a source, over every message of k·t bits. -/
 theorem digits_within (k t bits : Nat) (size : bits = k * t) :
-    Within (fun c2 => baseDigits (2 ^ k) t (unword c2)) t (messages bits) (2 ^ k) 0 := by
+    Within (fun c2 => baseDigits (2 ^ k) t (unword c2)) t (allChallenges bits) (2 ^ k) 0 := by
   subst size
   refine within_iff.mpr fun E => ?_
-  have same : hits (messages (k * t)) (fun c2 => E (baseDigits (2 ^ k) t (unword c2))) = hits (seqs (List.range (2 ^ k)) t) E := by
-    rw [← baseDigits_uniform, messages, hits_map, ← Nat.pow_mul]
+  have same : hits (allChallenges (k * t)) (fun c2 => E (baseDigits (2 ^ k) t (unword c2))) = hits (seqs (List.range (2 ^ k)) t) E := by
+    rw [← baseDigits_uniform, allChallenges, hits_map, ← Nat.pow_mul]
     refine Nat.le_antisymm (hits.mono_mem _ fun c m h => ?_) (hits.mono_mem _ fun c m h => ?_)
     all_goals simpa only [unword_word (List.mem_range.mp m)] using h
   rw [same]
-  simp [messages, Nat.pow_mul]
+  simp [allChallenges, Nat.pow_mul]
 
 theorem openings_eq (S : Scheme) (w : Witness) {c1 c2 : Message} {salt n : Nat} {os : List (List Nat)}
     (hs : S.salt (unword c1) (w.operands.map S.commit) = salt) (hn : unword c2 = n)
@@ -57,7 +57,7 @@ theorem totals : ∀ c1 ∈ C1, ((σ [[c1]]).bind fun m => readTicket (dec 32 m)
   decide +kernel
 
 theorem within : ∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (dec (scheme 44).width ticket) = some T →
-    Within (fun c2 => (scheme 44).sample (unword c2) T.words (total (scheme 44) T)) 44 (messages 220)
+    Within (fun c2 => (scheme 44).sample (unword c2) T.words (total (scheme 44) T)) 44 (allChallenges 220)
       (total (scheme 44) T) 0 := by
   intro c1 mem ticket T e hT
   have size := totals c1 mem
@@ -114,10 +114,10 @@ theorem satisfiable : ∃ (S : Scheme) (saltBits sampleBits : Nat) (σ : Strateg
       Within (fun c2 => S.sample (unword c2) T.words (total S T)) 44 sources (total S T) η) ∧
     (∃ c1 ∈ C1, ∃ c2 ∈ sources, verdict S saltBits sampleBits σ d c1 c2 = some [true]) ∧
     1 < C1.length ∧ C1.length * (sources.length + 100 * η) < C1.length * sources.length * 100 := by
-  refine ⟨Uniform.scheme 44, 32, 220, Uniform.σ, Uniform.d, Uniform.C1, messages 220, 0, Uniform.within,
+  refine ⟨Uniform.scheme 44, 32, 220, Uniform.σ, Uniform.d, Uniform.C1, allChallenges 220, 0, Uniform.within,
     ⟨word 32 7, List.mem_map.mpr ⟨7, by decide, rfl⟩, word 220 (5 ^ 90),
       List.mem_map.mpr ⟨_, List.mem_range.mpr (by decide), rfl⟩, Uniform.run⟩, by decide, ?_⟩
-  simp only [messages, List.length_map, List.length_range, Uniform.C1]
+  simp only [allChallenges, List.length_map, List.length_range, Uniform.C1]
   decide
 
 /-- **The sample is uniform at every total for no scheme** (η = 0), at any draw and any sources: one
