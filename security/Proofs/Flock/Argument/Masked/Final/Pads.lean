@@ -4,8 +4,8 @@ import Proofs.Flock.Claims.ZK.FinPads
 /-!
 # The final return's pads
 
-`repPadsZ`: the pads' opened columns and salts read from the source are the honest repetition's. The positions Core's
-coins query are among the model's opened positions (`padQZk_opened`), where the source holds the honest values.
+`repPadsZ`: the pads' opened columns and salts read from the source are the honest repetition's. The source
+holds the honest values at the model's opened positions (`srcZk_pads`), and Core's coins query only those (`padsAt_any`).
 -/
 
 namespace FlockArgument.Masked
@@ -30,32 +30,6 @@ theorem padNOf_layZ (z : ZkHidden.ZkTab t) :
   rw [hlay]
   rfl
 
-/-- Repetition `r`'s queried pads positions at Core's coins are opened positions. -/
-theorem padQZk_opened (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) {e : ℕ}
-    (he : e < _root_.Flock.Zk.Q) :
-    ∃ a : Fin (tabZk z.table t).z.nQ,
-      (((tabZk z.table t).T (czZk s t z.table c)).sP r (.inl a)).val =
-        (liveCoin s c.2 (repAt s r.val + ligOff s t (Claims.ZKMal.Masked.innerOff 3)) e).lo.toNat %
-          Composed.padNOf z.table t := by
-  have hb := padN_boundsZ z
-  have hpos : 0 < Composed.padNOf z.table t := lt_of_lt_of_le (by decide) hb.1
-  have hjq : (liveCoin s c.2 (repAt s r.val + ligOff s t (Claims.ZKMal.Masked.innerOff 3)) e).lo.toNat %
-      Composed.padNOf z.table t ∈ (Composed.bodyOf z.table t).padQueries r (czZk s t z.table c).rest :=
-    List.mem_map.2 ⟨_, List.mem_ofFn.2 ⟨⟨e, he⟩, rfl⟩, rfl⟩
-  have hlen : ((Composed.bodyOf z.table t).padQueries r (czZk s t z.table c).rest).length ≤ _root_.Flock.Zk.Q := by
-    show ((List.ofFn ((czZk s t z.table c).rest.qP r)).map
-      fun w => w.lo.toNat % Composed.padNOf z.table t).length ≤ _
-    simp
-  have hL : max (min (Composed.padNOf z.table t) (2 ^ 63)) _root_.Flock.Zk.Q = Composed.padNOf z.table t := by
-    rw [min_eq_left hb.2, max_eq_left hb.1]
-  obtain ⟨a, ha⟩ := Claims.ZKMal.Masked.FinRep.padPos_mem
-    (L := max (min (Composed.padNOf z.table t) (2 ^ 63)) _root_.Flock.Zk.Q) hlen hjq
-    (by rw [hL]; exact Nat.mod_lt _ hpos)
-  have hv := Composed.coinedOf_sP_val Claims.ZKMal.Masked.PE z.table t (czZk s t z.table c) hb.1 hb.2 r (.inl a)
-  refine ⟨a, ?_⟩
-  rw [hv]
-  exact ha
-
 /-- The source's pads columns and salt at an opened position are the codes of the honest pads and the tape's salt, where
 the model admits Core's coins. -/
 theorem srcZk_pads (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
@@ -70,29 +44,20 @@ theorem srcZk_pads (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Fl
       ((srcZk s t z c w cell 0).rep r.val).padSalt (((tabZk z.table t).T (czZk s t z.table c)).sP r (.inl a)).val =
         FlockComplete.fitBytes 192 ((maskTape cell).innerSalt 0 r.val
           (((tabZk z.table t).T (czZk s t z.table c)).sP r (.inl a)).val) := by
-  set T := (tabZk z.table t).T (czZk s t z.table c) with hT
+  have key := Claims.ZKMal.Masked.viewPads_any Claims.ZKMal.Masked.PE z (fun _ => cell) (T := maskTape cell)
+    rfl ⟨0, by decide⟩ (czZk s t z.table c) (witZk z.table t w) r a
   have hlay : layZ t z = _root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0 := by
     unfold layZ
     rw [stZ_m, show (stZ t).kLog = t.c.kLog by rw [stZ_setup]; rfl]
-  obtain ⟨h1, h2, h3⟩ := colPAt_readZ z c w cell r (T.sP r (.inl a))
-  have hv : oZk s t z c w cell = .inl (T.viewExe (witZk z.table t w) (cellRandZk z c cell).1 (cellRandZk z c cell).2) := by
+  have hv : oZk s t z c w cell = .inl (((tabZk z.table t).T (czZk s t z.table c)).viewExe (witZk z.table t w)
+      (cellRandZk z c cell).1 (cellRandZk z c cell).2) := by
     unfold oZk outExe
     rw [ite_eq_left hA]
-  have e : T.colPAt (witZk z.table t w) (readZ z cell).1 r (T.sP r (.inl a)) =
-      ((T.viewExe (witZk z.table t w) (cellRandZk z c cell).1 (cellRandZk z c cell).2).ch r a,
-        (T.viewExe (witZk z.table t w) (cellRandZk z c cell).1 (cellRandZk z c cell).2).cm r a) := by
-    unfold ZkView.Coined.colPAt
-    simp only [Equiv.symm_apply_apply]
-    rfl
-  rw [e] at h1 h2
-  have es : (T.viewExe (witZk z.table t w) (cellRandZk z c cell).1 (cellRandZk z c cell).2).saltsP r a =
-      (readZ z cell).2.1 (.inr (.inl (r, T.sP r (.inl a)))) := by
-    set_option maxRecDepth 8000 in rfl
-  rw [← es] at h3
   have hat : ∀ {α : Type} (d : α) (f : Fin (tabZk z.table t).z.nQ → α),
-      atPC z.table t (czZk s t z.table c) r d f (T.sP r (.inl a)).val = f a := fun d f => by
+      atPC z.table t (czZk s t z.table c) r d f
+        (((tabZk z.table t).T (czZk s t z.table c)).sP r (.inl a)).val = f a := fun d f => by
     unfold atPC
-    simp only [Fin.isLt, ↓reduceDIte, Fin.eta, Equiv.symm_apply_apply, hT]
+    simp only [Fin.isLt, ↓reduceDIte, Fin.eta, Equiv.symm_apply_apply]
   unfold srcZk
   rw [hv]
   show ((tabSrcViewC z.table t _ _ 0).rep r.val).ch _ = _ ∧ ((tabSrcViewC z.table t _ _ 0).rep r.val).cm _ = _ ∧
@@ -103,57 +68,9 @@ theorem srcZk_pads (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Fl
   rw [dite_eq_left r.isLt]
   dsimp only
   rw [hat, hat, hat]
-  rw [← hlay] at h1 h2
-  simp only [Fin.eta]
-  exact ⟨congrArg FlockLevel3.GF128.val h1, congrArg FlockLevel3.GF128.val h2, h3⟩
-
-/-- Two inner proofs that open the source's and the honest pads commitment at one last history, whose last round is the
-query round, open the same columns and salts. -/
-theorem padsAt_eqZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (hA : (tabZk z.table t).Admits (czZk s t z.table c)) (r : Fin 2)
-    {icC icP : FlockComplete.InnerCommit} {ipC ipP : _root_.Flock.Zk.InnerProof} {l' : Array Hash.Msg}
-    (hslot : l'.size - 1 = repAt s r.val + ligOff s t (Claims.ZKMal.Masked.innerOff 3))
-    (hCch : icC.ch = (Array.range (Composed.padNOf z.table t)).map ((srcZk s t z c w cell 0).rep r.val).ch)
-    (hCcm : icC.cm = (Array.range (Composed.padNOf z.table t)).map ((srcZk s t z c w cell 0).rep r.val).cm)
-    (hCsl : icC.salts = (Array.range (Composed.padNOf z.table t)).map ((srcZk s t z c w cell 0).rep r.val).padSalt)
-    (hPch : icP.ch = (Array.range (Composed.padNOf z.table t)).map
-      (_root_.Flock.Zk.codeAt ((padsZ t z cell r.val).h ++ (padsZ t z cell r.val).padH)))
-    (hPcm : icP.cm = (Array.range (Composed.padNOf z.table t)).map
-      (_root_.Flock.Zk.codeAt ((padsZ t z cell r.val).mu ++ (padsZ t z cell r.val).padMu)))
-    (hPsl : icP.salts = (Array.range (Composed.padNOf z.table t)).map
-      fun j => FlockComplete.fitBytes 192 ((maskTape cell).innerSalt 0 r.val j))
-    (hC : FlockComplete.PadsAt (liveCoin s c.2) icC ipC l') (hP : FlockComplete.PadsAt (liveCoin s c.2) icP ipP l') :
-    ipC.opened = ipP.opened ∧ ipC.salts = ipP.salts := by
-  set N := Composed.padNOf z.table t with hN
-  have hpos : 0 < N := lt_of_lt_of_le (by decide) (padN_boundsZ z).1
-  have hsC : icC.ch.size = N := by rw [hCch, Array.size_map, Array.size_range]
-  have hsP : icP.ch.size = N := by rw [hPch, Array.size_map, Array.size_range]
-  obtain ⟨hC1, hC2⟩ := hC
-  obtain ⟨hP1, hP2⟩ := hP
-  rw [hsC] at hC1 hC2
-  rw [hsP] at hP1 hP2
-  have key : ∀ j ∈ FlockComplete.padQs (liveCoin s c.2) l' N,
-      icC.ch[j]! = icP.ch[j]! ∧ icC.cm[j]! = icP.cm[j]! ∧ icC.salts[j]! = icP.salts[j]! := by
-    intro j hj
-    simp only [FlockComplete.padQs, Array.map_map, Array.mem_map, Array.mem_range, Function.comp_apply] at hj
-    obtain ⟨e, he, hj⟩ := hj
-    rw [hslot] at hj
-    have hjN : j < N := hj ▸ Nat.mod_lt _ hpos
-    obtain ⟨a, ha⟩ := padQZk_opened z c r he
-    rw [hj] at ha
-    obtain ⟨s1, s2, s3⟩ := srcZk_pads z c w cell hA r a
-    rw [ha] at s1 s2 s3
-    refine ⟨?_, ?_, ?_⟩
-    · rw [hCch, hPch, FlockSoundness.Refine.getElem!_range_map _ hjN, FlockSoundness.Refine.getElem!_range_map _ hjN,
-        s1]
-    · rw [hCcm, hPcm, FlockSoundness.Refine.getElem!_range_map _ hjN, FlockSoundness.Refine.getElem!_range_map _ hjN,
-        s2]
-    · rw [hCsl, hPsl, FlockSoundness.Refine.getElem!_range_map _ hjN, FlockSoundness.Refine.getElem!_range_map _ hjN,
-        s3]
-  rw [hC1, hC2, hP1, hP2]
-  refine ⟨Array.map_congr_left fun j hj => ?_, Array.map_congr_left fun j hj => (key j hj).2.2⟩
-  obtain ⟨h1, h2, -⟩ := key j hj
-  rw [h1, h2]
+  simp only [Fin.eta, padsZ, hlay]
+  unfold cellRandZk
+  with_reducible exact ⟨key.1, key.2.1, key.2.2⟩
 
 set_option maxHeartbeats 1000000 in
 /-- The pads' opened columns and salts read from the source are the honest repetition's. -/
@@ -185,7 +102,9 @@ theorem repPadsZ (z : ZkHidden.ZkTab t) : RepPadsZ s t z := by
   obtain ⟨hch, hcm⟩ := FlockComplete.Replay.innerCommitP_rows hic
   have hsl := FlockComplete.innerCommitP_salts hic
   rw [hpH, ← padNOf_layZ] at hch hcm hsl
-  exact padsAt_eqZ z c w cell hA ⟨r, hr⟩ hslot (by rw [padNOf_layZ]; rfl) (by rw [padNOf_layZ]; rfl)
-    (by rw [padNOf_layZ]; rfl) hch hcm hsl hPC hPP
+  refine Claims.ZKMal.Masked.padsAt_any _ z (czZk s t z.table c) ⟨r, hr⟩ (fun e => by rw [hslot]; rfl)
+    (by rw [padNOf_layZ]; rfl) (by rw [padNOf_layZ]; rfl) (by rw [padNOf_layZ]; rfl) hch hcm hsl
+    (fun a => ?_) hPC hPP
+  set_option maxRecDepth 8000 in exact srcZk_pads z c w cell hA ⟨r, hr⟩ a
 
 end FlockArgument.Masked
