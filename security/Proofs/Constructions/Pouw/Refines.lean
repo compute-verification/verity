@@ -557,8 +557,8 @@ theorem refines_declared (r : AcceptedRun Boundary.bytes P select) {c : ByteArra
       (ticketOf (declaredRoots w) r.passes).words (code r.decoded.source)
       (openingsOf width P.draws r (declaredRoots w) (code r.decoded.source))).isSome ∨
       r.CoinBreak k ∨
-      (∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∨
-      ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots := by
+      (saltBreak k r.passes).isSome = true ∨
+      (foldBreak r.passes).isSome = true := by
   rcases r.salt_declared (k := k) (by rw [hc]; exact hk) hw version with ok | col
   · obtain ⟨salted, registered, folded, counted⟩ := premises_declared width P.draws r hk ok
     refine .inl (refines width P.draws r _ _ _ salted registered folded counted ?_ (drawn_of_run width r _ hW))
