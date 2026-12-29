@@ -71,29 +71,35 @@ theorem iter_undo (r : Nat) : ∀ x, x < p → iter root r (undo square r x) = x
     show iter root r (root (square (undo square r x))) = x
     rw [root_square _ (undo_square_lt r x h), ih x h]
 
-/-- The toy Sloth: the seed masks the block's residue first, then r square roots. The quotient by p is kept. -/
-def sloth (r : Nat) : Codec Nat Nat Nat where
-  encode σ B := B / p * p + iter root r ((B % p + σ) % p)
-  decode σ E := E / p * p + (undo square r (E % p) + p - σ % p) % p
+/-- The codec that keeps a block's quotient by p and sends its residue through `f`, a permutation of the residues for
+    each seed with inverse `g`. -/
+def onResidue (f g : Nat → Nat → Nat) (f_lt : ∀ σ x, x < p → f σ x < p) (g_lt : ∀ σ x, x < p → g σ x < p)
+    (gf : ∀ σ x, x < p → g σ (f σ x) = x) (fg : ∀ σ x, x < p → f σ (g σ x) = x) : Codec Nat Nat Nat where
+  encode σ B := B / p * p + f σ (B % p)
+  decode σ E := E / p * p + g σ (E % p)
   decode_encode σ B := by
-    have lt := iter_root_lt r ((B % p + σ) % p) (Nat.mod_lt _ (by decide))
-    have back := undo_iter r ((B % p + σ) % p) (Nat.mod_lt _ (by decide))
-    generalize iter root r ((B % p + σ) % p) = a at lt back
-    have q : (B / p * p + a) / p = B / p := by unfold p at *; omega
-    have m : (B / p * p + a) % p = a := by unfold p at *; omega
-    show (B / p * p + a) / p * p + (undo square r ((B / p * p + a) % p) + p - σ % p) % p = B
-    rw [q, m, back]
-    unfold p; omega
+    have lt := f_lt σ (B % p) (Nat.mod_lt _ (by decide))
+    have back := gf σ (B % p) (Nat.mod_lt _ (by decide))
+    generalize f σ (B % p) = a at lt back ⊢
+    rw [show (B / p * p + a) / p = B / p by unfold p at *; omega, show (B / p * p + a) % p = a by unfold p at *; omega, back]
+    exact Nat.div_add_mod' B p
   encode_decode σ E := by
-    have lt := undo_square_lt r (E % p) (Nat.mod_lt _ (by decide))
-    have back := iter_undo r (E % p) (Nat.mod_lt _ (by decide))
-    generalize undo square r (E % p) = u at lt back
-    have q : (E / p * p + (u + p - σ % p) % p) / p = E / p := by unfold p at *; omega
-    have m : ((E / p * p + (u + p - σ % p) % p) % p + σ) % p = u := by unfold p at *; omega
-    show (E / p * p + (u + p - σ % p) % p) / p * p +
-      iter root r (((E / p * p + (u + p - σ % p) % p) % p + σ) % p) = E
-    rw [q, m, back]
-    unfold p; omega
+    have lt := g_lt σ (E % p) (Nat.mod_lt _ (by decide))
+    have back := fg σ (E % p) (Nat.mod_lt _ (by decide))
+    generalize g σ (E % p) = a at lt back ⊢
+    rw [show (E / p * p + a) / p = E / p by unfold p at *; omega, show (E / p * p + a) % p = a by unfold p at *; omega, back]
+    exact Nat.div_add_mod' E p
+
+theorem unmask (σ x : Nat) (h : x < p) : ((x + σ) % p + p - σ % p) % p = x := by unfold p at *; omega
+theorem mask (σ x : Nat) (h : x < p) : ((x + p - σ % p) % p + σ) % p = x := by unfold p at *; omega
+theorem below (x : Nat) : x % p < p := Nat.mod_lt _ (by decide)
+
+/-- The toy Sloth: the seed masks the block's residue first, then r square roots. The quotient by p is kept. -/
+def sloth (r : Nat) : Codec Nat Nat Nat :=
+  onResidue (fun σ x => iter root r ((x + σ) % p)) (fun σ x => (undo square r x + p - σ % p) % p)
+    (fun _ _ _ => iter_root_lt r _ (below _)) (fun _ _ _ => below _)
+    (fun σ x h => by simp only [undo_iter r _ (below _),unmask σ x h])
+    (fun σ x h => by simp only [mask σ _ (undo_square_lt r x h),iter_undo r x h])
 
 /-- A stand-in for H in runs. It is no hash. -/
 def hash (s E : Nat) : Nat := (s + E * 40503 + 1) % 65521
@@ -103,30 +109,11 @@ def commit (B salt : Nat) : Nat := B * 65536 + salt % 65536
 
 end Toy
 /-- A codec whose seed enters last: r square roots of the block's residue, then the mask. -/
-def Toy.late (r : Nat) : Codec Nat Nat Nat where
-  encode σ B := B / Toy.p * Toy.p + (Toy.iter Toy.root r (B % Toy.p) + σ) % Toy.p
-  decode σ E := E / Toy.p * Toy.p + Toy.undo Toy.square r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p)
-  decode_encode σ B := by
-    have lt := Toy.iter_root_lt r (B % Toy.p) (Nat.mod_lt _ (by decide))
-    have back := Toy.undo_iter r (B % Toy.p) (Nat.mod_lt _ (by decide))
-    generalize Toy.iter Toy.root r (B % Toy.p) = a at lt back
-    have q : (B / Toy.p * Toy.p + (a + σ) % Toy.p) / Toy.p = B / Toy.p := by unfold Toy.p at *; omega
-    have m : ((B / Toy.p * Toy.p + (a + σ) % Toy.p) % Toy.p + Toy.p - σ % Toy.p) % Toy.p = a := by
-      unfold Toy.p at *; omega
-    show (B / Toy.p * Toy.p + (a + σ) % Toy.p) / Toy.p * Toy.p +
-      Toy.undo Toy.square r (((B / Toy.p * Toy.p + (a + σ) % Toy.p) % Toy.p + Toy.p - σ % Toy.p) % Toy.p) = B
-    rw [q,m,back]
-    unfold Toy.p; omega
-  encode_decode σ E := by
-    have lt := Toy.undo_square_lt r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p) (Nat.mod_lt _ (by decide))
-    have back := Toy.iter_undo r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p) (Nat.mod_lt _ (by decide))
-    generalize Toy.undo Toy.square r ((E % Toy.p + Toy.p - σ % Toy.p) % Toy.p) = u at lt back
-    have q : (E / Toy.p * Toy.p + u) / Toy.p = E / Toy.p := by unfold Toy.p at *; omega
-    have m : (E / Toy.p * Toy.p + u) % Toy.p = u := by unfold Toy.p at *; omega
-    show (E / Toy.p * Toy.p + u) / Toy.p * Toy.p +
-      (Toy.iter Toy.root r ((E / Toy.p * Toy.p + u) % Toy.p) + σ) % Toy.p = E
-    rw [q,m,back]
-    unfold Toy.p; omega
+def Toy.late (r : Nat) : Codec Nat Nat Nat :=
+  Toy.onResidue (fun σ x => (Toy.iter Toy.root r x + σ) % Toy.p) (fun σ x => Toy.undo Toy.square r ((x + Toy.p - σ % Toy.p) % Toy.p))
+    (fun _ _ _ => Toy.below _) (fun _ _ _ => Toy.undo_square_lt r _ (Toy.below _))
+    (fun σ x h => by simp only [Toy.unmask σ _ (Toy.iter_root_lt r x h),Toy.undo_iter r x h])
+    (fun σ x h => by simp only [Toy.iter_undo r _ (Toy.below _),Toy.mask σ x h])
 
 /-- **Why the seed must enter first.** With the seed last, all the work of an encode is on a word that
     does not depend on the key: a prover whose blocks hold the same data does that work once, holds the

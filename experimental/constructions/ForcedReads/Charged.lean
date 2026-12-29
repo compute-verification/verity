@@ -36,12 +36,7 @@ theorem earlier_table {p : Nat} (lists : Lists M H0 passes slots sts sd sl dg p)
   obtain ⟨q,st,i,lt,hq,hz,hsl,hdg⟩ := lists.1 j c.1 hj
   rw [hashRun_first M H0 passes sts slots hq c hz fun q' st' lt' hq' i' eq =>
     Nat.ne_of_lt lt' (apart q' q st' st i' i (Nat.lt_trans lt' lt) lt hq' hq (eq.trans hz.symm)).1]
-  have find : (List.finRange R).find? (fun i' => st.z i' == c.1) = some i := by
-    cases f : (List.finRange R).find? (fun i' => st.z i' == c.1) with
-    | none => exact absurd (by simp [hz]) (List.find?_eq_none.mp f i (List.mem_finRange i))
-    | some i' =>
-      have := List.find?_some f
-      rw [(apart q q st st i' i lt lt hq hq ((beq_iff_eq.mp this).trans hz.symm)).2]
+  have find := find_seed (fun i' e => (apart q q st st i' i lt lt hq hq (e.trans hz.symm)).2) hz
   simp only [hashOf,find,hsl,hdg]
 
 /-- **Every answer is the run's H** (what `answers_are_hashRun` leaves open). In the run `sts`, pass p's
@@ -75,35 +70,8 @@ theorem answers_are_hashRun_charged {p : Nat} {st : Stage N n R Z Q D k Load spa
     have fst : (hashAt (posOf (upTo passes p)) (slotOf (upTo passes p) slots) (M,st.v) st.z H0 pre c).1.2 = c := by
       unfold hashAt; split <;> rfl
     rw [fst,hashRun_only M H0 passes sts slots at_ c fun q st' ne hq i eq => ?_]
-    · simp only
-      unfold hashAt hashOf
-      cases hr : resolve (posOf (upTo passes p)) st.z pre c.1 with
-      | none =>
-        cases hf : (List.finRange R).find? (fun i => st.z i == c.1) with
-        | none => rfl
-        | some i =>
-          exfalso
-          have : early st.z (st.dev.endsEarlier sd sl dg H0 st.z (upTo passes p) slots (M,st.v)) = true :=
-            List.any_eq_true.mpr ⟨i,List.mem_finRange i,
-              List.any_eq_true.mpr ⟨(Option.none,c),List.mem_map.mpr ⟨_,m,by simp [hashAt,hr]⟩,
-                by simpa using List.find?_some hf⟩⟩
-          rw [none] at this; cases this
-      | some i =>
-        obtain ⟨named,eq⟩ := resolve_some hr
-        have first : (List.finRange R).find? (fun i' => st.z i' == c.1) = some i := by
-          cases f : (List.finRange R).find? (fun i' => st.z i' == c.1) with
-          | none => exact absurd (by simp [eq]) (List.find?_eq_none.mp f i (List.mem_finRange i))
-          | some i' =>
-            have := List.find?_some f
-            rw [distinct ((beq_iff_eq.mp this).trans eq.symm)]
-        have slot : ((st.dev.charged sd sl dg H0 (posOf (upTo passes p))).ends st.z H0 (upTo passes p) slots
-            (M,st.v)).slot (posOf (upTo passes p)) (slotOf (upTo passes p) slots) i =
-            slotOf (upTo passes p) slots i (pre.getD (posOf (upTo passes p) i) 0) := by
-          unfold Had.slot
-          rw [(charged_run st.dev sd sl dg H0 st.z (upTo passes p) slots (M,st.v)).1]
-          rw [show (st.dev.endsEarlier sd sl dg H0 st.z (upTo passes p) slots (M,st.v)).sent = pre ++ rest from sent,
-            List.getD_eq_getElem?_getD,List.getD_eq_getElem?_getD,List.getElem?_append_left named]
-        simp only [first,slot]
+    · exact hashAt_is_hashOf _ st.z H0 _ slots distinct _
+        (charged_run st.dev sd sl dg H0 st.z (upTo passes p) slots (M,st.v)).1 none sent m
     · rcases Nat.lt_or_gt_of_ne ne with lt | gt
       · obtain ⟨j,hj⟩ := lists.2 q st' lt hq i
         have := List.find?_eq_none.mp ha j (List.mem_finRange j)

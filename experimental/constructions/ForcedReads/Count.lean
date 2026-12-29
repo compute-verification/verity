@@ -127,6 +127,21 @@ theorem fiber_many : ∀ {n : Nat} (P : (Fin n → Fin D) → Bool) (i : Fin n) 
         _ ≤ t * (tables n D).length * D := Nat.mul_le_mul_right D (Nat.mul_div_le ..)
         _ = _ := by ac_rfl
 
+/-- **Some coordinate, few values.** `fiber_many` for an event of any of the n coordinates: at most n times the share. -/
+theorem fiber_any {n : Nat} (P : Fin n → (Fin n → Fin D) → Bool) (t : Nat)
+    (few : ∀ i (u : Fin n → Fin D), ∃ C : List (Fin D), C.length ≤ t ∧
+      ∀ v, P i v = true → (∀ j, j ≠ i → u j = v j) → v i ∈ C) :
+    (tables n D).countP (fun v => (List.finRange n).any fun i => P i v) * D ≤ n * t * (tables n D).length := by
+  rcases Nat.eq_zero_or_pos D with rfl | pos
+  · simp
+  have all := count_any P (tables n D) _ (fun i => (Nat.le_div_iff_mul_le pos).mpr (fiber_many (P i) i t (few i)))
+    (List.finRange n)
+  rw [List.length_finRange] at all
+  calc _ ≤ n * (t * (tables n D).length / D) * D := Nat.mul_le_mul_right D all
+    _ = n * (t * (tables n D).length / D * D) := Nat.mul_assoc ..
+    _ ≤ n * (t * (tables n D).length) := Nat.mul_le_mul_left _ (Nat.div_mul_le_self ..)
+    _ = _ := (Nat.mul_assoc ..).symm
+
 /-! The family of memories, and Core's count of the memories a held value predicts. -/
 
 /-- Every read: a memory of the family and an address. -/

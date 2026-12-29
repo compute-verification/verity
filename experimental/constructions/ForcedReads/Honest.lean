@@ -14,20 +14,19 @@ def coins (ω : Nat → Nat) (i : Nat) : Provider Ask Id := fun
   | .plan _ => none
 
 /-- The honest prover: it answers from the messages of its latest turn. -/
-def honest (S : Scheme) (events : List Event) (plan : Witness) : Strategy :=
-  answering (widthAt (widths S.widths events)) (honestReply S plan events · {})
-
-/-- The verdict of a prover's run under the given coins. -/
-def verdict (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
-  outcome σ "prover" (coins ω) [] (graph S events "prover" "verifier")
-
-/-- The honest prover over passes. -/
 def honestPasses (S : Scheme) (passes : List (List Event)) (plan : Witness) : Strategy :=
   answering (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})
 
 /-- The verdict of a prover's run of passes under the given coins. -/
 def passVerdict (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
   outcome σ "prover" (coins ω) [] (passGraph S passes "prover" "verifier")
+
+/-- The honest prover of one pass. -/
+def honest (S : Scheme) (events : List Event) (plan : Witness) : Strategy := honestPasses S [events] plan
+
+/-- The verdict of a prover's run of one pass under the given coins. -/
+def verdict (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
+  outcome σ "prover" (coins ω) [] (graph S events "prover" "verifier")
 
 namespace Toy
 
@@ -52,9 +51,8 @@ def plan : Witness := ⟨fun k => 1000 + 77 * k,fun k => 5 + k,fun t => t % 2⟩
 /-- Two passes: the second writes nothing; it re-keys block 1 and reads the blocks of the first. -/
 def twoPasses : List (List Event) := [events,[.rekey 1,.read,.read]]
 
--- An honest run of two passes is accepted; one pass of the pass graph is the graph's run.
+-- An honest run of two passes is accepted.
 #guard passVerdict scheme twoPasses (honestPasses scheme twoPasses plan) Toy.coin = some [true]
-#guard passVerdict scheme [events] (honestPasses scheme [events] plan) Toy.coin = some [true]
 
 -- A prover that sends a fixed digest at each read of the second pass is rejected.
 #guard passVerdict scheme twoPasses (fun d => (honestPasses scheme twoPasses plan d).map fun m =>

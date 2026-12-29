@@ -144,7 +144,7 @@ namespace Toy
 def stacker : Strategy := answering (fun _ => 64) fun ms =>
   let σ₀ := (ms[1]?.bind List.head?).getD 0
   let stack : Witness := {plan with data := fun k => if k = 1 then scheme.codec.encode σ₀ (plan.data 0) else plan.data k}
-  honestReply scheme stack [.write 0,.write 1,.read,.read] ms {}
+  honestPassesReply scheme stack (closed [[.write 0,.write 1,.read,.read]]) ms {}
 
 #guard verdict scheme [.write 0,.write 1,.read,.read] stacker Toy.coin = some [true]
 

@@ -29,9 +29,9 @@ Program form: plain Lean functions called from the graph's rounds; none is in Co
 Fixed before each challenge:
 - Before any message: the declared events and their times, and the primitives (`Scheme`), Lean parameters no
   message carries.
-- In one pass (`graph`), over ONE prover's runs as the coins vary, no assumption (`messages_fixed`): a
-  commitment before its key, a read's block before its seed, every digest before the sample coin; the
-  openings come after it. Still to be proved: the same over several passes (`passGraph`).
+- Over ONE prover's runs as the coins vary, no assumption, in one pass (`graph`, `messages_fixed`) and over
+  several (`passGraph`, `pass_messages_fixed`): a commitment before its key, a read's block before its seed,
+  every digest before the sample coin; the openings come after it.
 - Under both resealing rules (keys expire; new data waits), before every key in use: a credited block's
   commitment, on the same runs of one pass, no assumption (`credited_commitment_before_key`); and its data,
   for a pass's device, hardware bound `Causal` (`credited_data_before_keys`).

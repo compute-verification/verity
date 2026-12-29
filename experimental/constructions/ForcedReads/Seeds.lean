@@ -136,12 +136,8 @@ theorem early_rare (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (held 
     (ask : Fin N → Had r R Z q D → List (Fin Z) → Step Call Z q) (t : Nat) (x : Oracles n q R D) :
     (tables R Z).countP (fun z => early z (endState pos slot held tells dec z H0 ask t x)) * Z ≤
       R * t * (tables R Z).length := by
-  rcases Nat.eq_zero_or_pos Z with rfl | zpos
-  · simp
-  have each : ∀ i : Fin R, (tables R Z).countP (fun z => earlyAt z (endState pos slot held tells dec z H0 ask t x) i) ≤
-      t * (tables R Z).length / Z := fun i => by
-    refine (Nat.le_div_iff_mul_le zpos).mpr (fiber_many _ i t fun u => ?_)
-    refine ⟨((endState pos slot held tells dec u H0 ask t x).words.filter fun w => w.1.isNone).map (·.2.1),?_,fun w pw off => ?_⟩
+  refine fiber_any (fun i z => earlyAt z (endState pos slot held tells dec z H0 ask t x) i) t fun i u => ?_
+  · refine ⟨((endState pos slot held tells dec u H0 ask t x).words.filter fun w => w.1.isNone).map (·.2.1),?_,fun w pw off => ?_⟩
     · obtain ⟨_,h,_,_,eq,len,_⟩ := grows (fun g => ask (held x.1) g (seen pos u g.sent.length)) (tells x.1)
         (hashAt pos slot x u H0) (dec x.1) t {}
       rw [List.length_map]
@@ -155,13 +151,6 @@ theorem early_rare (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (held 
       rcases early_same pos slot x H0 (ask (held x.1)) (tells x.1) (dec x.1) u w i off c t {} {} (.inl rfl) mem with m | m
       · simp [Had.words] at m
       · exact List.mem_map.mpr ⟨_,List.mem_filter.mpr ⟨m,rfl⟩,rfl⟩
-  have all := count_any (fun i z => earlyAt z (endState pos slot held tells dec z H0 ask t x) i) (tables R Z) _ each
-    (List.finRange R)
-  rw [List.length_finRange] at all
-  calc _ ≤ R * (t * (tables R Z).length / Z) * Z := Nat.mul_le_mul_right Z all
-    _ = R * (t * (tables R Z).length / Z * Z) := Nat.mul_assoc ..
-    _ ≤ R * (t * (tables R Z).length) := Nat.mul_le_mul_left _ (Nat.div_mul_le_self ..)
-    _ = _ := (Nat.mul_assoc ..).symm
 
 /-- Every word hashed was hashed when some of the final words were out. -/
 theorem hashed_from (ask : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
@@ -194,6 +183,38 @@ variable {N n R Z Q D k Load space b : Nat}
 variable (dev : Device (N*n) R Z Q D k Load space b) (z : Fin R → Fin Z) (H0 : Fin Z × Fin Q → Fin D)
   (events : List Event) (slots : 0 < N*n)
 
+/-- Where the reads' seeds are distinct, the read found at read i's seed is i. -/
+theorem find_seed {z : Fin R → Fin Z} {s : Fin Z} {i : Fin R} (only : ∀ i', z i' = s → i' = i) (eq : z i = s) :
+    (List.finRange R).find? (fun i' => z i' == s) = some i := by
+  cases f : (List.finRange R).find? (fun i' => z i' == s) with
+  | none => exact absurd (by simp [eq]) (List.find?_eq_none.mp f i (List.mem_finRange i))
+  | some i' => rw [only i' (by simpa using List.find?_some f)]
+
+/-- `answers_are_hashOf` of one call, for what a device F has that sent the words `dev` sends: a call it made when
+    `pre` of its words were out is answered by `hashOf`. -/
+theorem hashAt_is_hashOf (distinct : Function.Injective z) (x : Oracles (N*n) Q R D) {F : Had (2^b) R Z Q D}
+    (same : (dev.ends z H0 events slots x).sent = F.sent) (none : early z F = false) {pre rest : List Nat} {c : Fin Z × Fin Q}
+    (sent : F.sent = pre ++ rest) (m : hashAt (posOf events) (slotOf events slots) x z H0 pre c ∈ F.hashed) :
+    (hashAt (posOf events) (slotOf events slots) x z H0 pre c).2 = hashOf dev z H0 events slots x c := by
+  unfold hashAt hashOf
+  cases hr : resolve (posOf events) z pre c.1 with
+  | none =>
+    cases hf : (List.finRange R).find? (fun i => z i == c.1) with
+    | none => rfl
+    | some i =>
+      exfalso
+      have : early z F = true := List.any_eq_true.mpr ⟨i,List.mem_finRange i,
+        List.any_eq_true.mpr ⟨(Option.none,c),List.mem_map.mpr ⟨_,m,by simp [hashAt,hr]⟩,
+          by simpa using List.find?_some hf⟩⟩
+      rw [none] at this; cases this
+  | some i =>
+    obtain ⟨named,eq⟩ := resolve_some hr
+    have slot : (dev.ends z H0 events slots x).slot (posOf events) (slotOf events slots) i =
+        slotOf events slots i (pre.getD (posOf events i) 0) := by
+      unfold Had.slot
+      rw [same,sent,List.getD_eq_getElem?_getD,List.getD_eq_getElem?_getD,List.getElem?_append_left named]
+    simp only [find_seed (fun i' e => distinct (e.trans eq.symm)) eq,slot]
+
 /-- **H answered as one function.** On an execution whose seeds are distinct and on which the device
     made no early call, every answer it got from H is the value of `hashOf`, the function the verifier
     checks with. ONE execution; no assumption. -/
@@ -203,32 +224,9 @@ theorem answers_are_hashOf (distinct : Function.Injective z) (x : Oracles (N*n) 
   intro e m
   rcases hashed_from _ _ _ _ dev.steps {} e m with m | ⟨pre,c,rest,sent,rfl⟩
   · simp at m
-  unfold hashAt hashOf
-  cases hr : resolve (posOf events) z pre c.1 with
-  | none =>
-    cases hf : (List.finRange R).find? (fun i => z i == c.1) with
-    | none => rfl
-    | some i =>
-      exfalso
-      have : early z (dev.ends z H0 events slots x) = true := List.any_eq_true.mpr ⟨i,List.mem_finRange i,
-        List.any_eq_true.mpr ⟨(Option.none,c),List.mem_map.mpr ⟨_,m,by simp [hashAt,hr]⟩,
-          by simpa using List.find?_some hf⟩⟩
-      rw [none] at this; cases this
-  | some i =>
-    obtain ⟨named,eq⟩ := resolve_some hr
-    have first : (List.finRange R).find? (fun i' => z i' == c.1) = some i := by
-      cases f : (List.finRange R).find? (fun i' => z i' == c.1) with
-      | none => exact absurd (by simp [eq]) (List.find?_eq_none.mp f i (List.mem_finRange i))
-      | some i' =>
-        have := List.find?_some f
-        rw [distinct ((beq_iff_eq.mp this).trans eq.symm)]
-    have slot : (dev.ends z H0 events slots x).slot (posOf events) (slotOf events slots) i =
-        slotOf events slots i (pre.getD (posOf events i) 0) := by
-      unfold Had.slot
-      show slotOf events slots i ((dev.ends z H0 events slots x).sent.getD _ 0) = _
-      rw [show (dev.ends z H0 events slots x).sent = pre ++ rest from sent,List.getD_eq_getElem?_getD,
-        List.getD_eq_getElem?_getD,List.getElem?_append_left named]
-    simp only [first,slot]
+  rw [hashAt_is_hashOf dev z H0 events slots distinct x rfl none sent m]
+  congr 1
+  unfold hashAt; split <;> rfl
 
 end
 

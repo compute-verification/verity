@@ -211,12 +211,7 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
         (Nat.le_trans (keyCount_upTo passes p) room)
       unfold slotWord
       rw [Nat.mul_add_mod_self_right,Nat.mod_mod,Nat.mod_eq_of_lt this]
-    have first : (List.finRange R).find? (fun i' => st.z i' == st.z i) = some i := by
-      cases f : (List.finRange R).find? (fun i' => st.z i' == st.z i) with
-      | none => exact absurd (by simp) (List.find?_eq_none.mp f i (List.mem_finRange i))
-      | some i' =>
-        have := List.find?_some f
-        rw [distinct (beq_iff_eq.mp this)]
+    have first := find_seed (fun _ e => distinct e) (rfl : st.z i = st.z i)
     have pass : (sts.findIdx fun st' => (List.finRange R).any fun i' => st'.z i' == st.z i) = p := by
       obtain ⟨ltp,eq⟩ := List.getElem?_eq_some_iff.mp at_
       refine (List.findIdx_eq ltp).mpr ⟨?_,fun q ltq => ?_⟩

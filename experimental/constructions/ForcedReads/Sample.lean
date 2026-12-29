@@ -115,18 +115,12 @@ theorem run_fixes_digests (S : Scheme) (events : List Event) (σ : Rounds.Execut
       (transcript S events σ ω).mapM id = some ms ∧ view events (decs (widthAt (widths S.widths events)) ms) {} = some (v,[[coin],ws]) ∧
       ∀ i ∈ S.sample coin v.reads.length, ∃ r B salt, v.reads[i]? = some r ∧
         r.commitment = S.commit B salt ∧ r.digest = S.hash r.seed (S.codec.encode r.key B) := by
-  obtain ⟨ms,said,pass⟩ := accepted S events σ ω ok
+  obtain ⟨ms,said,pass⟩ := accepted S [events] σ ω ok
+  rw [passWidths_one] at pass
   obtain ⟨v,coin,ws,eq,holds⟩ := accepts_holds S events _ pass
   exact ⟨ms,v,coin,ws,said,eq,holds⟩
 
 /-! A run of passes. -/
-
-/-- The messages of a prover's run of passes, before the verdict. -/
-def passTranscript (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
-  said (((passTurns passes).map fun prover => if prover then
-      (fun n => (⟨"prover",.ask (.plan "prover"),fun plan =>
-      inWords (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})⟩ : Action Ask n))
-      else coinTurn (passWidths S.widths passes) "verifier").foldl (turn σ "prover" (coins ω) []) [])
 
 /-- What the check of a run of passes establishes, pass by pass: the pass's messages parse into a view
     from the commitments and keys the view held when the pass began, and every read the pass's own
@@ -158,9 +152,7 @@ theorem acceptsPasses_holds (S : Scheme) : ∀ (passes : List (List Event)) (ms 
 theorem passes_fix_digests (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat)
     (ok : passVerdict S passes σ ω = some [true]) : ∃ ms, (passTranscript S passes σ ω).mapM id = some ms ∧
       PassesHold S passes (decs (widthAt (passWidths S.widths passes)) ms) {} := by
-  obtain ⟨ms,said,pass⟩ := chain_accepted (by decide) _ _ ok
-  refine ⟨ms,?_,acceptsPasses_holds S passes _ _ pass⟩
-  rw [passTranscript,said]
-  exact mapM_map_some ms
+  obtain ⟨ms,said,pass⟩ := accepted S passes σ ω ok
+  exact ⟨ms,said,acceptsPasses_holds S passes _ _ pass⟩
 
 end Constructions.ForcedReads

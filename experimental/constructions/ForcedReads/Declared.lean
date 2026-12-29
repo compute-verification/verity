@@ -73,7 +73,7 @@ theorem slotWord_block {N n : Nat} (slots : 0 < N*n) (j k : Nat) : slotWord N n 
 /-- The writes and re-keys among the events: the keys drawn. -/
 def keyCount (events : List Event) : Nat := events.countP (· != .read)
 
-theorem lookup_mem {l : List (Nat × Nat)} {j u : Nat} (h : l.lookup j = some u) : (j,u) ∈ l := by
+theorem lookup_mem {β : Type} {l : List (Nat × β)} {j : Nat} {u : β} (h : l.lookup j = some u) : (j,u) ∈ l := by
   induction l with
   | nil => cases h
   | cons p l ih =>

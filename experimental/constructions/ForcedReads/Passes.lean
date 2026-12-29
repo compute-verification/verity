@@ -107,16 +107,7 @@ def reused {R Z D : Nat} (h : List (Pass R Z D)) (y : Pass R Z D) : Bool :=
 
 /-- **Seeds among given ones are few**: at most a share R·#T/Z of the sequences of seeds. A COUNT. -/
 theorem reused_rare {R Z : Nat} (T : List (Fin Z)) :
-    (tables R Z).countP (fun z => (List.finRange R).any fun i => T.contains (z i)) * Z ≤ R * T.length * (tables R Z).length := by
-  rcases Nat.eq_zero_or_pos Z with rfl | zpos
-  · simp
-  have each : ∀ i : Fin R, (tables R Z).countP (fun z => T.contains (z i)) ≤ T.length * (tables R Z).length / Z := fun i =>
-    (Nat.le_div_iff_mul_le zpos).mpr (fiber_many _ i T.length fun _ => ⟨T,Nat.le_refl _,fun v pv _ => by simpa using pv⟩)
-  have all := count_any (fun i z => T.contains (z i)) (tables R Z) _ each (List.finRange R)
-  rw [List.length_finRange] at all
-  calc _ ≤ R * (T.length * (tables R Z).length / Z) * Z := Nat.mul_le_mul_right Z all
-    _ = R * (T.length * (tables R Z).length / Z * Z) := Nat.mul_assoc ..
-    _ ≤ R * (T.length * (tables R Z).length) := Nat.mul_le_mul_left _ (Nat.div_mul_le_self ..)
-    _ = _ := (Nat.mul_assoc ..).symm
+    (tables R Z).countP (fun z => (List.finRange R).any fun i => T.contains (z i)) * Z ≤ R * T.length * (tables R Z).length :=
+  fiber_any (fun i z => T.contains (z i)) T.length fun _ _ => ⟨T,Nat.le_refl _,fun v pv _ => by simpa using pv⟩
 
 end Constructions.ForcedReads

@@ -150,10 +150,6 @@ theorem Follows.fits {wd : List Nat} {answer : List (List Nat) → List Nat} {ω
     (fits : Fits wd pre) : Fits wd (pre ++ L) :=
   FollowsBy.fits f.by at_ fits
 
-/-- The turns of a chain for a sequence of senders: the prover's action, or a coin of the verifier at
-    its message's width. -/
-def movesOf (wd : List Nat) (A : ∀ n, Action Ask n) (senders : List Bool) : List (∀ n, Action Ask n) :=
-  senders.map fun prover => if prover then A else coinTurn wd "verifier"
 
 /-- **The run of a prover that answers from the messages so far.** If L follows, the log's messages
     are L, as sent. ONE execution. -/
