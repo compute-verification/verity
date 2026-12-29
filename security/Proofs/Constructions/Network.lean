@@ -19,7 +19,7 @@ What the deployed check does not establish:
 * `content_free`: the records check's accept bounds no content; any `8B` bits can cross a link in a unit it accepts.
 * `unsigned_any_key`: where no published record is certified, the records check accepts under any key.
 * `rows_not_relation`: no opening named before a run gives the records check's `Relation` on every accept of the rows check;
-  `rows_explained`: some opening, read off the run's traffic, does.
+  `rows_explained`: at an honest attester, some opening read off the run's traffic does.
 * `jitter_unread`: the period check's verdict does not read the jitter bound, from which `K` takes a term.
 * `answersVerified_vacuous`: the period check does not verify the answers it reads; the deployed premise that it does
   holds only if no accepted period has an answer.
