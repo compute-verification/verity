@@ -11,13 +11,14 @@ declaration against it. The graph (`graph`) has two inputs and one turn, the ver
 ## (i) What the prover has to solve
 
 Fixed before each challenge: there is no challenge, and the prover has no turn.
-* Before the log: the verifier's `Scheme`: the hash, the entries' rules (`admit`, `complete`, which
-  hold the auditor's figures) and what a declaration may cite (`cited`).
-* Before a period's declaration: the log, sent at setup. A digest orders the entries among
-  themselves, not in time.
+* Before the log: the verifier's `Scheme`, a Lean parameter no message carries: the hash, the entries'
+  rules (`admit`, `complete`, which hold the auditor's figures) and what a declaration may cite (`cited`).
+* The log and a period's declaration are the graph's two inputs, read in one turn, so the graph orders
+  neither before the other. That the log is sent at setup, before the declaration, is a requirement on
+  the caller. A digest orders the entries among themselves, not in time.
 
 Still the prover's choice:
-* The whole log, and then the declaration.
+* The whole log and the declaration.
 
 ## (ii) What acceptance establishes
 
