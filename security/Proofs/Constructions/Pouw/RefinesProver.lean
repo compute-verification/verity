@@ -52,7 +52,8 @@ namespace Verity.Constructions.Pouw.Refines
 open Rounds Rounds.Execution
 open PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
 open Verity.Constructions.Pouw
-open _root_.Constructions.PearlPlus (Ask word unword enc dec checks verdict verdict_eq accepts verdicts Short Within
+open _root_.Constructions.Common (unword enc dec dec_enc)
+open _root_.Constructions.PearlPlus (Ask checks verdict verdict_eq accepts verdicts Short Within
   miss readTicket total picks unframes Opening)
 
 variable (width t : ℕ) (P : Params) (select : Message → Option Declaration)

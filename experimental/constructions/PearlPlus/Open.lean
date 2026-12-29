@@ -44,18 +44,18 @@ theorem equation_binds_hash {S : Scheme} {hash : List Nat → Nat}
     exact reduces c
 
 /-- The toy scheme's reduction: the two values when their hashes agree, else the two paths. -/
-def Toy.breakPair (c : Common.Opened Toy.scheme.opens) : Option (HashCollision Toy.mix) :=
-  if h : c.left ≠ c.right ∧ Toy.mix c.left = Toy.mix c.right then some (.mk _ _ h.1 h.2)
-  else if h : c.leftOpening ≠ c.rightOpening ∧ Toy.mix c.leftOpening = Toy.mix c.rightOpening then
+def Toy.breakPair (c : Common.Opened Toy.scheme.opens) : Option (HashCollision Common.Toy.mix) :=
+  if h : c.left ≠ c.right ∧ Common.Toy.mix c.left = Common.Toy.mix c.right then some (.mk _ _ h.1 h.2)
+  else if h : c.leftOpening ≠ c.rightOpening ∧ Common.Toy.mix c.leftOpening = Common.Toy.mix c.rightOpening then
     some (.mk _ _ h.1 h.2)
   else none
 
-attribute [local irreducible] Toy.mix in
+attribute [local irreducible] Common.Toy.mix in
 /-- Toward them: both hold of the toy scheme and its hash. -/
-theorem Toy.breakCollides : BreakCollides Toy.scheme Toy.mix Toy.breakPair := by
+theorem Toy.breakCollides : BreakCollides Toy.scheme Common.Toy.mix Toy.breakPair := by
   rintro ⟨⟨_, root, i⟩, v, v', π, π', differ, h, h'⟩
-  change (Toy.mix π == root && π[i]? == some (Toy.mix v)) = true at h
-  change (Toy.mix π' == root && π'[i]? == some (Toy.mix v')) = true at h'
+  change (Common.Toy.mix π == root && π[i]? == some (Common.Toy.mix v)) = true at h
+  change (Common.Toy.mix π' == root && π'[i]? == some (Common.Toy.mix v')) = true at h'
   simp only [Bool.and_eq_true, beq_iff_eq] at h h'
   unfold Toy.breakPair
   split
@@ -67,13 +67,13 @@ theorem Toy.breakCollides : BreakCollides Toy.scheme Toy.mix Toy.breakPair := by
     rw [dite_eq_left_of_eq_true (eq_true ⟨ne, h.1.trans h'.1.symm⟩)]
     rfl
 
-attribute [local irreducible] Toy.mix in
+attribute [local irreducible] Common.Toy.mix in
 /-- The toy salt's reduction: the coin before each sequence of roots. -/
-def Toy.saltPair (coin : Nat) (c : HashCollision (Toy.scheme.salt coin)) : Option (HashCollision Toy.mix) :=
-  some ⟨Toy.mix (coin :: c.right), coin :: c.left, coin :: c.right, (), (), fun e => c.differ (List.cons.inj e).2,
+def Toy.saltPair (coin : Nat) (c : HashCollision (Toy.scheme.salt coin)) : Option (HashCollision Common.Toy.mix) :=
+  some ⟨Common.Toy.mix (coin :: c.right), coin :: c.left, coin :: c.right, (), (), fun e => c.differ (List.cons.inj e).2,
     c.same, rfl⟩
 
-theorem Toy.saltCollides : SaltCollides Toy.scheme Toy.mix Toy.saltPair := fun _ _ => rfl
+theorem Toy.saltCollides : SaltCollides Toy.scheme Common.Toy.mix Toy.saltPair := fun _ _ => rfl
 
 /-- What an honest prover's work must satisfy to be served: its messages survive the wire, its operands
     are declared, the commitment opens what it commits, every tile's product is defined and keeps the

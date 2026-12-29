@@ -25,7 +25,7 @@ Fixed before each challenge:
 * Before the first: the declaration (the roots of the fixed operands), the primitives, the prover.
 * Before the second: the salt, which the check computes from the first challenge and the declaration,
   and the ticket: the calls, their roots, the tiles, their tickets (`ticket_fixed`: any prover, no
-  assumption). So the wrong tiles are fixed too (`Opened`, `wrong`).
+  assumption). So the wrong tiles are fixed too (`OpenedTile`, `wrong`).
 
 Still the prover's choice: after the first challenge, the ticket (the number and sizes of the calls);
 after the second, the openings of the drawn tiles, rows and blinds.

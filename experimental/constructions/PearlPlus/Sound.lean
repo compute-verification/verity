@@ -7,7 +7,7 @@ import security.Definitions.Causality
     tiles, and the one break returned, of the commitment. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
-open Rounds Rounds.Execution Verity.Security
+open Common Rounds Rounds.Execution Verity.Security
 
 variable (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d c1 c2 : Message)
 
@@ -19,7 +19,7 @@ theorem verdict_eq : verdict S saltBits sampleBits σ d c1 c2 =
       if c2.length = sampleBits then (σ [[c1], [c1, c2]]).bind fun openings =>
         some [accepts S d c1 ticket c2 openings] else none
     else none := by
-  simp only [verdict, graph, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
+  simp only [verdict, outcome, graph, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
     Verity.Dataflow.foldM, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Action.challenge, Action.reply, Action.reply₂, Action.test, Action.ofFn, Action.respond,
@@ -37,17 +37,14 @@ theorem verdict_eq : verdict S saltBits sampleBits σ d c1 c2 =
       · simp [h2]
   · simp [h1]
 
-/-- The prover's replies in the run's log, in order: the ticket, then the openings. -/
-def said : List (Option Message) :=
-  replies "prover" ((σ.play "prover" (coins c1 c2) (graph S "prover" "verifier" saltBits sampleBits)
-    (fun _ => some d)).run []).2
-
 /-- The ticket of the run: the prover's first reply in the log. -/
-def ticketOf : Option Message := ((said S saltBits sampleBits σ d c1 c2)[0]?).join
+def ticketOf : Option Message :=
+  ((replies "prover" ((σ.play "prover" (coins c1 c2) (graph S "prover" "verifier" saltBits sampleBits)
+    (fun _ => some d)).run []).2)[0]?).join
 
 theorem ticketOf_eq : ticketOf S saltBits sampleBits σ d c1 c2 =
     if c1.length = saltBits then σ [[c1]] else none := by
-  simp only [ticketOf, said, graph, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
+  simp only [ticketOf, graph, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
     Verity.Dataflow.foldM, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Action.challenge, Action.reply, Action.reply₂, Action.test, Action.ofFn, Action.respond,
@@ -66,21 +63,12 @@ theorem ticket_fixed : FixedBy (fun ω : Message × Message => ω.1)
 
 variable {S} {d c1 c2}
 
-/-- A sequence of checks that all pass: each item has its result. -/
-private theorem mapM_mem {α β : Type} (f : α → Option β) : ∀ (l : List α) (bs : List β),
-    l.mapM f = some bs → ∀ x ∈ l, ∃ b, f x = some b
-  | [], _, _, _, m => nomatch m
-  | a :: l, bs, h, x, m => by
-    rw [List.mapM_cons] at h
-    cases ha : f a with
-    | none => simp [ha] at h
-    | some b =>
-      cases hl : l.mapM f with
-      | none => simp [ha, hl] at h
-      | some bs' =>
-        rcases List.mem_cons.mp m with rfl | m
-        · exact ⟨b, ha⟩
-        · exact mapM_mem f l bs' hl x m
+/-- A sequence of checks that all pass: each item has its result, in order. -/
+theorem mapM_eq_some {α β : Type} {f : α → Option β} {l : List α} {bs : List β} :
+    l.mapM f = some bs ↔ l.map f = bs.map some := by
+  have : l.mapM f = (l.map f).mapM id := by rw [List.mapM_map]; rfl
+  rw [this]
+  exact ⟨eq_map_some, fun e => e ▸ mapM_map_some bs⟩
 
 /-- What a successful reading of a run holds: the ticket and the openings parse, the ticket has
     tickets, there is one opening for each ticket drawn, and each drawn tile's check passes. -/
@@ -156,8 +144,8 @@ theorem accepted (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
           have at_ : ((picks S T (unword c2))[j], fs[j]'(len ▸ lt)) ∈ (picks S T (unword c2)).zip fs := by
             refine List.mem_iff_getElem.mpr ⟨j, by simp [len, lt], ?_⟩
             simp
-          obtain ⟨b, hb⟩ := mapM_mem _ _ _ all _ at_
-          obtain ⟨o, eq⟩ := tileCheck_equation hb
+          obtain ⟨b, -, hb⟩ := List.mem_map.mp (mapM_eq_some.mp all ▸ List.mem_map_of_mem at_)
+          obtain ⟨o, eq⟩ := tileCheck_equation hb.symm
           exact ⟨o, b, eq⟩
       · simp [h1, e1, h2] at ok
   · simp [h1] at ok
