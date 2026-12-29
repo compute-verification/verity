@@ -20,10 +20,6 @@ open _root_.Flock _root_.Flock.ZkServer RecDeploy.VStarNets FlockVBridge.Names
 open FlockDeploy.Concrete hiding lines bytesOf metaText metaChars wC rC insC
 open Lean (Json)
 
-/-- The verifier's program: a descriptor of one primitive Definition, `copy16`. -/
-def programH : ByteArray :=
-  "{\"callees\":[],\"definitions\":{\"copy16\":{\"form\":\"primitive\"}},\"root\":\"copy16\",\"schema\":\"verity-ir/descriptor/v2\"}".toUTF8
-
 fwd_def stH setup_stH (ls lh : HmNets.Laid) (H K : ByteArray) (A B A' B' : Sparse) (s1 s3 s4 s5 s6 : String)
     (hello : ByteArray → Nat → String)
     (hin : HmIn.loadPublic tM (circ ls lh H K A B A' B' s1) {} (pubH (hexOf H) (hexOf K)) =

@@ -48,7 +48,7 @@ theorem inputs_circ : HmIn.parse (circ ls lh H K A B A' B' s1) = .ok {} := by ke
 /-- What the partition check reports: the provisional unit cover, its units taken as stated. -/
 def partF : HmRow.PartitionFinding :=
   { rule := "flock-circuit/unit-cover/v0",
-    digest := "af7105354ea9713bf10e771859526a73b9b91e4ba73d8df356d857fad36432765a9a8326b28697d61e2f0a1b1c10c849ce55215ffb98ad5751dfe0808ff999ae",
+    digest := progHex,
     derived := false, note := "units taken as stated, not derived: the provisional unit cover names no query" }
 
 theorem partition_circ : HmRow.checkPartition (circ ls lh H K A B A' B' s1) none = .ok partF := by kernel_rfl'

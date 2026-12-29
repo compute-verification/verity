@@ -28,10 +28,18 @@ open Lean (Json)
 /-- The two rows' published domains: 64 zero bytes for `x`, 64 one bytes for `out`. -/
 def ID0 : String := String.ofList (List.replicate 128 '0')
 def ID1 : String := String.ofList ((List.replicate 64 ['0', '1']).flatten)
-def RT0 : String :=
-  "0d78be2ccc9e48797557bf00f7076e83a72e41090f7144533dd4ad4b19eb3292413cd358b63df0e6e5a3471619edb94c256b47b6ba7f3db7ab83d8be6128bf6a"
-def RT1 : String :=
-  "5ac56c0e1b73a21af730eacd0deb35de1c8505ddfcc5eb2dddd05628099b04c071c1766937a4d3236310c3e38709a2bd4090fb24ab552b7942b6d9cc502257be"
+
+/-- The root of a tree of one row, the zero row's commitment under a zero salt, at the domain `d`. -/
+def rootAt (d : ByteArray) : ByteArray :=
+  FV3.root d #[Registered.leafAs HmRow.ROW_SCHEMA d 0 (Hm96.Default512.treeLeaf BC)] Sha512.hash
+
+/-- The two rows' published domains, as bytes. -/
+def IB0 : ByteArray := ⟨Array.replicate 64 0⟩
+def IB1 : ByteArray := ⟨Array.replicate 64 1⟩
+
+/-- The two rows' published roots, tied to `rootAt` by `pub0` and `pub1`. -/
+def RT0 : String := hex% (rootAt IB0)
+def RT1 : String := hex% (rootAt IB1)
 
 def fv3H : Json := Json.mkObj [("domain_ids", Json.mkObj [("out", .str ID1), ("x", .str ID0)]),
   ("frame", .str "frame-v3-sha512"), ("roots", Json.mkObj [("out", .str RT1), ("x", .str RT0)]),

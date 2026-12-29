@@ -58,14 +58,8 @@ theorem bound_files : ProvedScope.programBound (.ok cirO)
 
 /-! ## The roots differ -/
 
-/-- The registered roots of the two rows, whose domains are their names. -/
-def RG0 : String :=
-  "34d9d713527674846e983858058497dd125a2425e72fc6b4ccb8b4663619d8ac20e1fdb1da0a6b3d2916c247f9d7b71f98c5dc26cd11c2743e647fb3f28dc947"
-def RG1 : String :=
-  "d6efec96a3e73c24f242395c73fedda0d3149fee4787f01e6d87721df8a1ff41f13ce0d6f4b29aa7e5687dbda1d5f7ae991618f81288ee04d5277aaee18e81dc"
-
-theorem reg0 : hexOf (rootAt "x".toUTF8) = RG0 := by unfold rootAt; rw [tl_eq]; decide +kernel
-theorem reg1 : hexOf (rootAt "out".toUTF8) = RG1 := by unfold rootAt; rw [tl_eq]; decide +kernel
+/-- The registered roots of the two rows, whose domains are their names, differ. -/
+theorem reg_ne : rootAt "x".toUTF8 ≠ rootAt "out".toUTF8 := by unfold rootAt; rw [tl_eq]; decide +kernel
 
 theorem collidesBy_two (dom : ℕ → ByteArray) {f : ℕ → ByteArray} (h : f 0 ≠ f 1) :
     PortRoots.collidesBy 2 dom ((Array.range 2).map f) = false := by
@@ -86,7 +80,7 @@ theorem collides_circ : PortRoots.collidesWith Sha512.hash cirO popO (popO).n = 
   rw [ports_circ]
   refine collidesBy_two _ fun h => ?_
   rw [h0, h1] at h
-  exact absurd (reg0.symm.trans ((congrArg hexOf h).trans reg1)) (by decide +kernel)
+  exact reg_ne h
 
 theorem collidesPub_circ : PortRoots.collidesPubWith Sha512.hash cirO popO = false := by
   have h0 : PortRoots.pubRootWith Sha512.hash cirO popO 0 = rootAt IB0 := by

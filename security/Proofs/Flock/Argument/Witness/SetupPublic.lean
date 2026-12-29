@@ -73,13 +73,7 @@ theorem drawn_pop (hK : (KO).isEmpty = false) (hdD : canonUtf8 (hdrD (hexOf HO) 
 
 /-! ## The public file's check -/
 
-/-- The root of a tree of one row, the zero row's commitment under a zero salt, at the domain `d`. -/
-def rootAt (d : ByteArray) : ByteArray :=
-  FV3.root d #[Registered.leafAs HmRow.ROW_SCHEMA d 0 (Hm96.Default512.treeLeaf BC)] Sha512.hash
-
-/-- The two rows' published domains and roots, as bytes. -/
-def IB0 : ByteArray := ⟨Array.replicate 64 0⟩
-def IB1 : ByteArray := ⟨Array.replicate 64 1⟩
+/-- The two rows' published roots, as the verifier reads them from the header. -/
 def RB0 : ByteArray := (unhex RT0).toOption.getD ByteArray.empty
 def RB1 : ByteArray := (unhex RT1).toOption.getD ByteArray.empty
 
