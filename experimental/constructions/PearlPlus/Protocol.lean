@@ -1,10 +1,11 @@
+import constructions.Common.Words
 import verity.protocols.accounting.compute.PoUW
 
 /-! The messages, the verifier's check, and the protocol as Core's graph `Rounds.pouw`, which lacks
     nothing for this form. The declaration reaches the verifier's turns only. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
-open Rounds
+open Common Rounds
 
 /-- A tile of a call: the positions of its rows in the call's activation matrix A, the positions of its
     rows in the fixed operand B, and its tickets, the weight it is drawn with. -/
@@ -61,17 +62,7 @@ structure Opening where
   blind : List Nat
   path : List Nat
 
-/-! Words on the wire: `width` bits each, low bit first. A sequence of sequences of words is sent as
-    each one's length and then its words. -/
-
-def word (w n : Nat) : Message := (List.range w).map n.testBit
-def unword (bs : Message) : Nat := bs.foldr (fun b n => 2 * n + b.toNat) 0
-def enc (w : Nat) (ws : List Nat) : Message := ws.flatMap (word w)
-def decN (w : Nat) : Nat → Message → List Nat
-  | 0, _ => []
-  | _+1, [] => []
-  | f+1, m => unword (m.take w) :: decN w f (m.drop w)
-def dec (w : Nat) (m : Message) : List Nat := decN w m.length m
+/-! A sequence of sequences of words is sent as each one's length and then its words. -/
 
 def framesN : Nat → List Nat → Option (List (List Nat))
   | _, [] => some []
