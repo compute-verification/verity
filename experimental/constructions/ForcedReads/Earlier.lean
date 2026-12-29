@@ -345,7 +345,7 @@ theorem charged_run (x : Oracles (N*n) Q R D) :
   · unfold deviceCalls callsEarlier
     erw [cl]
     rw [List.countP_map]
-    refine (List.countP_congr fun a _ => ?_).trans (count_or_disj _ _ (fun a l => ?_) _)
+    refine (List.countP_congr fun a _ => ?_).trans (count_or_disj _ _ _ fun a l => ?_)
     · have := (chargedStep_counts (k := k) sd a).1
       simp only [chargedStep] at this
       rw [Function.comp_apply,this]
