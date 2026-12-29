@@ -72,6 +72,11 @@ GLOSSARY = [
         since=since(f"{PACKAGES}/Poub")),
     Row("a trusted measuring device, as a type", "Attester", code=r"\b(?:structure|def|abbrev) (?:\w+\.)*\w*[dD]evice\b",
         trees=(f"{LIBRARIES}/Network", f"{PACKAGES}/Network", f"{PACKAGES}/Wipe")),
+    Row("a period's window as the network attester reports it, as a type", "ExecutionPhase", code=r"\bPhase\b",
+        trees=(f"{LIBRARIES}/Network",)),
+    Row("the opened rows and leaf of a tile, as a type", "TileOpening", code=r"\bstructure Opening\b", trees=(LIBRARIES,)),
+    Row("a record or a type that is not numbers on the wire", "a name for its role, not Words",
+        code=r"\bstructure Words\b|^ +Words : Type\b", trees=(LIBRARIES,)),
     Row("the outcomes, messages or challenges of a run", "set, sequence, distribution",
         prose=r"\blists? of (?:challenges|messages|blocks|stages|provers|runs)\b"),
 ]
@@ -119,7 +124,7 @@ def main():
                 continue
             # A phrase may break across two lines.
             for text, pattern in ((prose, (row.prose or "").replace(" ", r"\s+")), (code, row.code)):
-                flags = re.IGNORECASE if text is prose else 0
+                flags = re.MULTILINE | (re.IGNORECASE if text is prose else 0)
                 for m in re.finditer(pattern, text, flags) if pattern else ():
                     held = next((e for e in row.since if under(path, e)), None)
                     if held:
