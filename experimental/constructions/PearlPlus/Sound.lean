@@ -19,7 +19,7 @@ theorem verdict_eq : verdict S saltBits sampleBits σ d c1 c2 =
       if c2.length = sampleBits then (σ [[c1], [c1, c2]]).bind fun openings =>
         some [accepts S d c1 ticket c2 openings] else none
     else none := by
-  simp only [verdict, outcome, graph, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
+  simp only [verdict, outcome, outcomeOf, graph, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
     Verity.Dataflow.foldM, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Action.challenge, Action.reply, Action.reply₂, Action.test, Action.ofFn, Action.respond,
