@@ -162,12 +162,7 @@ theorem plain_rep_mirrors (B : Built s t) {w : Claims.Flock.Wit} (hw : Traced t 
   obtain ⟨hn, hL, hsd, hq, hext⟩ := fast100_ligerito B.levels
   have hseam := fast100_level _ _ B.levels
   have hcp := Lg.fast100_cap B.levels
-  have hrem : ∀ i < (levelsOf t).levels.size - 1, remaining (levelsOf t) i =
-      (levelsOf t).n - (levelsOf t).k0 - 3 * i + 1 := by
-    intro i hi
-    induction i with
-    | zero => rfl
-    | succ i ih => rw [remaining, ih (by omega)]; omega
+  have hrem := remaining_eq hsd
   have hinside : ∀ b < (levelsOf t).levels.size, ∀ coins, ∀ q ∈ positions (lvl (levelsOf t) b) coins,
       q < 2 ^ (lvl (levelsOf t) b).d := fun b hb coins => Lg.positions_lt_d (hseam _ (Lg.getD_mem _ hb)) coins
   have hfits : ∀ b < (levelsOf t).levels.size, (lvl (levelsOf t) b).cap ≤ (lvl (levelsOf t) b).d :=
@@ -202,10 +197,7 @@ theorem plain_rep_mirrors (B : Built s t) {w : Claims.Flock.Wit} (hw : Traced t 
     constructor
     · intro k _
       rw [hzc]
-      refine FlockSoundness.Discharge.Composed.Zerocheck.pinned_append_ne_one _ (fun k hk => ?_) k
-      rw [Array.size_map, Array.size_range] at hk
-      rw [FlockSoundness.Discharge.Composed.Zerocheck.get_map_range _ hk]
-      exact outer_ne_one B w ρ ω r hω hr k hk
+      exact outer_coins_ne_one (outer_ne_one B w ρ ω r hω hr) k
     · have hpts : ∀ p ∈ (linkPoints s ω).toList, p.size = t.mPts := by
         intro p hp
         obtain ⟨i, -, rfl⟩ := Array.mem_map.1 (Array.mem_toList_iff.1 hp)

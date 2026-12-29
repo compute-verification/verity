@@ -73,8 +73,8 @@ theorem mirror_outerPoint (st : Verifier.Reducing) {s : Prover.Talk C} {v : Arra
   obtain ⟨r₁, h₁, hrun⟩ := go_bind_ok hrun
   obtain ⟨r₂, h₂, hrun⟩ := go_bind_ok hrun
   obtain ⟨rfl, rfl, -⟩ := go_pure_ok hrun
-  exact ⟨_, squeeze_size ch _ _ h₂, rfl, (mirror_squeeze ch _ _ h₁).bind ((mirror_squeeze ch _ _ h₂).bind
-    (Mirrors.pure _ _))⟩
+  obtain ⟨size, m₂⟩ := mirror_squeeze ch _ _ h₂
+  exact ⟨_, size, rfl, (mirror_squeeze ch _ _ h₁).2.bind (m₂.bind (Mirrors.pure _ _))⟩
 
 theorem mirror_firstCoin (rows : Array F128 × Array F128) {P : _root_.Flock.Proof}
     (h₁ : P.zerocheck.round1ab = rows.1) (h₂ : P.zerocheck.round1c = rows.2) {s : Prover.Talk C} {v : F128}

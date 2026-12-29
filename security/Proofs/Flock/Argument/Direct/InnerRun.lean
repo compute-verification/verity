@@ -108,8 +108,7 @@ theorem inner_mirror (lay : Zk.PadLayout) (p : FlockComplete.PadsZk) (hp : PadSh
   unfold batching at h₂
   obtain ⟨⟨⟨u₃, t₂₁⟩, c₂₁⟩, e₃, f₃⟩ := go_bind_ok h₂
   have m₄ := mirror_absorbSlice _ e₃
-  have m₅ := mirror_squeeze ch 2 _ f₃
-  have hgs := squeeze_size ch 2 _ f₃
+  obtain ⟨hgs, m₅⟩ := mirror_squeeze ch 2 _ f₃
   obtain ⟨⟨⟨l, t₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok k₂
   obtain ⟨hl, rfl, rfl⟩ := mirror_liftM h₃
   obtain ⟨⟨⟨beta, t₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok k₃
@@ -123,8 +122,7 @@ theorem inner_mirror (lay : Zk.PadLayout) (p : FlockComplete.PadsZk) (hp : PadSh
   unfold Verity.Flock.Argument.Prover.columnCoins at h₆
   obtain ⟨⟨⟨u₅, t₆₁⟩, c₆₁⟩, e₅, f₅⟩ := go_bind_ok h₆
   have m₈ := mirror_absorbSlice _ e₅
-  have m₉ := mirror_squeeze ch 2 _ f₅
-  have hcs := squeeze_size ch 2 _ f₅
+  obtain ⟨hcs, m₉⟩ := mirror_squeeze ch 2 _ f₅
   obtain ⟨rfl, rfl, -⟩ := go_pure_ok k₆
   dsimp only at hl hb
   -- what the prover's two tests established

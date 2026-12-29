@@ -65,8 +65,6 @@ NEAR = {
     "FlockArgument.Direct.plain_reduce_closed FlockArgument.Direct.reduce_closed": SIDES + "the phases' closed forms",
     "FlockArgument.Masked.op₀Z_none FlockArgument.op₀L_noOpens": SIDES + "the openings and what verifies them",
     "FlockArgument.Prover.setting_sessionP FlockArgument.Prover.setting_sessionPZk": SIDES + "the sessions",
-    "FlockArgument.Direct.masked_ringSwitch_accepts FlockArgument.Direct.plain_ringSwitch_accepts":
-        "both are `ringSwitch_complete`, at the masked party and the plain one",
     "FlockArgument.Direct.mirror_firstCoin FlockArgument.Direct.mirror_lastCoin": "one message and two, a line for each",
     "Verity.Flock.Argument.Verifier.masked_rep Verity.Flock.Argument.Verifier.plain_rep": SIDES + "the repetitions",
     "Verity.Flock.Argument.Verifier.queryLevel0_eq Verity.Flock.Argument.Verifier.queryLevel_eq":

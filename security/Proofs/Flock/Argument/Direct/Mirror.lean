@@ -125,15 +125,15 @@ theorem mirror_absorbSlice (xs : Array F128) {s : Talk C} {v : Unit} {t : Transc
     (h : go (liftTM (absorbSlice xs) : PM C Unit) s = .ok ((v, t), c)) : Mirrors (absorbSlice xs) s.1 v t :=
   (mirror_lift (fun p => xs.foldl F128.pushBytes (p ++ header 3 2 xs.size)) h).1
 
-/-- **A squeeze**: the prover records the round its coins answer, and the verifier, reading it, draws the same coins. -/
+/-- **A squeeze**: the prover records the round its coins answer, `n` of them, and the verifier, reading it, draws the same
+coins. -/
 theorem mirror_squeeze (kind : UInt8) (n : Nat) {s : Talk C} {v : Array F128} {t : Transcript} {c : C}
-    (h : go (squeezeP ch kind n) s = .ok ((v, t), c)) : Mirrors (Transcript.squeeze kind n) s.1 v t := by
-  intro hs
+    (h : go (squeezeP ch kind n) s = .ok ((v, t), c)) : v.size = n ∧ Mirrors (Transcript.squeeze kind n) s.1 v t := by
   unfold squeezeP go at h
   by_cases hn : n = 0
   · subst hn
     cases h
-    exact ⟨List.prefix_refl _, hs, fun _ _ => rfl⟩
+    exact ⟨rfl, fun hs => ⟨List.prefix_refl _, hs, fun _ _ => rfl⟩⟩
   · simp only [hn, ↓reduceIte] at h
     simp only [StateT.run] at h
     change StateT.run (_ >>= _) s.2 = _ at h
@@ -143,6 +143,7 @@ theorem mirror_squeeze (kind : UInt8) (n : Nat) {s : Talk C} {v : Array F128} {t
     | ok r =>
       rw [e] at h
       cases h
+      refine ⟨by simp, fun hs => ?_⟩
       have hs' : s.1.k = s.1.rounds.size := hs
       refine ⟨by simp [List.prefix_append], by simp [Synced, hs'], fun R hR => ?_⟩
       obtain ⟨q, hget, hn', hc', hb'⟩ := hR s.1.k
@@ -153,27 +154,12 @@ theorem mirror_squeeze (kind : UInt8) (n : Nat) {s : Talk C} {v : Array F128} {t
       have hc : framed ⟨R, s.1.k, s.1.pending⟩ kind n = framed s.1 kind n := rfl
       simp [hc, hn', hc', hb', Round.answers, view]
 
-theorem squeeze_size (kind : UInt8) (n : Nat) {s : Talk C} {v : Array F128} {t : Transcript} {c : C}
-    (h : go (squeezeP ch kind n) s = .ok ((v, t), c)) : v.size = n := by
-  unfold squeezeP go at h
-  by_cases hn : n = 0
-  · subst hn
-    cases h
-    rfl
-  · simp only [hn, ↓reduceIte] at h
-    simp only [StateT.run] at h
-    change StateT.run (_ >>= _) s.2 = _ at h
-    rw [StateT.run_bind] at h
-    cases e : (ch.round (framed s.1 kind n)).run s.2 with
-    | error _ => rw [e] at h; cases h
-    | ok r => rw [e] at h; cases h; simp
-
 theorem mirror_sample {s : Talk C} {v : F128} {t : Transcript} {c : C}
     (h : go (sampleP ch) s = .ok ((v, t), c)) : Mirrors Transcript.sample s.1 v t := by
   unfold sampleP at h
   obtain ⟨r, h₁, h₂⟩ := go_bind_ok h
   obtain ⟨rfl, rfl, -⟩ := go_pure_ok h₂
-  exact (mirror_squeeze ch 1 1 h₁).bind (Mirrors.pure _ _)
+  exact (mirror_squeeze ch 1 1 h₁).2.bind (Mirrors.pure _ _)
 
 /-- A sent message is answered by the verifier's challenge. -/
 theorem mirror_challenge {g : F128 × F128} {s : Talk C} {v : F128} {t : Transcript} {c : C}

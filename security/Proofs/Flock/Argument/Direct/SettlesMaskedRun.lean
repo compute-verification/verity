@@ -156,11 +156,7 @@ theorem masked_rep_mirrors (hT : TableT st tr) (hin : RepIn sha512 st tr ω 0 v 
   rw [← htr] at hzb hab hbb
   obtain ⟨hn, hk0, hL, hsd, -, hseam, -, -, -, -, hcapd, hext⟩ := L0.zkSch_facts h25 h35 hin.schedule
   have hN : v.1.n = st.m - 7 := zkSchedule_n hin.schedule
-  have hrem : ∀ i < v.1.levels.size - 1, remaining v.1 i = v.1.n - v.1.k0 - 3 * i + 1 := by
-    intro i hi
-    induction i with
-    | zero => rfl
-    | succ i ih => rw [remaining, ih (by omega)]; omega
+  have hrem := remaining_eq hsd
   have hinside : ∀ b < v.1.levels.size, ∀ coins, ∀ q ∈ positions (lvl v.1 b) coins, q < 2 ^ (lvl v.1 b).d :=
     fun b hb coins => Lg.positions_lt_d (hseam b hb) coins
   set resp : ℕ → Hash.Msg := fun j => (Claims.coinSeq r j).bytes with hresp
@@ -217,9 +213,7 @@ theorem masked_rep_mirrors (hT : TableT st tr) (hin : RepIn sha512 st tr ω 0 v 
     constructor
     · intro k _
       rw [hzc]
-      refine FlockSoundness.Discharge.Composed.Zerocheck.pinned_append_ne_one _ (fun k hk => ?_) k
-      rw [Array.size_map, Array.size_range] at hk
-      rw [FlockSoundness.Discharge.Composed.Zerocheck.get_map_range _ hk]
+      refine outer_coins_ne_one (fun k hk => ?_) k
       show coinOf (Claims.coinSeq r (l.size + 1)).bytes k ≠ 1
       rw [coinOf_bytes]
       exact hco.2.1 k hk

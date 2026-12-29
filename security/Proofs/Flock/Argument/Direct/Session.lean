@@ -152,6 +152,19 @@ theorem queryP_state (nonce : ℕ → ℕ → UInt64) (ms : MerkleScheme) (lv : 
   unfold queryP sampleVecP
   sim_walk [liftT_state, squeezeP_state resp, powP_state]
 
+/-- The variables left before each level's lanes, where the levels fold no more than the word has. -/
+theorem remaining_eq {sch : _root_.Flock.Schedule} (h : sch.k0 + 3 * (sch.levels.size - 1) ≤ sch.n) :
+    ∀ i < sch.levels.size - 1, Verifier.remaining sch i = sch.n - sch.k0 - 3 * i + 1
+  | 0, _ => rfl
+  | i + 1, hi => by rw [Verifier.remaining, remaining_eq h i (by omega)]; omega
+
+/-- No outer coordinate of the zerocheck is one where none of its coins is. -/
+theorem outer_coins_ne_one {n : ℕ} {f : ℕ → F128} (h : ∀ k < n, f k ≠ 1) (k : ℕ) : (pinned ++ (Array.range n).map f)[k]! ≠ 1 :=
+  FlockSoundness.Discharge.Composed.Zerocheck.pinned_append_ne_one _ (fun k hk => by
+    rw [Array.size_map, Array.size_range] at hk
+    rw [FlockSoundness.Discharge.Composed.Zerocheck.get_map_range _ hk]
+    exact h k hk) k
+
 /-- **A level's openings open under fitted salts**, at a scheme's sizes, where its cap and positions fit its codeword. -/
 theorem levelOpens_committed {ms : MerkleScheme} (sized : Prover.Sized ms) {lv : Level} (fits : lv.cap ≤ lv.d)
     (inside : ∀ coins, ∀ q ∈ positions lv coins, q < 2 ^ lv.d) {rows : Array (Array F128)} {lanes : ℕ}

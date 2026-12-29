@@ -161,7 +161,8 @@ theorem plain_repetition_accepts {hs : Hashes (StateT C V)} (st : Setup) (sch : 
   obtain ⟨vred, m₁, -, hz', hl', hw', hc'⟩ := sumchecks_complete ch (maskedReducing st) (clear_undoes _ _) none
     (Prover.flat cm.cap) tr hm hk hab S hc hfd hmS w hpin hz ha hb h₁ hco₁
     (Prover.proofFrom st.merkle sch cm red out lg) rfl rfl rfl
-  have m₂ := plain_ringSwitch_accepts ch st (maskedReducing st) rfl rfl #[] tr red extras hco₂ vred hz' hl' hw' hc' h₂
+  have m₂ := ringSwitch_complete ch Verifier.plain st (R := Eq) (fun _ _ _ _ h h' => h'.trans h.symm) (fun _ _ => rfl)
+    (maskedReducing st) rfl rfl none #[] tr red extras hco₂ vred hz' hl' hw' hc' h₂
     (Prover.proofFrom st.merkle sch cm red out lg) rfl
   obtain ⟨lanes, levels, stF, m₃, hacc⟩ := plain_opening_mirror ch st.merkle sch _ out.2.1 cm g
     (Prover.basisVals out.2.2 (st.m - 7)) (_root_.Flock.basis out.2.2) h₅ ⟨rfl, rfl, rfl, rfl, rfl⟩ hL hr hr' hopens hM0
@@ -274,8 +275,8 @@ theorem masked_repetition_accepts (st : Setup) (sch : _root_.Flock.Schedule) (na
   dsimp only [maskedSide] at h₄ k₃
   rw [hlay] at k₃
   set P' := Prover.proofFrom st.merkle sch cm red out lg with hP'
-  obtain ⟨vred, m₁, -, hz', hl', -, -⟩ := masked_sumchecks_accepts ch (maskedReducing st) mk.lay mk.h
-    (by rw [hh, hp.len]) hn hn' (by rw [hh]; exact hpad) _ _ tr hm hk hab S hc hfd hmS w hpin hz ha hb h₁ hco₁ P' rfl rfl
+  obtain ⟨vred, m₁, -, hz', hl', -, -⟩ := sumchecks_complete ch (maskedReducing st)
+    (behind_undoes mk.lay mk.h (by rw [hh, hp.len]) hn hn' (by rw [hh]; exact hpad)) _ _ tr hm hk hab S hc hfd hmS w hpin hz ha hb h₁ hco₁ P' rfl rfl
     rfl
   obtain ⟨hzp, hroot, hclose⟩ := closing_mirror ch st sch dom pads (hlay ▸ hp) salt₀ P' (msgs, rec₀) vred k₃
   cases zp with
@@ -284,8 +285,8 @@ theorem masked_repetition_accepts (st : Setup) (sch : _root_.Flock.Schedule) (na
   subst e₁
   have e₂' := e₂.symm
   subst e₂'
-  have m₂ := masked_ringSwitch_accepts ch st mk.lay mk.h (maskedReducing st) rfl rfl _ prior tr red extras
-    hco₂ vred hz' hl' h₂ ⟨P', msgs, zin⟩ rfl
+  have m₂ := ringSwitch_complete ch Verifier.masked st (R := fun _ _ => True) (fun _ _ _ _ _ _ => rfl) (fun _ _ => rfl)
+    (maskedReducing st) rfl rfl _ prior tr red extras hco₂ vred hz' hl' trivial trivial h₂ ⟨P', msgs, zin⟩ rfl
   obtain ⟨lanes, levels, stF, m₃, hrec, hacc⟩ := masked_opening_mirror ch mk ⟨pad, r, msgs⟩ st.merkle sch _ out.2.1
     cm g _ (_root_.Flock.basis out.2.2) h₄ rfl hshape ⟨rfl, rfl, rfl, rfl, rfl⟩ hk0 hL hr hr' hopens hM0 hyr
   have m₁' : Mirrors (Verifier.sumchecks (Verifier.behind (Zk.PadLayout.new st.m st.kLog sch.k0)) (maskedReducing st)

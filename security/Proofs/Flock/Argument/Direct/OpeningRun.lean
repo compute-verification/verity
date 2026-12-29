@@ -162,7 +162,7 @@ theorem draw_mirror (kind : UInt8) (n : Nat) {s s' : Sent} {c c' : C} {v : Array
     (h : Prover.go (draw ch kind n) (s, c) = .ok ((v, s'), c')) :
     ∃ t, s' = { s with transcript := t } ∧ Mirrors (Transcript.squeeze kind n) s.transcript v t ∧ v.size = n := by
   obtain ⟨t, rfl, h₁⟩ := go_act_ok h
-  exact ⟨t, rfl, mirror_squeeze ch kind n h₁, squeeze_size ch kind n h₁⟩
+  exact ⟨t, rfl, (mirror_squeeze ch kind n h₁).symm⟩
 
 end Acts
 
@@ -491,12 +491,10 @@ theorem rise_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : A
     (hcap : sd'.caps.toList <+: p.recursiveCaps.toList → cap' = sd'.held.cap)
     (hop : sd'.proofs.toList <+: p.initialProof :: p.recursiveProofs.toList → opened = sd'.proofs.back!)
     (hM : sd.caps.toList <+: p.recursiveCaps.toList → LevelOpens ms capQ sd.held (lvl sch a) lanes) :
-    (∃ st', Paired (do
-        nextLevel p cap' (remaining sch a) split
-        let r ← queries ms p (lvl sch a) capQ opened lanes width fold
-        batch p (E r) cols level r.1) p (s, (sd.caps, sd.proofs)) st () (s', (sd'.caps, sd'.proofs)) st') ∧
-      sd'.held = commitTo ms (lvl sch (a + 1)) salts[a + 1]! (tableOf sd.front.word) ∧
-      sd'.caps = sd.caps.push sd'.held.cap ∧ ∃ o, sd'.proofs = sd.proofs.push o := by
+    ∃ st', Paired (do
+      nextLevel p cap' (remaining sch a) split
+      let r ← queries ms p (lvl sch a) capQ opened lanes width fold
+      batch p (E r) cols level r.1) p (s, (sd.caps, sd.proofs)) st () (s', (sd'.caps, sd'.proofs)) st' := by
   unfold rise at h
   obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok h
   clear h
@@ -504,7 +502,6 @@ theorem rise_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : A
   obtain ⟨⟨⟨q, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok k₂
   obtain ⟨⟨⟨f₄, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok k₃
   obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok k₄
-  refine ⟨?_, rfl, rfl, _, rfl⟩
   let Kf : Array (Array ByteArray) × Array LevelProof :=
     (sd.caps.push (commitTo ms (lvl sch (a + 1)) salts[a + 1]! (tableOf sd.front.word)).cap, sd.proofs.push q.1)
   have hKf : sd.caps.toList <+: Kf.1.toList ∧ sd.proofs.toList <+: Kf.2.toList := ⟨prefix_push _ _, prefix_push _ _⟩
@@ -596,7 +593,7 @@ theorem level_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : 
     (#[], (0, 0)) 4 _ _ _ _ _ _ st h₁
   obtain ⟨hc, hcm, hcs, hcp⟩ := hheld
   obtain ⟨hheld', hcaps', o, hproofs'⟩ := rise_shape ch ms sch salts (i + 1) _ _ k₁
-  obtain ⟨hrise, -⟩ := rise_paired ch (p := p) ms sch salts (i + 1) { sd with front := f₁ } sd'
+  have hrise := rise_paired ch (p := p) ms sch salts (i + 1) { sd with front := f₁ } sd'
     st₁ p.recursiveCaps[i + 1]! p.recursiveCaps[i]! (i + 1) p.recursiveProofs[i]! (2 ^ (lvl sch (i + 1)).lanes) Array.size
     v₁.1 (fun r => r.2) (remaining sch i - 4) (i + 1) k₁
     (fun hp => by
@@ -835,7 +832,7 @@ theorem openFrom_paired (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _ro
   obtain ⟨hheld₁, hcaps₁, o, hproofs₁⟩ := rise_shape ch ms sch salts 0 _ _ h₁
   have hH₁ : Held ms sch salts 0 sd₁ :=
     ⟨by rw [hcaps₁]; rfl, by rw [hcaps₁, back_push], by rw [hproofs₁]; rfl, _, hheld₁⟩
-  obtain ⟨⟨st₁, hp₁⟩, -⟩ := rise_paired ch (p := proofOf cm.cap sd₂.caps sd₂.proofs fin s') ms sch salts 0
+  obtain ⟨st₁, hp₁⟩ := rise_paired ch (p := proofOf cm.cap sd₂.caps sd₂.proofs fin s') ms sch salts 0
     ⟨f, cm, #[], #[]⟩ sd₁ st (proofOf cm.cap sd₂.caps sd₂.proofs fin s').recursiveCaps[0]! cm.cap 0
     (proofOf cm.cap sd₂.caps sd₂.proofs fin s').initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
     (foldedLanes hide (lvl sch 0)) lanes.1
@@ -1034,26 +1031,17 @@ theorem opening_mirror (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _roo
         Mirrors (opening hide ms sch T cm.cap P basisAt) s.transcript rec s'.transcript := by
   obtain ⟨hcap, K', levels, stF, ha, hp⟩ := openFrom_paired ch hide ms sch salts cm f st₀ lanes hrun hL hr hr' hopens hM0
     hyr
-  have hrest : Paired (do
-      let lanes ← steps (fun j => laneRound hide P (j + 1 == sch.k0)) sch.k0 (#[], (0, 0))
-      nextLevel P P.recursiveCaps[0]! (remaining sch 0) 0
-      let r ← queries ms P (lvl sch 0) cm.cap P.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
-        (foldedLanes hide (lvl sch 0)) lanes.1
-      batch P (withHidden hide (lvl sch 0) P.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
-      let levels ← steps (levelRound ms sch P) (sch.levels.size - 1) #[]
-      pure (lanes, levels)) P (sm, (#[], #[])) st₁ (lanes, levels) (s', K') stF := by
-    have H := Paired.bind (g := fun lanes => (do
-      nextLevel P P.recursiveCaps[0]! (remaining sch 0) 0
-      let r ← queries ms P (lvl sch 0) cm.cap P.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
-        (foldedLanes hide (lvl sch 0)) lanes.1
-      batch P (withHidden hide (lvl sch 0) P.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
-      let levels ← steps (levelRound ms sch P) (sch.levels.size - 1) #[]
-      pure (lanes, levels))) hlanes (by
-        have H' := hp.bind (g := fun levels => (Pure.pure (lanes, levels) : LM (Lanes × Array (Array F256))))
-          (Paired.pure _ _ _)
-        simp only [bind_assoc] at H'
-        exact H')
-    exact H
+  have hrest := Paired.bind (g := fun lanes => (do
+    nextLevel P P.recursiveCaps[0]! (remaining sch 0) 0
+    let r ← queries ms P (lvl sch 0) cm.cap P.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
+      (foldedLanes hide (lvl sch 0)) lanes.1
+    batch P (withHidden hide (lvl sch 0) P.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
+    let levels ← steps (levelRound ms sch P) (sch.levels.size - 1) #[]
+    pure (lanes, levels))) hlanes (by
+      have H' := hp.bind (g := fun levels => (Pure.pure (lanes, levels) : LM (Lanes × Array (Array F256))))
+        (Paired.pure _ _ _)
+      simp only [bind_assoc] at H'
+      exact H')
   have hpre : Paired (openingPre hide ms sch cm.cap P) P (sa, (#[], #[])) (openingInit T) (lanes, levels) (s', K') stF :=
     hfirst.bind hrest
   have hm := hpre.mirrors ha hempty
