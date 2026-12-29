@@ -1,6 +1,6 @@
 import security.Definitions.Goals
 import security.Definitions.InputComplexity
-import security.Proofs.Finite
+import security.Proofs.Task
 
 set_option autoImplicit false
 namespace Verity.InputComplexity
@@ -319,7 +319,9 @@ theorem profile.excludes {H : A → Prop} {b : Cost}
     (model : ∃ z, ∀ w, one w → H (actual w) → target (actual w) → Q w (out w) →
       ∃ r, Run F z (x w) r ∧ r.cost.fits b ∧ R w r.output ∧ Q w r.output)
     (hard : ¬profile F runs x (fun w y => R w y ∧ Q w y) (η+1) b) :
-    hits runs (fun w => one w ∧ Q w (out w)) ≤ δ + η := by
+    Task.Joint runs id one out Q (δ + η) runs.length := by
+  apply Task.joint_count.mpr
+  simp only [id_eq]
   obtain ⟨z,rep⟩ := model
   apply Nat.le_of_not_lt
   intro many
@@ -371,7 +373,9 @@ theorem excludes
     (correct : ∀ w, one w → target (actual w) → R w (out w))
     (forced : ¬Solves F runs x R (ε+1) (fun r => r.cost.cLoc ≤ c ∧ r.compute < N))
     (hard : ¬IC_le F c runs x Q (η+1) (T-N)) :
-    hits runs (fun w => one w ∧ Q w (out w)) ≤ δ + ε + η := by
+    Task.Joint runs id one out Q (δ + ε + η) runs.length := by
+  apply Task.joint_count.mpr
+  simp only [id_eq]
   exact Nat.le_of_not_lt fun many =>
     hard (transfer account model correct forced (by omega))
 

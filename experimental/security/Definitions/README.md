@@ -62,6 +62,8 @@ The [CPU example](../../../calibration/learning/README.md#local-complexity-of-on
 
 ## Input complexity of a task
 
+For [transfer to a private task](../README.md#transfer-to-a-private-task), import [`security.Definitions.Transfer`](Transfer.lean). It collects [task hardness and joint success](Task.lean), [static circuit budgets](Communication.lean) and the hypotheses used to reproduce a private answer from a fixed circuit. The [profile equivalence](../Proofs/Transfer/Profile.lean) specializes `Task.Hard` to the following fixed-program experiment.
+
 Fix the following before sampling.
 
 1. A program $F$ shared by every copy. Measure the input bits and work relative to this $F$. Choosing $F$ separately for each answer would allow hardcoding.

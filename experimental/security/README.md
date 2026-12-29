@@ -9,7 +9,7 @@ Fix the set $\mathcal E$ we want the verifier to enforce before the prover choos
 
 The [period theorem](Proofs/Period.lean) gives a conditional enforcement bound. Each check contributes a relation between the actual computation and one shared declaration. Together, the relations must imply membership in $\mathcal E$ for every declaration allowed by policy. A deployment must justify that implication, the component errors and the connection to the prover program.
 
-The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had to store and what it had to transfer. The [learning arguments](#what-counts-as-training) separate success on one run from success across datasets or starts. The [status table](#status-of-the-argument) lists the outstanding assumptions.
+The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had to store and what it had to transfer. For success across a distribution of inputs, start with [transfer to a private task](#transfer-to-a-private-task). The [learning arguments](#what-counts-as-training) separate success on one run from success across datasets or starts. The [status table](#status-of-the-argument) lists the outstanding assumptions.
 
 **What Lean connects to the implementation.** For [one period](../verity/protocols/Verity.lean), [Lean derives](Proofs/Protocols/Composition.lean) the policy decision and each child verdict from the final decision. The [period theorem](Proofs/Period.lean) uses error bounds for those results in the combined run. A proof for a protocol run alone still needs to justify its use in that setting.
 
@@ -382,6 +382,8 @@ All probabilities use the original experiment, including aborts. Lean [counts ru
 
 ## How to read a resource claim
 
+Start by establishing what the check forces the prover to compute. The [transfer argument](#transfer-to-a-private-task) then asks how that work limits a second task.
+
 1. **Materialization.** Which bits must occur at which actual sources, on which devices, by what deadline?
 2. **Causality.** What was fixed before the challenge? Which later inputs could affect the response?
 3. **Complexity.** Given those inputs, how much work or additional information does producing the required tuple cost?
@@ -431,6 +433,64 @@ $$
 Each row needs its own upper bound. Excluding one pair alone cannot tell us which resource exceeded its budget. The [two-period example](Proofs/HARDWARE.md#when-can-a-transfer-replace-computation) shows both possibilities and how keeping the actual $R$ strengthens the result when the sender lacks the challenge.
 
 **What if we locate only a receipt $Y$?** If $Y\xrightarrow{d,0}Z$, composition gives $A\xrightarrow{w+d,r}Z$. Any lower bound on the combined work must allow for those $d$ decoding gates. A circuit computing the receipt from $Z$ gives the arrow in the opposite direction.
+
+### Transfer to a private task
+
+**Can the prover pass the check and solve a second problem on the same run?** Import [`security.Definitions.Transfer`](Definitions/Transfer.lean) for the statements or [`security.Proofs.Transfer.All`](Proofs/Transfer/All.lean) for the proof methods. The latter has no workload or example dependencies.
+
+Fix the distribution of the task input $x$, a success criterion $Q(x,y)$ and a class of comparison strategies. Specify how to read the private answer $y$ from the prover's computation. A draw includes all randomness. Choose the prover before the draw.
+
+- [`Task.Hard`](Definitions/Task.lean) bounds $\Pr[Q(x,B(x))]$ by $\delta$ for **each** strategy $B$ in the class. The same $B$ must work across inputs.
+- [`Task.Joint`](Definitions/Task.lean) bounds $\Pr[\langle P,V\rangle=1 \land Q(x,y)]$ for the actual prover. The verifier need never see $y$. Refusals stay in the denominator.
+
+Lean uses finite lists with multiplicity and cross-multiplied integer bounds. Interpret these as probabilities for nonempty experiments and positive denominators. To bound success including runs the verifier refuses, [add the refusal rate](Proofs/Training/Joint.lean). A joint bound alone permits successful learning on every refusal.
+
+#### What must the transfer argument show?
+
+The goal is `Task.Joint`. There are several ways to bound the same event.
+
+- **Compare success rates.** Find a strategy within budget whose success on $Q$ is at least the prover's joint success minus $\varepsilon$. [`Task.of_comparison`](Proofs/Task.lean) gives a bound of $\delta+\varepsilon$. The two strategies can give different answers and succeed on different inputs.
+- **Use an enforced set.** Bound the probability of acceptance outside the set and the probability of solving $Q$ inside it. [`Task.of_enforcement`](Proofs/Task.lean) adds these probabilities, both measured over the original draws.
+- **Reproduce the private answer.** Construct a strategy within budget that recovers $y$ on a specified set of draws. Bound the probability of acceptance outside that set separately. This is the approach developed below.
+
+#### Three questions about the checked work
+
+Different proofs can use different notions of correctness, hardness and simplicity. Consider one fixed-circuit argument. Write $w$ for the task input $x$ together with the challenges that affect the work, $X(w)$ for the available input bits and $T(w)$ for the vector required by the check.
+
+1. **Correctness.** What does acceptance establish about the actual computation, and with what error?
+   `Correspondence` requires [exact wire agreement](Definitions/Correspondence.lean). For each visible verifier tape $z$, choose a set $E_z$ of inputs and one wire per coordinate of $T$. Those wires must carry $T(w)$ for every $w\in E_z$. The tape has the same distribution at every $w$, and $\Pr[\langle P,V\rangle=1 \land w\notin E_z]\le\varepsilon$. A correct declaration alone gives no such agreement.
+2. **Computational hardness.** How much computation does satisfying that condition require?
+   `ComputationalHardness` says any circuit computing the entire vector $T$ from $X$ on a set of probability greater than $\alpha$ needs at least $L$ gates. This counts shared work once.
+3. **Informational simplicity.** How little communication suffices to perform the checked work within a given compute budget?
+   `InformationalSimplicity` requires a strategy that generates $X(w)$ together with $T(w)$ or other specified values within the comparison budget. Each independent seed selects one implementation for all $x$. Generation must preserve $x$ and the distribution of $w$, including correlations between inputs and challenges. A deterministic construction uses one seed. The [salted example](Proofs/Examples/Transfer/Salted.lean) uses independent masks to generate the original challenges.
+
+**The gap.** Even if $T$ takes every available gate and admits a low-communication implementation, the prover's implementation may also produce a useful private answer. Why can a low-communication strategy recover that answer?
+
+For this proof, on each $E_z$ of probability greater than $\alpha$, show how to reproduce $y$ within budget for each seed. The strategy receives no indication of membership in $E_z$. It may produce any answer elsewhere. [`on_matches` and `Correspondence.joint`](Proofs/Transfer/Bound.lean) then give
+
+$$
+\Pr[\langle P,V\rangle=1 \land Q(x,y)] \le \varepsilon + \max(\alpha,\delta).
+$$
+
+For each tape, either $E_z$ has probability at most $\alpha$, or task hardness bounds the probability of both membership in $E_z$ and success on $Q$ by $\delta$. Average over tapes and add the correspondence error once.
+
+#### How to reproduce the private answer
+
+Use the [static circuit model](Definitions/Communication.lean) for the following bounds. Each block has limits on gates and incoming bits. Count a wire once per receiving block, even if used many times there. Inputs constant across the whole domain can be supplied as literals. The total limits bound the sums across blocks. A readout selects existing wires.
+
+- **Limited reuse.** Suppose the prover has $G$ gates. On the matching inputs, split the work into computing $T$ and recovering the full prover trace from $(X,T)$ using at most $G+h$ gates combined. Hardness leaves at most $B=G+h-L$ gates for recovery whenever a large matching set exists. Add $B$ gates and at most $2B$ incoming bits to the simplicity budget, with room for a gate and two inputs per block. [`by_limited_reuse`](Proofs/Transfer/LimitedReuse.lean) uses a common upper bound for $\alpha$ and $\delta$. [Checking every computed reference wire](Proofs/Transfer/Reuse.lean) gives $h=0$.
+- **Use the circuit structure.** [`by_exact_replay` and `by_projection`](Proofs/Transfer/Structural.lean) derive hardness from explicit tests on the required functions. For $m$ outputs those tests force $2m$ distinct NAND gates. At that size it suffices to supply the outputs and their complements. Under the stronger projection tests, with $s$ extra gates and $q$ private answer bits, supplying the outputs alone leaves at most $4s+q$ gates to reproduce the answer. [Masked projection](Proofs/Transfer/MaskedProjection.lean) allows a separate probability of exceeding its budget.
+- **Account for dynamic control flow.** [`by_unrolling`](Proofs/Transfer/Dataflow.lean) applies the fixed-circuit argument per realized wiring. At most $s$ binary decisions give at most $2^s$ wirings. Multiply the fixed-wiring success term by this factor before adding the correspondence error. [One branch](Proofs/Examples/Transfer/Choice.lean) can double success.
+
+The [fixed-program argument below](#from-forced-work-to-an-input-bound) reaches the same `Task.Joint` conclusion using framed inputs and deliveries. [`hard_iff_profile`](Proofs/Transfer/Profile.lean) proves that bounding every success count attainable by the [calibration evaluator](Proofs/InputComplexity/Search.lean) is exactly `Task.Hard` for its strategies. Applying this to the static circuit class requires `hard_of_profile`’s additional hypothesis. Each circuit strategy must have a representation using that program $F$ at the stated budgets.
+
+**Adding a construction.** Specify the experiment and private readout. Choose a proof of `Task.Joint` and state exactly which claims it needs. For example, a sampling theorem may bound the harm from incorrect positions. To use that bound, derive the wire agreement needed above or give a transfer proof that tolerates those errors.
+
+#### Examples and limits
+
+- [One AND](Proofs/Examples/Transfer/And.lean) needs two NAND gates. Checking the output alone requires $h\ge 1$. Checking both gates gives $h=0$. For [outer products](Proofs/Examples/Transfer/Positive.lean), this loss grows with the number of outputs even though exact replay is possible.
+- [Five of six NANDs per cell](Proofs/Examples/Transfer/DotCircuit.lean) suffice for a structural bound for binary matrix products with inner dimension two, assuming agreement on every input. This leaves the protocol's probability of obtaining that agreement to prove.
+- [Interactive checks](Proofs/Examples/Transfer/OuterExample.lean) and [salted products](Proofs/Examples/Transfer/SaltedExample.lean) each prove a joint bound of $2^{-64}+2^{-128}$ for a particular parity task under their ideal verification models. [The experiments are populated and honest strategies fit](Proofs/Examples/Transfer/PopulatedCases.lean). Applying either argument to Pearl+ or to training requires separate proofs for its check, input distribution, cost model and private task.
 
 ### What else can a prover do while answering the verifier?
 
@@ -808,7 +868,8 @@ At most $Q$ imported bits then exclude success if $\beta(G-L)>rQ$. [`Study.sound
 | Can the sampling design stay private? | [Coverage for every group assignment](Proofs/Accounting/Compute/Sampling.lean) and [an ideal checker for four chains](../evidence/README.md#private-declarations) | Binding, proving the private selection and simulating the resulting verifier view for the real construction |
 | What do memory checks imply? | [Space and traffic bounds](Proofs/Accounting/Memory.lean) and a [timed receipt example](../evidence/Proofs/Accounting/Consequences.lean) under explicit observation and hardware assumptions | Evidence that the attester establishes [timely reads](Definitions/Protocols/PoUS.lean), receipt timing and the limits on outside help |
 | What does the required answer reveal? | [Subtraction and the learning example](#what-else-can-a-prover-do-while-answering-the-verifier) for a fixed receiver | Joint credit beyond distinct bits and a physical cost model |
-| When does forced work limit another task? | [Input bound and exclusion](#from-forced-work-to-an-input-bound) for communicating copies of $F$ | A costed representation of the prover, the lower bound for the forced task and the input hardness of the other task |
+| Can an accepted prover solve a private task? | [Several transfers to the same joint bound](#transfer-to-a-private-task), including ideal checks for a parity task | Instantiating the hypotheses for a concrete check and task such as training |
+| How do results for a fixed program apply? | [Input bound and exclusion](#from-forced-work-to-an-input-bound) for communicating copies of $F$ | A costed representation of the prover, the lower bound for the forced task and the input hardness of the other task |
 | Does a local complexity bound exclude a successful run? | [Conditional exclusion](Proofs/LocalComplexity.lean) for the same $F,c$ and trace | A lower bound for successful runs and a cover guarantee from the checks |
 | Does the enwik8 example exclude efficient learners? | [Conditional exclusion and soundness](Proofs/Training/Enwik8.lean) | Operand hardness, faithful task model, packing and transfer from joint evidence. Extending a tensor-only gate bound also requires universality |
 | Can the same prover satisfy usefulness and privacy? | [Usefulness and privacy obligations](Definitions/Goals.lean) in the [period argument](Proofs/Period.lean) | A feasible implementation, its usefulness bound and a simulator that works across all supported workloads and inputs |

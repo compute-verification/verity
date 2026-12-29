@@ -1,0 +1,50 @@
+import security.Proofs.Examples.Transfer.Honest
+
+/-! The ideal finite experiments exist, including for the large
+numerical parameters. This argument never enumerates the tables. -/
+set_option autoImplicit false
+namespace Verity.Transfer.FullHash
+open Verity Classical
+variable {I J : Type}
+
+private theorem functions [Listed I] [Listed J] [Nonempty J] :
+    ∃ l : List (I → J), ∀ f, f ∈ l := by
+  have cover (ids : List I) :
+      ∃ l : List (I → J), ∀ f : I → J, ∃ g ∈ l, ∀ i ∈ ids, g i = f i := by
+    induction ids with
+    | nil =>
+      exact ⟨[fun _ => Classical.ofNonempty],fun _ => ⟨fun _ => Classical.ofNonempty,by simp,by simp⟩⟩
+    | cons i ids ih =>
+      obtain ⟨l,all⟩ := ih
+      let extend := fun (q : (I → J) × J) (k : I) => if k = i then q.2 else q.1 k
+      refine ⟨(pairs l Listed.items).map extend,?_⟩
+      intro f
+      obtain ⟨g,mem,eq⟩ := all f
+      refine ⟨extend (g,f i),List.mem_map_of_mem (pairs_mem.mpr ⟨mem,Listed.all _⟩),?_⟩
+      intro k hk
+      by_cases h : k = i
+      · simp [extend,h]
+      · exact (ite_eq_right h).trans (eq k ((List.mem_cons.mp hk).resolve_left h))
+  obtain ⟨l,all⟩ := cover Listed.items
+  refine ⟨l,?_⟩
+  intro f
+  obtain ⟨g,mem,eq⟩ := all f
+  rwa [← show g = f from funext fun i => eq i (Listed.all _)]
+
+noncomputable instance [Listed I] [Listed J] [Nonempty J] : Listed (I → J) :=
+  ⟨functions.choose,functions.choose_spec⟩
+
+theorem exists_uniform (I : Type) [Listed I] : ∃ l : List I, Uniform l := by
+  have sub (ids : List I) : ∃ l : List I, l.Nodup ∧ ids ⊆ l := by
+    induction ids with
+    | nil => exact ⟨[],by simp,by simp⟩
+    | cons i ids ih =>
+      obtain ⟨l,nd,all⟩ := ih
+      by_cases mem : i ∈ l
+      · exact ⟨l,nd,List.cons_subset.mpr ⟨mem,all⟩⟩
+      · exact ⟨i::l,List.nodup_cons.mpr ⟨mem,nd⟩,
+          List.cons_subset.mpr ⟨by simp,fun _ h => List.mem_cons_of_mem _ (all h)⟩⟩
+  obtain ⟨l,nd,mem⟩ := sub Listed.items
+  exact ⟨l,nd,fun i => mem (Listed.all i)⟩
+
+end Verity.Transfer.FullHash
