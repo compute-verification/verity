@@ -114,7 +114,8 @@ theorem openings_spec (D : Run n m s κ X) (t : Fin n) (ω : SampleCoins n κ X)
   | error e => simp
   | ok r =>
     obtain ⟨us, rd⟩ := r
-    exact ⟨(sample_spec h).2, fun p hp => sample_lt h (by simpa using hp)⟩
+    exact ⟨(List.toFinset_card_le _).trans_eq (Properties.Poub.sampleUnits_subset_spec h).1,
+      fun p hp => sample_lt h (by simpa using hp)⟩
 
 /-- The draw opens at most `s_t` receipts of window `t`. -/
 theorem openings_card_le (D : Run n m s κ X) (t : Fin n) (ω : SampleCoins n κ X) : (RawSample.openings D t ω).card ≤ s t :=
