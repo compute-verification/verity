@@ -69,16 +69,6 @@ private theorem at_end {h : Log} {e : Delivery} (whole : P <+: L) (start : h <+:
     · exact List.IsPrefix.eq_of_length_le short (start.length_le)
   · exact absurd le out
 
-private theorem track_iterate {S : Type} {n : Nat}
-    {f f' : Fin n → (S ⊕ X → Option Message) → StateM Log (S ⊕ Y → Option Message)}
-    (ok : ∀ i x, Track P L L' (f i x) (f' i x)) (x : Dataflow.Batch S n X → Option Message) :
-    Track P L L' (Dataflow.iterateM f x) (Dataflow.iterateM f' x) := by
-  induction n with
-  | zero => exact Track.pure _
-  | succ n ih =>
-    simp only [Dataflow.iterateM]
-    exact (ok 0 _).bind fun _ => (ih (fun i => ok i.succ) _).bind fun _ => Track.pure _
-
 /-- **Two runs of one graph agree as far as their replies do.** If the run against `a'` gives the replies of a prefix
 `P` of the run against `a` (`agree`), `P` prefixes its log and the next entry is the same turn on the same arguments. -/
 theorem play_prefix (a a' : Answers I) (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) (P : Log)
@@ -110,28 +100,9 @@ theorem play_prefix (a a' : Answers I) (g : Dataflow (Action I) WireFn X Y) (x :
       cross := fun h start inL _ out => by
         obtain rfl := at_end inside start inL out
         exact ⟨_, _, List.prefix_refl _, List.prefix_refl _, rfl, rfl⟩ }
-  have all : ∀ {X Y : Type} (k : Dataflow (Action I) WireFn X Y) (z : X → Option Message),
-      Track P ((play a g x).run []).2 ((play a' g x).run []).2 (play a k z) (play a' k z) := by
-    intro X Y k z
-    unfold play interactFlow
-    induction k with
-    | ret => exact Track.pure _
-    | apply op args rest ih =>
-      simp only [Dataflow.foldM]
-      exact (step _ _).bind fun _ => ih _
-    | letMany f args rest ih =>
-      simp only [Dataflow.foldM, localResults]
-      split <;> exact (Track.pure _).bind fun _ => ih _
-    | cond b t e rest it ie ih =>
-      simp only [Dataflow.foldM, branch]
-      refine Track.bind ((chosen _ _).bind fun _ => ?_) fun _ => ih _
-      cases selectorBit (z b) with
-      | none => exact Track.pure _
-      | some v => cases v <;> first | exact it z | exact ie z
-    | loop body args rest it ih =>
-      simp only [Dataflow.foldM]
-      exact (track_iterate it _).bind fun _ => ih _
-  have whole := all g x
+  have whole : Track P ((play a g x).run []).2 ((play a' g x).run []).2 (play a g x) (play a' g x) :=
+    interactFlow_related (R := fun w w' => Track P ((play a g x).run []).2 ((play a' g x).run []).2 w w') Track.pure
+      Track.bind step chosen g x
   by_cases full : ((play a g x).run []).2 <+: P
   · have eq := whole.same [] full (List.prefix_refl _)
     have same : P = ((play a g x).run []).2 := List.IsPrefix.eq_of_length_le inside full.length_le
