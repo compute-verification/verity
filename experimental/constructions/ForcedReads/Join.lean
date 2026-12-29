@@ -37,7 +37,7 @@ variable (M : Fin (N*n) → Fin Q) (H0 : Fin Z × Fin Q → Fin D) (commit : Nat
 
 /-- The words pass p's device puts out on the memory M, as the prover's words in the pass: the block
     each read names, its digest, and the openings, O bits a word. -/
-def Stage.words (st : Stage N n R Z Q D k Load space b) (events : List Event) : Words where
+def Stage.messages (st : Stage N n R Z Q D k Load space b) (events : List Event) : PassMessages where
   d := sent st.dev st.z H0 events slots (M,st.v)
   blk := named st.dev st.z H0 events slots (M,st.v)
   sd := seedOf st.z
@@ -45,8 +45,8 @@ def Stage.words (st : Stage N n R Z Q D k Load space b) (events : List Event) : 
   reveal := fun coin => (st.reveal (M,st.v) coin).map (· % 2^O)
 
 /-- The passes with their devices' words. -/
-def passWords : List (List Event × Words) :=
-  passes.mapIdx fun p es => (es,((sts[p]?).map fun st => st.words M H0 O slots (upTo passes p)).getD {})
+def passMessages : List (List Event × PassMessages) :=
+  passes.mapIdx fun p es => (es,((sts[p]?).map fun st => st.messages M H0 O slots (upTo passes p)).getD {})
 
 /-- The data and the salt of the write that drew key number u: those of the device of the pass that
     made the write. -/
@@ -87,11 +87,11 @@ def schemeRun (W : Widths) : Scheme where
 def inducedRun : Strategy :=
   scripted (passWidths (Widths.least N (N*n) Z D C O coins) passes)
     (passAnswer (fun u => cut C commit (dataRun M H0 passes sts slots u) (saltRun M H0 passes sts slots u))
-      (passWords M H0 passes sts O slots) 0)
+      (passMessages M H0 passes sts O slots) 0)
 
 /-- The verifier's coins in an execution: each key (its slot's word) and each read's seed, and after
     each pass its sample coin. -/
-def coinsRun (i : Nat) : Nat := (passCoins (slotWord N n) (passWords M H0 passes sts O slots) []).getD i 0
+def coinsRun (i : Nat) : Nat := (passCoins (slotWord N n) (passMessages M H0 passes sts O slots) []).getD i 0
 
 /-- **The run is accepted**: Core's graph over the passes, run against the prover the devices induce,
     under the execution's coins and with the execution's scheme, gives the verdict accept. -/
@@ -145,12 +145,12 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
   have pN : 0 < N := Nat.pos_of_ne_zero fun h => by simp [h] at slots
   have pn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at slots
   have pD : 0 < D := (st.v i).pos
-  have maps : (passWords M H0 passes sts O slots).map (·.1) = passes := by
+  have maps : (passMessages M H0 passes sts O slots).map (·.1) = passes := by
     apply List.ext_getElem?
     intro q
-    simp only [passWords,List.getElem?_map,List.getElem?_mapIdx]
+    simp only [passMessages,List.getElem?_map,List.getElem?_mapIdx]
     cases passes[q]? <;> rfl
-  have wires : ∀ q ∈ passWords M H0 passes sts O slots, q.1.count .read ≤ R ∧
+  have wires : ∀ q ∈ passMessages M H0 passes sts O slots, q.1.count .read ≤ R ∧
       (∀ r, r < R → InWidth (Widths.least N (N*n) Z D C O coins).index [q.2.blk r]) ∧
       (∀ r, r < R → InWidth (Widths.least N (N*n) Z D C O coins).seed [q.2.sd r]) ∧
       (∀ r, InWidth (Widths.least N (N*n) Z D C O coins).digest [q.2.d r]) ∧ InWidth (Widths.least N (N*n) Z D C O coins).coin [q.2.coin] ∧
@@ -159,22 +159,22 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
     have at' : sts[p']? = some sts[p'] := List.getElem?_eq_getElem (lens ▸ lt)
     simp only [at',Option.map_some,Option.getD_some]
     exact ⟨Nat.le_of_eq (reads _ (List.getElem_mem lt)),fun r _ => fits_width (Nat.mod_lt _ pN),
-      fun r lt => fits_width (by simp [Stage.words,seedOf,lt]),fun r => fits_width (Nat.mod_lt _ pD),
+      fun r lt => fits_width (by simp [Stage.messages,seedOf,lt]),fun r => fits_width (Nat.mod_lt _ pD),
       fits_width (below _ (List.getElem_mem _)),fits_cut O _⟩
   have follows := follows_passes (W := Widths.least N (N*n) Z D C O coins) (R := R)
     (fun u => cut C commit (dataRun M H0 passes sts slots u) (saltRun M H0 passes sts slots u)) (slotWord N n) _
     (coinsRun M H0 passes sts O slots) (fun u => fits_cut C [commit _ _]) (fun j k => fits_width (slotWord_lt slots j k))
-    (passWords M H0 passes sts O slots) [] [] 0 (fun _ => rfl)
+    (passMessages M H0 passes sts O slots) [] [] 0 (fun _ => rfl)
     (fun i w h => by simp [coinsRun,List.getD_eq_getElem?_getD,h]) wires
-  rw [(List.flatMap_map (f := fun q : List Event × Words => q.1) (g := wturns (Widths.least N (N*n) Z D C O coins))
-    (l := passWords M H0 passes sts O slots)).symm,maps] at follows
+  rw [(List.flatMap_map (f := fun q : List Event × PassMessages => q.1) (g := wturns (Widths.least N (N*n) Z D C O coins))
+    (l := passMessages M H0 passes sts O slots)).symm,maps] at follows
   have acc := scripted_accepted _ _ _ _ _ follows (of_decide_eq_true ok)
   have lt : p < passes.length := lens ▸ (List.getElem?_eq_some_iff.mp at_).1
-  have opens := view_passes _ (slotWord N n) _ (origin passes.flatten) (passWords M H0 passes sts O slots) [] [] {}
+  have opens := view_passes _ (slotWord N n) _ (origin passes.flatten) (passMessages M H0 passes sts O slots) [] [] {}
     (by funext u; rw [List.flatMap_def,maps]; rfl) ⟨rfl,by simp,by simp⟩ (by rw [maps]; exact acc) p passes[p]
-    (st.words M H0 O slots (upTo passes p)) (by simp [passWords,List.getElem?_mapIdx,List.getElem?_eq_getElem lt,at_])
+    (st.messages M H0 O slots (upTo passes p)) (by simp [passMessages,List.getElem?_mapIdx,List.getElem?_eq_getElem lt,at_])
   have state : ∀ blk : Nat → Nat, passes[p].foldl (track blk)
-      (drawn (((passWords M H0 passes sts O slots).take p).flatMap (·.1)) [],[]) =
+      (drawn (((passMessages M H0 passes sts O slots).take p).flatMap (·.1)) [],[]) =
       (upTo passes p).foldl (track blk) ([],[]) := fun blk => by
     rw [List.flatMap_def,List.map_take,maps]
     show _ = ((passes.take p).flatten.filter (· != .read) ++ passes.getD p []).foldl (track blk) ([],[])
@@ -182,7 +182,7 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
     simp [List.getD_eq_getElem?_getD,List.getElem?_eq_getElem lt]
   have len : ((upTo passes p).foldl (track (named st.dev st.z H0 (upTo passes p) slots (M,st.v))) ([],[])).2.length = R := by
     rw [← state,length_tracked]; simpa using reads _ (List.getElem_mem lt)
-  simp only [Stage.words] at opens
+  simp only [Stage.messages] at opens
   rw [state,len] at opens
   obtain ⟨r,B,s,E,rd,checks,memB,memS⟩ := opened_checks _ _ _ _ opens i.val mem
   have under : ((upTo passes p).foldl (track (named st.dev st.z H0 (upTo passes p) slots (M,st.v))) ([],[])).2[i.val]? =
