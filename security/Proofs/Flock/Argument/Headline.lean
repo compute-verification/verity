@@ -184,21 +184,4 @@ theorem knowledge_sound_of_setting_numbered {p : Verity.Flock.Plain.Profile} {sa
   exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun ha reruns hK =>
     (hP tb l htab hl).knowledge_sound_family ((hP tb l htab hl).scope.plan_of_setting h ha) hgood reruns hK⟩⟩
 
-/-- The scope, placed table, open rows and simulation a selected statement needs as the base argument of SPOT, for a
-setting `Session.setting` builds. -/
-theorem instance_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
-    (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
-    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
-        ∃ P : Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
-          (∃ salt, RowsOpen P.placed l salt) ∧
-          (PlanAgrees P.scope.table.S.m P.scope.table.S.kLog (2 * P.scope.table.S.regions.length + 2) →
-            ∀ first : Message, Nonempty (Simulates (runAt s first) (Accepted s)
-              (P.scope.table.game H512 enc512 leaf512) (·.accepted = true)
-              (P.scope.table.openings H512 enc512 leaf512))) := by
-  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
-  exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, (hP tb l htab hl).opens,
-    fun ha first => ⟨(hP tb l htab hl).simulates ((hP tb l htab hl).scope.plan_of_setting h ha) hgood first⟩⟩⟩
-
 end FlockArgument

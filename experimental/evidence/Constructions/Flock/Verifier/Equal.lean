@@ -11,23 +11,6 @@ open Lean (Json)
 
 variable (v : Variant)
 
-/-- The work of one repetition, as Core lists a graph's operations. -/
-theorem rep_names (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
-    Flow.names (rep v links spec st sch r) =
-      ["stream","link claims","proof file"] ++ Flow.names (decodeFlow v (shapeOf v st sch.1 links)) ++
-      ["admit","start"] ++ Flow.names (sumcheckFlow v (v.held st sch.1) (v.reducing st)) ++
-      ["claims"] ++ Flow.names (ringSwitchFlow v (2 + links)) ++ Flow.names (openingFlow v st.merkle sch r) ++ ["transcript"] ++
-      (match v.closing with | none => [] | some c => Flow.names (closeFlow v c st sch.1)) ++ ["consumed","root"] := by
-  have last : ∀ {O : Type} (rest : Flow (Kind.type v) RepWire O), Flow.names (ending v st sch.1 rest) =
-      (match v.closing with | none => [] | some c => Flow.names (closeFlow v c st sch.1)) ++ Flow.names rest := by
-    intro O rest
-    unfold ending
-    cases v.closing with
-    | none => rfl
-    | some c => simp only [names_sub]
-  simp only [rep,last,names_bind,names_sub,names_ret,Step.unary,Step.binary,Step.ternary,List.append_assoc,List.cons_append,
-    List.nil_append]
-
 /-- One repetition's check as the steps in sequence. -/
 def repCheck (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat)
     (sess : RunRecord) (files : Array ByteArray) : V ByteArray := do

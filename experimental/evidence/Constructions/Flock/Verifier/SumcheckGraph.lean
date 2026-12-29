@@ -158,21 +158,4 @@ theorem sumcheckFlow_eval (truth : Val (Kind.type v) → Option Bool) (h : Held 
   funext w
   cases w <;> rfl
 
-/-- One round's steps, whichever sumcheck it is of. -/
-def roundNames : List String := ["round message","round coin","coin","transcript","round claim","extend point"]
-
-theorem round_names (s : Sumcheck v.Value) (i : Nat) : Flow.names (roundFlow v s i) = roundNames := by
-  simp only [roundFlow,Flow.bind2,names_bind,names_ret,roundNames,Step.unary,Step.binary,Step.quaternary]
-
-/-- The sumchecks' work: 25 steps, and 6 a round. -/
-theorem sumcheck_names (h : Held v.Value) (st : Reducing) : Flow.names (sumcheckFlow v h st) =
-    ["bind statement","outer point","coordinates","transcript","first coin","z","transcript","c at z",
-      "zerocheck claim","no coins"] ++ (List.replicate (st.m - 6) roundNames).flatten ++
-    ["zerocheck final","lincheck coins","alpha, beta","transcript","lincheck claim","no coins"] ++
-    (List.replicate (st.kLog - 6) roundNames).flatten ++
-    ["folded circuit","lincheck final","last coin","skip","transcript","zerocheck point","lincheck point",
-      "constraints","reduced"] := by
-  simp only [sumcheckFlow,Flow.bind2,names_bind,names_ret,names_rounds _ _ _ _ _ _ fun _ => round_names v _ _,
-    Step.unary,Step.binary,Step.ternary,Step.quaternary,Step.const,List.append_assoc,List.cons_append,List.nil_append]
-
 end Verity.Flock.Argument.Verifier
