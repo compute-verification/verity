@@ -57,7 +57,7 @@ section Found
 variable [Inhabited D] [Inhabited Sl] {A : Arith F K}
 
 theorem rewinding_le_found (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H)
-    (I : PlainTable A) (σ : Strategy (I.game H E Lf)) :
+    (I : FlockTable A) (σ : Strategy (I.game H E Lf)) :
     ∑ r ∈ Finset.range 2, ∑ ℓ ∈ Finset.Icc 1 (I.l₀ :: I.l₁ :: I.rest).length,
         Real.sqrt (2 ^ (lvOf I.sch ℓ).logLen * (lvOf I.sch ℓ).queries *
           advRL A H E Lf I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hk0 I.hm I.ptLocal I.mPts r ℓ σ) ≤
@@ -71,7 +71,7 @@ theorem rewinding_le_found (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (L
 
 /-- The soundness error with every prover term replaced by its finder's collision probability. -/
 theorem soundError_le_found (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H)
-    (I : PlainTable A) (σ : Strategy (I.game H E Lf)) :
+    (I : FlockTable A) (σ : Strategy (I.game H E Lf)) :
     I.soundError H E Lf σ ≤
       tableError I.sch (I.S.shape I.mPts) +
           ∑ r ∈ Finset.range 2, ∑ ℓ ∈ Finset.Icc 1 (I.l₀ :: I.l₁ :: I.rest).length,

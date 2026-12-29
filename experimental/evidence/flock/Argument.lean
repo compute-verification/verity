@@ -3,7 +3,7 @@ import security.Properties.Argument
 import constructions.Flock.Session
 import constructions.Flock.Statement
 import constructions.Flock.Spot
-import constructions.Flock.Zk
+import constructions.Flock.Masked
 import Reference
 import Fixture
 

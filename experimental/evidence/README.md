@@ -230,7 +230,7 @@ machine without an independent challenger or a zero-knowledge guarantee.
 
 ## The masked profile at Core's graph
 
-[Zk.lean](../constructions/Flock/Zk.lean) runs the deployed `--zk` verifier through
+[Masked.lean](../constructions/Flock/Masked.lean) runs the deployed `--zk` verifier through
 the turns, record and frames of the plain profile. The circuit file is the
 plain one, which already has a mask range. With the same private stage and
 prover:

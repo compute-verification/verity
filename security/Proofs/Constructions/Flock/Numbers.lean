@@ -38,14 +38,14 @@ noncomputable def rewindSum (sch : Schedule) : ℝ :=
 
 /-- **`κ` bounds the collision probability of every finder `soundError_le_found` names** at the prover `σ`:
 level 0's, the self-clash's, and every repetition and level's. The finders' hash budgets are not modelled. -/
-structure PlainTable.FindersBelow (I : PlainTable A) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+structure FlockTable.FindersBelow (I : FlockTable A) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (Lf : Merkle.Leaf (List F) Sl D H) (σ : Strategy (I.game H E Lf)) (κ : ℝ) : Prop where
   level0 : found H (adv₀FinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ) ≤ κ
   self : found H (selfFinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ) ≤ κ
   levels : ∀ r ℓ,
     found H (advRFinderL A H E Lf I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hk0 I.hm I.ptLocal I.mPts r ℓ σ) ≤ κ
 
-variable (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A)
+variable (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : FlockTable A)
   (σ : Strategy (I.game H E Lf)) {κ : ℝ}
 
 omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] [Inhabited D] [Inhabited Sl] in
@@ -190,7 +190,7 @@ theorem Premises.sound_25 (hgood : Claims.Json.Good s.sample) (h25 : At25 t) (pr
 prover returns the verdict one with probability at most `2^-205 + κ + 3368·√κ`, for every bound `κ` on the collision
 probability of the named finders at the strategy the prover gives. -/
 theorem sound_of_setting_play_25 {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
@@ -210,7 +210,7 @@ theorem sound_of_setting_play_25 {p : Verity.Flock.Plain.Profile} {sample : Lean
 `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b`, for every bound `κ` on the collision probability of the named finders at
 the strategy the prover gives. -/
 theorem knowledge_sound_of_setting_play_25 {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
-    {s : Setting} (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    {s : Setting} (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
@@ -324,7 +324,7 @@ execution against any prover returns the verdict one with probability at most
 `2^-203 + κ + 17864·√κ + 2^(13+b)·κ + 2^-b` at every `b`, for every bound `κ` on the collision probability of the named
 finders at `strategyZk`. -/
 theorem sound_of_masked_setting_play_25 (h : Verity.Flock.Masked.setting p sample bound = .ok s)
-    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t, ∃ hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t),
       ∃ y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample),
         ∃ hy : y.x.st = t, MaskSlot t ∧ y.table.M1 ∧ ∃ hS : (∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)),
@@ -344,7 +344,7 @@ theorem sound_of_masked_setting_play_25 (h : Verity.Flock.Masked.setting p sampl
 `2^-203 + κ + 17864·√κ + 2^(13+b)·κ + 2^-b`, for every bound `κ` on the collision probability of the named finders at
 `strategyZk`. -/
 theorem knowledge_sound_of_masked_setting_play_25 (h : Verity.Flock.Masked.setting p sample bound = .ok s)
-    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t, ∃ hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t),
       ∃ y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample),
         ∃ hy : y.x.st = t, MaskSlot t ∧ y.table.M1 ∧ ∃ hS : (∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)),

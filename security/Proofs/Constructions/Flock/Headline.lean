@@ -1,6 +1,6 @@
 import Proofs.Constructions.Flock.Run.AtSetting
 import Proofs.Constructions.Flock.Statement.Output
-import Proofs.Constructions.Flock.Statement.Plain
+import Proofs.Constructions.Flock.Statement.Flock
 import Proofs.Constructions.Flock.Statement.Premises
 import Proofs.Flock.Claims.JsonNorm
 
@@ -115,7 +115,7 @@ end Premises
 /-- The accepts of a setting `Session.setting` builds, at the circuit profile's tag class, give `Premises` for every
 table and ports the executable accepts of its statement. -/
 theorem premises_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
@@ -129,12 +129,12 @@ theorem premises_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json
 
 /-- **The deployed profile's files satisfy what the headlines ask of a profile.** -/
 theorem Prover.inputs_circuit {circuit publicFile partition program : ByteArray} {i : _root_.Flock.Witness.Inputs}
-    (h : Verity.Flock.Plain.inputs circuit publicFile partition program = .ok i) : PlainTags i.tags ∧ i.count ≤ 1 := by
+    (h : Verity.Flock.Plain.inputs circuit publicFile partition program = .ok i) : FlockTags i.tags ∧ i.count ≤ 1 := by
   unfold Verity.Flock.Plain.inputs at h
   rw [show _root_.Flock.Tags.byName? "verity/flock-circuit" = some _root_.Flock.Tags.circuit from rfl] at h
   dsimp only at h
   have done : ∀ {x : _root_.Flock.V Lean.Json}, (x >>= fun j => (pure ⟨_root_.Flock.Tags.circuit, circuit, publicFile, 1, [], some j, some program⟩ :
-      _root_.Flock.V _root_.Flock.Witness.Inputs)) = .ok i → PlainTags i.tags ∧ i.count ≤ 1 := fun h => by
+      _root_.Flock.V _root_.Flock.Witness.Inputs)) = .ok i → FlockTags i.tags ∧ i.count ≤ 1 := fun h => by
     obtain ⟨j, -, h⟩ := except_bind_ok h
     cases h
     exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, le_rfl⟩
@@ -160,7 +160,7 @@ theorem good_subset (n : ℕ) (ids : Array ℕ) : Claims.Json.Good (Verity.Flock
 /-- Soundness of Flock at the numbered run: if no witness satisfies the executable's statement, any prover's run is accepted
 with probability at most the table game's soundness error at the strategy it gives, over the live coins. -/
 theorem sound_of_setting_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
@@ -174,7 +174,7 @@ theorem sound_of_setting_numbered {p : Verity.Flock.Plain.Profile} {sample : Lea
 
 /-- Knowledge soundness of Flock at the numbered run, with the table game's knowledge error. -/
 theorem knowledge_sound_of_setting_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
-    {s : Setting} (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    {s : Setting} (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →

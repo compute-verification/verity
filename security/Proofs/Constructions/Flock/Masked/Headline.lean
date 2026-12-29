@@ -19,7 +19,7 @@ open Rounds (Message)
 
 /-- Masked setup's statement and `table`'s accept on it are `TableAccepted` at the `--zk` tags. -/
 theorem maskedAccepted {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : SessionSpec} {t : Stmt}
-    (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1) (h : Verity.Flock.Masked.setup p sample = .ok (spec, t))
+    (hT : FlockTags p.files.tags) (hc : p.files.count ≤ 1) (h : Verity.Flock.Masked.setup p sample = .ok (spec, t))
     {tb : Table} (htab : table t = .ok tb) :
     TableAccepted (zkTags (Recursion.Witness.toExec p.files)) p.files.circuitFile p.files.publicFile
       (zkCoins (Recursion.Witness.toExec p.files)) p.files.tables (some (_root_.Flock.norm sample)) p.files.partition
@@ -29,7 +29,7 @@ theorem maskedAccepted {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {sp
 variable {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
 
 /-- Every witness satisfying the masked table's statement gives one of the executable's statement. -/
-theorem masked_witness (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) {t : Stmt}
+theorem masked_witness (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) {t : Stmt}
     (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t))
     (y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample))
     (hS : ∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t))
@@ -56,7 +56,7 @@ theorem masked_knowledge_sound_at {mPts : ℕ} (Tz : TabZK FlockLevel3.GF128 mPt
 /-- **The masked table game's strategy that a prover of Core's run gives**: the one `simulatesZk` builds, whose plays
 are Core's masked runs at the same coins. -/
 noncomputable def strategyZk (h : Verity.Flock.Masked.setting p sample bound = .ok s)
-    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) {t : Stmt}
+    (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) {t : Stmt}
     (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t))
     (y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample)) (hy : y.x.st = t)
     (hS : ∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)) (prover : Rounds.Reply Ask) (first : Message) :
@@ -66,7 +66,7 @@ noncomputable def strategyZk (h : Verity.Flock.Masked.setting p sample bound = .
 open Classical in
 /-- Knowledge soundness of masked Flock at Core's run, with the masked knowledge error at `strategyZk`. -/
 theorem knowledge_sound_of_masked_setting_numbered (h : Verity.Flock.Masked.setting p sample bound = .ok s)
-    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t, ∃ hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t),
       ∃ y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample),
         ∃ hy : y.x.st = t, MaskSlot t ∧ y.table.M1 ∧ ∃ hS : (∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)),
@@ -89,7 +89,7 @@ theorem knowledge_sound_of_masked_setting_numbered (h : Verity.Flock.Masked.sett
 /-- Soundness of masked Flock at Core's run: on a statement no witness satisfies, any prover is accepted with
 probability at most the masked knowledge error at `strategyZk`, at every `K ≥ 1` reruns. -/
 theorem sound_of_masked_setting_numbered (h : Verity.Flock.Masked.setting p sample bound = .ok s)
-    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t, ∃ hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t),
       ∃ y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample),
         ∃ hy : y.x.st = t, MaskSlot t ∧ y.table.M1 ∧ ∃ hS : (∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)),
