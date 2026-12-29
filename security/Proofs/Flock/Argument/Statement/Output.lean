@@ -158,7 +158,7 @@ theorem RowsOpen.cast {t : Table} {S S' : Model.Statement} (e : S = S') {p : Pla
 /-- The rows of the accepted table open, for the ports `Table.ports` returns. -/
 theorem TableAccepted.opens {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l) :
     ∃ salt, RowsOpen a.placed l salt := by
-  obtain ⟨salt, hread⟩ := a.portsRead hl a.outputRead
-  exact (a.rowsOpen hread).cast a.model_stmtOf
+  obtain ⟨salt, opens⟩ := a.rowsOpen hl a.outputRead
+  exact opens.cast a.model_stmtOf
 
 end FlockArgument

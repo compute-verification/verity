@@ -4,8 +4,8 @@ import Proofs.Flock.Recursive.InnerRows
 /-!
 # A row of the accepted statement opens its public commitment
 
-`rowsOpen`: the rows of an accepted table open where its ports read their rows (`PortsRead`), and `portsRead` says that
-the ports `Table.ports` returns do, given the output port's trace (`OutputRead`, proved in `Statement/Output.lean`).
+`rowsOpen`: the rows of an accepted table open for the ports `Table.ports` returns, given the output port's trace
+(`OutputRead`, proved in `Statement/Output.lean`).
 -/
 
 namespace FlockArgument
@@ -91,29 +91,6 @@ theorem row_commitment {z : Witness st.m} (hz : a.model.Satisfies z) {k q : ℕ}
   unfold Hidden.Any.rowMsg Hidden.rowPre
   rw [Nat.mul_div_cancel_left _ (by decide), Refine.data_append, hpad.1, (a.v1 _ hp).1]
   rfl
-
-/-- Every port is one row of one instance, with that row's public digest as its commitment; in every satisfying witness
-its gates and salt addresses carry the bits at the row's message and salt columns. -/
-def PortsRead (l : Security.Ports t.circuit.Gate 1024)
-    (salt : Fin l.length → Fin 1536 → Fin (2 ^ a.model.m)) : Prop :=
-  ∀ i : Fin l.length, ∃ k q, k < st.pub.n ∧ q < st.c.ports.size ∧
-    ∃ ho : k / st.c.g < 2 ^ a.model.nbl,
-      (l.get i).2 = rowBits 1024 (st.pub.digest k q st.c.ports.size) ∧
-        (l.get i).1.gates.length = 16 * st.c.ports[q]!.words ∧
-        ∀ z : Witness a.model.m, a.model.Satisfies z →
-          (∀ j, (l.get i).1.read (a.place.trace z) j = Hm.chunkBit a.model z ⟨k / st.c.g, ho⟩
-            (Typed.msgCol st.c (k % st.c.g) q (j.val / 8) (j.val % 8))) ∧
-          ∀ j, FlockSoundness.bit (z (salt i j)) = Hm.chunkBit a.model z ⟨k / st.c.g, ho⟩
-            (Hm.saltCol st.c (k % st.c.g) q (j.val / 8) (j.val % 8))
-
-/-- The rows open where the ports read their rows. -/
-theorem rowsOpen {l : Security.Ports t.circuit.Gate 1024} {salt : Fin l.length → Fin 1536 → Fin (2 ^ a.model.m)}
-    (hread : a.PortsRead l salt) : RowsOpen a.place l salt := by
-  intro z hz i
-  obtain ⟨k, q, hk, hq, ho, hdig, hlen, hbits⟩ := hread i
-  obtain ⟨hval, hsalt⟩ := hbits z hz
-  rw [hdig]
-  exact a.row_commitment hz hk hq ho _ hlen _ _ hval hsalt
 
 /-- The trace at bit `j` of row `q` (not the last) of the table's `k`-th instance is the block's bit at the row's
 message column. -/
@@ -208,22 +185,15 @@ def OutputRead : Prop :=
           a.place.trace z gt = Hm.chunkBit a.model z ⟨k / st.c.g, ho⟩
             (Typed.msgCol st.c (k % st.c.g) (st.c.ports.size - 1) (j / 8) (j % 8))
 
-/-- For the table `table` returns on an accepted statement and the ports `Table.ports` returns of it, salt addresses
-exist under which every port reads one row of one instance, given the output port's trace. -/
-theorem portsRead {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l) (hout : a.OutputRead) :
-    ∃ salt, a.PortsRead l salt := by
-  have hg := a.g_pos
+/-- The rows open for the ports `Table.ports` returns, given the output port's trace: each port is one row of one
+instance, whose gates and salt addresses carry the bits at the row's message and salt columns. -/
+theorem rowsOpen {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l) (hout : a.OutputRead) :
+    ∃ salt, RowsOpen a.place l salt := by
   have hp := a.parsed
   have U := HiddenExec.flat_unitFacts a.untyped a.setup
   have R := Hm.RowRanges.ofL a.layout U.parse U.check
-  have H : ∀ e ∈ l, ∃ k q, k < st.pub.n ∧ q < st.c.ports.size ∧
-      ∃ ho : k / st.c.g < 2 ^ a.model.nbl,
-        e.2 = rowBits 1024 (st.pub.digest k q st.c.ports.size) ∧
-          e.1.gates.length = 16 * st.c.ports[q]!.words ∧
-          ∀ z : Witness a.model.m, a.model.Satisfies z →
-            ∀ j, e.1.read (a.place.trace z) j =
-              Hm.chunkBit a.model z ⟨k / st.c.g, ho⟩
-                (Typed.msgCol st.c (k % st.c.g) q (j.val / 8) (j.val % 8)) := by
+  have H : ∀ e ∈ l, ∃ salt : Fin 1536 → Fin (2 ^ a.model.m), ∀ z : Witness a.model.m, a.model.Satisfies z →
+      rowCommitment e.1.slot (e.1.read (a.place.trace z)) (fun j => FlockSoundness.bit (z (salt j))) = e.2 := by
     intro e he
     obtain ⟨k, q, port, hk, hq, hport, rfl⟩ := ports_mem hl e he
     obtain ⟨r, hr, hgates⟩ := port_gates hport
@@ -238,11 +208,10 @@ theorem portsRead {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l
     have ho : k / st.c.g < 2 ^ a.model.nbl :=
       Nat.div_lt_of_lt_mul (lt_of_lt_of_le hk hp.reads.count)
     rw [hp.rows.1] at hq
-    refine ⟨k, q, (HiddenExec.setupHidden_n a.setup).1 ▸ hp.sampled ▸ hk, hq, ho, ?_, ?_, fun z hz j => ?_⟩
-    · show rowBits 1024 _ = _
-      unfold Public.digest
-      rw [hp.commitments.2.1, hp.commitments.1, hp.rows.1]
-      simp
+    have hsalt : ∀ j : Fin 1536, Hm.saltCol st.c (k % st.c.g) q (j.val / 8) (j.val % 8) < 2 ^ a.model.kLog := fun j =>
+      Hm.saltCol_lt R (Nat.mod_lt _ a.g_pos) hq (by omega) (Nat.mod_lt _ (by decide))
+    refine ⟨fun j => a.model.addr ⟨k / st.c.g, ho⟩ ⟨_, hsalt j⟩, fun z hz => (a.row_commitment hz
+      ((HiddenExec.setupHidden_n a.setup).1 ▸ hp.sampled ▸ hk) hq ho _ ?_ _ _ (fun j => ?_) fun j => ?_).trans ?_⟩
     · by_cases hlast : q + 1 < st.c.ports.size
       · obtain ⟨r', hr', hg'⟩ := hp.rows.2 q hlast
         obtain rfl := Option.some.inj (hr.symm.trans hr')
@@ -265,20 +234,15 @@ theorem portsRead {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l
       · have hq1 : q = st.c.ports.size - 1 := by omega
         subst hq1
         exact hout z hz k hk ho r hr j.val (lt_of_lt_of_eq j.isLt hlen) _ (hgt j)
-  choose k q hk hq ho hdig hlen hread using H
-  refine ⟨fun i j => a.model.addr
-      ⟨k _ (List.get_mem l i) / st.c.g, ho _ (List.get_mem l i)⟩
-      ⟨Hm.saltCol st.c (k _ (List.get_mem l i) % st.c.g) (q _ (List.get_mem l i)) (j.val / 8) (j.val % 8),
-        Hm.saltCol_lt R (Nat.mod_lt _ hg) (hq _ _) (by omega) (Nat.mod_lt _ (by decide))⟩, fun i => ?_⟩
-  refine ⟨k _ (List.get_mem l i), q _ (List.get_mem l i), hk _ _, hq _ _, ho _ _, hdig _ _, hlen _ _,
-    fun z hz => ⟨hread _ _ z hz, fun j => ?_⟩⟩
-  have hlt : Hm.saltCol st.c (k _ (List.get_mem l i) % st.c.g) (q _ (List.get_mem l i)) (j.val / 8) (j.val % 8) <
-      2 ^ a.model.kLog :=
-    Hm.saltCol_lt R (Nat.mod_lt _ hg) (hq _ _) (by omega) (Nat.mod_lt _ (by decide))
-  unfold Hm.chunkBit
-  split
-  · rfl
-  · contradiction
+    · unfold Hm.chunkBit
+      rw [dite_eq_left (hsalt j)]
+      rfl
+    · show rowBits 1024 _ = rowBits 1024 _
+      unfold Public.digest
+      rw [hp.commitments.2.1, hp.commitments.1, hp.rows.1]
+      simp
+  choose salt opens using H
+  exact ⟨fun i => salt _ (List.get_mem l i), fun z hz i => opens _ _ z hz⟩
 
 end TableAccepted
 
