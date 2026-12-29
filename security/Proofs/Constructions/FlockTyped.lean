@@ -10,6 +10,7 @@ import Proofs.Constructions.FlockTyped.LincheckPhase
 import Proofs.Constructions.FlockTyped.SkipSound
 import Proofs.Constructions.FlockTyped.ZerocheckEvents
 import Proofs.Constructions.FlockTyped.LincheckEvents
+import Proofs.Constructions.FlockTyped.ZerocheckPhase
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -26,4 +27,5 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `SkipSound.lean`, soundness of the zerocheck's skip round for any prover (`hits_roots`, `skip_apart`).
 `ZerocheckEvents.lean`, the zerocheck's outer coins and its cover (`outer_apart`, `outer_one`, `product_false`, `zerocheck_cover`).
 `LincheckEvents.lean`, the lincheck's batching, pin and last coins and its cover (`batch_apart`, `pin_apart`, `last_apart`, `lincheck_cover`).
+`ZerocheckPhase.lean`, the zerocheck phase's law, the top's `ZerocheckCorrect` (`zerocheck_phase_correct`).
 -/

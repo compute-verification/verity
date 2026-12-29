@@ -49,6 +49,12 @@ abbrev Equation (A : Type) := A × A
 
 def Hold {A : Type} (es : List (Equation A)) : Prop := ∀ e ∈ es, e.1 = e.2
 
+/-- That one number is the product of two others. Flock decides it; masked, the product of two forms in the pads is
+    no form in them, so masked Flock hands it to the inner proof. -/
+structure Product (A : Type) where (claim a b : A)
+
+def Product.Holds {A : Type} [Mul A] (p : Product A) : Prop := p.claim = p.a * p.b
+
 variable (E A : Type)
 /-- A claim on the table: its extension, with weights `skip` on the six low address bits and multilinear in
     the others, is `value` at `point`. -/
