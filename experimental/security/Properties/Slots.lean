@@ -90,10 +90,30 @@ def answer {α : Type} (supply : Supply I) (k width : Nat) (req : I p α)
   if active xs then (supply (3*k) req).bind fun a => (f a xs).bind (Move.sized width)
   else some (List.replicate width false)
 
+/-- Every reached active request succeeds at its advertised width.
+    Quantification includes arbitrary malformed strings. A refusal needs
+    no continuation because it blocks every dependency downstream. -/
+def Total (supply : Supply I) : Layout I p v → Nat → List Message → Prop
+  | [], _, _ => True
+  | .reply width req active f :: ss, k, xs =>
+    ∃ m, answer supply k width req active f xs = some m ∧
+      Total supply ss (k+1) (xs ++ [m])
+  | .challenge .. :: ss, k, xs => ∀ m, Total supply ss k (xs ++ [m])
+
+/-- Separate the honest provider from the blinding tape. At the start
+    of the suffix, k commitments have already been made. Only the next
+    d pairs of requests matter. The third action is pure. -/
+structure Feeds (supply : Supply I) (key : Nat → I p Message)
+    (k d : Nat) (first : Schedule.Tape → Supply I) : Prop where
+  reply : ∀ rs j, j < d → ∀ {α} (req : I p α),
+    first rs (3*(k+j)) req = supply (3*(k+j)) req
+  coin : ∀ rs j, j < d → ∀ r, rs[j]? = some r →
+    first rs (3*(k+j)+1) (key (k+j)) = some r
+
 def witness (a : Graph.Concealed I p v n) (st : Prefix a) :=
   (List.ofFn (st.1 ∘ Sum.inr)).mapM id
 
-/-- Check wiring and totality on the reached histories. A leaf compares
+/-- Check wiring and failures on the reached histories. A leaf compares
     actual graph outputs. The indexed tape is fixed only up to the current
     reply. Malformed strings still advance, while refusal blocks the suffix. -/
 def Routed (a : Graph.Concealed I p v n) (commit : Commit) (coins : List Message)
@@ -102,13 +122,37 @@ def Routed (a : Graph.Concealed I p v n) (commit : Commit) (coins : List Message
   | [], _, h, _, w, real =>
     prefixView a (real []) = (h.log,some h.statement) ∧ witness a (real []) = some w
   | .reply width req active f :: ss, k, h, xs, w, real =>
-    ∃ m, answer supply k width req active f xs = some m ∧
-      ∀ r ∈ coins, Routed a commit coins audit supply ss (k+1)
+    match answer supply k width req active f xs with
+    | none => ∀ rs ∈ Schedule.tapes coins (depth ss + 1),
+        prefixView a (real rs) = (List.replicate (skips ss) .skip ++ h.log,none)
+    | some m => ∀ r ∈ coins, Routed a commit coins audit supply ss (k+1)
         (h.send (commit k m r)) (xs ++ [m]) (w ++ [m,r]) (fun rs => real (r :: rs))
   | .challenge .. :: ss, k, h, xs, w, real =>
     match audit h.log h.pending with
     | none => ∀ rs ∈ Schedule.tapes coins (depth ss), prefixView a (real rs) = h.refuse (skips ss)
     | some m => Routed a commit coins audit supply ss k (h.answer m) (xs ++ [m]) w real
+
+/-- The observable stopping point on a fixed script. A complete statement
+    gives none. Failure gives some k for k skipped verifier turns. Even
+    some 0 is distinct from a complete statement. No masks or outer proof. -/
+def stopAt (supply : Supply I) (cs : Nat → Option Message) :
+    Layout I p v → Nat → Nat → List Message → Option Nat
+  | [], _, _, _ => none
+  | .reply width req active f :: ss, j, k, xs =>
+    match answer supply k width req active f xs with
+    | none => some (skips ss)
+    | some m => stopAt supply cs ss j (k+1) (xs ++ [m])
+  | .challenge .. :: ss, j, k, xs =>
+    match cs j with
+    | none => some (skips ss)
+    | some m => stopAt supply cs ss (j+1) k (xs ++ [m])
+
+def isSkip : Observation → Bool
+  | .skip => true
+  | _ => false
+
+def stoppingPoint (h : PrefixView) : Option Nat :=
+  if h.2.isSome then none else some (h.1.countP isSkip)
 
 /-- Test the challenge widths in the delivered public statement. -/
 def sized : Layout I p v → List Message → Bool

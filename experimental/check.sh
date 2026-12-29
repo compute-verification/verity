@@ -18,7 +18,7 @@ comparisons=(evidence/Proofs/Reference/{Schedule,Fixed,Challenges,Padding,Concea
 properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Compute,Recursion,Schedule,Slots})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
   security/Proofs/Complexity/{Trace,Subtract}
-  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Leakage,Adaptive,Slots,Sampling,PoUW,PoUB,Memory,Network})
+  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Leakage,Scripts,Adaptive,Routing,Scope,Slots,Stopping,Sampling,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Dataflow,Composition,Verity,proof/SPOT,proof/Normalize,proof/Recursion}

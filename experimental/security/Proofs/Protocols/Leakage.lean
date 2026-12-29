@@ -192,6 +192,33 @@ theorem exact_iff_perm {xs ys : List V} :
   · intro h
     exact ⟨h.length_eq,fun test _ => by rw [h.countP_eq test]; simp⟩
 
+/-- Exact simulation separates into equality of laws and generation of
+    just one of them. No restriction on the auditor interface. -/
+theorem private_iff_common {real : A → X → List V} {efficient : List V → Prop}
+    (reference : X) (ok : supported reference) :
+    Private (Dist := List) real supported efficient (Close (fun _ => True) 0) ↔
+      (∀ a, Invariant supported (real a)) ∧ Sampleable real efficient reference := by
+  constructor
+  · intro h
+    constructor
+    · intro audit x hx y hy
+      obtain ⟨_,_,sim⟩ := h audit
+      exact (exact_iff_perm.mp (sim x hx)).trans (exact_iff_perm.mp (sim y hy)).symm
+    · intro audit
+      obtain ⟨vs,small,sim⟩ := h audit
+      exact ⟨vs,small,exact_iff_perm.mp (sim reference ok)⟩
+  · rintro ⟨inv,sample⟩ audit
+    obtain ⟨vs,small,law⟩ := sample audit
+    exact ⟨vs,small,fun x hx => exact_iff_perm.mpr ((inv audit x hx reference ok).trans law)⟩
+
+/-- Necessary and sufficient on the inner dialogue itself when the full
+    trace is observed. No implementation or decoder hypothesis. -/
+theorem private_traces_iff {efficient : List (Trace E Z) → Prop}
+    (reference : X) (ok : supported reference) :
+    Private (Dist := List) (traces inner rs) supported efficient (Close (fun _ => True) 0) ↔
+      ScriptPrivate inner rs supported ∧ Sampleable (traces inner rs) efficient reference := by
+  rw [private_iff_common reference ok,adaptive_iff]
+
 /-- A real-to-ideal error is paid only once. The structural test is still
     exact. A bound for each fixed script alone would not suffice here. -/
 theorem private_of_scripts {real : A → X → List V} {efficient : List V → Prop}

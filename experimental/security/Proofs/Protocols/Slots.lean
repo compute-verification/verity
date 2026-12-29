@@ -1,4 +1,5 @@
-import security.Properties.Slots
+import security.Proofs.Protocols.Routing
+import security.Proofs.Protocols.Scope
 import security.Proofs.Protocols.Adaptive
 import security.Proofs.Protocols.Leakage
 
@@ -107,7 +108,7 @@ theorem render_shape (ss : Layout I p v) (ws : List Nat) (policy : Policy (List 
       · rename_i m _
         exact (ih [] p' j (prev.answer m)).2
 
-private theorem legal {α : Type} {width : Nat} {req : I p α}
+theorem legal {α : Type} {width : Nat} {req : I p α}
     {active : List Message → Bool} {f : α → List Message → Option Message} {m : Message}
     (eq : answer supply k width req active f xs = some m) :
     m.length = width ∧ (Slot.reply (v := v) width req active f).canonical xs m = true := by
@@ -127,7 +128,8 @@ private theorem legal {α : Type} {width : Nat} {req : I p α}
 
 /-- Derive the causal send-by-send coupling from the original private
     requests, public slot layout and a deterministic delivery check. -/
-theorem follows (route : Routed a commit coins audit supply ss k h xs w real) :
+theorem follows (total : Total supply ss k xs)
+    (route : Routed a commit coins audit supply ss k h xs w real) :
     Schedule.Follows commit coins (depth ss) (schedule audit ss k h)
       (fun rs => prefixView a (real rs)) := by
   induction ss generalizing k h xs w real with
@@ -139,11 +141,12 @@ theorem follows (route : Routed a commit coins audit supply ss k h xs w real) :
   | cons s ss ih =>
     cases s with
     | reply width req active f =>
-      obtain ⟨m,eq,next⟩ := route
+      obtain ⟨m,eq,next⟩ := total
+      rw [Routed,eq] at route
       have len : depth (.reply width req active f :: ss) = depth ss + 1 := by
         simp [depth,Slot.coins]
       rw [len,schedule,Schedule.Follows]
-      exact ⟨m,(legal (v := v) eq).1,fun r hr => ih (next r hr)⟩
+      exact ⟨m,(legal (v := v) eq).1,fun r hr => ih next (route r hr)⟩
     | challenge slot active =>
       have len : depth (.challenge slot active :: ss) = depth ss := by simp [depth,Slot.coins]
       rw [len,schedule]
@@ -155,12 +158,12 @@ theorem follows (route : Routed a commit coins audit supply ss k h xs w real) :
         exact route
       | some m =>
         rw [eq] at route
-        exact ih route
+        exact ih (total m) route
 
 /-- Real prefix to ideal trace, with the actual auditor supplied as the
     interface's auxiliary input. The inner provider here is fixed, hence
     the singleton inner tape. All commitment coins are interface seeds. -/
-theorem prefix_ideal {inputs : List Message}
+theorem prefix_ideal {inputs : List Message} (total : Total supply ss 0 inputs)
     (route : Routed a commit coins audit supply ss 0 (initial inputs) inputs [] real)
     {single : (Message → Bool) → Prop} {early : (PrefixView → Bool) → Prop} {δ : Nat}
     (hides : Schedule.Hiding commit coins δ single early (depth ss)
@@ -172,7 +175,7 @@ theorem prefix_ideal {inputs : List Message}
   have eq := (render_shape ss [] (fun _ => (none : Option Message)) audit 0 (initial inputs)).2
   simp only [sendBatch] at eq
   simp only [ideal,traces,List.map_singleton,publicInterface,eq,← List.map_eq_flatMap]
-  exact Schedule.hidden (follows route) hides
+  exact Schedule.hidden (follows total route) hides
 
 private abbrev restoreSlots (commit : Commit) (ss : Layout I p v) :=
   restore (fun slot : Slot I p v => slot.coins.isSome) (fun _ => true) commit ss
@@ -193,13 +196,18 @@ private theorem recover (route : Routed a commit coins audit supply ss k h xs w 
   | cons slot ss ih =>
     cases slot with
     | reply width req active f =>
-      obtain ⟨m,eq,next⟩ := route
       have len : depth (.reply width req active f :: ss) = depth ss + 1 := by
         simp [depth,Slot.coins]
-      rw [len,Schedule.tapes] at mem
+      rw [len] at mem
+      rw [Routed] at route
+      split at route
+      · rw [route rs mem] at pub
+        contradiction
+      rename_i m eq
+      rw [Schedule.tapes] at mem
       obtain ⟨r,hr,tail⟩ := List.mem_flatMap.mp mem
       obtain ⟨rs,hr',rfl⟩ := List.mem_map.mp tail
-      obtain ⟨ds,ws,dsEq,wsEq,inv⟩ := ih (next r hr) hr' pub (i+1)
+      obtain ⟨ds,ws,dsEq,wsEq,inv⟩ := ih (route r hr) hr' pub (i+1)
       refine ⟨commit k m r :: ds,m :: r :: ws,?_,?_,?_⟩
       · simpa [Channel.send] using dsEq
       · simpa using wsEq
@@ -275,7 +283,7 @@ theorem opens {b : Normalized I p v n} {inputs : List Message} (len : inputs.len
 open Verity.Security
 
 /-- Specialization to the slot compiler. The only source obligations are
-    total routed deliveries (including on malformed histories) and perfect
+    total replies (including on malformed histories) and perfect
     replay on Generated transcripts. The latter quantifies over arbitrary
     well-sized challenge strings, including unused ones. -/
 theorem private_normalize {A T : Type} {source : Interaction I p v (Fin n) Unit}
@@ -285,7 +293,7 @@ theorem private_normalize {A T : Type} {source : Interaction I p v (Fin n) Unit}
     (auditor : A → Auditor) (supported : X → Prop) (inputs : Fin n → Message)
     (coins : List Message) (ts : List T) (provider : X → Supply I)
     (first : X → Schedule.Tape → Supply I) (joint : X → Schedule.Tape → T → Supply I)
-    (blockedTurns : Nat) (reject : A → View → List Message → View)
+    (reject : A → View → List Message → View)
     (zkSim : A → View → List Message → T → View)
     (single : (Message → Bool) → Prop) (early : (PrefixView → Bool) → Prop)
     (tests : (View → Bool) → Prop) (efficient : List View → Prop) (δ ε : Nat) :
@@ -297,31 +305,33 @@ theorem private_normalize {A T : Type} {source : Interaction I p v (Fin n) Unit}
     let before := fun i x r => run v a.body (auditor i) (first x r) (start inputs)
     let after := fun i x r t => (run v (outer a.publicSize a.privateSize a.check)
       (auditor i) (joint x r t) (before i x r)).2.2
+    let blockedTurns := verifierTurns v (outer a.publicSize a.privateSize a.check).operations
     let sim := resume valid blockedTurns reject zkSim
     (∀ i, Schedule.Hiding commit coins δ single early (depth slots) (tree i)) →
     (∀ x, supported x → ∀ ms, Generated (provider x) slots 0 args ms →
       (Normalize.replay source inputs).run ((normalize source).project (args ++ ms)) =
         some ((fun _ => [true]),[])) →
-    (∀ i x, supported x → Routed a commit coins (auditor i) (provider x)
-      slots 0 (initial args) args [] (before i x)) →
+    (∀ x, supported x → Total (provider x) slots 0 args) →
+    (∀ x, supported x → Feeds (provider x) key 0 (depth slots) (first x)) →
     (∀ i, efficient ((rs.map (Schedule.sample commit (tree i))).flatMap fun h => ts.map (sim i h))) →
     (∀ i test, tests test → ∀ t ∈ ts, early (fun h => test (sim i h t))) →
-    (∀ i x, supported x → ∀ r ∈ rs, ∀ t ∈ ts,
-      run v a.body (auditor i) (joint x r t) (start inputs) = before i x r) →
+    (∀ x, supported x → ∀ r ∈ rs, ∀ t ∈ ts,
+      ∀ j, j < 3 * depth slots → @joint x r t j = @first x r j) →
     (∀ i x, supported x → ∀ r ∈ rs, ∀ s, (prefixView a (before i x r)).2 = some s →
       valid s = true → ready a (before i x r) →
       Close tests ε (ts.map (after i x r)) (ts.map (zkSim i (before i x r).2.2 s))) →
     (∀ i x, supported x → ∀ r ∈ rs, ∀ s, (prefixView a (before i x r)).2 = some s →
       valid s = false → ∀ t ∈ ts, after i x r t = reject i (before i x r).2.2 s) →
-    (∀ i x, supported x → ∀ r ∈ rs, (prefixView a (before i x r)).2 = none →
-      ∀ t ∈ ts, after i x r t = List.replicate blockedTurns .skip ++ (before i x r).2.2) →
     Private (Dist := List) (fun i x => views v g (auditor i) inputs rs ts (joint x))
       supported efficient (Close tests (rs.length * ε + ts.length * Schedule.loss coins δ (depth slots))) := by
-  intro slots args rs tree valid before after sim hide perfect route small closed stable zk bad blocked
+  intro slots args rs tree valid before after blockedTurns sim hide perfect total feed small closed agree zk bad
+  have route := fun i x hx => routed (coins := coins) concealed (auditor i) inputs (feed x hx)
   let honest := fun x xs => ∃ ms, xs = args ++ ms ∧ Generated (provider x) slots 0 args ms
   refine private_adaptive concealed built auditor supported inputs coins (depth slots) ts first joint
     tree valid honest blockedTurns reject zkSim single early tests efficient δ ε hide ?_
-    small closed stable (fun i x hx => follows (route i x hx)) ?_ zk bad blocked
+    small closed (fun i x hx r hr t ht => stable concealed (auditor i) inputs (agree x hx r hr t ht))
+    (fun i x hx => follows (total x hx) (route i x hx)) ?_ zk bad
+    (fun i x _ r _ missing t _ => outer_skips built (auditor i) (joint x r t) (before i x r) missing)
   · rintro x hx _ ⟨ms,rfl,legal⟩
     have publicInputs : (fun i : Fin n => (args ++ ms)[i.val]?.getD []) = inputs := by
       funext i

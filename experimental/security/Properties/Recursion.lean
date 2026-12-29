@@ -19,6 +19,17 @@ inductive Observation where
 
 abbrev View := List Observation
 abbrev Auditor := View → List Message → Option Message
+
+/-- A fixed script indexed by the number of earlier observations. A skip
+    or choice occupies a position even though it takes no answer. -/
+def script (cs : Nat → Option Message) : Auditor := fun log _ => cs log.length
+
+/-- Check answers against the entire earlier log, newest event first. -/
+def Consistent (audit : Auditor) : View → Prop
+  | [] => True
+  | .action args m :: log => audit log args = m ∧ Consistent audit log
+  | _ :: log => Consistent audit log
+
 abbrev Supply (I : Inputs) := Nat → Provider I Id
 abbrev State (X : Type) := (X → Option Message) × Nat × View
 
@@ -55,5 +66,9 @@ def start (inputs : Fin n → Message) : State (Fin n) := (some ∘ inputs,0,[])
 def views {R T : Type} (v : Party) (g : Graph I n) (audit : Auditor)
     (inputs : Fin n → Message) (rs : List R) (ts : List T) (supply : R → T → Supply I) : List View :=
   rs.flatMap fun r => ts.map fun t => (run v g audit (supply r t) (start inputs)).2.2
+
+/-- Count verifier actions in a fixed outer proof, including scan copies. -/
+def verifierTurns (v : Party) (ops : List (Σ n, Action I n)) :=
+  ops.countP (fun op => op.2.party == v)
 
 end Rounds.Recursion

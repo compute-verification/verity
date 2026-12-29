@@ -93,7 +93,7 @@ theorem schedule_eq (g : Interaction I p v (Fin n) Unit) (done : Resume R) :
   have eq := fold send n g (fun i xs => xs[i.val]?.getD []) (fun _ => true) {next := n} rfl finish
   refine eq.2.trans ?_
   simp only [finish,eq.1,flush,Normalized.protocol,List.foldr_append,List.foldr_map,
-    List.foldr_cons,List.foldr_nil,List.length_reverse,normalize]
+    List.foldr_cons,List.foldr_nil,List.length_reverse,normalize,prepareSlots]
 
 end Rounds.Fixed
 

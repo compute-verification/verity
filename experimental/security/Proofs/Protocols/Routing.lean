@@ -1,0 +1,358 @@
+import security.Properties.Slots
+import security.Proofs.Protocols.Conceal
+
+/-! Correctness of the concealed compiler for the actual auditor channel. -/
+set_option autoImplicit false
+namespace Rounds.Recursion.Slots
+open Verity Normalized Graph
+variable {I : Inputs} {p v : Party} {n s w k : Nat} {X Y : Type}
+    {ss : Layout I p v} {a : Graph.Concealed I p v n} {commit : Commit}
+    {key : Nat → I p Message} {ports : Ports X}
+    {coins : List Message} {audit : Auditor} {supply : Supply I}
+
+private abbrev Body (I : Inputs) (X : Type) (s w : Nat) :=
+  Dataflow (Action I) WireFn X (Fin s ⊕ Fin w)
+
+private def read (env : X → Option Message) (refs : List X) := (refs.map env).mapM id
+
+private def extend (env : X → Option Message) (m : Option Message) :=
+  Sum.elim env (fun _ : Unit => m)
+
+private theorem step {j : Nat} {op : Action I j} {args : Fin j → X}
+    {rest : Dataflow (Action I) WireFn (X ⊕ Unit) Y}
+    {env : X → Option Message} {i : Nat} {log : View} :
+    run v (.apply op args rest) audit supply (env,i,log) =
+      let out := observe v audit supply op ((List.ofFn (env ∘ args)).mapM id) (i,log)
+      run v rest audit supply (extend env out.1,out.2) := by
+  rfl
+
+private theorem fetch (env : X → Option Message) (l : List X) :
+    (List.ofFn (env ∘ l.get)).mapM id = read env l := by
+  have h : List.ofFn l.get = l := by
+    apply List.ext_getElem <;> simp
+  rw [← List.map_ofFn,h]
+  rfl
+
+private theorem output (env : X → Option Message) (l : List X) (h : s = l.length) :
+    (List.ofFn (env ∘ (l.get ∘ Fin.cast h))).mapM id = read env l := by
+  subst s
+  exact fetch env l
+
+private theorem initial_read (inputs : Fin n → Message) :
+    read (some ∘ inputs) (List.finRange n) = some (List.ofFn inputs) := by
+  have h : (List.finRange n).map (some ∘ inputs) = (List.ofFn inputs).map some := by
+    apply List.ext_getElem <;> simp
+  unfold read
+  rw [h]
+  generalize List.ofFn inputs = l
+  induction l <;> simp_all
+
+private theorem append {l : List X} {lift : X → Y}
+    {env : X → Option Message} {env' : Y → Option Message}
+    (eq : env' ∘ lift = env) (tail : List Y) :
+    read env' (l.map lift ++ tail) = (do
+      let xs ← read env l
+      let ys ← read env' tail
+      pure (xs ++ ys)) := by
+  rw [read,List.map_append,List.map_map,eq,List.mapM_append]
+  rfl
+
+private theorem advance {first : Schedule.Tape → Supply I} {d : Nat}
+    (feed : Feeds supply key k (d+1) first) (r : Message) :
+    Feeds supply key (k+1) d (fun rs => first (r :: rs)) := by
+  constructor
+  · intro rs j hj α req
+    rw [show k+1+j = k+(j+1) by omega]
+    exact feed.reply (r :: rs) (j+1) (by omega) req
+  · intro rs j hj u hu
+    rw [show k+1+j = k+(j+1) by omega]
+    exact feed.coin (r :: rs) (j+1) (by omega) u hu
+
+private theorem blocked {body : Body I X a.publicSize a.privateSize}
+    (built : routeSlots key commit a.publicSize a.privateSize ss k ports = .ok body)
+    (ne : p ≠ v) (audit : Auditor) (supply : Supply I)
+    {env : X → Option Message} (i : Nat) (log : View)
+    (hist : read env ports.history = none) (pub : read env ports.statement = none)
+    (wait : read env ports.pending = none) :
+    prefixView a (run v body audit supply (env,i,log)) =
+      (List.replicate (skips ss) .skip ++ log,none) := by
+  induction ss generalizing X k i log with
+  | nil =>
+    rw [routeSlots] at built
+    split at built <;> try contradiction
+    split at built <;> try contradiction
+    rename_i hs hw
+    cases built
+    exact Prod.ext rfl ((output _ _ hs).trans pub)
+  | cons slot ss ih =>
+    cases slot with
+    | challenge slot active =>
+      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built
+      split at built <;> try contradiction
+      rename_i rest eq
+      cases built
+      rw [step,fetch,wait]
+      have next := ih eq (env := extend env none) i (.skip :: log)
+      simp only [Ports.challenge,append (env := env) (env' := extend env none)
+        (lift := Sum.inl) rfl,hist,pub] at next
+      have len : skips (.challenge slot active :: ss) = skips ss + 1 := by
+        simp [skips,Slot.coins]
+      rw [len,List.replicate_succ']
+      simp only [List.append_assoc,List.singleton_append]
+      simp only [observe,beq_self_eq_true,ite_true]
+      exact next rfl rfl rfl
+    | reply width req active f =>
+      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built
+      split at built <;> try contradiction
+      rename_i rest eq
+      cases built
+      rw [step,fetch,hist]
+      let env' := extend (extend (extend env none) none) none
+      have next := ih eq (env := env') i log
+      simp only [Ports.reply,append (env := env) (env' := env')
+        (lift := fun x => Sum.inl (Sum.inl (Sum.inl x))) rfl,hist,pub,wait] at next
+      have len : skips (.reply width req active f :: ss) = skips ss := by simp [skips,Slot.coins]
+      rw [len]
+      simp only [step,observe,Action.ofFn,beq_eq_false_iff_ne.mpr ne,Bool.false_eq_true,ite_false]
+      exact next rfl rfl rfl
+
+private theorem send {α : Type} {width : Nat} {req : I p α}
+    {active : List Message → Bool} {f : α → List Message → Option Message}
+    {env : X → Option Message} {xs : List Message} {m r : Message} {log : View}
+    {rest : Dataflow (Action I) WireFn (((X ⊕ Unit) ⊕ Unit) ⊕ Unit) Y}
+    {first : Supply I}
+    (ne : p ≠ v) (hist : read env ports.history = some xs)
+    (good : answer supply k width req active f xs = some m)
+    (ask : first (3*k) req = supply (3*k) req) (coin : first (3*k+1) (key k) = some r) :
+    let reply : Action I ports.history.length := ⟨p,.whenActive req active,fun x ms =>
+      match x with
+      | none => some (List.replicate width false)
+      | some y => (f y ms).bind (Move.sized width)⟩
+    let sample : Action I 1 := ⟨p,.ask (key k),fun x _ => some x⟩
+    let bindReply : Action I 2 := .ofFn p .none fun _ vs => some (commit k (vs 0) (vs 1))
+    run v (.apply reply ports.history.get (.apply sample (fun _ => .inr ())
+      (.apply bindReply #v[Sum.inl (.inr ()), .inr ()].get rest))) audit first (env,3*k,log) =
+      run v rest audit first
+        (extend (extend (extend env (some m)) (some r)) (some (commit k m r)),3*(k+1),log) := by
+  intro reply sample bindReply
+  have eq : reply.respond (first (3*k)) xs = some m := by
+    simp only [reply,Action.respond,PrivateInput.respond]
+    rw [answer,← ask] at good
+    split <;> rename_i h <;> simp only [h] at good <;> exact good
+  have blind : sample.respond (first (3*k+1)) [m] = some r := by
+    change (first (3*k+1) (key k)).bind (fun x => some x) = some r
+    rw [coin]
+    rfl
+  rw [step,fetch,hist]
+  have party : reply.party = p := rfl
+  simp only [observe,party,beq_eq_false_iff_ne.mpr ne,Bool.false_eq_true,ite_false,
+    Option.bind,eq]
+  change run v (.apply sample _ _) audit first (extend env (some m),3*k+1,log) = _
+  rw [step]
+  have party' : sample.party = p := rfl
+  simp only [observe,party',beq_eq_false_iff_ne.mpr ne,Bool.false_eq_true,ite_false]
+  change run v (.apply bindReply _ _) audit first
+    (extend (extend env (some m)) (sample.respond (first (3*k+1)) [m]),3*k+2,log) = _
+  rw [blind,step,show 3*(k+1) = 3*k+2+1 by omega]
+  have party'' : bindReply.party = p := rfl
+  simp only [observe,party'',beq_eq_false_iff_ne.mpr ne,Bool.false_eq_true,ite_false]
+  rfl
+
+private theorem deliveries {body : Body I X a.publicSize a.privateSize}
+    (built : routeSlots key commit a.publicSize a.privateSize ss k ports = .ok body)
+    (ne : p ≠ v) {first : Schedule.Tape → Supply I} {env : X → Option Message}
+    {h : Channel} {xs ws : List Message}
+    (feed : Feeds supply key k (depth ss) first)
+    (hist : read env ports.history = some xs) (pub : read env ports.statement = some h.statement)
+    (priv : read env ports.witness = some ws) (wait : read env ports.pending = some h.pending) :
+    Routed a commit coins audit supply ss k h xs ws
+      (fun rs => run v body audit (first rs) (env,3*k,h.log)) := by
+  induction ss generalizing X k first h xs ws with
+  | nil =>
+    rw [routeSlots] at built
+    split at built <;> try contradiction
+    split at built <;> try contradiction
+    rename_i hs hw
+    cases built
+    exact ⟨Prod.ext rfl ((output _ _ hs).trans pub),(output _ _ hw).trans priv⟩
+  | cons slot ss ih =>
+    cases slot with
+    | reply width req active f =>
+      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built
+      split at built <;> try contradiction
+      rename_i rest eq
+      cases built
+      rw [show depth (.reply width req active f :: ss) = depth ss + 1 by
+        simp [depth,Slot.coins]] at feed
+      rw [Routed]
+      split
+      · rename_i refused
+        intro rs _
+        have ask := feed.reply rs 0 (by omega) req
+        rw [Nat.add_zero] at ask
+        have fail : (Action.respond (n := ports.history.length)
+            ⟨p,.whenActive req active,fun x ms => match x with
+              | none => some (List.replicate width false)
+              | some y => (f y ms).bind (Move.sized width)⟩ (first rs (3*k)) xs) = none := by
+          simp only [Action.respond,PrivateInput.respond]
+          rw [answer,← ask] at refused
+          split <;> rename_i h <;> simp only [h] at refused <;> exact refused
+        rw [step,fetch,hist]
+        simp only [observe,beq_eq_false_iff_ne.mpr ne,Bool.false_eq_true,ite_false,
+          show ∀ f : List Message → Option Message, (some xs).bind f = f xs from fun _ => rfl]
+        erw [fail]
+        let env' := extend (extend (extend env none) none) none
+        have next := blocked eq ne audit (first rs) (env := env') (3*k+1) h.log
+        simp only [Ports.reply,append (env := env) (env' := env')
+          (lift := fun x => Sum.inl (Sum.inl (Sum.inl x))) rfl,hist,pub,wait] at next
+        simp only [step,observe,Action.ofFn,beq_eq_false_iff_ne.mpr ne,Bool.false_eq_true,ite_false]
+        exact next rfl rfl rfl
+      rename_i m ok
+      intro r _
+      let env' := extend (extend (extend env (some m)) (some r)) (some (commit k m r))
+      have next := ih eq (env := env') (h := h.send (commit k m r)) (xs := xs ++ [m]) (ws := ws ++ [m,r])
+        (advance feed r)
+      simp only [Ports.reply,Channel.send,append (env := env) (env' := env')
+        (lift := fun x => Sum.inl (Sum.inl (Sum.inl x))) rfl,hist,pub,priv,wait] at next
+      refine Eq.mpr (congrArg (Routed a commit coins audit supply ss (k+1)
+        (h.send (commit k m r)) (xs ++ [m]) (ws ++ [m,r])) ?_) (next rfl rfl rfl rfl)
+      funext rs
+      exact send ne hist ok (feed.reply (r :: rs) 0 (by omega) req)
+        (feed.coin (r :: rs) 0 (by omega) r rfl)
+    | challenge slot active =>
+      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built
+      split at built <;> try contradiction
+      rename_i rest eq
+      cases built
+      rw [show depth (.challenge slot active :: ss) = depth ss by simp [depth,Slot.coins]] at feed
+      rw [Routed]
+      simp only [step,fetch,wait,observe,beq_self_eq_true,ite_true]
+      split
+      · rename_i refused
+        intro rs _
+        rw [refused]
+        apply blocked eq ne
+        all_goals
+          simp only [Ports.challenge,append (env := env) (env' := extend env none)
+            (lift := Sum.inl) rfl,hist,pub]
+          rfl
+      · rename_i m issued
+        rw [issued]
+        apply ih eq feed
+        all_goals
+          simp only [Ports.challenge,Channel.answer,append (env := env) (env' := extend env (some m))
+            (lift := Sum.inl) rfl,hist,pub]
+          first | rfl | (rw [read,List.map_map]; exact priv)
+
+private theorem compiled {b : Normalized I p v n} (built : b.conceal key commit = .ok a) :
+    p ≠ v ∧ routeSlots key commit a.publicSize a.privateSize b.slots 0
+      ⟨List.finRange n,List.finRange n,[],List.finRange n⟩ = .ok a.body := by
+  simp only [Normalized.conceal,Bind.bind,Except.bind,pure,Except.pure] at built
+  repeat' first | contradiction | split at built
+  all_goals
+    cases built
+    constructor
+    · simp_all
+    · assumption
+
+/-- The actual graph routes every opening and challenge as specified,
+    for any auditor. No totality or hiding assumption is needed. -/
+theorem routed {b : Normalized I p v n} (built : b.conceal key commit = .ok a)
+    (audit : Auditor) (inputs : Fin n → Message) {first : Schedule.Tape → Supply I}
+    (feed : Feeds supply key 0 (depth b.slots) first) :
+    Routed a commit coins audit supply b.slots 0 (initial (List.ofFn inputs))
+      (List.ofFn inputs) [] (fun rs => run v a.body audit (first rs) (start inputs)) := by
+  obtain ⟨ne,eq⟩ := compiled built
+  exact deliveries eq ne feed (initial_read inputs) (initial_read inputs) rfl (initial_read inputs)
+
+-- The compiler emits only actions and a return. Count prover actions
+-- syntactically, even those skipped on a particular execution.
+private inductive Budget (v : Party) : {X : Type} →
+    Dataflow (Action I) WireFn X Y → Nat → Prop where
+  | ret {X : Type} {refs : Y → X} : Budget v (.ret refs) 0
+  | ask {X : Type} {n : Nat} {op : Action I n} {args : Fin n → X} {rest d} :
+    op.party = v → Budget v rest d → Budget v (.apply op args rest) d
+  | send {X : Type} {n : Nat} {op : Action I n} {args : Fin n → X} {rest d} :
+    Budget v rest d → Budget v (.apply op args rest) (d+1)
+
+private theorem budget {body : Body I X s w}
+    (built : routeSlots key commit s w ss k ports = .ok body) :
+    Budget v body (3 * depth ss) := by
+  induction ss generalizing X k with
+  | nil =>
+    rw [routeSlots] at built
+    repeat' first | contradiction | split at built
+    cases built
+    exact .ret
+  | cons slot ss ih =>
+    cases slot <;>
+      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built <;>
+      split at built <;> try contradiction
+    · rename_i eq
+      cases built
+      simp only [depth,List.countP_cons,Slot.coins,Option.isNone_none,ite_true,Nat.mul_succ]
+      exact .send (.send (.send (ih eq)))
+    · rename_i eq
+      cases built
+      simp [depth,Slot.coins]
+      exact .ask rfl (ih eq)
+
+private theorem independent {body : Dataflow (Action I) WireFn X Y} {d : Nat}
+    (bound : Budget v body d) (other : Supply I) {i : Nat}
+    (agree : ∀ j, j < i+d → @supply j = @other j) (env : X → Option Message) (log : View) :
+    run v body audit supply (env,i,log) = run v body audit other (env,i,log) := by
+  induction bound generalizing i log with
+  | ret => rfl
+  | @ask _ _ op args rest d party _ ih =>
+    rw [step,step]
+    simp only [observe,party,beq_self_eq_true,ite_true]
+    cases (List.ofFn (env ∘ args)).mapM id <;> exact ih agree _ _
+  | @send _ _ op args rest d _ ih =>
+    rw [step,step]
+    have eq := agree i (by omega)
+    simp only [observe,eq]
+    split
+    · cases (List.ofFn (env ∘ args)).mapM id <;> exact ih (i := i) (fun j hj => agree j (by omega)) _ _
+    · apply ih
+      intro j hj
+      cases h : (List.ofFn (env ∘ args)).mapM id <;> rw [h] at hj <;> simp at hj <;> apply agree <;> omega
+
+/-- The outer tape may change the provider arbitrarily after the last
+    reserved prover action, even when the auditor stops early. -/
+theorem stable {b : Normalized I p v n} (built : b.conceal key commit = .ok a)
+    (audit : Auditor) (inputs : Fin n → Message) {first joint : Supply I}
+    (agree : ∀ j, j < 3 * depth b.slots → @joint j = @first j) :
+    run v a.body audit joint (start inputs) = run v a.body audit first (start inputs) :=
+  independent (budget (compiled built).2) first (i := 0) (by simpa using agree) _ _
+
+private theorem fits (key : Nat → I p Message) (commit : Commit) (ss : Layout I p v)
+    (ports : Ports X) (k : Nat) (hs : s = ports.statement.length + ss.length)
+    (hw : w = ports.witness.length + 2 * depth ss) :
+    ∃ body, routeSlots key commit s w ss k ports = .ok body := by
+  induction ss generalizing X k with
+  | nil =>
+    simp [depth] at hs hw
+    simp [routeSlots,hs,hw]
+  | cons slot ss ih =>
+    cases slot with
+    | reply width req active f =>
+      obtain ⟨body,eq⟩ := ih ports.reply (k+1)
+        (by simp [Ports.reply,hs]; omega)
+        (by simp [Ports.reply,hw,depth,Slot.coins]; omega)
+      simp [routeSlots,eq,Bind.bind,Except.bind,pure,Except.pure]
+    | challenge slot active =>
+      obtain ⟨body,eq⟩ := ih ports.challenge k
+        (by simp [Ports.challenge,hs]; omega)
+        (by simp [Ports.challenge,hw,depth,Slot.coins])
+      simp [routeSlots,eq,Bind.bind,Except.bind,pure,Except.pure]
+
+/-- No additional syntactic admissibility test on the inner argument. -/
+theorem conceal_iff (b : Normalized I p v n) (key : Nat → I p Message) (commit : Commit) :
+    (∃ a, b.conceal key commit = .ok a) ↔ p ≠ v := by
+  refine ⟨fun ⟨_,h⟩ => (compiled h).1,fun ne => ?_⟩
+  obtain ⟨body,eq⟩ := fits (s := n+b.slots.length) (w := 2 * depth b.slots) key commit
+    b.slots ⟨List.finRange n,List.finRange n,[],List.finRange n⟩ 0 (by simp) (by simp)
+  unfold depth at eq
+  simp [Normalized.conceal,ne,eq,Bind.bind,Except.bind,pure,Except.pure]
+
+end Rounds.Recursion.Slots

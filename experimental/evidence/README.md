@@ -87,6 +87,8 @@ In the [one-bit example](Proofs/Examples/Privacy.lean), the first inner reply re
 
 Withhold the private input at the second reply while keeping the padding coins available. `distinguish` proves for every pair of masks that an auditor answering with one bit receives the second challenge turn exactly when the secret is zero. After dropping the last outer observation, a test of the full view counts four deliveries versus none. By the triangle inequality, even an unbounded simulator must have error at least one half on one secret. Lean proves this in `missing_input_lower_bound`.
 
+Does any private failure leak? In `same_batch`, a malformed challenge causes the first of two replies to fail for zero and the second to fail for one. The verifier receives neither part of this final batch in either case. The statement is missing with zero skipped challenges. `partial_batch` applies the [stopping-point theorem](../security/Proofs/Protocols/Stopping.lean) to prove equality of the actual prefix laws under every adaptive auditor. This separates total replies from the privacy condition.
+
 ## Private declarations
 
 The [private example](Examples/Rounds/Private.lean) uses four chains. The verifier wants three locally correct chains with sampling error at most $7/8$. Each chain starts at zero. The prover privately supplies the four lengths, four output bits and a rule assigning the copies in each chain to four groups. It can group consecutive pairs or put copies four places apart. Each group contains at most two copies.

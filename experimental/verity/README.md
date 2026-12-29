@@ -184,7 +184,7 @@ whole = period(verifier, declaration, policy, proof, accounting)
 runFlow(whole, ...)
 ```
 
-Use `fixed.graph` in place of `proof` to test the padded argument on its own. Normalization reserves a position for each possible message and expands bounded loops. Local expressions stay shared across replies. No step here constructs a list of rounds.
+Use `fixed.graph` in place of `proof` to test the padded argument on its own. Normalization reserves a position for each possible message and expands bounded loops. The standalone graph shares local expressions across replies. Concealment [compiles the normalized slots](protocols/proof/Recursion.lean) directly. A prover action reads the unsealed prefix and evaluates its slot on that prefix. [`prepareSlots_eq`](protocols/proof/Normalize.lean) justifies using lazy local bindings for the current prefix. Different replies can recompute local work. Account for prefix reads, rebuilding bindings and recomputation when estimating cost.
 
 `conceal` replaces each prover reply the inner verifier would read with a commitment. Before releasing the next challenge the verifier waits for all preceding commitments. For reply number $i$, the prover privately requests coins $r_i$ and computes $d_i = \mathrm{commit}(i,m_i,r_i)$. Inactive replies also get coins. The construction supplies the commitment function and must justify its randomness, hiding and binding.
 
@@ -198,7 +198,7 @@ The resulting graph exposes two groups of outputs and a check for the outer argu
 
 `recurse` calls `outer(statementSize, witnessSize, check)`. The outer argument returns a graph with separate statement and witness inputs. Each action waits for the full statement, directly or through an earlier action. [`pipe`](Dataflow.lean) passes just the result wires into the outer graph. [`foldM_pipe`](../security/Proofs/Dataflow.lean) proves that this has the same effects as running the graphs in sequence. Among outer actions, only the prover can read the witness, even through local bindings. The final verifier action reads the statement first and returns the verdict. The outer graph may have fixed loops. It must resolve any choices before composition.
 
-These rules govern routing. A prover can still disclose an opening in a proof message, as the [transparent test argument](../evidence/Examples/Rounds/Disclosure.lean) does. The [privacy theorem](../security/README.md#privacy-through-recursion) specifies what a proof system must establish.
+A missing statement field [suppresses every outer action](../security/Proofs/Protocols/Scope.lean). The verifier observes one skip for each of its turns. A prover with a complete statement can still disclose an opening in a proof message, as the [transparent test argument](../evidence/Examples/Rounds/Disclosure.lean) does. The [privacy theorem](../security/README.md#privacy-through-recursion) specifies what a proof system must establish.
 
 [`relation_iff`](../security/Proofs/Protocols/Conceal.lean) specifies what a successful opening check means. The committed replies and challenges reconstruct a canonical transcript, and its active projection passes the source verifier.
 

@@ -1,4 +1,4 @@
-import security.Proofs.Protocols.Slots
+import security.Proofs.Protocols.Stopping
 
 /-! One private bit selects whether to request a second challenge. This finite
     example isolates privacy. XOR masks do not bind and the test prover
@@ -51,81 +51,22 @@ open Schedule
 
 private def coins : List Message := [[false],[true]]
 
-private def give (x : Bool) (r : Tape) : Supply Input := fun _ {_ _} req =>
+private def give (x : Bool) (r : Tape) : Supply Input := fun j {_ _} req =>
   match req with
   | .secret => some [x]
-  | .mask i => r[i]?
+  | .mask i => if j % 3 == 1 then r[i]? else none
   | .challenge => none
 
 private def actual (audit : Auditor) (x : Bool) (r : Tape) :=
   run "V" a.body audit (give x r) (start Fin.elim0)
 
-private def first (c : Message) (d : Option Message) : View := [.action [c] d]
-
-private def second (audit : Auditor) (c b : Message) (d : Option Message) : PrefixView :=
-  let log := first c d
-  match d with
-  | none => (.skip :: log,none)
-  | some m =>
-    let e := audit log [m,b]
-    (.action [m,b] e :: log,[some c,some m,some b,e].mapM id)
-
 open Verity
-
--- Factor the first four actions and the initial local binding out of run.
-private def cut {Y : Type}
-    (body : Dataflow (Action Input) WireFn (Fin 0) Y) :
-    Σ X : Type, Dataflow (Action Input) WireFn (Fin 0) X × Dataflow (Action Input) WireFn X Y :=
-  match body with
-  | .letMany f i (.apply b j (.apply c k (.apply e l (.apply g m rest)))) =>
-    ⟨_,.letMany f i (.apply b j (.apply c k (.apply e l (.apply g m (.ret id))))),rest⟩
-  | _ => ⟨_,.ret id,body⟩
-
-private theorem split_run {Y : Type} (body : Dataflow (Action Input) WireFn (Fin 0) Y)
-    (audit : Auditor) (supply : Supply Input) :
-    run "V" body audit supply (start Fin.elim0) =
-      run "V" (cut body).2.2 audit supply
-        (run "V" (cut body).2.1 audit supply (start Fin.elim0)) := by
-  generalize h : cut body = parts
-  unfold cut at h
-  split at h <;> subst parts <;> rfl
-
-private def delivered (x u : Bool) (d : Option Message) : Recursion.State (cut a.body).1 :=
-  let env := Sum.elim (some ∘ (Fin.elim0 : Fin 0 → Message)) (fun _ : Unit => some [true])
-  let env := Sum.elim env (fun _ : Unit => some [x])
-  let env := Sum.elim env (fun _ : Unit => some [u])
-  let env := Sum.elim env (fun _ : Unit => some [x ^^ u])
-  (Sum.elim env (fun _ : Unit => d),3,first [x ^^ u] d)
-
-private def afterFirst (audit : Auditor) (x u v : Bool) (d : Option Message) : Prefix a :=
-  run "V" (cut a.body).2.2 audit (give x [[u],[v]]) (delivered x u d)
-
-private theorem issued (audit : Auditor) (x u v : Bool) :
-    actual audit x [[u],[v]] =
-      afterFirst audit x u v (audit [] [[x ^^ u]]) := by
-  unfold actual afterFirst
-  rw [split_run]
-  apply congrArg (run "V" (cut a.body).2.2 audit (give x [[u],[v]]))
-  with_unfolding_all rfl
-
-private theorem observed (audit : Auditor) (x u v : Bool) (d : Option Message) :
-    prefixView a (afterFirst audit x u v d) =
-      second audit [x ^^ u] [x ^^ v] d := by
-  cases d <;> cases x <;> with_unfolding_all rfl
-
-private theorem bit {m : Message} (h : m ∈ coins) : ∃ b, m = [b] := by
-  simp [coins] at h
-  rcases h with rfl | rfl <;> simp
 
 private theorem pair {r : Tape} (h : r ∈ tapes coins 2) : ∃ u v, r = [[u],[v]] := by
   simp [tapes,coins] at h
   rcases h with rfl | rfl | rfl | rfl <;> simp
 
 private def witness (st : Prefix a) := (List.ofFn (st.1 ∘ Sum.inr)).mapM id
-
-private theorem opened (audit : Auditor) (x u v : Bool) (m : Message) :
-    witness (afterFirst audit x u v (some m)) = some [[x],[u],[x],[v]] := by
-  cases x <;> with_unfolding_all rfl
 
 private def layout : Slots.Layout Input "P" "V" :=
   let active := fun xs : List Message => true && xs[0]?.getD [] == [true]
@@ -138,50 +79,33 @@ private theorem layout_eq : (normalize graph).slots = layout := by rfl
 
 private def tree (audit : Auditor) := Slots.schedule audit layout 0 (Slots.initial [])
 
+private theorem concealed : (normalize graph).conceal .mask mask = .ok a := by rfl
+private theorem composed : a.recurse outer = .ok protocol := by rfl
+
+private theorem total (x : Bool) :
+    Slots.Total (give x []) (normalize graph).slots 0 [] := by
+  rw [layout_eq,layout,Slots.Total]
+  exact ⟨[x],rfl,fun _ => ⟨[x],by cases x <;> rfl,fun _ => trivial⟩⟩
+
+private theorem feed (x : Bool) :
+    Slots.Feeds (give x []) .mask 0 (Slots.depth (normalize graph).slots) (give x) := by
+  constructor
+  · intro rs j _ α req
+    have independent : ∀ {p α} (q : Input p α), give x rs (3*(0+j)) q = give x [] (3*(0+j)) q := by
+      intro p α q
+      cases q <;> simp [give]
+    exact independent req
+  · intro rs j _ r hr
+    simp [give,Nat.add_mod,hr]
+
 private theorem routed (audit : Auditor) (x : Bool) :
     Slots.Routed a mask coins audit (give x []) (normalize graph).slots 0
-      (Slots.initial []) [] [] (actual audit x) := by
-  rw [layout_eq,layout,Slots.Routed]
-  refine ⟨[x],rfl,?_⟩
-  intro r hr
-  obtain ⟨u,rfl⟩ := bit hr
-  rw [Slots.Routed]
-  simp only [Slots.Channel.send,Slots.initial,List.nil_append]
-  rw [show mask 0 [x] [u] = [x ^^ u] from rfl]
-  cases h : audit [] [[x ^^ u]] with
-  | none =>
-    intro rs mem
-    obtain ⟨_,v,eq⟩ := pair (r := [u] :: rs) (by
-      rw [tapes]
-      exact List.mem_flatMap.mpr ⟨[u],hr,List.mem_map.mpr ⟨rs,mem,rfl⟩⟩)
-    have := (List.cons.inj eq).2
-    subst rs
-    rw [issued,h,observed]
-    rfl
-  | some m =>
-    dsimp only
-    rw [Slots.Routed]
-    refine ⟨[x],by cases x <;> rfl,?_⟩
-    intro b hb
-    obtain ⟨v,rfl⟩ := bit hb
-    rw [Slots.Routed]
-    split
-    · rename_i e
-      intro rs mem
-      obtain rfl := List.mem_singleton.mp mem
-      rw [issued,h,observed]
-      change audit (first [x ^^ u] (some m)) [m,[x ^^ v]] = none at e
-      simp only [second,e]
-      rfl
-    · rename_i n e
-      rw [Slots.Routed,issued,h,observed]
-      change audit (first [x ^^ u] (some m)) [m,[x ^^ v]] = some n at e
-      simp only [second,e]
-      exact ⟨rfl,opened audit x u v m⟩
+      (Slots.initial []) [] [] (actual audit x) :=
+  Slots.routed concealed audit Fin.elim0 (feed x)
 
 private theorem follows (audit : Auditor) (x : Bool) :
     Follows mask coins 2 (tree audit) (fun r => prefixView a (actual audit x r)) :=
-  Slots.follows (routed audit x)
+  Slots.follows (total x) (routed audit x)
 
 private theorem one (k : Nat) (m : Message) (len : m.length = 1) :
     Close (fun _ => True) 0 (coins.map (mask k m)) (coins.map (mask k [false])) := by
@@ -212,19 +136,29 @@ private theorem fields (audit : Auditor) (x : Bool) (r : Tape) (hr : r ∈ tapes
     ∃ u v m n, s = [[x ^^ u],m,[x ^^ v],n] ∧
       witness (actual audit x r) = some [[x],[u],[x],[v]] := by
   obtain ⟨u,v,rfl⟩ := pair hr
-  rw [issued,observed] at pub
-  rw [issued]
-  cases h : audit [] [[x ^^ u]] with
-  | none => rw [h] at pub; contradiction
-  | some m =>
-    rw [h] at pub
-    let log := first [x ^^ u] (some m)
-    change [some [x ^^ u],some m,some [x ^^ v],audit log [m,[x ^^ v]]].mapM id = some s at pub
-    cases e : audit log [m,[x ^^ v]] with
-    | none => rw [e] at pub; contradiction
-    | some n =>
-      rw [e] at pub
-      exact ⟨u,v,m,n,(Option.some.inj pub).symm,opened audit x u v m⟩
+  have route := routed audit x
+  rw [layout_eq,layout,Slots.Routed] at route
+  have mem (b : Bool) : [b] ∈ coins := by cases b <;> simp [coins]
+  specialize route [u] (mem u)
+  rw [Slots.Routed] at route
+  split at route
+  · rw [route [[v]] (by cases v <;> simp [Slots.depth,Normalized.Slot.coins,tapes,coins])] at pub
+    contradiction
+  · rename_i m _
+    rw [Slots.Routed] at route
+    have on : Slots.answer (give x []) 1 1 .secret
+        (fun xs => true && xs[0]?.getD [] == [true]) (fun y _ => some y) [[x],m] =
+          some [x] := by cases x <;> rfl
+    erw [on] at route
+    specialize route [v] (mem v)
+    rw [Slots.Routed] at route
+    split at route
+    · rw [route [] (by exact List.mem_singleton_self _)] at pub
+      contradiction
+    · rename_i n _
+      rw [Slots.Routed] at route
+      rw [route.1] at pub
+      exact ⟨u,v,m,n,(Option.some.inj pub).symm,route.2⟩
 
 private def step (audit : Auditor) (log : View) (s : List Message) (ok : Bool) : View :=
   let args := s ++ [[ok]]
@@ -270,9 +204,6 @@ private theorem verdict (x : Bool) (m n : Message) :
       cases n with
       | nil => cases x <;> with_unfolding_all rfl
       | cons c cs => cases cs <;> cases x <;> with_unfolding_all rfl
-
-private theorem concealed : (normalize graph).conceal .mask mask = .ok a := by rfl
-private theorem composed : a.recurse outer = .ok protocol := by rfl
 
 private theorem complete (audit : Auditor) (x : Bool) (r : Tape) (hr : r ∈ tapes coins 2)
     (s : List Message) (pub : (prefixView a (actual audit x r)).2 = some s) :
@@ -338,12 +269,12 @@ theorem private_bit {A : Type} (auditor : A → Auditor) (efficient : List View 
           (tapes coins 2) [()] (fun r _ => give x r))
       (fun _ => True) efficient (Close (fun _ => True) 0) := by
   refine Slots.private_normalize concealed composed auditor (fun _ : Bool => True) Fin.elim0
-    coins [()] (fun x => give x []) give (fun x r _ => give x r) 1
+    coins [()] (fun x => give x []) give (fun x r _ => give x r)
     (reject ∘ auditor) (accept ∘ auditor) (fun _ => True) (fun _ => True)
     (fun _ => True) efficient 0 0 (fun i => masks (auditor i))
     (fun x _ ms good => perfect x ms (generated x ms good))
-    (fun i x _ => routed (auditor i) x) small (by intros; trivial) (by intros; rfl)
-    ?_ ?_ ?_
+    (fun x _ => total x) (fun x _ => feed x) small (by intros; trivial) (by intros; rfl)
+    ?_ ?_
   all_goals dsimp only [Function.comp_apply]
   · intro i x _ r hr s pub ok _
     have eq := complete (auditor i) x r hr s pub
@@ -358,17 +289,75 @@ theorem private_bit {A : Type} (auditor : A → Auditor) (efficient : List View 
     rw [bad] at eq
     dsimp only [result,actual] at eq
     exact eq
-  · intro i x _ r _ missing t _
-    have eq := report (auditor i) (give x r) (actual (auditor i) x r)
-    dsimp only [result,actual] at eq
-    rw [missing] at eq
-    rw [eq]
-    rfl
+
+
+-- A malformed first challenge causes the final batch to fail at reply
+-- one for false and reply two for true. Both replies are available for
+-- a well-sized challenge. No challenge follows this last batch.
+private def batch : Interaction Input "P" "V" (Fin 0) Unit :=
+  .step (.challenge (.challenge,1)) #v[] <|
+  .step (.reply 1 .secret fun x xs =>
+    if (xs 0).length == 1 || x == [true] then some x else none) #v[0] <|
+  .step (.reply 1 .secret fun x xs =>
+    if (xs 0).length == 1 then some x else none) #v[0] <|
+  .apply (n := 0) (.compute fun _ => [true]) Fin.elim0 (.ret Sum.inr)
+
+private def batchLayout : Slots.Layout Input "P" "V" :=
+  [.challenge (.challenge,1) (fun _ => true),
+   .reply 1 .secret (fun _ => true) (fun x xs =>
+     if (xs[0]?.getD []).length == 1 || x == [true] then some x else none),
+   .reply 1 .secret (fun _ => true) (fun x xs =>
+     if (xs[0]?.getD []).length == 1 then some x else none)]
+
+theorem same_batch (x : Bool) (cs : Nat → Option Message) :
+    Slots.stopAt (give x []) cs (normalize batch).slots 0 0 [] =
+      if (cs 0).any (fun m => m.length == 1) then none else some 0 := by
+  rw [show (normalize batch).slots = batchLayout from rfl,batchLayout,Slots.stopAt]
+  cases h : cs 0 with
+  | none => rfl
+  | some m =>
+    by_cases ok : m.length = 1 <;> cases x <;>
+      simp [Slots.stopAt,Slots.answer,Slots.skips,Normalized.Slot.coins,give,ok,Move.sized]
+
+private def hiddenBatch : Graph.Concealed Input "P" "V" 0 :=
+  ((normalize batch).conceal .mask mask).toOption.get (by rfl)
+
+/-- Even without total replies, both secrets have the same actual prefix
+    law for every adaptive auditor. The final failure is visible. -/
+theorem partial_batch (audit : Auditor) :
+    Leakage.Invariant (fun _ : Bool => True) (fun x =>
+      (tapes coins 2).map fun r => prefixView hiddenBatch
+        (run "V" hiddenBatch.body audit (give x r) (start Fin.elim0))) := by
+  apply (scripts_iff "V" hiddenBatch.body Fin.elim0 (prefixView hiddenBatch) Prod.fst
+    (fun _ => rfl) (tapes coins 2) give (fun _ => True)).mpr _ audit
+  intro cs
+  have built : (normalize batch).conceal .mask mask = .ok hiddenBatch := rfl
+  have eq := Slots.stopping_iff built Fin.elim0 [()] coins (by decide) (fun _ : Bool => True)
+    (fun x _ => give x []) (fun x _ => give x) (fun x _ _ _ => feed x)
+    (by
+      intro w hw j m len
+      change w ∈ [1,1] at hw
+      simp at hw
+      rw [hw] at len
+      rw [hw]
+      exact Leakage.exact_iff_perm.mp (one j m len)) cs
+  dsimp only at eq
+  simp only [List.flatMap_cons,List.flatMap_nil,List.append_nil,List.map_map,
+    Function.comp_def] at eq
+  apply eq.mpr
+  intro x _ y _
+  simp only [List.map_singleton,List.ofFn_zero,same_batch]
+  exact .refl _
 
 -- Withhold only the second private reply, leaving the padding coins
 -- available. Even the second challenge now distinguishes the branches.
 private def missing (x : Bool) (r : Tape) : Supply Input := fun i {_ _} q =>
   if i == 3 then none else give x r i q
+
+theorem missing_stop (x : Bool) :
+    Slots.stopAt (missing x []) (fun _ => some [true]) (normalize graph).slots 0 0 [] =
+      if x then some 1 else none := by
+  cases x <;> rfl
 
 private def reached : View → Bool
   | .action .. :: _ => true
@@ -377,10 +366,6 @@ private def reached : View → Bool
 theorem distinguish (x u v : Bool) :
     reached (run "V" a.body (fun _ _ => some [true]) (missing x [[u],[v]])
       (start Fin.elim0)).2.2 = !x := by
-  rw [split_run]
-  have eq : run "V" (cut a.body).2.1 (fun _ _ => some [true]) (missing x [[u],[v]])
-      (start Fin.elim0) = delivered x u (some [true]) := by with_unfolding_all rfl
-  rw [eq]
   cases x <;> with_unfolding_all rfl
 
 private def interrupted (audit : Auditor) (x : Bool) :=
