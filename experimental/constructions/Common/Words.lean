@@ -1,7 +1,7 @@
 import verity.protocols.Message
 
 /-! Words on the wire: numbers as fixed-width bits, low bit first, a message as words of one width, and
-    what is read back of it. -/
+    what is read back of it. A family of k messages, and one more after it. -/
 set_option autoImplicit false
 namespace Constructions.Common
 open Rounds
@@ -114,5 +114,22 @@ theorem eq_map_some : ∀ {l : List (Option A)} {xs : List A}, l.mapM id = some 
       simp [e] at h
       subst h
       simp [eq_map_some e]
+
+/-! A family of k values, and one more after it. -/
+
+/-- The family x, then a. -/
+def snoc {k : Nat} (x : Fin k → A) (a : A) : Fin (k+1) → A := fun j => if h : j.val < k then x ⟨j.val,h⟩ else a
+
+theorem ofFn_snoc {k : Nat} (x : Fin k → A) (a : A) : List.ofFn (snoc x a) = List.ofFn x ++ [a] := by
+  rw [List.ofFn_succ_last]
+  simp [snoc]
+
+/-- A step's scope, in which the wire after the k earlier ones is the step's own, holds x, then a. -/
+theorem elim_snoc {X : Type} {k : Nat} (x : X → A) (w : Fin k → X) (a : A) :
+    ((Sum.elim x fun _ : Unit => a) ∘ fun j : Fin (k+1) =>
+      if h : j.val < k then Sum.inl (w ⟨j.val,h⟩) else Sum.inr ()) = snoc (x ∘ w) a := by
+  funext j
+  simp only [snoc,Function.comp]
+  split <;> rfl
 
 end Constructions.Common

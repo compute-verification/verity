@@ -2,6 +2,7 @@ import CoreProtocol.Cli
 import InferenceOnlyVerifier.Protocol
 import Proofs.Constructions.Policy.DecodeOne
 import Proofs.Constructions.Policy.Sound
+import constructions.Common.Chain
 import security.Proofs.Protocols.Strategy
 import verity.protocols.Encoding
 import verity.protocols.Verity
@@ -95,8 +96,7 @@ checked by evaluation (`#guard`), not by the kernel. -/
 
 namespace Example
 
-/-- No party has a private input. -/
-def NoInput : Inputs := fun _ _ => Empty
+open _root_.Constructions.Common (NoInput outcome)
 
 /-- The declaration's bytes: one gate in block 0, nothing registered, and the run's own record as the whole docket. -/
 def text : Except String String := do
@@ -113,8 +113,8 @@ def declaration : Message := (text.toOption.map fun t => List.ofFn (Verity.bitsO
 
 /-- The run's verdict at the verifier's `gamma`, no fresh bit allowed, against a prover that answers nothing. -/
 def verdict (gamma : Nat) : Option Message :=
-  ((Strategy.play (I := NoInput) (fun _ => none) "prover" (fun _ {_ _} i => nomatch i)
-    (declaredPolicy .bytes (.arr #[.num 0, .num 1]) (.num gamma) "verifier") fun _ => some declaration).run []).1 ()
+  outcome (I := NoInput) (fun _ => none) "prover" (fun _ {_ _} i => nomatch i) declaration
+    (declaredPolicy .bytes (.arr #[.num 0, .num 1]) (.num gamma) "verifier")
 
 -- One gate a block is allowed: accepted.
 #guard verdict 1 == some [true]

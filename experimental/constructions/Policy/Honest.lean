@@ -28,9 +28,9 @@ def read : Message → Option (Declared fun _ => Unit)
       blockOf := fun g => if g.val = 0 then 0 else if split && 2 < g.val then 2 else 1 }
   | _ => none
 
-/-- The verdict of a run on a declaration, against a prover that answers nothing. No party has a private input. -/
+/-- The verdict of a run on a declaration, against a prover that answers nothing. -/
 def verdict (l : Params) (d : Message) : Option Message :=
-  outcome (I := fun _ _ => Empty) (fun _ => none) "prover" (fun _ {_ _} i => nomatch i) d (graph read l "verifier")
+  outcome (I := NoInput) (fun _ => none) "prover" (fun _ {_ _} i => nomatch i) d (graph read l "verifier")
 
 /-- Two gates a block, and one fresh bit for every two gates. -/
 def limits : Params := ⟨2, 1, 2⟩

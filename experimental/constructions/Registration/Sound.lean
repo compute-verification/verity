@@ -118,11 +118,10 @@ variable {I : Inputs}
     registers. -/
 theorem accepted (σ : Strategy) {prover v : Party} (hv : v ≠ prover) {input : Nat → Provider I Id}
     {log declaration : Message}
-    (yes : ((σ.play prover input (graph R v) fun i => some (if i = 0 then log else declaration)).run []).1 () =
-      some [true]) :
+    (yes : outcomeOf σ prover input (fun i => if i = 0 then log else declaration) (graph R v) = some [true]) :
     ∃ es h s, R.read log = some es ∧ fold R es = some (h, s) ∧ R.complete s = true ∧
       view R log = some (h, s) ∧ R.cited s declaration = true := by
-  have ran : ((σ.play prover input (graph R v) fun i => some (if i = 0 then log else declaration)).run []).1 () =
+  have ran : outcomeOf σ prover input (fun i => if i = 0 then log else declaration) (graph R v) =
       some [accepts R log declaration] :=
     test_verdict hv _ _ fun i : Fin 2 => if i = 0 then log else declaration
   rw [ran] at yes
