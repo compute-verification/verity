@@ -352,10 +352,6 @@ theorem close_eq {s : State} {t b : ℕ} {ds : Array (ℕ × ℕ)} (hf : s.faile
   simp only [live, hf, Option.map_none, Int.toNat_natCast, hdr, hany, State.deadline, h, hpace, hr, h4, h6, hk, hj, ha, hds]
   simp [h1, pure, Except.pure]
 
-theorem push_get! {α : Type} [Inhabited α] (xs : Array α) (x : α) {j : ℕ} (h : j < xs.size) :
-    (xs.push x)[j]! = xs[j]! := by
-  rw [getElem!_pos _ j (by simp; omega), getElem!_pos xs j h, Array.getElem_push_lt h]
-
 theorem event_ok {held : P2Session.Held} {s s1 s2 : State} {e : Event} {c c' : ByteArray} {r : Session.Result}
     (he : (∃ n, e = .start n) ∨ (∃ n, e = .boundary n) ∨ ∃ t n, e = .close t n)
     (hc : (match e with | .close .. => c | _ => c.extract 0 Codec.COIN_BYTES) = c')
@@ -541,8 +537,8 @@ theorem boundary_ok {held : P2Session.Held} {t : ℕ} {s : State} {c : ByteArray
       simp [Verifier.unset, hsz, h12, hs', Codec.COIN_BYTES, show t + 1 < 12 by omega]
     · refine ended_of h (by simp [hsz, h5]) (fun j hj => ?_) (b := b) ?_ (fun _ => ⟨(s.coins.set! s.windows.size c')[t + 1]!, b, ?_⟩) (by simpa using h12)
         fun j h1 h2 h3 => ?_
-      · rw [push_get! _ _ (by simp; omega), get!_modify, ite_eq_right (by omega)]
-      · rw [push_get! _ _ (by simp; omega), get!_modify, ite_eq_left ⟨rfl, by omega⟩]
+      · rw [get!_push, ite_eq_right (by simp; omega), get!_modify, ite_eq_right (by omega)]
+      · rw [get!_push, ite_eq_right (by simp; omega), get!_modify, ite_eq_left ⟨rfl, by omega⟩]
       · rw [getElem!_pos _ _ (by simp [hsz]), Array.getElem_push]; simp [hsz]
       · rw [getElem!_pos _ j (by simp; omega), getElem!_pos _ j (by omega)]
         rw [hsz]; grind

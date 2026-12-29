@@ -9,8 +9,8 @@ reads the deployed check (`P2Protocol.check`):
 
 * `Refines`, `RefinesSession`, `RefinesDecoded`, `RefinesSampler` (roots of their own): the deployed check refines the
   library's (`refines`, `refines_decoded`), and its draw is fair, so the library's headline holds there (`samplerFair`,
-  `deployed_headline`). They read `Verifier`, `Relation`, `Replay`, `Tree`, `Close`, `Decode` and `Sound`: what an accept
-  establishes.
+  `deployed_headline`). They read `Verifier`, `Relation`, `Requests`, `Replay`, `Tree`, `Close`, `Decode` and `Sound`:
+  what each request of a session does, and what an accept establishes.
 * `RefinesCount`, `RefinesPooled` (roots of their own): the counts over the attester's coins for any deployed prover, no
   hash assumed: the receipts left unanswered (`deployed_point`, `relayed_point`), and the credit, by the pooled count
   (`pooled_count`, `exceeds_point`, `credited_point`, `relayed_credited_point`; at equal windows, `deployed_point_even`).

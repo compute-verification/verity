@@ -16,43 +16,6 @@ namespace Verity.Constructions.Poub.Accept
 open _root_.Poub _root_.Poub.Session Properties.Poub Properties.Certifier.Bytes Merkle Properties.Challenger
 open Spot (sortedKeys)
 
-theorem replay_ok {p : P2Protocol.Params} {c : P2Protocol.Commitment} {e : P2Protocol.Evidence} {s : State}
-    (hr : P2Session.requestOf c.held P2Session.SESSION p.request = .ok P2Session.SESSION.params) (h0 : p.notBeforeNs = 0)
-    (h : (e.log.toList.map (·.op)).foldlM (P2Protocol.step c.held)
-      (P2Session.init c.held P2Session.SESSION.params (Array.replicate 12 .empty) 0) = .ok s) :
-    P2Protocol.replay p c e = .ok s := by
-  unfold P2Protocol.replay
-  rw [hr, h0]
-  simp only [Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size]
-  have key : ∀ (m i : ℕ) (s0 : State), i + m = e.log.size →
-      ((e.log.toList.map (·.op)).drop i).foldlM (P2Protocol.step c.held) s0 = .ok s →
-      forIn (List.range' i m) s0 (fun k (x : State) => (do
-        match P2Protocol.step c.held x e.log[k]!.op with
-        | .ok s' => pure (.yield s')
-        | .error why => throw s!"log entry {k}: {why}" : Except String (ForInStep State))) = .ok s := by
-    intro m
-    induction m with
-    | zero =>
-      intro i s0 hi h
-      rw [List.drop_eq_nil_of_le (by simp; omega)] at h
-      exact h
-    | succ m ih =>
-      intro i s0 hi h
-      rw [List.drop_eq_getElem_cons (by simp; omega), List.foldlM_cons] at h
-      have e1 : (e.log.toList.map (·.op))[i]'(by simp; omega) = e.log[i]!.op := by
-        rw [getElem!_pos _ i (by omega)]; simp
-      rw [e1] at h
-      rw [List.range'_succ, List.forIn_cons]
-      cases hs : P2Protocol.step c.held s0 e.log[i]!.op with
-      | error w => rw [hs] at h; cases h
-      | ok s1 => rw [hs] at h; exact ih (i + 1) s1 (by omega) h
-  have := key e.log.size 0 _ (by omega) h
-  simp only [Nat.sub_zero, Nat.add_sub_cancel, Nat.div_one]
-  have h6 : 2 * P2Session.SESSION.params.windows = 12 := rfl
-  simp only [pure_bind, h6]
-  erw [this]
-  rfl
-
 theorem coins_ok {e : P2Protocol.Evidence} {blocks : ℕ → ByteArray} {C : ByteArray} (hC : C.size ≠ 0 ∧ C.size % 64 = 0)
     (h : ∀ l ∈ e.log, Fine blocks C l.op) : P2Protocol.coinRefusal e = none := by
   have loop : ∀ {l : List ℕ} {f : (k : ℕ) → k ∈ l → Option (Option String) × Unit → Id (ForInStep (Option (Option String) × Unit))},
@@ -222,7 +185,7 @@ theorem accept_ok {blocks : ℕ → ByteArray} {held : P2Session.Held} {C b : By
   have hf : ∀ l ∈ log.toArray, Fine blocks C l.op := fun l hl => hall _ (hlog ▸ List.mem_map.2 ⟨l, by simpa using hl, rfl⟩)
   obtain ⟨sm, hsm, hdr⟩ := accepted_of_done (by simpa using hbase) fun j hj => hdone j (by omega)
   have hrep : P2Protocol.replay { p0 with trusted := #[pk] } ⟨held, b⟩ ⟨log.toArray, ⟨pk, log.toArray.size, chain, σ⟩⟩ = .ok s := by
-    refine replay_ok (request_ok _ hn) rfl ?_
+    refine replay_iff.2 ⟨request_ok _ hn, ?_⟩
     show List.foldlM _ _ (log.toArray.toList.map (·.op)) = _
     rw [hlog, List.foldlM_cons, h0]
     exact hops
