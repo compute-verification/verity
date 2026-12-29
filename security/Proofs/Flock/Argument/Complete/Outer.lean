@@ -1,6 +1,8 @@
+import Proofs.Flock.Claims.Recursion.Compose
 import Proofs.Flock.Argument.Complete.Reply
 import Proofs.Flock.Argument.Run.Record
 import Proofs.Flock.Claims.Complete.Coins
+import Proofs.Flock.Claims.Complete.Json.Goals
 import Proofs.Flock.Claims.ZK.FramePass
 
 /-!
@@ -14,7 +16,7 @@ the honest prover is refused there. `pr_outerOne_le`: some outer coin is one (`o
 namespace FlockArgument
 
 open Verity Verity.Flock.Argument FlockSoundness.Refine FlockLevel3
-open FlockComplete.JsonRT (be8)
+open FlockComplete.JsonRT (be8 u64OfLE_past)
 open _root_.Flock (F128 u64OfLE)
 open Rounds (Message)
 
@@ -23,15 +25,6 @@ local notation "𝔽" => FlockLevel3.GF128
 /-- Element `i` of a coin message as the honest prover reads it, zero where the message is absent, not whole bytes, or
 too short. -/
 def coinRead (msg : Option Message) (i : ℕ) : F128 := FlockComplete.coinOf (Claims.toMsg (bytesOf msg)) i
-
-theorem u64OfLE_past (b : ByteArray) (o : ℕ) (ho : b.size ≤ o) : u64OfLE b o = 0 := by
-  rw [FlockSoundness.Discharge.ZkView.u64OfLE_eq]
-  have : ∀ k, b.get! (o + k) = 0 := fun k => by
-    simp only [ByteArray.get!, ByteArray.size] at ho ⊢
-    rw [getElem!_neg _ _ (by omega)]
-    rfl
-  simp only [this]
-  decide
 
 theorem be8_u64OfLE (B : ByteArray) (o : ℕ) :
     be8 (u64OfLE B o) = [B.get! (o + 7), B.get! (o + 6), B.get! (o + 5), B.get! (o + 4), B.get! (o + 3),
@@ -119,10 +112,6 @@ def outerOne (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) : Prop :=
   ∃ p ∈ (List.range 2).flatMap fun r => (List.range (t.m - 13)).map fun i => (r, i),
     coinRead (RoundCoins.message (rounds s) ω.2 (p.1 * s.schedule.plan.length + 1)) p.2 = 1
 
-theorem Pr_snd' {α β : Type} [Fintype α] [Fintype β] [Nonempty α] (p : β → Prop) :
-    Claims.Pr (fun x : α × β => p x.2) = Claims.Pr p :=
-  (FlockComplete.Pr_equiv (Equiv.prodComm α β) (fun x : β × α => p x.1)).trans (Claims.Pr_fst p)
-
 /-- An element of a round's uniform coins reads as one with probability at most `2^-128`. -/
 theorem pr_coinRead_le (n i : ℕ) :
     Claims.Pr (fun c : Fin (128 * n) → Bool => coinRead (some (List.ofFn c)) i = 1) ≤ 1 / 2 ^ 128 := by
@@ -158,7 +147,7 @@ theorem pr_message_le (i : ℕ) : ∀ (L : List (Fin 2 × ℕ)) (j : ℕ),
         (pr_coinRead_le r.2 i)
   | r :: L, j + 1 => by
       exact le_of_eq_of_le
-        (Pr_snd' (α := Fin (128 * r.2) → Bool) (β := RoundCoins L) fun ω => coinRead (RoundCoins.message L ω j) i = 1)
+        (Claims.Pr_snd (α := Fin (128 * r.2) → Bool) (β := RoundCoins L) fun ω => coinRead (RoundCoins.message L ω j) i = 1)
         (pr_message_le i L j)
 
 /-- Over the live coins, a zerocheck outer coin is one with probability at most `2 (m - 13) / 2^128`: two repetitions,
@@ -171,7 +160,7 @@ theorem pr_outerOne_le (s : Setting) (t : _root_.Flock.Stmt) :
   refine le_trans h1 (le_trans (List.sum_le_length_nsmul _ (1 / 2 ^ 128) ?_) (le_of_eq ?_))
   · intro y hy
     obtain ⟨p, -, rfl⟩ := List.mem_map.1 hy
-    exact le_of_eq_of_le (Pr_snd' (α := Fin (128 * (2 * s.spec.mPts)) → Bool) (β := RoundCoins (rounds s))
+    exact le_of_eq_of_le (Claims.Pr_snd (α := Fin (128 * (2 * s.spec.mPts)) → Bool) (β := RoundCoins (rounds s))
       fun ω => coinRead (RoundCoins.message (rounds s) ω (p.1 * s.schedule.plan.length + 1)) p.2 = 1)
       (pr_message_le p.2 (rounds s) _)
   · simp [List.length_flatMap]

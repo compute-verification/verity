@@ -94,11 +94,11 @@ theorem plain_settles (B : Built s t) {w : Claims.Flock.Wit} (hw : Traced t w) (
       (flat (honestProof s t w ρ ω r).cap) (honestProof s t w ρ ω r).zerocheck >>= fun zc => do
         let lc ← _root_.Flock.lincheck (_root_.Flock.Setup.ofCircuit t).fold zc (honestProof s t w ρ ω r).lincheck
         return (zc, lc)) (_root_.Flock.Transcript.init t'.rounds (s.spec.domain s.spec.tables[0]! r).toUTF8) = _
-    rw [run_bind hz', run_bind hl']
+    rw [bind_run hz', bind_run hl']
     rfl
   change Verifier.sumchecks Verifier.clear (Verifier.plainReducing (_root_.Flock.Setup.ofCircuit t)) none
     (honestProof s t w ρ ω r) _ = _ at h₁
-  rw [FlockArgument.plain_sumchecks, map_eq_pure_bind, run_bind h₁] at hd
+  rw [FlockArgument.plain_sumchecks, map_eq_pure_bind, bind_run h₁] at hd
   obtain ⟨hred, rfl⟩ := Prod.mk.inj (Except.ok.inj hd)
   have hcl : sumcheckClaims Verifier.plain (_root_.Flock.Setup.ofCircuit t) (honestProof s t w ρ ω r) red ++
       honestExtras s t ω = claimsOf s t w ρ ω r := by
@@ -162,12 +162,7 @@ theorem plain_rep_mirrors (B : Built s t) {w : Claims.Flock.Wit} (hw : Traced t 
   obtain ⟨hn, hL, hsd, hq, hext⟩ := fast100_ligerito B.levels
   have hseam := fast100_level _ _ B.levels
   have hcp := Lg.fast100_cap B.levels
-  have hrem : ∀ i < (levelsOf t).levels.size - 1, remaining (levelsOf t) i =
-      (levelsOf t).n - (levelsOf t).k0 - 3 * i + 1 := by
-    intro i hi
-    induction i with
-    | zero => rfl
-    | succ i ih => rw [remaining, ih (by omega)]; omega
+  have hrem := remaining_eq hsd
   have hinside : ∀ b < (levelsOf t).levels.size, ∀ coins, ∀ q ∈ positions (lvl (levelsOf t) b) coins,
       q < 2 ^ (lvl (levelsOf t) b).d := fun b hb coins => Lg.positions_lt_d (hseam _ (Lg.getD_mem _ hb)) coins
   have hfits : ∀ b < (levelsOf t).levels.size, (lvl (levelsOf t) b).cap ≤ (lvl (levelsOf t) b).d :=
@@ -193,26 +188,16 @@ theorem plain_rep_mirrors (B : Built s t) {w : Claims.Flock.Wit} (hw : Traced t 
     (stmtOf t wf (regionsOf t)) (stmtOf_fold t wf _) (fun α β lw ρ ts v h => ⟨_, FlockLevel3.folded_ok t α β lw ρ ts v h⟩)
     rfl (Readable.zOf 1 w 0 t.m) hsat.2.1 hzb hab hbb hL (fun i hi => by rw [hrem i hi]; omega)
     (fun i hi => by rw [hrem i (by omega)]; omega)
-    (opens_fitted _ _ (by rw [hms]; exact Prover.sized_hm96) hfits hinside _) (fun coins => ?_) rfl hrun
+    (opens_fitted _ _ (by rw [hms]; exact Prover.sized_hm96) hfits hinside _) ?_ rfl hrun
     (fun red u c₀ hred => ?_) ?_ (plain_settles B ⟨wf, hsat⟩ ρ hω hr hrr)
   · rw [hcm, hms]
-    refine Prover.check_accepts Prover.sized_hm96 (hfits 0 (by omega)) _ _ _ (Verifier.positions_size _ coins)
-      (fun j hj => ?_) (fun q hq => Prover.codeword_wide _ _ q hq) fun q hq => ?_
-    · have hj' : j < (positions (lvl (levelsOf t) 0) coins).size := by rw [Verifier.positions_size]; exact hj
-      rw [getElem!_pos _ j hj']
-      exact hinside 0 (by omega) coins _ (Array.getElem_mem hj')
-    · rw [getElem!_pos _ q (by rw [Array.size_map, Array.size_range]; exact hq)]
-      simp only [Array.getElem_map, Array.getElem_range]
-      exact Replay.Lg.fitBytes_size' _ _
+    exact levelOpens_committed Prover.sized_hm96 (hfits 0 (by omega)) (hinside 0 (by omega)) (Prover.codeword_wide _ _) _
   · obtain ⟨hzc, hlc⟩ := plain_reduce_closed resp (_root_.Flock.Setup.ofCircuit t) hm14 _ (honestTrace t w) _ _
       (fold_eq B w ρ ω r) hred
     constructor
     · intro k _
       rw [hzc]
-      refine FlockSoundness.Discharge.Composed.Zerocheck.pinned_append_ne_one _ (fun k hk => ?_) k
-      rw [Array.size_map, Array.size_range] at hk
-      rw [FlockSoundness.Discharge.Composed.Zerocheck.get_map_range _ hk]
-      exact outer_ne_one B w ρ ω r hω hr k hk
+      exact outer_coins_ne_one (outer_ne_one B w ρ ω r hω hr) k
     · have hpts : ∀ p ∈ (linkPoints s ω).toList, p.size = t.mPts := by
         intro p hp
         obtain ⟨i, -, rfl⟩ := Array.mem_map.1 (Array.mem_toList_iff.1 hp)

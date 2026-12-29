@@ -15,7 +15,7 @@ the attester's signature, so the replies are the attester's own record (`Challen
 Not proved, the converse. The deployed check also asks what the library has no message for: valid parameters and the
 published Merkle root of `C*`'s leaves, a 24-byte salt, the digest table with that root, the session's block count,
 block size, binding to the root and designated id, the LMS signature under a trusted key, the coin tree's openings,
-and a session ended complete. Given those, `verdict_complete` gives the session's half; the setup's half is
+and a session ended complete. Given those, `verdict_accepted_of` gives the session's half; the setup's half is
 `setup_complete`, under the open `AcceptsComplete`.
 -/
 
@@ -60,23 +60,17 @@ def probes (run : Run) : List (Probe ByteArray) :=
   (List.finRange (answers run).length).map fun j =>
     ⟨run.coins.indices[j.val]!, (answers run)[j.val].block, ((answers run)[j.val].sendNs, (answers run)[j.val].receiptNs)⟩
 
-theorem length_flatten_const {α : Type} (b : ℕ) : ∀ l : List (List α), (∀ x ∈ l, x.length = b) →
-    l.flatten.length = l.length * b
-  | [], _ => by simp
-  | x :: l, h => by
-    rw [List.flatten_cons, List.length_append, h x (by simp), length_flatten_const b l fun y hy => h y (by simp [hy]),
-      List.length_cons, Nat.succ_mul, Nat.add_comm]
-
 /-- **Setup refines**: a `C*` that decodes to the committed payload passes the library's setup check. -/
 theorem setup_refines {pt : Run.Point} {c : SetupProtocol.Commitment} {C : Array (Array ByteArray)}
     (h : DecodesToCommitment pt.params c C) : setupOk (scheme pt) c.w c.salt (flat C).toList = true := by
   have hS := SecurityProofs.shaped_ofAt h
   obtain ⟨W, ⟨hCs, -, hseg⟩, hW⟩ := h
   have len : (flat C).toList.length = pt.params.blocks := by
-    rw [flat, Array.toList_flatten, length_flatten_const pt.params.blocksPerSegment]
+    rw [flat, Array.toList_flatten, List.length_flatten, List.sum_eq_card_nsmul _ pt.params.blocksPerSegment]
     · simp [hCs, P2.Params.blocks]
     · intro x hx
-      obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hx
+      obtain ⟨_, hl, rfl⟩ := List.mem_map.1 hx
+      obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hl
       obtain ⟨s, hs, rfl⟩ := Array.mem_iff_getElem.1 (Array.mem_toList_iff.1 ha)
       simpa using (hseg s hs).1
   let pb := pt.params.payloadBytes

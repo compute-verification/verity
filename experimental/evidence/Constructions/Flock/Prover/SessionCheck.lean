@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover.SessionCheck
 open _root_.Flock
 open _root_.Flock.Transcript
-open OpenCheck (sch saltOf)
+open OpenCheck (sch saltOf value)
 open Check (coins)
 
 def st : Setup where
@@ -20,21 +20,14 @@ def st : Setup where
   kLog := Check.kLog
   digest := ByteArray.mk #[1,2,3]
   fold := Check.identity
-  extra := fun _ => pure #[claim]
+  extra := fun _ => pure #[SwitchCheck.linkClaim 7 Check.honest]
   publics := fun _ => pure ()
   merkle := .hm96Sha512
-where
-  /-- The statement's one claim, true of the honest trace at a point it fixes. -/
-  claim : Claim :=
-    let c : Claim := { value := 0, skip := skipWeights ⟨5,3⟩, x := (Array.range 7).map fun i => ⟨i.toUInt64 + 11,7⟩ }
-    { c with value := Zk.claimCheck c (switchVec Check.honest c) }
 
 def spec : SessionSpec :=
   { (default : SessionSpec) with tables := #["check"], domain := fun t r => s!"{t}/rep{r}", mPts := 3 }
 
 def salt (_ r l q : Nat) : ByteArray := saltOf (r + 3 * l) q
-
-def value (a b i : Nat) : F128 := ⟨(a * i + b).toUInt64,(i * i + a).toUInt64⟩
 
 def tape : TapeZk :=
   { (default : TapeZk) with

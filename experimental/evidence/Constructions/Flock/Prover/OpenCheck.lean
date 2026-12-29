@@ -1,4 +1,5 @@
 import evidence.Constructions.Flock.Prover.Open
+import evidence.Constructions.Flock.Prover.CommitCheck
 import evidence.Constructions.Flock.Verifier.OpeningGraph
 
 /-! The opening run at a tiny schedule: a table of 64 elements, two levels,
@@ -9,8 +10,7 @@ namespace Verity.Flock.Argument.Prover.OpenCheck
 open _root_.Flock
 open _root_.Flock.Transcript
 open Verity.Local
-
-def ms : MerkleScheme := .hm96Sha512
+open CommitCheck (ms)
 
 /-- Six variables, two folded at level 0; level 1 has the four lanes above. -/
 def sch : _root_.Flock.Schedule where
@@ -25,6 +25,7 @@ def table : Array F128 := (Array.range 64).map fun i => ⟨(i * i + 7).toUInt64,
 def basis : Array F128 := (Array.range 64).map fun i => ⟨(5 * i + 2).toUInt64,(i * 11).toUInt64⟩
 def T : F128 := sumF 64 fun i => table[i]! * basis[i]!
 
+def value (a b i : Nat) : F128 := ⟨(a * i + b).toUInt64,(i * i + a).toUInt64⟩
 def saltOf (l q : Nat) : ByteArray := ⟨(Array.range 192).map fun i => (7 * l + q + i).toUInt8⟩
 def salts : Array (Array ByteArray) := (Array.range 2).map fun l => (Array.range 32).map (saltOf l)
 
@@ -38,24 +39,19 @@ def domain : ByteArray := "flock/rep0".toUTF8
 /-- The basis's residual at the coins of the fixed variables. -/
 def basisAt (orig : Array F256) (_ : Nat) : Array F256 := orig.foldl (fun t r => foldK r t) (embedF basis)
 
-def level0 : V Commit := do
-  let lv := sch.levels[0]!
-  let rows ← Flow.eval (truth (C := Nat)) (codeFlow lv (codeRow lv)) fun _ => ⟨.elements,table⟩
-  let cm ← Flow.eval (truth (C := Nat)) (treeFlow ms lv.cap lv.d) fun
-    | .rows => rows ()
-    | _ => ⟨.files,salts[0]!⟩
-  (cm ()).as Kind.committed
+/-- The wires an opening of the table starts from. -/
+def given (cm : Commit) : OpenWire → Val (Kind.type Nat)
+  | .live => ⟨.live,({ transcript := Transcript.init #[] domain },0)⟩
+  | .statement => ⟨.element,T⟩
+  | .held => ⟨.committed,cm⟩
+  | .table => ⟨.elements,table⟩
+  | .basis => ⟨.elements,basis⟩
+  | .salts => ⟨.layers,salts⟩
+  | _ => ⟨.elements,#[]⟩
 
 def proved : V (LigeritoProof × Commit × Transcript) := do
-  let cm ← level0
-  let out ← Flow.eval (truth (C := Nat)) (openingFlow coins ms sch) fun
-    | .live => ⟨.live,({ transcript := Transcript.init #[] domain },0)⟩
-    | .statement => ⟨.element,T⟩
-    | .held => ⟨.committed,cm⟩
-    | .table => ⟨.elements,table⟩
-    | .basis => ⟨.elements,basis⟩
-    | .salts => ⟨.layers,salts⟩
-    | _ => ⟨.elements,#[]⟩
+  let cm ← CommitCheck.commit sch.levels[0]! table salts[0]!
+  let out ← Flow.eval truth (openingFlow coins ms sch) (given cm)
   let p ← (out .proof).as Kind.opening
   let s ← (out .live).as Kind.live
   return (p,cm,s.1.transcript)

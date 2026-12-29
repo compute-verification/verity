@@ -21,36 +21,18 @@ local notation "𝔽" => FlockLevel3.GF128
 variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level}
   {rest : List Accounting.Level} {ext : ℕ} (sc : Scope s t sch m k0 l₀ l₁ rest ext) (first : Message)
 
-/-- The table game draws the setting's plan of coins wherever the two schedules agree (`PlanAgrees`, decidable). -/
-theorem Scope.plan_eq (h : PlanAgrees sc.table.S.m sc.table.S.kLog (2 * sc.table.S.regions.length + 2))
-    {rounds : Array _root_.Flock.RecVStar.SchedRound}
-    (hr : _root_.Flock.RecVStar.repRounds sc.table.S.m sc.table.S.kLog (2 * sc.table.S.regions.length + 2) =
-      some rounds)
-    (hp : s.schedule.plan = ((rounds.map (·.1)).filter (· != 0)).toList) :
-    repCoins sc.table.S.m sc.table.S.kLog sc.table.sch (2 * sc.table.S.regions.length + 2) = s.schedule.plan :=
-  (h.plan sc.table.hsch hr).trans hp.symm
-
-/-- `setting` accepts the setup on its own profile and sample, and its plan is the executable's rounds that draw a
-coin. -/
-theorem setting_plan {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
-    (h : setting p sample bound = .ok s) :
-    ∃ t rounds, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
-      _root_.Flock.RecVStar.repRounds t.m t.c.kLog (2 + s.schedule.points * t.regions.size) = some rounds ∧
-      s.schedule.plan = ((rounds.map (·.1)).filter (· != 0)).toList := by
-  rw [setting_eq] at h
-  obtain ⟨t, rounds, hs, -, -, hr, hp, hpts, -⟩ := settingWith_ok Verity.Flock.Plain.ops h
-  exact ⟨t, rounds, hs, by rw [hpts]; exact hr, hp⟩
-
 /-- The table game draws the plan of any setting `setting` builds, wherever the schedules agree. `PlanAgrees` fails for
 a statement whose game draws a coin of no element. -/
 theorem Scope.plan_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
     (h : setting p sample bound = .ok s)
     (ha : PlanAgrees sc.table.S.m sc.table.S.kLog (2 * sc.table.S.regions.length + 2)) :
     repCoins sc.table.S.m sc.table.S.kLog sc.table.sch (2 * sc.table.S.regions.length + 2) = s.schedule.plan := by
-  obtain ⟨t', rounds, hs, hr, hp⟩ := setting_plan h
+  rw [setting_eq] at h
+  obtain ⟨t', rounds, hs, -, -, hr, hp, hpts, -⟩ := settingWith_ok Verity.Flock.Plain.ops h
   obtain rfl := (Prod.mk.inj (Except.ok.inj (sc.setup.symm.trans hs))).2
-  refine sc.plan_eq ha (rounds := rounds) ?_ hp
-  rw [← hr, sc.points]
+  refine (ha.plan sc.table.hsch (rounds := rounds) ?_).trans hp.symm
+  refine Eq.trans ?_ (show _root_.Flock.RecVStar.repRounds t.m t.c.kLog (2 + s.spec.points * t.regions.size) = _ from hr)
+  rw [← hpts, sc.points]
   show _ = _root_.Flock.RecVStar.repRounds t.m t.c.kLog (2 + 2 * t.regions.size)
   congr 1
   simp [Scope.table, Scope.statement, stmtOf, regionsOf]

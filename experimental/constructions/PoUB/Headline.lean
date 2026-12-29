@@ -59,8 +59,9 @@ theorem windowOf_set (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) (c
 
 /-- A window's roots are the same whatever its closing coin is. -/
 theorem roots_set (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) (c : Nat) {s t : Nat} (le : s ≤ t) :
-    (windowOf S D σ (v.set (2*t+2) c) s).roots = (windowOf S D σ v s).roots :=
-  words_set S D σ v _ c (4 * s + 1) (by omega)
+    (windowOf S D σ (v.set (2*t+2) c) s).roots = (windowOf S D σ v s).roots := by
+  simp only [windowOf,window,rootsIx]
+  exact words_set S D σ v _ c (4 * s + 1) (by omega)
 
 theorem shown_set (S : Scheme) (D : Params) (σ : Strategy) (C : List Nat) (v : List Nat) (c : Nat) {s t : Nat}
     (le : s ≤ t) (u : Nat) : Shown S D σ C (v.set (2*t+2) c) s u = Shown S D σ C v s u := by
@@ -77,13 +78,7 @@ theorem shown_set (S : Scheme) (D : Params) (σ : Strategy) (C : List Nat) (v : 
 theorem wrong_set (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (List Nat)) (v : List Nat) (c : Nat)
     {s t : Nat} (le : s ≤ t) : receiptsOf S D σ (v.set (2*t+2) c) s = receiptsOf S D σ v s ∧
       wrong S D σ Cs (v.set (2*t+2) c) s = wrong S D σ Cs v s := by
-  have r : receiptsOf S D σ (v.set (2*t+2) c) s = receiptsOf S D σ v s := by
-    unfold receiptsOf; rw [roots_set S D σ v c le]
-  refine ⟨r,?_⟩
-  unfold wrong
-  rw [r]
-  refine congrArg (hits _) (funext fun u => ?_)
-  rw [shown_set S D σ _ v c le]
+  simp [receiptsOf,wrong,roots_set,shown_set,le]
 
 theorem place_lt : ∀ (ns : List Nat) (u : Nat) {x : Nat × Nat}, place ns u = some x → u < ns.sum
   | [], _, _, h => by simp [place] at h
@@ -106,15 +101,6 @@ theorem shown_lt {S : Scheme} {D : Params} {σ : Strategy} {C : List Nat} {v : L
   have := place_lt _ _ at_
   rwa [roots_set S D σ v c (Nat.le_refl t)] at this
 
-private theorem sums (a b : Nat) (f g : Nat → Nat) : ∀ l : List Nat, (∀ t ∈ l, b * g t ≤ a * f t) →
-    b * (l.map g).sum ≤ a * (l.map f).sum
-  | [], _ => by simp
-  | t :: l, each => by
-    have x := each t List.mem_cons_self
-    have y := sums a b f g l fun s m => each s (List.mem_cons_of_mem _ m)
-    simp only [List.map_cons,List.sum_cons,Nat.mul_add]
-    exact Nat.add_le_add x y
-
 /-- **The headline.** COUNT over the attester's coins, any ONE prover, any window sizes up to the cap:
     the runs accepted while more than a/b of the session's receipts are wrong are at most num/den of the
     runs. Primitive idealized: the sampler, `Fair` on each window's closing coins. -/
@@ -130,18 +116,16 @@ theorem headline (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (List Nat)
     (first_bad (vectors Cs) _ bad num den D.windows fun t lt => ?_)
   · rintro v ⟨ok,many⟩
     refine ⟨ok,Classical.byContradiction fun no => ?_⟩
-    have := sums a b (receiptsOf S D σ v) (wrong S D σ Cs v) (List.range D.windows) fun t mem =>
-      Nat.le_of_not_lt fun h => no ⟨t,List.mem_range.mp mem,h⟩
+    have := sum_share a b (wrong S D σ Cs v) (receiptsOf S D σ v) (List.range D.windows) fun t mem =>
+      Nat.le_of_not_lt fun h => no ⟨t,List.mem_range.mp mem,by simpa only [bad,Nat.mul_comm b] using h⟩
+    rw [Nat.mul_comm] at this
     omega
   · have same : ∀ v c s, s ≤ t → bad s (v.set (2*t+2) c) = bad s v := fun v c s le => by
       show (_ < _) = (_ < _)
       rw [(wrong_set S D σ Cs v c le).1,(wrong_set S D σ Cs v c le).2]
     refine slice num den Cs (2*t+2) (fun v => verdict S D σ (coinsOf v) = some [true])
       (fun v => bad t v ∧ ∀ s < t, ¬bad s v) (by omega) (fun v c => ?_) fun v mem ⟨bt,_⟩ => ?_
-    · rw [same v c t (Nat.le_refl t)]
-      constructor
-      · exact fun ⟨x,y⟩ => ⟨x,fun s lt => same v c s (Nat.le_of_lt lt) ▸ y s lt⟩
-      · exact fun ⟨x,y⟩ => ⟨x,fun s lt => same v c s (Nat.le_of_lt lt) ▸ y s lt⟩
+    · grind
     · by_cases some : ∃ c ∈ Cs.getD (2*t+2) [], verdict S D σ (coinsOf (v.set (2*t+2) c)) = some [true]
       · obtain ⟨c₀,-,ok₀⟩ := some
         have cap : receiptsOf S D σ v t ≤ D.cap := by

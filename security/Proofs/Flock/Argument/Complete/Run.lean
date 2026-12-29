@@ -8,7 +8,7 @@ import Proofs.Flock.Argument.Run.Sound
 
 The deployed simulation `Sim` turns any prover of a live session into a prover of a game. What it sends is a reading of
 what the live prover sends (`path_strategy`), and it is accepted at least as often (`expect_le`). `RunComplete` is
-completeness at Core's run, and `RunComplete.liveProver` the honest live prover it gives.
+completeness at Core's run.
 -/
 
 namespace FlockSoundness.Game.Sim
@@ -158,18 +158,6 @@ theorem RunComplete.of_refused (refused : Live s → Prop) (hδ : Claims.Pr refu
     (hacc : ∀ z, valid z → ∀ x ω, ¬ refused ω → accepts s (honest z x) first ω) :
     RunComplete s valid honest first δ :=
   RunCompleteWith.of_refused (o := Verity.Flock.Plain.ops) refused hδ hacc
-
-/-- The honest prover of the live table that a reply function complete at the run gives. -/
-noncomputable def RunComplete.liveProver (h : RunComplete s valid honest first δ) (dg : ByteArray → ByteArray)
-    (w : Wire s.spec.mPts) (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hread : RecordReads dg s w) :
-    LiveProver (liveTable dg s.spec.mPts (rounds s).length) (Verified s t) Wit Tp valid δ where
-  prover z x := strategy dg (honest z x) s w first
-  accepted z hz x := by
-    refine (h z hz x).trans ?_
-    have hmono : Claims.Pr (accepts s (honest z x) first) ≤
-        Claims.Pr fun ω => Verified s t (Draws.out _ _ (draws dg (honest z x) s w first) ω) :=
-      Claims.Pr_mono fun ω hacc => accepts_verified dg w sc hread hacc
-    rwa [Draws.pr_out, prob_toReal] at hmono
 
 end Run
 

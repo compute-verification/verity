@@ -20,6 +20,11 @@ open FlockSoundness.Discharge.Hidden (canon_mkObj canon_str canon_arr mem_insert
 /-- A value with its keys in order, which `Flock.canon` prints. -/
 def Printed (j : Json) : Prop := sortedKeys j = true ∧ (Flock.canon j).isOk = true
 
+theorem Printed.text {j : Json} (h : Printed j) : ∃ s, Flock.canon j = .ok s := by
+  cases e : Flock.canon j with
+  | ok s => exact ⟨s, rfl⟩
+  | error => have := h.2; rw [e] at this; cases this
+
 theorem printed_null : Printed .null := ⟨by unfold sortedKeys; rfl, by rw [Flock.canon]; rfl⟩
 theorem printed_str (s : String) : Printed (.str s) := ⟨by unfold sortedKeys; rfl, canon_str s⟩
 theorem printed_int (n : Int) : Printed (.num ⟨n, 0⟩) := ⟨by unfold sortedKeys; rfl, by rw [Flock.canon]; rfl⟩

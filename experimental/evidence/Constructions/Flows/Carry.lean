@@ -1,4 +1,4 @@
-import evidence.Constructions.Flock.Verifier.Flow
+import evidence.Constructions.Flows.Flow
 
 /-! Loops that thread a state. The deployed verifier writes them as `for`
     over a range, Core as a loop whose bodies pass a carry on: both are the
@@ -10,6 +10,12 @@ variable {m : Type → Type} [Monad m] [LawfulMonad m] {σ τ : Type}
 /-- The step at each position below n, in order. -/
 def steps (step : Nat → σ → m σ) (n : Nat) (s : σ) : m σ :=
   (List.range' 0 n).foldlM (fun s i => step i s) s
+
+omit [LawfulMonad m] in
+theorem steps_succ (step : Nat → σ → m σ) (n : Nat) (s : σ) :
+    steps step (n+1) s = step 0 s >>= steps (fun i => step (i+1)) n := by
+  simp only [steps,List.range'_succ,List.foldlM_cons,List.range'_succ_left,List.foldlM_map]
+  rfl
 
 /-- A `for` over a range that never leaves early is the fold of its body. -/
 theorem forIn_steps (n : Nat) (s : σ) (body : Nat → σ → m (ForInStep σ)) (step : Nat → σ → m σ)
@@ -40,45 +46,32 @@ theorem steps_map {ρ : Type} (f : σ → ρ) (n : Nat) (s : σ) (g : Nat → σ
     simp only [List.foldlM_cons,same,map_eq_pure_bind,bind_assoc,pure_bind]
     exact bind_congr fun s => by rw [ih s,map_eq_pure_bind]
 
+/-- An array's items by their places. -/
+theorem places {α : Type} [Inhabited α] (xs : Array α) : xs.toList = (List.range' 0 xs.size).map fun i => xs[i]! :=
+  List.ext_getElem (by simp) fun i _ below => by simp at below; simp [below]
+
 /-- A `for` over an array's items is the fold over their places. -/
 theorem forIn_places {α : Type} [Inhabited α] (xs : Array α) (s : σ)
     (body : α → σ → m (ForInStep σ)) (step : α → σ → m σ) (each : ∀ a s, body a s = ForInStep.yield <$> step a s) :
     forIn xs s body = steps (fun i => step xs[i]!) xs.size s := by
-  have : body = fun a s => ForInStep.yield <$> step a s := by funext a s; exact each a s
-  rw [this,← Array.forIn_toList]
-  simp only [List.forIn_yield_eq_foldlM,steps]
-  suffices ∀ (l : List α) (k : Nat) (s : σ), xs.toList.drop k = l →
-      l.foldlM (fun s a => step a s) s = (List.range' k l.length).foldlM (fun s i => step xs[i]! s) s by
-    simpa using this xs.toList 0 s rfl
-  intro l
-  induction l with
-  | nil => intro k s _; rfl
-  | cons a l ih =>
-    intro k s h
-    have here : xs[k]! = a := by
-      have := congrArg List.head? h
-      simp only [List.head?_drop,List.head?_cons,Array.getElem?_toList] at this
-      simp [getElem!_def,this]
-    have next : xs.toList.drop (k+1) = l := by rw [← List.drop_drop,h]; rfl
-    simp only [List.length_cons,List.range'_succ,List.foldlM_cons,here]
-    exact bind_congr fun s => ih (k+1) s next
+  rw [show body = _ from funext fun a => funext (each a),← Array.forIn_toList,List.forIn_yield_eq_foldlM,places,List.foldlM_map]
+  simp [steps]
 
 /-- A `for` whose state keeps, beside that of a fold, what the position fixes. -/
 theorem forIn_follow {ρ : Type} (f : Nat → σ → ρ) (n : Nat) (s : σ) (body : Nat → ρ → m (ForInStep ρ))
     (step : Nat → σ → m σ)
     (each : ∀ i s, i < n → body i (f i s) = (fun s => ForInStep.yield (f (i+1) s)) <$> step i s) :
     forIn [0:n] (f 0 s) body = f n <$> steps step n s := by
-  rw [Std.Legacy.Range.forIn_eq_forIn_range',steps]
+  rw [Std.Legacy.Range.forIn_eq_forIn_range']
   simp only [Std.Legacy.Range.size,Nat.sub_zero,Nat.add_sub_cancel,Nat.div_one]
-  suffices ∀ j k s, k + j = n → forIn (List.range' k j) (f k s) body =
-      f n <$> (List.range' k j).foldlM (fun s i => step i s) s from this n 0 s (by omega)
-  intro j
-  induction j with
-  | zero => intro k s e; simp at e; simp [e]
-  | succ j ih =>
-    intro k s e
-    simp only [List.range'_succ,List.forIn_cons,List.foldlM_cons,each k s (by omega),map_eq_pure_bind,bind_assoc,pure_bind]
-    exact bind_congr fun s => by rw [ih (k+1) s (by omega),map_eq_pure_bind]
+  induction n generalizing f s body step with
+  | zero => simp [steps]
+  | succ n ih =>
+    rw [List.range'_succ,List.forIn_cons,each 0 s (by omega),steps_succ]
+    simp only [map_eq_pure_bind,bind_assoc,pure_bind]
+    refine bind_congr fun s => ?_
+    rw [List.range'_succ_left,List.forIn_map]
+    simpa using ih (fun i => f (i+1)) s (fun i => body (i+1)) (fun i => step (i+1)) fun i s h => each (i+1) s (by omega)
 
 /-- A fold of pure steps is a value. -/
 theorem steps_pure (g : Nat → σ → σ) (n : Nat) (s : σ) :
@@ -95,40 +88,18 @@ theorem iterate_steps (wires : σ → S → V) (n : Nat) (step : Nat → σ → 
     (each : ∀ i s, body i (Sum.elim (wires s) fun a => x (.inr (i,a))) =
       (fun s => Sum.elim (wires s) Empty.elim) <$> step i.val s) :
     Dataflow.iterateM body x = (fun s => Sum.elim (wires s) fun z => z.2.elim) <$> steps step n s := by
-  have ends : ∀ {n : Nat} (s : σ) (y : Dataflow.Batch S n Empty → V), y ∘ Sum.inl = wires s →
-      y = Sum.elim (wires s) fun z => z.2.elim := by
-    intro n s y h
-    funext i
-    cases i with
-    | inl i => exact congrFun h i
-    | inr z => exact z.2.elim
-  suffices h : ∀ (k n : Nat) (body : Fin n → (S ⊕ X → V) → m (S ⊕ Empty → V)) (x : Dataflow.Batch S n X → V)
-      (s : σ), x ∘ Sum.inl = wires s →
-      (∀ i s, body i (Sum.elim (wires s) fun a => x (.inr (i,a))) =
-        (fun s => Sum.elim (wires s) Empty.elim) <$> step (k + i.val) s) →
-      Dataflow.iterateM body x = (fun s => Sum.elim (wires s) fun z => z.2.elim) <$>
-        (List.range' k n).foldlM (fun s i => step i s) s from
-    h 0 n body x s start (by simpa using each)
-  clear each start s x body n
-  intro k n
-  induction n generalizing k with
+  induction n generalizing step s with
   | zero =>
-    intro body x s start _
-    simp only [Dataflow.iterateM,List.range'_zero,List.foldlM_nil,map_pure]
-    exact congrArg pure (ends s _ start)
+    simp only [Dataflow.iterateM,steps,List.range'_zero,List.foldlM_nil,map_pure,← start]
+    exact congrArg pure (funext fun | .inl _ => rfl | .inr z => z.2.elim)
   | succ n ih =>
-    intro body x s start each
     have first : (Sum.elim (fun s => x (.inl s)) fun a => x (.inr (0,a))) =
-        Sum.elim (wires s) fun a => x (.inr (0,a)) := by
-      rw [← start]; rfl
-    simp only [Dataflow.iterateM,first,each,List.range'_succ,List.foldlM_cons,Fin.val_zero,Nat.add_zero,
-      map_eq_pure_bind,bind_assoc,pure_bind,Sum.elim_inl]
+        Sum.elim (wires s) fun a => x (.inr (0,a)) := by rw [← start]; rfl
+    simp only [Dataflow.iterateM,first,each,steps_succ,Fin.val_zero,map_eq_pure_bind,bind_assoc,pure_bind,Sum.elim_inl]
     refine bind_congr fun s' => ?_
-    rw [ih (k+1) (fun i => body i.succ) _ s' rfl (fun i s => by
-      have := each i.succ s
-      simpa [Nat.add_assoc,Nat.add_comm 1] using this)]
+    rw [ih (fun i => step (i+1)) (fun i => body i.succ) _ s' rfl fun i s => each i.succ s]
     simp only [map_eq_pure_bind,bind_assoc,pure_bind]
-    exact bind_congr fun e => congrArg pure (ends e _ rfl)
+    exact bind_congr fun e => congrArg pure (funext fun | .inl _ => rfl | .inr z => z.2.elim)
 
 section Rounds
 variable {K : Type} {ty : K → Type} {I J O : Type}
@@ -153,9 +124,7 @@ theorem Flow.eval_rounds [DecidableEq I] {n : Nat} (truth : Val ty → Option Bo
   unfold Flow.rounds
   rw [Flow.eval_loop,iterate_steps wires n step _ _ s start]
   · simp only [map_eq_pure_bind,bind_assoc,pure_bind]
-    refine bind_congr fun s => ?_
-    congr 1
-    funext i
+    refine bind_congr fun s => congrArg _ (funext fun i => ?_)
     cases back i <;> rfl
   · intro i s
     have h := each i s
@@ -170,16 +139,6 @@ theorem Flow.eval_rounds [DecidableEq I] {n : Nat} (truth : Val ty → Option Bo
     cases c with
     | inl c => rfl
     | inr c => exact c.elim
-
-/-- Every body has the same steps, once per position. -/
-theorem names_rounds [DecidableEq I] {n : Nat} (body : Fin n → Flow ty J S) (reads : J → S ⊕ I) (carry : S → I)
-    (back : I → Option S) (rest : Flow ty I O) (each : List String) (same : ∀ i, Flow.names (body i) = each) :
-    Flow.names (Flow.rounds body reads carry back rest) = (List.replicate n each).flatten ++ Flow.names rest := by
-  have h : ∀ i, List.map (fun s : (k : Nat) × Step ty k => s.2.name) (body i).operations = each := same
-  simp only [Flow.names,Flow.rounds,Flow.loop,Dataflow.operations,operations_pipe,Dataflow.operations_rewire,
-    List.append_nil,List.map_append,List.map_flatMap,h]
-  congr 1
-  rw [List.flatMap_def,List.map_const',List.length_finRange]
 
 end Rounds
 

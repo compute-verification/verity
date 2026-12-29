@@ -12,15 +12,8 @@ open Common Rounds Rounds.Execution
 def SampleBelow (S : Scheme) : Prop :=
   ∀ source words W, 0 < W → ∀ n ∈ S.sample source words W, n < W
 
-theorem owner_lt : ∀ (ws : List Nat) (n : Nat), n < ws.sum → owner ws n < ws.length
-  | [], _, h => by simp at h
-  | w :: ws, n, h => by
-    rw [List.sum_cons] at h
-    simp only [owner, List.length_cons]
-    split
-    · omega
-    · have := owner_lt ws (n - w) (by omega)
-      omega
+theorem owner_lt (ws : List Nat) (n : Nat) (lt : n < ws.sum) : owner ws n < ws.length := by
+  induction ws generalizing n <;> grind [owner]
 
 variable {S : Scheme} {w : Witness}
 
@@ -70,18 +63,6 @@ theorem honest_holds {c1 : Message} (sv : Servable S w c1) {u : Nat} (lt : u < (
     rw [Witness.leaves, List.getElem?_mapIdx, hu]
     simp [hp]
 
-private theorem mem_zip_map {α β : Type} (g : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map g) →
-    x.1 ∈ l ∧ x.2 = g x.1
-  | [], _, h => by simp at h
-  | a :: l, x, h => by
-    rw [List.map_cons, List.zip_cons_cons] at h
-    rcases List.mem_cons.mp h with rfl | h
-    · exact ⟨List.mem_cons_self, rfl⟩
-    · exact ⟨List.mem_cons_of_mem _ (mem_zip_map g l x h).1, (mem_zip_map g l x h).2⟩
-
-/-- No opening, where the work has no tile. -/
-def blank : TileOpening := ⟨[], [], [], []⟩
-
 /-- **An honest run is accepted.** At every scheme whose sample draws below the total, for every servable work
     and both challenges at their widths, the honest prover's run is accepted. ONE execution. -/
 theorem complete (below : SampleBelow S) (saltBits sampleBits : Nat) :
@@ -95,37 +76,26 @@ theorem complete (below : SampleBelow S) (saltBits sampleBits : Nat) :
     simpa [weights, tiles_ticket] using lt
   have each := fun u mu => honest_holds sv (small u mu)
   generalize hsalt : S.salt (unword c1) (w.operands.map S.commit) = salt at small each
-  have hg : ∀ u ∈ picks S (w.ticket S salt) (unword c2), w.opening S salt u = some ((w.opening S salt u).getD blank) :=
-    fun u mu => by
-      obtain ⟨o, -, ho, -⟩ := each u mu
-      simp [ho]
-  have hopen : w.openings S c1 c2 = some (enc S.width (unframes (((picks S (w.ticket S salt) (unword c2)).map
-      fun u => (w.opening S salt u).getD blank).map TileOpening.words))) := by
-    simp only [Witness.openings, hsalt]
-    rw [mapM_eq_some.mpr ((List.map_congr_left fun u mu => by rw [hg u mu]; rfl).trans List.map_map.symm :
-      _ = List.map some (List.map (fun u => ((w.opening S salt u).getD blank).words) _))]
-    simp [List.map_map, Function.comp_def]
-  rw [verdict_eq]
-  simp only [h1, h2, ↓reduceIte]
-  show (w.form S c1).bind _ = _
-  rw [show w.form S c1 = some (enc S.width (w.ticket S salt).words) by simp [Witness.form, hsalt], Option.bind_some]
-  show (w.openings S c1 c2).bind _ = _
-  rw [hopen, Option.bind_some]
-  show some [(checks S _ _ _ _ _).isSome] = some [true]
-  have ht := sv.ticket _ (show w.form S c1 = some (enc S.width (w.ticket S salt).words) by simp [Witness.form, hsalt])
+  obtain ⟨os, hos⟩ : ∃ os : List TileOpening, (picks S (w.ticket S salt) (unword c2)).mapM (w.opening S salt) = some os :=
+    Option.isSome_iff_exists.mp (mapM_isSome _ _ fun u mu => by obtain ⟨o, -, ho, -⟩ := each u mu; simp [ho])
+  have hos := mapM_eq_some.mp hos
+  have form : w.form S c1 = some (enc S.width (w.ticket S salt).words) := by simp [Witness.form, hsalt]
+  have hopen : w.openings S c1 c2 = some (enc S.width (unframes (os.map TileOpening.words))) := by
+    have words : (picks S (w.ticket S salt) (unword c2)).mapM (fun u => (w.opening S salt u).map TileOpening.words) =
+        some (os.map TileOpening.words) := mapM_eq_some.mpr (by
+      simpa [Function.comp_def] using congrArg (List.map (Option.map TileOpening.words)) hos)
+    simp only [Witness.openings, hsalt, words, Option.map_some]
+  have ht := sv.ticket _ form
   rw [hsalt] at ht
-  rw [sv.declaration, ht, sv.openings c2 _ _ hopen rfl]
-  have hold : ∀ x ∈ (picks S (w.ticket S salt) (unword c2)).zip
-      ((picks S (w.ticket S salt) (unword c2)).map fun u => (w.opening S salt u).getD blank),
-      ∃ b, Tile.Holds S (w.operands.map S.commit) (S.salt (unword c1) (w.operands.map S.commit)) (w.ticket S salt)
-        x.1 x.2 b := fun x mx => by
-    obtain ⟨mu, e⟩ := mem_zip_map _ _ x mx
-    obtain ⟨o, b, ho, eq⟩ := each x.1 mu
-    refine ⟨b, ?_⟩
-    rw [hsalt, e, ho]
-    exact eq
-  rw [checks_of_holds (w.operands.map S.commit) (unword c1) (unword c2) (w.ticket S salt) _
-    (hsalt ▸ sv.ticketed) (by simp) hold]
+  rw [verdict_eq, ite_eq_left h1, show honest S w [[c1]] = _ from form, Option.bind_some, ite_eq_left h2,
+    show honest S w [[c1], [c1, c2]] = _ from hopen, Option.bind_some]
+  show some [(checks S _ _ _ _ _).isSome] = some [true]
+  rw [sv.declaration, ht, sv.openings c2 _ _ hopen rfl, checks_of_holds _ _ _ (w.ticket S salt) os (hsalt ▸ sv.ticketed)
+    (by simpa using (congrArg List.length hos).symm) fun x mx => ?_]
+  obtain ⟨mu, e⟩ := mem_zip_some _ hos x mx
+  obtain ⟨o, b, ho, eq⟩ := each x.1 mu
+  cases ho.symm.trans e
+  exact ⟨b, hsalt ▸ eq⟩
 
 /-- The toy sample draws below the total. -/
 theorem Toy.sampleBelow : SampleBelow Toy.scheme := by

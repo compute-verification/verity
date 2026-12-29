@@ -106,8 +106,7 @@ theorem layout_eq : (P2RunSpec.layout P2Session.SESSION).toList =
 
 /-- The attester's session before its first event. -/
 def At.init (held : P2Session.Held) (notBefore : ℕ) : At :=
-  ⟨[], [], P2Session.init held P2Session.SESSION.params
-    (Array.replicate (2 * P2Session.SESSION.params.windows) ByteArray.empty) notBefore⟩
+  ⟨[], [], before held notBefore⟩
 
 /-- **The deployed interaction** over the places `ks`, from its start. -/
 def drive (held : P2Session.Held) (notBefore : ℕ) (P : LineProver) (κ : Coins) (ks : List P2RunSpec.Kind) : V At :=
@@ -144,19 +143,17 @@ theorem place_blind {held : P2Session.Held} {P : LineProver} {κ κ' : Coins} {a
   | opening t => simp only [place]; rw [h.2 t (by simpa [reads] using hk)]
   | _ => rfl
 
-theorem fold_blind {held : P2Session.Held} {P : LineProver} {κ κ' : Coins} {a b : ℕ} (h : κ.Agree a b κ') :
-    ∀ (ks : List P2RunSpec.Kind) (x : At), (∀ k ∈ ks, reads a b k = true) →
-      ks.foldlM (place held P κ) x = ks.foldlM (place held P κ') x := by
-  intro ks
-  induction ks with
-  | nil => intro _ _; simp only [List.foldlM_nil]
+/-- **An interaction reads the coins its places read**, and no other. -/
+theorem drive_blind {held : P2Session.Held} {n : ℕ} {P : LineProver} {κ κ' : Coins} {a b : ℕ} (h : κ.Agree a b κ')
+    {ks : List P2RunSpec.Kind} (hk : ks.all (reads a b) = true) : drive held n P κ ks = drive held n P κ' ks := by
+  unfold drive
+  generalize At.init held n = x
+  induction ks generalizing x with
+  | nil => rw [List.foldlM_nil, List.foldlM_nil]
   | cons k ks ih =>
-    intro x hk
-    simp only [List.foldlM_cons]
-    rw [place_blind h x (hk k List.mem_cons_self)]
-    cases place held P κ' x k with
-    | error w => simp only [bind, Except.bind]
-    | ok y => simp only [bind, Except.bind]; exact ih y fun k' m => hk k' (List.mem_cons_of_mem _ m)
+    rw [List.all_cons, Bool.and_eq_true] at hk
+    rw [List.foldlM_cons, List.foldlM_cons, place_blind h x hk.1]
+    exact bind_congr fun y => ih hk.2 y
 
 /-- The deployed order up to window `t`'s last root. -/
 def toRoots (t : ℕ) : List P2RunSpec.Kind := order.takeWhile (· ≠ .boundary t)
@@ -168,29 +165,21 @@ def toOpenings (t : ℕ) : List P2RunSpec.Kind := order.takeWhile (· ≠ .openi
 and the closes before it. -/
 theorem roots_blind {held : P2Session.Held} {n : ℕ} {P : LineProver} {κ κ' : Coins} {t : ℕ} (lt : t < 6)
     (h : κ.Agree (t + 1) t κ') : drive held n P κ (toRoots t) = drive held n P κ' (toRoots t) :=
-  fold_blind h (toRoots t) (At.init held n) (by
-    have : ∀ t < 6, (toRoots t).all (reads (t + 1) t) = true := by decide +kernel
-    exact List.all_eq_true.1 (this t lt))
+  drive_blind h ((by decide +kernel : ∀ t < 6, (toRoots t).all (reads (t + 1) t) = true) t lt)
 
 /-- **A window's openings are blind to every later closing coin**: they read the challenges up to the next window's and
 the closes up to its own. -/
 theorem openings_blind {held : P2Session.Held} {n : ℕ} {P : LineProver} {κ κ' : Coins} {t : ℕ} (lt : t < 6)
     (h : κ.Agree (t + 2) (t + 1) κ') : drive held n P κ (toOpenings t) = drive held n P κ' (toOpenings t) :=
-  fold_blind h (toOpenings t) (At.init held n) (by
-    have : ∀ t < 6, (toOpenings t).all (reads (t + 2) (t + 1)) = true := by decide +kernel
-    exact List.all_eq_true.1 (this t lt))
+  drive_blind h ((by decide +kernel : ∀ t < 6, (toOpenings t).all (reads (t + 2) (t + 1)) = true) t lt)
 
 /-- **The whole interaction, and a window's openings, read the six challenges and closes alone.** -/
 theorem order_blind {held : P2Session.Held} {n : ℕ} {P : LineProver} {κ κ' : Coins} (h : κ.Agree 6 6 κ') :
     drive held n P κ order = drive held n P κ' order :=
-  fold_blind h order (At.init held n) (by
-    have : order.all (reads 6 6) = true := by decide +kernel
-    exact List.all_eq_true.1 this)
+  drive_blind h (by decide +kernel)
 
 theorem openings_blind6 {held : P2Session.Held} {n : ℕ} {P : LineProver} {κ κ' : Coins} {t : ℕ} (lt : t < 6)
     (h : κ.Agree 6 6 κ') : drive held n P κ (toOpenings t) = drive held n P κ' (toOpenings t) :=
-  fold_blind h (toOpenings t) (At.init held n) (by
-    have : ∀ t < 6, (toOpenings t).all (reads 6 6) = true := by decide +kernel
-    exact List.all_eq_true.1 (this t lt))
+  drive_blind h ((by decide +kernel : ∀ t < 6, (toOpenings t).all (reads 6 6) = true) t lt)
 
 end Verity.Constructions.Poub.Library

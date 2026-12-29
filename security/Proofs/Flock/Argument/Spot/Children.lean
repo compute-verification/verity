@@ -1,8 +1,6 @@
 import Proofs.Flock.Argument.Spot.Chain
 import Proofs.Flock.Argument.Headline
-import Proofs.Flock.Argument.Statement.Registered
 import Proofs.Flock.Argument.Masked.Headline
-import Proofs.Flock.Argument.Masked.Collisions
 
 /-!
 # Flock's instances from the executable's accepts
@@ -56,15 +54,6 @@ noncomputable def Child.instance (c : Child) : Instance :=
     ports := c.ports, salt := Classical.choose P.opens, opens := Classical.choose_spec P.opens,
     simulates := P.simulates (P.scope.plan_of_setting c.built (c.plan P)) c.good c.first }
 
-/-- **The sample of a statement the registration sets up is a printable value**: it is the executable's own
-subset sample (`Registered.setting_eq`, `good_subset`), so `Child.good` holds of every registered child. -/
-theorem good_of_registered {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
-    {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s : Setting}
-    (h : r.setting stageOne stageTwo i k = .ok s) : Claims.Json.Good s.sample := by
-  obtain ⟨_, _, _, _, hs⟩ := Verity.Flock.Argument.Registered.setting_eq r h
-  rw [hs]
-  exact good_subset _ _
-
 section Layout
 
 variable {Q : Type} (D : Q → Child)
@@ -93,16 +82,13 @@ theorem selects_registered {blocks : ℕ} (R : Child)
     Selects (fun q => (D q).instance.argued) key (middle R.table) stageOne stageTwo := by
   subst size
   obtain ⟨_, _, _, _, _, ⟨P'⟩⟩ := R.premises
-  refine { wiring := ?_, population := ?_, ids := ?_, ports := ?_, rows := ?_, commitments := ?_ }
-  all_goals
-    intro a i k
-    obtain ⟨i', k', hi, hk, h⟩ := registered a i k
-    obtain rfl : i' = i := Fin.ext hi
-    obtain rfl : k' = k := Fin.ext hk
-    obtain ⟨_, _, _, _, _, ⟨P⟩⟩ := (D (key (selected (layout R.table.chain r.blocks (middle R.table)) stageOne
-      (stageTwo a) i' k'))).premises
-    have S := Premises.selects h P P' (same _).1 (same _).2.1 (same _).2.2 accepted
-  exacts [S.1, S.2.1, S.2.2.1, S.2.2.2.1, S.2.2.2.2.1, S.2.2.2.2.2]
+  intro a i k
+  obtain ⟨i', k', hi, hk, h⟩ := registered a i k
+  obtain rfl : i' = i := Fin.ext hi
+  obtain rfl : k' = k := Fin.ext hk
+  obtain ⟨_, _, _, _, _, ⟨P⟩⟩ := (D (key (selected (layout R.table.chain r.blocks (middle R.table)) stageOne
+    (stageTwo a) i' k'))).premises
+  exact Premises.selects h P P' (same _).1 (same _).2.1 (same _).2.2 accepted
 
 end Layout
 
@@ -130,7 +116,7 @@ structure Child where
 
 /-- **A masked child's knowledge soundness**: at the masked table and the simulation into its game (`simulatesZk`), the
 masked knowledge error at the simulated prover bounds Core's masked run. -/
-theorem Child.knows (c : Child) : ∃ error : ℕ → Rounds.Reply Ask → ℝ, (∀ reruns prover, 0 ≤ error reruns prover) ∧
+theorem Child.knows (c : Child) : ∃ error : ℕ → Rounds.Reply Ask → ℝ,
     KnowsAt Verity.Flock.Masked.ops c.setting c.first c.table c.ports error ∧
     ∃ (y : SampleSetupZKH (Plan.zkIn c.setting) c.setting.spec.mPts (∅ : Finset (Fin 0))
         (_root_.Flock.norm c.setting.sample))
@@ -143,8 +129,7 @@ theorem Child.knows (c : Child) : ∃ error : ℕ → Rounds.Reply Ask → ℝ, 
   obtain ⟨f, hf⟩ := masked_witness c.tags c.count hsu y hS (c.read t hsu) c.stated
   let sim := simulatesZk c.built c.tags c.count c.good hsu y hy (planAgreesZ c.built c.tags c.count hsu y hy hS)
     c.first
-  exact ⟨_, fun _ _ => knowledgeError_nonneg _ _ _ _ _,
-    fun R g hg reruns hK => masked_knowledge_sound_at y.table R (fun z => g (f z)) (fun z hz => hg _ (hf z hz))
+  exact ⟨_, fun R g hg reruns hK => masked_knowledge_sound_at y.table R (fun z => g (f z)) (fun z hz => hg _ (hf z hz))
       c.first sim reruns hK, y, sim, rfl⟩
 
 /-- **The masked instance a selected statement's accepts give**: Core's run of `Masked.ops`, the masked knowledge
@@ -156,8 +141,7 @@ noncomputable def Child.argued (c : Child) : Argued where
   table := c.table
   ports := c.ports
   bound := Classical.choose c.knows
-  nonneg := (Classical.choose_spec c.knows).1
-  sound := (Classical.choose_spec c.knows).2.1
+  sound := (Classical.choose_spec c.knows).1
 
 end Masked
 

@@ -50,7 +50,7 @@ theorem setup_files (F : FilesAt argsO.1) :
         .ok ((stO).spec, #[stO]) :=
   setup_refusals
     (setup_stH lsO lhO HO KO AO BO AO' BO' s1O s3O s4O s5O s6O helloO
-      (loadIn lsO lhO HO KO AO BO AO' BO' s1O s3O s4O (loads_files F)) (drawn_pop F.hKe F.hdD) checkPublic_pub F.hid
+      (loads_both lsO lhO HO KO AO BO AO' BO' s1O s3O s4O (loads_files F)).1 (drawn_pop F.hKe F.hdD) checkPublic_pub F.hid
       F.hhello)
 
 /-- One table's session, of the dimensions the profile states, is its spec and statement. -/

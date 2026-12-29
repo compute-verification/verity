@@ -13,13 +13,13 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 
 | Library | Implements | Headline | Hypotheses of the headline | Deployed check |
 |---|---|---|---|---|
-| `Spot` | SPOT, any number of stages, over any base argument | `headline` (COUNT); `stage_calls` (ONE) | none beyond the leaf interface `Extracted` and the design's `Coverage`; breaks returned, counted by the finders `findBreak` (one run) and `findPairBreak` (pairs of runs) | joined to Flock in `security/Proofs/Flock/Argument/Spot/` |
-| `PearlPlus` | proof of useful work | `headline` (COUNT over both challenges); `point` at 44 draws; `satisfiable` at η = 0 | primitive idealized: the sample, error η (`Within`) | `Pouw/Refines.lean` `refines_declared` (any number of passes; break of this run returned), `Pouw/RefinesSound.lean` `deployed_sound`, `Pouw/RefinesProver.lean` `deployed_count` (any prover of the deployed graph) |
-| `PoUB` | proof of useful bandwidth | `headline` (COUNT over the attester's coins); `point` with no hypothesis left | primitive idealized: the sampler (`Fair`, proved for the digit sampler and for the deployed one) | `Poub/RefinesDecoded.lean` `refines_decoded`, `Poub/RefinesSampler.lean` `samplerFair`, `deployed_headline`; `Poub/RefinesProver.lean` `bridge`, `Poub/RefinesCount.lean` `deployed_point` (any prover of the deployed session); `Poub/RefinesPooled.lean` `pooled_count`, `credited_point` |
+| `Spot` | SPOT, any number of stages, over any base argument | `headline` (COUNT); `stage_calls` (ONE) | the leaf interface `Extracted`, the design's `Coverage`, and checks on the layout (`Refined`, `Ported`, `Tables`); breaks returned, counted by the finders `findBreak` (one run) and `findPairBreak` (pairs of runs) | joined to Flock in `security/Proofs/Flock/Argument/Spot/` |
+| `PearlPlus` | proof of useful work | `headline` (COUNT over both challenges); `point` at 44 draws; `satisfiable` at η = 0 | primitive idealized: the sample, error η (`Within`) | `Pouw/Refines.lean` `refines_declared` (any number of passes; break of this run returned), `Pouw/RefinesProver.lean` `deployed_sound` and `deployed_count` (any prover of the deployed graph, its runs in scope that return no break) |
+| `PoUB` | proof of useful bandwidth | `headline` (COUNT over the attester's coins); `point` with no hypothesis left | primitive idealized: the sampler (`Fair`, proved for the digit sampler and for the deployed one) | `Poub/RefinesDecoded.lean` `refines_decoded`, `Poub/RefinesSampler.lean` `samplerFair`, `deployed_headline`; `Poub/RefinesProver.lean` `bridge`, `Poub/RefinesPooled.lean` `deployed_point` (any prover of the deployed session), `pooled_count`, `credited_point` |
 | `ForcedReads` | forced memory reads with resealing | `headline_rules` (COUNT over every memory and each pass's coins, the verifier crediting from the declared schedule); `point`, `figure_3_05`, `figure_11` its values; `complete` (ONE, completeness at every size); `satisfiable` (its hypotheses hold together) | primitives idealized: the codec (`decodable`) and H, each with its error; hardware bound (`hard`, `work`, `count`); enforced by the protocol: the declared schedule, `expire`; break returned, bounded by the finder's success κ (`findBreak`); no assumption: `writer` | none: a new construction |
 | `PoUS` | proof of useful space | `headline_runs` (COUNT over runs of the graph: memories and addresses), through `joins` (ONE) from `headline`, about the devices alone; `point` | primitive idealized: the codec; hardware bound (bits retained, bits obtained before the deadline); break returned, bounded by the finder's success κ (`findBreak`). Not established for the deployed codec: see the entry | `Pous/Refines.lean` `refines` |
 | `Wipe` | the memory attester's wipe | `headline` (COUNT over prior content, secret and coins) | primitives idealized: the labels and the reads' derivation, errors `ε_labels`, `ε_reads`; trust in both attesters (the count read is the device's); hardware bound; break returned: the forgery `findBreak` finds in the run, bounded by the finder's success κ | `Wipe/Refines.lean` `refines` (the uncounted check; converse false) |
-| `Network` | network accounting, the period check | `headline` (ONE execution, error 0); `payloads` (a pair of executions); `leak` (COUNT) | trust in the attester (`Attester.Honest`); hardware bound (`Attester.Observes`, `Fits`, `Mediated`); breaks returned by the finders `Attester.findBreak` (forgery, or collision of the rows head) and `HashCollision.find` (the rows' commitment), their success not bounded | `Network/Refines.lean` `refines` (rows form; converse false), `published_K` |
+| `Network` | network accounting, the period check | `headline` (ONE execution, error 0); `payloads` (a pair of executions); `leak` (COUNT) | trust in the attester (`Attester.Honest`); hardware bound (`Attester.Observes`, `Fits`, `Mediated`); breaks returned by the finders `Attester.findBreak` (a forgery, a rows head signed as a record's digest, or a collision of the rows head) and `HashCollision.between` (the rows' commitment), their success not bounded | `Network/Refines.lean` `refines` (rows form, the rows' commitment any function; converse false), `published_K` |
 | `Registration` | the registration log | `head_binds` (ONE pair of logs) | collision returned | `Registration/Refines.lean` `refines_iff` |
 | `Policy` | the policy check | `accepts_iff` (ONE); `core` | none (`accepts_iff`); `Security.Registered`, still to be proved (`core`) | `Policy/Refines.lean` `refines_iff` |
 
@@ -73,7 +73,7 @@ In reading order, each with one job and a header of two to five lines saying wha
   evaluation, honest and cheating. `Name/Open.lean`: each open item as a `Prop`, with what is proved
   toward it. A further file only for a question of the construction's own (`ForcedReads/Expiry.lean`
   and `Rules.lean`, the resealing rules; `Staged.lean`, the device whose steps fall between the run's
-  messages, and `Encoding.lean` and `Digests.lean`, its count; `Seeds.lean`, the reads' seeds counted; `Sample.lean`, the sample's count and what a run of passes fixes; `Declared.lean`, the keys the declared events put each read under and a scripted prover's messages; `Script.lean`, its script over passes; `Passes.lean`, the
+  messages, and `Encoding.lean` and `Digests.lean`, its count; `Seeds.lean`, the reads' seeds counted; `Sample.lean`, the sample's count; `Declared.lean`, the keys the declared events put each read under and a scripted prover's messages; `Script.lean`, its script over passes; `Passes.lean`, the
   count over a run of passes; `Pass.lean`, one pass counted; `Runs.lean`, the headline's hypotheses read off the run; `Resealed.lean`, the headline under the resealing rules; `Earlier.lean`, H at an earlier
   pass's seed charged as a load; `Charged.lean`, the headline for a device answered there by the run's H; `Writers.lean`, the writer of a pass in a run;
   `Point.lean`, the parameter point; `Complete.lean`, the honest device accepted at every size; `Satisfiable.lean`, the hypotheses holding together; `Figures.lean`, its figures in a reader's units).
@@ -84,9 +84,11 @@ of Core's, and its run against any prover; `Count.lean` counts over products, se
 the digits of a number as a uniform sample; `Commit.lean` a commitment opened at a position and an
 attester's signature. **A library defines only what is specific to its construction.** What Core or
 `Common/` has is used from there, under its name; what a second library comes to need moves to `Common/`,
-and the first one's copy goes. `duplicates.py`, which `check.sh` runs, refuses a definition, a proof
-or a theorem's statement that stands in two of Core, `Common/` and the libraries, bound names aside, and a
-name of `Common/`'s defined again. Its `UNPORTED` lists the libraries still to be ported.
+and the first one's copy goes. `duplicates.py`, which `check.sh` runs, refuses a definition, a proof or a theorem's
+statement that stands in two files of Core, `Common/`, the libraries, `evidence/` and the proofs about them
+(`security/Proofs/Constructions/`, `security/Proofs/Flock/Argument/`), bound names aside, and a name of `Common/`'s
+defined again. `duplicates.py --deployed` also reads every other Lean file of `security/`. Its tables hold the
+exceptions, each with its reason, and a row that matches nothing fails.
 
 To port a library to `Common/`:
 
@@ -98,7 +100,7 @@ To port a library to `Common/`:
 3. Use Core's `hits.zero`, `all`, `mono_mem`, `cons`, `split`, `union` and `sum_*`; restate none of them.
 4. Print the headlines (`#check`) before and after: only the namespace of a shared name may differ. Then fix the
    modules of `security/Proofs/Constructions/` that import the library, and build them.
-5. Delete the library's line of `UNPORTED` and run `constructions/check.sh`.
+5. Run `constructions/check.sh`.
 
 Traps: `mapM_some` has named two opposite statements; they are `eq_map_some` (from the messages read together
 back to each) and `mapM_map_some` (forward). `seqs` puts the first entry first; a proof that appends at the end
@@ -159,5 +161,26 @@ Add one `[[lean_lib]]` named `Name` to `lakefile.toml` (globs `constructions.Nam
 constructions/check.sh Name
 ~~~
 
-It refuses duplicates and second names, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
+It refuses duplicates, second names and names that point at nothing, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
 name it checks every construction.
+
+`constructions/duplicates.py` reads the sources alone. Without a flag, as `check.sh` runs it, it refuses one definition or
+theorem in two of our files, in a few seconds. Three flags look further, each in under a minute, and `check.sh` runs none
+of them: `--deployed` refuses our copies of the other Lean of `security/`; `--near` lists the families of declarations of
+eight lines or more that are nearly alike, whatever their names; `--restated` lists our theorems whose conclusion a
+deployed one gives with no premise ours lacks, comparing names without their namespaces, so read a hit before acting on
+it. Each has a table in the file of what stays and why, and fails on a find with no row and on a row that finds nothing.
+
+`names.py`, which `check.sh` runs, refuses a file or a declaration in backticks that does not exist, in the entries, this
+file, the umbrellas of `security/Proofs/` and the map of Flock's argument. A bare name must be declared near: in the
+library, or the proofs about it, that the text is about, in `Common/` or in Core. A name with its file beside it in
+parentheses, or in a table, must be declared in that file. So write a citation as a name or a path alone in its
+backticks: a span with a space or an operator in it is not read. The few words that name neither are in its table, each
+with its reason, and a row that excuses nothing fails.
+
+`constructions/unread.py [PREFIX...]` lists every declaration of the libraries, of their proofs, of Flock's argument and
+of its graphs that nothing reads, and fails if there is one (`PREFIX`: a module's, such as `constructions.Wipe` or
+`Proofs.Constructions.Pouw`). It reads the compiled files, so first run `lake build` in `security/Proofs`, on the
+`Proofs.Constructions` and `Proofs.Flock.Argument` roots of its `lakefile.toml`; it takes under a minute. What counts as
+read: a use in code, a `#guard`, an instance, an open item, and a name in backticks in an entry, this file, or an umbrella
+of `security/Proofs/`. A name in any other comment does not. So a result nothing else uses stays by being named in its entry.

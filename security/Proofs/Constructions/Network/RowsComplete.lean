@@ -88,7 +88,7 @@ theorem rows_complete {seen : List (Seen (wire p))} {arrived fa : ℕ → RawGri
       ((Array.range p.windows).map fun w => ⟨none, (attester p seen arrived cert).grid (out p) w⟩)
       ((Array.range p.windows).map fun w => ⟨none, fa w⟩) = .ok sm) :
     ∃ c, (∃ pub prof, rowsCheck p c () = .accept pub prof) ∧ (attester p seen arrived cert).Honest ∧
-      (attester p seen arrived cert).Unforged (certifiedOf c) := by
+      ¬ (attester p seen arrived cert).Forged (Shown (certifiedOf c)) := by
   set D := attester p seen arrived cert with hD
   let c := published p.windows (fun w k => ![.raw "requests" w none (arrived w), .raw "responses" w none (D.grid (out p) w),
     .raw "fails" w none (fa w)] k) cert
@@ -117,7 +117,8 @@ theorem rows_complete {seen : List (Seen (wire p))} {arrived fa : ℕ → RawGri
       exact .inr ⟨h1.names.2.2.1, rfl⟩
     | 2 => exact (fails_ne (h2.names.2.2.2.1.symm.trans hl)).elim
   refine ⟨c, rows_accepts_iff.mpr ⟨D.ingress, _, _, ⟨by simp [c, published], ⟨by simp [RowsAttester.ingress], fun w hw => ?_⟩,
-    ⟨by simp, fun w hw => ?_⟩, ⟨by simp, fun w hw => ?_⟩⟩, sm, audit⟩, ⟨⟨length, padded, ?_, ?_⟩, ?_⟩, ?_⟩
+    ⟨by simp, fun w hw => ?_⟩, ⟨by simp, fun w hw => ?_⟩⟩, sm, audit⟩, ⟨⟨length, padded, ?_, ?_⟩, ?_⟩,
+    Attester.not_forged.2 ?_⟩
   · obtain ⟨h1, h2⟩ := published_get (raw := _) (cert := cert) hw 0
     simp only [RowsAttester.ingress, Array.getElem_map, Array.getElem_range]
     exact (show c.records[6 * w]? = _ from h1) ▸ (show c.records[6 * w + 1]? = _ from h2) ▸
@@ -149,7 +150,7 @@ theorem rows_complete {seen : List (Seen (wire p))} {arrived fa : ℕ → RawGri
     · have h := (signed w hw).1
       exact ⟨p.digest, true, by rw [hh, h.names.2.1]; exact h.1⟩
     · rw [hd] at hd'; cases hd'
-  · intro r hr m hm _
+  · rintro _ ⟨r, hr, rfl⟩ m hm _
     obtain ⟨w, hw, k, rfl⟩ : ∃ w < p.windows, ∃ k, r = cert w k := by
       obtain ⟨x, hx, hxr⟩ := Array.mem_filterMap.mp hr
       obtain ⟨i, hi, rfl⟩ := Array.mem_map.mp hx
@@ -194,12 +195,15 @@ theorem message_ok {I s g : ByteArray} {l : String} {d : Direction} {w : Int} {b
     · rename_i h; exact h hI
     · cases hx
 
+theorem key_exists : ∃ I seed k, Lms.key Lms.deployed I seed = .ok k :=
+  ⟨_, .empty, Properties.CertifierDevice.Proofs.Lms.key_ok _ (rfl : (⟨Array.replicate 16 0⟩ : ByteArray).size = 16) .empty⟩
+
 /-- **The key signs any 64-byte digest** for any link and window, at any leaf. -/
-theorem authentic_exists {k : Lms.PrivateKey} {seed : ByteArray} {q : ℕ} (hk : Lms.key Lms.deployed k.I seed = .ok k)
+theorem authentic_exists {k : Lms.PrivateKey} {I seed : ByteArray} {q : ℕ} (hk : Lms.key Lms.deployed I seed = .ok k)
     (hq : q < 2 ^ 20) (lms : p.lms = Lms.deployed) (key : p.key = k.publicKey) (session : p.session.size = 32) {w : ℕ}
     (hw : w < 2 ^ 64) (d : Direction) (l : String) {g : ByteArray} (hg : g.size = 64) :
     ∃ sig, Authentic (wire p) ⟨k.I, l, d, w, g, sig⟩ := by
-  obtain ⟨-, -, -, hI, -⟩ := Properties.CertifierDevice.Proofs.Lms.key_spec hk
+  obtain ⟨-, rfl, -, hI, -⟩ := Properties.CertifierDevice.Proofs.Lms.key_spec hk
   have hid : p.key.extract 0 16 = k.I := by
     rw [key, Lms.PrivateKey.publicKey]; exact ByteArray.extract_append_eq_left hI.symm
   obtain ⟨_, hb⟩ := uBE_window hw
@@ -211,7 +215,7 @@ theorem authentic_exists {k : Lms.PrivateKey} {seed : ByteArray} {q : ℕ} (hk :
     by rw [show (wire p).lms = Lms.deployed from lms, show (wire p).key = k.publicKey from key]; exact hv⟩
 
 /-- **The key can sign any grid that has a head**: what `rows_complete` asks of a record exists. -/
-theorem signed_exists {k : Lms.PrivateKey} {seed : ByteArray} {q : ℕ} (hk : Lms.key Lms.deployed k.I seed = .ok k)
+theorem signed_exists {k : Lms.PrivateKey} {I seed : ByteArray} {q : ℕ} (hk : Lms.key Lms.deployed I seed = .ok k)
     (hq : q < 2 ^ 20) (lms : p.lms = Lms.deployed) (key : p.key = k.publicKey) (session : p.session.size = 32) {w : ℕ}
     (hw : w < 2 ^ 64) {d : Direction} {l : String} {g : NetworkVerifier.Check.Grid} {grid : RawGrid}
     (head : (recordHead l d w grid none g p.digest true >>= RecordHead.digest).toOption.isSome = true) (salt : ByteArray) :
@@ -289,12 +293,9 @@ open Runs
 
 /-- **Two accepted honest runs under one key and schedule**, with different response bytes. -/
 theorem two_runs : ∃ key, ∀ b : Bool, ∃ c, ∃ D : RowsAttester (params key),
-    (∃ pub prof, rowsCheck (params key) c () = .accept pub prof) ∧ D.Honest ∧ D.Unforged (certifiedOf c) ∧
+    (∃ pub prof, rowsCheck (params key) c () = .accept pub prof) ∧ D.Honest ∧ ¬ D.Forged (Shown (certifiedOf c)) ∧
       D.seen = seenOf key b.toUInt8 := by
-  have hI : (⟨Array.replicate 16 0⟩ : ByteArray).size = 16 := rfl
-  obtain ⟨k, hk⟩ := Properties.CertifierDevice.Proofs.Lms.key_ok Lms.deployed hI .empty
-  obtain ⟨-, hkI, -⟩ := Properties.CertifierDevice.Proofs.Lms.key_spec hk
-  rw [← hkI] at hk
+  obtain ⟨_, _, k, hk⟩ := key_exists
   refine ⟨k.publicKey, fun b => ?_⟩
   obtain ⟨h0, h1, h2⟩ := heads b
   obtain ⟨r0, s0⟩ := signed_exists (p := params k.publicKey) (q := 0) hk (by decide) rfl rfl rfl (by decide : 0 < 2 ^ 64) h0 dig
@@ -342,7 +343,7 @@ theorem two_runs : ∃ key, ∀ b : Bool, ∃ c, ∃ D : RowsAttester (params ke
 
 /-- **No opening named beforehand gives `Relation` on every accept.** -/
 theorem rows_not_relation : ∃ key, ∀ a, ∃ c, ∃ D : RowsAttester (params key),
-    (∃ pub prof, rowsCheck (params key) c () = .accept pub prof) ∧ D.Honest ∧ D.Unforged (certifiedOf c) ∧
+    (∃ pub prof, rowsCheck (params key) c () = .accept pub prof) ∧ D.Honest ∧ ¬ D.Forged (Shown (certifiedOf c)) ∧
       ¬ Relation (wire (params key)) a D.seen := by
   obtain ⟨key, runs⟩ := two_runs
   refine ⟨key, fun a => ?_⟩
@@ -419,7 +420,7 @@ theorem noCell_unscheduled : ¬ RowsRelation (params .empty) noCellAttester := b
 /-- **`Relation` does not give `RowsRelation`**: the records check accepts a unit whose frame is no cell. Its record is raw. -/
 theorem relation_not_rows {eg ig : ByteArray} (digests : ParamsDigests (wire (params .empty)) eg ig) :
     (∃ pub prof, recordsCheck (wire (params .empty)) noCellRecords noCell = .accept pub prof) ∧ noCellAttester.Honest ∧
-      noCellAttester.Unforged (certifiedOf noCellRecords) ∧ Relation (wire (params .empty)) noCell.toEvidence noCellAttester.seen ∧
+      ¬ noCellAttester.Forged (Shown (certifiedOf noCellRecords)) ∧ Relation (wire (params .empty)) noCell.toEvidence noCellAttester.seen ∧
       ¬ RowsRelation (params .empty) noCellAttester := by
   rw [noCell_eq]
   have rel : Relation (wire (params .empty)) ⟨#[noCellLink]⟩ noCellAttester.seen := fun t ht => by
@@ -427,7 +428,7 @@ theorem relation_not_rows {eg ig : ByteArray} (digests : ParamsDigests (wire (pa
     exact ⟨by simpa [noCellAttester] using ht, by simp [noCellAttester], by simp [noCellAttester]⟩
   refine ⟨records_accepts_iff.mpr ⟨noCell_eq ▸ noCell_fits, eg, ig, digests, fun l link hm w hw => ?_, fun l hl w hw => ?_⟩,
     ⟨⟨rfl, fun x hx ℓ s f hf => ?_, fun _ h => (nomatch h), fun _ h => (nomatch h)⟩, fun _ h => (nomatch h)⟩,
-    fun r hr => ?_, rel, ?_⟩
+    fun ⟨_, _, _, ⟨_, hr, _⟩, _⟩ => ?_, rel, ?_⟩
   · rw [noCell_eq] at hm ⊢
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (List.mem_singleton.mp hm)
     obtain rfl : w = 0 := Nat.lt_one_iff.mp hw

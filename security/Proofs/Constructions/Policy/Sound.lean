@@ -32,7 +32,7 @@ theorem verdict (ok : accepts p c e = true) :
     ∃ out, InferenceOnlyVerifier.Theta.evaluate (instanceOf p e) (trustedOf p c) = .ok out ∧
       InferenceOnlyVerifier.Desc.evaluate (instanceOf p e) = .ok out ∧
       out.getObjVal? "complies" = .ok (.bool true) := by
-  unfold accepts at ok
+  unfold accepts accepted at ok
   split at ok
   · obtain ⟨out, h, hd, yes, -⟩ := SecurityProofs.ProtocolAccepts _ _ _ _ _ (by assumption)
     exact ⟨out, h, hd, yes⟩
@@ -91,39 +91,71 @@ theorem mem_block {C : Circuit} {n : ℕ} (P : Partition C n) (g : Fin C.N) (j :
       · simp [(P.input_iff g).2 hi] at h
     simp [this, eq_comm]
 
+/-- A gate computes in a unit's block exactly when it is the unit's. -/
+theorem mem_unit {C : Circuit} {n : ℕ} (P : Partition C n) (x : Fin C.N) (u : Fin n) :
+    ((describe C).computed x = true ∧ blockOf P x = u.castSucc) ↔ x ∈ P.gates u :=
+  (mem_block P x _).trans ⟨fun ⟨_, hv, hj⟩ => mem_gates.2 (Fin.castSucc_injective _ hj ▸ hv),
+    fun h => ⟨u, mem_gates.1 h, rfl⟩⟩
+
+/-- A block's gates are its unit's. -/
+theorem blockGates_unit {C : Circuit} {n : ℕ} (P : Partition C n) (u : Fin n) :
+    List.toFinset (α := Fin C.N) ((describe C).blockGates (blockOf P) u.castSucc) = P.gates u := by
+  ext g
+  exact List.mem_toFinset.trans (((describe C).mem_blockGates _ _ g).trans (mem_unit P g u))
+
+theorem blockGates_length {C : Circuit} {n : ℕ} (P : Partition C n) (u : Fin n) :
+    ((describe C).blockGates (blockOf P) u.castSucc).length = (P.gates u).card :=
+  (List.toFinset_card_of_nodup (α := Fin C.N) ((List.nodup_finRange _).filter _)).symm.trans
+    (congrArg card (blockGates_unit P u))
+
+/-- The block of the inputs computes nothing. -/
+theorem blockGates_last {C : Circuit} {n : ℕ} (P : Partition C n) :
+    (describe C).blockGates (blockOf P) (Fin.last n) = [] := by
+  refine List.eq_nil_iff_forall_not_mem.2 fun g hg => ?_
+  obtain ⟨u, -, hj⟩ := (mem_block P g _).1 ((CircuitDescription.mem_blockGates ..).1 hg)
+  exact absurd hj (Fin.castSucc_lt_last u).ne'
+
+/-- The sources a block is charged for are its unit's unregistered reads. -/
+theorem charged_unit {n : ℕ} (P : Partition d.D n) (u : Fin n) : List.toFinset (α := Fin d.D.N)
+    ((describe d.D).chargedSources (fun b : Fin d.D.N => decide (b ∈ d.θ)) (blockOf P) u.castSucc) =
+      d.unregistered (P.gates u) := by
+  ext g
+  refine List.mem_toFinset.trans (((describe d.D).mem_chargedSources _ _ _ g).trans ?_)
+  constructor
+  · rintro ⟨⟨r, inside, read⟩, paid⟩
+    have out : g ∉ P.gates u := fun hg => by
+      obtain ⟨op, same⟩ := (mem_unit P g u).2 hg
+      rw [ite_eq_left op] at paid
+      exact paid same
+    refine mem_sdiff.2 ⟨mem_filter.2 ⟨mem_univ _, out, r, (mem_unit P r u).1 inside,
+      (mem_sources_describe _ r g).1 read⟩, fun hθ => ?_⟩
+    have op : (describe d.D).computed g = false := by rw [computed_describe d.D g, d.θ_input g hθ]; rfl
+    rw [ite_eq_right (by simp [op])] at paid
+    simp [hθ] at paid
+  · intro h
+    obtain ⟨into, fresh⟩ := mem_sdiff.1 h
+    obtain ⟨-, out, r, hr, read⟩ := mem_filter.1 into
+    refine ⟨⟨r, (mem_unit P r u).2 hr, (mem_sources_describe _ r g).2 read⟩, ?_⟩
+    split
+    · rename_i op
+      exact fun same => out ((mem_unit P g u).1 ⟨op, same⟩)
+    · simp [fresh]
+
+theorem charged_last {n : ℕ} (P : Partition d.D n) :
+    (describe d.D).chargedSources (fun b : Fin d.D.N => decide (b ∈ d.θ)) (blockOf P) (Fin.last n) = [] := by
+  refine List.eq_nil_iff_forall_not_mem.2 fun g hg => ?_
+  obtain ⟨⟨r, inside, -⟩, -⟩ := (CircuitDescription.mem_chargedSources ..).1 hg
+  exact List.not_mem_nil (blockGates_last P ▸ (CircuitDescription.mem_blockGates ..).2 inside)
+
 /-- **A bounded partition satisfies Core's policy**: at most `c` gates and `k` unregistered reads a unit. -/
 theorem policy_of_partition (d : RegisteredCircuit) {n c k : ℕ} (P : Partition d.D n)
     (h : ∀ u, (P.gates u).card ≤ c ∧ (d.unregistered (P.gates u)).card ≤ k) :
     (describe d.D).policy (fun b : Fin d.D.N => decide (b ∈ d.θ)) (blockOf P) c k = true := by
   refine (CircuitDescription.policy_iff ..).2 fun j => ?_
-  have few {S : List (Fin d.D.N)} {T : Fin n → Finset (Fin d.D.N)} {m : ℕ} (nd : S.Nodup)
-      (sub : ∀ g ∈ S, ∃ u, j = u.castSucc ∧ g ∈ T u) (le : ∀ u, (T u).card ≤ m) : S.length ≤ m := by
-    cases S with
-    | nil => exact Nat.zero_le _
-    | cons g S =>
-      obtain ⟨u, hu, -⟩ := sub g List.mem_cons_self
-      rw [← List.toFinset_card_of_nodup nd]
-      refine (card_le_card fun x hx => ?_).trans (le u)
-      obtain ⟨v, hv, hx⟩ := sub x (List.mem_toFinset.1 hx)
-      exact Fin.castSucc_injective n (hv.symm.trans hu) ▸ hx
-  constructor
-  · refine few (T := P.gates) ((List.nodup_finRange _).filter _) (fun g hg => ?_) fun u => (h u).1
-    obtain ⟨u, hu, hj⟩ := (mem_block P g j).1 ((CircuitDescription.mem_blockGates ..).1 hg)
-    exact ⟨u, hj, mem_gates.2 hu⟩
-  · refine few (T := fun u => d.unregistered (P.gates u)) (CircuitDescription.chargedSources_nodup ..)
-      (fun g hg => ?_) fun u => (h u).2
-    obtain ⟨⟨r, inside, read⟩, paid⟩ := (CircuitDescription.mem_chargedSources ..).1 hg
-    obtain ⟨u, hu, hj⟩ := (mem_block P r j).1 inside
-    have out : g ∉ P.gates u := fun hg' => by
-      obtain ⟨op, same⟩ := (mem_block P g j).2 ⟨u, mem_gates.1 hg', hj⟩
-      rw [ite_eq_left op] at paid
-      exact paid same
-    have fresh : g ∉ d.θ := fun hθ => by
-      have op : (describe d.D).computed g = false := by rw [computed_describe d.D g, d.θ_input g hθ]; rfl
-      rw [ite_eq_right (by simp [op])] at paid
-      simp [hθ] at paid
-    exact ⟨u, hj, mem_sdiff.2 ⟨mem_filter.2 ⟨mem_univ _, out, r, mem_gates.2 hu,
-      (mem_sources_describe _ r g).1 read⟩, fresh⟩⟩
+  induction j using Fin.lastCases with
+  | last => rw [blockGates_last, charged_last]; exact ⟨Nat.zero_le _, Nat.zero_le _⟩
+  | cast u => exact ⟨(blockGates_length P u).trans_le (h u).1, ((List.toFinset_card_of_nodup (α := Fin d.D.N)
+      (CircuitDescription.chargedSources_nodup ..)).symm.trans (congrArg card (charged_unit P u))).trans_le (h u).2⟩
 
 /-- A complying division, read bit by bit, satisfies the relation. -/
 theorem holds_of_complies (pos : 0 < l.den) (wide : ∀ g, d.D.w g ≤ l.width) (h : Complies l d) :

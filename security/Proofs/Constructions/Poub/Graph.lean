@@ -8,10 +8,10 @@ import Proofs.Constructions.Bytes
 /-!
 # PoUB: P2 on Core's proof-of-useful-bandwidth graph
 
-`p2` is `Rounds.poub` with the deployed check, run on the attester's signed log of the messages, as its test. `p2_accepted`:
-an accepted run, against any prover, is a transcript whose case the deployed check accepts. The graph sends all six
-challenges first and all closing coins after the last root, where the deployed session releases them window by window: what
-is proved on the graph does not cover that order, nor tie a clock reading to a message's arrival.
+`p2` is `Rounds.poub` with the deployed check, run on the attester's signed log of the messages (`logOf`), as its test.
+`p2_accepted`: an accepted run, against any prover, is a transcript whose case the deployed check accepts. The graph sends all
+six challenges first and all closing coins after the last root, where the deployed session releases them window by window:
+what is proved on the graph does not cover that order, nor tie a clock reading to a message's arrival.
 -/
 
 set_option autoImplicit false
@@ -106,22 +106,6 @@ def Boundary.accepts (B : Boundary) (z : Measurement) (dc : P2Protocol.Params ×
 
 /-! ## The messages as bytes -/
 
-/-- Byte strings in sequence, each after its length as eight big-endian bytes. -/
-def frame (xs : List ByteArray) : ByteArray := xs.foldl (fun acc x => acc ++ be 8 x.size ++ x) .empty
-
-/-- `b` in pieces of `n` bytes. -/
-def chunks? (n : Nat) (b : ByteArray) : Option (List ByteArray) :=
-  if n = 0 ∨ b.size % n ≠ 0 then none
-  else some ((List.range (b.size / n)).map fun k => b.extract (n * k) (n * (k + 1)))
-
-/-- **The byte boundary.** The seed is the challenges' bytes, 64 each; the receipt each window's root lines, framed and
-framed again; the position the closing coins, framed; the opening each window's openings line, framed. -/
-def Boundary.bytes : Boundary where
-  challenges m := bytes? m >>= chunks? 64
-  roots m := do (← frames? (← bytes? m)).mapM frames?
-  coins m := do frames? (← bytes? m)
-  openings m := do frames? (← bytes? m)
-
 variable {I : Inputs} {X : Type}
 
 /-- **P2**: Core's six steps, the closing coins the attester's sample as it draws it, and the attester's test the deployed
@@ -204,15 +188,17 @@ theorem poub_accepted {Y Z : Type} {p a v : Party} {witness : I p X} {seed : I a
     y, e2, h2, h3, z, e4, hpass⟩
   simp [Transcript.log, Action.challenge, Action.reply, Action.reply₂, Action.ofFn, Action.all, hpass]
 
-/-- **An accepted run of the graph is an accepted case of P2**, against any prover: the deployed check accepts the log the
-attester kept of its messages. -/
-theorem p2_accepted {B : Boundary} {select : Message → Option (P2Protocol.Params × P2Protocol.Commitment)}
-    {p a v : Party} {witness : I p X} {seed : I a Message × Nat} {sample : I a Message} {measurement : I a Measurement}
-    {receipt : X → Message → Option Message} {opening : X → Message → Message → Option Message} {ans : Answers I}
-    (hp : p = ans.prover) (ha : a ≠ ans.prover) (hv : v ≠ ans.prover) {d : Message} {h : Log}
-    {out : Unit → Option Message}
-    (ran : Played ans (p2 B select p a v witness seed sample measurement receipt opening) (fun _ => some d) h out)
-    (yes : out () = some [true]) :
+variable {B : Boundary} {select : Message → Option (P2Protocol.Params × P2Protocol.Commitment)} {p a v : Party}
+  {witness : I p X} {seed : I a Message × Nat} {sample : I a Message} {measurement : I a Measurement}
+  {receipt : X → Message → Option Message} {opening : X → Message → Message → Option Message} {ans : Answers I}
+  (hp : p = ans.prover) (ha : a ≠ ans.prover) (hv : v ≠ ans.prover) {d : Message} {h : Log} {out : Unit → Option Message}
+  (ran : Played ans (p2 B select p a v witness seed sample measurement receipt opening) (fun _ => some d) h out)
+  (yes : out () = some [true])
+include hp ha hv ran yes
+
+/-- **An accepted run of Core's `Rounds.poub` is a case the deployed check accepts**, against any prover: the log the attester
+kept of its messages. -/
+theorem p2_accepted :
     ∃ (t : Transcript) (i : Fin 6 → Nat) (z : Measurement) (dc : P2Protocol.Params × P2Protocol.Commitment)
       (ch : List ByteArray) (rs : List (List ByteArray)) (cs os : List ByteArray),
       t.declaration = d ∧ h = t.log p a v i ∧ ans.input (i 0) seed.1 = some t.seed ∧ ans.reply (i 1) = some t.receipt ∧
@@ -222,22 +208,15 @@ theorem p2_accepted {B : Boundary} {select : Message → Option (P2Protocol.Para
       ∃ out prof, verify dc.1 dc.2 (evidenceOf dc.1 dc.2 ch rs cs os z) = .accept out prof := by
   obtain ⟨t, i, y, z, rfl, hh, h0, -, h1, h2, hy, h3, h4, ok⟩ := poub_accepted hp ha hv ran yes
   cases hy
-  obtain ⟨dc, hd, ok⟩ := (Option.any_eq_true _ _).1 ok
-  obtain ⟨ch, hch, ok⟩ := (Option.any_eq_true _ _).1 ok
-  obtain ⟨rs, hrs, ok⟩ := (Option.any_eq_true _ _).1 ok
-  obtain ⟨cs, hcs, ok⟩ := (Option.any_eq_true _ _).1 ok
-  obtain ⟨os, hos, ok⟩ := (Option.any_eq_true _ _).1 ok
-  exact ⟨t, i, z, dc, ch, rs, cs, os, rfl, hh, h0, h1, h2, h3, h4, hd, hch, hrs, hcs, hos, accepted_iff.1 ok⟩
+  simp only [onStatement, Boundary.accepts, Option.any_eq_true] at ok
+  obtain ⟨dc, hd, ch, hch, rs, hrs, cs, hcs, os, hos, ok⟩ := ok
+  refine ⟨t, i, z, dc, ch, rs, cs, os, rfl, hh, h0, h1, h2, h3, h4, hd, hch, hrs, hcs, hos, ?_⟩
+  revert ok
+  cases verify dc.1 dc.2 (evidenceOf dc.1 dc.2 ch rs cs os z) <;> simp [accepted]
 
-/-- **What an accepted run of the graph establishes**, by `relation_of_accept`: the session the attester's log replays to
+/-- **What an accepted run of `Rounds.poub` establishes**, by `relation_of_accept`: the session the attester's log replays to
 meets `Relation` at the declaration's params and commitment. -/
-theorem p2_relation {B : Boundary} {select : Message → Option (P2Protocol.Params × P2Protocol.Commitment)}
-    {p a v : Party} {witness : I p X} {seed : I a Message × Nat} {sample : I a Message} {measurement : I a Measurement}
-    {receipt : X → Message → Option Message} {opening : X → Message → Message → Option Message} {ans : Answers I}
-    (hp : p = ans.prover) (ha : a ≠ ans.prover) (hv : v ≠ ans.prover) {d : Message} {h : Log}
-    {out : Unit → Option Message}
-    (ran : Played ans (p2 B select p a v witness seed sample measurement receipt opening) (fun _ => some d) h out)
-    (yes : out () = some [true]) :
+theorem p2_relation :
     ∃ (t : Transcript) (z : Measurement) (dc : P2Protocol.Params × P2Protocol.Commitment)
       (ch : List ByteArray) (rs : List (List ByteArray)) (cs os : List ByteArray) (pub : P2Protocol.Public)
       (s : Session.State), t.declaration = d ∧ select d = some dc ∧ B.challenges t.seed = some ch ∧

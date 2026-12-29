@@ -10,7 +10,6 @@ import Properties.Spot.Draw
 
 `scheme` is the library's primitives (`experimental/constructions/PoUB`) at the deployed ones, a word the code of a deployed
 value. `opens_checks`, `checks_opens`: a receipt opens in the deployed sense exactly when the library's check passes there.
-`accept_holds`: where the deployed check accepts, every sampled receipt holds in the library's sense.
 -/
 
 set_option autoImplicit false
@@ -125,12 +124,6 @@ theorem opens_checks {reg : P2.Registration} {seed : ByteArray} {pass : PassReco
     decide_true, Bool.true_and, Bool.and_true, List.all_eq_true, List.mem_range]
   exact fun b lt => h.stored b lt
 
-/-- **A receipt that opens holds in the library's sense.** -/
-theorem opens_holds {reg : P2.Registration} {seed : ByteArray} {pass : PassRecord} {i p : ℕ} {o : P2.Opening}
-    (h : Opens reg seed pass i p o) (D : PoUB.Params) (hD : D.storeRoot = code reg.root) (width : ℕ) :
-    (receiptOfPass seed pass p).Holds (scheme reg pass.plan width) D (code o.blocks.toList) :=
-  PoUB.Receipt.holds_of_checks (opens_checks h D hD width)
-
 /-- **The converse: words that pass the library's check of a receipt are an opening of it.** For a receipt whose unit
 is the plan's at its position, the opening the three words code opens it under the pass's root, as any pass `i`. -/
 theorem checks_opens {reg : P2.Registration} {plan : Plan} (D : PoUB.Params) (hD : D.storeRoot = code reg.root)
@@ -143,23 +136,5 @@ theorem checks_opens {reg : P2.Registration} {plan : Plan} (D : PoUB.Params) (hD
     List.all_eq_true, List.mem_range, uncode_code, hu] at ok
   obtain ⟨⟨hsize, hstored⟩, ⟨hsalt, hleaf⟩, hrec⟩ := ok
   exact ⟨⟨rfl, rfl⟩, hsize, hstored, hsalt, hleaf, hrec⟩
-
-/-- **Where the deployed check accepts, every sampled receipt holds in the library's sense**: the log presents an opening for
-each receipt a close's coins draw, and it holds under its pass's seed, root and plan. -/
-theorem accept_holds {p : P2Protocol.Params} {c : P2Protocol.Commitment} {e : P2Protocol.Evidence}
-    {out : P2Protocol.Public} {prof : Lean.Json} (ok : verify p c e = .accept out prof) (D : PoUB.Params)
-    (hD : D.storeRoot = code c.held.reg.root) (width : ℕ) :
-    ∃ s, P2Protocol.replay p c e = .ok s ∧ ∀ t < 6, ∃ coin ds os, Released e t coin ∧
-      receiptSample s.params.samples coin (lengths s t) = some ds ∧ Presented e t os ∧ os.size = ds.size ∧
-      ∀ k, ∀ _ : k < ds.size,
-        (receiptOfPass ((s.record t).seedOf ds[k]!.1) (s.record t).passes[ds[k]!.1]! ds[k]!.2).Holds
-          (scheme c.held.reg (s.record t).passes[ds[k]!.1]!.plan width) D (code os[k]!.blocks.toList) := by
-  obtain ⟨s, -, -, hs, -, -, haud, -⟩ := relation_of_accept ok
-  refine ⟨s, hs, fun t lt => ?_⟩
-  obtain ⟨-, coin, ds, os, hrel, hdraw, -, -, -, hpres, hsz, hopen⟩ := haud t lt
-  refine ⟨coin, ds, os, hrel, hdraw, hpres, hsz, fun k hk => ?_⟩
-  have := hopen k hk
-  rw [← getElem!_pos ds k hk] at this
-  exact opens_holds this D hD width
 
 end Verity.Constructions.Poub.Library

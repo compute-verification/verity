@@ -1,5 +1,5 @@
 import Flock.ZkProof
-import evidence.Constructions.Flock.Verifier.Carry
+import evidence.Constructions.Flows.Carry
 
 /-! A file's byte layout as data: reads of a fixed width, sequences, and
     lists whose length the file states and the layout fixes. `Layout.run`
@@ -53,15 +53,6 @@ inductive Read : Item → Type where
   | empty (what : String) : Read .unit
   /-- an Option's tag. `missing` refuses the tag of none. -/
   | tag (missing : Option String) (bad : String) : Read .bit
-
-/-- The bytes a read takes. -/
-def Read.width {t : Item} : Read t → Nat
-  | .u32 => 4
-  | .u64 | .zero _ | .empty _ => 8
-  | .f128 => 16
-  | .f256 => 32
-  | .bytes n => n
-  | .tag _ _ => 1
 
 def Read.name {t : Item} : Read t → String
   | .u32 => "read u32"

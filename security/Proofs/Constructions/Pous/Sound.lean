@@ -8,13 +8,10 @@ import Proofs.Pous
 # PoUS: soundness
 
 * (a) `sound`, **unconditional**: an accept of `verify` establishes `Setup`, and the answers on time or a `Break`
-  (`Pous.EndToEnd.SecurityProofs.runCertifiesAt` after `verify_iff`). At the deployed
-  point the accept is the event the storage bound counts (`accepted_of_verify`).
+  (`Pous.EndToEnd.SecurityProofs.runCertifiesAt` after `verify_iff`).
 * (b) `storage`, **conditional**: `Pous.Period.SecurityProofs.periodHeldDeployed` with each hypothesis a named
-  argument; `ring`, its ring-model core (`endToEndRingDeployed`); `error_eq` and `stateBound_eq`, its numbers.
-* Findings: `certify_deployed`, `certify_small`; and `instantiates_iff`, `Instantiates` as the open `AnswersAreCode`.
-* (c) `idealPermutations`: the proved bound for `m1p`, ideal permutations, **not P2**, as evidence for the conjecture
-  (b) takes.
+  argument.
+* Findings: `certify_deployed`, `certify_small`.
 -/
 
 set_option autoImplicit false
@@ -76,7 +73,7 @@ Hypotheses, each named:
 Then for every value `o` of the other audits' coins, the probability over the capacity coins (primitive, the
 challenger's hm96 coins and streams) that the verifier's whole decision accepts, with no break of the period's data,
 while the capacity account held fewer than `S · len` **bit-ticks** over the capacity window, is at most
-`δ + ε_max = 1% + 2^-128` (`error_eq`) for this one audit. `S` is bits per tick; `S₀ = 8,169,621,180` bits
+`δ + ε_max = 1% + 2^-128` for this one audit. `S` is bits per tick; `S₀ = 8,169,621,180` bits
 (`stateBound_eq`). -/
 theorem storage (conjecture : P2.Assumptions.P2RingAuditSecure RING_D RING_Q RING_L)
     {ι α ΩW ΩQ : Type} [Fintype ι] [Fintype α] (d : ResourceAccounting.Device ι)
@@ -91,30 +88,8 @@ theorem storage (conjecture : P2.Assumptions.P2RingAuditSecure RING_D RING_Q RIN
       (Params.δ : ℝ) + Params.εMax.toReal :=
   Period.SecurityProofs.periodHeldDeployed conjecture ι α ΩW ΩQ d r P τ round S device instantiation charge o
 
-/-- **The ring-model audit** the storage bound rests on: under `conjecture`, every `S₀`-bit server within the deployed
-budget passes a session with probability at most `1% + 2^-128` over the primitive, the challenger's coins and its
-uniform streams. -/
-theorem ring (conjecture : P2.Assumptions.P2RingAuditSecure 16446 (2 ^ 20) (2 ^ 64)) (session : ByteArray)
-    (W : Bits sch.n) (A : Server _root_.Pous.EndToEnd.S 16446 (2 ^ 20) (2 ^ 64)) :
-    Claims.Pr (Passes session W A) ≤ (Params.δ : ℝ) + Params.εMax.toReal :=
-  (Chance.pr_le_of_prCoin ENNReal.ofReal_ne_top Period.SecurityProofs.εMax_ne_top
-    (EndToEnd.SecurityProofs.endToEndRingDeployed conjecture session W A)).trans_eq
-    (by rw [ENNReal.toReal_ofReal (by norm_num [Params.δ])])
-
-/-- The error: `δ + ε_max = 1% + 2^-128`. -/
-theorem error_eq : (Params.δ : ℝ) + Params.εMax.toReal = 1 / 100 + (2⁻¹ : ℝ) ^ 128 := by
-  rw [Period.SecurityProofs.εMax_toReal]; norm_num [Params.δ]
-
 /-- The state bound `S₀ = ⌊18/19 · 2^19 · 16,448⌋` bits. -/
 theorem stateBound_eq : _root_.Pous.EndToEnd.S = 8169621180 := Period.SecurityProofs.S_eq
-
-/-! ## (c) Evidence: ideal permutations, not P2 -/
-
-/-- **Ideal permutations, not P2** (`m1p`): at every block count from `2^8` to `2^23` and payload width, the abstract
-model with `128` more bits a block than `⌊ρ·|C|⌋` and `2^20` forward queries an answer passes `105` sequential
-challenges with probability at most `1% + 2^-128`; and its `64`- and `256`-bit rows. Unconditional. It is evidence for
-`conjecture`, which asserts P2 is no easier than this model, and no part of the storage bound. -/
-theorem idealPermutations : Guarantees.P2SlackFamilyUncond := SecurityProofs.P2SlackFamilyUncond
 
 /-! ## Findings: the executable against `storage`, checked -/
 
@@ -137,7 +112,7 @@ theorem certify_small :
 
 /-- **The index–coin step.** On every coin where the period is certified, the indices the challenger recorded in the
 session it signed are the ones the ring game draws from that coin's streams (`Drawn`). No headline takes it:
-`Instantiates` reads the prover's answers at the drawn indices, never the recorded ones (`instantiates_iff`).
+`Instantiates` reads the prover's answers at the drawn indices, never the recorded ones.
 `not_indexCoin` refutes it at the certified honest witness, which records block 0 every round
 (`certified_indices`); `zeroAudit_indexCoin` meets it, with an accept, only at a challenger that runs at one coin. -/
 def IndexCoin {ΩW ΩQ : Type} (P : Audits ΩW ΩQ) : Prop :=

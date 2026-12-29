@@ -5,10 +5,10 @@ import Proofs.Flock.Soundness.Discharge.HiddenExec.Setup
 import Proofs.Flock.Soundness.Discharge.Layout.KeyProg
 
 /-!
-# The executable's table is placed in the statement `Stmt.setupHidden` accepts
+# The unit inputs of the statement `Stmt.setupHidden` accepts carry their sources
 
-`placed_of_setupHidden`, at untyped, flat tags and no public inputs. It asks three things of the circuit, each a fact of
-a table the executable parses: the unit has one input group, every leaf's word lies inside its row (`LeavesInRows`), and
+`inputsCopy`, at untyped, flat tags and no public inputs. It asks three things of the circuit, each a fact of a table the
+executable parses: the unit has one input group, every leaf's word lies inside its row (`LeavesInRows`), and
 no input bit is free (`PaddingEmpty`).
 -/
 
@@ -22,41 +22,29 @@ open Verity.Flock.Argument (Table)
 def wordPort (c : Circuit) (x : ℕ) : ℕ :=
   ((List.range (Typed.starts c).size).reverse.find? fun q => (Typed.starts c)[q]! ≤ x).getD 0
 
-/-- Rows hold consecutive words: an earlier row ends where or before a later one starts. -/
-theorem starts_apart (c : Circuit) {a b : ℕ} (hab : a < b) (hb : b < c.ports.size) :
-    (Typed.starts c)[a]! + c.ports[a]!.words ≤ (Typed.starts c)[b]! := by
-  have ha : a < c.ports.size := by omega
-  rw [Layout.starts_get c ha, Layout.starts_get c hb, getElem!_pos c.ports a ha]
-  have htake : ((c.ports.toList.take (a + 1)).map (·.words)).sum =
-      ((c.ports.toList.take a).map (·.words)).sum + c.ports[a].words := by
-    rw [List.take_add_one, List.map_append, List.sum_append, List.getElem?_eq_getElem (by simpa using ha)]
+/-- Rows hold consecutive words: row `q` ends where or before the words of the first `n` rows do, for a later `n`. -/
+theorem starts_end (c : Circuit) {q n : ℕ} (hq : q < c.ports.size) (lt : q < n) :
+    (Typed.starts c)[q]! + c.ports[q]!.words ≤ ((c.ports.toList.take n).map (·.words)).sum := by
+  have upTo : ((c.ports.toList.take (q + 1)).map (·.words)).sum = (Typed.starts c)[q]! + c.ports[q]!.words := by
+    rw [Layout.starts_get c hq, getElem!_pos c.ports q hq, List.take_succ_eq_append_getElem (by simpa using hq)]
     simp
-  rw [← htake]
-  have hsub : List.Sublist (c.ports.toList.take (a + 1)) (c.ports.toList.take b) := by
-    rw [show c.ports.toList.take (a + 1) = (c.ports.toList.take b).take (a + 1) by
-      rw [List.take_take, Nat.min_eq_left (by omega)]]
-    exact List.take_sublist _ _
-  exact List.Sublist.sum_le_sum (hsub.map _) fun _ _ => Nat.zero_le _
+  rw [← upTo]
+  exact List.Sublist.sum_le_sum ((List.take_sublist_take_left lt).map _) fun _ _ => Nat.zero_le _
 
 /-- The row holding a word is the one whose words span it. -/
 theorem wordPort_eq (c : Circuit) {q x : ℕ} (hq : q < c.ports.size) (hlo : (Typed.starts c)[q]! ≤ x)
     (hhi : x < (Typed.starts c)[q]! + c.ports[q]!.words) : wordPort c x = q := by
-  have hx : x < c.inWords := by
-    refine lt_of_lt_of_le hhi ?_
-    rw [Layout.starts_get c hq, getElem!_pos c.ports q hq, Layout.inWords_eq]
-    have htake : ((c.ports.toList.take (q + 1)).map (·.words)).sum =
-        ((c.ports.toList.take q).map (·.words)).sum + c.ports[q].words := by
-      rw [List.take_add_one, List.map_append, List.sum_append, List.getElem?_eq_getElem (by simpa using hq)]
-      simp
-    rw [← htake]
-    exact List.Sublist.sum_le_sum ((List.take_sublist _ _).map _) fun _ _ => Nat.zero_le _
+  have hx : x < c.inWords := hhi.trans_le ((starts_end c hq hq).trans_eq (by
+    rw [Layout.inWords_eq, List.take_of_length_le (by simp)]))
   obtain ⟨hq', hle, hlt⟩ := Layout.starts_find c (q := wordPort c x) hx rfl
   rw [← getElem!_pos c.ports _ hq'] at hlt
   by_contra hne
   rcases Nat.lt_or_gt_of_ne hne with h | h
-  · have := starts_apart c h hq
+  · have := starts_end c hq' h
+    rw [← Layout.starts_get c hq] at this
     omega
-  · have := starts_apart c h hq'
+  · have := starts_end c hq h
+    rw [← Layout.starts_get c hq'] at this
     omega
 
 /-- The input position a unit's input row copies: bit `t` of a leaf on row word `x` is position `1 + 16 x + t`; the rows
@@ -321,15 +309,5 @@ theorem inputsCopy (ht : tags.typed = false) (hi : tags.isTmpl = false)
         fun j => ((hR _ hs₀ r hb x j hx).2).trans (placed_padding Lf F h1 hflat hempty hs₀ hr hm x j hx).2⟩
     rw [show leafSource st.c u r = none by unfold leafSource; rw [ite_eq_right hm], hZ.block_eq hz o]
     rfl
-
-/-- The executable's table, placed in the statement `Stmt.setupHidden` accepts, at untyped, flat tags and no public
-inputs, for a unit with only leaf inputs whose leaves lie inside their rows. -/
-noncomputable def placed_of_setupHidden (ht : tags.typed = false) (hi : tags.isTmpl = false)
-    (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
-    (hout : Hidden.Any.OutRowsS st.c) (h1 : st.c.unit.inGroups.size = 1) (hrows : LeavesInRows st.c)
-    (hempty : PaddingEmpty st.c) (L : FlockSoundness.Layout st)
-    (regs : List (Model.Region st.c.kLog (st.m - st.c.kLog))) {t : Table} (hr : Reads t st (leafSource st.c)) :
-    Placed t (L.model regs) :=
-  placed (parse_tmpl_none ht (HiddenExec.setupHidden_parseC hi h)) hr (inputsCopy ht hi h hout h1 hrows hempty L regs)
 
 end FlockArgument

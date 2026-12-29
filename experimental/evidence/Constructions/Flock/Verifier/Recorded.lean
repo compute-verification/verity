@@ -34,8 +34,8 @@ variable {α β : Type} {s : LState × Transcript} {b : Nat} {l : List Nat}
 theorem records_bind {x : LM α} {f : α → LM β} {a : Nat} {k : List Nat} (h : Records s x a k)
     (g : ∀ m, go x s = .ok m → Records (after_ m) (f m.1.1) b l) : Records s (x >>= f) (a+b) (k++l) := by
   intro r e
-  rw [go_bind] at e
-  obtain ⟨m,first,e⟩ := bind_ok e
+  rw [go_bind,bind_eq_ok] at e
+  obtain ⟨m,first,e⟩ := e
   exact (h m first).trans (g m first r e)
 
 /-- A part that records nothing, then one that does. -/
@@ -108,12 +108,8 @@ theorem records_steps {σ : Type} (step : Nat → σ → LM σ) (a : Nat → Nat
 /-- A loop whose steps record nothing. -/
 theorem records_quiet {σ : Type} (step : Nat → σ → LM σ) (each : ∀ i c s, Records s (step i c) 0 []) (n : Nat) (c : σ) :
     Records s (steps step n c) 0 [] := by
-  unfold steps
-  induction List.range' 0 n generalizing s c with
-  | nil => exact records_pure c
-  | cons i is ih =>
-    simp only [List.foldlM_cons]
-    exact quiet (each i c s) fun m _ => ih m.1.1
+  have := records_steps (s := s) step (fun _ => 0) (fun _ => []) n (fun i c s _ => each i c s) c
+  rwa [List.map_const',List.sum_replicate_nat,Nat.mul_zero,List.flatMap_eq_nil_iff.mpr fun _ _ => rfl] at this
 end Laws
 
 variable (p : LigeritoProof) (s : LState × Transcript)
@@ -134,89 +130,82 @@ theorem records_value : Records s (nextOod p) 0 [] := by
 theorem records_claim : Records s (claimPow p) 0 [] :=
   records_get <| records_nonce fun _ => quiet (records_set (.none _ _ rfl rfl)) fun _ _ => records_lift _
 
-theorem more_sample (s : LState) (o : OodCtx) (c : F256) : More 1 [] s { s with s := c, oods := s.oods.push o } :=
-  ⟨Array.size_push _,(List.append_nil _).symm⟩
+/-- What a part records, read off its text part by part: the three above and
+    the parts that leave both lists as they are record nothing. -/
+syntax "records" : tactic
+macro_rules | `(tactic| records) => `(tactic| repeat' first
+  | with_reducible first
+    | exact records_pure _ | exact records_lift _ | exact records_throw _ | exact records_refused _ _ | exact records_demand _
+    | exact records_message _ _ | exact records_value _ _ | exact records_claim _ _
+  | (with_reducible first | refine records_modify ?_ | refine records_set ?_); first
+    | exact .none _ _ rfl rfl | exact ⟨Array.size_push _,(List.append_nil _).symm⟩ | exact ⟨rfl,by simp⟩
+  | with_reducible first
+    | refine records_get ?_ | refine records_nonce fun _ => ?_
+  | (with_reducible refine quiet ?_ fun _ _ => ?_; focus (records; done))
+  | (with_reducible refine then_quiet ?_ fun _ _ => ?_; rotate_left; focus (records; done))
+  | split
+  | dsimp only)
 
-theorem records_first (n : Nat) : Records s (firstSample p n) 1 [] :=
-  quiet (records_lift _) fun _ _ => quiet (records_value p _) fun _ _ => quiet (records_lift _) fun _ _ =>
-    quiet (records_claim p _) fun _ _ => quiet (records_lift _) fun _ _ =>
-    then_quiet (records_modify ⟨Array.size_push _,(List.append_nil _).symm⟩) fun _ _ =>
-    quiet (records_message p _) fun _ _ => records_modify (.none _ _ rfl rfl)
+theorem records_first (n : Nat) : Records s (firstSample p n) 1 [] := by unfold firstSample; records
 
-theorem records_sample (dim level : Nat) : Records s (oodIntro p dim level) 1 [] :=
-  quiet (records_lift _) fun _ _ => quiet (records_value p _) fun _ _ => quiet (records_lift _) fun _ _ =>
-    quiet (records_message p _) fun _ _ => quiet (records_claim p _) fun _ _ => quiet (records_lift _) fun _ _ =>
-    records_modify ⟨Array.size_push _,(List.append_nil _).symm⟩
+theorem records_sample (dim level : Nat) : Records s (oodIntro p dim level) 1 [] := by unfold oodIntro; records
 
 theorem records_next (cap : Array ByteArray) (dim level : Nat) : Records s (nextLevel p cap dim level) 2 [] :=
   quiet (records_lift _) fun _ _ =>
     records_bind (a := 1) (b := 1) (k := []) (l := []) (records_sample p _ _ _) fun _ _ => records_sample p _ _ _
 
-theorem records_blind (zl : Level0) : Records s (blind zl) 0 [] := by
-  refine quiet (records_lift _) fun _ _ => quiet (records_lift _) fun _ _ => quiet (records_lift _) fun _ _ =>
-    quiet (records_lift _) fun _ _ => ?_
-  split
-  · exact quiet (records_throw _) fun _ _ => quiet (records_lift _) fun _ _ => quiet (records_lift _) fun _ _ =>
-      quiet (records_lift _) fun _ _ => quiet (records_modify (.none _ _ rfl rfl)) fun _ _ => records_pure _
-  · exact quiet (records_lift _) fun _ _ => quiet (records_lift _) fun _ _ =>
-      quiet (records_lift _) fun _ _ => quiet (records_modify (.none _ _ rfl rfl)) fun _ _ => records_pure _
-
 theorem records_lane (hide : Option Level0) (last : Bool) (now : Lanes) : Records s (laneRound hide p last now) 0 [] := by
-  unfold laneRound
-  refine quiet (records_lift _) fun _ _ => quiet (records_modify (.none _ _ rfl rfl)) fun _ _ => ?_
-  have rest : ∀ s (rho : F256 × F256) (r : F256), Records s (do
-      let m ← nextMsg p
-      modify fun st => { st with q := Poly.ofMsg m st.s }
-      return (now.1.push r,rho)) 0 [] := fun _ _ _ =>
-    quiet (records_message p _) fun _ _ => quiet (records_modify (.none _ _ rfl rfl)) fun _ _ => records_pure _
-  dsimp only
-  split
-  · exact quiet (records_blind _ _) fun _ _ => rest _ _ _
-  · exact quiet (records_pure _) fun _ _ => rest _ _ _
+  unfold laneRound blind
+  records
 
 theorem records_queries (ms : MerkleScheme) (lv : Level) (cap : Array ByteArray) (opened : LevelProof)
     (lanes : Nat) (width : Array F128 → Nat) (fold : Array F256) :
     Records s (queries ms p lv cap opened lanes width fold) 0 [] := by
-  refine quiet (quiet ?_ fun _ _ => records_pure _) fun _ _ => quiet (records_demand _) fun _ _ => records_pure _
-  exact records_get <| records_nonce fun _ => records_nonce fun _ => quiet (records_set (.none _ _ rfl rfl)) fun _ _ =>
-    quiet (records_lift _) fun _ _ => quiet (records_lift _) fun _ _ => quiet (records_lift _) fun _ _ =>
-    quiet (records_lift _) fun _ _ => records_pure _
+  unfold queries drawQueries drawCoins
+  records
 
-theorem records_batch (e : F256) (cols level : Nat) (q : Queries) : Records s (batch p e cols level q) 0 [q.1.size] :=
-  quiet (records_message p _) fun _ _ => quiet (records_claim p _) fun _ _ => quiet (records_lift _) fun _ _ =>
-    records_modify ⟨rfl,by simp⟩
+theorem records_batch (e : F256) (cols level : Nat) (q : Queries) : Records s (batch p e cols level q) 0 [q.1.size] := by
+  unfold batch; records
 
-theorem records_batchLast (e : F256) (cols level : Nat) (q : Queries) : Records s (batchLast p e cols level q) 0 [q.1.size] :=
-  quiet (records_claim p _) fun _ _ => quiet (records_lift _) fun _ _ => records_modify ⟨rfl,by simp⟩
+theorem records_batchLast (e : F256) (cols level : Nat) (q : Queries) : Records s (batchLast p e cols level q) 0 [q.1.size] := by
+  unfold batchLast; records
 
 /-- A level's queries are as many as its strata say. -/
 theorem queries_count (ms : MerkleScheme) (lv : Level) (cap : Array ByteArray) (opened : LevelProof) (lanes : Nat)
     (width : Array F128 → Nat) (fold : Array F256) (r : ((Queries × F256) × LState) × Transcript)
     (h : go (queries ms p lv cap opened lanes width fold) s = .ok r) : r.1.1.1.1.size = queryCount lv := by
-  rw [queries,go_bind] at h
-  obtain ⟨d,drawn,h⟩ := bind_ok h
-  rw [go_bind] at h
-  obtain ⟨u,_,h⟩ := bind_ok h
+  simp only [queries,go_bind,bind_eq_ok] at h
+  obtain ⟨d,drawn,_,_,h⟩ := h
   cases h
-  rw [drawQueries,go_bind] at drawn
-  obtain ⟨c,_,drawn⟩ := bind_ok drawn
-  cases drawn
-  exact positions_size lv _
+  exact drawn_count _ _ _ d drawn
 
-theorem records_word (ext : Nat) : Records s (finalWord p ext) 0 [] := by
-  unfold finalWord
-  refine records_get ?_
-  have word : ∀ s, Records s (forIn (m := LM) p.finalProof.yr PUnit.unit fun w _ => do
-      lift (absorbF w)
-      pure (ForInStep.yield PUnit.unit)) 0 [] := fun s => by
-    rw [forIn_places (m := LM) _ _ _ (fun w _ => lift (absorbF w)) fun _ _ => (map_eq_pure_bind ..).symm]
-    exact records_quiet _ (fun _ _ _ => records_lift _) _ _
+def messagesRead (p : LigeritoProof) (st : LState) : V Unit :=
+  if st.msg != p.messages.size then throw "ligerito: leftover sumcheck messages" else pure ()
+
+def wordSize (ext : Nat) (p : LigeritoProof) : V Unit :=
+  if p.finalProof.yr.size != 2 ^ (ext + 1) then throw "ligerito: |yr|" else pure ()
+
+theorem finalWord_eq (p : LigeritoProof) (ext : Nat) : finalWord p ext = (do
+    let st ← get
+    demand (messagesRead p st)
+    demand (wordSize ext p)
+    steps (fun i _ => lift (absorbF p.finalProof.yr[i]!)) (2 ^ (ext + 1)) ()) := by
+  unfold finalWord messagesRead wordSize
+  refine bind_congr fun st => ?_
   dsimp only
   split
-  · exact records_refused _ _
+  · rfl
   · split
-    · exact records_refused _ _
-    · exact quiet (word _) fun _ _ => records_pure _
+    · rfl
+    · rename_i size
+      have size : p.finalProof.yr.size = 2 ^ (ext + 1) := by simpa using size
+      rw [forIn_places (m := LM) _ _ _ (fun w _ => lift (absorbF w)) fun _ _ => (map_eq_pure_bind ..).symm,size]
+      exact bind_pure _
+
+theorem records_word (ext : Nat) : Records s (finalWord p ext) 0 [] := by
+  rw [finalWord_eq]
+  records
+  exact records_quiet _ (fun _ _ _ => records_lift _) _ _
 
 /-- The samples a level above 0 records: two of its own, unless it is the last. -/
 def sampleCount (sch : _root_.Flock.Schedule) (i : Nat) : Nat := if i + 1 < sch.levels.size - 1 then 2 else 0

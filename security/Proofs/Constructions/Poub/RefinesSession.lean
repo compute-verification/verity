@@ -17,126 +17,12 @@ open _root_.Constructions
 
 /-! ## The plan of every pass -/
 
-/-- The held plan's runs as a root's line hands them to the session. -/
-def runsOf (pl : Plan) : Array (ℤ × ℤ) := pl.runs.map fun (f, c) => ((f : ℤ), (c : ℤ))
-
 /-- The held plan is the canonical plan of its runs over the store's units. -/
 def Canonical (held : P2Session.Held) : Prop := Plan.make? (runsOf held.plan) held.reg.units = some held.plan
 
 /-- The session's digest is the registration's, and every pass's plan is the held runs'. -/
 def Planned (held : P2Session.Held) (s : State) : Prop :=
   s.digest = held.reg.digest ∧ ∀ u : ℕ, ∀ x ∈ s.windows[u]!.plans, Plan.make? (runsOf held.plan) held.reg.units = some x
-
-/-- `s'` has the digest and every window's plans of `s`. -/
-def Fixed (s s' : State) : Prop := s'.digest = s.digest ∧ ∀ u : ℕ, s'.windows[u]!.plans = s.windows[u]!.plans
-
-theorem Fixed.refl (s : State) : Fixed s s := ⟨rfl, fun _ => rfl⟩
-
-theorem Fixed.trans {a b c : State} (h : Fixed a b) (k : Fixed b c) : Fixed a c :=
-  ⟨k.1.trans h.1, fun u => (k.2 u).trans (h.2 u)⟩
-
-theorem Planned.fixed {held : P2Session.Held} {s s' : State} (h : Planned held s) (k : Fixed s s') : Planned held s' :=
-  ⟨k.1.trans h.1, fun u x hx => h.2 u x (k.2 u ▸ hx)⟩
-
-theorem fixed_fail (s : State) (t : ℕ) (f : Failure) (a : Option (ℕ × ℕ)) : Fixed s (s.fail t f a).2 :=
-  ⟨rfl, read_fail (·.plans) (fun _ _ => rfl) s t f a⟩
-
-theorem fixed_of_fail {s s' : State} {t : ℕ} {f : Failure} {a : Option (ℕ × ℕ)} {r : Session.Result}
-    (h : s.fail t f a = (r, s')) : Fixed s s' := by
-  have := fixed_fail s t f a
-  rwa [h] at this
-
-theorem fixed_p2fail (s : State) : Fixed s (P2Session.fail s).2 := by
-  unfold P2Session.fail
-  split
-  · exact fixed_fail _ _ _ _
-  · exact .refl s
-
-theorem fixed_start {s s' : State} {now : ℕ} {r : Session.Result} (he : start s now = (r, s')) : Fixed s s' := by
-  unfold start State.releaseCoin at he
-  repeat' split at he
-  all_goals cases he
-  all_goals first
-    | exact .refl _
-    | exact ⟨rfl, read_push (·.plans) _ _ rfl⟩
-
-theorem fixed_boundary {s s' : State} {now : ℕ} {r : Session.Result} (he : boundary s now = (r, s')) : Fixed s s' := by
-  unfold boundary State.releaseCoin at he
-  simp only [Id.run] at he
-  repeat' split at he
-  all_goals cases he
-  all_goals first
-    | exact .refl _
-    | exact ⟨rfl, fun u => read_modify (·.plans) _ _ _ _ fun _ => rfl⟩
-    | exact ⟨rfl, fun u => (read_push (·.plans) _ _ (by rfl) u).trans (read_modify (·.plans) _ _ _ _ fun _ => rfl)⟩
-
-theorem fixed_close {s s' : State} {t : ℤ} {now : ℕ} {r : Session.Result} (he : Session.close s t now = .ok (r, s')) :
-    Fixed s s' := by
-  have hf : Fixed s (finalAt s t.toNat) := ⟨rfl, fun u => read_modify (·.plans) _ _ _ _ fun _ => rfl⟩
-  rcases close_cases he with ⟨w, -, rfl⟩ | ⟨f, -, rfl⟩ | ⟨ds, -, -, -, -, -, -, rfl⟩
-  · exact .refl _
-  · exact hf.trans (fixed_fail _ _ _ _)
-  · exact hf.trans ⟨rfl, fun u => read_modify (·.plans) _ _ _ _ fun _ => rfl⟩
-
-theorem fixed_verifyBy (s : State) (t : ℤ) (check : Array (ℕ × ℕ) → Verdict) : Fixed s (verifyBy s t check).2 := by
-  generalize hs : verifyBy s t check = q
-  obtain ⟨r, s'⟩ := q
-  unfold verifyBy at hs
-  simp only [Id.run] at hs
-  repeat' split at hs
-  all_goals cases hs
-  all_goals first
-    | exact .refl _
-    | exact fixed_fail _ _ _ _
-    | exact ⟨rfl, fun u => read_modify (·.plans) _ _ _ _ fun _ => rfl⟩
-
-theorem fixed_verify (size : ℕ) (held : P2Session.Held) (s : State) (t : ℤ) (line : ByteArray) :
-    Fixed s (P2Session.verify size held s t line).2 := by
-  unfold P2Session.verify
-  split
-  · exact fixed_p2fail s
-  · exact fixed_verifyBy _ _ _
-
-/-- A root adds at most the runs' own plan over the session's store. -/
-theorem receive_plans {s s' : State} {t i : ℤ} {root : ByteArray} {runs : Array (ℤ × ℤ)} {st : Option ℤ} {now : ℕ}
-    {r : Session.Result} (he : receive s t i root (some runs) none st now = (r, s')) :
-    s'.digest = s.digest ∧ ∀ u : ℕ, ∀ x ∈ s'.windows[u]!.plans,
-      x ∈ s.windows[u]!.plans ∨ Plan.make? runs s.extent = some x := by
-  have of_fixed : ∀ {s₂ : State}, Fixed s s₂ → s₂.digest = s.digest ∧ ∀ u : ℕ, ∀ x ∈ s₂.windows[u]!.plans,
-      x ∈ s.windows[u]!.plans ∨ Plan.make? runs s.extent = some x := fun h => ⟨h.1, fun u x hx => .inl (h.2 u ▸ hx)⟩
-  unfold receive at he
-  split at he
-  · cases he; exact of_fixed (.refl _)
-  split at he
-  · cases he; exact of_fixed (.refl _)
-  split at he
-  · cases he; exact of_fixed (fixed_fail _ _ _ _)
-  change (have s := s; _) = _ at he
-  extract_lets s₀ jp s₁ at he
-  have key : ∀ s₂ : State, Fixed s s₂ → s₂.extent = s.extent → jp () s₂ = (r, s') →
-      s'.digest = s.digest ∧ ∀ u : ℕ, ∀ x ∈ s'.windows[u]!.plans,
-        x ∈ s.windows[u]!.plans ∨ Plan.make? runs s.extent = some x := by
-    intro s₂ k₂ e₂ hj
-    dsimp only [jp] at hj
-    repeat' split at hj
-    all_goals first
-      | (with_reducible have k₃ := fixed_of_fail hj
-         exact of_fixed (Fixed.trans ⟨k₂.1, k₂.2⟩ k₃))
-      | cases hj
-    all_goals
-      refine ⟨k₂.1, fun u x hx => ?_⟩
-      dsimp only at hx
-      rw [get!_modify] at hx
-      split at hx
-      · rcases Array.mem_push.1 hx with hx | rfl
-        · exact .inl (k₂.2 u ▸ hx)
-        · right; rw [← e₂]; assumption
-      · exact .inl (k₂.2 u ▸ hx)
-  split at he
-  · exact key s₁ ⟨rfl, fun u => read_modify (·.plans) _ _ _ _ fun _ => rfl⟩ rfl he
-  · split at he
-    · cases he; exact of_fixed (fixed_fail _ _ _ _)
-    · exact key s₀ (.refl _) rfl he
 
 /-! ## Every request -/
 
@@ -157,117 +43,33 @@ theorem withCoin_size {g : ℕ} {s s₁ : State} {t : ℤ} {now : ℕ} {c : Byte
 theorem Planned.step {e : P2Protocol.Evidence} {held : P2Session.Held} {s s' : State}
     (good : Good e P2Session.SESSION.params held.reg s) (h : Planned held s) {op : P2Protocol.Op}
     (he : P2Protocol.step held s op = .ok s') : Planned held s' ∧ Whole op := by
-  cases op with
-  | fail => cases he; exact ⟨h.fixed (fixed_p2fail s), trivial⟩
-  | openings t line => cases he; exact ⟨h.fixed (fixed_verify _ _ _ _ _), trivial⟩
-  | root t i now line =>
-    cases he
-    refine ⟨?_, trivial⟩
-    unfold P2Session.receive
-    split
-    · exact h.fixed (fixed_p2fail s)
-    · dsimp only
-      generalize hr : Session.receive s t i _ _ _ _ now = q
-      obtain ⟨r, s'⟩ := q
-      obtain ⟨hd, hp⟩ := receive_plans hr
-      refine ⟨hd.trans h.1, fun u x hx => (hp u x hx).elim (h.2 u x) fun hm => ?_⟩
-      rwa [good.extent] at hm
-  | event ev coin =>
-    unfold P2Protocol.step at he
-    have key : ∀ co, (do let (_, s) ← Verifier.eventOn 2 1 s ev co; pure s : Except String State) = .ok s' →
-        ∃ r s₁ s₂, (match co with | some c => Verifier.withCoin 1 s ev c | none => pure s) = .ok s₁ ∧
-          Session.step s₁ ev = .ok (r, s₂) ∧ s' = Verifier.kept s r s₂ := by
-      intro co hk
-      cases h₁ : Verifier.eventOn 2 1 s ev co with
-      | error w => rw [h₁] at hk; cases hk
-      | ok q =>
-        rw [h₁] at hk; cases hk
-        obtain ⟨s₁, s₂, a, b, -, d⟩ := eventOn_ok h₁
-        exact ⟨q.1, s₁, s₂, a, b, d⟩
-    have done : ∀ {co r s₁ s₂}, (match co with | some c => Verifier.withCoin 1 s ev c | none => pure s) = .ok s₁ →
-        (∀ c, Verifier.withCoin 1 s ev c = .ok s₁ → ∃ cs, s₁ = { s with coins := cs }) → Fixed s₁ s₂ →
-        Planned held (Verifier.kept s r s₂) := by
-      intro co r s₁ s₂ h₁ hset hf
-      have h0 : Fixed s s₁ := by
-        cases co with
-        | none => cases h₁; exact .refl _
-        | some c => obtain ⟨cs, rfl⟩ := hset c h₁; exact ⟨rfl, fun _ => rfl⟩
-      unfold Verifier.kept
-      split
-      · exact h.fixed ⟨(h0.trans hf).1, (h0.trans hf).2⟩
-      · exact h.fixed (h0.trans hf)
-    cases ev with
-    | start now =>
-      obtain ⟨r, s₁, s₂, h₁, h₂, rfl⟩ := key _ he
-      injection h₂ with h₂
-      exact ⟨done h₁ (fun c hc => let ⟨_, _, e⟩ := withCoin_ok hc; ⟨_, e⟩) (fixed_start h₂), trivial⟩
-    | boundary now =>
-      obtain ⟨r, s₁, s₂, h₁, h₂, rfl⟩ := key _ he
-      injection h₂ with h₂
-      exact ⟨done h₁ (fun c hc => let ⟨_, _, e⟩ := withCoin_ok hc; ⟨_, e⟩) (fixed_boundary h₂), trivial⟩
-    | close t now =>
-      obtain ⟨r, s₁, s₂, h₁, h₂, rfl⟩ := key _ he
-      refine ⟨done h₁ (fun c hc => let ⟨_, _, e⟩ := withCoin_ok hc; ⟨_, e⟩) (fixed_close h₂), ?_⟩
-      cases coin with
-      | none => trivial
-      | some c => exact (withCoin_size h₁).trans (by rw [good.params, COIN_def]; rfl)
-    | _ => cases he
-
-/-- `forIn_keeps`, with what each pass shows of its own element. -/
-theorem forIn_each {α σ : Type} (I : σ → Prop) (Q : α → Prop) (f : α → σ → Except String (ForInStep σ)) :
-    ∀ (l : List α), (∀ a ∈ l, ∀ s y, I s → f a s = .ok y → (∃ s', y = .yield s' ∧ I s') ∧ Q a) →
-      ∀ s s', I s → forIn l s f = .ok s' → I s' ∧ ∀ a ∈ l, Q a := by
-  intro l
-  induction l with
-  | nil => intro _ s s' h he; cases he; exact ⟨h, by simp⟩
-  | cons a l ih =>
-    intro hf s s' h he
-    rw [List.forIn_cons] at he
-    cases h₁ : f a s with
-    | error w => rw [h₁] at he; cases he
-    | ok y =>
-      obtain ⟨⟨s₁, rfl, hs₁⟩, ha⟩ := hf a (by simp) s y h h₁
-      rw [h₁] at he
-      obtain ⟨hi, hq⟩ := ih (fun b hb => hf b (by simp [hb])) s₁ s' hs₁ he
-      exact ⟨hi, fun b hb => (List.mem_cons.1 hb).elim (fun e => e ▸ ha) (hq b)⟩
+  obtain ⟨hd, hp⟩ := step_passes he
+  refine ⟨⟨hd.trans h.1, fun u x hx => ?_⟩, ?_⟩
+  · rcases hp u with e | ⟨-, hm⟩
+    · have e : s'.windows[u]!.plans = s.windows[u]!.plans := congrArg Prod.snd e
+      exact h.2 u x (e ▸ hx)
+    · exact (hm x hx).elim (h.2 u x) fun hm => by rwa [good.extent] at hm
+  · match op with
+    | .event (.close t now) (some c) =>
+      obtain ⟨-, s₁, -, h₁, -⟩ := step_event he
+      exact (withCoin_size h₁).trans (by rw [good.params, COIN_def]; rfl)
+    | .event (.close _ _) none | .fail | .root .. | .openings .. => trivial
+    | .event (.start _) _ | .event (.boundary _) _ | .event (.append ..) _ | .event (.release ..) _
+    | .event (.receive ..) _ | .event (.verify ..) _ => trivial
 
 /-- **A session a log replays to is `Planned`**, and every close's coins in the log are a whole sample's. -/
 theorem replay_planned {p : P2Protocol.Params} {c : P2Protocol.Commitment} {e : P2Protocol.Evidence} {s : State}
     (h : P2Protocol.replay p c e = .ok s) :
     Planned c.held s ∧ ∀ t coin, Released e t coin → coin.size = COIN := by
-  unfold P2Protocol.replay at h
-  cases hr : P2Session.requestOf c.held P2Session.SESSION p.request with
-  | error w => rw [hr] at h; cases h
-  | ok x =>
-    obtain rfl := requestOf_ok hr
-    rw [hr] at h
-    simp only [bind, Except.bind, pure, Except.pure, Std.Legacy.Range.forIn_eq_forIn_range'] at h
-    split at h
-    · cases h
-    rename_i s₁ h₁
-    cases h
-    obtain ⟨⟨-, hp⟩, hw⟩ := forIn_each (fun s => Good e P2Session.SESSION.params c.held.reg s ∧ Planned c.held s)
-      (fun k => Whole e.log[k]!.op) _ _ (by
-        intro k hk s y hs hy
-        have hk : k < e.log.size := by simp [Std.Legacy.Range.size, List.mem_range'_1] at hk; omega
-        have hlog : Logged e e.log[k]!.op := ⟨e.log[k]!, by rw [getElem!_pos e.log k hk]; exact Array.getElem_mem hk, rfl⟩
-        split at hy <;> cases hy
-        rename_i s' hs'
-        have hm : 1 ≤ P2Session.SESSION.params.minPasses := by decide
-        have h64 : Session.sampleBytes P2Session.SESSION.params.samples 1 ≠ 0 := by
-          unfold Session.sampleBytes Session.sampleCoins
-          omega
-        have hg := hs.1.step hm h64 hlog hs'
-        obtain ⟨h1, h2⟩ := hs.2.step hs.1 hs'
-        exact ⟨⟨s', rfl, hg, h1⟩, h2⟩) _ _ ⟨Good.init _ _ _ _, rfl, fun u x hx => by
-          have hd : (#[] : Array Win)[u]! = default := getElem!_neg _ _ (by simp)
-          have hx : x ∈ (#[] : Array Win)[u]!.plans := hx
-          rw [hd] at hx; exact absurd (show x ∈ (#[] : Array Plan) from hx) (by simp)⟩ h₁
-    refine ⟨hp, fun t coin ⟨now, l, hl, ho⟩ => ?_⟩
-    obtain ⟨k, hk, rfl⟩ := Array.mem_iff_getElem.1 hl
-    have := hw k (by simp [Std.Legacy.Range.size, List.mem_range'_1]; omega)
-    rw [getElem!_pos e.log k hk, ho] at this
-    exact this
+  have key : (Good e P2Session.SESSION.params c.held.reg s ∧ Planned c.held s) ∧ ∀ op ∈ e.log.toList.map (·.op), Whole op := by
+    refine foldlM_keeps (fun s => Good e P2Session.SESSION.params c.held.reg s ∧ Planned c.held s) Whole
+      (fun op hop s s' hs h => (hs.2.step hs.1 h).imp (⟨hs.1.logged hop h, ·⟩) id)
+      ⟨Good.init _ _ _ _, rfl, fun u x hx => ?_⟩ (replay_iff.1 h).2
+    have hd : (#[] : Array Win)[u]! = default := getElem!_neg _ _ (by simp)
+    have hx : x ∈ (#[] : Array Win)[u]!.plans := hx
+    rw [hd] at hx; exact absurd (show x ∈ (#[] : Array Plan) from hx) (by simp)
+  exact ⟨key.1.2, fun t coin ⟨now, l, hl, ho⟩ =>
+    key.2 (.event (.close t now) (some coin)) (List.mem_map.2 ⟨l, Array.mem_toList_iff.2 hl, ho⟩)⟩
 
 /-! ## Places -/
 
@@ -289,15 +91,12 @@ theorem place_at : ∀ (ls : List ℕ) (r u : ℕ), r < ls.length → (ls.take r
 theorem place_eq (ls : Array ℕ) {u : ℕ} (h : u < ls.toList.sum) :
     PoUB.place ls.toList u = some (Poub.place ls u) ∧ (Poub.place ls u).1 < ls.size ∧
       (Poub.place ls u).2 < ls[(Poub.place ls u).1]! := by
-  obtain ⟨h1, h2, h3, h4⟩ := locate (ends_prefix ls) u h
-  unfold Poub.place
-  dsimp only
-  rw [h4]
-  refine ⟨place_at _ _ _ h1 h2 h3, by simpa using h1, ?_⟩
-  have : ls.toList[bisectRight (ls.foldl (fun (acc : Array ℕ × ℕ) n => (acc.1.push (acc.2 + n), acc.2 + n)) (#[], 0)).1 u]! =
-      ls[bisectRight (ls.foldl (fun (acc : Array ℕ × ℕ) n => (acc.1.push (acc.2 + n), acc.2 + n)) (#[], 0)).1 u]! := by
-    simp [List.getElem!_eq_getElem?_getD, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?]
-  omega
+  obtain ⟨h1, h2, h3⟩ := place_spec h
+  refine ⟨?_, h1, h2⟩
+  have e : ls.toList[(Poub.place ls u).1]! = ls[(Poub.place ls u).1]! := by
+    rw [getElem!_pos ls.toList _ (by simpa using h1), getElem!_pos ls _ h1, Array.getElem_toList]
+  rw [place_at _ _ _ (by simpa using h1) (by omega) (by omega)]
+  exact congrArg some (Prod.ext rfl (by dsimp only; omega))
 
 /-! ## A window's record -/
 
@@ -328,12 +127,7 @@ theorem pass_eq (hc : Canonical c.held) (h : P2Protocol.replay p c e = .ok s) {t
     simp only [hw]
     rw [hh, h0]
     simp [chainOf]
-  unfold State.record
-  dsimp only
-  rw [getElem!_pos _ i (by simpa using hi)]
-  simp only [Array.getElem_map, Array.getElem_range, hplan, hhead]
-
-theorem record_passes (t : ℕ) : (s.record t).passes.size = s.windows[t]!.roots.size := by simp [State.record]
+  rw [record_pass hi, hplan, hhead]
 
 /-- A replayed window's passes all have the held plan's length. -/
 theorem lengths_eq (hc : Canonical c.held) (h : P2Protocol.replay p c e = .ok s) {t : ℕ} (ht : t < s.windows.size) :

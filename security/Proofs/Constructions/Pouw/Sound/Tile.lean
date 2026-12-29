@@ -32,6 +32,12 @@ theorem tile_eq {p : Pass} {tid pos pos' : ℕ} {rows cols rows' cols' : List �
     (h' : p.tile? tid = some (pos', rows', cols')) : pos = pos' ∧ rows = rows' ∧ cols = cols' := by
   simpa using h.symm.trans h'
 
+/-- The record a tile belongs to is one of the pass's. -/
+theorem tile?_record {p : Pass} {tid pos : ℕ} {rows cols : List ℕ} (h : p.tile? tid = some (pos, rows, cols)) :
+    p.records[pos]? = some p.records[pos]! := by
+  obtain ⟨hp, -⟩ := tile?_some h
+  rw [List.getElem?_eq_getElem hp, getElem!_pos p.records pos hp]
+
 /-! ## An accepted tile's rows bind -/
 
 /-- The root a side's rows open against, for the pass's record `pos`. -/
@@ -197,8 +203,7 @@ theorem fixed_ok (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) {coins : 
   simp only [htile, Option.some.injEq, Prod.mk.injEq] at htile'
   obtain ⟨rfl, rfl, rfl⟩ := htile'
   obtain ⟨-, -, -, -, -, -, hform, -, hchk, -, -⟩ := hrest
-  obtain ⟨hp, -⟩ := tile?_some htile
-  have hrec : p.records[pos]! ∈ p.records := by rw [getElem!_pos p.records pos hp]; exact List.getElem_mem hp
+  have hrec := List.mem_of_getElem? (tile?_record htile)
   obtain ⟨-, -, hkept0, hkept⟩ := reason_none ((load_facts hload).1 _ hrec)
   have hK := Assembly.record_domain htile hacc
   rw [← hk] at hK hkept

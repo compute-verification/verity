@@ -1,4 +1,4 @@
-import evidence.Constructions.Flock.Verifier.Carry
+import evidence.Constructions.Flows.Carry
 
 /-! How many steps an evaluation runs, read off the graph alone: at most
     `workOf` whatever the inputs, also when it is refused, and exactly that
@@ -22,89 +22,59 @@ def Even {Op : Nat → Type _} {W : Nat → Type → Type} {I O : Type} : Datafl
   | .cond _ t e rest => (workOf t = workOf e ∧ Even t ∧ Even e) ∧ Even rest
   | .loop body _ rest => (∀ i, Even (body i)) ∧ Even rest
 
+/-! The laws state the count and the evenness together, so that `simp` reads both off a graph. -/
 section Laws
 variable {Op : Nat → Type _} {W : Nat → Type → Type} {I J O : Type}
 
-theorem work_rewire (p : Dataflow Op W I O) (f : I → J) : workOf (p.rewire f) = workOf p := by
-  induction p generalizing J <;> simp_all [Dataflow.rewire,workOf]
+theorem work_rewire (p : Dataflow Op W I O) (f : I → J) : workOf (p.rewire f) = workOf p ∧ (Even (p.rewire f) ↔ Even p) := by
+  induction p generalizing J <;> simp_all [Dataflow.rewire,workOf,Even]
 
-theorem work_pipe (p : Dataflow Op W I J) (q : Dataflow Op W J O) : workOf (p.pipe q) = workOf p + workOf q := by
-  induction p <;> simp_all [Dataflow.pipe,workOf,work_rewire,Nat.add_assoc]
+theorem work_pipe (p : Dataflow Op W I J) (q : Dataflow Op W J O) :
+    workOf (p.pipe q) = workOf p + workOf q ∧ (Even (p.pipe q) ↔ Even p ∧ Even q) := by
+  induction p <;> simp_all [Dataflow.pipe,workOf,Even,work_rewire,Nat.add_assoc,and_assoc]
 
-theorem work_plug (p : Dataflow Op W I J) (q : Dataflow Op W (I ⊕ J) O) : workOf (p.plug q) = workOf p + workOf q := by
-  induction p generalizing O <;> simp_all [Dataflow.plug,workOf,work_rewire,Nat.add_assoc]
+theorem work_plug (p : Dataflow Op W I J) (q : Dataflow Op W (I ⊕ J) O) :
+    workOf (p.plug q) = workOf p + workOf q ∧ (Even (p.plug q) ↔ Even p ∧ Even q) := by
+  induction p generalizing O <;> simp_all [Dataflow.plug,workOf,Even,work_rewire,Nat.add_assoc,and_assoc]
 
-variable {K S X Y R : Type} {ty : K → Type} [DecidableEq I]
+variable {K S X Y R : Type} {ty : K → Type}
 
-omit [DecidableEq I] in
-theorem work_ret (refs : O → I) : workOf (Dataflow.ret refs : Flow ty I O) = 0 := rfl
+theorem work_ret (refs : O → I) : workOf (.ret refs : Flow ty I O) = 0 ∧ (Even (.ret refs : Flow ty I O) ↔ True) :=
+  ⟨rfl,Iff.rfl⟩
 
-theorem work_bind {n : Nat} (w : I) (s : Step ty n) (args : Vector I n) (rest : Flow ty I O) :
-    workOf (Flow.bind w s args rest) = 1 + workOf rest := by
-  simp [Flow.bind,workOf,work_rewire]
-
-omit [DecidableEq I] in
 theorem work_sub (p : Flow ty J R) (reads : J → I) (out : I → Option R) (rest : Flow ty I O) :
-    workOf (Flow.sub p reads out rest) = workOf p + workOf rest := by
+    workOf (Flow.sub p reads out rest) = workOf p + workOf rest ∧ (Even (Flow.sub p reads out rest) ↔ Even p ∧ Even rest) := by
   simp [Flow.sub,work_plug,work_rewire]
 
+theorem work_item (p : Flow ty X Y) : workOf (Flow.item p) = workOf p ∧ (Even (Flow.item p) ↔ Even p) := by
+  simp [Flow.item,work_pipe,work_rewire,work_ret]
+
+variable [DecidableEq I]
+
+theorem work_bind {n : Nat} (w : I) (s : Step ty n) (args : Vector I n) (rest : Flow ty I O) :
+    workOf (Flow.bind w s args rest) = 1 + workOf rest ∧ (Even (Flow.bind w s args rest) ↔ Even rest) := by
+  simp [Flow.bind,workOf,Even,work_rewire]
+
 theorem work_choose (w test : I) (yes no : Flow ty I Unit) (rest : Flow ty I O) :
-    workOf (Flow.choose w test yes no rest) = max (workOf yes) (workOf no) + workOf rest := by
-  simp [Flow.choose,workOf,work_pipe,work_rewire]
+    workOf (Flow.choose w test yes no rest) = max (workOf yes) (workOf no) + workOf rest ∧
+      (Even (Flow.choose w test yes no rest) ↔ (workOf yes = workOf no ∧ Even yes ∧ Even no) ∧ Even rest) := by
+  simp [Flow.choose,workOf,Even,work_pipe,work_rewire]
+
+theorem work_loop {n : Nat} (body : Fin n → Flow ty (S ⊕ X) (S ⊕ Y)) (args : Dataflow.Batch S n X → I)
+    (out : I → Option (Dataflow.Batch S n Y)) (rest : Flow ty I O) :
+    workOf (Flow.loop body args out rest) = ((List.finRange n).map fun i => workOf (body i)).sum + workOf rest ∧
+      (Even (Flow.loop body args out rest) ↔ (∀ i, Even (body i)) ∧ Even rest) := by
+  simp [Flow.loop,workOf,Even,work_rewire]
 
 theorem work_rounds {n : Nat} (body : Fin n → Flow ty J S) (reads : J → S ⊕ I) (carry : S → I)
     (back : I → Option S) (rest : Flow ty I O) :
-    workOf (Flow.rounds body reads carry back rest) =
-      ((List.finRange n).map fun i => workOf (body i)).sum + workOf rest := by
-  simp [Flow.rounds,Flow.loop,workOf,work_pipe,work_rewire]
+    workOf (Flow.rounds body reads carry back rest) = ((List.finRange n).map fun i => workOf (body i)).sum + workOf rest ∧
+      (Even (Flow.rounds body reads carry back rest) ↔ (∀ i, Even (body i)) ∧ Even rest) := by
+  simp [Flow.rounds,work_loop,work_pipe,work_rewire,work_ret]
 
 /-- A loop whose bodies all have the same work. -/
 theorem work_same {n : Nat} (f : Fin n → Nat) (k : Nat) (same : ∀ i, f i = k) : ((List.finRange n).map f).sum = n*k := by
   simp [show f = fun _ => k from funext same,List.map_const']
-
-omit [DecidableEq I] in
-theorem even_rewire {Op : Nat → Type _} {W : Nat → Type → Type} {I J O : Type} (p : Dataflow Op W I O) (f : I → J) :
-    Even (p.rewire f) ↔ Even p := by
-  induction p generalizing J <;> simp_all [Dataflow.rewire,Even,work_rewire]
-
-theorem even_pipe {Op : Nat → Type _} {W : Nat → Type → Type} {I J O : Type} (p : Dataflow Op W I J)
-    (q : Dataflow Op W J O) : Even (p.pipe q) ↔ Even p ∧ Even q := by
-  induction p <;> simp_all [Dataflow.pipe,Even,even_rewire,and_assoc]
-
-theorem even_plug {Op : Nat → Type _} {W : Nat → Type → Type} {I J O : Type} (p : Dataflow Op W I J)
-    (q : Dataflow Op W (I ⊕ J) O) : Even (p.plug q) ↔ Even p ∧ Even q := by
-  induction p generalizing O <;> simp_all [Dataflow.plug,Even,even_rewire,and_assoc]
-
-omit [DecidableEq I] in
-theorem even_ret (refs : O → I) : Even (Dataflow.ret refs : Flow ty I O) ↔ True := Iff.rfl
-
-theorem even_bind {n : Nat} (w : I) (s : Step ty n) (args : Vector I n) (rest : Flow ty I O) :
-    Even (Flow.bind w s args rest) ↔ Even rest := by
-  simp [Flow.bind,Even,even_rewire]
-
-omit [DecidableEq I] in
-theorem even_sub (p : Flow ty J R) (reads : J → I) (out : I → Option R) (rest : Flow ty I O) :
-    Even (Flow.sub p reads out rest) ↔ Even p ∧ Even rest := by
-  simp [Flow.sub,even_plug,even_rewire]
-
-theorem even_choose (w test : I) (yes no : Flow ty I Unit) (rest : Flow ty I O) :
-    Even (Flow.choose w test yes no rest) ↔ (workOf yes = workOf no ∧ Even yes ∧ Even no) ∧ Even rest := by
-  simp [Flow.choose,Even,even_pipe,even_rewire,work_pipe,workOf]
-
-theorem even_loop {n : Nat} (body : Fin n → Flow ty (S ⊕ X) (S ⊕ Y)) (args : Dataflow.Batch S n X → I)
-    (out : I → Option (Dataflow.Batch S n Y)) (rest : Flow ty I O) :
-    Even (Flow.loop body args out rest) ↔ (∀ i, Even (body i)) ∧ Even rest := by
-  simp [Flow.loop,Even,even_rewire]
-
-theorem even_rounds {n : Nat} (body : Fin n → Flow ty J S) (reads : J → S ⊕ I) (carry : S → I)
-    (back : I → Option S) (rest : Flow ty I O) :
-    Even (Flow.rounds body reads carry back rest) ↔ (∀ i, Even (body i)) ∧ Even rest := by
-  simp [Flow.rounds,even_loop,even_pipe,even_rewire,even_ret]
-
-theorem work_loop {n : Nat} (body : Fin n → Flow ty (S ⊕ X) (S ⊕ Y)) (args : Dataflow.Batch S n X → I)
-    (out : I → Option (Dataflow.Batch S n Y)) (rest : Flow ty I O) :
-    workOf (Flow.loop body args out rest) = ((List.finRange n).map fun i => workOf (body i)).sum + workOf rest := by
-  simp [Flow.loop,workOf,work_rewire]
 end Laws
 
 section Runs

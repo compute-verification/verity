@@ -15,20 +15,9 @@ variable {I : Inputs}
 
 /-! The run of the protocol. -/
 
-theorem triple_at {α : Type 1} (x y z : α) : ∀ (k j : Nat), j < k →
-    ((List.replicate k [x,y,z]).flatten)[3*j]? = some x ∧ ((List.replicate k [x,y,z]).flatten)[3*j+1]? = some y ∧
-      ((List.replicate k [x,y,z]).flatten)[3*j+2]? = some z
-  | 0, _, h => absurd h (Nat.not_lt_zero _)
-  | _+1, 0, _ => by simp [List.replicate_succ]
-  | k+1, j+1, h => by
-    have ih := triple_at x y z k j (Nat.lt_of_succ_lt_succ h)
-    have e : ∀ i, (x :: y :: z :: (List.replicate k [x,y,z]).flatten)[3*(j+1)+i]? =
-        ((List.replicate k [x,y,z]).flatten)[3*j+i]? := fun i => by
-      rw [show 3*(j+1)+i = (3*j+i)+1+1+1 by omega]; rfl
-    show (x :: y :: z :: (List.replicate k [x,y,z]).flatten)[3*(j+1)]? = some x ∧
-      (x :: y :: z :: (List.replicate k [x,y,z]).flatten)[3*(j+1)+1]? = some y ∧
-      (x :: y :: z :: (List.replicate k [x,y,z]).flatten)[3*(j+1)+2]? = some z
-    exact ⟨(e 0).trans ih.1,(e 1).trans ih.2.1,(e 2).trans ih.2.2⟩
+theorem triple_at {α : Type 1} (l : List α) (three : l.length = 3) (i : Nat) (small : i < 3) (k j : Nat) (lt : j < k) :
+    ((List.replicate k l).flatten)[3*j+i]? = l[i]? := by
+  induction k generalizing j <;> cases j <;> grind [List.replicate_succ]
 
 theorem dec_bit (w : Nat) (b : Bool) (h : dec w [b] = [1]) : b = true := by
   cases w <;> cases b <;> simp [dec,decN,unword] at h ⊢
@@ -52,35 +41,22 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
         ∃ seen r, σ (seen ++ [d :: ms.take (3+3*j)]) = some r ∧ dec S.width r = [ps[j].reply] := by
   obtain ⟨ms,all,chk⟩ := chain_accepted (v := "verifier") (by decide)
     (turns S "prover" "attester" "verifier") (fun xs => allTimely S (xs.map (dec S.width))) ok
-  have each := message_at all
-  have len := length_said_turns σ "prover" input d (turns S "prover" "attester" "verifier")
-  rw [all,List.length_map] at len
-  have tlen : (turns S "prover" "attester" "verifier").length = 2 + 3 * S.probes := by
-    simp [turns,List.length_flatten,Nat.mul_comm]; omega
-  rw [tlen] at len
+  have seen : ∀ k j, j < k → ((d :: ms.take k).map (dec S.width))[j+1]? = ms[j]?.map (dec S.width) := fun k j lt => by
+    simp [List.getElem?_take_of_lt lt]
   -- the setup and its check
-  obtain ⟨g0,l0,m0⟩ := each 0 (proverTurn S "prover") (by simp [turns])
+  obtain ⟨g0,s,l0,e0,m0⟩ := message_at all 0 (proverTurn S "prover") (by simp [turns])
+  obtain ⟨_,b,-,-,m1⟩ := message_at all 1 (admitTurn S "verifier") (by simp [turns])
   obtain rfl := List.length_eq_zero_iff.mp l0
-  simp only [proverTurn,BEq.rfl,ite_true,delivered,List.filterMap_nil,List.nil_append,List.take_zero] at m0
-  obtain ⟨g1,-,m1⟩ := each 1 (admitTurn S "verifier") (by simp [turns])
-  have ne : ("verifier" == "prover") = false := by decide
-  simp only [admitTurn,ne,Action.respond,PrivateInput.respond] at m1
-  have m0' : ms[0]? = some ms[0] := List.getElem?_eq_getElem (by omega)
-  have m1' : ms[1]? = some ms[1] := List.getElem?_eq_getElem (by omega)
-  have take1 : ms.take 1 = [ms[0]] := by
-    rw [List.take_one]; cases ms with
-    | nil => simp at len; omega
-    | cons x xs => rfl
-  rw [m1',take1] at m1
-  have adm : admit S [dec S.width d,dec S.width ms[0]] = some ms[1] := m1.symm
-  unfold admit at adm
-  split at adm
-  case h_2 => cases adm
+  have m0 : σ [[d]] = some s := m0
+  rw [List.take_one,List.head?_eq_getElem?,e0] at m1
+  have m1 : admit S [dec S.width d,dec S.width s] = some b := m1
+  unfold admit at m1
+  split at m1
+  case h_2 => cases m1
   rename_i c salt M eq
   simp only [List.cons.injEq,and_true] at eq
-  obtain ⟨dc,sm⟩ := eq
-  split at adm
-  case isFalse => cases adm
+  split at m1
+  case isFalse => cases m1
   rename_i setup
   -- the verdict
   simp only [allTimely,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,List.mem_range] at chk
@@ -90,66 +66,34 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
       (∃ i, input i (.clock "attester") = some q.clock) ∧
       ∃ seen r, σ (seen ++ [d :: ms.take (3+3*j)]) = some r ∧ dec S.width r = [q.reply] := by
     intro j lt
-    obtain ⟨ta,tr,tt⟩ := triple_at (α := ∀ n, Action Ask n) (addressTurn S "attester") (proverTurn S "prover") (testTurn S "attester") S.probes j lt
-    have ia : (turns S "prover" "attester" "verifier")[2+3*j]? = some (addressTurn S "attester") := by
-      rw [show 2+3*j = (3*j)+1+1 by omega]; simpa [turns] using ta
-    have ir : (turns S "prover" "attester" "verifier")[3+3*j]? = some (proverTurn S "prover") := by
-      rw [show 3+3*j = (3*j+1)+1+1 by omega]; simpa [turns] using tr
-    have it : (turns S "prover" "attester" "verifier")[4+3*j]? = some (testTurn S "attester") := by
-      rw [show 4+3*j = (3*j+2)+1+1 by omega]; simpa [turns] using tt
-    obtain ⟨ga,-,ma⟩ := each _ _ ia
-    obtain ⟨gr,-,mr⟩ := each _ _ ir
-    obtain ⟨gt,-,mt⟩ := each _ _ it
-    have na : ("attester" == "prover") = false := by decide
-    simp only [addressTurn,na,Action.respond,PrivateInput.respond,Bool.false_eq_true,↓reduceIte] at ma
-    simp only [proverTurn,BEq.rfl,ite_true] at mr
-    simp only [testTurn,na,Action.respond,PrivateInput.respond,Bool.false_eq_true,↓reduceIte] at mt
-    have ea : ms[2+3*j]? = some ms[2+3*j] := List.getElem?_eq_getElem (by omega)
-    have er : ms[3+3*j]? = some ms[3+3*j] := List.getElem?_eq_getElem (by omega)
-    have et : ms[4+3*j]? = some ms[4+3*j] := List.getElem?_eq_getElem (by omega)
+    have turn_at : ∀ i a, i < 3 → [addressTurn S "attester",proverTurn S "prover",testTurn S "attester"][i]? = some a →
+        (turns S "prover" "attester" "verifier")[2+3*j+i]? = some a := fun i a small at_ => by
+      rw [show 2+3*j+i = (3*j+i)+1+1 by omega,← at_,← triple_at _ rfl i small S.probes j lt]; rfl
+    obtain ⟨_,bits,-,ea,ma⟩ := message_at all _ _ (turn_at 0 _ (by decide) rfl)
+    obtain ⟨_,r,-,er,mr⟩ := message_at all _ _ (turn_at 1 _ (by decide) rfl)
+    obtain ⟨_,t,-,et,mt⟩ := message_at all _ _ (turn_at 2 _ (by decide) rfl)
+    rw [Nat.add_zero] at ea
+    obtain ⟨a',ad,fresh⟩ := Option.bind_eq_some_iff.mp ma
+    obtain ⟨y,cl,test⟩ := Option.bind_eq_some_iff.mp mt
+    have fresh : (if List.length a' = S.width then some a' else none) = some bits := fresh
+    split at fresh <;> cases fresh
+    cases test
     have bit := chk.2 j lt
-    rw [show 5+3*j = (4+3*j)+1 by omega,List.map_cons,List.getElem?_cons_succ,List.getElem?_map,et] at bit
-    simp only [Option.map_some,Option.some.injEq] at bit
-    have mt2 : ms[4+3*j]? = (input (nextTurn gt "attester") (Ask.clock "attester") : Option (Nat × Nat)).bind
-        fun y => some [timely S y ((d :: ms.take (4+3*j)).map (dec S.width))] := mt
-    have ma2 : ms[2+3*j]? = (input (nextTurn ga "attester") (Ask.address "attester") : Option Message).bind
-        fun x => if x.length = S.width then some x else none := ma
-    rw [et] at mt2
-    rw [ea] at ma2
-    cases cl : (input (nextTurn gt "attester") (Ask.clock "attester") : Option (Nat × Nat)) with
-    | none => rw [cl] at mt2; cases mt2
-    | some y =>
-      rw [cl,Option.bind_some,Option.some.injEq] at mt2
-      rw [mt2] at bit
-      have tm := dec_bit _ _ bit
-      unfold timely at tm
-      have x1 : ((d :: ms.take (4+3*j)).map (dec S.width))[1]? = some (salt :: M) := by
-        rw [List.map_cons,List.getElem?_cons_succ,List.getElem?_map,List.getElem?_take_of_lt (by omega),m0',
-          Option.map_some,sm]
-      have xl : ((d :: ms.take (4+3*j)).map (dec S.width)).length = (3+3*j) + 2 := by
-        simp [List.length_take]; omega
-      have x2 : ((d :: ms.take (4+3*j)).map (dec S.width))[3+3*j]? = some (dec S.width ms[2+3*j]) := by
-        rw [show 3+3*j = (2+3*j)+1 by omega,List.map_cons,List.getElem?_cons_succ,List.getElem?_map,
-          List.getElem?_take_of_lt (by omega),ea,Option.map_some]
-      have x3 : ((d :: ms.take (4+3*j)).map (dec S.width))[3+3*j+1]? = some (dec S.width ms[3+3*j]) := by
-        rw [List.map_cons,List.getElem?_cons_succ,List.getElem?_map,List.getElem?_take_of_lt (by omega),er,
-          Option.map_some]
-      rw [xl,show 3+3*j+2-2 = 3+3*j by omega,show 3+3*j+2-1 = 3+3*j+1 by omega,x1,x2,x3] at tm
-      split at tm
-      case h_2 => cases tm
-      rename_i M' a r e1 e2 e3
-      simp only [Option.some.injEq,List.cons.injEq] at e1 e2 e3
-      obtain ⟨-,rfl⟩ := e1
-      cases ad : (input (nextTurn ga "attester") (Ask.address "attester") : Option Message) with
-      | none => rw [ad] at ma2; cases ma2
-      | some bits =>
-        rw [ad,Option.bind_some] at ma2
-        split at ma2
-        case isFalse => cases ma2
-        rw [Option.some.injEq] at ma2
-        exact ⟨⟨a,r,y⟩,tm,⟨_,bits,ad,ma2 ▸ ea,ma2 ▸ e2⟩,⟨_,cl⟩,_,_,(er ▸ mr).symm,e3⟩
+    rw [show 5+3*j = (2+3*j+2)+1 by omega,List.map_cons,List.getElem?_cons_succ,List.getElem?_map,et] at bit
+    have tm := dec_bit _ _ (Option.some.inj bit)
+    have size : ((d :: ms.take (2+3*j+2)).map (dec S.width)).length = 2+3*j+3 := by
+      have := (List.getElem?_eq_some_iff.mp et).1
+      simp; omega
+    unfold timely at tm
+    rw [size,show 2+3*j+3-2 = (2+3*j)+1 by omega,show 2+3*j+3-1 = (2+3*j+1)+1 by omega,seen _ 0 (by omega),
+      seen _ _ (by omega),seen _ _ (by omega),e0,ea,er,Option.map_some,eq.2] at tm
+    split at tm
+    case h_2 => cases tm
+    rename_i M' a r' e1 e2 e3
+    cases e1
+    exact ⟨⟨a,r',y⟩,tm,⟨_,bits,ad,ea,Option.some.inj e2⟩,⟨_,cl⟩,_,r,show 3+3*j = 2+3*j+1 by omega ▸ mr,Option.some.inj e3⟩
   obtain ⟨ps,plen,pall⟩ := exists_list _ S.probes probe
-  refine ⟨c,salt,M,ps,ms,ms[0],dc,(m0' ▸ m0).symm,sm,?_,fun j lt => (pall j lt).2⟩
+  refine ⟨c,salt,M,ps,ms,s,eq.1,m0,eq.2,?_,fun j lt => (pall j lt).2⟩
   simp only [accepts,Bool.and_eq_true,beq_iff_eq,List.all_eq_true]
   refine ⟨⟨setup,plen⟩,fun q mem => ?_⟩
   obtain ⟨j,lt,rfl⟩ := List.getElem_of_mem mem
@@ -167,11 +111,6 @@ theorem findProbeBreak_isSome {α : Type} [DecidableEq α] {S : Scheme α} {M : 
     (at_ : M[q.address]? = some x) (ne : x ≠ q.reply) (eq : S.digest x = S.digest q.reply) :
     (findProbeBreak S M q).isSome = true :=
   HashCollision.find_isSome (by simp [at_]) List.mem_cons_self ne eq
-
-/-- The break the finder returns is of the memory's word at the address and the reply. -/
-theorem findProbeBreak_mem {α : Type} [DecidableEq α] {S : Scheme α} {M : List α} {q : Probe α} {b : HashCollision S.digest}
-    (h : findProbeBreak S M q = some b) : M[q.address]? = some b.left ∧ b.right = q.reply := by
-  simpa using HashCollision.find_mem h
 
 /-- **What the check establishes.** ONE execution; no assumption. The memory decodes to a payload the
     declaration opens to; each reply came within the limit and is the memory's word at its address, or
@@ -209,16 +148,6 @@ theorem one_memory {α : Type} {S : Scheme α} (E : Encoder S) (salt : α) (M W 
   cases m : M[i]? <;> cases w : W[i]? <;> simp [m,w] at at_ ⊢
   exact (E.encode_decode salt i _ _ at_).symm
 
-/-- A chain's turns only add to the log. -/
-theorem turns_append (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (d : Message)
-    (as : List (∀ n, Action I n)) : ∀ h : Log, ∃ t, as.foldl (turn σ p input d) h = h ++ t := by
-  induction as with
-  | nil => intro h; exact ⟨[],(List.append_nil h).symm⟩
-  | cons a as ih =>
-    intro h
-    obtain ⟨t,eq⟩ := ih (turn σ p input d h a)
-    exact ⟨_ :: t,by rw [List.foldl_cons,eq,turn_eq,List.append_assoc]; rfl⟩
-
 /-- **The salt and the memory are fixed before every address and clock reading.** Over the executions
     of one prover as the attester's inputs vary; no assumption. -/
 theorem setup_fixed {Ω : Type} (inputs : Ω → Nat → Provider Ask Id) (S : Scheme Nat) (σ : Strategy) (d : Message) :
@@ -228,14 +157,14 @@ theorem setup_fixed {Ω : Type} (inputs : Ω → Nat → Provider Ask Id) (S : S
       (delivered "prover" ((σ.play "prover" input (graph S "prover" "attester" "verifier") fun _ => some d).run []).2).take 1 =
         [[d]] := by
     intro input
-    obtain ⟨t,eq⟩ := turns_append σ "prover" input d (admitTurn S "verifier" :: (List.replicate S.probes
+    obtain ⟨t,eq,_⟩ := turns_append σ "prover" input d (admitTurn S "verifier" :: (List.replicate S.probes
       [addressTurn S "attester",proverTurn S "prover",testTurn S "attester"]).flatten ++
         [fun _ => .test "verifier" fun xs => allTimely S (xs.map (dec S.width))])
       (turn σ "prover" input d [] (proverTurn S "prover"))
     have one : delivered "prover" (turn σ "prover" input d [] (proverTurn S "prover")) = [[d]] := by
       simp [turn_eq,delivered,said,proverTurn]
     rw [graph,show ((σ.play "prover" input _ _).run []).2 = _ from
-        (play_chain σ "prover" input d (turns S "prover" "attester" "verifier" ++ _)).1.trans eq,
+        (congrArg Prod.snd (play_chain σ "prover" input d (turns S "prover" "attester" "verifier" ++ _))).trans eq,
       Strategy.delivered_append,one]
     rfl
   exact fun u w _ => Strategy.fixed σ "prover" inputs _ (fun _ _ => some d) 0 ((first _).trans (first _).symm)

@@ -5,7 +5,7 @@ import Proofs.Flock.Argument.Masked.PlayComplete
 # Masked Flock on Core's execution
 
 Soundness and knowledge soundness of masked Flock with the run Core's `play` of the masked session's graph, each a
-probability over the live coins; completeness is `Masked/PlayComplete.lean`'s. The entry is `Masked/PlayZk.lean`.
+probability over the live coins; completeness is `Masked/PlayComplete.lean`'s. The map is `Flock/Argument.lean`.
 -/
 
 namespace FlockArgument.Masked

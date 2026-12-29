@@ -23,21 +23,6 @@ variable {B Hs : Type} {κ N K : ℕ}
 
 /-! ## The receipts' units -/
 
-/-- **A receipt's place** determines it and lies in its pass. -/
-theorem place_spec {ls : Array Nat} {u : Nat} (hu : u < ls.toList.sum) :
-    (place ls u).1 < ls.size ∧ (place ls u).2 < ls[(place ls u).1]! ∧
-      u = (ls.toList.take (place ls u).1).sum + (place ls u).2 := by
-  obtain ⟨h1, h2, h3, h4⟩ := locate (ends_prefix ls) u hu
-  unfold place
-  dsimp only
-  rw [h4]
-  have e : ls.toList[bisectRight (ls.foldl (fun (acc : Array Nat × Nat) n => (acc.1.push (acc.2 + n), acc.2 + n))
-      (#[], 0)).1 u]! = ls[bisectRight (ls.foldl (fun (acc : Array Nat × Nat) n => (acc.1.push (acc.2 + n), acc.2 + n))
-      (#[], 0)).1 u]! := by
-    rw [getElem!_pos ls.toList _ h1, getElem!_pos ls _ (by simpa using h1), Array.getElem_toList]
-  rw [e] at h3
-  exact ⟨by simpa using h1, by omega, by omega⟩
-
 /-- The unit of receipt `u` of window `w`. -/
 def unitAt (w : WindowRecord) (ls : Array Nat) (u : Nat) : Nat :=
   w.passes[(place ls u).1]!.plan.block (place ls u).2
@@ -105,6 +90,11 @@ noncomputable def trace (K : ℕ) (M : Memory (Joint B Hs κ N) N) : Trace (Join
   link _ _ := 0
 end
 
+section
+variable [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Protocol.Params}
+  {c : Data N 257 0 Sector → P2Protocol.Commitment} {tail : Data N 257 0 Sector → ℕ → ByteArray}
+  {A : Joint B Hs κ N → P2Protocol.Evidence} {M : Memory (Joint B Hs κ N) N}
+
 theorem sum_passes (F : ℕ → ℕ) (K : ℕ) :
     ∀ n, ∑ j ∈ Finset.range (n * K), F j = ∑ t ∈ Finset.range n, ∑ i ∈ Finset.range K, F (t * K + i)
   | 0 => by simp
@@ -152,21 +142,16 @@ theorem record_plans {p : P2Protocol.Params} {c : P2Protocol.Commitment} {e : P2
   rw [hx] at hr
   have hp : i < s.windows[t].plans.size := by simpa [lengths, getElem!_pos s.windows t ht] using hi
   have hq : (s.record t).passes[i]!.plan = s.windows[t].plans[i] := by
-    have hrs : i < s.windows[t].roots.size := by omega
-    unfold Session.State.record
-    simp only [getElem!_pos s.windows t ht]
-    rw [getElem!_pos _ i (by simpa using hrs)]
-    simp [getElem!_pos s.windows[t].plans i hp]
+    rw [record_pass (by rw [getElem!_pos s.windows t ht]; omega)]
+    simp only [getElem!_pos s.windows t ht, getElem!_pos s.windows[t].plans i hp]
   rw [hq]
   refine ⟨hr i hp, ?_⟩
   rw [getElem!_pos _ i hi]
   simp [lengths, getElem!_pos s.windows t ht]
 
 /-- **The correct receipts are at most the units correct**, summed over the passes: a pass reads each unit once. -/
-theorem good_le_units [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Protocol.Params}
-    {c : Data N 257 0 Sector → P2Protocol.Commitment} {tail : Data N 257 0 Sector → ℕ → ByteArray}
-    {A : Joint B Hs κ N → P2Protocol.Evidence} {M : Memory (Joint B Hs κ N) N} {ω : Joint B Hs κ N}
-    {s : Session.State} (hs : P2Protocol.replay (p ω.2.1) (c ω.2.1) (A ω) = .ok s) (h6 : s.windows.size = 6)
+theorem good_le_units {ω : Joint B Hs κ N} {s : Session.State}
+    (hs : P2Protocol.replay (p ω.2.1) (c ω.2.1) (A ω) = .ok s) (h6 : s.windows.size = 6)
     (hN : (c ω.2.1).held.reg.units = N) (hK : ∀ t < 6, (lengths s t).size ≤ K)
     (ha : ∀ t : Fin 6, windowAt (p ω.2.1) (c ω.2.1) (storeOf (tail ω.2.1) ω.2.1) (atStore A ω.2.1) t (coinsOf ω) =
       some (s.record t, lengths s t)) :
@@ -215,9 +200,7 @@ def splitStore : Joint B Hs κ N ≃ Data N 257 0 Sector × SampleCoins 6 κ (B 
   right_inv _ := rfl
 
 /-- `credited_bound` on the joint space: at each store, and so on average over them. -/
-theorem credited_joint [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Protocol.Params}
-    {c : Data N 257 0 Sector → P2Protocol.Commitment} {tail : Data N 257 0 Sector → ℕ → ByteArray}
-    {Ch : Joint B Hs κ N → Closes} {A : Joint B Hs κ N → P2Protocol.Evidence} {bind : ℝ}
+theorem credited_joint {Ch : Joint B Hs κ N → Closes} {bind : ℝ}
     (stored : ∀ D, Stored (c D).held.reg (storeOf (tail D) D))
     (live : ∀ D, LiveRun (p D) (c D) (storeOf (tail D) D) (atStore A D))
     (decoded : ∀ ω, Decoded (A ω).log) (faithful : ∀ D, Faithful (atStore Ch D) coinsAt)
@@ -245,9 +228,7 @@ theorem union_sketch {Ω : Type} [Fintype Ω] {T : Trace Ω} {E E₁ : Ω → Pr
     (h ω hE).2 (Classical.byContradiction fun hc => hn ⟨(h ω hE).1, hc⟩)
 
 /-- Where every correct receipt's unit was present, the correct receipts are at most the units the passes read. -/
-theorem good_le_reads [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Protocol.Params}
-    {c : Data N 257 0 Sector → P2Protocol.Commitment} {tail : Data N 257 0 Sector → ℕ → ByteArray}
-    {A : Joint B Hs κ N → P2Protocol.Evidence} {M : Memory (Joint B Hs κ N) N}
+theorem good_le_reads
     (units : ∀ D, (c D).held.reg.units = N) (live : ∀ D, LiveRun (p D) (c D) (storeOf (tail D) D) (atStore A D))
     (passes : ∀ ω, (trace p c tail A K M).accepts ω → ∀ s, P2Protocol.replay (p ω.2.1) (c ω.2.1) (A ω) = .ok s →
       ∀ t < 6, (lengths s t).size ≤ K) {ω : Joint B Hs κ N} (ha : (trace p c tail A K M).accepts ω)
@@ -264,7 +245,10 @@ theorem good_le_reads [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
   obtain ⟨τ, h1, h2, h3⟩ := hall j (Finset.mem_range.1 hj) g (Finset.mem_inter.1 hg).2
   exact Finset.mem_inter.2 ⟨hg, Finset.mem_biUnion.2 ⟨τ, Finset.mem_Ico.2 ⟨h1, h2⟩, h3⟩⟩
 
-/-- **The credited bytes' units were present, for the run**, but for `error`. At 16 sign rows, so a registration of 64 meets `receipted` only vacuously. -/
+end
+
+/-- **The credited bytes' units were present, for the run**, but for `error`. The sketch model `V` has 16 sign rows; no premise ties its keys, device or row count to the
+registration's, so at 64 rows the premises can be met only by a model that is not of the registered sketch. -/
 theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Protocol.Params}
     {c : Data N 257 0 Sector → P2Protocol.Commitment} {tail : Data N 257 0 Sector → ℕ → ByteArray}
     {A : Joint B Hs κ N → P2Protocol.Evidence} {M : Memory (Joint B Hs κ N) N} {bind ε : ℝ} {S L q Q : ℕ}
@@ -291,18 +275,6 @@ theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
   exact Nat.mul_le_mul_left _ (good_le_reads units live passes ⟨⟨out, prof, hv⟩, hnb⟩ hall)
 
 /-! ## What stands between `present_bound` and a bound on bandwidth -/
-
-/-- **The binding bound at the draw the check makes**: `ReceiptsBindingOfCR` at the raw draw, proved in `Binding.lean`
-(`rawBindingBound`). It leaves `split_t` free, and its finder is no one run's: `held` compares rows over continuations. -/
-def RawBindingBound : Prop :=
-  ∀ {n m : ℕ} {s : Fin n → ℕ} {κ : ℕ} {X : Type} [Fintype X] [Nonempty X] (D : Run n m s κ X) (R : Receipts n κ X)
-    (L : Fin n → Finset ℕ) (q : Fin n → ℕ),
-    (∀ t ω, ResourceAccounting.SecurityProofs.Remote.RawSample.openings D t ω ⊆ L t) →
-    (∀ t, Claims.StrictBirthday (fun u => (R.hash u).bytes)
-      (R.finder (ResourceAccounting.SecurityProofs.Remote.RawSample.openings D) t (q t))) →
-    (R.binding (ResourceAccounting.SecurityProofs.Remote.RawSample.openings D)).toReal ≤
-      ∑ t, √((L t).card * s t * ((q t : ℝ) ^ 2 / 2 ^ (513 : ℝ) +
-        (R.split (ResourceAccounting.SecurityProofs.Remote.RawSample.openings D) t).toReal))
 
 /-- **The charges, open**: the units a pass read are at most those it moved from memory onto a chip, those on a chip when it
 opened, and those rebuilt, read from disk or brought over a link during it. `Present` doesn't give it. -/

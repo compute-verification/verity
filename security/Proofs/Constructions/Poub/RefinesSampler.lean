@@ -17,11 +17,6 @@ namespace Verity.Constructions.Poub.Library
 open _root_.Poub _root_.Poub.P2 _root_.Poub.Session
 open _root_.Constructions
 
-/-- A close releases 513 coins of 64 bytes. -/
-theorem COIN_eq : COIN = 32832 := by
-  rw [COIN_def]
-  decide +kernel
-
 /-- Every closing word: the strings of `COIN` bytes, as numbers. -/
 def closingWords : List ℕ := List.range (2 ^ (8 * COIN))
 
@@ -130,7 +125,7 @@ theorem samplerFair (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoU
 
 /-- **The library's headline at the deployed scheme and session.** COUNT over the coins of the library's graph, for any one
 prover of it: the runs accepted with more than 2.71% of the receipts wrong are at most `2^-40` of all. No hypothesis.
-For any deployed prover: `deployed_point` (`RefinesCount.lean`). -/
+For any deployed prover: `deployed_point` (`RefinesPooled.lean`). -/
 theorem deployed_headline (c : P2Protocol.Commitment) (width : ℕ) (σ : Rounds.Execution.Strategy) (Cs : List (List ℕ))
     (long : Cs.length = 2 * (session c).windows + 1)
     (closing : ∀ t < (session c).windows, Cs.getD (2 * t + 2) [] = closingWords) :

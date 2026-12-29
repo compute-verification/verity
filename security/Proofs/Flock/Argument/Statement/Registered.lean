@@ -17,46 +17,34 @@ set_option autoImplicit false
 namespace FlockArgument
 
 open Flock FlockLevel3 FlockSoundness FlockSoundness.Discharge FlockSoundness.Discharge.Aliased
-open Verity.Flock.Argument (Table table)
+open Verity.Flock.Argument (Table table Chain rowBits entry pairs)
 
-/-- The tables of two settings with the same tags, circuit file and tables have the same wiring and rows. -/
-theorem Premises.same_circuit {s s' : Verity.Flock.Argument.Setting} {t t' : Stmt} {tb tb' : Table}
-    {l : Verity.Security.Ports tb.circuit.Gate 1024} {l' : Verity.Security.Ports tb'.circuit.Gate 1024}
-    {sch sch' : _root_.Flock.Schedule} {m k0 m' k0' : ℕ} {l₀ l₁ l₀' l₁' : Accounting.Level}
-    {rest rest' : List Accounting.Level} {ext ext' : ℕ} (P : Premises s t tb l sch m k0 l₀ l₁ rest ext)
-    (P' : Premises s' t' tb' l' sch' m' k0' l₀' l₁' rest' ext')
-    (tags : s.profile.files.tags = s'.profile.files.tags)
-    (circuit : s.profile.files.circuitFile = s'.profile.files.circuitFile)
-    (tables : s.profile.files.tables = s'.profile.files.tables) :
-    tb.wiring = tb'.wiring ∧ tb.rows = tb'.rows := by
-  have h := HiddenExec.setupHidden_parseC P.tags.flat
-    (setupHidden_of_plain P.tags.hidden P.tags.hm96 P.count P.setup).1
-  have h' := HiddenExec.setupHidden_parseC P'.tags.flat
-    (setupHidden_of_plain P'.tags.hidden P'.tags.hm96 P'.count P'.setup).1
-  rw [tags, circuit, tables] at h
-  exact table_shape (Except.ok.inj (h'.symm.trans h)) P.table P'.table
+/-- The second row of a table: the input of an instance that is not its first port. -/
+def middle (t : Table) : List ℕ := (t.rows.map (·.gates)).getD 1 []
 
-/-- A table with the wiring and rows of a table whose layout the verifier accepts has its chain's wiring, and its rows
-are the chain's three. -/
-theorem rows_of_registered {t tb : Table} {L : Verity.Security.Sampled.PortLayout (t.chain.circuit (2 * (t.population / 2)))}
-    (registered : t.layout = .ok L) (wiring : tb.wiring = t.wiring) (rows : tb.rows = t.rows) :
-    tb.wiring = t.chain.wiring ∧
-      tb.rows.map (·.gates) =
-        [(List.range t.chain.first).map (· + 1), (t.rows.map (·.gates)).getD 1 [], t.chain.out.toList] := by
-  obtain ⟨-, -, -, r, hr, -⟩ := Verity.Flock.Argument.Table.layout_eq registered
-  refine ⟨wiring, ?_⟩
-  rw [rows, hr]
-  rfl
+/-- **`tb`, with the ports `l`, is Flock's table for child `k` of block `i`** of the chain `c` of `blocks` pairs, whose
+middle row is `r₁`, under the commitments `one` and `two`: it claims instance `2i + k` alone, with the chain's wiring and
+three rows, and its digests are the child's. The executable's `sameStatement` checks each field. -/
+structure Selected (c : Chain) (r₁ : List ℕ) {blocks : ℕ} (i : Fin blocks) (k : Fin 2)
+    (one : Fin blocks → ℕ → Verity.Bits 1024) (two : ℕ → Verity.Bits 1024) (tb : Table)
+    (l : Verity.Security.Ports tb.circuit.Gate 1024) : Prop where
+  wiring : tb.wiring = c.wiring
+  population : tb.population = 2 * blocks
+  ids : tb.ids = [2 * i.val + k.val]
+  ports : tb.ports = .ok l
+  rows : tb.rows.map (·.gates) = [(List.range c.first).map (· + 1), r₁, c.out.toList]
+  commitments : [rowBits 1024 (tb.commitments.getD 0 .empty), rowBits 1024 (tb.commitments.getD 1 .empty),
+    rowBits 1024 (tb.commitments.getD 2 .empty)] = (c.table r₁ i k one two).map (·.2)
 
 /-- The digests the chain's table gives a child are, as bits, the commitments the registration selects for it from the
 two commitment messages. -/
-theorem table_selected (c : Verity.Flock.Argument.Chain) (r₁ : List ℕ) {blocks : ℕ} (stageOne stageTwo : ByteArray)
+theorem table_selected (c : Chain) (r₁ : List ℕ) {blocks : ℕ} (stageOne stageTwo : ByteArray)
     (i : Fin blocks) (k : Fin 2) :
-    (c.table r₁ i k (fun j q => Verity.Flock.Argument.rowBits 1024 (Verity.Flock.Argument.entry stageOne (4 * j.val + q)))
-        (fun q => Verity.Flock.Argument.rowBits 1024 (Verity.Flock.Argument.entry stageTwo q))).map (·.2) =
-      ((Verity.Flock.Argument.pairs blocks).select (Verity.Flock.Argument.entry stageOne) (Verity.Flock.Argument.entry stageTwo) i k).map (Verity.Flock.Argument.rowBits 1024) := by
+    (c.table r₁ i k (fun j q => rowBits 1024 (entry stageOne (4 * j.val + q)))
+        (fun q => rowBits 1024 (entry stageTwo q))).map (·.2) =
+      ((pairs blocks).select (entry stageOne) (entry stageTwo) i k).map (rowBits 1024) := by
   fin_cases k <;>
-    simp [Verity.Flock.Argument.Chain.table, Verity.Security.Sampled.PortShape.select, Verity.Security.Sampled.PortShape.read, Verity.Flock.Argument.pairs]
+    simp [Chain.table, Verity.Security.Sampled.PortShape.select, Verity.Security.Sampled.PortShape.read, pairs]
 
 /-- `Rows.change` keeps the body it is given. -/
 theorem change_body {x y : Verity.Flock.Argument.Rows} {names : Array String} {body : ByteArray}
@@ -159,39 +147,40 @@ theorem file_slices {r : Verity.Flock.Argument.Registered} {h : ℕ} {rows : Lis
   rw [← hcat, concat_extract 128 rows j (by omega) sz']
   simp [List.getD_eq_getElem?_getD, show j < rows.length by omega]
 
-/-- The table of a run's statement at a one-unit subset sample claims that unit alone, of the sample's population, and
-its commitments are that unit's 128-byte slices of the public file's body. -/
-theorem Premises.child {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Table}
-    {l : Verity.Security.Ports tb.circuit.Gate 1024} {sch : _root_.Flock.Schedule} {m k0 : ℕ}
-    {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext n h : ℕ}
-    (P : Premises s t tb l sch m k0 l₀ l₁ rest ext) (sample : s.sample = Verity.Flock.Plain.subset n #[h]) :
-    tb.population = n ∧ tb.ids = [h] ∧
-      ∃ nl, findByte s.profile.files.publicFile 10 = some nl ∧ h < n ∧
-        (s.profile.files.publicFile.extract (nl + 1) s.profile.files.publicFile.size).size =
-          128 * (n * t.c.ports.size) ∧
-        tb.commitments = (((Array.range (n * t.c.ports.size)).map fun i =>
-          (s.profile.files.publicFile.extract (nl + 1) s.profile.files.publicFile.size).extract (128 * i)
-            (128 * i + 128)).extract (h * t.c.ports.size) (h * t.c.ports.size + t.c.ports.size)).toList := by
-  have hs := P.setup
-  rw [sample] at hs
-  have hst := (setupHidden_of_plain P.tags.hidden P.tags.hm96 P.count hs).1
-  obtain ⟨hp, hi, -⟩ := table_subset hst P.table
-  exact ⟨hp, hi, table_rows hst P.table⟩
-
-/-- The table the verifier sets up for child `k` of block `i` claims instance `2i + k` alone; when it has three rows,
-its digests are the commitments the registration selects for the child. -/
-theorem Premises.selected {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
-    {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Table}
-    {l : Verity.Security.Ports tb.circuit.Gate 1024} {sch : _root_.Flock.Schedule} {m k0 : ℕ}
-    {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
-    (h : r.setting stageOne stageTwo i k = .ok s) (P : Premises s t tb l sch m k0 l₀ l₁ rest ext) :
-    tb.population = 2 * r.blocks ∧ tb.ids = [2 * i.val + k.val] ∧
-      (tb.rows.length = 3 → ∀ j < 3,
-        tb.commitments.getD j .empty = (r.commitments stageOne stageTwo i k).getD j .empty) := by
+/-- **The table the verifier sets up for child `k` of block `i`** is the registered chain's for it, at the two
+commitment messages. -/
+theorem Premises.selects {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
+    {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s s' : Verity.Flock.Argument.Setting} {t t' : Stmt}
+    {tb tb' : Table} {l : Verity.Security.Ports tb.circuit.Gate 1024}
+    {l' : Verity.Security.Ports tb'.circuit.Gate 1024} {sch sch' : _root_.Flock.Schedule} {m k0 m' k0' : ℕ}
+    {l₀ l₁ l₀' l₁' : Accounting.Level} {rest rest' : List Accounting.Level} {ext ext' : ℕ}
+    (h : r.setting stageOne stageTwo i k = .ok s) (P : Premises s t tb l sch m k0 l₀ l₁ rest ext)
+    (P' : Premises s' t' tb' l' sch' m' k0' l₀' l₁' rest' ext') (tags : s.profile.files.tags = s'.profile.files.tags)
+    (circuit : s.profile.files.circuitFile = s'.profile.files.circuitFile)
+    (tables : s.profile.files.tables = s'.profile.files.tables)
+    {L : Verity.Security.Sampled.PortLayout (tb'.chain.circuit (2 * (tb'.population / 2)))}
+    (registered : tb'.layout = .ok L) :
+    Selected tb'.chain (middle tb') (blocks := r.blocks) i k (fun j q => rowBits 1024 (entry stageOne (4 * j.val + q)))
+      (fun q => rowBits 1024 (entry stageTwo q)) tb l := by
+  have parse := HiddenExec.setupHidden_parseC P.tags.flat
+    (setupHidden_of_plain P.tags.hidden P.tags.hm96 P.count P.setup).1
+  have parse' := HiddenExec.setupHidden_parseC P'.tags.flat
+    (setupHidden_of_plain P'.tags.hidden P'.tags.hm96 P'.count P'.setup).1
+  rw [tags, circuit, tables] at parse
+  obtain ⟨wiring, same⟩ := table_shape (Except.ok.inj (parse'.symm.trans parse)) P.table P'.table
+  obtain ⟨-, -, -, r₁, three, -⟩ := Table.layout_eq registered
+  have rows : tb.rows.map (·.gates) =
+      [(List.range tb'.chain.first).map (· + 1), middle tb', tb'.chain.out.toList] := by
+    unfold middle
+    rw [same, three]
+    rfl
   obtain ⟨pub, written, hpub, -, sample⟩ := Verity.Flock.Argument.Registered.setting_eq r h
-  obtain ⟨hp, hi, nl, -, hlt, hsize, hc⟩ := P.child sample
-  refine ⟨hp, hi, fun rows j hj => ?_⟩
-  have ports : t.c.ports.size = 3 := (table_ports P.table).symm.trans rows
+  have accepted := tableAccepted_of_plain P.tags.hidden P.tags.hm96 P.count P.tags.untyped P.tags.flat P.setup P.table
+  have setup := accepted.setup
+  rw [sample] at setup
+  obtain ⟨hp, hi, nl, hlt, hsize, hc⟩ := table_subset setup P.table
+  have count : tb.rows.length = 3 := by simpa using congrArg List.length rows
+  have ports : t.c.ports.size = 3 := accepted.parsed.rows.1.symm.trans count
   rw [hpub, ports] at hsize hc
   have three : r.rows.size = 3 := by
     have hf := written
@@ -203,44 +192,15 @@ theorem Premises.selected {r : Verity.Flock.Argument.Registered} {stageOne stage
     simp only [Bool.and_eq_true, beq_iff_eq] at checked
     rw [← checked.1.1]
     fin_cases k <;> rfl
-  rw [hc, slices_getD _ hlt hj]
-  exact file_slices written hlt three (by rw [hsize]; omega) j hj
-
-/-- The table the verifier sets up for child `k` of block `i` has the registered chain's wiring and three rows, claims
-instance `2i + k` alone, and its digests are the chain's table's at the two commitment messages. -/
-theorem Premises.selects {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
-    {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s s' : Verity.Flock.Argument.Setting} {t t' : Stmt}
-    {tb tb' : Table} {l : Verity.Security.Ports tb.circuit.Gate 1024}
-    {l' : Verity.Security.Ports tb'.circuit.Gate 1024} {sch sch' : _root_.Flock.Schedule} {m k0 m' k0' : ℕ}
-    {l₀ l₁ l₀' l₁' : Accounting.Level} {rest rest' : List Accounting.Level} {ext ext' : ℕ}
-    (h : r.setting stageOne stageTwo i k = .ok s) (P : Premises s t tb l sch m k0 l₀ l₁ rest ext)
-    (P' : Premises s' t' tb' l' sch' m' k0' l₀' l₁' rest' ext')
-    (tags : s.profile.files.tags = s'.profile.files.tags)
-    (circuit : s.profile.files.circuitFile = s'.profile.files.circuitFile)
-    (tables : s.profile.files.tables = s'.profile.files.tables)
-    {L : Verity.Security.Sampled.PortLayout (tb'.chain.circuit (2 * (tb'.population / 2)))}
-    (registered : tb'.layout = .ok L) :
-    tb.wiring = tb'.chain.wiring ∧ tb.population = 2 * r.blocks ∧ tb.ids = [2 * i.val + k.val] ∧
-      tb.ports = .ok l ∧
-      tb.rows.map (·.gates) =
-        [(List.range tb'.chain.first).map (· + 1), (tb'.rows.map (·.gates)).getD 1 [], tb'.chain.out.toList] ∧
-      [Verity.Flock.Argument.rowBits 1024 (tb.commitments.getD 0 .empty),
-          Verity.Flock.Argument.rowBits 1024 (tb.commitments.getD 1 .empty),
-          Verity.Flock.Argument.rowBits 1024 (tb.commitments.getD 2 .empty)] =
-        (tb'.chain.table ((tb'.rows.map (·.gates)).getD 1 []) (blocks := r.blocks) i k
-          (fun j q => Verity.Flock.Argument.rowBits 1024 (Verity.Flock.Argument.entry stageOne (4 * j.val + q)))
-          (fun q => Verity.Flock.Argument.rowBits 1024 (Verity.Flock.Argument.entry stageTwo q))).map (·.2) := by
-  obtain ⟨hw, hr⟩ := P.same_circuit P' tags circuit tables
-  obtain ⟨hw', hrows⟩ := rows_of_registered registered hw hr
-  obtain ⟨hp, hi, hc⟩ := P.selected h
-  refine ⟨hw', hp, hi, P.ports, hrows, ?_⟩
-  have three : tb.rows.length = 3 := by simpa using congrArg List.length hrows
-  refine Eq.trans ?_ (table_selected tb'.chain _ (blocks := r.blocks) stageOne stageTwo i k).symm
-  rw [hc three 0 (by omega), hc three 1 (by omega), hc three 2 (by omega)]
+  have digest : ∀ j < 3, tb.commitments.getD j .empty = (r.commitments stageOne stageTwo i k).getD j .empty :=
+    fun j hj => by
+      rw [hc, slices_getD _ hlt hj]
+      exact file_slices written hlt three (by rw [hsize]; omega) j hj
+  refine ⟨wiring, hp, hi, P.ports, rows, Eq.trans ?_ (table_selected tb'.chain _ stageOne stageTwo i k).symm⟩
+  rw [digest 0 (by omega), digest 1 (by omega), digest 2 (by omega)]
   have hk : k.val = 0 ∨ k.val = 1 := by have := k.isLt; change k.val < 2 at this; omega
   rcases hk with hk | hk <;>
     simp [Verity.Flock.Argument.Registered.commitments, Verity.Flock.Argument.Registered.shape,
-      Verity.Security.Sampled.PortShape.select, Verity.Security.Sampled.PortShape.read,
-      Verity.Flock.Argument.pairs, hk]
+      Verity.Security.Sampled.PortShape.select, Verity.Security.Sampled.PortShape.read, pairs, hk]
 
 end FlockArgument

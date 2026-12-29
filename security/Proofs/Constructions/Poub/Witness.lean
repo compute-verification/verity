@@ -277,10 +277,4 @@ theorem premises_hold (h : Accept.Presentable) : ∃ (κ : ℕ) (p : Data 2 257 
     rw [show A (((), w), D₀, _) = e from ite_eq_left ⟨rfl, rfl⟩]
     exact hacc
 
-set_option exponentiation.threshold 600 in
-/-- **The error at `premises_hold`'s values and P2's own `Q = 2^80`**: at most `2^-14`, nearly all of it the sketch's `2^80·(2^-96 + 2^-95)`. -/
-theorem error_at_witness : error 0 (1 / 2 ^ 95) (2 ^ 80) (6 * 4) 2 ≤ 1 / 2 ^ 14 := by
-  unfold error ResourceAccounting.Guarantees.Remote.δSketch
-  norm_num
-
 end Verity.Constructions.Poub

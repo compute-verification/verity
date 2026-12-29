@@ -138,23 +138,12 @@ theorem Layout.flow_eval {a : Item} (l : Layout a) (s : Item) (z : s.type × Rea
 /-- A layout's graph runs as many steps as the layout says, whatever the file. -/
 theorem Layout.flow_work {a : Item} (l : Layout a) (s : Item) : workOf (l.flow v s) = l.work ∧ Even (l.flow v s) := by
   induction l generalizing s with
-  | read | given | blob => simp [Layout.flow,Layout.work,work_bind,work_ret,even_bind,even_ret]
-  | both x y ihx ihy =>
-    simp only [Layout.flow,Layout.work,work_sub,work_bind,work_ret,even_sub,even_bind,even_ret,ihx,ihy,and_self,and_true]
-    omega
-  | as name f x ih =>
-    simp only [Layout.flow,Layout.work,work_sub,work_bind,work_ret,even_sub,even_bind,even_ret,ih,and_self]
-  | option tag r => simp [Layout.flow,Layout.work,work_bind,work_choose,work_ret,even_bind,even_choose,even_ret]
-  | list total short what item ih =>
-    simp only [Layout.flow,Flow.fold,appendFlow,Layout.work,work_sub,work_bind,work_ret,work_rounds,even_rounds,even_sub,
-      even_bind,even_ret,ih,implies_true,and_self,Nat.add_zero]
-  | @upTo a usual least what item ih =>
-    have one : ∀ _ : Nat, workOf (appendFlow v a (item.flow v (.list a))) = item.work + 1 ∧
-        Even (appendFlow v a (item.flow v (.list a))) := fun _ => by
-      simp only [appendFlow,work_sub,work_bind,work_ret,even_sub,even_bind,even_ret,ih,and_self]
-    simp only [Layout.flow,Layout.work,upToFlow,Flow.loopUpTo_work _ _ _ _ _ _ _ _ _ _ fun i => (one i).2,(one 0).1,
-      work_bind,even_bind,work_ret,even_ret,and_true,work_same _ _ fun _ => rfl,Nat.add_assoc,Nat.reduceAdd]
-    omega
+  | read | given | blob | option => counts [Layout.flow,Layout.work]
+  | both x y ihx ihy => counts [Layout.flow,Layout.work,ihx,ihy]
+  | as name f x ih => counts [Layout.flow,Layout.work,ih]
+  | list total short what item ih => counts [Layout.flow,appendFlow,Layout.work,ih]
+  | upTo usual least what item ih =>
+    counts [Layout.flow,appendFlow,Layout.work,upToFlow,Flow.loopUpTo_work,ih,Nat.mul_add,Nat.mul_one]
 
 /-- The wires of a proof file's decoding. -/
 inductive FileWire where
@@ -179,7 +168,6 @@ theorem decode_flow (sh : Shape) (file : ByteArray) (x : FileWire → Val (Kind.
 def decodeWork (sh : Shape) : Nat := (v.layout sh).work + 2
 
 theorem decode_work (sh : Shape) : workOf (decodeFlow v sh) = decodeWork v sh ∧ Even (decodeFlow v sh) := by
-  simp only [decodeFlow,decodeWork,work_bind,work_sub,work_ret,even_bind,even_sub,even_ret,Layout.flow_work,and_self,and_true]
-  omega
+  counts [decodeFlow,decodeWork,Layout.flow_work]
 
 end Verity.Flock.Argument.Verifier

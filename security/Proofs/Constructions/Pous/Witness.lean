@@ -9,8 +9,8 @@ Each headline's hypotheses, checked against an accepted run.
 
 * `verify_certified`: `verify` accepts the certified honest case at the deployed point, or its own data holds a SHA-512
   collision (`PlayCollision`), under `PrimeP16448`. So `sound` and `relation_or_break` speak of a nonempty event, and
-  `complete`'s and `accepted_of_verify`'s hypotheses hold there.
-* `IndexCoin`, the index–coin step, is not part of `Instantiates` (`instantiates_iff`): `not_indexCoin` refutes it
+  `complete`'s hypotheses hold there.
+* `IndexCoin`, the index–coin step, is not part of `Instantiates`: `not_indexCoin` refutes it
   at the certified honest witness, which meets `Instantiates` and every other premise of `storage`;
   `zeroAudit_indexCoin` and `zeroAudit_accepts` meet it with an accept only at an audit whose challenger runs a session
   at the one coin that draws block 0 every round.
@@ -87,9 +87,9 @@ theorem draw_streamAt (b : Fin 256) :
   simp [streamAt]
 
 /-- **The index–coin step is false of the certified honest witness**, which meets every premise of `storage`
-(`honest_storage`): its challenger records index 0 in every round at every coin, and a coin whose streams read index 1
-certifies the period. So `IndexCoin` is no premise of the deployed guarantee's honest case. Under `PrimeP16448`, or the
-play holds a collision. -/
+(`Pous.Period.SecurityProofs.periodHeld_certified`): its challenger records index 0 in every round at every coin, and a
+coin whose streams read index 1 certifies the period. So `IndexCoin` is no premise of the deployed guarantee's honest
+case. Under `PrimeP16448`, or the play holds a collision. -/
 theorem not_indexCoin (prime : P2.Assumptions.PrimeP16448) :
     ¬ IndexCoin certifiedAudit ∨ PlayCollision certifiedAudit := by
   rcases keysOk_or_play with hk | h

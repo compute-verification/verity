@@ -13,26 +13,28 @@ def wholeBytes (messages : List Rounds.Message) : V (Array ByteArray) :=
   | some m => pure m.toArray
   | none => throw "a message is not a whole number of bytes"
 
-/-- The two proof files, from the two frames of the setting's length. -/
-def readFrames (s : Setting) (m : Array ByteArray) : V (Array ByteArray) :=
-  let a := m.getD (s.schedule.place 2 0) .empty
-  let b := m.getD (s.schedule.place 2 0 + 1) .empty
-  if h : 8*a.size = 8*s.schedule.bound ∧ 8*b.size = 8*s.schedule.bound then
-    Plain.decode s.profile (bitsOfBytes a ∘ Fin.cast h.1.symm,bitsOfBytes b ∘ Fin.cast h.2.symm)
+def frameOf (s : Setting) (r : Nat) (m : Array ByteArray) : ByteArray := m.getD (s.schedule.place 2 0 + r) .empty
+
+def frameLength (s : Setting) (m : Array ByteArray) : V Unit :=
+  if 8*(frameOf s 0 m).size = 8*s.schedule.bound ∧ 8*(frameOf s 1 m).size = 8*s.schedule.bound then pure ()
   else throw "frame length"
+
+/-- Repetition r's proof, from a frame of the setting's length. -/
+def readFrame (s : Setting) (r : Nat) (b : ByteArray) : V ByteArray :=
+  if h : 8*b.size = 8*s.schedule.bound then
+    Verity.Flock.decodeProof s.schedule.bound s.profile.files.tags.table r (bitsOfBytes b ∘ Fin.cast h.symm)
+  else throw "frame length"
+
+/-- The two proof files, from the two frames of the setting's length. -/
+def readFrames (s : Setting) (m : Array ByteArray) : V (Array ByteArray) := do
+  frameLength s m
+  return #[← readFrame s 0 (frameOf s 0 m),← readFrame s 1 (frameOf s 1 m)]
 
 def sameDraw (s : Setting) (record : String) : V Unit :=
   unless Plain.sameSample (Witness.recordDraw record) (some (norm s.sample)) do throw "different sample"
 
 /-- The deployed command's refusals after the checks. -/
-def after (v : Variant) (p : Plain.Profile) (sample : Json) (t : Stmt) (record : String) : V Unit :=
-  let i := p.files
-  let parsed := ProvedScope.circuitOf (v.tags i) i.circuitFile i.tables
-  let ks := if (v.tags i).hiddenOutputs then parsed else HmOut.parse (v.tags i) i.circuitFile i.tables
-  Refusals.after (ProvedScope.checkOf parsed (v.tags i) v.zk i.publicFile i.count false false)
-    v.zk false (v.tags i) i.tags #[(Setup.ofCircuit t).m] (some (norm sample)) (pure ()) i.program parsed ks
-    (i.program.map ProvedScope.programDigest) record (v.files ks i) v.zk i.publicFile i.count
-    (some (.tree (Zk.coinSpec #[i.tags.table])))
+def after (v : Variant) : Plain.Profile → Json → Stmt → String → V Unit := Plain.afterWith v.zk v.tags v.files
 
 def oneTable (spec : SessionSpec) (st : Setup) : V Unit :=
   if #[st].size != spec.tables.size || #[st].size == 0 then throw "setup: one statement per table expected" else pure ()

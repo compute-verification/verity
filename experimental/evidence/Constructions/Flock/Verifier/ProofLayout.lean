@@ -134,9 +134,6 @@ theorem refuse {β : Type} (c : Prop) [Decidable c] (why : String) (k : M β) :
     (if c then (throw why : M Unit) >>= fun _ => k else k) = (if c then throw why else pure ()) >>= fun _ => k := by
   split <;> simp
 
-theorem bind_eq {α β : Type} {x y : M α} {f g : α → M β} (h : x = y) (k : ∀ a, f a = g a) : (x >>= f) = y >>= g := by
-  rw [h,funext k]
-
 theorem caps_name : toString "recursive_caps" ++ toString ": length " = toString "recursive_caps: length " := by decide
 theorem proofs_name : toString "recursive_proofs" ++ toString ": length " = toString "recursive_proofs: length " := by decide
 
@@ -145,18 +142,26 @@ theorem thrown {α β : Type} (why : String) (k : α → M β) : ((throw why : M
 /-- The deployed reader's text against the layout's, read by read. -/
 macro "same_reads" : tactic => `(tactic| repeat' first
   | with_reducible rfl
-  | refine bind_eq (by with_reducible rfl) fun _ => ?_
-  | refine bind_eq (forIn_steps _ _ _ _ fun _ _ => by simp [oneMore]) fun _ => ?_
+  | refine bind_both (by with_reducible rfl) fun _ => ?_
+  | refine bind_both (forIn_steps _ _ _ _ fun _ _ => by simp [oneMore]) fun _ => ?_
   | contradiction
   | simp only [pure_bind,map_eq_pure_bind,bind_assoc,thrown,Bool.false_eq_true,↓reduceIte]
   | split)
 
+/-- What follows a pair of layouts follows the second. Read from the outside, so that the pairs' types are not built. -/
+theorem both_run {a b : Item} {β : Type} (x : Layout a) (y : Layout b) (k : a.type × b.type → M β) :
+    @bind M _ (no_index (a.type × b.type)) β (x ⋆ y).run k = x.run >>= fun a => y.run >>= fun b => k (a,b) := by simp only [Layout.run,bind_assoc,pure_bind]
+
+theorem as_run {a b : Item} {β : Type} (name : String) (f : a.type → b.type) (x : Layout a) (k : b.type → M β) :
+    @bind M _ (no_index b.type) β (Layout.as name f x).run k = x.run >>= fun a => k (f a) := by simp only [Layout.run,bind_assoc,pure_bind]
+
 /-- Both sides as sequences of primitive reads and refusals. -/
 macro "each_read" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
-  `(tactic| simp (maxSteps := 2000000) only [maskedLayout,proofLayout,level0Layout,innerLayout,ligeritoLayout,capLayout,
-    finalLayout,openedLayout,rowsLayout,zerocheckLayout,lincheckLayout,switchLayout,paramsLayout,Layout.run,Read.run,
-    exactly_run,nonces,digest,f128,f256,u32,u64,none_,vecExact_empty,forIn_push,bind_assoc,pure_bind,lengthIs,
-    Nat.add_zero,Nat.sub_zero,refuse,caps_name,proofs_name,$args,*])
+  `(tactic| (
+    simp only [maskedLayout,proofLayout,level0Layout,innerLayout,ligeritoLayout,capLayout,finalLayout,openedLayout,
+      rowsLayout,zerocheckLayout,lincheckLayout,switchLayout,paramsLayout,nonces,digest,f128,f256,u32,u64,none_]
+    simp only [↓both_run,↓as_run,Layout.run,Read.run,exactly_run,vecExact_empty,forIn_push,bind_assoc,pure_bind,lengthIs,
+      Nat.add_zero,Nat.sub_zero,refuse,caps_name,proofs_name,$args,*]))
 
 /-- Masked Flock's deployed reader is its layout's. -/
 theorem masked_run : _root_.Flock.Zk.reader sh = (maskedLayout sh).run := by
@@ -165,6 +170,7 @@ theorem masked_run : _root_.Flock.Zk.reader sh = (maskedLayout sh).run := by
   have same : salts = fun q => (saltsLayout sh q).run := by funext q; exact (salts_run sh q).symm
   clear_value salts
   subst same
+  rw [← bind_pure (maskedLayout sh).run]
   each_read [s,R,lvl,hash,l0,none₁,none₂,lR,vecAny_run]
   same_reads
 
@@ -177,6 +183,7 @@ theorem plain_run : decodeRead sh = fun bytes => Reader.runPlain (proofLayout sh
   have same : salts = fun q => (saltsLayout sh q).run := by funext q; exact (salts_run sh q).symm
   clear_value salts
   subst same
+  rw [← bind_pure (proofLayout sh 0).run]
   each_read [prog,s,R,lvl,hash,l0,none₁,none₂,lR]
   same_reads
 end Equal

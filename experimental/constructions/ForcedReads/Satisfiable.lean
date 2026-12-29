@@ -79,8 +79,6 @@ theorem expire (p : Nat) : KeysExpire (sched p) 2 2 := by
   cases p <;> rcases this with rfl | rfl | rfl <;> simp [sched,blocks] at m <;> subst m <;>
     simp [sched,keyTime,latest] at e <;> omega
 
-theorem credit_one : credit 0 1 = true := by decide
-
 theorem keepers_next (h : List (Pass 1 (2^20) 65521)) : (keepers h).next = keeper.next := by cases h <;> rfl
 theorem keepers_load (h : List (Pass 1 (2^20) 65521)) : (keepers h).load = keeper.load := by cases h <;> rfl
 theorem keepers_held (h : List (Pass 1 (2^20) 65521)) : (keepers h).held = keeper.held := by cases h <;> rfl
@@ -166,10 +164,6 @@ theorem clean (l : List ((Fin (1*2) → Fin (2^64)) × List (Pass 1 (2^20) 65521
     rw [← dataRun_mod]
     exact Nat.mod_lt _ (by decide))
 
-end Toy
-
-namespace Toy
-
 /-- A device that keeps nothing and loads nothing: it answers the read with H at the read's seed and
     the word 0. -/
 def forgetter : Device (1*2) 1 (2^20) (2^64) 65521 1 (1*2) 0 64 where
@@ -194,7 +188,7 @@ open Toy in
     65521, one read opened by a sample coin below 2. Its instance is a theorem: each argument below is
     one hypothesis, by its kind. Sizes: `reads`, `room`, `starts`, `word`, `seeds`, `digests`, `pos`.
     Enforced by the protocol: the declared schedule (`scheduled`, `sorted`, `horizon`), R1 (`expire`);
-    the credit is the verifier's from the schedule (`declaredCredit`), which credits pair 1 (`credit_one`). Hardware bound: `hard`, `work` (no forward
+    the credit is the verifier's from the schedule (`declaredCredit`), which credits pair 1. Hardware bound: `hard`, `work` (no forward
     call), `count` (7 ≤ 2^3 steps). Break returned: the finder returns none (`clean`), κ = 0. No assumption: `writer`. Primitive idealized, the codec: no
     decode call (`decodable`, `opened` at Y = 0). COUNT. -/
 theorem satisfiable :

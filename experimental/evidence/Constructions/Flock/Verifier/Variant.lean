@@ -1,8 +1,6 @@
 import evidence.Constructions.Flock.Session
-import evidence.Constructions.Flock.Verifier.PlainSumchecks
-import evidence.Constructions.Flock.Verifier.MaskedSumchecks
-import evidence.Constructions.Flock.Verifier.PlainOpening
-import evidence.Constructions.Flock.Verifier.MaskedOpening
+import evidence.Constructions.Flock.Verifier.SumchecksEqual
+import evidence.Constructions.Flock.Verifier.OpeningEqual
 import evidence.Constructions.Flock.Verifier.OneEncoding
 
 /-! What the verifier's decision is made of: the kinds of its wires, and the

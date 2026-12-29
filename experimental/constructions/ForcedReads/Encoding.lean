@@ -49,6 +49,18 @@ private theorem hit_same (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) 
 def dhit (M : Fin n → Fin q) (F : Had r R Z q D) (σ : Fin n) : Option Nat :=
   if (σ.val,M σ) ∈ F.decoded.map Prod.fst then some (dplace M F σ) else none
 
+/-- A decode call that hits slot σ's word on one memory hits it on the other, when the word has one place
+    among the calls of both. -/
+private theorem decode_hit {M M' : Fin n → Fin q} {F F' : Had r R Z q D} {σ : Fin n} {w : Fin q} {wg s s' : List (Nat × Fin q)}
+    (ws : F.decoded.map Prod.fst = wg ++ [(σ.val,w)] ++ s) (ws' : F'.decoded.map Prod.fst = wg ++ [(σ.val,w)] ++ s')
+    (pl : dhit M F σ = dhit M' F' σ) (hit : w = M σ) : w = M' σ := by
+  unfold dhit dplace at pl
+  rw [ws,ws',← hit] at pl
+  simp only [List.append_assoc,List.mem_append,List.mem_cons,true_or,or_true,↓reduceIte] at pl
+  split at pl
+  · simpa using first_same _ _ wg s s' (σ.val,w) (σ.val,w) (σ.val,M' σ) (by simpa using pl) rfl rfl rfl
+  · cases pl
+
 /-- **Two memories with one code take the same steps.** If the device holds the same value on M and
     M', the memory's answers are prefixes of one sequence P, each read's encoding has the same place
     among the words hashed, each slot that can be decoded has its word among the decode calls on both
@@ -59,118 +71,61 @@ theorem same_run (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (ask : H
     (M M' : Fin n → Fin q) (v : Fin R → Fin D) (z : Fin R → Fin Z) (H0 : Fin Z × Fin q → Fin D) (P : List (Fin r))
     (opn : List (Fin n)) (closed : ∀ sent σ, σ ∉ opn → data sent σ = none)
     (ready : ∀ sent σ, (data sent σ).isSome = (data' sent σ).isSome) :
-    ∀ (t : Nat) (g : Had r R Z q D),
-      (∀ (k : Nat) a, (play ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) t g).answers[k]? = some a → P[k]? = some a) →
-      (∀ (k : Nat) a, (play ask tells' (hashAt pos slot (M',v) z H0) (decAt kind data' D0 M') t g).answers[k]? = some a → P[k]? = some a) →
-      (∀ i, place pos slot z M (play ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) t g) i =
-        place pos slot z M' (play ask tells' (hashAt pos slot (M',v) z H0) (decAt kind data' D0 M') t g) i) →
-      (∀ σ ∈ opn, dhit M (play ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) t g) σ =
-        dhit M' (play ask tells' (hashAt pos slot (M',v) z H0) (decAt kind data' D0 M') t g) σ) →
-      (∀ σ ∈ opn, (σ.val,M σ) ∈ (play ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) t g).decoded.map Prod.fst →
-        ∀ sent, g.sent <+: sent → sent <+: (play ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) t g).sent →
-        sent <+: (play ask tells' (hashAt pos slot (M',v) z H0) (decAt kind data' D0 M') t g).sent →
-        ∀ B B', data sent σ = some B → data' sent σ = some B' → B = B') →
-      play ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) t g =
-        play ask tells' (hashAt pos slot (M',v) z H0) (decAt kind data' D0 M') t g := by
+    ∀ (t : Nat) (g F F' : Had r R Z q D),
+      play ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) t g = F →
+      play ask tells' (hashAt pos slot (M',v) z H0) (decAt kind data' D0 M') t g = F' →
+      (∀ (k : Nat) a, F.answers[k]? = some a → P[k]? = some a) → (∀ (k : Nat) a, F'.answers[k]? = some a → P[k]? = some a) →
+      (∀ i, place pos slot z M F i = place pos slot z M' F' i) → (∀ σ ∈ opn, dhit M F σ = dhit M' F' σ) →
+      (∀ σ ∈ opn, (σ.val,M σ) ∈ F.decoded.map Prod.fst → ∀ sent, g.sent <+: sent → sent <+: F.sent → sent <+: F'.sent →
+        ∀ B B', data sent σ = some B → data' sent σ = some B' → B = B') → F = F' := by
   intro t
   induction t with
-  | zero => exact fun _ _ _ _ _ _ => rfl
+  | zero => exact fun _ _ _ e e' _ _ _ _ _ => e.symm.trans e'
   | succ t ih =>
-    intro g pa pa' pl dpl agree
-    simp only [play] at pa pa' pl dpl agree
-    have pre : g.sent <+: (step ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) g).sent := by
-      obtain ⟨_,_,s1,_,eq1,_⟩ := grows ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) 1 g
-      exact ⟨s1,by rw [show step ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) g =
-        play ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) 1 g from rfl,eq1]⟩
+    intro g F F' run run' pa pa' pl dpl agree
+    rw [play] at run run'
     have same : step ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) g =
         step ask tells' (hashAt pos slot (M',v) z H0) (decAt kind data' D0 M') g := by
       obtain ⟨a,h,s,d,eq,_⟩ := grows ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) t
         (step ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) g)
       obtain ⟨a',h',s',d',eq',_⟩ := grows ask tells' (hashAt pos slot (M',v) z H0) (decAt kind data' D0 M') t
         (step ask tells' (hashAt pos slot (M',v) z H0) (decAt kind data' D0 M') g)
-      rw [eq] at pa pl dpl agree
-      rw [eq'] at pa' pl dpl agree
-      cases hk : ask g with
-      | inl x =>
-        cases hkx : kind x with
+      rw [run] at eq
+      rw [run'] at eq'
+      refine step_congr rfl (fun x hk => ?_) fun ⟨c1,c2⟩ hk => hashAt_congr fun i hr => ⟨?_,fun _ => rfl⟩
+      · cases hkx : kind x with
         | none =>
-          simp only [step,hk,decAt,hkx,Option.map_none] at pa pa'
-          have one := pa g.answers.length (tells x) (by simp)
-          have two := pa' g.answers.length (tells' x) (by simp)
-          have : tells x = tells' x := Option.some.inj (one.symm.trans two)
-          simp [step,hk,decAt,hkx,this]
+          refine ⟨by simp [decAt,hkx],fun _ => Option.some.inj ((pa g.answers.length _ ?_).symm.trans (pa' g.answers.length _ ?_))⟩
+          · simp [eq,step,hk,decAt,hkx]
+          · simp [eq',step,hk,decAt,hkx]
         | some c =>
+          refine ⟨?_,fun no => by simp [decAt,hkx] at no⟩
+          have both := ready g.sent c.1
           cases hd : data g.sent c.1 with
-          | none =>
-            have hd' : data' g.sent c.1 = none := by
-              have := ready g.sent c.1
-              rw [hd] at this
-              cases h' : data' g.sent c.1 with
-              | none => rfl
-              | some _ => rw [h'] at this; cases this
-            simp [step,hk,decAt,hkx,hd,hd']
+          | none => cases hd' : data' g.sent c.1 <;> simp [hd,hd'] at both; simp [decAt,hkx,hd,hd']
           | some B =>
-            obtain ⟨B',hd'⟩ : ∃ B', data' g.sent c.1 = some B' := by
-              have := ready g.sent c.1
-              rw [hd] at this
-              cases h' : data' g.sent c.1 with
-              | none => rw [h'] at this; cases this
-              | some B' => exact ⟨B',rfl⟩
+            cases hd' : data' g.sent c.1 <;> simp [hd,hd'] at both
+            next B' =>
             have mem : c.1 ∈ opn := Classical.byContradiction fun no => by
               rw [closed g.sent c.1 no] at hd; cases hd
-            have dp := dpl c.1 mem
-            have hL : ((step ask tells (hashAt pos slot (M,v) z H0) (decAt kind data D0 M) g).decoded ++ d).map Prod.fst =
-                g.decoded.map Prod.fst ++ [(c.1.val,c.2)] ++ d.map Prod.fst := by simp [step,hk,decAt,hkx]
-            have hL' : ((step ask tells' (hashAt pos slot (M',v) z H0) (decAt kind data' D0 M') g).decoded ++ d').map Prod.fst =
-                g.decoded.map Prod.fst ++ [(c.1.val,c.2)] ++ d'.map Prod.fst := by simp [step,hk,decAt,hkx]
-            simp only [dhit,dplace,hL,hL'] at dp
-            have toward : ∀ (L L' : List (Nat × Fin q)) (w w' : Fin q),
-                ((if (c.1.val,w) ∈ g.decoded.map Prod.fst ++ [(c.1.val,c.2)] ++ L then
-                  some ((g.decoded.map Prod.fst ++ [(c.1.val,c.2)] ++ L).idxOf (c.1.val,w)) else none) =
-                 if (c.1.val,w') ∈ g.decoded.map Prod.fst ++ [(c.1.val,c.2)] ++ L' then
-                  some ((g.decoded.map Prod.fst ++ [(c.1.val,c.2)] ++ L').idxOf (c.1.val,w')) else none) →
-                c.2 = w → c.2 = w' := fun L L' w w' e hit => by
-              have inn : (c.1.val,w) ∈ g.decoded.map Prod.fst ++ [(c.1.val,c.2)] ++ L := by simp [hit]
-              simp only [inn,↓reduceIte] at e
-              split at e
-              · have := first_same _ _ (g.decoded.map Prod.fst) L L' (c.1.val,c.2) (c.1.val,w) (c.1.val,w')
-                  (Option.some.inj e) rfl rfl (by rw [hit])
-                simpa using this
-              · cases e
-            have both : c.2 = M c.1 ↔ c.2 = M' c.1 :=
-              ⟨toward (d.map Prod.fst) (d'.map Prod.fst) (M c.1) (M' c.1) dp,
-                toward (d'.map Prod.fst) (d.map Prod.fst) (M' c.1) (M c.1) dp.symm⟩
-            have bb : c.2 = M c.1 → B = B' := fun hit => agree c.1 mem (by
-                simp only [step,hk,decAt,hkx,Option.map_some,List.map_append,List.mem_append]; simp [hit])
-              g.sent (List.prefix_refl _) (by simp [step,hk,decAt,hkx]) (by simp [step,hk,decAt,hkx]) B B' hd hd'
+            have ws : F.decoded.map Prod.fst = g.decoded.map Prod.fst ++ [(c.1.val,c.2)] ++ d.map Prod.fst := by
+              simp [eq,step,hk,decAt,hkx]
+            have ws' : F'.decoded.map Prod.fst = g.decoded.map Prod.fst ++ [(c.1.val,c.2)] ++ d'.map Prod.fst := by
+              simp [eq',step,hk,decAt,hkx]
             by_cases hit : c.2 = M c.1
-            · simp [step,hk,decAt,hkx,hd,hd',hit,← both.mp hit,bb hit]
-            · have : ¬ c.2 = M' c.1 := fun h => hit (both.mpr h)
-              simp [step,hk,decAt,hkx,hd,hd',hit,this]
-      | inr y =>
-        cases y with
-        | inr w => simp [step,hk]
-        | inl c =>
-          have : hashAt pos slot (M,v) z H0 g.sent c = hashAt pos slot (M',v) z H0 g.sent c := by
-            obtain ⟨c1,c2⟩ := c
-            cases hr : resolve pos z g.sent c1 with
-            | none => simp [hashAt,hr]
-            | some i =>
-              obtain ⟨named,rfl⟩ := resolve_some hr
-              have both : c2 = M (slot i (g.sent[pos i]?.getD 0)) ↔ c2 = M' (slot i (g.sent[pos i]?.getD 0)) := by
-                simp only [step,hk] at pl
-                constructor
-                · exact hit_same pos slot z M M' _ _ (g.hashed.map Prod.fst) (h.map Prod.fst) (h'.map Prod.fst) i _ c2
-                    (by simp [Had.slot,List.getElem?_append_left named]) (by simp [Had.slot,List.getElem?_append_left named])
-                    (by simp [Had.words,hashAt,hr]) (by simp [Had.words,hashAt,hr]) (pl i)
-                · exact hit_same pos slot z M' M _ _ (g.hashed.map Prod.fst) (h'.map Prod.fst) (h.map Prod.fst) i _ c2
-                    (by simp [Had.slot,List.getElem?_append_left named]) (by simp [Had.slot,List.getElem?_append_left named])
-                    (by simp [Had.words,hashAt,hr]) (by simp [Had.words,hashAt,hr]) (pl i).symm
-              simp [hashAt,hr,both]
-          simp [step,hk,this]
-    rw [play,play,← same]
-    rw [← same] at pa' pl dpl agree
-    exact ih _ pa pa' pl dpl fun σ mem hit sent p1 p2 p3 => agree σ mem hit sent (pre.trans p1) p2 p3
+            · have := agree c.1 mem (by rw [ws,← hit]; simp) g.sent (List.prefix_refl _) (by simp [eq,step,hk,decAt,hkx])
+                (by simp [eq',step,hk,decAt,hkx]) B B' hd hd'
+              simp only [decAt,hkx,hd,hd',Option.map_some,eq_true hit,eq_true (decode_hit ws ws' (dpl c.1 mem) hit),this]
+            · simp only [decAt,hkx,hd,hd',Option.map_some,eq_false hit,
+                eq_false (mt (decode_hit ws' ws (dpl c.1 mem).symm) hit),↓reduceIte]
+      · obtain ⟨named,rfl⟩ := resolve_some hr
+        exact ⟨hit_same pos slot z M M' F F' (g.hashed.map Prod.fst) (h.map Prod.fst) (h'.map Prod.fst) i _ c2
+            (by simp [eq,step,hk,Had.slot,List.getElem?_append_left named]) (by simp [eq',step,hk,Had.slot,List.getElem?_append_left named])
+            (by simp [eq,step,hk,Had.words,hashAt,hr]) (by simp [eq',step,hk,Had.words,hashAt,hr]) (pl i),
+          hit_same pos slot z M' M F' F (g.hashed.map Prod.fst) (h'.map Prod.fst) (h.map Prod.fst) i _ c2
+            (by simp [eq',step,hk,Had.slot,List.getElem?_append_left named]) (by simp [eq,step,hk,Had.slot,List.getElem?_append_left named])
+            (by simp [eq',step,hk,Had.words,hashAt,hr]) (by simp [eq,step,hk,Had.words,hashAt,hr]) (pl i).symm⟩
+    exact ih _ F F' run (same ▸ run') pa pa' pl dpl fun σ mem hit sent p => agree σ mem hit sent ((step_sent ..).trans p)
 
 /-- What the reads' hashed encodings tell of the memory: a credited slot s holds the word hashed at
     the place `hit i` of a read i that names s. -/
@@ -280,16 +235,5 @@ theorem pad_prefix {A : Type} {l : List A} {T : Nat} (z : A) (le : l.length ≤ 
     (at_ : l[k]? = some a) : ((l ++ List.replicate (T - l.length) z).take T)[k]? = some a := by
   obtain ⟨lt,_⟩ := List.getElem?_eq_some_iff.mp at_
   rw [List.take_of_length_le (by simp; omega),List.getElem?_append_left lt,at_]
-
-theorem two_parts {G G1 Z D Q' C R L W : Nat} (total : G ≤ G1 + Z) (g1 : G1 ≤ R * (L * (W / D)))
-    (z : Z * Q' ≤ C * L * W) : G * (D * Q') ≤ (C * D + R * Q') * (L * W) := by
-  have div := Nat.div_mul_le_self W D
-  calc G * (D * Q') ≤ (G1 + Z) * (D * Q') := Nat.mul_le_mul_right _ total
-    _ = G1 * D * Q' + Z * Q' * D := by rw [Nat.add_mul]; congr 1 <;> ac_rfl
-    _ ≤ R * (L * (W / D)) * D * Q' + C * L * W * D :=
-      Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ g1)) (Nat.mul_le_mul_right _ z)
-    _ = R * L * Q' * (W / D * D) + C * L * W * D := by congr 1; ac_rfl
-    _ ≤ R * L * Q' * W + C * L * W * D := Nat.add_le_add_right (Nat.mul_le_mul_left _ div) _
-    _ = (C * D + R * Q') * (L * W) := by rw [Nat.add_mul,Nat.add_comm]; congr 1 <;> ac_rfl
 
 end Constructions.ForcedReads

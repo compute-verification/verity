@@ -1,4 +1,5 @@
 import CoreProtocol.ProtocolSpec
+import Proofs.Constructions.ByteEq
 import Proofs.Constructions.Wipe.Codec
 import Proofs.Constructions.Wipe.Relation
 import Proofs.Properties.Composition
@@ -20,6 +21,7 @@ open Flock (V)
 open MemoryAttester
 open Claims.Json (Same)
 open FlockComplete.JsonRT (canon_ok_some canon_same)
+open scoped Verity.Constructions.ByteEq
 
 /-- **The verifier**: the last round's check, on the statement `x` and what the verifier holds. -/
 abbrev verify (pp : WipeSpec.Params) (x : Json) (h : Core.Held) : V Unit :=
@@ -41,13 +43,6 @@ def outputs (pp : WipeSpec.Params) (e : WipeProtocol.Evidence) : Json :=
 def Published (pp : WipeSpec.Params) (e : WipeProtocol.Evidence) (x : Json) : Prop :=
   ∃ t, Flock.canon (outputs pp e) = .ok t ∧ Flock.canon x = .ok t
 
-local instance : LawfulBEq ByteArray where
-  eq_of_beq h := ByteArray.ext (beq_iff_eq.1 h)
-  rfl := FlockComplete.JsonRT.bytes_beq_self _
-
-theorem bind_iff {α β : Type} {a : V α} {f : α → V β} {b : β} : (a >>= f) = .ok b ↔ ∃ x, a = .ok x ∧ f x = .ok b := by
-  cases a <;> simp [bind, Except.bind]
-
 theorem seq_iff {a b : V Unit} : (a >>= fun _ => b) = .ok () ↔ a = .ok () ∧ b = .ok () := by
   cases a <;> simp [bind, Except.bind]
 
@@ -57,7 +52,7 @@ theorem accepted_iff {a : Core.Answer} {x : Json} : Core.Protocol.accepted a x =
   cases a.verdict
   case accept =>
     show ((Flock.canon _ >>= fun s => Flock.canon _ >>= fun t => if (s != t) = true then throw _ else pure ()) : V Unit) = _ ↔ _
-    simp only [bind_iff, true_and]
+    simp only [bind_eq_ok_iff, true_and]
     refine exists_congr fun s => and_congr_right fun _ => ⟨fun ⟨t, ht, h⟩ => ?_, fun ht => ⟨s, ht, by simp [pure, Except.pure]⟩⟩
     by_cases e : s = t
     · exact e ▸ ht
@@ -65,7 +60,7 @@ theorem accepted_iff {a : Core.Answer} {x : Json} : Core.Protocol.accepted a x =
   all_goals exact ⟨fun h => (nomatch h), fun h => (nomatch h.1)⟩
 
 /-- An accepted check publishes `uncounted`, whatever count the evidence gives, under any signature schemes. -/
-theorem check_out_any {schemes : Schemes} {p : WipeProtocol.Params} {c : StreamedWipe.Commitment} {e : WipeProtocol.Evidence}
+theorem check_out {schemes : Schemes} {p : WipeProtocol.Params} {c : StreamedWipe.Commitment} {e : WipeProtocol.Evidence}
     {out : WipeProtocol.Public} {prof : StreamedWipe.Params × Int} (h : WipeProtocol.check schemes p c e = .accept out prof) :
     out = WipeProtocol.uncounted c.params ∧ prof = (c.params, e.egress) := by
   unfold WipeProtocol.check at h
@@ -77,12 +72,6 @@ theorem check_out_any {schemes : Schemes} {p : WipeProtocol.Params} {c : Streame
     exact ⟨a.symm, b.symm⟩
   · cases h
 
-theorem check_out {p : WipeProtocol.Params} {c : StreamedWipe.Commitment} {e : WipeProtocol.Evidence}
-    {out : WipeProtocol.Public} {prof : StreamedWipe.Params × Int}
-    (h : WipeProtocol.protocol.check p c e = .accept out prof) :
-    out = WipeProtocol.uncounted c.params ∧ prof = (c.params, e.egress) :=
-  check_out_any (schemes := SCHEMES) h
-
 /-- The check's case of a view: the verifier's own server, session id and keys. -/
 abbrev caseParams (pp : WipeSpec.Params) (v : View) : WipeProtocol.Params := ⟨pp.server, v.session, pp.trusted⟩
 
@@ -93,7 +82,7 @@ theorem coins_iff (pp : WipeSpec.Params) (h : Core.Held) : WipeSpec.coinsOpened 
   have accept {c : Bool} {m : String} : (if c = true then (pure () : V Unit) else throw m) = .ok () ↔ c = true := by
     cases c <;> simp [throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
   unfold WipeSpec.coinsOpened Reads Opened
-  simp only [bind_iff]
+  simp only [bind_eq_ok_iff]
   constructor
   · rintro ⟨jc, hjc, c, hc, jo, hjo, os, ho, e, he, h'⟩
     obtain ⟨hl, h'⟩ := refuse.1 h'

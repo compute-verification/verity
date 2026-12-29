@@ -4,8 +4,8 @@ import constructions.ForcedReads.Join
 /-! The writer of a pass, in a run of passes.
 
     A pass's writer (`Device.prior`) stands for the prover at the earlier writes. In a run it is the
-    run's (`RunWriter`): the data and salt the device of the write's pass put out. Then the count's
-    decode call is the inverse of the codec the verifier checks with (`writers_agree`), and the data of
+    run's (`RunWriter`): the data and salt the device of the write's pass put out. The count's
+    decode call is then the inverse of the codec the verifier checks with (`writers_agree`), and the data of
     every write of the run is fixed before its key (`run_data_before_key`), from the hardware
     hypothesis on each pass's device alone (`run_causal`). ONE execution, or one pair. -/
 set_option autoImplicit false
@@ -18,41 +18,29 @@ open Verity.PoUS
 theorem writeKey_filter : ∀ (a b : List Event) (u : Nat),
     writeKey (a.filter (· != .read) ++ b) u = writeKey (a ++ b) u
   | [], _, _ => rfl
-  | .write _ :: _, _, 0 => rfl
-  | .write _ :: a, b, u+1 => by simpa [writeKey] using writeKey_filter a b u
-  | .rekey _ :: _, _, 0 => rfl
-  | .rekey _ :: a, b, u+1 => by simpa [writeKey] using writeKey_filter a b u
-  | .read :: a, b, u => by simpa [writeKey] using writeKey_filter a b u
+  | .write _ :: _, _, 0 | .rekey _ :: _, _, 0 => rfl
+  | .write _ :: a, b, u+1 | .rekey _ :: a, b, u+1 | .read :: a, b, u => by simpa [writeKey] using writeKey_filter a b u
 
 theorem writeKey_append : ∀ (a b : List Event) (u : Nat), u < keyCount a → writeKey (a ++ b) u = writeKey a u
   | [], _, _, lt => by simp [keyCount] at lt
-  | .write _ :: _, _, 0, _ => rfl
-  | .write _ :: a, b, u+1, lt => by simpa [writeKey] using writeKey_append a b u (by simpa [keyCount] using lt)
-  | .rekey _ :: _, _, 0, _ => rfl
-  | .rekey _ :: a, b, u+1, lt => by simpa [writeKey] using writeKey_append a b u (by simpa [keyCount] using lt)
-  | .read :: a, b, u, lt => by simpa [writeKey] using writeKey_append a b u (by simpa [keyCount] using lt)
+  | .write _ :: _, _, 0, _ | .rekey _ :: _, _, 0, _ => rfl
+  | .write _ :: a, b, u+1, lt | .rekey _ :: a, b, u+1, lt | .read :: a, b, u, lt => by simpa [writeKey] using writeKey_append a b u (by simpa [keyCount] using lt)
 
 theorem origins_filter : ∀ (a b : List Event) (ks : List (Nat × Nat)) (o : List Nat),
     origins (a.filter (· != .read) ++ b) ks o = origins (a ++ b) ks o
   | [], _, _, _ => rfl
-  | .write _ :: a, b, _, _ => by simpa [origins] using origins_filter a b _ _
-  | .rekey _ :: a, b, _, _ => by simpa [origins] using origins_filter a b _ _
-  | .read :: a, b, ks, o => by simpa [origins] using origins_filter a b ks o
+  | .write _ :: a, b, _, _ | .rekey _ :: a, b, _, _ | .read :: a, b, _, _ => by simpa [origins] using origins_filter a b _ _
 
 theorem length_origins : ∀ (es : List Event) (ks : List (Nat × Nat)) (o : List Nat),
     (origins es ks o).length = o.length + keyCount es
   | [], _, _ => rfl
-  | .write _ :: es, _, o => by rw [origins,length_origins es]; simp [keyCount]; omega
-  | .rekey _ :: es, _, o => by rw [origins,length_origins es]; simp [keyCount]; omega
+  | .write _ :: es, _, o | .rekey _ :: es, _, o => by rw [origins,length_origins es]; simp [keyCount]; omega
   | .read :: es, ks, o => by rw [origins,length_origins es]; simp [keyCount]
 
 theorem origin_append (a b : List Event) {u : Nat} (lt : u < keyCount a) : origin (a ++ b) u = origin a u := by
   unfold origin
   rw [origins_append a b [] [] rfl]
-  obtain ⟨r,h⟩ := origins_prefix b (drawn a []) (origins a [] [])
-  have len := length_origins a [] []
-  rw [h,List.getD_eq_getElem?_getD,List.getElem?_append_left (by rw [len]; simpa using lt),
-    ← List.getD_eq_getElem?_getD]
+  exact origins_getD _ _ _ (by rw [length_origins]; simpa using lt)
 
 /-- The keys drawn when so many words are out are among the events' keys. -/
 theorem keysBy_le : ∀ (es : List Event) (ℓ : Nat), keysBy es ℓ ≤ keyCount es
@@ -66,29 +54,6 @@ theorem keysBy_le : ∀ (es : List Event) (ℓ : Nat), keysBy es ℓ ≤ keyCoun
 
 section
 variable (passes : List (List Event))
-
-theorem keyCount_take_succ (p : Nat) :
-    keyCount (passes.take (p+1)).flatten = keyCount (passes.take p).flatten + keyCount (passes.getD p []) := by
-  rw [List.take_add_one,List.flatten_append]
-  cases h : passes[p]? <;> simp [keyCount,List.getD_eq_getElem?_getD,h]
-
-theorem keyCount_take_mono {a b : Nat} (le : a ≤ b) :
-    keyCount (passes.take a).flatten ≤ keyCount (passes.take b).flatten := by
-  induction b with
-  | zero => rw [Nat.le_zero.mp le]; exact Nat.le_refl _
-  | succ b ih =>
-    rcases Nat.lt_or_eq_of_le le with lt | rfl
-    · exact Nat.le_trans (ih (by omega)) (by rw [keyCount_take_succ]; omega)
-    · exact Nat.le_refl _
-
-theorem keyCount_take_le (a : Nat) : keyCount (passes.take a).flatten ≤ keyCount passes.flatten := by
-  have := keyCount_take_mono passes (Nat.le_max_left a passes.length)
-  rwa [List.take_of_length_le (Nat.le_max_right a passes.length)] at this
-
-theorem keyCount_upTo_eq (p : Nat) : keyCount (upTo passes p) = keyCount (passes.take (p+1)).flatten := by
-  rw [keyCount_take_succ]
-  simp only [upTo,keyCount,List.countP_append,List.countP_filter]
-  congr 2; funext x; simp
 
 /-- A key drawn by the end of a pass is, in the pass's events as the count takes them, a key of the
     write it is a key of in the run's, and drawn by a write there if it is in the run. -/
@@ -150,6 +115,18 @@ def RunWriter : Prop :=
     st.dev.prior M u = if u < keyCount (passes.take p).flatten ∧ writeKey passes.flatten u = true then
       some (dataRun M H0 passes sts slots u,saltRun M H0 passes sts slots u) else none
 
+/-- The writer of a pass writes the same on two memories when the run does at the earlier passes' writes. -/
+private theorem prior_fixed {H0 : Fin Z × Fin Q → Fin D} {passes : List (List Event)} {sts : List (Stage N n R Z Q D k Load space b)}
+    {slots : 0 < N*n} (writer : RunWriter H0 passes sts slots) {p : Nat} {st : Stage N n R Z Q D k Load space b}
+    (at_ : sts[p]? = some st) {M M' : Fin (N*n) → Fin Q} {u : Nat}
+    (same : u < keyCount (passes.take p).flatten → writeKey passes.flatten u = true →
+      dataRun M H0 passes sts slots u = dataRun M' H0 passes sts slots u ∧ saltRun M H0 passes sts slots u = saltRun M' H0 passes sts slots u) :
+    st.dev.prior M u = st.dev.prior M' u := by
+  rw [writer p st at_ M u,writer p st at_ M' u]
+  split
+  · next c => rw [(same c.1 c.2).1,(same c.1 c.2).2]
+  · rfl
+
 /-- **In a run, data is fixed before its key.** The data and salt committed at any write of the run do
     not vary with the words under the write's own key or any key drawn after it, whatever each pass's
     device carried in of the words under the keys drawn before its pass. ONE pair of executions, the
@@ -176,13 +153,8 @@ theorem run_data_before_key
     | some st =>
       have inPass : u < keyCount (upTo passes (passOf passes u)) := by rw [keyCount_upTo_eq]; exact drawn
       have causal : st.dev.Causal (upTo passes (passOf passes u)) (keyCount (passes.take (passOf passes u)).flatten) :=
-        ⟨hard _ st hs,fun A A' u' sm => by
-          rw [writer _ st hs A u',writer _ st hs A' u']
-          split
-          · next c =>
-            have := ih u' (by omega) (Nat.lt_of_lt_of_le c.1 (keyCount_take_le passes _)) c.2 A A' sm
-            rw [this.1,this.2]
-          · rfl⟩
+        ⟨hard _ st hs,fun A A' u' sm => prior_fixed writer hs fun lt' wk' =>
+          ih u' (by omega) (Nat.lt_of_lt_of_le lt' (keyCount_take_le passes _)) wk' A A' sm⟩
       exact data_before_key st.dev st.z H0 (upTo passes (passOf passes u)) slots causal
         ((count_upTo passes small).trans (reads _ (List.getElem_mem small)))
         (Nat.le_trans (keyCount_upTo passes _) room) (starts _)
@@ -196,14 +168,8 @@ theorem run_causal
     (room : keyCount passes.flatten ≤ n) (starts : ∀ p, (upTo passes p).head? ≠ some .read)
     {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st) :
     st.dev.Causal (upTo passes p) (keyCount (passes.take p).flatten) :=
-  ⟨hard p st at_,fun M M' u same => by
-    rw [writer p st at_ M u,writer p st at_ M' u]
-    split
-    · next c =>
-      have := run_data_before_key H0 passes sts slots hard writer reads room starts u
-        (Nat.lt_of_lt_of_le c.1 (keyCount_take_le passes _)) c.2 M M' same
-      rw [this.1,this.2]
-    · rfl⟩
+  ⟨hard p st at_,fun M M' u same => prior_fixed writer at_ fun lt wk =>
+    run_data_before_key H0 passes sts slots hard writer reads room starts u (Nat.lt_of_lt_of_le lt (keyCount_take_le passes _)) wk M M' same⟩
 
 /-- A write's data in a run is a block: a word below Q, read modulo Q. -/
 theorem dataRun_mod (M : Fin (N*n) → Fin Q) (u : Nat) :

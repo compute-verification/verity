@@ -1,13 +1,102 @@
 #!/usr/bin/env python3
-"""Refuse a definition or theorem stated twice across Core, Common and the construction libraries, and a
-library's own definition of a name Common defines. Run by check.sh; reads the sources alone."""
+"""Refuse a definition or theorem stated in two files, one of them ours: Core, Common, the construction libraries, the
+evidence and the proofs about both; and a library's own definition of a name Common defines. Run by check.sh; reads the
+sources alone. `--deployed` adds every other Lean file of `security/`, and takes a minute. `--near` instead lists the
+families of near copies among our declarations: one argument at two parameters, whatever its names. `--restated` lists
+our theorems that a deployed one gives as it stands: one conclusion, whatever the binders and the names, and no premise
+ours lacks."""
 import collections, pathlib, re, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
+PROOFS = ROOT.parent / "security/Proofs"
 
-# Libraries not yet ported to Common, and since when. A port removes its line; nothing adds one.
-UNPORTED = {}
+# The exceptions: our copies in one group, by name, and why they stay. A row that matches no group fails.
+TWICE = {}
+# The same for a copy of a deployed declaration, read under `--deployed`.
+MATHLIB = "ours is built without Mathlib, which the deployed file imports"
+HEAVY = "the deployed file imports far more than ours: "
+OTHERS = "one name for two definitions: "
+DEPLOYED = {
+    "Verity.Flock.Argument.Prover.tabulated": MATHLIB,
+    "Verity.Flock.Argument.Prover.coinOf": MATHLIB,
+    "Verity.Flock.Argument.bind_ok": MATHLIB,
+    "Verity.Local.ok_bind": "`Flow.lean` reads Core alone",
+    "Verity.Local.bind_eq_ok": "`Flow.lean` reads Core alone",
+    "Verity.Local.error_bind": MATHLIB,
+    "Verity.Flock.Argument.Verifier.lm_throw": MATHLIB,
+    "Verity.Flock.Argument.Verifier.openingInit": MATHLIB,
+    "Verity.Flock.Argument.Verifier.pointOf": MATHLIB,
+    "Verity.Flock.Argument.Verifier.check_ok": MATHLIB,
+    "Verity.Rows.length512": "the programs that read a row are built without the proofs",
+    "Verity.Constructions.Poub.get!_modify": HEAVY + "Flock's proofs",
+    "Verity.Constructions.Pouw.Refines.locate": HEAVY + "Flock's recursion",
+    "FlockArgument.tableOut": HEAVY + "a hundred modules of Flock's proofs",
+    "FlockArgument.Direct.view": HEAVY + "`Replay/LigeritoModel.lean`, nine hundred modules, below every file of ours",
+    "FlockArgument.Direct.Keeps.bind": OTHERS + "`Keeps`",
+    "FlockArgument.setupHidden_regionBytes": "`Witness/Instance.lean` loads within about 270 files of Linux's default "
+        "limit on a process's mappings, and the deployed file and its imports are over 400 more",
+    "FlockArgument.Witness.Copy16.sampleH": "a reader of the instance's statement reads its sample there; the deployed one "
+        "is part of another instance's record",
+}
+# The near copies that stay, by name, and why. A row that matches no family fails, and so does a family with no row.
+PINNED = "the statements are read by name, each with its own premises, and one is proved from the other"
+GRAPHS = "two graphs, a kind and a wire each of its own: one lemma already evaluates a step of both"
+LISTS = "two lists of names, a type each"
+SIDES = "the plain and the masked half of a deployed pair, whose lemmas are stated apart: "
+OPEN = "one lemma can give both: open"
+NEAR = {
+    "FlockArgument.Witness.Rows.hm_rows FlockArgument.Witness.Rows.sha_rows":
+        "the verifier's two nets, each at its own layout's facts: `holds_by` is the argument they share",
+    "FlockArgument.sound_of_setting_play FlockArgument.sound_of_setting_play_25": PINNED,
+    "FlockArgument.Masked.shvzk_of_masked_fitted_key_play FlockArgument.Masked.shvzk_of_masked_fitted_play": PINNED,
+    "FlockArgument.Masked.srcZk_hiSalt FlockArgument.Masked.srcZk_y1": OPEN,
+    "FlockArgument.Masked.lanePads_readZ FlockArgument.Masked.lanes_cellZ": OPEN,
+    "FlockArgument.exactLincheckRoundsZK FlockArgument.exactResidualRoundsZK": OPEN,
+    "Verity.Constructions.Poub.InGraph.credited_graph Verity.Constructions.Poub.InGraph.sampling_graph":
+        "two bounds at one run, each under the premises of that run",
+    "Verity.Flock.Argument.Prover.claim_eval Verity.Flock.Argument.Prover.round_eval": GRAPHS,
+    "FlockArgument.knowledge_sound_of_setting_numbered FlockArgument.knowledge_sound_of_setting_play "
+    "FlockArgument.sound_of_setting_numbered": PINNED,
+    "Verity.Constructions.Poub.Library.relayed_credited_point Verity.Constructions.Poub.Library.relayed_point": PINNED,
+    "Verity.Flock.Argument.Prover.Kind.type Verity.Flock.Argument.Verifier.Kind.type": LISTS,
+    "Verity.Flock.Argument.Prover.Kind Verity.Flock.Argument.Verifier.Kind": LISTS,
+    "Verity.Constructions.Network.Entry Verity.Flock.Argument.Registered": "two structures of unrelated fields",
+    "Toy.stackDecoderOn Toy.youngHonest": "two devices, each its own steps",
+    "Toy.forgetter Toy.keeper": "two devices, each its own steps",
+    "FlockArgument.Direct.plain_reduce_closed FlockArgument.Direct.reduce_closed": SIDES + "the phases' closed forms",
+    "FlockArgument.Direct.mirror_firstCoin FlockArgument.Direct.mirror_lastCoin": "one message and two, a line for each",
+    "Verity.Flock.Argument.Verifier.masked_rep Verity.Flock.Argument.Verifier.plain_rep": SIDES + "the repetitions",
+    "Verity.Flock.Argument.Verifier.queryLevel0_eq Verity.Flock.Argument.Verifier.queryLevel_eq":
+        SIDES + "the queries of a level",
+    "Verity.Flock.Argument.Verifier.pointsFlow_eval Verity.Flock.Argument.Verifier.streamsFlow_eval": GRAPHS,
+}
+# A near copy has this many lines at least, and this share of its runs of five tokens in common.
+LINES, ALIKE, RUN = 8, 0.8, 5
+KEYWORDS = set("by have let show from exact rw simp simpa intro obtain rcases refine cases induction with at fun match if then "
+               "else do return pure unfold only using constructor rfl omega ext apply where for in throw case split".split())
+# Our theorems a deployed one gives, under `--restated`, that stay, and why. A row that matches none fails.
+SHORT = "the proof is a line or two, and the deployed file is an import more"
+RESTATED = {
+    "pair_lt": MATHLIB,
+    "pair_mod": MATHLIB,
+    "pair_div": MATHLIB,
+    "Verity.PearlPlus.prefix_size": MATHLIB,
+    "Verity.Flock.Argument.Prover.shifted": MATHLIB,
+    "Verity.Rows.lengthHM": "the programs that read a row are built without the proofs",
+    "Verity.Constructions.Network.esc_len": OTHERS + "`esc`",
+    "Verity.Constructions.Poub.field_size": OTHERS + "`field`",
+    "Verity.Constructions.Poub.domain_size": SHORT,
+    "Verity.Constructions.Pouw.lookup_append_some": SHORT,
+    "Verity.Constructions.Pouw.toOption_eq_some": SHORT,
+    "FlockArgument.Direct.map_bang": HEAVY + "masked Flock's completeness, eight hundred modules",
+    "FlockArgument.mapM_some": HEAVY + "Flock's recursion",
+    "FlockArgument.Spot.bind_ok": SHORT,
+}
+OPENING, CLOSING = "([{⟨⦃", ")]}⟩⦄"
+SPACE = re.compile(r"^(?:_root_\.|[A-Z][\w']*\.)+(?=.)")
+# A conclusion shorter than this many tokens is too small to call restated.
+SHORTEST = 8
 # A statement or body shorter than this many tokens is too small to call a copy.
 SMALLEST = 16
 
@@ -72,51 +161,202 @@ def normal(d, text):
     return tuple(out)
 
 
+def head(d):
+    """The statement: up to the first := outside brackets, or the first equation's bar."""
+    depth = 0
+    for m in re.finditer(r"[(\[{⟨]|[)\]}⟩]|:=|\n\s*\|", d.text):
+        if m[0] in "([{⟨":
+            depth += 1
+        elif m[0] in ")]}⟩":
+            depth -= 1
+        elif not depth:
+            return d.text[:m.start()]
+    return d.text
+
+
 def keys(d):
     whole = normal(d, d.text)
     if len(whole) >= SMALLEST:
         yield "body", whole
     if d.kind in ("theorem", "lemma"):
-        # The statement ends at the first := outside brackets, or at the first equation's bar.
-        depth, end = 0, len(d.text)
-        for m in re.finditer(r"[(\[{⟨]|[)\]}⟩]|:=|\n\s*\|", d.text):
-            if m[0] in "([{⟨":
-                depth += 1
-            elif m[0] in ")]}⟩":
-                depth -= 1
-            elif not depth:
-                end = m.start()
-                break
-        statement = normal(d, d.text[:end])
+        statement = normal(d, head(d))
         if len(statement) >= SMALLEST:
             yield "statement", statement
 
 
-def main():
-    found = [d for area in ("verity", "security") for p in sorted((ROOT / area).rglob("*.lean")) for d in declarations(p, "Core")]
+def files(root, but=()):
+    return [p for p in sorted(root.rglob("*.lean")) if not {".lake", *but} & set(p.relative_to(root).parts)]
+
+
+def read(deployed):
+    """Every declaration with its place, and the libraries' names."""
     libraries = sorted(p.stem for p in HERE.glob("*.lean"))
-    for library in libraries:
-        found += [d for p in sorted((HERE / library).rglob("*.lean")) for d in declarations(p, library)]
-    errors = [f"UNPORTED names {name}, which is no library" for name in UNPORTED if name not in libraries]
-    held = [d for d in found if d.place not in UNPORTED]
-    where = lambda d: f"{d.file.relative_to(ROOT)}:{d.line} {d.name}"
+    places = [("Core", files(ROOT / area)) for area in ("verity", "security")]
+    places += [("Core", files(ROOT / "evidence" / area)) for area in ("legacy", "Examples", "Proofs")]
+    places += [(library, files(HERE / library)) for library in libraries]
+    places += [("evidence", files(ROOT / "evidence", ("legacy", "Examples", "Proofs")))]
+    places += [("proofs", files(PROOFS / area)) for area in ("Constructions", "Flock/Argument")]
+    if deployed:
+        ours = {p for place, paths in places if place == "proofs" for p in paths}
+        places += [("deployed", [p for p in files(PROOFS.parent) if p not in ours])]
+    return [d for place, paths in places for p in paths for d in declarations(p, place)], libraries
+
+
+def runs(d):
+    """The runs of tokens of a declaration, each with its names numbered by first appearance in the run."""
+    tokens = TOKEN.findall(d.text)
+    for i in range(len(tokens) - RUN + 1):
+        seen = {}
+        yield tuple(seen.setdefault(t, len(seen)) if re.match(r"[^\W\d]", t) and t not in KEYWORDS else t
+                    for t in tokens[i:i + RUN])
+
+
+def near():
+    """Print the families of near copies, the largest first, and fail on one NEAR has no row for."""
+    size = lambda d: len(d.text.rstrip().split("\n"))
+    core = files(ROOT / "evidence" / "Constructions")
+    found = [d for d in read(False)[0] if (d.place != "Core") and size(d) >= LINES
+             and (d.place != "evidence" or d.file in core)]
+    counts = [collections.Counter(runs(d)) for d in found]
+    holders, shared = collections.defaultdict(list), collections.Counter()
+    for i, count in enumerate(counts):
+        for run, n in count.items():
+            holders[run].append((i, n))
+    for holding in holders.values():
+        # A run in hundreds of declarations tells none apart; it is counted again for the pairs the others find.
+        if len(holding) <= 250:
+            for k, (i, n) in enumerate(holding):
+                for j, m in holding[:k]:
+                    shared[j, i] += min(n, m)
+    parent = list(range(len(found)))
+
+    def root(i):
+        while parent[i] != i:
+            i = parent[i]
+        return i
+    for (i, j), n in shared.items():
+        total = sum(counts[i].values()) + sum(counts[j].values())
+        if 8 * n >= total and 2 * sum((counts[i] & counts[j]).values()) >= ALIKE * total:
+            parent[root(i)] = root(j)
+    families = collections.defaultdict(list)
+    for i, d in enumerate(found):
+        families[root(i)].append(d)
+    saved = lambda family: sum(map(size, family)) - max(map(size, family))
+    rows, bad = set(NEAR), False
+    for family in sorted((f for f in families.values() if len(f) > 1), key=saved, reverse=True):
+        row = " ".join(sorted(d.name for d in family))
+        bad |= row not in rows
+        print(f"{saved(family)} lines alike: {NEAR.get(row, 'NOT ACCEPTED: state it once, or add its row to NEAR')}")
+        for d in family:
+            print(f"  {size(d):4} {d.file.relative_to(ROOT.parent)}:{d.line} {d.name}")
+        rows.discard(row)
+    for row in rows:
+        print(f"the row {row!r} of NEAR matches no family: delete it")
+    return bad or bool(rows)
+
+
+def split(tokens, at):
+    """The tokens before and after the first `at` outside brackets; None after where there is none."""
+    depth = 0
+    for i, token in enumerate(tokens):
+        if token in at and not depth:
+            return tokens[:i], tokens[i + 1:]
+        depth += (token in OPENING) - (token in CLOSING)
+    return tokens, None
+
+
+def stated(d):
+    """A theorem's conclusion and its premises: its bound names numbered as the conclusion reads them, any other name
+    without its namespaces. An instance or a type's name is no premise."""
+    names, premises = {}, []
+
+    def bind(tokens):
+        while tokens and tokens[0] in OPENING:
+            group, tokens = split(tokens[1:], CLOSING) if tokens[0] != "[" else (["_"], split(tokens[1:], CLOSING)[1])
+            bind(group)
+        bound, kind = split(tokens or [], ":")
+        if kind:
+            names.update(dict.fromkeys(bound))
+            premises.extend([kind] * len(bound) if kind[0] not in ("Type", "Sort", "Prop") else [])
+
+    def numbered(tokens, more):
+        for token in tokens:
+            name, _, field = token.partition(".")
+            if name in names:
+                if more and not names[name]:
+                    names[name] = f"v{sum(map(bool, names.values()))}"
+                yield f"{names[name] or '_'}.{field}"
+            else:
+                yield {"ℕ": "Nat", "ℤ": "Int"}.get(token, SPACE.sub("", token))
+    front, rest = split(TOKEN.findall(head(d)), ":")
+    bind(front)
+    while rest and rest[0] == "∀":
+        front, rest = split(rest[1:], ",")
+        bind(front)
+    while (parts := split(rest or [], "→"))[1]:
+        premises.append(parts[0])
+        rest = parts[1]
+    return tuple(numbered(rest or [], True)), collections.Counter(tuple(numbered(p, False)) for p in premises)
+
+
+def restated():
+    """Print our theorems that a deployed one gives as it stands, and fail on one neither table has a row for."""
+    ours, theirs = [], collections.defaultdict(list)
+    for d in read(True)[0]:
+        if d.kind in ("theorem", "lemma") and d.place != "Core":
+            conclusion, premises = stated(d)
+            if len(conclusion) >= SHORTEST:
+                theirs[conclusion].append((d, premises)) if d.place == "deployed" else ours.append((d, conclusion, premises))
+    rows, bad = set(RESTATED), False
+    for d, conclusion, premises in ours:
+        given = [e for e, needed in theirs.get(conclusion, ()) if not needed - premises]
+        if given:
+            why = {**DEPLOYED, **RESTATED}.get(d.name)
+            bad |= not why
+            print(f"{d.file.relative_to(ROOT.parent)}:{d.line} {d.name} is {given[0].name} "
+                  f"({given[0].file.relative_to(ROOT.parent)}): {why or 'NOT ACCEPTED: read it, or add a row to RESTATED'}")
+            rows.discard(d.name)
+    for row in rows:
+        print(f"the row {row!r} of RESTATED matches no theorem: delete it")
+    return bad or bool(rows)
+
+
+def main():
+    if "--restated" in sys.argv[1:]:
+        return restated()
+    if "--near" in sys.argv[1:]:
+        return near()
+    deployed = "--deployed" in sys.argv[1:]
+    found, libraries = read(deployed)
+    where = lambda d: f"{d.file.relative_to(ROOT.parent)}:{d.line} {d.name}"
     groups = collections.defaultdict(list)
-    for d in held:
-        for key in keys(d):
+    for d in found:
+        for key in set(keys(d)):
             groups[key].append(d)
-    reported = set()
+    errors, reported, excused = [], set(), set()
+    allowed = {**TWICE, **(DEPLOYED if deployed else {})}
     for (kind, _), copies in groups.items():
+        ours = [d for d in copies if d.place not in ("Core", "deployed")]
         named = tuple(where(d) for d in copies)
-        if len({d.place for d in copies}) > 1 and named not in reported:
-            reported.add(named)
-            errors.append(f"one {kind} in {len(copies)} places: " + "; ".join(named) +
-                          ". Keep Core's, else Common's; else move it to Common.")
-    common = {d.name: d for d in held if d.place == "Common"}
-    for d in held:
-        if d.place not in ("Common", "Core") and d.name in common:
+        if not ours or len({d.file for d in copies}) < 2 or named in reported:
+            continue
+        reported.add(named)
+        # A row excuses our declarations by name, so one more copy of ours is a new group.
+        row = " ".join(sorted(d.name for d in ours))
+        if row in allowed and (row in TWICE or any(d.place == "deployed" for d in copies)):
+            excused.add(row)
+        else:
+            errors.append(f"one {kind} in {len(copies)} places: " + "; ".join(named) + ". Keep the deployed one, "
+                          "else Core's, else Common's, else the one in the lower file, and read it from the others.")
+    errors += [f"the exception {row!r} matches no group: delete its row" for row in allowed if row not in excused]
+    common = {d.name: d for d in found if d.place == "Common"}
+    for d in found:
+        if d.place in libraries and d.place != "Common" and d.name in common:
             errors.append(f"{where(d)} is defined by {where(common[d.name])}. Use Common's, or name what differs.")
     print("\n".join(errors) if errors else
-          f"No duplicate among Core, Common and {len(libraries) - 1 - len(UNPORTED)} ported libraries")
+          f"No duplicate among {len({d.place for d in found})} places ({len({d.file for d in found})} files): Core, "
+          f"Common, {len(libraries) - 1} libraries, the evidence and the proofs about them" +
+          (", and the deployed Lean" if deployed else "") + f"; {len(allowed)} exceptions")
     return bool(errors)
 
 

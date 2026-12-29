@@ -12,7 +12,4 @@ def accepted {P Q : Type} : Core.Outcome P Q → Bool
   | .accept .. => true
   | _ => false
 
-theorem accepted_iff {P Q : Type} {o : Core.Outcome P Q} : accepted o = true ↔ ∃ x y, o = .accept x y := by
-  cases o <;> simp [accepted]
-
 end Verity.Constructions

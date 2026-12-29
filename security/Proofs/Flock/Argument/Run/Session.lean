@@ -6,9 +6,9 @@ import evidence.Proofs.Reference.Interact
 /-!
 # Core's run of the Flock rounds is a play of the live table
 
-`Live s` holds the coins of one run after the verifier's first message, which is a parameter. `strategy` is any prover
-as a strategy of the deployed game `liveTable`, and `acceptsWith_out` says that an accepted run is its play at the same
-coins.
+`Live s` holds the coins of one run after the verifier's first message, which is a parameter. `livePlay` is any prover's
+play of the deployed game `liveTable` on them, `strategy` its strategy. `liveOut_eq` reads its outcome off the prover's
+rounds, `ran_out` off the messages of a run, and `acceptsWith_out` says that an accepted run is that play.
 -/
 
 namespace FlockArgument
@@ -33,7 +33,7 @@ def RoundCoins.message : (L : List (Fin 2 × ℕ)) → RoundCoins L → ℕ → 
   | _ :: L, ω, j + 1 => RoundCoins.message L ω.2 j
 
 /-- The rounds after the link values: repetition 0's, then repetition 1's, each with its coin count. -/
-def rounds (s : Setting) : List (Fin 2 × ℕ) := s.schedule.plan.map (0, ·) ++ s.schedule.plan.map (1, ·)
+def rounds (s : Setting) : List (Fin 2 × ℕ) := [0, 1].flatMap fun r => s.schedule.plan.map (r, ·)
 
 /-- The live coins of one run after the verifier's first message: the link points' bits, and the bits after every
 round. -/
@@ -128,6 +128,32 @@ def proofsOf (s : Setting) (a b : ByteArray) : Array ByteArray :=
     | .error _ => #[]
   else #[]
 
+/-- The coins of `L` as messages. -/
+def CoinBits.list : (L : List ℕ) → CoinBits L → List Message
+  | [], _ => []
+  | _ :: L, b => List.ofFn b.1 :: CoinBits.list L b.2
+
+/-- The coins of the rounds of repetition `r` over `A`, then of `M`, as `A`'s coins and `M`'s. -/
+def splitCoins (r : Fin 2) : (A : List ℕ) → (M : List (Fin 2 × ℕ)) → RoundCoins (A.map (r, ·) ++ M) ≃ CoinBits A ×
+    RoundCoins M
+  | [], _ => (Equiv.punitProd _).symm
+  | _ :: A, M => (Equiv.prodCongr (Equiv.refl _) (splitCoins r A M)).trans (Equiv.prodAssoc _ _ _).symm
+
+theorem CoinBits.list_injective : ∀ (L : List ℕ) (ω ω' : CoinBits L), CoinBits.list L ω = CoinBits.list L ω' → ω = ω'
+  | [], _, _, _ => rfl
+  | _ :: L, ω, ω', h => by
+    simp only [CoinBits.list, List.cons.injEq] at h
+    exact Prod.ext (List.ofFn_injective h.1) (CoinBits.list_injective L _ _ h.2)
+
+theorem list_splitCoins (r : Fin 2) : ∀ (A : List ℕ) (M : List (Fin 2 × ℕ)) (ω : RoundCoins (A.map (r, ·) ++ M)),
+    CoinBits.list ((A.map (r, ·) ++ M).map (·.2)) ω =
+      CoinBits.list A (splitCoins r A M ω).1 ++ CoinBits.list (M.map (·.2)) (splitCoins r A M ω).2
+  | [], _, _ => rfl
+  | n :: A, M, ω => by
+    show List.ofFn ω.1 :: CoinBits.list ((A.map (r, ·) ++ M).map (·.2)) ω.2 = _
+    rw [list_splitCoins r A M ω.2]
+    rfl
+
 section Play
 
 variable (dg : ByteArray → ByteArray) {mPts : ℕ} (w : Wire mPts) (prover : Rounds.Reply Ask)
@@ -137,44 +163,78 @@ variable (dg : ByteArray → ByteArray) {mPts : ℕ} (w : Wire mPts) (prover : R
 def afterRound (p : ℕ) (earlier : Option (List Message)) (bits : Message) : Option (List Message) :=
   andThen (andThen earlier (replyTo prover p earlier)) (some bits)
 
-/-- The prover's rounds from position `p` on, `earlier` the messages before it: at each round its reply's bytes, and at
-the end the proof files `last` reads. -/
-def roundsStrategy : (L : List (Fin 2 × ℕ)) → (p : ℕ) → (earlier : Option (List Message)) →
-    (acc : List Flock.Round × List Flock.Round) → Strategy ((liveRounds dg L.length acc).bind (KL rootB pts))
-  | [], p, earlier, _ => ⟨last p earlier, PUnit.unit⟩
+/-- The prover's rounds from position `p` on, `earlier` the messages before it, played on the rounds' coins: at each round
+its reply's bytes, and at the end the proof files `last` reads. -/
+def roundsPlay : (L : List (Fin 2 × ℕ)) → (p : ℕ) → (earlier : Option (List Message)) →
+    (acc : List Flock.Round × List Flock.Round) → Play ((liveRounds dg L.length acc).bind (KL rootB pts)) (RoundCoins L)
+  | [], p, earlier, _ => .send (last p earlier) (.ret _ _)
   | r :: L, p, earlier, acc =>
-    ⟨some ⟨r.1, bytesOf (replyTo prover p earlier), r.2⟩, fun c =>
-      roundsStrategy L (p + 2) (afterRound prover p earlier (List.ofFn ((w.coins r.2).symm c)))
-        (addRound acc r.1 (roundOf dg (bytesOf (replyTo prover p earlier)) r.2 c))⟩
+    .send (M := Option Submit) (some ⟨r.1, bytesOf (replyTo prover p earlier), r.2⟩)
+      (.coin (Equiv.prodCongr (w.coins r.2) (Equiv.refl _)) fun c =>
+        roundsPlay L (p + 2) (afterRound prover p earlier (List.ofFn ((w.coins r.2).symm c)))
+          (addRound acc r.1 (roundOf dg (bytesOf (replyTo prover p earlier)) r.2 c)))
 
-/-- The rounds' coins as the coins of the prover's play of them. -/
-def roundsDraws : (L : List (Fin 2 × ℕ)) → (p : ℕ) → (earlier : Option (List Message)) →
-    (acc : List Flock.Round × List Flock.Round) →
-    Draws ((liveRounds dg L.length acc).bind (KL rootB pts))
-      (roundsStrategy dg w prover last rootB pts L p earlier acc) (RoundCoins L)
-  | [], _, _, _ => PUnit.unit
-  | r :: L, p, earlier, acc =>
-    ⟨RoundCoins L, inferInstance, Equiv.prodCongr (w.coins r.2) (Equiv.refl _), fun c =>
-      roundsDraws L (p + 2) (afterRound prover p earlier (List.ofFn ((w.coins r.2).symm c)))
-        (addRound acc r.1 (roundOf dg (bytesOf (replyTo prover p earlier)) r.2 c))⟩
+/-- Where the prover is in a repetition: the position of its next reply, the messages before it, the round's index in
+the repetition, and the coins drawn so far, as messages. -/
+structure RoundState where
+  p : ℕ
+  earlier : Option (List Message)
+  j : ℕ
+  seen : List Message
 
-/-- The two streams and the proof files the prover's rounds end with at given coins. -/
-def roundsOut : (L : List (Fin 2 × ℕ)) → (p : ℕ) → (earlier : Option (List Message)) →
-    (acc : List Flock.Round × List Flock.Round) → RoundCoins L → (List Flock.Round × List Flock.Round) × Array ByteArray
-  | [], p, earlier, acc, _ => (acc, last p earlier)
-  | r :: L, p, earlier, acc, ω =>
-    roundsOut L (p + 2) (afterRound prover p earlier (List.ofFn ((w.coins r.2).symm (w.coins r.2 ω.1))))
-      (addRound acc r.1 (roundOf dg (bytesOf (replyTo prover p earlier)) r.2 (w.coins r.2 ω.1))) ω.2
+/-- The state after a round's coins. -/
+def roundNext (st : RoundState) (n : ℕ) (bits : Fin (128 * n) → Bool) : RoundState :=
+  ⟨st.p + 2, afterRound prover st.p st.earlier (List.ofFn bits), st.j + 1, st.seen ++ [List.ofFn bits]⟩
 
-theorem roundsDraws_out : ∀ (L : List (Fin 2 × ℕ)) (p : ℕ) (earlier : Option (List Message))
-    (acc : List Flock.Round × List Flock.Round) (ω : RoundCoins L),
-    Draws.out _ _ (roundsDraws dg w prover last rootB pts L p earlier acc) ω =
-      ⟨rootB, pts, (roundsOut dg w prover last L p earlier acc ω).1.1, (roundsOut dg w prover last L p earlier acc ω).1.2,
-        (roundsOut dg w prover last L p earlier acc ω).2⟩
-  | [], _, _, _, _ => rfl
-  | r :: L, p, earlier, acc, ω =>
-    roundsDraws_out L (p + 2) (afterRound prover p earlier (List.ofFn ((w.coins r.2).symm (w.coins r.2 ω.1))))
-      (addRound acc r.1 (roundOf dg (bytesOf (replyTo prover p earlier)) r.2 (w.coins r.2 ω.1))) ω.2
+/-- The state after the coins of `L`. -/
+def repEnd : (L : List ℕ) → RoundState → CoinBits L → RoundState
+  | [], st, _ => st
+  | n :: L, st, b => repEnd L (roundNext prover st n b.1) b.2
+
+/-- The rounds the prover plays over the coins of `L`. -/
+def repRds : (L : List ℕ) → RoundState → CoinBits L → List Flock.Round
+  | [], _, _ => []
+  | n :: L, st, b =>
+    roundOf dg (bytesOf (replyTo prover st.p st.earlier)) n (w.coins n b.1) :: repRds L (roundNext prover st n b.1) b.2
+
+theorem repEnd_seen : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L),
+    (repEnd prover L st b).seen = st.seen ++ CoinBits.list L b
+  | [], _, _ => by simp [repEnd, CoinBits.list]
+  | n :: L, st, b => by
+    rw [repEnd, repEnd_seen L]
+    simp [roundNext, CoinBits.list]
+
+/-- Repetition `r`'s rounds `rs` after the rounds `acc` has. -/
+def addRounds (acc : List Flock.Round × List Flock.Round) (r : Fin 2) (rs : List Flock.Round) :
+    List Flock.Round × List Flock.Round :=
+  if r = 0 then (acc.1 ++ rs, acc.2) else (acc.1, acc.2 ++ rs)
+
+theorem addRounds_cons (acc : List Flock.Round × List Flock.Round) (r : Fin 2) (rd : Flock.Round)
+    (rs : List Flock.Round) : addRounds (addRound acc r rd) r rs = addRounds acc r (rd :: rs) := by
+  by_cases h : r = 0 <;> simp [addRounds, addRound, h]
+
+theorem addRounds_nil (acc : List Flock.Round × List Flock.Round) (r : Fin 2) : addRounds acc r [] = acc := by
+  by_cases h : r = 0 <;> simp [addRounds, h]
+
+/-- The play's rounds over a repetition are the repetition's rounds at its coins. -/
+theorem roundsPlay_rep (r : Fin 2) : ∀ (A : List ℕ) (M : List (Fin 2 × ℕ)) (st : RoundState)
+    (acc : List Flock.Round × List Flock.Round) (ω : RoundCoins (A.map (r, ·) ++ M)),
+    (roundsPlay dg w prover last rootB pts (A.map (r, ·) ++ M) st.p st.earlier acc).out ω =
+      (roundsPlay dg w prover last rootB pts M (repEnd prover A st (splitCoins r A M ω).1).p
+        (repEnd prover A st (splitCoins r A M ω).1).earlier
+        (addRounds acc r (repRds dg w prover A st (splitCoins r A M ω).1))).out (splitCoins r A M ω).2
+  | [], M, st, acc, ω => by
+    show (roundsPlay dg w prover last rootB pts M st.p st.earlier acc).out ω =
+      (roundsPlay dg w prover last rootB pts M st.p st.earlier (addRounds acc r [])).out ω
+    rw [addRounds_nil]
+  | n :: A, M, st, acc, ω => by
+    have ih := roundsPlay_rep r A M (roundNext prover st n ω.1)
+      (addRound acc r (roundOf dg (bytesOf (replyTo prover st.p st.earlier)) n (w.coins n ω.1))) ω.2
+    rw [addRounds_cons] at ih
+    show (roundsPlay dg w prover last rootB pts (A.map (r, ·) ++ M) (st.p + 2)
+      (afterRound prover st.p st.earlier (List.ofFn ((w.coins n).symm (w.coins n ω.1)))) _).out ω.2 = _
+    rw [Equiv.symm_apply_apply]
+    exact ih
 
 end Play
 
@@ -207,38 +267,34 @@ theorem turns_length : s.schedule.turns.length = 7 + 2 * (rounds s).length := by
   simp [rounds]
   omega
 
+/-- The turns from position 5 on: a reply and its coins per round, and the two proof frames. -/
+theorem turns_from (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) (i : ℕ) :
+    s.schedule.turns[5 + i]? =
+      (((rounds s).flatMap fun r => [Turn.reply, .coins (128 * r.2)]) ++ [.reply, .reply])[i]? := by
+  rw [turns_eq hp hw, List.append_assoc, Nat.add_comm]
+  rfl
+
+theorem length_pairs {α β : Type} (a : β) (f : α → β) (L : List α) :
+    (L.flatMap fun r => [a, f r]).length = 2 * L.length := by
+  simp [List.length_flatMap, Nat.mul_comm]
+
 theorem turns_round (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {j : ℕ}
     (hj : j < (rounds s).length) :
     s.schedule.turns[5 + 2 * j]? = some .reply ∧
       s.schedule.turns[6 + 2 * j]? = some (.coins (128 * ((rounds s)[j]).2)) := by
-  have hlen : ((rounds s).flatMap fun r => [Turn.reply, .coins (128 * r.2)]).length = 2 * (rounds s).length := by
-    simp [List.length_flatMap, Nat.mul_comm]
   obtain ⟨h0, h1⟩ := pairs_getElem? Turn.reply (fun r : Fin 2 × ℕ => Turn.coins (128 * r.2)) (rounds s) j
   rw [List.getElem?_eq_getElem hj] at h0 h1
-  rw [turns_eq hp hw]
-  constructor
-  · rw [List.getElem?_append_left (by simp [hlen]; omega), List.getElem?_append_right (by simp)]
-    simpa using h0
-  · rw [List.getElem?_append_left (by simp [hlen]; omega), List.getElem?_append_right (by simp; omega)]
-    rw [show 6 + 2 * j - [Turn.reply, .coins (8 * 320 - 1), .reply, .coins (128 * (2 * s.spec.mPts)), .reply].length =
-      2 * j + 1 by simp; omega]
-    simpa using h1
+  rw [show 6 + 2 * j = 5 + (2 * j + 1) by omega, turns_from hp hw, turns_from hp hw,
+    List.getElem?_append_left (by rw [length_pairs]; omega), List.getElem?_append_left (by rw [length_pairs]; omega)]
+  exact ⟨h0, h1⟩
 
 theorem turns_frames (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) :
     s.schedule.turns[5 + 2 * (rounds s).length]? = some .reply ∧
       s.schedule.turns[6 + 2 * (rounds s).length]? = some .reply := by
-  have hlen : ((rounds s).flatMap fun r => [Turn.reply, .coins (128 * r.2)]).length = 2 * (rounds s).length := by
-    simp [List.length_flatMap, Nat.mul_comm]
-  rw [turns_eq hp hw]
-  constructor
-  · rw [List.getElem?_append_right (by simp [hlen]; omega), show 5 + 2 * (rounds s).length - ([Turn.reply,
-      .coins (8 * 320 - 1), .reply, .coins (128 * (2 * s.spec.mPts)), .reply] ++ (rounds s).flatMap fun r => [Turn.reply,
-      .coins (128 * r.2)]).length = 0 by simp [hlen]; omega]
-    rfl
-  · rw [List.getElem?_append_right (by simp [hlen]; omega), show 6 + 2 * (rounds s).length - ([Turn.reply,
-      .coins (8 * 320 - 1), .reply, .coins (128 * (2 * s.spec.mPts)), .reply] ++ (rounds s).flatMap fun r => [Turn.reply,
-      .coins (128 * r.2)]).length = 1 by simp [hlen]; omega]
-    rfl
+  rw [show 6 + 2 * (rounds s).length = 5 + (2 * (rounds s).length + 1) by omega, turns_from hp hw, turns_from hp hw,
+    List.getElem?_append_right (by rw [length_pairs]), List.getElem?_append_right (by rw [length_pairs]; omega),
+    length_pairs]
+  simp
 
 /-- Each turn's round of a protocol on the setting's turns, whatever its decision. -/
 theorem argument_getElem? {dec : List Message → Bool} {i : ℕ} {t : Turn} (ht : s.schedule.turns[i]? = some t) :
@@ -248,68 +304,47 @@ theorem argument_getElem? {dec : List Message → Bool} {i : ℕ} {t : Turn} (ht
   rw [List.getElem?_append_left (by simpa [interaction, interactionFrom] using hi)]
   simp [interaction, interactionFrom, List.getElem?_eq_getElem hi]
 
-theorem protocol_getElem? {i : ℕ} {t : Turn} (ht : s.schedule.turns[i]? = some t) :
-    (protocol s)[i]? = some (t.round [] 0 i) :=
-  argument_getElem? ht
-
 variable {prover : Rounds.Reply Ask} {first : Message} {ω : Live s} {h : History} {dec : List Message → Bool}
+
+/-- A message that arrived is what its turn's round gives on the messages it reads. -/
+theorem entry_dispatch (ran : Protocol.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h) {k : ℕ}
+    {t : Turn} (ht : s.schedule.turns[k]? = some t) {x : Message} (hx : h[k]?.join = some x) :
+    ∃ xs, (t.round [] 0 k : Rounds.Round Ask).dependencies.mapM (fun i => if i < k then h[i]?.join else none) = some xs ∧
+      live s prover first ω k (t.round [] 0 k) xs = .ok (some x) := by
+  obtain ⟨y, sent, at_⟩ := interact_entry ran (argument_getElem? ht)
+  rw [at_, Option.join_some] at hx
+  subst hx
+  unfold Rounds.Round.dispatch at sent
+  split at sent
+  · exact ⟨_, ‹_›, sent⟩
+  · cases sent
 
 /-- A reply that arrived is the prover's answer to all the messages before it. -/
 theorem entry_reply (ran : Protocol.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h) {k : ℕ}
     (ht : s.schedule.turns[k]? = some .reply) {x : Message} (hx : h[k]?.join = some x) :
     h[k]?.join = replyTo prover k (before' (fun i => h[i]?.join) k) := by
-  obtain ⟨y, sent, at_⟩ := interact_entry ran (argument_getElem? ht)
-  rw [at_, Option.join_some] at hx
-  subst hx
-  rw [at_, Option.join_some]
+  obtain ⟨xs, read, sent⟩ := entry_dispatch ran ht hx
   have hd : (Turn.reply.round [] 0 k : Rounds.Round Ask).dependencies = List.range k := by
     simp [Turn.round, List.range_eq_range']
-  have hread : (List.range k).mapM (fun i => if i < k then h[i]?.join else none) =
-      before' (fun i => h[i]?.join) k := by
-    have := (Turn.reply.round [] 0 k : Rounds.Round Ask).read_eq (f := fun i => if i < k then h[i]?.join else none)
-      (g := fun i => h[i]?.join) (fun i hi => by rw [hd] at hi; exact ite_eq_left (List.mem_range.1 hi))
-    rw [hd] at this
-    exact this
-  unfold Rounds.Round.dispatch at sent
-  rw [hd, hread] at sent
-  cases hb : before' (fun i => h[i]?.join) k with
-  | none =>
-    rw [hb] at sent
-    cases sent
-  | some xs =>
-    rw [hb] at sent
-    have hl : live s prover first ω k (Turn.reply.round [] 0 k) = prover k (Turn.reply.round [] 0 k) :=
-      funext fun xs => ite_eq_right (by show ¬ ("prover" = "verifier"); decide)
-    have hs : prover k (Turn.reply.round [] 0 k) xs = .ok (some x) := by rw [← hl]; exact sent
-    simp [replyTo, say, hs]
+  have hread : before' (fun i => h[i]?.join) k = some xs := by
+    rw [← read, before', ← hd]
+    exact Rounds.Round.read_eq _ fun i hi => (ite_eq_left (List.mem_range.1 (hd ▸ hi))).symm
+  have hs : prover k (Turn.reply.round [] 0 k) xs = .ok (some x) := by
+    rw [← sent]
+    exact (ite_eq_right (by show ¬ ("prover" = "verifier"); decide)).symm
+  simp [hx, hread, replyTo, say, hs]
 
 /-- Coins that arrived are the provider's at that position. -/
 theorem entry_coins (ran : Protocol.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h) {i b : ℕ}
     (ht : s.schedule.turns[i]? = some (.coins b)) {x : Message} (hx : h[i]?.join = some x) :
     coinAt s first ω i = some x := by
-  obtain ⟨y, sent, at_⟩ := interact_entry ran (argument_getElem? ht)
-  rw [at_, Option.join_some] at hx
-  subst hx
-  unfold Rounds.Round.dispatch at sent
-  cases hd : ((Turn.coins b).round [] 0 i : Rounds.Round Ask).dependencies.mapM
-      (fun j => if j < i then h[j]?.join else none) with
-  | none =>
-    rw [hd] at sent
-    cases sent
-  | some xs =>
-    rw [hd] at sent
-    have hl : live s prover first ω i ((Turn.coins b).round [] 0 i) xs =
-        .ok ((coinAt s first ω (0 + i)).bind fun c => if c.length = b then some c else none) := rfl
-    have hs := (hl.symm.trans sent)
-    rw [Nat.zero_add] at hs
-    cases hc : coinAt s first ω i with
-    | none => rw [hc] at hs; cases hs
-    | some c =>
-      rw [hc] at hs
-      have : (if c.length = b then some c else none) = some x := Except.ok.inj hs
-      split at this
-      · exact this
-      · cases this
+  obtain ⟨xs, -, sent⟩ := entry_dispatch ran ht hx
+  have hs : (coinAt s first ω (0 + i)).bind (fun c => if c.length = b then some c else none) = some x := Except.ok.inj sent
+  rw [Nat.zero_add] at hs
+  obtain ⟨c, hc, hs⟩ := Option.bind_eq_some_iff.1 hs
+  split at hs
+  · exact hc.trans hs
+  · cases hs
 
 end Run
 
@@ -317,41 +352,31 @@ section Session
 
 variable (dg : ByteArray → ByteArray) {mPts : ℕ} (w : Wire mPts) (prover : Rounds.Reply Ask)
 
-/-- The two streams read off the messages `get` holds by position: each round's bytes at its reply's position and its
-coins at the next. -/
-def readRounds (get : ℕ → Option Message) : (L : List (Fin 2 × ℕ)) → (p : ℕ) →
-    (acc : List Flock.Round × List Flock.Round) → List Flock.Round × List Flock.Round
-  | [], _, acc => acc
-  | r :: L, p, acc =>
-    readRounds get L (p + 2) (addRound acc r.1 (roundOf dg (bytesOf (get p)) r.2 (w.coins r.2 (bitsOf (get (p + 1))))))
+/-- The rounds of one repetition read off the messages `get` holds from position `p` on: each round's bytes at its
+reply's position and its coins at the next. -/
+def repRounds (get : ℕ → Option Message) : List ℕ → ℕ → List Flock.Round
+  | [], _ => []
+  | n :: L, p => roundOf dg (bytesOf (get p)) n (w.coins n (bitsOf (get (p + 1)))) :: repRounds get L (p + 2)
 
-/-- If the messages from position `p + 1` on are the prover's answers and the coins `ω`, the prover's rounds end with
-the streams read off those messages. -/
-theorem roundsOut_eq (last : ℕ → Option (List Message) → Array ByteArray) (get : ℕ → Option Message) :
-    ∀ (L : List (Fin 2 × ℕ)) (p : ℕ) (acc : List Flock.Round × List Flock.Round) (ω : RoundCoins L),
-      (∀ j, j < L.length → get (p + 2 * j + 1) = replyTo prover (p + 2 * j + 1) (before' get (p + 2 * j + 1)) ∧
-        get (p + 2 * j + 2) = RoundCoins.message L ω j) →
-      roundsOut dg w prover last L (p + 1) (before' get (p + 1)) acc ω =
-        (readRounds dg w get L (p + 1) acc, last (p + 2 * L.length + 1) (before' get (p + 2 * L.length + 1)))
-  | [], _, _, _, _ => rfl
-  | r :: L, p, acc, ω, hget => by
-      obtain ⟨h1, h2⟩ := hget 0 (by simp)
-      have h2' : get (p + 2) = some (List.ofFn ω.1) := h2
-      have h1' : get (p + 1) = replyTo prover (p + 1) (before' get (p + 1)) := by simpa using h1
-      have ih := roundsOut_eq last get L (p + 2)
-        (addRound acc r.1 (roundOf dg (bytesOf (get (p + 1))) r.2 (w.coins r.2 ω.1))) ω.2 fun j hj => by
-          have := hget (j + 1) (by simpa using hj)
-          rw [show p + 2 * (j + 1) = p + 2 + 2 * j by omega] at this
-          exact this
-      rw [show p + 2 + 2 * L.length = p + 2 * (r :: L).length by simp; omega] at ih
-      have hb : bitsOf (get (p + 1 + 1)) = ω.1 := by rw [show p + 1 + 1 = p + 2 by omega, h2', bitsOf_ofFn]
-      have hnext : afterRound prover (p + 1) (before' get (p + 1))
-          (List.ofFn ((w.coins r.2).symm (w.coins r.2 ω.1))) = before' get (p + 2 + 1) := by
-        rw [Equiv.symm_apply_apply, afterRound, ← h1', ← before'_succ, ← h2', show p + 1 + 1 = p + 2 by omega,
-          ← before'_succ]
-      show roundsOut dg w prover last L (p + 1 + 2) _ _ ω.2 = (readRounds dg w get L (p + 1 + 2) _, _)
-      rw [hnext, ← h1', hb]
-      exact ih
+/-- Where the messages from position `p` on are the prover's answers and the coins `b`, the prover's rounds are those
+read off the messages, and its next reply reads all of them. -/
+theorem repRds_read (get : ℕ → Option Message) : ∀ (L : List ℕ) (p : ℕ) (st : RoundState) (b : CoinBits L), st.p = p →
+    st.earlier = before' get p →
+    (∀ j, j < L.length → get (p + 2 * j) = replyTo prover (p + 2 * j) (before' get (p + 2 * j)) ∧
+      get (p + 2 * j + 1) = (CoinBits.list L b)[j]?) →
+    repRds dg w prover L st b = repRounds dg w get L p ∧ (repEnd prover L st b).p = p + 2 * L.length ∧
+      (repEnd prover L st b).earlier = before' get (p + 2 * L.length)
+  | [], _, _, _, rfl, he, _ => ⟨rfl, rfl, he⟩
+  | n :: L, _, st, b, rfl, he, hget => by
+    have h1 : get st.p = replyTo prover st.p (before' get st.p) := (hget 0 (by simp)).1
+    have h2 : get (st.p + 1) = some (List.ofFn b.1) := (hget 0 (by simp)).2
+    rw [show st.p + 2 * (n :: L).length = st.p + 2 + 2 * L.length by simp; omega]
+    obtain ⟨r, next⟩ := repRds_read get L (st.p + 2) (roundNext prover st n b.1) b.2 rfl
+      (by rw [before'_succ, before'_succ, h2, h1, ← he]; rfl) fun j hj => by
+        rw [show st.p + 2 + 2 * j = st.p + 2 * (j + 1) by omega]
+        exact hget (j + 1) (by simpa using hj)
+    refine ⟨?_, next⟩
+    rw [repRds, r, repRounds, h2, bitsOf_ofFn, h1, ← he]
 
 variable (s : Setting) (w : Wire s.spec.mPts)
 
@@ -368,27 +393,108 @@ def linked (first : Message) (bits : Message) : Option (List Message) :=
   let upTo4 := andThen (andThen (opening prover first) (replyTo prover 2 (opening prover first))) (some bits)
   andThen upTo4 (replyTo prover 4 upTo4)
 
-/-- The prover as a strategy of the live table, after the verifier's first message. Each reply reads every earlier
-message of the interaction, replies and coins, and nothing else. -/
+/-- The prover's play of the live table on the live coins, after the verifier's first message. Each reply reads every
+earlier message of the interaction, replies and coins, and nothing else. -/
+def livePlay (first : Message) : Play (liveTable dg s.spec.mPts (rounds s).length) (Live s) :=
+  .send (bytesOf (replyTo prover 2 (opening prover first))) (.coin (Equiv.prodCongr w.point (Equiv.refl _)) fun pts =>
+    roundsPlay dg w prover (lastProofs prover s) _ pts (rounds s) 5
+      (linked prover first (List.ofFn (w.point.symm pts))) ([], []))
+
+/-- The prover as a strategy of the live table. -/
 def strategy (first : Message) : Strategy (liveTable dg s.spec.mPts (rounds s).length) :=
-  ⟨bytesOf (replyTo prover 2 (opening prover first)), fun pts =>
-    roundsStrategy dg w prover (lastProofs prover s) _ pts (rounds s) 5
-      (linked prover first (List.ofFn (w.point.symm pts))) ([], [])⟩
+  (livePlay dg prover s w first).strategy
 
 /-- The live coins as the coins of that play. -/
 def draws (first : Message) : Draws (liveTable dg s.spec.mPts (rounds s).length) (strategy dg prover s w first) (Live s) :=
-  ⟨RoundCoins (rounds s), inferInstance, Equiv.prodCongr w.point (Equiv.refl _), fun pts =>
-    roundsDraws dg w prover (lastProofs prover s) _ pts (rounds s) 5
-      (linked prover first (List.ofFn (w.point.symm pts))) ([], [])⟩
+  (livePlay dg prover s w first).draws
 
 /-- The session the messages `get` hold: the root at position 2, the link points at 3, the rounds from 5 on, and the
 proof files the two frames after the rounds decode to. -/
 def sessionOut (get : ℕ → Option Message) : LiveOut s.spec.mPts :=
-  ⟨bytesOf (get 2), w.point (bitsOf (get 3)), (readRounds dg w get (rounds s) 5 ([], [])).1,
-    (readRounds dg w get (rounds s) 5 ([], [])).2,
+  ⟨bytesOf (get 2), w.point (bitsOf (get 3)), repRounds dg w get s.schedule.plan 5,
+    repRounds dg w get s.schedule.plan (5 + 2 * s.schedule.plan.length),
     proofsOf s (bytesOf (get (5 + 2 * (rounds s).length))) (bytesOf (get (6 + 2 * (rounds s).length)))⟩
 
 end Session
+
+section Live
+
+variable {s : Setting} (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) (prover : Rounds.Reply Ask) (first : Message)
+
+/-- The state before repetition 0, the link points drawn. -/
+def firstState (pts : Fin 2 → Fin s.spec.mPts → 𝔽) : RoundState :=
+  ⟨5, linked prover first (List.ofFn (w.point.symm pts)), 0, [List.ofFn (w.point.symm pts)]⟩
+
+/-- The state before the next repetition: the same position and messages, its rounds counted from zero. -/
+def RoundState.restart (st : RoundState) : RoundState := ⟨st.p, st.earlier, 0, st.seen⟩
+
+/-- The rounds' live coins as the two repetitions' coins. -/
+def planCoins (s : Setting) : RoundCoins (rounds s) ≃ CoinBits s.schedule.plan × (CoinBits s.schedule.plan × Unit) :=
+  (splitCoins 0 s.schedule.plan (s.schedule.plan.map ((1 : Fin 2), ·) ++ [])).trans
+    (Equiv.prodCongr (Equiv.refl _) (splitCoins 1 s.schedule.plan []))
+
+/-- The state before repetition 1 at the live coins. -/
+def midState (ω : Live s) : RoundState :=
+  (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1).restart
+
+/-- The state after both repetitions at the live coins. -/
+def endState (ω : Live s) : RoundState :=
+  repEnd prover s.schedule.plan (midState w prover first ω) (planCoins s ω.2).2.1
+
+/-- The live play's outcome at the live coins: the root, the link points, each repetition's rounds at its coins, and the
+proof files after them. -/
+theorem liveOut_eq (ω : Live s) :
+    Draws.out _ _ (draws dg prover s w first) ω =
+      ⟨bytesOf (replyTo prover 2 (opening prover first)), w.point ω.1,
+        repRds dg w prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1,
+        repRds dg w prover s.schedule.plan (midState w prover first ω) (planCoins s ω.2).2.1,
+        lastProofs prover s (endState w prover first ω).p (endState w prover first ω).earlier⟩ := by
+  refine (roundsPlay_rep dg w prover (lastProofs prover s) _ _ 0 s.schedule.plan _
+    (firstState w prover first (w.point ω.1)) ([], []) ω.2).trans
+    ((roundsPlay_rep dg w prover (lastProofs prover s) _ _ 1 s.schedule.plan [] (midState w prover first ω) _ _).trans ?_)
+  simp only [addRounds, List.nil_append]
+  rfl
+
+/-- The live coins as messages: the link coin, then each round's. -/
+def liveList (ω : Live s) : List Message := List.ofFn ω.1 :: CoinBits.list ((rounds s).map (·.2)) ω.2
+
+theorem liveList_injective : Function.Injective (liveList (s := s)) := fun ω ω' h => by
+  simp only [liveList, List.cons.injEq] at h
+  exact Prod.ext (List.ofFn_injective h.1) (CoinBits.list_injective _ _ _ h.2)
+
+/-- The rounds' live coins as messages are the two repetitions'. -/
+theorem list_planCoins (ω : Live s) : CoinBits.list ((rounds s).map (·.2)) ω.2 =
+    CoinBits.list s.schedule.plan (planCoins s ω.2).1 ++ CoinBits.list s.schedule.plan (planCoins s ω.2).2.1 := by
+  refine (list_splitCoins 0 s.schedule.plan (s.schedule.plan.map ((1 : Fin 2), ·) ++ []) ω.2).trans
+    (congrArg _ ((list_splitCoins 1 s.schedule.plan [] _).trans (List.append_nil _)))
+
+/-- The coins seen after both repetitions are the live coins. -/
+theorem seen_eq (ω : Live s) : (endState w prover first ω).seen = liveList ω := by
+  rw [endState, repEnd_seen, midState, RoundState.restart, repEnd_seen, firstState, liveList, list_planCoins,
+    Equiv.symm_apply_apply]
+  simp
+
+/-- The bits after round `j` are its entry of the live coins' messages. -/
+theorem RoundCoins.message_eq : ∀ (L : List (Fin 2 × ℕ)) (ω : RoundCoins L) (j : ℕ),
+    RoundCoins.message L ω j = (CoinBits.list (L.map (·.2)) ω)[j]?
+  | [], _, _ => rfl
+  | _ :: _, _, 0 => rfl
+  | _ :: L, ω, j + 1 => RoundCoins.message_eq L ω.2 j
+
+theorem CoinBits.length_list : ∀ (L : List ℕ) (b : CoinBits L), (CoinBits.list L b).length = L.length
+  | [], _ => rfl
+  | _ :: L, b => congrArg (· + 1) (CoinBits.length_list L b.2)
+
+/-- The bits after round `j` of repetition `r`. -/
+theorem message_planCoins (ω : Live s) {j : ℕ} (hj : j < s.schedule.plan.length) :
+    RoundCoins.message (rounds s) ω.2 j = (CoinBits.list s.schedule.plan (planCoins s ω.2).1)[j]? ∧
+      RoundCoins.message (rounds s) ω.2 (s.schedule.plan.length + j) =
+        (CoinBits.list s.schedule.plan (planCoins s ω.2).2.1)[j]? := by
+  rw [RoundCoins.message_eq, RoundCoins.message_eq, list_planCoins, List.getElem?_append_left (by rwa [CoinBits.length_list]),
+    List.getElem?_append_right (by rw [CoinBits.length_list]; omega), CoinBits.length_list, Nat.add_sub_cancel_left]
+  exact ⟨rfl, rfl⟩
+
+end Live
 
 section Accepted
 
@@ -401,72 +507,43 @@ theorem ran_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts
     (ran : Protocol.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h)
     (some_ : ∀ i, i < s.schedule.turns.length → ∃ x, h[i]?.join = some x) :
     Draws.out _ _ (draws dg prover s w first) ω = sessionOut dg s w (fun i => h[i]?.join) := by
-  have hlen := turns_length (s := s)
-  have t0 : s.schedule.turns[0]? = some .reply := by rw [turns_eq hp hw]; rfl
-  have t1 : s.schedule.turns[1]? = some (.coins (8 * 320 - 1)) := by rw [turns_eq hp hw]; rfl
-  have t2 : s.schedule.turns[2]? = some .reply := by rw [turns_eq hp hw]; rfl
-  have t3 : s.schedule.turns[3]? = some (.coins (128 * (2 * s.spec.mPts))) := by rw [turns_eq hp hw]; rfl
-  have t4 : s.schedule.turns[4]? = some .reply := by rw [turns_eq hp hw]; rfl
-  obtain ⟨x0, e0⟩ := some_ 0 (by omega)
-  obtain ⟨x1, e1⟩ := some_ 1 (by omega)
-  obtain ⟨x2, e2⟩ := some_ 2 (by omega)
-  obtain ⟨x3, e3⟩ := some_ 3 (by omega)
-  obtain ⟨x4, e4⟩ := some_ 4 (by omega)
   let get : ℕ → Option Message := fun i => h[i]?.join
-  have g0 : get 0 = say prover 0 [] := entry_reply ran t0 e0
-  have g1 : get 1 = some first := by
-    have c := entry_coins ran t1 e1
-    show h[1]?.join = _
-    rw [e1, ← c]; simp [coinAt]
+  have lt {k : ℕ} {t : Turn} (ht : s.schedule.turns[k]? = some t) := (List.getElem?_eq_some_iff.1 ht).1
+  have reply {k : ℕ} (ht : s.schedule.turns[k]? = some .reply) : get k = replyTo prover k (before' get k) :=
+    have ⟨_, e⟩ := some_ k (lt ht)
+    entry_reply ran ht e
+  have coins {k b : ℕ} (ht : s.schedule.turns[k]? = some (.coins b)) : get k = coinAt s first ω k :=
+    have ⟨_, e⟩ := some_ k (lt ht)
+    e.trans (entry_coins ran ht e).symm
   have b2 : before' get 2 = opening prover first := by
-    rw [before'_succ, before'_succ, g0, g1]; rfl
-  have g2 : get 2 = replyTo prover 2 (opening prover first) := by rw [← b2]; exact entry_reply ran t2 e2
-  have g3 : get 3 = some (List.ofFn ω.1) := by
-    have c := entry_coins ran t3 e3
-    show h[3]?.join = _
-    rw [e3, ← c]; simp [coinAt]
-  have g4 : get 4 = replyTo prover 4 (before' get 4) := entry_reply ran t4 e4
-  have b5 : before' get 5 = linked prover first (List.ofFn ω.1) := by
-    have b4 : before' get 4 =
-        andThen (andThen (opening prover first) (replyTo prover 2 (opening prover first))) (some (List.ofFn ω.1)) := by
-      rw [before'_succ, before'_succ, b2, g2, g3]
-    rw [before'_succ, g4, b4]
+    rw [before'_succ, before'_succ, reply (k := 0) (by rw [turns_eq hp hw]; rfl),
+      coins (k := 1) (by rw [turns_eq hp hw]; rfl)]
     rfl
-  have hrounds : ∀ j, j < (rounds s).length →
-      get (4 + 2 * j + 1) = replyTo prover (4 + 2 * j + 1) (before' get (4 + 2 * j + 1)) ∧
-        get (4 + 2 * j + 2) = RoundCoins.message (rounds s) ω.2 j := by
-    intro j hj
-    obtain ⟨tr, tc⟩ := turns_round hp hw hj
-    obtain ⟨x, ex⟩ := some_ (5 + 2 * j) (by omega)
-    obtain ⟨y, ey⟩ := some_ (6 + 2 * j) (by omega)
-    rw [show 5 + 2 * j = 4 + 2 * j + 1 by omega] at tr ex
-    rw [show 6 + 2 * j = 4 + 2 * j + 2 by omega] at tc ey
-    refine ⟨entry_reply ran tr ex, ?_⟩
-    have c := entry_coins ran tc ey
-    show h[4 + 2 * j + 2]?.join = _
-    rw [ey, ← c]
-    have h6 : 6 ≤ 4 + 2 * j + 2 ∧ (4 + 2 * j + 2) % 2 = 0 := by omega
-    simp only [coinAt, show ¬ (4 + 2 * j + 2 = 1) by omega, show ¬ (4 + 2 * j + 2 = 3) by omega, ↓reduceIte, h6, and_self,
-      show (4 + 2 * j + 2 - 6) / 2 = j by omega]
+  have g2 : get 2 = replyTo prover 2 (opening prover first) := b2 ▸ reply (by rw [turns_eq hp hw]; rfl)
+  have g3 : get 3 = some (List.ofFn ω.1) := coins (by rw [turns_eq hp hw]; rfl)
+  have b5 : before' get 5 = linked prover first (List.ofFn ω.1) := by
+    rw [before'_succ, reply (k := 4) (by rw [turns_eq hp hw]; rfl), before'_succ, before'_succ, b2, g2, g3]
+    rfl
+  have hlen : (rounds s).length = 2 * s.schedule.plan.length := by simp [rounds]; omega
+  have coin {j : ℕ} (hj : j < (rounds s).length) : get (6 + 2 * j) = RoundCoins.message (rounds s) ω.2 j := by
+    rw [coins (turns_round hp hw hj).2]
+    simp [coinAt, show ¬ (6 + 2 * j = 1) by omega, show ¬ (6 + 2 * j = 3) by omega]
+  obtain ⟨r0, p0, e0⟩ := repRds_read dg w prover get s.schedule.plan 5 (firstState w prover first (w.point ω.1))
+    (planCoins s ω.2).1 rfl (by rw [b5, firstState, Equiv.symm_apply_apply]) fun j hj =>
+      ⟨reply (turns_round hp hw (by omega)).1, by
+        rw [Nat.add_right_comm]; exact (coin (by omega)).trans (message_planCoins ω hj).1⟩
+  obtain ⟨r1, p1, e1⟩ := repRds_read dg w prover get s.schedule.plan _ (midState w prover first ω)
+    (planCoins s ω.2).2.1 p0 e0 fun j hj => by
+      rw [show 5 + 2 * s.schedule.plan.length + 2 * j = 5 + 2 * (s.schedule.plan.length + j) by omega]
+      exact ⟨reply (turns_round hp hw (by omega)).1, by
+        rw [Nat.add_right_comm]; exact (coin (by omega)).trans (message_planCoins ω hj).2⟩
   obtain ⟨ta, tb⟩ := turns_frames hp hw
-  obtain ⟨xa, ea⟩ := some_ (5 + 2 * (rounds s).length) (by omega)
-  obtain ⟨xb, eb⟩ := some_ (6 + 2 * (rounds s).length) (by omega)
-  have fa : get (5 + 2 * (rounds s).length) =
-      replyTo prover (5 + 2 * (rounds s).length) (before' get (5 + 2 * (rounds s).length)) := entry_reply ran ta ea
-  have fb : get (6 + 2 * (rounds s).length) =
-      replyTo prover (6 + 2 * (rounds s).length) (before' get (6 + 2 * (rounds s).length)) := entry_reply ran tb eb
-  have ho : Draws.out _ _ (draws dg prover s w first) ω = _ :=
-    roundsDraws_out dg w prover (lastProofs prover s) (bytesOf (replyTo prover 2 (opening prover first))) (w.point ω.1)
-      (rounds s) 5 (linked prover first (List.ofFn (w.point.symm (w.point ω.1)))) ([], []) ω.2
-  have e : roundsOut dg w prover (lastProofs prover s) (rounds s) 5 (before' get 5) ([], []) ω.2 = _ :=
-    roundsOut_eq dg w prover (lastProofs prover s) get (rounds s) 4 ([], []) ω.2 hrounds
-  rw [ho, Equiv.symm_apply_apply, ← b5, e]
-  simp only [sessionOut, lastProofs]
-  rw [← g2, show 4 + 2 * (rounds s).length + 1 = 5 + 2 * (rounds s).length by omega, ← fa,
-    show andThen (before' get (5 + 2 * (rounds s).length)) (get (5 + 2 * (rounds s).length)) =
-      before' get (6 + 2 * (rounds s).length) by
-        rw [show 6 + 2 * (rounds s).length = 5 + 2 * (rounds s).length + 1 by omega, before'_succ],
-    show 5 + 2 * (rounds s).length + 1 = 6 + 2 * (rounds s).length by omega, ← fb]
+  have at_ : 5 + 2 * s.schedule.plan.length + 2 * s.schedule.plan.length = 5 + 2 * (rounds s).length := by omega
+  have files : lastProofs prover s (5 + 2 * (rounds s).length) (before' get (5 + 2 * (rounds s).length)) =
+      proofsOf s (bytesOf (get (5 + 2 * (rounds s).length))) (bytesOf (get (6 + 2 * (rounds s).length))) := by
+    rw [reply tb, show 6 + 2 * (rounds s).length = 5 + 2 * (rounds s).length + 1 by omega, before'_succ, reply ta]
+    rfl
+  rw [liveOut_eq, r0, r1, endState, p1, e1, at_, files, ← g2]
   show _ = LiveOut.mk (bytesOf (get 2)) (w.point (bitsOf (get 3))) _ _ _
   rw [g3, bitsOf_ofFn]
 
@@ -474,20 +551,19 @@ theorem ran_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts
 the outcome of the prover's play at the run's coins is the session they hold. -/
 theorem acceptsWith_out (o : Verity.Flock.Argument.Ops) (hp : s.schedule.points = 2)
     (hw : s.schedule.mPts = s.spec.mPts) (hacc : Accepted s (runAtWith o s first prover ω)) :
-    ∃ (h : History) (messages : List Message),
+    ∃ (h : History) (messages : List Message), runAtWith o s first prover ω = .ok h ∧
       (List.range s.schedule.turns.length).mapM (fun i => h[i]?.join) = some messages ∧
-      (decisionWith o s messages).isOk = true ∧
+      (∀ i, i < s.schedule.turns.length → ∃ x, h[i]?.join = some x) ∧ (decisionWith o s messages).isOk = true ∧
       Draws.out _ _ (draws dg prover s w first) ω = sessionOut dg s w (fun i => h[i]?.join) := by
   obtain ⟨h, ran, one⟩ := hacc
-  have ran' := ran
-  unfold runAtWith protocolWith argument at ran'
   have len : (interaction s.schedule.turns).length = s.schedule.turns.length := by
     simp [interaction, interactionFrom]
   rw [← len] at one
-  obtain ⟨messages, arrived, ok⟩ := (Rounds.verdict_one_of (live_follows s prover first ω) ran').mp one
-  refine ⟨h, messages, arrived, ok, ran_out dg w hp hw ran fun i hi => ?_⟩
-  obtain ⟨x, hx, -⟩ := mapM_get arrived i (by simpa using hi)
-  exact ⟨x, by simpa using hx⟩
+  obtain ⟨messages, arrived, ok⟩ := (Rounds.verdict_one_of (live_follows s prover first ω) ran).mp one
+  have all : ∀ i, i < s.schedule.turns.length → ∃ x, h[i]?.join = some x := fun i hi => by
+    obtain ⟨x, hx, -⟩ := mapM_get arrived i (by simpa using hi)
+    exact ⟨x, by simpa using hx⟩
+  exact ⟨h, messages, ran, arrived, all, ok, ran_out dg w hp hw ran all⟩
 
 end Accepted
 

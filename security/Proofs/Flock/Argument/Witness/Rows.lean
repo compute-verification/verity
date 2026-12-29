@@ -253,32 +253,36 @@ theorem holds_empty {l : Laid} {v : ℕ → Bool} {i : ℕ} (h : l.ra.getD i #[]
     (hv : v i = false) : Holds l v i := by
   unfold Holds; rw [h.1, h.2, hv]; rfl
 
+/-- Every row holds at `v` where the rows below `n` and row `c` read themselves, those from `m` to `c` hold, and those
+between `n` and `m` and past `c` are empty at values 0. -/
+theorem holds_by {l : Laid} {v : ℕ → Bool} {n m c : ℕ}
+    (hs : ∀ i, i < n ∨ i = c → l.ra.getD i #[] = #[i] ∧ l.rb.getD i #[] = #[i])
+    (he : ∀ i, n ≤ i ∧ i < m ∨ c < i → (l.ra.getD i #[] = #[] ∧ l.rb.getD i #[] = #[]) ∧ v i = false)
+    (hc : ∀ i, m ≤ i → i < c → Holds l v i) (i : ℕ) : Holds l v i := by
+  by_cases h1 : i < n ∨ i = c
+  · exact holds_self (hs i h1)
+  by_cases h2 : n ≤ i ∧ i < m ∨ c < i
+  · exact holds_empty (he i h2).1 (he i h2).2
+  · exact hc i (by omega) (by omega)
+
 /-- **Every row of the `sha512x3` net holds** at its forward evaluation from inputs that are 0 past the input bits. -/
-theorem sha_rows (hn : FixedNetsBuild) {x : ℕ → Bool} (hx : ∀ i, 4608 ≤ i → x i = false) (i : ℕ) :
-    Holds (HmNets.shaLaid ()) (vSha x) i := by
-  by_cases h1 : i < 4608
-  · exact holds_self (shaLaid_self h1)
-  by_cases h2 : i < 8192
-  · exact holds_empty (shaLaid_gap (by omega) h2) ((vSha_in h2).trans (hx i (by omega)))
-  by_cases h3 : i < 256000
-  · exact (Total.sha_total x).2 i (by rw [inRows_SHA_IN]; omega) (by rw [shaLaid_constPos hn]; exact h3)
-  by_cases h4 : i = 256000
-  · subst h4; exact holds_self (shaLaid_const hn)
-  · exact holds_empty ⟨getD_past (by rw [hn.1.1]; omega), getD_past (by rw [hn.1.2.1]; omega)⟩
-      (laidVal_past sha_outs (by rw [sha_end hn]; omega))
+theorem sha_rows (hn : FixedNetsBuild) {x : ℕ → Bool} (hx : ∀ i, 4608 ≤ i → x i = false) :
+    ∀ i, Holds (HmNets.shaLaid ()) (vSha x) i :=
+  holds_by (n := 4608) (m := 8192) (c := 256000)
+    (fun i h => h.elim shaLaid_self fun h => h ▸ shaLaid_const hn)
+    (fun i h => h.elim (fun h => ⟨shaLaid_gap h.1 h.2, (vSha_in h.2).trans (hx i h.1)⟩) fun h =>
+      ⟨⟨getD_past (by rw [hn.1.1]; omega), getD_past (by rw [hn.1.2.1]; omega)⟩,
+        laidVal_past sha_outs (by rw [sha_end hn]; omega)⟩)
+    fun i h h' => (Total.sha_total x).2 i (by rw [inRows_SHA_IN]; exact h) (by rw [shaLaid_constPos hn]; exact h')
 
 /-- **Every row of the `hm96` net holds** at its forward evaluation from inputs that are 0 past the input bits. -/
-theorem hm_rows (hn : FixedNetsBuild) {x : ℕ → Bool} (hx : ∀ i, 3072 ≤ i → x i = false) (i : ℕ) :
-    Holds (HmNets.hmLaid ()) (vHm x) i := by
-  by_cases h1 : i < 3072
-  · exact holds_self (hmLaid_self h1)
-  by_cases h2 : i < 4096
-  · exact holds_empty (hmLaid_gap (by omega) h2) ((vHm_in h2).trans (hx i (by omega)))
-  by_cases h3 : i < 246784
-  · exact (Total.hm_total x).2 i (by rw [inRows_HM_IN]; omega) (by rw [hmLaid_constPos hn]; exact h3)
-  by_cases h4 : i = 246784
-  · subst h4; exact holds_self (hmLaid_const hn)
-  · exact holds_empty ⟨getD_past (by rw [hn.2.1]; omega), getD_past (by rw [hn.2.2.1]; omega)⟩
-      (laidVal_past hm_outs (by rw [hm_end hn]; show 246784 < i; omega))
+theorem hm_rows (hn : FixedNetsBuild) {x : ℕ → Bool} (hx : ∀ i, 3072 ≤ i → x i = false) :
+    ∀ i, Holds (HmNets.hmLaid ()) (vHm x) i :=
+  holds_by (n := 3072) (m := 4096) (c := 246784)
+    (fun i h => h.elim hmLaid_self fun h => h ▸ hmLaid_const hn)
+    (fun i h => h.elim (fun h => ⟨hmLaid_gap h.1 h.2, (vHm_in h.2).trans (hx i h.1)⟩) fun h =>
+      ⟨⟨getD_past (by rw [hn.2.1]; omega), getD_past (by rw [hn.2.2.1]; omega)⟩,
+        laidVal_past hm_outs (by rw [hm_end hn]; show 246784 < i; omega)⟩)
+    fun i h h' => (Total.hm_total x).2 i (by rw [inRows_HM_IN]; exact h) (by rw [hmLaid_constPos hn]; exact h')
 
 end FlockArgument.Witness.Rows

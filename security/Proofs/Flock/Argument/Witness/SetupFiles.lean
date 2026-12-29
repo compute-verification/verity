@@ -71,22 +71,16 @@ theorem commit_circ (F : Files ls lh H K A B A' B' s1 s3 s4 s5 s6 hello) :
 
 end files
 
-theorem loadIn (ls lh : HmNets.Laid) (H K : ByteArray) (A B A' B' : Sparse) (s1 s3 s4 : String)
+/-- Both readings of a hidden-output statement's public file, with public input ports (here none) and without, are the
+population. -/
+theorem loads_both (ls lh : HmNets.Laid) (H K : ByteArray) (A B A' B' : Sparse) (s1 s3 s4 : String)
     (h : HmRow.loadPublic tM (circ0 ls lh H K A B A' B' s1) (pubH (hexOf H) (hexOf K)) =
       .ok (pop ls lh H K A B A' B' s1 s3 s4)) :
     HmIn.loadPublic tM (circ ls lh H K A B A' B' s1) {} (pubH (hexOf H) (hexOf K)) =
-      .ok (pop ls lh H K A B A' B' s1 s3 s4) := by
-  unfold HmIn.loadPublic
-  refine Eq.trans (congrArg (· >>= _) h) ?_
-  kernel_rfl'
-
-theorem loadOut (ls lh : HmNets.Laid) (H K : ByteArray) (A B A' B' : Sparse) (s1 s3 s4 : String)
-    (h : HmRow.loadPublic tM (circ0 ls lh H K A B A' B' s1) (pubH (hexOf H) (hexOf K)) =
-      .ok (pop ls lh H K A B A' B' s1 s3 s4)) :
-    HmOut.loadPublic tM (circ ls lh H K A B A' B' s1) (pubH (hexOf H) (hexOf K)) =
-      .ok (pop ls lh H K A B A' B' s1 s3 s4) := by
-  unfold HmOut.loadPublic
-  refine Eq.trans (congrArg (· >>= _) h) ?_
-  kernel_rfl'
+        .ok (pop ls lh H K A B A' B' s1 s3 s4) ∧
+      HmOut.loadPublic tM (circ ls lh H K A B A' B' s1) (pubH (hexOf H) (hexOf K)) =
+        .ok (pop ls lh H K A B A' B' s1 s3 s4) := by
+  unfold HmIn.loadPublic HmOut.loadPublic
+  constructor <;> refine Eq.trans (congrArg (· >>= _) h) ?_ <;> kernel_rfl'
 
 end FlockArgument.Witness.Copy16

@@ -1,17 +1,19 @@
-import Proofs.Constructions.Pouw.RefinesProverWire
+import Proofs.Constructions.Pouw.Refines
+import constructions.PearlPlus.Headline
 
 /-!
 # PoUW, a prover of the deployed graph is a prover of the library's
 
-`deployed_sound` counts library provers on the library's wire, and refines the deployed check on the words of each
-accepted run. Here any prover τ of the deployed graph (`deployedGraph`: `Rounds.pouw` with the deployed check on the
-deployed boundary) induces a library prover (`lift`) at each declaration: delivered the first challenge, it reads
-τ's ticket and sends the library's words of its passes (`ticketOf`); delivered both, it reads τ's openings and sends the
-library's words of the tiles the sample draws (`openingWords`). `lift_accepts` (ONE execution): at the same two
-challenges, a deployed accept in scope is a library accept of `lift τ d` at `wired`, the deployed scheme reading the
-library's challenges as the deployed boundary reads its own, or one of three collisions is returned. `deployed_count`
-(COUNT): `headline`'s bound on the counted runs of any prover τ. `deployed_count_each` (COUNT): the same where the
-declaration and the prover depend on the first challenge, since `headline` bounds each first challenge on its own.
+`deployed_sound` is the library's `headline` at `deployed width P.draws`, a count over library provers on the
+library's wire, beside the refinement of every deployed accepted run of any number of retained passes. Not
+established: a bound on the sampler's error η; that the salted products are jointly hard, which is Core's question.
+Any prover τ of the deployed graph (`deployedGraph`: `Rounds.pouw` with the deployed check on the deployed boundary)
+induces a library prover (`lift`) at each declaration: delivered the first challenge, it reads τ's ticket and sends
+the library's words of its passes (`ticketOf`); delivered both, it reads τ's openings and sends the library's words of
+the tiles the sample draws (`openingWords`). `lift_accepts` (ONE execution): at the same two challenges, a deployed
+accept in scope is a library accept of `lift τ d` at `wired`, the deployed scheme reading the library's challenges as
+the deployed boundary reads its own, or one of three collisions is returned. `deployed_count` (COUNT): `headline`'s
+bound on the counted runs of any prover τ.
 
 ## The orders
 
@@ -29,13 +31,20 @@ after `runCommitment` of the passes; the prover's device claims the opened tiles
 run a matrix multiplication sends the prover's files, with no coin; the verifier's bit is `RunSpec.check`.
 
 What differs from the deployed graph, by name: the declaration is the root, sent after the salt coin's commitment and
-before its opening, so it may depend on the commitment (`deployed_count_each` covers that), and the operands under the
+before its opening, so it may depend on the commitment, which `deployed_count` covers one first challenge at a time
+(`C1` a single challenge, any prover and any declaration); and the operands under the
 root are the record's, tied to it up to a fold collision; the salt coin reaches the prover at its opening and its
 manifests relay it, where the deployed boundary hands the prover c1; the two runs are joined by the commitment the
 verifier's device keeps; the sample is the deployed `drawKey` of the fresh bytes on the run's commitment and its
 streams, a hash of the second challenge, which `Within` idealizes at η; and the claim of the tiles over their bound is
 a message of its own after the sample, which an accepted run fixes from the openings. Not established here: that a
 prover of the lists' run induces a prover of the deployed graph with the same accepted runs.
+
+## The wire
+
+`wired width t saltBits sampleBits` is `deployed width t` reading the library's challenges as the deployed check reads
+its own: a challenge's word is turned back into its bits at its width and read as bytes (`wireBytes`), so the library's
+salt and sample at a challenge are the deployed ones at the same challenge (`checks_wired`, `wireBytes_unword`).
 
 ## Side conditions, by kind
 
@@ -51,10 +60,114 @@ namespace Verity.Constructions.Pouw.Refines
 
 open Rounds Rounds.Execution
 open PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
-open Verity.Constructions.Pouw
+open _root_.Constructions
 open _root_.Constructions.Common (unword enc dec dec_enc)
-open _root_.Constructions.PearlPlus (Ask checks verdict verdict_eq accepts verdicts Short Within
+open _root_.Constructions.PearlPlus (Ask checks coins verdict verdict_eq accepts verdicts Short Within
   miss readTicket total picks unframes)
+
+/-! ## The library's provers -/
+
+/-- **Pearl+ at the deployed primitives.** COUNT over every first challenge of `C1` and every sample source of
+`sources`, for any ONE prover σ of Core's execution and any declaration d: at `deployed width P.draws`, the runs
+accepted while the wrong tiles hold at least `num x / den` of the tickets, x the run's draws over the bound, are at most
+`cap` of den^t for each first challenge, and η sources for each (`headline`). And ONE execution: every accepted run of the
+deployed boundary on a version-2 record, whose tickets hold weight, is accepted by the library's
+check on the words read from it at the same scheme, or exhibits one of three collisions (`refines_declared`).
+Idealized: the deployed sample within η of uniform at every total σ's tickets lay out (`within`). -/
+theorem deployed_sound (width : ℕ) {P : Params} {select : Rounds.Message → Option Declaration}
+    (saltBits sampleBits : ℕ) (σ : Rounds.Execution.Strategy) (d : Rounds.Message) (C1 sources : List Rounds.Message)
+    (η : ℕ) (num : ℕ → ℕ) (den cap : ℕ)
+    (within : ∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (Common.dec width ticket) = some T →
+      Within (fun c2 => (deployed width P.draws).sample (Common.unword c2) T.words
+        (total (deployed width P.draws) T)) P.draws sources (total (deployed width P.draws) T) η)
+    (small : ∀ x, num x ≤ den → miss den (num x) P.draws x ≤ cap) :
+    hits (C1.flatMap fun c1 => sources.map (Prod.mk c1))
+        (fun ω => verdict (deployed width P.draws) saltBits sampleBits σ d ω.1 ω.2 = some [true] ∧
+          Short (deployed width P.draws) σ d sources num den ω.1 ω.2) * den ^ P.draws ≤
+      C1.length * (cap * sources.length + η * den ^ P.draws) ∧
+    ∀ (r : AcceptedRun Boundary.bytes P select) {c : ByteArray} {k : Coins}, bytes? r.transcript.salt = some c →
+      Coins.ofChallenge? c = some k → ∀ {w : Lean.Json}, r.declared.window = some w → wVersion w = .ok W_VERSION →
+      ticketTotal (tickets r.passes) ≠ 0 →
+      (checks (deployed width P.draws) (rootsOf (declaredRoots w)) (code c) (ticketOf (declaredRoots w) r.passes).words
+          (code r.decoded.source) (openingsOf width P.draws r (declaredRoots w) (code r.decoded.source))).isSome ∨
+        r.CoinBreak k ∨
+        (saltBreak k r.passes).isSome = true ∨
+        (foldBreak r.passes).isSome = true :=
+  ⟨PearlPlus.headline saltBits sampleBits C1 P.draws η num den cap within small,
+    fun r _ _ hc hk _ hw version hW => refines_declared width r hc hk hw version hW⟩
+
+/-! ## Words on the library's wire -/
+
+theorem unword_cons (b : Bool) (bs : Message) : unword (b :: bs) = 2 * unword bs + b.toNat := rfl
+
+theorem word_succ (w n : ℕ) : Common.word (w + 1) n = n.testBit 0 :: Common.word w (n / 2) := by
+  simp only [Common.word, List.range_succ_eq_map, List.map_cons, List.map_map]
+  congr 1
+  refine List.map_congr_left fun i _ => ?_
+  simp [Nat.testBit_add_one]
+
+/-- A challenge is its word's bits at its own width. -/
+theorem word_unword : ∀ m : Message, Common.word m.length (unword m) = m
+  | [] => rfl
+  | b :: bs => by
+    rw [List.length_cons, word_succ, unword_cons]
+    have h0 : (2 * unword bs + b.toNat).testBit 0 = b := by
+      cases b <;> simp [Nat.testBit_zero, Nat.mul_mod_right, Nat.add_mod]
+    have h1 : (2 * unword bs + b.toNat) / 2 = unword bs := by cases b <;> (simp; try omega)
+    rw [h0, h1, word_unword bs]
+
+/-! ## The deployed scheme on the library's challenges -/
+
+/-- A challenge's word as the bytes of its bits at width `n` (`bytes?`, the deployed boundary's reading). -/
+def wireBytes (n x : ℕ) : ByteArray := (bytes? (Common.word n x)).getD .empty
+
+theorem wireBytes_unword {m : Message} {b : ByteArray} (h : bytes? m = some b) : wireBytes m.length (unword m) = b := by
+  simp [wireBytes, word_unword, h]
+
+/-- **The deployed scheme on the library's wire**: `deployed width t`, its salt and its sample reading each challenge's
+word as the deployed boundary reads the challenge, its bits at their width as bytes. -/
+noncomputable def wired (width t saltBits sampleBits : ℕ) : PearlPlus.Scheme :=
+  { deployed width t with
+    salt := fun coin => (deployed width t).salt (code (wireBytes saltBits coin))
+    sample := fun source => (deployed width t).sample (code (wireBytes sampleBits source)) }
+
+/-- The check opens a list of rows by the scheme's `opens` alone. -/
+theorem opensAll_congr {S S' : PearlPlus.Scheme} (h : S.opens = S'.opens) :
+    PearlPlus.opensAll S = PearlPlus.opensAll S' := by
+  funext d r is os
+  induction is generalizing os <;> cases os <;> simp_all [PearlPlus.opensAll]
+
+theorem checks_wired (width t saltBits sampleBits : ℕ) (roots : List ℕ) (coin : ℕ) (ticket : List ℕ) (source : ℕ)
+    (openings : List ℕ) : checks (wired width t saltBits sampleBits) roots coin ticket source openings =
+      checks (deployed width t) roots (code (wireBytes saltBits coin)) ticket (code (wireBytes sampleBits source))
+        openings := by
+  have e : PearlPlus.opensAll (wired width t saltBits sampleBits) = PearlPlus.opensAll (deployed width t) :=
+    opensAll_congr rfl
+  unfold checks PearlPlus.tileCheck
+  rw [e]
+  rfl
+
+/-! ## The deployed graph against any prover -/
+
+/-- **The deployed graph**: Core's `Rounds.pouw`, the challenges `saltBits` and `sampleBits` wide, its test the deployed
+check on the deployed boundary (`pearl Boundary.bytes`). The prover's two messages are any prover's. -/
+def deployedGraph (P : Params) (select : Message → Option Declaration) (saltBits sampleBits : ℕ) : Graph Ask 1 :=
+  pearl Boundary.bytes P select "prover" "verifier" (Ask.work "prover") (Ask.salt "verifier", saltBits)
+    (Ask.sample "verifier", sampleBits) (fun _ _ => none) (fun _ _ _ => none)
+
+/-- The verdict of a prover's run of the deployed graph on a declaration under the two challenges. -/
+def deployedVerdict (P : Params) (select : Message → Option Declaration) (saltBits sampleBits : ℕ) (τ : Rounds.Execution.Strategy)
+    (d c1 c2 : Message) : Option Message :=
+  ((τ.play "prover" (coins c1 c2) (deployedGraph P select saltBits sampleBits) (fun _ => some d)).run []).1 ()
+
+/-- **The run of the deployed graph against any prover**, in closed form: delivered the first challenge, the prover
+replies with the ticket; delivered both, with the openings; the verdict is the deployed test of the five messages. -/
+theorem deployedVerdict_eq (P : Params) (select : Message → Option Declaration) (saltBits sampleBits : ℕ)
+    (τ : Rounds.Execution.Strategy) (d c1 c2 : Message) : deployedVerdict P select saltBits sampleBits τ d c1 c2 =
+      if c1.length = saltBits then (τ [[c1]]).bind fun ticket =>
+        if c2.length = sampleBits then (τ [[c1], [c1, c2]]).bind fun openings =>
+          some [Rounds.onStatement select (Boundary.bytes.accepts P) [d, c1, ticket, c2, openings]] else none
+      else none := (_root_.Constructions.PearlPlus.pouw_eq saltBits sampleBits τ d c1 c2 ..).1
 
 variable (width t : ℕ) (P : Params) (select : Message → Option Declaration)
 
@@ -90,7 +203,7 @@ noncomputable def openingWords (d c1 ticket c2 openings : Message) : Option (Lis
   some (unframes (((picks (deployed width t) (ticketOf (declaredRoots w) pl.passes) (code src)).map fun u =>
     openingOf (match slot pl.passes u with
       | some x => (op ms pl x.1 x.2).toOption.getD default
-      | none => default)).map _root_.Constructions.PearlPlus.TileOpening.words))
+      | none => default)).map PearlPlus.TileOpening.words))
 
 /-- The library's declaration message. -/
 def liftDecl (d : Message) : Message := ((declWords select d).map (enc width)).getD []
@@ -124,29 +237,35 @@ def Collides (c1 ticket : Message) : Prop :=
 
 /-! ## One execution -/
 
-theorem coins_bytes {m : Message} {e : EpochCoins} (h : Boundary.bytes.coins m = some e) :
-    ∃ c k, bytes? m = some c ∧ Coins.ofChallenge? c = some k := by
-  simp only [Boundary.bytes] at h
-  cases hb : bytes? m with
-  | none => simp [hb] at h
-  | some c =>
-    cases hk : Coins.ofChallenge? c with
-    | none => simp [hb, hk] at h
-    | some k => exact ⟨c, k, rfl, hk⟩
-
 theorem passesAt_run (r : AcceptedRun Boundary.bytes P select) :
     passesAt r.transcript.salt r.transcript.ticket = some r.passes := by
   have hm := (planMeans _ _ r.decoded.planned).2.1
   simp only [passesAt, r.decoded.salt_eq, r.decoded.ticket_eq, Option.bind_eq_bind, Option.bind_some]
   exact congrArg Except.toOption hm
 
-theorem openingWords_run (r : AcceptedRun Boundary.bytes P select) {w : Lean.Json} (hw : r.declared.window = some w)
-    :
+theorem openingWords_run (r : AcceptedRun Boundary.bytes P select) {w : Lean.Json} (hw : r.declared.window = some w) :
     openingWords width t P select r.transcript.declaration r.transcript.salt r.transcript.ticket r.transcript.sample
       r.transcript.openings = some (openingsOf width t r (declaredRoots w) (code r.decoded.source)) := by
   simp only [openingWords, r.selected, hw, r.decoded.salt_eq, r.decoded.ticket_eq, r.decoded.sample_eq,
     r.decoded.openings_eq, r.decoded.planned, Option.bind_eq_bind, Option.bind_some, Except.toOption]
   rfl
+
+/-- **An accept of Core's graph is a run of its prover**: where the deployed graph's run against any prover τ of Core's
+execution accepts at two challenges, τ, as a Pearl+ prover (`TicketProver.ofGeneral`), has an accepted run on them, the
+runs `sound_play_joint`, `sound_play_joint_declared` and `sound_tied` speak of. ONE execution. -/
+theorem runs_of_verdict {saltBits sampleBits : ℕ} {τ : Rounds.Execution.Strategy} {d c1 c2 : Message}
+    (ok : deployedVerdict P select saltBits sampleBits τ d c1 c2 = some [true]) :
+    ∃ r : AcceptedRun Boundary.bytes P select, (TicketProver.ofGeneral τ).runs d c1 r ∧ r.transcript.sample = c2 ∧
+      c1.length = saltBits ∧ c2.length = sampleBits := by
+  rw [deployedVerdict_eq] at ok
+  split at ok <;> [rename_i h1; cases ok]
+  obtain ⟨tk, e1, ok⟩ := Option.bind_eq_some_iff.1 ok
+  split at ok <;> [rename_i h2; cases ok]
+  obtain ⟨os, e2, ok⟩ := Option.bind_eq_some_iff.1 ok
+  have ok : onStatement select (Boundary.bytes.accepts P) [d, c1, tk, c2, os] = true := by simpa using ok
+  obtain ⟨s, hs, acc⟩ := (Option.any_eq_true _ _).1 ok
+  obtain ⟨D⟩ := Boundary.decoded acc
+  exact ⟨⟨⟨d, c1, tk, c2, os⟩, s, hs, D⟩, ⟨rfl, rfl, e1, e2⟩, rfl, h1, h2⟩
 
 /-- **A deployed accept is a library accept of the induced prover.** ONE execution, for any prover τ of the deployed
 graph, any declaration d and any two challenges: if the deployed graph's run accepts, the declaration states a
@@ -155,43 +274,25 @@ then the library graph's run of `lift τ d` at `wired`, on the library declarati
 accepts; or a collision fixed by the first challenge and the ticket is returned. No hypothesis on τ. -/
 theorem lift_accepts (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Rounds.Execution.Strategy) (d c1 c2 : Message)
     (ok : deployedVerdict P select saltBits sampleBits τ d c1 c2 = some [true])
-    (scope : ∀ tk, τ [[c1]] = some tk → InScope select d c1 tk)
-    (fitD : Fits width (declWords select d))
+    (scope : ∀ tk, τ [[c1]] = some tk → InScope select d c1 tk) (fitD : Fits width (declWords select d))
     (fitT : ∀ tk, τ [[c1]] = some tk → Fits width (ticketWords select d c1 tk))
     (fitO : ∀ tk os, τ [[c1]] = some tk → τ [[c1], [c1, c2]] = some os →
       Fits width (openingWords width P.draws P select d c1 tk c2 os)) :
-    verdict (wired width P.draws saltBits sampleBits) saltBits sampleBits (lift width P.draws P select τ d) (liftDecl width select d)
-        c1 c2 = some [true] ∨
+    verdict (wired width P.draws saltBits sampleBits) saltBits sampleBits (lift width P.draws P select τ d)
+        (liftDecl width select d) c1 c2 = some [true] ∨
       ∃ tk, τ [[c1]] = some tk ∧ Collides c1 tk := by
-  rw [deployedVerdict_eq] at ok
-  by_cases h1 : c1.length = saltBits
-  swap
-  · simp [h1] at ok
-  cases e1 : τ [[c1]] with
-  | none => simp [h1, e1] at ok
-  | some tk =>
-  by_cases h2 : c2.length = sampleBits
-  swap
-  · simp [h1, e1, h2] at ok
-  cases e2 : τ [[c1], [c1, c2]] with
-  | none => simp [h1, e1, h2, e2] at ok
-  | some os =>
-  simp only [h1, e1, h2, e2, ite_true, Option.bind_some, Option.some.injEq, List.cons.injEq, and_true] at ok
-  obtain ⟨s, hs, acc⟩ := (Option.any_eq_true _ _).1 (show (select d).any _ = true from ok)
-  obtain ⟨D⟩ := Boundary.decoded acc
+  obtain ⟨⟨⟨d, c1, tk, c2, os⟩, s, hs, D⟩, ⟨ed, es, e1, e2⟩, ec, h1, h2⟩ := runs_of_verdict P select ok
+  dsimp only [TicketProver.ofGeneral] at ed es e1 e2 ec
+  subst ed es ec
   let r : AcceptedRun Boundary.bytes P select := ⟨⟨d, c1, tk, c2, os⟩, s, hs, D⟩
   obtain ⟨w, ps, hw, version, hpass, hW⟩ := scope tk e1
   have hw' : r.declared.window = some w := by simpa [windowAt, hs] using hw
   have hps : r.passes = ps := Option.some.inj ((passesAt_run P select r).symm.trans hpass)
   subst hps
-  obtain ⟨c, k, hc, hk⟩ := coins_bytes D.salt_eq
+  obtain ⟨c, k, hc, hk, -⟩ := coins_bytes D.salt_eq
   rcases refines_declared width r hc hk hw' version hW with yes | coll
   swap
-  · refine .inr ⟨tk, rfl, c, k, r.passes, hc, hk, hpass, ?_⟩
-    rcases coll with h | h | h
-    · exact .inl ⟨_, _, D.salt_eq, D.ticket_eq, h⟩
-    · exact .inr (.inl h)
-    · exact .inr (.inr h)
+  · exact .inr ⟨tk, e1, c, k, r.passes, hc, hk, hpass, coll.imp_left fun h => ⟨_, _, D.salt_eq, D.ticket_eq, h⟩⟩
   refine .inl ?_
   have hd : declWords select d = some (rootsOf (declaredRoots w)) := by simp [declWords, hw]
   have ht : ticketWords select d c1 tk = some (ticketOf (declaredRoots w) r.passes).words := by
@@ -204,8 +305,9 @@ theorem lift_accepts (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Rounds.
   simp only [h1, h2, ite_true, lift, e1, e2, Option.bind_some, ht, ho, Option.map_some]
   show some [(verdicts _ _ _ _ _ _).isSome] = some [true]
   simp only [verdicts, liftDecl, hd, Option.map_some, Option.getD_some]
-  rw [show (wired width P.draws saltBits sampleBits).width = width from rfl, dec_enc pos (fitD _ hd), dec_enc pos (fitT tk e1 _ ht), dec_enc pos (fitO tk os e1 e2 _ ho), checks_wired]
-  rw [← h1, ← h2, wireBytes_unword hc, wireBytes_unword hsrc]
+  rw [show (wired width P.draws saltBits sampleBits).width = width from rfl, dec_enc pos (fitD _ hd),
+    dec_enc pos (fitT tk e1 _ ht), dec_enc pos (fitO tk os e1 e2 _ ho), checks_wired, ← h1, ← h2,
+    wireBytes_unword hc, wireBytes_unword hsrc]
   exact congrArg (fun b => some [b]) yes
 
 /-! ## The count -/
@@ -244,7 +346,7 @@ theorem deployed_count (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Round
         (Counted width P select saltBits sampleBits sources num den τ d) * den ^ P.draws ≤
       C1.length * (cap * sources.length + η * den ^ P.draws) := by
   refine Nat.le_trans (Nat.mul_le_mul_right _ (hits.mono_mem _ fun ω _ h => ?_))
-    (_root_.Constructions.PearlPlus.headline (S := wired width P.draws saltBits sampleBits)
+    (PearlPlus.headline (S := wired width P.draws saltBits sampleBits)
       (σ := lift width P.draws P select τ d) (d := liftDecl width select d) (sources := sources) saltBits sampleBits C1
       P.draws η num den cap within small)
   obtain ⟨ok, scope, fd, ft, fo, short⟩ := h
@@ -253,33 +355,5 @@ theorem deployed_count (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Round
     (fun tk e => (scope tk e).1) fd ft fo with yes | ⟨tk, e, coll⟩
   · exact yes
   · exact absurd coll (scope tk e).2
-
-private theorem sum_mul_le {α : Type} (f : α → ℕ) (K B : ℕ) :
-    ∀ l : List α, (∀ a ∈ l, f a * K ≤ B) → (l.map f).sum * K ≤ l.length * B
-  | [], _ => by simp
-  | a :: l, h => by
-    have ha := h a List.mem_cons_self
-    have hl := sum_mul_le f K B l fun b m => h b (List.mem_cons_of_mem _ m)
-    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.add_mul, Nat.succ_mul]
-    omega
-
-/-- **The same count where the declaration and the prover depend on the first challenge.** COUNT over every first
-challenge of `C1` and every sample source of `sources`: for any family of provers `T c1` and declarations `D c1` of the
-deployed graph, as when the deployed prover states the fixed operands' root after seeing the salt coin's commitment,
-the counted runs are at most `cap` of den^t for each first challenge, and η sources for each. Idealized as
-`deployed_count`. -/
-theorem deployed_count_each (saltBits sampleBits : ℕ) (pos : 0 < width) (T : Message → Rounds.Execution.Strategy)
-    (D : Message → Message) (C1 sources : List Message) (η : ℕ) (num : ℕ → ℕ) (den cap : ℕ)
-    (within : ∀ c1 ∈ C1, WithinAt width P select saltBits sampleBits sources η (T c1) (D c1) c1)
-    (small : ∀ x, num x ≤ den → miss den (num x) P.draws x ≤ cap) :
-    hits (C1.flatMap fun c1 => sources.map (Prod.mk c1))
-        (fun ω => Counted width P select saltBits sampleBits sources num den (T ω.1) (D ω.1) ω) * den ^ P.draws ≤
-      C1.length * (cap * sources.length + η * den ^ P.draws) := by
-  rw [hits.rows]
-  refine sum_mul_le _ _ _ C1 fun c1 m => ?_
-  have h := deployed_count width P select saltBits sampleBits pos (T c1) (D c1) [c1] sources η num den cap
-    (fun c m' => by rw [List.mem_singleton.mp m']; exact within c1 m) small
-  rw [hits.rows] at h
-  simpa using h
 
 end Verity.Constructions.Pouw.Refines

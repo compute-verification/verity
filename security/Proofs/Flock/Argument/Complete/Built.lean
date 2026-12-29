@@ -29,20 +29,6 @@ theorem setupHidden_regionBytes {tags : Tags} {cf pf : ByteArray} {coins : Coins
     assumption
 
 open Claims.Json (Same) in
-theorem same_of_good {j : Lean.Json} (h : Claims.Json.Good j) : Same j j := by
-  induction h with
-  | null => exact .null
-  | bool b => exact .bool b
-  | num m => exact .num _
-  | str x => exact .str x
-  | arr _ ih => exact .arr rfl fun i h₁ _ => ih _ (Array.getElem_mem h₁)
-  | obj hm _ ih =>
-    refine .obj hm hm (fun _ => rfl) fun k a b ha hb => ?_
-    rw [ha] at hb
-    obtain rfl := Option.some.inj hb
-    exact ih k a ha
-
-open Claims.Json (Same) in
 /-- A printable value is alike its rebuilt form. -/
 theorem same_norm {j : Lean.Json} (h : Claims.Json.Good j) : Same j (_root_.Flock.norm j) := by
   induction h with

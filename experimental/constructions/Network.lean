@@ -44,7 +44,9 @@ What limits any claim today (`NetworkVerifier/Period.lean`):
 * Its verdict does not read the jitter bound (`check`; the bound enters `Scan.terms` alone).
 * It accepts at most one window a period (`scanStartChecks`).
 * Only this check is run by a configuration. A relay run is covered by the rows audit only where
-  its result says the Lean check accepted. Nothing in a run marks when the traffic happened.
+  its result says the Lean check accepted.
+* Its only time is the attester's: each session signs its start, in milliseconds of its key's life on the attester's
+  clock (`NetworkVerifier.Period.startCheck`), a clause not carried here. Nothing in a run ties that life to a time outside it.
 
 Each line is ONE execution unless marked. A break is data of the run, returned by a finder:
 * `Attester.findBreak`, on the report's own rows and what the attester signed (`findBreak_mem`): a `Forgery`, a rows
@@ -73,6 +75,7 @@ Each line is ONE execution unless marked. A break is data of the run, returned b
   lengths, the starting state and each window's observation (`Explained`), each within its term's
   count (`Counted`), the secret takes at most 2^K values. Both are a `Prop` still to be proved, as is a
   window's error, a count over the audit's coins (`WindowError`).
+  `secrets_satisfiable`: the hypotheses of `secrets` hold together.
 * `Honest.lean`, `Instance.lean`: honest, rejected and forged runs, and K at 9,600 connections, evaluated.
 
 Not established: how often a finder succeeds, so `headline` has no COUNT. The only coins of `graph` are the
@@ -87,7 +90,9 @@ ingress roots as `net`, only on a family with no break and no two executions in 
 payload a sequence of roots. The first missing hypothesis is `Attester.Observes` for a real attester: a
 deployed row is a bucket's cells, not one tick's bits.
 
-The deployed check refines this one (`security/Proofs/Constructions/Network/Refines.lean`, `refines`),
-and the K it publishes is this one's (`published_K`). The converse fails by the clauses on the
+Where the period is in the rows form, the deployed check refines this one
+(`security/Proofs/Constructions/Network/Refines.lean`, `refines`), and the K it publishes is this one's
+(`published_K`). The rows' commitment is there any function, a parameter: the deployed check computes none, so whose
+collision `HashCollision.between` returns is the caller's to say. The converse fails by the clauses on the
 registrations' format that are not carried: the scan's wiring to the compute audits, its state and
 start, its ok bits, the class circuit. -/

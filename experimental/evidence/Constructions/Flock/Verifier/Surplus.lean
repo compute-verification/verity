@@ -11,13 +11,6 @@ open _root_.Flock.Reader (M)
 open _root_.Flock.Transcript (TM)
 open Verity.Local
 
-/-- With the usual number of items the last step does nothing. -/
-theorem surplus_none {m : Type → Type} [Monad m] {σ : Type} (step : Nat → σ → m σ) (usual : Nat) (s : σ) :
-    surplus step usual usual s = pure s := by
-  unfold surplus
-  rw [Nat.sub_self]
-  rfl
-
 /-- The reader t is where item i of a list begins, when the list begins at s. -/
 def Reaches {α : Type} (item : Nat → M α) (s : Reader) (i : Nat) (t : Reader) : Prop :=
   ∃ xs, (steps (fun i => oneMore (item i)) i #[]).run s = .ok (xs,t)
@@ -67,12 +60,13 @@ theorem shows_both {a b : Item} {x : Layout a} {y : Layout b} {P : a.type → Pr
   cases again
   exact k t w _ second holds.2
 
-theorem shows_as {a b : Item} {x : Layout a} {name : String} {f : a.type → b.type} {P : b.type → Prop}
-    (h : Shows x fun a => P (f a)) : Shows (.as name f x) P := by
+/-- A layout made from another shows P when that one shows what P says of the result. -/
+theorem shows_as {a b : Item} {x : Layout a} {name : String} {f : a.type → b.type} {Q : a.type → Prop} {P : b.type → Prop}
+    (h : Shows x Q) (weaker : ∀ a, P (f a) → Q a) : Shows (.as name f x) P := by
   intro r p s run holds
   obtain ⟨u,t,first,rest⟩ := read_bind run
   obtain ⟨rfl,rfl⟩ := read_pure rest
-  exact h r u t first holds
+  exact h r u t first (weaker u holds)
 
 /-- Reading more items keeps the ones on the list. -/
 theorem more_items {α : Type} (item : Nat → M α) (l : List Nat) (xs ys : Array α) (r s : Reader)
@@ -139,54 +133,44 @@ theorem proof_fixed (extra : Nat) : Fixed (proofLayout sh extra) := by
   simp [Fixed,proofLayout,paramsLayout,zerocheckLayout,lincheckLayout,switchLayout,ligeritoLayout,capLayout,openedLayout,
     finalLayout,rowsLayout,nonces,exactly,none_,digest,f128,f256,u32,u64,salts]
 
+/-- Find what a layout shows, part by part: nothing where every length is fixed. -/
+macro "shown" : tactic => `(tactic| repeat' first
+  | (refine shows_fixed (?_ : Fixed _); first | exact trivial | exact ⟨trivial,trivial⟩)
+  | refine shows_both (P := ?_) (Q := ?_) ?_ ?_
+  | refine shows_upTo (P := ?_) _ _ _ ?_)
+
 theorem masked_shows : Shows (maskedLayout sh) (Sizes sh) := by
-  have elements : Fixed f128 := trivial
-  have numbers : Fixed f256 := trivial
-  have item : ∀ {a : Item} {l : Layout a} (usual least : Nat) (what : String), Fixed l →
-      Shows (.upTo usual least what l) fun xs => xs.size = usual ∧ ∀ x ∈ xs, True :=
-    fun usual least what h => shows_upTo usual least what (shows_fixed h)
-  have level0 := shows_both (shows_fixed (l := .read (.tag (some "zk: level 0's hiding messages are missing")
-      "zk_level0: bad Option tag")) trivial) (shows_both (shows_fixed numbers) (shows_both (shows_fixed numbers)
-    (shows_both (shows_fixed numbers) (item (2*(sh.sched.levels.getD 0 default).q) 32 "ybar" numbers))))
-  have bytes : Fixed Layout.blob := trivial
-  have inner := shows_both (shows_fixed bytes) (shows_both (shows_fixed elements) (shows_both (shows_fixed elements)
-    (shows_both (shows_fixed bytes) (shows_both (shows_fixed bytes) (shows_both (shows_fixed elements)
-    (shows_both (item ((_root_.Flock.Zk.PadLayout.new sh.m sh.kLog sh.sched.k0).len + _root_.Flock.Zk.K_PAD) 16 "y" elements)
-    (shows_both (item _root_.Flock.Zk.Q 32 "opened" (l := f128 ⋆ f128) ⟨trivial,trivial⟩)
-    (shows_both (item _root_.Flock.Zk.Q 192 "salts" (l := .read (.bytes 192)) trivial)
-      (shows_upTo _root_.Flock.Zk.Q 8 "paths"
-        (item (innerDepth (_root_.Flock.Zk.PadLayout.new sh.m sh.kLog sh.sched.k0)) 64 "path"
-          (l := .read (.bytes 64)) trivial))))))))))
-  have blinds : Shows (level0Layout sh) fun m => m.ybar.size = 2*(sh.sched.levels.getD 0 default).q :=
-    shows_as fun r x s run size => level0 r x s run ⟨trivial,trivial,trivial,trivial,size,fun _ _ => trivial⟩
+  have blinds : Shows (level0Layout sh) fun m => m.ybar.size = 2*(sh.sched.levels.getD 0 default).q := by
+    refine shows_as (Q := ?_) ?_ ?_
+    rotate_left
+    · shown
+    · intro x size
+      simpa using size
   have closing : Shows (innerLayout sh) fun p =>
       p.y.size = (_root_.Flock.Zk.PadLayout.new sh.m sh.kLog sh.sched.k0).len + _root_.Flock.Zk.K_PAD ∧
       p.opened.size = _root_.Flock.Zk.Q ∧ p.salts.size = _root_.Flock.Zk.Q ∧ p.paths.size = _root_.Flock.Zk.Q ∧
-      ∀ x ∈ p.paths, x.size = innerDepth (_root_.Flock.Zk.PadLayout.new sh.m sh.kLog sh.sched.k0) :=
-    shows_as fun r x s run h => inner r x s run ⟨trivial,trivial,trivial,trivial,trivial,trivial,⟨h.1,fun _ _ => trivial⟩,
-      ⟨h.2.1,fun _ _ => trivial⟩,⟨h.2.2.1,fun _ _ => trivial⟩,h.2.2.2.1,fun x mem => ⟨h.2.2.2.2 x mem,fun _ _ => trivial⟩⟩
-  exact shows_as fun r x s run sizes => shows_both (shows_fixed (proof_fixed sh _)) (shows_both blinds closing) r x s run
+      ∀ x ∈ p.paths, x.size = innerDepth (_root_.Flock.Zk.PadLayout.new sh.m sh.kLog sh.sched.k0) := by
+    refine shows_as (Q := ?_) ?_ ?_
+    rotate_left
+    · shown
+    · intro x sizes
+      simpa using sizes
+  exact shows_as (shows_both (shows_fixed (proof_fixed sh _)) (shows_both blinds closing)) fun _ sizes =>
     ⟨trivial,sizes.ybar,sizes.y,sizes.opened,sizes.salts,sizes.paths,sizes.path⟩
 end Files
 
 section Accepted
 theorem run_ok {α β : Type} {x : TM α} {f : α → TM β} {t : Transcript} {b : β × Transcript}
     (h : (x >>= f).run t = .ok b) : ∃ a t', x.run t = .ok (a,t') ∧ (f a).run t' = .ok b := by
-  rw [StateT.run_bind] at h
-  obtain ⟨⟨a,t'⟩,first,h⟩ := bind_ok h
-  exact ⟨a,t',first,h⟩
+  rw [StateT.run_bind,bind_eq_ok] at h
+  obtain ⟨⟨a,t'⟩,h⟩ := h
+  exact ⟨a,t',h⟩
 
 theorem lifted_ok {α : Type} {x : V α} {t : Transcript} {b : α × Transcript} (h : (liftM x : TM α).run t = .ok b) :
     x = .ok b.1 := by
   cases x with
   | error e => cases h
   | ok a => cases h; rfl
-
-theorem unless_ok {b : Bool} {why : String} {u : Unit} (h : unlessRefused b why = .ok u) : b = true := by
-  unfold unlessRefused at h
-  split at h
-  · assumption
-  · cases h
 
 /-- Every turn of an accepted loop that keeps no state was accepted. -/
 theorem every_step (f : Nat → V Unit) (n : Nat) (t : Transcript) (b : Unit × Transcript)
@@ -231,17 +215,10 @@ theorem rep_sizes {spec : SessionSpec} {st : Setup} {sch : _root_.Flock.Schedule
     (h : repCheck masked spec st sch r sess files = .ok cap) :
     ∃ p, masked.decode (shapeOf masked st sch.1 extras.size) files[r]! = .ok p ∧
       Sizes (shapeOf masked st sch.1 extras.size) p := by
-  unfold repCheck at h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,linked',h⟩ := bind_ok h
+  simp only [repCheck,bind_eq_ok] at h
+  obtain ⟨_,_,_,linked',p,decoded,_,_,red,_,sw,_,op,opened,tr,closed,_⟩ := h
   rw [linked] at linked'
   cases linked'
-  obtain ⟨p,decoded,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨red,_,h⟩ := bind_ok h
-  obtain ⟨sw,_,h⟩ := bind_ok h
-  obtain ⟨op,opened,h⟩ := bind_ok h
-  obtain ⟨tr,closed,_⟩ := bind_ok h
   refine ⟨p,decoded,?_⟩
   have pads := pads_twice schedule
   -- the opening's first test
@@ -252,82 +229,52 @@ theorem rep_sizes {spec : SessionSpec} {st : Setup} {sch : _root_.Flock.Schedule
     simp only [Variant.hide,masked,Option.map_some] at start
     obtain ⟨_,_,test,_⟩ := run_ok start
     rw [check_eq] at test
-    have := unless_ok (lifted_ok test)
+    have := check_ok (lifted_ok test)
     simp only [Bool.and_eq_true,beq_iff_eq] at this
     exact this.1
   -- the inner proof's first test, and each column's
-  rw [map_eq_pure_bind] at closed
-  obtain ⟨⟨_,t⟩,closed,_⟩ := bind_ok closed
-  unfold Variant.close at closed
-  simp only [masked] at closed
+  rw [map_eq_pure_bind,bind_eq_ok] at closed
+  obtain ⟨⟨_,t⟩,closed,_⟩ := closed
+  simp only [Variant.close,verifyInner_eq] at closed
   obtain ⟨cs,t',_,closed⟩ := run_ok closed
-  rw [verifyInner_eq] at closed
-  unfold innerProof at closed
-  obtain ⟨_,_,shape,closed⟩ := run_ok closed
-  obtain ⟨_,_,_,closed⟩ := run_ok closed
-  obtain ⟨_,_,_,closed⟩ := run_ok closed
-  obtain ⟨_,_,_,closed⟩ := run_ok closed
-  obtain ⟨_,_,_,closed⟩ := run_ok closed
-  obtain ⟨_,_,_,closed⟩ := run_ok closed
-  obtain ⟨_,_,_,closed⟩ := run_ok closed
-  obtain ⟨_,_,_,closed⟩ := run_ok closed
-  have shape := unless_ok (lifted_ok shape)
+  simp only [innerProof,StateT.run_bind,bind_eq_ok] at closed
+  obtain ⟨_,shape,_,_,_,_,_,_,_,_,_,_,_,_,_,_,closed⟩ := closed
+  have shape := check_ok (lifted_ok shape)
   simp only [Bool.and_eq_true,beq_iff_eq] at shape
   obtain ⟨⟨⟨⟨⟨⟨y,cols⟩,salts⟩,paths⟩,_⟩,_⟩,_⟩ := shape
   refine ⟨blinds.trans pads,y,cols,salts,paths,fun x mem => ?_⟩
   obtain ⟨k,below,rfl⟩ := Array.mem_iff_getElem.mp mem
   have column := every_step _ _ _ _ closed k (paths ▸ below)
-  unfold columnCheck at column
-  obtain ⟨_,_,column⟩ := bind_ok column
-  obtain ⟨_,depth,_⟩ := bind_ok column
-  have := unless_ok depth
+  simp only [columnCheck,bind_eq_ok] at column
+  obtain ⟨_,_,_,depth,_⟩ := column
+  have := check_ok depth
   rw [getElem!_pos p.inner.paths k below] at this
   exact beq_iff_eq.mp this
 
 /-- **No surplus.** In an accepted masked decision both proof files are read
-    without a list of an unusual length, so each bounded list's last step
-    takes no item (`surplus_none`). -/
+    without a list of an unusual length. -/
 theorem accepted_usual (s : Setting) (messages : List Rounds.Message) (accepted : decide masked s messages = .ok ()) :
     ∃ m files spec t sch, wholeBytes messages = .ok m ∧ readFrames s m = .ok files ∧
       Plain.setupWith masked.zk masked.tags s.profile s.sample = .ok (spec,t) ∧
       masked.schedule (Setup.ofCircuit t) = .ok sch ∧
       ∀ r, r < 2 → Usual (maskedLayout (shapeOf masked (Setup.ofCircuit t) sch.1 (t.regions.size*spec.points))) ⟨files[r]!,0⟩ := by
   rw [decide_eq_check] at accepted
-  unfold decisionCheck at accepted
-  obtain ⟨m,whole,accepted⟩ := bind_ok accepted
-  obtain ⟨files,framed,accepted⟩ := bind_ok accepted
-  obtain ⟨text,_,accepted⟩ := bind_ok accepted
-  obtain ⟨_,_,accepted⟩ := bind_ok accepted
-  obtain ⟨⟨spec,t⟩,setup,accepted⟩ := bind_ok accepted
-  obtain ⟨_,session,_⟩ := bind_ok accepted
-  unfold sessionCheck at session
-  obtain ⟨_,_,session⟩ := bind_ok session
-  obtain ⟨_,_,session⟩ := bind_ok session
-  obtain ⟨sess,read,session⟩ := bind_ok session
-  obtain ⟨_,_,session⟩ := bind_ok session
-  obtain ⟨sch,schedule,session⟩ := bind_ok session
-  obtain ⟨_,_,session⟩ := bind_ok session
-  obtain ⟨_,_,session⟩ := bind_ok session
-  obtain ⟨_,_,session⟩ := bind_ok session
-  obtain ⟨_,first,session⟩ := bind_ok session
-  obtain ⟨_,second,_⟩ := bind_ok session
+  simp only [decisionCheck,sessionCheck,bind_eq_ok] at accepted
+  obtain ⟨m,whole,files,framed,text,_,_,_,⟨spec,t⟩,setup,_,⟨_,_,_,_,sess,read,_,_,sch,schedule,_,_,_,_,_,_,_,first,_,second,_⟩,_⟩ :=
+    accepted
   refine ⟨m,files,spec,t,sch,whole,framed,setup,schedule,fun r below => ?_⟩
   have rep : ∃ cap, repCheck masked spec (Setup.ofCircuit t) sch r sess files = .ok cap := by
     obtain rfl | rfl : r = 0 ∨ r = 1 := by omega
     · exact ⟨_,first⟩
     · exact ⟨_,second⟩
   obtain ⟨cap,rep⟩ := rep
-  have linked : ∃ extras, (Setup.ofCircuit t).extra sess.points = .ok extras := by
-    unfold repCheck at rep
-    obtain ⟨_,_,rep⟩ := bind_ok rep
-    obtain ⟨extras,linked,_⟩ := bind_ok rep
-    exact ⟨extras,linked⟩
-  obtain ⟨extras,linked⟩ := linked
+  have parts := rep
+  simp only [repCheck,bind_eq_ok] at parts
+  obtain ⟨_,_,extras,linked,_⟩ := parts
   obtain ⟨p,decoded,sizes⟩ := rep_sizes schedule linked rep
   have count : extras.size = t.regions.size*spec.points := by rw [extraClaims_size linked,decode_points read]
   rw [count] at decoded sizes
-  unfold Variant.decode at decoded
-  obtain ⟨⟨p',r'⟩,run,ended⟩ := bind_ok decoded
+  obtain ⟨⟨p',r'⟩,run,ended⟩ := bind_eq_ok.mp decoded
   have same : p' = p := by
     simp only [masked,maskedEnd] at ended
     split at ended
@@ -352,9 +299,8 @@ theorem mapM_ok {α β : Type} (f : α → V β) (xs : Array α) (ys : Array β)
     | nil => intro m h; cases h; simp
     | cons a l ih =>
       intro m h
-      rw [List.mapM_cons] at h
-      obtain ⟨b,first,h⟩ := bind_ok h
-      obtain ⟨m',rest,h⟩ := bind_ok h
+      simp only [List.mapM_cons,bind_eq_ok] at h
+      obtain ⟨b,first,m',rest,h⟩ := h
       cases h
       obtain ⟨size,each⟩ := ih m' rest
       refine ⟨by simp [size],fun x mem => ?_⟩
@@ -368,12 +314,6 @@ theorem mapM_ok {α β : Type} (f : α → V β) (xs : Array α) (ys : Array β)
   cases h
   simpa using go xs.toList m all
 
-theorem check_ok {b : Bool} {why : String} {u : Unit} (h : Record.check b why = .ok u) : b = true := by
-  unfold Record.check at h
-  split at h
-  · assumption
-  · cases h
-
 /-- The lists of a record that decodes, and that lists the setting's proof
     files, are as long as the graph's loops. Its rounds and their coins are
     not among them: no test on the record alone fixes their number. -/
@@ -386,33 +326,9 @@ theorem record_usual (spec : SessionSpec) (text : String) (r : RunRecord) (h : R
       (arr j "streams" = .ok streams ∧ streams.size = spec.repStreams.size) ∧
       (arr j s!"proof_{spec.dk}" = .ok digests ∧ digests.size = spec.repStreams.size) := by
   rw [decode_steps] at h
-  unfold decodeSteps at h
-  obtain ⟨j,parsed,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨l,link,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨points,pointList,h⟩ := bind_ok h
-  obtain ⟨pts,pointsRead,h⟩ := bind_ok h
-  obtain ⟨_,pointsTest,h⟩ := bind_ok h
-  obtain ⟨values,valueList,h⟩ := bind_ok h
-  obtain ⟨y,valuesRead,h⟩ := bind_ok h
-  obtain ⟨_,valuesTest,h⟩ := bind_ok h
-  obtain ⟨streams,streamList,h⟩ := bind_ok h
-  obtain ⟨ss,streamsRead,h⟩ := bind_ok h
-  obtain ⟨_,streamsTest,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨_,_,h⟩ := bind_ok h
-  obtain ⟨digests,digestList,h⟩ := bind_ok h
-  obtain ⟨ds,digestsRead,h⟩ := bind_ok h
+  simp only [decodeSteps,bind_eq_ok] at h
+  obtain ⟨j,parsed,_,_,_,_,_,_,l,link,_,_,_,_,_,_,_,_,_,_,_,_,_,_,points,pointList,pts,pointsRead,_,pointsTest,values,valueList,
+    y,valuesRead,_,valuesTest,streams,streamList,ss,streamsRead,_,streamsTest,_,_,_,_,_,_,digests,digestList,ds,digestsRead,h⟩ := h
   cases h
   have pointsTest := check_ok pointsTest
   have valuesTest := check_ok valuesTest
@@ -430,8 +346,7 @@ theorem record_usual (spec : SessionSpec) (text : String) (r : RunRecord) (h : R
     ⟨valueList,(mapM_ok _ _ _ valuesRead).1 ▸ valuesTest.1⟩,⟨streamList,(mapM_ok _ _ _ streamsRead).1 ▸ streamsTest.1⟩,
     ⟨digestList,(mapM_ok _ _ _ digestsRead).1 ▸ digestCount⟩⟩
   obtain ⟨q,there,read⟩ := pointEach p mem
-  unfold linkPoint at read
-  obtain ⟨items,listed,read⟩ := bind_ok read
+  obtain ⟨items,listed,read⟩ := bind_eq_ok.mp read
   refine ⟨items,listed,(mapM_ok _ _ _ read).1 ▸ ?_⟩
   have := Array.all_eq_true'.mp pointsTest.2 q there
   exact beq_iff_eq.mp this

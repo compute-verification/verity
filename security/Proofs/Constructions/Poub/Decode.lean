@@ -1,4 +1,4 @@
-import Poub.P2Protocol
+import Proofs.Constructions.Poub.Relation
 import Proofs.Flock.Claims.CanonLine
 import Proofs.Flock.Claims.CanonWf
 import Proofs.Flock.Claims.Complete.Json.Parse
@@ -46,17 +46,13 @@ theorem bind {x : V α} {y : V β} {f : α → V γ} {g : β → V δ} (h : Agre
     | error => cases hd
     | ok b => exact hf a b (h a b rfl rfl) c d hc hd
 
-theorem map {x : V α} {y : V β} {f : α → γ} {g : β → δ} (h : Agree R x y) (hf : ∀ a b, R a b → S (f a) (g b)) :
-    Agree S (f <$> x) (g <$> y) := by
-  intro c d hc hd
-  cases x with
-  | error => cases hc
-  | ok a => cases y with
-    | error => cases hd
-    | ok b => cases hc; cases hd; exact hf a b (h a b rfl rfl)
-
 theorem pure {a : α} {b : β} (h : R a b) : Agree R (Pure.pure a : V α) (Pure.pure b) := by
   intro c d hc hd; cases hc; cases hd; exact h
+
+theorem map {x : V α} {y : V β} {f : α → γ} {g : β → δ} (h : Agree R x y) (hf : ∀ a b, R a b → S (f a) (g b)) :
+    Agree S (f <$> x) (g <$> y) := by
+  rw [map_eq_pure_bind, map_eq_pure_bind]
+  exact h.bind fun a b r => .pure (hf a b r)
 
 theorem throw {y : V β} (s : String) : Agree R (MonadExcept.throw s : V α) y := by intro c d hc; cases hc
 
@@ -394,17 +390,11 @@ theorem same_bytes_two_ops : ∃ l l' : Line, lineOf (twoLines true) = .ok l ∧
 
 /-! ## What the decoder gives -/
 
-/-- Every line is one `P2Protocol.lineOf` decodes from a sorted value, as `decodeEvidence` makes every line
-(`decoded_of_evidence`). -/
+/-- Every line is one `P2Protocol.lineOf` decodes from a sorted value, as `decodeEvidence` makes every line. -/
 def Decoded (log : Array Line) : Prop := ∀ l ∈ log, ∃ j, sortedKeys j = true ∧ lineOf j = .ok l
 
 /-- **The evidence's lines are decoded**, whatever bytes it is read from. -/
 theorem decoded_of_evidence {b : ByteArray} {e : Evidence} (h : decodeEvidence b = .ok e) : Decoded e.log := by
-  have bind_ok : ∀ {α β : Type} {x : V α} {f : α → V β} {b : β}, x >>= f = .ok b → ∃ a, x = .ok a ∧ f a = .ok b := by
-    intro α β x f b h
-    cases x with
-    | error => cases h
-    | ok a => exact ⟨a, rfl, h⟩
   have sorted : ∀ {b : ByteArray} {j : Json}, Core.canonicalJson b = .ok j → sortedKeys j = true := by
     intro b j h
     unfold Core.canonicalJson at h
@@ -414,15 +404,15 @@ theorem decoded_of_evidence {b : ByteArray} {e : Evidence} (h : decodeEvidence b
       | (cases h; done)
       | (cases h; exact CanonRead.sortedKeys_of_wf _ (FlockComplete.JsonRT.parse_wf _ _ ‹_›))
   unfold decodeEvidence at h
-  obtain ⟨j, hj, h⟩ := bind_ok h
-  obtain ⟨_, _, h⟩ := bind_ok h
-  obtain ⟨es, he, h⟩ := bind_ok h
-  obtain ⟨log, hl, h⟩ := bind_ok h
-  obtain ⟨_, _, h⟩ := bind_ok h
-  obtain ⟨_, _, h⟩ := bind_ok h
+  obtain ⟨j, hj, h⟩ := bind_eq_ok_iff.1 h
+  obtain ⟨_, _, h⟩ := bind_eq_ok_iff.1 h
+  obtain ⟨es, he, h⟩ := bind_eq_ok_iff.1 h
+  obtain ⟨log, hl, h⟩ := bind_eq_ok_iff.1 h
+  obtain ⟨_, _, h⟩ := bind_eq_ok_iff.1 h
+  obtain ⟨_, _, h⟩ := bind_eq_ok_iff.1 h
   cases h
   have hs := sorted hj
-  obtain ⟨v, hv, he⟩ := bind_ok he
+  obtain ⟨v, hv, he⟩ := bind_eq_ok_iff.1 he
   have ha := ((Alike.mk hs hs rfl).get "log" _ v v hv hv).asArr _ es es he he
   rw [Array.mapM_eq_mapM_toList] at hl
   intro l hmem

@@ -1,4 +1,4 @@
-import evidence.Constructions.Flock.Verifier.Settle
+import evidence.Constructions.Flock.Verifier.Opening
 import evidence.Constructions.Flock.Verifier.Recorded
 import evidence.Constructions.Flows.Loops
 
@@ -119,7 +119,7 @@ theorem settleFlow_eval (sch : _root_.Flock.Schedule) (p : v.Proof) (sw : (F128 
   rw [settle_eq]
   have read : ∀ {α : Type} (f : LState → LM α), go (get >>= f) s = go (f s.1) s := fun _ => rfl
   simp only [read,go_bind,go_demand]
-  evaluate [settleFlow,hp,hw,hl,hv,hs,settleCheck,go_pure]
+  evaluate [settleFlow,hp,hw,hl,hv,hs,settleCheck,lastCheck,go_pure]
   refine bind_congr fun _ => bind_congr fun res => ?_
   rw [Flow.eval_fold t SettleWire.weights .words (fun i => oodStep (lastSize sch) (pointOf l.1 levels) levels s.1.oods[i]!)
     _ _ _ res (by rfl) (fun i res => by exact sample_eval v t _ s levels _ _ _ res hs hv rfl),held.oods]

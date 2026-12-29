@@ -15,6 +15,14 @@ open Verity.Local
 theorem go_demand {α : Type} (x : V α) (s : LState × Transcript) : go (demand x) s = x >>= fun a => pure ((a,s.1),s.2) := by
   cases x <;> rfl
 
+/-- A level's queries are as many as its strata say. -/
+theorem drawn_count (p : LigeritoProof) (lv : Level) (s : LState × Transcript) (d : (Queries × LState) × Transcript)
+    (h : go (drawQueries p lv) s = .ok d) : d.1.1.1.size = queryCount lv := by
+  rw [drawQueries,go_bind,bind_eq_ok] at h
+  obtain ⟨c,_,h⟩ := h
+  cases h
+  exact positions_size lv _
+
 variable (v : Variant)
 
 /-- The wires of the opening, of a level and of its queries. -/
@@ -74,19 +82,14 @@ def laneCarry : LaneCarry → OpeningWire
   | .lanes => .lanes
   | .live => .live
 
-def laneLeaves : OpeningWire → Option LaneCarry
-  | .lanes => some .lanes
-  | .live => some .live
-  | _ => none
+def laneLeaves (w : OpeningWire) : Option LaneCarry := home laneCarry [.lanes,.live] w
 
 theorem lane_eval (t : Val (Kind.type v) → Option Bool) (hide : v.Proof → Option Level0) (last : Bool) (p : v.Proof)
     (r : (Lanes × LState) × Transcript) (x : OpeningWire → Val (Kind.type v)) (hp : x .proof = ⟨.proof,p⟩) :
     Flow.eval t (laneFlow v hide last) (Sum.elim (laneWires v r) x ∘ fed laneLeaves) =
       laneWires v <$> go (laneRound (hide p) (ligeritoOf v p) last r.1.1) (after_ r) := by
-  evaluate [laneFlow,Flow.eval_bind2,fed,laneLeaves,laneWires,Sum.elim_inl,Sum.elim_inr,hp]
-  refine bind_congr fun d => congrArg Except.ok ?_
-  funext w
-  cases w <;> rfl
+  evaluate [home,laneCarry,laneFlow,Flow.eval_bind2,fed,laneLeaves,laneWires,Sum.elim_inl,Sum.elim_inr,hp]
+  same_wires
 
 /-- n lane rounds from no coins. -/
 def lanesFlow {O : Type} (hide : v.Proof → Option Level0) (n : Nat) (last : Nat → Bool)
@@ -108,9 +111,7 @@ theorem lanes_eval {O : Type} (t : Val (Kind.type v) → Option Bool) (hide : v.
     _ _ _ _ _ _ (((#[],(0,0)),s.1),s.2) (by funext w; cases w; rfl; exact hs)
     (fun i r => by exact lane_eval v t hide _ p r _ hp),go_steps]
   refine bind_congr fun r => ?_
-  congr 1
-  funext i
-  cases i <;> rfl
+  exact congrArg _ (funext fun i => by cases i <;> rfl)
 
 def merkleReads : MerkleWire → OpeningWire
   | .cap => .cap
@@ -167,25 +168,17 @@ theorem queries_eval (ms : MerkleScheme) (lv : Level) (lanes : Nat) (width : Arr
       queried v <$> go (queries ms (ligeritoOf v p) lv cap o lanes width l.1) s := by
   unfold queries
   evaluate [queriesFlow,Flow.eval_bind2,Flow.eval_sub,hp,hs,ho,go_bind,go_pure,go_demand]
-  have count : ∀ d, go (drawQueries (ligeritoOf v p) lv) s = .ok d → d.1.1.1.size = queryCount lv := by
-    intro d h
-    rw [drawQueries,go_bind] at h
-    obtain ⟨c,_,h⟩ := bind_ok h
-    cases h
-    exact positions_size lv _
   cases h : go (drawQueries (ligeritoOf v p) lv) s with
   | error e => rfl
   | ok d =>
     simp only [ok_bind]
-    rw [merkle_eval v ms cap lv.cap lv.d lanes (queryCount lv) d.1.1.1 o.rows o.siblings o.salts (count d h) _ hc rfl rfl rfl rfl]
+    rw [merkle_eval v ms cap lv.cap lv.d lanes (queryCount lv) d.1.1.1 o.rows o.siblings o.salts (drawn_count _ _ _ _ h) _ hc rfl rfl rfl rfl]
     evaluate [ho,hl]
     refine bind_congr fun _ => ?_
     rw [Flow.eval_fold (truth v) OpeningWire.sum .sum (fun j e => pure (e + (foldedRow width (eqTableK l.1) o.rows[j]!).smul
       ((eqTable d.1.1.2)[j]!))) _ _ _ 0 (by rfl) (fun j e => by
         evaluate [enforcedRow]
         rfl),steps_pure]
-    refine congrArg Except.ok ?_
-    funext w
-    cases w <;> rfl
+    same_wires
 
 end Verity.Flock.Argument.Verifier

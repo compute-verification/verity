@@ -11,47 +11,39 @@ open Common Rounds Rounds.Execution Verity.Security
 
 variable (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d c1 c2 : Message)
 
-/-- **The run of the graph against any prover**, in closed form: the ticket replies to the first
-    challenge, the openings to both, and the verdict is the check of the five messages. A challenge of
-    the wrong width or a missing reply ends the run with no verdict. -/
-theorem verdict_eq : verdict S saltBits sampleBits σ d c1 c2 =
-    if c1.length = saltBits then (σ [[c1]]).bind fun ticket =>
-      if c2.length = sampleBits then (σ [[c1], [c1, c2]]).bind fun openings =>
-        some [accepts S d c1 ticket c2 openings] else none
-    else none := by
-  simp only [verdict, outcome, outcomeOf, graph, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
-    Verity.Dataflow.foldM, Verity.Dataflow.rewire]
-  simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
-    Action.challenge, Action.reply, Action.reply₂, Action.test, Action.ofFn, Action.respond,
-    PrivateInput.respond, coins, delivered, nextTurn, Vector.get]
-  by_cases h1 : c1.length = saltBits
-  · simp only [h1, ite_true, Option.bind_some]
-    cases e1 : σ [[c1]] with
-    | none => simp
-    | some ticket =>
-      by_cases h2 : c2.length = sampleBits
-      · simp only [h2, ite_true, Option.bind_some]
-        cases e2 : σ [[c1], [c1, c2]] with
-        | none => simp [e2]
-        | some openings => simp [e2, test]
-      · simp [h2]
-  · simp [h1]
-
 /-- The ticket of the run: the prover's first reply in the log. -/
 def ticketOf : Option Message :=
-  ((replies "prover" ((σ.play "prover" (coins c1 c2) (graph S "prover" "verifier" saltBits sampleBits)
-    (fun _ => some d)).run []).2)[0]?).join
+  (σ.answers "prover" (coins c1 c2) (graph S "prover" "verifier" saltBits sampleBits) fun _ => some d).reply 0
 
-theorem ticketOf_eq : ticketOf S saltBits sampleBits σ d c1 c2 =
-    if c1.length = saltBits then σ [[c1]] else none := by
-  simp only [ticketOf, graph, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
+/-- **The run of any `Rounds.pouw` against any prover**, in closed form: the ticket replies to the first
+    challenge, the openings to both, and the verdict is the test of the five messages. A challenge of
+    the wrong width or a missing reply ends the run with no verdict. -/
+theorem pouw_eq {X : Type} (witness : Ask "prover" X) (commit : X → Message → Option Message)
+    (open_ : X → Message → Message → Option Message) (check : List Message → Bool) :
+    let g := Rounds.pouw "prover" "verifier" witness (.salt "verifier", saltBits) (.sample "verifier", sampleBits)
+      commit open_ check
+    outcome σ "prover" (coins c1 c2) d g = (if c1.length = saltBits then (σ [[c1]]).bind fun ticket =>
+      if c2.length = sampleBits then (σ [[c1], [c1, c2]]).bind fun openings =>
+        some [check [d, c1, ticket, c2, openings]] else none
+    else none) ∧ (σ.answers "prover" (coins c1 c2) g fun _ => some d).reply 0 =
+      if c1.length = saltBits then σ [[c1]] else none := by
+  simp only [Strategy.answers, Answers.ofLog, outcome, outcomeOf, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
     Verity.Dataflow.foldM, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Action.challenge, Action.reply, Action.reply₂, Action.test, Action.ofFn, Action.respond,
     PrivateInput.respond, coins, delivered, replies, nextTurn, Vector.get]
-  by_cases h1 : c1.length = saltBits
-  · cases e1 : σ [[c1]] <;> by_cases h2 : c2.length = sampleBits <;> simp [h1, e1, h2]
-  · simp [h1]
+  by_cases h1 : c1.length = saltBits <;> cases e1 : σ [[c1]] <;> by_cases h2 : c2.length = sampleBits <;>
+    simp [h1, e1, h2]
+  cases e2 : σ [[c1], [c1, c2]] <;> simp
+
+theorem verdict_eq : verdict S saltBits sampleBits σ d c1 c2 =
+    if c1.length = saltBits then (σ [[c1]]).bind fun ticket =>
+      if c2.length = sampleBits then (σ [[c1], [c1, c2]]).bind fun openings =>
+        some [accepts S d c1 ticket c2 openings] else none
+    else none := (pouw_eq saltBits sampleBits σ d c1 c2 ..).1
+
+theorem ticketOf_eq : ticketOf S saltBits sampleBits σ d c1 c2 =
+    if c1.length = saltBits then σ [[c1]] else none := (pouw_eq saltBits sampleBits σ d c1 c2 ..).2
 
 /-- **The ticket is fixed before the sample.** Over the runs of one prover as the two challenges vary,
     the ticket read off the run's log is fixed by the first challenge alone. -/
@@ -78,42 +70,42 @@ theorem verdicts_some {ticket openings : Message} {vs : List Bool}
       0 < total S T ∧ fs.length = (picks S T (unword c2)).length ∧
       ((picks S T (unword c2)).zip fs).mapM (fun x : Nat × List Nat =>
         tileCheck S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T x.1 x.2) = some vs := by
-  unfold verdicts checks at h
-  cases hT : readTicket (dec S.width ticket) with
-  | none => simp [hT] at h
-  | some T =>
-    cases hf : frames (dec S.width openings) with
-    | none => simp [hT, hf] at h
-    | some fs =>
-      simp only [hT, hf, Option.bind_eq_bind, Option.bind_some] at h
-      split at h
-      · next ok => exact ⟨T, fs, rfl, rfl, ok.1, ok.2, h⟩
-      · cases h
+  simp only [verdicts, checks, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  obtain ⟨T, hT, fs, hf, h⟩ := h
+  split at h
+  · next ok => exact ⟨T, fs, hT, hf, ok.1, ok.2, h⟩
+  · cases h
+
+/-- **The input bits acceptance checks, for one tile.** ONE execution; no assumption. A tile's check passes
+    on the opening the verifier reads from the words sent (the rows of A and of B, their paths, the leaf's
+    blind and path), and that opening satisfies the tile's equation. The tile's words are recomputed from
+    those rows and the salt, never read. -/
+theorem tileCheck_opening {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {ws : List Nat}
+    {inBound : Bool} (h : tileCheck S roots salt T u ws = some inBound) :
+    ∃ c g o, (tiles S T)[u]? = some (c, g) ∧ readTileOpening g.rows.length g.cols.length ws = some o ∧
+      Tile.Holds S roots salt T u o inBound := by
+  simp only [tileCheck, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  obtain ⟨⟨c, g⟩, ht, rootB, hr, o, ho, words, hp, h⟩ := h
+  split at h
+  · next ok =>
+    simp only [Bool.and_eq_true] at ok
+    exact ⟨c, g, o, ht, ho, c, g, rootB, words, ht, hr, ok.1.1.1, ok.1.1.2, hp, ok.1.2, ok.2, Option.some.inj h⟩
+  · cases h
 
 /-- **A tile's check is its equation**, of the opening read from the words sent. -/
 theorem Tile.accepts_holds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {ws : List Nat}
     {inBound : Bool} (h : tileCheck S roots salt T u ws = some inBound) :
-    ∃ o, Tile.Holds S roots salt T u o inBound := by
-  unfold tileCheck at h
-  cases ht : (tiles S T)[u]? with
-  | none => simp [ht] at h
-  | some cg =>
-    obtain ⟨c, g⟩ := cg
-    cases hr : roots[c.operand]? with
-    | none => simp [ht, hr] at h
-    | some rootB =>
-      cases ho : readTileOpening g.rows.length g.cols.length ws with
-      | none => simp [ht, hr, ho] at h
-      | some o =>
-        cases hp : S.product salt rootB c.shape g (o.a.map (·.1)) (o.b.map (·.1)) with
-        | none => simp [ht, hr, ho, hp] at h
-        | some words =>
-          simp only [ht, hr, ho, hp, Option.bind_eq_bind, Option.bind_some] at h
-          split at h
-          · next ok =>
-            simp only [Bool.and_eq_true] at ok
-            exact ⟨o, c, g, rootB, words, ht, hr, ok.1.1.1, ok.1.1.2, hp, ok.1.2, ok.2, Option.some.inj h⟩
-          · cases h
+    ∃ o, Tile.Holds S roots salt T u o inBound :=
+  have ⟨_, _, o, _, _, holds⟩ := tileCheck_opening h
+  ⟨o, holds⟩
+
+/-- Where every pair of an item and its partner passes, the pair at position j does. -/
+theorem mapM_zip_at {α β γ : Type} {f : α × β → Option γ} {us : List α} {fs : List β} {vs : List γ}
+    (len : fs.length = us.length) (all : (us.zip fs).mapM f = some vs) {j : Nat} (lt : j < us.length) :
+    ∃ b, f (us[j], fs[j]'(len ▸ lt)) = some b := by
+  have at_ : (us[j], fs[j]'(len ▸ lt)) ∈ us.zip fs := List.mem_iff_getElem.mpr ⟨j, by simp [len, lt], by simp⟩
+  obtain ⟨b, -, hb⟩ := List.mem_map.mp (mapM_eq_some.mp all ▸ List.mem_map_of_mem at_)
+  exact ⟨b, hb.symm⟩
 
 /-- **What an accepted run holds.** ONE execution, any prover; no assumption. Every tile the sample
     draws satisfies its equation, at the salt of the first challenge and the declared roots, on an
@@ -126,29 +118,20 @@ theorem accepted (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
       ∀ u ∈ picks S T (unword c2), ∃ o inBound,
         Tile.Holds S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o inBound := by
   rw [verdict_eq] at ok
-  by_cases h1 : c1.length = saltBits
-  · cases e1 : σ [[c1]] with
-    | none => simp [h1, e1] at ok
-    | some ticket =>
-      by_cases h2 : c2.length = sampleBits
-      · cases e2 : σ [[c1], [c1, c2]] with
-        | none => simp [h1, e1, h2, e2] at ok
-        | some openings =>
-          simp [h1, e1, h2, e2] at ok
-          have yes := ok
-          unfold accepts at ok
-          obtain ⟨vs, hv⟩ := Option.isSome_iff_exists.mp ok
-          obtain ⟨T, fs, hT, -, pos, len, all⟩ := verdicts_some hv
-          refine ⟨ticket, openings, T, rfl, rfl, by simp [ticketOf_eq, h1, e1], hT, pos, yes, fun u mem => ?_⟩
-          obtain ⟨j, lt, rfl⟩ := List.getElem_of_mem mem
-          have at_ : ((picks S T (unword c2))[j], fs[j]'(len ▸ lt)) ∈ (picks S T (unword c2)).zip fs := by
-            refine List.mem_iff_getElem.mpr ⟨j, by simp [len, lt], ?_⟩
-            simp
-          obtain ⟨b, -, hb⟩ := List.mem_map.mp (mapM_eq_some.mp all ▸ List.mem_map_of_mem at_)
-          obtain ⟨o, eq⟩ := Tile.accepts_holds hb.symm
-          exact ⟨o, b, eq⟩
-      · simp [h1, e1, h2] at ok
-  · simp [h1] at ok
+  split at ok
+  case isFalse => cases ok
+  obtain ⟨ticket, e1, ok⟩ := Option.bind_eq_some_iff.mp ok
+  split at ok
+  case isFalse => cases ok
+  obtain ⟨openings, e2, ok⟩ := Option.bind_eq_some_iff.mp ok
+  have yes : accepts S d c1 ticket c2 openings = true := by simpa using ok
+  obtain ⟨vs, hv⟩ := Option.isSome_iff_exists.mp yes
+  obtain ⟨T, fs, hT, -, pos, len, all⟩ := verdicts_some hv
+  refine ⟨ticket, openings, T, e1, e2, by simp [ticketOf_eq, *], hT, pos, yes, fun u mem => ?_⟩
+  obtain ⟨j, lt, rfl⟩ := List.getElem_of_mem mem
+  obtain ⟨b, hb⟩ := mapM_zip_at len all lt
+  obtain ⟨o, eq⟩ := Tile.accepts_holds hb
+  exact ⟨o, b, eq⟩
 
 /-- **The finder of a tree's break**, on two sequences of openings of one root: the first position at which
     the two values differ and both open, as a collision of the commitment, or none. -/
@@ -231,12 +214,7 @@ theorem holds_binds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o'
     simp [findBreak, ht, hr]
   rw [pair, Option.isSome_or, Bool.or_eq_true]
   by_cases ea : o.a.map (·.1) = o'.a.map (·.1)
-  · by_cases eb : o.b.map (·.1) = o'.b.map (·.1)
-    · refine .inl ⟨ea, eb, ?_⟩
-      rw [ea, eb] at hp
-      cases Option.some.inj (hp.symm.trans hp')
-      exact hw.symm.trans hw'
-    · exact .inr (.inr (findTreeBreak_isSome _ _ _ _ _ hb hb' eb))
+  · grind [findTreeBreak_isSome]
   · exact .inr (.inl (findTreeBreak_isSome _ _ _ _ _ ha ha' ea))
 
 end Constructions.PearlPlus

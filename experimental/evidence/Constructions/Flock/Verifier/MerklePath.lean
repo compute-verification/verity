@@ -52,11 +52,6 @@ theorem level_eval (at_ : Nat) (s : ByteArray × Nat) (siblings : Array ByteArra
     funext w
     cases w <;> simp [climbing,climbStep,h]
 
-/-- Both arms of the conditional are listed. An evaluation runs one. -/
-theorem level_names (at_ : Nat) : Flow.names (levelFlow v ms at_) = ["sibling","even","node","node","half"] := by
-  simp [Flow.names,levelFlow,nodeFlow,Flow.bind,Flow.choose,Dataflow.operations,Dataflow.operations_rewire,
-    operations_pipe,Step.unary,Step.binary]
-
 theorem climb_steps (siblings : Nat → ByteArray) (n k : Nat) (s : ByteArray × Nat) :
     ∃ i, (List.range' k n).foldlM (fun s i => (Except.ok (climbStep ms (siblings i) s) : V _)) s =
       .ok (climb ms s.1 s.2 ((List.range' k n).map siblings),i) := by
@@ -104,8 +99,6 @@ theorem path_eval {O : Type} (w first : Nat) (rest : Flow (Kind.type v) QueryWir
     (fun i s => by exact level_eval v ms _ s siblings _ rfl rfl hs)]
   obtain ⟨last,run⟩ := climb_steps ms (fun i => siblings[first+i]!) w 0 (leaf,position)
   rw [steps,run,ok_bind]
-  congr 1
-  funext i
-  cases i <;> rfl
+  exact congrArg _ (funext fun i => by cases i <;> rfl)
 
 end Verity.Flock.Argument.Verifier

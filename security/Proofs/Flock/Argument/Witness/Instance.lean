@@ -28,7 +28,7 @@ open Lean (Json)
 /-- **The files are served**, at the fitted setting of any sample. -/
 theorem served_prof (F : FilesAt argsO.1) {s : Setting}
     (hp : s.profile = prof lsO lhO HO KO) (hs : s.sample = sampleH) : ServedZk s := by
-  have hl := loadOut lsO lhO HO KO AO BO AO' BO' s1O s3O s4O (loads_files F)
+  have hl := (loads_both lsO lhO HO KO AO BO AO' BO' s1O s3O s4O (loads_files F)).2
   have hc : ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
       s.profile.files.tables = .ok cirO := by
     rw [hp, tags_prof]; exact circuitOf_files F

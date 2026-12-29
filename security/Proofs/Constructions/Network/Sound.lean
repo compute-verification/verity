@@ -7,9 +7,8 @@ import Proofs.Properties.Certifier.Records.Program
 /-!
 # Network accounting: what an accepted records check establishes
 
-`sound` is the link to the leak theorems' `NetTiming.Accepted` (through `relation_iff_accepted`), with error 0 and an
-explicit SHA-512 collision as its alternative. `traffic` and `bits_out` read the relation as bits per link and unit.
-`patterns_le`, `content_free` and `unsigned_any_key` say what it leaves open.
+`sound` is the relation, with error 0 and an explicit break as its alternative: a SHA-512 collision or a forged certificate. `traffic` reads it as what
+crossed each link. `content_free` and `unsigned_any_key` say what it leaves open.
 -/
 
 set_option autoImplicit false
@@ -59,14 +58,15 @@ theorem Attester.signed {D : Attester p} {X : ByteArray → Prop} (cf : CF X) (h
 
 /-- A verified certificate's head is the head of a record in the attester's log, for the same link and window. -/
 theorem logged {D : Attester p} {c : NetworkVerifier.Records.Commitment} {eg : ByteArray}
-    (cf : CF (D.Hashed (certifiedOf c) a eg)) (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) {d : Direction} {l : String}
-    {w : ℕ} {r : Certified} {dg : ByteArray} (hr : NetworkVerifier.Records.Published.certified r ∈ c.records)
+    (cf : CF (D.Hashed (certifiedOf c) a eg)) (honest : D.Honest)
+    (unforged : ¬ D.Forged (Shown (certifiedOf c))) {d : Direction} {l : String} {w : ℕ} {r : Certified} {dg : ByteArray}
+    (hr : NetworkVerifier.Records.Published.certified r ∈ c.records)
     (hl : r.head.link = l) (hv : Properties.NetworkRecords.CertificateVerifies p d l w r dg) :
     ∃ e ∈ D.log, e.session = p.session ∧ e.direction = d ∧ e.link = l ∧ e.window = (w : Int) ∧ e.head = r.head := by
   have hmem := mem_certifiedOf hr
   obtain ⟨hdg, hcd, -, hcl, hcdir, hcw, -⟩ := id hv
   obtain ⟨e, he, h1, h2, h3, h4, dg', hdg', h6⟩ := D.signed cf honest (authentic_of_verifies hv)
-    (unforged r (Array.mem_toList_iff.mp hmem)) (by rw [hcl, ← hl]; exact link_short hdg)
+    (Attester.not_forged.1 unforged _ ⟨r, Array.mem_toList_iff.mp hmem, rfl⟩) (by rw [hcl, ← hl]; exact link_short hdg)
     (fun x hx => .inl (.inl ⟨r, hmem, .inr (.inr hx)⟩)) (fun e he dg x hd hx => .inr (.inl ⟨e, he, .inr (.inr ⟨dg, hd, hx⟩)⟩))
   have hd := certificateDigest_inj cf (fun x hx => .inl (.inl ⟨r, hmem, .inr (.inl hx)⟩))
     (fun x hx => .inr (.inl ⟨e, he, .inr (.inl hx)⟩)) hdg hdg' (hcd.symm.trans h6)
@@ -78,8 +78,8 @@ theorem logged {D : Attester p} {c : NetworkVerifier.Records.Commitment} {eg : B
 is that grid's. Both checks' soundness goes through this. -/
 theorem Certifies.logged {D : Attester p} {c : NetworkVerifier.Records.Commitment} {eg : ByteArray} {X : ByteArray → Prop}
     (cf : CF X) (sub : ∀ x, D.Hashed (certifiedOf c) a eg x → X x) (honest : D.Honest)
-    (unforged : D.Unforged (certifiedOf c)) {d : Direction} {l : String} {w : ℕ} {g : NetworkVerifier.Check.Grid}
-    {par : ByteArray} {grid : NetworkVerifier.Records.RawGrid} {st : Option String} {r : Certified}
+    (unforged : ¬ D.Forged (Shown (certifiedOf c))) {d : Direction} {l : String} {w : ℕ}
+    {g : NetworkVerifier.Check.Grid} {par : ByteArray} {grid : NetworkVerifier.Records.RawGrid} {st : Option String} {r : Certified}
     (hr : NetworkVerifier.Records.Published.certified r ∈ c.records) (hl : r.head.link = l)
     (h : Certifies p d l w g par grid st r)
     (heads : ∀ H, recordHead l d w grid st g par true = .ok H → ∀ x, HeadString H x → X x) :
@@ -112,90 +112,75 @@ theorem declared_length (fit : EvidenceFits p a) (ℓ : Fin p.egress.size) :
     ∀ f ∈ (declaredLink p a ℓ).frames, f.payload.length = 8 * p.grid.frameBytes :=
   fit.2.2 _ (Array.mem_toList_iff.mpr (Array.mem_of_getElem? (declaredLink_getElem? fit ℓ)))
 
-/-- **The records check is sound**: an accepted signed unit's traffic is the declared program's, at an honest attester with
-unforged signatures; error 0, or a named collision. -/
+/-- **The records check is sound**: an accepted signed unit's traffic is the declared program's, at an honest attester;
+error 0, or this run's break: two strings it hashed that collide, or a published certificate the attester never signed. -/
 theorem sound {c : NetworkVerifier.Records.Commitment} {e : NetworkVerifier.Records.ByteEvidence}
     {pub : Unit} {prof : NetworkVerifier.Check.Profile} (ok : recordsCheck p c e = .accept pub prof)
-    (signed : AllCertified c) {D : Attester p} (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) :
-    Relation p e.toEvidence D.seen ∨ ∃ eg ig, ParamsDigests p eg ig ∧
-      Collides (D.Hashed (certifiedOf c) e.toEvidence eg) (D.Hashed (certifiedOf c) e.toEvidence eg) := by
+    (signed : AllCertified c) {D : Attester p} (honest : D.Honest) :
+    Relation p e.toEvidence D.seen ∨ (∃ eg ig, ParamsDigests p eg ig ∧
+      Collides (D.Hashed (certifiedOf c) e.toEvidence eg) (D.Hashed (certifiedOf c) e.toEvidence eg)) ∨
+      D.Forged (Shown (certifiedOf c)) := by
   obtain ⟨fit, eg, ig, hpd, hE, hI⟩ := records_accepts_iff.mp ⟨pub, prof, ok⟩
   by_cases hc : Collides (D.Hashed (certifiedOf c) e.toEvidence eg) (D.Hashed (certifiedOf c) e.toEvidence eg)
-  · exact .inr ⟨eg, ig, hpd, hc⟩
+  · exact .inr (.inl ⟨eg, ig, hpd, hc⟩)
+  by_cases unforged : D.Forged (Shown (certifiedOf c))
+  · exact .inr (.inr unforged)
   have cf : CF (D.Hashed (certifiedOf c) e.toEvidence eg) := collisionFree hc
   refine .inl fun t ht => ?_
-  have hT : 0 < p.grid.buckets := Nat.pos_of_ne_zero fun h => by simp [buckets, h] at ht
-  have hw : t / p.grid.buckets < p.windows := Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact ht)
-  have hi : t % p.grid.buckets < p.grid.buckets := Nat.mod_lt _ hT
-  have hti : t / p.grid.buckets * p.grid.buckets + t % p.grid.buckets = t := by
-    rw [Nat.mul_comm]; exact Nat.div_add_mod _ _
-  have hlen : t < D.seen.length := honest.length ▸ ht
-  have hseen : D.seen[t]? = some D.seen[t] := List.getElem?_eq_getElem hlen
-  -- what one record of link `κ` gives: a truthful head whose status is complete
-  have one : ∀ {d l r}, Properties.NetworkRecords.recordsAt c d l (t / p.grid.buckets) = [r] →
-      Properties.NetworkRecords.Complete r → ∃ r', r = .certified r' ∧ .certified r' ∈ c.records ∧
-        r'.head.link = l ∧ r'.head.status = none := by
+  obtain ⟨w, hw, i, hi, rfl⟩ := bucket_at ht
+  have hlen : w * p.grid.buckets + i < D.seen.length := honest.length ▸ ht
+  -- what one record of a boundary link gives: a complete head, and a certificate that says so
+  have one : ∀ {d l r}, Properties.NetworkRecords.recordsAt c d l w = [r] → Properties.NetworkRecords.Complete r →
+      ∃ r', r = .certified r' ∧ .certified r' ∈ c.records ∧ r'.head.link = l ∧ r'.head.status = none := by
     intro d l r hR hC
-    have hmem : r ∈ Properties.NetworkRecords.recordsAt c d l (t / p.grid.buckets) := hR ▸ List.mem_singleton_self r
-    obtain ⟨hm, hn⟩ := List.mem_filter.mp hmem
+    obtain ⟨hm, hn⟩ := List.mem_filter.mp (hR ▸ List.mem_singleton_self r :
+      r ∈ Properties.NetworkRecords.recordsAt c d l w)
     obtain ⟨r', rfl⟩ := signed r (Array.mem_toList_iff.mp hm)
     simp only [decide_eq_true_eq] at hn
     exact ⟨r', rfl, Array.mem_toList_iff.mp hm, hn.2.1, hC.1⟩
+  have key : ∀ {κ d l r dg}, .certified r ∈ c.records → r.head.link = l → r.head.status = none →
+      Properties.NetworkRecords.CertificateVerifies p d l w r dg → (d, l) = boundary p κ →
+      D.seen[w * p.grid.buckets + i].status κ = .complete := by
+    intro κ d l r dg hm hl hst hcv hb
+    obtain ⟨en, hen, hs, hdir, hlk, hwin, hhead⟩ := logged cf honest unforged hm hl hcv
+    exact honest.complete_at hen hs (by rw [hdir, hlk, hb]) hw hwin (hhead ▸ hst) hi hlen
+  have hzip := fun ℓ => zip_index fit ℓ (declaredLink_getElem? fit ℓ)
+  have hdecl := fun ℓ => CheckProofs.declares_declared (fit.2.1 _ (Array.mem_toList_iff.mpr
+    (Array.mem_of_getElem? (declaredLink_getElem? fit ℓ))))
   refine ⟨hlen, fun ℓ => ?_, fun κ => ?_⟩
-  · obtain ⟨r, hR, hC, -, hP⟩ := hE _ _ (zip_index fit ℓ (declaredLink_getElem? fit ℓ)) _ hw
+  · obtain ⟨r, hR, hC, -, hP⟩ := hE _ _ (hzip ℓ) _ hw
     obtain ⟨r, rfl, hm, hl, hst⟩ := one hR hC
-    have hdecl := CheckProofs.declares_declared (fit.2.1 _ (Array.mem_toList_iff.mpr
-      (Array.mem_of_getElem? (declaredLink_getElem? fit ℓ))))
-    have hzip := zip_index fit ℓ (declaredLink_getElem? fit ℓ)
-    obtain ⟨en, hen, hs, hdir, hlk, hwin, hH⟩ := (certifiesProgram_iff.mp (hP _ hdecl)).logged cf (fun _ h => h) honest
-      unforged hm hl fun H hH x hx => .inl (.inr ⟨_, _, hzip, _, hw, _, hdecl, .inr ⟨H, hH, hx⟩⟩)
+    obtain ⟨en, hen, hs, hdir, hlk, hwin, hH⟩ := (certifiesProgram_iff.mp (hP _ (hdecl ℓ))).logged cf (fun _ h => h) honest
+      unforged hm hl fun H hH x hx => .inl (.inr ⟨_, _, hzip ℓ, _, hw, _, hdecl ℓ, .inr ⟨H, hH, hx⟩⟩)
     obtain ⟨-, hgrid⟩ := honest.truthful en hen hs (Fin.castAdd _ ℓ) (by simp [boundary, hdir, hlk]) _ hw hwin
     obtain ⟨par, dl, hrec⟩ := hgrid ℓ rfl
     obtain ⟨hgg, -⟩ := GridProofs.recordHead_grid_inj cf hrec hH
       (fun x hx => .inr (.inr ⟨ℓ, _, hw, hx⟩))
-      (fun x hx => .inl (.inr ⟨_, _, hzip, _, hw, _, hdecl, .inl hx⟩))
-    have := GridProofs.bytesGrid_inj hgg (fun u s f hf => ?_) (fun u s f hf => ?_) _ hi
-    · rw [hti] at this
-      exact (D.row_seen hseen ℓ).symm.trans this
+      (fun x hx => .inl (.inr ⟨_, _, hzip ℓ, _, hw, _, hdecl ℓ, .inl hx⟩))
+    refine (D.row_seen (List.getElem?_eq_getElem hlen) ℓ).symm.trans
+      (GridProofs.bytesGrid_inj hgg (fun u s f hf => ?_) (fun u s f hf => ?_) _ hi)
     · have := honest.row_length hf; omega
     · obtain ⟨k, hk, rfl⟩ := Properties.NetworkRecords.Program.expectedRow_frame hf
       rw [NetworkAttester.payloads, List.getElem?_eq_getElem hk]
       simp [declared_length fit ℓ _ (List.getElem_mem hk)]
-  · have key : ∀ {d l r dg}, Properties.NetworkRecords.recordsAt c d l (t / p.grid.buckets) = [.certified r] →
-        .certified r ∈ c.records → r.head.link = l → r.head.status = none →
-        Properties.NetworkRecords.CertificateVerifies p d l (t / p.grid.buckets) r dg → (d, l) = boundary p κ →
-        D.seen[t].status κ = .complete := by
-      intro d l r dg _ hm hl hst hcv hb
-      obtain ⟨en, hen, hs, hdir, hlk, hwin, hhead⟩ := logged cf honest unforged hm hl hcv
-      exact (honest.truthful en hen hs κ (by rw [hdir, hlk, hb]) _ hw hwin).1 (hhead ▸ hst) _ hi _ (by rw [hti]; exact hseen)
-    induction κ using Fin.addCases with
+  · induction κ using Fin.addCases with
     | left ℓ =>
-      obtain ⟨r, hR, hC, -, hP⟩ := hE _ _ (zip_index fit ℓ (declaredLink_getElem? fit ℓ)) _ hw
+      obtain ⟨r, hR, hC, -, hP⟩ := hE _ _ (hzip ℓ) _ hw
       obtain ⟨r, rfl, hm, hl, hst⟩ := one hR hC
-      obtain ⟨dg, -, hcv, -⟩ := hP _ (CheckProofs.declares_declared (fit.2.1 _ (Array.mem_toList_iff.mpr
-        (Array.mem_of_getElem? (declaredLink_getElem? fit ℓ)))))
-      exact key hR hm hl hst hcv (by simp [boundary])
+      obtain ⟨dg, -, hcv, -⟩ := hP _ (hdecl ℓ)
+      exact key hm hl hst hcv (by simp [boundary])
     | right ℓ =>
       obtain ⟨r, hR, hC, hH⟩ := hI p.ingress[ℓ] (by simp) _ hw
       obtain ⟨r, rfl, hm, hl, hst⟩ := one hR hC
       obtain ⟨dg, hcv, -⟩ := hH
-      exact key hR hm hl hst hcv (by simp [boundary])
+      exact key hm hl hst hcv (by simp [boundary])
 
 /-! ## What the relation bounds -/
 
 theorem ofFn_prefix {α : Type} {S n : ℕ} (hn : n ≤ S) (g : ℕ → α) :
     (List.ofFn fun s : Fin S => if s.1 < n then some (g s.1) else none).filterMap id = (List.range n).map g := by
-  have h1 : (List.ofFn fun s : Fin S => if s.1 < n then some (g s.1) else none) =
-      (List.range S).map fun s => if s < n then some (g s) else none := by
-    rw [List.ofFn_eq_map, ← List.map_coe_finRange_eq_range, List.map_map]; rfl
   obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hn
-  rw [h1, List.range_add, List.map_append, List.filterMap_append, List.map_map]
-  have h2 : ((List.range m).map ((fun s => if s < n then some (g s) else none) ∘ fun x => n + x)).filterMap id = [] := by
-    simp
-  have h3 : ((List.range n).map fun s => if s < n then some (g s) else none) = (List.range n).map (some ∘ g) :=
-    List.map_congr_left fun s hs => by simp [List.mem_range.mp hs]
-  rw [h2, h3, List.append_nil, List.filterMap_map]
-  simp
+  simp [List.ofFn_add, List.ofFn_eq_map, List.filterMap_map, Function.comp_def, ← List.map_coe_finRange_eq_range]
 
 /-- How many frames the declared schedule releases on link `ℓ` in bucket `u`. -/
 def releases (p : Params) (a : Evidence) (ℓ : Fin p.egress.size) (u : ℕ) : ℕ :=
@@ -249,38 +234,6 @@ theorem traffic {seen : List (Seen p)} (h : Relation p a seen) (ℓ : Fin p.egre
     rw [NetTiming.linkFrames_take_succ _ _ hl, traffic h ℓ t (by omega), hr, rowFrames_declared, List.range_succ,
       List.map_append, List.sum_append, List.take_add]
     simp
-
-/-- **Bits out, per link and unit**: the attester saw at most `8B` bits for each declared frame and for each of the
-`W·T·r` slots. -/
-theorem bits_out (fit : EvidenceFits p a) {seen : List (Seen p)} (h : Relation p a seen) (ℓ : Fin p.egress.size) :
-    (NetTiming.linkFrames (seen.take (buckets p)) ℓ).flatten.length ≤
-      min (declaredLink p a ℓ).frames.length (buckets p * p.grid.allocation) * (8 * p.grid.frameBytes) := by
-  have hsum : ((List.range (buckets p)).map (releases p a ℓ)).sum ≤ buckets p * p.grid.allocation := by
-    have := List.sum_le_length_nsmul ((List.range (buckets p)).map (releases p a ℓ)) p.grid.allocation (by
-      simp only [List.mem_map]; rintro _ ⟨u, -, rfl⟩; exact releases_le ℓ u)
-    simpa using this
-  rw [traffic h ℓ _ le_rfl, List.length_flatten]
-  refine (List.sum_le_length_nsmul _ (8 * p.grid.frameBytes) ?_).trans ?_
-  · simp only [List.mem_map]
-    rintro _ ⟨f, hf, rfl⟩
-    obtain ⟨f', hf', rfl⟩ := List.mem_map.mp (List.mem_of_mem_take hf)
-    exact (declared_length fit ℓ _ hf').le
-  · have := sum_releases_le (a := a) ℓ (buckets p)
-    rw [smul_eq_mul]
-    refine Nat.mul_le_mul_right _ ?_
-    simp only [List.length_map, List.length_take]
-    omega
-
-/-- From a finite set of openings with jitter below `J`, accepted runs show at most `#A · J^(W·T)` traffic patterns. The
-advice is the whole opening, so this bounds no leak (`content_free`). -/
-theorem patterns_le (A : Finset Evidence) (J : ℕ) :
-    {seen : List (Seen p) | seen.length = buckets p ∧ (∀ x ∈ seen, x.jitter < J) ∧ ∃ a ∈ A, Relation p a seen}.encard ≤
-      ((A.card * J ^ buckets p : ℕ) : ℕ∞) := by
-  let P : NetTiming.EgressPrediction p.egress.size p.grid.allocation Unit A := ⟨fun t _ a ℓ => declaredRow p a.1 ℓ t⟩
-  refine (Set.encard_le_encard ?_).trans ((NetTiming.encard_accSeqs_le_advice P (fun _ _ => ()) (buckets p) J).trans
-    (by simp))
-  rintro seen ⟨hl, hj, a, ha, h⟩
-  exact ⟨hl, hj, ⟨a, ha⟩, relation_iff_accepted.mp h⟩
 
 /-! ## What the relation does not bound -/
 

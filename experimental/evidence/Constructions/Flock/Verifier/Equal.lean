@@ -11,23 +11,6 @@ open Lean (Json)
 
 variable (v : Variant)
 
-/-- The work of one repetition, as Core lists a graph's operations. -/
-theorem rep_names (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
-    Flow.names (rep v links spec st sch r) =
-      ["stream","link claims","proof file"] ++ Flow.names (decodeFlow v (shapeOf v st sch.1 links)) ++
-      ["admit","start"] ++ Flow.names (sumcheckFlow v (v.held st sch.1) (v.reducing st)) ++
-      ["claims"] ++ Flow.names (ringSwitchFlow v (2 + links)) ++ Flow.names (openingFlow v st.merkle sch r) ++ ["transcript"] ++
-      (match v.closing with | none => [] | some c => Flow.names (closeFlow v c st sch.1)) ++ ["consumed","root"] := by
-  have last : ∀ {O : Type} (rest : Flow (Kind.type v) RepWire O), Flow.names (ending v st sch.1 rest) =
-      (match v.closing with | none => [] | some c => Flow.names (closeFlow v c st sch.1)) ++ Flow.names rest := by
-    intro O rest
-    unfold ending
-    cases v.closing with
-    | none => rfl
-    | some c => simp only [names_sub]
-  simp only [rep,last,names_bind,names_sub,names_ret,Step.unary,Step.binary,Step.ternary,List.append_assoc,List.cons_append,
-    List.nil_append]
-
 /-- One repetition's check as the steps in sequence. -/
 def repCheck (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat)
     (sess : RunRecord) (files : Array ByteArray) : V ByteArray := do
@@ -63,9 +46,7 @@ theorem ending_eval {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest 
     rw [Flow.eval_sub,closeFlow_eval v c closing st sch p red op t _ (by exact hp) (by exact hr) (by exact ho) (by exact ht)]
     simp only [map_eq_pure_bind,bind_assoc,pure_bind]
     refine bind_congr fun d => ?_
-    congr 1
-    funext i
-    cases i <;> rfl
+    exact congrArg _ (funext fun i => by cases i <;> rfl)
 
 theorem rep_eval (links : Nat) (spec : SessionSpec) (st : Setup)
     (sch : _root_.Flock.Schedule × Nat) (r : Nat) (sess : RunRecord) (files : Array ByteArray)
@@ -79,17 +60,17 @@ theorem rep_eval (links : Nat) (spec : SessionSpec) (st : Setup)
   evaluate [onto,hs,Flow.eval_sub]
   refine bind_congr fun p => bind_congr fun _ => ?_
   rw [sumcheckFlow_eval v (truth v) _ _ p (startOf spec r stream) _ rfl rfl]
-  evaluate [Flow.eval_sub,hs,sumcheckLeaves,settled]
+  evaluate [home,Flow.eval_sub,hs,sumcheckLeaves,settled]
   refine bind_congr fun red => ?_
   rw [ringSwitchFlow_eval v (truth v) st.m (2 + links) (sumcheckClaims v st p red.1 ++ extras) p red.2
     (by rw [Array.size_append,count extras linked]; rfl) _ (by rfl) (by rfl) (by rfl)]
-  evaluate [Flow.eval_sub,hs,onto,sumcheckLeaves,settled]
+  evaluate [home,Flow.eval_sub,hs,onto,sumcheckLeaves,settled]
   refine bind_congr fun sw => ?_
   rw [openingFlow_eval v st.merkle sch r p sw _ (by rfl) (by rfl)]
-  evaluate [hs,onto,sumcheckLeaves,settled]
+  evaluate [home,hs,onto,sumcheckLeaves,settled]
   refine bind_congr fun op => ?_
   rw [ending_eval v st sch.1 _ p red.1 op op.2 _ (by rfl) (by rfl) (by rfl) (by rfl)]
-  evaluate [hs,onto,sumcheckLeaves,settled]
+  evaluate [home,hs,onto,sumcheckLeaves,settled]
   rfl
 
 /-- The session's checks as the steps in sequence. -/
@@ -114,20 +95,17 @@ theorem session_eval {O : Type} (plan : List Nat) (links : Nat) (spec : SessionS
     (after : ∀ y, y .record = ⟨.text,record⟩ → Flow.eval (truth v) rest y = k) :
     Flow.eval (truth v) (session v plan links spec st rest) x = sessionCheck v spec st record proofs >>= fun _ => k := by
   unfold session sessionCheck
-  cases h : v.schedule st with
-  | error e =>
-    evaluate []
-    refine bind_congr fun _ => bind_congr fun _ => ?_
-    rw [Flow.eval_sub,record_flow v spec plan record _ (by exact hr)]
-    evaluate [onto,error_bind]
+  evaluate []
+  refine bind_congr fun _ => bind_congr fun _ => ?_
+  rw [Flow.eval_sub,record_flow v spec plan record _ (by exact hr)]
+  evaluate [onto]
+  refine bind_congr_ok fun sess read => bind_congr fun _ => ?_
+  cases v.schedule st with
+  | error e => evaluate [error_bind]
   | ok sch =>
-    evaluate []
-    refine bind_congr fun _ => bind_congr fun _ => ?_
-    rw [Flow.eval_sub,record_flow v spec plan record _ (by exact hr)]
-    evaluate [onto,Flow.eval_loop,hr,hp,ok_bind]
-    refine bind_congr_ok fun sess read => bind_congr fun _ => bind_congr fun _ =>
-      bind_congr fun _ => bind_congr fun _ => ?_
-    simp only [Dataflow.iterateM,item_eval,Function.comp_def,Sum.elim_inr,bind_assoc,pure_bind]
+    evaluate [Flow.eval_loop,hr,hp,ok_bind]
+    refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => ?_
+    simp only [Dataflow.iterateM,Flow.eval_item,Function.comp_def,Sum.elim_inr,bind_assoc,pure_bind]
     rw [rep_eval v links spec st sch _ sess proofs _ (by simp [repReads]) (by simp [repReads,hp]) (count sess read),
       rep_eval v links spec st sch _ sess proofs _ (by simp [repReads]) (by simp [repReads,hp]) (count sess read)]
     simp only [repRoots,map_eq_pure_bind,bind_assoc,pure_bind,Sum.elim_inr,Val.as_mk,id,Fin.val_zero,Fin.val_succ,
@@ -186,13 +164,17 @@ theorem check_eq_deployed (o : Ops)
   cases bytes messages with
   | none => rfl
   | some m =>
-    simp only [pure_bind,readFrames]
-    split
-    · refine bind_congr fun proofs => bind_congr fun text => ?_
+    simp only [pure_bind,readFrames,frameLength]
+    by_cases h : 8*(frameOf s 0 m.toArray).size = 8*s.schedule.bound ∧ 8*(frameOf s 1 m.toArray).size = 8*s.schedule.bound
+    · refine .trans ?_ (dite_eq_left h).symm
+      simp only [readFrame,h,and_self,↓reduceIte,↓reduceDIte,Plain.decode,bind_assoc,pure_bind]
+      refine bind_congr fun _ => bind_congr fun _ => bind_congr fun text => ?_
       rw [verifies]
       unfold Plain.verifyWith sameDraw after
       simp only [one]
       cases Plain.sameSample (Witness.recordDraw text) (some (norm s.sample)) <;> rfl
-    · rfl
+    · refine .trans ?_ (dite_eq_right h).symm
+      simp only [h,↓reduceIte]
+      rfl
 
 end Verity.Flock.Argument.Verifier

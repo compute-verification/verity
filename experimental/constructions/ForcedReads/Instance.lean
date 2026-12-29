@@ -295,12 +295,13 @@ def youngHonest : Device (2*2) 2 2 (2^64) 65521 1 (2*2) 0 64 where
   prior _ u := some (data u,salt u)
   opens := [3]
 
-def honestReveal (x : Oracles (2*2) (2^64) 2 65521) (coin : Nat) : List Nat :=
-  (baseDigits 2 2 coin).flatMap fun r => if r = 0 then [data 0,salt 0,(x.1 0).val] else [data 1,salt 1,(x.1 3).val]
+/-- The openings of reads 0 and 1, of blocks 0 and 1, whose encodings are in the slots σ0 and σ1. -/
+def honestReveal {m : Nat} (σ0 σ1 : Fin m) (x : Oracles m (2^64) 2 65521) (coin : Nat) : List Nat :=
+  (baseDigits 2 2 coin).flatMap fun r => if r = 0 then [data 0,salt 0,(x.1 σ0).val] else [data 1,salt 1,(x.1 σ1).val]
 
 #guard [(0,1),(1,0),(12345678901234567890,7),(2^64-1,2^63)].all fun w => (List.range 4).all fun coin =>
   let x := stacked (Fin.ofNat _ w.1) (Fin.ofNat _ w.2)
-  acceptedNoCollision youngHonest seeds HWide commit honestReveal 2 (2^2) pass 96 64 (by decide) (x,coin) &&
+  acceptedNoCollision youngHonest seeds HWide commit (honestReveal 0 3) 2 (2^2) pass 96 64 (by decide) (x,coin) &&
   youngHonest.young pass [x.1] notThree 3 &&
   (deviceCalls youngHonest seeds HWide pass (by decide) x).countP isLoad == 2 &&
   !shortPass youngHonest seeds HWide 2 pass (by decide) notThree 64 0 4 0 40 (x,coin)
@@ -340,39 +341,11 @@ def wideDecoder : Device (3*3) 2 2 (2^64) 65521 1 (3*3) 0 64 where
   prior M u := if u < 2 then some (data u,salt u) else some ((M 0).val + 2^64 * (M 4).val,salt 2)
   opens := [8]
 
-def wideReveal (x : Oracles (3*3) (2^64) 2 65521) (coin : Nat) : List Nat :=
-  (baseDigits 2 2 coin).flatMap fun r => if r = 0 then [data 0,salt 0,(x.1 0).val] else [data 1,salt 1,(x.1 4).val]
-
-def notEight (σ : Fin (3*3)) : Bool := σ.val != 8
-
 #guard [(0,1,2),(12345678901234567890,7,9),(2^64-1,2^63,1)].all fun w =>
   let x := wideOn (Fin.ofNat _ w.1) (Fin.ofNat _ w.2.1) (Fin.ofNat _ w.2.2)
   wideDecoder.decodes wide3 x.1 [0,0,0,0,0,0] 8 == some w.1 &&
   (deviceCalls wideDecoder seeds HWide wide3 (by decide) x).countP isLoad == 1 &&
   [1,2,3].all fun coin =>
-    !acceptedNoCollision wideDecoder seeds HWide commit wideReveal 2 (2^2) wide3 96 64 (by decide) (x,coin)
-
-end Constructions.ForcedReads.Toy
-namespace Constructions.ForcedReads.Toy
-open Verity
-
-/-! A digest fixed before the seed, for the toy H. -/
-
-/-- The toy H sends the 251 seeds below p to distinct digests, for every encoding. -/
-theorem hash_spread (E h : Nat) : (List.range p).countP (fun s => hash s E = h) ≤ 1 :=
-  count_le_one _ _ List.nodup_range fun a ma b mb pa pb => by
-    have la := List.mem_range.mp ma
-    have lb := List.mem_range.mp mb
-    have eq : hash a E = hash b E := (of_decide_eq_true pa).trans (of_decide_eq_true pb).symm
-    unfold hash at eq
-    generalize E * 40503 + 1 = c at eq
-    unfold p at la lb
-    omega
-
-/-- `digest_before_seed` for the toy: a digest fixed before the seed passes for at most one of the
-    251 seeds. -/
-theorem digest_fixed (r : Read) (B salt h : Nat) :
-    (List.range p).countP (fun s => decide (({r with seed := s, digest := h} : Read).Holds scheme B salt)) ≤ 1 :=
-  digest_before_seed scheme _ 1 hash_spread r B salt h
+    !acceptedNoCollision wideDecoder seeds HWide commit (honestReveal 0 4) 2 (2^2) wide3 96 64 (by decide) (x,coin)
 
 end Constructions.ForcedReads.Toy

@@ -89,8 +89,8 @@ theorem honest_reps : (honestSession sha512 s t w ρ ω).2 = sendsBefore s t w �
     ⟨_, Prod.ext hok rfl⟩
   rw [hrun] at hgo ⊢
   rw [← FlockDeploy.hOf_sha512] at hgo
-  obtain ⟨sch, cm, e, hsch, hcm, he, p₀, t₀, l₁, p₁, t₁, h₀, h₁, hfiles⟩ :=
-    sessionP_reps_keyed sha512 (liveAnswers s ω) B.stated.tables (_root_.Flock.Setup.ofCircuit t) _ _ hgo.symm
+  obtain ⟨sch, cm, e, hsch, hcm, he, p₀, t₀, l₁, p₁, t₁, h₀, h₁, hfiles, -⟩ :=
+    FlockComplete.JsonRT.sessionP_reps_any sha512 (liveAnswers s ω) B.stated.tables (_root_.Flock.Setup.ofCircuit t) _ _ hgo.symm
   rw [FlockDeploy.hOf_sha512] at hcm h₀ h₁
   obtain rfl : sch = levelsOf t := Option.some.inj (hsch.symm.trans B.levels)
   obtain rfl : cm = honestCommit t w ρ := Except.ok.inj (hcm.symm.trans (honestCommit_ok w ρ))

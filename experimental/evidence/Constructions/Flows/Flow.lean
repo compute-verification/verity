@@ -63,6 +63,19 @@ end Kinds
 theorem ok_bind {ε α β : Type} (a : α) (f : α → Except ε β) : (Except.ok a >>= f) = f a := rfl
 theorem error_bind {ε α β : Type} (e : ε) (f : α → Except ε β) : (Except.error e >>= f) = .error e := rfl
 
+/-- Equal first steps, then equal rests, in any monad. -/
+theorem bind_both {m : Type → Type u} [Bind m] {α β : Type} {x y : m α} {f g : α → m β} (h : x = y)
+    (k : ∀ a, f a = g a) : (x >>= f) = y >>= g := by
+  rw [h,funext k]
+
+theorem ite_bind {m : Type → Type u} [Bind m] {α β : Type} (c : Prop) [Decidable c] (x y : m α) (f : α → m β) :
+    ((if c then x else y) >>= f) = if c then x >>= f else y >>= f := by
+  split <;> rfl
+
+theorem bind_eq_ok {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {b : β} :
+    (x >>= f) = .ok b ↔ ∃ a, x = .ok a ∧ f a = .ok b := by
+  cases x <;> simp [ok_bind,error_bind]
+
 /-- Both sides may use that the first step succeeded. -/
 theorem bind_congr_ok {ε α β : Type} {x : Except ε α} {f g : α → Except ε β} (h : ∀ a, x = .ok a → f a = g a) :
     (x >>= f) = x >>= g := by
@@ -70,23 +83,23 @@ theorem bind_congr_ok {ε α β : Type} {x : Except ε α} {f g : α → Except 
   | error => rfl
   | ok a => exact h a rfl
 
+/-- One step of two texts of the same steps. -/
+macro "same_step" : tactic => `(tactic| with_reducible first
+  | rfl
+  | refine bind_congr fun _ => ?_
+  | refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+
+/-- The same steps on both sides, then the same value on every wire. -/
+macro "same_wires" : tactic => `(tactic|
+  ((repeat refine bind_congr fun _ => ?_); refine congrArg Except.ok (funext fun w => ?_); cases w <;> rfl))
+
 section Arguments
-variable {α : Type} (a b c d e : α)
-@[simp] theorem get_one : (#v[a]).get 0 = a := rfl
-@[simp] theorem get_two_first : (#v[a,b]).get 0 = a := rfl
-@[simp] theorem get_two_second : (#v[a,b]).get 1 = b := rfl
-@[simp] theorem get_three_first : (#v[a,b,c]).get 0 = a := rfl
-@[simp] theorem get_three_second : (#v[a,b,c]).get 1 = b := rfl
-@[simp] theorem get_three_third : (#v[a,b,c]).get 2 = c := rfl
-@[simp] theorem get_four_first : (#v[a,b,c,d]).get 0 = a := rfl
-@[simp] theorem get_four_second : (#v[a,b,c,d]).get 1 = b := rfl
-@[simp] theorem get_four_third : (#v[a,b,c,d]).get 2 = c := rfl
-@[simp] theorem get_four_fourth : (#v[a,b,c,d]).get 3 = d := rfl
-@[simp] theorem get_five_first : (#v[a,b,c,d,e]).get 0 = a := rfl
-@[simp] theorem get_five_second : (#v[a,b,c,d,e]).get 1 = b := rfl
-@[simp] theorem get_five_third : (#v[a,b,c,d,e]).get 2 = c := rfl
-@[simp] theorem get_five_fourth : (#v[a,b,c,d,e]).get 3 = d := rfl
-@[simp] theorem get_five_fifth : (#v[a,b,c,d,e]).get 4 = e := rfl
+/-- An argument read off a literal vector: its place's value, then the list's. -/
+theorem get_literal {α : Type} {n : Nat} (l : List α) (h : l.toArray.size = n) (i : Fin n) :
+    (Vector.mk l.toArray h).get i = l[i.val]'(by have := i.isLt; simp at h; omega) := rfl
+theorem get_one {α : Type} (a : α) : (#v[a]).get 0 = a := rfl
+theorem val_three {n : Nat} : (3 : Fin (n+4)).val = 3 := rfl
+theorem val_four {n : Nat} : (4 : Fin (n+5)).val = 4 := rfl
 end Arguments
 
 /-- A local computation: Core's dataflow over named steps. Every computation
@@ -126,10 +139,7 @@ theorem Flow.eval_bind [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool
     Flow.eval truth (Flow.bind w s args rest) x =
       s.run (x ∘ args.get) >>= fun v => Flow.eval truth rest (bound x w v) := by
   simp only [Flow.bind,Flow.eval,Dataflow.foldM,Dataflow.foldM_rewire]
-  congr 1
-  funext v
-  congr 1
-  funext i
+  refine bind_congr fun v => congrArg _ (funext fun i => ?_)
   simp only [Function.comp_apply,bound]
   split <;> rfl
 
@@ -154,12 +164,18 @@ theorem Flow.eval_loop [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool
           | some r => y r
           | none => x i := by
   simp only [Flow.loop,Flow.eval,Dataflow.foldM,Dataflow.foldM_rewire]
-  congr 1
-  funext y
-  congr 1
-  funext i
+  refine bind_congr fun y => congrArg _ (funext fun i => ?_)
   simp only [Function.comp_apply]
   split <;> rfl
+
+/-- A body of a loop with no carry: it reads its own inputs alone. -/
+def Flow.item (p : Flow ty X Y) : Flow ty (Empty ⊕ X) (Empty ⊕ Y) :=
+  (p.rewire Sum.inr).pipe (.ret (Sum.elim Empty.elim id))
+
+theorem Flow.eval_item (truth : Val ty → Option Bool) (p : Flow ty X Y) (y : Empty ⊕ X → Val ty) :
+    Flow.eval truth (Flow.item p) y = Flow.eval truth p (y ∘ Sum.inr) >>= fun z => pure (z ∘ Sum.elim Empty.elim id) := by
+  simp only [Flow.item,Flow.eval,Dataflow.foldM_pipe,Dataflow.foldM_rewire]
+  rfl
 
 /-- Run a graph on the wires `reads` names and bind its results where `out`
     says. The graph's own wires stay inside it. -/
@@ -177,10 +193,7 @@ theorem Flow.eval_sub {J R : Type} (truth : Val ty → Option Bool) (p : Flow ty
           | some r => y r
           | none => x i := by
   simp only [Flow.sub,Flow.eval,Dataflow.foldM_plug,Dataflow.foldM_rewire]
-  congr 1
-  funext y
-  congr 1
-  funext i
+  refine bind_congr fun y => congrArg _ (funext fun i => ?_)
   simp only [Function.comp_apply]
   split <;> rfl
 
@@ -196,9 +209,7 @@ theorem Flow.eval_choose [DecidableEq I] (truth : Val ty → Option Bool) (w tes
   simp only [Flow.choose,Flow.eval,Dataflow.foldM,Dataflow.foldM_rewire,Dataflow.foldM_pipe,h]
   cases b <;>
   · simp only [Bool.false_eq_true,↓reduceIte,bind_assoc,pure_bind]
-    refine bind_congr fun y => ?_
-    congr 1
-    funext i
+    refine bind_congr fun y => congrArg _ (funext fun i => ?_)
     simp only [Function.comp_apply,bound]
     split <;> rfl
 
@@ -206,32 +217,7 @@ theorem Flow.eval_choose [DecidableEq I] (truth : Val ty → Option Bool) (w tes
     next loop or subgraph. The arguments are the wires' values. -/
 macro "evaluate" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
   `(tactic| simp only [Flow.eval_bind,Flow.eval_ret,Step.const,Step.unary,Step.binary,Step.ternary,Step.quaternary,Step.quinary,
-    Function.comp_def,bound,Val.as_mk,get_one,get_two_first,get_two_second,get_three_first,get_three_second,
-    get_three_third,get_four_first,get_four_second,get_four_third,get_four_fourth,
-    get_five_first,get_five_second,get_five_third,get_five_fourth,get_five_fifth,reduceCtorEq,↓reduceIte,
-    bind_assoc,pure_bind,map_eq_pure_bind,$args,*])
-
-/-- The names of the steps, in the order the graph lists them. -/
-def Flow.names (p : Flow ty I O) : List String := p.operations.map fun s => s.2.name
-
-section Names
-theorem operations_plug {Op : Nat → Type _} {W : Nat → Type → Type} {I J O : Type} (p : Dataflow Op W I J)
-    (q : Dataflow Op W (I ⊕ J) O) : (p.plug q).operations = p.operations ++ q.operations := by
-  induction p generalizing O <;> simp_all [Dataflow.plug,Dataflow.operations,Dataflow.operations_rewire]
-
-theorem operations_pipe {Op : Nat → Type _} {W : Nat → Type → Type} {I J O : Type} (p : Dataflow Op W I J)
-    (q : Dataflow Op W J O) : (p.pipe q).operations = p.operations ++ q.operations := by
-  induction p <;> simp_all [Dataflow.pipe,Dataflow.operations,Dataflow.operations_rewire]
-
-theorem names_ret (refs : O → I) : Flow.names (Dataflow.ret refs : Flow ty I O) = [] := rfl
-
-theorem names_bind [DecidableEq I] {n : Nat} (w : I) (s : Step ty n) (args : Vector I n) (rest : Flow ty I O) :
-    Flow.names (Flow.bind w s args rest) = s.name :: Flow.names rest := by
-  simp [Flow.names,Flow.bind,Dataflow.operations,Dataflow.operations_rewire]
-
-theorem names_sub {J R : Type} (p : Flow ty J R) (reads : J → I) (out : I → Option R) (rest : Flow ty I O) :
-    Flow.names (Flow.sub p reads out rest) = Flow.names p ++ Flow.names rest := by
-  simp [Flow.names,Flow.sub,operations_plug,Dataflow.operations_rewire]
-end Names
+    Function.comp_def,bound,Val.as_mk,get_literal,Fin.val_zero,Fin.val_one,Fin.val_two,val_three,
+    val_four,List.getElem_cons_zero,List.getElem_cons_succ,reduceCtorEq,↓reduceIte,bind_assoc,pure_bind,map_eq_pure_bind,$args,*])
 
 end Verity.Local

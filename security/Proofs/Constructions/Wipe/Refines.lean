@@ -23,37 +23,9 @@ open _root_.Constructions.Common (word unword unword_word length_word)
 /-- Bytes on the library's wire, each low bit first. -/
 def enc (b : ByteArray) : Message := b.data.toList.flatMap fun x => word 8 x.toNat
 
-theorem enc_inj {a b : ByteArray} (h : enc a = enc b) : a = b := by
-  have list : ∀ l m : List UInt8, (l.flatMap fun x => word 8 x.toNat) = (m.flatMap fun x => word 8 x.toNat) → l = m := by
-    intro l
-    induction l with
-    | nil => intro m h; cases m with
-      | nil => rfl
-      | cons y m => have := congrArg List.length h; simp [length_word] at this; omega
-    | cons x l ih => intro m h; cases m with
-      | nil => have := congrArg List.length h; simp [length_word] at this
-      | cons y m =>
-        obtain ⟨e, r⟩ := List.append_inj (by simpa using h) (by simp [length_word])
-        have := congrArg unword e
-        rw [unword_word x.toNat_lt, unword_word y.toNat_lt] at this
-        rw [UInt8.toNat_inj.1 this, ih m r]
-  exact ByteArray.ext (Array.toList_inj.1 (list _ _ h))
-
-theorem length_enc (b : ByteArray) : (enc b).length = 8 * b.size := by
-  have wide : ∀ l : List UInt8, (l.flatMap fun x => word 8 x.toNat).length = 8 * l.length := by
-    intro l; induction l with
-    | nil => rfl
-    | cons x l ih => rw [List.flatMap_cons, List.length_append, length_word, ih, List.length_cons]; omega
-  exact wide _
-
 open Classical in
 /-- The bytes a message is of. -/
 noncomputable def dec (m : Message) : ByteArray := if h : ∃ b, enc b = m then h.choose else .empty
-
-theorem dec_enc (b : ByteArray) : dec (enc b) = b := by
-  have h : ∃ c, enc c = enc b := ⟨b, rfl⟩
-  simp only [dec, h, ↓reduceDIte]
-  exact enc_inj h.choose_spec
 
 /-- The library's parameters of a deployed wipe. The ratio is the one the deployed check computes. -/
 def params (pp : WipeSpec.Params) : _root_.Constructions.Wipe.Params where
@@ -87,17 +59,6 @@ noncomputable def scheme (base : Scheme) (pp : WipeSpec.Params) (session : ByteA
     s.commitment = WipeSpec.commitment pp s.commitment.session ∧ enc s.commitment.session = session ∧
     (record s).message = r ∧ enc s.signature = signature ∧ ∃ q, SCHEMES.lookup s.scheme = some q ∧
     ∃ m, s.message = .ok m ∧ lmsVerify q s.publicKey s.commitment.session m s.signature = .ok true)
-
-/-- A deployed label under a key is the library's, 512 bits. -/
-theorem label_eq (base : Scheme) (pp : WipeSpec.Params) (session key : ByteArray) (i : ℕ) :
-    (scheme base pp session).label (enc key) i = enc (WipeSpec.label key i) ∧
-      ((scheme base pp session).label (enc key) i).length = (params pp).bits := by
-  have same : (scheme base pp session).label (enc key) i = enc (WipeSpec.label key i) :=
-    by simp only [scheme, dec_enc]
-  refine ⟨same, ?_⟩
-  have size : (WipeSpec.label key i).size = 64 := by
-    unfold WipeSpec.label; exact Properties.Certifier.Bytes.hash_size _
-  rw [same, length_enc, size, params]
 
 /-- A session with a message has every batch's readings in 64 bits: the message's records hold them so. -/
 theorem readings {s : StreamedWipe.Signed} {m : ByteArray} (h : s.message = .ok m) :

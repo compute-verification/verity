@@ -12,7 +12,7 @@ is one chain of turns. Core's `Rounds.pous` is the probes without the setup (`co
 In Core's design. Computation: the payload W itself, which `payload` reads back from the memory.
 Construction: `Encoder.memory`, whose additional values T are the encoded memory; its c is the prover's own
 salt, not a challenge; `y = f x` is `Encoder.correct`, where every encoding decodes, which is proved of the
-toy codec alone. Response: T itself, the whole memory at setup and then one word a probe. Handoff: no
+toy codec alone (`Toy.correct`). Response: T itself, the whole memory at setup and then one word a probe. Handoff: no
 `Matches` theorem; missing is that each reply's bits sit on fixed wires over a family of runs; the consumer
 here, Core's `Verity.Storage.space`, reads the replies and not a `Matches`. Program form: plain Lean
 functions called from the graph's rounds; none is in Core's Dataflow yet.
@@ -67,9 +67,14 @@ Kept apart: the check passed; the bound holds with the codec idealized; the boun
     here. The form of a device alone restricts nothing: after given addresses, any function of the memory
     and the address is some device's reply (`Device.any`), if what it obtains is not bounded.
 
+* `satisfiable`, `runs_satisfiable`, `point_satisfiable`, `point_listed_satisfiable` (`Satisfiable.lean`): the hypotheses
+  of `headline`, `headline_runs`, `point` and `point_listed` hold together, each at a bound below one, with a device
+  that passes on some pair (`runs_satisfiable`: some run of the graph accepted), at toy primitives whose digest is the
+  word itself, so κ = 0.
+
 Not established:
 * That the bound applies to this implementation, at any parameters. With the deployed codec a
-  function, the family is one memory and `large` fails. `Applies` (`Open.lean`), a `Prop` still to be
+  function, the family is one memory and `large` fails (`one_memory_fails`). `Applies` (`Open.lean`), a `Prop` still to be
   proved, is what is needed: no device a stated machine can be within the deadline answers all but e
   addresses. It is a restriction on what the prover computes, so it is in no headline.
 * `SharpTests` (`Open.lean`), a `Prop` still to be proved: T decode tests priced below T bits an address.
@@ -81,7 +86,8 @@ family of memories on which the prover's replies are a function of what it retai
 Acceptance gives the replies. The family exists only with the codec idealized.
 
 The deployed check (`Verity.Constructions.Pous.refines`): ONE execution. Where it accepts, `accepts`
-accepts the run's values at the deployed primitives, or a break is returned. The converse is open.
+accepts the run's values at the deployed primitives, or a break is returned: a SHA-512 collision or an LMS
+forgery in the run's data. The converse is open.
 There the prover relays the attester's signed record, the memory's commitment is a Merkle root, and the
 attester commits to all the addresses at once.
 

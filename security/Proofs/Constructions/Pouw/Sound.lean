@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.Lists
-public import Proofs.Constructions.Pouw.Verifier
+public import Proofs.Properties.Pouw.PearlPlus.Sample
 public import Proofs.Constructions.Pouw.Sound.Fill
 public import Proofs.Constructions.Pouw.Sound.Placed
 public import Proofs.Constructions.Pouw.Sound.Tile
@@ -11,13 +11,9 @@ public import Proofs.Pouw.PearlC.TileSampleGap
 # PoUW, soundness: what an accepted run's published number stands for
 
 * `accept_checks`: every tile the verifier asked for was opened and accepted. No hypothesis.
-* `accept_good`: every such tile that carries a ticket is good, or was found over its inert-work bound, or SHA-512
-  collides on messages the statement names.
-* `published_good`: over a uniform sample, the published number exceeds the good tiles' work with probability at most
-  `DELTA` (1/100). No cost assumption. `published_good_coins`: the same over uniform stream bytes.
-* `drawn_of_accept`: every accepted run with tickets is one the next two speak of.
-* `published_cost`: under `CostAssumption`, which is reported refuted, it exceeds what the prover spent with probability at
-  most `DELTA + δPearlC q N`, that is `1/100 + (q + N)/2^128`.
+* `drawn_of_accept`: every accepted run with tickets is one the bound on the sample speaks of (`Drawn`).
+* `caught_le`, `credit_of_share`: its samples on tiles that are not good, and what it publishes where those tiles hold at
+  most ε of the tickets.
 -/
 
 @[expose] public section
@@ -31,6 +27,20 @@ open Finset
 open _root_.Pouw.PearlC _root_.Pouw.PearlPlus _root_.Pouw.PearlPlus.Bridge _root_.Pouw.PearlPlus.Sample
 
 variable {Q R S : Type}
+
+/-! ## The verifier: the deployed check as a plain function -/
+
+export PouwVerifier.PearlPlus (check)
+
+/-- `check` accepts the run `i` with the plan `pl`, publishing `n` multiply-accumulates. -/
+def Publishes (i : Input) (opener : ℕ → ℕ → Except String TileOpening) (pl : Plan) (n : ℕ) : Prop :=
+  (check i opener).accept = true ∧ (check i opener).plan = some pl ∧
+    ∃ w, (check i opener).work = some w ∧ w.credited = n
+
+/-- `t` tickets of a run: each a tile, by its credited work, and one of that tile's tickets. -/
+abbrev Sample (passes : List Pass) (t : ℕ) : Type := Fin t → Ticket (weightsOf (tickets passes)) (tickets passes).length
+
+/-! ## An accepted run's tiles -/
 
 /-- **Accept gives the plan's every requested tile, opened and accepted**; under `over_cap` `reject` each passes. -/
 theorem accept_checks (i : Input) (opener : ℕ → ℕ → Except String TileOpening) (h : (check i opener).accept = true) :
@@ -73,67 +83,6 @@ theorem served_tiles {i : Input} {pl : Plan} (h : plan i = .ok pl) (ht : i.testI
     ∀ p ∈ pl.passes, p.scheme.tileM = 64 ∧ p.scheme.tileN = 64 :=
   fun p hp => ((planMeans i pl h).2.2.2.1 ht p hp).2
 
-/-- **A planned, served run lies over `Committed`'s workload and trace**: its tiles are 64 × 64 (`served_tiles`) and no
-call is in two records (`indicesPlaced`). -/
-theorem Committed.layout {saltOf : S → List ℕ} {rootOf : ℕ → List ℕ} {s : S} {i : Input} {pl : Plan} {U : Workload}
-    {τ : Trace} {ref : ℕ → ℕ → TileOpening} (hC : Committed saltOf rootOf s pl.passes U τ ref) (hpl : plan i = .ok pl)
-    (ht : i.testInstance = false) : RunLayout pl.passes U τ :=
-  ⟨served_tiles hpl ht, hC.unit, fun hp hr hp' hr' hi => indicesPlaced hpl hp hr hp' hr' hi⟩
-
-/-- A requested tile with a ticket is good, or over its inert-work bound, or `B` holds, once a reference opening of
-`τ`'s values is at hand whose collision with the prover's gives `B`. -/
-theorem cell_good (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) {B : Prop} {i : Input}
-    {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} {U : Workload} {τ : Trace}
-    (h : (check i opener).accept = true) (hpl : plan i = .ok pl) (hL : RunLayout pl.passes U τ)
-    (hs : ∀ p ∈ pl.passes, bytesNat p.salt = saltOf s)
-    (hr : ∀ p ∈ pl.passes, ∀ r ∈ p.records,
-      bytesNat ((p.weightRoots.lookup r.matmul.weight).getD ByteArray.empty) = rootOf r.matmul.weight)
-    {c : Cell} (hc : c ∈ cells pl.passes) (hdo : c.weight.1 ∈ pl.todo) (hw : tileCells c ≠ 0)
-    (href : ∀ o cm, opener c.i c.weight.1.2 = .ok o → Accepted c.p c.weight.1.2 o →
-      τ ((auditTiling 64 64 U.layout).unit (gOf U.layout c)) = some cm → ∃ o', Accepted c.p c.weight.1.2 o' ∧
-        OpensCommitted c.p c.weight.1.2 o' U ((auditTiling 64 64 U.layout).unit (gOf U.layout c)) cm ∧
-        (Collides (· ∈ tileHashed c.p c.weight.1.2 o)
-          (· ∈ tileHashed c.p c.weight.1.2 o' ++ commitHashed c.p c.weight.1.2 cm) → B)) :
-    GoodCell saltOf rootOf H s pl.passes U τ c ∨
-      (∃ o why, opener c.i c.weight.1.2 = .ok o ∧
-        checkTile c.p (noiseOf c.p c.weight.1.2) c.weight.1.2 o = .overInertBound why) ∨ B := by
-  obtain ⟨pl', hpl', -, hall⟩ := accept_checks i opener h
-  rw [hpl, Except.ok.injEq] at hpl'
-  subst hpl'
-  obtain ⟨p, o, hp, ho, hacc, -⟩ := hall c.i c.weight.1.2 hdo
-  obtain ⟨hpi, hrec, -⟩ := mem_cells.1 hc
-  rw [hpi, Option.some.injEq] at hp
-  subst hp
-  have hpm := List.mem_of_getElem? hpi
-  have hrm := List.mem_of_getElem? hrec
-  obtain ⟨-, -, -, -, hid, hτ⟩ := hL.unit _ hpm _ hrm
-  obtain ⟨-, hunit, -, -⟩ := cell_audit hL hc
-  obtain ⟨cm, hcm⟩ := Option.isSome_iff_exists.1 hτ
-  rw [← hunit] at hcm hid
-  obtain ⟨o', hacc', hopen', hB⟩ := href o cm ho hacc hcm
-  obtain ⟨man, -, hload⟩ := mapM_ok_mem (planMeans i pl hpl).2.1 _ hpm
-  rcases tile_good saltOf rootOf H s hload (cell_tileOf hL hc) hcm (hs _ hpm) (by rw [hid]; exact hr _ hpm _ hrm)
-    (fun r hr => by obtain ⟨pos, hpos⟩ := List.getElem?_of_mem hr; exact decOf_eq hL hpi hpos)
-    (cell_ticket hc hw) hacc hacc' hopen' with hg | ⟨why, hov⟩ | hcol
-  · exact .inl hg
-  · exact .inr (.inl ⟨o, why, ho, hov⟩)
-  · exact .inr (.inr (hB hcol))
-
-/-- **An accepted run's tile that carries a ticket is good**, or was found over its inert-work bound, or SHA-512 collides. -/
-theorem accept_good (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) {i : Input}
-    {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} {U : Workload} {τ : Trace} {ref : ℕ → ℕ → TileOpening}
-    (h : (check i opener).accept = true) (hpl : plan i = .ok pl) (ht : i.testInstance = false)
-    (hC : Committed saltOf rootOf s pl.passes U τ ref)
-    {c : Cell} (hc : c ∈ cells pl.passes) (hdo : c.weight.1 ∈ pl.todo) (hw : tileCells c ≠ 0) :
-    GoodCell saltOf rootOf H s pl.passes U τ c ∨
-      (∃ o why, opener c.i c.weight.1.2 = .ok o ∧
-        checkTile c.p (noiseOf c.p c.weight.1.2) c.weight.1.2 o = .overInertBound why) ∨
-      Break pl.passes opener U τ ref :=
-  cell_good saltOf rootOf H s h hpl (hC.layout hpl ht) hC.salt hC.root hc hdo hw fun o cm ho hacc hcm => by
-    have hof := cell_tileOf (hC.layout hpl ht) hc
-    obtain ⟨ha, hoc⟩ := hC.opened c.i c.p _ o _ cm (mem_cells.1 hc).1 hacc hof hcm
-    exact ⟨_, ha, hoc, fun hcol => ⟨c.i, c.p, _, o, _, cm, (mem_cells.1 hc).1, ho, hof, hcm, hcol⟩⟩
-
 /-! ## The sample -/
 
 /-- The verdict finds a tile over its inert-work bound. -/
@@ -142,13 +91,13 @@ def IsOver (pl : Plan) (opener : ℕ → ℕ → Except String TileOpening) (x :
   | .overInertBound _ => true
   | _ => false
 
-theorem picks_todo {i : Input} {pl : Plan} (h : plan i = .ok pl) {c : Cell} (hc : c ∈ cells pl.passes)
-    (hp : c.weight.1 ∈ pl.picks) : c.weight.1 ∈ pl.todo := by
+/-- Every sampled tile is asked for. -/
+theorem picks_todo {i : Input} {pl : Plan} (h : plan i = .ok pl) {x : ℕ × ℕ} (hi : x.1 < pl.passes.length)
+    (hp : x ∈ pl.picks) : x ∈ pl.todo := by
   obtain ⟨-, -, -, -, -, -, -, key, drawn, -, -, htodo, -, hpicks⟩ := planMeans i pl h
   rw [htodo, ← hpicks]
-  obtain ⟨hpi, -, -⟩ := mem_cells.1 hc
-  exact List.mem_flatMap.2 ⟨(c.p, c.i), List.mem_zipIdx_iff_getElem?.2 hpi,
-    List.mem_append_left _ (List.mem_filter.2 ⟨hp, by simp [Cell.weight]⟩)⟩
+  exact List.mem_flatMap.2 ⟨(_, x.1), List.mem_zipIdx_iff_getElem?.2 (List.getElem?_eq_getElem hi),
+    List.mem_append_left _ (List.mem_filter.2 ⟨hp, by simp⟩)⟩
 
 theorem check_verdicts {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} (h : plan i = .ok pl) :
     (check i opener).verdicts = replay pl opener := by
@@ -218,20 +167,16 @@ def Drawn (passes : List Pass) {t : ℕ} (i : Input) (opener : ℕ → ℕ → E
   ∃ pl, plan i = .ok pl ∧ i.draws = t ∧ pl.passes = passes ∧ Publishes i opener pl n ∧
     pl.picks = List.ofFn (fun j => tileOf (tickets passes) (c j))
 
-/-- `n` is published by an accepted run on the passes `passes` and the sample `c`, and no collision is at hand. -/
-def Ran (passes : List Pass) (U : Workload) (τ : Trace) (ref : ℕ → ℕ → TileOpening) {t : ℕ} (c : Sample passes t)
-    (n : ℕ) : Prop :=
-  ∃ i opener, Drawn passes i opener c n ∧ ¬ Break passes opener U τ ref
-
 /-- **Every accepted run with tickets is drawn so**: its sample is the tickets numbered by the integers its key's SHA-512
 streams give. That those integers are uniform is the model's: `coinBytesGiveUniformTickets` proves it of uniform streams. -/
 theorem drawn_of_accept {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} (hpl : plan i = .ok pl)
-    (h : (check i opener).accept = true) (hW : ticketTotal (tickets pl.passes) ≠ 0) :
-    ∃ (key : ByteArray) (c : Sample pl.passes i.draws) (n : ℕ), PouwVerifier.PearlPlus.drawKey pl.source pl.root = .ok key ∧
+    (h : (check i opener).accept = true) (hheld : i.held = none) (hW : ticketTotal (tickets pl.passes) ≠ 0) :
+    ∃ (key : ByteArray) (c : Sample pl.passes i.draws) (n : ℕ),
+      (∀ src, i.source = some src → PouwVerifier.PearlPlus.drawKey src (runCommitment pl.passes) = .ok key) ∧
       (∀ j, FlockSoundness.Randomness.uniformOn (ticketTotal (tickets pl.passes))
         (FlockSoundness.Randomness.stream key [.str "u", .int j.1] (sampleBytes (tickets pl.passes))) =
           some (finSigmaFinEquiv (c j)).val) ∧ Drawn pl.passes i opener c n := by
-  obtain ⟨-, -, -, -, -, -, -, key, drawn, hkey, hdraw, -, -, hpicks⟩ := planMeans i pl hpl
+  obtain ⟨-, -, -, -, hroot, -, hsrc, key, drawn, hkey, hdraw, -, -, hpicks⟩ := planMeans i pl hpl
   have hd := drawIsOnItsStreams pl.passes key i.draws
   rw [hdraw, ite_eq_right hW] at hd
   have hd := hd.symm
@@ -253,7 +198,8 @@ theorem drawn_of_accept {i : Input} {opener : ℕ → ℕ → Except String Tile
   rw [hpl, Except.ok.injEq] at hpl'
   subst hpl'
   obtain ⟨_, -, hw⟩ := workIsTheCredit.1 i opener h
-  refine ⟨key, c, _, hkey, hc, pl, hpl, rfl, rfl, ⟨h, hp, _, hw, rfl⟩, ?_⟩
+  refine ⟨key, c, _, fun src e => hroot ▸ Option.some.inj ((hsrc hheld).symm.trans e) ▸ hkey, hc,
+    pl, hpl, rfl, rfl, ⟨h, hp, _, hw, rfl⟩, ?_⟩
   rw [hpicks]
   refine List.ext_getElem (by simp [hlen]) fun j h1 h2 => ?_
   simpa using hc' ⟨j, by rwa [← hlen]⟩
@@ -279,26 +225,28 @@ noncomputable def badTiles (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ)
   (range (tickets passes).length).filter fun u => ∃ c, (cells passes)[u]? = some c ∧
     ¬ GoodCell saltOf rootOf H s passes U τ c
 
-/-- **Every sample on a tile that is not good is one the check found over its bound**, in an accepted run of a served
-instance, at any values at which each requested tile that carries a ticket is good or over its bound. -/
-theorem caught_le (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) {passes : List Pass} {U : Workload}
-    {τ : Trace} {t n : ℕ} {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {c : Sample passes t}
-    (hrun : Drawn passes i opener c n) (ht : i.testInstance = false)
-    (good : ∀ pl, plan i = .ok pl → pl.passes = passes → (check i opener).accept = true → i.testInstance = false →
-      ∀ c ∈ cells passes, c.weight.1 ∈ pl.todo → tileCells c ≠ 0 → GoodCell saltOf rootOf H s passes U τ c ∨
-        ∃ o why, opener c.i c.weight.1.2 = .ok o ∧
-          checkTile c.p (noiseOf c.p c.weight.1.2) c.weight.1.2 o = .overInertBound why) :
-    ∃ pl, plan i = .ok pl ∧
-      drawsIn (badTiles saltOf rootOf H s passes U τ) c ≤ overInertBoundDraws pl (replay pl opener) := by
+/-- The tiles at the positions `bad` hold at most the share `ε` of the tickets. -/
+def TicketShare (passes : List Pass) (bad : Finset ℕ) (ε : ℚ) : Prop :=
+  ∑ u ∈ bad, (weightsOf (tickets passes) u : ℝ) ≤
+    (ε : ℝ) * ∑ u ∈ range (tickets passes).length, (weightsOf (tickets passes) u : ℝ)
+
+/-- **Every sample on a tile that is not good is one the check found over its bound**, where each requested tile that
+carries a ticket is good or over its bound. -/
+theorem caught_le (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) {U : Workload} {τ : Trace} {t : ℕ}
+    {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} {c : Sample pl.passes t} (hpl : plan i = .ok pl)
+    (hpicks : pl.picks = List.ofFn fun j => tileOf (tickets pl.passes) (c j))
+    (good : ∀ k ∈ cells pl.passes, k.weight.1 ∈ pl.todo → tileCells k ≠ 0 → GoodCell saltOf rootOf H s pl.passes U τ k ∨
+      ∃ o why, opener k.i k.weight.1.2 = .ok o ∧
+        checkTile k.p (noiseOf k.p k.weight.1.2) k.weight.1.2 o = .overInertBound why) :
+    drawsIn (badTiles saltOf rootOf H s pl.passes U τ) c ≤ overInertBoundDraws pl (replay pl opener) := by
   classical
-  obtain ⟨pl, hpl, rfl, rfl, ⟨hacc, -, w, hw, rfl⟩, hpicks⟩ := hrun
-  refine ⟨pl, hpl, ?_⟩
   have hid : ∀ j, ∃ c' ∈ cells pl.passes, (cells pl.passes)[(c j).1.1]? = some c' ∧
       tileOf (tickets pl.passes) (c j) = c'.weight.1 ∧ c'.weight.1 ∈ pl.todo ∧ tileCells c' ≠ 0 := fun j => by
     have hlt := (c j).1.2.trans_eq (tickets_length _)
     have hc' := List.getElem?_eq_getElem hlt
     have he : tileOf (tickets pl.passes) (c j) = (cells pl.passes)[(c j).1.1].weight.1 := by simp [tileOf, tickets_eq]
-    refine ⟨_, List.getElem_mem hlt, hc', he, picks_todo hpl (List.getElem_mem hlt) ?_, fun h0 => ?_⟩
+    refine ⟨_, List.getElem_mem hlt, hc', he, picks_todo hpl
+      (List.getElem?_eq_some_iff.1 (mem_cells.1 (List.getElem_mem hlt)).1).1 ?_, fun h0 => ?_⟩
     · rw [← he, hpicks]; exact List.mem_ofFn.2 ⟨j, rfl⟩
     · have h := weightsOf_cell hc'
       rw [tileWeight_cast, h0, Nat.cast_zero, mul_zero, mul_zero, Nat.cast_eq_zero] at h
@@ -311,217 +259,40 @@ theorem caught_le (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q �
     simp only [badTiles, mem_filter, mem_univ, true_and, mem_range] at hj
     obtain ⟨-, c'', hc'', hbad⟩ := hj
     obtain rfl := Option.some.inj (hget.symm.trans hc'')
-    rcases good pl hpl rfl hacc ht c' hc' hdo ha with hg | ⟨o, why, ho, hov⟩
+    rcases good c' hc' hdo ha with hg | ⟨o, why, ho, hov⟩
     · exact absurd hg hbad
-    · have hp! : pl.passes[c'.weight.1.1]! = c'.p := by
-        rw [List.getElem!_eq_getElem?_getD, show pl.passes[c'.weight.1.1]? = _ from (mem_cells.1 hc').1]; rfl
-      simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and, Function.comp, he, IsOver, verdictOf]
-      rw [hp!, (cell_tile hc').1, show opener c'.weight.1.1 c'.weight.1.2 = .ok o from ho]
-      simp only [hov]
+    · simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and, Function.comp, he, IsOver]
+      rw [show verdictOf pl opener c'.weight.1 = ⟨_, _, .overInertBound why⟩ from
+        hov ▸ verdictOf_at (mem_cells.1 hc').1 ho (.inr ⟨why, hov⟩)]
   · rw [hpicks] at hx
     obtain ⟨j, rfl⟩ := List.mem_ofFn.1 hx
     obtain ⟨c', -, -, he, hdo, -⟩ := hid j
     simp [he, hdo]
 
-/-- **The published number is the good tiles' work**, unless the sample caught too few of the bad ones for their share, at any
-values `U`, `τ` at which each requested tile that carries a ticket is good or over its bound. -/
-theorem drawn_credit (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) {passes : List Pass} {U : Workload}
-    {τ : Trace} {t n : ℕ} {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {c : Sample passes t}
-    (hrun : Drawn passes i opener c n)
-    (good : ∀ pl, plan i = .ok pl → pl.passes = passes → (check i opener).accept = true → i.testInstance = false →
-      ∀ c ∈ cells passes, c.weight.1 ∈ pl.todo → tileCells c ≠ 0 → GoodCell saltOf rootOf H s passes U τ c ∨
-        ∃ o why, opener c.i c.weight.1.2 = .ok o ∧
-          checkTile c.p (noiseOf c.p c.weight.1.2) c.weight.1.2 o = .overInertBound why)
-    (hn : ¬ CreditClaim saltOf rootOf H s passes U τ n) :
-    ((epsilon t (drawsIn (badTiles saltOf rootOf H s passes U τ) c) DELTA : ℚ) : ℝ) *
-        ∑ u ∈ range (tickets passes).length, (weightsOf (tickets passes) u : ℝ) <
-      ∑ u ∈ badTiles saltOf rootOf H s passes U τ, (weightsOf (tickets passes) u : ℝ) := by
+/-- **The published number is at most the good tiles' work** where the others hold at most the published ε of the
+tickets. -/
+theorem credit_of_share (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) {U : Workload} {τ : Trace}
+    {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} {w : Credit} (hpl : plan i = .ok pl)
+    (hacc : (check i opener).accept = true) (hw : (check i opener).work = some w)
+    (share : TicketShare pl.passes (badTiles saltOf rootOf H s pl.passes U τ)
+      (epsilon i.draws (overInertBoundDraws pl (replay pl opener)) DELTA)) :
+    CreditClaim saltOf rootOf H s pl.passes U τ w.credited := by
   classical
-  have hdrawn := hrun
-  obtain ⟨pl, hpl, rfl, rfl, ⟨hacc, -, w, hw, rfl⟩, -⟩ := hrun
-  cases ht : i.testInstance
-  case true => exact absurd (claim_zero (test_credit hacc hw ht)) hn
-  by_contra hle
-  refine hn ?_
-  rw [not_lt, sum_tickets (V := badTiles saltOf rootOf H s pl.passes U τ)
+  rw [TicketShare, sum_tickets (V := badTiles saltOf rootOf H s pl.passes U τ)
       (fun c => ¬ GoodCell saltOf rootOf H s pl.passes U τ c) (filter_subset _ _) (fun u c hc => by
       obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.1 hc
       simp [badTiles, tickets_length, hlt]),
     sum_tickets (fun _ => True) (Subset.refl _) (fun u c hc => by
-      simp [tickets_length, (List.getElem?_eq_some_iff.1 hc).1]), mul_left_comm] at hle
-  have hle := le_of_mul_le_mul_left hle (by exact_mod_cast ticketDen_pos pl.passes)
-  obtain ⟨_, hpl', hover⟩ := caught_le saltOf rootOf H s hdrawn ht good
-  cases hpl.symm.trans hpl'
+      simp [tickets_length, (List.getElem?_eq_some_iff.1 hc).1]), mul_left_comm] at share
+  have share := le_of_mul_le_mul_left share (by exact_mod_cast ticketDen_pos pl.passes)
   obtain ⟨pl', hpl', hwork⟩ := workIsTheCredit.1 i opener hacc
-  rw [hpl, Except.ok.injEq] at hpl'
-  subst hpl'
+  cases hpl.symm.trans hpl'
   rw [hw, Option.some.injEq, check_verdicts hpl] at hwork
   have hcred := credited_le pl.passes i.draws (overInertBoundDraws pl (replay pl opener)) DELTA
     (fun c => ¬ GoodCell saltOf rootOf H s pl.passes U τ c) (by
-      simp only [decide_true, List.filter_true] at hle
-      refine le_trans (by exact_mod_cast hle) (mul_le_mul_of_nonneg_right (epsilon_mono i.draws DELTA hover)
-        (List.sum_nonneg ?_))
-      simp only [List.mem_map]
-      rintro _ ⟨c, -, rfl⟩
-      exact div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _))
+      simp only [decide_true, List.filter_true] at share
+      exact_mod_cast share)
   have hle : (w.credited : ℚ) ≤ _ := le_trans (by rw [hwork]; unfold testCredit; split_ifs <;> simp) hcred
   simpa only [CreditClaim, not_not] using hle
-
-/-- Tiles good or over their bound at values fixed before the sample give `drawn_credit`'s event probability at most `DELTA`. -/
-theorem pr_drawn_le (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) {passes : List Pass} {U : Workload}
-    {τ : Trace} {t : ℕ} {E : Sample passes t → Prop} (h : ∀ c, E c →
-      ((epsilon t (drawsIn (badTiles saltOf rootOf H s passes U τ) c) DELTA : ℚ) : ℝ) *
-          ∑ u ∈ range (tickets passes).length, (weightsOf (tickets passes) u : ℝ) <
-        ∑ u ∈ badTiles saltOf rootOf H s passes U τ, (weightsOf (tickets passes) u : ℝ)) : Claims.Pr E ≤ (DELTA : ℝ) := by
-  classical
-  exact (_root_.Pouw.pr_mono h).trans (epsilon_missBound t DELTA (by decide) (tickets passes).length
-    (weightsOf (tickets passes)) (badTiles saltOf rootOf H s passes U τ) (filter_subset _ _))
-
-/-- **The published number stands for good work**: over a uniform sample, an accepted, collision-free run publishes more than
-`1 − share` of its good tiles' multiply-accumulates with probability at most `DELTA`. No assumption on cost. -/
-theorem published_good (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) {passes : List Pass} {U : Workload}
-    {τ : Trace} {ref : ℕ → ℕ → TileOpening} (hC : Committed saltOf rootOf s passes U τ ref) (t : ℕ) :
-    Claims.Pr (fun c : Sample passes t => ∃ n, Ran passes U τ ref c n ∧ ¬ CreditClaim saltOf rootOf H s passes U τ n) ≤
-      (DELTA : ℝ) := by
-  refine pr_drawn_le (U := U) (τ := τ) saltOf rootOf H s fun c hc => ?_
-  obtain ⟨n, ⟨i, opener, hrun, hbr⟩, hn⟩ := hc
-  refine drawn_credit saltOf rootOf H s hrun (fun pl hpl hp hacc ht c hc hdo hw => ?_) hn
-  subst hp
-  exact (accept_good saltOf rootOf H s hacc hpl ht hC hc hdo hw).imp_right (·.resolve_right hbr)
-
-/-! ## The cost -/
-
-/-- In the scheme's domain a unit's credited work exceeds its multiply-accumulates by more than the inert-work share. -/
-theorem macs_le_creditDev {m n k : ℕ} (hk : 128 ≤ k) :
-    ((m : ℚ) * n * k) ≤ (1 - 1 / 400) * creditDevRev1 devH100 ⟨m, n, k⟩ := by
-  have hk' : (128 : ℚ) ≤ k := by exact_mod_cast hk
-  have hmk : (0 : ℚ) ≤ m * k := by positivity
-  have h := mul_le_mul_of_nonneg_left hk' (show (0 : ℚ) ≤ m * n by positivity)
-  norm_num [creditDevRev1, firstAddDev, creditDev, devH100, Prices.h100, Params.pi, Costs.adopted]
-  nlinarith
-
-/-- So do a tile's `a · b · k` multiply-accumulates, on at most its passing rows `P` and its columns `C`. -/
-theorem macs_le_share {sh : Shape} (hm : 0 < sh.m) (hn : 0 < sh.n) (hk : 128 ≤ sh.k) {a b k : ℕ} {P C : Finset ℕ}
-    (ha : a ≤ #P) (hb : b ≤ #C) (hk' : k ≤ sh.k) :
-    ((a * b * k : ℕ) : ℚ) ≤ (1 - 1 / 400) * creditDevRev1 devH100 sh * tileShare sh P C := by
-  have hmn : (0 : ℚ) < sh.m * sh.n := by positivity
-  refine (Nat.cast_le.2 (Nat.mul_le_mul (Nat.mul_le_mul ha hb) hk')).trans ?_
-  rw [tileShare, mul_div_assoc', le_div_iff₀ hmn]
-  calc _ = (sh.m * sh.n * sh.k : ℚ) * (#P * #C) := by push_cast; ring
-    _ ≤ _ := mul_le_mul_of_nonneg_right (macs_le_creditDev hk) (by positivity)
-
-/-- A good tile's credited multiply-accumulates are at most the credit the cost assumption gives it. -/
-theorem macs_le_credit {saltOf : S → List ℕ} {rootOf : ℕ → List ℕ} {H : Q → R} {s : S} {passes : List Pass}
-    {U : Workload} {τ : Trace} (hL : RunLayout passes U τ) (hD : pearlCDomainDev devH100 U.layout) {c : Cell}
-    (hc : c ∈ cells passes) (hg : GoodCell saltOf rootOf H s passes U τ c) :
-    (cellMacs c : ℝ) ≤ (tilesH3 saltOf rootOf (1 / 400) : TileRules Q R S).credit H s U (gOf U.layout c)
-      (actOf τ ((auditTiling 64 64 U.layout).unit (gOf U.layout c))) := by
-  classical
-  obtain ⟨-, hkept, hrows⟩ := Finset.mem_filter.1 hg
-  obtain ⟨-, -, -, hbr, hbc⟩ := cell_facts hL hc
-  obtain ⟨hpi, hrec, -⟩ := mem_cells.1 hc
-  obtain ⟨hNT, hunit, hr, hcols⟩ := cell_audit hL hc
-  obtain ⟨hm, ⟨hn, -⟩, hk0, hk128, -⟩ := hD _ (auditTiling_unit_lt 64 64 U.layout hNT)
-  have hdec : decOf passes ((auditTiling 64 64 U.layout).unit (gOf U.layout c)) = declOf c.r := by
-    rw [hunit]; exact decOf_eq hL hpi hrec
-  refine Rat.cast_le.2 (macs_le_share hm (by omega) (Nat.le_of_dvd hk0 hk128) ?_ ?_
-    ((congrArg Decl.kept hdec).symm.le.trans hkept)) |> (Rat.cast_natCast (α := ℝ) _).symm.le.trans
-  · unfold UnitRecord.credited
-    dsimp only
-    rw [← List.toFinset_card_of_nodup ((show c.rows.Nodup by rw [hbr]; exact block_nodup _ _ _).filter _)]
-    refine card_le_card fun i hi => ?_
-    simp only [List.mem_toFinset, List.mem_filter] at hi
-    have hir := (Finset.ext_iff.1 hr i).2 (List.mem_toFinset.2 hi.1)
-    refine Finset.mem_filter.2 ⟨hir, hrows i hir ((Finset.ext_iff.1 (congrArg Decl.rows hdec) i).2
-      (Finset.mem_filter.2 ⟨Finset.mem_range.2 ?_, hi.2⟩))⟩
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hi
-    exact hi.2.1.1
-  · rw [hcols, List.toFinset_card_of_nodup (show c.cols.Nodup by rw [hbc]; exact block_nodup _ _ _)]
-    exact List.length_filter_le _ _
-
-/-- **The published number is what the prover spent**, but for `DELTA + δPearlC q N` = `1/100 + (q + N)/2^128`, over the oracle, the
-salt and the sample. **A conditional, not a guarantee**: `CostAssumption` is reported refuted. -/
-theorem published_cost [Fintype Q] [DecidableEq Q] [Fintype R] [Fintype S] (CM : CostModel Q R S) (saltOf : S → List ℕ)
-    (rootOf : ℕ → List ℕ) (hTT : CostAssumption CM saltOf rootOf) {U : Workload} (hN : U.layout.N ≤ 2 ^ 64)
-    (hD : pearlCDomainDev devH100 U.layout) {T : ℝ} (hT : 0 ≤ T) {q : ℕ} (hq : q ≤ 2 ^ 64) {A : Adversary CM}
-    (hA : A.Bounded U T q) {passes : (Q → R) → S → List Pass} {ref : (Q → R) → S → ℕ → ℕ → TileOpening}
-    (hC : ∀ H s, Committed saltOf rootOf s (passes H s) U (A.trace U H s) (ref H s)) (t : ℕ) :
-    Claims.Ex (fun x : (Q → R) × S => Claims.Pr fun c : Sample (passes x.1 x.2) t =>
-        ∃ n, Ran (passes x.1 x.2) U (A.trace U x.1 x.2) (ref x.1 x.2) c n ∧ T < n) ≤
-      (DELTA : ℝ) + δPearlC q U.layout.N := by
-  classical
-  refine (ex_le_add_pr _ _ (DELTA : ℝ) (by norm_num [DELTA, Rat.mkRat_eq_div]) (fun x => (_root_.Pouw.pr_le_one _).trans (by norm_num [DELTA, Rat.mkRat_eq_div]))
-    (fun x hx => ?_)).trans (add_le_add le_rfl (hTT.2 U ⟨hN, hD⟩ T hT q hq A hA))
-  refine (_root_.Pouw.pr_mono fun c hc => ?_).trans (published_good saltOf rootOf x.1 x.2 (hC x.1 x.2) t)
-  obtain ⟨n, hrun, hTn⟩ := hc
-  refine ⟨n, hrun, fun hcl => hx ?_⟩
-  obtain ⟨i, opener, ⟨pl, hpl, -, hpass, ⟨hacc, -, w, hw, hwn⟩, -⟩, -⟩ := hrun
-  cases ht : i.testInstance
-  case true => exact absurd hTn (not_lt.2 (by rw [← hwn, test_credit hacc hw ht, Nat.cast_zero]; exact hT))
-  have hL := hpass ▸ (hpass ▸ hC x.1 x.2 : Committed saltOf rootOf x.2 pl.passes U _ _).layout hpl ht
-  rw [div_lt_iff₀ (by norm_num)]
-  have hcl' : (n : ℝ) ≤ (1 - 1 / 400) * (((cells (passes x.1 x.2)).filter fun c =>
-      GoodCell saltOf rootOf x.1 x.2 (passes x.1 x.2) U (A.trace U x.1 x.2) c).map fun c => (cellMacs c : ℝ)).sum := by
-    unfold CreditClaim at hcl
-    rw [share_eq] at hcl
-    have h := (Rat.cast_le (K := ℝ)).2 hcl
-    push_cast [List.map_map, Function.comp_def] at h
-    exact h
-  refine hTn.trans_le (hcl'.trans ?_)
-  rw [mul_comm]
-  refine mul_le_mul_of_nonneg_right ?_ (by norm_num)
-  rw [← List.sum_toFinset _ ((cells_nodup _).filter _)]
-  have hmem : ∀ c ∈ ((cells (passes x.1 x.2)).filter fun c =>
-      GoodCell saltOf rootOf x.1 x.2 (passes x.1 x.2) U (A.trace U x.1 x.2) c).toFinset,
-      c ∈ cells (passes x.1 x.2) ∧ GoodCell saltOf rootOf x.1 x.2 (passes x.1 x.2) U (A.trace U x.1 x.2) c := fun c hc => by
-    simpa using hc
-  refine (sum_le_sum fun c hc => macs_le_credit hL hD (hmem c hc).1 (hmem c hc).2).trans ?_
-  rw [← sum_image (f := fun g => (tilesH3 saltOf rootOf (1 / 400) : TileRules Q R S).credit x.1 x.2 U g
-    (actOf (A.trace U x.1 x.2) ((auditTiling 64 64 U.layout).unit g))) (g := gOf U.layout)
-    fun c hc c' hc' h => gOf_inj hL (hmem c hc).1 (hmem c' hc').1 h]
-  refine sum_le_sum_of_subset_of_nonneg (fun g hg => ?_) fun g hg _ => ?_
-  · obtain ⟨c, hc, rfl⟩ := mem_image.1 hg
-    exact (Finset.mem_filter.1 (hmem c hc).2).1
-  · have hu := auditTiling_unit_lt 64 64 U.layout (mem_range.1 (Finset.mem_filter.1 hg).1)
-    obtain ⟨-, -, hk0, hk128, -⟩ := hD _ hu
-    have h := (show (0 : ℚ) ≤ _ by positivity).trans (macs_le_creditDev
-      (m := (U.layout.shape ((auditTiling 64 64 U.layout).unit g)).m)
-      (n := (U.layout.shape ((auditTiling 64 64 U.layout).unit g)).n) (Nat.le_of_dvd hk0 hk128))
-    exact Rat.cast_nonneg.2 (mul_nonneg h (tileShare_nonneg _ _ _))
-
-/-! ## From uniform tickets to the run's coin streams -/
-
-/-- The bytes the run's sample reads: stream `("u", j)` of its key. **The model** takes them as independent uniform bytes, the only
-step from the run to the `_coins` theorems; nothing proves it of SHA-512. -/
-def coinStreams (key : ByteArray) (tk : List ((ℕ × ℕ) × ℕ)) (t : ℕ) : Fin t → Fin (sampleBytes tk) → Fin 256 :=
-  fun j b => ⟨(FlockSoundness.Randomness.stream key [.str "u", .int j.1] (sampleBytes tk))[b.1]!.toNat,
-    UInt8.toNat_lt _⟩
-
-/-- **`published_good` over uniform stream bytes**, which number the tickets as `drawn_of_accept` reads an accepted run's; the step
-is `coinBytesGiveUniformTickets`, proved. -/
-theorem published_good_coins (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) {passes : List Pass}
-    {U : Workload} {τ : Trace} {ref : ℕ → ℕ → TileOpening} (hC : Committed saltOf rootOf s passes U τ ref) (t : ℕ) :
-    Claims.Pr (fun g : Fin t → Fin (sampleBytes (tickets passes)) → Fin 256 => ∃ c : Sample passes t,
-        (∀ j, FlockSoundness.Randomness.uniformOn (ticketTotal (tickets passes)) (Properties.Spot.bytesOf (g j)) =
-          some (finSigmaFinEquiv (c j)).val) ∧ ∃ n, Ran passes U τ ref c n ∧ ¬ CreditClaim saltOf rootOf H s passes U τ n) ≤
-      (DELTA : ℝ) :=
-  (coinBytesGiveUniformTickets (tickets passes) t _).trans (published_good saltOf rootOf H s hC t)
-
-/-- **`published_cost` over uniform bytes of the run's streams**, by the same transfer as `published_good_coins`. -/
-theorem published_cost_coins [Fintype Q] [DecidableEq Q] [Fintype R] [Fintype S] (CM : CostModel Q R S)
-    (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (hTT : CostAssumption CM saltOf rootOf) {U : Workload}
-    (hN : U.layout.N ≤ 2 ^ 64) (hD : pearlCDomainDev devH100 U.layout) {T : ℝ} (hT : 0 ≤ T) {q : ℕ} (hq : q ≤ 2 ^ 64)
-    {A : Adversary CM} (hA : A.Bounded U T q) {passes : (Q → R) → S → List Pass}
-    {ref : (Q → R) → S → ℕ → ℕ → TileOpening}
-    (hC : ∀ H s, Committed saltOf rootOf s (passes H s) U (A.trace U H s) (ref H s)) (t : ℕ) :
-    Claims.Ex (fun x : (Q → R) × S =>
-        Claims.Pr fun g : Fin t → Fin (sampleBytes (tickets (passes x.1 x.2))) → Fin 256 => ∃ c : Sample (passes x.1 x.2) t,
-          (∀ j, FlockSoundness.Randomness.uniformOn (ticketTotal (tickets (passes x.1 x.2)))
-            (Properties.Spot.bytesOf (g j)) = some (finSigmaFinEquiv (c j)).val) ∧
-          ∃ n, Ran (passes x.1 x.2) U (A.trace U x.1 x.2) (ref x.1 x.2) c n ∧ T < n) ≤
-      (DELTA : ℝ) + δPearlC q U.layout.N :=
-  le_trans (Claims.Ex_mono fun x => coinBytesGiveUniformTickets (tickets (passes x.1 x.2)) t
-      (fun c => ∃ n, Ran (passes x.1 x.2) U (A.trace U x.1 x.2) (ref x.1 x.2) c n ∧ T < n))
-    (published_cost CM saltOf rootOf hTT hN hD hT hq hA hC t)
 
 end Verity.Constructions.Pouw
