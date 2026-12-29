@@ -262,7 +262,7 @@ theorem span_accepted (hK : Lms.key Lms.deployed I seed = .ok K) {m m' σ σ' : 
         signature := sig }⟩, rfl, rfl, ⟨_, _, rfl, ha w, hb w⟩, by simp only [spanParams], ⟨rfl, rfl, rfl, rfl, rfl⟩,
       ⟨rfl, rfl, (by decide : (5 : ℕ) = sched.allocation * 10 / 2), rfl, rfl, rfl, rfl, rfl, rfl⟩, dom, h1, rfl, h2, h3⟩
   choose x certs at_ held using phase
-  obtain ⟨prof, h⟩ := span_accepts_iff.mpr ⟨(⟨start, stop, le_rfl, (by decide : (2 : ℕ) = 0 + tail sched - 0 + 1), fun i hi => by
+  obtain ⟨prof, h⟩ := span_accepts_iff.mpr ⟨(⟨start, stop, Nat.le_refl 0, (by decide : (2 : ℕ) = 0 + tail sched - 0 + 1), fun i hi => by
     have : i = 0 ∨ i = 1 := by simp at hi; omega
     rcases this with rfl | rfl
     exacts [⟨at_ 0, held 0⟩, ⟨at_ 1, held 1⟩]⟩ :

@@ -116,7 +116,7 @@ def padded (N k b q E : ℕ) : Prover N k b q (N * b) E :=
 theorem runOf_inj {pp : WipeSpec.Params} {session : ByteArray} {q κ : ℕ} {key : Bits κ → ByteArray} {o : Coins pp q κ}
     {t t' : Trace} (h : runOf pp session key o t = runOf pp session key o t') : t = t' := by
   cases t; cases t'
-  simp only [runOf, WipeRun.mk.injEq] at h
+  injection h
   simp_all
 
 theorem toy_count : StreamedWipe.egressUnits ↑((0 + NetworkVerifier.Span.tail sched + 1 - 0) *
