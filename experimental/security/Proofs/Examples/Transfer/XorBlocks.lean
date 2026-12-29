@@ -10,44 +10,6 @@ set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program FullHash Classical
 
-/-- Run one block per index and retain its outputs. Each block uses
-    the original input ports, which may be shared across indices. -/
-theorem Low.each {W I J O : Type} [Listed I] [Nonempty I] {c k : Nat}
-    (X : W → I → Bool) (T : W → J × O → Bool) (js : List J) (all : ∀ j, j ∈ js)
-    (hc : 1 ≤ c) (hk : 2 ≤ k)
-    (step : ∀ j (U : W → I ⊕ J × O → Bool), (∀ w i, U w (.inl i) = X w i) →
-      Low c k U (Complexity.joint U (fun w o => T w (j,o))) c k) :
-    Low c k X (Complexity.joint X T) (js.length*c) (js.length*k) := by
-  let Y (l : List J) (w : W) := Complexity.joint X
-    (fun w (p : J × O) => if p.1 ∈ l then T w p else X w Classical.ofNonempty) w
-  have run (l : List J) : Low c k X (Y l) (l.length*c) (l.length*k) := by
-    induction l with
-    | nil =>
-      let pick : I ⊕ J × O → Fin 0 ⊕ I :=
-        Sum.elim Sum.inr (fun _ => .inr Classical.ofNonempty)
-      have pass := FullHash.select (make (n := 0) Fin.elim0 Fin.elim0 X Listed.items Listed.all) pick
-      have eq : (fun w => layer Fin.elim0 Fin.elim0 X w ∘ pick) = Y [] := by
-        funext w i
-        cases i <;> simp [Y,layer,pick,Complexity.joint]
-      rw [eq] at pass
-      simpa using Low.of_gates hc hk pass
-    | cons j l ih =>
-      let pick : I ⊕ J × O → (I ⊕ J × O) ⊕ O := Sum.elim
-        (fun p => .inl (.inl p)) (fun p => if p.1 = j then .inr p.2 else .inl (.inr p))
-      have done := (ih.seq (step j (Y l) (fun _ _ => rfl))).select pick
-      have eq : (fun w => Complexity.joint (Y l) (fun w o => T w (j,o)) w ∘ pick) = Y (j::l) := by
-        funext w i
-        rcases i with i | ⟨a,b⟩
-        · rfl
-        by_cases h : a = j <;> simp [Y,Complexity.joint,pick,h]
-      rw [eq] at done
-      simpa only [List.length_cons,Nat.succ_mul] using done
-  have eq : Y js = Complexity.joint X T := by
-    funext w i
-    cases i <;> simp [Y,Complexity.joint,all]
-  rw [← eq]
-  exact run _
-
 namespace XorBlocks
 variable {V J : Type} (left right : J → V)
 
@@ -74,10 +36,16 @@ private theorem block [Listed V] [Nonempty V] {W : Type} (X : W → V → Bool) 
     the XOR itself. Every use of a primary bit is accounted for. -/
 theorem simple [Listed V] [Nonempty V] [Listed J] (js : List J) (all : ∀ j, j ∈ js) :
     Low 4 2 id (Complexity.joint id (values left right)) (js.length*4) (js.length*2) := by
-  apply Low.each id _ js all (by decide) (by decide)
-  intro j U pass
+  have run := Low.collect (c := 4) (k := 2) id (values left right) js (fun _ => Fin 4)
+    (fun j i => (j,i)) (fun _ => 4) (fun _ => 2)
+    (fun o => ⟨o.1,all _,o.2,rfl⟩) (by decide) (by decide)
+  suffices Low 4 2 id (Complexity.joint id (values left right))
+      (js.map (fun _ => 4)).sum (js.map (fun _ => 2)).sum by
+    simpa [List.map_const',List.sum_replicate_nat] using this
+  apply run
+  intro j _ U pass
   have h := block U (.inl (left j)) (.inl (right j))
-  simpa only [pass,id_eq,values] using h
+  simpa only [pass,id_eq,values,Function.comp_def] using h
 
 variable {s : List V} {F : (V → Bool) → Prop} {xs : List (V → Bool)}
     (apart : ∀ i, left i ≠ right i)

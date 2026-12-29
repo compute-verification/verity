@@ -156,6 +156,20 @@ At $t=65536$ and $s=373531$, the prover has 1,159,963 gates. Reproduction uses a
 
 Here the workload itself supplies the input variation. No salt is needed under that hypothesis. The prover must use the same wiring across those inputs for each fixed query answer.
 
+### How much does block size matter?
+
+[`width_matters`](../Examples/Transfer/GroupSizes.lean) changes just the local input limit from two bits to three. At the very same total budget, private success can now be **one**. A single block can reuse a row bit to compute two entries from three incoming bits.
+
+| Incoming limit per block | Gate limit per block | Achievable total incoming bits |
+| ---: | ---: | ---: |
+| 2 | 4 | $18t$ (optimal) |
+| 3 | 4 | $14t$ |
+| 4 | 4 | $11t$ |
+| 5 | 6 | $9t$ |
+| 6 | 9 | $6t$ |
+
+Each construction uses $9t$ gates. The rows after the first give upper bounds only. This sensitivity matters when using a task bound. It does not change the actual prover or the direct joint gate bound below.
+
 ## What if we supply all the checked values?
 
 The six-bit example starts by recovering actual wires from $(X,T)$ with a residual budget $B$. At this point we can [bound joint success directly](Bound.lean). It suffices that no circuit with $B$ gates can often solve the private task given $(X,T)$.
