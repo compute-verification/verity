@@ -114,11 +114,24 @@ theorem greatest {R : Type} (d : R → Nat) (ok : R → Prop) (runs : List R) (s
   exact ⟨r, mem, good, fun s ms gs => by have := most s ms gs; have := below s ms; have := below r mem; omega⟩
 
 /-- **The sample is within η of uniform**, at W tickets: every event of the t tickets drawn holds on at
-    most η sources more than its share of the sequences of t tickets. η = 0 is a uniform sample; η the
-    number of sources holds of every function. -/
+    most η sources more than its share of the sequences of t tickets (`within_iff`). It is Common's `TellsWithin` for
+    every test with no other input, at an error of η sources. η = 0 is a uniform sample; η the number of sources
+    holds of every function. -/
 def Within {Src : Type} (draw : Src → List Nat) (t : Nat) (sources : List Src) (W η : Nat) : Prop :=
-  ∀ E : List Nat → Prop, hits sources (fun c => E (draw c)) * W ^ t ≤
-    hits (seqs (List.range W) t) E * sources.length + η * W ^ t
+  ∀ E : List Nat → Prop,
+    TellsWithin [()] (sources.map draw) (seqs (List.range W) t) (fun _ => E) η sources.length
+
+/-- `Within` as a count of the sources. -/
+theorem within_iff {Src : Type} {draw : Src → List Nat} {t : Nat} {sources : List Src} {W η : Nat} :
+    Within draw t sources W η ↔ ∀ E : List Nat → Prop, hits sources (fun c => E (draw c)) * W ^ t ≤
+      hits (seqs (List.range W) t) E * sources.length + η * W ^ t := by
+  refine forall_congr' fun E => ?_
+  rcases Nat.eq_zero_or_pos sources.length with none | some
+  · simp [TellsWithin, List.eq_nil_of_length_eq_zero none, hits]
+  · simp only [TellsWithin, List.flatMap_cons, List.flatMap_nil, List.append_nil, hits_map, List.length_map,
+      length_seqs, List.length_range, List.length_singleton, Nat.one_mul]
+    rw [show η * (sources.length * W ^ t) = η * W ^ t * sources.length by ac_rfl, ← Nat.add_mul]
+    exact ⟨fun h => Nat.le_of_mul_le_mul_right h some, Nat.mul_le_mul_right _⟩
 
 /-- **The sampling argument.** COUNT over the sources, for a set of wrong tickets fixed before them. The
     counted runs (`ok`) that land on wrong tickets at most `over` times, while the wrong tickets reach
@@ -140,7 +153,7 @@ theorem sampled {Src : Type} (draw : Src → List Nat) (t : Nat) (sources : List
     have few : hits sources (fun c => ok c ∧ num (over c) * W ≤ hits (List.range W) bad * den) ≤
         hits sources (fun c => hits (draw c) bad ≤ over m) :=
       hits.mono_mem sources fun c mem h => Nat.le_trans (caught c mem h.1) (most c mem h)
-    have uniform := within fun s => hits s bad ≤ over m
+    have uniform := within_iff.mp within fun s => hits s bad ≤ over m
     rw [count_miss W _ bad rfl t (over m)] at uniform
     have scale := miss_scale W _ den (num (over m)) positive inside heavy t (over m)
     have bound := small (over m) fits

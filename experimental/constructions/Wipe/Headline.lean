@@ -148,17 +148,6 @@ theorem erasure_share (P : Params) (zs : List Z) (unique : zs.Nodup) (fits : V.F
 
 /-! The two primitives, each with its error. -/
 
-/-- **One test tells `real` from `ideal` by at most num/den**, its other inputs uniform over `others`: the
-    pairs with a real one it passes are at most, as a share, those with an ideal one, and num/den. COUNT. -/
-def TellsWithin {A B : Type} (others : List B) (real ideal : List A) (test : B → A → Prop) (num den : Nat) : Prop :=
-  hits (product others real) (fun w => test w.1 w.2) * ideal.length * den ≤
-    hits (product others ideal) (fun w => test w.1 w.2) * real.length * den +
-      num * (others.length * real.length * ideal.length)
-
-/-- Real ones drawn as the ideal ones are: every test tells them by 0. -/
-theorem within_drawn {A B : Type} (others : List B) (xs : List A) (test : B → A → Prop) (den : Nat) :
-    TellsWithin others xs xs test 0 den := Nat.le_add_right _ _
-
 /-- The labels a secret names, and the reads the coins name. -/
 def Scheme.table (S : Scheme) (P : Params) (secret : Message) : List Message := (List.range P.labels).map (S.label secret)
 def Scheme.addresses (S : Scheme) (P : Params) (coins : Message) : List Nat := (List.range P.reads).map (S.index coins P.labels)
@@ -325,8 +314,8 @@ theorem headline_unbroken (S : Scheme) (P : Params) (session : Message) (zs : Li
       simp [product,List.map_flatMap,Function.comp_def]
     rw [mapped,hits_map]
   simp only [id,List.map_id] at two
-  unfold LabelsWithin TellsWithin at labels
-  unfold ReadsWithin TellsWithin at reads
+  have paired : ∀ {F G : Type} (us : List F) (vs : List G), (us.flatMap fun u => vs.map (Prod.mk u)) = product us vs := fun _ _ => rfl
+  simp only [LabelsWithin,ReadsWithin,TellsWithin,paired] at labels reads
   rw [← one,← two] at labels
   rw [three] at reads
   simp only [length_pairs,List.length_map] at labels reads ⊢
