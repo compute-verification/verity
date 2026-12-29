@@ -28,7 +28,6 @@ DEPLOYED = {
     "Verity.Rows.length512": "the programs that read a row are built without the proofs",
     "Verity.Constructions.Poub.get!_modify": HEAVY + "Flock's proofs",
     "Verity.Constructions.Pouw.Refines.locate": HEAVY + "Flock's recursion",
-    "Verity.Constructions.Pouw.Refines.toOption_eq_some": HEAVY + "Pearl+'s witnesses",
     "FlockArgument.tableOut": HEAVY + "a hundred modules of Flock's proofs",
     "FlockArgument.Direct.view": OPEN,
     "FlockArgument.Direct.run_bind": OPEN,
