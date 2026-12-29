@@ -12,8 +12,8 @@ import Proofs.Flock.Argument.Table.Numbers
 * At `m = 25` and a shape in range: `2^-205 + κ + 3368·√κ`, and at `2^(13+b)` reruns
   `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b` (`soundError_le_of_25`, `knowledgeError_le_25`).
 * At a setting, on the numbered run: `sound_of_setting_numbered` and `knowledge_sound_of_setting_numbered` with those
-  numbers (`sound_of_setting_25_numbered`, `knowledge_sound_of_setting_25_numbered`), under `At25` of the statement the setup returns,
-  a decidable condition on its `m`, its circuit's `kLog`, its number of regions and its `mPts`. That `m = 25`
+  numbers (`sound_of_setting_25_numbered`, `knowledge_sound_of_setting_25_numbered`), under `At25` of the statement the
+  setup returns, a decidable condition on its `m`, its circuit's `kLog`, its number of regions and its `mPts`. That `m = 25`
   is not a consequence of `PlanAgrees`, which holds at other sizes too.
 * A design that selects one child for each pair of challenges: the last section.
 -/
@@ -209,7 +209,8 @@ theorem Premises.knowledge_sound_25
 statement is at `m = 25` in range (`At25`, decidable): Core's run is accepted on a statement with no witness
 with probability at most `2^-205 + κ + 3368·√κ`, for every bound `κ` on the collision probability of the
 named finders at the strategy the prover gives. The finders' hash budgets are not modelled; under
-`SHA512CRStrict` at a budget `q` for each, `κ = q²/2^513` (`PlainTable.FindersBelow.of_CR`). -/
+`SHA512CRStrict` at a budget `q` for each, `κ = q²/2^513` (`PlainTable.FindersBelow.of_CR`). Stated on the numbered
+run only. -/
 theorem sound_of_setting_25_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
@@ -227,7 +228,7 @@ theorem sound_of_setting_25_numbered {p : Verity.Flock.Plain.Profile} {sample : 
 /-- **`knowledge_sound_of_setting_numbered` as a number.** For such a setting at `m = 25` in range whose plan is the
 game's coins (`PlanAgrees`), at `2^(13+b)` reruns: `RerunKnowledgeWithin` with the bound
 `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b`, for every bound `κ` on the collision probability of the named
-finders at the strategy that follows the prover. -/
+finders at the strategy that follows the prover. Stated on the numbered run only. -/
 theorem knowledge_sound_of_setting_25_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
     {s : Setting} (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
