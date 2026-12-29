@@ -162,20 +162,16 @@ theorem maskedOpening_eval (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (sa
     (hl : x .live = ⟨.live,s⟩) :
     Flow.eval truth (maskedOpeningFlow mk ch ms sch) x =
       maskedOpened <$> go (maskedOpening mk ch sch ms salts T cm g basis) s := by
-  rw [maskedOpening,go_bind,map_bind]
-  refine (openingFrom_eval ch ms x sch salts cm (maskedStartFlow mk ch sch) maskedOpenedWire _
-    (fun d : ((Started × L0Rec) × Sent) × C => ((d.1.1.1.front,d.1.2),d.2))
-    (fun d y => y .hidden = ⟨.hidden,d.1.1.1.msgs⟩ ∧ y .laneRecord = ⟨.laneRecord,d.1.1.2⟩)
-    (fun d r => maskedOpened (((r.1.1,d.1.1.1.msgs,d.1.1.2),r.1.2),r.2)) hh hs (fun w => maskedStart_keeps mk ch sch)
-    (maskedStart_agree mk ch x s sch T cm g basis hT hh hg hb hl) fun d r y z more p l same => ?_).trans ?_
-  · funext w
-    cases w
-    · exact p
-    · exact (same .hidden (by decide)).trans more.1
-    · exact (same .laneRecord (by decide)).trans more.2
-    · exact l
-  · simp only [go_bind,go_pure,map_eq_pure_bind,bind_assoc,pure_bind]
-    rfl
+  rw [maskedOpening,go_bind]
+  refine Agree.eq <| (maskedStart_agree mk ch x s sch T cm g basis hT hh hg hb hl).pipe fun d y _ ⟨f,h,r⟩ k => ?_
+  rw [go_bind]
+  exact (goOn_agree ch ms y sch salts cm ((d.1.1.1.front,d.1.2),d.2)
+    ((k .held (maskedStart_keeps mk ch sch (by decide))).trans hh)
+    ((k .salts (maskedStart_keeps mk ch sch (by decide))).trans hs) f).pipe fun _ _ _ ⟨p,l⟩ k' => funext fun
+      | .proof => p
+      | .hidden => (k' .hidden (goOn_keeps ch ms sch (by decide))).trans h
+      | .laneRecord => (k' .laneRecord (goOn_keeps ch ms sch (by decide))).trans r
+      | .live => l
 end Evaluates
 
 end Verity.Flock.Argument.Prover

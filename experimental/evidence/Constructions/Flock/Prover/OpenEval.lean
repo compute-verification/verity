@@ -215,26 +215,6 @@ theorem goOn_agree (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray
     caps,proofs,go_pure]
   exact .bind fun _ _ => .bind fun _ _ => ⟨rfl,rfl⟩
 
-/-- **An opening is its program from any start** that leaves its front on
-    the front's wires, and the commitment and the salts where they were. -/
-theorem openingFrom_eval {O D : Type} (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (cm : Commit)
-    (start : Flow (Kind.type C) OpenWire OpenWire) (out : O → OpenWire) (act : V D) (front : D → (Front × Sent) × C)
-    (more : D → (OpenWire → Val (Kind.type C)) → Prop) (left : D → (LigeritoProof × Sent) × C → O → Val (Kind.type C))
-    (hh : x .held = ⟨.committed,cm⟩) (hs : x .salts = ⟨.layers,salts⟩)
-    (keeps : ∀ w ∈ [OpenWire.salts,.held], Flow.source start w = some w)
-    (run : Agree (fun d y => (∀ w, y (frontCarry w) = fronted (front d) w) ∧ more d y) act (Flow.eval truth start x))
-    (ends : ∀ d r y z, more d y → z .proof = ⟨.opening,r.1.1⟩ → z .live = ⟨.live,after_ r⟩ →
-      (∀ w ∈ [OpenWire.hidden,.laneRecord], z w = y w) → z ∘ out = left d r) :
-    Flow.eval truth (openingFlowFrom ch ms sch start out) x = (do
-      let d ← act
-      left d <$> go (openFrom ch ms sch salts cm (front d).1.1) (after_ (front d))) := by
-  rw [← id_map (act >>= _)]
-  refine Agree.eq (run.pipe fun d y _ ⟨f,h⟩ k => ?_)
-  rw [map_eq_pure_bind]
-  refine (goOn_agree ch ms y sch salts cm (front d) ((k .held (keeps _ (by decide))).trans hh)
-    ((k .salts (keeps _ (by decide))).trans hs) f).pipe fun r z _ ⟨p,l⟩ k' => ?_
-  exact ends d r y z h p l fun w mem => k' w (goOn_keeps ch ms sch mem)
-
 /-- What the opening leaves on its two wires. -/
 def opened (r : (LigeritoProof × Sent) × C) : Opened → Val (Kind.type C)
   | .proof => ⟨.opening,r.1.1⟩
@@ -244,12 +224,12 @@ def opened (r : (LigeritoProof × Sent) × C) : Opened → Val (Kind.type C)
 theorem plainStart_agree (sch : _root_.Flock.Schedule) (T : F128) (cm : Commit) (g basis : Array F128)
     (hT : x .statement = ⟨.element,T⟩) (hh : x .held = ⟨.committed,cm⟩) (hg : x .table = ⟨.elements,g⟩)
     (hb : x .basis = ⟨.elements,basis⟩) (hl : x .live = ⟨.live,s⟩) :
-    Agree (fun d y => (∀ w, y (frontCarry w) = fronted d w) ∧ True)
+    Agree (fun d y => ∀ w, y (frontCarry w) = fronted d w)
       (go (begin_ ch sch {} T cm.cap g basis >>= fun r => lanes ch sch.k0 (fun j => j + 1 == sch.k0) r.1) s)
       (Flow.eval truth (plainStart ch sch) x) := by
   rw [go_bind]
   exact (begin_agree ch x s sch {} T cm g basis hT hh hg hb hl).pipe fun d y _ h _ =>
-    (lanes_agree ch y sch.k0 _ ((d.1.1.1,d.1.2),d.2) h.1).mono fun _ _ h => ⟨h,trivial⟩
+    lanes_agree ch y sch.k0 _ ((d.1.1.1,d.1.2),d.2) h.1
 
 /-- **The prover's opening graph is its program**, at every schedule. -/
 theorem opening_eval (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (T : F128) (cm : Commit)
@@ -257,15 +237,12 @@ theorem opening_eval (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArr
     (hg : x .table = ⟨.elements,g⟩) (hb : x .basis = ⟨.elements,basis⟩) (hs : x .salts = ⟨.layers,salts⟩)
     (hl : x .live = ⟨.live,s⟩) :
     Flow.eval truth (openingFlow ch ms sch) x = opened <$> go (opening ch ms sch salts T cm g basis) s := by
-  rw [opening,← bind_assoc,go_bind,map_bind]
-  refine openingFrom_eval ch ms x sch salts cm (plainStart ch sch) openedWire _ (fun d => d) (fun _ _ => True)
-    (fun _ => opened) hh hs (fun w mem => ?_) (plainStart_agree ch x s sch T cm g basis hT hh hg hb hl)
-    fun d r y z _ p l _ => ?_
-  · rw [plainStart,source_pipe,lanes_keeps ch _ _ (by revert w; decide),Option.bind_some,
+  have keeps : ∀ w ∈ [OpenWire.salts,.held], Flow.source (plainStart ch sch) w = some w := fun w mem => by
+    rw [plainStart,source_pipe,lanes_keeps ch _ _ (by revert w; decide),Option.bind_some,
       begin_keeps ch sch _ (by revert w; decide)]
-  · funext w
-    cases w
-    · exact p
-    · exact l
+  rw [opening,← bind_assoc,go_bind,← bind_pure (go _ _ >>= _),bind_assoc]
+  exact Agree.eq <| (plainStart_agree ch x s sch T cm g basis hT hh hg hb hl).pipe fun d y _ f k =>
+    (goOn_agree ch ms y sch salts cm d ((k .held (keeps _ (by decide))).trans hh)
+      ((k .salts (keeps _ (by decide))).trans hs) f).pipe fun _ _ _ h _ => funext fun | .proof => h.1 | .live => h.2
 
 end Verity.Flock.Argument.Prover
