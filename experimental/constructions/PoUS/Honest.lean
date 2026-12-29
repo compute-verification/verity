@@ -17,6 +17,17 @@ structure Encoder {α : Type} (S : Scheme α) where
 def Encoder.memory {α : Type} {S : Scheme α} (E : Encoder S) (salt : α) (W : List α) : List α :=
   W.mapIdx fun i x => E.encode salt i x
 
+/-- **The encoded memory decodes to its payload**, where every encoding decodes (`decodes`, the law of the codec
+    that `Encoder` leaves out). ONE payload and salt. Its converse is `one_memory`. -/
+theorem Encoder.correct {α : Type} {S : Scheme α} (E : Encoder S)
+    (decodes : ∀ salt i x, S.decode salt i (E.encode salt i x) = some x) (salt : α) (W : List α) :
+    payload S salt (E.memory salt W) = some W := by
+  have e : (E.memory salt W).mapIdx (fun i x => S.decode salt i x) = W.map some := by
+    apply List.ext_getElem?
+    intro i
+    cases h : W[i]? <;> simp [Encoder.memory,h,decodes]
+  rw [payload,e,mapM_map_some]
+
 /-- The attester's inputs by its turn's number: an address, then the clock, each probe. The honest
     store is absent: the prover is a `Strategy`. -/
 def inputs (S : Scheme Nat) (address : Nat → Nat) (clock : Nat → Nat × Nat) (i : Nat) : Provider Ask Id := fun
@@ -51,6 +62,11 @@ def encoder : Encoder scheme :=
 
 def W : List Nat := [3,1,4,1,5,9,2,6]
 def M : List Nat := encoder.memory 2 W
+
+/-- The toy memory decodes to its payload. -/
+theorem correct : payload scheme 2 M = some W :=
+  encoder.correct (fun salt i x => by simp [scheme,encoder]) 2 W
+
 def address (j : Nat) : Nat := (5 * j + 3) % 8
 def onTime (j : Nat) : Nat × Nat := (100 * j,100 * j + 4)
 

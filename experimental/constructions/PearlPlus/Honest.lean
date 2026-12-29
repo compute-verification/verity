@@ -48,7 +48,7 @@ def layout : List Nat → List Tile
     zero. Three tickets are drawn. -/
 def scheme : Scheme where
   width := 32
-  Words := List Nat
+  Product := List Nat
   salt coin roots := mix (coin :: roots)
   commit := (positional 0).commit
   path := (positional 0).path

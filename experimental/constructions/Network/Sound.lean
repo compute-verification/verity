@@ -259,7 +259,7 @@ theorem held_attested (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {r
       exact .inr ⟨rows, mem, root, ok.2⟩
   · exact .inl (D.broken_isSome ok.1 signed)
 
-theorem windowsFrom_at {p : Params S} (regs : List S.Reg) : ∀ (w : Nat) (xs : List (Phase S)) (as : List (Answer S)),
+theorem windowsFrom_at {p : Params S} (regs : List S.Reg) : ∀ (w : Nat) (xs : List (ExecutionPhase S)) (as : List (Answer S)),
     windowsFrom p w regs xs as = true → ∀ (i : Nat) (reg : S.Reg), regs[i]? = some reg →
       ∃ x a, xs[i]? = some x ∧ as[i]? = some a ∧ window p (w + i) reg x a = true := by
   induction regs with
@@ -283,7 +283,7 @@ theorem windowsFrom_at {p : Params S} (regs : List S.Reg) : ∀ (w : Nat) (xs : 
     window picks an entry, the report has rows for ingress and for egress, and for each the attester
     signed, under that entry's key and session and that window, rows whose commitment the registration
     names under the window's domain; or the finder returns the break the report's rows give. ONE execution; error 0. -/
-theorem attested (D : Attester S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {a : Answers S}
+theorem attested (D : Attester S) {p : Params S} {d : Declaration S} {r : List (ExecutionPhase S)} {a : Answers S}
     (ok : accepts p d r a = true) {i : Nat} {reg : S.Reg} (at_ : d.windows[i]? = some reg) :
     ∃ e x ri ro, entryAt p (p.first + i) = some e ∧ r[i]? = some x ∧ x.rows = [ri, ro] ∧
       ((D.broken p e (p.first + i) .ingress ri).isSome = true ∨ Attested D p e (p.first + i) reg .ingress ri) ∧

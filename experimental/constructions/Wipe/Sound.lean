@@ -143,7 +143,7 @@ theorem verdict_wires {xs : List Message} (reads : verdictReads σ S P d session
 /-- The verdict is the verifier's check of what it is delivered. -/
 theorem verdict_checked : verdict S P σ PROVER d session =
     (verdictReads σ S P d session).bind fun xs => some [accepts S P xs] := by
-  rw [verdict,graph,outcome,(play_line ..).2,turns,List.foldl_append,List.foldl_cons,List.foldl_nil,said_lineTurn,
+  rw [verdict,graph,outcome,outcomeOf,(play_line ..).2,turns,List.foldl_append,List.foldl_cons,List.foldl_nil,said_lineTurn,
     ← List.cons_append,List.getLast?_concat,Option.join_some,reply_other _ _ _ _ _ _ (by rfl),List.foldl_append,List.foldl_cons]
   rfl
 

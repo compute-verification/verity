@@ -13,7 +13,7 @@ open Common.Toy (mix signature)
 /-- The honest attester's report of a window whose ingress and egress rows it saw: it commits each
     direction's rows and signs their head, and certifies the three records. -/
 def attest (S : Scheme) (p : Params S) (sign : S.Key → Stamp S.Word → S.Word → S.Sig) (record wiring : S.Word)
-    (w : Nat) (ingress egress : List (List Bool)) : Option (Phase S) :=
+    (w : Nat) (ingress egress : List (List Bool)) : Option (ExecutionPhase S) :=
   (entryAt p w).map fun e =>
     let cert := fun d => (⟨record, sign e.key (e.stamp d w) record⟩ : Certificate S)
     let rows := fun d rs => (⟨S.commit rs, wiring,
@@ -42,10 +42,10 @@ def sign (k : Nat) (st : Stamp Nat) (dg : Nat) : Nat := signature.sign k [code s
   id reg := mix reg
   names reg root dom := reg.contains (mix [root, dom])
 
-def phases : Nat → List Nat → Option (List (Phase scheme))
+def executionPhases : Nat → List Nat → Option (List (ExecutionPhase scheme))
   | _, [] => some []
   | f+1, d₁ :: s₁ :: d₂ :: s₂ :: d₃ :: s₃ :: r₁ :: w₁ :: t₁ :: r₂ :: w₂ :: t₂ :: rest =>
-    (phases f rest).map (⟨[⟨d₁, s₁⟩, ⟨d₂, s₂⟩, ⟨d₃, s₃⟩], [⟨r₁, w₁, t₁⟩, ⟨r₂, w₂, t₂⟩]⟩ :: ·)
+    (executionPhases f rest).map (⟨[⟨d₁, s₁⟩, ⟨d₂, s₂⟩, ⟨d₃, s₃⟩], [⟨r₁, w₁, t₁⟩, ⟨r₂, w₂, t₂⟩]⟩ :: ·)
   | _, _ => none
 
 def answersOf : Nat → List Nat → Option (List (Answer scheme))
@@ -63,12 +63,12 @@ def reader : Reader scheme where
   declaration m := match dec 32 m with
     | n :: ws => some ⟨pairs (ws.take (2 * n)), (ws.drop (2 * n)).map ([·])⟩
     | [] => none
-  report m := phases (dec 32 m).length (dec 32 m)
+  report m := executionPhases (dec 32 m).length (dec 32 m)
   answers m := match dec 32 m with
     | n :: ws => (answersOf ws.length ws).map fun as => ⟨as.take n, as.drop n⟩
     | [] => none
 
-def encPhase (x : Phase scheme) : List Nat :=
+def encExecutionPhase (x : ExecutionPhase scheme) : List Nat :=
   x.certificates.flatMap (fun c => [c.digest, c.signature]) ++ x.rows.flatMap fun r => [r.root, r.wiring, r.signature]
 
 /-- One session of key 5 from window 3 on; the period is window 4; a scan of 9 units. -/
@@ -81,7 +81,7 @@ inductive Ask : Inputs where
 
 /-- The attester's message: its report of the period's one window. -/
 def observe (rows : List (List Bool) × List (List Bool)) : Message :=
-  enc 32 (((attest scheme params sign 8 0 4 rows.1 rows.2).map encPhase).getD [])
+  enc 32 (((attest scheme params sign 8 0 4 rows.1 rows.2).map encExecutionPhase).getD [])
 
 /-- The honest prover's declaration: the window's registration names the report's two roots under
     their domains, and one compute audit is registered. -/

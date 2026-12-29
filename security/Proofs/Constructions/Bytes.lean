@@ -100,4 +100,26 @@ theorem bytes?_bitsOf (b : ByteArray) : bytes? (bitsOf b) = some b := by
   simp [Array.getElem_append]
   rfl
 
+theorem go_none : ∀ (l : List Bool) (acc : ByteArray), l.length % 8 ≠ 0 →
+    bytes?.go (fun b i => if b then 2 ^ i else 0) l acc = none
+  | [], _, h => absurd rfl h
+  | _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: rest, _, h => by
+    rw [bytes?.go]; exact go_none rest _ (by simp only [List.length_cons] at h; omega)
+  | [_], _, _ | [_, _], _, _ | [_, _, _], _, _ | [_, _, _, _], _, _ | [_, _, _, _, _], _, _
+  | [_, _, _, _, _, _], _, _ | [_, _, _, _, _, _, _], _, _ => rfl
+
+/-- **`bytes?` is Core's `Verity.bytesOfBits`** on a message of whole bytes, and none on any other. -/
+theorem bytes?_eq (m : Message) : bytes? m = if m.length % 8 = 0 then some (Verity.bytesOfBits m.get) else none := by
+  split
+  case isTrue h =>
+    have hs := Verity.bytesOfBits_size m.get
+    have e : bitsOf (Verity.bytesOfBits m.get) = m := by
+      refine List.ext_getElem (by simp only [bitsOf, List.length_ofFn]; omega) fun i h1 h2 => ?_
+      simp only [bitsOf, List.getElem_ofFn, Verity.bitsOfBytes, ByteArray.getElem_eq_getElem_data, Verity.bytesOfBits,
+        Array.getElem_ofFn, UInt8.toBitVec_ofBitVec, BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE, List.getD, List.getElem?_ofFn,
+        show i % 8 < 8 by omega, show i / 8 * 8 + i % 8 = i by omega, h2, ↓reduceDIte,
+        Option.getD_some, List.get_eq_getElem]
+    exact (congrArg bytes? e.symm).trans (bytes?_bitsOf _)
+  case isFalse h => exact go_none m _ h
+
 end Verity.Constructions

@@ -1,4 +1,4 @@
-import Proofs.Constructions.Pouw.Strategy
+import Proofs.Constructions.Pouw.TicketProver
 
 /-!
 # PoUW, the second challenge: from a uniform source to the sample
@@ -67,7 +67,7 @@ variable {B : Boundary} {P : Params} {select : Message → Option Declaration} {
 declaration and salt, and every `η` with the sample within `η` of uniform (`SampleWithin`), over a uniform source of `L`
 bytes an accepted run on that source leaves the tiles that are not good more than `epsilon` of the tickets with
 probability at most `DELTA + η`, or two of the prover's openings collide. -/
-theorem sound_of_sampleWithin (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r₀ : AcceptedRun B P select}
+theorem sound_of_sampleWithin (H : Q → R) (s : S) (σ : TicketProver) (d salt : Message) {r₀ : AcceptedRun B P select}
     (h₀ : σ.runs d salt r₀) (one : OneOperand r₀.passes) (served : P.testInstance = false) {L : ℕ} {η : ℝ}
     (within : SampleWithin r₀.passes P.draws L η) (ticketed : ticketTotal (tickets r₀.passes) ≠ 0) :
     Claims.Pr (fun src : Fin L → Fin 256 => ∃ r : AcceptedRun B P select, σ.runs d salt r ∧
