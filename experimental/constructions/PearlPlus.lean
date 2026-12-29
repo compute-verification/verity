@@ -23,8 +23,10 @@ fields of `Scheme`, and no law is assumed of any.
 
 As a function (`Correct.lean`), a tile's operands x and the salt c go to g(x, c) = (f(x), T): `Useful.f` is
 the useful output, the plain product, and T the salted product, whose digest the ticket commits. `Useful.correct`:
-the first component of `Useful.g` is f(x) at every salt, ONE evaluation, under the one law `Useful.Denoises`,
-proved of the toy scheme (`Toy.correct`) and not of the deployed one, whose arithmetic rounds.
+the first component of `Useful.g` is f(x) at every salt, ONE evaluation, under the one law `Useful.Denoises` at
+equality. The law is exact for the toy and uniform schemes (`Toy.correct`, `Uniform.correct`); for the deployed scheme
+it holds within the bound that `deployed_within` states (`security/Proofs/Constructions/Pouw/Correct.lean`), on its
+range, because the served arithmetic rounds and the noise, so the rounding, moves with the salt.
 
 ## (i) What the prover has to solve
 

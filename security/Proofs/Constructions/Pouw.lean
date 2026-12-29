@@ -11,7 +11,8 @@ holds what reads the deployed check (`PouwVerifier.PearlPlus.check`):
   accept of the deployed bytes to tile equations, salts and declared operands; `Coins` and `Graph` are its run as Core's
   graph; `Published`, `Caught`, `Tiles`, `TicketProver`, `Ordered`, `Weights`, `Salt`, `Passes`, `Sample`, `Numbers` and
   `General` carry that to a prover's runs over both challenges.
+* `Correct.lean`: the useful output read off a deployed tile is within a bound of the plain product.
 * `Prove.lean`, `Prove/`: the honest prover, compiled as `pearl-prove`, whose run the deployed check accepts.
 
-`Refines` and `Prove/` are roots of their own.
+`Refines`, `Correct` and `Prove/` are roots of their own.
 -/
