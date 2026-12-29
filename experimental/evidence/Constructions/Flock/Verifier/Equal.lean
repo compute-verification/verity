@@ -186,13 +186,17 @@ theorem check_eq_deployed (o : Ops)
   cases bytes messages with
   | none => rfl
   | some m =>
-    simp only [pure_bind,readFrames]
-    split
-    · refine bind_congr fun proofs => bind_congr fun text => ?_
+    simp only [pure_bind,readFrames,frameLength]
+    by_cases h : 8*(frameOf s 0 m.toArray).size = 8*s.schedule.bound ∧ 8*(frameOf s 1 m.toArray).size = 8*s.schedule.bound
+    · refine .trans ?_ (dite_eq_left h).symm
+      simp only [readFrame,h,and_self,↓reduceIte,↓reduceDIte,Plain.decode,bind_assoc,pure_bind]
+      refine bind_congr fun _ => bind_congr fun _ => bind_congr fun text => ?_
       rw [verifies]
       unfold Plain.verifyWith sameDraw after
       simp only [one]
       cases Plain.sameSample (Witness.recordDraw text) (some (norm s.sample)) <;> rfl
-    · rfl
+    · refine .trans ?_ (dite_eq_right h).symm
+      simp only [h,↓reduceIte]
+      rfl
 
 end Verity.Flock.Argument.Verifier

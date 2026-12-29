@@ -12,18 +12,6 @@ inductive FrameWire where
   | bytes | unit | frame | proof | proof0 | proof1 | proofs
   deriving DecidableEq
 
-def frameOf (r : Nat) (m : Array ByteArray) : ByteArray := m.getD (s.schedule.place 2 0 + r) .empty
-
-def frameLength (m : Array ByteArray) : V Unit :=
-  if 8*(frameOf s 0 m).size = 8*s.schedule.bound ∧ 8*(frameOf s 1 m).size = 8*s.schedule.bound then pure ()
-  else throw "frame length"
-
-/-- Repetition r's proof, from a frame of the setting's length. -/
-def readFrame (r : Nat) (b : ByteArray) : V ByteArray :=
-  if h : 8*b.size = 8*s.schedule.bound then
-    Verity.Flock.decodeProof s.schedule.bound s.profile.files.tags.table r (bitsOfBytes b ∘ Fin.cast h.symm)
-  else throw "frame length"
-
 def frameFlow (r : Nat) : Flow (Kind.type v) FrameWire Unit :=
   Flow.bind .frame (.unary "frame" .files .bytes fun (m : Array ByteArray) => pure (frameOf s r m)) #v[.bytes] <|
   Flow.bind .proof (.unary "proof file" .bytes .bytes (readFrame s r)) #v[.frame] <|
@@ -53,26 +41,11 @@ def framesFlow : Flow (Kind.type v) FrameWire Unit :=
   Flow.bind .proofs (.binary "proofs" .bytes .bytes .files fun (a b : ByteArray) => pure #[a,b]) #v[.proof0,.proof1] <|
   .ret fun _ => .proofs
 
-theorem readFrames_eq (m : Array ByteArray) : readFrames s m = (do
-    frameLength s m
-    let a ← readFrame s 0 (frameOf s 0 m)
-    let b ← readFrame s 1 (frameOf s 1 m)
-    pure #[a,b]) := by
-  unfold readFrames frameLength
-  by_cases h : 8*(frameOf s 0 m).size = 8*s.schedule.bound ∧ 8*(frameOf s 1 m).size = 8*s.schedule.bound
-  · refine (dite_eq_left h).trans ?_
-    simp only [readFrame,h.1,h.2,and_self,↓reduceIte,↓reduceDIte,pure_bind]
-    rfl
-  · refine (dite_eq_right h).trans ?_
-    simp only [h,↓reduceIte]
-    rfl
-
 theorem framesFlow_eval (truth : Val (Kind.type v) → Option Bool) (m : Array ByteArray)
     (x : FrameWire → Val (Kind.type v)) (hm : x .bytes = ⟨.files,m⟩) :
     Flow.eval truth (framesFlow v s) x =
       (fun p _ => (⟨.files,p⟩ : Val (Kind.type v))) <$> readFrames s m := by
-  rw [readFrames_eq]
-  evaluate [framesFlow,Flow.eval_loop,Dataflow.iterateM,item_eval,frameFlow,frameReads,frameLeaves,Sum.elim_inr,hm,
+  evaluate [framesFlow,readFrames,Flow.eval_loop,Dataflow.iterateM,item_eval,frameFlow,frameReads,frameLeaves,Sum.elim_inr,hm,
     Fin.val_zero,Fin.val_succ,Nat.zero_add,id]
   rfl
 
