@@ -1,8 +1,8 @@
 import constructions.FlockTyped
 import constructions.Flock.Verifier.Sumchecks
 
-/-! At `F128`, held in the clear or behind the pads, a round of `lincheck` and of `zerocheck` is a round of the
-dataflow program's sumchecks. -/
+/-! At `F128`, held in the clear or behind the pads, a round of `zerocheck` is a round of the dataflow program's
+zerocheck. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Held
 open _root_.Flock
@@ -13,12 +13,6 @@ variable {A : Type} (h : Held A)
 
 local instance : Inv F128 := ⟨F128.inv⟩
 
-theorem lincheck_round (i : Nat) (coordinates : Array F128) (claim : A) (q : F128 × F128) (r : F128) :
-    (Verifier.lincheckRounds h).next i coordinates claim q r =
-      letI : Add A := ⟨h.add⟩
-      letI : HMul A F128 A := ⟨h.times⟩
-      lincheckRound claim (h.one q.1 (.lincheck i 0), h.one q.2 (.lincheck i 1)) r := rfl
-
 theorem zerocheck_round (i : Nat) (coordinates : Array F128) (claim : A) (g : F128 × F128) (r : F128) :
     (Verifier.zerocheckRounds h).next i coordinates claim g r =
       letI : Add A := ⟨h.add⟩
@@ -26,9 +20,6 @@ theorem zerocheck_round (i : Nat) (coordinates : Array F128) (claim : A) (g : F1
       zerocheckRound coordinates[i]! claim (h.one g.1 (.zerocheck i 0), h.one g.2 (.zerocheck i 1)) r := rfl
 
 /-- In the clear: the number is the element sent. -/
-theorem clear_lincheck_round (i : Nat) (coordinates : Array F128) (claim : F128) (q : F128 × F128) (r : F128) :
-    (Verifier.lincheckRounds clear).next i coordinates claim q r = lincheckRound claim q r := rfl
-
 theorem clear_zerocheck_round (i : Nat) (coordinates : Array F128) (claim : F128) (g : F128 × F128) (r : F128) :
     (Verifier.zerocheckRounds clear).next i coordinates claim g r = zerocheckRound coordinates[i]! claim g r := rfl
 
@@ -77,16 +68,7 @@ theorem fold_range {α : Type} (g : α → Nat → α) (n : Nat) (c : α) :
   | zero => rfl
   | succ n ih => rw [Fin.foldl_succ_last, List.range'_concat, List.foldl_append, ih]; simp
 
-/-- The lincheck's rounds in the clear, run on a proof, end at `lincheckRounds` of its messages and the drawn coins. -/
-theorem clear_lincheck_rounds (coordinates : Array F128) (p : _root_.Flock.Proof) (n : Nat) (c : F128)
-    (t t' : _root_.Flock.Transcript) (out : F128 × Array F128)
-    (hrun : (Verity.Local.steps ((Verifier.lincheckRounds clear).round coordinates p) n (c, #[])).run t = .ok (out, t')) :
-    out.2.size = n ∧
-      out.1 = lincheckRounds c (fun i : Fin n => p.lincheck.rounds[i.val]!) (fun i => out.2[i.val]!) := by
-  obtain ⟨size, -, claim⟩ := rounds_claim _ coordinates p n 0 c #[] t t' out rfl hrun
-  exact ⟨by simpa using size, by rw [claim, fold_range]; rfl⟩
-
-/-- The same for the zerocheck's rounds, at the coordinates of its point. -/
+/-- The zerocheck's rounds in the clear, run on a proof, end at `zerocheckRounds` of its messages and the drawn coins. -/
 theorem clear_zerocheck_rounds (coordinates : Array F128) (p : _root_.Flock.Proof) (n : Nat) (c : F128)
     (t t' : _root_.Flock.Transcript) (out : F128 × Array F128)
     (hrun : (Verity.Local.steps ((Verifier.zerocheckRounds clear).round coordinates p) n (c, #[])).run t = .ok (out, t')) :
