@@ -3,11 +3,11 @@ import constructions.Spot.Core
 import security.Proofs.Protocols.SPOT.Layout
 
 /-!
-# SPOT over Flock at Core's stages, and at sixteen blocks of two
+# SPOT over Flock at Core's stages
 
-Values of `spot_flock` (`Spot/Leaves.lean`) at `coreStages`, whose graph is Core's `Rounds.spot` (`spot_core`), and a
+Values of `spot_flock` (`Spot/Leaves.lean`) at `coreStages`, whose graph is Core's `Rounds.spot`, and a
 `SPOT.Table` whose pairs of challenges each select one child (`ofCore`): `spot_flock_core`, `spot_flock_table` with
-every layout check discharged, and sixteen blocks of two.
+every layout check discharged.
 -/
 
 set_option autoImplicit false
@@ -266,54 +266,5 @@ theorem spot_flock_table [Fintype Q] {harmful : (B → Bool) → Prop} {δ : Err
       ⟨t.separate, t.shared⟩ p (Constructions.Spot.reference_few _ _ _ _) e knows
 
 end Table
-
-/-! ## Sixteen blocks of two children
-
-The layout `L` of sixteen blocks of two is a value of the table above: each pair of challenges selects the child it
-names, and `L.coverage_pairs` is Core's `Coverage` at 31 of 32 (`allowance_sixteen`). -/
-
-section Sixteen
-
-open Verity.Security.Sampled
-
-variable (L : PortLayout D)
-
-/-- Each pair of challenges of the layout's design selects the one child it names. -/
-theorem single_sixteen (w : Fin L.blocks × Fin L.children) : L.design.selected w = [⟨w.1, w.2⟩] := rfl
-
-/-- **`Requests` at Core's stages and the layout's design.** -/
-theorem requests_sixteen (S : Statements F (Constructions.Spot.coreBlocks L.design L.owner) commit eval
-      (Fin L.blocks ⊕ Fin L.children))
-    (first second : Ask "verifier" Message × ℕ) (wide : ℕ)
-    (stage : Wit → Fin L.blocks → List (Fin L.blocks) → Option Message)
-    {design : Message → Option ((m : Fin L.blocks → ℕ) × SPOT.SamplingDesign (Fin L.blocks) (Fin L.children) m)}
-    {decode₁ : Message → Option (Fin L.blocks)} {decode₂ : Message → Option (Fin L.children)}
-    {encode : Message → Message → Fin L.blocks → Fin L.blocks → ℕ → Option Message} {d : Message}
-    (fixed : design d = some L.design.sampler) (msg₁ : Fin L.blocks → Message) (msg₂ : Fin L.children → Message)
-    (read₁ : ∀ a, decode₁ (msg₁ a) = some a) (read₂ : ∀ r, decode₂ (msg₂ r) = some r)
-    (reply : List Message → ℕ → Message) (turns : List Turn) (check : List Message → Bool)
-    (reads : ∀ (a : Fin L.blocks) (r : Fin L.children) (q : Message),
-      encode d (reply [msg₁ a, msg₂ r] 0) a a r.val = some q →
-      Reads (F (S.key [.inl a, .inr r] (.inr ⟨a, r⟩))).ops (F (S.key [.inl a, .inr r] (.inr ⟨a, r⟩))).setting turns
-        check q) :
-    Requests (Constructions.Spot.ofCore L.design.design) S (Constructions.Spot.coreCoins L.design)
-      (Constructions.Spot.coreSelect design decode₁ decode₂ encode none) d
-      (fun cs => headMessages (stageKinds (Constructions.Spot.coreStages first second wide stage design decode₁))
-        (fun k => (cs.map (Sum.elim msg₁ msg₂))[k]?.getD []) (reply (cs.map (Sum.elim msg₁ msg₂))) 0 0)
-      turns check :=
-  requests_core S first second wide stage fixed msg₁ msg₂ read₁ read₂ (fun w => ⟨w.1, w.2⟩) (single_sixteen L) reply
-    turns check reads
-
-/-- With sixteen blocks of two children there are 32 pairs of challenges, and the allowance at 31 of 32 is 31: the
-first term of `spot_flock_core` at `L.coverage_pairs` is 31 for each trial. -/
-theorem allowance_sixteen (blocks : L.blocks = 16) (children : L.children = 2) :
-    (⟨31, 32⟩ : ErrorRate).allowance
-      (L.design.first.flatMap fun a => L.design.second.map (Prod.mk a)).length = 31 := by
-  have size : (L.design.first.flatMap fun a => L.design.second.map (Prod.mk a)).length = 32 := by
-    simp [PortLayout.design, List.length_flatMap, List.map_const', List.sum_replicate_nat, blocks, children]
-  rw [size]
-  rfl
-
-end Sixteen
 
 end FlockArgument.Spot

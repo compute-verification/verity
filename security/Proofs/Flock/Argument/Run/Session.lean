@@ -304,10 +304,6 @@ theorem argument_getElem? {dec : List Message → Bool} {i : ℕ} {t : Turn} (ht
   rw [List.getElem?_append_left (by simpa [interaction, interactionFrom] using hi)]
   simp [interaction, interactionFrom, List.getElem?_eq_getElem hi]
 
-theorem protocol_getElem? {i : ℕ} {t : Turn} (ht : s.schedule.turns[i]? = some t) :
-    (protocol s)[i]? = some (t.round [] 0 i) :=
-  argument_getElem? ht
-
 variable {prover : Rounds.Reply Ask} {first : Message} {ω : Live s} {h : History} {dec : List Message → Bool}
 
 /-- A message that arrived is what its turn's round gives on the messages it reads. -/

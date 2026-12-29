@@ -11,4 +11,13 @@ holds what reads the deployed checks:
 * Checks of other deployed executables, which the library does not state: `Relation`, `Sound` (the records check),
   `Rows`, `RowsComplete` (the rows check, which the relay launches), `Span`, `SpanRows`, `SpanSound` (the span check,
   whose count the counted wipe reads: `Wipe/Counted.lean`, `Wipe/CountedComplete.lean`).
+
+What the deployed check does not establish:
+
+* `content_free`: the records check's accept bounds no content; any `8B` bits can cross a link in a unit it accepts.
+* `unsigned_any_key`: where no published record is certified, the records check accepts under any key.
+* `jitter_unread`: the period check's verdict does not read the jitter bound, from which `K` takes a term.
+* `answersVerified_vacuous`: the period check does not verify the answers it reads; the deployed premise that it does
+  holds only if no accepted period has an answer.
+* `long_link_refused`: a link whose marks name is too long for a certificate has no accepted span.
 -/

@@ -350,11 +350,6 @@ noncomputable def Scope.repShape (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r :
     (shapeRepC w.coins execArith r.val sc.table.S sc.table.sch sc.table.hm
       (extraClaims sc.table.S PT_LOCAL s.spec.mPts pts))
 
-/-- Flock's repetitions take no skip. -/
-theorem Scope.repShape_noSkip (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r : Fin 2) :
-    Shape.NoSkip _ (sc.repShape w hplan pts r) :=
-  Shape.cast_noSkip _ _ (shapeRepC_noSkip _ _ _ _ _ _ _)
-
 /-- The setting's table as a table game of two repetitions on the run. -/
 noncomputable def Scope.reps : Reps s w where
   P := PendL 𝔽 Dig
