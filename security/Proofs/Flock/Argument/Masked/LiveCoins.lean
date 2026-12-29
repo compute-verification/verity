@@ -76,25 +76,6 @@ theorem asks_live (hfit : CountsFit s) (ω : Live s) :
     rw [FlockComplete.JsonRT.coinOf_bytes, coinsR_at hfit]
     rfl
 
-/-- The tail's length, and level 0's pair at its rounds `k₀ + 2` and `k₀ + 3`. -/
-def tailAt (wide : Bool) (m : ℕ) : Bool :=
-  match _root_.Flock.Zk.schedule wide m with
-  | .ok (sch, _) => decide ((tailCoins sch).size = sch.k0 + 7 + 11 * (sch.levels.size - 1) + 4 ∧
-      (tailCoins sch).getD (sch.k0 + 2) 0 = 2 ∧ (tailCoins sch).getD (sch.k0 + 3) 0 = 2)
-  | .error _ => true
-
-set_option maxRecDepth 100000 in
-theorem tailAt_all (wide : Bool) : ∀ m, 25 ≤ m → m ≤ 35 → tailAt wide m = true := by
-  intro m h1 h2
-  cases wide <;> interval_cases m <;> decide +kernel
-
-theorem tail_at {wide : Bool} {m : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
-    (hs : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) :
-    (tailCoins sch).size = sch.k0 + 7 + 11 * (sch.levels.size - 1) + 4 ∧
-      (tailCoins sch).getD (sch.k0 + 2) 0 = 2 ∧ (tailCoins sch).getD (sch.k0 + 3) 0 = 2 := by
-  obtain ⟨h1, h2⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range hs
-  simpa only [tailAt, hs, decide_eq_true_eq] using tailAt_all wide m h1 h2
-
 section Good
 
 variable {sch : _root_.Flock.Schedule} {tPad : ℕ} (hs : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad))
@@ -102,13 +83,11 @@ variable {sch : _root_.Flock.Schedule} {tPad : ℕ} (hs : _root_.Flock.Zk.schedu
   (hplan : s.schedule.plan = planZk t sch (2 + e.size)) (he : e.size = s.spec.points * t.regions.size)
 include hs hk6 hplan
 
+omit hk6 in
 /-- The plan's length is a masked repetition's rounds. -/
-theorem plan_length : s.schedule.plan.length = repRoundsT t (sch, tPad) e := by
-  obtain ⟨h1, h2⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range hs
-  rw [hplan]
-  simp only [planZk, replayCoins_toList, List.length_append, List.length_cons, List.length_replicate, List.length_nil,
-    Array.length_toList, (tail_at hs).1, repRoundsT]
-  omega
+theorem plan_length (he : e.size = s.spec.points * t.regions.size) :
+    s.schedule.plan.length = repRoundsT t (sch, tPad) e :=
+  (repRounds_eq hs (he ▸ hplan)).symm.trans (repRoundsT_eq (v := (sch, tPad)) hs he).symm
 
 /-- Round `piopT + x` of a repetition draws the tail's `x`-th count. -/
 theorem countAt_tail {q : ℕ} (hq : q < 2) {x : ℕ} (hx : x < (tailCoins sch).size) :
@@ -132,12 +111,12 @@ theorem coinsT_live (hG : CountsFit s ∧ RankReads s t) {ω : Live s} (hω : ¬
     CoinsT t (sch, tPad) e (coinsR s ω) (repAt s q) := by
   obtain ⟨hfit, -, -, -, hR⟩ := hG
   obtain ⟨h1, h2⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range hs
-  obtain ⟨hsz, ha, hb⟩ := tail_at hs
+  obtain ⟨hcs, hsz, ha, hb⟩ := tail_ok hs
   have hlen : (answerCounts s).length = 1 + 2 * s.schedule.plan.length := by
     rw [answerCounts_eq]
     simp only [List.length_cons, List.length_append]
     omega
-  have hpl := plan_length hs hk6 hplan
+  have hpl := plan_length hs hplan he
   have hpi : piopT t e = piopRoundsZk s.spec t := by simp only [piopT, piopRoundsZk, he]
   have hc : ∀ x, x < (tailCoins sch).size → countAt s (repAt s q + (piopT t e + x)) = (tailCoins sch).getD x 0 :=
     fun x hx => countAt_tail hs hk6 hplan hq hx
@@ -173,7 +152,7 @@ theorem coinsT_live (hG : CountsFit s ∧ RankReads s t) {ω : Live s} (hω : ¬
     have c0 := hc _ hx
     have hpos : 0 < countAt s (repAt s q + (piopT t e + (sch.k0 + 7 + 11 * (sch.levels.size - 1) + 2))) := by
       rw [c0, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hx]
-      exact ((tail_ok hs).1 _ (Array.getElem_mem hx)).1
+      exact (hcs _ (Array.getElem_mem hx)).1
     refine ⟨q, hq, piopT t e + (sch.k0 + 7 + 11 * (sch.levels.size - 1) + 2), ?_, countAt_pos hpos, hpos, h⟩
     unfold betaOff
     rw [hs, hpi]
