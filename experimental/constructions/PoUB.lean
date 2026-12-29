@@ -42,7 +42,7 @@ Still the prover's choice:
   data on the store's root at the plan's unit, whose `receipt seed unit (sketch seed data)` is on
   the pass's root. A receipt binds the sketch of the data under the seed, and no more of the data.
 * `store_or_break`. ONE execution, any store with a path for each unit: each sampled receipt's opening is
-  the store's datum. Break returned otherwise: `storePair`, a collision of the store's commitment. Nothing
+  the store's datum. Break returned otherwise: `findStoreBreak`, a collision of the store's commitment. Nothing
   bounds how often yet. `closing_coin`: the sampling coin is the attester's.
 * `headline`. COUNT over the attester's coins, any ONE prover, any window sizes up to the cap: the runs
   accepted while more than a/b of the session's receipts are wrong are at most num/den of the runs. A
