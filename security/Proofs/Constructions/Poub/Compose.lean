@@ -23,21 +23,6 @@ variable {B Hs : Type} {κ N K : ℕ}
 
 /-! ## The receipts' units -/
 
-/-- **A receipt's place** determines it and lies in its pass. -/
-theorem place_spec {ls : Array Nat} {u : Nat} (hu : u < ls.toList.sum) :
-    (place ls u).1 < ls.size ∧ (place ls u).2 < ls[(place ls u).1]! ∧
-      u = (ls.toList.take (place ls u).1).sum + (place ls u).2 := by
-  obtain ⟨h1, h2, h3, h4⟩ := locate (ends_prefix ls) u hu
-  unfold place
-  dsimp only
-  rw [h4]
-  have e : ls.toList[bisectRight (ls.foldl (fun (acc : Array Nat × Nat) n => (acc.1.push (acc.2 + n), acc.2 + n))
-      (#[], 0)).1 u]! = ls[bisectRight (ls.foldl (fun (acc : Array Nat × Nat) n => (acc.1.push (acc.2 + n), acc.2 + n))
-      (#[], 0)).1 u]! := by
-    rw [getElem!_pos ls.toList _ h1, getElem!_pos ls _ (by simpa using h1), Array.getElem_toList]
-  rw [e] at h3
-  exact ⟨by simpa using h1, by omega, by omega⟩
-
 /-- The unit of receipt `u` of window `w`. -/
 def unitAt (w : WindowRecord) (ls : Array Nat) (u : Nat) : Nat :=
   w.passes[(place ls u).1]!.plan.block (place ls u).2

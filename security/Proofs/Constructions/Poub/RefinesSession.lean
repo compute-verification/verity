@@ -91,15 +91,12 @@ theorem place_at : ∀ (ls : List ℕ) (r u : ℕ), r < ls.length → (ls.take r
 theorem place_eq (ls : Array ℕ) {u : ℕ} (h : u < ls.toList.sum) :
     PoUB.place ls.toList u = some (Poub.place ls u) ∧ (Poub.place ls u).1 < ls.size ∧
       (Poub.place ls u).2 < ls[(Poub.place ls u).1]! := by
-  obtain ⟨h1, h2, h3, h4⟩ := locate (ends_prefix ls) u h
-  unfold Poub.place
-  dsimp only
-  rw [h4]
-  refine ⟨place_at _ _ _ h1 h2 h3, by simpa using h1, ?_⟩
-  have : ls.toList[bisectRight (ls.foldl (fun (acc : Array ℕ × ℕ) n => (acc.1.push (acc.2 + n), acc.2 + n)) (#[], 0)).1 u]! =
-      ls[bisectRight (ls.foldl (fun (acc : Array ℕ × ℕ) n => (acc.1.push (acc.2 + n), acc.2 + n)) (#[], 0)).1 u]! := by
-    simp [List.getElem!_eq_getElem?_getD, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?]
-  omega
+  obtain ⟨h1, h2, h3⟩ := place_spec h
+  refine ⟨?_, h1, h2⟩
+  have e : ls.toList[(Poub.place ls u).1]! = ls[(Poub.place ls u).1]! := by
+    rw [getElem!_pos ls.toList _ (by simpa using h1), getElem!_pos ls _ h1, Array.getElem_toList]
+  rw [place_at _ _ _ (by simpa using h1) (by omega) (by omega)]
+  exact congrArg some (Prod.ext rfl (by dsimp only; omega))
 
 /-! ## A window's record -/
 

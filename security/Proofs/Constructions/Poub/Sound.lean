@@ -355,6 +355,21 @@ theorem ends_prefix (ls : Array Nat) : PrefixSums
   rw [List.map_id] at h
   exact h
 
+/-- **A receipt's place** determines it and lies in its pass. -/
+theorem place_spec {ls : Array Nat} {u : Nat} (hu : u < ls.toList.sum) :
+    (place ls u).1 < ls.size ∧ (place ls u).2 < ls[(place ls u).1]! ∧
+      u = (ls.toList.take (place ls u).1).sum + (place ls u).2 := by
+  obtain ⟨h1, h2, h3, h4⟩ := locate (ends_prefix ls) u hu
+  unfold place
+  dsimp only
+  rw [h4]
+  have e : ls.toList[bisectRight (ls.foldl (fun (acc : Array Nat × Nat) n => (acc.1.push (acc.2 + n), acc.2 + n))
+      (#[], 0)).1 u]! = ls[bisectRight (ls.foldl (fun (acc : Array Nat × Nat) n => (acc.1.push (acc.2 + n), acc.2 + n))
+      (#[], 0)).1 u]! := by
+    rw [getElem!_pos ls.toList _ h1, getElem!_pos ls _ (by simpa using h1), Array.getElem_toList]
+  rw [e] at h3
+  exact ⟨by simpa using h1, by omega, by omega⟩
+
 /-- The verifier's sample is the proof layer's draw, placed. -/
 theorem sample_draw {n : Nat} {src : ByteArray} {ls : Array Nat} {ds : Array (Nat × Nat)}
     (h : receiptSample n src ls = some ds) (h0 : ds.size ≠ 0) :
@@ -499,40 +514,42 @@ theorem windows_of_accept {e : P2Protocol.Evidence} {out : P2Protocol.Public} {p
   rw [hp] at hds
   exact congrArg (Prod.mk _) hds
 
-/-- **What `certify` credits is sound where the pooled bound holds**: at most `UNIT_BYTES` for each correct receipt of the model
-(`pooledCoversRun`). -/
-theorem credited {e : P2Protocol.Evidence} {out : P2Protocol.Public} {prof : Lean.Json}
-    {D : Run 6 m (fun _ => 1024) κ X} {ω : SampleCoins 6 κ X} (h : verify p c e = .accept out prof)
-    (hsz : ∀ s, P2Protocol.replay p c e = .ok s → ∀ t : Fin 6, (D.size t ω : Nat) = (lengths s t).toList.sum)
-    (hw : (D.incorrect ω : ℝ) ≤ D.pooled (P2Session.DELTA : ℚ) ω) :
-    out.qBytes ≤ P2.UNIT_BYTES * ∑ t, D.good t ω := by
-  obtain ⟨s, sm, hs, rfl, hws⟩ := windows_of_accept h
-  have hsz := hsz s hs
+/-- The receipts of window `t` of a session: those of the roots it holds. -/
+def received (s : Session.State) (t : ℕ) : ℕ := (lengths s t).toList.sum
+
+/-- **What the check credits is no more than the receipts the pooled bound leaves.** ONE execution: for any numbers `w` of
+wrong receipts whose sum is within the pooled bound of the windows' sizes, the credit is at most 8,224 bytes for each of
+the others. -/
+theorem credit_le {e : P2Protocol.Evidence} {out : P2Protocol.Public} {prof : Lean.Json} {s : Session.State}
+    (ok : verify p c e = .accept out prof) (hs : P2Protocol.replay p c e = .ok s) (w : Fin 6 → ℕ)
+    (hw : ∀ t : Fin 6, w t ≤ received s t)
+    (le : ((∑ t, w t : ℕ) : ℝ) ≤ ResourceAccounting.Remote.Sample.pooled 6 (fun t : Fin 6 => received s t)
+      (fun t : Fin 6 => min 1024 (received s t)) (P2Session.DELTA : ℚ)) :
+    out.qBytes ≤ P2.UNIT_BYTES * ∑ t : Fin 6, (received s t - w t) := by
+  obtain ⟨s', sm, hs', rfl, hws⟩ := windows_of_accept ok
+  rw [hs] at hs'; cases hs'
   have hws : sm.windows.map (fun w => (w.lengths.toList.sum, w.drawn)) =
-      Array.ofFn fun t : Fin 6 => ((D.size t ω : Nat), D.samples t ω) := by
-    rw [hws]; congr 1; funext t; rw [← hsz]; rfl
-  have hus : ((Array.ofFn fun t : Fin 6 => ((D.size t ω : Nat), D.samples t ω)).map (·.1)).toList.sum =
-      ∑ t, (D.size t ω : Nat) := by
+      Array.ofFn fun t : Fin 6 => (received s t, min 1024 (received s t)) := hws
+  have hus : ((Array.ofFn fun t : Fin 6 => (received s t, min 1024 (received s t))).map (·.1)).toList.sum =
+      ∑ t : Fin 6, received s t := by
     rw [Array.map_ofFn, Array.toList_ofFn, List.sum_ofFn]; rfl
-  have hsum : ∑ t, (D.size t ω : Nat) = ∑ t, D.good t ω + D.incorrect ω := by
-    rw [Run.incorrect, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    have : D.good t ω ≤ D.size t ω := ResourceAccounting.SecurityProofs.Remote.Sample.good_le D t ω
-    omega
+  have hsum : ∑ t : Fin 6, received s t = ∑ t : Fin 6, (received s t - w t) + ∑ t, w t := by
+    rw [← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun t _ => by have := hw t; omega
   show (P2Session.credit sm).qBytes ≤ _
   unfold P2Session.credit
   dsimp only
   rw [hws, hus]
-  cases hb : Pooled.pooled (Array.ofFn fun t : Fin 6 => ((D.size t ω : Nat), D.samples t ω)) P2Session.DELTA with
+  cases hb : Pooled.pooled (Array.ofFn fun t : Fin 6 => (received s t, min 1024 (received s t))) P2Session.DELTA with
   | error w => simp
   | ok b =>
-    have hle := hw.trans (Properties.Poub.pooledCoversRun _ _ _ _ _ D ω _ b hb)
-    have hle : (D.incorrect ω : ℚ) ≤ b.wrong := by exact_mod_cast hle
-    have hceil : D.incorrect ω ≤ (b.wrong.num.toNat + b.wrong.den - 1) / b.wrong.den := by
-      have h1 : (D.incorrect ω : ℚ) * b.wrong.den ≤ b.wrong.num := by
+    have hle := le.trans (Properties.Poub.pooledCovers 6 _ _ _ b hb)
+    have hle : ((∑ t, w t : ℕ) : ℚ) ≤ b.wrong := by exact_mod_cast hle
+    have hceil : ∑ t, w t ≤ (b.wrong.num.toNat + b.wrong.den - 1) / b.wrong.den := by
+      have h1 : ((∑ t, w t : ℕ) : ℚ) * b.wrong.den ≤ b.wrong.num := by
         rw [← Rat.num_div_den b.wrong] at hle
         exact (le_div_iff₀ (by exact_mod_cast b.wrong.den_pos)).1 hle
-      have h2 : (D.incorrect ω : ℤ) * b.wrong.den ≤ b.wrong.num := by exact_mod_cast h1
+      have h2 : ((∑ t, w t : ℕ) : ℤ) * b.wrong.den ≤ b.wrong.num := by exact_mod_cast h1
       have h3 := b.wrong.den_pos
       rw [Nat.le_div_iff_mul_le h3]
       zify at h2 ⊢
@@ -540,6 +557,21 @@ theorem credited {e : P2Protocol.Evidence} {out : P2Protocol.Public} {prof : Lea
     dsimp only
     rw [Nat.mul_comm P2.UNIT_BYTES]
     exact Nat.mul_le_mul_right _ (by omega)
+
+/-- **What `certify` credits is sound where the pooled bound holds**: at most `UNIT_BYTES` for each correct receipt of the model
+(`pooledCoversRun`). -/
+theorem credited {e : P2Protocol.Evidence} {out : P2Protocol.Public} {prof : Lean.Json}
+    {D : Run 6 m (fun _ => 1024) κ X} {ω : SampleCoins 6 κ X} (h : verify p c e = .accept out prof)
+    (hsz : ∀ s, P2Protocol.replay p c e = .ok s → ∀ t : Fin 6, (D.size t ω : Nat) = (lengths s t).toList.sum)
+    (hw : (D.incorrect ω : ℝ) ≤ D.pooled (P2Session.DELTA : ℚ) ω) :
+    out.qBytes ≤ P2.UNIT_BYTES * ∑ t, D.good t ω := by
+  obtain ⟨s, -, hs, -, -⟩ := windows_of_accept h
+  have hsz : ∀ t : Fin 6, received s t = D.size t ω := fun t => (hsz s hs t).symm
+  have hle := fun t => ResourceAccounting.SecurityProofs.Remote.Sample.good_le D t ω
+  refine (credit_le h hs (fun t => D.size t ω - D.good t ω) (fun t => ?_) ?_).trans_eq ?_
+  · rw [hsz]; exact Nat.sub_le _ _
+  · simp only [hsz]; exact hw
+  · simp only [hsz, Nat.sub_sub_self (hle _)]
 
 /-- **The credited bytes, for the run**, on `sampling`'s premises: at most 8,224 for each correct receipt, but for `2^-40` plus the
 binding term. The credit is before any charge (`credit_uncharged`). -/
