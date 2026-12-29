@@ -1,6 +1,7 @@
 import Proofs.Flock.Argument.Complete.Reply
 import Proofs.Flock.Argument.Run.Record
 import Proofs.Flock.Claims.Complete.Coins
+import Proofs.Flock.Claims.Complete.Json.Goals
 import Proofs.Flock.Claims.ZK.FramePass
 
 /-!
@@ -14,7 +15,7 @@ the honest prover is refused there. `pr_outerOne_le`: some outer coin is one (`o
 namespace FlockArgument
 
 open Verity Verity.Flock.Argument FlockSoundness.Refine FlockLevel3
-open FlockComplete.JsonRT (be8)
+open FlockComplete.JsonRT (be8 u64OfLE_past)
 open _root_.Flock (F128 u64OfLE)
 open Rounds (Message)
 
@@ -23,15 +24,6 @@ local notation "𝔽" => FlockLevel3.GF128
 /-- Element `i` of a coin message as the honest prover reads it, zero where the message is absent, not whole bytes, or
 too short. -/
 def coinRead (msg : Option Message) (i : ℕ) : F128 := FlockComplete.coinOf (Claims.toMsg (bytesOf msg)) i
-
-theorem u64OfLE_past (b : ByteArray) (o : ℕ) (ho : b.size ≤ o) : u64OfLE b o = 0 := by
-  rw [FlockSoundness.Discharge.ZkView.u64OfLE_eq]
-  have : ∀ k, b.get! (o + k) = 0 := fun k => by
-    simp only [ByteArray.get!, ByteArray.size] at ho ⊢
-    rw [getElem!_neg _ _ (by omega)]
-    rfl
-  simp only [this]
-  decide
 
 theorem be8_u64OfLE (B : ByteArray) (o : ℕ) :
     be8 (u64OfLE B o) = [B.get! (o + 7), B.get! (o + 6), B.get! (o + 5), B.get! (o + 4), B.get! (o + 3),
