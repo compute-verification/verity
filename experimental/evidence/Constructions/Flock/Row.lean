@@ -1,6 +1,10 @@
-import Commitments.Hm96
-import evidence.Constructions.Rows
-import verity.protocols.Encoding
+module
+
+public import Commitments.Hm96
+public import evidence.Constructions.Rows
+public import verity.protocols.Encoding
+
+@[expose] public section
 
 /- The v1 row used by the plain hidden-output table. The commitment
    primitive is shared with the verifier. No session or table parser. -/
@@ -11,7 +15,7 @@ private theorem length512 (x : ByteArray) : (Sha512.hash x).size = 64 := by
   unfold Sha512.hash
   exact Array.size_ofFn
 
-private theorem lengthHM (x salt : ByteArray) :
+theorem lengthHM (x salt : ByteArray) :
     (Hm96.Default512.commitString x salt).size = 128 := by
   unfold Hm96.Default512.commitString
   simp only [ByteArray.size_append, length512]

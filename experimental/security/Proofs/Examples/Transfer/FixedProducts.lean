@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.FixedInputs
-import security.Proofs.Examples.Transfer.RobustProducts
+module
+
+public import security.Proofs.Transfer.FixedInputs
+public import security.Proofs.Examples.Transfer.RobustProducts
 
 /-! Apply ordinary, per-input challenge hardness to approximate answers.
     The proof of the transfer only consumes the gate bound. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.EdgeProducts
 open Verity Program InputComplexity Classical Parents

@@ -1,8 +1,12 @@
-import security.Definitions.Communication
-import security.Definitions.Task
-import security.Definitions.Correspondence
+module
+
+public import security.Definitions.Communication
+public import security.Definitions.Task
+public import security.Definitions.Correspondence
 
 /-! Properties of declared values, actual wires and their agreement on a family of runs. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity

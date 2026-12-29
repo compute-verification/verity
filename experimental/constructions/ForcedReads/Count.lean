@@ -1,6 +1,8 @@
-import constructions.ForcedReads.Codec
-import security.Proofs.Accounting.Space
-import constructions.Common.Count
+module
+
+public import constructions.ForcedReads.Codec
+public import security.Proofs.Accounting.Space
+public import constructions.Common.Count
 
 /-! The counting: sequences and their products, and the family of encoded memories.
 
@@ -8,6 +10,8 @@ import constructions.Common.Count
     permutation of the q words, so under distinct keys the encodings are independent uniform words and
     the encoded memory is uniform over a whole family of sequences of words (`Whole`). Every theorem
     is a COUNT over executions. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

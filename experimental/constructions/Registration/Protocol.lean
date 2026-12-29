@@ -1,8 +1,12 @@
-import verity.protocols.Dataflow
+module
+
+public import verity.protocols.Dataflow
 
 /-! The log, the verifier's fold of it, and the protocol as one graph of Core's with two inputs, the log
     and a period's declaration. The entries' rules and how bits spell a log are parameters (`Scheme`).
     Core lacks a caller: `Rounds.period` hands each child the declaration alone. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Registration
 open Verity Rounds

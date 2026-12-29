@@ -1,5 +1,9 @@
-import security.Definitions.Protocols.Leakage
-import security.Definitions.Protocols.Recursion
+module
+
+public import security.Definitions.Protocols.Leakage
+public import security.Definitions.Protocols.Recursion
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Security.Leakage

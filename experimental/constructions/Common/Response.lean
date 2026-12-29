@@ -1,4 +1,8 @@
+module
+
 /-! A response can be transformed independently of the useful result. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Common
 

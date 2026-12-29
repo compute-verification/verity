@@ -1,9 +1,13 @@
-import security.Definitions.Transfer
-import security.Proofs.Transfer.Finite
+module
+
+public import security.Definitions.Transfer
+public import security.Proofs.Transfer.Finite
 
 /-! A large event contains a slice realizing all patterns on small sets
 of the remaining coordinates. The event can depend on every input bit.
 The slice witnesses structural tests. We never condition security on it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Classical

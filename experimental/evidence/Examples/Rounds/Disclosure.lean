@@ -1,4 +1,8 @@
-import verity.protocols.proof.Recursion
+module
+
+public import verity.protocols.proof.Recursion
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Rounds.Examples

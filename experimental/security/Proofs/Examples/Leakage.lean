@@ -1,7 +1,13 @@
-import security.Proofs.Protocols.Leakage
+module
+
+public import security.Proofs.Protocols.Leakage
 
 /-! Small separations between the hypotheses. Every example has two
     supported secrets and uses all tape outcomes. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Security.Leakage.Examples
 

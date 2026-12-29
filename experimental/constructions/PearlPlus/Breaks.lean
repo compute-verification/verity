@@ -1,9 +1,13 @@
-import constructions.PearlPlus.Sound
+module
+
+public import constructions.PearlPlus.Sound
 
 /-! `holds_binds` returns its collision as data: `findBreak` of the two openings. Here a leaf hash
     of 2 bits, so that collisions exist: two copies of one opening return no pair, and an opening
     that shows 5 where the other shows 1, both opening the call's root, returns a pair that collides.
     By evaluation, of `findBreak` on the two openings. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus.Collide
 

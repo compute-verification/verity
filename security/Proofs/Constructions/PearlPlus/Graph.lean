@@ -1,9 +1,11 @@
-import verity.protocols.accounting.compute.PoUW
-import security.Proofs.Protocols.Execution
-import evidence.Proofs.Reference.Helpers
-import Proofs.Constructions.Bytes
-import PouwPearlPlus.Protocol
-import Proofs.Constructions.PearlPlus.Coins
+module
+
+public import verity.protocols.accounting.compute.PoUW
+public import security.Proofs.Protocols.Execution
+public import evidence.Proofs.Reference.Helpers
+public import Proofs.Constructions.Bytes
+public import PouwPearlPlus.Protocol
+public import Proofs.Constructions.PearlPlus.Coins
 
 /-!
 # PoUW, the algorithm: Pearl+ as Core's proof-of-useful-work graph
@@ -20,6 +22,8 @@ Pearl+ is `Rounds.pouw` with the deployed check as its test. The order of the fi
 message is read, and `accepts` the deployed `check`. `Transcript` records the five messages. `AcceptedRun`
 adds the decoded declaration and openings. See `Refines.deployedVerdict_eq` for the verdict against any prover.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

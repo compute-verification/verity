@@ -1,5 +1,11 @@
-import security.Proofs.Training.Labels
-import security.Proofs.Causality
+module
+
+public import security.Proofs.Training.Labels
+public import security.Proofs.Causality
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- Learn a binary linear rule from labels on the 2d standard basis
    vectors. Test on the diagonal (q,q), disjoint from every basis input. -/

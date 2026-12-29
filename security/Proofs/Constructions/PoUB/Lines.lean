@@ -1,6 +1,8 @@
-import Proofs.Constructions.PoUB.ReceiptProver
-import Proofs.Constructions.PoUB.Decode
-import Proofs.Constructions.Printed
+module
+
+public import Proofs.Constructions.PoUB.ReceiptProver
+public import Proofs.Constructions.PoUB.Decode
+public import Proofs.Constructions.Printed
 
 /-!
 # PoUB (P2): the attester's log is decoded
@@ -9,6 +11,8 @@ import Proofs.Constructions.Printed
 from, whose objects hold their keys in order. So the graph's attester's log is decoded, whatever the prover sends
 (`decoded_logOf`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,13 +1,17 @@
-import constructions.ForcedReads.Expiry
-import security.Proofs.Dataflow
-import security.Definitions.Causality
-import security.Proofs.Finite
+module
+
+public import constructions.ForcedReads.Expiry
+public import security.Proofs.Dataflow
+public import security.Definitions.Causality
+public import security.Proofs.Finite
 
 /-! What acceptance establishes for any prover, on Core's execution.
 
     ONE execution: the run of the graph is its turns one after another, and an accepted run's messages
     pass the check. Over the executions of one prover as the coins vary: which messages are fixed
     before which coin. No assumption anywhere. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

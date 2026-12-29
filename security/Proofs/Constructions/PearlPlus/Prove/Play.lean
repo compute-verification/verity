@@ -1,5 +1,7 @@
-import Proofs.Constructions.PearlPlus.Graph
-import Proofs.Constructions.PearlPlus.Prove.Runs
+module
+
+public import Proofs.Constructions.PearlPlus.Graph
+public import Proofs.Constructions.PearlPlus.Prove.Runs
 
 /-!
 # The honest prover in the graph
@@ -8,6 +10,8 @@ The prover's two functions as the replies of `pearl`, played by Core's `play` wi
 Both verifier messages are fresh bytes: the salt coin with its hiding salt, then the sample's source. The boundary is the
 deployed one with the coins' commitment derived from the first message (`epoch`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

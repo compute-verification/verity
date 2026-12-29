@@ -1,10 +1,14 @@
-import security.Proofs.Transfer.Links
+module
+
+public import security.Proofs.Transfer.Links
 
 
 /-! A sufficient condition for the probe tests, for any simple graph.
 The two endpoints of a product are distinct. A raw wire on the probe
 family is a constant or depends on at most one effective coordinate.
 This includes input bits fixed on a slice and their XOR masks. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Classical

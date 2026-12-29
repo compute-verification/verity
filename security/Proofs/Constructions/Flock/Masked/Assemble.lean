@@ -1,10 +1,12 @@
-import Proofs.Constructions.Flock.Masked.Sources.Commit
-import Proofs.Constructions.Flock.Masked.Sources.Inner
-import Proofs.Constructions.Flock.Masked.Sources.Lig
-import Proofs.Constructions.Flock.Masked.Stops
-import Proofs.Flock.Claims.ZK.SimSession
-import Proofs.Flock.Claims.ZK.SimPiopOf
-import Proofs.Flock.Claims.ZK.FinExe
+module
+
+public import Proofs.Constructions.Flock.Masked.Sources.Commit
+public import Proofs.Constructions.Flock.Masked.Sources.Inner
+public import Proofs.Constructions.Flock.Masked.Sources.Lig
+public import Proofs.Constructions.Flock.Masked.Stops
+public import Proofs.Flock.Claims.ZK.SimSession
+public import Proofs.Flock.Claims.ZK.SimPiopOf
+public import Proofs.Flock.Claims.ZK.FinExe
 
 /-!
 # The reading's session sends the honest session's bodies
@@ -12,6 +14,8 @@ import Proofs.Flock.Claims.ZK.FinExe
 The session read from the simulator's source and the honest session, walked together. `sessionBothZ`: they are in step
 wherever their repetitions are. `sessionZ`: so they send the same bodies before a refusal is seen.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

@@ -1,8 +1,12 @@
-import verity.runtime.Runtime
+module
+
+public import verity.runtime.Runtime
 
 /-! The run of an argument: a graph executed against any behaviour of its
     parties. The interpreter is the runtime's. Nothing here numbers the
     graph or fixes a construction. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds
 open Verity

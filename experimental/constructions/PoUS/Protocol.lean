@@ -1,10 +1,14 @@
-import constructions.Common.Chain
-import verity.protocols.accounting.memory.PoUS
+module
+
+public import constructions.Common.Chain
+public import verity.protocols.accounting.memory.PoUS
 
 /-! The messages, the checks as pure functions, and the protocol as one graph of Core's: a chain of
     turns in which each reads every earlier message. Core lacks time only: the attester's clock is its
     private input, both readings of a probe asked for once the reply is there. When each was taken is
     trust in the attester's device; the graph does not enforce it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Common Rounds Verity

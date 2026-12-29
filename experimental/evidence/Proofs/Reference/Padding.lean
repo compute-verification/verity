@@ -1,5 +1,9 @@
-import evidence.Reference.Recursion
-import security.Proofs.Protocols.Padding
+module
+
+public import evidence.Reference.Recursion
+public import security.Proofs.Protocols.Padding
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Rounds.Normalized

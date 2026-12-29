@@ -1,11 +1,15 @@
-import security.Definitions.Complexity
-import security.Proofs.Accounting.Capacity
-import evidence.Proofs.Accounting.Traffic
+module
+
+public import security.Definitions.Complexity
+public import security.Proofs.Accounting.Capacity
+public import evidence.Proofs.Accounting.Traffic
 
 /-! A measured port sits at the receiving end of a directed link. It
 reports a queue's releases. Its private observation is the ordered batch
 offered at each tick. The security argument connects that observation
 to actual copies, without expanding the auditor's own circuit. -/
+
+@[expose] public section
 
 namespace Verity.Matrix
 open Accounting

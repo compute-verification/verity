@@ -1,8 +1,12 @@
-import evidence.Constructions.Flows.Flow
+module
+
+public import evidence.Constructions.Flows.Flow
 
 /-! Loops that thread a state. The deployed verifier writes them as `for`
     over a range, Core as a loop whose bodies pass a carry on: both are the
     fold of one step over the positions. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Local
 variable {m : Type → Type} [Monad m] [LawfulMonad m] {σ τ : Type}

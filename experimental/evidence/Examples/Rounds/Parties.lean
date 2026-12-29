@@ -1,8 +1,14 @@
-import verity.runtime.Runtime
-import Std.Sync.Channel
+module
+
+public import verity.runtime.Runtime
+public import Std.Sync.Channel
 
 /-! Test transport. Run each projection on a separate task with two queues.
     No endpoint gets the router's environment or the other parties' queues. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Examples
 open Verity

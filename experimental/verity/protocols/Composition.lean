@@ -1,4 +1,10 @@
-import verity.protocols.Dataflow
+module
+
+public import verity.protocols.Dataflow
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Rounds
 variable {I : Inputs}

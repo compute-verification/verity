@@ -1,4 +1,6 @@
-import Proofs.Constructions.Binding
+module
+
+public import Proofs.Constructions.Binding
 
 /-!
 # The constructions
@@ -80,3 +82,5 @@ prints; and `Merkle.lean`, the loop of `Merkle.verifyPath` (`climb`)
 and its binding (`climb_bind`), which PoUB's store and PoUS's signed run read. Probabilities are the deployed tree's `Pouw.pr` (in `ℝ`) and
 `Pous.pr` (in `ℝ≥0∞`), one uniform measure, joined by its `ResourceAccounting.pr_eq_toReal`.
 -/
+
+@[expose] public section

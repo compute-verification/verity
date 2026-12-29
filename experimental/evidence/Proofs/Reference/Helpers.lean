@@ -1,6 +1,10 @@
-import security.Proofs.Protocols.Execution
+module
+
+public import security.Proofs.Protocols.Execution
 
 /-! Lemmas on Core's execution that more than one construction reads. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds.Execution
 open Verity

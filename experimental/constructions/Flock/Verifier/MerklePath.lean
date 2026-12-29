@@ -1,9 +1,13 @@
-import constructions.Flock.Verifier.Variant
+module
+
+public import constructions.Flock.Verifier.Variant
 
 /-! A Merkle path as a Core loop: the carry is the digest so far and the
     index, each round reads one sibling, and a conditional on the index's
     last bit picks the side. The node hash stays a pure function: it is
     SHA-512 of two digests, two compressions. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

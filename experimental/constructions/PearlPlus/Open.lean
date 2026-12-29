@@ -1,6 +1,10 @@
-import constructions.PearlPlus.Headline
+module
+
+public import constructions.PearlPlus.Headline
 
 /-! What is open, each item as a `Prop`, with what is proved toward it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution Verity

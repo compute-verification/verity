@@ -1,10 +1,14 @@
-import constructions.Network.Sound
-import security.Proofs.Protocols.Network
+module
+
+public import constructions.Network.Sound
+public import security.Proofs.Protocols.Network
 
 /-! The headline: the ingress root an accepted report signs is the commitment of the bits that entered
     the devices behind the attested link, and rows opened to it are those bits; or a break, computed from
     the run. ONE execution. `payloads`, for two, is the shape of the `payload` premise of Core's
     `Verity.Pebbling.coverage`. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Network
 open Verity Common

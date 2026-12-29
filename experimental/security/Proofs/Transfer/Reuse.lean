@@ -1,10 +1,14 @@
-import security.Definitions.Transfer
-import security.Proofs.Communication
-import security.Proofs.Transfer.Splice
-import security.Proofs.Complexity.Trace
+module
+
+public import security.Definitions.Transfer
+public import security.Proofs.Communication
+public import security.Proofs.Transfer.Splice
+public import security.Proofs.Complexity.Trace
 
 /-! Hardness and limited reuse use different facts. Covering the reference trace limits reuse,
 even when its gates are arranged very differently from the prover’s. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical

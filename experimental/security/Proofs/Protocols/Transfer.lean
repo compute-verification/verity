@@ -1,9 +1,13 @@
-import security.Proofs.Protocols.Routing
-import security.Definitions.Protocols.Commitment
-import security.Proofs.Period
+module
+
+public import security.Proofs.Protocols.Routing
+public import security.Definitions.Protocols.Commitment
+public import security.Proofs.Period
 
 /-! Transfer guarantees on the original runs. A different prover with
     the same distribution of messages need not do the same work. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security
 namespace Transfers

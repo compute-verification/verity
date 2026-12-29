@@ -1,7 +1,11 @@
-import evidence.Reference.Schedule
-import verity.runtime.Runtime
-import verity.protocols.Composition
-import security.Proofs.Protocols.Dataflow
+module
+
+public import evidence.Reference.Schedule
+public import verity.runtime.Runtime
+public import verity.protocols.Composition
+public import security.Proofs.Protocols.Dataflow
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Rounds.Action

@@ -1,11 +1,17 @@
-import security.Proofs.Dataflow
-import security.Definitions.Protocols.Recursion
-import security.Proofs.Finite
-import verity.protocols.Composition
-import verity.protocols.proof.Normalize
-import verity.protocols.proof.SPOT
-import verity.protocols.accounting.compute.PoUW
-import security.Properties.Execution
+module
+
+public import security.Proofs.Dataflow
+public import security.Definitions.Protocols.Recursion
+public import security.Proofs.Finite
+public import verity.protocols.Composition
+public import verity.protocols.proof.Normalize
+public import verity.protocols.proof.SPOT
+public import verity.protocols.accounting.compute.PoUW
+public import security.Properties.Execution
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Verity.Security

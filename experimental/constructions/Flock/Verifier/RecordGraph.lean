@@ -1,9 +1,13 @@
-import constructions.Flock.Verifier.UpTo
-import constructions.Flock.Verifier.RecordSteps
+module
+
+public import constructions.Flock.Verifier.UpTo
+public import constructions.Flock.Verifier.RecordSteps
 
 /-! The session record's decoding as a Core dataflow. The text's parse is
     one step. After it a step is one field or one test, and each list of the
     record a loop as long as the setting's record has it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

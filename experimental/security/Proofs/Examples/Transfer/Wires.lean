@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.Honest
+module
+
+public import security.Proofs.Examples.Transfer.Honest
 
 /-! Build a circuit out of wires, parallel NAND and parallel XOR.
     Both inputs start from one fixed set of wires X. Compose the
     resulting circuit with the circuit for X to share its cost. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FullHash
 open Verity Program

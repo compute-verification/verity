@@ -1,10 +1,12 @@
-import Proofs.Flock.Veil
-import Proofs.Flock.Soundness.Discharge.ZkHidden.Theorems
-import Proofs.Flock.Soundness.Discharge.ZkLink.M1
-import Proofs.Flock.Soundness.Discharge.FailClosed.Mask
-import Proofs.Flock.Claims.ZK.MaskedTables
-import Proofs.Constructions.Flock.Statement.Premises
-import evidence.Reference.Flock.Session
+module
+
+public import Proofs.Flock.Veil
+public import Proofs.Flock.Soundness.Discharge.ZkHidden.Theorems
+public import Proofs.Flock.Soundness.Discharge.ZkLink.M1
+public import Proofs.Flock.Soundness.Discharge.FailClosed.Mask
+public import Proofs.Flock.Claims.ZK.MaskedTables
+public import Proofs.Constructions.Flock.Statement.Premises
+public import evidence.Reference.Flock.Session
 
 /-!
 # The masked table of what masked setup returns
@@ -12,6 +14,8 @@ import evidence.Reference.Flock.Session
 `maskedTable_of_setupHidden`: from the accepts of `Stmt.setupHidden` at the `--zk` inputs and of `Zk.shapeOk`, the
 deployed masked table over the statement Flock's chain reads, with a mask slot and at Flock ZK's parameters.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

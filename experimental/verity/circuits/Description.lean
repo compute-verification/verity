@@ -1,6 +1,10 @@
 /- The same gate language describes the actual unrolling C and declarations D.
    For physical statements, Accounting.Blocks places gates of C in space and time.
    A path into D or a block of D supplies no such placement by itself. -/
+module
+
+@[expose] public section
+
 namespace Verity
 
 /-- Each input or operation produces one value. A wire names an earlier gate. -/

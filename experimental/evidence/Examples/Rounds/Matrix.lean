@@ -1,9 +1,21 @@
-import evidence.Reference.Schedule
-import verity.protocols.proof.SPOT
-import verity.protocols.accounting.compute.PoUW
-import verity.protocols.accounting.compute.Compute
-import evidence.Examples.Matrix.Run
-import evidence.Constructions.Flock.Frames
+module
+
+public import evidence.Reference.Schedule
+public import verity.protocols.proof.SPOT
+public import verity.protocols.accounting.compute.PoUW
+public import verity.protocols.accounting.compute.Compute
+public import evidence.Examples.Matrix.Run
+public import evidence.Constructions.Flock.Frames
+meta import evidence.Reference.Schedule
+meta import verity.protocols.proof.SPOT
+meta import verity.protocols.accounting.compute.PoUW
+meta import verity.protocols.accounting.compute.Compute
+meta import evidence.Examples.Matrix.Run
+meta import evidence.Constructions.Flock.Frames
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 
 /- Transparent arithmetic and proof frames for one two-by-two matrix product. -/

@@ -1,9 +1,13 @@
-import Flock.Verify
-import constructions.Flock.Verifier.RecordSteps
+module
+
+public import Flock.Verify
+public import constructions.Flock.Verifier.RecordSteps
 
 /-! How many claims a statement adds at the link points: one for each region
     and point. The record's check S9 fixes the points, so the number is known
     before any message. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

@@ -1,11 +1,13 @@
-import Proofs.Constructions.Flock.Masked.Complete
-import Proofs.Constructions.Flock.Masked.Setup
-import Proofs.Flock.Soundness.Discharge.ZkEveryCoin.Headline
-import Proofs.Flock.Soundness.Discharge.Composed.Setup
-import Proofs.Flock.Soundness.CROnly.Hiding
-import Proofs.Flock.Claims.ZK.ExeLayout
-import Proofs.Flock.Claims.ZK.MaskTape
-import Proofs.Flock.Veil
+module
+
+public import Proofs.Constructions.Flock.Masked.Complete
+public import Proofs.Constructions.Flock.Masked.Setup
+public import Proofs.Flock.Soundness.Discharge.ZkEveryCoin.Headline
+public import Proofs.Flock.Soundness.Discharge.Composed.Setup
+public import Proofs.Flock.Soundness.CROnly.Hiding
+public import Proofs.Flock.Claims.ZK.ExeLayout
+public import Proofs.Flock.Claims.ZK.MaskTape
+public import Proofs.Flock.Veil
 
 /-!
 # Special honest-verifier zero knowledge of a masked run, from a reading of the table model
@@ -14,6 +16,8 @@ import Proofs.Flock.Veil
 (`Realizes`), the simulator `simZk`, which reads no witness, is within `2·|LeafPos|·δ` of it at every coin vector, where
 hm96 hides at `δ`. `two_nPreZk_mul_le` and `nPreZk_le` give the numbers.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

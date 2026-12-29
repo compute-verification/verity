@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Headline
-import evidence.Proofs.Reference.Handler
-import evidence.Reference.Flock.Play
-import security.Proofs.Argument
+module
+
+public import Proofs.Constructions.Flock.Headline
+public import evidence.Proofs.Reference.Handler
+public import evidence.Reference.Flock.Play
+public import security.Proofs.Argument
 
 /-!
 # Soundness and knowledge soundness of Flock on Core's execution
@@ -10,6 +12,8 @@ import security.Proofs.Argument
 the session's graph, against any prover, returns the verdict one. A prover is a function of everything delivered to its
 turns so far; the error terms read it as a numbered reply (`numbered`).
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

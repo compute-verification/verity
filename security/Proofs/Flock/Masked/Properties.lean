@@ -1,8 +1,10 @@
-import Proofs.Flock.Masked.KnowledgeSound
-import Proofs.Flock.Masked.Repetition
-import Proofs.Flock.Masked.HashedLeaves
-import Proofs.Constructions.Flock.Table.Path
-import Proofs.Core.Game.StatCloseness
+module
+
+public import Proofs.Flock.Masked.KnowledgeSound
+public import Proofs.Flock.Masked.Repetition
+public import Proofs.Flock.Masked.HashedLeaves
+public import Proofs.Constructions.Flock.Table.Path
+public import Proofs.Core.Game.StatCloseness
 
 /-!
 # `zk_flock = veil(mask(flock), inner)` for one Flock table, and its three properties
@@ -59,6 +61,8 @@ its other leaves are hm96 leaves, each within `δ₁` of a leaf of a fresh value
 are uniform (the sacrificed triple and `μ`), and `τ = (⟨λ, Y₁⟩ − θ)/β` is fixed by the batched constraint the
 verifier replays. At `β = 0` the prover sends no `Y`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

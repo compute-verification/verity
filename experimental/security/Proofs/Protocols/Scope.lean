@@ -1,7 +1,14 @@
-import security.Proofs.Dataflow
-import security.Properties.Recursion
+module
+
+import all Init.Control.State
+public import security.Proofs.Dataflow
+public import security.Properties.Recursion
 
 /-! A missing statement blocks every action in a scoped outer graph. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Recursion
 open Verity Graph.Scope

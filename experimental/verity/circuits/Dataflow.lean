@@ -1,5 +1,11 @@
-import verity.circuits.Program
-import verity.circuits.Repeat
+module
+
+public import verity.circuits.Program
+public import verity.circuits.Repeat
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Verity.Dataflow

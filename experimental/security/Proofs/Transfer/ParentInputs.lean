@@ -1,8 +1,14 @@
-import security.Proofs.Transfer.AllInputs
+module
+
+public import security.Proofs.Transfer.AllInputs
 
 /-! Count input wires consumed outside the reported outputs. A primary
     wire constant on the probes can feed an allocated parent only if
     another gate outside the allocation accounts for that use. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.Parents.Allocation
 open Verity Program Classical

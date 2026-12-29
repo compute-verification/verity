@@ -1,9 +1,13 @@
-import security.Proofs.Examples.Transfer.OneCold
-import security.Proofs.Examples.Transfer.Populated
-import security.Proofs.Transfer.Sources
+module
+
+public import security.Proofs.Examples.Transfer.OneCold
+public import security.Proofs.Examples.Transfer.Populated
+public import security.Proofs.Transfer.Sources
 
 /-! Tight gate accounting and a cheap distribution of checked answers
     can coexist with substantial success on a task requiring many inputs. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program InputComplexity Classical FullHash

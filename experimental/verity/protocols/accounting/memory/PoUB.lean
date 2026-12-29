@@ -1,4 +1,8 @@
-import verity.protocols.Composition
+module
+
+public import verity.protocols.Composition
+
+@[expose] public section
 
 namespace Rounds
 variable {I : Inputs} {X : Type} {Y Z : Type}

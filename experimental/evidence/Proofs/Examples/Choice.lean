@@ -1,10 +1,16 @@
-import verity.circuits.Evaluation
-import evidence.Proofs.Training.Efficiency
-import security.Proofs.Examples.Boolean
+module
+
+public import verity.circuits.Evaluation
+public import evidence.Proofs.Training.Efficiency
+public import security.Proofs.Examples.Boolean
 
 /-! With two label pairs, one bit that can select between circuits
     achieves what one bit supplied to a fixed zero-gate circuit cannot.
     This uses the free separate preprocessing in the comparison problem. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Example.Choice
 open Accounting Learning Binary

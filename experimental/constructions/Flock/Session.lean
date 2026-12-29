@@ -1,12 +1,16 @@
-import Flock.RecVStar
-import Flock.With.Verify
-import evidence.Constructions.Flock.Plain
-import constructions.Flock.Rounds
+module
+
+public import Flock.RecVStar
+public import Flock.With.Verify
+public import evidence.Constructions.Flock.Plain
+public import constructions.Flock.Rounds
 
 /-! The verifier of the interaction in Rounds. It fixes the statement and
     the schedule before the first message, writes the session record from
     the messages it received and its own coins, and applies Plain.check,
     which runs `_root_.Flock.verify`. Nothing here reads a recorded session. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open _root_.Flock

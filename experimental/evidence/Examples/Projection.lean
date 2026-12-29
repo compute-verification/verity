@@ -1,6 +1,12 @@
-import verity.circuits.Growth
-import evidence.Examples.RoPE
-import verity.protocols.policy.Inference
+module
+
+public import verity.circuits.Growth
+public import evidence.Examples.RoPE
+public import verity.protocols.policy.Inference
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- Word-level CPU workload. Two 1024-term dot products consume disjoint
    halves of the rotation outputs and the very same registered vector.

@@ -1,7 +1,14 @@
-import Batteries.Tactic.OpenPrivate
-import Proofs.Constructions.Printed
-import Proofs.Constructions.Registration.Sound
-import Proofs.Flock.Claims.CanonLine
+module
+
+import all Lean.Data.Json.Basic
+import all Init.Data.Repr
+import all Init.Data.Int.Repr
+import all Init.Data.String.Defs
+import all Init.Data.Ord.String
+public import Batteries.Tactic.OpenPrivate
+public import Proofs.Constructions.Printed
+public import Proofs.Constructions.Registration.Sound
+public import Proofs.Flock.Claims.CanonLine
 
 /-!
 # An entry's canonical text determines it
@@ -9,6 +16,8 @@ import Proofs.Flock.Claims.CanonLine
 `encodes` proves `Encodes`, so `HeadBinds` holds (`head_binds`) up to a SHA-512 collision. Two values with one
 canonical text are equivalent (`CanonLine.canon_inj`); each `toJson` here is injective up to that equivalence.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -20,7 +29,7 @@ open Spot (sortedKeys)
 open Properties.Challenger.CanonRead (get?_ofList lookup_toList)
 open private optJson sharedJson from CoreSite
 
-theorem printed_opt {α : Type} {f : α → Json} (h : ∀ a, Printed (f a)) : ∀ o, Printed (optJson f o)
+private theorem printed_opt {α : Type} {f : α → Json} (h : ∀ a, Printed (f a)) : ∀ o, Printed (optJson f o)
   | none => printed_null
   | some a => h a
 
@@ -43,7 +52,7 @@ theorem inj_arr {α : Type} {f : α → Json} (h : Inj f) : Inj fun l : List α 
   have := all i (by simpa using ha) (by simpa using hb)
   simpa only [List.getElem_toArray, List.getElem_map] using this
 
-theorem inj_opt {α : Type} {f : α → Json} (h : Inj f) (some? : ∀ a, ¬ JsonEquiv .null (f a)) : Inj (optJson f)
+private theorem inj_opt {α : Type} {f : α → Json} (h : Inj f) (some? : ∀ a, ¬ JsonEquiv .null (f a)) : Inj (optJson f)
   | none, none, _ => rfl
   | none, some b, e => absurd e (some? b)
   | some a, none, e => absurd e.symm (some? a)
@@ -135,7 +144,7 @@ theorem inj_figures : Inj Core.Site.DeviceFigures.toJson := fun a b h => by
 theorem inj_sheet : Inj Core.Site.Sheet.toJson := fun a b h => by
   fields h a b ["bw" ↦ inj_nat, "chip" ↦ inj_nat, "figures" ↦ inj_figures, "mem" ↦ inj_nat]
 
-theorem inj_shared : Inj sharedJson := fun a b h => by
+private theorem inj_shared : Inj sharedJson := fun a b h => by
   fields h a b ["bw" ↦ inj_nat, "tier" ↦ inj_name tier_name]
 
 theorem inj_ends : Inj fun p : String × String => .arr #[.str p.1, .str p.2] := fun p q h => by
@@ -164,7 +173,7 @@ theorem printed_figures (d : Core.Site.DeviceFigures) : Printed d.toJson :=
 theorem printed_sheet (k : Core.Site.Sheet) : Printed k.toJson := by
   printed [printed_nat _, printed_nat _, printed_figures _, printed_nat _]
 
-theorem printed_shared (p : Core.Site.Tier × ℕ) : Printed (sharedJson p) := by
+private theorem printed_shared (p : Core.Site.Tier × ℕ) : Printed (sharedJson p) := by
   printed [printed_nat _, printed_str _]
 
 theorem printed_link (k : Core.Site.Link) : Printed k.toJson := by

@@ -1,12 +1,16 @@
-import security.Proofs.Examples.Transfer.EdgeProducts
-import security.Proofs.Examples.Transfer.Positive
-import security.Proofs.Examples.Transfer.Support
-import security.Proofs.Examples.Transfer.ParityCircuit
-import security.Proofs.Examples.Transfer.Populated
+module
+
+public import security.Proofs.Examples.Transfer.EdgeProducts
+public import security.Proofs.Examples.Transfer.Positive
+public import security.Proofs.Examples.Transfer.Support
+public import security.Proofs.Examples.Transfer.ParityCircuit
+public import security.Proofs.Examples.Transfer.Populated
 
 /-! A family of binary outer products. Check one bit per entry.
     The only hash assumption is a single query to an ideal random table.
     Arithmetic counts NANDs and incoming bits, not hardware operations. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.EdgeExample
 open Verity Program InputComplexity FullHash Classical EdgeProducts

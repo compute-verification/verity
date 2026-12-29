@@ -1,8 +1,12 @@
-import security.Proofs.Protocols.Composition
-import security.Proofs.Complexity
-import security.Properties.Period
-import security.Proofs.Computation
-import security.Proofs.Composition
+module
+
+public import security.Proofs.Protocols.Composition
+public import security.Proofs.Complexity
+public import security.Properties.Period
+public import security.Proofs.Computation
+public import security.Proofs.Composition
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Properties

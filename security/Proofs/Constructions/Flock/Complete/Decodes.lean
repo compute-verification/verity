@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Complete.Rounds
-import Proofs.Constructions.Flock.Complete.Text
-import Proofs.Flock.Claims.Complete.Zk.Json.Decode
-import Proofs.Flock.Claims.Recursion.DecodeSame
+module
+
+public import Proofs.Constructions.Flock.Complete.Rounds
+public import Proofs.Constructions.Flock.Complete.Text
+public import Proofs.Flock.Claims.Complete.Zk.Json.Decode
+public import Proofs.Flock.Claims.Recursion.DecodeSame
 
 /-!
 # The honest record decodes
@@ -9,6 +11,8 @@ import Proofs.Flock.Claims.Recursion.DecodeSame
 `record_decodes`: `Record.decode` reads the record Core's verifier writes of the honest run as the session its messages'
 bytes hold (`honestSess`), for a setting whose names and sample are printable ASCII.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

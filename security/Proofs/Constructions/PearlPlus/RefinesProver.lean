@@ -1,5 +1,7 @@
-import Proofs.Constructions.PearlPlus.Refines
-import constructions.PearlPlus.Headline
+module
+
+public import Proofs.Constructions.PearlPlus.Refines
+public import constructions.PearlPlus.Headline
 
 /-!
 # PoUW, a prover of the deployed graph is a prover of the library's
@@ -53,6 +55,8 @@ before the sample. Canonical decoding: the library's words fit its width (`Fits`
 any number of retained passes, tickets with weight (`InScope`). Nothing about τ's computation. Idealized: the
 deployed sample within η of uniform (`Within`), at `wired`'s sample.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,5 +1,7 @@
-import Poub.P2
-import Proofs.Constructions.Merkle
+module
+
+public import Poub.P2
+public import Proofs.Constructions.Merkle
 
 /-!
 # PoUS's tree binds: two accepted paths to one index, or a SHA-512 collision
@@ -7,6 +9,8 @@ import Proofs.Constructions.Merkle
 `store_bind`: two blocks with accepted paths at one index under one root are one block, or two of the strings the two checks
 hash (`pathHashed`) collide.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

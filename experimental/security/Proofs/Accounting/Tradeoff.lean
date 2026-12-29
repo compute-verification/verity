@@ -1,10 +1,14 @@
-import security.Proofs.Accounting.Compute.Block
-import security.Proofs.Complexity.Subtract
-import security.Proofs.Accounting.Probes
+module
+
+public import security.Proofs.Accounting.Compute.Block
+public import security.Proofs.Complexity.Subtract
+public import security.Proofs.Accounting.Probes
 
 /-! The receiver can use every arriving bit from the start and can
     reuse wires freely. This relaxation gives a lower bound even when
     the actual computation has deadlines within the window. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity
 variable {Op : Nat → Type} {W I J : Type} {eval : ∀ {n}, Op n → Bits n → Bool}

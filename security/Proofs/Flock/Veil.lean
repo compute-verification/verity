@@ -1,6 +1,8 @@
-import Proofs.Flock.Masked.Honest
-import Proofs.Flock.Masked.RepetitionAtTable
-import Proofs.Constructions.Flock.Headline
+module
+
+public import Proofs.Flock.Masked.Honest
+public import Proofs.Flock.Masked.RepetitionAtTable
+public import Proofs.Constructions.Flock.Headline
 
 /-!
 # VEIL applied to Flock: the reader's map
@@ -78,6 +80,8 @@ deployed prover, `publicRegions_of_setup`.
 
 General zero knowledge is not stated.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

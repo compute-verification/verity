@@ -1,9 +1,15 @@
-import security.Proofs.Accounting.Declared
-import security.Proofs.Accounting.Compute.Sampling
-import verity.protocols.Verity
-import security.Proofs.Protocols.SPOTSoundness
-import security.Proofs.Protocols.Subset
-import security.Proofs.Examples.Boolean
+module
+
+public import security.Proofs.Accounting.Declared
+public import security.Proofs.Accounting.Compute.Sampling
+public import verity.protocols.Verity
+public import security.Proofs.Protocols.SPOTSoundness
+public import security.Proofs.Protocols.Subset
+public import security.Proofs.Examples.Boolean
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.Example.SPOT
 open Binary Security

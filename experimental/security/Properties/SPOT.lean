@@ -1,5 +1,9 @@
-import verity.protocols.proof.SPOT
-import verity.circuits.Query
+module
+
+public import verity.protocols.proof.SPOT
+public import verity.circuits.Query
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Properties

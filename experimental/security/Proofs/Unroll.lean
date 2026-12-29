@@ -1,6 +1,12 @@
-import security.Proofs.Dataflow
-import verity.circuits.ProgramCode
-import security.Proofs.Program
+module
+
+public import security.Proofs.Dataflow
+public import verity.circuits.ProgramCode
+public import security.Proofs.Program
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- A successful prefix may be waiting for its next input or send.
    A channel mismatch or an unexpected action fails immediately. -/
@@ -119,7 +125,7 @@ private theorem iterate_preserves {S X Y : Type} {t : Nat}
 
 /-- Prove a property of the executor by checking the ports, primitive
     gates and tests. Wiring and scans preserve it by composition. -/
-local instance : LawfulMonad (Build Op) :=
+local instance instLawfulMonadBuild_security : LawfulMonad (Build Op) :=
   LawfulMonad.mk' _ (by intros; rfl) (by intros; rfl) (by intros; rfl)
 
 theorem fold_preserves

@@ -1,11 +1,15 @@
-import constructions.Flock.Prover.Kinds
-import evidence.Constructions.Flows.Loops
+module
+
+public import constructions.Flock.Prover.Kinds
+public import evidence.Constructions.Flows.Loops
 
 /-! The reduce phase as a Core dataflow, one graph for plain and masked
     Flock. The zerocheck and the lincheck are one round body at two
     arguments, run as loops whose carry is the tables, the coins, the
     messages sent and what the prover holds; a round sits against the
     verifier's round of `sumcheckFlow`. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

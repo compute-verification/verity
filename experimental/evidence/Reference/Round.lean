@@ -1,7 +1,11 @@
-import verity.runtime.Runtime
+module
+
+public import verity.runtime.Runtime
 
 /-! Numbered transcripts for the security statements and the comparison
     proofs. The graph runtime has no dependency on this representation. -/
+
+@[expose] public section
 
 namespace Rounds
 

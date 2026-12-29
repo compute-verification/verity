@@ -1,4 +1,8 @@
-import verity.protocols.Dataflow
+module
+
+public import verity.protocols.Dataflow
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Rounds

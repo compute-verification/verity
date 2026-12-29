@@ -1,4 +1,10 @@
-import verity.circuits.Program
+module
+
+public import verity.circuits.Program
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Verity.Program

@@ -1,10 +1,14 @@
-import constructions.ForcedReads.Runs
+module
+
+public import constructions.ForcedReads.Runs
 
 /-! The headline under the resealing rules: the memory is every sequence of words, and the device's
     hardware, the run's writer and the declared schedule are all it rests on beyond the two idealized
     primitives. Each pass is counted on each class of memories that fix the words off the pass's
     pairs in use, where `under_rules` gives `whole` and `fixed`, and the classes are summed
     (`count_classes`). COUNT over executions. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

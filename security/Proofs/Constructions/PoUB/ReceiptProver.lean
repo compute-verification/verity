@@ -1,5 +1,7 @@
-import Proofs.Constructions.PoUB.Graph
-import Proofs.Constructions.PoUB.Sound
+module
+
+public import Proofs.Constructions.PoUB.Graph
+public import Proofs.Constructions.PoUB.Sound
 
 /-!
 # PoUB, one prover across the challenges
@@ -9,6 +11,8 @@ window of an accepted case is the same at every value of the closing coins (`liv
 is `sampling` without that premise. It rests on the graph's order, not the deployed
 session's.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Bound
+module
+
+public import security.Proofs.Transfer.Bound
 
 /-! Replay the entire trace or any selected part. The comparison circuit
 can vary with an independent seed. It works across every task input on
 which the checked values agree, without receiving a success flag. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity InputComplexity Classical

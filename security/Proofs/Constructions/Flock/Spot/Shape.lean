@@ -1,12 +1,16 @@
-import Proofs.Constructions.Flock.Spot.Delivery
-import Proofs.Constructions.Flock.Spot.Interaction
-import verity.protocols.proof.SPOT
+module
+
+public import Proofs.Constructions.Flock.Spot.Delivery
+public import Proofs.Constructions.Flock.Spot.Interaction
+public import verity.protocols.proof.SPOT
 
 /-!
 # The turns of Core's `spot` over Flock's session
 
 `kinds`: a graph's turns in order, each a reply or a challenge; `kinds_movesWired`: those of one copy of Flock's session.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

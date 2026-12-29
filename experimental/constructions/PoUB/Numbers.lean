@@ -1,8 +1,12 @@
-import constructions.PoUB.Headline
+module
+
+public import constructions.PoUB.Headline
 
 /-! The digit sampler, which is fair, and the parameter point as a value of the headline. `digits B`
     opens every receipt of a window with no more receipts than samples, and otherwise draws one for
     each sample: a base-B digit of the closing coin, reduced modulo the number of receipts. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Common

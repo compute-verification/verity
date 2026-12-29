@@ -1,9 +1,15 @@
-import Proofs.Constructions.PearlPlus.Matmul
-import security.Proofs.Examples.Transfer.TwoMul
+module
+
+public import Proofs.Constructions.PearlPlus.Matmul
+public import security.Proofs.Examples.Transfer.TwoMul
 
 /-! A 2×1 integer activation times one fixed weight. Rank-one noise comes
 directly from three independent bits. We read bit zero of each accumulator.
 This exercises the D1 calculation outside the deployed size range. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Constructions.Matmul.INT.TwoRows
 open Verity Verity.Transfer Verity.Transfer.TwoMul Pouw

@@ -1,10 +1,14 @@
-import security.Proofs.Transfer.AllInputs
-import security.Proofs.Transfer.Robust
-import security.Proofs.Examples.Transfer.EdgeProducts
+module
+
+public import security.Proofs.Transfer.AllInputs
+public import security.Proofs.Transfer.Robust
+public import security.Proofs.Examples.Transfer.EdgeProducts
 
 /-! The same local tests for reports of products and their complements.
     m is the number of positions to inspect together. k bounds the
     number of masked operands whose bits must be prescribed. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.EdgeProducts
 open Verity Program Classical

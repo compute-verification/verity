@@ -1,5 +1,9 @@
-import security.Proofs.Transfer.Columns
-import security.Proofs.Transfer.FixedGates
+module
+
+public import security.Proofs.Transfer.Columns
+public import security.Proofs.Transfer.FixedGates
+meta import security.Proofs.Transfer.Columns
+meta import security.Proofs.Transfer.FixedGates
 
 /-! Two one-bit products with one shared weight. Fix the weight and the
 activations before the three independent challenge bits. All arithmetic
@@ -8,6 +12,10 @@ is over the field of two elements.
 Read `forcedMul` and `correct` first, then `hardness`, `sources`, `simplicity`
 and `transfer`. Select either product or `both` with the same statements.
 `tight` gives an actual circuit attaining the joint lower bound. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.TwoMul
 open Program InputComplexity

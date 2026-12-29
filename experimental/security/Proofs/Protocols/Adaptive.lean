@@ -1,6 +1,10 @@
-import security.Properties.Schedule
-import security.Proofs.Protocols.Privacy
-import security.Proofs.Protocols.Conceal
+module
+
+public import security.Properties.Schedule
+public import security.Proofs.Protocols.Privacy
+public import security.Proofs.Protocols.Conceal
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Rounds.Recursion

@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.SameInputs
+module
+
+public import security.Proofs.Examples.Transfer.SameInputs
 
 /-! Feasible layouts for all the pairwise NANDs. Each rectangle uses
     one block. Reusing an operand within the rectangle costs one import
     regardless of the number of products using it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.SameInputs
 open Verity Program FullHash EdgeExample

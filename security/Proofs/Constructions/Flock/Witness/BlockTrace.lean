@@ -1,4 +1,6 @@
-import Proofs.Constructions.Flock.Witness.Rows
+module
+
+public import Proofs.Constructions.Flock.Witness.Rows
 
 /-!
 # The committed-output circuit's trace satisfies every row
@@ -9,6 +11,8 @@ from its row's compression, the padding block and a zero salt. `copiesH` is Δ a
 message bits from the unit's output among them, and `holds_block` proves every row of a statement of that shape
 (`ShapeH`) at `wH`. It reads nothing else of the circuit file.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option maxRecDepth 100000

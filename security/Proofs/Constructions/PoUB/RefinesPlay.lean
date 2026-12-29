@@ -1,4 +1,6 @@
-import Proofs.Constructions.PoUB.Refines
+module
+
+public import Proofs.Constructions.PoUB.Refines
 
 /-!
 # PoUB: the library's graph against a program, message by message
@@ -7,6 +9,8 @@ The library's `accepted` reads an accepted run's words. The bridge from a deploy
 run against a given program sends (`said_program`), so that words the check accepts are an accepted run
 (`verdict_program`). ONE execution each; no assumption but that every word fits its message's width.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

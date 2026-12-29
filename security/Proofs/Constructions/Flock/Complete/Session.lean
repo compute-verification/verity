@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Complete.Built
-import Proofs.Constructions.Flock.Out64
-import Proofs.Flock.Claims.Complete.Files
-import Proofs.Flock.Claims.Complete.Replay
+module
+
+public import Proofs.Constructions.Flock.Complete.Built
+public import Proofs.Constructions.Flock.Out64
+public import Proofs.Flock.Claims.Complete.Files
+public import Proofs.Flock.Claims.Complete.Replay
 
 /-!
 # The honest session at Core's run
@@ -10,6 +12,8 @@ At a built setting, the honest session returns (`session_returns`), is its level
 repetitions (`honest_reps`), and sends the link message and one body per round (`session_sends`), on every witness,
 whether or not it satisfies the statement.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

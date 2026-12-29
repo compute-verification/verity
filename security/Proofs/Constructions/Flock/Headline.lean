@@ -1,8 +1,10 @@
-import Proofs.Constructions.Flock.Run.AtSetting
-import Proofs.Constructions.Flock.Statement.Output
-import Proofs.Constructions.Flock.Statement.Flock
-import Proofs.Constructions.Flock.Statement.Premises
-import Proofs.Flock.Claims.JsonNorm
+module
+
+public import Proofs.Constructions.Flock.Run.AtSetting
+public import Proofs.Constructions.Flock.Statement.Output
+public import Proofs.Constructions.Flock.Statement.Flock
+public import Proofs.Constructions.Flock.Statement.Premises
+public import Proofs.Flock.Claims.JsonNorm
 
 /-!
 # Soundness and knowledge soundness of Flock at Core's run
@@ -12,6 +14,8 @@ execution: probabilities over the live coins, for a setting `Session.setting`
 builds. Every hypothesis is an accept of the executable, the tag class, the sample's form or the decidable `PlanAgrees`;
 none is about the circuit, a hash or a codec.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

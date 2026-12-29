@@ -1,4 +1,8 @@
-import verity.Dataflow
+module
+
+public import verity.Dataflow
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Dataflow

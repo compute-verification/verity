@@ -1,5 +1,9 @@
-import verity.protocols.policy.Inference
-import security.Definitions.Protocols.Policy
+module
+
+public import verity.protocols.policy.Inference
+public import security.Definitions.Protocols.Policy
+
+@[expose] public section
 
 namespace Verity.Properties
 /-- What a successful invocation of the executable block check entails.

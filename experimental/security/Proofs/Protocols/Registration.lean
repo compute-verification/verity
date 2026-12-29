@@ -1,5 +1,9 @@
-import security.Definitions.Protocols.Registration
-import security.Proofs.Causality
+module
+
+public import security.Definitions.Protocols.Registration
+public import security.Proofs.Causality
+
+@[expose] public section
 namespace Verity.Security
 variable {I G V : Type}
 /-- Even across different circuits, two references to the same entry

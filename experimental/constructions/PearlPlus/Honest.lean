@@ -1,8 +1,15 @@
-import constructions.PearlPlus.Protocol
-import constructions.Common.Chain
-import constructions.Common.Commit
+module
+
+public import constructions.PearlPlus.Protocol
+public import constructions.Common.Chain
+public import constructions.Common.Commit
+meta import constructions.PearlPlus.Protocol
+meta import constructions.Common.Chain
+meta import constructions.Common.Commit
 
 /-! The honest prover on Core's execution, and runs by evaluation at toy parameters. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution

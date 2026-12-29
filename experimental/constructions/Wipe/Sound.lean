@@ -1,12 +1,16 @@
-import constructions.Wipe.Honest
-import constructions.Common.Break
-import security.Definitions.Causality
+module
+
+public import constructions.Wipe.Honest
+public import constructions.Common.Break
+public import security.Definitions.Causality
 
 /-! What acceptance establishes for any prover, on Core's execution.
 
     ONE execution: the run of the graph is its turns one after another, each delivered the wires it
     reads; an accepted run's record is the attester's own, complete, or the finder `findBreak`
     returns the forgery this run holds. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution Verity.Security Constructions.Common

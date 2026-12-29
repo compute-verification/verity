@@ -1,8 +1,17 @@
-import Proofs.Constructions.PearlPlus.MatmulVerifier
-import Definitions.Pouw.PearlC.Sm120
-import constructions.Common.Response
+module
+
+public import Proofs.Constructions.PearlPlus.MatmulVerifier
+public import Definitions.Pouw.PearlC.Sm120
+public import constructions.Common.Response
+meta import Proofs.Constructions.PearlPlus.MatmulVerifier
+meta import Definitions.Pouw.PearlC.Sm120
+meta import constructions.Common.Response
 
 /-! Arithmetic regression cases independent of the protocol's minimum workload sizes. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Constructions.Matmul

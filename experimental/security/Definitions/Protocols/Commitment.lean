@@ -1,9 +1,13 @@
-import security.Definitions.Correspondence
-import verity.circuits.Description
+module
+
+public import security.Definitions.Correspondence
+public import verity.circuits.Description
 
 /-! Two independent claims. A binding message need not have been
     computed on the prover's devices. Observing a computation says
     nothing about the uniqueness of an opening. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Commitment
 

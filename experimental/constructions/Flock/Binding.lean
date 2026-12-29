@@ -1,10 +1,14 @@
-import security.Definitions.Protocols.Sampled
-import security.Proofs.Protocols.SPOT.Layout
-import constructions.Flock.Spot
+module
+
+public import security.Definitions.Protocols.Sampled
+public import security.Proofs.Protocols.SPOT.Layout
+public import constructions.Flock.Spot
 
 /-! Two-stage SPOT over the chain as a design of `Sampled`: the two
     commitment messages, one block and one child of it, and the statement
     `selected` for that child under Flock's row commitment. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open Verity.Security Verity.Security.Sampled

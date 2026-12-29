@@ -1,4 +1,6 @@
-import constructions.Flock.Spot
+module
+
+public import constructions.Flock.Spot
 
 /-! An instance of Flock's table read as a child of the chain. Flock proves
     the statement of one independent instance. In the chain the same rows
@@ -6,6 +8,8 @@ import constructions.Flock.Spot
     output of the instance before. A witness of the first statement gives
     one of the second, whose trace reads each gate of the chain at the
     position the instance has it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open Verity.Security

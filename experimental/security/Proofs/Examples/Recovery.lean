@@ -1,6 +1,10 @@
-import verity.circuits.Evaluation
-import security.Proofs.Training.Recovery
-import security.Proofs.Examples.WeightCircuit
+module
+
+public import verity.circuits.Evaluation
+public import security.Proofs.Training.Recovery
+public import security.Proofs.Examples.WeightCircuit
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Example.Weights
@@ -25,7 +29,7 @@ def declared : CircuitDescription Op where
   outputCount := 1
   output _ := 2
 
-local instance : NeZero declared.size := ⟨by decide⟩
+local instance instNeZeroNatSizeOpDeclared : NeZero declared.size := ⟨by decide⟩
 
 def values (w : Input) := declared.evaluate eval (fun i => free w i)
 

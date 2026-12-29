@@ -1,4 +1,8 @@
-import verity.protocols.Encoding
+module
+
+public import verity.protocols.Encoding
+
+@[expose] public section
 namespace Verity
 
 /-- The prover owns the value and the private randomness used to commit it. -/

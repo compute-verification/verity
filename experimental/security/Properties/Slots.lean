@@ -1,9 +1,13 @@
-import security.Properties.Schedule
-import security.Definitions.Protocols.Leakage
+module
+
+public import security.Properties.Schedule
+public import security.Definitions.Protocols.Leakage
 
 /-! A certificate for the actual deliveries of a normalized argument.
     The public schedule reads only slot kinds and widths. Only the private
     side uses the source predicates, requests and reply functions. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds.Recursion.Slots
 open Normalized Schedule Verity.Security.Leakage

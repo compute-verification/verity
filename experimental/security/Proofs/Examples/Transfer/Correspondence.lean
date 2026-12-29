@@ -1,10 +1,14 @@
-import security.Definitions.Transfer
-import security.Proofs.Examples.Transfer.Interactive
-import security.Proofs.Examples.Transfer.Hash
-import security.Proofs.Transfer.Splice
+module
+
+public import security.Definitions.Transfer
+public import security.Proofs.Examples.Transfer.Interactive
+public import security.Proofs.Examples.Transfer.Hash
+public import security.Proofs.Transfer.Splice
 
 /-! Two idealizations of hashing every value. The only restriction on
 the public reply is that it cannot use the hidden table entries. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program FullHash Classical

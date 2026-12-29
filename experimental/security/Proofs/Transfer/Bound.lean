@@ -1,6 +1,10 @@
-import security.Proofs.Transfer.Simplicity
+module
+
+public import security.Proofs.Transfer.Simplicity
 
 /-! Security bounds consume properties of the actual answer. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity Classical

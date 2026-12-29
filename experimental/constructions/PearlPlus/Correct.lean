@@ -1,7 +1,13 @@
-import constructions.PearlPlus.Honest
-import constructions.Common.Count
+module
+
+public import constructions.PearlPlus.Honest
+public import constructions.Common.Count
+meta import constructions.PearlPlus.Honest
+meta import constructions.Common.Count
 
 /-! Useful output and committed words from one product, with the same row selection as the verifier. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 

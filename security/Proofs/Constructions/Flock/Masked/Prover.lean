@@ -1,4 +1,6 @@
-import Proofs.Constructions.Flock.Masked.Complete
+module
+
+public import Proofs.Constructions.Flock.Masked.Complete
 
 /-!
 # The honest masked prover, refusing an outer coin `1`
@@ -6,6 +8,8 @@ import Proofs.Constructions.Flock.Masked.Complete
 `honestReplyZkR` is the pure session's replies, stopping after an outer coin `1` as the deployed prover does.
 `runAt_honestReplyZkR`: where no outer coin is `1`, Core's run against it is its run against the pure session.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

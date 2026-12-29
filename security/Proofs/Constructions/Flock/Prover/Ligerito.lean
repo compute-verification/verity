@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Prover.Open
-import Proofs.Constructions.Flock.Prover.Reduce
-import Flock.With.Eq
+module
+
+public import Proofs.Constructions.Flock.Prover.Open
+public import Proofs.Constructions.Flock.Prover.Reduce
+public import Flock.With.Eq
 
 /-!
 # The plain opening is the deployed prover model's
@@ -10,6 +12,8 @@ The deployed model's Ligerito prover (`FlockComplete.ligeritoP`) keeps the table
 a `Front` and holds the lists with the transcript (`Sent`). The two states are the same, so a model program from a front
 is an opening's program (`within`), and the model's text rewrites into `opening`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

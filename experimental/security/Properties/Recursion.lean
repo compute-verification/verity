@@ -1,13 +1,17 @@
-import security.Properties.Execution
-import security.Definitions.Goals
-import security.Definitions.Protocols.Recursion
-import verity.protocols.proof.Recursion
-import verity.runtime.Runtime
+module
+
+public import security.Properties.Execution
+public import security.Definitions.Goals
+public import security.Definitions.Protocols.Recursion
+public import verity.protocols.proof.Recursion
+public import verity.runtime.Runtime
 
 /-! Fix the auditor's auxiliary input and randomness in its algorithm. It sees
     the local channel, including skips and choices, with the newest event
     first. In this two-party experiment only reached prover actions
     advance the prover tape. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds.Recursion
 open Verity

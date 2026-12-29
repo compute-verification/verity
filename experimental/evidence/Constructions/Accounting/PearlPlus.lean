@@ -1,9 +1,14 @@
-import evidence.Constructions.Accounting.PearlPlusOutput
-import security.Proofs.Correspondence
-import verity.protocols.Encoding
+module
+
+import all Init.Data.String.Defs
+public import evidence.Constructions.Accounting.PearlPlusOutput
+public import security.Proofs.Correspondence
+public import verity.protocols.Encoding
 
 /-! The input bits checked by the reference Pearl+ verifier. Only the last
 step assumes anything about the actual prover circuit. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.PearlPlus
 open PouwCommit PouwVerifier.PearlPlus PouwVerifier.PearlPlus.Words

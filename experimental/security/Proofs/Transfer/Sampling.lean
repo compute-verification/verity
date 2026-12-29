@@ -1,8 +1,12 @@
-import security.Proofs.Protocols.Replacement
-import security.Proofs.Transfer.Cover
+module
+
+public import security.Proofs.Protocols.Replacement
+public import security.Proofs.Transfer.Cover
 
 /-! From two-stage coverage to a bound on accepted harmful error sets.
     A separate comparison handles the tolerable sets. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Security Classical

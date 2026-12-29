@@ -1,7 +1,13 @@
-import security.Proofs.Protocols.PoUB
-import security.Proofs.Examples.Blocks
-import security.Proofs.Accounting.Local
-import security.Proofs.Accounting.Probes
+module
+
+public import security.Proofs.Protocols.PoUB
+public import security.Proofs.Examples.Blocks
+public import security.Proofs.Accounting.Local
+public import security.Proofs.Accounting.Probes
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.Example.SharedWork
 

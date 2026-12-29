@@ -1,8 +1,14 @@
-import security.Proofs.Protocols.Execution
+module
+
+public import security.Proofs.Protocols.Execution
 
 /-! Every turn a played log records carries its party's next index: the
     number of that party's reached turns before it. A prover's k-th reached
     turn therefore holds entry k of its reply table. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Execution
 open Verity

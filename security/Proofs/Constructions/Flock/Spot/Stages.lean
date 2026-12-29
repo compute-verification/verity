@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Spot.Slots
-import Proofs.Constructions.Flock.Spot.Interaction
-import constructions.Spot.Protocol
+module
+
+public import Proofs.Constructions.Flock.Spot.Slots
+public import Proofs.Constructions.Flock.Spot.Interaction
+public import constructions.Spot.Protocol
 
 /-!
 # What the normalized SPOT projects, for any sequence of stages
@@ -9,6 +11,8 @@ Core's `normalize` of `Constructions.Spot.spot` over Flock's session, with no ru
 (`reserves_stages`), then each copy's, active by `leafActive` (`views_spot`), and the projection of a canonical padded
 transcript (`project_spot`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

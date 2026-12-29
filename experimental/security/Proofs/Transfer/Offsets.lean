@@ -1,9 +1,15 @@
-import security.Proofs.Transfer.Finite
+module
+
+public import security.Proofs.Transfer.Finite
 
 /-! Inspect 2^k positions using k+1 uniform positions as a seed.
     Start at a uniform position. Repeatedly append a translation of
     everything so far by a fresh uniform offset. Translations must
     permute the population in either argument. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.Offsets
 open Verity Classical

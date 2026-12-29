@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Projection
-import security.Proofs.Transfer.Replay
+module
+
+public import security.Proofs.Transfer.Projection
+public import security.Proofs.Transfer.Replay
 
 /-! Only the selected parent of a high product can be unknown after the
 effective mask is fixed. The list on which we need concentration is
 chosen before this mask. The task input distribution is unrestricted. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program InputComplexity Classical

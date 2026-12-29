@@ -1,8 +1,10 @@
-import Proofs.Constructions.Flock.Witness.BlockTrace
-import Proofs.Flock.SessionLoop.Concrete.Regions
-import Proofs.Flock.Soundness.Discharge.Hidden.Theorems
-import Proofs.Flock.Soundness.Discharge.Integrate.Bridge
-import Proofs.Constructions.Flock.Complete.Kernel
+module
+
+public import Proofs.Constructions.Flock.Witness.BlockTrace
+public import Proofs.Flock.SessionLoop.Concrete.Regions
+public import Proofs.Flock.Soundness.Discharge.Hidden.Theorems
+public import Proofs.Flock.Soundness.Discharge.Integrate.Bridge
+public import Proofs.Constructions.Flock.Complete.Kernel
 
 /-!
 # The trace holds the two rows' commitments, and satisfies the statement
@@ -12,6 +14,8 @@ so each `hm96` slot's output is the zero row's commitment under a zero salt (`wH
 pinned dummies hold. `traced_of_shape` is the relation at a statement `Stmt.setupHidden` returned, of the shape
 `ShapeH` and `PortsH` read.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

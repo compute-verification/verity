@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Spot.Run
-import Proofs.Constructions.Flock.Spot.Stages
+module
+
+public import Proofs.Constructions.Flock.Spot.Run
+public import Proofs.Constructions.Flock.Spot.Stages
 
 /-!
 # An accepted run of SPOT over Flock, leaf by leaf
@@ -8,6 +10,8 @@ ONE execution of the graph Core compiles from `Constructions.Spot.spot` with Flo
 any prover `τ`, for any stages: `session_run` reads an accepted run as the head's challenges and replies (`tapeOf`,
 `headReply`), then each copy's coins and its session prover's replies (`sessionOf`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

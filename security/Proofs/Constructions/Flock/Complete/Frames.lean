@@ -1,5 +1,7 @@
-import evidence.Constructions.Flock.Frames
-import Batteries.Tactic.OpenPrivate
+module
+
+public import evidence.Constructions.Flock.Frames
+public import Batteries.Tactic.OpenPrivate
 
 /-!
 # The frame round trip
@@ -7,6 +9,8 @@ import Batteries.Tactic.OpenPrivate
 `decodeProof_frame`: `decodeProof` returns the proof of every frame `encodeProof` builds, under the same bound, table
 and repetition.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

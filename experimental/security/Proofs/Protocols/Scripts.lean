@@ -1,10 +1,16 @@
-import security.Proofs.Protocols.Privacy
-import security.Properties.Recursion
-import security.Proofs.Protocols.Leakage
+module
+
+public import security.Proofs.Protocols.Privacy
+public import security.Properties.Recursion
+public import security.Proofs.Protocols.Leakage
 
 /-! The fixed-script test on Core's own observations. The auditor may
     consult every prior delivery. For one proposed log, however, every
     answer it must give on the way to that log is already determined. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Recursion
 open Verity Verity.Security Verity.Security.Leakage

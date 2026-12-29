@@ -1,5 +1,11 @@
-import verity.circuits.Query
-import Lean.Data.Json
+module
+
+public import verity.circuits.Query
+public import Lean.Data.Json
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- Canonical arrays of naturals. The construction supplies stable operation
    codes and their arities. Gate IDs are positions, independent of Lean names. -/

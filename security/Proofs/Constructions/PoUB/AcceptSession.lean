@@ -1,7 +1,9 @@
-import Proofs.Constructions.PoUB.Verifier
-import Proofs.Properties.Poub.Remote.Schedule
-import Proofs.Properties.Pous.MemoryAttester.Attest
-import Proofs.Core.QSort
+module
+
+public import Proofs.Constructions.PoUB.Verifier
+public import Proofs.Properties.Poub.Remote.Schedule
+public import Proofs.Properties.Pous.MemoryAttester.Attest
+public import Proofs.Core.QSort
 
 /-!
 # PoUB (P2): an honest session, accepted
@@ -9,6 +11,8 @@ import Proofs.Core.QSort
 `windows_ok`: a session's six windows, run through the replay's own steps, reading every hash by its size alone. The one
 premise is `Presentable`: the check's JSON reader has a line for each root and each window's openings.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Spot.Shape
-import verity.protocols.proof.Normalize
+module
+
+public import Proofs.Constructions.Flock.Spot.Shape
+public import verity.protocols.proof.Normalize
 
 /-!
 # The slots Core's `normalize` reserves, fragment by fragment
@@ -8,6 +10,8 @@ Core's `normalize` alone, with no run or party: `Reserves` says what one fragmen
 slot's coins and activity, `view`); it composes along the source's constructors, `Move.enabled` and `Move.map`, and
 `project` reads only the views.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

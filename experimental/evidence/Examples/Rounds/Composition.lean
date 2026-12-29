@@ -1,8 +1,19 @@
-import verity.protocols.Verity
-import verity.protocols.proof.Recursion
-import verity.protocols.proof.SPOT
-import verity.protocols.accounting.compute.PoUW
-import evidence.Reference.Recursion
+module
+
+public import verity.protocols.Verity
+public import verity.protocols.proof.Recursion
+public import verity.protocols.proof.SPOT
+public import verity.protocols.accounting.compute.PoUW
+public import evidence.Reference.Recursion
+meta import verity.protocols.Verity
+meta import verity.protocols.proof.Recursion
+meta import verity.protocols.proof.SPOT
+meta import verity.protocols.accounting.compute.PoUW
+meta import evidence.Reference.Recursion
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Rounds.Examples
 inductive Data (p : Party) : Type → Type where

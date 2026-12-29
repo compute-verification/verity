@@ -1,6 +1,8 @@
-import Mathlib.Tactic.Ring
-import Proofs.Flock.Soundness.Refine.Arith
-import constructions.Flock.Verifier.FlockEqual
+module
+
+public import Mathlib.Tactic.Ring
+public import Proofs.Flock.Soundness.Refine.Arith
+public import constructions.Flock.Verifier.FlockEqual
 
 /-!
 # Flock's verifier graph is the deployed verifier
@@ -8,6 +10,8 @@ import constructions.Flock.Verifier.FlockEqual
 `plain_sumchecks`, `plain_decide` and `plain_graph` of the verifier's dataflow, with the two laws of the field they take proved: the
 executable's words multiply as `GF128` does (`fOf_mul`).
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

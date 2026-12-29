@@ -1,9 +1,13 @@
-import security.Proofs.Protocols.Preservation
-import security.Proofs.Protocols.Transfer
+module
+
+public import security.Proofs.Protocols.Preservation
+public import security.Proofs.Protocols.Transfer
 
 /-! From ordinary outer soundness to a legal inner prover. This is a
     sufficient construction for preserving soundness. It makes no claim
     about extracting a witness for the original public instance. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds.Recursion.Online
 open Verity Verity.Security Normalized Evidence

@@ -1,8 +1,12 @@
-import constructions.Flock.Verifier.UpTo
+module
+
+public import constructions.Flock.Verifier.UpTo
 
 /-! A layout as a Core dataflow: a step a read, a loop a list. A wire holds
     a part of the file with the reader after it, so each step takes one
     wire and leaves one. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

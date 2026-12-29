@@ -1,6 +1,10 @@
-import security.Definitions.Protocols.PoUB
-import security.Proofs.Causality
-import verity.circuits.Query
+module
+
+public import security.Definitions.Protocols.PoUB
+public import security.Proofs.Causality
+public import verity.circuits.Query
+
+@[expose] public section
 
 namespace Verity.PoUB
 open Security

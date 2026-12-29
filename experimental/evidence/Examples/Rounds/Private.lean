@@ -1,8 +1,15 @@
-import evidence.Examples.Rounds.Declaration
+module
+
+public import evidence.Examples.Rounds.Declaration
+meta import evidence.Examples.Rounds.Declaration
 
 /-! The ideal checker stores each private message before it acknowledges
     receipt. The verifier gets two receipts and one bit. This models the
     information flow a replacement proof would have to implement. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Examples.Private
 open Verity Declaration

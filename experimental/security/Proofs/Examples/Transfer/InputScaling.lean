@@ -1,9 +1,15 @@
-import security.Proofs.Examples.Transfer.PlainProducts
-import security.Proofs.Transfer.Literals
+module
+
+public import security.Proofs.Examples.Transfer.PlainProducts
+public import security.Proofs.Transfer.Literals
 
 /-! Bound the success of every circuit as a function of its spare gates.
     Pay for each recovered position only at the best conditional success
     rate. This avoids losing a factor logarithmic in the input length. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program InputComplexity Classical FullHash Parents

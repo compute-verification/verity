@@ -1,4 +1,6 @@
-import constructions.ForcedReads.Device
+module
+
+public import constructions.ForcedReads.Device
 
 /-! The resealing rules, for a writer and a device that decodes.
 
@@ -11,6 +13,8 @@ import constructions.ForcedReads.Device
     family of memories given the words under keys no longer in use has the two properties the pass's
     count asks of it (`under_rules`). The first two are about ONE pair of executions that differ in
     some of the memory's words. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

@@ -1,6 +1,10 @@
-import constructions.PoUS.Headline
+module
+
+public import constructions.PoUS.Headline
 
 /-! Parameter points of the headline. Powers of 2^16448 stay symbolic: nothing here evaluates one. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Common Verity Verity.Accounting

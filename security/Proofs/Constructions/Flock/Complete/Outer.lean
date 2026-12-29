@@ -1,9 +1,11 @@
-import Proofs.Flock.Claims.Recursion.Compose
-import Proofs.Constructions.Flock.Complete.Reply
-import Proofs.Constructions.Flock.Run.Record
-import Proofs.Flock.Claims.Complete.Coins
-import Proofs.Flock.Claims.Complete.Json.Goals
-import Proofs.Flock.Claims.ZK.FramePass
+module
+
+public import Proofs.Flock.Claims.Recursion.Compose
+public import Proofs.Constructions.Flock.Complete.Reply
+public import Proofs.Constructions.Flock.Run.Record
+public import Proofs.Flock.Claims.Complete.Coins
+public import Proofs.Flock.Claims.Complete.Json.Goals
+public import Proofs.Flock.Claims.ZK.FramePass
 
 /-!
 # The coins the honest prover is refused on
@@ -12,6 +14,8 @@ The verifier's zerocheck divides by `1 + r` at each outer coin `r`, and at `r = 
 the honest prover is refused there. `pr_outerOne_le`: some outer coin is one (`outerOne`) with probability at most
 `2 (m - 13) / 2^128` over the live coins.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

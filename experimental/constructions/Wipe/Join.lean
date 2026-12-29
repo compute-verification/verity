@@ -1,8 +1,12 @@
-import constructions.Wipe.Sound
-import constructions.Wipe.Device
+module
+
+public import constructions.Wipe.Sound
+public import constructions.Wipe.Device
 
 /-! The server of the count as a prover on Core's graph, and the join: a run it is accepted in is one
     the count counts. ONE execution. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution Constructions.Common

@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Masked.Session
-import Proofs.Constructions.Flock.Masked.Prover
+module
+
+public import Proofs.Constructions.Flock.Masked.Session
+public import Proofs.Constructions.Flock.Masked.Prover
 
 /-!
 # Completeness of masked Flock at Core's run
@@ -7,6 +9,8 @@ import Proofs.Constructions.Flock.Masked.Prover
 `accepts_off`: at every coin vector the honest prover is not refused on (`¬ RefusedZk`), Core's run against it is
 accepted. `complete_of_masked_fitted`: so masked Flock is complete within `δZk t`, a probability over the live coins.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

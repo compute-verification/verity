@@ -1,6 +1,12 @@
-import evidence.Proofs.Reference.Matrix
-import security.Proofs.Protocols.Policy
-import evidence.Examples.Rounds.Period
+module
+
+public import evidence.Proofs.Reference.Matrix
+public import security.Proofs.Protocols.Policy
+public import evidence.Examples.Rounds.Period
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Rounds.Examples.Matrix
 open Verity Verity.Matrix

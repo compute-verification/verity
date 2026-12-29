@@ -1,5 +1,7 @@
-import Proofs.Flock.Claims.ZK.RepRet
-import Proofs.Flock.Claims.Complete.ZkTables.Pass
+module
+
+public import Proofs.Flock.Claims.ZK.RepRet
+public import Proofs.Flock.Claims.Complete.ZkTables.Pass
 
 /-!
 # The cut session's phases throw at their checks
@@ -7,6 +9,8 @@ import Proofs.Flock.Claims.Complete.ZkTables.Pass
 Where the coins a phase of the deployed cut programs samples fail its check, it throws right after the send whose reply
 it refused. `sessionCut_check_stop` bounds the session's sends there.
 -/
+
+@[expose] public section
 
 namespace FlockComplete.CutThrow
 

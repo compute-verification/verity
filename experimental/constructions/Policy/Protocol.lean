@@ -1,9 +1,13 @@
-import verity.protocols.Verity
-import verity.protocols.policy.Inference
+module
+
+public import verity.protocols.Verity
+public import verity.protocols.policy.Inference
 
 /-! The declaration, the verifier's limits and its check, and the protocol as Core's graph
     `Rounds.policyCheck`. The declared circuit is Core's `CircuitDescription` with its registered gates
     and its division into blocks. How bits spell one (`read`) is a parameter. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Policy
 open Verity Rounds

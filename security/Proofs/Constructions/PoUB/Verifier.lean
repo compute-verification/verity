@@ -1,4 +1,6 @@
-import Proofs.Constructions.PoUB.Replay
+module
+
+public import Proofs.Constructions.PoUB.Replay
 
 /-!
 # PoUB (P2): the real verifier
@@ -6,6 +8,8 @@ import Proofs.Constructions.PoUB.Replay
 `verify` is the deployed compiled check, unchanged (`P2Protocol.check`). `relation_of_accept` says what an accept establishes
 (`Relation`), and `accept_of_relation` that nothing less is accepted.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

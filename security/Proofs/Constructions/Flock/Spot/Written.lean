@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Play
-import Proofs.Constructions.Flock.Spot.Shape
-import Proofs.Constructions.Flock.Spot.Run
+module
+
+public import Proofs.Constructions.Flock.Play
+public import Proofs.Constructions.Flock.Spot.Shape
+public import Proofs.Constructions.Flock.Spot.Run
 
 /-!
 # What ONE run of Flock's session against a prover writes
@@ -9,6 +11,8 @@ import Proofs.Constructions.Flock.Spot.Run
 coins are `ms`'s and the prover's reply at each reply turn is `ms`'s. `session_accepts`: it is accepted where the decision
 accepts `ms`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,7 +1,11 @@
-import security.Proofs.Protocols.Slots
+module
+
+public import security.Proofs.Protocols.Slots
 
 /-! Perfect completeness at the actual boundary. Fix a supported input.
     A draw can include both parties' tapes, with arbitrary correlations. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds.Recursion
 open Verity

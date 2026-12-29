@@ -1,10 +1,16 @@
-import evidence.Examples.Rounds.Batch
-import evidence.Examples.Rounds.Dataflow
-import evidence.Examples.Rounds.Period
-import evidence.Examples.Rounds.Private
+module
+
+public import evidence.Examples.Rounds.Batch
+public import evidence.Examples.Rounds.Dataflow
+public import evidence.Examples.Rounds.Period
+public import evidence.Examples.Rounds.Private
 
 /-! Exercise the direct and recursive matrix period with the same recorded
     inputs. No round receives the whole recording. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 namespace Rounds.Examples.Matrix
 open Verity Verity.Matrix
 
@@ -82,7 +88,7 @@ private def exercise (label : String) (argument : Graph Input 1) : IO Unit := do
     (evaluate altered {x with network := Link.expected d}).toOption == some (some [!checked]))
   IO.println s!"Round {label} passed projection, 64 honest runs and 64 changed-result cases"
 
-def _root_.main : IO Unit := do
+def runChecks : IO Unit := do
   Rounds.Examples.Flow.exercise
   Rounds.Examples.Batch.exercise
   Rounds.Examples.Declaration.exercise

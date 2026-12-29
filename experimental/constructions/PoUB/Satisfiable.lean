@@ -1,8 +1,13 @@
-import constructions.PoUB.Numbers
+module
+
+import all Init.Data.Array.Basic
+public import constructions.PoUB.Numbers
 
 /-! The hypotheses of `headline`, and those of `point`, hold together at one session, scheme and family of
     coins, on which the honest prover's run is accepted, with an error below one. The primitives are the
     toy ones of `Honest.lean`; the honest runs are by evaluation, at the coins listed. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Rounds Rounds.Execution Common

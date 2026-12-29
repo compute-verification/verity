@@ -1,5 +1,9 @@
-import Proofs.Flock.Soundness.Discharge.Hidden.CanonOk
-import Proofs.Properties.Challenger.CanonRead
+module
+
+import all Init.Data.Ord.String
+import all Lean.Data.Json.Basic
+public import Proofs.Flock.Soundness.Discharge.Hidden.CanonOk
+public import Proofs.Properties.Challenger.CanonRead
 
 /-!
 # Printed JSON values
@@ -7,6 +11,8 @@ import Proofs.Properties.Challenger.CanonRead
 `Printed`: a value `Flock.canon` prints, whose objects hold their keys in order. `printed_obj`: `Json.mkObj` of printed
 values is one, in whatever order its keys are listed.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

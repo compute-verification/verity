@@ -1,8 +1,12 @@
-import verity.protocols.Verity
-import security.Proofs.Protocols.Execution
+module
+
+public import verity.protocols.Verity
+public import security.Proofs.Protocols.Execution
 
 /-! Partition the actual interaction into child runs. Interleaving rotates
     the continuations of actions and choices, never a local calculation. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds.Execution
 open Verity

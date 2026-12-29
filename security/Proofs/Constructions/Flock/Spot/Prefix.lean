@@ -1,4 +1,6 @@
-import security.Proofs.Protocols.Strategy
+module
+
+public import security.Proofs.Protocols.Strategy
 
 /-!
 # Two runs of one graph agree as far as their replies do
@@ -6,6 +8,10 @@ import security.Proofs.Protocols.Strategy
 TWO executions of one graph on the same inputs against two reply tables, on Core's execution; nothing about Flock or
 SPOT. What a party is delivered is fixed by the replies before it (`play_prefix`).
 -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 

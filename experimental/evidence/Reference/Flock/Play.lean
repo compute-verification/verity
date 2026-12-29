@@ -1,10 +1,14 @@
-import constructions.Flock.Rounds
-import evidence.Proofs.Reference.Handler
+module
+
+public import constructions.Flock.Rounds
+public import evidence.Proofs.Reference.Handler
 
 /-! Flock's session on Core's execution: each of the prover's turns is
     delivered every earlier message, so what it was delivered before is a
     function of what it is delivered now, and a prover that remembers
     everything is one that answers from its turn's arguments. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open Rounds Rounds.Execution

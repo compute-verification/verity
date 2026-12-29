@@ -1,5 +1,9 @@
-import verity.protocols.Composition
-import verity.circuits.Query
+module
+
+public import verity.protocols.Composition
+public import verity.circuits.Query
+
+@[expose] public section
 
 namespace Verity.PoUW
 variable {Op : Nat → Type} (d : CircuitDescription Op)

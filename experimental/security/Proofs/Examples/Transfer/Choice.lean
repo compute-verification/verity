@@ -1,9 +1,15 @@
-import security.Proofs.Transfer.Bound
-import security.Proofs.Transfer.LimitedReuse
-import security.Proofs.Transfer.Reuse
+module
+
+public import security.Proofs.Transfer.Bound
+public import security.Proofs.Transfer.LimitedReuse
+public import security.Proofs.Transfer.Reuse
 
 /-! With the same work and three emitted bits, a single choice can double success.
 Force ¬a, and ask privately for (¬a, ¬b, a XOR b) on two fair, independent bits. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.Choice
 open Verity Program InputComplexity

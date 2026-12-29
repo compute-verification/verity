@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Masked.Headline
-import Proofs.Constructions.Flock.Masked.PlayComplete
+module
+
+public import Proofs.Constructions.Flock.Masked.Headline
+public import Proofs.Constructions.Flock.Masked.PlayComplete
 
 /-!
 # Masked Flock on Core's execution
@@ -7,6 +9,8 @@ import Proofs.Constructions.Flock.Masked.PlayComplete
 Soundness and knowledge soundness of masked Flock with the run Core's `play` of the masked session's graph, each a
 probability over the live coins; completeness is `Masked/PlayComplete.lean`'s. The map is `Constructions/Flock.lean`.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

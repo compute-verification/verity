@@ -1,18 +1,20 @@
-import constructions.PearlPlus.Protocol
-import constructions.PearlPlus.Honest
-import constructions.PearlPlus.Count
-import constructions.PearlPlus.Sound
-import constructions.PearlPlus.Converse
-import constructions.PearlPlus.Headline
-import constructions.PearlPlus.Accounting
-import constructions.PearlPlus.Numbers
-import constructions.PearlPlus.Instance
-import constructions.PearlPlus.Open
-import constructions.PearlPlus.Breaks
-import constructions.PearlPlus.Complete
-import constructions.PearlPlus.Satisfiable
-import constructions.PearlPlus.Matches
-import constructions.PearlPlus.MatrixWords
+module
+
+public import constructions.PearlPlus.Protocol
+public import constructions.PearlPlus.Honest
+public import constructions.PearlPlus.Count
+public import constructions.PearlPlus.Sound
+public import constructions.PearlPlus.Converse
+public import constructions.PearlPlus.Headline
+public import constructions.PearlPlus.Accounting
+public import constructions.PearlPlus.Numbers
+public import constructions.PearlPlus.Instance
+public import constructions.PearlPlus.Open
+public import constructions.PearlPlus.Breaks
+public import constructions.PearlPlus.Complete
+public import constructions.PearlPlus.Satisfiable
+public import constructions.PearlPlus.Matches
+public import constructions.PearlPlus.MatrixWords
 
 /-! # Pearl+
 
@@ -94,3 +96,5 @@ See `sample_not_uniform` and `within_all` for the limits of these bounds.
   `Toy.instance_matches` illustrates it. `saving_operands` applies to that family
   when the bits are novel. A digest alone does not locate product wires.
 -/
+
+@[expose] public section

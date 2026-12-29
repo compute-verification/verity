@@ -1,9 +1,11 @@
-import security.Proofs.Protocols.Normalize
-import security.Proofs.Protocols.Strategy
-import security.Proofs.Dataflow
-import evidence.Proofs.Reference.Handler
-import Batteries.Tactic.OpenPrivate
-import Mathlib.Data.List.OfFn
+module
+
+public import security.Proofs.Protocols.Normalize
+public import security.Proofs.Protocols.Strategy
+public import security.Proofs.Dataflow
+public import evidence.Proofs.Reference.Handler
+public import Batteries.Tactic.OpenPrivate
+public import Mathlib.Data.List.OfFn
 
 /-!
 # What Core's normalized graph delivers, turn by turn
@@ -12,6 +14,8 @@ ONE execution of the graph Core compiles from a source interaction (`Normalized.
 straight line of the source's replies and challenges, then the verdict. `Turns` says what each turn returns;
 `graph_turns` is the whole run in that form.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

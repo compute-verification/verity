@@ -1,7 +1,13 @@
-import Proofs.Constructions.PearlPlus.Refines
-import Proofs.Pouw.PearlPlus.Semantics
-import Proofs.Pouw.PearlC.InertBound.SaltDeadStep
-import constructions.PearlPlus.Correct
+module
+
+public import Proofs.Constructions.PearlPlus.Refines
+public import Proofs.Pouw.PearlPlus.Semantics
+public import Proofs.Pouw.PearlC.InertBound.SaltDeadStep
+public import constructions.PearlPlus.Correct
+meta import Proofs.Constructions.PearlPlus.Refines
+meta import Proofs.Pouw.PearlPlus.Semantics
+meta import Proofs.Pouw.PearlC.InertBound.SaltDeadStep
+meta import constructions.PearlPlus.Correct
 
 /-!
 # PoUW: the useful output of a deployed tile, within its bound
@@ -22,6 +28,8 @@ noises chosen as codes and not derived from salts).
   is within `Forming.e4m3_err`.
   The bound is a worst case and loose: at small depth `peelBound` is a sizeable part of the product itself.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

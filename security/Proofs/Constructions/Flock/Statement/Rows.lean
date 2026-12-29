@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Statement.Parse
-import Proofs.Flock.Recursive.InnerRows
+module
+
+public import Proofs.Constructions.Flock.Statement.Parse
+public import Proofs.Flock.Recursive.InnerRows
 
 /-!
 # A row of the accepted statement opens its public commitment
@@ -7,6 +9,8 @@ import Proofs.Flock.Recursive.InnerRows
 `rowsOpen`: the rows of an accepted table open for the ports `Table.ports` returns, given the output port's trace
 (`OutputRead`, proved in `Statement/Output.lean`).
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

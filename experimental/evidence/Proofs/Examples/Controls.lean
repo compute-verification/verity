@@ -1,6 +1,10 @@
-import verity.circuits.Evaluation
-import evidence.Proofs.Training.Joint
-import security.Proofs.Examples.Boolean
+module
+
+public import verity.circuits.Evaluation
+public import evidence.Proofs.Training.Joint
+public import security.Proofs.Examples.Boolean
+
+@[expose] public section
 
 /- Checks on both sides of the exclusion. These use the Boolean operations
    and evaluate the circuits with exactly the semantics used by the bound. -/

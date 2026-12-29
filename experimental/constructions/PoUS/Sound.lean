@@ -1,12 +1,16 @@
-import constructions.PoUS.Honest
-import constructions.Common.Break
-import security.Definitions.Causality
+module
+
+public import constructions.PoUS.Honest
+public import constructions.Common.Break
+public import security.Definitions.Causality
 
 /-! What acceptance establishes for any prover, on Core's execution. ONE execution throughout; no
     assumption: what a law of the digest or of the commitment would exclude is returned.
 
     First each message of a chain's run as its turn's; then the accepted run's messages, read into the
     values `accepts` accepts; then what `accepts` establishes. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Common Verity Rounds Rounds.Execution Verity.Security

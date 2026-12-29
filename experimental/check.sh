@@ -39,7 +39,7 @@ implementation=("${basis[@]}" verity/circuits/{Evaluation,Query,Growth,Compositi
   verity/protocols/accounting/compute/{PoUW,Compute})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})
-roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Parties,Dataflow,Composition,Disclosure,Batch,Matrix,Period,Declaration,Private,Run})
+roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Parties,Dataflow,Composition,Disclosure,Batch,Matrix,Period,Declaration,Private,Run,Main})
 accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Sampling}
   security/Proofs/Accounting/{Cut,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory}
   security/Proofs/Transfer/{Dataflow,All})
@@ -154,7 +154,7 @@ for f in "${modules[@]}"; do
     emit=(-c "$work/$f.c")
     sources+=("$work/$f.c")
   fi
-  lean -j1 -DwarningAsError=true -o "$work/$f.olean" "${emit[@]}" "$f.lean"
+  lean -j1 -DwarningAsError=true -Dbackward.proofsInPublic=true -o "$work/$f.olean" "${emit[@]}" "$f.lean"
   if [[ "${1:-}" != --review ]]; then echo "Checked $f.lean"; fi
 done
 

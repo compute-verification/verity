@@ -1,11 +1,16 @@
-import verity.circuits.Evaluation
-import security.Proofs.Complexity.Trace
-import evidence.Examples.Rounds.Matrix
-import security.Proofs.Examples.Boolean
+module
+
+import all Init.Data.Array.Basic
+public import verity.circuits.Evaluation
+public import security.Proofs.Complexity.Trace
+public import evidence.Examples.Rounds.Matrix
+public import security.Proofs.Examples.Boolean
 
 /-! Vary a matrix operand and a private input while holding both
     circuits and the salt support fixed. The measured circuit is
     an arithmetic fragment. It excludes communication and proofs. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Example.WorkInputs
 open Binary

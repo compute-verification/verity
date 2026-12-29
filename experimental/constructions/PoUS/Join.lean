@@ -1,8 +1,12 @@
-import constructions.PoUS.Headline
+module
+
+public import constructions.PoUS.Headline
 
 /-! The device of the count as a prover on Core's graph, and the join: a run of `graph` against it is
     accepted exactly when `accepts` accepts the device's replies at the addresses drawn. Then the
     headline as a count over runs of the graph. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Common Verity Verity.Accounting Rounds Rounds.Execution

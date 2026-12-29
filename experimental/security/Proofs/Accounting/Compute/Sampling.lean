@@ -1,10 +1,14 @@
-import security.Properties.Compute
-import security.Proofs.Protocols.Sampling
-import security.Proofs.Accounting.Compute.Conditional
-import security.Proofs.Complexity.Trace
+module
+
+public import security.Properties.Compute
+public import security.Proofs.Protocols.Sampling
+public import security.Proofs.Accounting.Compute.Conditional
+public import security.Proofs.Complexity.Trace
 
 /-! A design supplies SPOT's sample pairs. The family E used to price
     surviving positions is separate and must be justified for each claim. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Compute
 open Security PoUW

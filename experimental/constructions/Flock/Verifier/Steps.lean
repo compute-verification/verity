@@ -1,7 +1,11 @@
-import constructions.Flock.Verifier.Variant
+module
+
+public import constructions.Flock.Verifier.Variant
 
 /-! The decision's steps as pure functions: each is a fragment of the
     deployed verifier's text, named. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

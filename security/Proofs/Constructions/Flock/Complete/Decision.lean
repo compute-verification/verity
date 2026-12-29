@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Complete.Honest
-import constructions.Flock.Challenge
+module
+
+public import Proofs.Constructions.Flock.Complete.Honest
+public import constructions.Flock.Challenge
 
 /-!
 # The verdict on the honest run
@@ -7,6 +9,8 @@ import constructions.Flock.Challenge
 `acceptsWith_honest_verify`: Core's run against an honest session's replies is accepted exactly when the record is
 written from the messages' bytes and the profile's verifier accepts it with the session's two proof files.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

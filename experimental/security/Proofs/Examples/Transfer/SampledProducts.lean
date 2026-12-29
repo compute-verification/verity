@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Sampling
-import security.Proofs.Examples.Transfer.EdgeProducts
+module
+
+public import security.Proofs.Transfer.Sampling
+public import security.Proofs.Examples.Transfer.EdgeProducts
 
 /-! The reported products are fixed before both SPOT samples. The set
     of incorrect products can vary with the task input and all masks.
     The prover can choose its private readout after seeing both samples. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.EdgeProducts
 open Verity Program FullHash InputComplexity Security SPOT

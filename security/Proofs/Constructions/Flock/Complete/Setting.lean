@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Complete.Assembly
-import Proofs.Constructions.Flock.Complete.Run
+module
+
+public import Proofs.Constructions.Flock.Complete.Assembly
+public import Proofs.Constructions.Flock.Complete.Run
 
 /-!
 # Completeness of Flock at Core's run
@@ -7,6 +9,8 @@ import Proofs.Constructions.Flock.Complete.Run
 `complete_of_setting`: for a setting `Session.setting` builds, Core's run against the honest replies is accepted except
 where a zerocheck outer coin is one: probability `2 (m - 13) / 2^128` over the live coins.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

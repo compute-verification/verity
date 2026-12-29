@@ -1,6 +1,13 @@
-import verity.circuits.Evaluation
-import security.Proofs.Complexity
-import security.Proofs.Protocols.PoUW
+module
+
+public import verity.circuits.Evaluation
+public import security.Proofs.Complexity
+public import security.Proofs.Protocols.PoUW
+meta import verity.circuits.Evaluation
+meta import security.Proofs.Complexity
+meta import security.Proofs.Protocols.PoUW
+
+@[expose] public section
 
 /- One circuit covering the periods being priced. Positions can refer to
    different periods. Replacing a gate requires one fixed source over

@@ -1,6 +1,10 @@
-import verity.circuits.Evaluation
-import security.Proofs.Accounting.Compute.Block
-import verity.protocols.policy.Inference
+module
+
+public import verity.circuits.Evaluation
+public import security.Proofs.Accounting.Compute.Block
+public import verity.protocols.policy.Inference
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Learning

@@ -1,9 +1,15 @@
-import security.Proofs.Protocols.Indexed
-import security.Proofs.Causality
+module
+
+public import security.Proofs.Protocols.Indexed
+public import security.Proofs.Causality
 
 /-! A prover that answers from what it has been delivered, on Core's
     execution: the reply table it induces, the run of that table, and
     the table's dependence on the deliveries alone. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Execution
 open Verity

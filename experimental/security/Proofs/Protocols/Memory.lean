@@ -1,4 +1,6 @@
-import security.Proofs.Finite
+module
+
+public import security.Proofs.Finite
 
 /-! PoUS and PoUB charge the same kind of information at different times.
 
@@ -13,6 +15,8 @@ import security.Proofs.Finite
     In both proofs vary the registered data R and a second target X.
     The same observation must serve both. Count distinct observations
     jointly, including timing, addresses and control. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Accounting
 

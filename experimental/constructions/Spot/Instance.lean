@@ -1,6 +1,11 @@
-import constructions.Spot.Protocol
-import constructions.Spot.Circuit
-import verity.protocols.proof.Normalize
+module
+
+public import constructions.Spot.Protocol
+public import constructions.Spot.Circuit
+public import verity.protocols.proof.Normalize
+meta import constructions.Spot.Protocol
+meta import constructions.Spot.Circuit
+meta import verity.protocols.proof.Normalize
 
 /-! Runs by evaluation, and a layout of three depths at which the hypotheses of `headline` hold
     together.
@@ -8,6 +13,8 @@ import verity.protocols.proof.Normalize
     Runs by evaluation, at no stage and at one, two and three, over a base argument that only reads
     its statement. The declaration is a string of bits and a statement is one bit, true when correct.
     Each challenge is one bit and keeps one half of the bits still selected. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Spot.Toy
 open Verity Rounds

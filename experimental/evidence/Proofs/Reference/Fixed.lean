@@ -1,5 +1,11 @@
-import evidence.Reference.Fixed
-import security.Proofs.Dataflow
+module
+
+public import evidence.Reference.Fixed
+public import security.Proofs.Dataflow
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Rounds.Fixed

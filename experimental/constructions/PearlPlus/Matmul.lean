@@ -1,6 +1,10 @@
-import constructions.Common.Matmul
+module
+
+public import constructions.Common.Matmul
 
 /-! Integer multiplication in the Pearl+ reference example, modulo 2^16. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus.Modular
 open Common
@@ -11,8 +15,8 @@ def dot (a b : Fin k → UInt16) : UInt16 :=
   ((List.finRange k).map fun l => a l * b l).sum
 
 -- Pointwise arithmetic, local to this module.
-local instance : Add (Matrix UInt16 m n) := ⟨fun A B i j => A i j + B i j⟩
-local instance : Sub (Matrix UInt16 m n) := ⟨fun A B i j => A i j - B i j⟩
+local instance instAddMatrixUInt16 : Add (Matrix UInt16 m n) := ⟨fun A B i j => A i j + B i j⟩
+local instance instSubMatrixUInt16 : Sub (Matrix UInt16 m n) := ⟨fun A B i j => A i j - B i j⟩
 
 /-- L and R are the noise matrices. Both outputs use the same noisy product T. -/
 def noisyMatmul (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)

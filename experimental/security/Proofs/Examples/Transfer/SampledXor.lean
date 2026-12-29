@@ -1,9 +1,13 @@
-import security.Proofs.Examples.Transfer.SameInputs
-import security.Proofs.Transfer.Survivors
+module
+
+public import security.Proofs.Examples.Transfer.SameInputs
+public import security.Proofs.Transfer.Survivors
 
 /-! Sample a bank of XORs. For each selected XOR check all four NAND
     values. Different positions can be wrong on different inputs.
     The prover fixes the report before the sample. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.SameInputs
 open Verity Program InputComplexity FullHash SPOT

@@ -1,17 +1,33 @@
-import evidence.Examples.Rounds.Parties
-import evidence.Examples.Rounds.Disclosure
-import evidence.Examples.Rounds.Composition
-import verity.protocols.proof.SPOT
-import verity.circuits.Repeat
-import verity.protocols.accounting.compute.Compute
-import verity.protocols.proof.Normalize
-import verity.runtime.Runtime
-import evidence.Reference.Fixed
-import verity.protocols.accounting.Attestation
+module
+
+public import evidence.Examples.Rounds.Parties
+public import evidence.Examples.Rounds.Disclosure
+public import evidence.Examples.Rounds.Composition
+public import verity.protocols.proof.SPOT
+public import verity.circuits.Repeat
+public import verity.protocols.accounting.compute.Compute
+public import verity.protocols.proof.Normalize
+public import verity.runtime.Runtime
+public import evidence.Reference.Fixed
+public import verity.protocols.accounting.Attestation
+meta import evidence.Examples.Rounds.Parties
+meta import evidence.Examples.Rounds.Disclosure
+meta import evidence.Examples.Rounds.Composition
+meta import verity.protocols.proof.SPOT
+meta import verity.circuits.Repeat
+meta import verity.protocols.accounting.compute.Compute
+meta import verity.protocols.proof.Normalize
+meta import verity.runtime.Runtime
+meta import evidence.Reference.Fixed
+meta import verity.protocols.accounting.Attestation
 
 /-! Control-flow test. A second sample selects one or two statements.
     The first takes one step and the second two. Each step must flip its
     carry. This is a transparent argument for testing, with no Flock imports. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Examples.Batch
 open Verity

@@ -1,8 +1,14 @@
-import security.Properties.Execution
-import security.Proofs.Protocols.Dataflow
+module
+
+public import security.Properties.Execution
+public import security.Proofs.Protocols.Dataflow
 
 /-! Record only observable steps. Reading exactly those events reproduces
     the result and consumes nothing from a later computation. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Execution
 open Verity

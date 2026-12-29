@@ -1,11 +1,15 @@
-import evidence.Proofs.Reference.Schedule
-import evidence.Proofs.Reference.Interact
-import security.Properties.Argument
+module
+
+public import evidence.Proofs.Reference.Schedule
+public import evidence.Proofs.Reference.Interact
+public import security.Properties.Argument
 
 /-! A graph made of actions alone, executed against any handler, is the
     numbered loop on its scheduled rounds: the same result, the same record
     and the same effects. Proofs about the numbered loop are read at graph
     execution through this one equation. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds
 open Verity

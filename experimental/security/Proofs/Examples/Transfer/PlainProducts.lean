@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.Implication
-import security.Proofs.Transfer.ProductInputs
+module
+
+public import security.Proofs.Examples.Transfer.Implication
+public import security.Proofs.Transfer.ProductInputs
 
 /-! Replace implication with AND at exactly the same circuit budget.
     The prover may choose any wiring, including its private output wires. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program InputComplexity Classical FullHash Parents

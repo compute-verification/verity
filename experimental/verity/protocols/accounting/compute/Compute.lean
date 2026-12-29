@@ -1,8 +1,12 @@
-import verity.protocols.Composition
-import verity.protocols.proof.SPOT
+module
+
+public import verity.protocols.Composition
+public import verity.protocols.proof.SPOT
 
 /-! Nominate positions for PoUW. Each position needs a set of stage-one
     blocks. A sampling design can check several children of each block. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Compute
 

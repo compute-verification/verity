@@ -1,14 +1,14 @@
-import Lean.Elab.Tactic
-import constructions.Flock.Spot
+module
+
+public import constructions.Flock.Spot
 
 /-! The first challenge at sixteen blocks: the block its ninth byte names
     (`block`), and the challenge split into that block and its other bits. -/
-set_option autoImplicit false
 
-open Lean Elab Tactic in
-/-- Unfolds a private definition of an imported module. -/
-elab "unfold_private " module:ident name:ident : tactic => do
-  evalTactic (← `(tactic| unfold $(mkIdent (mkPrivateNameCore module.getId name.getId))))
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
+set_option autoImplicit false
 
 namespace Verity.Flock.Argument
 

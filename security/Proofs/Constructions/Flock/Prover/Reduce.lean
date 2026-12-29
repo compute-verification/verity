@@ -1,5 +1,7 @@
-import constructions.Flock.Prover.ReduceGraph
-import Proofs.Flock.Claims.Complete.Zk.Piop
+module
+
+public import constructions.Flock.Prover.ReduceGraph
+public import Proofs.Flock.Claims.Complete.Zk.Piop
 
 /-!
 # The reduce phase is the deployed prover model's
@@ -8,6 +10,8 @@ import Proofs.Flock.Claims.Complete.Zk.Piop
 (`FlockComplete.zerocheckP`, `lincheckP`), and at `behind lay h` masked Flock's (`zerocheckPZk`, `lincheckPZk`), each run
 on a channel, which is the model's `Asks`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,7 +1,9 @@
-import Proofs.Constructions.PoUB.Relation
-import Proofs.Properties.Poub.Remote.Run
-import Proofs.Properties.Poub.Remote.Window
-import Batteries.Tactic.OpenPrivate
+module
+
+public import Proofs.Constructions.PoUB.Relation
+public import Proofs.Properties.Poub.Remote.Run
+public import Proofs.Properties.Poub.Remote.Window
+public import Batteries.Tactic.OpenPrivate
 
 /-!
 # PoUB (P2): what each request does to the session
@@ -10,6 +12,8 @@ import Batteries.Tactic.OpenPrivate
 out. The two relations they are read through: `Kept`, a window's challenge, passes and boundary stay; `Quiet`, no window
 is newly sampled or accepted. `step_kept`, `step_passes`: the same of a request as the log holds it.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

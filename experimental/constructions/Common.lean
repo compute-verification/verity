@@ -1,10 +1,12 @@
-import constructions.Common.Words
-import constructions.Common.Chain
-import constructions.Common.Count
-import constructions.Common.Commit
-import constructions.Common.Break
-import constructions.Common.Matmul
-import constructions.Common.Response
+module
+
+public import constructions.Common.Words
+public import constructions.Common.Chain
+public import constructions.Common.Count
+public import constructions.Common.Commit
+public import constructions.Common.Break
+public import constructions.Common.Matmul
+public import constructions.Common.Response
 
 /-! # What the constructions share
 
@@ -29,3 +31,5 @@ its construction.
 - `Break.lean`: a break returned as data (`Collision`, `Collision.between` two openings, `Forgery`), its `Finder`, and how often it succeeds
   bounds the runs it catches (`Finder.charge`).
 -/
+
+@[expose] public section

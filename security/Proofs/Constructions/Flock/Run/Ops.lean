@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Run.Session
-import Proofs.Flock.Soundness.Refine.Rep
+module
+
+public import Proofs.Constructions.Flock.Run.Session
+public import Proofs.Flock.Soundness.Refine.Rep
 
 /-!
 # What a profile's setting and decision accept
@@ -7,6 +9,8 @@ import Proofs.Flock.Soundness.Refine.Rep
 Flock and masked Flock differ in one record, `Ops`. What `settingWith`, `decisionWith` and `Plain.verifyWith` accept is
 stated here at every `Ops`.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

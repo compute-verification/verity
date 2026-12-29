@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Spot.Leaves
-import constructions.Spot.Instance
+module
+
+public import Proofs.Constructions.Flock.Spot.Leaves
+public import constructions.Spot.Instance
 
 /-!
 # SPOT over Flock at three stages and two leaves a run
@@ -9,6 +11,8 @@ one-bit challenges, both children of the selected block proved by Flock in each 
 `Refined`, `Tables`, `Ported` and `Few` the layout's. The layout is `Tree`'s, where every gate is an input and no
 block is incorrect: harm needs a circuit with a computed gate.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

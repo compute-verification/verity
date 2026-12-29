@@ -1,10 +1,19 @@
-import CoreProtocol.Cli
-import InferenceOnlyVerifier.Protocol
-import Proofs.Constructions.Bytes
-import Proofs.Constructions.Policy.Sound
-import constructions.Common.Chain
-import security.Proofs.Protocols.Strategy
-import verity.protocols.Verity
+module
+
+public import CoreProtocol.Cli
+public import InferenceOnlyVerifier.Protocol
+public import Proofs.Constructions.Bytes
+public import Proofs.Constructions.Policy.Sound
+public import constructions.Common.Chain
+public import security.Proofs.Protocols.Strategy
+public import verity.protocols.Verity
+meta import CoreProtocol.Cli
+meta import InferenceOnlyVerifier.Protocol
+meta import Proofs.Constructions.Bytes
+meta import Proofs.Constructions.Policy.Sound
+meta import constructions.Common.Chain
+meta import security.Proofs.Protocols.Strategy
+meta import verity.protocols.Verity
 
 /-!
 # Policy: the deployed check as Core's graph
@@ -18,6 +27,8 @@ parameters are the declaration's, as the lists take them from the prover's state
 
 The prover has no turn in this graph: it chooses the declaration, and every theorem is about any declaration.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

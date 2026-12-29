@@ -1,10 +1,12 @@
-import Proofs.Constructions.Chance
-import Proofs.Constructions.Flock.Play
-import Proofs.Constructions.Flock.Masked.Play
-import Proofs.Constructions.Flock.Masked.Collisions
-import Proofs.Constructions.Flock.Spot.Chain
-import Proofs.Constructions.Flock.Table.Collisions
-import Proofs.Constructions.Flock.Table.Numbers
+module
+
+public import Proofs.Constructions.Chance
+public import Proofs.Constructions.Flock.Play
+public import Proofs.Constructions.Flock.Masked.Play
+public import Proofs.Constructions.Flock.Masked.Collisions
+public import Proofs.Constructions.Flock.Spot.Chain
+public import Proofs.Constructions.Flock.Table.Collisions
+public import Proofs.Constructions.Flock.Table.Numbers
 
 /-!
 # The headlines' errors as numbers
@@ -24,6 +26,8 @@ import Proofs.Constructions.Flock.Table.Numbers
   `Masked.knowledge_sound_of_masked_setting_play_25`).
 * `Instance.error_le_25`: the knowledge error at an instance, for every prover, which is the bound `e` of `spot_flock`.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 
@@ -162,7 +166,7 @@ open Rounds (Message)
 returns, of which it reads `m`, the circuit's `kLog`, the number of regions and `mPts`. -/
 def At25 (t : _root_.Flock.Stmt) : Prop := t.m = 25 ∧ t.c.kLog ≤ 27 ∧ t.regions.size ≤ 1024 ∧ t.mPts ≤ 64
 
-instance (t : _root_.Flock.Stmt) : Decidable (At25 t) := inferInstanceAs (Decidable (_ ∧ _))
+instance instDecidableAt25 (t : _root_.Flock.Stmt) : Decidable (At25 t) := inferInstanceAs (Decidable (_ ∧ _))
 
 variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {m k0 : ℕ}
   {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}

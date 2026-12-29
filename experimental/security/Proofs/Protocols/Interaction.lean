@@ -1,8 +1,14 @@
-import security.Properties.Slots
-import security.Proofs.Protocols.Normalize
+module
+
+public import security.Properties.Slots
+public import security.Proofs.Protocols.Normalize
 
 /-! From an implementation of one operation to total replies of an
     arbitrary normalized graph. No commitment or outer proof is involved. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds
 open Verity

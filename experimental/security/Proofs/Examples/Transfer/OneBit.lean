@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Marginal
-import security.Proofs.Examples.Transfer.NandChain
+module
+
+public import security.Proofs.Transfer.Marginal
+public import security.Proofs.Examples.Transfer.NandChain
 
 /-! One private bit can realize the entire marginal saving. Check the
     final bit of a NAND chain and ask for its penultimate bit. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.NandChain.OneBit
 open Verity Program

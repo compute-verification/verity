@@ -1,4 +1,6 @@
-import constructions.ForcedReads.Device
+module
+
+public import constructions.ForcedReads.Device
 
 /-! H at an earlier pass's seed, charged as a load.
 
@@ -7,6 +9,8 @@ import constructions.ForcedReads.Device
     makes that memory call instead and rebuilds the answer (`simulate`): the same words out, the same
     decode answers, and its calls are the first's with each extra call turned into a call to the
     memory. ONE execution; no assumption. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

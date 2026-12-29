@@ -103,7 +103,7 @@ variable {m k n r s : Nat}
 namespace FP8
 
 /-- Arithmetic used by the Pearl+ verifier. -/
-def hopper : GroupSum := ⟨hopperE4m3K32, by decide⟩
+@[expose] def hopper : GroupSum := ⟨hopperE4m3K32, by decide⟩
 
 theorem noisyMatmul_tile (p : GroupSum) (z : Noise m n k 32)
     (I : Fin r → Fin m) (J : Fin s → Fin n) (A : Matrix ℚ m k) (B : Matrix ℚ k n) :

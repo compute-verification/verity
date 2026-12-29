@@ -71,6 +71,10 @@ Use Bash and Lean 4.34.0 from `experimental/`. Each command treats warnings as e
 | `bash check.sh` | Full active audit, fixed memory checks and compiled Core periods via `leanc` |
 | `bash check.sh --legacy` | Archived [Exchange](evidence/legacy/README.md) proofs and reference periods |
 
+Lake builds the same sources. From `experimental/`, `lake build +verity +security` checks Core and the standalone security proofs. Build an individual construction with `lake build PearlPlus`, for example. The [experimental audit](lean-audit.json) imports those libraries together.
+
+Flock and the evidence library also use deployed verifiers. Run `lake build +constructions.Flock +constructions.Flock.Prover.Sized +evidence` from `security/Proofs/`, which [audits these imports](../security/Proofs/lean-audit.json). The executable in `evidence/Examples/Rounds/Main.lean` runs via `bash check.sh --rounds`. The seven native prover checks run via `bash evidence/flock/verifier.sh`.
+
 Run `bash constructions/check.sh` separately to build and audit the construction libraries. The [recursion example](constructions/examples/Recursion.lean) checks how the verifier handles malformed messages and replies of different lengths.
 
 Two checks use the surrounding repository. From `experimental/`, with the [plain Flock fixture](evidence/README.md) and the verifier built, run

@@ -1,9 +1,13 @@
-import security.Proofs.Examples.Transfer.LongTransfer
-import security.Proofs.Transfer.FixedOutputs
+module
+
+public import security.Proofs.Examples.Transfer.LongTransfer
+public import security.Proofs.Transfer.FixedOutputs
 
 /-! A complementary bound for a private task with many prescribed
     outputs. The private task can use the very same operands as the
     declared product. Only the challenge lower bound is used. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot
 open Verity Program Classical SPOT

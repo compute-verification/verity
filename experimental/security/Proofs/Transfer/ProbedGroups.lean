@@ -1,10 +1,14 @@
-import security.Proofs.Transfer.LocalTests
-import security.Proofs.Transfer.Robust
-import security.Proofs.Transfer.DenseProducts
+module
+
+public import security.Proofs.Transfer.LocalTests
+public import security.Proofs.Transfer.Robust
+public import security.Proofs.Transfer.DenseProducts
 
 /-! Turn local properties of a declared table into a bound on the actual
     circuit. A column of the table can be a function of arbitrarily many
     coins. Only the number needed to force a test enters the probability. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical

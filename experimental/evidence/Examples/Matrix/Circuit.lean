@@ -1,7 +1,17 @@
-import evidence.Examples.Matrix.Pearl
-import verity.protocols.policy.Inference
-import verity.protocols.accounting.compute.PoUW
-import verity.circuits.Repeat
+module
+
+public import evidence.Examples.Matrix.Pearl
+public import verity.protocols.policy.Inference
+public import verity.protocols.accounting.compute.PoUW
+public import verity.circuits.Repeat
+meta import evidence.Examples.Matrix.Pearl
+meta import verity.protocols.policy.Inference
+meta import verity.protocols.accounting.compute.PoUW
+meta import verity.circuits.Repeat
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.Matrix
 

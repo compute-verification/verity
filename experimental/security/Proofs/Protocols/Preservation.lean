@@ -1,9 +1,13 @@
-import security.Proofs.Protocols.Scripts
-import security.Proofs.Finite
+module
+
+public import security.Proofs.Protocols.Scripts
+public import security.Proofs.Finite
 
 /-! Exact finite security conditions. The prover classes and the auditor
     class are parameters. Pointwise score comparisons do not construct
     uniform efficient reductions. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security
 

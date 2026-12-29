@@ -1,4 +1,8 @@
-import evidence.Reference.Recursion
+module
+
+public import evidence.Reference.Recursion
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds
 open Normalize

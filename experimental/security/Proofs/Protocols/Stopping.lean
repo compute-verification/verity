@@ -1,9 +1,15 @@
-import security.Proofs.Protocols.Slots
-import security.Proofs.Protocols.Scripts
+module
+
+public import security.Proofs.Protocols.Slots
+public import security.Proofs.Protocols.Scripts
 
 /-! Exact leakage of the concealed compiler, including partial honest
     replies. Fix the answers first. The first undelivered batch determines
     every skip, but the failing slot inside that batch stays private. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Recursion.Slots
 open Normalized (Slot)

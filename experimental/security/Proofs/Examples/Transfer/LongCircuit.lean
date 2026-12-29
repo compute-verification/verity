@@ -1,10 +1,16 @@
-import security.Proofs.Examples.Transfer.Wires
-import security.Proofs.Examples.Transfer.LongDot
-import security.Proofs.Examples.Transfer.EdgeProducts
+module
+
+public import security.Proofs.Examples.Transfer.Wires
+public import security.Proofs.Examples.Transfer.LongDot
+public import security.Proofs.Examples.Transfer.EdgeProducts
 
 /-! The reference circuit XORs a private data bit or literal into each
     operand once. Bias bits enter directly. The report gives every NAND
     in each dot product, excluding the gates used to mask the operands. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot
 open Verity Program Classical

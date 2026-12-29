@@ -1,6 +1,8 @@
-import Definitions.Registration.View
-import Properties.Core.Site
-import Properties.Registration.Premises
+module
+
+public import Definitions.Registration.View
+public import Properties.Core.Site
+public import Properties.Registration.Premises
 
 /-!
 # The verifier, and the log it reads
@@ -9,6 +11,8 @@ import Properties.Registration.Premises
 model's: the same hardware, θ values and declarations, each builder with the compiler its digest names. The model has
 no configuration item, which the check refuses, and no field for a θ value's checkpoint or a declaration's blocks.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

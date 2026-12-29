@@ -1,5 +1,11 @@
-import verity.protocols.proof.Normalize
-import verity.protocols.Composition
+module
+
+public import verity.protocols.proof.Normalize
+public import verity.protocols.Composition
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Rounds

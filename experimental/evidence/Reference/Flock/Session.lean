@@ -1,8 +1,12 @@
-import constructions.Flock.Masked
-import evidence.Reference.Flock.Rounds
+module
+
+public import constructions.Flock.Masked
+public import evidence.Reference.Flock.Rounds
 
 /-! The session numbered, for the proofs, and its graph's execution read
     through it. No construction or statement reads the numbered protocol. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open _root_.Flock

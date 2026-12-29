@@ -1,9 +1,11 @@
-import Proofs.Constructions.PoUB.Verifier
-import Proofs.Constructions.Outcome
-import verity.protocols.accounting.memory.PoUB
-import security.Proofs.Protocols.Execution
-import evidence.Proofs.Reference.Helpers
-import Proofs.Constructions.Bytes
+module
+
+public import Proofs.Constructions.PoUB.Verifier
+public import Proofs.Constructions.Outcome
+public import verity.protocols.accounting.memory.PoUB
+public import security.Proofs.Protocols.Execution
+public import evidence.Proofs.Reference.Helpers
+public import Proofs.Constructions.Bytes
 
 /-!
 # PoUB: P2 on Core's proof-of-useful-bandwidth graph
@@ -13,6 +15,8 @@ import Proofs.Constructions.Bytes
 six challenges first and all closing coins after the last root, where the deployed session releases them window by window:
 what is proved on the graph does not cover that order, nor tie a clock reading to a message's arrival.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

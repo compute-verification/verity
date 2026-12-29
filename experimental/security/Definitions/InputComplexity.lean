@@ -1,7 +1,11 @@
-import security.Definitions.Finite
-import verity.circuits.ProgramCode
+module
+
+public import security.Definitions.Finite
+public import verity.circuits.ProgramCode
 
 /-! The complexity profile of a task for a fixed program F. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.InputComplexity
 open Program
@@ -43,7 +47,7 @@ structure Cost where
 def Cost.fits (a b : Cost) : Prop :=
   a.cLoc ≤ b.cLoc ∧ a.kLoc ≤ b.kLoc ∧ a.cTot ≤ b.cTot ∧ a.kTot ≤ b.kTot
 
-instance (a b : Cost) : Decidable (a.fits b) := by unfold Cost.fits; infer_instance
+instance instDecidableFits (a b : Cost) : Decidable (a.fits b) := by unfold Cost.fits; infer_instance
 
 /-- With local work c and total input K, no other cap is needed.
     Every active copy in a successful run reads at least one bit. -/

@@ -1,8 +1,12 @@
-import constructions.Flock.Spot
-import evidence.Reference.Flock.Session
+module
+
+public import constructions.Flock.Spot
+public import evidence.Reference.Flock.Session
 
 /-! The registered two-stage run numbered, for the proofs, and its graph's
     execution read through it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open _root_.Flock

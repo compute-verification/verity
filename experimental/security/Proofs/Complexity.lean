@@ -1,6 +1,12 @@
-import verity.circuits.Evaluation
-import security.Definitions.Complexity
-import verity.circuits.Query
+module
+
+public import verity.circuits.Evaluation
+public import security.Definitions.Complexity
+public import verity.circuits.Query
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 namespace Verity.Complexity
 open CircuitDescription
 variable {Op : Nat → Type} {Run I J L O : Type} {c r k a p n m : Nat}

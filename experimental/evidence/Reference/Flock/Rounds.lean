@@ -1,10 +1,14 @@
-import constructions.Flock.Rounds
-import evidence.Proofs.Reference.Bridge
+module
+
+public import constructions.Flock.Rounds
+public import evidence.Proofs.Reference.Bridge
 
 /-! Flock's interaction numbered, for the proofs. The graph of Rounds is
     scheduled to these rounds, so its execution against any handler is
     `Protocol.interact` on them (`graph_interact`). No construction or
     statement reads this file. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds
 open Verity

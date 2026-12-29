@@ -1,5 +1,9 @@
-import security.Definitions.Protocols.Network
-import security.Proofs.Models.Hardware
+module
+
+public import security.Definitions.Protocols.Network
+public import security.Proofs.Models.Hardware
+
+@[expose] public section
 
 set_option autoImplicit false
 

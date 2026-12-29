@@ -1,9 +1,13 @@
-import security.Definitions.Goals
-import security.Definitions.Finite
-import security.Properties.Computation
+module
+
+public import security.Definitions.Goals
+public import security.Definitions.Finite
+public import security.Properties.Computation
 
 /-! Run one graph through its final verifier decision.
     Count every run. In particular, never infer what P did from a verdict. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Properties
 open Rounds (Inputs Party)

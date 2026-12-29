@@ -1,6 +1,8 @@
-import NetworkVerifier.RowsAudit
-import Proofs.Properties.Certifier.Records.Accept
-import Proofs.Properties.NetworkPeriod
+module
+
+public import NetworkVerifier.RowsAudit
+public import Proofs.Properties.Certifier.Records.Accept
+public import Proofs.Properties.NetworkPeriod
 
 /-!
 # Network accounting: the deployed checks
@@ -15,6 +17,8 @@ Four executables. No composition of their verdicts is in Lean.
 * `periodCheck` (`network-period`, `verity/certifier/v0`) is the communication entry of onsite's list
   (`Core.Onsite.communication`). It compares registrations, certificates and one-stage answers, and publishes `K`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

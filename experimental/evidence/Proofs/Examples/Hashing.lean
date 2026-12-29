@@ -1,9 +1,13 @@
-import security.Proofs.Protocols.Hashing
-import security.Proofs.Complexity.Subtract
+module
+
+public import security.Proofs.Protocols.Hashing
+public import security.Proofs.Complexity.Subtract
 
 /-! Recursing a hashed response. An accepting opening identifies the
     committed digest. A one-query restriction on the actual commitment
     port then identifies inputs to the prover's real query. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds.Examples.Hashed
 open Verity Verity.Security Verity.Security.Hashing Recursion Recursion.Evidence

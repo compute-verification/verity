@@ -1,9 +1,11 @@
-import Proofs.Constructions.Flock.Direct.LincheckRun
-import Proofs.Constructions.Flock.Direct.MaskedRun
-import Proofs.Constructions.Flock.Direct.RingSwitchRun
-import Proofs.Constructions.Flock.Direct.OpeningRun
-import Proofs.Constructions.Flock.Direct.InnerRun
-import Proofs.Constructions.Flock.Prover.Repetition
+module
+
+public import Proofs.Constructions.Flock.Direct.LincheckRun
+public import Proofs.Constructions.Flock.Direct.MaskedRun
+public import Proofs.Constructions.Flock.Direct.RingSwitchRun
+public import Proofs.Constructions.Flock.Direct.OpeningRun
+public import Proofs.Constructions.Flock.Direct.InnerRun
+public import Proofs.Constructions.Flock.Prover.Repetition
 
 /-!
 # The verifier's repetition reads what the honest prover's repetition sent
@@ -18,6 +20,8 @@ where the final check accepts (`Settles`). The model's repetition is the honest 
 masked close (`closing_mirror`) reads the record the prover's opening returned, which is the final check's
 (`settle_record`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

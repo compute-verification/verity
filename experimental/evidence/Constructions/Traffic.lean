@@ -1,4 +1,8 @@
-import verity.protocols.Message
+module
+
+public import verity.protocols.Message
+
+@[expose] public section
 
 namespace Verity.Traffic
 
@@ -15,7 +19,7 @@ structure Slot where
 def check (slots : List Slot) (width : Nat) (declared report : Bits (slots.length * width)) : Bool :=
   decide (0 < width ∧ slots.Nodup ∧ ∀ i, declared i = report i)
 
-theorem accounted (a b : Bits (slots.length * width)) :
+theorem accounted {slots : List Slot} {width : Nat} (a b : Bits (slots.length * width)) :
     check slots width a b = true ↔ 0 < width ∧ slots.Nodup ∧ a = b := by
   simp only [check,decide_eq_true_eq,funext_iff]
 

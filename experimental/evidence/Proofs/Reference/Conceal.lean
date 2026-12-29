@@ -1,6 +1,10 @@
-import evidence.Reference.Recursion
-import security.Proofs.Protocols.Normalize
-import verity.protocols.proof.Recursion
+module
+
+public import evidence.Reference.Recursion
+public import security.Proofs.Protocols.Normalize
+public import verity.protocols.proof.Recursion
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Rounds.Recursion

@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Complete.Outer
-import Proofs.Constructions.Flock.Complete.Frames
-import Proofs.Constructions.Flock.Run.Session
+module
+
+public import Proofs.Constructions.Flock.Complete.Outer
+public import Proofs.Constructions.Flock.Complete.Frames
+public import Proofs.Constructions.Flock.Run.Session
 
 /-!
 # Core's run against the honest replies
@@ -9,6 +11,8 @@ import Proofs.Constructions.Flock.Run.Session
 session that reads an answer only after its send (`Causal`) then runs once: `acceptsWith_honest_iff` says that Core's
 run is accepted exactly when the decision accepts the one session's messages.
 -/
+
+@[expose] public section
 
 namespace FlockComplete
 

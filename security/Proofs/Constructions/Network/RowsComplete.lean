@@ -1,4 +1,6 @@
-import Proofs.Constructions.Network.Rows
+module
+
+public import Proofs.Constructions.Network.Rows
 
 /-!
 # Network accounting: honest rows runs are accepted, and what the rows check leaves open
@@ -10,6 +12,8 @@ other direction: a unit the records check accepts whose traffic is no lane sched
 
 These are statements on parsed values. The two runs' parameters hold 64 zero bytes where `paramsOf` puts the schedule's digest.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

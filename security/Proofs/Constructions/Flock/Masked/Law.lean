@@ -1,4 +1,6 @@
-import Proofs.Constructions.Flock.Masked.Reading
+module
+
+public import Proofs.Constructions.Flock.Masked.Reading
 
 /-!
 # The distribution of the honest run, from its messages at Core's answers
@@ -6,6 +8,8 @@ import Proofs.Constructions.Flock.Masked.Reading
 `LawZk` equates two distributions: the honest masked prover's run over its tape, and Core's run against the reading of
 the table model's output. `lawZk_of_msgs` reduces it to an equation of the two sessions' messages on Core's answers.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

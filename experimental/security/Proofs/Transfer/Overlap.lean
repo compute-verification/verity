@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.ProbedGroups
-import security.Proofs.Transfer.Sources
+module
+
+public import security.Proofs.Transfer.ProbedGroups
+public import security.Proofs.Transfer.Sources
 
 /-! The output task can make mistakes too. Count how many of its
     output gates could be shared with a table whose bits change
     under local changes to the challenge. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical

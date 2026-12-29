@@ -1,8 +1,14 @@
-import constructions.Spot.Instance
-import constructions.Common.Chain
+module
+
+public import constructions.Spot.Instance
+public import constructions.Common.Chain
+meta import constructions.Spot.Instance
+meta import constructions.Common.Chain
 
 /-! The honest prover of the stages as a function from what it has seen to its next message
     (`Rounds.Execution.Strategy`), on Core's execution, and accepted runs by evaluation. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Spot
 open Verity Rounds Rounds.Execution Common

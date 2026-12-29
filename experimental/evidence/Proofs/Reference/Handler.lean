@@ -1,10 +1,16 @@
-import security.Properties.Argument
-import security.Proofs.Protocols.Strategy
+module
+
+public import security.Properties.Argument
+public import security.Proofs.Protocols.Strategy
 
 /-! A handler's run of a graph, read on Core's execution: against a
     prover that answers from its arguments, with every other party
     following on pure inputs, `Graph.interact` returns the result of the
     strategy's run and the replies of its log. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Execution
 open Verity

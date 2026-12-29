@@ -1,4 +1,10 @@
-import security.Proofs.LocalComplexity
+module
+
+public import security.Proofs.LocalComplexity
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Verity.Example.LocalComplexity

@@ -1,9 +1,13 @@
-import verity.circuits.Evaluation
-import security.Proofs.Accounting.Compute.Block
-import security.Proofs.Complexity.Trace
-import verity.circuits.Growth
-import verity.circuits.Repeat
-import security.Proofs.Examples.Salted
+module
+
+public import verity.circuits.Evaluation
+public import security.Proofs.Accounting.Compute.Block
+public import security.Proofs.Complexity.Trace
+public import verity.circuits.Growth
+public import verity.circuits.Repeat
+public import security.Proofs.Examples.Salted
+
+@[expose] public section
 
 /- A minimal example about counting raw product bits. The source circuit
    below computes precisely those bits, with no claim about serving,
@@ -38,12 +42,12 @@ def value (w : Bits 3) (p : Position) := period w p.1 (witness p.2)
 def step : CircuitDescription Op :=
   Repeat.map (fun _ : Fin 1 => Op.add) (fun _ => id)
 
-private theorem input (i : Fin 1) : step.gate (i.castLE (by decide)) = .input := by
+theorem step_input (i : Fin 1) : step.gate (i.castLE (by decide)) = .input := by
   obtain rfl : i = 0 := Subsingleton.elim ..
   rfl
 
 def source := (step.unroll (fun (g : Fin 3) (_ : Fin 1) => g)
-  (by decide) input [0]).1
+  (by decide) step_input [0]).1
 
 /-- The second salt enters only after the first XOR. -/
 def delivered (w : Bits 3) : source.Trace
@@ -60,7 +64,7 @@ theorem valid (w : Bits 3) (i : source.Gate) : source.correctAt eval (actual w) 
 theorem first_period (w : Bits 3) :
     step.evaluate eval (fun g => if g.val == 0 then w 0 else w 1) =
       actual w ∘ Fin.castLE (by decide : step.size ≤ source.size) := by
-  have grow : step.grows source := step.grows_append step (fun _ : Fin 1 => (0 : Fin 3)) (by decide) input
+  have grow : step.grows source := step.grows_append step (fun _ : Fin 1 => (0 : Fin 3)) (by decide) step_input
   obtain ⟨_,early⟩ := step.prefix_values source eval grow
     (fun g => if g.val == 0 then w 0 else w 1) (delivered w)
   apply early

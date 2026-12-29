@@ -1,4 +1,8 @@
-import security.Proofs.Examples.Boolean
+module
+
+public import security.Proofs.Examples.Boolean
+
+@[expose] public section
 
 /- Two one-bit MACs over GF(2). The first weight is θ, the second θ XOR x.
    This separates free access to raw inputs from free recomputation. -/
@@ -21,7 +25,7 @@ def actual : CircuitDescription Op where
   outputCount := 1
   output _ := 7
 
-scoped instance : NeZero actual.size := ⟨by decide⟩
+scoped instance instNeZeroNatSizeOpActual : NeZero actual.size := ⟨by decide⟩
 
 def cost (i : Fin 2) : List actual.Gate := if i = 0 then [4,5] else [6,7]
 def weight (i : Fin 2) (_ : Fin 1) : actual.Gate := if i = 0 then 0 else 3

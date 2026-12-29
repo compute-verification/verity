@@ -1,6 +1,10 @@
-import verity.circuits.Evaluation
-import security.Proofs.Training.Task
-import security.Proofs.Accounting.Compute.Block
+module
+
+public import verity.circuits.Evaluation
+public import security.Proofs.Training.Task
+public import security.Proofs.Accounting.Compute.Block
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Learning

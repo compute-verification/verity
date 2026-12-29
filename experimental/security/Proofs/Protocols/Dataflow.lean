@@ -1,5 +1,9 @@
-import verity.runtime.Runtime
-import security.Proofs.Dataflow
+module
+
+public import verity.runtime.Runtime
+public import security.Proofs.Dataflow
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Rounds

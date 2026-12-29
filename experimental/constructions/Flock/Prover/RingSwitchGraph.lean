@@ -1,9 +1,13 @@
-import constructions.Flock.Prover.ReduceGraph
-import constructions.Flock.Prover.RingSwitch
+module
+
+public import constructions.Flock.Prover.ReduceGraph
+public import constructions.Flock.Prover.RingSwitch
 
 /-! The ring-switch phase as a Core dataflow, one graph for plain and masked
     Flock: the rank check is a step that may refuse, then a loop over the
     claims, whose round sits against the verifier's `claimFlow`. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

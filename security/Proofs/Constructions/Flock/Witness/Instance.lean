@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Witness.InstanceSetup
-import Proofs.Constructions.Flock.Witness.Complete
-import Proofs.Properties.Flock.Nets
+module
+
+public import Proofs.Constructions.Flock.Witness.InstanceSetup
+public import Proofs.Constructions.Flock.Witness.Complete
+public import Proofs.Properties.Flock.Nets
 
 /-!
 # Masked completeness at one concrete profile, sample and witness
@@ -10,6 +12,8 @@ and `sampleH` the subset sample of its one unit. `Masked.setup` accepts them (`s
 statement of `2^25` variables, which `witH` satisfies (`traced_tC`). `masked_complete_instance` is `masked_complete_at`
 there, with no hypothesis.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option maxHeartbeats 0 -- the closed checks below are left to the kernel

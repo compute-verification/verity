@@ -1,5 +1,9 @@
-import security.Proofs.Accounting.Compute.Conditional
-import security.Proofs.Finite
+module
+
+public import security.Proofs.Accounting.Compute.Conditional
+public import security.Proofs.Finite
+
+@[expose] public section
 
 namespace Verity
 open CircuitDescription

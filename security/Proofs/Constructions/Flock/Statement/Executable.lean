@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Table.Knowledge
-import Definitions.Flock.Lowering
-import Definitions.Core.Boolean
-import constructions.Flock.Statement
+module
+
+public import Proofs.Constructions.Flock.Table.Knowledge
+public import Definitions.Flock.Lowering
+public import Definitions.Core.Boolean
+public import constructions.Flock.Statement
 
 /-!
 # The table's witness is a witness of the statement the executable checks
@@ -10,6 +12,8 @@ The executable's statement is `Table.statement`: the unit netlist repeated for e
 as ports. The table game's is a block R1CS. `Placed.holds`: where the R1CS holds the claimed instances (`Placed`) and
 the rows open (`RowsOpen`), a witness of it gives one of the executable's statement.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 
@@ -34,7 +38,7 @@ theorem foldr_xor_start (l : List Bool) (b : Bool) : List.foldr xor b l = (b ^^ 
   | cons x l ih => simp only [List.foldr_cons, ih, Bool.xor_left_comm]
 
 theorem parity_eq (x : ℕ → Bool) : ∀ n, parity n x = Boolean.xorSum (List.range n) x
-  | 0 => rfl
+  | 0 => by simp [parity, Boolean.xorSum]
   | n + 1 => by
       have ih := parity_eq x n
       unfold parity at ih ⊢

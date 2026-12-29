@@ -1,13 +1,15 @@
-import constructions.Spot.Protocol
-import constructions.Spot.Design
-import constructions.Spot.Reference
-import constructions.Spot.Sound
-import constructions.Spot.Circuit
-import constructions.Spot.Core
-import constructions.Spot.Instance
-import constructions.Spot.Honest
-import constructions.Spot.Calls
-import constructions.Spot.Satisfiable
+module
+
+public import constructions.Spot.Protocol
+public import constructions.Spot.Design
+public import constructions.Spot.Reference
+public import constructions.Spot.Sound
+public import constructions.Spot.Circuit
+public import constructions.Spot.Core
+public import constructions.Spot.Instance
+public import constructions.Spot.Honest
+public import constructions.Spot.Calls
+public import constructions.Spot.Satisfiable
 
 /-! # SPOT over a sequence of stages
 
@@ -87,3 +89,5 @@ five more, in Flock's map) are `Prop`s still to be proved at a deployed table.
 
 Do not conclude: a bound of one as security; soundness without bounding `β` (a collision of the row commitment); any
 bound at `Tree`, where nothing is incorrect. -/
+
+@[expose] public section

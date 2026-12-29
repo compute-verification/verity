@@ -1,6 +1,12 @@
-import evidence.legacy.Verity
-import verity.protocols.Encoding
-import PouwPearlPlus.Tile
+module
+
+public import evidence.legacy.Verity
+public import verity.protocols.Encoding
+public import PouwPearlPlus.Tile
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 open PouwVerifier.PearlPlus PouwCommit
 

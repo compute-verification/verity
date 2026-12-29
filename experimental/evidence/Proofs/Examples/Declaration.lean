@@ -1,6 +1,12 @@
-import security.Proofs.Accounting.Compute.Sampling
-import evidence.Examples.Rounds.Declaration
-import security.Proofs.Finite
+module
+
+public import security.Proofs.Accounting.Compute.Sampling
+public import evidence.Examples.Rounds.Declaration
+public import security.Proofs.Finite
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Rounds.Examples.Declaration

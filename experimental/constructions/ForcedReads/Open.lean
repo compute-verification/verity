@@ -1,7 +1,13 @@
-import constructions.ForcedReads.Join
-import constructions.ForcedReads.Earlier
-import security.Definitions.Complexity
-import verity.circuits.Evaluation
+module
+
+public import constructions.ForcedReads.Join
+public import constructions.ForcedReads.Earlier
+public import security.Definitions.Complexity
+public import verity.circuits.Evaluation
+meta import constructions.ForcedReads.Join
+meta import constructions.ForcedReads.Earlier
+meta import security.Definitions.Complexity
+meta import verity.circuits.Evaluation
 
 /-! What is open, with exact statements, and what is proved toward each.
 
@@ -9,6 +15,8 @@ import verity.circuits.Evaluation
     `Search`: decode calls against the true inverse of a key's permutation, where the headline answers
     a decode away from the pair's word by a function fixed outside the count; the reduction to it is
     proved (`decoded_true`). The other open items are prose in the entry. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

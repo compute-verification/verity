@@ -1,10 +1,14 @@
-import security.Proofs.Transfer.Cover
-import security.Proofs.Transfer.Density
+module
+
+public import security.Proofs.Transfer.Cover
+public import security.Proofs.Transfer.Density
 
 /-! Recover small patterns despite errors that move between draws.
 On a frequent event, all patterns on a few coordinates remain
 reasonably frequent after discarding a small set of coordinates.
 Separately discard outputs that often have the wrong value. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Classical

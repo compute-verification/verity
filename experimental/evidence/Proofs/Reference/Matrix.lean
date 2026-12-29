@@ -1,10 +1,14 @@
-import evidence.Reference.Schedule
-import security.Proofs.Period
-import verity.protocols.Verity
+module
+
+public import evidence.Reference.Schedule
+public import security.Proofs.Period
+public import verity.protocols.Verity
 
 /-! The old fixed matrix fixture addresses its 37 turns by number.
     Keep its comparison local to evidence. Replay and materialization
     use the same prover semantics as graph execution. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Program
 open Rounds (Party Inputs)

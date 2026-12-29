@@ -1,10 +1,15 @@
-import constructions.PoUB.Headline
+module
+
+import all Init.Data.Array.Basic
+public import constructions.PoUB.Headline
 
 /-! The breaks a run returns, as data. `findStoreBreak` (`Sound.lean`) finds the one a run's opening gives
     against a store; `findContinuationBreak` the one two continuations of one prover's run give at one
     receipt, the closing coin of its window varied. Then a scheme whose
     store digest is 2 bits, so that collisions exist: an honest run returns no collision, and an
     accepted run that opens other data returns one. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Rounds Rounds.Execution Common

@@ -1,9 +1,13 @@
-import constructions.Flock.Verifier.Sumchecks
-import Proofs.Flock.Soundness.Refine.Exec
+module
+
+public import constructions.Flock.Verifier.Sumchecks
+public import Proofs.Flock.Soundness.Refine.Exec
 
 /-!
 # A sumcheck's rounds as a fold, for any way of holding a number
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

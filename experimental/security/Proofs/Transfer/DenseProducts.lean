@@ -1,10 +1,14 @@
-import security.Proofs.Transfer.Density
-import security.Proofs.Transfer.Products
-import security.Proofs.Transfer.Structural
+module
+
+public import security.Proofs.Transfer.Density
+public import security.Proofs.Transfer.Products
+public import security.Proofs.Transfer.Structural
 
 /-! Recover information from agreement on a large family. A smaller
     family suffices to identify which gates must be present. All private
     outputs are still recovered on the original family of matches. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program InputComplexity Classical

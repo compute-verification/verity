@@ -1,6 +1,9 @@
-import security.Proofs.Protocols.Sampled
-import verity.protocols.proof.SPOT
-import security.Properties.Argument
+module
+
+import all Init.Data.Array.Basic
+public import security.Proofs.Protocols.Sampled
+public import verity.protocols.proof.SPOT
+public import security.Properties.Argument
 
 /-! SPOT's zero knowledge on two negations of one private bit. Stage one
     commits to the input and the output, stage two to the middle gate, and
@@ -11,6 +14,8 @@ import security.Properties.Argument
     With a one-time pad as the commitment the view is simulated exactly
     from the statement and the coins. With a commitment that publishes its
     pad, which binds the bit, no simulator exists. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Examples.SpotHiding
 open Security Security.Sampled

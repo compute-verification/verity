@@ -1,12 +1,16 @@
-import constructions.Flock.Prover.OpenSteps
-import evidence.Constructions.Flows.Frame
-import evidence.Constructions.Flows.Talk
+module
+
+public import constructions.Flock.Prover.OpenSteps
+public import evidence.Constructions.Flows.Frame
+public import evidence.Constructions.Flows.Talk
 
 /-! The honest prover's Ligerito opening as Core dataflows, round for round
     against the verifier's: a level is its lane rounds, then the next
     level's commitment, its two out-of-domain samples, this level's queries
     and the batch of the sum they enforce. Level 0's start is a parameter:
     Flock's is here, masked Flock's in `OpenMaskedGraph`. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

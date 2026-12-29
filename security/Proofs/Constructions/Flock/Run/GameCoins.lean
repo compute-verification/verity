@@ -1,5 +1,7 @@
-import Proofs.Core.Game.Tapes
-import Definitions.Core.Uniform
+module
+
+public import Proofs.Core.Game.Tapes
+public import Definitions.Core.Uniform
 
 /-!
 # The coins a game draws
@@ -11,6 +13,8 @@ more than the play reads. `Draws.pr_out`: a uniform point of `Ω` gives the play
 `Shape std L g` also allows a path to stop early, or to leave `L` at a coin of a type its next entry never gives, as the
 masked repetition does after a refused opening.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

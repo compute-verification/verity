@@ -1,9 +1,11 @@
-import Commitments.FV3
-import verity.protocols.proof.SPOT
-import evidence.Constructions.Subset
-import constructions.Flock.Session
-import security.Definitions.Protocols.Layout
-import constructions.Flock.Statement
+module
+
+public import Commitments.FV3
+public import verity.protocols.proof.SPOT
+public import evidence.Constructions.Subset
+public import constructions.Flock.Session
+public import security.Definitions.Protocols.Layout
+public import constructions.Flock.Statement
 
 /-! Flock as the base argument of Core's two-stage SPOT. A stage-one block
     is two instances of the registered circuit in a chain. The stage-one
@@ -14,6 +16,8 @@ import constructions.Flock.Statement
     challenge selects one of them. Flock proves that instance for the three
     commitments of its ports: those of stage one, unchanged, and the one of
     stage two. Its rounds follow the second challenge. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open _root_.Flock

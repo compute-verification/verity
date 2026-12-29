@@ -1,9 +1,13 @@
-import constructions.PoUB.Sound
-import constructions.PoUB.Count
+module
+
+public import constructions.PoUB.Sound
+public import constructions.PoUB.Count
 
 /-! The headline: a COUNT over the attester's coins, for any ONE prover, of the runs accepted while
     more than a/b of the session's receipts are wrong. Whether a receipt is wrong does not read its
     window's closing coin, or any later one, since the run before a coin is fixed without it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Verity.Security Rounds Rounds.Execution Common

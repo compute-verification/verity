@@ -1,7 +1,9 @@
-import constructions.Flock.Rounds
-import constructions.Common.Words
-import security.Proofs.Protocols.Normalize
-import Batteries.Tactic.OpenPrivate
+module
+
+public import constructions.Flock.Rounds
+public import constructions.Common.Words
+public import security.Proofs.Protocols.Normalize
+public import Batteries.Tactic.OpenPrivate
 
 /-!
 # Flock's session as SPOT's interaction, and Core's replay of it
@@ -11,6 +13,8 @@ import Batteries.Tactic.OpenPrivate
 message, which reads the statement off the request. `replay_moves`: what Core's `replay` of it consumes from ONE
 transcript.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

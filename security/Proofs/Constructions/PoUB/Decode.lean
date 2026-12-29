@@ -1,8 +1,10 @@
-import Proofs.Constructions.PoUB.Relation
-import Proofs.Flock.Claims.CanonLine
-import Proofs.Flock.Claims.CanonWf
-import Proofs.Flock.Claims.Complete.Json.Parse
-import Batteries.Tactic.OpenPrivate
+module
+
+public import Proofs.Constructions.PoUB.Relation
+public import Proofs.Flock.Claims.CanonLine
+public import Proofs.Flock.Claims.CanonWf
+public import Proofs.Flock.Claims.Complete.Json.Parse
+public import Batteries.Tactic.OpenPrivate
 
 /-!
 # PoUB (P2): a decoded line's request is a function of its bytes
@@ -10,6 +12,8 @@ import Batteries.Tactic.OpenPrivate
 `op_of_bytes`: on values whose objects' keys are in order, equal bytes give equal requests; `same_bytes_two_ops`: on
 arbitrary `Lean.Json` values they don't. `decoded_of_evidence`: every line `decodeEvidence` returns is such a value's.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

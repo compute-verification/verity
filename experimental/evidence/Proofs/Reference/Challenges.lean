@@ -1,6 +1,10 @@
-import security.Proofs.Protocols.Recursion
-import evidence.Reference.Recursion
-import verity.protocols.accounting.compute.PoUW
+module
+
+public import security.Proofs.Protocols.Recursion
+public import evidence.Reference.Recursion
+public import verity.protocols.accounting.compute.PoUW
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds
 variable {I : Inputs} {p v : Party} {X : Type}

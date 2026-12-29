@@ -1,5 +1,7 @@
-import verity.protocols.Encoding
-import Mathlib.Data.List.OfFn
+module
+
+public import verity.protocols.Encoding
+public import Mathlib.Data.List.OfFn
 
 /-!
 # Messages as bytes
@@ -7,6 +9,8 @@ import Mathlib.Data.List.OfFn
 A byte string as a message and back (`bitsOf`, `bytes?`), over Core's `Verity.Bits.ofBytes`, and a
 framed sequence of byte strings read back (`frames?`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,8 +1,12 @@
-import verity.protocols.accounting.Attestation
+module
+
+public import verity.protocols.accounting.Attestation
 
 /-! The messages, the verifier's check of one period, and the protocol as a graph of Core's. Core's
     `Rounds.network` fixes the declaration before the report. Here the registrations name the roots the
     attester signed, so the report is first; Core lacks no primitive for it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Network
 open Rounds

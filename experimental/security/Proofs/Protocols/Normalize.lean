@@ -1,11 +1,17 @@
-import verity.protocols.proof.Recursion
-import security.Proofs.Period
-import security.Proofs.Finite
-import verity.protocols.proof.Normalize
-import security.Proofs.Protocols.Composition
+module
+
+public import verity.protocols.proof.Recursion
+public import security.Proofs.Period
+public import security.Proofs.Finite
+public import verity.protocols.proof.Normalize
+public import security.Proofs.Protocols.Composition
 
 /-! Replay follows only the selected arms. The input records who sent
     each message. Prover replies are arbitrary, including during replay. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Move
 
@@ -25,7 +31,7 @@ end Rounds.Move
 
 namespace Rounds.Normalize
 open Verity Normalized
-instance {I : Inputs} {p v : Party} : LawfulMonad (Build I p v) :=
+instance instLawfulMonadBuild_security {I : Inputs} {p v : Party} : LawfulMonad (Build I p v) :=
   LawfulMonad.mk' _ (by intros; rfl) (by intros; rfl) (by intros; rfl)
 variable {I : Inputs} {p v : Party} {n k : Nat} {X Y S α β γ δ : Type}
 

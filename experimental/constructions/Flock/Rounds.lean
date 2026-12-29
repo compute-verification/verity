@@ -1,5 +1,7 @@
-import verity.protocols.Dataflow
-import verity.protocols.Encoding
+module
+
+public import verity.protocols.Dataflow
+public import verity.protocols.Encoding
 
 /-! Flock's interaction as a Core graph. The two parties alternate. The
     coins of a turn depend on the turn before it, so they are released only
@@ -10,6 +12,8 @@ import verity.protocols.Encoding
     The replies and the coins come from Core's provider, one request per
     position, so no answer is shared between two turns. Every run is the
     execution of the graph (`Rounds.Graph.interact`). -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open Rounds

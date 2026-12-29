@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.TwoBits
-import security.Proofs.Transfer.DenseProducts
+module
+
+public import security.Proofs.Transfer.TwoBits
+public import security.Proofs.Transfer.DenseProducts
 
 /-! Producing many pairwise NANDs with two incoming bits per block.
     The communication bound holds even with unlimited total computation.
     All the operands may be reused by the checked computation. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.PairTask
 open Verity Program InputComplexity Classical

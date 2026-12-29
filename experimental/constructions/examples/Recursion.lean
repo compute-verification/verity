@@ -1,9 +1,18 @@
-import security.Proofs.Protocols.Transfer
-import constructions.PearlPlus.Sound
-import constructions.ForcedReads.Sound
+module
+
+public import security.Proofs.Protocols.Transfer
+public import constructions.PearlPlus.Sound
+public import constructions.ForcedReads.Sound
+meta import security.Proofs.Protocols.Transfer
+meta import constructions.PearlPlus.Sound
+meta import constructions.ForcedReads.Sound
 
 /-! Two uses of each construction's message graph. Run the protocol
 directly, or choose widths and pass that same graph through recursion. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Constructions.Examples
 open Common Rounds

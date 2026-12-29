@@ -1,8 +1,12 @@
-import verity.runtime.Runtime
+module
+
+public import verity.runtime.Runtime
 
 /-! A record of what the router actually delivered. No wiring, requests or
     executable code are stored in it. A choice records its actual audience.
     A skipped turn differs from a reached turn whose reply was an abort. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds
 open Verity

@@ -1,7 +1,11 @@
-import security.Proofs.Transfer.Simplicity
-import security.Proofs.Transfer.Splice
+module
+
+public import security.Proofs.Transfer.Simplicity
+public import security.Proofs.Transfer.Splice
 
 /-! From hardness of the declared values to bounds on the actual circuit. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity

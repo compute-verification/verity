@@ -1,9 +1,13 @@
-import constructions.PearlPlus.Converse
-import constructions.PearlPlus.Open
+module
+
+public import constructions.PearlPlus.Converse
+public import constructions.PearlPlus.Open
 
 /-! An honest run is accepted (`complete`), at every scheme whose sample draws below the total
     (`SampleBelow`) and every work it serves (`Servable`): each drawn tile's honest opening satisfies its
     equation, and `checks_of_holds` gives the check. ONE execution of the honest prover; no assumption. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution

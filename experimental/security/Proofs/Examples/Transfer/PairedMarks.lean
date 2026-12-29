@@ -1,7 +1,13 @@
-import security.Proofs.Examples.Transfer.InputScaling
+module
+
+public import security.Proofs.Examples.Transfer.InputScaling
 
 /-! Two possible task positions per extra gate. The second bit
     in each private row selects which of the pair was found. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program InputComplexity Classical FullHash

@@ -1,8 +1,12 @@
-import constructions.ForcedReads.Seeds
+module
+
+public import constructions.ForcedReads.Seeds
 
 /-! The script of a scripted prover over the passes: its messages follow from the declared events,
     pass after pass, and the verifier's check on them is, in each pass, its check of the pass's
     openings against the pass's reads. ONE execution throughout. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

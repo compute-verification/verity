@@ -1,6 +1,10 @@
-import Proofs.Constructions.Flock.Run.GameCoins
-import Definitions.Flock.Compiled
-import Flock.RecVStar
+module
+
+import all Init.Data.Array.Basic
+import all Init.Data.Range.Basic
+public import Proofs.Constructions.Flock.Run.GameCoins
+public import Definitions.Flock.Compiled
+public import Flock.RecVStar
 
 /-!
 # The coins the table game draws
@@ -8,6 +12,8 @@ import Flock.RecVStar
 `shapeRepC`: one repetition draws a prefix of `repCoins`, each coin read the standard way, whatever it is sent.
 `PlanAgrees` says that the executable's round schedule is this sequence of coins; it is decidable.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 
@@ -228,7 +234,7 @@ def PlanAgrees (m kLog claims : ℕ) : Prop :=
   ∃ sch rounds, fast100 m = some sch ∧ _root_.Flock.RecVStar.repRounds m kLog claims = some rounds ∧
     repCoins m kLog sch claims = ((rounds.map (·.1)).filter (· != 0)).toList
 
-instance (m kLog claims : ℕ) : Decidable (PlanAgrees m kLog claims) :=
+instance instDecidablePlanAgrees (m kLog claims : ℕ) : Decidable (PlanAgrees m kLog claims) :=
   decidable_of_iff ((fast100 m).any fun sch => (_root_.Flock.RecVStar.repRounds m kLog claims).any fun rounds =>
       decide (repCoins m kLog sch claims = ((rounds.map (·.1)).filter (· != 0)).toList)) (by
     unfold PlanAgrees

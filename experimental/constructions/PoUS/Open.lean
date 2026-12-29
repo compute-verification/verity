@@ -1,7 +1,11 @@
-import constructions.PoUS.Numbers
+module
+
+public import constructions.PoUS.Numbers
 
 /-! What is open, each as an exact statement with what is proved toward it and the theorem that would
     use it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Verity Verity.Accounting Verity.PoUS

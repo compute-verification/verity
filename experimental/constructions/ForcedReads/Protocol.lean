@@ -1,7 +1,9 @@
-import constructions.ForcedReads.Codec
-import constructions.Common.Break
-import constructions.Common.Chain
-import verity.protocols.Composition
+module
+
+public import constructions.ForcedReads.Codec
+public import constructions.Common.Break
+public import constructions.Common.Chain
+public import verity.protocols.Composition
 
 /-! Forced memory reads: the messages, the verifier's check, and the protocol as a graph of Core's.
 
@@ -9,6 +11,8 @@ import verity.protocols.Composition
     parameter here, and only the index a read names is the prover's message. Core can express a
     prover-chosen kind per slot up to a declared capacity (`Dataflow.cond` on a bit the prover sends); what
     it lacks is a loop whose length a party decides during the run. That graph is not built here. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
@@ -42,7 +46,7 @@ structure Scheme where
     words, each with a salt, under one commitment. -/
 def Commits (commit : Nat → Nat → Nat) (c B salt : Nat) : Prop := commit B salt = c
 
-instance (commit : Nat → Nat → Nat) (c B salt : Nat) : Decidable (Commits commit c B salt) :=
+instance instDecidableCommits (commit : Nat → Nat → Nat) (c B salt : Nat) : Decidable (Commits commit c B salt) :=
   inferInstanceAs (Decidable (commit B salt = c))
 
 /-- **The finder of a commitment's break**, from two openings: a collision where the data differ and the
@@ -128,7 +132,7 @@ theorem Read.Holds.result {S : Scheme} {r : Read} {B salt : Nat} (h : r.Holds S 
     S.codec.respond S.hash r.key (S.codec.encode r.key B) r.challenge = (B,r.digest) := by
   rw [S.codec.respond_encode,h.2]
 
-instance (S : Scheme) (r : Read) (B salt : Nat) : Decidable (r.Holds S B salt) := by
+instance instDecidableHolds (S : Scheme) (r : Read) (B salt : Nat) : Decidable (r.Holds S B salt) := by
   unfold Read.Holds; infer_instance
 
 /-- What the verifier computes on an opened read: the commitment, H of the opened encoding, and one

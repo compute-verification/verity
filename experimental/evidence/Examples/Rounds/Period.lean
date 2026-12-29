@@ -1,9 +1,13 @@
-import evidence.Examples.Rounds.Disclosure
-import evidence.Examples.Rounds.Matrix
-import evidence.Examples.Rounds.Composition
-import verity.protocols.accounting.Attestation
-import verity.protocols.accounting.memory.PoUS
-import verity.protocols.accounting.memory.PoUB
+module
+
+public import evidence.Examples.Rounds.Disclosure
+public import evidence.Examples.Rounds.Matrix
+public import evidence.Examples.Rounds.Composition
+public import verity.protocols.accounting.Attestation
+public import verity.protocols.accounting.memory.PoUS
+public import verity.protocols.accounting.memory.PoUB
+
+@[expose] public section
 
 namespace Rounds.Examples.Matrix
 open Verity

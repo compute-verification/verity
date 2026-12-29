@@ -1,9 +1,13 @@
-import evidence.Proofs.Training.Transfer
-import evidence.Proofs.Training.Adaptive
+module
+
+public import evidence.Proofs.Training.Transfer
+public import evidence.Proofs.Training.Adaptive
 
 /-! A numerical application to the existing one-period receiver.
     All prices, exception allowances and transfer premises are illustrative.
     The actual computation and its declaration can each vary across trials. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Example.Exclusion
 open Accounting Learning Matrix

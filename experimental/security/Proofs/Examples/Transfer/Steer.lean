@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.RowMasks
+module
+
+public import security.Proofs.Examples.Transfer.RowMasks
 
 /-! Lift a change of six independent operand or bias bits to a change
     of at most six seed bits. Only the two cells used in the test have
     to see the prescribed change. Other cells can change arbitrarily. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Shared
 open Verity Program Classical

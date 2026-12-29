@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Spot.Chain
-import Proofs.Constructions.Flock.Headline
-import Proofs.Constructions.Flock.Masked.Headline
+module
+
+public import Proofs.Constructions.Flock.Spot.Chain
+public import Proofs.Constructions.Flock.Headline
+public import Proofs.Constructions.Flock.Masked.Headline
 
 /-!
 # Flock's instances from the executable's accepts
@@ -9,6 +11,8 @@ import Proofs.Constructions.Flock.Masked.Headline
 field assumed; `selects_registered` gives `Selects` at these instances from the registration; `Masked.Child` is the
 masked instance.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

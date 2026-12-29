@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Direct.LincheckRun
-import Proofs.Flock.Claims.Complete.Zk.PadAlgebra
+module
+
+public import Proofs.Constructions.Flock.Direct.LincheckRun
+public import Proofs.Flock.Claims.Complete.Zk.PadAlgebra
 
 /-!
 # Holding behind the pads undoes masked sending
@@ -9,6 +11,8 @@ undoes sending. `sumchecks_complete` there: no tie refuses, and each constraint 
 pads. The pads are any `h` on the layout with `h_ab = h_a·h_b`; the honest prover's are (`FlockComplete.padsOf_size`,
 `padsOf_hab`). The layout holds the statement's rounds; `PadLayout.new` does, with equality.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

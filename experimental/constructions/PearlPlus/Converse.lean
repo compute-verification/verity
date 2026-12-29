@@ -1,8 +1,12 @@
-import constructions.PearlPlus.Sound
+module
+
+public import constructions.PearlPlus.Sound
 
 /-! The check accepts whenever the equations hold: the converse of `tileCheck_opening`, on the words
     of a ticket and of openings. What a refinement of a deployed check, or an honest run, must supply
     is then the equations alone. ONE execution; no assumption. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 

@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Run.GameCoins
-import Proofs.Flock.Soundness.Refine.LiveSim
-import evidence.Reference.Flock.Session
-import evidence.Proofs.Reference.Interact
+module
+
+public import Proofs.Constructions.Flock.Run.GameCoins
+public import Proofs.Flock.Soundness.Refine.LiveSim
+public import evidence.Reference.Flock.Session
+public import evidence.Proofs.Reference.Interact
 
 /-!
 # Core's run of the Flock rounds is a play of the live table
@@ -10,6 +12,10 @@ import evidence.Proofs.Reference.Interact
 play of the deployed game `liveTable` on them, `strategy` its strategy. `liveOut_eq` reads its outcome off the prover's
 rounds, `ran_out` off the messages of a run, and `acceptsWith_out` says that an accepted run is that play.
 -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace FlockArgument
 

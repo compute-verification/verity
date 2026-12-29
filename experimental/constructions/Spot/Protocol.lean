@@ -1,4 +1,7 @@
-import verity.protocols.proof.SPOT
+module
+
+import all Init.Data.Array.Basic
+public import verity.protocols.proof.SPOT
 
 /-! SPOT over a sequence of stages, as one recursive function in Core's protocol language.
 
@@ -6,6 +9,8 @@ import verity.protocols.proof.SPOT
     argument runs on the statements the messages so far select. The base argument and the selection are
     parameters: SPOT reads neither. The stages are a build-time sequence, so Core's language needs no
     new primitive. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Spot
 open Verity Rounds
@@ -91,7 +96,7 @@ theorem spot_core (witness : I p X) (first second : I v Message × Nat)
     Rounds.spot witness first second width commit design readFirst readSecond encode capacity
         argument batchWidth =
       spot witness (coreStages first second width commit design readFirst)
-        (coreSelect design readFirst readSecond encode batchWidth) capacity argument := rfl
+        (coreSelect design readFirst readSecond encode batchWidth) capacity argument := (rfl)
 
 end Core
 end Constructions.Spot

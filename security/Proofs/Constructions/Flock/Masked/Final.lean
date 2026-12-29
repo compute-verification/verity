@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Masked.Final.L0
-import Proofs.Constructions.Flock.Masked.Final.Pads
-import Proofs.Flock.Claims.ZK.FinTau
+module
+
+public import Proofs.Constructions.Flock.Masked.Final.L0
+public import Proofs.Constructions.Flock.Masked.Final.Pads
+public import Proofs.Flock.Claims.ZK.FinTau
 
 /-!
 # The two sessions return the same
@@ -8,6 +10,8 @@ import Proofs.Flock.Claims.ZK.FinTau
 `finZ`: with no refusal seen in the whole run, the session read from the simulator's source returns the honest session's
 record and proof files. What only the final message reads is compared field by field in `repZ_eq`.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Spot.Leaf
-import Proofs.Constructions.Flock.Spot.Session
-import Proofs.Constructions.Flock.Spot.Written
-import constructions.Spot.Calls
+module
+
+public import Proofs.Constructions.Flock.Spot.Leaf
+public import Proofs.Constructions.Flock.Spot.Session
+public import Proofs.Constructions.Flock.Spot.Written
+public import constructions.Spot.Calls
 
 /-!
 # Flock as the base argument of SPOT, for any sequence of stages
@@ -59,6 +61,8 @@ design's `Coverage`, `Refined`, `Tables` and `Ported`, `Few` (`reference_few` at
   statements checked. The proofs here identify the slots reserved (`reserves_stages`, `reserves_check`)
   and recover one accepted run turn by turn (`read_run`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

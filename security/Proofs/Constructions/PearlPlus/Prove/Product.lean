@@ -1,4 +1,6 @@
-import PouwPearlPlus.Rule
+module
+
+public import PouwPearlPlus.Rule
 
 /-!
 # The salted product of one call
@@ -6,6 +8,8 @@ import PouwPearlPlus.Rule
 The deployed check recomputes a tile from its rows by `Words.encode` (noise and forming), `Words.checked` (the products C̃
 and the unsalted U) and `Words.leaf`. The prover runs the same functions on the whole call and cuts the tiles out.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

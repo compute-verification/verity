@@ -1,9 +1,13 @@
-import Proofs.Constructions.PearlPlus.Matmul
-import Proofs.Constructions.PearlPlus.Prove.Product
-import Proofs.Pouw.PearlPlus.Assembly
+module
+
+public import Proofs.Constructions.PearlPlus.Matmul
+public import Proofs.Constructions.PearlPlus.Prove.Product
+public import Proofs.Pouw.PearlPlus.Assembly
 
 /-! The verifier recomputes a tile from the original row indices. Compare its
 two word arrays and its final conversion directly with the full multiplication. -/
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Constructions.Matmul

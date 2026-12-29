@@ -1,10 +1,16 @@
-import security.Proofs.Protocols.Normalize
-import security.Proofs.Finite
+module
+
+public import security.Proofs.Protocols.Normalize
+public import security.Proofs.Finite
 
 /-! Simulate the padded prover inside the original argument. A slot
     receives the verifier's challenge if active and a private sample
     otherwise. The two tapes are independent and indexed by scheduled
     challenge position, even for repeated requests. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Normalized
 open Verity

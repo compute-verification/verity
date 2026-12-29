@@ -1,11 +1,15 @@
-import constructions.Common.Words
-import security.Proofs.Dataflow
-import security.Proofs.Protocols.Strategy
+module
+
+public import constructions.Common.Words
+public import security.Proofs.Dataflow
+public import security.Proofs.Protocols.Strategy
 
 /-! A protocol that is its turns one after another, as a graph of Core's, and its run against any prover:
     the log is the turns' replies in order, an accepted run's messages pass the closing test, and the
     log is fixed by the inputs its turns read. ONE execution each, or the executions of one prover as
     the other parties' inputs vary; no assumption. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Common
 open Verity Rounds Rounds.Execution

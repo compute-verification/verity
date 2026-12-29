@@ -1,8 +1,12 @@
-import security.Proofs.Protocols.Normalize
-import security.Proofs.Protocols.SPOT
+module
+
+public import security.Proofs.Protocols.Normalize
+public import security.Proofs.Protocols.SPOT
 
 /-! Invert the actual SPOT verifier on arbitrary prover messages.
     A cut is the part of the transcript still unread at one index. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds.Normalize
 open Verity Dataflow

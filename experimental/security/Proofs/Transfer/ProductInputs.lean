@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.ParentInputs
-import security.Proofs.Transfer.Whole
+module
+
+public import security.Proofs.Transfer.ParentInputs
+public import security.Proofs.Transfer.Whole
 
 /-! Recover all wires on agreement, with no assumption on task inputs.
     Put the remaining gates in a single block. At a fixed seed the
     checked bits are literals. The probes can use different seeds. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program Classical InputComplexity

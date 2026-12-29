@@ -57,24 +57,16 @@ path = "../Properties"
 name = "verity_experimental"
 path = "../../experimental"
 
-# What Flock's library (`experimental/constructions/Flock/`) and its proofs read of `experimental/evidence/`: the verifier
-# program, and the reference run. They import Flock's verifier, so they build here and not in `verity_experimental`.
+# Evidence combines standalone experiments with deployed verifiers and device semantics.
+# Keep the entire namespace here so Lake and Lean resolve it in the same build directory.
 [[lean_lib]]
-name = "ExperimentalFlock"
+name = "ExperimentalEvidence"
 srcDir = "../experimental"
-globs = ["evidence.Constructions.Flock.Frames", "evidence.Constructions.Flock.Plain", "evidence.Constructions.Subset",
-  # the numbered reference run and the bridge from graph execution to it, which only proofs read
-  "evidence.Reference.Round", "evidence.Reference.Schedule", "evidence.Proofs.Reference.Schedule",
-  "evidence.Proofs.Reference.Interact", "evidence.Proofs.Reference.Bridge", "evidence.Proofs.Reference.Handler", "evidence.Proofs.Reference.Helpers",
-  "evidence.Reference.Flock.Rounds", "evidence.Reference.Flock.Session", "evidence.Reference.Flock.Spot",
-  "evidence.Reference.Flock.Play", "evidence.Constructions.Flows.+"]
-
-# The numerical instances use the device semantics and the verifier's BF16 conversion.
-# The dimensioned matrix operations stay in the standalone Common library.
-[[lean_lib]]
-name = "ExperimentalMatmul"
-srcDir = "../experimental"
-globs = ["evidence.Constructions.Accounting.Matmul"]
+globs = ["evidence", "evidence.Constructions.+", "evidence.Reference.+", "evidence.Proofs.+",
+  "evidence.Examples.+", "evidence.adaptive", "evidence.scaling",
+  # The original accounting examples still use these Exchange protocols.
+  "evidence.legacy.Attestation", "evidence.legacy.Composition", "evidence.legacy.PoUB",
+  "evidence.legacy.PoUS", "evidence.legacy.Spec", "evidence.legacy.Verity"]
 
 [[lean_lib]]
 name = "Proofs"

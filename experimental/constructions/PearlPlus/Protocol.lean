@@ -1,8 +1,12 @@
-import constructions.Common.Words
-import verity.protocols.accounting.compute.PoUW
+module
+
+public import constructions.Common.Words
+public import verity.protocols.accounting.compute.PoUW
 
 /-! The messages, the verifier's check, and the protocol as Core's graph `Rounds.pouw`, which lacks
     nothing for this form. The declaration reaches the verifier's turns only. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds

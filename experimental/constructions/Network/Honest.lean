@@ -1,10 +1,18 @@
-import constructions.Network.Protocol
-import constructions.Common.Words
-import constructions.Common.Commit
-import security.Proofs.Protocols.Strategy
+module
+
+public import constructions.Network.Protocol
+public import constructions.Common.Words
+public import constructions.Common.Commit
+public import security.Proofs.Protocols.Strategy
+meta import constructions.Network.Protocol
+meta import constructions.Common.Words
+meta import constructions.Common.Commit
+meta import security.Proofs.Protocols.Strategy
 
 /-! The honest attester and the honest prover as functions of what they have seen, at a toy scheme,
     and runs of the graph by evaluation. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Network
 open Rounds Rounds.Execution Common

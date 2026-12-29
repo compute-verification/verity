@@ -1,8 +1,19 @@
-import security.Proofs.Causality
-import security.Proofs.Period
-import security.Proofs.Examples.Boolean
-import verity.protocols.Verity
-import verity.protocols.proof.SPOT
+module
+
+public import security.Proofs.Causality
+public import security.Proofs.Period
+public import security.Proofs.Examples.Boolean
+public import verity.protocols.Verity
+public import verity.protocols.proof.SPOT
+meta import security.Proofs.Causality
+meta import security.Proofs.Period
+meta import security.Proofs.Examples.Boolean
+meta import verity.protocols.Verity
+meta import verity.protocols.proof.SPOT
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Verity.Example.Programs

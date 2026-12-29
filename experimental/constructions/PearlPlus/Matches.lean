@@ -1,5 +1,7 @@
-import constructions.PearlPlus.Sound
-import security.Proofs.Complexity.Subtract
+module
+
+public import constructions.PearlPlus.Sound
+public import security.Proofs.Complexity.Subtract
 
 /-! The handoff to Core in its form. First, ONE execution: the input bits acceptance checks are the opened rows
     of each drawn tile, on which the tile's equation holds (`tileCheck_opening`, `opened_holds`). Then, over a
@@ -7,6 +9,10 @@ import security.Proofs.Complexity.Subtract
     first drawn at one same draw in every run (`matches_operands`), and Core's `Complexity.subtract` takes that
     match (`saving_operands`). The tile's own words are not covered: a recomputed product or an authenticated
     digest alone gives no fixed product wire. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution Verity

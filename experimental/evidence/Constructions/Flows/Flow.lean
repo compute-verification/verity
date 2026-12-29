@@ -1,10 +1,14 @@
-import verity.Dataflow
-import security.Proofs.Dataflow
+module
+
+public import verity.Dataflow
+public import security.Proofs.Dataflow
 
 /-! A local computation as a Core dataflow: every node is a named pure
     function that may refuse, every wire carries a value of a declared kind,
     and Core's `foldM` evaluates it in `Except String`, so a refusal ends the
     evaluation with its reason at the node that raised it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Local
 universe u

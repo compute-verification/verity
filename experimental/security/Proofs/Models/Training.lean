@@ -1,6 +1,10 @@
-import security.Definitions.Models.Training
-import security.Proofs.Complexity
-import security.Proofs.Finite
+module
+
+public import security.Definitions.Models.Training
+public import security.Proofs.Complexity
+public import security.Proofs.Finite
+
+@[expose] public section
 namespace Verity.Learning
 variable {W Model U : Type}
 /-- If the target costs more than the budget under the enforced constraint,

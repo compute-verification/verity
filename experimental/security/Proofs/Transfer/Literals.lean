@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.FixedGates
-import security.Proofs.Transfer.ParentInputs
+module
+
+public import security.Proofs.Transfer.FixedGates
+public import security.Proofs.Transfer.ParentInputs
 
 /-! Direct readouts cost no gates. On any event where the computed gates
     are fixed, returning the full trace only needs literals and raw inputs. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity Classical

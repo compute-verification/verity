@@ -1,4 +1,6 @@
-import Proofs.Constructions.PearlPlus.Prove.Record
+module
+
+public import Proofs.Constructions.PearlPlus.Prove.Record
 
 /-!
 # Two runs
@@ -6,6 +8,8 @@ import Proofs.Constructions.PearlPlus.Prove.Record
 `honest` is the least workload the served scheme credits at k = 1,024: one pass of one call of 16 rows on one fixed operand
 of 64 rows, one tile. `wrong` commits one wrong word of C̃ in the second of two tiles.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

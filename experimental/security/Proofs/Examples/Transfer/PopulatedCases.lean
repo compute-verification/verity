@@ -1,7 +1,11 @@
-import security.Proofs.Examples.Transfer.OuterExample
-import security.Proofs.Examples.Transfer.SaltedExample
+module
+
+public import security.Proofs.Examples.Transfer.OuterExample
+public import security.Proofs.Examples.Transfer.SaltedExample
 
 /-! Non-vacuity. No enumeration of the ideal hash tables is needed. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program FullHash Classical

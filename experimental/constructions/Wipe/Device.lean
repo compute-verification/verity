@@ -1,9 +1,13 @@
-import constructions.Wipe.Honest
-import security.Proofs.Finite
+module
+
+public import constructions.Wipe.Honest
+public import security.Proofs.Finite
 
 /-! The counting behind the wipe's bound, about a server that is any functions: what it holds when the
     fill ends, its answers and what it recovers. The labels' function is idealized here: a table of
     labels is one of the worlds counted, not the value of a keyed function. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Verity.Accounting Rounds

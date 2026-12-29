@@ -1,6 +1,8 @@
-import security.Proofs.Examples.Transfer.PairTask
-import security.Proofs.Examples.Transfer.XorBlocks
-import security.Proofs.Examples.Transfer.EdgeExample
+module
+
+public import security.Proofs.Examples.Transfer.PairTask
+public import security.Proofs.Examples.Transfer.XorBlocks
+public import security.Proofs.Examples.Transfer.EdgeExample
 
 /-! Two computations on exactly the same bits. For each group of six
     bits check the four NANDs of each of three matched XORs. The private
@@ -9,6 +11,8 @@ import security.Proofs.Examples.Transfer.EdgeExample
 
     No salt. All six input bits per group are independently uniform.
     Only the digest check uses fresh verifier randomness. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.SameInputs
 open Verity Program FullHash InputComplexity EdgeExample Classical

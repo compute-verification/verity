@@ -1,6 +1,8 @@
-import Proofs.Constructions.Chance
-import Proofs.Constructions.Flock.Spot.Leaves
-import constructions.Spot.Core
+module
+
+public import Proofs.Constructions.Chance
+public import Proofs.Constructions.Flock.Spot.Leaves
+public import constructions.Spot.Core
 
 /-!
 # SPOT over Flock at Core's stages and a table
@@ -9,6 +11,8 @@ import constructions.Spot.Core
 whose pairs of challenges each select one child, with every layout check discharged: as a count (`spot_flock_table`),
 as a share of the runs (`TableCount.rate`) and as Core's `Extracted.Bounded` (`spot_flock_bounded`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

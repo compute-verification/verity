@@ -1,7 +1,12 @@
-import constructions.Wipe.Headline
+module
+
+public import constructions.Wipe.Headline
+meta import constructions.Wipe.Headline
 
 /-! The wipe at the parameters of record, by evaluation: what an accept publishes, counted or not. The
     counted wipe is the same protocol at `counted := true` (`Toy.counted` runs it in `Honest.lean`). -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution Constructions.Common

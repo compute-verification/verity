@@ -1,9 +1,15 @@
-import evidence.Examples.Rounds.Private
-import evidence.Proofs.Examples.Declaration
-import security.Definitions.Goals
+module
+
+public import evidence.Examples.Rounds.Private
+public import evidence.Proofs.Examples.Declaration
+public import security.Definitions.Goals
 
 /-! A private layout and sampling rule. Prove what the verifier learns
     from the ideal checker, and what the checker actually enforces. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Examples.Private
 open Verity Verity.Security Declaration

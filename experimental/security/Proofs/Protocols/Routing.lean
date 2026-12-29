@@ -1,7 +1,13 @@
-import security.Properties.Slots
-import security.Proofs.Protocols.Conceal
+module
+
+public import security.Properties.Slots
+public import security.Proofs.Protocols.Conceal
 
 /-! Correctness of the concealed compiler for the actual auditor channel. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Recursion.Slots
 open Verity Normalized Graph

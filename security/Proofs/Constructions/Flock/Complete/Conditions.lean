@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Complete.Setting
-import Proofs.Flock.SpotFlock.ReadsCheck
-import Batteries.Tactic.OpenPrivate
+module
+
+public import Proofs.Constructions.Flock.Complete.Setting
+public import Proofs.Flock.SpotFlock.ReadsCheck
+public import Batteries.Tactic.OpenPrivate
 
 /-!
 # Completeness of Flock for a fitted session
@@ -8,6 +10,8 @@ import Batteries.Tactic.OpenPrivate
 `complete_of_fitted`: the executable computes the frame length from the circuit, so nothing is asked of the frames. The
 remaining condition on the setting, `Served`, is decidable.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 
@@ -184,12 +188,12 @@ theorem asciiJ_iff : ∀ j : Json, asciiJ j = true ↔ PrintableJson j := by
       | obj hm hk h => exact ⟨hm, fun ⟨p, hp⟩ _ => have hv := (hget hm p.1 p.2).2 ((harr _).1 hp)
           ⟨hk _ _ hv, (ih _ ((harr _).1 hp)).2 (h _ _ hv)⟩⟩
 
-instance (j : Json) : Decidable (PrintableJson j) := decidable_of_iff _ (asciiJ_iff j)
+instance instDecidablePrintableJson (j : Json) : Decidable (PrintableJson j) := decidable_of_iff _ (asciiJ_iff j)
 
-instance (tags : _root_.Flock.Tags) (s : Setting) : Decidable (Written tags s) :=
+instance instDecidableWritten (tags : _root_.Flock.Tags) (s : Setting) : Decidable (Written tags s) :=
   decidable_of_iff (_ ∧ _ ∧ _) ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
-instance (tags : _root_.Flock.Tags) (zk : Bool) (s : Setting) : Decidable (ServedAt tags zk s) :=
+instance instDecidableServedAt (tags : _root_.Flock.Tags) (zk : Bool) (s : Setting) : Decidable (ServedAt tags zk s) :=
   decidable_of_iff (_ ∧ _ ∧ _ ∧ _ ∧ _) ⟨fun ⟨a, b, c, d, e⟩ => ⟨a, b, c, d, e⟩, fun ⟨a, b, c, d, e⟩ => ⟨a, b, c, d, e⟩⟩
 
 end FlockArgument

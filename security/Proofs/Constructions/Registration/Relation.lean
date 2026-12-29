@@ -1,5 +1,7 @@
-import Definitions.Registration.Guarantees
-import Proofs.Core.Site
+module
+
+public import Definitions.Registration.Guarantees
+public import Proofs.Core.Site
 
 /-!
 # What an accepted registration log establishes
@@ -8,6 +10,8 @@ The relation is the model's, `Registration.Valid` with `Registration.Complete`. 
 what the Site's coverage rule gives, that an onsite boundary link is certified *or states why no certifier splits it*.
 The deployed `RegistrationSound` drops the second case, and is false (`not_registrationSound`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

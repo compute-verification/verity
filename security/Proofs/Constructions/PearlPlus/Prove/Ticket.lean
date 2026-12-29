@@ -1,6 +1,8 @@
-import Proofs.Constructions.PearlPlus.Prove.Coins
-import Proofs.Constructions.PearlPlus.Prove.Tree
-import Proofs.Constructions.PearlPlus.Prove.Product
+module
+
+public import Proofs.Constructions.PearlPlus.Prove.Coins
+public import Proofs.Constructions.PearlPlus.Prove.Tree
+public import Proofs.Constructions.PearlPlus.Prove.Product
 
 /-!
 # A pass's manifest and files
@@ -8,6 +10,8 @@ import Proofs.Constructions.PearlPlus.Prove.Product
 A pass is a sequence of calls under one salt. `multiply` computes every call's product and `retain` commits a pass: its
 rows, outputs, tiles and records, as the manifest `Load.load` reads and the files its openings come from.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

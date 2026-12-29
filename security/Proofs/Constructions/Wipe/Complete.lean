@@ -1,8 +1,10 @@
-import Proofs.Constructions.Lists
-import Proofs.Constructions.Wipe.Sound
-import Proofs.Pous.StreamedWipe.Honest
-import Proofs.Properties.Pous.RunAccepts
-import Proofs.Properties.Pouw.Commit
+module
+
+public import Proofs.Constructions.Lists
+public import Proofs.Constructions.Wipe.Sound
+public import Proofs.Pous.StreamedWipe.Honest
+public import Proofs.Properties.Pous.RunAccepts
+public import Proofs.Properties.Pouw.Commit
 
 /-!
 # The wipe: completeness
@@ -10,6 +12,8 @@ import Proofs.Properties.Pouw.Commit
 `complete`: the last round accepts any honest case, from its bytes. `premises_hold`: `erasure`'s premises hold together with
 an accept, at one honest wipe.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

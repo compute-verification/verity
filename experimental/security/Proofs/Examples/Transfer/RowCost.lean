@@ -1,7 +1,11 @@
-import security.Proofs.Examples.Transfer.RowCircuit
+module
+
+public import security.Proofs.Examples.Transfer.RowCircuit
 
 /-! Honest computation of the checked table and the ordinary
     matrix product, including application and removal of the masks. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Shared
 open Verity Program Classical

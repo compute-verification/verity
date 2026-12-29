@@ -1,6 +1,10 @@
-import verity.protocols.proof.Sampling
-import security.Definitions.Complexity
-import security.Definitions.Finite
+module
+
+public import verity.protocols.proof.Sampling
+public import security.Definitions.Complexity
+public import security.Definitions.Finite
+
+@[expose] public section
 
 namespace Verity.Security
 

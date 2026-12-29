@@ -1,12 +1,14 @@
-import Proofs.Constructions.Flock.Run.Session
-import Proofs.Constructions.Flock.Run.Ops
-import Proofs.Constructions.Flock.Run.Knowledge
-import Proofs.Constructions.Flock.Run.Live
-import Proofs.Constructions.Flock.Table.Family
-import Proofs.Flock.Soundness.Refine.Table
-import Proofs.Flock.Soundness.Refine.Salted
-import Proofs.Flock.Soundness.Discharge.Exec.Decode
-import Proofs.Flock.Soundness.Instance
+module
+
+public import Proofs.Constructions.Flock.Run.Session
+public import Proofs.Constructions.Flock.Run.Ops
+public import Proofs.Constructions.Flock.Run.Knowledge
+public import Proofs.Constructions.Flock.Run.Live
+public import Proofs.Constructions.Flock.Table.Family
+public import Proofs.Flock.Soundness.Refine.Table
+public import Proofs.Flock.Soundness.Refine.Salted
+public import Proofs.Flock.Soundness.Discharge.Exec.Decode
+public import Proofs.Flock.Soundness.Instance
 
 /-!
 # Soundness of the code at Core's run
@@ -15,6 +17,8 @@ import Proofs.Flock.Soundness.Instance
 message, which binds nothing because no check opens a coin against it. Both rest on `Scope`, `Hm96` leaves and two facts
 about codecs, `RecordReads` and `TapesDecode`, with no assumption on the hash.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

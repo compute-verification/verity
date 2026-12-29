@@ -1,5 +1,7 @@
-import Proofs.Constructions.PoUB.Sound
-import Definitions.Poub.Guarantees.RemoteBinding
+module
+
+public import Proofs.Constructions.PoUB.Sound
+public import Definitions.Poub.Guarantees.RemoteBinding
 
 /-!
 # PoUB (P2): the credited bytes' units were present
@@ -8,6 +10,8 @@ import Definitions.Poub.Guarantees.RemoteBinding
 attester's coins, and SHA-512 idealized (`SketchHashRandom`). The sampling bound holds at each store and is averaged, so its
 premises are asked at every store.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option exponentiation.threshold 600

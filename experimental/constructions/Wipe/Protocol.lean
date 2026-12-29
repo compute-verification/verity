@@ -1,9 +1,13 @@
-import verity.protocols.Composition
-import constructions.Common.Chain
+module
+
+public import verity.protocols.Composition
+public import constructions.Common.Chain
 
 /-! The messages, the verifier's check, and the protocol as one graph of Core's, which lacks no
     primitive for it. Each turn reads only the wires it names (`line`): a chain in which every turn reads
     everything would hand the prover the attester's secret. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Constructions.Common

@@ -1,12 +1,16 @@
-import Proofs.Constructions.Binding
-import Proofs.Constructions.Policy.Sound
-import Proofs.Constructions.Registration.Relation
-import Proofs.Constructions.Registration.Verifier
-import Proofs.Properties.Core.Site
+module
+
+public import Proofs.Constructions.Binding
+public import Proofs.Constructions.Policy.Sound
+public import Proofs.Constructions.Registration.Relation
+public import Proofs.Constructions.Registration.Verifier
+public import Proofs.Properties.Core.Site
 
 /-!
 # An accepted log satisfies the relation, with error 0
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

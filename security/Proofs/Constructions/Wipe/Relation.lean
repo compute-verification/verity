@@ -1,5 +1,7 @@
-import MemoryAttester.WipeSpec
-import Properties.Pous.WipeSigned
+module
+
+public import MemoryAttester.WipeSpec
+public import Properties.Pous.WipeSigned
 
 /-!
 # The wipe: what an accepted run establishes
@@ -7,6 +9,8 @@ import Properties.Pous.WipeSigned
 `View` is what the verifier holds when it decides, parsed. The relation is over it and a model `dev` of the memory
 attesters: the deployed tree's `SignedWipeParty`, the sessions the holder of each key ran.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,10 +1,14 @@
-import constructions.Policy.Protocol
-import security.Proofs.Protocols.Policy
-import security.Proofs.Counting
-import constructions.Common.Chain
+module
+
+public import constructions.Policy.Protocol
+public import security.Proofs.Protocols.Policy
+public import security.Proofs.Counting
+public import constructions.Common.Chain
 
 /-! What an accepted run of the policy check establishes, for any prover. ONE execution, no coin,
     error 0, no assumption. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Policy
 open Verity Rounds Rounds.Execution Common

@@ -1,10 +1,20 @@
-import constructions.PearlPlus.MatrixWords
-import constructions.PearlPlus.Matches
-import constructions.PearlPlus.Complete
-import constructions.ForcedReads.Sound
+module
+
+public import constructions.PearlPlus.MatrixWords
+public import constructions.PearlPlus.Matches
+public import constructions.PearlPlus.Complete
+public import constructions.ForcedReads.Sound
+meta import constructions.PearlPlus.MatrixWords
+meta import constructions.PearlPlus.Matches
+meta import constructions.PearlPlus.Complete
+meta import constructions.ForcedReads.Sound
 
 /-! The interaction issues challenges. Only the second output is hashed.
 The local laws concern useful values. Acceptance concerns the selected items. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Constructions.Examples
 

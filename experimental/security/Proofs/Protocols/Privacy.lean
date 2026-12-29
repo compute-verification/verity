@@ -1,5 +1,9 @@
-import security.Proofs.Dataflow
-import security.Properties.Recursion
+module
+
+public import security.Proofs.Dataflow
+public import security.Properties.Recursion
+
+@[expose] public section
 
 set_option autoImplicit false
 

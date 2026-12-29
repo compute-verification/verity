@@ -1,7 +1,9 @@
-import Flock.Statement
-import Commitments.Hm96
-import security.Definitions.Protocols.Circuit
-import verity.protocols.Encoding
+module
+
+public import Flock.Statement
+public import Commitments.Hm96
+public import security.Definitions.Protocols.Circuit
+public import verity.protocols.Encoding
 
 /-! The circuit statement of one Flock table. The circuit is the unit
     netlist the verifier set the table up from, repeated for every instance
@@ -10,6 +12,8 @@ import verity.protocols.Encoding
     Flock relates no instance to another.
     SHA-512, HM96 and the padding of the table are not gates of this circuit.
     They are part of how Flock checks the commitments. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open Verity.Security

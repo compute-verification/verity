@@ -1,6 +1,10 @@
-import security.Proofs.Protocols.PoUW
-import evidence.Proofs.Accounting.Network
-import evidence.Proofs.Accounting.Fixed
+module
+
+public import security.Proofs.Protocols.PoUW
+public import evidence.Proofs.Accounting.Network
+public import evidence.Proofs.Accounting.Fixed
+
+@[expose] public section
 
 /- A single cut for a single period. The witness is the request derived
    by the parent verifier. None of the properties mention a learner. -/

@@ -1,7 +1,11 @@
-import constructions.ForcedReads.Script
+module
+
+public import constructions.ForcedReads.Script
 
 /-! Completeness: the honest device, which loads what it is asked and answers each read from memory, is
     accepted, at every size. ONE execution; no assumption beyond sizes and the codec being a codec. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

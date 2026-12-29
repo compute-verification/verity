@@ -1,6 +1,10 @@
-import security.Proofs.Protocols.Padding
-import security.Proofs.Protocols.Normalize
-import verity.protocols.proof.Recursion
+module
+
+public import security.Proofs.Protocols.Padding
+public import security.Proofs.Protocols.Normalize
+public import verity.protocols.proof.Recursion
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Rounds.Recursion

@@ -1,9 +1,13 @@
-import Proofs.Constructions.Flock.Bytes
-import Proofs.Constructions.Flock.Run.Sound
-import Proofs.Flock.Claims.Complete.Json.Decode
-import Proofs.Flock.Claims.Complete.Json.Stmt
-import Proofs.Flock.Claims.Bridge.Custody
-import Proofs.Flock.Soundness.Discharge.Exec.VerifyK
+module
+
+import all Lean.Data.Json.Basic
+import all Init.Data.Repr
+public import Proofs.Constructions.Flock.Bytes
+public import Proofs.Constructions.Flock.Run.Sound
+public import Proofs.Flock.Claims.Complete.Json.Decode
+public import Proofs.Flock.Claims.Complete.Json.Stmt
+public import Proofs.Flock.Claims.Bridge.Custody
+public import Proofs.Flock.Soundness.Discharge.Exec.VerifyK
 
 /-!
 # The record reads back
@@ -11,6 +15,10 @@ import Proofs.Flock.Soundness.Discharge.Exec.VerifyK
 `recordReads`: the record `record s` writes from a session's messages decodes only to a session that holds them, for a
 setting of one table whose sample is a printable value. No assumption on the hash.
 -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace FlockArgument
 

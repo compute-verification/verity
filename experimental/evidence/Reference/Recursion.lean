@@ -1,7 +1,13 @@
-import evidence.Reference.Schedule
-import verity.protocols.proof.Recursion
+module
+
+public import evidence.Reference.Schedule
+public import verity.protocols.proof.Recursion
 
 /-! Reference statement and opening positions on numbered transcripts. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Rounds

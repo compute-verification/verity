@@ -1,8 +1,12 @@
-import evidence.Reference.Round
-import verity.protocols.Composition
-import verity.protocols.proof.SPOT
+module
+
+public import evidence.Reference.Round
+public import verity.protocols.Composition
+public import verity.protocols.proof.SPOT
 
 /-! The partial numbering used by the fixed-schedule comparison theorems. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds
 open Verity

@@ -1,11 +1,15 @@
-import security.Definitions.Complexity
-import security.Definitions.InputComplexity
+module
+
+public import security.Definitions.Complexity
+public import security.Definitions.InputComplexity
 
 /-! Static communication. Count incoming wires once per receiving block.
 Primary inputs known before the draw may be supplied as literals.
 A block need not be contiguous. Fixed input and output selection is free.
 The bounds use Core's four cost coordinates. This is a circuit partition,
 not a claim about what a fixed interpreter can do with framed messages. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity

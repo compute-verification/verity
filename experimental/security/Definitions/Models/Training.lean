@@ -1,5 +1,7 @@
-import security.Definitions.Complexity
-import security.Definitions.Finite
+module
+
+public import security.Definitions.Complexity
+public import security.Definitions.Finite
 
 /-! # What counts as training?
 
@@ -8,6 +10,8 @@ the success criterion. The prohibited class also specifies a budget.
 Universality compares successful learners within one enforced set.
 Joint operand hardness is a separate assumption on tensor circuits.
 -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Learning
 variable {W Model U : Type}

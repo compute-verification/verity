@@ -1,9 +1,11 @@
-import Proofs.Constructions.ByteEq
-import Proofs.Constructions.Flock.Direct.Mirror
-import Proofs.Constructions.Flock.Prover.Inner
-import Proofs.Flock.Claims.Complete.Zk.PadAlgebra
-import constructions.Flock.Verifier.Inner
-import constructions.Flock.Prover.Sized
+module
+
+public import Proofs.Constructions.ByteEq
+public import Proofs.Constructions.Flock.Direct.Mirror
+public import Proofs.Constructions.Flock.Prover.Inner
+public import Proofs.Flock.Claims.Complete.Zk.PadAlgebra
+public import constructions.Flock.Verifier.Inner
+public import constructions.Flock.Prover.Sized
 
 /-!
 # The verifier's inner check reads the honest prover's inner proof
@@ -14,6 +16,8 @@ transcript: the coins are the prover's, `τ` opens its commitment, the batched c
 `Y` (`innerY_batched`), and each opened column lies on `Y`'s codeword (`innerY_column`) and climbs to the pads' root
 (`climbs`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

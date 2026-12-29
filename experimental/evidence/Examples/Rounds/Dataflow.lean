@@ -1,9 +1,21 @@
-import evidence.Reference.Schedule
-import evidence.Examples.Rounds.Parties
-import verity.circuits.Dataflow
-import verity.runtime.Runtime
-import verity.protocols.proof.Recursion
-import verity.protocols.Composition
+module
+
+public import evidence.Reference.Schedule
+public import evidence.Examples.Rounds.Parties
+public import verity.circuits.Dataflow
+public import verity.runtime.Runtime
+public import verity.protocols.proof.Recursion
+public import verity.protocols.Composition
+meta import evidence.Reference.Schedule
+meta import evidence.Examples.Rounds.Parties
+meta import verity.circuits.Dataflow
+meta import verity.runtime.Runtime
+meta import verity.protocols.proof.Recursion
+meta import verity.protocols.Composition
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Rounds.Examples.Flow

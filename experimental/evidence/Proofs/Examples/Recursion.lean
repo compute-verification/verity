@@ -1,12 +1,25 @@
-import evidence.Constructions.Subset
-import evidence.Examples.Rounds.Period
-import security.Proofs.Protocols.Recursion
-import security.Proofs.Protocols.Padding
-import verity.runtime.Runtime
+module
+
+import all Init.Data.Vector.Basic
+import all Init.Data.Array.Basic
+public import evidence.Constructions.Subset
+public import evidence.Examples.Rounds.Period
+public import security.Proofs.Protocols.Recursion
+public import security.Proofs.Protocols.Padding
+public import verity.runtime.Runtime
+meta import evidence.Constructions.Subset
+meta import evidence.Examples.Rounds.Period
+meta import security.Proofs.Protocols.Recursion
+meta import security.Proofs.Protocols.Padding
+meta import verity.runtime.Runtime
 
 /-! The matrix SPOT prefix. Fix all prover inputs and randomness. The
     stage-two reply can be any function of the first sample, including
     an abort. No condition on the final verdict enters the experiment. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Examples.Matrix
 open Verity Verity.Matrix Verity.Security

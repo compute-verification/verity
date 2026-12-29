@@ -1,5 +1,11 @@
-import verity.circuits.Evaluation
-import verity.circuits.Query
+module
+
+public import verity.circuits.Evaluation
+public import verity.circuits.Query
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.CircuitDescription
 

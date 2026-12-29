@@ -7,16 +7,17 @@ defaultTargets = ["ExperimentalDefinitions"]
 [leanOptions]
 autoImplicit = false
 relaxedAutoImplicit = false
+backward.proofsInPublic = true
 
 # Core and the mathematical statements: what a construction states its theorems with.
 [[lean_lib]]
 name = "ExperimentalDefinitions"
-globs = ["verity.+", "security.Definitions.+"]
+globs = ["verity", "verity.+", "security.Definitions.+"]
 
 # The standalone proofs and statements about code, built only when a module imports them.
 [[lean_lib]]
 name = "ExperimentalClaims"
-globs = ["security.Properties.+", "security.Proofs.+", "legacy.+"]
+globs = ["security", "security.Properties.+", "security.Proofs.+"]
 
 # What the constructions share: words, chains of turns, counting and commitments.
 [[lean_lib]]
@@ -75,3 +76,8 @@ globs = ["constructions.Policy", "constructions.Policy.+"]
 name = "Flock"
 roots = ["constructions.Flock"]
 globs = ["constructions.Flock", "constructions.Flock.+"]
+
+# Executable examples that compose several constructions.
+[[lean_lib]]
+name = "ConstructionExamples"
+globs = ["constructions.examples.+"]

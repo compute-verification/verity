@@ -1,10 +1,14 @@
-import verity.circuits.Evaluation
-import security.Proofs.Training.Reconstruction
-import verity.circuits.Growth
+module
+
+public import verity.circuits.Evaluation
+public import security.Proofs.Training.Reconstruction
+public import verity.circuits.Growth
 
 /-! Transfer a bound on declared bits to the actual trace. A fixed
     circuit that recovers the trace can supply each of its computed
     bits as one bit of advice regardless of how often it is used. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Learning
 open PoUW CircuitDescription

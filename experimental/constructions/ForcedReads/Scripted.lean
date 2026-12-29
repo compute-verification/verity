@@ -1,10 +1,14 @@
-import constructions.ForcedReads.Sound
+module
+
+public import constructions.ForcedReads.Sound
 
 /-! A prover that answers from the messages so far, on Core's graph, and its run.
 
     The wire carries each message at its width. The verifier's check on a scripted prover's messages
     is its check of the openings against the script's reads. ONE execution throughout; no
     assumption. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

@@ -1,8 +1,12 @@
-import Proofs.Constructions.PearlPlus.Refines
-import constructions.PearlPlus.Complete
+module
+
+public import Proofs.Constructions.PearlPlus.Refines
+public import constructions.PearlPlus.Complete
 
 /-! The deployed sampler stays in range. The generic completeness theorem
 also needs the actual commitment and wire laws of the honest prover. -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

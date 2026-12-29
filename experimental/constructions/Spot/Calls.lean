@@ -1,9 +1,13 @@
-import constructions.Common.Words
-import constructions.Spot.Protocol
-import security.Proofs.Protocols.SPOTExecution
+module
+
+public import constructions.Common.Words
+public import constructions.Spot.Protocol
+public import security.Proofs.Protocols.SPOTExecution
 
 /-! Replay of a staged SPOT protocol. Core handles the selected statements.
     Here we identify the prefix consumed by the stages. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Spot
 open Verity Rounds Rounds.Normalize Dataflow Common

@@ -1,5 +1,9 @@
-import Proofs.Constructions.PearlPlus.Prove
-import Properties.Pouw.PearlPlus.Witnesses
+module
+
+public import Proofs.Constructions.PearlPlus.Prove
+public import Properties.Pouw.PearlPlus.Witnesses
+meta import Proofs.Constructions.PearlPlus.Prove
+meta import Properties.Pouw.PearlPlus.Witnesses
 
 /-!
 # The prover on the recorded test tile
@@ -7,6 +11,8 @@ import Properties.Pouw.PearlPlus.Witnesses
 `Properties.Pouw.PearlPlus.testManifest` holds the Python prover's digests of one 1 × 128 × 1 call under zero hiding salts.
 On the same rows and coins the Lean prover gives a manifest the check loads as the same pass, by evaluation.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

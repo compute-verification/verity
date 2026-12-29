@@ -1,7 +1,11 @@
-import constructions.Wipe.Join
+module
+
+public import constructions.Wipe.Join
 
 /-! Completeness at every size: a prover that answers every read with its label in time is accepted, its
     count is the network attester's, and the finder returns no forgery. ONE execution. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution Constructions.Common

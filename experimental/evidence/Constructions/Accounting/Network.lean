@@ -1,7 +1,11 @@
-import evidence.legacy.Verity
-import evidence.Constructions.Link
-import verity.protocols.Encoding
-import NetworkVerifier.Certificate
+module
+
+public import evidence.legacy.Verity
+public import evidence.Constructions.Link
+public import verity.protocols.Encoding
+public import NetworkVerifier.Certificate
+
+@[expose] public section
 
 /- The one-lane Core example specializes to one frame per bucket.
    Compare the exact message to be signed. Authentication is external. -/

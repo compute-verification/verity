@@ -1,7 +1,11 @@
-import security.Proofs.Examples.Transfer.OnDemand
+module
+
+public import security.Proofs.Examples.Transfer.OnDemand
 
 /-! Exact responses to every sampled parity, with one circuit per
     inspection. All other inputs remain unknown at circuit selection. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Shared
 open Verity Program Classical SPOT

@@ -1,4 +1,10 @@
-import verity.protocols.Dataflow
+module
+
+public import verity.protocols.Dataflow
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- Normalize a two-party public transcript for recursion. Every transmitted
    message is shared by both parties. A computation on those messages is
@@ -85,7 +91,7 @@ structure Layout (I : Inputs) (p v : Party) where
 def Build (I : Inputs) (p v : Party) (α : Type) :=
   (List Message → Bool) → Layout I p v → α × Layout I p v
 
-instance : Monad (Build I p v) where
+instance instMonadBuild : Monad (Build I p v) where
   pure x _ a := (x,a)
   bind f g active a := let (x,b) := f active a; g x active b
 

@@ -1,10 +1,17 @@
-import constructions.Flock.Prover.Open
-import constructions.Flock.Prover.CommitCheck
-import constructions.Flock.Verifier.OpeningGraph
+module
+
+public import constructions.Flock.Prover.Open
+public import constructions.Flock.Prover.CommitCheck
+public import constructions.Flock.Verifier.OpeningGraph
+meta import constructions.Flock.Prover.Open
+meta import constructions.Flock.Prover.CommitCheck
+meta import constructions.Flock.Verifier.OpeningGraph
 
 /-! The opening run at a tiny schedule: a table of 64 elements, two levels,
     the prover's graph answering live coins, and the verifier's opening
     replaying the rounds it recorded. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover.OpenCheck
 open _root_.Flock

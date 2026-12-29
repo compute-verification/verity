@@ -1,5 +1,7 @@
-import Proofs.Constructions.PoUS.Verifier
-import Proofs.Pous.PeriodWitnesses
+module
+
+public import Proofs.Constructions.PoUS.Verifier
+public import Proofs.Pous.PeriodWitnesses
 
 /-!
 # PoUS: completeness
@@ -12,6 +14,8 @@ import Proofs.Pous.PeriodWitnesses
   `Pous.Period.SecurityProofs.periodHeld_certified`, under `PrimeP16448`. Its session challenges block 0 every round
   (`certified_indices`): nothing ties that session to the ring game's sample.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option exponentiation.threshold 20000

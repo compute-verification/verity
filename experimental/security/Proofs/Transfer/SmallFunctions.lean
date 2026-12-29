@@ -1,13 +1,17 @@
-import security.Proofs.Transfer.Varying
-import security.Proofs.Transfer.Sources
-import security.Proofs.Transfer.DenseProducts
-import security.Proofs.Transfer.Robust
-import security.Proofs.Transfer.FixedGates
+module
+
+public import security.Proofs.Transfer.Varying
+public import security.Proofs.Transfer.Sources
+public import security.Proofs.Transfer.DenseProducts
+public import security.Proofs.Transfer.Robust
+public import security.Proofs.Transfer.FixedGates
 
 /-! A general transfer for many small Boolean functions. Each must
     use at least two operands, and outputs must differ even up to
     negation. Small sets of operands must have enough randomness.
     The incorrect positions can change on every draw. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical

@@ -1,5 +1,9 @@
+module
+
 /-! Compare ordered bits with the actual trace. A construction supplies
     the positions, the eligible gates and the family of runs. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity
 variable {W G I : Type}

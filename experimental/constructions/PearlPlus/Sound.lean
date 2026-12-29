@@ -1,11 +1,15 @@
-import security.Proofs.Protocols.Recursion
-import constructions.PearlPlus.Honest
-import constructions.Common.Break
-import security.Definitions.Causality
+module
+
+public import security.Proofs.Protocols.Recursion
+public import constructions.PearlPlus.Honest
+public import constructions.Common.Break
+public import security.Definitions.Causality
 
 /-! What acceptance establishes for any prover, on Core's execution. ONE execution throughout; no
     assumption. The run in closed form, what is fixed before each challenge, the equations of the drawn
     tiles, and the one break returned, of the commitment. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution Verity.Security

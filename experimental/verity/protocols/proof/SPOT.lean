@@ -1,5 +1,9 @@
-import verity.protocols.proof.Sampling
-import verity.protocols.Dataflow
+module
+
+public import verity.protocols.proof.Sampling
+public import verity.protocols.Dataflow
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Rounds

@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Spot.CoreStages
-import Proofs.Constructions.Flock.Spot.Children
-import Proofs.Constructions.Flock.Numbers
-import security.Proofs.Protocols.SPOT.Layout
+module
+
+public import Proofs.Constructions.Flock.Spot.CoreStages
+public import Proofs.Constructions.Flock.Spot.Children
+public import Proofs.Constructions.Flock.Numbers
+public import security.Proofs.Protocols.SPOT.Layout
 
 /-!
 # SPOT over Flock at a registered table of sixteen pairs of instances
@@ -10,6 +12,8 @@ import security.Proofs.Protocols.SPOT.Layout
 executable accepted of a selected statement, with Core's `Coverage` at 31 of 32: `TableCount` for any bound on Flock's
 error (`spot_flock_registered`), and `TableRate` at `m = 25` (`rate_registered_25`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

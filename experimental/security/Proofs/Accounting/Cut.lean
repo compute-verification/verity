@@ -1,6 +1,10 @@
-import verity.circuits.Evaluation
-import verity.circuits.Query
-import security.Proofs.Causality
+module
+
+public import verity.circuits.Evaluation
+public import verity.circuits.Query
+public import security.Proofs.Causality
+
+@[expose] public section
 
 namespace Verity.CircuitDescription
 open Security

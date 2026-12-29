@@ -1,9 +1,17 @@
-import security.Definitions.Correspondence
-import security.Proofs.Protocols.Stopping
+module
+
+public import security.Definitions.Correspondence
+public import security.Proofs.Protocols.Stopping
+meta import security.Definitions.Correspondence
+meta import security.Proofs.Protocols.Stopping
 
 /-! One private bit selects whether to request a second challenge. This finite
     example isolates privacy. XOR masks do not bind and the test prover
     reports its own check. Neither mechanism establishes soundness. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Examples.Privacy
 open Verity.Security Recursion

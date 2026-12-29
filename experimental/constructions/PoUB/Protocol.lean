@@ -1,10 +1,14 @@
-import verity.protocols.Composition
-import constructions.Common.Chain
+module
+
+public import verity.protocols.Composition
+public import constructions.Common.Chain
 
 /-! The messages, the verifier's check, and the protocol as one graph of Core's: a chain of turns in
     which each reads every earlier message. Every window has the same four messages, so a challenge that
     nothing reads follows the last. Core's `Rounds.poub` is one window and returns only its bit; it lacks
     a window that takes the previous one's last root and returns its own. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Rounds Common

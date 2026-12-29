@@ -1,9 +1,13 @@
-import constructions.Network.Protocol
-import constructions.Common.Break
-import security.Proofs.Protocols.Strategy
+module
+
+public import constructions.Network.Protocol
+public import constructions.Common.Break
+public import security.Proofs.Protocols.Strategy
 
 /-! What an accepted run establishes, for any prover: ONE execution, with the attester's device
     named and each failure of a primitive returned as a break computed from the run. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Network
 open Rounds Rounds.Execution Common
@@ -138,7 +142,7 @@ def headOf (S : Scheme) (schedule : S.Word) (st : Stamp S.Word) (x : S.Word × S
 def Attester.Signed (D : Attester S) (schedule : S.Word) (key : S.Key) (m : Stamp S.Word × S.Word) : Prop :=
   (D.issued key).any (·.over schedule m.1 m.2) = true
 
-instance (D : Attester S) (schedule : S.Word) (key : S.Key) (m : Stamp S.Word × S.Word) :
+instance instDecidableSigned (D : Attester S) (schedule : S.Word) (key : S.Key) (m : Stamp S.Word × S.Word) :
     Decidable (D.Signed schedule key m) := inferInstanceAs (Decidable (_ = true))
 
 /-- **A break of the attester's signatures**: a forgery, on a digest its device did not sign; a rows head

@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Spot.Prefix
-import Proofs.Constructions.Flock.Spot.Shape
-import evidence.Reference.Flock.Play
+module
+
+public import Proofs.Constructions.Flock.Spot.Prefix
+public import Proofs.Constructions.Flock.Spot.Shape
+public import evidence.Reference.Flock.Play
 
 /-!
 # ONE accepted run of a compiled graph, read turn by turn
@@ -9,6 +11,8 @@ import evidence.Reference.Flock.Play
 the tape's coins at each challenge and the prover's reply at each reply, on any tape agreeing at every earlier challenge.
 The last is TWO executions against one `Strategy`: it reads no later coin (`reply_same`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

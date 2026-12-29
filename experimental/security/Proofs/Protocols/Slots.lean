@@ -1,8 +1,14 @@
-import security.Proofs.Protocols.Interaction
-import security.Proofs.Protocols.Routing
-import security.Proofs.Protocols.Scope
-import security.Proofs.Protocols.Adaptive
-import security.Proofs.Protocols.Leakage
+module
+
+public import security.Proofs.Protocols.Interaction
+public import security.Proofs.Protocols.Routing
+public import security.Proofs.Protocols.Scope
+public import security.Proofs.Protocols.Adaptive
+public import security.Proofs.Protocols.Leakage
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Rounds.Recursion.Slots

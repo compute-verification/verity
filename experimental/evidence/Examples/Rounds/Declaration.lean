@@ -1,14 +1,20 @@
-import evidence.Reference.Recursion
-import evidence.Examples.Rounds.Disclosure
-import verity.protocols.accounting.compute.Compute
-import verity.protocols.proof.SPOT
-import verity.runtime.Runtime
-import verity.protocols.proof.Normalize
+module
+
+public import evidence.Reference.Recursion
+public import evidence.Examples.Rounds.Disclosure
+public import verity.protocols.accounting.compute.Compute
+public import verity.protocols.proof.SPOT
+public import verity.runtime.Runtime
+public import verity.protocols.proof.Normalize
 
 /-! Four chains copy a zero bit. Each chain is one stage-one block.
     The prover declares their lengths and outputs. The verifier wants
     at least three locally correct chains, with sampling error ≤ 7/8.
     Transparent openings isolate the effect of varying the interaction. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Examples.Declaration
 open Verity

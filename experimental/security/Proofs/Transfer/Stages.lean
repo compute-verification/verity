@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Sources
-import security.Proofs.Transfer.LimitedReuse
+module
+
+public import security.Proofs.Transfer.Sources
+public import security.Proofs.Transfer.LimitedReuse
 
 /-! Composition for two jointly checked vectors. Grant the first
     answer as an input to the second problem. Both must hold on the same
     family. No order or disjointness is assumed in the actual circuit. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical

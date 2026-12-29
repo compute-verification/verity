@@ -1,9 +1,15 @@
-import evidence.legacy.Verity
-import evidence.legacy.PoUS
-import evidence.legacy.PoUB
-import verity.protocols.Encoding
-import Poub.P2
-import PousVerifier.Setup
+module
+
+public import evidence.legacy.Verity
+public import evidence.legacy.PoUS
+public import evidence.legacy.PoUB
+public import verity.protocols.Encoding
+public import Poub.P2
+public import PousVerifier.Setup
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- Eight encoded blocks, two groups, one receipt leaf. The clock is outside this opening check. -/
 open Verity Poub Poub.P2 PousVerifier

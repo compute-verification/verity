@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Table.Sound
-import Proofs.Flock.Soundness.Refine.LiveCompiled
-import Proofs.Flock.Soundness.Discharge.Exec.CompiledTableL
+module
+
+public import Proofs.Constructions.Flock.Table.Sound
+public import Proofs.Flock.Soundness.Refine.LiveCompiled
+public import Proofs.Flock.Soundness.Discharge.Exec.CompiledTableL
 
 /-!
 # From the table game to the verifier that runs
@@ -9,6 +11,8 @@ import Proofs.Flock.Soundness.Discharge.Exec.CompiledTableL
 given that every outcome the code accepts decodes to a run of the game (`Decodes`). The coin tree's openings are not
 read: the challenger's coins are taken to be uniform draws.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

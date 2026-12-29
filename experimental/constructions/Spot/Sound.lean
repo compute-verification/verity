@@ -1,5 +1,7 @@
-import constructions.Spot.Reference
-import security.Proofs.Protocols.SPOT.Extracted
+module
+
+public import constructions.Spot.Reference
+public import security.Proofs.Protocols.SPOT.Extracted
 
 /-! What acceptance establishes, counted over the runs of the stages: one theorem for every sequence
     of stages, any prover and any base argument.
@@ -7,6 +9,8 @@ import security.Proofs.Protocols.SPOT.Extracted
     The prover does not appear: `accepted`, `value` and `bad` are any functions of the run, so the
     prover's messages may depend on everything it has seen, and the sessions of the base argument on
     one another. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Spot
 open Verity Verity.Security Common

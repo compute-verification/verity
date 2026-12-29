@@ -1,8 +1,12 @@
-import verity.circuits.Repeat
-import security.Proofs.Protocols.SPOTExecution
+module
+
+public import verity.circuits.Repeat
+public import security.Proofs.Protocols.SPOTExecution
 
 /-! Two-stage SPOT. The only cryptographic obligations are binding
     and the base argument's error on its actual requests. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Properties
 open Rounds

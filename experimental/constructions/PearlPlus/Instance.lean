@@ -1,7 +1,12 @@
-import constructions.PearlPlus.Headline
+module
+
+public import constructions.PearlPlus.Headline
+meta import constructions.PearlPlus.Headline
 
 /-! The count at the toy parameters, by evaluation: the forged prover of `Honest.lean`, whose tile 0
     is wrong, over 64 sample sources at one first challenge. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus.Toy
 open Common

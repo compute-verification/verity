@@ -1,4 +1,6 @@
-import Proofs.Constructions.Flock.Witness.CircuitFile
+module
+
+public import Proofs.Constructions.Flock.Witness.CircuitFile
 
 /-!
 # The public file of the committed-output circuit, and what the verifier loads of it
@@ -11,6 +13,8 @@ so no term here hashes the circuit file.
 `load_pop` is `HmRow.loadPublic` on it, the population. The drawn unit's statement at the sample `sampleH` is
 `SetupPublic.lean`'s.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option maxHeartbeats 0 -- the walks below step through the load and leave closed checks to the kernel

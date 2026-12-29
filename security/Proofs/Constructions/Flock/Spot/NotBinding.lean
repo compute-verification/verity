@@ -1,7 +1,9 @@
-import Mathlib.Data.Fintype.Pigeonhole
-import Mathlib.Data.Fintype.BigOperators
-import security.Definitions.Protocols.Commitment
-import constructions.Flock.Reading
+module
+
+public import Mathlib.Data.Fintype.Pigeonhole
+public import Mathlib.Data.Fintype.BigOperators
+public import security.Definitions.Protocols.Commitment
+public import constructions.Flock.Reading
 
 /-!
 # Why the binding route to Core's `Coverage.sound` is closed for Flock
@@ -10,6 +12,8 @@ import constructions.Flock.Reading
 commitment's bitwise opening relation and is not binding (`not_binding`); so the theorems on Core's `spot` assume no
 binding and count a twofold read as a collision.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

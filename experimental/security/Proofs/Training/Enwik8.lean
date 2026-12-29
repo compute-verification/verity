@@ -1,8 +1,12 @@
-import security.Proofs.Training.Frontier
-import security.Proofs.Training.Cost
+module
+
+public import security.Proofs.Training.Frontier
+public import security.Proofs.Training.Cost
 
 /-! The learner ranges over whole input families. Verifier runs have
     their own weights. The experiment supplies the hardness assumption. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Learning.Enwik8.Study
 open Training Security
