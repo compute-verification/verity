@@ -5,7 +5,7 @@ import security.Properties.Compute
     (`Verity.Compute.accounting`, `spot`), supplied at each first challenge. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
-open Rounds Rounds.Execution Verity Verity.Compute
+open Common Rounds Rounds.Execution Verity Verity.Compute
 
 variable {S : Scheme} (saltBits sampleBits : Nat) {σ : Strategy} {d : Message} {sources : List Message}
 
@@ -21,7 +21,7 @@ theorem accounting_spot {c1 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = som
     (within : Within (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) (hits sources spotError))
     (positiveDen : 0 < den)
     (share : num * total S T ≤ (total S T + 1 - m) * den) (M : Nat → Bool)
-    (excluded : ∀ u, M u = true ↔ ¬Opened S σ d sources c1 u) :
+    (excluded : ∀ u, M u = true ↔ ¬OpenedTile S σ d sources c1 u) :
     ¬(positions S T).harmful ⟨m, ⟨(den - num) ^ t, den ^ t⟩⟩ M ∨
       hits sources (fun c2 => verdict S saltBits sampleBits σ d c1 c2 = some [true] ∧
           ((σ [[c1], [c1, c2]]).map (over S d c1 ticket c2)).getD 0 = 0) ≤
@@ -36,7 +36,7 @@ theorem accounting_spot {c1 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = som
         refine (hits.count _ _ fun n => ?_).symm
         have := excluded (owner (weights S T) n)
         cases hM : M (owner (weights S T) n) <;> simp_all [wrong]
-      have all := hits_compl (wrong S σ d sources c1 T) (List.range (total S T))
+      have all := hits_compl (List.range (total S T)) (wrong S σ d sources c1 T)
       rw [List.length_range] at all
       have heavy : num * total S T ≤ hits (List.range (total S T)) (wrong S σ d sources c1 T) * den := by
         have less : (PoUW.credited (positions S T).positions (positions S T).needs M).length < m := harm

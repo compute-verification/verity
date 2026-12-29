@@ -6,7 +6,7 @@ import constructions.PearlPlus.Open
     equation, and `checks_of_equations` gives the check. ONE execution of the honest prover; no assumption. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
-open Rounds Rounds.Execution
+open Common Rounds Rounds.Execution
 
 /-- The sample draws below the total, at every total above 0. -/
 def SampleBelow (S : Scheme) : Prop :=
@@ -48,39 +48,6 @@ private theorem opensAll_rows (opens : ∀ domain vs i v, vs[i]? = some v → S.
     rw [List.getElem?_eq_getElem (all i List.mem_cons_self)]
     rfl
 
-private theorem zip_mapM {α β : Type} (f : α → Option β) : ∀ (l : List α) (l' : List β), l.mapM f = some l' →
-    ∀ x ∈ l.zip l', f x.1 = some x.2
-  | [], _, _, x, h => by simp at h
-  | a :: l, l', e, x, h => by
-    rw [List.mapM_cons] at e
-    cases fa : f a with
-    | none => simp [fa] at e
-    | some b =>
-      cases fl : l.mapM f with
-      | none => simp [fa, fl] at e
-      | some bs =>
-        simp [fa, fl] at e
-        subst e
-        rw [List.zip_cons_cons] at h
-        rcases List.mem_cons.1 h with rfl | h
-        · exact fa
-        · exact zip_mapM f l bs fl x h
-
-private theorem mapM_length {α β : Type} (f : α → Option β) : ∀ (l : List α) (l' : List β), l.mapM f = some l' →
-    l'.length = l.length
-  | [], l', e => by cases e; rfl
-  | a :: l, l', e => by
-    rw [List.mapM_cons] at e
-    cases fa : f a with
-    | none => simp [fa] at e
-    | some b =>
-      cases fl : l.mapM f with
-      | none => simp [fa, fl] at e
-      | some bs =>
-        simp [fa, fl] at e
-        subst e
-        simp [mapM_length f l bs fl]
-
 /-- **The honest opening satisfies its tile's equation**, at every tile of a servable work. -/
 theorem honest_equation {c1 : Message} (sv : Servable S w c1) {u : Nat} (lt : u < (w.laid S).length) :
     ∃ o inBound, w.opening S (S.salt (unword c1) (w.operands.map S.commit)) u = some o ∧
@@ -102,13 +69,6 @@ theorem honest_equation {c1 : Message} (sv : Servable S w c1) {u : Nat} (lt : u 
   · refine sv.opens _ _ _ _ ?_
     rw [Work.leaves, List.getElem?_mapIdx, hu]
     simp [hp]
-
-private theorem mapM_some {α β : Type} (f : α → Option β) (g : α → β) : ∀ l : List α, (∀ x ∈ l, f x = some (g x)) →
-    l.mapM f = some (l.map g)
-  | [], _ => rfl
-  | a :: l, h => by
-    rw [List.mapM_cons, h a List.mem_cons_self, mapM_some f g l fun x m => h x (List.mem_cons_of_mem _ m)]
-    rfl
 
 private theorem mem_zip_map {α β : Type} (g : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map g) →
     x.1 ∈ l ∧ x.2 = g x.1
@@ -142,7 +102,8 @@ theorem honestRunAccepted (below : SampleBelow S) (saltBits sampleBits : Nat) :
   have hopen : w.openings S c1 c2 = some (enc S.width (unframes (((picks S (w.ticket S salt) (unword c2)).map
       fun u => (w.opening S salt u).getD blank).map Opening.words))) := by
     simp only [Work.openings, hsalt]
-    rw [mapM_some _ (fun u => ((w.opening S salt u).getD blank).words) _ fun u mu => by rw [hg u mu]; rfl]
+    rw [mapM_eq_some.mpr ((List.map_congr_left fun u mu => by rw [hg u mu]; rfl).trans List.map_map.symm :
+      _ = List.map some (List.map (fun u => ((w.opening S salt u).getD blank).words) _))]
     simp [List.map_map, Function.comp_def]
   rw [verdict_eq]
   simp only [h1, h2, ↓reduceIte]

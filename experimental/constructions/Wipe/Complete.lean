@@ -1,10 +1,10 @@
 import constructions.Wipe.Join
 
 /-! Completeness at every size: a prover that answers every read with its label in time is accepted, its
-    count is the network attester's, and it relays no forgery. ONE execution. -/
+    count is the network attester's, and the finder returns no forgery. ONE execution. -/
 set_option autoImplicit false
 namespace Constructions.Wipe
-open Verity Rounds Rounds.Execution
+open Verity Rounds Rounds.Execution Constructions.Common
 
 variable (σ : Strategy) (S : Scheme) (P : Params) (d : Attesters) (session : Message)
 
@@ -39,13 +39,13 @@ theorem Punctual.timely (on : Punctual P d) : ∀ st ∈ d.times, late P st = fa
 
 /-- What is said and heard before the record, when every read is answered with its label. -/
 theorem before_words (true_ : Truthful σ S P d session) (on : Punctual P d) :
-    said (before σ S P d session) = words S P d session P.reads ∧
+    Says (before σ S P d session) (words S P d session P.reads) ∧
       delivered PROVER (before σ S P d session) = heard S P d session P.reads := by
   rw [before_eq]
   have run : ∀ j ≤ P.reads,
-      let h := ((List.range j).flatMap (readTurns S P)).foldl (step σ PROVER d.inputs (some session))
+      let h := ((List.range j).flatMap (readTurns S P)).foldl (lineTurn σ PROVER d.inputs session)
         (opened σ S P d session)
-      said h = words S P d session j ∧ delivered PROVER h = heard S P d session j := by
+      Says h (words S P d session j) ∧ delivered PROVER h = heard S P d session j := by
     intro j
     induction j with
     | zero =>
@@ -92,11 +92,6 @@ theorem pick_grown (a : Option Message) (ms t : List (Option Message)) (i : Nat)
   rw [Nat.mod_eq_of_lt (by simp; omega),Nat.mod_eq_of_lt (by simp; omega),
     List.getElem?_append_left (by simp; omega)]
 
-theorem mapM_somes {α : Type} (xs : List α) : (xs.map some).mapM id = some xs := by
-  induction xs with
-  | nil => rfl
-  | cons a xs ih => simp [ih]
-
 /-- What the attester's record turn is delivered, and its record. -/
 theorem record_made (true_ : Truthful σ S P d session) (on : Punctual P d) :
     ∃ xs, recordReads σ S P d session = some xs ∧
@@ -105,8 +100,7 @@ theorem record_made (true_ : Truthful σ S P d session) (on : Punctual P d) :
   obtain ⟨w1,-,w4⟩ := words_wires S P d session P.reads
   refine ⟨d.secret :: d.coins :: ((if P.counted then [d.mark] else []) ++
     (List.range P.reads).map fun j => S.label d.secret (named S P d j)),?_,?_⟩
-  · rw [recordReads,args,spoken]
-    refine Eq.trans ?_ (mapM_somes _)
+  · refine (Says.args _ spoken _ _).trans (Eq.trans ?_ (mapM_map_some _))
     congr 1
     have answers : ((List.range P.reads).map fun j => Wire.at (7 + shift P + 2 * j)).map
         (pick (some session :: words S P d session P.reads)) =
@@ -114,9 +108,9 @@ theorem record_made (true_ : Truthful σ S P d session) (on : Punctual P d) :
       simp only [List.map_map]
       exact List.map_congr_left fun j m => words_answer j _ (List.mem_range.mp m)
     cases cnt : P.counted
-    · simp only [recordTurn,turn,cnt,Bool.false_eq_true,↓reduceIte,List.map_cons,w1,w4,answers,
+    · simp only [Bool.false_eq_true,↓reduceIte,List.map_cons,w1,w4,answers,
         List.cons_append,List.nil_append]
-    · simp only [recordTurn,turn,cnt,↓reduceIte,List.map_cons,w1,w4,answers,
+    · simp only [↓reduceIte,List.map_cons,w1,w4,answers,
         words_mark _ cnt,List.cons_append,List.nil_append]
   · have right : answered S P d.secret d.coins ((List.range P.reads).map fun j => S.label d.secret (named S P d j)) = true := by
       simp +contextual [answered,named]
@@ -125,24 +119,6 @@ theorem record_made (true_ : Truthful σ S P d session) (on : Punctual P d) :
       exact fun st m => on.timely st (List.mem_of_mem_take m)
     have all : d.times.take P.reads = d.times := by rw [← on.length,List.take_length]
     cases cnt : P.counted <;> simp [recorded,attesterRecord,cnt,none_,right,all,onTime]
-
-/-- A step of another party's turn, and one of the prover's. -/
-theorem said_other (h : Log) (t : Turn Ask) {xs : List Message} {y : Message} (ne : (t.action.party == PROVER) = false)
-    (got : args (some session) h t = some xs)
-    (made : t.action.respond (m := Id) (d.inputs (nextTurn h t.action.party)) xs = some y) :
-    said (step σ PROVER d.inputs (some session) h t) = said h ++ [some y] ∧
-      delivered PROVER (step σ PROVER d.inputs (some session) h t) = delivered PROVER h := by
-  refine ⟨by rw [said_step,reply_other _ _ _ _ _ _ ne,got]; exact congrArg (said h ++ [·]) made,?_⟩
-  rw [delivered_step _ _ _ _ _ _ _ got]
-  simp [show t.action.party ≠ PROVER by simpa using ne]
-
-theorem said_self (h : Log) (t : Turn Ask) {xs : List Message} {m : Message} (eq : (t.action.party == PROVER) = true)
-    (got : args (some session) h t = some xs) (made : σ (delivered PROVER h ++ [xs]) = some m) :
-    said (step σ PROVER d.inputs (some session) h t) = said h ++ [some m] ∧
-      delivered PROVER (step σ PROVER d.inputs (some session) h t) = delivered PROVER h ++ [xs] := by
-  refine ⟨by rw [said_step,reply_self _ _ _ _ _ _ eq,got]; exact congrArg (said h ++ [·]) made,?_⟩
-  rw [delivered_step _ _ _ _ _ _ _ got]
-  simp [show t.action.party = PROVER by simpa using eq]
 
 /-- What the verifier's check is delivered: the attester's own record, and its count. -/
 theorem verdict_reads (true_ : Truthful σ S P d session) (on : Punctual P d) :
@@ -166,72 +142,66 @@ theorem verdict_reads (true_ : Truthful σ S P d session) (on : Punctual P d) :
   generalize heard S P d session P.reads = hd at told long
   generalize hr : (onTime P d).message = record at made read
   have relay : ∀ (h : Log) (suf : List (Option Message)) (t : List (List Message)) (m : Message),
-      said h = w ++ suf → 1 < suf.length → (suf.reverse[1]?).join = some m → delivered PROVER h = hd ++ t →
-      said (step σ PROVER d.inputs (some session) h relayTurn) = w ++ (suf ++ [some m]) ∧
-        delivered PROVER (step σ PROVER d.inputs (some session) h relayTurn) = hd ++ (t ++ [[m]]) := by
+      Says h (w ++ suf) → 1 < suf.length → (suf.reverse[1]?).join = some m → delivered PROVER h = hd ++ t →
+      Says (lineTurn σ PROVER d.inputs session h relayTurn) (w ++ (suf ++ [some m])) ∧
+        delivered PROVER (lineTurn σ PROVER d.inputs session h relayTurn) = hd ++ (t ++ [[m]]) := by
     intro h suf t m s lt at_ told
-    have got : args (some session) h relayTurn = some [m] := by
-      simp [args,relayTurn,turn,s,pick_suffix _ _ _ 1 lt,at_]
-    obtain ⟨s',d'⟩ := said_self (σ := σ) h relayTurn (m := m) (by rfl) got (by
-      rw [told,true_.relays _ _ (by simp; omega)]; rfl)
-    exact ⟨by rw [s',s,List.append_assoc],by rw [d',told,List.append_assoc]⟩
-  obtain ⟨s1,d1⟩ := said_other (σ := σ) h0 (recordTurn S P) (y := record) (by rfl) reads made
-  rw [spoken] at s1
+    have got : relayTurn.args session h = some [m] :=
+      (Says.args _ s _ _).trans (by simp [pick_suffix _ _ _ 1 lt,at_])
+    obtain ⟨s',d'⟩ := s.prover (σ := σ) (d := d) relayTurn (by rfl) got
+    rw [told,true_.relays _ _ (by simp; omega)] at s'
+    exact ⟨by rw [← List.append_assoc]; exact s',by rw [d',told,List.append_assoc]⟩
+  obtain ⟨s1,d1⟩ := spoken.other (σ := σ) (recordTurn S P) (y := record) (by rfl) reads made
   rw [told] at d1
   simp only [closing,List.foldl_append,List.foldl_cons,List.foldl_nil]
-  generalize step σ PROVER d.inputs (some session) h0 (recordTurn S P) = h1 at s1 d1
-  obtain ⟨s2,d2⟩ := said_other (σ := σ) (d := d) (session := session) h1 (signatureTurn S) (xs := [session,record])
+  generalize lineTurn σ PROVER d.inputs session h0 (recordTurn S P) = h1 at s1 d1
+  obtain ⟨s2,d2⟩ := s1.other (σ := σ) (d := d) (session := session) (signatureTurn S) (xs := [session,record])
     (y := S.sign d.key session record) (by rfl)
-    (by simp [args,signatureTurn,turn,s1,pick_suffix _ _ _ 0]; simp [pick]) (by rfl)
-  rw [s1,List.append_assoc] at s2
+    ((Says.args _ s1 _ _).trans (by simp [pick_suffix _ _ _ 0]; simp [pick])) (by rfl)
+  rw [List.append_assoc] at s2
   rw [d1] at d2
-  generalize step σ PROVER d.inputs (some session) h1 (signatureTurn S) = h2 at s2 d2
+  generalize lineTurn σ PROVER d.inputs session h1 (signatureTurn S) = h2 at s2 d2
   obtain ⟨s3,d3⟩ := relay h2 _ [] record s2 (by simp) (by simp) (by simpa using d2)
-  generalize step σ PROVER d.inputs (some session) h2 relayTurn = h3 at s3 d3
+  generalize lineTurn σ PROVER d.inputs session h2 relayTurn = h3 at s3 d3
   obtain ⟨s4,-⟩ := relay h3 _ _ (S.sign d.key session record) s3 (by simp) (by simp) d3
-  generalize step σ PROVER d.inputs (some session) h3 relayTurn = h4 at s4
+  generalize lineTurn σ PROVER d.inputs session h3 relayTurn = h4 at s4
   have times : (onTime P d).times.length = P.reads := on.length
+  have zero : ∀ l : List (Option Message), pick (some session :: l) (.at 0) = some session := fun l => by simp [pick]
   cases cnt : P.counted
   · simp only [shift,cnt,Bool.false_eq_true,↓reduceIte,Nat.add_zero] at size w4 wc ⊢
-    obtain ⟨s5,-⟩ := said_other (σ := σ) (d := d) (session := session) h4 (openingsTurn S P) (xs := [d.coins,record])
+    obtain ⟨s5,-⟩ := s4.other (σ := σ) (d := d) (session := session) (openingsTurn S P) (xs := [d.coins,record])
       (y := S.opening d.coins P.reads) (by rfl)
-      (by simp [args,openingsTurn,turn,shift,cnt,s4,pick_suffix _ _ _ 3,pick_grown _ w _ 4 (by omega),w4])
+      ((Says.args _ s4 _ _).trans (by simp [shift,cnt,pick_suffix _ _ _ 3,pick_grown _ w _ 4 (by omega),w4]))
       (by change (Record.read record).map _ = _; rw [read,Option.map_some,times])
-    rw [s4] at s5
     simp only [List.foldl_nil]
-    generalize step σ PROVER d.inputs (some session) h4 (openingsTurn S P) = h5 at s5
-    have zero : ∀ l : List (Option Message), pick (some session :: l) (.at 0) = some session := fun l => by simp [pick]
-    simp [args,verdictTurn,shift,cnt,s5,zero,pick_suffix _ _ _ 0,pick_suffix _ _ _ 1,pick_suffix _ _ _ 2,
-      pick_grown _ w _ 5 (by omega),wc]
+    refine (Says.args _ s5 _ _).trans ?_
+    simp [verdictWires,shift,cnt,zero,pick_suffix _ _ _ 0,pick_suffix _ _ _ 1,pick_suffix _ _ _ 2,pick_grown _ w _ 5 (by omega),wc]
   · simp only [shift,cnt,↓reduceIte] at size w4 wc ⊢
     simp only [List.foldl_cons,List.foldl_nil]
-    obtain ⟨s5,-⟩ := said_other (σ := σ) (d := d) (session := session) h4 countTurn
+    obtain ⟨s5,-⟩ := s4.other (σ := σ) (d := d) (session := session) countTurn
       (xs := [d.mark,record,S.sign d.key session record]) (y := word 64 d.egress ++ d.mark) (by rfl)
-      (by simp [args,countTurn,turn,s4,pick_suffix _ _ _ 3,pick_suffix _ _ _ 2,pick_grown _ w _ 2 (by omega),wm cnt])
+      ((Says.args _ s4 _ _).trans (by simp [pick_suffix _ _ _ 3,pick_suffix _ _ _ 2,pick_grown _ w _ 2 (by omega),wm cnt]))
       (by rfl)
-    rw [s4,List.append_assoc] at s5
-    generalize step σ PROVER d.inputs (some session) h4 countTurn = h5 at s5
-    obtain ⟨s6,-⟩ := said_other (σ := σ) (d := d) (session := session) h5 (openingsTurn S P) (xs := [d.coins,record])
+    rw [List.append_assoc] at s5
+    obtain ⟨s6,-⟩ := s5.other (σ := σ) (d := d) (session := session) (openingsTurn S P) (xs := [d.coins,record])
       (y := S.opening d.coins P.reads) (by rfl)
-      (by simp [args,openingsTurn,turn,shift,cnt,s5,pick_suffix _ _ _ 4,pick_grown _ w _ 5 (by omega),w4])
+      ((Says.args _ s5 _ _).trans (by simp [shift,cnt,pick_suffix _ _ _ 4,pick_grown _ w _ 5 (by omega),w4]))
       (by change (Record.read record).map _ = _; rw [read,Option.map_some,times])
-    rw [s5] at s6
-    generalize step σ PROVER d.inputs (some session) h5 (openingsTurn S P) = h6 at s6
-    have zero : ∀ l : List (Option Message), pick (some session :: l) (.at 0) = some session := fun l => by simp [pick]
-    simp [args,verdictTurn,shift,cnt,s6,zero,pick_suffix _ _ _ 0,pick_suffix _ _ _ 1,pick_suffix _ _ _ 2,
+    refine (Says.args _ s6 _ _).trans ?_
+    simp [verdictWires,shift,cnt,zero,pick_suffix _ _ _ 0,pick_suffix _ _ _ 1,pick_suffix _ _ _ 2,
       pick_suffix _ _ _ 3,pick_grown _ w _ 6 (by omega),wc]
 
 /-- **Completeness, at every size.** ONE execution of Core's graph, at any parameters. The prover answers
     every read with its label and relays what it is sent; the attester's session is on time; its key's
     signature verifies under a trusted key and its opening under its commitment; when the wipe is
     counted, the start mark is not empty. Then the run is accepted, the count its accept reads is the
-    network attester's, and the prover relayed no forgery. -/
+    network attester's, and the finder returns no forgery. -/
 theorem complete (true_ : Truthful σ S P d session) (on : Punctual P d)
     (signed : ∃ pk ∈ P.trusted, S.verify pk session (onTime P d).message (S.sign d.key session (onTime P d).message) = true)
     (opens : S.opens session (S.commit session d.coins) P.reads (S.opening d.coins P.reads) = true)
     (marked : P.counted = true → d.mark ≠ []) :
     verdict S P σ PROVER d session = some [true] ∧
-      (P.counted = true → reported σ S P d session = some d.egress) ∧ ¬Forged σ S P d session := by
+      (P.counted = true → reported σ S P d session = some d.egress) ∧ forgery σ S P d session = none := by
   have del := verdict_reads true_ on
   have read : Record.read (onTime P d).message = some (onTime P d) :=
     read_message _ on.fillEnd (by simpa [onTime,on.length] using on.reads) on.small
@@ -249,15 +219,15 @@ theorem complete (true_ : Truthful σ S P d session) (on : Punctual P d)
       · simp [counts,onTime,c,marked c,drop_word]
     simp only [List.cons_append,List.nil_append,accepts,read,Option.any_some,checks,trusted,passes,opens,count,Bool.and_self]
   · rw [reported,del]
-    simp [counted,egress,take_word,unword_word 64 _ on.egress]
-  · rintro ⟨xs,record,s,c,relayed,signature,rest,h1,h2,h3,differ,-⟩
-    obtain ⟨ys,g1,g2⟩ := record_made true_ on
-    rw [h1] at g1
-    cases g1
-    rw [h2] at g2
-    rw [h3] at del
-    simp only [List.cons_append,Option.some.injEq,List.cons.injEq] at del g2
-    exact differ (del.2.2.1.trans g2.symm)
+    simp [counted,egress,take_word,unword_word on.egress]
+  · obtain ⟨ys,reads,made⟩ := record_made true_ on
+    have signed : signedRecord σ S P d session = some (onTime P d).message := by
+      rw [signedRecord,reads,Option.bind_some,made]
+    refine Option.eq_none_iff_forall_ne_some.mpr fun b found => b.unsigned ?_
+    obtain ⟨-,s,c,rest,relayed⟩ := forgery_mem _ _ _ _ _ found
+    rw [del] at relayed
+    simp only [List.cons_append,Option.some.injEq,List.cons.injEq] at relayed
+    exact signed.trans (congrArg some relayed.2.2.1)
 
 /-- A server whose answers are its labels, on the table of the attester's, is such a prover. -/
 theorem Device.truthful {Z K : Type} (V : Device Z K) (z : Z) (width : ∀ i, (S.label d.secret i).length = P.bits)
@@ -296,7 +266,7 @@ theorem honest_truthful (width : ∀ i, (S.label d.secret i).length = P.bits)
     have filled_ : word 64 (named S P d j) ≠ [] := fun e => by simpa [e] using length_word 64 (named S P d j)
     rw [heard,List.range_succ,List.map_append,← List.cons_append]
     simp only [honest,Strategy.turns,List.map_cons,List.map_nil,List.getLast?_concat,Option.bind_some]
-    simp [Nat.succ_le_of_lt lt,answer,filled_,unword_word 64 _ small,filled,cut]
+    simp [Nat.succ_le_of_lt lt,answer,filled_,unword_word small,filled,cut]
   relays h xs lt := by
     simp only [honest,Strategy.turns,List.getLast?_append,List.length_append]
     simp [show ¬h.length = 0 by omega,show ¬h.length ≤ P.reads by omega]
@@ -308,7 +278,8 @@ theorem honest_accepted (width : ∀ i, (S.label d.secret i).length = P.bits)
     (opens : S.opens session (S.commit session d.coins) P.reads (S.opening d.coins P.reads) = true)
     (marked : P.counted = true → d.mark ≠ []) :
     verdict S P (honest P) PROVER d session = some [true] ∧
-      (P.counted = true → reported (honest P) S P d session = some d.egress) ∧ ¬Forged (honest P) S P d session :=
+      (P.counted = true → reported (honest P) S P d session = some d.egress) ∧
+      forgery (honest P) S P d session = none :=
   complete (honest_truthful width inside) on signed opens marked
 
 end Constructions.Wipe
