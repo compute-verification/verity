@@ -1,4 +1,4 @@
-import constructions.FlockTyped.Values
+import constructions.FlockTyped.Lincheck
 import constructions.Common.Response
 import security.Definitions.Argument
 import security.Definitions.Finite
@@ -45,14 +45,11 @@ variable
   (root : {S : Constraints} → List Bool → Table S → Root) (lagrange : E → Fin 64 → E)
   (link : (S : Constraints) → LinkPoints E S → Fin (2 * S.regions.length) → Claim E E S)
   (zerocheck : (S : Constraints) → Table S → ZerocheckCoins E S → Evaluations E E S × ZerocheckResponse E S)
-  (lincheck : (S : Constraints) → Table S → Evaluations E E S → LincheckCoins E S → Claim E E S × LincheckResponse E S)
   (ringSwitch : (S : Constraints) → Table S → (Fin S.claims → Claim E E S) → RingSwitchCoins E S →
     Batched E E S × RingSwitchResponse E S)
   (opening : (S : Constraints) → Witness S → Batched E E S → OpeningCoins E → Openings E × OpeningResponse E)
   (checkZerocheck : ∀ {A} [Sent E A] (S : Constraints), ZerocheckResponse A S → ZerocheckCoins E S →
     Evaluations E A S × List (Equation A))
-  (checkLincheck : ∀ {A} [Sent E A] (S : Constraints), Evaluations E A S → LincheckResponse A S → LincheckCoins E S →
-    Claim E A S × List (Equation A))
   (checkRingSwitch : ∀ {A} [Sent E A] (S : Constraints), (Fin S.claims → Claim E A S) → RingSwitchResponse A S →
     RingSwitchCoins E S → Batched E A S × List (Equation A))
   (checkOpening : ∀ {A} [Sent E A] (S : Constraints), Root → Batched E A S → OpeningResponse A → OpeningCoins E →
@@ -69,7 +66,7 @@ def gather {A : Type} {S : Constraints} (ab c : Claim E A S) (links : Fin (2 * S
 def repetition (S : Constraints) (w : Witness S) (links : Fin (2 * S.regions.length) → Claim E E S)
     (c : RepetitionCoins E S) : Openings E × RepetitionResponse E S :=
   let (ev, zr) := zerocheck S w.table c.zerocheck
-  let (ab, lr) := lincheck S w.table ev c.lincheck
+  let (ab, lr) := lincheck lagrange S w.table ev c.lincheck
   let (b, sr) := ringSwitch S w.table (gather ab (ev.cClaim lagrange) links) c.ringSwitch
   opening S w b c.opening |> mapResponse (⟨zr, lr, sr, ·⟩)
 
@@ -77,11 +74,11 @@ def repetition (S : Constraints) (w : Witness S) (links : Fin (2 * S.regions.len
 def checkRepetition {A : Type} [Sent E A] (S : Constraints) (r : Root) (links : Fin (2 * S.regions.length) → Claim E A S)
     (m : RepetitionResponse A S) (c : RepetitionCoins E S) : (Openings A → List (Equation A) × Bool) × List (Equation A) :=
   let (ev, e₁) := checkZerocheck S m.zerocheck c.zerocheck
-  let (ab, e₂) := checkLincheck S ev m.lincheck c.lincheck
+  let (ab, e₂) := checkLincheck lagrange S ev m.lincheck c.lincheck
   let (b, e₃) := checkRingSwitch S (gather ab (ev.cClaim lagrange) links) m.ringSwitch c.ringSwitch
   (checkOpening S r b m.opening c.opening, e₁ ++ e₂ ++ e₃)
-local notation "rep" => repetition lagrange zerocheck lincheck ringSwitch opening
-local notation "checkRep" => checkRepetition lagrange checkZerocheck checkLincheck checkRingSwitch checkOpening
+local notation "rep" => repetition lagrange zerocheck ringSwitch opening
+local notation "checkRep" => checkRepetition lagrange checkZerocheck checkRingSwitch checkOpening
 
 /-- The table is sent as its root; the openings of both repetitions come after every coin. -/
 def session (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
@@ -99,9 +96,9 @@ def equations {A : Type} [Sent E A] (S : Constraints) (m : SessionResponse A S) 
   let (owed₂, e₂) := checkRep S m.root links m.second c.second
   (e₁ ++ e₂ ++ (owed₁ m.openings.1).1 ++ (owed₂ m.openings.2).1, (owed₁ m.openings.1).2 && (owed₂ m.openings.2).2)
 local notation "sessionOf" => session (root := root) (lagrange := lagrange) (link := link) (zerocheck := zerocheck)
-  (lincheck := lincheck) (ringSwitch := ringSwitch) (opening := opening) (D := D) (commit := commit)
+  (ringSwitch := ringSwitch) (opening := opening) (D := D) (commit := commit)
   (constraints := constraints) (encode := encode)
-local notation "equationsOf" => equations lagrange link checkZerocheck checkLincheck checkRingSwitch checkOpening
+local notation "equationsOf" => equations lagrange link checkZerocheck checkRingSwitch checkOpening
 
 /-- **Flock** accepts when every equation holds and every path verifies. -/
 def flock [DecidableEq E] (s : CircuitStatement D commit) (m : SessionResponse E (constraints s))
@@ -145,8 +142,8 @@ def Simulation (s : CircuitStatement D commit) {Dist : Type → Type} [Functor D
     (close : Dist (Masked E (constraints s) Inner) → Dist (Masked E (constraints s) Inner) → Prop) : Prop :=
   SHVZK (Statement := Unit) (fun _ a => Relation D eval commit s a) (fun _ a t => (a, t)) id
     (fun wt c _ => maskedSession (root := root) (lagrange := lagrange) (link := link) (zerocheck := zerocheck)
-      (lincheck := lincheck) (ringSwitch := ringSwitch) (opening := opening) (checkZerocheck := checkZerocheck)
-      (checkLincheck := checkLincheck) (checkRingSwitch := checkRingSwitch) (checkOpening := checkOpening)
+      (ringSwitch := ringSwitch) (opening := opening) (checkZerocheck := checkZerocheck)
+      (checkRingSwitch := checkRingSwitch) (checkOpening := checkOpening)
       (D := D) (commit := commit) (constraints := constraints) (encode := encode) (padsRoot := padsRoot) (read := read)
       (mask := mask) (inner := inner)
       s wt.1 wt.2 c)
@@ -161,7 +158,7 @@ end Masked
 def Completeness [DecidableEq E] (s : CircuitStatement D commit) (draws : List (List Bool × SessionCoins E (constraints s)))
     (ε : Nat) : Prop :=
   Complete (Statement := Unit) (fun _ a => Relation D eval commit s a) (fun _ a (t : List Bool) => (a, t)) id
-    (fun wt c _ => flock (lagrange := lagrange) (link := link) (checkZerocheck := checkZerocheck) (checkLincheck := checkLincheck)
+    (fun wt c _ => flock (lagrange := lagrange) (link := link) (checkZerocheck := checkZerocheck)
       (checkRingSwitch := checkRingSwitch) (checkOpening := checkOpening) (D := D) (commit := commit) (constraints := constraints) s
       (sessionOf s wt.1 wt.2 c) c)
     (fun _ accepted => accepted = true) (fun _ _ E => hits draws E ≤ ε)
@@ -194,8 +191,10 @@ def KnowledgeSoundness (s : CircuitStatement D commit) {Prover Transcript Seed :
 def ZerocheckCorrect : Prop := ∀ S (z : Table S) c, Satisfies S z → let r := zerocheck S z c
   (checkZerocheck S r.2 c).1 = r.1 ∧ Hold (checkZerocheck S r.2 c).2 ∧ r.1.Holds lagrange z
 
-def LincheckCorrect : Prop := ∀ S (z : Table S) ev c, ev.Holds lagrange z → let r := lincheck S z ev c
-  (checkLincheck S ev r.2 c).1 = r.1 ∧ Hold (checkLincheck S ev r.2 c).2 ∧ r.1.Holds z
+/-- The batch reads the pin, so the lincheck's law takes the table's constraints too. -/
+def LincheckCorrect : Prop := ∀ S (z : Table S) ev c, Satisfies S z → ev.Holds lagrange z →
+  let r := lincheck lagrange S z ev c
+  (checkLincheck lagrange S ev r.2 c).1 = r.1 ∧ Hold (checkLincheck lagrange S ev r.2 c).2 ∧ r.1.Holds z
 
 def RingSwitchCorrect (pack : (Fin 128 → Bool) → E) : Prop := ∀ S (z : Table S) cs c, (∀ i, (cs i).Holds z) →
   let r := ringSwitch S z cs c

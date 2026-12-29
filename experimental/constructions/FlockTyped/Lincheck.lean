@@ -7,6 +7,7 @@ form in the pads when masked. No theorem here needs the field's laws. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 
+section tables
 variable {E A : Type} [Add E] [Mul E] [Zero E] [Add A] [HMul A E A] [Zero A] {n : Nat}
 
 def sum (h : Nat) (f : Nat → E) : E := (List.range h).foldr (fun i s => f i + s) 0
@@ -68,5 +69,67 @@ the same coins gives it with the sent entries. Flock decides the equation; maske
 def check (r : Fin n → E) (c : Nat → E) (claim : A) (response : (Fin n → A × A) × (Fin 64 → A)) : A × (A × A) :=
   let final := Fin.foldl n (fun claim i => update claim (response.1 i) (r i)) claim
   (final, (dot response.2 (fold 64 n r c), final))
+
+end tables
+
+/-! ## The lincheck phase
+
+zerocheck leaves a = A·z and b = B·z at (z, ρ). Over the block's columns c, both are one sum against the witness
+folded over the blocks at ρ's block coordinates, and with the pin, whose column is one in every block, α·a + b + β
+is Σ_c circuit(c)·witness(c), where circuit(c) is Σ_i L_i(z)·eq(ρ's in-block coordinates, i)·(α·A[i, c] + B[i, c]),
+plus β at the pin. The rounds fold both tables, the top bit first; the prover then sends the witness's 64 entries, and
+the last coin reads them at its skip weights. Since the rounds bind the top bit first, the claim's point is the round
+coins reversed, then ρ's block coordinates. -/
+section phase
+variable {E A : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1]
+
+/-- ρ's coordinates on a column's bits above the six skip bits. -/
+def Constraints.inner (S : Constraints) (ρ : Fin (S.m - 6) → E) : Fin (S.kLog - 6) → E :=
+  fun j => ρ ⟨j.val, by have := j.isLt; unfold Constraints.m; omega⟩
+
+/-- ρ's coordinates on the block bits. -/
+def Constraints.outer (S : Constraints) (ρ : Fin (S.m - 6) → E) : Fin S.blocksLog → E :=
+  fun j => ρ ⟨S.kLog - 6 + j.val, by have := j.isLt; have := S.six; unfold Constraints.m; omega⟩
+
+/-- The circuit's table at zerocheck's point (z, ρ), batched by α and β. -/
+def lincheckCircuit (lagrange : E → Fin 64 → E) (S : Constraints) (z : E) (ρ : Fin (S.m - 6) → E) (α β : E) :
+    Nat → E := fun c =>
+  if hc : c < 2 ^ S.kLog then
+    sum (2 ^ S.kLog) (fun i => if hi : i < 2 ^ S.kLog then
+        lagrange z ⟨i % 64, Nat.mod_lt _ (by decide)⟩ * eqAt (S.inner ρ) (i / 64) *
+          ((if S.A ⟨i, hi⟩ ⟨c, hc⟩ then α else 0) + if S.B ⟨i, hi⟩ ⟨c, hc⟩ then 1 else 0)
+      else 0) + if c = S.pin.val then β else 0
+  else 0
+
+/-- The witness's columns, folded over the blocks at ρ's block coordinates. -/
+def lincheckWitness (S : Constraints) (ρ : Fin (S.m - 6) → E) (z : Table S) : Nat → E := fun c =>
+  if c < 2 ^ S.kLog then sum (2 ^ S.blocksLog) fun o => if bit z (o * 2 ^ S.kLog + c) then eqAt (S.outer ρ) o else 0
+  else 0
+
+/-- The skip weights at the last coin, on the first 64 entries. -/
+def skipWeights (lagrange : E → Fin 64 → E) (last : E) : Nat → E := fun s => if h : s < 64 then lagrange last ⟨s, h⟩ else 0
+
+/-- The rounds' point: their coins reversed, then ρ's block coordinates. -/
+def lincheckPoint (S : Constraints) (r : Fin (S.kLog - 6) → E) (ρ : Fin (S.m - 6) → E) : Fin (S.m - 6) → E :=
+  fun i => if h : i.val < S.kLog - 6 then r ⟨S.kLog - 6 - 1 - i.val, by omega⟩ else ρ i
+
+/-- **The lincheck phase.** Its useful value is the claim on the table that the row's entries and the last coin give;
+its response is the rounds' messages and the row. -/
+def lincheck (lagrange : E → Fin 64 → E) (S : Constraints) (z : Table S) (ev : Evaluations E E S)
+    (c : LincheckCoins E S) : Claim E E S × LincheckResponse E S :=
+  let ((_, folded), (rounds, _)) :=
+    lincheckTables c.rounds (lincheckCircuit lagrange S ev.z ev.ρ c.α c.β) (lincheckWitness S ev.ρ z)
+  let row := fun s : Fin 64 => folded s.val
+  (⟨dot row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩, ⟨rounds, row⟩)
+
+/-- **The lincheck's check**: the claim the rounds and the row leave, and the one equation, the folded circuit's. -/
+def checkLincheck (lagrange : E → Fin 64 → E) {A : Type} [Sent E A] (S : Constraints) (ev : Evaluations E A S)
+    (m : LincheckResponse A S) (c : LincheckCoins E S) : Claim E A S × List (Equation A) :=
+  letI : Zero A := ⟨Sent.zero E⟩
+  let (_, equation) := check c.rounds (lincheckCircuit lagrange S ev.z ev.ρ c.α c.β) (ev.a * c.α + ev.b + c.β)
+    (m.rounds, m.row)
+  (⟨dot m.row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩, [equation])
+
+end phase
 
 end Constructions.FlockTyped

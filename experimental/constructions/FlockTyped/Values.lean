@@ -11,9 +11,10 @@ structure Region (kLog blocksLog : Nat) where
   (bits : Fin (2^blocksLog) → Fin positions.length → Bool)
 
 /-- A block-diagonal R1CS over GF(2): 2^blocksLog blocks of 2^kLog bits, each with the same A and B and a
-    pinned one, and the public regions. -/
+    pinned one, and the public regions. A block holds at least the 64 bits of the skip index. -/
 structure Constraints where
   (kLog blocksLog : Nat)
+  (six : 6 ≤ kLog)
   (A B : Fin (2^kLog) → Fin (2^kLog) → Bool)
   (pin : Fin (2^kLog))
   (regions : List (Region kLog blocksLog))

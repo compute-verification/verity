@@ -26,7 +26,8 @@ numbers A over the coins E. `session` and `equations` compose them; `flock` deci
 The phases' two sumchecks run on tables (`Lincheck.lean`, `Zerocheck.lean`): `lincheckTables` and `zerocheckTables`
 are the honest computations, `check`, `update`, `zerocheckRound` and `zerocheckCheck` the verifier's. `Sumcheck.lean`
 is their loop as one graph of Core's (`round`, `sumcheck`), `Masked.lean` the same loop behind pads, and `Loop.lean`
-its run against any prover; their laws are under `security/Proofs/Constructions/FlockTyped/`.
+its run against any prover; their laws are under `security/Proofs/Constructions/FlockTyped/`. The lincheck phase is
+defined from them (`lincheck`, `checkLincheck`), and its law `LincheckCorrect` is proved (`lincheck_phase_correct`).
 
 zerocheck's c (`Evaluations.cClaim`) skips lincheck for the ring switch (`gather`). The openings come after every
 coin, so the opening's check is owed until then (`checkRepetition`).
