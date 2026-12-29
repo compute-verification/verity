@@ -194,7 +194,7 @@ theorem coin_of_close {p : Params} {c : Commitment} {e : Evidence} {S : Closes} 
     ∀ (t : Fin 6) coin, Released e t coin → coin = coins t := by
   obtain ⟨x, hx, ops⟩ := ops_of_close hd (fun x hx => (hf x hx).1) hr hb
   intro t coin ⟨now, l, hl, hop⟩
-  obtain ⟨l', hl', e'⟩ := List.mem_map.1 (ops ▸ List.mem_map_of_mem (f := (·.op)) (Array.mem_toList_iff.2 hl))
+  obtain ⟨l', hl', e'⟩ := List.mem_map.1 (ops ▸ List.mem_map_of_mem (f := fun l : Line => l.op) (Array.mem_toList_iff.2 hl))
   exact (hf x hx).2 t now coin ⟨l', Array.mem_toList_iff.1 hl', e'.trans hop⟩
 
 end Verity.Constructions.Poub
