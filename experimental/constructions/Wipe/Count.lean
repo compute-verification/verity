@@ -51,47 +51,14 @@ theorem subs_of_length : ∀ (l : List α) (m : Nat), 0 < l.length →
 
 end lists
 
-section counts
-variable {A B : Type}
-
-/-- Only the rows of a set that few members of xs are in contribute. -/
-theorem hits_few (f : A → List B) (E : B → Prop) (H : List A) (c : Nat) (xs : List A) (nodup : xs.Nodup)
-    (each : ∀ a ∈ xs, hits (f a) E ≤ c) (absent : ∀ a ∈ xs, a ∉ H → hits (f a) E = 0) :
-    hits (xs.flatMap f) E ≤ H.length * c := by
-  classical
-  have cut : ∀ l : List A, (∀ a ∈ l, a ∈ xs) → hits (l.flatMap f) E = hits ((l.filter (· ∈ H)).flatMap f) E := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons a l ih =>
-      intro sub
-      have ih := ih fun b m => sub b (List.mem_cons_of_mem _ m)
-      rw [List.flatMap_cons,hits_append,ih]
-      by_cases mem : a ∈ H
-      · simp [mem,hits_append]
-      · simp [mem,absent a (sub a List.mem_cons_self) mem]
-  rw [cut xs fun _ m => m]
-  refine Nat.le_trans (hits_flatMap f E c _ fun a m => each a (List.mem_filter.mp m).1) (Nat.mul_le_mul_right c ?_)
-  exact (nodup.sublist List.filter_sublist).length_le_of_subset fun a m => by simpa using (List.mem_filter.mp m).2
-
-end counts
-
 /-- **Sampling.** COUNT over the sequences of k reads. If after every history the set H holds at most g
     indices, at most g^k sequences put every read in the set of the reads before it. -/
-theorem sampling (xs : List Nat) (nodup : xs.Nodup) (g : Nat) : ∀ (k : Nat) (H : List Nat → List Nat),
-    (∀ h, (H h).length ≤ g) →
-    hits (seqs xs k) (fun c => ∀ (j i : Nat), c[j]? = some i → i ∈ H (c.take j)) ≤ g^k
-  | 0, H, _ => by unfold hits; exact List.countP_le_length
-  | k+1, H, few => by
-    rw [seqs_succ]
-    refine Nat.le_trans (hits_few _ _ (H []) (g^k) xs nodup (fun a _ => ?_) fun a _ out => ?_) ?_
-    · rw [hits_map]
-      refine Nat.le_trans (hits.mono _ fun c all j i at_ => ?_) (sampling xs nodup g k (fun h => H (a :: h)) fun h => few _)
-      simpa using all (j+1) i (by simpa using at_)
-    · rw [hits_map]
-      exact hits.zero _ fun c _ all => out (by simpa using all 0 a (by simp))
-    · rw [Nat.pow_succ,Nat.mul_comm (g^k)]
-      exact Nat.mul_le_mul_right _ (few [])
+theorem sampling (xs : List Nat) (nodup : xs.Nodup) (g : Nat) (k : Nat) (H : List Nat → List Nat)
+    (few : ∀ h, (H h).length ≤ g) :
+    hits (seqs xs k) (fun c => ∀ (j i : Nat), c[j]? = some i → i ∈ H (c.take j)) ≤ g^k := by
+  refine (hits_good_after xs 0 g k (fun h i => i ∈ H h) fun h => ⟨Nat.zero_le _,Nat.le_trans ?_ (few h)⟩).2
+  rw [hits.count xs (fun i => decide (i ∈ H h)) fun i => by simp,List.countP_eq_length_filter]
+  exact (nodup.sublist List.filter_sublist).length_le_of_subset fun i m => by simpa using (List.mem_filter.mp m).2
 
 /-- Every pair. -/
 def product {A B : Type} (xs : List A) (ys : List B) : List (A × B) := xs.flatMap fun x => ys.map (Prod.mk x)

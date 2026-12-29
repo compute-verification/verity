@@ -42,23 +42,23 @@ structure Scheme where
     words, each with a salt, under one commitment. -/
 def Commits (commit : Nat → Nat → Nat) (c B salt : Nat) : Prop := commit B salt = c
 
+instance (commit : Nat → Nat → Nat) (c B salt : Nat) : Decidable (Commits commit c B salt) :=
+  inferInstanceAs (Decidable (commit B salt = c))
+
 /-- **The finder of a commitment's break**, from two openings: a collision where the data differ and the
     two commitments are one. -/
 def openings (commit : Nat → Nat → Nat) (B salt B' salt' : Nat) : Option (Collision (Commits commit)) :=
-  if h : B ≠ B' ∧ commit B salt = commit B' salt' then some ⟨commit B' salt',B,B',salt,salt',h.1,h.2,rfl⟩ else none
+  Collision.between (Commits commit) (commit B' salt') B salt B' salt'
 
 theorem openings_isSome {commit : Nat → Nat → Nat} {B salt B' salt' : Nat} (ne : B ≠ B')
-    (eq : commit B salt = commit B' salt') : (openings commit B salt B' salt').isSome = true := by
-  rw [openings,dite_eq_left ⟨ne,eq⟩]; rfl
+    (eq : commit B salt = commit B' salt') : (openings commit B salt B' salt').isSome = true :=
+  Collision.between_isSome ne eq rfl
 
 /-- The break the finder returns is the two openings. -/
 theorem openings_mem {commit : Nat → Nat → Nat} {B salt B' salt' : Nat} {c : Collision (Commits commit)}
     (h : openings commit B salt B' salt' = some c) :
-    c.left = B ∧ c.leftOpening = salt ∧ c.right = B' ∧ c.rightOpening = salt' := by
-  unfold openings at h
-  split at h
-  · cases h; exact ⟨rfl,rfl,rfl,rfl⟩
-  · cases h
+    c.left = B ∧ c.leftOpening = salt ∧ c.right = B' ∧ c.rightOpening = salt' :=
+  (Collision.between_mem h).2
 
 /-- One event of the execution phase. A write commits block j's data and draws its key; a re-key draws
     a fresh key for block j; a read names its block itself. -/

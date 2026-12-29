@@ -10,7 +10,7 @@ open Common Rounds Rounds.Execution Verity
 
 /-- **A sample within no source of uniform**: the digits of the source, over the W^t sources below W^t. -/
 theorem within_digits (W t : Nat) : Within (baseDigits W t) t (List.range (W ^ t)) W 0 := by
-  intro E
+  refine within_iff.mpr fun E => ?_
   rw [baseDigits_uniform, List.length_range, Nat.zero_mul, Nat.add_zero]
   exact Nat.le_refl _
 
@@ -21,7 +21,7 @@ def messages (bits : Nat) : List Message := (List.range (2 ^ bits)).map (word bi
 theorem digits_within (k t bits : Nat) (size : bits = k * t) :
     Within (fun c2 => baseDigits (2 ^ k) t (unword c2)) t (messages bits) (2 ^ k) 0 := by
   subst size
-  intro E
+  refine within_iff.mpr fun E => ?_
   have same : hits (messages (k * t)) (fun c2 => E (baseDigits (2 ^ k) t (unword c2))) = hits (seqs (List.range (2 ^ k)) t) E := by
     rw [← baseDigits_uniform, messages, hits_map, ← Nat.pow_mul]
     refine Nat.le_antisymm (hits.mono_mem _ fun c m h => ?_) (hits.mono_mem _ fun c m h => ?_)
@@ -122,7 +122,7 @@ theorem satisfiable : ∃ (S : Scheme) (saltBits sampleBits : Nat) (σ : Strateg
 theorem sample_not_uniform (S : Scheme) (t : Nat) (pos : 0 < t) (sources : List Message) (some : sources ≠ []) :
     ¬∀ ticket W, 0 < W → Within (fun c2 => S.sample (unword c2) ticket W) t sources W 0 := fun uniform => by
   obtain ⟨c, mem⟩ := List.exists_mem_of_ne_nil _ some
-  have at_ := uniform [] (sources.length + 1) (Nat.succ_pos _)
+  have at_ := within_iff.mp (uniform [] (sources.length + 1) (Nat.succ_pos _))
     (fun s => s = S.sample (unword c) [] (sources.length + 1))
   have hit : 0 < hits sources (fun c2 => S.sample (unword c2) [] (sources.length + 1) =
       S.sample (unword c) [] (sources.length + 1)) :=
@@ -148,8 +148,8 @@ def Direct (k t : Nat) : Prop :=
 
 /-- **`Direct` holds**: tickets that are the source's own digits, k bits each, under a ticket of 2^k tickets. -/
 theorem direct (k t : Nat) : Direct k t := by
-  intro E
+  unfold Direct
   simp only [Nat.pow_mul, ← baseDigits_eq]
-  exact within_digits (2 ^ k) t E
+  exact within_digits (2 ^ k) t
 
 end Constructions.PearlPlus

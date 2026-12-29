@@ -79,10 +79,7 @@ def storePair (S : Scheme) (D : Params) (store storePath : Nat → Nat) (σ : St
   let w := window D (words S D σ ω) t
   let r ← receiptAt S D t w u
   let (d,sp,_) ← openingOf (sampled S D t w) w.openings u
-  if h : d ≠ store r.unit ∧ S.inStore D.storeRoot r.unit d sp = true ∧
-      S.inStore D.storeRoot r.unit (store r.unit) (storePath r.unit) = true then
-    some ⟨((),D.storeRoot,r.unit),d,store r.unit,sp,storePath r.unit,h.1,h.2.1,h.2.2⟩
-  else none
+  Collision.between _ ((),D.storeRoot,r.unit) d sp (store r.unit) (storePath r.unit)
 
 /-- The break the finder returns is of the store's root at the receipt's unit: the run's opening of the
     receipt on the left, the store's on the right. -/
@@ -94,11 +91,8 @@ theorem storePair_mem {S : Scheme} {D : Params} {store storePath : Nat → Nat} 
       b.commitment = ((),D.storeRoot,r.unit) ∧ b.right = store r.unit ∧ b.rightOpening = storePath r.unit := by
   obtain ⟨r,a,h⟩ := Option.bind_eq_some_iff.mp h
   obtain ⟨⟨d,sp,pp⟩,o,h⟩ := Option.bind_eq_some_iff.mp h
-  dsimp only at h
-  split at h
-  · cases h
-    exact ⟨r,pp,a,o,rfl,rfl,rfl⟩
-  · cases h
+  obtain ⟨c,rfl,rfl,v,p⟩ := Collision.between_mem h
+  exact ⟨r,pp,a,o,c,v,p⟩
 
 /-- **The opened data is the store's, or this run's opening collides with the store's.** ONE
     execution, any prover, no assumption. For any store with a path `storePath g` for each unit g,
@@ -124,28 +118,20 @@ theorem store_or_break (S : Scheme) (D : Params) (store storePath : Nat → Nat)
   · exact .inl (same ▸ c.2)
   · refine .inr ?_
     simp only [storePair,a,sampled,o,Option.bind_eq_bind,Option.bind_some]
-    rw [dite_eq_left ⟨same,c.1,stored r.unit⟩]
-    rfl
+    exact Collision.between_isSome same c.1 (stored r.unit)
 
 /-- **The finder of a pass's break**, from two openings of one receipt: the receipt values of their data,
     where they differ and both open the pass's root at the receipt's position under its seed. -/
 def passPair (S : Scheme) (r : Receipt) (d pp d' pp' : Nat) : Option (Opened S.inPass) :=
-  if h : S.receipt r.seed r.unit (S.sketch r.seed d) ≠ S.receipt r.seed r.unit (S.sketch r.seed d') ∧
-      S.inPass r.seed r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed d)) pp = true ∧
-      S.inPass r.seed r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed d')) pp' = true then
-    some ⟨(r.seed,r.root,r.position),_,_,pp,pp',h.1,h.2.1,h.2.2⟩
-  else none
+  Collision.between _ (r.seed,r.root,r.position) (S.receipt r.seed r.unit (S.sketch r.seed d)) pp
+    (S.receipt r.seed r.unit (S.sketch r.seed d')) pp'
 
 /-- The break the finder returns is of the receipt's root and position, at the two openings' values. -/
 theorem passPair_mem {S : Scheme} {r : Receipt} {d pp d' pp' : Nat} {b : Opened S.inPass}
     (h : passPair S r d pp d' pp' = some b) : b.commitment = (r.seed,r.root,r.position) ∧
       b.left = S.receipt r.seed r.unit (S.sketch r.seed d) ∧ b.leftOpening = pp ∧
-      b.right = S.receipt r.seed r.unit (S.sketch r.seed d') ∧ b.rightOpening = pp' := by
-  unfold passPair at h
-  split at h
-  · cases h
-    exact ⟨rfl,rfl,rfl,rfl,rfl⟩
-  · cases h
+      b.right = S.receipt r.seed r.unit (S.sketch r.seed d') ∧ b.rightOpening = pp' :=
+  Collision.between_mem h
 
 /-- **One receipt value at a position, or the two openings collide.** Two openings of one receipt
     that both check give the same receipt value, or the finder `passPair` of the two returns a collision
@@ -158,7 +144,7 @@ theorem pass_or_break (S : Scheme) (D : Params) {r : Receipt} {d sp pp d' sp' pp
   simp only [Receipt.checks,Bool.and_eq_true] at a b
   by_cases same : S.receipt r.seed r.unit (S.sketch r.seed d) = S.receipt r.seed r.unit (S.sketch r.seed d')
   · exact .inl same
-  · exact .inr (by rw [passPair,dite_eq_left ⟨same,a.2,b.2⟩]; rfl)
+  · exact .inr (Collision.between_isSome same a.2 b.2)
 
 /-! Fixed before. A message is a function of the attester's coins before it. -/
 
