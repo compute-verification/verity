@@ -160,36 +160,6 @@ theorem lookup_of_mem {β : Type} : ∀ {l : List (ℕ × β)} {k : ℕ} {v : β
 def Registers (declared : Json) (a : ℕ) (x : ByteArray) : Prop :=
   ∃ e, (declaredTied declared).lookup s!"pearl-b/{a}" = some e ∧ get? e "root" = some (.str (hex x))
 
-/-- **The operands a one-pass run commits are exactly those its declaration registers**, each under the registered
-root: the pass states a root for each operand a record reads and for no other, each once. -/
-theorem mem_weightRoots_iff {i : Input} {pl : Plan} {declared : Json} {p : Pass}
-    (hpl : plan i = .ok pl) (htie : i.tie = some (windowOf declared i.coins i.manifests i.rounds))
-    (version : wVersion declared = .ok W_VERSION) (one : pl.passes = [p])
-    (read : ∀ ax ∈ p.weightRoots, ∃ u ∈ p.records, u.matmul.weight = ax.1)
-    (committed : ∀ u ∈ p.records, (p.weightRoots.lookup u.matmul.weight).isSome)
-    (distinct : (p.weightRoots.map (·.1)).Nodup) (a : ℕ) (x : ByteArray) :
-    (a, x) ∈ p.weightRoots ↔ Registers declared a x := by
-  obtain ⟨h1, h2⟩ := declared_operands hpl htie version one
-  have fwd : ∀ a x, (a, x) ∈ p.weightRoots → Registers declared a x := fun a x hax => by
-    obtain ⟨u, hu, hw⟩ := read _ hax
-    obtain ⟨e, he, hr⟩ := h1 u hu
-    have hw' : u.matmul.weight = a := hw
-    rw [hw'] at he hr
-    have hrb : rootB p a = x := by simp [rootB, lookup_of_mem hax distinct]
-    rw [hrb] at hr
-    exact ⟨e, he, hr⟩
-  refine ⟨fwd a x, fun ⟨e, he, hr⟩ => ?_⟩
-  obtain ⟨r, hr', hk⟩ := h2 _ (mem_of_lookup he) (operand_named a)
-  obtain rfl := operand_inj hk
-  obtain ⟨x₀, hx₀⟩ := Option.isSome_iff_exists.1 (committed r hr')
-  have hmem := mem_of_lookup hx₀
-  obtain ⟨e₀, he₀, hr₀⟩ := fwd _ _ hmem
-  cases he.symm.trans he₀
-  have := hr.symm.trans hr₀
-  simp only [Option.some.injEq, Json.str.injEq] at this
-  rw [hex_inj this]
-  exact hmem
-
 /-- The fixed operands' root reads the stated roots as a set: it is one for two lists of the same roots, each operand
 once. -/
 theorem weightsRoot_perm {l l' : List (ℕ × ByteArray)} (hp : l.Perm l') (hd : (l.map (·.1)).Nodup) :

@@ -33,7 +33,6 @@ DEPLOYED = {
     "Verity.Constructions.Pouw.Refines.toOption_eq_some": HEAVY + "Pearl+'s witnesses",
     "FlockArgument.tableOut": HEAVY + "a hundred modules of Flock's proofs",
     "Verity.Constructions.Poub.Library.Fixed.trans": OTHERS + "`Fixed`",
-    "Verity.Constructions.Wipe.enc_inj": OTHERS + "`enc`",
     "FlockArgument.Direct.view": HEAVY + "`Replay/LigeritoModel.lean`, nine hundred modules, below every file of ours",
     "FlockArgument.Direct.Keeps.bind": OTHERS + "`Keeps`",
 }
@@ -51,7 +50,6 @@ NEAR = {
     "FlockArgument.Masked.shvzk_of_masked_fitted_play": PINNED,
     "FlockArgument.Spot.spot_flock FlockArgument.Spot.spot_flock_pair": PINNED,
     "figure_11 figure_3_05": PINNED,
-    "headline headline_unbroken": PINNED,
     "Verity.Constructions.Poub.Library.relayed_credited_point Verity.Constructions.Poub.Library.relayed_point": PINNED,
     "Verity.Flock.Argument.Prover.merkle_accepts Verity.Flock.Argument.Prover.merkle_accepts_hm96": PINNED,
     "FlockArgument.Spot.TableCount FlockArgument.Spot.TableRate": "a count and a share, of one setting",

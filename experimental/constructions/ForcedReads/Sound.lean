@@ -44,19 +44,6 @@ theorem accepted (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω :
   rw [passTranscript,passLogAt,List.take_length,all]
   exact mapM_map_some ms
 
-/-- An accepted check parsed the messages into a view and passed the openings of its sampled reads. -/
-theorem accepts_opened (S : Scheme) (events : List Event) (ms : List (List Nat))
-    (ok : accepts S events ms = true) : ∃ v coin ws, view events ms {} = some (v,[[coin],ws]) ∧
-      opened S v.reads (S.sample coin v.reads.length) ws = true := by
-  unfold accepts acceptsPasses at ok
-  split at ok
-  · next v coin ws ms' eq =>
-    simp only [Bool.and_eq_true] at ok
-    cases ms' with
-    | nil => exact ⟨v,coin,ws,eq,ok.1⟩
-    | cons => cases ok.2
-  · cases ok
-
 /-- Openings that pass: every sampled read is checked against a data word, a salt and an encoding
     among the words opened. -/
 theorem opened_checks (S : Scheme) (reads : List Read) (ts ws : List Nat) (ok : opened S reads ts ws = true)
@@ -65,16 +52,6 @@ theorem opened_checks (S : Scheme) (reads : List Read) (ts ws : List Nat) (ok : 
   have ⟨B,salt,E,_,c,within⟩ := eachOpened_checks ok t mem
   have ⟨r,eq,c⟩ := (Option.any_eq_true ..).mp c
   ⟨r,B,salt,E,eq,c,within⟩
-
-/-- **What the check establishes**: the messages parse into a view, and every read the sample coin
-    picks has an opening under which its relation holds. ONE execution; no assumption. -/
-theorem accepts_holds (S : Scheme) (events : List Event) (ms : List (List Nat))
-    (ok : accepts S events ms = true) : ∃ v coin ws, view events ms {} = some (v,[[coin],ws]) ∧
-      ∀ t ∈ S.sample coin v.reads.length, ∃ r B salt, v.reads[t]? = some r ∧ r.Holds S B salt := by
-  obtain ⟨v,coin,ws,eq,opens⟩ := accepts_opened S events ms ok
-  refine ⟨v,coin,ws,eq,fun t mem => ?_⟩
-  obtain ⟨r,B,salt,E,at_,checks,-⟩ := opened_checks S v.reads _ _ opens t mem
-  exact ⟨r,B,salt,at_,((r.checks_iff S B salt E).mp checks).1⟩
 
 /-- **Two openings of a read hold the same data, or the finder `findOpeningBreak` returns the two, a collision of
     the commitment.** ONE execution; break returned. -/
@@ -170,19 +147,5 @@ theorem credited_commitment_before_key (S : Scheme) (es : Timed) (sorted : es.Pa
         (fun ω => logAt S (es.map (·.2)) σ ω ((before (es.map (·.2)) a).length + 1)) := by
   obtain ⟨a,b,ab,ha,hb⟩ := write_before_key sorted dx ky (data_before_keys r1 le x credited y mem d k dx ky)
   exact ⟨a,b,ha,hb,commitment_before_later_coins S _ σ a b x ab (by simp [List.getElem?_map,ha])⟩
-
-/-! A read alone. -/
-
-/-- **A digest fixed before the read's seed passes for few seeds.** Everything else in a read's
-    relation is fixed before its seed (`messages_fixed`), so for a digest that is too, the relation holds
-    for at most c of the seeds, where c bounds how many seeds H sends to one digest for one encoding. A
-    count over executions that differ in the read's seed: probability at most c over the number of
-    seeds. The bound c is a property of H; for H an idealized random function with d-bit digests it is
-    about the number of seeds over 2^d. -/
-theorem digest_before_seed (S : Scheme) (seeds : List Nat) (c : Nat)
-    (spread : ∀ E h, seeds.countP (fun s => S.hash s E = h) ≤ c) (r : Read) (B salt h : Nat) :
-    seeds.countP (fun s => decide (({r with seed := s, digest := h} : Read).Holds S B salt)) ≤ c :=
-  Nat.le_trans (List.countP_mono_left fun _ _ ok =>
-    decide_eq_true (of_decide_eq_true ok : Read.Holds S _ B salt).2.symm) (spread (S.codec.encode r.key B) h)
 
 end Constructions.ForcedReads

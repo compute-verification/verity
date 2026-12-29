@@ -33,10 +33,6 @@ def TicketFirst (runs : AcceptedRun B P select → Prop) : Prop :=
 
 variable {runs : AcceptedRun B P select → Prop} {r r' : AcceptedRun B P select}
 
-theorem TicketFirst.declared (h : TicketFirst runs) (hr : runs r) (hr' : runs r') : r.declared = r'.declared :=
-  Option.some.inj (r.selected.symm.trans (((h r r' hr hr').1 ▸ rfl : select r.transcript.declaration =
-    select r'.transcript.declaration).trans r'.selected))
-
 /-- **One ticket, one set of tiles**: the runs load the same passes. -/
 theorem TicketFirst.passes (h : TicketFirst runs) (hr : runs r) (hr' : runs r') : r.passes = r'.passes := by
   obtain ⟨-, hs, ht⟩ := h r r' hr hr'
@@ -69,15 +65,6 @@ theorem wVersion_windowOf (w : Lean.Json) (coins : EpochCoins) (manifests : List
   unfold wVersion
   rw [h]
   cases get? w "window" <;> rfl
-
-/-- **The declaration's part**: a run whose declaration's record states version 2 has each fixed operand one, at the
-root the declaration registers. -/
-theorem AcceptedRun.oneOperand (r : AcceptedRun B P select) {w : Lean.Json} (hw : r.declared.window = some w)
-    (version : wVersion w = .ok W_VERSION) : OneOperand r.passes :=
-  oneOperand_of_tie r.decoded.planned
-    (show r.input.tie = some (windowOf w r.decoded.coins r.decoded.manifests r.declared.rounds) by
-      simp [AcceptedRun.input, inputOf, hw])
-    ((wVersion_windowOf ..).trans version)
 
 /-- **The published number, for any set of runs with one ticket.** `runs` are one prover's accepted runs at one
 declaration and one salt, and `r₀` any one of them, its fixed operands one each. Over a uniform sample, a run publishes

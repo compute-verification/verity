@@ -121,15 +121,4 @@ theorem timed_complete (converse : TimedConverse) {ready : Json} {leafBytes : By
     {C : Array (Array ByteArray)} (h : TimedAuditAnswers ready leafBytes doc C) : TimedAuditAccepted ready leafBytes doc :=
   converse ready leafBytes doc C h
 
-/-- The timed audit's decision as a bit: its `accepted` field. -/
-def timedAccepted (ready : Json) (leafBytes : ByteArray) (doc : Json) : Bool :=
-  match (TimedAudit.verdict ready leafBytes doc).getObjValD "accepted" with
-  | .bool b => b
-  | _ => false
-
-theorem timedAccepted_iff (ready : Json) (leafBytes : ByteArray) (doc : Json) :
-    timedAccepted ready leafBytes doc = true ↔ TimedAuditAccepted ready leafBytes doc := by
-  unfold timedAccepted TimedAuditAccepted
-  cases (TimedAudit.verdict ready leafBytes doc).getObjValD "accepted" <;> simp
-
 end Verity.Constructions.Pous

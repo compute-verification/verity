@@ -17,11 +17,6 @@ namespace Verity.Constructions.Poub.Library
 open _root_.Poub _root_.Poub.P2 _root_.Poub.Session
 open _root_.Constructions
 
-/-- A close releases 513 coins of 64 bytes. -/
-theorem COIN_eq : COIN = 32832 := by
-  rw [COIN_def]
-  decide +kernel
-
 /-- Every closing word: the strings of `COIN` bytes, as numbers. -/
 def closingWords : List ℕ := List.range (2 ^ (8 * COIN))
 

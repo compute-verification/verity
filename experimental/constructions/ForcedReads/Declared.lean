@@ -65,11 +65,6 @@ theorem slotWord_lt {N n : Nat} (slots : 0 < N*n) (j k : Nat) : slotWord N n j k
   rw [Nat.succ_mul] at this
   unfold slotWord; omega
 
-theorem slotWord_block {N n : Nat} (slots : 0 < N*n) (j k : Nat) : slotWord N n j k / n = j % N := by
-  have pn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at slots
-  unfold slotWord
-  rw [Nat.add_comm,Nat.add_mul_div_right _ _ pn,Nat.div_eq_of_lt (Nat.mod_lt k pn),Nat.zero_add]
-
 /-- The writes and re-keys among the events: the keys drawn. -/
 def keyCount (events : List Event) : Nat := events.countP (· != .read)
 

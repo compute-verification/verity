@@ -70,9 +70,6 @@ def scheme : Scheme := {Toy.scheme with inStore := fun root g data _ => data % 4
 def store (g : Nat) : Nat := Toy.at_ Toy.session.storeRoot g
 def storePath (_ : Nat) : Nat := 0
 
-theorem stored (g : Nat) : scheme.inStore Toy.session.storeRoot g (store g) (storePath g) = true := by
-  simp [scheme,store]
-
 /-- A prover that holds 1007 for unit 2, whose receipts it commits. -/
 def cheat : Strategy := honest scheme Toy.session {Toy.holder with unit := fun g => if g = 2 then 1007 else Toy.holder.unit g}
 

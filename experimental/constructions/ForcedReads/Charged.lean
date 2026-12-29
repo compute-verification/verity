@@ -70,7 +70,7 @@ theorem answers_are_hashRun_charged {p : Nat} {st : Stage N n R Z Q D k Load spa
     have fst : (hashAt (posOf (upTo passes p)) (slotOf (upTo passes p) slots) (M,st.v) st.z H0 pre c).1.2 = c := by
       unfold hashAt; split <;> rfl
     rw [fst,hashRun_only M H0 passes sts slots at_ c fun q st' ne hq i eq => ?_]
-    · exact hashAt_is_hashOf _ st.z H0 _ slots distinct _
+    · exact hashAt_eq_hashOf _ st.z H0 _ slots distinct _
         (charged_run st.dev sd sl dg H0 st.z (upTo passes p) slots (M,st.v)).1 none sent m
     · rcases Nat.lt_or_gt_of_ne ne with lt | gt
       · obtain ⟨j,hj⟩ := lists.2 q st' lt hq i
@@ -244,14 +244,14 @@ theorem headline_charged (commit : Nat → Nat → Nat) (samples coins C O : Nat
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
         (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
           (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) + κ * (D * 2^s * Z) :=
-  headline events (chargedFam events dev H0 slots digests) H0 commit reveal samples coins C O slots credit K F a e s
-    family (fun h => by rw [chargedFam_eq]; exact whole h)
+  charge_short events _ H0 commit reveal samples coins C O slots credit K F a e s family (headline_unbroken events
+    (chargedFam events dev H0 slots digests) H0 commit reveal samples coins C O slots credit K F a e s family (fun h => by rw [chargedFam_eq]; exact whole h)
     (fun h M m M' m' => by rw [chargedFam_eq]; exact fixed h M m M' m')
     (fun h => by rw [chargedFam_eq]; exact timed h) Y (fun h => by rw [chargedFam_eq]; exact opened h) reads room
     (fun h z x => by
       rw [chargedFam_eq,(charged_run (dev h) _ _ _ H0 z (upTo events h.length) slots x).2.2.2]
       exact work h z x)
-    word (fun h => by rw [chargedFam_eq]; exact count h) digests pos succeeds
+    word (fun h => by rw [chargedFam_eq]; exact count h) digests pos) succeeds
 
 end
 

@@ -72,47 +72,4 @@ theorem refines_excluded (r : AcceptedRun B P select) (declared : List (ℕ × B
   obtain ⟨u, hu⟩ := slot_of hq (tile?_lt htile)
   exact ⟨u, hu, refines_opened width t r declared coin salted registered folded counted hu hm⟩
 
-/-- **The refinement on a declared version-2 record, with the exclusion tiles.** `refines_declared`'s accept, and
-beside it the library's `Tile.Holds` at every exclusion tile of every pass (`refines_excluded`); or one of its three
-collisions. ONE execution; any prover. -/
-theorem refines_declared_excluded (r : AcceptedRun Boundary.bytes P select) {c : ByteArray} {k : Coins}
-    (hc : bytes? r.transcript.salt = some c) (hk : Coins.ofChallenge? c = some k) {w : Lean.Json}
-    (hw : r.declared.window = some w) (version : wVersion w = .ok W_VERSION)
-    (hW : ticketTotal (tickets r.passes) ≠ 0) :
-    ((_root_.Constructions.PearlPlus.checks (deployed width P.draws) (rootsOf (declaredRoots w)) (code c)
-      (ticketOf (declaredRoots w) r.passes).words (code r.decoded.source)
-      (openingsOf width P.draws r (declaredRoots w) (code r.decoded.source))).isSome ∧
-      ∀ j p, r.passes[j]? = some p → ∀ tid ∈ p.exclusionTiles, ∃ u, slot r.passes u = some (j, tid) ∧
-        ∃ b, _root_.Constructions.PearlPlus.Tile.Holds (deployed width P.draws) (rootsOf (declaredRoots w))
-          ((deployed width P.draws).salt (code c) (rootsOf (declaredRoots w))) (ticketOf (declaredRoots w) r.passes) u
-          (openingOf (openingAt r u)) b) ∨
-      r.CoinBreak k ∨
-      (saltBreak k r.passes).isSome = true ∨
-      (foldBreak r.passes).isSome = true := by
-  rcases r.salt_declared (k := k) (by rw [hc]; exact hk) hw version with ok | col
-  · obtain ⟨salted, registered, folded, counted⟩ := premises_declared width P.draws r hk ok
-    refine .inl ⟨?_, refines_excluded width P.draws r _ _ salted registered folded counted⟩
-    refine refines width P.draws r _ _ _ salted registered folded counted ?_ (drawn_of_run width r _ hW)
-    rw [total_ticketOf]; exact Nat.pos_of_ne_zero hW
-  · exact .inr col
-
-/-- **The refinement on a declared version-2 record.** An accepted run of the deployed boundary, of any number of
-retained passes whose tickets hold weight, on a declaration whose record `w` states version 2: the library's check at
-`deployed width P.draws` accepts the words read from the run (`refines`), at the first challenge's bytes as its coin,
-the operands `w` registers as its declaration and the run's own source; or the run exhibits one of the three
-collisions of `AcceptedRun.salt_declared`, returned: on one pass (the coin) or on a pair of the run's passes (the salt,
-the fold). Three kinds, whatever the number of passes. No hypothesis on the deployed code: the salt, the enumeration,
-the counts, the fold, the stated operands and the sample are each proved. ONE execution. -/
-theorem refines_declared (r : AcceptedRun Boundary.bytes P select) {c : ByteArray} {k : Coins}
-    (hc : bytes? r.transcript.salt = some c) (hk : Coins.ofChallenge? c = some k) {w : Lean.Json}
-    (hw : r.declared.window = some w) (version : wVersion w = .ok W_VERSION)
-    (hW : ticketTotal (tickets r.passes) ≠ 0) :
-    (_root_.Constructions.PearlPlus.checks (deployed width P.draws) (rootsOf (declaredRoots w)) (code c)
-      (ticketOf (declaredRoots w) r.passes).words (code r.decoded.source)
-      (openingsOf width P.draws r (declaredRoots w) (code r.decoded.source))).isSome ∨
-      r.CoinBreak k ∨
-      (saltBreak k r.passes).isSome = true ∨
-      (foldBreak r.passes).isSome = true :=
-  (refines_declared_excluded width r hc hk hw version hW).imp_left (·.1)
-
 end Verity.Constructions.Pouw.Refines

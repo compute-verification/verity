@@ -237,6 +237,4 @@ def accepts (S : Scheme) (events : List Event) (ms : List (List Nat)) : Bool := 
 
 theorem passTurns_one (events : List Event) : passTurns [events] = turns events := by simp [passTurns]
 
-theorem passWidths_one (W : Widths) (events : List Event) : passWidths W [events] = widths W events := by simp [passWidths]
-
 end Constructions.ForcedReads

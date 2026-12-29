@@ -200,20 +200,6 @@ theorem weightsRoot_of_declaration (hw : r.declared.window = some w) (hw' : r'.d
 
 end Declared
 
-/-- Two accepted runs of one pass each, at one first challenge and one fixed operands' root, have the same salt, or two
-messages hashed in checking the salt coin's openings of one of them collide. -/
-theorem salt_of_root {r r' : AcceptedRun Boundary.bytes P select} {k : Coins}
-    (hk : (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k)
-    (hk' : (bytes? r'.transcript.salt).bind Coins.ofChallenge? = some k) {p p' : Pass} (one : r.passes = [p])
-    (one' : r'.passes = [p']) (root : p.weightsRoot = p'.weightsRoot) : p.salt = p'.salt ∨ r.CoinBreak k ∨ r'.CoinBreak k := by
-  rcases r.salt_tied hk with tied | col
-  · rcases r'.salt_tied hk' with tied' | col'
-    · have e := tied p (by rw [one]; exact List.mem_singleton_self p)
-      rw [root] at e
-      exact .inl (Except.ok.inj (e.symm.trans (tied' p' (by rw [one']; exact List.mem_singleton_self p'))))
-    · exact .inr (.inr col')
-  · exact .inr (.inl col)
-
 /-- **The salt is a function of the declaration and the first challenge.** Two accepted runs of `pearl Boundary.bytes`
 at one first challenge, whose declarations hold the same version-2 record, each of one pass committing one fixed
 operand, have the same salt; or two messages hashed in checking the salt coin's openings of one of them collide. Nothing
@@ -225,54 +211,14 @@ theorem salt_of_declaration {r r' : AcceptedRun Boundary.bytes P select} {k : Co
     (hw : r.declared.window = some w) (hw' : r'.declared.window = some w) (version : wVersion w = .ok W_VERSION)
     {p p' : Pass} {a a' : ℕ} {x x' : ByteArray} (h : OneOperandPass r.passes p a x)
     (h' : OneOperandPass r'.passes p' a' x') :
-    p.salt = p'.salt ∨ r.CoinBreak k ∨ r'.CoinBreak k :=
-  salt_of_root hk hk' h.one h'.one (weightsRoot_of_declaration hw hw' version h h').2.2
-
-/-! ## One pass, several fixed operands -/
-
-/-- The passes are one pass `p`, which states a root for each fixed operand a call of it reads and for no other, each
-operand once. -/
-structure OperandsPass (passes : List Pass) (p : Pass) : Prop where
-  one : passes = [p]
-  read : ∀ ax ∈ p.weightRoots, ∃ u ∈ p.records, u.matmul.weight = ax.1
-  committed : ∀ u ∈ p.records, (p.weightRoots.lookup u.matmul.weight).isSome
-  distinct : (p.weightRoots.map (·.1)).Nodup
-
-/-- **The fixed operands' root is the declaration's, for one pass of any number of operands.** Two accepted runs
-whose declarations hold the same version-2 record, each of one pass (`OperandsPass`), commit the same operands under the
-same roots, in whatever order their manifests state them, and have the same fixed operands' root. No collision
-enters: the root folds the stated roots in the operands' order (`weightsRoot_perm`). -/
-theorem weightsRoot_of_declaration_operands {B : Boundary} {r r' : AcceptedRun B P select} {w : Lean.Json}
-    {p p' : Pass} (hw : r.declared.window = some w) (hw' : r'.declared.window = some w)
-    (version : wVersion w = .ok W_VERSION) (h : OperandsPass r.passes p) (h' : OperandsPass r'.passes p') :
-    p.weightRoots.Perm p'.weightRoots ∧ p.weightsRoot = p'.weightsRoot := by
-  have tie : ∀ q : AcceptedRun B P select, q.declared.window = some w →
-      q.input.tie = some (windowOf w q.decoded.coins q.decoded.manifests q.declared.rounds) := fun q hq => by
-    simp [AcceptedRun.input, inputOf, hq]
-  have perm : p.weightRoots.Perm p'.weightRoots :=
-    (List.perm_ext_iff_of_nodup (List.Nodup.of_map _ h.distinct) (List.Nodup.of_map _ h'.distinct)).2
-      fun ⟨a, x⟩ =>
-        (mem_weightRoots_iff r.decoded.planned (tie r hw) version h.one h.read h.committed h.distinct a x).trans
-          (mem_weightRoots_iff r'.decoded.planned (tie r' hw') version h'.one h'.read h'.committed h'.distinct a
-            x).symm
-  refine ⟨perm, ?_⟩
-  obtain ⟨man, -, hman⟩ := mapM_ok_mem (planMeans _ _ r.decoded.planned).2.1 p
-    (show p ∈ r.passes by rw [h.one]; exact List.mem_singleton_self p)
-  obtain ⟨man', -, hman'⟩ := mapM_ok_mem (planMeans _ _ r'.decoded.planned).2.1 p'
-    (show p' ∈ r'.passes by rw [h'.one]; exact List.mem_singleton_self p')
-  have e := (load_salt hman).2
-  have e' := (load_salt hman').2
-  rw [weightsRoot_perm perm h.distinct] at e
-  exact Except.ok.inj (e.symm.trans e')
-
-/-- **The salt is a function of the declaration and the first challenge, for one pass of any number of operands**:
-`salt_of_declaration` with `OperandsPass` in place of `OneOperandPass`. -/
-theorem salt_of_declaration_operands {r r' : AcceptedRun Boundary.bytes P select} {k : Coins}
-    (hk : (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k)
-    (hk' : (bytes? r'.transcript.salt).bind Coins.ofChallenge? = some k) {w : Lean.Json}
-    (hw : r.declared.window = some w) (hw' : r'.declared.window = some w) (version : wVersion w = .ok W_VERSION)
-    {p p' : Pass} (h : OperandsPass r.passes p) (h' : OperandsPass r'.passes p') :
-    p.salt = p'.salt ∨ r.CoinBreak k ∨ r'.CoinBreak k :=
-  salt_of_root hk hk' h.one h'.one (weightsRoot_of_declaration_operands hw hw' version h h').2
+    p.salt = p'.salt ∨ r.CoinBreak k ∨ r'.CoinBreak k := by
+  rcases r.salt_tied hk with tied | col
+  · rcases r'.salt_tied hk' with tied' | col'
+    · have e := tied p (by rw [h.one]; exact List.mem_singleton_self p)
+      have e' := tied' p' (by rw [h'.one]; exact List.mem_singleton_self p')
+      rw [(weightsRoot_of_declaration hw hw' version h h').2.2] at e
+      exact .inl (Except.ok.inj (e.symm.trans e'))
+    · exact .inr (.inr col')
+  · exact .inr (.inl col)
 
 end Verity.Constructions.Pouw

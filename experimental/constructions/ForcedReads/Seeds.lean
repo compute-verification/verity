@@ -33,25 +33,12 @@ theorem distinct_of_no_clash {z : Fin R → Fin Z} (no : clash z = false) : Func
 
 /-- **Seeds that clash are few**: at most a share R²/Z of the sequences of seeds. A COUNT. -/
 theorem clash_rare : (tables R Z).countP (clash (R := R)) * Z ≤ R * R * (tables R Z).length := by
-  rcases Nat.eq_zero_or_pos Z with rfl | pos
-  · simp
-  have each : ∀ i j : Fin R, (tables R Z).countP (fun z => decide (i ≠ j) && z i == z j) ≤ (tables R Z).length / Z :=
-    fun i j => (Nat.le_div_iff_mul_le pos).mpr (fiber _ j fun u v pu pv off => by
-      simp only [Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq] at pu pv
-      funext k
-      by_cases kj : k = j
-      · rw [kj,← pu.2,← pv.2]; exact off i pu.1
-      · exact off k kj)
-  have rows : ∀ i : Fin R, (tables R Z).countP (fun z => (List.finRange R).any fun j => decide (i ≠ j) && z i == z j) ≤
-      R * ((tables R Z).length / Z) := fun i => by
-    have := count_any (fun j z => decide (i ≠ j) && z i == z j) (tables R Z) _ (each i) (List.finRange R)
-    rwa [List.length_finRange] at this
-  have all := count_any (fun i z => (List.finRange R).any fun j => decide (i ≠ j) && z i == z j) (tables R Z) _ rows
-    (List.finRange R)
-  rw [List.length_finRange] at all
-  calc (tables R Z).countP clash * Z ≤ R * (R * ((tables R Z).length / Z)) * Z := Nat.mul_le_mul_right Z all
-    _ = R * R * ((tables R Z).length / Z * Z) := by ac_rfl
-    _ ≤ _ := Nat.mul_le_mul_left _ (Nat.div_mul_le_self ..)
+  have := count_any (fun i z => (List.finRange R).any fun j => decide (i ≠ j) && z i == z j) (tables R Z) (D := Z)
+    (fun i => count_any (fun j z => decide (i ≠ j) && z i == z j) (tables R Z) (fun j => fiber (t := 1) _ j fun u =>
+      ⟨[u i],Nat.le_refl _,fun v pv off => by
+        simp only [Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq] at pv
+        simp [← pv.2,off i pv.1]⟩) (List.finRange R)) (List.finRange R)
+  rwa [List.length_finRange,Nat.one_mul,← Nat.mul_assoc] at this
 
 theorem seen_congr (pos : Fin R → Nat) (u w : Fin R → Fin Z) (i : Fin R) (off : ∀ j, j ≠ i → u j = w j) {ℓ : Nat}
     (not : ¬ pos i < ℓ) : seen pos u ℓ = seen pos w ℓ :=
@@ -190,30 +177,23 @@ theorem find_seed {z : Fin R → Fin Z} {s : Fin Z} {i : Fin R} (only : ∀ i', 
   | none => exact absurd (by simp [eq]) (List.find?_eq_none.mp f i (List.mem_finRange i))
   | some i' => rw [only i' (by simpa using List.find?_some f)]
 
-/-- `answers_are_hashOf` of one call, for what a device F has that sent the words `dev` sends: a call it made when
-    `pre` of its words were out is answered by `hashOf`. -/
-theorem hashAt_is_hashOf (distinct : Function.Injective z) (x : Oracles (N*n) Q R D) {F : Had (2^b) R Z Q D}
+/-- An answer of `hashAt`, got when some of the words F ends with were out, is the value of `hashOf`, for
+    any F that puts out the device's words, when the seeds are distinct and F made no early call. -/
+theorem hashAt_eq_hashOf (distinct : Function.Injective z) (x : Oracles (N*n) Q R D) {F : Had (2^b) R Z Q D}
     (same : (dev.ends z H0 events slots x).sent = F.sent) (none : early z F = false) {pre rest : List Nat} {c : Fin Z × Fin Q}
     (sent : F.sent = pre ++ rest) (m : hashAt (posOf events) (slotOf events slots) x z H0 pre c ∈ F.hashed) :
     (hashAt (posOf events) (slotOf events slots) x z H0 pre c).2 = hashOf dev z H0 events slots x c := by
-  unfold hashAt hashOf
+  unfold hashAt hashOf at *
   cases hr : resolve (posOf events) z pre c.1 with
   | none =>
     cases hf : (List.finRange R).find? (fun i => z i == c.1) with
     | none => rfl
     | some i =>
-      exfalso
-      have : early z F = true := List.any_eq_true.mpr ⟨i,List.mem_finRange i,
-        List.any_eq_true.mpr ⟨(Option.none,c),List.mem_map.mpr ⟨_,m,by simp [hashAt,hr]⟩,
-          by simpa using List.find?_some hf⟩⟩
-      rw [none] at this; cases this
+      refine absurd none (Bool.not_eq_false _ ▸ List.any_eq_true.mpr ⟨i,List.mem_finRange i,List.any_eq_true.mpr
+        ⟨(Option.none,c),List.mem_map.mpr ⟨_,m,by simp [hr]⟩,by simpa using List.find?_some hf⟩⟩)
   | some i =>
     obtain ⟨named,eq⟩ := resolve_some hr
-    have slot : (dev.ends z H0 events slots x).slot (posOf events) (slotOf events slots) i =
-        slotOf events slots i (pre.getD (posOf events i) 0) := by
-      unfold Had.slot
-      rw [same,sent,List.getD_eq_getElem?_getD,List.getD_eq_getElem?_getD,List.getElem?_append_left named]
-    simp only [find_seed (fun i' e => distinct (e.trans eq.symm)) eq,slot]
+    simp only [find_seed (fun i' e => distinct (e.trans eq.symm)) eq,Had.slot,same,sent,List.getD_eq_getElem?_getD,List.getElem?_append_left named]
 
 /-- **H answered as one function.** On an execution whose seeds are distinct and on which the device
     made no early call, every answer it got from H is the value of `hashOf`, the function the verifier
@@ -224,9 +204,9 @@ theorem answers_are_hashOf (distinct : Function.Injective z) (x : Oracles (N*n) 
   intro e m
   rcases hashed_from _ _ _ _ dev.steps {} e m with m | ⟨pre,c,rest,sent,rfl⟩
   · simp at m
-  rw [hashAt_is_hashOf dev z H0 events slots distinct x rfl none sent m]
-  congr 1
-  unfold hashAt; split <;> rfl
+  have fst : (hashAt (posOf events) (slotOf events slots) x z H0 pre c).1.2 = c := by unfold hashAt; split <;> rfl
+  rw [fst]
+  exact hashAt_eq_hashOf dev z H0 events slots distinct x rfl none sent m
 
 end
 

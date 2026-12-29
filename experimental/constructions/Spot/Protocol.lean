@@ -91,23 +91,5 @@ def coreSelect (design : Message → Option ((n : B → Nat) × SPOT.SamplingDes
     spotRequests design readFirst readSecond encode batchWidth d first reply second
   | _ => none
 
-/-- Core's `checkStatements` is `check` after four messages. -/
-theorem check_core (select : (Fin 4 → Message) → Option (List Message))
-    (capacity : Nat) (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1)) :
-    checkStatements select capacity argument = check select capacity argument := rfl
-
-/-- Core's `Rounds.spot` is `spot` at its two stages. -/
-theorem spot_core (witness : I p X) (first second : I v Message × Nat)
-    (width : Nat) (commit : X → A → List B → Option Message)
-    (design : Message → Option ((n : B → Nat) × SPOT.SamplingDesign A R n))
-    (readFirst : Message → Option A) (readSecond : Message → Option R)
-    (encode : Message → Message → A → B → Nat → Option Message)
-    (capacity : Nat) (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1))
-    (batchWidth : Option Nat) :
-    Rounds.spot witness first second width commit design readFirst readSecond encode capacity
-        argument batchWidth =
-      spot witness (coreStages first second width commit design readFirst)
-        (coreSelect design readFirst readSecond encode batchWidth) capacity argument := rfl
-
 end Core
 end Constructions.Spot

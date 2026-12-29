@@ -69,17 +69,6 @@ noncomputable def notGood : Finset ℕ :=
   badTiles (fun _ : S => runSalt r₀.passes) (runRoot r₀.passes) H s r₀.passes (σ.table d salt r₀).workload
     (σ.table d salt r₀).trace
 
-theorem mem_notGood {u : ℕ} :
-    u ∈ σ.notGood d salt H s r₀ ↔ ∃ c, (cells r₀.passes)[u]? = some c ∧ c ∉ σ.good d salt H s r₀ := by
-  classical
-  simp only [notGood, badTiles, Finset.mem_filter, Finset.mem_range, good, Set.mem_ofPred_eq]
-  constructor
-  · rintro ⟨-, c, hc, hbad⟩
-    exact ⟨c, hc, fun h => hbad h.2⟩
-  · rintro ⟨c, hk, hbad⟩
-    exact ⟨(List.getElem?_eq_some_iff.1 hk).1.trans_eq (tickets_length _).symm, c, hk, fun g =>
-      hbad ⟨List.mem_of_getElem? hk, g⟩⟩
-
 end TicketProver
 
 /-- The samples the run's check found over the inert-work bound, the count its published ε is taken at. -/

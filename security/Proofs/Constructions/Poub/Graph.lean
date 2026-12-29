@@ -106,9 +106,6 @@ def Boundary.accepts (B : Boundary) (z : Measurement) (dc : P2Protocol.Params ×
 
 /-! ## The messages as bytes -/
 
-/-- Byte strings in sequence, each after its length as eight big-endian bytes. -/
-def frame (xs : List ByteArray) : ByteArray := xs.foldl (fun acc x => acc ++ be 8 x.size ++ x) .empty
-
 /-- `b` in pieces of `n` bytes. -/
 def chunks? (n : Nat) (b : ByteArray) : Option (List ByteArray) :=
   if n = 0 ∨ b.size % n ≠ 0 then none
@@ -228,24 +225,5 @@ theorem p2_accepted {B : Boundary} {select : Message → Option (P2Protocol.Para
   obtain ⟨cs, hcs, ok⟩ := (Option.any_eq_true _ _).1 ok
   obtain ⟨os, hos, ok⟩ := (Option.any_eq_true _ _).1 ok
   exact ⟨t, i, z, dc, ch, rs, cs, os, rfl, hh, h0, h1, h2, h3, h4, hd, hch, hrs, hcs, hos, accepted_iff.1 ok⟩
-
-/-- **What an accepted run of the graph establishes**, by `relation_of_accept`: the session the attester's log replays to
-meets `Relation` at the declaration's params and commitment. -/
-theorem p2_relation {B : Boundary} {select : Message → Option (P2Protocol.Params × P2Protocol.Commitment)}
-    {p a v : Party} {witness : I p X} {seed : I a Message × Nat} {sample : I a Message} {measurement : I a Measurement}
-    {receipt : X → Message → Option Message} {opening : X → Message → Message → Option Message} {ans : Answers I}
-    (hp : p = ans.prover) (ha : a ≠ ans.prover) (hv : v ≠ ans.prover) {d : Message} {h : Log}
-    {out : Unit → Option Message}
-    (ran : Played ans (p2 B select p a v witness seed sample measurement receipt opening) (fun _ => some d) h out)
-    (yes : out () = some [true]) :
-    ∃ (t : Transcript) (z : Measurement) (dc : P2Protocol.Params × P2Protocol.Commitment)
-      (ch : List ByteArray) (rs : List (List ByteArray)) (cs os : List ByteArray) (pub : P2Protocol.Public)
-      (s : Session.State), t.declaration = d ∧ select d = some dc ∧ B.challenges t.seed = some ch ∧
-      B.roots t.receipt = some rs ∧ B.coins t.position = some cs ∧ B.openings t.opening = some os ∧
-      Relation dc.1 dc.2 (evidenceOf dc.1 dc.2 ch rs cs os z) pub s := by
-  obtain ⟨t, -, z, dc, ch, rs, cs, os, hd, -, -, -, -, -, -, hs, h1, h2, h3, h4, pub, prof, ok⟩ :=
-    p2_accepted hp ha hv ran yes
-  obtain ⟨s, hr⟩ := relation_of_accept ok
-  exact ⟨t, z, dc, ch, rs, cs, os, pub, s, hd, hs, h1, h2, h3, h4, hr⟩
 
 end Verity.Constructions.Poub.InGraph

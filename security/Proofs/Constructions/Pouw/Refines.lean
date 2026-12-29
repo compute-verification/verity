@@ -547,4 +547,27 @@ theorem premises_declared (r : AcceptedRun Boundary.bytes P select) {c : ByteArr
   · obtain ⟨m, hm⟩ := man p mem
     exact (tileCount_cells p).trans (load_count hm)
 
+/-- **The refinement on a declared version-2 record.** An accepted run of the deployed boundary, of any number of
+retained passes whose tickets hold weight, on a declaration whose record `w` states version 2: the library's check at
+`deployed width P.draws` accepts the words read from the run (`refines`), at the first challenge's bytes as its coin,
+the operands `w` registers as its declaration and the run's own source; or the run exhibits one of the three
+collisions of `AcceptedRun.salt_declared`, returned: on one pass (the coin) or on a pair of the run's passes (the salt,
+the fold). Three kinds, whatever the number of passes. No hypothesis on the deployed code: the salt, the enumeration,
+the counts, the fold, the stated operands and the sample are each proved. ONE execution. -/
+theorem refines_declared (r : AcceptedRun Boundary.bytes P select) {c : ByteArray} {k : Coins}
+    (hc : bytes? r.transcript.salt = some c) (hk : Coins.ofChallenge? c = some k) {w : Lean.Json}
+    (hw : r.declared.window = some w) (version : wVersion w = .ok W_VERSION)
+    (hW : ticketTotal (tickets r.passes) ≠ 0) :
+    (_root_.Constructions.PearlPlus.checks (deployed width P.draws) (rootsOf (declaredRoots w)) (code c)
+      (ticketOf (declaredRoots w) r.passes).words (code r.decoded.source)
+      (openingsOf width P.draws r (declaredRoots w) (code r.decoded.source))).isSome ∨
+      r.CoinBreak k ∨
+      (saltBreak k r.passes).isSome = true ∨
+      (foldBreak r.passes).isSome = true := by
+  rcases r.salt_declared (k := k) (by rw [hc]; exact hk) hw version with ok | col
+  · obtain ⟨salted, registered, folded, counted⟩ := premises_declared width P.draws r hk ok
+    refine .inl (refines width P.draws r _ _ _ salted registered folded counted ?_ (drawn_of_run width r _ hW))
+    rw [total_ticketOf]; exact Nat.pos_of_ne_zero hW
+  · exact .inr col
+
 end Verity.Constructions.Pouw.Refines

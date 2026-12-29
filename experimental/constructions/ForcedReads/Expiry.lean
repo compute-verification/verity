@@ -46,14 +46,6 @@ theorem latest_mem {es : Timed} {hit : Event → Bool} {t k : Nat} (h : latest e
   obtain ⟨⟨τ,e⟩,⟨m,he,le⟩,rfl⟩ := this
   exact ⟨e,m,he,le⟩
 
-theorem latest_some {es : Timed} {hit : Event → Bool} {t τ : Nat} {e : Event} (m : (τ,e) ∈ es)
-    (he : hit e = true) (le : τ ≤ t) : ∃ k, latest es hit t = some k := by
-  cases h : latest es hit t with
-  | some k => exact ⟨k,rfl⟩
-  | none =>
-    rw [latest,List.max?_eq_none_iff,List.map_eq_nil_iff,List.filter_eq_nil_iff] at h
-    exact absurd (by simp [he,le]) (h (τ,e) m)
-
 /-- **The order of times is the order of events.** In a sequence whose times do not decrease, data
     committed at d and a key drawn at k > d are a write at a position before the write or re-key that
     drew the key. -/
@@ -81,18 +73,6 @@ theorem write_before_key {es : Timed} (sorted : es.Pairwise fun a b => a.1 ≤ b
 /-- **R1, keys expire**: up to the horizon T, every key in use was drawn less than P ago. -/
 def KeysExpire (es : Timed) (P T : Nat) : Prop :=
   ∀ t, t ≤ T → ∀ j ∈ blocks es, ∀ k ∈ keyTime es j t, t < k + P
-
-/-- **Under R1 every block is re-keyed in every window of P.** If the keys expire up to t + P and
-    block j was written by t, block j has a write or re-key at a time in (t, t + P]. -/
-theorem rekeyed_within {es : Timed} {P T t j d : Nat} (r1 : KeysExpire es P T) (le : t + P ≤ T)
-    (mem : j ∈ blocks es) (written : dataTime es j t = some d) :
-    ∃ k e, (k,e) ∈ es ∧ (e = Event.write j ∨ e = Event.rekey j) ∧ t < k ∧ k ≤ t + P := by
-  obtain ⟨e,m,he,dle⟩ := latest_mem written
-  obtain ⟨k,hk⟩ := latest_some (hit := fun e => e == .write j || e == .rekey j) (t := t + P) m
-    (by simp at he; simp [he]) (by omega)
-  obtain ⟨e',m',he',kle⟩ := latest_mem hk
-  have := r1 (t + P) le j mem k hk
-  exact ⟨k,e',m',by simpa using he',by omega,kle⟩
 
 /-- **R2, new data waits**: block j is credited at time t once its data has been committed for P. -/
 def Credited (P : Nat) (es : Timed) (j t : Nat) : Prop := ∃ d, dataTime es j t = some d ∧ d + P ≤ t
@@ -132,11 +112,6 @@ theorem without_new_data_waits :
 
 /-! What the order buys. Data sent after a key can be that key's encoding of another block: the run
     below is accepted, and one held string answers for both blocks. -/
-
-/-- Stacking: whatever block 1's key, its encoding decodes to block 0's encoding. ONE execution. -/
-theorem stacked {Seed Block : Type} (inner : Codec Seed Block Block) (σ₀ σ₁ : Seed) (B₀ : Block) :
-    inner.decode σ₁ (inner.encode σ₁ (inner.encode σ₀ B₀)) = inner.encode σ₀ B₀ :=
-  inner.decode_encode ..
 
 namespace Toy
 

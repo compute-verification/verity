@@ -176,8 +176,4 @@ theorem runs_satisfiable : ∃ (n q S : Nat) (Γ : Type) (Sch : Scheme Nat) (dec
     simp only [accepts,Bool.and_eq_true]
     refine ⟨⟨zeros_setup 2 16 0 0 _,by rw [length_probes]; rfl⟩,(probes_pass _ _ _ _ _ _).mpr (passes_all _ _ (fun _ i => cutter_tested _ 8 16 64 1 i) _ _)⟩
 
-/-- A run of the graph by the honest prover, which holds the whole memory, is accepted. -/
-theorem run_accepted : verdict Toy.scheme (honest Toy.scheme 2 Toy.M) (Common.Toy.mix Toy.W)
-    (inputs Toy.scheme Toy.address Toy.onTime) = some [true] := by decide +kernel
-
 end Constructions.PoUS

@@ -156,16 +156,6 @@ private theorem find_pairs {α γ : Type} {xs : List α} {P : α → α → Prop
   exact ⟨fun ⟨x, hx, y, hy, e⟩ => ⟨x, hx, y, hy, by split at e <;> simp_all⟩,
     fun ⟨x, hx, y, hy, h⟩ => ⟨x, hx, y, hy, by simp [h]⟩⟩
 
-private theorem find_pairs_mem {α γ : Type} {xs : List α} {P : α → α → Prop} [∀ x y, Decidable (P x y)]
-    {f : ∀ x y, P x y → γ} {c : γ}
-    (e : (xs.findSome? fun x => xs.findSome? fun y => if h : P x y then some (f x y h) else none) = some c) :
-    ∃ x ∈ xs, ∃ y ∈ xs, ∃ h : P x y, f x y h = c := by
-  obtain ⟨x, hx, e⟩ := List.exists_of_findSome?_eq_some e
-  obtain ⟨y, hy, e⟩ := List.exists_of_findSome?_eq_some e
-  split at e
-  · exact ⟨x, hx, y, hy, by assumption, Option.some.inj e⟩
-  · cases e
-
 /-- The finder `saltBreak` returns a break exactly when two passes' roots make a `SaltCollision`. -/
 theorem saltBreak_isSome {k : Coins} {ps : List Pass} :
     (saltBreak k ps).isSome = true ↔ ∃ p ∈ ps, ∃ q ∈ ps, SaltCollision k p.weightsRoot q.weightsRoot := by
@@ -175,13 +165,6 @@ theorem saltBreak_isSome {k : Coins} {ps : List Pass} :
   exact ⟨fun ⟨_, ⟨p, hp, rfl⟩, _, ⟨q, hq, rfl⟩, h⟩ => ⟨p, hp, q, hq, h⟩,
     fun ⟨p, hp, q, hq, h⟩ => ⟨_, ⟨p, hp, rfl⟩, _, ⟨q, hq, rfl⟩, h⟩⟩
 
-/-- The break `saltBreak` returns is two passes' roots that make a `SaltCollision`. -/
-theorem saltBreak_mem {k : Coins} {ps : List Pass} {c : HashCollision fun x => (k.saltAt x).toOption}
-    (h : saltBreak k ps = some c) :
-    (∃ p ∈ ps, p.weightsRoot = c.left) ∧ (∃ q ∈ ps, q.weightsRoot = c.right) ∧ SaltCollision k c.left c.right := by
-  obtain ⟨x, hx, y, hy, hc, rfl⟩ := find_pairs_mem h
-  exact ⟨List.mem_map.mp hx, List.mem_map.mp hy, hc.1, ok_same.mpr hc.2⟩
-
 /-- The finder `foldBreak` returns a break exactly when two passes' roots make a `FoldCollision`. -/
 theorem foldBreak_isSome {ps : List Pass} :
     (foldBreak ps).isSome = true ↔ ∃ p ∈ ps, ∃ q ∈ ps, FoldCollision p.weightRoots q.weightRoots := by
@@ -190,19 +173,6 @@ theorem foldBreak_isSome {ps : List Pass} :
   simp only [List.mem_map, FoldCollision, ok_same]
   exact ⟨fun ⟨_, ⟨p, hp, rfl⟩, _, ⟨q, hq, rfl⟩, h⟩ => ⟨p, hp, q, hq, h⟩,
     fun ⟨p, hp, q, hq, h⟩ => ⟨_, ⟨p, hp, rfl⟩, _, ⟨q, hq, rfl⟩, h⟩⟩
-
-/-- The break `foldBreak` returns is two passes' lists of roots that make a `FoldCollision`. -/
-theorem foldBreak_mem {ps : List Pass} {c : HashCollision fun l => (PouwCommit.weightsRoot l).toOption}
-    (h : foldBreak ps = some c) :
-    (∃ p ∈ ps, p.weightRoots = c.left) ∧ (∃ q ∈ ps, q.weightRoots = c.right) ∧ FoldCollision c.left c.right := by
-  obtain ⟨x, hx, y, hy, hc, rfl⟩ := find_pairs_mem h
-  exact ⟨List.mem_map.mp hx, List.mem_map.mp hy, hc.1, ok_same.mpr hc.2⟩
-
-theorem Ret.iteNeg {ε α : Type} {P : α → Prop} {c : Prop} [Decidable c] {x y : Except ε α} (hx : Ret P x)
-    (hy : ¬ c → Ret P y) : Ret P (if c then x else y) := by
-  split
-  · exact hx
-  · exact hy ‹_›
 
 theorem adjacent_strict : ∀ m : List (ℕ × ByteArray), m.Pairwise (fun a b => a.1 ≤ b.1) →
     ((m.zip m.tail).any fun (a, b) => a.1 == b.1) = false → m.Pairwise fun a b => a.1 < b.1
@@ -347,23 +317,5 @@ theorem AcceptedRun.salt_declared (r : AcceptedRun Boundary.bytes P select) {k :
   refine ⟨pd, ?_⟩
   rw [declaredSalt, ← weightsRoot_perm pd (stated p hp).distinct, fold p hp]
   exact tied p hp
-
-/-- **The salt is a function of the declaration and the first challenge, for runs of any number of passes.** Two
-accepted runs at one first challenge whose declarations hold the same version-2 record have the same salt in every
-pass, or one of them exhibits a collision of `AcceptedRun.salt_declared`. -/
-theorem salt_of_declaration_passes {r r' : AcceptedRun Boundary.bytes P select} {k : Coins}
-    (hk : (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k)
-    (hk' : (bytes? r'.transcript.salt).bind Coins.ofChallenge? = some k) {w : Json}
-    (hw : r.declared.window = some w) (hw' : r'.declared.window = some w) (version : wVersion w = .ok W_VERSION) :
-    (∀ p ∈ r.passes, ∀ p' ∈ r'.passes, p.salt = p'.salt) ∨
-      ∃ ρ : AcceptedRun Boundary.bytes P select, (ρ = r ∨ ρ = r') ∧
-        (ρ.CoinBreak k ∨
-          (saltBreak k ρ.passes).isSome = true ∨
-          (foldBreak ρ.passes).isSome = true) := by
-  rcases r.salt_declared hk hw version with h | col
-  · rcases r'.salt_declared hk' hw' version with h' | col'
-    · exact .inl fun p hp p' hp' => Except.ok.inj ((h p hp).2.symm.trans (h' p' hp').2)
-    · exact .inr ⟨r', .inr rfl, col'⟩
-  · exact .inr ⟨r, .inl rfl, col⟩
 
 end Verity.Constructions.Pouw

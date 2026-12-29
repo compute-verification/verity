@@ -10,10 +10,6 @@ namespace Constructions.ForcedReads
 open Verity Common
 open Verity.PoUS
 
-private theorem rows_sum {A Y : Type} (ys : List Y) (P : A × Y → Bool) (l : List A) :
-    (product l ys).countP P = (l.map fun M => ys.countP fun y => P (M,y)).sum := by
-  simp only [product,List.countP_flatMap,List.countP_map,Function.comp_def]
-
 /-! The classes of memories. -/
 
 section
@@ -42,67 +38,26 @@ theorem agrees_comm (live : Fin m → Bool) (ω M : Fin m → Fin q) :
 theorem count_classes {Y : Type} (live : Fin m → Bool) (ys : List Y) (P : (Fin m → Fin q) × Y → Bool) (k c : Nat)
     (each : ∀ ω, (product (classOf live ω) ys).countP P * k ≤ c * (classOf live ω).length) :
     (product (tables m q) ys).countP P * k ≤ c * (tables m q).length := by
-  let g (M : Fin m → Fin q) : Nat := ys.countP fun y => P (M,y)
-  let mult (M : Fin m → Fin q) : Nat := (tables m q).countP fun ω => agrees (offLive live ω) M
-  have same : ∀ M, mult M * q^(defined (offLive live M)) = q^m := fun M => by
-    have := count_agrees m q (offLive live M)
-    simp only [mult]
-    rw [← this]
-    congr 1
-    exact List.countP_congr fun ω _ => by rw [agrees_comm]
-  have defs : ∀ M M' : Fin m → Fin q, defined (offLive live M) = defined (offLive live M') := fun M M' => by
-    unfold defined offLive
-    congr 1; funext s; cases live s <;> rfl
   rcases Nat.eq_zero_or_pos (q^m) with z | pos
-  · have : (tables m q).length = 0 := by rw [length_tables]; exact z
-    rw [List.eq_nil_of_length_eq_zero this]; simp [product]
-  obtain ⟨M0,_⟩ := List.exists_mem_of_length_pos (by rw [length_tables]; exact pos : 0 < (tables m q).length)
-  let μ := mult M0
-  have mconst : ∀ M, mult M = μ := fun M => by
-    have a := same M; have b := same M0
-    rw [defs M M0] at a
-    have qd : 0 < q^(defined (offLive live M0)) := by
-      rcases Nat.eq_zero_or_pos q with rfl | qp
-      · rcases Nat.eq_zero_or_pos m with rfl | mp
-        · simp [defined]
-        · simp [Nat.zero_pow mp] at pos
-      · exact Nat.pow_pos qp
-    exact Nat.eq_of_mul_eq_mul_right qd (a.trans b.symm)
-  have μpos : 0 < μ := by
-    have b := same M0
-    rcases Nat.eq_zero_or_pos μ with h | h
-    · simp only [μ] at h; rw [h,Nat.zero_mul] at b; omega
-    · exact h
-  have cls : ∀ ω (u : (Fin m → Fin q) → Nat), ((classOf live ω).map u).sum =
-      ((tables m q).map fun M => if agrees (offLive live ω) M then u M else 0).sum := fun ω u => sum_filter _ _ u
-  have swap : ∀ u : (Fin m → Fin q) → Nat, ((tables m q).map fun ω => ((classOf live ω).map u).sum).sum = ((tables m q).map u).sum * μ :=
-    fun u => by
-      simp only [cls]
-      rw [sum_swap,Nat.mul_comm _ μ,← sum_mul]
-      congr 1
-      refine List.map_congr_left fun M _ => ?_
-      rw [← mconst M]
-      simp only [mult]
-      rw [List.countP_eq_length_filter,← sum_const _ (u M),sum_filter]
-  have lhs := swap g
-  have rhs := swap fun _ => 1
-  have le : ((tables m q).map fun ω => ((classOf live ω).map g).sum * k).sum ≤
-      ((tables m q).map fun ω => c * (classOf live ω).length).sum :=
-    sum_le _ fun ω _ => by rw [← rows_sum]; exact each ω
-  simp only [Nat.mul_comm _ k] at le
-  rw [sum_mul,lhs,Nat.mul_comm k] at le
-  have one : ∀ l : List (Fin m → Fin q), (l.map fun _ => 1).sum = l.length := fun l => by
-    rw [sum_const]; exact Nat.mul_one _
-  have rr : ((tables m q).map fun ω => c * (classOf live ω).length).sum = c * ((tables m q).length * μ) := by
-    have := congrArg (c * ·) rhs
-    simp only [one] at this
-    rw [← this,← sum_mul]
-  rw [rr] at le
-  rw [rows_sum]
-  refine Nat.le_of_mul_le_mul_right (c := μ) ?_ μpos
-  calc ((tables m q).map g).sum * k * μ = ((tables m q).map g).sum * μ * k := by ac_rfl
-    _ ≤ c * ((tables m q).length * μ) := le
-    _ = c * (tables m q).length * μ := by ac_rfl
+  · rw [List.eq_nil_of_length_eq_zero ((length_tables m q).trans z)]; simp [product]
+  let d := (List.finRange m).countP fun s => !live s
+  have swap : ∀ u : (Fin m → Fin q) → Nat,
+      ((tables m q).map fun ω => ((classOf live ω).map u).sum).sum * q^d = ((tables m q).map u).sum * q^m := fun u => by
+    simp only [classOf,sum_filter]
+    rw [sum_swap,Nat.mul_comm,Nat.mul_comm _ (q^m),← sum_mul,← sum_mul]
+    refine congrArg List.sum (List.map_congr_left fun M _ => ?_)
+    have same : defined (offLive live M) = d := List.countP_congr fun s _ => by unfold offLive; cases live s <;> simp
+    rw [← sum_filter,sum_const,← List.countP_eq_length_filter,List.countP_congr fun ω _ => by rw [agrees_comm],
+      ← count_agrees m q (offLive live M),same]
+    ac_rfl
+  have rows : ∀ l : List (Fin m → Fin q), (product l ys).countP P = (l.map fun M => ys.countP fun y => P (M,y)).sum := fun l => by
+    simp only [product,List.countP_flatMap,List.countP_map,Function.comp_def]
+  have ones := swap fun _ => 1
+  simp only [sum_const,Nat.mul_one] at ones
+  have le := Nat.mul_le_mul_right (q^d) (sum_le (tables m q) fun ω _ => each ω)
+  simp only [rows,Nat.mul_comm _ k] at le ⊢
+  rw [sum_mul,sum_mul,Nat.mul_assoc,Nat.mul_assoc,swap,ones,← Nat.mul_assoc,← Nat.mul_assoc] at le
+  exact Nat.le_of_mul_le_mul_right le pos
 
 end
 
@@ -186,7 +141,7 @@ variable {N n R Z Q D k Load space b : Nat}
     writer is the run's (`writer`), which restricts no device. Idealized primitive, the codec: a
     uniform permutation per key, whose decode calls answered with a pair's data are of pairs in use
     (`decodable`), at most Y a pass; any other decode call is answered by `away`. Idealized primitive,
-    H: as in `headline`. Break returned; bounded by the finder's success κ (`succeeds`): the executions on
+    H: as in `headline_unbroken`. Break returned; bounded by the finder's success κ (`succeeds`): the executions on
     which `findBreak` returns a collision of the commitment. COUNT. -/
 theorem headline_rules (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) R Z Q D k Load space b)
     (H0 : Fin Z × Fin Q → Fin D) (commit : Nat → Nat → Nat)
@@ -211,30 +166,26 @@ theorem headline_rules (events : List (List Event)) (dev : List (Pass R Z D) →
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
         (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
           (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * ((tables (N*n) Q).length * D^R * Z^R) + κ * (D * 2^s * Z) := by
-  let credit : Nat → Fin (N*n) → Bool := fun p σ => declaredCredit P n sched time p σ
-  refine charge_short events dev H0 commit reveal samples coins C O slots _ K F a e s _ (headline_of_unbroken events dev H0
-    commit reveal samples coins C O slots (fun h => credit h.length) K F a e s _ Y (fun h => ?_) reads room count) succeeds
+  let credit := fun h : List (Pass R Z D) => declaredCredit P n sched time h.length (m := N*n)
+  refine charge_short events dev H0 commit reveal samples coins C O slots credit K F a e s (tables (N*n) Q)
+    (headline_of_unbroken events dev H0 commit reveal samples coins C O slots credit K F a e s (tables (N*n) Q) Y (fun h => ?_)
+      reads room count) succeeds
   have causal := history_causal events dev H0 reveal slots hard writer reads room starts seeds digests h
   rw [← scheduled] at causal
-  let live : Fin (N*n) → Bool := fun σ => credit h.length σ || decide (σ ∈ (dev h).opens)
-  have each := count_classes live (passes R Z D coins) (fun w =>
-      shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h.length) K F a e s ((w.1,w.2.2.1),w.2.2.2))
+  let live : Fin (N*n) → Bool := fun σ => credit h σ || decide (σ ∈ (dev h).opens)
+  refine Nat.le_trans (count_classes live (passes R Z D coins) (fun w =>
+      shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h) K F a e s ((w.1,w.2.2.1),w.2.2.2))
     (D * 2^s * Z) ((((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a + R * R) * (D * 2^s) * coins) * (D^R * Z^R)) fun ω => by
-      have rules := under_rules (dev h) (sched h.length) (sorted _) (expire _) (horizon _) causal live (credit h.length) ω
-        (fun σ c => by simp [live,c])
-        (fun σ l => by
-          cases c : credit h.length σ
-          · simp only [live,c,Bool.false_or,decide_eq_true_eq] at l; exact decodable h σ l
-          · exact declared_current sched time _ σ c)
-        (fun σ _ c => declared_waits sched time _ σ c)
-        (fun σ m _ => by simp [live,m])
-      rw [scheduled] at rules
-      have := pass_bound events dev H0 samples coins slots (fun h => credit h.length) K F a e s h (classOf live ω)
-        rules.1 rules.2 (timed_of_run events dev H0 reveal slots writer seeds digests h) Y (opened h) (work h) word
-        (count h) digests pos
-      exact Nat.le_trans this (Nat.le_of_eq (by ac_rfl))
-  exact Nat.le_trans each (Nat.le_of_eq (by ac_rfl))
+          (R * 2^a + R * R) * (D * 2^s) * coins) * (D^R * Z^R)) fun ω => ?_) (Nat.le_of_eq (by ac_rfl))
+  have rules := under_rules (dev h) (sched h.length) (sorted _) (expire _) (horizon _) causal live (credit h) ω
+    (fun σ c => by simp [live,c])
+    (fun σ l => (Bool.or_eq_true _ _ ▸ l).elim (declared_current sched time _ σ) fun m => decodable h σ (of_decide_eq_true m))
+    (fun σ _ c => declared_waits sched time _ σ c)
+    (fun σ m _ => by simp [live,m])
+  rw [scheduled] at rules
+  exact Nat.le_trans (pass (dev h) H0 samples coins (upTo events h.length) slots (classOf live ω) (credit h) rules.1 rules.2
+    (timed_of_run events dev H0 reveal slots writer seeds digests h) (opened h) F e (work h) word (count h) digests pos)
+    (Nat.le_of_eq (by ac_rfl))
 
 end
 
