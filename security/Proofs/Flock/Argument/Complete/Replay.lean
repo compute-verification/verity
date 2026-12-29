@@ -255,13 +255,6 @@ theorem zc_run {R : Array _root_.Flock.Round} (hR : Agrees R (honestRounds s t w
     (_root_.Flock.Transcript.init #[] (s.spec.domain s.spec.tables[0]! r).toUTF8) rfl (carried B w ρ ω r hR).2.2.1
     (Zc.fold_final (m14 B) _ _ (traced_r1cs B hw) (outer_ne_one B w ρ ω r hω hr))
 
-theorem zc_val : repZc s t w ρ ω r =
-    (zcOutOf s t w ρ ω r, ⟨keptRounds s t w ρ ω r, (zcEnd s t w ρ ω r).k, (zcEnd s t w ρ ω r).pending⟩) := by
-  unfold repZc
-  rw [show repStart s t w ρ ω r = _root_.Flock.Transcript.init (keptRounds s t w ρ ω r) (s.spec.domain s.spec.tables[0]! r).toUTF8 from rfl,
-    zc_run B w ρ ω r hw hω hr (kept_agrees B w ρ ω r)]
-  rfl
-
 /-- The lincheck replays to the prover's output. -/
 theorem lc_run {R : Array _root_.Flock.Round} (hR : Agrees R (honestRounds s t w ρ ω r) 0) :
     (_root_.Flock.lincheckWith _root_.Flock.With.std (_root_.Flock.Setup.ofCircuit t).fold
@@ -278,17 +271,6 @@ theorem lc_run {R : Array _root_.Flock.Round} (hR : Agrees R (honestRounds s t w
   exact lincheckWith_of _ t.circuitFold t.m (honestTrace t w) (zcOutOf s t w ρ ω r) (foldOf s t w ρ ω r)
     (lcCoins s t w ρ ω r) (zcEnd s t w ρ ω r) (zcEnd_k w ρ ω r) ((carried B w ρ ω r hR).2.1.mono (Nat.zero_le _)) hcomb hsize
     hcheck
-
-theorem lc_val : repLc s t w ρ ω r =
-    (lcOutOf s t w ρ ω r, ⟨keptRounds s t w ρ ω r, (lcEnd s t w ρ ω r).k, (lcEnd s t w ρ ω r).pending⟩) := by
-  unfold repLc
-  rw [zc_val B w ρ ω r hw hω hr, lc_run B w ρ ω r hw hω hr (kept_agrees B w ρ ω r)]
-  rfl
-
-theorem claims_val : repClaims s t w ρ ω r = claimsOf s t w ρ ω r := by
-  unfold repClaims
-  rw [zc_val B w ρ ω r hw hω hr, lc_val B w ρ ω r hw hω hr]
-  rfl
 
 /-- The ring switch replays to the prover's batched claim. -/
 theorem sw_run {R : Array _root_.Flock.Round} (hR : Agrees R (honestRounds s t w ρ ω r) 0) :
@@ -309,12 +291,6 @@ theorem sw_run {R : Array _root_.Flock.Round} (hR : Agrees R (honestRounds s t w
   rw [hs]
   exact ringSwitchWith_of _ t.m (honestTrace t w) (claimsOf s t w ρ ω r) (rsCoins s t w ρ ω r) (lcEnd s t w ρ ω r)
     (lcEnd_k w ρ ω r) (by simp [claimsOf, _root_.Flock.abcClaims]) ((carried B w ρ ω r hR).1.mono (Nat.zero_le _)) hall
-
-theorem sw_val : repSw s t w ρ ω r = ((batched s t w ρ ω r, Rs.sws (claimsOf s t w ρ ω r) (rsCoins s t w ρ ω r)),
-    ⟨keptRounds s t w ρ ω r, (rsEnd s t w ρ ω r).k, (rsEnd s t w ρ ω r).pending⟩) := by
-  unfold repSw
-  rw [claims_val B w ρ ω r hw hω hr, lc_val B w ρ ω r hw hω hr, sw_run B w ρ ω r hw hω hr (kept_agrees B w ρ ω r)]
-  rfl
 
 local instance lawfulBEqByteArrayComplete : LawfulBEq ByteArray where
   eq_of_beq h := ByteArray.ext (beq_iff_eq.1 h)
@@ -374,52 +350,5 @@ theorem lg_run {R : Array _root_.Flock.Round} (hR : Agrees R (honestRounds s t w
 end Traced
 
 end Walk
-
-variable (B : Built s t)
-include B
-
-theorem rep_zerocheck :
-    ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ¬ outerOne s t ω → ∀ r < 2,
-      (_root_.Flock.bindAndZerocheckWith _root_.Flock.With.std t.m (_root_.Flock.Setup.ofCircuit t).digest
-        (flat (honestProof s t w ρ ω r).cap) (honestProof s t w ρ ω r).zerocheck).run (repStart s t w ρ ω r) =
-          .ok (repZc s t w ρ ω r) := fun w hw ρ ω hω r hr => by
-  rw [zc_val B w ρ ω r hw hω hr]
-  exact zc_run B w ρ ω r hw hω hr (kept_agrees B w ρ ω r)
-
-/-- The lincheck replays from where the zerocheck stopped. -/
-theorem rep_lincheck :
-    ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ¬ outerOne s t ω → ∀ r < 2,
-      (_root_.Flock.lincheckWith _root_.Flock.With.std (_root_.Flock.Setup.ofCircuit t).fold (repZc s t w ρ ω r).1
-        (honestProof s t w ρ ω r).lincheck).run (repZc s t w ρ ω r).2 = .ok (repLc s t w ρ ω r) := fun w hw ρ ω hω r hr => by
-  rw [lc_val B w ρ ω r hw hω hr, zc_val B w ρ ω r hw hω hr]
-  exact lc_run B w ρ ω r hw hω hr (kept_agrees B w ρ ω r)
-
-/-- The ring switch replays on the zerocheck's, the lincheck's and the extra claims. -/
-theorem rep_ringSwitch :
-    ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ¬ outerOne s t ω → ∀ r < 2,
-      (_root_.Flock.ringSwitchWith _root_.Flock.With.std t.m (repClaims s t w ρ ω r)
-        (honestProof s t w ρ ω r).ringSwitches).run (repLc s t w ρ ω r).2 = .ok (repSw s t w ρ ω r) := fun w hw ρ ω hω r hr => by
-  rw [sw_val B w ρ ω r hw hω hr, claims_val B w ρ ω r hw hω hr, lc_val B w ρ ω r hw hω hr]
-  exact sw_run B w ρ ω r hw hω hr (kept_agrees B w ρ ω r)
-
-/-- Ligerito replays on the batched claim. -/
-theorem rep_ligerito :
-    ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ¬ outerOne s t ω → ∀ r < 2,
-      (_root_.Flock.ligeritoWith _root_.Flock.With.std (_root_.Flock.Setup.ofCircuit t).merkle (levelsOf t)
-        (repSw s t w ρ ω r).1.1 (honestProof s t w ρ ω r).cap (honestProof s t w ρ ω r).ligerito
-        (_root_.Flock.basis (repSw s t w ρ ω r).1.2)).run (repSw s t w ρ ω r).2 = .ok (repLg s t w ρ ω r) := fun w hw ρ ω hω r hr => by
-  obtain ⟨P, h⟩ := lg_run B w ρ ω r hw hω hr (kept_agrees B w ρ ω r)
-  unfold repLg
-  rw [sw_val B w ρ ω r hw hω hr, h]
-  rfl
-
-/-- A repetition's check consumes every round. -/
-theorem rep_consumed :
-    ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ¬ outerOne s t ω → ∀ r < 2,
-      ((repLg s t w ρ ω r).2.k != (honestRounds s t w ρ ω r).size) = false := fun w hw ρ ω hω r hr => by
-  obtain ⟨P, h⟩ := lg_run B w ρ ω r hw hω hr (kept_agrees B w ρ ω r)
-  unfold repLg
-  rw [sw_val B w ρ ω r hw hω hr, h]
-  exact bne_self_eq_false _
 
 end FlockArgument
