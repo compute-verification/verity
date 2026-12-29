@@ -7,54 +7,8 @@ import constructions.ForcedReads.Runs
     (`count_classes`). COUNT over executions. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.PoUS
-
-/-! Sums over lists. -/
-
-private theorem sum_add {A : Type} (u v : A → Nat) : ∀ l : List A,
-    (l.map fun x => u x + v x).sum = (l.map u).sum + (l.map v).sum
-  | [] => rfl
-  | x :: l => by simp only [List.map_cons,List.sum_cons,sum_add u v l]; omega
-
-private theorem sum_zero {A : Type} : ∀ l : List A, (l.map fun _ => (0 : Nat)).sum = 0
-  | [] => rfl
-  | _ :: l => by simp only [List.map_cons,List.sum_cons,sum_zero l]
-
-private theorem sum_swap {A B : Type} (f : A → B → Nat) (bs : List B) : ∀ as : List A,
-    (as.map fun a => (bs.map fun b => f a b).sum).sum = (bs.map fun b => (as.map fun a => f a b).sum).sum
-  | [] => by simp only [List.map_nil,List.sum_nil]; exact (sum_zero bs).symm
-  | a :: as => by
-    simp only [List.map_cons,List.sum_cons,sum_swap f bs as]
-    exact (sum_add (fun b => f a b) (fun b => (as.map fun a => f a b).sum) bs).symm
-
-private theorem sum_le {A : Type} (u v : A → Nat) : ∀ l : List A, (∀ x ∈ l, u x ≤ v x) →
-    (l.map u).sum ≤ (l.map v).sum
-  | [], _ => Nat.le_refl _
-  | x :: l, le => by
-    simp only [List.map_cons,List.sum_cons]
-    exact Nat.add_le_add (le x List.mem_cons_self) (sum_le u v l fun y m => le y (List.mem_cons_of_mem _ m))
-
-private theorem sum_mul {A : Type} (u : A → Nat) (k : Nat) : ∀ l : List A,
-    (l.map fun x => u x * k).sum = (l.map u).sum * k
-  | [] => by simp
-  | x :: l => by simp only [List.map_cons,List.sum_cons,sum_mul u k l,Nat.add_mul]
-
-private theorem sum_mul' {A : Type} (u : A → Nat) (k : Nat) : ∀ l : List A,
-    (l.map fun x => k * u x).sum = k * (l.map u).sum
-  | [] => by simp
-  | x :: l => by simp only [List.map_cons,List.sum_cons,sum_mul' u k l,Nat.mul_add]
-
-private theorem sum_const {A : Type} (c : Nat) : ∀ l : List A, (l.map fun _ => c).sum = l.length * c
-  | [] => by simp
-  | _ :: l => by simp only [List.map_cons,List.sum_cons,sum_const c l,List.length_cons,Nat.succ_mul]; omega
-
-private theorem sum_filter {A : Type} (p : A → Bool) (u : A → Nat) : ∀ l : List A,
-    ((l.filter p).map u).sum = (l.map fun x => if p x then u x else 0).sum
-  | [] => rfl
-  | x :: l => by
-    rw [List.filter_cons]
-    cases h : p x <;> simp [h,sum_filter p u l]
 
 private theorem rows_sum {A Y : Type} (ys : List Y) (P : A × Y → Bool) : ∀ l : List A,
     (l.flatMap fun M => ys.map (Prod.mk M)).countP P = (l.map fun M => ys.countP fun y => P (M,y)).sum
@@ -123,28 +77,29 @@ theorem count_classes {Y : Type} (live : Fin m → Bool) (ys : List Y) (P : (Fin
     · simp only [μ] at h; rw [h,Nat.zero_mul] at b; omega
     · exact h
   have cls : ∀ ω (u : (Fin m → Fin q) → Nat), ((classOf live ω).map u).sum =
-      ((tables m q).map fun M => if agrees (offLive live ω) M then u M else 0).sum := fun ω u => sum_filter _ u _
+      ((tables m q).map fun M => if agrees (offLive live ω) M then u M else 0).sum := fun ω u => sum_filter _ _ u
   have swap : ∀ u : (Fin m → Fin q) → Nat, ((tables m q).map fun ω => ((classOf live ω).map u).sum).sum = ((tables m q).map u).sum * μ :=
     fun u => by
       simp only [cls]
-      rw [sum_swap (fun ω M => if agrees (offLive live ω) M then u M else 0) (tables m q) (tables m q),← sum_mul]
+      rw [sum_swap,Nat.mul_comm _ μ,← sum_mul]
       congr 1
       refine List.map_congr_left fun M _ => ?_
       rw [← mconst M]
       simp only [mult]
-      rw [List.countP_eq_length_filter,Nat.mul_comm,← sum_const (u M),sum_filter]
+      rw [List.countP_eq_length_filter,← sum_const _ (u M),sum_filter]
   have lhs := swap g
   have rhs := swap fun _ => 1
   have le : ((tables m q).map fun ω => ((classOf live ω).map g).sum * k).sum ≤
       ((tables m q).map fun ω => c * (classOf live ω).length).sum :=
-    sum_le _ _ _ fun ω _ => by rw [← rows_sum]; exact each ω
-  rw [sum_mul,lhs] at le
+    sum_le _ fun ω _ => by rw [← rows_sum]; exact each ω
+  simp only [Nat.mul_comm _ k] at le
+  rw [sum_mul,lhs,Nat.mul_comm k] at le
   have one : ∀ l : List (Fin m → Fin q), (l.map fun _ => 1).sum = l.length := fun l => by
     rw [sum_const]; exact Nat.mul_one _
   have rr : ((tables m q).map fun ω => c * (classOf live ω).length).sum = c * ((tables m q).length * μ) := by
     have := congrArg (c * ·) rhs
     simp only [one] at this
-    rw [← this,← sum_mul']
+    rw [← this,← sum_mul]
   rw [rr] at le
   rw [rows_sum]
   refine Nat.le_of_mul_le_mul_right (c := μ) ?_ μpos

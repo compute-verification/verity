@@ -7,7 +7,7 @@ import constructions.ForcedReads.Numbers
     a reading it does not give, proved false at a point. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.PoUS
 
 /-- The memory: 96 GiB, in bits, is 3·2^20 blocks of 2^18 bits. -/

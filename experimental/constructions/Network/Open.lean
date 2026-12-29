@@ -31,8 +31,8 @@ def Explained {Z A B Q O : Type} (E : W → Prop) (secret : W → Z) (schedule :
     each window's observation within its terms. -/
 structure Counted {A B Q O : Type} (E : W → Prop) (schedule : W → A) (lengths : W → B) (state : W → Q)
     (window : W → Nat → O) (cells : List Nat) (start : Nat) (units : List Terms) : Prop where
-  schedules : possibilities E schedule (product (cells.map (· + 1)))
-  lengths : possibilities E lengths (product (cells.map (· + 1)))
+  schedules : possibilities E schedule (prod (cells.map (· + 1)))
+  lengths : possibilities E lengths (prod (cells.map (· + 1)))
   starts : possibilities E state (2 ^ start)
   each : ∀ i (lt : i < units.length), possibilities E (fun w => window w i) units[i].count
 

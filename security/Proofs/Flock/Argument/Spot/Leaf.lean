@@ -72,7 +72,7 @@ noncomputable def Statements.extracted (S : Statements F K commit eval C)
 is read as a witness of the block's statement. -/
 def Statements.Total (S : Statements F K commit eval C) (d : Constructions.Spot.Design C B) (coins : List (List C)) :
     Prop :=
-  ∀ cs ∈ Constructions.Spot.runs coins, ∀ sel, d.selected cs = some sel → ∀ b ∈ sel, ∀ w,
+  ∀ cs ∈ Constructions.Common.vectors coins, ∀ sel, d.selected cs = some sel → ∀ b ∈ sel, ∀ w,
     ((F (S.key cs b)).table.statement (F (S.key cs b)).ports).Holds Op.eval w → (S.witness cs b w).isSome = true
 
 open Classical in
@@ -81,9 +81,9 @@ instance against its session prover is accepted; that prover reads none of the b
 structure Leaves (d : Constructions.Spot.Design C B) (S : Statements F K commit eval C) (coins : List (List C))
     (σ : List C → B → Argued.Coins F → Rounds.Reply Ask) {reruns : ℕ}
     (accepted : List C × (Argued.Coins F × Argued.Seed F reruns) → Prop) : Prop where
-  blind : ∀ cs ∈ Constructions.Spot.runs coins, ∀ sel, d.selected cs = some sel → ∀ b ∈ sel, ∀ ω r,
+  blind : ∀ cs ∈ Constructions.Common.vectors coins, ∀ sel, d.selected cs = some sel → ∀ b ∈ sel, ∀ ω r,
     σ cs b (Function.update ω (S.key cs b) r) = σ cs b ω
-  run : ∀ cs ∈ Constructions.Spot.runs coins, ∀ t, accepted (cs, t) → ∃ sel, d.selected cs = some sel ∧ ∀ b ∈ sel,
+  run : ∀ cs ∈ Constructions.Common.vectors coins, ∀ t, accepted (cs, t) → ∃ sel, d.selected cs = some sel ∧ ∀ b ∈ sel,
     Accepted (F (S.key cs b)).setting (Argued.run F (σ cs b t.1) t.1 (S.key cs b))
 
 /-- At the block `b` after the challenges `cs`, on the coins and seeds `t`: Flock accepts the block's session
@@ -139,9 +139,9 @@ theorem lost_count [Fintype Q] (S : Statements F K commit eval C)
     (e : List C → B → ℝ) (knows : ∀ cs b ω, (F (S.key cs b)).bound reruns (σ cs b ω) ≤ e cs b) :
     hits (Constructions.Spot.joint coins (trials (id : Argued.Coins F × Argued.Seed F reruns → _)))
         (fun u => accepted u ∧ (S.extracted σ reruns positive).lost d u) ≤
-      ((Constructions.Spot.runs coins).map fun cs => (((d.selected cs).getD []).map fun b =>
+      ((Constructions.Common.vectors coins).map fun cs => (((d.selected cs).getD []).map fun b =>
         ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum := by
-  have rows := hits.rows (Constructions.Spot.runs coins) (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
+  have rows := hits.rows (Constructions.Common.vectors coins) (trials (id : Argued.Coins F × Argued.Seed F reruns → _))
     (fun u => accepted u ∧ (S.extracted σ reruns positive).lost d u)
   refine Nat.le_trans (Nat.le_of_eq rows) (sum_le _ fun cs mem => ?_)
   cases sel : d.selected cs with
@@ -187,7 +187,7 @@ theorem spot_flock_count [Fintype Q] (coverage : Constructions.Spot.Coverage d K
       (¬harmful (Constructions.Spot.bad table ref coins K eval []) ∨
         hits runs accepted ≤ n * (trials (id : Argued.Coins F × Argued.Seed F reruns → _)).length +
           lost + twofold + β) ∧
-      lost ≤ ((Constructions.Spot.runs coins).map fun cs => (((d.selected cs).getD []).map fun b =>
+      lost ≤ ((Constructions.Common.vectors coins).map fun cs => (((d.selected cs).getD []).map fun b =>
         ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum :=
   have sound := Constructions.Spot.headline coverage refined T ported (trials id) few accepted
   ⟨sound.1, sound.2.1, sound.2.2, lost_count S σ reruns positive accepted leaves total e knows⟩

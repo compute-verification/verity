@@ -5,23 +5,49 @@ import security.Proofs.Finite
 set_option autoImplicit false
 namespace Verity.InputComplexity
 open Program
-variable {F : Description} {pending : List Word} {r r' : Result}
+variable {F : Description} {pending : List Delivery} {r r' : Result}
 
-private theorem unique {xs ys : List Word} (same : xs.flatMap frame = ys.flatMap frame) :
-    xs = ys := by
+/-- Enumerate each binary string up to the indicated length. -/
+def words : Nat → List Word
+  | 0 => [[]]
+  | n+1 =>
+    let w := words n
+    [] :: (w.map (false :: ·) ++ w.map (true :: ·))
+
+theorem mem_words_of_length_le {n : Nat} {z : Word} (fits : z.length ≤ n) : z ∈ words n := by
+  induction n generalizing z with
+  | zero => simp [List.eq_nil_of_length_eq_zero (by omega : z.length = 0),words]
+  | succ n ih =>
+    cases z with
+    | nil => simp [words]
+    | cons b z =>
+      have h := ih (z := z) (by simpa using fits)
+      cases b <;> simp [words,h]
+
+private theorem split_frame {a b x y : Word} (same : frame a ++ x = frame b ++ y) :
+    a = b ∧ x = y := by
+  simp only [frame,List.append_assoc] at same
+  obtain ⟨len,tail⟩ := Description.number_unique same
+  exact List.append_inj tail len
+
+theorem emission_injective {a b : Word} {xs ys : List Delivery}
+    (eq : emission a xs = emission b ys) : a = b ∧ xs = ys := by
+  obtain ⟨result,same⟩ := split_frame eq
+  clear eq
+  refine ⟨result,?_⟩
   induction xs generalizing ys with
   | nil =>
     cases ys with
     | nil => rfl
-    | cons y _ => cases eq : y.length <;> simp [frame,eq,number] at same
+    | cons y _ => cases eq : y.1 <;> simp [packet,eq,number] at same
   | cons x xs ih =>
     cases ys with
-    | nil => cases eq : x.length <;> simp [frame,eq,number] at same
+    | nil => cases eq : x.1 <;> simp [packet,eq,number] at same
     | cons y ys =>
-      simp only [List.flatMap_cons,frame,List.append_assoc] at same
-      obtain ⟨len,tail⟩ := Description.number_unique same
-      obtain ⟨rfl,eq⟩ := List.append_inj tail len
-      rw [ih eq]
+      simp only [List.flatMap_cons,packet,List.append_assoc] at same
+      obtain ⟨addr,tail⟩ := Description.number_unique same
+      obtain ⟨msg,rest⟩ := split_frame tail
+      rw [Prod.ext addr msg,ih rest]
 
 /-- Neither the recipients nor the number of copies can supply advice. -/
 theorem Executes.deterministic (a : Executes F pending r)
@@ -32,60 +58,110 @@ theorem Executes.deterministic (a : Executes F pending r)
     cases b with
     | step ran' sent' next =>
       obtain rfl := Option.some.inj (ran.symm.trans ran')
-      obtain ⟨rfl,rfl⟩ := List.cons.inj (unique (sent.symm.trans sent'))
+      obtain ⟨rfl,rfl⟩ := emission_injective (sent.symm.trans sent')
       rw [ih next]
 
-private theorem deliver_bits (xs ys : List Word) :
-    bits (deliver xs ys) = bits xs + bits ys := by
-  induction xs generalizing ys with
-  | nil => simp [deliver,bits]
+/-- To simulate a fold it suffices to implement one update at the same
+    local limits in front of any continuation. Only the total costs add.
+    The caller must still show the prepared ports are initial z (x w)
+    with the same advice z throughout the experiment. -/
+theorem Executes.foldl {S I : Type} (F : Description) (step : S → I → S)
+    (ports : I → List Word) (carry : S → List Delivery) (answer : S → Word)
+    (last : List Word) (update : Cost) (endC endK : Nat)
+    (finish : ∀ s, ∃ r, Executes F (deliver (contiguous last) (carry s)) r ∧ r.output = answer s ∧
+      r.cost.fits {update with cTot := endC, kTot := endK})
+    (advance : ∀ s i tail r, Executes F (deliver (contiguous tail) (carry (step s i))) r →
+      r.cost.cLoc ≤ update.cLoc → r.cost.kLoc ≤ update.kLoc →
+      ∃ u, Executes F (deliver (contiguous (ports i ++ tail)) (carry s)) u ∧ u.output = r.output ∧
+        u.cost.fits {update with cTot := update.cTot + r.cost.cTot, kTot := update.kTot + r.cost.kTot})
+    (items : List I) (s : S) :
+    ∃ r, Executes F (deliver (contiguous (items.flatMap ports ++ last)) (carry s)) r ∧
+      r.output = answer (items.foldl step s) ∧
+      r.cost.fits {update with
+        cTot := update.cTot * items.length + endC
+        kTot := update.kTot * items.length + endK} := by
+  induction items generalizing s with
+  | nil => simpa using finish s
+  | cons i items ih =>
+    obtain ⟨r,run,eq,cap⟩ := ih (step s i)
+    obtain ⟨u,next,out,fits⟩ := advance s i _ r run cap.1 cap.2.1
+    rw [List.flatMap_cons,List.append_assoc]
+    refine ⟨u,next,out.trans eq,?_⟩
+    simp only [Cost.fits,List.length_cons,Nat.mul_succ] at fits cap ⊢
+    omega
+
+def payloadBits (xs : List Delivery) := bits (xs.map Prod.snd)
+
+private theorem enqueue_bits (d : Nat) (x : Word) (xs : List Delivery) :
+    payloadBits (enqueue d x xs) = payloadBits xs + x.length := by
+  induction xs generalizing d with
+  | nil => simp [enqueue,payloadBits,bits]
+  | cons a xs ih =>
+    rw [enqueue]
+    have h := ih (d-a.1-1)
+    split <;> try split
+    all_goals simp only [payloadBits,bits,List.map_cons,List.sum_cons,List.length_append] at h ⊢
+    all_goals omega
+
+theorem deliver_bits (xs ys : List Delivery) :
+    payloadBits (deliver xs ys) = payloadBits xs + payloadBits ys := by
+  induction ys generalizing xs with
+  | nil => simp [deliver,payloadBits,bits]
+  | cons y ys ih =>
+    change payloadBits (deliver (enqueue y.1 y.2 xs) ys) = _
+    rw [ih,enqueue_bits]
+    simp [payloadBits,bits,Nat.add_assoc]
+
+private theorem payload (xs : List Delivery) :
+    payloadBits xs ≤ (xs.flatMap packet).length := by
+  induction xs with
+  | nil => simp [payloadBits,bits]
   | cons x xs ih =>
-    cases ys with
-    | nil => simp [deliver,bits]
-    | cons y ys =>
-      have eq := ih ys
-      simp only [deliver,bits,List.map_cons,List.sum_cons,List.length_append] at eq ⊢
+    simp only [payloadBits,bits,List.map_cons,List.sum_cons,List.flatMap_cons,packet,frame,
+      List.length_append] at ih ⊢
+    omega
+
+theorem contiguous_bits (xs : List Word) : payloadBits (contiguous xs) = bits xs := by
+  simp [payloadBits,contiguous,Function.comp_def]
+
+theorem initial_bits {z x : List Word} (size : z.length = x.length) :
+    bits (initial z x) = (z.flatMap frame).length + bits x := by
+  induction z generalizing x with
+  | nil => cases x <;> simp_all [bits,initial]
+  | cons a z ih =>
+    cases x with
+    | nil => contradiction
+    | cons b x =>
+      have eq := ih (Nat.succ.inj size)
+      simp only [initial,bits,List.zipWith_cons_cons,List.map_cons,List.sum_cons,List.flatMap_cons,
+        List.length_append] at eq ⊢
       omega
 
-private theorem payload (xs : List Word) : bits xs ≤ (xs.flatMap frame).length := by
-  induction xs with
-  | nil => simp [bits]
-  | cons x xs ih =>
-    simp only [bits,List.map_cons,List.sum_cons,List.flatMap_cons,frame,List.length_append] at ih ⊢
-    omega
-
-/-- Every internal bit is paid at its sender. A delivered bit counts once
-    per receiving copy. A result bit cannot also pay for an internal bit. -/
+/-- The address and both lengths are paid at emission. Only the
+    payload reappears as input. -/
 theorem Executes.conservation (ok : Executes F pending r) :
-    r.compute + r.cost.kTot + r.output.length ≤ r.cost.cTot + bits pending := by
+    r.compute + r.cost.kTot + r.output.length ≤ r.cost.cTot + payloadBits pending := by
   induction ok with
-  | done => simp [bits,Result.empty]
-  | @step x xs h out msgs rest _ sent _ ih =>
-    have paid := payload (out :: msgs)
-    rw [← sent] at paid
-    have eq := deliver_bits xs msgs
-    simp only [bits,List.map_cons,List.sum_cons,List.length_append,Result.prepend,Cost.prepend,History.work] at eq paid ih ⊢
+  | done => simp [payloadBits,bits,Result.empty]
+  | @step gap x xs h out msgs rest _ sent _ ih =>
+    have paid := payload msgs
+    rw [deliver_bits] at ih
+    change _ ≤ _ + (x.length + payloadBits xs)
+    simp only [List.length_append,Result.prepend,Cost.prepend,History.work,sent,emission,frame] at ⊢
     omega
 
-/-- Each port pays the length of its own advice frame and input, even
-    when several ports receive equal strings. -/
+/-- Each port pays the length of its own advice frame and input. -/
 theorem Run.supplied {z x : List Word} (ok : Run F z x r) :
     (z.flatMap frame).length + bits x ≤ r.cost.kTot := by
-  have len : (z.flatMap frame).length = bits (z.map frame) := by
-    clear ok
-    induction z with
-    | nil => rfl
-    | cons a as ih => simp only [List.flatMap_cons,List.length_append,List.map_cons,ih]; rfl
-  rw [len,← deliver_bits]
+  rw [← initial_bits ok.1,← contiguous_bits]
   have run := ok.2
   clear ok
-  unfold initial at run
-  generalize deliver (z.map frame) x = pending at run ⊢
+  generalize contiguous (initial z x) = pending at run ⊢
   induction run with
   | done => exact Nat.zero_le _
-  | @step a as h _ msgs rest _ _ _ ih =>
+  | @step gap a as h _ msgs rest _ _ _ ih =>
     rw [deliver_bits] at ih
-    change a.length + bits as ≤ a.length + rest.cost.kTot
+    change a.length + payloadBits as ≤ a.length + rest.cost.kTot
     omega
 
 theorem Run.deterministic {z x : List Word} (a : Run F z x r) (b : Run F z x r') :
@@ -115,7 +191,7 @@ theorem Run.empty_or_requires_input {z x : List Word} (ok : Run F z x r) :
   · contradiction
   · contradiction
   · rename_i a as b bs
-    change Executes F ((frame a ++ b) :: _) r at run
+    change Executes F ((0,frame a ++ b) :: _) r at run
     cases run with
     | step ran _ _ =>
       apply Or.inr
@@ -127,7 +203,7 @@ private theorem Executes.limits {c : Nat} (ok : Executes F pending r)
     r.cost.kLoc ≤ r.cost.kTot ∧ r.cost.cTot ≤ c*r.cost.kTot := by
   induction ok with
   | done => simp [Result.empty]
-  | @step x xs h out msgs rest ran sent _ ih =>
+  | @step gap x xs h out msgs rest ran sent _ ih =>
     obtain ⟨small,cap⟩ := Nat.max_le.mp (show max h.2.work rest.cost.cLoc ≤ c from cap)
     obtain ⟨k,bound⟩ := ih cap
     have pos : 1 ≤ x.length := by
@@ -143,6 +219,7 @@ theorem Run.limits {z x : List Word} {c K : Nat} (ok : Run F z x r)
   rcases ok.empty_or_requires_input with empty | ne
   · have run := ok.2
     rw [empty] at run
+    change Executes F [] r at run
     cases run
     simp [Cost.fits,Result.empty,Cost.limits]
   · obtain ⟨k,bound⟩ := ok.2.limits ne cap
@@ -152,6 +229,7 @@ theorem Run.input_bound {z x : List Word} {T N : Nat} (ok : Run F z x r)
     (fits : r.cost.cTot + bits (initial z x) ≤ T) (forced : N ≤ r.compute) :
     r.cost.kTot + r.output.length ≤ T - N := by
   have h := ok.2.conservation
+  rw [contiguous_bits] at h
   omega
 
 variable {W A : Type} {runs : List W} {x : W → List Word} {out : W → Word}
@@ -175,6 +253,30 @@ theorem IC_le_iff {K : Nat} :
     exact ⟨r,run,run.limits cap le,q⟩
   · intro h
     exact Solves.mono h (fun _ _ => id) (fun _ a => ⟨a.1,a.2.2.2⟩)
+
+theorem Solves.all_iff :
+    Solves F runs x Q runs.length price ↔
+      ∃ z, ∀ w ∈ runs, ∃ r, Run F z (x w) r ∧ price r ∧ Q w r.output := by
+  classical
+  unfold Solves hits
+  apply exists_congr
+  intro z
+  rw [show ∀ (p : W → Bool), runs.length ≤ runs.countP p ↔ runs.countP p = runs.length from
+    fun _ => ⟨fun le => Nat.le_antisymm List.countP_le_length le,fun h => Nat.le_of_eq h.symm⟩, List.countP_eq_length]
+  simp
+
+/-- If the task fixes the answer on every draw, the total input cap
+    also bounds the initial inputs in a representation for transfer. -/
+theorem profile.realizes {b : Cost}
+    (all : profile F runs x (fun w y => y = out w) runs.length b) :
+    Realizes F b.cLoc x (fun w => w ∈ runs) out (b.cTot + b.kTot) := by
+  obtain ⟨z,ok⟩ := Solves.all_iff.mp all
+  refine ⟨z,?_⟩
+  intro w hw
+  obtain ⟨r,run,cap,eq⟩ := ok w hw
+  refine ⟨r,run,eq,cap.1,Nat.add_le_add cap.2.2.1 ?_⟩
+  rw [initial_bits run.1]
+  exact Nat.le_trans run.supplied cap.2.2.2
 
 theorem profile.upward {a b : Cost} (h : profile F runs x Q t a) (le : a.fits b) :
     profile F runs x Q t b := by
