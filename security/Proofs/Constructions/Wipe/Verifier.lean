@@ -43,9 +43,6 @@ def outputs (pp : WipeSpec.Params) (e : WipeProtocol.Evidence) : Json :=
 def Published (pp : WipeSpec.Params) (e : WipeProtocol.Evidence) (x : Json) : Prop :=
   ∃ t, Flock.canon (outputs pp e) = .ok t ∧ Flock.canon x = .ok t
 
-theorem bind_iff {α β : Type} {a : V α} {f : α → V β} {b : β} : (a >>= f) = .ok b ↔ ∃ x, a = .ok x ∧ f x = .ok b := by
-  cases a <;> simp [bind, Except.bind]
-
 theorem seq_iff {a b : V Unit} : (a >>= fun _ => b) = .ok () ↔ a = .ok () ∧ b = .ok () := by
   cases a <;> simp [bind, Except.bind]
 
@@ -55,7 +52,7 @@ theorem accepted_iff {a : Core.Answer} {x : Json} : Core.Protocol.accepted a x =
   cases a.verdict
   case accept =>
     show ((Flock.canon _ >>= fun s => Flock.canon _ >>= fun t => if (s != t) = true then throw _ else pure ()) : V Unit) = _ ↔ _
-    simp only [bind_iff, true_and]
+    simp only [bind_ok, true_and]
     refine exists_congr fun s => and_congr_right fun _ => ⟨fun ⟨t, ht, h⟩ => ?_, fun ht => ⟨s, ht, by simp [pure, Except.pure]⟩⟩
     by_cases e : s = t
     · exact e ▸ ht
@@ -85,7 +82,7 @@ theorem coins_iff (pp : WipeSpec.Params) (h : Core.Held) : WipeSpec.coinsOpened 
   have accept {c : Bool} {m : String} : (if c = true then (pure () : V Unit) else throw m) = .ok () ↔ c = true := by
     cases c <;> simp [throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
   unfold WipeSpec.coinsOpened Reads Opened
-  simp only [bind_iff]
+  simp only [bind_ok]
   constructor
   · rintro ⟨jc, hjc, c, hc, jo, hjo, os, ho, e, he, h'⟩
     obtain ⟨hl, h'⟩ := refuse.1 h'

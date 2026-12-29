@@ -39,9 +39,9 @@ structure SpanAttester.Honest (D : SpanAttester p W) : Prop where
   fails : D.fails.Honest
   complete : ∀ x ∈ D.out.log, x.head.status = none
 
-/-- **Assumption**: no certificate the evidence shows is a forgery (`Attester.Owns`). -/
-def SpanAttester.Unforged (D : SpanAttester p W) (e : NetworkVerifier.Span.Evidence) : Prop :=
-  ∀ x ∈ e, ∀ k ∈ x.certificates, D.out.Owns k
+/-- **A forgery the evidence shows**: a phase certificate that verifies on a message the attester did not sign. -/
+def SpanAttester.Forged (D : SpanAttester p W) (e : NetworkVerifier.Span.Evidence) : Prop :=
+  D.out.Forged fun k => ∃ x ∈ e, k ∈ x.certificates
 
 /-- The strings the span's phase certificates and the attester's log hash. -/
 def SpanAttester.Hashed (D : SpanAttester p W) (e : NetworkVerifier.Span.Evidence) (x : ByteArray) : Prop :=
@@ -73,17 +73,19 @@ theorem strand_complete {k : Bool} {D : Attester (strand p W k)} {Q : ByteArray 
     rw [boundary, Fin.addCases_left, h2, h3, hd, ← name]; rfl
 
 /-- **The span check is sound**: an accepted span's phases, its tail's included, were recorded complete on both strands, at an
-honest attester with unforged signatures; error 0, or a named collision. -/
+honest attester; error 0, or this run's break: two strings it hashed that collide, or a forged phase certificate. -/
 theorem span_sound {n : NetworkVerifier.Span.Count} {prof : NetworkVerifier.Span.Profile} (ok : spanCheck p c e = .accept n prof)
-    {D : SpanAttester p W} (inside : n.endPhase + n.tail < W) (honest : D.Honest) (unforged : D.Unforged e) (sized : Sized c) :
+    {D : SpanAttester p W} (inside : n.endPhase + n.tail < W) (honest : D.Honest) (sized : Sized c) :
     (Complete D.out.seen n.startPhase (n.endPhase + n.tail) ∧ Complete D.fails.seen n.startPhase (n.endPhase + n.tail)) ∨
-      Collides (D.Hashed e) (D.Hashed e) := by
+      Collides (D.Hashed e) (D.Hashed e) ∨ D.Forged e := by
   obtain ⟨held, rfl⟩ := span_accepts_iff.mp ⟨prof, ok⟩
   have short : p.link.toUTF8.size < 2 ^ 16 ∧ (failsLink p.link).toUTF8.size < 2 ^ 16 := by
     have := (sized _ List.mem_cons_self).2.2
     rw [held.start.1, marks_size] at this
     rw [fails_size]; omega
   refine or_iff_not_imp_right.mpr fun hc => ?_
+  obtain ⟨hc, unforged⟩ := not_or.1 hc
+  have owns := Attester.not_forged.1 unforged
   have cf : CF (D.Hashed e) := collisionFree hc
   have at_ : ∀ w, (countOf p c).startPhase ≤ w → w ≤ (countOf p c).endPhase + (countOf p c).tail → ∃ x ∈ e, PhaseHeld p w x := by
     intro w h1 h2
@@ -95,11 +97,11 @@ theorem span_sound {n : NetworkVerifier.Span.Count} {prof : NetworkVerifier.Span
     exact ⟨_, Array.getElem_mem hi, this⟩
   constructor <;> intro w h1 h2 <;> obtain ⟨x, hx, ⟨a, b, hab, ha, hb⟩, -⟩ := at_ w h1 h2
   · have hm : a ∈ x.certificates := by rw [hab]; simp
-    exact strand_complete (k := false) cf honest.out honest.complete (by omega) rfl ha (unforged x hx a hm) short.1
+    exact strand_complete (k := false) cf honest.out honest.complete (by omega) rfl ha (owns a ⟨x, hx, hm⟩) short.1
       (fun y hy => .inl ⟨x, hx, a, hm, hy⟩) fun y hy dg z hd hz => .inr ⟨y, hy, dg, hd, hz⟩
   · have hm : b ∈ x.certificates := by rw [hab]; simp
     exact strand_complete (k := true) cf honest.fails (fun y hy => honest.complete y (D.log ▸ hy)) (by omega) rfl hb
-      (fun m h h' => D.log ▸ unforged x hx b hm m h h') short.2
+      (fun m h h' => D.log ▸ owns b ⟨x, hx, hm⟩ m h h') short.2
       (fun y hy => .inl ⟨x, hx, b, hm, hy⟩) fun y hy dg z hd hz => .inr ⟨y, D.log ▸ hy, dg, hd, hz⟩
 
 /-! ## From the count to the bits that left -/
@@ -275,7 +277,7 @@ open Runs in
 /-- **The span check accepts a span of an attester that meets `span_sound`'s premises**: an idle link, both marks in execution phase 0, and one execution phase of tail. -/
 theorem span_witness :
     ∃ key c e, ∃ D : SpanAttester (spanParams key) 2, (∃ n prof, spanCheck (spanParams key) c e = .accept n prof ∧ n.endPhase + n.tail < 2) ∧
-      Sized c ∧ D.Honest ∧ D.Unforged e ∧
+      Sized c ∧ D.Honest ∧ ¬ D.Forged e ∧
       ∀ x ∈ [c.startMark, c.endMark], x.certificate.window = 0 ∧ x.salt = dig ∧ x.mark = dig := by
   obtain ⟨_, _, K, hK⟩ := key_exists
   -- the records, the mark and the rows' heads the key signs, each at a leaf of its own
@@ -327,7 +329,7 @@ theorem span_witness :
   refine ⟨K.publicKey, _, _, ⟨⟨idle _ false, log⟩, ⟨idle _ true, log⟩, rfl⟩,
     ⟨_, prof, ok, (by decide : 0 + tail sched < 2)⟩,
     List.forall_mem_cons.2 ⟨markOf_sized rfl, List.forall_mem_singleton.2 (markOf_sized rfl)⟩,
-    ⟨honest false, honest true, fun y hy => ?_⟩, fun y hy k hk => ?_,
+    ⟨honest false, honest true, fun y hy => ?_⟩, Attester.not_forged.2 fun k ⟨y, hy, hk⟩ => ?_,
     List.forall_mem_cons.2 ⟨⟨rfl, rfl, rfl⟩, List.forall_mem_singleton.2 ⟨rfl, rfl, rfl⟩⟩⟩
   · obtain ⟨k, w, rfl⟩ := inLog y hy
     exact (hr k w).names.2.1
@@ -379,7 +381,7 @@ with an honest attester's certificates, stands beside three attesters that meet 
 within the capacity, one that sent nothing and one that sent the whole count; and one past it, that sent more. -/
 theorem count_is_capacity :
     ∃ key, ∃ c : {c // Sized c}, ∃ e n prof, spanCount (spanParams key) c e = .accept n prof ∧
-      (∃ D : SpanAttester (spanParams key) 2, D.Honest ∧ D.Unforged e) ∧
+      (∃ D : SpanAttester (spanParams key) 2, D.Honest ∧ ¬ D.Forged e) ∧
       (∃ d : MarkDevice Unit, Meets (spanParams key) d c.1 ∧ SentWithinCapacity d ∧ n.sentBits d = 0) ∧
       (∃ d : MarkDevice Unit, Meets (spanParams key) d c.1 ∧ SentWithinCapacity d ∧ n.sentBits d = n.egressBits ∧ 0 < n.egressBits) ∧
       ∃ d : MarkDevice Unit, Meets (spanParams key) d c.1 ∧ n.egressBits < n.sentBits d := by

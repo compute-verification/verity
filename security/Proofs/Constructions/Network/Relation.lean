@@ -1,3 +1,4 @@
+import constructions.Common.Break
 import Definitions.Certifier.Ingress
 import Proofs.Constructions.Binding
 import Properties.Certifier.Records
@@ -8,7 +9,7 @@ import Proofs.Properties.Certifier.Check.Strings
 
 `Relation` is about the traffic: at every bucket of the unit's windows, what each egress link released is the declared
 schedule's row, and every boundary link's record is complete. `Attester` is the attester: what it saw, and the records its
-key signed. Nothing here reads a check.
+key signed; `Attester.Forged`, the break a check's soundness returns. Nothing here reads a check.
 -/
 
 set_option autoImplicit false
@@ -118,10 +119,23 @@ def Attester.Owns {p : Params} (D : Attester p) (c : NetworkVerifier.Check.Certi
   ∀ m, certificateMessage c.keyId p.session c.link c.direction c.window c.digest = .ok m → LmsVerifies p m c.signature →
     ∃ e ∈ D.log, e.Message m
 
-/-- **Assumption: no signature the run published is a forgery.** It speaks of the published certificates' own messages alone:
-infinitely many messages share a digest, so some signature verifies on one nobody signed. -/
-def Attester.Unforged {p : Params} (D : Attester p) (c : NetworkVerifier.Check.Commitment) : Prop :=
-  ∀ r ∈ c.records, D.Owns r.certificate
+/-- **A forgery among the certificates `shown`**: one whose signature verifies under the registered key on its own fields'
+message, which the attester did not sign. Those messages alone count: infinitely many share a digest, so some signature
+verifies on one nobody signed. -/
+def Attester.Forged {p : Params} (D : Attester p) (shown : NetworkVerifier.Check.Certificate → Prop) : Prop :=
+  ∃ b : _root_.Constructions.Common.Forgery (fun key m s => LmsVerifies { p with key } m s) fun _ m => ∃ e ∈ D.log, e.Message m,
+    b.key = p.key ∧ ∃ c, shown c ∧
+      certificateMessage c.keyId p.session c.link c.direction c.window c.digest = .ok b.message ∧ c.signature = b.signature
+
+/-- The certificates of the records `c`. -/
+def Shown (c : NetworkVerifier.Check.Commitment) (k : NetworkVerifier.Check.Certificate) : Prop :=
+  ∃ r ∈ c.records, r.certificate = k
+
+/-- With no forgery among them, the certificates shown are the attester's. -/
+theorem Attester.not_forged {p : Params} {D : Attester p} {shown : NetworkVerifier.Check.Certificate → Prop} :
+    ¬ D.Forged shown ↔ ∀ c, shown c → D.Owns c :=
+  ⟨fun h c hc m hm hs => by_contra fun no => h ⟨⟨p.key, m, c.signature, hs, no⟩, rfl, c, hc, hm, rfl⟩,
+    fun h ⟨⟨_, m, _, hs, no⟩, hk, c, hc, hm, e⟩ => by cases hk; cases e; exact no (h c hc m hm hs)⟩
 
 /-- The strings hashed in a run: the check's over the certified records `c`, and the attester's over its log and the
 grids it saw. -/

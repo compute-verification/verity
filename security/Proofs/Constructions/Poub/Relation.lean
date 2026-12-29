@@ -1,4 +1,5 @@
 import Poub.P2Protocol
+import Proofs.Constructions.Lists
 import Proofs.Constructions.Poub.Tree
 
 /-!
@@ -13,10 +14,6 @@ set_option autoImplicit false
 namespace Verity.Constructions.Poub
 
 open _root_.Poub _root_.Poub.P2
-
-/-- A step that succeeds is its first part's result, passed on. -/
-theorem bind_ok {α β : Type} {x : Flock.V α} {f : α → Flock.V β} {b : β} : x >>= f = .ok b ↔ ∃ a, x = .ok a ∧ f a = .ok b := by
-  cases x <;> simp [bind, Except.bind]
 
 /-- The bytes of an opening's unit: its four blocks, joined. -/
 def unitOf (o : P2.Opening) : ByteArray := o.blocks.foldl (· ++ ·) ByteArray.empty
