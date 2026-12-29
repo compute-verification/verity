@@ -360,12 +360,14 @@ def RowsAttester.Hashed (D : RowsAttester p) (c : NetworkVerifier.Records.Commit
         ∃ H, recordHead role.2.1 role.2.2 w grid st (gridOf p.schedule (role.1 == "fails")) p.digest true = .ok H ∧
           HeadString H x)
 
-/-- **The rows check is sound**, at an honest attester with unforged signatures; error 0, or a named collision. -/
+/-- **The rows check is sound**, at an honest attester; error 0, or this run's break: two strings it hashed that collide,
+or a published certificate the attester never signed. -/
 theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok : rowsCheck p c () = .accept pub prof)
-    {D : RowsAttester p} (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) :
-    RowsRelation p D ∨ Collides (D.Hashed c) (D.Hashed c) := by
+    {D : RowsAttester p} (honest : D.Honest) :
+    RowsRelation p D ∨ Collides (D.Hashed c) (D.Hashed c) ∨ D.Forged (Shown (certifiedOf c)) := by
   obtain ⟨ing, eg, fa, run, sm, haud⟩ := rows_accepts_iff.mp ⟨pub, prof, ok⟩
   refine or_iff_not_imp_right.mpr fun hc => ?_
+  obtain ⟨hc, unforged⟩ := not_or.1 hc
   have cf : CF (D.Hashed c) := collisionFree hc
   obtain ⟨hes, hE⟩ := run.responses
   obtain ⟨his, hI⟩ := run.requests

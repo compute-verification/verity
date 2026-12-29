@@ -404,15 +404,15 @@ theorem decoded_of_evidence {b : ByteArray} {e : Evidence} (h : decodeEvidence b
       | (cases h; done)
       | (cases h; exact CanonRead.sortedKeys_of_wf _ (FlockComplete.JsonRT.parse_wf _ _ ‹_›))
   unfold decodeEvidence at h
-  obtain ⟨j, hj, h⟩ := bind_ok.1 h
-  obtain ⟨_, _, h⟩ := bind_ok.1 h
-  obtain ⟨es, he, h⟩ := bind_ok.1 h
-  obtain ⟨log, hl, h⟩ := bind_ok.1 h
-  obtain ⟨_, _, h⟩ := bind_ok.1 h
-  obtain ⟨_, _, h⟩ := bind_ok.1 h
+  obtain ⟨j, hj, h⟩ := bind_eq_ok_iff.1 h
+  obtain ⟨_, _, h⟩ := bind_eq_ok_iff.1 h
+  obtain ⟨es, he, h⟩ := bind_eq_ok_iff.1 h
+  obtain ⟨log, hl, h⟩ := bind_eq_ok_iff.1 h
+  obtain ⟨_, _, h⟩ := bind_eq_ok_iff.1 h
+  obtain ⟨_, _, h⟩ := bind_eq_ok_iff.1 h
   cases h
   have hs := sorted hj
-  obtain ⟨v, hv, he⟩ := bind_ok.1 he
+  obtain ⟨v, hv, he⟩ := bind_eq_ok_iff.1 he
   have ha := ((Alike.mk hs hs rfl).get "log" _ v v hv hv).asArr _ es es he he
   rw [Array.mapM_eq_mapM_toList] at hl
   intro l hmem

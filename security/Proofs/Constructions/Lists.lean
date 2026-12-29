@@ -3,8 +3,8 @@ module
 /-!
 # Lists and arrays read by a partial function
 
-What more than one construction reads of `List.lookup`, and of `mapM` into `Option` and `Except`: it succeeds exactly when
-every element does, index by index.
+`bind_eq_ok_iff`: a step into `Except` succeeds exactly when its two parts do. What more than one construction reads of
+`List.lookup`, and of `mapM` into `Option` and `Except`: it succeeds exactly when every element does, index by index.
 -/
 
 @[expose] public section
@@ -12,6 +12,11 @@ every element does, index by index.
 namespace Verity.Constructions
 
 variable {ε α β : Type}
+
+/-- A step that succeeds is its first part's result, passed on. -/
+theorem bind_eq_ok_iff {x : Except ε α} {f : α → Except ε β} {b : β} :
+    x >>= f = .ok b ↔ ∃ a, x = .ok a ∧ f a = .ok b := by
+  cases x <;> simp [bind, Except.bind]
 
 theorem mem_of_lookup [BEq α] [LawfulBEq α] {l : List (α × β)} {k : α} {v : β} (h : l.lookup k = some v) : (k, v) ∈ l := by
   obtain ⟨_, _, rfl, -⟩ := List.lookup_eq_some_iff.1 h

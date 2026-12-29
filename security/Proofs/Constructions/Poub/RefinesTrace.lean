@@ -111,7 +111,7 @@ theorem drive_split {ks ks' : List P2RunSpec.Kind} {y : At} (h : drive held n P 
     ∃ z, drive held n P κ ks = .ok z ∧ ks'.foldlM (place held P κ) z = .ok y := by
   unfold drive at h ⊢
   rw [List.foldlM_append] at h
-  exact bind_ok.1 h
+  exact bind_eq_ok_iff.1 h
 
 /-! ## The parts of the order -/
 
@@ -316,7 +316,7 @@ theorem challenged_step {s s' : State} {k : P2RunSpec.Kind} {op : P2Protocol.Op}
       (match co with | some c => Verifier.withCoin 1 s ev c | none => pure s) = .ok s₁ ∧
         Session.step s₁ ev = .ok (r, s') ∧ ∀ w, r ≠ .refused w := by
     intro ev co hk
-    obtain ⟨⟨r, s₃⟩, h₁, hk⟩ := bind_ok.1 hk
+    obtain ⟨⟨r, s₃⟩, h₁, hk⟩ := bind_eq_ok_iff.1 hk
     obtain ⟨s₁, s₂, a, b, -, d⟩ := eventOn_ok h₁
     cases r <;> cases hk <;> cases d <;> exact ⟨_, s₁, a, b, by simp⟩
   obtain ⟨hp, h1, h2, h3⟩ := hc hn
