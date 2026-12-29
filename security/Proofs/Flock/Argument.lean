@@ -1,152 +1,167 @@
-import Proofs.Flock.Argument.Table.Game
-import Proofs.Flock.Argument.Table.Extract
-import Proofs.Flock.Argument.Table.Sound
-import Proofs.Flock.Argument.Table.Knowledge
-import Proofs.Flock.Argument.Table.Family
-import Proofs.Flock.Argument.Table.Collisions
-import Proofs.Flock.Argument.Table.Path
-import Proofs.Flock.Argument.Table.Numbers
-import Proofs.Flock.Argument.Run.Interact
-import Proofs.Flock.Argument.Run.Live
-import Proofs.Flock.Argument.Run.Coins
-import Proofs.Flock.Argument.Run.GameCoins
-import Proofs.Flock.Argument.Run.TableCoins
-import Proofs.Flock.Argument.Run.Session
-import Proofs.Flock.Argument.Run.Sound
-import Proofs.Flock.Argument.Run.Knowledge
-import Proofs.Flock.Argument.Run.Follow
-import Proofs.Flock.Argument.Run.Simulate
-import Proofs.Flock.Argument.Run.Decode
-import Proofs.Flock.Argument.Run.Record
-import Proofs.Flock.Argument.Run.AtSetting
-import Proofs.Flock.Argument.Bytes
-import Proofs.Flock.Argument.Statement.Executable
-import Proofs.Flock.Argument.Statement.Placement
-import Proofs.Flock.Argument.Statement.Setup
-import Proofs.Flock.Argument.Statement.Loops
-import Proofs.Flock.Argument.Statement.Parse
-import Proofs.Flock.Argument.Statement.Sample
-import Proofs.Flock.Argument.Statement.Rows
-import Proofs.Flock.Argument.Statement.Output
-import Proofs.Flock.Argument.Statement.Plain
-import Proofs.Flock.Argument.Statement.Premises
-import Proofs.Flock.Argument.Statement.Tabled
+import Proofs.Flock.Argument.Verifier
+import Proofs.Flock.Argument.Play
+import Proofs.Flock.Argument.Complete.Play
+import Proofs.Flock.Argument.Masked.PlayZk
+import Proofs.Flock.Argument.Witness.Hypotheses
+import Proofs.Flock.Argument.Spot.Rate
 import Proofs.Flock.Argument.Statement.Shape
-import Proofs.Flock.Argument.Statement.Registered
-import Proofs.Flock.Argument.Complete.Reply
-import Proofs.Flock.Argument.Complete.Run
-import Proofs.Flock.Argument.Complete.Frames
-import Proofs.Flock.Argument.Complete.Outer
-import Proofs.Flock.Argument.Complete.Honest
-import Proofs.Flock.Argument.Complete.Decision
-import Proofs.Flock.Argument.Complete.Reps
-import Proofs.Flock.Argument.Complete.Kernel
-import Proofs.Flock.Argument.Complete.Built
-import Proofs.Flock.Argument.Complete.Session
-import Proofs.Flock.Argument.Complete.Rounds
-import Proofs.Flock.Argument.Complete.Checks
-import Proofs.Flock.Argument.Complete.Text
-import Proofs.Flock.Argument.Complete.Sample
-import Proofs.Flock.Argument.Complete.Decodes
-import Proofs.Flock.Argument.Complete.Replay
-import Proofs.Flock.Argument.Complete.Assembly
-import Proofs.Flock.Argument.Complete.Conditions
-import Proofs.Flock.Argument.Complete.Setting
-import Proofs.Flock.Argument.Headline
-import Proofs.Flock.Argument.Numbers
-import Proofs.Flock.Argument.Spot.Sixteen
-import Proofs.Flock.Argument.Masked.Table
-import Proofs.Flock.Argument.Masked.Headline
-import Proofs.Flock.Argument.Masked.TableCoins
-import Proofs.Flock.Argument.Masked.Collisions
-import Proofs.Flock.Argument.Masked.Complete
-import Proofs.Flock.Argument.Masked.Counts
-import Proofs.Flock.Argument.Masked.LiveCoins
-import Proofs.Flock.Argument.Masked.Rep
-import Proofs.Flock.Argument.Masked.Session
-import Proofs.Flock.Argument.Masked.Accepts
-import Proofs.Flock.Argument.Masked.Zk
-import Proofs.Flock.Argument.Masked.Prover
-import Proofs.Flock.Argument.Masked.Reading
-import Proofs.Flock.Argument.Masked.Law
-import Proofs.Flock.Argument.Masked.Point
+import Proofs.Flock.Argument.Statement.Tabled
 
 /-!
-# Flock on Core's execution
+# Flock and masked Flock: from each headline to the executable verifier
 
-Flock is an interactive argument for one statement of the executable verifier: a circuit table and its ports. This is
-its entry. Masked Flock's is `Masked/PlayZk.lean`; SPOT over Flock's is `Spot/Leaves.lean`.
+## 1. The object
+Flock is an interactive argument that one circuit is locally correct against commitments to its inputs and outputs.
+Masked Flock is the same argument with its algebraic messages masked and the masks' consistency proved (VEIL).
 
-## What is fixed, and what the prover chooses
+* The verifiers are `Plain.verify` (`experimental/evidence/Constructions/Flock/Plain.lean`) and `Masked.verify`
+  (`Zk.lean` beside it). Each is `Plain.verifyWith` at a flag and a tags function, in four steps: compare the sample;
+  set up the statement `t`; run the deployed check (`Flock.verify` or `Flock.Zk.verify`); run the deployed refusals.
+  `decisionWith` (`Session.lean` there) writes the record and calls it.
+* A setting `s` is what is fixed before any coin: files, sample, schedule. The decision is the last turn of the graph
+  `graphWith ops s`. One execution is `playAtWith ops s first σ ω` (`Play.lean`), Core's `Rounds.Execution.play` of it
+  against the prover `σ`, accepted when it returns the verdict one. The verifier's first message `first` is a parameter
+  and its live coins `ω` are uniform: no check opens them against `first`.
+* Theorems: `Plain.verify_eq` (it is `verifyWith`, by definition); `plain_decide`, `plain_graph` (`Verifier.lean`),
+  `Verifier.masked_decide` and `Verifier.masked_graph` (`Constructions/Flock/Verifier/MaskedEqual.lean`): the decision
+  and Core's graph are those of one dataflow program; `Verifier.plain_one`, `Verifier.masked_one`: so is the deployed
+  check on one table; `playAtWith_accepts`: Core's play is accepted exactly when the run on numbered turns is. No
+  theorem says that the deployed command runs these steps.
 
-* Fixed before any coin: the setting `s` (`Session.setting p sample bound = .ok s`: the profile's files, the sample,
-  the frame length). Setup fixes from it the statement `t`, the session's turns and its graph `graphWith Plain.ops s`.
-* The prover is fixed too: any `Rounds.Execution.Strategy σ`, a function from the sequence of everything delivered to
-  its turns so far to its next message or a refusal. It reads no later coin.
-* The verifier's first message `first` (the coin tree's root and key) is a parameter of every statement. Its live coins
-  `ω : Live s` are uniform, one draw an execution.
-* After each challenge the prover still chooses its later messages. The level-0 root is sent before the link points, and
-  each round's bytes before that round's coins.
+## 2. The headlines
+(a) statement, (b) path, (c) hypotheses by kind, (d) error, (e) not shown. "The profile checks" are `PlainTags` and one
+table (`count ≤ 1`), which `Prover.inputs_circuit` proves of all that `Plain.inputs` accepts. "The sample check" is
+`Claims.Json.Good`, which `good_subset` proves of the samples the executable writes. No headline shows that a setup
+accepts concrete files.
 
-One execution is `playAt s first σ ω`: Core's `Rounds.Execution.play` of the graph. It is accepted when it returns the
-verdict one.
+### Completeness of Flock: `complete_of_fitted_play` (`Complete/Play.lean`)
+(a) PROBABILITY over the live coins that the honest prover is accepted, on every satisfying witness and every tape.
+(b) → `complete_of_fitted` (`Complete/Conditions`, by `playAtWith_accepted`) → `complete_of_setting`
+    (`Complete/Setting`) → `RunComplete.of_refused` over `outerOne`, bounded by `pr_outerOne_le` (`Complete/Outer`), and
+    `accepts_honest_verify` (`Complete/Decision`) → `verifyWith_of` (`Complete/Assembly`), whose premises are the four
+    steps: `sample_reads`, setup's accept, `kernel_accepts`, the refusals.
+(c) Checks on the files: `fitted`'s accept, the profile checks, `Served`, `PlanAgrees`. Size bounds: the frame under
+    `2^32` bytes (in `fitted`'s accept), the length of `first`. Mathematics of the honest witness: `Traced t w`.
+(d) `2 (m - 13) / 2^128`: an outer coin of a zerocheck is one.
+(e) That such a witness exists. `PlanAgrees` is evaluated at one size only (`planAgrees_25_22_8`).
 
-## What acceptance establishes
+### Completeness of masked Flock: `complete_of_masked_fitted_play` (`Masked/Play.lean`)
+(a) As for Flock; the honest masked prover stops at an outer coin of one. `masked_complete_at` (`Witness/Hypotheses`) is
+    its value at one accept of `Masked.setup`.
+(b) → `complete_of_masked_fitted` (`Masked/Accepts`, by `playAtWith_accepted`) → `RunCompleteWith.of_refused` over
+    `RefusedZk`, bounded by `pr_refusedZk_le` (`Masked/Complete`), and `accepts_off` → `accepts_off_pure` →
+    `acceptsWith_honest_verify` (`Complete/Decision`) and `verifyWith_of`, at `record_sample`; setup's accept;
+    `Zk.verify`'s accept, from `honest_masked` and `record_decodes_run`; the refusals, from `ServedZk` and
+    `record_check`.
+(c) As for Flock with `ServedZk` for `Served`, and nothing on the plan.
+(d) `δZk t = (2 (m - 13) + 2 + 4 + 4 m) / 2^128`: outer coins of one; the inner proof's `β = 0`; dependent coins of
+    level 0's pair; the mask's rank checks.
+(e) As for Flock; and that the deployed prover's frames are this prover's.
 
-Each statement is a probability over executions, for any prover, and takes `PlainTags` and one table (`count ≤ 1`),
-read off the profile: no assumption. `τ` is the strategy of the table game (`Table/Game.lean`) that `σ` gives.
+### Soundness and knowledge soundness of Flock: `sound_of_setting_play`, `knowledge_sound_of_setting_play` (`Play.lean`)
+(a) PROBABILITY over the live coins, for any prover: on a statement with no witness, it is accepted. Knowledge: over
+    these and the coins of `K ≥ 1` reruns, it is accepted while the extractor, which reruns Core's play and reads each
+    log, returns no witness.
+(b) → `sound_of_setting_numbered` (`Headline`, by `playAtWith_accepts`) → `Premises.sound` → `sound_at_setting`
+    (`Run/AtSetting`) → `session_sound` (`Run/Sound`) → `live_sound` (`Run/Live`, the table game's error) and
+    `accepts_verified` → `decision_verify`, `plain_verify` → `verifyWith_ok` (`Run/Ops`): an accepted run passed
+    `Flock.verify`. Knowledge: → `knowledge_play`, `knowledge_sound_of_setting_numbered` →
+    `Premises.knowledge_sound_family` → `knowledge_sound_family_at_setting` → `session_knowledge_sound_family` →
+    `session_knowledge_sound` → `knowledge_sound_code` (`Run/Knowledge`), through `simulates` (`Run/Simulate`) →
+    `accepts_verified`.
+(c) Checks on the files: the accepts of `setting`, `table` and `Table.ports`, the profile checks; for knowledge,
+    `PlanAgrees`. The sample check. A break returned: `soundError_le_found` (`Table/Collisions`) bounds each prover term
+    by a named finder's chance of a SHA-512 collision.
+(d) `soundError`: the oracle error (at most `2^-205` for a shape in range, `tableError_le`); for each repetition and
+    level, a square root of the chance that two runs open a position differently; one run opening a position twice
+    differently; `√(2^logLen₀ · 2 q₀ · adv₀)`, `adv₀` the chance that two runs open a level-0 position differently.
+    `knowledgeError`: the first three, and `K · adv₀ + 2^logLen₀ / (e K)`.
+(e) A number for every prover: the terms are at the game's strategy this prover gives. `Numbers.lean` has numbers at
+    `m = 25` under a bound `κ` on the finders (`Premises.sound_25`).
 
-* **Soundness**, `sound_of_setting_play` (`Play.lean`), over `ω`: on a statement with no witness the execution is
-  accepted with probability at most `soundError H512 enc512 leaf512 τ` = `epsMinus τ + √(2^logLen₀·2q₀·adv₀L τ)`.
-  Hypothesis: `Claims.Json.Good s.sample`, decidable: no assumption.
-* **Knowledge soundness**, `knowledge_sound_of_setting_play` (`Play.lean`), over `ω` and the coins of `K ≥ 1` reruns:
-  the extractor reruns `play`, reads each execution's log, and an execution is accepted while it returns no witness with
-  probability at most `knowledgeError … τ K` = `epsMinus τ + (K·adv₀L τ + 2^logLen₀/(e·K))`. Hypotheses: `Good`;
-  `PlanAgrees`, decidable, evaluated in the kernel at one size (`planAgrees_25_22_8`) and the caller's to check
-  elsewhere.
-* **The error's terms.** `epsMinus τ` is the oracle error `tableError` (at most `2^-205` at the deployed schedule,
-  `tableError_le`), a square-root term for each repetition and level at the probability that two runs open a position
-  differently, and the probability that one run opens a position twice differently. `adv₀L τ` is the probability that
-  two runs open a level-0 position differently. Each prover term is at most the probability that a named finder outputs
-  a SHA-512 collision (`adv₀_le_found`, `rewinding_le_found`, `selfClash_le_found`): an explicit break, and no assumption
-  on the hash.
-* **Completeness**, `complete_of_fitted_play` (`Complete/Play.lean`), over `ω`: at a setting `Session.fitted` builds, on
-  every witness that satisfies `t` (`Traced`) and every tape, the execution against the honest prover (`honestArgs`) is
-  accepted with probability at least `1 - 2 (m - 13) / 2^128`. Hypotheses: `PlanAgrees` and `Served`, both decidable,
-  and the first message's length: no assumption.
+### Soundness and knowledge soundness of masked Flock: `sound_of_masked_setting_play` (`Masked/Play.lean`)
+(a) As for Flock; knowledge is `knowledge_sound_of_masked_setting_play`. `masked_hypotheses` meets the hypotheses at one
+    accept of setup.
+(b) → `sound_of_masked_setting_numbered`, `knowledge_sound_of_masked_setting_numbered` (`Masked/Headline`) →
+    `masked_knowledge_sound_at` → `knowledge_sound_masked_code` (`Masked/Knowledge`), through `simulatesZk`
+    (`Masked/Simulate`) → `accepted_verifiedZ` → `decisionIsZkVerify` (`Masked/Setup`) → `masked_verify` →
+    `verifyWith_ok`: an accepted run passed `Zk.verify`.
+(c) As for Flock at `Masked.setting`, and nothing on the plan (`planAgreesZ`). The break returned:
+    `Masked.knowledgeError_le_found`.
+(d) `Masked.knowledgeError`, for both: the table's bound (at most `2^-203`, `TabZK.bound_le_m1`); roots for the levels,
+    the pads and the commitment to `τ`; one run opening a position twice differently; `K · adv₀ + 2^logLen₀ / (e K)`.
+(e) Which strategy the error is at: the statements say only that a map from provers to the game's strategies exists. The
+    proofs take `simulatesZk`'s.
 
-No statement here uses an idealized primitive or restricts the prover's computation.
+### SHVZK of masked Flock: `shvzk_of_masked_fitted_play` (`Masked/PlayZk.lean`)
+(a) ONE execution's view (every turn's result), its distribution over the honest prover's tape at each fixed `first` and
+    coins: one simulator, given these and no witness, is close to it on every satisfying witness. `masked_shvzk_at`
+    (`Witness/Hypotheses`) is its value at one accept of setup.
+(b) → `ShvzkWithin.play`, `shvzk_of_masked_fitted` (`Masked/Shvzk`) → `shvzk_masked_fitted_at` (`Masked/Reading`) →
+    `shvzk_of_reading_at` (`Masked/Zk`) → `coin_close_at`, with `lawZk_of_parts` (`Masked/Point`) at `partsZ`: the
+    honest run is the table model's. The view's last entry is `Masked.verify`'s verdict.
+(c) Checks on the files: `Masked.fitted`'s accept (with the frame's size bound), the profile checks. A primitive
+    idealized: `Claims.Hm96Hiding … δ`, hm96 leaves hide under the pinned key.
+(d) `2 · nPreZk t · δ` in statistical distance, `nPreZk t ≤ 2^64` the leaves sent before the last message. It is at most
+    `2^-128` under `HashDerivedKeyHm96`, which is `δ = 2^-193` (`shvzk_of_masked_fitted_key_play`).
+(e) Zero knowledge against a verifier that departs from the protocol; the simulator's efficiency; `δ` at the pinned key.
 
-## How Verity uses it
+### SPOT over Flock: `spot_flock_registered` (`Spot/Sixteen.lean`)
+(a) A count, so a PROBABILITY, over SPOT's challenges, every block's live coins and the extractor's seeds, for any
+    prover of the composed graph, at sixteen registered blocks of two: no parent block is incorrect at a reference
+    trace, or it is accepted at most this often. `rate_registered_25` (`Spot/Rate`) is its share of the runs.
+(b) `rate_registered_25` → `TableCount.rate`, `spot_flock_registered` → `spot_flock_table` → `spot_flock_core`
+    (`Spot/CoreStages`) → `spot_flock` (`Spot/Leaves`, any stages) → `leaves` → `accepted_of_replay` (`Spot/Accepted`),
+    and `spot_flock_count` (`Spot/Leaf`) → `lost_count` → `leaf_count` → `Argued.extractor_sound`. SPOT reads Flock only
+    through the base-argument interface: `Argued` (`Spot/Argued`: a run, an error, knowledge soundness), filled by
+    `Instance.argued` from `session_knowledge_sound`, and `Reads` (its check accepts only where `decisionWith` does).
+(c) Checks on the files: each `Child`'s fields, the layout's accept and check, `At25`. A size bound: sixteen blocks. A
+    break returned: rows opened two ways (`β`). A primitive idealized: `finders`, each named finder outputs a SHA-512
+    collision with chance at most `κ` (`spot_flock_registered` takes instead `knows`, a bound on Flock's error). Each a
+    `Prop` still to be proved at a deployed table: `registered`, `same`, `fixed`, `read₁`, `read₂`, `reads`.
+(d) `31/32 + knowledge25 κ b + β / runs`: the challenges that miss an incorrect block; Flock's knowledge error at
+    `m = 25`; the runs that depart from the reference, `β²` at most the entries times the colliding pairs of runs.
+(e) A bound on `β`; the same for masked Flock (`Masked.Child.argued` fills the interface and nothing reads it);
+    completeness and zero knowledge of the composition.
 
-As the base argument of SPOT. `spot_flock` (`Spot/Leaves.lean`), for any sequence of stages, is a COUNT over every
-sequence of challenges, the live coins and the extractor's seeds. Its error is one minus the design's coverage, Flock's
-knowledge count summed over the selected blocks, and the collisions it returns as runs. `spot_flock_registered`
-(`Spot/Sixteen.lean`) is its value at Core's stages and a registered table of sixteen blocks of two, at the rate 31 of
-32. Props still to be proved there: `Reads` (Core's request is read as the selected child's setting), the decoders'
-`fixed`, `read₁` and `read₂`, and `knows`, a bound on Flock's knowledge error. The layout's accept and check are runs of
-the executable.
+## 3. Still assumed, in one place
+* Checks on the files: the setting's accept and the profile checks (all); `Served` (completeness); `ServedZk` (masked
+  completeness); `PlanAgrees` (Flock's completeness and knowledge soundness, SPOT); the accepts of `table` and
+  `Table.ports` (both soundness blocks, SPOT); the layout's accept and check, `At25` (SPOT). `Served`, `ServedZk`,
+  `PlanAgrees` and `At25` have `Decidable` instances. `PlainTags` has none: it is six equations between tags.
+* The sample check (both soundness blocks, SPOT): no `Decidable` instance, and no lemma derives it from setup's accept.
+  The decidable `PrintableJson`, inside `Served`, implies it.
+* Size bounds: the frame (completeness, SHVZK), the length of `first` (completeness), sixteen blocks (SPOT).
+* Breaks returned: SHA-512 collisions (both soundness blocks), rows opened two ways (SPOT). No commitment is assumed
+  binding; Flock's row commitment is not (`Spot.not_binding`).
+* Primitives idealized: `Hm96Hiding … δ` (SHVZK); SHA-512 against the named finders, `κ` (SPOT's rate).
+* Mathematics of the honest witness: `Traced t w` (completeness, SHVZK).
+* `Prop`s still to be proved: `registered`, `same`, `fixed`, `read₁`, `read₂`, `reads` (SPOT), and `knows` without `κ`.
 
-It is not an instance of Core's `Coverage.sound` (`experimental/security/Proofs/Protocols/SPOTSoundness.lean`), which
-assumes `Commitment.Binding` of the opening relation: that is false of Flock's row commitment (`not_binding`,
-`Spot/NotBinding.lean`).
-
-## Not established
-
-* Zero knowledge of Flock: it has none. Masked Flock has the special honest-verifier form only.
-* A kernel-checked setting at which the hypotheses hold together: `setting`'s accept, `Served` and the circuit file's
-  parse are evaluated by running them.
-* A bound on the error that does not read the prover: its terms are at the numbered reply
-  `numbered (remembered s.schedule.turns σ)`.
-
-## Files
-
-Each statement above is derived from one on the numbered loop, which no statement above reads (`Headline.lean`,
-`Complete/Conditions.lean`; `playAtWith_accepts` is the step).
-
-* `Table/`: one compiled table game under a leaf scheme, its errors and its extractor.
-* `Run/`: Core's run is a play of that game.
-* `Statement/`: a witness of the table's statement is one of the executable's.
-* `Complete/`: the honest prover, and the verifier's accept of its run.
-* `Masked/`: masked Flock. `Spot/`: SPOT over Flock.
+## 4. Where things live
+* `Play.lean`: soundness on Core's play. `Headline.lean`: the same on numbered turns. `Verifier.lean`: the program.
+* `Table/`: one compiled game, its errors, extractor and collision finders. `Run/`: Core's run is a play of it.
+* `Statement/`: a witness of the game's statement is one of the executable's. `Complete/`: Flock's honest prover and the
+  verifier's accept; with `Masked/Accepts.lean`, the proof the headlines use today.
+* `Masked/`: masked Flock's soundness, completeness and simulator. `Spot/`: SPOT over Flock. `Witness/`: the masked
+  headlines' hypotheses from setup's accept. `Prover/`: the honest prover's programs are the deployed model's.
+  `Direct/`: a second proof of acceptance, in progress, on the dataflow programs. `Shared/`: the verifier's sumchecks,
+  for both modes. No headline reads either.
 -/
+
+namespace FlockArgument
+
+example := @complete_of_fitted_play
+example := @Masked.complete_of_masked_fitted_play
+example := @Witness.masked_complete_at
+example := @sound_of_setting_play
+example := @knowledge_sound_of_setting_play
+example := @Masked.sound_of_masked_setting_play
+example := @Masked.knowledge_sound_of_masked_setting_play
+example := @Witness.masked_hypotheses
+example := @Masked.shvzk_of_masked_fitted_play
+example := @Witness.masked_shvzk_at
+example := @Spot.spot_flock_registered
+example := @Spot.rate_registered_25
+
+end FlockArgument

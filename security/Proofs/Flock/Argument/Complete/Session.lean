@@ -38,11 +38,6 @@ theorem honestCommit_ok : FlockComplete.commitP _root_.Flock.With.std (_root_.Fl
   rw [h]
   rfl
 
-theorem packs_eq (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) :
-    ((#[0] : Array ℕ).map fun i => packed (FlockComplete.tracesOf #[t] w)[i]!
-      (#[_root_.Flock.Setup.ofCircuit t] : Array _root_.Flock.Setup)[i]!.m)[0]! = packed (honestTrace t w) t.m := by
-  simp [honestTrace, _root_.Flock.Setup.ofCircuit]
-
 include B
 
 theorem honestExtras_ok : (_root_.Flock.Setup.ofCircuit t).extra (linkPoints s ω) = .ok (honestExtras s t ω) := by
@@ -76,55 +71,11 @@ theorem honestRep_ok (r : ℕ) : ∃ t', honestRep s t w ρ ω r = (.ok (honestP
     rfl
 
 theorem session_returns : ∃ record proofs, (honestSession sha512 s t w ρ ω).1 = .ok (record, proofs) := by
-  suffices h : Runs (FlockComplete.sessionP (FlockComplete.asksS (liveAnswers s ω))
-      (Hashes.ofSha512 _root_.Flock.Sha512.hash) s.spec #[_root_.Flock.Setup.ofCircuit t]
-      (FlockComplete.tracesOf #[t] w) ρ.2) #[] fun _ _ => True by
-    obtain ⟨⟨record, proofs⟩, bodies, e, -⟩ := h
-    exact ⟨record, proofs, by rw [session_go, e]⟩
-  unfold FlockComplete.sessionP
-  refine Runs.bind (Q := fun schs l => schs = #[levelsOf t] ∧ l = #[]) (Runs.mapM_singleton _ _ ?_) fun schs l hq => ?_
-  · have h := B.levels
-    simp only [_root_.Flock.Setup.ofCircuit, h]
-    exact Runs.pure ⟨rfl, rfl⟩
-  obtain ⟨rfl, rfl⟩ := hq
-  dsimp only
-  refine Runs.bind (Q := fun cms l => cms = #[honestCommit t w ρ] ∧ l = #[]) ?_ fun cms l hq => ?_
-  · rw [show Array.range (#[_root_.Flock.Setup.ofCircuit t] : Array _root_.Flock.Setup).size = #[0] from rfl]
-    refine Runs.mapM_singleton _ _ ⟨honestCommit t w ρ, #[], ?_, rfl, rfl⟩
-    rw [commitP_pureS]
-    rw [packs_eq]
-    exact congrArg (·, _) (honestCommit_ok w ρ)
-  obtain ⟨rfl, rfl⟩ := hq
-  refine Runs.bind (Q := fun c1 _ => c1 = coinOf (liveAnswers s ω 0)) (Runs.of_go (link_go _ _ _ _) rfl)
-    fun c1 l hq => ?_
-  subst hq
-  refine Runs.bind (Q := fun _ _ => True) (Runs.forIn_array _ _ (fun _ _ => True) ?_ trivial) fun b l _ => ?_
-  · rintro ⟨i, r, name⟩ hmem ⟨ss, ps⟩ l -
-    have hi : i = 0 := by
-      rw [repStreams_one B.stated.tables] at hmem
-      simp at hmem
-      omega
-    subst hi
-    dsimp only
-    refine Runs.bind (Q := fun ex _ => ex = honestExtras s t ω) ⟨_, l, ?_, rfl⟩ fun ex l hq => ?_
-    · rw [monadLift_go]
-      show ((_root_.Flock.Setup.ofCircuit t).extra (linkPoints s ω), l) = _
-      rw [honestExtras_ok B ω]
-    subst ex
-    refine Runs.bind (Q := fun _ _ => True) ?_ fun pt l _ => ?_
-    · obtain ⟨p, t', l', e'⟩ := runRep_ok B w ρ ω r l
-      refine ⟨(p, t'), l', ?_, trivial⟩
-      rw [show Array.range (#[_root_.Flock.Setup.ofCircuit t] : Array _root_.Flock.Setup).size = #[0] from rfl, packs_eq]
-      exact e'
-    obtain ⟨p, t⟩ := pt
-    exact Runs.pure ⟨_, rfl, trivial⟩
-  obtain ⟨ss, ps⟩ := b
-  dsimp only
-  obtain ⟨hc, hh⟩ := B.stated.helloOf_ok
-  refine Runs.bind (Q := fun _ _ => True) ?_ fun rec l _ => Runs.pure trivial
-  obtain ⟨record, e⟩ := recordJson_returns _root_.Flock.Sha512.hash s.spec
-    (Array.map (fun c => flat c.cap) #[honestCommit t w ρ]) (linkPoints s ω) ss ps hh l
-  exact ⟨record, l, by simpa [linkPoints, ptsOf] using e, trivial⟩
+  obtain ⟨_, hh⟩ := B.stated.helloOf_ok
+  obtain ⟨⟨record, proofs⟩, bodies, e⟩ := sessionP_returns _root_.Flock.Sha512.hash (liveAnswers s ω) B.stated.tables
+    (st := _root_.Flock.Setup.ofCircuit t) B.levels (FlockComplete.tracesOf #[t] w) ρ.2 hh (honestCommit_ok w ρ)
+    (honestExtras_ok B ω) fun r l => let ⟨p, t', l', e⟩ := runRep_ok B w ρ ω r l; ⟨(p, t'), l', e⟩
+  exact ⟨record, proofs, by rw [session_go, e]⟩
 
 /-- The honest session is its two repetitions: it ends with the sends after repetition 1, and its files are the
 repetitions' proofs, encoded. -/

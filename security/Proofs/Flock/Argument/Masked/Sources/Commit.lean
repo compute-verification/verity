@@ -111,35 +111,18 @@ theorem leafAtC_cutZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims
         fun u => T.exeLeaf (witZk z.table t w) (readZ z cell).1 (.inl (T.s0 (.inr u)))
           ((readZ z cell).2.1 (.inl (T.s0 (.inr u))))) :=
     (cutZk_leaves z c w cell).1.trans (viewExe_leaves z c w cell).1
-  unfold leafAtC
-  rw [dite_eq_left_of_eq_true (eq_true hq), hL]
-  rcases h : T.s0.symm ⟨q, hq⟩ with a | u
-  · have e : T.s0 (.inl a) = ⟨q, hq⟩ := by rw [← h, Equiv.apply_symm_apply]
-    simp only [e]
-  · have e : T.s0 (.inr u) = ⟨q, hq⟩ := by rw [← h, Equiv.apply_symm_apply]
-    simp only [e]
+  exact Claims.ZKMal.Masked.treeAt_eq T.s0
+    (F := fun p => T.exeLeaf (witZk z.table t w) (readZ z cell).1 (.inl p) ((readZ z cell).2.1 (.inl p)))
+    (fun a => congrFun (congrArg Prod.fst hL) a) (fun u => congrFun (congrArg Prod.snd hL) u) hq
 
 /-- The model's level-0 column at tree position `q`, as a row, is the honest prover's row. -/
 theorem row0Z (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (q : Fin ((tabZk z.table t).z.nS + (tabZk z.table t).z.nU)) :
     ZkView.row0 (((tabZk z.table t).T (czZk s t z.table c)).col0At (witZk z.table t w) (readZ z cell).1 q) =
       (FlockComplete.encodeRowsZk (lv0Z z) z.tPad (FlockComplete.packed (trZ t w cell) (stZ t).m)
-        ((maskTape cell).extra 0) ((maskTape cell).lanePad 0))[q.val]! := by
-  obtain ⟨hnL, hL, htp, ht, hd, -⟩ := tabZ_z z
-  obtain ⟨hs1, hs2, hcols⟩ := tabSizesZ z
-  have hq : q.val < 2 ^ (lv0Z z).d := by rw [← hd]; exact q.isLt
-  obtain ⟨hpad, hext, hextPad⟩ := lanePads_readZ z cell
-  rw [show ((tabZk z.table t).T (czZk s t z.table c)).col0At (witZk z.table t w) (readZ z cell).1 q =
-      Composed.colAt ((tabZk z.table t).T (czZk s t z.table c)) z.table.sch.level₀.logCols (witZk z.table t w)
-        (readZ z cell).1 q.val from Composed.coinedOf_col0At _ z.table t _ hs1 hs2 _ _ _, hcols]
-  refine FlockComplete.row0_eq_encodeRowsZk (lv0Z z) _ _ _ _ hq hnL hL htp ht _ (fun l => ?_) (fun r i => ?_)
-  · show ∑ col, ((tabZk z.table t).T (czZk s t z.table c)).lanes (witZk z.table t w) (readZ z cell).1.1 l col *
-        Composed.eAt (lv0Z z).cols q.val col +
-      ∑ k, (readZ z cell).1.2.1.1 l k * Composed.gAt (lv0Z z).cols q.val k = _
-    simp only [lanes_readZ, hpad]
-  · show ∑ col, (readZ z cell).1.2.1.2.1 r i col * Composed.eAt (lv0Z z).cols q.val col +
-      ∑ k, (readZ z cell).1.2.1.2.2 r i k * Composed.gAt (lv0Z z).cols q.val k = _
-    simp only [hext, hextPad]
+        ((maskTape cell).extra 0) ((maskTape cell).lanePad 0))[q.val]! :=
+  Claims.ZKMal.Masked.row0_any _ z (czZk s t z.table c) (witZk z.table t w) (readZ z cell).1 (lanes_readZ z c w cell)
+    (lanePads_readZ z cell).1 (lanePads_readZ z cell).2.1 (lanePads_readZ z cell).2.2 q
 
 /-- The model's level-0 leaf at tree position `q` is the honest prover's, at every coin. -/
 theorem leaf0Z (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
@@ -165,15 +148,16 @@ theorem padLeafC_cutZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claim
     padLeafC z.table t (czZk s t z.table c) (cutZk s t z c w cell) r q =
       ((tabZk z.table t).T (czZk s t z.table c)).exeLeaf (witZk z.table t w) (readZ z cell).1 (.inr (.inl (r, ⟨q, hq⟩)))
         ((readZ z cell).2.1 (.inr (.inl (r, ⟨q, hq⟩)))) := by
-  unfold padLeafC
-  rw [dite_eq_left_of_eq_true (eq_true hq), (cutZk_leaves z c w cell).2, (viewExe_leaves z c w cell).2]
-  rcases h : (((tabZk z.table t).T (czZk s t z.table c)).sP r).symm ⟨q, hq⟩ with a | u
-  · have e : ((tabZk z.table t).T (czZk s t z.table c)).sP r (.inl a) = ⟨q, hq⟩ := by
-      rw [← h, Equiv.apply_symm_apply]
-    simp only [ZkView.Coined.preWith, e]
-  · have e : ((tabZk z.table t).T (czZk s t z.table c)).sP r (.inr u) = ⟨q, hq⟩ := by
-      rw [← h, Equiv.apply_symm_apply]
-    simp only [ZkView.Coined.preWith, e]
+  have e (cut : ((tabZk z.table t).T (czZk s t z.table c)).tab.Cut) : padLeafC z.table t _ cut r =
+      Claims.ZKMal.Masked.treeAt (((tabZk z.table t).T (czZk s t z.table c)).sP r) ByteArray.empty (cut.leavesP r).1
+        (cut.leavesP r).2 := rfl
+  set T := (tabZk z.table t).T (czZk s t z.table c)
+  have hL := congrFun ((cutZk_leaves z c w cell).2.trans (viewExe_leaves z c w cell).2) r
+  refine (congrFun (e _) q).trans <| Claims.ZKMal.Masked.treeAt_eq (T.sP r)
+      (F := fun p => T.exeLeaf (witZk z.table t w) (readZ z cell).1 (.inr (.inl (r, p)))
+        ((readZ z cell).2.1 (.inr (.inl (r, p))))) (fun a => ?_) (fun u => ?_) hq
+  · exact (congrFun (congrArg Prod.fst hL) a).trans (by simp only [ZkView.Coined.preWith, T])
+  · exact (congrFun (congrArg Prod.snd hL) u).trans (by simp only [ZkView.Coined.preWith, T])
 
 section Trees
 

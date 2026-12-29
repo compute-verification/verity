@@ -205,6 +205,93 @@ theorem extraClaims_ok (st : Flock.Stmt) (h : RegionsFit st) (pts : Array (Array
   refine ok_bind (g := ForInStep.yield) (forIn_array_ok _ _ _ fun r _ out => ?_) fun _ => ⟨_, rfl⟩
   exact ok_bind (g := ForInStep.yield) (regionValue_ok st reg (h reg hreg) r) fun _ => ⟨_, rfl⟩
 
+/-! ## The record returns -/
+
+/-- The record's printing, after its `hello` is read, is a pure function of it. -/
+theorem recordJson_bind (h : ByteArray → ByteArray) (spec : SessionSpec) (rootB : Array ByteArray)
+    (points : Array (Array F128)) (streams : Array (Array Round)) (proofs : Array ByteArray) :
+    ∃ F : String × List (String × Lean.Json) → String,
+      recordJson (Hashes.ofSha512 h : Hashes PS) spec rootB points streams proofs =
+        (monadLift (helloOf spec) : PS _) >>= fun hc => pure (F hc) := by
+  unfold recordJson roundJ
+  simp only [dgWith_pure, pure_bind, List.mapM_pure, Array.mapM_pure, Array.forIn_pure_yield_eq_foldl, foldl_push_map]
+  exact ⟨_, rfl⟩
+
+/-- Printing the record sends nothing. -/
+theorem recordJson_still (h : ByteArray → ByteArray) (spec : SessionSpec) (rootB : Array ByteArray)
+    (points : Array (Array F128)) (streams : Array (Array Round)) (proofs : Array ByteArray) :
+    Still (recordJson (Hashes.ofSha512 h : Hashes PS) spec rootB points streams proofs) := by
+  obtain ⟨F, e⟩ := recordJson_bind h spec rootB points streams proofs
+  rw [e]
+  exact Still.bind (fun l => by rw [monadLift_go]) fun _ => Still.pure _
+
+/-- Printing the record returns where its `hello` is written. -/
+theorem recordJson_returns (h : ByteArray → ByteArray) (spec : SessionSpec) (rootB : Array ByteArray)
+    (points : Array (Array F128)) (streams : Array (Array Round)) (proofs : Array ByteArray)
+    {hc : String × List (String × Lean.Json)} (hh : helloOf spec = .ok hc) (l : Array Hash.Msg) :
+    ∃ record, (recordJson (Hashes.ofSha512 h : Hashes PS) spec rootB points streams proofs).go l = (.ok record, l) := by
+  obtain ⟨F, e⟩ := recordJson_bind h spec rootB points streams proofs
+  refine ⟨F hc, ?_⟩
+  rw [e, hh]
+  rfl
+
+/-! ## The session returns where its reps do -/
+
+/-- **A one-table session returns** where its two reps do: at any setup `st` with a schedule, statement `spec` whose
+`hello` is written, answers `resp` and coin tree, on the level-0 commitment `cm` and the extra claims `e`. -/
+theorem sessionP_returns (h : ByteArray → ByteArray) (resp : ℕ → Hash.Msg) {spec : SessionSpec} {t : String}
+    (ht : spec.tables = #[t]) {st : Setup} {sch : Schedule} (hsch : fast100 st.m = some sch) (trs : Array Trace)
+    (tape : Tape) {hc : String × List (String × Lean.Json)} (hh : helloOf spec = .ok hc) {cm : Commit}
+    {e : Array Claim}
+    (hcm : commitP (Hashes.ofSha512 h : Hashes V) st.merkle (sch.levels.getD 0 default) (packed trs[0]! st.m)
+      (tape.salt 0 0 0) = .ok cm)
+    (he : st.extra (ptsOf spec (coinOf (resp 0))) = .ok e)
+    (hRep : ∀ r l, ∃ pt l', ((repP (asksS resp) (Hashes.ofSha512 h) st sch trs[0]! (packed trs[0]! st.m) cm e
+      (tape.salt 0 r) (tape.nonce 0 r)).run (Transcript.init #[] (spec.domain spec.tables[0]! r).toUTF8)).go l =
+        (.ok pt, l')) :
+    ∃ r bodies, (sessionP (asksS resp) (Hashes.ofSha512 h) spec #[st] trs tape).go #[] = (.ok r, bodies) := by
+  suffices h : Runs (sessionP (asksS resp) (Hashes.ofSha512 h) spec #[st] trs tape) #[] fun _ _ => True by
+    obtain ⟨r, bodies, e, -⟩ := h
+    exact ⟨r, bodies, e⟩
+  unfold sessionP
+  refine Runs.bind (Q := fun schs l => schs = #[sch] ∧ l = #[]) (Runs.mapM_singleton _ _ ?_) fun schs l hq => ?_
+  · simp only [hsch]
+    exact Runs.pure ⟨rfl, rfl⟩
+  obtain ⟨rfl, rfl⟩ := hq
+  dsimp only
+  refine Runs.bind (Q := fun cms l => cms = #[cm] ∧ l = #[]) ?_ fun cms l hq => ?_
+  · rw [show Array.range (#[st] : Array Setup).size = #[0] from rfl]
+    refine Runs.mapM_singleton _ _ ⟨cm, #[], ?_, rfl, rfl⟩
+    rw [commitP_pureS]
+    simpa using hcm
+  obtain ⟨rfl, rfl⟩ := hq
+  refine Runs.bind (Q := fun c1 _ => c1 = coinOf (resp 0)) (Runs.of_go (link_go _ _ _ _) rfl) fun c1 l hq => ?_
+  subst hq
+  refine Runs.bind (Q := fun _ _ => True) (Runs.forIn_array _ _ (fun _ _ => True) ?_ trivial) fun b l _ => ?_
+  · rintro ⟨i, r, name⟩ hmem ⟨ss, ps⟩ l -
+    have hi : i = 0 := by
+      rw [repStreams_one ht] at hmem
+      simp at hmem
+      omega
+    subst hi
+    dsimp only
+    refine Runs.bind (Q := fun ex _ => ex = e) ⟨e, l, ?_, rfl⟩ fun ex l hq => ?_
+    · rw [monadLift_go]
+      show (st.extra (ptsOf spec (coinOf (resp 0))), l) = _
+      rw [he]
+    subst ex
+    refine Runs.bind (Q := fun _ _ => True) ?_ fun pt l _ => ?_
+    · obtain ⟨pt, l', e'⟩ := hRep r l
+      refine ⟨pt, l', ?_, trivial⟩
+      simpa using e'
+    obtain ⟨p, t⟩ := pt
+    exact Runs.pure ⟨_, rfl, trivial⟩
+  obtain ⟨ss, ps⟩ := b
+  dsimp only
+  refine Runs.bind (Q := fun _ _ => True) ?_ fun rec l _ => Runs.pure trivial
+  obtain ⟨record, e'⟩ := recordJson_returns h spec _ _ ss ps hh l
+  exact ⟨record, l, e', trivial⟩
+
 variable {H : Hash.Msg → Hash.Msg} {rel : Readable.Parsed → Readable.Relation}
 
 /-- **The prover's reps return**, at every good case's table with its schedule: each rep returns on the level-0
@@ -233,54 +320,18 @@ theorem sessionRuns_of (hR : ProverRuns H rel) : SessionRuns H rel := by
   obtain ⟨cm, hcm⟩ := commitP_ok (Claims.hOf H) (Setup.ofCircuit st).merkle (sch.levels.getD 0 default)
     (packed (tracesOf c.sts c.w)[0]! (Setup.ofCircuit st).m) (c.ω.salt 0 0 0)
   rw [hst] at hcm hRep
-  suffices h : Runs (sessionP (asksS c.resp) (Hashes.ofSha512 (Claims.hOf H)) c.spec #[Setup.ofCircuit st]
-      (tracesOf #[st] c.w) c.ω) #[] fun _ _ => True by
-    obtain ⟨⟨record, proofs⟩, bodies, e, -⟩ := h
-    refine ⟨record, proofs, bodies, ?_⟩
-    unfold sessionS
-    rw [hst, show tabsOf #[st] = #[Setup.ofCircuit st] by simp [tabsOf]]
-    exact e
-  unfold sessionP
-  refine Runs.bind (Q := fun schs l => schs = #[sch] ∧ l = #[]) (Runs.mapM_singleton _ _ ?_) fun schs l hq => ?_
-  · simp only [hsch]
-    exact Runs.pure ⟨rfl, rfl⟩
-  obtain ⟨rfl, rfl⟩ := hq
-  dsimp only
-  refine Runs.bind (Q := fun cms l => cms = #[cm] ∧ l = #[]) ?_ fun cms l hq => ?_
-  · rw [show Array.range (#[Setup.ofCircuit st] : Array Setup).size = #[0] from rfl]
-    refine Runs.mapM_singleton _ _ ⟨cm, #[], ?_, rfl, rfl⟩
-    rw [commitP_pureS]
-    simpa using hcm
-  obtain ⟨rfl, rfl⟩ := hq
-  refine Runs.bind (Q := fun c1 _ => c1 = coinOf (c.resp 0)) (Runs.of_go (link_go _ _ _ _) rfl) fun c1 l hq => ?_
-  subst hq
   have he' : (Setup.ofCircuit st).extra (ptsOf c.spec (coinOf (c.resp 0))) = .ok e := by
     rw [show c.resp 0 = (Claims.coinSeq c.r 0).bytes from rfl, ptsOf_coin]
     exact he
-  refine Runs.bind (Q := fun _ _ => True) (Runs.forIn_array _ _ (fun _ _ => True) ?_ trivial) fun b l _ => ?_
-  · rintro ⟨i, r, name⟩ hmem ⟨ss, ps⟩ l -
-    have hi : i = 0 := by
-      rw [repStreams_one ht] at hmem
-      simp at hmem
-      omega
-    subst hi
-    dsimp only
-    refine Runs.bind (Q := fun ex _ => ex = e) ⟨e, l, ?_, rfl⟩ fun ex l hq => ?_
-    · rw [monadLift_go]
-      show ((Setup.ofCircuit st).extra (ptsOf c.spec (coinOf (c.resp 0))), l) = _
-      rw [he']
-    subst ex
-    refine Runs.bind (Q := fun _ _ => True) ?_ fun pt l _ => ?_
-    · obtain ⟨pt, l', e'⟩ := hRep (c.ω.salt 0 0 0) cm e hcm he (c.ω.salt 0 r) (c.ω.nonce 0 r)
-        (c.spec.domain c.spec.tables[0]! r).toUTF8 l
-      refine ⟨pt, l', ?_, trivial⟩
-      simpa using e'
-    obtain ⟨p, t⟩ := pt
-    exact Runs.pure ⟨_, rfl, trivial⟩
-  obtain ⟨ss, ps⟩ := b
-  dsimp only
-  rw [recordJson_eq _ hct]
-  simp only [pure_bind]
-  exact Runs.pure trivial
+  have hh : helloOf c.spec = .ok (c.spec.hello, []) := by
+    unfold helloOf
+    rw [hct]
+    rfl
+  obtain ⟨⟨record, proofs⟩, bodies, h⟩ := sessionP_returns (Claims.hOf H) c.resp ht hsch (tracesOf #[st] c.w) c.ω hh
+    hcm he' fun r l => hRep _ cm e hcm he _ _ _ l
+  refine ⟨record, proofs, bodies, ?_⟩
+  unfold sessionS
+  rw [hst, show tabsOf #[st] = #[Setup.ofCircuit st] by simp [tabsOf]]
+  exact h
 
 end FlockComplete.JsonRT

@@ -131,15 +131,15 @@ theorem fiber_many : ∀ {n : Nat} (P : (Fin n → Fin D) → Bool) (i : Fin n) 
 
 /-- Every read: a memory of the family and an address. -/
 def everyRead (family : List (Fin n → Fin q)) : List ((Fin n → Fin q) × Fin n) :=
-  family.flatMap fun E => (List.finRange n).map (Prod.mk E)
+  product family (List.finRange n)
 
 theorem count_reads (family : List (Fin n → Fin q)) (P : (Fin n → Fin q) → Fin n → Bool) :
-    ((family.map fun E => (E,())).flatMap fun w => (List.finRange n).map (Prod.mk w)).countP
+    (product (family.map fun E => (E,())) (List.finRange n)).countP
       (fun t => P t.1.1 t.2) = (everyRead family).countP (fun t => P t.1 t.2) := by
   induction family with
   | nil => rfl
   | cons E family ih =>
-    simp only [everyRead,List.map_cons,List.flatMap_cons,List.countP_append,List.countP_map] at ih ⊢
+    simp only [everyRead,product,List.map_cons,List.flatMap_cons,List.countP_append,List.countP_map] at ih ⊢
     rw [ih]; rfl
 
 /-- **The interface with Core.** A device whose answer to every address is a function of its held
@@ -166,6 +166,7 @@ theorem advised {A : Type} (family : List (Fin n → Fin q)) (unique : family.No
     fun _ _ ok => beq_iff_eq.mp ok
   have one := Storage.space _ nodup _ _ pass e sound limit (fun _ _ _ _ _ _ => rfl)
   have two := Storage.fresh _ nodup _ _ pass e sound limit (fun _ _ _ _ _ _ => rfl)
+  change (product _ _).countP _ ≤ _ at two
   rw [count_reads family (fun E i => predict (held E) (advice E) i == E i),List.length_map] at two
   rw [List.countP_map] at one
   exact ⟨one,two⟩

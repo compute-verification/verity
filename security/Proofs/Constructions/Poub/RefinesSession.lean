@@ -389,9 +389,9 @@ theorem opened_of {S : PoUB.Scheme} {D : PoUB.Params} {at_ : ℕ → Option PoUB
     have ih := opened_of (S := S) (D := D) (at_ := at_) us os (by simpa using h) fun k hu ho =>
       each (k + 1) (by simpa using hu) (by simpa using ho)
     simp only [List.getElem_cons_zero] at hr hk
-    show PoUB.opened S D at_ (u :: us) (code o.blocks.toList :: code (o.paths.toList.map Array.toList) ::
-      code (o.leaf, o.leafSalt, o.receiptPath.toList) :: os.flatMap wordsOf) = true
-    simp only [PoUB.opened, hr, Option.any_some, hk, ih, Bool.and_self]
+    show ((at_ u).any (fun r => r.checks S D (code o.blocks.toList) (code (o.paths.toList.map Array.toList))
+      (code (o.leaf, o.leafSalt, o.receiptPath.toList))) && PoUB.opened S D at_ us (os.flatMap wordsOf)) = true
+    simp only [hr, Option.any_some, hk, ih, Bool.and_self]
 
 /-- The root before a pass, in the library's words. -/
 theorem previous_eq {s : State} {t i : ℕ} (hi : i < s.windows[t]!.roots.size) :

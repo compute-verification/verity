@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Flock.Claims.Sampling.Select.SecondCount
+public import Proofs.Flock.Claims.Sampling.Select.Below
 public import Proofs.Flock.Soundness.Discharge.Exec.SamplingDesignSample
 import Spot.Draw
 import Proofs.Core.QSort
@@ -33,27 +34,6 @@ open Spot
 namespace Properties.Spot.SecurityProofs
 
 open FlockSoundness Spot.Sampling
-
-/-- A `subset` sample that succeeds holds each index once, each below `n`. -/
-theorem subset_nodup {k n : ℕ} {src : ByteArray} {D : Array ℕ} (h : Flock.Draw.subset k n src = some D) :
-    D.toList.Nodup ∧ ∀ x ∈ D.toList, x < n := by
-  obtain ⟨π, hkn, hπ, hmem⟩ := FlockSoundness.Discharge.Exec.subset_spec h
-  have hsz := Flock.Bridge.subset_size h
-  constructor
-  · have hfin : D.toList.toFinset = (Finset.range k).image π := by
-      ext x
-      rw [List.mem_toFinset, Array.mem_toList_iff, hmem, Finset.mem_image]
-      constructor
-      · rintro ⟨i, hi, rfl⟩
-        exact ⟨i, Finset.mem_range.2 hi, rfl⟩
-      · rintro ⟨i, hi, rfl⟩
-        exact ⟨i, Finset.mem_range.1 hi, rfl⟩
-    have hcard : D.toList.toFinset.card = D.toList.length := by
-      rw [hfin, Finset.card_image_of_injective _ π.injective, Finset.card_range, Array.length_toList, hsz]
-    exact Multiset.coe_nodup.1 (Multiset.toFinset_card_eq_card_iff_nodup.1 (by rw [Multiset.coe_card]; exact hcard))
-  · intro x hx
-    obtain ⟨i, hi, rfl⟩ := (hmem x).1 (Array.mem_toList_iff.1 hx)
-    exact hπ i (by omega)
 
 /-- A relation between two lists' entries that gives a property of the first's holds of each of its entries. -/
 theorem forall₂_left {α β : Type} {R : α → β → Prop} {Q : α → Prop} (hR : ∀ a b, R a b → Q a) :

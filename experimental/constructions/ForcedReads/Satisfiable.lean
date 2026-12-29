@@ -198,7 +198,7 @@ open Toy in
     call), `count` (7 ≤ 2^3 steps). Break returned: the finder returns none (`clean`), κ = 0. No assumption: `writer`. Primitive idealized, the codec: no
     decode call (`decodable`, `opened` at Y = 0). COUNT. -/
 theorem rules_hold :
-    ((tables (1*2) (2^64)).flatMap fun M => (seqs (passes 1 (2^20) 65521 2) resealed.length).map (Prod.mk M)).countP (fun w =>
+    (product (tables (1*2) (2^64)) (seqs (passes 1 (2^20) 65521 2) resealed.length)).countP (fun w =>
         runShort resealed keepers HWide commit reveals 1 2 96 64 slots (fun h => declaredCredit 2 2 sched (fun _ => 2) h.length) 64 0 3 0 0 w.1 w.2) *
         (65521 * 2^0 * 2^20) ≤
       resealed.length * (((2^20)^1 * ((65521)^1 * 2))^(resealed.length-1) *

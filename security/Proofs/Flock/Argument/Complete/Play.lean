@@ -26,13 +26,16 @@ def honestArgs (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt)
   | .ok y => y
   | .error _ => none
 
-/-- Core's run against the honest prover returns the verdict one exactly when the numbered run is accepted. -/
-theorem playAt_honest (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (first : Message)
-    (ω : Live s) :
-    (playAt s first (Strategy.last (honestArgs H s t w ρ)) ω).1 () = some [true] ↔
-      accepts s (honestReply H s t w ρ) first ω := by
-  rw [accepts_eq_with, acceptsWith, ← runAtWith_args _ s first ω fun _ _ => rfl]
-  exact playAtWith_accepted _ s first _ ω
+/-- **Completeness at the numbered run is completeness on Core's execution**, for any profile: against the prover `args`
+that sends, from the messages delivered to its turn, what `honest` replies at the turn whose position is their number. -/
+theorem RunCompleteWith.play {o : Verity.Flock.Argument.Ops} {Wit Tp : Type} {valid : Wit → Prop}
+    {honest : Wit → Tp → Rounds.Reply Ask} {args : Wit → Tp → List Message → Option Message} {first : Message} {δ : ℝ}
+    (h : RunCompleteWith o s valid honest first δ) (hargs : ∀ w ρ r xs, honest w ρ xs.length r xs = .ok (args w ρ xs))
+    (w : Wit) (hw : valid w) (ρ : Tp) :
+    1 - δ ≤ Claims.Pr (fun ω : Live s => (playAtWith o s first (Strategy.last (args w ρ)) ω).1 () = some [true]) := by
+  have run := h w hw ρ
+  unfold acceptsWith at run
+  simpa only [playAtWith_accepted, acceptsWith, runAtWith_args o s first _ (hargs w ρ)] using run
 
 /-- Completeness of Flock on Core's execution, over the live coins, on every witness that satisfies the statement and at
 every tape. No assumption; `PlanAgrees` and `Served` are decidable. -/
@@ -46,9 +49,6 @@ theorem complete_of_fitted_play {p : Plain.Profile} {sample : Json} {s : Setting
               Claims.Pr (fun ω : Live s =>
                 (playAt s first (Strategy.last (honestArgs sha512 s t w ρ)) ω).1 () = some [true])) := by
   obtain ⟨t, hs, hC⟩ := complete_of_fitted h hT hc hserved
-  refine ⟨t, hs, fun ha first hfirst w hw ρ => ?_⟩
-  have run := hC ha first hfirst w hw ρ
-  simp only [playAt_honest]
-  exact run
+  exact ⟨t, hs, fun ha first hfirst => RunCompleteWith.play (o := Plain.ops) (hC ha first hfirst) fun _ _ _ _ => rfl⟩
 
 end FlockArgument

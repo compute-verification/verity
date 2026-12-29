@@ -15,8 +15,7 @@ def coins (ω : Nat → Nat) (i : Nat) : Provider Ask Id := fun
 
 /-- The honest prover: it answers from the messages of its latest turn. -/
 def honest (S : Scheme) (events : List Event) (plan : Plan) : Strategy :=
-  fun d => d.getLast?.bind fun xs => (honestReply S plan events (decs (widthAt (widths S.widths events)) xs.tail) {}).map
-    (encAt (widths S.widths events) xs.tail)
+  answering (widthAt (widths S.widths events)) (honestReply S plan events · {})
 
 /-- The verdict of a prover's run under the given coins. -/
 def verdict (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
@@ -24,8 +23,7 @@ def verdict (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat
 
 /-- The honest prover over passes. -/
 def honestPasses (S : Scheme) (passes : List (List Event)) (plan : Plan) : Strategy :=
-  fun d => d.getLast?.bind fun xs => (honestPassesReply S plan (closed passes) (decs (widthAt (passWidths S.widths passes)) xs.tail) {}).map
-    (encAt (passWidths S.widths passes) xs.tail)
+  answering (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})
 
 /-- The verdict of a prover's run of passes under the given coins. -/
 def passVerdict (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : Option Message :=

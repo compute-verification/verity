@@ -84,9 +84,7 @@ theorem opens : ∃ salt, RowsOpen P.placed l salt := P.accepted.opens P.ports
 /-- The session names its one table. -/
 theorem tables : s.spec.tables = #[s.profile.files.tags.table] := by
   obtain ⟨hst, hspec⟩ := setupHidden_of_plain P.tags.hidden P.tags.hm96 P.count P.setup
-  rw [hspec]
-  show #[t.tags.table] = _
-  rw [HiddenExec.setupHidden_tags hst]
+  rw [hspec, setupHidden_tables hst]
 
 /-- The table game's strategy a prover of Core's run gives, at the record's own wire and digest. -/
 noncomputable def strategy (prover : Rounds.Reply Ask) (first : Message) :

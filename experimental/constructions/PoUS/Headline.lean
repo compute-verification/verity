@@ -1,8 +1,8 @@
 import constructions.PoUS.Sound
 import constructions.PoUS.Audit
 
-/-! The headline: the count of `Audit.lean` for the attester's test of `Protocol.lean`, which `accepts`
-    runs on every probe of an accepted run (`accepted`). -/
+/-! The count of `Audit.lean` for the attester's test of `Protocol.lean`, about the devices alone. `Join.lean`
+    carries it to runs of the graph, the library's headline (`headline_runs`). -/
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Common Verity Verity.Accounting
@@ -45,7 +45,7 @@ def auditCollision (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ)
 
 /-- The runs counted: every memory of the family with every sequence of k addresses. -/
 def runs (worlds : List (Memory n q)) (k : Nat) : List (Memory n q × List (Fin n)) :=
-  worlds.flatMap fun M => (seqs (List.finRange n) k).map (Prod.mk M)
+  product worlds (seqs (List.finRange n) k)
 
 /-- Every probe at the addresses to come after `pre` passes. -/
 def Passes (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) : List (Fin n) → List (Fin n) → Prop
@@ -67,7 +67,7 @@ theorem audits_eq (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : M
 /-- The count over an audit is a count over its runs. -/
 theorem sum_audits (pass : Memory n q → List (Fin n) → Fin n → Bool) (worlds : List (Memory n q)) (k : Nat) :
     (worlds.map fun M => audits pass M k []).sum = hits (runs worlds k) fun w => Passes pass w.1 [] w.2 := by
-  rw [runs,hits.flatMap]
+  rw [runs,product,hits.flatMap]
   exact congrArg List.sum (List.map_congr_left fun M _ => by rw [hits_map,audits_eq])
 
 theorem geom_le (n : Nat) : ∀ k, geom n k ≤ (n+1)^k
@@ -128,11 +128,12 @@ theorem headline_unbroken (Sch : Scheme Nat) (D : List (Fin n) → Device n q S 
     _ ≤ 2^s * (n - (e+1))^k * worlds.length + worlds.length := Nat.add_le_add_left few _
     _ = (2^s * (n - (e+1))^k + 1) * worlds.length := by rw [Nat.add_mul,Nat.one_mul]
 
-/-- **The headline.** COUNT over a family of memories, each once, and every sequence of k addresses,
-    each uniform: the pairs on which the attester's test passes every probe are at most a share
-    (1 − (e+1)/n)^k + 2^-s/n^k, and κ more. Break returned; bounded by the finder's success κ, the pairs on
-    which `auditCollision` returns a collision of the digest. Hardware bound: S bits retained before each
-    probe, at most g bits obtained before its deadline. `large` holds only with the codec idealized. -/
+/-- **The headline's count, about the devices alone**; `headline_runs` is over runs of the graph. COUNT over
+    a family of memories, each once, and every sequence of k addresses, each uniform: the pairs on which
+    the attester's test passes every probe are at most a share (1 − (e+1)/n)^k + 2^-s/n^k, and κ more. Break
+    returned; bounded by the finder's success κ, the pairs on which `auditCollision` returns a collision of
+    the digest. Hardware bound: S bits retained before each probe, at most g bits obtained before its
+    deadline. Primitive idealized: the codec, without which `large` does not hold. -/
 theorem headline (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ) (g c a e s k : Nat) {κ : Nat}
     (limit : ∀ pre i, possibilities (fun _ : Memory n q => True) (fun M => (D pre).got M i) (2^g))
     (code : n*q+1 ≤ 2^c) (addr : n+1 ≤ 2^a) (worlds : List (Memory n q)) (unique : worlds.Nodup)

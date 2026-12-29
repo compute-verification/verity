@@ -19,7 +19,7 @@ namespace Verity.Constructions.Poub
 
 open _root_.Poub _root_.Poub.P2Protocol Properties.Certifier.Bytes Merkle
 
-/-- The closes the memory challenger signed: under each key, each close's case head and log. -/
+/-- The closes the memory attester signed: under each key, each close's case head and log. -/
 abbrev Closes := ByteArray → List (ByteArray × Array Line)
 
 /-- `P2Close.chainOf` over a list: the head, then each line's bytes. -/
@@ -40,7 +40,7 @@ def closeHashed (I session head : ByteArray) (log : Array Line) (y : ByteArray) 
     y = P2Close.rolePreimage I session (P2Close.closeRecord log.size (chainL (head :: log.toList.map (·.bytes))))
 
 /-- **A break of the close, in the run's own data**: its signature verifies by the deployed LMS under a trusted key on a message
-the challenger signed under no close (a forgery), or under one whose strings collide with this log's under SHA-512. -/
+the attester signed under no close (a forgery), or under one whose strings collide with this log's under SHA-512. -/
 def CloseBreak (p : Params) (c : Commitment) (S : Closes) (e : Evidence) : Prop :=
   let k := e.close
   ∃ m, P2Close.closeMessage (k.publicKey.extract 0 16) p.session k.lines k.chain = .ok m ∧ p.trusted.contains k.publicKey ∧
@@ -50,8 +50,8 @@ def CloseBreak (p : Params) (c : Commitment) (S : Closes) (e : Evidence) : Prop 
         Collides (closeHashed (k.publicKey.extract 0 16) p.session (headOf p c) e.log)
           (closeHashed (k.publicKey.extract 0 16) p.session x.1 x.2))
 
-/-- **The challenger is faithful**: at each outcome, each close it signed is over decoded lines, and a coin a line
-of it releases at window `t`'s close is its coin `coins t`. An honest challenger meets it with its one log. -/
+/-- **The attester is faithful**: at each outcome, each close it signed is over decoded lines, and a coin a line
+of it releases at window `t`'s close is its coin `coins t`. An honest attester meets it with its one log. -/
 def Faithful {Ω : Type} (Ch : Ω → Closes) (coins : Ω → Fin 6 → ByteArray) : Prop :=
   ∀ ω pk x, x ∈ Ch ω pk → Decoded x.2 ∧
     ∀ (t : Fin 6) now coin, (∃ l ∈ x.2, l.op = .event (.close t now) (some coin)) → coin = coins ω t
@@ -184,7 +184,7 @@ theorem ops_of_close {p : Params} {c : Commitment} {e : Evidence} {S : Closes} (
   obtain ⟨j', hs', hj'⟩ := hS _ hx _ (Array.mem_toList_iff.1 (List.getElem_mem (by simpa using h2)))
   exact op_of_bytes hs hs' hj hj' hb'
 
-/-- **A released coin is the challenger's, or the close is broken**: where the close test passes and the challenger is
+/-- **A released coin is the attester's, or the close is broken**: where the close test passes and the attester is
 faithful under the close's key, every coin the log releases at a close is its coin, or there is a `CloseBreak`. -/
 theorem coin_of_close {p : Params} {c : Commitment} {e : Evidence} {S : Closes} {coins : Fin 6 → ByteArray}
     (hd : Decoded e.log)

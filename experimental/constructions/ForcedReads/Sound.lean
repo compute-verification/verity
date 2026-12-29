@@ -49,23 +49,12 @@ theorem accepts_opened (S : Scheme) (events : List Event) (ms : List (List Nat))
 
 /-- Openings that pass: every sampled read is checked against a data word, a salt and an encoding
     among the words opened. -/
-theorem opened_checks (S : Scheme) (reads : List Read) : ∀ (ts ws : List Nat),
-    opened S reads ts ws = true →
-    ∀ t ∈ ts, ∃ r B salt E, reads[t]? = some r ∧ r.checks S B salt E = true ∧ B ∈ ws ∧ salt ∈ ws := by
-  intro ts
-  induction ts with
-  | nil => intro _ _ t mem; cases mem
-  | cons t ts ih =>
-    intro ws ok
-    match ws, ok with
-    | B :: salt :: E :: ws, ok =>
-      simp only [opened,Bool.and_eq_true,Option.any_eq_true] at ok
-      obtain ⟨⟨r,at_,checks⟩,rest⟩ := ok
-      intro u mem
-      rcases List.mem_cons.mp mem with rfl | mem
-      · exact ⟨r,B,salt,E,at_,checks,by simp,by simp⟩
-      · obtain ⟨r',B',s',E',h⟩ := ih ws rest u mem
-        exact ⟨r',B',s',E',h.1,h.2.1,by simp [h.2.2.1],by simp [h.2.2.2]⟩
+theorem opened_checks (S : Scheme) (reads : List Read) (ts ws : List Nat) (ok : opened S reads ts ws = true)
+    (t : Nat) (mem : t ∈ ts) :
+    ∃ r B salt E, reads[t]? = some r ∧ r.checks S B salt E = true ∧ B ∈ ws ∧ salt ∈ ws :=
+  have ⟨B,salt,E,_,c,within⟩ := eachOpened_checks ok t mem
+  have ⟨r,eq,c⟩ := (Option.any_eq_true ..).mp c
+  ⟨r,B,salt,E,eq,c,within⟩
 
 /-- **What the check establishes**: the messages parse into a view, and every read the sample coin
     picks has an opening under which its relation holds. ONE execution; no assumption. -/

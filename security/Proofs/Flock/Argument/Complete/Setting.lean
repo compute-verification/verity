@@ -1,5 +1,4 @@
 import Proofs.Flock.Argument.Complete.Assembly
-import Proofs.Flock.Argument.Complete.Sample
 import Proofs.Flock.Argument.Complete.Run
 
 /-!
@@ -46,17 +45,14 @@ theorem complete_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : �
         ∀ first : Message, first.length = 8 * 320 - 1 →
           RunComplete s (Traced t) (honestReply sha512 s t) first (2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128)) := by
   obtain ⟨t, hs, hB⟩ := built_of_setting h hT hc hserved.written.sample.good
-  obtain ⟨t', -, hs', -, hp, hw⟩ := setting_schedule h
-  obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs'.symm.trans hs))).2
-  have hp2 : s.schedule.points = 2 := hp.trans (plain_linkLayout hT.hidden hT.hm96 hc hs).2.1
-  refine ⟨t', hs, fun ha hfit first hfirst => ?_⟩
+  refine ⟨t, hs, fun ha hfit first hfirst => ?_⟩
   have B := hB ha
-  refine RunComplete.of_refused (outerOne s t') (pr_outerOne_le s t') fun z hz x ω hω => ?_
+  obtain ⟨hp, hw⟩ := settingWith_points Plain.ops h B.stated.spec_eq
+  refine RunComplete.of_refused (outerOne s t) (pr_outerOne_le s t) fun z hz x ω hω => ?_
   have hran := session_ran B hfit hz x ω
-  refine (accepts_honest_verify hp2 hw hfirst hran).2 ?_
+  refine (accepts_honest_verify hp hw hfirst hran).2 ?_
   obtain ⟨text, hrec, hk⟩ := kernel_accepts B hserved hz x hfirst hω
   refine ⟨text, hrec, (Plain.verify_eq _ _ _ _).trans ?_⟩
-  exact verifyWith_of (setup := Plain.setupWith false fun i => i.tags) (sample_reads B z x first ω text hrec) hs hk
-    (after_accepts B hserved (record_canonical B hserved z hz x first hfirst ω text hrec))
+  exact verifyWith_served B.stated hserved hserved.version B.size.1 hs rfl nofun hrec hk
 
 end FlockArgument
