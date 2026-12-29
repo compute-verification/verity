@@ -12,7 +12,7 @@ open Common Rounds Rounds.Execution Verity
 abbrev Position := Bool × Nat × Nat × Nat
 
 /-- The opening the verifier reads at draw j, of the tile the sample draws there. -/
-def openingAt (S : Scheme) (T : Ticket) (source : Nat) (fs : List (List Nat)) (j : Nat) : Option Opening := do
+def openingAt (S : Scheme) (T : Ticket) (source : Nat) (fs : List (List Nat)) (j : Nat) : Option TileOpening := do
   let u ← (picks S T source)[j]?
   let (_, g) ← (tiles S T)[u]?
   let ws ← fs[j]?
