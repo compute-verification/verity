@@ -9,13 +9,25 @@ against the declaration. Then k probes, one after another: the memory attester d
 prover replies with a word, and the attester reads its clock and tests the reply. The graph (`graph`)
 is one chain of turns. Core's `Rounds.pous` is the probes without the setup (`coreProbes`).
 
+In Core's design. Computation: the payload W itself, which `payload` reads back from the memory.
+Construction: `Encoder.memory`, whose additional values T are the encoded memory; its c is the prover's own
+salt, not a challenge; `y = f x` is `Encoder.correct`, where every encoding decodes, which is proved of the
+toy codec alone. Response: T itself, the whole memory at setup and then one word a probe. Handoff: no
+`Matches` theorem; missing is that each reply's bits sit on fixed wires over a family of runs; the consumer
+here, Core's `Verity.Storage.space`, reads the replies and not a `Matches`. Program form: plain Lean
+functions called from the graph's rounds; none is in Core's Dataflow yet.
+
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
+* Before any message: the declaration (the payload's commitment), the graph's input; the primitives and
+  sizes (`Scheme`), a Lean parameter no message carries.
 * Before the first address: the salt and the memory, the prover's reply to the declaration alone
   (`setup_fixed`: ONE prover as the attester's inputs vary, no assumption). A payload and a salt have
   one encoded memory (`one_memory`, the encoder's law).
-* Before address j: the replies to the earlier addresses (`Rounds.Execution.Strategy.fixed`).
+* Before address j: the replies to the earlier addresses, by the graph's order. The theorem is Core's, for
+  any graph (`Rounds.Execution.Strategy.fixed`: a reply is fixed by what was delivered up to it); this
+  library states none of its own past the setup.
 
 Still the prover's choice:
 * After each address: its reply, any function of all it has seen.
@@ -30,7 +42,9 @@ applies to this implementation at this point.
   finder `collision` (`Common.HashCollision`) returns the memory's word and the reply, different and of one
   digest. The first message is a salt and n words that decode to a payload the declaration opens to, and
   each probe's reply is that memory's word at the address or the finder returns, read within `limit` on
-  the attester's clock. Trust in a device, the memory attester: fresh addresses and a right clock.
+  the attester's clock. Trust in a device, the memory attester: fresh addresses and a right clock. The
+  graph gives both readings of a probe in one input, after the reply: that the first was taken when the
+  address was sent is this trust.
 * The bound holds with the codec idealized: `headline_runs`, the headline. COUNT over runs of `graph` against
   the prover any devices induce (`Device.prover`: one device after each sequence of addresses). Counted over: a
   family of memories, each once, and every sequence of the attester's k addresses, each uniform. The

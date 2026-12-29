@@ -61,7 +61,7 @@ def leavesOf : List ℕ → List (List ℕ × List ℕ) → List LeafOpening
 
 /-- **The library's opening of a tile of rows `rows`, columns `cols` and id `tid`, read back as the deployed one.** It
 opens no y rows. -/
-def tileOpeningOf (rows cols : List ℕ) (tid : ℕ) (O : _root_.Constructions.PearlPlus.Opening) : TileOpening :=
+def tileOpeningOf (rows cols : List ℕ) (tid : ℕ) (O : _root_.Constructions.PearlPlus.TileOpening) : TileOpening :=
   ⟨leavesOf rows O.a, leavesOf cols O.b, leafOf tid (O.blind, O.path), .ok []⟩
 
 theorem opensAll_leaves (S : _root_.Constructions.PearlPlus.Scheme) (dom : List ℕ) (root : ℕ) (Q : LeafOpening → Bool)
@@ -111,7 +111,7 @@ its bound, on an opening `O`, and `slot` places `u` at tile `tid` of pass `j`, w
 takes: the declaration registers the operand, its fold is the pass's, every pass counts its tiles. ONE tile; any
 prover. -/
 theorem converse_tile {declared : List (ℕ × ByteArray)} {ps : List Pass} {j u tid : ℕ} {p : Pass}
-    {O : _root_.Constructions.PearlPlus.Opening} (hp : ps[j]? = some p) (hu : slot ps u = some (j, tid))
+    {O : _root_.Constructions.PearlPlus.TileOpening} (hp : ps[j]? = some p) (hu : slot ps u = some (j, tid))
     (registered : ∀ pos rows cols, p.tile? tid = some (pos, rows, cols) → operandAt p p.records[pos]! ∈ declared)
     (folded : PouwCommit.weightsRoot declared = .ok p.weightsRoot)
     (counted : ∀ q ∈ ps, (cellsOf q).length = q.count)

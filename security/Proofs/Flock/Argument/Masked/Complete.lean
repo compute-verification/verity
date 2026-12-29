@@ -53,19 +53,10 @@ theorem causal_masked (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Floc
       rw [h2]
       simpa using h1.symm
 
-/-- What `Masked.verify` checks of a setting that `Masked.setup` does not: `Served`'s fields at the masked tags, and the
-files' form and port roots. -/
-structure ServedZk (s : Setting) : Prop where
-  scope : _root_.Flock.ProvedScope.checkOf
-    (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
-      s.profile.files.tables) (Verity.Flock.Masked.tags s.profile.files) true s.profile.files.publicFile
-    s.profile.files.count false false = .ok ()
-  held : _root_.Flock.ProvedScope.programHeld s.profile.files.program = .ok ()
-  bound : _root_.Flock.ProvedScope.programBound
-    (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
-      s.profile.files.tables)
-    (s.profile.files.program.map _root_.Flock.ProvedScope.programDigest) = .ok ()
-  version : _root_.Flock.ProvedScope.versionWhy (Verity.Flock.Masked.tags s.profile.files) = none
+/-- What `Masked.verify` checks of a setting that `Masked.setup` does not: `ServedAt` at the masked tags, and the
+files' port roots and form. -/
+structure ServedZk (s : Setting) : Prop extends ServedAt (Verity.Flock.Masked.tags s.profile.files) true s where
+  /-- The files' port roots are the statement's. -/
   ports : _root_.Flock.PortRoots.checkOf
     (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
       s.profile.files.tables) (Verity.Flock.Masked.tags s.profile.files) s.profile.files.publicFile = .ok ()
@@ -74,9 +65,9 @@ structure ServedZk (s : Setting) : Prop where
     (_root_.Flock.ProvedScope.circuitOf (Verity.Flock.Masked.tags s.profile.files) s.profile.files.circuitFile
       s.profile.files.tables) (Verity.Flock.Masked.tags s.profile.files) s.profile.files.publicFile
     s.profile.files.count (some (_root_.Flock.norm s.sample)) = .ok ()
-  table : Printable s.profile.files.tags.table
-  domain : Printable (Verity.Flock.Masked.tags s.profile.files).domainPrefix
-  sample : PrintableJson s.sample
+
+instance (s : Setting) : Decidable (ServedZk s) :=
+  decidable_of_iff (_ ∧ _ ∧ _) ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
 /-- The masked completeness error at one table of `t.m` variables: `2·(m − 13)` zerocheck outer coins equal to one, `2`
 inner-proof coins `β = 0`, `4` for level 0's pair coins `ρ` and `4·m` for the mask-rank checks, over `2^128`. -/

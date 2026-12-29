@@ -213,7 +213,7 @@ theorem read_step (h : Log) (j : Nat) (timely : (d.times.take j).any (late P) = 
   rw [same,told] at two now
   exact ⟨by simpa [heard,List.range_succ] using two,by rw [now]; simp [heard,List.range_succ]⟩
 
-/-- What the server a strategy is replies to what it is delivered at read j: its answer to the index named. -/
+/-- What the server, as a prover, replies to what it is delivered at read j: its answer to the index named. -/
 theorem Device.replies (z : Z) (j : Nat) (lt : j < P.reads) (width : ∀ i, (S.label d.secret i).length = P.bits)
     (small : ∀ i ≤ j, named S P d i < 2^64) : V.strategy P z (heard S P d session (j+1)) =
       some (V.answer (V.fill z ((List.range P.labels).map (S.label d.secret))) ((List.range j).map (named S P d))

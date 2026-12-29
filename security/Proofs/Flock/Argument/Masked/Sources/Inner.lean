@@ -334,6 +334,28 @@ theorem piopReads_czZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2
   ts := tsF_lcZ z c r
   rPrime := rfl
 
+/-- `czZk` reads repetition `r`'s level-0 lane coins after its PIOP rounds. -/
+theorem l0Reads_czZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
+    Claims.ZKMal.Masked.L0Reads z.table t (czZk s t z.table c) r (liveCoin s c.2)
+      (repAt s r.val + FlockComplete.piopRoundsZk s.spec t) := by
+  have hlo : ∀ f : _root_.Flock.Schedule → ℕ, repAt s r.val + ligOff s t f =
+      repAt s r.val + FlockComplete.piopRoundsZk s.spec t + f z.sch := by
+    intro f
+    unfold ligOff
+    rw [z.hz, Nat.add_assoc]
+  refine ⟨fun i => ?_, fun i => ?_, ?_⟩
+  · show liveCoin s c.2 (repAt s r.val + ligOff s t fun _ => 1) 0 = _
+    rw [hlo]
+  · show coreK s c.2 (repAt s r.val + ligOff s t fun _ => 2 + i.val) = _
+    rw [hlo]
+    rfl
+  · show (coreK s c.2 (repAt s r.val + (rhoOff s t).getD 0),
+      coreK s c.2 (repAt s r.val + (rhoOff s t).getD 0 + 1)) = _
+    rw [rhoOff_eq z.hz]
+    simp only [Option.getD_some]
+    rw [hlo]
+    rfl
+
 /-- The view's masked message `k` of repetition `r` is the source's. -/
 theorem viewMaskedZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (k : ℕ) :
@@ -432,80 +454,15 @@ theorem tauLigZ {n : ℕ} {dom : ByteArray} {cm0 : FlockComplete.Commit} {ic : F
     o.2.2.2.size = 7 ∧ ∀ (k : ℕ) (hk : 5 ≤ k ∧ k < 7), (o.2.2.2[k]!).2.a.size = (layZ t z).len ∧
       ∀ i : Fin ((tabZk z.table t).z.nE + 4),
         fOf (o.2.2.2[k]!).2.a[i.val]! = (rowsZ s t z c w cell r ⟨k, by omega⟩).coef i := by
-  have hrun' := Claims.ZKMal.Masked.innerPre_cutE (resp := liveAnswers s c.2) (fun _ => rfl)
-    _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ l _ _ ho
-  rw [stZ_setup] at hrun' he
-  obtain ⟨h25, -⟩ := ZkExec.zk_schedule_seams _ _ _ _ z.hz
-  have hm14 : 14 ≤ (_root_.Flock.Setup.ofCircuit t).m := by
-    show 14 ≤ t.m
-    omega
-  have hmerk : (_root_.Flock.Setup.ofCircuit t).merkle = _root_.Flock.MerkleScheme.hm96Sha512 := hm96Z hc
-  obtain ⟨full, lL, lg, zl, rec, tI, lI, rp, x', lgc, -, hlL, hlig, hre, hlgc, ho'⟩ :=
-    FlockComplete.ZkTables.innerPre_split (liveAnswers s c.2) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hm14 _ l hrun'
-  rw [ho']
-  rw [hmerk] at hlig
-  have hz := z.hz
-  have hLF := FlockComplete.L0.ligeritoPZk_lanes (liveAnswers s c.2) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-    (FlockComplete.L0.zkSchedule_n hz) (FlockComplete.zkSchedule_shape hz).1 hlig
-  have h3 := ZkExec.replay_cons_size _ _ _ _ hre
-  have hk6 := z.wf.1.hk6
+  rw [stZ_setup] at he ho
   have hx : extras.size = s.spec.points * t.regions.size := by
     rw [FlockDeploy.extraClaims_size he, Nat.mul_comm]
     simp [ptsLZ]
-  have hlo : ∀ f : _root_.Flock.Schedule → ℕ, repAt s r.val + ligOff s t f = lL.size + f z.sch := by
-    intro f
-    unfold ligOff
-    rw [z.hz]
-    dsimp only
-    rw [hlL, hl]
-    unfold FlockComplete.piopRoundsZk FlockComplete.ZkTables.piopSends
-    have hm' : (_root_.Flock.Setup.ofCircuit t).m = t.m := rfl
-    have hk' : (_root_.Flock.Setup.ofCircuit t).fold.kLog = t.c.kLog := rfl
-    rw [hm', hk', hx]
-    omega
-  have hrec := hLF.record
-  have hβ : ∀ i, fOf rec.ood[0]!.1 = fOf ((czZk s t z.table c).rest.ood r i) := fun i => by
-    rw [hrec]
-    show fOf (FlockComplete.coinOf (liveAnswers s c.2 (lL.size + 1)) 0) =
-      fOf (liveCoin s c.2 (repAt s r.val + ligOff s t (fun _ => 1)) 0)
-    rw [hlo]
-    rfl
-  have hch : ∀ i (hi : i < z.table.sch.k0), rec.challenges[i]! = (czZk s t z.table c).rest.lane r ⟨i, hi⟩ :=
-    fun i hi => by
-      rw [hrec]
-      show (FlockComplete.ZkTables.Level0.laneCh (liveAnswers s c.2) z.sch.k0 lL.size).toArray[i]! =
-        coreK s c.2 (repAt s r.val + ligOff s t fun _ => 2 + i)
-      unfold FlockComplete.ZkTables.Level0.laneCh
-      rw [getElem!_pos _ i (by simp only [List.size_toArray, List.length_map, List.length_range]; exact hi)]
-      simp only [List.getElem_toArray, List.getElem_map, List.getElem_range, FlockComplete.coinKOf, coreK, hlo,
-        Nat.add_assoc]
-      rfl
-  have hρ : rec.rho = (czZk s t z.table c).rho r := by
-    rw [hrec]
-    show FlockComplete.ZkTables.Level0.laneRho (liveAnswers s c.2) z.sch.k0 lL.size =
-      (coreK s c.2 (repAt s r.val + (rhoOff s t).getD 0), coreK s c.2 (repAt s r.val + (rhoOff s t).getD 0 + 1))
-    rw [rhoOff_eq z.hz]
-    simp only [Option.getD_some]
-    rw [hlo]
-    unfold FlockComplete.ZkTables.Level0.laneRho
-    simp only [FlockComplete.coinKOf, coreK]
-    rw [show lL.size + 2 + z.sch.k0 = lL.size + (z.sch.k0 + 2) by omega,
-      show lL.size + 3 + z.sch.k0 = lL.size + (z.sch.k0 + 2) + 1 by omega]
-    rfl
-  have hlen : (Composed.layOf z.table t).len = (tabZk z.table t).z.nE + 4 := by
-    show (Composed.layOf z.table t).len = (Composed.layOf z.table t).len - 4 + 4
-    simp only [_root_.Flock.Zk.PadLayout.len, _root_.Flock.Zk.PadLayout.tw]
-    omega
-  obtain ⟨hsz2, hrow⟩ := Claims.ZKMal.Masked.lanesA z.table t (czZk s t z.table c) r ((vZk s t z c w cell).pre.2.1 r)
-    (vZk s t z c w cell).pre.1 ((vZk s t z c w cell).pre.2.2.2.2.2 r).1 hlen lg rec zl hβ hch hρ hlgc
-  refine ⟨?_, fun k hk => ?_⟩
-  · rw [Array.size_append, Array.size_append, h3, hsz2]
-    rfl
-  · obtain ⟨k', rfl⟩ : ∃ k' : Fin 2, k = 5 + k'.val := ⟨⟨k - 5, by omega⟩, by simp only; omega⟩
-    rw [ZkExec.append_get!_right _ _ (j := k'.val) (by rw [Array.size_append, h3]; rfl) (by rw [hsz2]; exact k'.isLt)]
-    obtain ⟨hs, hc'⟩ := hrow k'
-    refine ⟨hs.trans (by rw [layZ_eq, hlen]; rfl), fun i => (hc' i).trans ?_⟩
-    fin_cases k' <;> rfl
+  have hlen := layZ_len z
+  rw [layZ_eq] at hlen ⊢
+  exact Claims.ZKMal.Masked.tauLig_any z (hm96Z hc) (resp := liveAnswers s c.2) (fun _ => rfl) hx hl ho
+    (l0Reads_czZk z c r) hlen ((vZk s t z c w cell).pre.2.1 r) (vZk s t z c w cell).pre.1
+    ((vZk s t z c w cell).pre.2.2.2.2.2 r).1 ((vZk s t z c w cell).pre.2.2.2.2.1 r)
 
 end Rows
 

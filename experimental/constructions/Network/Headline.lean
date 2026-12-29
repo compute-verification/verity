@@ -22,7 +22,7 @@ def Attester.Observes (D : Attester S) (q : Pebbling pl) (τ : C.Trace) (a b : L
   ∀ st, st.end = .ingress → ∀ j, j < T → (D.seen st)[j]? = some ((q.link a b (tick st j)).map fun d => τ d.gate)
 
 /-- The ingress rows a report signs for its window i. -/
-def ingressRows (r : List (Phase S)) (i : Nat) : Option (Rows S) := r[i]?.bind (·.rows.head?)
+def ingressRows (r : List (ExecutionPhase S)) (i : Nat) : Option (Rows S) := r[i]?.bind (·.rows.head?)
 
 variable {devices : L → Prop} {space : L → Nat} {rate : L → L → Nat} {a b : L}
 
@@ -31,7 +31,7 @@ variable {devices : L → Prop} {space : L → Nat} {rate : L → L → Nat} {a 
     names the root the report signs under the window's domain, and it is the commitment of the rows the
     device saw, whose row j is the bits that entered the devices at its tick; or `Attester.broken`
     returns the break the report's ingress rows give. ONE execution, error 0. -/
-theorem ingress (D : Attester S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {x : Answers S}
+theorem ingress (D : Attester S) {p : Params S} {d : Declaration S} {r : List (ExecutionPhase S)} {x : Answers S}
     (ok : accepts p d r x = true) (honest : D.Honest) {q : Pebbling pl} {τ : C.Trace}
     {tick : Stamp S.Word → Nat → Nat} {T : Nat} (observes : D.Observes q τ a b tick T)
     (fits : q.Fits space rate) (cut : Mediated devices rate a b) {i : Nat} (lt : i < p.windows) :
@@ -55,7 +55,7 @@ theorem ingress (D : Attester S) {p : Params S} {d : Declaration S} {r : List (P
     hypotheses, in each window: any rows that open the ingress root the report signs are, row by row,
     the bits that entered the devices, or `HashCollision.between` returns them beside the rows the device saw; or
     `Attester.broken` returns the break the report's ingress rows give. ONE execution, error 0. -/
-theorem headline (D : Attester S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {x : Answers S}
+theorem headline (D : Attester S) {p : Params S} {d : Declaration S} {r : List (ExecutionPhase S)} {x : Answers S}
     (ok : accepts p d r x = true) (honest : D.Honest) {q : Pebbling pl} {τ : C.Trace}
     {tick : Stamp S.Word → Nat → Nat} {T : Nat} (observes : D.Observes q τ a b tick T)
     (fits : q.Fits space rate) (cut : Mediated devices rate a b) {i : Nat} (lt : i < p.windows) :
@@ -73,7 +73,7 @@ theorem headline (D : Attester S) {p : Params S} {d : Declaration S} {r : List (
     or a finder returns a break: `Attester.broken` on either report, or `HashCollision.between` on the rows the two
     devices saw. A PAIR of
     executions, error 0. -/
-theorem payloads (D D' : Attester S) {p : Params S} {d d' : Declaration S} {r r' : List (Phase S)} {x x' : Answers S}
+theorem payloads (D D' : Attester S) {p : Params S} {d d' : Declaration S} {r r' : List (ExecutionPhase S)} {x x' : Answers S}
     (ok : accepts p d r x = true) (ok' : accepts p d' r' x' = true) (honest : D.Honest) (honest' : D'.Honest)
     {q q' : Pebbling pl} {τ τ' : C.Trace} {tick : Stamp S.Word → Nat → Nat} {T : Nat}
     (observes : D.Observes q τ a b tick T) (observes' : D'.Observes q' τ' a b tick T)
