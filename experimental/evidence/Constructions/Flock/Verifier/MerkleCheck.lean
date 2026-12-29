@@ -58,13 +58,9 @@ theorem siblings_of (siblings : Array ByteArray) (w j n : Nat) (size : siblings.
   have fits : j*w+w ≤ siblings.size := by
     rw [size,← Nat.succ_mul]
     exact Nat.mul_le_mul_right w h
-  apply List.ext_getElem
-  · simp [sibsOf]; omega
-  · intro i h₁ h₂
-    have hi : i < w := by simpa using h₂
-    simp only [sibsOf,Array.getElem_toList,Array.getElem_extract,List.getElem_map,List.getElem_range',Nat.zero_add,
-      Nat.one_mul]
-    rw [getElem!_pos siblings (j*w+i) (by omega)]
+  refine List.ext_getElem (by simp [sibsOf]; omega) fun i _ below => ?_
+  have : j*w+i < siblings.size := by simp at below; omega
+  simp [sibsOf,this]
 
 theorem query_eval (cap : Array ByteArray) (c d lanes j n : Nat) (positions : Array Nat) (rows : Array (Array F128))
     (siblings salts : Array ByteArray) (size : siblings.size = n*(d-c)) (below : j < n) (x : QueryWire → Val (Kind.type v))

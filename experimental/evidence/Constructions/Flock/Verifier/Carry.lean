@@ -40,28 +40,16 @@ theorem steps_map {ρ : Type} (f : σ → ρ) (n : Nat) (s : σ) (g : Nat → σ
     simp only [List.foldlM_cons,same,map_eq_pure_bind,bind_assoc,pure_bind]
     exact bind_congr fun s => by rw [ih s,map_eq_pure_bind]
 
+/-- An array's items by their places. -/
+theorem places {α : Type} [Inhabited α] (xs : Array α) : xs.toList = (List.range' 0 xs.size).map fun i => xs[i]! :=
+  List.ext_getElem (by simp) fun i _ below => by simp at below; simp [below]
+
 /-- A `for` over an array's items is the fold over their places. -/
 theorem forIn_places {α : Type} [Inhabited α] (xs : Array α) (s : σ)
     (body : α → σ → m (ForInStep σ)) (step : α → σ → m σ) (each : ∀ a s, body a s = ForInStep.yield <$> step a s) :
     forIn xs s body = steps (fun i => step xs[i]!) xs.size s := by
-  have : body = fun a s => ForInStep.yield <$> step a s := by funext a s; exact each a s
-  rw [this,← Array.forIn_toList]
-  simp only [List.forIn_yield_eq_foldlM,steps]
-  suffices ∀ (l : List α) (k : Nat) (s : σ), xs.toList.drop k = l →
-      l.foldlM (fun s a => step a s) s = (List.range' k l.length).foldlM (fun s i => step xs[i]! s) s by
-    simpa using this xs.toList 0 s rfl
-  intro l
-  induction l with
-  | nil => intro k s _; rfl
-  | cons a l ih =>
-    intro k s h
-    have here : xs[k]! = a := by
-      have := congrArg List.head? h
-      simp only [List.head?_drop,List.head?_cons,Array.getElem?_toList] at this
-      simp [getElem!_def,this]
-    have next : xs.toList.drop (k+1) = l := by rw [← List.drop_drop,h]; rfl
-    simp only [List.length_cons,List.range'_succ,List.foldlM_cons,here]
-    exact bind_congr fun s => ih (k+1) s next
+  rw [show body = _ from funext fun a => funext (each a),← Array.forIn_toList,List.forIn_yield_eq_foldlM,places,List.foldlM_map]
+  simp [steps]
 
 /-- A `for` whose state keeps, beside that of a fold, what the position fixes. -/
 theorem forIn_follow {ρ : Type} (f : Nat → σ → ρ) (n : Nat) (s : σ) (body : Nat → ρ → m (ForInStep ρ))
