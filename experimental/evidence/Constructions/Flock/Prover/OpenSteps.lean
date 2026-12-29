@@ -109,11 +109,15 @@ def foldWord (last : Bool) (c : Array F128) (w : Array F256) : Array F256 :=
 def foldWeight (last : Bool) (c : Array F128) (w : Array F256) : Array F256 :=
   if last then lifted (fold (coinOf c) w) else fold (coinOf c) w
 
-/-- One lane round: draw the coin, fold, and send the next round polynomial. -/
+/-- Fold at a lane round's coin, and send the next round polynomial, covered. -/
+def foldLane (cover : F256 × F256 → F256 × F256) (last : Bool) (c : Array F128) (f : Front) : OM C Front := do
+  sendMessage (cover (roundMessage (foldWord last c f.word) (foldWeight last c f.weight)))
+  return ⟨foldWord last c f.word,foldWeight last c f.weight⟩
+
+/-- One lane round. -/
 def lane (last : Bool) (f : Front) : OM C Front := do
   let c ← draw ch 2 2
-  sendMessage (roundMessage (foldWord last c f.word) (foldWeight last c f.weight))
-  return ⟨foldWord last c f.word,foldWeight last c f.weight⟩
+  foldLane (fun m => m) last c f
 
 def lanes (n : Nat) (last : Nat → Bool) (f : Front) : OM C Front := steps (fun j => lane ch (last j)) n f
 
@@ -182,18 +186,30 @@ def lastLevel (lv : Level) (s : Standing) : OM C FinalProof := do
   let _ ← draw ch 1 1
   return ⟨yr,q.1.rows,q.1.siblings,q.1.salts⟩
 
-/-- The statement, and level 0's out-of-domain sample, which has no message. -/
-def begin_ (T : F128) (cap : Array ByteArray) (g basis : Array F128) : OM C Front := do
+/-- An opening's program, of its transcript alone: it starts with nothing sent. -/
+def bare {α : Type} (x : OM C α) : PM C α := fun t => (fun r => (r.1,r.2.transcript)) <$> x.run { transcript := t }
+
+/-- How level 0 is sent: what ends the statement, and what covers its
+    out-of-domain value and its messages. -/
+structure Cover where
+  opens : TM Unit := pure ()
+  value : F128 → F128 := fun y => y
+  message : Nat → F256 × F256 → F256 × F256 := fun _ m => m
+
+/-- The statement, and level 0's out-of-domain sample, which has no message.
+    Beside the front, the sample's coin and the value sent. -/
+def begin_ (cover : Cover) (T : F128) (cap : Array ByteArray) (g basis : Array F128) : OM C (Front × F128 × F128) := do
   put (label "flock-ligerito-basis-f256-split-v0")
   put (absorbF T)
   sendCap cap
+  put cover.opens
   let z ← draw ch 2 sch.n
-  sendValue (valueAt g z)
+  sendValue (cover.value (valueAt g z))
   claimNonce
   let b ← draw ch 1 1
   let f : Front := ⟨embedded g,batched (embedded basis) (embedded (eqTable z)) (b.getD 0 0)⟩
-  sendMessage (roundMessage f.word f.weight)
-  return f
+  sendMessage (cover.message 0 (roundMessage f.word f.weight))
+  return (f,b.getD 0 0,cover.value (valueAt g z))
 
 def proofOf (cap : Array ByteArray) (caps : Array (Array ByteArray)) (proofs : Array LevelProof) (last : FinalProof)
     (sent : Sent) : LigeritoProof where
@@ -208,13 +224,17 @@ def proofOf (cap : Array ByteArray) (caps : Array (Array ByteArray)) (proofs : A
   claimNonces := sent.claimNonces
   consistencyNonces := sent.consistencyNonces
 
-/-- The whole opening of the table g, committed as cm, for the claim Σ g · basis = T. -/
-def opening (T : F128) (cm : Committed) (g basis : Array F128) : OM C LigeritoProof := do
-  let f ← begin_ ch sch T cm.cap g basis
-  let f ← lanes ch sch.k0 (fun j => j + 1 == sch.k0) f
+/-- **The opening from the front that level 0's lane rounds leave.** Plain and masked Flock differ in what comes before. -/
+def openFrom (cm : Committed) (f : Front) : OM C LigeritoProof := do
   let s ← rise ch ms sch salts 0 ⟨f,cm,#[],#[]⟩
   let s ← steps (level ch ms sch salts) (sch.levels.size - 2) s
   let last ← lastLevel ch ms (lvl sch (sch.levels.size - 1)) s
   return proofOf cm.cap s.caps s.proofs last (← get)
+
+/-- The whole opening of the table g, committed as cm, for the claim Σ g · basis = T. -/
+def opening (T : F128) (cm : Committed) (g basis : Array F128) : OM C LigeritoProof := do
+  let r ← begin_ ch sch {} T cm.cap g basis
+  let f ← lanes ch sch.k0 (fun j => j + 1 == sch.k0) r.1
+  openFrom ch ms sch salts cm f
 
 end Verity.Flock.Argument.Prover

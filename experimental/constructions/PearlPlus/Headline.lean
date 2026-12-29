@@ -5,14 +5,14 @@ import constructions.PearlPlus.Count
     while the wrong tiles hold the run's own share of the tickets are at most a stated share. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
-open Rounds Rounds.Execution Verity
+open Common Rounds Rounds.Execution Verity
 
 variable (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d : Message) (sources : List Message)
 
 /-- **A tile the prover opens**: at the first challenge c1, tile u's equation holds within the bound on
     an opening the prover sends at some listed sample. A tile that is not opened is wrong. This is a
     property of the prover and c1; no one sample is in it. -/
-def Opened (c1 : Message) (u : Nat) : Prop :=
+def OpenedTile (c1 : Message) (u : Nat) : Prop :=
   ∃ c2 ∈ sources, ∃ ticket openings T fs ws, σ [[c1]] = some ticket ∧
     σ [[c1], [c1, c2]] = some openings ∧ readTicket (dec S.width ticket) = some T ∧
     accepts S d c1 ticket c2 openings = true ∧ frames (dec S.width openings) = some fs ∧
@@ -23,7 +23,7 @@ variable {S σ d sources}
 
 /-- **An opened tile is correct**: values exist behind the ticket's roots and the declared root that
     satisfy the tile's equation within the bound, and the prover sends them at some sample. -/
-theorem Opened.equation {c1 : Message} {u : Nat} (h : Opened S σ d sources c1 u) :
+theorem OpenedTile.equation {c1 : Message} {u : Nat} (h : OpenedTile S σ d sources c1 u) :
     ∃ ticket T o, σ [[c1]] = some ticket ∧ readTicket (dec S.width ticket) = some T ∧
       Equation S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o true := by
   obtain ⟨_, _, ticket, _, T, _, _, e1, _, hT, _, _, _, check⟩ := h
@@ -34,7 +34,7 @@ variable (S σ d sources)
 
 /-- The tickets on wrong tiles, under the ticket T of the first challenge c1. -/
 def wrong (c1 : Message) (T : Ticket) (n : Nat) : Prop :=
-  ¬Opened S σ d sources c1 (owner (weights S T) n)
+  ¬OpenedTile S σ d sources c1 (owner (weights S T) n)
 
 /-- **The wrong tiles hold the run's share of the tickets**: at least `num x / den` of them, x the
     number of the run's draws found over the bound. -/
@@ -92,7 +92,7 @@ theorem draws_caught {c1 c2 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = som
   obtain ⟨T'', fs, hT'', hf, -, len, all⟩ := verdicts_some hv
   cases Option.some.inj (hT.symm.trans hT'')
   simp only [f2, Option.map_some, Option.getD_some, over, hv]
-  have few := caught (Opened S σ d sources c1) _ (picks S T (unword c2)) fs vs len (fun x m check =>
+  have few := caught (OpenedTile S σ d sources c1) _ (picks S T (unword c2)) fs vs len (fun x m check =>
     ⟨c2, mem, ticket, os, T, fs, x.2, e1, f2, hT, yes, hf, m, check⟩) all
   rw [picks, hits_map] at few
   exact few
@@ -109,14 +109,9 @@ theorem headline (C1 : List Message) (t η : Nat) (num : Nat → Nat) (den cap :
         (fun ω => verdict S saltBits sampleBits σ d ω.1 ω.2 = some [true] ∧
           Short S σ d sources num den ω.1 ω.2) * den ^ t ≤
       C1.length * (cap * sources.length + η * den ^ t) := by
-  rw [hits.rows, ← sum_const, ← Nat.mul_comm]
-  have move : ∀ (l : List Message) (f : Message → Nat) (D : Nat), D * (l.map f).sum = (l.map fun c => f c * D).sum := by
-    intro l f D
-    induction l with
-    | nil => simp
-    | cons a l ih => simp only [List.map_cons, List.sum_cons, Nat.mul_add, ih, Nat.mul_comm]
-  rw [move]
+  rw [hits.rows, ← sum_const, Nat.mul_comm, ← sum_mul]
   refine sum_le _ fun c1 mem => ?_
+  rw [Nat.mul_comm]
   cases e1 : σ [[c1]] with
   | none =>
     rw [hits.zero sources fun c2 _ h => by obtain ⟨-, _, _, _, e, -⟩ := h; simp [e1] at e]

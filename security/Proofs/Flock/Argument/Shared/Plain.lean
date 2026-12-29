@@ -10,7 +10,7 @@ transcript's (`zAt`, `rOuterAt`, `rhoAt`, as the masked replay names them), the 
 `6 + (m − 6) + (k_log − 6)` rounds on, and the two zerocheck equations hold at those coins: `P_c(z) = final_c` and
 `Zerocheck.claim … = final_a · final_b`, the clear checks `replay_rows_zero` reads (`hC`, `hF`). Proved by
 `plain_sumchecks` and `sumchecks_ok` at `clear`; `plain_sumchecks` is where the
-field's two laws are read.
+field's two laws are read. Soundness on the programs reads it: `sumchecks_complete` gives the other direction.
 -/
 
 set_option autoImplicit false

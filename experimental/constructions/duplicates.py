@@ -7,11 +7,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 
 # Libraries not yet ported to Common, and since when. A port removes its line; nothing adds one.
-UNPORTED = {
-    "Network": "2026-12-28",
-    "PearlPlus": "2026-12-28",
-    "Registration": "2026-12-28",
-}
+UNPORTED = {}
 # A statement or body shorter than this many tokens is too small to call a copy.
 SMALLEST = 16
 

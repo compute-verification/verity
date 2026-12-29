@@ -34,19 +34,19 @@ abbrev minutes (n : Nat) : Nat := n * 60000
 /-- E from 0.1 s to 30 s in steps of 0.1 s. -/
 def OnGrid (T L E : Nat) : Prop := ∀ i, i < 300 → NoWorse T L E (100 * (i + 1))
 
-/-! The three points: the value, and that no E of the grid does better. -/
+/-! The least of the grid at three lifetimes: the value, and that no E of the grid does better. -/
 
 set_option maxRecDepth 100000 in
-theorem point_25_minutes : Rounds 1000 13 read 10000 (minutes 25) ∧ period 10000 = 40000 ∧
+theorem least_25_minutes : Rounds 1000 13 read 10000 (minutes 25) ∧ period 10000 = 40000 ∧
     OnGrid read (minutes 25) 10000 := by unfold OnGrid; decide
 
 set_option maxRecDepth 100000 in
-theorem point_5_minutes : Rounds 1000 30 read 4500 (minutes 5) ∧ period 4500 = 18000 ∧
+theorem least_5_minutes : Rounds 1000 30 read 4500 (minutes 5) ∧ period 4500 = 18000 ∧
     OnGrid read (minutes 5) 4500 := by unfold OnGrid; decide
 
 set_option maxRecDepth 100000 in
 /-- The period is 3.2 s, which the note gives as 3 s. -/
-theorem point_10_seconds : Rounds 100 16 read 800 10000 ∧ period 800 = 3200 ∧
+theorem least_10_seconds : Rounds 100 16 read 800 10000 ∧ period 800 = 3200 ∧
     OnGrid read 10000 800 := by unfold OnGrid; decide
 
 /-! The two existing codecs, at 32 s and 121 s an encode, on the 5- and 25-minute lines. -/
@@ -65,7 +65,7 @@ theorem codec_121_seconds : Rounds 100 25 read 121000 (minutes 5) ∧ Rounds 100
 
     With it the best E of the grid is 6.0 s, and 6.4 s is within 1% of it; 3.7 s and 11 s are within
     10%. The value at 6.4 s is 2.87%, which rounds to 2.9% where the note has 2.8%. With a constant
-    lifetime of 6 minutes the model gives 2.8% at 6.4 s, and its least is 4.9 s at 2.7%. -/
+    lifetime of 6 minutes the model gives 2.8% at 6.4 s, and the least of the grid is 4.9 s at 2.7%. -/
 
 /-- Eleven times the interpolated lifetime at encode cost E. -/
 def lifetime11 (E : Nat) : Nat := 2406000 + 228 * E
@@ -198,7 +198,7 @@ theorem keys_expire_needs_period {es : Timed} {P T t : Nat} (r1 : KeysExpire es 
     pass over the m credited blocks. `short` is what `headline` gives off its share of executions: the
     credited blocks' bits are below those the device held, those loaded, those of forward answers and
     the slack. Then the bits not loaded are at most space + forward + young·K + slack, with
-    forward/(n·K) ≤ β·T/E and young/n ≤ s·y (`points` gives the values). ONE execution, arithmetic. By
+    forward/(n·K) ≤ β·T/E and young/n ≤ s·y (`points_bounds` gives the values). ONE execution, arithmetic. By
     kind: `short` carries the headline's hypotheses; `cost` defines E, the work of forward calls for
     all memory; `budget` is the cheater's compute share, a hardware hypothesis; `dynamic` is the
     workload's declared dynamic share s = sa/sb and young share y = ya/yb. -/
@@ -242,27 +242,27 @@ theorem below {x n num den k m : Nat} (share : x * den ≤ num * n) (lt : k * nu
       _ = m * n * den := by ac_rfl
   exact Nat.lt_of_mul_lt_mul_right h
 
-/-- **The three points as values of the bound**: the encoded and young blocks are under 1.35%, 3.05%
+/-- **The least of the grid at the three lifetimes, as values of the bound**: the encoded and young blocks are under 1.35%, 3.05%
     and 16.5% of memory at the three parameter points. -/
-theorem points (n encodes young : Nat) (pos : 0 < n) :
+theorem points_bounds (n encodes young : Nat) (pos : 0 < n) :
     (encodes * 10000 * 1 ≤ 1 * read * n → young * 4 * minutes 25 ≤ 1 * min (minutes 25) (period 10000) * n →
       (encodes + young) * 2000 < 27 * n) ∧
     (encodes * 4500 * 1 ≤ 1 * read * n → young * 4 * minutes 5 ≤ 1 * min (minutes 5) (period 4500) * n →
       (encodes + young) * 2000 < 61 * n) ∧
     (encodes * 800 * 1 ≤ 1 * read * n → young * 4 * 10000 ≤ 1 * min 10000 (period 800) * n →
       (encodes + young) * 200 < 33 * n) :=
-  ⟨fun a b => below (free_bounds n encodes young read 10000 (minutes 25) a b) point_25_minutes.1.2 pos,
-   fun a b => below (free_bounds n encodes young read 4500 (minutes 5) a b) point_5_minutes.1.2 pos,
-   fun a b => below (free_bounds n encodes young read 800 10000 a b) point_10_seconds.1.2 pos⟩
+  ⟨fun a b => below (free_bounds n encodes young read 10000 (minutes 25) a b) least_25_minutes.1.2 pos,
+   fun a b => below (free_bounds n encodes young read 4500 (minutes 5) a b) least_5_minutes.1.2 pos,
+   fun a b => below (free_bounds n encodes young read 800 10000 a b) least_10_seconds.1.2 pos⟩
 
 end Numbers
 
 set_option maxRecDepth 100000 in
-/-- **The 5-minute point, in bits.** On an execution off the share of `point`: with an encode of all
+/-- **The least of the grid at 5 minutes, in bits.** On an execution off the share of `point`: with an encode of all
     memory taking 4.5 s and a pass 67 ms (the forward answers' bits b·F are at most the share 67/4500
     of memory's), a re-key period of 18 s and a quarter of memory dynamic with lifetime 5 minutes (the
     young blocks, not credited, at most 1/4 · 18/300 of all), the bits of memory not loaded are at most
-    `space` and 3.05% of memory, the slack included: the value of `Numbers.points` at this point.
+    `space` and 3.05% of memory, the slack included: the value of `Numbers.points_bounds` at this point.
     ONE execution; arithmetic. `work` is the compute share β = 1 with the cost of forward calls, a hardware hypothesis; `dynamic` is the workload's. No codec with a 4.5 s encode
     exists; `codec_32_seconds_bits` is the same statement for the one that does. -/
 theorem point_bits (m young space loaded forward : Nat) (credited : m + young = 3 * 2^20)
