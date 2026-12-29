@@ -78,7 +78,7 @@ received as the numbers it holds. -/
 def lincheckLoop (coin : Codec E) (width : Nat) (pair : Codec (E × E)) (claim : Codec A)
     (request : Fin n → I p ((Nat → E) × (Nat → E))) (coins : Fin n → I v Message)
     (hold : Fin n → E × E → A × A) :=
-  loop coin width pair claim request coins (fun _ t rs => reply n rs t.1 t.2) fun i c m r => update c (hold i m) r
+  loop coin width pair claim request coins (fun _ t rs => lincheckReply n rs t.1 t.2) fun i c m r => update c (hold i m) r
 
 /-- The zerocheck's loop at the outer point x, on the tables a and b. -/
 def zerocheckLoop [OfNat E 1] [Inv E] (x : Fin n → E) (coin : Codec E) (width : Nat) (pair : Codec (E × E))

@@ -23,7 +23,7 @@ theorem record_other (σ : Strategy) (input : Nat → Provider I Id) {k : Nat} (
         (args.bind (op.respond (m := Id) (input (nextTurn h op.party))))]) := by
   simp [Strategy.record, other, StateT.run]
 
-/-- One round against the strategy σ, from the log h with question q and claim c: the next question, the claim and
+/-- One round against the prover σ, from the log h with question q and claim c: the next question, the claim and
 the reply, and the log. -/
 def roundRun (σ : Strategy) (p v : Party) (input : Nat → Provider I Id) (coins : I v Message) (width : Nat)
     (check : Message → Message → Message → Option Message) (q c : Option Message) (h : Log) :

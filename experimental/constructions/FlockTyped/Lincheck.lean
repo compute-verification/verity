@@ -30,22 +30,22 @@ def messages : (n : Nat) → (Fin n → E) → (Nat → E) → (Nat → E) → F
 
 /-- **The honest reply** of the round after the coins `rs`, with n rounds in all on tables of 64·2^n entries: the
 message on the tables folded at those coins. None once the rounds are over. -/
-def reply : (n : Nat) → List E → (Nat → E) → (Nat → E) → Option (E × E)
+def lincheckReply : (n : Nat) → List E → (Nat → E) → (Nat → E) → Option (E × E)
   | 0, _, _, _ => none
   | n + 1, [], c, z => some (message (64 * 2 ^ n) c z)
-  | n + 1, r :: rs, c, z => reply n rs (halve (64 * 2 ^ n) r c) (halve (64 * 2 ^ n) r z)
+  | n + 1, r :: rs, c, z => lincheckReply n rs (halve (64 * 2 ^ n) r c) (halve (64 * 2 ^ n) r z)
 
 /-- The coins before round i. -/
 def before {n : Nat} (r : Fin n → E) (i : Nat) : List E := (List.finRange n).take i |>.map r
 
-theorem reply_before : ∀ (n : Nat) (r : Fin n → E) (c z : Nat → E) (i : Fin n),
-    reply n (before r i) c z = some (messages n r c z i)
+theorem lincheckReply_before : ∀ (n : Nat) (r : Fin n → E) (c z : Nat → E) (i : Fin n),
+    lincheckReply n (before r i) c z = some (messages n r c z i)
   | n + 1, r, c, z, ⟨0, _⟩ => rfl
   | n + 1, r, c, z, ⟨i + 1, h⟩ => by
     have : before r (i + 1) = r 0 :: before (fun j => r j.succ) i := by
       simp [before, List.finRange_succ, List.take_succ_cons, Function.comp_def]
     rw [this]
-    exact reply_before n _ _ _ ⟨i, by omega⟩
+    exact lincheckReply_before n _ _ _ ⟨i, by omega⟩
 
 /-- A row of 64 against the first 64 entries of a table. -/
 def dot (u : Fin 64 → A) (v : Nat → E) : A := (List.finRange 64).foldr (fun s acc => u s * v s.val + acc) 0
