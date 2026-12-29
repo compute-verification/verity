@@ -8,6 +8,11 @@ The prover registers its hardware, its values and each day's circuit in a log: a
 each naming the digest of the one before. The verifier folds the whole log and tests a period's
 declaration against it. The graph (`graph`) has two inputs and one turn, the verifier's test of both.
 
+In Core's design. Computation: none: this is a log and the verifier's fold of it (`fold`). Construction: none:
+the prover has no turn, and there is no y and no T. Response: the log itself. Handoff: not applicable:
+`registeredAtSetup` supplies Core's `Security.RegisteredAtSetup`, given `reads`. Program form: plain Lean
+functions called from the graph's rounds; none is in Core's Dataflow yet.
+
 ## (i) What the prover has to solve
 
 Fixed before each challenge: there is no challenge, and the prover has no turn.
