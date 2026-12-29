@@ -12,7 +12,7 @@ holds what reads the deployed check (`Core.Registration.check`):
   `registeredAtSetup_of_library`: the library's headline, of the logs the deployed check accepts.
 * What it reads: `Relation`, `Verifier` and `Sound`, an accepted log as the model's; `Encode`, that an entry's canonical
   text determines it.
-* `Complete`: a log that satisfies the relation is accepted.
+* `Complete`: a log with no configuration item that satisfies the relation is accepted.
 
 What the deployed check does not establish:
 
