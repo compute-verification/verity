@@ -114,9 +114,9 @@ theorem mirror_absorbSlice (xs : Array F128) {s : Talk C} {v : Unit} {t : Transc
 
 /-- **A squeeze**: the prover records the round its coins answer, and the verifier, reading it, draws the same coins. -/
 theorem mirror_squeeze (kind : UInt8) (n : Nat) {s : Talk C} {v : Array F128} {t : Transcript} {c : C}
-    (h : go (Verity.Flock.Argument.Prover.squeeze ch kind n) s = .ok ((v, t), c)) : Mirrors (Transcript.squeeze kind n) s.1 v t := by
+    (h : go (squeezeP ch kind n) s = .ok ((v, t), c)) : Mirrors (Transcript.squeeze kind n) s.1 v t := by
   intro hs
-  unfold Verity.Flock.Argument.Prover.squeeze go at h
+  unfold squeezeP go at h
   by_cases hn : n = 0
   · subst hn
     cases h
@@ -143,8 +143,8 @@ theorem mirror_squeeze (kind : UInt8) (n : Nat) {s : Talk C} {v : Array F128} {t
       simp [hc, Round.answers, view]
 
 theorem squeeze_size (kind : UInt8) (n : Nat) {s : Talk C} {v : Array F128} {t : Transcript} {c : C}
-    (h : go (Verity.Flock.Argument.Prover.squeeze ch kind n) s = .ok ((v, t), c)) : v.size = n := by
-  unfold Verity.Flock.Argument.Prover.squeeze go at h
+    (h : go (squeezeP ch kind n) s = .ok ((v, t), c)) : v.size = n := by
+  unfold squeezeP go at h
   by_cases hn : n = 0
   · subst hn
     cases h
@@ -158,8 +158,8 @@ theorem squeeze_size (kind : UInt8) (n : Nat) {s : Talk C} {v : Array F128} {t :
     | ok r => rw [e] at h; cases h; simp
 
 theorem mirror_sample {s : Talk C} {v : F128} {t : Transcript} {c : C}
-    (h : go (Verity.Flock.Argument.Prover.sample ch) s = .ok ((v, t), c)) : Mirrors Transcript.sample s.1 v t := by
-  unfold Verity.Flock.Argument.Prover.sample at h
+    (h : go (sampleP ch) s = .ok ((v, t), c)) : Mirrors Transcript.sample s.1 v t := by
+  unfold sampleP at h
   obtain ⟨r, h₁, h₂⟩ := go_bind_ok h
   obtain ⟨rfl, rfl, -⟩ := go_pure_ok h₂
   exact (mirror_squeeze ch 1 1 h₁).bind (Mirrors.pure _ _)

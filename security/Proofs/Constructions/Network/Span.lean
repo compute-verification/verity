@@ -339,7 +339,7 @@ def spanCount (p : NetworkVerifier.Span.Params) (c : {c // Sized c}) (e : Networ
   | .reject why => .reject why
   | .undecided why => .undecided why
 
-/-- The device `d` runs under the check's parameters, and its marks' salts are `salt`, each 64 bytes over a 64-byte message. -/
+/-- The attester `d` runs under the check's parameters, and its marks' salts are `salt`, each 64 bytes over a 64-byte message. -/
 structure Agrees {κ : Type} (p : NetworkVerifier.Span.Params) (d : MarkDevice κ) (salt : MemoryAttester.Properties.Mark → ByteArray) :
     Prop where
   schedule : d.schedule.D = p.schedule.delay ∧ d.schedule.r = p.schedule.slots ∧ d.cellCap = p.schedule.egressCells ∧
@@ -347,20 +347,20 @@ structure Agrees {κ : Type} (p : NetworkVerifier.Span.Params) (d : MarkDevice �
   capacity : d.capacityBits = capacityBits p.schedule
   sizes : ∀ a ∈ d.marks, (salt a).size = 64 ∧ a.message.size = 64
 
-/-- `m` is the message the device signed for its mark `a`. -/
+/-- `m` is the message the attester signed for its mark `a`. -/
 def MarkMessage {κ : Type} (p : NetworkVerifier.Span.Params) (d : MarkDevice κ) (salt : MemoryAttester.Properties.Mark → ByteArray)
     (a : MemoryAttester.Properties.Mark) (m : ByteArray) : Prop :=
   certificateMessage (p.key.extract 0 16) p.session (marksLink p.link) .egress (d.stamp a.bucket)
     (markDigest (salt a) a.message) = .ok m
 
-/-- **A forgery the span shows**: one of its marks verifies on a message the device signed for no mark. -/
+/-- **A forgery the span shows**: one of its marks verifies on a message the attester signed for no mark. -/
 def Forged {κ : Type} (p : NetworkVerifier.Span.Params) (d : MarkDevice κ) (salt : MemoryAttester.Properties.Mark → ByteArray)
     (c : NetworkVerifier.Span.Commitment) : Prop :=
   ∃ x ∈ [c.startMark, c.endMark], ∃ m, certificateMessage x.certificate.keyId p.session x.certificate.link
     x.certificate.direction x.certificate.window x.certificate.digest = .ok m ∧
     LmsVerifies (strand p 0 false) m x.certificate.signature ∧ ∀ a ∈ d.marks, ¬ MarkMessage p d salt a m
 
-/-- The strings the span's marks and the device's hash. -/
+/-- The strings the span's marks and the attester's hash. -/
 def MarkString {κ : Type} (p : NetworkVerifier.Span.Params) (d : MarkDevice κ) (salt : MemoryAttester.Properties.Mark → ByteArray)
     (c : NetworkVerifier.Span.Commitment) (x : ByteArray) : Prop :=
   (∃ y ∈ [c.startMark, c.endMark], x = NetworkVerifier.Span.markInput y.salt y.mark ∨
@@ -377,7 +377,7 @@ theorem markInput_inj {s s' m m' : ByteArray} (h : s.size = s'.size)
     List.append_cancel_left_eq] at e
   exact ByteArray.ext (Array.toList_inj.mp (List.append_inj e (by simpa using h)).2)
 
-/-- A held mark is one the device made, over that message, at the phase it stamped, or the span shows a forgery or a
+/-- A held mark is one the attester made, over that message, at the phase it stamped, or the span shows a forgery or a
 collision. -/
 theorem mark_made {κ : Type} {d : MarkDevice κ} {salt : MemoryAttester.Properties.Mark → ByteArray} (agree : Agrees p d salt)
     (sized : Sized c) {x : Mark} (hx : x ∈ [c.startMark, c.endMark]) (held : MarkHeld p x) :
@@ -437,7 +437,7 @@ theorem spanCovers : NetTiming.Guarantees.SpanCovers := by
 
 open MemoryAttester MemoryAttester.Properties in
 /-- **The deployed wipe theorem on the deployed count** (`wipeCountTied`), with two of its four antecedents gone. The two left,
-`SentWithinCapacity` and `MarksOnce`, are the device's. -/
+`SentWithinCapacity` and `MarksOnce`, are the attester's. -/
 theorem wipe_of_span {κ : Type} (M : WipeMarks) {d : MarkDevice κ} {salt : MemoryAttester.Properties.Mark → ByteArray}
     (agree : Agrees p d salt) {pw : WipeProtocol.Params} {cw : StreamedWipe.Commitment} {ew : WipeProtocol.Evidence}
     {out : WipeProtocol.Public} {prof : StreamedWipe.Params × Int}

@@ -20,7 +20,7 @@ def Holds (D : Digests) (A : Auditor) (c : Composite) (log : Registration) : Pro
   Registration.Valid D A c log ∧ Registration.Complete D A (Site.ofLog log)
 
 /-- Every onsite boundary link is certified or states why no certifier splits it, and every onsite memory leaf is in a
-host a memory challenger reaches. -/
+host a memory attester reaches. -/
 def Covered (v : View) (c : Composite) : Prop :=
   c = .onsite →
     (∀ k ∈ v.site.links, v.site.Boundary k → v.site.Certified k ∨ k.unmediated.isSome) ∧

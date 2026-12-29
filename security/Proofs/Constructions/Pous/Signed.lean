@@ -7,7 +7,7 @@ import PousVerifier.SignedRun
 # PoUS's signed run
 
 `SignedRun.check` (`verity/pous/p2/v4/signed-run`) reads the run check's parameters and setup's public outputs, and as
-evidence the memory challenger's signed session, its signed setup record and, for each round, the row digest of the
+evidence the memory attester's signed session, its signed setup record and, for each round, the row digest of the
 block it asks with that row's Merkle path. It reads no `C*` and no table: setup's acceptance is its open premise
 (`SignedRun.SETUP_ACCEPTED`). On accept it publishes `certified` false, error 0 and 0 bits (`SignedRun.PUBLIC`). No
 configuration runs it.

@@ -42,7 +42,7 @@ theorem mem_certifiedOf {c : NetworkVerifier.Records.Commitment} {r : Certified}
 
 /-- **What an authentic certificate means at an honest attester**: it signed a record for that link and window, whose salted
 digest the certificate names. Every check's soundness starts here. -/
-theorem Device.signed {D : Device p} {X : ByteArray → Prop} (cf : CF X) (honest : D.Honest)
+theorem Attester.signed {D : Attester p} {X : ByteArray → Prop} (cf : CF X) (honest : D.Honest)
     {c : NetworkVerifier.Check.Certificate} (auth : Authentic p c) (own : D.Owns c) (short : c.link.toUTF8.size < 2 ^ 16)
     (here : ∀ x, messageInput c.keyId p.session c.link c.direction c.window c.digest = .ok x → X x)
     (there : ∀ e ∈ D.log, ∀ dg x, e.head.digest = .ok dg →
@@ -58,7 +58,7 @@ theorem Device.signed {D : Device p} {X : ByteArray → Prop} (cf : CF X) (hones
   exact ⟨e, he, h2.symm, h4.symm, h3.symm, h5.symm, dg, hdg, h6⟩
 
 /-- A verified certificate's head is the head of a record in the attester's log, for the same link and window. -/
-theorem logged {D : Device p} {c : NetworkVerifier.Records.Commitment} {eg : ByteArray}
+theorem logged {D : Attester p} {c : NetworkVerifier.Records.Commitment} {eg : ByteArray}
     (cf : CF (D.Hashed (certifiedOf c) a eg)) (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) {d : Direction} {l : String}
     {w : ℕ} {r : Certified} {dg : ByteArray} (hr : NetworkVerifier.Records.Published.certified r ∈ c.records)
     (hl : r.head.link = l) (hv : Properties.NetworkRecords.CertificateVerifies p d l w r dg) :
@@ -76,7 +76,7 @@ theorem logged {D : Device p} {c : NetworkVerifier.Records.Commitment} {eg : Byt
 
 /-- **What a certified grid means at an honest attester**: the attester signed a record for that link and window whose head
 is that grid's. Both checks' soundness goes through this. -/
-theorem Certifies.logged {D : Device p} {c : NetworkVerifier.Records.Commitment} {eg : ByteArray} {X : ByteArray → Prop}
+theorem Certifies.logged {D : Attester p} {c : NetworkVerifier.Records.Commitment} {eg : ByteArray} {X : ByteArray → Prop}
     (cf : CF X) (sub : ∀ x, D.Hashed (certifiedOf c) a eg x → X x) (honest : D.Honest)
     (unforged : D.Unforged (certifiedOf c)) {d : Direction} {l : String} {w : ℕ} {g : NetworkVerifier.Check.Grid}
     {par : ByteArray} {grid : NetworkVerifier.Records.RawGrid} {st : Option String} {r : Certified}
@@ -91,13 +91,13 @@ theorem Certifies.logged {D : Device p} {c : NetworkVerifier.Records.Commitment}
   have : H = r.head := head_inj cf (heads H hH) (fun x hx => sub x (.inl (.inl ⟨r, mem_certifiedOf hr, .inl hx⟩))) hHd hcv.1
   exact ⟨e, he, hs, hd, hlk, hw, by rw [hhead, ← this]; exact hH⟩
 
-theorem Device.row_seen (D : Device p) {t : ℕ} {x : Seen p} (h : D.seen[t]? = some x) (ℓ : Fin p.egress.size) :
-    D.row ℓ t = x.rows ℓ := by simp [Device.row, h]
+theorem Attester.row_seen (D : Attester p) {t : ℕ} {x : Seen p} (h : D.seen[t]? = some x) (ℓ : Fin p.egress.size) :
+    D.row ℓ t = x.rows ℓ := by simp [Attester.row, h]
 
-theorem Device.Honest.row_length {D : Device p} (h : D.Honest) {ℓ : Fin p.egress.size} {t : ℕ}
+theorem Attester.Honest.row_length {D : Attester p} (h : D.Honest) {ℓ : Fin p.egress.size} {t : ℕ}
     {s : Fin p.grid.allocation} {f : List Bool} (hf : D.row ℓ t s = some f) : f.length = 8 * p.grid.frameBytes := by
   cases hx : D.seen[t]? with
-  | none => simp [Device.row, hx] at hf
+  | none => simp [Attester.row, hx] at hf
   | some x =>
     rw [D.row_seen hx] at hf
     exact h.padded x (List.mem_of_getElem? hx) ℓ s f hf
@@ -116,7 +116,7 @@ theorem declared_length (fit : EvidenceFits p a) (ℓ : Fin p.egress.size) :
 unforged signatures; error 0, or a named collision. -/
 theorem sound {c : NetworkVerifier.Records.Commitment} {e : NetworkVerifier.Records.ByteEvidence}
     {pub : Unit} {prof : NetworkVerifier.Check.Profile} (ok : recordsCheck p c e = .accept pub prof)
-    (signed : AllCertified c) {D : Device p} (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) :
+    (signed : AllCertified c) {D : Attester p} (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) :
     Relation p e.toEvidence D.seen ∨ ∃ eg ig, ParamsDigests p eg ig ∧
       Collides (D.Hashed (certifiedOf c) e.toEvidence eg) (D.Hashed (certifiedOf c) e.toEvidence eg) := by
   obtain ⟨fit, eg, ig, hpd, hE, hI⟩ := records_accepts_iff.mp ⟨pub, prof, ok⟩

@@ -44,11 +44,11 @@ theorem Pr_le_of_update {Q : Type} [Fintype Q] {Co Sd : Q → Type} [∀ q, Fint
     rw [← nsmul_eq_mul, ← Finset.card_univ, ← Finset.sum_const]
     refine Finset.sum_le_sum fun ω _ => ?_
     have bound := each ω.1 ω.2
-    simp only [Claims.Pr, Claims.prUniform, Finset.natCast_card_filter] at bound
+    rw [Claims.Pr_eq_sum] at bound
     exact (div_le_iff₀ part).mp bound
   rw [double] at left
   simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at left
-  simp only [Claims.Pr, Claims.prUniform, Finset.natCast_card_filter]
+  rw [Claims.Pr_eq_sum]
   rw [div_le_iff₀ all]
   rw [← Finset.mul_sum] at left
   nlinarith [left, part]
@@ -119,10 +119,7 @@ def KnowsAt (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (tb 
     (l : Ports tb.circuit.Gate 1024) (error : ℕ → Rounds.Reply Ask → ℝ) : Prop :=
   ∀ {W : Type} (R : W → Prop) (f : (tb.statement l).Witness → W),
     (∀ w, (tb.statement l).Holds Op.eval w → R (f w)) → ∀ reruns, 1 ≤ reruns →
-      KnowledgeSound (Statement := Unit) (Prover := Rounds.Reply Ask) (Seed := Fin reruns → Live s)
-        (fun _ wit => R wit) id (fun prover ω _ => runAtWith o s first prover ω) (fun _ run => Accepted s run)
-        (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-        (fun prover _ ev => Claims.Pr ev ≤ error reruns prover)
+      RerunKnowledgeAt (runAtWith o s first) (Accepted s) R reruns (error reruns)
 
 /-- **One selected statement as SPOT reads it**: the profile, setting and first message, the executable's table and
 ports, and Flock's knowledge error there (`bound`) with its knowledge soundness at Core's run. -/

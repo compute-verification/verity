@@ -1,16 +1,12 @@
 import constructions.Wipe.Device
+import constructions.Common.Count
 
 /-! The erasure count: over prior contents, reads and tables of labels, the executions in which a
     server answers every read and keeps its prior content. Each splits into sampling, reads that all
     land among few labels, and compression, many labels answered at one read. A COUNT. -/
 set_option autoImplicit false
 namespace Constructions.Wipe
-open Verity Verity.Accounting Rounds
-
-/-- Every sequence of n symbols of xs. -/
-def seqs {α : Type} (xs : List α) : Nat → List (List α)
-  | 0 => [[]]
-  | n+1 => xs.flatMap fun a => (seqs xs n).map (a :: ·)
+open Verity Verity.Accounting Rounds Constructions.Common
 
 /-- Every subsequence. -/
 def subs {α : Type} : List α → List (List α)
@@ -18,34 +14,7 @@ def subs {α : Type} : List α → List (List α)
   | a :: l => subs l ++ (subs l).map (a :: ·)
 
 section lists
-variable {α β γ : Type}
-
-theorem length_product (f : α → β → γ) (ys : List β) :
-    ∀ xs : List α, (xs.flatMap fun a => ys.map (f a)).length = xs.length * ys.length := by
-  intro xs
-  induction xs with
-  | nil => simp
-  | cons a xs ih => simp [ih,Nat.succ_mul,Nat.add_comm]
-
-theorem length_seqs (xs : List α) : ∀ n, (seqs xs n).length = xs.length^n
-  | 0 => rfl
-  | n+1 => by rw [seqs,length_product,length_seqs xs n,Nat.pow_succ,Nat.mul_comm]
-
-theorem mem_seqs (xs : List α) : ∀ (n : Nat) (l : List α), l ∈ seqs xs n ↔ l.length = n ∧ ∀ a ∈ l, a ∈ xs
-  | 0, l => by cases l <;> simp [seqs]
-  | n+1, l => by cases l <;> simp [seqs,mem_seqs xs n] <;> grind
-
-theorem nodup_product (f : α → β → γ) (inj : ∀ a b a' b', f a b = f a' b' → a = a' ∧ b = b') (ys : List β)
-    (hy : ys.Nodup) (xs : List α) (hx : xs.Nodup) : (xs.flatMap fun a => ys.map (f a)).Nodup := by
-  refine List.pairwise_flatMap.mpr ⟨fun a _ => hy.map _ fun b b' ne eq => ne (inj _ _ _ _ eq).2,
-    hx.imp fun {a a'} ne u mu v mv eq => ?_⟩
-  obtain ⟨b,_,rfl⟩ := List.mem_map.mp mu
-  obtain ⟨b',_,rfl⟩ := List.mem_map.mp mv
-  exact ne (inj _ _ _ _ eq).1
-
-theorem nodup_seqs (xs : List α) (hx : xs.Nodup) : ∀ n, (seqs xs n).Nodup
-  | 0 => by simp [seqs]
-  | n+1 => nodup_product (· :: ·) (fun _ _ _ _ e => by simpa using e) _ (nodup_seqs xs hx n) _ hx
+variable {α : Type}
 
 theorem length_subs : ∀ l : List α, (subs l).length = 2^l.length
   | [] => rfl
@@ -82,27 +51,8 @@ theorem subs_of_length : ∀ (l : List α) (m : Nat), 0 < l.length →
 
 end lists
 
-/-! Counts over products. -/
 section counts
-variable {A B C : Type}
-
-theorem hits_map (f : A → B) (l : List A) (E : B → Prop) : hits (l.map f) E = hits l (fun a => E (f a)) := by
-  simp [hits,List.countP_map,Function.comp_def]
-
-theorem hits_append (l m : List A) (E : A → Prop) : hits (l ++ m) E = hits l E + hits m E := by
-  simp [hits]
-
-theorem hits_rows (f : A → List B) (E : B → Prop) (c : Nat) : ∀ xs : List A, (∀ a ∈ xs, hits (f a) E ≤ c) →
-    hits (xs.flatMap f) E ≤ xs.length * c
-  | [], _ => by simp [hits]
-  | a :: xs, each => by
-    have := hits_rows f E c xs fun a m => each a (List.mem_cons_of_mem _ m)
-    have := each a List.mem_cons_self
-    rw [List.flatMap_cons,hits_append,List.length_cons,Nat.succ_mul]
-    omega
-
-theorem hits_empty (l : List A) {E : A → Prop} (none : ∀ a ∈ l, ¬ E a) : hits l E = 0 := by
-  simpa [hits,List.countP_eq_zero] using none
+variable {A B : Type}
 
 /-- Only the rows of a set that few members of xs are in contribute. -/
 theorem hits_few (f : A → List B) (E : B → Prop) (H : List A) (c : Nat) (xs : List A) (nodup : xs.Nodup)
@@ -121,23 +71,8 @@ theorem hits_few (f : A → List B) (E : B → Prop) (H : List A) (c : Nat) (xs 
       · simp [mem,hits_append]
       · simp [mem,absent a (sub a List.mem_cons_self) mem]
   rw [cut xs fun _ m => m]
-  refine Nat.le_trans (hits_rows f E c _ fun a m => each a (List.mem_filter.mp m).1) (Nat.mul_le_mul_right c ?_)
+  refine Nat.le_trans (hits_flatMap f E c _ fun a m => each a (List.mem_filter.mp m).1) (Nat.mul_le_mul_right c ?_)
   exact (nodup.sublist List.filter_sublist).length_le_of_subset fun a m => by simpa using (List.mem_filter.mp m).2
-
-/-- A product counted by columns. -/
-theorem hits_swap (f : A → B → List C) (E : C → Prop) (xs : List A) : ∀ ys : List B,
-    hits (xs.flatMap fun a => ys.flatMap (f a)) E = hits (ys.flatMap fun b => xs.flatMap fun a => f a b) E := by
-  induction xs with
-  | nil => intro ys; induction ys <;> simp_all
-  | cons a xs ih =>
-    intro ys
-    rw [List.flatMap_cons,hits_append,ih]
-    clear ih
-    induction ys with
-    | nil => simp [hits]
-    | cons b ys ih =>
-      simp only [List.flatMap_cons,hits_append] at ih ⊢
-      omega
 
 end counts
 
@@ -148,14 +83,18 @@ theorem sampling (xs : List Nat) (nodup : xs.Nodup) (g : Nat) : ∀ (k : Nat) (H
     hits (seqs xs k) (fun c => ∀ (j i : Nat), c[j]? = some i → i ∈ H (c.take j)) ≤ g^k
   | 0, H, _ => by unfold hits; exact List.countP_le_length
   | k+1, H, few => by
+    rw [seqs_succ]
     refine Nat.le_trans (hits_few _ _ (H []) (g^k) xs nodup (fun a _ => ?_) fun a _ out => ?_) ?_
     · rw [hits_map]
       refine Nat.le_trans (hits.mono _ fun c all j i at_ => ?_) (sampling xs nodup g k (fun h => H (a :: h)) fun h => few _)
       simpa using all (j+1) i (by simpa using at_)
     · rw [hits_map]
-      exact hits_empty _ fun c _ all => out (by simpa using all 0 a (by simp))
+      exact hits.zero _ fun c _ all => out (by simpa using all 0 a (by simp))
     · rw [Nat.pow_succ,Nat.mul_comm (g^k)]
       exact Nat.mul_le_mul_right _ (few [])
+
+/-- Every pair. -/
+def product {A B : Type} (xs : List A) (ys : List B) : List (A × B) := xs.flatMap fun x => ys.map (Prod.mk x)
 
 variable {Z K : Type} (V : Device Z K)
 
@@ -164,12 +103,18 @@ open Classical in
 noncomputable def right (z : Z) (L : List Message) (N : Nat) (h : List Nat) : List Nat :=
   (List.range N).filter fun i => some (V.answer (V.fill z L) h i) = L[i]?
 
-/-- The worlds: a prior content of zs and a table of N labels of b bits. -/
-def worlds (zs : List Z) (N b : Nat) : List (Z × List Message) :=
-  zs.flatMap fun z => (seqs (seqs [false, true] b) N).map (Prod.mk z)
+/-- Every table of N labels of b bits. -/
+def labelings (N b : Nat) : List (List Message) := seqs (seqs [false,true] b) N
 
-theorem length_tables (N b : Nat) : (seqs (seqs [false, true] b) N).length = (2^b)^N := by
-  rw [length_seqs,length_seqs]; rfl
+theorem length_labelings (N b : Nat) : (labelings N b).length = (2^b)^N := by
+  rw [labelings,length_seqs,length_seqs]; rfl
+
+theorem mem_labelings {N b : Nat} {L : List Message} : L ∈ labelings N b ↔ L.length = N ∧ ∀ l ∈ L, l.length = b := by
+  simp only [labelings,mem_seqs]
+  exact and_congr_right fun _ => ⟨fun h l m => (h l m).1,fun h l m => ⟨h l m,fun b _ => by cases b <;> simp⟩⟩
+
+/-- The worlds: a prior content of zs and a table of N labels of b bits. -/
+def worlds (zs : List Z) (N b : Nat) : List (Z × List Message) := product zs (labelings N b)
 
 /-- **Many labels at one read.** COUNT over the worlds: those in which its state is one of `kept`, it keeps
     z and it answers more than g labels after h are at most (sets of g + 1 indices, at most 2^(N−1))·(states)·
@@ -181,9 +126,9 @@ theorem many (zs : List Z) (unique : zs.Nodup) (kept : List K) (N b g : Nat) (c 
     intro w mem
     obtain ⟨z,_,mem⟩ := List.mem_flatMap.mp mem
     obtain ⟨L,memL,rfl⟩ := List.mem_map.mp mem
-    exact (mem_seqs _ _ _).mp memL
-  have nodup : (worlds zs N b).Nodup := nodup_product Prod.mk (fun _ _ _ _ e => Prod.mk.inj e) _
-    (nodup_seqs _ (nodup_seqs _ (by decide) b) N) _ unique
+    exact (mem_seqs _).mp memL
+  have nodup : (worlds zs N b).Nodup := nodup_product Prod.mk (fun _ _ _ _ e => Prod.mk.inj e)
+    (nodup_seqs (nodup_seqs (by decide) b) N) unique
   refine Nat.le_trans (hits.mono _ (b := fun w => ∃ T ∈ (subs (List.range N)).filter fun s => s.length == g+1, V.fill w.1 w.2 ∈ kept ∧
     V.Keeps w.1 w.2 c ∧ ∀ i ∈ T, some (V.answer (V.fill w.1 w.2) h i) = w.2[i]?) fun w e => ?_) ?_
   · refine ⟨(right V w.1 w.2 N h).take (g+1),List.mem_filter.mpr
@@ -204,9 +149,9 @@ theorem many (zs : List Z) (unique : zs.Nodup) (kept : List K) (N b g : Nat) (c 
           (l₂ := (List.range N).filter fun i => decide (i ∈ T)) fun i m => by simpa [m] using sub.subset m
         omega
       refine Nat.le_trans (compression V (worlds zs N b) nodup kept
-        c h T (fun L => off.map fun i => L[i]?.getD []) (seqs (seqs [false, true] b) off.length) (fun w mem => ?_)
+        c h T (fun L => off.map fun i => L[i]?.getD []) (labelings off.length b) (fun w mem => ?_)
         fun w mem w' mem' on rest => ?_) (Nat.mul_le_mul_left _ ?_)
-      · refine (mem_seqs _ _ _).mpr ⟨by simp,fun l ml => ?_⟩
+      · refine (mem_seqs _).mpr ⟨by simp,fun l ml => ?_⟩
         obtain ⟨i,mi,rfl⟩ := List.mem_map.mp ml
         have lt : i < w.2.length := by rw [(table w mem).1]; simpa using (List.mem_filter.mp mi).1
         rw [List.getElem?_eq_getElem lt]
@@ -221,7 +166,7 @@ theorem many (zs : List Z) (unique : zs.Nodup) (kept : List K) (N b g : Nat) (c 
             exact congrArg some this
         · rw [List.getElem?_eq_none (by rw [(table w mem).1]; omega),
             List.getElem?_eq_none (by rw [(table w' mem').1]; omega)]
-      · rw [length_tables]
+      · rw [length_labelings]
         exact Nat.pow_le_pow_right (Nat.two_pow_pos b) few
     · rw [List.map_const',List.sum_replicate_nat]
       refine Nat.mul_le_mul_right _ ?_
@@ -232,23 +177,23 @@ theorem many (zs : List Z) (unique : zs.Nodup) (kept : List K) (N b g : Nat) (c 
 /-- The executions counted: a prior content of zs, k reads among N labels, and a table of N labels of
     b bits, each triple once. -/
 def runs (zs : List Z) (N k b : Nat) : List ((Z × List Nat) × List Message) :=
-  zs.flatMap fun z => (seqs (List.range N) k).flatMap fun c => (seqs (seqs [false, true] b) N).map fun L => ((z, c), L)
+  zs.flatMap fun z => (seqs (List.range N) k).flatMap fun c => (labelings N b).map fun L => ((z, c), L)
 
 theorem mem_runs {zs : List Z} {N k b : Nat} {w : (Z × List Nat) × List Message} (mem : w ∈ runs zs N k b) :
     w.1.1 ∈ zs ∧ (w.1.2.length = k ∧ ∀ i ∈ w.1.2, i < N) ∧ w.2.length = N ∧ ∀ l ∈ w.2, l.length = b := by
   obtain ⟨z,mz,mem⟩ := List.mem_flatMap.mp mem
   obtain ⟨c,mc,mem⟩ := List.mem_flatMap.mp mem
   obtain ⟨L,mL,rfl⟩ := List.mem_map.mp mem
-  have hc := (mem_seqs _ _ _).mp mc
-  have hL := (mem_seqs _ _ _).mp mL
-  exact ⟨mz,⟨hc.1,fun i m => List.mem_range.mp (hc.2 i m)⟩,hL.1,fun l m => ((mem_seqs _ _ _).mp (hL.2 l m)).1⟩
+  have hc := (mem_seqs _).mp mc
+  have hL := (mem_seqs _).mp mL
+  exact ⟨mz,⟨hc.1,fun i m => List.mem_range.mp (hc.2 i m)⟩,hL.1,fun l m => ((mem_seqs _).mp (hL.2 l m)).1⟩
 
 theorem length_runs (zs : List Z) (N k b : Nat) : (runs zs N k b).length = zs.length * (N^k * (2^b)^N) := by
   unfold runs
   induction zs with
   | nil => simp
   | cons z zs ih =>
-    rw [List.flatMap_cons,List.length_append,ih,length_product,length_seqs,length_tables,List.length_range,
+    rw [List.flatMap_cons,List.length_append,ih,length_product,length_seqs,length_labelings,List.length_range,
       List.length_cons,Nat.succ_mul,Nat.add_comm]
 
 /-- **The erasure count.** COUNT over the executions (z, c, L): prior content, reads and table of
@@ -278,10 +223,10 @@ theorem erasure_count (zs : List Z) (unique : zs.Nodup) (kept : List K) (N k b g
         Nat.le_of_not_lt fun h => big ⟨j,List.mem_range.mpr (len ▸ jlt),h⟩
       simp only [few,small,↓reduceIte]
       exact List.mem_filter.mpr ⟨List.mem_range.mpr (lt i (at' ▸ List.getElem_mem jlt)),by simpa using acc j i at_⟩
-  · refine hits_rows _ _ _ zs fun z _ => ?_
+  · refine hits_flatMap _ _ _ zs fun z _ => ?_
     simp only [List.map_eq_flatMap]
-    rw [hits_swap,← length_tables]
-    refine hits_rows _ _ _ _ fun L _ => ?_
+    rw [hits_swap,← length_labelings]
+    refine hits_flatMap _ _ _ _ fun L _ => ?_
     rw [← List.map_eq_flatMap,hits_map]
     refine sampling _ List.nodup_range g k (few z L) fun h => ?_
     simp only [few]
@@ -291,11 +236,11 @@ theorem erasure_count (zs : List Z) (unique : zs.Nodup) (kept : List K) (N k b g
   · refine Nat.le_trans (hits.union _ _ _ (fun _ => N^k * (2^(N-1) * (kept.length * (2^b)^(N - (g+1))))) fun j _ => ?_) ?_
     · unfold runs
       rw [hits_swap]
-      refine Nat.le_trans (hits_rows _ _ _ _ fun c _ => ?_) (by rw [length_seqs,List.length_range]; exact Nat.le_refl _)
-      have view : (zs.flatMap fun z => (seqs (seqs [false, true] b) N).map fun L => ((z, c), L)) =
-          (worlds zs N b).map fun w => ((w.1, c), w.2) := by simp [worlds,List.map_flatMap,Function.comp_def]
+      refine Nat.le_trans (hits_flatMap _ _ _ _ fun c _ => ?_) (by rw [length_seqs,List.length_range]; exact Nat.le_refl _)
+      have view : (zs.flatMap fun z => (labelings N b).map fun L => ((z, c), L)) =
+          (worlds zs N b).map fun w => ((w.1, c), w.2) := by simp [worlds,product,List.map_flatMap,Function.comp_def]
       rw [view,hits_map]
       exact many V zs unique kept N b g c (c.take j)
-    · rw [List.map_const',List.sum_replicate_nat,List.length_range]; exact Nat.le_refl _
+    · rw [sum_const,List.length_range]; exact Nat.le_refl _
 
 end Constructions.Wipe

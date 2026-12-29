@@ -74,12 +74,8 @@ theorem masked_shvzk_at (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
       ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))
         (_root_.Flock.norm s.sample), y.x.st = t ∧
         ∀ {δ : ℝ≥0∞}, Claims.Hm96Hiding ZkView.My ZkView.saltHash δ → ∀ w0 : FlockSoundness.Model.Witness (tabZk y.table t).S.m,
-        Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
-          (fun _ w x => Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w (windowZk.tape x)))
-          (fun c : Message × Live s => c)
-          (fun σ c _ => viewPlay s σ c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
-          (· = fun u => messagesOf <$> simZk (readingZk s t y.table) w0 u)
-          (StatClose (2 * (nPreZk t : ℝ≥0∞) * δ)) := by
+        ShvzkWithin t windowZk (fun w ρ => Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w ρ)) (viewPlay s)
+          (fun u => messagesOf <$> simZk (readingZk s t y.table) w0 u) (2 * (nPreZk t : ℝ≥0∞) * δ) := by
   obtain ⟨s, hs, hp, hsa, hsp⟩ := masked_fitted_of_setup hT hc h hf
   obtain ⟨t', hs', hK⟩ := shvzk_of_masked_fitted_play hs (hp ▸ hT) (hp ▸ hc)
   rw [hp, hsa, hsp] at hs'

@@ -27,6 +27,30 @@ local notation "𝔽" => FlockLevel3.GF128
 
 instance digInhabited : Inhabited Dig := ⟨H512 []⟩
 
+open Classical in
+/-- Knowledge soundness of a run by rerunning the prover, one extractor for every first message. The extractor is fixed
+first; then come any prover `P`, a prover for each first message, and the first message `first`, which is no coin and
+which the reruns hold fixed. It reruns `P first` exactly `reruns` times on coins of its own. `within P first bounded`
+says which `ε` are `bounded`: over the uniform live coins of ONE execution and of the reruns, that execution is accepted
+while the extractor returns no witness in `R` with probability at most `ε`, whatever the coins at other messages.
+At one message it is `RerunKnowledgeAt`; `KnowledgeSound.family` leads from that at every message to this. -/
+def RerunKnowledgeWithin {s : Setting} {Prover : Type*} {T W : Type} (run : Message → Prover → Live s → T)
+    (accepted : T → Prop) (R : W → Prop) (reruns : ℕ)
+    (within : (Message → Prover) → Message → (ℝ → Prop) → Prop) : Prop :=
+  Security.KnowledgeSound (Statement := Message) (Prover := Message → Prover) (Seed := Message → Fin reruns → Live s)
+    (fun _ wit => R wit) id (fun P (c : Message → Live s) first => run first (P first) (c first))
+    (fun _ out => accepted out) (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+    (fun P first ev => within P first fun ε => ∀ (c₀ : Message → Live s) (s₀ : Message → Fin reruns → Live s),
+      Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
+          ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
+            @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤ ε)
+
+/-- `RerunKnowledgeWithin` with one error, `error P first`: the probability that one execution is accepted while the
+extractor returns no witness in `R` is at most that. -/
+abbrev RerunKnowledge {s : Setting} {Prover : Type*} {T W : Type} (run : Message → Prover → Live s → T)
+    (accepted : T → Prop) (R : W → Prop) (reruns : ℕ) (error : (Message → Prover) → Message → ℝ) : Prop :=
+  RerunKnowledgeWithin run accepted R reruns fun P first bounded => bounded (error P first)
+
 /-- What a setting fixes before the run: the statement `t` its setup returns, two link points of `t`'s width, `t`'s
 `fast100` schedule with its levels named, the link layout, and that `t` is well formed. -/
 structure Scope (s : Setting) (t : Flock.Stmt) (sch : Flock.Schedule) (m k0 : ℕ) (l₀ l₁ : Accounting.Level)
@@ -256,29 +280,17 @@ theorem session_knowledge_sound {W : Type} (R : W → Prop)
     (sim : Simulates (runAt s first) (Accepted s) (sc.table.game H512 enc512 leaf512) (·.accepted = true)
       (sc.table.openings H512 enc512 leaf512)) (reruns : ℕ)
     (hK : 1 ≤ reruns) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := Rounds.Reply Ask) (Seed := Fin reruns → Live s)
-      (fun _ wit => R wit) id (fun prover ω _ => runAt s first prover ω) (fun _ run => Accepted s run)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun prover _ ev => Claims.Pr ev ≤ sc.table.knowledgeError H512 enc512 leaf512 (sim.strategy prover) reruns) :=
+    RerunKnowledgeAt (runAt s first) (Accepted s) R reruns fun prover =>
+      sc.table.knowledgeError H512 enc512 leaf512 (sim.strategy prover) reruns :=
   knowledge_sound_code execArith_correct H512 enc512 leaf512 sc.table R f hf (runAt s first) (Accepted s) sim reruns hK
 
-open Classical in
-/-- Knowledge soundness at Core's run, one extractor for every first message. The first message is part of the
-statement, not a coin: the prover's root depends on it, and the reruns hold it fixed. -/
+/-- Knowledge soundness at Core's run, one extractor for every first message. -/
 theorem session_knowledge_sound_family {W : Type} (R : W → Prop)
     (f : Witness sc.table.S.m → W) (hf : ∀ z, sc.table.S.Satisfies z → R (f z))
     (sim : ∀ first, Simulates (runAt s first) (Accepted s) (sc.table.game H512 enc512 leaf512) (·.accepted = true)
       (sc.table.openings H512 enc512 leaf512)) (reruns : ℕ) (hK : 1 ≤ reruns) :
-    Security.KnowledgeSound (Statement := Rounds.Message) (Prover := Rounds.Message → Rounds.Reply Ask)
-      (Seed := Rounds.Message → Fin reruns → Live s) (fun _ wit => R wit) id
-      (fun P (c : Rounds.Message → Live s) first => runAt s first (P first) (c first))
-      (fun _ run => Accepted s run)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun P first ev => ∀ (c₀ : Rounds.Message → Live s) (s₀ : Rounds.Message → Fin reruns → Live s),
-        Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
-            ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
-              @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
-          sc.table.knowledgeError H512 enc512 leaf512 ((sim first).strategy (P first)) reruns) :=
+    RerunKnowledge (runAt s) (Accepted s) R reruns fun P first =>
+      sc.table.knowledgeError H512 enc512 leaf512 ((sim first).strategy (P first)) reruns :=
   Security.KnowledgeSound.family (Pv := fun _ => Rounds.Reply Ask) (Co := fun _ => Live s)
     (Sd := fun _ => Fin reruns → Live s) (fun _ wit => R wit) (fun first prover ω => runAt s first prover ω)
     (fun _ run => Accepted s run) reruns

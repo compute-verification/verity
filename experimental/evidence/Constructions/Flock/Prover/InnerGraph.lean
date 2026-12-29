@@ -16,6 +16,39 @@ inductive InnerWire where
   | talk | pads | padded | finalC | constraints | eps | triple | gammas | form | tau | commit | beta | y | coins | proof
   deriving DecidableEq
 
+section Commit
+inductive PadWire where
+  | pads | row | rows | salts | tree | padded | unit
+  deriving DecidableEq
+
+def padTree : TreeWire → PadWire
+  | .rows => .rows
+  | .salts => .salts
+  | _ => .unit
+
+/-- **The pads' commitment**, of n = 2^d columns: a row for each, then a table's tree. -/
+def padsFlow (n d : Nat) (salt : Nat → ByteArray) : Flow (Kind.type C) PadWire Unit :=
+  Flow.bind .rows (.const "no rows" .rows (pure #[])) #v[] <|
+  Flow.fold (n := n) .rows (fun j =>
+    Flow.bind .row (.unary "pad column" .pads .elements fun (p : PadsZk) => pure (padColumn p j.val)) #v[.pads] <|
+    Flow.bind .rows (.binary "add row" .rows .elements .rows fun (rows : Array (Array F128)) (row : Array F128) =>
+      pure (rows.push row)) #v[.rows,.row] <|
+    .ret fun _ => .rows) <|
+  Flow.bind .salts (.const "pad salts" .files (pure ((Array.range n).map fun j => fitBytes 192 (salt j)))) #v[] <|
+  Flow.sub (treeFlow .hm96Sha512 0 d) padTree (onto .tree) <|
+  Flow.bind .padded (.unary "padded" .committed .padded fun (cm : Commit) => pure (paddedOf cm)) #v[.tree] <|
+  .ret fun _ => .padded
+
+theorem padsFlow_eval (p : PadsZk) (salt : Nat → ByteArray) (x : PadWire → Val (Kind.type C)) (hp : x .pads = ⟨.pads,p⟩) :
+    Flow.eval truth (padsFlow (columns p) (Nat.log2 (columns p)) salt) x = .ok fun _ => ⟨.padded,padsCommitted p salt⟩ := by
+  evaluate [padsFlow]
+  rw [Flow.eval_fold truth PadWire.rows .rows (fun j rows => pure (rows.push (padColumn p j))) _ _ _ #[] (by rfl)
+    (fun j rows => by evaluate [hp]; rfl),steps_pure,pushes]
+  evaluate [Array.empty_append]
+  rw [Flow.eval_sub,tree_eval _ _ _ _ _ _ (by rfl) (by rfl)]
+  evaluate [ok_bind,onto,padsCommitted_tree]
+end Commit
+
 /-- What the inner proof leaves: itself, and what the prover holds after it. -/
 inductive Proved where
   | proof | talk
@@ -26,7 +59,7 @@ inductive Proved where
 def innerFlow (lay : PadLayout) : Flow (Kind.type C) InnerWire Proved :=
   Flow.bind2 oneDrawn .eps .talk "epsilon" (.binary "sacrifice coin" .element .talk .drawnElement
     fun (finalC : F128) (a : Talk C) => go (epsilon ch finalC) a) #v[.finalC,.talk] <|
-  Flow.bind .triple (.binary "triple openings" .pads .element .message fun (p : Pads) (eps : F128) =>
+  Flow.bind .triple (.binary "triple openings" .pads .element .message fun (p : PadsZk) (eps : F128) =>
     pure (tripleOpened lay p eps)) #v[.pads,.eps] <|
   Flow.bind .constraints (.ternary "with the triple" .constraints .element .message .constraints
     fun (cons : Array (String × Lin)) (eps : F128) (r : F128 × F128) => pure (withTriple lay cons eps r))
@@ -36,20 +69,20 @@ def innerFlow (lay : PadLayout) : Flow (Kind.type C) InnerWire Proved :=
     #v[.triple,.constraints,.talk] <|
   Flow.bind .form (.ternary "batched constraint" .constraints .elements .pads .form (batchedForm lay))
     #v[.constraints,.gammas,.pads] <|
-  Flow.bind .tau (.binary "tau" .form .pads .element fun (l : Lin) (p : Pads) => pure (dot l.a p.mu)) #v[.form,.pads] <|
-  Flow.bind .commit (.binary "tau's commitment" .element .pads .bytes fun (tau : F128) (p : Pads) =>
+  Flow.bind .tau (.binary "tau" .form .pads .element fun (l : Lin) (p : PadsZk) => pure (dot l.a p.mu)) #v[.form,.pads] <|
+  Flow.bind .commit (.binary "tau's commitment" .element .pads .bytes fun (tau : F128) (p : PadsZk) =>
     pure (tauCommitment tau p.tauSalt)) #v[.tau,.pads] <|
   Flow.bind2 oneDrawn .beta .talk "beta" (.binary "beta coin" .bytes .talk .drawnElement
     fun (commit : ByteArray) (a : Talk C) => go (betaAfter ch commit) a) #v[.commit,.talk] <|
   Flow.bind .beta (.unary "beta is nonzero" .element .element nonzero) #v[.beta] <|
-  Flow.bind .y (.binary "rows combined" .pads .element .elements fun (p : Pads) (beta : F128) => pure (combined p beta))
+  Flow.bind .y (.binary "rows combined" .pads .element .elements fun (p : PadsZk) (beta : F128) => pure (combined p beta))
     #v[.pads,.beta] <|
   Flow.bind2 manyDrawn .coins .talk "column coins" (.binary "draw columns" .elements .talk .drawnElements
     fun (y : Array F128) (a : Talk C) => go (columnCoins ch y) a) #v[.y,.talk] <|
   Flow.bind .proof (.quaternary "sent so far" .pads .message .element .elements .innerProof
-    fun (p : Pads) (r : F128 × F128) (tau : F128) (y : Array F128) => pure (innerSent p r tau y)) #v[.pads,.triple,.tau,.y] <|
+    fun (p : PadsZk) (r : F128 × F128) (tau : F128) (y : Array F128) => pure (innerSent p r tau y)) #v[.pads,.triple,.tau,.y] <|
   Flow.bind .proof (.ternary "open columns" .padded .elements .innerProof .innerProof
-    fun (ic : Padded) (coins : Array F128) (pr : InnerProof) => pure (openColumns ic coins pr)) #v[.padded,.coins,.proof] <|
+    fun (ic : InnerCommit) (coins : Array F128) (pr : InnerProof) => pure (openColumns ic coins pr)) #v[.padded,.coins,.proof] <|
   .ret fun | .proof => .proof | .talk => .talk
 
 def proved (r : (InnerProof × Transcript) × C) : Proved → Val (Kind.type C)
@@ -57,7 +90,7 @@ def proved (r : (InnerProof × Transcript) × C) : Proved → Val (Kind.type C)
   | .talk => ⟨.talk,after_ r⟩
 
 /-- **The inner proof's graph is its program**, for every layout and every list of constraints. -/
-theorem innerFlow_eval (truth : Val (Kind.type C) → Option Bool) (lay : PadLayout) (p : Pads) (ic : Padded) (finalC : F128)
+theorem innerFlow_eval (truth : Val (Kind.type C) → Option Bool) (lay : PadLayout) (p : PadsZk) (ic : InnerCommit) (finalC : F128)
     (cons : Array (String × Lin)) (s : Talk C) (x : InnerWire → Val (Kind.type C)) (hp : x .pads = ⟨.pads,p⟩)
     (hi : x .padded = ⟨.padded,ic⟩) (hf : x .finalC = ⟨.element,finalC⟩) (hc : x .constraints = ⟨.constraints,cons⟩)
     (hs : x .talk = ⟨.talk,s⟩) :

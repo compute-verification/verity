@@ -14,7 +14,6 @@ namespace Verity.Constructions.Pouw
 
 open Rounds
 open PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
-open _root_.Pouw (pr)
 open _root_.Pouw.PearlPlus.Sample
 
 /-- **The sample is within `η` of uniform.** Over a uniform source of `L` bytes, the tickets the check draws for
@@ -30,11 +29,11 @@ The interaction could remove `η`: were the second challenge the `t` streams' `s
 `Run.lean:133`); and the challenge's length would depend on the tickets, which the ticket fixes. -/
 def SampleWithin (passes : List Pass) (t L : ℕ) (η : ℝ) : Prop :=
   ∀ E : Sample passes t → Prop,
-    pr (fun src : Fin L → Fin 256 => ∃ (key : ByteArray) (c : Sample passes t),
+    Claims.Pr (fun src : Fin L → Fin 256 => ∃ (key : ByteArray) (c : Sample passes t),
         PouwVerifier.PearlPlus.drawKey (Properties.Spot.bytesOf src) (runCommitment passes) = .ok key ∧
         (∀ j, FlockSoundness.Randomness.uniformOn (ticketTotal (tickets passes))
           (FlockSoundness.Randomness.stream key [.str "u", .int j.1] (sampleBytes (tickets passes))) =
-            some (finSigmaFinEquiv (c j)).val) ∧ E c) ≤ pr E + η
+            some (finSigmaFinEquiv (c j)).val) ∧ E c) ≤ Claims.Pr E + η
 
 /-- Every sample is within 1 of uniform: the premise can hold. -/
 theorem sampleWithin_one (passes : List Pass) (t L : ℕ) : SampleWithin passes t L 1 := fun E =>
@@ -64,14 +63,14 @@ theorem numbered {i : Input} {opener : ℕ → ℕ → Except String TileOpening
 
 variable {B : Boundary} {P : Params} {select : Message → Option Declaration} {Q R S : Type}
 
-/-- **Soundness over a uniform second challenge**, the hash's distance from uniform an error term: for every strategy,
+/-- **Soundness over a uniform second challenge**, the hash's distance from uniform an error term: for every prover,
 declaration and salt, and every `η` with the sample within `η` of uniform (`SampleWithin`), over a uniform source of `L`
 bytes an accepted run on that source leaves the tiles that are not good more than `epsilon` of the tickets with
-probability at most `DELTA + η`, or two of the strategy's openings collide. -/
+probability at most `DELTA + η`, or two of the prover's openings collide. -/
 theorem sound_of_sampleWithin (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r₀ : AcceptedRun B P select}
     (h₀ : σ.runs d salt r₀) (one : OneOperand r₀.passes) (served : P.testInstance = false) {L : ℕ} {η : ℝ}
     (within : SampleWithin r₀.passes P.draws L η) (ticketed : ticketTotal (tickets r₀.passes) ≠ 0) :
-    pr (fun src : Fin L → Fin 256 => ∃ r : AcceptedRun B P select, σ.runs d salt r ∧
+    Claims.Pr (fun src : Fin L → Fin 256 => ∃ r : AcceptedRun B P select, σ.runs d salt r ∧
         r.decoded.source = Properties.Spot.bytesOf src ∧
         ¬ TicketShare r₀.passes (σ.notGood d salt H s r₀) (epsilon P.draws r.over DELTA)) ≤ (DELTA : ℝ) + η ∨
       Rewound (σ.table d salt r₀) := by
