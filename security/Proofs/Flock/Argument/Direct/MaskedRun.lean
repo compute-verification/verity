@@ -78,7 +78,8 @@ theorem behind_undoes (lay : Zk.PadLayout) (h : Array F128) {n k : ℕ} (hs : h.
 /-- **The masked sumchecks accept the honest masked prover's**: on the trace of a witness of a statement its circuit
 fold realizes, satisfying `a·b = c` bitwise, where no coordinate of the zerocheck's point is `1`, the verifier's whole
 `sumchecks` behind the pads, on any proof carrying the prover's masked reduce parts, run on the rounds the prover
-recorded, returns, every round read, and every constraint it leaves for the inner proof vanishes at the pads `h`.
+recorded, returns, every round read, and every constraint it leaves for the inner proof vanishes at the pads `h`; its
+points are the prover's, and the two claims' values it holds evaluate at the pads to the prover's true ones.
 
 The pads are any `h` on the layout with `h_ab = h_a·h_b`; the honest prover's are (`FlockComplete.padsOf_size`,
 `padsOf_hab`). The layout holds the statement's rounds; `PadLayout.new` does, with equality. -/
@@ -98,7 +99,9 @@ theorem masked_sumchecks_accepts {C : Type} (ch : Prover.Channel C) (st : Verifi
     (hcap : P.cap.foldl (· ++ ·) ByteArray.empty = cap) (hPz : P.zerocheck = r.zerocheck)
     (hPl : P.lincheck = r.lincheck) :
     ∃ red, Mirrors (Verifier.sumchecks (Verifier.behind lay) st (some root) P) s.1 red t ∧
-      ConsHold red.constraints h :=
+      ConsHold red.constraints h ∧ red.zerocheck = ⟨r.zc.z, r.zc.rho, r.zc.rRest⟩ ∧
+      red.lincheck = ⟨r.lc.rPrime, r.lc.rIn⟩ ∧ (red.w.a.size = lay.len ∧ evalL red.w h = r.lc.w) ∧
+      (red.c.a.size = lay.len ∧ evalL red.c h = r.zc.vC) :=
   sumchecks_complete ch st (behind_undoes lay h hs hn hn' hpad) (some root) cap tr hm hk hab S hc hfd hmS w hpin hz ha hb
     hrun hr P hcap hPz hPl
 

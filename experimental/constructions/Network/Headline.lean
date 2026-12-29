@@ -7,7 +7,7 @@ import security.Proofs.Protocols.Network
     `Verity.Pebbling.coverage`. -/
 set_option autoImplicit false
 namespace Constructions.Network
-open Verity
+open Verity Common
 
 variable {S : Scheme} {Op : Nat → Type} {C : CircuitDescription Op} {L : Type} {pl : Placement C L}
 
@@ -24,22 +24,19 @@ def Attester.Observes (D : Attester S) (q : Pebbling pl) (τ : C.Trace) (a b : L
 /-- The ingress rows a report signs for its window i. -/
 def ingressRows (r : List (Phase S)) (i : Nat) : Option (Rows S) := r[i]?.bind (·.rows.head?)
 
-/-- These two sequences of rows are a collision of the commitment. -/
-def Collision (S : Scheme) (rows rows' : List (List Bool)) : Prop := rows ≠ rows' ∧ S.commit rows = S.commit rows'
-
 variable {devices : L → Prop} {space : L → Nat} {rate : L → L → Nat} {a b : L}
 
 /-- **The ingress of one window.** On an accepted period, with the attester's device trusted, its rows
     the link's bits, and the link the only route into the devices that fits the rates: the registration
     names the root the report signs under the window's domain, and it is the commitment of the rows the
-    device saw, whose row j is the bits that entered the devices at its tick; or the report's ingress
-    rows give a break. ONE execution, error 0. -/
+    device saw, whose row j is the bits that entered the devices at its tick; or `Attester.broken`
+    returns the break the report's ingress rows give. ONE execution, error 0. -/
 theorem ingress (D : Attester S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {x : Answers S}
     (ok : accepts p d r x = true) (honest : D.Honest) {q : Pebbling pl} {τ : C.Trace}
     {tick : Stamp S.Word → Nat → Nat} {T : Nat} (observes : D.Observes q τ a b tick T)
     (fits : q.Fits space rate) (cut : Mediated devices rate a b) {i : Nat} (lt : i < p.windows) :
     ∃ e reg ρ, entryAt p (p.first + i) = some e ∧ d.windows[i]? = some reg ∧ ingressRows r i = some ρ ∧
-      (D.Broken p e (p.first + i) .ingress ρ ∨
+      ((D.broken p e (p.first + i) .ingress ρ).isSome = true ∨
         S.names reg ρ.root (S.domain (e.stamp .ingress (p.first + i)) p.schedule) = true ∧
         S.commit (D.seen (e.stamp .ingress (p.first + i))) = ρ.root ∧
         ∀ j, j < T → (D.seen (e.stamp .ingress (p.first + i)))[j]? =
@@ -56,24 +53,25 @@ theorem ingress (D : Attester S) {p : Params S} {d : Declaration S} {r : List (P
 
 /-- **Headline: one accepted period fixes the ingress payload.** For any prover, under `ingress`'s
     hypotheses, in each window: any rows that open the ingress root the report signs are, row by row,
-    the bits that entered the devices, or they and the rows the device saw are a collision of the
-    commitment; or the report's ingress rows give a break. ONE execution, error 0. -/
+    the bits that entered the devices, or `HashCollision.between` returns them beside the rows the device saw; or
+    `Attester.broken` returns the break the report's ingress rows give. ONE execution, error 0. -/
 theorem headline (D : Attester S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {x : Answers S}
     (ok : accepts p d r x = true) (honest : D.Honest) {q : Pebbling pl} {τ : C.Trace}
     {tick : Stamp S.Word → Nat → Nat} {T : Nat} (observes : D.Observes q τ a b tick T)
     (fits : q.Fits space rate) (cut : Mediated devices rate a b) {i : Nat} (lt : i < p.windows) :
     ∃ e ρ, entryAt p (p.first + i) = some e ∧ ingressRows r i = some ρ ∧
-      (D.Broken p e (p.first + i) .ingress ρ ∨ ∀ rows, S.commit rows = ρ.root →
-        Collision S rows (D.seen (e.stamp .ingress (p.first + i))) ∨
+      ((D.broken p e (p.first + i) .ingress ρ).isSome = true ∨ ∀ rows, S.commit rows = ρ.root →
+        (HashCollision.between S.commit rows (D.seen (e.stamp .ingress (p.first + i)))).isSome = true ∨
         ∀ j, j < T → rows[j]? = some ((q.incoming devices (tick (e.stamp .ingress (p.first + i)) j)).map τ)) := by
   obtain ⟨e, _, ρ, he, -, hρ, res⟩ := ingress D ok honest observes fits cut lt
   refine ⟨e, ρ, he, hρ, res.imp_right fun ⟨_, commits, bits⟩ rows opens => ?_⟩
   by_cases same : rows = D.seen (e.stamp .ingress (p.first + i))
   · exact .inr (same ▸ bits)
-  · exact .inl ⟨same, opens.trans commits.symm⟩
+  · exact .inl (HashCollision.between_isSome same (opens.trans commits.symm))
 
 /-- **Two accepted periods with one ingress root in a window** received the same bits there at every tick;
-    or one of the two reports gives a break, or the rows the two devices saw are a collision. A PAIR of
+    or a finder returns a break: `Attester.broken` on either report, or `HashCollision.between` on the rows the two
+    devices saw. A PAIR of
     executions, error 0. -/
 theorem payloads (D D' : Attester S) {p : Params S} {d d' : Declaration S} {r r' : List (Phase S)} {x x' : Answers S}
     (ok : accepts p d r x = true) (ok' : accepts p d' r' x' = true) (honest : D.Honest) (honest' : D'.Honest)
@@ -82,8 +80,8 @@ theorem payloads (D D' : Attester S) {p : Params S} {d d' : Declaration S} {r r'
     (fits : q.Fits space rate) (fits' : q'.Fits space rate) (cut : Mediated devices rate a b) {i : Nat}
     (lt : i < p.windows) (same : (ingressRows r i).map (·.root) = (ingressRows r' i).map (·.root)) :
     ∃ e ρ ρ', entryAt p (p.first + i) = some e ∧ ingressRows r i = some ρ ∧ ingressRows r' i = some ρ' ∧
-      (D.Broken p e (p.first + i) .ingress ρ ∨ D'.Broken p e (p.first + i) .ingress ρ' ∨
-        Collision S (D.seen (e.stamp .ingress (p.first + i))) (D'.seen (e.stamp .ingress (p.first + i))) ∨
+      ((D.broken p e (p.first + i) .ingress ρ).isSome = true ∨ (D'.broken p e (p.first + i) .ingress ρ').isSome = true ∨
+        (HashCollision.between S.commit (D.seen (e.stamp .ingress (p.first + i))) (D'.seen (e.stamp .ingress (p.first + i)))).isSome = true ∨
         ∀ j, j < T → (q.incoming devices (tick (e.stamp .ingress (p.first + i)) j)).map τ =
           (q'.incoming devices (tick (e.stamp .ingress (p.first + i)) j)).map τ') := by
   obtain ⟨e, _, ρ, he, -, hρ, res⟩ := ingress D ok honest observes fits cut lt

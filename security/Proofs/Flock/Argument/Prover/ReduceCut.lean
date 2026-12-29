@@ -9,6 +9,7 @@ The simulator's cut prover (`FlockComplete.zerocheckCut`, `lincheckCut`) sends g
 indices and holds no trace, and so does the ZK server's copy (`Flock.ZkServer.Finish.zerocheckFw`,
 `lincheckFw`). Each is `reduce` at `cutOf lay mk`, a way of sending that ignores the value computed, on any
 trace, but for the true values it does not compute: its `ZcOut` has `vA = vB = vC = 0` and its `LcOut` has `w = 0`.
+Zero knowledge on the programs reads it: the simulator's prover is the honest program at another way of sending.
 -/
 
 set_option autoImplicit false

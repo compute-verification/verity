@@ -986,6 +986,17 @@ theorem coinOf_ligRespE {x : Msg} (c : Fin (refK x) → FlockDeploy.Coin) (k : �
   · unfold FlockDeploy.Coin.at
     split <;> rfl
 
+/-- **A rep's switched vectors at replies `resp` from its first round `B`**: the session's ring switch's, in closed
+form at setup `st`, trace `tr` and the table's extra claims (`piopPZk_exact`). -/
+noncomputable def swsAt (st : _root_.Flock.Setup) (resp : ℕ → Msg) (B : ℕ) (tr : FlockComplete.Trace)
+    (extras : Array _root_.Flock.Claim) : Array _root_.Flock.Switched :=
+  FlockComplete.Replay.Rs.sws (_root_.Flock.abcClaims st.m st.kLog
+      (FlockComplete.Replay.Zc.out st.m (FlockComplete.Replay.Zc.coinsAt resp B) tr)
+      (FlockComplete.Replay.Lc.out st.fold st.m tr
+        (FlockComplete.Replay.Zc.out st.m (FlockComplete.Replay.Zc.coinsAt resp B) tr)
+        (FlockComplete.Replay.Lc.coinsAt resp (B + 3 + (st.m - 6)) (st.fold.kLog - 6))) ++ extras)
+    (FlockComplete.Replay.Rs.coinsAt resp (B + 3 + (st.m - 6) + 3 + (st.fold.kLog - 6)) (2 + extras.size))
+
 /-- **Table `j`'s rep `r` switched vectors at the opened coins**: the session's ring switch's, in closed form at the
 replies `ligRespE c` from the rep's first round (`piopPZk_exact`). -/
 noncomputable def swsE (x : Msg) (c : Fin (refK x) → FlockDeploy.Coin) (w : Claims.Flock.Wit) (τ : UE.Tape)
@@ -1004,6 +1015,11 @@ noncomputable def swsE (x : Msg) (c : Fin (refK x) → FlockDeploy.Coin) (w : Cl
     (FlockComplete.Replay.Rs.coinsAt (ligRespE c)
       (repBase x (2 * j.val + r.val) + 3 + ((FlockDeploy.tabsOf (stsOf x))[j.val]!.m - 6) + 3 +
         ((FlockDeploy.tabsOf (stsOf x))[j.val]!.fold.kLog - 6)) (2 + extras.size))
+
+theorem swsE_eq_swsAt (x : Msg) (c : Fin (refK x) → FlockDeploy.Coin) (w : Claims.Flock.Wit) (τ : UE.Tape)
+    (j : Fin (jOf x)) (r : Fin 2) (extras : Array _root_.Flock.Claim) :
+    swsE x c w τ j r extras = swsAt (FlockDeploy.tabsOf (stsOf x))[j.val]! (ligRespE c) (repBase x (2 * j.val + r.val))
+      (trsE x w (UE.tapeZk τ))[j.val]! extras := rfl
 
 /-! ## Level 0's opening at the deployed rep's coins -/
 
@@ -1785,6 +1801,145 @@ private theorem eqAt_congr_fin' {a b : ℕ} (h : a = b) (p : Fin a → FlockLeve
   subst this
   rfl
 
+/-- **The opening's basis is the switched vectors' basis** (`swsAt`) at any table, model coins `cz` and replies `resp`
+from the rep's first round `B`, wherever `cz`'s zerocheck vector, residual and lincheck round coins, and ring-switch
+`γ` and `rpp` are the replies' (`hrF`, `hrho`, `hts`, `hcg`, `hcp`) and the extra claims are two per region, at the
+region points of the link (`hpt`). -/
+theorem openB_basisAt {t : _root_.Flock.Stmt} (z : ZkHidden.ZkTab t)
+    (cz : Composed.CoinsZK (Composed.RestOf z.table t)) (r : Fin 2) (st : _root_.Flock.Setup)
+    (hst : st = _root_.Flock.Setup.ofCircuit t) (resp : ℕ → Msg) (B : ℕ) (tr : FlockComplete.Trace)
+    (extras : Array _root_.Flock.Claim)
+    (hrF : Composed.rF z.table t cz r = (FlockComplete.Replay.Zc.coinsAt resp B).r z.table.S.m)
+    (hrho : Composed.rhoF z.table t cz r =
+      (FlockComplete.Replay.Zc.out z.table.S.m (FlockComplete.Replay.Zc.coinsAt resp B) tr).rho)
+    (hts : Composed.tsF z.table t cz r = FlockComplete.Replay.pushes
+      (FlockComplete.Replay.Lc.coinsAt resp (B + 3 + (t.m - 6)) (t.c.kLog - 6)).τ (z.table.S.kLog - 6))
+    (hcg : ∀ k, cz.rest.rsGamma r k =
+      FlockComplete.coinOf (resp (B + 3 + (t.m - 6) + 3 + (t.c.kLog - 6) + (2 + extras.size))) k.val)
+    (hcp : ∀ k i, cz.rest.rpp r k i =
+      FlockComplete.coinOf (resp (B + 3 + (t.m - 6) + 3 + (t.c.kLog - 6) + k.val)) i.val)
+    (hesz : extras.size = t.regions.size * 2)
+    (hpt : ∀ (i : ℕ) (hi : i < 2 * t.regions.size), (extras[i]!).x.size = t.m - 6 ∧
+      ((extras[i]!).x.extract 1).toList = Composed.regionPtOf t cz.rest.link ⟨i, hi⟩)
+    (y : ℕ) (hy : y < 2 ^ (t.m - 7)) :
+    Composed.openB z.table t cz r y =
+      FlockSoundness.Refine.fOf (FlockComplete.basisVals (swsAt st resp B tr extras) (st.m - 7))[y]! := by
+  subst hst
+  obtain ⟨h25, -⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range z.hz
+  set zc := FlockComplete.Replay.Zc.out t.m (FlockComplete.Replay.Zc.coinsAt resp B) tr with hzc
+  set lc := FlockComplete.Replay.Lc.out t.circuitFold t.m tr zc
+    (FlockComplete.Replay.Lc.coinsAt resp (B + 3 + (t.m - 6)) (t.c.kLog - 6)) with hlc
+  set A := _root_.Flock.abcClaims t.m t.c.kLog zc lc with hA
+  have hA2 : A.size = 2 := rfl
+  set L := B + 3 + (t.m - 6) + 3 + (t.c.kLog - 6) with hL
+  set cs := FlockComplete.Replay.Rs.coinsAt resp L (2 + extras.size) with hcs
+  set S := swsAt (_root_.Flock.Setup.ofCircuit t) resp B tr extras with hS
+  have hsws : S = FlockComplete.Replay.Rs.sws (A ++ extras) cs := rfl
+  have hcl : (A ++ extras).size = 2 + extras.size := by rw [Array.size_append, hA2]
+  have hsize : S.size = 2 + 2 * t.regions.size := by
+    rw [hsws]
+    simp [FlockComplete.Replay.Rs.sws, hcl, hesz, Nat.mul_comm]
+  have hsw : ∀ k < S.size, S[k]! =
+      { gamma := (FlockComplete.Replay.Rs.gamma cs (A ++ extras).size)[k]!, rpp := cs.rpp k,
+        z := (A ++ extras)[k]!.x.extract 1 (A ++ extras)[k]!.x.size } := by
+    intro k hk
+    rw [hsws] at hk ⊢
+    have hk' : k < (A ++ extras).size := by simpa [FlockComplete.Replay.Rs.sws] using hk
+    rw [FlockComplete.Replay.Rs.sws, FlockSoundness.Refine.getElem!_range_map _ hk', FlockComplete.Replay.Rs.perClaim,
+      FlockComplete.Replay.pushes_get _ _ k hk']
+  have hk6 : 6 ≤ t.c.kLog := z.wf.1.hk6
+  have hkm : t.c.kLog ≤ t.m := z.wf.1.hk
+  have hA0 : (A[0]!).x.size = t.m - 6 := by
+    show ((FlockComplete.Replay.pushes (FlockComplete.Replay.Lc.coinsAt resp (B + 3 + (t.m - 6)) (t.c.kLog - 6)).τ
+      (t.circuitFold.kLog - 6)).reverse ++
+      (FlockComplete.Replay.pushes (FlockComplete.Replay.Zc.coinsAt resp B).ρ (t.m - 6)).extract (t.c.kLog - 6)
+        (t.m - 6)).size = t.m - 6
+    rw [Array.size_append, Array.size_reverse, FlockComplete.Replay.pushes_size, Array.size_extract,
+      FlockComplete.Replay.pushes_size, Nat.min_self]
+    have hfk : t.circuitFold.kLog = t.c.kLog := rfl
+    omega
+  have hA1 : (A[1]!).x.size = t.m - 6 :=
+    FlockComplete.Replay.Zc.r_size t.m (by omega) (FlockComplete.Replay.Zc.coinsAt resp B)
+  have hx6 : ∀ k < (A ++ extras).size, ((A ++ extras)[k]!).x.size = t.m - 6 := by
+    intro k hk
+    rcases Nat.lt_or_ge k 2 with hk2 | hk2
+    · rw [FlockComplete.Replay.get_left (show k < A.size by rw [hA2]; exact hk2)]
+      interval_cases k
+      · exact hA0
+      · exact hA1
+    · rw [FlockComplete.Replay.get_right (show A.size ≤ k by rw [hA2]; omega), hA2]
+      exact (hpt (k - 2) (by rw [hcl, hesz] at hk; omega)).1
+  have hmL : (_root_.Flock.Setup.ofCircuit t).m = t.m := rfl
+  have hrpp : ∀ k < S.size, (S[k]!).rpp.size = 7 := by
+    intro k hk
+    rw [hsw k hk]
+    simp [FlockComplete.Replay.Rs.Challenges.rpp]
+  have hz : ∀ k < S.size, (S[k]!).z.size = (_root_.Flock.Setup.ofCircuit t).m - 7 := by
+    intro k hk
+    have hk' : k < (A ++ extras).size := by rw [hcl, hesz]; rw [hsize] at hk; omega
+    rw [hsw k hk]
+    simp only [Array.size_extract, Nat.min_self, hx6 k hk', hmL]
+    omega
+  rw [FlockComplete.Replay.Lg.fOf_basisVals _ _ hrpp hz y (by rw [hmL]; exact hy)]
+  unfold Composed.openB
+  symm
+  refine Fintype.sum_equiv (finCongr hsize) _ _ fun k => ?_
+  have hk : k.val < (A ++ extras).size := by
+    have := lt_of_lt_of_eq k.isLt hsize
+    rw [hcl, hesz]
+    omega
+  rw [hsw k.val k.isLt]
+  refine congrArg₂ (· * ·) ?_ (congrArg₂ (FlockSoundness.Model.phi FlockSoundness.execArith) ?_ ?_)
+  · show FlockSoundness.Refine.fOf (FlockComplete.Replay.Rs.gamma cs (A ++ extras).size)[k.val]! =
+      FlockSoundness.Refine.fOf (cz.rest.rsGamma r (finCongr hsize k))
+    rw [hcg (finCongr hsize k)]
+    unfold FlockComplete.Replay.Rs.gamma
+    rw [FlockSoundness.Refine.getElem!_range_map _ hk, hcs]
+    rfl
+  · funext i
+    show FlockSoundness.Refine.fOf (cs.rpp k.val)[i.val]! = FlockSoundness.Refine.fOf (cz.rest.rpp r (finCongr hsize k) i)
+    rw [hcp (finCongr hsize k) i]
+    unfold FlockComplete.Replay.Rs.Challenges.rpp
+    rw [FlockSoundness.Refine.getElem!_range_map _ i.isLt, hcs]
+    rfl
+  · refine eqAt_congr_fin' (by rw [hmL]; rfl) _ _ (fun i ha hb => ?_) y
+    show FlockSoundness.Refine.fOf ((A ++ extras)[k.val]!.x.extract 1 (A ++ extras)[k.val]!.x.size)[i]! =
+      Composed.claimX z.table t cz r k.val ⟨i, hb⟩
+    have hb' : i + 1 < t.m - 6 := by
+      have : z.table.S.m = t.m := rfl
+      omega
+    rw [extract_one_get _ (by rw [hx6 _ hk]; exact hb')]
+    rcases Nat.lt_or_ge k.val 2 with hk2 | hk2
+    · rw [FlockComplete.Replay.get_left (show k.val < A.size by rw [hA2]; exact hk2)]
+      unfold Composed.claimX
+      by_cases h0 : k.val = 0
+      · rw [h0, ite_eq_left rfl]
+        show _ = Composed.abX z.table t cz r (i + 1)
+        rw [← Composed.abTail z.table t cz r rfl rfl (i + 1) hb']
+        have e : (A[0]!).x = (Composed.Lincheck.lcAbClaim z.table.S.m z.table.S.kLog
+            (Composed.rhoF z.table t cz r) (Composed.tsF z.table t cz r) (cz.rest.rPrime r)).x := by
+          rw [hrho, hts]
+          rfl
+        rw [e]
+      · have h1 : k.val = 1 := by omega
+        rw [h1, ite_eq_right (by decide), ite_eq_left rfl]
+        show _ = Composed.zcReq z.table t cz r (i + 1)
+        rw [← Composed.cTail z.table t cz r rfl (i + 1) hb', hrF]
+        rfl
+    · rw [FlockComplete.Replay.get_right (show A.size ≤ k.val by rw [hA2]; omega), hA2]
+      have hkr : k.val - 2 < 2 * t.regions.size := by
+        have := lt_of_lt_of_eq k.isLt hsize
+        omega
+      obtain ⟨hsz, hpt⟩ := hpt (k.val - 2) hkr
+      unfold Composed.claimX
+      rw [ite_eq_right (by omega), ite_eq_right (by omega), dite_eq_left hkr, ← hpt]
+      refine congrArg FlockSoundness.Refine.fOf ?_
+      show _ = (extras[k.val - 2]!.x.extract 1).toList.getD i 0
+      rw [List.getD_eq_getElem _ _ (by simp only [Array.length_toList, Array.size_extract]; omega),
+        Array.getElem_toList, Array.getElem_extract, getElem!_pos _ (i + 1) (by omega)]
+      congr 1
+      omega
+
 /-- **The opening's basis is the deployed basis** at any extra claims two per region, at the region points of the link
 (`hpt`, as `extras_pt` reads the statement's). -/
 theorem openB_basisOf {x : Msg} (hx : Live x) (w : Claims.Flock.Wit) (τ : UE.Tape)
@@ -1797,16 +1952,10 @@ theorem openB_basisOf {x : Msg} (hx : Live x) (w : Claims.Flock.Wit) (τ : UE.Ta
     (y : ℕ) (hy : y < 2 ^ ((stAt x j).m - 7)) :
     Composed.openB (zkTab x j).table (stAt x j) (czExe PE x c j) r y =
       FlockSoundness.Refine.fOf (ligBasis x c w τ j r extras)[y]! := by
-  have hst := tabsOf_stAt x j
-  have hj : j.val < (stsOf x).size := lt_of_jOf j
   obtain ⟨hpts, -⟩ := HiddenExec.setupTables_pointsAny (FlockComplete.ZkTables.setupTables_of hx.1 hs)
-  set tr := (trsE x w (UE.tapeZk τ))[j.val]! with htr
-  set zc := FlockComplete.Replay.Zc.out (stAt x j).m (zcE c j r) tr with hzc
-  set lc := FlockComplete.Replay.Lc.out (stAt x j).circuitFold (stAt x j).m tr zc (lcE c j r) with hlc
-  set A := _root_.Flock.abcClaims (stAt x j).m (stAt x j).c.kLog zc lc with hA
-  have hA2 : A.size = 2 := rfl
-  set L := repBase x (2 * j.val + r.val) + 3 + ((stAt x j).m - 6) + 3 + ((stAt x j).c.kLog - 6) with hL
-  set cs := FlockComplete.Replay.Rs.coinsAt (ligRespE c) L (2 + extras.size) with hcs
+  obtain ⟨-, -, -, hall⟩ := FlockComplete.ZkTables.tables_of_setup hx.1 hs
+  have hm14 : 14 ≤ (stAt x j).m := le_trans (by norm_num) (hall j.val (lt_of_jOf j)).1
+  have hk6 : 6 ≤ (stAt x j).c.kLog := (zkTab x j).wf.1.hk6
   have hzc' : FlockComplete.Replay.Zc.coinsAt (ligRespE c) (repBase x (2 * j.val + r.val)) = zcE c j r := by
     unfold FlockComplete.Replay.Zc.coinsAt
     simp only [coinOf_ligRespE]
@@ -1816,140 +1965,28 @@ theorem openB_basisOf {x : Msg} (hx : Live x) (w : Claims.Flock.Wit) (τ : UE.Ta
     unfold FlockComplete.Replay.Lc.coinsAt
     simp only [coinOf_ligRespE]
     rfl
-  have hsws : swsE x c w τ j r extras = FlockComplete.Replay.Rs.sws (A ++ extras) cs := by
-    unfold swsE
-    rw [hst]
-    show FlockComplete.Replay.Rs.sws (_root_.Flock.abcClaims (stAt x j).m (stAt x j).c.kLog
-      (FlockComplete.Replay.Zc.out (stAt x j).m
-        (FlockComplete.Replay.Zc.coinsAt (ligRespE c) (repBase x (2 * j.val + r.val))) tr)
-      (FlockComplete.Replay.Lc.out (stAt x j).circuitFold (stAt x j).m tr
-        (FlockComplete.Replay.Zc.out (stAt x j).m
-          (FlockComplete.Replay.Zc.coinsAt (ligRespE c) (repBase x (2 * j.val + r.val))) tr)
-        (FlockComplete.Replay.Lc.coinsAt (ligRespE c) (repBase x (2 * j.val + r.val) + 3 + ((stAt x j).m - 6))
-          ((stAt x j).c.kLog - 6))) ++ extras) cs = _
-    rw [hzc', hlc']
-  have hcl : (A ++ extras).size = 2 + extras.size := by rw [Array.size_append, hA2]
-  have hsize : (swsE x c w τ j r extras).size = 2 + 2 * (stAt x j).regions.size := by
-    rw [hsws]
-    simp [FlockComplete.Replay.Rs.sws, hcl, hesz, Nat.mul_comm]
-  have hsw : ∀ k < (swsE x c w τ j r extras).size, (swsE x c w τ j r extras)[k]! =
-      { gamma := (FlockComplete.Replay.Rs.gamma cs (A ++ extras).size)[k]!, rpp := cs.rpp k,
-        z := (A ++ extras)[k]!.x.extract 1 (A ++ extras)[k]!.x.size } := by
-    intro k hk
-    rw [hsws] at hk ⊢
-    have hk' : k < (A ++ extras).size := by simpa [FlockComplete.Replay.Rs.sws] using hk
-    rw [FlockComplete.Replay.Rs.sws, FlockSoundness.Refine.getElem!_range_map _ hk', FlockComplete.Replay.Rs.perClaim,
-      FlockComplete.Replay.pushes_get _ _ k hk']
-  obtain ⟨-, -, -, hall⟩ := FlockComplete.ZkTables.tables_of_setup hx.1 hs
-  have hm14 : 14 ≤ (stAt x j).m := le_trans (by norm_num) (hall j.val hj).1
-  have hk6 : 6 ≤ (stAt x j).c.kLog := (zkTab x j).wf.1.hk6
-  have hkm : (stAt x j).c.kLog ≤ (stAt x j).m := (zkTab x j).wf.1.hk
-  have hA0 : (A[0]!).x.size = (stAt x j).m - 6 := by
-    show ((FlockComplete.Replay.pushes (lcE c j r).τ ((stAt x j).circuitFold.kLog - 6)).reverse ++
-      (FlockComplete.Replay.pushes (zcE c j r).ρ ((stAt x j).m - 6)).extract ((stAt x j).c.kLog - 6)
-        ((stAt x j).m - 6)).size = (stAt x j).m - 6
-    rw [Array.size_append, Array.size_reverse, FlockComplete.Replay.pushes_size, Array.size_extract,
-      FlockComplete.Replay.pushes_size, Nat.min_self]
-    have hfk : (stAt x j).circuitFold.kLog = (stAt x j).c.kLog := rfl
+  have hz' : _root_.Flock.Zk.schedule (stsOf x)[(2 * j.val + r.val) / 2]!.wideLeaf
+      (stsOf x)[(2 * j.val + r.val) / 2]!.m = .ok ((zkTab x j).sch, (zkTab x j).tPad) := by
+    rw [stsOf_half]
+    exact (zkTab x j).hz
+  have hslot : repBase x (2 * j.val + r.val) + 3 + ((stAt x j).m - 6) + 3 + ((stAt x j).c.kLog - 6) +
+      (2 + extras.size) = repSlot x (2 * j.val + r.val) (fun _ => 0) - 1 := by
+    rw [repSlot_eq hs hz', stsOf_half, repBase_eq hs]
+    unfold FlockComplete.piopRoundsZk
+    rw [hesz, hpts]
     omega
-  have hA1 : (A[1]!).x.size = (stAt x j).m - 6 := FlockComplete.Replay.Zc.r_size (stAt x j).m (by omega) (zcE c j r)
-  have hx6 : ∀ k < (A ++ extras).size, ((A ++ extras)[k]!).x.size = (stAt x j).m - 6 := by
-    intro k hk
-    rcases Nat.lt_or_ge k 2 with hk2 | hk2
-    · rw [FlockComplete.Replay.get_left (show k < A.size by rw [hA2]; exact hk2)]
-      interval_cases k
-      · exact hA0
-      · exact hA1
-    · rw [FlockComplete.Replay.get_right (show A.size ≤ k by rw [hA2]; omega), hA2]
-      exact (hpt (k - 2) (by rw [hcl, hesz] at hk; omega)).1
-  have hmL : (ligSt x j).m = (stAt x j).m := by
-    unfold ligSt
-    rw [hst]
-    rfl
-  have hrpp : ∀ k < (swsE x c w τ j r extras).size, ((swsE x c w τ j r extras)[k]!).rpp.size = 7 := by
-    intro k hk
-    rw [hsw k hk]
-    simp [FlockComplete.Replay.Rs.Challenges.rpp]
-  have hz : ∀ k < (swsE x c w τ j r extras).size, ((swsE x c w τ j r extras)[k]!).z.size = (ligSt x j).m - 7 := by
-    intro k hk
-    have hk' : k < (A ++ extras).size := by rw [hcl, hesz]; rw [hsize] at hk; omega
-    rw [hsw k hk]
-    simp only [Array.size_extract, Nat.min_self, hx6 k hk', hmL]
-    omega
-  unfold ligBasis
-  rw [FlockComplete.Replay.Lg.fOf_basisVals _ _ hrpp hz y (by rw [hmL]; exact hy)]
-  unfold Composed.openB
-  symm
-  refine Fintype.sum_equiv (finCongr hsize) _ _ fun k => ?_
-  have hk : k.val < (A ++ extras).size := by
-    have := lt_of_lt_of_eq k.isLt hsize
-    rw [hcl, hesz]
-    omega
-  rw [hsw k.val k.isLt]
-  refine congrArg₂ (· * ·) ?_ (congrArg₂ (FlockSoundness.Model.phi FlockSoundness.execArith) ?_ ?_)
-  · have hz' : _root_.Flock.Zk.schedule (stsOf x)[(2 * j.val + r.val) / 2]!.wideLeaf (stsOf x)[(2 * j.val + r.val) / 2]!.m =
-        .ok ((zkTab x j).sch, (zkTab x j).tPad) := by
-      rw [stsOf_half]
-      exact (zkTab x j).hz
-    have hslot : L + (2 + extras.size) = repSlot x (2 * j.val + r.val) (fun _ => 0) - 1 := by
-      rw [repSlot_eq hs hz', stsOf_half, hL, repBase_eq hs]
-      unfold FlockComplete.piopRoundsZk
-      rw [hesz, hpts]
-      omega
-    show FlockSoundness.Refine.fOf (FlockComplete.Replay.Rs.gamma cs (A ++ extras).size)[k.val]! =
-      FlockSoundness.Refine.fOf (slotAt c (repSlot x (2 * j.val + r.val) (fun _ => 0) - 1) k.val)
-    unfold FlockComplete.Replay.Rs.gamma
-    rw [FlockSoundness.Refine.getElem!_range_map _ hk, hcs]
-    show FlockSoundness.Refine.fOf (FlockComplete.coinOf (ligRespE c (L + (2 + extras.size))) k.val) = _
-    rw [coinOf_ligRespE, hslot]
-  · funext i
-    show FlockSoundness.Refine.fOf (cs.rpp k.val)[i.val]! = FlockSoundness.Refine.fOf (slotAt c
-      (repBase x (2 * j.val + r.val) + (6 + ((stAt x j).m - 6) + ((stAt x j).c.kLog - 6) + k.val)) i.val)
-    unfold FlockComplete.Replay.Rs.Challenges.rpp
-    rw [FlockSoundness.Refine.getElem!_range_map _ i.isLt, hcs]
-    show FlockSoundness.Refine.fOf (FlockComplete.coinOf (ligRespE c (L + k.val)) i.val) = _
-    rw [coinOf_ligRespE, hL]
-    rw [show repBase x (2 * j.val + r.val) + 3 + ((stAt x j).m - 6) + 3 + ((stAt x j).c.kLog - 6) + k.val =
-      repBase x (2 * j.val + r.val) + (6 + ((stAt x j).m - 6) + ((stAt x j).c.kLog - 6) + k.val) by omega]
-  · refine eqAt_congr_fin' (by rw [hmL]; rfl) _ _ (fun i ha hb => ?_) y
-    show FlockSoundness.Refine.fOf ((A ++ extras)[k.val]!.x.extract 1 (A ++ extras)[k.val]!.x.size)[i]! =
-      Composed.claimX (zkTab x j).table (stAt x j) (czExe PE x c j) r k.val ⟨i, hb⟩
-    have hb' : i + 1 < (stAt x j).m - 6 := by
-      have : (zkTab x j).table.S.m = (stAt x j).m := rfl
-      omega
-    rw [extract_one_get _ (by rw [hx6 _ hk]; exact hb')]
-    rcases Nat.lt_or_ge k.val 2 with hk2 | hk2
-    · rw [FlockComplete.Replay.get_left (show k.val < A.size by rw [hA2]; exact hk2)]
-      unfold Composed.claimX
-      by_cases h0 : k.val = 0
-      · rw [h0, ite_eq_left rfl]
-        show _ = Composed.abX (zkTab x j).table (stAt x j) (czExe PE x c j) r (i + 1)
-        rw [← Composed.abTail (zkTab x j).table (stAt x j) (czExe PE x c j) r rfl rfl (i + 1) hb']
-        have e : (A[0]!).x = (Composed.Lincheck.lcAbClaim (zkTab x j).table.S.m (zkTab x j).table.S.kLog
-            (Composed.rhoF (zkTab x j).table (stAt x j) (czExe PE x c j) r)
-            (Composed.tsF (zkTab x j).table (stAt x j) (czExe PE x c j) r)
-            ((czExe PE x c j).rest.rPrime r)).x := by
-          rw [rhoF_out c j r tr, tsF_lc c j r]
-          rfl
-        rw [e]
-      · have h1 : k.val = 1 := by omega
-        rw [h1, ite_eq_right (by decide), ite_eq_left rfl]
-        show _ = Composed.zcReq (zkTab x j).table (stAt x j) (czExe PE x c j) r (i + 1)
-        rw [← Composed.cTail (zkTab x j).table (stAt x j) (czExe PE x c j) r rfl (i + 1) hb', rF_czExe c hs j r]
-        rfl
-    · rw [FlockComplete.Replay.get_right (show A.size ≤ k.val by rw [hA2]; omega), hA2]
-      have hkr : k.val - 2 < 2 * (stAt x j).regions.size := by
-        have := lt_of_lt_of_eq k.isLt hsize
-        omega
-      obtain ⟨hsz, hpt⟩ := hpt (k.val - 2) hkr
-      unfold Composed.claimX
-      rw [ite_eq_right (by omega), ite_eq_right (by omega), dite_eq_left hkr, ← hpt]
-      refine congrArg FlockSoundness.Refine.fOf ?_
-      show _ = (extras[k.val - 2]!.x.extract 1).toList.getD i 0
-      rw [List.getD_eq_getElem _ _ (by simp only [Array.length_toList, Array.size_extract]; omega),
-        Array.getElem_toList, Array.getElem_extract, getElem!_pos _ (i + 1) (by omega)]
-      congr 1
-      omega
+  exact openB_basisAt (zkTab x j) (czExe PE x c j) r _ (tabsOf_stAt x j) (ligRespE c) (repBase x (2 * j.val + r.val))
+    (trsE x w (UE.tapeZk τ))[j.val]! extras (by rw [rF_czExe c hs j r, hzc']) (by rw [rhoF_out c j r, hzc'])
+    (by rw [tsF_lc c j r, hlc'])
+    (fun k => by
+      show slotAt c (repSlot x (2 * j.val + r.val) (fun _ => 0) - 1) k.val = _
+      rw [coinOf_ligRespE, hslot])
+    (fun k i => by
+      show slotAt c (repBase x (2 * j.val + r.val) + (6 + ((stAt x j).m - 6) + ((stAt x j).c.kLog - 6) + k.val)) i.val =
+        _
+      rw [coinOf_ligRespE]
+      exact congrArg (fun q => slotAt c q i.val) (by omega))
+    hesz hpt y hy
 
 theorem openB_basis {x : Msg} (hx : Live x) (w : Claims.Flock.Wit) (τ : UE.Tape)
     (c : Fin (refK x) → FlockDeploy.Coin) {s spec} (hs : FlockDeploy.setupOf true x = some (s, spec, stsOf x))
