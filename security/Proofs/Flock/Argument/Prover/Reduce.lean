@@ -101,23 +101,4 @@ theorem maskedPhase_eq (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayou
     maskedPhase ch st cap root lay h tr = reduce ch (behind lay h) st (some root) cap tr := by
   simp only [maskedPhase, reduce, zerocheckPZk_eq, lincheckPZk_eq]
 
-/-- **Flock's honest reduce phase is the graph at `clear`.** -/
-theorem plain_reduceFlow (truth : Verity.Local.Val (Kind.type C) → Option Bool) (st : Reducing) (cap : ByteArray)
-    (tr : Trace) (s : Talk C) (x : ReduceWire → Verity.Local.Val (Kind.type C))
-    (hr : x .table = ⟨.table, tr⟩) (hc : x .cap = ⟨.bytes, cap⟩) (hs : x .talk = ⟨.talk, s⟩) :
-    Verity.Local.Flow.eval truth (reduceFlow ch clear st false) x = settled <$> go (plainPhase ch st cap tr) s := by
-  rw [plainPhase_eq, ← reduceFlow_eval ch clear truth st none cap tr s x hr hc (fun _ h => by cases h) hs]
-  rfl
-
-/-- **Masked Flock's honest reduce phase is the same graph at `behind lay h`.** -/
-theorem masked_reduceFlow (truth : Verity.Local.Val (Kind.type C) → Option Bool) (st : Reducing) (cap root : ByteArray)
-    (lay : Zk.PadLayout) (h : Array F128) (tr : Trace) (s : Talk C)
-    (x : ReduceWire → Verity.Local.Val (Kind.type C)) (hr : x .table = ⟨.table, tr⟩) (hc : x .cap = ⟨.bytes, cap⟩)
-    (hp : x .root = ⟨.bytes, root⟩) (hs : x .talk = ⟨.talk, s⟩) :
-    Verity.Local.Flow.eval truth (reduceFlow ch (behind lay h) st true) x =
-      settled <$> go (maskedPhase ch st cap root lay h tr) s := by
-  rw [maskedPhase_eq, ← reduceFlow_eval ch (behind lay h) truth st (some root) cap tr s x hr hc
-    (fun _ h => by cases h; exact hp) hs]
-  rfl
-
 end FlockArgument.Prover
