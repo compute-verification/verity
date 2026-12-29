@@ -47,17 +47,14 @@ What limits any claim today (`NetworkVerifier/Period.lean`):
   its result says the Lean check accepted. Nothing in a run marks when the traffic happened.
 
 Each line is ONE execution unless marked. A break is data of the run, returned by a finder:
-* `Attester.broken`, on the report's own rows and the transcript of what the attester signed (`broken_mem`):
-  a `Forgery`, the report's signature on a head the attester did not sign; that head, which the attester
-  signed as a record's digest (`crossed`); or a `HashCollision` of the rows head, with that of rows it signed.
+* `Attester.broken`, on the report's own rows and what the attester signed (`broken_mem`): a `Forgery`, a rows
+  head it signed as a record's digest (`crossed`), or a `HashCollision` of the rows head.
 * `HashCollision.between`, on rows opened and rows seen (`between_mem`): a `HashCollision` of the rows' commitment.
-
 * `accepted`. Any prover, playing any party but the verifier: an accepted run is the five
   deliveries in the order of (i), and `accepts` holds of its three messages. No assumption.
 * `attested`. For each window and for ingress and egress: the attester signed, under the picked
-  entry's key and session and the window's number, rows whose commitment is the root the report signs,
-  which the window's registration names under that window's domain; or `Attester.broken` returns a break.
-  Error 0; no trust taken.
+  entry's key and session and the window's number, rows whose commitment is the root the report signs and
+  the registration names for that window; or `Attester.broken` returns a break. Error 0; no trust taken.
 * `headline`, any prover. One accepted period, each window: any rows that open the ingress
   root the report signs are, tick by tick, the bits that entered the devices behind the link; or
   `HashCollision.between` returns them beside the rows the device saw; or `Attester.broken` returns a break of the
@@ -70,9 +67,8 @@ Each line is ONE execution unless marked. A break is data of the run, returned b
 * `payloads`, a PAIR of executions: with one ingress root in a window, both received the same bits there;
   or `Attester.broken` returns a break of either, or `HashCollision.between` the two devices' rows. With two roots
   nothing follows.
-* `Satisfiable.lean`, at two-bit digests: the hypotheses hold with no break at two payloads (`distinct`);
-  the conclusion fails of a refused report, of which no finder returns a break (`refused`); the finders
-  return each cheat's own messages (`cheats`, `opened`).
+* `Satisfiable.lean`, at two-bit digests: the hypotheses hold with no break (`satisfiable`, `distinct`); the
+  conclusion fails of a refused report (`refused`); each cheat's break is its own (`cheats`, `opened`).
 * `leak`, `secrets`. COUNT: if a covert sender's secret is fixed by the schedule of cells, the
   lengths, the starting state and each window's observation (`Explained`), each within its term's
   count (`Counted`), the secret takes at most 2^K values. Both are a `Prop` still to be proved, as is a
@@ -86,10 +82,10 @@ audits', which come after the report and which `Attester.broken` does not read. 
 ## (iii) How Verity uses it
 
 `headline` is for an audit whose extractor gives the rows its registration's root opens to: they are the
-link's bits, or the run gives a break. No theorem reads it yet. `payloads` gives the
-`payload` premise, the ingress roots as `net`, only on a family with no break and no two executions in
-collision: at most one payload a sequence of roots. The first missing hypothesis is `Attester.Observes`
-for a real attester: a deployed row is a bucket's cells, not one tick's bits.
+link's bits, or the run gives a break. No theorem reads it yet. `payloads` gives the `payload` premise, the
+ingress roots as `net`, only on a family with no break and no two executions in collision: at most one
+payload a sequence of roots. The first missing hypothesis is `Attester.Observes` for a real attester: a
+deployed row is a bucket's cells, not one tick's bits.
 
 The deployed check refines this one (`security/Proofs/Constructions/Network/Refines.lean`, `refines`),
 and the K it publishes is this one's (`published_K`). The converse fails by the clauses on the
