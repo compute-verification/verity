@@ -39,7 +39,12 @@ accepts concrete files.
 (b) → `complete_of_fitted` (`Complete/Conditions`, by `playAtWith_accepted`) → `complete_of_setting`
     (`Complete/Setting`) → `RunComplete.of_refused` over `outerOne`, bounded by `pr_outerOne_le` (`Complete/Outer`), and
     `accepts_honest_verify` (`Complete/Decision`) → `verifyWith_of` (`Complete/Assembly`), whose premises are the four
-    steps: `sample_reads`, setup's accept, `kernel_accepts`, the refusals.
+    steps: `sample_reads`, setup's accept, `kernel_accepts`, the refusals. `kernel_accepts` reads each repetition's
+    accept from `rep_accepts` → `Direct.plain_rep_mirrors` → `plain_repetition_accepts` (`Direct/RepetitionRun`): the
+    verifier's program reads the prover's. Its final check accepts by `plain_settles`, which reads the deployed phases'
+    replay on the prover's rounds (`zc_run`, `lc_run`, `sw_run`, `lg_run` in `Complete/Replay`, through
+    `Lg.ligeritoWith_of` and `Lg.honest`). Its good coins read the deployed reduce phase's closed form
+    (`zerocheckP_go`, `lincheckP_go`) and the claims' algebra (`claims_switch`).
 (c) Checks on the files: `fitted`'s accept, the profile checks, `Served`, `PlanAgrees`. Size bounds: the frame under
     `2^32` bytes (in `fitted`'s accept), the length of `first`. Mathematics of the honest witness: `Traced t w`.
 (d) `2 (m - 13) / 2^128`: an outer coin of a zerocheck is one.
@@ -147,9 +152,8 @@ accepts concrete files.
   verifier's accept; with `Masked/Accepts.lean`, the proof the headlines use today.
 * `Masked/`: masked Flock's soundness, completeness and simulator. `Spot/`: SPOT over Flock. `Witness/`: the masked
   headlines' hypotheses from setup's accept. `Prover/`: the honest prover's programs are the deployed model's.
-  `Direct/`: a repetition's accept, on the dataflow programs run side by side: the one proof masked Flock's headline
-  reads, and for Flock a second one that no headline reads. `Shared/`: the verifier's sumchecks, for both modes; no
-  headline reads it.
+  `Direct/`: a repetition's accept, on the dataflow programs run side by side: the one proof both completeness
+  headlines read. `Shared/`: the verifier's sumchecks, for both modes; no headline reads it.
 -/
 
 namespace FlockArgument
