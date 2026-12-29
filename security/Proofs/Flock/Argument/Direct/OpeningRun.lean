@@ -756,4 +756,103 @@ theorem last_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : A
 
 end Last
 
+section From
+
+open Verity.Flock.Argument.Prover (level lastLevel openFrom proofOf rise Committed)
+open Verity.Flock.Argument.Verifier (levelRound lvl remaining queries nextLevel batch withHidden extraLanes foldedLanes
+  Lanes)
+
+variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
+
+/-- **The levels below the last.** -/
+theorem levels_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray))
+    (hr : ∀ i < sch.levels.size - 1, ¬ remaining sch i < 4)
+    (hr' : ∀ i, i + 1 < sch.levels.size - 1 → ¬ remaining sch i - 4 + 1 < 4) (hopens : Opens ms sch salts)
+    (levels : Array (Array F256)) :
+    ∀ (n : Nat), n ≤ sch.levels.size - 2 → ∀ (sd sd' : Standing) (s s' : Sent) (c c' : C) (st : LState),
+      Held ms sch salts 0 sd → Prover.go (steps (level ch ms sch salts) n sd) (s, c) = .ok ((sd', s'), c') →
+      (∃ v st', Paired (steps (levelRound ms sch p) n levels) p (s, (sd.caps, sd.proofs)) st v (s', (sd'.caps, sd'.proofs))
+        st') ∧ Held ms sch salts n sd'
+  | 0, _, sd, sd', s, s', c, c', st, hh, h => by
+    obtain ⟨rfl, rfl, -⟩ := go_pure_ok' h
+    exact ⟨⟨_, _, Paired.pure _ _ _⟩, hh⟩
+  | n + 1, hn, sd, sd', s, s', c, c', st, hh, h => by
+    rw [steps_succ] at h
+    obtain ⟨⟨⟨sd₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+    obtain ⟨⟨v₁, st₁, hp₁⟩, hh₁⟩ := levels_paired ms sch salts hr hr' hopens levels n (by omega) sd sd₁ s s₁ c c₁ st hh h₁
+    obtain ⟨⟨v₂, st₂, hp₂⟩, hh₂⟩ := level_paired ch (p := p) ms sch salts n sd₁ sd' st₁ v₁ k₁ (by omega)
+      (hr n (by omega)) (hr' n (by omega)) hopens hh₁
+    exact ⟨⟨v₂, st₂, by rw [steps_succ]; exact hp₁.bind hp₂⟩, hh₂⟩
+
+theorem head_extract {γ : Type} [Inhabited γ] (a : Array γ) (h : 0 < a.size) :
+    a.toList = a[0]! :: (a.extract 1 a.size).toList := by
+  rcases a with ⟨_ | ⟨x, l⟩⟩
+  · simp at h
+  · simp [getElem!_def]
+
+/-- **The opening from level 0's front**: level 0's rise, the levels below the last and the last, for any start whose
+lane rounds left the coins `lanes`; the proof the prover returns carries what it sent (`Ahead`). -/
+theorem openFrom_paired (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule)
+    (salts : Array (Array ByteArray)) (cm : Committed) (f : Front) {s s' : Sent} {c c' : C} {P : LigeritoProof}
+    (st : LState) (lanes : Lanes) (h : Prover.go (openFrom ch ms sch salts cm f) (s, c) = .ok ((P, s'), c'))
+    (hL : 2 ≤ sch.levels.size) (hr : ∀ i < sch.levels.size - 1, ¬ remaining sch i < 4)
+    (hr' : ∀ i, i + 1 < sch.levels.size - 1 → ¬ remaining sch i - 4 + 1 < 4) (hopens : Opens ms sch salts)
+    (hM0 : ∀ coins, merkleCheck ms cm.cap (lvl sch 0).cap (lvl sch 0).d (positions (lvl sch 0) coins)
+      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
+        (positions (lvl sch 0) coins)).rows
+      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
+        (positions (lvl sch 0) coins)).siblings
+      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
+        (positions (lvl sch 0) coins)).salts (2 ^ (lvl sch 0).lanes + extraLanes hide) = .ok ())
+    (hyr : P.finalProof.yr.size = 2 ^ (remaining sch (sch.levels.size - 2) - 4 + 1)) :
+    P.initialCap = cm.cap ∧ ∃ K' levels st', Ahead P (s', K') ∧ Paired (do
+      nextLevel P P.recursiveCaps[0]! (remaining sch 0) 0
+      let r ← queries ms P (lvl sch 0) cm.cap P.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
+        (foldedLanes hide (lvl sch 0)) lanes.1
+      batch P (withHidden hide (lvl sch 0) P.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
+      steps (levelRound ms sch P) (sch.levels.size - 1) #[]) P (s, (#[], #[])) st levels (s', K') st' := by
+  unfold openFrom at h
+  obtain ⟨⟨⟨sd₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  clear h
+  obtain ⟨⟨⟨sd₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
+  obtain ⟨⟨⟨fin, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
+  obtain ⟨⟨⟨sent, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
+  have e₄ : sent = s₃ ∧ s₄ = s₃ := by cases h₄; exact ⟨rfl, rfl⟩
+  obtain ⟨rfl, rfl⟩ := e₄
+  obtain ⟨hP, rfl, -⟩ := go_pure_ok' k₄
+  subst hP
+  obtain ⟨hheld₁, hcaps₁, o, hproofs₁⟩ := rise_shape ch ms sch salts 0 _ _ h₁
+  have hH₁ : Held ms sch salts 0 sd₁ :=
+    ⟨by rw [hcaps₁]; rfl, by rw [hcaps₁, back_push], by rw [hproofs₁]; rfl, _, hheld₁⟩
+  obtain ⟨⟨st₁, hp₁⟩, -⟩ := rise_paired ch (p := proofOf cm.cap sd₂.caps sd₂.proofs fin s') ms sch salts 0
+    ⟨f, cm, #[], #[]⟩ sd₁ st (proofOf cm.cap sd₂.caps sd₂.proofs fin s').recursiveCaps[0]! cm.cap 0
+    (proofOf cm.cap sd₂.caps sd₂.proofs fin s').initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
+    (foldedLanes hide (lvl sch 0)) lanes.1
+    (fun r => withHidden hide (lvl sch 0) (proofOf cm.cap sd₂.caps sd₂.proofs fin s').initialProof lanes.2 r.1 r.2)
+    (sch.n - sch.k0) 0 h₁
+    (fun hp => by
+      rw [array_bang, prefix_bang hp (by rw [hcaps₁]; simp), hcaps₁]
+      simp [getElem!_def])
+    (fun hp => by
+      have := prefix_bang hp (i := 0) (by rw [hproofs₁]; simp)
+      simp only [List.getElem?_cons_zero, Option.getD_some] at this
+      rw [this, hproofs₁, back_push]
+      simp [getElem!_def])
+    (fun _ coins => hM0 coins)
+  obtain ⟨⟨v₂, st₂, hp₂⟩, hH₂⟩ := levels_paired ch (p := proofOf cm.cap sd₂.caps sd₂.proofs fin s') ms sch salts hr hr'
+    hopens #[] (sch.levels.size - 2) (Nat.le_refl _) sd₁ sd₂ _ _ _ _ st₁ hH₁ h₂
+  obtain ⟨v₃, st₃, hp₃⟩ := last_paired ch (p := proofOf cm.cap sd₂.caps sd₂.proofs fin s') ms sch salts sd₂ fin st₂ v₂ h₃
+    hL (hr _ (by omega)) hopens hH₂ rfl rfl hyr
+  refine ⟨rfl, (sd₂.caps, sd₂.proofs), v₃, st₃, ⟨List.prefix_refl _, List.prefix_refl _, List.prefix_refl _,
+    List.prefix_refl _, List.prefix_refl _, List.prefix_refl _, ?_⟩, ?_⟩
+  · rw [head_extract sd₂.proofs (by rw [hH₂.2.2.1]; omega)]
+    exact List.prefix_refl _
+  · have hn : sch.levels.size - 1 = sch.levels.size - 2 + 1 := by omega
+    have H := Paired.bind (g := fun _ => steps (levelRound ms sch (proofOf cm.cap sd₂.caps sd₂.proofs fin s'))
+      (sch.levels.size - 1) #[]) hp₁ (by rw [hn, steps_succ]; exact hp₂.bind hp₃)
+    simp only [bind_assoc] at H
+    exact H
+
+end From
+
 end FlockArgument.Direct
