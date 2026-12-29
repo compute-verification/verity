@@ -4,6 +4,7 @@ public import Properties.Poub.Remote
 import Proofs.Properties.Poub.Remote.Bisect
 import Proofs.Flock.SpotFlock.SampleBelow
 import Proofs.Flock.Claims.Sampling.Select.SecondUnits
+import Proofs.Flock.Claims.Sampling.Select.Below
 
 /-!
 # The window's samples (`SampleIsSubset`)
@@ -20,40 +21,6 @@ open Poub
 namespace Properties.Poub
 
 /-! ## The samples -/
-
-open Properties.Spot.SecurityProofs (bind_ok bind_error onWith_take) in
-/-- **A `subset` sample that ends is `k` distinct units below `n`**: `sampleUnits`' units are `Draw.subset`'s
-(`Flock.Bridge.sampleUnits_subset_lt`'s reading), of size `k` (`subset_size`) and distinct (`subset_nodup`). -/
-theorem sampleUnits_subset_spec {k n : ℕ} {src : ByteArray} {units : Array ℕ} {read : ℕ}
-    (h : Spot.Draw.sampleUnits (.subset k) n src = .ok (units, read)) :
-    units.size = k ∧ units.toList.Nodup ∧ ∀ x ∈ units.toList, x < n := by
-  unfold Spot.Draw.sampleUnits at h
-  cases hw : (Flock.Draw.drawWith (fun _ need => Spot.Draw.take src need) (.subset k) n).run 0 with
-  | error e => rw [hw] at h; exact absurd h (by rw [bind_error]; simp)
-  | ok y =>
-    obtain ⟨r, read'⟩ := y
-    rw [hw, bind_ok] at h
-    obtain ⟨d, rfl⟩ : ∃ d, r = some d := by
-      cases r with
-      | none => exact absurd h (by simp [throw, throwThe, MonadExceptOf.throw])
-      | some d => exact ⟨d, rfl⟩
-    dsimp only at h
-    obtain ⟨hd, -⟩ := Prod.mk.inj (Except.ok.inj h)
-    subst hd
-    unfold Flock.Draw.drawWith at hw
-    dsimp only at hw
-    rw [StateT.run_bind] at hw
-    cases ho : (Flock.Draw.onWith (fun need => Spot.Draw.take src need)
-        (2 * k * Flock.Draw.width n + 64) (Flock.Draw.subset k n)).run 0 with
-    | error e => rw [ho] at hw; exact absurd hw (by rw [bind_error]; simp)
-    | ok z =>
-      obtain ⟨v, p⟩ := z
-      obtain ⟨j, D, rfl, -, hst⟩ := onWith_take src _ (by omega) _ 0 _ _ ho
-      obtain ⟨-, -, hrun, -⟩ := hst
-      rw [ho, bind_ok, StateT.run_pure] at hw
-      obtain ⟨h1, -⟩ := Prod.mk.inj (Except.ok.inj hw)
-      obtain rfl := (Option.some.inj h1).symm
-      exact ⟨Flock.Bridge.subset_size hrun, Properties.Spot.SecurityProofs.subset_nodup hrun⟩
 
 theorem sampleIsSubset : SampleIsSubset := by
   intro samples coin lengths sampled h
