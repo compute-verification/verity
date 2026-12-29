@@ -80,13 +80,13 @@ theorem accepted_run {K : Wire S} {p : Params S} {attester prover v : Party} {se
   · simp +decide [deliveries, List.ofFn_succ, Vector.get, Action.source, Action.reply, Action.challenge,
       Action.ofFn, Action.test]
   · cases hr : K.report report <;> cases hd : K.declaration decl <;> cases hx : K.answers ans <;>
-      simp [verdict, hr, hd, hx] at h4
+      simp [test, hr, hd, hx] at h4
     exact ⟨_, _, _, rfl, rfl, rfl, h4⟩
 
 /-- **Any prover.** A prover is any function from what it has been delivered to its next message,
     playing any party but the verifier, the attester included. If its run is accepted, the run is
     the five deliveries in order and the check accepts its report, declaration and answers. -/
-theorem accepted_strategy {K : Wire S} {p : Params S} {attester prover v : Party} {seen : I attester X}
+theorem accepted {K : Wire S} {p : Params S} {attester prover v : Party} {seen : I attester X}
     {observe : X → Message} {work : I prover Y} {declare : Y → Message → Option Message}
     {coin : I v Message × Nat} {answer : Y → List Message → Option Message} (σ : Strategy) {q : Party}
     (hv : v ≠ q) (input : Nat → Provider I Id)

@@ -148,7 +148,7 @@ structure Wire (S : Scheme) where
   answers : Message → Option (Answers S)
 
 /-- The verifier's test on the report, the declaration and the answers. -/
-def verdict (K : Wire S) (p : Params S) : List Message → Bool
+def test (K : Wire S) (p : Params S) : List Message → Bool
   | [r, d, a] => (K.report r).any fun r => (K.declaration d).any fun d => (K.answers a).any (accepts p d r)
   | _ => false
 
@@ -164,6 +164,6 @@ def graph (K : Wire S) (p : Params S) (attester prover v : Party) (seen : I atte
   .step (.reply prover work declare) #v[0] <|
   .step (.challenge v coin) #v[1] <|
   .step (.ofFn prover (.ask work) fun y xs => answer y (List.ofFn xs)) #v[0,1,2] <|
-  .step (.test v (verdict K p)) #v[0,1,3] (.ret fun _ => 4)
+  .step (.test v (test K p)) #v[0,1,3] (.ret fun _ => 4)
 
 end Constructions.Network

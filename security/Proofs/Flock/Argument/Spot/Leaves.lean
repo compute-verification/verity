@@ -8,7 +8,7 @@ import constructions.Spot.Calls
 # Flock as the base argument of SPOT, for any sequence of stages
 
 `spot_flock` is the one theorem; its statement names no number of stages. Its parts: `leaves` (ONE) and
-`spot_flock_count` (`Leaf.lean`, COUNT, from `Leaves`, Flock's extractor and `Constructions.Spot.sound_circuit`).
+`spot_flock_count` (`Leaf.lean`, COUNT, from `Leaves`, Flock's extractor and `Constructions.Spot.headline`).
 
 ## What is fixed before each challenge
 

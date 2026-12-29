@@ -1,8 +1,8 @@
 # Constructions
 
-One library per construction, so that many can be tried. Each depends only on Core (this package),
-holds no Mathlib, shares no Lean with another construction, and builds in
-seconds. `ForcedReads/` was the first; copy its shape.
+One library per construction, so that many can be tried. Each depends only on Core (this package) and on
+`Common/`, holds no Mathlib, imports no other construction, and builds in seconds. `ForcedReads/` was the first;
+copy its shape.
 
 ## The constructions
 
@@ -13,17 +13,15 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 
 | Library | Implements | Headline | Hypotheses of the headline | Deployed check |
 |---|---|---|---|---|
-| `Spot` | SPOT, any number of stages, over any base argument | `sound_circuit` (COUNT); `stage_calls` (ONE) | none beyond the leaf interface `Extracted` and the design's `Coverage` | joined to Flock in `security/Proofs/Flock/Argument/Spot/` |
-| `PearlPlus` | proof of useful work | `sound` (COUNT over both challenges); `sound_tenth` at 44 draws; `satisfiable` at η = 0 | primitive idealized: the sample, error η (`Within`) | `Pouw/Refines.lean` `refines_declared` (any number of passes; break of this run returned), `Pouw/RefinesSound.lean` `deployed_sound`, `Pouw/RefinesProver.lean` `deployed_count` (any prover of the deployed graph) |
-| `PoUB` | proof of useful bandwidth | `headline` (COUNT over the attester's coins); `point` with no hypothesis left | primitive idealized: the sampler (`Fair`, proved for the digit sampler and for the deployed one) | `Poub/RefinesDecoded.lean` `refines_decoded`, `Poub/RefinesSampler.lean` `samplerFair`, `deployed_headline` |
+| `Spot` | SPOT, any number of stages, over any base argument | `headline` (COUNT); `stage_calls` (ONE) | none beyond the leaf interface `Extracted` and the design's `Coverage` | joined to Flock in `security/Proofs/Flock/Argument/Spot/` |
+| `PearlPlus` | proof of useful work | `headline` (COUNT over both challenges); `point` at 44 draws; `satisfiable` at η = 0 | primitive idealized: the sample, error η (`Within`) | `Pouw/Refines.lean` `refines_declared` (any number of passes; break of this run returned), `Pouw/RefinesSound.lean` `deployed_sound`, `Pouw/RefinesProver.lean` `deployed_count` (any prover of the deployed graph) |
+| `PoUB` | proof of useful bandwidth | `headline` (COUNT over the attester's coins); `point` with no hypothesis left | primitive idealized: the sampler (`Fair`, proved for the digit sampler and for the deployed one) | `Poub/RefinesDecoded.lean` `refines_decoded`, `Poub/RefinesSampler.lean` `samplerFair`, `deployed_headline`; `Poub/RefinesProver.lean` `bridge`, `Poub/RefinesCount.lean` `deployed_point` (any prover of the deployed session); `Poub/RefinesPooled.lean` `pooled_count`, `credited_point` |
 | `ForcedReads` | forced memory reads with resealing | `headline_rules` (COUNT over every memory and each pass's coins, the verifier crediting from the declared schedule); `point`, `figure_3_05`, `figure_11` its values; `honest_accepted` (ONE, completeness at every size); `rules_hold` (its hypotheses hold together) | primitives idealized: the codec (`decodable`) and H, each with its error; hardware bound (`hard`, `work`, `count`); enforced by the protocol: the declared schedule, `expire`; no assumption: `writer` | none: a new construction |
-| `PoUS` | proof of useful space | `headline` (COUNT over memories and addresses); `valley` | primitive idealized: the codec; hardware bound (bits retained, bits obtained before the deadline); collision returned. Not established for the deployed codec: see the entry | `Pous/Refines.lean` `refines` |
-| `Wipe` | the memory attester's wipe | `erasure` (COUNT over prior content, secret and coins) | primitives idealized: the labels and the reads' derivation, errors `ε_labels`, `ε_reads`; trust in both attesters (the count read is the device's); hardware bound; forgery returned | `Wipe/Refines.lean` `refines` (the uncounted check; converse false) |
-| `Network` | network accounting, the period check | `payload` (ONE execution, error 0); `payloads` (a pair of executions); `leak` (COUNT) | trust in the attester (`Device.Honest`); hardware bound (`Device.Observes`, `Fits`, `Mediated`); break returned: the forgery or collision this run's report exhibits (`Broken`) | `Network/Refines.lean` `refines` (rows form; converse false), `published_K` |
+| `PoUS` | proof of useful space | `headline` (COUNT over memories and addresses); `point` | primitive idealized: the codec; hardware bound (bits retained, bits obtained before the deadline); collision returned. Not established for the deployed codec: see the entry | `Pous/Refines.lean` `refines` |
+| `Wipe` | the memory attester's wipe | `headline` (COUNT over prior content, secret and coins) | primitives idealized: the labels and the reads' derivation, errors `ε_labels`, `ε_reads`; trust in both attesters (the count read is the device's); hardware bound; forgery returned | `Wipe/Refines.lean` `refines` (the uncounted check; converse false) |
+| `Network` | network accounting, the period check | `headline` (ONE execution, error 0); `payloads` (a pair of executions); `leak` (COUNT) | trust in the attester (`Device.Honest`); hardware bound (`Device.Observes`, `Fits`, `Mediated`); break returned: the forgery or collision this run's report exhibits (`Broken`) | `Network/Refines.lean` `refines` (rows form; converse false), `published_K` |
 | `Registration` | the registration log | `head_binds` (ONE pair of logs) | collision returned | `Registration/Refines.lean` `refines_iff` |
-| `Policy` | the policy check | `check_iff` (ONE); `core` | none (`check_iff`); `Security.Registered`, still to be proved (`core`) | `Policy/Refines.lean` `refines_iff` |
-
-For `PoUB` no theorem yet makes a deployed prover a prover of the library's graph.
+| `Policy` | the policy check | `accepts_iff` (ONE); `core` | none (`accepts_iff`); `Security.Registered`, still to be proved (`core`) | `Policy/Refines.lean` `refines_iff` |
 
 Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Flock/Argument/`
 and their verifier as one dataflow for both is `evidence/Constructions/Flock/Verifier/`.
@@ -56,6 +54,27 @@ In reading order, each with one job and a header of two to five lines saying wha
   pass's seed charged as a load; `Charged.lean`, the headline for a device answered there by the run's H; `Writers.lean`, the writer of a pass in a run;
   `Point.lean`, the parameter point; `Complete.lean`, the honest device accepted at every size; `Satisfiable.lean`, the hypotheses holding together; `Figures.lean`, its figures in a reader's units).
 
+`Common/` is no construction: it holds what two or more of them need and Core lacks, each stated once.
+`Words.lean` is numbers on the wire and what is read back; `Chain.lean` turns one after another as a graph
+of Core's, and its run against any prover; `Count.lean` counts over products, sequences and functions, and
+the digits of a number as a uniform sample; `Commit.lean` a commitment opened at a position and an
+attester's signature. **A library defines only what is specific to its construction.** What Core or
+`Common/` has is used from there, under its name; what a second library comes to need moves to `Common/`,
+and the first one's copy goes. `duplicates.py`, which `check.sh` runs, refuses a definition, a proof
+or a theorem's statement that stands in two of Core, `Common/` and the libraries, bound names aside, and a
+name of `Common/`'s defined again. Its `UNPORTED` lists the libraries still to be ported.
+
+To port a library to `Common/`:
+
+1. Import the file of `Common/` you need, open `Common`, delete the library's copies, and rename its uses. A
+   chain's run takes the graph's input: `turn σ p input [] h a`; a run's verdict is `outcome σ p input d g`.
+2. Put a turn that reads only some wires as a `Turn` of `line`; prove "fixed before" by `turns_fixed`, and what
+   an accepted run's messages pass by `chain_accepted`.
+3. Use Core's `hits.zero`, `all`, `mono_mem`, `cons`, `split`, `union` and `sum_*`; restate none of them.
+4. Print the headlines (`#check`) before and after: only the namespace of a shared name may differ. Then fix the
+   modules of `security/Proofs/Constructions/` that import the library, and build them.
+5. Delete the library's line of `UNPORTED` and run `constructions/check.sh`.
+
 Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One
 namespace, `Constructions.Name` (module `constructions.Name`). A definition or theorem stays only while a final statement, the entry or an instance reads
 it. A docstring says what the statement means in one or two lines, in the present tense.
@@ -81,7 +100,8 @@ The same word for the same thing: any prover, or any ONE prover where its coins 
 an identifier); the verifier, and the check it computes; the memory or network attester; the declaration;
 a commitment, a root only where it is a Merkle tree's; a challenge, one message of fresh bits, and coins,
 all the random bits of a run; a reply, an opening where it opens a commitment; a share of the runs;
-wrong, since incorrect is said of proof blocks; a set for membership, a sequence for order, a
+wrong, since incorrect is said of proof blocks; a
+stage only for one of SPOT's sampling levels, and a phase for a piece of Flock; a set for membership, a sequence for order, a
 distribution for probabilities. Parameters stay out of a construction's name.
 
 ## Building and auditing
@@ -93,5 +113,5 @@ Add one `[[lean_lib]]` named `Name` to `lakefile.toml` (globs `constructions.Nam
 constructions/check.sh Name
 ~~~
 
-It builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
+It refuses duplicates, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
 name it checks every construction.

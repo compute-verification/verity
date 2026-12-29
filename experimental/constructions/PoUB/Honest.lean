@@ -13,7 +13,7 @@ def coins (ω : Nat → Nat) (_ : Nat) : Provider Ask Id := fun
   | .program _ => none
 
 /-- The verdict of a prover's run under the given coins. -/
-def verdict (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
+def verdict (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
   ((σ.play "prover" (coins ω) (graph S D "prover" "attester" "verifier") (fun _ => some [])).run []).1 ()
 
 /-- What the honest prover holds: each unit's data and its path to the store's root, how it commits a
@@ -26,11 +26,11 @@ structure Holder where
   passes : Nat
 
 /-- The receipts of pass i of window t under a seed. -/
-def receipts (S : Scheme) (D : Session) (P : Holder) (t i seed : Nat) : List Nat :=
+def receipts (S : Scheme) (D : Params) (P : Holder) (t i seed : Nat) : List Nat :=
   (D.plan t i).map fun g => S.receipt seed g (S.sketch seed (P.unit g))
 
 /-- The roots of k passes from pass i on, the root before them given. -/
-def passRoots (S : Scheme) (D : Session) (P : Holder) (t c : Nat) : Nat → Nat → Nat → List Nat
+def passRoots (S : Scheme) (D : Params) (P : Holder) (t c : Nat) : Nat → Nat → Nat → List Nat
   | 0, _, _ => []
   | k+1, i, prev =>
     let r := P.passRoot (receipts S D P t i (S.seed c i prev))
@@ -39,7 +39,7 @@ def passRoots (S : Scheme) (D : Session) (P : Holder) (t c : Nat) : Nat → Nat 
 /-- **The honest prover**: its next message's words from the words of the messages so far. At a
     window's roots it reads every unit of each pass's plan and commits the receipts; at its openings
     it opens the receipts the closing coin samples. -/
-def honest (S : Scheme) (D : Session) (P : Holder) (ms : List (List Nat)) : Option (List Nat) :=
+def honestReply (S : Scheme) (D : Params) (P : Holder) (ms : List (List Nat)) : Option (List Nat) :=
   let t := (ms.length - 1) / 4
   let w := window D ms t
   if ms.length = rootsIx t then some (passRoots S D P t w.challenge P.passes 0 w.previous)
@@ -51,8 +51,8 @@ def honest (S : Scheme) (D : Session) (P : Holder) (ms : List (List Nat)) : Opti
   else none
 
 /-- The honest prover, answering from the messages of its latest turn. -/
-def honestStrategy (S : Scheme) (D : Session) (P : Holder) : Strategy :=
-  fun d => d.getLast?.bind fun xs => (honest S D P (decs S xs.tail)).map (enc (widthAt S xs.tail.length))
+def honest (S : Scheme) (D : Params) (P : Holder) : Strategy :=
+  fun d => d.getLast?.bind fun xs => (honestReply S D P (decs S xs.tail)).map (enc (widthAt S xs.tail.length))
 
 namespace Toy
 
@@ -83,21 +83,21 @@ def scheme : Scheme where
 def units : List Nat := [1001,1002,1003,1004]
 
 /-- Two windows, two samples each, at least two passes; every pass reads units 0, 1, 2 and then 3. -/
-def session : Session := ⟨2,2,2,64,fun _ _ => [0,1,2,3],pack units,99⟩
+def session : Params := ⟨2,2,2,64,fun _ _ => [0,1,2,3],pack units,99⟩
 
 def holder : Holder := ⟨fun g => units.getD g 0,fun _ => 0,pack,fun _ _ => 0,2⟩
 
 def coin (i : Nat) : Nat := 7919 * (i + 1) + 13
 
 -- An honest run is accepted: eight receipts a window, two opened.
-#guard verdict scheme session (honestStrategy scheme session holder) coin = some [true]
+#guard verdict scheme session (honest scheme session holder) coin = some [true]
 
 -- A prover that holds other data for unit 2 is rejected at the coins that sample it.
-#guard verdict scheme session (honestStrategy scheme session {holder with unit := fun g => if g = 2 then 5 else holder.unit g})
+#guard verdict scheme session (honest scheme session {holder with unit := fun g => if g = 2 then 5 else holder.unit g})
   coin = some [false]
 
 -- A prover that sends one pass's root in a window is rejected: the window needs two.
-#guard verdict scheme session (honestStrategy scheme session {holder with passes := 1}) coin = some [false]
+#guard verdict scheme session (honest scheme session {holder with passes := 1}) coin = some [false]
 
 -- A prover that sends nothing at its first turn aborts the run.
 #guard verdict scheme session (fun _ => none) coin = none

@@ -58,7 +58,7 @@ theorem ingress (D : Device S) {p : Params S} {d : Declaration S} {r : List (Pha
     hypotheses, in each window: any rows that open the ingress root the report signs are, row by row,
     the bits that entered the devices, or they and the rows the device saw are a collision of the
     commitment; or the report's ingress rows give a break. ONE execution, error 0. -/
-theorem payload (D : Device S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {x : Answers S}
+theorem headline (D : Device S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {x : Answers S}
     (ok : accepts p d r x = true) (honest : D.Honest) {q : Pebbling pl} {τ : C.Trace}
     {tick : Stamp S.Word → Nat → Nat} {T : Nat} (observes : D.Observes q τ a b tick T)
     (fits : q.Fits space rate) (cut : Mediated devices rate a b) {i : Nat} (lt : i < p.windows) :
@@ -87,7 +87,7 @@ theorem payloads (D D' : Device S) {p : Params S} {d d' : Declaration S} {r r' :
         ∀ j, j < T → (q.incoming devices (tick (e.stamp .ingress (p.first + i)) j)).map τ =
           (q'.incoming devices (tick (e.stamp .ingress (p.first + i)) j)).map τ') := by
   obtain ⟨e, _, ρ, he, -, hρ, res⟩ := ingress D ok honest observes fits cut lt
-  obtain ⟨e', ρ', he', hρ', res'⟩ := payload D' ok' honest' observes' fits' cut lt
+  obtain ⟨e', ρ', he', hρ', res'⟩ := headline D' ok' honest' observes' fits' cut lt
   obtain rfl : e = e' := Option.some.inj (he.symm.trans he')
   have root : ρ.root = ρ'.root := by simpa [hρ, hρ'] using same
   refine ⟨e, ρ, ρ', he, hρ, hρ', ?_⟩

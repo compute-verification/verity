@@ -1,0 +1,20 @@
+import constructions.Common.Words
+import constructions.Common.Chain
+import constructions.Common.Count
+import constructions.Common.Commit
+
+/-! # What the constructions share
+
+No construction: the definitions and lemmas that two or more of the libraries need and Core does not hold,
+each stated once. A library imports the file it needs, opens `Common`, and defines only what is specific to
+its construction.
+
+- `Words.lean`: numbers as words on the wire (`word`, `enc`, `dec`) and what is read back (`dec_enc`).
+- `Chain.lean`: turns one after another as a graph of Core's (`chain`, each turn reading every message;
+  `line`, each reading the wires it names), and its run against any prover: `play_chain`, `play_line`,
+  `chain_accepted`, `turns_fixed`.
+- `Count.lean`: sums and `hits` beyond Core's; products, sequences (`vectors`, `seqs`), functions, and the
+  digits of a number as a uniform sample (`baseDigits_uniform`).
+- `Commit.lean`: a commitment opened at a position (`Positional`), with a Merkle tree and a toy, and an
+  attester's signature (`Signature`).
+-/

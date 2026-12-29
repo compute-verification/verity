@@ -23,13 +23,14 @@ def sch : _root_.Flock.Schedule where
 
 def table : Array F128 := (Array.range 64).map fun i => ⟨(i * i + 7).toUInt64,(3 * i + 1).toUInt64⟩
 def basis : Array F128 := (Array.range 64).map fun i => ⟨(5 * i + 2).toUInt64,(i * 11).toUInt64⟩
-def T : F128 := total 64 fun i => table[i]! * basis[i]!
+def T : F128 := sumF 64 fun i => table[i]! * basis[i]!
 
 def saltOf (l q : Nat) : ByteArray := ⟨(Array.range 192).map fun i => (7 * l + q + i).toUInt8⟩
 def salts : Array (Array ByteArray) := (Array.range 2).map fun l => (Array.range 32).map (saltOf l)
 
 /-- Live coins, as the verifier's server would draw them. -/
-def tape : Tape := fun k i => ⟨(k * 2654435761 + i * 40503 + 17).toUInt64,(k * 97 + i * 31337 + 5).toUInt64⟩
+def coins : Channel Nat where
+  round := fun _ k => pure (fun i => ⟨(k * 2654435761 + i * 40503 + 17).toUInt64,(k * 97 + i * 31337 + 5).toUInt64⟩,k + 1)
 
 def domain : ByteArray := "flock/rep0".toUTF8
 
@@ -38,26 +39,25 @@ def basisAt (orig : Array F256) (_ : Nat) : Array F256 := orig.foldl (fun t r =>
 
 def level0 : V Committed := do
   let lv := sch.levels[0]!
-  let rows ← Flow.eval truth (codeFlow lv) fun _ => ⟨.elements,table⟩
-  let cm ← Flow.eval truth (treeFlow ms lv.cap lv.d) fun
+  let rows ← Flow.eval (truth (C := Nat)) (codeFlow lv) fun _ => ⟨.elements,table⟩
+  let cm ← Flow.eval (truth (C := Nat)) (treeFlow ms lv.cap lv.d) fun
     | .rows => rows ()
     | _ => ⟨.files,salts[0]!⟩
-  (cm ()).as OpenKind.committed
+  (cm ()).as Kind.committed
 
 def proved : V (LigeritoProof × Committed × Transcript) := do
   let cm ← level0
-  let out ← Flow.eval truth (openingFlow ms sch) fun
-    | .tape => ⟨.tape,tape⟩
-    | .sent => ⟨.sent,{ transcript := Transcript.init #[] domain }⟩
+  let out ← Flow.eval (truth (C := Nat)) (openingFlow coins ms sch) fun
+    | .live => ⟨.live,({ transcript := Transcript.init #[] domain },0)⟩
     | .statement => ⟨.element,T⟩
     | .held => ⟨.committed,cm⟩
     | .table => ⟨.elements,table⟩
     | .basis => ⟨.elements,basis⟩
     | .salts => ⟨.layers,salts⟩
     | _ => ⟨.elements,#[]⟩
-  let p ← (out .proof).as OpenKind.opening
-  let s ← (out .sent).as OpenKind.sent
-  return (p,cm,s.transcript)
+  let p ← (out .proof).as Kind.opening
+  let s ← (out .live).as Kind.live
+  return (p,cm,s.1.transcript)
 
 /-- The verifier's opening, replaying the rounds the prover's sends recorded. -/
 def verdict (change : LigeritoProof → LigeritoProof) : V Unit := do

@@ -2,7 +2,7 @@ import constructions.Spot.Protocol
 import constructions.Spot.Circuit
 import verity.protocols.proof.Normalize
 
-/-! Runs by evaluation, and a layout of three depths at which the hypotheses of `sound_circuit` hold
+/-! Runs by evaluation, and a layout of three depths at which the hypotheses of `headline` hold
     together.
 
     Runs by evaluation, at no stage and at one, two and three, over a base argument that only reads
@@ -264,9 +264,9 @@ theorem paths_pair : ∀ cs ∈ runs coins, ∀ S, pair.selected cs = some S →
   · rw [List.mem_singleton.mp hb]
     cases c₁ <;> cases c₂ <;> cases c₃ <;> decide
 
-/-- The hypotheses of `sound_circuit` hold together at this layout, with the references the runs fix. -/
+/-- The hypotheses of `headline` hold together at this layout, with the references the runs fix. -/
 example (trials : List Unit) (accepted : List Bool × Unit → Prop) :=
-  sound_circuit coverage refined tables ported trials
+  headline coverage refined tables ported trials
     (reference_few table (extracted.value design) trials coins) accepted
 
 end Constructions.Spot.Tree

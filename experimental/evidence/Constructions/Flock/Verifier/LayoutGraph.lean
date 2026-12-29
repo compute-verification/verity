@@ -56,15 +56,13 @@ def Layout.flow : {a : Item} → Layout a → (s : Item) → Flow (Kind.type v) 
   | _, .list (a := a) total short what item, s =>
     Flow.bind .list (.unary "length" (.part s) (.part (.list a)) fun x =>
       (do lengthIs total short what; return #[] : M (Array a.type)).run x.2) #v[.from_] <|
-    Flow.rounds (S := Unit) (n := total - short)
-      (fun i => appendFlow v a ((item i.val).flow (.list a)))
-      (fun | .list => .inl () | w => .inr w) (fun _ => .list) (onto .list) <|
+    Flow.fold (n := total - short) .list (fun i => appendFlow v a ((item i.val).flow (.list a))) <|
     .ret fun _ => .list
   | _, .upTo (a := a) usual least what item, s =>
     Flow.bind .first (.unary "length" (.part s) (.part .number) fun x => (lengthUpTo least what).run x.2) #v[.from_] <|
     Flow.bind .count (.unary "count" (.part .number) .index fun x => pure x.1) #v[.first] <|
     Flow.bind .list (.unary "no items" (.part .number) (.part (.list a)) fun x => pure (#[],x.2)) #v[.first] <|
-    upToFlow v (.part (.list a)) usual (fun _ => item.work + 1)
+    upToFlow v (.part (.list a)) usual
       (.binary "surplus" .index (.part (.list a)) (.part (.list a)) fun n xs =>
         surplus (fun _ xs => (oneMore item.run xs.1).run xs.2) usual n xs) #v[.count,.list]
       (fun _ => appendFlow v a (item.flow (.list a))) <|
@@ -124,19 +122,16 @@ theorem Layout.flow_eval {a : Item} (l : Layout a) (s : Item) (z : s.type × Rea
     unfold Layout.flow Layout.run
     evaluate [hx,StateT.run_bind,StateT.run_pure,steps_run]
     refine bind_congr fun n => ?_
-    rw [Flow.eval_rounds (truth v) (fun s (_ : Unit) => (⟨.part (.list _),s⟩ : Val (Kind.type v)))
-      (fun i (p : _ × Reader) => (oneMore (item i).run p.1).run p.2) _ _ _ _ _ _ (#[],n.2) (by rfl)
-      (fun i s => append_eval v (item i.val) (ih i.val) s _ (by rfl))]
-    evaluate [onto]
+    rw [Flow.eval_fold (truth v) .list (.part (.list _)) (fun i (p : _ × Reader) => (oneMore (item i).run p.1).run p.2) _ _ _
+      (#[],n.2) (by rfl) fun i s => append_eval v (item i.val) (ih i.val) s _ (by rfl)]
+    evaluate []
     rfl
   | upTo usual least what item ih =>
     rw [Layout.flow,Layout.run]
     evaluate [hx,StateT.run_bind,steps_run]
     refine bind_congr fun n => ?_
-    rw [upToFlow_eval v (.part (.list _)) usual _ _ _ (fun _ xs => (oneMore item.run xs.1).run xs.2) _ _ n.1 (#[],n.2) _
-      (by rfl) (by rfl) (fun _ s y h _ => append_eval v item ih s y h) fun s y h same => by
-        simp only [Function.comp_def,get_two_first,get_two_second,h,same .count (by decide) (by decide),bound,reduceCtorEq,
-          ↓reduceIte,Val.as_mk,pure_bind,map_eq_pure_bind]]
+    rw [upToFlow_eval v (.part (.list _)) usual _ _ _ _ (fun _ xs => (oneMore item.run xs.1).run xs.2) n.1 (#[],n.2) _
+      (by rfl) (by rfl) (fun _ s b => append_eval v item ih s _ (by rfl)) fun s => by evaluate []]
     evaluate []
     rfl
 
@@ -151,16 +146,14 @@ theorem Layout.flow_work {a : Item} (l : Layout a) (s : Item) : workOf (l.flow v
     simp only [Layout.flow,Layout.work,work_sub,work_bind,work_ret,even_sub,even_bind,even_ret,ih,and_self]
   | option tag r => simp [Layout.flow,Layout.work,work_bind,work_choose,work_ret,even_bind,even_choose,even_ret]
   | list total short what item ih =>
-    simp only [Layout.flow,appendFlow,Layout.work,work_sub,work_bind,work_ret,work_rounds,even_rounds,even_sub,
+    simp only [Layout.flow,Flow.fold,appendFlow,Layout.work,work_sub,work_bind,work_ret,work_rounds,even_rounds,even_sub,
       even_bind,even_ret,ih,implies_true,and_self,Nat.add_zero]
   | @upTo a usual least what item ih =>
-    have := upToFlow_work v (.part (.list a)) usual (fun _ => item.work + 1)
-      (.binary "surplus" .index (.part (.list a)) (.part (.list a)) fun n xs =>
-        surplus (fun _ xs => (oneMore item.run xs.1).run xs.2) usual n xs) #v[.count,.list]
-      (fun _ => appendFlow v a (item.flow v (.list a))) (.ret fun _ => .list) fun _ => by
-          simp only [appendFlow,work_sub,work_bind,work_ret,even_sub,even_bind,even_ret,ih,and_self]
-    simp only [Layout.flow,Layout.work,work_bind,even_bind,this,work_ret,even_ret,and_true,
-      work_same _ _ fun _ => rfl,Nat.add_assoc,Nat.reduceAdd]
+    have one : ∀ _ : Nat, workOf (appendFlow v a (item.flow v (.list a))) = item.work + 1 ∧
+        Even (appendFlow v a (item.flow v (.list a))) := fun _ => by
+      simp only [appendFlow,work_sub,work_bind,work_ret,even_sub,even_bind,even_ret,ih,and_self]
+    simp only [Layout.flow,Layout.work,upToFlow,Flow.loopUpTo_work _ _ _ _ _ _ _ _ _ _ fun i => (one i).2,(one 0).1,
+      work_bind,even_bind,work_ret,even_ret,and_true,work_same _ _ fun _ => rfl,Nat.add_assoc,Nat.reduceAdd]
     omega
 
 /-- The wires of a proof file's decoding. -/

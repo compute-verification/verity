@@ -1,5 +1,6 @@
 import evidence.Constructions.Flock.Verifier.Settle
 import evidence.Constructions.Flock.Verifier.Recorded
+import evidence.Constructions.Flows.Loops
 
 /-! The final check as a Core dataflow: a loop over the out-of-domain
     samples, a loop over the levels and in it one over their queries, whose
@@ -16,25 +17,6 @@ inductive SettleWire where
   | proof | switched | lanes | levels | live | unit | point | weights | normalisers | sample | folded
   | claim | coins | rows | values | factor | sum | opened
   deriving DecidableEq
-
-/-- A loop's one carried wire. -/
-def carried (w : Array F256) (_ : Unit) : Val (Kind.type v) := ⟨.words,w⟩
-
-def weightsReads : SettleWire → Unit ⊕ SettleWire
-  | .weights => .inl ()
-  | w => .inr w
-
-def weightsLeaves : SettleWire → Option Unit
-  | .weights => some ()
-  | _ => none
-
-def rowsReads : SettleWire → Unit ⊕ SettleWire
-  | .rows => .inl ()
-  | w => .inr w
-
-def rowsLeaves : SettleWire → Option Unit
-  | .rows => some ()
-  | _ => none
 
 /-- Out-of-domain sample i: test its dimension, add its weights. -/
 def sampleFlow (ext i : Nat) : Flow (Kind.type v) SettleWire Unit :=
@@ -65,7 +47,7 @@ def rowsFlow (ext n c : Nat) : Flow (Kind.type v) SettleWire Unit :=
   Flow.bind .unit (.binary "level dimension" .rowClaim .words .unit (rowDimension ext)) #v[.claim,.folded] <|
   Flow.bind .coins (.unary "row coins" .rowClaim .elements fun (cs : ConsCtx) => pure (eqTable cs.alpha)) #v[.claim] <|
   Flow.bind .rows (.const "no rows" .words (pure (Array.replicate (2 ^ ext) 0))) #v[] <|
-  Flow.rounds (n := n) (fun j => rowFlow v ext j.val) rowsReads (fun _ => .rows) rowsLeaves <|
+  Flow.fold (n := n) .rows (fun j => rowFlow v ext j.val) <|
   Flow.bind .weights (.quaternary "level weights" .levels .rowClaim .words .words .words
     fun (ls : Array (Array F256)) (cs : ConsCtx) (add res : Array F256) => pure (levelWeights ext ls cs add res))
     #v[.levels,.claim,.rows,.weights] <|
@@ -80,10 +62,9 @@ def settleFlow (sch : _root_.Flock.Schedule) : Flow (Kind.type v) SettleWire Uni
   Flow.bind .weights (.ternary "basis residual" .switched .words .levels .words
     fun (sw : (F128 × Array Switched) × Transcript) (point : Array F256) (ls : Array (Array F256)) =>
       basisResidual (basis sw.1.2) ext point ls) #v[.switched,.point,.levels] <|
-  Flow.rounds (n := oodCount sch) (fun i => sampleFlow v ext i.val) weightsReads (fun _ => .weights) weightsLeaves <|
+  Flow.fold (n := oodCount sch) .weights (fun i => sampleFlow v ext i.val) <|
   Flow.bind .normalisers (.const "normalisers" .elements (pure (svTable (sch.n + 1)))) #v[] <|
-  Flow.rounds (n := rowCount sch) (fun c => rowsFlow v ext (queryCount (lvl sch c.val)) c.val) weightsReads
-    (fun _ => .weights) weightsLeaves <|
+  Flow.fold (n := rowCount sch) .weights (fun c => rowsFlow v ext (queryCount (lvl sch c.val)) c.val) <|
   Flow.bind .sum (.binary "word sum" .proof .words .sum
     fun (p : v.Proof) (res : Array F256) => pure (wordSum ext (ligeritoOf v p) res)) #v[.proof,.weights] <|
   Flow.bind .unit (.binary "final equation" .sum .live .unit
@@ -101,31 +82,31 @@ variable (t : Val (Kind.type v) → Option Bool) (x : SettleWire → Val (Kind.t
 
 theorem sample_eval (ext i : Nat) (point res : Array F256) (hs : x .live = ⟨.live,s⟩) (hl : x .levels = ⟨.levels,levels⟩)
     (hp : x .point = ⟨.words,point⟩) :
-    Flow.eval t (sampleFlow v ext i) (Sum.elim (carried v res) x ∘ weightsReads) =
-      carried v <$> oodStep ext point levels s.1.oods[i]! res := by
-  evaluate [sampleFlow,weightsReads,carried,Sum.elim_inl,Sum.elim_inr,hs,hl,hp,oodStep]
+    Flow.eval t (sampleFlow v ext i) (bound x .weights ⟨.words,res⟩) =
+      (fun s _ => ⟨.words,s⟩) <$> oodStep ext point levels s.1.oods[i]! res := by
+  evaluate [sampleFlow,hs,hl,hp,oodStep]
   rfl
 
 theorem row_eval (ext j : Nat) (sv coins : Array F128) (cs : ConsCtx) (point add : Array F256)
     (hn : x .normalisers = ⟨.elements,sv⟩) (hc : x .claim = ⟨.rowClaim,cs⟩) (hp : x .folded = ⟨.words,point⟩)
     (hw : x .coins = ⟨.elements,coins⟩) :
-    Flow.eval t (rowFlow v ext j) (Sum.elim (carried v add) x ∘ rowsReads) =
-      carried v <$> rowStep ext sv cs point coins j add := by
-  evaluate [rowFlow,rowsReads,carried,Sum.elim_inl,Sum.elim_inr,hn,hc,hp,hw,rowStep]
+    Flow.eval t (rowFlow v ext j) (bound x .rows ⟨.words,add⟩) =
+      (fun s _ => ⟨.words,s⟩) <$> rowStep ext sv cs point coins j add := by
+  evaluate [rowFlow,hn,hc,hp,hw,rowStep]
   rfl
 
 theorem rows_eval (ext n c : Nat) (sv : Array F128) (res : Array F256) (hs : x .live = ⟨.live,s⟩)
     (hl : x .levels = ⟨.levels,levels⟩) (hn : x .normalisers = ⟨.elements,sv⟩) (count : (s.1.conss[c]!).pos.size = n) :
-    Flow.eval t (rowsFlow v ext n c) (Sum.elim (carried v res) x ∘ weightsReads) =
-      carried v <$> levelStep ext sv levels s.1.conss[c]! res := by
+    Flow.eval t (rowsFlow v ext n c) (bound x .weights ⟨.words,res⟩) =
+      (fun s _ => ⟨.words,s⟩) <$> levelStep ext sv levels s.1.conss[c]! res := by
   subst count
-  evaluate [rowsFlow,weightsReads,carried,Sum.elim_inl,Sum.elim_inr,hs,hl,levelStep]
+  evaluate [rowsFlow,hs,hl,levelStep]
   refine bind_congr fun _ => ?_
-  rw [Flow.eval_rounds t (carried v) (rowStep ext sv s.1.conss[c]! (rowPoint levels s.1.conss[c]!) (eqTable s.1.conss[c]!.alpha))
-    _ _ _ _ _ _ (Array.replicate (2 ^ ext) 0) (by funext w; rfl)
+  rw [Flow.eval_fold t SettleWire.rows .words (rowStep ext sv s.1.conss[c]! (rowPoint levels s.1.conss[c]!) (eqTable s.1.conss[c]!.alpha))
+    _ _ _ (Array.replicate (2 ^ ext) 0) (by rfl)
     (fun j add => by exact row_eval v t _ ext _ sv _ _ _ add hn rfl rfl rfl)]
   refine bind_congr fun add => ?_
-  evaluate [rowsLeaves,carried,weightsReads,Sum.elim_inl,Sum.elim_inr,hl]
+  evaluate [hl]
   rfl
 
 /-- The graph is the deployed final check, on a state as large as the schedule says. -/
@@ -140,15 +121,15 @@ theorem settleFlow_eval (sch : _root_.Flock.Schedule) (p : v.Proof) (sw : (F128 
   simp only [read,go_bind,go_demand]
   evaluate [settleFlow,hp,hw,hl,hv,hs,settleCheck,go_pure]
   refine bind_congr fun _ => bind_congr fun res => ?_
-  rw [Flow.eval_rounds t (carried v) (fun i => oodStep (lastSize sch) (pointOf l.1 levels) levels s.1.oods[i]!)
-    _ _ _ _ _ _ res (by funext w; rfl) (fun i res => by exact sample_eval v t _ s levels _ _ _ res hs hv rfl),held.oods]
+  rw [Flow.eval_fold t SettleWire.weights .words (fun i => oodStep (lastSize sch) (pointOf l.1 levels) levels s.1.oods[i]!)
+    _ _ _ res (by rfl) (fun i res => by exact sample_eval v t _ s levels _ _ _ res hs hv rfl),held.oods]
   refine bind_congr fun res => ?_
-  evaluate [weightsLeaves,carried,hp,hw,hl,hv,hs]
-  rw [Flow.eval_rounds t (carried v) (fun c => levelStep (lastSize sch) (svTable (sch.n + 1)) levels s.1.conss[c]!)
-    _ _ _ _ _ _ res (by funext w; rfl)
+  evaluate [hp,hw,hl,hv,hs]
+  rw [Flow.eval_fold t SettleWire.weights .words (fun c => levelStep (lastSize sch) (svTable (sch.n + 1)) levels s.1.conss[c]!)
+    _ _ _ res (by rfl)
     (fun c res => by exact rows_eval v t _ s levels _ _ _ _ res hs hv rfl (held.queries _ c.isLt)),held.rows]
   refine bind_congr fun res => ?_
-  evaluate [weightsLeaves,carried,hp,hw,hl,hv,hs]
+  evaluate [hp,hw,hl,hv,hs]
   rfl
 end Evaluation
 

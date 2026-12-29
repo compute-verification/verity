@@ -19,7 +19,7 @@ opens t of its R reads. A write carries one block: a word below Q, the codec's d
 
 ## (i) What the prover has to solve
 
-Fixed before each challenge, ONE execution, no assumption (`fixed_before`): a commitment before its key,
+Fixed before each challenge, ONE execution, no assumption (`messages_fixed`): a commitment before its key,
 a read's block before its seed, every digest before its pass's sample coin; the openings after it.
 Under both resealing rules (keys expire; new data waits) a credited block's commitment and data are
 fixed before every key in use (`credited_commitment_before_key`, `run_data_before_key`). Without either

@@ -36,9 +36,9 @@ theorem fold_concat {p : List E} {e : E} {x : H × S} : fold R (p ++ [e]) = some
 theorem fold_nil : fold R [] = some (R.hash R.genesis, R.start) := rfl
 
 /-- An accepted log folds, and the folded log is complete. -/
-theorem accepts_iff {log : List E} {x : H × S} :
-    accepts R log = some x ↔ fold R log = some x ∧ R.complete x.2 = true := by
-  simp [accepts, Option.filter_eq_some_iff]
+theorem folded_iff {log : List E} {x : H × S} :
+    folded R log = some x ↔ fold R log = some x ∧ R.complete x.2 = true := by
+  simp [folded, Option.filter_eq_some_iff]
 
 /-- The texts a log's digests hash: the genesis's and its entries'. -/
 def hashed (R : Scheme E S T H) (log : List E) : List T := R.genesis :: log.map R.text
@@ -101,15 +101,15 @@ theorem accepted (σ : Strategy) {prover v : Party} (hv : v ≠ prover) {input :
       view R log = some (h, s) ∧ R.cited s declaration = true := by
   have hvb : (v == prover) = false := beq_eq_false_iff_ne.mpr hv
   have ran : ((σ.play prover input (graph R v) fun i => some (if i = 0 then log else declaration)).run []).1 () =
-      some [check R log declaration] := by
+      some [accepts R log declaration] := by
     simp [Strategy.play, graph, interactFlow, Dataflow.foldM, Strategy.record, Action.test,
       Action.respond, PrivateInput.respond, hvb, StateT.run, bind, StateT.bind, pure, StateT.pure,
       List.ofFn, Fin.foldr_succ]
   rw [ran] at yes
-  have pass : check R log declaration = true := by simpa using yes
+  have pass : accepts R log declaration = true := by simpa using yes
   obtain ⟨⟨h, s⟩, seen, cited⟩ := (Option.any_eq_true ..).mp pass
   obtain ⟨es, read, ok⟩ := Option.bind_eq_some_iff.mp seen
-  exact ⟨es, h, s, read, (accepts_iff.mp ok).1, (accepts_iff.mp ok).2, seen, cited⟩
+  exact ⟨es, h, s, read, (folded_iff.mp ok).1, (folded_iff.mp ok).2, seen, cited⟩
 
 /-! ## Core's hypothesis -/
 
