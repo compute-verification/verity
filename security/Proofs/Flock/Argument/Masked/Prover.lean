@@ -206,10 +206,6 @@ theorem points_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
     s.schedule.points = 2 ∧ s.schedule.mPts = s.spec.mPts := by
   obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
-  obtain ⟨-, -, -, -, -, -, -, hpts, hmw, -⟩ := settingWith_ok Verity.Flock.Masked.ops hset
-  have hspec := (masked_setupHidden hT hc hs).2.1
-  refine ⟨?_, hmw⟩
-  rw [hpts, hspec]
-  rfl
+  exact settingWith_points Verity.Flock.Masked.ops hset (masked_setupHidden hT hc hs).2.1
 
 end FlockArgument.Masked

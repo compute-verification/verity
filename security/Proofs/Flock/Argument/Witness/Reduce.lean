@@ -1,5 +1,5 @@
 import Proofs.Flock.Argument.Masked.Setup
-import Proofs.Flock.Argument.Complete.Built
+import Proofs.Flock.Argument.Complete.Conditions
 import Proofs.Flock.Argument.Statement.Plain
 import Proofs.Flock.Argument.Run.TableCoins
 import Proofs.Flock.Claims.ZK.MaskedTables
@@ -10,7 +10,7 @@ import Proofs.Flock.Claims.ZK.MaskedTables
 The headlines start from a setting (`Session.setting`, `Masked.setting`, `Masked.fitted`). Here: a setting is
 built wherever the setup of Flock, or of Flock with masking, accepts, so the settings exist exactly where the setups accept.
 
-* `settingWith_of`: `settingWith o` returns at a setup's accept, a `Hello` that parses and a round schedule.
+* `settingWith_of`: `settingWith o` returns at a setup's accept and a round schedule, for either mode.
 * `masked_setting_of_setup`, `masked_fitted_of_setup`: at the plain tag class and one table, `Masked.setup`'s
   accept alone builds `Masked.setting` at every frame length, and `Masked.fitted` where the frame is under
   `2^32` bytes.
@@ -26,13 +26,21 @@ open _root_.Flock (SessionSpec Stmt V)
 
 variable {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : SessionSpec} {t : Stmt}
 
-/-- **`settingWith o` returns** where `o.setup` accepts, the session's `Hello` parses and `o.repRounds` has a
-schedule for the statement: the setting of that profile, sample, session and plan. -/
-theorem settingWith_of (o : Verity.Flock.Argument.Ops) {hello : Lean.Json} {rounds : Array _root_.Flock.RecVStar.SchedRound}
-    (hs : o.setup p sample = .ok (spec, t)) (hh : _root_.Flock.JsonParse.parse spec.hello = .ok hello)
-    (hr : o.repRounds t (2 + spec.points * t.regions.size) = some rounds) (bound : ℕ) :
-    settingWith o p sample bound = .ok ⟨p, sample, spec, hello,
-      ⟨((rounds.map (·.1)).filter (· != 0)).toList, spec.points, spec.mPts, bound⟩⟩ := by
+/-- **`settingWith o` returns** at every frame length where `o.setup` accepts with the statement `Stmt.setupHidden`
+returns, whose session's `Hello` parses, and `o.repRounds` has a schedule for it: the setting of that profile, sample
+and session. -/
+theorem settingWith_of (o : Verity.Flock.Argument.Ops) {tags : _root_.Flock.Tags} {c pub : ByteArray}
+    {coins : _root_.Flock.CoinTree.Spec} {tables : List (String × ByteArray)} {draw partition : Option Lean.Json}
+    {program : Option ByteArray} (hst : Stmt.setupHidden tags c pub (.tree coins) tables draw partition program = .ok t)
+    (hs : o.setup p sample = .ok (t.spec, t))
+    (hr : ∃ rounds, o.repRounds t (2 + t.spec.points * t.regions.size) = some rounds) (bound : ℕ) :
+    ∃ s, settingWith o p sample bound = .ok s ∧ s.profile = p ∧ s.sample = sample ∧ s.spec = t.spec ∧
+      s.schedule.bound = bound := by
+  obtain ⟨m, _, hh, -⟩ := FlockComplete.JsonRT.helloZk_of (Hidden.setupHidden_spec' hst).hello
+  obtain ⟨rounds, hr⟩ := hr
+  change _root_.Flock.JsonParse.parse t.spec.hello = _ at hh
+  refine ⟨⟨p, sample, t.spec, .obj m, ⟨((rounds.map (·.1)).filter (· != 0)).toList, t.spec.points, t.spec.mPts, bound⟩⟩,
+    ?_, rfl, rfl, rfl, rfl⟩
   unfold settingWith
   rw [hs]
   simp only [bind, Except.bind, hh, hr]
@@ -54,9 +62,7 @@ theorem masked_setting_of_setup (hT : PlainTags p.files.tags) (hc : p.files.coun
       s.spec = spec ∧ s.schedule.bound = bound := by
   obtain ⟨hst, rfl, hz⟩ := FlockArgument.Masked.masked_setupHidden hT hc h
   rw [FlockArgument.Masked.zkCoins_toExec hc] at hst
-  obtain ⟨m, kvs, hp, -⟩ := FlockComplete.JsonRT.helloZk_of (Hidden.setupHidden_spec' hst).hello
-  obtain ⟨rounds, hr⟩ := masked_repRounds hz (2 + t.spec.points * t.regions.size)
-  exact ⟨_, settingWith_of Verity.Flock.Masked.ops h hp hr bound, rfl, rfl, rfl, rfl⟩
+  exact settingWith_of Verity.Flock.Masked.ops hst h (masked_repRounds hz _) bound
 
 /-- **`Masked.fitted` is built wherever `Masked.setup` accepts** and the statement's proof frame is under `2^32`
 bytes, at the plain tag class and one table. -/
@@ -81,28 +87,17 @@ theorem plain_setting_of_setup (hT : PlainTags p.files.tags) (hc : p.files.count
     ∃ s, setting p sample bound = .ok s ∧ s.profile = p ∧ s.sample = sample ∧ s.spec = spec ∧
       s.schedule.bound = bound := by
   obtain ⟨hst, rfl⟩ := FlockArgument.setupHidden_of_plain hT.hidden hT.hm96 hc h
-  obtain ⟨m, kvs, hp, -⟩ := FlockComplete.JsonRT.helloZk_of (Hidden.setupHidden_spec' hst).hello
   obtain ⟨-, rounds, -, hr, -⟩ := ha
-  rw [setting_eq]
-  exact ⟨_, settingWith_of Verity.Flock.Plain.ops h hp hr bound, rfl, rfl, rfl, rfl⟩
+  exact settingWith_of Verity.Flock.Plain.ops hst h ⟨rounds, hr⟩ bound
 
 /-- **What `Masked.fitted`'s accept holds**: the setup's accept on the setting's own profile and sample, and a
 proof frame under `2^32` bytes. -/
 theorem masked_setup_of_fitted {s : Setting} (h : Verity.Flock.Masked.fitted p sample = .ok s) :
     s.profile = p ∧ s.sample = sample ∧ ∃ t, Verity.Flock.Masked.setup p sample = .ok (s.spec, t) ∧
       Verity.Flock.Masked.frameBytes p s.spec t < 2 ^ 32 := by
-  unfold Verity.Flock.Masked.fitted fittedWith at h
-  obtain ⟨⟨spec, t⟩, hs, h⟩ := FlockSoundness.Refine.ebind_ok h
-  have hs' : Verity.Flock.Masked.setup p sample = .ok (spec, t) := hs
-  dsimp only at h
-  by_cases hf : Verity.Flock.Masked.ops.frameBytes p spec t < 2 ^ 32
-  · simp only [hf, ↓reduceIte] at h
-    obtain ⟨t', -, hs2, hp, hsa, -⟩ := FlockArgument.settingWith_ok Verity.Flock.Masked.ops h
-    rw [hp, hsa] at hs2
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj (hs'.symm.trans hs2))
-    exact ⟨hp, hsa, t, hs', hf⟩
-  · simp only [hf, ↓reduceIte] at h
-    cases h
+  obtain ⟨_, hset, -, hlt, t, hs, rfl⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
+  obtain ⟨-, -, -, rfl, rfl, -⟩ := settingWith_ok Verity.Flock.Masked.ops hset
+  exact ⟨rfl, rfl, t, hs, hlt⟩
 
 /-- **The masked completeness and zero-knowledge headlines' hypotheses hold of some setting with a satisfying
 witness exactly where `Masked.setup` accepts some files and sample, of the plain tag class and one table, with a

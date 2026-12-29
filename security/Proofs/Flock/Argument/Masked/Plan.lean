@@ -7,8 +7,8 @@ import evidence.Reference.Flock.Session
 # The statements of the masked chain
 
 What masked Flock is proved to satisfy at Core's run, each as a `Prop`: the deployed masked table of masked setup, the
-decision as `Zk.verify`, the plan's agreement with the game, and soundness and knowledge soundness at the numbered run. They differ from Flock's in `Ops`
-alone.
+plan's agreement with the game, and soundness and knowledge soundness at the numbered run. They differ from Flock's in
+`Ops` alone.
 -/
 
 namespace FlockArgument.Masked.Plan
@@ -32,18 +32,6 @@ def MaskedTableOfSetup : Prop :=
     spec = t.spec ∧ _root_.Flock.Zk.shapeOk t = .ok () ∧
       ∃ y : SampleSetupZKH (Recursion.Witness.toExec p.files) spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm sample),
         y.x.st = t ∧ MaskSlot t ∧ y.table.M1 ∧ ∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)
-
-/-- The messages the masked decision accepts are whole bytes, and `Zk.verify` accepts the record written from them with
-the proof files their two frames decode to, at masked setup's statement. -/
-def DecisionIsZkVerify : Prop :=
-  ∀ {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting},
-    Verity.Flock.Masked.setting p sample bound = .ok s →
-    ∀ ms : List Message, (Verity.Flock.Masked.decision s ms).isOk = true →
-      ∃ t m text, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧ bytes ms = some m ∧
-        record s m.toArray (proofsOf s (m.toArray.getD (s.schedule.place 2 0) .empty)
-          (m.toArray.getD (s.schedule.place 2 0 + 1) .empty)) = .ok text ∧
-        _root_.Flock.Zk.verify s.spec #[Setup.ofCircuit t] text (proofsOf s (m.toArray.getD (s.schedule.place 2 0) .empty)
-          (m.toArray.getD (s.schedule.place 2 0 + 1) .empty)) = .ok ()
 
 /-- Every repetition of the masked table, at every pair of link points, draws a prefix of the setting's plan, or leaves
 it after a refused opening. -/

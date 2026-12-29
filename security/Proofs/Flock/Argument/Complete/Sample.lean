@@ -9,11 +9,9 @@ import Proofs.Flock.Argument.Complete.Built
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument
-open FlockComplete (Tape)
 open FlockComplete.JsonRT (Same canon_ok canon_same parse_canon getObjVal?_mkObj)
 open Lean (Json)
 open _root_.Flock (canon)
-open Rounds (Message)
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
@@ -47,11 +45,5 @@ theorem record_sample {tg : _root_.Flock.Tags} (B : Stated tg s t) {m files : Ar
   obtain ⟨x, hx, -⟩ := canon_ok _ (good_norm B.good)
   refine (Plain.sameSample_iff _ _).2 (.inr ⟨_, _, x, hr, rfl, ?_, hx⟩)
   rw [← canon_same _ _ (same_norm hgd), ← canon_same _ _ hds, canon_same _ _ (same_norm B.good), hx]
-
-theorem sample_reads (B : Built s t) :
-    ∀ (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (first : Message) (ω : Live s) (text : String),
-      honestRecord s t w ρ ω first = .ok text →
-        Plain.sameSample (_root_.Flock.Witness.recordDraw text) (some (_root_.Flock.norm s.sample)) = true :=
-  fun _ _ _ _ _ h => record_sample B.stated h
 
 end FlockArgument
