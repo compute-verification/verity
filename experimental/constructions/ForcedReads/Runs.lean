@@ -2,8 +2,7 @@ import constructions.ForcedReads.Headline
 import constructions.ForcedReads.Writers
 
 /-! The headline's hypotheses read off the run of passes: each pass's device is `Causal` for every
-    history (`history_causal`), the seed hypothesis of `answers_are_hashRun` is no call before
-    (`later_of_calledBefore`), and no pass's events begin with a read when the run's do not
+    history (`history_causal`), no pass's events begin with a read when the run's do not
     (`upTo_starts`), and each pass's device is `Timed` (`timed_of_run`). ONE execution, or one pair. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
@@ -55,13 +54,12 @@ variable (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) 
 theorem stagesOf_at {ys : List (Pass R Z D)} {p : Nat} {st : Stage N n R Z Q D k Load space b}
     (at_ : (stagesOf dev reveal ys)[p]? = some st) :
     ∃ lt : p < ys.length, st = ⟨dev (ys.take p),ys[p].1,ys[p].2.1,ys[p].2.2,reveal (ys.take p)⟩ := by
-  simp only [stagesOf,List.getElem?_mapIdx] at at_
-  cases hy : ys[p]? with
-  | none => simp [hy] at at_
-  | some y =>
-    obtain ⟨lt,rfl⟩ := List.getElem?_eq_some_iff.mp hy
-    simp only [hy,Option.map_some,Option.some.injEq] at at_
-    exact ⟨lt,at_.symm⟩
+  have lt : p < ys.length := by simpa [stagesOf] using (List.getElem?_eq_some_iff.mp at_).1
+  exact ⟨lt,Option.some.inj (at_.symm.trans (stagesOf_get dev reveal lt))⟩
+
+/-- Every history is the passes before some pass of an execution. -/
+theorem stagesOf_snoc (h : List (Pass R Z D)) (y : Pass R Z D) :
+    (stagesOf dev reveal (h ++ [y]))[h.length]? = some ⟨dev h,y.1,y.2.1,y.2.2,reveal h⟩ := by simp [stagesOf]
 
 /-- **Every pass's device is `Causal`, for every history**, given `Hardware` of each and that in every
     execution each pass's writer is the run's: what `under_rules` asks to give the headline's `fixed`.
@@ -74,35 +72,12 @@ theorem history_causal
     (h : List (Pass R Z D)) :
     (dev h).Causal (upTo events h.length) (keyCount (events.take h.length).flatten) := by
   let y : Pass R Z D := (fun _ => ⟨0,zpos⟩,fun _ => ⟨0,dpos⟩,0)
-  have at_ : (stagesOf dev reveal (h ++ [y]))[h.length]? =
-      some ⟨dev h,y.1,y.2.1,y.2.2,reveal h⟩ := by
-    simp [stagesOf]
   exact run_causal H0 events (stagesOf dev reveal (h ++ [y])) slots
     (fun p st hp => by
       obtain ⟨lt,rfl⟩ := stagesOf_at dev reveal hp
       have := hard ((h ++ [y]).take p)
       rwa [List.length_take,Nat.min_eq_left (Nat.le_of_lt lt)] at this)
-    (writer _) reads room (upTo_starts starts) at_
-
-/-- **`answers_are_hashRun`'s seed hypothesis is no call before.** If no later pass of an execution
-    has a seed at which the device of an earlier pass called H (`calledBefore` false), then no later
-    pass's read has a seed pass p's device called H at. ONE execution; no assumption. -/
-theorem later_of_calledBefore (M : Fin (N*n) → Fin Q) (ys : List (Pass R Z D)) {p : Nat}
-    {st : Stage N n R Z Q D k Load space b} (at_ : (stagesOf dev reveal ys)[p]? = some st)
-    (none : ∀ (q : Nat) (lq : q < ys.length), p < q → calledBefore events dev H0 slots (ys.take q) M ys[q] = false) :
-    ∀ q st', p < q → (stagesOf dev reveal ys)[q]? = some st' → ∀ j,
-      ∀ e ∈ (st.dev.ends st.z H0 (upTo events p) slots (M,st.v)).hashed, st'.z j ≠ e.1.2.1 := by
-  obtain ⟨lp,rfl⟩ := stagesOf_at dev reveal at_
-  intro q st' pq hq j e m eq
-  obtain ⟨lq,rfl⟩ := stagesOf_at dev reveal hq
-  have no := none q lq pq
-  simp only [calledBefore,List.any_eq_false,List.contains_eq_mem,decide_eq_true_eq] at no
-  refine no j (List.mem_finRange j) ?_
-  simp only [seedsCalled,List.mem_flatMap,List.mem_range,List.length_take]
-  refine ⟨p,by omega,?_⟩
-  have hp : (ys.take q)[p]? = some ys[p] := by rw [List.getElem?_take_of_lt pq]; exact List.getElem?_eq_getElem lp
-  rw [hp,List.take_take,Nat.min_eq_left (Nat.le_of_lt pq)]
-  exact List.mem_map.mpr ⟨e,m,eq.symm⟩
+    (writer _) reads room (upTo_starts starts) (stagesOf_snoc dev reveal h y)
 
 /-- **The run's writer is `Timed`.** ONE execution: a write is the writer's when it is of an earlier
     pass, which the events say. -/
@@ -119,10 +94,7 @@ theorem timed_of_run (events : List (List Event)) (dev : List (Pass R Z D) → D
     (H0 : Fin Z × Fin Q → Fin D) (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat)
     (slots : 0 < N*n) (writer : ∀ ys, RunWriter H0 events (stagesOf dev reveal ys) slots) (zpos : 0 < Z)
     (dpos : 0 < D) (h : List (Pass R Z D)) : (dev h).Timed := by
-  let y : Pass R Z D := (fun _ => ⟨0,zpos⟩,fun _ => ⟨0,dpos⟩,0)
-  have at_ : (stagesOf dev reveal (h ++ [y]))[h.length]? = some ⟨dev h,y.1,y.2.1,y.2.2,reveal h⟩ := by
-    simp [stagesOf]
-  exact timed_of_runWriter H0 events _ slots (writer _) at_
+  exact timed_of_runWriter H0 events _ slots (writer _) (stagesOf_snoc dev reveal h (fun _ => ⟨0,zpos⟩,fun _ => ⟨0,dpos⟩,0))
 
 end
 

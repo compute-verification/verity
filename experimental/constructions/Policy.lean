@@ -39,6 +39,8 @@ Still the prover's choice:
   Hypotheses on the declaration, decidable, which the check does not test: no gate's cost is 0 and no
   gate's width is 0.
 
+* `satisfiable` (`Satisfiable.lean`): the hypotheses of `core` hold together.
+
 Not established:
 * That the machine computed the declared circuit, what its operations are, or that a registered input
   holds its registered value.

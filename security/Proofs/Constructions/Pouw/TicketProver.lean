@@ -8,11 +8,10 @@ A prover is one `TicketProver`: its tape and everything else it holds are fixed 
 of the declaration and the salt, and its openings a function of those and the sample. The runs it has at one declaration
 and one salt differ in the sample alone, and share the ticket (`TicketProver.ticketFirst`): a proof, not a premise.
 
-`sound` is about a set. At one declaration and one salt the ticket lays out tiles; the good ones (`TicketProver.good`) are
-those at which `GoodCell` holds of the values all of the prover's openings show, a set with no sample in it. Over a
-uniform sample, an accepted run leaves the tiles that are not good more than the run's own published ε of the tickets
-with probability at most `DELTA`, or two of the prover's openings collide. `sound_credit` is the scalar summary: the
-same bound on the published number.
+`sound` is about a set. At one declaration and one salt the ticket lays out tiles; the good ones are those at which
+`GoodCell` holds of the values all of the prover's openings show, a set with no sample in it (`TicketProver.notGood`: the
+others). Over a uniform sample, an accepted run leaves the tiles that are not good more than the run's own published ε of
+the tickets with probability at most `DELTA`, or two of the prover's openings collide.
 -/
 
 set_option autoImplicit false
@@ -46,23 +45,6 @@ variable {Q R S : Type} (H : Q → R) (s : S) (r₀ : AcceptedRun B P select)
 /-- What the prover answers on each sample at the declaration and the salt. -/
 abbrev table : Answers r₀.passes P.draws :=
   Pouw.answers (σ.runs (B := B) (P := P) (select := select) d salt) r₀.passes P.draws
-
-/-- **The good tiles**, of the tiles the ticket lays out: those at which `GoodCell` holds of the values the prover's
-openings show. A function of the declaration, the salt, the ticket `σ.commit d salt` (through `r₀.passes`) and
-`σ.opening d salt`: no sample enters it.
-
-**A property of the family of runs, not of one run.** The values are read off the prover's replies over all samples
-at the fixed declaration, salt and ticket: for each tile that some accepted reply opens, one such opening is chosen
-(`Answers.opening`), and the tile's rows and words are that opening's (`Answers.workload`, `Answers.trace`); a tile no
-accepted reply opens has none and is not good. So "good" speaks of what the prover would open. It is a value the
-ticket fixes per tile only up to an exhibited collision: another accepted opening of the same tile shows the same values
-or two messages hashed in checking them collide (`answer_good`, the disjunct `Rewound`).
-
-**Not established**: that those values were computed, or held, before the sample was seen. The statements hold equally
-of a prover that forms each sampled tile's opening on demand from stored operands. -/
-def good : Set _root_.Pouw.PearlPlus.Sample.Cell :=
-  {c | c ∈ cells r₀.passes ∧ GoodCell (fun _ : S => runSalt r₀.passes) (runRoot r₀.passes) H s r₀.passes
-    (σ.table d salt r₀).workload (σ.table d salt r₀).trace c}
 
 /-- The tiles that are not good, by their positions among the tickets. -/
 noncomputable def notGood : Finset ℕ :=
@@ -100,17 +82,5 @@ theorem sound (H : Q → R) (s : S) (σ : TicketProver) (d salt : Message) {r₀
   rintro c ⟨r, n, hr, ⟨hpub, hpicks⟩, hn⟩
   exact ⟨n, r.input, r.opener, r.decoded.plan, ⟨r, hr, rfl, rfl⟩,
     ⟨r.decoded.plan, r.decoded.planned, rfl, first.passes hr h₀, hpub, hpicks⟩, served, r.decoded.planned, hn⟩
-
-/-- **The scalar summary** of `sound`: over a uniform sample, an accepted run publishes more than `1 − 1/400` of the
-multiply-accumulates of the good tiles (`CreditClaim`) with probability at most `DELTA`, or two of the prover's
-openings collide. -/
-theorem sound_credit (H : Q → R) (s : S) (σ : TicketProver) (d salt : Message) {r₀ : AcceptedRun B P select}
-    (h₀ : σ.runs d salt r₀) (one : OneOperand r₀.passes) :
-    Claims.Pr (fun c : Sample r₀.passes P.draws => ∃ (r : AcceptedRun B P select) (n : ℕ), σ.runs d salt r ∧
-        r.Published c n ∧
-        ¬ CreditClaim (fun _ : S => runSalt r₀.passes) (runRoot r₀.passes) H s r₀.passes
-          (σ.table d salt r₀).workload (σ.table d salt r₀).trace n) ≤ (DELTA : ℝ) ∨
-      Rewound (σ.table d salt r₀) :=
-  sound_credit_of_ticketFirst H s (σ.ticketFirst d salt) h₀ one
 
 end Verity.Constructions.Pouw
