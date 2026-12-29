@@ -66,19 +66,16 @@ theorem liveG_argued (s : Setting) (f : List Message → Option Message) (first 
     liveG s (argued f) first ω i a xs =
       .ok (if a.party = "prover" then f xs else a.respond (m := Id) (coins s first ω) xs) := by
   unfold liveG argued
-  by_cases hv : a.party = "verifier"
-  · simp only [hv, ↓reduceIte]
-    refine Rounds.Execution.respond_ok a (fun r => ?_) xs
-    obtain ⟨party, ask, function⟩ := a
-    cases r <;> rfl
-  · by_cases hp : a.party = "prover"
-    · simp [hp]
-    · simp only [hv, hp, ↓reduceIte]
-      refine Rounds.Execution.respond_ok a (fun r => ?_) xs
-      obtain ⟨party, ask, function⟩ := a
+  obtain ⟨party, ask, function⟩ := a
+  by_cases hp : party = "prover"
+  · simp [hp]
+  · simp only [hp, ↓reduceIte]
+    split
+    all_goals
+      refine Rounds.Execution.respond_ok _ (fun r => ?_) xs
       cases r
       · rfl
-      · exact absurd rfl hv
+      · first | rfl | exact absurd rfl ‹_›
 
 /-- One run of a profile's graph on Core's execution: the result and the log of `play` against the prover `σ`, on the
 run's coins. -/
