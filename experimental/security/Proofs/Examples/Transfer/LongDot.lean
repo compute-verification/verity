@@ -47,7 +47,8 @@ theorem last (z : Tape t m n) (i : Cell t m) (k : Fin n) :
 /-- Every slot changes with the negated product at some fixed state. -/
 theorem varying : ∀ a : Fin 5, ∃ x, ∀ b, ∃ p, gate x p a = b := by decide
 
-theorem separate : ∀ a b : Fin 5, a ≠ b → ∃ x p, gate x p a ≠ gate x p b := by decide
+theorem separate : ∀ a b : Fin 5, a ≠ b → ∀ r : Bool,
+    ∃ x p, gate x p a = (gate x p b ^^ r) := by decide
 
 theorem sum_eq {z w : Tape t m n} {i : Cell t m} (l : Nat)
     (same : ∀ k : Fin n, k.val < l →

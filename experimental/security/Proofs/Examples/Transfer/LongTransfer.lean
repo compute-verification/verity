@@ -1,4 +1,6 @@
 import security.Proofs.Transfer.ProbedGroups
+import security.Proofs.Transfer.Groups
+import security.Proofs.Examples.Transfer.VaryingInputs
 import security.Proofs.Transfer.Sampling
 import security.Proofs.Examples.Transfer.LongCircuit
 import security.Proofs.Examples.Transfer.LongTests
@@ -34,6 +36,13 @@ private theorem ports (port : Layout t m n h) (x : Bits h) (p : Ports (Coin t m 
   · exact .inr ⟨(j,.inl a),fun b => raw x (port (j,a)) ^^ b,fun _ => rfl⟩
   exact .inr ⟨(j,.inr u),id,fun _ => rfl⟩
 
+/-- Two ways to bound the private output. Use one NAND per block to
+    bound all communication, or one block to bound the external inputs
+    of the full trace. -/
+def budgets (b : Cost) (L s n q : Nat) :=
+  (1 ≤ b.cLoc ∧ 2 ≤ b.kLoc ∧ s+n*5*(2*s+q) ≤ b.cTot ∧ 2*(s+n*5*(2*s+q)) ≤ b.kTot) ∨
+  (L+s ≤ b.cLoc ∧ 2*s ≤ b.kLoc ∧ L+s ≤ b.cTot ∧ 2*s ≤ b.kTot)
+
 theorem transfer (port : Layout t m n h) (pos : 0 < n) (coins : Uniform rs)
     (tail : den * (63*128)^(d+1) ≤ num * (64*127)^(d+1))
     (retain : keep + 2*d*(m*m) + 256*e ≤ t*(m*m))
@@ -41,8 +50,7 @@ theorem transfer (port : Layout t m n h) (pos : 0 < n) (coins : Uniform rs)
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs)
       (fun w => (ids t m).countP (wrong port (fun w => trace C feed X w ∘ pin) w) ≤ e)) :
     keep*(n*5) ≤ C.computedGates.length ∧
-    (C.computedGates.length ≤ keep*(n*5)+s → 1 ≤ b.cLoc → 2 ≤ b.kLoc →
-      s+n*5*(2*s+q) ≤ b.cTot → 2*(s+n*5*(2*s+q)) ≤ b.kTot →
+    (C.computedGates.length ≤ keep*(n*5)+s → budgets b (keep*(n*5)) s n q →
       ∀ read : Fin q → C.Gate,
       InformationalSimplicity (pairs xs rs) Prod.fst xs raw b (fun _ => True)
         (fun w => trace C feed X w ∘ read)) := by
@@ -69,20 +77,63 @@ theorem transfer (port : Layout t m n h) (pos : 0 < n) (coins : Uniform rs)
     simpa [report,draw,T,cancel] using yes
   let slots := pairs (List.finRange n) (List.finRange 5)
   have size : slots.length = n*5 := by simp [slots]
-  have result := probed_groups (b := b) (task := Prod.fst) (ws := pairs xs rs)
-    (data := raw) (xs := xs) (g := 0) (K := 0) (s := s) (q := q)
-    (d := d) (e := e) (r := 128) (n := keep) (Δ := m*m)
-    draw (ids t m) distinct_ids slots (pairs_unique (List.nodup_finRange _) (List.nodup_finRange _))
-    (by rintro ⟨a,b⟩; simp [slots]) (by rw [size]; omega)
-    pin table Prod.fst Prod.fst (cells m) (by simp [cells])
+  have covered := probed_groups (d := d) (e := e) (r := 128) (n := keep) (Δ := m*m)
+    draw (ids t m) distinct_ids pin table Prod.fst Prod.fst (cells m) (by simp [cells])
     (fun i => List.mem_map.mpr ⟨i.2,pairs_mem.mpr ⟨List.mem_finRange _,List.mem_finRange _⟩,rfl⟩)
-    (ports port x) different constant single zeros Listed.items Listed.all coins bad ok
+    (ports port x) different constant single Listed.items Listed.all coins bad ok
     high (by rw [length_ids]; exact retain)
-  rw [size] at result
-  refine ⟨result.1,fun room hc hk work bits =>
-    result.2 room (EdgeProducts.inputs_of_large large hc hk) hc hk ?_ ?_⟩
-  · simpa using work
-  simpa using bits
+  obtain ⟨js,nd,enough,diff,fresh,both⟩ := covered
+  have zero i (hi : i ∈ js) j (hj : j ∈ js) (ne : i ≠ j) a b :
+      ∃ z, trace C feed X (draw z) (pin (i,a)) = false ∧
+        trace C feed X (draw z) (pin (j,b)) = false :=
+    both i hi j hj a b (fun u v => u = false ∧ v = false) (zeros i j ne a b)
+  have uniq : slots.Nodup := pairs_unique (List.nodup_finRange _) (List.nodup_finRange _)
+  have step := groups_of_outputs (b := b) (task := Prod.fst) (ws := pairs xs rs)
+    (data := raw) (xs := xs) (g := 0) (K := 0) (s := s) (q := q) (feed := feed) (X := X)
+    js nd slots uniq (by rintro ⟨a,b⟩; simp [slots]) (by rw [size]; omega) pin
+    (fun i hi j hj a b eq => diff i hi j hj a b (fun _ => eq _))
+    (fun i hi a p eq => fresh i hi a p id (fun _ => eq _)) (by
+      intro i hi j hj ne a b
+      obtain ⟨z,w⟩ := zero i hi j hj ne a b
+      exact ⟨draw z,w⟩)
+  rw [size] at step
+  have le := Nat.mul_le_mul_right (n*5) enough
+  refine ⟨Nat.le_trans le step.1,?_⟩
+  intro room budget read
+  rcases budget with ⟨hc,hk,work,bits⟩|⟨hc,hk,work,bits⟩
+  · exact step.2 (Nat.le_trans room (Nat.add_le_add_right le s))
+      (EdgeProducts.inputs_of_large large hc hk) hc hk (by simpa using work)
+      (by simpa using bits) read
+  have many : keep * (n*5) ≤ (Verity.Transfer.varying C feed (X ∘ draw)).length := by
+    apply Nat.le_trans le
+    rw [← size,← pairs_length]
+    apply varying.count (pairs js slots) (pairs_unique nd uniq) pin
+    · rintro ⟨i,a⟩ hi
+      exact fresh i (pairs_mem.mp hi).1 a
+    rintro ⟨i,a⟩ hi ⟨j,b⟩ hj pol eq
+    have mi := (pairs_mem.mp hi).1
+    have mj := (pairs_mem.mp hj).1
+    cases pol
+    · exact diff i mi j mj a b (fun z => by simpa [trace] using eq z)
+    have neq (z) (same : trace C feed X (draw z) (pin (i,a)) =
+        trace C feed X (draw z) (pin (j,b))) : False := by
+      have h := eq z
+      change trace C feed X (draw z) (pin (i,a)) =
+        (trace C feed X (draw z) (pin (j,b)) ^^ true) at h
+      simp [same] at h
+    by_cases ij : i = j
+    · subst j
+      by_cases ab : a = b
+      · exact Prod.ext rfl ab
+      obtain ⟨z,h⟩ := both i mi i mj a b Eq (equal i a b ab)
+      exact (neq z h).elim
+    obtain ⟨z,h,g⟩ := zero i mi j mj ij a b
+    exact (neq z (h.trans g.symm)).elim
+  have positive := Nat.lt_of_lt_of_le
+    (Nat.pos_of_mul_pos_left (Nat.lt_of_le_of_lt (Nat.zero_le _) large))
+    (show hits (pairs xs rs) _ ≤ (pairs xs rs).length from List.countP_le_length)
+  exact (EdgeProducts.of_varying (b := b) (feed := feed) x (applyMask port x)
+    many positive room hc hk work bits).select read
 
 open SPOT
 
@@ -93,8 +144,7 @@ theorem sampled_security {a : Nat} (port : Layout t m n h) (pos : 0 < n) (coins 
     (retain : keep + 2*d*(m*m) + 256*e ≤ t*(m*m))
     (nonempty : 0 < t*(m*m)) (enough : t*(m*m) ≤ r*(e+1))
     (room : C.computedGates.length ≤ keep*(n*5)+s)
-    (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
-    (work : s+n*5*(2*s+q) ≤ b.cTot) (bits : 2*(s+n*5*(2*s+q)) ≤ b.kTot)
+    (budget : budgets b (keep*(n*5)) s n q)
     {Q : Bits h → Bits q → Prop} (hard : Task.Hard xs (Within raw · b) Q 1 (2^a))
     (feed : C.Gate → Ports (Coin t m n) h) (pin : Cell t m × Slot n → C.Gate)
     (out : List (Cell t m) × Unit → Fin q → C.Gate) :
@@ -110,7 +160,7 @@ theorem sampled_security {a : Nat} (port : Layout t m n h) (pos : 0 < n) (coins 
     (ids t m) (by rwa [length_ids]) (by rwa [length_ids]) security fail
     (fun z w => trace C feed X w ∘ out z) hard (fun large z =>
       (transfer (b := b) (e := e) port pos coins tail retain feed pin
-        (by rwa [Nat.one_mul])).2 room hc hk work bits (out z))
+        (by rwa [Nat.one_mul])).2 room budget (out z))
   apply joint_of_either (a := 2) (b := 1)
   rw [Nat.one_mul]
   exact res

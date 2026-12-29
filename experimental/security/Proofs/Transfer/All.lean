@@ -12,6 +12,7 @@ import security.Proofs.Transfer.Checkpoints
 import security.Proofs.Transfer.Products
 import security.Proofs.Transfer.Layer
 import security.Proofs.Transfer.Groups
+import security.Proofs.Transfer.Varying
 import security.Proofs.Transfer.ProbedGroups
 import security.Proofs.Transfer.LocalTests
 import security.Proofs.Transfer.AllInputs
@@ -45,6 +46,9 @@ linking it to the prover to establish a property of the actual computation.
 * `probed_groups` uses local tests to isolate groups of actual NANDs.
   Direct dependencies inside a group are unrestricted. The recovery
   cost depends on group size and on how many gates lie outside.
+* `varying.count` counts new functions up to negation when varying
+  challenges. `varying.whole` bounds the external inputs to the
+  entire actual computation when the challenges are held fixed.
 * `frequent_slice` and `reliable` give local tests even if the reported
   errors move between draws. `audit` converts such a transfer to security
   for exact checks of a random sample of a fixed report.

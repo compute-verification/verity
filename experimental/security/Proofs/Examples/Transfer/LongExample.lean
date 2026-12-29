@@ -63,7 +63,30 @@ theorem security {C : CircuitDescription BitOp} {xs : List (Bits size)} {rs : Li
     (h := 64) data (by decide) (by decide)
   exact sampled_security (r := 2^24) (e := errors) (keep := retain) (s := slack)
     (d := 89*64-1) port (by decide) coins (by decide) (by decide) (by decide) (by decide)
-    (by decide) (Nat.le_trans fits (by decide)) (by decide) (by decide)
-    (Nat.le_refl _) (Nat.le_refl _) hard feed pin out
+    (by decide) (Nat.le_trans fits (by decide))
+    (.inl ⟨by decide,by decide,Nat.le_refl _,Nat.le_refl _⟩) hard feed pin out
+
+abbrev loose := cells - (2*(89*64-1)*(side*side) + 256*(cells/8192))
+abbrev rest := cap - loose*(terms*5)
+
+/-- Changing only the comparison proof permits 2048 times fewer
+    samples for this task. One block can use the full gate budget.
+    Counting the external inputs alone still rules out the parities. -/
+theorem fewer_samples {C : CircuitDescription BitOp} {xs : List (Bits size)} {rs : List (V → Bool)}
+    (data : Uniform xs) (coins : Uniform rs)
+    (fits : C.computedGates.length ≤ cap)
+    (port : Layout tiles side terms size) (feed : C.Gate → Ports V size)
+    (pin : J × Slot terms → C.Gate) (out : Sample → Fin count → C.Gate) :
+    let fail := wrong port (fun w => trace C feed X w ∘ pin)
+    Task.Joint (pairs (pairs xs rs) (samples (8192*64))) (fun p => p.1.1)
+      (fun p => ∀ i ∈ p.2.1, fail p.1 i ≠ true)
+      (fun p => trace C feed X p.1 ∘ out p.2) (fun x y => y = parity widthQ count x)
+      2 (2^64) := by
+  have hard := parity_partial (b := ⟨cap,2*rest,cap,2*rest⟩) (w := widthQ) (r := count)
+    (h := 64) data (by decide) (by decide)
+  exact sampled_security (r := 8192) (e := cells/8192) (keep := loose) (s := rest)
+    (d := 89*64-1) port (by decide) coins (by decide) (by decide) (by decide) (by decide)
+    (by decide) (Nat.le_trans fits (by decide))
+    (.inr ⟨by decide,Nat.le_refl _,by decide,Nat.le_refl _⟩) hard feed pin out
 
 end Verity.Transfer.LongDot.Example

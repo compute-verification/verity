@@ -43,6 +43,10 @@ flowchart TD
   P --> Y["Recover private answer on agreement"]
   M --> F["Restrict actual wiring"]
   D --> F
+  D --> V["Count functions up to negation at one task input"]
+  R --> V
+  V --> E["Bound external inputs to the whole circuit"]
+  E --> Y
   R --> W["Find reliable local tests"]
   D --> W
   W --> F
@@ -154,6 +158,14 @@ $$M+2dm^2+256e\le tm^2.$$
 This forces $5nM$ gates. With $s$ further gates, the private answer on every draw costs at most $s+5n(2s+q)$ gates and twice as many incoming bits. The proof discards whole matrix instances when a test fails. Each exposed group can cost an entire dot product.
 
 [At $n=128$](../Examples/Transfer/LongExample.lean), $t=2^{31}$ and $m=2^{18}$, the lower bound reaches 99.9973% of the cap if the error tolerance $e=tm^2/2^{24}$ holds often enough. Recovering 128 private bits costs at most 3.42% of the cap. For 128 independent parities each on $tm^2$ inputs, checking $2^{30}$ random cells with replacement gives joint success at most $2^{-63}$. Both tasks fit individually. This is a finite separation at a very large scale.
+
+### When external inputs suffice
+
+Fix one task input $x$ and vary only the challenges. Suppose $L$ report wires compute distinct functions even up to negation, and none is a function of a single primary input. For each function, find the first gate that supplies it in either polarity. Both its parents must vary. Otherwise it would be a constant or a negation of an earlier wire.
+
+**Transfer.** [Those $L$ gates cannot read task bits directly](Varying.lean). In a circuit of $G=L+s$ gates, all direct uses of task bits by gates therefore fit into $2s$ input positions. This constrains the same wiring on every input. With the challenge held fixed instead, [one block containing the entire circuit](../Examples/Transfer/VaryingInputs.lean) reproduces its full trace for $G$ gates and at most $2s$ incoming bits. The $q$ output wires can also expose $q$ raw bits directly. The argument permits arbitrary communication inside the block.
+
+The same [local tests](../Examples/Transfer/LongTests.lean) can make distinct slots agree on one draw and differ on another. Thus they force different functions up to negation. For the **same** matrices, gate cap, parity task and error probability, [`fewer_samples`](../Examples/Transfer/LongExample.lean) permits $e=tm^2/8192$ errors. Checking 524,288 cells suffices, a factor of 2,048 fewer than the preceding guarantee. This compares two sufficient bounds. A task whose difficulty comes from communication *between* small blocks may still need the first proof.
 
 ## Two computations on the same inputs
 
