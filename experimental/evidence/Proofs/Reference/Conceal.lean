@@ -37,15 +37,15 @@ private theorem slots_restore (apart : p ≠ v) (slots : List (Normalized.Slot I
     (all : ∀ j, i ≤ j → j < i + slots.length → seen j = true) (s w : List Message) :
     restore (fun r : Round I => r.party == v) seen c
         ((slots.zipIdx i).map (fun (a,j) => a.round j)) i k s w =
-      restore (fun a => a.coins.isSome) (fun _ => true) c slots i k s w := by
+      restore (fun a => a.challenge?.isSome) (fun _ => true) c slots i k s w := by
   induction slots generalizing i k s w with
   | nil => rfl
   | cons a l ih =>
     have here := all i (Nat.le_refl _) (by simp)
     have tail : ∀ j, i + 1 ≤ j → j < i + 1 + l.length → seen j = true :=
       fun j h hj => all j (by omega) (by simp; omega)
-    have sender : ((a.round i).party == v) = a.coins.isSome := by
-      cases a <;> simp [Normalized.Slot.round,Normalized.Slot.coins,challenge,apart]
+    have sender : ((a.round i).party == v) = a.challenge?.isSome := by
+      cases a <;> simp [Normalized.Slot.round,Normalized.Slot.challenge?,challenge,apart]
     simp only [List.zipIdx_cons,List.map_cons,restore,here,sender,Bool.not_true,Bool.and_false,
       Bool.false_eq_true,ite_false, ih (i+1) k tail, ih (i+1) (k+1) tail]
 

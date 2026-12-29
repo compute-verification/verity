@@ -179,7 +179,7 @@ private def runs : List W := [(false,false),(false,true),(true,false),(true,true
 private def msgs (b : Bool) (w : W) : List Message := [[b],[w.1],[w.2]]
 private def side (_ : Nat) (_ : W) := ()
 
-theorem projected (b : Bool) (w : W) : a.projectedCoins (msgs b w) = [if b then [w.1] else [w.2]] := by
+theorem projected (b : Bool) (w : W) : a.projectedChallenges (msgs b w) = [if b then [w.1] else [w.2]] := by
   cases b <;> with_unfolding_all rfl
 
 -- A challenge is selected even if the run stops just before it arrives.
@@ -189,7 +189,7 @@ theorem before_release :
   with_unfolding_all exact ⟨rfl,rfl,rfl⟩
 
 theorem uniform (b : Bool) : PublicCoins runs 1 (a.selected 1 0 (msgs b) side)
-    (fun w => (a.projectedCoins (msgs b w))[0]?) := by
+    (fun w => (a.projectedChallenges (msgs b w))[0]?) := by
   apply Normalized.publicCoins
   intro i prior r
   rw [hits.count _ (fun w => (a.before 1 (msgs b) side i w == some prior) &&

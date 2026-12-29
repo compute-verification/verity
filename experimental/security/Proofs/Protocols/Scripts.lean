@@ -199,6 +199,57 @@ theorem private_views_iff (v : Party) (g : Graph I n) (inputs : Fin n → Messag
   rw [← eq]
   exact private_iff_common reference ok
 
+/-- Read back any statistic. No simulation of the continuation is needed
+    for this direction, only a nonempty independent continuation tape. -/
+theorem reflect_invariant {B : Type} (supported : X → Prop) (rs : List R) (ts : List T)
+    (nonempty : ts ≠ []) (before : X → R → B) (after : X → R → T → V) (read : V → B)
+    (visible : ∀ x, supported x → ∀ r ∈ rs, ∀ t ∈ ts, read (after x r t) = before x r) :
+    Invariant supported (fun x => rs.flatMap fun r => ts.map (after x r)) →
+      Invariant supported (fun x => rs.map (before x)) := by
+  classical
+  intro inv x hx y hy
+  apply List.perm_iff_count.mpr
+  intro z
+  let test := fun b => b == z
+  have count (u : X) (hu : supported u) :
+      (rs.flatMap fun r => ts.map (after u r)).countP (test ∘ read) =
+        ts.length * (rs.map (before u)).count z := by
+    clear inv
+    specialize visible u hu
+    induction rs with
+    | nil => simp
+    | cons r rs ih =>
+      have h : (ts.map (after u r)).map read = List.replicate ts.length (before u r) := by
+        rw [List.map_map,← List.map_const' (l := ts)]
+        exact List.map_congr_left fun t ht => visible r (by simp) t ht
+      rw [List.flatMap_cons,List.countP_append,← List.countP_map,h,List.countP_replicate]
+      simp only [List.map_cons,List.count_cons,Nat.mul_add, test]
+      rw [List.forall_mem_cons] at visible
+      rw [ih visible.2]
+      split <;> simp_all [Nat.add_comm]
+  apply Nat.eq_of_mul_eq_mul_left (List.length_pos_iff.mpr nonempty)
+  rw [← count x hx,← count y hy]
+  exact (inv x hx y hy).countP_eq _
+
+/-- A common conditional law preserves equality even if it erases the
+    entire boundary. No decoder or nonempty tape is needed. -/
+theorem extend_invariant {B : Type} (supported : X → Prop) (rs : List R) (ts : List T)
+    (before : X → R → B) (after : X → R → T → V) (resume : B → List V)
+    (finish : ∀ x, supported x → ∀ r ∈ rs, (ts.map (after x r)).Perm (resume (before x r))) :
+    Invariant supported (fun x => rs.map (before x)) →
+      Invariant supported (fun x => rs.flatMap fun r => ts.map (after x r)) := by
+  have eq (u : X) (hu : supported u) :
+      (rs.flatMap fun r => ts.map (after u r)).Perm ((rs.map (before u)).flatMap resume) := by
+    rw [List.flatMap_map]
+    specialize finish u hu
+    induction rs with
+    | nil => exact .nil
+    | cons r rs ih =>
+      rw [List.forall_mem_cons] at finish
+      exact finish.1.append (ih finish.2)
+  intro inv x hx y hy
+  exact (eq x hx).trans (((inv x hx y hy).flatMap_right resume).trans (eq y hy).symm)
+
 -- A continuation which depends in law only on the boundary and from
 -- which the boundary can be read preserves *and reflects* equality.
 theorem continuation_iff {B : Type} (supported : X → Prop) (rs : List R) (ts : List T)
@@ -207,57 +258,21 @@ theorem continuation_iff {B : Type} (supported : X → Prop) (rs : List R) (ts :
     (finish : ∀ x, supported x → ∀ r ∈ rs, (ts.map (after x r)).Perm (resume (before x r)))
     (visible : ∀ x, supported x → ∀ r ∈ rs, ∀ t ∈ ts, read (after x r t) = before x r) :
     Invariant supported (fun x => rs.flatMap fun r => ts.map (after x r)) ↔
-      Invariant supported (fun x => rs.map (before x)) := by
-  classical
-  constructor
-  · intro inv x hx y hy
-    apply List.perm_iff_count.mpr
-    intro z
-    let test := fun b => b == z
-    have count (u : X) (hu : supported u) :
-        (rs.flatMap fun r => ts.map (after u r)).countP (test ∘ read) =
-          ts.length * (rs.map (before u)).count z := by
-      clear inv finish
-      specialize visible u hu
-      induction rs with
-      | nil => simp
-      | cons r rs ih =>
-        have h : (ts.map (after u r)).map read = List.replicate ts.length (before u r) := by
-          rw [List.map_map,← List.map_const' (l := ts)]
-          exact List.map_congr_left fun t ht => visible r (by simp) t ht
-        rw [List.flatMap_cons,List.countP_append,← List.countP_map,h,List.countP_replicate]
-        simp only [List.map_cons,List.count_cons,Nat.mul_add, test]
-        rw [List.forall_mem_cons] at visible
-        rw [ih visible.2]
-        split <;> simp_all [Nat.add_comm]
-    apply Nat.eq_of_mul_eq_mul_left (List.length_pos_iff.mpr nonempty)
-    rw [← count x hx,← count y hy]
-    exact (inv x hx y hy).countP_eq _
-  · have eq (u : X) (hu : supported u) :
-        (rs.flatMap fun r => ts.map (after u r)).Perm ((rs.map (before u)).flatMap resume) := by
-      rw [List.flatMap_map]
-      clear visible
-      specialize finish u hu
-      induction rs with
-      | nil => exact .nil
-      | cons r rs ih =>
-        rw [List.forall_mem_cons] at finish
-        exact finish.1.append (ih finish.2)
-    intro inv x hx y hy
-    exact (eq x hx).trans (((inv x hx y hy).flatMap_right resume).trans (eq y hy).symm)
+      Invariant supported (fun x => rs.map (before x)) :=
+  ⟨reflect_invariant supported rs ts nonempty before after read visible,
+   extend_invariant supported rs ts before after resume finish⟩
 
-/-- Strip off an exact, publicly simulatable continuation. For necessity
-    the auditor must be able to read the tested boundary, including any
-    claimed statement. This works for partial providers and public failures.
-    Only a sampler for the reference law needs to handle adaptive auditors. -/
-theorem private_prefix_iff {p : Party} {a : Graph.Concealed I p v n}
+/-- Simulate from a rich boundary, but read back only a statistic whose
+    equality in law suffices for equality of that boundary. Use the identity
+    statistic when the whole boundary is visible. -/
+theorem private_prefix_iff {B : Type} {p : Party} {a : Graph.Concealed I p v n}
     {outer : Graph.Outer I} {g : Graph I n} (built : a.recurse outer = .ok g)
     (inputs : Fin n → Message) (rs : List R) (ts : List T) (nonempty : ts ≠ [])
     (first : X → R → Supply I) (joint : X → R → T → Supply I)
     (supported : X → Prop) (efficient : List View → Prop)
     (reference : X) (ok : supported reference)
     (see : Prefix a → V) (resume : (Nat → Option Message) → V → List View)
-    (read : (Nat → Option Message) → View → V) :
+    (summary : V → B) (read : (Nat → Option Message) → View → B) :
     let real := fun audit x => views v g audit inputs rs ts (joint x)
     let pre := fun cs x r => run v a.body (script cs) (first x r) (start inputs)
     let post := fun cs x r t => (run v (outer a.publicSize a.privateSize a.check)
@@ -267,18 +282,22 @@ theorem private_prefix_iff {p : Party} {a : Graph.Concealed I p v n}
     (∀ cs x, supported x → ∀ r ∈ rs,
       (ts.map (post cs x r)).Perm (resume cs (see (pre cs x r)))) →
     (∀ cs x, supported x → ∀ r ∈ rs, ∀ t ∈ ts,
-      read cs (post cs x r t) = see (pre cs x r)) →
+      read cs (post cs x r t) = summary (see (pre cs x r))) →
+    (∀ cs, Invariant supported (fun x => rs.map fun r => summary (see (pre cs x r))) →
+      Invariant supported (fun x => rs.map fun r => see (pre cs x r))) →
     (Private (Dist := List) real supported efficient (Close (fun _ => True) 0) ↔
       (∀ cs, Invariant supported (fun x => rs.map fun r => see (pre cs x r))) ∧
         Sampleable real efficient reference) := by
-  intro real pre post stable finish visible
+  intro real pre post stable finish visible sufficient
   refine (private_views_iff v g inputs rs ts joint supported efficient reference ok).trans ?_
   apply and_congr_left
   intro _
   apply forall_congr'
   intro cs
-  rw [← continuation_iff supported rs ts nonempty (fun x r => see (pre cs x r))
-    (post cs) (resume cs) (read cs) (finish cs) (visible cs)]
+  refine Iff.trans (b := Invariant supported (fun x => rs.flatMap fun r => ts.map (post cs x r))) ?_
+    ⟨fun inv => sufficient cs (reflect_invariant supported rs ts nonempty
+      (fun x r => summary (see (pre cs x r))) (post cs) (read cs) (visible cs) inv),
+      extend_invariant supported rs ts (fun x r => see (pre cs x r)) (post cs) (resume cs) (finish cs)⟩
   have pipe : g = a.body.pipe (outer a.publicSize a.privateSize a.check) := by
     simp only [Graph.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
     repeat' first | contradiction | split at built

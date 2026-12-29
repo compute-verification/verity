@@ -69,6 +69,18 @@ def plug {I J O : Type} (p : Dataflow Op W I J) (q : Dataflow Op W (I ⊕ J) O) 
   | .cond b t e rest => .cond b t e (rest.plug (q.rewire (Sum.map Sum.inl id)))
   | .loop body args rest => .loop body args (rest.plug (q.rewire (Sum.map Sum.inl id)))
 
+/-- Replace each operation by a graph with the same input and output
+    wires. Local bindings, shared continuations and loop scopes are kept. -/
+def expand {Other : Nat → Type w}
+    (rule : ∀ {n}, Op n → Dataflow Other W (Fin n) Unit)
+    {I O : Type} (g : Dataflow Op W I O) : Dataflow Other W I O :=
+  match g with
+  | .ret refs => .ret refs
+  | .apply op args rest => ((rule op).rewire args).plug (expand rule rest)
+  | .letMany f args rest => .letMany f args (expand rule rest)
+  | .cond b t e rest => .cond b (expand rule t) (expand rule e) (expand rule rest)
+  | .loop body args rest => .loop (fun i => expand rule (body i)) args (expand rule rest)
+
 /-- Append one result to a numbered scope. The typed argument vector
     catches arity mistakes and references to future wires at construction. -/
 def step {i n : Nat} (op : Op n) (args : Vector (Fin i) n)

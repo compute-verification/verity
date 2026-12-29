@@ -20,7 +20,7 @@ def tapes (samples : Nat → List Message) : List (Slot I p v) → List Tape
   | .challenge (_,width) _ :: ss =>
     (samples width).flatMap fun m => (tapes samples ss).map (m :: ·)
 
-/-- Fix the padded prover's private inputs and coins in reply. Its
+/-- Fix the padded prover's private inputs and randomness in reply. Its
     only argument is the padded prefix. It runs once per reached reply,
     including padding. Aborting preserves the failed outcome. -/
 def fill (reply : List Message → Option Message) :
@@ -126,7 +126,7 @@ private theorem hits_total {A : Type} (xs : List A) (event : A → Prop) [Decida
   | cons x xs ih =>
     by_cases hx : event x <;> simp [total,hx] at * <;> omega
 
-/-- Averaging over independent private coins reproduces the exact
+/-- Averaging over independent private draws reproduces the exact
     padded transcript law. All continuations have their original weight.
     The common per-slot distribution need not even be uniform. -/
 theorem distribution (slots : List (Slot I p v)) (xs : List Message)
@@ -171,7 +171,7 @@ private theorem extends_input {slots : List (Slot I p v)} {input xs : List Messa
     uses the entries at inactive challenges. -/
 theorem tape_width (sized : ∀ w, ∀ m ∈ samples w, m.length = w)
     {slots : List (Slot I p v)} {ds : Tape} (mem : ds ∈ tapes samples slots) :
-    ds.map List.length = (slots.filterMap Slot.coins).map Prod.snd := by
+    ds.map List.length = (slots.filterMap Slot.challenge?).map Prod.snd := by
   induction slots generalizing ds with
   | nil => simp [tapes] at mem; simp [mem]
   | cons s ss ih =>
@@ -181,7 +181,7 @@ theorem tape_width (sized : ∀ w, ∀ m ∈ samples w, m.length = w)
       rcases c with ⟨_,w⟩
       obtain ⟨m,hm,rest⟩ := List.mem_flatMap.mp mem
       obtain ⟨tail,ht,rfl⟩ := List.mem_map.mp rest
-      simp [Slot.coins,sized w m hm,ih ht]
+      simp [Slot.challenge?,sized w m hm,ih ht]
 
 -- Some single choice of private tape attains at least the average.
 private theorem fix_tape (slots : List (Slot I p v)) (input : List Message)
@@ -246,7 +246,7 @@ private theorem head_project {xs input : List Message} {m : Message}
     (s : Slot I p v) (ss : List (Slot I p v)) (seen : input ++ [m] <+: xs) :
     Normalize.project input.length (s :: ss) xs =
       let rest := Normalize.project (input ++ [m]).length ss xs
-      if s.active input then (s.coins,m) :: rest else rest := by
+      if s.active input then (s.challenge?,m) :: rest else rest := by
   obtain ⟨tail,rfl⟩ := seen
   simp [Normalize.project,List.zipIdx_cons,List.append_assoc]
   split <;> simp_all
@@ -274,7 +274,7 @@ theorem first_difference {slots : List (Slot I p v)} {input xs ys : List Message
       rw [head_project s ss (extends_input reply l), head_project s ss (extends_input reply r)]
       cases h : s.active input
       · exact ⟨past,c,a,b,ls,us,ne,ex,ey⟩
-      · exact ⟨(s.coins,m) :: past,c,a,b,ls,us,ne,congrArg _ ex,congrArg _ ey⟩
+      · exact ⟨(s.challenge?,m) :: past,c,a,b,ls,us,ne,congrArg _ ex,congrArg _ ey⟩
     cases s with
     | reply =>
       cases h : reply input <;> simp [fill,h] at left right
@@ -288,7 +288,7 @@ theorem first_difference {slots : List (Slot I p v)} {input xs ys : List Message
       · subst b; exact same left right
       rw [head_project _ _ (extends_input reply left),head_project _ _ (extends_input reply right)]
       exact ⟨[],c,a,b,Normalize.project (input.length+1) ss xs,
-        Normalize.project (input.length+1) ss ys,eq,by simp [Slot.active,Slot.coins,use],
-        by simp [Slot.active,Slot.coins,use]⟩
+        Normalize.project (input.length+1) ss ys,eq,by simp [Slot.active,Slot.challenge?,use],
+        by simp [Slot.active,Slot.challenge?,use]⟩
 
 end Rounds.Normalized

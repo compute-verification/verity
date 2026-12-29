@@ -11,9 +11,9 @@ variable {I : Inputs} {p v : Party} {n : Nat}
 
 abbrev Layout (I : Inputs) (p v : Party) := List (Slot I p v)
 
-def depth (ss : Layout I p v) := ss.countP (fun s => s.coins.isNone)
+def depth (ss : Layout I p v) := ss.countP (fun s => s.challenge?.isNone)
 
-def skips (ss : Layout I p v) := ss.countP (fun s => s.coins.isSome)
+def skips (ss : Layout I p v) := ss.countP (fun s => s.challenge?.isSome)
 
 def widths (ss : Layout I p v) :=
   ss.filterMap fun s => match s with
@@ -83,12 +83,23 @@ def publicInterface (commit : Commit) (inputs : List Message) :
 
 /-- A reached active request uses the private provider. Inactive slots
     never request private data. Three prover actions per completed reply
-    correspond to the reply, its coins and the commitment. -/
+    correspond to the reply, its randomness and the commitment. -/
 def answer {α : Type} (supply : Supply I) (k width : Nat) (req : I p α)
     (active : List Message → Bool) (f : α → List Message → Option Message)
     (xs : List Message) : Option Message :=
-  if active xs then (supply (3*k) req).bind fun a => (f a xs).bind (Move.sized width)
+  if active xs then (supply k req).bind fun a => (f a xs).bind (Move.sized width)
   else some (List.replicate width false)
+
+/-- A convenient local sufficient condition. It covers arbitrary wire
+    values, even ones no execution reaches. Total below is the weaker
+    condition on reached active replies. -/
+def TotalMove {m : Nat} (supply : Supply I) : Move I p v m → Prop
+  | .reply width req f => ∀ k args, ∃ msg,
+    ((supply k req).bind fun a => (f a args).bind (Move.sized width)) = some msg
+  | .challenge .. | .compute .. => True
+
+def TotalReplies {X Y : Type} (supply : Supply I) (g : Interaction I p v X Y) : Prop :=
+  ∀ a ∈ g.operations, TotalMove supply a.2
 
 /-- Every reached active request succeeds at its advertised width.
     Quantification includes arbitrary malformed strings. A refusal needs
@@ -100,14 +111,27 @@ def Total (supply : Supply I) : Layout I p v → Nat → List Message → Prop
       Total supply ss (k+1) (xs ++ [m])
   | .challenge .. :: ss, k, xs => ∀ m, Total supply ss k (xs ++ [m])
 
+/-- At the source, k indexes replies, including inactive padding. The
+    physical prover actions are reply, blinding request, pure commitment.
+    The blinding provider needs to recognize only its own typed request. -/
+def prefixSupply (source : Supply I) (blind : Nat → Message → Provider I Id)
+    (tape : Tape) : Supply I := fun j =>
+  let k := j / 3
+  if j % 3 = 1 then blind k (tape[k]?.getD []) else source k
+
+/-- Keep the prefix independent of the outer tape. On a complete prefix
+    the outer provider starts at zero. A blocked outer proof needs no input. -/
+def combined (ss : Layout I p v) (first late : Supply I) : Supply I :=
+  fun j => if j < 3 * depth ss then first j else late (j - 3 * depth ss)
+
 /-- Separate the honest provider from the blinding tape. At the start
     of the suffix, k commitments have already been made. Only the next
     d pairs of requests matter. The third action is pure. -/
 structure Feeds (supply : Supply I) (key : Nat → I p Message)
     (k d : Nat) (first : Schedule.Tape → Supply I) : Prop where
   reply : ∀ rs j, j < d → ∀ {α} (req : I p α),
-    first rs (3*(k+j)) req = supply (3*(k+j)) req
-  coin : ∀ rs j, j < d → ∀ r, rs[j]? = some r →
+    first rs (3*(k+j)) req = supply (k+j) req
+  blindAt : ∀ rs j, j < d → ∀ r, rs[j]? = some r →
     first rs (3*(k+j)+1) (key (k+j)) = some r
 
 def witness (a : Graph.Concealed I p v n) (st : Prefix a) :=
@@ -116,21 +140,34 @@ def witness (a : Graph.Concealed I p v n) (st : Prefix a) :=
 /-- Check wiring and failures on the reached histories. A leaf compares
     actual graph outputs. The indexed tape is fixed only up to the current
     reply. Malformed strings still advance, while refusal blocks the suffix. -/
-def Routed (a : Graph.Concealed I p v n) (commit : Commit) (coins : List Message)
+def Routed (a : Graph.Concealed I p v n) (commit : Commit) (randomness : List Message)
     (audit : Auditor) (supply : Supply I) :
     Layout I p v → Nat → Channel → List Message → List Message → (Schedule.Tape → Prefix a) → Prop
   | [], _, h, _, w, real =>
     prefixView a (real []) = (h.log,some h.statement) ∧ witness a (real []) = some w
   | .reply width req active f :: ss, k, h, xs, w, real =>
     match answer supply k width req active f xs with
-    | none => ∀ rs ∈ Schedule.tapes coins (depth ss + 1),
+    | none => ∀ rs ∈ Schedule.tapes randomness (depth ss + 1),
         prefixView a (real rs) = (List.replicate (skips ss) .skip ++ h.log,none)
-    | some m => ∀ r ∈ coins, Routed a commit coins audit supply ss (k+1)
+    | some m => ∀ r ∈ randomness, Routed a commit randomness audit supply ss (k+1)
         (h.send (commit k m r)) (xs ++ [m]) (w ++ [m,r]) (fun rs => real (r :: rs))
   | .challenge .. :: ss, k, h, xs, w, real =>
     match audit h.log h.pending with
-    | none => ∀ rs ∈ Schedule.tapes coins (depth ss), prefixView a (real rs) = h.refuse (skips ss)
-    | some m => Routed a commit coins audit supply ss k (h.answer m) (xs ++ [m]) w real
+    | none => ∀ rs ∈ Schedule.tapes randomness (depth ss), prefixView a (real rs) = h.refuse (skips ss)
+    | some m => Routed a commit randomness audit supply ss k (h.answer m) (xs ++ [m]) w real
+
+/-- Reach a complete boundary, retaining the exact history on which a
+    later fragment may depend. Challenges can be arbitrary messages. -/
+inductive Reaches (supply : Supply I) :
+    Layout I p v → Nat → List Message → List Message → Prop where
+  | done {k xs} : Reaches supply [] k xs xs
+  | reply {α : Type} {width : Nat} {req : I p α} {active f ss k xs m ys} :
+      answer supply k width req active f xs = some m →
+      Reaches supply ss (k+1) (xs ++ [m]) ys →
+      Reaches supply (.reply width req active f :: ss) k xs ys
+  | challenge {slot active ss k xs m ys} :
+      Reaches supply ss k (xs ++ [m]) ys →
+      Reaches supply (.challenge slot active :: ss) k xs ys
 
 /-- The observable stopping point on a fixed script. A complete statement
     gives none. Failure gives some k for k skipped verifier turns. Even

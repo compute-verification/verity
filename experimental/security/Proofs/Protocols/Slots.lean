@@ -1,3 +1,4 @@
+import security.Proofs.Protocols.Interaction
 import security.Proofs.Protocols.Routing
 import security.Proofs.Protocols.Scope
 import security.Proofs.Protocols.Adaptive
@@ -8,7 +9,7 @@ namespace Rounds.Recursion.Slots
 open Normalized Verity.Security.Leakage
 variable {I : Inputs} {p v : Party} {n : Nat} {C X R : Type}
     {ss : Layout I p v} {a : Graph.Concealed I p v n} {commit : Commit}
-    {coins : List Message} {audit : Auditor} {supply : Supply I} {k : Nat}
+    {randomness : List Message} {audit : Auditor} {supply : Supply I} {k : Nat}
     {h : Channel} {xs w : List Message} {real : Schedule.Tape → Prefix a}
 
 theorem fixed_shape (ss : Layout I p v) (ws : List Nat) :
@@ -37,7 +38,7 @@ theorem bound (ss : Layout I p v) : depth ss + skips ss = ss.length := by
   | nil => rfl
   | cons s ss ih =>
     unfold depth skips at *
-    cases s <;> simp [Slot.coins] at * <;> omega
+    cases s <;> simp [Slot.challenge?] at * <;> omega
 
 /-- A public bound on the active exchange itself. Projection can only
     discard slots. This holds even on incomplete transcripts. -/
@@ -52,20 +53,20 @@ theorem projection_bound (b : Normalized I p v n) (xs : List Message) :
 theorem statistical {δ : Nat} (audit : Auditor) (h : Channel) (k : Nat)
     (hide : ∀ w ∈ widths ss, ∀ j, ∀ m : Message, m.length = w →
       Verity.Security.Close (fun _ => True) δ
-        (coins.map (commit j m)) (coins.map (commit j (List.replicate w false)))) :
-    Schedule.Hiding commit coins δ (fun _ => True) (fun _ => True) (depth ss)
+        (randomness.map (commit j m)) (randomness.map (commit j (List.replicate w false)))) :
+    Schedule.Hiding commit randomness δ (fun _ => True) (fun _ => True) (depth ss)
       (schedule audit ss k h) := by
   induction ss generalizing k h with
   | nil => exact True.intro
   | cons s ss ih =>
     cases s with
     | reply w req active f =>
-      have len : depth (.reply w req active f :: ss) = depth ss + 1 := by simp [depth,Slot.coins]
+      have len : depth (.reply w req active f :: ss) = depth ss + 1 := by simp [depth,Slot.challenge?]
       rw [len,schedule,Schedule.Hiding]
       simp only [widths,List.filterMap_cons,List.forall_mem_cons] at hide
       exact ⟨hide.1 k,by intros; trivial,fun c => ih _ _ hide.2⟩
     | challenge slot active =>
-      have len : depth (.challenge slot active :: ss) = depth ss := by simp [depth,Slot.coins]
+      have len : depth (.challenge slot active :: ss) = depth ss := by simp [depth,Slot.challenge?]
       rw [len,schedule]
       split
       · rw [Schedule.Hiding]; trivial
@@ -92,13 +93,13 @@ theorem render_shape (ss : Layout I p v) (ws : List Nat) (policy : Policy (List 
     | reply w =>
       have step := ih (ws ++ [w]) policy k h
       dsimp only [shape] at step ⊢
-      refine ⟨by simpa [skips,Slot.coins] using step.1,?_⟩
+      refine ⟨by simpa [skips,Slot.challenge?] using step.1,?_⟩
       rw [step.2,append_batch]
       rfl
     | challenge slot =>
       let p' := fun es => policy ((ws,slot.2) :: es)
       dsimp only [shape,play]
-      refine ⟨by simpa [skips,Slot.coins] using congrArg Nat.succ (ih [] p' k h).1,?_⟩
+      refine ⟨by simpa [skips,Slot.challenge?] using congrArg Nat.succ (ih [] p' k h).1,?_⟩
       rw [batches]
       congr 1
       funext j prev
@@ -129,8 +130,8 @@ theorem legal {α : Type} {width : Nat} {req : I p α}
 /-- Derive the causal send-by-send coupling from the original private
     requests, public slot layout and a deterministic delivery check. -/
 theorem follows (total : Total supply ss k xs)
-    (route : Routed a commit coins audit supply ss k h xs w real) :
-    Schedule.Follows commit coins (depth ss) (schedule audit ss k h)
+    (route : Routed a commit randomness audit supply ss k h xs w real) :
+    Schedule.Follows commit randomness (depth ss) (schedule audit ss k h)
       (fun rs => prefixView a (real rs)) := by
   induction ss generalizing k h xs w real with
   | nil =>
@@ -144,11 +145,11 @@ theorem follows (total : Total supply ss k xs)
       obtain ⟨m,eq,next⟩ := total
       rw [Routed,eq] at route
       have len : depth (.reply width req active f :: ss) = depth ss + 1 := by
-        simp [depth,Slot.coins]
+        simp [depth,Slot.challenge?]
       rw [len,schedule,Schedule.Follows]
       exact ⟨m,(legal (v := v) eq).1,fun r hr => ih next (route r hr)⟩
     | challenge slot active =>
-      have len : depth (.challenge slot active :: ss) = depth ss := by simp [depth,Slot.coins]
+      have len : depth (.challenge slot active :: ss) = depth ss := by simp [depth,Slot.challenge?]
       rw [len,schedule]
       rw [Routed] at route
       cases eq : audit h.log h.pending with
@@ -162,26 +163,26 @@ theorem follows (total : Total supply ss k xs)
 
 /-- Real prefix to ideal trace, with the actual auditor supplied as the
     interface's auxiliary input. The inner provider here is fixed, hence
-    the singleton inner tape. All commitment coins are interface seeds. -/
+    the singleton inner tape. The interface seed supplies all blinding randomness. -/
 theorem prefix_ideal {inputs : List Message} (total : Total supply ss 0 inputs)
-    (route : Routed a commit coins audit supply ss 0 (initial inputs) inputs [] real)
+    (route : Routed a commit randomness audit supply ss 0 (initial inputs) inputs [] real)
     {single : (Message → Bool) → Prop} {early : (PrefixView → Bool) → Prop} {δ : Nat}
-    (hides : Schedule.Hiding commit coins δ single early (depth ss)
+    (hides : Schedule.Hiding commit randomness δ single early (depth ss)
       (schedule audit ss 0 (initial inputs))) :
-    Verity.Security.Close early (Schedule.loss coins δ (depth ss))
-      ((Schedule.tapes coins (depth ss)).map fun rs => prefixView a (real rs))
+    Verity.Security.Close early (Schedule.loss randomness δ (depth ss))
+      ((Schedule.tapes randomness (depth ss)).map fun rs => prefixView a (real rs))
       (ideal (fun (_ _ : Unit) => shape ss []) [()] (publicInterface commit inputs)
-        (Schedule.tapes coins (depth ss)) audit ()) := by
+        (Schedule.tapes randomness (depth ss)) audit ()) := by
   have eq := (render_shape ss [] (fun _ => (none : Option Message)) audit 0 (initial inputs)).2
   simp only [sendBatch] at eq
   simp only [ideal,traces,List.map_singleton,publicInterface,eq,← List.map_eq_flatMap]
   exact Schedule.hidden (follows total route) hides
 
 private abbrev restoreSlots (commit : Commit) (ss : Layout I p v) :=
-  restore (fun slot : Slot I p v => slot.coins.isSome) (fun _ => true) commit ss
+  restore (fun slot : Slot I p v => slot.challenge?.isSome) (fun _ => true) commit ss
 
-private theorem recover (route : Routed a commit coins audit supply ss k h xs w real)
-    {rs : Schedule.Tape} (mem : rs ∈ Schedule.tapes coins (depth ss))
+private theorem recover (route : Routed a commit randomness audit supply ss k h xs w real)
+    {rs : Schedule.Tape} (mem : rs ∈ Schedule.tapes randomness (depth ss))
     {s : List Message} (pub : (prefixView a (real rs)).2 = some s) (i : Nat) :
     ∃ rest openings, s = h.statement ++ rest ∧
       witness a (real rs) = some (w ++ openings) ∧
@@ -197,7 +198,7 @@ private theorem recover (route : Routed a commit coins audit supply ss k h xs w 
     cases slot with
     | reply width req active f =>
       have len : depth (.reply width req active f :: ss) = depth ss + 1 := by
-        simp [depth,Slot.coins]
+        simp [depth,Slot.challenge?]
       rw [len] at mem
       rw [Routed] at route
       split at route
@@ -214,10 +215,10 @@ private theorem recover (route : Routed a commit coins audit supply ss k h xs w 
       · intro ok
         obtain ⟨ms,opened,good⟩ := inv ok
         refine ⟨m :: ms,?_,eq,good⟩
-        simp [restoreSlots,restore,Slot.coins] at opened ⊢
+        simp [restoreSlots,restore,Slot.challenge?] at opened ⊢
         exact opened
     | challenge slot active =>
-      have len : depth (.challenge slot active :: ss) = depth ss := by simp [depth,Slot.coins]
+      have len : depth (.challenge slot active :: ss) = depth ss := by simp [depth,Slot.challenge?]
       rw [len] at mem
       rw [Routed] at route
       split at route
@@ -230,7 +231,7 @@ private theorem recover (route : Routed a commit coins audit supply ss k h xs w 
         rw [sized,Bool.and_eq_true,beq_iff_eq] at ok
         obtain ⟨ms,opened,good⟩ := inv ok.2
         refine ⟨m :: ms,?_,ok.1,good⟩
-        simp [restoreSlots,restore,Slot.coins] at opened ⊢
+        simp [restoreSlots,restore,Slot.challenge?] at opened ⊢
         exact opened
 
 theorem canonical {ms : List Message} (good : Generated supply ss k xs ms) :
@@ -262,8 +263,8 @@ theorem canonical {ms : List Message} (good : Generated supply ss k xs ms) :
     with correctly sized challenges, recover an honest canonical transcript
     and its exact private opening from the delivered wires. -/
 theorem opens {b : Normalized I p v n} {inputs : List Message} (len : inputs.length = n)
-    (route : Routed a commit coins audit supply b.slots 0 (initial inputs) inputs [] real)
-    {rs : Schedule.Tape} (mem : rs ∈ Schedule.tapes coins (depth b.slots))
+    (route : Routed a commit randomness audit supply b.slots 0 (initial inputs) inputs [] real)
+    {rs : Schedule.Tape} (mem : rs ∈ Schedule.tapes randomness (depth b.slots))
     {s : List Message} (pub : (prefixView a (real rs)).2 = some s)
     (ok : sized b.slots (s.drop n) = true) :
     ∃ w ms, witness a (real rs) = some w ∧
@@ -282,6 +283,45 @@ theorem opens {b : Normalized I p v n} {inputs : List Message} (len : inputs.len
 
 open Verity.Security
 
+/-- Concealment alone hides the actual prefix. This needs neither source
+    acceptance nor an outer proof. -/
+theorem private_conceal {b : Normalized I p v n} {key : Nat → I p Message}
+    {blind : Nat → Message → Provider I Id}
+    {single : (Message → Bool) → Prop} {early : (PrefixView → Bool) → Prop} {δ : Nat}
+    (built : b.conceal key commit = .ok a) (audit : Auditor) (inputs : Fin n → Message)
+    (put : ∀ j r, blind j r (key j) = some r)
+    (total : Total supply b.slots 0 (List.ofFn inputs))
+    (hide : Schedule.Hiding commit randomness δ single early (depth b.slots)
+      (schedule audit b.slots 0 (initial (List.ofFn inputs)))) :
+    let rs := Schedule.tapes randomness (depth b.slots)
+    Close early (Schedule.loss randomness δ (depth b.slots))
+      (rs.map fun r => prefixView a
+        (run v a.body audit (prefixSupply supply blind r) (start inputs)))
+      (rs.map (Schedule.sample commit (schedule audit b.slots 0 (initial (List.ofFn inputs))))) :=
+  Schedule.hidden (follows total (routed built audit inputs (feeds put supply _))) hide
+
+/-- On a complete, well-formed history, honest source acceptance gives
+    a true outer statement. This needs no hiding or totality. -/
+theorem ready_conceal {source : Interaction I p v (Fin n) Unit} {key : Nat → I p Message}
+    (built : (normalize source).conceal key commit = .ok a) (inputs : Fin n → Message)
+    (route : Routed a commit randomness audit supply (normalize source).slots 0
+      (initial (List.ofFn inputs)) (List.ofFn inputs) [] real)
+    (perfect : ∀ ms, Generated supply (normalize source).slots 0 (List.ofFn inputs) ms →
+      (Normalize.replay source inputs).run ((normalize source).project (List.ofFn inputs ++ ms)) =
+        some ((fun _ => [true]),[]))
+    {rs : Schedule.Tape} (mem : rs ∈ Schedule.tapes randomness (depth (normalize source).slots))
+    {s : List Message} (pub : (prefixView a (real rs)).2 = some s)
+    (ok : sized (normalize source).slots (s.drop n) = true) :
+    ready a (real rs) := by
+  obtain ⟨w,ms,priv,opened,canon,legal⟩ :=
+    opens (b := normalize source) (List.length_ofFn (f := inputs)) route mem pub ok
+  refine ready_of_replay built pub priv opened canon ?_
+  have eq : (fun i : Fin n => (List.ofFn inputs ++ ms)[i.val]?.getD []) = inputs := by
+    funext i
+    simp [List.getElem?_append_left,i.isLt]
+  rw [eq]
+  exact perfect ms legal
+
 /-- Specialization to the slot compiler. The only source obligations are
     total replies (including on malformed histories) and perfect
     replay on Generated transcripts. The latter quantifies over arbitrary
@@ -291,15 +331,18 @@ theorem private_normalize {A T : Type} {source : Interaction I p v (Fin n) Unit}
     (concealed : (normalize source).conceal key commit = .ok a)
     (built : a.recurse outer = .ok g)
     (auditor : A → Auditor) (supported : X → Prop) (inputs : Fin n → Message)
-    (coins : List Message) (ts : List T) (provider : X → Supply I)
-    (first : X → Schedule.Tape → Supply I) (joint : X → Schedule.Tape → T → Supply I)
+    (randomness : List Message) (ts : List T) (provider : X → Supply I)
+    (blind : Nat → Message → Provider I Id) (put : ∀ j r, blind j r (key j) = some r)
+    (late : X → Schedule.Tape → T → Supply I)
     (reject : A → View → List Message → View)
     (zkSim : A → View → List Message → T → View)
     (single : (Message → Bool) → Prop) (early : (PrefixView → Bool) → Prop)
     (tests : (View → Bool) → Prop) (efficient : List View → Prop) (δ ε : Nat) :
     let slots := (normalize source).slots
+    let first := fun x => prefixSupply (provider x) blind
+    let joint := fun x r t => combined slots (first x r) (late x r t)
     let args := List.ofFn inputs
-    let rs := Schedule.tapes coins (depth slots)
+    let rs := Schedule.tapes randomness (depth slots)
     let tree := fun i => schedule (auditor i) slots 0 (initial args)
     let valid := fun s : List Message => sized slots (s.drop n)
     let before := fun i x r => run v a.body (auditor i) (first x r) (start inputs)
@@ -307,40 +350,35 @@ theorem private_normalize {A T : Type} {source : Interaction I p v (Fin n) Unit}
       (auditor i) (joint x r t) (before i x r)).2.2
     let blockedTurns := verifierTurns v (outer a.publicSize a.privateSize a.check).operations
     let sim := resume valid blockedTurns reject zkSim
-    (∀ i, Schedule.Hiding commit coins δ single early (depth slots) (tree i)) →
+    (∀ i, Schedule.Hiding commit randomness δ single early (depth slots) (tree i)) →
     (∀ x, supported x → ∀ ms, Generated (provider x) slots 0 args ms →
       (Normalize.replay source inputs).run ((normalize source).project (args ++ ms)) =
         some ((fun _ => [true]),[])) →
     (∀ x, supported x → Total (provider x) slots 0 args) →
-    (∀ x, supported x → Feeds (provider x) key 0 (depth slots) (first x)) →
     (∀ i, efficient ((rs.map (Schedule.sample commit (tree i))).flatMap fun h => ts.map (sim i h))) →
     (∀ i test, tests test → ∀ t ∈ ts, early (fun h => test (sim i h t))) →
-    (∀ x, supported x → ∀ r ∈ rs, ∀ t ∈ ts,
-      ∀ j, j < 3 * depth slots → @joint x r t j = @first x r j) →
     (∀ i x, supported x → ∀ r ∈ rs, ∀ s, (prefixView a (before i x r)).2 = some s →
       valid s = true → ready a (before i x r) →
       Close tests ε (ts.map (after i x r)) (ts.map (zkSim i (before i x r).2.2 s))) →
     (∀ i x, supported x → ∀ r ∈ rs, ∀ s, (prefixView a (before i x r)).2 = some s →
       valid s = false → ∀ t ∈ ts, after i x r t = reject i (before i x r).2.2 s) →
     Private (Dist := List) (fun i x => views v g (auditor i) inputs rs ts (joint x))
-      supported efficient (Close tests (rs.length * ε + ts.length * Schedule.loss coins δ (depth slots))) := by
-  intro slots args rs tree valid before after blockedTurns sim hide perfect total feed small closed agree zk bad
-  have route := fun i x hx => routed (coins := coins) concealed (auditor i) inputs (feed x hx)
-  let honest := fun x xs => ∃ ms, xs = args ++ ms ∧ Generated (provider x) slots 0 args ms
-  refine private_adaptive concealed built auditor supported inputs coins (depth slots) ts first joint
-    tree valid honest blockedTurns reject zkSim single early tests efficient δ ε hide ?_
-    small closed (fun i x hx r hr t ht => stable concealed (auditor i) inputs (agree x hx r hr t ht))
-    (fun i x hx => follows (total x hx) (route i x hx)) ?_ zk bad
-    (fun i x _ r _ missing t _ => outer_skips built (auditor i) (joint x r t) (before i x r) missing)
-  · rintro x hx _ ⟨ms,rfl,legal⟩
-    have publicInputs : (fun i : Fin n => (args ++ ms)[i.val]?.getD []) = inputs := by
-      funext i
-      simp [args,List.getElem?_append_left,i.isLt]
-    rw [publicInputs]
-    exact perfect x hx ms legal
-  · intro i x hx r hr s pub ok
-    obtain ⟨w,ms,priv,opened,canon,legal⟩ :=
-      opens (b := normalize source) (List.length_ofFn (f := inputs)) (route i x hx) hr pub ok
-    exact ⟨w,args ++ ms,priv,opened,canon,ms,rfl,legal⟩
+      supported efficient (Close tests (rs.length * ε + ts.length * Schedule.loss randomness δ (depth slots))) := by
+  intro slots first joint args rs tree valid before after blockedTurns sim hide perfect total small closed zk bad
+  have continuation : ∀ i x, supported x → ∀ r ∈ rs,
+      Close tests ε (ts.map (after i x r)) (ts.map (sim i (prefixView a (before i x r)))) := by
+    intro i x hx r hr
+    refine resume_close (h := prefixView a (before i x r)) ?_ (bad i x hx r hr)
+      (fun missing t _ => outer_skips built (auditor i) (joint x r t) (before i x r) missing)
+    intro s pub ok
+    exact zk i x hx r hr s pub ok (ready_conceal concealed inputs
+      (routed concealed (auditor i) inputs (feeds put (provider x) _)) (perfect x hx) hr pub ok)
+  exact private_recurse built auditor supported inputs rs ts first joint tests early efficient
+    (Schedule.loss randomness δ (depth slots)) ε (fun i => rs.map (Schedule.sample commit (tree i)))
+    sim small closed
+    (fun i x _ r _ t _ => stable concealed (auditor i) inputs (fun _ hj => combined_first hj))
+    (fun i x hx => private_conceal concealed (auditor i) inputs put (total x hx) (hide i))
+    (fun i x hx r hr _ => continuation i x hx r hr)
+    (fun i x hx r hr _ => continuation i x hx r hr)
 
 end Rounds.Recursion.Slots

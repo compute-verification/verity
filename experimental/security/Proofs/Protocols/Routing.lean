@@ -8,7 +8,7 @@ open Verity Normalized Graph
 variable {I : Inputs} {p v : Party} {n s w k : Nat} {X Y : Type}
     {ss : Layout I p v} {a : Graph.Concealed I p v n} {commit : Commit}
     {key : Nat → I p Message} {ports : Ports X}
-    {coins : List Message} {audit : Auditor} {supply : Supply I}
+    {randomness : List Message} {audit : Auditor} {supply : Supply I}
 
 private abbrev Body (I : Inputs) (X : Type) (s w : Nat) :=
   Dataflow (Action I) WireFn X (Fin s ⊕ Fin w)
@@ -57,6 +57,20 @@ private theorem append {l : List X} {lift : X → Y}
   rw [read,List.map_append,List.map_map,eq,List.mapM_append]
   rfl
 
+theorem combined_first {first late : Supply I} {j : Nat} (hj : j < 3 * depth ss) :
+    @combined I p v ss first late j = @first j := by
+  funext q α req
+  simp [combined,hj]
+
+theorem feeds {blind : Nat → Message → Provider I Id}
+    (put : ∀ j r, blind j r (key j) = some r) (source : Supply I) (d : Nat) :
+    Feeds source key 0 d (prefixSupply source blind) := by
+  constructor
+  · intro rs j _ α req
+    simp [prefixSupply]
+  · intro rs j _ r hr
+    simp [prefixSupply,show (3*j+1)/3 = j by omega, show (3*j+1)%3 = 1 by omega,hr,put]
+
 private theorem advance {first : Schedule.Tape → Supply I} {d : Nat}
     (feed : Feeds supply key k (d+1) first) (r : Message) :
     Feeds supply key (k+1) d (fun rs => first (r :: rs)) := by
@@ -66,7 +80,7 @@ private theorem advance {first : Schedule.Tape → Supply I} {d : Nat}
     exact feed.reply (r :: rs) (j+1) (by omega) req
   · intro rs j hj u hu
     rw [show k+1+j = k+(j+1) by omega]
-    exact feed.coin (r :: rs) (j+1) (by omega) u hu
+    exact feed.blindAt (r :: rs) (j+1) (by omega) u hu
 
 private theorem blocked {body : Body I X a.publicSize a.privateSize}
     (built : routeSlots key commit a.publicSize a.privateSize ss k ports = .ok body)
@@ -96,7 +110,7 @@ private theorem blocked {body : Body I X a.publicSize a.privateSize}
       simp only [Ports.challenge,append (env := env) (env' := extend env none)
         (lift := Sum.inl) rfl,hist,pub] at next
       have len : skips (.challenge slot active :: ss) = skips ss + 1 := by
-        simp [skips,Slot.coins]
+        simp [skips,Slot.challenge?]
       rw [len,List.replicate_succ']
       simp only [List.append_assoc,List.singleton_append]
       simp only [observe,beq_self_eq_true,ite_true]
@@ -111,7 +125,7 @@ private theorem blocked {body : Body I X a.publicSize a.privateSize}
       have next := ih eq (env := env') i log
       simp only [Ports.reply,append (env := env) (env' := env')
         (lift := fun x => Sum.inl (Sum.inl (Sum.inl x))) rfl,hist,pub,wait] at next
-      have len : skips (.reply width req active f :: ss) = skips ss := by simp [skips,Slot.coins]
+      have len : skips (.reply width req active f :: ss) = skips ss := by simp [skips,Slot.challenge?]
       rw [len]
       simp only [step,observe,Action.ofFn,beq_eq_false_iff_ne.mpr ne,Bool.false_eq_true,ite_false]
       exact next rfl rfl rfl
@@ -123,7 +137,7 @@ private theorem send {α : Type} {width : Nat} {req : I p α}
     {first : Supply I}
     (ne : p ≠ v) (hist : read env ports.history = some xs)
     (good : answer supply k width req active f xs = some m)
-    (ask : first (3*k) req = supply (3*k) req) (coin : first (3*k+1) (key k) = some r) :
+    (ask : first (3*k) req = supply k req) (blindAt : first (3*k+1) (key k) = some r) :
     let reply : Action I ports.history.length := ⟨p,.whenActive req active,fun x ms =>
       match x with
       | none => some (List.replicate width false)
@@ -141,7 +155,7 @@ private theorem send {α : Type} {width : Nat} {req : I p α}
     split <;> rename_i h <;> simp only [h] at good <;> exact good
   have blind : sample.respond (first (3*k+1)) [m] = some r := by
     change (first (3*k+1) (key k)).bind (fun x => some x) = some r
-    rw [coin]
+    rw [blindAt]
     rfl
   rw [step,fetch,hist]
   have party : reply.party = p := rfl
@@ -165,7 +179,7 @@ private theorem deliveries {body : Body I X a.publicSize a.privateSize}
     (feed : Feeds supply key k (depth ss) first)
     (hist : read env ports.history = some xs) (pub : read env ports.statement = some h.statement)
     (priv : read env ports.witness = some ws) (wait : read env ports.pending = some h.pending) :
-    Routed a commit coins audit supply ss k h xs ws
+    Routed a commit randomness audit supply ss k h xs ws
       (fun rs => run v body audit (first rs) (env,3*k,h.log)) := by
   induction ss generalizing X k first h xs ws with
   | nil =>
@@ -183,7 +197,7 @@ private theorem deliveries {body : Body I X a.publicSize a.privateSize}
       rename_i rest eq
       cases built
       rw [show depth (.reply width req active f :: ss) = depth ss + 1 by
-        simp [depth,Slot.coins]] at feed
+        simp [depth,Slot.challenge?]] at feed
       rw [Routed]
       split
       · rename_i refused
@@ -214,17 +228,17 @@ private theorem deliveries {body : Body I X a.publicSize a.privateSize}
         (advance feed r)
       simp only [Ports.reply,Channel.send,append (env := env) (env' := env')
         (lift := fun x => Sum.inl (Sum.inl (Sum.inl x))) rfl,hist,pub,priv,wait] at next
-      refine Eq.mpr (congrArg (Routed a commit coins audit supply ss (k+1)
+      refine Eq.mpr (congrArg (Routed a commit randomness audit supply ss (k+1)
         (h.send (commit k m r)) (xs ++ [m]) (ws ++ [m,r])) ?_) (next rfl rfl rfl rfl)
       funext rs
       exact send ne hist ok (feed.reply (r :: rs) 0 (by omega) req)
-        (feed.coin (r :: rs) 0 (by omega) r rfl)
+        (feed.blindAt (r :: rs) 0 (by omega) r rfl)
     | challenge slot active =>
       simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built
       split at built <;> try contradiction
       rename_i rest eq
       cases built
-      rw [show depth (.challenge slot active :: ss) = depth ss by simp [depth,Slot.coins]] at feed
+      rw [show depth (.challenge slot active :: ss) = depth ss by simp [depth,Slot.challenge?]] at feed
       rw [Routed]
       simp only [step,fetch,wait,observe,beq_self_eq_true,ite_true]
       split
@@ -260,10 +274,39 @@ private theorem compiled {b : Normalized I p v n} (built : b.conceal key commit 
 theorem routed {b : Normalized I p v n} (built : b.conceal key commit = .ok a)
     (audit : Auditor) (inputs : Fin n → Message) {first : Schedule.Tape → Supply I}
     (feed : Feeds supply key 0 (depth b.slots) first) :
-    Routed a commit coins audit supply b.slots 0 (initial (List.ofFn inputs))
+    Routed a commit randomness audit supply b.slots 0 (initial (List.ofFn inputs))
       (List.ofFn inputs) [] (fun rs => run v a.body audit (first rs) (start inputs)) := by
   obtain ⟨ne,eq⟩ := compiled built
   exact deliveries eq ne feed (initial_read inputs) (initial_read inputs) rfl (initial_read inputs)
+
+private theorem route_counts {body : Body I X s w}
+    (built : routeSlots key commit s w ss k ports = .ok body) (ne : p ≠ v) :
+    body.operations.length = 3 * depth ss + skips ss ∧
+      verifierTurns v body.operations = skips ss := by
+  induction ss generalizing X k with
+  | nil =>
+    rw [routeSlots] at built
+    repeat' first | contradiction | split at built
+    cases built
+    exact ⟨rfl,rfl⟩
+  | cons slot ss ih =>
+    cases slot <;>
+      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built <;>
+      split at built <;> try contradiction
+    all_goals
+      rename_i eq
+      cases built
+      obtain ⟨len,turns⟩ := ih eq
+      unfold verifierTurns at turns
+      simp [Dataflow.operations,len,verifierTurns,turns,Action.ofFn,ne,depth,skips,
+        Slot.challenge?] at * <;> omega
+
+/-- Exact reserved action counts. These count operation nodes, including
+    skips. They do not price local work or recomputation. -/
+theorem conceal_counts {b : Normalized I p v n} (built : b.conceal key commit = .ok a) :
+    a.body.operations.length = 3 * depth b.slots + skips b.slots ∧
+      verifierTurns v a.body.operations = skips b.slots :=
+  route_counts (compiled built).2 (compiled built).1
 
 -- The compiler emits only actions and a return. Count prover actions
 -- syntactically, even those skipped on a particular execution.
@@ -290,11 +333,11 @@ private theorem budget {body : Body I X s w}
       split at built <;> try contradiction
     · rename_i eq
       cases built
-      simp only [depth,List.countP_cons,Slot.coins,Option.isNone_none,ite_true,Nat.mul_succ]
+      simp only [depth,List.countP_cons,Slot.challenge?,Option.isNone_none,ite_true,Nat.mul_succ]
       exact .send (.send (.send (ih eq)))
     · rename_i eq
       cases built
-      simp [depth,Slot.coins]
+      simp [depth,Slot.challenge?]
       exact .ask rfl (ih eq)
 
 private theorem independent {body : Dataflow (Action I) WireFn X Y} {d : Nat}
@@ -338,12 +381,12 @@ private theorem fits (key : Nat → I p Message) (commit : Commit) (ss : Layout 
     | reply width req active f =>
       obtain ⟨body,eq⟩ := ih ports.reply (k+1)
         (by simp [Ports.reply,hs]; omega)
-        (by simp [Ports.reply,hw,depth,Slot.coins]; omega)
+        (by simp [Ports.reply,hw,depth,Slot.challenge?]; omega)
       simp [routeSlots,eq,Bind.bind,Except.bind,pure,Except.pure]
     | challenge slot active =>
       obtain ⟨body,eq⟩ := ih ports.challenge k
         (by simp [Ports.challenge,hs]; omega)
-        (by simp [Ports.challenge,hw,depth,Slot.coins])
+        (by simp [Ports.challenge,hw,depth,Slot.challenge?])
       simp [routeSlots,eq,Bind.bind,Except.bind,pure,Except.pure]
 
 /-- No additional syntactic admissibility test on the inner argument. -/

@@ -79,22 +79,22 @@ theorem PublicCoins.product {A B H : Type} (past : List A) (fresh : List B)
 
 /-- An active challenge can occupy different slots on different runs.
     Decide whether to keep each slot from its own pre-release history.
-    Retain the index and the full history, including unused earlier coins.
+    Retain the index and the full history, including unused earlier challenges.
     The equivalence rules out selecting a slot after seeing its bits. -/
 theorem PublicCoins.select {Run J H : Type} {runs : List Run} {width : Nat}
-    {before : J → Run → Option H} {coin : J → Run → Option Message}
-    (fresh : ∀ j, PublicCoins runs width (before j) (coin j))
+    {before : J → Run → Option H} {challenge : J → Run → Option Message}
+    (fresh : ∀ j, PublicCoins runs width (before j) (challenge j))
     (keep : J → H → Bool) (active : Run → Option (J × H))
     (whenActive : ∀ w j h, active w = some (j,h) ↔ before j w = some h ∧ keep j h = true) :
-    PublicCoins runs width active (fun w => (active w).bind fun (j,_) => coin j w) := by
+    PublicCoins runs width active (fun w => (active w).bind fun (j,_) => challenge j w) := by
   rintro ⟨j,h⟩ bits
   by_cases use : keep j h = true
   · have prior : (fun w => active w = some (j,h)) = (fun w => before j w = some h) := by
       funext w
       simp [whenActive,use]
     have event : (fun w => active w = some (j,h) ∧
-        (active w).bind (fun (i,_) => coin i w) = some (List.ofFn bits)) =
-        (fun w => before j w = some h ∧ coin j w = some (List.ofFn bits)) := by
+        (active w).bind (fun (i,_) => challenge i w) = some (List.ofFn bits)) =
+        (fun w => before j w = some h ∧ challenge j w = some (List.ofFn bits)) := by
       funext w
       by_cases e : active w = some (j,h)
       · simp [e,((whenActive w j h).mp e).1]
@@ -139,7 +139,7 @@ def slotAt (start : Nat) (slots : List (Slot I p v)) (i : Nat) :=
 theorem project_append (start : Nat) (slots : List (Slot I p v)) (xs : List Message) (m : Message) :
     Normalize.project start slots (xs ++ [m]) = Normalize.project start slots xs ++
       ((slotAt start slots xs.length).bind fun s =>
-        if s.active xs then some (s.coins,m) else none).toList := by
+        if s.active xs then some (s.challenge?,m) else none).toList := by
   induction slots generalizing start with
   | nil => simp [Normalize.project,slotAt]
   | cons s ss ih =>
@@ -171,46 +171,46 @@ variable (a : Normalized I p v n)
 
 /-- Challenges in source order. A repeated request still represents a
     separate draw at each active position. -/
-def projectedCoins (xs : List Message) : List Message :=
+def projectedChallenges (xs : List Message) : List Message :=
   (a.project xs).filterMap fun (tag,m) => tag.map (fun _ => m)
 
-private def nextCoin (xs : List Message) : Option Nat :=
+private def nextChallenge (xs : List Message) : Option Nat :=
   (slotAt n a.slots xs.length).bind fun s =>
-    if s.active xs then s.coins.map Prod.snd else none
+    if s.active xs then s.challenge?.map Prod.snd else none
 
-private theorem coins_append (xs : List Message) (m : Message) :
-    a.projectedCoins (xs ++ [m]) = a.projectedCoins xs ++
-      ((a.nextCoin xs).map fun _ => m).toList := by
-  unfold projectedCoins project nextCoin
+private theorem challenges_append (xs : List Message) (m : Message) :
+    a.projectedChallenges (xs ++ [m]) = a.projectedChallenges xs ++
+      ((a.nextChallenge xs).map fun _ => m).toList := by
+  unfold projectedChallenges project nextChallenge
   rw [project_append,List.filterMap_append]
   cases slotAt n a.slots xs.length with
   | none => rfl
-  | some s => cases h : s.active xs <;> cases e : s.coins <;> simp [h,e]
+  | some s => cases h : s.active xs <;> cases e : s.challenge? <;> simp [h,e]
 
-private theorem coins_prefix (xs : List Message) {i j : Nat} (le : i ≤ j) (bound : j ≤ xs.length) :
-    a.projectedCoins (xs.take i) <+: a.projectedCoins (xs.take j) := by
+private theorem challenges_prefix (xs : List Message) {i j : Nat} (le : i ≤ j) (bound : j ≤ xs.length) :
+    a.projectedChallenges (xs.take i) <+: a.projectedChallenges (xs.take j) := by
   induction j with
   | zero => simp [show i = 0 by omega]
   | succ j ih =>
     by_cases eq : i = j+1
     · simp [eq]
-    rw [List.take_succ_eq_append_getElem (show j < xs.length by omega),coins_append]
+    rw [List.take_succ_eq_append_getElem (show j < xs.length by omega),challenges_append]
     exact List.prefix_append_of_prefix (ih (by omega) (by omega))
 
 private def keep (width rank : Nat) (xs : List Message) : Bool :=
-  a.nextCoin xs == some width && (a.projectedCoins xs).length == rank
+  a.nextChallenge xs == some width && (a.projectedChallenges xs).length == rank
 
-private theorem coin_at (xs : List Message) {i width rank : Nat} (le : i ≤ xs.length)
+private theorem challenge_at (xs : List Message) {i width rank : Nat} (le : i ≤ xs.length)
     (use : a.keep width rank (xs.take i) = true) :
-    (a.projectedCoins xs)[rank]? = xs[i]? := by
+    (a.projectedChallenges xs)[rank]? = xs[i]? := by
   simp only [keep,Bool.and_eq_true,beq_iff_eq] at use
   by_cases eq : i = xs.length
   · subst i
     rw [List.take_length] at use
     simp [← use.2]
   have lt : i < xs.length := by omega
-  obtain ⟨tail,e⟩ := a.coins_prefix xs (i := i+1) (j := xs.length) lt (by omega)
-  rw [List.take_length,List.take_succ_eq_append_getElem lt,coins_append,use.1] at e
+  obtain ⟨tail,e⟩ := a.challenges_prefix xs (i := i+1) (j := xs.length) lt (by omega)
+  rw [List.take_length,List.take_succ_eq_append_getElem lt,challenges_append,use.1] at e
   rw [← e,← use.2,List.append_assoc,List.getElem?_append_right (by omega)]
   simp [List.getElem?_eq_getElem lt]
 
@@ -223,7 +223,7 @@ private theorem unique (xs : List Message) {i j width rank : Nat} (hi : i ≤ xs
     · exact Nat.le_antisymm le (this i j hj u v le)
     · exact Nat.le_antisymm (this j i hi v u le) le
   intro x y bound ux uy le
-  have eq := a.coin_at (xs.take y) (i := x) (width := width) (rank := rank)
+  have eq := a.challenge_at (xs.take y) (i := x) (width := width) (rank := rank)
     (by rw [List.length_take_of_le bound]; exact le) (by rwa [List.take_take,Nat.min_eq_left le])
   simp only [keep,Bool.and_eq_true,beq_iff_eq] at uy
   rw [List.getElem?_eq_none (Nat.le_of_eq uy.2)] at eq
@@ -250,39 +250,39 @@ private theorem locate_eq (width rank : Nat) (xs : List Message) (i : Nat) :
 /-- The selector covers exactly the challenges that appear in the
     projection once the corresponding message is present. -/
 theorem projected_iff (xs : List Message) (rank : Nat) (m : Message) :
-    (a.projectedCoins xs)[rank]? = some m ↔
+    (a.projectedChallenges xs)[rank]? = some m ↔
       ∃ width i, a.locate width rank xs = some i ∧ xs[i]? = some m := by
   constructor
   · intro seen
-    suffices ∀ j, j ≤ xs.length → (a.projectedCoins (xs.take j))[rank]? = some m →
+    suffices ∀ j, j ≤ xs.length → (a.projectedChallenges (xs.take j))[rank]? = some m →
         ∃ width i, a.locate width rank xs = some i ∧ xs[i]? = some m from
       this xs.length (by omega) (by simpa)
     intro j
     induction j with
     | zero =>
-      have empty : a.projectedCoins [] = [] := by
-        unfold projectedCoins project Normalize.project
+      have empty : a.projectedChallenges [] = [] := by
+        unfold projectedChallenges project Normalize.project
         simp
       simp [empty]
     | succ j ih =>
       intro bound h
-      rw [List.take_succ_eq_append_getElem bound,coins_append] at h
-      by_cases earlier : rank < (a.projectedCoins (xs.take j)).length
+      rw [List.take_succ_eq_append_getElem bound,challenges_append] at h
+      by_cases earlier : rank < (a.projectedChallenges (xs.take j)).length
       · rw [List.getElem?_append_left earlier] at h
         exact ih (by omega) h
       rw [List.getElem?_append_right (by omega)] at h
-      cases e : a.nextCoin (xs.take j) with
+      cases e : a.nextChallenge (xs.take j) with
       | none => simp [e] at h
       | some width =>
         simp only [e,Option.map_some,Option.toList_some,List.getElem?_singleton] at h
         split at h
         · have use : a.keep width rank (xs.take j) = true := by
-            simp [keep,e,show (a.projectedCoins (xs.take j)).length = rank by omega]
+            simp [keep,e,show (a.projectedChallenges (xs.take j)).length = rank by omega]
           exact ⟨width,j,(a.locate_eq ..).mpr ⟨by omega,use⟩,(List.getElem?_eq_getElem bound).trans h⟩
         · contradiction
   · rintro ⟨width,i,loc,seen⟩
     obtain ⟨bound,use⟩ := (a.locate_eq ..).mp loc
-    exact (a.coin_at xs bound use).trans seen
+    exact (a.challenge_at xs bound use).trans seen
 
 variable {Run H : Type} (width rank : Nat) (messages : Run → List Message) (side : Nat → Run → H)
 
@@ -290,7 +290,7 @@ variable {Run H : Type} (width rank : Nat) (messages : Run → List Message) (si
     Include any other information available to the prover in side. -/
 def before (i : Nat) (w : Run) : Option (List Message × H) :=
   if i ≤ (messages w).length ∧
-      ((slotAt n a.slots i).bind Slot.coins).map Prod.snd = some width then
+      ((slotAt n a.slots i).bind Slot.challenge?).map Prod.snd = some width then
     some ((messages w).take i,side i w)
   else none
 
@@ -307,7 +307,7 @@ private theorem whenSelected (w : Run) (i : Nat) (h : List Message × H) :
     subst j
     refine ⟨?_,use⟩
     have active := (Bool.and_eq_true _ _ |>.mp use).1
-    simp only [beq_iff_eq,nextCoin,List.length_take_of_le le] at active
+    simp only [beq_iff_eq,nextChallenge,List.length_take_of_le le] at active
     unfold before
     cases e : slotAt n a.slots i with
     | none => simp [e] at active
@@ -332,7 +332,7 @@ theorem publicCoins {runs : List Run}
     (fresh : ∀ i, PublicCoins runs width (a.before width messages side i)
       (fun w => (messages w)[i]?)) :
     PublicCoins runs width (a.selected width rank messages side)
-      (fun w => (a.projectedCoins (messages w))[rank]?) := by
+      (fun w => (a.projectedChallenges (messages w))[rank]?) := by
   have law := PublicCoins.select fresh (fun _ h => a.keep width rank h.1)
     (a.selected width rank messages side) (a.whenSelected width rank messages side)
   rintro ⟨i,h⟩ bits
@@ -345,7 +345,7 @@ theorem publicCoins {runs : List Run}
   | some pair =>
     obtain ⟨j,loc,rfl⟩ := Option.map_eq_some_iff.mp e
     obtain ⟨bound,use⟩ := (a.locate_eq _ _ _ _).mp loc
-    rw [a.coin_at _ bound use]
+    rw [a.challenge_at _ bound use]
     rfl
 
 end Rounds.Normalized

@@ -12,7 +12,7 @@ variable (provide : Nat → Provider I Id)
     as the runtime. A complete tape can be sampled before any replies. -/
 def verifierTape (start : Nat) (slots : List (Slot I p v)) : Option Tape :=
   ((slots.zipIdx start).filterMap fun (s,i) =>
-    s.coins.map fun c => (challenge v [] c).respond (provide i) []).mapM id
+    s.challenge?.map fun c => (challenge v [] c).respond (provide i) []).mapM id
 
 /-- An arbitrary prefix-dependent prover and the actual verifier. -/
 def answer (p : Party) (i : Nat) (r : Round I) (xs : List Message) : Id (Option Message) :=
@@ -64,7 +64,7 @@ private theorem runSlots (different : p ≠ v) (h : History)
       cases s with
       | reply => exact ⟨rs,given,fun _ => by simp [answer,Slot.round,fill,Id.run]⟩
       | challenge c active =>
-        simp only [Slot.coins,Option.map_some,List.mapM_cons,id_eq,Option.bind_eq_bind,
+        simp only [Slot.challenge?,Option.map_some,List.mapM_cons,id_eq,Option.bind_eq_bind,
           Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq] at given
         obtain ⟨r,get,tail,more,rfl⟩ := given
         refine ⟨tail,more,fun xs => ?_⟩

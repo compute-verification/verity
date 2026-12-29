@@ -143,14 +143,37 @@ For a new base argument, show that its decoder identifies the [selected child an
 
 ### What can vary?
 
-An [`Interaction`](protocols/Dataflow.lean) is the same graph specialized to three operations. The prover replies, the verifier issues a challenge, or either party computes a function of earlier messages. Only the first two put messages on the shared inner transcript. Private inputs enter through the prover’s replies and the verifier’s coins.
+An [`Interaction`](protocols/Dataflow.lean) is the same graph specialized to three operations. The prover replies, the verifier issues a challenge, or either party computes a function of earlier messages. Only the first two put messages on the shared inner transcript. Private inputs enter through the prover’s replies and the verifier’s challenges.
+
+### From a computation to an interaction
+
+Use [`interact rule`](protocols/Dataflow.lean) on a graph with message wires. The rule replaces one operation of arity $k$ by an `Interaction` from `Fin k` to `Unit`. The output is a wire for the next computation. The transcript records the messages. The two can be different.
+
+```lean
+def rule : ∀ {k}, Op k → Interaction Input "P" "V" (Fin k) Unit
+  | _, .echo => Interaction.challenged (.challenge,1) .send 1 echo
+
+def inner := load.pipe (interact rule (node.pipe node)) |>.pipe done
+```
+
+In the [checked example](../evidence/Proofs/Examples/Privacy.lean), `load` supplies an operand by private reply. Each node receives a one-bit verifier challenge. The same function `echo` returns the useful operand and its XOR with the challenge. The prover answers a unit request `.send` and sends the second result. Replay checks that result even if the final verdict ignores the useful wire. A wrong-width result sends zeros of the advertised width and fails replay. Withholding the unit input can still block the protocol.
+
+After concealment the order is
+
+```text
+commit(operand) → challenge₁ → commit(response₁) → challenge₂ → commit(response₂) → outer proof
+```
+
+The first commitment precedes both challenges. If the operand came from a request *after* the challenge, proving correctness on a fixed challenge sequence would give no such ordering. Establishing what a dishonest prover knew at release also requires a security argument about the commitments. A final response goes into the public statement, with its opening kept private.
+
+[`interact_pipe`](../security/Proofs/Protocols/Interaction.lean) is an equality of graphs. [`Dataflow.expand`](Dataflow.lean) preserves sharing, branch structure and loop scopes. [`replay_interact`](../security/Proofs/Protocols/Normalize.lean) lifts one replay law per operation, and [`TotalReplies.interact`](../security/Proofs/Protocols/Interaction.lean) lifts one availability law per operation. The example uses a verifier that can recompute the response. A cheaper check, another encoding or a proof about resource use needs its own rule or theorem.
 
 ### Execution and normalization
 
 * **Direct execution** uses `Move.map` for independent statements and `Move.scan` for steps that depend on a carry. Both take a public capacity. A map prepares an ordered list from earlier messages and runs one body per item. A scan computes its active count once before the first iteration. Only active iterations request answers. An inactive iteration keeps the carry and supplies the specified neutral output.
 * **[Normalization](protocols/proof/Normalize.lean)** reserves every possible reply and challenge. The prover fills an inactive reply with zeros up to its declared width without requesting a private input. The verifier checks the padding and issues every scheduled challenge on a complete run. Before each message arrives, `Normalized.project` uses the preceding messages to decide whether to keep it. The final decision checks both the padding and the active computation.
 
-To compose a fixed schedule, take `(normalize proof).graph` and run the whole period with `runFlow`. Local computations stay in the graph. For example, when sixteen prover replies use the same list of statements, the graph prepares the list once. The verifier reconstructs it independently from the received messages. Each active reply still requests its own private input. Each challenge still requests fresh coins.
+To compose a fixed schedule, take `(normalize proof).graph` and run the whole period with `runFlow`. Local computations stay in the graph. For example, when sixteen prover replies use the same list of statements, the graph prepares the list once. The verifier reconstructs it independently from the received messages. Each active reply still requests its own private input. Each challenge still requests fresh bits.
 
 The [numbered interpreter](../evidence/Reference/Fixed.lean) and its [equivalence proofs](../evidence/Proofs/Reference/Fixed.lean) remain in evidence for comparison with earlier fixed transcripts.
 
@@ -178,7 +201,7 @@ Choose a single public graph and bounds for all supported private inputs. The [g
 
 ```python
 fixed = normalize(inner)
-hidden = fixed.conceal(private_coins, commit)
+hidden = fixed.conceal(blinding, commit)
 proof = hidden.recurse(outer)
 whole = period(verifier, declaration, policy, proof, accounting)
 runFlow(whole, ...)
@@ -186,14 +209,14 @@ runFlow(whole, ...)
 
 Use `fixed.graph` in place of `proof` to test the padded argument on its own. Normalization reserves a position for each possible message and expands bounded loops. The standalone graph shares local expressions across replies. Concealment [compiles the normalized slots](protocols/proof/Recursion.lean) directly. A prover action reads the unsealed prefix and evaluates its slot on that prefix. [`prepareSlots_eq`](protocols/proof/Normalize.lean) justifies using lazy local bindings for the current prefix. Different replies can recompute local work. Account for prefix reads, rebuilding bindings and recomputation when estimating cost.
 
-`conceal` replaces each prover reply the inner verifier would read with a commitment. Before releasing the next challenge the verifier waits for all preceding commitments. For reply number $i$, the prover privately requests coins $r_i$ and computes $d_i = \mathrm{commit}(i,m_i,r_i)$. Inactive replies also get coins. The construction supplies the commitment function and must justify its randomness, hiding and binding.
+`conceal` replaces each prover reply the inner verifier would read with a commitment. Before releasing the next challenge the verifier waits for all preceding commitments. For reply number $i$, the prover privately requests blinding randomness $r_i$ and computes $d_i = \mathrm{commit}(i,m_i,r_i)$. Inactive replies also get fresh randomness. The construction supplies the commitment function and must justify its randomness, hiding and binding.
 
 The resulting graph exposes two groups of outputs and a check for the outer argument.
 
 | Input | Contents | Who gets it |
 |---|---|---|
 | `statement` | Public inputs, then commitments and actual challenges in order | Both parties |
-| `witness` | Each reply followed by its commitment coins | Prover |
+| `witness` | Each reply followed by its blinding randomness | Prover |
 | `check` | Recompute commitments, reconstruct the transcript and run the inner verifier | Both parties |
 
 `recurse` calls `outer(statementSize, witnessSize, check)`. The outer argument returns a graph with separate statement and witness inputs. Each action waits for the full statement, directly or through an earlier action. [`pipe`](Dataflow.lean) passes just the result wires into the outer graph. [`foldM_pipe`](../security/Proofs/Dataflow.lean) proves that this has the same effects as running the graphs in sequence. Among outer actions, only the prover can read the witness, even through local bindings. The final verifier action reads the statement first and returns the verdict. The outer graph may have fixed loops. It must resolve any choices before composition.

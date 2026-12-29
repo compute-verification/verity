@@ -25,7 +25,7 @@ def Slot.canonical (xs : List Message) (msg : Message) : Slot I p v → Bool
   | .reply w _ active _ =>
     msg.length == w && (active xs || msg == List.replicate w false)
 
-def Slot.coins : Slot I p v → Option (I v Message × Nat)
+def Slot.challenge? : Slot I p v → Option (I v Message × Nat)
   | .challenge slot _ => some slot
   | .reply .. => none
 
@@ -33,7 +33,7 @@ end Normalized
 
 namespace Normalize
 
-/-- A reply carries no coin request. A challenge retains its request and width. -/
+/-- A reply carries no challenge request. A challenge retains its request and width. -/
 abbrev Transcript (I : Inputs) (v : Party) := List (Option (I v Message × Nat) × Message)
 
 /-- Project any prefix, starting after the public inputs. The decision to
@@ -41,7 +41,7 @@ abbrev Transcript (I : Inputs) (v : Party) := List (Option (I v Message × Nat) 
 def project (start : Nat) (slots : List (Normalized.Slot I p v)) (xs : List Message) :
     Transcript I v :=
   (slots.zipIdx start).filterMap fun (s,i) =>
-    if s.active (xs.take i) then xs[i]?.map (s.coins, ·) else none
+    if s.active (xs.take i) then xs[i]?.map (s.challenge?, ·) else none
 
 end Normalize
 
@@ -62,7 +62,7 @@ variable (a : Normalized I p v n)
 def canonical (xs : List Message) : Bool :=
   canonicalSlots n a.slots xs
 
-def challenges := a.slots.filterMap Slot.coins
+def challenges := a.slots.filterMap Slot.challenge?
 
 def project (xs : List Message) := Normalize.project n a.slots xs
 

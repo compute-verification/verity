@@ -6,10 +6,11 @@ import security.Proofs.Protocols.Scripts
     every skip, but the failing slot inside that batch stays private. -/
 set_option autoImplicit false
 namespace Rounds.Recursion.Slots
-open Normalized Schedule Verity.Security Verity.Security.Leakage
+open Normalized (Slot)
+open Schedule Verity.Security Verity.Security.Leakage
 variable {I : Inputs} {p v : Party} {n k : Nat} {X R : Type}
     {ss : Layout I p v} {a : Graph.Concealed I p v n} {commit : Commit}
-    {coins : List Message} {cs : Nat → Option Message} {supply : Supply I}
+    {randomness : List Message} {cs : Nat → Option Message} {supply : Supply I}
     {h : Channel} {xs ws : List Message} {real : Tape → Prefix a}
 
 private theorem le_skips {j d : Nat} (eq : stopAt supply cs ss j k xs = some d) :
@@ -19,13 +20,13 @@ private theorem le_skips {j d : Nat} (eq : stopAt supply cs ss j k xs = some d) 
   | cons slot ss ih =>
     cases slot <;> rw [stopAt] at eq <;> split at eq
     all_goals
-      first | cases eq; simp [skips,Slot.coins]
-            | have lt := ih eq; simp [skips,Slot.coins] at *; omega
+      first | cases eq; simp [skips,Slot.challenge?]
+            | have lt := ih eq; simp [skips,Slot.challenge?] at *; omega
 
 /-- The auditor can read the stopping point from the channel and the
     presence of the public statement. Hiding is irrelevant to this direction. -/
-theorem read_stop (route : Routed a commit coins (script cs) supply ss k h xs ws real)
-    (clean : h.log.countP isSkip = 0) {rs : Tape} (mem : rs ∈ tapes coins (depth ss)) :
+theorem read_stop (route : Routed a commit randomness (script cs) supply ss k h xs ws real)
+    (clean : h.log.countP isSkip = 0) {rs : Tape} (mem : rs ∈ tapes randomness (depth ss)) :
     stoppingPoint (prefixView a (real rs)) = stopAt supply cs ss h.log.length k xs := by
   induction ss generalizing k xs h ws real rs with
   | nil =>
@@ -36,7 +37,7 @@ theorem read_stop (route : Routed a commit coins (script cs) supply ss k h xs ws
     cases slot with
     | reply width req active f =>
       rw [show depth (.reply width req active f :: ss) = depth ss+1 by
-        simp [depth,Slot.coins]] at mem
+        simp [depth,Slot.challenge?]] at mem
       rw [stopAt]
       rw [Routed] at route
       split at route
@@ -50,7 +51,7 @@ theorem read_stop (route : Routed a commit coins (script cs) supply ss k h xs ws
         obtain ⟨rs,hr',rfl⟩ := List.mem_map.mp tail
         exact ih (route r hr) clean hr'
     | challenge slot active =>
-      rw [show depth (.challenge slot active :: ss) = depth ss by simp [depth,Slot.coins]] at mem
+      rw [show depth (.challenge slot active :: ss) = depth ss by simp [depth,Slot.challenge?]] at mem
       rw [stopAt]
       rw [Routed] at route
       simp only [script] at route
@@ -84,11 +85,11 @@ private theorem lost (ss : Layout I p v) (k : Nat) (h : Channel) (rs : Tape) :
   | cons slot ss ih =>
     cases slot with
     | reply w req active f =>
-      rw [show skips (.reply w req active f :: ss) = skips ss by simp [skips,Slot.coins],
+      rw [show skips (.reply w req active f :: ss) = skips ss by simp [skips,Slot.challenge?],
         renderStop,ih]
       rfl
     | challenge slot active =>
-      rw [show skips (.challenge slot active :: ss) = skips ss+1 by simp [skips,Slot.coins],
+      rw [show skips (.challenge slot active :: ss) = skips ss+1 by simp [skips,Slot.challenge?],
         renderStop]; simp
 
 private theorem per_draw {A B : Type} (l : List A) (f g : A → List B)
@@ -101,11 +102,11 @@ private theorem per_draw {A B : Type} (l : List A) (f g : A → List B)
 
 /-- The simulator uses only the stopping point. It receives neither the reply
     functions nor the identity of the slot that failed in the first undelivered batch. -/
-private theorem simulate_stop (route : Routed a commit coins (script cs) supply ss k h xs ws real)
+private theorem simulate_stop (route : Routed a commit randomness (script cs) supply ss k h xs ws real)
     (hide : ∀ w ∈ widths ss, ∀ j, ∀ m : Message, m.length = w →
-      (coins.map (commit j m)).Perm (coins.map (commit j (List.replicate w false)))) :
-    ((tapes coins (depth ss)).map (fun r => prefixView a (real r))).Perm
-      ((tapes coins (depth ss)).map
+      (randomness.map (commit j m)).Perm (randomness.map (commit j (List.replicate w false)))) :
+    ((tapes randomness (depth ss)).map (fun r => prefixView a (real r))).Perm
+      ((tapes randomness (depth ss)).map
         (renderStop commit cs (stopAt supply cs ss h.log.length k xs) ss k h)) := by
   induction ss generalizing k h xs ws real with
   | nil =>
@@ -114,7 +115,7 @@ private theorem simulate_stop (route : Routed a commit coins (script cs) supply 
   | cons slot ss ih =>
     cases slot with
     | reply w req active f =>
-      rw [show depth (.reply w req active f :: ss) = depth ss+1 by simp [depth,Slot.coins]]
+      rw [show depth (.reply w req active f :: ss) = depth ss+1 by simp [depth,Slot.challenge?]]
       rw [stopAt]
       rw [Routed] at route
       split at route
@@ -126,7 +127,7 @@ private theorem simulate_stop (route : Routed a commit coins (script cs) supply 
       · rename_i m eq
         change ∀ w' ∈ w :: widths ss, _ at hide
         rw [List.forall_mem_cons] at hide
-        let tail := fun c => (tapes coins (depth ss)).map
+        let tail := fun c => (tapes randomness (depth ss)).map
           (renderStop commit cs (stopAt supply cs ss h.log.length (k+1) (xs ++ [m]))
             ss (k+1) (h.send c))
         have head := (hide.1 k m (legal (v := v) eq).1).flatMap_right tail
@@ -138,7 +139,7 @@ private theorem simulate_stop (route : Routed a commit coins (script cs) supply 
         intro r hr
         exact ih (route r hr) hide.2
     | challenge slot active =>
-      rw [show depth (.challenge slot active :: ss) = depth ss by simp [depth,Slot.coins]]
+      rw [show depth (.challenge slot active :: ss) = depth ss by simp [depth,Slot.challenge?]]
       have ne : stopAt supply cs (.challenge slot active :: ss) h.log.length k xs ≠
           some (skips ss+1) := by
         rw [stopAt]
@@ -159,14 +160,14 @@ private theorem simulate_stop (route : Routed a commit coins (script cs) supply 
         simp only [eq]
         exact ih route hide
 
-private theorem available (coins : List Message) (ok : coins ≠ []) (d : Nat) :
-    tapes coins d ≠ [] := by
-  obtain ⟨r,hr⟩ := List.exists_mem_of_ne_nil coins ok
+private theorem available (randomness : List Message) (ok : randomness ≠ []) (d : Nat) :
+    tapes randomness d ≠ [] := by
+  obtain ⟨r,hr⟩ := List.exists_mem_of_ne_nil randomness ok
   induction d with
   | zero => simp [tapes]
   | succ d ih =>
     obtain ⟨rs,mem⟩ := List.exists_mem_of_ne_nil _ ih
-    exact List.ne_nil_of_mem (show r :: rs ∈ tapes coins (d+1) from
+    exact List.ne_nil_of_mem (show r :: rs ∈ tapes randomness (d+1) from
       List.mem_flatMap.mpr ⟨r,hr,List.mem_map.mpr ⟨rs,mem,rfl⟩⟩)
 
 /-- The tape R includes any private randomness of the inner strategy.
@@ -174,25 +175,25 @@ private theorem available (coins : List Message) (ok : coins ≠ []) (d : Nat) :
     The test on the right uses only the source layout and honest provider. -/
 theorem stopping_iff {b : Normalized I p v n} {key : Nat → I p Message}
     (built : b.conceal key commit = .ok a) (inputs : Fin n → Message)
-    (rs : List R) (coins : List Message) (ok : coins ≠ []) (supported : X → Prop)
+    (rs : List R) (randomness : List Message) (ok : randomness ≠ []) (supported : X → Prop)
     (provider : X → R → Supply I) (first : X → R → Tape → Supply I)
     (feed : ∀ x, supported x → ∀ r ∈ rs, Feeds (provider x r) key 0 (depth b.slots) (first x r))
     (hide : ∀ w ∈ widths b.slots, ∀ j, ∀ m : Message, m.length = w →
-      (coins.map (commit j m)).Perm (coins.map (commit j (List.replicate w false))))
+      (randomness.map (commit j m)).Perm (randomness.map (commit j (List.replicate w false))))
     (cs : Nat → Option Message) :
-    let draws := rs.flatMap fun r => (tapes coins (depth b.slots)).map fun t => (r,t)
+    let draws := rs.flatMap fun r => (tapes randomness (depth b.slots)).map fun t => (r,t)
     Invariant supported (fun x => draws.map fun rt =>
       prefixView a (run v a.body (script cs) (first x rt.1 rt.2) (start inputs))) ↔
     Invariant supported (fun x => rs.map fun r =>
       stopAt (provider x r) cs b.slots 0 0 (List.ofFn inputs)) := by
   intro draws
   let args := List.ofFn inputs
-  let masks := tapes coins (depth b.slots)
+  let masks := tapes randomness (depth b.slots)
   let pre := fun x r t => prefixView a (run v a.body (script cs) (first x r t) (start inputs))
   let fake := fun stop => masks.map (renderStop commit cs stop b.slots 0 (initial args))
-  have wire := fun x hx r hr => routed (coins := coins) built (script cs) inputs (feed x hx r hr)
+  have wire := fun x hx r hr => routed (randomness := randomness) built (script cs) inputs (feed x hx r hr)
   simp only [draws,List.map_flatMap,List.map_map,Function.comp_def]
-  exact continuation_iff supported rs masks (available coins ok _)
+  exact continuation_iff supported rs masks (available randomness ok _)
     (fun x r => stopAt (provider x r) cs b.slots 0 0 args) pre fake stoppingPoint
     (fun x hx r hr => simulate_stop (wire x hx r hr) hide)
     (fun x hx r hr _ mem => read_stop (wire x hx r hr) rfl mem)
@@ -219,43 +220,52 @@ theorem total_stop {other : Supply I} {ys : List Message}
         exact ih (left m) (right m) (j+1)
 
 /-- Exact characterization for normalize → conceal → recurse. The outer
-    hypotheses say that the prefix is readable and suffices to simulate
-    the rest in distribution, even on failures. The only secret-dependent
+    continuation can use the whole public prefix. Only the stopping
+    point needs to be readable from the final log, even on failures. The only secret-dependent
     test remaining is on the inner protocol, before any commitments. -/
 theorem private_stopping_iff {T : Type} {source : Interaction I p v (Fin n) Unit}
     {key : Nat → I p Message} {outer : Graph.Outer I} {g : Graph I n}
     (concealed : (normalize source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
-    (inputs : Fin n → Message) (rs : List R) (coins : List Message) (ts : List T)
-    (masks : coins ≠ []) (outerCoins : ts ≠ []) (supported : X → Prop)
-    (provider : X → R → Supply I) (first : X → R → Tape → Supply I)
-    (joint : X → R × Tape → T → Supply I)
+    (inputs : Fin n → Message) (rs : List R) (randomness : List Message) (ts : List T)
+    (masks : randomness ≠ []) (outerRandomness : ts ≠ []) (supported : X → Prop)
+    (provider : X → R → Supply I)
+    (blind : Nat → Message → Provider I Id) (put : ∀ j r, blind j r (key j) = some r)
+    (late : X → R × Tape → T → Supply I)
     (efficient : List View → Prop) (reference : X) (ok : supported reference)
     (resume : (Nat → Option Message) → PrefixView → List View)
-    (read : (Nat → Option Message) → View → PrefixView) :
+    (read : (Nat → Option Message) → View → Option Nat) :
     let ss := (normalize source).slots
-    let draws := rs.flatMap fun r => (tapes coins (depth ss)).map fun t => (r,t)
+    let first := fun x r => prefixSupply (provider x r) blind
+    let joint := fun x (rt : R × Tape) t => combined ss (first x rt.1 rt.2) (late x rt t)
+    let draws := rs.flatMap fun r => (tapes randomness (depth ss)).map fun t => (r,t)
     let real := fun audit x => views v g audit inputs draws ts (joint x)
     let pre := fun cs x (rt : R × Tape) => run v a.body (script cs) (first x rt.1 rt.2) (start inputs)
     let post := fun cs x rt t => (run v (outer a.publicSize a.privateSize a.check)
       (script cs) (joint x rt t) (pre cs x rt)).2.2
-    (∀ x, supported x → ∀ r ∈ rs, Feeds (provider x r) key 0 (depth ss) (first x r)) →
     (∀ w ∈ widths ss, ∀ j, ∀ m : Message, m.length = w →
-      (coins.map (commit j m)).Perm (coins.map (commit j (List.replicate w false)))) →
-    (∀ x, supported x → ∀ rt ∈ draws, ∀ t ∈ ts, ∀ j, j < 3 * depth ss →
-      @joint x rt t j = @first x rt.1 rt.2 j) →
+      (randomness.map (commit j m)).Perm (randomness.map (commit j (List.replicate w false)))) →
     (∀ cs x, supported x → ∀ rt ∈ draws,
       (ts.map (post cs x rt)).Perm (resume cs (prefixView a (pre cs x rt)))) →
     (∀ cs x, supported x → ∀ rt ∈ draws, ∀ t ∈ ts,
-      read cs (post cs x rt t) = prefixView a (pre cs x rt)) →
+      read cs (post cs x rt t) = stoppingPoint (prefixView a (pre cs x rt))) →
     (Private (Dist := List) real supported efficient (Close (fun _ => True) 0) ↔
       (∀ cs, Invariant supported (fun x => rs.map fun r =>
         stopAt (provider x r) cs ss 0 0 (List.ofFn inputs))) ∧ Sampleable real efficient reference) := by
-  intro ss draws real pre post feed hide agree finish visible
-  refine (private_prefix_iff built inputs draws ts outerCoins
+  intro ss first joint draws real pre post hide finish visible
+  have feed := fun x (_ : supported x) r (_ : r ∈ rs) => feeds put (provider x r) (depth ss)
+  have stops := stopping_iff concealed inputs rs randomness masks supported provider first feed hide
+  refine (private_prefix_iff built inputs draws ts outerRandomness
     (fun x rt => first x rt.1 rt.2) joint supported efficient reference ok (prefixView a)
-    resume read (fun cs x hx rt hr t ht =>
-      stable concealed (script cs) inputs (agree x hx rt hr t ht)) finish visible).trans ?_
-  exact and_congr (forall_congr' (stopping_iff concealed inputs rs coins masks supported
-    provider first feed hide)) Iff.rfl
+    resume stoppingPoint read (fun cs x _ rt _ t _ =>
+      stable concealed (script cs) inputs (fun j hj => combined_first hj))
+      finish visible ?_).trans (and_congr (forall_congr' stops) Iff.rfl)
+  intro cs inv
+  apply (stops cs).mpr
+  simp only [draws,List.map_flatMap,List.map_map,Function.comp_def] at inv
+  refine reflect_invariant supported rs (tapes randomness (depth ss))
+    (available randomness masks _) _
+    (fun x r t => stoppingPoint (prefixView a (pre cs x (r,t)))) id ?_ inv
+  intro x hx r hr t ht
+  exact read_stop (routed concealed (script cs) inputs (feed x hx r hr)) rfl ht
 
 end Rounds.Recursion.Slots

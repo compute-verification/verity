@@ -7,7 +7,7 @@ open Verity
 variable {I : Inputs} {p v : Party} {n : Nat}
 
 namespace Recursion
--- Each opening is two consecutive private messages, the reply and its coins.
+-- Each opening is two consecutive private messages, the reply and its blinding.
 abbrev Commit := Nat → Message → Message → Message
 
 /-- Recover the inputs to the inner verdict. An unobserved local step
@@ -23,8 +23,8 @@ def restore {S : Type 1} (isChallenge : S → Bool) (seen : Nat → Bool) (commi
       | d :: rest =>
         if isChallenge r then (restore isChallenge seen commit rs (i+1) k rest w).map (d :: ·)
         else match w with
-          | m :: coins :: openings =>
-            if commit k m coins == d then
+          | m :: blinding :: openings =>
+            if commit k m blinding == d then
               (restore isChallenge seen commit rs (i+1) (k+1) rest openings).map (m :: ·)
             else none
           | _ => none
@@ -161,7 +161,7 @@ open Normalized
 /-- Compile the same slots that projection and the opening check use.
     A missing dependency suppresses the whole suffix. A malformed but
     delivered challenge remains in the history, including on inactive arms. -/
-def routeSlots (coins : Nat → I p Message) (commit : Recursion.Commit) (s w : Nat) :
+def routeSlots (blinding : Nat → I p Message) (commit : Recursion.Commit) (s w : Nat) :
     List (Slot I p v) → Nat → {X : Type} → Ports X →
       Except String (Dataflow (Action I) WireFn X (Fin s ⊕ Fin w))
   | [], _, _, a =>
@@ -171,15 +171,15 @@ def routeSlots (coins : Nat → I p Message) (commit : Recursion.Commit) (s w : 
       else .error "inconsistent opening count"
     else .error "inconsistent statement width"
   | .challenge slot _ :: ss, k, _, a => do
-    let next ← routeSlots coins commit s w ss k a.challenge
+    let next ← routeSlots blinding commit s w ss k a.challenge
     return .apply ⟨v,.ask slot.1,fun bits _ => Move.sized slot.2 bits⟩ a.pending.get next
   | .reply width req active f :: ss, k, _, a => do
-    let next ← routeSlots coins commit s w ss (k+1) a.reply
+    let next ← routeSlots blinding commit s w ss (k+1) a.reply
     let send : Action I a.history.length := ⟨p,.whenActive req active,fun x xs =>
       match x with
       | none => some (List.replicate width false)
       | some y => (f y xs).bind (Move.sized width)⟩
-    let sample : Action I 1 := ⟨p,.ask (coins k),fun x _ => some x⟩
+    let sample : Action I 1 := ⟨p,.ask (blinding k),fun x _ => some x⟩
     let bindReply : Action I 2 := .ofFn p .none fun _ xs => some (commit k (xs 0) (xs 1))
     return .apply send a.history.get <|
       .apply sample (fun _ => .inr ()) <|
@@ -194,17 +194,17 @@ open Graph
 def openTranscript (a : Normalized I p v n) (commit : Recursion.Commit)
     (statement witness : List Message) : Option (List Message) := do
   guard (n ≤ statement.length)
-  let body ← Recursion.restore (fun slot : Slot I p v => slot.coins.isSome) (fun _ => true)
+  let body ← Recursion.restore (fun slot : Slot I p v => slot.challenge?.isSome) (fun _ => true)
     commit a.slots n 0 (statement.drop n) witness
   return statement.take n ++ body
 
-def conceal (a : Normalized I p v n) (coins : Nat → I p Message)
+def conceal (a : Normalized I p v n) (blinding : Nat → I p Message)
     (commit : Recursion.Commit) : Except String (Graph.Concealed I p v n) := do
   unless p != v do throw "expected distinct prover and verifier"
   let inputs := List.finRange n
   let s := n + a.slots.length
-  let w := 2 * a.slots.countP (fun slot => slot.coins.isNone)
-  let body ← routeSlots coins commit s w a.slots 0 ⟨inputs,inputs,[],inputs⟩
+  let w := 2 * a.slots.countP (fun slot => slot.challenge?.isNone)
+  let body ← routeSlots blinding commit s w a.slots 0 ⟨inputs,inputs,[],inputs⟩
   return ⟨s,w,body,fun xs ys => (a.openTranscript commit xs ys).any a.decide⟩
 
 end Normalized

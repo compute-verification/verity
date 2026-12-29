@@ -1,7 +1,7 @@
 import security.Properties.Recursion
 
 /-! A public strategy for the concealed phase. The auditor (including
-    auxiliary input and coins) is fixed when constructing this tree.
+    auxiliary input and private randomness) is fixed when constructing this tree.
     Challenge dispatches, refusals, skips and public control can be computed
     between sends. Leaves specify the entire Core prefix observation. -/
 set_option autoImplicit false
@@ -17,9 +17,9 @@ abbrev Tape := List Message
 
 /-- Independent draws with replacement, retaining multiplicities. Unused
     draws still count when a public branch finishes early. -/
-def tapes (coins : List Message) : Nat → List Tape
+def tapes (randomness : List Message) : Nat → List Tape
   | 0 => [[]]
-  | d+1 => coins.flatMap fun r => (tapes coins d).map (r :: ·)
+  | d+1 => randomness.flatMap fun r => (tapes randomness d).map (r :: ·)
 
 /-- Sample a dummy commitment at the advertised width on each live step.
     Exhaustion at a send is excluded by Follows. -/
@@ -31,34 +31,34 @@ def sample (commit : Commit) : Schedule → Tape → PrefixView
 
 /-- A deterministic wiring and totality obligation, checked on the actual
     run for each supported input. At each node one reply must work for
-    *all* current coins and suffixes. It may depend on the secret and all
+    *all* current randomness and suffixes. It may depend on the secret and all
     earlier draws. Only the commitment selects the next public node. -/
-def Follows (commit : Commit) (coins : List Message) :
+def Follows (commit : Commit) (randomness : List Message) :
     Nat → Schedule → (Tape → PrefixView) → Prop
-  | d, .stop h, real => ∀ rs ∈ tapes coins d, real rs = h
+  | d, .stop h, real => ∀ rs ∈ tapes randomness d, real rs = h
   | 0, .send .., _ => False
   | d+1, .send k w next, real =>
-    ∃ m : Message, m.length = w ∧ ∀ r ∈ coins,
-      Follows commit coins d (next (commit k m r)) (fun rs => real (r :: rs))
+    ∃ m : Message, m.length = w ∧ ∀ r ∈ randomness,
+      Follows commit randomness d (next (commit k m r)) (fun rs => real (r :: rs))
 
 /-- Only ask for single-commitment tests that run the public remainder
-    with fixed dummy coins before applying an allowed prefix test. -/
-def Hiding (commit : Commit) (coins : List Message) (δ : Nat)
+    with fixed dummy randomness before applying an allowed prefix test. -/
+def Hiding (commit : Commit) (randomness : List Message) (δ : Nat)
     (single : (Message → Bool) → Prop) (early : (PrefixView → Bool) → Prop) :
     Nat → Schedule → Prop
   | _, .stop _ => True
   | 0, .send .. => False
   | d+1, .send k w next =>
     (∀ m : Message, m.length = w → Verity.Security.Close single δ
-      (coins.map (commit k m)) (coins.map (commit k (List.replicate w false)))) ∧
-    (∀ test, early test → ∀ rs ∈ tapes coins d,
+      (randomness.map (commit k m)) (randomness.map (commit k (List.replicate w false)))) ∧
+    (∀ test, early test → ∀ rs ∈ tapes randomness d,
       single fun c => test (sample commit (next c) rs)) ∧
-    ∀ c, Hiding commit coins δ single early d (next c)
+    ∀ c, Hiding commit randomness δ single early d (next c)
 
 /-- Count errors in the full product space, one hybrid per possible send. -/
-def loss (coins : List Message) (δ : Nat) : Nat → Nat
+def loss (randomness : List Message) (δ : Nat) : Nat → Nat
   | 0 => 0
-  | d+1 => coins.length * loss coins δ d + (tapes coins d).length * δ
+  | d+1 => randomness.length * loss randomness δ d + (tapes randomness d).length * δ
 
 end Schedule
 

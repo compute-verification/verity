@@ -3,7 +3,7 @@ import security.Definitions.Protocols.Recursion
 import verity.protocols.proof.Recursion
 import verity.runtime.Runtime
 
-/-! Fix the auditor's auxiliary input and coins in its algorithm. It sees
+/-! Fix the auditor's auxiliary input and randomness in its algorithm. It sees
     the local channel, including skips and choices, with the newest event
     first. In this two-party experiment only reached prover actions
     advance the prover tape. -/
