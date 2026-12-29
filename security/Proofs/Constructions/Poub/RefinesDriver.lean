@@ -1,6 +1,6 @@
 import Poub.P2RunSpec
 import Proofs.Constructions.Poub.RefinesDecoded
-import Proofs.Constructions.Poub.Strategy
+import Proofs.Constructions.Poub.ReceiptProver
 
 /-!
 # PoUB: the deployed interaction, against any prover

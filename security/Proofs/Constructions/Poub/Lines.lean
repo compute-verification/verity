@@ -1,4 +1,4 @@
-import Proofs.Constructions.Poub.Strategy
+import Proofs.Constructions.Poub.ReceiptProver
 import Proofs.Constructions.Poub.Decode
 import Proofs.Constructions.Printed
 
@@ -108,7 +108,7 @@ theorem decoded_logOf (ch : List ByteArray) (roots : List (List ByteArray)) (coi
   · exact decoded_op (.openings _ _) trivial
 
 /-- Every prover's strategy is decoded at every outcome: `sampling`'s premise `Decoded`, discharged. -/
-theorem decoded_strategy {κ : ℕ} {X : Type} (σ : Prover) (B : Boundary) (p : P2Protocol.Params)
+theorem decoded_strategy {κ : ℕ} {X : Type} (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params)
     (c : P2Protocol.Commitment) (z : Measurement) (seedOf : X → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) :
     ∀ ω, Decoded (σ.strategy B p c z seedOf coinMsg ω).log := fun _ => decoded_logOf _ _ _ _ _
 

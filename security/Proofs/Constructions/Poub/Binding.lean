@@ -177,7 +177,7 @@ theorem fields_congr {p : P2Protocol.Params} {c : P2Protocol.Commitment} {A : St
 
 /-- **A receipt accepted at two values of the closing coins has one verifier, root and rank**, for every prover on the
 graph: its window's record is fixed by the seed (`window_fixed`), which is all the prover's first turn is delivered. -/
-theorem shown_fixed (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
+theorem shown_fixed (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
     (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) (t : Fin 6) (ω ζ : SampleCoins 6 κ X') (u : ℕ)
     (h : Hash.RowLeaf.accepts (receipts p c (σ.strategy B p c z seedOf coinMsg)).hash
       (receipts p c (σ.strategy B p c z seedOf coinMsg)).hash
@@ -204,7 +204,7 @@ theorem shown_fixed (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P2
   exact fields_congr hs hs' e1 e2 u
 
 /-- **No split on the graph**: for every prover, no window's roots split under two accepted openings. -/
-theorem splitShown_graph (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment)
+theorem splitShown_graph (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment)
     (z : Measurement) (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message)
     (O : Fin 6 → SampleCoins 6 κ X' → Finset ℕ) (t : Fin 6) (ω ζ : SampleCoins 6 κ X') :
     ¬ ResourceAccounting.SecurityProofs.Remote.Binding.SplitShown (receipts p c (σ.strategy B p c z seedOf coinMsg)) O t ω ζ :=
@@ -214,7 +214,7 @@ theorem splitShown_graph (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c
 
 /-- **The binding term of every prover on the graph** is at most `Σ_t √(U_t·1,024)·q_t/2^256.5`: `U_t` bounds window `t`'s
 receipts, and its fork finder, at `q_t` SHA-512 calls, meets claim `cr/sha-512`. -/
-theorem binding_graph [Fintype X'] [Nonempty X'] (σ : Prover) (B : Boundary) (p : P2Protocol.Params)
+theorem binding_graph [Fintype X'] [Nonempty X'] (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params)
     (c : P2Protocol.Commitment) (z : Measurement) (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message)
     (blocks : Nat → ByteArray) (U q : Fin 6 → ℕ)
     (hU : ∀ t ω, ((run p c blocks (σ.strategy B p c z seedOf coinMsg)).size t ω : ℕ) ≤ U t)
@@ -237,7 +237,7 @@ theorem binding_graph [Fintype X'] [Nonempty X'] (σ : Prover) (B : Boundary) (p
 
 /-- **The same with no hypothesis on SHA-512**: at most `Σ_t √(U_t·1,024·fork_t)`, `fork_t` the chance that two runs from
 window `t`'s cut hash a collision between one receipt's two openings. -/
-theorem binding_graph_fork [Fintype X'] (σ : Prover) (B : Boundary) (p : P2Protocol.Params)
+theorem binding_graph_fork [Fintype X'] (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params)
     (c : P2Protocol.Commitment) (z : Measurement) (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message)
     (blocks : Nat → ByteArray) (U : Fin 6 → ℕ)
     (hU : ∀ t ω, ((run p c blocks (σ.strategy B p c z seedOf coinMsg)).size t ω : ℕ) ≤ U t) :
@@ -333,7 +333,7 @@ theorem pooled_point_even [Fintype X'] (p : P2Protocol.Params) (c : P2Protocol.C
 /-- **For every prover on the graph: an accepted run with no break has at most 2.71% of its receipts' rows not carrying the
 store's block, but for `2^-40 + Σ_t √(U_t·1,024)·q_t/2^256.5`**, over the attester's coins. `stored`: PoUS's setup;
 `faithful`: trust in the attester's device; `hq`: `cr/sha-512` at each window's fork finder. -/
-theorem sampling_graph_point [Fintype X'] [Nonempty X'] (σ : Prover) (B : Boundary) {p : P2Protocol.Params}
+theorem sampling_graph_point [Fintype X'] [Nonempty X'] (σ : ReceiptProver) (B : Boundary) {p : P2Protocol.Params}
     {c : P2Protocol.Commitment} (z : Measurement) (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message)
     {blocks : Nat → ByteArray} {Ch : SampleCoins 6 κ X' → Closes} (stored : Stored c.held.reg blocks)
     (faithful : Faithful Ch coinsAt) (U q : Fin 6 → ℕ)
