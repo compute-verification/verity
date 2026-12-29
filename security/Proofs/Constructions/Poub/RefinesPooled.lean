@@ -52,29 +52,29 @@ theorem total_ite {α : Type} (l : List α) (Q : α → Prop) (r : ℝ) :
   induction l with
   | nil => simp [total, Verity.hits]
   | cons a l ih =>
-    rw [PoUB.hits_cons]
+    rw [Verity.hits.cons]
     simp only [total, List.map_cons, List.sum_cons] at ih ⊢
     rw [ih]
-    split <;> push_cast <;> ring
+    by_cases q : Q a <;> simp only [Verity.hits, List.countP_singleton, q, decide_true, decide_false, if_true, if_false, Bool.false_eq_true] <;> push_cast <;> ring
 
 /-- A sum over the coin sequences, compared one coin at a time. -/
 theorem total_slice : ∀ (Cs : List (List ℕ)) (i : ℕ) (f g : List ℕ → ℝ), i < Cs.length →
-    (∀ v ∈ PoUB.vectors Cs, total (Cs.getD i []) (fun c => f (v.set i c)) ≤ total (Cs.getD i []) fun c => g (v.set i c)) →
-    total (PoUB.vectors Cs) f ≤ total (PoUB.vectors Cs) g
+    (∀ v ∈ Common.vectors Cs, total (Cs.getD i []) (fun c => f (v.set i c)) ≤ total (Cs.getD i []) fun c => g (v.set i c)) →
+    total (Common.vectors Cs) f ≤ total (Common.vectors Cs) g
   | [], _, _, _, lt, _ => by simp at lt
   | C :: Cs, 0, f, g, _, h => by
-    simp only [PoUB.vectors, total_flatMap, total_map]
-    rw [total_swap C (PoUB.vectors Cs) (fun c w => f (c :: w)), total_swap C (PoUB.vectors Cs) (fun c w => g (c :: w))]
+    simp only [Common.vectors, total_flatMap, total_map]
+    rw [total_swap C (Common.vectors Cs) (fun c w => f (c :: w)), total_swap C (Common.vectors Cs) (fun c w => g (c :: w))]
     refine total_mono fun w hw => ?_
     cases C with
     | nil => exact le_refl _
     | cons c C =>
-      have := h (c :: w) (PoUB.mem_vectors_cons List.mem_cons_self hw)
+      have := h (c :: w) (Common.mem_vectors_cons.mpr ⟨List.mem_cons_self, hw⟩)
       simpa using this
   | C :: Cs, j + 1, f, g, lt, h => by
-    simp only [PoUB.vectors, total_flatMap, total_map]
+    simp only [Common.vectors, total_flatMap, total_map]
     refine total_mono fun c hc => ?_
-    exact total_slice Cs j _ _ (by simpa using lt) fun w hw => by simpa using h (c :: w) (PoUB.mem_vectors_cons hc hw)
+    exact total_slice Cs j _ _ (by simpa using lt) fun w hw => by simpa using h (c :: w) (Common.mem_vectors_cons.mpr ⟨hc, hw⟩)
 
 /-! ## The pooled count in the library -/
 
@@ -133,7 +133,7 @@ theorem passes_le {t : ℕ} (hC : Misses S D μ (Cs.getD (2 * t + 2) [])) {v : L
       shareOf S D σ Cs μ v t * (Cs.getD (2 * t + 2) []).length := by
   by_cases some : ∃ c ∈ Cs.getD (2 * t + 2) [], Passes S D σ (v.set (2 * t + 2) c) t
   swap
-  · rw [PoUB.hits_none _ _ fun c m ok => some ⟨c, m, ok⟩, Nat.cast_zero]
+  · rw [Verity.hits.zero _ fun c m ok => some ⟨c, m, ok⟩, Nat.cast_zero]
     exact mul_nonneg (pos _ _) (Nat.cast_nonneg _)
   obtain ⟨c₀, -, ok₀, -⟩ := some
   have cap : PoUB.receiptsOf S D σ v t ≤ D.cap := by
@@ -141,7 +141,7 @@ theorem passes_le {t : ℕ} (hC : Misses S D μ (Cs.getD (2 * t + 2) [])) {v : L
     rwa [PoUB.roots_set S D σ v c₀ (Nat.le_refl t)] at this
   refine le_trans ?_ (hC _ cap (fun u => ¬ PoUB.Shown S D σ (Cs.getD (2 * t + 2) []) v t u)
     fun _ le h => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (PoUB.shown_lt h) le))
-  refine Nat.cast_le.2 (PoUB.hits_mem _ _ _ fun c mc ok u mu => not_not_intro ⟨c, mc, ok.1, ?_⟩)
+  refine Nat.cast_le.2 (Verity.hits.mono_mem _ fun c mc ok u mu => not_not_intro ⟨c, mc, ok.1, ?_⟩)
   have coin : PoUB.coinsOf (v.set (2 * t + 2) c) (2 * t + 2) = c := by
     simp [PoUB.coinsOf, List.getD_eq_getElem?_getD, len]
   unfold PoUB.sampled
@@ -151,10 +151,10 @@ theorem passes_le {t : ℕ} (hC : Misses S D μ (Cs.getD (2 * t + 2) [])) {v : L
 /-- **The weight grows by at most one a window**, summed over the coins. -/
 theorem weight_step (pos : ∀ U w, 0 ≤ μ U w) {k : ℕ} (lt : 2 * k + 2 < Cs.length)
     (hC : Misses S D μ (Cs.getD (2 * k + 2) [])) :
-    total (PoUB.vectors Cs) (weight S D σ Cs μ (k + 1)) ≤ total (PoUB.vectors Cs) (weight S D σ Cs μ k) := by
+    total (Common.vectors Cs) (weight S D σ Cs μ (k + 1)) ≤ total (Common.vectors Cs) (weight S D σ Cs μ k) := by
   classical
   refine total_slice Cs (2 * k + 2) _ _ lt fun v hv => ?_
-  have len : 2 * k + 2 < v.length := by rw [PoUB.length_of_mem_vectors Cs v hv]; exact lt
+  have len : 2 * k + 2 < v.length := by rw [Common.length_of_mem_vectors hv]; exact lt
   have e : ∀ c, weight S D σ Cs μ (k + 1) (v.set (2 * k + 2) c) = weight S D σ Cs μ k v *
       if Passes S D σ (v.set (2 * k + 2) c) k then (shareOf S D σ Cs μ v k)⁻¹ else 0 := by
     intro c
@@ -177,7 +177,7 @@ theorem weight_step (pos : ∀ U w, 0 ≤ μ U w) {k : ℕ} (lt : 2 * k + 2 < Cs
 
 theorem weight_total (pos : ∀ U w, 0 ≤ μ U w) (long : Cs.length = 2 * D.windows + 1)
     (hC : ∀ t < D.windows, Misses S D μ (Cs.getD (2 * t + 2) [])) :
-    ∀ k ≤ D.windows, total (PoUB.vectors Cs) (weight S D σ Cs μ k) ≤ (PoUB.vectors Cs).length
+    ∀ k ≤ D.windows, total (Common.vectors Cs) (weight S D σ Cs μ k) ≤ (Common.vectors Cs).length
   | 0, _ => by
     rw [weight_zero]
     simp [total, List.map_const', List.sum_replicate]
@@ -188,9 +188,9 @@ runs accepted while the product over the windows of their miss shares is at most
 charges every window, so many windows each a little wrong are caught too. Hypothesis: `Misses`, of the sampler. -/
 theorem pooled_count (pos : ∀ U w, 0 ≤ μ U w) (long : Cs.length = 2 * D.windows + 1)
     (hC : ∀ t < D.windows, Misses S D μ (Cs.getD (2 * t + 2) [])) {ε : ℝ} (hε : 0 < ε) :
-    (Verity.hits (PoUB.vectors Cs) (fun v => PoUB.verdict S D σ (PoUB.coinsOf v) = some [true] ∧
+    (Verity.hits (Common.vectors Cs) (fun v => PoUB.verdict S D σ (PoUB.coinsOf v) = some [true] ∧
       ∏ t ∈ Finset.range D.windows, μ (PoUB.receiptsOf S D σ v t) (PoUB.wrong S D σ Cs v t) ≤ ε) : ℝ) ≤
-        ε * (PoUB.vectors Cs).length := by
+        ε * (Common.vectors Cs).length := by
   classical
   rw [← div_le_iff₀' hε]
   refine le_trans ?_ (weight_total (σ := σ) pos long hC D.windows le_rfl)
@@ -201,7 +201,7 @@ theorem pooled_count (pos : ∀ U w, 0 ≤ μ U w) (long : Cs.length = 2 * D.win
   · exact weight_nonneg pos _ v
   rename_i h
   obtain ⟨ok, small⟩ := h
-  have len := PoUB.length_of_mem_vectors Cs v hv
+  have len := Common.length_of_mem_vectors hv
   have pass : ∀ t < D.windows, Passes S D σ v t := fun t lt =>
     ⟨PoUB.accepts_window (PoUB.accepted S D σ _ ok).2 lt, PoUB.closing_coin S D σ _ ok lt⟩
   have positive : ∀ t < D.windows, 0 < shareOf S D σ Cs μ v t := by
@@ -269,9 +269,9 @@ theorem sampler_misses (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : 
       Verity.hits (List.range (256 ^ COIN)) fun n => Q (coinOf n) := by
     unfold closingWords
     rw [hword]
-    refine PoUB.hits_mem _ _ _ fun n hn h => ?_
+    refine Verity.hits.mono_mem _ fun n hn h => ?_
     have hr : PoUB.read (scheme reg plan width) n = n :=
-      PoUB.unword_word (8 * COIN) n (hword ▸ List.mem_range.1 hn)
+      Common.unword_word (hword ▸ List.mem_range.1 hn)
     rw [hr, scheme_sample, samples] at h
     cases hd : Spot.Draw.sampleUnits (.subset (min 1024 U)) U (coinOf n) with
     | error w =>
@@ -361,16 +361,16 @@ theorem overcredits_congr {p : P2Protocol.Params} {κ' : Coins} (h : κ.Agree 6 
 
 theorem pooled_words {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
     (P : Prover) (extra : ℕ → ByteArray) :
-    Verity.hits (PoUB.vectors coinLists) (fun v => Overcredits p c P (coinsOfWords extra (PoUB.coinsOf v))) * 2 ^ 40 ≤
-      (PoUB.vectors coinLists).length := by
+    Verity.hits (Common.vectors coinLists) (fun v => Overcredits p c P (coinsOfWords extra (PoUB.coinsOf v))) * 2 ^ 40 ≤
+      (Common.vectors coinLists).length := by
   obtain ⟨width, hw, fits⟩ := fits_all c.held p.notBeforeNs P extra
   have hδ : ((P2Session.DELTA : ℚ) : ℝ) = 1 / 2 ^ 40 := by unfold P2Session.DELTA; push_cast; norm_num
   have count := pooled_count (S := schemeOf c width) (D := session c) (σ := strategyOf c p.notBeforeNs P extra width)
     (Cs := coinLists) (μ := missShare) missShare_nonneg rfl
     (fun t lt => by rw [lists_closing t lt]; exact sampler_misses _ _ _ _ rfl) (ε := 1 / 2 ^ 40) (by positivity)
-  have : (Verity.hits (PoUB.vectors coinLists) (fun v => Overcredits p c P (coinsOfWords extra (PoUB.coinsOf v))) : ℝ) ≤
-      1 / 2 ^ 40 * (PoUB.vectors coinLists).length := by
-    refine le_trans (Nat.cast_le.2 (PoUB.hits_mem _ _ _ fun v m h => ?_)) count
+  have : (Verity.hits (Common.vectors coinLists) (fun v => Overcredits p c P (coinsOfWords extra (PoUB.coinsOf v))) : ℝ) ≤
+      1 / 2 ^ 40 * (Common.vectors coinLists).length := by
+    refine le_trans (Nat.cast_le.2 (Verity.hits.mono_mem _ fun v m h => ?_)) count
     obtain ⟨x, hx, e, out, prof, hk, ok, hover⟩ := h
     obtain ⟨yes, each⟩ := wrong_of_deployed decoded hw ((mem_vectors_iff _ _).1 m).1 lists_closing (coined_of_mem m)
       (fits v m) (fun t lt w hw => fits _ (mem_set m lt hw)) ⟨hx, e, out, prof, hk, ok⟩
@@ -378,10 +378,10 @@ theorem pooled_words {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = 
     obtain ⟨s, -, -, hs, -⟩ := relation_of_accept ok
     obtain rfl := replay_kept hx hk hs
     have wle : ∀ t : Fin 6, unanswered c p.notBeforeNs P (coinsOfWords extra (PoUB.coinsOf v)) x.state t ≤ received x.state t :=
-      fun t => (PoUB.hits_le_length _ _).trans (by simp)
+      fun t => (List.countP_le_length).trans (by simp)
     have wle' : ∀ t : Fin 6, PoUB.wrong (schemeOf c width) (session c) (strategyOf c p.notBeforeNs P extra width)
         coinLists v t ≤ received x.state t := fun t => by
-      rw [← (each t t.isLt).1]; exact (PoUB.hits_le_length _ _).trans (by simp)
+      rw [← (each t t.isLt).1]; exact (List.countP_le_length).trans (by simp)
     have big : ResourceAccounting.Remote.Sample.pooled 6 (fun t : Fin 6 => received x.state t)
         (fun t : Fin 6 => min 1024 (received x.state t)) (P2Session.DELTA : ℚ) <
         ((∑ t : Fin 6, unanswered c p.notBeforeNs P (coinsOfWords extra (PoUB.coinsOf v)) x.state t : ℕ) : ℝ) :=

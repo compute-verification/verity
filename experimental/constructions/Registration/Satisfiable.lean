@@ -23,10 +23,13 @@ def Listed.scheme : Scheme (List Nat × Nat) (List Nat) (Option (List Nat × Nat
   text_inj _ _ := Option.some.inj
   genesis_ne _ := nofun
 
-theorem Listed.no_collision (log log' : List (List Nat × Nat)) : ¬Collides Listed.scheme log log' := by
-  rintro ⟨x, -, y, -, ne, same⟩
-  refine ne ?_
-  match x, y, same with
+/-- The toy hash is injective, so its finder never returns a break. -/
+theorem Listed.no_collision (log log' : List (List Nat × Nat)) : collision Listed.scheme log log' = none := by
+  refine Option.not_isSome_iff_eq_none.mp fun found => ?_
+  obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp found
+  refine c.differ ?_
+  have same := c.same
+  match c.left, c.right, same with
   | none, none, _ => rfl
   | none, some _, same => cases same
   | some _, none, same => cases same
@@ -39,12 +42,12 @@ theorem Listed.no_collision (log log' : List (List Nat × Nat)) : ¬Collides Lis
     The toy scheme's honest run is accepted. -/
 theorem satisfiable : ∃ (log : List (List Nat × Nat)) (h : List Nat) (s : List Nat), 1 < log.length ∧
     fold Listed.scheme log = some (h, s) ∧ Listed.scheme.complete s = true ∧
-    (∀ log', ¬Collides Listed.scheme log log') ∧
+    (∀ log', collision Listed.scheme log log' = none) ∧
     (∀ log' s', fold Listed.scheme log' = some (h, s') → log' = log) ∧
-    Toy.verdict (Toy.spell (Toy.chained [5, 9])) (Toy.bits 4 9) = some [true] := by
+    Toy.verdict (Toy.spell (Toy.chained [5, 9])) (Common.word 4 9) = some [true] := by
   have folds : fold Listed.scheme [([], 5), ([6], 9)] = some ([10, 6], [9, 5]) := by decide
   exact ⟨_, _, _, by decide, folds, rfl, Listed.no_collision _, fun log' s' ok =>
-    (head_binds ok folds).resolve_right (Listed.no_collision _ _), by decide +kernel⟩
+    (head_binds ok folds).resolve_right (by simp [Listed.no_collision]), by decide +kernel⟩
 
 /-- **The hypotheses of `registeredAtSetup` hold together** over two runs of different logs, each of whose one
     registered gate holds the last value registered. `reads` is a hypothesis still to be proved of a real run. -/
@@ -52,7 +55,7 @@ theorem setup_satisfiable :
     let log : Bool → List (List Nat × Nat) := fun w => [([], if w then 5 else 9)]
     let state : Bool → List Nat := fun w => [if w then 5 else 9]
     (∀ w, fold Listed.scheme (log w) = some ([(if w then 5 else 9) + 1], state w)) ∧
-      (∀ u v : Bool, ¬Collides Listed.scheme (log u) (log v)) ∧
+      (∀ u v : Bool, collision Listed.scheme (log u) (log v) = none) ∧
       (∀ w, Security.Registered (fun _ : Unit => (state w).headD 0) (fun _ : Unit => some ()) fun _ => (state w).headD 0) ∧
       log true ≠ log false :=
   ⟨by decide, fun _ _ => Listed.no_collision _ _, fun _ _ _ _ => rfl, by decide⟩

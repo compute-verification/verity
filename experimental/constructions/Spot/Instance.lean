@@ -74,7 +74,7 @@ end Constructions.Spot.Toy
     before, so three challenges select one gate. Every leaf's gate is committed with the
     declaration, as one entry. -/
 namespace Constructions.Spot.Tree
-open Verity Verity.Security
+open Verity Verity.Security Common
 
 def D : CircuitDescription fun _ => Unit := ⟨8, fun _ => .input, 0, Fin.elim0, .empty⟩
 
@@ -97,7 +97,7 @@ def entry {width : Nat} (b : List Bool) : Entry D.Gate width :=
   (⟨0, (List.finRange 8).filter fun g => decide (b <+: bits g)⟩, fun _ => false)
 
 def table {width : Nat} : List Bool → List (Entry D.Gate width)
-  | [] => (runs coins).map entry
+  | [] => (vectors coins).map entry
   | _ => []
 
 /-- A base argument's extractor that always returns the all-false trace. -/
@@ -117,18 +117,9 @@ private theorem kid_eq {b b' : List Bool} (kid : blocks.kid b b') : ∃ c, b' = 
 
 private theorem hits_lt {U : Type} (l : List U) (event : U → Prop) {u : U} (mem : u ∈ l) (no : ¬event u) :
     hits l event + 1 ≤ l.length := by
-  induction l with
-  | nil => cases mem
-  | cons a l ih =>
-    rw [hits.cons, List.length_cons]
-    rcases List.mem_cons.mp mem with rfl | mem
-    · have : hits [u] event = 0 := hits.zero _ fun w hw => by rw [List.mem_singleton.mp hw]; exact no
-      have := List.countP_le_length (p := fun r => @decide (event r) (Classical.propDecidable _)) (l := l)
-      unfold hits at *
-      omega
-    · have : hits [a] event ≤ 1 := List.countP_le_length
-      have := ih mem
-      omega
+  have := hits_compl l event
+  have : 0 < hits l (fun u => ¬event u) := List.countP_pos_iff.mpr ⟨u, mem, by simpa using no⟩
+  omega
 
 /-- COUNT. From any incorrect block of the first depth, at most 7 of the 8 sequences of challenges
     end at a block that is not incorrect: coverage 1/8. -/
@@ -138,8 +129,8 @@ theorem coverage : Coverage design blocks.kid coins (fun bad => ∃ c, bad [c]) 
   obtain ⟨c₂, rfl⟩ := kid_eq kid₂
   obtain ⟨b₃, kid₃, wrong₃⟩ := forced [c₁] c₂ [[c₁, c₂]] (Nat.lt_succ_self 2) rfl [c₁, c₂] List.mem_cons_self wrong₂
   obtain ⟨c₃, rfl⟩ := kid_eq kid₃
-  have mem : [c₁, c₂, c₃] ∈ runs coins := by cases c₁ <;> cases c₂ <;> cases c₃ <;> decide
-  have := hits_lt (runs coins) (Clean design bad) mem fun ⟨S, sel, clean⟩ => by
+  have mem : [c₁, c₂, c₃] ∈ vectors coins := by cases c₁ <;> cases c₂ <;> cases c₃ <;> decide
+  have := hits_lt (vectors coins) (Clean design bad) mem fun ⟨S, sel, clean⟩ => by
     cases sel
     exact clean _ List.mem_cons_self wrong₃
   exact Nat.le_of_lt_succ this
@@ -171,10 +162,10 @@ variable {Q Blind : Type} {width : Nat} {commit : Commitment Blind width} {eval 
     selects sequences of challenges and any extractor whose statements' ports are their blocks' entries. -/
 theorem tables_of {d : Design Bool (List Bool)} (x : Extracted Q blocks commit eval Bool)
     (laid : ∀ cs b, x.ports cs b = [entry b])
-    (paths : ∀ cs ∈ runs coins, ∀ S, d.selected cs = some S → ∀ b ∈ S, b ∈ runs coins) :
+    (paths : ∀ cs ∈ vectors coins, ∀ S, d.selected cs = some S → ∀ b ∈ S, b ∈ vectors coins) :
     Tables d blocks x table coins where
   separate cs _ e e' he he' g hg hg' := by
-    have leaf {e : Entry D.Gate width} (listed : Listed table cs.dropLast e) : ∃ r ∈ runs coins, e = entry r := by
+    have leaf {e : Entry D.Gate width} (listed : Listed table cs.dropLast e) : ∃ r ∈ vectors coins, e = entry r := by
       obtain ⟨i, -, mem⟩ := listed
       cases at_ : cs.dropLast.take i with
       | nil =>
@@ -186,8 +177,8 @@ theorem tables_of {d : Design Bool (List Bool)} (x : Extracted Q blocks commit e
     obtain ⟨r', hr', rfl⟩ := leaf he'
     have in_ : r <+: bits g := of_decide_eq_true (List.mem_filter.mp hg).2
     have in' : r' <+: bits g := of_decide_eq_true (List.mem_filter.mp hg').2
-    rw [(List.prefix_of_prefix_length_le in' in_ (by rw [length_of_runs hr, length_of_runs hr']; exact Nat.le_refl _)).eq_of_length
-      (by rw [length_of_runs hr, length_of_runs hr'])]
+    have same : r'.length = r.length := (length_of_mem_vectors hr').trans (length_of_mem_vectors hr).symm
+    rw [(List.prefix_of_prefix_length_le in' in_ (Nat.le_of_eq same)).eq_of_length same]
   shared cs mem S sel b hb p hp := by
     rw [laid] at hp
     rw [List.mem_singleton.mp hp]
@@ -224,8 +215,8 @@ theorem ported : Ported design blocks extracted coins := ported_of extracted fun
 def pair : Design Bool (List Bool) :=
   ⟨fun cs => some (if cs.length = 3 then [cs.dropLast ++ [false], cs.dropLast ++ [true]] else [cs])⟩
 
-theorem three_of_runs {cs : List Bool} (mem : cs ∈ runs coins) : ∃ c₁ c₂ c₃, cs = [c₁, c₂, c₃] := by
-  have three : cs.length = 3 := length_of_runs mem
+theorem three_of_runs {cs : List Bool} (mem : cs ∈ vectors coins) : ∃ c₁ c₂ c₃, cs = [c₁, c₂, c₃] := by
+  have three : cs.length = 3 := length_of_mem_vectors mem
   match cs, three with
   | [c₁, c₂, c₃], _ => exact ⟨c₁, c₂, c₃, rfl⟩
   | [], h | [_], h | [_, _], h | _ :: _ :: _ :: _ :: _, h => simp at h
@@ -254,7 +245,7 @@ theorem coverage_pair : Coverage pair blocks.kid coins (fun bad => ∃ c, bad [c
 theorem refined_pair : Refined pair blocks coins.length := fun h c S short sel =>
   refined h c S short (by rw [← pair_short (by simp [coins] at short ⊢; omega)]; exact sel)
 
-theorem paths_pair : ∀ cs ∈ runs coins, ∀ S, pair.selected cs = some S → ∀ b ∈ S, b ∈ runs coins := by
+theorem paths_pair : ∀ cs ∈ vectors coins, ∀ S, pair.selected cs = some S → ∀ b ∈ S, b ∈ vectors coins := by
   intro cs mem S sel b hb
   obtain ⟨c₁, c₂, c₃, rfl⟩ := three_of_runs mem
   cases sel

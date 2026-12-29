@@ -9,7 +9,7 @@ import security.Proofs.Protocols.SPOT.Extracted
     one another. -/
 set_option autoImplicit false
 namespace Constructions.Spot
-open Verity Verity.Security
+open Verity Verity.Security Common
 variable {C B Q E V : Type} {d : Design C B} {kid : B → B → Prop} {coins : List (List C)}
   {harmful : (B → Prop) → Prop} {n : Nat}
 
@@ -26,7 +26,7 @@ theorem Coverage.bound (coverage : Coverage d kid coins harmful n) (bad : List C
     refine Nat.le_trans (hits.split (b := fun u => Clean d bad u.1) (c := exception) _ fun u ⟨mem, yes⟩ =>
       Classical.byCases (fun e : exception u => .inr e) fun e => .inl (checked u mem yes e))
       (Nat.add_le_add_right ?_ _)
-    show hits ((runs coins).flatMap fun t => trials.map (Prod.mk t)) _ ≤ _
+    show hits ((vectors coins).flatMap fun t => trials.map (Prod.mk t)) _ ≤ _
     rw [hits.columns, Nat.mul_comm, ← sum_const]
     exact sum_le _ fun _ _ => coverage bad harm forced
   · exact .inl harm
@@ -67,7 +67,7 @@ theorem sound (coverage : Coverage d kid coins harmful n) (bad : List C → B �
 
 /-- COUNT. A coverage rate over the sequences of challenges is the same rate over the runs. -/
 theorem allowance_joint (δ : ErrorRate) (coins : List (List C)) (trials : List Q) :
-    δ.allowance (runs coins).length * trials.length ≤ δ.allowance (joint coins trials).length := by
+    δ.allowance (vectors coins).length * trials.length ≤ δ.allowance (joint coins trials).length := by
   rw [Nat.mul_comm, joint_length]
   exact δ.allowance_mul _ _
 
@@ -76,7 +76,7 @@ theorem allowance_joint (δ : ErrorRate) (coins : List (List C)) (trials : List 
     runs in `exception`, and β. Divided by the number of runs: the share of accepted runs is at most
     1 − coverage, the base argument's knowledge error and the share of runs that stray, whose square
     is at most the number of entries times the share of colliding pairs. -/
-theorem sound_rate {δ : ErrorRate} (coverage : Coverage d kid coins harmful (δ.allowance (runs coins).length))
+theorem sound_rate {δ : ErrorRate} (coverage : Coverage d kid coins harmful (δ.allowance (vectors coins).length))
     (bad : List C → B → Prop) (forced : Forced d kid coins.length bad) (few : Few table value trials ref coins)
     (accepted exception : List C × Q → Prop)
     (explains : ∀ u ∈ joint coins trials, accepted u → ¬exception u →

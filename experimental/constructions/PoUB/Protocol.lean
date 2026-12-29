@@ -1,4 +1,5 @@
 import verity.protocols.Composition
+import constructions.Common.Chain
 
 /-! The messages, the verifier's check, and the protocol as one graph of Core's: a chain of turns in
     which each reads every earlier message. Every window has the same four messages, so a challenge that
@@ -6,7 +7,7 @@ import verity.protocols.Composition
     a window that takes the previous one's last root and returns its own. -/
 set_option autoImplicit false
 namespace Constructions.PoUB
-open Verity Rounds
+open Verity Rounds Common
 
 /-- What a deployment fixes. Words are natural numbers. `seed challenge pass previousRoot` is a pass's
     seed; `sketch seed data` the sketch of a unit's data; `receipt seed unit sketch` the receipt;
@@ -139,23 +140,8 @@ def accepts (S : Scheme) (D : Params) (ms : List (List Nat)) : Bool :=
   decide (ms.length = 4 * D.windows + 2) && S.closes ms.dropLast ((ms.getLast?.getD []).headD 0) &&
     (List.range D.windows).all fun t => windowOk S D t (window D ms t)
 
-/-! Words on the wire: w bits each, low bit first; a message is words of one width. -/
-
-def word (w n : Nat) : Message := (List.range w).map n.testBit
-def unword (bs : Message) : Nat := bs.foldr (fun b n => 2 * n + b.toNat) 0
-def enc (w : Nat) (ws : List Nat) : Message := ws.flatMap (word w)
-def decN (w : Nat) : Nat → Message → List Nat
-  | 0, _ => []
-  | _+1, [] => []
-  | f+1, m => unword (m.take w) :: decN w f (m.drop w)
-def dec (w : Nat) (m : Message) : List Nat := decN w m.length m
-
 /-- The width of the words of message i: a closing coin is one word of the coin's width. -/
 def widthAt (S : Scheme) (i : Nat) : Nat := if i % 4 = 3 then S.coinWidth else S.width
-
-/-- The words of the messages so far, each read at its own width. -/
-def decs (S : Scheme) (ms : List Message) : List (List Nat) :=
-  ms.mapIdx fun i m => dec (widthAt S i) m
 
 /-- The number of the coin that message i is, among the attester's coins. -/
 def coinNo (i : Nat) : Nat := (i + 1) / 2
@@ -166,11 +152,6 @@ inductive Ask : Inputs where
   | coin (a : Party) (number width : Nat) : Ask a Message
   | program (p : Party) : Ask p (List (List Nat) → Option (List Nat))
 
-/-- A chain of turns in which each reads every earlier message. Wire 0 is the graph's input. -/
-def chain {I : Inputs} : (k : Nat) → List (∀ n, Action I n) → Dataflow (Action I) WireFn (Fin (k+1)) Unit
-  | k, [] => .ret fun _ => Fin.last k
-  | k, a :: as => .step (a (k+1)) (Vector.ofFn id) (chain (k+1) as)
-
 /-- One turn: a coin is fresh bits of its message's width; the prover's message is its program's; the
     close is the attester's device on the words of every message so far. The turn reads the graph's
     input and the n − 1 messages before it. -/
@@ -178,8 +159,8 @@ def Kind.action (S : Scheme) (p a : Party) : Kind → (n : Nat) → Action Ask n
   | .coin, n => ⟨a,.ask (.coin a (coinNo (n-1)) (widthAt S (n-1))),fun bits _ =>
       if bits.length = widthAt S (n-1) then some bits else none⟩
   | .prover, _ => ⟨p,.ask (.program p),fun f xs =>
-      (f (decs S xs.tail)).map (enc (widthAt S xs.tail.length))⟩
-  | .close, _ => ⟨a,.none,fun _ xs => some (enc S.width [S.close (decs S xs.tail)])⟩
+      (f (decs (widthAt S) xs.tail)).map (enc (widthAt S xs.tail.length))⟩
+  | .close, _ => ⟨a,.none,fun _ xs => some (enc S.width [S.close (decs (widthAt S) xs.tail)])⟩
 
 /-- The turns before the verdict. -/
 def moves (S : Scheme) (p a : Party) (ks : List Kind) : List (∀ n, Action Ask n) :=
@@ -187,6 +168,6 @@ def moves (S : Scheme) (p a : Party) (ks : List Kind) : List (∀ n, Action Ask 
 
 /-- **The protocol as a graph**: every message in order, then the verifier's verdict. -/
 def graph (S : Scheme) (D : Params) (p a v : Party) : Graph Ask 1 :=
-  chain 0 (moves S p a (kinds D.windows) ++ [fun _ => .test v fun xs => accepts S D (decs S xs.tail)])
+  chain 0 (moves S p a (kinds D.windows) ++ [fun _ => .test v fun xs => accepts S D (decs (widthAt S) xs.tail)])
 
 end Constructions.PoUB

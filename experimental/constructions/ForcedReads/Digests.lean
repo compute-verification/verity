@@ -4,7 +4,7 @@ import constructions.ForcedReads.Encoding
     data varies over the family counted by the words they return. A COUNT over executions. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.PoUS
 
 variable {n q N r D R Z : Nat} {Call : Type}
@@ -159,8 +159,8 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
           List.ofFn (fun i => (⟨min (place pos slot z M (F (M,v)) i) t,by omega⟩ : Fin (t+1))),
           opn.map (fun σ => dcode t (dhit M (F (M,v)) σ)),(ys M).map (yv M))
       let advs : List (Fin N × List (Fin r) × List (Fin (t+1)) × List (Fin (t+1)) × List (Fin q)) :=
-        (List.finRange N).flatMap fun k => ((lists r (T d)).flatMap fun p => ((lists (t+1) R).flatMap fun l =>
-          ((lists (t+1) opn.length).flatMap fun dl => (lists q y).map (Prod.mk dl)).map (Prod.mk l)).map
+        (List.finRange N).flatMap fun k => ((seqs (List.finRange r) (T d)).flatMap fun p => ((seqs (List.finRange (t+1)) R).flatMap fun l =>
+          ((seqs (List.finRange (t+1)) opn.length).flatMap fun dl => (seqs (List.finRange q) y).map (Prod.mk dl)).map (Prod.mk l)).map
             (Prod.mk p)).map (Prod.mk k)
       have len : advs.length = N * (r^(T d) * ((t+1)^R * ((t+1)^opn.length * q^y))) := by
         rw [length_product,length_product,length_product,length_product,length_lists,length_lists,length_lists,

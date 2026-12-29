@@ -1,4 +1,4 @@
-import verity.circuits.Program
+import verity.circuits.ProgramCode
 
 set_option autoImplicit false
 namespace Verity
@@ -18,6 +18,16 @@ def Computation.trace {Op : Nat → Type} (C : Computation Op)
   C.circuit.evaluate eval fun g =>
     if h : C.circuit.computed g = false then C.input ⟨g,h⟩ else false
 
+/-- Values of the input gates in circuit order. -/
+def Computation.inputBits {Op : Nat → Type} (C : Computation Op) : List Bool :=
+  (List.finRange C.circuit.size).filterMap fun i =>
+    if h : C.circuit.computed i = false then some (C.input ⟨i,h⟩) else none
+
+/-- Branch outcomes in execution order, read from the trace. -/
+def Computation.decisions {Op : Nat → Type} (C : Computation Op)
+    (eval : ∀ {k}, Op k → Bits k → Bool) : List Bool :=
+  C.choices.map (C.trace eval)
+
 def Computation.work {Op : Nat → Type} (C : Computation Op) : Nat :=
   C.circuit.computedGates.length + C.choices.length + C.circuit.outputCount
 
@@ -32,5 +42,9 @@ def Valid (eval : ∀ {k}, Op k → Bits k → Bool) (h : History Op n) :=
 
 end Program.History
 def Program.unroll {Op : Nat → Type} (q : Program.State Op) := q.history.assigned
+
+/-- The computation induced by a successful closed evaluation of F(x). -/
+def Program.Description.unroll (F : Program.Description) (x : Program.Word) :=
+  (F.run x).map fun h => h.2.assigned
 
 end Verity
