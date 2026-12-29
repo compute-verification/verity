@@ -21,8 +21,8 @@ def report : List (Phase scheme) :=
 /-- The registration of window w names the commitments of its two rows under their domains. -/
 def registration (w : Nat) : List Nat :=
   ((entryAt two w).map fun e => [.ingress, .egress].map fun d =>
-    scheme.commit (if d = .ingress then (rowsOf w).1 else (rowsOf w).2) * 1000 +
-      scheme.domain (e.stamp d w) two.schedule).getD []
+    Common.Toy.mix [scheme.commit (if d = .ingress then (rowsOf w).1 else (rowsOf w).2),
+      scheme.domain (e.stamp d w) two.schedule]).getD []
 
 def declaration : Declaration scheme := ⟨[registration 4, registration 5], [[42]]⟩
 

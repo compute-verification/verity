@@ -46,7 +46,7 @@ Each line is ONE execution unless marked. A break is data of the run, returned b
 * `Attester.broken`, on the report's own rows and the transcript of what the attester signed (`broken_mem`):
   a `Forgery`, the report's signature on a head the attester did not sign; that head, which the attester
   signed as a record's digest (`crossed`); or a `HashCollision` of the rows head, with that of rows it signed.
-* `collision`, on rows opened and rows seen (`collision_mem`): a `HashCollision` of the rows' commitment.
+* `HashCollision.find`, on rows opened and rows seen (`find_mem`): a `HashCollision` of the rows' commitment.
 
 * `accepted`. Any prover, playing any party but the verifier: an accepted run is the five
   deliveries in the order of (i), and `accepts` holds of its three messages. No assumption.
@@ -56,15 +56,15 @@ Each line is ONE execution unless marked. A break is data of the run, returned b
   Error 0; no trust taken.
 * `headline`, any prover. One accepted period, each window: any rows that open the ingress
   root the report signs are, tick by tick, the bits that entered the devices behind the link; or
-  `collision` returns them beside the rows the device saw; or `Attester.broken` returns a break of the
+  `HashCollision.find` returns them beside the rows the device saw; or `Attester.broken` returns a break of the
   report's ingress rows. Error 0. Its hypotheses, by kind:
-  - breaks returned: by `Attester.broken`, the attester's signature and the rows head; by `collision`, the
+  - breaks returned: by `Attester.broken`, the attester's signature and the rows head; by `HashCollision.find`, the
     rows' commitment. Neither finder's success is bounded (Not established);
   - trust in the attester's device (`Attester.Honest`: the rows it signs are the rows it saw);
   - hardware: `Attester.Observes` (row j is the link's bits at that row's tick), Core's `Mediated`, `Fits`.
   `ingress`, under the same: that root commits the rows the device saw. Egress has `attested` alone.
 * `payloads`, a PAIR of executions: with one ingress root in a window, both received the same bits there;
-  or `Attester.broken` returns a break of either, or `collision` the two devices' rows. With two roots
+  or `Attester.broken` returns a break of either, or `HashCollision.find` the two devices' rows. With two roots
   nothing follows.
 * `Satisfiable.lean`, at two-bit digests: the hypotheses hold with no break at two payloads (`distinct`);
   the conclusion fails of a refused report, of which no finder returns a break (`refused`); the finders

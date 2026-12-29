@@ -71,6 +71,20 @@ theorem HashCollision.same {α β : Type} {hash : α → β} (c : HashCollision 
     hash c.left = hash c.right :=
   c.opensLeft.trans c.opensRight.symm
 
+/-- **The finder of a pair**: two inputs, where they are a collision. -/
+def HashCollision.find {α β : Type} [DecidableEq α] [DecidableEq β] (hash : α → β) (x y : α) : Option (HashCollision hash) :=
+  if h : x ≠ y ∧ hash x = hash y then some (HashCollision.mk x y h.1 h.2) else none
+
+theorem HashCollision.find_isSome {α β : Type} [DecidableEq α] [DecidableEq β] {hash : α → β} {x y : α}
+    (differ : x ≠ y) (same : hash x = hash y) : (find hash x y).isSome = true := by
+  simp [find, differ, same]
+
+theorem HashCollision.find_mem {α β : Type} [DecidableEq α] [DecidableEq β] {hash : α → β} {x y : α}
+    {c : HashCollision hash} (found : find hash x y = some c) : c.left = x ∧ c.right = y := by
+  unfold find at found
+  split at found <;> cases found
+  exact ⟨rfl, rfl⟩
+
 /-- **A forgery**: a signature that verifies under a key, on a message the key's signer did not sign. -/
 structure Forgery {K M S : Type} (verify : K → M → S → Prop) (signed : K → M → Prop) where
   key : K

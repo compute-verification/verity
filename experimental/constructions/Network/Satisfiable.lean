@@ -12,7 +12,7 @@ open Verity Verity.Accounting Common
 namespace Small
 
 /-- What a signature of a stamp adds to a digest. -/
-def code (st : Stamp (Fin 4)) : Nat := st.session * 32 + (match st.end with | .ingress => 0 | .egress => 1 | .fails => 2) * 8 + st.window
+def code (st : Stamp (Fin 4)) : Nat := Toy.code ⟨st.session, st.end, st.window⟩
 
 /-- Every digest is two bits; the commitment is the number of true bits; anyone can compute a signature. -/
 @[reducible] def scheme : Scheme where
@@ -22,7 +22,7 @@ def code (st : Stamp (Fin 4)) : Nat := st.session * 32 + (match st.end with | .i
   Reg := List (Fin 4 × Fin 4)
   verify _ st digest sig := sig == code st * 4 + digest
   head _ _ wiring root := wiring + root
-  domain st schedule := Fin.ofNat 4 (code st / 8) + schedule
+  domain st schedule := Fin.ofNat 4 (code st / 10) + schedule
   commit rows := Fin.ofNat 4 (rows.flatten.count true)
   id reg := Fin.ofNat 4 reg.length
   names reg root domain := reg.contains (root, domain)
@@ -107,12 +107,12 @@ theorem satisfiable : Mediated (fun x => x = true) oneWay false true ∧ ∀ z :
 
 open Small in
 /-- **Two payloads off the breaks.** Two of `satisfiable`'s executions, under one set of parameters, whose
-    devices received different bits: neither report gives a break and `collision` returns none on the rows
+    devices received different bits: neither report gives a break and `HashCollision.find` returns none on the rows
     the devices saw, though it returns one on other rows. The two roots differ: `payloads` needs them equal. -/
 theorem distinct : (run.incoming (fun x => x = true) 0).map (trace (true, true)) ≠
       (run.incoming (fun x => x = true) 0).map (trace (false, false)) ∧
-    collision scheme (rows (true, true)) (rows (false, false)) = none ∧
-    (collision scheme (rows (true, false)) (rows (false, true))).isSome = true ∧
+    HashCollision.find scheme.commit (rows (true, true)) (rows (false, false)) = none ∧
+    (HashCollision.find scheme.commit (rows (true, false)) (rows (false, true))).isSome = true ∧
     (ingressRows (report (true, true)) 0).map (·.root) ≠ (ingressRows (report (false, false)) 0).map (·.root) :=
   ⟨by rw [(incoming _).1, (incoming _).1]; decide, rfl, rfl, by decide +kernel⟩
 
@@ -124,7 +124,7 @@ theorem refused : let ρ : Rows scheme := { signed 0 2 with root := 0 }
     let r := swap (report (true, true)) ρ
     accepts params (declaration r) r answers = false ∧ ingressRows r 0 = some ρ ∧
       (attester (true, true)).broken params entry 4 .ingress ρ = none ∧ scheme.commit (rows (false, false)) = ρ.root ∧
-      collision scheme (rows (false, false)) (rows (true, true)) = none ∧ rows (false, false) ≠ rows (true, true) :=
+      HashCollision.find scheme.commit (rows (false, false)) (rows (true, true)) = none ∧ rows (false, false) ≠ rows (true, true) :=
   ⟨by decide +kernel, rfl, rfl, by decide, rfl, by decide⟩
 
 open Small in
@@ -144,10 +144,10 @@ theorem cheats :
 
 open Small in
 /-- **Opened to other rows**: the honest report of (true, false), accepted with no break, and rows of
-    another payload that open its root: `collision` returns them beside the rows the device saw. -/
+    another payload that open its root: `HashCollision.find` returns them beside the rows the device saw. -/
 theorem opened : ingressRows (report (true, false)) 0 = some (signed 0 1) ∧
     scheme.commit (rows (false, true)) = (signed 0 1).root ∧
-    collision scheme (rows (false, true)) ((attester (true, false)).seen (entry.stamp .ingress 4)) =
+    HashCollision.find scheme.commit (rows (false, true)) ((attester (true, false)).seen (entry.stamp .ingress 4)) =
       some (HashCollision.mk (rows (false, true)) (rows (true, false)) (by decide) (by decide)) :=
   ⟨rfl, by decide, rfl⟩
 

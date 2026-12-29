@@ -160,9 +160,7 @@ inductive Break (D : Attester S) (schedule : S.Word) where
 /-- These rows' head and another of the device's of one stamp, where they are a collision. -/
 def Issue.collision (schedule : S.Word) (st : Stamp S.Word) (ρ : Rows S) : Issue S → Option (HashCollision (headOf S schedule st))
   | .rows st' wiring rs =>
-    if h : st' = st ∧ (wiring, S.commit rs) ≠ (ρ.wiring, ρ.root) ∧
-        headOf S schedule st (wiring, S.commit rs) = headOf S schedule st (ρ.wiring, ρ.root) then
-      some (HashCollision.mk _ _ h.2.1 h.2.2) else none
+    if st' = st then HashCollision.find (headOf S schedule st) (wiring, S.commit rs) (ρ.wiring, ρ.root) else none
   | .record .. => none
 
 /-- **The finder of the attester's break**, on these rows of the report and the device's transcript: none
@@ -201,9 +199,9 @@ theorem Attester.broken_isSome (D : Attester S) {p : Params S} {e : Entry S} {w 
   | rows st wiring rows =>
     obtain ⟨rfl, same⟩ := is
     have none := List.findSome?_eq_none_iff.mp collision _ mem
-    simp only [Issue.collision, dite_eq_right_iff, reduceCtorEq, imp_false] at none
-    refine none ⟨trivial, fun eq => unsigned (List.any_eq_true.mpr ⟨_, mem, ?_⟩), same⟩
-    simpa [Issue.commits] using eq
+    simp only [Issue.collision, ↓reduceIte] at none
+    refine Option.isSome_iff_ne_none.mp (HashCollision.find_isSome (x := (wiring, S.commit rows)) (fun eq => ?_) same) none
+    exact unsigned (List.any_eq_true.mpr ⟨_, mem, by simpa [Issue.commits] using eq⟩)
 
 /-- The break is of these rows, under this key and stamp: their own head and signature; or their head as
     a record the device signed; or their head beside that of rows the device signed. -/
@@ -231,10 +229,10 @@ theorem Attester.broken_mem (D : Attester S) {p : Params S} {e : Entry S} {w : N
     | rows st wiring rows =>
       simp only [Issue.collision] at is
       split at is
-      · rename_i h
-        cases is
-        obtain ⟨rfl, -⟩ := h
-        exact ⟨rfl, rfl, rows, mem, rfl⟩
+      · rename_i at_
+        subst at_
+        obtain ⟨left, right⟩ := HashCollision.find_mem is
+        exact ⟨rfl, right, rows, by rw [left]; exact mem, by rw [left]⟩
       · cases is
   · split at found
     · cases found; exact ⟨rfl, rfl, rfl⟩
