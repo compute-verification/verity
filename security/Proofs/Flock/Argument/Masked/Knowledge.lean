@@ -31,23 +31,15 @@ theorem knowledge_sound_masked_code (A : Arith F K) (hA : A.Correct) (Hs : Hashe
     {Ω Tr : Type} {Prover : Type u} [Fintype Ω] [Nonempty Ω] (run : Prover → Ω → Tr) (accepts : Tr → Prop)
     (sim : Simulates run accepts (maskedTable A Hs T) (fun outs => (outs.getD 0 dfltOutZC).accepted = true)
       (openings Hs T)) (runs : ℕ) (hK : 1 ≤ runs) :
-    RerunKnowledgeAt run accepts R runs fun P => knowledgeError A Hs T runs (sim.strategy P) := by
-  let table : List (Fin (2 ^ (lvOf T.sch 0).logLen) → Option (Fin (width₀ T) → F)) → Oracle F :=
-    fun vs => tabOfW (width₀ T) (lvOf T.sch 0).logLen (Extract.firstTable (fun v => v) (fun _ _ => 0) vs)
-  refine knowledge_sound_sim R (fun vs => (decodeWitness A T.S T.sch (listPadded A T (table vs))).map f)
-    (fun (σ : Strategy (maskedTable A Hs T)) (bs : List (List (OutZC F D Sl))) (outs : List (OutZC F D Sl)) =>
-      (outs.getD 0 dfltOutZC).accepted = true ∧ ¬ T.Committed A (extractTableZ Hs T 0 (σ.1 0) bs))
-    (fun σ => knowledgeError A Hs T runs σ) runs (fun σ bs outs hacc hm => ?_)
+    RerunKnowledgeAt run accepts R runs fun P => knowledgeError A Hs T runs (sim.strategy P) :=
+  knowledge_sound_opened R (fun _ _ => 0) (fun v => T.Committed A (tabOfW (width₀ T) (lvOf T.sch 0).logLen v))
+    (fun v => (decodeWitness A T.S T.sch (listPadded A T (tabOfW (width₀ T) (lvOf T.sch 0).logLen v))).map f)
+    (fun v ⟨M, hM, hsat⟩ => by
+      obtain ⟨z, hz, hsat⟩ := decodeWitness_satisfies A T.S T.sch (listPadded A T
+        (tabOfW (width₀ T) (lvOf T.sch 0).logLen v)) ⟨M, by simp [listPadded, hM], hsat⟩
+      exact ⟨f z, by rw [hz]; rfl, hf z hsat⟩)
+    (fun σ => knowledgeError A Hs T runs σ) runs
     (fun σ => (expectN_send (fun caps : Fin 1 → Cap D => sessAtZ [] [] (tabAfterZC A Hs T (caps 0))) σ runs _).trans_le
-      (maskedTable_knowledge_sound_joint A hA Hs T (σ.1 0) σ.2 runs hK))
-    run accepts sim
-  have htab : table (bs.map (openings Hs T σ)) = extractTableZ Hs T 0 (σ.1 0) bs := by
-    show tabOfW _ _ (Extract.firstTable _ _ (List.map _ _)) = _
-    rw [firstTable_map]
-    rfl
-  obtain ⟨M, hM, hsatM⟩ := of_not_not fun h => hm ⟨hacc, h⟩
-  obtain ⟨z, hz, hsat⟩ := decodeWitness_satisfies A T.S T.sch (listPadded A T (extractTableZ Hs T 0 (σ.1 0) bs))
-    ⟨M, by simp [listPadded, hM], hsatM⟩
-  exact ⟨f z, by rw [htab, hz]; rfl, hf z hsat⟩
+      (maskedTable_knowledge_sound_joint A hA Hs T (σ.1 0) σ.2 runs hK)) run accepts sim
 
 end FlockArgument.Masked

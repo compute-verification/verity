@@ -34,41 +34,6 @@ section Sv
 variable (hc : CtxZ s t) {z : ZkHidden.ZkTab t} (c : Message × Live s)
   (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
 
-/-- The source's switched vector of masked claim `2r + k` is the view's `ŝ`, where repetition `r`'s opening check
-passes. -/
-theorem srcZk_sv_masked {k : ℕ} (hk2 : k < 2)
-    (h4 : 2 * r.val + k < ((tabZk z.table t).T (czZk s t z.table c)).tab.nC)
-    (hpass : FlockSoundness.ZK.Session.passes (fun _ : Fin 1 => (tabCZ s t z c).tab) (fun _ => (tabCZ s t z c).rep) 0 r .opening) :
-    ((srcZk s t z c w cell 0).rep r.val).sv k =
-      Array.ofFn fun v => FlockLevel3.GF128.val ((vZk s t z c w cell).sHat ⟨2 * r.val + k, h4⟩ v) := by
-  have hrep : ((tabZk z.table t).T (czZk s t z.table c)).rep ⟨2 * r.val + k, h4⟩ = r :=
-    Composed.rep_of_lt r (2 * r.val + k) (by omega)
-  unfold srcZk oZk outExe
-  split
-  · simp only [srcOf, tabSrcViewC, ↓reduceIte, r.isLt, ↓reduceDIte, tabSrcCutC, repSrcC, hk2, h4]
-    rfl
-  · simp only [srcOf, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte, repSrcC, hk2, h4]
-    have hs : (((tabZk z.table t).T (czZk s t z.table c)).tab.abort (sentAt (tabZk z.table t) (czZk s t z.table c))
-        (vZk s t z c w cell)).sHat ⟨2 * r.val + k, h4⟩ = some ((vZk s t z c w cell).sHat ⟨2 * r.val + k, h4⟩) := by
-      have hcl : (sentAt (tabZk z.table t) (czZk s t z.table c)).cl ⟨2 * r.val + k, h4⟩ := by
-        show FlockSoundness.ZK.Session.passes (fun _ : Fin 1 => (tabCZ s t z c).tab) (fun _ => (tabCZ s t z c).rep) 0
-          (((tabZk z.table t).T (czZk s t z.table c)).rep ⟨2 * r.val + k, h4⟩) .opening
-        rw [hrep]
-        exact hpass
-      exact ite_eq_left hcl
-    rw [hs]
-
-/-- The source's switched vector of region claim `k − 2` is the view's, at every coin. -/
-theorem srcZk_sv_region {k : ℕ} (hk2 : ¬ k < 2) (hkr : k - 2 < ((tabZk z.table t).T (czZk s t z.table c)).tab.nR) :
-    ((srcZk s t z c w cell 0).rep r.val).sv k =
-      Array.ofFn fun v => FlockLevel3.GF128.val ((vZk s t z c w cell).sReg ⟨k - 2, hkr⟩ v) := by
-  unfold srcZk oZk outExe
-  split
-  · simp only [srcOf, tabSrcViewC, ↓reduceIte, r.isLt, ↓reduceDIte, tabSrcCutC, repSrcC, hk2, hkr]
-    rfl
-  · simp only [srcOf, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte, repSrcC, hk2, hkr]
-    rfl
-
 include hc
 
 /-- Wherever repetition `r`'s ring-switch body `k` is sent before round `n` with no refusal seen, the source's switched
@@ -99,7 +64,7 @@ theorem srcZ_sv {n : ℕ} (hn : ¬ RefBeforeZ s t c.2 n) {extras : Array _root_.
       show rankSlotZ s t r.val ≤ n
       unfold rankSlotZ
       omega)
-    rw [srcZk_sv_masked c w cell r hk2 h4 hpass]
+    rw [srcZk_sv_masked z c w cell hpass hk2 h4]
     obtain ⟨hx6, hpt⟩ := Claims.ZKMal.Masked.abc_point_any (czZk s t z.table c) (rF_czZk z c r) (rhoF_czZk z c r)
       (lcReadsZ z c r) (by omega) (trZ t w cell) extras hk2 h4
     exact Claims.ZKMal.Masked.sv_masked_any (czZk s t z.table c) _ (witZk z.table t w) _ hz hm7 _ _ hx6 hpt
@@ -110,7 +75,7 @@ theorem srcZ_sv {n : ℕ} (hn : ¬ RefBeforeZ s t c.2 n) {extras : Array _root_.
     have hA2 : A.size = 2 := rfl
     have hkr : k - 2 < 2 * t.regions.size := by
       rw [Array.size_append, hA2, hesz] at hk; omega
-    rw [srcZk_sv_region c w cell r (show ¬ k < 2 by omega) hkr,
+    rw [srcZk_sv_region z c w cell r (show ¬ k < 2 by omega) hkr,
       FlockComplete.Replay.get_right (show A.size ≤ k by rw [hA2]; omega), hA2]
     obtain ⟨hx6, hpt'⟩ := hpt (k - 2) hkr
     exact Claims.ZKMal.Masked.sv_region_any (czZk s t z.table c) _ (witZk z.table t w) _ hz hm7 ⟨k - 2, hkr⟩ _ hx6 hpt'
@@ -121,8 +86,7 @@ end Sv
 first round on. -/
 theorem srcPiopZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) {n : ℕ} (hn : ¬ RefBeforeZ s t c.2 n) (r : Fin 2)
-    {extras : Array _root_.Flock.Claim} (he : (stZ t).extra (ptsLZ s c.2) = .ok extras) :
-    14 ≤ (stZ t).m ∧
+    {extras : Array _root_.Flock.Claim} (he : (stZ t).extra (ptsLZ s c.2) = .ok extras) : 14 ≤ (stZ t).m ∧
       FlockComplete.PiopSrc (liveCoin s c.2) n (stZ t) (layZ t z) (padsZ t z cell r.val).h (trZ t w cell)
         ((srcZk s t z c w cell 0).rep r.val) extras (repAt s r.val) := by
   obtain ⟨h25, -⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range z.hz

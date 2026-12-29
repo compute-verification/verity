@@ -49,23 +49,30 @@ theorem uniform_map_snd {N A B V : Type} [Fintype N] [Nonempty N] [Fintype A] [N
 
 variable {s : Setting} {t : _root_.Flock.Stmt} {mPts : ℕ}
 
+/-- The model's table at Core's coins. -/
+noncomputable abbrev tabCZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s) :=
+  (tabZk z.table t).T (czZk s t z.table c)
+
+/-- Core's coins pass the model's checks up to repetition `r`'s phase `p`. -/
+abbrev PassesZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2)
+    (p : FlockSoundness.ZK.Session.Phase) : Prop :=
+  FlockSoundness.ZK.Session.passes (fun _ : Fin 1 => (tabCZ s t z c).tab) (fun _ => (tabCZ s t z c).rep) 0 r p
+
 /-- The window's cell read as the table model's randomness and hidden salts, at Core's coins `c`. -/
 noncomputable def cellRandZk (y : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) :
-    ((tabZk y.table t).T (czZk s t y.table c)).tab.Rand × (((tabZk y.table t).T (czZk s t y.table c)).tab.Hid →
+    (tabCZ s t y c).tab.Rand × ((tabCZ s t y c).tab.Hid →
       ZkView.Salt) :=
-  Claims.ZKMal.tabRand ((tabZk y.table t).T (czZk s t y.table c))
+  Claims.ZKMal.tabRand (tabCZ s t y c)
     (Claims.ZKMal.Masked.exeRead (Claims.ZKMal.Masked.fits_zkTab Claims.ZKMal.Masked.PE y)
       (Claims.ZKMal.Masked.hiEmbOf y.table.sch.levels (Claims.ZKMal.Masked.hi_le y)) cell)
 
 /-- `cellRandZk`'s fibers have one size. -/
-theorem fibersEq_cellRandZk (y : ZkHidden.ZkTab t) (c : Message × Live s) :
-    Claims.ZKMal.FibersEq (cellRandZk y c) :=
+theorem fibersEq_cellRandZk (y : ZkHidden.ZkTab t) (c : Message × Live s) : Claims.ZKMal.FibersEq (cellRandZk y c) :=
   (Claims.ZKMal.Masked.fibersEq_exeRead _ _).comp (Claims.ZKMal.fibersEq_tabRand _)
 
 /-- The table model's honest output at Core's coins `c`, the witness `w` and the window's cell. -/
 noncomputable def oZk (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
-    (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) :
-    ((tabZk z.table t).T (czZk s t z.table c)).tab.View ⊕ ((tabZk z.table t).T (czZk s t z.table c)).tab.Cut :=
+    (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) : (tabCZ s t z c).tab.View ⊕ (tabCZ s t z c).tab.Cut :=
   outExe (tabZk z.table t) (czZk s t z.table c) (witZk z.table t w) (cellRandZk z c cell).1 (cellRandZk z c cell).2
 
 /-- What the reading's session reads from the model's output. -/
@@ -73,10 +80,11 @@ noncomputable def srcZk (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTa
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) : ℕ → FlockComplete.TabSrc :=
   srcOf z.table t (czZk s t z.table c) (oZk s t z c w cell)
 
-/-- The reading's session: the masked session on the source of the model's honest output. -/
-noncomputable def cutRun (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
-    (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) : Session :=
-  sessZk s t c.2 (srcZk s t z c w cell)
+/-- The reading's session stopped right after round `n`'s send. -/
+noncomputable def cutZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
+    (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ) : Session :=
+  (FlockComplete.sessionCut (FlockComplete.asksCut (liveCoin s c.2) n) Claims.ZKMal.Masked.hsE s.spec
+    (FlockDeploy.tabsOf #[t]) (FlockComplete.MaskRank.masksOf #[t]) (srcZk s t z c w cell)).go #[]
 
 /-- The witness with its mask slot set to the mask words the honest prover draws from its tape. -/
 noncomputable def maskWZ (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) :
@@ -128,7 +136,7 @@ theorem lawZk_of_msgs (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spe
     (z : ZkHidden.ZkTab t)
     (h : ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (nonce : ByteArray) (k : ℕ),
       s.schedule.turns[k]? = some .reply → ¬ StopsAt s t (liveAnswers s c.2) k →
-        msgsOfRun s nonce (honRun s t c w cell) k = msgsOfRun s nonce (cutRun s t z c w cell) k) :
+        msgsOfRun s nonce (honRun s t c w cell) k = msgsOfRun s nonce (cutZ s t z c w cell (answerCounts s).length) k) :
     LawZk s t z.table := by
   intro w hwt c
   refine uniform_map_snd (fibersEq_cellRandZk z c) (fun p => viewZk s (replyOf (msgsZkR s t z.table c p.1
@@ -166,17 +174,11 @@ theorem lawZk_of_msgs (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spe
       rw [key]
       rfl
 
-/-- At a fitted masked setting the session sends at most one body per Core round. -/
-theorem sendsFitZk_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
-    (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
-    SendsFitZk s t := by
-  obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
-  obtain ⟨sch, tPad, hz, h1, h2, hplan⟩ := plan_of_setting hset hs
-  obtain ⟨hst, hspec, -⟩ := masked_setupHidden hT hc hs
-  obtain ⟨-, -, -, -, -, -, hwf, -⟩ := maskedTable_of_setup (n := 0) hT hc hs
-  have hk6 := hwf.hk6
-  have hsz : s.spec.tables.size = 1 := by rw [hspec]; rfl
+/-- A context's session sends at most one body per Core round. -/
+theorem CtxZ.sendsFit (hc : CtxZ s t) : SendsFitZk s t := by
+  obtain ⟨sch, tPad, hz, h1, h2, hplan⟩ := hc.plan
+  have hk6 := hc.wf.1.hk6
+  have hsz : s.spec.tables.size = 1 := by rw [hc.spec_eq]; rfl
   intro A w ω
   have hP : FlockComplete.sendsC.P (FlockComplete.sessionPZk (FlockComplete.asksS A)
       (_root_.Flock.Hashes.ofSha512 (Claims.hOf sha512)) s.spec (FlockDeploy.tabsOf #[t])

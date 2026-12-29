@@ -36,14 +36,8 @@ theorem viewPlay_honest (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ :
     viewPlay s (Rounds.Execution.Strategy.last (honestArgsZk H s t w ρ)) first ω =
       messagesOf (viewZk s (honestReplyZkR H s t w ρ) first ω) := by
   unfold viewZk viewPlay
-  rw [← runAt_honestZk]
-  have written := recorded_playAtWith Verity.Flock.Masked.ops s first (honestArgsZk H s t w ρ) ω
-  rw [graphRunAtWith_eq, numbered_argued] at written
-  cases run : runAtWith Verity.Flock.Masked.ops s first (numbered (honestArgsZk H s t w ρ)) ω with
-  | error e => simp [run, recorded, Except.map] at written
-  | ok h =>
-    simp only [run, recorded, Except.map, Except.ok.injEq, Prod.mk.injEq] at written
-    simp [messagesOf, ← written.2]
+  rw [← runAt_honestZk, (playAtWith_last ..).1]
+  rfl
 
 /-- Special honest-verifier zero knowledge of the numbered run is Core's execution's, the simulator read through
 `messagesOf`. -/
@@ -80,6 +74,8 @@ theorem shvzk_of_masked_fitted_key_play (hKey : FlockSoundness.Assumptions.Zk.Ha
         ShvzkWithin t windowZk (fun w ρ => Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w ρ)) (viewPlay s)
           (fun u => messagesOf <$> simZk (readingZk s t y.table) w0 u) ((2 : ℝ≥0∞) ^ (-128 : ℤ)) := by
   obtain ⟨t, hs, y, hy, hK⟩ := shvzk_of_masked_fitted_play h hT hc
-  exact ⟨t, hs, y, hy, fun w0 => (hK hKey w0).mono (two_nPreZk_mul_le (nPreZk_le_of_fitted h hT hc hs) le_rfl)⟩
+  have ⟨_, H⟩ := CtxZ.of_fitted h hT hc
+  exact ⟨t, hs, y, hy, fun w0 => (hK hKey w0).mono
+    (two_nPreZk_mul_le (CtxZ.nPreZk_le ⟨H.built, hT, hc, hs⟩) le_rfl)⟩
 
 end FlockArgument.Masked

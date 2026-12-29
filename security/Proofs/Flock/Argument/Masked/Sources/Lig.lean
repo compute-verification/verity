@@ -21,6 +21,7 @@ set_option synthInstance.maxSize 100000
 set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view's and the randomness's product types
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
+variable (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell)
 
 /-- Repetition `r`'s round after its PIOP, Ligerito's first. -/
 def p0Z (s : Setting) (t : _root_.Flock.Stmt) (r : ℕ) : ℕ := repAt s r + FlockComplete.piopRoundsZk s.spec t
@@ -41,15 +42,13 @@ noncomputable abbrev tabLZ (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) (cell 
   FlockComplete.packed (trZ t w cell) (stZ t).m
 
 /-- Element `e` of repetition `q`'s round `f` after its PIOP is Core's coin at round `p0Z s t q + f sch`. -/
-theorem ligCoin_p0Z (z : ZkHidden.ZkTab t) (ω : Live s) (q : ℕ) (f : _root_.Flock.Schedule → ℕ) (e : ℕ) :
+theorem ligCoin_p0Z (ω : Live s) (q : ℕ) (f : _root_.Flock.Schedule → ℕ) (e : ℕ) :
     ligCoin s t ω q f e = liveCoin s ω (p0Z s t q + f z.sch) e := by
-  unfold ligCoin repCoin ligOff p0Z
-  rw [z.hz]
-  simp only [Nat.add_assoc]
+  unfold ligCoin repCoin p0Z
+  rw [ligOff_eq z.hz, Nat.add_assoc]
 
 /-- The `eq` weights of level 0's out-of-domain point are the executable's `eq` table at the reply to round `p0Z`. -/
-theorem eqAt_oodPointZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) {y : ℕ}
-    (hy : y < 2 ^ (z.table.S.m - 7)) :
+theorem eqAt_oodPointZ (r : Fin 2) {y : ℕ} (hy : y < 2 ^ (z.table.S.m - 7)) :
     FlockSoundness.Model.eqAt (Composed.oodPoint z.table t (czZk s t z.table c) r 0) y =
       FlockLevel3.GF128.of (_root_.Flock.eqTable (FlockComplete.LigLock.zS (liveCoin s c.2) (p0Z s t r.val)
         z.sch.n))[y]! :=
@@ -58,106 +57,36 @@ theorem eqAt_oodPointZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2
     rw [ligCoin_p0Z z]
     rfl) hy
 
-/-- The reading's lane paddings, extra lanes and their paddings are the cell's. -/
-theorem lanes_cellZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) :
-    (∀ (l : Fin (tabZk z.table t).z.nL) (k : Fin (tabZk z.table t).z.tpad),
-      (cellRandZk z c cell).1.2.1.1 l k = fOf ((maskTape cell).lanePad 0 l.val k.val)) ∧
-    (∀ (r i : Fin 2) (col : Fin (tabZk z.table t).z.L),
-      (cellRandZk z c cell).1.2.1.2.1 r i col = fOf ((maskTape cell).extra 0 (2 * r.val + i.val) col.val)) ∧
-    (∀ (r i : Fin 2) (k : Fin (tabZk z.table t).z.tpad),
-      (cellRandZk z c cell).1.2.1.2.2 r i k =
-        fOf ((maskTape cell).lanePad 0 (2 ^ (lv0Z z).lanes + (2 * r.val + i.val)) k.val)) := by
-  rw [cellRandZk_eq]
-  exact lanePads_readZ z cell
-
 /-- The model's lane challenge `q` is `chS`'s at Core's coins from `p0Z`. -/
-theorem lane_czZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) (q : ℕ) (hq : q < z.table.sch.k0) :
+theorem lane_czZk (r : Fin 2) (q : ℕ) (hq : q < z.table.sch.k0) :
     (czZk s t z.table c).rest.lane r ⟨q, hq⟩ = FlockComplete.LigLock.chS (liveCoin s c.2) (p0Z s t r.val) q := by
   show coreK s c.2 (repAt s r.val + ligOff s t fun _ => 2 + q) = _
   have e : repAt s r.val + ligOff s t (fun _ => 2 + q) = p0Z s t r.val + 2 + q := by
-    unfold ligOff p0Z
-    rw [z.hz]
-    dsimp only
+    rw [ligOff_eq z.hz, p0Z]
     omega
   rw [e]
   rfl
 
 /-- Repetition `r`'s pair's round is `p0Z`'s plus `2 + k₀`. -/
-theorem rhoOffZ (z : ZkHidden.ZkTab t) (r : ℕ) : repAt s r + (rhoOff s t).getD 0 = p0Z s t r + 2 + z.sch.k0 := by
-  rw [rhoOff_eq (s := s) z.hz]
-  unfold ligOff p0Z
-  rw [z.hz]
-  dsimp only [Option.getD_some]
+theorem rhoOffZ (r : ℕ) : repAt s r + rhoOff s t = p0Z s t r + 2 + z.sch.k0 := by
+  rw [rhoOff, ligOff_eq z.hz, p0Z]
   omega
 
 /-- The model's pair `ρ` is `rhoS`'s at Core's coins from `p0Z`. -/
-theorem rho_czZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
+theorem rho_czZk (r : Fin 2) :
     (czZk s t z.table c).rho r = FlockComplete.LigLock.rhoS (liveCoin s c.2) (p0Z s t r.val) z.sch.k0 := by
-  show (coreK s c.2 (repAt s r.val + (rhoOff s t).getD 0), coreK s c.2 (repAt s r.val + (rhoOff s t).getD 0 + 1)) = _
+  show (coreK s c.2 (repAt s r.val + rhoOff s t), coreK s c.2 (repAt s r.val + rhoOff s t + 1)) = _
   rw [rhoOffZ, show p0Z s t r.val + 2 + z.sch.k0 + 1 = p0Z s t r.val + 3 + z.sch.k0 by omega]
   rfl
-
-/-- The source's `ȳ` is the view's, at refused coins too. -/
-theorem srcZk_ybar (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
-    ((srcZk s t z c w cell 0).rep r.val).ybar = Array.ofFn fun i =>
-      Claims.ZKMal.Masked.kVal ((tabCZ s t z c).tab.ybar (cellRandZk z c cell).1.2.1.1
-        (cellRandZk z c cell).1.2.1.2.2 r i) := by
-  unfold srcZk oZk outExe
-  split
-  · simp only [srcOf, tabSrcViewC, ↓reduceIte, r.isLt, ↓reduceDIte, tabSrcCutC, repSrcC]
-    rfl
-  · simp only [srcOf, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte, repSrcC]
-    rfl
 
 /-- Where Core's coins answer the pair before round `n`, with no refusal seen, repetition `r`'s restart passes in the
 model. -/
 theorem restartZ_of (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) {n : ℕ}
-    (hn : ¬ RefBeforeZ s t c.2 n) (r : Fin 2) (h : p0Z s t r.val + 3 + z.sch.k0 < n) :
-    FlockSoundness.ZK.Session.passes (fun _ : Fin 1 => (tabCZ s t z c).tab) (fun _ => (tabCZ s t z c).rep) 0 r
-      .restart :=
+    (hn : ¬ RefBeforeZ s t c.2 n) (r : Fin 2) (h : p0Z s t r.val + 3 + z.sch.k0 < n) : PassesZ s t z c r .restart :=
   passesZ_of hc z c hn r .restart (by
-    show repAt s r.val + (rhoOff s t).getD 0 + 2 ≤ n
+    show repAt s r.val + rhoOff s t + 2 ≤ n
     rw [rhoOffZ z r.val]
     omega)
-
-/-- The source's `y₁'` is the view's where repetition `r`'s restart passes. -/
-theorem srcZk_y1 (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
-    (hpass : FlockSoundness.ZK.Session.passes (fun _ : Fin 1 => (tabCZ s t z c).tab) (fun _ => (tabCZ s t z c).rep) 0
-      r .restart) :
-    ((srcZk s t z c w cell 0).rep r.val).y1 = Array.ofFn fun i =>
-      Claims.ZKMal.Masked.kVal ((tabCZ s t z c).tab.y1' (witZk z.table t w) (cellRandZk z c cell).1.1
-        (cellRandZk z c cell).1.2.1.2.1 r i) := by
-  unfold srcZk oZk outExe
-  split
-  · simp only [srcOf, tabSrcViewC, ↓reduceIte, r.isLt, ↓reduceDIte, tabSrcCutC, repSrcC]
-    rfl
-  · simp only [srcOf, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte, repSrcC]
-    have hs : (((tabZk z.table t).T (czZk s t z.table c)).tab.abort (sentAt (tabZk z.table t) (czZk s t z.table c))
-        (vZk s t z c w cell)).y1 r = some ((vZk s t z c w cell).y1 r) := ite_eq_left hpass
-    rw [hs]
-    rfl
-
-/-- The source's salts of levels ≥ 1, where repetition `r`'s restart passes, read back from the string the model hands
-Ligerito. -/
-theorem srcZk_hiSalt (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
-    (hpass : FlockSoundness.ZK.Session.passes (fun _ : Fin 1 => (tabCZ s t z c).tab) (fun _ => (tabCZ s t z c).rep) 0
-      r .restart) :
-    ((srcZk s t z c w cell 0).rep r.val).hiSalt = Claims.ZKMal.Masked.blobSalt z.table.sch.levels
-      (Claims.ZKMal.Masked.saltBlob z.table.sch.levels
-        (Claims.ZKMal.Masked.hiSalt z.table.sch.levels
-          ((cellRandZk z c cell).1.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r))) := by
-  unfold srcZk oZk outExe
-  split
-  · simp only [srcOf, tabSrcViewC, ↓reduceIte, r.isLt, ↓reduceDIte, tabSrcCutC, repSrcC]
-    rfl
-  · simp only [srcOf, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte, repSrcC]
-    have hs : (((tabZk z.table t).T (czZk s t z.table c)).tab.abort (sentAt (tabZk z.table t) (czZk s t z.table c))
-        (vZk s t z c w cell)).lig r = some ((vZk s t z c w cell).lig r) := ite_eq_left hpass
-    rw [hs]
-    rfl
 
 /-- The model's batched basis at Core's coins is the basis of the PIOP's switched vectors. -/
 theorem openB_basisZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
@@ -172,10 +101,7 @@ theorem openB_basisZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live
   have hk6 : 6 ≤ t.c.kLog := z.wf.1.hk6
   have hslot : repAt s r.val + 3 + (t.m - 6) + 3 + (t.c.kLog - 6) + (2 + extras.size) =
       repAt s r.val + (ligOff s t (fun _ => 0) - 1) := by
-    unfold ligOff
-    rw [z.hz]
-    dsimp only
-    rw [hesz]
+    rw [ligOff_eq z.hz, hesz]
     unfold FlockComplete.piopRoundsZk
     rw [hp2]
     omega
@@ -192,8 +118,7 @@ theorem openB_basisZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live
     hesz hpt y hy
 
 /-- The table the view masks is the packed honest trace, word by word. -/
-theorem tabLZ_words (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) : (tabLZ t w cell).size = 2 ^ (t.m - 7) ∧
+theorem tabLZ_words : (tabLZ t w cell).size = 2 ^ (t.m - 7) ∧
       ∀ y < 2 ^ (t.m - 7), Composed.wordOf (zwZ s t z c w cell) y = FlockSoundness.Refine.fOf (tabLZ t w cell)[y]! := by
   obtain ⟨h25, -⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range z.hz
   unfold tabLZ
@@ -202,8 +127,7 @@ theorem tabLZ_words (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.F
     FlockComplete.wordOf_packed _ _ (zwZ_trace z c w cell) hy (show 7 ≤ t.m by omega)⟩
 
 /-- The model's lane tables `f` are `tabS`'s, from the packed honest trace. -/
-theorem laneF_tabSZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
+theorem laneF_tabSZ (r : Fin 2) :
     ∀ i ≤ z.sch.k0,
       (FlockComplete.LigLock.tabS (liveCoin s c.2) (p0Z s t r.val) (tabLZ t w cell) i).size = 2 ^ (t.m - 7 - i) ∧
       ∀ y < 2 ^ (t.m - 7 - i),
@@ -242,7 +166,7 @@ theorem ligHypZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (
   obtain ⟨h25, h35, hsm, hk0, -, ⟨hn7, h2, -⟩, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ _ _ _ z.hz
   have hT := tabLZ_words z c w cell
   have hlay := layZ_eq t z
-  obtain ⟨hpad, hextra, hpad'⟩ := lanes_cellZ z c cell
+  obtain ⟨hpad, hextra, hpad'⟩ := lanePads_readZ z cell
   have hF := laneF_tabSZ z c w cell r
   have hB := laneB_wSZ hc z c w cell r he
   have hm : z.table.S.m = t.m := rfl
@@ -286,7 +210,7 @@ theorem ligHypZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (
       e0 := hpair 0
       e1 := hpair 1
       y1 := fun hlt _ => by
-        rw [srcZk_y1 z c w cell r (restartZ_of hc z c hn r hlt)]
+        rw [(srcZk_restarted z c w cell (restartZ_of hc z c hn r hlt)).1]
         exact Claims.ZKMal.Masked.y1At z (czZk s t z.table c) r _ _ (lane_czZk z c r) (rho_czZk z c r) (tabLZ t w cell)
           _ _ ((maskTape cell).extra 0) hT.1 hT.2 (hextra r)
       ybar := fun _ _ => by
@@ -295,7 +219,8 @@ theorem ligHypZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (
           ((maskTape cell).lanePad 0) hpad (hpad' r)
       salt := fun hlt _ i hi1 hi2 q hq => by
         have hat := Claims.ZKMal.Masked.hiAt_sch z hi1 hi2 hq
-        rw [srcZk_hiSalt z c w cell r (restartZ_of hc z c hn r hlt), Claims.ZKMal.Masked.LigPf.blobSalt_saltBlob hat,
+        rw [(srcZk_restarted z c w cell (restartZ_of hc z c hn r hlt)).2,
+          Claims.ZKMal.Masked.LigPf.blobSalt_saltBlob hat,
           saltHi_readZ z c cell r hat, stZ_setup, show (_root_.Flock.Setup.ofCircuit t).merkle = _ from merkleZ hc]
         exact fitBytes_fit192 _ }
 

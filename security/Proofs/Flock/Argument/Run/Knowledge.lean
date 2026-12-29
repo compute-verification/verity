@@ -107,6 +107,21 @@ theorem knowledge_sound_sim {g : Game α} {accepted : α → Prop} {β W : Type}
     exact (sim.read_eq P (ωs i)).symm
   exact (Claims.Pr_mono hpt).trans <| (Draws.pr_runs g σ (sim.draws P) runs (miss σ)).trans_le (hmiss σ)
 
+open Classical in
+/-- `knowledge_sound_sim` where a run shows openings and the extractor decodes the first opening at each position: the
+error is any bound on the play being accepted while those openings are not `good`, where `ans` finds a witness. -/
+theorem knowledge_sound_opened {g : Game α} {accepted : α → Prop} {P V W : Type} {op : Strategy g → α → P → Option V}
+    (R : W → Prop) (z₀ : P → V) (good : (P → V) → Prop) (ans : (P → V) → Option W)
+    (hans : ∀ v, good v → ∃ w, ans v = some w ∧ R w) (ε : Strategy g → ℝ) (runs : ℕ)
+    (hmiss : ∀ σ, expectN g σ runs (fun bs => expect
+      (ind fun a => accepted a ∧ ¬ good (Extract.firstTable (op σ) z₀ bs)) g σ) ≤ ε σ)
+    {Ω T : Type} {Prover : Type u} [Fintype Ω] [Nonempty Ω] (run : Prover → Ω → T) (accepts : T → Prop)
+    (sim : Simulates run accepts g accepted op) : RerunKnowledgeAt run accepts R runs fun P => ε (sim.strategy P) :=
+  knowledge_sound_sim R (fun vs => ans (Extract.firstTable (fun v => v) z₀ vs)) _ ε runs
+    (fun σ bs a hacc hm => by
+      rw [firstTable_map]
+      exact hans _ (of_not_not fun h => hm ⟨hacc, h⟩)) hmiss run accepts sim
+
 variable [Inhabited D]
 
 open Classical in
@@ -118,23 +133,16 @@ theorem knowledge_sound_code {A : Arith F K} (hA : A.Correct) (H : List UInt8 �
     (run : Prover → Ω → T) (accepts : T → Prop)
     (sim : Simulates run accepts (I.game H E Lf) (·.accepted = true) (I.openings H E Lf)) (reruns : ℕ)
     (hK : 1 ≤ reruns) :
-    RerunKnowledgeAt run accepts R reruns fun P => I.knowledgeError H E Lf (sim.strategy P) reruns := by
-  let table : List (Fin (2 ^ (lvOf I.sch 0).logLen) → Option (Fin (2 ^ (lvOf I.sch 0).lanes) → F)) → Oracle F :=
-    fun vs => tabOf (lvOf I.sch 0).lanes (lvOf I.sch 0).logLen
-      (Extract.firstTable (fun v => v) (fun _ _ => 0) vs)
-  refine knowledge_sound_sim R (fun vs => (decodeWitness A I.S I.sch (listAll A I.sch (table vs))).map f)
-    (fun (σ : Strategy (I.game H E Lf)) (bs : List (OutCL F D Sl)) (out : OutCL F D Sl) =>
-      out.accepted = true ∧ ¬ Committed A I.S I.sch (openedTable H E Lf I.sch σ.1 bs))
-    (fun σ => I.knowledgeError H E Lf σ reruns) reruns (fun σ bs out hacc hm => ?_)
+    RerunKnowledgeAt run accepts R reruns fun P => I.knowledgeError H E Lf (sim.strategy P) reruns :=
+  knowledge_sound_opened R (fun _ _ => 0)
+    (fun v => Committed A I.S I.sch (tabOf (lvOf I.sch 0).lanes (lvOf I.sch 0).logLen v))
+    (fun v => (decodeWitness A I.S I.sch (listAll A I.sch (tabOf (lvOf I.sch 0).lanes (lvOf I.sch 0).logLen v))).map f)
+    (fun v ⟨M, hclose, hsat⟩ => by
+      obtain ⟨z, hz, hsat⟩ := decodeWitness_satisfies A I.S I.sch (listAll A I.sch _)
+        ⟨M, listAll_decodes A I.sch _ M hclose, hsat⟩
+      exact ⟨f z, by rw [hz]; rfl, hf z hsat⟩)
+    (fun σ => I.knowledgeError H E Lf σ reruns) reruns
     (fun σ => (expectN_send (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts) σ reruns _).trans_le
       (knowledge_sound_joint hA H E Lf I σ reruns hK)) run accepts sim
-  have htab : table (bs.map (I.openings H E Lf σ)) = openedTable H E Lf I.sch σ.1 bs := by
-    show tabOf _ _ (Extract.firstTable _ _ (List.map _ _)) = _
-    rw [firstTable_map]
-    rfl
-  obtain ⟨M, hclose, hsat⟩ := of_not_not fun h => hm ⟨hacc, h⟩
-  obtain ⟨z, hz, hsat'⟩ := decodeWitness_satisfies A I.S I.sch (listAll A I.sch _)
-    ⟨M, listAll_decodes A I.sch _ M hclose, hsat⟩
-  exact ⟨f z, by rw [htab, hz]; rfl, hf z hsat'⟩
 
 end FlockArgument

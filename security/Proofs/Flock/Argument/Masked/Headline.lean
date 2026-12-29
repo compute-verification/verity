@@ -1,6 +1,5 @@
 import Proofs.Flock.Argument.Masked.Simulate
 import Proofs.Flock.Argument.Masked.TableCoins
-import Proofs.Flock.Claims.ZK.Rewind
 
 /-!
 # Soundness and knowledge soundness of masked Flock at Core's run
@@ -79,12 +78,8 @@ theorem knowledge_sound_of_masked_setting_numbered (h : Verity.Flock.Masked.sett
   obtain ⟨-, -, y, hy, hM, hM1, hS⟩ := maskedTable_of_setup (n := n) hT hc hsu
   refine ⟨t, hsu, y, hy, hM, hM1, hS, fun tb l htab hl reruns hK => ?_⟩
   obtain ⟨f, hf⟩ := masked_witness hT hc hsu y hS htab hl
-  let sim := fun first => simulatesZk h hT hc hgood hsu y hy (planAgreesZ h hT hc hsu y hy hS) first
-  exact Security.KnowledgeSound.family (Pv := fun _ => Rounds.Reply Ask) (Co := fun _ => Live s)
-    (Sd := fun _ => Fin reruns → Live s) (fun _ wit => (tb.statement l).Holds Op.eval wit)
-    (fun first prover ω => runAtWith Verity.Flock.Masked.ops s first prover ω) (fun _ run => Accepted s run) reruns
-    (fun first prover ev => Claims.Pr ev ≤ knowledgeError execArith hs512 y.table reruns ((sim first).strategy prover))
-    fun first => masked_knowledge_sound_at y.table _ f hf first (sim first) reruns hK
+  exact .family fun first => masked_knowledge_sound_at y.table _ f hf first
+    (simulatesZk h hT hc hgood hsu y hy (planAgreesZ h hT hc hsu y hy hS) first) reruns hK
 
 /-- Soundness of masked Flock at Core's run: on a statement no witness satisfies, any prover is accepted with
 probability at most the masked knowledge error at `strategyZk`, at every `K ≥ 1` reruns. -/
@@ -98,17 +93,8 @@ theorem sound_of_masked_setting_numbered (h : Verity.Flock.Masked.setting p samp
               ∀ K : ℕ, 1 ≤ K →
                 Claims.Pr (fun ω : Live s => Accepted s (runAtWith Verity.Flock.Masked.ops s first prover ω)) ≤
                   knowledgeError execArith hs512 y.table K (strategyZk h hT hc hgood hsu y hy hS prover first) := by
-  obtain ⟨t, -, hsu, -⟩ := settingWith_ok Verity.Flock.Masked.ops h
-  obtain ⟨-, -, y, hy, hM, hM1, hS⟩ := maskedTable_of_setup (n := n) hT hc hsu
+  obtain ⟨t, hsu, y, hy, hM, hM1, hS, know⟩ := knowledge_sound_of_masked_setting_numbered (n := n) h hT hc hgood
   refine ⟨t, hsu, y, hy, hM, hM1, hS, fun tb l htab hl prover first hno K hK => ?_⟩
-  obtain ⟨f, hf⟩ := masked_witness hT hc hsu y hS htab hl
-  obtain ⟨E, -, hE⟩ := masked_knowledge_sound_at y.table _ f hf first
-    (simulatesZk h hT hc hgood hsu y hy (planAgreesZ h hT hc hsu y hy hS) first) K hK
-  have hb := hE prover ()
-  refine le_trans (le_of_eq ?_) hb
-  rw [← Claims.Pr_fst (α := Live s) (β := Fin K → Live s)]
-  congr 1
-  funext r
-  exact propext ⟨fun ha => ⟨ha, fun ⟨w, _, hw⟩ => hno ⟨w, hw⟩⟩, fun ha => ha.1⟩
+  exact (know tb l htab hl K hK).sound hno prover first
 
 end FlockArgument.Masked

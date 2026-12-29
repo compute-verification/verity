@@ -5,7 +5,7 @@ import Proofs.Flock.Claims.Complete.ZkTables.Pass
 # The cut session's phases throw at their checks
 
 Where the coins a phase of the deployed cut programs samples fail its check, it throws right after the send whose reply
-it refused. `sessionCut_rank_stop`, `sessionCut_rho_stop` and `sessionCut_beta_stop` bound the session's sends there.
+it refused. `sessionCut_check_stop` bounds the session's sends there.
 -/
 
 namespace FlockComplete.CutThrow
@@ -215,6 +215,16 @@ def EndsBy (rank rho zero : Bool) (a b c d : ℕ) (R : Except String (Zk.ZkProof
   (rank = true ∧ rho = true ∧ zero = false ∧ (∃ p, R = .ok p) ∧ L.size = d) ∨
     (∃ e, R = .error e) ∧ (rank = false ∧ L.size ≤ a ∨ rank = true ∧ rho = false ∧ L.size ≤ b ∨
       rank = true ∧ rho = true ∧ zero = true ∧ L.size ≤ c)
+
+/-- A repetition that throws does so within the sends its failing checks leave. -/
+theorem EndsBy.sends {rank rho zero : Bool} {a b c d : ℕ} {e : String} {L : Array Hash.Msg}
+    (h : EndsBy rank rho zero a b c d (.error e) L) (hab : a ≤ b) (hbc : b ≤ c) :
+    L.size ≤ c ∧ (rank = false → L.size ≤ a) ∧ (rho = false → L.size ≤ b) := by
+  rcases h with ⟨-, -, -, ⟨_, h⟩, -⟩ | ⟨-, ⟨-, h⟩ | ⟨h₁, -, h⟩ | ⟨h₁, h₂, -, h⟩⟩
+  · cases h
+  · exact ⟨by omega, fun _ => h, fun _ => by omega⟩
+  · exact ⟨by omega, fun h' => (nomatch h₁.symm.trans h'), fun _ => h⟩
+  · exact ⟨h, fun h' => (nomatch h₁.symm.trans h'), fun h' => (nomatch h₂.symm.trans h')⟩
 
 set_option maxHeartbeats 4000000 in
 /-- The cut's repetition returns at `repSends` sends where its rank check passes, its pair's coins are independent and
@@ -426,17 +436,25 @@ theorem repCutAt_throw {R : Except String (Zk.ZkProof × Transcript)} {L : Array
           (by omega)⟩)
     (fun a lw ρ hlw hρ => JsonRT.fold_ok _ hk6 hslot a hlw hρ) hz (q % 2) dom cm0 extras ic src _ _ l hN hrun
 
-/-- A cut repetition's throwing run ends by the next repetition's first send. -/
-theorem repCutAt_sends {e : String}
-    {L : Array Hash.Msg} (h : RepCutAt coin n resp spec sts words q (.error e) L) :
-    L.size ≤ repStartZk spec sts (q + 1) := by
-  obtain ⟨v, extras, -, -, -, -, -, hz, hx, -, -⟩ := id h
+/-- A cut repetition that throws does so before the next repetition's first send, and within the sends its failing check
+leaves. -/
+theorem repCutAt_sends {e : String} {L : Array Hash.Msg} (h : RepCutAt coin n resp spec sts words q (.error e) L)
+    {v : Schedule × ℕ} (hz : Zk.schedule sts[q / 2]!.wideLeaf sts[q / 2]!.m = .ok v) :
+    L.size ≤ repStartZk spec sts (q + 1) ∧
+      L.size ≤ repStartZk spec sts q +
+        (piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 3) ∧
+      (MaskRank.maskRankOk ((if q % 2 = 1 then ptsAt resp spec sts (q / 2) (q - 1) else #[]) ++
+        ptsAt resp spec sts (q / 2) q) words[q / 2]! = false →
+        L.size ≤ repStartZk spec sts q + (sts[q / 2]!.m + sts[q / 2]!.c.kLog - 6)) ∧
+      (Zk.rhoIndependent (coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2))),
+        coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2) + 1))) = false →
+        L.size ≤ repStartZk spec sts q + (piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 4))) := by
+  obtain ⟨v', extras, -, -, -, -, -, hz', hx, -, -⟩ := id h
+  cases hz.symm.trans hz'
   obtain ⟨v', hz', hR⟩ := repCutAt_throw coin n hr spec sts words hsts hroom hq h
-  rw [hz] at hz'
-  cases hz'
-  have hi : q / 2 < sts.size := by omega
-  obtain ⟨hwf, -⟩ := hsts (q / 2) hi
-  rw [← getElem!_pos sts (q / 2) hi] at hwf
+  cases hz.symm.trans hz'
+  obtain ⟨hwf, -⟩ := hsts (q / 2) (by omega)
+  rw [← getElem!_pos sts (q / 2) (by omega)] at hwf
   have hk6 := hwf.hk6
   obtain ⟨h25, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ _ _ _ hz
   have hs : repStartZk spec sts (q + 1) = repStartZk spec sts q + (piopRoundsZk spec sts[q / 2]! +
@@ -444,10 +462,8 @@ theorem repCutAt_sends {e : String}
     rw [repStart_succ, ← repRoundsT_eq hz hx]
     simp only [repRoundsT, piopRoundsZk, hx]
     omega
-  rw [hs]
-  rcases hR with ⟨-, -, -, ⟨p, hp⟩, -⟩ | ⟨-, ⟨-, h⟩ | ⟨-, -, h⟩ | ⟨-, -, -, h⟩⟩
-  · cases hp
-  all_goals simp only [piopRoundsZk] at h ⊢; omega
+  have h := hR.sends (by simp only [piopRoundsZk]; omega) (by omega)
+  exact ⟨by omega, h⟩
 
 /-- A cut repetition that returns ends at the next repetition's first send, its rounds carry its claim points and it
 passed its checks. -/
@@ -506,59 +522,29 @@ theorem sessionCut_stops {n' : ℕ}
     (hstop : ∀ e L, RepCutAt coin n resp spec sts words q (.error e) L → L.size ≤ repStartZk spec sts q + n') :
     (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q + n' := by
   exact stops_of_reach (sessionCut_reach coin n hr spec sts words hsts hroom src hspec hrun)
-    (fun _ hk _ _ => repCutAt_sends coin n hr spec sts words hsts hroom hk) hq hp hstop
+    (fun _ hk _ _ h => let ⟨_, _, _, _, _, _, _, hz, _⟩ := h
+      (repCutAt_sends coin n hr spec sts words hsts hroom hk h hz).1) hq hp hstop
 
-/-- At claim points of less than full rank the cut session throws within repetition `q`'s `m + k_log − 6` sends. -/
-theorem sessionCut_rank_stop
-    (hbad : MaskRank.maskRankOk ((if q % 2 = 1 then ptsAt resp spec sts (q / 2) (q - 1) else #[]) ++
-      ptsAt resp spec sts (q / 2) q) words[q / 2]! = false) :
-    (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q + (sts[q / 2]!.m + sts[q / 2]!.c.kLog - 6) := by
-  refine sessionCut_stops coin n hr spec sts words hsts hroom hq src hspec hrun (fun hp => ?_) fun e L hran => ?_
-  · cases hbad.symm.trans hp.2
-  obtain ⟨v, -, hR⟩ := repCutAt_throw coin n hr spec sts words hsts hroom hq hran
-  rcases hR with ⟨-, -, -, ⟨p, hp⟩, -⟩ | ⟨-, ⟨-, h⟩ | ⟨h, -⟩ | ⟨h, -⟩⟩
-  · cases hp
-  · exact h
-  all_goals rw [hbad] at h; cases h
-
-/-- At a dependent pair the cut session throws within repetition `q`'s `piopRoundsZk + k_0 + 4` sends. -/
-theorem sessionCut_rho_stop {v : Schedule × ℕ}
-    (hz : Zk.schedule sts[q / 2]!.wideLeaf sts[q / 2]!.m = .ok v)
-    (hbad : Zk.rhoIndependent (coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2))),
-      coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2) + 1))) = false) :
-    (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q + (piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 4)) := by
-  refine sessionCut_stops coin n hr spec sts words hsts hroom hq src hspec hrun (fun hp => ?_) fun e L hran => ?_
-  · cases hbad.symm.trans (hp.1 v hz).1
-  obtain ⟨v', hz', hR⟩ := repCutAt_throw coin n hr spec sts words hsts hroom hq hran
-  rw [hz] at hz'
-  cases hz'
-  obtain ⟨-, -, -, hk0, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ _ v.1 v.2 hz
-  rcases hR with ⟨-, -, -, ⟨p, hp⟩, -⟩ | ⟨-, ⟨-, h⟩ | ⟨-, -, h⟩ | ⟨-, h, -⟩⟩
-  · cases hp
-  · simp only [piopRoundsZk] at h ⊢
-    omega
-  · exact h
-  · rw [hbad] at h
-    cases h
-
-/-- At `β = 0` the cut session throws within repetition `q`'s `piopRoundsZk + (k_0 + 7 + 11 R) + 3` sends. -/
-theorem sessionCut_beta_stop {v : Schedule × ℕ}
-    (hz : Zk.schedule sts[q / 2]!.wideLeaf sts[q / 2]!.m = .ok v)
-    (hbad : (coinOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! +
-      (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 2)) 0).isZero = true) :
-    (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q +
-      (piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 3) := by
-  refine sessionCut_stops coin n hr spec sts words hsts hroom hq src hspec hrun (fun hp => ?_) fun e L hran => ?_
-  · cases hbad.symm.trans (hp.1 v hz).2
-  obtain ⟨v', hz', hR⟩ := repCutAt_throw coin n hr spec sts words hsts hroom hq hran
-  rw [hz] at hz'
-  cases hz'
-  rcases hR with ⟨-, -, -, ⟨p, hp⟩, -⟩ | ⟨-, ⟨-, h⟩ | ⟨-, -, h⟩ | ⟨-, -, -, h⟩⟩
-  · cases hp
-  · simp only [piopRoundsZk] at h ⊢
-    omega
-  · omega
-  · exact h
+/-- At a check of repetition `q` that fails, the cut session throws within the sends that check's round leaves: claim
+points of less than full rank, a dependent pair, `β = 0`. -/
+theorem sessionCut_check_stop {v : Schedule × ℕ}
+    (hz : Zk.schedule sts[q / 2]!.wideLeaf sts[q / 2]!.m = .ok v) :
+    (MaskRank.maskRankOk ((if q % 2 = 1 then ptsAt resp spec sts (q / 2) (q - 1) else #[]) ++
+        ptsAt resp spec sts (q / 2) q) words[q / 2]! = false →
+      (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q + (sts[q / 2]!.m + sts[q / 2]!.c.kLog - 6)) ∧
+    (Zk.rhoIndependent (coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2))),
+        coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2) + 1))) = false →
+      (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q + (piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 4))) ∧
+    ((coinOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! +
+        (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 2)) 0).isZero = true →
+      (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q +
+        (piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 3)) := by
+  have stops := fun n' => sessionCut_stops coin n hr spec sts words hsts hroom hq src hspec hrun (n' := n')
+  have sends := fun e L (h : RepCutAt coin n resp spec sts words q (.error e) L) =>
+    (repCutAt_sends coin n hr spec sts words hsts hroom hq h hz).2
+  exact ⟨fun hbad => stops _ (fun hp => nomatch hbad.symm.trans hp.2) fun e L h => (sends e L h).2.1 hbad,
+    fun hbad => stops _ (fun hp => nomatch hbad.symm.trans (hp.1 v hz).1) fun e L h => (sends e L h).2.2 hbad,
+    fun hbad => stops _ (fun hp => nomatch hbad.symm.trans (hp.1 v hz).2) fun e L h => (sends e L h).1⟩
 
 end Session
 

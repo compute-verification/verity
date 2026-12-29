@@ -16,8 +16,8 @@ import Proofs.Flock.Argument.Table.Numbers
   `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b` (`soundError_le_of_25`, `knowledgeError_le_25`).
 * On Core's execution, the two headlines with those numbers (`sound_of_setting_play_25`,
   `knowledge_sound_of_setting_play_25`), under `At25` of the statement the setup returns, a decidable condition on its
-  `m`, its circuit's `kLog`, its number of regions and its `mPts`; on the numbered run, `Premises.sound_25`. That
-  `m = 25` is not a consequence of `PlanAgrees`, which holds at other sizes too.
+  `m`, its circuit's `kLog`, its number of regions and its `mPts`. That `m = 25` is not a consequence of `PlanAgrees`,
+  which holds at other sizes too.
 * Masked Flock at `m = 25`, at Flock ZK's parameters (`TabZK.M1`, which setup's accept gives): the knowledge error is at
   most `2^-203 + κ + 17864·√κ + 2^(13+b)·κ + 2^-b` at `2^(13+b)` reruns (`Masked.knowledgeError_le_25`), and so are both
   masked headlines' errors on Core's execution (`Masked.sound_of_masked_setting_play_25`,
@@ -164,9 +164,8 @@ def At25 (t : _root_.Flock.Stmt) : Prop := t.m = 25 ∧ t.c.kLog ≤ 27 ∧ t.re
 
 instance (t : _root_.Flock.Stmt) : Decidable (At25 t) := inferInstanceAs (Decidable (_ ∧ _))
 
-variable {s : Setting} {t : _root_.Flock.Stmt} {tb : Table} {l : Security.Ports tb.circuit.Gate 1024}
-  {sch : _root_.Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
-  (P : Premises s t tb l sch m k0 l₀ l₁ rest ext)
+variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {m k0 : ℕ}
+  {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
 
 /-- The setting's table is at `m = 25` with its shape in range, when its statement is. -/
 theorem Scope.at25 (sc : Scope s t sch m k0 l₀ l₁ rest ext) (h : At25 t) :
@@ -175,16 +174,6 @@ theorem Scope.at25 (sc : Scope s t sch m k0 l₀ l₁ rest ext) (h : At25 t) :
   simp only [Scope.table, Scope.statement, stmtOf, regionsOf, Statement.shape, Stmt.InRange, List.length_map,
     Array.length_toList]
   exact ⟨h.1, h.2.1, h.2.2.1, hm ▸ h.2.2.2⟩
-
-/-- **Soundness at Core's run, as a number**: for a statement at `m = 25` in range and a bound `κ` on the
-collision probability of the named finders at the strategy the prover gives, Core's run is accepted on a
-statement with no witness with probability at most `2^-205 + κ + 3368·√κ`. -/
-theorem Premises.sound_25 (hgood : Claims.Json.Good s.sample) (h25 : At25 t) (prover : Rounds.Reply Ask)
-    (first : Message) (hno : ¬∃ wit, (tb.statement l).Holds Op.eval wit) {κ : ℝ}
-    (hκ : P.scope.table.FindersBelow H512 enc512 leaf512 (P.strategy prover first) κ) :
-    Claims.Pr (accepts s prover first) ≤ (2 : ℝ) ^ (-(205 : ℝ)) + κ + 3368 * Real.sqrt κ :=
-  (P.sound hgood prover first hno).trans
-    (soundError_le_of_25 H512 enc512 leaf512 P.scope.table _ (P.scope.at25 h25).1 (P.scope.at25 h25).2 hκ)
 
 /-- **`sound_of_setting_play` at `m = 25`, as a number**: on a statement with no witness, Core's execution against any
 prover returns the verdict one with probability at most `2^-205 + κ + 3368·√κ`, for every bound `κ` on the collision
@@ -319,27 +308,6 @@ theorem knowledgeError_le_25 (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F m
 
 variable {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
 
-/-- **`sound_of_masked_setting_play` at `m = 25`, as a number**: on a statement with no witness, Core's masked
-execution against any prover returns the verdict one with probability at most
-`2^-203 + κ + 17864·√κ + 2^(13+b)·κ + 2^-b` at every `b`, for every bound `κ` on the collision probability of the named
-finders at `strategyZk`. -/
-theorem sound_of_masked_setting_play_25 (h : Verity.Flock.Masked.setting p sample bound = .ok s)
-    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
-    ∃ t, ∃ hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t),
-      ∃ y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample),
-        ∃ hy : y.x.st = t, MaskSlot t ∧ y.table.M1 ∧ ∃ hS : (∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)),
-          ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l → t.m = 25 →
-            ∀ (σ : Rounds.Execution.Strategy) (first : Message), (¬∃ wit, (tb.statement l).Holds Op.eval wit) →
-              ∀ (b : ℕ) (κ : ℝ), FindersBelow execArith hs512 y.table
-                (strategyZk h hT hc hgood hsu y hy hS (numbered (remembered s.schedule.turns σ)) first) κ →
-              Claims.Pr (fun ω : Live s => (playAtWith Verity.Flock.Masked.ops s first σ ω).1 () = some [true]) ≤
-                (2 : ℝ) ^ (-(203 : ℝ)) + κ + 17864 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b) := by
-  obtain ⟨t, hs, y, hy, hM, hM1, hS, sound⟩ := sound_of_masked_setting_play (n := n) h hT hc hgood
-  refine ⟨t, hs, y, hy, hM, hM1, hS, fun tb l htab hl h25 σ first hno b κ hκ => ?_⟩
-  obtain ⟨_, e⟩ := hS
-  exact (sound tb l htab hl σ first hno _ Nat.one_le_two_pow).trans
-    (knowledgeError_le_25 execArith hs512 y.table FlockLevel3.card_F hM1 (by rw [e]; exact h25) hκ b)
-
 /-- **`knowledge_sound_of_masked_setting_play` at `m = 25` and `2^(13+b)` reruns, as a number**: the bound
 `2^-203 + κ + 17864·√κ + 2^(13+b)·κ + 2^-b`, for every bound `κ` on the collision probability of the named finders at
 `strategyZk`. -/
@@ -360,6 +328,25 @@ theorem knowledge_sound_of_masked_setting_play_25 (h : Verity.Flock.Masked.setti
   obtain ⟨_, e⟩ := hS
   exact ⟨Ex, hEx, fun Pv x κ hκ c₀ s₀ => (bounded Pv x c₀ s₀).trans
     (knowledgeError_le_25 execArith hs512 y.table FlockLevel3.card_F hM1 (by rw [e]; exact h25) hκ b)⟩
+
+/-- **`sound_of_masked_setting_play` at `m = 25`, as a number**: on a statement with no witness, Core's masked
+execution against any prover returns the verdict one with probability at most
+`2^-203 + κ + 17864·√κ + 2^(13+b)·κ + 2^-b` at every `b`, for every bound `κ` on the collision probability of the named
+finders at `strategyZk`. -/
+theorem sound_of_masked_setting_play_25 (h : Verity.Flock.Masked.setting p sample bound = .ok s)
+    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    ∃ t, ∃ hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t),
+      ∃ y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample),
+        ∃ hy : y.x.st = t, MaskSlot t ∧ y.table.M1 ∧ ∃ hS : (∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)),
+          ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l → t.m = 25 →
+            ∀ (σ : Rounds.Execution.Strategy) (first : Message), (¬∃ wit, (tb.statement l).Holds Op.eval wit) →
+              ∀ (b : ℕ) (κ : ℝ), FindersBelow execArith hs512 y.table
+                (strategyZk h hT hc hgood hsu y hy hS (numbered (remembered s.schedule.turns σ)) first) κ →
+              Claims.Pr (fun ω : Live s => (playAtWith Verity.Flock.Masked.ops s first σ ω).1 () = some [true]) ≤
+                (2 : ℝ) ^ (-(203 : ℝ)) + κ + 17864 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b) := by
+  obtain ⟨t, hs, y, hy, hM, hM1, hS, know⟩ := knowledge_sound_of_masked_setting_play_25 (n := n) h hT hc hgood
+  exact ⟨t, hs, y, hy, hM, hM1, hS, fun tb l htab hl h25 σ first hno b κ hκ =>
+    (know tb l htab hl h25 b).sound hno σ first κ hκ⟩
 
 end Masked
 

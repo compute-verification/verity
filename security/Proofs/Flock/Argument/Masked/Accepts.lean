@@ -19,15 +19,11 @@ open Rounds (Message)
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-- A masked setting's statement, in the form the record's lemmas read. -/
-theorem stated_of_masked {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ}
-    (h : Verity.Flock.Masked.setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
-    (hc : s.profile.files.count ≤ 1) (hg : Claims.Json.Good s.sample)
-    (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
+/-- A context's statement, in the form the record's lemmas read. -/
+theorem CtxZ.stated (hc : CtxZ s t) (hg : Claims.Json.Good s.sample) :
     Stated (Verity.Flock.Masked.tags s.profile.files) s t := by
-  obtain ⟨hst, hspec, -⟩ := masked_setupHidden hT hc ht
-  rw [zkCoins_toExec hc] at hst
-  refine ⟨masked_tags hT, rfl, hst, hspec, ?_, hg⟩
+  obtain ⟨p, sample, bound, h⟩ := hc.built
+  refine ⟨hc.tags, rfl, hc.hidden, hc.spec_eq, ?_, hg⟩
   change settingWith Verity.Flock.Masked.ops p sample bound = .ok s at h
   unfold settingWith at h
   obtain ⟨⟨spec, t'⟩, -, h⟩ := FlockSoundness.except_bind_ok h
@@ -36,13 +32,6 @@ theorem stated_of_masked {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ}
   · obtain rfl := Except.ok.inj h
     exact hhello
   · cases h
-
-/-- A masked statement pins no outputs. -/
-theorem masked_pinned (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1)
-    (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
-    _root_.Flock.HmRow.pinnedCount t.c.metaJ = 0 := by
-  have ok := setupWith_ok (masked_tags hT).hidden (masked_tags hT).hm96 hc ht
-  exact FlockSoundness.Discharge.HiddenExec.setupTables_pinnedH (masked_tags hT).hidden ok.1 0 (by simp)
 
 /-- The shape a masked repetition's file is encoded at. -/
 abbrev shapeOf' (s : Setting) (t : _root_.Flock.Stmt) (sch : _root_.Flock.Schedule) : _root_.Flock.Shape :=
@@ -144,9 +133,16 @@ theorem honest_masked {tg : _root_.Flock.Tags} (B : Stated tg s t)
     omega
   obtain ⟨own, kvs, hown, hm, hkv, hco', hg⟩ := B.hello_obj
   obtain ⟨hz, hc, -⟩ := canon_ok _ hg
+  obtain ⟨P, hP0, hP1⟩ : ∃ P : ℕ → _, P 0 = (p₀, t₀) ∧ P 1 = (p₁, t₁) := ⟨fun q => if q = 0 then _ else _, rfl, rfl⟩
+  obtain ⟨L, hL0, hL1, hL2⟩ : ∃ L : ℕ → _, L 0 = l₀ ∧ L 1 = l₁ ∧ L 2 = l₂ :=
+    ⟨fun q => if q = 0 then _ else if q = 1 then _ else _, rfl, rfl, rfl⟩
   obtain ⟨rec, hrun⟩ := session_run sha512 B.tables B.coinTree (B.hello.trans (congrArg Except.ok hown)) hc
     (w := w) (tape := tape) (r := coinsR s ω) (v := (sch, tPad)) (cm := cm) (e := e) (ic := ic)
-    (fun q => by rw [hpts]; exact hin q) hgo0 hgo1
+    (fun q => by rw [hpts]; exact hin q) (P := P) (L := L) hL0 fun q hq => by
+      interval_cases q
+      · rw [hL0, hL1, hP0]; exact hgo0
+      · rw [hL1, hL2, hP0, hP1]; exact hgo1
+  rw [hP0, hP1, hL2] at hrun
   have hsess : sessionSZk sha512 (liveAnswers s ω) s.spec #[t] w tape =
       sessionSZk sha512 (fun j => (Claims.coinSeq (coinsR s ω) j).bytes) s.spec #[t] w tape := by
     unfold sessionSZk
@@ -243,16 +239,17 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (ρ : ByteArray × TapeZk) {first : Message} (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
     (hω : ¬ RefusedZk s t ω) :
     acceptsWith Verity.Flock.Masked.ops s (honestReplyZk sha512 s t w ρ) first ω := by
-  have hw' := traced_maskW hT hc ht hw ρ.2.mask
+  replace hc := CtxZ.at_fitted h hT hc ht
+  have hw' := hc.traced_maskW hw ρ.2.mask
   unfold honestReplyZk
   generalize FlockComplete.ZkTables.maskW #[t] w ρ.2.mask = w' at hw' ⊢
-  have hG := refusedZk_guards h hT hc ht
-  obtain ⟨bound, hset, hbound, hlt, t', ht', hfr⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
-  obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (ht'.symm.trans ht))).2
-  have B := stated_of_masked hset hT hc hV.written.sample.good ht
-  obtain ⟨hp, hmw⟩ := settingWith_points Verity.Flock.Masked.ops hset B.spec_eq
-  obtain ⟨sch, tPad, hs, h1, h2, hplan⟩ := plan_of_setting hset ht
-  obtain ⟨rb, R, b, HA⟩ := honest_masked B (masked_pinned hT hc ht) hG hs hplan hw' ρ.2 hω
+  have hG := hc.guards
+  obtain ⟨bound, -, hbound, hlt, t', ht', hfr⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
+  obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (ht'.symm.trans hc.setup))).2
+  have B := hc.stated hV.written.sample.good
+  obtain ⟨hp, hmw⟩ := hc.points
+  obtain ⟨sch, tPad, hs, h1, h2, hplan⟩ := hc.plan
+  obtain ⟨rb, R, b, HA⟩ := honest_masked B hc.pinned hG hs hplan hw' ρ.2 hω
   have hcausal := causal_masked sha512 s t' w' ρ.2
   obtain ⟨sess, hsess⟩ : ∃ sess, (fun A => sessionSZk sha512 A s.spec #[t'] w' ρ.2) = sess := ⟨_, rfl⟩
   have hlive : sessionSZk sha512 (liveAnswers s ω) s.spec #[t'] w' ρ.2 = sess (liveAnswers s ω) := congrFun hsess _
@@ -328,7 +325,7 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
       rw [hsch]
       exact ⟨rb, hrep 0 (by omega), hrep 1 (by omega)⟩
   show Verity.Flock.Masked.verify s.profile s.sample text _ = _
-  exact verifyWith_served B hV.toServedAt hV.version h1 ht hV.ports (fun _ => hV.form) htext hK
+  exact verifyWith_served B hV.toServedAt hV.version h1 hc.setup hV.ports (fun _ => hV.form) htext hK
 
 /-- Outside `RefusedZk`, Core's run against the honest masked prover, which refuses an outer coin `1`, is accepted. -/
 theorem accepts_off {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
@@ -338,7 +335,7 @@ theorem accepts_off {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (ρ : ByteArray × TapeZk) {first : Message} (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
     (hω : ¬ RefusedZk s t ω) :
     acceptsWith Verity.Flock.Masked.ops s (honestReplyZkR sha512 s t w ρ) first ω := by
-  obtain ⟨hp, hm⟩ := points_of_fitted h hT hc ht
+  obtain ⟨hp, hm⟩ := (CtxZ.at_fitted h hT hc ht).points
   unfold acceptsWith
   rw [runAt_honestReplyZkR hp hm sha512 w ρ first fun ho => hω (.inl ho)]
   exact accepts_off_pure h hT hc hV ht hw ρ hfirst hω
@@ -351,8 +348,8 @@ theorem complete_of_masked_fitted {p : Plain.Profile} {sample : Lean.Json} {s : 
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ first : Message, first.length = 8 * 320 - 1 →
         RunCompleteWith Verity.Flock.Masked.ops s (Traced t) (honestReplyZkR sha512 s t) first (δZk t) := by
-  obtain ⟨t, hs⟩ := setup_of_fitted h
-  exact ⟨t, hs, fun first hfirst => RunCompleteWith.of_refused (RefusedZk s t)
-    (pr_refusedZk_le (refusedZk_guards h hT hc hs)) fun w hw ρ ω hω => accepts_off h hT hc hV hs hw ρ hfirst hω⟩
+  obtain ⟨t, H⟩ := CtxZ.of_fitted h hT hc
+  exact ⟨t, H.setup, fun first hfirst => RunCompleteWith.of_refused (RefusedZk s t) (pr_refusedZk_le H.guards)
+    fun w hw ρ ω hω => accepts_off h hT hc hV H.setup hw ρ hfirst hω⟩
 
 end FlockArgument.Masked

@@ -48,11 +48,10 @@ OPEN = "one lemma can give both: open"
 NEAR = {
     "FlockArgument.Witness.Rows.hm_rows FlockArgument.Witness.Rows.sha_rows":
         "the verifier's two nets, each at its own layout's facts: `holds_by` is the argument they share",
+    "FlockArgument.Masked.matrices_ctx FlockArgument.matrices_of": OPEN,
     "FlockArgument.sound_of_setting_play FlockArgument.sound_of_setting_play_25": PINNED,
-    "FlockArgument.Masked.shvzk_of_masked_fitted_key_play FlockArgument.Masked.shvzk_of_masked_fitted_play": PINNED,
-    "FlockArgument.Masked.srcZk_hiSalt FlockArgument.Masked.srcZk_y1": OPEN,
-    "FlockArgument.Masked.lanePads_readZ FlockArgument.Masked.lanes_cellZ": OPEN,
-    "FlockArgument.exactLincheckRoundsZK FlockArgument.exactResidualRoundsZK": OPEN,
+    "FlockArgument.Masked.sound_of_masked_setting_numbered FlockArgument.Masked.sound_of_masked_setting_play "
+    "FlockArgument.Masked.sound_of_masked_setting_play_25": PINNED,
     "Verity.Constructions.Poub.InGraph.credited_graph Verity.Constructions.Poub.InGraph.sampling_graph":
         "two bounds at one run, each under the premises of that run",
     "Verity.Flock.Argument.Prover.claim_eval Verity.Flock.Argument.Prover.round_eval": GRAPHS,

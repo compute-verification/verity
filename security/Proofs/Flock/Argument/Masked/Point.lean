@@ -24,12 +24,6 @@ set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view'
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-- The reading's session stopped right after round `n`'s send. -/
-noncomputable def cutZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
-    (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ) : Session :=
-  (FlockComplete.sessionCut (FlockComplete.asksCut (liveCoin s c.2) n) Claims.ZKMal.Masked.hsE s.spec
-    (FlockDeploy.tabsOf #[t]) (FlockComplete.MaskRank.masksOf #[t]) (srcZk s t z c w cell)).go #[]
-
 /-- The honest session answered by Core's coins and stopped right after round `n`'s send. -/
 noncomputable def runZ (s : Setting) (t : _root_.Flock.Stmt) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ) : Session :=
@@ -51,41 +45,13 @@ def ThrownZ (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) (n : ℕ) : Prop
     (rankSlotZ s t 0 ≤ n ∧ rankSlotZ s t q ≤ n ∧
       FlockComplete.MaskRank.maskRankOk ((if q = 1 then ptsZ s t ω 0 else #[]) ++ ptsZ s t ω q)
         (Composed.maskWordsOf t) = false) ∨
-    (∃ a, rhoOff s t = some a ∧ repAt s q + a + 1 < n ∧
-      _root_.Flock.Zk.rhoIndependent (coreK s ω (repAt s q + a), coreK s ω (repAt s q + a + 1)) = false) ∨
-    (∃ b, betaOff s t = some b ∧ repAt s q + b < n ∧ (liveCoin s ω (repAt s q + b) 0).isZero = true)
+    (repAt s q + rhoOff s t + 1 < n ∧ _root_.Flock.Zk.rhoIndependent
+      (coreK s ω (repAt s q + rhoOff s t), coreK s ω (repAt s q + rhoOff s t + 1)) = false) ∨
+    (repAt s q + betaOff s t < n ∧ (liveCoin s ω (repAt s q + betaOff s t) 0).isZero = true)
 
 /-- Core's coins before round `n` show a refusal: an answered outer coin `1`, or a throw. -/
 def RefBeforeZ (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) (n : ℕ) : Prop :=
   (∃ q < 2, repAt s q + 1 < n ∧ OuterIn s t (liveAnswers s ω) q) ∨ ThrownZ s t ω n
-
-/-- A fitted masked setting at the circuit profile's tag class and one table, `t` its statement. -/
-def CtxZ (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
-  ∃ (p : Plain.Profile) (sample : Lean.Json), Verity.Flock.Masked.fitted p sample = .ok s ∧
-    PlainTags s.profile.files.tags ∧ s.profile.files.count ≤ 1 ∧
-    Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)
-
-/-- A context's tags are of the circuit profile's class. -/
-theorem CtxZ.tags (hc : CtxZ s t) : PlainTags (Verity.Flock.Masked.tags s.profile.files) :=
-  let ⟨_, _, _, hT, _⟩ := hc
-  masked_tags hT
-
-/-- A context's session is its statement's. -/
-theorem CtxZ.spec_eq (hc : CtxZ s t) : s.spec = t.spec :=
-  let ⟨_, _, _, hT, hcnt, hs⟩ := hc
-  (masked_setupHidden hT hcnt hs).2.1
-
-/-- A context's statement is `Stmt.setupHidden`'s. -/
-theorem CtxZ.hidden (hc : CtxZ s t) : _root_.Flock.Stmt.setupHidden (Verity.Flock.Masked.tags s.profile.files)
-    s.profile.files.circuitFile s.profile.files.publicFile
-    (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table])) s.profile.files.tables
-    (some (_root_.Flock.norm s.sample)) s.profile.files.partition s.profile.files.program = .ok t := by
-  obtain ⟨_, _, _, hT, hcnt, hs⟩ := hc
-  have h := (masked_setupHidden hT hcnt hs).1
-  rwa [zkCoins_toExec hcnt] at h
-
-/-- A context's statement and regions are well formed. -/
-theorem CtxZ.wf (hc : CtxZ s t) : StmtWF t ∧ RegionsWF t := HiddenExec.setupHidden_wf hc.hidden
 
 /-- The one table's setup. -/
 abbrev stZ (t : _root_.Flock.Stmt) : _root_.Flock.Setup := (FlockDeploy.tabsOf #[t])[0]!
@@ -150,34 +116,6 @@ noncomputable def innerPreZ := (FlockComplete.SimInner.innerPre (FlockComplete.a
   (_root_.Flock.Transcript.init #[] dom)
 
 end Repetition
-
-/-- A throw seen before round `n` is seen before every later round. -/
-theorem thrownZ_mono {ω : Live s} {n n' : ℕ} (h : n ≤ n') (hT : ThrownZ s t ω n) : ThrownZ s t ω n' := by
-  obtain ⟨q, hq, h1 | h1 | h1⟩ := hT
-  · exact ⟨q, hq, .inl ⟨by omega, by omega, h1.2.2⟩⟩
-  · obtain ⟨a, ha, h2, h3⟩ := h1
-    exact ⟨q, hq, .inr (.inl ⟨a, ha, by omega, h3⟩)⟩
-  · obtain ⟨b, hb, h2, h3⟩ := h1
-    exact ⟨q, hq, .inr (.inr ⟨b, hb, by omega, h3⟩)⟩
-
-/-- A refusal seen before round `n` is seen before every later round. -/
-theorem refBeforeZ_mono {ω : Live s} {n n' : ℕ} (h : n ≤ n') (hR : RefBeforeZ s t ω n) : RefBeforeZ s t ω n' := by
-  rcases hR with ⟨q, hq, hpos, hO⟩ | hT
-  · exact .inl ⟨q, hq, by omega, hO⟩
-  · exact .inr (thrownZ_mono h hT)
-
-/-- The reading's session is its run stopped at Core's last round. -/
-theorem cutRun_eq (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) : cutRun s t z c w cell = cutZ s t z c w cell (answerCounts s).length := rfl
-
-/-- A fitted masked setting's repetition plan has at least two rounds. -/
-theorem plan_two_of_fitted {p : Plain.Profile} {sample : Lean.Json}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s)
-    (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) : 2 ≤ s.schedule.plan.length := by
-  obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
-  obtain ⟨sch, tPad, -, -, -, hplan⟩ := plan_of_setting hset hs
-  rw [hplan]
-  simp [planZk, replayCoins_toList]
 
 /-- Where some witness satisfies `t`, the masked table of a hidden-output `--zk` sample of `t` is a `ZkTab`'s. -/
 theorem zkTab_of_sample {I : FlockSoundness.Discharge.Exec.Inputs} {n mPts : ℕ} {S : Finset (Fin n)}

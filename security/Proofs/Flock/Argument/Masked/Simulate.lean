@@ -69,29 +69,12 @@ theorem op₀Z_none (cap cap' : Cap Dig) (pend : PendZ 𝔽 Dig (List UInt8) × 
     op₀Z hs512.H hs512.E hs512.Lf y.table cap' (outZC hs512 y.table cap pend default) = fun _ => none := by
   funext p
   unfold op₀Z
-  have hnil : ∀ x ∈ opens₀Z y.table.sch (outZC hs512 y.table cap pend default), x.2.1 = [] := by
-    intro x hx
-    unfold opens₀Z at hx
-    rcases List.mem_append.1 hx with hx | hx <;>
-    · unfold slotOpensZ at hx
-      split at hx
-      · simp at hx
-      · obtain ⟨pj, -, rfl⟩ := List.mem_map.1 hx
-        rfl
-  rw [List.filter_eq_nil_iff.2 fun x hx => by
-    have := hnil x hx
-    intro hd
-    have h' := (of_decide_eq_true hd).2
-    unfold VerifiedZ at h'
-    have hlen := h'.1
-    rw [this] at hlen
-    have hw : 0 < width₀ y.table := by
-      unfold width₀
-      have := Nat.two_pow_pos y.table.sch.k0
-      omega
-    simp only [List.length_nil] at hlen
-    omega]
-  rfl
+  rw [List.filter_eq_nil_iff.2 fun x hx hd => ?_]
+  · rfl
+  have hlen := (of_decide_eq_true hd).2.1
+  rw [opens₀L_nil (sch := y.table.sch) (out := ⟨true, cap, (pend.1.lig, pend.2.lig), fun _ _ _ => ([], []),
+    fun _ _ _ => []⟩) (fun _ _ _ => rfl) hx] at hlen
+  exact absurd hlen (Nat.add_pos_left (Nat.two_pow_pos _) _).ne
 
 /-- The code's verdict on a live outcome: `Zk.verify` accepts its proof files with a record that holds it. -/
 def VerifiedZ (s : Setting) (t : Stmt) (o : LiveOut s.spec.mPts) : Prop :=
@@ -143,74 +126,59 @@ theorem decodesZ (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.cou
   have hsc : schs[0] = (y.sch, y.tPad) := Except.ok.inj (hz0.symm.trans y.hz)
   rw [hsc] at hv0 hv1
   dsimp only at hv0 hv1
-  have hExt := ofCircuit_extra y.x.st y.x.wf.1 y.x.wf.2 sess.points hsize (by rw [y.x.hmPts]; exact hwidth)
-  rw [y.x.hmPts, hpts] at hExt
+  have hExt : ExtraRealizes (Setup.ofCircuit y.x.st) y.table.S sess.points
+      (Model.extraClaims y.table.S y.table.ptLocal s.spec.mPts o.pts) := by
+    have := ofCircuit_extra y.x.st y.x.wf.1 y.x.wf.2 sess.points hsize (by rw [y.x.hmPts]; exact hwidth)
+    rwa [y.x.hmPts, hpts] at this
   have hms : (Setup.ofCircuit y.x.st).merkle = MerkleScheme.hm96Sha512 :=
     HiddenExec.setupHidden_hm96 ((zkTags_merkleLeaf _).trans hT.leaf) hst
-  have hdl : (Setup.ofCircuit y.x.st).merkle.digestLen = 64 := by rw [hms]; rfl
   have hseam : ZkTabSeam y.table (Setup.ofCircuit y.x.st) y.sch y.tPad := table_seamH y
-  have hlay : ZkTabLay y.table (Setup.ofCircuit y.x.st) y.sch := table_layH y
-  have hfold : FoldRealizes (Setup.ofCircuit y.x.st).fold y.table.S :=
-    ofCircuit_fold y.x.st y.x.wf.1 (regionsOf y.x.st)
-  have hExt' : ExtraRealizes (Setup.ofCircuit y.x.st) y.table.S sess.points
-      (Model.extraClaims y.table.S y.table.ptLocal s.spec.mPts o.pts) := hExt
-  have hwfA := decode_roundsWF hdecS
-  have hretA := Exec.decode_allRetained hsr hdecS
-  obtain ⟨s₀, ex₀, zp₀, tr₀, hf₀, hex₀, hdz₀, -, hrt₀, hrun₀, hk₀, -, -⟩ := zk_verifyRep_ok _ _ _ _ _ _ _ _ _ hv0
-  obtain ⟨s₁, ex₁, zp₁, tr₁, hf₁, hex₁, hdz₁, -, hrt₁, hrun₁, hk₁, -, -⟩ := zk_verifyRep_ok _ _ _ _ _ _ _ _ _ hv1
-  have e₁ : ex₁ = ex₀ := Except.ok.inj (hex₁.symm.trans hex₀)
-  subst ex₁
-  obtain ⟨hlen₀, hcr₀⟩ := hExt' ex₀ hex₀
-  have hm₀ : s₀ ∈ sess.streams.toList := Array.mem_toList_iff.2 (Array.mem_of_find?_eq_some hf₀)
-  have hm₁ : s₁ ∈ sess.streams.toList := Array.mem_toList_iff.2 (Array.mem_of_find?_eq_some hf₁)
-  obtain ⟨p₀, hpl₀, hrr₀⟩ := zk_rep_run_plays hs512 y.table o.pts 0 (Setup.ofCircuit y.x.st) y.sch y.tPad ex₀ _ zp₀
-    s₀.rounds _ tr₀ y.hz hdl hseam hlen₀ hcr₀ hdz₀ hrt₀ (hwfA s₀ hm₀) (hretA s₀ hm₀) hrun₀ hk₀
-  obtain ⟨p₁, hpl₁, hrr₁⟩ := zk_rep_run_plays hs512 y.table o.pts 1 (Setup.ofCircuit y.x.st) y.sch y.tPad ex₀ _ zp₁
-    s₁.rounds _ tr₁ y.hz hdl hseam hlen₀ hcr₀ hdz₁ hrt₁ (hwfA s₁ hm₁) (hretA s₁ hm₁) hrun₁ hk₁
+  have hwf := decode_roundsWF hdecS
+  have hnX : nX y.table = (Model.extraClaims y.table.S y.table.ptLocal s.spec.mPts o.pts).length := by
+    unfold nX
+    rw [DecodeZL.extraClaims_length, DecodeZL.extraClaims_length]
+  -- one repetition: its stream, its proof, and its run, on the proof's messages and on the decoded tape
+  have rep (r : Fin 2) {b : ByteArray} (hv : _root_.Flock.Zk.verifyRep s.spec (Setup.ofCircuit y.x.st) y.sch y.tPad sess
+      0 r.val b = .ok c) : ∃ st zp p, sess.streams.find? (·.name == s!"{s.spec.tables[0]!}/rep{r.val}") = some st ∧
+        _root_.Flock.Zk.decode (shapeZKn (Setup.ofCircuit y.x.st) y.sch (nX y.table)) b = .ok zp ∧
+        FlockSoundness.Game.Plays fOf (repZCAt execArith hs512 y.table o.pts r)
+          (repMsgsZ (Setup.ofCircuit y.x.st) y.sch (2 + nX y.table) y.tPad zp) (st.rounds.toList.map (·.coins)) p ∧
+        PlaysCoin.RepRun (repZCAt execArith hs512 y.table o.pts r)
+          (repShapeZ 𝔽 FlockLevel3.GF256 Dig y.table (nX y.table)) (decM y) st.rounds.toList [] p := by
+    obtain ⟨st, ex, zp, tr, hf, hex, hd, -, hrt, hrun, hk, -, -⟩ := zk_verifyRep_ok _ _ _ _ _ _ _ _ _ hv
+    obtain ⟨hlen, hcr⟩ := hExt ex hex
+    have hm : st ∈ sess.streams.toList := Array.mem_toList_iff.2 (Array.mem_of_find?_eq_some hf)
+    obtain ⟨p, hpl, hrr⟩ := zk_rep_run_plays hs512 y.table o.pts r (Setup.ofCircuit y.x.st) y.sch y.tPad ex _ zp
+      st.rounds _ tr y.hz (by rw [hms]; rfl) hseam hlen hcr hd hrt (hwf st hm) (Exec.decode_allRetained hsr hdecS st hm)
+      hrun hk
+    have hdec : decM y = decZ (wRestZ (Setup.ofCircuit y.x.st).m (Setup.ofCircuit y.x.st).kLog (2 + nX y.table)
+        (schedOf y.sch) y.tPad (layZ (Setup.ofCircuit y.x.st) y.sch).len) := by
+      unfold decM decAtZ
+      rw [hseam.hm, hseam.hk, hseam.hsch, hseam.ht, hseam.hnp]
+      rfl
+    rw [← hnX] at hrr hlen
+    rw [hlen, ← hdec] at hrr
+    exact ⟨st, zp, p, hf, by rw [← hlen]; exact hd, by rw [← hlen]; exact hpl, hrr⟩
+  obtain ⟨s₀, zp₀, p₀, hf₀, hd₀, hpl₀, hrr₀⟩ := rep 0 hv0
+  obtain ⟨s₁, zp₁, p₁, hf₁, hd₁, hpl₁, hrr₁⟩ := rep 1 hv1
   obtain ⟨s₀', s₁', zp₀', zp₁', hf₀', hf₁', hd₀', hd₁', -, hall'⟩ :=
     zk_table_verdict (tabOne y) ∅ () o.pts s.spec (Setup.ofCircuit y.x.st) y.sch y.tPad sess 0 _ _ c y.hz hms hseam
-      hlay hfold hExt' hwfA hv0 hv1
-  have e₂ : s₀' = s₀ := Option.some.inj (hf₀'.symm.trans hf₀)
-  subst s₀'
-  have e₃ : s₁' = s₁ := Option.some.inj (hf₁'.symm.trans hf₁)
-  subst s₁'
-  have hshp : shapeZK (Setup.ofCircuit y.x.st) y.sch ex₀ =
-      shapeZKn (Setup.ofCircuit y.x.st) y.sch (Model.extraClaims y.table.S y.table.ptLocal s.spec.mPts o.pts).length := by
-    rw [← hlen₀]
-    rfl
-  rw [hshp] at hdz₀ hdz₁
-  have e₄ : zp₀' = zp₀ := Except.ok.inj (hd₀'.symm.trans hdz₀)
-  subst zp₀'
-  have e₅ : zp₁' = zp₁ := Except.ok.inj (hd₁'.symm.trans hdz₁)
-  subst zp₁'
-  rw [hlen₀] at hpl₀ hpl₁
-  have hacc' := hall' (p₀, p₁) hpl₀ hpl₁
-  have hnX : nX y.table = ex₀.size := by
-    unfold nX
-    rw [hlen₀, DecodeZL.extraClaims_length, DecodeZL.extraClaims_length]
-  have hdecEq : decM y = decZ (wRestZ (Setup.ofCircuit y.x.st).m (Setup.ofCircuit y.x.st).kLog (2 + ex₀.size)
-      (schedOf y.sch) y.tPad (layZ (Setup.ofCircuit y.x.st) y.sch).len) := by
-    unfold decM decAtZ
-    rw [hseam.hm, hseam.hk, hseam.hsch, hseam.ht, hseam.hnp, ← hnX]
-    rfl
-  have hr₀ : s₀.rounds.toList = o.rep0 := hstreams 0 s₀ hf₀
-  have hr₁ : s₁.rounds.toList = o.rep1 := hstreams 1 s₁ hf₁
-  have hopn : (maskedReps y hplan).opens o.proofs = opnZ (Setup.ofCircuit y.x.st) y.sch
-      (Model.extraClaims y.table.S y.table.ptLocal s.spec.mPts o.pts).length #[o.proofs[2 * 0]!, o.proofs[2 * 0 + 1]!] := by
-    show opnZ _ _ (nX y.table) _ = _
-    rw [hnX, hlen₀]
+      (table_layH y) (ofCircuit_fold y.x.st y.x.wf.1 (regionsOf y.x.st)) hExt hwf hv0 hv1
+  rw [← hnX] at hd₀' hd₁' hall'
+  obtain rfl := Option.some.inj (hf₀'.symm.trans hf₀)
+  obtain rfl := Option.some.inj (hf₁'.symm.trans hf₁)
+  obtain rfl := Except.ok.inj (hd₀'.symm.trans hd₀)
+  obtain rfl := Except.ok.inj (hd₁'.symm.trans hd₁)
   have hacc : accZ (tabOne y) ∅ () ((maskedReps y hplan).out ((maskedReps y hplan).capOf o.rootB) (p₀, p₁)
       ((maskedReps y hplan).opens o.proofs)) = true := by
-    rw [hopn, ← hroot]
-    exact hacc'
+    rw [← hroot]
+    exact hall' (p₀, p₁) hpl₀ hpl₁
   obtain ⟨hl₀, hl₁⟩ := accZ_lig hs512 (tabOne y) hacc
-  refine ⟨(p₀, p₁), ?_, ?_, (of_decide_eq_true hacc) ⟨0, Nat.zero_lt_one⟩⟩
-  · have h := PlaysCoin.playsT_of_repRunAt (repZCAt_spineAt execArith hs512 y.table o.pts 0 hl₀)
-      (show PlaysCoin.RepRun _ _ (decM y) o.rep0 [] p₀ by rw [hdecEq, ← hr₀]; exact hrr₀)
-    exact h
-  · have h := PlaysCoin.playsT_of_repRunAt (repZCAt_spineAt execArith hs512 y.table o.pts 1 hl₁)
-      (show PlaysCoin.RepRun _ _ (decM y) o.rep1 [] p₁ by rw [hdecEq, ← hr₁]; exact hrr₁)
-    exact h
+  rw [hstreams 0 _ hf₀] at hrr₀
+  rw [hstreams 1 _ hf₁] at hrr₁
+  exact ⟨(p₀, p₁), PlaysCoin.playsT_of_repRunAt (repZCAt_spineAt execArith hs512 y.table o.pts 0 hl₀) (hnX ▸ hrr₀),
+    PlaysCoin.playsT_of_repRunAt (repZCAt_spineAt execArith hs512 y.table o.pts 1 hl₁) (hnX ▸ hrr₁),
+    (of_decide_eq_true hacc) ⟨0, Nat.zero_lt_one⟩⟩
 
 /-- Core's masked runs are plays of the masked table game, as far as its level-0 openings under the strategy's cap, at
 every first message. -/

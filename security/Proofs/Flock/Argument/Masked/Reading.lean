@@ -24,27 +24,6 @@ local notation "𝔽" => FlockLevel3.GF128
 set_option synthInstance.maxSize 100000
 set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view's and the randomness's product types
 
-/-- A repetition's round `f sch` after its PIOP rounds, at `t`'s `--zk` schedule; `0` where it has none. -/
-def ligOff (s : Setting) (t : _root_.Flock.Stmt) (f : _root_.Flock.Schedule → ℕ) : ℕ :=
-  match _root_.Flock.Zk.schedule t.wideLeaf t.m with
-  | .ok (sch, _) => FlockComplete.piopRoundsZk s.spec t + f sch
-  | .error _ => 0
-
-/-- `RefusedZk`'s `ρ` round is `ligOff`'s at `k₀ + 2`. -/
-theorem rhoOff_eq {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {tp : ℕ}
-    (h : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tp)) :
-    rhoOff s t = some (ligOff s t fun sch => sch.k0 + 2) := by
-  unfold rhoOff ligOff
-  rw [h]
-
-/-- `RefusedZk`'s `β` round is `ligOff`'s at the inner proof's round `2`. -/
-theorem betaOff_eq {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {tp : ℕ}
-    (h : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tp)) :
-    betaOff s t = some (ligOff s t (Claims.ZKMal.Masked.innerOff 2)) := by
-  unfold betaOff ligOff Claims.ZKMal.Masked.innerOff
-  rw [h]
-  simp only [Nat.add_assoc]
-
 /-- Element `e` of repetition `q`'s round `k`. -/
 def repCoin (s : Setting) (ω : Live s) (q k e : ℕ) : _root_.Flock.F128 := liveCoin s ω (repAt s q + k) e
 
@@ -79,17 +58,9 @@ def restZk (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) (ω : Li
 coins `restZk`. -/
 def czZk (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) (c : Message × Live s) :
     CoinsZK (coinedOf Claims.ZKMal.Masked.PE Tz t).Rest where
-  beta r := repCoin s c.2 r.val ((betaOff s t).getD 0) 0
-  rho r := (coreK s c.2 (repAt s r.val + (rhoOff s t).getD 0), coreK s c.2 (repAt s r.val + (rhoOff s t).getD 0 + 1))
+  beta r := repCoin s c.2 r.val (betaOff s t) 0
+  rho r := (coreK s c.2 (repAt s r.val + rhoOff s t), coreK s c.2 (repAt s r.val + rhoOff s t + 1))
   rest := (restZk s t Tz c.2 : RestOf Tz t)
-
-/-- `czZk` reads `β`, `ρ` and the outer coins where `RefusedZk` does. -/
-theorem czZk_reads (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) (c : Message × Live s) (q : Fin 2) :
-    (czZk s t Tz c).beta q = liveCoin s c.2 (repAt s q.val + (betaOff s t).getD 0) 0 ∧
-      ((czZk s t Tz c).rho q).1 = ⟨liveCoin s c.2 (repAt s q.val + (rhoOff s t).getD 0) 0,
-        liveCoin s c.2 (repAt s q.val + (rhoOff s t).getD 0) 1⟩ ∧
-      ∀ i, (czZk s t Tz c).rest.rOuter q i = liveCoin s c.2 (repAt s q.val + 1) i.val :=
-  ⟨rfl, rfl, fun _ => rfl⟩
 
 section Messages
 
@@ -191,20 +162,11 @@ def LawZk (s : Setting) (t : _root_.Flock.Stmt) (Tz : TabZK 𝔽 mPts) : Prop :=
         viewZk s (replyOf (msgsZkR s t Tz c p.1 (outExe (tabZk Tz t) (czZk s t Tz c) (witZk Tz t w) p.2.1 p.2.2)))
           c.1 c.2
 
-/-- The concrete reading realizes the honest prover's run, where `LawZk` holds. -/
-theorem realizes_of_law {s : Setting} {Tz : TabZK 𝔽 mPts} {t : _root_.Flock.Stmt} {hwf : StmtWF t}
-    (hS : Tz.S = stmtOf t hwf (regionsOf t)) (hL : LawZk s t Tz) :
-    Realizes (readingZk s t Tz) t windowZk (fun w ρ => honestReplyZkR sha512 s t w ρ) (witZk Tz t) :=
-  ⟨fun _ hw => valid_witZk hS hw, hL⟩
-
-/-- The model's region values are public at a fitted masked session's table. -/
-theorem publicRegions_of_setup {p : Plain.Profile} {sample : Lean.Json} {spec : _root_.Flock.SessionSpec}
-    {t : _root_.Flock.Stmt} {mPts : ℕ} (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
-    (hs : Verity.Flock.Masked.setup p sample = .ok (spec, t)) (Tz : TabZK 𝔽 mPts) (hwf : StmtWF t)
-    (hS : Tz.S = stmtOf t hwf (regionsOf t)) : PublicRegions Claims.ZKMal.Masked.PE Tz t := by
-  obtain ⟨hst, -, -⟩ := masked_setupHidden hT hc hs
-  obtain ⟨-, hr⟩ := HiddenExec.setupHidden_wf hst
-  exact coinedOf_reg Claims.ZKMal.Masked.PE Tz t hwf hr hS (setupHidden_whole hst)
+/-- The model's region values are public at a context's table. -/
+theorem CtxZ.publicRegions {s : Setting} {t : _root_.Flock.Stmt} (hc : CtxZ s t) (Tz : TabZK 𝔽 mPts) (hwf : StmtWF t)
+    (hS : Tz.S = stmtOf t hwf (regionsOf t)) : PublicRegions Claims.ZKMal.Masked.PE Tz t :=
+  coinedOf_reg Claims.ZKMal.Masked.PE Tz t hwf hc.wf.2 hS
+    (setupHidden_whole (masked_setupHidden hc.plain hc.one hc.setup).1)
 
 /-- Special honest-verifier zero knowledge of masked Flock at Core's run and the concrete reading, within `2·nPreZk t·δ`
 where hm96 hides at `δ` and `LawZk` holds. The simulator reads no witness. -/
@@ -217,27 +179,22 @@ theorem shvzk_masked_fitted_at {p : Plain.Profile} {sample : Lean.Json} {s : Set
         ∀ {δ : ℝ≥0∞}, Claims.Hm96Hiding ZkView.My ZkView.saltHash δ → ∀ w0 : Witness (tabZk y.table t).S.m,
         ShvzkWithin t windowZk (honestReplyZkR sha512 s t) (viewZk s) (simZk (readingZk s t y.table) w0)
           (2 * (nPreZk t : ℝ≥0∞) * δ)) := by
-  obtain ⟨t, hs⟩ := setup_of_fitted h
-  obtain ⟨-, -, y, hy, hM, -, hwf, hS⟩ := maskedTable_of_setup (n := 0) hT hc hs
-  refine ⟨t, hs, y, hy, fun hL δ hT1 w0 => ?_⟩
+  obtain ⟨t, H⟩ := CtxZ.of_fitted h hT hc
+  obtain ⟨-, -, y, hy, hM, -, hwf, hS⟩ := maskedTable_of_setup (n := 0) hT hc H.setup
+  refine ⟨t, H.setup, y, hy, fun hL δ hT1 w0 => ?_⟩
   obtain ⟨-, -, -, -, ⟨c⟩, hC⟩ := coinedOf_setup_of Claims.ZKMal.Masked.PE y.table t hwf hS hM.1 hM.2
   have hz := y.hz
   rw [hy] at hz
   have hcard := card_leafPos_eq Claims.ZKMal.Masked.PE y.table t hz rfl
     (CoinsZK.mk (fun _ => default) (fun _ => default) c)
-  have := shvzk_of_reading_at hC (readingZk s t y.table) t windowZk _ (witZk y.table t) (realizes_of_law hS hL)
-    (publicRegions_of_setup hT hc hs y.table hwf hS) hT1 w0
+  have := shvzk_of_reading_at hC (readingZk s t y.table) t windowZk _ (witZk y.table t)
+    ⟨fun _ hw => valid_witZk hS hw, hL⟩ (H.publicRegions y.table hwf hS) hT1 w0
   rw [hcard] at this
   exact this
 
-/-- A fitted masked session's table has at most `2^64` pre-final leaves. -/
-theorem nPreZk_le_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting} {t : _root_.Flock.Stmt}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
-    (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
-    nPreZk t ≤ 2 ^ 64 := by
-  obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
-  obtain ⟨-, -, -, -, h2, -⟩ := plan_of_setting hset hs
-  obtain ⟨-, -, -, -, -, -, hwf, -⟩ := maskedTable_of_setup (n := 0) hT hc hs
-  exact nPreZk_le h2 hwf.hk
+/-- A context's table has at most `2^64` pre-final leaves. -/
+theorem CtxZ.nPreZk_le {s : Setting} {t : _root_.Flock.Stmt} (hc : CtxZ s t) : nPreZk t ≤ 2 ^ 64 :=
+  let ⟨_, _, _, _, h2, _⟩ := hc.plan
+  Masked.nPreZk_le h2 hc.wf.1.hk
 
 end FlockArgument.Masked

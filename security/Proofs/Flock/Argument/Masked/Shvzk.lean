@@ -28,11 +28,12 @@ theorem lawZk (hc : CtxZ s t) {mPts : ℕ} {Tz : TabZK 𝔽 mPts} (z : ZkHidden.
     (hz : HEq z.table Tz) : LawZk s t Tz := by
   subst hm
   obtain rfl := eq_of_heq hz
-  obtain ⟨p, sample, h, hT, hcnt, hs⟩ := id hc
-  obtain ⟨hp, hw⟩ := points_of_fitted h hT hcnt hs
-  have hL := plan_two_of_fitted h hs
+  obtain ⟨hp, hw⟩ := hc.points
+  have hL : 2 ≤ s.schedule.plan.length := by
+    obtain ⟨sch, tPad, -, -, -, hplan⟩ := hc.plan
+    simp [hplan, planZk, replayCoins_toList]
   have hN := rounds_length (s := s)
-  refine lawZk_of_msgs hp hw (sendsFitZk_of_fitted h hT hcnt hs) z fun w hwt c cell nonce k hk hst =>
+  refine lawZk_of_msgs hp hw hc.sendsFit z fun w hwt c cell nonce k hk hst =>
     (msgsOfRun_congr hp hw nonce hk (fun i hi => ?_) fun hk5 => ?_).symm
   · by_cases hR : RefBeforeZ s t c.2 i
     · rcases hR with ⟨q, hq, hpos, hO⟩ | hR
@@ -70,6 +71,7 @@ theorem shvzk_of_masked_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Set
   refine ⟨t, hs, y, hy, fun hδ w0 => hK (fun w hw => ?_) hδ w0⟩
   obtain ⟨hst, -, hzk⟩ := masked_setupHidden hT hc hs
   obtain ⟨z, hm, hz⟩ := zkTab_of_sample y hy hzk hM.1 (setupHidden_whole hst) hw
-  exact lawZk ⟨p, sample, h, hT, hc, hs⟩ z hm hz w hw
+  have ⟨_, H⟩ := CtxZ.of_fitted h hT hc
+  exact lawZk ⟨H.built, hT, hc, hs⟩ z hm hz w hw
 
 end FlockArgument.Masked

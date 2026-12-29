@@ -24,49 +24,35 @@ set_option synthInstance.maxSize 100000
 set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view's and the randomness's product types
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
+variable (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell)
 
 /-- A run of the shared phases that returns, begun at the repetition's first round, ends at the round `czZk` reads `ζ`
 at. -/
-theorem innerPreZ_slot (z : ZkHidden.ZkTab t) {c : Message × Live s} {w : Claims.Flock.Wit}
-    {cell : Claims.ZKMal.Masked.ExeCell} {n r : ℕ} {dom : ByteArray} {cm : FlockComplete.Commit}
-    {extras : Array _root_.Flock.Claim} (he : (stZ t).extra (ptsLZ s c.2) = .ok extras)
-    {ic : FlockComplete.InnerCommit} {l : Array Hash.Msg} (hl : l.size = repAt s r) {o t' l'}
-    (ho : (innerPreZ s z c w cell n r dom cm extras ic).go l = (.ok (o, t'), l')) :
+theorem innerPreZ_slot {c : Message × Live s} {w : Claims.Flock.Wit} {cell : Claims.ZKMal.Masked.ExeCell} {n r : ℕ}
+    {dom : ByteArray} {cm : FlockComplete.Commit} {extras : Array _root_.Flock.Claim}
+    (he : (stZ t).extra (ptsLZ s c.2) = .ok extras) {ic : FlockComplete.InnerCommit} {l : Array Hash.Msg}
+    (hl : l.size = repAt s r) {o t' l'} (ho : (innerPreZ s z c w cell n r dom cm extras ic).go l = (.ok (o, t'), l')) :
     l'.size = repAt s r + ligOff s t (Claims.ZKMal.Masked.innerOff 0) := by
   unfold innerPreZ at ho
   rw [stZ_setup] at ho
-  rw [Claims.ZKMal.Masked.innerPre_count z (resp := liveAnswers s c.2) (fun _ => rfl) (extras_size he) ho, hl]
-  unfold ligOff
-  rw [z.hz]
+  rw [Claims.ZKMal.Masked.innerPre_count z (resp := liveAnswers s c.2) (fun _ => rfl) (extras_size he) ho, hl,
+    ligOff_eq z.hz]
 
 /-- The honest pads of `maskTape cell` are the deployed tape's at the constant cell. -/
-theorem padsZ_eq (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell) (r : ℕ) :
-    padsZ t z cell r = Claims.ZKMal.Masked.padsAt z (fun _ => cell) 0 r := by
+theorem padsZ_eq (r : ℕ) : padsZ t z cell r = Claims.ZKMal.Masked.padsAt z (fun _ => cell) 0 r := by
   unfold padsZ
   rw [layZ_eq]
   rfl
 
 /-- The pad layout's length at the model's sizes. -/
-theorem layZ_len (z : ZkHidden.ZkTab t) : (layZ t z).len = (tabZk z.table t).z.nE + 4 := by
+theorem layZ_len : (layZ t z).len = (tabZk z.table t).z.nE + 4 := by
   rw [layZ_eq]
   show (Composed.layOf z.table t).len = (Composed.layOf z.table t).len - 4 + 4
   simp only [_root_.Flock.Zk.PadLayout.len, _root_.Flock.Zk.PadLayout.tw]
   omega
 
-/-- The source's triple openings and `τ` commitment are the view's at every coin: a cut keeps them. -/
-theorem srcZk_inner (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
-    ((srcZk s t z c w cell 0).rep r.val).rhoIn = FlockLevel3.GF128.val ((vZk s t z c w cell).inner r).1 ∧
-      ((srcZk s t z c w cell 0).rep r.val).sigmaIn = FlockLevel3.GF128.val ((vZk s t z c w cell).inner r).2 ∧
-      ((srcZk s t z c w cell 0).rep r.val).tauCom = (vZk s t z c w cell).tauCom r := by
-  unfold srcZk oZk outExe
-  split_ifs <;>
-    simp only [srcOf, tabSrcViewC, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte] <;> exact ⟨rfl, rfl, rfl⟩
-
 /-- The triple's openings in the source are the session's at the honest pads. -/
-theorem srcZk_triple (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
-    ((srcZk s t z c w cell 0).rep r.val).rhoIn =
+theorem srcZk_triple (r : Fin 2) : ((srcZk s t z c w cell 0).rep r.val).rhoIn =
         FlockComplete.Replay.InZ.rho (layZ t z) (padsZ t z cell r.val)
           (FlockComplete.SimInner.cutCoins (liveCoin s c.2) (repAt s r.val + ligOff s t (Claims.ZKMal.Masked.innerOff 0))) ∧
       ((srcZk s t z c w cell 0).rep r.val).sigmaIn =
@@ -75,19 +61,6 @@ theorem srcZk_triple (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.
   rw [h1, h2, padsZ_eq, layZ_eq]
   exact Claims.ZKMal.Masked.inner_open z (fun _ => cell) (by decide) r (czZk s t z.table c) rfl
 
-/-- The source's `Y` is the view's, at an admitted coin and at a refused one where the cut sent repetition `r`'s `Y`. -/
-theorem srcZk_y (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
-    (hS : ¬ (tabZk z.table t).Admits (czZk s t z.table c) → (sentAt (tabZk z.table t) (czZk s t z.table c)).fin r) :
-    ((srcZk s t z c w cell 0).rep r.val).y =
-      Array.ofFn (Claims.ZKMal.Masked.yAt ((vZk s t z c w cell).Y1 r) ((vZk s t z c w cell).Y2 r)) := by
-  unfold srcZk oZk outExe
-  split_ifs with hA
-  · simp only [srcOf, tabSrcViewC, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte, repSrcC,
-      Claims.ZKMal.Masked.viewCut, Fin.eta]
-  · simp only [srcOf, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte, repSrcC, FlockSoundness.ZK.Table.abort,
-      FlockSoundness.ZK.Table.cut, hS hA, Fin.eta, FlockSoundness.ZK.Table.View.toPre]
-
 /-- The source's `Y` is the session's at the honest pads, once `β`'s round is answered before a round with no refusal
 seen. -/
 theorem srcZk_Y (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
@@ -95,19 +68,16 @@ theorem srcZk_Y (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (
     (hlt : repAt s r.val + ligOff s t (Claims.ZKMal.Masked.innerOff 0) + 2 < n) :
     ((srcZk s t z c w cell 0).rep r.val).y = FlockComplete.Replay.InZ.y (padsZ t z cell r.val)
       (FlockComplete.SimInner.cutCoins (liveCoin s c.2) (repAt s r.val + ligOff s t (Claims.ZKMal.Masked.innerOff 0))) := by
-  have hlo : ∀ f : _root_.Flock.Schedule → ℕ, ligOff s t f = FlockComplete.piopRoundsZk s.spec t + f z.sch := by
-    intro f; unfold ligOff; rw [z.hz]
   have h2 : ligOff s t (Claims.ZKMal.Masked.innerOff 2) = ligOff s t (Claims.ZKMal.Masked.innerOff 0) + 2 := by
-    rw [hlo, hlo]; unfold Claims.ZKMal.Masked.innerOff; omega
-  rw [srcZk_y z c w cell r (fun _ => passesZ_of hc z c hn r .inner (by
-    show repAt s r.val + (betaOff s t).getD 0 + 1 ≤ n
-    rw [betaOff_eq z.hz]
-    simp only [Option.getD_some]
+    rw [ligOff_eq z.hz, ligOff_eq z.hz]; unfold Claims.ZKMal.Masked.innerOff; omega
+  rw [srcZk_y z c w cell (passesZ_of hc z c hn r .inner (by
+    show repAt s r.val + betaOff s t + 1 ≤ n
+    rw [show betaOff s t = _ from h2]
     omega))]
   rw [padsZ_eq]
   refine Claims.ZKMal.Masked.inner_y z (fun _ => cell) (by decide) r (czZk s t z.table c) ?_
-  show _ = repCoin s c.2 r.val ((betaOff s t).getD 0) 0
-  rw [betaOff_eq z.hz, h2]
+  show _ = repCoin s c.2 r.val (betaOff s t) 0
+  rw [show betaOff s t = _ from h2]
   rfl
 
 section Batched
@@ -142,18 +112,16 @@ theorem srcZ_batched (hc : CtxZ s t) (z : ZkHidden.ZkTab t) {w : Claims.Flock.Wi
   rw [hlay] at hrun ⊢
   rw [stZ_setup] at hrun he
   rw [trZ_eq] at hrun
-  have hM := tableM_of_ctx hc z (traced_ctx hc hw cell)
+  have hM := tableM_of_ctx hc z (hc.traced_maskW hw (maskTape cell).mask)
   have hpts : ∀ a ∈ ptsLZ s c.2, a.size = t.mPts := by
     intro a ha
     obtain ⟨q, -, rfl⟩ := Array.mem_map.1 ha
     simp only [Array.size_map, Array.size_range]
     rw [hc.spec_eq]
     rfl
-  have hlo : ligOff s t (Claims.ZKMal.Masked.innerOff 0) = FlockComplete.piopRoundsZk s.spec t +
-      Claims.ZKMal.Masked.innerOff 0 z.sch := by unfold ligOff; rw [z.hz]
   have hc1 : ∀ k < t.m - 13, FlockComplete.coinOf (liveAnswers s c.2 (l.size + 1)) k ≠ 1 := by
     rw [hl]
-    exact outer_ne_oneZ hn r (by rw [hslot, hlo] at hlt; omega)
+    exact outer_ne_oneZ hn r (by rw [hslot, ligOff_eq z.hz] at hlt; omega)
   have hcons := FlockComplete.ZkTables.innerPre_holds (liveAnswers s c.2) _root_.Flock.Sha512.hash hM
     (v := (z.sch, z.tPad)) z.hz r.val dom cm0 (ptsLZ s c.2) hpts extras he (maskTape cell) 0 ic _ _ l hc1 hrun
   exact FlockComplete.innerP_batched (maskTape cell) 0 r.val _ hcons _ _
@@ -161,8 +129,7 @@ theorem srcZ_batched (hc : CtxZ s t) (z : ZkHidden.ZkTab t) {w : Claims.Flock.Wi
 end Batched
 
 /-- The source's `τ` commitment is the view's `τ` committed through SHA-512 under the honest pads' `τ` salt. -/
-theorem srcZk_tauLeaf (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
+theorem srcZk_tauLeaf (r : Fin 2) :
     ((srcZk s t z c w cell 0).rep r.val).tauCom = FlockComplete.Replay.InZ.tcOf _root_.Flock.Sha512.hash
       (FlockLevel3.GF128.val ((vZk s t z c w cell).tau r)) (padsZ t z cell r.val).tauSalt := by
   rw [(srcZk_inner z c w cell r).2.2]
@@ -189,33 +156,29 @@ noncomputable abbrev muZ (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeC
   fun i => cell.1.2.2.2.2.2.1 r (Claims.ZKMal.Masked.padEmb' (Claims.ZKMal.Masked.fits_zkTab Claims.ZKMal.Masked.PE z) i)
 
 /-- The view's `τ` is `λ`'s batch against `μ`. -/
-theorem viewTauZ_eq (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
-    fOf (FlockLevel3.GF128.val ((vZk s t z c w cell).tau r)) =
+theorem viewTauZ_eq (r : Fin 2) : fOf (FlockLevel3.GF128.val ((vZk s t z c w cell).tau r)) =
       ∑ i, ZkSession.batchCoef (Composed.innerGamma z.table t (czZk s t z.table c) r) (rowsZ s t z c w cell r)
         (Composed.padEquiv _ i) * muZ z cell r i :=
   rfl
 
 /-- The batching coins are `czZk`'s, at the round after the inner proof's first. -/
-theorem gammaZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) (k : Fin (7 + 3)) :
+theorem gammaZ (r : Fin 2) (k : Fin (7 + 3)) :
     fOf ((FlockComplete.SimInner.cutCoins (liveCoin s c.2)
         (repAt s r.val + ligOff s t (Claims.ZKMal.Masked.innerOff 0))).cg k.val) =
       Composed.innerGamma z.table t (czZk s t z.table c) r k := by
   have h1 : ligOff s t (Claims.ZKMal.Masked.innerOff 1) = ligOff s t (Claims.ZKMal.Masked.innerOff 0) + 1 := by
-    unfold ligOff Claims.ZKMal.Masked.innerOff; rw [z.hz]; dsimp only; omega
+    rw [ligOff_eq z.hz, ligOff_eq z.hz]; unfold Claims.ZKMal.Masked.innerOff; omega
   show fOf (liveCoin s c.2 (repAt s r.val + ligOff s t (Claims.ZKMal.Masked.innerOff 0) + 1) k.val) =
     fOf (liveCoin s c.2 (repAt s r.val + ligOff s t (Claims.ZKMal.Masked.innerOff 1)) k.val)
   rw [h1, Nat.add_assoc]
 
 /-- The honest pads' `μ` by layout index is the cell's by pad. -/
-theorem muZ_eq (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
-    (i : PadIdx (tabZk z.table t).z.nE) :
+theorem muZ_eq (r : Fin 2) (i : PadIdx (tabZk z.table t).z.nE) :
     fOf (padsZ t z cell r.val).mu[(Composed.padEquiv _ i).val]! = muZ z cell r i :=
   Claims.ZKMal.Masked.mu_padsOf z (fun _ => cell) (by decide) r (layZ_len z) i
 
 /-- The triple's three rows are the last three of `rowsZ`. -/
-theorem tripleZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (q : Fin 3) (i : Fin ((tabZk z.table t).z.nE + 4)) :
+theorem tripleZ (r : Fin 2) (q : Fin 3) (i : Fin ((tabZk z.table t).z.nE + 4)) :
     fOf ((_root_.Flock.Zk.triple (layZ t z)
         ((FlockComplete.SimInner.cutCoins (liveCoin s c.2)
           (repAt s r.val + ligOff s t (Claims.ZKMal.Masked.innerOff 0))).ce 0)
@@ -246,7 +209,7 @@ theorem tripleZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock
   exact Nat.add_right_cancel (show (Composed.layOf z.table t).hab + 4 = _ + 4 from h)
 
 /-- `czZk` reads repetition `r`'s PIOP coins from its first round on. -/
-theorem piopReads_czZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
+theorem piopReads_czZk (r : Fin 2) :
     Claims.ZKMal.Masked.PiopReads z.table t (czZk s t z.table c) r (liveCoin s c.2) (repAt s r.val) where
   z := rfl
   outer := rF_czZk z c r
@@ -257,30 +220,26 @@ theorem piopReads_czZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2
   rPrime := rfl
 
 /-- `czZk` reads repetition `r`'s level-0 lane coins after its PIOP rounds. -/
-theorem l0Reads_czZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
+theorem l0Reads_czZk (r : Fin 2) :
     Claims.ZKMal.Masked.L0Reads z.table t (czZk s t z.table c) r (liveCoin s c.2)
       (repAt s r.val + FlockComplete.piopRoundsZk s.spec t) := by
   have hlo : ∀ f : _root_.Flock.Schedule → ℕ, repAt s r.val + ligOff s t f =
       repAt s r.val + FlockComplete.piopRoundsZk s.spec t + f z.sch := by
     intro f
-    unfold ligOff
-    rw [z.hz, Nat.add_assoc]
+    rw [ligOff_eq z.hz, Nat.add_assoc]
   refine ⟨fun i => ?_, fun i => ?_, ?_⟩
   · show liveCoin s c.2 (repAt s r.val + ligOff s t fun _ => 1) 0 = _
     rw [hlo]
   · show coreK s c.2 (repAt s r.val + ligOff s t fun _ => 2 + i.val) = _
     rw [hlo]
     rfl
-  · show (coreK s c.2 (repAt s r.val + (rhoOff s t).getD 0),
-      coreK s c.2 (repAt s r.val + (rhoOff s t).getD 0 + 1)) = _
-    rw [rhoOff_eq z.hz]
-    simp only [Option.getD_some]
+  · show (coreK s c.2 (repAt s r.val + rhoOff s t),
+      coreK s c.2 (repAt s r.val + rhoOff s t + 1)) = _
     rw [hlo]
     rfl
 
 /-- The view's masked message `k` of repetition `r` is the source's. -/
-theorem viewMaskedZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (k : ℕ) :
+theorem viewMaskedZ (r : Fin 2) (k : ℕ) :
     (Composed.msgAt ((vZk s t z c w cell).pre.2.1 r) k).val = ((srcZk s t z c w cell 0).rep r.val).masked k := by
   unfold Composed.msgAt
   split_ifs with h

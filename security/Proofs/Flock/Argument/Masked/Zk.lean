@@ -167,13 +167,10 @@ theorem shvzk_of_reading_at (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C)
       E (viewZk s (replyOf (R.msgs c n (outExe C (R.cz c) (wit w) p.1 p.2))) c.1 c.2)),
     FlockSoundness.ZK.prCoin_prod_split (fun (n : Nonce) (p : (C.T (R.cz c)).tab.SimRand × _) =>
       E (viewZk s (replyOf (R.msgs c n (simAll C (R.cz c) w0 p.1 p.2))) c.1 c.2))]
-  constructor
-  · calc _ ≤ Verity.Game.avg (fun n : Nonce => _ + 2 * Fintype.card (ZkView.LeafPos C.z) * δ) :=
-          Verity.Game.avg_mono fun n => (h n).1
-      _ = _ := by rw [Verity.Game.avg_add, Verity.Game.avg_const]
-  · calc _ ≤ Verity.Game.avg (fun n : Nonce => _ + 2 * Fintype.card (ZkView.LeafPos C.z) * δ) :=
-          Verity.Game.avg_mono fun n => (h n).2
-      _ = _ := by rw [Verity.Game.avg_add, Verity.Game.avg_const]
+  have mean {a b : Nonce → ℝ≥0∞} {ε : ℝ≥0∞} (hab : ∀ n, a n ≤ b n + ε) :
+      Verity.Game.avg a ≤ Verity.Game.avg b + ε :=
+    (Verity.Game.avg_mono hab).trans_eq (by rw [Verity.Game.avg_add, Verity.Game.avg_const])
+  exact ⟨mean fun n => (h n).1, mean fun n => (h n).2⟩
 
 /-- The pre-final hm96 leaves of the masked table at `t`: level 0's `2^d` codeword positions, and each repetition's pads
 positions and commitment to `τ`. -/

@@ -346,6 +346,18 @@ noncomputable def Scope.reps : Reps s w where
 noncomputable def tablePlay : Play (sc.table.game H512 enc512 leaf512) (Live s) :=
   (sc.reps w hplan).play Verity.Flock.Plain.ops dg dec prover first
 
+omit sc in
+/-- Answers without a row give openings without one. -/
+theorem opens₀L_nil {sch : Accounting.Schedule} {out : OutCL 𝔽 Dig (List UInt8)}
+    (h : ∀ r l j, (out.opens r l j).1 = []) {x : ℕ × List 𝔽 × List UInt8 × List Dig} (hx : x ∈ opens₀L sch out) :
+    x.2.1 = [] := by
+  rcases List.mem_append.1 hx with hx | hx <;>
+  · unfold slotOpensL at hx
+    split at hx
+    · simp at hx
+    · obtain ⟨pj, -, rfl⟩ := List.mem_map.1 hx
+      exact h _ _ _
+
 open Classical in
 /-- Openings that open nothing verify nowhere. -/
 theorem op₀L_noOpens (cap cap' : Cap Dig) (pend : PendL 𝔽 Dig × PendL 𝔽 Dig) :
@@ -354,17 +366,9 @@ theorem op₀L_noOpens (cap cap' : Cap Dig) (pend : PendL 𝔽 Dig × PendL 𝔽
   unfold op₀L opOfL
   rw [List.filter_eq_nil_iff.2 fun x hx hd => ?_]
   · rfl
-  have hnil : x.2.1 = [] := by
-    unfold opens₀L at hx
-    rcases List.mem_append.1 hx with hx | hx <;>
-    · unfold slotOpensL at hx
-      split at hx
-      · simp at hx
-      · obtain ⟨pj, -, rfl⟩ := List.mem_map.1 hx
-        rfl
-  have hlen := (of_decide_eq_true hd).2
-  unfold VerifiedL at hlen
-  exact absurd (hnil ▸ hlen.1) (Nat.two_pow_pos _).ne
+  have hlen := (of_decide_eq_true hd).2.1
+  rw [opens₀L_nil (fun _ _ _ => rfl) hx] at hlen
+  exact absurd hlen (Nat.two_pow_pos _).ne
 
 variable (hread : RecordReads dg s w) (hleaf : Hm96 t)
   (htape : TapesDecode sc dec (fun _ => true) (fun _ _ => []))

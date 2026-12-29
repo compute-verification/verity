@@ -20,24 +20,17 @@ variable {s : Setting} {t : _root_.Flock.Stmt}
 for the deployed run's last message. -/
 def coinsR (s : Setting) (ω : Live s) : Fin ((answerCounts s).length + 1) → Coin := fun j i => liveCoin s ω j i
 
-/-- An element past a message's bytes reads zero. -/
-theorem coinOf_past {b : ByteArray} {e : ℕ} (h : b.size ≤ 16 * e) : coinOf (Claims.toMsg b) e = 0 := by
-  unfold coinOf
-  rw [Claims.ofMsg_toMsg, JsonRT.u64OfLE_past _ _ h, JsonRT.u64OfLE_past _ _ (by omega)]
-  rfl
-
-theorem msg_size : ∀ (L : List ℕ) (ω : CoinBits L) (j : ℕ), (bytesOf (CoinBits.msg L ω j)).size = 16 * L.getD j 0
-  | [], _, _ => rfl
-  | n :: _, ω, 0 => by
-    show (bytesOf (some (List.ofFn ω.1))).size = 16 * n
-    exact bytesOf_size (by rw [List.length_ofFn]; ring)
-  | _ :: L, ω, j + 1 => msg_size L ω.2 j
+theorem coinRead_list_past {e : ℕ} : ∀ (L : List ℕ) (ω : CoinBits L) (j : ℕ), L.getD j 0 ≤ e →
+    coinRead (CoinBits.list L ω)[j]? e = 0
+  | [], _, _, _ => coinRead_none e
+  | n :: _, ω, 0, h => coinRead_past n ω.1 h
+  | _ :: L, ω, j + 1, h => coinRead_list_past L ω.2 j h
 
 /-- An element past an answer's coins reads zero. -/
 theorem liveCoin_past {ω : Live s} {j e : ℕ} (h : countAt s j ≤ e) : liveCoin s ω j e = 0 := by
   unfold liveCoin
   rw [liveAnswers_eq]
-  exact coinOf_past ((msg_size (answerCounts s) ω j).trans_le (Nat.mul_le_mul_left 16 h))
+  exact coinRead_list_past (answerCounts s) ω j h
 
 /-- Element `e` of coin `j` is element `e` of answer `j`, where every answer fits a deployed coin. -/
 theorem coinsR_at (hfit : CountsFit s) (ω : Live s) (j e : ℕ) :
@@ -134,29 +127,20 @@ theorem coinsT_live (hG : CountsFit s ∧ RankReads s t) {ω : Live s} (hω : ¬
     rw [hb] at c1
     dsimp only at hd
     simp only [coinsR_at hfit] at hd
-    have e0 : repAt s q + piopT t e + (sch.k0 + 2) = repAt s q + (piopT t e + (sch.k0 + 2)) := by omega
-    have e1 : repAt s q + (piopT t e + (sch.k0 + 2)) + 1 = repAt s q + (piopT t e + (sch.k0 + 3)) := by omega
-    rw [e0, e1] at hd
-    refine ⟨q, hq, piopT t e + (sch.k0 + 2), ?_, ?_, ?_, ?_, ?_⟩
-    · unfold rhoOff; rw [hs, hpi]
-    · rw [e1]; exact countAt_pos (by omega)
-    · omega
-    · rw [e1]; omega
-    · rw [e1]; exact hd
+    have e0 : repAt s q + rhoOff s t = repAt s q + piopT t e + (sch.k0 + 2) := by
+      rw [rhoOff, ligOff_eq hs, hpi]; omega
+    refine ⟨q, hq, ?_, ?_, by rw [e0]; exact hd⟩
+    · rw [e0, Nat.add_assoc, c0]; decide
+    · rw [e0, show repAt s q + piopT t e + (sch.k0 + 2) + 1 = repAt s q + (piopT t e + (sch.k0 + 3)) by omega, c1]
+      decide
   · rw [coinsR_at hfit] at h
     dsimp only at h
-    have e0 : repAt s q + piopT t e + (sch.k0 + 7 + 11 * (sch.levels.size - 1)) + 2 =
-        repAt s q + (piopT t e + (sch.k0 + 7 + 11 * (sch.levels.size - 1) + 2)) := by omega
-    rw [e0] at h
+    have e0 : repAt s q + betaOff s t = repAt s q + piopT t e + (sch.k0 + 7 + 11 * (sch.levels.size - 1)) + 2 := by
+      rw [betaOff, ligOff_eq hs, hpi]; omega
     have hx : sch.k0 + 7 + 11 * (sch.levels.size - 1) + 2 < (tailCoins sch).size := by omega
-    have c0 := hc _ hx
-    have hpos : 0 < countAt s (repAt s q + (piopT t e + (sch.k0 + 7 + 11 * (sch.levels.size - 1) + 2))) := by
-      rw [c0, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hx]
-      exact (hcs _ (Array.getElem_mem hx)).1
-    refine ⟨q, hq, piopT t e + (sch.k0 + 7 + 11 * (sch.levels.size - 1) + 2), ?_, countAt_pos hpos, hpos, h⟩
-    unfold betaOff
-    rw [hs, hpi]
-    simp only [Nat.add_assoc]
+    refine ⟨q, hq, ?_, by rw [e0]; exact h⟩
+    rw [e0, Nat.add_assoc, Nat.add_assoc, hc _ hx, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hx]
+    exact (hcs _ (Array.getElem_mem hx)).1
 
 end Good
 
