@@ -232,10 +232,7 @@ noncomputable def simulatesZk {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample
     obtain ⟨-, -, -, -, -, -, -, -, hmw, -⟩ := hset
     exact hmw
   have htab : s.spec.tables = #[s.profile.files.tags.table] := by
-    obtain ⟨hst, -, -⟩ := masked_setupHidden hT hc hsu
-    rw [hspec]
-    show #[t.tags.table] = _
-    rw [HiddenExec.setupHidden_tags hst]
+    rw [hspec, setupHidden_tables (masked_setupHidden hT hc hsu).1]
     rfl
   let G := maskedReps y hplan
   Simulates.sendCongr (M := Fin 1 → Cap Dig) (k := fun caps => .coin (Fin 2 → Fin s.spec.mPts → 𝔽) fun pts =>
