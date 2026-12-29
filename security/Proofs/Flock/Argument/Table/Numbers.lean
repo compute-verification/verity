@@ -5,7 +5,8 @@ import Proofs.Flock.Soundness.Accounting.Numbers
 # The oracle term at the deployed schedule
 
 `tableError_le`: the part of every table error that no prover affects is at most `2^-205` at `fast100`. The knowledge
-error needs more than `2^logLen₀/e` reruns to say anything; `knowledgeError_le_pow` is its value at `2^(logLen₀ + b)`.
+error needs more than `2^logLen₀/e` reruns to say anything; `knowledgeError_le_of_25` is its value at `m = 25` and
+`2^(logLen₀ + b)` of them.
 -/
 
 namespace FlockArgument
@@ -28,23 +29,6 @@ theorem tableError_le (S : Statement) {sch : Schedule} (hsch : fast100 S.m = som
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
 variable {D Sl : Type} [Inhabited D]
 
-/-- The knowledge error at `2^(logLen₀ + b)` reruns: `b` bits of extraction error, with `adv₀` multiplied by the
-reruns. -/
-theorem knowledgeError_le_pow {A : Arith F K} (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (σ : Strategy (I.game H E Lf)) (b : ℕ) :
-    I.knowledgeError H E Lf σ (2 ^ (I.l₀.logLen + b)) ≤
-      I.epsMinus H E Lf σ +
-        (2 ^ (I.l₀.logLen + b) * adv₀L A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ + (1 / 2) ^ b) := by
-  have he : (1 : ℝ) ≤ Real.exp 1 := Real.one_le_exp (by norm_num)
-  have h : (2 : ℝ) ^ I.l₀.logLen / (Real.exp 1 * (2 : ℝ) ^ (I.l₀.logLen + b)) ≤ (1 / 2) ^ b := by
-    rw [div_le_iff₀ (by positivity), pow_add]
-    calc (2 : ℝ) ^ I.l₀.logLen = (1 / 2) ^ b * (1 * (2 ^ I.l₀.logLen * 2 ^ b)) := by
-          rw [one_div, inv_pow]; field_simp
-      _ ≤ (1 / 2) ^ b * (Real.exp 1 * (2 ^ I.l₀.logLen * 2 ^ b)) := by gcongr
-  unfold PlainTable.knowledgeError
-  push_cast
-  linarith
-
 omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] in
 /-- At `m = 25` the level-0 codeword has `2^13` symbols and the verifier opens `218` positions. -/
 theorem level0_of_25 {A : Arith F K} (I : PlainTable A) (h : I.S.m = 25) :
@@ -54,12 +38,20 @@ theorem level0_of_25 {A : Arith F K} (I : PlainTable A) (h : I.S.m = 25) :
   rw [I.hsch] at h0
   simpa [lvOf] using h0
 
-/-- The knowledge error at `m = 25` and `2^(13 + b)` reruns. -/
+/-- The knowledge error at `m = 25` and `2^(13 + b)` reruns: `b` bits of extraction error, with `adv₀` multiplied by the
+reruns. -/
 theorem knowledgeError_le_of_25 {A : Arith F K} (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (h : I.S.m = 25) (σ : Strategy (I.game H E Lf)) (b : ℕ) :
     I.knowledgeError H E Lf σ (2 ^ (13 + b)) ≤
       I.epsMinus H E Lf σ + (2 ^ (13 + b) * adv₀L A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ + (1 / 2) ^ b) := by
-  have := knowledgeError_le_pow H E Lf I σ b
-  rwa [(level0_of_25 I h).1] at this
+  have he : (1 : ℝ) ≤ Real.exp 1 := Real.one_le_exp (by norm_num)
+  have bits : (2 : ℝ) ^ 13 / (Real.exp 1 * (2 : ℝ) ^ (13 + b)) ≤ (1 / 2) ^ b := by
+    rw [div_le_iff₀ (by positivity), pow_add]
+    calc (2 : ℝ) ^ 13 = (1 / 2) ^ b * (1 * (2 ^ 13 * 2 ^ b)) := by rw [one_div, inv_pow]; field_simp
+      _ ≤ (1 / 2) ^ b * (Real.exp 1 * (2 ^ 13 * 2 ^ b)) := by gcongr
+  unfold PlainTable.knowledgeError
+  rw [(level0_of_25 I h).1]
+  push_cast
+  linarith
 
 end FlockArgument

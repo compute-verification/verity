@@ -22,95 +22,12 @@ set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view'
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-section Zc
-
-variable (hc : CtxZ s t) {z : ZkHidden.ZkTab t} (c : Message × Live s)
-  (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
-
-/-- The source masks the clear value `v` at the index `k` with the honest pad. -/
-abbrev SrcMasks (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
-    (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (k : ℕ) (v : _root_.Flock.F128) : Prop :=
-  ((srcZk s t z c w cell 0).rep r.val).masked k = v + (padsZ t z cell r.val).h[k]!
-
-include hc
-
 /-- What the source's masked PIOP values are read from: the honest messages of the trace, at Core's coins. -/
-theorem piopReadZ : Claims.ZKMal.Masked.PiopRead z (czZk s t z.table c) r ((srcZk s t z c w cell 0).rep r.val).masked
-    (padsZ t z cell r.val).h (trZ t w cell) (zcZ s c r) (zwZ s t z c w cell) ((cellRandZk z c cell).1.2.1.2.1 r) :=
+theorem piopReadZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
+    (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
+    Claims.ZKMal.Masked.PiopRead z (czZk s t z.table c) r ((srcZk s t z c w cell 0).rep r.val).masked
+      (padsZ t z cell r.val).h (trZ t w cell) (zcZ s c r) (zwZ s t z c w cell) ((cellRandZk z c cell).1.2.1.2.1 r) :=
   ⟨fun hk => srcZk_masked_pad z c w cell r ((layZ_eq t z).symm ▸ hk), trZ_bits hc z c w cell, rhoF_czZk z c r, rfl⟩
-
-theorem srcZ_r1ab {i : ℕ} (hi : i < 64) : SrcMasks s t z c w cell r ((layZ t z).r1ab i)
-    (FlockComplete.Replay.Zc.r1ab (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m))[i]! := by
-  rw [layZ_eq]
-  exact (piopReadZ hc c w cell r).r1ab (rF_czZk z c r) hi
-
-theorem srcZ_r1c {i : ℕ} (hi : i < 64) : SrcMasks s t z c w cell r ((layZ t z).r1c i)
-    (FlockComplete.Replay.Zc.r1c (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m))[i]! := by
-  rw [layZ_eq]
-  exact (piopReadZ hc c w cell r).r1c (rF_czZk z c r) hi
-
-theorem srcZ_ml0 {i : ℕ} (hi : i < t.m - 6) : SrcMasks s t z c w cell r ((layZ t z).ml i 0)
-    (FlockComplete.Replay.Zc.msg (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m) (zcZ s c r).z
-      (zcZ s c r).ρ i).1 := by
-  rw [layZ_eq]
-  exact (piopReadZ hc c w cell r).ml (rF_czZk z c r) hi Nat.zero_lt_two
-
-theorem srcZ_ml1 {i : ℕ} (hi : i < t.m - 6) : SrcMasks s t z c w cell r ((layZ t z).ml i 1)
-    (FlockComplete.Replay.Zc.msg (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m) (zcZ s c r).z
-      (zcZ s c r).ρ i).2 := by
-  rw [layZ_eq]
-  exact (piopReadZ hc c w cell r).ml (rF_czZk z c r) hi Nat.one_lt_two
-
-theorem srcZ_fa : SrcMasks s t z c w cell r (layZ t z).fa
-    (FlockComplete.Replay.Zc.tab (z.table.S.m - 6) (zcZ s c r).z (zcZ s c r).ρ (trZ t w cell).az
-      (z.table.S.m - 6))[0]! := by
-  rw [layZ_eq]
-  exact (piopReadZ hc c w cell r).fa
-
-theorem srcZ_fb : SrcMasks s t z c w cell r (layZ t z).fb
-    (FlockComplete.Replay.Zc.tab (z.table.S.m - 6) (zcZ s c r).z (zcZ s c r).ρ (trZ t w cell).bz
-      (z.table.S.m - 6))[0]! := by
-  rw [layZ_eq]
-  exact (piopReadZ hc c w cell r).fb
-
-theorem srcZ_fc : SrcMasks s t z c w cell r (layZ t z).fc
-    (_root_.Flock.dot (_root_.Flock.lagrange _root_.Flock.nodesL _root_.Flock.den6Inv (zcZ s c r).z)
-      (FlockComplete.Replay.Zc.r1c (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m))) := by
-  rw [layZ_eq]
-  exact (piopReadZ hc c w cell r).fc (rF_czZk z c r)
-
-end Zc
-
-section Lc
-
-variable (hc : CtxZ s t) {z : ZkHidden.ZkTab t} (c : Message × Live s)
-  (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
-
-include hc
-
-theorem srcZ_lc (k : Fin 2) {full : Array _root_.Flock.F128}
-    (hfold : t.circuitFold.fold ((lcZ s t z c r).ca 0)
-      (_root_.Flock.skipWeights (FlockComplete.Replay.Zc.out z.table.S.m (zcZ s c r) (trZ t w cell)).z)
-      ((FlockComplete.Replay.Zc.out z.table.S.m (zcZ s c r) (trZ t w cell)).rho.extract 0
-        (t.circuitFold.kLog - 6)) = .ok full)
-    {i : ℕ} (hi : i < t.c.kLog - 6) :
-    SrcMasks s t z c w cell r ((layZ t z).lc i k.val)
-      (if k.val = 0 then (FlockComplete.Replay.Lc.msg t.circuitFold z.table.S.m (trZ t w cell)
-          (FlockComplete.Replay.Zc.out z.table.S.m (zcZ s c r) (trZ t w cell)) full (lcZ s t z c r) i).1
-        else (FlockComplete.Replay.Lc.msg t.circuitFold z.table.S.m (trZ t w cell)
-          (FlockComplete.Replay.Zc.out z.table.S.m (zcZ s c r) (trZ t w cell)) full (lcZ s t z c r) i).2) := by
-  rw [layZ_eq]
-  exact (piopReadZ hc c w cell r).lc (lcReadsZ z c r) hfold hi k.isLt
-
-theorem srcZ_zp {i : ℕ} (hi : i < 64) :
-    SrcMasks s t z c w cell r ((layZ t z).zp i)
-      (FlockComplete.Replay.Lc.zrT t.circuitFold z.table.S.m (trZ t w cell)
-        (FlockComplete.Replay.Zc.out z.table.S.m (zcZ s c r) (trZ t w cell)) (lcZ s t z c r)
-        (z.table.S.kLog - 6))[i]! := by
-  rw [layZ_eq]
-  exact (piopReadZ hc c w cell r).zp (lcReadsZ z c r) hi
-
-end Lc
 
 section Sv
 
@@ -200,22 +117,31 @@ theorem srcZ_sv {n : ℕ} (hn : ¬ RefBeforeZ s t c.2 n) {extras : Array _root_.
 
 end Sv
 
-/-- The source holds the honest PIOP's values. -/
-theorem srcPiopZ (z : ZkHidden.ZkTab t) : SrcPiopZ s t z := by
-  intro hc w _ c cell n hn r extras he
+/-- Before a round with no refusal seen, the source holds the honest PIOP's values at Core's coins from repetition `r`'s
+first round on. -/
+theorem srcPiopZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
+    (cell : Claims.ZKMal.Masked.ExeCell) {n : ℕ} (hn : ¬ RefBeforeZ s t c.2 n) (r : Fin 2)
+    {extras : Array _root_.Flock.Claim} (he : (stZ t).extra (ptsLZ s c.2) = .ok extras) :
+    14 ≤ (stZ t).m ∧
+      FlockComplete.PiopSrc (liveCoin s c.2) n (stZ t) (layZ t z) (padsZ t z cell r.val).h (trZ t w cell)
+        ((srcZk s t z c w cell 0).rep r.val) extras (repAt s r.val) := by
   obtain ⟨h25, -⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range z.hz
+  have R := piopReadZ hc z c w cell r
+  have hr := rF_czZk z c r
+  have hl := lcReadsZ z c r
+  have hsv := srcZ_sv hc (z := z) c w cell r hn (extras := extras)
+  rw [layZ_eq]
   rw [stZ_setup] at he ⊢
-  refine ⟨by show 14 ≤ t.m; omega, ?_⟩
-  exact
-    { r1ab := fun i hi => srcZ_r1ab hc c w cell r hi
-      r1c := fun i hi => srcZ_r1c hc c w cell r hi
-      ml0 := fun i hi => srcZ_ml0 hc c w cell r hi
-      ml1 := fun i hi => srcZ_ml1 hc c w cell r hi
-      fa := srcZ_fa hc c w cell r
-      fb := srcZ_fb hc c w cell r
-      fc := srcZ_fc hc c w cell r
-      lc := fun _ hfold _ hi => ⟨srcZ_lc hc c w cell r 0 hfold hi, srcZ_lc hc c w cell r 1 hfold hi⟩
-      zp := fun _ hi => srcZ_zp hc c w cell r hi
-      sv := srcZ_sv hc c w cell r hn he }
+  exact ⟨by show 14 ≤ t.m; omega,
+    { r1ab := fun _ hi => R.r1ab hr hi
+      r1c := fun _ hi => R.r1c hr hi
+      ml0 := fun _ hi => R.ml hr hi Nat.zero_lt_two
+      ml1 := fun _ hi => R.ml hr hi Nat.one_lt_two
+      fa := R.fa
+      fb := R.fb
+      fc := R.fc hr
+      lc := fun _ hfold _ hi => ⟨R.lc hl hfold hi Nat.zero_lt_two, R.lc hl hfold hi Nat.one_lt_two⟩
+      zp := fun _ hi => R.zp hl hi
+      sv := hsv he }⟩
 
 end FlockArgument.Masked

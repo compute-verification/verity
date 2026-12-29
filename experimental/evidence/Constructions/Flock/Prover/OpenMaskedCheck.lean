@@ -9,7 +9,8 @@ namespace Verity.Flock.Argument.Prover.OpenMaskedCheck
 open _root_.Flock
 open _root_.Flock.Transcript
 open Verity.Local
-open OpenCheck (ms sch table basis T salts coins domain basisAt flipRow)
+open CommitCheck (ms)
+open OpenCheck (given sch table basis T salts coins domain basisAt flipRow)
 
 /-- Six pads to a lane, as `--zk` pads level 0 (`t_pad = 2 q_0`). -/
 def mk : Masking where
@@ -25,14 +26,7 @@ def level0 : Commit :=
   committed ms lv.cap lv.d (encodeRowsZk lv mk.tPad table mk.extra mk.lanePad) salts[0]!
 
 def proved : V (LigeritoProof × Zk.Level0Msgs × Transcript) := do
-  let out ← Flow.eval (truth (C := Nat)) (maskedOpeningFlow mk coins ms sch) fun
-    | .live => ⟨.live,({ transcript := Transcript.init #[] domain },0)⟩
-    | .statement => ⟨.element,T⟩
-    | .held => ⟨.committed,level0⟩
-    | .table => ⟨.elements,table⟩
-    | .basis => ⟨.elements,basis⟩
-    | .salts => ⟨.layers,salts⟩
-    | _ => ⟨.elements,#[]⟩
+  let out ← Flow.eval truth (maskedOpeningFlow mk coins ms sch) (given level0)
   let p ← (out .proof).as Kind.opening
   let m ← (out .hidden).as Kind.hidden
   let s ← (out .live).as Kind.live

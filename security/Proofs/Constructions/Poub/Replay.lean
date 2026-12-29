@@ -157,12 +157,7 @@ variable {e : P2Protocol.Evidence} {P : Session.Params} {held : P2Session.Held} 
 theorem Good.record_eq (h : Good e P held.reg s) (hl : Later s s') {u : Nat} {d : Array (Nat × Nat)}
     (hd : s.windows[u]!.drawn = some d) : s'.record u = s.record u := by
   obtain ⟨-, -, a1, a2, a3, a4⟩ := hl.2.2 u (by rw [hd]; rfl)
-  unfold State.record
-  dsimp only
-  rw [a1, a2, a3, a4, hl.1]
-  rcases Nat.eq_zero_or_pos u with rfl | h0
-  · rfl
-  · rw [(hl.2.2 (u - 1) ((h.sampled u d hd).2.1 (u - 1) (by omega))).2.2.2.1]
+  exact record_congr hl.1 a1 a2 a3 a4 fun h0 => (hl.2.2 (u - 1) ((h.sampled u d hd).2.1 (u - 1) (by omega))).2.2.2.1
 
 /-- **The invariant's step.** A later session is `Good` if each window it newly samples is the draw from released coins
 after every window before it, and each it newly accepts has its presented openings open. -/
@@ -364,11 +359,11 @@ theorem Good.step (h : Good e P held.reg s) (hm : 1 ≤ P.minPasses) (hs : Sessi
     | start now =>
       obtain ⟨r, s₁, s₂, h₁, h₂, -, rfl⟩ := step_event he
       injection h₂ with h₂
-      exact opened h₁ (fun c hc => withCoin_ok hc) fun hi => ⟨inv_start hi h₂, quiet_start h₂⟩
+      exact opened h₁ (fun c hc => ⟨_, (withCoin_ok hc).1, (withCoin_ok hc).2.2⟩) fun hi => ⟨inv_start hi h₂, quiet_start h₂⟩
     | boundary now =>
       obtain ⟨r, s₁, s₂, h₁, h₂, -, rfl⟩ := step_event he
       injection h₂ with h₂
-      exact opened h₁ (fun c hc => withCoin_ok hc) fun hi => ⟨inv_boundary hi h₂, quiet_boundary h₂⟩
+      exact opened h₁ (fun c hc => ⟨_, (withCoin_ok hc).1, (withCoin_ok hc).2.2⟩) fun hi => ⟨inv_boundary hi h₂, quiet_boundary h₂⟩
     | close t now =>
       obtain ⟨r, s₁, s₂, h₁, h₂, h₃, rfl⟩ := step_event he
       cases coin with

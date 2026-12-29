@@ -1,4 +1,4 @@
-import evidence.Constructions.Flock.Verifier.Carry
+import evidence.Constructions.Flows.Carry
 
 /-! How many steps an evaluation runs, read off the graph alone: at most
     `workOf` whatever the inputs, also when it is refused, and exactly that
@@ -105,6 +105,12 @@ theorem work_loop {n : Nat} (body : Fin n → Flow ty (S ⊕ X) (S ⊕ Y)) (args
     (out : I → Option (Dataflow.Batch S n Y)) (rest : Flow ty I O) :
     workOf (Flow.loop body args out rest) = ((List.finRange n).map fun i => workOf (body i)).sum + workOf rest := by
   simp [Flow.loop,workOf,work_rewire]
+theorem work_item (p : Flow ty X Y) : workOf (Flow.item p) = workOf p := by
+  simp [Flow.item,work_pipe,work_rewire,workOf]
+
+theorem even_item (p : Flow ty X Y) : Even (Flow.item p) ↔ Even p := by
+  simp [Flow.item,even_pipe,even_rewire,even_ret]
+
 end Laws
 
 section Runs

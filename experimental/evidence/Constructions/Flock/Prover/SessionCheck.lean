@@ -20,14 +20,9 @@ def st : Setup where
   kLog := Check.kLog
   digest := ByteArray.mk #[1,2,3]
   fold := Check.identity
-  extra := fun _ => pure #[claim]
+  extra := fun _ => pure #[SwitchCheck.linkClaim 7 Check.honest]
   publics := fun _ => pure ()
   merkle := .hm96Sha512
-where
-  /-- The statement's one claim, true of the honest trace at a point it fixes. -/
-  claim : Claim :=
-    let c : Claim := { value := 0, skip := skipWeights ⟨5,3⟩, x := (Array.range 7).map fun i => ⟨i.toUInt64 + 11,7⟩ }
-    { c with value := Zk.claimCheck c (switchVec Check.honest c) }
 
 def spec : SessionSpec :=
   { (default : SessionSpec) with tables := #["check"], domain := fun t r => s!"{t}/rep{r}", mPts := 3 }

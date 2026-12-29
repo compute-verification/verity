@@ -2,15 +2,12 @@ import Proofs.Constructions.Poub.RefinesProver
 import Proofs.Constructions.Poub.RefinesSampler
 
 /-!
-# PoUB: the count over the attester's coins, for any deployed prover
+# PoUB: a deployed prover's unanswered receipts, and its coins counted
 
-`deployed_point`: over every value of the attester's coins (six 64-byte challenges and six closes of 32,832 bytes), the
-runs of any one deployed prover that the deployed check accepts, while more than 2.71% of the session's receipts are
-unanswered, are at most `2^-40` of all. A receipt is unanswered where at no value of its window's closing coins does the
-attester's session accept the prover's openings of a sample that holds it (`Answered`).
-
-`relayed_point`: the same for evidence the prover relays, but where the close is broken: a forged signature, or a returned
-SHA-512 collision (`CloseBreak`).
+A receipt is unanswered where at no value of its window's closing coins does the attester's session accept the prover's
+openings of a sample that holds it (`Answered`). `wrong_of_deployed`: an accepted deployed run is an accepted run of the
+library's graph, its unanswered receipts wrong there. `count_strings`: a count over the library's coins is one over every
+value of the attester's (six 64-byte challenges and six closes of 32,832 bytes).
 
 The coins here are uniform and independent. The deployed device expands them from one secret by SHA-512 in counter mode
 (`P2RunSpec.streamBase`, `P2RunSpec.coinAt`), so its own runs are these up to how far that stream is from uniform, which
@@ -297,25 +294,22 @@ theorem closeWord_mem (x : Fin COIN → Fin 256) : closeWord x ∈ closingWords 
   rw [List.mem_range, pow_mul]
   exact lt_of_lt_of_eq (closeWord_lt x) (by norm_num)
 
-/-- The number of 32-byte strings. Irreducible, so no check counts them one by one. -/
-irreducible_def CHALLENGES : ℕ := 256 ^ 32
-
 /-- Every challenge word. -/
-noncomputable def challengeWords : List ℕ :=
-  (List.range CHALLENGES).map fun n => if h : n < 256 ^ 32 then challengeWord (finFunctionFinEquiv.symm ⟨n, h⟩) else 0
+@[irreducible] noncomputable def challengeWords : List ℕ :=
+  (Finset.univ : Finset (Fin 32 → Fin 256)).toList.map challengeWord
 
 theorem mem_challengeWords (x : Fin 32 → Fin 256) : challengeWord x ∈ challengeWords := by
-  have lt : (finFunctionFinEquiv x).val < CHALLENGES := by rw [CHALLENGES_def]; exact (finFunctionFinEquiv x).isLt
-  refine List.mem_map.2 ⟨finFunctionFinEquiv x, List.mem_range.2 lt, ?_⟩
-  rw [dite_eq_left (finFunctionFinEquiv x).isLt, Fin.eta, Equiv.symm_apply_apply]
+  unfold challengeWords
+  exact List.mem_map_of_mem (by simp only [Finset.mem_toList, Finset.mem_univ])
 
 theorem challengeWords_length : challengeWords.length = 256 ^ 32 := by
-  rw [challengeWords, List.length_map, List.length_range, CHALLENGES_def]
+  unfold challengeWords
+  rw [List.length_map, Finset.length_toList, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]
 
 theorem of_mem_challengeWords {a : ℕ} (h : a ∈ challengeWords) : ∃ x, a = challengeWord x := by
-  obtain ⟨n, hn, rfl⟩ := List.mem_map.1 h
-  have hn : n < 256 ^ 32 := by have := List.mem_range.1 hn; rwa [CHALLENGES_def] at this
-  exact ⟨_, dite_eq_left hn⟩
+  unfold challengeWords at h
+  obtain ⟨x, -, rfl⟩ := List.mem_map.1 h
+  exact ⟨x, rfl⟩
 
 /-- The library's coins, in order: a challenge first, then each window's next challenge and its close. The challenge after
 the last window is read by nothing, so it is one word. -/

@@ -10,7 +10,7 @@ namespace Verity.Flock.Argument.Prover.SwitchCheck
 open _root_.Flock
 open _root_.Flock.Transcript
 open Verity.Flock.Argument.Verifier (Reducing)
-open Check (coins kLog pin cap dom root proofOf holds padsOf reduceP sumchecksV)
+open Check (coins kLog pin root proofOf maskedOf holds padsOf reduceP sumchecksV allRead)
 
 def st : Reducing := { Check.st with m := 14 }
 
@@ -25,9 +25,9 @@ def lay : _root_.Flock.Zk.PadLayout := .new st.m kLog 0
 
 def pads : Array F128 := padsOf lay
 
-/-- The statement's own claim: the trace's value at a point it fixes. -/
-def linkClaim (tr : Trace) : Claim :=
-  let c : Claim := { value := 0, skip := skipWeights ⟨5,3⟩, x := (Array.range 8).map fun i => ⟨i.toUInt64 + 11,7⟩ }
+/-- The statement's own claim: the trace's value at a point of n coordinates it fixes. -/
+def linkClaim (n : Nat) (tr : Trace) : Claim :=
+  let c : Claim := { value := 0, skip := skipWeights ⟨5,3⟩, x := (Array.range n).map fun i => ⟨i.toUInt64 + 11,7⟩ }
   { c with value := _root_.Flock.Zk.claimCheck c (switchVec tr c) }
 
 /-- The rank test at this size, whose slot is too small for the deployed one:
@@ -41,7 +41,7 @@ def switchP (send : Sends) (full : RankTest) (tr : Trace) (r : Reduced) (s : Tal
   let out ← Verity.Local.Flow.eval (fun _ => none) (switchFlow coins send st full 1) fun
     | .table => ⟨.table,tr⟩
     | .reduced => ⟨.reduced,r⟩
-    | .extras => ⟨.claims,#[linkClaim honest]⟩
+    | .extras => ⟨.claims,#[linkClaim 8 honest]⟩
     | .prior => ⟨.points,#[]⟩
     | .talk => ⟨.talk,s⟩
     | _ => ⟨.element,0⟩
@@ -57,26 +57,24 @@ def switchV (v : Variant) (h : Held v.Value) (p : v.Proof) (t : Transcript) :
   let (r,t') ← sumchecksV st v h p t
   let own := sumcheckClaims v { (default : Setup) with m := st.m, kLog := st.kLog } p r
   let out ← Verity.Local.Flow.eval (truth v) (ringSwitchFlow v 3) fun
-    | .claims => ⟨.claims,own.push (linkClaim honest)⟩
+    | .claims => ⟨.claims,own.push (linkClaim 8 honest)⟩
     | .proof => ⟨.proof,p⟩
     | .transcript => ⟨.transcript,t'⟩
     | _ => ⟨.element,0⟩
   let s ← (out ()).as Verity.Flock.Argument.Verifier.Kind.switched
-  if s.2.k == t.rounds.size then pure r else throw "rounds left unread"
+  allRead t (r,s.2)
 
 def clearAccepts (p : _root_.Flock.Proof) (t : Transcript) : V Unit :=
   discard (switchV Verity.Flock.Argument.Verifier.plain Verity.Flock.Argument.Verifier.clear p t)
 
 /-- Behind the pads the sumchecks' two claims are constraints, the statement's an equation. -/
 def maskedAccepts (proof : _root_.Flock.Proof) (t : Transcript) : V Unit := do
-  let p : _root_.Flock.Zk.ZkProof :=
-    { proof, level0 := default, inner := { (default : _root_.Flock.Zk.InnerProof) with root } }
-  let red ← switchV Verity.Flock.Argument.Verifier.masked (Verity.Flock.Argument.Verifier.behind lay) p t
+  let red ← switchV Verity.Flock.Argument.Verifier.masked (Verity.Flock.Argument.Verifier.behind lay) (maskedOf proof) t
   let claims := (red.replayed st.m st.kLog).claims
   let sums := red.constraints.map (·.2) ++
     #[red.w.addConst (_root_.Flock.Zk.claimCheck claims[0]! proof.ringSwitches[0]!),
       red.c.addConst (_root_.Flock.Zk.claimCheck claims[1]! proof.ringSwitches[1]!)]
-  if sums.all (holds pads) then pure () else throw "a constraint fails on the pads"
+  unless sums.all (holds pads) do throw "a constraint fails on the pads"
 
 /-- On one run of the reduce phase: the honest vectors are accepted, and
     those of a trace with one bit flipped refused. -/

@@ -20,35 +20,35 @@ open FlockSoundness.Discharge (ZkView.encZk ZkView.Shaped)
 open Verity.Flock.Argument (Verifier.masked Verifier.masked_rep Verifier.masked_decode Verifier.repCheck
   Verifier.streamOf Verifier.repName Verifier.shapeOf Verifier.startOf Verifier.consumed Verifier.rootOk)
 
-/-- A statement `Stmt.setupHidden` returns and a satisfying witness's trace are a table of the deployed completeness, for
-sizes from 25 to 35. -/
-theorem tableT_of_traced (I : FlockSoundness.Discharge.Exec.Inputs) {tg : Tags} {cf pf : ByteArray} {coins : Coins}
-    {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray} {t : _root_.Flock.Stmt} (ht : PlainTags tg)
-    (hst : Stmt.setupHidden tg cf pf coins tables draw partition program = .ok t)
-    (hpin : HmRow.pinnedCount t.c.metaJ = 0) (h1 : 25 ≤ t.m) (h2 : t.m ≤ 35) {w : Claims.Flock.Wit}
-    (hw : Traced t w) : TableT t (traceOf t w.hid.toArray 0) := by
+/-- A satisfying witness satisfies the deployed relation at one table, whatever the inputs `I`, where the statement's
+placed matrices are the model's. -/
+theorem relS_of_traced {t : _root_.Flock.Stmt} (I : _root_.FlockSoundness.Discharge.Exec.Inputs)
+    (hmat : ∀ a b : Fin (2 ^ t.c.kLog), FlockLevel3.placedA t a b = matA t a.val b.val ∧
+      FlockLevel3.placedB t a b = matB t a.val b.val) {w : Claims.Flock.Wit} (hw : Traced t w) :
+    ∃ p : Readable.Parsed, p.sts = #[t] ∧ Claims.Flock.RelS (Readable.toReadable Readable.relation p) w := by
   obtain ⟨wf, g1, g2, g3⟩ := hw
-  have hmat := matrices_of ht.untyped hst hpin
-  obtain ⟨ls, hls⟩ := FlockSoundness.Discharge.Hidden.parseCommit_check ht.untyped
-    (FlockSoundness.Discharge.Hidden.setupHidden_spec' hst).parse
-  let p : Readable.Parsed := { I, zk := true, draw := none, publicInputs := none, registered := false, sts := #[t] }
-  refine ⟨h1, h2, FlockSoundness.Discharge.Hidden.setupHidden_hm96 ht.leaf hst,
-    fun reg h => Claims.ZKMal.Masked.setupHidden_regionBytes hst reg (Array.mem_toList_iff.2 h), p, w, rfl, ?_, rfl,
-    ⟨wf, (FlockSoundness.Discharge.HiddenExec.setupHidden_wf hst).2, hmat⟩, hm_check_kinds hls⟩
+  refine ⟨{ I := I, zk := true, draw := none, publicInputs := none, registered := false, sts := #[t] }, rfl, ?_⟩
   rw [Readable.relS_relation]
   intro c hc
-  obtain rfl : c = 0 := by
-    have : p.sts.size = 1 := rfl
-    omega
-  refine ⟨⟨rfl, rfl, wf.hk6, wf.hk, wf.pin⟩, ?_⟩
+  obtain rfl : c = 0 := Nat.lt_one_iff.1 hc
+  refine ⟨⟨rfl, rfl, wf.hk6, wf.hk, wf.pin⟩, fun o j => ?_, g2, g3⟩
   have hA : ((Readable.Tab.ofStmt t).toModel ⟨wf.hk6, wf.hk, wf.pin⟩).A₀ = (stmtOf t wf (regionsOf t)).A₀ :=
     funext fun a => funext fun b => (hmat a b).1
   have hB : ((Readable.Tab.ofStmt t).toModel ⟨wf.hk6, wf.hk, wf.pin⟩).B₀ = (stmtOf t wf (regionsOf t)).B₀ :=
     funext fun a => funext fun b => (hmat a b).2
-  refine ⟨fun o j => ?_, g2, g3⟩
   have := g1 o j
   rw [← hA, ← hB] at this
   exact this
+
+/-- A masked statement and a satisfying witness's trace are a table of the deployed completeness, for sizes from 25 to
+35. -/
+theorem tableT_of_traced {tg : Tags} {s : Verity.Flock.Argument.Setting} {t : _root_.Flock.Stmt} (B : Stated tg s t)
+    (hpin : HmRow.pinnedCount t.c.metaJ = 0) (h1 : 25 ≤ t.m) (h2 : t.m ≤ 35) {w : Claims.Flock.Wit}
+    (hw : Traced t w) : TableT t (traceOf t w.hid.toArray 0) :=
+  have hmat := matrices_of B hpin
+  have ⟨p, hp, hR⟩ := relS_of_traced (_root_.FlockSoundness.Discharge.Recursion.Witness.toExec s.profile.files) hmat hw
+  have wf := FlockSoundness.Discharge.HiddenExec.setupHidden_wf B.hidden
+  ⟨h1, h2, B.leaves, B.regions_fit, p, w, hp, hR, rfl, ⟨wf.1, wf.2, hmat⟩, B.slots⟩
 
 section Rep
 

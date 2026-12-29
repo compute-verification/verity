@@ -206,6 +206,14 @@ theorem ligeritoCut_rho_throw (hs : Hashes PS) (ms : MerkleScheme) (sch : Schedu
     rw [lbind_go (x := sendMsg _) rfl] at hb
     cases (Prod.mk.inj hb).1
 
+/-- How a repetition with checks `rank`, `rho` and `zero` ends: it returns after `d` sends where all pass, and otherwise
+throws at its first failing check, within `a`, `b` or `c` sends. -/
+def EndsBy (rank rho zero : Bool) (a b c d : ℕ) (R : Except String (Zk.ZkProof × Transcript))
+    (L : Array Hash.Msg) : Prop :=
+  (rank = true ∧ rho = true ∧ zero = false ∧ (∃ p, R = .ok p) ∧ L.size = d) ∨
+    (∃ e, R = .error e) ∧ (rank = false ∧ L.size ≤ a ∨ rank = true ∧ rho = false ∧ L.size ≤ b ∨
+      rank = true ∧ rho = true ∧ zero = true ∧ L.size ≤ c)
+
 set_option maxHeartbeats 4000000 in
 /-- The cut's repetition returns at `repSends` sends where its rank check passes, its pair's coins are independent and
 its `β` is nonzero; otherwise it throws at its first failing check. -/
@@ -222,34 +230,15 @@ theorem repCut_throw {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = co
     {R : Except String (Zk.ZkProof × Transcript)} {L : Array Hash.Msg}
     (hrun : ((repCut (asksCut coin n) (Hashes.ofSha512 Sha512.hash) st sch rep dom cm0 extras ic src prior
       words).run (Transcript.init #[] dom)).go l = (R, L)) :
-    (MaskRank.maskRankOk (prior ++ MaskRank.claimPoints st.m st.kLog fun j e => coin (l.size + j) e) words = true ∧
-      Zk.rhoIndependent
+    EndsBy (MaskRank.maskRankOk (prior ++ MaskRank.claimPoints st.m st.kLog fun j e => coin (l.size + j) e) words)
+      (Zk.rhoIndependent
         ((⟨coin (CutEq.ligAt l.size st extras + 2 + sch.k0) 0, coin (CutEq.ligAt l.size st extras + 2 + sch.k0) 1⟩ :
             F256),
           (⟨coin (CutEq.ligAt l.size st extras + 3 + sch.k0) 0, coin (CutEq.ligAt l.size st extras + 3 + sch.k0) 1⟩ :
-            F256)) = true ∧
-      (coin (CutEq.innerAt l.size st sch extras + 2) 0).isZero = false ∧
-      (∃ p, R = .ok p) ∧ L.size = l.size + CutEq.repSends st sch extras) ∨
-    (∃ e, R = .error e) ∧
-      (MaskRank.maskRankOk (prior ++ MaskRank.claimPoints st.m st.kLog fun j e => coin (l.size + j) e) words =
-          false ∧ L.size = l.size + 3 + (st.m - 6) + (3 + (st.fold.kLog - 6)) ∨
-        MaskRank.maskRankOk (prior ++ MaskRank.claimPoints st.m st.kLog fun j e => coin (l.size + j) e) words =
-            true ∧
-          Zk.rhoIndependent
-            ((⟨coin (CutEq.ligAt l.size st extras + 2 + sch.k0) 0, coin (CutEq.ligAt l.size st extras + 2 + sch.k0) 1⟩ :
-                F256),
-              (⟨coin (CutEq.ligAt l.size st extras + 3 + sch.k0) 0,
-                coin (CutEq.ligAt l.size st extras + 3 + sch.k0) 1⟩ : F256)) = false ∧
-          L.size ≤ CutEq.ligAt l.size st extras + sch.k0 + 4 ∨
-        MaskRank.maskRankOk (prior ++ MaskRank.claimPoints st.m st.kLog fun j e => coin (l.size + j) e) words =
-            true ∧
-          Zk.rhoIndependent
-            ((⟨coin (CutEq.ligAt l.size st extras + 2 + sch.k0) 0, coin (CutEq.ligAt l.size st extras + 2 + sch.k0) 1⟩ :
-                F256),
-              (⟨coin (CutEq.ligAt l.size st extras + 3 + sch.k0) 0,
-                coin (CutEq.ligAt l.size st extras + 3 + sch.k0) 1⟩ : F256)) = true ∧
-          (coin (CutEq.innerAt l.size st sch extras + 2) 0).isZero = true ∧
-          L.size = CutEq.innerAt l.size st sch extras + 3) := by
+            F256)))
+      (coin (CutEq.innerAt l.size st sch extras + 2) 0).isZero (l.size + 3 + (st.m - 6) + (3 + (st.fold.kLog - 6)))
+      (CutEq.ligAt l.size st extras + sch.k0 + 4) (CutEq.innerAt l.size st sch extras + 3)
+      (l.size + CutEq.repSends st sch extras) R L := by
   have hm : 14 ≤ st.m := by omega
   have hN' := hN
   simp only [CutEq.repSends, CutEq.innerAt, CutEq.ligAt] at hN'
@@ -272,7 +261,7 @@ theorem repCut_throw {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = co
     try dsimp only at hrun
     rw [CutEq.bind_go_err h] at hrun
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hrun
-    exact .inr ⟨⟨e, rfl⟩, .inl ⟨rfl, hL'⟩⟩
+    exact .inr ⟨⟨e, rfl⟩, .inl ⟨rfl, hL'.le⟩⟩
   obtain ⟨⟨zp, lp, ss, T, sws⟩, t₃, l₃, hP, hsz₃⟩ := CutFree.piopCut_ret coin n hm hkm hf
     (Zk.PadLayout.new st.m st.kLog sch.k0) src (flat cm0.cap) ic.root extras prior words (Transcript.init #[] dom) l
     (by omega) (fun _ _ _ _ _ _ _ _ h₁ h₂ => (hrk _ _ _ _ _ _ _ _ h₁ h₂).trans hb₁)
@@ -357,41 +346,32 @@ theorem ptsAt_coin {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin
   simp only [hr, hl]
   rfl
 
+section Session
+
+variable {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec) (sts : Array Stmt)
+  (words : Array (List ℕ))
+  (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
+    SlotOk sts[j].c r)
+  (hroom : repStartZk spec sts (2 * sts.size) ≤ n) {q : ℕ} (hq : q < 2 * sts.size)
+
+include hr hsts hroom hq
+
 set_option maxHeartbeats 4000000 in
 /-- A cut repetition run from its first send returns at the next repetition's first send where its checks pass, and
 otherwise throws at its first failing check. -/
-theorem repCutAt_throw {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
-    (sts : Array Stmt) (words : Array (List ℕ))
-    (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
-      SlotOk sts[j].c r)
-    (hroom : repStartZk spec sts (2 * sts.size) ≤ n) {q : ℕ} (hq : q < 2 * sts.size)
-    {R : Except String (Zk.ZkProof × Transcript)} {L : Array Hash.Msg}
+theorem repCutAt_throw {R : Except String (Zk.ZkProof × Transcript)} {L : Array Hash.Msg}
     (h : RepCutAt coin n resp spec sts words q R L) :
     ∃ v : Schedule × ℕ, Zk.schedule sts[q / 2]!.wideLeaf sts[q / 2]!.m = .ok v ∧
-      ((MaskRank.maskRankOk ((if q % 2 = 1 then ptsAt resp spec sts (q / 2) (q - 1) else #[]) ++
-          ptsAt resp spec sts (q / 2) q) words[q / 2]! = true ∧
-        Zk.rhoIndependent (coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2))),
-          coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2) + 1))) = true ∧
+      EndsBy (MaskRank.maskRankOk ((if q % 2 = 1 then ptsAt resp spec sts (q / 2) (q - 1) else #[]) ++
+          ptsAt resp spec sts (q / 2) q) words[q / 2]!)
+        (Zk.rhoIndependent (coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2))),
+          coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2) + 1))))
         (coinOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! +
-          (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 2)) 0).isZero = false ∧
-        (∃ p, R = .ok p) ∧ L.size = repStartZk spec sts (q + 1)) ∨
-      (∃ e, R = .error e) ∧
-        (MaskRank.maskRankOk ((if q % 2 = 1 then ptsAt resp spec sts (q / 2) (q - 1) else #[]) ++
-            ptsAt resp spec sts (q / 2) q) words[q / 2]! = false ∧
-          L.size ≤ repStartZk spec sts q + (sts[q / 2]!.m + sts[q / 2]!.c.kLog - 6) ∨
-        MaskRank.maskRankOk ((if q % 2 = 1 then ptsAt resp spec sts (q / 2) (q - 1) else #[]) ++
-            ptsAt resp spec sts (q / 2) q) words[q / 2]! = true ∧
-          Zk.rhoIndependent (coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2))),
-            coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2) + 1))) = false ∧
-          L.size ≤ repStartZk spec sts q + (piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 4)) ∨
-        MaskRank.maskRankOk ((if q % 2 = 1 then ptsAt resp spec sts (q / 2) (q - 1) else #[]) ++
-            ptsAt resp spec sts (q / 2) q) words[q / 2]! = true ∧
-          Zk.rhoIndependent (coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2))),
-            coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2) + 1))) = true ∧
-          (coinOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! +
-            (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 2)) 0).isZero = true ∧
-          L.size ≤ repStartZk spec sts q +
-            (piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 3))) := by
+          (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 2)) 0).isZero
+        (repStartZk spec sts q + (sts[q / 2]!.m + sts[q / 2]!.c.kLog - 6))
+        (repStartZk spec sts q + (piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 4)))
+        (repStartZk spec sts q + (piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 3))
+        (repStartZk spec sts (q + 1)) R L := by
   obtain ⟨⟨sch, tPad⟩, extras, dom, cm0, ic, src, l, hz, hx, hl, hrun⟩ := h
   refine ⟨(sch, tPad), hz, ?_⟩
   dsimp only
@@ -426,33 +406,26 @@ theorem repCutAt_throw {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = 
     omega
   rw [i2, i1, i3, hpt]
   simp only [coinKOf, hr]
-  rcases repCut_throw coin n hr (st := Setup.ofCircuit sts[q / 2]!) h25 h35 hk6 hkm rfl
+  have ha : repStartZk spec sts q + (sts[q / 2]!.m + sts[q / 2]!.c.kLog - 6) =
+      l.size + 3 + ((Setup.ofCircuit sts[q / 2]!).m - 6) + (3 + ((Setup.ofCircuit sts[q / 2]!).fold.kLog - 6)) := by
+    rw [hl, e6, e7]
+    omega
+  have hb : repStartZk spec sts q + (piopRoundsZk spec sts[q / 2]! + (sch.k0 + 4)) =
+      CutEq.ligAt l.size (Setup.ofCircuit sts[q / 2]!) extras + sch.k0 + 4 := by omega
+  have hc : repStartZk spec sts q + (piopRoundsZk spec sts[q / 2]! + (sch.k0 + 7 + 11 * (sch.levels.size - 1)) + 3) =
+      CutEq.innerAt l.size (Setup.ofCircuit sts[q / 2]!) sch extras + 3 := by omega
+  rw [ha, hb, hc, hnext]
+  exact repCut_throw coin n hr (st := Setup.ofCircuit sts[q / 2]!) h25 h35 hk6 hkm rfl
     (fun a b lw ρ ts (hlw : lw.size = 64) (hρ : ρ.size = sts[q / 2]!.c.kLog - 6)
         (hts : ts.size = sts[q / 2]!.c.kLog - 6) => by
       obtain ⟨v, hv⟩ := JsonRT.fold_ok _ hk6 hslot a hlw hρ
       exact ⟨_, FlockLevel3.folded_ok _ a b lw ρ ts v hv,
         _root_.Flock.RecAlgebra.folded_size (st := sts[q / 2]!) (FlockLevel3.folded_ok _ a b lw ρ ts v hv)
           (by omega)⟩)
-    (fun a lw ρ hlw hρ => JsonRT.fold_ok _ hk6 hslot a hlw hρ) hz (q % 2) dom cm0 extras ic src _ _ l hN hrun with
-    ⟨h1, h2, h3, h4, h5⟩ | ⟨h0, ⟨h1, h2⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3, h4⟩⟩
-  · exact .inl ⟨h1, h2, h3, h4, by rw [h5, hnext]⟩
-  · refine .inr ⟨h0, .inl ⟨h1, ?_⟩⟩
-    rw [h2, hl, e6, e7]
-    omega
-  · refine .inr ⟨h0, .inr (.inl ⟨h1, h2, ?_⟩)⟩
-    rw [hlig] at h3
-    omega
-  · refine .inr ⟨h0, .inr (.inr ⟨h1, h2, h3, ?_⟩)⟩
-    rw [h4]
-    simp only [CutEq.innerAt]
-    omega
+    (fun a lw ρ hlw hρ => JsonRT.fold_ok _ hk6 hslot a hlw hρ) hz (q % 2) dom cm0 extras ic src _ _ l hN hrun
 
 /-- A cut repetition's throwing run ends by the next repetition's first send. -/
-theorem repCutAt_sends {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
-    (sts : Array Stmt) (words : Array (List ℕ))
-    (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
-      SlotOk sts[j].c r)
-    (hroom : repStartZk spec sts (2 * sts.size) ≤ n) {q : ℕ} (hq : q < 2 * sts.size) {e : String}
+theorem repCutAt_sends {e : String}
     {L : Array Hash.Msg} (h : RepCutAt coin n resp spec sts words q (.error e) L) :
     L.size ≤ repStartZk spec sts (q + 1) := by
   obtain ⟨v, extras, -, -, -, -, -, hz, hx, -, -⟩ := id h
@@ -476,11 +449,7 @@ theorem repCutAt_sends {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = 
 
 /-- A cut repetition that returns ends at the next repetition's first send, its rounds carry its claim points and it
 passed its checks. -/
-theorem repCutAt_ok {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
-    (sts : Array Stmt) (words : Array (List ℕ))
-    (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
-      SlotOk sts[j].c r)
-    (hroom : repStartZk spec sts (2 * sts.size) ≤ n) {q : ℕ} (hq : q < 2 * sts.size) {P : Zk.ZkProof}
+theorem repCutAt_ok {P : Zk.ZkProof}
     {t : Transcript} {L : Array Hash.Msg} (h : RepCutAt coin n resp spec sts words q (.ok (P, t)) L) :
     L.size = repStartZk spec sts (q + 1) ∧
       MaskRank.roundPoints sts[q / 2]!.m sts[q / 2]!.c.kLog t.rounds = ptsAt resp spec sts (q / 2) q ∧
@@ -501,20 +470,16 @@ theorem repCutAt_ok {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coi
     cases hw
     exact ⟨hρ, hβ⟩
 
-section Session
+variable (src : ℕ → TabSrc) (hspec : spec.tables.size = sts.size) {R : Except String (String × Array ByteArray)}
+  {L : Array Hash.Msg}
+  (hrun : (sessionCut (asksCut coin n) (Hashes.ofSha512 Sha512.hash) spec (tabsOf sts) words src).go #[] = (R, L))
 
-variable {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
-    (sts : Array Stmt) (words : Array (List ℕ)) (src : ℕ → TabSrc) (hspec : spec.tables.size = sts.size)
-    (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
-      SlotOk sts[j].c r)
-    (hroom : repStartZk spec sts (2 * sts.size) ≤ n)
-include hr hspec hsts hroom
+include hspec hrun
 
+omit hq in
 /-- Either every repetition of the cut session passed its checks, or the session stopped after the repetitions before
 some `k` passed theirs, within the sends before repetition `k` or in its run. -/
-theorem sessionCut_reach {R : Except String (String × Array ByteArray)} {L : Array Hash.Msg}
-    (hrun : (sessionCut (asksCut coin n) (Hashes.ofSha512 Sha512.hash) spec (tabsOf sts) words src).go #[] =
-      (R, L)) :
+theorem sessionCut_reach :
     (∀ q < 2 * sts.size, PassAt resp spec sts words q) ∨
       (∃ e, R = .error e) ∧ ∃ k, (∀ q < k, PassAt resp spec sts words q) ∧
         (L.size ≤ repStartZk spec sts k ∨ k < 2 * sts.size ∧ ∃ e, RepCutAt coin n resp spec sts words k (.error e) L) := by
@@ -534,25 +499,19 @@ theorem sessionCut_reach {R : Except String (String × Array ByteArray)} {L : Ar
 
 /-- Where repetition `q` does not pass its checks and its run, wherever it throws, throws within `n'` sends of its
 first, the session throws within those sends. -/
-theorem sessionCut_stops {q n' : ℕ} (hq : q < 2 * sts.size)
+theorem sessionCut_stops {n' : ℕ}
     (hp : ¬ PassAt resp spec sts words q)
-    (hstop : ∀ e L, RepCutAt coin n resp spec sts words q (.error e) L → L.size ≤ repStartZk spec sts q + n')
-    {R : Except String (String × Array ByteArray)} {L : Array Hash.Msg}
-    (hrun : (sessionCut (asksCut coin n) (Hashes.ofSha512 Sha512.hash) spec (tabsOf sts) words src).go #[] =
-      (R, L)) :
+    (hstop : ∀ e L, RepCutAt coin n resp spec sts words q (.error e) L → L.size ≤ repStartZk spec sts q + n') :
     (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q + n' := by
-  exact stops_of_reach (sessionCut_reach coin n hr spec sts words src hspec hsts hroom hrun)
+  exact stops_of_reach (sessionCut_reach coin n hr spec sts words hsts hroom src hspec hrun)
     (fun _ hk _ _ => repCutAt_sends coin n hr spec sts words hsts hroom hk) hq hp hstop
 
 /-- At claim points of less than full rank the cut session throws within repetition `q`'s `m + k_log − 6` sends. -/
-theorem sessionCut_rank_stop {q : ℕ} (hq : q < 2 * sts.size)
+theorem sessionCut_rank_stop
     (hbad : MaskRank.maskRankOk ((if q % 2 = 1 then ptsAt resp spec sts (q / 2) (q - 1) else #[]) ++
-      ptsAt resp spec sts (q / 2) q) words[q / 2]! = false)
-    {R : Except String (String × Array ByteArray)} {L : Array Hash.Msg}
-    (hrun : (sessionCut (asksCut coin n) (Hashes.ofSha512 Sha512.hash) spec (tabsOf sts) words src).go #[] =
-      (R, L)) :
+      ptsAt resp spec sts (q / 2) q) words[q / 2]! = false) :
     (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q + (sts[q / 2]!.m + sts[q / 2]!.c.kLog - 6) := by
-  refine sessionCut_stops coin n hr spec sts words src hspec hsts hroom hq (fun hp => ?_) (fun e L hran => ?_) hrun
+  refine sessionCut_stops coin n hr spec sts words hsts hroom hq src hspec hrun (fun hp => ?_) fun e L hran => ?_
   · cases hbad.symm.trans hp.2
   obtain ⟨v, -, hR⟩ := repCutAt_throw coin n hr spec sts words hsts hroom hq hran
   rcases hR with ⟨-, -, -, ⟨p, hp⟩, -⟩ | ⟨-, ⟨-, h⟩ | ⟨h, -⟩ | ⟨h, -⟩⟩
@@ -561,15 +520,12 @@ theorem sessionCut_rank_stop {q : ℕ} (hq : q < 2 * sts.size)
   all_goals rw [hbad] at h; cases h
 
 /-- At a dependent pair the cut session throws within repetition `q`'s `piopRoundsZk + k_0 + 4` sends. -/
-theorem sessionCut_rho_stop {q : ℕ} (hq : q < 2 * sts.size) {v : Schedule × ℕ}
+theorem sessionCut_rho_stop {v : Schedule × ℕ}
     (hz : Zk.schedule sts[q / 2]!.wideLeaf sts[q / 2]!.m = .ok v)
     (hbad : Zk.rhoIndependent (coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2))),
-      coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2) + 1))) = false)
-    {R : Except String (String × Array ByteArray)} {L : Array Hash.Msg}
-    (hrun : (sessionCut (asksCut coin n) (Hashes.ofSha512 Sha512.hash) spec (tabsOf sts) words src).go #[] =
-      (R, L)) :
+      coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2) + 1))) = false) :
     (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q + (piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 4)) := by
-  refine sessionCut_stops coin n hr spec sts words src hspec hsts hroom hq (fun hp => ?_) (fun e L hran => ?_) hrun
+  refine sessionCut_stops coin n hr spec sts words hsts hroom hq src hspec hrun (fun hp => ?_) fun e L hran => ?_
   · cases hbad.symm.trans (hp.1 v hz).1
   obtain ⟨v', hz', hR⟩ := repCutAt_throw coin n hr spec sts words hsts hroom hq hran
   rw [hz] at hz'
@@ -584,16 +540,13 @@ theorem sessionCut_rho_stop {q : ℕ} (hq : q < 2 * sts.size) {v : Schedule × �
     cases h
 
 /-- At `β = 0` the cut session throws within repetition `q`'s `piopRoundsZk + (k_0 + 7 + 11 R) + 3` sends. -/
-theorem sessionCut_beta_stop {q : ℕ} (hq : q < 2 * sts.size) {v : Schedule × ℕ}
+theorem sessionCut_beta_stop {v : Schedule × ℕ}
     (hz : Zk.schedule sts[q / 2]!.wideLeaf sts[q / 2]!.m = .ok v)
     (hbad : (coinOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! +
-      (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 2)) 0).isZero = true)
-    {R : Except String (String × Array ByteArray)} {L : Array Hash.Msg}
-    (hrun : (sessionCut (asksCut coin n) (Hashes.ofSha512 Sha512.hash) spec (tabsOf sts) words src).go #[] =
-      (R, L)) :
+      (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 2)) 0).isZero = true) :
     (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q +
       (piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 3) := by
-  refine sessionCut_stops coin n hr spec sts words src hspec hsts hroom hq (fun hp => ?_) (fun e L hran => ?_) hrun
+  refine sessionCut_stops coin n hr spec sts words hsts hroom hq src hspec hrun (fun hp => ?_) fun e L hran => ?_
   · cases hbad.symm.trans (hp.1 v hz).2
   obtain ⟨v', hz', hR⟩ := repCutAt_throw coin n hr spec sts words hsts hroom hq hran
   rw [hz] at hz'

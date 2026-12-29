@@ -20,6 +20,7 @@ DEPLOYED = {
     "Verity.Flock.Argument.Prover.coinOf": MATHLIB,
     "Verity.Flock.Argument.bind_ok": MATHLIB,
     "Verity.Local.ok_bind": "`Flow.lean` reads Core alone",
+    "Verity.Local.bind_eq_ok": "`Flow.lean` reads Core alone",
     "Verity.Local.error_bind": MATHLIB,
     "Verity.Flock.Argument.Verifier.lm_throw": MATHLIB,
     "Verity.Flock.Argument.Verifier.openingInit": MATHLIB,
@@ -28,7 +29,6 @@ DEPLOYED = {
     "Verity.Rows.length512": "the programs that read a row are built without the proofs",
     "Verity.Constructions.Poub.get!_modify": HEAVY + "Flock's proofs",
     "Verity.Constructions.Pouw.Refines.locate": HEAVY + "Flock's recursion",
-    "Verity.Constructions.Pouw.Refines.toOption_eq_some": HEAVY + "Pearl+'s witnesses",
     "FlockArgument.tableOut": HEAVY + "a hundred modules of Flock's proofs",
     "FlockArgument.Direct.view": HEAVY + "`Replay/LigeritoModel.lean`, nine hundred modules, below every file of ours",
     "FlockArgument.Direct.Keeps.bind": OTHERS + "`Keeps`",
@@ -38,36 +38,30 @@ PINNED = "the statements are read by name, each with its own premises, and one i
 GRAPHS = "two graphs, a kind and a wire each of its own: one lemma already evaluates a step of both"
 LISTS = "two lists of names, a type each"
 SIDES = "the plain and the masked half of a deployed pair, whose lemmas are stated apart: "
+OPEN = "one lemma can give both: open"
 NEAR = {
-    "FlockArgument.Spot.rate_registered_25 FlockArgument.Spot.spot_flock_registered": PINNED,
+    "FlockArgument.Masked.shvzk_of_masked_fitted_key_play FlockArgument.Masked.shvzk_of_masked_fitted_play": PINNED,
+    "FlockArgument.Masked.srcZk_hiSalt FlockArgument.Masked.srcZk_y1": OPEN,
+    "FlockArgument.Masked.lanePads_readZ FlockArgument.Masked.lanes_cellZ": OPEN,
+    "FlockArgument.exactLincheckRoundsZK FlockArgument.exactResidualRoundsZK": OPEN,
+    "Verity.Constructions.Poub.InGraph.credited_graph Verity.Constructions.Poub.InGraph.sampling_graph":
+        "two bounds at one run, each under the premises of that run",
+    "Verity.Flock.Argument.Prover.claim_eval Verity.Flock.Argument.Prover.round_eval": GRAPHS,
     "FlockArgument.knowledge_sound_of_setting_numbered FlockArgument.knowledge_sound_of_setting_play "
     "FlockArgument.sound_of_setting_numbered": PINNED,
-    "FlockArgument.Masked.shvzk_of_masked_fitted FlockArgument.Masked.shvzk_of_masked_fitted_key_play "
-    "FlockArgument.Masked.shvzk_of_masked_fitted_play": PINNED,
-    "FlockArgument.Spot.spot_flock FlockArgument.Spot.spot_flock_pair": PINNED,
     "Verity.Constructions.Poub.Library.relayed_credited_point Verity.Constructions.Poub.Library.relayed_point": PINNED,
-    "FlockArgument.Spot.TableCount FlockArgument.Spot.TableRate": "a count and a share, of one setting",
     "Verity.Flock.Argument.Prover.Kind.type Verity.Flock.Argument.Verifier.Kind.type": LISTS,
     "Verity.Flock.Argument.Prover.Kind Verity.Flock.Argument.Verifier.Kind": LISTS,
-    "Verity.Flock.Argument.Prover.levelLeaves Verity.Flock.Argument.Prover.startedLeaves": LISTS,
-    "Verity.Flock.Argument.Prover.openingReads Verity.Flock.Argument.Prover.repReads": LISTS,
     "Verity.Constructions.Network.Entry Verity.Flock.Argument.Registered": "two structures of unrelated fields",
-    "FlockArgument.Masked.ReachesInnerZ FlockArgument.Masked.repHZ": "two deployed programs on one honest tape",
     "Toy.stackDecoderOn Toy.youngHonest": "two devices, each its own steps",
     "Toy.forgetter Toy.keeper": "two devices, each its own steps",
     "FlockArgument.Direct.plain_reduce_closed FlockArgument.Direct.reduce_closed": SIDES + "the phases' closed forms",
-    "FlockArgument.Masked.op₀Z_none FlockArgument.op₀L_noOpens": SIDES + "the openings and what verifies them",
     "FlockArgument.Direct.mirror_firstCoin FlockArgument.Direct.mirror_lastCoin": "one message and two, a line for each",
     "Verity.Flock.Argument.Verifier.masked_rep Verity.Flock.Argument.Verifier.plain_rep": SIDES + "the repetitions",
     "Verity.Flock.Argument.Verifier.queryLevel0_eq Verity.Flock.Argument.Verifier.queryLevel_eq":
         SIDES + "the queries of a level",
-    "Verity.Flock.Argument.Prover.claim_eval Verity.Flock.Argument.Prover.round_eval "
-    "Verity.Flock.Argument.Verifier.lane_eval": GRAPHS,
     "Verity.Flock.Argument.Verifier.claim_eval Verity.Flock.Argument.Verifier.round_eval": GRAPHS,
-    "Verity.Flock.Argument.Prover.claimFlow Verity.Flock.Argument.Verifier.claimFlow": GRAPHS,
-    "Verity.Flock.Argument.Prover.OpenCheck.proved Verity.Flock.Argument.Prover.OpenMaskedCheck.proved": GRAPHS,
     "Verity.Flock.Argument.Verifier.pointsFlow_eval Verity.Flock.Argument.Verifier.streamsFlow_eval": GRAPHS,
-    "Verity.Flock.Argument.replay_challenge Verity.Flock.Argument.replay_reply": "both are `taken`, at a tag each",
 }
 # A near copy has this many lines at least, and this share of its runs of five tokens in common.
 LINES, ALIKE, RUN = 8, 0.8, 5

@@ -21,6 +21,10 @@ variable {std : (n : ℕ) → (C : Type) → ((Fin (128 * n) → Bool) ≃ C) �
 
 def Exact.cast {L L' : List ℕ} (h : L = L') {g : Game α} (e : Exact std L g) : Exact std L' g := h ▸ e
 
+/-- A game with these coins, then one that draws none. -/
+def Exact.last {β : Type} {L : List ℕ} {g : Game α} {f : α → Game β} (h : Exact std L g) (hf : ∀ a, Exact std [] (f a)) :
+    Exact std L (g >>= f) := (h.bind hf).cast L.append_nil
+
 def Shape.cast {L L' : List ℕ} (h : L = L') {g : Game α} (e : Shape std L g) : Shape std L' g := h ▸ e
 
 end Cast
@@ -53,42 +57,57 @@ theorem Coding.std_one (vec : Coding F) : vec.Std 1 F vec.one := .inl ⟨rfl, rf
 omit [Field F] [Fintype F] [DecidableEq F] in
 theorem Coding.std_at (vec : Coding F) (n : ℕ) : vec.Std n (Fin n → F) (vec.at n) := .inr ⟨rfl, rfl⟩
 
+omit [Field F] [Fintype F] [DecidableEq F] in
+/-- A coin type is read one way. -/
+theorem Coding.Std.unique {vec : Coding F} {n : ℕ} {C : Type} {e e' : (Fin (128 * n) → Bool) ≃ C}
+    (h : vec.Std n C e) (h' : vec.Std n C e') : e = e' := by
+  have both (hn : n = 1) (hC : C = F) (hC' : C = (Fin n → F)) :
+      (vec.oneAt n hn).trans (Equiv.cast hC.symm) = (vec.at n).trans (Equiv.cast hC'.symm) := by
+    rw [Coding.at, dite_eq_left ⟨hn, hC.symm.trans hC'⟩]
+    ext
+    simp
+  rcases h with ⟨hn, hC, rfl⟩ | ⟨hC, rfl⟩ <;> rcases h' with ⟨hn', hC', rfl⟩ | ⟨hC', rfl⟩
+  · rfl
+  · exact both hn hC hC'
+  · exact (both hn' hC' hC).symm
+  · rfl
+
 noncomputable section
 
 variable (vec : Coding F)
 
-/-- A round: a message, a coin of one element, the rounds after it, and what is returned of them. -/
-def exactRound {M α β : Type} {n : ℕ} {g : M → F → Game β} {k : M → F → β → α}
-    (h : ∀ m ρ, Exact vec.Std (List.replicate n 1) (g m ρ)) :
-    Exact vec.Std (List.replicate (n + 1) 1)
-      (Game.recv M >>= fun m => Game.draw F >>= fun ρ => g m ρ >>= fun x => pure (k m ρ x)) :=
-  Exact.cast (L := [] ++ ([1] ++ (List.replicate n 1 ++ []))) (by simp [List.replicate_succ])
-    (Exact.bind (Exact.recv _) fun _ => Exact.bind (Exact.draw vec.one vec.std_one) fun _ =>
-      Exact.bind (h _ _) fun _ => Exact.pure _)
+/-- Reads the coins `Exact` claims off a game's text: a message draws none, a draw its entry, and a part whose coins are
+known, among `known`, its own. -/
+macro "read_coins " "[" known:term,* "]" : tactic => do
+  let parts ← known.getElems.mapM fun h => `(Lean.Parser.Tactic.tacticSeq|
+    with_reducible first | exact $h | refine Exact.bind $h fun _ => ?_ | refine Exact.last $h fun _ => ?_)
+  `(tactic| repeat first
+      $[| $parts]*
+      | exact Exact.pure _
+      | refine Exact.bind (L₁ := []) (Exact.recv _) fun _ => ?_
+      | refine Exact.bind (L₁ := [_]) (Exact.draw (Coding.one _) (Coding.std_one _)) fun _ => ?_
+      | refine Exact.bind (L₁ := [_]) (Exact.draw (Coding.at _ _) (Coding.std_at _ _)) fun _ => ?_
+      | refine Exact.bind (L₁ := []) (Exact.pure _) fun _ => ?_)
 
 def exactResidualRounds : ∀ (n : ℕ) (req : Fin n → F) (claim : F),
     Exact vec.Std (List.replicate n 1) (residualRounds n req claim)
   | 0, _, _ => Exact.pure _
   | n + 1, req, claim => by
-      simp only [residualRounds]
-      exact exactRound vec fun _ _ => exactResidualRounds n _ _
+    simp only [residualRounds]
+    read_coins [exactResidualRounds n _ _]
 
 def exactLincheckRounds : ∀ (n : ℕ) (claim : F), Exact vec.Std (List.replicate n 1) (lincheckRounds n claim)
   | 0, _ => Exact.pure _
   | n + 1, claim => by
-      simp only [lincheckRounds]
-      exact exactRound vec fun _ _ => exactLincheckRounds n _
+    simp only [lincheckRounds]
+    read_coins [exactLincheckRounds n _]
 
 /-- The zerocheck's coins: the six skipped, the outer point, one, and one per residual round. -/
 def zerocheckCoins (m : ℕ) : List ℕ := [6] ++ ([m - 13] ++ ([] ++ ([1] ++ (List.replicate (m - 6) 1 ++ ([] ++ [])))))
 
 def exactZerocheck (A : Arith F K) (m : ℕ) : Exact vec.Std (zerocheckCoins m) (zerocheck A m) := by
   unfold zerocheck zerocheckCoins
-  refine Exact.bind (Exact.draw (vec.at 6) (vec.std_at 6)) fun _ =>
-    Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun rs =>
-    Exact.bind (Exact.recv _) fun msg => Exact.bind (Exact.draw vec.one vec.std_one) fun z =>
-      Exact.bind (exactResidualRounds vec _ _ _) fun x => Exact.bind (Exact.recv _) fun v => ?_
-  exact Exact.pure _
+  read_coins [exactResidualRounds vec _ _ _]
 
 /-- The lincheck's coins: two, one per round, and one. -/
 def lincheckCoins (kLog : ℕ) : List ℕ := [1] ++ ([1] ++ (List.replicate (kLog - 6) 1 ++ ([] ++ ([1] ++ []))))
@@ -96,17 +115,13 @@ def lincheckCoins (kLog : ℕ) : List ℕ := [1] ++ ([1] ++ (List.replicate (kLo
 def exactLincheck (A : Arith F K) (S : Statement) (zc : ZcOut F S.m) :
     Exact vec.Std (lincheckCoins S.kLog) (lincheck A S zc) := by
   unfold lincheck lincheckCoins
-  refine Exact.bind (Exact.draw vec.one vec.std_one) fun α => Exact.bind (Exact.draw vec.one vec.std_one) fun β =>
-    Exact.bind (exactLincheckRounds vec _ _) fun x => Exact.bind (Exact.recv _) fun zPartial =>
-      Exact.bind (Exact.draw vec.one vec.std_one) fun r' => ?_
-  exact Exact.pure _
+  read_coins [exactLincheckRounds vec _ _]
 
 def exactMapMLoop {β γ : Type} (f : β → Game γ) (hf : ∀ b, Exact vec.Std [7] (f b)) :
     ∀ (bs : List β) (acc : List γ), Exact vec.Std (List.replicate bs.length 7) (List.mapM.loop f bs acc)
   | [], _ => Exact.pure _
   | b :: bs, acc => by
       simp only [List.mapM.loop]
-      refine Exact.cast (L := [7] ++ List.replicate bs.length 7) (by simp [List.replicate_succ]) ?_
       exact Exact.bind (hf b) fun c => exactMapMLoop f hf bs (c :: acc)
 
 /-- The opening's coins: seven per claim, then one per claim. -/
@@ -114,24 +129,21 @@ def openingCoins (claims : ℕ) : List ℕ := List.replicate claims 7 ++ ([claim
 
 def exactOpening (A : Arith F K) {m : ℕ} (hm : 7 ≤ m) (claims : List (Claim F m)) :
     Exact vec.Std (openingCoins claims.length) (opening A hm claims) := by
-  unfold opening openingCoins
-  refine Exact.bind (exactMapMLoop vec _ (fun c => ?_) claims []) fun switched =>
-    Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun γ => ?_
-  · exact Exact.bind (L₁ := []) (Exact.recv _) fun s =>
-      Exact.bind (L₁ := [7]) (Exact.draw (vec.at 7) (vec.std_at 7)) fun r'' => Exact.pure _
-  · exact Exact.pure _
+  unfold opening openingCoins List.mapM
+  refine Exact.bind (exactMapMLoop vec _ (fun c => ?_) claims []) fun _ => ?_ <;> read_coins []
 
 variable {D : Type}
+
+def exactDrawK (A : Arith F K) : Exact vec.Std [2] (drawK A) := by
+  unfold drawK
+  read_coins []
 
 def exactFoldRoundsC (A : Arith F K) : ∀ (k : ℕ) (s : Opens F D → K) (q : Opens F D → Quad K),
     Exact vec.Std (List.replicate k 2) (foldRoundsC A k s q)
   | 0, _, _ => Exact.pure _
   | k + 1, s, q => by
-      simp only [foldRoundsC, drawK]
-      refine Exact.cast (L := ([2] ++ []) ++ ([] ++ (List.replicate k 2 ++ []))) (by simp [List.replicate_succ]) ?_
-      refine Exact.bind (Exact.bind (Exact.draw (vec.at 2) (vec.std_at 2)) fun w => Exact.pure _) fun r =>
-        Exact.bind (Exact.recv _) fun msg => Exact.bind (exactFoldRoundsC A k _ _) fun x => ?_
-      exact Exact.pure _
+    simp only [foldRoundsC]
+    read_coins [exactDrawK vec A, exactFoldRoundsC A k _ _]
 
 /-- The coins of two out-of-domain points of `dim` coordinates, each with its batching coin. -/
 def oodCoins (dim : ℕ) : List ℕ := [dim] ++ ([] ++ ([] ++ ([1] ++ ([dim] ++ ([] ++ ([] ++ ([1] ++ [])))))))
@@ -139,11 +151,7 @@ def oodCoins (dim : ℕ) : List ℕ := [dim] ++ ([] ++ ([] ++ ([1] ++ ([dim] ++ 
 def exactTwoOodC (A : Arith F K) (dim split : ℕ) (s : Opens F D → K) (q : Opens F D → Quad K) :
     Exact vec.Std (oodCoins dim) (twoOodC A dim split s q) := by
   unfold twoOodC oodCoins
-  refine Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun z₁ => Exact.bind (Exact.recv _) fun y₁ =>
-    Exact.bind (Exact.recv _) fun m₁ => Exact.bind (Exact.draw vec.one vec.std_one) fun β₁ =>
-    Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun z₂ => Exact.bind (Exact.recv _) fun y₂ =>
-    Exact.bind (Exact.recv _) fun m₂ => Exact.bind (Exact.draw vec.one vec.std_one) fun β₂ => ?_
-  exact Exact.pure _
+  read_coins []
 
 /-- The coins of one level's queries: the positions, the batching point, and one. -/
 def queryCoins (lv : Level) : List ℕ := [lv.queries] ++ ([ceilLog2 lv.queries] ++ [1])
@@ -151,14 +159,7 @@ def queryCoins (lv : Level) : List ℕ := [lv.queries] ++ ([ceilLog2 lv.queries]
 def exactQueryAndBatchC (A : Arith F K) (r : ℕ) (lv : Level) (ch : List K) (start : ℕ) (st : LigStateC F K D)
     (withMessage : Bool) : Exact vec.Std (queryCoins lv) (queryAndBatchC A r lv ch start st withMessage) := by
   unfold queryAndBatchC queryCoins
-  refine Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun w =>
-    Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun α => ?_
-  cases withMessage
-  · exact Exact.cast (L := [] ++ ([1] ++ [])) rfl
-      (Exact.bind (Exact.pure _) fun msg => Exact.bind (Exact.draw vec.one vec.std_one) fun β => Exact.pure _)
-  · exact Exact.cast (L := [] ++ ([] ++ ([1] ++ []))) rfl
-      (Exact.bind (Exact.recv _) fun m => Exact.bind (Exact.pure _) fun msg =>
-        Exact.bind (Exact.draw vec.one vec.std_one) fun β => Exact.pure _)
+  cases withMessage <;> read_coins []
 
 /-- The coins of the recursive rounds over the remaining levels. -/
 def recursiveCoins : List Level → List ℕ
@@ -173,15 +174,12 @@ def exactRecursiveRoundsC (A : Arith F K) (r n : ℕ) (b : ℕ → F) (initial :
       Exact vec.Std (recursiveCoins lvs) (recursiveRoundsC A r n b initial ext lvs st)
   | [], _ => Exact.pure _
   | [lv], st => by
-      simp only [recursiveRoundsC, recursiveCoins]
-      refine Exact.bind (exactFoldRoundsC vec A _ _ _) fun x => Exact.bind (Exact.recv _) fun yr =>
-        Exact.bind (exactQueryAndBatchC vec A _ _ _ _ _ _) fun st' => ?_
-      exact Exact.pure _
+    simp only [recursiveRoundsC, recursiveCoins]
+    read_coins [exactFoldRoundsC vec A _ _ _, exactQueryAndBatchC vec A _ _ _ _ _ _]
   | lv :: lv' :: rest, st => by
-      simp only [recursiveRoundsC, recursiveCoins]
-      refine Exact.bind (exactFoldRoundsC vec A _ _ _) fun x => Exact.bind (Exact.recv _) fun C' =>
-        Exact.bind (exactTwoOodC vec A _ _ _ _) fun y => Exact.bind (exactQueryAndBatchC vec A _ _ _ _ _ _) fun st' => ?_
-      exact exactRecursiveRoundsC A r n b initial ext (lv' :: rest) _
+    simp only [recursiveRoundsC, recursiveCoins]
+    read_coins [exactFoldRoundsC vec A _ _ _, exactTwoOodC vec A _ _ _ _, exactQueryAndBatchC vec A _ _ _ _ _ _,
+      exactRecursiveRoundsC A r n b initial ext (lv' :: rest) _]
 
 /-- The coins of Ligerito on a schedule. -/
 def ligeritoCoins (sch : Schedule) : List ℕ :=
@@ -196,24 +194,9 @@ def ligeritoCoins (sch : Schedule) : List ℕ :=
 def exactLigeritoC (A : Arith F K) (r : ℕ) (sch : Schedule) (T : F) (b : ℕ → F) :
     Exact vec.Std (ligeritoCoins sch) (ligeritoC (D := D) A r sch T b) := by
   unfold ligeritoC ligeritoCoins
-  cases hl : sch.levels with
-  | nil => exact Exact.pure _
-  | cons lv₀ rest =>
-    cases rest with
-    | nil =>
-      simp only
-      refine Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun z₀ => Exact.bind (Exact.recv _) fun y₀ =>
-        Exact.bind (Exact.draw vec.one vec.std_one) fun β₀ => Exact.bind (Exact.recv _) fun msg =>
-        Exact.bind (exactFoldRoundsC vec A _ _ _) fun x => ?_
-      exact Exact.pure _
-    | cons lv₁ rest' =>
-      simp only
-      refine Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun z₀ => Exact.bind (Exact.recv _) fun y₀ =>
-        Exact.bind (Exact.draw vec.one vec.std_one) fun β₀ => Exact.bind (Exact.recv _) fun msg =>
-        Exact.bind (exactFoldRoundsC vec A _ _ _) fun x => Exact.bind (Exact.recv _) fun C₁ =>
-        Exact.bind (exactTwoOodC vec A _ _ _ _) fun y =>
-        Exact.bind (exactQueryAndBatchC vec A _ _ _ _ _ _) fun st => ?_
-      exact exactRecursiveRoundsC vec A _ _ _ _ _ _ _
+  rcases sch.levels with _ | ⟨lv₀, _ | ⟨lv₁, rest⟩⟩ <;> simp only <;>
+    read_coins [exactFoldRoundsC vec A _ _ _, exactTwoOodC vec A _ _ _ _, exactQueryAndBatchC vec A _ _ _ _ _ _,
+      exactRecursiveRoundsC vec A _ _ _ _ _ _ _]
 
 /-- The coins of one repetition, in order: the zerocheck's, the lincheck's, the opening's, Ligerito's. -/
 def repCoins (m kLog : ℕ) (sch : Schedule) (claims : ℕ) : List ℕ :=

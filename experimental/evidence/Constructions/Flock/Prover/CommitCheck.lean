@@ -15,8 +15,8 @@ def table : Array F128 := (Array.range 32).map fun i => ⟨(i * i + 7).toUInt64,
 def salts : Array ByteArray := (Array.range 16).map fun q => ⟨(Array.range 192).map fun i => (q + i).toUInt8⟩
 def positions : Array Nat := #[5,14,5]
 
-/-- Commit to the table through the two graphs. -/
-def commit : V Commit := do
+/-- Commit to a level's table through the two graphs. -/
+def commit (lv : Level) (table : Array F128) (salts : Array ByteArray) : V Commit := do
   let rows ← Flow.eval (truth (C := Unit)) (codeFlow lv (codeRow lv)) fun _ => ⟨.elements,table⟩
   let cm ← Flow.eval (truth (C := Unit)) (treeFlow ms lv.cap lv.d) fun
     | .rows => rows ()
@@ -51,7 +51,7 @@ def flip (b : ByteArray) : ByteArray := b.set! 0 (b.get! 0 ^^^ 1)
 
 /-- The honest openings pass. One flipped sibling, row or cap digest fails. -/
 def verdicts : V (List Bool) := do
-  let cm ← commit
+  let cm ← commit lv table salts
   let o ← opened cm
   let ok : V Unit → Bool := fun x => x.toOption.isSome
   return [ok (checked cm.cap o),ok (checked cm.cap { o with siblings := o.siblings.modify 4 flip }),
@@ -60,7 +60,7 @@ def verdicts : V (List Bool) := do
 
 /-- One path alone, then with a flipped sibling. -/
 def paths : V (List Bool) := do
-  let cm ← commit
+  let cm ← commit lv table salts
   let o ← opened cm
   let leaf := (cm.layers[0]!)[5]!
   let path := o.siblings.extract 0 3

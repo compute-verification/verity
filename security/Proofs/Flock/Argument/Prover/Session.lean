@@ -1,4 +1,7 @@
 import Proofs.Flock.Argument.Prover.Repetition
+import Proofs.Flock.Soundness.Discharge.Exec.Setup
+import Proofs.Flock.Soundness.LigeritoPhase
+import Proofs.Flock.Soundness.Refine.Seam
 import evidence.Constructions.Flock.Prover.SessionGraph
 
 /-!
@@ -33,43 +36,29 @@ theorem mapM_bind_congr {α S β : Type} [Inhabited α] [Inhabited S] (f : α �
     (K K' : Array S → StateT C V β)
     (same : ∀ ys : Array S, (∀ i < xs.size, f xs[i]! = .ok ys[i]!) → K ys = K' ys) :
     (xs.mapM (fun a => (liftM (f a) : StateT C V S)) >>= K) = xs.mapM (fun a => (liftM (f a) : StateT C V S)) >>= K' := by
-  have each : ∀ (l : List α) (c : C), (∃ e, (l.mapM fun a => (liftM (f a) : StateT C V S)).run c = .error e) ∨
-      ∃ ys : List S, (l.mapM fun a => (liftM (f a) : StateT C V S)).run c = .ok (ys, c) ∧
-        ∀ i < l.length, f l[i]! = .ok ys[i]! := by
+  have lift : ∀ l : List α, (l.mapM fun a => (liftM (f a) : StateT C V S)) = liftM (l.mapM f) := by
     intro l
     induction l with
-    | nil => exact fun c => .inr ⟨[], rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    | nil => rfl
     | cons a l ih =>
-      intro c
-      rw [List.mapM_cons]
-      cases ha : f a with
-      | error e => exact .inl ⟨e, rfl⟩
-      | ok y =>
-        have first : ∀ (K : S → StateT C V (List S)), ((liftM (Except.ok y : V S) >>= K).run c) = (K y).run c := fun _ => rfl
-        rcases ih c with ⟨e, h⟩ | ⟨ys, h, get⟩
-        · exact .inl ⟨e, by rw [first, StateT.run_bind, h]; rfl⟩
-        · refine .inr ⟨y :: ys, by rw [first, StateT.run_bind, h]; rfl, fun i hi => ?_⟩
-          cases i with
-          | zero => simpa using ha
-          | succ i => simpa using get i (by simpa using hi)
-  refine StateT.ext fun c => ?_
-  rw [Array.mapM_eq_mapM_toList]
-  simp only [map_eq_pure_bind, bind_assoc, pure_bind, StateT.run_bind]
-  rcases each xs.toList c with ⟨e, h⟩ | ⟨ys, h, get⟩
-  · rw [h]; rfl
-  · rw [h]
-    refine congrArg (fun k => k.run c) (same ys.toArray fun i hi => ?_)
-    have := get i (by simpa using hi)
-    simpa [getElem!_def] using this
+      rw [List.mapM_cons, List.mapM_cons, ih]
+      cases f a <;> cases l.mapM f <;> rfl
+  have whole : xs.mapM (fun a => (liftM (f a) : StateT C V S)) = liftM (xs.mapM f) := by
+    rw [Array.mapM_eq_mapM_toList, Array.mapM_eq_mapM_toList, lift]
+    cases xs.toList.mapM f <;> rfl
+  rw [whole]
+  cases h : xs.mapM f with
+  | error => rfl
+  | ok ys =>
+    refine same ys fun i hi => ?_
+    obtain ⟨len, get⟩ := FlockSoundness.Discharge.Exec.array_mapM_ok_getElem h
+    simpa [getElem!_pos, hi, len] using get i hi (by omega)
 
 /-- Every schedule has a level below its first. -/
 theorem fast100_deep {m : Nat} {sch : Schedule} (h : fast100 m = some sch) : 2 ≤ sch.levels.size := by
-  have key : ∀ m : Fin 36, ∀ s ∈ fast100 m.val, decide (2 ≤ s.levels.size) = true := by decide +kernel
-  by_cases small : m < 36
-  · exact of_decide_eq_true (key ⟨m, small⟩ sch h)
-  · have none_ : fast100 m = none := by simp [fast100, show m > 35 by omega]
-    rw [none_] at h
-    cases h
+  have := (FlockSoundness.fast100_shape m _
+    ((FlockSoundness.Refine.fast100_schedOf m).symm.trans (congrArg _ h))).1
+  simpa [FlockSoundness.Refine.schedOf] using this
 
 theorem fast100At_deep {wide : Bool} {m : Nat} {sch : Schedule} (h : fast100At wide m = some sch) :
     2 ≤ sch.levels.size := by

@@ -1,4 +1,5 @@
-import Proofs.Flock.Argument.Masked.Final
+import Proofs.Flock.Argument.Masked.Assemble
+import Proofs.Flock.Claims.ZK.FinExe
 
 /-!
 # The final return's level 0
@@ -72,39 +73,6 @@ theorem srcZk_open0_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claim
   rw [at0C_s0, at0C_s0, e, row0Z, es, salt0_readZ]
   exact ⟨rfl, rfl⟩
 
-/-- Level 0 opened from the two commitments at repetition `r`'s query positions is the same. -/
-theorem openP_l0Z_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (hA : (tabZk z.table t).Admits (czZk s t z.table c)) (r : Fin 2)
-    {cmC cmP : FlockComplete.Commit}
-    (hC : cmC.rows = (Array.range (2 ^ (lv0Z z).d)).map (srcZk s t z c w cell 0).row0 ∧
-      cmC.salts = (Array.range (2 ^ (lv0Z z).d)).map (srcZk s t z c w cell 0).salt0)
-    (hP : cmP.rows = FlockComplete.encodeRowsZk (lv0Z z) z.tPad (FlockComplete.packed (trZ t w cell) (stZ t).m)
-        ((maskTape cell).extra 0) ((maskTape cell).lanePad 0) ∧
-      cmP.salts = (Array.range (2 ^ (lv0Z z).d)).map fun q => FlockComplete.fitBytes 192 ((maskTape cell).salt 0 0 0 q))
-    (ms : _root_.Flock.MerkleScheme) :
-    (FlockComplete.openP ms cmC (lv0Z z) (q0Zk s t c.2 r.val)).rows =
-        (FlockComplete.openP ms cmP (lv0Z z) (q0Zk s t c.2 r.val)).rows ∧
-      (FlockComplete.openP ms cmC (lv0Z z) (q0Zk s t c.2 r.val)).salts =
-        (FlockComplete.openP ms cmP (lv0Z z) (q0Zk s t c.2 r.val)).salts := by
-  refine Claims.ZKMal.Masked.FinRep.openP_congr ms _ fun _ hp => ?_
-  obtain ⟨hlt, a, ha⟩ := q0Zk_opened z c r hp
-  obtain ⟨hrow, hsalt⟩ := srcZk_open0_of z c w cell hA a
-  rw [ha] at hrow hsalt
-  refine ⟨?_, ?_⟩
-  · rw [hC.1, FlockSoundness.Refine.getElem!_range_map _ hlt, hrow, hP.1]
-  · rw [hC.2, FlockSoundness.Refine.getElem!_range_map _ hlt, hsalt, hP.2, FlockSoundness.Refine.getElem!_range_map _ hlt]
-
-/-- A repetition's PIOP takes `piopRoundsZk` rounds at the statement's extra claims. -/
-theorem piopZk_roundsZ (z : ZkHidden.ZkTab t) {ω : Live s} {extras : Array _root_.Flock.Claim}
-    (he : (stZ t).extra (ptsLZ s ω) = .ok extras) :
-    FlockComplete.piopZk (stZ t) extras = FlockComplete.piopRoundsZk s.spec t := by
-  obtain ⟨h25, -, -, -, -, -, -, -, -⟩ := ZkExec.zk_schedule_seams _ _ _ _ z.hz
-  have hk6 := z.wf.1.hk6
-  rw [stZ_setup] at he ⊢
-  have hx : extras.size = t.regions.size * (ptsLZ s ω).size := FlockDeploy.extraClaims_size he
-  have hp : (ptsLZ s ω).size = s.spec.points := by simp [ptsLZ]
-  exact FlockComplete.ZkTables.piopZk_ofCircuit (by omega) (by omega) (by rw [hx, hp, Nat.mul_comm])
-
 /-- Repetition `r`'s level-0 query positions are Ligerito's round `k₀ + 8` after its PIOP rounds. -/
 theorem q0Zk_eq (z : ZkHidden.ZkTab t) (ω : Live s) (r : ℕ) {extras : Array _root_.Flock.Claim}
     (he : (stZ t).extra (ptsLZ s ω) = .ok extras) :
@@ -116,41 +84,29 @@ theorem q0Zk_eq (z : ZkHidden.ZkTab t) (ω : Live s) (r : ℕ) {extras : Array _
   congr 2
 
 set_option maxHeartbeats 1000000 in
-/-- Repetition `r` read from the source opens level 0 as the honest repetition does, where the model admits Core's
-coins. -/
-theorem repZ_l0_of {z : ZkHidden.ZkTab t} (hPi : SrcPiopZ s t z) (hc : CtxZ s t) {w : Claims.Flock.Wit}
-    (hw : Traced t w) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) {n : ℕ}
-    (hn : ¬ RefBeforeZ s t c.2 n) (hA : (tabZk z.table t).Admits (czZk s t z.table c)) (r : Fin 2) (dom : ByteArray)
-    {cmC cmP : FlockComplete.Commit}
-    (hC : cmC.rows = (Array.range (2 ^ (lv0Z z).d)).map (srcZk s t z c w cell 0).row0 ∧
-      cmC.salts = (Array.range (2 ^ (lv0Z z).d)).map (srcZk s t z c w cell 0).salt0)
-    (hP : cmP.rows = FlockComplete.encodeRowsZk (lv0Z z) z.tPad (FlockComplete.packed (trZ t w cell) (stZ t).m)
-        ((maskTape cell).extra 0) ((maskTape cell).lanePad 0) ∧
-      cmP.salts = (Array.range (2 ^ (lv0Z z).d)).map fun q => FlockComplete.fitBytes 192 ((maskTape cell).salt 0 0 0 q))
-    {icC icP : FlockComplete.InnerCommit} {extras : Array _root_.Flock.Claim}
-    (he : (stZ t).extra (ptsLZ s c.2) = .ok extras) (l : Array Hash.Msg) (hl : l.size = repAt s r.val)
-    {pC pP : _root_.Flock.Zk.ZkProof} {tC tP : _root_.Flock.Transcript} {lC lP : Array Hash.Msg}
-    (hcut : ((FlockComplete.repCut (FlockComplete.asksCut (liveCoin s c.2) n)
-        Claims.ZKMal.Masked.hsE (stZ t) z.sch r.val dom cmC extras icC ((srcZk s t z c w cell 0).rep r.val)
-        (priorZ s t c.2 r.val) (FlockComplete.MaskRank.masksOf #[t])[0]!).run
-        (_root_.Flock.Transcript.init #[] dom)).go l = (.ok (pC, tC), lC))
-    (hhon : ((FlockComplete.repPZk (FlockComplete.asksCut (liveCoin s c.2) n)
-        Claims.ZKMal.Masked.hsE (stZ t) z.sch z.tPad r.val dom (trZ t w cell)
-        (FlockComplete.packed (trZ t w cell) (stZ t).m) cmP extras (padsZ t z cell r.val) icP
-        ((maskTape cell).extra 0) ((maskTape cell).lanePad 0) ((maskTape cell).salt 0 r.val)
-        ((maskTape cell).nonce 0 r.val) (priorZ s t c.2 r.val) (FlockComplete.MaskRank.masksOf #[t])[0]!).run
-        (_root_.Flock.Transcript.init #[] dom)).go l = (.ok (pP, tP), lP)) :
+/-- Level 0's opened rows and salts read from the source are the honest repetition's. -/
+theorem repL0Z (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
+    (cell : Claims.ZKMal.Masked.ExeCell) (hn : ¬ RefBeforeZ s t c.2 (answerCounts s).length) (r : Fin 2)
+    {dom : ByteArray} {cm : FlockComplete.Commit} {ic : FlockComplete.InnerCommit} {extras : Array _root_.Flock.Claim}
+    (hcm : commitHZ Claims.ZKMal.Masked.hsV z w cell = .ok cm) (he : (stZ t).extra (ptsLZ s c.2) = .ok extras)
+    {l : Array Hash.Msg} (hl : l.size = repAt s r.val) {icC : FlockComplete.InnerCommit} {pC tC lC pP tP lP}
+    (hcut : ((repCZ s z c w cell (answerCounts s).length r.val dom (fill0Z s t z c w cell cm) extras icC).run
+      (_root_.Flock.Transcript.init #[] dom)).go l = (.ok (pC, tC), lC))
+    (hhon : ((repHZ s z c w cell (answerCounts s).length r.val dom cm extras ic).run
+      (_root_.Flock.Transcript.init #[] dom)).go l = (.ok (pP, tP), lP)) :
     pC.proof.ligerito.initialProof.rows = pP.proof.ligerito.initialProof.rows ∧
       pC.proof.ligerito.initialProof.salts = pP.proof.ligerito.initialProof.salts := by
   obtain ⟨-, -, hsm, hk0, -, ⟨hn7, hL2, -⟩, hlv, -, -⟩ := ZkExec.zk_schedule_seams _ _ _ _ z.hz
-  obtain ⟨hm, hv⟩ := hPi hc w hw c cell n hn r extras he
+  obtain ⟨hm, hv⟩ := srcPiopZ hc z c w cell hn r he
   have hnz : z.sch.n ≠ 0 := by have := stZ_m t; rw [hn7, hsm]; omega
-  have hQC := Claims.ZKMal.Masked.FinRep.repCut_open0 (coin := liveCoin s c.2) (n := n) (resp := liveAnswers s c.2)
-    (fun _ => rfl) _root_.Flock.Sha512.hash (stZ t) z.sch r.val dom cmC extras icC _ _ _ _ _ hm hnz hk0
+  unfold repCZ at hcut
+  unfold repHZ at hhon
+  have hQC := Claims.ZKMal.Masked.FinRep.repCut_open0 (coin := liveCoin s c.2) (resp := liveAnswers s c.2)
+    (fun _ => rfl) _root_.Flock.Sha512.hash (stZ t) z.sch r.val dom _ extras icC _ _ _ _ _ hm hnz hk0
     ((hlv 0 (by omega)).q_ne_zero) rfl (by rw [hl]; exact hv) hcut
   have hQP := Claims.ZKMal.Masked.FinRep.repPZk_open0 (liveAnswers s c.2) _root_.Flock.Sha512.hash (stZ t) z.sch
-    z.tPad r.val dom _ _ cmP extras _ icP _ _ _ _ _ _ hm hnz hk0 hL2 (fun i hi => (hlv i hi).q_ne_zero) rfl
-    (Claims.ZKMal.Masked.FinRep.repPZk_cut (coin := liveCoin s c.2) (n := n) (fun _ => rfl) _ _ _ _ _ _ _ _ _ _ _
+    z.tPad r.val dom _ _ cm extras _ ic _ _ _ _ _ _ hm hnz hk0 hL2 (fun i hi => (hlv i hi).q_ne_zero) rfl
+    (Claims.ZKMal.Masked.FinRep.repPZk_cut (coin := liveCoin s c.2) (fun _ => rfl) _ _ _ _ _ _ _ _ _ _ _
       _ _ _ _ _ _ _ (_root_.Flock.Transcript.init #[] dom) l _ lP hhon)
   have hq : _root_.Flock.positions (lv0Z z) ((Array.range (lv0Z z).q).map
       (FlockComplete.coinOf (liveAnswers s c.2 (l.size + (FlockComplete.piopZk (stZ t) extras + z.sch.k0 + 8))))) =
@@ -159,22 +115,16 @@ theorem repZ_l0_of {z : ZkHidden.ZkTab t} (hPi : SrcPiopZ s t z) (hc : CtxZ s t)
     exact q0Zk_eq z c.2 r.val he
   rw [hq] at hQC hQP
   rw [hQC, hQP]
-  exact openP_l0Z_of z c w cell hA r hC hP _
-
-/-- Level 0's opened rows and salts read from the source are the honest repetition's. -/
-theorem repL0Z (z : ZkHidden.ZkTab t) : RepL0Z s t z := by
-  intro w c cell r dom cm0 extras ic l hC p q tr l' hp hq _
-  obtain ⟨hc, hw, hn, hr, hcm, -, hex, hl⟩ := hC
-  have hms : (stZ t).merkle.saltBytes = 192 := by rw [merkle_ctxZ hc]; rfl
-  unfold FlockComplete.commitPZk at hcm
-  have hP : cm0.rows = FlockComplete.encodeRowsZk (lv0Z z) z.tPad (FlockComplete.packed (trZ t w cell) (stZ t).m)
-        ((maskTape cell).extra 0) ((maskTape cell).lanePad 0) ∧
-      cm0.salts = (Array.range (2 ^ (lv0Z z).d)).map fun q =>
-        FlockComplete.fitBytes 192 ((maskTape cell).salt 0 0 0 q) := by
-    refine ⟨FlockComplete.L0.commitRowsP_rows hcm, ?_⟩
-    rw [Claims.ZKMal.Masked.FinRep.commitRowsP_salts hcm, hms]
-  unfold repCZ at hp
-  unfold repHZ at hq
-  exact repZ_l0_of (srcPiopZ z) hc hw c cell hn (admitsZ_of hc z c hn) ⟨r, hr⟩ dom ⟨rfl, rfl⟩ hP hex l hl hp hq
+  refine Claims.ZKMal.Masked.FinRep.openP_congr _ _ fun p hp => ?_
+  have hms : (stZ t).merkle.saltBytes = 192 := by
+    rw [stZ_setup, show (_root_.Flock.Setup.ofCircuit t).merkle = _ from merkleZ hc]; rfl
+  unfold commitHZ FlockComplete.commitPZk at hcm
+  obtain ⟨hlt, a, ha⟩ := q0Zk_opened z c r hp
+  obtain ⟨hrow, hsalt⟩ := srcZk_open0_of z c w cell (admitsZ_of hc z c hn) a
+  rw [ha] at hrow hsalt
+  rw [FlockComplete.L0.commitRowsP_rows hcm, Claims.ZKMal.Masked.FinRep.commitRowsP_salts hcm, hms]
+  exact ⟨(FlockSoundness.Refine.getElem!_range_map _ hlt).trans hrow, (FlockSoundness.Refine.getElem!_range_map _
+    hlt).trans (hsalt.trans (FlockSoundness.Refine.getElem!_range_map
+      (fun q => FlockComplete.fitBytes 192 ((maskTape cell).salt 0 0 0 q)) hlt).symm)⟩
 
 end FlockArgument.Masked

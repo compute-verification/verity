@@ -31,7 +31,7 @@ theorem foldM_rewire (g : Dataflow Op W A C) (f : A → B) (x : B → V) :
     (g.rewire f).foldM perform compute choose x = g.foldM perform compute choose (x ∘ f) := by
   induction g generalizing B with
   | ret refs => rfl
-  | apply op args rest ih | letMany op args rest ih =>
+  | apply _ _ _ ih | letMany _ _ _ ih | loop _ _ _ _ ih =>
     simp only [Dataflow.rewire, Dataflow.foldM, ih]
     congr 1
     funext r
@@ -40,13 +40,6 @@ theorem foldM_rewire (g : Dataflow Op W A C) (f : A → B) (x : B → V) :
     cases i <;> rfl
   | cond b t e rest it ie ih =>
     simp only [Dataflow.rewire, Dataflow.foldM, Dataflow.operations_rewire, it, ie, ih]
-    congr 1
-    funext r
-    congr 1
-    funext i
-    cases i <;> rfl
-  | loop _ _ _ _ ih =>
-    simp only [Dataflow.rewire, Dataflow.foldM, ih]
     congr 1
     funext r
     congr 1
@@ -63,25 +56,7 @@ theorem foldM_plug (g : Dataflow Op W A B) (k : Dataflow Op W (A ⊕ B) C) (x : 
     congr 1
     funext i
     cases i <;> rfl
-  | apply op args rest ih | letMany op args rest ih =>
-    simp only [Dataflow.plug, Dataflow.foldM, ih, foldM_rewire, bind_assoc]
-    congr 1
-    funext r
-    congr 1
-    funext y
-    congr 1
-    funext i
-    cases i <;> rfl
-  | cond b t e rest _ _ ih =>
-    simp only [Dataflow.plug, Dataflow.foldM, ih, foldM_rewire, bind_assoc]
-    congr 1
-    funext r
-    congr 1
-    funext y
-    congr 1
-    funext i
-    cases i <;> rfl
-  | loop _ _ _ _ ih =>
+  | apply _ _ _ ih | letMany _ _ _ ih | cond _ _ _ _ _ _ ih | loop _ _ _ _ ih =>
     simp only [Dataflow.plug, Dataflow.foldM, ih, foldM_rewire, bind_assoc]
     congr 1
     funext r
@@ -276,45 +251,22 @@ theorem reserves_enabled {s capacity : Nat} {J : Type} (use : Option (Fin capaci
     ∃ out, Reserves (fold input (Move.enabled capacity use initial items body idle) x) active k out
       ((List.finRange capacity).flatMap fun i => E i fun xs =>
         (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) := by
-  have copy : ∀ (i : Fin capacity) (c : Fin s → Wire) (k : Nat), ∃ out,
-      Reserves (fold input
-          (Dataflow.cond (.inr (.inl ())) ((body i).rewire (Sum.map id Sum.inr))
-            (.apply (n := 0) (.compute fun _ => idle) Fin.elim0 <|
-              .ret (Fin.addCases (fun i => .inl (.inl i)) (fun _ => .inr ())))
-            (.ret (O := Fin s ⊕ Unit) fun y => .inr (Sum.elim Fin.castSucc (fun _ => Fin.last s) y)))
-          (Sum.elim c fun a : Unit ⊕ J => Sum.elim (fun _ => x (use (some i))) (fun j => x (items i j)) a))
-        (fun xs => active xs && x (use none) xs == [true]) k out
-        (E i fun xs => (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) := by
-    intro i c k
-    obtain ⟨o, h⟩ := each i
-      ((Sum.elim c fun a : Unit ⊕ J => Sum.elim (fun _ => x (use (some i))) (fun j => x (items i j)) a) ∘
-        Sum.map id Sum.inr)
-      (fun xs => (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) k
-    exact ⟨_, Reserves.of_eq (reserves_cond input (reserves_rewire input h)
-      (reserves_apply input (reserves_compute input _ _) (reserves_ret input _ _)) (reserves_ret input _ _))
-      (by simp)⟩
-  obtain ⟨o, h⟩ := reserves_loop (I := I) (p := p) (v := v) (X := Fin s ⊕ (Fin capacity × (Unit ⊕ J))) input
-    (active := fun xs => active xs && x (use none) xs == [true])
+  let wires : Fin s ⊕ (Fin capacity × (Unit ⊕ J)) → X :=
+    Sum.elim initial fun (i, j) => Sum.elim (fun _ => use (some i)) (items i) j
+  obtain ⟨o, h⟩ := reserves_loop (I := I) (p := p) (v := v) input (active := fun xs => active xs && x (use none) xs == [true])
     (body := fun i : Fin capacity =>
       Dataflow.cond (.inr (.inl ())) ((body i).rewire (Sum.map id Sum.inr))
         (.apply (n := 0) (.compute fun _ => idle) Fin.elim0 <|
           .ret (Fin.addCases (fun i => .inl (.inl i)) (fun _ => .inr ())))
         (.ret (O := Fin s ⊕ Unit) fun y => .inr (Sum.elim Fin.castSucc (fun _ => Fin.last s) y)))
-    (args := id) (rest := .ret Sum.inr)
-    (x := x ∘ Sum.elim initial
-      (fun ((i, j) : Fin capacity × (Unit ⊕ J)) => Sum.elim (fun _ => use (some i)) (items i) j))
+    (args := id) (rest := .ret Sum.inr) (x := x ∘ wires)
     (fun i => E i fun xs => (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) (e := [])
     (fun i c k => by
-      obtain ⟨o, h⟩ := copy i c k
-      refine ⟨o, ?_⟩
-      have same : (Sum.elim c fun a : Unit ⊕ J =>
-          (x ∘ Sum.elim initial (fun ((i, j) : Fin capacity × (Unit ⊕ J)) =>
-            Sum.elim (fun _ => use (some i)) (items i) j)) (id (.inr (i, a)))) =
-          Sum.elim c fun a : Unit ⊕ J => Sum.elim (fun _ => x (use (some i))) (fun j => x (items i j)) a := by
-        funext z
-        rcases z with z | z | z <;> rfl
-      rw [same]
-      exact h)
+      obtain ⟨o, h⟩ := each i ((Sum.elim c fun a => x (wires (.inr (i, a)))) ∘ Sum.map id Sum.inr)
+        (fun xs => (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) k
+      exact ⟨_, Reserves.of_eq (reserves_cond input (reserves_rewire input h)
+        (reserves_apply input (reserves_compute input _ _) (reserves_ret input _ _)) (reserves_ret input _ _))
+        (by simp)⟩)
     (fun value k => ⟨_, reserves_ret input _ _⟩) k
   rw [List.append_nil] at h
   exact ⟨_, Reserves.of_eq (reserves_cond input (b := use none) (x := x)
