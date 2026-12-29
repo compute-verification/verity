@@ -2043,18 +2043,144 @@ private theorem fold_gv {M k : ℕ} (hk : k ≤ M) (u : ℕ → ℕ → FlockLev
     unfold FlockSoundness.foldLo
     rw [hu' (2 * y) (by omega), hu' (2 * y + 1) (by omega)]
 
+/-- **The model's lane challenges are `chS`'s** at any table and model coins whose lane coins are (`hl`). -/
+theorem laneCh_chSAt {t : _root_.Flock.Stmt} (z : ZkHidden.ZkTab t)
+    (cz : Composed.CoinsZK (Composed.RestOf z.table t)) (r : Fin 2) (coin : ℕ → ℕ → _root_.Flock.F128) (p0 : ℕ)
+    (hl : ∀ i (h : i < z.table.sch.k0), cz.rest.lane r ⟨i, h⟩ = FlockComplete.LigLock.chS coin p0 i) :
+    ∀ i < z.sch.k0, Composed.laneCh z.table t cz r i =
+      FlockSoundness.Refine.gOf (FlockComplete.LigLock.chS coin p0 i) := by
+  intro i hi
+  unfold Composed.laneCh Composed.seqOf
+  split_ifs with h
+  · show FlockLevel3.GF256.of (cz.rest.lane r ⟨i, h⟩) = _
+    rw [hl i h]
+  · exact absurd hi h
+
+/-- **The model's lane tables `f` are `tabS`'s** at any table and model coins whose lane coins are `chS`'s (`hl`),
+from a table `T` holding the witness's words (`hw`). -/
+theorem laneF_tabSAt {t : _root_.Flock.Stmt} (z : ZkHidden.ZkTab t)
+    (cz : Composed.CoinsZK (Composed.RestOf z.table t)) (r : Fin 2) (coin : ℕ → ℕ → _root_.Flock.F128) (p0 : ℕ)
+    (T : Array _root_.Flock.F128) (zw : FlockSoundness.Model.Witness z.table.S.m)
+    (hl : ∀ i (h : i < z.table.sch.k0), cz.rest.lane r ⟨i, h⟩ = FlockComplete.LigLock.chS coin p0 i)
+    (hT : T.size = 2 ^ (t.m - 7))
+    (hw : ∀ y < 2 ^ (t.m - 7), Composed.wordOf zw y = FlockSoundness.Refine.fOf T[y]!) :
+    ∀ i ≤ z.sch.k0,
+      (FlockComplete.LigLock.tabS coin p0 T i).size = 2 ^ (t.m - 7 - i) ∧
+      ∀ y < 2 ^ (t.m - 7 - i),
+        Composed.laneF z.table t cz r zw i y = FlockComplete.Replay.Lg.gv (FlockComplete.LigLock.tabS coin p0 T i) y := by
+  obtain ⟨-, -, -, -, -, hk7⟩ := zkLevel0 z.hz
+  have hm : z.table.S.m = t.m := rfl
+  refine fold_gv (by omega) _ _ _ _ (fun _ => rfl) (fun _ => rfl) (laneCh_chSAt z cz r coin p0 hl)
+    ((FlockComplete.Replay.Lg.embedF_size _).trans hT) fun y hy => ?_
+  show FlockLevel3.embed (Composed.wordOf zw y) = FlockComplete.Replay.Lg.gv (FlockComplete.embedF T) y
+  rw [FlockComplete.Replay.Lg.gv_embedF _ (by rw [hT]; exact hy)]
+  exact congrArg FlockLevel3.embed (hw y hy)
+
+/-- **The model's lane bases `B` are `wS`'s** at any table and model coins whose lane coins are `chS`'s (`hl`) and
+whose out-of-domain coin is the reply to round `p₀ + 1` (`hβ`), wherever the opening's basis is `b` (`hob`) and the
+out-of-domain point's `eq` is `zS`'s (`hood`). -/
+theorem laneB_wSAt {t : _root_.Flock.Stmt} (z : ZkHidden.ZkTab t)
+    (cz : Composed.CoinsZK (Composed.RestOf z.table t)) (r : Fin 2) (coin : ℕ → ℕ → _root_.Flock.F128) (p0 : ℕ)
+    (b : Array _root_.Flock.F128)
+    (hl : ∀ i (h : i < z.table.sch.k0), cz.rest.lane r ⟨i, h⟩ = FlockComplete.LigLock.chS coin p0 i)
+    (hb : b.size = 2 ^ (t.m - 7))
+    (hob : ∀ y < 2 ^ (t.m - 7), Composed.openB z.table t cz r y = FlockSoundness.Refine.fOf b[y]!)
+    (hood : ∀ y < 2 ^ (t.m - 7), FlockSoundness.Model.eqAt (Composed.oodPoint z.table t cz r 0) y =
+      FlockLevel3.GF128.of (_root_.Flock.eqTable (FlockComplete.LigLock.zS coin p0 z.sch.n))[y]!)
+    (hβ : ∀ h, cz.rest.ood r ⟨0, h⟩ = coin (p0 + 1) 0) :
+    ∀ i ≤ z.sch.k0,
+      (FlockComplete.LigLock.wS coin p0 b z.sch.n i).size = 2 ^ (t.m - 7 - i) ∧
+      ∀ y < 2 ^ (t.m - 7 - i), Composed.laneB z.table t cz r i y =
+        FlockComplete.Replay.Lg.gv (FlockComplete.LigLock.wS coin p0 b z.sch.n i) y := by
+  obtain ⟨-, -, -, -, -, hk7⟩ := zkLevel0 z.hz
+  obtain ⟨-, -, hsm, -, -, hdim, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ _ _ _ z.hz
+  obtain ⟨hn7, -⟩ := hdim
+  have hm : z.table.S.m = t.m := rfl
+  have hzs : (FlockComplete.LigLock.zS coin p0 z.sch.n).size = t.m - 7 := by
+    simp only [FlockComplete.LigLock.zS, Array.size_map, Array.size_range]
+    omega
+  have hesz : (_root_.Flock.eqTable (FlockComplete.LigLock.zS coin p0 z.sch.n)).size = 2 ^ (t.m - 7) := by
+    rw [FlockLevel3.eqTable_size, hzs]
+  refine fold_gv (by omega) _ _ _ _ (fun _ => rfl) (fun _ => rfl) (laneCh_chSAt z cz r coin p0 hl)
+    ((FlockComplete.Replay.Lg.addScaled_size _ _ _).trans ((FlockComplete.Replay.Lg.embedF_size _).trans hb))
+    fun y hy => ?_
+  show Composed.laneB0 z.table t cz r y =
+    FlockComplete.Replay.Lg.gv (FlockComplete.addScaled (FlockComplete.embedF b)
+      (FlockComplete.embedF (_root_.Flock.eqTable (FlockComplete.LigLock.zS coin p0 z.sch.n))) (coin (p0 + 1) 0)) y
+  rw [FlockComplete.Replay.Lg.gv_addScaled _ _ _ (by rw [FlockComplete.Replay.Lg.embedF_size, hb]; exact hy),
+    FlockComplete.Replay.Lg.gv_embedF _ (by rw [hb]; exact hy),
+    FlockComplete.Replay.Lg.gv_embedF _ (by rw [hesz]; exact hy), ← hob y hy]
+  unfold Composed.laneB0
+  refine congrArg₂ (· + ·) rfl ?_
+  have hn1 : (Composed.layOf z.table t).nOod0 = 1 := rfl
+  rw [Fintype.sum_eq_single ⟨0, by rw [hn1]; omega⟩ fun i hi =>
+    absurd (Fin.ext (show i.val = 0 by have := i.isLt; omega)) hi]
+  refine (mul_comm _ _).trans (congrArg₂ (· * ·) (congrArg FlockLevel3.embed ?_) (congrArg FlockLevel3.embed ?_))
+  · exact hood y hy
+  · rw [hβ]
+
+/-- **Lane round `i`'s message is the round polynomial of `tabS` and `wS`** wherever the model's lane tables and bases
+are theirs (`hF`, `hB`). -/
+theorem laneMsg_roundPolyAt {t : _root_.Flock.Stmt} (z : ZkHidden.ZkTab t)
+    (cz : Composed.CoinsZK (Composed.RestOf z.table t)) (r : Fin 2) (coin : ℕ → ℕ → _root_.Flock.F128) (p0 : ℕ)
+    (T b : Array _root_.Flock.F128) (zw : FlockSoundness.Model.Witness z.table.S.m)
+    (hF : ∀ i ≤ z.sch.k0,
+      (FlockComplete.LigLock.tabS coin p0 T i).size = 2 ^ (t.m - 7 - i) ∧
+      ∀ y < 2 ^ (t.m - 7 - i),
+        Composed.laneF z.table t cz r zw i y = FlockComplete.Replay.Lg.gv (FlockComplete.LigLock.tabS coin p0 T i) y)
+    (hB : ∀ i ≤ z.sch.k0,
+      (FlockComplete.LigLock.wS coin p0 b z.sch.n i).size = 2 ^ (t.m - 7 - i) ∧
+      ∀ y < 2 ^ (t.m - 7 - i), Composed.laneB z.table t cz r i y =
+        FlockComplete.Replay.Lg.gv (FlockComplete.LigLock.wS coin p0 b z.sch.n i) y)
+    (i : ℕ) (hi : i < z.sch.k0) :
+    (Composed.laneMsg z.table t cz r zw i).1 = FlockSoundness.Refine.gOf (FlockComplete.roundPoly
+        (FlockComplete.LigLock.tabS coin p0 T i) (FlockComplete.LigLock.wS coin p0 b z.sch.n i)).1 ∧
+      (Composed.laneMsg z.table t cz r zw i).2 = FlockSoundness.Refine.gOf (FlockComplete.roundPoly
+        (FlockComplete.LigLock.tabS coin p0 T i) (FlockComplete.LigLock.wS coin p0 b z.sch.n i)).2 := by
+  obtain ⟨-, -, -, -, -, hk7⟩ := zkLevel0 z.hz
+  have hm : z.table.S.m = t.m := rfl
+  obtain ⟨htsz, hF⟩ := hF i hi.le
+  obtain ⟨-, hB⟩ := hB i hi.le
+  obtain ⟨g1, g2⟩ := FlockComplete.Replay.Lg.gOf_roundPoly
+    (FlockComplete.LigLock.tabS coin p0 T i) (FlockComplete.LigLock.wS coin p0 b z.sch.n i)
+  have hp : 2 ^ (t.m - 7 - i) = 2 * 2 ^ (z.table.S.m - 7 - i - 1) := by
+    rw [← pow_succ']
+    congr 1
+    omega
+  have hh : (FlockComplete.LigLock.tabS coin p0 T i).size / 2 = 2 ^ (z.table.S.m - 7 - i - 1) := by
+    rw [htsz, hp]
+    omega
+  rw [hh] at g1 g2
+  refine ⟨?_, ?_⟩
+  · rw [g1]
+    unfold Composed.laneMsg
+    dsimp only
+    refine Finset.sum_congr rfl fun y hy => ?_
+    rw [Finset.mem_range] at hy
+    rw [hF (2 * y) (by omega), hB (2 * y) (by omega)]
+  · rw [g2]
+    unfold Composed.laneMsg
+    dsimp only
+    refine Finset.sum_congr rfl fun y hy => ?_
+    rw [Finset.mem_range] at hy
+    rw [hF (2 * y) (by omega), hF (2 * y + 1) (by omega), hB (2 * y) (by omega), hB (2 * y + 1) (by omega),
+      add_comm (FlockComplete.Replay.Lg.gv _ (2 * y + 1)), add_comm (FlockComplete.Replay.Lg.gv _ (2 * y + 1))]
+
+/-- The deployed rep's lane coins are `chS`'s at the opened coins from `p₀`. -/
+private theorem lane_chS {x : Msg} (c : Fin (refK x) → FlockDeploy.Coin) {s spec}
+    (hs : FlockDeploy.setupOf true x = some (s, spec, stsOf x)) (j : Fin (jOf x)) (r : Fin 2) :
+    ∀ i (h : i < (zkTab x j).table.sch.k0), (czExe PE x c j).rest.lane r ⟨i, h⟩ =
+      FlockComplete.LigLock.chS (ligCoin c) (ligP0 x j r) i := fun i _ => by
+  show kAt c (repSlot x (2 * j.val + r.val) fun _ => 2 + i) = _
+  rw [repSlot_p0 hs j r]
+  simp only [kAt, FlockComplete.LigLock.chS, ligCoin, Nat.add_assoc]
+
 /-- **The model's lane challenges are the executable's** (`chS`, the replies to rounds `p₀ + 2 + i`). -/
 private theorem laneCh_chS {x : Msg} (c : Fin (refK x) → FlockDeploy.Coin) {s spec}
     (hs : FlockDeploy.setupOf true x = some (s, spec, stsOf x)) (j : Fin (jOf x)) (r : Fin 2) :
     ∀ i < (zkTab x j).sch.k0, Composed.laneCh (zkTab x j).table (stAt x j) (czExe PE x c j) r i =
-      FlockSoundness.Refine.gOf (FlockComplete.LigLock.chS (ligCoin c) (ligP0 x j r) i) := by
-  intro i hi
-  unfold Composed.laneCh Composed.seqOf
-  split_ifs with h
-  · show FlockLevel3.GF256.of (kAt c (repSlot x (2 * j.val + r.val) fun _ => 2 + i)) = _
-    rw [repSlot_p0 hs j r]
-    simp only [kAt, FlockComplete.LigLock.chS, ligCoin, Nat.add_assoc]
-  · exact absurd hi h
+      FlockSoundness.Refine.gOf (FlockComplete.LigLock.chS (ligCoin c) (ligP0 x j r) i) :=
+  laneCh_chSAt (zkTab x j) (czExe PE x c j) r (ligCoin c) (ligP0 x j r) (lane_chS c hs j r)
 
 /-- **The model's lane tables `f` are the executable's** (`tabS`, from the packed table). -/
 private theorem laneF_tabS {x : Msg} (w : Claims.Flock.Wit) (τ : UE.Tape) (c : Fin (refK x) → FlockDeploy.Coin)
@@ -2076,12 +2202,8 @@ private theorem laneF_tabS {x : Msg} (w : Claims.Flock.Wit) (τ : UE.Tape) (c : 
   have hsz : (ligTab x w τ j).size = 2 ^ ((stAt x j).m - 7) := by
     unfold ligTab
     rw [FlockComplete.JsonRT.packed_size, hmL]
-  refine fold_gv (by omega) _ _ _ _ (fun _ => rfl) (fun _ => rfl) (laneCh_chS c hs j r)
-    ((FlockComplete.Replay.Lg.embedF_size _).trans hsz) fun y hy => ?_
-  show FlockLevel3.embed (Composed.wordOf (zwL x w τ j) y) =
-    FlockComplete.Replay.Lg.gv (FlockComplete.embedF (ligTab x w τ j)) y
-  rw [FlockComplete.Replay.Lg.gv_embedF _ (by rw [hsz]; exact hy)]
-  refine congrArg FlockLevel3.embed ?_
+  refine laneF_tabSAt (zkTab x j) (czExe PE x c j) r (ligCoin c) (ligP0 x j r) (ligTab x w τ j) (zwL x w τ j)
+    (lane_chS c hs j r) hsz fun y hy => ?_
   unfold ligTab
   rw [hmL]
   exact FlockComplete.wordOf_packed _ _ (zwL_trace w τ j) hy hM7
@@ -2099,44 +2221,18 @@ theorem laneB_wSOf {x : Msg} (w : Claims.Flock.Wit) (τ : UE.Tape)
       ∀ y < 2 ^ ((stAt x j).m - 7 - i), Composed.laneB (zkTab x j).table (stAt x j) (czExe PE x c j) r i y =
         FlockComplete.Replay.Lg.gv
           (FlockComplete.LigLock.wS (ligCoin c) (ligP0 x j r) (ligBasis x c w τ j r extras) (zkTab x j).sch.n i) y := by
-  have hst := tabsOf_stAt x j
   have hmL : (ligSt x j).m = (stAt x j).m := by
     unfold ligSt
-    rw [hst]
+    rw [tabsOf_stAt x j]
     rfl
-  obtain ⟨-, -, -, -, -, hk7⟩ := zkLevel0 (zkTab x j).hz
-  obtain ⟨-, -, hsm, -, -, hdim, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ _ _ _ (zkTab x j).hz
-  obtain ⟨hn7, -⟩ := hdim
-  have hm : (zkTab x j).table.S.m = (stAt x j).m := rfl
   have hbsz : (ligBasis x c w τ j r extras).size = 2 ^ ((stAt x j).m - 7) := by
     unfold ligBasis
     simp only [FlockComplete.basisVals, Array.size_map, Array.size_range]
     rw [hmL]
-  have hzs : (FlockComplete.LigLock.zS (ligCoin c) (ligP0 x j r) (zkTab x j).sch.n).size = (stAt x j).m - 7 := by
-    simp only [FlockComplete.LigLock.zS, Array.size_map, Array.size_range]
-    omega
-  have hesz : (_root_.Flock.eqTable (FlockComplete.LigLock.zS (ligCoin c) (ligP0 x j r) (zkTab x j).sch.n)).size =
-      2 ^ ((stAt x j).m - 7) := by
-    rw [FlockLevel3.eqTable_size, hzs]
-  refine fold_gv (by omega) _ _ _ _ (fun _ => rfl) (fun _ => rfl) (laneCh_chS c hs j r)
-    ((FlockComplete.Replay.Lg.addScaled_size _ _ _).trans ((FlockComplete.Replay.Lg.embedF_size _).trans hbsz))
-    fun y hy => ?_
-  show Composed.laneB0 (zkTab x j).table (stAt x j) (czExe PE x c j) r y =
-    FlockComplete.Replay.Lg.gv (FlockComplete.addScaled (FlockComplete.embedF (ligBasis x c w τ j r extras))
-      (FlockComplete.embedF (_root_.Flock.eqTable (FlockComplete.LigLock.zS (ligCoin c) (ligP0 x j r) (zkTab x j).sch.n)))
-      (ligCoin c (ligP0 x j r + 1) 0)) y
-  rw [FlockComplete.Replay.Lg.gv_addScaled _ _ _ (by rw [FlockComplete.Replay.Lg.embedF_size, hbsz]; exact hy),
-    FlockComplete.Replay.Lg.gv_embedF _ (by rw [hbsz]; exact hy),
-    FlockComplete.Replay.Lg.gv_embedF _ (by rw [hesz]; exact hy), ← hob y hy]
-  unfold Composed.laneB0
-  refine congrArg₂ (· + ·) rfl ?_
-  have hn1 : (Composed.layOf (zkTab x j).table (stAt x j)).nOod0 = 1 := rfl
-  rw [Fintype.sum_eq_single ⟨0, by rw [hn1]; omega⟩ fun i hi =>
-    absurd (Fin.ext (show i.val = 0 by have := i.isLt; omega)) hi]
-  refine (mul_comm _ _).trans (congrArg₂ (· * ·) (congrArg FlockLevel3.embed ?_) (congrArg FlockLevel3.embed ?_))
-  · exact eqAt_oodPoint c j r hy
-  · show FlockSoundness.Refine.fOf (slotAt c (repSlot x (2 * j.val + r.val) fun _ => 1) 0) = _
-    rw [repSlot_p0 hs j r]
+  exact laneB_wSAt (zkTab x j) (czExe PE x c j) r (ligCoin c) (ligP0 x j r) (ligBasis x c w τ j r extras)
+    (lane_chS c hs j r) hbsz hob (fun y hy => eqAt_oodPoint c j r hy) fun _ => by
+      show slotAt c (repSlot x (2 * j.val + r.val) fun _ => 1) 0 = _
+      rw [repSlot_p0 hs j r]
 
 /-- **Two limbs read as one element**: where the model's element of limbs `a`, `b` is `R`'s, `R` is the pair of the
 limbs' values. -/
@@ -2174,37 +2270,9 @@ private theorem laneMsg_roundPoly {x : Msg} (hx : Live x) (w : Claims.Flock.Wit)
       (Composed.laneMsg (zkTab x j).table (stAt x j) (czExe PE x c j) r (zwL x w τ j) i).2 =
         FlockSoundness.Refine.gOf (FlockComplete.roundPoly
           (FlockComplete.LigLock.tabS (ligCoin c) (ligP0 x j r) (ligTab x w τ j) i)
-          (FlockComplete.LigLock.wS (ligCoin c) (ligP0 x j r) (ligBasis x c w τ j r extras) (zkTab x j).sch.n i)).2 := by
-  obtain ⟨-, -, -, -, -, hk7⟩ := zkLevel0 (zkTab x j).hz
-  have hm : (zkTab x j).table.S.m = (stAt x j).m := rfl
-  obtain ⟨htsz, hF⟩ := laneF_tabS w τ c hs j r i hi.le
-  obtain ⟨-, hB⟩ := laneB_wS hx w τ c hs j r extras he i hi.le
-  obtain ⟨g1, g2⟩ := FlockComplete.Replay.Lg.gOf_roundPoly
-    (FlockComplete.LigLock.tabS (ligCoin c) (ligP0 x j r) (ligTab x w τ j) i)
-    (FlockComplete.LigLock.wS (ligCoin c) (ligP0 x j r) (ligBasis x c w τ j r extras) (zkTab x j).sch.n i)
-  have hp : 2 ^ ((stAt x j).m - 7 - i) = 2 * 2 ^ ((zkTab x j).table.S.m - 7 - i - 1) := by
-    rw [← pow_succ']
-    congr 1
-    omega
-  have hh : (FlockComplete.LigLock.tabS (ligCoin c) (ligP0 x j r) (ligTab x w τ j) i).size / 2 =
-      2 ^ ((zkTab x j).table.S.m - 7 - i - 1) := by
-    rw [htsz, hp]
-    omega
-  rw [hh] at g1 g2
-  refine ⟨?_, ?_⟩
-  · rw [g1]
-    unfold Composed.laneMsg
-    dsimp only
-    refine Finset.sum_congr rfl fun y hy => ?_
-    rw [Finset.mem_range] at hy
-    rw [hF (2 * y) (by omega), hB (2 * y) (by omega)]
-  · rw [g2]
-    unfold Composed.laneMsg
-    dsimp only
-    refine Finset.sum_congr rfl fun y hy => ?_
-    rw [Finset.mem_range] at hy
-    rw [hF (2 * y) (by omega), hF (2 * y + 1) (by omega), hB (2 * y) (by omega), hB (2 * y + 1) (by omega),
-      add_comm (FlockComplete.Replay.Lg.gv _ (2 * y + 1)), add_comm (FlockComplete.Replay.Lg.gv _ (2 * y + 1))]
+          (FlockComplete.LigLock.wS (ligCoin c) (ligP0 x j r) (ligBasis x c w τ j r extras) (zkTab x j).sch.n i)).2 :=
+  laneMsg_roundPolyAt (zkTab x j) (czExe PE x c j) r (ligCoin c) (ligP0 x j r) (ligTab x w τ j)
+    (ligBasis x c w τ j r extras) (zwL x w τ j) (laneF_tabS w τ c hs j r) (laneB_wS hx w τ c hs j r extras he) i hi
 
 theorem ligMsgE : LigMsgE := by
   intro x hx w hw τ c n hn s spec hs j r extras he i hi
