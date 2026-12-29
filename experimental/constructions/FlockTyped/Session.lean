@@ -7,6 +7,7 @@ import security.Definitions.Finite
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Common
+
 /-- The prover's private input: the table, and its random bits (the leaves' salts; masked, the pads). -/
 structure Witness (S : Statement) where (table : Table S) (tape : List Bool)
 
@@ -38,12 +39,14 @@ def gather {A : Type} {S : Statement} (ab c : Claim E A S) (links : Fin (2 * S.r
     (i : Fin S.claims) : Claim E A S :=
   if h : i.val < 2 then (if i.val = 0 then ab else c)
   else links ⟨i.val - 2, by have := i.isLt; unfold Statement.claims at this; omega⟩
+
 def repetition (S : Statement) (w : Witness S) (links : Fin (2 * S.regions.length) → Claim E E S)
     (c : RepetitionCoins E S) : Openings E × RepetitionResponse E S :=
   let (ev, zr) := zerocheck S w.table c.zerocheck
   let (ab, lr) := lincheck S w.table ev c.lincheck
   let (b, sr) := ringSwitch S w.table (gather ab (ev.cClaim lagrange) links) c.ringSwitch
   opening S w b c.opening |> mapResponse (⟨zr, lr, sr, ·⟩)
+
 /-- Its equations, and the check still owed on the openings. -/
 def checkRepetition {A : Type} [Sent E A] (S : Statement) (r : Root) (links : Fin (2 * S.regions.length) → Claim E A S)
     (m : RepetitionResponse A S) (c : RepetitionCoins E S) : (Openings A → List (Equation A) × Bool) × List (Equation A) :=
@@ -53,11 +56,13 @@ def checkRepetition {A : Type} [Sent E A] (S : Statement) (r : Root) (links : Fi
   (checkOpening S r b m.opening c.opening, e₁ ++ e₂ ++ e₃)
 local notation "rep" => repetition lagrange zerocheck lincheck ringSwitch opening
 local notation "checkRep" => checkRepetition lagrange checkZerocheck checkLincheck checkRingSwitch checkOpening
+
 /-- The table is sent as its root; the openings of both repetitions come after every coin. -/
 def session (S : Statement) (w : Witness S) (c : SessionCoins E S) : SessionResponse E S :=
   let (o₁, first) := rep S w (link S c.points) c.first
   let (o₂, second) := rep S w (link S c.points) c.second
   ⟨root w.tape w.table, first, second, (o₁, o₂)⟩
+
 /-- Every equation of both repetitions and of their owed checks, and whether every path verifies. -/
 def equations {A : Type} [Sent E A] (S : Statement) (m : SessionResponse A S) (c : SessionCoins E S) :
     List (Equation A) × Bool :=
@@ -67,13 +72,17 @@ def equations {A : Type} [Sent E A] (S : Statement) (m : SessionResponse A S) (c
   (e₁ ++ e₂ ++ (owed₁ m.openings.1).1 ++ (owed₂ m.openings.2).1, (owed₁ m.openings.1).2 && (owed₂ m.openings.2).2)
 local notation "sessionOf" => session root lagrange link zerocheck lincheck ringSwitch opening
 local notation "equationsOf" => equations lagrange link checkZerocheck checkLincheck checkRingSwitch checkOpening
+
 /-- **Flock** accepts when every equation holds and every path verifies. -/
 def flock [DecidableEq E] (S : Statement) (m : SessionResponse E S) (c : SessionCoins E S) : Bool :=
   let (es, paths) := equationsOf S m c
   paths && es.all fun e => decide (e.1 = e.2)
+
 /-- What masked Flock sends: the pads' root before any coin, the masked session, and the inner proof last. -/
 structure Masked (E : Type) (S : Statement) (Inner : Type) where
-  (pads : Root) (session : SessionResponse E S) (inner : Inner)
+  (pads : Root)
+  (session : SessionResponse E S)
+  (inner : Inner)
 
 section Masked
 -- P: affine forms in the pads. `read` takes a sent number to its form; `mask` adds the pads, which the tape gives,
@@ -81,16 +90,20 @@ section Masked
 variable {P Inner : Type} [Sent E P] (padsRoot : {S : Statement} → Witness S → Root)
   (read : (S : Statement) → SessionResponse E S → SessionResponse P S)
   (mask : (S : Statement) → Witness S → SessionResponse E S → SessionResponse E S)
-  (inner : (S : Statement) → Witness S → List (Equation P) → Inner) (settle : Root → Inner → List (Equation P) → Bool)
+  (inner : (S : Statement) → Witness S → List (Equation P) → Inner)
+  (settle : Root → Inner → List (Equation P) → Bool)
+
 /-- **Masked Flock**: the same checks at the forms; the inner proof settles their equations. -/
 def maskedFlock (S : Statement) (m : Masked E S Inner) (c : SessionCoins E S) : Bool :=
   let (es, paths) := equationsOf S (read S m.session) c
   paths && settle m.pads m.inner es
+
 /-- The masked prover: the same session, masked, and the inner proof. On coins where the mask slot's weights lack
     full rank at the link and round points it refuses. -/
 def maskedSession (S : Statement) (w : Witness S) (c : SessionCoins E S) : Masked E S Inner :=
   let m := sessionOf S w c |> mask S w
   ⟨padsRoot w, m, inner S w (equationsOf S (read S m) c).1⟩
+
 /-- **Simulation**: given the coins and no table, one simulator gives what masked Flock sends. -/
 def Simulation (S : Statement) {Dist : Type → Type} [Functor Dist] (tape : Dist (List Bool))
     (efficient : (Unit × SessionCoins E S → Dist (Masked E S Inner)) → Prop)
@@ -107,13 +120,16 @@ def Completeness [DecidableEq E] (S : Statement) (draws : List (SessionCoins E S
   Complete (Statement := Unit) (Tape := Unit) (fun _ (w : Witness S) => Satisfies S w.table) (fun _ w _ => w) id
     (fun w c _ => flock lagrange link checkZerocheck checkLincheck checkRingSwitch checkOpening S (sessionOf S w c) c)
     (fun _ accepted => accepted = true) (fun _ _ E => hits (draws.map ((), ·)) E ≤ ε)
+
 /-- Each phase's error, a count over its own draws: the link points', or one repetition's coins. -/
 structure Errors where (link zerocheck lincheck ringSwitch opening : Nat)
+
 /-- **The error's shape**, over L link points, R coins of one repetition and K seeds: the link's, plus one
     repetition's (its four phases') times the other's, each scaled to the product of draws, plus the commitment's
     break and the extractor's failures. -/
 def Errors.bound (e : Errors) (L R K broken lost : Nat) : Nat :=
   (e.link * R ^ 2 + (e.zerocheck + e.lincheck + e.ringSwitch + e.opening) ^ 2 * L) * K + broken + lost
+
 /-- **Knowledge soundness** on the protocol `run`, the run of any prover against it on the verifier's coins:
     the draws on which it is accepted and the extractor finds no satisfying table are within `Errors.bound`. -/
 def KnowledgeSoundness (S : Statement) {Prover Transcript Seed : Type} (run : Prover → SessionCoins E S → Transcript)
@@ -130,15 +146,19 @@ def KnowledgeSoundness (S : Statement) {Prover Transcript Seed : Type} (run : Pr
     returns its first component, with equations that hold; and a true claim in gives a true claim out. -/
 def ZerocheckCorrect : Prop := ∀ S (z : Table S) c, Satisfies S z → let r := zerocheck S z c
   (checkZerocheck S r.2 c).1 = r.1 ∧ Hold (checkZerocheck S r.2 c).2 ∧ r.1.Holds lagrange z
+
 def LincheckCorrect : Prop := ∀ S (z : Table S) ev c, ev.Holds lagrange z → let r := lincheck S z ev c
   (checkLincheck S ev r.2 c).1 = r.1 ∧ Hold (checkLincheck S ev r.2 c).2 ∧ r.1.Holds z
+
 def RingSwitchCorrect (pack : (Fin 128 → Bool) → E) : Prop := ∀ S (z : Table S) cs c, (∀ i, (cs i).Holds z) →
   let r := ringSwitch S z cs c
   (checkRingSwitch S cs r.2 c).1 = r.1 ∧ Hold (checkRingSwitch S cs r.2 c).2 ∧ r.1.Holds pack z
+
 /-- The opening's first component is the openings, which its owed check takes after every coin. -/
 def OpeningCorrect (pack : (Fin 128 → Bool) → E) : Prop := ∀ S (w : Witness S) b c, b.Holds pack w.table →
   let r := opening S w b c
   Hold (checkOpening S (root w.tape w.table) b r.2 c r.1).1 ∧ (checkOpening S (root w.tape w.table) b r.2 c r.1).2
+
 def LinkCorrect : Prop := ∀ S (z : Table S) points i, Satisfies S z → (link S points i).Holds z
 
 end Constructions.FlockTyped
