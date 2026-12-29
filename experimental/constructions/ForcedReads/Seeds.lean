@@ -4,8 +4,7 @@ import constructions.ForcedReads.Device
     named. The device may call H at any seed. A call at a seed no named read has is answered by H0;
     if a read not yet named turns out to have that seed (`early`), the execution's H is not one
     function. Such executions, and those in which two reads share a seed (`clash`), are few (COUNTs
-    over the seeds), and on every other execution each answer the device got is the value of the one
-    function the verifier checks with (`answers_are_hashOf`, ONE execution). -/
+    over the seeds). -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
@@ -184,19 +183,6 @@ theorem hashAt_eq_hashOf (distinct : Function.Injective z) (x : Oracles (N*n) Q 
   | some i =>
     obtain ⟨named,eq⟩ := resolve_some hr
     simp only [find_seed distinct eq,Had.slot,same,sent,List.getD_eq_getElem?_getD,List.getElem?_append_left named]
-
-/-- **H answered as one function.** On an execution whose seeds are distinct and on which the device
-    made no early call, every answer it got from H is the value of `hashOf`, the function the verifier
-    checks with. ONE execution; no assumption. -/
-theorem answers_are_hashOf (distinct : Function.Injective z) (x : Oracles (N*n) Q R D)
-    (none : early z (dev.ends z H0 events slots x) = false) :
-    ∀ e ∈ (dev.ends z H0 events slots x).hashed, e.2 = hashOf dev z H0 events slots x e.1.2 := by
-  intro e m
-  rcases hashed_from _ _ _ _ dev.steps {} e m with m | ⟨pre,c,rest,sent,rfl⟩
-  · simp at m
-  have fst : (hashAt (posOf events) (slotOf events slots) x z H0 pre c).1.2 = c := by unfold hashAt; split <;> rfl
-  rw [fst]
-  exact hashAt_eq_hashOf dev z H0 events slots distinct x rfl none sent m
 
 end
 

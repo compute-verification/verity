@@ -264,24 +264,6 @@ theorem hashRun_only {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : st
     unfold hashRun
     simp [no,hashOf,miss]
 
-/-- **H answered as one function over the passes.** On an execution on which pass p's seeds are
-    distinct, its device made no early call and no later pass's read has a seed it called H at (the
-    seed events `runShort` counts), every answer the device got from H is the value of `hashRun`, the
-    function the verifier checks the run with, but at the seed of an earlier pass's read. ONE
-    execution; no assumption. At an earlier read's seed the device is answered by H0; `charged`
-    answers it there by the run's H (`answers_are_hashRun_charged`). -/
-theorem answers_are_hashRun {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st)
-    (distinct : Function.Injective st.z)
-    (none : early st.z (st.dev.ends st.z H0 (upTo passes p) slots (M,st.v)) = false)
-    (later : ∀ q st', p < q → sts[q]? = some st' → ∀ j,
-      ∀ e ∈ (st.dev.ends st.z H0 (upTo passes p) slots (M,st.v)).hashed, st'.z j ≠ e.1.2.1) :
-    ∀ e ∈ (st.dev.ends st.z H0 (upTo passes p) slots (M,st.v)).hashed,
-      (∀ q st', q < p → sts[q]? = some st' → ∀ j, st'.z j ≠ e.1.2.1) → e.2 = hashRun M H0 passes sts slots e.1.2 := by
-  intro e m earlier
-  rw [answers_are_hashOf st.dev st.z H0 (upTo passes p) slots distinct (M,st.v) none e m,
-    hashRun_only M H0 passes sts slots at_ e.1.2 fun q st' ne hq j =>
-      (Nat.lt_or_gt_of_ne ne).elim (fun lt => earlier q st' lt hq j) (fun gt => later q st' gt hq j e m)]
-
 end
 
 /-- One pass alone: its run is accepted and the finder `findPassBreak` returns nothing. The execution
